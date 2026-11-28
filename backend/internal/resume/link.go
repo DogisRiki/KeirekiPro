@@ -17,8 +17,9 @@ func isHTTPSLink(s string) bool {
 }
 
 // hasHTTPSScheme は、バックアップの戻しのリンクが https: で始まるかを、英字の大文字と小文字を区別せずに返す。
-// 戻しは、入力の検査より緩いこの決まりで確かめ、Go 版と Java 版の入力の検査が通したリンクを、どれも戻せるようにする。
-// Java 版の入力の検査は、url: を前に付けたリンクも通したので、url: を除いてから確かめる。
+// 戻しは、入力の検査より緩いこの決まりで確かめ、今までの版の入力の検査が通したリンクを、どれも戻せるようにする。
+// 前の版の入力の検査は、url: を前に付けたリンクも通したので、利用者のバックアップのファイルに、url: で始まるリンクがある。
+// そのため、url: を除いてから確かめる。
 func hasHTTPSScheme(s string) bool {
 	const urlPrefix, scheme = "url:", "https:"
 	if len(s) >= len(urlPrefix) && strings.EqualFold(s[:len(urlPrefix)], urlPrefix) {

@@ -11,7 +11,7 @@ import (
 )
 
 // Recover は、後ろの処理のパニックを受け止め、パニックが起きたときのスタックをログに書き、
-// Java 版の想定外の誤りと同じ 500 と {"message":"予期せぬエラーが発生しました。","errors":{}} を返す。
+// 500 と {"message":"予期せぬエラーが発生しました。","errors":{}} を返す。
 // 応答をすでに書き始めていたときは、ログだけを書く。
 // http.ErrAbortHandler のパニックは、net/http が応答を打ち切るための合図なので、受け止めずに投げ直す。
 func Recover(logger *slog.Logger) func(http.Handler) http.Handler {

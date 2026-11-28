@@ -7,7 +7,7 @@ import (
 	"io"
 )
 
-// randomTokenBytes は、ログインを続けるための値などに使う乱数のバイトの数である(Java 版の SecurityUtil と同じ)。
+// randomTokenBytes は、ログインを続けるための値などに使う乱数のバイトの数である。
 const randomTokenBytes = 32
 
 // codeModulus は、確認のコードの値の数である。コードは 0 から 999999 の6桁になる。
@@ -24,8 +24,7 @@ func (f readFunc) Read(p []byte) (int, error) {
 	return f(p)
 }
 
-// randomToken は、32バイトの乱数を、Java 版の Base64.getUrlEncoder().withoutPadding() と同じく、
-// = の無い base64url の文字列にする。read は、crypto/rand.Read と同じ形の乱数の関数である。
+// randomToken は、32バイトの乱数を、= の無い base64url の文字列にする。read は、crypto/rand.Read と同じ形の乱数の関数である。
 func randomToken(read func([]byte) (int, error)) (string, error) {
 	b := make([]byte, randomTokenBytes)
 	if _, err := io.ReadFull(readFunc(read), b); err != nil {
@@ -34,8 +33,7 @@ func randomToken(read func([]byte) (int, error)) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// randomCode は、0 から 999999 の一様な乱数を、Java 版の String.format("%06d") と同じく、
-// 先頭を0で埋めた6桁の確認のコードにする。read は、crypto/rand.Read と同じ形の乱数の関数である。
+// randomCode は、0 から 999999 の一様な乱数を、先頭を0で埋めた6桁の確認のコードにする。read は、crypto/rand.Read と同じ形の乱数の関数である。
 func randomCode(read func([]byte) (int, error)) (string, error) {
 	var b [4]byte
 	for {

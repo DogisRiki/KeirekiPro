@@ -85,7 +85,7 @@ func envOf(values map[string]string) Lookup {
 	}
 }
 
-// 本番では、5つの秘密の値の決まったキーを読み、Java 版の application-prod.yaml と同じ既定の値を持つことを確かめる。
+// 本番では、5つの秘密の値の決まったキーを読み、本番の既定の値を持つことを確かめる。
 func TestLoad_ProdReadsSecretKeys(t *testing.T) {
 	server := fakeSecretsManager(t, prodSecrets())
 	cfg, err := Load(t.Context(), envOf(map[string]string{
@@ -212,7 +212,7 @@ func TestLoad_MissingKeyErrorHasNoValue(t *testing.T) {
 	}
 }
 
-// dev では、Java 版の application.yaml と同じ名前の環境変数を読み、外部のログインの秘密の値を Secrets Manager から読むことを確かめる。
+// dev では、DB_ と REDIS_ で始まる環境変数と JWT_SECRET を読み、外部のログインの秘密の値を Secrets Manager から読むことを確かめる。
 func TestLoad_DevReadsJavaEnvNames(t *testing.T) {
 	server := fakeSecretsManager(t, oidcSecrets())
 	cfg, err := Load(t.Context(), envOf(map[string]string{
@@ -257,7 +257,7 @@ func TestLoad_DevReadsJavaEnvNames(t *testing.T) {
 	})
 }
 
-// KEIREKIPRO_ENV が無ければ dev になり、Java 版の application.yaml と application-dev.yaml と同じ既定の値を持つことを確かめる。
+// KEIREKIPRO_ENV が無ければ dev になり、dev の既定の値を持つことを確かめる。
 // test の既定の値は dev と同じである。
 func TestLoad_DefaultEnvIsDev(t *testing.T) {
 	server := fakeSecretsManager(t, oidcSecrets())
@@ -349,7 +349,7 @@ func TestLoad_CORSAllowedOriginsByEnv(t *testing.T) {
 	}
 }
 
-// 外部のログインの接続先の URL を KEIREKIPRO_OIDC_* で替えられ、替えない URL は Java 版と同じ既定のままであることを確かめる。
+// 外部のログインの接続先の URL を KEIREKIPRO_OIDC_* で替えられ、替えない URL は既定のままであることを確かめる。
 func TestLoad_OIDCEndpointOverride(t *testing.T) {
 	server := fakeSecretsManager(t, oidcSecrets())
 	cfg, err := Load(t.Context(), envOf(map[string]string{

@@ -131,7 +131,7 @@ func TestRequestLog_RouteAndStatus(t *testing.T) {
 	}
 }
 
-// 本文を JSON として読めない要求に、Java 版と同じ 400 と {message, errors} を返すことを確かめる。
+// 本文を JSON として読めない要求に、400 と {message, errors} を返すことを確かめる。
 func TestBadJSONReturns400MessageErrors(t *testing.T) {
 	for name, body := range map[string]string{
 		"JSON の構文の誤り": `{"email":`,
@@ -160,7 +160,7 @@ func (panicking) GetResume(context.Context, uuid.UUID, string) (resume.Resume, e
 	return resume.Resume{}, errors.New("データベースにつなげません")
 }
 
-// パニックと想定外の誤りに、Java 版と同じ 500 と本文を返し、スタックをログに書くことを確かめる。
+// パニックと想定外の誤りに、500 と決まった本文を返し、スタックをログに書くことを確かめる。
 func TestPanicReturns500JavaBody(t *testing.T) {
 	handler, logs := server(panicking{}, nil)
 	rec := send(handler, http.MethodGet, "/api/resumes", "")
@@ -371,7 +371,7 @@ func TestNew_SecurityHeadersOnAllResponses(t *testing.T) {
 	assertSecurityHeaders(t, "生きているかの確認", rec)
 }
 
-// 値を読む段がデータベースを読めずにパニックを起こしても、パニックの受け止めが外にあるので、Java 版と同じ 500 と
+// 値を読む段がデータベースを読めずにパニックを起こしても、パニックの受け止めが外にあるので、500 と
 // 決まった本文と安全のヘッダで答えることを確かめる。
 func TestNew_RecoverOutsideIdentify(t *testing.T) {
 	handler, logs := authServer(t, nil)
@@ -571,7 +571,7 @@ func TestNew_UserOperations(t *testing.T) {
 }
 
 // 名前と画像と2段階認証の設定の変更の操作に multipart でない本文が届いたら、New が組み立てた受け口が、
-// 利用者の処理を呼ばずに 400 と Java 版の入力の誤りの本文で答えることを確かめる。
+// 利用者の処理を呼ばずに 400 と入力の誤りの本文で答えることを確かめる。
 func TestNew_UpdateUserInfoNonMultipart400(t *testing.T) {
 	svc := &wiredUsers{}
 	rec := send(userServer(t, svc), http.MethodPut, "/api/users/me", `{"username":"山田太郎"}`)

@@ -4,7 +4,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// 設定を付けた出力の本文を断るときの文言である。Java 版の ExportResumeRequest の注釈の文字列を写した。
+// 設定を付けた出力の本文を断るときの文言である。画面は、この文言をそのまま利用者に見せるので、文言は変えない。
 const (
 	MessageExportFormatRequired           = "エクスポート形式は入力必須です。"
 	MessageExportFormatInvalid            = "エクスポート形式が不正です。"
@@ -25,7 +25,8 @@ type exportNumberField struct {
 	required, tooSmall, tooLarge string
 }
 
-// exportFontSizeFields は、4つの文字の大きさの欄である。Java 版の FontSizesRequest の欄の順に並べる。
+// exportFontSizeFields は、4つの文字の大きさの欄である。title、date、fullName、sectionHeading の順に並べ、
+// checkFontSizes は、この順に確かめる。
 var exportFontSizeFields = [4]exportNumberField{
 	{"title", "タイトルフォントサイズは入力必須です。", "タイトルフォントサイズは6以上で入力してください。", "タイトルフォントサイズは72以下で入力してください。"},
 	{"date", "日付フォントサイズは入力必須です。", "日付フォントサイズは6以上で入力してください。", "日付フォントサイズは72以下で入力してください。"},
@@ -57,7 +58,7 @@ type exportBody struct {
 	PDFSettings *exportPDFSettingsInput `json:"pdfSettings"`
 }
 
-// decodeExportBody は、設定を付けた出力の本文を decodeBody で読み、Java 版の ExportResumeRequest の注釈と同じ断る条件で確かめる。
+// decodeExportBody は、設定を付けた出力の本文を decodeBody で読み、validateExportBody の断る条件で確かめる。
 // 文字の大きさは float64、赤と緑と青は int で読むので、型の違う値と、float64 か int に入らない数は読めない。
 // 本文が読めなければ errUnreadableInput を、断る条件に当たれば項目ごとの文言を持つ入力の誤りを返す。
 // Java 版と違う読み方は、変えた動きの一覧の CB-102 から CB-108 に載せた。
@@ -72,8 +73,9 @@ func decodeExportBody(body []byte) (exportRequest, error) {
 	return exportRequest{Format: *b.Format, Disposition: *b.Disposition, PDFSettings: b.PDFSettings}, nil
 }
 
-// validateExportBody は、読んだ本文を、Java 版の ExportResumeRequest の注釈の断る条件で確かめる。1つの欄に2つの文言が付くときは、
-// 文言を注釈の順に並べる。断る条件に当たらなければ nil を返す。
+// validateExportBody は、読んだ本文を、断る条件で確かめる。確かめる条件は、入力必須、選べる値、PDF の設定の要否、
+// 数の範囲、色の書き方である。1つの欄に2つの文言が付くときは、入力必須の文言を先に、値が不正の文言をあとに並べる。
+// 断る条件に当たらなければ nil を返す。
 func validateExportBody(b exportBody) *auth.Error {
 	f := auth.FieldErrors{}
 	checkExportChoice(f, "format", b.Format, MessageExportFormatRequired, MessageExportFormatInvalid, "pdf", "markdown")
@@ -93,7 +95,8 @@ func validateExportBody(b exportBody) *auth.Error {
 	return f.Result()
 }
 
-// checkExportChoice は、Java 版の @NotBlank と、選べる値を | でつないだ @Pattern を写す。
+// checkExportChoice は、欄 field の値 s が無いか空白だけなら、文言 required を足す。s があって choices のどれとも違えば、
+// 文言 invalid を足す。空の文字列と空白だけの値には、2つの文言が付く。
 func checkExportChoice(f auth.FieldErrors, field string, s *string, required, invalid string, choices ...string) {
 	f.Check(field, s != nil && notBlank(*s), required)
 	f.Check(field, s == nil || containsString(choices, *s), invalid)
@@ -108,7 +111,7 @@ func containsString(list []string, s string) bool {
 	return false
 }
 
-// checkFontSizes は、4つの文字の大きさを、Java 版の @NotNull と、6.0 と 72.0 を含む @DecimalMin と @DecimalMax で確かめる。
+// checkFontSizes は、4つの文字の大きさが、どれもあることと、6.0 以上 72.0 以下であることを確かめる。
 func checkFontSizes(f auth.FieldErrors, s exportFontSizesInput) {
 	for i, v := range [4]*float64{s.Title, s.Date, s.FullName, s.SectionHeading} {
 		field := exportFontSizeFields[i]
@@ -119,7 +122,8 @@ func checkFontSizes(f auth.FieldErrors, s exportFontSizesInput) {
 	}
 }
 
-// checkTableHeaderColor は、表の見出しの色を、Java 版の TableHeaderColorRequest の注釈で確かめる。
+// checkTableHeaderColor は、表の見出しの色を確かめる。hex は16進数の6桁で、rgb の赤と緑と青は、どれもあって 0 以上 255 以下とする。
+// hex と rgb は、どちらか1つだけを指定する。
 func checkTableHeaderColor(f auth.FieldErrors, c exportColorInput) {
 	f.Check("pdfSettings.tableHeaderColor.hex", c.Hex == nil || isHexColor(*c.Hex), MessageExportHexInvalid)
 	if c.RGB != nil {
@@ -134,7 +138,7 @@ func checkTableHeaderColor(f auth.FieldErrors, c exportColorInput) {
 	f.Check("pdfSettings.tableHeaderColor.specifiedOnce", (c.Hex != nil) != (c.RGB != nil), MessageExportTableHeaderColorInvalid)
 }
 
-// isHexColor は、Java 版の @Pattern(regexp = "^[0-9a-fA-F]{6}$") と同じく、s が16進数の6桁かを返す。
+// isHexColor は、s が16進数の6桁かを返す。英字の大文字と小文字は区別しない。
 func isHexColor(s string) bool {
 	if len(s) != 6 {
 		return false

@@ -16,7 +16,7 @@ const (
 	ExportMarkdown ExportFormat = "markdown"
 )
 
-// 出力の結果の Content-Type。Java 版の答えの Content-Type と同じである。
+// 出力の結果の Content-Type である。Markdown にだけ charset を付ける。
 const (
 	contentTypePDF      = "application/pdf"
 	contentTypeMarkdown = "text/markdown;charset=utf-8"
@@ -47,13 +47,12 @@ var (
 )
 
 // ExportResume は、設定を付けずに経歴書を出力する。PDF は既定の設定で作り、出し方は attachment にする。
-// 写す元は Java 版の ExportResumeUseCase である。
 func (s *Service) ExportResume(ctx context.Context, userID uuid.UUID, resumeID string, format ExportFormat) (Export, error) {
 	return s.export(ctx, userID, resumeID, format, func() (pdfSettings, error) { return defaultPDFSettings(), nil }, false)
 }
 
 // ExportResumeWithSettings は、本文の設定を付けて経歴書を出力する。body は読まずに受け取った本文のバイトの並びである。
-// Java 版と同じく、経歴書を読む前に本文を断る条件で確かめ、断る本文には経歴書によらず本文の誤りで答える。
+// 経歴書を読む前に本文を断る条件で確かめ、断る本文には経歴書によらず本文の誤りで答える。
 // 形式が markdown のときは、本文に PDF の設定があっても使わず、直さない。
 func (s *Service) ExportResumeWithSettings(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (Export, error) {
 	req, err := decodeExportBody(body)

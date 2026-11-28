@@ -14,7 +14,7 @@ import (
 
 var allVersions = []string{"1", "2", "3", "4", "5", "6", "7"}
 
-// V1〜V7 のファイルから計算した検査の値と版と説明が、Java 版の Flyway が書いた値と同じであることを確かめる。
+// V1〜V7 のファイルから計算した検査の値と版と説明が、Flyway が書いた値と同じであることを確かめる。
 func TestChecksum_V1toV7(t *testing.T) {
 	migrations, err := loadMigrations(migrationFS(t))
 	if err != nil {
@@ -167,7 +167,7 @@ func TestRun_ValidateOnly_BaselineRow(t *testing.T) {
 	}
 }
 
-// 空のデータベースに Apply で V1〜V7 を適用し、Java 版の Flyway と同じ形の行を書くことを確かめる。
+// 空のデータベースに Apply で V1〜V7 を適用し、Flyway と同じ形の行を書くことを確かめる。
 func TestRun_Apply_EmptyDatabase(t *testing.T) {
 	pool := newDatabase(t)
 

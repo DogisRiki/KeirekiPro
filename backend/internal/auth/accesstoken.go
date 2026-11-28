@@ -34,7 +34,7 @@ type Principal struct {
 	Roles []string
 }
 
-// accessClaims は、ログインの状態の値の項目である。Java 版の JwtProvider と同じ5つの項目を持つ。
+// accessClaims は、ログインの状態の値の項目である。roles と tokenVersion と sub と iat と exp の5つの項目を持つ。
 type accessClaims struct {
 	Roles        []string `json:"roles"`
 	TokenVersion *int64   `json:"tokenVersion"`
@@ -42,7 +42,7 @@ type accessClaims struct {
 }
 
 // IssueAccessToken は、利用者のログインの状態の値を作る。
-// 世代の番号は user_token_versions から読み、行が無ければ、Java 版と同じく 0 とする。
+// 世代の番号は user_token_versions から読み、行が無ければ 0 とする。
 func (s *Service) IssueAccessToken(ctx context.Context, userID uuid.UUID, roles []string) (string, error) {
 	version, err := s.tokenVersion(ctx, userID)
 	if err != nil {
@@ -51,7 +51,7 @@ func (s *Service) IssueAccessToken(ctx context.Context, userID uuid.UUID, roles 
 	if roles == nil {
 		roles = []string{}
 	}
-	// Java 版と同じく、時刻を秒に切り捨てて iat に書き、有効な時間を足して exp に書く。
+	// 時刻を秒に切り捨てて iat に書き、有効な時間を足して exp に書く。
 	now := s.deps.Now().Truncate(time.Second)
 	claims := accessClaims{
 		Roles:        roles,
@@ -70,7 +70,7 @@ func (s *Service) IssueAccessToken(ctx context.Context, userID uuid.UUID, roles 
 }
 
 // VerifyAccessToken は、ログインの状態の値を確かめ、値が表す利用者を返す。
-// 署名の方式を HS256 に限り、exp を必須にし、時刻のずれの猶予を持たない(Java 版の java-jwt と同じ)。
+// 署名の方式を HS256 に限り、exp を必須にし、時刻のずれの猶予を持たない。
 // 受け付けないときは ErrInvalidToken を返す。データベースの誤りは ErrInvalidToken にせず、包んで返す。
 func (s *Service) VerifyAccessToken(ctx context.Context, token string) (Principal, error) {
 	var claims accessClaims

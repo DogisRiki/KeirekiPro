@@ -10,7 +10,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/httpapi/middleware"
 )
 
-// authResponse は、認証の操作の応答である。生成した応答の型は Set-Cookie を1つしか書けないので、Java 版と同じく
+// authResponse は、認証の操作の応答である。生成した応答の型は Set-Cookie を1つしか書けないので、
 // Set-Cookie を2つ以上書く認証の操作は、この型で答える。この型は、認証の13の操作の応答のインタフェースを満たす。
 type authResponse struct {
 	status int
@@ -66,29 +66,29 @@ func authRedirect(location string, cookies ...string) authResponse {
 	return authResponse{status: http.StatusFound, cookies: cookies, location: location}
 }
 
-// verifyEmailBody は、Java 版の VerifyEmailResponse と同じ {result, passwordResetToken} の形である。
+// verifyEmailBody は、メールアドレスの確認の答えの {result, passwordResetToken} の形である。
 // passwordResetToken は、値が無いときも null として書く。
 type verifyEmailBody struct {
 	Result             string  `json:"result"`
 	PasswordResetToken *string `json:"passwordResetToken"`
 }
 
-// authErrorBody は、Java 版の ErrorResponse と同じ {message, errors} の形である。
+// authErrorBody は、誤りの答えの {message, errors} の形である。
 type authErrorBody struct {
 	Message string              `json:"message"`
 	Errors  map[string][]string `json:"errors"`
 }
 
-// authEmailNotVerifiedBody は、Java 版の EmailNotVerifiedErrorResponse と同じ {message, errors, kind} の形である。
+// authEmailNotVerifiedBody は、メールアドレスの確認が済んでいないときの誤りの答えの {message, errors, kind} の形である。
 type authEmailNotVerifiedBody struct {
 	Message string              `json:"message"`
 	Errors  map[string][]string `json:"errors"`
 	Kind    auth.EmailKind      `json:"kind"`
 }
 
-// authErrorResponse は、err が *auth.Error を含めば、Java 版の AppExceptionHandler と同じ状態の番号と本文と Cookie の
+// authErrorResponse は、err が *auth.Error を含めば、e.Status の状態の番号と本文と Cookie の
 // 応答を作り、真を返す。Kind があれば {message, errors, kind}、なければ {message, errors} を書く。ClearSession が
-// 真なら、Java 版と同じく、accessToken と refreshToken を消す Cookie をこの順に書く。*auth.Error を含まなければ偽を返す。
+// 真なら、accessToken と refreshToken を消す Cookie をこの順に書く。*auth.Error を含まなければ偽を返す。
 func authErrorResponse(err error, secure bool) (authResponse, bool) {
 	var e *auth.Error
 	if !errors.As(err, &e) {

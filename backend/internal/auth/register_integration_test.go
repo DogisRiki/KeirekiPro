@@ -58,9 +58,9 @@ func wantNoPending(t *testing.T, s *Service, email string) {
 	}
 }
 
-// TestRegister_ThenVerifyEmail は、登録を受け付けると、Java 版と同じ形の登録の途中の記録を24時間置いて確認のメールを送り、
-// そのリンクで確認すると利用者ができてログインできるメールアドレスになり、同じリンクの2回目は ALREADY_VERIFIED に
-// なることを確かめる(要件1.2)。
+// TestRegister_ThenVerifyEmail は、登録を受け付けると、本番で動いている Java 版と同じ形の登録の途中の記録を24時間置いて
+// 確認のメールを送り、そのリンクで確認すると利用者ができてログインできるメールアドレスになり、
+// 同じリンクの2回目は ALREADY_VERIFIED になることを確かめる(要件1.2)。
 func TestRegister_ThenVerifyEmail(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email, r := registerOne(t, s)
@@ -100,7 +100,7 @@ func TestRegister_ThenVerifyEmail(t *testing.T) {
 	}
 }
 
-// TestRegister_Rejections は、Java 版の UserRegistrationUseCase と同じく、すでにある利用者のメールアドレスは、
+// TestRegister_Rejections は、すでにある利用者のメールアドレスは、
 // メールアドレスの形が正しくなくても 400 の「このメールアドレスは登録できません。」で断り、形が正しくなければ入力の誤りで
 // 断ることと、どちらも記録を置かずメールを送らないことを確かめる。
 func TestRegister_Rejections(t *testing.T) {
@@ -159,7 +159,7 @@ func TestRegister_MailFailureRemovesPending(t *testing.T) {
 	}
 }
 
-// TestRegister_RateLimitedStillAccepted は、Java 版の UserRegistrationUseCase と同じく、送り直せる間隔の中で確認のメールを
+// TestRegister_RateLimitedStillAccepted は、送り直せる間隔の中で確認のメールを
 // 送れなくても、登録を受け付け、置いた登録の途中の記録を消さずに24時間残すことを確かめる。
 func TestRegister_RateLimitedStillAccepted(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
@@ -227,8 +227,8 @@ func TestVerifyEmail_PasswordResetReady(t *testing.T) {
 	}
 }
 
-// TestVerifyEmail_PasswordResetUnderOneMillisecond は、リンクの残りが1ミリ秒より短いとき、Java 版が Redis に
-// 断られて 500 になるのと同じく、再設定の値を置かずに誤りを返すことを確かめる。
+// TestVerifyEmail_PasswordResetUnderOneMillisecond は、リンクの残りの時間をミリ秒に切り捨てるので、残りが1ミリ秒より短いとき、
+// 再設定の値を置かずに誤りを返すことを確かめる。その誤りは 500 の答えになる。
 func TestVerifyEmail_PasswordResetUnderOneMillisecond(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email := uniqueEmail()

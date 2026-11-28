@@ -71,7 +71,7 @@ func visitors(r authResponse) map[string]func(http.ResponseWriter) error {
 	}
 }
 
-// TestAuthResponses_StatusBodyCookies は、認証の操作の応答の型が、Java 版と同じく、状態の番号と、Set-Cookie を
+// TestAuthResponses_StatusBodyCookies は、認証の操作の応答の型が、状態の番号と、Set-Cookie を
 // 渡した順に2つ以上と、Location と、Content-Type と、本文を書くことを確かめる(要件1.1)。生成した応答の型は
 // Set-Cookie を1つしか書けないので、この型を使う。13の操作のどのメソッドで書いても同じ応答になる。
 func TestAuthResponses_StatusBodyCookies(t *testing.T) {
@@ -164,7 +164,7 @@ func TestAuthResponses_ContentDisposition(t *testing.T) {
 	}
 }
 
-// TestAuthResponses_ErrorBodies は、*auth.Error を、Java 版の AppExceptionHandler と同じ状態の番号と本文と Cookie に
+// TestAuthResponses_ErrorBodies は、*auth.Error を、画面が読む状態の番号と本文と Cookie に
 // 変えることを確かめる(要件1.1、1.4)。本文は {message, errors} か、409 のときだけ {message, errors, kind} の順で書き、
 // json.Marshal のとおりに書く。操作の相手の利用者が居ない 401 だけ、accessToken と refreshToken を消す Cookie を
 // この順に書く。*auth.Error でない誤りは変えない。
@@ -525,7 +525,7 @@ func authOps() []authOp {
 	}
 }
 
-// TestAuthHandlers_Operations は、11の操作の受け口が、Java 版の受け口と同じく、要求の値を処理に渡し、成功したら
+// TestAuthHandlers_Operations は、11の操作の受け口が、要求の値を処理に渡し、成功したら
 // 操作ごとの状態の番号と Cookie と本文で答えることを確かめる(要件1.1、1.2)。検査を通らない要求では処理を呼ばずに
 // 入力の誤りで答え、処理の *auth.Error は Error の部品の節の形で答え、ほかの誤りはそのまま返す。
 func TestAuthHandlers_Operations(t *testing.T) {
@@ -565,7 +565,7 @@ func TestAuthHandlers_Operations(t *testing.T) {
 }
 
 // TestAuthHandlers_MissingValues は、Cookie か本文の任意の項目が無い要求で、受け口が空の値を処理に渡すことを確かめる。
-// 処理は、空の値を、Java 版の Cookie が無いときや null と同じに扱う。
+// 処理は、空の値を、Cookie が無いときや null と同じに扱う。
 func TestAuthHandlers_MissingValues(t *testing.T) {
 	ctx := context.Background()
 	f := sessionFake()
@@ -582,7 +582,7 @@ func TestAuthHandlers_MissingValues(t *testing.T) {
 		"VerifyTwoFactor(,123456)", "Refresh()", "Logout(,)", "Logout(,access-1)", "VerifyPasswordResetToken()", "ResetPassword(,Passw0rd1)")
 }
 
-// TestAuthHandlers_LoginNoBody は、ログインの受け口が、Java 版の LoginController と同じく、2段階認証が無効なら
+// TestAuthHandlers_LoginNoBody は、ログインの受け口が、2段階認証が無効なら
 // 200 と Cookie accessToken と refreshToken を、有効なら 202 と Cookie twoFactorChallenge を書き、どちらも本文を
 // 書かないことを確かめる(要件1.1、1.2)。twoFactorChallenge の Expires は、受けた時刻の600秒あとである。
 func TestAuthHandlers_LoginNoBody(t *testing.T) {
@@ -606,7 +606,7 @@ func TestAuthHandlers_LoginNoBody(t *testing.T) {
 	}
 }
 
-// TestAuthHandlers_VerifyTwoFactorCookieOrder は、2段階認証の受け口が、Java 版の TwoFactorAuthController と同じく、
+// TestAuthHandlers_VerifyTwoFactorCookieOrder は、2段階認証の受け口が、
 // Cookie twoFactorChallenge の値を処理に渡し、200 と、accessToken、refreshToken、twoFactorChallenge を消す Cookie を
 // この順に書くことを確かめる(要件1.1、1.2)。
 func TestAuthHandlers_VerifyTwoFactorCookieOrder(t *testing.T) {
@@ -626,7 +626,7 @@ func TestAuthHandlers_VerifyTwoFactorCookieOrder(t *testing.T) {
 	}
 }
 
-// TestAuthHandlers_VerifyTwoFactorNoChallenge400 は、Cookie twoFactorChallenge が無いか空の要求に、Java 版と同じく、
+// TestAuthHandlers_VerifyTwoFactorNoChallenge400 は、Cookie twoFactorChallenge が無いか空の要求に、
 // 入力の検査のあとに 400 と「認証セッションが無効または期限切れです。…」で答えることを確かめる(要件1.1、1.2)。
 // 本物の認証の処理を使う。この断り方は、Redis とデータベースを読む前に決まる。
 func TestAuthHandlers_VerifyTwoFactorNoChallenge400(t *testing.T) {
@@ -665,7 +665,7 @@ func TestAuthHandlers_VerifyTwoFactorNoChallenge400(t *testing.T) {
 	}
 }
 
-// TestAuthHandlers_VerifyEmailNullToken は、メールアドレスの確認の受け口が、Java 版の VerifyEmailResponse と同じく、
+// TestAuthHandlers_VerifyEmailNullToken は、メールアドレスの確認の受け口が、
 // 再設定の値が無い結果では passwordResetToken を null と書き、ある結果では値を書くことを確かめる(要件1.1、1.2)。
 func TestAuthHandlers_VerifyEmailNullToken(t *testing.T) {
 	cases := []struct {
@@ -868,7 +868,7 @@ func callbackOIDC(h *authHandlers, host string, p gen.HandleOidcCallbackParams) 
 	return w
 }
 
-// TestAuthOIDCHandlers_CallbackFailure302NoBody は、戻り先の要求に、Java 版の OidcCallbackController と同じく、
+// TestAuthOIDCHandlers_CallbackFailure302NoBody は、戻り先の要求に、
 // 成功なら 302 と Cookie accessToken と refreshToken で、失敗なら 302 だけで、どちらも本文を書かずに答えることを
 // 確かめる(要件1.3)。失敗の元の誤りはログに書く。
 func TestAuthOIDCHandlers_CallbackFailure302NoBody(t *testing.T) {

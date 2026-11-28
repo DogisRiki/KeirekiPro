@@ -79,7 +79,7 @@ func exportService(renderer *fakePDFRenderer) *Service {
 }
 
 // TestExportIntegration_MarkdownMatchesJava は、経歴書5件の設定を付けない Markdown が、
-// Java 版の Markdown と1バイトも違わないことを確かめる(要件2の受入基準2)。
+// testdata/export/markdown/ に置いた Markdown と1バイトも違わないことを確かめる(要件2の受入基準2)。
 func TestExportIntegration_MarkdownMatchesJava(t *testing.T) {
 	loadExportFixtures(t)
 	svc := exportService(&fakePDFRenderer{})
@@ -104,7 +104,7 @@ func TestExportIntegration_MarkdownMatchesJava(t *testing.T) {
 	}
 }
 
-// TestExportIntegration_OtherUserIsNotFound は、無い経歴書に 404 と Java 版の文言で答え、ほかの利用者の経歴書に、
+// TestExportIntegration_OtherUserIsNotFound は、無い経歴書に 404 と MessageResumeNotFound の文言で答え、ほかの利用者の経歴書に、
 // 出力の前提を満たすときも満たさないときも、無い経歴書と同じ誤りを返すことを確かめる(要件3の受入基準3、要件4の受入基準1)。
 func TestExportIntegration_OtherUserIsNotFound(t *testing.T) {
 	loadExportFixtures(t)

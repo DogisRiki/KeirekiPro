@@ -19,7 +19,7 @@ import (
 // twoFactorTestCode は、twoFactorRandom の乱数の先頭の4バイト 0x0001E240 から作られる確認のコードである。
 const twoFactorTestCode = "123456"
 
-// newTwoFactorService は、テストの Valkey と偽の SES と、Java 版の開発環境と同じ設定の値を使う Service と、
+// newTwoFactorService は、テストの Valkey と偽の SES と、開発環境と同じ設定の値を使う Service と、
 // Redis に直に読み書きするクライアントと、偽の SES を作る。random が nil なら、本番と同じ乱数を使う。
 func newTwoFactorService(t *testing.T, random func([]byte) (int, error)) (*Service, redis.UniversalClient, *fakeSES) {
 	t.Helper()
@@ -61,7 +61,7 @@ func rawValue(t *testing.T, client redis.UniversalClient, key string) string {
 	return v
 }
 
-// jsonQuoted は、s を JSON の文字列にする。Java 版の RedisTemplate が文字列の値を置く形である。
+// jsonQuoted は、s を JSON の文字列にする。本番で動いている Java 版が Redis に文字列の値を置く形である。
 func jsonQuoted(t *testing.T, s string) string {
 	t.Helper()
 	b, err := json.Marshal(s)
@@ -234,7 +234,8 @@ func TestTwoFactor_FifthWrongCodeDeletes(t *testing.T) {
 }
 
 // TestTwoFactor_Check は、正しいコードで利用者の ID を返して両方の値を消すことと、
-// Java 版と同じ順で照らして断ることを確かめる。
+// 途中の記録の値が空白だけか、途中の記録が無いか、確認のコードが無いか、確認のコードが違うかの順に照らして
+// 断ることを確かめる。
 func TestTwoFactor_Check(t *testing.T) {
 	ctx := t.Context()
 	t.Run("正しいコード", func(t *testing.T) {
@@ -422,7 +423,7 @@ func TestTwoFactor_Errors(t *testing.T) {
 		if len(mailer.got) != 0 {
 			t.Error("誤りなのにメールを送った")
 		}
-		// Java 版と同じく、置いた確認のコードは消さない
+		// 置いた確認のコードは消さない
 		if !keyExists(t, client, "2fa:"+userID.String()) {
 			t.Error("確認のコードが置かれていない")
 		}

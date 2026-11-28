@@ -20,8 +20,7 @@ func (s *Service) dbNow() pgtype.Timestamp {
 	return pgtype.Timestamp{Time: s.deps.Now().In(japanZone), Valid: true}
 }
 
-// RemoveAuthProvider は、Java 版の RemoveAuthProviderUseCase と User.removeAuthProvider と同じく、利用者 userID の、
-// 提供元 provider との連携を解除する。
+// RemoveAuthProvider は、利用者 userID の、提供元 provider との連携を解除する。
 //   - 利用者が居なければ、Cookie を消させる 401 の誤りを返す
 //   - provider を小文字にした名前の連携が無ければ、項目 authProviders に「連携の解除に失敗しました。」を付けた 400 を返す
 //   - 確認の済んだメールアドレスかパスワードが無く、連携が1つだけなら、項目 authProviders に
@@ -35,8 +34,7 @@ func (s *Service) RemoveAuthProvider(ctx context.Context, userID uuid.UUID, prov
 			return err
 		}
 
-		// Java 版の String.toLowerCase() は JVM の言語の設定で小文字にするが、提供元の名前は google と github だけで、
-		// どちらも ASCII の字なので、ASCII の英大文字だけを小文字にしても、連携が見つかるかどうかは同じになる。
+		// 提供元の名前は google と github だけで、どちらも ASCII の字なので、ASCII の英大文字だけを小文字にして探す。
 		key := asciiLower(provider)
 		index := slices.IndexFunc(u.Providers, func(p sqlcgen.InsertUserAuthProviderParams) bool {
 			return p.ProviderName == key
@@ -58,7 +56,7 @@ func (s *Service) RemoveAuthProvider(ctx context.Context, userID uuid.UUID, prov
 	})
 }
 
-// emailVerified は、Java 版の User.isEmailVerified と同じく、メールアドレスがあり、その確認が済んでいるかを返す。
+// emailVerified は、メールアドレスがあり、その確認が済んでいるかを返す。
 // 設定待ちのメールアドレスは見ない。
 func emailVerified(u auth.StoredUser) bool {
 	return u.Row.Email.Valid && u.Row.EmailVerifiedAt.Valid

@@ -15,7 +15,7 @@ import (
 const (
 	// halfSpace は、半角の空白である。
 	halfSpace = " "
-	// fullSpace は、全角の空白(U+3000)である。Java の Character.isWhitespace は空白とみなす。
+	// fullSpace は、全角の空白(U+3000)である。unicode.IsSpace は空白とみなす。
 	fullSpace = "　"
 	// emoji は、UTF-16 で2つの単位に数える絵文字である。
 	emoji = "😀"

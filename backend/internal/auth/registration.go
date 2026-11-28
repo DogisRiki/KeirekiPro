@@ -20,14 +20,13 @@ import (
 const (
 	registrationKeyPrefix      = "pending-registration:"
 	registrationEmailKeyPrefix = "pending-registration:email:"
-	// registrationLifetime は、登録の途中の記録の有効な時間である。Java 版の
-	// EmailVerificationPurpose.REGISTRATION の確認のリンクの有効な時間と同じである。
+	// registrationLifetime は、登録の途中の記録の有効な時間である。登録の確認のリンクの有効な時間と同じにする。
 	registrationLifetime = 24 * time.Hour
 	// maxPendingRegistrations は、メールアドレスで読む登録の途中の記録の数の上限である。
 	maxPendingRegistrations = 5
 )
 
-// pendingRegistration は、Java 版の PendingRegistration と同じ項目を持つ、登録の途中の記録である。
+// pendingRegistration は、登録の途中の記録である。
 // 記録の中の JSON を、この形で読む。null の項目と無い項目は、ゼロの値で持つ。CreatedAt のゼロの値は、作った日時が無いことを表す。
 type pendingRegistration struct {
 	ID           uuid.UUID `json:"id"`
@@ -37,7 +36,7 @@ type pendingRegistration struct {
 	CreatedAt    time.Time `json:"createdAt"`
 }
 
-// registrationJSON は、記録を、Java 版の Jackson と同じ項目の順で JSON にするための形である。
+// registrationJSON は、記録を JSON にするための形である。項目の順は、本番で動いている Java 版が書く形と同じにする。
 type registrationJSON struct {
 	ID           string `json:"id"`
 	Email        string `json:"email"`
@@ -46,7 +45,7 @@ type registrationJSON struct {
 	CreatedAt    any    `json:"createdAt"`
 }
 
-// savePendingRegistration は、Java 版の save と同じく、記録を置き、メールアドレスの集合に記録の ID を足して、
+// savePendingRegistration は、記録を置き、メールアドレスの集合に記録の ID を足して、
 // どちらにも有効な時間 ttl を付ける。同じ ID の記録があれば上書きする。
 func (s *Service) savePendingRegistration(ctx context.Context, r pendingRegistration, ttl time.Duration) error {
 	var createdAt any
@@ -121,7 +120,7 @@ func (s *Service) findPendingRegistrationsByEmail(ctx context.Context, email str
 	return found[:min(limit, len(found))], nil
 }
 
-// extendPendingRegistration は、Java 版の extend と同じく、ID の記録を読み、読めたときだけ、
+// extendPendingRegistration は、ID の記録を読み、読めたときだけ、
 // 記録とメールアドレスの集合の有効な時間を ttl に置き直す。
 func (s *Service) extendPendingRegistration(ctx context.Context, id uuid.UUID, ttl time.Duration) error {
 	if err := checkTTL(ttl); err != nil {

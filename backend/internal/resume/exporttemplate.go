@@ -10,23 +10,22 @@ import (
 	"text/template"
 )
 
-// markdownTemplateText は、Markdown のひな形である。Java 版の templates/resume/markdown/default.md を写した。
-// Java 版のひな形の字は、Thymeleaf の印を除いて、そのまま残す。Thymeleaf は、本文が改行で始まり改行で終わる繰り返しでは、
-// 2回目からの繰り返しの先頭の改行を出さない。Go のひな形は、その繰り返しの先頭の改行を、1回目だけ出す。
+// markdownTemplateText は、Markdown のひな形である。本文が改行で始まり改行で終わる繰り返しでは、
+// ひな形は、繰り返しの先頭の改行を1回目だけ出し、2回目からは出さない。
 //
 //go:embed templates/resume.md.tmpl
 var markdownTemplateText string
 
-// exportTextEscaper は、利用者が書いた字を、Java 版の Thymeleaf と同じ形に書き換える。
+// exportTextEscaper は、利用者が書いた字のうち、& < > " ' の5つを、HTML の文字参照に書き換える。
 var exportTextEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;")
 
 // exportTemplateFuncs は、ひな形から呼ぶ関数である。
 var exportTemplateFuncs = template.FuncMap{
 	// esc は、字を書き換えて出す。
 	"esc": exportTextEscaper.Replace,
-	// join は、技術スタックの名前を、Java 版の #strings.listJoin と同じく「, 」でつなぎ、字を書き換えて出す。
+	// join は、技術スタックの名前を「, 」でつなぎ、字を書き換えて出す。
 	"join": func(v []string) string { return exportTextEscaper.Replace(strings.Join(v, ", ")) },
-	// notBlank は、値があり、Java の Character.isWhitespace に当たらない字を含むかを返す。Thymeleaf の #strings.isEmpty の逆である。
+	// notBlank は、値があり、空白(unicode.IsSpace)でない字を1つ以上含むかを返す。
 	"notBlank": func(s *string) bool { return s != nil && notBlank(*s) },
 	// deref は、値のある文字列の中身を返す。
 	"deref": func(s *string) string { return *s },
@@ -54,15 +53,14 @@ func renderMarkdown(m exportModel) ([]byte, error) {
 	return executeExportTemplate(markdownTemplate, m)
 }
 
-// pdfHTMLTemplateText は、PDF の HTML のひな形である。Java 版の templates/resume/pdf/simple.html を写し、
-// Chromium で Java 版と同じ見た目にするための CSS を足した。
+// pdfHTMLTemplateText は、PDF の HTML のひな形である。Chromium で PDF にしたときの見た目を整える CSS を含む。
 //
 //go:embed templates/resume.html.tmpl
 var pdfHTMLTemplateText string
 
 // pdfHTMLTemplateFuncs は、PDF のひな形から呼ぶ関数である。利用者が書いた字は html/template が書き換えるので、書き換える関数は持たない。
 var pdfHTMLTemplateFuncs = htmltemplate.FuncMap{
-	// notBlank は、値があり、Java の Character.isWhitespace に当たらない字を含むかを返す。Thymeleaf の #strings.isEmpty の逆である。
+	// notBlank は、値があり、空白(unicode.IsSpace)でない字を1つ以上含むかを返す。
 	"notBlank": func(s *string) bool { return s != nil && notBlank(*s) },
 	// notBlankText は、notBlank の、値が必ずある文字列の版である。
 	"notBlankText": notBlank,
@@ -76,7 +74,7 @@ var pdfHTMLTemplate = htmltemplate.Must(htmltemplate.New("resume.html").Funcs(pd
 // errPDFFontFamilyUnknown は、PDF の設定のフォントの名前が、ひな形に入れられる2つの名前のどちらでもないことを表す。
 var errPDFFontFamilyUnknown = errors.New("resume: PDF のひな形に入れられないフォントの名前")
 
-// pdfHTMLData は、PDF のひな形が読む値である。Java 版のひな形の export と pdfSettings に当たる。
+// pdfHTMLData は、PDF のひな形が読む値である。ひな形は、出力のモデルを Export で、PDF の設定を PDF で読む。
 type pdfHTMLData struct {
 	Export exportModel
 	PDF    pdfSettings

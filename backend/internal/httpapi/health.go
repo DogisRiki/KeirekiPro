@@ -16,7 +16,7 @@ type HealthDB interface {
 }
 
 // healthHandler は、データベースに SELECT 1 を送り、通れば 200 と {"status":"UP"} を、
-// 通らなければ 503 と {"status":"DOWN"} を返す。Java 版の /actuator/health と同じ本文である。
+// 通らなければ 503 と {"status":"DOWN"} を返す。
 func healthHandler(db HealthDB, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

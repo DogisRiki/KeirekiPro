@@ -15,7 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-// put は、Java 版の S3ObjectStore の putAs と同じく、画像を名前 key で置く。Content-Type と、ユーザー定義のメタデータの
+// put は、画像を名前 key で置く。Content-Type と、ユーザー定義のメタデータの
 // Content-Type の両方に、部分の Content-Type をそのまま入れる。
 func (s *Service) put(ctx context.Context, key string, content []byte, contentType string) error {
 	_, err := s.deps.S3.PutObject(ctx, &s3.PutObjectInput{
@@ -31,7 +31,7 @@ func (s *Service) put(ctx context.Context, key string, content []byte, contentTy
 	return nil
 }
 
-// delete は、Java 版の S3ObjectStore の delete と同じく、名前 key の画像を消す。S3 は、無い名前の削除にも成功を返す。
+// delete は、名前 key の画像を消す。S3 は、無い名前の削除にも成功を返す。
 func (s *Service) delete(ctx context.Context, key string) error {
 	_, err := s.deps.S3.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Bucket: aws.String(s.deps.Bucket),

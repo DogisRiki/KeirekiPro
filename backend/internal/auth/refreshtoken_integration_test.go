@@ -15,7 +15,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// refreshValidity は、Java 版の jwt.refresh-token-validity-in-days と、Go 版の設定の初めの値の7日である。
+// refreshValidity は、ログインを続けるための値の有効な時間の、設定の初めの値の7日である。
 const refreshValidity = 7 * 24 * time.Hour
 
 // newRefreshService は、テストの Valkey とデータベースを使い、ログインを続けるための値の有効な時間を validity にした
@@ -90,7 +90,7 @@ func TestRefreshToken_TTL7Days(t *testing.T) {
 	}
 }
 
-// TestRefreshToken_HashFieldsAsJSON は、ハッシュの項目と集合の要素が、Java 版の RedisRefreshTokenStore が置く形と
+// TestRefreshToken_HashFieldsAsJSON は、ハッシュの項目と集合の要素が、本番で動いている Java 版が置く形と
 // バイトまで同じであることと、Java 版が置いた形のハッシュを読めることを確かめる。
 // Java 版の形は、開発環境の Java 版にログインさせ、Redis に置かれた値を redis-cli で読んで確かめたものである。
 // Java 版は、項目の名前をそのまま、値を JSON の文字列にして置き、世代の番号も "0" のような文字列にする。
@@ -316,7 +316,7 @@ func TestRefreshToken_Remove(t *testing.T) {
 	})
 }
 
-// TestInvalidateSessions_RemovesAllTokens は、Java 版の AuthSessionInvalidator と同じく、ログインの状態の世代の番号を
+// TestInvalidateSessions_RemovesAllTokens は、ログインの状態の世代の番号を
 // 1つ上げ、利用者が持つログインを続けるための値をすべて消し、利用者の集合も消すことを確かめる。
 // ほかの利用者の値は残る。
 func TestInvalidateSessions_RemovesAllTokens(t *testing.T) {
@@ -376,7 +376,7 @@ func TestInvalidateSessions_RemovesAllTokens(t *testing.T) {
 }
 
 // TestRefreshToken_Errors は、Redis とデータベースと乱数の誤りを、包んで返すことを確かめる。
-// データベースの誤りのとき、invalidateSessions は、Java 版と同じく、値を消さない。
+// データベースの誤りのとき、invalidateSessions は、値を消さない。
 func TestRefreshToken_Errors(t *testing.T) {
 	ctx := t.Context()
 	t.Run("乱数", func(t *testing.T) {

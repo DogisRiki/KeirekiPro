@@ -10,8 +10,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// 次の3つは、PDF の設定の値を直せないときの文言である(ResumePdfExportSettings の IllegalArgumentException)。
-// Java 版の ExportResumeUseCase は、この文言を業務の誤り(UseCaseException)にする。
+// 次の3つは、PDF の設定の値を直せないときの文言である。normalizePDFSettings は、この文言を業務の誤り(400)にして返す。
 const (
 	MessagePDFFontFamilyUnknown  = "存在しないフォント種類です。"
 	MessagePDFFontSizeInvalid    = "フォントサイズが不正です。"
@@ -60,7 +59,7 @@ type exportRGBInput struct {
 	Blue  *int `json:"b"`
 }
 
-// 次の2つは、PDF のひな形の CSS に入れるフォントの名前である。Java 版の ResumePdfExportSettings が選ぶ2つの値と同じである。
+// 次の2つは、PDF のひな形の CSS に入れるフォントの名前である。本文の NotoSansJP と NotoSerifJP に当たる。
 const (
 	cssFontSansJP  = "Noto Sans JP"
 	cssFontSerifJP = "Noto Serif JP"
@@ -74,7 +73,7 @@ const (
 
 var cssColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
-// defaultPDFSettings は、設定を付けない出力の既定の設定を返す(ResumePdfExportSettings.defaults)。
+// defaultPDFSettings は、設定を付けない出力の既定の設定を返す。
 func defaultPDFSettings() pdfSettings {
 	return pdfSettings{
 		FontFamily:             cssFontSansJP,
@@ -86,8 +85,8 @@ func defaultPDFSettings() pdfSettings {
 	}
 }
 
-// normalizePDFSettings は、直す前の設定の値を、Java 版の ResumePdfExportSettings.normalize と同じに直す。
-// Java 版と同じく、フォント、タイトル、日付、氏名、見出し、色の順に確かめ、最初に直せない値の文言を業務の誤りで返す。
+// normalizePDFSettings は、直す前の設定の値を、PDF のひな形が読む値に直す。色は小文字の #rrggbb にする。
+// フォント、タイトル、日付、氏名、見出し、色の順に確かめ、最初に直せない値の文言を業務の誤りで返す。
 func normalizePDFSettings(in exportPDFSettingsInput) (pdfSettings, error) {
 	var s pdfSettings
 	var ok bool
@@ -158,9 +157,9 @@ func normalizeFontSize(v *float64) (float64, bool) {
 	}
 }
 
-// toCSSColor は、表の見出しの色を、Java 版の ExportResumeRequest.TableHeaderColorRequest.toCssColor と同じく、
-// 16進数なら # を付け、赤と緑と青の値なら #rrggbb の形に書く。どちらも無ければ空の文字列を返す。
-// Java 版は、ここでも16進数を小文字にするが、normalizePDFSettings があとで色の全体を小文字にするので、ここでは小文字にしない。
+// toCSSColor は、表の見出しの色を、16進数なら # を付け、赤と緑と青の値なら #rrggbb の形に書く。
+// 16進数を先に見る。どちらも無ければ空の文字列を返す。
+// normalizePDFSettings があとで色の全体を小文字にするので、ここでは小文字にしない。
 func toCSSColor(c *exportColorInput) string {
 	switch {
 	case c == nil:

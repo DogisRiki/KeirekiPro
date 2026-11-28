@@ -58,8 +58,8 @@ func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, nowPassw
 	return s.deps.Auth.InvalidateSessions(ctx, userID)
 }
 
-// SetEmailAndPassword は、Java 版の SetEmailAndPasswordUseCase と User.setPendingEmail と同じ順で、1つのトランザクションの中で、
-// 利用者にメールアドレスとパスワードを設定する。メールアドレスは設定待ちにし、確認が済むまで利用者のメールアドレスにしない。
+// SetEmailAndPassword は、1つのトランザクションの中で、次の順で利用者にメールアドレスとパスワードを設定する。
+// メールアドレスは設定待ちにし、確認が済むまで利用者のメールアドレスにしない。
 //  1. 利用者を読む。居なければ、Cookie を消させる 401 の誤りを返す
 //  2. メールアドレスがあれば、空と形の誤りの文言を項目 email に集める。ここでは返さない。続けて、そのメールアドレスを持つ
 //     利用者が居れば、自分でも「このメールアドレスは登録できません。」の 400 を返す
@@ -68,9 +68,9 @@ func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, nowPassw
 //     400 の入力の誤りを返す。無ければ、設定待ちのメールアドレスにする
 //  5. パスワードを強さ10でハッシュにして、利用者の行を書く
 //  6. メールアドレスがあれば、今の確認のリンクの記録を消し、設定待ちのメールアドレスへ目的 PENDING_EMAIL の確認のメールを送る。
-//     送り直せる間隔の中で送れなかったときも、Java 版と同じく誤りにしない
+//     送り直せる間隔の中で送れなかったときも、誤りにしない
 //
-// 確認のメールを送れないときは、トランザクションを戻して誤りを返す。Java 版も同じトランザクションの中で送る。
+// 確認のメールを送れないときは、トランザクションを戻して誤りを返す。
 func (s *Service) SetEmailAndPassword(ctx context.Context, in SetEmailAndPasswordInput) error {
 	return s.deps.Auth.InTransaction(ctx, func(q *sqlcgen.Queries) error {
 		u, err := auth.LoadUser(ctx, q, in.UserID, auth.ErrCredentialsNotFound(MessageInvalidAccess))
@@ -131,8 +131,7 @@ func (s *Service) SetEmailAndPassword(ctx context.Context, in SetEmailAndPasswor
 	})
 }
 
-// setPhrase は、Java 版の User.changePassword と User.resetPassword と同じく、利用者 u のパスワードを phrase の
-// 強さ10のハッシュにし、updated_at を今の時刻にする。
+// setPhrase は、利用者 u のパスワードを phrase の強さ10のハッシュにし、updated_at を今の時刻にする。
 func (s *Service) setPhrase(u *auth.StoredUser, phrase string) error {
 	hash, err := auth.HashPassword(phrase)
 	if err != nil {

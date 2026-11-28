@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// この節のテストが比べる文字列は、Java 版の CookieUtil と JwtAuthenticationFilter が書く Set-Cookie の値を、
-// Java のコンテナで実際に出したものである。
+// この節のテストが比べる文字列は、Java 版のコンテナで実際に出した Set-Cookie の値である。
+// Go 版に替えても、ブラウザが受け取る Cookie の属性を変えないためである。
 
 // TestSessionCookie は、accessToken と refreshToken の Cookie が、Max-Age を持たず、
 // Secure を Path のあと HttpOnly の前に置くことを確かめる。
@@ -77,7 +77,7 @@ func TestDeleteCookie(t *testing.T) {
 	}
 }
 
-// TestExpiredAccessTokenCookie は、正しくない accessToken を消す値が、Java 版の JwtAuthenticationFilter と同じく、
+// TestExpiredAccessTokenCookie は、正しくない accessToken を消す値が、
 // HttpOnly と SameSite と Secure を持たないことを確かめる。
 func TestExpiredAccessTokenCookie(t *testing.T) {
 	want := "accessToken=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT"

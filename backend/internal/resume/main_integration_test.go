@@ -20,7 +20,7 @@ import (
 // postgresImage は、開発環境の db のサービス(docker/db/Dockerfile)と同じ版の Postgres である。
 const postgresImage = "postgres:17.11-alpine"
 
-// testPool は、テストの Postgres への接続の束である。TestMain が、Java 版の Flyway と同じ表を作ってから渡す。
+// testPool は、テストの Postgres への接続の束である。TestMain が、マイグレーションを流して表を作ってから渡す。
 var testPool *pgxpool.Pool
 
 // TestMain は、テストの全体で1つの Postgres のコンテナを動かし、backend.Migrations() のマイグレーションを流して表を作る。

@@ -19,7 +19,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// newEmailVerificationService は、テストの Valkey と偽の SES と、Java 版の開発環境と同じ設定の値と鍵を使い、
+// newEmailVerificationService は、テストの Valkey と偽の SES と、正解のメールを作った開発環境と同じ設定の値と鍵を使い、
 // 今の時刻を now に決めた Service と、Redis に直に読み書きするクライアントと、偽の SES を作る。
 // random が nil なら、本番と同じ乱数を使う。
 func newEmailVerificationService(t *testing.T, now time.Time, random func([]byte) (int, error)) (*Service, redis.UniversalClient, *fakeSES) {
@@ -73,9 +73,9 @@ func mustSend(t *testing.T, s *Service, email string, subject uuid.UUID, purpose
 	}
 }
 
-// TestEmailVerificationToken_SendMail は、Java 版と同じ鍵と時刻と乱数と宛先で確認のメールを送ると、
-// リンクの値のほかは Java 版が送ったメールと同じメールを送り、リンクの値は Java 版の値と同じ項目として読め、
-// 今のリンクの記録と送り直せる間隔の記録を Java 版と同じ形で置くことを確かめる。
+// TestEmailVerificationToken_SendMail は、正解のメールを Java 版が送ったときと同じ鍵と時刻と乱数と宛先で確認のメールを
+// 送ると、リンクの値のほかは正解のメールと同じメールを送り、リンクの値は正解のリンクの値と同じ項目として読め、
+// 今のリンクの記録と送り直せる間隔の記録を、本番で動いている Java 版と同じ形で置くことを確かめる。
 func TestEmailVerificationToken_SendMail(t *testing.T) {
 	jti := uuid.MustParse(javaSampleJTI)
 	s, client, mailer := newEmailVerificationService(t, time.Unix(javaSampleIssuedAt, 250_000_000), fixedRandom(jti[:]))
@@ -99,8 +99,8 @@ func TestEmailVerificationToken_SendMail(t *testing.T) {
 	if got := deref(in.Message.Subject.Data); got != want.Subject {
 		t.Errorf("件名 = %q, want %q", got, want.Subject)
 	}
-	// リンクの値は項目の並びが Java 版と違う(CB-125)ので、同じ項目として読めることを確かめてから、
-	// Java 版のメールの本文のリンクの値を Go 版の値に替えて比べる。
+	// リンクの値は項目の並びが正解のリンクの値と違う(CB-125)ので、同じ項目として読めることを確かめてから、
+	// 正解のメールの本文のリンクの値を Go 版の値に替えて比べる。
 	token := mailedToken(t, mailer, 0)
 	javaToken := javaSampleToken(t)
 	gotClaims, gotOK := s.readEmailVerificationToken(token)
@@ -125,7 +125,7 @@ func TestEmailVerificationToken_SendMail(t *testing.T) {
 }
 
 // TestEmailVerificationToken_TTLByPurpose は、目的ごとに、リンクの値の lexp と今のリンクの記録の有効な時間と
-// メールに書くリンクの有効な時間が、Java 版と同じ長さになることを確かめる(要件3の受入基準3)。
+// メールに書くリンクの有効な時間が、パスワードの再設定では10分、ほかの目的では24時間になることを確かめる(要件3の受入基準3)。
 func TestEmailVerificationToken_TTLByPurpose(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 700_000_000, time.UTC)
 	cases := []struct {
@@ -253,7 +253,7 @@ func TestEmailVerificationRate_60Seconds(t *testing.T) {
 }
 
 // TestEmailVerificationRate_ReleasedWhenMailFails は、メールを送れないとき、送り直せる間隔の記録と今のリンクの記録を
-// 消して誤りを返し、すぐに送り直せることを確かめる。前に送ったリンクも使えなくなる(Java 版も同じ)。
+// 消して誤りを返し、すぐに送り直せることを確かめる。前に送ったリンクも使えなくなる。
 func TestEmailVerificationRate_ReleasedWhenMailFails(t *testing.T) {
 	ctx := t.Context()
 	s, client, mailer := newEmailVerificationService(t, time.Now(), nil)
@@ -324,7 +324,7 @@ type providerRow struct {
 }
 
 // storedRows は、利用者1人の users と user_roles と user_auth_providers と user_token_versions の行である。
-// 役割の行の付与日時は、Java 版も保存のたびに付け直すので、比べない。
+// 役割の行は保存のたびに消して足し直し、付与日時をデータベースの今の時刻で付け直すので、付与日時は比べない。
 type storedRows struct {
 	Found      bool
 	User       userRow
@@ -472,8 +472,7 @@ var noRows = storedRows{Roles: []string{}, Providers: []providerRow{}}
 // linkSetup は、分類のテストで、利用者 id とメールアドレス email と値の ID jti に合わせて前もって置く記録を作る。
 type linkSetup func(t *testing.T, id uuid.UUID, email, jti string)
 
-// TestEmailVerificationComplete_ClassifyLink は、Java 版の EmailVerificationLinkClassifier と同じ順と条件で、
-// 確認のリンクを分類することを確かめる。
+// TestEmailVerificationComplete_ClassifyLink は、確認のリンクを分類する順と条件を確かめる。
 func TestEmailVerificationComplete_ClassifyLink(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newEmailVerificationService(t, completionNow, nil)
@@ -557,7 +556,7 @@ func TestEmailVerificationComplete_ClassifyLink(t *testing.T) {
 	}
 
 	t.Run("利用者の行が User.reconstruct の確かめに反すれば 400", func(t *testing.T) {
-		// Java 版の findById は、2段階認証が有効でパスワードが無い利用者を DomainException で断る
+		// 保存された利用者を読むときの確かめは、2段階認証が有効でパスワードが無い利用者を断る
 		id, email := uuid.New(), uniqueEmail()
 		u := verified(email)
 		u.TwoFactor = true
@@ -640,9 +639,9 @@ func TestEmailVerificationComplete_SecondUseAlreadyVerified(t *testing.T) {
 	}
 }
 
-// TestEmailVerificationComplete_RowsInOneTransaction は、登録の完了が、Java 版の EmailVerificationCompletion と同じ列と値で
-// 利用者と役割と世代の番号の行を1つのトランザクションで足し、登録の完了のメールをその中で送ることを確かめる
-// (要件4の受入基準2)。メールを送れなければ、Java 版と同じく、足した行をすべて取り消す。
+// TestEmailVerificationComplete_RowsInOneTransaction は、登録の完了が、利用者と役割と世代の番号の行を
+// 1つのトランザクションで足し、登録の完了のメールをその中で送ることを確かめる
+// (要件4の受入基準2)。メールを送れなければ、足した行をすべて取り消す。
 func TestEmailVerificationComplete_RowsInOneTransaction(t *testing.T) {
 	ctx := t.Context()
 
@@ -714,8 +713,8 @@ func TestEmailVerificationComplete_RowsInOneTransaction(t *testing.T) {
 	})
 }
 
-// TestEmailVerificationComplete_EmailTaken は、登録の完了が一意の制約に当たったとき、Java 版の
-// DataIntegrityViolationException の扱いと同じく、トランザクションの外で利用者を読み直し、確認済みで同じメールアドレスなら
+// TestEmailVerificationComplete_EmailTaken は、登録の完了が一意の制約に当たったとき、
+// トランザクションの外で利用者を読み直し、確認済みで同じメールアドレスなら
 // ALREADY_VERIFIED を、そうでなければ EMAIL_TAKEN を返し、行と登録の途中の記録を変えないことを確かめる(要件4の受入基準2)。
 func TestEmailVerificationComplete_EmailTaken(t *testing.T) {
 	ctx := t.Context()
@@ -757,7 +756,7 @@ func TestEmailVerificationComplete_EmailTaken(t *testing.T) {
 			if !tc.sameID {
 				wantRows(t, r.ID, noRows)
 			}
-			// Java 版は、EMAIL_TAKEN の登録の途中の記録を消さず、有効な時間が過ぎて消えるのを待つ
+			// EMAIL_TAKEN のときは、登録の途中の記録を消さず、有効な時間が過ぎて消えるのを待つ
 			wantPending(t, s, r.ID, true)
 			if len(mailer.got) != 0 {
 				t.Errorf("SendEmail の呼び出し = %d 回, want 0 回", len(mailer.got))
@@ -781,8 +780,8 @@ func accountEmailUser(email string) (userRow, []providerRow) {
 	}}
 }
 
-// TestEmailVerificationComplete_AccountEmailVerified は、目的が ACCOUNT_EMAIL のリンクで、Java 版の User.verifyEmail と
-// UserRepository.save と同じく、確認した日時と更新日時だけを今の時刻に書き換え、ほかの列と役割と連携の行を残すことを確かめる。
+// TestEmailVerificationComplete_AccountEmailVerified は、目的が ACCOUNT_EMAIL のリンクで、
+// 確認した日時と更新日時だけを今の時刻に書き換え、ほかの列と役割と連携の行を残すことを確かめる。
 func TestEmailVerificationComplete_AccountEmailVerified(t *testing.T) {
 	ctx := t.Context()
 	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
@@ -801,7 +800,7 @@ func TestEmailVerificationComplete_AccountEmailVerified(t *testing.T) {
 	})
 
 	t.Run("確認済みなら日時を変えない", func(t *testing.T) {
-		// Java 版の verifyEmail は、確認済みなら同じ利用者を返し、save は同じ値を書く
+		// 確認済みなら、利用者の行を前と同じ値のままにする
 		id, email := uuid.New(), uniqueEmail()
 		u, providers := accountEmailUser(email)
 		u.EmailVerifiedAt = oldStamp
@@ -858,8 +857,8 @@ func pendingEmailUser(pending string) (userRow, []providerRow) {
 	}}
 }
 
-// TestEmailVerificationComplete_PendingEmailPromoted は、目的が PENDING_EMAIL のリンクで、Java 版の
-// User.promotePendingEmail と同じく、設定待ちのメールアドレスをメールアドレスに移して確認済みにし、設定待ちを空にすることを確かめる。
+// TestEmailVerificationComplete_PendingEmailPromoted は、目的が PENDING_EMAIL のリンクで、
+// 設定待ちのメールアドレスをメールアドレスに移して確認済みにし、設定待ちを空にすることを確かめる。
 func TestEmailVerificationComplete_PendingEmailPromoted(t *testing.T) {
 	ctx := t.Context()
 	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
@@ -912,7 +911,7 @@ func TestEmailVerificationComplete_PendingEmailPromoted(t *testing.T) {
 }
 
 // TestEmailVerificationComplete_PendingEmailTaken は、付け替え先のメールアドレスをほかの利用者が使っていれば、
-// Java 版と同じく EMAIL_TAKEN を返し、どちらの利用者の行も変えないことを確かめる。
+// EMAIL_TAKEN を返し、どちらの利用者の行も変えないことを確かめる。
 func TestEmailVerificationComplete_PendingEmailTaken(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newEmailVerificationService(t, completionNow, nil)

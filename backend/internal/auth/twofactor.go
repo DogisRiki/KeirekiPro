@@ -9,8 +9,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// このファイルは、Java 版の TwoFactorAuthIssueUseCase と TwoFactorAuthVerifyUseCase の、確認のコードと途中の記録の
-// 発行と照合と、RedisTwoFactorAuthCodeStore と RedisTwoFactorAuthChallengeStore を写す。
+// このファイルは、2段階認証の確認のコードと途中の記録を発行し、照らし、Redis に読み書きする。
 // 確認のコードは、キー 2fa:<利用者の ID> に、6桁の数字の JSON の文字列で置く。
 // 途中の記録は、キー 2fa:challenge:<値> に、{"userId":"…","attempts":n} の JSON を、さらに JSON の文字列にして置く。
 // どちらも有効な時間は10分である。
@@ -21,19 +20,19 @@ import (
 const (
 	twoFactorCodeKeyPrefix      = "2fa:"
 	twoFactorChallengeKeyPrefix = "2fa:challenge:"
-	// twoFactorLifetime は、確認のコードと途中の記録の有効な時間である(Java 版の Duration.ofMinutes(10))。
+	// twoFactorLifetime は、確認のコードと途中の記録の有効な時間である。
 	twoFactorLifetime = 10 * time.Minute
-	// twoFactorMaxAttempts は、確認のコードを誤ってよい回数の上限である(Java 版の MAX_ATTEMPTS)。
+	// twoFactorMaxAttempts は、確認のコードを誤ってよい回数の上限である。
 	twoFactorMaxAttempts = 5
 )
 
-// twoFactorChallenge は、途中の記録である。項目の名前と順は、Java 版が読み書きする形と同じにする。
+// twoFactorChallenge は、途中の記録である。項目の名前と順は、本番で動いている Java 版が読み書きする形と同じにする。
 type twoFactorChallenge struct {
 	UserID   uuid.UUID `json:"userId"`
 	Attempts int       `json:"attempts"`
 }
 
-// issueTwoFactor は、Java 版の TwoFactorAuthIssueUseCase と同じく、6桁の確認のコードを置き、途中の記録を置き、
+// issueTwoFactor は、6桁の確認のコードを置き、途中の記録を置き、
 // 確認のコードのメールを email へ送って、途中の記録の値を返す。メールを送れないときは、置いた値を残したまま誤りを返す。
 func (s *Service) issueTwoFactor(ctx context.Context, userID uuid.UUID, email string) (string, error) {
 	code, err := randomCode(s.deps.Random)
@@ -56,9 +55,8 @@ func (s *Service) issueTwoFactor(ctx context.Context, userID uuid.UUID, email st
 	return token, nil
 }
 
-// checkTwoFactor は、Java 版の TwoFactorAuthVerifyUseCase のうち、利用者を読む前までを写す。
-// 途中の記録の値 token と確認のコード code を照らし、合えば途中の記録と確認のコードを消して、利用者の ID を返す。
-// 照らす順と、消す順と、断るときの文言は Java 版と同じである。
+// checkTwoFactor は、途中の記録の値 token と確認のコード code を照らし、合えば途中の記録と確認のコードを消して、
+// 利用者の ID を返す。断るときの文言は変えない。画面は、この文言をそのまま利用者に見せるためである。
 func (s *Service) checkTwoFactor(ctx context.Context, token, code string) (uuid.UUID, error) {
 	if !notBlank(token) {
 		return uuid.Nil, errBusiness(MessageInvalidTwoFactorSession)
@@ -107,7 +105,7 @@ func (s *Service) checkTwoFactor(ctx context.Context, token, code string) (uuid.
 	return challenge.UserID, nil
 }
 
-// incrementTwoFactorAttempts は、Java 版の incrementAttempts と同じく、途中の記録を読み直して回数を1つ増やし、
+// incrementTwoFactorAttempts は、途中の記録を読み直して回数を1つ増やし、
 // 残りの有効な時間のまま置き直して、増やしたあとの回数を返す。残りの有効な時間が0以下なら10分にする。
 // 途中の記録が無いときは、何も置かずに0を返す。
 func (s *Service) incrementTwoFactorAttempts(ctx context.Context, token string) (int, error) {
@@ -131,7 +129,7 @@ func (s *Service) incrementTwoFactorAttempts(ctx context.Context, token string) 
 }
 
 // putTwoFactorChallenge は、途中の記録を JSON にし、その JSON をさらに JSON の文字列にして置く。
-// Java 版の jsonMapper.writeValueAsString と、RedisTemplate の値の直列化を2回重ねた形である。
+// この形は、本番で動いている Java 版が読み書きする形と同じである。
 func (s *Service) putTwoFactorChallenge(ctx context.Context, token string, c twoFactorChallenge, ttl time.Duration) error {
 	inner, err := encodeJSON(c)
 	if err != nil {
@@ -159,7 +157,7 @@ func (s *Service) findTwoFactorCode(ctx context.Context, key string) (string, bo
 	return s.getText(ctx, key)
 }
 
-// deleteKey は、キーを消す。Java 版の redisTemplate.delete にあたり、キーが無くても誤りにしない。
+// deleteKey は、キーを消す。キーが無くても誤りにしない。
 func (s *Service) deleteKey(ctx context.Context, key string) error {
 	if err := s.deps.Redis.Del(ctx, key).Err(); err != nil {
 		return fmt.Errorf("auth: Redis の値を消せない: %w", err)

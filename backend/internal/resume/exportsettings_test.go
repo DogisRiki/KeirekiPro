@@ -48,8 +48,7 @@ func checkSettingsError(t *testing.T, name string, err error, want string) {
 	}
 }
 
-// TestExportSettings_Defaults は、設定を付けない出力の既定の設定が、Java 版の ResumePdfExportSettings.defaults() と
-// 同じであることを確かめる(要件2の受入基準1)。
+// TestExportSettings_Defaults は、設定を付けない出力の既定の設定が、want の値と同じであることを確かめる(要件2の受入基準1)。
 func TestExportSettings_Defaults(t *testing.T) {
 	want := pdfSettings{
 		FontFamily:             "Noto Sans JP",

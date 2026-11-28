@@ -30,7 +30,7 @@ type AuthService interface {
 
 var _ AuthService = (*auth.Service)(nil)
 
-// authHandlers は、認証の操作の受け口である。要求の値を検査して認証の処理に渡し、結果を Java 版の受け口と同じ
+// authHandlers は、認証の操作の受け口である。要求の値を検査して認証の処理に渡し、結果を、画面が読む
 // 状態の番号と Cookie と本文で答える。*auth.Error は authErrorResponse の形で答え、ほかの誤りは、生成したコードの
 // 誤りの処理に渡して 500 にする。
 type authHandlers struct {
@@ -58,7 +58,7 @@ func (h *authHandlers) fail(err error) (authResponse, error) {
 	return authResponse{}, err
 }
 
-// sessionCookies は、Java 版の AuthCookieIssuer と同じく、Cookie accessToken と refreshToken をこの順に並べる。
+// sessionCookies は、Cookie accessToken と refreshToken をこの順に並べる。
 func (h *authHandlers) sessionCookies(s auth.SessionTokens) []string {
 	return []string{
 		auth.SessionCookie("accessToken", s.AccessToken, h.secure),
@@ -66,7 +66,7 @@ func (h *authHandlers) sessionCookies(s auth.SessionTokens) []string {
 	}
 }
 
-// value は、無い Cookie と本文の項目を空の値にする。認証の処理は、空の値を Java 版の値が無いときと同じに扱う。
+// value は、無い Cookie と本文の項目を空の値にする。認証の処理は、空の値を、値が無いものとして扱う。
 func value(p *string) string {
 	if p == nil {
 		return ""
@@ -191,7 +191,7 @@ func (h *authHandlers) RequestPasswordReset(
 	return authNoBody(http.StatusNoContent), nil
 }
 
-// VerifyPasswordResetToken は、パスワードの再設定の値が有効かを確かめる。Java 版と同じく本文を検査しない。204 で答える。
+// VerifyPasswordResetToken は、パスワードの再設定の値が有効かを確かめる。本文は検査しない。204 で答える。
 func (h *authHandlers) VerifyPasswordResetToken(
 	ctx context.Context, req gen.VerifyPasswordResetTokenRequestObject,
 ) (gen.VerifyPasswordResetTokenResponseObject, error) {
@@ -201,7 +201,7 @@ func (h *authHandlers) VerifyPasswordResetToken(
 	return authNoBody(http.StatusNoContent), nil
 }
 
-// ResetPassword は、パスワードを再設定する。Java 版と同じく、新しいパスワードを検査し、再設定の値は検査しない。
+// ResetPassword は、パスワードを再設定する。新しいパスワードを検査し、再設定の値は検査しない。
 // 204 で答える。
 func (h *authHandlers) ResetPassword(ctx context.Context, req gen.ResetPasswordRequestObject) (gen.ResetPasswordResponseObject, error) {
 	b := req.Body
@@ -229,7 +229,7 @@ func (h *authHandlers) StartOidcAuthorization(
 	return authText(u), nil
 }
 
-// HandleOidcCallback は、Google か GitHub から戻った要求を処理する。Java 版の OidcCallbackController と同じく、
+// HandleOidcCallback は、Google か GitHub から戻った要求を処理する。
 // 成功なら 302 と Cookie accessToken と refreshToken で、失敗なら 302 だけで答える。失敗の元の誤りはログに書く。
 func (h *authHandlers) HandleOidcCallback(
 	ctx context.Context, req gen.HandleOidcCallbackRequestObject,

@@ -53,8 +53,8 @@ func withUser(r *http.Request, id uuid.UUID, roles ...string) *http.Request {
 	return r.WithContext(authctx.With(r.Context(), id, roles))
 }
 
-// TestRequireLogin_PublicPathBoundaries は、Java 版の permitAll と同じ要求だけを、ログインを求めずに通すことを確かめる。
-// Spring の「/x/**」は、/x と /x/ と /x の下に当たり、/xy には当たらない。
+// TestRequireLogin_PublicPathBoundaries は、公開の要求だけを、ログインを求めずに通すことを確かめる。
+// 公開の経路 /x の下には、/x と /x/ と /x/ に続く経路が当たり、/xy は当たらない。
 func TestRequireLogin_PublicPathBoundaries(t *testing.T) {
 	cases := []struct {
 		method, path string
@@ -103,7 +103,7 @@ func TestRequireLogin_PublicPathBoundaries(t *testing.T) {
 	}
 }
 
-// TestRequireLogin_NoUser401 は、ログインの要る要求に利用者が居なければ、Java 版の HttpStatusEntryPoint と同じく、
+// TestRequireLogin_NoUser401 は、ログインの要る要求に利用者が居なければ、
 // 本文の無い 401 で断ることを確かめる。/api/admin/ の下も、ログインしていなければ 403 でなく 401 である。
 func TestRequireLogin_NoUser401(t *testing.T) {
 	for _, path := range []string{"/api/users/me", "/api/resumes", "/api/admin/users", "/no/such/path"} {
@@ -121,7 +121,7 @@ func TestRequireLogin_NoUser401(t *testing.T) {
 }
 
 // TestRequireLogin_AdminForbidden は、/api/admin の下の要求を、役割 ADMIN の無い利用者なら、
-// Java 版の accessDeniedHandler と同じ 403 と本文と Content-Type で断ることを確かめる。
+// 決まった本文と Content-Type の 403 で断ることを確かめる。
 func TestRequireLogin_AdminForbidden(t *testing.T) {
 	id := uuid.MustParse(testUserID)
 	cases := []struct {
@@ -178,9 +178,9 @@ func TestRequireLogin_PassesAuthctxUser(t *testing.T) {
 	}
 }
 
-// TestIdentify_SkipsAuthPathsAndOptions は、Java 版の shouldNotFilter と同じく、メソッドが OPTIONS の要求と、
+// TestIdentify_SkipsAuthPathsAndOptions は、メソッドが OPTIONS の要求と、
 // 経路が /api/auth で始まる要求では、Cookie を読まずに次に渡すことを確かめる。
-// Java 版は文字列の前方一致なので、/api/authx も読まない。メソッドは大文字と小文字を区別しない。
+// 経路は文字列の前方一致で比べるので、/api/authx も読まない。メソッドは大文字と小文字を区別しない。
 func TestIdentify_SkipsAuthPathsAndOptions(t *testing.T) {
 	svc := newTokenService(time.Date(2026, 11, 11, 4, 0, 0, 0, time.UTC))
 	cases := []struct{ method, path string }{

@@ -18,8 +18,8 @@ FROM
 `
 
 // マスタの操作が読む問い合わせ。
-// Java 版の CertificationQueryMapper.xml、SnsPlatformQueryMapper.xml、TechStackQueryMapper.xml と、同じ列を同じ並べ方で読む。
-// 資格の名前を読む。Java 版と同じく、並べ方を指定しない(試作の P1 で、Java 版と同じ並びになることを確かめた)。
+// 資格、SNS、技術スタックのマスタの表から、名前を読む。
+// 資格の名前を読む。並べ方は指定しない。
 func (q *Queries) ListCertificationNames(ctx context.Context) ([]string, error) {
 	rows, err := q.db.Query(ctx, listCertificationNames)
 	if err != nil {
@@ -47,7 +47,7 @@ FROM
     sns_platform_mst
 `
 
-// SNS の名前を読む。Java 版と同じく、並べ方を指定しない。
+// SNS の名前を読む。並べ方は指定しない。
 func (q *Queries) ListSnsPlatformNames(ctx context.Context) ([]string, error) {
 	rows, err := q.db.Query(ctx, listSnsPlatformNames)
 	if err != nil {

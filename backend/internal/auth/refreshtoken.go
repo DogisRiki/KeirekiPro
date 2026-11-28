@@ -11,10 +11,10 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// このファイルは、Java 版の RedisRefreshTokenStore と AuthSessionInvalidator を写す。
+// このファイルは、ログインを続けるための値の記録と、利用者のログインの状態をすべて使えなくする処理を扱う。
 // ログインを続けるための値ごとに、ハッシュ refresh-token:<値> に項目 userId roles tokenVersion を置き、
-// 利用者ごとの集合 user-refresh-tokens:<利用者の ID> に値を足す。項目の値と集合の要素は、Java 版と同じく
-// JSON の文字列で置く。世代の番号も、Java 版の String.valueOf と同じく "0" のような文字列にする。
+// 利用者ごとの集合 user-refresh-tokens:<利用者の ID> に値を足す。項目の値と集合の要素は、今の本番の Java 版も
+// 読めるように、JSON の文字列で置く。世代の番号も、"0" のような10進の文字列にしてから JSON の文字列で置く。
 // 読むときと除くときは、JSON の文字列にした形と、そのままの形の、どちらにも合わせる。
 
 const (
@@ -101,7 +101,7 @@ func (s *Service) removeRefreshToken(ctx context.Context, value string) error {
 	return nil
 }
 
-// invalidateSessions は、Java 版の AuthSessionInvalidator と同じく、ログインの状態の世代の番号を1つ上げ、
+// invalidateSessions は、ログインの状態の世代の番号を1つ上げ、
 // 利用者が持つログインを続けるための値をすべて消す。世代の番号を上げられないときは、値を消さずに誤りを返す。
 func (s *Service) invalidateSessions(ctx context.Context, userID uuid.UUID) error {
 	if err := s.BumpTokenVersion(ctx, sqlcgen.New(s.deps.Pool), userID); err != nil {

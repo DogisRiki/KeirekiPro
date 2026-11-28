@@ -51,7 +51,7 @@ func field(record map[string]any, path string) any {
 	return current
 }
 
-// 誤りの本文が、Java 版の AppExceptionHandler と同じ形であることを確かめる。
+// 誤りの本文が、{message, errors} と {message} の形であることを確かめる。
 func TestWriteError_JavaBody(t *testing.T) {
 	rec := httptest.NewRecorder()
 	middleware.WriteError(rec, http.StatusBadRequest, middleware.MessageBadRequest)
@@ -68,7 +68,7 @@ func TestWriteError_JavaBody(t *testing.T) {
 	}
 }
 
-// パニックを受け止めて 500 と Java 版の本文を返し、スタックを ERROR のログに書くことを確かめる。
+// パニックを受け止めて 500 と決まった本文を返し、スタックを ERROR のログに書くことを確かめる。
 func TestRecover_PanicReturns500(t *testing.T) {
 	logs, logger := newLogger()
 	handler := middleware.Recover(logger)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {

@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// この節の関数は、Java 版の CookieUtil(Spring の ResponseCookie.toString())と同じ文字列で、Set-Cookie の値を作る。
-// http.Cookie.String() は、属性の順と Expires の書き方が Java 版と違うので使わない。
+// この節の関数は、属性を決まった順に並べ、Expires を決まった形で書いて、Set-Cookie の値を作る。
+// http.Cookie.String() は、属性の順と Expires の書き方がこの形と違うので使わない。
 // 属性の順は、名前=値、Path、Max-Age、Expires、Secure、HttpOnly、SameSite である。
 
 const (
@@ -17,12 +17,12 @@ const (
 	ChallengeCookiePath = "/api/auth/2fa"
 	// challengeCookieMaxAge は、2段階の認証の途中であることを示す Cookie の有効な時間(秒)である。
 	challengeCookieMaxAge = 600
-	// expiresFormat は、Spring が Expires を書く形(EEE, dd MMM yyyy HH:mm:ss zzz、グリニッジの時刻)である。
+	// expiresFormat は、Expires を書く形である。時刻は、グリニッジの時刻で書く。
 	expiresFormat = "Mon, 02 Jan 2006 15:04:05 GMT"
 )
 
 // cookieAttrs は、1つの Set-Cookie の値の属性である。maxAge が負なら、Max-Age と Expires を書かない。
-// httpOnlyLax が真なら、HttpOnly と SameSite=Lax を書く。Java 版は、この2つをいつも一緒に付けるか、一緒に付けないためである。
+// httpOnlyLax が真なら、HttpOnly と SameSite=Lax を書く。どの Cookie も、この2つをいつも一緒に付けるか、一緒に付けないためである。
 type cookieAttrs struct {
 	name, value, path   string
 	maxAge              int
@@ -30,7 +30,7 @@ type cookieAttrs struct {
 	secure, httpOnlyLax bool
 }
 
-// String は、属性を Spring の ResponseCookie.toString() と同じ順で並べる。
+// String は、属性を、この節の初めに書いた順で並べる。
 func (c cookieAttrs) String() string {
 	var b strings.Builder
 	b.WriteString(c.name + "=" + c.value)
@@ -48,14 +48,13 @@ func (c cookieAttrs) String() string {
 	return b.String()
 }
 
-// SessionCookie は、accessToken と refreshToken を置く Cookie の値を作る。Max-Age を付けない。
-// Java 版の CookieUtil.createHttpOnlyCookie(name, value, secure) にあたる。
+// SessionCookie は、accessToken と refreshToken を置く Cookie の値を作る。送る先を / にし、Max-Age を付けない。
 func SessionCookie(name, value string, secure bool) string {
 	return cookieAttrs{name: name, value: value, path: "/", maxAge: -1, secure: secure, httpOnlyLax: true}.String()
 }
 
-// ChallengeCookie は、2段階の認証の途中であることを示す Cookie の値を作る。Expires には now の600秒あとを書く。
-// Java 版の LoginController が CookieUtil.createHttpOnlyCookie に Path と600秒を渡すのにあたる。
+// ChallengeCookie は、2段階の認証の途中であることを示す Cookie の値を作る。送る先を ChallengeCookiePath にし、
+// Max-Age を600秒にし、Expires には now の600秒あとを書く。
 func ChallengeCookie(value string, secure bool, now time.Time) string {
 	return cookieAttrs{
 		name: ChallengeCookieName, value: value, path: ChallengeCookiePath,
@@ -64,13 +63,13 @@ func ChallengeCookie(value string, secure bool, now time.Time) string {
 	}.String()
 }
 
-// DeleteCookie は、Cookie を消す値を作る。Java 版の CookieUtil.deleteCookie にあたる。
+// DeleteCookie は、Cookie を消す値を作る。Max-Age を 0 にし、Expires には1970年1月1日を書く。
 func DeleteCookie(name, path string, secure bool) string {
 	return cookieAttrs{name: name, path: path, maxAge: 0, expires: time.Unix(0, 0), secure: secure, httpOnlyLax: true}.String()
 }
 
 // ExpiredAccessTokenCookie は、正しくない accessToken を消す値を作る。HttpOnly と SameSite と Secure を付けない。
-// Java 版の JwtAuthenticationFilter が ResponseCookie を path と maxAge(0) だけで作るのにあたる。
+// 送る先を / にし、Max-Age を 0 にし、Expires には1970年1月1日を書く。
 func ExpiredAccessTokenCookie() string {
 	return cookieAttrs{name: "accessToken", path: "/", maxAge: 0, expires: time.Unix(0, 0)}.String()
 }

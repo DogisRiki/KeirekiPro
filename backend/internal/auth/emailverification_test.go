@@ -20,7 +20,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/config"
 )
 
-// javaDevSigningKey は、Java 版の開発環境の jwt.secret(docker/localstack/init-localstack.sh の keirekipro/jwt)である。
+// javaDevSigningKey は、開発環境の署名の鍵である。docker/localstack/init-localstack.sh が keirekipro/jwt に置く。
 // testdata/mail/email-verification.values.json の確認のリンクは、Java 版がこの鍵から導いた鍵で署名した。
 const javaDevSigningKey = "vh8JBWqYFC2mJwZ4XD9pE7TKq3mN5RxS2HnUcL7VfAy"
 
@@ -45,7 +45,7 @@ func javaSampleToken(t *testing.T) string {
 	return token
 }
 
-// newEmailVerificationTokenService は、Java 版の開発環境と同じ鍵を使い、今の時刻を now に決めた Service を作る。
+// newEmailVerificationTokenService は、開発環境と同じ鍵を使い、今の時刻を now に決めた Service を作る。
 func newEmailVerificationTokenService(now time.Time) *Service {
 	return New(Deps{
 		JWT: config.JWT{Secret: javaDevSigningKey},
@@ -72,7 +72,7 @@ func hmacSigner(newHash func() hash.Hash, key []byte) func(string) []byte {
 	}
 }
 
-// devKeySigner は、Java 版の開発環境の鍵から導いた鍵で、HS256 で署名する関数である。
+// devKeySigner は、開発環境の鍵から導いた鍵で、HS256 で署名する関数である。
 var devKeySigner = hmacSigner(sha256.New, emailVerificationKey(javaDevSigningKey))
 
 // testJWTHeader は、HS256 の JWT のヘッダの JSON である。
@@ -146,7 +146,7 @@ func sameEmailVerificationClaims(a, b emailVerificationClaims) bool {
 		a.LinkExpiresAt.Equal(b.LinkExpiresAt)
 }
 
-// samplePayload は、Java 版の値と同じ項目の本体の JSON に、extra の項目を足し、drop の項目を除いたものを作る。
+// samplePayload は、Java 版が送ったリンクの値と同じ項目の本体の JSON に、extra の項目を足し、drop の項目を除いたものを作る。
 // extra の値は JSON の書き方のまま書く。同じ名前の項目が extra にあれば、元の項目を extra の値に置き換える。
 func samplePayload(drop string, extra ...string) string {
 	fields := []string{
@@ -259,8 +259,8 @@ func TestEmailVerificationToken_ReadAccepts(t *testing.T) {
 	}
 }
 
-// TestEmailVerificationToken_PurposeValidity は、目的ごとのリンクの有効な時間が Java 版の EmailVerificationPurpose と
-// 同じで、知らない目的を知らないとすることを確かめる。
+// TestEmailVerificationToken_PurposeValidity は、目的ごとのリンクの有効な時間が、パスワードの再設定では10分、
+// ほかの目的では24時間であり、知らない目的を知らないとすることを確かめる。
 func TestEmailVerificationToken_PurposeValidity(t *testing.T) {
 	cases := []struct {
 		purpose emailVerificationPurpose
@@ -280,7 +280,8 @@ func TestEmailVerificationToken_PurposeValidity(t *testing.T) {
 	}
 }
 
-// TestEmailVerificationToken_LifetimeText は、リンクの有効な時間の文が、Java 版の formatLifetime と同じことを確かめる。
+// TestEmailVerificationToken_LifetimeText は、リンクの有効な時間の文が、分の端数が無ければ時間で、
+// あれば分で書かれることを確かめる。秒の端数は切り捨てる。
 func TestEmailVerificationToken_LifetimeText(t *testing.T) {
 	cases := []struct {
 		d    time.Duration
@@ -299,9 +300,8 @@ func TestEmailVerificationToken_LifetimeText(t *testing.T) {
 	}
 }
 
-// TestEmailVerificationComplete_IntegrityViolationCodes は、Spring の SQLErrorCodeSQLExceptionTranslator が
-// DataIntegrityViolationException に訳す PostgreSQL の SQLSTATE を、同じく一意の制約などの違反と見なすことを確かめる。
-// 21000 は sql-error-codes.xml の duplicateKeyCodes から、01 02 22 23 27 44 の分類は SQLStateSQLExceptionTranslator から来る。
+// TestEmailVerificationComplete_IntegrityViolationCodes は、PostgreSQL の SQLSTATE が 21000 の誤りと、
+// SQLSTATE の分類(先頭の2文字)が 01 02 22 23 27 44 の誤りだけを、一意の制約などの違反と見なすことを確かめる。
 func TestEmailVerificationComplete_IntegrityViolationCodes(t *testing.T) {
 	for code, want := range map[string]bool{
 		"23505": true, "23502": true, "23503": true, "23514": true, "23000": true, "23P01": true,

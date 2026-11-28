@@ -2,7 +2,7 @@ package resume
 
 import "github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 
-// 入力欄の長さの上限である。Java 版の要求の型の @Size の max にあたり、UTF-16 の単位で数える。
+// 入力欄の長さの上限である。UTF-16 の単位で数える。
 const (
 	resumeNameMaxLength         = 50
 	personNameMaxLength         = 10
@@ -18,13 +18,13 @@ const (
 	linkMaxLength     = 255
 )
 
-// 年月と日付の年の範囲である。Java 版の @YearMonthRange と @LocalDateRange の既定の minYear と maxYear にあたる。
+// 年月と日付の年の範囲である。両端の年を含む。
 const (
 	minYear = 1900
 	maxYear = 2100
 )
 
-// checkRequiredText は、Java 版の @NotBlank と @Size(max) を写す。
+// checkRequiredText は、入力が要る文字の欄を検査する。
 // 値が無いか空白だけなら required を、UTF-16 の単位で数えた長さが limit を超えれば tooLong を、項目 field に足す。
 // 前後の空白は取り除かずに数える。
 func checkRequiredText(f auth.FieldErrors, field string, s *string, limit int, required, tooLong string) {
@@ -32,13 +32,13 @@ func checkRequiredText(f auth.FieldErrors, field string, s *string, limit int, r
 	f.Check(field, s == nil || auth.UTF16Len(*s) <= limit, tooLong)
 }
 
-// yearInRange は、年 y が Java 版の範囲の注釈の範囲に入るかを返す。
+// yearInRange は、年 y が minYear 以上 maxYear 以下かを返す。
 func yearInRange(y int) bool {
 	return y >= minYear && y <= maxYear
 }
 
-// checkYearMonth は、年月の欄を検査する。required が空でなければ、値が無いときに required を足す(@NotNull)。
-// 値があり、年が範囲の外なら invalid を足す(@YearMonthRange)。
+// checkYearMonth は、年月の欄を検査する。required が空でなければ、値が無いときに required を足す。
+// 値があり、年が範囲の外なら invalid を足す。
 func checkYearMonth(f auth.FieldErrors, field string, v jsonYearMonth, required, invalid string) {
 	if required != "" {
 		f.Check(field, v.Present, required)
@@ -46,14 +46,14 @@ func checkYearMonth(f auth.FieldErrors, field string, v jsonYearMonth, required,
 	f.Check(field, !v.Present || yearInRange(v.Value.Year), invalid)
 }
 
-// validateCreateResume は、経歴書の作成の要求(Java 版の CreateResumeRequest)を検査する。resumeId は検査しない。
+// validateCreateResume は、経歴書の作成の要求を検査する。resumeId は検査しない。
 func validateCreateResume(r createResumeRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "resumeName", r.ResumeName, resumeNameMaxLength, MessageResumeNameRequired, MessageResumeNameTooLong)
 	return f.Result()
 }
 
-// validateUpdateResumeBasic は、基本の情報の更新の要求(Java 版の UpdateResumeBasicRequest)を検査する。
+// validateUpdateResumeBasic は、基本の情報の更新の要求を検査する。
 func validateUpdateResumeBasic(r updateResumeBasicRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "resumeName", r.ResumeName, resumeNameMaxLength, MessageResumeNameRequired, MessageResumeNameTooLong)
@@ -64,8 +64,8 @@ func validateUpdateResumeBasic(r updateResumeBasicRequest) *auth.Error {
 	return f.Result()
 }
 
-// validateCareer は、職歴の作成と更新の要求(Java 版の CreateCareerRequest と UpdateCareerRequest)を検査する。
-// 在籍中の欄の項目の名前は、Java 版の @JsonProperty のとおり isActive にする。
+// validateCareer は、職歴の作成と更新の要求を検査する。
+// 在籍中の欄の項目の名前は、要求の本文の鍵と同じく isActive にする。
 func validateCareer(r careerRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "companyName", r.CompanyName, companyNameMaxLength, MessageCompanyNameRequired, MessageCompanyNameTooLong)
@@ -75,7 +75,7 @@ func validateCareer(r careerRequest) *auth.Error {
 	return f.Result()
 }
 
-// validateCertification は、資格の作成と更新の要求(Java 版の CreateCertificationRequest と UpdateCertificationRequest)を検査する。
+// validateCertification は、資格の作成と更新の要求を検査する。
 func validateCertification(r certificationRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "name", r.Name, certificationNameMaxLength, MessageCertificationNameRequired, MessageCertificationNameTooLong)
@@ -83,7 +83,7 @@ func validateCertification(r certificationRequest) *auth.Error {
 	return f.Result()
 }
 
-// checkOptionalText は、Java 版の @Size(max) だけを写す。値が無い値と空白だけの値は誤りにしない。
+// checkOptionalText は、入力が要らない文字の欄の長さだけを検査する。値が無い値と空白だけの値は誤りにしない。
 func checkOptionalText(f auth.FieldErrors, field string, s *string, limit int, tooLong string) {
 	f.Check(field, s == nil || auth.UTF16Len(*s) <= limit, tooLong)
 }
@@ -96,10 +96,10 @@ func checkLink(f auth.FieldErrors, s *string) {
 	f.Check("link", s == nil || auth.UTF16Len(*s) <= linkMaxLength, MessageLinkTooLong)
 }
 
-// validateProject は、プロジェクトの作成と更新の要求(Java 版の CreateProjectRequest と UpdateProjectRequest)を検査する。
-// 継続中の欄の項目の名前は、Java 版の @JsonProperty のとおり isActive にする。
-// 作業の工程の7つの真偽の欄の @NotNull は文言を指定しないので、Hibernate Validator の既定の文言 MessageNotNull を使う。
-// 技術スタックの欄に注釈は無いので、検査しない。
+// validateProject は、プロジェクトの作成と更新の要求を検査する。
+// 継続中の欄の項目の名前は、要求の本文の鍵と同じく isActive にする。
+// 作業の工程の7つの真偽の欄は、値が無いときに、欄ごとの文言でなく MessageNotNull を足す。
+// 技術スタックの欄は検査しない。
 func validateProject(r projectRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "companyName", r.CompanyName, companyNameMaxLength, MessageCompanyNameRequired, MessageCompanyNameTooLong)
@@ -121,7 +121,7 @@ func validateProject(r projectRequest) *auth.Error {
 	return f.Result()
 }
 
-// validatePortfolio は、ポートフォリオの作成と更新の要求(Java 版の CreatePortfolioRequest と UpdatePortfolioRequest)を検査する。
+// validatePortfolio は、ポートフォリオの作成と更新の要求を検査する。
 func validatePortfolio(r portfolioRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "name", r.Name, portfolioNameMaxLength, MessagePortfolioNameRequired, MessagePortfolioNameTooLong)
@@ -131,7 +131,7 @@ func validatePortfolio(r portfolioRequest) *auth.Error {
 	return f.Result()
 }
 
-// validateSnsPlatform は、SNS の作成と更新の要求(Java 版の CreateSnsPlatformRequest と UpdateSnsPlatformRequest)を検査する。
+// validateSnsPlatform は、SNS の作成と更新の要求を検査する。
 func validateSnsPlatform(r snsPlatformRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "name", r.Name, snsPlatformNameMaxLength, MessageSnsPlatformNameRequired, MessageSnsPlatformNameTooLong)
@@ -139,7 +139,7 @@ func validateSnsPlatform(r snsPlatformRequest) *auth.Error {
 	return f.Result()
 }
 
-// validateSelfPromotion は、自己PR の作成と更新の要求(Java 版の CreateSelfPromotionRequest と UpdateSelfPromotionRequest)を検査する。
+// validateSelfPromotion は、自己PR の作成と更新の要求を検査する。
 func validateSelfPromotion(r selfPromotionRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "title", r.Title, selfPromotionTitleMaxLength, MessageSelfPromotionTitleRequired, MessageSelfPromotionTitleTooLong)

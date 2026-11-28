@@ -97,7 +97,7 @@ func migrationFS(t *testing.T) fs.FS {
 	return files
 }
 
-// flywayHistory は、開発環境のデータベースで Java 版の Flyway が書いた flyway_schema_history の行である。
+// flywayHistory は、開発環境のデータベースで Flyway が書いた flyway_schema_history の行である。
 // 検査の値は、research.md の「Flyway の検査の値」に書いた7つの値である。
 var flywayHistory = []historyFixture{
 	{rank: 1, version: "1", description: "create tables", typ: "SQL", script: "V1__create_tables.sql", checksum: int64(307357257), success: true},
@@ -120,7 +120,7 @@ type historyFixture struct {
 	success     bool
 }
 
-// flywayCreateTable は、Flyway(flyway-database-postgresql の PostgreSQLDatabase.getRawCreateScript)が作る履歴の表である。
+// flywayCreateTable は、Flyway が作る履歴の表である。
 // この部品の表の作り方と別に、テストの側に書き写しておく。
 const flywayCreateTable = `CREATE TABLE "flyway_schema_history" (
     "installed_rank" INT NOT NULL,
@@ -137,7 +137,7 @@ const flywayCreateTable = `CREATE TABLE "flyway_schema_history" (
 ALTER TABLE "flyway_schema_history" ADD CONSTRAINT "flyway_schema_history_pk" PRIMARY KEY ("installed_rank");
 CREATE INDEX "flyway_schema_history_s_idx" ON "flyway_schema_history" ("success");`
 
-// writeFlywayHistory は、Java 版の Flyway が書いた形の履歴の表を作り、rows を書く。
+// writeFlywayHistory は、Flyway が書いた形の履歴の表を作り、rows を書く。
 func writeFlywayHistory(t *testing.T, pool *pgxpool.Pool, rows []historyFixture) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), flywayCreateTable); err != nil {

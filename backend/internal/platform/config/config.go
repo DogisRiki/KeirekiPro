@@ -1,5 +1,5 @@
 // Package config は、起動時に1回だけ、環境変数と Secrets Manager から設定を読む。
-// 既定の値は、Java 版の application.yaml と application-prod.yaml と application-dev.yaml と同じにする。
+// 既定の値は、prod と dev と test の環境ごとに決める。test の既定の値は dev と同じである。
 package config
 
 import (
@@ -33,7 +33,7 @@ type Lookup func(key string) (string, bool)
 
 // App は、サイトと画面と Cookie と送り先の設定である。
 type App struct {
-	// ApplicationName は、Java 版の spring.application.name にあたる名前である。メールアドレスの確認とパスワードの再設定のメールの siteName に使う
+	// ApplicationName は、アプリケーションの名前である。メールアドレスの確認とパスワードの再設定のメールの siteName に使う
 	ApplicationName string
 	SiteName        string
 	SiteURL         string
@@ -80,10 +80,10 @@ type Config struct {
 	AWS      awsclient.Options
 }
 
-// region は、Java 版の spring.cloud.aws.region.static と同じリージョンである。
+// region は、AWS のリージョンである。
 const region = "ap-northeast-1"
 
-// localstackEndpoint は、Java 版の application-dev.yaml の spring.cloud.aws.endpoint と同じ値である。
+// localstackEndpoint は、dev と test で AWS の代わりにつなぐ localstack の URL である。
 const localstackEndpoint = "http://localstack:4566"
 
 // 秘密の値の名前である。terraform の Secrets Manager の秘密の値と同じ名前にする。
@@ -133,7 +133,7 @@ func Load(ctx context.Context, lookup Lookup) (Config, error) {
 		return Config{}, err
 	}
 
-	// 外部のログインの秘密の値は、Java 版と同じく、どの環境でも Secrets Manager から読む
+	// 外部のログインの秘密の値は、どの環境でも Secrets Manager から読む
 	if err := loadOIDCClient(ctx, secrets, nameGoogle, &cfg.OIDC.Google); err != nil {
 		return Config{}, err
 	}
@@ -178,7 +178,8 @@ func defaultApp(env Env) App {
 	return app
 }
 
-// defaultOIDC は、Java 版の application.yaml の oidc.providers の値を返す。接続先の URL は KEIREKIPRO_OIDC_* で替えられる。
+// defaultOIDC は、外部のログインの2つの提供元の接続先の URL と scope の既定の値を返す。
+// 接続先の URL は KEIREKIPRO_OIDC_* で替えられる。
 func defaultOIDC(lookup Lookup) OIDC {
 	return OIDC{
 		Google: Provider{
@@ -231,7 +232,8 @@ func loadProdConnections(ctx context.Context, secrets secretReader, cfg *Config)
 	return nil
 }
 
-// loadDevConnections は、dev と test のデータベースと Redis と JWT の値を、Java 版の application.yaml と同じ名前の環境変数から読む。
+// loadDevConnections は、dev と test のデータベースと Redis と JWT の値を、DB_ と REDIS_ で始まる環境変数と JWT_SECRET から読む。
+// 開発環境の compose.yaml は、この名前の環境変数で接続先を渡す。
 func loadDevConnections(lookup Lookup, cfg *Config) error {
 	dbPort, err := parsePort(getenv(lookup, "DB_PORT", "5432"), "DB_PORT")
 	if err != nil {
@@ -267,7 +269,7 @@ func loadOIDCClient(ctx context.Context, secrets secretReader, name string, prov
 }
 
 // getenv は、環境変数を読み、無いか空なら既定の値を返す。
-// Java 版の ${名前:既定} は、空の値をそのまま使う。Go 版は、空の値を渡す使い方が無いので、空を無いと同じに扱う。
+// 空の値を渡す使い方が無いので、空の値は無いものと同じに扱う。
 func getenv(lookup Lookup, key, fallback string) string {
 	if value, ok := lookup(key); ok && value != "" {
 		return value

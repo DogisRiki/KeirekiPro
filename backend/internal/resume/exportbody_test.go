@@ -130,9 +130,8 @@ func checkExportBody(t *testing.T, body string, want exportBodyWant) {
 	}
 }
 
-// TestExportBody_RejectRules は、Java 版の ExportResumeRequest の注釈の断る条件(入力必須、選べる値、PDF の設定の要否、
-// 数の範囲、色の書き方)と、文言を付ける欄の名前と、1つの欄の2つの文言を注釈の順に並べることを確かめる(要件1の受入基準2、
-// 要件3の受入基準1)。文言は、ExportResumeRequest.java の注釈の文字列を写した。
+// TestExportBody_RejectRules は、断る条件と、文言を付ける欄の名前と、1つの欄の2つの文言を、入力必須の文言を先に並べることを
+// 確かめる(要件1の受入基準2、要件3の受入基準1)。断る条件は、入力必須、選べる値、PDF の設定の要否、数の範囲、色の書き方である。
 func TestExportBody_RejectRules(t *testing.T) {
 	const okPDF = "pdf attachment NotoSansJP 16 10.5 9.5 12 hex=b4c7e7 rgb=nil"
 	cases := []struct {

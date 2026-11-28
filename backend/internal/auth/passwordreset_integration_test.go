@@ -28,9 +28,9 @@ func mustGetRaw(t *testing.T, client redis.UniversalClient, key string) string {
 	return got
 }
 
-// TestPasswordResetToken_TTL10Minutes は、再設定の値の有効な時間が Java 版の RequestPasswordResetUseCase と同じ10分であり、
-// 置き場が渡された有効な時間を付けることを確かめる。Java 版の VerifyEmailUseCase は、確認のリンクの残りの時間を渡すので、
-// 置き場は有効な時間を決め打ちにしない。
+// TestPasswordResetToken_TTL10Minutes は、再設定の値の有効な時間が10分であり、
+// 置き場が渡された有効な時間を付けることを確かめる。確認のリンクから再設定の値を作るときは、
+// 確認のリンクの残りの時間を渡すので、置き場は有効な時間を決め打ちにしない。
 func TestPasswordResetToken_TTL10Minutes(t *testing.T) {
 	if passwordResetTokenValidity != 10*time.Minute {
 		t.Errorf("再設定の値の有効な時間 = %v, want 10m0s", passwordResetTokenValidity)
@@ -45,10 +45,11 @@ func TestPasswordResetToken_TTL10Minutes(t *testing.T) {
 	}
 }
 
-// TestPasswordResetToken_ValueIsUserIDJSON は、再設定の値の記録が、Java 版の RedisPasswordResetTokenStore と同じく、
+// TestPasswordResetToken_ValueIsUserIDJSON は、再設定の値の記録が、
 // キー password-reset:<値> に、利用者の ID を JSON の文字列にして置いたものであることを確かめる。
-// Go 版が置いた記録を Java 版が読めるように、置いた値がバイトまで同じであることを確かめ、
-// Java 版が置いた記録を Go 版が読めるように、同じ形の値を Redis に直に置いて読む。
+// 本番で動いている Java 版も同じ形で置く。Go 版が置いた記録を Java 版が読めるように、
+// 置いた値がバイトまで同じであることを確かめ、Java 版が置いた記録を Go 版が読めるように、
+// 同じ形の値を Redis に直に置いて読む。
 func TestPasswordResetToken_ValueIsUserIDJSON(t *testing.T) {
 	ctx := t.Context()
 	s, client := newRedisService(t)
@@ -136,7 +137,7 @@ func TestPasswordResetToken_ValueIsUserIDJSON(t *testing.T) {
 		if _, ok, err := s.findPasswordResetUserID(ctx, token); err != nil || ok {
 			t.Errorf("消したあとの findPasswordResetUserID = %v, %v, want 無い", ok, err)
 		}
-		// Java 版の redisTemplate.delete は、キーが無くても例外にしない
+		// 記録が無くても、消す操作は誤りにしない
 		if err := s.removePasswordResetToken(ctx, token); err != nil {
 			t.Errorf("無い記録の removePasswordResetToken: %v", err)
 		}
@@ -172,8 +173,8 @@ func TestPasswordResetToken_ValueIsUserIDJSON(t *testing.T) {
 func TestPasswordResetToken_Errors(t *testing.T) {
 	ctx := t.Context()
 	t.Run("有効な時間が0以下", func(t *testing.T) {
-		// Java 版の VerifyEmailUseCase は、確認のリンクの残りの時間を渡すので、0以下の時間が届きうる。
-		// Java 版は Redis が断って例外になる。Go 版は記録を置かずに誤りを返す
+		// 確認のリンクから再設定の値を作るときは、確認のリンクの残りの時間を渡すので、0以下の時間が届きうる。
+		// そのときは、記録を置かずに誤りを返す
 		s, client := newRedisService(t)
 		for _, ttl := range []time.Duration{0, -time.Second} {
 			token := uniqueResetToken()
@@ -203,7 +204,7 @@ func TestPasswordResetToken_Errors(t *testing.T) {
 	})
 }
 
-// resetLinkPrefix は、Java 版の開発環境の設定で送る再設定のメールのリンクの、再設定の値の前までである。
+// resetLinkPrefix は、開発環境の設定で送る再設定のメールのリンクの、再設定の値の前までである。
 const resetLinkPrefix = "http://localhost:5173/password/reset/"
 
 // mailedResetToken は、偽の SES が i 番目に受けたメールの再設定のリンクの、再設定の値を返す。
@@ -224,7 +225,7 @@ func storedPasswordHash(t *testing.T, id uuid.UUID) string {
 	return readStoredRows(t, id).User.Password.String
 }
 
-// wantResetHash は、hash が、phrase を Java 版の BCryptPasswordEncoder の既定と同じ強さ10でハッシュにした値であることを確かめる。
+// wantResetHash は、hash が、phrase を強さ10でハッシュにした値であることを確かめる。
 func wantResetHash(t *testing.T, hash, phrase string) {
 	t.Helper()
 	cost, err := bcrypt.Cost([]byte(hash))
@@ -293,7 +294,7 @@ func TestPasswordReset_ThenLogin(t *testing.T) {
 	wantStatusError(t, err, 400, MessageLoginFailed, "")
 }
 
-// TestPasswordReset_KeepsOtherColumns は、再設定が、Java 版の User.resetPassword と UserRepository.save と同じく、
+// TestPasswordReset_KeepsOtherColumns は、再設定が、
 // パスワードのハッシュと更新日時だけを書き換え、確認した日時と設定待ちのメールアドレスと役割と連携の行を残し、
 // 同じトランザクションで世代の番号を1つ上げることを確かめる(要件3.5)。
 func TestPasswordReset_KeepsOtherColumns(t *testing.T) {
@@ -432,8 +433,8 @@ func TestPasswordReset_RequestSame204(t *testing.T) {
 	})
 }
 
-// TestPasswordReset_UserGoneClearSession は、再設定の値は有効だが値が指す利用者が居ないとき、Java 版の
-// ResetPasswordUseCase と同じく、Cookie を消させる 401 の「不正なアクセスです。」で断り、値の記録を残すことを確かめる。
+// TestPasswordReset_UserGoneClearSession は、再設定の値は有効だが値が指す利用者が居ないとき、
+// Cookie を消させる 401 の「不正なアクセスです。」で断り、値の記録を残すことを確かめる。
 // 値の確かめは、記録があれば通す。
 func TestPasswordReset_UserGoneClearSession(t *testing.T) {
 	ctx := t.Context()
@@ -451,7 +452,7 @@ func TestPasswordReset_UserGoneClearSession(t *testing.T) {
 	}
 }
 
-// TestPasswordReset_StoredUserRejected は、値が指す利用者が Java 版の User.reconstruct の確かめに反するとき
+// TestPasswordReset_StoredUserRejected は、値が指す利用者が、保存された利用者の行を読むときの確かめに反するとき
 // (2段階認証が無効な管理者)、400 で断り、パスワードと値の記録を変えないことを確かめる。
 func TestPasswordReset_StoredUserRejected(t *testing.T) {
 	ctx := t.Context()
@@ -474,9 +475,9 @@ func TestPasswordReset_StoredUserRejected(t *testing.T) {
 	}
 }
 
-// TestPasswordReset_RollsBackWhenSessionsRemain は、ログインを続けるための値を消せないとき、Java 版の @Transactional と
-// 同じく、パスワードの書き換えと世代の番号の繰り上げを取り消して誤りを返すことを確かめる。再設定の値の記録は、
-// Java 版と同じく、消したままになる。
+// TestPasswordReset_RollsBackWhenSessionsRemain は、ログインを続けるための値を消せないとき、
+// パスワードの書き換えと世代の番号の繰り上げを取り消して誤りを返すことを確かめる。再設定の値の記録は、
+// 消したままになる。
 func TestPasswordReset_RollsBackWhenSessionsRemain(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -504,8 +505,8 @@ func TestPasswordReset_RollsBackWhenSessionsRemain(t *testing.T) {
 	}
 }
 
-// TestPasswordReset_BrokenRecord は、再設定の値の記録が UUID でないとき、Java 版が UUID.fromString の例外で 500 に
-// するのと同じく、確かめと再設定が、答えの決まった *Error でない誤りを返すことを確かめる。
+// TestPasswordReset_BrokenRecord は、再設定の値の記録が UUID でないとき、
+// 確かめと再設定が、答えの決まった *Error でない誤りを返すことを確かめる。その誤りは 500 の答えになる。
 func TestPasswordReset_BrokenRecord(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -524,7 +525,7 @@ func TestPasswordReset_BrokenRecord(t *testing.T) {
 	}
 }
 
-// TestPasswordReset_MailFailure は、確認済みの利用者への再設定のメールを送れないとき、Java 版と同じく誤りを返すことを確かめる。
+// TestPasswordReset_MailFailure は、確認済みの利用者への再設定のメールを送れないとき、誤りを返すことを確かめる。
 func TestPasswordReset_MailFailure(t *testing.T) {
 	ctx := t.Context()
 	s, _, mailer := newLoginService(t)

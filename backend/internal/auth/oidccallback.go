@@ -19,17 +19,16 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// このファイルは、Java 版の HandleOidcCallbackUseCase と OidcLoginUseCase と、OidcClient の exchangeToken と
-// fetchUserInfo と、GoogleOidcProvider と GithubOidcProvider の利用者の情報の読み方と、OidcCallbackController の
-// 移る先の作り方を写す。
+// このファイルは、Google か GitHub から戻ったあとに、コードを交換し、利用者の情報を読み、アカウントを決めてログインを
+// 終え、画面に移る先を作る。
 
 const (
-	// githubUserEmailsURL は、Java 版の GithubOidcProvider が主のメールアドレスを読む URL である。
+	// githubUserEmailsURL は、GitHub の利用者のメールアドレスの一覧を読む URL である。
 	githubUserEmailsURL = "https://api.github.com/user/emails"
-	// githubAPIVersion は、Java 版の GithubOidcProvider が付ける X-GitHub-Api-Version の値である。
+	// githubAPIVersion は、GitHub の API に送る X-GitHub-Api-Version のヘッダの値である。
 	githubAPIVersion = "2022-11-28"
-	// oidcResponseLimit は、Google と GitHub の応答の本文を読む上限のバイト数である。Java 版には上限が無いが、
-	// 応答はどれも数 KB なので、1 MiB を超える応答は読み切らずに失敗にする。
+	// oidcResponseLimit は、Google と GitHub の応答の本文を読む上限のバイト数である。応答はどれも数 KB なので、
+	// 1 MiB を超える応答は読み切らずに失敗にする。
 	oidcResponseLimit = 1 << 20
 )
 
@@ -50,19 +49,19 @@ type OIDCCallbackResult struct {
 	Cause error
 }
 
-// oidcUserInfo は、Java 版の OidcUserInfo のうち、ログインに使う項目である。nil は Java 版の null にあたる。
+// oidcUserInfo は、Google か GitHub の利用者の情報のうち、ログインに使う項目である。nil は、値が無いことを表す。
 type oidcUserInfo struct {
 	providerUserID *string
 	email          *string
 	username       *string
 }
 
-// HandleOIDCCallback は、Java 版の HandleOidcCallbackUseCase と OidcCallbackController と同じく、Google か GitHub から
-// 戻ったあとに、コードを交換し、利用者の情報を読み、アカウントを決めてログインを終える。state があれば、結果によらず
-// state の3つの記録を消す。消せなければ、結果を「認証に失敗しました。…」の失敗にする。
+// HandleOIDCCallback は、Google か GitHub から戻ったあとに、コードを交換し、利用者の情報を読み、アカウントを決めて
+// ログインを終える。state があれば、結果によらず state の3つの記録を消す。消せなければ、結果を
+// 「認証に失敗しました。…」の失敗にする。
 //
 // ログインを終えれば、画面の /resume/list を移る先にし、ログインの状態の値を返す。失敗すれば、画面の /login に、
-// error の項目として文言を Java の URLEncoder.encode の規則でエスケープして付けた URL を移る先にする。確認の済んでいない
+// error の項目として文言を url.QueryEscape でエスケープして付けた URL を移る先にする。確認の済んでいない
 // アカウントのときだけ、文言の代わりに unverified_email を付ける。
 func (s *Service) HandleOIDCCallback(ctx context.Context, code, state, errParam *string, redirectURI string) OIDCCallbackResult {
 	id, roles, cause := s.oidcCallback(ctx, code, state, errParam, redirectURI)
@@ -84,7 +83,8 @@ func (s *Service) HandleOIDCCallback(ctx context.Context, code, state, errParam 
 	return OIDCCallbackResult{Location: s.deps.App.FrontendBaseURL + "/resume/list", Session: tokens}
 }
 
-// oidcCallback は、Java 版の HandleOidcCallbackUseCase の try の中にあたる。ログインした利用者の ID と役割を返す。
+// oidcCallback は、Google か GitHub の答えを確かめ、コードを交換し、利用者の情報を読み、アカウントを決める。
+// ログインした利用者の ID と役割を返す。
 func (s *Service) oidcCallback(ctx context.Context, code, state, errParam *string, redirectURI string) (uuid.UUID, []string, error) {
 	if errParam != nil {
 		return uuid.UUID{}, nil, fmt.Errorf("auth: Google か GitHub がログインを断った(error=%q)", *errParam)
@@ -112,7 +112,7 @@ func (s *Service) oidcCallback(ctx context.Context, code, state, errParam *strin
 	return s.oidcLogin(ctx, name, info)
 }
 
-// oidcFailure は、Java 版の OidcCallbackController と同じく、失敗の元の誤り cause に当たる移る先を作る。
+// oidcFailure は、失敗の元の誤り cause に当たる、画面の /login の移る先を作る。
 func (s *Service) oidcFailure(cause error) OIDCCallbackResult {
 	location := s.deps.App.FrontendBaseURL + "/login?error="
 	switch {
@@ -126,7 +126,7 @@ func (s *Service) oidcFailure(cause error) OIDCCallbackResult {
 	return OIDCCallbackResult{Location: location, Cause: cause}
 }
 
-// findOIDCSession は、Java 版の RedisOidcAuthorizationSessionStore の find と同じく、oidc:state:<state> のキーが
+// findOIDCSession は、oidc:state:<state> のキーが
 // あるかを確かめてから、provider と code_verifier の記録を読む。キーが無いときと、どちらかの記録が無いときは、
 // 誤りを返す。記録は、getText のとおり、JSON の文字列にした形と、そのままの形の、どちらでも読む。
 func (s *Service) findOIDCSession(ctx context.Context, state string) (provider, verifier string, err error) {
@@ -151,8 +151,7 @@ func (s *Service) findOIDCSession(ctx context.Context, state string) (provider, 
 	return provider, verifier, nil
 }
 
-// removeOIDCSession は、Java 版の RedisOidcAuthorizationSessionStore の remove と同じく、state、provider、
-// code_verifier の記録を、この順に1つずつ消す。
+// removeOIDCSession は、state の記録と provider の記録と code_verifier の記録を、この順に1つずつ消す。
 func (s *Service) removeOIDCSession(ctx context.Context, state string) error {
 	for _, key := range []string{oidcStateKeyPrefix + state, oidcProviderKeyPrefix + state, oidcCodeVerifierKeyPrefix + state} {
 		if err := s.deleteKey(ctx, key); err != nil {
@@ -299,8 +298,8 @@ func (s *Service) githubPrimaryEmail(ctx context.Context, accessToken string) *s
 	return nil
 }
 
-// oidcGet は、アクセストークンを付けた GET の要求を作る。GitHub なら、Java 版の GithubOidcProvider の
-// configureHeaders と同じヘッダを足す。
+// oidcGet は、アクセストークンを付けた GET の要求を作る。GitHub なら、GitHub の API の種類と版を指す2つのヘッダを
+// 付ける。
 func (s *Service) oidcGet(ctx context.Context, target, provider, accessToken string) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
@@ -316,10 +315,9 @@ func (s *Service) oidcGet(ctx context.Context, target, provider, accessToken str
 	return req, nil
 }
 
-// oidcDo は、req を送り、応答の本文を返す。Java 版の RestClient は、どの状態の番号の応答でも誤りにせずに本文を
-// 読むよう設定してあるので、状態の番号は確かめない。jsonOnly が真なら、Java 版の Jackson の変換器と同じく、
-// Content-Type が application/json か application/*+json でない応答を誤りにする。本文が oidcResponseLimit を
-// 超えれば誤りにする。
+// oidcDo は、req を送り、応答の本文を返す。状態の番号は確かめない。Google と GitHub が誤りを返したときは、
+// 呼ぶ側が本文の項目で失敗を見分ける。jsonOnly が真なら、Content-Type が application/json か application/*+json
+// でない応答を誤りにする。本文が oidcResponseLimit を超えれば誤りにする。
 func (s *Service) oidcDo(req *http.Request, jsonOnly bool) ([]byte, error) {
 	resp, err := s.deps.HTTPClient.Do(req)
 	if err != nil {
@@ -349,7 +347,7 @@ func jsonMediaType(contentType string) bool {
 		(strings.HasPrefix(mediaType, "application/") && strings.HasSuffix(mediaType, "+json"))
 }
 
-// oidcLogin は、Java 版の OidcLoginUseCase と同じく、1つのトランザクションでアカウントを決め、ログインする利用者の
+// oidcLogin は、1つのトランザクションでアカウントを決め、ログインする利用者の
 // ID と役割を返す。Google か GitHub の利用者の ID でつないだアカウントがあればそれを、無ければ同じメールアドレスの
 // アカウントを使う。同じメールアドレスのアカウントの確認が済んでいなければ errOIDCUnverified を返す。どちらも
 // 無ければ、新しいアカウントを作り、メールアドレスがあれば登録の完了のメールを送る。
@@ -384,7 +382,7 @@ func (s *Service) oidcLogin(ctx context.Context, provider string, info oidcUserI
 	return id, roles, nil
 }
 
-// findOIDCAccount は、Java 版の OidcLoginUseCase と同じく、つなぐアカウントを探す。Google か GitHub の利用者の ID で
+// findOIDCAccount は、つなぐアカウントを探す。Google か GitHub の利用者の ID で
 // 見つけたアカウントには、返ってきたメールアドレスを当てはめる。
 func (s *Service) findOIDCAccount(ctx context.Context, q *sqlcgen.Queries, provider string, info oidcUserInfo, now pgtype.Timestamp) (StoredUser, bool, error) {
 	if info.providerUserID != nil {
@@ -443,7 +441,7 @@ func containsUUID(ids []uuid.UUID, id uuid.UUID) bool {
 	return false
 }
 
-// applyReturnedEmail は、Java 版の OidcLoginUseCase の applyReturnedEmail と同じく、Google か GitHub が返した
+// applyReturnedEmail は、Google か GitHub が返した
 // メールアドレスを、つないだアカウントに当てはめる。メールアドレスがあるアカウントは、同じなら確認済みにする。
 // 無いアカウントは、設定待ちのメールアドレスと同じで、ほかの利用者が使っていなければ、メールアドレスに移す。
 func applyReturnedEmail(ctx context.Context, q *sqlcgen.Queries, u *StoredUser, email *string, now pgtype.Timestamp) error {
@@ -471,7 +469,7 @@ func applyReturnedEmail(ctx context.Context, q *sqlcgen.Queries, u *StoredUser, 
 	return nil
 }
 
-// linkOIDCProvider は、Java 版の User.addAuthProvider と同じく、名前の大文字と小文字を区別せずに同じ provider の
+// linkOIDCProvider は、名前の大文字と小文字を区別せずに同じ provider の
 // 連携が無ければ、連携を足して更新日時を今の時刻にする。
 func (s *Service) linkOIDCProvider(u *StoredUser, provider string, info oidcUserInfo, now pgtype.Timestamp) error {
 	for _, p := range u.Providers {
@@ -498,7 +496,7 @@ func (s *Service) linkOIDCProvider(u *StoredUser, provider string, info oidcUser
 	return nil
 }
 
-// createOIDCUser は、Java 版の OidcLoginUseCase と同じく、連携の ID、利用者の ID の順に ID を作り、役割 USER の
+// createOIDCUser は、連携の ID、利用者の ID の順に ID を作り、役割 USER の
 // 新しいアカウントと世代の番号の行を足す。メールアドレスがあれば確認済みにし、登録の完了のメールを送る。
 func (s *Service) createOIDCUser(ctx context.Context, q *sqlcgen.Queries, provider string, info oidcUserInfo, now pgtype.Timestamp) (StoredUser, error) {
 	pid, err := uuid.NewRandomFromReader(readFunc(s.deps.Random))
@@ -546,7 +544,7 @@ func (s *Service) createOIDCUser(ctx context.Context, q *sqlcgen.Queries, provid
 	if info.email == nil {
 		return u, nil
 	}
-	// Java 版の FreeMarker は、null の名前を差し込めずに例外にする。
+	// 登録の完了のメールの文面は名前を差し込むので、名前が無ければ誤りにし、アカウントの作成も取り消す。
 	if info.username == nil {
 		return StoredUser{}, errors.New("auth: 名前の無い利用者には登録の完了のメールを作れない")
 	}

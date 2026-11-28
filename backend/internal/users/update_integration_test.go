@@ -98,7 +98,7 @@ func TestUpdateUserInfo_AdminCannotDisable2FA(t *testing.T) {
 		if !after.Row.TwoFactorAuthEnabled {
 			t.Error("2段階認証の設定 = 使わない、期待 = 使う")
 		}
-		// Java 版の changeTwoFactorAuthEnabled は、値が変わらなくても updated_at を今の時刻にする。
+		// 2段階認証の設定は、値が変わらなくても updated_at を今の時刻にする。
 		if after.Row.UpdatedAt != dbWallClock(testNow) {
 			t.Errorf("updated_at = %v、期待 = %v", after.Row.UpdatedAt, dbWallClock(testNow))
 		}
@@ -158,7 +158,7 @@ func TestUpdateUserInfo_ReplaceImage(t *testing.T) {
 		image ImageInput
 		ext   string
 	}{
-		// Java 版の getExtension と同じく、拡張子を小文字にした名前で置く。
+		// 拡張子を小文字にした名前で置く。
 		{"PNG", ImageInput{FileName: "顔.PNG", ContentType: "image/png", Content: png}, "png"},
 		{"JPEG", ImageInput{FileName: "a.b.jpeg", ContentType: "image/jpeg", Content: sampleImage(t, "small.jpg")}, "jpeg"},
 		{"GIF", ImageInput{FileName: "a.gif", ContentType: "image/gif", Content: sampleImage(t, "small.gif")}, "gif"},
@@ -195,7 +195,7 @@ func TestUpdateUserInfo_ReplaceImage(t *testing.T) {
 	t.Run("中身の空の画像は置かない", func(t *testing.T) {
 		id := insertUser(t, userRow{Email: someText("a@example.com"), Password: someText("hash")})
 		before := loadUser(t, id)
-		// Java 版の ProfileImageCommand.isEmpty と同じく、中身が空なら、形式も拡張子も検査せず、画像が無いものとして扱う。
+		// 中身が空なら、形式も拡張子も検査せず、画像が無いものとして扱う。
 		image := ImageInput{FileName: "a.txt", ContentType: "text/plain"}
 		if err := s.UpdateUserInfo(t.Context(), UpdateInput{UserID: id, ProfileImage: &image}); err != nil {
 			t.Fatalf("UpdateUserInfo: %v", err)
@@ -271,7 +271,7 @@ func TestUpdateUserInfo_Username(t *testing.T) {
 	t.Run("同じ名前なら変えない", func(t *testing.T) {
 		id := insertUser(t, userRow{})
 		before := loadUser(t, id)
-		// Java 版の changeUsername は、空白を除いた名前が今の名前と同じなら、updated_at も変えない。
+		// 空白を除いた名前が今の名前と同じなら、updated_at も変えない。
 		if err := s.UpdateUserInfo(t.Context(), UpdateInput{UserID: id, Username: strPtr(" 山田太郎 ")}); err != nil {
 			t.Fatalf("UpdateUserInfo: %v", err)
 		}
@@ -337,14 +337,14 @@ func TestUpdateUserInfo_UserGone(t *testing.T) {
 		if ae.Status != 401 || ae.Message != MessageInvalidAccess || len(ae.Errors) != 0 || !ae.ClearSession {
 			t.Errorf("誤り = %d %q %v Cookie を消す=%v、期待 = 401 %q {} Cookie を消す", ae.Status, ae.Message, ae.Errors, ae.ClearSession, MessageInvalidAccess)
 		}
-		// Java 版は、利用者を読んでから画像を置くので、居ない利用者の画像を置かない。
+		// UpdateUserInfo は、利用者を読んでから画像を置くので、居ない利用者の画像を置かない。
 		if _, _, ok := storedObject(t, imageKeyOf(id, "png")); ok {
 			t.Error("居ない利用者の画像が置かれた")
 		}
 	})
 
 	t.Run("誤りのある画像", func(t *testing.T) {
-		// Java 版は、利用者を読む前に画像を検査するので、居ない利用者でも画像の誤りの 400 を返す。
+		// UpdateUserInfo は、利用者を読む前に画像を検査するので、居ない利用者でも画像の誤りの 400 を返す。
 		image := ImageInput{FileName: "a.png", ContentType: "image/png", Content: []byte("not an image")}
 		err := s.UpdateUserInfo(t.Context(), UpdateInput{UserID: uuid.New(), ProfileImage: &image})
 		wantInputErrors(t, err, map[string][]string{"profileImage": {MessageImageInvalid}})

@@ -1,5 +1,5 @@
 // Package middleware は、HTTP の受け口のすべての要求に、まとまりの処理より前に動く共通の処理を置く。
-// 置くのは、パニックの受け止め、要求のログ、偽の送信の検査と、Java 版と同じエラーの応答の形である。
+// 置くのは、パニックの受け止め、要求のログ、偽の送信の検査と、エラーの応答の形である。
 package middleware
 
 import (
@@ -7,7 +7,7 @@ import (
 	"net/http"
 )
 
-// Java 版の AppExceptionHandler と SecurityConfig が返す文言である。
+// 共通の処理が返す文言である。文言は変えない。画面は、この文言をそのまま利用者に見せるためである。
 const (
 	// MessageBadRequest は、要求の本文を JSON として読めないときの文言である。
 	MessageBadRequest = "入力エラーがあります。"
@@ -17,13 +17,13 @@ const (
 	MessageForbidden = "アクセス権限がありません。"
 )
 
-// errorBody は、Java 版の ErrorResponse と同じ {message, errors} の形である。
+// errorBody は、誤りの答えの {message, errors} の形である。
 type errorBody struct {
 	Message string              `json:"message"`
 	Errors  map[string][]string `json:"errors"`
 }
 
-// WriteError は、Java 版と同じ {message, errors} の形の本文を、errors を空のオブジェクトにして書く。
+// WriteError は、{message, errors} の形の本文を、errors を空のオブジェクトにして書く。
 func WriteError(w http.ResponseWriter, status int, message string) {
 	// 文字列と空の map だけの値は、JSON にするときに誤りにならない
 	body, _ := json.Marshal(errorBody{Message: message, Errors: map[string][]string{}})

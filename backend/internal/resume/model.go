@@ -6,21 +6,21 @@ import (
 	"github.com/google/uuid"
 )
 
-// YearMonth は、職歴とプロジェクトの期間と資格の取得年月の年と月である。Java 版の java.time.YearMonth にあたる。
+// YearMonth は、職歴とプロジェクトの期間と資格の取得年月の年と月である。
 // データベースには、その月の1日の日付として書く。
 type YearMonth struct {
 	Year  int
 	Month time.Month
 }
 
-// Date は、経歴書の日付である。Java 版の java.time.LocalDate にあたる。時差を持たない。
+// Date は、経歴書の日付である。時差を持たない。
 type Date struct {
 	Year  int
 	Month time.Month
 	Day   int
 }
 
-// Resume は、経歴書と6つの欄の項目である。Java 版の domain/model/resume の Resume にあたる。
+// Resume は、経歴書と6つの欄の項目である。
 type Resume struct {
 	ID     uuid.UUID
 	UserID uuid.UUID
@@ -42,7 +42,7 @@ type Resume struct {
 	SelfPromotions []SelfPromotion
 }
 
-// Period は、職歴とプロジェクトの期間である。Java 版の Period にあたる。
+// Period は、職歴とプロジェクトの期間である。
 type Period struct {
 	StartDate YearMonth
 	// EndDate は終了年月である。在籍中と継続中のとき nil にする。
@@ -58,7 +58,7 @@ type Career struct {
 	Period      Period
 }
 
-// Process は、プロジェクトの作業の工程である。Java 版の Project.Process にあたる。
+// Process は、プロジェクトの作業の工程である。
 type Process struct {
 	Requirements    bool
 	BasicDesign     bool
@@ -115,8 +115,7 @@ type SelfPromotion struct {
 }
 
 // TechStackSet は、技術スタックの大分類4つと小分類35の名前の並びである。E は並びの要素の型である。
-// json の鍵は、Java 版の TechStackListResponse と ResumeInfoResponse の techStack の鍵と同じである。
-// 技術スタックのマスタの答えとプロジェクトの techStack は、同じ鍵を使う。
+// json の鍵は、画面が読む鍵なので変えない。技術スタックのマスタの答えとプロジェクトの techStack は、同じ鍵を使う。
 type TechStackSet[E any] struct {
 	Frontend       FrontendStacks[E]       `json:"frontend"`
 	Backend        BackendStacks[E]        `json:"backend"`
@@ -175,7 +174,7 @@ type ToolStacks[E any] struct {
 	DevelopmentEnvironments []E `json:"developmentEnvironments"`
 }
 
-// TechStack は、プロジェクトの技術スタックである。Java 版の List<String> は null の要素を持てるので、
+// TechStack は、プロジェクトの技術スタックである。要求の本文の並びと、データベースの列の配列は、null の要素を持てるので、
 // 要素を *string にする。並びが無いときは nil にし、答えでは null になる。
 type TechStack = TechStackSet[*string]
 

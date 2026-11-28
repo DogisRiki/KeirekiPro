@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Java 版の ResumeExportRuleCheckService の8つの文言と、ExportResumeUseCase の2つの始まりの文である。
-// テストは、実装の定数を使わずに、Java 版の文字列を写した値と比べる。
+// 出力の前提を満たさないときの8つの文言と、2つの始まりの文である。
+// テストは、実装の定数を使わずに、文字列をそのまま書いた値と比べ、定数を誤って変えたら気付けるようにする。
 const (
 	wantRuleName           = "職務経歴書名を入力してください。"
 	wantRuleDate           = "日付を設定してください。"
@@ -34,13 +34,13 @@ func exportReadyResume() *Resume {
 	}
 }
 
-// ruleError は、始まりの文 lead と足りないものの文言 missing から、Java 版と同じ誤りの文言を作る。
+// ruleError は、始まりの文 lead と足りないものの文言 missing から、改行と「- 」でつないだ誤りの文言を作る。
 func ruleError(lead string, missing ...string) string {
 	return lead + "\n- " + strings.Join(missing, "\n- ")
 }
 
 // TestExportRule_EachMissing は、8つの足りないもののそれぞれと、すべてが足りないときに、
-// Java 版の ResumeExportRuleCheckService と同じ文言が同じ順に並ぶことを確かめる(要件3の受入基準2)。
+// 表の文言が表の順に並ぶことを確かめる(要件3の受入基準2)。
 func TestExportRule_EachMissing(t *testing.T) {
 	blank := " \t　"
 	cases := []struct {
@@ -63,7 +63,7 @@ func TestExportRule_EachMissing(t *testing.T) {
 		{name: "プロジェクトが無い", change: func(r *Resume) { r.Projects = []Project{} }, want: []string{wantRuleProjects}},
 		{name: "自己PRが無い", change: func(r *Resume) { r.SelfPromotions = nil }, want: []string{wantRuleSelfPromotions}},
 		{
-			// Java 版のデータベースから読んだ経歴書は、姓と名が NULL でも氏名を持つので、氏名の文言ではなく姓と名の文言になる
+			// 経歴書から作る値は、姓と名が無くても氏名を持つので、氏名の文言ではなく姓と名の文言になる
 			name: "姓と名が無い経歴書", change: func(r *Resume) { r.LastName, r.FirstName = nil, nil },
 			want: []string{wantRuleLastName, wantRuleFirstName},
 		},
@@ -114,7 +114,7 @@ func TestExportRule_LeadingSentence(t *testing.T) {
 	}{
 		{name: "inline", resume: noCareers, inline: true, want: ruleError(wantLeadPreview, wantRuleCareers, wantRuleSelfPromotions)},
 		{name: "attachment", resume: noCareers, inline: false, want: ruleError(wantLeadExport, wantRuleCareers, wantRuleSelfPromotions)},
-		// 設定を付けない出力は、Java 版と同じく attachment として確かめる
+		// 設定を付けない出力は、attachment として確かめる
 		{name: "設定を付けない出力", resume: noCareers, want: ruleError(wantLeadExport, wantRuleCareers, wantRuleSelfPromotions)},
 		{name: "前提を満たす inline", resume: exportReadyResume(), inline: true, want: ""},
 		{name: "前提を満たす attachment", resume: exportReadyResume(), inline: false, want: ""},

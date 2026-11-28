@@ -12,11 +12,10 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// profileImageURLLifetime は、利用者の情報の画像の署名付きの URL を使える時間である。
-// Java 版の GetUserInfoUseCase の Duration.ofMinutes(10) と同じ600秒にする。
+// profileImageURLLifetime は、利用者の情報の画像の署名付きの URL を使える時間である。600秒にする。
 const profileImageURLLifetime = 10 * time.Minute
 
-// UserInfo は、Java 版の UserInfoResponse と同じ10の項目を、同じ順で持つ利用者の情報である。
+// UserInfo は、利用者の情報の応答の10の項目を、応答の本文と同じ順で持つ利用者の情報である。
 // 無い値は nil にする。応答の本文では null になる。
 type UserInfo struct {
 	// ID は、利用者の ID である。
@@ -41,12 +40,12 @@ type UserInfo struct {
 	PendingEmail *string
 }
 
-// GetUserInfo は、Java 版の GetUserInfoUseCase と UserInfoResponse.convertToResponse と同じく、利用者 userID の情報を返す。
+// GetUserInfo は、利用者 userID の情報を返す。
 //   - 利用者が居なければ、Cookie を消させる 401 の誤りを返す
 //   - 画像があれば、その名前の、600秒の間使える署名付きの URL を作る。作れなければ、その誤りを返す
-//   - 連携の名前と役割の名前は、名前の順に並べる。Java 版の並びは HashMap と Set の順で、決まった順を持たない
+//   - 連携の名前と役割の名前は、名前の順に並べる
 //
-// Java 版のユースケースはトランザクションを持たないので、利用者の行はトランザクションの外で読む。
+// この操作は表の行を書き換えないので、利用者の行はトランザクションの外で読む。
 func (s *Service) GetUserInfo(ctx context.Context, userID uuid.UUID) (UserInfo, error) {
 	u, err := auth.LoadUser(ctx, sqlcgen.New(s.deps.Pool), userID, auth.ErrCredentialsNotFound(MessageInvalidAccess))
 	if err != nil {

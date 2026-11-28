@@ -56,7 +56,7 @@ func assertInvalidToken(t *testing.T, svc *Service, token string) {
 }
 
 // TestAccessToken_RejectsExpired は、有効な時間を過ぎた値と、exp の無い値を断ることを確かめる。
-// Java 版の java-jwt と同じく、時刻のずれの猶予を持たない。
+// 検証は、時刻のずれの猶予を持たない。
 func TestAccessToken_RejectsExpired(t *testing.T) {
 	issued := time.Date(2026, 11, 11, 4, 0, 0, 0, time.UTC)
 	token := signToken(t, jwt.SigningMethodHS256, validClaims(issued), []byte(testSigningKey))
@@ -103,7 +103,7 @@ func TestAccessToken_RejectsBadSignature(t *testing.T) {
 }
 
 // TestAccessToken_RejectsAlgNone は、署名の無い値と、HS256 でない方式で署名した値を断ることを確かめる。
-// Java 版は Algorithm.HMAC256 で検証するので、ほかの方式の値を断る。
+// 検証は署名の方式を HS256 に限るので、ほかの方式の値を断る。
 func TestAccessToken_RejectsAlgNone(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 0, 0, 0, time.UTC)
 	svc := newTokenService(now)

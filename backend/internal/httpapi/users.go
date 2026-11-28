@@ -132,7 +132,7 @@ func (h *userHandlers) fail(err error) (authResponse, error) {
 	return authResponse{}, err
 }
 
-// info は、Java 版の受け口と同じく、利用者の情報を読み、200 と UserInfoResponse の本文で答える。
+// info は、利用者の情報を読み、200 と userInfoBody の本文で答える。
 func (h *userHandlers) info(ctx context.Context, userID uuid.UUID) (authResponse, error) {
 	u, err := h.svc.GetUserInfo(ctx, userID)
 	if err != nil {
@@ -169,8 +169,7 @@ func (h *userHandlers) UpdateUserInfo(
 	return h.info(ctx, id)
 }
 
-// DeleteUser は、退会する。Java 版の DeleteUserController と同じく、204 と、Cookie accessToken と refreshToken を
-// 消す Cookie で答える。
+// DeleteUser は、退会する。204 と、Cookie accessToken と refreshToken を消す Cookie で答える。
 func (h *userHandlers) DeleteUser(ctx context.Context, _ gen.DeleteUserRequestObject) (gen.DeleteUserResponseObject, error) {
 	id, ok := authctx.UserID(ctx)
 	if !ok {
@@ -197,8 +196,8 @@ func (h *userHandlers) SendAccountEmailVerification(
 	return authNoBody(http.StatusNoContent), nil
 }
 
-// SetEmailAndPassword は、メールアドレスとパスワードを設定し、Java 版の SetEmailAndPasswordController と同じく、
-// 設定したあとの利用者の情報を 200 で答える。要求の検査は、Java 版の @Valid にあたる。
+// SetEmailAndPassword は、メールアドレスとパスワードを設定し、設定したあとの利用者の情報を 200 で答える。
+// 処理を呼ぶ前に、要求を ValidateSetEmailAndPassword で検査する。
 func (h *userHandlers) SetEmailAndPassword(
 	ctx context.Context, req gen.SetEmailAndPasswordRequestObject,
 ) (gen.SetEmailAndPasswordResponseObject, error) {
@@ -217,7 +216,7 @@ func (h *userHandlers) SetEmailAndPassword(
 	return h.info(ctx, id)
 }
 
-// ChangePassword は、パスワードを変える。要求の検査は、Java 版の @Valid にあたる。204 で答える。
+// ChangePassword は、パスワードを変える。処理を呼ぶ前に、要求を ValidateChangePassword で検査する。204 で答える。
 func (h *userHandlers) ChangePassword(
 	ctx context.Context, req gen.ChangePasswordRequestObject,
 ) (gen.ChangePasswordResponseObject, error) {

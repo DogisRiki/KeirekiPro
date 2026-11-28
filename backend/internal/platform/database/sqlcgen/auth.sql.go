@@ -33,7 +33,7 @@ const getTokenVersion = `-- name: GetTokenVersion :one
 SELECT token_version FROM user_token_versions WHERE user_id = $1
 `
 
-// 行が無いとき、呼ぶ側は世代の番号を 0 として扱う(Java 版と同じ)。
+// 行が無いとき、呼ぶ側は世代の番号を 0 として扱う。
 func (q *Queries) GetTokenVersion(ctx context.Context, userID pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, getTokenVersion, userID)
 	var token_version int64
@@ -168,8 +168,8 @@ type GetUserRowsByIDRow struct {
 }
 
 // 認証の操作が読み書きする問い合わせ。
-// Java 版の MyBatis の問い合わせ(UserMapper.xml と UserTokenVersionMapper.xml)と、同じ列を同じ値で書く。
-// 時刻は、user_roles の付与日時だけをデータベースの NOW() で決め、ほかは呼ぶ側が渡す(Java 版と同じ)。
+// 本番で動く Java 版も同じ表を読み書きするので、同じ列に同じ形の値を書く。
+// 時刻は、user_roles の付与日時だけをデータベースの NOW() で決め、ほかは呼ぶ側が渡す。
 // 利用者を読む3つの問い合わせは、外部認証の連携とロールを LEFT JOIN でつなぐため、
 // 連携の数とロールの数を掛けた数の行を返す。呼ぶ側が、重なった行をまとめる。
 func (q *Queries) GetUserRowsByID(ctx context.Context, id pgtype.UUID) ([]GetUserRowsByIDRow, error) {
@@ -259,7 +259,7 @@ type GetUserRowsByProviderRow struct {
 	RName                 pgtype.Text
 }
 
-// 外部認証の連携から利用者を探す。Java 版と同じく、連携は INNER JOIN でつなぐため、
+// 外部認証の連携から利用者を探す。連携は INNER JOIN でつなぐため、
 // 返る行の連携は、探した1件だけである。呼ぶ側は、見つけた利用者の id で GetUserRowsByID を呼び直す。
 func (q *Queries) GetUserRowsByProvider(ctx context.Context, arg GetUserRowsByProviderParams) ([]GetUserRowsByProviderRow, error) {
 	rows, err := q.db.Query(ctx, getUserRowsByProvider, arg.ProviderName, arg.ProviderUserID)
@@ -310,7 +310,7 @@ type IncrementTokenVersionParams struct {
 	UpdatedAt pgtype.Timestamp
 }
 
-// 行が無ければ何もしない(Java 版と同じ)。
+// 行が無ければ何もしない。
 func (q *Queries) IncrementTokenVersion(ctx context.Context, arg IncrementTokenVersionParams) error {
 	_, err := q.db.Exec(ctx, incrementTokenVersion, arg.UserID, arg.UpdatedAt)
 	return err
@@ -423,7 +423,7 @@ type UpsertUserParams struct {
 	PendingEmail         pgtype.Text
 }
 
-// 利用者を作るか書き換える。作成日時は書き換えない(Java 版と同じ)。
+// 利用者を作るか書き換える。作成日時は書き換えない。
 // メールアドレスの一意の制約に反したときは、データベースがエラーを返す。
 func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) error {
 	_, err := q.db.Exec(ctx, upsertUser,

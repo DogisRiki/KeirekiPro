@@ -12,11 +12,11 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// 名前と画像の決まりである。どれも Java 版の User と ProfileImageKeys の値を写した。
+// 名前と画像の決まりである。
 const (
-	// usernameMaxLength は、前後の空白を除いた名前の長さの上限である。Java 版の String.length と同じく、UTF-16 の単位で数える。
+	// usernameMaxLength は、前後の空白を除いた名前の長さの上限である。長さは UTF-16 の単位で数える。
 	usernameMaxLength = 50
-	// profileImagePrefix は、画像の名前の前に付ける文字列である(ProfileImageKeys.PREFIX)。
+	// profileImagePrefix は、画像の名前の前に付ける文字列である。画像の名前は S3 のキーと表の行に残るので、変えない。
 	profileImagePrefix = "/profile/image/"
 )
 
@@ -118,7 +118,7 @@ func normalizeUsername(name string) (string, string) {
 	return stripped, ""
 }
 
-// profileImageKey は、Java 版の ProfileImageKeys の PREFIX と fileName と同じく、利用者 id の画像の名前を作る。
+// profileImageKey は、利用者 id の画像の名前を、profileImagePrefix と利用者 id と拡張子 ext から作る。
 // 拡張子が空か空白だけなら、. も付けない。
 func profileImageKey(id uuid.UUID, ext string) string {
 	if strings.TrimSpace(ext) == "" {
@@ -127,7 +127,7 @@ func profileImageKey(id uuid.UUID, ext string) string {
 	return profileImagePrefix + id.String() + "." + ext
 }
 
-// isAdmin は、Java 版の User.isAdmin と同じく、利用者が役割 ADMIN を持つかを返す。
+// isAdmin は、利用者が役割 ADMIN を持つかを返す。
 func isAdmin(u auth.StoredUser) bool {
 	return slices.Contains(u.Roles, "ADMIN")
 }

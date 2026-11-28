@@ -11,7 +11,7 @@ type techStackCategory struct {
 }
 
 // techStackMasterFields は、技術スタックのマスタの大分類と小分類の組と、答えの小分類の並びの組の表である。
-// 組の値は、Java 版の MyBatisTechStackListQuery の振り分けと同じである。たとえば、小分類 framework は答えの frameworks になる。
+// 表の小分類の名前は、答えの欄の名前と一致しないものがある。たとえば、小分類 framework は答えの frameworks になる。
 var techStackMasterFields = map[techStackCategory]func(m *TechStackMaster) *[]string{
 	{"frontend", "languages"}:             func(m *TechStackMaster) *[]string { return &m.Frontend.Languages },
 	{"frontend", "framework"}:             func(m *TechStackMaster) *[]string { return &m.Frontend.Frameworks },

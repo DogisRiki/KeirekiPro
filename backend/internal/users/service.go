@@ -1,4 +1,4 @@
-// Package users は、利用者の7つの操作の処理を、Java 版の usecase/user のユースケースと同じ順で行う。
+// Package users は、利用者の7つの操作の処理を行う。
 // このパッケージは HTTP の要求と応答を扱わない。HTTP の受け口は internal/httpapi が受け持つ。
 package users
 

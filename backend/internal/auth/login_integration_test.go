@@ -21,8 +21,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// javaBcryptSample は、開発環境の Java 版の BCryptPasswordEncoder が javaSamplePhrase から作ったハッシュである。
-// Java 版は、登録の途中の記録にこのハッシュを置いてログインを求めると、409 の PENDING_REGISTRATION で答えた。
+// javaBcryptSample は、開発環境の Java 版が javaSamplePhrase から作ったハッシュである。
+// 登録の途中の記録にこのハッシュを置いてログインを求めると、409 の PENDING_REGISTRATION の答えになる。
 const (
 	javaBcryptSample = "$2a$10$7GThZnQnlSFeXeoLg46eZ.KUwPbEaMbPjxFAByKOZsyrVgR9eLY4q"
 	javaSamplePhrase = "Passw0rd!Probe"
@@ -96,7 +96,7 @@ func codeFirstRandom() func([]byte) (int, error) {
 	}
 }
 
-// newLoginService は、テストのデータベースと Valkey と偽の SES と、Java 版の開発環境と同じ設定の値を使う Service と、
+// newLoginService は、テストのデータベースと Valkey と偽の SES と、開発環境と同じ設定の値を使う Service と、
 // Redis に直に読み書きするクライアントと、偽の SES を作る。
 func newLoginService(t *testing.T) (*Service, redis.UniversalClient, *fakeSES) {
 	t.Helper()
@@ -277,8 +277,8 @@ func TestLogin_NoAccountAndWrongPasswordSameError(t *testing.T) {
 	}
 }
 
-// TestLogin_RejectsAccountJavaCannotRead は、Java 版の User.reconstruct が読むときに断る利用者を、Go 版も
-// パスワードを照らす前に同じ 400 で断り、ログインの状態の値と確認のコードを発行しないことを確かめる。
+// TestLogin_RejectsAccountJavaCannotRead は、保存された利用者の行を読むときの確かめに反する利用者を、
+// パスワードを照らす前に 400 で断り、ログインの状態の値と確認のコードを発行しないことを確かめる。
 // 2段階認証が無効な管理者と、2段階認証が有効でパスワードの無い利用者は、ログインで断る。2段階認証の確認の
 // あいだに、2段階認証が無効になった管理者と、メールアドレスが無くなった利用者は、確認で断る。
 func TestLogin_RejectsAccountJavaCannotRead(t *testing.T) {
@@ -366,8 +366,8 @@ func TestLogin_PendingRegistration409(t *testing.T) {
 	wantBusinessError(t, err, MessageLoginFailed)
 }
 
-// TestLogin_PasswordMatches は、パスワードとハッシュを bcrypt で照らすことと、今まで Java 版の
-// BCryptPasswordEncoder が作ったハッシュも照らせることと、bcrypt の形として読めないハッシュでは照らせない誤りを返すことを確かめる。
+// TestLogin_PasswordMatches は、パスワードとハッシュを bcrypt で照らすことと、今まで Java 版が
+// 作ったハッシュも照らせることと、bcrypt の形として読めないハッシュでは照らせない誤りを返すことを確かめる。
 func TestLogin_PasswordMatches(t *testing.T) {
 	body := strings.TrimPrefix(javaBcryptSample, "$2a$10$")
 	long72 := strings.Repeat("a", 72)

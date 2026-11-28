@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// MaxConns は、接続の束の接続の最大である。Java 版の HikariCP の既定の10と同じにする。
+// MaxConns は、接続の束の接続の最大である。接続の最大は10にする。
 const MaxConns = 10
 
 // TimeZone は、接続ごとに設定する時間帯である。日時を日本の時刻で読み書きするためである。
@@ -30,7 +30,7 @@ type Options struct {
 // Open は、接続の束を作り、1回つないで確かめてから返す。
 // 誤りには、パスワードを書かない。
 func Open(ctx context.Context, opts Options) (*pgxpool.Pool, error) {
-	// sslmode は、Java 版の PostgreSQL の JDBC ドライバの既定と同じ prefer にする。
+	// sslmode は prefer にする。データベースが TLS を受けるなら TLS でつなぎ、受けなければ TLS を使わずにつなぐ。
 	connURL := url.URL{
 		Scheme:   "postgres",
 		User:     url.UserPassword(opts.User, opts.Password),

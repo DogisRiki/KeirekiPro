@@ -99,7 +99,7 @@ func fullResume() resume.Resume {
 	}
 }
 
-// fullResumeJSON は、fullResume を Java 版の ResumeInfoResponse の項目の順で書いた本文である。プロジェクトの工程は、
+// fullResumeJSON は、fullResume を resumeBody の項目の順で書いた本文である。プロジェクトの工程は、
 // 鍵ごとにその工程の値を書く。技術スタックの中の並びは、nil を null、空を [] のまま書く。
 const fullResumeJSON = `{"id":"00000000-0000-4000-8000-000000000301","resumeName":"職務経歴書\u003c\u0026\u003e","date":"2026-11-14",` +
 	`"lastName":"山田","firstName":"太郎","createdAt":"2026-11-14T10:23:45.34123748","updatedAt":"2026-11-14T10:23:46.5",` +
@@ -642,8 +642,8 @@ func checkResumeCalls(t *testing.T, name string, f *fakeResumes, want ...string)
 // TestResumeHandlers_SuccessResponses は、経歴書の受け口の30の操作が、受け口の節の表のとおりの状態の番号と本文で答える
 // ことを確かめる(要件1の受入基準1)。マスタは 200 と名前の並びか4つの大分類、一覧は 200 と id と名前と日時の並び、
 // 作成と項目の作成は 201 と経歴書、取得と更新は 200 と経歴書、削除は 204 と空の本文で答える。受け口は、ログインした
-// 利用者の ID と、経路の値と、本文を読まずにそのまま処理に渡す。処理が *auth.Error を返せば、Java 版の
-// AppExceptionHandler と同じ形で答え、ほかの誤りは、生成したコードの誤りの処理に渡す。ログインした利用者の ID が
+// 利用者の ID と、経路の値と、本文を読まずにそのまま処理に渡す。処理が *auth.Error を返せば、authErrorResponse の
+// 形で答え、ほかの誤りは、生成したコードの誤りの処理に渡す。ログインした利用者の ID が
 // context に無いときは、処理を呼ばずに errNoLoginUser を返す。
 func TestResumeHandlers_SuccessResponses(t *testing.T) {
 	ops := resumeOps()
@@ -683,7 +683,6 @@ func TestResumeHandlers_SuccessResponses(t *testing.T) {
 }
 
 // TestResumeHandlers_EmptyLists は、マスタの名前と一覧が空のときに、null でなく空の並びで答えることを確かめる。
-// Java 版は、空の結果を空の List で答える。
 func TestResumeHandlers_EmptyLists(t *testing.T) {
 	for _, op := range resumeOps()[:4] {
 		if op.name == "ListTechStacks" {
@@ -700,9 +699,8 @@ func TestResumeHandlers_EmptyLists(t *testing.T) {
 	}
 }
 
-// TestResumeHandlers_OmitEmpty は、経歴書の答えが、Java 版の ResumeInfoResponse の JsonInclude と同じく、値の無い姓と名の
-// 鍵を書かず、項目の無い欄の鍵を書かないことを確かめる(要件1の受入基準1)。nil の並びと空の並びのどちらも書かない。
-// 空の文字の姓と名は、値があるので書く。
+// TestResumeHandlers_OmitEmpty は、経歴書の答えが、値の無い姓と名の鍵を書かず、項目の無い欄の鍵を書かないことを
+// 確かめる(要件1の受入基準1)。nil の並びと空の並びのどちらも書かない。空の文字の姓と名は、値があるので書く。
 func TestResumeHandlers_OmitEmpty(t *testing.T) {
 	r := resume.Resume{
 		ID: uuid.MustParse(testResumeID), Name: "空", Date: resume.Date{Year: 2026, Month: time.January, Day: 2},
@@ -725,7 +723,7 @@ func TestResumeHandlers_OmitEmpty(t *testing.T) {
 }
 
 // TestResumeHandlers_Process は、プロジェクトの工程の答えで、systemTest の鍵に SystemTest の値を、maintenance の鍵に
-// Maintenance の値を入れることを確かめる。Java 版のように2つの値を入れ替えると、画面が総合テストと運用・保守のチェックを
+// Maintenance の値を入れることを確かめる。前の版のように2つの値を入れ替えると、画面が総合テストと運用・保守のチェックを
 // 入れ替えて出すためである(変えた動きの一覧の CB-078)。ほかの5つの工程も、鍵ごとにその工程の値を入れる。
 func TestResumeHandlers_Process(t *testing.T) {
 	cases := []struct {
@@ -769,7 +767,7 @@ func TestResumeHandlers_Process(t *testing.T) {
 	}
 }
 
-// TestResumeHandlers_DateTimeFormat は、経歴書の答えの日時を、Java の LocalDateTime を ISO_LOCAL_DATE_TIME で書いた形で
+// TestResumeHandlers_DateTimeFormat は、経歴書の答えの日時を、時差を付けない yyyy-MM-ddTHH:mm:ss の形で
 // 書くことを確かめる(要件1の受入基準1)。秒は 0 でも書き、秒より細かい部分は末尾の 0 を落とし、0 なら書かない。
 // Service が返した丸める前の値はナノ秒まで、データベースから読んだ値はマイクロ秒まで書く。時間帯は変えず、値の
 // 壁時計の時刻を書く。経歴書の作成の答えと、職歴の更新の答えと、経歴書1件の取得の答えで確かめる。
@@ -1254,8 +1252,7 @@ func maskWholeBody(v any, resumeID, before, after string) any {
 	return v
 }
 
-// seedWholeBody は、本文ごとに新しい利用者を足す。職歴の追加の本文なら、Java 版に送ったときと同じ、項目の無い
-// 経歴書も足し、その ID を返す。
+// seedWholeBody は、本文ごとに新しい利用者を足す。職歴の追加の本文なら、項目の無い経歴書も足し、その ID を返す。
 func seedWholeBody(t *testing.T, pool *pgxpool.Pool, endpoint string) (uuid.UUID, string) {
 	t.Helper()
 	userID := uuid.New()
@@ -1343,7 +1340,7 @@ type exportAcceptCase struct {
 	want   resume.ExportFormat
 }
 
-// javaExportFormat は、Java 版の ExportResumeController の形式の選び方を写したものである。Accept の1行の字の並びに
+// javaExportFormat は、Java 版の形式の選び方を写したものである。Accept の1行の字の並びに
 // application/pdf が含まれれば PDF、含まれず text/markdown が含まれれば Markdown を選び、どちらも無ければ空を返す。
 // Accept の行が無いときは、空の字の並びとして読む。
 func javaExportFormat(t *testing.T, accept []string) resume.ExportFormat {
@@ -1513,9 +1510,8 @@ func TestExportHandlers_RejectWithoutJSONAccept(t *testing.T) {
 
 // TestBackupHandlers_BackupResponse は、書き出しの受け口が、処理が返したバックアップのファイルを、状態の番号 200 と、
 // application/json と、attachment の Content-Disposition と、ファイルの本文で答えることを確かめる(要件1の受入基準1)。
-// Content-Disposition のファイル名は、出力の受け口と同じく、処理が経歴書の名前から作ったファイル名から、Java 版と
-// 同じ規則で作る(要件3の受入基準4)。受け口は Accept の行を見ないので、Accept の行に application/json が無くても、
-// 同じ答えを返す。
+// Content-Disposition のファイル名は、出力の受け口と同じ規則で、処理が経歴書の名前から作ったファイル名から作る
+// (要件3の受入基準4)。受け口は Accept の行を見ないので、Accept の行に application/json が無くても、同じ答えを返す。
 func TestBackupHandlers_BackupResponse(t *testing.T) {
 	names := []string{"職務経歴書_backup.json", `職務 "経歴" \書<&>_backup.json`, "resume_backup.json"}
 	accepts := [][]string{nil, {"application/json"}, {"text/html"}, {"application/pdf", "text/markdown"}}

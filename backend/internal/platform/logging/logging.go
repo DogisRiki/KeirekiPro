@@ -1,5 +1,5 @@
-// Package logging は、ログを、Java 版の Spring Boot の Elastic Common Schema(ECS)の形の JSON で1行ずつ書く。
-// ECS は、ログの項目の名前の決まりである。Spring Boot と同じく、点を含む名前(log.level など)は入れ子のオブジェクトで書く。
+// Package logging は、ログを、Elastic Common Schema(ECS)の形の JSON で1行ずつ書く。
+// ECS は、ログの項目の名前の決まりである。点を含む名前(log.level など)は、入れ子のオブジェクトで書く。
 package logging
 
 import (
@@ -15,7 +15,7 @@ import (
 
 // Service は、ログの service の項目に書く値である。
 type Service struct {
-	// Name は、Java 版の spring.application.name と同じ keirekipro にする。
+	// Name は、サービスの名前である。起動の入口は keirekipro を渡す。
 	Name string
 	// Environment は、動かす環境の名前である。
 	Environment string
@@ -60,7 +60,7 @@ func Request(ctx context.Context, logger *slog.Logger, method, route string, sta
 	)
 }
 
-// ErrorAttr は、誤りを、Java 版と同じ error.type と error.message と error.stack_trace の項目にする。
+// ErrorAttr は、誤りを、ECS の error.type と error.message と error.stack_trace の項目にする。
 // stack が nil なら、error.stack_trace を書かない。
 func ErrorAttr(err error, stack []byte) slog.Attr {
 	attrs := []any{
