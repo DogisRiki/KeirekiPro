@@ -1,13 +1,11 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"mime"
 	"net/http"
 	"net/url"
@@ -164,10 +162,36 @@ func (s *Service) removeOIDCSession(ctx context.Context, state string) error {
 	return nil
 }
 
-// exchangeOIDCCode は、Java 版の OidcClient の exchangeToken と同じく、コードをアクセストークンに換える。
-// 応答の状態の番号によらず本文を読む。JSON の種類でない応答、空か null かオブジェクトでない本文、文字列の項目か
-// expires_in を Java 版の OidcTokenResponse の型に読めない本文、error の項目が空でない本文は、誤りにする。
-// アクセストークンが無いか null なら、Java 版の setBearerAuth(null) と同じく "null" を返す。expires_in の値は使わない。
+// oidcTokenResponse は、コードの交換の応答のうち、ログインに使う項目である。
+type oidcTokenResponse struct {
+	AccessToken string `json:"access_token"`
+	Error       string `json:"error"`
+}
+
+// oidcGoogleUser は、Google の利用者の情報のうち、ログインに使う項目である。nil は、項目が無いか null を表す。
+type oidcGoogleUser struct {
+	Sub           *string `json:"sub"`
+	Email         *string `json:"email"`
+	EmailVerified bool    `json:"email_verified"`
+	Name          *string `json:"name"`
+}
+
+// oidcGitHubUser は、GitHub の利用者の情報のうち、ログインに使う項目である。nil は、項目が無いか null を表す。
+type oidcGitHubUser struct {
+	ID    *int64  `json:"id"`
+	Login *string `json:"login"`
+}
+
+// oidcGitHubEmail は、GitHub のメールアドレスの一覧の要素である。
+type oidcGitHubEmail struct {
+	Email    *string `json:"email"`
+	Primary  bool    `json:"primary"`
+	Verified bool    `json:"verified"`
+}
+
+// exchangeOIDCCode は、コードをアクセストークンに換える。応答の状態の番号によらず本文を読む。
+// JSON の種類でない応答と、encoding/json で oidcTokenResponse に読めない本文と、error の項目が空でない本文と、
+// アクセストークンの無い本文は、誤りにする。
 func (s *Service) exchangeOIDCCode(ctx context.Context, p config.Provider, code, verifier, redirectURI string) (string, error) {
 	form := url.Values{
 		"grant_type":    {"authorization_code"},
@@ -187,34 +211,20 @@ func (s *Service) exchangeOIDCCode(ctx context.Context, p config.Provider, code,
 	if err != nil {
 		return "", fmt.Errorf("auth: コードを交換できない: %w", err)
 	}
-	m, ok := decodeJSONObject(body)
-	if !ok {
-		return "", errors.New("auth: コードの交換の応答が JSON のオブジェクトでない")
+	var tok oidcTokenResponse
+	if err := json.Unmarshal(body, &tok); err != nil {
+		return "", fmt.Errorf("auth: コードの交換の応答を読めない: %w", err)
 	}
-	fields := map[string]*string{}
-	for _, key := range []string{"access_token", "token_type", "id_token", "refresh_token", "scope", "error", "error_description"} {
-		v, ok := jacksonStringField(m, key)
-		if !ok {
-			return "", fmt.Errorf("auth: コードの交換の応答の %s を文字列として読めない", key)
-		}
-		fields[key] = v
+	if tok.Error != "" {
+		return "", fmt.Errorf("auth: コードの交換の応答に error がある(%q)", tok.Error)
 	}
-	if raw, present := m["expires_in"]; present {
-		if _, ok := parseJacksonInt(raw); !ok {
-			return "", errors.New("auth: コードの交換の応答の expires_in を整数として読めない")
-		}
+	if tok.AccessToken == "" {
+		return "", errors.New("auth: コードの交換の応答にアクセストークンが無い")
 	}
-	if e := fields["error"]; e != nil && *e != "" {
-		return "", fmt.Errorf("auth: コードの交換の応答に error がある(%q)", *e)
-	}
-	if v := fields["access_token"]; v != nil {
-		return *v, nil
-	}
-	return "null", nil
+	return tok.AccessToken, nil
 }
 
-// fetchOIDCUserInfo は、Java 版の OidcClient の fetchUserInfo と、GoogleOidcProvider か GithubOidcProvider の
-// convertUserInfo と同じく、利用者の情報を読む。
+// fetchOIDCUserInfo は、Google か GitHub の利用者の情報を読む。
 func (s *Service) fetchOIDCUserInfo(ctx context.Context, provider string, p config.Provider, accessToken string) (oidcUserInfo, error) {
 	req, err := s.oidcGet(ctx, p.UserInfoURL, provider, accessToken)
 	if err != nil {
@@ -224,59 +234,50 @@ func (s *Service) fetchOIDCUserInfo(ctx context.Context, provider string, p conf
 	if err != nil {
 		return oidcUserInfo{}, err
 	}
-	m, ok := decodeJSONObject(body)
-	if !ok {
-		return oidcUserInfo{}, errors.New("auth: 利用者の情報が JSON のオブジェクトでない")
-	}
 	if provider == "github" {
-		return s.githubUserInfo(ctx, m, accessToken)
+		return s.githubUserInfo(ctx, body, accessToken)
 	}
-	return parseGoogleUserInfo(m)
+	return parseGoogleUserInfo(body)
 }
 
-// parseGoogleUserInfo は、Java 版の GoogleOidcProvider の convertUserInfo と同じく、sub、email、name を読む。
-// email_verified が真でなければ、メールアドレスを使わない。
-func parseGoogleUserInfo(m map[string]json.RawMessage) (oidcUserInfo, error) {
-	email, ok := strictStringField(m, "email")
-	if !ok {
-		return oidcUserInfo{}, errors.New("auth: Google の email が文字列でない")
+// parseGoogleUserInfo は、Google の利用者の情報から、sub、email、name を読む。
+// email_verified が真でなければ、メールアドレスを使わない。本文が null のときと、encoding/json で読めないときは、誤りにする。
+func parseGoogleUserInfo(body []byte) (oidcUserInfo, error) {
+	var g *oidcGoogleUser
+	if err := json.Unmarshal(body, &g); err != nil {
+		return oidcUserInfo{}, fmt.Errorf("auth: Google の利用者の情報を読めない: %w", err)
 	}
-	verified, ok := strictBoolField(m, "email_verified")
-	if !ok {
-		return oidcUserInfo{}, errors.New("auth: Google の email_verified が真偽でない")
+	if g == nil {
+		return oidcUserInfo{}, errors.New("auth: Google の利用者の情報が null")
 	}
-	if !verified {
+	email := g.Email
+	if !g.EmailVerified {
 		email = nil
 	}
-	sub, ok := strictStringField(m, "sub")
-	if !ok {
-		return oidcUserInfo{}, errors.New("auth: Google の sub が文字列でない")
-	}
-	name, ok := strictStringField(m, "name")
-	if !ok {
-		return oidcUserInfo{}, errors.New("auth: Google の name が文字列でない")
-	}
-	return oidcUserInfo{providerUserID: sub, email: email, username: name}, nil
+	return oidcUserInfo{providerUserID: g.Sub, email: email, username: g.Name}, nil
 }
 
-// githubUserInfo は、Java 版の GithubOidcProvider の convertUserInfo と同じく、id を String.valueOf で文字にし、
-// login を名前にし、メールアドレスの一覧から主で確認済みのメールアドレスを読む。id が小数、指数の形の数、
-// オブジェクト、並びのときは、Java 版と違い、誤りにする。
-func (s *Service) githubUserInfo(ctx context.Context, m map[string]json.RawMessage, accessToken string) (oidcUserInfo, error) {
-	id, ok := javaStringValueOf(m["id"])
-	if !ok {
-		return oidcUserInfo{}, errors.New("auth: GitHub の id を文字にできない")
+// githubUserInfo は、GitHub の利用者の情報から、id を10進の文字にしたものを利用者の ID に、login を名前にし、
+// メールアドレスの一覧から主で確認済みのメールアドレスを読む。本文が null のときと、encoding/json で読めないときは、
+// 誤りにする。
+func (s *Service) githubUserInfo(ctx context.Context, body []byte, accessToken string) (oidcUserInfo, error) {
+	var u *oidcGitHubUser
+	if err := json.Unmarshal(body, &u); err != nil {
+		return oidcUserInfo{}, fmt.Errorf("auth: GitHub の利用者の情報を読めない: %w", err)
 	}
-	login, ok := strictStringField(m, "login")
-	if !ok {
-		return oidcUserInfo{}, errors.New("auth: GitHub の login が文字列でない")
+	if u == nil {
+		return oidcUserInfo{}, errors.New("auth: GitHub の利用者の情報が null")
 	}
-	return oidcUserInfo{providerUserID: &id, email: s.githubPrimaryEmail(ctx, accessToken), username: login}, nil
+	var id *string
+	if u.ID != nil {
+		text := strconv.FormatInt(*u.ID, 10)
+		id = &text
+	}
+	return oidcUserInfo{providerUserID: id, email: s.githubPrimaryEmail(ctx, accessToken), username: u.Login}, nil
 }
 
-// githubPrimaryEmail は、Java 版の GithubOidcProvider の fetchPrimaryEmail と同じく、メールアドレスの一覧を先頭から見て、
-// primary と verified の両方が真の最初の要素のメールアドレスを返す。一覧を読めないとき、当たる前に null の要素が
-// あるとき、当たった要素の email が文字列でないとき、当たる要素が無いときは、nil を返す。
+// githubPrimaryEmail は、メールアドレスの一覧を先頭から見て、primary と verified の両方が真の最初の要素の
+// メールアドレスを返す。一覧を encoding/json で読めないときと、当たる要素が無いときは、nil を返す。
 func (s *Service) githubPrimaryEmail(ctx context.Context, accessToken string) *string {
 	req, err := s.oidcGet(ctx, githubUserEmailsURL, "github", accessToken)
 	if err != nil {
@@ -286,22 +287,14 @@ func (s *Service) githubPrimaryEmail(ctx context.Context, accessToken string) *s
 	if err != nil {
 		return nil
 	}
-	elems, ok := decodeJSONArrayOfObjects(body)
-	if !ok {
+	var emails []oidcGitHubEmail
+	if json.Unmarshal(body, &emails) != nil {
 		return nil
 	}
-	for _, e := range elems {
-		if e == nil {
-			return nil
+	for _, e := range emails {
+		if e.Primary && e.Verified {
+			return e.Email
 		}
-		if string(bytes.TrimSpace(e["primary"])) != "true" || string(bytes.TrimSpace(e["verified"])) != "true" {
-			continue
-		}
-		var email string
-		if json.Unmarshal(e["email"], &email) != nil || isJSONNull(e["email"]) {
-			return nil
-		}
-		return &email
 	}
 	return nil
 }
@@ -354,113 +347,6 @@ func jsonMediaType(contentType string) bool {
 	}
 	return mediaType == "application/json" ||
 		(strings.HasPrefix(mediaType, "application/") && strings.HasSuffix(mediaType, "+json"))
-}
-
-// decodeJSONObject は、本文の先頭の JSON の値がオブジェクトなら、項目の名前ごとの値を返す。Java 版の Jackson は
-// FAIL_ON_TRAILING_TOKENS を切ってある(spring.jackson.use-jackson2-defaults)ので、先頭の値のあとは読まない。
-func decodeJSONObject(body []byte) (map[string]json.RawMessage, bool) {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	var m map[string]json.RawMessage
-	if dec.Decode(&m) != nil || m == nil {
-		return nil, false
-	}
-	return m, true
-}
-
-// decodeJSONArrayOfObjects は、本文の先頭の JSON の値が並びで、要素がどれもオブジェクトか null なら、要素を返す。
-// null の要素は nil にする。decodeJSONObject と同じく、先頭の値のあとは読まない。
-func decodeJSONArrayOfObjects(body []byte) ([]map[string]json.RawMessage, bool) {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	var raws []json.RawMessage
-	if dec.Decode(&raws) != nil || raws == nil {
-		return nil, false
-	}
-	elems := make([]map[string]json.RawMessage, len(raws))
-	for i, raw := range raws {
-		if isJSONNull(raw) {
-			continue
-		}
-		if json.Unmarshal(raw, &elems[i]) != nil {
-			return nil, false
-		}
-	}
-	return elems, true
-}
-
-// isJSONNull は、raw が JSON の null かを返す。
-func isJSONNull(raw json.RawMessage) bool {
-	return string(bytes.TrimSpace(raw)) == "null"
-}
-
-// jacksonStringField は、項目 key を、Jackson が Java の String の項目に読む規則で読む。項目が無いか null なら
-// nil を返す。オブジェクトと並びは読めないとする。
-func jacksonStringField(m map[string]json.RawMessage, key string) (*string, bool) {
-	raw, ok := m[key]
-	if !ok || isJSONNull(raw) {
-		return nil, true
-	}
-	v, ok := parseJacksonString(raw)
-	if !ok {
-		return nil, false
-	}
-	return &v, true
-}
-
-// strictStringField は、項目 key を、Java の (String) の型の変換と同じく、JSON の文字列としてだけ読む。
-// 項目が無いか null なら nil を返す。
-func strictStringField(m map[string]json.RawMessage, key string) (*string, bool) {
-	raw, ok := m[key]
-	if !ok || isJSONNull(raw) {
-		return nil, true
-	}
-	var v string
-	if json.Unmarshal(raw, &v) != nil {
-		return nil, false
-	}
-	return &v, true
-}
-
-// strictBoolField は、項目 key を、Java の (Boolean) の型の変換と同じく、JSON の真偽としてだけ読み、真かを返す。
-// 項目が無いか null なら偽を返す。
-func strictBoolField(m map[string]json.RawMessage, key string) (bool, bool) {
-	raw, ok := m[key]
-	if !ok || isJSONNull(raw) {
-		return false, true
-	}
-	var v bool
-	if json.Unmarshal(raw, &v) != nil {
-		return false, false
-	}
-	return v, true
-}
-
-// javaStringValueOf は、Jackson が Map に読んだ値に Java の String.valueOf をかけた結果を作る。無いか null なら
-// "null" に、文字列はそのまま、真偽は "true" か "false" に、整数は10進の決まった書き方にする。小数、指数の形の数、
-// オブジェクト、並びは文字にできないとする。
-func javaStringValueOf(raw json.RawMessage) (string, bool) {
-	if raw == nil || isJSONNull(raw) {
-		return "null", true
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	var v any
-	if dec.Decode(&v) != nil {
-		return "", false
-	}
-	switch t := v.(type) {
-	case string:
-		return t, true
-	case bool:
-		return strconv.FormatBool(t), true
-	case json.Number:
-		n, ok := new(big.Int).SetString(t.String(), 10)
-		if !ok {
-			return "", false
-		}
-		return n.String(), true
-	default:
-		return "", false
-	}
 }
 
 // oidcLogin は、Java 版の OidcLoginUseCase と同じく、1つのトランザクションでアカウントを決め、ログインする利用者の
