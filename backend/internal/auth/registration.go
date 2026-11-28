@@ -1,13 +1,11 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -152,30 +150,6 @@ func (s *Service) deletePendingRegistration(ctx context.Context, r pendingRegist
 		return fmt.Errorf("auth: Redis の集合から要素を取り除けない: %w", err)
 	}
 	return nil
-}
-
-// parseJacksonString は、Jackson が JSON の値を Java の String の項目に読む規則で、値を読む。
-// 文字列はそのまま、null は空の文字列にする。数は書かれたままの文字の並びに、真偽は "true" か "false" にする。
-// オブジェクトと並びは読めないとする。
-func parseJacksonString(raw json.RawMessage) (string, bool) {
-	var v any
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	if dec.Decode(&v) != nil {
-		return "", false
-	}
-	switch t := v.(type) {
-	case nil:
-		return "", true
-	case string:
-		return t, true
-	case json.Number:
-		return t.String(), true
-	case bool:
-		return strconv.FormatBool(t), true
-	default:
-		return "", false
-	}
 }
 
 // formatJavaInstant は、日時を、Java の Instant を Jackson が書く形(DateTimeFormatter.ISO_INSTANT)にする。

@@ -841,9 +841,10 @@ func TestHandleOIDCCallback_Denied(t *testing.T) {
 		{"交換の応答が null", "google", jsonReply("null"), jsonReply(""), loginFailedURL},
 		{"交換の応答が並び", "google", jsonReply("[]"), jsonReply(""), loginFailedURL},
 		{"交換の応答の文字列の項目がオブジェクト", "google", jsonReply(`{"access_token":{"a":1}}`), jsonReply(""), loginFailedURL},
-		{"交換の応答の expires_in が真偽", "google", jsonReply(`{"access_token":"x","expires_in":true}`), jsonReply(""), loginFailedURL},
-		{"交換の応答の expires_in が int の範囲の外", "google", jsonReply(`{"access_token":"x","expires_in":2147483648}`), jsonReply(""), loginFailedURL},
-		{"交換の応答の expires_in が小数の文字列", "google", jsonReply(`{"access_token":"x","expires_in":"1.5"}`), jsonReply(""), loginFailedURL},
+		{"交換の応答にアクセストークンが無い", "google", jsonReply(`{"token_type":"Bearer"}`), jsonReply(""), loginFailedURL},
+		{"交換の応答のアクセストークンが null", "github", jsonReply(`{"access_token":null}`), jsonReply(""), loginFailedURL},
+		{"交換の応答のアクセストークンが空", "google", jsonReply(`{"access_token":""}`), jsonReply(""), loginFailedURL},
+		{"交換の応答のあとに余計な値がある", "google", jsonReply(oidcGrantReply + ` 1 }`), jsonReply(""), loginFailedURL},
 		{"交換の応答が JSON の種類でない", "google", fakeReply{200, "text/plain", oidcGrantReply}, jsonReply(""), loginFailedURL},
 		{"交換の応答に Content-Type が無い", "google", fakeReply{200, "", oidcGrantReply}, jsonReply(""), loginFailedURL},
 		{"利用者の情報が 401 で sub が無い", "google", jsonReply(oidcGrantReply), fakeReply{401, "application/json", `{}`}, loginFailedURL},
@@ -851,6 +852,8 @@ func TestHandleOIDCCallback_Denied(t *testing.T) {
 		{"利用者の情報が null", "google", jsonReply(oidcGrantReply), jsonReply("null"), userInfoFailedURL},
 		{"利用者の情報が並び", "github", jsonReply(oidcGrantReply), jsonReply(`[{"id":1}]`), userInfoFailedURL},
 		{"利用者の情報が JSON の種類でない", "google", jsonReply(oidcGrantReply), fakeReply{200, "text/html", `{"sub":"s"}`}, userInfoFailedURL},
+		{"Google の利用者の情報のあとに余計な値がある", "google", jsonReply(oidcGrantReply), jsonReply(`{"sub":"s","name":"n"}[`), userInfoFailedURL},
+		{"GitHub の利用者の情報のあとに余計な値がある", "github", jsonReply(oidcGrantReply), jsonReply(`{"id":1,"login":"a"} 2`), userInfoFailedURL},
 		{"Google の email_verified が文字列", "google", jsonReply(oidcGrantReply), jsonReply(`{"sub":"s","email":"a@example.com","email_verified":"true","name":"n"}`), userInfoFailedURL},
 		{"Google の email が数", "google", jsonReply(oidcGrantReply), jsonReply(`{"sub":"s","email":1,"email_verified":false,"name":"n"}`), userInfoFailedURL},
 		{"Google の sub が数", "google", jsonReply(oidcGrantReply), jsonReply(`{"sub":1,"name":"n"}`), userInfoFailedURL},
@@ -858,6 +861,10 @@ func TestHandleOIDCCallback_Denied(t *testing.T) {
 		{"GitHub の login が数", "github", jsonReply(oidcGrantReply), jsonReply(`{"id":1,"login":2}`), userInfoFailedURL},
 		{"GitHub の id が小数", "github", jsonReply(oidcGrantReply), jsonReply(`{"id":1.5,"login":"a"}`), userInfoFailedURL},
 		{"GitHub の id がオブジェクト", "github", jsonReply(oidcGrantReply), jsonReply(`{"id":{},"login":"a"}`), userInfoFailedURL},
+		{"GitHub の id が文字列", "github", jsonReply(oidcGrantReply), jsonReply(`{"id":"abc","login":"a"}`), userInfoFailedURL},
+		{"GitHub の id が真偽", "github", jsonReply(oidcGrantReply), jsonReply(`{"id":true,"login":"a"}`), userInfoFailedURL},
+		{"GitHub の id が int64 の範囲の外", "github", jsonReply(oidcGrantReply), jsonReply(`{"id":9223372036854775808,"login":"a"}`), userInfoFailedURL},
+		{"GitHub の id が null", "github", jsonReply(oidcGrantReply), jsonReply(`{"id":null,"login":"a"}`), loginFailedURL},
 		{"対象の外の provider の記録", "twitter", jsonReply(oidcGrantReply), jsonReply(""), loginFailedURL},
 	}
 	for _, c := range cases {
@@ -878,10 +885,9 @@ func TestHandleOIDCCallback_Denied(t *testing.T) {
 	}
 }
 
-// TestHandleOIDCCallback_ReadsResponsesLikeJava は、Java 版の RestClient と Jackson の設定と同じく、Google と GitHub の
-// 応答を、状態の番号によらず読み、先頭の JSON の値のあとを読まず、expires_in を OidcTokenResponse の Integer の規則で
-// 確かめるだけにして、ログインを続けることを確かめる(要件1.3)。
-func TestHandleOIDCCallback_ReadsResponsesLikeJava(t *testing.T) {
+// TestHandleOIDCCallback_ReadsResponses は、Google と GitHub の応答を、状態の番号によらず読み、コードの交換の応答の
+// expires_in を読まずに、ログインを続けることを確かめる(要件1.3)。
+func TestHandleOIDCCallback_ReadsResponses(t *testing.T) {
 	cases := []struct {
 		name        string
 		grant, info func(sub, email string) fakeReply
@@ -892,10 +898,6 @@ func TestHandleOIDCCallback_ReadsResponsesLikeJava(t *testing.T) {
 		{"利用者の情報が 401 でも本文を読む", nil, func(sub, email string) fakeReply {
 			return fakeReply{401, "application/json", googleUserInfo(sub, email)}
 		}},
-		{"交換の応答のあとの余計な値を読まない", func(string, string) fakeReply { return jsonReply(oidcGrantReply + ` 1 }`) }, nil},
-		{"利用者の情報のあとの余計な値を読まない", nil, func(sub, email string) fakeReply {
-			return jsonReply(googleUserInfo(sub, email) + `[`)
-		}},
 		{"expires_in が無い", func(string, string) fakeReply { return jsonReply(`{"access_token":"` + oidcGrant + `"}`) }, nil},
 		{"expires_in が null", func(string, string) fakeReply {
 			return jsonReply(`{"access_token":"` + oidcGrant + `","expires_in":null}`)
@@ -905,6 +907,18 @@ func TestHandleOIDCCallback_ReadsResponsesLikeJava(t *testing.T) {
 		}, nil},
 		{"expires_in が小数", func(string, string) fakeReply {
 			return jsonReply(`{"access_token":"` + oidcGrant + `","expires_in":3599.9}`)
+		}, nil},
+		{"expires_in が真偽", func(string, string) fakeReply {
+			return jsonReply(`{"access_token":"` + oidcGrant + `","expires_in":true}`)
+		}, nil},
+		{"expires_in が int の範囲の外", func(string, string) fakeReply {
+			return jsonReply(`{"access_token":"` + oidcGrant + `","expires_in":2147483648}`)
+		}, nil},
+		{"expires_in が小数の文字列", func(string, string) fakeReply {
+			return jsonReply(`{"access_token":"` + oidcGrant + `","expires_in":"1.5"}`)
+		}, nil},
+		{"token_type が数", func(string, string) fakeReply {
+			return jsonReply(`{"access_token":"` + oidcGrant + `","token_type":1}`)
 		}, nil},
 	}
 	for _, c := range cases {
@@ -952,7 +966,7 @@ func TestHandleOIDCCallback_ErrorMessageEscape(t *testing.T) {
 	}
 }
 
-// TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly は、Java 版の GithubOidcProvider と同じく、GitHub のメールアドレスの
+// TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly は、GitHub のメールアドレスの
 // 一覧のうち、先頭から見て最初の、主で確認済みのメールアドレスだけを使い、一覧を読めないときはメールアドレスの無い
 // 利用者としてログインを続けることを確かめる(要件3.7)。
 func TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly(t *testing.T) {
@@ -975,9 +989,9 @@ func TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly(t *testing.T) {
 		{"最初に当たったものを使う", func(e string) fakeReply {
 			return jsonReply(`[{"email":"` + e + `","primary":true,"verified":true},{"email":"x-` + e + `","primary":true,"verified":true}]`)
 		}, true},
-		{"当たる前の null の要素", func(e string) fakeReply {
+		{"当たる前の null の要素を飛ばす", func(e string) fakeReply {
 			return jsonReply(`[null,{"email":"` + e + `","primary":true,"verified":true}]`)
-		}, false},
+		}, true},
 		{"当たったあとの null の要素", func(e string) fakeReply {
 			return jsonReply(`[{"email":"` + e + `","primary":true,"verified":true},null]`)
 		}, true},
@@ -996,7 +1010,7 @@ func TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly(t *testing.T) {
 		{"一覧がオブジェクト", func(e string) fakeReply {
 			return jsonReply(`{"email":"` + e + `","primary":true,"verified":true}`)
 		}, false},
-		{"一覧のあとの余計な値を読まない", func(e string) fakeReply { return jsonReply(githubEmails(e) + " []") }, true},
+		{"一覧のあとに余計な値があれば使わない", func(e string) fakeReply { return jsonReply(githubEmails(e) + " []") }, false},
 		{"一覧は JSON の種類でなくても読む", func(e string) fakeReply { return fakeReply{200, "text/plain", githubEmails(e)} }, true},
 	}
 	for _, c := range cases {
@@ -1036,11 +1050,9 @@ func TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly(t *testing.T) {
 	}
 	t.Run("GitHub の id の書き方", func(t *testing.T) {
 		for _, c := range []struct{ raw, want string }{
-			{`"abc"`, "abc"},
 			{`-0`, "0"},
-			{`true`, "true"},
-			{`null`, "null"},
-			{`123456789012345678901234567890`, "123456789012345678901234567890"},
+			{`1`, "1"},
+			{`9223372036854775807`, "9223372036854775807"},
 		} {
 			random, pid, uid := oidcLoginRandom()
 			s, _, _, f := newOIDCCallbackService(t, random)

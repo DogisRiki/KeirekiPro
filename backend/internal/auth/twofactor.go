@@ -1,13 +1,9 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -169,46 +165,4 @@ func (s *Service) deleteKey(ctx context.Context, key string) error {
 		return fmt.Errorf("auth: Redis の値を消せない: %w", err)
 	}
 	return nil
-}
-
-// parseJacksonInt は、Jackson が JSON の値を Java の int の項目に読む規則で、値を読む。
-// null は0とする。整数は int の範囲なら読む。小数と指数の数は、int の範囲なら0の向きに切り捨てる。
-// 文字列は前後の U+0020 以下の文字を除き、空か "null" なら0、符号の付いてよい10進の整数で int の範囲なら読む。
-// ほかの値(真偽、オブジェクト、配列、範囲の外の数、ほかの文字列)は読めないとする。
-func parseJacksonInt(raw json.RawMessage) (int32, bool) {
-	var v any
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	if dec.Decode(&v) != nil {
-		return 0, false
-	}
-	switch t := v.(type) {
-	case nil:
-		return 0, true
-	case json.Number:
-		text := t.String()
-		if !strings.ContainsAny(text, ".eE") {
-			n, err := strconv.ParseInt(text, 10, 32)
-			return int32(n), err == nil
-		}
-		f, err := strconv.ParseFloat(text, 64)
-		if err != nil || f < math.MinInt32 || f > math.MaxInt32 {
-			return 0, false
-		}
-		return int32(math.Trunc(f)), true
-	case string:
-		s := javaTrim(t)
-		if s == "" || s == "null" {
-			return 0, true
-		}
-		n, err := strconv.ParseInt(s, 10, 32)
-		return int32(n), err == nil
-	default:
-		return 0, false
-	}
-}
-
-// javaTrim は、Java の String.trim と同じく、前後の U+0020 以下の文字を除く。
-func javaTrim(s string) string {
-	return strings.TrimFunc(s, func(r rune) bool { return r <= ' ' })
 }
