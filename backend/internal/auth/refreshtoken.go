@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -16,6 +15,7 @@ import (
 // ログインを続けるための値ごとに、ハッシュ refresh-token:<値> に項目 userId roles tokenVersion を置き、
 // 利用者ごとの集合 user-refresh-tokens:<利用者の ID> に値を足す。項目の値と集合の要素は、Java 版と同じく
 // JSON の文字列で置く。世代の番号も、Java 版の String.valueOf と同じく "0" のような文字列にする。
+// 読むときと除くときは、JSON の文字列にした形と、そのままの形の、どちらにも合わせる。
 
 const (
 	refreshTokenKeyPrefix = "refresh-token:"
@@ -54,26 +54,17 @@ func (s *Service) issueRefreshToken(ctx context.Context, userID uuid.UUID, roles
 	return value, nil
 }
 
-// findRefreshToken は、値のハッシュを読む。Java 版の find と同じく、ハッシュが無いときと、
-// 3つの項目のどれかが無いか JSON の文字列でないときは、見つからないとする。
-// 利用者の ID か世代の番号を読めないときは、Java 版が例外にするので、誤りを返す。
+// findRefreshToken は、値のハッシュを読む。ハッシュが無いときと、3つの項目のどれかが無いときは、見つからないとする。
+// 項目の値は、hgetallText のとおり、JSON の文字列にした形と、そのままの形の、どちらでも読む。
+// 項目の値を読めないときと、利用者の ID か世代の番号を読めないときは、誤りを返す。
 func (s *Service) findRefreshToken(ctx context.Context, value string) (refreshTokenInfo, bool, error) {
-	fields, err := s.hgetallJSON(ctx, refreshTokenKeyPrefix+value)
+	fields, err := s.hgetallText(ctx, refreshTokenKeyPrefix+value)
 	if err != nil {
 		return refreshTokenInfo{}, false, err
 	}
-	userIDText, ok1, err := jsonStringField(fields, refreshFieldUserID)
-	if err != nil {
-		return refreshTokenInfo{}, false, err
-	}
-	rolesText, ok2, err := jsonStringField(fields, refreshFieldRoles)
-	if err != nil {
-		return refreshTokenInfo{}, false, err
-	}
-	versionText, ok3, err := jsonStringField(fields, refreshFieldVersion)
-	if err != nil {
-		return refreshTokenInfo{}, false, err
-	}
+	userIDText, ok1 := fields[refreshFieldUserID]
+	rolesText, ok2 := fields[refreshFieldRoles]
+	versionText, ok3 := fields[refreshFieldVersion]
 	if !ok1 || !ok2 || !ok3 {
 		return refreshTokenInfo{}, false, nil
 	}
@@ -92,23 +83,20 @@ func (s *Service) findRefreshToken(ctx context.Context, value string) (refreshTo
 	return refreshTokenInfo{UserID: userID, Roles: roles, TokenVersion: version}, true, nil
 }
 
-// removeRefreshToken は、Java 版の remove と同じく、ハッシュの利用者の ID を読んでからハッシュを消し、
-// 利用者の ID が読めたときは、その利用者の集合から値を除く。無い値を消しても誤りにしない。
+// removeRefreshToken は、ハッシュの利用者の ID を読んでからハッシュを消し、利用者の ID があるときは、
+// その利用者の集合から、両方の形の値を除く。無い値を消しても誤りにしない。
+// ハッシュの項目の値を読めないときは、ハッシュを消さずに誤りを返す。
 func (s *Service) removeRefreshToken(ctx context.Context, value string) error {
 	key := refreshTokenKeyPrefix + value
-	fields, err := s.hgetallJSON(ctx, key)
-	if err != nil {
-		return err
-	}
-	userIDText, ok, err := jsonStringField(fields, refreshFieldUserID)
+	fields, err := s.hgetallText(ctx, key)
 	if err != nil {
 		return err
 	}
 	if err := s.deps.Redis.Del(ctx, key).Err(); err != nil {
 		return fmt.Errorf("auth: ログインを続けるための値を消せない: %w", err)
 	}
-	if ok {
-		return s.sremJSON(ctx, userRefreshKeyPrefix+userIDText, value)
+	if userIDText, ok := fields[refreshFieldUserID]; ok {
+		return s.sremText(ctx, userRefreshKeyPrefix+userIDText, value)
 	}
 	return nil
 }
@@ -122,17 +110,17 @@ func (s *Service) invalidateSessions(ctx context.Context, userID uuid.UUID) erro
 	return s.removeAllRefreshTokens(ctx, userID)
 }
 
-// removeAllRefreshTokens は、Java 版の removeAllByUser と同じく、利用者の集合の要素ごとにハッシュを消し、
-// 集合も消す。JSON の文字列でない要素は飛ばす。
+// removeAllRefreshTokens は、利用者の集合の要素ごとにハッシュを消し、集合も消す。
+// 要素は、decodeStoredText のとおり、JSON の文字列にした形と、そのままの形の、どちらでも読み、読めない要素は飛ばす。
 func (s *Service) removeAllRefreshTokens(ctx context.Context, userID uuid.UUID) error {
 	setKey := userRefreshKeyPrefix + userID.String()
-	members, err := s.smembersJSON(ctx, setKey)
+	members, err := s.deps.Redis.SMembers(ctx, setKey).Result()
 	if err != nil {
-		return err
+		return fmt.Errorf("auth: ログインを続けるための値の集合を読めない: %w", err)
 	}
 	for _, m := range members {
-		var value string
-		if json.Unmarshal(m, &value) != nil {
+		value, err := decodeStoredText(m)
+		if err != nil {
 			continue
 		}
 		if err := s.deps.Redis.Del(ctx, refreshTokenKeyPrefix+value).Err(); err != nil {
@@ -143,20 +131,4 @@ func (s *Service) removeAllRefreshTokens(ctx context.Context, userID uuid.UUID) 
 		return fmt.Errorf("auth: ログインを続けるための値の集合を消せない: %w", err)
 	}
 	return nil
-}
-
-// jsonStringField は、ハッシュの項目を JSON として読み、JSON の文字列なら、その文字列と真を返す。
-// 項目が無いときと、JSON の文字列でない値(数、null、並びなど)のときは偽を返す。
-// 項目が JSON として読めないときは、Java 版の直列化の部品が例外にするので、誤りを返す。
-func jsonStringField(fields map[string]json.RawMessage, name string) (string, bool, error) {
-	raw, ok := fields[name]
-	if !ok {
-		return "", false, nil
-	}
-	var v any
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return "", false, fmt.Errorf("auth: ハッシュの項目 %s を JSON として読めない: %w", name, err)
-	}
-	text, ok := v.(string)
-	return text, ok, nil
 }

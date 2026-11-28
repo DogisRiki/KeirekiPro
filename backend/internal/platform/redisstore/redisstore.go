@@ -1,4 +1,4 @@
-// Package redisstore は、Redis への接続と、Java 版と同じ Lua のスクリプトを持つ。
+// Package redisstore は、Redis への接続と、Lua のスクリプトを持つ。
 // つなぎ先の値は引数で受け取り、設定の部品を読まない。
 package redisstore
 
@@ -36,9 +36,16 @@ func New(opts Options) redis.UniversalClient {
 	return redis.NewUniversalClient(universal)
 }
 
-// consumeIfEqualSource は、Java 版の RedisEmailVerificationCurrentTokenStore の CONSUME_SCRIPT と同じ文字列である。
-const consumeIfEqualSource = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end"
+// consumeIfEqualSource は、ConsumeIfEqual の Lua のスクリプトである。
+const consumeIfEqualSource = `local v = redis.call('GET', KEYS[1])
+for _, a in ipairs(ARGV) do
+  if v == a then
+    return redis.call('DEL', KEYS[1])
+  end
+end
+return 0`
 
-// ConsumeIfEqual は、キーに置いてある値が渡した値と同じときだけキーを消すスクリプトである。
-// KEYS[1] にキー、ARGV[1] に比べる値を渡す。消せたら 1、消さなかったら 0 を返す。
+// ConsumeIfEqual は、キーに置いてある値が、渡した値のどれかと同じときだけ、キーを消すスクリプトである。
+// KEYS[1] にキー、ARGV に比べる値を1つ以上渡す。消せたら 1、消さなかったら 0 を返す。
+// 同じ値を、Redis に置かれうる形ごとに渡せるように、比べる値を1つ以上受け取る。
 var ConsumeIfEqual = redis.NewScript(consumeIfEqualSource)
