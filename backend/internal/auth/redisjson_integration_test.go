@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -203,7 +204,7 @@ func TestRedisJSON_MatchesJackson(t *testing.T) {
 		}
 	})
 
-	t.Run("hsetJSON と hgetallJSON", func(t *testing.T) {
+	t.Run("hsetJSON と hgetallText", func(t *testing.T) {
 		const key = "redisjson:hash"
 		fields := map[string]any{"userId": "u-1", "roles": "ADMIN,USER", "tokenVersion": "0", "note": "<&>"}
 		if err := s.hsetJSON(ctx, key, fields, time.Minute); err != nil {
@@ -223,74 +224,90 @@ func TestRedisJSON_MatchesJackson(t *testing.T) {
 			t.Errorf("有効な時間 = %v, want 0 より長く1分以下", ttl)
 		}
 
-		got, err := s.hgetallJSON(ctx, key)
+		got, err := s.hgetallText(ctx, key)
 		if err != nil {
-			t.Fatalf("hgetallJSON: %v", err)
+			t.Fatalf("hgetallText: %v", err)
 		}
-		var userID string
-		if err := json.Unmarshal(got["userId"], &userID); err != nil || userID != "u-1" {
-			t.Errorf("userId = %q, %v, want %q", userID, err, "u-1")
-		}
-		if len(got) != len(want) {
-			t.Errorf("読んだ項目の数 = %d, want %d", len(got), len(want))
+		wantText := map[string]string{"userId": "u-1", "roles": "ADMIN,USER", "tokenVersion": "0", "note": "<&>"}
+		if !maps.Equal(got, wantText) {
+			t.Errorf("hgetallText = %q, want %q", got, wantText)
 		}
 	})
 
-	t.Run("hgetallJSON はキーが無いとき空の束を返す", func(t *testing.T) {
-		got, err := s.hgetallJSON(ctx, "redisjson:hash:missing")
+	t.Run("hgetallText はそのままの形の項目も読む", func(t *testing.T) {
+		const key = "redisjson:hash:plain"
+		if err := client.HSet(ctx, key, "a", `"x"`, "b", `y`).Err(); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.hgetallText(ctx, key)
+		if want := map[string]string{"a": "x", "b": "y"}; err != nil || !maps.Equal(got, want) {
+			t.Errorf("hgetallText = %q, %v, want %q, nil", got, err, want)
+		}
+	})
+
+	t.Run("hgetallText は閉じていない JSON の文字列の項目を誤りにする", func(t *testing.T) {
+		const key = "redisjson:hash:broken"
+		if err := client.HSet(ctx, key, "a", `"x`).Err(); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.hgetallText(ctx, key); err == nil {
+			t.Errorf("hgetallText = %q, nil, want 誤り", got)
+		}
+	})
+
+	t.Run("hgetallText はキーが無いとき空の束を返す", func(t *testing.T) {
+		got, err := s.hgetallText(ctx, "redisjson:hash:missing")
 		if err != nil || got == nil || len(got) != 0 {
-			t.Errorf("hgetallJSON = %v, %v, want 空の束, nil", got, err)
+			t.Errorf("hgetallText = %v, %v, want 空の束, nil", got, err)
 		}
 	})
 
-	t.Run("saddJSON と smembersJSON と sremJSON", func(t *testing.T) {
+	t.Run("saddJSON と sremText", func(t *testing.T) {
 		const key = "redisjson:set-members"
-		if err := s.saddJSON(ctx, key, time.Minute, "id-1", "id-2"); err != nil {
+		if err := s.saddJSON(ctx, key, time.Minute, "id-1", "id-2", "id-3"); err != nil {
 			t.Fatalf("saddJSON: %v", err)
+		}
+		if err := client.SAdd(ctx, key, "id-1", "id-3").Err(); err != nil {
+			t.Fatal(err)
 		}
 		raw := client.SMembers(ctx, key).Val()
 		slices.Sort(raw)
-		if want := []string{`"id-1"`, `"id-2"`}; !slices.Equal(raw, want) {
+		if want := []string{`"id-1"`, `"id-2"`, `"id-3"`, `id-1`, `id-3`}; !slices.Equal(raw, want) {
 			t.Errorf("置いた要素 = %q, want %q", raw, want)
 		}
 		if ttl := client.TTL(ctx, key).Val(); ttl <= 0 || ttl > time.Minute {
 			t.Errorf("有効な時間 = %v, want 0 より長く1分以下", ttl)
 		}
 
-		if err := s.sremJSON(ctx, key, "id-1"); err != nil {
-			t.Fatalf("sremJSON: %v", err)
+		// 両方の形の要素を除く
+		if err := s.sremText(ctx, key, "id-1", "id-3"); err != nil {
+			t.Fatalf("sremText: %v", err)
 		}
-		members, err := s.smembersJSON(ctx, key)
-		if err != nil {
-			t.Fatalf("smembersJSON: %v", err)
-		}
-		if len(members) != 1 {
-			t.Fatalf("残った要素 = %q, want 1つ", members)
-		}
-		var id string
-		if err := json.Unmarshal(members[0], &id); err != nil || id != "id-2" {
-			t.Errorf("残った要素 = %q, %v, want %q", id, err, "id-2")
+		if got, want := client.SMembers(ctx, key).Val(), []string{`"id-2"`}; !slices.Equal(got, want) {
+			t.Errorf("残った要素 = %q, want %q", got, want)
 		}
 	})
 
-	t.Run("consumeJSONIfEqual は同じ値のときだけ消す", func(t *testing.T) {
-		const key = "redisjson:consume"
-		if err := client.Set(ctx, key, `"jti-1"`, time.Minute).Err(); err != nil {
-			t.Fatalf("SET: %v", err)
-		}
-		ok, err := s.consumeJSONIfEqual(ctx, key, "jti-2")
-		if err != nil || ok {
-			t.Fatalf("違う値の consumeJSONIfEqual = %v, %v, want false, nil", ok, err)
-		}
-		if n := client.Exists(ctx, key).Val(); n != 1 {
-			t.Fatal("違う値なのにキーが消えた")
-		}
-		ok, err = s.consumeJSONIfEqual(ctx, key, "jti-1")
-		if err != nil || !ok {
-			t.Fatalf("同じ値の consumeJSONIfEqual = %v, %v, want true, nil", ok, err)
-		}
-		if n := client.Exists(ctx, key).Val(); n != 0 {
-			t.Error("同じ値なのにキーが残った")
+	t.Run("consumeTextIfEqual は同じ値のときだけ消す", func(t *testing.T) {
+		for _, stored := range []string{`"jti-1"`, `jti-1`} {
+			const key = "redisjson:consume"
+			if err := client.Set(ctx, key, stored, time.Minute).Err(); err != nil {
+				t.Fatalf("SET: %v", err)
+			}
+			ok, err := s.consumeTextIfEqual(ctx, key, "jti-2")
+			if err != nil || ok {
+				t.Fatalf("置いた値 %s で、違う値の consumeTextIfEqual = %v, %v, want false, nil", stored, ok, err)
+			}
+			if n := client.Exists(ctx, key).Val(); n != 1 {
+				t.Fatalf("置いた値 %s で、違う値なのにキーが消えた", stored)
+			}
+			ok, err = s.consumeTextIfEqual(ctx, key, "jti-1")
+			if err != nil || !ok {
+				t.Fatalf("置いた値 %s で、同じ値の consumeTextIfEqual = %v, %v, want true, nil", stored, ok, err)
+			}
+			if n := client.Exists(ctx, key).Val(); n != 0 {
+				t.Errorf("置いた値 %s で、同じ値なのにキーが残った", stored)
+			}
 		}
 	})
 }
@@ -313,12 +330,6 @@ func TestRedisJSON_EncodeError(t *testing.T) {
 	}
 	if err := s.saddJSON(ctx, key, time.Minute, bad); err == nil {
 		t.Error("saddJSON が誤りを返さない")
-	}
-	if err := s.sremJSON(ctx, key, bad); err == nil {
-		t.Error("sremJSON が誤りを返さない")
-	}
-	if _, err := s.consumeJSONIfEqual(ctx, key, bad); err == nil {
-		t.Error("consumeJSONIfEqual が誤りを返さない")
 	}
 	if n := client.Exists(ctx, key).Val(); n != 0 {
 		t.Error("誤りを返したのに、キーが置かれた")
@@ -348,20 +359,17 @@ func TestRedisJSON_RedisError(t *testing.T) {
 	if err := s.hsetJSON(ctx, key, map[string]any{"f": "v"}, time.Minute); err == nil {
 		t.Error("hsetJSON が誤りを返さない")
 	}
-	if _, err := s.hgetallJSON(ctx, key); err == nil {
-		t.Error("hgetallJSON が誤りを返さない")
+	if _, err := s.hgetallText(ctx, key); err == nil {
+		t.Error("hgetallText が誤りを返さない")
 	}
 	if err := s.saddJSON(ctx, key, time.Minute, "v"); err == nil {
 		t.Error("saddJSON が誤りを返さない")
 	}
-	if _, err := s.smembersJSON(ctx, key); err == nil {
-		t.Error("smembersJSON が誤りを返さない")
+	if err := s.sremText(ctx, key, "v"); err == nil {
+		t.Error("sremText が誤りを返さない")
 	}
-	if err := s.sremJSON(ctx, key, "v"); err == nil {
-		t.Error("sremJSON が誤りを返さない")
-	}
-	if _, err := s.consumeJSONIfEqual(ctx, key, "v"); err == nil {
-		t.Error("consumeJSONIfEqual が誤りを返さない")
+	if _, err := s.consumeTextIfEqual(ctx, key, "v"); err == nil {
+		t.Error("consumeTextIfEqual が誤りを返さない")
 	}
 }
 

@@ -151,7 +151,7 @@ func (s *Service) findCurrentEmailVerification(ctx context.Context, subjectID uu
 // consumeCurrentEmailVerification は、subjectID の今のリンクの jti が jti と同じときだけ記録を消し、消せたら真を返す
 // (Java 版の consume)。
 func (s *Service) consumeCurrentEmailVerification(ctx context.Context, subjectID uuid.UUID, jti string) (bool, error) {
-	return s.consumeJSONIfEqual(ctx, emailVerificationCurrentKeyPrefix+subjectID.String(), jti)
+	return s.consumeTextIfEqual(ctx, emailVerificationCurrentKeyPrefix+subjectID.String(), jti)
 }
 
 // clearCurrentEmailVerification は、subjectID の今のリンクの記録を消す(Java 版の clear)。

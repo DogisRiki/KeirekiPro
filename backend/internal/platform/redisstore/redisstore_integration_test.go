@@ -45,9 +45,9 @@ func runTests(m *testing.M) int {
 	return m.Run()
 }
 
-// Java 版の RedisEmailVerificationCurrentTokenStore と同じ形で値を置き、同じスクリプトが同じ結果を返すことを確かめる。
-// Java 版は、値を JSON の文字列(前後に " を付けた形)で置き、比べる値も同じ形で渡す。
-func TestScripts_SameResultAsJava(t *testing.T) {
+// TestConsumeIfEqual は、キーに置いてある値が、渡した値のどれかと同じときだけキーを消して 1 を返し、
+// ほかは消さずに 0 を返すことを確かめる。
+func TestConsumeIfEqual(t *testing.T) {
 	client := New(Options{Addr: testAddr})
 	t.Cleanup(func() { _ = client.Close() })
 	ctx := t.Context()
@@ -56,13 +56,17 @@ func TestScripts_SameResultAsJava(t *testing.T) {
 	tests := []struct {
 		name       string
 		stored     *string
-		compare    string
+		compare    []any
 		wantResult int64
 		wantLeft   bool
 	}{
-		{name: "同じ値なら消して 1 を返す", stored: ptr(`"jti-1"`), compare: `"jti-1"`, wantResult: 1, wantLeft: false},
-		{name: "違う値なら消さずに 0 を返す", stored: ptr(`"jti-1"`), compare: `"jti-2"`, wantResult: 0, wantLeft: true},
-		{name: "キーが無ければ 0 を返す", stored: nil, compare: `"jti-1"`, wantResult: 0, wantLeft: false},
+		{name: "同じ値なら消して 1 を返す", stored: ptr(`"jti-1"`), compare: []any{`"jti-1"`}, wantResult: 1, wantLeft: false},
+		{name: "違う値なら消さずに 0 を返す", stored: ptr(`"jti-1"`), compare: []any{`"jti-2"`}, wantResult: 0, wantLeft: true},
+		{name: "キーが無ければ 0 を返す", stored: nil, compare: []any{`"jti-1"`}, wantResult: 0, wantLeft: false},
+		{name: "1つ目の値と同じなら消して 1 を返す", stored: ptr(`"jti-1"`), compare: []any{`"jti-1"`, `jti-1`}, wantResult: 1, wantLeft: false},
+		{name: "2つ目の値と同じなら消して 1 を返す", stored: ptr(`jti-1`), compare: []any{`"jti-1"`, `jti-1`}, wantResult: 1, wantLeft: false},
+		{name: "どの値とも違えば消さずに 0 を返す", stored: ptr(`jti-2`), compare: []any{`"jti-1"`, `jti-1`}, wantResult: 0, wantLeft: true},
+		{name: "キーが無ければ、値が2つでも 0 を返す", stored: nil, compare: []any{`"jti-1"`, `jti-1`}, wantResult: 0, wantLeft: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -74,7 +78,7 @@ func TestScripts_SameResultAsJava(t *testing.T) {
 					t.Fatalf("値を置けません: %v", err)
 				}
 			}
-			got, err := ConsumeIfEqual.Run(ctx, client, []string{key}, tt.compare).Int64()
+			got, err := ConsumeIfEqual.Run(ctx, client, []string{key}, tt.compare...).Int64()
 			if err != nil {
 				t.Fatalf("スクリプトを動かせません: %v", err)
 			}

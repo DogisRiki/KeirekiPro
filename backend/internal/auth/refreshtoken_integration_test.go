@@ -147,6 +147,17 @@ func TestRefreshToken_HashFieldsAsJSON(t *testing.T) {
 				fields: map[string]string{"userId": `"0d104c04-67c2-4e4b-bb33-55373dfbb980"`, "roles": `""`, "tokenVersion": `"1"`},
 				want:   refreshTokenInfo{UserID: uuid.MustParse("0d104c04-67c2-4e4b-bb33-55373dfbb980"), Roles: []string{}, TokenVersion: 1},
 			},
+			// 書き方を替えたあとの Go 版が置く、そのままの形である
+			{
+				name:   "そのままの形の項目",
+				fields: map[string]string{"userId": `0d104c04-67c2-4e4b-bb33-55373dfbb980`, "roles": `USER,ADMIN`, "tokenVersion": `12`},
+				want:   refreshTokenInfo{UserID: uuid.MustParse("0d104c04-67c2-4e4b-bb33-55373dfbb980"), Roles: []string{"USER", "ADMIN"}, TokenVersion: 12},
+			},
+			{
+				name:   "そのままの形で役割が無い",
+				fields: map[string]string{"userId": `0d104c04-67c2-4e4b-bb33-55373dfbb980`, "roles": ``, "tokenVersion": `0`},
+				want:   refreshTokenInfo{UserID: uuid.MustParse("0d104c04-67c2-4e4b-bb33-55373dfbb980"), Roles: []string{}, TokenVersion: 0},
+			},
 		}
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
@@ -176,8 +187,9 @@ func TestRefreshToken_HashFieldsAsJSON(t *testing.T) {
 	})
 }
 
-// TestRefreshToken_FindNotFound は、Java 版の find と同じく、ハッシュが無いときと、3つの項目のどれかが無いか
-// JSON の文字列でないときに「無い」を返すことと、利用者の ID と世代の番号を読めないときに誤りを返すことを確かめる。
+// TestRefreshToken_FindNotFound は、ハッシュが無いときと、3つの項目のどれかが無いときに「無い」を返すことと、
+// 項目の値を読めないときと、利用者の ID と世代の番号を読めないときに誤りを返すことを確かめる。
+// JSON の文字列でない値は、そのままの形として読む(変えた動きの一覧の CB-133)。
 func TestRefreshToken_FindNotFound(t *testing.T) {
 	s, client := newRefreshService(t, refreshValidity, nil)
 	ok := map[string]string{"userId": `"0d104c04-67c2-4e4b-bb33-55373dfbb980"`, "roles": `"USER"`, "tokenVersion": `"0"`}
@@ -194,12 +206,9 @@ func TestRefreshToken_FindNotFound(t *testing.T) {
 		return m
 	}
 	notFound := map[string]map[string]string{
-		"利用者の ID が無い":    with("userId", ""),
-		"役割が無い":          with("roles", ""),
-		"世代の番号が無い":       with("tokenVersion", ""),
-		"世代の番号が JSON の数": with("tokenVersion", `0`),
-		"役割が JSON の並び":   with("roles", `["USER"]`),
-		"利用者の ID が null": with("userId", `null`),
+		"利用者の ID が無い": with("userId", ""),
+		"役割が無い":       with("roles", ""),
+		"世代の番号が無い":    with("tokenVersion", ""),
 	}
 	for name, fields := range notFound {
 		t.Run(name, func(t *testing.T) {
@@ -219,11 +228,14 @@ func TestRefreshToken_FindNotFound(t *testing.T) {
 	})
 
 	broken := map[string]map[string]string{
-		"利用者の ID が UUID でない": with("userId", `"not-a-uuid"`),
-		"世代の番号が数でない":         with("tokenVersion", `"x"`),
-		"利用者の ID が JSON でない": with("userId", `0d104c04`),
-		"役割が JSON でない":       with("roles", `USER`),
-		"世代の番号が JSON でない":    with("tokenVersion", `x`),
+		"利用者の ID が UUID でない":        with("userId", `"not-a-uuid"`),
+		"世代の番号が数でない":                with("tokenVersion", `"x"`),
+		"そのままの形の利用者の ID が UUID でない": with("userId", `0d104c04`),
+		"そのままの形の世代の番号が数でない":         with("tokenVersion", `x`),
+		"利用者の ID が JSON の null":     with("userId", `null`),
+		"役割が閉じていない JSON の文字列":       with("roles", `"USER`),
+		"利用者の ID が閉じていない JSON の文字列": with("userId", `"0d104c04-67c2-4e4b-bb33-55373dfbb980`),
+		"世代の番号が閉じていない JSON の文字列":    with("tokenVersion", `"0`),
 	}
 	for name, fields := range broken {
 		t.Run(name, func(t *testing.T) {
@@ -238,7 +250,8 @@ func TestRefreshToken_FindNotFound(t *testing.T) {
 	}
 }
 
-// TestRefreshToken_Remove は、Java 版の remove と同じく、ハッシュを消し、利用者の集合からその値だけを除くことを確かめる。
+// TestRefreshToken_Remove は、ハッシュを消し、利用者の集合からその値だけを除くことを確かめる。
+// 集合の要素は、JSON の文字列にした形と、そのままの形の、どちらも除く。
 func TestRefreshToken_Remove(t *testing.T) {
 	s, client := newRefreshService(t, refreshValidity, nil)
 	userID := uuid.New()
@@ -249,6 +262,9 @@ func TestRefreshToken_Remove(t *testing.T) {
 	}
 	second, err := s.issueRefreshToken(t.Context(), userID, []string{"USER"}, 0)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SAdd(t.Context(), setKey, first).Err(); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.removeRefreshToken(t.Context(), first); err != nil {
@@ -264,9 +280,9 @@ func TestRefreshToken_Remove(t *testing.T) {
 		t.Errorf("集合の要素 = %q, want 消していない値だけ", got)
 	}
 
-	t.Run("利用者の ID が JSON でないときは、消さずに誤りを返す", func(t *testing.T) {
+	t.Run("利用者の ID を読めないときは、消さずに誤りを返す", func(t *testing.T) {
 		key := "refresh-token:rm-" + uuid.NewString()
-		if err := client.HSet(t.Context(), key, "userId", "not-json").Err(); err != nil {
+		if err := client.HSet(t.Context(), key, "userId", `"not-closed`).Err(); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.removeRefreshToken(t.Context(), key[len("refresh-token:"):]); err == nil {
@@ -321,8 +337,13 @@ func TestInvalidateSessions_RemovesAllTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	setKey := "user-refresh-tokens:" + userID.String()
-	// Java 版の removeAllByUser は、文字列でない要素を飛ばす
-	if err := client.SAdd(ctx, setKey, `5`).Err(); err != nil {
+	// そのままの形の要素も読んで、その値のハッシュを消す。読めない要素は飛ばす
+	plain := "plain-" + uuid.NewString()
+	if err := client.HSet(ctx, "refresh-token:"+plain, "userId", userID.String()).Err(); err != nil {
+		t.Fatal(err)
+	}
+	mine = append(mine, plain)
+	if err := client.SAdd(ctx, setKey, plain, `"not-closed`).Err(); err != nil {
 		t.Fatal(err)
 	}
 

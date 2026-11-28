@@ -234,16 +234,20 @@ func (s *Service) hsetJSON(ctx context.Context, key string, fields map[string]an
 	return nil
 }
 
-// hgetallJSON は、ハッシュのすべての項目を読み、項目の名前ごとの JSON を返す。キーが無いときは空の束を返す。
-// Java 版の opsForHash().get(key, field) にあたる。呼ぶ側は、項目ごとに json.Unmarshal で読む。
-func (s *Service) hgetallJSON(ctx context.Context, key string) (map[string]json.RawMessage, error) {
+// hgetallText は、ハッシュのすべての項目を読み、項目の名前ごとの文字列を返す。キーが無いときは空の束を返す。
+// 項目の値は、decodeStoredText のとおり、JSON の文字列にした形と、そのままの形の、どちらでも読む。
+func (s *Service) hgetallText(ctx context.Context, key string) (map[string]string, error) {
 	raw, err := s.deps.Redis.HGetAll(ctx, key).Result()
 	if err != nil {
 		return nil, fmt.Errorf("auth: Redis のハッシュを読めない: %w", err)
 	}
-	out := make(map[string]json.RawMessage, len(raw))
-	for name, text := range raw {
-		out[name] = json.RawMessage(text)
+	out := make(map[string]string, len(raw))
+	for name, stored := range raw {
+		text, err := decodeStoredText(stored)
+		if err != nil {
+			return nil, err
+		}
+		out[name] = text
 	}
 	return out, nil
 }
@@ -270,41 +274,40 @@ func (s *Service) saddJSON(ctx context.Context, key string, ttl time.Duration, m
 	return nil
 }
 
-// smembersJSON は、集合のすべての要素を、1つずつ JSON のまま返す。キーが無いときは空の並びを返す。
-// Java 版の opsForSet().members(key) にあたる。呼ぶ側は、要素ごとに json.Unmarshal で読む。
-func (s *Service) smembersJSON(ctx context.Context, key string) ([]json.RawMessage, error) {
-	raw, err := s.deps.Redis.SMembers(ctx, key).Result()
+// storedForms は、文字列 text を、Redis に置かれうる2つの形、JSON の文字列にした形とそのままの形にする。
+// 書き方をそのままの形に替える2回目の出荷の前とあとの、どちらの形で置いた値とも比べるためである。
+func storedForms(text string) ([]any, error) {
+	encoded, err := encodeJSON(text)
 	if err != nil {
-		return nil, fmt.Errorf("auth: Redis の集合を読めない: %w", err)
+		return nil, err
 	}
-	out := make([]json.RawMessage, len(raw))
-	for i, text := range raw {
-		out[i] = json.RawMessage(text)
-	}
-	return out, nil
+	return []any{encoded, text}, nil
 }
 
-// sremJSON は、集合から要素を取り除く。要素は、saddJSON と同じく JSON にして比べる。
-// Java 版の opsForSet().remove(key, v) にあたる。
-func (s *Service) sremJSON(ctx context.Context, key string, members ...any) error {
-	texts, err := encodeJSONAll(members)
-	if err != nil {
-		return err
+// sremText は、集合から、文字列の要素を、JSON の文字列にした形と、そのままの形の、両方の形で取り除く。
+func (s *Service) sremText(ctx context.Context, key string, texts ...string) error {
+	members := make([]any, 0, 2*len(texts))
+	for _, text := range texts {
+		forms, err := storedForms(text)
+		if err != nil {
+			return err
+		}
+		members = append(members, forms...)
 	}
-	if err := s.deps.Redis.SRem(ctx, key, texts...).Err(); err != nil {
+	if err := s.deps.Redis.SRem(ctx, key, members...).Err(); err != nil {
 		return fmt.Errorf("auth: Redis の集合から要素を取り除けない: %w", err)
 	}
 	return nil
 }
 
-// consumeJSONIfEqual は、キーの値が、v を JSON にした値と同じときだけキーを消す。消せたら真を返す。
-// Java 版の RedisEmailVerificationCurrentTokenStore と同じスクリプト(redisstore.ConsumeIfEqual)を使う。
-func (s *Service) consumeJSONIfEqual(ctx context.Context, key string, v any) (bool, error) {
-	text, err := encodeJSON(v)
+// consumeTextIfEqual は、キーの値が、text を JSON の文字列にした形か、そのままの形と同じときだけ、キーを消す。
+// 消せたら真を返す。比べることと消すことを、1つのスクリプト(redisstore.ConsumeIfEqual)で送る。
+func (s *Service) consumeTextIfEqual(ctx context.Context, key, text string) (bool, error) {
+	forms, err := storedForms(text)
 	if err != nil {
 		return false, err
 	}
-	n, err := redisstore.ConsumeIfEqual.Run(ctx, s.deps.Redis, []string{key}, text).Int64()
+	n, err := redisstore.ConsumeIfEqual.Run(ctx, s.deps.Redis, []string{key}, forms...).Int64()
 	if err != nil {
 		return false, fmt.Errorf("auth: Redis の値を比べて消せない: %w", err)
 	}
