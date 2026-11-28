@@ -206,7 +206,7 @@ type BackupSnsPlatform struct {
 	Name *string `json:"name,omitempty"`
 }
 
-// CareerRequest 職歴の追加と更新の本文(Java の `CreateCareerRequest` と `UpdateCareerRequest`。項目は同じ)。
+// CareerRequest 職歴の追加と更新の本文。追加と更新で項目は同じ。
 type CareerRequest = json.RawMessage
 
 // CareerResponse 職歴。`endDate` は在籍中なら null として書く。
@@ -227,7 +227,7 @@ type CertificationListResponse struct {
 	Names []string `json:"names"`
 }
 
-// CertificationRequest 資格の追加と更新の本文(Java の `CreateCertificationRequest` と `UpdateCertificationRequest`)。
+// CertificationRequest 資格の追加と更新の本文。追加と更新で項目は同じ。
 type CertificationRequest = json.RawMessage
 
 // CertificationResponse defines model for CertificationResponse.
@@ -264,7 +264,7 @@ type EmailVerificationTokenRequest struct {
 	Token string `json:"token"`
 }
 
-// ErrorResponse 失敗のときの本文(Java の `ErrorResponse`)。
+// ErrorResponse 失敗のときの本文。`message` と `errors` を必ず書く。
 //
 // Examples: {"errors":{"resumeName":["職務経歴書名は入力必須です。"]},"message":"入力エラーがあります。"}
 type ErrorResponse struct {
@@ -324,8 +324,9 @@ type InfrastructureTechStack struct {
 	WebServers       *NullableStringList `json:"webServers,omitempty"`
 }
 
-// LocalDateTime 時差を付けない日本時間の日時(Java の `LocalDateTime` を ISO_LOCAL_DATE_TIME で書いたもの)。
-// 秒の小数部の桁数は値によって変わる(例 `2026-11-07T22:55:54.072661`)。
+// LocalDateTime 時差を付けない日本時間の日時の文字列(`yyyy-MM-ddTHH:mm:ss` に秒の小数部を続けたもの)。
+// 秒は 0 でも書く。秒の小数部は末尾の 0 を落として書き、0 なら書かないので、桁数は値によって変わる
+// (例 `2026-11-07T22:55:54.072661`)。
 //
 // Examples: 2026-11-07T22:55:54.072661
 type LocalDateTime = string
@@ -339,7 +340,7 @@ type LoginRequest struct {
 // NullableStringList defines model for NullableStringList.
 type NullableStringList = []string
 
-// PdfSettings PDF の見た目の設定(Java の `ExportResumeRequest.PdfSettingsRequest`)。
+// PdfSettings PDF の見た目の設定。`format` が `pdf` のときに要る。
 type PdfSettings struct {
 	FontFamily PdfSettingsFontFamily `json:"fontFamily"`
 
@@ -354,7 +355,7 @@ type PdfSettings struct {
 // PdfSettingsFontFamily defines model for PdfSettings.FontFamily.
 type PdfSettingsFontFamily string
 
-// PortfolioRequest ポートフォリオの追加と更新の本文(Java の `CreatePortfolioRequest` と `UpdatePortfolioRequest`)。`link` は https の URL。
+// PortfolioRequest ポートフォリオの追加と更新の本文。追加と更新で項目は同じ。`link` は https の URL。
 type PortfolioRequest = json.RawMessage
 
 // PortfolioResponse defines model for PortfolioResponse.
@@ -377,7 +378,7 @@ type Process struct {
 	SystemTest      bool `json:"systemTest"`
 }
 
-// ProjectRequest プロジェクトの追加と更新の本文(Java の `CreateProjectRequest` と `UpdateProjectRequest`。項目は同じ)。
+// ProjectRequest プロジェクトの追加と更新の本文。追加と更新で項目は同じ。
 // 作業工程は真偽値の平らな項目で、技術スタックは分類ごとの文字列の配列の平らな項目で受け取る
 // (応答では `process` と `techStack` の入れ子になる)。技術スタックの配列は省略でき、省略すると null のまま保存される。
 type ProjectRequest = json.RawMessage
@@ -428,17 +429,19 @@ type ResetPasswordRequest struct {
 	ConfirmPassword string `json:"confirmPassword"`
 	Password        string `json:"password"`
 
-	// Token メールのリンクで受け取ったトークン(Java の DTO は必須にしていない)
+	// Token メールのリンクで受け取ったトークン。入力の検査をしないので、無いか空のときは、パスワードの検査を通ったあとに、無効なトークンと同じく 400 を返す
 	Token *string `json:"token,omitempty"`
 }
 
-// RestoreResumeRequest 復元の要求の本文。形は `ResumeBackup` と同じ(Java の `RestoreResumeRequest`)。
-// 生成したコードは本文を読まずに受け口へ渡し、受け口が Java 版と同じ決まりで読む。
+// RestoreResumeRequest 復元の要求の本文。形は `ResumeBackup` と同じ。
+// 生成したコードは本文を読まずに受け口へ渡し、職務経歴書の処理が Go の標準のライブラリ `encoding/json` の決まりで読む
+// (`backend/internal/resume/restoreread.go`)。
 type RestoreResumeRequest = json.RawMessage
 
-// ResumeBackup バックアップの JSON(Java の `BackupResumeResponse` と `RestoreResumeRequest`)。
+// ResumeBackup バックアップの JSON。バックアップの応答の本文と、復元の要求の本文は、この形である。
 // バックアップの応答では `version`・`exportedAt`・`resume` を必ず書く。
-// 復元の要求では Java の DTO はどれも必須にしていない(`version` は `1.0` でなければ 400)。
+// 復元の要求では、`version` が無いか `1.0` でなければ 400 を返し、`resume` が無いか null なら 400 を返す。
+// `exportedAt` は読まない。
 type ResumeBackup struct {
 	// ExportedAt バックアップした日時(UTC、`Z` 付き。例 `2026-11-07T13:55:54.072661Z`)。復元では使わない。
 	ExportedAt *time.Time `json:"exportedAt,omitempty"`
@@ -459,8 +462,9 @@ type ResumeInfoResponse struct {
 	Careers        *[]CareerResponse        `json:"careers,omitempty"`
 	Certifications *[]CertificationResponse `json:"certifications,omitempty"`
 
-	// CreatedAt 時差を付けない日本時間の日時(Java の `LocalDateTime` を ISO_LOCAL_DATE_TIME で書いたもの)。
-	// 秒の小数部の桁数は値によって変わる(例 `2026-11-07T22:55:54.072661`)。
+	// CreatedAt 時差を付けない日本時間の日時の文字列(`yyyy-MM-ddTHH:mm:ss` に秒の小数部を続けたもの)。
+	// 秒は 0 でも書く。秒の小数部は末尾の 0 を落として書き、0 なら書かないので、桁数は値によって変わる
+	// (例 `2026-11-07T22:55:54.072661`)。
 	//
 	//
 	// Examples: 2026-11-07T22:55:54.072661
@@ -475,8 +479,9 @@ type ResumeInfoResponse struct {
 	SelfPromotions *[]SelfPromotionResponse `json:"selfPromotions,omitempty"`
 	SnsPlatforms   *[]SnsPlatformResponse   `json:"snsPlatforms,omitempty"`
 
-	// UpdatedAt 時差を付けない日本時間の日時(Java の `LocalDateTime` を ISO_LOCAL_DATE_TIME で書いたもの)。
-	// 秒の小数部の桁数は値によって変わる(例 `2026-11-07T22:55:54.072661`)。
+	// UpdatedAt 時差を付けない日本時間の日時の文字列(`yyyy-MM-ddTHH:mm:ss` に秒の小数部を続けたもの)。
+	// 秒は 0 でも書く。秒の小数部は末尾の 0 を落として書き、0 なら書かないので、桁数は値によって変わる
+	// (例 `2026-11-07T22:55:54.072661`)。
 	//
 	//
 	// Examples: 2026-11-07T22:55:54.072661
@@ -485,8 +490,9 @@ type ResumeInfoResponse struct {
 
 // ResumeSummary defines model for ResumeSummary.
 type ResumeSummary struct {
-	// CreatedAt 時差を付けない日本時間の日時(Java の `LocalDateTime` を ISO_LOCAL_DATE_TIME で書いたもの)。
-	// 秒の小数部の桁数は値によって変わる(例 `2026-11-07T22:55:54.072661`)。
+	// CreatedAt 時差を付けない日本時間の日時の文字列(`yyyy-MM-ddTHH:mm:ss` に秒の小数部を続けたもの)。
+	// 秒は 0 でも書く。秒の小数部は末尾の 0 を落として書き、0 なら書かないので、桁数は値によって変わる
+	// (例 `2026-11-07T22:55:54.072661`)。
 	//
 	//
 	// Examples: 2026-11-07T22:55:54.072661
@@ -494,8 +500,9 @@ type ResumeSummary struct {
 	Id         openapi_types.UUID `json:"id"`
 	ResumeName string             `json:"resumeName"`
 
-	// UpdatedAt 時差を付けない日本時間の日時(Java の `LocalDateTime` を ISO_LOCAL_DATE_TIME で書いたもの)。
-	// 秒の小数部の桁数は値によって変わる(例 `2026-11-07T22:55:54.072661`)。
+	// UpdatedAt 時差を付けない日本時間の日時の文字列(`yyyy-MM-ddTHH:mm:ss` に秒の小数部を続けたもの)。
+	// 秒は 0 でも書く。秒の小数部は末尾の 0 を落として書き、0 なら書かないので、桁数は値によって変わる
+	// (例 `2026-11-07T22:55:54.072661`)。
 	//
 	//
 	// Examples: 2026-11-07T22:55:54.072661
@@ -509,7 +516,7 @@ type Rgb struct {
 	R int `json:"r"`
 }
 
-// SelfPromotionRequest 自己 PR の追加と更新の本文(Java の `CreateSelfPromotionRequest` と `UpdateSelfPromotionRequest`)。
+// SelfPromotionRequest 自己 PR の追加と更新の本文。追加と更新で項目は同じ。
 type SelfPromotionRequest = json.RawMessage
 
 // SelfPromotionResponse defines model for SelfPromotionResponse.
@@ -532,7 +539,7 @@ type SnsPlatformListResponse struct {
 	Names []string `json:"names"`
 }
 
-// SnsPlatformRequest SNS の追加と更新の本文(Java の `CreateSnsPlatformRequest` と `UpdateSnsPlatformRequest`)。`link` は https の URL。
+// SnsPlatformRequest SNS の追加と更新の本文。追加と更新で項目は同じ。`link` は https の URL。
 type SnsPlatformRequest = json.RawMessage
 
 // SnsPlatformResponse defines model for SnsPlatformResponse.
@@ -677,7 +684,7 @@ type XsrfTokenCookie = string
 // XsrfTokenHeader defines model for XsrfTokenHeader.
 type XsrfTokenHeader = string
 
-// BadRequest 失敗のときの本文(Java の `ErrorResponse`)。
+// BadRequest 失敗のときの本文。`message` と `errors` を必ず書く。
 //
 // Examples: {"errors":{"resumeName":["職務経歴書名は入力必須です。"]},"message":"入力エラーがあります。"}
 type BadRequest = ErrorResponse
@@ -685,17 +692,17 @@ type BadRequest = ErrorResponse
 // Forbidden 403 の本文。`errors` を持たない。
 type Forbidden = ForbiddenResponse
 
-// InternalServerError 失敗のときの本文(Java の `ErrorResponse`)。
+// InternalServerError 失敗のときの本文。`message` と `errors` を必ず書く。
 //
 // Examples: {"errors":{"resumeName":["職務経歴書名は入力必須です。"]},"message":"入力エラーがあります。"}
 type InternalServerError = ErrorResponse
 
-// NotAcceptable 失敗のときの本文(Java の `ErrorResponse`)。
+// NotAcceptable 失敗のときの本文。`message` と `errors` を必ず書く。
 //
 // Examples: {"errors":{"resumeName":["職務経歴書名は入力必須です。"]},"message":"入力エラーがあります。"}
 type NotAcceptable = ErrorResponse
 
-// NotFound 失敗のときの本文(Java の `ErrorResponse`)。
+// NotFound 失敗のときの本文。`message` と `errors` を必ず書く。
 //
 // Examples: {"errors":{"resumeName":["職務経歴書名は入力必須です。"]},"message":"入力エラーがあります。"}
 type NotFound = ErrorResponse
@@ -708,7 +715,7 @@ type ResumeInfoCreated = ResumeInfoResponse
 // `careers` などの一覧は空なら項目ごと書かない。
 type ResumeInfoOk = ResumeInfoResponse
 
-// Unauthorized 失敗のときの本文(Java の `ErrorResponse`)。
+// Unauthorized 失敗のときの本文。`message` と `errors` を必ず書く。
 //
 // Examples: {"errors":{"resumeName":["職務経歴書名は入力必須です。"]},"message":"入力エラーがあります。"}
 type Unauthorized = ErrorResponse

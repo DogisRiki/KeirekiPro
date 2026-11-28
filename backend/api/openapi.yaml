@@ -5,31 +5,34 @@ info:
   description: |
     KeirekiPro の backend の HTTP API の取り決め。
 
-    この文書は、main の 492ae6ae 時点の Java 版(Spring Boot)の backend のコード
-    (presentation 層の controller と DTO、`AppExceptionHandler`、`SecurityConfig`、Cookie を作るコード、
-    `application*.yaml`)と、動いている Java 版から springdoc が出した定義を突き合わせて書いた。
-    「同じ振る舞い」の正は Java 版が実際に返す値と保存する値であり、細部(検証の規則、文言、
-    項目の並び)は Java 版と Go 版を比べる差分テストで確かめる。
+    この文書は、Go 版の backend の HTTP API の取り決めである。Go 版の受け口のコードは、この文書から生成する。
+    画面と API の答えの正は、この文書と Go 版のコードである。
+    Java 版と Go 版の答えは `backend/compat/` の差分テストで比べ、違いは変えた動きの一覧
+    (`backend/compat/changed-behaviors.yaml`)に載せている。
 
     ## 共通の決まり
 
     - 本文は UTF-8 の JSON。日時の書き方は次のとおり。
-      - `LocalDate`(例 `2026-11-07`)は `format: date`。
-      - `YearMonth` は `yyyy-MM`(例 `2026-11`)の文字列。
-      - `LocalDateTime` は、時差を付けない日本時間の文字列(例 `2026-11-07T22:55:54.072661`)。
+      - 日付は `yyyy-MM-dd`(例 `2026-11-07`)の文字列で、`format: date`。
+      - 年月は `yyyy-MM`(例 `2026-11`)の文字列(スキーマ `YearMonth`)。
+      - 職務経歴書を作った日時と直した日時は、時差を付けない日本時間の日時の文字列
+        (例 `2026-11-07T22:55:54.072661`。スキーマ `LocalDateTime`)。
         `format: date-time` ではない(RFC 3339 の時差が無いため)。
-      - `Instant`(バックアップの `exportedAt` だけ)は、UTC の `Z` 付きの文字列(`format: date-time`)。
+      - バックアップの `exportedAt` だけは、UTC の `Z` 付きの文字列(`format: date-time`)。
     - JSON の本文が読めない(壊れた JSON、型の合わない値、`yyyy-MM` でない年月など)ときは
       400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
-    - DTO の検証(Bean Validation)に落ちたときは 400 と、項目名ごとの文言の一覧
+    - 入力の検査に落ちたときは 400 と、項目名ごとの文言の一覧
       (`errors`)を返す。入れ子の項目の名前は `pdfSettings.fontSizes.title` のような
-      点区切りのパスになる。DTO の長さ・形式などの規則はこの文書に書き写していない
-      (正は Java の DTO の注釈)。`required` は、Java の DTO が `@NotNull`/`@NotBlank` で
-      必須にしている項目だけに付けた。必須の項目が無いときも Java は 400 と項目ごとの文言を返す。
-    - 想定外の例外は 500 と `{"message":"予期せぬエラーが発生しました。","errors":{}}` を返す。
-      Java 版は `@ExceptionHandler(Exception.class)` がすべてを受けるため、
-      Spring が本来 405・415・413 などを返す場面(許されないメソッド、Content-Type の不一致、
-      2MB を超える multipart、必須のクエリが無い、UUID でない `{careerId}` など)も 500 になる。
+      点区切りのパスになる。長さ・形式などの規則はこの文書に書き写していない。
+      規則の正は Go 版の検査のコードで、認証は `backend/internal/auth/validate.go`、
+      利用者は `backend/internal/users/validate.go`、職務経歴書は `backend/internal/resume/validate.go`、
+      エクスポートの設定は `backend/internal/resume/exportbody.go` にある。
+      `required` を付けた項目は、Go 版の検査が、値が無いときに項目ごとの文言で断る項目である。
+      必須の項目が無いときも、空の値のときと同じく 400 と項目ごとの文言を返す。
+    - 想定外の誤りは 500 と `{"message":"予期せぬエラーが発生しました。","errors":{}}` を返す。
+    - 経路のある URL に、その経路が受け付けないメソッドで送ると、405 と文字の本文 `Method Not Allowed` を返す。
+      経路の無い URL には、404 と文字の本文 `404 page not found` を返す。
+      どちらも、CSRF の検査とログインの検査を通ったあとの答えである(「API でない URL」の節を参照)。
     - すべての応答に `X-Request-Id` ヘッダーが付く(要求に `X-Request-Id` があればその値、
       無ければ新しい UUID)。
 
@@ -38,7 +41,7 @@ info:
     - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` 以外はすべて認証が要る。
     - `refreshToken`(有効 7 日。サーバー側の保存先は Redis)で `POST /api/auth/token/refresh` から `accessToken` を作り直す。
     - `twoFactorChallenge`(Path `/api/auth/2fa`、Max-Age 600)は二段階認証の途中だけ使う。
-    - Cookie の属性は `Path=/; HttpOnly; SameSite=Lax`。設定 `cookie.secure` が true の環境(本番)では `Secure` も付く。
+    - Cookie の属性は `Path=/; HttpOnly; SameSite=Lax`。本番の環境では `Secure` も付く。
       `accessToken` と `refreshToken` に `Max-Age` は付かない(ブラウザーを閉じるまで)。
     - 消すときは同じ名前で値を空にし、`Max-Age=0` と `Expires=Thu, 01 Jan 1970 00:00:00 GMT` を付ける。
     - `accessToken` が検証できないとき、要求は未認証として扱われ、`accessToken` を消す
@@ -56,7 +59,8 @@ info:
 
     ## CORS
 
-    許す送り元は設定 `cors.allowed-origins`。資格情報(Cookie)を許し、メソッドは
+    許す送り元は、本番の環境では `https://app.keirekipro.click`、開発とテストの環境では `http://localhost:5173` と
+    API の説明画面の `http://localhost:8082`。資格情報(Cookie)を許し、メソッドは
     GET・POST・PUT・DELETE・PATCH・OPTIONS、ヘッダーはすべて許す。ブラウザーに見せるヘッダーは
     `Content-Disposition` と `X-Request-Id`。OPTIONS(プリフライト)は認証なしで通す。
 
@@ -64,13 +68,15 @@ info:
 
     この文書に載せていない URL のうち、Go 版が受け付けるのは次の2つだけである。ほかの URL には 404 を返す。
     ただし、GET・HEAD・OPTIONS のほかの要求は、先に CSRF の検査にかけるので、トークンが一致しなければ 403 を返す。
+    また、`/api/auth` と `/actuator` の下などのログインの要らない URL のほかは、先にログインの検査にかけるので、
+    ログインしていない要求には 401 を返す。
     - `/actuator/health` と `/healthz`: 生きているかの確認。認証不要。Go 版は、データベースに `SELECT 1` を送り、
       通れば 200 と `{"status":"UP"}` を、通らなければ 503 と `{"status":"DOWN"}` を返す。
       ALB とコンテナは、Java 版を消すまで `/actuator/health` を使い、Java 版を消すときに `/healthz` に替える。
 
     API の説明画面は、backend でなく、開発環境の compose のサービス `api-docs` がこの文書から作る。
-    Java 版が受け付けていた springdoc の URL(`/v3/api-docs` と `/swagger-ui/**` など)と、
-    Spring Boot のエラーの転送先 `/error` と、受け付ける処理の無い `/api/admin/**` は、Go 版には無い。
+    Go 版は、API の説明画面の URL(`/v3/api-docs` と `/swagger-ui/**` など)と、`/error` と、
+    `/api/admin/**` を受け付けない。
 servers:
   # 開発環境の Go 版。API の説明画面の「Try it out」は、この宛先に要求を送る
   - url: http://localhost:8081
@@ -333,7 +339,7 @@ paths:
       summary: パスワードの再設定のトークンの確認
       description: |
         トークンが有効かを確かめる。無効または期限切れなら 400。
-        Java の DTO は検証の注釈を持たない(`@Valid` も付いていない)。
+        本文の `token` は入力の検査をしない。`token` が無いか空のときも、無効なトークンと同じく 400 を返す。
       security: []
       requestBody:
         required: true
@@ -379,13 +385,12 @@ paths:
       summary: OIDC の認可の開始
       description: |
         OIDC プロバイダーの認可 URL(state と PKCE の code_challenge を含む)を作って返す。
-        画面はこの URL へ移動する。コールバック先は、本番は `app.api-base-url` + `/api/auth/oidc/callback`、
-        開発は要求の scheme・host・port + `/api/auth/oidc/callback`。
+        画面はこの URL へ移動する。コールバック先は、本番は `https://app.keirekipro.click/api/auth/oidc/callback`、
+        開発とテストは `http://` と要求の Host に `/api/auth/oidc/callback` を足した URL。
         本文は URL の文字列そのもの(JSON の文字列としての引用符は付かない)。
-        Content-Type は、Go 版では Accept によらず `text/plain; charset=utf-8`。Java 版は Accept で変わり、
-        Accept に `application/json` が先に来ると `application/json` のまま引用符なしの本文になる
-        (`compat/changed-behaviors.yaml` の CB-015)。
-        `provider` が無い、または知らないプロバイダーのときは 500。
+        Content-Type は Accept によらず `text/plain; charset=utf-8`(変えた動きの一覧の CB-015 と CB-083)。
+        `provider` が無い、または知らないプロバイダーのときは 400 と
+        `{"message":"入力エラーがあります。","errors":{}}` を返す(変えた動きの一覧の CB-012 と CB-013)。
       security: []
       parameters:
         - name: provider
@@ -410,13 +415,14 @@ paths:
       summary: OIDC のコールバック
       description: |
         OIDC プロバイダーから戻ってきたときの処理。結果によらず、例外が起きても 302 で画面へ戻す。
-        - 成功: `accessToken`・`refreshToken` の Cookie を発行し、`{frontend-base-url}/resume/list` へ。
-        - アカウントのメールアドレスの確認がまだ: `{frontend-base-url}/login?error=unverified_email` へ。
-        - 利用者の情報が取れない: `{frontend-base-url}/login?error=<URL エンコードした文言>` へ
+        `{画面の URL}` は、本番の環境では `https://app.keirekipro.click`、開発とテストの環境では `http://localhost:5173`。
+        - 成功: `accessToken`・`refreshToken` の Cookie を発行し、`{画面の URL}/resume/list` へ。
+        - アカウントのメールアドレスの確認がまだ: `{画面の URL}/login?error=unverified_email` へ。
+        - 利用者の情報が取れない: `{画面の URL}/login?error=<URL エンコードした文言>` へ
           (文言は「ユーザー情報の取得に失敗しました。しばらく時間を置いてから再度お試しください。」)。
-        - その他の失敗と例外: `{frontend-base-url}/login?error=<URL エンコードした文言>` へ
+        - その他の失敗と例外: `{画面の URL}/login?error=<URL エンコードした文言>` へ
           (文言は「認証に失敗しました。しばらく時間を置いてから再度お試しください。」)。
-        URL エンコードは Java の `URLEncoder`(空白は `+`)。
+        文言は Go の `url.QueryEscape` で URL エンコードする(空白は `+`)。
       security: []
       parameters:
         - name: code
@@ -466,11 +472,12 @@ paths:
       summary: 利用者の情報の更新
       description: |
         multipart/form-data で受け取る。送った項目だけを変える。
-        Java 版は `@RequestParam` で読むため、`username` と `twoFactorAuthEnabled` はクエリ文字列で送っても受け付ける。
+        項目は本文だけから読み、クエリ文字列は読まない。
         画像は JPEG・PNG・GIF だけ、縦横 4096 ピクセル以下(違えば 400)。
         画像の大きさは 1MB(1,048,576 バイト)以下で、超えると 400 を返す。
-        multipart の大きさの上限は 1ファイル 2MB・要求全体 2MB で、超えると Java 版は 500 を返す。
-        multipart でない Content-Type も Java 版は 500 を返す。
+        本文の全体の大きさの上限は 2MB(2,097,152 バイト)で、超えると 400 と
+        `{"message":"入力エラーがあります。","errors":{}}` を返す。
+        multipart でない Content-Type にも、同じ 400 を返す。
       parameters:
         - $ref: '#/components/parameters/XsrfTokenHeader'
         - $ref: '#/components/parameters/XsrfTokenCookie'
@@ -671,8 +678,10 @@ paths:
       description: |
         `GET /api/resumes/{resumeId}/backup` が返した JSON をそのまま受け取り、新しい職務経歴書として作る。
         `version` が `1.0` でないとき、作れる数の上限を超えるとき、中身が規則に合わないときは 400。
-        Java の DTO は検証の注釈を持たず、検証はドメインで行う。`resume` が無いと Java 版は 500 を返す。
-        退会してすでに居ない利用者が送ると 404(Java 版は 500 を返す)。
+        本文は項目ごとの入力の検査をせず、職務経歴書の処理がバックアップのファイルとして確かめる。
+        `resume` が無いか null のときは 400 と
+        「バックアップファイルが不正なためリストアできません。」で始まる文言を返す。
+        退会してすでに居ない利用者が送ると、400 の条件に当たらなければ 404 を返す。
       parameters:
         - $ref: '#/components/parameters/XsrfTokenHeader'
         - $ref: '#/components/parameters/XsrfTokenCookie'
@@ -790,16 +799,17 @@ paths:
       operationId: exportResume
       summary: 職務経歴書のエクスポート(Accept で形式を選ぶ)
       description: |
-        形式は要求の `Accept` ヘッダーの文字列で決める(内容交渉の規則ではなく、部分文字列で調べる)。
-        - `Accept` が `application/pdf` を含めば PDF(既定のフォントと色)。
-        - そうでなく `text/markdown` を含めば Markdown。
-        - どちらも含まなければ 406 と `{"message":"対応していない形式が指定されました。","errors":{}}`。
+        形式は要求の `Accept` ヘッダーで決める。`Accept` の値を `,` で分け、それぞれをメディアタイプとして読む
+        (パラメーターと `q` の値は形式の選びに使わない。変えた動きの一覧の CB-059)。
+        - メディアタイプが `application/pdf` の値があれば PDF(既定のフォントと色)。
+        - そうでなく `text/markdown` の値があれば Markdown。
+        - どちらも無いとき、またはメディアタイプとして読めない値があるときは、職務経歴書を読まずに 406 と
+          `{"message":"対応していない形式が指定されました。","errors":{}}` を返す。
         成功のときの `Content-Type` は `Accept` によらず、PDF なら `application/pdf`、
         Markdown なら `text/markdown;charset=utf-8`。`Content-Disposition` は常に `attachment`、
         ファイル名は `<職務経歴書名を整えたもの>.pdf` か `.md`。
-        画面は `Accept: application/pdf, application/json`(または `text/markdown, application/json`)を送り、
-        失敗のときは JSON のエラーを受け取る。`Accept` が JSON を受け付けないとき、Java 版の失敗の応答の本文は
-        書けない(Spring の既定の動き。差分テストで確かめる)。
+        画面は `Accept: application/pdf, application/json`(または `text/markdown, application/json`)を送る。
+        失敗のときの本文は、`Accept` によらず JSON のエラーである(変えた動きの一覧の CB-003)。
         職務経歴書がエクスポートの前提の規則に合わないときは 400
         (`message` は「職務経歴書をエクスポートできません。」に、改行と `- ` で始まる理由を並べたもの。`errors` は空)。
       responses:
@@ -855,7 +865,8 @@ paths:
             Content-Disposition:
               description: |
                 `disposition` が `inline` なら `inline`、`attachment` なら `attachment` で始まり、
-                ファイル名(`<職務経歴書名を整えたもの>.pdf` か `.md`)を UTF-8 で書く(Spring の `ContentDisposition` が組み立てる)。
+                ファイル名(`<職務経歴書名を整えたもの>.pdf` か `.md`)を書く。
+                ファイル名の書き方は `ContentDispositionAttachment` と同じである。
               schema:
                 type: string
           content:
@@ -1447,7 +1458,7 @@ components:
       in: path
       required: true
       description: |
-        職務経歴書の ID(UUID)。Java 版は文字列で受け取り、UUID として読めない値・存在しない値・
+        職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
         他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
       schema:
         type: string
@@ -1455,7 +1466,7 @@ components:
       name: careerId
       in: path
       required: true
-      description: 職歴の ID。UUID として読めない値には、無い項目と同じ 404 を返す。Java 版は 500 を返す(変えた動きの一覧の CB-047 から)。存在しなければ 404。
+      description: 職歴の ID。UUID として読めない値と、存在しない値には、404 と「対象の職歴が存在しません。」を返す(変えた動きの一覧の CB-048)。
       schema:
         type: string
         format: uuid
@@ -1464,7 +1475,7 @@ components:
       name: projectId
       in: path
       required: true
-      description: プロジェクトの ID。UUID として読めない値には、無い項目と同じ 404 を返す。Java 版は 500 を返す(変えた動きの一覧の CB-047 から)。存在しなければ 404。
+      description: プロジェクトの ID。UUID として読めない値と、存在しない値には、404 と「対象のプロジェクトが存在しません。」を返す(変えた動きの一覧の CB-048)。
       schema:
         type: string
         format: uuid
@@ -1473,7 +1484,7 @@ components:
       name: certificationId
       in: path
       required: true
-      description: 資格の ID。UUID として読めない値には、無い項目と同じ 404 を返す。Java 版は 500 を返す(変えた動きの一覧の CB-047 から)。存在しなければ 404。
+      description: 資格の ID。UUID として読めない値と、存在しない値には、404 と「対象の資格が存在しません。」を返す(変えた動きの一覧の CB-048)。
       schema:
         type: string
         format: uuid
@@ -1482,7 +1493,7 @@ components:
       name: portfolioId
       in: path
       required: true
-      description: ポートフォリオの ID。UUID として読めない値には、無い項目と同じ 404 を返す。Java 版は 500 を返す(変えた動きの一覧の CB-047 から)。存在しなければ 404。
+      description: ポートフォリオの ID。UUID として読めない値と、存在しない値には、404 と「対象のポートフォリオが存在しません。」を返す(変えた動きの一覧の CB-048)。
       schema:
         type: string
         format: uuid
@@ -1491,7 +1502,7 @@ components:
       name: snsPlatformId
       in: path
       required: true
-      description: SNS の ID。UUID として読めない値には、無い項目と同じ 404 を返す。Java 版は 500 を返す(変えた動きの一覧の CB-047 から)。存在しなければ 404。
+      description: SNS の ID。UUID として読めない値と、存在しない値には、404 と「対象のSNSプラットフォームが存在しません。」を返す(変えた動きの一覧の CB-048)。
       schema:
         type: string
         format: uuid
@@ -1500,7 +1511,7 @@ components:
       name: selfPromotionId
       in: path
       required: true
-      description: 自己 PR の ID。UUID として読めない値には、無い項目と同じ 404 を返す。Java 版は 500 を返す(変えた動きの一覧の CB-047 から)。存在しなければ 404。
+      description: 自己 PR の ID。UUID として読めない値と、存在しない値には、404 と「対象の自己PRが存在しません。」を返す(変えた動きの一覧の CB-048)。
       schema:
         type: string
         format: uuid
@@ -1522,12 +1533,14 @@ components:
         type: string
     ContentDispositionAttachment:
       description: |
-        `attachment` で始まり、ファイル名を UTF-8 で書く(RFC 5987 の `filename*=UTF-8''<パーセントエンコード>` を含む。
-        Spring の `ContentDisposition` が組み立てる。正確な文字列は差分テストで確かめる)。
+        `attachment; filename="<名前>"; filename*=UTF-8''<名前を % で書いたもの>` の形で書く。
+        `filename` には、ASCII の表示できる字のほかの字と `"` と `\` を `_` に替えた名前を書く。
+        `filename*` には、UTF-8 の名前の、英数字と `-` `_` `.` `~` のほかの字をすべて % で書いた値を書く
+        (空白は `%20`)。UTF-8 として正しくないバイトは、どちらも `?` に替えてから書く。
       schema:
         type: string
     Location:
-      description: 移動先の URL(`frontend-base-url` で始まる)。
+      description: 移動先の画面の URL。本番の環境では `https://app.keirekipro.click` で、開発とテストの環境では `http://localhost:5173` で始まる。
       schema:
         type: string
   responses:
@@ -1545,9 +1558,9 @@ components:
             $ref: '#/components/schemas/ResumeInfoResponse'
     BadRequest:
       description: |
-        入力の誤り。DTO の検証に落ちたときは `message` が「入力エラーがあります。」で、`errors` に
-        項目名ごとの文言の一覧が入る。JSON が読めないときは `errors` が空。ユースケースやドメインの規則に
-        合わないときは、その文言が `message` に入り、`errors` は項目ごとの文言か空。
+        入力の誤り。入力の検査に落ちたときは `message` が「入力エラーがあります。」で、`errors` に
+        項目名ごとの文言の一覧が入る。JSON が読めないときは `errors` が空。入力の検査のほかの規則
+        (作れる数の上限など)に合わないときは、その文言が `message` に入り、`errors` は項目ごとの文言か空。
       content:
         application/json:
           schema:
@@ -1555,7 +1568,7 @@ components:
     Unauthorized:
       description: |
         認証されていない。次の2つの形がある。
-        - `accessToken` が無いか検証できない: 本文なし(Spring Security の `HttpStatusEntryPoint`)。
+        - `accessToken` が無いか検証できない: 本文なし。
           検証できなかったときは `accessToken` を消す `Set-Cookie` が付く。
         - トークンは正しいが利用者が見つからない(退会のあとなど): `{"message":"不正なアクセスです。","errors":{}}` と、
           `accessToken`・`refreshToken` を消す `Set-Cookie`。
@@ -1571,7 +1584,7 @@ components:
     Forbidden:
       description: |
         CSRF のトークンが無いか一致しない(または権限が足りない)。本文は `{"message":"アクセス権限がありません。"}`
-        だけで、`errors` は無い。Content-Type は `application/json;charset=UTF-8`。
+        だけで、`errors` は無い。CSRF の検査で断るときの Content-Type は `application/json`(変えた動きの一覧の CB-084)。
       headers:
         Set-Cookie:
           description: CSRF のトークンが無いか一致しないときは、新しい `XSRF-TOKEN=<値>; Path=/` が付く。
@@ -1604,7 +1617,7 @@ components:
   schemas:
     ErrorResponse:
       type: object
-      description: 失敗のときの本文(Java の `ErrorResponse`)。
+      description: 失敗のときの本文。`message` と `errors` を必ず書く。
       required: [message, errors]
       properties:
         message:
@@ -1655,8 +1668,9 @@ components:
     LocalDateTime:
       type: string
       description: |
-        時差を付けない日本時間の日時(Java の `LocalDateTime` を ISO_LOCAL_DATE_TIME で書いたもの)。
-        秒の小数部の桁数は値によって変わる(例 `2026-11-07T22:55:54.072661`)。
+        時差を付けない日本時間の日時の文字列(`yyyy-MM-ddTHH:mm:ss` に秒の小数部を続けたもの)。
+        秒は 0 でも書く。秒の小数部は末尾の 0 を落として書き、0 なら書かないので、桁数は値によって変わる
+        (例 `2026-11-07T22:55:54.072661`)。
       examples:
         - '2026-11-07T22:55:54.072661'
     LoginRequest:
@@ -1716,7 +1730,7 @@ components:
           type: string
         token:
           type: [string, 'null']
-          description: メールのリンクで受け取ったトークン(Java の DTO は必須にしていない)
+          description: メールのリンクで受け取ったトークン。入力の検査をしないので、無いか空のときは、パスワードの検査を通ったあとに、無効なトークンと同じく 400 を返す
     TwoFactorAuthRequest:
       type: object
       required: [code]
@@ -1846,7 +1860,7 @@ components:
     CareerRequest:
       type: object
       x-go-type: json.RawMessage
-      description: 職歴の追加と更新の本文(Java の `CreateCareerRequest` と `UpdateCareerRequest`。項目は同じ)。
+      description: 職歴の追加と更新の本文。追加と更新で項目は同じ。
       required: [companyName, startDate, isActive]
       properties:
         companyName:
@@ -1863,7 +1877,7 @@ components:
     CertificationRequest:
       type: object
       x-go-type: json.RawMessage
-      description: 資格の追加と更新の本文(Java の `CreateCertificationRequest` と `UpdateCertificationRequest`)。
+      description: 資格の追加と更新の本文。追加と更新で項目は同じ。
       required: [name, date]
       properties:
         name:
@@ -1873,7 +1887,7 @@ components:
     PortfolioRequest:
       type: object
       x-go-type: json.RawMessage
-      description: ポートフォリオの追加と更新の本文(Java の `CreatePortfolioRequest` と `UpdatePortfolioRequest`)。`link` は https の URL。
+      description: ポートフォリオの追加と更新の本文。追加と更新で項目は同じ。`link` は https の URL。
       required: [name, overview, link]
       properties:
         name:
@@ -1887,7 +1901,7 @@ components:
     SnsPlatformRequest:
       type: object
       x-go-type: json.RawMessage
-      description: SNS の追加と更新の本文(Java の `CreateSnsPlatformRequest` と `UpdateSnsPlatformRequest`)。`link` は https の URL。
+      description: SNS の追加と更新の本文。追加と更新で項目は同じ。`link` は https の URL。
       required: [name, link]
       properties:
         name:
@@ -1897,7 +1911,7 @@ components:
     SelfPromotionRequest:
       type: object
       x-go-type: json.RawMessage
-      description: 自己 PR の追加と更新の本文(Java の `CreateSelfPromotionRequest` と `UpdateSelfPromotionRequest`)。
+      description: 自己 PR の追加と更新の本文。追加と更新で項目は同じ。
       required: [title, content]
       properties:
         title:
@@ -1908,7 +1922,7 @@ components:
       type: object
       x-go-type: json.RawMessage
       description: |
-        プロジェクトの追加と更新の本文(Java の `CreateProjectRequest` と `UpdateProjectRequest`。項目は同じ)。
+        プロジェクトの追加と更新の本文。追加と更新で項目は同じ。
         作業工程は真偽値の平らな項目で、技術スタックは分類ごとの文字列の配列の平らな項目で受け取る
         (応答では `process` と `techStack` の入れ子になる)。技術スタックの配列は省略でき、省略すると null のまま保存される。
       required:
@@ -2056,7 +2070,7 @@ components:
             - type: 'null'
     PdfSettings:
       type: object
-      description: PDF の見た目の設定(Java の `ExportResumeRequest.PdfSettingsRequest`)。
+      description: PDF の見た目の設定。`format` が `pdf` のときに要る。
       required: [fontFamily, fontSizes, tableHeaderColor]
       properties:
         fontFamily:
@@ -2413,14 +2427,16 @@ components:
       type: object
       x-go-type: json.RawMessage
       description: |
-        復元の要求の本文。形は `ResumeBackup` と同じ(Java の `RestoreResumeRequest`)。
-        生成したコードは本文を読まずに受け口へ渡し、受け口が Java 版と同じ決まりで読む。
+        復元の要求の本文。形は `ResumeBackup` と同じ。
+        生成したコードは本文を読まずに受け口へ渡し、職務経歴書の処理が Go の標準のライブラリ `encoding/json` の決まりで読む
+        (`backend/internal/resume/restoreread.go`)。
     ResumeBackup:
       type: object
       description: |
-        バックアップの JSON(Java の `BackupResumeResponse` と `RestoreResumeRequest`)。
+        バックアップの JSON。バックアップの応答の本文と、復元の要求の本文は、この形である。
         バックアップの応答では `version`・`exportedAt`・`resume` を必ず書く。
-        復元の要求では Java の DTO はどれも必須にしていない(`version` は `1.0` でなければ 400)。
+        復元の要求では、`version` が無いか `1.0` でなければ 400 を返し、`resume` が無いか null なら 400 を返す。
+        `exportedAt` は読まない。
       properties:
         version:
           type: string
