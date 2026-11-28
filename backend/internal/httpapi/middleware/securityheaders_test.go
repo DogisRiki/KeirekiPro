@@ -8,7 +8,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/httpapi/middleware"
 )
 
-// javaSecurityHeaders は、Java 版の Spring Security が既定で応答に置く6つのヘッダである。
+// javaSecurityHeaders は、応答に置く6つの安全のヘッダの期待の値である。
 var javaSecurityHeaders = map[string]string{
 	"Cache-Control":          "no-cache, no-store, max-age=0, must-revalidate",
 	"Pragma":                 "no-cache",
@@ -18,7 +18,7 @@ var javaSecurityHeaders = map[string]string{
 	"X-XSS-Protection":       "0",
 }
 
-// assertSecurityHeaders は、応答に6つのヘッダが1つずつ、Java 版と同じ値で置かれたかを確かめる。
+// assertSecurityHeaders は、応答に6つのヘッダが1つずつ、期待の値で置かれたかを確かめる。
 func assertSecurityHeaders(t *testing.T, header http.Header) {
 	t.Helper()
 	for name, want := range javaSecurityHeaders {

@@ -25,7 +25,7 @@ const postgresImage = "postgres:17.11-alpine"
 const valkeyImage = "valkey/valkey:8.0.12-alpine"
 
 var (
-	// testPool は、テストの Postgres への接続の束である。TestMain が、Java 版の Flyway と同じ表を作ってから渡す。
+	// testPool は、テストの Postgres への接続の束である。TestMain が、マイグレーションを流して表を作ってから渡す。
 	testPool *pgxpool.Pool
 	// testRedisAddr は、テストの Valkey の「ホスト:ポート」である。
 	testRedisAddr string

@@ -100,7 +100,7 @@ func TestService_MastersListNames(t *testing.T) {
 }
 
 // techStackKeys は、技術スタックのマスタの大分類と小分類の組と、答えの小分類の並びの組である。
-// store の振り分けの表とは別に、Java 版の MyBatisTechStackListQuery の対応から書く。
+// store の振り分けの表を写さず、別に書く。
 func techStackKeys(m *TechStackMaster) map[[2]string]*[]string {
 	return map[[2]string]*[]string{
 		{"frontend", "languages"}:             &m.Frontend.Languages,
@@ -323,7 +323,7 @@ func TestService_ListResumesDeletedUser(t *testing.T) {
 	}
 }
 
-// TestService_GetResume は、利用者の経歴書1件を6つの欄の項目と一緒に Java 版と同じ順で返し、
+// TestService_GetResume は、利用者の経歴書1件を6つの欄の項目と一緒に sortEntries の順で返し、
 // 無い経歴書と読めない ID に無い経歴書の誤りを返すことを確かめる。
 func TestService_GetResume(t *testing.T) {
 	userID := insertTestUser(t)
@@ -499,7 +499,8 @@ func TestService_CreateResume(t *testing.T) {
 	}
 }
 
-// TestService_CreateResumeLimitBeforeDuplicate は、経歴書の作成が、Java 版と同じく、上限、名前の重なり、名前の決まりの順に確かめることを確かめる(要件2の受入基準1)。
+// TestService_CreateResumeLimitBeforeDuplicate は、経歴書の作成が、上限、名前の重なり、名前の決まりの順に確かめることを
+// 確かめる(要件2の受入基準1)。
 func TestService_CreateResumeLimitBeforeDuplicate(t *testing.T) {
 	userID := insertTestUser(t)
 	other := insertTestUser(t)
@@ -529,7 +530,7 @@ func TestService_CreateResumeLimitBeforeDuplicate(t *testing.T) {
 }
 
 // TestService_CreateResumeCopy は、写して作る経歴書が、6つの欄の項目に新しい ID を付け、日付と姓と名をコピー元の値にし、
-// 項目を Java 版と同じ順に並べることを確かめる。コピー元が無いときは、名前の決まりより先に無い経歴書の誤りを返すことも確かめる。
+// 項目を sortEntries の順に並べることを確かめる。コピー元が無いときは、名前の決まりより先に無い経歴書の誤りを返すことも確かめる。
 func TestService_CreateResumeCopy(t *testing.T) {
 	userID := insertTestUser(t)
 	src := fullResume(userID)
@@ -684,7 +685,7 @@ func TestService_CreateResumeJapanTime(t *testing.T) {
 	}
 }
 
-// TestService_CreateResumeReturnsUnroundedTime は、作成の答えの作成と更新の日時が、Java 版と同じく丸める前の値であり、
+// TestService_CreateResumeReturnsUnroundedTime は、作成の答えの作成と更新の日時が、丸める前の値であり、
 // データベースにはマイクロ秒に丸めた値を書くことを確かめる(要件1の受入基準1)。
 func TestService_CreateResumeReturnsUnroundedTime(t *testing.T) {
 	userID := insertTestUser(t)
@@ -717,7 +718,7 @@ func basicBody(t *testing.T, name, date, lastName, firstName string) []byte {
 }
 
 // TestService_UpdateResumeBasic は、基本の情報の更新が、名前と日付と姓と名を書き換え、項目を持つ経歴書を返すことと、
-// Java 版と同じ順に誤りを返して何も書かないことを確かめる。
+// 本文の読み、入力欄の検査、経歴書があること、名前の重なり、値の決まりの順に誤りを返して何も書かないことを確かめる。
 func TestService_UpdateResumeBasic(t *testing.T) {
 	userID := insertTestUser(t)
 	r := fullResume(userID)
@@ -781,7 +782,7 @@ func TestService_UpdateResumeBasicOtherUser(t *testing.T) {
 	assertResume(t, mustFind(t, owner, r.ID), sorted(r))
 }
 
-// TestService_UpdateResumeBasicReturnsUnroundedUpdatedAt は、基本の情報の更新の答えの更新の日時が、Java 版と同じく丸める前の値であり、
+// TestService_UpdateResumeBasicReturnsUnroundedUpdatedAt は、基本の情報の更新の答えの更新の日時が、丸める前の値であり、
 // 作成の日時がデータベースの値であることを確かめる(要件1の受入基準1)。
 func TestService_UpdateResumeBasicReturnsUnroundedUpdatedAt(t *testing.T) {
 	userID := insertTestUser(t)
@@ -807,7 +808,7 @@ func TestService_UpdateResumeBasicReturnsUnroundedUpdatedAt(t *testing.T) {
 	}
 }
 
-// TestService_CreateResumeCopyOrdersByNewIDs は、写して作る経歴書の項目のうち、並べ方の決め手が同じ項目を、Java 版と同じく
+// TestService_CreateResumeCopyOrdersByNewIDs は、写して作る経歴書の項目のうち、並べ方の決め手が同じ項目を、
 // 新しく付けた ID の順に並べることを確かめる。コピー元の ID の順のままだと、8つの項目が新しい ID の順に並ぶことはほぼ無い。
 func TestService_CreateResumeCopyOrdersByNewIDs(t *testing.T) {
 	userID := insertTestUser(t)
@@ -1192,7 +1193,7 @@ func TestService_EditResumeConcurrentLimit(t *testing.T) {
 	}
 }
 
-// TestService_EditResumeReturnsUnroundedUpdatedAt は、項目の追加と更新の答えの更新の日時が、Java 版と同じく丸める前の値であり、
+// TestService_EditResumeReturnsUnroundedUpdatedAt は、項目の追加と更新の答えの更新の日時が、丸める前の値であり、
 // 作成の日時がデータベースの値であることを確かめる(要件1の受入基準1)。
 func TestService_EditResumeReturnsUnroundedUpdatedAt(t *testing.T) {
 	userID := insertTestUser(t)

@@ -2,18 +2,18 @@ package users
 
 import "github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 
-// 要求の型の注釈の値である。認証の spec の値と同じだが、認証のパッケージは公開していないので、ここに写す。
+// 要求の検査の値である。認証の spec の値と同じだが、認証のパッケージは公開していないので、ここに写す。
 const (
-	// phraseMinLength は、@Size(min = 8) の、パスワードの UTF-16 で数えた長さの下限である。
+	// phraseMinLength は、パスワードの UTF-16 で数えた長さの下限である。
 	phraseMinLength = 8
-	// phraseMaxUTF8Bytes は、@MaxUtf8Bytes(72) の、パスワードの UTF-8 で数えたバイト数の上限である。
+	// phraseMaxUTF8Bytes は、パスワードの UTF-8 で数えたバイト数の上限である。
 	phraseMaxUTF8Bytes = 72
-	// emailMaxLength は、@Size(max = 255) の、メールアドレスの UTF-16 で数えた長さの上限である。
+	// emailMaxLength は、メールアドレスの UTF-16 で数えた長さの上限である。
 	emailMaxLength = 255
 )
 
-// ValidateChangePassword は、パスワードの変更の要求(Java 版の ChangePasswordRequest)を検査する。
-// 1つの項目の文言は、認証の spec と同じく、注釈の順(入力必須、長さの下限、バイト数の上限、形)に並べる。
+// ValidateChangePassword は、パスワードの変更の要求を検査する。
+// 1つの項目の文言は、認証の spec と同じく、入力必須、長さの下限、バイト数の上限、形の順に並べる。
 func ValidateChangePassword(nowPassword, newPassword string) *auth.Error {
 	f := auth.FieldErrors{}
 	f.Check("nowPassword", auth.NotBlank(nowPassword), MessageNowPhraseRequired)
@@ -21,9 +21,10 @@ func ValidateChangePassword(nowPassword, newPassword string) *auth.Error {
 	return f.Result()
 }
 
-// ValidateSetEmailAndPassword は、メールアドレスとパスワードの設定の要求(Java 版の SetEmailAndPasswordRequest)を検査する。
-//   - email が nil なら検査しない。Java 版の @Size と @Email は null を通すためである。@Email は空の文字列も通す
-//   - confirmPassword が nil なら、一致を検査しない。Java 版の @PasswordMatches は、確認が null のとき通すためである
+// ValidateSetEmailAndPassword は、メールアドレスとパスワードの設定の要求を検査する。
+//   - email が nil なら検査しない。メールアドレスの無い要求は、パスワードだけを設定する要求である。
+//     空の文字列は形の誤りにしない。空の誤りは SetEmailAndPassword が項目 email に足す
+//   - confirmPassword が nil なら、一致を検査しない。確認のパスワードは、送らなくてもよい項目である
 //
 // 一致の文言を最初に足すのは、認証の spec の ValidateRegister と同じ順にするためである。
 func ValidateSetEmailAndPassword(email *string, password string, confirmPassword *string) *auth.Error {

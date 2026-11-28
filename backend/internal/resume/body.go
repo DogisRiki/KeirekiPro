@@ -13,7 +13,7 @@ import (
 var errUnreadableBody = errors.New("要求の本文が読めない")
 
 // decodeBody は、要求の本文を Go の標準のライブラリ encoding/json の json.Unmarshal で、要求の型 T の値に読む。
-// 読み方は encoding/json のとおりで、Java 版の Jackson の読み方を写さない。
+// 読み方は encoding/json のとおりである。
 //   - 鍵は、大文字と小文字を区別せずに構造体の欄と組にする。知らない鍵は読み飛ばし、同じ鍵が2つあればあとの値を使う
 //   - 文字列の欄は *string、真偽の欄は *bool で読む。型の違う値は読めない。null と鍵が無いことは、値が無いことにする
 //   - 技術スタックの欄は []*string で読む。null の要素は、値の無い要素にする
@@ -58,13 +58,13 @@ func (v *jsonResumeID) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// createResumeRequest は、経歴書の作成の要求の本文である。Java 版の CreateResumeRequest にあたる。
+// createResumeRequest は、経歴書の作成の要求の本文である。
 type createResumeRequest struct {
 	ResumeName *string      `json:"resumeName"`
 	ResumeID   jsonResumeID `json:"resumeId"`
 }
 
-// updateResumeBasicRequest は、経歴書の基本の情報の更新の要求の本文である。Java 版の UpdateResumeBasicRequest にあたる。
+// updateResumeBasicRequest は、経歴書の基本の情報の更新の要求の本文である。
 type updateResumeBasicRequest struct {
 	ResumeName *string  `json:"resumeName"`
 	Date       jsonDate `json:"date"`
@@ -72,7 +72,7 @@ type updateResumeBasicRequest struct {
 	FirstName  *string  `json:"firstName"`
 }
 
-// careerRequest は、職歴の追加と更新の要求の本文である。Java 版の CreateCareerRequest と UpdateCareerRequest にあたる。
+// careerRequest は、職歴の追加と更新の要求の本文である。
 type careerRequest struct {
 	CompanyName *string       `json:"companyName"`
 	StartDate   jsonYearMonth `json:"startDate"`
@@ -81,7 +81,7 @@ type careerRequest struct {
 	Active *bool `json:"isActive"`
 }
 
-// projectRequest は、プロジェクトの追加と更新の要求の本文である。Java 版の CreateProjectRequest と UpdateProjectRequest にあたる。
+// projectRequest は、プロジェクトの追加と更新の要求の本文である。
 type projectRequest struct {
 	CompanyName *string       `json:"companyName"`
 	StartDate   jsonYearMonth `json:"startDate"`
@@ -142,13 +142,13 @@ type projectRequest struct {
 	DevelopmentEnvironments []*string `json:"developmentEnvironments"`
 }
 
-// certificationRequest は、資格の追加と更新の要求の本文である。Java 版の CreateCertificationRequest と UpdateCertificationRequest にあたる。
+// certificationRequest は、資格の追加と更新の要求の本文である。
 type certificationRequest struct {
 	Name *string       `json:"name"`
 	Date jsonYearMonth `json:"date"`
 }
 
-// portfolioRequest は、ポートフォリオの追加と更新の要求の本文である。Java 版の CreatePortfolioRequest と UpdatePortfolioRequest にあたる。
+// portfolioRequest は、ポートフォリオの追加と更新の要求の本文である。
 type portfolioRequest struct {
 	Name      *string `json:"name"`
 	Overview  *string `json:"overview"`
@@ -156,13 +156,13 @@ type portfolioRequest struct {
 	Link      *string `json:"link"`
 }
 
-// snsPlatformRequest は、SNS の追加と更新の要求の本文である。Java 版の CreateSnsPlatformRequest と UpdateSnsPlatformRequest にあたる。
+// snsPlatformRequest は、SNS の追加と更新の要求の本文である。
 type snsPlatformRequest struct {
 	Name *string `json:"name"`
 	Link *string `json:"link"`
 }
 
-// selfPromotionRequest は、自己PR の追加と更新の要求の本文である。Java 版の CreateSelfPromotionRequest と UpdateSelfPromotionRequest にあたる。
+// selfPromotionRequest は、自己PR の追加と更新の要求の本文である。
 type selfPromotionRequest struct {
 	Title   *string `json:"title"`
 	Content *string `json:"content"`

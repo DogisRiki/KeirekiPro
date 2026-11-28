@@ -41,7 +41,7 @@ const testRegion = "ap-northeast-1"
 const testBucket = "keirekipro-storage"
 
 var (
-	// testPool は、テストの Postgres への接続の束である。TestMain が、Java 版の Flyway と同じ表を作ってから渡す。
+	// testPool は、テストの Postgres への接続の束である。TestMain が、backend.Migrations() のマイグレーションで表を作ってから渡す。
 	testPool *pgxpool.Pool
 	// testRedisAddr は、テストの Valkey の「ホスト:ポート」である。
 	testRedisAddr string
@@ -201,7 +201,7 @@ func TestIntegrationSetup(t *testing.T) {
 
 	t.Run("偽の AWS に名前が / で始まる画像を置いて読める", func(t *testing.T) {
 		client := newTestS3(t)
-		// Java 版の画像の名前は / で始まるので、URL のパスに // が入る
+		// 画像の名前は / で始まるので、URL のパスに // が入る
 		const key = "/profile/image/6f1c2a3b-0000-4000-8000-000000000001.png"
 		body := []byte("\x89PNG\r\n\x1a\nsetup")
 		if _, err := client.PutObject(t.Context(), &s3.PutObjectInput{

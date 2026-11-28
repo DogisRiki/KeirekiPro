@@ -1,13 +1,13 @@
 package auth
 
-// Java 版の AppExceptionHandler と SecurityConfig と、認証のユースケースが返す文言である。
-// 文言は Java 版と1文字も違わないようにする。画面は、この文言をそのまま利用者に見せるためである。
+// 認証の操作が断るときに、応答の本文の message に書く文言である。
+// 文言は変えない。画面は、この文言をそのまま利用者に見せるためである。
 const (
-	// MessageInvalidInput は、入力の誤りのときの文言である(AppExceptionHandler)。
+	// MessageInvalidInput は、入力の誤りのときの文言である。
 	MessageInvalidInput = "入力エラーがあります。"
-	// MessageUnauthenticated は、ログインを続けるための値が無いか無効なときの文言である(AppExceptionHandler)。
+	// MessageUnauthenticated は、ログインを続けるための値が無いか無効なときの文言である。
 	MessageUnauthenticated = "認証に失敗しました。"
-	// MessageEmailNotVerified は、確認の済んでいないメールアドレスのときの文言である(AppExceptionHandler)。
+	// MessageEmailNotVerified は、確認の済んでいないメールアドレスのときの文言である。
 	MessageEmailNotVerified = "メールアドレスの確認が済んでいません。"
 	// MessageUnexpected は、想定外の誤りのときの文言である。internal/httpapi/middleware の MessageUnexpected と同じにする。
 	MessageUnexpected = "予期せぬエラーが発生しました。"
@@ -15,20 +15,19 @@ const (
 	MessageForbidden = "アクセス権限がありません。"
 
 	// MessageLoginFailed は、ログインに失敗したときの文言である。アカウントが無いときも
-	// パスワードが違うときも、この1つを使う(LoginUseCase、ResendEmailVerificationForLoginUseCase)。
+	// パスワードが違うときも、この1つを使う。ログインと、ログインの画面からの確認のメールの送り直しが使う。
 	MessageLoginFailed = "メールアドレスまたはパスワードが正しくありません。"
 	// MessageResendRateLimited は、確認のメールを送り直せる間隔の前に送り直しを求められたときの文言である。
 	MessageResendRateLimited = "確認のメールは1分に1回まで送れます。少し待ってからもう一度お試しください。"
 	// MessageNotResendable は、送り直しに使えないリンクの値で送り直しを求められたときの文言である。
 	MessageNotResendable = "このリンクでは確認のメールを送り直せません。"
-	// MessageEmailNotRegistrable は、登録にすでにある利用者のメールアドレスを使ったときの文言である
-	// (UserEmailDuplicationCheckService)。
+	// MessageEmailNotRegistrable は、登録にすでにある利用者のメールアドレスを使ったときの文言である。
 	MessageEmailNotRegistrable = "このメールアドレスは登録できません。"
-	// MessageInvalidVerificationLink は、メールアドレスの確認のリンクが無効なときの文言である(EmailVerificationCompletion)。
+	// MessageInvalidVerificationLink は、メールアドレスの確認のリンクが無効なときの文言である。
 	MessageInvalidVerificationLink = "確認のリンクが無効です。"
 	// MessageInvalidResetLink は、パスワードの再設定の値が無いか期限が切れているときの文言である。
 	MessageInvalidResetLink = "リセットリンクが無効または期限切れです。もう一度最初からお試しください。"
-	// MessageInvalidAccess は、再設定の値が指す利用者が居ないときの文言である(ResetPasswordUseCase)。
+	// MessageInvalidAccess は、再設定の値が指す利用者が居ないときの文言である。
 	MessageInvalidAccess = "不正なアクセスです。"
 	// MessageInvalidTwoFactorSession は、2段階認証の途中の記録が無いか期限が切れているときの文言である。
 	MessageInvalidTwoFactorSession = "認証セッションが無効または期限切れです。もう一度最初からお試しください。"
@@ -39,27 +38,27 @@ const (
 	// MessageUserInfoUnavailable は、2段階認証の確認のあとに利用者を読めないときの文言である。
 	MessageUserInfoUnavailable = "ユーザー情報の取得に失敗しました。"
 	// MessageTwoFactorPrerequisiteMissing は、2段階認証が有効なのにメールアドレスかパスワードが無い利用者を
-	// 読んだときの文言である(User.reconstruct)。
+	// 読んだときの文言である。
 	MessageTwoFactorPrerequisiteMissing = "メールアドレスとパスワードが未設定の場合は二段階認証を有効にできません。"
-	// MessageAdminNeedsTwoFactor は、2段階認証が無効な管理者を読んだときの文言である(User.reconstruct)。
+	// MessageAdminNeedsTwoFactor は、2段階認証が無効な管理者を読んだときの文言である。
 	MessageAdminNeedsTwoFactor = "管理者の場合は二段階認証が必須です。"
 	// MessagePendingEmailMissing は、メールアドレスがすでにある利用者の設定待ちのメールアドレスを、
-	// 確認のリンクで付け替えようとしたときの文言である(User.promotePendingEmail)。
+	// 確認のリンクで付け替えようとしたときの文言である。
 	MessagePendingEmailMissing = "設定待ちのメールアドレスが無いため確認できません。"
 
 	// MessageOIDCUnverifiedAccount は、確認の済んでいないアカウントに Google か GitHub のログインを
-	// 結び付けようとしたときの文言である(UnverifiedEmailAccountUseCaseException)。
+	// 結び付けようとしたときの文言である。
 	MessageOIDCUnverifiedAccount = "メールアドレスの確認が済んでいないアカウントには外部連携を結び付けられません。"
 	// MessageOIDCUserInfoFailed は、Google か GitHub から利用者の情報を読めないときに、
-	// 失敗の画面に渡す文言である(OidcCallbackController)。
+	// 失敗の画面に渡す文言である。
 	MessageOIDCUserInfoFailed = "ユーザー情報の取得に失敗しました。しばらく時間を置いてから再度お試しください。"
 	// MessageOIDCFailed は、Google か GitHub のログインがそのほかの理由で失敗したときに、
-	// 失敗の画面に渡す文言である(OidcCallbackController)。
+	// 失敗の画面に渡す文言である。
 	MessageOIDCFailed = "認証に失敗しました。しばらく時間を置いてから再度お試しください。"
 )
 
 // EmailKind は、確認の済んでいないメールアドレスの種類である。
-// Java 版の EmailNotVerifiedUseCaseException.Kind と同じ名前を、本文の kind に書く。
+// 名前は本文の kind に書き、画面が種類を見分けるのに使うので変えない。
 type EmailKind string
 
 const (
@@ -70,7 +69,7 @@ const (
 )
 
 // Error は、認証の操作が断るときの誤りである。認証の受け口は、errors.As でこの型を取り出し、
-// Java 版の AppExceptionHandler と同じ状態の番号と本文を書く。
+// 次の状態の番号と本文を書く。
 //
 //   - 業務の決まりで断るとき: Status 400、Message、Errors(ふつう空)
 //   - 確認の済んでいないメールアドレスのとき: Status 409、Message、空の Errors、Kind
@@ -95,7 +94,7 @@ func (e *Error) Error() string {
 	return e.Message
 }
 
-// errBusiness は、業務の決まりで断るときの 400 の誤りを作る。Java 版の UseCaseException にあたる。
+// errBusiness は、業務の決まりで断るときの 400 の誤りを作る。
 func errBusiness(message string) *Error {
 	return &Error{Status: 400, Message: message, Errors: map[string][]string{}}
 }
@@ -106,25 +105,23 @@ func errInvalidCredentials() *Error {
 	return errBusiness(MessageLoginFailed)
 }
 
-// errEmailNotVerified は、確認の済んでいないメールアドレスのときの 409 の誤りを作る。
-// Java 版の EmailNotVerifiedUseCaseException にあたる。
+// errEmailNotVerified は、確認の済んでいないメールアドレスのときの 409 の誤りを作る。本文の kind には kind を書く。
 func errEmailNotVerified(kind EmailKind) *Error {
 	return &Error{Status: 409, Message: MessageEmailNotVerified, Errors: map[string][]string{}, Kind: kind}
 }
 
-// errInvalidInput は、入力の誤りのときの 400 の誤りを作る。Java 版の MethodArgumentNotValidException にあたる。
+// errInvalidInput は、入力の誤りのときの 400 の誤りを作る。本文の errors には、項目ごとの文言の束 fields を書く。
 func errInvalidInput(fields map[string][]string) *Error {
 	return &Error{Status: 400, Message: MessageInvalidInput, Errors: fields}
 }
 
 // errUnauthenticated は、ログインを続けるための値が無いか無効なときの 401 の誤りを作る。
-// Java 版の JWTVerificationException にあたる。
 func errUnauthenticated() *Error {
 	return &Error{Status: 401, Message: MessageUnauthenticated, Errors: map[string][]string{}}
 }
 
 // errCredentialsNotFound は、操作の相手の利用者が居ないときの 401 の誤りを作る。
-// Java 版の AuthenticationCredentialsNotFoundException にあたり、Cookie を消させる。
+// ClearSession を真にして、認証の受け口に Cookie を消させる。
 func errCredentialsNotFound(message string) *Error {
 	return &Error{Status: 401, Message: message, Errors: map[string][]string{}, ClearSession: true}
 }

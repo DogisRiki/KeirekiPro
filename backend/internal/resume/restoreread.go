@@ -5,7 +5,7 @@ import "encoding/json"
 // 戻しの本文の読み手
 //
 // readRestoreFile は、戻しの要求の本文を、Go の標準のライブラリ encoding/json の json.Unmarshal で読む。
-// 読み方は encoding/json のとおりで、Java 版の Jackson の読み方を写さない。
+// 読み方は encoding/json のとおりである。
 //
 //   - 鍵は、大文字と小文字を区別せずに構造体の欄と組にする。知らない鍵は読み飛ばし、同じ鍵が2つあればあとの値を使う
 //   - 文字列の欄は *string、真偽の欄は bool で読む。型の違う値は読めない。null と鍵が無いことは、値が無いことにする

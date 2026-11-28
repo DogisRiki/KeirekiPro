@@ -13,8 +13,8 @@ func fixedRandom(b []byte) func([]byte) (int, error) {
 	return r.Read
 }
 
-// TestRandomToken_32BytesBase64URL は、32バイトの乱数を、Java 版の
-// Base64.getUrlEncoder().withoutPadding() と同じ、= の無い base64url の43文字にすることを確かめる。
+// TestRandomToken_32BytesBase64URL は、32バイトの乱数を、
+// = の無い base64url の43文字にすることを確かめる。
 func TestRandomToken_32BytesBase64URL(t *testing.T) {
 	got, err := randomToken(fixedRandom(bytes.Repeat([]byte{0xff}, 32)))
 	if err != nil {
@@ -50,7 +50,7 @@ func TestRandomToken_ReadError(t *testing.T) {
 	}
 }
 
-// TestRandomCode_SixDigitsZeroPadded は、確認のコードを、Java 版の String.format("%06d") と同じく
+// TestRandomCode_SixDigitsZeroPadded は、確認のコードを、
 // 先頭を0で埋めた6桁にすることを確かめる。
 func TestRandomCode_SixDigitsZeroPadded(t *testing.T) {
 	got, err := randomCode(fixedRandom([]byte{0x00, 0x00, 0x00, 0x05}))

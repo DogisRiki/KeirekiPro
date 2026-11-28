@@ -143,8 +143,8 @@ func TestRemoveAuthProvider_LastProviderWithoutPassword(t *testing.T) {
 		{"確認の済んだメールアドレスはあるがパスワードが無い", userRow{Email: someText("a@example.com"), EmailVerifiedAt: oldStamp}},
 		{"パスワードはあるがメールアドレスの確認が済んでいない", userRow{Email: someText("a@example.com"), Password: someText("$2a$10$hash")}},
 		{"パスワードはあるがメールアドレスが無い", userRow{Password: someText("$2a$10$hash")}},
-		// 表の形に、メールアドレスが無ければ確認の日時も無いという決まりは無い。Java 版の User.isEmailVerified は、
-		// メールアドレスが null なら、確認の日時があっても確認済みとしない。
+		// 表の形に、メールアドレスが無ければ確認の日時も無いという決まりは無い。emailVerified は、
+		// メールアドレスが NULL なら、確認の日時があっても確認済みとしない。
 		{"パスワードと確認の日時はあるがメールアドレスが無い", userRow{Password: someText("$2a$10$hash"), EmailVerifiedAt: oldStamp}},
 		{"パスワードはあるがメールアドレスが設定待ちだけ", userRow{Password: someText("$2a$10$hash"), PendingEmail: someText("p@example.com")}},
 		{"メールアドレスもパスワードも無い", userRow{}},
@@ -179,9 +179,9 @@ func TestRemoveAuthProvider_NotLinked(t *testing.T) {
 		{"連携していない提供元", userRow{Email: someText("a@example.com"), Password: someText("$2a$10$hash"), EmailVerifiedAt: oldStamp}, "github"},
 		{"知らない提供元", userRow{Email: someText("a@example.com"), Password: someText("$2a$10$hash"), EmailVerifiedAt: oldStamp}, "twitter"},
 		{"空の名前", userRow{Email: someText("a@example.com"), Password: someText("$2a$10$hash"), EmailVerifiedAt: oldStamp}, ""},
-		// 連携していないときは、最後の1つの連携の文言を足さない(Java 版の if と else if)
+		// 連携していないときは、最後の1つの連携の文言を足さない
 		{"パスワードが無く、連携していない提供元", userRow{}, "github"},
-		// ASCII でない字は小文字にしないので、連携が見つからない。Java 版も、İ を i と結合の点の2文字にし、全角の字は全角の小文字にする
+		// ASCII でない字は小文字にしないので、連携が見つからない
 		{"トルコ語の点の付いた I", userRow{Email: someText("a@example.com"), Password: someText("$2a$10$hash"), EmailVerifiedAt: oldStamp}, "G\u0130THUB"},
 		{"全角の英大文字", userRow{Email: someText("a@example.com"), Password: someText("$2a$10$hash"), EmailVerifiedAt: oldStamp}, "\uff27\uff2f\uff2f\uff27\uff2c\uff25"},
 	}

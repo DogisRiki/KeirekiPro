@@ -1,13 +1,13 @@
 -- 経歴書の操作が読み書きする問い合わせ。
--- Java 版の ResumeMapper.xml と ResumeQueryMapper.xml と、同じ表の同じ列を読み書きする。
+-- 本番で動く Java 版も同じ表の同じ列を読み書きする。
 -- 書くときは、操作ごとに、変わる行だけを書く(design の「読み書き」の節)。書く問い合わせは、呼ぶ側が1つのトランザクションの中で呼ぶ。
 -- 日時と日付は、呼ぶ側が日本の時刻と日本の日付で渡す。
--- 6つの欄の項目の並べ方は、Java 版と同じく指定しない。呼ぶ側が Java 版と同じ規則で並べる。
+-- 6つの欄の項目の並べ方は指定しない。呼ぶ側が並べる。
 -- 項目を書き換えて消す問い合わせは、項目の ID と経歴書の ID を組で指定し、別の経歴書の項目を書き換えない。
 
 -- 経歴書
 
--- 利用者の経歴書を、作成の日時の順に読む。Java 版の selectAllByUserId と同じ並べ方である。
+-- 利用者の経歴書を、作成の日時の順に読む。
 -- name: ListResumesByUserID :many
 SELECT
     id,
@@ -68,7 +68,7 @@ FROM
 WHERE
     user_id = $1;
 
--- 利用者が同じ名前の経歴書を持っているかを読む。Java 版の ResumeNameDuplicationCheckService と同じく、名前が完全に同じものを探す。
+-- 利用者が同じ名前の経歴書を持っているかを読む。名前が完全に同じものを探す。
 -- name: ExistsResumeName :one
 SELECT
     EXISTS (
@@ -371,7 +371,7 @@ WHERE
     id = $1
     AND resume_id = $2;
 
--- Java 版と同じく、技術スタックの行が無ければ何も書かない。
+-- 技術スタックの行が無ければ何も書かない。
 -- name: UpdateProjectTechStacks :exec
 UPDATE
     project_tech_stacks t

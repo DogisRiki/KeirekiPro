@@ -64,7 +64,7 @@ const (
 	// typeBaseline は、Flyway の baseline-on-migrate が書く行の種類である。この行の版以下のファイルは、適用済みとして扱う。
 	typeBaseline = "BASELINE"
 
-	// createHistoryTable は、Flyway(flyway-database-postgresql の PostgreSQLDatabase.getRawCreateScript)が作る表と同じ表を作る。
+	// createHistoryTable は、Flyway が作る表と同じ表を作る。
 	createHistoryTable = `CREATE TABLE "flyway_schema_history" (
     "installed_rank" INT NOT NULL,
     "version" VARCHAR(50),

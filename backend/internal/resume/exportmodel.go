@@ -9,8 +9,7 @@ import (
 // exportTitle は、2つのひな形の見出しである。
 const exportTitle = "職務経歴書"
 
-// exportModel は、Markdown と PDF のひな形が読む値である。Java 版の ResumeExportModelBuilder が作るモデルを写した。
-// 値の名前は、Java 版のモデルの鍵の頭を大文字にしたものである。
+// exportModel は、Markdown と PDF のひな形が読む値である。ひな形は、値を欄の名前で読む。
 type exportModel struct {
 	Title           string
 	AsOfDateLabel   string
@@ -112,7 +111,7 @@ type exportSelfPromotion struct {
 	Content string
 }
 
-// buildExportModel は、経歴書から出力のモデルを作る。Java 版の ResumeExportModelBuilder.build を写した。
+// buildExportModel は、経歴書から出力のモデルを作る。
 func buildExportModel(r Resume) exportModel {
 	m := exportModel{
 		Title:         exportTitle,
@@ -224,7 +223,7 @@ func formatExportPeriodEnd(p Period) string {
 	return formatExportYearMonth(p.EndDate)
 }
 
-// exportProcessLabels は、作業の工程の名前である。並びは、Java 版の formatProcess の順である。
+// exportProcessLabels は、作業の工程の名前である。並びは、要件定義から運用・保守までの、工程の進む順である。
 var exportProcessLabels = [7]string{"要件定義", "基本設計", "詳細設計", "実装・単体テスト", "結合テスト", "総合テスト", "運用・保守"}
 
 // buildExportProcess は、作業の工程を出力のモデルにする。
@@ -279,8 +278,8 @@ func normalizeBulletPrefix(s string) string {
 	return "・" + rest
 }
 
-// normalizeExportList は、技術スタックの名前の並びから、値の無い名前と空白だけの名前を除き、前後の空白を除き、
-// 重なりを除く。Java 版の normalizeList を写した。残らなければ nil を返す。
+// normalizeExportList は、技術スタックの名前の並びから、値の無い名前と空白だけの名前を除き、trimSpaceAndControl で前後を除き、
+// 重なりを除く。残らなければ nil を返す。
 func normalizeExportList(values []*string) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -307,7 +306,7 @@ func anyExportList(lists ...[]string) bool {
 	return false
 }
 
-// buildExportTech は、Markdown が読む技術スタックを作る。Java 版の buildTechModel を写した。
+// buildExportTech は、Markdown が読む技術スタックを作る。
 func buildExportTech(ts TechStack) *exportTech {
 	n := normalizeExportList
 	t := &exportTech{}
@@ -359,7 +358,7 @@ type exportTechInput struct {
 	values []*string
 }
 
-// buildExportTechSections は、PDF が読む技術スタックを作る。Java 版の buildTechSections を写した。
+// buildExportTechSections は、PDF が読む技術スタックを作る。
 // 名前の無い小分類の行と、行の無い大分類を出さない。
 func buildExportTechSections(ts TechStack) []exportTechSection {
 	fe, be, in, to := ts.Frontend, ts.Backend, ts.Infrastructure, ts.Tools
@@ -415,8 +414,8 @@ func buildExportTechSections(ts TechStack) []exportTechSection {
 	for _, g := range groups {
 		var lines []exportTechLine
 		for _, in := range g.inputs {
-			// Java 版の putTechLine と同じく、整えた並びをつないだ値が空白だけなら、行を出さない。
-			// 前後の空白を除くと空になる名前 "\u0001" は、整えた並びに "" として残るためである。
+			// 整えた並びをつないだ値が空白だけなら、行を出さない。
+			// "\u0001" のように、notBlank は通り、trimSpaceAndControl で空になる名前は、整えた並びに "" として残るためである。
 			if v := normalizeExportList(in.values); v != nil {
 				if joined := strings.Join(v, "、"); notBlank(joined) {
 					lines = append(lines, exportTechLine{Label: in.label, Value: joined})

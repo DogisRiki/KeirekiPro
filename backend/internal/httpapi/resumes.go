@@ -15,7 +15,7 @@ import (
 )
 
 // ResumeService は、経歴書の受け口が使う処理である。経路の ID と本文は、受け口が読まずにそのまま渡し、処理が
-// Java 版と同じ順で読んで確かめる。
+// 読んで確かめる。
 type ResumeService interface {
 	ListCertificationNames(ctx context.Context) ([]string, error)
 	ListSnsPlatformNames(ctx context.Context) ([]string, error)
@@ -426,7 +426,7 @@ func (h *resumeHandlers) ExportResumeWithSettings(
 }
 
 // BackupResume は、経歴書をバックアップのファイルに書き出し、200 と、attachment の Content-Disposition と、ファイルで
-// 答える。Java 版の BackupResumeController と同じく、Accept の行を見ない。
+// 答える。Accept の行は見ない。
 func (h *resumeHandlers) BackupResume(
 	ctx context.Context, req gen.BackupResumeRequestObject,
 ) (gen.BackupResumeResponseObject, error) {

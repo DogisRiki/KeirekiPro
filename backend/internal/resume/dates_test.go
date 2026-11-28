@@ -243,7 +243,7 @@ func TestDates(t *testing.T) {
 			// 年が 0000 の年月は、Java 版が読めない値として断り、Go 版が読んで範囲の外として断る(CB-053)
 			`"0000-01"`: true,
 		})
-		// 画面が年月の入力欄から送る Invalid Date は、Java 版と同じく読めない
+		// 画面が年月の入力欄から送る Invalid Date は、読めない値として断る
 		found := false
 		for _, tt := range yearMonthTests {
 			if tt.input == `"Invalid Date"` {

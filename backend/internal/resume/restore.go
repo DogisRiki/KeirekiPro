@@ -192,7 +192,8 @@ func (b *restoreBuilder) resumeName(s *string) string {
 	return name
 }
 
-// fullName は、姓と名を Java 版の FullName の決まりで確かめる。両方が無いか空白だけなら、氏名の無い経歴書にする。
+// fullName は、姓と名を確かめる。両方が無いか空白だけなら、氏名の無い経歴書にする。
+// どちらかがあれば、姓と名のそれぞれが、空白だけでなく、長さが上限以下で、使える文字だけでできていることを確かめる。
 func (b *restoreBuilder) fullName(lastName, firstName *string) (*string, *string) {
 	blank := func(s *string) bool { return s == nil || !notBlank(*s) }
 	if blank(lastName) && blank(firstName) {

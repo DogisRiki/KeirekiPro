@@ -44,14 +44,14 @@ var (
 	_ gen.RestoreResumeResponseObject            = authResponse{}
 )
 
-// localDateTime は、t を Java の LocalDateTime を ISO_LOCAL_DATE_TIME で書いた形で書く。秒は 0 でも書き、秒より細かい
+// localDateTime は、t を、時差を付けない yyyy-MM-ddTHH:mm:ss の形で書く。秒は 0 でも書き、秒より細かい
 // 部分は末尾の 0 を落として書き、0 なら書かない。時間帯は変えず、t の壁時計の時刻を書く。Service が返した丸める前の
 // 値はナノ秒まで、データベースから読んだ値はマイクロ秒までの値を持つので、それぞれの細かさで書かれる。
 func localDateTime(t time.Time) string {
 	return t.Format("2006-01-02T15:04:05.999999999")
 }
 
-// yearMonth は、年月を Java の YearMonth と同じ yyyy-MM で書く。
+// yearMonth は、年月を yyyy-MM で書く。
 func yearMonth(ym resume.YearMonth) string {
 	return fmt.Sprintf("%04d-%02d", ym.Year, int(ym.Month))
 }
@@ -97,8 +97,7 @@ func newResumeListBody(list []resume.Resume) resumeListBody {
 	return resumeListBody{Resumes: items}
 }
 
-// resumeBody は、Java 版の ResumeInfoResponse と同じ項目を同じ順に並べた、経歴書の答えの本文である。Java 版と同じく、
-// 値の無い姓と名の鍵と、項目の無い欄の鍵は書かない。
+// resumeBody は、経歴書の答えの本文である。値の無い姓と名の鍵と、項目の無い欄の鍵は書かない。
 type resumeBody struct {
 	ID             string              `json:"id"`
 	ResumeName     string              `json:"resumeName"`
@@ -138,9 +137,9 @@ type projectBody struct {
 	TechStack   resume.TechStack `json:"techStack"`
 }
 
-// processBody は、プロジェクトの工程の答えである。鍵の順は、Java 版の ResumeInfoResponse の項目の順(maintenance、systemTest)にする。
-// Java 版は、maintenance の鍵に SystemTest の値を、systemTest の鍵に Maintenance の値を入れて答えるので、画面が総合テストと
-// 運用・保守のチェックを入れ替えて出す。Go 版は、鍵ごとにその工程の値を入れて答える(変えた動きの一覧の CB-078)。
+// processBody は、プロジェクトの工程の答えである。鍵の順は、maintenance を systemTest の前にする。
+// 鍵ごとにその工程の値を入れて答える。前の版は、maintenance の鍵に SystemTest の値を、systemTest の鍵に Maintenance の
+// 値を入れて答えていたので、画面が総合テストと運用・保守のチェックを入れ替えて出していた(変えた動きの一覧の CB-078)。
 type processBody struct {
 	Requirements    bool `json:"requirements"`
 	BasicDesign     bool `json:"basicDesign"`

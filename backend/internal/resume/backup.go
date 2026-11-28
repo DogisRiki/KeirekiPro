@@ -11,28 +11,30 @@ import (
 	"github.com/google/uuid"
 )
 
-// backupVersion は、バックアップのファイルの版である。Java 版の ResumeBackupVersion.SUPPORTED_VERSION と同じである。
+// backupVersion は、バックアップのファイルの版である。復元は、この版のファイルだけを読む。
+// 利用者が手元に持っているファイルを読めるように、値は変えない。
 const backupVersion = "1.0"
 
-// contentTypeBackup は、書き出しの結果の Content-Type である。Java 版の MediaType.APPLICATION_JSON_VALUE と同じである。
+// contentTypeBackup は、書き出しの結果の Content-Type である。charset は付けない。
 const contentTypeBackup = "application/json"
 
 // backupFileSuffix は、経歴書の名前から作った名前のあとに付ける、バックアップのファイル名の終わりである。
 const backupFileSuffix = "_backup.json"
 
 // errBackupDate は、経歴書に、年が 1 から 9999 の外の日付か年月があるときの誤りである。
-// Java 版の LocalDate と YearMonth は、この範囲の外の年を4桁の形で書かないので、Go 版は書き出さずに 500 で答える。
+// この範囲の外の年は、YYYY-MM-DD と YYYY-MM の4桁の年の形で書けないので、書き出さずに 500 で答える。
 // 画面の保存の決まりで、この範囲の外の年は入らない。
 var errBackupDate = errors.New("resume: 年が 1 から 9999 の外の日付か年月があるので、バックアップのファイルに書けない")
 
-// bkFile は、バックアップのファイルである。Java 版の BackupResumeResponse の欄の名前と並びを写した。
+// bkFile は、バックアップのファイルである。欄は version、exportedAt、resume の順に書く。
+// 利用者が手元に持っているファイルを復元で読めるように、欄の名前は変えない。
 type bkFile struct {
 	Version    string   `json:"version"`
 	ExportedAt string   `json:"exportedAt"`
 	Resume     bkResume `json:"resume"`
 }
 
-// bkResume は、バックアップのファイルの経歴書である。Java 版の BackupResumeResponse.ResumeDto を写した。
+// bkResume は、バックアップのファイルの経歴書である。
 // 姓と名は、無ければ書かない。6つの欄は、項目が無ければ書かない。
 type bkResume struct {
 	ResumeName     string            `json:"resumeName"`
@@ -167,7 +169,7 @@ type bkSelfPromotion struct {
 	Content string `json:"content"`
 }
 
-// BackupResume は、利用者の経歴書1件を、バックアップのファイルにして返す。写す元は Java 版の BackupResumeUseCase である。
+// BackupResume は、利用者の経歴書1件を、バックアップのファイルにして返す。
 // 経歴書は GetResume で読むので、経歴書の ID が読めないとき、経歴書が無いとき、ほかの利用者の経歴書のときは、
 // どれも無い経歴書の誤りになり、項目は GetResume と同じ順に並ぶ。データベースには書かない。
 func (s *Service) BackupResume(ctx context.Context, userID uuid.UUID, resumeID string) (Export, error) {
@@ -286,7 +288,7 @@ func newBkResume(r Resume) bkResume {
 	return b
 }
 
-// backupYearMonth は、年月を、Java 版の YearMonth と同じく YYYY-MM で書く。
+// backupYearMonth は、年月を YYYY-MM で書く。年は4桁、月は2桁で、足りない桁は 0 で埋める。
 func backupYearMonth(v YearMonth) string {
 	return fmt.Sprintf("%04d-%02d", v.Year, int(v.Month))
 }

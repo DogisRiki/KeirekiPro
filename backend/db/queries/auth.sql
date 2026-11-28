@@ -1,6 +1,6 @@
 -- 認証の操作が読み書きする問い合わせ。
--- Java 版の MyBatis の問い合わせ(UserMapper.xml と UserTokenVersionMapper.xml)と、同じ列を同じ値で書く。
--- 時刻は、user_roles の付与日時だけをデータベースの NOW() で決め、ほかは呼ぶ側が渡す(Java 版と同じ)。
+-- 本番で動く Java 版も同じ表を読み書きするので、同じ列に同じ形の値を書く。
+-- 時刻は、user_roles の付与日時だけをデータベースの NOW() で決め、ほかは呼ぶ側が渡す。
 -- 利用者を読む3つの問い合わせは、外部認証の連携とロールを LEFT JOIN でつなぐため、
 -- 連携の数とロールの数を掛けた数の行を返す。呼ぶ側が、重なった行をまとめる。
 
@@ -52,7 +52,7 @@ FROM users u
     LEFT JOIN roles r ON r.id = ur.role_id
 WHERE u.email = $1;
 
--- 外部認証の連携から利用者を探す。Java 版と同じく、連携は INNER JOIN でつなぐため、
+-- 外部認証の連携から利用者を探す。連携は INNER JOIN でつなぐため、
 -- 返る行の連携は、探した1件だけである。呼ぶ側は、見つけた利用者の id で GetUserRowsByID を呼び直す。
 -- name: GetUserRowsByProvider :many
 SELECT
@@ -79,7 +79,7 @@ FROM users u
 WHERE p.provider_name = sqlc.arg(provider_name)
     AND p.provider_user_id = sqlc.arg(provider_user_id);
 
--- 利用者を作るか書き換える。作成日時は書き換えない(Java 版と同じ)。
+-- 利用者を作るか書き換える。作成日時は書き換えない。
 -- メールアドレスの一意の制約に反したときは、データベースがエラーを返す。
 -- name: UpsertUser :exec
 INSERT INTO users (
@@ -132,7 +132,7 @@ FROM roles
 WHERE name = sqlc.arg(role_name)
 ON CONFLICT (user_id, role_id) DO NOTHING;
 
--- 行が無いとき、呼ぶ側は世代の番号を 0 として扱う(Java 版と同じ)。
+-- 行が無いとき、呼ぶ側は世代の番号を 0 として扱う。
 -- name: GetTokenVersion :one
 SELECT token_version FROM user_token_versions WHERE user_id = $1;
 
@@ -140,7 +140,7 @@ SELECT token_version FROM user_token_versions WHERE user_id = $1;
 INSERT INTO user_token_versions (user_id, token_version, updated_at)
 VALUES ($1, 0, $2);
 
--- 行が無ければ何もしない(Java 版と同じ)。
+-- 行が無ければ何もしない。
 -- name: IncrementTokenVersion :exec
 UPDATE user_token_versions
 SET token_version = token_version + 1,

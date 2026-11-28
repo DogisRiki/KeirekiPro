@@ -53,7 +53,7 @@ func pngBytes(t *testing.T, w, h uint32) []byte {
 	return out.Bytes()
 }
 
-// sampleImage は、testdata/images の見本のファイルを読む。見本は、Java の ImageIO が書いた横 2 画素、縦 2 画素の画像である。
+// sampleImage は、testdata/images の見本のファイルを読む。見本は、横 2 画素、縦 2 画素の画像である。
 func sampleImage(t *testing.T, name string) []byte {
 	t.Helper()
 	b, err := fs.ReadFile(os.DirFS("testdata/images"), name)
@@ -127,14 +127,14 @@ func TestCheckImage_Formats(t *testing.T) {
 	// 途中で切れた JPEG と GIF は、大きさは読めても、中身を最後まで読めない。
 	checkMessages(t, "切れた JPEG", ImageInput{FileName: "a.jpg", ContentType: "image/jpeg", Content: jpg[:len(jpg)/2]}, []string{MessageImageInvalid})
 	checkMessages(t, "切れた GIF", ImageInput{FileName: "a.gif", ContentType: "image/gif", Content: gf[:len(gf)-5]}, []string{MessageImageInvalid})
-	// 形式と拡張子と中身の組み合わせは確かめない。Java 版も確かめない。
+	// 形式と拡張子と中身の組み合わせは確かめない。
 	checkMessages(t, "PNG の中身に gif の名前", ImageInput{FileName: "a.gif", ContentType: "image/gif", Content: pngBytes(t, 1, 1)}, nil)
 
-	// Java 版が読める BMP を、Go 版は読まない。置き換えの spec の変えた動きの一覧のとおりである。
+	// 読む形式は PNG と JPEG と GIF だけなので、BMP の画像は中身の誤りにする。
 	bmp := append([]byte("BM"), make([]byte, 64)...)
 	checkMessages(t, "BMP", ImageInput{FileName: "a.png", ContentType: "image/png", Content: bmp}, []string{MessageImageInvalid})
 
-	// 中身が空の画像は、Java 版の isEmpty と同じく、検査しない。
+	// 中身が空の画像は、画像が送られなかったものとして扱い、検査しない。
 	checkMessages(t, "空の中身", ImageInput{FileName: "a.txt", ContentType: "text/plain"}, nil)
 }
 
@@ -195,13 +195,13 @@ func TestCheckImage_NonASCIIExtension(t *testing.T) {
 	t.Parallel()
 
 	content := pngBytes(t, 1, 1)
-	// Java 版の toLowerCase は、どの字も ASCII の j p e g n i f にしない。ASCII でない字を含む拡張子は、どちらの版でも許可しない。
+	// ASCII でない字は小文字にしないので、ASCII でない字を含む拡張子は許可しない。
 	for _, name := range []string{
 		"a.ｐｎｇ",                            // 全角の字
 		"a.ＧＩＦ",                            // 全角の大文字
-		"a.G\u0130F",                       // トルコ語の点のある大文字の I。Java 版の toLowerCase は i と結合する点の2字にする
+		"a.G\u0130F",                       // トルコ語の点のある大文字の I。Unicode の決まりで小文字にすると、i と結合する点の2字になる
 		"a.JPE\u0301G",                     // E のあとに結合するアクセント
-		"a.\u212aPG",                       // ケルビンの記号。Java 版の toLowerCase は k にするが、k を含む拡張子は無い
+		"a.\u212aPG",                       // ケルビンの記号。Unicode の決まりで小文字にすると k になるが、k を含む拡張子は無い
 		"a.p\u00f1g",                       // ASCII でない小文字
 		"a.png\u200b",                      // 幅の無い空白
 		"a.\U0001d429\U0001d427\U0001d420", // 数学用の太字

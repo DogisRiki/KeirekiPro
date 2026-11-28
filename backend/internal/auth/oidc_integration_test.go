@@ -35,12 +35,11 @@ const (
 	// rfc7636Verifier と rfc7636Challenge は、RFC 7636 の付録 B の例の code_verifier と、その S256 の code_challenge である。
 	rfc7636Verifier  = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 	rfc7636Challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
-	// testCallbackURI は、Java 版の開発環境の認証の受け口が作る戻り先の URL である。
+	// testCallbackURI は、開発環境の認証の受け口の戻り先の URL である。
 	testCallbackURI = "http://localhost:8080/api/auth/oidc/callback"
 )
 
-// testOIDCConfig は、Java 版の application.yaml と同じログインの開始の接続先と scope に、テストのクライアントの ID を
-// 足した設定である。
+// testOIDCConfig は、Google と GitHub のログインの開始の接続先と scope に、テストのクライアントの ID を足した設定である。
 func testOIDCConfig() config.OIDC {
 	return config.OIDC{
 		Google: config.Provider{
@@ -66,8 +65,8 @@ func newOIDCService(t *testing.T, random func([]byte) (int, error)) (*Service, r
 }
 
 // oidcStartRandom は、1つ目の32バイトに RFC 7636 の例の code_verifier のバイトを、2つ目の32バイトにテストごとに違う
-// バイトを返す乱数の関数と、2つ目の32バイトから作られる state を返す。Java 版の StartOidcAuthorizationUseCase は、
-// code_verifier を先に、state をあとに作る。
+// バイトを返す乱数の関数と、2つ目の32バイトから作られる state を返す。StartOIDC は、code_verifier を先に、state を
+// あとに作る。
 func oidcStartRandom() (func([]byte) (int, error), string) {
 	a, b := uuid.New(), uuid.New()
 	stateBytes := append(a[:], b[:]...)
@@ -111,8 +110,7 @@ func TestStartOIDC_URL(t *testing.T) {
 	}
 }
 
-// TestStartOIDC_StoresStateFor10Minutes は、Java 版の RedisOidcAuthorizationSessionStore と同じく、
-// oidc:state:<state> に state を、oidc:provider:<state> に受けたままの provider を、oidc:code_verifier:<state> に
+// TestStartOIDC_StoresStateFor10Minutes は、oidc:state:<state> に state を、oidc:provider:<state> に受けたままの provider を、oidc:code_verifier:<state> に
 // code_verifier を、どれも JSON の文字列で10分置くことを確かめる(要件3.7、要件4.2)。
 func TestStartOIDC_StoresStateFor10Minutes(t *testing.T) {
 	for _, provider := range []string{"google", "github", "GitHub"} {
@@ -134,8 +132,8 @@ func TestStartOIDC_StoresStateFor10Minutes(t *testing.T) {
 	}
 }
 
-// TestStartOIDC_UnknownProvider400 は、Google と GitHub のほかの provider を、Java 版のように記録を置いてから 500 で
-// 答えるのではなく、記録を置かずに 400 の「入力エラーがあります。」で断ることを確かめる(要件5.5)。
+// TestStartOIDC_UnknownProvider400 は、Google と GitHub のほかの provider を、記録を置かずに 400 の
+// 「入力エラーがあります。」で断ることを確かめる(要件5.5)。
 func TestStartOIDC_UnknownProvider400(t *testing.T) {
 	for _, provider := range []string{"twitter", "", "googlee", " google", "git hub"} {
 		t.Run("provider="+provider, func(t *testing.T) {
@@ -196,9 +194,9 @@ const (
 	oidcGrant = "fake-grant-0123456789"
 	// oidcCode は、Google か GitHub が戻り先に付けるコードの値である。
 	oidcCode = "fake-code-0123456789"
-	// githubEmailsURL は、Java 版の GithubOidcProvider がメールアドレスの一覧を読む URL である。
+	// githubEmailsURL は、GitHub の利用者のメールアドレスの一覧を読む URL である。
 	githubEmailsURL = "https://api.github.com/user/emails"
-	// oidcName は、テストの利用者の名前である。Java 版の FreeMarker は、HTML の特別な文字をそのまま差し込む。
+	// oidcName は、テストの利用者の名前である。登録の完了のメールは、名前の HTML の特別な文字をそのまま差し込む。
 	oidcName = "山田<&>太郎"
 )
 
@@ -343,7 +341,7 @@ func newOIDCCallbackService(t *testing.T, random func([]byte) (int, error)) (*Se
 }
 
 // oidcLoginRandom は、1つ目の16バイトを連携の行の ID に、2つ目の16バイトを利用者の ID にする乱数の関数と、
-// その2つの ID を返す。Java 版の OidcLoginUseCase は、連携の ID を先に、利用者の ID をあとに作る。
+// その2つの ID を返す。HandleOIDCCallback は、連携の ID を先に、利用者の ID をあとに作る。
 // 続く32バイトは、ログインを続けるための値に使われる。
 func oidcLoginRandom() (func([]byte) (int, error), uuid.UUID, uuid.UUID) {
 	pid, uid, a, b := uuid.New(), uuid.New(), uuid.New(), uuid.New()
@@ -386,8 +384,8 @@ func strPtr(s string) *string {
 	return &s
 }
 
-// loginFailedURL と userInfoFailedURL と unverifiedURL は、失敗したときに移る先である。文言は Java の URLEncoder.encode で
-// エスケープする。2つの文言は * と ~ を含まないので、url.QueryEscape と同じ結果になる。
+// loginFailedURL と userInfoFailedURL と unverifiedURL は、失敗したときに移る先である。文言は url.QueryEscape で
+// エスケープする。
 func loginFailedURL(t *testing.T) string {
 	return javaDevApp(t).FrontendBaseURL + "/login?error=" + url.QueryEscape(MessageOIDCFailed)
 }
@@ -437,7 +435,7 @@ func wantLoggedIn(t *testing.T, s *Service, got OIDCCallbackResult, id uuid.UUID
 	wantSession(t, s, got.Session, id, roles, version)
 }
 
-// wantGrantRequest は、道 path が、Java 版の OidcClient と同じコードの交換の要求を1回受けたことを確かめる。
+// wantGrantRequest は、道 path が、コードの交換の要求を1回受けたことを確かめる。
 func wantGrantRequest(t *testing.T, f *fakeOIDC, path, clientID, clientValue string) {
 	t.Helper()
 	got := f.received(path)
@@ -468,7 +466,7 @@ func wantGrantRequest(t *testing.T, f *fakeOIDC, path, clientID, clientValue str
 }
 
 // wantUserInfoRequest は、道 path が、アクセストークンを付けた GET の要求を1回受けたことを確かめる。
-// github が真なら、Java 版の GithubOidcProvider の configureHeaders が足す2つのヘッダも確かめる。
+// github が真なら、GitHub の API の種類と版を指す2つのヘッダも確かめる。
 func wantUserInfoRequest(t *testing.T, f *fakeOIDC, path string, github bool) {
 	t.Helper()
 	got := f.received(path)
@@ -515,7 +513,7 @@ func googleUserInfo(sub, email string) string {
 	return `{"sub":"` + sub + `","email":"` + email + `","email_verified":true,"name":"` + oidcName + `","picture":"https://example.com/a.png"}`
 }
 
-// githubUser は、GitHub の利用者の情報の応答の本文である。email は、Java 版と同じく使わない。
+// githubUser は、GitHub の利用者の情報の応答の本文である。ログインは、この本文の email を使わない。
 func githubUser(id string) string {
 	return `{"id":` + id + `,"login":"` + oidcName + `","email":"public-` + id + `@example.com","name":"other"}`
 }
@@ -527,7 +525,7 @@ func githubEmails(email string) string {
 }
 
 // TestHandleOIDCCallback_NewUser は、Google か GitHub の利用者の ID でつないだアカウントも、同じメールアドレスの
-// アカウントも無いとき、Java 版の OidcLoginUseCase と同じく、新しいアカウントを作ってログインを終え、画面の /resume/list に
+// アカウントも無いとき、新しいアカウントを作ってログインを終え、画面の /resume/list に
 // 移すことを確かめる(要件1.3)。連携の行の ID を先に、利用者の ID をあとに作り、確認済みのメールアドレスと役割 USER と、
 // 世代の番号 0 の行を足し、メールアドレスがあれば登録の完了のメールを送る。state の3つの記録は消す。
 func TestHandleOIDCCallback_NewUser(t *testing.T) {
@@ -612,7 +610,7 @@ func TestHandleOIDCCallback_NewUser(t *testing.T) {
 		}
 	})
 	failures := []struct{ name, userInfo string }{
-		// Java 版の FreeMarker は、null の名前を差し込めずに例外にし、トランザクションを取り消す。
+		// 登録の完了のメールの文面は名前を差し込むので、名前が無ければ誤りにし、アカウントの作成も取り消す。
 		{"名前の無い利用者には登録の完了のメールを作れない", `{"sub":"S","email":"E","email_verified":true}`},
 		{"null の名前の利用者には登録の完了のメールを作れない", `{"sub":"S","email":"E","email_verified":true,"name":null}`},
 		{"Google の利用者の ID が無い", `{"email":"E","email_verified":true,"name":"n"}`},
@@ -641,7 +639,7 @@ func TestHandleOIDCCallback_NewUser(t *testing.T) {
 	}
 }
 
-// TestHandleOIDCCallback_LinkExisting は、Java 版の OidcLoginUseCase と同じく、Google か GitHub の利用者の ID でつないだ
+// TestHandleOIDCCallback_LinkExisting は、Google か GitHub の利用者の ID でつないだ
 // アカウントがあればそのアカウントで、無ければ確認済みの同じメールアドレスのアカウントにつないでログインを終えることを
 // 確かめる(要件1.3)。
 func TestHandleOIDCCallback_LinkExisting(t *testing.T) {
@@ -779,7 +777,7 @@ func TestHandleOIDCCallback_LinkExisting(t *testing.T) {
 }
 
 // TestHandleOIDCCallback_UnverifiedEmail は、Google か GitHub の利用者の ID でつないだアカウントが無く、同じメールアドレスの
-// アカウントの確認が済んでいないとき、Java 版と同じく、つながずに画面の /login?error=unverified_email に移すことを確かめる
+// アカウントの確認が済んでいないとき、つながずに画面の /login?error=unverified_email に移すことを確かめる
 // (要件1.3)。
 func TestHandleOIDCCallback_UnverifiedEmail(t *testing.T) {
 	for _, provider := range []string{"google", "github"} {
@@ -811,8 +809,8 @@ func TestHandleOIDCCallback_UnverifiedEmail(t *testing.T) {
 }
 
 // TestHandleOIDCCallback_Denied は、Google か GitHub がログインを断ったとき、コードを交換できないとき、利用者の情報を
-// 読めないときに、Java 版の OidcCallbackController と同じ文言で画面の /login に移し、state の3つの記録を消すことを
-// 確かめる(要件1.3)。利用者の情報を読めないときだけ、文言を「ユーザー情報の取得に失敗しました。…」にする。
+// 読めないときに、「認証に失敗しました。…」の文言で画面の /login に移し、state の3つの記録を消すことを確かめる
+// (要件1.3)。利用者の情報を読めないときだけ、文言を「ユーザー情報の取得に失敗しました。…」にする。
 func TestHandleOIDCCallback_Denied(t *testing.T) {
 	t.Run("error の項目があれば交換しない", func(t *testing.T) {
 		for _, errParam := range []string{"access_denied", ""} {
@@ -1075,7 +1073,7 @@ func TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly(t *testing.T) {
 }
 
 // TestHandleOIDCCallback_MissingState は、code か state が無いとき、state の記録が無いとき、記録の値が JSON の文字列で
-// ないとき、Redis を読めないときに、Java 版の HandleOidcCallbackUseCase と同じく、コードを交換せずに失敗にし、state が
+// ないとき、Redis を読めないときに、コードを交換せずに失敗にし、state が
 // あれば3つの記録を消すことを確かめる(要件3.7)。
 func TestHandleOIDCCallback_MissingState(t *testing.T) {
 	type setup func(t *testing.T, s *Service, client redis.UniversalClient) (code, state *string)

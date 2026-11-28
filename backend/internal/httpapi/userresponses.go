@@ -18,8 +18,8 @@ var (
 	_ gen.RemoveAuthProviderResponseObject           = authResponse{}
 )
 
-// userInfoBody は、Java 版の UserInfoResponse と同じ項目を同じ順に並べた、利用者の情報の答えの本文である。
-// Java 版と同じく、値の無い項目は省かずに null で書き、連携と役割が無いときは空の並びで書く。
+// userInfoBody は、利用者の情報の答えの本文である。
+// 値の無い項目は省かずに null で書き、連携と役割が無いときは空の並びで書く。
 type userInfoBody struct {
 	ID                   string   `json:"id"`
 	Email                *string  `json:"email"`

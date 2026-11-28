@@ -1,4 +1,4 @@
-// Package auth は、認証の13の操作の処理を、Java 版の usecase/auth のユースケースと同じ順で行う。
+// Package auth は、認証の13の操作の処理を行う。
 // このパッケージは HTTP の要求と応答を扱わない。HTTP の受け口は internal/httpapi が受け持つ。
 package auth
 
@@ -49,7 +49,7 @@ type Deps struct {
 }
 
 // Service は、認証の13の操作の処理の入口である。要求をまたぐ状態をメモリに持たず、
-// すべて Redis とデータベースに置く。そのため、Java 版と Go 版が同じ Redis とデータベースを使えば、
+// すべて Redis とデータベースに置く。そのため、入れ替えの途中で古い版と新しい版が同じ Redis とデータベースを使っても、
 // 利用者は版をまたいで手順を続けられる。
 type Service struct {
 	deps Deps

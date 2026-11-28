@@ -218,7 +218,7 @@ func redisKeys(t *testing.T, env deleteEnv, keys ...string) int64 {
 }
 
 // sessionKeys は、ログインを続けるための値 sessions のハッシュの名前と、利用者 id の集合の名前を返す。
-// 名前の形は、Java 版の RedisRefreshTokenStore と同じである。期待の値は、処理の側の定数に頼らずに組み立てる。
+// 名前の形は、本番で動く Java 版も同じ形で読み書きする。期待の値は、処理の側の定数に頼らずに組み立てる。
 func sessionKeys(id uuid.UUID, sessions ...auth.SessionTokens) []string {
 	keys := []string{"user-refresh-tokens:" + id.String()}
 	for _, s := range sessions {
@@ -448,7 +448,7 @@ func TestDeleteUser_MailOnlyWhenVerified(t *testing.T) {
 }
 
 // TestDeleteUser_MailFailureRollsBack は、退会の完了のメールを送れないときと作れないときに、誤りを返し、
-// 11の表の行と世代の番号の行を戻すことを確かめる。画像とログインを続けるための値は、Java 版と同じく消えたまま残る。
+// 11の表の行と世代の番号の行を戻すことを確かめる。画像とログインを続けるための値は、戻せないので消えたまま残る。
 func TestDeleteUser_MailFailureRollsBack(t *testing.T) {
 	sesErr := errors.New("SES が止まっている")
 	tests := []struct {
@@ -499,7 +499,7 @@ func TestDeleteUser_MailFailureRollsBack(t *testing.T) {
 }
 
 // TestDeleteUser_ImageDeleteFails は、画像を消せないときに、誤りを返し、行を戻し、ログインを続けるための値を消さず、
-// メールを送らないことを確かめる。Java 版は、画像を消してから、ログインの状態を使えなくする。
+// メールを送らないことを確かめる。DeleteUser は、画像を消してから、ログインの状態を使えなくする。
 func TestDeleteUser_ImageDeleteFails(t *testing.T) {
 	deleteErr := errors.New("S3 が止まっている")
 	fake := &fakeS3{err: deleteErr}

@@ -17,8 +17,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// このファイルは、Java 版の JwtEmailVerificationTokenCodec と RedisEmailVerificationCurrentTokenStore と
-// RedisEmailVerificationSendLimiter と EmailVerificationMailer を写す。
+// このファイルは、確認のリンクの値の作り方と読み方、今のリンクの記録、送り直せる間隔の制限、確認のメールの送り方を扱う。
+// 値の形と Redis のキーと値の形は、前に送ったリンクと前に置いた記録を読めるように変えない。
 //
 // 確認のリンクの値は、HS256 の JWT で、項目は aud、jti、sub、purpose、email、lexp(リンクの期限の秒)である。
 // exp を持たないので、値を読むときは期限を確かめない。期限は、値を読んだ側が lexp で確かめる。
@@ -31,11 +31,11 @@ const (
 	emailVerificationKeyDerivationLabel = "keirekipro-email-verification-v1"
 	emailVerificationCurrentKeyPrefix   = "email-verification:current:"
 	emailVerificationRateKeyPrefix      = "email-verification:rate:"
-	// emailVerificationSendInterval は、同じメールアドレスへ確認のメールを送り直せる間隔である(Java 版の INTERVAL)。
+	// emailVerificationSendInterval は、同じメールアドレスへ確認のメールを送り直せる間隔である。
 	emailVerificationSendInterval = 60 * time.Second
 )
 
-// emailVerificationPurpose は、確認のリンクの目的である。名前は Java 版の EmailVerificationPurpose と同じにする。
+// emailVerificationPurpose は、確認のリンクの目的である。名前は、リンクの値の purpose に書くので変えない。
 type emailVerificationPurpose string
 
 const (
@@ -57,7 +57,7 @@ func (p emailVerificationPurpose) linkValidity() (time.Duration, bool) {
 	}
 }
 
-// emailVerificationClaims は、確認のリンクの値の項目である(Java 版の EmailVerificationClaims)。
+// emailVerificationClaims は、確認のリンクの値の項目である。
 type emailVerificationClaims struct {
 	JTI           string
 	SubjectID     uuid.UUID
@@ -78,7 +78,7 @@ type emailVerificationReadClaims struct {
 	jwt.RegisteredClaims
 }
 
-// emailVerificationKey は、確認のリンクの署名の鍵を、Java 版と同じく、HMAC-SHA256(secret, ラベル)で導く。
+// emailVerificationKey は、確認のリンクの署名の鍵を、HMAC-SHA256(secret, ラベル)で導く。
 // ログインの状態の値と鍵を分け、一方の値を他方として受け付けないようにするためである。
 func emailVerificationKey(secret string) []byte {
 	mac := hmac.New(sha256.New, []byte(secret))
@@ -138,40 +138,39 @@ func (s *Service) readEmailVerificationToken(token string) (emailVerificationCla
 	}, true
 }
 
-// putCurrentEmailVerification は、subjectID の今のリンクの jti を、ttl のあいだ置く(Java 版の put)。
+// putCurrentEmailVerification は、subjectID の今のリンクの jti を、ttl のあいだ置く。
 func (s *Service) putCurrentEmailVerification(ctx context.Context, subjectID uuid.UUID, jti string, ttl time.Duration) error {
 	return s.setJSON(ctx, emailVerificationCurrentKeyPrefix+subjectID.String(), jti, ttl)
 }
 
-// findCurrentEmailVerification は、subjectID の今のリンクの jti を返す。無いときは偽を返す(Java 版の find)。
+// findCurrentEmailVerification は、subjectID の今のリンクの jti を返す。無いときは偽を返す。
 func (s *Service) findCurrentEmailVerification(ctx context.Context, subjectID uuid.UUID) (string, bool, error) {
 	return s.getText(ctx, emailVerificationCurrentKeyPrefix+subjectID.String())
 }
 
-// consumeCurrentEmailVerification は、subjectID の今のリンクの jti が jti と同じときだけ記録を消し、消せたら真を返す
-// (Java 版の consume)。
+// consumeCurrentEmailVerification は、subjectID の今のリンクの jti が jti と同じときだけ記録を消し、消せたら真を返す。
 func (s *Service) consumeCurrentEmailVerification(ctx context.Context, subjectID uuid.UUID, jti string) (bool, error) {
 	return s.consumeTextIfEqual(ctx, emailVerificationCurrentKeyPrefix+subjectID.String(), jti)
 }
 
-// clearCurrentEmailVerification は、subjectID の今のリンクの記録を消す(Java 版の clear)。
+// clearCurrentEmailVerification は、subjectID の今のリンクの記録を消す。
 func (s *Service) clearCurrentEmailVerification(ctx context.Context, subjectID uuid.UUID) error {
 	return s.deleteKey(ctx, emailVerificationCurrentKeyPrefix+subjectID.String())
 }
 
 // tryAcquireEmailVerificationSend は、email へ確認のメールを送ってよいかを、送り直せる間隔の記録を置けるかで決める。
-// 置けたら真を返す(Java 版の tryAcquire)。
+// 置けたら真を返す。
 func (s *Service) tryAcquireEmailVerificationSend(ctx context.Context, email string) (bool, error) {
 	return s.setJSONNX(ctx, emailVerificationRateKeyPrefix+email, "1", emailVerificationSendInterval)
 }
 
-// releaseEmailVerificationSend は、email の送り直せる間隔の記録を消す(Java 版の release)。
+// releaseEmailVerificationSend は、email の送り直せる間隔の記録を消す。
 func (s *Service) releaseEmailVerificationSend(ctx context.Context, email string) error {
 	return s.deleteKey(ctx, emailVerificationRateKeyPrefix+email)
 }
 
-// sendEmailVerification は、Java 版の EmailVerificationMailer.send と同じ順で、email へ確認のメールを送る。
-// 送り直せる間隔の中で送れないときは、何も置かずに偽を返す(Java 版の RATE_LIMITED)。送ったときは真を返す。
+// sendEmailVerification は、送り直せる間隔の記録を置き、リンクの値を作り、今のリンクの記録を置いてから、
+// email へ確認のメールを送る。送り直せる間隔の中で送れないときは、何も置かずに偽を返す。送ったときは真を返す。
 // メールを送れないときは、届かなかったメールのために送り直しを待たせないよう、送り直せる間隔の記録と
 // 今のリンクの記録を消してから、誤りを返す。
 func (s *Service) sendEmailVerification(ctx context.Context, email string, subjectID uuid.UUID, purpose emailVerificationPurpose) (bool, error) {
@@ -215,8 +214,7 @@ func (s *Service) sendEmailVerification(ctx context.Context, email string, subje
 	return true, nil
 }
 
-// linkLifetimeText は、リンクの有効な時間を、Java 版の formatLifetime と同じく、分の端数が無ければ「24時間」のように
-// 時間で、あれば「10分」のように分で書く。
+// linkLifetimeText は、リンクの有効な時間を、分の端数が無ければ「24時間」のように時間で、あれば「10分」のように分で書く。
 func linkLifetimeText(d time.Duration) string {
 	minutes := int64(d / time.Minute)
 	if minutes%60 == 0 {
@@ -225,7 +223,7 @@ func linkLifetimeText(d time.Duration) string {
 	return strconv.FormatInt(minutes, 10) + "分"
 }
 
-// emailVerificationResult は、確認のリンクを使った結果の名前である。名前は Java 版の EmailVerificationResult と同じにする。
+// emailVerificationResult は、確認のリンクを使った結果の名前である。名前は、応答の result に書いて画面が読むので変えない。
 type emailVerificationResult string
 
 const (
@@ -235,12 +233,11 @@ const (
 	resultInvalid          emailVerificationResult = "INVALID"
 	resultRegistrationGone emailVerificationResult = "REGISTRATION_GONE"
 	resultEmailTaken       emailVerificationResult = "EMAIL_TAKEN"
-	// linkUsable は、Java 版の LinkState.USABLE にあたる分類である。結果の名前ではないので、応答に書かない。
+	// linkUsable は、リンクを使えることを表す分類である。結果の名前ではないので、応答に書かない。
 	linkUsable emailVerificationResult = "USABLE"
 )
 
-// classifyEmailVerificationLink は、Java 版の EmailVerificationLinkClassifier.classify と同じ順と条件で、
-// 確認のリンクを分類する。使えるリンクなら linkUsable を、使えなければ結果の名前を返す。
+// classifyEmailVerificationLink は、次の順と条件で、確認のリンクを分類する。使えるリンクなら linkUsable を、使えなければ結果の名前を返す。
 //
 //  1. 利用者が居て、メールアドレスの確認が済み、メールアドレスがリンクと同じなら ALREADY_VERIFIED
 //  2. 期限の前で、今のリンクの記録の値の ID がリンクと同じなら linkUsable
@@ -283,7 +280,7 @@ func (s *Service) classifyEmailVerificationLink(ctx context.Context, c emailVeri
 }
 
 // isLiveEmailVerificationLink は、リンクが期限の前で、今のリンクの記録の値の ID と同じかを返す。
-// Java 版と同じく、今の時刻が期限ちょうどなら期限の後とする。
+// 今の時刻が期限ちょうどなら、期限の後とする。
 func (s *Service) isLiveEmailVerificationLink(ctx context.Context, c emailVerificationClaims) (bool, error) {
 	if !s.deps.Now().Before(c.LinkExpiresAt) {
 		return false, nil
@@ -295,9 +292,8 @@ func (s *Service) isLiveEmailVerificationLink(ctx context.Context, c emailVerifi
 	return found && jti == c.JTI, nil
 }
 
-// completeEmailVerification は、今のリンクの記録を消費したあとの書き換えを、目的ごとに行う。Java 版の
-// VerifyEmailUseCase.complete のうち、目的が PASSWORD_RESET のとき以外を写す。PASSWORD_RESET のリンクは、
-// 再設定の値を作る呼び出し元が扱うので、この関数は書き換えずに誤りを返す。
+// completeEmailVerification は、今のリンクの記録を消費したあとの書き換えを、目的ごとに行う。
+// 目的が PASSWORD_RESET のリンクは、再設定の値を作る呼び出し元が扱うので、この関数は書き換えずに誤りを返す。
 func (s *Service) completeEmailVerification(ctx context.Context, c emailVerificationClaims) (emailVerificationResult, error) {
 	switch c.Purpose {
 	case purposeRegistration:
@@ -321,8 +317,7 @@ func (s *Service) completeEmailVerification(ctx context.Context, c emailVerifica
 	}
 }
 
-// completeRegistration は、Java 版の VerifyEmailUseCase.completeRegistration と同じく、登録の途中の記録から
-// 利用者を作る。一意の制約などに当たれば、トランザクションの外で利用者を読み直し、確認済みで同じメールアドレスなら
+// completeRegistration は、登録の途中の記録から利用者を作る。一意の制約などに当たれば、トランザクションの外で利用者を読み直し、確認済みで同じメールアドレスなら
 // ALREADY_VERIFIED を、そうでなければ EMAIL_TAKEN を返す。この2つのときは、登録の途中の記録を消さない。
 func (s *Service) completeRegistration(ctx context.Context, c emailVerificationClaims) (emailVerificationResult, error) {
 	r, found, err := s.findPendingRegistration(ctx, c.SubjectID)
@@ -354,9 +349,8 @@ func (s *Service) completeRegistration(ctx context.Context, c emailVerificationC
 	return resultVerified, nil
 }
 
-// createVerifiedUser は、Java 版の EmailVerificationCompletion.completeRegistration と同じく、
-// 確認済みのメールアドレスと役割 USER を持つ利用者を保存し、世代の番号の行を 0 で足し、登録の完了のメールを送る。
-// Java 版は、メールを送る処理をトランザクションの中で同期して動かすので、送れなければ足した行をすべて取り消す。
+// createVerifiedUser は、確認済みのメールアドレスと役割 USER を持つ利用者を保存し、世代の番号の行を 0 で足し、
+// 登録の完了のメールを送る。メールはトランザクションの中で送るので、送れなければ足した行をすべて取り消す。
 func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, r pendingRegistration) error {
 	now := s.dbNow()
 	id := pgtype.UUID{Bytes: r.ID, Valid: true}
@@ -381,8 +375,8 @@ func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, r 
 	return s.sendMail(ctx, r.Email, userRegisteredMail(s.deps.App, r.Username))
 }
 
-// verifyAccountEmail は、Java 版の EmailVerificationCompletion.verifyAccountEmail と同じく、利用者のメールアドレスが
-// リンクと同じなら、確認した日時と更新日時を今の時刻にして保存する。確認済みなら、日時を変えずに同じ値を保存する。
+// verifyAccountEmail は、利用者のメールアドレスがリンクと同じなら、確認した日時と更新日時を今の時刻にして保存する。
+// 確認済みなら、日時を変えずに同じ値を保存する。メールアドレスがリンクと違えば、確認のリンクが無効な 400 の誤りを返す。
 func (s *Service) verifyAccountEmail(ctx context.Context, id uuid.UUID, email string) error {
 	return s.inTransaction(ctx, func(q *sqlcgen.Queries) error {
 		u, err := loadStoredUser(ctx, q, id)
@@ -401,8 +395,9 @@ func (s *Service) verifyAccountEmail(ctx context.Context, id uuid.UUID, email st
 	})
 }
 
-// promotePendingEmail は、Java 版の EmailVerificationCompletion.promotePendingEmail と User.promotePendingEmail と
-// 同じく、設定待ちのメールアドレスがリンクと同じなら、それをメールアドレスに移して確認済みにし、設定待ちを空にして保存する。
+// promotePendingEmail は、設定待ちのメールアドレスがリンクと同じなら、それをメールアドレスに移して確認済みにし、
+// 設定待ちを空にして保存する。設定待ちがリンクと違えば、確認のリンクが無効な 400 の誤りを返す。
+// 利用者がすでにメールアドレスを持っていれば、MessagePendingEmailMissing の 400 の誤りを返す。
 func (s *Service) promotePendingEmail(ctx context.Context, id uuid.UUID, email string) error {
 	return s.inTransaction(ctx, func(q *sqlcgen.Queries) error {
 		u, err := loadStoredUser(ctx, q, id)
@@ -429,15 +424,15 @@ func nullableText(v string) pgtype.Text {
 	return pgtype.Text{String: v, Valid: v != ""}
 }
 
-// StoredUser は、Java 版の UserRepository.save が書く、利用者1人の行である。
+// StoredUser は、saveUser が書き、loadStoredUser が読む、利用者1人の行と連携の行と役割の行である。
 type StoredUser struct {
 	Row       sqlcgen.UpsertUserParams
 	Providers []sqlcgen.InsertUserAuthProviderParams
 	Roles     []string
 }
 
-// loadStoredUser は、トランザクションの中で利用者 id の行を読む。Java 版の UserRepository.findById と同じく、
-// User.reconstruct の確かめに反すれば 400 の誤りを返す。居なければ、確認のリンクが無効な 400 の誤りを返す。
+// loadStoredUser は、トランザクションの中で利用者 id の行を読む。accountFromRows と同じく、
+// 2段階認証と管理者の決まりに反する利用者なら 400 の誤りを返す。居なければ、確認のリンクが無効な 400 の誤りを返す。
 func loadStoredUser(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID) (StoredUser, error) {
 	return loadStoredUserOr(ctx, q, id, errBusiness(MessageInvalidVerificationLink))
 }
@@ -493,7 +488,7 @@ func loadStoredUserOr(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, not
 	return u, nil
 }
 
-// saveUser は、Java 版の MyBatisUserRepository.save と同じ順で、利用者の行を書き、連携の行と役割の行を消して足し直す。
+// saveUser は、利用者の行を書き、連携の行を消して足し直し、役割の行を消して足し直す。
 func saveUser(ctx context.Context, q *sqlcgen.Queries, u StoredUser) error {
 	if err := q.UpsertUser(ctx, u.Row); err != nil {
 		return fmt.Errorf("auth: 利用者の行を書けない: %w", err)
@@ -533,13 +528,12 @@ func (s *Service) inTransaction(ctx context.Context, fn func(q *sqlcgen.Queries)
 	return nil
 }
 
-// integrityViolationClasses は、Spring の SQLStateSQLExceptionTranslator が DataIntegrityViolationException に訳す
-// SQLSTATE の分類(先頭の2文字)である。
+// integrityViolationClasses は、データの整合の誤りとみなす SQLSTATE の分類である。分類は、SQLSTATE の先頭の2文字である。
 var integrityViolationClasses = map[string]bool{"01": true, "02": true, "22": true, "23": true, "27": true, "44": true}
 
-// isIntegrityViolation は、err が、Java 版の Spring が DataIntegrityViolationException(DuplicateKeyException を含む)に
-// 訳す PostgreSQL の誤りかを返す。Spring は、sql-error-codes.xml の PostgreSQL の duplicateKeyCodes(21000 と 23505)と
-// dataIntegrityViolationCodes(23000、23502、23503、23514)を先に照らし、当たらなければ SQLSTATE の分類で訳す。
+// isIntegrityViolation は、err が、データの整合の誤りにあたる PostgreSQL の誤りかを返す。SQLSTATE が 21000 のときと、
+// SQLSTATE の分類が integrityViolationClasses に当たるときに真を返す。一意の制約の違反の 23505 と、
+// そのほかの制約の違反の 23000、23502、23503、23514 は、分類 23 に当たる。
 func isIntegrityViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) {

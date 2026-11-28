@@ -32,7 +32,7 @@ type Clients struct {
 }
 
 // devCredential は、dev と test で AWS の代わりにつなぐときの認証の値である。
-// Java 版の application-dev.yaml の access-key と secret-key と同じ値である。
+// 開発環境の compose.yaml と localstack の初期化のスクリプトが使う認証の値と同じである。
 const devCredential = "dummy"
 
 // New は、AWS のクライアントを作る。

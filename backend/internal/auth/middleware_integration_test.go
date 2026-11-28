@@ -26,7 +26,7 @@ func requestWithToken(path, token string) *http.Request {
 	return r
 }
 
-// TestIdentify_InvalidTokenClearsCookie は、受け付けない値を持つ要求に、Java 版と同じ、Cookie を消す Set-Cookie を足し、
+// TestIdentify_InvalidTokenClearsCookie は、受け付けない値を持つ要求に、Cookie を消す Set-Cookie を足し、
 // 利用者の無い要求として次に渡すことを確かめる。断るのは、そのあとのログインを求める段である。
 func TestIdentify_InvalidTokenClearsCookie(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
@@ -70,7 +70,7 @@ func TestIdentify_InvalidTokenClearsCookie(t *testing.T) {
 	}
 }
 
-// TestIdentify_DoesNotCheckUserExists は、Java 版と同じく、値が指す利用者がまだ居るかを確かめないことを確かめる。
+// TestIdentify_DoesNotCheckUserExists は、値が指す利用者がまだ居るかを確かめないことを確かめる。
 // 退会して行が消えた利用者の値も、世代の番号が合えば通る。断るのは、その先の操作ごとの処理である。
 func TestIdentify_DoesNotCheckUserExists(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
@@ -97,7 +97,6 @@ func TestIdentify_DoesNotCheckUserExists(t *testing.T) {
 // TestIdentify_DBError500 は、データベースが読めないとき、要求を次に渡さず、Cookie も消さずに、
 // データベースの誤りを持つパニックで処理を打ち切ることを確かめる。
 // 外側のパニックの受け止め(internal/httpapi/middleware の Recover)が、誤りをログに書き、決まった本文の 500 で答える。
-// Java 版のフィルタも JWTVerificationException だけを受け止め、データベースの誤りでは要求を止める。
 func TestIdentify_DBError500(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	id := insertTestUser(t, 0)
@@ -139,7 +138,7 @@ func TestIdentify_DBError500(t *testing.T) {
 	}
 }
 
-// javaIssuedToken は、Java 版の JwtProvider.createAccessToken と同じヘッダと項目と鍵で、値を作る。
+// javaIssuedToken は、本番で動いている Java 版が発行する値と同じヘッダと項目と鍵で、値を作る。
 // golang-jwt を使わずに組み立て、HMAC-SHA256 で署名する。
 func javaIssuedToken(sub string, roles string, version int64, iat time.Time) string {
 	enc := base64.RawURLEncoding

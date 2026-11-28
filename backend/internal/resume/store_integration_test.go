@@ -135,7 +135,8 @@ func assertResume(t *testing.T, got, want Resume) {
 	}
 }
 
-// TestStore_RoundTrip は、経歴書と6つの欄の項目を書いて読み直すと同じ値になることと、Java 版と同じ表と値の形で書くことを確かめる(要件5の受入基準1)。
+// TestStore_RoundTrip は、経歴書と6つの欄の項目を書いて読み直すと同じ値になることと、前の版が書いた行と同じ表と値の形で
+// 書くことを確かめる(要件5の受入基準1)。
 func TestStore_RoundTrip(t *testing.T) {
 	userID := insertTestUser(t)
 	r := fullResume(userID)
@@ -186,7 +187,7 @@ func TestStore_RoundTrip(t *testing.T) {
 			t.Errorf("技術スタックの行: frontend_languages=%s frontend_framework=%s frontend_libraries IS NULL=%v auth=%s development_environment=%s",
 				languages, frameworks, librariesNull, authValues, devEnvs)
 		}
-		// 技術スタックを持たないプロジェクトにも、Java 版と同じく、すべての列が NULL の技術スタックの行を書く。
+		// 技術スタックを持たないプロジェクトにも、すべての列が NULL の技術スタックの行を書く。
 		if err := testPool.QueryRow(t.Context(),
 			`SELECT frontend_languages IS NULL AND development_environment IS NULL FROM project_tech_stacks WHERE project_id = $1::uuid`,
 			r.Projects[1].ID.String()).Scan(&techNull); err != nil {
@@ -548,8 +549,7 @@ func TestStore_ProjectRollback(t *testing.T) {
 }
 
 // TestStore_NullCharacter は、U+0000 を含む文字列の書き込みを PostgreSQL が断り、行を書かないことを確かめる。
-// Go の encoding/json は本文の \u0000 を U+0000 として読み、Java 版の Jackson も同じく読む。どちらの版も、PostgreSQL が断るので、
-// 書き込みは失敗する。
+// Go の encoding/json は本文の \u0000 を U+0000 として読むが、PostgreSQL が断るので、書き込みは失敗する。
 func TestStore_NullCharacter(t *testing.T) {
 	userID := insertTestUser(t)
 	r := fullResume(userID)
@@ -562,8 +562,9 @@ func TestStore_NullCharacter(t *testing.T) {
 	}
 }
 
-// TestStore_TechStackColumns は、技術スタックの35の小分類が、それぞれ Java 版と同じ project_tech_stacks の列に書かれることを確かめる(要件5の受入基準1)。
-// 列の名前と小分類の組は、store.go の表とは別に、表の形(V1__create_tables.sql)と Java 版の対応から書く。小分類ごとに、その列の名前を
+// TestStore_TechStackColumns は、技術スタックの35の小分類が、それぞれ表の形どおりの project_tech_stacks の列に
+// 書かれることを確かめる(要件5の受入基準1)。
+// 列の名前と小分類の組は、store.go の表とは別に、表の形(V1__create_tables.sql)の列の名前から書く。小分類ごとに、その列の名前を
 // 値にして書き、行を JSON で読んで、どの列にも自分の名前だけが入っていることを確かめる。
 func TestStore_TechStackColumns(t *testing.T) {
 	var tech TechStack

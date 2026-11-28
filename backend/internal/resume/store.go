@@ -198,7 +198,7 @@ func (s store) deleteResume(ctx context.Context, resumeID uuid.UUID) error {
 	return nil
 }
 
-// loadEntries は、経歴書の6つの欄の項目を読み、Java 版と同じ順に並べる。項目が無い欄も、nil でない空の並びにする。
+// loadEntries は、経歴書の6つの欄の項目を読み、sortEntries の順に並べる。項目が無い欄も、nil でない空の並びにする。
 func (s store) loadEntries(ctx context.Context, r *Resume) error {
 	id := toUUID(r.ID)
 	careers, err := s.q.ListCareers(ctx, id)
@@ -598,7 +598,7 @@ func fromDate(d pgtype.Date) Date {
 	return Date{Year: d.Time.Year(), Month: d.Time.Month(), Day: d.Time.Day()}
 }
 
-// toYearMonth は、年月をその月の1日の日付にする。Java 版と同じ値である。
+// toYearMonth は、年月をその月の1日の日付にする。
 func toYearMonth(ym YearMonth) pgtype.Date {
 	return toDate(Date{Year: ym.Year, Month: ym.Month, Day: 1})
 }

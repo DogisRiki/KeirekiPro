@@ -10,7 +10,7 @@ import (
 )
 
 // TestRenderMarkdown_Escapes は、Markdown に出すすべての値で、利用者が書いた < > & " ' を、
-// Java 版の Thymeleaf と同じく &lt; &gt; &amp; &quot; &#39; に書き換えることを確かめる。
+// &lt; &gt; &amp; &quot; &#39; に書き換えることを確かめる。
 func TestRenderMarkdown_Escapes(t *testing.T) {
 	const raw = `<a&b>"c'`
 	const escaped = `&lt;a&amp;b&gt;&quot;c&#39;`
@@ -61,7 +61,7 @@ func TestRenderMarkdown_Escapes(t *testing.T) {
 	}
 }
 
-// TestRenderMarkdown_Layout は、Markdown の空白と改行が、Java 版の Thymeleaf と同じ形になることを確かめる。
+// TestRenderMarkdown_Layout は、Markdown の空白と改行が、正解の形になることを確かめる。
 // 項目が最も少ない経歴書 601 は、正解のファイルと1バイトも違わないことを確かめる。項目が2つ以上の繰り返しは、
 // 2回目からの繰り返しの先頭の改行を出さないことを確かめる。
 func TestRenderMarkdown_Layout(t *testing.T) {
@@ -112,7 +112,7 @@ func TestRenderMarkdown_Layout(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Markdown を作れなかった: %v", err)
 		}
-		// want は、同じ値を Java 版の Thymeleaf に入れて作った Markdown である。
+		// want は、同じ値から作る正解の Markdown である。前の版のひな形が同じ値から作った Markdown を写した。
 		const want = "\n# \n\n****\n\n**氏名：**\n\n---\n\n## 職歴\n\n| 期間 | 会社名 |\n|------|--------|\n\n\n---\n\n## 職務内容\n\n\n### C1\n\n\n\n#### P1\n\n\n**プロジェクト概要：**\n\n\n\n**チーム構成：**\n\n\n\n**役割：**\n\n\n\n\n**主な成果：**\n\na1\na2\n\n\n\n\n**作業工程：**\n\n| 要件定義 | 基本設計 | 詳細設計 | 実装・単体テスト | 結合テスト | 総合テスト | 運用・保守 |\n|:--------:|:--------:|:--------:|:----------------:|:----------:|:----------:|:----------:|\n|  |  |  |  |  |  |  |\n\n\n\n#### P2\n\n\n**プロジェクト概要：**\n\n\n\n**チーム構成：**\n\n\n\n**役割：**\n\n\n\n\n**主な成果：**\n\na1\na2\n\n\n\n\n**作業工程：**\n\n| 要件定義 | 基本設計 | 詳細設計 | 実装・単体テスト | 結合テスト | 総合テスト | 運用・保守 |\n|:--------:|:--------:|:--------:|:----------------:|:----------:|:----------:|:----------:|\n|  |  |  |  |  |  |  |\n\n\n\n\n### C2\n\n\n\n#### P3\n\n\n**プロジェクト概要：**\n\n\n\n**チーム構成：**\n\n\n\n**役割：**\n\n\n\n\n**主な成果：**\n\na1\na2\n\n\n\n\n**作業工程：**\n\n| 要件定義 | 基本設計 | 詳細設計 | 実装・単体テスト | 結合テスト | 総合テスト | 運用・保守 |\n|:--------:|:--------:|:--------:|:----------------:|:----------:|:----------:|:----------:|\n|  |  |  |  |  |  |  |\n\n\n\n\n\n\n---\n\n\n\n\n## 個人開発・成果物\n\n\n**A**\no\nURL: u\n技術スタック：Go\n\n\n\n**B**\np\nURL: v\n\n\n\n**C**\nq\nURL: w\n\n\n\n\n\n---\n\n\n\n\n\n## 自己PR\n\n\n**T1**\nx\n\n\n**T2**\ny\n\n\n\n\n"
 		if string(b) != want {
 			t.Errorf("Markdown が Java 版と違う。Go 版:\n%q\nJava 版:\n%q", b, want)
@@ -147,7 +147,7 @@ func cssRuleBody(t *testing.T, html, selector string) string {
 }
 
 // TestRenderPDFHTML_SettingsAndCSS は、利用者が選んだフォントと4つの文字の大きさと表の見出しの色が HTML の CSS に入ることと、
-// Chromium で Java 版と同じ見た目にするための7つの CSS が HTML に入ることを確かめる。
+// Chromium で PDF にしたときの見た目を整える7つの CSS が HTML に入ることを確かめる。
 func TestRenderPDFHTML_SettingsAndCSS(t *testing.T) {
 	s := pdfSettings{
 		FontFamily: "Noto Serif JP", TitleFontSize: 17.5, DateFontSize: 9, FullNameFontSize: 12.5,
@@ -202,13 +202,13 @@ func TestRenderPDFHTML_SettingsAndCSS(t *testing.T) {
 				`ascent-override: %s; descent-override: %s; }`, family, weight, family, style, ps, ascent, descent)
 		}
 		for _, want := range []string{
-			// 2頁目から先の中身の位置を Java 版に合わせる。
+			// 2頁目から先は、上の余白に 5.9pt を足し、中身の位置を下げる。
 			"@page { size: A4; margin: calc(9mm + 5.9pt) 11mm 9mm 11mm; } @page :first { margin-top: 9mm; }",
 			// 改頁した先で、職務内容の表の見出しを繰り返さない。
 			".work-table thead { display: table-row-group; }",
 			// 職務内容の表の列の幅。
 			".period-col { width: 87px; } .content-col { width: 400.33px; } .tech-col { width: auto; }",
-			// 行の中で字を置く高さを Java 版に合わせる。
+			// 行の中で字を置く高さを、フォントごとの ascent-override と descent-override で決める。
 			fontFace("Noto Sans JP", 400, "Regular", "NotoSansJP-Regular", "112.1%", "32.7%"),
 			fontFace("Noto Sans JP", 700, "Bold", "NotoSansJP-Bold", "112.1%", "32.7%"),
 			fontFace("Noto Serif JP", 400, "Regular", "NotoSerifJP-Regular", "111.2%", "32.5%"),
@@ -219,11 +219,11 @@ func TestRenderPDFHTML_SettingsAndCSS(t *testing.T) {
 			}
 		}
 		for _, c := range []struct{ selector, decl string }{
-			// SNS の項目の間を Java 版に合わせる。
+			// SNS の項目の上に 5.9pt の間をあける。
 			{".sns-item", "padding-top: 5.9pt;"},
 			// 英字の合字を作らない。
 			{"body", "font-variant-ligatures: none;"},
-			// 職歴の表の期間の列の幅を、Java 版と同じく、185px に右の余白を足した幅にする。
+			// 職歴の表の期間の列の幅を、185px に右の余白を足した幅にする。
 			{".career-list .career-period", "box-sizing: content-box;"},
 		} {
 			if body := cssRuleBody(t, html, c.selector); !strings.Contains(body, c.decl) {
@@ -234,7 +234,7 @@ func TestRenderPDFHTML_SettingsAndCSS(t *testing.T) {
 }
 
 // TestRenderPDFHTML_EscapesUserText は、PDF の HTML に出すすべての値で、利用者が書いた字を HTML として読まれない形で書き、
-// 改行を書き換えずに残すことを確かめる。改行は、Java 版と同じく CSS の white-space: pre-line で出る。
+// 改行を書き換えずに残すことを確かめる。改行は、CSS の white-space: pre-line で出る。
 func TestRenderPDFHTML_EscapesUserText(t *testing.T) {
 	const raw = `<a&b>"c'`
 	const escaped = `&lt;a&amp;b&gt;&#34;c&#39;`

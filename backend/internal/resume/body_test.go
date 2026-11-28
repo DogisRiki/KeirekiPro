@@ -611,7 +611,7 @@ func TestDecodeBody_LoneSurrogate(t *testing.T) {
 	}
 }
 
-// TestDecodeBody_RequestKeys は、8つの要求の型が、Java 版の要求の型と同じ名前の鍵を読むことを確かめる。
+// TestDecodeBody_RequestKeys は、8つの要求の型が、画面が送る名前の鍵をそれぞれの欄に読むことを確かめる。
 // 画面が送る書き方で、すべての鍵に値を入れた本文を読み、欄ごとの値を確かめる。
 func TestDecodeBody_RequestKeys(t *testing.T) {
 	tech := map[string]any{}

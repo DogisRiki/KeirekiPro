@@ -1,5 +1,4 @@
-// Package resume は、マスタと経歴書の30の操作の処理を、Java 版の usecase/resume のユースケースと
-// usecase/query の3つのマスタの問い合わせと同じ順で行う。
+// Package resume は、マスタと経歴書の30の操作の処理を行う。
 // このパッケージは HTTP の要求と応答を扱わない。HTTP の受け口は internal/httpapi が受け持つ。
 package resume
 
@@ -62,7 +61,7 @@ func (s *Service) ListResumes(ctx context.Context, userID uuid.UUID) ([]Resume, 
 	return poolStore(s.deps.Pool).listResumes(ctx, userID)
 }
 
-// GetResume は、利用者の経歴書1件を、6つの欄の項目と一緒に返す。項目は Java 版と同じ順に並べる。
+// GetResume は、利用者の経歴書1件を、6つの欄の項目と一緒に返す。項目は sortEntries の順に並べる。
 // 経歴書の ID が読めないとき、経歴書が無いとき、ほかの利用者の経歴書のときは、無い経歴書の誤りを返す。
 func (s *Service) GetResume(ctx context.Context, userID uuid.UUID, resumeID string) (Resume, error) {
 	id, ok := parseID(resumeID)
@@ -98,7 +97,7 @@ func (s *Service) DeleteResume(ctx context.Context, userID uuid.UUID, resumeID s
 }
 
 // CreateResume は、利用者の経歴書を1件作る。要求の本文の resumeId に経歴書の ID があれば、その経歴書の日付と姓と名と6つの欄の項目を写す。
-// 確かめる順は Java 版と同じく、経歴書の数の上限、名前の重なり、コピー元の経歴書、名前の値の決まりである。
+// 確かめる順は、経歴書の数の上限、名前の重なり、コピー元の経歴書、名前の値の決まりである。
 // 答えの作成と更新の日時は、データベースに書くときに丸める前の今の時刻である。
 func (s *Service) CreateResume(ctx context.Context, userID uuid.UUID, body []byte) (Resume, error) {
 	req, err := decodeBody[createResumeRequest](body)

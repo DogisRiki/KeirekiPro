@@ -17,9 +17,9 @@ import (
 
 // 確認のメールの目的のうち、利用者の処理が SendEmailVerification に渡す2つである。
 const (
-	// AccountEmail は、利用者のメールアドレスを確かめるリンクの目的である(Java 版の ACCOUNT_EMAIL)。
+	// AccountEmail は、利用者のメールアドレスを確かめるリンクの目的 ACCOUNT_EMAIL である。
 	AccountEmail = purposeAccountEmail
-	// PendingEmail は、設定待ちのメールアドレスを確かめるリンクの目的である(Java 版の PENDING_EMAIL)。
+	// PendingEmail は、設定待ちのメールアドレスを確かめるリンクの目的 PENDING_EMAIL である。
 	PendingEmail = purposePendingEmail
 )
 
@@ -36,13 +36,13 @@ func (f fieldErrors) Result() *Error {
 	return f.result()
 }
 
-// LoadUser は、トランザクションの問い合わせ q で利用者 id の行と連携と役割を読む。Java 版の UserRepository.findById にあたる。
+// LoadUser は、トランザクションの問い合わせ q で利用者 id の行と連携と役割を読む。
 // 利用者が居なければ notFound を返す。
 func LoadUser(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, notFound error) (StoredUser, error) {
 	return loadStoredUserOr(ctx, q, id, notFound)
 }
 
-// SaveUser は、Java 版の UserRepository.save と同じ順で、利用者の行と連携と役割を書く。
+// SaveUser は、利用者の行と連携と役割を書く。書く順は saveUser のとおりである。
 func SaveUser(ctx context.Context, q *sqlcgen.Queries, u StoredUser) error {
 	return saveUser(ctx, q, u)
 }
@@ -57,7 +57,7 @@ func PasswordMatches(password string, hash pgtype.Text) (bool, error) {
 	return passwordMatches(password, hash)
 }
 
-// HashPassword は、Java 版の BCryptPasswordEncoder の既定と同じ強さ10で、パスワードのハッシュを作る。
+// HashPassword は、bcrypt の強さ10で、パスワードのハッシュを作る。
 func HashPassword(password string) (string, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), registerBcryptCost)
 	if err != nil {
@@ -66,7 +66,7 @@ func HashPassword(password string) (string, error) {
 	return string(hash), nil
 }
 
-// SendEmailVerification は、Java 版の EmailVerificationMailer.send と同じ順で、email へ確認のメールを送る。
+// SendEmailVerification は、email へ確認のメールを送る。送る順は sendEmailVerification のとおりである。
 // 送り直せる間隔の中で送れないときは偽を返し、送ったときは真を返す。purpose には AccountEmail か PendingEmail を渡す。
 func (s *Service) SendEmailVerification(ctx context.Context, email string, subjectID uuid.UUID, purpose emailVerificationPurpose) (bool, error) {
 	return s.sendEmailVerification(ctx, email, subjectID, purpose)
@@ -88,8 +88,8 @@ func (s *Service) RemoveAllRefreshTokens(ctx context.Context, userID uuid.UUID) 
 	return s.removeAllRefreshTokens(ctx, userID)
 }
 
-// SendUserDeletedMail は、退会の完了のメールを to へ送る。Java 版の UserDeletedEventListener にあたる。
-// 名前が無いときは、Java 版のひな形と同じく本文を作れないので、送らずに誤りを返す。
+// SendUserDeletedMail は、退会の完了のメールを to へ送る。
+// 名前が無いときは、本文に名前を書けないので、送らずに誤りを返す。
 func (s *Service) SendUserDeletedMail(ctx context.Context, to string, username pgtype.Text) error {
 	if !username.Valid {
 		return errors.New("auth: 名前が無いので退会の完了のメールを作れない")
@@ -97,7 +97,7 @@ func (s *Service) SendUserDeletedMail(ctx context.Context, to string, username p
 	return s.sendMail(ctx, to, userDeletedMail(s.deps.App, username.String))
 }
 
-// ErrBusiness は、業務の決まりで断るときの 400 の誤りを作る。Java 版の UseCaseException にあたる。
+// ErrBusiness は、業務の決まりで断るときの 400 の誤りを作る。
 func ErrBusiness(message string) *Error {
 	return errBusiness(message)
 }
@@ -117,12 +117,12 @@ func NotBlank(s string) bool {
 	return notBlank(s)
 }
 
-// UTF16Len は、Java の String.length と同じく、s を UTF-16 で数えた長さを返す。
+// UTF16Len は、s を UTF-16 の単位で数えた長さを返す。数え方は utf16Len のとおりである。
 func UTF16Len(s string) int {
 	return utf16Len(s)
 }
 
-// PasswordPatternOK は、Java 版のパスワードの形の決まりに s が合うかを返す。
+// PasswordPatternOK は、パスワードの形の決まりに s が合うかを返す。決まりは passwordPatternOK のとおりである。
 func PasswordPatternOK(s string) bool {
 	return passwordPatternOK(s)
 }
@@ -137,7 +137,7 @@ func EmailErrors(email string) []string {
 	return emailErrors(email)
 }
 
-// EmailInUse は、Java 版の UserEmailDuplicationCheckService と同じく、users の email の列に email を持つ利用者が居るかを返す。
+// EmailInUse は、users の email の列に email を持つ利用者が居るかを返す。
 func (s *Service) EmailInUse(ctx context.Context, email string) (bool, error) {
 	_, found, err := s.findAccountByEmail(ctx, email)
 	return found, err

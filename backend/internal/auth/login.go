@@ -12,16 +12,14 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// このファイルは、Java 版の LoginController と LoginUseCase、TwoFactorAuthController と TwoFactorAuthVerifyUseCase、
-// RefreshAccessTokenController、LogoutController と、それらが使う AuthCookieIssuer を写す。
-// 処理を進める順と、断るときの文言は Java 版と同じである。
+// このファイルは、メールアドレスとパスワードのログイン、2段階認証の確認、ログインの状態の値の作り直し、ログアウトと、
+// それらが使うログインの状態の値とログインを続けるための値の発行を扱う。
 
-// maxPendingRegistrationsForLogin は、アカウントが無いときに照らす登録の途中の記録の数の上限である
-// (Java 版の LoginUseCase の MAX_PENDING_REGISTRATIONS)。
+// maxPendingRegistrationsForLogin は、アカウントが無いときに照らす登録の途中の記録の数の上限である。
 const maxPendingRegistrationsForLogin = 5
 
-// knownRoles は、Java 版の RoleName の値を、Go 版が役割を並べる順に並べたものである。
-// Java 版は役割を順の決まらない集合で持つので、Go 版は、この順に決める。
+// knownRoles は、役割の名前を、利用者の役割を並べる順に並べたものである。
+// 役割の行は順が決まらないので、利用者の役割は、この順に並べる。
 var knownRoles = []string{"USER", "ADMIN"}
 
 // SessionTokens は、ログインの状態の値と、ログインを続けるための値である。
@@ -45,7 +43,7 @@ type account struct {
 	// PasswordHash は、パスワードのハッシュである。Google か GitHub のログインだけの利用者は Valid が偽である。
 	PasswordHash     pgtype.Text
 	TwoFactorEnabled bool
-	// EmailVerified は、Java 版の User.isEmailVerified と同じく、メールアドレスと確認した日時の両方があるときに真である。
+	// EmailVerified は、メールアドレスと確認した日時の両方があるときに真である。
 	EmailVerified bool
 	// PendingEmail は、確認を待っている設定待ちのメールアドレスである。無ければ Valid が偽である。
 	PendingEmail pgtype.Text
@@ -53,9 +51,9 @@ type account struct {
 	Roles []string
 }
 
-// Login は、メールアドレスとパスワードでログインする。Java 版の LoginUseCase と同じく、
-// 利用者が無ければ登録の途中の記録を照らし、パスワードを照らし、メールアドレスの確認が済んでいるかを
-// 確かめてから、2段階認証が有効なら確認のコードを送り、そうでなければログインの状態の値2つを発行する。
+// Login は、メールアドレスとパスワードでログインする。利用者が無ければ登録の途中の記録を照らし、
+// パスワードを照らし、メールアドレスの確認が済んでいるかを確かめてから、2段階認証が有効なら確認のコードを送り、
+// そうでなければログインの状態の値2つを発行する。
 func (s *Service) Login(ctx context.Context, email, password string) (LoginResult, error) {
 	user, ok, err := s.findAccountByEmail(ctx, email)
 	if err != nil {
@@ -88,7 +86,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (LoginResul
 	return LoginResult{Session: session}, nil
 }
 
-// rejectWithoutAccount は、アカウントが無いときの誤りを返す。Java 版と同じく、メールアドレスの登録の途中の記録を
+// rejectWithoutAccount は、アカウントが無いときの誤りを返す。メールアドレスの登録の途中の記録を
 // 最大5件読み、どれかのパスワードが合えば 409 の PENDING_REGISTRATION、どれも合わなければ、パスワードが違うときと
 // 同じ誤りにする。
 func (s *Service) rejectWithoutAccount(ctx context.Context, email, password string) error {
@@ -109,7 +107,7 @@ func (s *Service) rejectWithoutAccount(ctx context.Context, email, password stri
 }
 
 // VerifyTwoFactor は、2段階認証の途中の記録の値 challenge と確認のコード code を照らし、合えば
-// ログインの状態の値2つを発行する。Java 版と同じく、途中の記録と確認のコードを消してから利用者を読み、
+// ログインの状態の値2つを発行する。途中の記録と確認のコードを消してから利用者を読み、
 // 利用者が居なければ MessageUserInfoUnavailable で断る。Cookie が無いときも、受け口は空の challenge を渡す。
 func (s *Service) VerifyTwoFactor(ctx context.Context, challenge, code string) (SessionTokens, error) {
 	userID, err := s.checkTwoFactor(ctx, challenge, code)
@@ -126,9 +124,8 @@ func (s *Service) VerifyTwoFactor(ctx context.Context, challenge, code string) (
 	return s.issueSession(ctx, user.ID, user.Roles)
 }
 
-// Refresh は、ログインを続けるための値から、新しいログインの状態の値を作る。Java 版の
-// RefreshAccessTokenController と同じく、値が無いか見つからないときは 401 で断り、値の世代の番号が
-// 今の世代の番号と違うときは、値を消してから 401 で断る。空の値は、Cookie が無いときと同じに扱う。
+// Refresh は、ログインを続けるための値から、新しいログインの状態の値を作る。
+// 値が無いか見つからないときは 401 で断り、値の世代の番号が今の世代の番号と違うときは、値を消してから 401 で断る。空の値は、Cookie が無いときと同じに扱う。
 func (s *Service) Refresh(ctx context.Context, refreshToken string) (string, error) {
 	if refreshToken == "" {
 		return "", errUnauthenticated()
@@ -153,8 +150,7 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (string, err
 	return s.IssueAccessToken(ctx, info.UserID, info.Roles)
 }
 
-// Logout は、Java 版の LogoutController と同じく、ログインを続けるための値から、無ければログインの状態の値から
-// 利用者を特定し、特定できたら利用者のログインの状態をすべて使えなくし、最後にログインを続けるための値を消す。
+// Logout は、ログインを続けるための値から、無ければログインの状態の値から利用者を特定し、特定できたら利用者のログインの状態をすべて使えなくし、最後にログインを続けるための値を消す。
 // ログインの状態の値を受け付けないときは、利用者を特定できなかったとする。データベースの誤りは返す。
 // 空の値は、Cookie が無いときと同じに扱う。
 func (s *Service) Logout(ctx context.Context, refreshToken, accessToken string) error {
@@ -197,7 +193,7 @@ func (s *Service) logoutUser(ctx context.Context, refreshToken, accessToken stri
 	return p.UserID, true, nil
 }
 
-// issueSession は、Java 版の AuthCookieIssuer と同じく、世代の番号を読み、ログインの状態の値を作り、
+// issueSession は、世代の番号を読み、ログインの状態の値を作り、
 // 読んだ世代の番号でログインを続けるための値を作る。
 func (s *Service) issueSession(ctx context.Context, userID uuid.UUID, roles []string) (SessionTokens, error) {
 	version, err := s.tokenVersion(ctx, userID)
@@ -238,7 +234,7 @@ func (s *Service) findAccountByID(ctx context.Context, id uuid.UUID) (account, b
 }
 
 // accountFromRows は、利用者の行を1人の利用者にまとめる。問い合わせは、外部のログインの連携と役割の
-// 組み合わせごとに1行を返すので、役割の名前を集める。Java 版の RoleName に無い名前は読み飛ばす。
+// 組み合わせごとに1行を返すので、役割の名前を集める。knownRoles に無い名前は読み飛ばす。
 func accountFromRows(rows []sqlcgen.GetUserRowsByEmailRow) (account, bool, error) {
 	if len(rows) == 0 {
 		return account{}, false, nil
@@ -259,8 +255,7 @@ func accountFromRows(rows []sqlcgen.GetUserRowsByEmailRow) (account, bool, error
 			roles = append(roles, name)
 		}
 	}
-	// Java 版の User.reconstruct は、利用者を読むたびに次の2つを確かめ、DomainException で 400 にする。
-	// Go 版も、利用者を読むたびに同じ順で確かめ、パスワードを照らす前に同じ答えで断る。
+	// 利用者を読むたびに、次の2つを、この順で確かめる。決まりに反する利用者は、パスワードを照らす前に 400 で断る。
 	if first.UTwoFactorAuthEnabled && (!first.UEmail.Valid || !first.UPassword.Valid) {
 		return account{}, false, errBusiness(MessageTwoFactorPrerequisiteMissing)
 	}

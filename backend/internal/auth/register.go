@@ -11,13 +11,13 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// このファイルは、Java 版の UserRegistrationUseCase と VerifyEmailUseCase と ResendEmailVerificationUseCase と
-// ResendEmailVerificationForLoginUseCase を、処理を進める順も同じに写す。
+// このファイルは、新規の登録と、メールアドレスの確認と、確認のメールの送り直しを扱う。
+// 確認のメールの送り直しは、期限の切れたリンクからと、ログインの画面からの2つがある。
 
-// registerBcryptCost は、登録のパスワードのハッシュの強さである。Java 版の BCryptPasswordEncoder の既定と同じ10にする。
+// registerBcryptCost は、登録のパスワードの bcrypt のハッシュの強さである。
 const registerBcryptCost = 10
 
-// verifyEmailMaxAttempts は、確認のリンクの分類と今のリンクの記録の消費を繰り返す回数である(Java 版の MAX_ATTEMPTS)。
+// verifyEmailMaxAttempts は、確認のリンクの分類と今のリンクの記録の消費を繰り返す回数である。
 // 同じリンクが同時に使われたとき、あとの要求は2回目の分類で ALREADY_VERIFIED などになる。
 const verifyEmailMaxAttempts = 2
 
@@ -33,17 +33,17 @@ type RegisterInput struct {
 
 // VerifyEmailResult は、メールアドレスの確認の結果である。
 type VerifyEmailResult struct {
-	// Result は、結果の名前である(Java 版の EmailVerificationResult)。
+	// Result は、結果の名前である。画面は、この名前で利用者に見せる内容を分ける。
 	Result string
 	// PasswordResetToken は、結果が PASSWORD_RESET_READY のときの再設定の値である。ほかの結果では空である。
 	PasswordResetToken string
 }
 
-// Register は、Java 版の UserRegistrationUseCase と同じ順で、新規の登録を受け付ける。
+// Register は、次の順で、新規の登録を受け付ける。
 //
 //  1. メールアドレスを保存できる形か確かめ、誤りを覚えておく
 //  2. 同じメールアドレスの利用者が居れば、400 の「このメールアドレスは登録できません。」で断る
-//  3. 1 で誤りがあれば、入力の誤りで断る(Java 版はパスワードのハッシュを作ってから断るが、答えは同じである)
+//  3. 1 で誤りがあれば、入力の誤りで断る
 //  4. パスワードのハッシュを作り、登録の途中の記録を24時間置き、目的 REGISTRATION の確認のメールを送る。
 //     送り直せる間隔の中で送れなくても、受け付ける。メールを送れなければ、置いた記録を消してから誤りを返す
 func (s *Service) Register(ctx context.Context, in RegisterInput) error {
@@ -85,7 +85,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) error {
 	return nil
 }
 
-// VerifyEmail は、Java 版の VerifyEmailUseCase と同じく、確認のリンクを使う。読めないリンクは INVALID にする。
+// VerifyEmail は、確認のリンクを使う。読めないリンクは INVALID にする。
 // リンクを分類し、使えるリンクなら今のリンクの記録を消費して、目的ごとの書き換えを行う。消費できなければ(同じリンクが
 // 同時に使われたとき)、分類からやり直す。2回とも消費できなければ INVALID にする。
 func (s *Service) VerifyEmail(ctx context.Context, token string) (VerifyEmailResult, error) {
@@ -113,9 +113,8 @@ func (s *Service) VerifyEmail(ctx context.Context, token string) (VerifyEmailRes
 }
 
 // finishEmailVerification は、今のリンクの記録を消費したあとの書き換えを行う。目的が PASSWORD_RESET なら、
-// Java 版と同じく、メールアドレスを確認済みにし、確認のリンクの期限までを有効な時間にして再設定の値を置く。
-// 有効な時間は、Java 版の Duration.toMillis と同じくミリ秒に切り捨てる。1ミリ秒より短いと、Java 版は Redis に
-// 断られて 500 になるので、Go 版も置かずに誤りを返す(storePasswordResetToken が0以下を断る)。
+// メールアドレスを確認済みにし、確認のリンクの期限までを有効な時間にして再設定の値を置く。
+// 有効な時間は、ミリ秒に切り捨てる。1ミリ秒より短いときは、置かずに誤りを返す(storePasswordResetToken が0以下を断る)。
 func (s *Service) finishEmailVerification(ctx context.Context, c emailVerificationClaims) (VerifyEmailResult, error) {
 	if c.Purpose != purposePasswordReset {
 		result, err := s.completeEmailVerification(ctx, c)
@@ -138,8 +137,8 @@ func (s *Service) finishEmailVerification(ctx context.Context, c emailVerificati
 	return VerifyEmailResult{Result: string(resultPasswordResetReady), PasswordResetToken: resetToken}, nil
 }
 
-// ResendEmailVerification は、Java 版の ResendEmailVerificationUseCase と同じく、期限の切れた確認のリンク
-// (分類が EXPIRED のリンク)と同じ宛先と目的で、確認のメールを送り直す。ほかのリンクは
+// ResendEmailVerification は、期限の切れた確認のリンク(分類が EXPIRED のリンク)と同じ宛先と目的で、
+// 確認のメールを送り直す。ほかのリンクは
 // 「このリンクでは確認のメールを送り直せません。」で断る。目的が REGISTRATION なら、登録の途中の記録を24時間に延ばす。
 func (s *Service) ResendEmailVerification(ctx context.Context, token string) error {
 	c, ok := s.readEmailVerificationToken(token)
@@ -162,8 +161,7 @@ func (s *Service) ResendEmailVerification(ctx context.Context, token string) err
 	return nil
 }
 
-// ResendEmailVerificationForLogin は、Java 版の ResendEmailVerificationForLoginUseCase と同じく、ログインの画面から
-// 確認のメールを送り直す。利用者が居れば、パスワードが合い、確認が済んでいないときだけ、目的 ACCOUNT_EMAIL で送る。
+// ResendEmailVerificationForLogin は、ログインの画面から確認のメールを送り直す。利用者が居れば、パスワードが合い、確認が済んでいないときだけ、目的 ACCOUNT_EMAIL で送る。
 // 利用者が居なければ、新しい順に5件までの登録の途中の記録のうち、最初にパスワードが合った記録に目的 REGISTRATION で送り、
 // その記録を24時間に延ばす。送れないときは、ログインの失敗と同じ文言で断る。
 func (s *Service) ResendEmailVerificationForLogin(ctx context.Context, email, password string) error {

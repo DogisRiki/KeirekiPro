@@ -38,12 +38,11 @@ import (
 var version = "dev"
 
 const (
-	// serviceName は、ログの service.name に書く名前である。Java 版の spring.application.name と同じにする。
+	// serviceName は、ログの service.name に書く名前である。
 	serviceName = "keirekipro"
 	// listenAddr は、HTTP の受け口を開く場所である。コンテナの外から届くように、すべての宛先で 8080 を開く。
 	listenAddr = ":8080"
 	// shutdownTimeout は、SIGTERM を受けてから、受けている要求が終わるのを待つ最大の時間である。
-	// Java 版も止める手順の区切りごとに最大90秒待つので、同じ90秒にする。
 	// ECS は、SIGTERM のあと stopTimeout の120秒でコンテナを強制的に止めるので、120秒より短くする。
 	shutdownTimeout = 90 * time.Second
 	// readHeaderTimeout は、要求のヘッダを読み終えるまでの最大の時間である。
@@ -166,7 +165,7 @@ func run(ctx context.Context, d deps) int {
 		Auth:   authService,
 		S3:     clients.S3,
 		Bucket: cfg.App.S3Bucket,
-		// dev では、Java 版の LocalstackPresignedUrlTransformer と同じく、署名付きの URL のホストを localhost にする
+		// dev では、画面を開くブラウザが引けるように、署名付きの URL のホストを localhost にする
 		RewritePresignHost: cfg.Env == config.EnvDev,
 		AWSEndpoint:        cfg.AWS.Endpoint,
 	})

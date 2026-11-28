@@ -6,7 +6,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// limitRule は、経歴書か1つの欄の項目の数の上限である。Java 版の ResumeLimits の数と、ResumeLimitChecker の文言の書式を持つ。
+// limitRule は、経歴書か1つの欄の項目の数の上限である。上限の数と、上限に達したときの文言の書式を持つ。
 type limitRule struct {
 	limit  int
 	format string
@@ -23,7 +23,7 @@ var (
 	selfPromotionLimit = limitRule{limit: 5, format: MessageSelfPromotionLimitFormat}
 )
 
-// check は、今の数 count が上限に達していれば、もう1つ作ることを断る 400 の誤りを返す。Java 版の ResumeLimitChecker の写しである。
+// check は、今の数 count が上限に達していれば、もう1つ作ることを断る 400 の誤りを返す。
 func (l limitRule) check(count int) *auth.Error {
 	if count >= l.limit {
 		return errLimitReached(l.format, count, l.limit)
@@ -32,7 +32,7 @@ func (l limitRule) check(count int) *auth.Error {
 }
 
 // checkResumeNameDuplicated は、同じ利用者の経歴書の名前の並び existing に、name と1文字も違わない名前があれば、
-// 400 の誤りを返す。Java 版の ResumeNameDuplicationCheckService の写しである。
+// 400 の誤りを返す。
 func checkResumeNameDuplicated(name string, existing []string) *auth.Error {
 	for _, n := range existing {
 		if n == name {
@@ -64,7 +64,7 @@ func checkResumeName(f auth.FieldErrors, name string) {
 	f.Check(field, !strings.HasPrefix(name, ".") && !strings.HasSuffix(name, "."), MessageResumeNameDotEdge)
 }
 
-// checkFullName は、姓と名の値の決まり(Java 版の FullName)を検査し、誤りを項目 lastName と firstName に足す。
+// checkFullName は、姓と名の値の決まりを検査し、誤りを項目 lastName と firstName に足す。
 func checkFullName(f auth.FieldErrors, lastName, firstName *string) {
 	checkPersonName(f, "lastName", lastName, MessageLastNameRequired, MessageLastNameTooLong, MessageLastNameInvalidChars)
 	checkPersonName(f, "firstName", firstName, MessageFirstNameRequired, MessageFirstNameTooLong, MessageFirstNameInvalidChars)
@@ -80,7 +80,7 @@ func checkPersonName(f auth.FieldErrors, field string, s *string, required, tooL
 	f.Check(field, isPersonName(*s), invalid)
 }
 
-// isPersonName は、s が、Java 版の FullName.ARROW_PATTERN の文字だけでできているかを返す。
+// isPersonName は、s が、姓と名に使える文字だけでできているかを返す。
 // 使える文字は、英字、ひらがな(ぁ から ん)、カタカナ(ァ から ン)、漢字(一 から 龯)、々、ー である。
 func isPersonName(s string) bool {
 	for _, r := range s {
@@ -108,7 +108,7 @@ func (y YearMonth) after(o YearMonth) bool {
 	return y.Year > o.Year || y.Year == o.Year && y.Month > o.Month
 }
 
-// checkPeriod は、職歴とプロジェクトの期間の決まり(Java 版の Period)を検査し、誤りを項目 startDate と endDate に足す。
+// checkPeriod は、職歴とプロジェクトの期間の決まりを検査し、誤りを項目 startDate と endDate に足す。
 // 開始の年月が無いとき(1つ目の決まり)と、継続中でなく終了の年月が無いとき(2つ目の決まり)は、その誤りだけを足す。
 // 継続中でなく終了が開始より前のとき(3つ目の決まり)と、継続中で終了の年月があるとき(4つ目の決まり)は、どちらか1つだけに当たる。
 func checkPeriod(f auth.FieldErrors, start, end *YearMonth, active bool) {
@@ -125,7 +125,7 @@ func checkPeriod(f auth.FieldErrors, start, end *YearMonth, active bool) {
 }
 
 // checkCareerOverlap は、職歴 target が、経歴書の職歴の並び careers のどれかと期間が重なれば、400 の誤りを返す。
-// Java 版の Resume.validateIsCareerOverlap の写しである。careers のうち、target と同じ ID の職歴は比べない。
+// careers のうち、target と同じ ID の職歴は比べない。
 // 文言には、重なる職歴の会社名を careers の並びの順につなぐ。careers の期間は、checkPeriod の決まりを満たしている。
 func checkCareerOverlap(target Career, careers []Career) *auth.Error {
 	var overlapping []string

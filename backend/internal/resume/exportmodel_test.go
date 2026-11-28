@@ -7,7 +7,7 @@ import (
 )
 
 // TestExportModel_Formats は、出力のモデルの日付と期間の書き方と、作業の工程の並びと、技術スタックの並びと、
-// 値の無い欄の扱いが、Java 版の ResumeExportModelBuilder と同じになることを確かめる。
+// 値の無い欄の扱いが、期待の値と同じになることを確かめる。
 func TestExportModel_Formats(t *testing.T) {
 	ym := func(y int, m time.Month) YearMonth { return YearMonth{Year: y, Month: m} }
 	active := func(y int, m time.Month) Period { return Period{StartDate: ym(y, m), Active: true} }
@@ -141,7 +141,7 @@ func TestExportModel_Formats(t *testing.T) {
 		ts.Backend.Languages = []*string{}
 		ts.Backend.Auth = []*string{nil, ptr("　")}
 		ts.Tools.APIDevelopmentTools = []*string{ptr("Postman")}
-		// 前後の空白を除くと空白だけになる名前は、Markdown には Java 版と同じく残し、PDF の行には出さない。
+		// 前後の空白と制御の字を除くと空か空白だけになる名前は、Markdown には残し、PDF の行には出さない。
 		ts.Infrastructure.Clouds = []*string{ptr("\u0001")}
 		ts.Tools.Editors = []*string{ptr("\u0001　")}
 		p := buildExportProject(Project{TechStack: ts})

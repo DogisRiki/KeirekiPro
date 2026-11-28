@@ -80,8 +80,9 @@ func decodeSegment(t *testing.T, segment string) []byte {
 	return b
 }
 
-// TestAccessToken_HeaderAndClaims は、発行した値のヘッダと項目が、Java 版の JwtProvider と同じ形であることを確かめる。
-// 形が同じなので、Java 版が発行した値を Go 版が読め、Go 版が発行した値を Java 版が読める。
+// TestAccessToken_HeaderAndClaims は、発行した値のヘッダと項目の形を確かめる。
+// 本番で動いている Java 版も同じ形の値を発行するので、Java 版が発行した値を Go 版が読め、
+// Go 版が発行した値を Java 版が読める。
 func TestAccessToken_HeaderAndClaims(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 700_000_000, time.UTC)
 	cases := []struct {
@@ -146,7 +147,7 @@ func TestAccessToken_HeaderAndClaims(t *testing.T) {
 }
 
 // TestAccessToken_ExpiresIn10Minutes は、値が発行から10分だけ有効であることを確かめる。
-// 10分ちょうどで断るのは、Java 版の java-jwt が exp を「今が exp より前」で確かめるのと同じである。
+// 検証は、今が exp より前のときだけ値を受け付けるので、10分ちょうどの時刻には値を断る。
 func TestAccessToken_ExpiresIn10Minutes(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	id := insertTestUser(t, 0)
@@ -206,7 +207,7 @@ func TestAccessToken_RejectsOldVersion(t *testing.T) {
 	if _, err := svc.VerifyAccessToken(t.Context(), fresh); err != nil {
 		t.Errorf("上げたあとの値を断った: %v", err)
 	}
-	// データベースの世代の番号より大きい番号の値も断る(Java 版は等しいかだけを比べる)。
+	// 検証は世代の番号が等しいかだけを比べるので、データベースの世代の番号より大きい番号の値も断る。
 	future := validClaims(now)
 	future["sub"] = id.String()
 	future["tokenVersion"] = 5

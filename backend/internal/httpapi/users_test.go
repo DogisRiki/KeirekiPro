@@ -297,13 +297,13 @@ func fullInfo() users.UserInfo {
 	}
 }
 
-// fullInfoJSON は、fullInfo を Java 版の UserInfoResponse の項目の順で書いた本文である。
+// fullInfoJSON は、fullInfo を userInfoBody の項目の順で書いた本文である。
 const fullInfoJSON = `{"id":"6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b","email":"user@example.com","username":"名前\u003ca\u0026b\u003e",` +
 	`"hasPassword":true,"profileImage":"http://localhost:4566/bucket/profile-image.png?X-Amz-Signature=abc\u0026X-Amz-Expires=600",` +
 	`"twoFactorAuthEnabled":true,"authProviders":["github","google"],"roles":["ADMIN","USER"],"emailVerified":true,` +
 	`"pendingEmail":"next@example.com"}`
 
-// deleteSessionCookies は、Java 版の CookieUtil.deleteCookie が accessToken と refreshToken を消す Set-Cookie である。
+// deleteSessionCookies は、accessToken と refreshToken を消す Set-Cookie である。
 func deleteSessionCookies(secure bool) []string {
 	attrs := "; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax"
 	if secure {
@@ -410,9 +410,9 @@ func opName(call string) string {
 	return name
 }
 
-// TestUserHandlers_SuccessResponses は、利用者の受け口が、Java 版の7つの受け口と同じ状態の番号と本文と Cookie で答える
+// TestUserHandlers_SuccessResponses は、利用者の7つの受け口が、操作ごとの状態の番号と本文と Cookie で答える
 // ことを確かめる(要件1の受入基準1と2)。名前と画像と2段階認証の設定の変更と、メールアドレスとパスワードの設定は、
-// 変えたあとに利用者の情報を読んで答える。処理が *auth.Error を返せば Java 版の AppExceptionHandler と同じ形で答え、
+// 変えたあとに利用者の情報を読んで答える。処理が *auth.Error を返せば authErrorResponse の形で答え、
 // 続く処理を呼ばない。ほかの誤りは、生成したコードの誤りの処理に渡す。
 func TestUserHandlers_SuccessResponses(t *testing.T) {
 	ops := userOps()
@@ -445,7 +445,7 @@ func TestUserHandlers_SuccessResponses(t *testing.T) {
 	}
 }
 
-// TestUserHandlers_DeleteUserClearsCookies は、退会が、Java 版の DeleteUserController と同じく、204 と、本文を書かずに、
+// TestUserHandlers_DeleteUserClearsCookies は、退会が、204 と、本文を書かずに、
 // accessToken と refreshToken をこの順に消す2つの Set-Cookie で答えることを確かめる(要件1の受入基準1と2)。
 func TestUserHandlers_DeleteUserClearsCookies(t *testing.T) {
 	for _, secure := range []bool{false, true} {
@@ -457,7 +457,7 @@ func TestUserHandlers_DeleteUserClearsCookies(t *testing.T) {
 	}
 }
 
-// TestUserHandlers_UserGoneClearsCookies は、すでに居ない利用者の要求に、7つの受け口が、Java 版と同じ 401 と
+// TestUserHandlers_UserGoneClearsCookies は、すでに居ない利用者の要求に、7つの受け口が、401 と
 // 「不正なアクセスです。」の本文と、accessToken と refreshToken を消す2つの Set-Cookie で答えることを確かめる
 // (要件1の受入基準6)。変えたあとに利用者の情報を読む2つの操作は、読むときに居なくなった場合も同じに答える。
 func TestUserHandlers_UserGoneClearsCookies(t *testing.T) {
@@ -481,7 +481,6 @@ func TestUserHandlers_UserGoneClearsCookies(t *testing.T) {
 }
 
 // TestUserHandlers_NullAndEmptyFields は、値の無い項目を null で、連携と役割が無いときを空の並びで書くことを確かめる。
-// Java 版の UserInfoResponse は、null の項目も省かずに書く。
 func TestUserHandlers_NullAndEmptyFields(t *testing.T) {
 	for _, info := range []users.UserInfo{
 		{ID: handlerUserID},

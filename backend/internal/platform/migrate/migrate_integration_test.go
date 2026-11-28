@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Java 版の Flyway が開発環境のデータベースに書いた履歴と同じ行を、testcontainers-go の Postgres に作り、
+// Flyway が開発環境のデータベースに書いた履歴と同じ行を、testcontainers-go の Postgres に作り、
 // Go 版が ValidateOnly で同じ履歴を引き継げることを確かめる。
 func TestValidateOnly_FlywayWrittenHistory(t *testing.T) {
 	pool := newDatabase(t)

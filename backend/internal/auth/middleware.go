@@ -10,17 +10,17 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/authctx"
 )
 
-// loginCookieName は、ログインの状態の値を持つ Cookie の名前である(Java 版の JwtAuthenticationFilter と同じ)。
+// loginCookieName は、ログインの状態の値を持つ Cookie の名前である。
 const loginCookieName = "accessToken"
 
-// adminRole は、/api/admin の下を使える役割の名前である(Java 版の hasRole("ADMIN") と同じ)。
+// adminRole は、/api/admin の下を使える役割の名前である。
 const adminRole = "ADMIN"
 
-// forbiddenBody は、役割の足りない要求を断るときの本文である(Java 版の accessDeniedHandler と同じ)。
+// forbiddenBody は、役割の足りない要求を 403 で断るときの本文である。
 var forbiddenBody = `{"message":"` + MessageForbidden + `"}`
 
 // Identify は、Cookie accessToken のログインの状態の値を確かめ、受け付けた値の利用者と役割を context に入れて次に渡す、
-// 値を読む段の中間処理を返す。Java 版の JwtAuthenticationFilter と同じ動きをする。
+// 値を読む段の中間処理を返す。
 //   - メソッドが OPTIONS(大文字と小文字を区別しない)か、経路が /api/auth で始まる要求では、値を読まない
 //   - Cookie が無ければ、利用者の無い要求として次に渡す
 //   - 値を受け付けないとき(ErrInvalidToken)は、Cookie を消す Set-Cookie を足し、利用者の無い要求として次に渡す
@@ -54,7 +54,7 @@ func Identify(svc *Service) func(http.Handler) http.Handler {
 }
 
 // RequireLogin は、ログインの要る要求を、利用者が居なければ 401 で、/api/admin の下で役割 ADMIN が無ければ 403 で断る、
-// ログインを求める段の中間処理を返す。Java 版の SecurityConfig と同じ要求をログイン無しで通す。
+// ログインを求める段の中間処理を返す。isPublic に当たる要求は、ログイン無しで通す。
 func RequireLogin() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -63,7 +63,7 @@ func RequireLogin() func(http.Handler) http.Handler {
 				return
 			}
 			if _, ok := authctx.UserID(r.Context()); !ok {
-				// Java 版の HttpStatusEntryPoint と同じく、本文の無い 401 で答える。
+				// 本文の無い 401 で答える。
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
@@ -78,7 +78,8 @@ func RequireLogin() func(http.Handler) http.Handler {
 	}
 }
 
-// isPublic は、要求が、Java 版の SecurityConfig の permitAll に当たるかを返す。/healthz は Go 版の生きているかの確認である。
+// isPublic は、要求をログイン無しで通すかを返す。OPTIONS の要求と、/api/auth と /actuator と /swagger-ui と
+// /v3/api-docs の下の要求と、/swagger-ui.html と /healthz への要求を通す。/healthz は Go 版の生きているかの確認である。
 func isPublic(r *http.Request) bool {
 	if r.Method == http.MethodOptions {
 		return true
@@ -88,7 +89,7 @@ func isPublic(r *http.Request) bool {
 		p == "/swagger-ui.html" || p == "/healthz"
 }
 
-// under は、経路 p が base そのものか base の下にあるかを返す。Spring の「base/**」と同じく、base に続く文字が / の経路だけを下とみなす。
+// under は、経路 p が base そのものか base の下にあるかを返す。base に続く文字が / の経路だけを下とみなす。
 func under(p, base string) bool {
 	return p == base || strings.HasPrefix(p, base+"/")
 }

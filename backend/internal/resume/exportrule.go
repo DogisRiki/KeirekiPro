@@ -6,8 +6,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// 次の8つは、出力の前提を満たさないときの、足りないものごとの文言である(ResumeExportRuleCheckService)。
-// 次の2つは、その誤りの文言の始まりの文である(ExportResumeUseCase)。どれも Java 版の文字列を1文字も変えずに写した。
+// 次の8つは、出力の前提を満たさないときの、足りないものごとの文言である。
+// 次の2つは、その誤りの文言の始まりの文である。画面は、この文言をそのまま利用者に見せるので、文言は1文字も変えない。
 const (
 	MessageExportNameRequired           = "職務経歴書名を入力してください。"
 	MessageExportDateRequired           = "日付を設定してください。"
@@ -22,12 +22,11 @@ const (
 	MessageExportUnavailable        = "職務経歴書をエクスポートできません。"
 )
 
-// exportRuleTarget は、出力の前提を確かめる経歴書の値である。Java 版の Resume のうち、
-// ResumeExportRuleCheckService が読む値を、Java 版と同じく「無い」を表せる形で持つ。
+// exportRuleTarget は、出力の前提を確かめる経歴書の値である。経歴書の名前、日付の有無、氏名、項目の数を持つ。
 type exportRuleTarget struct {
 	name    string
 	hasDate bool
-	// fullName は氏名である。Java 版の FullName が null のとき nil にする。
+	// fullName は氏名である。氏名が無いとき nil にする。
 	fullName       *exportRuleFullName
 	careers        int
 	projects       int
@@ -39,8 +38,8 @@ type exportRuleFullName struct {
 	lastName, firstName *string
 }
 
-// exportRuleTargetOf は、経歴書から出力の前提を確かめる値を作る。Java 版のリポジトリは、姓と名が NULL でも
-// 氏名を作るので、経歴書から作る値は、いつも氏名を持つ。日付は、ゼロの値のとき無いとする。
+// exportRuleTargetOf は、経歴書から出力の前提を確かめる値を作る。経歴書から作る値は、姓と名が無くても、いつも氏名を持つ。
+// そのため、姓と名が無い経歴書には、氏名の文言ではなく、姓と名の文言が付く。日付は、ゼロの値のとき無いとする。
 func exportRuleTargetOf(r *Resume) exportRuleTarget {
 	return exportRuleTarget{
 		name:           r.Name,
@@ -52,7 +51,7 @@ func exportRuleTargetOf(r *Resume) exportRuleTarget {
 	}
 }
 
-// missing は、足りないものの文言を、Java 版と同じく、経歴書の名前、日付、氏名、姓、名、職歴、プロジェクト、自己PR の順に返す。
+// missing は、足りないものの文言を、経歴書の名前、日付、氏名、姓、名、職歴、プロジェクト、自己PR の順に返す。
 // 氏名が無いときは、姓と名を確かめない。
 func (t exportRuleTarget) missing() []string {
 	var m []string
@@ -86,7 +85,7 @@ func (t exportRuleTarget) missing() []string {
 
 // checkExportRule は、経歴書が出力の前提を満たすかを確かめ、満たさなければ業務の誤り(400)を返す。
 // 誤りの文言は、inline なら PDF のプレビューの文、それ以外なら出力できない文で始め、足りないものごとに改行と「- 」と文言を続ける。
-// 設定を付けない出力は、Java 版と同じく inline を false にして呼ぶ。
+// 設定を付けない出力は、inline を false にして呼ぶ。
 func checkExportRule(r *Resume, inline bool) *auth.Error {
 	m := exportRuleTargetOf(r).missing()
 	if len(m) == 0 {

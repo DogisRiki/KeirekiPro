@@ -10,7 +10,7 @@ import (
 // backupNow は、書き出しのテストの今の時刻である。日本の時刻で渡し、世界標準時で書かれることを確かめる。
 var backupNow = time.Date(2026, 11, 24, 10, 2, 3, 456_000_000, time.FixedZone("JST", 9*60*60))
 
-// TestBackup_OmittedFields は、バックアップのファイルが、BackupResumeResponse と同じ欄の名前と並びで書かれ、
+// TestBackup_OmittedFields は、バックアップのファイルが、前の版のファイルと同じ欄の名前と並びで書かれ、
 // 値の無い欄を書かないことを確かめる(要件3の受入基準1)。書かない欄は、無い姓と名、無い終わりの年月、項目の無い欄、
 // 値の無い技術の分類の並び、無いポートフォリオの技術である。版は 1.0 と書き、書き出した日時は世界標準時で書く。
 func TestBackup_OmittedFields(t *testing.T) {
