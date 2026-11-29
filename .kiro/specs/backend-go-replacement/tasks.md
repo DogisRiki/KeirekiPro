@@ -563,7 +563,7 @@
   - 受入基準とテストの対応: 要件6の受入基準2(Java 版だけが使っていた品質チェックと CI の設定を消す)は、`test-backend-vuln-fix.sh` の「標準ライブラリの脆弱性で docker/backend の2つの Dockerfile を上げる」の場合と、`git grep` の結果で確かめる
   - _要件: 6.2_
 
-- [ ] 10.8 出荷のワークフローから版の選び方を消す
+- [x] 10.8 出荷のワークフローから版の選び方を消す
 
   Claude は、`release.yaml` と `backend-deploy.yaml` から入力 `backend_impl` と版の見分けを消し、組み立てる Dockerfile を `docker/backend/Dockerfile.prod` にした完成版を、置き場に作る。Claude は、`backend-deploy-impl.sh` とそのテストを消す。
   - 完了の確かめ方: 検査用の写しで、actionlint と `check-action-pinning.sh` と `node .github/scripts/tests/test-release-gate.mjs` が成功し、`git grep -n backend_impl -- ':!.kiro/specs/'` が何も返さない
@@ -868,6 +868,8 @@
 - 脆弱性のカナリア(タスク10.7で替えたこと): `create-canary-prs.sh` の「脆弱なイメージ」のカナリアは、本番の Dockerfile の `COPY --from=builder /out/keirekipro /app/keirekipro` の行のあとに古い jar を置く。本番のイメージは Go のプログラムだけを持つが、Trivy はイメージの中の jar も調べる(参照: https://trivy.dev/latest/docs/coverage/language/java/)。`backend/.dockerignore` は jar を外さない
 - 棚卸しの対象(タスク10.7で替えたこと): `inventory-targets.json` の `Java` の対象を、`docker/backend/` の2つの Dockerfile の `FROM golang:` と `backend/go.mod` の `toolchain` を読み、endoflife の `go` から最新の版とサポート期限を引く `Go` の対象に替えた。週次の報告で backend の言語の版とサポート期限を見続けるためである。`Valkey(開発)` の対象は、消した Java のテストの代わりに、`valkey/valkey:` を書いた Go の4つのテストを読む。`audit-inventory-metrics` の design.md の対象の一覧の `Java` の行は、大タスク13で書き直す
 - そのほか、タスク10.7で決めたこと: `backend-vuln-fix.sh` の Maven の確かめの関数は、種類 `maven` の扱いと合わせて大タスク13で消す。`claude-auto-fix-dispatch.sh` の Java 版の成果物の対応は消した。`record-mutation-metrics.sh` は、台帳に「## 記録(Java 版の削除後)」の5列の表を新しく作って書く。`collect-coverage.sh` は frontend と backend(Go 版)だけを出し、成果物の名前 `backend-go-coverage` は変えていない。CodeQL の `java-kotlin` は大タスク13まで残す
+- タスク10.8の置き場のファイルと消すファイル(タスク10.8で作ったもの): `.github/` の置き場に `workflows/release.yaml` と `workflows/backend-deploy.yaml` を足し、タスク10.5と10.6の `workflows/guardrails.yaml` から `test-backend-deploy-impl.sh` を流す手順を消した。タスク10.9で、所有者が `.github/scripts/backend-deploy-impl.sh` と `.github/scripts/tests/test-backend-deploy-impl.sh` を `git rm` する
+- 出荷のイメージのタグ(タスク10.8で決めたこと): `backend-deploy.yaml` は、`backend/` を文脈にして `docker/backend/Dockerfile.prod` を組み立て、イメージのタグを、Go 版に切り替えた出荷と同じ `go-<コミットの SHA>` の形のままにする。ECR のリポジトリは同じタグを書き換えない設定(`terraform/main.tf` の `image_tag_mutability = "IMMUTABLE"`)で、形を変える理由が無いためである。版を決める手順だけが使っていたタスク定義の読み出しは、手順ごと消した。新しいタスク定義を作る手順は、今のタスク定義を自分で読む
 
 ## 完了条件(全タスク共通)
 
