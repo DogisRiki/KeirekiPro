@@ -71,7 +71,7 @@ func TestRequireLogin_PublicPathBoundaries(t *testing.T) {
 		{http.MethodGet, "/api/authx/login", false},
 		{http.MethodGet, "/api", false},
 		{http.MethodGet, "/actuator", true},
-		{http.MethodGet, "/actuator/health", true},
+		{http.MethodGet, "/actuator/x", true},
 		{http.MethodGet, "/actuatorx", false},
 		{http.MethodGet, "/healthz", true},
 		{http.MethodGet, "/healthz/x", false},
