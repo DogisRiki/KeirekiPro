@@ -47,8 +47,8 @@ func TestPasswordResetToken_TTL10Minutes(t *testing.T) {
 
 // TestPasswordResetToken_ValueIsUserIDJSON は、再設定の値の記録が、
 // キー password-reset:<値> に、利用者の ID を JSON の文字列にして置いたものであることを確かめる。
-// 本番で動いている Java 版も同じ形で置く。Go 版が置いた記録を Java 版が読めるように、
-// 置いた値がバイトまで同じであることを確かめ、Java 版が置いた記録を Go 版が読めるように、
+// 形は、Java 版が置いた記録と同じである。Go 版が置いた値が、Java 版が置いた値とバイトまで同じであることを確かめ、
+// Java 版が置いた記録を Go 版が読めるように、
 // 同じ形の値を Redis に直に置いて読む。
 func TestPasswordResetToken_ValueIsUserIDJSON(t *testing.T) {
 	ctx := t.Context()

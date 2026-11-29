@@ -26,7 +26,7 @@ const (
 	twoFactorMaxAttempts = 5
 )
 
-// twoFactorChallenge は、途中の記録である。項目の名前と順は、本番で動いている Java 版が読み書きする形と同じにする。
+// twoFactorChallenge は、途中の記録である。項目の名前と順は、Java 版が読み書きした形と同じにする。
 type twoFactorChallenge struct {
 	UserID   uuid.UUID `json:"userId"`
 	Attempts int       `json:"attempts"`
@@ -129,7 +129,7 @@ func (s *Service) incrementTwoFactorAttempts(ctx context.Context, token string) 
 }
 
 // putTwoFactorChallenge は、途中の記録を JSON にし、その JSON をさらに JSON の文字列にして置く。
-// この形は、本番で動いている Java 版が読み書きする形と同じである。
+// この形は、Java 版が読み書きした形と同じである。
 func (s *Service) putTwoFactorChallenge(ctx context.Context, token string, c twoFactorChallenge, ttl time.Duration) error {
 	inner, err := encodeJSON(c)
 	if err != nil {
