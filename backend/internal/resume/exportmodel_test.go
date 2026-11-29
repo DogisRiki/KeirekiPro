@@ -111,7 +111,6 @@ func TestExportModel_Formats(t *testing.T) {
 	})
 
 	t.Run("成果の行", func(t *testing.T) {
-		checkDiffTableInChangedBehaviors(t, map[string]string{"改行しない空白だけの成果の行": "CB-117", "箇条書きの記号のあとの制御の字と行の区切りの字": "CB-129"})
 		cases := []struct {
 			in   string
 			want []string

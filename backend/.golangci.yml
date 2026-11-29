@@ -2,11 +2,6 @@
 # make lint と make fmt と make fmt-check が、このファイルを --config で名前を指定して読む。
 version: "2"
 
-run:
-  # 比べる検査のコード(ビルドタグ compat を付けた backend/compat/ の下のファイル)も検査する
-  build-tags:
-    - compat
-
 linters:
   # 標準の組(errcheck govet ineffassign staticcheck unused)に、次の5つを足す
   default: standard

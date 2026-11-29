@@ -1033,7 +1033,7 @@ func TestRun_PassesPDFEngineToResume(t *testing.T) {
 		t.Fatalf("V1〜V7 を適用できません: %v", err)
 	}
 	// 利用者1と、利用者1の6つの欄がそろった経歴書「フォントを比べる経歴書」を入れる
-	fixtures := os.DirFS(filepath.Join("..", "..", "compat", "fixtures"))
+	fixtures := os.DirFS(filepath.Join("..", "..", "testdata", "fixtures"))
 	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 		for _, f := range []string{"users/basic.sql", "resumes/fonts.sql"} {
 			script, err := fs.ReadFile(fixtures, f)

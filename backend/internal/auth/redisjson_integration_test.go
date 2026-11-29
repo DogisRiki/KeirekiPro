@@ -62,7 +62,7 @@ var jacksonCases = []struct {
 }
 
 // javaSamples は、Java 版の RedisConfig が Redis に置いた値のバイトの見本と、その値を置いたときに Java 版が渡した値である。
-// 見本は、Java 版の RedisConfigTest と、認証の値を置く部品のテストが比べるものと同じファイルである。
+// 見本は、Java 版が Redis に置いた値をそのまま写したファイルで、backend/testdata/fixtures/redis/ に置く。
 // 認証の値を置く部品は、記録を JSON にした文字列を渡すので、v も JSON の文字列にしてある。
 var javaSamples = []struct {
 	file string
@@ -79,10 +79,10 @@ var javaSamples = []struct {
 	{"store-pending-registration-email-member.bin", "11111111-2222-3333-4444-555555555555"},
 }
 
-// readJavaSample は、Java 版のテストの資源の置き場から、Redis の値の見本を読む。
+// readJavaSample は、backend/testdata/fixtures/redis/ から、Java 版が置いた Redis の値の見本を読む。
 func readJavaSample(t *testing.T, file string) []byte {
 	t.Helper()
-	b, err := fs.ReadFile(os.DirFS(filepath.Join("..", "..", "src", "test", "resources", "baseline-samples", "redis")), file)
+	b, err := fs.ReadFile(os.DirFS(filepath.Join("..", "..", "testdata", "fixtures", "redis")), file)
 	if err != nil {
 		t.Fatalf("見本 %s を読めない: %v", file, err)
 	}

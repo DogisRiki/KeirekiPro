@@ -28,11 +28,8 @@ COVERAGE_INTERNAL_PROFILE := coverage.internal.out
 # 全体の変異テストの JSON の報告。週次の報告がこのファイルを読む
 MUTATION_REPORT ?= mutation-report.json
 
-# 比べる検査は、Java 版と Go 版のイメージを組み立ててから比べるので、go test の既定の10分では足りない
-COMPAT_TIMEOUT ?= 60m
-
 .PHONY: generate generate-check fmt fmt-check lint test coverage build check \
-	mutation-diff mutation-full vuln compat compat-cross compat-perf
+	mutation-diff mutation-full vuln
 
 ## generate: 仕様書と SQL からコードを生成する
 generate:
@@ -92,10 +89,9 @@ coverage:
 	{ head -n 1 $(COVERAGE_PROFILE); grep '^$(MODULE)/internal/' $(COVERAGE_PROFILE) || [ $$? -eq 1 ]; } > $(COVERAGE_INTERNAL_PROFILE)
 	go tool go-test-coverage --config=$(COVERAGE_CONFIG)
 
-## build: 組み立てられるかを確かめる。比べる検査のコードは、backend/compat/ があるときだけ組み立てる
+## build: 組み立てられるかを確かめる
 build:
 	go build ./...
-	if [ -d compat ]; then go build -tags compat ./compat/...; fi
 
 ## check: 品質チェックの全部
 check:
@@ -118,19 +114,3 @@ mutation-full:
 ## vuln: 呼ばれる箇所のある脆弱性の検査
 vuln:
 	go tool govulncheck ./...
-
-# 比べる検査の3つの入口は、テストの関数の名前で分ける。
-# compat_test.go の比べる検査は TestCross_ と TestPerf_ で始まらない名前、
-# cross_test.go の版をまたぐ確認は TestCross_ で始まる名前、perf_test.go の応答の時間の比べ方は TestPerf_ で始まる名前にする
-
-## compat: Java 版と Go 版の応答を比べる検査
-compat:
-	go test -tags compat -count=1 -timeout $(COMPAT_TIMEOUT) -skip '^Test(Cross|Perf)_' ./compat/...
-
-## compat-cross: 片方の版が保存した内容をもう一方の版が読めるかの確認
-compat-cross:
-	go test -tags compat -count=1 -timeout $(COMPAT_TIMEOUT) -run '^TestCross_' ./compat/...
-
-## compat-perf: Java 版と Go 版の応答の時間の比べ方。PR の検査では動かさない
-compat-perf:
-	go test -tags compat -count=1 -timeout $(COMPAT_TIMEOUT) -run '^TestPerf_' ./compat/...

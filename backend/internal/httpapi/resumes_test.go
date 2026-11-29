@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -21,7 +20,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
-	"go.yaml.in/yaml/v3"
 
 	"github.com/DogisRiki/KeirekiPro/backend"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
@@ -1131,9 +1129,8 @@ var wholeBodyTables = map[string]string{
 
 // TestResumeRoutes_WholeBody は、New で作った経路に、最初の値のあとに余りのある本文、空の本文、並びと null と文字列の
 // 本文を送り、表の答えと比べる(要件1の受入基準1)。本文の全体の扱いは、internal/resume の本文の読み手ではなく、
-// 生成したコードが決める。表の番号が変えた動きの一覧にあることと、作った本文で、表の行をデータベースに書くことも確かめる。
+// 生成したコードが決める。作った本文で、表の行をデータベースに書くことも確かめる。
 func TestResumeRoutes_WholeBody(t *testing.T) {
-	checkWholeBodyDiffTable(t)
 	pool := startResumeDB(t)
 	svc := resume.New(resume.Deps{Pool: pool, Now: time.Now})
 	for _, route := range wholeBodyRoutes {
@@ -1168,30 +1165,6 @@ func TestResumeRoutes_WholeBody(t *testing.T) {
 					}
 				}
 			})
-		}
-	}
-}
-
-// checkWholeBodyDiffTable は、wholeBodyShapes の番号が変えた動きの一覧にあることを確かめる。
-func checkWholeBodyDiffTable(t *testing.T) {
-	t.Helper()
-	b, err := os.ReadFile("../../compat/changed-behaviors.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var items []struct {
-		ID string `yaml:"id"`
-	}
-	if err := yaml.Unmarshal(b, &items); err != nil {
-		t.Fatal(err)
-	}
-	known := map[string]bool{}
-	for _, it := range items {
-		known[it.ID] = true
-	}
-	for _, shape := range wholeBodyShapes {
-		if shape.cb != "" && !known[shape.cb] {
-			t.Errorf("本文の形 %s の番号 %q は、変えた動きの一覧に無い", shape.name, shape.cb)
 		}
 	}
 }

@@ -15,7 +15,7 @@ import (
 )
 
 // backupFixtures は、バックアップの結合テストが、出力の初期のデータのあとにデータベースに入れる、
-// backend/compat/fixtures の SQL のファイルである。backup/backup.sql は経歴書 801 から 805 を、
+// backend/testdata/fixtures の SQL のファイルである。backup/backup.sql は経歴書 801 から 805 を、
 // resumes/resume-limits.sql は経歴書を上限の数だけ持つ利用者を入れる。
 var backupFixtures = []string{
 	"backup/backup.sql",
@@ -40,7 +40,7 @@ func loadBackupFixtures(t *testing.T) {
 		ctx := context.Background()
 		errBackupFixtures = pgx.BeginFunc(ctx, testPool, func(tx pgx.Tx) error {
 			for _, name := range backupFixtures {
-				script, err := fs.ReadFile(os.DirFS(filepath.Join("..", "..", "compat", "fixtures")), name)
+				script, err := fs.ReadFile(os.DirFS(filepath.Join("..", "..", "testdata", "fixtures")), name)
 				if err != nil {
 					return err
 				}
@@ -61,7 +61,7 @@ func loadBackupFixtures(t *testing.T) {
 var backupTestNow = time.Date(2026, 11, 24, 3, 22, 14, 899_978_346, time.UTC)
 
 // TestBackupIntegration_SameValuesAsJavaFile は、経歴書 801 から 804 の書き出しの本文を JSON として読んだ値が、
-// exportedAt の値を除いて、Java 版が書き出したファイル compat/fixtures/backups/java-801.json から java-804.json を
+// exportedAt の値を除いて、Java 版が書き出したファイル testdata/fixtures/backups/java-801.json から java-804.json を
 // 読んだ値と同じことと、結果の Content-Type が application/json で、ファイル名が、使えない字を直した経歴書の名前に
 // _backup.json を付けた名前であることを確かめる(要件3の受入基準1、3、4)。字の逃がし方と欄の間の空白は比べない。
 func TestBackupIntegration_SameValuesAsJavaFile(t *testing.T) {
@@ -80,7 +80,7 @@ func TestBackupIntegration_SameValuesAsJavaFile(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.n, func(t *testing.T) {
-			java, err := fs.ReadFile(os.DirFS(filepath.Join("..", "..", "compat", "fixtures", "backups")), "java-"+c.n+".json")
+			java, err := fs.ReadFile(os.DirFS(filepath.Join("..", "..", "testdata", "fixtures", "backups")), "java-"+c.n+".json")
 			if err != nil {
 				t.Fatalf("Java 版のファイルを読めません: %v", err)
 			}

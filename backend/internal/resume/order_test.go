@@ -74,7 +74,6 @@ var (
 // TestSortEntries_Periods は、職歴とプロジェクトを、継続中の期間を先に、開始の年月の新しい順に並べ、
 // 継続中でない期間を終了の年月の新しい順に、終了の年月が同じなら開始の年月の新しい順に並べ、期間が同じなら ID の順に並べることを確かめる。
 func TestSortEntries_Periods(t *testing.T) {
-	checkDiffTableInChangedBehaviors(t, map[string]string{"期間が同じ職歴とプロジェクト": "CB-111"})
 	periods := []struct {
 		id     uuid.UUID
 		period Period
@@ -101,7 +100,6 @@ func TestSortEntries_Periods(t *testing.T) {
 
 // TestSortEntries_Certifications は、資格を、取得の年月の新しい順に並べ、取得の年月が同じなら ID の順に並べることを確かめる。
 func TestSortEntries_Certifications(t *testing.T) {
-	checkDiffTableInChangedBehaviors(t, map[string]string{"取得の年月が同じ資格": "CB-111"})
 	want := []Certification{
 		{ID: orderID(1), Date: YearMonth{Year: 2022, Month: 4}},
 		{ID: orderID(2), Date: YearMonth{Year: 2022, Month: 3}},
@@ -121,7 +119,6 @@ var nameOrder = []string{"1番", "abc", "ABC", "github", "GitHub", "Zenn", "ｱ�
 // TestSortEntries_Names は、ポートフォリオと SNS を名前の、自己PR を題の、日本語の並べ方の順に並べ、
 // 名前か題が同じなら ID の順に並べることを確かめる。
 func TestSortEntries_Names(t *testing.T) {
-	checkDiffTableInChangedBehaviors(t, map[string]string{"名前が同じポートフォリオと SNS と、題が同じ自己PR": "CB-111"})
 	var portfolios []Portfolio
 	var sns []SnsPlatform
 	var selfPromotions []SelfPromotion

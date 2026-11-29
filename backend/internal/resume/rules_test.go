@@ -111,7 +111,6 @@ func TestRules_Names(t *testing.T) {
 	t.Run("経歴書の名前", func(t *testing.T) {
 		type nameCase = validateCase[string]
 		const field = "resumeName"
-		checkDiffTableInChangedBehaviors(t, map[string]string{"改行の文字を含む名前の使えない文字": "CB-115", "改行しない空白だけの名前": "CB-114"})
 		cases := []nameCase{
 			{name: "漢字と英字", req: "職務経歴書_2024 v1", want: nil},
 			{name: "途中の.", req: "a.b", want: nil},

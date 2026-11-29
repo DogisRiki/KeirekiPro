@@ -9,19 +9,14 @@ type linkCase struct {
 	cb    string
 }
 
-// checkLinkCases は、検査 fn が表のどの値にも Go 版の答えを返すことと、cb の番号がすべて変えた動きの一覧にあることを確かめる。
+// checkLinkCases は、検査 fn が表のどの値にも Go 版の答えを返すことを確かめる。
 func checkLinkCases(t *testing.T, name string, fn func(string) bool, cases []linkCase) {
 	t.Helper()
-	diff := map[string]string{}
 	for _, c := range cases {
 		if got := fn(c.input); got != c.want {
 			t.Errorf("%s(%q) = %v, want %v", name, c.input, got, c.want)
 		}
-		if c.cb != "" {
-			diff[c.input] = c.cb
-		}
 	}
-	checkDiffTableInChangedBehaviors(t, diff)
 }
 
 // TestIsHTTPSLink は、入力の検査が、スキームが https でホスト名のある URL だけを通すことを確かめる。

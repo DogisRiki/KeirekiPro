@@ -539,37 +539,6 @@ func TestDecodeBody_ResumeID(t *testing.T) {
 	}
 }
 
-// TestDecodeBody_DiffTableInChangedBehaviors は、本文の読み手のテストの中の表の番号が、変えた動きの一覧にあることを確かめる。
-func TestDecodeBody_DiffTableInChangedBehaviors(t *testing.T) {
-	t.Run("型の違う値を入れた本文", func(t *testing.T) {
-		table := map[string]string{}
-		for _, tt := range bodyTests {
-			if tt.cb != "" {
-				table[tt.name] = tt.cb
-			}
-		}
-		checkDiffTableInChangedBehaviors(t, table)
-	})
-	t.Run("経歴書の作成の resumeId", func(t *testing.T) {
-		table := map[string]string{}
-		for _, tt := range resumeIDTests {
-			if tt.cb != "" {
-				table[tt.input] = tt.cb
-			}
-		}
-		checkDiffTableInChangedBehaviors(t, table)
-	})
-	t.Run("UTF-8 として誤ったバイト", func(t *testing.T) {
-		table := map[string]string{}
-		for _, tt := range utf8Tests {
-			if tt.cb != "" {
-				table[tt.name] = tt.cb
-			}
-		}
-		checkDiffTableInChangedBehaviors(t, table)
-	})
-}
-
 // TestDecodeBody_WholeBody は、本文の全体が null のときに、すべての欄の値が無いことにし、本文の全体が並び、文字列、数、
 // 真偽のときと、JSON として誤っているときに、errUnreadableBody を包んだ誤りを返すことを確かめる。
 func TestDecodeBody_WholeBody(t *testing.T) {
