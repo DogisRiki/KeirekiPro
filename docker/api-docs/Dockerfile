@@ -6,4 +6,4 @@
 # compose.yaml に image: を直書きせず Dockerfile に置いているのは、Dependabot の
 # docker の項目が docker/*/Dockerfile を対象にしており、直書きのままでは
 # 更新の経路が無いため。土台のイメージを差し替えるだけで中身は足さない。
-FROM swaggerapi/swagger-ui:v5.35.1@sha256:cd314c0a167841dc1c9869ff2df6f949e2e7fa63f8b77f610b7e75878ac2da4e
+FROM swaggerapi/swagger-ui:v5.36.0@sha256:a6c9dae9b7bf7aa691ad8cf76574d0a9c3c8ce6e0d3946d6bb55acc36f24c4e5
