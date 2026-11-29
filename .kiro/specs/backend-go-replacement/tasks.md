@@ -577,8 +577,8 @@
   - 受入基準とテストの対応: 要件6の受入基準3(Java 版を消したあとも、Go 版だけで今のとおりに動く)は `make check` と PR の CI の結果で、要件7の受入基準2と3(所有者に頼む操作と理由)は `gh pr view` で読んだ PR の本文で確かめる
   - _要件: 6.3, 7.2, 7.3_
 
-- [ ] 11. 段階6の本番の設定の変更を入れる(PR 6-2)
-- [ ] 11.1 タスク定義と ALB と Redis の秘密の値から Java 版の値を消し、PR を出す
+- [x] 11. 段階6の本番の設定の変更を入れる(PR 6-2)
+- [x] 11.1 タスク定義と ALB と Redis の秘密の値から Java 版の値を消し、PR を出す
 
   Claude は、`terraform/modules/ecs/main.tf` から `SPRING_PROFILES_ACTIVE` と `JAVA_TOOL_OPTIONS` を消し、コンテナのヘルスチェックのパスを `/healthz` にする。Claude は、`terraform/modules/alb/` のターゲットグループのヘルスチェックのパスを `/healthz` にし、`terraform/main.tf` の `keirekipro/redis` から `spring.data.redis.*` のキーを消す。Claude は `/verify-terraform` を通して PR を出す。所有者が PR 6-2 の terraform の変更を本番に反映したかの見分け方は、`aws elbv2 describe-target-groups` で読んだターゲットグループのヘルスチェックのパスが `/healthz` であることである。PR 6-2 は、PR 4-1 と同じく terraform のファイルだけを変えるので、所有者の承認を待たずに、品質チェックに通ると main に入る。
 
