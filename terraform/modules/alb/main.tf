@@ -35,7 +35,7 @@ resource "aws_lb_target_group" "backend" {
     unhealthy_threshold = 3
     timeout             = 5
     interval            = 30
-    path                = "/actuator/health"
+    path                = "/healthz"
     port                = "traffic-port"
     protocol            = "HTTP"
     matcher             = "200"
