@@ -13,7 +13,7 @@
 # Go のモジュールとビルドのキャッシュは /cache に置き、compose のボリューム backend-cache を差し込む。
 FROM docker:29-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25 AS docker-cli
 
-FROM golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d
+FROM golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
