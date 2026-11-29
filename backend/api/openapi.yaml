@@ -5,10 +5,8 @@ info:
   description: |
     KeirekiPro の backend の HTTP API の取り決め。
 
-    この文書は、Go 版の backend の HTTP API の取り決めである。Go 版の受け口のコードは、この文書から生成する。
-    画面と API の答えの正は、この文書と Go 版のコードである。
-    Java 版と Go 版の答えは `backend/compat/` の差分テストで比べ、違いは変えた動きの一覧
-    (`backend/compat/changed-behaviors.yaml`)に載せている。
+    この文書は、backend の HTTP API の取り決めである。backend の受け口のコードは、この文書から生成する。
+    画面と API の答えの正は、この文書と backend のコードである。
 
     ## 共通の決まり
 
@@ -24,10 +22,10 @@ info:
     - 入力の検査に落ちたときは 400 と、項目名ごとの文言の一覧
       (`errors`)を返す。入れ子の項目の名前は `pdfSettings.fontSizes.title` のような
       点区切りのパスになる。長さ・形式などの規則はこの文書に書き写していない。
-      規則の正は Go 版の検査のコードで、認証は `backend/internal/auth/validate.go`、
+      規則の正は backend の検査のコードで、認証は `backend/internal/auth/validate.go`、
       利用者は `backend/internal/users/validate.go`、職務経歴書は `backend/internal/resume/validate.go`、
       エクスポートの設定は `backend/internal/resume/exportbody.go` にある。
-      `required` を付けた項目は、Go 版の検査が、値が無いときに項目ごとの文言で断る項目である。
+      `required` を付けた項目は、backend の検査が、値が無いときに項目ごとの文言で断る項目である。
       必須の項目が無いときも、空の値のときと同じく 400 と項目ごとの文言を返す。
     - 想定外の誤りは 500 と `{"message":"予期せぬエラーが発生しました。","errors":{}}` を返す。
     - 経路のある URL に、その経路が受け付けないメソッドで送ると、405 と文字の本文 `Method Not Allowed` を返す。
@@ -66,15 +64,15 @@ info:
 
     ## API でない URL
 
-    この文書に載せていない URL のうち、Go 版が受け付けるのは次の1つだけである。ほかの URL には 404 を返す。
+    この文書に載せていない URL のうち、backend が受け付けるのは次の1つだけである。ほかの URL には 404 を返す。
     ただし、GET・HEAD・OPTIONS のほかの要求は、先に CSRF の検査にかけるので、トークンが一致しなければ 403 を返す。
     また、`/api/auth` と `/actuator` の下などのログインの要らない URL のほかは、先にログインの検査にかけるので、
     ログインしていない要求には 401 を返す。
-    - `/healthz`: 生きているかの確認。認証不要。ALB とコンテナがこの URL を使う。Go 版は、データベースに `SELECT 1` を送り、
+    - `/healthz`: 生きているかの確認。認証不要。ALB とコンテナがこの URL を使う。backend は、データベースに `SELECT 1` を送り、
       通れば 200 と `{"status":"UP"}` を、通らなければ 503 と `{"status":"DOWN"}` を返す。
 
     API の説明画面は、backend でなく、開発環境の compose のサービス `api-docs` がこの文書から作る。
-    Go 版は、API の説明画面の URL(`/v3/api-docs` と `/swagger-ui/**` など)と、`/error` と、
+    backend は、API の説明画面の URL(`/v3/api-docs` と `/swagger-ui/**` など)と、`/error` と、
     `/api/admin/**` を受け付けない。
 servers:
   # 開発環境の backend。API の説明画面の「Try it out」は、この宛先に要求を送る

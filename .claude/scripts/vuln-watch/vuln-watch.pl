@@ -100,9 +100,9 @@ sub collect {
     my @parts = _vw_parts(\@entries);
     my @part_files = map { "$run_dir/entries-$_.json" } 1 .. @parts;
     my $material_file = "$run_dir/material.json";
-    my %counts = (npm => 0, maven => 0);
+    my %counts = (npm => 0, go => 0);
     for my $key (keys %$components) {
-        $counts{$1}++ if $key =~ /\A(npm|maven):/;
+        $counts{$1}++ if $key =~ /\A(npm|go):/;
     }
     my $material = {
         version      => 1,
@@ -119,8 +119,8 @@ sub collect {
             ref     => $inventory->{ref},
             commit  => $inventory->{commit},
             fetched => _vw_bool($inventory->{fetched}),
-            # npm と Maven の部品は千件を超えるので、npm:pnpm と npm:@openai/codex のほかは数だけを入れる
-            keys    => [ grep { !/\A(?:npm|maven):/ || $VW_KEEP_KEYS{$_} } sort keys %$components ],
+            # npm と Go の部品は合わせて千件を超えるので、npm:pnpm と npm:@openai/codex のほかは数だけを入れる
+            keys    => [ grep { !/\A(?:npm|go):/ || $VW_KEEP_KEYS{$_} } sort keys %$components ],
             counts  => \%counts,
         },
         parts => [ map { _vw_text($_) } @part_files ],
@@ -490,15 +490,16 @@ sub _vw_origins {
     return grep { !$seen{$_}++ } @urls;
 }
 
-# 部品の鍵ごとに、名前の手がかりに使う名前を語として探す正規表現を作る。npm の部品はパッケージの名前、Maven の部品は
-# artifact の名前、そのほかの部品は : よりあとの最後の / よりあとの部分を名前とする。4文字より短い名前の鍵は使わない
+# 部品の鍵ごとに、名前の手がかりに使う名前を語として探す正規表現を作る。npm の部品はパッケージの名前、Go の部品は
+# モジュールのパスの最後の / よりあとの部分(末尾の /v2 のような版の部分は除く)、そのほかの部品は : よりあとの
+# 最後の / よりあとの部分を名前とする。4文字より短い名前の鍵は使わない
 sub _vw_component_names {
     my ($components) = @_;
     my %names;
     for my $key (sort keys %$components) {
         my ($kind, $rest) = $key =~ /\A([^:]+):(.+)\z/ or next;
         my ($name) = $kind eq 'npm' ? ($rest)
-            : $kind eq 'maven' ? ($rest =~ /([^:]+)\z/)
+            : $kind eq 'go' ? ($rest =~ m{([^/]+?)(?:/v\d+)?\z})
             : ($rest =~ m{([^/]+)\z});
         next unless defined $name && length $name >= $VW_NAME_MIN;
         $names{$key} = qr/(?<![A-Za-z0-9_])\Q$name\E(?![A-Za-z0-9_])/i;

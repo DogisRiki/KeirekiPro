@@ -7,52 +7,12 @@
 # (claude-auto-fix の dispatch が成果物で読む)。go_run は、始めにファイルを空にする。
 # 書くのは go_run の4か所。組を読む前に止まる2か所は、組が無いので書かない。
 # 使い方: backend-vuln-fix.sh go_run(GH_TOKEN が要る)。
-# tree vulncheck go_bump digest は claude-auto-fix の確認のスクリプトが呼ぶ。ほかはテストが呼ぶ。
-# tree resolved vulnerable in_range は、Gradle の依存の木を読む。claude-auto-fix の種類 maven の確かめ
-# (claude-auto-fix-verify.sh の confirm_maven)だけが使うので、種類 maven を消すときに一緒に消す
+# vulncheck go_plan go_bump digest は claude-auto-fix の確認のスクリプトが呼ぶ。
 set -euo pipefail
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib-claude-auto-fix.sh"
 BACKEND=backend
-# 警告の範囲(">= 11.0.0, < 11.0.28" の形)に版 $1 が入るか。版の大小は sort -V で比べる
-in_range() {
-    local cond op bound r conds
-    IFS=',' read -ra conds <<<"$2"
-    for cond in "${conds[@]}"; do
-        cond="${cond// /}"; op="${cond%%[0-9]*}"; bound="${cond#"$op"}"
-        if [ "$1" = "$bound" ]; then r=0
-        elif [ "$(printf '%s\n%s\n' "$1" "$bound" | sort -V | head -n 1)" = "$1" ]; then r=-1
-        else r=1; fi
-        case "$op" in
-            '<') [ "$r" -lt 0 ] ;; '<=') [ "$r" -le 0 ] ;; '>') [ "$r" -gt 0 ] ;;
-            '>=') [ "$r" -ge 0 ] ;; '=' | '') [ "$r" -eq 0 ] ;; *) false ;;
-        esac || return 1
-    done
-}
-# Gradle の依存の木(dependencies と buildEnvironment の出力)から、解決した「<group:name> <版>」を出す。
-# 解決していない宣言((n))と、解決先の無い版の制約({strictly …})は読まない
-resolved() {
-    sed -nE 's/^[| +\\-]*--- //p' "$1" | sed -E 's/ \([*c]\)$//' |
-        awk '/ \(n\)$|^project / { next }
-             { split($0, p, " -> "); split(p[1], c, ":"); v = (2 in p) ? p[2] : c[3]
-               if (c[2] != "" && v != "" && v !~ /^\{/) print c[1] ":" c[2], v }' | LC_ALL=C sort -u
-}
-# 依存の木の <名前> の版のうち、範囲 $3 に入る版を出す。範囲を省くと組 $4 の範囲のどれかで見る。1つでもあれば 0
-vulnerable() {
-    local v range found=1
-    while IFS= read -r v; do
-        while IFS= read -r range; do
-            if in_range "$v" "$range"; then echo "$v"; found=0; break; fi
-        done < <(if [ -n "$3" ]; then echo "$3"; else jq -r '.ranges[]' <<<"$4"; fi)
-    done < <(resolved "$1" | awk -v n="$2" '$1 == n { print $2 }')
-    return "$found"
-}
 slug() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | sed -E 's/-+/-/g; s/^-//; s/-$//'; }
-# 依存の木を書き出す。ビルドには GH_TOKEN を渡さない。解決に失敗した部品があれば 0 以外
-tree() {
-    (cd "$BACKEND" && env -u GH_TOKEN ./gradlew -q --console=plain dependencies buildEnvironment </dev/null) >"$1" &&
-        ! grep -q ' FAILED' "$1"
-}
 # PR を作れなかった組 $2(種類 $1)を、VULN_FIX_UNRESOLVED のファイルに理由 $3 と1行の JSON で足す。
 # 環境変数が無ければ書かない
 unresolved() {
@@ -189,6 +149,6 @@ go_run() {
     return "$failed"
 }
 case "${1:-}" in
-    go_run | resolved | vulnerable | go_plan | tree | vulncheck | go_bump | digest) "$@" ;;
-    *) echo "使い方: backend-vuln-fix.sh go_run | resolved | vulnerable | go_plan | tree | vulncheck | go_bump | digest" >&2; exit 2 ;;
+    go_run | go_plan | vulncheck | go_bump | digest) "$@" ;;
+    *) echo "使い方: backend-vuln-fix.sh go_run | go_plan | vulncheck | go_bump | digest" >&2; exit 2 ;;
 esac

@@ -118,7 +118,7 @@ if want high_eligible; then
     # 別の部品の警告と別の ecosystem の警告がページに混ざっても、照合で外れる
     page axios "$(alert 210 npm axios high runtime 1.2.3)" \
         "$(alert 211 npm axios-mock high runtime 1.2.3)" \
-        "$(alert 212 maven axios high runtime 1.2.3)"
+        "$(alert 212 pip axios high runtime 1.2.3)"
     run '[{"ecosystem":"npm","name":"axios","version":"1.2.3"}]'
     expect_rc "high の警告の最初の修正版は eligible になる(終了コード)" 0
     expect "high の警告の最初の修正版は eligible になる" \
@@ -139,20 +139,20 @@ fi
 
 if want two_alerts; then
     reset
-    page "org.example%3Alib" \
-        "$(alert 301 maven org.example:lib high runtime 2.0.1)" \
-        "$(alert 302 maven org.example:lib critical runtime 2.0.1)"
-    run '[{"ecosystem":"maven","name":"org.example:lib","version":"2.0.1"}]'
+    page lodash \
+        "$(alert 301 npm lodash high runtime 2.0.1)" \
+        "$(alert 302 npm lodash critical runtime 2.0.1)"
+    run '[{"ecosystem":"npm","name":"lodash","version":"2.0.1"}]'
     expect "high と critical の警告が2つあれば、満たす警告がすべて返る" \
         '.[0].eligible == true and .[0].reason == "eligible"
          and ([.[0].alerts[].number] | sort) == [301,302]
          and ([.[0].alerts[].severity] | sort) == ["critical","high"]'
     # 最初の修正版が違う2つの警告。どちらの最初の修正版も入る
     reset
-    page "org.example%3Alib" \
-        "$(alert 303 maven org.example:lib high runtime 2.0.1)" \
-        "$(alert 304 maven org.example:lib critical runtime 2.1.0)"
-    run '[{"ecosystem":"maven","name":"org.example:lib","version":"2.0.1"},{"ecosystem":"maven","name":"org.example:lib","version":"2.1.0"}]'
+    page lodash \
+        "$(alert 303 npm lodash high runtime 2.0.1)" \
+        "$(alert 304 npm lodash critical runtime 2.1.0)"
+    run '[{"ecosystem":"npm","name":"lodash","version":"2.0.1"},{"ecosystem":"npm","name":"lodash","version":"2.1.0"}]'
     expect "high と critical の警告が2つあれば、どちらの最初の修正版も eligible になる" \
         'all(.[]; .eligible == true and .reason == "eligible")
          and [.[0].alerts[].number] == [303] and [.[1].alerts[].number] == [304]'

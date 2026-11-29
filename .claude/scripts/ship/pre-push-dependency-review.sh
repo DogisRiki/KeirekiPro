@@ -11,7 +11,7 @@
 # CI の dependency-review(.github/workflows/dependency-review.yaml)は、PR で増えた部品に
 # moderate 以上の脆弱性があれば赤になる。ここでは、増えた部品(名前と版の組)を pre-push-deps.pl で求め、
 # CI と同じ GitHub の脆弱性の一覧(GET /advisories)に照らし、medium(CI の moderate)以上があれば止まったとする。
-# 増えた部品は backend/go.mod と frontend/pnpm-lock.yaml を比べて求める(maven を読まない理由は pre-push-deps.pl)。
+# 増えた部品は backend/go.mod と frontend/pnpm-lock.yaml を比べて求める。
 #
 # 終了コード: 0 = 通った / 1 = 止まった / 2 = 調べられなかった / 3 = 使い方の誤りか、調べる準備ができなかった
 # 前提: bash・git・perl・gh(ログイン済み)。jq には依存しない。

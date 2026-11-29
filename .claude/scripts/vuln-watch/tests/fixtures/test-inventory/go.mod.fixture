@@ -1,0 +1,23 @@
+// vuln-watch の inventory.pl のテストの見本。テストが backend/go.mod の名前で写して読む。
+// go.mod の名前で置かないのは、GitHub の依存のグラフに見本の部品を本物の依存として読ませないためである
+module github.com/example/app
+
+go 1.27.0
+
+toolchain go1.27.4
+
+tool github.com/example/gen/cmd/gen
+
+require (
+	github.com/example/alpha v1.2.3
+	github.com/example/beta/v2 v2.0.0 // indirect
+	golang.org/x/net v0.16.0
+)
+
+require github.com/example/single v0.3.0 // indirect
+
+replace (
+	github.com/example/alpha => github.com/fork/alpha v1.2.4
+)
+
+exclude github.com/example/beta/v2 v2.0.1

@@ -146,7 +146,7 @@ func TestRun_ValidateOnly_WritesNothing(t *testing.T) {
 }
 
 // Flyway の baseline-on-migrate が書いた行があっても、ValidateOnly が通ることを確かめる。
-// 本番の Java 版は baseline-on-migrate: true と baseline-version: 0 で動くため、この行がある場合がある。
+// Java 版は、本番のデータベースで baseline-on-migrate: true と baseline-version: 0 で動いていたため、この行がある場合がある。
 func TestRun_ValidateOnly_BaselineRow(t *testing.T) {
 	pool := newDatabase(t)
 	rows := []historyFixture{{

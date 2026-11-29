@@ -26,7 +26,7 @@ git diff --name-only origin/main...HEAD
 2. 変更されたパスに応じて、該当領域のverifyを**この順で直列**に実行する(並列実行禁止):
    - `.sh` のファイルに変更あり(消したファイルも含む) → 下の「シェルスクリプトの検査」の手順
    - `frontend/` に変更あり → `/verify-frontend` の手順
-   - backend の品質チェックを動かすファイルに変更あり → `/verify-backend` の手順。コマンドは `bash .claude/scripts/parallel/run-check.sh backend make check` の1つである
+   - backend の品質チェックを動かすファイルに変更あり → `/verify-backend` の手順。コマンドは、`backend/CLAUDE.md` の「完了前コマンド」に書いた品質チェックの全体のコマンドの1つである
    - `terraform/` に変更あり → `/verify-terraform` の手順
    - 上記以外のみ(doc/.github等) → コマンド実行は不要。その旨を報告する
 

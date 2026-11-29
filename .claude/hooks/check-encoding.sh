@@ -27,9 +27,9 @@ file_path=${file_path//\\//}
 # 対象拡張子のみ検査(小文字化して判定)
 ext=$(printf '%s' "${file_path##*.}" | tr '[:upper:]' '[:lower:]')
 case ".$ext" in
-    .ts | .tsx | .js | .jsx | .java | .md | .json | .yaml | .yml | \
-        .sql | .gradle | .xml | .html | .css | .sh | .ps1 | .txt | \
-        .pu | .properties | .toml | .tf | .tfvars | .hcl | .ftl | .mjs | .cjs) ;;
+    .ts | .tsx | .js | .jsx | .go | .tmpl | .md | .json | .yaml | .yml | \
+        .sql | .xml | .html | .css | .sh | .ps1 | .txt | \
+        .pu | .properties | .toml | .tf | .tfvars | .hcl | .mjs | .cjs) ;;
     *) exit 0 ;;
 esac
 

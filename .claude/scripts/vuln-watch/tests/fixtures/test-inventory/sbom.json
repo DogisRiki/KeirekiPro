@@ -9,17 +9,17 @@
         ]
       },
       {
-        "name": "org.yaml:snakeyaml",
-        "versionInfo": "2.4",
+        "name": "github.com/example/sbom-only",
+        "versionInfo": "v1.4.0",
         "externalRefs": [
-          {"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:maven/org.yaml/snakeyaml@2.4"}
+          {"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:golang/github.com/example/sbom-only@v1.4.0"}
         ]
       },
       {
-        "name": "com.auth0:java-jwt",
-        "versionInfo": "4.5.0",
+        "name": "golang.org/x/net",
+        "versionInfo": "v0.16.0",
         "externalRefs": [
-          {"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:maven/com.auth0/java-jwt@4.5.0?type=jar"}
+          {"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:golang/golang.org/x/net@v0.16.0?type=module"}
         ]
       },
       {

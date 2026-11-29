@@ -142,9 +142,9 @@ SPFレコード:
 
 | 項目 | 設定値 |
 |------|--------|
-| SDK | AWS SDK for Java v2 |
+| SDK | AWS SDK for Go v2 |
 | クライアント | SesClient |
-| リージョン | ap-northeast-1（Spring Cloud AWSで自動設定） |
+| リージョン | ap-northeast-1（backend の設定で固定） |
 | 認証 | ECSタスクロールによるIAM認証 |
 
 ## 9. 監視設計

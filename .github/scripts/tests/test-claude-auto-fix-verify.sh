@@ -15,7 +15,7 @@
 # pnpm-mature pnpm-fail pnpm-skip go-tidy go-tidy-fail go-stdlib go-bump-fail digest digest-fail
 # guard guard-derived noapply filters globs usage
 # check-areas check-all check-fail check-none check-restore check-codeql check-usage
-# confirm-npm confirm-nolock confirm-maven confirm-stdlib confirm-module confirm-codeql confirm-other。
+# confirm-npm confirm-nolock confirm-stdlib confirm-module confirm-codeql confirm-other。
 # =====================================================================
 set -uo pipefail
 
@@ -138,11 +138,8 @@ esac
 EOF
 
 # --- 偽の backend-vuln-fix.sh: go_bump は go.mod の toolchain を上げ、digest はイメージの名前から作った値を出す。
-# tree は CAP/tree-fail があれば失敗し、無ければ受け取ったファイルに fake tree と書く。vulnerable は、
-# 依存の木のファイルが tree の書いたもので、範囲が空のときだけ、CAP/maven-vulnerable があれば 0 で、
-# 無ければ CAP/vulnerable-rc の数(既定は 1)で終わる。vulncheck は CAP/vulncheck-fail があれば失敗し、
-# 無ければ受け取ったファイルに fake vulncheck と書く。go_plan は、受け取ったファイルが vulncheck の
-# 書いたものなら CAP/plan.json を出し、違えば 9 で終わる
+# vulncheck は CAP/vulncheck-fail があれば失敗し、無ければ受け取ったファイルに fake vulncheck と書く。
+# go_plan は、受け取ったファイルが vulncheck の書いたものなら CAP/plan.json を出し、違えば 9 で終わる
 FAKE_BVF="$WORK/fake-backend-vuln-fix.sh"
 cat >"$FAKE_BVF" <<'EOF'
 #!/usr/bin/env bash
@@ -154,13 +151,6 @@ go_bump)
 digest)
     [ ! -f "$CAP/digest-fail" ] || exit 1
     printf 'sha256:%s\n' "$(printf '%s' "$2" | sha256sum | cut -c1-64)" ;;
-tree)
-    [ ! -f "$CAP/tree-fail" ] || exit 1
-    echo "fake tree" >"$2" ;;
-vulnerable)
-    [ "$(cat "$2" 2>/dev/null)" = "fake tree" ] && [ -z "$4" ] || exit 9
-    if [ -f "$CAP/maven-vulnerable" ]; then echo 1.2.2; exit 0; fi
-    exit "$(cat "$CAP/vulnerable-rc" 2>/dev/null || echo 1)" ;;
 vulncheck)
     [ ! -f "$CAP/vulncheck-fail" ] || exit 1
     echo "fake vulncheck" >"$2" ;;
@@ -189,12 +179,10 @@ new_case() {
     (
         cd "$T" || exit 1
         git init -q .
-        mkdir -p backend/internal backend/src/main/java backend/gradle frontend/src docker/frontend docker/backend docs .github
-        echo "apply from: 'gradle/quality.gradle'" >backend/build.gradle
+        mkdir -p backend/internal frontend/src docker/frontend docker/backend docs .github
         printf 'module example.com/app\n\ngo 1.25.0\n\ntoolchain go1.25.0\n' >backend/go.mod
         echo "example.com/base v1.0.0 h1:base=" >backend/go.sum
         printf 'package internal\n\nfunc App() {}\n' >backend/internal/app.go
-        printf 'class A {\n}\n' >backend/src/main/java/A.java
         printf '{\n  "name": "app",\n  "dependencies": { "left": "1.0.0" }\n}\n' >frontend/package.json
         printf 'minimumReleaseAge: 4320\n' >frontend/pnpm-workspace.yaml
         printf "lockfileVersion: '9.0'\n" >frontend/pnpm-lock.yaml
@@ -298,9 +286,9 @@ if want ok; then
 fi
 
 if want areas; then
-    echo "[areas] Java 版のファイルと docker/backend/Dockerfile を変えたとき、backend_go と dockerfile だけを出す"
+    echo "[areas] backend の Go 版の見分けに当たらないファイルと docker/backend/Dockerfile を変えたとき、backend_go と dockerfile だけを出す"
     new_case areas
-    claude_change "printf 'class A {\n  int x;\n}\n' >backend/src/main/java/A.java; sed -i 's/RUN echo build/RUN echo build2/' docker/backend/Dockerfile"
+    claude_change "echo note >backend/notes.txt; sed -i 's/RUN echo build/RUN echo build2/' docker/backend/Dockerfile"
     run_apply dependabot 12 '{}'
     expect_ok areas '["backend_go","dockerfile"]' true
     expect_eq "areas: FROM の行を変えないときは digest を読まない" "$(calls bvf)" ""
@@ -481,10 +469,10 @@ fi
 if want guard; then
     echo "[guard] ガードが0以外のとき unfixed になる"
     new_case guard
-    claude_change "printf 'class A {\n  @SuppressWarnings(\"x\")\n  void f() {}\n}\n' >backend/src/main/java/A.java"
-    run_apply maven 'org.example:lib@1.2.3' '{"name":"org.example:lib","version":"1.2.3"}'
+    claude_change "printf '// nosemgrep\nfunc B() {}\n' >>backend/internal/app.go"
+    run_apply dependabot 12 '{}'
     expect_outcome guard unfixed
-    if grep -q 'SuppressWarnings' "$CAP/err"; then
+    if grep -q 'nosemgrep' "$CAP/err"; then
         ok "guard: ガードが見つけた行を標準エラーに出す"
     else
         ng "guard: ガードの出力が標準エラーに無い"
@@ -527,7 +515,7 @@ if want filters; then
         decide_out=$(sed -E 's/^[[:space:]]+//' <<<"$decide_run" | grep -E '^echo "backend_go=')
         expect_eq "filters: ci.yaml の backend_go は paths-filter の値のまま" "$decide_out" \
             "echo \"backend_go=\${GO_FILES}\" >> \"\$GITHUB_OUTPUT\""
-        if grep -qE 'go\.mod|compat|JAVA' <<<"$decide_run"; then
+        if grep -qE 'go\.mod|compat' <<<"$decide_run"; then
             ng "filters: ci.yaml の Decide backend jobs に、backend_go を決めるほかの条件がある(caf_areas を見直す)"
         else
             ok "filters: ci.yaml の Decide backend jobs に、backend_go を決めるほかの条件が無い"
@@ -548,8 +536,8 @@ if want globs; then
     G="$WORK/globs"
     mkdir -p "$G/go/backend" "$G/nogo/backend"
     : >"$G/go/backend/go.mod"
-    expect_eq "globs: backend/x.gradle はどれにも当たらない" "$(areas_of "$G/go" backend/x.gradle)" '[]'
-    expect_eq "globs: backend/src/x.java はどれにも当たらない" "$(areas_of "$G/go" backend/src/x.java)" '[]'
+    expect_eq "globs: backend/README.md はどれにも当たらない" "$(areas_of "$G/go" backend/README.md)" '[]'
+    expect_eq "globs: backend/docs/x.txt はどれにも当たらない" "$(areas_of "$G/go" backend/docs/x.txt)" '[]'
     expect_eq "globs: backend/db/migrations/V1__a.sql は backend_go" "$(areas_of "$G/go" backend/db/migrations/V1__a.sql)" '["backend_go"]'
     expect_eq "globs: backend/testdata/fixtures/a.json は backend_go" "$(areas_of "$G/go" backend/testdata/fixtures/a.json)" '["backend_go"]'
     expect_eq "globs: backend/assets/mail/a.html は backend_go" "$(areas_of "$G/go" backend/assets/mail/a.html)" '["backend_go"]'
@@ -770,44 +758,6 @@ if want confirm-nolock; then
     expect_eq "confirm-nolock: vulnerable を呼ばない" "$(calls fvf)" ""
 fi
 
-MAVEN_KEY='org.example:lib@1.2.3'
-MAVEN_DETAIL='{"name":"org.example:lib","version":"1.2.3","ranges":["< 1.2.3"],"urgent":false,"alerts":[3]}'
-
-if want confirm-maven; then
-    echo "[confirm-maven] maven では tree と vulnerable が範囲に入る版が残ると返せば unfixed、無いと返せば ok になる"
-    new_case confirm-maven
-    claude_change "printf 'class A {\n  int y;\n}\n' >backend/src/main/java/A.java"
-    run_apply maven "$MAVEN_KEY" "$MAVEN_DETAIL"
-    expect_ok confirm-maven '[]' false
-    reset_calls
-    run_mode confirm maven "$MAVEN_KEY" "$MAVEN_DETAIL"
-    expect_mode "confirm-maven: 残らなければ ok" ok
-    bvf_calls=$(calls bvf)
-    tree_file=$(sed -n '1s/^.*|tree //p' <<<"$bvf_calls")
-    case "$tree_file" in
-    "$RT"/*) ok "confirm-maven: 依存の木を一時のフォルダに書き出す" ;;
-    *) ng "confirm-maven: tree の呼び方(実際: [$bvf_calls])" ;;
-    esac
-    expect_eq "confirm-maven: tree を作業のフォルダの最上位で呼び、その木で組の範囲を調べる" "$bvf_calls" \
-        "$(printf '%s|tree %s\n%s|vulnerable %s org.example:lib  %s' "$T" "$tree_file" "$T" "$tree_file" "$MAVEN_DETAIL")"
-    : >"$CAP/maven-vulnerable"
-    run_mode confirm maven "$MAVEN_KEY" "$MAVEN_DETAIL"
-    expect_mode "confirm-maven: 範囲に入る版が残れば unfixed" unfixed
-    rm -f "$CAP/maven-vulnerable"
-    echo 3 >"$CAP/vulnerable-rc"
-    run_mode confirm maven "$MAVEN_KEY" "$MAVEN_DETAIL"
-    expect_mode "confirm-maven: vulnerable が 0 と 1 のほかで終われば unfixed" unfixed
-    rm -f "$CAP/vulnerable-rc"
-    : >"$CAP/tree-fail"
-    reset_calls
-    run_mode confirm maven "$MAVEN_KEY" "$MAVEN_DETAIL"
-    expect_mode "confirm-maven: 依存の木を書き出せなければ unfixed" unfixed
-    expect_eq "confirm-maven: 依存の木が無ければ vulnerable を呼ばない" "$(calls bvf | grep -c vulnerable)" 0
-    rm -f "$CAP/tree-fail"
-    run_mode confirm maven "$MAVEN_KEY" '{"name":"org.example:lib","version":"1.2.3"}'
-    expect_eq "confirm-maven: 範囲が無ければ 2 で終わる" "$(cat "$CAP/rc")" 2
-fi
-
 STDLIB_DETAIL='{"version":"1.25.3","osv":["GO-2026-0001"]}'
 
 if want confirm-stdlib; then
@@ -905,12 +855,12 @@ if want confirm-codeql; then
     sarif_other_rule() { sarif javascript.sarif "$(result js/other frontend/src/a.ts)"; }
     sarif_no_results() {
         sarif javascript.sarif
-        echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"CodeQL"}}}]}' >java.sarif
+        echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"CodeQL"}}}]}' >go.sarif
     }
     sarif_none() { :; }
     sarif_broken() {
         sarif javascript.sarif "$(result js/other frontend/src/b.ts)"
-        echo "not json" >java.sarif
+        echo "not json" >go.sarif
     }
     codeql_case "同じ規則の ID の結果が同じファイルにあれば unfixed" unfixed sarif_same
     codeql_case "結果のパスが target/ で始まるときも同じファイルとみなして unfixed" unfixed sarif_target

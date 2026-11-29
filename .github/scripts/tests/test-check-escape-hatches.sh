@@ -24,7 +24,6 @@ export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 FAILED=0
 
-JAVA_TEST_DIR="backend/src/test/java/com/example/keirekipro/unit"
 GO_DIR="backend/internal/sample"
 REAL_GIT=$(command -v git)
 
@@ -48,7 +47,7 @@ seed() {
     # ランナーと同じ既定にそろえる(非ASCIIパスの引用が有効な状態)
     git config core.quotepath true
 
-    mkdir -p backend/gradle "frontend/src/some dir" "$JAVA_TEST_DIR" .github/workflows doc
+    mkdir -p "frontend/src/some dir" .github/workflows doc
 
     {
         echo 'it("works", () => {'
@@ -65,12 +64,6 @@ seed() {
     } >frontend/src/hatched.ts
     # 監視対象パスの外(パスの絞り込み自体を検証するため)
     cp frontend/src/plain.test.ts doc/sample.test.ts
-
-    {
-        echo 'class SampleTest {'
-        echo '    void works() { assertTrue(true); }'
-        echo '}'
-    } >"$JAVA_TEST_DIR/SampleTest.java"
 
     echo "name: dummy" >.github/workflows/dummy.yaml
     echo "readme" >README.md
@@ -172,12 +165,10 @@ skip_spaced() { sed -i 's/^it(/it.skip(/' "frontend/src/some dir/spaced.test.ts"
 skip_japanese() { sed -i 's/^it(/it.skip(/' frontend/src/日本語.test.ts; }
 add_xit() { echo 'xit("x", () => {});' >>frontend/src/plain.test.ts; }
 
-add_disabled() { sed -i 's/^class /@Disabled\nclass /' "$JAVA_TEST_DIR/SampleTest.java"; }
 add_ts_ignore() { sed -i '1i // @ts-ignore' frontend/src/app.ts; }
 add_eslint_disable() { sed -i '1i // eslint-disable-next-line no-console' frontend/src/app.ts; }
 
 drop_ts_assert() { sed -i '/expect(/d' frontend/src/plain.test.ts; }
-drop_java_assert() { sed -i '/assertTrue/d' "$JAVA_TEST_DIR/SampleTest.java"; }
 justify() { PR_BODY_VAL="Test-Change-Justification: 仕様変更のため"; }
 
 touch_gate_file() { echo "# changed" >>.github/workflows/dummy.yaml; }
@@ -281,12 +272,6 @@ seed
 add_xit
 run_check 1 "xit の追加を検知する"
 
-echo "--- 2b. Javaテストの @Disabled 追加 ---"
-seed
-add_disabled
-run_check 1 "@Disabled の追加を検知する"
-check_summary "@Disabled 追加" "@Disabled が報告される"
-
 echo "--- 3. TypeScript 型チェック抑止 ---"
 seed
 add_ts_ignore
@@ -304,10 +289,6 @@ seed
 drop_ts_assert
 run_check 1 "TSのアサーション削除を検知する"
 check_summary "既存テストのアサーション変更・削除" "アサーション削除が報告される"
-
-seed
-drop_java_assert
-run_check 1 "Javaのアサーション削除を検知する"
 
 seed
 drop_ts_assert
@@ -466,9 +447,6 @@ for p in \
     frontend/knip.config.ts \
     frontend/stryker.config.json \
     frontend/stryker.conf.mjs \
-    backend/gradle/quality.gradle \
-    backend/config/checkstyle.xml \
-    backend/src/test/java/com/example/keirekipro/unit/architecture/ArchTest.java \
     terraform/.checkov.yaml \
     terraform/modules/x/.checkov.yml \
     terraform/.tflint.hcl \

@@ -8,8 +8,8 @@ package "職務経歴書集約(ResumeAggregation)" as ResumeAggregation {
         【バリデーションの方針】
         ・職務経歴書ファイル出力では、HTMLファイルからPDFファイルやMarkdownファイルへ変換するため、
             文字数によるレイアウト崩れは考慮しない。
-        ・ただし、業務上意味のある必須チェック・文字種チェック・最大文字数などはドメイン層で行う。
-        ・UIやDB固有の制約に依存するチェックはプレゼンテーション層で行う。
+        ・ただし、業務上意味のある必須チェック・文字種チェック・最大文字数などは、backend の機能のパッケージの
+            検査のコード(internal/auth、internal/resume、internal/users の validate.go)で行う。
         【共通ルール】
         ・idはUUIDによって生成された文字列とする。
     end note

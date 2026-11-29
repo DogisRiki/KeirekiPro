@@ -5,10 +5,6 @@
 # 一時のフォルダに Git のリポジトリを作り、base のコミットと、変更を足した head のコミットの
 # 差でガードを呼ぶ。終了コードと、標準エラーに出た行と、標準出力が空であることを確かめる。
 #
-# ガードは check-escape-hatches.sh を呼ぶ。check-escape-hatches.sh は、差に関係なく、
-# 今のフォルダの backend/build.gradle が gradle/quality.gradle だけを読み込むことを確かめるので、
-# base のコミットにこの形の backend/build.gradle を置く。
-#
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す(例: KP_TEST_CASE=plain)。
 # =====================================================================
 set -uo pipefail
@@ -24,7 +20,6 @@ FAILED=0
 CASES_RUN=0
 
 GO_DIR="backend/internal/sample"
-JAVA_MAIN="backend/src/main/java/com/example/Sample.java"
 
 selected() {
     if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
@@ -47,17 +42,11 @@ seed() {
     git init -q .
     git config core.quotepath true
 
-    mkdir -p backend/gradle backend/config "$GO_DIR" "$(dirname "$JAVA_MAIN")" \
+    mkdir -p "$GO_DIR" \
         "frontend/src/some dir" .github/workflows doc
-    echo "apply from: 'gradle/quality.gradle'" >backend/build.gradle
-    echo "// quality gate" >backend/gradle/quality.gradle
-    echo "<module/>" >backend/config/checkstyle.xml
+    echo "version: \"2\"" >backend/.golangci.yml
     echo "export const x = 1;" >frontend/src/app.ts
     echo "export const y = 1;" >"frontend/src/some dir/日本語.ts"
-    {
-        echo 'package com.example;'
-        echo 'class Sample {}'
-    } >"$JAVA_MAIN"
     {
         echo 'package sample'
         echo ''
@@ -154,10 +143,10 @@ fi
 
 if selected gate_backend_config; then
     seed
-    echo "<module name='x'/>" >backend/config/checkstyle.xml
+    echo "linters: {}" >>backend/.golangci.yml
     commit_head
-    run_guard maven
-    expect_reject "backend/config/ のファイルの変更で0以外になる" "backend/config/checkstyle.xml"
+    run_guard go-module
+    expect_reject "backend の品質チェックの設定のファイルの変更で0以外になる" "backend/.golangci.yml"
 fi
 
 # --- 検査を弱める変更(要件3の2) ---
@@ -169,22 +158,10 @@ if selected codeql_annotation; then
     expect_reject "足した codeql[ の行で0以外になる" "frontend/src/app.ts" "codeql[js/xss]"
 fi
 
-if selected suppress_warnings; then
-    seed
-    {
-        echo 'package com.example;'
-        echo '@SuppressWarnings("unchecked")'
-        echo 'class Sample {}'
-    } >"$JAVA_MAIN"
-    commit_head
-    run_guard maven
-    expect_reject "足した @SuppressWarnings の行で0以外になる" "$JAVA_MAIN" '@SuppressWarnings("unchecked")'
-fi
-
-# 設計が挙げた、検査から外す注釈のほかの8つ。どれも足した行にあれば0以外になる
+# 設計が挙げた、検査から外す注釈のほかの5つ。どれも足した行にあれば0以外になる
 if selected other_annotations; then
     for token in 'lgtm[js/xss]' 'istanbul ignore next' 'v8 ignore next' 'c8 ignore next' \
-        '@SuppressFBWarnings' 'NOPMD' 'CHECKSTYLE:OFF' 'nosemgrep'; do
+        'nosemgrep'; do
         seed
         echo "export const z = 1; // $token" >>frontend/src/app.ts
         commit_head
@@ -215,7 +192,7 @@ fi
 # 注釈の言葉を消す変更は、検査を弱めない
 if selected annotation_removed_ok; then
     seed
-    echo "export const z = 1; // NOPMD" >>frontend/src/app.ts
+    echo "export const z = 1; // nosemgrep" >>frontend/src/app.ts
     git add -A
     git commit -qm with-annotation
     BASE=$(git rev-parse HEAD)

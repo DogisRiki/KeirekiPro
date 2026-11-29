@@ -4,11 +4,11 @@
 # (design.md の claude-auto-fix-materials.sh の節)
 #
 # 使い方: claude-auto-fix-materials.sh <kind> <key> <reason> <pr> <checks> <detail>
-#   kind   npm maven go-stdlib go-module codeql container dependabot
+#   kind   npm go-stdlib go-module codeql container dependabot
 #   reason trigger manual retry red-check
 #   pr     red-check では Claude の変更の PR の番号。そのほかは使わない(種類 dependabot の PR は key で読む)
 #   checks 赤の検査の名前の JSON の配列(dependabot と red-check で使う)
-#   detail vuln-fix の組の JSON(npm maven go-stdlib go-module で使う)
+#   detail vuln-fix の組の JSON(npm go-stdlib go-module で使う)
 #
 # 環境変数:
 #   RUNNER_TEMP          材料のファイルを書くフォルダ(必須)
@@ -55,7 +55,7 @@ fail() {
 [ $# -eq 6 ] || usage "引数は6つです(${#}個でした)"
 KIND="$1" KEY="$2" REASON="$3" PR="$4" CHECKS="$5" DETAIL="$6"
 case "$KIND" in
-npm | maven | go-stdlib | go-module | codeql | container | dependabot) ;;
+npm | go-stdlib | go-module | codeql | container | dependabot) ;;
 *) usage "知らない種類です: ${KIND}" ;;
 esac
 case "$REASON" in
@@ -137,7 +137,7 @@ if [ "$REASON" = red-check ]; then
     red_check_logs "$(jq -r '.head.sha // ""' <<<"$pull")"
 else
     case "$KIND" in
-    npm | maven)
+    npm)
         [ "$(target_key "$KIND" "$DETAIL" 2>/dev/null)" = "$KEY" ] || fail "組の JSON が key と合いません"
         jq . <<<"$DETAIL" | section group
         alerts=$(api "Dependabot の警告" --paginate --slurp "repos/${REPO}/dependabot/alerts?state=open&ecosystem=${KIND}&per_page=100")

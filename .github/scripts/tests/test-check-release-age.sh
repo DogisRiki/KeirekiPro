@@ -325,10 +325,10 @@ expect_no_release_call "npm の更新ではリリースを問い合わせない"
 expect_posted "npm の更新ではコメントしない" 0
 
 reset_scenario
-files_json "backend/gradle/libs.versions.toml" \
-    "$(printf '@@ -3 +3 @@\n-spring-boot = "3.5.5"\n+spring-boot = "3.5.6"\n')" >"$WORK/files.json"
+files_json "docker/terraform/requirements.txt" \
+    "$(printf '@@ -1 +1 @@\n-checkov==3.4.11\n+checkov==3.4.12\n')" >"$WORK/files.json"
 run
-expect_decision "gradle の更新は reserve" reserve "tflint の更新ではない"
+expect_decision "pip の更新は reserve" reserve "tflint の更新ではない"
 
 reset_scenario
 files_json "docker/terraform/Dockerfile" \

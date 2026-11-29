@@ -2,39 +2,27 @@
 # =====================================================================
 # 依存クールダウン検査(dependency-review CI から実行)
 #
-# 判定: このPRで新しく追加された maven と npm と gomod のパッケージのうち、公開から一定時間を
+# 判定: このPRで新しく追加された npm と gomod のパッケージのうち、公開から一定時間を
 #       経過していないものが1件でもあれば exit 1(赤)。全て経過していれば exit 0。
 #       公開時刻を取得できないものが1件でもあれば exit 1(fail closed)。
 #
 # なぜ必要か:
 #   frontend は pnpm の minimumReleaseAge がリゾルバレベルで公開直後の版を弾く。
-#   backend にはこれに相当する標準機構が無い。Dependabot 経由の更新には Dependabot 自身の
-#   既定クールダウンが効くが、エージェントが直接バージョンカタログを編集して公開直後の
-#   パッケージを追加する経路には何も効かない。この穴を埋める。
+#   backend(gomod。Go のモジュール)にはこれに相当する標準機構が無い。Dependabot 経由の
+#   更新には Dependabot 自身の既定クールダウンが効くが、エージェントが直接依存の宣言を
+#   編集して公開直後のパッケージを追加する経路には何も効かない。この穴を埋める。
+#   gomod の部品の公開時刻は、Go のモジュールの索引(index.golang.org)に初めて
+#   取り込まれた時刻とし、lib-gomod-index.sh で調べる。
 #   npm の部品も読むのは、脆弱性の修正の版を72時間待たずに入れるとき、pnpm の除外の欄に
 #   足した版を、ほかの版と同じ判定に通すためである。
-#   gomod(Go のモジュール)の部品も読む。Go のモジュールにも、公開直後の版を弾く
-#   標準の機構が無いためである。gomod の部品の公開時刻は、Go のモジュールの索引
-#   (index.golang.org)に初めて取り込まれた時刻とし、lib-gomod-index.sh で調べる。
 #
 # なぜ依存グラフの差分比較を入力にするのか:
-#   バージョンカタログやビルド定義を解析すると、推移的依存とBOM管理下の版が見えない。
-#   差分比較APIは解決済みの追加パッケージを推移的依存まで含めて返す。加えて Gradle の
-#   プラグインの成果物も maven のエコシステムとして含まれるため、backend で最も頻繁な
-#   プラグインのバージョン更新も同じ経路で検査できる。
-#
-# なぜ検索APIを使わないのか:
-#   search.maven.org の索引は正典より遅れる。公開済みの版が結果に現れない事象を
-#   実際に観測した(org.slf4j:slf4j-api 2.0.18、2026-05-12公開)。判定に使うと
-#   公開済みの版を「存在しない」と誤判定する。成果物への直接の問い合わせだけを使う。
+#   依存の宣言のファイルを解析すると、推移的依存の版が見えない。
+#   差分比較APIは解決済みの追加パッケージを推移的依存まで含めて返す。
 #
 # なぜ判定不能を赤にするのか:
 #   判定できないまま通すと、検査があるのに守られていない状態が静かに続く。
 #   ただし外部要因の赤はエージェントが自力で解消できないため、報告で区別する。
-#
-# 配布元が2つあるのは、プラグインの成果物が Maven Central に無い場合があるため。
-# 実測で com.github.spotbugs.snom:spotbugs-gradle-plugin と gradle.plugin.* の
-# 名前空間が Maven Central で 404 を返し、Gradle Plugin Portal 側に存在した。
 #
 # テスト: .github/scripts/tests/test-check-dependency-cooldown.sh
 # 使い方: check-dependency-cooldown.sh <base_sha> <head_sha>
@@ -43,7 +31,7 @@
 #   COOLDOWN_MODE(既定は空。空か predict のほかの値なら1で終わる。predict の形は下にある)
 #   OWNER_APPROVED(既定 false。true のときだけ所有者の承認があるとみなす)
 #   COOLDOWN_HOURS(既定72) / NOW_EPOCH(テスト用の時刻固定)
-#   MAVEN_CENTRAL_BASE / PLUGIN_PORTAL_BASE / NPM_REGISTRY_BASE / GOMOD_INDEX_BASE(テスト用の配布元差し替え)
+#   NPM_REGISTRY_BASE / GOMOD_INDEX_BASE(テスト用の配布元差し替え)
 #   PNPM_WORKSPACE_FILE(既定 frontend/pnpm-workspace.yaml)
 #
 # 公開から72時間経っていない版があるときの流れ(順に確かめ、止める版があればそこで赤にする):
@@ -97,8 +85,6 @@ OWNER_APPROVED="${OWNER_APPROVED:-false}"
 COOLDOWN_HOURS="${COOLDOWN_HOURS:-72}"
 NOW_EPOCH="${NOW_EPOCH:-$(date -u +%s)}"
 # 呼ぶスクリプトも同じ配布元を見るように、環境に渡す
-export MAVEN_CENTRAL_BASE="${MAVEN_CENTRAL_BASE:-https://repo1.maven.org/maven2}"
-export PLUGIN_PORTAL_BASE="${PLUGIN_PORTAL_BASE:-https://plugins.gradle.org/m2}"
 export NPM_REGISTRY_BASE="${NPM_REGISTRY_BASE:-https://registry.npmjs.org}"
 export GOMOD_INDEX_BASE="${GOMOD_INDEX_BASE:-https://index.golang.org}"
 PNPM_WORKSPACE_FILE="${PNPM_WORKSPACE_FILE:-frontend/pnpm-workspace.yaml}"
@@ -161,28 +147,21 @@ if [ -n "$warn_b64" ]; then
 fi
 
 # --- 追加と削除のパッケージの取得 -----------------------------------------------
-# change_type が added か removed で、maven か npm か gomod のものだけを見る。removed は前の版を
+# change_type が added か removed で、npm か gomod のものだけを見る。removed は前の版を
 # 取り出すために読む。github-actions のエコシステムはアクション参照のSHA固定検査が
 # 別に担っているため対象にしない。
 #
 # 取得の失敗を握りつぶさない。失敗して空になったものを「追加なし」と扱うと、
 # 比較APIがエラーを返す場合に静かに緑になる。fail closed の破れにあたる。
 #
-# maven の座標は name ではなく package_url から取る。比較APIの name は artifactId を
-# 小文字にして返すことがあり(例: biz.aQute.bnd:biz.aqute.bnd.annotation)、
-# Maven Central のパスは大文字小文字を区別するため 404 になって判定不能で止まる。
-# package_url(pkg:maven/<groupId>/<artifactId>@<version>)は元の表記を保っている。
-# package_url が無いエントリと npm と gomod のエントリは name を使う。gomod の name は
-# モジュールの元の表記を保っている(例: github.com/BurntSushi/toml)。gomod の version は
-# 先頭の v を落として返る(例: 1.8.7)。
+# 部品の名前は name を使う。gomod の name はモジュールの元の表記を保っている
+# (例: github.com/BurntSushi/toml)。gomod の version は先頭の v を落として返る(例: 1.8.7)。
 compare_out=""
 if ! compare_out=$(gh api --paginate \
     "repos/${REPO}/dependency-graph/compare/${BASE_SHA}...${HEAD_SHA}" \
     --jq '.[] | select(.change_type == "added" or .change_type == "removed")
-        | select(.ecosystem == "maven" or .ecosystem == "npm" or .ecosystem == "gomod")
-        | "\(.change_type)\t\(.ecosystem)\t\(if .ecosystem == "maven" and ((.package_url // "") | startswith("pkg:maven/"))
-             then (.package_url | ltrimstr("pkg:maven/") | sub("[@?#].*"; "") | sub("/"; ":"))
-             else .name end)\t\(.version)"'); then
+        | select(.ecosystem == "npm" or .ecosystem == "gomod")
+        | "\(.change_type)\t\(.ecosystem)\t\(.name)\t\(.version)"'); then
     {
         echo "### :warning: 追加パッケージの一覧を取得できませんでした(判定不能)"
         echo ""
@@ -223,51 +202,12 @@ fi
 
 # 追加が0件でも、前の head の記録のコメントがあれば所有者の承認を確かめるため、ここでは終えない
 if [ -z "$added" ]; then
-    echo "このPRで新しく追加された maven と npm と gomod のパッケージはありません。"
+    echo "このPRで新しく追加された npm と gomod のパッケージはありません。"
 else
     echo "追加されたパッケージ: $(printf '%s\n' "$added" | wc -l) 件"
 fi
 
 # --- 公開時刻の取得 -------------------------------------------------------------
-# maven: HEADリクエストの Last-Modified を使う。Maven Central を先に引き、404 のときだけ
-# Gradle Plugin Portal へフォールバックする。404 以外の失敗でフォールバックすると、
-# 一方の一時的な不調によって判定の根拠が黙って別の配布元へ移る。
-# -L はリダイレクト追従。ヘッダは複数ブロック返るため最後の値を採る。
-#
-# 戻り値: 0=取得成功(標準出力にLast-Modified) / 2=404(存在しない) / 1=その他の失敗
-head_last_modified() {
-    local url="$1" out code
-    out=$(curl -sSI -L --max-time 20 -w '\nHTTP_CODE:%{http_code}\n' "$url" 2>/dev/null) || return 1
-    code=$(printf '%s' "$out" | tr -d '\r' | sed -n 's/^HTTP_CODE:\([0-9]*\)$/\1/p' | tail -1)
-    case "$code" in
-    200) ;;
-    404) return 2 ;;
-    *) return 1 ;;
-    esac
-    printf '%s' "$out" | tr -d '\r' | sed -n 's/^[Ll]ast-[Mm]odified:[[:space:]]*//p' | tail -1
-}
-
-pom_path() {
-    local name="$1" version="$2" group artifact
-    group="${name%%:*}"
-    artifact="${name##*:}"
-    printf '%s/%s/%s/%s-%s.pom' \
-        "$(printf '%s' "$group" | tr '.' '/')" "$artifact" "$version" "$artifact" "$version"
-}
-
-# maven の公開時刻(Last-Modified の文字列)を標準出力に出す。読めなければ空を出す。
-maven_published() {
-    local path lm rc=0
-    path=$(pom_path "$1" "$2")
-    lm=$(head_last_modified "${MAVEN_CENTRAL_BASE}/${path}") || rc=$?
-    if [ "$rc" -eq 2 ]; then
-        rc=0
-        lm=$(head_last_modified "${PLUGIN_PORTAL_BASE}/${path}") || rc=$?
-    fi
-    [ "$rc" -eq 0 ] || lm=""
-    printf '%s' "$lm"
-}
-
 # npm: registry の部品の文書の time["<版>"] を使う。スコープ付きの名前の / は %2f にする。
 # 名前は URL に入るので、npm の名前に使える文字だけを受け付ける。
 # 公開時刻の文字列を標準出力に出す。読めなければ空を出す。
@@ -288,13 +228,10 @@ prior_version() {
         sort -V | tail -1
 }
 
-# 報告に出す部品の名前。npm と gomod は <名前>@<版>、maven は <groupId>:<artifactId>:<版>
+# 報告に出す部品の名前。<名前>@<版>
+# 使い方: label_of <ecosystem> <名前> <版>
 label_of() {
-    if [ "$1" = npm ] || [ "$1" = gomod ]; then
-        printf '%s@%s' "$2" "$3"
-    else
-        printf '%s:%s' "$2" "$3"
-    fi
+    printf '%s@%s' "$2" "$3"
 }
 
 young=""    # クールダウン未満
@@ -338,11 +275,7 @@ while IFS=$'\t' read -r eco name version; do
             form=before
         fi
     else
-        if [ "$eco" = npm ]; then
-            lm=$(npm_published "$name" "$version")
-        else
-            lm=$(maven_published "$name" "$version")
-        fi
+        lm=$(npm_published "$name" "$version")
 
         if [ -z "$lm" ]; then
             unknown+="- ${label}"$'\n'
@@ -374,7 +307,7 @@ report_cooldown() {
             echo "### :warning: 公開時刻を取得できませんでした(判定不能)"
             echo ""
             echo "$unknown"
-            echo "問い合わせ先: ${MAVEN_CENTRAL_BASE} / ${PLUGIN_PORTAL_BASE} / ${NPM_REGISTRY_BASE} / ${GOMOD_INDEX_BASE}"
+            echo "問い合わせ先: ${NPM_REGISTRY_BASE} / ${GOMOD_INDEX_BASE}"
             echo ""
             echo "**外部要因による失敗です。時間の経過では解消しません。**"
             echo "配布元の応答または応答形式を人間が確認してください。"
@@ -577,7 +510,7 @@ stop_if_blocked() {
 jq -R -s -c 'split("\n") | map(select(length > 0) | split("\t") | {ecosystem: .[0], name: .[1], version: .[2]})' \
     "$TMP/young.tsv" >"$TMP/young.json"
 if ! bash "$SCRIPT_DIR/cooldown-match-alerts.sh" "$TMP/young.json" >"$TMP/alerts.json" </dev/null ||
-    ! jq -r '.[] | [(if .ecosystem == "npm" or .ecosystem == "gomod" then "\(.name)@\(.version)" else "\(.name):\(.version)" end),
+    ! jq -r '.[] | ["\(.name)@\(.version)",
             (if .eligible == true then "waiting-others" else .reason end),
             (if (.first_patched | length) > 0 then "最初の修正版: " + (.first_patched | join(", ")) else "" end)]
         | @tsv' "$TMP/alerts.json" >"$TMP/alerts.tsv" 2>/dev/null; then
@@ -596,7 +529,7 @@ printf '%s\n' "$added" |
         >"$TMP/added.json"
 if bash "$SCRIPT_DIR/cooldown-check-malware.sh" "$TMP/added.json" >"$TMP/malware.json" </dev/null &&
     jq -r '.[] | select(.result != "clean")
-        | [(if .ecosystem == "npm" or .ecosystem == "gomod" then "\(.name)@\(.version)" else "\(.name):\(.version)" end),
+        | ["\(.name)@\(.version)",
            (if .result == "malicious" then "malicious" else "malware-unknown" end),
            ([.advisories[] | "\(.id) \(.summary) \(.url)"] | join("、"))]
         | @tsv' "$TMP/malware.json" >"$TMP/malware.tsv" 2>/dev/null; then

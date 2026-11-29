@@ -55,12 +55,11 @@ if ! declare -F go_release_is_target >/dev/null 2>&1; then
         echo "lib-claude-auto-fix: lib-go-release.sh を読み込めませんでした" >&2
 fi
 
-# 依存の版を宣言する6つのファイル
+# 依存の版を宣言する5つのファイル
 CAF_COOLDOWN_DEP_FILES=(
     frontend/package.json
     frontend/pnpm-lock.yaml
     frontend/pnpm-workspace.yaml
-    backend/gradle/libs.versions.toml
     backend/go.mod
     backend/go.sum
 )
@@ -92,7 +91,7 @@ target_key() {
         return 1
     }
     case "$kind" in
-    npm | maven) key=$(jq -r 'if (.name | type) == "string" and (.version | type) == "string" and .name != "" and .version != "" then "\(.name)@\(.version)" else empty end' <<<"$group") ;;
+    npm) key=$(jq -r 'if (.name | type) == "string" and (.version | type) == "string" and .name != "" and .version != "" then "\(.name)@\(.version)" else empty end' <<<"$group") ;;
     go-stdlib) key=$(jq -r 'if (.version | type) == "string" and .version != "" then .version else empty end' <<<"$group") ;;
     go-module) key=$(jq -r 'if (.module | type) == "string" and (.version | type) == "string" and .module != "" and .version != "" then "\(.module)@\(.version)" else empty end' <<<"$group") ;;
     codeql | dependabot) key=$(jq -r '.number | if type == "number" and . == floor and . > 0 then tostring else empty end' <<<"$group") ;;
@@ -117,7 +116,6 @@ target_names() {
     fi
     case "$kind" in
     npm) prefix="frontend-vuln-fix-" slug=$(_caf_slug_frontend "$key") ;;
-    maven) prefix="backend-vuln-fix-" slug=$(_caf_slug_lower "$key") ;;
     go-stdlib) prefix="backend-vuln-fix-go-stdlib-" slug=$(_caf_slug_lower "$key") ;;
     go-module) prefix="backend-vuln-fix-go-" slug=$(_caf_slug_lower "$key") ;;
     codeql | dependabot)
@@ -321,7 +319,7 @@ claude_pr() {
 #   取り消されて結果のファイルが無い実行を、表示名の種類と key から、結果が unavailable の結果のファイルの形にする
 _caf_outcome_from_run() {
     jq -ce '
-        (.title | capture("^claude-auto-fix (?<kind>npm|maven|go-stdlib|go-module|codeql|container|dependabot) (?<key>[A-Za-z0-9@/._:+~-]+)(?: pr#(?<pr>[1-9][0-9]*)@[0-9a-f]{12})?$")) as $t
+        (.title | capture("^claude-auto-fix (?<kind>npm|go-stdlib|go-module|codeql|container|dependabot) (?<key>[A-Za-z0-9@/._:+~-]+)(?: pr#(?<pr>[1-9][0-9]*)@[0-9a-f]{12})?$")) as $t
         | {kind: $t.kind, key: $t.key,
            reason: (if $t.pr == null then null else "red-check" end),
            pr: (if $t.pr == null then null else ($t.pr | tonumber) end),
@@ -374,7 +372,7 @@ recent_outcomes() {
             if ! gh run download "$id" -R "$repo" -n outcome -D "$dir" >/dev/null 2>&1 ||
                 ! rec=$(jq -ce --arg url "$(jq -r .url <<<"$run")" '
                     if type == "object"
-                        and (.kind | IN("npm", "maven", "go-stdlib", "go-module", "codeql", "container", "dependabot"))
+                        and (.kind | IN("npm", "go-stdlib", "go-module", "codeql", "container", "dependabot"))
                         and ((.key | type) == "string" and (.key | test("^[A-Za-z0-9@/._:+~-]+$")))
                         and (.result | IN("pr", "unfixed", "unavailable", "key", "blocked", "gone", "skipped"))
                     then .run_url = (.run_url // $url) else error("x") end' "$dir/outcome.json" 2>/dev/null); then
@@ -417,7 +415,7 @@ _caf_gomod_version() {
 # target_gone <種類> <key> [<期待一覧のファイル>]
 #   対象が消えたかを、消えていれば true、残っていれば false で出す(期待一覧は dependabot で使う)。
 #   見分け方は design.md のデータの形の節の「対象が消えたかの見分け方」の表のとおり:
-#     npm と maven            組(部品の名前と修正版)の Dependabot の警告が1つも開いていない
+#     npm                     組(部品の名前と修正版)の Dependabot の警告が1つも開いていない
 #     go-stdlib と go-module  main の go.mod の toolchain か部品の版が、組の修正版以上である
 #     codeql                  警告の状態が open でない
 #     container               ラベル container-vuln の、仕組みが起票した Issue が閉じている
@@ -432,7 +430,7 @@ target_gone() {
     fi
     repo=$(_caf_repo) || return 1
     case "$kind" in
-    npm | maven)
+    npm)
         [[ "$key" == ?*@?* ]] || {
             _caf_fail "${kind} の key に部品の名前と修正版がありません: ${key}"
             return 1

@@ -32,7 +32,7 @@
 #
 # テスト: .github/scripts/tests/test-cooldown-match-alerts.sh
 # 使い方: cooldown-match-alerts.sh <入力のファイル>
-#   入力: [{"ecosystem":"npm"|"maven"|"gomod","name","version"}]
+#   入力: [{"ecosystem":"npm"|"gomod","name","version"}]
 #   出力(標準出力): 入力と同じ順の配列。要素は
 #     {"ecosystem","name","version","eligible","alerts":[{"number","ghsa_id","severity","html_url"}],
 #      "reason","first_patched":["<版>"]}

@@ -299,7 +299,7 @@ t_full_cannot_acquire() {
     local a b c rc lines
     slots 2
     a=$(inside "$MAIN_DIR" 'kp_slot_acquire check "pnpm run lint"') || die "1つ目: 終了コード $?"
-    b=$(inside "$WT_DIR" 'kp_slot_acquire check "./gradlew check"') || die "2つ目: 終了コード $?"
+    b=$(inside "$WT_DIR" 'kp_slot_acquire check "make check"') || die "2つ目: 終了コード $?"
     [ "$a" = 1 ] && [ "$b" = 2 ] || die "番号: '$a' '$b'"
     c=$(inside "$MAIN_DIR" 'kp_slot_acquire check "pnpm test"')
     rc=$?

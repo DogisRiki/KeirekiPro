@@ -12,7 +12,7 @@ c7f7d2d1d4f4152fd64f813c2f5c632040a33e18:backend/compat/harness/snapshot_test.go
 953ae17c9bdaf1b76aa5d8335eacb2ce6ba77bfa:.kiro/specs/backend-go-auth/reviews/design-review.md:generic-api-key:118
 # PR #799 のテストだけで値に署名する鍵。本番の鍵ではない
 70e9e6383e40fcbeca5bc52b1fed3ef3e9480698:backend/internal/auth/accesstoken_test.go:generic-api-key:14
-# PR #799 のテストで使う、Java 版の開発環境の署名の鍵(docker/localstack/init-localstack.sh の keirekipro/jwt と同じ値で、main に既にある)と、
+# PR #799 のテストで使う、開発環境の署名の鍵(docker/localstack/init-localstack.sh の keirekipro/jwt と同じ値で、main に既にある)と、
 # その鍵で署名したメールアドレスの確認のリンクの値。本番の鍵と値ではない
 e6f2b0454239fc7291020fc39eef0bba384d4eb1:backend/internal/auth/emailverification_test.go:generic-api-key:20
 e6f2b0454239fc7291020fc39eef0bba384d4eb1:backend/internal/auth/testdata/emailverification/Probe.java:generic-api-key:18

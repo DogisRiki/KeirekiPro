@@ -50,7 +50,7 @@ expect_rc1() {
 }
 
 if selected keys_and_names; then
-    # データの形の節の「対象の種類と識別子とブランチ名」の表の7種類
+    # データの形の節の「対象の種類と識別子とブランチ名」の表の6種類
     while IFS='|' read -r kind group want_key want_branch; do
         key=$(target_key "$kind" "$group")
         expect_eq "${kind} の key" "$want_key" "$key"
@@ -59,7 +59,6 @@ if selected keys_and_names; then
         expect_eq "${kind} の表示名" "claude-auto-fix ${kind} ${want_key}" "$(jq -r .run_name <<<"$names")"
     done <<'EOF'
 npm|{"name":"@babel/core","version":"7.26.10","ranges":[],"urgent":false,"alerts":[]}|@babel/core@7.26.10|fix/claude-auto-fix-frontend-vuln-fix-babel-core-7-26-10
-maven|{"name":"org.apache.commons:commons-lang3","version":"3.18.0","alerts":[]}|org.apache.commons:commons-lang3@3.18.0|fix/claude-auto-fix-backend-vuln-fix-org-apache-commons-commons-lang3-3-18-0
 go-stdlib|{"version":"1.25.4","osv":["GO-2025-4010"]}|1.25.4|fix/claude-auto-fix-backend-vuln-fix-go-stdlib-1-25-4
 go-module|{"module":"golang.org/x/net","version":"0.47.0","osv":["GO-2025-3595"]}|golang.org/x/net@0.47.0|fix/claude-auto-fix-backend-vuln-fix-go-golang-org-x-net-0-47-0
 codeql|{"number":42}|42|fix/claude-auto-fix-codeql-42
@@ -123,8 +122,8 @@ if selected marker_write; then
         "<!-- claude-auto-fix-issue key=npm:lodash@4.17.21 kind=unfixed -->" \
         "$(marker_line issue key=npm:lodash@4.17.21 kind=unfixed)"
     expect_eq "Claude の変更の PR の目印を書く" \
-        "<!-- claude-auto-fix-pr kind=maven key=org.apache.commons:commons-lang3@3.18.0 -->" \
-        "$(marker_line pr kind=maven key=org.apache.commons:commons-lang3@3.18.0)"
+        "<!-- claude-auto-fix-pr kind=go-module key=golang.org/x/net@0.47.0 -->" \
+        "$(marker_line pr kind=go-module key=golang.org/x/net@0.47.0)"
     expect_rc1 "値に空白があれば目印を書かない" marker_line issue "key=npm:a b" kind=unfixed
     expect_rc1 "値に > があれば目印を書かない" marker_line issue "key=npm:a-->x" kind=unfixed
     expect_rc1 "欄の形が違えば目印を書かない" marker_line issue keyonly
@@ -305,7 +304,7 @@ if selected claude_pr_reject; then
 fi
 
 if selected target_gone_each; then
-    # 7種類ごとに、消えたときに消えたと答え、残っているときに残っていると答える
+    # 6種類ごとに、消えたときに消えたと答え、残っているときに残っていると答える
     reset_fx
     alert() {
         jq -cn --arg eco "$1" --arg name "$2" --arg fix "$3" '
@@ -314,12 +313,8 @@ if selected target_gone_each; then
     }
     fx "repos/owner/repo/dependabot/alerts?state=open&ecosystem=npm&per_page=100" \
         "[[$(alert npm @scope/pkg 1.0.0),$(alert npm lodash 4.17.20)],[$(alert npm nofix '')]]"
-    fx "repos/owner/repo/dependabot/alerts?state=open&ecosystem=maven&per_page=100" \
-        "[[$(alert maven org.example:lib 2.0.1)]]"
     expect_out "npm: 組の警告が開いていれば残っている" false target_gone npm @scope/pkg@1.0.0
     expect_out "npm: 同じ部品でも修正版が違う警告しか無ければ消えた" true target_gone npm lodash@4.17.21
-    expect_out "maven: 組の警告が開いていれば残っている" false target_gone maven org.example:lib@2.0.1
-    expect_out "maven: 組の警告が1つも開いていなければ消えた" true target_gone maven org.example:lib@2.0.2
 
     fx "repos/owner/repo/contents/backend/go.mod?ref=main" "$(printf '%s\n' 'module example.com/app' '' 'go 1.27.0' '' 'toolchain go1.27.4' '' 'require github.com/single/mod v1.2.0' '' 'require (' '	golang.org/x/net v0.35.0 // indirect' '	example.com/pre v1.3.0-rc.1' ')')"
     expect_out "go-stdlib: toolchain が修正版と同じなら消えた" true target_gone go-stdlib 1.27.4
@@ -534,7 +529,7 @@ needed_for() {
 
 if selected cooldown_needed_files; then
     for p in frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml \
-        backend/gradle/libs.versions.toml backend/go.mod backend/go.sum \
+        backend/go.mod backend/go.sum \
         docker/backend/Dockerfile.prod docker/sample/app.dockerfile \
         .github/workflows/fake-alpha.yaml .github/workflows/fake-alpha-2.yaml \
         tools/fake-alpha-dev.txt .github/workflows/fake-beta.yaml; do

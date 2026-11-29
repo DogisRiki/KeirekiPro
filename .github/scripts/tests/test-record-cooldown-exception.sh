@@ -78,7 +78,7 @@ record() {
                  html_url: "https://github.com/owner/repo/security/dependabot/210"},
                 {number: 211, ghsa_id: "GHSA-dddd-eeee-ffff", severity: "critical",
                  html_url: "https://github.com/owner/repo/security/dependabot/211"}]},
-            {ecosystem: "maven", name: "org.postgresql:postgresql", version: "42.7.15",
+            {ecosystem: "gomod", name: "golang.org/x/net", version: "0.38.0",
              published_at: "2026-11-01T12:00:00Z",
              alerts: [
                 {number: 212, ghsa_id: "GHSA-gggg-hhhh-iiii", severity: "medium",
@@ -171,8 +171,8 @@ if want post_contents; then
         '.[0].body | contains("### 公開から72時間待たずに入れる版\n") and contains("| 部品 | 版 | 公開日時 | 理由になった警告 |\n|---|---|---|---|\n")'
     expect_true "書いたコメントの表と記録の JSON に、部品と版と公開日時と警告と PR の番号が入る(npm の部品の行)" \
         ".[0].body | contains(\"| \`axios\` | \`1.12.1\` | \`2026-11-01T10:00:00Z\` | [#210 GHSA-aaaa-bbbb-cccc(high)](https://github.com/owner/repo/security/dependabot/210)、[#211 GHSA-dddd-eeee-ffff(critical)](https://github.com/owner/repo/security/dependabot/211) |\n\")"
-    expect_true "書いたコメントの表と記録の JSON に、部品と版と公開日時と警告と PR の番号が入る(maven の部品の行)" \
-        ".[0].body | contains(\"| \`org.postgresql:postgresql\` | \`42.7.15\` | \`2026-11-01T12:00:00Z\` | [#212 GHSA-gggg-hhhh-iiii(medium)](https://github.com/owner/repo/security/dependabot/212) |\n\")"
+    expect_true "書いたコメントの表と記録の JSON に、部品と版と公開日時と警告と PR の番号が入る(gomod の部品の行)" \
+        ".[0].body | contains(\"| \`golang.org/x/net\` | \`0.38.0\` | \`2026-11-01T12:00:00Z\` | [#212 GHSA-gggg-hhhh-iiii(medium)](https://github.com/owner/repo/security/dependabot/212) |\n\")"
     expect_true "書いたコメントの表と記録の JSON に、部品と版と公開日時と警告と PR の番号が入る(最後の行は head の目印)" \
         "(.[0].body | rtrimstr(\"\n\") | split(\"\n\") | last) == \"<!-- cooldown-exception-record kind=exception head=${HEAD} -->\""
     if [ "$(decoded | jq -S .)" = "$(jq -S . "$WORK/record.json")" ] &&

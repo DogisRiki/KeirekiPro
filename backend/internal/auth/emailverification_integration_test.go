@@ -75,7 +75,7 @@ func mustSend(t *testing.T, s *Service, email string, subject uuid.UUID, purpose
 
 // TestEmailVerificationToken_SendMail は、正解のメールを Java 版が送ったときと同じ鍵と時刻と乱数と宛先で確認のメールを
 // 送ると、リンクの値のほかは正解のメールと同じメールを送り、リンクの値は正解のリンクの値と同じ項目として読め、
-// 今のリンクの記録と送り直せる間隔の記録を、本番で動いている Java 版と同じ形で置くことを確かめる。
+// 今のリンクの記録と送り直せる間隔の記録を、Java 版が置いた形と同じ形で置くことを確かめる。
 func TestEmailVerificationToken_SendMail(t *testing.T) {
 	jti := uuid.MustParse(javaSampleJTI)
 	s, client, mailer := newEmailVerificationService(t, time.Unix(javaSampleIssuedAt, 250_000_000), fixedRandom(jti[:]))

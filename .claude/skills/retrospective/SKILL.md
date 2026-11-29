@@ -22,7 +22,7 @@ disable-model-invocation: true
 
 2. **ゲート強化案の作成**: 次の順で「機械化できる最も強い層」を選ぶ:
    1. テスト追加(再発を直接検知する回帰テスト)
-   2. Lint/ArchUnitルール追加(同種のパターンを静的に禁止)
+   2. 静的な検査の決まりの追加(lint と依存の向きの検査で、同種のパターンを静的に禁止)
    3. escape-hatch/guardrails CIへの検知追加
    4. Codexレビュープロンプト(codex-review.yml)への観点追加
    5. CLAUDE.md/Skillへの規約追記(機械化できない場合の最終手段)

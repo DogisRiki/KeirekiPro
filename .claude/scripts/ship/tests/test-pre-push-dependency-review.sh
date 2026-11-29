@@ -51,7 +51,7 @@ newcase() {
     git init -q "$R"
     git -C "$R" config user.email t@example.com
     git -C "$R" config user.name t
-    mkdir -p "$R/backend" "$R/frontend" "$R/backend/gradle"
+    mkdir -p "$R/backend" "$R/frontend"
     printf 'module example\n\ngo 1.25\n\nrequire github.com/golang-jwt/jwt/v5 v5.3.1\n' >"$R/backend/go.mod"
     git -C "$R" add -A
     git -C "$R" commit -q -m base
@@ -152,13 +152,11 @@ has "pnpm の名前の付いた部品を読む" "$out" "$(printf 'npm\t@babel/tr
 hasnt "前からある pnpm の部品は書かない" "$out" "lodash"
 hasnt "packages の節の外は読まない" "$out" "zzz"
 
-# --- pre-push-deps.pl: go.mod の1行の形の require と、maven を読まないこと ----------------
+# --- pre-push-deps.pl: go.mod の1行の形の require ----------------
 printf 'module example\n\nrequire github.com/a/b v1.2.3 // indirect\n' >"$D/head/go.mod"
-printf '[versions]\njjwt = "0.12.6"\n' >"$D/head/libs.versions.toml"
 out=$(perl "$DEPS" "$D/base" "$D/head")
 has "1行の形の require を読み、版の先頭の v を落とす" "$out" "$(printf 'gomod\tgithub.com/a/b\t1.2.3')"
 hasnt "module の行を部品として読まない" "$out" "example"
-hasnt "libs.versions.toml を読まない" "$out" "maven"
 
 echo ""
 echo "pass=$pass fail=$failn"

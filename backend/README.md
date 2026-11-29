@@ -1,84 +1,62 @@
 # プロジェクト構造ガイド
 
-このプロジェクトはオニオンアーキテクチャ + DDD + CQRSをベースにした構成。
+backend は Go で書き、機能のまとまりごとのパッケージに分けている。パッケージの決まりと依存の向きは `CLAUDE.md` に書いた。
 
 ## ディレクトリ構造
 
-### アプリケーションのベース構造 (`src/main/java/.../keirekipro/`)
 ```
-keirekipro
+backend
 |
-+-- domain           # ドメイン層：ビジネスロジックの中核
-|   +-- model        #   エンティティ、値オブジェクト、集約
-|   +-- repository   #   リポジトリインターフェース
-|   +-- service      #   ドメインサービス
-|   +-- policy       #   ドメインポリシー
-|   +-- event        #   ドメインイベント
-|   +-- shared       #   基底クラス、共通例外
++-- cmd/keirekipro           # 起動の入口
 |
-+-- usecase          # ユースケース層：アプリケーションのビジネスロジック
-|   +-- auth         #   認証関連ユースケース
-|   +-- resume       #   職務経歴書関連ユースケース
-|   +-- user         #   ユーザー関連ユースケース
-|   +-- query        #   参照系クエリ（CQRS）
-|   +-- shared       #   共通インターフェース（通知、ストア等）
++-- internal
+|   +-- httpapi              # 経路の登録、受け口の処理、生きているかの確認(/healthz)
+|   |   +-- gen              #   api/openapi.yaml から生成したコード
+|   |   +-- middleware       #   共通の受け口の処理(CORS、CSRF、セキュリティヘッダー、要求のログ)
+|   +-- auth                 # 認証(ログイン、2段階認証、OIDC連携、メールの確認、パスワードの再設定)
+|   +-- resume               # 職務経歴書(編集、PDF/Markdownの書き出し、バックアップ・リストア)
+|   |   +-- templates        #   書き出しのひな形(html/template と text/template)
+|   +-- users                # ユーザー(利用者の情報、プロフィール画像、パスワード、退会)
+|   +-- platform             # 機能によらない部品
+|       +-- authctx          #   ログイン中の利用者の受け渡し
+|       +-- awsclient        #   S3・SES・Secrets Manager
+|       +-- config           #   設定と秘密の値の読み込み
+|       +-- database         #   データベースへの接続
+|       |   +-- sqlcgen      #     db/queries の SQL から生成したコード
+|       +-- logging          #   ログの形
+|       +-- migrate          #   表の形の履歴の確かめと適用
+|       +-- pdf              #   PDFの組み立て(chromedp)
+|       +-- redisstore       #   Redisへの接続
 |
-+-- infrastructure   # インフラ層：外部システムとの連携
-|   +-- repository   #   リポジトリ実装（MyBatis）
-|   +-- query        #   クエリ実装（CQRS）
-|   +-- auth         #   OIDC連携
-|   +-- event        #   ドメインイベントリスナー
-|   +-- export       #   PDF/Markdown出力
-|   +-- logging      #   ユースケースロギング
-|   +-- store        #   Redisストア実装
-|   +-- shared       #   AWS連携、Redis設定、通知
++-- api/openapi.yaml         # APIの仕様書
 |
-+-- presentation     # プレゼンテーション層：HTTPリクエスト/レスポンス処理
-|   +-- */controller #   RESTコントローラー
-|   +-- */dto        #   リクエスト/レスポンスDTO
-|   +-- security     #   認証フィルター、JWT
-|   +-- shared       #   例外ハンドラー、バリデーター
++-- db
+|   +-- migrations           # マイグレーションのSQL(起動のときに適用する)
+|   +-- queries              # 問い合わせのSQL(sqlc の入力)
 |
-+-- shared           # アプリケーション共通
-    +-- config       #   設定クラス
-    +-- exception    #   基底例外
-    +-- utils        #   ユーティリティ
-```
-
-### リソース構造 (`src/main/resources/`)
-```
-resources
++-- assets
+|   +-- fonts                # PDF出力用フォント
+|   +-- mail                 # メールのひな形
 |
-+-- application.yaml      # 共通設定
-+-- application-dev.yaml  # 開発環境設定
-+-- application-prod.yaml # 本番環境設定
-|
-+-- db/migration          # Flywayマイグレーション
-|
-+-- fonts                 # PDF出力用フォント
-|
-+-- mail                  # メールテンプレート（FreeMarker）
-|
-+-- mybatis               # MyBatis設定
-|
-+-- templates/resume      # 職務経歴書テンプレート（Thymeleaf）
-    +-- pdf               #   PDF用HTMLテンプレート
-    +-- markdown          #   Markdown用テンプレート
++-- testdata/fixtures        # テストで使い回すデータ
 ```
 
 ## アプリケーションの起動方法
 
-### デバッグモードでの起動
-
-1. VSCodeで`F5`キーを押下
-   - Spring Bootアプリケーションが起動する
-   - プロファイル `dev` で起動
-   - ブレークポイントを設定してデバッグ可能
+1. 作業フォルダの最上位で `start-dev.sh` を動かす
+   - compose の `backend` のサービスが `go run ./cmd/keirekipro` で起動する
+   - 設定は `KEIREKIPRO_ENV=dev` で読む
 
 2. 起動後、以下のURLでAPIにアクセス可能：
    - API: `http://localhost:8080/api/`
-   - Swagger UI: `http://localhost:8080/swagger-ui.html`
+   - 生きているかの確認: `http://localhost:8080/healthz`
+   - APIの説明画面(Swagger UI): `http://localhost:8082/`
 
 ### テストの実行
 
-VSCodeのサイドバーからフラスコアイコン（Testing）をクリックし、実行したいテストを選択して実行する。
+作業フォルダの最上位から、`run-check.sh` の領域 `backend` で動かす。
+
+```
+bash .claude/scripts/parallel/run-check.sh backend go test -race -count=1 ./internal/resume/...
+bash .claude/scripts/parallel/run-check.sh backend make check
+```

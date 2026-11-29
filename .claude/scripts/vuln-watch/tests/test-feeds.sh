@@ -94,7 +94,7 @@ newcase() {
     put https://www.jpcert.or.jp/at/2026/at260034.html 503 "$FIX/test-feeds/article-jpcert-at260034.html"
     put https://www.jpcert.or.jp/at/2026/at260035.html 200 "$FIX/test-feeds/article-jpcert-at260035.html"
     put https://www.ipa.go.jp/security/security-alert/2026/alert20261022.html 200 "$FIX/test-feeds/article-ipa-alert20261022.html"
-    put https://www.ipa.go.jp/security/security-alert/2026/1021-jre.html 200 "$FIX/test-feeds/article-ipa-1021-jre.html"
+    put https://www.ipa.go.jp/security/security-alert/2026/1021-httpd.html 200 "$FIX/test-feeds/article-ipa-1021-httpd.html"
 }
 ORIG_PATH=$PATH
 
@@ -134,7 +134,7 @@ case_window_kev_ipa() {
         "CVE-2026-111497 CVE-2026-119977 CVE-2026-120010 CVE-2026-76418"
     check "IPA は7日前の日付の項目と6日前の項目が集まり、8日前の項目が集まらない" \
         "$(out 'join " ", sort map { $_->{url} } grep { $_->{source} eq "ipa" } map { @{ $_->{sources} } } @{ $d->{items} }')" \
-        "https://example.com/security/alert-20261101.html https://www.ipa.go.jp/security/security-alert/2026/1021-jre.html https://www.ipa.go.jp/security/security-alert/2026/alert20261022.html"
+        "https://example.com/security/alert-20261101.html https://www.ipa.go.jp/security/security-alert/2026/1021-httpd.html https://www.ipa.go.jp/security/security-alert/2026/alert20261022.html"
 }
 addcase window_kev_ipa
 
@@ -203,8 +203,8 @@ addcase jpcert_update
 case_kev_body() {
     run_feeds
     check "feeds.pl が返す kev が、20日前に KEV に載った項目も持つ" \
-        "$(out 'join " ", map { "$_->{cveID}=$_->{dateAdded}" } grep { $_->{cveID} eq "CVE-2016-3427" } @{ $d->{kev}{vulnerabilities} }')" \
-        "CVE-2016-3427=2026-10-15"
+        "$(out 'join " ", map { "$_->{cveID}=$_->{dateAdded}" } grep { $_->{cveID} eq "CVE-2016-0901" } @{ $d->{kev}{vulnerabilities} }')" \
+        "CVE-2016-0901=2026-10-15"
 }
 addcase kev_body
 
@@ -225,7 +225,7 @@ case_merge_chain() {
     run_feeds
     check "A と B が番号を共有し、B と C が別の番号を共有すると、3つが1つの項目になる" \
         "$(out "$(item_with jpcert at260035 "$KEY_SOURCES")")" \
-        "CVE-2026-120010 ipa=https://www.ipa.go.jp/security/security-alert/2026/1021-jre.html jpcert=at260035 kev=CVE-2026-120010"
+        "CVE-2026-120010 ipa=https://www.ipa.go.jp/security/security-alert/2026/1021-httpd.html jpcert=at260035 kev=CVE-2026-120010"
     check "まとめた項目が、3つの項目の CVE の番号を、番号の大きい順に持つ" \
         "$(out "$(item_with jpcert at260035 'join " ", @{ $i->{cves} }')")" \
         "CVE-2026-130003 CVE-2026-130002 CVE-2026-130001 CVE-2026-120010"
@@ -246,7 +246,7 @@ case_article_cves() {
         "$(out "$(item_with jpcert at260035 '$i->{article_ok} ? "true" : "false"')")" "true"
     check "記事の本文は、HTML のタグを外して記事ごとに2,500文字まで持つ" \
         "$(out "$(item_with jpcert at260035 'my @t = split /\n\n/, $i->{article_text}; join "|", scalar @t, length $t[0], ($t[0] =~ /<p>|<li>|<h1>|var shown|color: red/ ? "tag" : "no-tag"), substr($t[0], 0, 49), ($t[0] =~ /(\S+ & \S+)/ ? $1 : "<none>"), $t[1]')")" \
-        "2|2500|no-tag|Apache Tomcatにおける複数の脆弱性（CVE-2026-130001等）に関する注意喚起|<影響> & 対策|Oracle Java の脆弱性対策について(2026年10月) Oracle Java SE には、CVE-2026-120010 と CVE-2026-130003 の脆弱性があります。"
+        "2|2500|no-tag|Apache Tomcatにおける複数の脆弱性（CVE-2026-130001等）に関する注意喚起|<影響> & 対策|Apache HTTP Server の脆弱性対策について(2026年10月) Apache HTTP Server には、CVE-2026-120010 と CVE-2026-130003 の脆弱性があります。"
     check "ほかのサイトの URL を持つ項目は、記事のページを取らず、題名の番号だけを持つ" \
         "$(out "$(item_with ipa https://example.com/security/alert-20261101.html 'join(" ", @{ $i->{cves} }) . " " . ($i->{article_ok} ? "true" : "false")')")" \
         "CVE-2026-140001 false"
@@ -270,10 +270,10 @@ case_article_body() {
 addcase article_body
 
 case_article_no_body() {
-    put https://www.ipa.go.jp/security/security-alert/2026/1021-jre.html 200 "$FIX/test-feeds/article-ipa-no-main.html"
+    put https://www.ipa.go.jp/security/security-alert/2026/1021-httpd.html 200 "$FIX/test-feeds/article-ipa-no-main.html"
     run_feeds
     check "本文の囲みが無いページの項目は、題名の番号だけを持ち、article_ok が偽になり、記事の本文を持たない" \
-        "$(out "$(item_with ipa https://www.ipa.go.jp/security/security-alert/2026/1021-jre.html 'join "|", scalar @{ $i->{cves} }, ($i->{article_ok} ? "true" : "false"), (defined $i->{article_text} ? "text" : "none")')")" \
+        "$(out "$(item_with ipa https://www.ipa.go.jp/security/security-alert/2026/1021-httpd.html 'join "|", scalar @{ $i->{cves} }, ($i->{article_ok} ? "true" : "false"), (defined $i->{article_text} ? "text" : "none")')")" \
         "0|false|none"
 }
 addcase article_no_body
@@ -285,7 +285,7 @@ case_no_other_site() {
         "$(grep '^ARG http' "$CASE/curl.log" | grep -cv '^ARG https://www\.\(cisa\.gov\|jpcert\.or\.jp\|ipa\.go\.jp\)/\|^ARG https://cvemon\.intruder\.io/')" "0"
     check "2回目の curl の呼び出しが、直近7日の JPCERT/CC と IPA の記事のページを取る" \
         "$(awk '/^CALL$/ { n++ } n == 2 && /^ARG https?:/ { print $2 }' "$CASE/curl.log" | sort | tr '\n' ' ')" \
-        "https://www.ipa.go.jp/security/security-alert/2026/1021-jre.html https://www.ipa.go.jp/security/security-alert/2026/alert20261022.html https://www.jpcert.or.jp/at/2026/at260033.html https://www.jpcert.or.jp/at/2026/at260034.html https://www.jpcert.or.jp/at/2026/at260035.html "
+        "https://www.ipa.go.jp/security/security-alert/2026/1021-httpd.html https://www.ipa.go.jp/security/security-alert/2026/alert20261022.html https://www.jpcert.or.jp/at/2026/at260033.html https://www.jpcert.or.jp/at/2026/at260034.html https://www.jpcert.or.jp/at/2026/at260035.html "
     check "2回目の curl の呼び出しが、記事のページごとに15秒で打ち切る" \
         "$(awk '/^CALL$/ { n++ } n == 2 && prev == "ARG --max-time" { print $2 } { prev = $0 }' "$CASE/curl.log" | sort -u | tr '\n' ' ')" "15 "
 }

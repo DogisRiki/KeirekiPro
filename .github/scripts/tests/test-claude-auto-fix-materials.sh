@@ -106,13 +106,12 @@ alert() { # number ecosystem name patched summary
     printf ','
     alert 2 npm other 1.0.0 OTHER-ALERT-MARK
     printf '],['
-    alert 3 maven org.yaml:snakeyaml 2.7 MAVEN-SUMMARY-MARK
+    alert 3 go golang.org/x/net 0.47.0 OTHER-ECOSYSTEM-MARK
     printf ','
     alert 4 npm lodash 9.9.9 OTHER-VERSION-MARK
     printf ']]'
 } >"$FX/alerts.json"
 NPM_DETAIL='{"name":"lodash","version":"4.17.21","ranges":["< 4.17.21"],"urgent":true,"alerts":[{"html_url":"https://example.test/a/1","severity":"high","scope":"runtime"}]}'
-MAVEN_DETAIL='{"name":"org.yaml:snakeyaml","version":"2.7","ranges":["< 2.7"],"urgent":false,"alerts":[{"html_url":"https://example.test/a/3","severity":"high","scope":"runtime"}]}'
 
 # --- Go の脆弱性のデータベース
 for id in GO-2025-4007 GO-2025-4100 GO-2025-4101; do
@@ -269,9 +268,9 @@ if want authors; then
     expect_fail "red-check: fork のブランチの PR"
 fi
 
-# --- 7つの種類ごとに設計の材料だけが区切りの行の中に入る --------------------
+# --- 6つの種類ごとに設計の材料だけが区切りの行の中に入る --------------------
 if want kinds; then
-    echo "kinds: 7つの種類ごとに設計の材料だけが区切りの行の中に入る"
+    echo "kinds: 6つの種類ごとに設計の材料だけが区切りの行の中に入る"
     run_mat npm lodash@4.17.21 trigger "" "" "$NPM_DETAIL"
     expect_ok "npm"
     expect_eq "npm: 区切りの名前" "$(names)" "target|group|dependabot-alerts"
@@ -280,14 +279,8 @@ if want kinds; then
         '{"url":"https://example.test/a/1","severity":"high","vulnerable_range":"< 4.17.21","patched":"4.17.21","summary":"NPM-SUMMARY-MARK"}'
     lacks "npm: ほかの部品の警告は入らない" OTHER-ALERT-MARK "$MAT"
     lacks "npm: 同じ部品のほかの修正版の警告は入らない" OTHER-VERSION-MARK "$MAT"
-    lacks "npm: ほかの種類の警告は入らない" MAVEN-SUMMARY-MARK "$MAT"
+    lacks "npm: ほかの種類の警告は入らない" OTHER-ECOSYSTEM-MARK "$MAT"
     has "npm: 対象の種類と key" "key: lodash@4.17.21" "$MAT"
-
-    run_mat maven org.yaml:snakeyaml@2.7 manual "" "" "$MAVEN_DETAIL"
-    expect_ok "maven"
-    expect_eq "maven: 区切りの名前" "$(names)" "target|group|dependabot-alerts"
-    has "maven: 警告の要約" MAVEN-SUMMARY-MARK "$MAT"
-    lacks "maven: npm の警告は入らない" NPM-SUMMARY-MARK "$MAT"
 
     run_mat go-stdlib 1.25.4 trigger "" "" "$STDLIB_DETAIL"
     expect_ok "go-stdlib"
@@ -386,8 +379,6 @@ if want prompt; then
     for m in "テストを飛ばす" "アサーションを消す" "カバレッジ" "lint" "脆弱性の抑制" "CodeQL の注釈"; do
         has "見かけの合格を作らない: ${m}" "$m" "$PROMPT"
     done
-    has "backend の版は libs.versions.toml に書く" "backend/gradle/libs.versions.toml" "$PROMPT"
-    has "build.gradle に直接書かない" "build.gradle" "$PROMPT"
     has "minimumReleaseAgeExclude を変えない" "minimumReleaseAgeExclude" "$PROMPT"
     has "lockfile を書かない" "lockfile" "$PROMPT"
     has "go.sum を書かない" "go.sum" "$PROMPT"

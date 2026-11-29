@@ -17,21 +17,10 @@
 #     1.3.6.1.4.1.57264.1.18 組み立ての設定の URI の @ より前の部分
 #   @ より後ろはタグごとに変わるので比べない。
 #
-# maven の署名した者:
-#   <配布元>/<group のパス>/<artifact>/<版>/<artifact>-<版>.pom.asc を署名とする。配布元は、
-#   .pom を Maven Central で探し、404 なら Gradle Plugin Portal で探して、見つかった方にする。
-#   Gradle Plugin Portal は別の URL へ転送して返すので、転送を追う。
-#   公開鍵は、署名の発行者の指紋で鍵サーバから取る。発行者の指紋が無い署名(postgresql など)は、
-#   発行者の鍵 ID で取る。鍵サーバが同じ鍵 ID の別の鍵を返しても、署名を検証できた鍵の主鍵の
-#   指紋で比べるので、別の者を同じ者とみなさない。
-#   署名した者は、gpg --verify の VALIDSIG の行の最後の欄にある主鍵の指紋である。
-#   公開元が副鍵を替えても、主鍵が同じなら同じ者とみなす。
-#   鍵は版ごとの使い捨ての GNUPGHOME に入れる。
-#
 # gomod(Go のモジュール)の署名した者:
 #   Go のモジュールには、公開した者が版に署名する仕組みが無い。sum.golang.org の記録は、
 #   版の中身が後から変わらないことを示すが、誰が公開したかは示さない。そのため、前の版にも
-#   署名が無いものとして no-prior-signature を返す。maven で前の版に署名が無いときと同じく、
+#   署名が無いものとして no-prior-signature を返す。npm で前の版に署名が無いときと同じく、
 #   呼ぶ側は止めず、所有者の承認で入れるかを決める。
 #
 # なぜ証明書を2か所から読むのか:
@@ -49,11 +38,8 @@
 # テスト: .github/scripts/tests/test-cooldown-check-signer.sh
 # 使い方: cooldown-check-signer.sh <ecosystem> <名前> <前の版> <新しい版>
 #   出力(標準出力): 1行目 result=<結果>、2行目 detail=<理由の説明>
-#   <名前> は、npm なら部品の名前、maven なら <groupId>:<artifactId>、gomod ならモジュールのパス
-#   環境変数 NPM_REGISTRY_BASE(既定 https://registry.npmjs.org)、
-#     MAVEN_CENTRAL_BASE(既定 https://repo1.maven.org/maven2)、
-#     PLUGIN_PORTAL_BASE(既定 https://plugins.gradle.org/m2)、
-#     KEYSERVER_BASE(既定 https://keyserver.ubuntu.com)
+#   <名前> は、npm なら部品の名前、gomod ならモジュールのパス
+#   環境変数 NPM_REGISTRY_BASE(既定 https://registry.npmjs.org)
 #   終了コード 0 = 判定できた(unknown を含む) / 2 = 引数の誤り
 # =====================================================================
 set -euo pipefail
@@ -70,9 +56,6 @@ NEW="$4"
 [ -n "$NAME" ] && [ -n "$PREV" ] && [ -n "$NEW" ] || usage
 
 NPM="${NPM_REGISTRY_BASE:-https://registry.npmjs.org}"
-MAVEN_CENTRAL="${MAVEN_CENTRAL_BASE:-https://repo1.maven.org/maven2}"
-PLUGIN_PORTAL="${PLUGIN_PORTAL_BASE:-https://plugins.gradle.org/m2}"
-KEYSERVER="${KEYSERVER_BASE:-https://keyserver.ubuntu.com}"
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -84,7 +67,7 @@ answer() {
 }
 
 # 使い方: fetch <URL> <答えのファイル> <打ち切りの秒>。HTTP の状態の番号を出す(取れなければ 000)
-# 転送は追う(Gradle Plugin Portal は .pom と .pom.asc を別の URL へ転送して返す)
+# 転送は追う
 fetch() {
     local code attempt
     for attempt in 1 2; do
@@ -197,110 +180,8 @@ check_npm() {
     answer unknown "新しい版 ${NEW} の来歴を gh attestation verify で検証できませんでした。"
 }
 
-# --- maven --------------------------------------------------------------------------
-
-# 使い方: maven_signer <版> <置き場所の名前>
-# 戻り値 0 = 署名を検証でき、主鍵の指紋を $TMP/<置き場所の名前>/signer に書いた /
-#        1 = 署名が無い(.pom.asc が 404) / 2 = 調べられなかった(理由を WHY に入れる)
-maven_signer() {
-    local v="$1" dir="$TMP/$2" path base="" b code issuer signer
-    mkdir -m 700 "$dir" "$dir/gnupg"
-    path="${GROUP//.//}/${ARTIFACT}/${v}/${ARTIFACT}-${v}.pom"
-    for b in "$MAVEN_CENTRAL" "$PLUGIN_PORTAL"; do
-        code=$(fetch "${b}/${path}" "$dir/pom" 60)
-        case "$code" in
-        200)
-            base="$b"
-            break
-            ;;
-        404) ;;
-        *)
-            WHY="版 ${v} の .pom を ${b} から読めませんでした(HTTP ${code})。"
-            return 2
-            ;;
-        esac
-    done
-    if [ -z "$base" ]; then
-        WHY="版 ${v} の .pom が、Maven Central にも Gradle Plugin Portal にもありません。"
-        return 2
-    fi
-    code=$(fetch "${base}/${path}.asc" "$dir/asc" 60)
-    case "$code" in
-    404) return 1 ;;
-    200) ;;
-    *)
-        WHY="版 ${v} の .pom.asc を ${base} から読めませんでした(HTTP ${code})。"
-        return 2
-        ;;
-    esac
-
-    # 発行者の指紋を読み、無ければ発行者の鍵 ID を読む
-    gpg --batch --homedir "$dir/gnupg" --list-packets "$dir/asc" >"$dir/packets" 2>/dev/null || true
-    issuer=$(awk 'match($0, /issuer fpr v[45] [0-9A-F]+/) {
-            s = substr($0, RSTART, RLENGTH); sub(/.* /, "", s); print s; exit }' "$dir/packets")
-    if [ -z "$issuer" ]; then
-        issuer=$(awk '/^:signature packet:/ && match($0, /keyid [0-9A-F]+/) {
-                s = substr($0, RSTART, RLENGTH); sub(/.* /, "", s); print s; exit }' "$dir/packets")
-    fi
-    if [ -z "$issuer" ]; then
-        WHY="版 ${v} の .pom.asc から、発行者の指紋も鍵 ID も読めませんでした。"
-        return 2
-    fi
-
-    code=$(fetch "${KEYSERVER}/pks/lookup?op=get&options=mr&search=0x${issuer}" "$dir/key" 60)
-    if [ "$code" != 200 ]; then
-        WHY="版 ${v} の署名の公開鍵(0x${issuer})を鍵サーバから取れませんでした(HTTP ${code})。"
-        return 2
-    fi
-    if ! gpg --batch --homedir "$dir/gnupg" --import "$dir/key" >/dev/null 2>&1; then
-        WHY="鍵サーバから取った公開鍵(0x${issuer})を読めませんでした。"
-        return 2
-    fi
-    gpg --batch --homedir "$dir/gnupg" --status-fd 1 --verify "$dir/asc" "$dir/pom" >"$dir/status" 2>/dev/null || true
-    signer=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { f = $NF } END { print f }' "$dir/status")
-    case "$signer" in
-    "" | *[!0-9A-F]*)
-        WHY="版 ${v} の .pom.asc を、鍵サーバから取った公開鍵(0x${issuer})で検証できませんでした。"
-        return 2
-        ;;
-    esac
-    echo "$signer" >"$dir/signer"
-}
-
-check_maven() {
-    local rc=0 prev new
-    WHY=""
-    maven_signer "$PREV" prev || rc=$?
-    case "$rc" in
-    1) answer no-prior-signature "前の版 ${PREV} に .pom.asc がありません。" ;;
-    2) answer unknown "$WHY" ;;
-    esac
-    rc=0
-    maven_signer "$NEW" new || rc=$?
-    case "$rc" in
-    1) answer no-new-signature "前の版 ${PREV} に .pom.asc があり、新しい版 ${NEW} にはありません。" ;;
-    2) answer unknown "$WHY" ;;
-    esac
-    prev=$(cat "$TMP/prev/signer")
-    new=$(cat "$TMP/new/signer")
-    if [ "$prev" = "$new" ]; then
-        answer same "前の版 ${PREV} と新しい版 ${NEW} の .pom.asc を、同じ主鍵(指紋 ${prev})の鍵で検証できました。"
-    fi
-    answer different "前の版 ${PREV} の .pom.asc の主鍵の指紋 ${prev} と、新しい版 ${NEW} の ${new} が違います。"
-}
-
 case "$ECO" in
 npm) check_npm ;;
-maven)
-    GROUP="${NAME%%:*}"
-    ARTIFACT="${NAME#*:}"
-    case "$NAME" in
-    *:*:* | :* | *: | *[!A-Za-z0-9._:-]*) usage ;;
-    *:*) ;;
-    *) usage ;;
-    esac
-    check_maven
-    ;;
 gomod)
     answer no-prior-signature "Go のモジュールには、公開した者が版に署名する仕組みがありません。前の版 ${PREV} にも新しい版 ${NEW} にも署名がありません。"
     ;;

@@ -669,8 +669,8 @@ t_backend_gate_record() {
 t_backend_no_extra_mount() {
     rc "$WT_DIR" backend make check
     [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
-    if grep -q -e '/repo' -e 'KEIREKIPRO_REPO_ROOT' -e 'gradle' "$FAKE_LAST_RUN"; then
-        die "backend に /repo か Gradle のボリュームを差し込んだ: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
+    if grep -q -e '/repo' -e 'KEIREKIPRO_REPO_ROOT' "$FAKE_LAST_RUN"; then
+        die "backend に /repo を差し込んだ: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
     fi
 }
 
@@ -697,7 +697,7 @@ run_test "領域が frontend backend terraform のどれでもなければ終了
 echo "--- backend の領域(backend-go-replacement の要件6.3)"
 run_test "backend の領域で make check を動かす" t_backend_area
 run_test "backend の make check が通ったときだけ記録を書く" t_backend_gate_record
-run_test "backend に /repo と Gradle のボリュームを差し込まない" t_backend_no_extra_mount
+run_test "backend に /repo を差し込まない" t_backend_no_extra_mount
 run_test "backend-go は領域として受け付けない" t_backend_go_area_gone
 
 echo "--- 検査できないときは合格にしない(要件2.4)"

@@ -2,9 +2,9 @@
 
 ## アーキテクチャ
 
-- **backend**: Spring Boot / Java 21。オニオンアーキテクチャ + DDD + CQRS。
-  層はパッケージ(`domain` / `usecase` / `infrastructure` / `presentation` / `shared`)で表現し、
-  依存方向はArchUnitテストで機械強制される
+- **backend**: Go。Go で標準的な、機能のまとまりごとのパッケージ
+  (`internal/auth` / `internal/resume` / `internal/users` と、機能によらない部品の `internal/platform`)に分ける。
+  依存の向きは golangci-lint の depguard で機械強制される
 - **frontend**: React SPA(TypeScript / Vite)。bulletproof-react型のfeature-first構成。
   境界(feature間参照の禁止等)はESLintで機械強制される
 - **インフラ**: AWS。Terraformで管理(`terraform/modules/` + `terraform/environments/prod/`)。
@@ -14,27 +14,31 @@
 
 | 領域 | 技術 |
 |---|---|
-| backend | Java 21 / Spring Boot 4.1系 / Gradle(wrapper) |
+| backend | Go / net/http / make |
 | frontend | React 19 / TypeScript 5.9系 / Vite / Node 24 / pnpm(corepack固定) |
-| DB | PostgreSQL 17系 + Flyway(マイグレーション) |
+| DB | PostgreSQL 17系(マイグレーションは backend が起動のときに適用する) |
 | キャッシュ | Redis(トークン失効管理等) |
 | オブジェクトストレージ | S3(開発環境はLocalStackでS3/SES/Secrets Managerをエミュレート。MinIOではない) |
 
-正確なバージョンは `backend/gradle/libs.versions.toml` と `frontend/package.json` が正。
+正確なバージョンは `backend/go.mod` と `frontend/package.json` が正。
 steeringには転記しない(更新のたびに乖離するため)。
 
 ## パターンを規定する主要ライブラリ
 
 ### backend
 
-- **MyBatis**(JPAではない): コマンド側リポジトリ実装とクエリ側の両方。XMLマッパーは
-  Javaインターフェースと同じパッケージに置ける(`sourceSets` でjavaディレクトリをリソースに含めている)
-- **Spring Security + OAuth2 Client**: 認証はステートレスJWT(セッションではない)。
+- **oapi-codegen**: HTTP の受け口の型と経路を、仕様書 `backend/api/openapi.yaml` から生成する。
+  受け口を変えるときは仕様書を先に直す
+- **pgx + sqlc**(ORMではない): 問い合わせは `backend/db/queries/*.sql` に SQL で書き、sqlc が Go のコードを生成する
+- **表の形の履歴**: 自前の部品 `internal/platform/migrate` が、起動のときに `backend/db/migrations/` の
+  SQL を版の順に適用する。履歴の表は `flyway_schema_history` の形を引き継いでいる
+- **golang-jwt + bcrypt**: 認証はステートレスJWT(セッションではない)。
   アクセストークン10分・リフレッシュトークン7日。CSRFはCookieベースで併用
-- **Thymeleaf + OpenHTMLtoPDF**: PDF出力(Noto Sans JP / Noto Serif JP埋め込み)。
-  メールテンプレートはFreeMarker
-- **Spring Cloud AWS**: S3 / SES / Secrets Manager
-- **Lombok / springdoc-openapi**(Swagger UI)
+- **html/template + chromedp**: PDF出力は、HTML のひな形を Headless Chromium で PDF にする
+  (Noto Sans JP / Noto Serif JP埋め込み)。Markdown とメールのひな形は text/template
+- **AWS SDK for Go v2**: S3 / SES / Secrets Manager
+- **go-redis**: Redis
+- **log/slog**: JSON のログ
 
 ### frontend
 
@@ -49,12 +53,12 @@ steeringには転記しない(更新のたびに乖離するため)。
 
 | 対象 | ツール | 方針 |
 |---|---|---|
-| backend単体 | JUnit 6 + Mockito + AssertJ | domain/usecaseは純粋な単体テスト |
-| backend結合 | Testcontainers(postgres / localstack)+ dind | infrastructureは実物のPostgres/Redisで検証 |
-| backendアーキテクチャ | ArchUnit | 層依存・命名・配置ルールを `check` で強制 |
+| backend単体 | go test(`-race`) | 対象と同じパッケージの `<対象>_test.go` に置く |
+| backend結合 | testcontainers-go(Postgres / Redis)+ dind | `<対象>_integration_test.go` で実物のPostgres/Redisに対して検証 |
+| backendアーキテクチャ | golangci-lint の depguard | パッケージの依存の向きを `make check` で強制 |
 | frontend単体 | Vitest + Testing Library + happy-dom | `__tests__/` にコロケーション |
 | E2E | Playwright | ビルド成果物を `vite preview` で配信。バックエンド無しで検証できる範囲に限定 |
-| ミューテーション | PIT(backend)/ Stryker(frontend) | 週次レポートのみ。ゲートには入れない |
+| ミューテーション | Gremlins(backend)/ Stryker(frontend) | 週次レポート。backend は、PR で変えた箇所の変異テストも CI で流す |
 
 テストの完全性: 新規テストは対象コードを一時的に壊して赤くなることを確認してから戻す。
 Claude は、壊して確かめるときに、次のとおりにする。
@@ -72,20 +76,20 @@ Claude は、壊して確かめるときに、次のとおりにする。
 - Claude は、裏の実行の進み具合を、終わった数ではなく、まだ動いているプロセスがいつ始まったか(`ps` の開始の時刻)で見る。Issue #465 では、終わった数だけを見て、2時間前から止まっている写しに気づかなかった
 - Claude は、流す前に作業フォルダの実装のファイルの中身を控え、流したあとに控えと同じかを比べる。裏で流した実行を止めたときは、本当に止まったことを `ps` で確かめてから進む。Windows では、止めたつもりの実行の子のプロセスが残ることがあるためである
 
-`@Disabled` / `.skip` / `.only` / `@ts-ignore` / インラインlint無効化は禁止(escape-hatchチェックが検知)。
+`t.Skip` / `.skip` / `.only` / `@ts-ignore` / インラインlint無効化(`//nolint` など)は禁止(escape-hatchチェックが検知)。
 
 ## 品質基準
 
 - カバレッジ閾値は「一度上げたら下げない」ラチェット運用。現在値は
-  `backend/gradle/quality.gradle`(JaCoCo)と `frontend/vite.config.ts`(v8)が正
-- backend: Spotless(フォーマット)・Checkstyle・SpotBugs・PMDを `check` で一括実行
+  `backend/.testcoverage.yml`(go-test-coverage)と `frontend/vite.config.ts`(v8)が正
+- backend: gofumpt と goimports(フォーマット)・golangci-lint(静的解析と依存の向き)・テスト・カバレッジの下限を `make check` で一括実行
 - frontend: ESLint(flat config)+ Prettier。アサーションの無いテストはlintで拒否される
 
 ## 開発環境
 
 すべてDocker Compose(`compose.yaml`)のコンテナ内で実行する。
-サービス: `backend` / `frontend` / `terraform` / `db`(PostgreSQL)/ `redis` /
-`localstack` / `dind`(Testcontainers用のDockerデーモン)。起動は `./start-dev.sh`。
+サービス: `backend` / `api-docs`(APIの説明画面)/ `frontend` / `terraform` / `db`(PostgreSQL)/ `redis` /
+`localstack` / `dind`(testcontainers-go用のDockerデーモン)。起動は `./start-dev.sh`。
 
 品質ゲートのコマンドは `/verify-frontend` `/verify-backend` `/verify-terraform` の
 各スキルの「Steps」が正。
@@ -93,12 +97,12 @@ Claude は、壊して確かめるときに、次のとおりにする。
 ## 主要な技術的意思決定
 
 1. **認証はステートレスJWT**: セッションを持たず、失効管理はRedisで行う
-2. **CQRSはイベントソーシング無し**: 書き込みはドメイン集約経由、読み取りはMyBatisマッパーで
-   DTOを直接返しドメイン再構築を省く
+2. **問い合わせはSQLで書く**: ORMを使わず、`backend/db/queries/` の SQL から sqlc で
+   Go のコードを生成する。HTTP の受け口も仕様書から生成し、手書きの変換を減らす
 3. **PDFはサーバーサイド生成**: クライアント生成にせず、テンプレートで出力品質を管理する
-4. **バージョンカタログを承認境界にする**: backendの依存バージョンは
-   `libs.versions.toml` に集約し `build.gradle` に直書きしない。TOMLは純粋な宣言なので
-   機械検査(脆弱性・クールダウン)で代替でき、`*.gradle` の変更だけを人間承認に残せる。
+4. **依存の版の宣言を承認の対象から外す**: backendの依存の版は `go.mod` に書き、
+   `go.sum` に検査の値を残す。どちらも純粋な宣言なので機械検査(脆弱性・クールダウン)で
+   代替でき、品質チェックとコード生成の設定(`backend/Makefile` など)の変更だけを人間承認に残せる。
    例外として、本番で動く部品の深刻度が high か critical の脆弱性の警告が示す最初の修正版は、
    公開から72時間待たずに入れられる。そのときは `dependency-cooldown` が、悪意のある部品の
    一覧と署名した者を確かめ、PRに記録のコメントを残したうえで、所有者の承認を求める。

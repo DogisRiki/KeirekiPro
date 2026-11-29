@@ -138,7 +138,7 @@ func TestIdentify_DBError500(t *testing.T) {
 	}
 }
 
-// javaIssuedToken は、本番で動いている Java 版が発行する値と同じヘッダと項目と鍵で、値を作る。
+// javaIssuedToken は、Java 版が発行した値と同じヘッダと項目と鍵で、値を作る。
 // golang-jwt を使わずに組み立て、HMAC-SHA256 で署名する。
 func javaIssuedToken(sub string, roles string, version int64, iat time.Time) string {
 	enc := base64.RawURLEncoding

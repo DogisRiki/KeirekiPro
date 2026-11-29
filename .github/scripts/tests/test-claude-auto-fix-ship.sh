@@ -91,10 +91,8 @@ new_case() {
     git init -q --bare "$ORIGIN"
     git -C "$R" init -q
     git -C "$R" checkout -q -b main
-    mkdir -p "$R/backend/gradle" "$R/backend/src/main/java/com/example" "$R/frontend/src" "$R/.github/workflows" "$R/docs"
-    echo "apply from: 'gradle/quality.gradle'" >"$R/backend/build.gradle"
-    echo "// quality gate" >"$R/backend/gradle/quality.gradle"
-    printf 'package com.example;\nclass Sample {\n}\n' >"$R/backend/src/main/java/com/example/Sample.java"
+    mkdir -p "$R/backend/internal/sample" "$R/frontend/src" "$R/.github/workflows" "$R/docs"
+    printf 'package sample\n\nfunc Add(a, b int) int { return a + b }\n' >"$R/backend/internal/sample/sample.go"
     echo "export const x = 1;" >"$R/frontend/src/app.ts"
     printf 'name: ci\non: push\njobs: {}\n' >"$R/.github/workflows/ci.yaml"
     echo "# docs" >"$R/docs/readme.md"
@@ -169,7 +167,7 @@ expect_safe() {
 # --- 変更を作る関数
 edit_app() { echo "export const y = 2; // ${MARK}" >>frontend/src/app.ts; }
 edit_workflow() { echo "# ${MARK}" >>.github/workflows/ci.yaml; }
-edit_suppress() { printf 'package com.example;\n@SuppressWarnings("all")\nclass Sample {\n}\n' >backend/src/main/java/com/example/Sample.java; }
+edit_suppress() { printf '// nosemgrep\nfunc Sub(a, b int) int { return a - b }\n' >>backend/internal/sample/sample.go; }
 bump_workflow() { sed -i 's/jobs: {}/jobs: {} # bumped/' .github/workflows/ci.yaml; }
 pr_head_change() { echo "export const z = 3;" >>frontend/src/app.ts; }
 edit_names() {
@@ -179,7 +177,6 @@ edit_names() {
 }
 
 NPM_DETAIL='{"name":"left","version":"1.2.3","ranges":["<1.2.3"],"urgent":false,"alerts":[{"html_url":"https://github.com/o/r/security/dependabot/5","severity":"high","scope":"runtime"},{"html_url":"https://evil.example.com/o/r/security/dependabot/6","severity":"low","scope":"runtime"},{"html_url":"https://github.com/o/r/security/dependabot/7","severity":"low","scope":"development"}]}'
-MAVEN_DETAIL='{"name":"com.example:lib","version":"2.0.0","ranges":["<2.0.0"],"urgent":false,"alerts":[{"html_url":"https://github.com/o/r/security/dependabot/8","severity":"high","scope":"runtime"}]}'
 STDLIB_DETAIL='{"version":"1.25.4","osv":["GO-2026-4001","GO-2026-4002"]}'
 MODULE_DETAIL='{"module":"golang.org/x/net","version":"0.40.0","osv":["GO-2026-4100"]}'
 CV_ISSUES='[[{"number":30,"title":"コンテナ脆弱性: CVE-2026-1111","user":{"login":"github-actions[bot]"},"html_url":"https://github.com/o/r/issues/30"},{"number":12,"title":"コンテナ脆弱性: CVE-2026-1111","user":{"login":"someone"},"html_url":"https://github.com/o/r/issues/12"}]]'
@@ -209,10 +206,10 @@ fi
 if want guard-suppress; then
     new_case guard-suppress
     make_final edit_suppress
-    run_ship maven com.example:lib@2.0.0 trigger "" "" "$MAVEN_DETAIL"
-    expect_eq "final.patch に足した @SuppressWarnings があれば0で終わる" "$RC" 0
-    expect_eq "final.patch に足した @SuppressWarnings があれば unfixed になる" "$OUT" "outcome=unfixed"
-    expect_no_push "@SuppressWarnings の行"
+    run_ship go-module golang.org/x/net@0.40.0 trigger "" "" "$MODULE_DETAIL"
+    expect_eq "final.patch に足した nosemgrep があれば0で終わる" "$RC" 0
+    expect_eq "final.patch に足した nosemgrep があれば unfixed になる" "$OUT" "outcome=unfixed"
+    expect_no_push "nosemgrep の行"
     expect_safe
 fi
 
@@ -305,7 +302,7 @@ if want codeql; then
 fi
 
 if want no-claude-text; then
-    for spec in "npm|left@1.2.3|$NPM_DETAIL" "maven|com.example:lib@2.0.0|$MAVEN_DETAIL" \
+    for spec in "npm|left@1.2.3|$NPM_DETAIL" \
         "go-stdlib|1.25.4|$STDLIB_DETAIL" "go-module|golang.org/x/net@0.40.0|$MODULE_DETAIL" \
         "codeql|7|" "container|CVE-2026-1111|" "dependabot|42|"; do
         kind="${spec%%|*}"
@@ -472,7 +469,7 @@ fi
 if want file-names; then
     new_case file-names
     make_final edit_names
-    run_ship maven com.example:lib@2.0.0 trigger "" "" "$MAVEN_DETAIL"
+    run_ship npm left@1.2.3 trigger "" "" "$NPM_DETAIL"
     body=$(pr_body)
     expect_eq "ファイルの名前の場合で0で終わる" "$RC" 0
     expect_has "ふつうの名前はそのまま書く" "$body" "- \`docs/plain-name_1.md\`"

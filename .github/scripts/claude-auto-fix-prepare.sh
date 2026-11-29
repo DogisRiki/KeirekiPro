@@ -4,7 +4,7 @@
 # (design.md の claude-auto-fix-prepare.sh の節)
 #
 # 使い方: claude-auto-fix-prepare.sh <kind> <key> <reason> <pr>
-#   kind   npm maven go-stdlib go-module codeql container dependabot
+#   kind   npm go-stdlib go-module codeql container dependabot
 #   reason trigger manual retry red-check
 #   pr     red-check では Claude の変更の PR の番号。そのほかは使わない(種類 dependabot の PR は key で読む)
 #
@@ -76,7 +76,7 @@ is_sha() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
 [ $# -eq 4 ] || usage "引数は4つです(${#}個でした)"
 KIND="$1" KEY="$2" REASON="$3" PR="$4"
 case "$KIND" in
-npm | maven | go-stdlib | go-module | codeql | container | dependabot) ;;
+npm | go-stdlib | go-module | codeql | container | dependabot) ;;
 *) usage "知らない種類です: ${KIND}" ;;
 esac
 case "$REASON" in

@@ -4,11 +4,9 @@
 #
 # 判定: 対象の変更あり かつ 所有者のApproveなし -> exit 1(赤)。それ以外は exit 0(緑)
 #
-# 判定対象(上の3つは「変更されたこと自体」を見る。中身は解析しない):
+# 判定対象(上の2つは「変更されたこと自体」を見る。中身は解析しない):
 #   - frontend の取得元と防御設定
 #     (pnpm-workspace.yaml / .npmrc / .pnpmfile.cjs / .pnpmfile.mjs)
-#   - backend のビルドスクリプト
-#     (*.gradle / *.gradle.kts。取得元の定義 repositories {} を含むため)
 #   - backend の Go 版の品質チェックとコード生成の設定
 #     (backend/ の直下の Makefile / .golangci.yml / .testcoverage.yml / .gremlins.yaml /
 #      sqlc.yaml と、backend/api/oapi-codegen.yaml。品質チェックの合格の基準と
@@ -21,33 +19,24 @@
 #
 # 判定対象から外したもの(#182 で機械の関門に置き換えた):
 #   - frontend/package.json / frontend/pnpm-lock.yaml
-#   - backend の version catalog(*.versions.toml)
-#   - backend/gradle/wrapper/gradle-wrapper.properties
 #
-#   これらは依存のバージョン宣言であり、次の3つが承認の代わりを務める。
+#   これらは依存のバージョン宣言であり、次の2つが承認の代わりを務める。
 #     - dependency-review: このPRで新しく増えた脆弱性を落とす
 #     - dependency-cooldown: 公開から72時間を経過していないパッケージを落とす
-#     - gradle-wrapper: 配布元のホストと公表チェックサムの一致を検証する
 #
 #   残した対象にはこれらの関門が効かない。dependency-review はレジストリを検証せず、
-#   pnpm-workspace.yaml は overrides と供給網対策の設定そのものを含み、
-#   ビルドスクリプトは任意コードで取得元の定義を持つ。
+#   pnpm-workspace.yaml は overrides と供給網対策の設定そのものを含む。
 #
 # なぜ中身を解析しないのか:
-#   backend では以前、正規表現で依存座標とプラグインIDを抽出していたが、Gradleのビルド定義は
-#   変数・条件分岐・Kotlin DSL・version catalog・動的な指定を許すため、静的な文字列一致では
-#   原理的に網羅できない。実際にレビューで apply(plugin:) / apply false / 同一行の複数宣言 /
-#   他ファイルで宣言済みIDの適用 といった迂回経路が次々に見つかり、パターンを足し続ける
-#   状態になっていた。このため取りこぼしの生じない「変更されたかどうか」の判定に変えた。
-#
-#   frontend も同じ理由で同じ方式にした。以前は package.json の dependencies /
-#   devDependencies のキー集合だけを比較しており、次の3つが素通りしていた。
+#   frontend では以前、package.json の dependencies / devDependencies のキー集合だけを
+#   比較しており、次の3つが素通りしていた。
 #     - バージョン更新(意図的に通していた)
 #     - 推移的依存の変化(pnpm-lock.yaml にしか現れない)
 #     - overrides による差し替え(pnpm-workspace.yaml。npm alias 構文を使えば
 #       任意の依存を別のパッケージに置き換えられる)
 #   2026-03-31 の axios 改ざんは、悪意あるコードが推移的依存として入った事例であり、
-#   キー集合の比較では検知できない。
+#   キー集合の比較では検知できない。このため取りこぼしの生じない「変更されたかどうか」の
+#   判定に変えた。
 #
 # テスト: .github/scripts/tests/test-check-dependency-additions.sh
 # 環境変数: OWNER_APPROVED が "true" ならリポジトリ所有者のApprove済み
@@ -82,11 +71,6 @@ pick_changed() { # <照合の式>
 changed_frontend=$(pick_changed '^frontend/(pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.(c|m)?js)$')
 if [ -n "$changed_frontend" ]; then
     detected+="[変更された frontend の取得元・防御設定]"$'\n'"$changed_frontend"$'\n'
-fi
-
-changed_build=$(pick_changed '^backend/.*\.(gradle|gradle\.kts)$')
-if [ -n "$changed_build" ]; then
-    detected+="[変更された backend のビルドスクリプト]"$'\n'"$changed_build"$'\n'
 fi
 
 changed_go_config=$(pick_changed '^backend/(Makefile|\.golangci\.yml|\.testcoverage\.yml|\.gremlins\.yaml|api/oapi-codegen\.yaml|sqlc\.yaml)$')

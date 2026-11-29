@@ -11,7 +11,7 @@
 #   prod-<同じ余り> で、50種類がくり返す。CVE-2026-5200 だけは、リポジトリの npm:next に当たる vercel の next.js にする。
 #   どの記録も、600文字を超える英語の説明と、vendor-advisory の URL を1件持つ。
 #   CVE-2026-5100 の説明だけは、リポジトリの image:valkey/valkey の名前の Valkey を含む
-# - frontend/pnpm-lock.yaml に700件の npm の部品を足し、依存の一覧(sbom.json)を500件の Maven の部品にする
+# - frontend/pnpm-lock.yaml に700件の npm の部品を足し、依存の一覧(sbom.json)を500件の Go の部品にする
 # - .github/workflows/ci.yml に codex-version を置き、npm:@openai/codex の部品を足す
 # 前提: perl(JSON::PP)
 # =====================================================================
@@ -116,9 +116,9 @@ $lock =~ s{^(packages:\n\n)}{$1$more}m or die "pnpm-lock.yaml に packages: が�
 spit("$case/repo/frontend/pnpm-lock.yaml", $lock);
 
 my @packages = map {
-    { name => sprintf('com.example.big:lib-%03d', $_), versionInfo => '1.0.0',
+    { name => sprintf("example.com/big/lib-%03d", $_), versionInfo => "v1.0.0",
       externalRefs => [ { referenceCategory => 'PACKAGE-MANAGER', referenceType => 'purl',
-                          referenceLocator => sprintf('pkg:maven/com.example.big/lib-%03d@1.0.0', $_) } ] }
+                          referenceLocator => sprintf('pkg:golang/example.com/big/lib-%03d@v1.0.0', $_) } ] }
 } 0 .. 499;
 spit("$gh/sbom.json", $json->encode({ sbom => { spdxVersion => 'SPDX-2.3', packages => \@packages } }));
 

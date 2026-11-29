@@ -17,7 +17,6 @@
 #   - 実行の日付・コミット(7文字)・実行へのリンク、表に入れる値の検査
 #   - 終了コード(取得できずでも 0、引数・環境変数の不足と書けない出力先は 2)
 #   - 良し悪しを判定しないこと
-#   - Java 版の成果物(backend-check-results)を探さず、Java 版の種別の行を出さないこと
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
 #
 # 置き場所:
@@ -305,7 +304,6 @@ run_script
 check_rc 0 "$RC" "値を読めたら終了コード 0"
 check_has "--paginate" "$(grep 'api' "$FAKE/calls.log" | head -n 1)" "成果物の一覧をページ送りで取る"
 check_has "actions/artifacts?name=frontend-test-results&per_page=100" "$(cat "$FAKE/calls.log")" "frontend の成果物を名前で探す"
-check_not_has "backend-check-results" "$(cat "$FAKE/calls.log")" "Java 版の成果物を探さない"
 check_has "run download 104" "$(cat "$FAKE/calls.log")" "2ページ目にある最新の main の成果物を取る"
 check_not_has "run download 101" "$(cat "$FAKE/calls.log")" "古い main の成果物は取らない"
 check_not_has "run download 102" "$(cat "$FAKE/calls.log")" "main 以外の成果物は取らない"
@@ -316,9 +314,6 @@ check_eq "| statements | 94.4% |" "$(row "$OUT" statements | cut -d'|' -f1-3)|" 
 check_eq "| branches | 81.7% |" "$(row "$OUT" branches | cut -d'|' -f1-3)|" "branches を出す"
 check_eq "| functions | 95.2% |" "$(row "$OUT" functions | cut -d'|' -f1-3)|" "functions を出す"
 check_eq "| lines | 95.6% |" "$(row "$OUT" lines | cut -d'|' -f1-3)|" "lines を小数第1位に丸める"
-for k in LINE BRANCH INSTRUCTION; do
-    check_eq "" "$(row "$OUT" "$k")" "Java 版の種別 $k の行を出さない"
-done
 check_has "2026-09-20" "$OUT" "frontend の実行の日付を添える"
 check_has "\`ddddddd\`" "$OUT" "frontend のコミットを7文字で添える"
 check_not_has "ddddddd4" "$OUT" "コミットは7文字に切る"

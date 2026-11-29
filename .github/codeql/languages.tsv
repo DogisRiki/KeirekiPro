@@ -1,8 +1,8 @@
 # CodeQL の診断の言語の対応表(detect-codeql-languages.sh が読む)
 #
 # 1行に、次の4つの欄をタブで区切って書く。
-#   1. 拡張子か置き場所: git の pathspec の glob の形で書く(例: **/*.java)。
-#      `**/` は、0個以上のフォルダに当たる。そのため、`**/*.java` は、最上位の .java にも当たる
+#   1. 拡張子か置き場所: git の pathspec の glob の形で書く(例: **/*.go)。
+#      `**/` は、0個以上のフォルダに当たる。そのため、`**/*.go` は、最上位の .go にも当たる
 #   2. CodeQL の言語: github/codeql-action/init の languages に渡す名前
 #   3. ビルドのしかた: none / autobuild / manual のどれか。空は、CodeQL は対応するが、
 #      このリポジトリで動かし方を決めていない言語を表す。この言語のファイルが見つかると、
@@ -18,10 +18,9 @@
 # 一緒に解析されることがあるデータのファイルなので、言語を見つける手がかりにはしない。
 # 同じ言語の行は、ビルドのしかたとビルドの命令を同じにする。違うと、スクリプトは終了コード2で終わる。
 #
-# Java は、Lombok がコンパイルのときに作るコードを解析するため、ビルドなし(none)を使わない。
 # Go は、backend の下の Go のコードを go build で組み立てて解析する(manual)。go.mod は backend にある。
-**/*.java	java-kotlin	manual	cd backend && ./gradlew --no-daemon testClasses
-**/*.kt	java-kotlin	manual	cd backend && ./gradlew --no-daemon testClasses
+**/*.java	java-kotlin
+**/*.kt	java-kotlin
 **/*.ts	javascript-typescript	none
 **/*.tsx	javascript-typescript	none
 **/*.mts	javascript-typescript	none
