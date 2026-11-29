@@ -385,6 +385,55 @@ func TestLoad_OIDCEndpointOverride(t *testing.T) {
 	}
 }
 
+// dev と test では、画面の URL と CORS の許す送り元を KEIREKIPRO_FRONTEND_BASE_URL と KEIREKIPRO_CORS_ALLOWED_ORIGINS で替えられ、
+// 本番では替えられないことを確かめる。画面確認の開発サーバ(ui.sh)は、枠ごとに別のポートの画面から Go 版を呼ぶためである。
+func TestLoad_DevAppOverride(t *testing.T) {
+	override := map[string]string{
+		"KEIREKIPRO_FRONTEND_BASE_URL":    "http://localhost:25174",
+		"KEIREKIPRO_CORS_ALLOWED_ORIGINS": "http://host.docker.internal:15174, http://localhost:25174,",
+	}
+	for _, tc := range []struct {
+		env         string
+		secrets     map[string]string
+		wantBaseURL string
+		wantOrigins []string
+	}{
+		{env: "dev", secrets: oidcSecrets(), wantBaseURL: "http://localhost:25174", wantOrigins: []string{"http://host.docker.internal:15174", "http://localhost:25174"}},
+		{env: "test", secrets: oidcSecrets(), wantBaseURL: "http://localhost:25174", wantOrigins: []string{"http://host.docker.internal:15174", "http://localhost:25174"}},
+		{env: "prod", secrets: prodSecrets(), wantBaseURL: "https://app.keirekipro.click", wantOrigins: []string{"https://app.keirekipro.click"}},
+	} {
+		t.Run(tc.env, func(t *testing.T) {
+			server := fakeSecretsManager(t, tc.secrets)
+			values := map[string]string{"KEIREKIPRO_ENV": tc.env, "KEIREKIPRO_AWS_ENDPOINT": server.URL}
+			for k, v := range override {
+				values[k] = v
+			}
+			cfg, err := Load(t.Context(), envOf(values))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if cfg.App.FrontendBaseURL != tc.wantBaseURL {
+				t.Errorf("FrontendBaseURL = %q, want %q", cfg.App.FrontendBaseURL, tc.wantBaseURL)
+			}
+			if !reflect.DeepEqual(cfg.App.CORSAllowedOrigins, tc.wantOrigins) {
+				t.Errorf("CORSAllowedOrigins = %v, want %v", cfg.App.CORSAllowedOrigins, tc.wantOrigins)
+			}
+		})
+	}
+
+	t.Run("値が区切りだけなら既定のまま", func(t *testing.T) {
+		server := fakeSecretsManager(t, oidcSecrets())
+		cfg, err := Load(t.Context(), envOf(map[string]string{"KEIREKIPRO_AWS_ENDPOINT": server.URL, "KEIREKIPRO_CORS_ALLOWED_ORIGINS": " , "}))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		want := []string{"http://localhost:5173", "http://localhost:8082"}
+		if !reflect.DeepEqual(cfg.App.CORSAllowedOrigins, want) {
+			t.Errorf("CORSAllowedOrigins = %v, want %v", cfg.App.CORSAllowedOrigins, want)
+		}
+	})
+}
+
 func assertApp(t *testing.T, got, want App) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {

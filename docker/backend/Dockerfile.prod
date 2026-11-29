@@ -1,7 +1,7 @@
 # Go 版の backend の本番のイメージ。
 #
-# 組み立ての文脈は ./backend である(Java 版の docker/backend/Dockerfile.prod と同じ)。
-#   docker build -f docker/backend-go/Dockerfile.prod --build-arg VERSION=<コミットの SHA> backend
+# 組み立ての文脈は ./backend である。
+#   docker build -f docker/backend/Dockerfile.prod --build-arg VERSION=<コミットの SHA> backend
 # 1つ目の工程で Go のプログラムを組み立て、2つ目の工程で、PDF を作る Chromium の入った土台に、
 # プログラムと、Java 版と同じ Noto の4つのフォントを置く。
 

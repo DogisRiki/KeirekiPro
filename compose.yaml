@@ -11,14 +11,14 @@ services:
     networks:
       - my-network
 
-  # Go 版の backend。Java 版から切り替えるまでは、Java 版(8080)と並べてホストの 8081 で開く
-  backend-go:
-    container_name: backend-go
+  # backend の開発サーバ。ホストの 8080 で開く
+  backend:
+    container_name: backend
     build:
       context: .
-      dockerfile: docker/backend-go/Dockerfile
+      dockerfile: docker/backend/Dockerfile
     ports:
-      - 8081:8080
+      - 8080:8080
     tty: true
     working_dir: /app
     command: go run ./cmd/keirekipro
@@ -26,15 +26,14 @@ services:
       - ./backend:/app
       # Go のモジュールとビルドのキャッシュ(Dockerfile の GOMODCACHE と GOCACHE が /cache の下を指す)
       - type: volume
-        source: backend-go-cache
+        source: backend-cache
         target: /cache
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     environment:
       - KEIREKIPRO_ENV=dev
-      # db と redis と localstack への接続。名前は Java 版の application.yaml と同じで、
-      # Java 版の既定の localhost では、このコンテナの中を指してしまうため、サービスの名前を書く。
-      # ポートとデータベースの名前と利用者とパスワードは、Java 版の既定と db と redis のサービスの値が同じなので書かない
+      # db と redis と localstack への接続。設定の既定の localhost では、このコンテナの中を指してしまうため、サービスの名前を書く。
+      # ポートとデータベースの名前と利用者とパスワードは、設定の既定と db と redis のサービスの値が同じなので書かない
       - DB_HOST=db
       - REDIS_HOST=redis
       - KEIREKIPRO_AWS_ENDPOINT=http://localstack:4566
@@ -176,8 +175,8 @@ volumes:
     name: named-vendor
   localstack-data:
     name: named-localstack
-  backend-go-cache:
-    name: named-backend-go-cache
+  backend-cache:
+    name: named-backend-cache
 
 configs:
   postgres_config:

@@ -1,5 +1,5 @@
 # Go 版の backend の作業の入口。
-# 手元では、コンテナの中で動かす(例: bash .claude/scripts/parallel/run-check.sh backend-go make generate)。
+# 手元では、コンテナの中で動かす(例: bash .claude/scripts/parallel/run-check.sh backend make generate)。
 # CI では backend/ でそのまま動かす。
 SHELL := /bin/bash
 .SHELLFLAGS := -euo pipefail -c
