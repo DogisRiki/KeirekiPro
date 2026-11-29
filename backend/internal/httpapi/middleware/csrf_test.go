@@ -116,7 +116,7 @@ func TestCSRF_MismatchReturns403WithNewCookie(t *testing.T) {
 			assertNewCookie(t, rec)
 		})
 	}
-	for _, path := range []string{"/api/authx", "/actuator/health"} {
+	for _, path := range []string{"/api/authx", "/actuator/x"} {
 		t.Run(path+" は検査から外さない", func(t *testing.T) {
 			rec, passed := serve(t, httptest.NewRequest(http.MethodPost, path, nil))
 			assertForbidden(t, rec, passed)

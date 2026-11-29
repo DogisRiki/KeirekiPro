@@ -135,7 +135,7 @@ func TestCORS_OriginNotAllowed(t *testing.T) {
 		assertCORSRejected(t, rec, passed)
 	})
 	t.Run("GET", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "http://localhost:8081/actuator/health", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://localhost:8081/healthz", nil)
 		req.Header.Set("Origin", originEvil)
 		rec, passed := serveCORS(t, devOrigins, req)
 		assertCORSRejected(t, rec, passed)
@@ -169,13 +169,13 @@ func TestCORS_ActualRequestHeaders(t *testing.T) {
 // GET には Access-Control-Allow-Origin を付けて後ろの処理に渡すことを確かめる。
 func TestCORS_ActualRequestMethod(t *testing.T) {
 	t.Run("HEAD", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodHead, "http://localhost:8081/actuator/health", nil)
+		req := httptest.NewRequest(http.MethodHead, "http://localhost:8081/healthz", nil)
 		req.Header.Set("Origin", originFrontend)
 		rec, passed := serveCORS(t, devOrigins, req)
 		assertCORSRejected(t, rec, passed)
 	})
 	t.Run("GET", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "http://localhost:8081/actuator/health", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://localhost:8081/healthz", nil)
 		req.Header.Set("Origin", originFrontend)
 		rec, passed := serveCORS(t, devOrigins, req)
 		if !passed {
@@ -192,9 +192,9 @@ func TestCORS_NoOriginOnlyVary(t *testing.T) {
 		target string
 		origin string
 	}{
-		{name: "Origin が無い", target: "http://localhost:8081/actuator/health"},
-		{name: "同じ送り元", target: "http://localhost:8081/actuator/health", origin: "http://localhost:8081"},
-		{name: "同じ送り元で既定のポート", target: "http://example.test/actuator/health", origin: "http://example.test:80"},
+		{name: "Origin が無い", target: "http://localhost:8081/healthz"},
+		{name: "同じ送り元", target: "http://localhost:8081/healthz", origin: "http://localhost:8081"},
+		{name: "同じ送り元で既定のポート", target: "http://example.test/healthz", origin: "http://example.test:80"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, tc.target, nil)

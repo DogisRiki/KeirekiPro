@@ -73,9 +73,7 @@ func New(opts Options) http.Handler {
 		BaseRouter:       mux,
 		ErrorHandlerFunc: paramErrorHandler,
 	})
-	health := healthHandler(opts.DB, logger)
-	mux.Handle("GET /actuator/health", health)
-	mux.Handle("GET /healthz", health)
+	mux.Handle("GET /healthz", healthHandler(opts.DB, logger))
 
 	return middleware.Recover(logger)(
 		middleware.SecurityHeaders(
