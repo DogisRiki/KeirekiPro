@@ -101,12 +101,12 @@ dl() {
 # --- Go の版を読むファイル ------------------------------------------------------
 if want is_target; then
     got=""
-    for p in go.mod backend/go.mod Dockerfile docker/backend-go/Dockerfile Dockerfile.dev x/app.Dockerfile x/app.dockerfile \
+    for p in go.mod backend/go.mod Dockerfile docker/backend/Dockerfile Dockerfile.dev x/app.Dockerfile x/app.dockerfile \
         go.sum backend/go.mod.bak Dockerfile-old README.md docker/Dockerfiles/x; do
         if go_release_is_target "$p"; then got="$got $p:y"; else got="$got $p:n"; fi
     done
     same "go.mod と Dockerfile の名前だけを読む" \
-        " go.mod:y backend/go.mod:y Dockerfile:y docker/backend-go/Dockerfile:y Dockerfile.dev:y x/app.Dockerfile:y x/app.dockerfile:y go.sum:n backend/go.mod.bak:n Dockerfile-old:n README.md:n docker/Dockerfiles/x:n" "$got"
+        " go.mod:y backend/go.mod:y Dockerfile:y docker/backend/Dockerfile:y Dockerfile.dev:y x/app.Dockerfile:y x/app.dockerfile:y go.sum:n backend/go.mod.bak:n Dockerfile-old:n README.md:n docker/Dockerfiles/x:n" "$got"
 fi
 
 # --- go.mod の版 ----------------------------------------------------------------

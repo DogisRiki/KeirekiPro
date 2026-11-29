@@ -3,7 +3,7 @@
 # check-verify-before-stop.sh(作業の終わりに品質チェックを済ませたかを確かめるフック)のテスト
 #
 # 実行: bash .claude/hooks/tests/test-check-verify-before-stop.sh
-# 場合を選んで流す: KP_TEST_CASE='t_bad_record_blocks t_migration_requires_both' bash .claude/hooks/tests/test-check-verify-before-stop.sh
+# 場合を選んで流す: KP_TEST_CASE='t_bad_record_blocks t_backend_files_use_backend_record' bash .claude/hooks/tests/test-check-verify-before-stop.sh
 #   KP_TEST_CASE に空白で区切って書いた関数の名前の場合だけを流す。知らない名前があれば何も流さずに失敗する
 # 一時的な git のリポジトリ(本体)と worktree を作り、フックに Claude Code の Stop フックの入力(JSON)を渡して、
 # 終了コード(0 は通す、2 は止める)と標準エラーを確かめる。
@@ -144,19 +144,12 @@ expect_block() { # <止める理由に出るはずの領域>...
 }
 
 # 止めたうえで、止める理由に挙がった領域の一覧が、与えた一覧(", " 区切り)と同じかを確かめる
-# (backend と backend-go のように、一方が他方を含む名前を取り違えないため)
+# (expect_block は名前を含むかだけを見るので、止める理由にほかの領域が混ざっていないことまで確かめるため)
 expect_areas() { # <領域の一覧>
     local got
     [ "$RC" = 2 ] || die "止めるはずが終了コード $RC だった($ERR)"
     got=$(printf '%s\n' "$ERR" | sed -n 's/^品質ゲート未実行の変更があります: //p')
     [ "$got" = "$1" ] || die "止める理由の領域: 期待 '$1' / 実際 '$got'($ERR)"
-}
-
-# 作業フォルダに backend/go.mod をコミットする(Go 版のコードがある作業フォルダにする)
-commit_go_mod() { # <作業フォルダ>
-    printf 'module example.com/keirekipro\n' >"$1/backend/go.mod"
-    git -C "$1" add backend/go.mod
-    git -C "$1" "${GITC[@]}" commit -q -m go.mod
 }
 
 expect_not_in_err() { # <出てはいけない領域>...
@@ -347,91 +340,35 @@ t_japanese_and_renamed_paths() {
 }
 
 # ---------------------------------------------------------------------
-# Java 版と Go 版の記録を分ける(backend-go-replacement の要件3.2)
+# backend の領域の記録(backend-go-replacement の要件6.3)
 
-t_go_only_uses_go_record() {
-    commit_go_mod "$WT"
-    # git が追っていない新しいフォルダの中の Go のファイルも、Go 版のファイルとして見分ける
+t_backend_files_use_backend_record() {
+    # git が追っていない新しいフォルダの中の Go のファイルも、backend の領域のファイルとして見分ける
     change "$WT" backend/internal/foo/foo.go $((T0 + 20))
-    stamp "$WT" backend-go $((T0 + 10))
-    call_hook "$MAIN" "$WT"
-    expect_areas backend-go
-    # Go 版の記録が新しければ、Java 版の記録が無くても止めない
-    change "$WT" docker/backend-go/Dockerfile $((T0 + 20))
-    change "$WT" backend/api/openapi.yaml $((T0 + 20))
-    change "$WT" backend/Makefile $((T0 + 20))
-    stamp "$WT" backend-go $((T0 + 30))
-    call_hook "$MAIN" "$WT"
-    expect_pass
-    # backend/go.mod が無い作業フォルダでは、Go 版のファイルが変わっても記録を求めない
-    reset_folders
-    change "$WT" backend/internal/foo/foo.go $((T0 + 20))
-    change "$WT" backend/api/openapi.yaml $((T0 + 20))
-    call_hook "$MAIN" "$WT"
-    expect_pass
-}
-
-t_java_only_requires_java_record() {
-    commit_go_mod "$WT"
-    # Go 版の記録が新しくても、Java 版のファイルが変われば Java 版の記録を求める
-    change "$WT" backend/src/a.txt $((T0 + 20))
-    change "$WT" docker/backend/Dockerfile $((T0 + 20))
-    change "$WT" backend/build.gradle $((T0 + 20))
-    stamp "$WT" backend-go $((T0 + 30))
-    call_hook "$MAIN" "$WT"
-    expect_areas backend
-    # Java 版の記録が新しければ止めない(Go 版の記録は求めない)
-    rm -f "$WT/.claude/.state/gate-run-backend-go.txt"
-    stamp "$WT" backend $((T0 + 30))
-    call_hook "$MAIN" "$WT"
-    expect_pass
-    # Java 版の記録より新しい Java 版のファイルがあれば止める
-    change "$WT" docker/backend/Dockerfile $((T0 + 40))
-    call_hook "$MAIN" "$WT"
-    expect_areas backend
-}
-
-t_migration_requires_both() {
-    commit_go_mod "$WT"
-    change "$WT" backend/src/main/resources/db/migration/V2__add.sql $((T0 + 20))
-    call_hook "$MAIN" "$WT"
-    expect_areas "backend, backend-go"
-    stamp "$WT" backend $((T0 + 30))
-    call_hook "$MAIN" "$WT"
-    expect_areas backend-go
-    stamp "$WT" backend-go $((T0 + 30))
-    call_hook "$MAIN" "$WT"
-    expect_pass
-    # Java 版の記録だけが古ければ Java 版だけを挙げる
     stamp "$WT" backend $((T0 + 10))
     call_hook "$MAIN" "$WT"
     expect_areas backend
-}
-
-t_sql_queries_require_go_record() {
-    commit_go_mod "$WT"
-    # Go 版が読む SQL の問い合わせのファイルだけが変わっても、Go 版の記録を求める(#835)
+    # backend の記録が新しければ、backend/ と docker/backend/ の下のどのファイルが変わっても止めない
+    change "$WT" docker/backend/Dockerfile $((T0 + 20))
+    change "$WT" backend/db/migrations/V8__add.sql $((T0 + 20))
     change "$WT" backend/db/queries/users.sql $((T0 + 20))
+    change "$WT" backend/assets/mail/user-deleted.txt $((T0 + 20))
+    change "$WT" backend/testdata/fixtures/resume.json $((T0 + 20))
     stamp "$WT" backend $((T0 + 30))
     call_hook "$MAIN" "$WT"
-    expect_areas backend-go
-    stamp "$WT" backend-go $((T0 + 30))
-    call_hook "$MAIN" "$WT"
     expect_pass
+    # backend の記録より新しい docker/backend/ の下のファイルがあれば止める
+    change "$WT" docker/backend/Dockerfile.prod $((T0 + 40))
+    call_hook "$MAIN" "$WT"
+    expect_areas backend
 }
 
-t_mail_templates_require_both() {
-    commit_go_mod "$WT"
-    # メールのひな形は Java 版と Go 版が同じものを読むので、両方の記録を求める(#835)
-    change "$WT" backend/src/main/resources/mail/user-deleted.ftl $((T0 + 20))
-    call_hook "$MAIN" "$WT"
-    expect_areas "backend, backend-go"
-    stamp "$WT" backend $((T0 + 30))
-    call_hook "$MAIN" "$WT"
-    expect_areas backend-go
+t_old_go_record_not_used() {
+    # 移行のあいだの Go 版の記録 gate-run-backend-go.txt が新しくても、backend の記録の代わりにしない
+    change "$WT" backend/internal/foo/foo.go $((T0 + 20))
     stamp "$WT" backend-go $((T0 + 30))
     call_hook "$MAIN" "$WT"
-    expect_pass
+    expect_areas backend
 }
 
 # ---------------------------------------------------------------------
@@ -462,12 +399,9 @@ run_test "変更のある領域のうち記録の無い領域だけで止める"
 run_test "記録が UNIX 秒で読めなければ止める" t_bad_record_blocks
 run_test "日本語のファイル名とリネームの新しいパスで判定する" t_japanese_and_renamed_paths
 
-echo "--- Java 版と Go 版の記録を分ける(backend-go-replacement の要件3.2)"
-run_test "Go 版のファイルだけが変わったときは Go 版の記録で止めない" t_go_only_uses_go_record
-run_test "Java 版のファイルだけが変わったときは Java 版の記録を求める" t_java_only_requires_java_record
-run_test "マイグレーションのファイルが変わったときは両方の記録を求める" t_migration_requires_both
-run_test "SQL の問い合わせのファイルが変わったときは Go 版の記録を求める" t_sql_queries_require_go_record
-run_test "メールのひな形が変わったときは両方の記録を求める" t_mail_templates_require_both
+echo "--- backend の領域の記録(backend-go-replacement の要件6.3)"
+run_test "backend の変更に backend の記録を求める" t_backend_files_use_backend_record
+run_test "移行のあいだの Go 版の記録を backend の記録の代わりにしない" t_old_go_record_not_used
 
 echo
 echo "結果: 成功 $pass / 失敗 $fail"

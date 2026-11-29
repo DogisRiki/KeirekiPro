@@ -263,7 +263,7 @@ printf '{"number":19,"state":"fixed"}' >"$FX/codeql-19.json"
 printf '[{"number":1,"state":"open","dependency":{"package":{"ecosystem":"npm","name":"lodash"}},"security_vulnerability":{"first_patched_version":{"identifier":"4.17.21"}}}]' >"$FX/alerts.json"
 printf 'module example.test/x\n\ngo 1.25.0\n\ntoolchain go1.25.3\n' >"$FX/go.mod"
 
-# --- Trivy の結果: java には CVE-2025-0001、go には CVE-2025-0003 がある
+# --- Trivy の結果: main のイメージには CVE-2025-0001 がある
 TRIVY="$WORK/trivy"
 mkdir -p "$TRIVY"
 trivy() { # file id
@@ -271,8 +271,7 @@ trivy() { # file id
       "Results":[{"Target":"t","Vulnerabilities":[{"VulnerabilityID":"%s","Severity":"HIGH","PkgName":"p","InstalledVersion":"1.0","FixedVersion":"1.1"}]}]}' \
         "$2" >"$TRIVY/$1"
 }
-trivy trivy-java.json CVE-2025-0001
-trivy trivy-go.json CVE-2025-0003
+trivy trivy.json CVE-2025-0001
 
 # --- スクリプトを動かす: prepare <名前> <引数…>。
 # 出力を $WORK/<名前>.out に、標準エラーを $WORK/<名前>.err に、終わり方を $WORK/<名前>.rc に、
@@ -421,10 +420,8 @@ if want container; then
     expect_eq "container の base.patch は空" "$(out k1 base_sha256)" "$EMPTY_SHA256"
     prepare k2 container CVE-2025-0002 trigger ""
     expect_stop "main のイメージに脆弱性の ID が無ければ gone になり、コメントを書くことを結果に残す" k2 gone gone-on-main
-    printf '{"SchemaVersion":2,"Metadata":{"ImageConfig":{"architecture":"amd64"}},"Results":[]}' >"$WORK/bad-go.json"
     mkdir -p "$WORK/trivy-bad"
-    cp "$TRIVY/trivy-java.json" "$WORK/trivy-bad/"
-    cp "$WORK/bad-go.json" "$WORK/trivy-bad/trivy-go.json"
+    printf '{"SchemaVersion":2,"Metadata":{"ImageConfig":{"architecture":"amd64"}},"Results":[]}' >"$WORK/trivy-bad/trivy.json"
     TRIVY_DIR="$WORK/trivy-bad" prepare k3 container CVE-2025-0002 trigger ""
     expect_eq "Trivy の結果を判定できなければ 0 以外" "$([ "$(rc k3)" != 0 ] && echo yes)" yes
     expect_eq "Trivy の結果を判定できなければ outcome を出さない" "$(out k3 outcome)" ""

@@ -373,8 +373,6 @@ if want go_stdlib; then
     echo "[go_stdlib] Go の標準ライブラリの組が1つの実行になる"
     reset
     trigger_run "$BW" failure >"$FX/run-901.json"
-    echo '{"kind":"maven","group":{"name":"com.example:lib","version":"2.0.1","ranges":[],"urgent":false,"alerts":[5]},"reason":"r"}' \
-        >"$FX/artifact-901-vuln-fix-unresolved-java.jsonl"
     {
         echo '{"kind":"go-stdlib","group":{"version":"1.24.5","osv":["GO-2026-0001"]},"reason":"r"}'
         echo '{"kind":"go-stdlib","group":{"version":"1.24.6","osv":["GO-2026-0002","GO-2026-0001"]},"reason":"r"}'
@@ -382,8 +380,8 @@ if want go_stdlib; then
     } >"$FX/artifact-901-vuln-fix-unresolved-go.jsonl"
     run_dispatch "$BW" 901
     expect_eq "終わり方は 0" "$RC" 0
-    expect_eq "Java と Go の成果物の組ごとに起動し、標準ライブラリは1つの実行になる" "$(dispatched)" \
-        "go-module golang.org/x/net@0.40.0,go-stdlib 1.24.6,maven com.example:lib@2.0.1"
+    expect_eq "Go の成果物の組ごとに起動し、標準ライブラリは1つの実行になる" "$(dispatched)" \
+        "go-module golang.org/x/net@0.40.0,go-stdlib 1.24.6"
     expect_eq "標準ライブラリの実行の detail は、最も新しい版と OSV の ID のすべて" \
         "$(input go-stdlib 1.24.6 detail | jq -c '{version, osv}')" '{"version":"1.24.6","osv":["GO-2026-0001","GO-2026-0002"]}'
 fi
@@ -757,18 +755,16 @@ if want manual_vuln; then
         repository: {full_name: "owner/repo"}, head_repository: {full_name: "someone/repo"}}]' "$FX/fw-runs.json" >"$FX/fw-runs.tmp" &&
         mv "$FX/fw-runs.tmp" "$FX/fw-runs.json"
     vuln_runs bw 1105
-    echo '{"kind":"maven","group":{"name":"com.example:lib","version":"2.0.1","ranges":[],"urgent":false,"alerts":[5]},"reason":"r"}' \
-        >"$FX/artifact-1105-vuln-fix-unresolved-java.jsonl"
     {
         echo '{"kind":"go-stdlib","group":{"version":"1.24.6","osv":["GO-2026-0002"]},"reason":"r"}'
         echo '{"kind":"go-module","group":{"module":"golang.org/x/net","version":"0.40.0","osv":["GO-2026-0003"]},"reason":"r"}'
     } >"$FX/artifact-1105-vuln-fix-unresolved-go.jsonl"
     # minimist の警告は閉じている。x/net は main の go.mod で修正版より新しい。標準ライブラリは go1.24.4 で古い
-    arr "$(dep_alert npm lodash 4.17.21)" "$(dep_alert maven com.example:lib 2.0.1)" "$(dep_alert npm old 1.0.0)" \
+    arr "$(dep_alert npm lodash 4.17.21)" "$(dep_alert npm old 1.0.0)" \
         >"$FX/dependabot-alerts.json"
     run_mode manual
     expect_eq "終わり方は 0" "$RC" 0
-    expect_eq "まだ脆弱な組だけが起動される" "$(dispatched)" "go-stdlib 1.24.6,maven com.example:lib@2.0.1,npm lodash@4.17.21"
+    expect_eq "まだ脆弱な組だけが起動される" "$(dispatched)" "go-stdlib 1.24.6,npm lodash@4.17.21"
     if summary_has "起動しなかった: npm minimist@1.2.8(main ではもう脆弱でない)" &&
         summary_has "起動しなかった: go-module golang.org/x/net@0.40.0(main ではもう脆弱でない)"; then
         ok "もう脆弱でない組が外れる"
@@ -1028,22 +1024,18 @@ if want fails; then
 
     reset
     trigger_run "$BW" failure >"$FX/run-1011.json"
-    echo '{"kind":"go-module","group":{"module":"golang.org/x/net","version":"0.40.0","osv":["GO-2026-0003"]},"reason":"r"}' \
-        >"$FX/artifact-1011-vuln-fix-unresolved-go.jsonl"
     run_dispatch "$BW" 1011
-    expect_eq "Java の成果物を読めなくても Go の組は起動される" "$(dispatched)" "go-module golang.org/x/net@0.40.0"
+    expect_eq "Go の成果物を読めなければ何も起動しない" "$(dispatched)" ""
     expect_eq "成果物を読めなかったときは 1 で終わる" "$RC" 1
 
     reset
     trigger_run "$BW" failure >"$FX/run-1015.json"
     {
-        echo '{"kind":"maven","group":{"name":"com.example:lib","version":"2.0.1","ranges":[],"urgent":false,"alerts":[5]},"reason":"r"}'
-        echo '{"kind":"maven","group":"broken","reason":"r"}'
-    } >"$FX/artifact-1015-vuln-fix-unresolved-java.jsonl"
-    echo '{"kind":"go-module","group":{"module":"golang.org/x/net","version":"0.40.0","osv":["GO-2026-0003"]},"reason":"r"}' \
-        >"$FX/artifact-1015-vuln-fix-unresolved-go.jsonl"
+        echo '{"kind":"go-module","group":{"module":"golang.org/x/net","version":"0.40.0","osv":["GO-2026-0003"]},"reason":"r"}'
+        echo '{"kind":"go-module","group":"broken","reason":"r"}'
+    } >"$FX/artifact-1015-vuln-fix-unresolved-go.jsonl"
     run_dispatch "$BW" 1015
-    expect_eq "形の違う行のある成果物の組は、前の正しい行も起動しない" "$(dispatched)" "go-module golang.org/x/net@0.40.0"
+    expect_eq "形の違う行のある成果物の組は、前の正しい行も起動しない" "$(dispatched)" ""
     expect_eq "形の違う行のある成果物があれば 1 で終わる" "$RC" 1
 
     reset

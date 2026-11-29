@@ -570,7 +570,7 @@
   - 受入基準とテストの対応: 要件6の受入基準2(出荷の設定から Java 版の分を消す)は、`git grep` の結果と actionlint で確かめる
   - _要件: 6.2_
 
-- [ ] 10.9 所有者に置いてもらい、品質チェックを通して PR を出す
+- [x] 10.9 所有者に置いてもらい、品質チェックを通して PR を出す
 
   Claude は、実装のメモの「所有者に置いてもらう」のとおりに、置き場のファイルを所有者に本来の場所へ置いてもらったあと、`.github/scripts/tests/` と `.claude/` のテストを Linux のコンテナで流し、shellcheck と actionlint と `/verify-backend` と `run-check.sh backend make check` を通す。PR の本文の「承認が要る理由」に、GitHub の ruleset から `gradle-wrapper` を外す操作と、画面で押す場所と、外せたかの見分け方を書く。
   - 完了の確かめ方: すべてのテストと `make check` が成功し、`git grep -n docker/backend-go -- ':!.kiro/specs/'` が何も返さず、所有者が ruleset から `gradle-wrapper` を外したあと、PR の必須の検査がすべて成功する

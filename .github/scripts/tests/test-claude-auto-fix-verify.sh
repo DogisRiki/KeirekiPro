@@ -4,8 +4,8 @@
 #
 # 場合ごとに、起点のコードの Git のリポジトリ target を作ってコミットし、Claude の変更の差分
 # claude.patch を作ってから、apply の形を呼ぶ。check と confirm の場合は、apply が書いた final.patch で
-# その形を呼ぶ。pnpm・go・curl・make・docker は PATH の先頭に置いた偽物に替え、backend/gradlew は
-# 起点のコードに置いた偽物にする。frontend-vuln-fix.sh と backend-vuln-fix.sh は、環境変数
+# その形を呼ぶ。pnpm・go・curl・make・docker は PATH の先頭に置いた偽物に替える。
+# frontend-vuln-fix.sh と backend-vuln-fix.sh は、環境変数
 # CAF_FRONTEND_VULN_FIX と CAF_BACKEND_VULN_FIX で偽物に替える。偽物は、受け取った引数と今のフォルダを
 # CAP のファイルに残し、動き方を CAP のファイルで選ぶ。ガードは本物の claude-auto-fix-guard.sh を使う。
 # 領域の見分けは、ci.yaml の detect-changes ジョブを yq で読んで比べる(yq が要る)。
@@ -119,16 +119,6 @@ EOF
 chmod +x "$BIN/make" "$BIN/docker"
 export PATH="$BIN:$PATH"
 
-# --- 偽の backend/gradlew(起点のコードに実行の権限を付けずに置く)
-FAKE_GRADLEW="$WORK/gradlew"
-cat >"$FAKE_GRADLEW" <<'EOF'
-#!/usr/bin/env bash
-printf '%s|%s\n' "$PWD" "$*" >>"$CAP/gradlew.calls"
-. "$FAKE_MODE"
-fake_mode gradlew
-EOF
-chmod 644 "$FAKE_GRADLEW"
-
 # --- 偽の frontend-vuln-fix.sh: decide は CAP/decide の中身を出し、exclude は除外の欄に1行足す。
 # frontend_test は偽の品質チェックにする。vulnerable は、範囲が CAP/vulnerable の行にあれば 0 で終わり、
 # 無ければ CAP/vulnerable-rc の数(既定は 1)で終わる
@@ -199,7 +189,7 @@ new_case() {
     (
         cd "$T" || exit 1
         git init -q .
-        mkdir -p backend/internal backend/src/main/java backend/gradle frontend/src docker/frontend docker/backend-go docs .github
+        mkdir -p backend/internal backend/src/main/java backend/gradle frontend/src docker/frontend docker/backend docs .github
         echo "apply from: 'gradle/quality.gradle'" >backend/build.gradle
         printf 'module example.com/app\n\ngo 1.25.0\n\ntoolchain go1.25.0\n' >backend/go.mod
         echo "example.com/base v1.0.0 h1:base=" >backend/go.sum
@@ -211,10 +201,9 @@ new_case() {
         echo "export const a = 1;" >frontend/src/a.ts
         echo "dist" >frontend/.prettierignore
         printf 'FROM node:22-alpine@sha256:%s AS base\nRUN echo base\nFROM alpine:3 AS tools\n' "$HEX_B" >docker/frontend/Dockerfile
-        printf 'FROM golang:1.25.0-alpine@sha256:%s AS build\nRUN echo build\n' "$HEX_C" >docker/backend-go/Dockerfile
+        printf 'FROM golang:1.25.0-alpine@sha256:%s AS build\nRUN echo build\n' "$HEX_C" >docker/backend/Dockerfile
         echo "readme" >docs/readme.txt
         cp "$VERSIONS" .github/ci-tool-versions.json
-        cp "$FAKE_GRADLEW" backend/gradlew && chmod 644 backend/gradlew
         git add -A && git commit -q -m base
     ) || { ng "$1: 起点のリポジトリを作れません"; return 1; }
     BASE=$(git -C "$T" rev-parse HEAD)
@@ -309,14 +298,11 @@ if want ok; then
 fi
 
 if want areas; then
-    echo "[areas] backend/compat があり Java 版と Dockerfile を変えたとき、4つの領域を出す"
+    echo "[areas] Java 版のファイルと docker/backend/Dockerfile を変えたとき、backend_go と dockerfile だけを出す"
     new_case areas
-    mkdir -p "$T/backend/compat" && echo compat >"$T/backend/compat/README" &&
-        git -C "$T" add -A && git -C "$T" commit -q -m compat
-    BASE=$(git -C "$T" rev-parse HEAD)
-    claude_change "printf 'class A {\n  int x;\n}\n' >backend/src/main/java/A.java; sed -i 's/RUN echo build/RUN echo build2/' docker/backend-go/Dockerfile"
+    claude_change "printf 'class A {\n  int x;\n}\n' >backend/src/main/java/A.java; sed -i 's/RUN echo build/RUN echo build2/' docker/backend/Dockerfile"
     run_apply dependabot 12 '{}'
-    expect_ok areas '["backend_java","backend_go","backend_compat","dockerfile"]' true
+    expect_ok areas '["backend_go","dockerfile"]' true
     expect_eq "areas: FROM の行を変えないときは digest を読まない" "$(calls bvf)" ""
 fi
 
@@ -529,24 +515,23 @@ if want filters; then
         ng "filters: yq がありません"
     else
         ci_json=$(yq -r '.jobs."detect-changes".steps[] | select(.id == "filter") | .with.filters' "$CI_YAML" | yq -o=json '.')
-        expect_eq "filters: ci.yaml の見分けの名前は backend と5つの領域" \
+        expect_eq "filters: ci.yaml の見分けの名前は backend と3つの領域" \
             "$(jq -r 'keys_unsorted | map(select(. != "backend")) | join(" ")' <<<"$ci_json")" \
-            "frontend backend_java backend_go backend_compat dockerfile"
+            "frontend backend_go dockerfile"
         ci_lines=$(jq -r 'to_entries[] | select(.key != "backend") | .key as $k | .value[] | "\($k) \(.)"' <<<"$ci_json")
         script_lines=$(bash -c '. "$1" && printf "%s\n" "${CAF_AREA_FILTERS[@]}"' _ "$SCRIPT")
         expect_eq "filters: スクリプトの見分けの形が ci.yaml と同じ" "$script_lines" "$ci_lines"
         decide_run=$(yq -r '.jobs."detect-changes".steps[] | select(.id == "backend") | .run' "$CI_YAML")
-        # caf_areas が写した、backend_go と backend_compat を決める2つの条件の行(ci.yaml の Decide backend jobs の手順)
-        while IFS='|' read -r label line; do
-            if grep -qxF -- "$line" <(sed -E 's/^[[:space:]]+//' <<<"$decide_run"); then
-                ok "filters: ci.yaml の ${label} を決める条件が caf_areas と同じ"
-            else
-                ng "filters: ci.yaml の ${label} を決める条件が変わった(caf_areas を見直す)"
-            fi
-        done <<'LINES'
-backend_go|if [ "$GO_FILES" = true ] && [ -f backend/go.mod ]; then
-backend_compat|if [ -d backend/compat ] && { [ "$JAVA_FILES" = true ] || [ "$GO_FILES" = true ] || [ "$COMPAT_FILES" = true ]; }; then
-LINES
+        # ci.yaml の Decide backend jobs の手順は、paths-filter の値をそのまま backend_go にする。
+        # caf_areas も、ほかの条件を足さずに backend_go を決める(条件を足したら caf_areas を見直す)
+        decide_out=$(sed -E 's/^[[:space:]]+//' <<<"$decide_run" | grep -E '^echo "backend_go=')
+        expect_eq "filters: ci.yaml の backend_go は paths-filter の値のまま" "$decide_out" \
+            "echo \"backend_go=\${GO_FILES}\" >> \"\$GITHUB_OUTPUT\""
+        if grep -qE 'go\.mod|compat|JAVA' <<<"$decide_run"; then
+            ng "filters: ci.yaml の Decide backend jobs に、backend_go を決めるほかの条件がある(caf_areas を見直す)"
+        else
+            ok "filters: ci.yaml の Decide backend jobs に、backend_go を決めるほかの条件が無い"
+        fi
     fi
 fi
 
@@ -561,30 +546,27 @@ areas_of() {
 if want globs; then
     echo "[globs] 領域の見分けが paths-filter の glob と同じに当たる"
     G="$WORK/globs"
-    mkdir -p "$G/go/backend" "$G/nogo/backend" "$G/compat/backend/compat" "$G/compatnogo/backend/compat"
+    mkdir -p "$G/go/backend" "$G/nogo/backend"
     : >"$G/go/backend/go.mod"
-    : >"$G/compat/backend/go.mod"
-    expect_eq "globs: backend/x.gradle は backend_java" "$(areas_of "$G/go" backend/x.gradle)" '["backend_java"]'
-    expect_eq "globs: backend/sub/x.gradle はどれにも当たらない" "$(areas_of "$G/go" backend/sub/x.gradle)" '[]'
-    expect_eq "globs: backend/gradlew.bat は backend_java" "$(areas_of "$G/go" backend/gradlew.bat)" '["backend_java"]'
+    expect_eq "globs: backend/x.gradle はどれにも当たらない" "$(areas_of "$G/go" backend/x.gradle)" '[]'
+    expect_eq "globs: backend/src/x.java はどれにも当たらない" "$(areas_of "$G/go" backend/src/x.java)" '[]'
+    expect_eq "globs: backend/db/migrations/V1__a.sql は backend_go" "$(areas_of "$G/go" backend/db/migrations/V1__a.sql)" '["backend_go"]'
+    expect_eq "globs: backend/testdata/fixtures/a.json は backend_go" "$(areas_of "$G/go" backend/testdata/fixtures/a.json)" '["backend_go"]'
+    expect_eq "globs: backend/assets/mail/a.html は backend_go" "$(areas_of "$G/go" backend/assets/mail/a.html)" '["backend_go"]'
     expect_eq "globs: backend/main.go は backend_go" "$(areas_of "$G/go" backend/main.go)" '["backend_go"]'
     expect_eq "globs: backend/a/b/c.go は backend_go" "$(areas_of "$G/go" backend/a/b/c.go)" '["backend_go"]'
     expect_eq "globs: backend/.golangci.yml は backend_go" "$(areas_of "$G/go" backend/.golangci.yml)" '["backend_go"]'
     expect_eq "globs: backend/main.gox はどれにも当たらない" "$(areas_of "$G/go" backend/main.gox)" '[]'
-    expect_eq "globs: go.mod が無ければ backend_go にしない" "$(areas_of "$G/nogo" backend/main.go)" '[]'
+    expect_eq "globs: go.mod が無くても Go 版のファイルに当たれば backend_go にする(ci.yaml と同じ)" "$(areas_of "$G/nogo" backend/main.go)" '["backend_go"]'
     expect_eq "globs: docker/a/b/Dockerfile.prod は dockerfile" "$(areas_of "$G/go" docker/a/b/Dockerfile.prod)" '["dockerfile"]'
     expect_eq "globs: docker/Dockerfile は dockerfile" "$(areas_of "$G/go" docker/Dockerfile)" '["dockerfile"]'
     expect_eq "globs: docker/a/NotDockerfile はどれにも当たらない" "$(areas_of "$G/go" docker/a/NotDockerfile)" '[]'
-    expect_eq "globs: docker/backend-go/Dockerfile は backend_go と dockerfile" \
-        "$(areas_of "$G/go" docker/backend-go/Dockerfile)" '["backend_go","dockerfile"]'
+    expect_eq "globs: docker/backend/Dockerfile は backend_go と dockerfile" \
+        "$(areas_of "$G/go" docker/backend/Dockerfile)" '["backend_go","dockerfile"]'
+    expect_eq "globs: docker/frontend/Dockerfile は dockerfile だけ" \
+        "$(areas_of "$G/go" docker/frontend/Dockerfile)" '["dockerfile"]'
     expect_eq "globs: frontendx/a はどれにも当たらない" "$(areas_of "$G/go" frontendx/a)" '[]'
     expect_eq "globs: frontend/.npmrc は frontend" "$(areas_of "$G/go" frontend/.npmrc)" '["frontend"]'
-    expect_eq "globs: backend/compat があり Java 版を変えれば backend_compat も" \
-        "$(areas_of "$G/compat" backend/src/x.java)" '["backend_java","backend_compat"]'
-    expect_eq "globs: backend/compat があっても3つに当たらなければ backend_compat にしない" \
-        "$(areas_of "$G/compat" docs/x.md)" '[]'
-    expect_eq "globs: go.mod が無くても Go 版のファイルに当たれば backend_compat にする(ci.yaml と同じ)" \
-        "$(areas_of "$G/compatnogo" backend/main.go)" '["backend_compat"]'
     expect_eq "globs: 空白を含むパス" "$(areas_of "$G/go" 'frontend/a b.ts')" '["frontend"]'
 fi
 
@@ -632,7 +614,7 @@ if want check-areas; then
     expect_eq "check-areas: frontend の品質チェック" "$(calls fvf)" "$T|frontend_test"
     expect_eq "check-areas: backend_go の品質チェック" "$(calls make)" \
         "$(printf '%s|check|\n%s|mutation-diff BASE=origin/main|' "$T/backend" "$T/backend")"
-    expect_eq "check-areas: 変わっていない領域の品質チェックを流さない" "$(calls gradlew)$(calls docker)" ""
+    expect_eq "check-areas: 変わっていない領域の品質チェックを流さない" "$(calls docker)" ""
     expect_eq "check-areas: e2e-smoke も pnpm も呼ばない" "$(calls pnpm)" ""
     expect_eq "check-areas: 品質チェックに GitHub のトークンを渡さない" "$(calls token)" ""
     if grep -qF 'CHECK-OUTPUT frontend_test' "$CAP/err"; then
@@ -642,43 +624,36 @@ if want check-areas; then
     fi
 fi
 
-# 使い方: all_areas_case <場合の名前>。5つの領域を変える Claude の変更で apply まで動かす
+# 使い方: all_areas_case <場合の名前>。3つの領域を変える Claude の変更で apply まで動かす
 all_areas_case() {
     new_case "$1"
-    mkdir -p "$T/backend/compat" && echo compat >"$T/backend/compat/README" &&
-        git -C "$T" add -A && git -C "$T" commit -q -m compat
-    BASE=$(git -C "$T" rev-parse HEAD)
-    claude_change "printf 'class A {\n  int x;\n}\n' >backend/src/main/java/A.java; echo '// go' >>backend/internal/app.go
+    claude_change "echo '// go' >>backend/internal/app.go
         echo 'export const b = 2;' >>frontend/src/a.ts; sed -i 's/RUN echo base/RUN echo base2/' docker/frontend/Dockerfile
-        mkdir -p docker/backend && printf 'FROM eclipse-temurin:21@sha256:$HEX_B\n' >docker/backend/Dockerfile.prod
-        printf 'FROM alpine:3@sha256:$HEX_B\n' >docker/backend-go/Dockerfile.prod
-        rm docker/backend-go/Dockerfile"
+        printf 'FROM alpine:3@sha256:$HEX_B\n' >docker/backend/Dockerfile.prod
+        rm docker/backend/Dockerfile"
     run_apply dependabot 12 '{}'
-    expect_ok "$1" '["frontend","backend_java","backend_go","backend_compat","dockerfile"]' true
+    expect_ok "$1" '["frontend","backend_go","dockerfile"]' true
     reset_calls
 }
 
 if want check-all; then
-    echo "[check-all] 5つの領域ごとに設計の品質チェックが呼ばれ、e2e-smoke は呼ばれない"
+    echo "[check-all] 3つの領域ごとに設計の品質チェックが呼ばれ、e2e-smoke は呼ばれない"
     all_areas_case check-all
     run_mode check dependabot 12 '{}'
     expect_mode "check-all: 通れば ok" ok
     expect_eq "check-all: frontend は frontend_test を最上位で" "$(calls fvf)" "$T|frontend_test"
-    expect_eq "check-all: backend_java は gradlew check を backend で(実行の権限を付けて)" "$(calls gradlew)" \
-        "$T/backend|check --configuration-cache"
-    expect_eq "check-all: backend_go と backend_compat は make を backend で、compat には KEIREKIPRO_REPO_ROOT を付けて" \
-        "$(calls make)" "$(printf '%s|check|\n%s|mutation-diff BASE=origin/main|\n%s|compat|%s\n%s|compat-cross|%s' \
-            "$T/backend" "$T/backend" "$T/backend" "$T" "$T/backend" "$T")"
+    expect_eq "check-all: backend_go は make を backend で" \
+        "$(calls make)" "$(printf '%s|check|\n%s|mutation-diff BASE=origin/main|' "$T/backend" "$T/backend")"
     expect_eq "check-all: dockerfile は残っている Dockerfile ごとに docker-smoke と同じ文脈で、トークンを渡さずに" \
-        "$(calls docker)" "$(printf '%s|build --file docker/backend-go/Dockerfile.prod ./backend\n%s|build --file docker/backend/Dockerfile.prod ./backend\n%s|build --file docker/frontend/Dockerfile .' \
-            "$T" "$T" "$T")"
+        "$(calls docker)" "$(printf '%s|build --file docker/backend/Dockerfile.prod ./backend\n%s|build --file docker/frontend/Dockerfile .' \
+            "$T" "$T")"
     expect_eq "check-all: e2e-smoke も pnpm も呼ばない" "$(calls pnpm)" ""
 fi
 
 if want check-fail; then
     echo "[check-fail] 品質チェックが失敗か打ち切りなら unfixed になる"
     all_areas_case check-fail
-    for name in frontend_test gradlew make-check make-mutation-diff make-compat make-compat-cross docker; do
+    for name in frontend_test make-check make-mutation-diff docker; do
         for m in fail kill; do
             echo "$m" >"$CAP/mode-$name"
             run_mode check dependabot 12 '{}'
@@ -696,7 +671,7 @@ if want check-none; then
     expect_ok check-none '[]' false
     run_mode check dependabot 12 '{}'
     expect_mode "check-none: ok" ok
-    expect_eq "check-none: 品質チェックを流さない" "$(calls fvf)$(calls gradlew)$(calls make)$(calls docker)$(calls pnpm)" ""
+    expect_eq "check-none: 品質チェックを流さない" "$(calls fvf)$(calls make)$(calls docker)$(calls pnpm)" ""
 fi
 
 if want check-restore; then
@@ -803,7 +778,7 @@ if want confirm-maven; then
     new_case confirm-maven
     claude_change "printf 'class A {\n  int y;\n}\n' >backend/src/main/java/A.java"
     run_apply maven "$MAVEN_KEY" "$MAVEN_DETAIL"
-    expect_ok confirm-maven '["backend_java"]' false
+    expect_ok confirm-maven '[]' false
     reset_calls
     run_mode confirm maven "$MAVEN_KEY" "$MAVEN_DETAIL"
     expect_mode "confirm-maven: 残らなければ ok" ok

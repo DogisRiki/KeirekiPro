@@ -75,10 +75,9 @@ if selected vuln_fix_branch_compat; then
     # 今の2つのスクリプトのブランチ名の作り方を読み出す
     fe_line=$(grep -m1 'branch="chore/frontend-vuln-fix-' "$DIR/frontend-vuln-fix.sh" | sed -E 's/^[[:space:]]+//')
     be_slug=$(grep -m1 '^slug() {' "$DIR/backend-vuln-fix.sh")
-    be_lib=$(grep -m1 'branch="chore/backend-vuln-fix-[^g]' "$DIR/backend-vuln-fix.sh" | sed -E 's/^[[:space:]]+//; s/; title=.*$//')
     be_std=$(grep -m1 'branch="chore/backend-vuln-fix-go-stdlib-' "$DIR/backend-vuln-fix.sh" | sed -E 's/^.*(branch="chore\/backend-vuln-fix-go-stdlib-)/\1/')
     be_mod=$(grep -m1 'branch="chore/backend-vuln-fix-go-[^s]' "$DIR/backend-vuln-fix.sh" | sed -E 's/^[[:space:]]+//; s/; title=.*$//')
-    if [ -z "$fe_line" ] || [ -z "$be_slug" ] || [ -z "$be_lib" ] || [ -z "$be_std" ] || [ -z "$be_mod" ]; then
+    if [ -z "$fe_line" ] || [ -z "$be_slug" ] || [ -z "$be_std" ] || [ -z "$be_mod" ]; then
         ng "今の vuln-fix のブランチ名の作り方を読み出せませんでした"
     else
         eval "$be_slug"
@@ -87,12 +86,11 @@ if selected vuln_fix_branch_compat; then
             branch=""
             case "$kind" in
             npm) eval "$fe_line" ;;
-            maven) eval "$be_lib" ;;
             go-stdlib) eval "$be_std" ;;
             go-module) export mod="$name"; eval "$be_mod" ;;
             esac
             case "$kind" in
-            npm | maven) group=$(jq -nc --arg n "$name" --arg v "$ver" '{name: $n, version: $v}') ;;
+            npm) group=$(jq -nc --arg n "$name" --arg v "$ver" '{name: $n, version: $v}') ;;
             go-stdlib) group=$(jq -nc --arg v "$ver" '{version: $v}') ;;
             go-module) group=$(jq -nc --arg n "$name" --arg v "$ver" '{module: $n, version: $v}') ;;
             esac
@@ -102,8 +100,6 @@ if selected vuln_fix_branch_compat; then
         done <<'EOF'
 npm|@types/node_utils|22.10.0-beta.1
 npm|lodash.merge|4.6.2
-maven|com.fasterxml.jackson.core:jackson-databind|2.18.2
-maven|org.Example_Group:My-Artifact|1.0.0.RELEASE
 go-stdlib||1.24.11
 go-module|github.com/Go-Chi/chi/v5|5.2.2
 EOF
@@ -539,7 +535,7 @@ needed_for() {
 if selected cooldown_needed_files; then
     for p in frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml \
         backend/gradle/libs.versions.toml backend/go.mod backend/go.sum \
-        docker/backend-go/Dockerfile.prod docker/sample/app.dockerfile \
+        docker/backend/Dockerfile.prod docker/sample/app.dockerfile \
         .github/workflows/fake-alpha.yaml .github/workflows/fake-alpha-2.yaml \
         tools/fake-alpha-dev.txt .github/workflows/fake-beta.yaml; do
         expect_eq "cooldown_needed: ${p} が変われば true" "true" "$(needed_for frontend/src/app.ts "$p" README.md)"
@@ -576,8 +572,8 @@ fi
 if selected cooldown_needed_go_parity; then
     # shellcheck source=.github/scripts/lib-go-release.sh
     . "$DIR/lib-go-release.sh"
-    for p in go.mod tools/go.mod backend/go.mod Dockerfile docker/backend-go/Dockerfile \
-        docker/backend-go/Dockerfile.prod docker/sample/Dockerfile.dev docker/sample/app.Dockerfile \
+    for p in go.mod tools/go.mod backend/go.mod Dockerfile docker/backend/Dockerfile \
+        docker/backend/Dockerfile.prod docker/sample/Dockerfile.dev docker/sample/app.Dockerfile \
         docker/sample/app.dockerfile docker/sample/dockerfile docker/sample/Dockerfile-old \
         docker/sample/notDockerfile go.mod.bak go.modx; do
         if go_release_is_target "$p"; then want=true; else want=false; fi

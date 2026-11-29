@@ -6,7 +6,7 @@ name: Scheduled Container Image Vulnerability Scan
 #   毎日1回           イメージが変わらないまま、入っている部品に脆弱性が
 #                     新しく公表されたときに、公表から1日以内に起票するため
 #   本番のリリースのあと  リリースで消えた脆弱性の Issue を、その日のうちに閉じるため
-#   main へのマージのあと Go 版のイメージは main から組み立てるので、マージで
+#   main へのマージのあと main から組み立てたイメージも調べるので、マージで
 #                     消えた脆弱性の Issue を、その日のうちに閉じるため
 #   手動
 #
@@ -19,11 +19,12 @@ name: Scheduled Container Image Vulnerability Scan
 #   PRゲート  PRの内容から組み立てた tar を検査し、judge モードで抑制を適用する
 #   ここ      ECR にある稼働中のイメージを検査し、report モードで抑制を適用しない
 #
-# Go 版のイメージについて:
-#   Go 版はまだ本番で動いていないので、ECR に稼働中のイメージが無い。そこで
-#   scheduled-go-image-scan が、main の docker/backend-go/Dockerfile.prod から
-#   arm64 のイメージを組み立てて調べる。稼働中のイメージと、main の Go 版のイメージの
-#   2つを毎回調べる。
+# main から組み立てるイメージについて:
+#   稼働中のイメージは、2026-11-26 の切り替えの出荷から Go 版である。それとは別に
+#   scheduled-go-image-scan が、main の docker/backend/Dockerfile.prod から
+#   arm64 のイメージを組み立てて調べる。main へのマージで消えた脆弱性や入った脆弱性を、
+#   次の本番のリリースを待たずに、その日のうちに Issue に反映するためである。
+#   稼働中のイメージと、main から組み立てたイメージの2つを毎回調べる。
 #
 #   2つの結果は、Issue を操作する前に1つにまとめる。container-scan-issue.sh は
 #   Issue を脆弱性の ID だけで突き合わせ、渡された結果に無い ID の Issue を閉じる。
@@ -71,13 +72,13 @@ on:
   workflow_run:
     workflows: [Production Release]
     types: [completed]
-  # Go 版のイメージは main の docker/backend-go/Dockerfile.prod から、
+  # Go 版のイメージは main の docker/backend/Dockerfile.prod から、
   # backend/ を文脈にして組み立てる。そのどちらかが変わるマージで動かす。
   push:
     branches: [main]
     paths:
       - 'backend/**'
-      - 'docker/backend-go/**'
+      - 'docker/backend/**'
   workflow_dispatch:
 
 permissions:
@@ -150,8 +151,8 @@ jobs:
           set -euo pipefail
           docker buildx build \
             --platform linux/arm64 \
-            --file docker/backend-go/Dockerfile.prod \
-            --tag keirekipro-backend-go:container-scan \
+            --file docker/backend/Dockerfile.prod \
+            --tag keirekipro-backend:container-scan \
             --output "type=docker,dest=${GO_IMAGE_TAR}" \
             ./backend
 
@@ -175,7 +176,7 @@ jobs:
           set -euo pipefail
           mkdir -p "${GO_RESULT_DIR}"
 
-          echo "## Go 版のイメージ(main の docker/backend-go/Dockerfile.prod、${GITHUB_SHA})" >>"$GITHUB_STEP_SUMMARY"
+          echo "## Go 版のイメージ(main の docker/backend/Dockerfile.prod、${GITHUB_SHA})" >>"$GITHUB_STEP_SUMMARY"
           rc=0
           bash .github/scripts/check-container-scan.sh \
             "${GO_SCAN_JSON}" \
@@ -436,7 +437,7 @@ jobs:
               ;;
           esac
 
-      # 稼働中のイメージと main の Go 版のイメージの結果を1つの配列にまとめる。理由は冒頭の「Go 版のイメージについて」にある。
+      # 稼働中のイメージと main の Go 版のイメージの結果を1つの配列にまとめる。理由は冒頭の「main から組み立てるイメージについて」にある。
       # 同じ ID が両方にあっても、container-scan-issue.sh は ID の重複を除いて
       # Issue を1つにし、本文の表には両方の行を出す。
       - name: Merge scan results

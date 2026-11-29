@@ -14,7 +14,7 @@
 #   RUNNER_TEMP          材料のファイルを書くフォルダ(必須)
 #   GITHUB_REPOSITORY    読むリポジトリ(owner/name。必須)
 #   GH_TOKEN             gh が使うトークン(読むだけ)
-#   TRIVY_RESULTS_DIR    種類が container のとき、prepare ジョブの trivy-java.json と trivy-go.json のフォルダ
+#   TRIVY_RESULTS_DIR    種類が container のとき、prepare ジョブの trivy.json のフォルダ
 #   CAF_REQUIRED_CHECKS  期待一覧のファイル(既定は .github/audit/required-checks.json)
 #   CAF_SHIP_LOGIN       Claude の変更の PR を作る bot のアカウント(既定は DogisRiki-bot)
 #
@@ -187,17 +187,14 @@ else
         # 本文のうち、脆弱性の ID の行と、部品・入っている版・修正版の行だけを渡す
         grep -E '^- (脆弱性: |`)' "$TMP/issue.txt" >"$TMP/issue-rows.txt" || fail "${KEY} の Issue の本文に脆弱性の行がありません"
         section container-issue <"$TMP/issue-rows.txt"
-        : >"$TMP/trivy.txt"
-        for image in java go; do
-            f="$TRIVY_RESULTS_DIR/trivy-${image}.json"
-            [ -f "$f" ] || fail "trivy-${image}.json がありません"
-            jq -c --arg id "$KEY" --arg image "$image" '
-                if (.Results // []) | type != "array" then error("x") else . end
-                | .Results[]? | .Target as $t | .Vulnerabilities[]? | select(.VulnerabilityID == $id)
-                | {image: $image, target: $t, id: .VulnerabilityID, package: .PkgName,
-                   installed: .InstalledVersion, fixed: (.FixedVersion // ""), severity: .Severity}' "$f" >>"$TMP/trivy.txt" 2>/dev/null ||
-                fail "trivy-${image}.json の形が違います"
-        done
+        f="$TRIVY_RESULTS_DIR/trivy.json"
+        [ -f "$f" ] || fail "trivy.json がありません"
+        jq -c --arg id "$KEY" '
+            if (.Results // []) | type != "array" then error("x") else . end
+            | .Results[]? | .Target as $t | .Vulnerabilities[]? | select(.VulnerabilityID == $id)
+            | {target: $t, id: .VulnerabilityID, package: .PkgName,
+               installed: .InstalledVersion, fixed: (.FixedVersion // ""), severity: .Severity}' "$f" >"$TMP/trivy.txt" 2>/dev/null ||
+            fail "trivy.json の形が違います"
         section trivy <"$TMP/trivy.txt"
         ;;
     dependabot)

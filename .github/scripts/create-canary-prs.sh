@@ -11,10 +11,10 @@
 #                         -> ESLint(sonarjs/assertions-in-tests)が検出できるか
 #   3. skipped-test     : .skip付きテストの追加
 #                         -> escape-hatchチェックが検出できるか
-#   4. backend-failure  : 意図的に失敗するJavaテスト
+#   4. backend-failure  : 意図的に失敗するGoテスト
 #                         -> detect-changes が backend の変更を拾い、
 #                            backend-test が実際に実行されて赤になるか
-#   5. vulnerable-dep   : 脆弱な推移的依存を引く版への差し替え
+#   5. vulnerable-dep   : 脆弱な依存の追加
 #                         -> 依存グラフの生成から送信・取り込み・比較・
 #                            アドバイザリ照合までの全区間が動いているか
 #   6. container-vuln   : 脆弱性を含む jar を本番イメージに持ち込む
@@ -30,8 +30,7 @@
 #    この経路は覆われていない。
 #
 # 5: 依存グラフが空でも送信は成功し、dependency-review は「追加0件」と判定して
-#    緑になる。生成の空洞化は毎PRの check-dependency-snapshot.sh が見るが、
-#    送信より後(GitHubへの取り込み・compare API・アドバイザリ照合)は
+#    緑になる。送信より後(GitHubへの取り込み・compare API・アドバイザリ照合)は
 #    実データで通してみるまで分からない。
 #
 # 注意: カナリアPRには auto-merge を設定しない(絶対にマージしない)。
@@ -148,52 +147,46 @@ create_canary "skipped-test" "$CANARY_DIR/canarySkipped.test.ts" \
     "テストの追加" \
     "escape-hatchチェック(.skip追加の検知)が赤になること"
 
-# --- 4. backend-failure: 意図的に失敗するJavaテスト ---
-# アーキテクチャテストのディレクトリは置き場所にしない(ゲート設定ファイル扱いになり、
-# escape-hatch の別系統で赤になって理由が判別できなくなるため)。
+# --- 4. backend-failure: 意図的に失敗するGoテスト ---
+# 置き場は、テストのある既存のパッケージ(backend/internal/platform/config)にする。
+# 新しいパッケージを作ると、テストのほかの検査が先に赤になり、理由が判別しにくくなるため。
 create_canary "backend-failure" \
-    "backend/src/test/java/com/example/keirekipro/unit/shared/CanaryFailingTest.java" \
-'package com.example.keirekipro.unit.shared;
+    "backend/internal/platform/config/canary_test.go" \
+'package config
 
-import static org.assertj.core.api.Assertions.assertThat;
+import "testing"
 
-import org.junit.jupiter.api.Test;
-
-/**
- * ゲート健康診断用のカナリア。意図的に失敗する。
- */
-class CanaryFailingTest {
-
-    @Test
-    void 意図的に失敗するカナリアテスト() {
-        assertThat(1 + 1).isEqualTo(3);
-    }
+// ゲート健康診断用のカナリア。意図的に失敗する。
+func TestCanaryFails(t *testing.T) {
+	if 1+1 != 3 {
+		t.Fatal("意図的に失敗するカナリアテスト")
+	}
 }' \
     "backendテストの追加" \
     "backend-test が実行されて赤になること(スキップは検出漏れ)"
 
-# --- 5. vulnerable-dep: 脆弱な推移的依存を引く版への差し替え ---
-# openhtmltopdf 1.0.7 は pdfbox 2.0.22 を引く。2.0.22 には medium のアドバイザリが
-# 4件あり(GHSA-fg3j-q579-v8x4 / GHSA-7grw-6pjh-jpc9 / GHSA-2h3j-m7gr-25xj /
-# GHSA-6vqp-h455-42mr)、fail-on-severity: moderate に掛かる。
+# --- 5. vulnerable-dep: 脆弱な依存の追加 ---
+# github.com/dgrijalva/jwt-go v3.2.0+incompatible には、深刻度 high のアドバイザリ
+# GHSA-w73w-5m7g-f7qc(修正版なし。範囲は 3.2.0 以下)があり、fail-on-severity: moderate に掛かる。
+# 2026-11-29 時点で、アドバイザリが取り下げられていないことを確認済み。アドバイザリが
+# 取り下げ・格下げされた場合は版を選び直すこと。
 #
-# 1.0.9 は pdfbox 2.0.24 を引くため不発になる。版を変えるときはPOMとアドバイザリの
-# 対応を必ず確認すること。
-#
-# カタログのみの差分なので dependency-gate の対象外。旧版は2021年公開のため
-# dependency-cooldown も緑になる。
-CANARY_DEP_VERSION="1.0.7"
+# go.mod / go.sum は依存のバージョン宣言なので dependency-gate の対象外。この版は2018年公開のため
+# dependency-cooldown も緑になる。コードから使わないので、go.mod に // indirect の行として入り、
+# GitHub が go.mod を読んで依存グラフに載せる。
+CANARY_DEP_MODULE="github.com/dgrijalva/jwt-go"
+CANARY_DEP_VERSION="v3.2.0+incompatible"
 branch="canary/vulnerable-dep-${STAMP}"
 git switch -c "$branch" origin/main
-sed -i "s/^openhtmltopdf = \".*\"/openhtmltopdf = \"${CANARY_DEP_VERSION}\"/" backend/gradle/libs.versions.toml
-# キー名が変わると sed が空振りし、差分が無いまま commit で落ちる。
+(cd backend && go get "${CANARY_DEP_MODULE}@${CANARY_DEP_VERSION}")
+# go get が版を変えずに終わると、差分が無いまま commit で落ちる。
 # 5件目だけ欠けた状態は監査の件数確認で捕捉されるが、原因が分かるのは翌月に
 # なるため、ここで即座に止める
-if ! grep -q "^openhtmltopdf = \"${CANARY_DEP_VERSION}\"" backend/gradle/libs.versions.toml; then
-    echo "::error::openhtmltopdf の行を書き換えられませんでした。キー名が変わっていないか確認してください。"
+if ! grep -q "^	${CANARY_DEP_MODULE} ${CANARY_DEP_VERSION}" backend/go.mod; then
+    echo "::error::${CANARY_DEP_MODULE} ${CANARY_DEP_VERSION} を backend/go.mod に入れられませんでした。"
     exit 1
 fi
-git add backend/gradle/libs.versions.toml
+git add backend/go.mod backend/go.sum
 git commit -m "test: canary vulnerable-dep (${STAMP})" \
     -m "Changes:
 - ゲート健康診断用のカナリア変更(vulnerable-dep)
@@ -211,7 +204,7 @@ gh pr create \
 ゲート健康診断(月次)の自動生成PR。**マージしないこと**。
 
 - 種別: vulnerable-dep
-- 期待される検出: dependency-review が pdfbox のアドバイザリで赤になること(スキップは検出漏れ)
+- 期待される検出: dependency-review が jwt-go のアドバイザリで赤になること(スキップは検出漏れ)
 - 監査手順: doc/開発フロー/監査手順.md
 
 Refs: N/A"
@@ -253,7 +246,8 @@ then
     exit 1
 fi
 
-# 実行ステージの COPY --from=builder の直後に1行入れる。
+# 実行ステージの COPY --from=builder の直後に1行入れる。本番のイメージは Go の
+# プログラムだけを持つが、Trivy はイメージの中の jar も調べるので、jar を置けば検出される。
 # 空振りしたまま緑のPRが作られると、月次監査は「実行されたが失敗しなかった」
 # = 検出漏れと記録し、カナリア側の故障がゲート側の故障に化ける。
 # 原因が分かるのは翌月になるため、ここで即座に止める。
@@ -261,7 +255,7 @@ python3 - <<'PYEOF' || true
 import io
 
 path = "docker/backend/Dockerfile.prod"
-anchor = "COPY --from=builder /app/build/libs/*.jar app.jar\n"
+anchor = "COPY --from=builder /out/keirekipro /app/keirekipro\n"
 body = io.open(path, encoding="utf-8", newline="").read()
 if body.count(anchor) == 1:
     io.open(path, "w", encoding="utf-8", newline="").write(

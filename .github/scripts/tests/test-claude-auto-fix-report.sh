@@ -684,7 +684,7 @@ if want job-results; then
     expect_job "verify で止まる" '{"prepare":"success","edit":"success","verify":"failure","ship":"skipped"}' unfixed verify-failure
     expect_job "verify-image で止まる" '{"prepare":"success","edit":"success","verify":"success","verify-image":"failure"}' unfixed verify-image-failure
     expect_job "verify が取り消される" '{"verify":"cancelled"}' unfixed verify-cancelled
-    for j in cooldown-push cooldown-generate cooldown-submit cooldown-judge; do
+    for j in cooldown-push cooldown-judge; do
         expect_job "$j で止まる" "{\"prepare\":\"success\",\"edit\":\"success\",\"verify\":\"success\",\"$j\":\"failure\",\"ship\":\"skipped\"}" unavailable "$j-failure"
     done
     expect_job "ship で止まる" '{"prepare":"success","edit":"success","verify":"success","ship":"failure"}' unavailable ship-failure

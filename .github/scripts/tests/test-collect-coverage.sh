@@ -5,12 +5,11 @@
 # gh を PATH の先頭の偽物に置き換え、次を確かめる。
 #   - 成果物の選び方(main 以外・期限切れを除き、ページ送りの2ページ目まで
 #     見て、最新の main の成果物を選ぶ)
-#   - coverage-summary.json と JaCoCo の XML からの値の計算(小数第1位。
-#     JaCoCo はレポート全体の counter、つまり末尾の counter を使う)
-#   - Go 版の coverage.out からの文の割合の計算(internal/ の下だけを数え、
+#   - coverage-summary.json からの値の計算(小数第1位)
+#   - backend の coverage.out からの文の割合の計算(internal/ の下だけを数え、
 #     .testcoverage.yml の数えないパスを除き、同じ箇所を1つとして数える。
 #     形の違う coverage.out と、go.mod・.testcoverage.yml を読めないときの「取得できず」)
-#   - 基準値の読み取り(今のリポジトリの vite.config.ts と quality.gradle と
+#   - 基準値の読み取り(今のリポジトリの vite.config.ts と
 #     .testcoverage.yml が読めること、今の書き方のまま値を変えたときに値が追えること、
 #     読めないときの「読み取れず」)
 #   - 2種類の「取得できず」(90日以内に main の成果物が無い、成果物に
@@ -18,6 +17,7 @@
 #   - 実行の日付・コミット(7文字)・実行へのリンク、表に入れる値の検査
 #   - 終了コード(取得できずでも 0、引数・環境変数の不足と書けない出力先は 2)
 #   - 良し悪しを判定しないこと
+#   - Java 版の成果物(backend-check-results)を探さず、Java 版の種別の行を出さないこと
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
 #
 # 置き場所:
@@ -30,7 +30,6 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/collect-coverage.sh"
 REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 REAL_VITE="${REPO_ROOT}/frontend/vite.config.ts"
-REAL_GRADLE="${REPO_ROOT}/backend/gradle/quality.gradle"
 REAL_GO_MOD="${REPO_ROOT}/backend/go.mod"
 REAL_TESTCOVERAGE="${REPO_ROOT}/backend/.testcoverage.yml"
 WORK=$(mktemp -d) || exit 1
@@ -42,7 +41,7 @@ if [ ! -f "$SCRIPT" ]; then
     echo "FAIL: ${SCRIPT} がありません"
     exit 1
 fi
-for f in "$REAL_VITE" "$REAL_GRADLE" "$REAL_GO_MOD" "$REAL_TESTCOVERAGE"; do
+for f in "$REAL_VITE" "$REAL_GO_MOD" "$REAL_TESTCOVERAGE"; do
     if [ ! -f "$f" ]; then
         echo "FAIL: ${f} がありません(REPO_ROOT を確かめる)"
         exit 1
@@ -103,14 +102,14 @@ row() {
 }
 
 # 使い方: go_row <出力>
-# Go 版の見出しより後ろの statements の行を取り出す(frontend の statements の行と分ける)
+# backend の見出しより後ろの statements の行を取り出す(frontend の statements の行と分ける)
 go_row() {
-    printf '%s\n' "$1" | sed -n '/^backend Go 版:/,$p' | grep -E '^\| statements \|' | head -n 1
+    printf '%s\n' "$1" | sed -n '/^backend:/,$p' | grep -E '^\| statements \|' | head -n 1
 }
 
-# 使い方: go_header <出力> → Go 版の見出しの行
+# 使い方: go_header <出力> → backend の見出しの行
 go_header() {
-    printf '%s\n' "$1" | grep -E '^backend Go 版:' | head -n 1
+    printf '%s\n' "$1" | grep -E '^backend:' | head -n 1
 }
 
 # ---------------------------------------------------------------------
@@ -192,18 +191,6 @@ summary_json() {
         "$4" "$1" "$3" "$2"
 }
 
-# JaCoCo の XML(実物と同じく1行)。パッケージの counter の後に、
-# レポート全体の counter(引数の値)を置く。パッケージの counter は
-# レポート全体とは違う値にし、末尾の counter を使っていることを確かめる
-# 使い方: jacoco_xml <INSTRUCTION missed> <covered> <BRANCH missed> <covered> <LINE missed> <covered>
-jacoco_xml() {
-    printf '%s' '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd"><report name="keireki-pro"><sessioninfo id="x" start="1" dump="2"/><package name="com/example/a"><class name="com/example/a/A" sourcefilename="A.java"><method name="f" desc="()V" line="3"><counter type="INSTRUCTION" missed="1" covered="1"/><counter type="LINE" missed="1" covered="1"/></method><counter type="INSTRUCTION" missed="1" covered="1"/><counter type="BRANCH" missed="1" covered="1"/><counter type="LINE" missed="1" covered="1"/></class><sourcefile name="A.java"><line nr="3" mi="0" ci="3" mb="0" cb="0"/><counter type="INSTRUCTION" missed="1" covered="1"/><counter type="BRANCH" missed="1" covered="1"/><counter type="LINE" missed="1" covered="1"/></sourcefile><counter type="INSTRUCTION" missed="1" covered="1"/><counter type="BRANCH" missed="1" covered="1"/><counter type="LINE" missed="1" covered="1"/><counter type="COMPLEXITY" missed="1" covered="1"/><counter type="METHOD" missed="1" covered="1"/><counter type="CLASS" missed="0" covered="1"/></package>'
-    [ -n "$1" ] && printf '<counter type="INSTRUCTION" missed="%s" covered="%s"/>' "$1" "$2"
-    [ -n "$3" ] && printf '<counter type="BRANCH" missed="%s" covered="%s"/>' "$3" "$4"
-    [ -n "$5" ] && printf '<counter type="LINE" missed="%s" covered="%s"/>' "$5" "$6"
-    printf '%s' '<counter type="COMPLEXITY" missed="400" covered="1137"/><counter type="METHOD" missed="38" covered="752"/><counter type="CLASS" missed="4" covered="234"/></report>'
-}
-
 # 使い方: put_frontend <run_id> <summary の内容>(空なら成果物にファイルを置かない)
 put_frontend() {
     local d="${FAKE}/runs/$1/frontend-test-results"
@@ -212,17 +199,6 @@ put_frontend() {
     if [ -n "$2" ]; then
         mkdir -p "$d/coverage"
         printf '%s' "$2" >"$d/coverage/coverage-summary.json"
-    fi
-}
-
-# 使い方: put_backend <run_id> <XML の内容>(空なら成果物にファイルを置かない)
-put_backend() {
-    local d="${FAKE}/runs/$1/backend-check-results"
-    mkdir -p "$d/test-results/test"
-    echo '<testsuite/>' >"$d/test-results/test/TEST-x.xml"
-    if [ -n "$2" ]; then
-        mkdir -p "$d/reports/jacoco/test"
-        printf '%s' "$2" >"$d/reports/jacoco/test/jacocoTestReport.xml"
     fi
 }
 
@@ -261,10 +237,9 @@ go_profile() {
 # 使い方: new_case <名前>。FAKE と基準値のリポジトリ(今のファイルの写し)を用意する
 new_case() {
     FAKE="$WORK/$1"
-    mkdir -p "$FAKE/api" "$FAKE/runs" "$FAKE/root/frontend" "$FAKE/root/backend/gradle"
+    mkdir -p "$FAKE/api" "$FAKE/runs" "$FAKE/root/frontend" "$FAKE/root/backend"
     : >"$FAKE/calls.log"
     cp "$REAL_VITE" "$FAKE/root/frontend/vite.config.ts"
-    cp "$REAL_GRADLE" "$FAKE/root/backend/gradle/quality.gradle"
     cp "$REAL_GO_MOD" "$FAKE/root/backend/go.mod"
     cp "$REAL_TESTCOVERAGE" "$FAKE/root/backend/.testcoverage.yml"
     export FAKE
@@ -291,7 +266,7 @@ SHA_E=eeeeeee555555555555555555555555555555555
 # =====================================================================
 echo "== 成果物の選び方と値の計算 =="
 new_case select
-mkdir -p "$FAKE/api/frontend-test-results" "$FAKE/api/backend-check-results"
+mkdir -p "$FAKE/api/frontend-test-results"
 # frontend: 1ページ目に main の古いもの・main 以外の新しいもの・期限切れの main、
 # 2ページ目に最新の main(これを選ぶ)
 page "$(artifact_json 101 2026-09-01T00:00:00Z main false "$SHA_A")" \
@@ -304,11 +279,7 @@ put_frontend 101 "$(summary_json 1 1 1 1)"
 put_frontend 102 "$(summary_json 2 2 2 2)"
 put_frontend 103 "$(summary_json 3 3 3 3)"
 put_frontend 104 "$(summary_json 94.41 81.7 95.2 95.56)"
-# backend: main の成果物が1つ
-page "$(artifact_json 201 2026-09-21T00:00:00Z main false "$SHA_E")" \
-    >"$FAKE/api/backend-check-results/page1.json"
-put_backend 201 "$(jacoco_xml 904 19038 381 1078 242 4478)"
-# backend Go 版: main 以外の新しいものと、最新の main(これを選ぶ)
+# backend: main 以外の新しいものと、最新の main(これを選ぶ)
 mkdir -p "$FAKE/api/backend-go-coverage"
 page "$(artifact_json 251 2026-09-24T00:00:00Z feat/y false "$SHA_A")" \
     "$(artifact_json 252 2026-09-22T00:00:00Z main false "$SHA_C")" \
@@ -334,7 +305,7 @@ run_script
 check_rc 0 "$RC" "値を読めたら終了コード 0"
 check_has "--paginate" "$(grep 'api' "$FAKE/calls.log" | head -n 1)" "成果物の一覧をページ送りで取る"
 check_has "actions/artifacts?name=frontend-test-results&per_page=100" "$(cat "$FAKE/calls.log")" "frontend の成果物を名前で探す"
-check_has "actions/artifacts?name=backend-check-results&per_page=100" "$(cat "$FAKE/calls.log")" "backend の成果物を名前で探す"
+check_not_has "backend-check-results" "$(cat "$FAKE/calls.log")" "Java 版の成果物を探さない"
 check_has "run download 104" "$(cat "$FAKE/calls.log")" "2ページ目にある最新の main の成果物を取る"
 check_not_has "run download 101" "$(cat "$FAKE/calls.log")" "古い main の成果物は取らない"
 check_not_has "run download 102" "$(cat "$FAKE/calls.log")" "main 以外の成果物は取らない"
@@ -345,26 +316,23 @@ check_eq "| statements | 94.4% |" "$(row "$OUT" statements | cut -d'|' -f1-3)|" 
 check_eq "| branches | 81.7% |" "$(row "$OUT" branches | cut -d'|' -f1-3)|" "branches を出す"
 check_eq "| functions | 95.2% |" "$(row "$OUT" functions | cut -d'|' -f1-3)|" "functions を出す"
 check_eq "| lines | 95.6% |" "$(row "$OUT" lines | cut -d'|' -f1-3)|" "lines を小数第1位に丸める"
-# INSTRUCTION 19038/19942=95.46…、BRANCH 1078/1459=73.88…、LINE 4478/4720=94.87…
-check_eq "| INSTRUCTION | 95.5% |" "$(row "$OUT" INSTRUCTION | cut -d'|' -f1-3)|" "INSTRUCTION をレポート全体の counter から計算する"
-check_eq "| BRANCH | 73.9% |" "$(row "$OUT" BRANCH | cut -d'|' -f1-3)|" "BRANCH をレポート全体の counter から計算する"
-check_eq "| LINE | 94.9% |" "$(row "$OUT" LINE | cut -d'|' -f1-3)|" "LINE をレポート全体の counter から計算する"
+for k in LINE BRANCH INSTRUCTION; do
+    check_eq "" "$(row "$OUT" "$k")" "Java 版の種別 $k の行を出さない"
+done
 check_has "2026-09-20" "$OUT" "frontend の実行の日付を添える"
 check_has "\`ddddddd\`" "$OUT" "frontend のコミットを7文字で添える"
 check_not_has "ddddddd4" "$OUT" "コミットは7文字に切る"
 check_has "https://github.example/o/r/actions/runs/104" "$OUT" "frontend の実行へのリンクを添える"
-check_has "2026-09-21" "$OUT" "backend の実行の日付を添える"
-check_has "\`eeeeeee\`" "$OUT" "backend のコミットを添える"
-check_has "https://github.example/o/r/actions/runs/201" "$OUT" "backend の実行へのリンクを添える"
-check_has "actions/artifacts?name=backend-go-coverage&per_page=100" "$(cat "$FAKE/calls.log")" "Go 版の成果物を名前で探す"
-check_has "run download 252" "$(cat "$FAKE/calls.log")" "最新の main の Go 版の成果物を取る"
-check_not_has "run download 251" "$(cat "$FAKE/calls.log")" "main 以外の Go 版の成果物は取らない"
-check_has "-n backend-go-coverage" "$(grep 'run download 252' "$FAKE/calls.log")" "Go 版の成果物の名前を指定して取る"
+check_has "actions/artifacts?name=backend-go-coverage&per_page=100" "$(cat "$FAKE/calls.log")" "backend の成果物を名前で探す"
+check_has "run download 252" "$(cat "$FAKE/calls.log")" "最新の main の backend の成果物を取る"
+check_not_has "run download 251" "$(cat "$FAKE/calls.log")" "main 以外の backend の成果物は取らない"
+check_has "-n backend-go-coverage" "$(grep 'run download 252' "$FAKE/calls.log")" "backend の成果物の名前を指定して取る"
 # 7/11=63.63…(同じ箇所を2回数えると 7/17、生成したコードなどを数えると分母が増える)
-check_eq "| statements | 63.6% |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" "Go 版の coverage.out から文の割合を出す"
-check_has "backend Go 版: 実行の日付 2026-09-22(UTC)、コミット \`ccccccc\`" "$(go_header "$OUT")" "Go 版の実行の日付とコミットを添える"
-check_has "https://github.example/o/r/actions/runs/252" "$(go_header "$OUT")" "Go 版の実行へのリンクを添える"
-check_eq "2" "$(printf '%s\n' "$OUT" | grep -c '^| statements |')" "statements の行は frontend と Go 版の1行ずつ"
+check_eq "| statements | 63.6% |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" "backend の coverage.out から文の割合を出す"
+check_has "backend: 実行の日付 2026-09-22(UTC)、コミット \`ccccccc\`" "$(go_header "$OUT")" "backend の実行の日付とコミットを添える"
+check_has "https://github.example/o/r/actions/runs/252" "$(go_header "$OUT")" "backend の実行へのリンクを添える"
+check_eq "2" "$(printf '%s\n' "$OUT" | grep -c '^| statements |')" "statements の行は frontend と backend の1行ずつ"
+check_eq "2" "$(printf '%s\n' "$OUT" | grep -c '^| 種別 |')" "表は frontend と backend の2つだけ"
 check_not_has "取得できず" "$OUT" "全て読めたときは取得できずが無い"
 check_eq "" "$(printf '%s' "$OUT" | head -n 1 | grep -E '^\|')" "1行目を表から始めない"
 # 判定をしない(要件3-8)
@@ -375,7 +343,7 @@ done
 # =====================================================================
 echo "== 今のリポジトリの基準値の読み取り =="
 # 値は変わりうるため、数値として読めること(読み取れずにならないこと)だけを確かめる
-for k in statements branches functions lines LINE BRANCH INSTRUCTION; do
+for k in statements branches functions lines; do
     cell=$(row "$OUT" "$k" | cut -d'|' -f4 | sed 's/^ *//; s/ *$//')
     if printf '%s' "$cell" | grep -qE '^[0-9]+(\.[0-9]+)?%$'; then
         pass "今のファイルから $k の基準値を読める($cell)"
@@ -385,15 +353,14 @@ for k in statements branches functions lines LINE BRANCH INSTRUCTION; do
 done
 cell=$(go_row "$OUT" | cut -d'|' -f4 | sed 's/^ *//; s/ *$//')
 if printf '%s' "$cell" | grep -qE '^[0-9]+(\.[0-9]+)?%$'; then
-    pass "今の .testcoverage.yml から Go 版の基準値を読める($cell)"
+    pass "今の .testcoverage.yml から backend の基準値を読める($cell)"
 else
-    fail "今の .testcoverage.yml から Go 版の基準値を読める(実際: $cell)"
+    fail "今の .testcoverage.yml から backend の基準値を読める(実際: $cell)"
 fi
 # 値を追えていることを、今の書き方のまま数値だけを変えた写しで確かめる
 new_case thresholds
 sed -E -i 's/(statements:[[:space:]]*)[0-9.]+/\111/; s/(branches:[[:space:]]*)[0-9.]+/\122.5/; s/(functions:[[:space:]]*)[0-9.]+/\133/; s/(lines:[[:space:]]*)[0-9.]+/\144/' \
     "$FAKE/root/frontend/vite.config.ts"
-sed -E -i 's/(minimum[[:space:]]*=[[:space:]]*)[0-9.]+/\10.555/' "$FAKE/root/backend/gradle/quality.gradle"
 sed -E -i 's/^([[:space:]]+total:[[:space:]]*)[0-9.]+/\188.5/' "$FAKE/root/backend/.testcoverage.yml"
 run_script
 check_rc 0 "$RC" "基準値だけでも終了コード 0"
@@ -401,12 +368,9 @@ check_eq "| statements | 取得できず | 11% |" "$(row "$OUT" statements)" "�
 check_eq "| branches | 取得できず | 22.5% |" "$(row "$OUT" branches)" "branches を読む(小数)"
 check_eq "| functions | 取得できず | 33% |" "$(row "$OUT" functions)" "functions を読む"
 check_eq "| lines | 取得できず | 44% |" "$(row "$OUT" lines)" "lines を読む"
-check_eq "| LINE | 取得できず | 55.5% |" "$(row "$OUT" LINE)" "今の書き方の quality.gradle から LINE を読む(割合を%にする)"
-check_eq "| BRANCH | 取得できず | 55.5% |" "$(row "$OUT" BRANCH)" "BRANCH を読む"
-check_eq "| INSTRUCTION | 取得できず | 55.5% |" "$(row "$OUT" INSTRUCTION)" "INSTRUCTION を読む"
-check_eq "| statements | 取得できず | 88.5% |" "$(go_row "$OUT")" "今の書き方の .testcoverage.yml から Go 版の基準値を読む"
+check_eq "| statements | 取得できず | 88.5% |" "$(go_row "$OUT")" "今の書き方の .testcoverage.yml から backend の基準値を読む"
 
-# threshold: の外の total: は Go 版の基準値にしない(並びを今と変えた設定)
+# threshold: の外の total: は backend の基準値にしない(並びを今と変えた設定)
 new_case go_threshold_order
 cat >"$FAKE/root/backend/.testcoverage.yml" <<'EOF'
 profile: coverage.internal.out
@@ -422,76 +386,39 @@ exclude:
     - ^internal/httpapi/gen/
 EOF
 run_script
-check_eq "| statements | 取得できず | 77% |" "$(go_row "$OUT")" "threshold: の中の total: を Go 版の基準値にする"
+check_eq "| statements | 取得できず | 77% |" "$(go_row "$OUT")" "threshold: の中の total: を backend の基準値にする"
 
-# counter と直後の minimum の対応(並びを今と変えた設定)
-new_case gradle_order
-cat >"$FAKE/root/backend/gradle/quality.gradle" <<'EOF'
-jacocoTestCoverageVerification {
-    violationRules {
-        rule {
-            limit {
-                counter = 'INSTRUCTION'
-                value = 'COVEREDRATIO'
-                minimum = 0.91
-            }
-        }
-        rule {
-            limit {
-                counter = 'LINE'
-                value = 'COVEREDRATIO'
-                minimum = 0.935
-            }
-        }
-        rule {
-            limit {
-                counter = 'BRANCH'
-                value = 'COVEREDRATIO'
-                minimum = 0.7
-            }
-        }
-    }
-}
-EOF
-run_script
-check_eq "| LINE | 取得できず | 93.5% |" "$(row "$OUT" LINE)" "counter の直後の minimum を LINE の基準値にする"
-check_eq "| BRANCH | 取得できず | 70% |" "$(row "$OUT" BRANCH)" "BRANCH の基準値"
-check_eq "| INSTRUCTION | 取得できず | 91% |" "$(row "$OUT" INSTRUCTION)" "INSTRUCTION の基準値"
 
 # =====================================================================
 echo "== 基準値を読めないとき =="
 new_case unreadable
 # lines を変数にし、type 宣言の number だけが残る形にする
 sed -E -i 's/(lines:[[:space:]]*)[0-9.]+/\1coverageLines/' "$FAKE/root/frontend/vite.config.ts"
-# BRANCH の counter の行を消す(直後の minimum を持つ counter が無くなる)
-sed -i "/counter = 'BRANCH'/d" "$FAKE/root/backend/gradle/quality.gradle"
 run_script
 check_rc 0 "$RC" "基準値を読めなくても終了コード 0"
 check_eq "| lines | 取得できず | 読み取れず |" "$(row "$OUT" lines)" "lines を読めないと読み取れず"
 check_has "| statements | 取得できず | " "$(row "$OUT" statements)" "他の種別の行は続ける"
 check_not_has "読み取れず" "$(row "$OUT" statements)" "他の種別は読める"
-check_eq "| BRANCH | 取得できず | 読み取れず |" "$(row "$OUT" BRANCH)" "BRANCH を読めないと読み取れず"
-check_not_has "読み取れず" "$(row "$OUT" LINE)" "LINE は読める"
 
 new_case nofile
-rm "$FAKE/root/frontend/vite.config.ts" "$FAKE/root/backend/gradle/quality.gradle" "$FAKE/root/backend/.testcoverage.yml"
+rm "$FAKE/root/frontend/vite.config.ts" "$FAKE/root/backend/.testcoverage.yml"
 run_script
 check_rc 0 "$RC" "設定のファイルが無くても終了コード 0"
-for k in statements branches functions lines LINE BRANCH INSTRUCTION; do
+for k in statements branches functions lines; do
     check_eq "| $k | 取得できず | 読み取れず |" "$(row "$OUT" "$k")" "ファイルが無いと $k は読み取れず"
 done
-check_eq "| statements | 取得できず | 読み取れず |" "$(go_row "$OUT")" "ファイルが無いと Go 版の基準値は読み取れず"
+check_eq "| statements | 取得できず | 読み取れず |" "$(go_row "$OUT")" "ファイルが無いと backend の基準値は読み取れず"
 
 new_case go_no_threshold
 # total: が数でない(threshold: の中に数の total: が無い)
 sed -E -i 's/^([[:space:]]+total:[[:space:]]*)[0-9.]+/\1high/' "$FAKE/root/backend/.testcoverage.yml"
 run_script
-check_eq "| statements | 取得できず | 読み取れず |" "$(go_row "$OUT")" "total: が数でないと Go 版の基準値は読み取れず"
+check_eq "| statements | 取得できず | 読み取れず |" "$(go_row "$OUT")" "total: が数でないと backend の基準値は読み取れず"
 
 # =====================================================================
 echo "== 90日以内に main の成果物が無いとき =="
 new_case none
-mkdir -p "$FAKE/api/frontend-test-results" "$FAKE/api/backend-check-results"
+mkdir -p "$FAKE/api/frontend-test-results"
 # main 以外と期限切れしか無い
 page "$(artifact_json 301 2026-09-25T00:00:00Z feat/x false "$SHA_A")" \
     "$(artifact_json 302 2026-06-01T00:00:00Z main true "$SHA_B")" \
@@ -502,30 +429,23 @@ put_frontend 302 "$(summary_json 1 1 1 1)"
 run_script
 check_rc 0 "$RC" "成果物が無くても終了コード 0"
 check_has "frontend: 取得できず(90日以内に main でテストを実行したCIが無い)" "$OUT" "frontend に理由を併記する"
-check_has "backend: 取得できず(90日以内に main でテストを実行したCIが無い)" "$OUT" "backend に理由を併記する"
-check_eq "backend Go 版: 取得できず(90日以内に main でテストを実行したCIが無い)" "$(go_header "$OUT")" "Go 版に理由を併記する"
-check_has "| statements | 取得できず | " "$(go_row "$OUT")" "Go 版の値の欄も取得できず"
-check_not_has "読み取れず" "$(go_row "$OUT")" "Go 版も取得できずでも基準値は並べる"
+check_eq "backend: 取得できず(90日以内に main でテストを実行したCIが無い)" "$(go_header "$OUT")" "backend に理由を併記する"
+check_has "| statements | 取得できず | " "$(go_row "$OUT")" "backend の値の欄も取得できず"
+check_not_has "読み取れず" "$(go_row "$OUT")" "backend も取得できずでも基準値は並べる"
 check_not_has "run download" "$(cat "$FAKE/calls.log")" "成果物が無いときは取りに行かない"
 check_has "| lines | 取得できず | " "$(row "$OUT" lines)" "値の欄は取得できず"
 check_not_has "読み取れず" "$(row "$OUT" lines)" "取得できずでも基準値は並べる"
-check_has "| LINE | 取得できず | " "$(row "$OUT" LINE)" "backend の値の欄も取得できず"
 
 # =====================================================================
 echo "== 成果物にカバレッジのファイルが無いとき =="
 new_case missing
-mkdir -p "$FAKE/api/frontend-test-results" "$FAKE/api/backend-check-results"
+mkdir -p "$FAKE/api/frontend-test-results"
 # 最新の main にはファイルが無い。古い main にはあるが、探さない
 page "$(artifact_json 401 2026-09-01T00:00:00Z main false "$SHA_A")" \
     "$(artifact_json 402 2026-09-22T00:00:00Z main false "$SHA_B")" \
     >"$FAKE/api/frontend-test-results/page1.json"
 put_frontend 401 "$(summary_json 50 50 50 50)"
 put_frontend 402 ""
-page "$(artifact_json 501 2026-09-02T00:00:00Z main false "$SHA_C")" \
-    "$(artifact_json 502 2026-09-23T00:00:00Z main false "$SHA_D")" \
-    >"$FAKE/api/backend-check-results/page1.json"
-put_backend 501 "$(jacoco_xml 1 1 1 1 1 1)"
-put_backend 502 ""
 mkdir -p "$FAKE/api/backend-go-coverage"
 page "$(artifact_json 551 2026-09-03T00:00:00Z main false "$SHA_E")" \
     "$(artifact_json 552 2026-09-24T00:00:00Z main false "$SHA_E")" \
@@ -535,36 +455,26 @@ put_backend_go 552 ""
 run_script
 check_rc 0 "$RC" "ファイルが無くても終了コード 0"
 check_has "frontend: 取得できず(成果物にカバレッジのファイルが無い)" "$OUT" "frontend に理由を併記する"
-check_has "backend: 取得できず(成果物にカバレッジのファイルが無い)" "$OUT" "backend に理由を併記する"
 check_not_has "run download 401" "$(cat "$FAKE/calls.log")" "frontend の古い成果物を探さない"
-check_not_has "run download 501" "$(cat "$FAKE/calls.log")" "backend の古い成果物を探さない"
 check_not_has "50.0%" "$OUT" "古い成果物の値を出さない"
 check_has "https://github.example/o/r/actions/runs/402" "$OUT" "ファイルが無いときも実行へのリンクを添える"
-check_has "\`ddddddd\`" "$OUT" "ファイルが無いときも backend のコミットを添える"
-check_has "backend Go 版: 取得できず(成果物にカバレッジのファイルが無い)" "$(go_header "$OUT")" "Go 版に理由を併記する"
-check_not_has "run download 551" "$(cat "$FAKE/calls.log")" "Go 版の古い成果物を探さない"
-check_has "https://github.example/o/r/actions/runs/552" "$(go_header "$OUT")" "ファイルが無いときも Go 版の実行へのリンクを添える"
-check_has "| statements | 取得できず | " "$(go_row "$OUT")" "Go 版の値の欄は取得できず"
+check_has "backend: 取得できず(成果物にカバレッジのファイルが無い)" "$(go_header "$OUT")" "backend に理由を併記する"
+check_not_has "run download 551" "$(cat "$FAKE/calls.log")" "backend の古い成果物を探さない"
+check_has "https://github.example/o/r/actions/runs/552" "$(go_header "$OUT")" "ファイルが無いときも backend の実行へのリンクを添える"
+check_has "| statements | 取得できず | " "$(go_row "$OUT")" "backend の値の欄は取得できず"
 
 # =====================================================================
 echo "== 値の一部を読めないとき =="
 new_case partial
-mkdir -p "$FAKE/api/frontend-test-results" "$FAKE/api/backend-check-results"
+mkdir -p "$FAKE/api/frontend-test-results"
 page "$(artifact_json 601 2026-09-20T00:00:00Z main false "$SHA_A")" \
     >"$FAKE/api/frontend-test-results/page1.json"
 # pct が数でない種別(0件のときの "Unknown")
 put_frontend 601 "$(summary_json 90 '"Unknown"' 90 90)"
-page "$(artifact_json 602 2026-09-20T00:00:00Z main false "$SHA_B")" \
-    >"$FAKE/api/backend-check-results/page1.json"
-# レポート全体の BRANCH が無く、LINE は分母が0
-put_backend 602 "$(jacoco_xml 10 90 '' '' 0 0)"
 run_script
 check_rc 0 "$RC" "一部を読めなくても終了コード 0"
 check_has "| branches | 取得できず | " "$(row "$OUT" branches)" "pct が数でない種別は取得できず"
 check_has "| statements | 90.0% | " "$(row "$OUT" statements)" "他の種別は出す"
-check_has "| BRANCH | 取得できず | " "$(row "$OUT" BRANCH)" "レポート全体の counter が無い種別は取得できず(パッケージの値を使わない)"
-check_has "| LINE | 取得できず | " "$(row "$OUT" LINE)" "分母が0の種別は取得できず"
-check_has "| INSTRUCTION | 90.0% | " "$(row "$OUT" INSTRUCTION)" "INSTRUCTION は出す"
 
 new_case badjson
 mkdir -p "$FAKE/api/frontend-test-results"
@@ -582,8 +492,7 @@ new_case apifail
 run_script
 check_rc 0 "$RC" "一覧を取れなくても終了コード 0"
 check_has "frontend: 取得できず(成果物の一覧を取得できない)" "$OUT" "一覧の失敗を併記する"
-check_has "backend: 取得できず(成果物の一覧を取得できない)" "$OUT" "backend も一覧の失敗を併記する"
-check_eq "backend Go 版: 取得できず(成果物の一覧を取得できない)" "$(go_header "$OUT")" "Go 版も一覧の失敗を併記する"
+check_eq "backend: 取得できず(成果物の一覧を取得できない)" "$(go_header "$OUT")" "backend も一覧の失敗を併記する"
 
 new_case dlfail
 mkdir -p "$FAKE/api/frontend-test-results"
@@ -596,9 +505,9 @@ check_has "frontend: 取得できず(成果物をダウンロードできない)
 check_has "https://github.example/o/r/actions/runs/801" "$OUT" "取得の失敗でも実行へのリンクを添える"
 
 # =====================================================================
-echo "== Go 版の coverage.out から文の割合を出す =="
+echo "== backend の coverage.out から文の割合を出す =="
 # 使い方: go_case <名前> <coverage.out の内容>
-# Go 版の成果物だけを置いた場合を作る(設定のファイルを変えるときは、run_script の前に変える)
+# backend の成果物だけを置いた場合を作る(設定のファイルを変えるときは、run_script の前に変える)
 go_case() {
     new_case "$1"
     mkdir -p "$FAKE/api/backend-go-coverage"
@@ -609,7 +518,7 @@ go_case() {
 
 go_case go_all "$(go_profile 'internal/a/a.go:1.1,2.2 3 1' 'internal/a/a.go:3.1,4.2 2 5')"
 run_script
-check_rc 0 "$RC" "Go 版を読めたら終了コード 0"
+check_rc 0 "$RC" "backend を読めたら終了コード 0"
 check_eq "| statements | 100.0% |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" "すべて動いたら 100.0%"
 
 go_case go_round_up "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 15 0')"
@@ -660,7 +569,7 @@ check_eq "| statements | 50.0% |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" ".testco
 # 取得できずの場合
 go_case go_badmode "$(go_profile 'mode: unknown' 'internal/a/a.go:1.1,2.2 1 1')"
 run_script
-check_rc 0 "$RC" "Go 版の計り方の行が違っても終了コード 0"
+check_rc 0 "$RC" "backend の計り方の行が違っても終了コード 0"
 check_has "| statements | 取得できず | " "$(go_row "$OUT")" "計り方の行が違うと取得できず"
 check_not_has "取得できず(" "$(go_header "$OUT")" "成果物は取れたので見出しに理由は書かない"
 

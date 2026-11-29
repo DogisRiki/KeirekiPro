@@ -4,30 +4,21 @@
 # 目的は2つある。
 #
 # 1. dependency-review.yaml が比較する基準(base)側のスナップショットを用意する。
-#    これが無いとGradleの全依存が「新規」扱いになり、レビューが成立しない
-# 2. backendのDependabotアラートを有効にする。GitHubの依存グラフはGradleの
-#    静的解析に対応しておらず、送信しない限りMaven/Gradleのパッケージは
-#    1件も登録されない(アラートも出ない)
+#    PR の側と同じく、本番の実行ファイル(backend/cmd/keirekipro/main.go)が使う部品の
+#    一覧を送り、PR と main で同じ単位を比べられるようにする
+# 2. backendのDependabotアラートを、本番の実行ファイルが使う部品にも出す。
+#    GitHub は go.mod を自分で読み、go.mod に書いた部品を依存グラフに載せる。
+#    スナップショットは、それに加えて、実行ファイルが実際に使う部品を載せる
 #
 # paths フィルタは付けない。依存グラフはコミット単位で記録されるため、
 # backend以外の変更でmainが進んだときにスナップショットが欠けると、
 # その時点をbaseにするPRの比較対象が失われる。
 #
-# 生成と送信はジョブを分ける。依存解決が空でもアクションは exit 0 で終わるため、
-# 送信前に中身を確認する。空のスナップショットがbaseになると、以降のPRの
-# 脆弱性検査が「追加0件」で素通りし、backendのDependabotアラートも出なくなる。
+# 確かめと送信はジョブを分け、dependency-review.yaml の generate / submit と同じ形にする。
+# generate は、取ってきた部品が go.sum の検査の値と合うことを確かめる。
+# go-dependency-submission は go list で一覧を作るだけで、リポジトリのコードを動かさない。
 #
-# 分割が「ジョブ単位」なのはアクションの制約による。generate-and-upload は
-# 生成したJSONに処理済みマーカー(.processed)を付けるため、同一ジョブ内で
-# download-and-submit を続けると、ダウンロード後の検索がマーカー付きの
-# ファイルを除外して「送信対象0件」のまま緑で終わる(何も送信されない)。
-# 別ジョブなら作業ディレクトリが新しく、マーカーが存在しないため送信される。
-# dependency-review.yaml の generate / submit と同じ、アクションが想定する構成。
-#
-# mainのコードは承認済みなので、権限分離そのものが目的ではない
-# (dependency-review.yaml とは分割の理由が異なる)。
-#
-# 参照: https://github.com/gradle/actions/blob/main/docs/dependency-submission.md
+# 参照: https://github.com/actions/go-dependency-submission
 # =====================================================================
 name: Dependency Graph
 
@@ -50,43 +41,21 @@ jobs:
     steps:
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Java
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
-          distribution: 'temurin'
-          java-version: '21'
+          persist-credentials: false
 
-      - name: Generate dependency graph
-        uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        # 依存グラフに scope を付ける。この configuration(Spring Boot が作る、本番の jar に
-        # 入る部品の組)で解決された部品を runtime にし、ほかを development にする。
-        # 警告に scope が載り、dependency-cooldown が本番で動く部品の警告を見分けられる。
-        # dependency-review.yaml の generate ジョブと同じ値にし、PR と main で付け方をそろえる。
-        # 値は configuration の名前に当てる正規表現。
-        # 参照: https://github.com/gradle/github-dependency-graph-gradle-plugin
-        env:
-          DEPENDENCY_GRAPH_RUNTIME_INCLUDE_CONFIGURATIONS: productionRuntimeClasspath
+      # Go の版は backend/go.mod に書いた版を使う。ci.yaml の backend-go のジョブと同じにする
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          build-root-directory: backend
-          dependency-graph: generate-and-upload
-          # 出力先を明示する。既定値に依存すると、次の検査が探す場所とずれたときに
-          # 「ファイルが無い」ことに気づけない
-          dependency-graph-report-dir: ${{ github.workspace }}/dependency-graph-reports
-          # Spring Bootの版管理プラグイン(io.spring.dependency-management)がビルドの内部で作る
-          # 一時的な読み込み(detachedConfiguration<番号>)を記録から外す。この読み込みには
-          # build.gradle で上書きした管理版が反映されず、実際には使われない古い版が記録されて
-          # Dependabotの誤検知になる(#358)。照合は名前全体への一致(Kotlin の Regex.matches)。
-          # 参照: https://github.com/gradle/actions/blob/main/docs/dependency-submission.md
-          dependency-graph-exclude-configurations: 'detachedConfiguration[0-9]+'
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
-      - name: Test dependency snapshot check
-        run: bash .github/scripts/tests/test-check-dependency-snapshot.sh
-
-      # 依存解決が空でもこのアクションは exit 0 で終わる。空のまま送信されると
-      # base側のスナップショットが欠け、以降のPRの検査が成立しなくなる
-      - name: Check dependency snapshot
-        run: bash .github/scripts/check-dependency-snapshot.sh "${{ github.workspace }}/dependency-graph-reports"
+      - name: Verify Go modules
+        working-directory: backend
+        run: |
+          go mod download
+          go mod verify
 
   submit:
     name: dependency-graph-main
@@ -94,10 +63,22 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: read
     steps:
-      # checkout しない。アーティファクトを取得してAPIへ送るだけにする
-      - name: Submit dependency graph
-        uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          dependency-graph: download-and-submit
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      # go-build-target に本番の実行ファイルの main を渡し、go.mod の tool に書いた
+      # 開発の道具の部品を一覧に入れない。dependency-review.yaml の submit と同じ値にする
+      - name: Submit dependency graph
+        uses: actions/go-dependency-submission@f35d5c9af13ce9cc32f7930b171e315e878f6921 # v2.0.3
+        with:
+          go-mod-path: backend/go.mod
+          go-build-target: backend/cmd/keirekipro/main.go
