@@ -387,7 +387,7 @@ jobs:
 
       - name: Set up Go
         id: rebuild_tools_go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: target/backend/go.mod
           cache: false
@@ -420,7 +420,7 @@ jobs:
       - name: Set up Go for changed backend
         id: area_tools_go
         if: steps.apply.outputs.outcome == '' && contains(steps.apply.outputs.areas, 'backend_go')
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: target/backend/go.mod
           cache: false
@@ -465,7 +465,7 @@ jobs:
       - name: Initialize CodeQL
         id: codeql_init
         if: steps.check.outputs.outcome == 'ok' && inputs.kind == 'codeql'
-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         # この実行が保存したキャッシュをほかのワークフローの実行に読ませないため、診断のデータベースのキャッシュと
         # TRAP のキャッシュを読み書きしない。入力 dependency-caching は、渡さなければキャッシュを使わない
         env:
@@ -489,7 +489,7 @@ jobs:
       - name: Perform CodeQL analysis
         id: codeql_analyze
         if: steps.check.outputs.outcome == 'ok' && inputs.kind == 'codeql'
-        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         env:
           CODEQL_OVERLAY_DATABASE_MODE: none
         with:
