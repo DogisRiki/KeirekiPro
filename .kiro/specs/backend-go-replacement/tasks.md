@@ -592,7 +592,6 @@
   - 完了の確かめ方: `/verify-terraform` が成功し、`git diff origin/main -- terraform/` の差分が design.md の「本番の設定の値の変わり方」の表の段階6の列と一致し、PR の本文に plan で変わるはずのリソースと値がある
   - 受入基準とテストの対応: 要件6の受入基準2(本番の設定から Java 版の分を消し、所有者が反映する)は、`git diff origin/main -- terraform/` の差分と、`plan_only` で動かした `terraform-apply.yaml` の plan の差分で確かめる
   - _要件: 6.2_
-  - _保留: PR 6-1 が main に入ったあと、所有者が `/kiro-impl backend-go-replacement` を打った会話で、Claude が大タスク11を行う_
 
 - [ ] 12. Go 版の /actuator/health を消す(PR 6-3)
 - [ ] 12.1 /actuator/health を呼ぶ設定が無いことを確かめてから消し、PR を出す
