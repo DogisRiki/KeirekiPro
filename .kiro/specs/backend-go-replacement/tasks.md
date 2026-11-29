@@ -521,7 +521,7 @@
   - 受入基準とテストの対応: 要件6の受入基準1(所有者が消してよいと答えるまで Java 版を消さない)は、テストでなく、所有者への問いと答えで確かめる
   - _要件: 6.1_
 
-- [ ] 10.2 マイグレーションとフォントを新しい場所に写し、Go 版の起動を Apply にする
+- [x] 10.2 マイグレーションとフォントを新しい場所に写し、Go 版の起動を Apply にする
 
   Claude は、マイグレーションのファイルを `backend/db/migrations/` に、フォントを `backend/assets/fonts/` に写し、`migrations.go` と `sqlc.yaml` と `docker/backend-go/Dockerfile.prod` が読む場所を直し、Go 版の起動を `Apply` にする。写す元の `backend/src/main/resources/` のファイルは、タスク10.3で Java 版のコードと一緒に消す。
   - 完了の確かめ方: `run-check.sh backend-go go test ./internal/platform/migrate/... ./cmd/keirekipro/...` と `docker build -f docker/backend-go/Dockerfile.prod backend` が成功する
@@ -843,6 +843,7 @@
 
 - 本番の切り替えで分かったこと(大タスク9): CI の `docker-smoke` は本番のイメージを組み立てるだけで動かさないので、Go 版の本番イメージに認証局の証明書の束が無いことは本番の起動で初めて分かった(#951 で直し、PR の検査で見つける仕組みは #953)。Production Release は、frontend の組み立ての結果を、全部のワークフローの直近100件の成功した実行からしか探さないので、frontend を2日ほど変えていないと止まる(#952)。#952 が直るまでは、Claude が成果物 frontend-dist のある main の CI Workflow の実行の番号を所有者に渡し、所有者が出荷の画面の一番上の欄に入れる(runbook.md の操作3と操作6)
 - Java 版を消してよいかを尋ねた時期(タスク10.1): Claude は、切り替えの出荷(2026-11-26 15:56)から3日の 2026-11-29 に尋ね、所有者が「消してよい」と答えた。design.md の「段階6の作業」は7日たってから尋ねるとしているが、7日はログインの状態が期限切れになるのを待つための日数であり、所有者はログインが切れてもよいと決めたので、7日を待たずに尋ねた。Claude は、この食い違いを PR 6-1 の本文に書く
+- マイグレーションの古い場所を指す箇所(タスク10.2で分かったこと): タスク10.2で、Claude は、マイグレーションを `backend/db/migrations/` に写し、`migrations.go` と `sqlc.yaml` と `Dockerfile.prod` に加えて、`sqlc.yaml` と同じファイルを読む `backend/Makefile` の `SQLC_SCHEMA` と、フォントを写す開発環境の `docker/backend-go/Dockerfile` も直した。古い場所 `backend/src/main/resources/db/migration` を指す箇所は、ほかに `.github/CODEOWNERS`、`guardrails.yaml` のマイグレーションの承認の判定、`claude-auto-fix-verify.sh`、`ci.yaml` の見分け `backend_go`、`check-verify-before-stop.sh` とそのテスト、`verify-all` と `verify-backend` のスキル、`.kiro/steering/structure.md`、`doc/インフラ設計/AWS設計/RDS設計.md` に残る。`.github/` の3つのファイルはタスク10.5の置き場の完成版で、`check-verify-before-stop.sh` はタスク10.5で、2つのスキルはタスク10.4で、Claude は新しい場所に替える。`CODEOWNERS` と `guardrails.yaml` を替えないと、マイグレーションを変える PR が所有者の承認を待たずに main に入るためである。2つの文書は大タスク13で書き換える
 
 ## 完了条件(全タスク共通)
 

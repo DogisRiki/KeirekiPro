@@ -24,8 +24,8 @@ RUN go mod download
 COPY migrations.go mailtemplates.go ./
 COPY cmd cmd
 COPY internal internal
-# 表の形の履歴を確かめるために、Java 版のマイグレーションのファイルをプログラムに埋め込む
-COPY src/main/resources/db/migration src/main/resources/db/migration
+# 起動のときに表の形を変えるために、マイグレーションのファイルをプログラムに埋め込む
+COPY db/migrations db/migrations
 # メールのひな形をプログラムに埋め込む
 COPY assets/mail assets/mail
 
@@ -51,12 +51,12 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates curl fontconfig && \
     rm -rf /var/lib/apt/lists/*
 
-# fonts-noto-cjk は入れず、Java 版が使う4つのフォントのファイルだけを置く。
-# 同じフォントのファイルを使うと、Java 版と同じ字形で PDF を作れる。
-COPY src/main/resources/fonts/NotoSansJP-Regular.ttf \
-     src/main/resources/fonts/NotoSansJP-Bold.ttf \
-     src/main/resources/fonts/NotoSerifJP-Regular.ttf \
-     src/main/resources/fonts/NotoSerifJP-Bold.ttf \
+# fonts-noto-cjk は入れず、assets/fonts/ の4つのフォントのファイルだけを置く。
+# Java 版と同じフォントのファイルを使うので、Java 版と同じ字形で PDF を作れる。
+COPY assets/fonts/NotoSansJP-Regular.ttf \
+     assets/fonts/NotoSansJP-Bold.ttf \
+     assets/fonts/NotoSerifJP-Regular.ttf \
+     assets/fonts/NotoSerifJP-Bold.ttf \
      /usr/share/fonts/keirekipro/
 COPY assets/fonts.conf /etc/fonts/local.conf
 RUN fc-cache -f

@@ -13,7 +13,7 @@ OAPI_OUT_DIR := internal/httpapi/gen
 # sqlc は、問い合わせのファイルが1つも無いと失敗するため、問い合わせのファイルがあるときだけ動かす
 SQLC_CONFIG := sqlc.yaml
 SQLC_QUERIES := $(wildcard db/queries/*.sql)
-SQLC_SCHEMA := $(wildcard src/main/resources/db/migration/*.sql)
+SQLC_SCHEMA := $(wildcard db/migrations/*.sql)
 SQLC_OUT_DIR := internal/platform/database/sqlcgen
 
 # 道具の設定のファイル。道具が、承認の対象のファイルと別の名前の設定のファイルを読まないように、名前で指定する

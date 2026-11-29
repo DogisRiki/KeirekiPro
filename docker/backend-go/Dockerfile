@@ -23,10 +23,10 @@ RUN apt-get update \
         poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 
-COPY backend/src/main/resources/fonts/NotoSansJP-Regular.ttf \
-     backend/src/main/resources/fonts/NotoSansJP-Bold.ttf \
-     backend/src/main/resources/fonts/NotoSerifJP-Regular.ttf \
-     backend/src/main/resources/fonts/NotoSerifJP-Bold.ttf \
+COPY backend/assets/fonts/NotoSansJP-Regular.ttf \
+     backend/assets/fonts/NotoSansJP-Bold.ttf \
+     backend/assets/fonts/NotoSerifJP-Regular.ttf \
+     backend/assets/fonts/NotoSerifJP-Bold.ttf \
      /usr/share/fonts/keirekipro/
 RUN fc-cache -f
 

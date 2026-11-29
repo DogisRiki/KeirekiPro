@@ -122,13 +122,13 @@ func run(ctx context.Context, d deps) int {
 	if err != nil {
 		return fail(logger, "startup_failed", "マイグレーションのファイルを読めません", err)
 	}
-	// Java 版を削除するまでは、表の形は Java 版の Flyway が変える。Go 版は履歴を確かめるだけにする
-	result, err := migrate.Run(ctx, pool, files, migrate.ValidateOnly)
+	// 表の形の履歴を確かめ、まだ当てていないマイグレーションを、履歴の続きとして版の順に当てる
+	result, err := migrate.Run(ctx, pool, files, migrate.Apply)
 	if err != nil {
 		return fail(logger, "startup_failed", "表の形の履歴を確かめられません", err)
 	}
-	logger.Info("migration_validated",
-		slog.Int("validated", len(result.Validated)), slog.Any("pending", result.Pending))
+	logger.Info("migration_applied",
+		slog.Int("validated", len(result.Validated)), slog.Int("applied", len(result.Applied)))
 
 	store := d.newRedis(cfg.Redis)
 	defer func() {

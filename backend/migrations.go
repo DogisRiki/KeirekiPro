@@ -8,10 +8,9 @@ import (
 )
 
 // migrationDir は、マイグレーションのファイルを置くフォルダである。
-// 段階6でマイグレーションのファイルを db/migrations/ に移すときは、ここと埋め込みの指定を直す。
-const migrationDir = "src/main/resources/db/migration"
+const migrationDir = "db/migrations"
 
-//go:embed src/main/resources/db/migration/*.sql
+//go:embed db/migrations/*.sql
 var migrationFiles embed.FS
 
 // Migrations は、埋め込んだマイグレーションのファイルを、フォルダの最上位に置いた形で返す。
