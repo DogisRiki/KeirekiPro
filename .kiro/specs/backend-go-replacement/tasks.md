@@ -641,7 +641,7 @@
   - 受入基準とテストの対応: 要件16の受入基準1と3(使っていないものを、所有者が消してよいとしたものに限って消す)は、`docker compose config` の成功と、消したものが所有者の消してよいとした一覧にあることで確かめる
   - _要件: 16.1, 16.3_
 
-- [ ] 14.2 frontend の使っていない部品を消す (並行可)
+- [x] 14.2 frontend の使っていない部品を消す (並行可)
 
   Claude は、frontend の `package.json` と `pnpm-lock.yaml` から `@react-router/node` と `@react-router/dev` を消す。
   - 完了の確かめ方: frontend のテストが成功する
