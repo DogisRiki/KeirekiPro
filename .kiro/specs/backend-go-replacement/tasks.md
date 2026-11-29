@@ -513,7 +513,7 @@
   - 受入基準とテストの対応: 要件7の受入基準4(まとまりごとの進み具合を1か所で見られる)は、テストでなく、progress.md の本文で確かめる
   - _要件: 7.4_
 
-- [ ] 10. Java 版のコードと、Java 版と Go 版を比べる検査を消し、開発環境の名前を戻す(PR 6-1)
+- [x] 10. Java 版のコードと、Java 版と Go 版を比べる検査を消し、開発環境の名前を戻す(PR 6-1)
 - [x] 10.1 Java 版を消してよいかを所有者に尋ねる
 
   Claude は、切り替えの出荷から7日以上たったら、要件6の受入基準1で決めた尋ね方のとおりに、Java 版を消してよいかを所有者に尋ね、Go 版で見つかった不具合を Issue の一覧で示す。所有者が「まだ」と答えたら、Claude は大タスク10を進めない。
@@ -870,6 +870,7 @@
 - そのほか、タスク10.7で決めたこと: `backend-vuln-fix.sh` の Maven の確かめの関数は、種類 `maven` の扱いと合わせて大タスク13で消す。`claude-auto-fix-dispatch.sh` の Java 版の成果物の対応は消した。`record-mutation-metrics.sh` は、台帳に「## 記録(Java 版の削除後)」の5列の表を新しく作って書く。`collect-coverage.sh` は frontend と backend(Go 版)だけを出し、成果物の名前 `backend-go-coverage` は変えていない。CodeQL の `java-kotlin` は大タスク13まで残す
 - タスク10.8の置き場のファイルと消すファイル(タスク10.8で作ったもの): `.github/` の置き場に `workflows/release.yaml` と `workflows/backend-deploy.yaml` を足し、タスク10.5と10.6の `workflows/guardrails.yaml` から `test-backend-deploy-impl.sh` を流す手順を消した。タスク10.9で、所有者が `.github/scripts/backend-deploy-impl.sh` と `.github/scripts/tests/test-backend-deploy-impl.sh` を `git rm` する
 - 出荷のイメージのタグ(タスク10.8で決めたこと): `backend-deploy.yaml` は、`backend/` を文脈にして `docker/backend/Dockerfile.prod` を組み立て、イメージのタグを、Go 版に切り替えた出荷と同じ `go-<コミットの SHA>` の形のままにする。ECR のリポジトリは同じタグを書き換えない設定(`terraform/main.tf` の `image_tag_mutability = "IMMUTABLE"`)で、形を変える理由が無いためである。版を決める手順だけが使っていたタスク定義の読み出しは、手順ごと消した。新しいタスク定義を作る手順は、今のタスク定義を自分で読む
+- escape-hatch の Gradle の節(機能全体の検証で直したこと): `check-escape-hatches.sh` の第1節は、差分に関係なく `backend/build.gradle` を読んでいたので、タスク10.3で Gradle を消すと、どの PR でも「品質ゲート配線の改変」を出して落ちた。design.md の「6-1 で Gradle を消すと失敗する必須の検査」の一覧に載っていなかった。第1節と、テストの偽の `build.gradle` と第1節の場合を消した。テストの準備が偽の Gradle のファイルを作っていたので、テストはこの失敗を見つけられなかった
 
 ## 完了条件(全タスク共通)
 
