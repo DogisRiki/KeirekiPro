@@ -648,7 +648,7 @@
   - 受入基準とテストの対応: 要件16の受入基準1と3(使っていないものを、所有者が消してよいとしたものに限って消す)は、部品を消したあとの frontend の型の検査とテストの成功で確かめる
   - _要件: 16.1, 16.3_
 
-- [ ] 14.3 ui.sh の dind と、使わない3つのスキルを消す (並行可)
+- [x] 14.3 ui.sh の dind と、使わない3つのスキルを消す (並行可)
 
   Claude は、`.claude/scripts/parallel/ui.sh` の `KP_UI_SERVICES` から `dind` を消し、`tests/test-ui.sh` を合わせる。Claude は、スキル `kiro-discovery` と `kiro-validate-design` と `kiro-spec-batch` を消し、ルートの `CLAUDE.md` と、スキル `kiro-spec-design` と `kiro-spec-init` の `SKILL.md` の、この3つを名指す行を、消したことに合わせて直す。
   - 完了の確かめ方: `bash .claude/scripts/parallel/tests/test-ui.sh` が成功し、`git grep -n -E 'kiro-discovery|kiro-validate-design|kiro-spec-batch' -- ':!.kiro/specs/'` が何も返さない

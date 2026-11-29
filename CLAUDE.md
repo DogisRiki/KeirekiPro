@@ -103,7 +103,6 @@ AIがIssueの本文とその時点のコードを調べ、4つの観点で判断
 - 起票: `gh issue create` を実行する前に `.claude/skills/file-issue/SKILL.md` を読み、その決まりに従う(`/request` を通らない起票も同じ。監査の通知と振り返りはそれぞれの様式に従う)。
   Issueは本文だけにし、所有者が決めたことだけを書く。調べた事実・原因の調査結果・方式の案はIssueに書き残さない(方式は design で考え、事実は仕様づくりや実装のときに調べ直す)。
   spec-reviewer と codex-review は本文だけを判定の基準にする。Issueのコメントは要望として読まない。
-  `/kiro-discovery` は使わない
 - 着手: Issueへの着手は、所有者が `/start #N` を打って始める。所有者が「#N をやって」のように言葉で着手を頼んだときも、AIは `/start` に従う。
   会話が worktree で開かれていないときは、AIは所有者に尋ねずに EnterWorktree で worktree に移ってから着手する(手順は `.claude/skills/start/SKILL.md` の「Step 1.4」)。
   所有者に尋ねる問いがあれば、AIは答えをIssueの本文の「決めた方式」に書き足してから実装する。AIは、着手のときに、まとめたほうがよいほかのIssueを探し、あれば所有者に提案する(進め方ごとの手順の全文は `.claude/skills/start/SKILL.md` の「Step 5.5」「Step 6」「Step 7」)
@@ -116,7 +115,6 @@ AIがIssueの本文とその時点のコードを調べ、4つの観点で判断
     所有者がモデルを伝えたときと、spec の途中で選び直したときに、実装セッションは、その spec の spec.json の `review_model` に `fable` か `opus` を書き、書いた値を所有者に1行で示す。
     spec.json がまだ無いときは、`/kiro-spec-init` が spec.json を作った直後に書く。所有者が選んでいない spec では `review_model` を書かない
   - 既存コードとの整合確認: `/kiro-validate-gap {feature}`(任意)。これはレビューではなく design 前の事前調査(research.md の作成)である
-  - `/kiro-validate-design` は使わない(`/spec-review` が置き換えた)。cc-sdd のスキルの出力で案内されても起動しない
 - Phase 2(実装): `/kiro-impl {feature}`(タスクごとに実装+確認役の独立レビュー+最終検証)
   - 再検証のみ: `/kiro-validate-impl {feature}`
 - 実装完了後の出荷は `/ship-it`(PR本文に `Spec: .kiro/specs/{feature}` と `Refs: #<Issue番号>` を記載)
@@ -124,7 +122,7 @@ AIがIssueの本文とその時点のコードを調べ、4つの観点で判断
 
 ### ルール
 
-- 3段階承認: Requirements → Design → Tasks の各段階で人間の承認を得る。`-y` による自動承認は使用しない(/kiro-spec-batch 等による同等の自動承認も同様)。承認を記録するときは spec.json に承認者名と日時(`approved_by` / `approved_at`)を残す
+- 3段階承認: Requirements → Design → Tasks の各段階で人間の承認を得る。`-y` による自動承認と、ほかのスキルによる同じ自動承認は使用しない。承認を記録するときは spec.json に承認者名と日時(`approved_by` / `approved_at`)を残す
 - **次の段階へ進む前に、前の段階の記録の未解決を一覧で提示し、人間の了承を得る。** 未解決があっても機械的には止めない(判断は人間)
 - **承認済みの段階の本文を再生成または修正する前に、その段階と後続の段階の承認を取り消す**(`approved: false` にし `approved_by` / `approved_at` を削除)。
   cc-sdd は既存の `approved_by` を上書きしないため、取り消さないと再生成した本文が承認済みのまま扱われる。
