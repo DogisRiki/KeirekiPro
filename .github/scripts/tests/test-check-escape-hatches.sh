@@ -49,8 +49,6 @@ seed() {
     git config core.quotepath true
 
     mkdir -p backend/gradle "frontend/src/some dir" "$JAVA_TEST_DIR" .github/workflows doc
-    echo "apply from: 'gradle/quality.gradle'" >backend/build.gradle
-    echo "// quality gate" >backend/gradle/quality.gradle
 
     {
         echo 'it("works", () => {'
@@ -184,11 +182,6 @@ justify() { PR_BODY_VAL="Test-Change-Justification: 仕様変更のため"; }
 
 touch_gate_file() { echo "# changed" >>.github/workflows/dummy.yaml; }
 approve() { OWNER_VAL="true"; }
-
-add_second_apply() { echo "apply from: 'gradle/extra.gradle'" >>backend/build.gradle; }
-drop_quality_apply() { echo "// nothing" >backend/build.gradle; }
-add_apply_elsewhere() { echo "apply from: 'other.gradle'" >backend/gradle/quality.gradle; }
-add_violation_rules() { echo "violationRules { }" >>backend/build.gradle; }
 
 rename_only() { git mv frontend/src/plain.test.ts frontend/src/renamed.test.ts; }
 rename_hatched() { git mv frontend/src/hatched.ts frontend/src/moved.ts; }
@@ -331,26 +324,6 @@ seed
 touch_gate_file
 approve
 run_check 0 "所有者承認済みならゲート設定の変更を通す"
-
-echo "--- 1. 品質ゲート配線 ---"
-seed
-add_second_apply
-run_check 1 "build.gradle の apply from が2本になったら落とす"
-check_summary "品質ゲート配線の改変" "配線の改変が報告される"
-
-seed
-drop_quality_apply
-run_check 1 "quality.gradle の読み込みが消えたら落とす"
-
-seed
-add_apply_elsewhere
-run_check 1 "build.gradle 以外での apply from を落とす"
-check_summary "build.gradle以外でのapply from" "別ファイルの apply from が報告される"
-
-seed
-add_violation_rules
-run_check 1 "build.gradle への violationRules 記述を落とす"
-check_summary "カバレッジ閾値の上書き" "閾値の上書きが報告される"
 
 echo "--- 監視対象パスの絞り込み ---"
 seed

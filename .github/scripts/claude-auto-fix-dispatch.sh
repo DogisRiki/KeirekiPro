@@ -27,8 +27,7 @@
 #   GH_TOKEN             gh が使うトークン(GITHUB_TOKEN。必須)
 #   TRIGGER_WORKFLOW     きっかけのワークフローの名前(trigger で必須)。次の4つのどれかである
 #                          Frontend Transitive Vulnerability Fix  vuln-fix の組(成果物 vuln-fix-unresolved)
-#                          Backend Vulnerability Fix              vuln-fix の組(成果物 vuln-fix-unresolved-java と
-#                                                                 vuln-fix-unresolved-go)
+#                          Backend Vulnerability Fix              vuln-fix の組(成果物 vuln-fix-unresolved-go)
 #                          Audit Weekly                           main に開いたままの CodeQL の警告と、止まった
 #                                                                 Dependabot の PR
 #                          Scheduled Container Image Vulnerability Scan
@@ -338,7 +337,6 @@ read_vuln_run() {
     for art in "$@"; do
         case "$art" in
         vuln-fix-unresolved) kinds='["npm"]' ;;
-        vuln-fix-unresolved-java) kinds='["maven"]' ;;
         *) kinds='["go-stdlib","go-module"]' ;;
         esac
         dir="$TMP/art-${id}-${art}"
@@ -459,7 +457,7 @@ latest_vuln_run() {
 latest_vuln() {
     [ ! -f "$TMP/latest-vuln-keyed.jsonl" ] || return 0
     latest_vuln_run "$FW_NAME" frontend-vuln-fix.yaml "$TMP/latest-fw.jsonl" vuln-fix-unresolved
-    latest_vuln_run "$BW_NAME" backend-vuln-fix.yaml "$TMP/latest-bw.jsonl" vuln-fix-unresolved-java vuln-fix-unresolved-go
+    latest_vuln_run "$BW_NAME" backend-vuln-fix.yaml "$TMP/latest-bw.jsonl" vuln-fix-unresolved-go
     cat "$TMP/latest-fw.jsonl" "$TMP/latest-bw.jsonl" >"$TMP/latest-vuln.jsonl"
     key_vuln_groups "$TMP/latest-vuln.jsonl" "$TMP/latest-vuln-keyed.jsonl"
 }
@@ -780,7 +778,7 @@ case "$MODE" in
 trigger)
     case "$TRIGGER_WORKFLOW" in
     "Frontend Transitive Vulnerability Fix") collect_vuln_trigger frontend-vuln-fix.yaml vuln-fix-unresolved ;;
-    "Backend Vulnerability Fix") collect_vuln_trigger backend-vuln-fix.yaml vuln-fix-unresolved-java vuln-fix-unresolved-go ;;
+    "Backend Vulnerability Fix") collect_vuln_trigger backend-vuln-fix.yaml vuln-fix-unresolved-go ;;
     "Audit Weekly")
         if own_trigger_run "$TRIGGER_RUN_ID" "$TRIGGER_WORKFLOW" audit-weekly.yaml; then
             collect_codeql trigger yes

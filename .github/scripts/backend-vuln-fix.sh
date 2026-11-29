@@ -1,39 +1,19 @@
 #!/usr/bin/env bash
-# Dependabot が PR を作らない backend の部品の警告の、部品と修正版の組ごとに、libs.versions.toml の vuln-fix- の行に版を書く PR を作る。
-# [libraries] の部品とプラグイン(Dependabot が上げる)、Dependabot の PR かブランチがある組、main が脆弱でない組は作らない。
-# 行を書いても脆弱な版が残れば失敗で終える。修正版が公開から72時間未満なら、本番で動く部品の high か critical だけ作る。
-# go_run は、Go 版の部品と標準ライブラリの脆弱性のうち、make vuln(govulncheck)が呼ばれる箇所を見つけたものを直す PR を作る。
+# backend の Go の部品と標準ライブラリの脆弱性のうち、make vuln(govulncheck)が呼ばれる箇所を見つけたものを直す PR を作る(go_run)。
 # 部品は go get と go mod tidy で直し、標準ライブラリは go.mod の toolchain と golang のイメージの版を1つの PR で上げる。
-# run と go_run は、Claude の変更のブランチ(lib-claude-auto-fix.sh の target_names の名前)が origin にある組でも作らない。
+# Dependabot の PR か同じ名前のブランチがある組と、Claude の変更のブランチ(lib-claude-auto-fix.sh の target_names の名前)が
+# origin にある組では作らない。
 # PR を作れなかった組は、環境変数 VULN_FIX_UNRESOLVED のファイルに、1行に1つの JSON {kind, group, reason} で書く
-# (claude-auto-fix の dispatch が成果物で読む)。run と go_run は、始めにファイルを空にする。
-# 書くのは、run の4か所と go_run の4か所。run が main の依存を解決できずに止まるときは、計画したすべての組を書く。
-# go_run が組を読む前に止まる2か所は、組が無いので書かない。
-# 使い方: backend-vuln-fix.sh run(GH_TOKEN と GITHUB_REPOSITORY が要る)か go_run(GH_TOKEN が要る)。
-# tree vulncheck go_bump digest は claude-auto-fix の確認のスクリプトが呼ぶ。ほかはテストが呼ぶ
+# (claude-auto-fix の dispatch が成果物で読む)。go_run は、始めにファイルを空にする。
+# 書くのは go_run の4か所。組を読む前に止まる2か所は、組が無いので書かない。
+# 使い方: backend-vuln-fix.sh go_run(GH_TOKEN が要る)。
+# tree vulncheck go_bump digest は claude-auto-fix の確認のスクリプトが呼ぶ。ほかはテストが呼ぶ。
+# tree resolved vulnerable in_range は、Gradle の依存の木を読む。claude-auto-fix の種類 maven の確かめ
+# (claude-auto-fix-verify.sh の confirm_maven)だけが使うので、種類 maven を消すときに一緒に消す
 set -euo pipefail
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib-claude-auto-fix.sh"
 BACKEND=backend
-CATALOG=$BACKEND/gradle/libs.versions.toml
-plan() {
-    local skip # 版の一覧の [libraries] の部品のうち、vuln-fix- の行でないもの
-    skip=$(awk '/^\[/ { lib = ($0 == "[libraries]") }
-        lib && !/^vuln-fix-/ && match($0, /module = "[^"]+"/) { print substr($0, RSTART + 10, RLENGTH - 11) }' "$2" |
-        jq -Rsc 'split("\n") | map(select(. != ""))')
-    jq --argjson skip "$skip" '[ .[] | if type == "array" then .[] else . end
-          | select(.state == "open" and .dependency.package.ecosystem == "maven"
-              and ((.dependency.manifest_path // "") | startswith("backend/"))
-              and (.dependency.package.name | endswith(".gradle.plugin") or IN($skip[]) | not)
-              and .security_vulnerability.first_patched_version.identifier != null) ]
-        | group_by([.dependency.package.name, .security_vulnerability.first_patched_version.identifier])
-        | map({ name: .[0].dependency.package.name,
-                version: .[0].security_vulnerability.first_patched_version.identifier,
-                ranges: (map(.security_vulnerability.vulnerable_version_range) | unique),
-                urgent: any(.[]; .dependency.scope == "runtime"
-                    and ((.security_advisory.severity // "") | ascii_downcase | IN("high", "critical"))),
-                alerts: map({ html_url, severity: .security_advisory.severity, scope: .dependency.scope }) })' "$1"
-}
 # 警告の範囲(">= 11.0.0, < 11.0.28" の形)に版 $1 が入るか。版の大小は sort -V で比べる
 in_range() {
     local cond op bound r conds
@@ -67,41 +47,11 @@ vulnerable() {
     done < <(resolved "$1" | awk -v n="$2" '$1 == n { print $2 }')
     return "$found"
 }
-# 公開からの経過で、進める(go)・待たずに進める(urgent)・待つ(wait)を決める。$1 は Last-Modified の文字列
-decide() {
-    local t
-    t=$(awk '{ m = index("JanFebMarAprMayJunJulAugSepOctNovDec", $3)
-               if (m) printf "%s-%02d-%02d %s\n", $4, (m + 2) / 3, $2, $5 }' <<<"$1")
-    if [ $(( ($2 - $(date -u -d "$t" +%s)) / 60 )) -ge 4320 ]; then echo go
-    elif [ "$3" = true ]; then echo urgent
-    else echo wait; fi
-}
 slug() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | sed -E 's/-+/-/g; s/^-//; s/-$//'; }
-# 版の一覧に部品 $2 の版 $3 を書く。行があれば版を置き換え、無ければ2つの印の行の下に足す。
-# 名前の区切りは数字で始められない(Gradle の決まり)ので、数字の前の - を除く
-pin() {
-    local id tmp; tmp=$(mktemp); id="vuln-fix-$(slug "$2" | sed -E 's/-([0-9])/\1/g')"
-    awk -v id="$id" -v m="$2" -v v="$3" '
-        NR == FNR { if (index($0, id " = ") == 1) has = 1; next }
-        index($0, id " = \"") == 1 { print id " = \"" v "\""; next }
-        { print }
-        /^# backend-vuln-fix\.yaml は、この下に vuln-fix- の行を足す$/ && !has && ++n == 1 { print id " = \"" v "\"" }
-        /^# backend-vuln-fix\.yaml は、この下に vuln-fix- の行を足す$/ && !has && n == 2 {
-            print id " = { module = \"" m "\", version.ref = \"" id "\" }" }' "$1" "$1" >"$tmp" && cat "$tmp" >"$1"
-}
 # 依存の木を書き出す。ビルドには GH_TOKEN を渡さない。解決に失敗した部品があれば 0 以外
 tree() {
     (cd "$BACKEND" && env -u GH_TOKEN ./gradlew -q --console=plain dependencies buildEnvironment </dev/null) >"$1" &&
         ! grep -q ' FAILED' "$1"
-}
-# shellcheck disable=SC2016 # 本文の ` は Markdown の印であり、シェルの展開ではない
-pr_body() {
-    printf '## 概要\nDependabot が PR を作らない backend の部品 `%s` を、警告が消える `%s` 以上に上げる。\n' "$2" "$3"
-    printf 'この PR は、定期実行のワークフロー backend-vuln-fix が `%s` の vuln-fix- の行を書いて作った。\n' "$CATALOG"
-    [ "$4" != urgent ] || printf '修正版は公開から72時間経っていない。本番で動く部品の high か critical の警告なので、待たずに作った(dependency-cooldown が所有者の承認を求める)。\n'
-    printf '\n## 消える警告\n'
-    jq -r '.alerts[] | "- \(.html_url)(深刻度 \(.severity)、\(.scope // "scope 不明"))"' <<<"$1"
-    printf '\nRefs: N/A\n'
 }
 # PR を作れなかった組 $2(種類 $1)を、VULN_FIX_UNRESOLVED のファイルに理由 $3 と1行の JSON で足す。
 # 環境変数が無ければ書かない
@@ -118,60 +68,9 @@ claude_exists() {
     git ls-remote --exit-code --heads origin "$b" >/dev/null || return 1
     echo "::notice::Claude の変更のブランチ ${b} があるので作りません。"
 }
-run() {
-    local alerts groups base after open group name ver branch path lm how title rc failed=0
-    [ -z "${VULN_FIX_UNRESOLVED:-}" ] || : >"$VULN_FIX_UNRESOLVED"
-    alerts=$(mktemp); base=$(mktemp); after=$(mktemp)
-    gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/dependabot/alerts?state=open&ecosystem=maven&per_page=100" >"$alerts"
-    groups=$(plan "$alerts" "$CATALOG" | jq -c '.[]')
-    if [ -z "$groups" ]; then echo "PR を作る警告はありません。"; return 0; fi
-    open=$(gh pr list --author app/dependabot --state open --limit 200 --json title --jq '.[].title')
-    if ! tree "$base"; then
-        echo "::error::main の依存を解決できませんでした。"
-        while IFS= read -r group; do unresolved maven "$group" "main の依存を解決できなかった"; done <<<"$groups"
-        return 1
-    fi
-    gh auth setup-git
-    git config user.name "keirekipro-vuln-fix-bot" && git config user.email "vuln-fix-bot@users.noreply.github.com"
-    while IFS= read -r group <&3; do
-        name=$(jq -r .name <<<"$group"); ver=$(jq -r .version <<<"$group")
-        branch="chore/backend-vuln-fix-$(slug "${name}-${ver}")"; title="chore: backend の ${name} を ${ver} 以上に上げる"
-        git switch -q -f --detach origin/main
-        rc=0; claude_exists maven "$group" || rc=$?
-        if [ "$rc" -eq 0 ]; then continue; fi
-        if [ "$rc" -eq 2 ]; then echo "::error::${name} ${ver}: Claude の変更のブランチの名前を作れませんでした。"; failed=1; continue; fi
-        if grep -qF " ${name} " <<<"$open" || git ls-remote --exit-code --heads origin "$branch" >/dev/null ||
-            ! vulnerable "$base" "$name" "" "$group" >/dev/null; then
-            echo "::notice::${name} ${ver}: Dependabot の PR かブランチ ${branch} があるか、main に脆弱な版が無いので作りません。"; continue; fi
-        path="$(tr '.' '/' <<<"${name%%:*}")/${name##*:}/${ver}/${name##*:}-${ver}.pom"
-        lm=$(curl -fsSI -L --max-time 20 "https://repo1.maven.org/maven2/${path}" | tr -d '\r' | sed -n 's/^[Ll]ast-[Mm]odified:[[:space:]]*//p' | tail -n 1) || lm=""
-        if [ -z "$lm" ]; then echo "::error::${name} ${ver} の公開日時を読めませんでした。"
-            unresolved maven "$group" "公開日時を読めなかった"; failed=1; continue; fi
-        how=$(decide "$lm" "$(date +%s)" "$(jq -r .urgent <<<"$group")")
-        if [ "$how" = wait ]; then echo "::notice::${name} ${ver} は公開から72時間経ってから作ります。"; continue; fi
-        pin "$CATALOG" "$name" "$ver"
-        if ! tree "$after" || vulnerable "$after" "$name" "" "$group" >/dev/null || git diff --quiet; then
-            echo "::error::${name} を ${ver} 以上に上げられませんでした。手で直してください。"
-            unresolved maven "$group" "警告が消える版に上げられなかった"; failed=1; continue; fi
-        git switch -q -c "$branch" && git add "$CATALOG"
-        git commit -q -m "$title" -m "Changes:
-- backend の部品 ${name} を、脆弱性の警告が消える ${ver} 以上に上げる
-Reason:
-- Dependabot が PR を作らない部品の警告を消すため(backend-vuln-fix が自動で作った)
-BREAKING CHANGE: N/A
-Related: N/A
-Refs: N/A"
-        git push -q -u origin "$branch" </dev/null ||
-            { unresolved maven "$group" "ブランチを push できなかった"; failed=1; continue; }
-        gh pr create --base main --head "$branch" --title "$title" \
-            --body "$(pr_body "$group" "$name" "$ver" "$how")" </dev/null ||
-            { unresolved maven "$group" "PR を作れなかった"; failed=1; }
-    done 3<<<"$groups"
-    return "$failed"
-}
 # --- Go の仕事(go_run)----------------------------------------------------
-# golang のイメージの版を上げる Dockerfile。PR 6-1 で docker/backend/ の Dockerfile だけにする(design.md)
-GO_DOCKERFILES="docker/backend-go/Dockerfile docker/backend-go/Dockerfile.prod backend/compat/fakeaws/Dockerfile backend/compat/fakeoidc/Dockerfile"
+# golang のイメージの版を上げる Dockerfile(開発環境と本番の backend のイメージ)
+GO_DOCKERFILES="docker/backend/Dockerfile docker/backend/Dockerfile.prod"
 # govulncheck の JSON(整形した JSON の並び)から、呼ばれる箇所のある脆弱性(trace[0] に function のある finding)を、
 # 標準ライブラリと部品ごとにまとめ、直した版のうちいちばん新しい版を選ぶ。直した版の無い脆弱性は nofix に出す
 go_plan() {
@@ -264,7 +163,7 @@ go_run() {
             git switch -q -f --detach origin/main
             if go_bump "$ver"; then
                 go_ship '.stdlib == null' "$branch" "$title" \
-                    "go.mod の toolchain と4つの Dockerfile の golang のイメージを Go ${ver} に上げ、標準ライブラリの脆弱性を消す" "$group" ||
+                    "go.mod の toolchain と2つの Dockerfile の golang のイメージを Go ${ver} に上げ、標準ライブラリの脆弱性を消す" "$group" ||
                     { unresolved go-stdlib "$group" "Go を上げた変更を PR にできなかった"; failed=1; }
             else echo "::error::Go を ${ver} に上げられませんでした。手で直してください。"
                 unresolved go-stdlib "$group" "Go の版を上げられなかった"; failed=1; fi
@@ -290,6 +189,6 @@ go_run() {
     return "$failed"
 }
 case "${1:-}" in
-    run | go_run | plan | resolved | vulnerable | decide | pin | go_plan | tree | vulncheck | go_bump | digest) "$@" ;;
-    *) echo "使い方: backend-vuln-fix.sh run | go_run | plan | resolved | vulnerable | decide | pin | go_plan | tree | vulncheck | go_bump | digest" >&2; exit 2 ;;
+    go_run | resolved | vulnerable | go_plan | tree | vulncheck | go_bump | digest) "$@" ;;
+    *) echo "使い方: backend-vuln-fix.sh go_run | resolved | vulnerable | go_plan | tree | vulncheck | go_bump | digest" >&2; exit 2 ;;
 esac

@@ -1,66 +1,76 @@
-# -----------------------------------------------------------------------------
-# ビルドステージ
-# -----------------------------------------------------------------------------
-FROM eclipse-temurin:21-jdk@sha256:0a3f329821dcadf54b2a3033a15e2e9f007069a9db43d7f51897e6b80e726b07 AS builder
-
-WORKDIR /app
-
-# キャッシュ効率化のため、先にGradleラッパーとビルド設定ファイルをコピー
-COPY gradlew .
-COPY gradle gradle
-COPY build.gradle settings.gradle ./
-
-# Gradleラッパーに実行権限を付与
-RUN chmod +x ./gradlew
-
-# 依存関係をダウンロード
-RUN ./gradlew dependencies --no-daemon || true
-
-# ソースコードをコピー
-COPY src src
-
-# アプリケーションをビルド（テストはCI/CDで実行済みのためスキップ）
-RUN ./gradlew bootJar --no-daemon -x test
+# Go 版の backend の本番のイメージ。
+#
+# 組み立ての文脈は ./backend である。
+#   docker build -f docker/backend/Dockerfile.prod --build-arg VERSION=<コミットの SHA> backend
+# 1つ目の工程で Go のプログラムを組み立て、2つ目の工程で、PDF を作る Chromium の入った土台に、
+# プログラムと、Java 版と同じ Noto の4つのフォントを置く。
 
 # -----------------------------------------------------------------------------
-# 実行ステージ
+# 組み立ての工程
 # -----------------------------------------------------------------------------
-FROM eclipse-temurin:21-jre@sha256:18bb4a91a3dea3f03ee31d3755af34dfb40f904fc77ab56cdc2f092e32fff9c2
+FROM golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d AS builder
 
-WORKDIR /app
+# TARGETARCH は、Docker が組み立て先の CPU の種類(amd64 か arm64)を入れる
+ARG TARGETARCH
+# VERSION は、ログの service.version に書く版である。出荷のワークフローがコミットの SHA を渡す
+ARG VERSION=dev
 
-# OSパッケージを最新にし、ヘルスチェック用にcurlをインストール
-# ベースイメージの作り直しは、OSの配布元が修正版を出してから遅れる。
-# その間も修正版を取り込むため、ビルドのたびに upgrade する(#453)。
+WORKDIR /src
+
+# 依存を先に取り込み、コードだけが変わったときは、この層を組み立て直さない
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY migrations.go mailtemplates.go ./
+COPY cmd cmd
+COPY internal internal
+# 起動のときに表の形を変えるために、マイグレーションのファイルをプログラムに埋め込む
+COPY db/migrations db/migrations
+# メールのひな形をプログラムに埋め込む
+COPY assets/mail assets/mail
+
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath \
+        -ldflags="-s -w -X main.version=${VERSION}" \
+        -o /out/keirekipro ./cmd/keirekipro
+
+# -----------------------------------------------------------------------------
+# 実行の工程
+# -----------------------------------------------------------------------------
+# headless-shell は、Debian trixie-slim の上に、PDF を作る Chromium を入れたイメージである。
+# Chromium は /headless-shell にあり、PATH に入っているので、chromedp の既定の探し方で見つかる。
+FROM chromedp/headless-shell:157.0.8103.27@sha256:7bee201478b2f6266aae01243740ee85c16281e32f42d3aed9fdf04f4eace7a1
+
+# OS のパッケージを最新にし、生きているかの確認に使う curl と、フォントを探す fontconfig と、
+# 認証局の証明書の束 ca-certificates を入れる。
+# 土台のイメージの作り直しは、OS の配布元が修正版を出してから遅れるので、
+# その間も修正版を取り込むために、組み立てのたびに upgrade する(Java 版と同じ。#453)。
+# 土台のイメージには証明書の束が無く、--no-install-recommends では curl と一緒にも入らない。
+# 束が無いと、Go 版は Secrets Manager などの AWS の HTTPS の相手の証明書を確かめられず、起動に失敗する。
 RUN apt-get update && \
     apt-get upgrade -y --no-install-recommends && \
-    apt-get install -y --no-install-recommends curl && \
+    apt-get install -y --no-install-recommends ca-certificates curl fontconfig && \
     rm -rf /var/lib/apt/lists/*
 
-# ベースイメージ(Ubuntu 26.04)には、OSパッケージの外で /usr/bin/pebble(Go製)が入っている。
-# アプリは java で直接起動し pebble を使わないため、Go の脆弱性を持ち込まないよう消す(#554)。
-RUN rm -f /usr/bin/pebble
+# fonts-noto-cjk は入れず、assets/fonts/ の4つのフォントのファイルだけを置く。
+# Java 版と同じフォントのファイルを使うので、Java 版と同じ字形で PDF を作れる。
+COPY assets/fonts/NotoSansJP-Regular.ttf \
+     assets/fonts/NotoSansJP-Bold.ttf \
+     assets/fonts/NotoSerifJP-Regular.ttf \
+     assets/fonts/NotoSerifJP-Bold.ttf \
+     /usr/share/fonts/keirekipro/
+COPY assets/fonts.conf /etc/fonts/local.conf
+RUN fc-cache -f
 
-# セキュリティ: 非rootユーザーを作成
-RUN groupadd -r spring && useradd -r -g spring spring
+# root で動かさないように、uid 10001 の利用者でプログラムを動かす
+RUN groupadd --system --gid 10001 keirekipro && \
+    useradd --system --uid 10001 --gid keirekipro --create-home --home-dir /home/keirekipro \
+        --shell /usr/sbin/nologin keirekipro
 
-# ビルドステージからJARファイルをコピー
-COPY --from=builder /app/build/libs/*.jar app.jar
+COPY --from=builder /out/keirekipro /app/keirekipro
 
-# アプリケーションディレクトリの所有権を変更
-RUN chown -R spring:spring /app
+USER 10001:10001
+WORKDIR /app
 
-# 非rootユーザーに切り替え
-USER spring
-
-# VERSION は、ログの service.version に書く版である。出荷のワークフローがコミットの SHA を渡す。
-# application.yaml は環境変数 APP_VERSION を読むので、受け取った版を APP_VERSION に入れる。
-# 渡されないときは、application.yaml の既定と同じ unknown になる
-ARG VERSION=unknown
-ENV APP_VERSION=${VERSION}
-
-# アプリケーションポートを公開
 EXPOSE 8080
 
-# アプリケーション起動
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["/app/keirekipro"]

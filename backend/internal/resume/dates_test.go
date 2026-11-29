@@ -265,20 +265,3 @@ func TestDates(t *testing.T) {
 		}, screenDate, nil)
 	})
 }
-
-// dateDiffTable は、表の書き方のうち cb のある書き方と、その番号である。
-func dateDiffTable(tests []dateTest) map[string]string {
-	table := map[string]string{}
-	for _, tt := range tests {
-		if tt.cb != "" {
-			table[tt.input] = tt.cb
-		}
-	}
-	return table
-}
-
-// TestDates_DiffTableInChangedBehaviors は、年月と日付の表の番号が、変えた動きの一覧にあることを確かめる。
-func TestDates_DiffTableInChangedBehaviors(t *testing.T) {
-	t.Run("年月", func(t *testing.T) { checkDiffTableInChangedBehaviors(t, dateDiffTable(yearMonthTests)) })
-	t.Run("日付", func(t *testing.T) { checkDiffTableInChangedBehaviors(t, dateDiffTable(dateTests)) })
-}

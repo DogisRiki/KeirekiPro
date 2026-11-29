@@ -26,7 +26,7 @@
 #     差し替えたフォルダで実際に動かして確かめる
 #   cooldown-push ジョブ: base、final。出力 sha に一時のブランチのコミットの SHA を出す。final は、環境変数 GH_TOKEN で
 #     bot の PAT を受け取り、gh auth setup-git で git に資格情報を渡してから push する
-#   cooldown-judge ジョブ: submitted(cooldown-submit が通ったかを確かめる)、judge_npm、judge_go、judge_ci_tool、
+#   cooldown-judge ジョブ: judge_npm、judge_go、judge_ci_tool、
 #     judge_ci_signature、judge、delete_branch
 #     judge_npm judge_go judge_ci_tool は、スクリプトの終わり方を出力 rc に書く。judge は3つの rc と
 #     judge_ci_signature の outcome を環境変数で受け取る。このテストは、この4つの手順を、
@@ -54,7 +54,7 @@
 #     target_cooldown_judge target_cooldown_signature target_cooldown_signature_fail target_ref_branch target_cache
 #   振り分けのワークフロー: dispatch_on dispatch_permissions dispatch_secrets dispatch_conditions dispatch_steps
 #     dispatch_run_branch
-#   cooldown の4つのジョブがそろってから通る場合(タスク 6.3): target_order target_base target_job_results
+#   cooldown のジョブ(cooldown-push と cooldown-judge)がそろってから通る場合(タスク 6.3): target_order target_base target_job_results
 #     target_cooldown_push_if target_cooldown_graph target_cooldown_pnpm target_cooldown_judge
 #     target_cooldown_signature target_cooldown_signature_fail
 # =====================================================================
@@ -423,8 +423,8 @@ scan_run() {
     run_step verify-image scan_check "$sd" "inputs.key=CVE-2099-0001" "runner.temp=$sd/rt" "github.workspace=$sd" >/dev/null 2>&1
 }
 
-TARGET_JOBS='["prepare","edit","verify","verify-image","cooldown-push","cooldown-generate","cooldown-submit","cooldown-judge","ship","report","cleanup"]'
-RESULT_JOBS=(prepare edit verify verify-image cooldown-push cooldown-generate cooldown-submit cooldown-judge ship)
+TARGET_JOBS='["prepare","edit","verify","verify-image","cooldown-push","cooldown-judge","ship","report","cleanup"]'
+RESULT_JOBS=(prepare edit verify verify-image cooldown-push cooldown-judge ship)
 # 専用のブランチの実行だけで動くジョブの if が、括弧の外の && の項として持つ条件(正規化した形)
 RUN_REF="github.ref=='refs/heads/claude-auto-fix/run'"
 
@@ -514,22 +514,20 @@ if want target_secrets; then
             | select((.uses // "") | startswith("actions/checkout@"))] as $c
             | ($c | length) > 0 and all($c[]; (.with["persist-credentials"] | tostring) == "false")' "$TJ")"
     # cooldown-push も checkout の認証を残さず、push の手順で bot の PAT を使う
-    check "すべてのジョブの checkout が、cooldown-push と cooldown-generate と cooldown-judge を含めて、persist-credentials: false である" \
+    check "すべてのジョブの checkout が、cooldown-push と cooldown-judge を含めて、persist-credentials: false である" \
         "$(jq 'def co: .steps[]? | select((.uses // "") | startswith("actions/checkout@"));
-            ([.jobs."cooldown-push" | co] | length) > 0 and ([.jobs."cooldown-generate" | co] | length) > 0 and ([.jobs."cooldown-judge" | co] | length) > 1
+            ([.jobs."cooldown-push" | co] | length) > 0 and ([.jobs."cooldown-judge" | co] | length) > 1
             and all(.jobs[] | co; (.with["persist-credentials"] | tostring) == "false")' "$TJ")"
 fi
 
 if want target_order; then
-    check "ジョブは ref-check と、prepare から cleanup までの12である" \
+    check "ジョブは ref-check と、prepare から cleanup までの10である" \
         "$(jq --argjson j "$TARGET_JOBS" '(.jobs // {} | keys | sort) == ($j + ["ref-check"] | sort)' "$TJ")"
     check "edit は prepare のあと" "$(yes_if needs_has "$TJ" edit prepare)"
     check "verify は edit のあと" "$(yes_if needs_has "$TJ" verify prepare edit)"
     check "verify-image は verify のあと" "$(yes_if needs_has "$TJ" verify-image prepare verify)"
     check "cooldown-push は verify と verify-image のあと" "$(yes_if needs_has "$TJ" cooldown-push prepare verify verify-image)"
-    check "cooldown-generate は cooldown-push のあと" "$(yes_if needs_has "$TJ" cooldown-generate cooldown-push)"
-    check "cooldown-submit は cooldown-generate のあと" "$(yes_if needs_has "$TJ" cooldown-submit cooldown-push cooldown-generate)"
-    check "cooldown-judge は cooldown-submit のあと" "$(yes_if needs_has "$TJ" cooldown-judge prepare cooldown-push cooldown-submit)"
+    check "cooldown-judge は cooldown-push のあと" "$(yes_if needs_has "$TJ" cooldown-judge prepare cooldown-push)"
     check "ship は verify と verify-image と cooldown-judge のあと" \
         "$(yes_if needs_has "$TJ" ship prepare verify verify-image cooldown-judge)"
     check "report は prepare から ship までのすべてのあと" "$(yes_if needs_has "$TJ" report "${RESULT_JOBS[@]}")"
@@ -537,21 +535,17 @@ if want target_order; then
     i=$(job_if "$TJ" cooldown-push)
     check "cooldown-push は、verify が ok で cooldown が true で、verify-image が通ったか飛ばされたときだけ動く" \
         "$(if conj_has "$i" "!cancelled()" && conj_has "$i" "needs.verify.outputs.outcome=='ok'" && conj_has "$i" "needs.verify.outputs.cooldown=='true'" && conj_has_or "$i" "needs.verify-image.result=='success'" "needs.verify-image.result=='skipped'"; then echo true; else echo false; fi)"
-    check "cooldown-generate は cooldown-push が通ったときだけ動く" \
-        "$(yes_if conj_has "$(job_if "$TJ" cooldown-generate)" "needs.cooldown-push.result=='success'")"
-    check "cooldown-submit は cooldown-generate が通ったときだけ動く" \
-        "$(yes_if conj_has "$(job_if "$TJ" cooldown-submit)" "needs.cooldown-generate.result=='success'")"
     check "cooldown-judge は cooldown-push が通ったときに動く" \
         "$(yes_if conj_has "$(job_if "$TJ" cooldown-judge)" "needs.cooldown-push.result=='success'")"
     i=$(job_if "$TJ" ship)
     check "ship は、verify が ok で、verify-image が通ったか飛ばされ、cooldown が要らないか cooldown-judge が ship を出したときだけ動く" \
         "$(if conj_has "$i" "!cancelled()" && conj_has "$i" "needs.verify.outputs.outcome=='ok'" && conj_has_or "$i" "needs.verify-image.result=='success'" "needs.verify-image.result=='skipped'" && conj_has_or "$i" "needs.verify.outputs.cooldown!='true'" "needs.cooldown-judge.outputs.result=='ship'"; then echo true; else echo false; fi)"
     bad=""
-    for j in cooldown-push cooldown-generate cooldown-submit cooldown-judge; do job_if_ok "$(job_if "$TJ" "$j")" || bad="$bad $j"; done
-    check "cooldown の4つのジョブの if が always() と failure() を使わず、括弧の外に || が無く、cancelled() を !cancelled() の && の項としてだけ使う(外れ:${bad:- なし})" \
+    for j in cooldown-push cooldown-judge; do job_if_ok "$(job_if "$TJ" "$j")" || bad="$bad $j"; done
+    check "cooldown の2つのジョブの if が always() と failure() を使わず、括弧の外に || が無く、cancelled() を !cancelled() の && の項としてだけ使う(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
-    check "cooldown の4つのジョブの打ち切りは20分である" \
-        "$(jq '[.jobs | (."cooldown-push", ."cooldown-generate", ."cooldown-submit", ."cooldown-judge") | ."timeout-minutes" | tostring] == ["20","20","20","20"]' "$TJ")"
+    check "cooldown の2つのジョブの打ち切りは20分である" \
+        "$(jq '[.jobs | (."cooldown-push", ."cooldown-judge") | ."timeout-minutes" | tostring] == ["20","20"]' "$TJ")"
 fi
 
 if want target_skip_to_report; then
@@ -650,22 +644,22 @@ if want target_prepare_trivy; then
     check "prepare の prepare の手順が claude-auto-fix-prepare.sh を呼ぶ" "$(yes_if has "$(step_text "$TJ" prepare prepare)" "claude-auto-fix-prepare.sh")"
     td=$(step_env "$TJ" prepare prepare TRIVY_RESULTS_DIR)
     check "prepare の手順に TRIVY_RESULTS_DIR を渡す" "$([ -n "$td" ] && [ "$td" != null ] && echo true || echo false)"
-    check "種類が container のとき、ランナーが ubuntu-24.04-arm で、2つの本番の Dockerfile から linux/arm64 で組み立てる" \
-        "$(if [ "$(subst_expr "$(jq -r ".jobs.prepare.\"runs-on\" // \"\"" "$TJ")" inputs.kind=container)" = ubuntu-24.04-arm ] && arm_builds prepare docker/backend/Dockerfile.prod docker/backend-go/Dockerfile.prod && has "$pj" "verified-trivy"; then echo true; else echo false; fi)"
+    check "種類が container のとき、ランナーが ubuntu-24.04-arm で、本番の Dockerfile から linux/arm64 で組み立てる" \
+        "$(if [ "$(subst_expr "$(jq -r ".jobs.prepare.\"runs-on\" // \"\"" "$TJ")" inputs.kind=container)" = ubuntu-24.04-arm ] && arm_builds prepare docker/backend/Dockerfile.prod && has "$pj" "verified-trivy"; then echo true; else echo false; fi)"
     pv=$(jq -r '[.jobs.prepare.steps[]? | (.uses // "" | test("verified-trivy"))] | index(true) // -1' "$TJ")
     check "prepare で、verified-trivy の手順が、Trivy で調べる scan の手順より前にある" \
         "$([ "$pv" -ge 0 ] && [ "$pv" -lt "$(step_idx "$TJ" prepare scan)" ] && echo true || echo false)"
-    check "2つのイメージを、文脈 ./backend で組み立てる" \
-        "$(if [ "$(build_ctx prepare docker/backend/Dockerfile.prod)" = backend ] && [ "$(build_ctx prepare docker/backend-go/Dockerfile.prod)" = backend ]; then echo true; else echo false; fi)"
+    check "イメージを、文脈 ./backend で組み立てる" \
+        "$(if [ "$(build_ctx prepare docker/backend/Dockerfile.prod)" = backend ]; then echo true; else echo false; fi)"
     tdir=$(canon_path "$(jq -r '.jobs.prepare.steps[]? | select(.id == "prepare") | .env.TRIVY_RESULTS_DIR // ""' "$TJ")")
     touts=$(trivy_outputs prepare | while IFS= read -r p; do canon_path "$p"; echo; done | sort | tr '\n' ' ')
-    check "Trivy の結果を、TRIVY_RESULTS_DIR の最上位の trivy-java.json と trivy-go.json に書く(書く先: ${touts:-なし})" \
-        "$(if [ -n "$tdir" ] && [ "$touts" = "$tdir/trivy-go.json $tdir/trivy-java.json " ]; then echo true; else echo false; fi)"
-    check "docker/backend/Dockerfile.prod のイメージの結果を trivy-java.json に、docker/backend-go/Dockerfile.prod のイメージの結果を trivy-go.json に書く" \
-        "$(if [ -n "$tdir" ] && [ "$(trivy_out_of prepare docker/backend/Dockerfile.prod)" = "$tdir/trivy-java.json" ] && [ "$(trivy_out_of prepare docker/backend-go/Dockerfile.prod)" = "$tdir/trivy-go.json" ]; then echo true; else echo false; fi)"
+    check "Trivy の結果を、TRIVY_RESULTS_DIR の最上位の trivy.json に書く(書く先: ${touts:-なし})" \
+        "$(if [ -n "$tdir" ] && [ "$touts" = "$tdir/trivy.json " ]; then echo true; else echo false; fi)"
+    check "docker/backend/Dockerfile.prod のイメージの結果を trivy.json に書く" \
+        "$(if [ -n "$tdir" ] && [ "$(trivy_out_of prepare docker/backend/Dockerfile.prod)" = "$tdir/trivy.json" ]; then echo true; else echo false; fi)"
     check "成果物 trivy-results を保存の期間1日で、種類が container のときに上げる" \
         "$(if [ "$(step_with "$TJ" prepare upload_trivy name)" = trivy-results ] && [ "$(step_with "$TJ" prepare upload_trivy retention-days)" = 1 ] && has "$(step_if "$TJ" prepare upload_trivy)" "inputs.kind=='container'" && has "$(jq -r ".jobs.prepare.steps[]? | select(.id == \"upload_trivy\") | .uses // \"\"" "$TJ")" "actions/upload-artifact@"; then echo true; else echo false; fi)"
-    check "成果物のフォルダは TRIVY_RESULTS_DIR と同じで、2つのファイルが最上位にある" \
+    check "成果物のフォルダは TRIVY_RESULTS_DIR と同じで、結果のファイルが最上位にある" \
         "$([ -n "$td" ] && [ "$(step_with "$TJ" prepare upload_trivy path)" = "$td" ] && echo true || echo false)"
 fi
 
@@ -785,24 +779,22 @@ fi
 
 if want target_verify_image; then
     vi=$(job_text "$TJ" verify-image)
-    check "ランナーが ubuntu-24.04-arm で、2つの本番の Dockerfile から linux/arm64 で組み立て、Trivy で調べる" \
-        "$(if [ "$(jq -r ".jobs.\"verify-image\".\"runs-on\" // \"\"" "$TJ")" = "ubuntu-24.04-arm" ] && arm_builds verify-image target/docker/backend/Dockerfile.prod target/docker/backend-go/Dockerfile.prod && has "$vi" "verified-trivy"; then echo true; else echo false; fi)"
+    check "ランナーが ubuntu-24.04-arm で、本番の Dockerfile から linux/arm64 で組み立て、Trivy で調べる" \
+        "$(if [ "$(jq -r ".jobs.\"verify-image\".\"runs-on\" // \"\"" "$TJ")" = "ubuntu-24.04-arm" ] && arm_builds verify-image target/docker/backend/Dockerfile.prod && has "$vi" "verified-trivy"; then echo true; else echo false; fi)"
     check "final の手順が final.patch の SHA-256 を verify の出力と比べ、同じときだけ当てる(外れ:$(final_bad verify-image))" \
         "$([ -z "$(final_bad verify-image)" ] && echo true || echo false)"
-    check "2つのイメージを、final.patch を当てた target/ の Dockerfile から、文脈 target/backend で組み立てる" \
-        "$(if [ "$(build_ctx verify-image target/docker/backend/Dockerfile.prod)" = target/backend ] && [ "$(build_ctx verify-image target/docker/backend-go/Dockerfile.prod)" = target/backend ] && [ -z "$(build_ctx verify-image docker/backend/Dockerfile.prod)" ] && [ -z "$(build_ctx verify-image docker/backend-go/Dockerfile.prod)" ]; then echo true; else echo false; fi)"
+    check "イメージを、final.patch を当てた target/ の Dockerfile から、文脈 target/backend で組み立てる" \
+        "$(if [ "$(build_ctx verify-image target/docker/backend/Dockerfile.prod)" = target/backend ] && [ -z "$(build_ctx verify-image docker/backend/Dockerfile.prod)" ]; then echo true; else echo false; fi)"
     bi=$(jq -r '[.jobs."verify-image".steps[]? | (.run // "" | test("docker\\s+buildx\\s+build"))] | to_entries | map(select(.value) | .key) | map(tostring) | join(" ")' "$TJ")
     fi_=$(step_idx "$TJ" verify-image final)
     si=$(step_idx "$TJ" verify-image scan_check)
     check "イメージを組み立てる手順は final のあと、scan_check の前にある(番号: ${bi:-なし})" \
         "$(jq -n --arg b "$bi" --argjson f "$fi_" --argjson s "$si" '($b | split(" ") | map(select(. != "") | tonumber)) as $a | ($a | length) > 0 and $f >= 0 and ($a | all(. > $f and . < $s))')"
-    jtag=$(build_tag verify-image target/docker/backend/Dockerfile.prod)
-    gtag=$(build_tag verify-image target/docker/backend-go/Dockerfile.prod)
+    itag=$(build_tag verify-image target/docker/backend/Dockerfile.prod)
     tl=$(trivy_lines verify-image)
-    jout=$(awk -F'\t' -v t="$jtag" '$2 == t { print $1 }' <<<"$tl")
-    gout=$(awk -F'\t' -v t="$gtag" '$2 == t { print $1 }' <<<"$tl")
-    check "2つのイメージに別の名前を付け、それぞれを Trivy で1回だけ調べて、別のファイルに結果を書く(java: ${jtag:-なし} → ${jout:-なし}、go: ${gtag:-なし} → ${gout:-なし})" \
-        "$(if one_line "$jtag" && one_line "$gtag" && [ "$jtag" != "$gtag" ] && one_line "$jout" && one_line "$gout" && [ "$(canon_path "$jout")" != "$(canon_path "$gout")" ]; then echo true; else echo false; fi)"
+    iout=$(awk -F'\t' -v t="$itag" '$2 == t { print $1 }' <<<"$tl")
+    check "イメージを1つだけ組み立て、Trivy で1回だけ調べて、結果をファイルに書く(${itag:-なし} → ${iout:-なし})" \
+        "$(if one_line "$itag" && one_line "$iout" && [ "$(build_lines verify-image | wc -l)" -eq 1 ] && [ "$(printf '%s\n' "$tl" | grep -c .)" -eq 1 ]; then echo true; else echo false; fi)"
     ti=$(jq -r '[.jobs."verify-image".steps[]? | (.run // "" | test("(^|\n|[ \t;&|(])trivy[ \t]"))] | to_entries | map(select(.value) | .key) | map(tostring) | join(" ")' "$TJ")
     vt=$(jq -r '[.jobs."verify-image".steps[]? | (.uses // "" | test("verified-trivy"))] | index(true) // -1' "$TJ")
     check "Trivy で調べる手順は、verified-trivy とイメージを組み立てる手順のあと、scan_check までにある(番号: ${ti:-なし})" \
@@ -811,17 +803,16 @@ if want target_verify_image; then
     while IFS= read -r p; do
         [ -z "$p" ] || mkdir -p "$(dirname "$(scan_path "$sd" "$(canon_path "$p")")")"
     done < <(trivy_outputs verify-image)
-    ja=$(realpath -m "$(scan_path "$sd" "$(canon_path "$jout")")")
-    ga=$(realpath -m "$(scan_path "$sd" "$(canon_path "$gout")")")
+    ia=$(realpath -m "$(scan_path "$sd" "$(canon_path "$iout")")")
     scan_run "$sd" 0 - CVE-2099-0001
     e=$?
-    want=$(printf '%s\tarm64\t%s\treport\n' "$ja" "$sd/.github/container-scan-suppressions.json" "$ga" "$sd/.github/container-scan-suppressions.json" | sort)
-    check "scan_check の手順が、2つの Trivy の結果ごとに、check-container-scan.sh を arm64 と .github/container-scan-suppressions.json と report で呼ぶ" \
+    want=$(printf '%s\tarm64\t%s\treport\n' "$ia" "$sd/.github/container-scan-suppressions.json")
+    check "scan_check の手順が、Trivy の結果について、check-container-scan.sh を arm64 と .github/container-scan-suppressions.json と report で1回呼ぶ" \
         "$([ "$e" -eq 0 ] && [ "$(sort "$sd/stub_log")" = "$want" ] && echo true || echo false)"
     bad=""
     while read -r rc hit id exp name; do
         [ -n "$rc" ] || continue
-        case "$hit" in java) hit=$ja ;; go) hit=$ga ;; esac
+        case "$hit" in image) hit=$ia ;; esac
         scan_run "$sd" "$rc" "$hit" "$id"
         e=$?
         case "$exp:$e" in
@@ -830,13 +821,12 @@ if want target_verify_image; then
         esac
     done <<'EOF'
 1 - CVE-2099-0001 pass 止める脆弱性がほかにある
-0 java CVE-2099-00010 pass 似たIDだけがある
-0 java CVE-2099-0001 fail javaのイメージにある
-0 go CVE-2099-0001 fail goのイメージにある
-1 java CVE-2099-0001 fail 止める脆弱性として出る
+0 image CVE-2099-00010 pass 似たIDだけがある
+0 image CVE-2099-0001 fail イメージにある
+1 image CVE-2099-0001 fail 止める脆弱性として出る
 2 - CVE-2099-0001 fail 結果を読めない
 EOF
-    check "scan_check の手順が、入力 key と同じ ID の脆弱性が2つのイメージのどちらかに残るときと、結果を読めないときだけ失敗する(違った場合:${bad:- なし})" \
+    check "scan_check の手順が、入力 key と同じ ID の脆弱性がイメージに残るときと、結果を読めないときだけ失敗する(違った場合:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
 fi
 
@@ -956,45 +946,12 @@ if want target_cooldown_push_if; then
 fi
 
 if want target_cooldown_graph; then
-    for j in cooldown-generate cooldown-submit; do
-        mode=generate-and-upload
-        [ "$j" = cooldown-submit ] && mode=download-and-submit
-        env=$(jq -c --arg j "$j" "$JQ_NORM"' (.jobs[$j].env // {}) + (first(.jobs[$j].steps[]? | select(.uses // "" | startswith("gradle/actions/dependency-submission@"))) // {} | .env // {})
-            | map_values(norm)' "$TJ")
-        check "$j が dependency-submission を $mode で動かし、GITHUB_DEPENDENCY_GRAPH_SHA と GITHUB_DEPENDENCY_GRAPH_REF を渡す" \
-            "$(jq --arg j "$j" --arg m "$mode" --argjson e "$env" '
-                (first(.jobs[$j].steps[]? | select(.uses // "" | startswith("gradle/actions/dependency-submission@"))) // {} | .with["dependency-graph"]) == $m
-                and (($e.GITHUB_DEPENDENCY_GRAPH_SHA // "") | length) > 0
-                and (($e.GITHUB_DEPENDENCY_GRAPH_REF // "") | contains("refs/heads/"))' "$TJ")"
-        gm=(needs.cooldown-push.outputs.sha=SHA0 needs.cooldown-push.outputs.branch=BR0)
-        genv() { jq -r --arg j "$j" --arg k "$1" '((.jobs[$j].env // {}) + (first(.jobs[$j].steps[]? | select(.uses // "" | startswith("gradle/actions/dependency-submission@"))) // {} | .env // {}))[$k] // ""' "$TJ"; }
-        check "$j の GITHUB_DEPENDENCY_GRAPH_SHA は一時のブランチの SHA、GITHUB_DEPENDENCY_GRAPH_REF は refs/heads/<一時のブランチ> である" \
-            "$(if [ "$(subst_expr "$(genv GITHUB_DEPENDENCY_GRAPH_SHA)" "${gm[@]}")" = SHA0 ] && [ "$(subst_expr "$(genv GITHUB_DEPENDENCY_GRAPH_REF)" "${gm[@]}")" = refs/heads/BR0 ]; then echo true; else echo false; fi)"
-    done
-    cr=$(subst_expr "$(jq -r '[.jobs."cooldown-generate".steps[]? | select(.uses // "" | startswith("actions/checkout@")) | .with.ref // ""] | .[0] // ""' "$TJ")" "${gm[@]}")
-    check "cooldown-generate は一時のブランチを checkout する(ref: ${cr:-なし})" \
-        "$(case "$cr" in BR0 | refs/heads/BR0 | SHA0) echo true ;; *) echo false ;; esac)"
-    check "cooldown-generate の権限は contents: read だけで、本番の部品の組と除外の設定を渡す" \
-        "$(jq '.jobs."cooldown-generate".permissions == {"contents":"read"}
-            and ([.jobs."cooldown-generate" | (.env // {}), (.steps[]? | select(.uses // "" | startswith("gradle/actions/dependency-submission@")) | .env // {})]
-                 | add | .DEPENDENCY_GRAPH_RUNTIME_INCLUDE_CONFIGURATIONS) == "productionRuntimeClasspath"
-            and (first(.jobs."cooldown-generate".steps[]? | select(.uses // "" | startswith("gradle/actions/dependency-submission@"))) // {}
-                 | .with["dependency-graph-exclude-configurations"]) == "detachedConfiguration[0-9]+"' "$TJ")"
-    # dependency-review の generate ジョブと同じく、Java を入れてからスナップショットを作り、空のスナップショットを送らない
-    gi=$(jq -r '[.jobs."cooldown-generate".steps[]? | (.uses // "" | startswith("gradle/actions/dependency-submission@"))] | index(true) // -1' "$TJ")
-    ji=$(jq -r '[.jobs."cooldown-generate".steps[]? | (.uses // "" | startswith("actions/setup-java@"))] | index(true) // -1' "$TJ")
-    rd=$(jq -r "$JQ_NORM"' first(.jobs."cooldown-generate".steps[]? | select(.uses // "" | startswith("gradle/actions/dependency-submission@"))) // {} | .with["dependency-graph-report-dir"] | norm' "$TJ")
-    si=$(jq -r '[.jobs."cooldown-generate".steps[]? | (.run // "" | test("(^|[^-\\w])check-dependency-snapshot\\.sh"))] | index(true) // -1' "$TJ")
-    sr=$(jq -r --argjson i "$si" "$JQ_NORM"' if $i >= 0 then .jobs."cooldown-generate".steps[$i].run | norm else "" end' "$TJ")
-    check "cooldown-generate が、Java を入れてからスナップショットを作り、作ったあとに check-dependency-snapshot.sh に出力先のフォルダを渡して、空でないことを確かめる" \
-        "$(if [ "$ji" -ge 0 ] && [ "$gi" -gt "$ji" ] && [ "$si" -gt "$gi" ] && [ -n "$rd" ] && has "$sr" "$rd"; then echo true; else echo false; fi)"
-    # この実行が保存したキャッシュをほかのワークフローの実行に読ませないため、キャッシュを読み書きさせない
-    check "cooldown-generate の dependency-submission が cache-disabled: true でキャッシュを読み書きしない" \
-        "$(jq '(first(.jobs."cooldown-generate".steps[]? | select(.uses // "" | startswith("gradle/actions/dependency-submission@"))) // {}
-            | .with["cache-disabled"] | tostring) == "true"' "$TJ")"
-    check "cooldown-submit の権限は contents: write だけで、checkout しない" \
-        "$(jq '.jobs."cooldown-submit".permissions == {"contents":"write"}
-            and ([.jobs."cooldown-submit".steps[]? | select(.uses // "" | startswith("actions/checkout@"))] | length) == 0' "$TJ")"
+    # 一時のブランチの依存の一覧は送らない。cooldown-judge の判定は、npm の差を GitHub が pnpm-lock.yaml から読んだ
+    # 依存グラフで、Go の差を go.mod で読むので、送らなくても判定できる。Gradle の送信が残っていないことを確かめる
+    check "どのジョブにも、依存の一覧を送る手順(gradle/actions/dependency-submission と actions/go-dependency-submission)が無い" \
+        "$(jq '[.jobs // {} | .[] | .steps[]? | select((.uses // "") | test("^(gradle/actions/dependency-submission|actions/go-dependency-submission)@"))] | length == 0' "$TJ")"
+    check "cooldown-judge が待つのは prepare と cooldown-push だけである" \
+        "$(jq '.jobs."cooldown-judge".needs | sort == ["cooldown-push", "prepare"]' "$TJ")"
 fi
 
 if want target_cooldown_pnpm; then
@@ -1016,18 +973,6 @@ if want target_cooldown_judge; then
     ti=$(jq -r '[.jobs."cooldown-judge".steps[]? | .run // "" | (contains("test-check-dependency-cooldown.sh") and contains("test-lib-claude-auto-fix.sh"))] | index(true) // -1' "$TJ")
     check "判定の手順の前に、dependency-cooldown のテストと test-lib-claude-auto-fix.sh を流す" \
         "$([ "$ti" -ge 0 ] && [ "$ni" -gt "$ti" ] && echo true || echo false)"
-    # スナップショットを送れていないと maven の差を判定できないので、cooldown-submit ジョブが通っていなければ、
-    # 判定の手順は動かしたうえで、このジョブを失敗にする
-    si=$(step_idx "$TJ" cooldown-judge submitted)
-    sd=$(stub_tree submitted)
-    bad=""
-    for r in success failure skipped cancelled; do
-        run_step cooldown-judge submitted "$sd" "needs.cooldown-submit.result=$r" "runner.temp=$sd/rt" "github.workspace=$sd" >/dev/null 2>&1
-        e=$?
-        case "$r:$e" in success:0) ;; success:* | *:0 | *:98 | *:99) bad="$bad $r:$e" ;; esac
-    done
-    check "判定の手順の前に、cooldown-submit ジョブが通ったかを確かめ、通っていなければ失敗する(外れ:${bad:- なし})" \
-        "$([ "$si" -ge 0 ] && [ "$ni" -gt "$si" ] && [ -z "$bad" ] && echo true || echo false)"
     # 3つの判定の手順を、スクリプトを偽のスクリプトに差し替えたフォルダで動かす
     jd=$(judge_tree)
     jmap=("needs.prepare.outputs.main_sha=MAIN0" "needs.cooldown-push.outputs.sha=HEAD0" "github.token=TOKEN0"
@@ -1193,11 +1138,6 @@ if want target_cache; then
     cache_check "verify ジョブの golangci-lint-action に skip-cache: true が渡される" \
         '(st("verify"; "golangci/golangci-lint-action@") | length) > 0
             and all(st(""; "golangci/golangci-lint-action@")[]; (.with["skip-cache"] | tostring) == "true")'
-    for j in cooldown-generate cooldown-submit; do
-        cache_check "$j ジョブの dependency-submission に cache-disabled: true が渡される" \
-            "(st(\"$j\"; \"gradle/actions/dependency-submission@\") | length) > 0
-                and all(st(\"$j\"; \"gradle/actions/dependency-submission@\")[]; (.with[\"cache-disabled\"] | tostring) == \"true\")"
-    done
     cache_check "setup-java のすべての手順と pnpm/action-setup にキャッシュの入力が無い" \
         '(st(""; "actions/setup-java@") | length) > 0 and (st(""; "pnpm/action-setup@") | length) > 0
             and all((st(""; "actions/setup-java@") + st(""; "pnpm/action-setup@"))[]; .with // {} | keys | any(test("cache"; "i")) | not)'

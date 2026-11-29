@@ -90,17 +90,17 @@ Go 版は、Java 版を置き換えるまで、Java 版と同じ `backend/` に�
 
 ### 品質チェックのコマンド
 
-すべて作業フォルダの最上位から、`run-check.sh` の領域 `backend-go` で動かす。
+すべて作業フォルダの最上位から、`run-check.sh` の領域 `backend` で動かす。
 
 ```
-bash .claude/scripts/parallel/run-check.sh backend-go make fmt
-bash .claude/scripts/parallel/run-check.sh backend-go make check
+bash .claude/scripts/parallel/run-check.sh backend make fmt
+bash .claude/scripts/parallel/run-check.sh backend make check
 ```
 
 - `make check` は、書式の検査、生成したコードの食い違いの検査、静的な検査と依存の向きの検査、テスト(`-race`)、カバレッジの下限(`./internal/...` の文の93%)の検査、ビルドを順に動かす。Java 版の `./gradlew check` に当たる
-- 作業の途中は、変えたパッケージのテストだけを流す(例: `bash .claude/scripts/parallel/run-check.sh backend-go go test -race -count=1 ./internal/platform/pdf/...`)
+- 作業の途中は、変えたパッケージのテストだけを流す(例: `bash .claude/scripts/parallel/run-check.sh backend go test -race -count=1 ./internal/platform/pdf/...`)
 - `make vuln` は呼ばれる箇所のある脆弱性を調べる。`make mutation-diff BASE=<git の参照>` は変えた箇所の変異テストで、git の履歴が要るので CI で動く
-- 本番のイメージは、`docker build -f docker/backend-go/Dockerfile.prod backend` で組み立てる
+- 本番のイメージは、`docker build -f docker/backend/Dockerfile.prod backend` で組み立てる
 - 結合テストは testcontainers-go で Postgres と Redis を動かす。Docker は compose の `dind` を使う
 - テストを足したら、Java 版と同じく、対象のコードを壊して赤くなることを確かめてから戻す(`.kiro/steering/tech.md` の「テストの完全性」)
 - `t.Skip`・`//nolint`・検査の設定を緩める変更で、見かけの合格を作らない(escape-hatch の検査が見つける)

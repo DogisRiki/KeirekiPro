@@ -98,7 +98,6 @@ func TestBackup_OmittedFields(t *testing.T) {
 // TestBackup_ExportedAtFraction は、書き出した日時を、世界標準時の time.RFC3339Nano の形で書くことを確かめる。
 // 秒の小数は、0 なら書かず、0 でなければ末尾の 0 を除いて書く(要件3の受入基準1、変えた動きの一覧の CB-130)。
 func TestBackup_ExportedAtFraction(t *testing.T) {
-	checkDiffTableInChangedBehaviors(t, map[string]string{"書き出した日時の秒の小数の桁数": "CB-130"})
 	cases := []struct {
 		nanos int
 		want  string

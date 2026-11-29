@@ -298,7 +298,7 @@ run_test() { # <テスト名> <関数>
 # 画面にそのセッションの変更が出る(要件2.2)
 # =====================================================================
 t_start_args() {
-    local json be fe script s
+    local be fe script s
     slots 2
     # 枠1はほかの作業フォルダの品質チェックが使っているので、枠2を取る
     put_owner 1 "$MAIN" "$KM" check "$(now)" s-main
@@ -312,11 +312,12 @@ t_start_args() {
         || die "鍵の DB があるかを確かめていない: $(cat "$FAKE_DOCKER_LOG")"
     grep -qxF "$WT|compose -p keirekipro exec -T db psql -U postgres -c CREATE DATABASE kp_$KW" "$FAKE_DOCKER_LOG" \
         || die "鍵の DB を作っていない: $(cat "$FAKE_DOCKER_LOG")"
-    json='{"spring":{"datasource":{"url":"jdbc:postgresql://db:5432/kp_'"$KW"'"}},"frontend-base-url":"http://localhost:25175","cors":{"allowed-origins":"http://host.docker.internal:15175,http://localhost:25175"}}'
-    be="$WT|compose -p keirekipro -f compose.yaml run -d --no-deps --name kp-ui-2-backend -p 18082:8080 --label keirekipro.slot=2 --label keirekipro.folder=$KW --label keirekipro.kind=ui -v kp-gradle-home-2:/root/.gradle -v kp-gradle-project-$KW:/home/spring/app/.gradle -e SPRING_APPLICATION_JSON=$json backend ./gradlew bootRun --args=--spring.profiles.active=dev"
+    be="$WT|compose -p keirekipro -f compose.yaml run -d --no-deps --name kp-ui-2-backend -p 18082:8080 --label keirekipro.slot=2 --label keirekipro.folder=$KW --label keirekipro.kind=ui -e DB_NAME=kp_$KW -e KEIREKIPRO_FRONTEND_BASE_URL=http://localhost:25175 -e KEIREKIPRO_CORS_ALLOWED_ORIGINS=http://host.docker.internal:15175,http://localhost:25175 backend"
     grep -qxF "$be" "$FAKE_DOCKER_LOG" || die "backend の起動の形が違う: $(run_lines)"
-    grep -qxF -- "SPRING_APPLICATION_JSON=$json" "$FAKE_RUNS/backend.args" \
-        || die "SPRING_APPLICATION_JSON が1つの引数で渡っていない: $(cat "$FAKE_RUNS/backend.args")"
+    grep -qxF -- "KEIREKIPRO_CORS_ALLOWED_ORIGINS=http://host.docker.internal:15175,http://localhost:25175" "$FAKE_RUNS/backend.args" \
+        || die "CORS の許す送り元が1つの引数で渡っていない: $(cat "$FAKE_RUNS/backend.args")"
+    tail -n 1 "$FAKE_RUNS/backend.args" | grep -qxF backend \
+        || die "backend の起動にコマンドを付けている(compose.yaml の command を使っていない): $(cat "$FAKE_RUNS/backend.args")"
     fe="$WT|compose -p keirekipro -f compose.yaml run -d --no-deps --name kp-ui-2-frontend -p 15175:5173 --label keirekipro.slot=2 --label keirekipro.folder=$KW --label keirekipro.kind=ui -v kp-nm-$KW:/home/node/app/node_modules -v kp-pnpm-store-2:/pnpm-store -e KP_LOCK_HASH=$(lock_hash "$WT_DIR") -e VITE_API_URL=http://host.docker.internal:18082/api/ frontend sh -c "
     case "$(grep -F -- '--name kp-ui-2-frontend -p' "$FAKE_DOCKER_LOG")" in
         "$fe"*) ;;
@@ -327,7 +328,7 @@ t_start_args() {
         *"pnpm install --frozen-lockfile --store-dir /pnpm-store"*"mkdir -p node_modules/.vite; exec pnpm run dev") ;;
         *) die "frontend のコンテナの中で node_modules を確かめ、.vite を作ってから pnpm run dev を動かしていない: '$script'" ;;
     esac
-    grep -qF -- "-fsS http://localhost:18082/actuator/health" "$FAKE_CURL_LOG" || die "backend の健康を確かめていない: $(cat "$FAKE_CURL_LOG")"
+    grep -qF -- "-fsS http://localhost:18082/healthz" "$FAKE_CURL_LOG" || die "backend の健康を確かめていない: $(cat "$FAKE_CURL_LOG")"
     grep -qx 15175 "$FAKE_TCP_LOG" || die "frontend に TCP でつながるかを確かめていない: $(cat "$FAKE_TCP_LOG")"
     printf '%s\n' "$OUT" | grep -qxF '[parallel] 画面確認の URL: http://host.docker.internal:15175' || die "画面確認の URL が無い: $OUT"
     printf '%s\n' "$OUT" | grep -qF 'http://host.docker.internal:18082' || die "backend の URL が無い: $OUT"
@@ -463,7 +464,7 @@ t_health_limit() {
     export KP_UI_BACKEND_TRIES=3 KP_UI_BACKEND_INTERVAL_SECONDS=0
     ui "$WT_DIR" start
     [ "$RC" = 69 ] || die "期待 69 / 実際 $RC: $OUT"
-    n=$(grep -c 'actuator/health' "$FAKE_CURL_LOG")
+    n=$(grep -c '/healthz' "$FAKE_CURL_LOG")
     [ "$n" = 3 ] || die "健康の確かめの回数が上限どおりでない: $n"
     grep -qxF "$WT|logs --tail 50 kp-ui-1-backend" "$FAKE_DOCKER_LOG" || die "backend のログの末尾を出していない: $(cat "$FAKE_DOCKER_LOG")"
     grep -qxF "$WT|logs --tail 50 kp-ui-1-frontend" "$FAKE_DOCKER_LOG" || die "frontend のログの末尾を出していない"
@@ -610,7 +611,7 @@ t_usage() {
 }
 
 echo "--- 画面にそのセッションの変更が出る(要件2.2)"
-run_test "start で、枠 k のポートと鍵の DB と host.docker.internal の VITE_API_URL と、画面の URL を所有者が開く frontend にした SPRING_APPLICATION_JSON が docker に渡り、所有者が開く frontend は localhost の VITE_API_URL で起動する" t_start_args
+run_test "start で、枠 k のポートと鍵の DB と host.docker.internal の VITE_API_URL と、画面の URL を所有者が開く frontend にした設定の環境変数が docker に渡り、backend は compose の command のまま起動して /healthz で起動を確かめ、所有者が開く frontend は localhost の VITE_API_URL で起動する" t_start_args
 run_test "frontend の準備は run-check.sh の関数で、枠のラベルを付けた root のコンテナでストアのボリュームの持ち主を変える" t_store_volume_chown
 run_test "鍵の DB があれば作らない" t_db_exists
 run_test "止まっている共有のサービスだけを本体フォルダで起こし、起こせなければ終了コード69で枠を取らない" t_shared_services_up

@@ -636,22 +636,22 @@ if want expires_whitespace; then
 fi
 
 # ---------------------------------------------------------------------
-# backend-go のイメージの結果を読む(要件3の受入基準1)。
-# Go 版のイメージは、土台の Debian の部品(os-pkgs)と、プログラムに
+# backend のイメージの結果を読む(要件3の受入基準1)。
+# backend のイメージは、土台の Debian の部品(os-pkgs)と、プログラムに
 # 組み込まれた Go の標準ライブラリと部品(lang-pkgs の gobinary)の2つの
 # Results を持つ。ほかの場合には gobinary の Results が無いので、
 # gobinary の Results を読み飛ばす判定に変わっても、ほかの場合では気づけない。
 # ---------------------------------------------------------------------
-if want backend_go_image; then
+if want backend_image; then
     reset_outputs
     cat >"$SCAN" <<'JSON'
 {
   "SchemaVersion": 2,
-  "ArtifactName": "backend-go-image.tar",
+  "ArtifactName": "backend-image.tar",
   "Metadata": { "ImageConfig": { "architecture": "arm64", "os": "linux" } },
   "Results": [
     {
-      "Target": "keirekipro-backend-go:container-scan (debian 13.2)",
+      "Target": "keirekipro-backend:container-scan (debian 13.2)",
       "Class": "os-pkgs",
       "Type": "debian",
       "Vulnerabilities": [
@@ -670,8 +670,8 @@ if want backend_go_image; then
   ]
 }
 JSON
-    check 1 "Go 版のイメージで修正版のある HIGH は止める"
-    check_file "$DET" 'length == 3' "Go 版のイメージの2つの Results の検出を全部読む"
+    check 1 "backend のイメージで修正版のある HIGH は止める"
+    check_file "$DET" 'length == 3' "backend のイメージの2つの Results の検出を全部読む"
     check_file "$BLK" '[.[].id] | sort == ["CVE-2026-91001","CVE-2026-92001"]' \
         "土台の部品と標準ライブラリの両方を止める"
     check_file "$DET" 'any(.[]; .id == "CVE-2026-92001" and .pkgName == "stdlib" and .installedVersion == "v1.27.3" and .fixedVersion == "1.27.4")' \
@@ -681,7 +681,7 @@ JSON
     check_summary "| CVE-2026-91002 | CRITICAL | libexpat1 2.7.1-2 | なし | なし | 止めない |" \
         "修正版の無い土台の部品は止めない"
     check_output "::error::修正版のある CRITICAL / HIGH の脆弱性が 2 件あります。" \
-        "Go 版のイメージでも件数を出す"
+        "backend のイメージでも件数を出す"
 fi
 # ---------------------------------------------------------------------
 if [ "$RAN" -eq 0 ]; then

@@ -33,8 +33,8 @@
 #     sha256=<final.patch の SHA-256>
 #     cooldown=<true|false>
 #   領域は、final.patch が変えたパスから、ci.yaml の detect-changes ジョブと同じ見分け方
-#   (filters と、backend_go と backend_compat を決める手順)で決める。名前の順は
-#   frontend backend_java backend_go backend_compat dockerfile である。
+#   (filters と、backend_go を決める手順)で決める。名前の順は
+#   frontend backend_go dockerfile である。
 #   cooldown は、base.patch が変えたパスと final.patch が変えたパスを並べ、作業のフォルダの
 #   .github/ci-tool-versions.json とともに lib-claude-auto-fix.sh の cooldown_needed に渡して決める。
 #
@@ -46,9 +46,7 @@
 #   起点のコミットから最後の差分の木までに変わったパスから、apply と同じ見分け方で領域を決め直し、
 #   領域ごとに次の品質チェックを、GH_TOKEN と GITHUB_TOKEN を外して流す。e2e-smoke は流さない。
 #     frontend        作業のフォルダで frontend-vuln-fix.sh frontend_test
-#     backend_java    backend で chmod +x ./gradlew のあと ./gradlew check --configuration-cache
 #     backend_go      backend で make check と make mutation-diff BASE=origin/main
-#     backend_compat  KEIREKIPRO_REPO_ROOT に作業のフォルダの絶対パスを渡し、backend で make compat と make compat-cross
 #     dockerfile      変わって残っている Dockerfile ごとに、ci.yaml の docker-smoke と同じ文脈で docker build。
 #                     docker-smoke が docker/terraform/Dockerfile に渡すトークンの secret は渡さない
 #   1つでも 0 以外(シグナルでの打ち切りを含む)で終われば outcome=unfixed を書いて止まる。
@@ -97,16 +95,10 @@ CAF_VERIFY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
 . "$CAF_VERIFY_DIR/lib-claude-auto-fix.sh"
 
-# ci.yaml の detect-changes ジョブの filters のうち、5つの領域の形を同じ順に並べる
+# ci.yaml の detect-changes ジョブの filters のうち、3つの領域の形を同じ順に並べる
 # (そろっていることはテストが ci.yaml を読んで確かめる)。backend の見分けは領域ではないので入れない
 CAF_AREA_FILTERS=(
     "frontend frontend/**"
-    "backend_java backend/src/**"
-    "backend_java backend/*.gradle"
-    "backend_java backend/gradle/**"
-    "backend_java backend/config/**"
-    "backend_java backend/gradlew*"
-    "backend_java docker/backend/**"
     "backend_go backend/**/*.go"
     "backend_go backend/go.mod"
     "backend_go backend/go.sum"
@@ -117,11 +109,10 @@ CAF_AREA_FILTERS=(
     "backend_go backend/api/**"
     "backend_go backend/sqlc.yaml"
     "backend_go backend/db/queries/**"
+    "backend_go backend/db/migrations/**"
     "backend_go backend/assets/**"
-    "backend_go backend/src/main/resources/db/migration/**"
-    "backend_go backend/src/main/resources/mail/**"
-    "backend_go docker/backend-go/**"
-    "backend_compat backend/compat/**"
+    "backend_go backend/testdata/**"
+    "backend_go docker/backend/**"
     "dockerfile docker/**/Dockerfile*"
 )
 
@@ -155,12 +146,12 @@ caf_glob_regex() {
 }
 
 # 使い方: caf_areas <作業のフォルダ> <変えたパスを NUL で区切って並べたファイル>
-# 変わった領域の名前を JSON の配列で出す。backend_go は作業のフォルダに backend/go.mod があるときだけ、
-# backend_compat は backend/compat があり、Java 版か Go 版か比べる検査のファイルに当たるときだけにする
-# (ci.yaml の detect-changes ジョブの Decide backend jobs の手順と同じ)
+# 変わった領域の名前を JSON の配列で出す。backend_go は、Go 版の形に当たれば、ほかの条件を足さずに出す
+# (ci.yaml の detect-changes ジョブの Decide backend jobs の手順と同じ)。<作業のフォルダ> は呼び方を
+# 変えないために受け取るが、見分けには使わない
 caf_areas() {
-    local dir="$1" list="$2" entry area glob re path
-    local frontend=false java=false go_files=false compat_files=false dockerfile=false go=false compat=false
+    local list="$2" entry area glob re path
+    local frontend=false go=false dockerfile=false
     local -a paths=()
     [ -f "$list" ] || {
         echo "claude-auto-fix-verify: 変えたパスの一覧のファイルがありません: ${list}" >&2
@@ -175,23 +166,14 @@ caf_areas() {
             [[ "$path" =~ $re ]] || continue
             case "$area" in
             frontend) frontend=true ;;
-            backend_java) java=true ;;
-            backend_go) go_files=true ;;
-            backend_compat) compat_files=true ;;
+            backend_go) go=true ;;
             dockerfile) dockerfile=true ;;
             esac
             break
         done
     done
-    if [ "$go_files" = true ] && [ -f "$dir/backend/go.mod" ]; then
-        go=true
-    fi
-    if [ -d "$dir/backend/compat" ] && { [ "$java" = true ] || [ "$go_files" = true ] || [ "$compat_files" = true ]; }; then
-        compat=true
-    fi
-    jq -cn --argjson f "$frontend" --argjson j "$java" --argjson g "$go" --argjson c "$compat" --argjson d "$dockerfile" '
-        [ (if $f then "frontend" else empty end), (if $j then "backend_java" else empty end),
-          (if $g then "backend_go" else empty end), (if $c then "backend_compat" else empty end),
+    jq -cn --argjson f "$frontend" --argjson g "$go" --argjson d "$dockerfile" '
+        [ (if $f then "frontend" else empty end), (if $g then "backend_go" else empty end),
           (if $d then "dockerfile" else empty end) ]'
 }
 
@@ -438,7 +420,7 @@ dockerfile_checks() {
             continue
         fi
         case "$f" in
-        docker/backend/Dockerfile.prod | docker/backend-go/Dockerfile.prod) context=./backend ;;
+        docker/backend/Dockerfile.prod) context=./backend ;;
         *) context=. ;;
         esac
         run_check "docker build ${f}" "$TARGET" docker build --file "$f" "$context"
@@ -456,17 +438,9 @@ check_mode() {
     if has_area frontend; then
         run_check "frontend の品質チェック" "$TARGET" bash "$FVF" frontend_test
     fi
-    if has_area backend_java; then
-        chmod +x "$TARGET/backend/gradlew" || stop unfixed "backend/gradlew に実行の権限を付けられません"
-        run_check "gradlew check" "$TARGET/backend" ./gradlew check --configuration-cache
-    fi
     if has_area backend_go; then
         run_check "make check" "$TARGET/backend" make check
         run_check "make mutation-diff" "$TARGET/backend" make mutation-diff BASE=origin/main
-    fi
-    if has_area backend_compat; then
-        run_check "make compat" "$TARGET/backend" KEIREKIPRO_REPO_ROOT="$TARGET" make compat
-        run_check "make compat-cross" "$TARGET/backend" KEIREKIPRO_REPO_ROOT="$TARGET" make compat-cross
     fi
     if has_area dockerfile; then
         dockerfile_checks

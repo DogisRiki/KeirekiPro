@@ -16,8 +16,8 @@
 #   RUNNER_TEMP          base.patch と一時のファイルを書くフォルダ(必須)
 #   GITHUB_REPOSITORY    読むリポジトリ(owner/name。必須)
 #   GH_TOKEN             gh が使うトークン(読むだけ。check-audit-dependabot-stuck.sh も求める)
-#   TRIVY_RESULTS_DIR    種類が container のとき、main から作った2つのイメージの trivy-java.json と
-#                        trivy-go.json のフォルダ(必須)
+#   TRIVY_RESULTS_DIR    種類が container のとき、main から作った本番のイメージの trivy.json の
+#                        フォルダ(必須)
 #   CAF_REQUIRED_CHECKS  期待一覧のファイル(既定は .github/audit/required-checks.json)
 #   CAF_SUPPRESSIONS     コンテナの脆弱性の抑制の記録(既定は .github/container-scan-suppressions.json)
 #
@@ -178,23 +178,19 @@ dependabot)
     fi
     ;;
 container)
-    # main から作った2つのイメージの Trivy の結果を、週次の検査と同じ report の形で判定する
-    found=false
-    for image in java go; do
-        f="$TRIVY_RESULTS_DIR/trivy-${image}.json"
-        [ -f "$f" ] || fail "trivy-${image}.json がありません"
-        rc=0
-        GITHUB_STEP_SUMMARY=/dev/null bash "$HERE/check-container-scan.sh" "$f" arm64 "$SUPPRESSIONS" report \
-            "$TMP/blocking-${image}.json" "$TMP/detected-${image}.json" >&2 || rc=$?
-        case "$rc" in
-        0 | 1) ;;
-        *) fail "trivy-${image}.json を判定できません(終わり方 ${rc})" ;;
-        esac
-        hit=$(jq -r --arg id "$KEY" 'if type == "array" then any(.[]; .id == $id) else error("x") end' \
-            "$TMP/detected-${image}.json" 2>/dev/null) || fail "trivy-${image}.json の判定の結果の形が違います"
-        [ "$hit" = false ] || found=true
-    done
-    [ "$found" = true ] || stop gone gone-on-main
+    # main から作った本番のイメージの Trivy の結果を、週次の検査と同じ report の形で判定する
+    f="$TRIVY_RESULTS_DIR/trivy.json"
+    [ -f "$f" ] || fail "trivy.json がありません"
+    rc=0
+    GITHUB_STEP_SUMMARY=/dev/null bash "$HERE/check-container-scan.sh" "$f" arm64 "$SUPPRESSIONS" report \
+        "$TMP/blocking.json" "$TMP/detected.json" >&2 || rc=$?
+    case "$rc" in
+    0 | 1) ;;
+    *) fail "trivy.json を判定できません(終わり方 ${rc})" ;;
+    esac
+    hit=$(jq -r --arg id "$KEY" 'if type == "array" then any(.[]; .id == $id) else error("x") end' \
+        "$TMP/detected.json" 2>/dev/null) || fail "trivy.json の判定の結果の形が違います"
+    [ "$hit" = true ] || stop gone gone-on-main
     ;;
 esac
 

@@ -21,7 +21,7 @@
 #   ジョブのうち、次の順で最も前のジョブから結果を決める(design.md の claude-auto-fix-target.yaml の
 #   「失敗したとき」の表)。理由の種類が空なら、<ジョブの名前>-<failure|cancelled> にする。
 #     prepare edit → unavailable / verify verify-image → unfixed /
-#     cooldown-push cooldown-generate cooldown-submit cooldown-judge → unavailable / ship → unavailable /
+#     cooldown-push cooldown-judge → unavailable / ship → unavailable /
 #     そのほかのジョブ → unavailable
 #   止まったジョブも無いときは、結果を unavailable、理由の種類を no-outcome にする。結果のファイルが
 #   無い実行は、dispatch の動かし直しと3日の数え方が読めないので、どの場合も結果のファイルを書く。
@@ -141,8 +141,8 @@ target_urls() {
 # 止まったジョブが無ければ何も書かない
 job_outcome() {
     jq -r '
-        ["prepare", "edit", "verify", "verify-image", "cooldown-push", "cooldown-generate",
-         "cooldown-submit", "cooldown-judge", "ship"] as $order
+        ["prepare", "edit", "verify", "verify-image", "cooldown-push", "cooldown-judge",
+         "ship"] as $order
         | [to_entries[] | select(.value == "failure" or .value == "cancelled")
             | . as $e | . + {i: (($order | indices($e.key))[0] // 999)}]
         | sort_by(.i, .key) | first // empty

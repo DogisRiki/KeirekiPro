@@ -3,12 +3,6 @@
 # 逃げ道封鎖チェック(guardrails CI から実行)
 #
 # 「見かけの合格」を作る変更を機械的に拒否する。
-#   1. 品質ゲート配線の改変
-#      - build.gradle の apply from は gradle/quality.gradle の1本のみ
-#      - build.gradle 以外の backend 配下 *.gradle / *.gradle.kts での apply from は0本
-#        (apply from は拡張子を問わず任意のファイルを読み込めるため、
-#         読み込み先の拡張子には依存せず「apply from の存在」自体を検査する)
-#      - violationRules / jacocoTestCoverageVerification の build.gradle への記述禁止
 #   2. テストの skip/only/@Disabled 追加と、Go のテストの t.Skip / t.SkipNow / t.Skipf 追加
 #   3. @ts-ignore / @ts-expect-error / @ts-nocheck の追加
 #   4. eslint-disable インラインコメントの追加と、Go の //nolint と // coverage-ignore の追加
@@ -124,43 +118,6 @@ removed_lines_for() {
 }
 
 changed_files=$(printf '%s\n' ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"})
-
-# --- 1. 品質ゲート配線(差分の有無に関係なく常時検証) ---
-# Groovy形式(apply from: 'x')とKotlin形式(apply(from = "x"))の両方を捕捉する
-apply_pattern='apply[[:space:]]*\(?[[:space:]]*from'
-
-# build.gradle: apply from は gradle/quality.gradle の1本のみ
-build_applies=$(APPLY_PAT="$apply_pattern" awk '
-    BEGIN { pat = ENVIRON["APPLY_PAT"] }
-    /^[[:space:]]*\/\// { next }
-    $0 ~ pat { print FILENAME ":" FNR ": " $0 }
-' backend/build.gradle || true)
-build_apply_count=$(printf '%s\n' "$build_applies" | grep -c . || true)
-quality_apply_count=$(printf '%s\n' "$build_applies" | grep -c "gradle/quality.gradle" || true)
-if [ "$build_apply_count" -ne 1 ] || [ "$quality_apply_count" -ne 1 ]; then
-    report "品質ゲート配線の改変" "backend/build.gradle の apply from は gradle/quality.gradle の1本のみ許可です(現在 ${build_apply_count} 本)。別ファイルの読み込みは依存追加検査・ゲート保護の迂回になるため禁止します。
-${build_applies:-（apply from がありません = 品質ゲート定義が無効化されています）}"
-fi
-
-# build.gradle 以外の backend 配下 *.gradle / *.gradle.kts: apply from は0本
-# awkのプログラム中の $0 はawkの変数であり、シェルに展開させてはならない。
-# パターンは ENVIRON 経由で渡しているため、シングルクォートは意図どおり。
-# shellcheck disable=SC2016
-other_applies=$(find backend -type f \( -name '*.gradle' -o -name '*.gradle.kts' \) \
-    ! -path 'backend/build.gradle' ! -path '*/build/*' ! -path '*/.gradle/*' -print0 |
-    APPLY_PAT="$apply_pattern" xargs -0 -r awk '
-        BEGIN { pat = ENVIRON["APPLY_PAT"] }
-        /^[[:space:]]*\/\// { next }
-        $0 ~ pat { print FILENAME ":" FNR ": " $0 }
-    ' 2>/dev/null || true)
-if [ -n "$other_applies" ]; then
-    report "build.gradle以外でのapply from" "backend 配下のGradleファイルで apply from を使えるのは build.gradle(quality.gradleの読み込み)だけです。
-$other_applies"
-fi
-
-if grep -qE 'violationRules|jacocoTestCoverageVerification' backend/build.gradle; then
-    report "カバレッジ閾値の上書き" "backend/build.gradle に violationRules / jacocoTestCoverageVerification の記述があります。閾値定義は gradle/quality.gradle のみで行ってください。"
-fi
 
 # --- 2. テストの skip/only 追加(TS/JS) ---
 found=$(added_lines_for '^frontend/.*\.(ts|tsx|js|jsx)$' | grep -E '\.(skip|only)\s*\(|\b(xit|xdescribe|xtest)\s*\(' || true)

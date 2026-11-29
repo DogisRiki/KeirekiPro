@@ -30,9 +30,7 @@ jobs:
     outputs:
       frontend_changed: ${{ steps.filter.outputs.frontend }}
       backend_changed: ${{ steps.filter.outputs.backend }}
-      backend_java: ${{ steps.backend.outputs.backend_java }}
       backend_go: ${{ steps.backend.outputs.backend_go }}
-      backend_compat: ${{ steps.backend.outputs.backend_compat }}
       dockerfile_changed: ${{ steps.filter.outputs.dockerfile }}
       dockerfile_files: ${{ steps.filter.outputs.dockerfile_files }}
     steps:
@@ -55,27 +53,17 @@ jobs:
           filters: |
             frontend:
               - 'frontend/**'
-            # backend-test を動かすかの見分け。Go 版の本番のイメージの Dockerfile は
-            # docker/backend-go/ にあるので、docker/backend*/** も含める。
+            # backend-test を動かすかの見分け。本番のイメージの Dockerfile は
+            # docker/backend/ にあるので、docker/backend/** も含める。
             backend:
               - 'backend/**'
-              - 'docker/backend*/**'
-            # 下の3つは、backend の3つの仕事を動かすかを決めるもとの見分け。
-            # ファイルの形は design.md の「CI の仕事」の一覧と同じにする。
-            # ただし backend_go には、一覧の形に加えて、Go 版が読む SQL の問い合わせのファイル
-            # (sqlc.yaml の queries が読む backend/db/queries/)と、Go 版が埋め込むメールのひな形
-            # (mailtemplates.go が埋め込む backend/src/main/resources/mail/)を含める(#835)。
-            # 含めないと、そのファイルだけを変えた PR で backend-go が動かず、Go 版の生成したコードの
-            # 食い違いやメールのテストの失敗を見落とすためである。
-            # マイグレーションのファイルとメールのひな形は、Java 版と Go 版が同じものを読むので、
-            # backend_java(backend/src/** に含まれる)と backend_go の両方に当たる。
-            backend_java:
-              - 'backend/src/**'
-              - 'backend/*.gradle'
-              - 'backend/gradle/**'
-              - 'backend/config/**'
-              - 'backend/gradlew*'
               - 'docker/backend/**'
+            # backend の品質チェックの仕事 backend-go を動かすかを決めるもとの見分け。
+            # Go のコードと設定のほかに、Go 版が読む SQL の問い合わせとマイグレーションのファイル
+            # (backend/db/)、Go 版が埋め込むメールのひな形とフォント(backend/assets/)、
+            # テストが読むファイル(backend/testdata/)、開発と本番のイメージ(docker/backend/)を含める。
+            # 含めないと、そのファイルだけを変えた PR で backend-go が動かず、生成したコードの
+            # 食い違いやテストの失敗を見落とすためである(#835)。
             backend_go:
               - 'backend/**/*.go'
               - 'backend/go.mod'
@@ -87,51 +75,27 @@ jobs:
               - 'backend/api/**'
               - 'backend/sqlc.yaml'
               - 'backend/db/queries/**'
+              - 'backend/db/migrations/**'
               - 'backend/assets/**'
-              - 'backend/src/main/resources/db/migration/**'
-              - 'backend/src/main/resources/mail/**'
-              - 'docker/backend-go/**'
-            backend_compat:
-              - 'backend/compat/**'
+              - 'backend/testdata/**'
+              - 'docker/backend/**'
             dockerfile:
               - 'docker/**/Dockerfile*'
 
-      # backend の3つの仕事の見分けを、検査するコミットにあるファイルで絞る。
-      # backend_go は、backend/go.mod があるときだけ当てる。Go 版の土台が main に入る前に、
-      # マイグレーションのファイルか backend/api/** を変えた PR で、Go 版のコードが無いまま
-      # backend-go が動いて失敗しないようにするため。
-      # backend_compat は、backend/compat/ があり、変わったファイルが Java 版か Go 版か
-      # 比べる検査のファイルに当たるときだけ当てる。比べる検査のコードが main に入る前に、
-      # backend-compat がコードの無いまま動いて失敗しないようにするため。
+      # backend-go の見分けを、paths-filter の値から出す。
       # paths-filter の値が true でも false でもないときは、成功に倒さず失敗にする。
       - name: Decide backend jobs
         id: backend
         env:
-          JAVA_FILES: ${{ steps.filter.outputs.backend_java }}
           GO_FILES: ${{ steps.filter.outputs.backend_go }}
-          COMPAT_FILES: ${{ steps.filter.outputs.backend_compat }}
         run: |
           set -euo pipefail
-          for v in "$JAVA_FILES" "$GO_FILES" "$COMPAT_FILES"; do
-            if [ "$v" != true ] && [ "$v" != false ]; then
-              echo "::error::paths-filter の backend の見分けの値(${v})を読めませんでした。"
-              exit 1
-            fi
-          done
-          go=false
-          if [ "$GO_FILES" = true ] && [ -f backend/go.mod ]; then
-            go=true
+          if [ "$GO_FILES" != true ] && [ "$GO_FILES" != false ]; then
+            echo "::error::paths-filter の backend の見分けの値(${GO_FILES})を読めませんでした。"
+            exit 1
           fi
-          compat=false
-          if [ -d backend/compat ] && { [ "$JAVA_FILES" = true ] || [ "$GO_FILES" = true ] || [ "$COMPAT_FILES" = true ]; }; then
-            compat=true
-          fi
-          {
-            echo "backend_java=${JAVA_FILES}"
-            echo "backend_go=${go}"
-            echo "backend_compat=${compat}"
-          } >> "$GITHUB_OUTPUT"
-          echo "backend の見分け: backend_java=${JAVA_FILES} backend_go=${go} backend_compat=${compat}"
+          echo "backend_go=${GO_FILES}" >> "$GITHUB_OUTPUT"
+          echo "backend の見分け: backend_go=${GO_FILES}"
 
       # 週次監査(audit-weekly.yaml)自体が止まったことを次のPRで検知する(死活確認)。
       # 監査を監視する専用の仕組みは「それを誰が監視するか」の入れ子になるため作らず、
@@ -335,92 +299,10 @@ jobs:
           path: frontend/playwright-report/
           retention-days: 7
 
-  # backend は、Java 版と Go 版と、2つの版の応答を比べる検査の3つの仕事に分けて検査する。
-  # 3つの仕事は、detect-changes の見分け(backend_java / backend_go / backend_compat)が
-  # 当たったときだけ動く。必須の検査 backend-test は、3つの仕事の結果を
-  # backend-test-verdict.sh で判定する。見分けが当たった仕事が success でないとき、
-  # または見分けが当たったのに飛ばされた仕事があるときに、backend-test は失敗する。
-  backend-java:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.backend_java == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    defaults:
-      run:
-        working-directory: backend
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      # 部品の版は libs.versions.toml に集約してあるので、鍵に含めないと版を上げても
-      # キャッシュが保存し直されない。wrapper は Gradle の本体で、毎回のダウンロードを避ける。
-      - name: Cache Gradle dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'backend/gradle/libs.versions.toml') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-
-
-      - name: Grant execute permission to Gradle wrapper
-        run: chmod +x ./gradlew
-
-      # Configuration Cache を使うと、Gradle は1つのプロジェクトの中のタスクも同時に動かす
-      # (https://docs.gradle.org/current/userguide/configuration_cache.html)。
-      # Spotless・SpotBugs・Checkstyle がテストを待たずに動く。CI のこのジョブだけに付ける。
-      - name: Run backend checks
-        run: ./gradlew check --configuration-cache
-
-      # PMD の UnitTestShouldIncludeAssert は check の pmdTest で流れている。別のジョブで
-      # 流し直さず、check が作ったレポートから件数を要約する。警告のみなのでジョブを赤にしない。
-      - name: Summarize PMD report
-        if: always() && github.event_name == 'pull_request'
-        continue-on-error: true
-        run: |
-          report="build/reports/pmd/test.xml"
-          {
-            echo "### :mag: 何も検証していないJavaテストのレポート(PMD UnitTestShouldIncludeAssert・警告のみ)"
-            echo ""
-            if [ ! -f "$report" ]; then
-              echo "PMD のレポートが作られなかった。check が pmdTest より前に失敗したため、件数を数えられない。"
-            else
-              count=$(grep -c "<violation" "$report" || true)
-              echo "検出件数: **${count} 件**"
-              if [ "$count" -gt 0 ]; then
-                echo ""
-                echo "誤検知(ヘルパーメソッド経由で検証しているテスト)は、backend/config/pmd/ruleset.xml の"
-                echo "extraAssertMethodNames に検証メソッド名を追加して抑える。"
-              fi
-            fi
-            echo ""
-            echo "> 昇格条件: 誤検知の設定整理が完了して実検出が0になったら、backend/gradle/quality.gradle の"
-            echo "> PMD設定 ignoreFailures を false にしてビルド失敗へ昇格する(昇格はIssueを起票して行う)"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # 成果物の名前は backend-check-results のまま変えない。月1回の mutation の記録
-      # (collect-coverage.sh)が、この名前で main の直近のカバレッジを読むため。
-      - name: Upload backend check results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: backend-check-results
-          path: |
-            backend/build/reports/**
-            backend/build/test-results/**
-          # 月1回の mutation の記録が main の直近のカバレッジを読むため、main への push は
-          # 公開リポジトリの上限の90日残す(ci.yaml の push は main だけで起動する)。PR は7日のまま。
-          retention-days: ${{ github.event_name == 'push' && 90 || 7 }}
-
+  # backend の品質チェックは、仕事 backend-go が、detect-changes の見分け backend_go が
+  # 当たったときだけ動かす。必須の検査 backend-test は、backend-go の結果を
+  # backend-test-verdict.sh で判定する。見分けが当たったのに backend-go が success でないとき、
+  # または飛ばされたときに、backend-test は失敗する。
   backend-go:
     needs: detect-changes
     if: needs.detect-changes.outputs.backend_go == 'true'
@@ -448,7 +330,7 @@ jobs:
           cache-dependency-path: backend/go.sum
 
       # golangci-lint は、公式が勧める、版を固定した実行ファイルで入れる(go tool では入れない)。
-      # 版は docker/backend-go/Dockerfile の golangci-lint の版とそろえる。
+      # 版は docker/backend/Dockerfile の golangci-lint の版とそろえる。
       # install-only なので、このステップは検査を動かさず、PATH に足すだけにする。
       # 検査は make check の中の make lint が動かす。
       - name: Install golangci-lint
@@ -483,58 +365,12 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: make mutation-diff BASE="origin/${BASE_REF}"
 
-  backend-compat:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.backend_compat == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    # 比べる検査は、イメージの組み立てと仕様書と進み具合の表を読むために、リポジトリの最上位のパスを
-    # 環境変数 KEIREKIPRO_REPO_ROOT で受け取る。渡さないと、比べる検査は始めに失敗する。
-    env:
-      KEIREKIPRO_REPO_ROOT: ${{ github.workspace }}
-    defaults:
-      run:
-        working-directory: backend
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
-
-      # 比べる検査は、2つの版が作った PDF を poppler-utils(pdftotext・pdffonts・pdftoppm)で読んで比べる。
-      - name: Install poppler-utils
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils
-
-      # 比べる検査は、Java 版と Go 版の本番のイメージを、この機械の Docker に組み立てさせてから比べる。
-      - name: Run compatibility tests
-        run: make compat
-
-      - name: Run cross-version tests
-        run: make compat-cross
-
-      # 違いの報告と、失敗したときの両方の版のコンテナのログは、backend/compat/report/ に書かれる。
-      - name: Upload compatibility report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: backend-compat-report
-          path: backend/compat/report/**
-          retention-days: ${{ github.event_name == 'push' && 90 || 7 }}
-
   # 必須の検査。名前は required-checks.json と ruleset に登録した backend-test のまま変えない。
-  # always() を付けるのは、3つの仕事のどれかが失敗または飛ばされても、この判定を必ず動かすため。
+  # always() を付けるのは、backend-go が失敗または飛ばされても、この判定を必ず動かすため。
   # 付けないと、needs の仕事が失敗したときにこの仕事が飛ばされ、飛ばされた必須の検査は
   # 成功と同じに扱われるので、失敗した PR が main に入ってしまう。
   backend-test:
-    needs: [detect-changes, backend-java, backend-go, backend-compat]
+    needs: [detect-changes, backend-go]
     if: always() && needs.detect-changes.outputs.backend_changed == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -546,12 +382,8 @@ jobs:
 
       - name: Judge backend jobs
         env:
-          BACKEND_JAVA: ${{ needs.detect-changes.outputs.backend_java }}
           BACKEND_GO: ${{ needs.detect-changes.outputs.backend_go }}
-          BACKEND_COMPAT: ${{ needs.detect-changes.outputs.backend_compat }}
-          JAVA_RESULT: ${{ needs.backend-java.result }}
           GO_RESULT: ${{ needs.backend-go.result }}
-          COMPAT_RESULT: ${{ needs.backend-compat.result }}
         run: bash .github/scripts/backend-test-verdict.sh
 
   # Dockerfileの変更だけでは frontend-test / backend-test / e2e-smoke がどれも動かない。
@@ -569,12 +401,12 @@ jobs:
     runs-on: ubuntu-latest
     # 既定の360分は、配布元が応答しなくなったときに6時間握り続けることを意味する。
     # auto-mergeの待ち時間に直結するため明示する。全Dockerfileを一括変更するPRでも
-    # 逐次ビルドの合計が収まる値にする(Dockerfile.prodのGradleビルドが最長で10分強)。
+    # 逐次ビルドの合計が収まる値にする。
     timeout-minutes: 45
 
     env:
       # Go 版の本番イメージに付ける名前。組み立てる工程と起動する工程が使う
-      GO_PROD_IMAGE: keirekipro-backend-go:docker-smoke
+      GO_PROD_IMAGE: keirekipro-backend:docker-smoke
 
     steps:
       - name: Checkout code
@@ -609,7 +441,7 @@ jobs:
             # ビルドコンテキストは compose.yaml と backend-deploy.yaml の指定に合わせる。
             # 食い違うと、ここが通ってもデプロイ時のビルドが落ちる。
             case "$f" in
-              docker/backend/Dockerfile.prod | docker/backend-go/Dockerfile.prod) context="./backend" ;;
+              docker/backend/Dockerfile.prod) context="./backend" ;;
               *) context="." ;;
             esac
 
@@ -621,7 +453,7 @@ jobs:
 
             # Go 版の本番イメージには名前を付け、次の工程で起動する
             tag_args=()
-            if [ "$f" = docker/backend-go/Dockerfile.prod ]; then
+            if [ "$f" = docker/backend/Dockerfile.prod ]; then
               tag_args=(--tag "$GO_PROD_IMAGE")
             fi
 
@@ -629,7 +461,7 @@ jobs:
             docker build "${secret_args[@]}" "${tag_args[@]}" --file "$f" "$context"
             echo "::endgroup::"
 
-            if [ "$f" = docker/backend-go/Dockerfile.prod ]; then
+            if [ "$f" = docker/backend/Dockerfile.prod ]; then
               echo "go_prod_built=true" >>"$GITHUB_OUTPUT"
             fi
           done < <(jq -r '.[]' <<<"$DOCKERFILES")

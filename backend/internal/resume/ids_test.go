@@ -71,14 +71,3 @@ func TestParseID(t *testing.T) {
 		}
 	}
 }
-
-// TestParseID_DiffTableInChangedBehaviors は、経路の ID の表の番号が、変えた動きの一覧にあることを確かめる。
-func TestParseID_DiffTableInChangedBehaviors(t *testing.T) {
-	table := map[string]string{}
-	for _, tt := range idPathTests {
-		if tt.cb != "" {
-			table[tt.value] = tt.cb
-		}
-	}
-	checkDiffTableInChangedBehaviors(t, table)
-}

@@ -9,11 +9,6 @@
 *.swp
 *.swo
 
-# Gradle
-.gradle
-build
-!gradle/wrapper/gradle-wrapper.jar
-
 # テスト関連
 **/test-results
 **/reports

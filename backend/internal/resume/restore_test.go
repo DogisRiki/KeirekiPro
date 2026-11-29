@@ -133,7 +133,6 @@ func TestBuildRestored_Rules(t *testing.T) {
 		}
 	})
 
-	checkDiffTableInChangedBehaviors(t, map[string]string{"使えない字を含む名前と空白だけの値の戻し": "CB-116"})
 	emoji := strings.Repeat("\U0001F600", 25)
 	cases := []struct {
 		name   string

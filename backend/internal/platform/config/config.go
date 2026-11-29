@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -255,7 +256,25 @@ func loadDevConnections(lookup Lookup, cfg *Config) error {
 		Password: getenv(lookup, "REDIS_PASSWORD", ""),
 	}
 	cfg.JWT.Secret = getenv(lookup, "JWT_SECRET", "default-jwt-secret-for-development")
+	loadDevApp(lookup, &cfg.App)
 	return nil
+}
+
+// loadDevApp は、dev と test の画面の URL と CORS の許す送り元を、KEIREKIPRO_FRONTEND_BASE_URL と
+// KEIREKIPRO_CORS_ALLOWED_ORIGINS(「,」で区切った一覧)で替える。
+// 画面確認の開発サーバ(.claude/scripts/parallel/ui.sh)は、枠ごとに別のポートで画面を開き、そこから Go 版を呼ぶためである。
+// 本番では読まない。本番の値は defaultApp のとおりに決める。
+func loadDevApp(lookup Lookup, app *App) {
+	app.FrontendBaseURL = getenv(lookup, "KEIREKIPRO_FRONTEND_BASE_URL", app.FrontendBaseURL)
+	var origins []string
+	for _, origin := range strings.Split(getenv(lookup, "KEIREKIPRO_CORS_ALLOWED_ORIGINS", ""), ",") {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			origins = append(origins, origin)
+		}
+	}
+	if len(origins) > 0 {
+		app.CORSAllowedOrigins = origins
+	}
 }
 
 func loadOIDCClient(ctx context.Context, secrets secretReader, name string, provider *Provider) error {

@@ -119,7 +119,7 @@ _kp_ui_health_fail() { # <理由>
 
 kp_ui_start() {
     local wait=0 folder key n main out rc s stopped limit interval waited_from told k
-    local be_port fe_port own_port db exists json tries pause i
+    local be_port fe_port own_port db exists tries pause i
     while [ $# -gt 0 ]; do
         case "$1" in
             --wait) wait=1; shift ;;
@@ -206,13 +206,13 @@ kp_ui_start() {
     # 5. backend を起動する(DB の接続先と、画面の URL と CORS の許可だけを上書きする)。
     #    CORS は、画面確認の frontend と所有者が開く frontend の両方を許す。
     #    画面の URL は、所有者が開く frontend にする。ログインのあとに開く画面とメールのリンクは、
-    #    所有者のブラウザで開くためである(host.docker.internal は作業PCのブラウザで開けないことがある)
-    json='{"spring":{"datasource":{"url":"jdbc:postgresql://db:5432/'"$db"'"}},"frontend-base-url":"http://localhost:'"$own_port"'","cors":{"allowed-origins":"http://host.docker.internal:'"$fe_port"',http://localhost:'"$own_port"'"}}'
+    #    所有者のブラウザで開くためである(host.docker.internal は作業PCのブラウザで開けないことがある)。
+    #    コマンドは compose.yaml の backend の command(go run)をそのまま使う。表の形は、起動のときに backend が変える
     out=$(docker compose -p keirekipro -f compose.yaml run -d --no-deps --name "kp-ui-$k-backend" -p "$be_port:8080" \
         --label "keirekipro.slot=$k" --label "keirekipro.folder=$key" --label keirekipro.kind=ui \
-        -v "kp-gradle-home-$k:/root/.gradle" -v "kp-gradle-project-$key:/home/spring/app/.gradle" \
-        -e "SPRING_APPLICATION_JSON=$json" \
-        backend ./gradlew bootRun --args=--spring.profiles.active=dev 2>&1) \
+        -e "DB_NAME=$db" -e "KEIREKIPRO_FRONTEND_BASE_URL=http://localhost:$own_port" \
+        -e "KEIREKIPRO_CORS_ALLOWED_ORIGINS=http://host.docker.internal:$fe_port,http://localhost:$own_port" \
+        backend 2>&1) \
         || _kp_ui_fail69 "backend の開発サーバを起動できない: $out"
 
     # 6. frontend を起動する(pnpm のストアと node_modules の準備は run-check.sh と同じ)。
@@ -225,11 +225,11 @@ kp_ui_start() {
         frontend sh -c "$KP_FRONTEND_PRE; mkdir -p node_modules/.vite; exec pnpm run dev" 2>&1) \
         || _kp_ui_fail69 "frontend の開発サーバを起動できない: $out"
 
-    # 7. 健康の確かめ: backend は actuator/health が200を返すまで、frontend は TCP でつながるまで待つ
+    # 7. 健康の確かめ: backend は /healthz が200を返すまで、frontend は TCP でつながるまで待つ
     tries=$(_kp_ui_count "${KP_UI_BACKEND_TRIES:-}" 150)
     pause=$(_kp_ui_interval "${KP_UI_BACKEND_INTERVAL_SECONDS:-}" 2)
     for ((i = 1; ; i++)); do
-        curl -fsS "http://localhost:$be_port/actuator/health" --max-time 5 >/dev/null 2>&1 && break
+        curl -fsS "http://localhost:$be_port/healthz" --max-time 5 >/dev/null 2>&1 && break
         [ "$i" -lt "$tries" ] || _kp_ui_health_fail "backend の健康の確かめが上限($tries回)に達した"
         sleep "$pause"
     done

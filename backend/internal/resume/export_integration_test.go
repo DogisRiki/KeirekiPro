@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// exportFixtures は、出力の結合テストがデータベースに入れる、backend/compat/fixtures の SQL のファイルである。
+// exportFixtures は、出力の結合テストがデータベースに入れる、backend/testdata/fixtures の SQL のファイルである。
 // export/export.sql は resumes/many-pages.sql の経歴書に自己PR を足すので、最後に入れる。
 var exportFixtures = []string{
 	"users/basic.sql",
@@ -56,7 +56,7 @@ func loadExportFixtures(t *testing.T) {
 		ctx := context.Background()
 		errExportFixtures = pgx.BeginFunc(ctx, testPool, func(tx pgx.Tx) error {
 			for _, name := range exportFixtures {
-				script, err := fs.ReadFile(os.DirFS(filepath.Join("..", "..", "compat", "fixtures")), name)
+				script, err := fs.ReadFile(os.DirFS(filepath.Join("..", "..", "testdata", "fixtures")), name)
 				if err != nil {
 					return err
 				}

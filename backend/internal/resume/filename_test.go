@@ -57,14 +57,3 @@ func TestSanitizeFileName(t *testing.T) {
 		})
 	}
 }
-
-// TestSanitizeFileName_DiffTableInChangedBehaviors は、Java 版と答えが違う名前の番号が、変えた動きの一覧にあることを確かめる。
-func TestSanitizeFileName_DiffTableInChangedBehaviors(t *testing.T) {
-	table := map[string]string{}
-	for _, tt := range sanitizeFileNameTests {
-		if tt.cb != "" {
-			table[tt.in] = tt.cb
-		}
-	}
-	checkDiffTableInChangedBehaviors(t, table)
-}

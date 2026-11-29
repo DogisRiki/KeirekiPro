@@ -56,19 +56,19 @@
       "support": null
     },
     {
-      "name": "Java",
+      "name": "Go",
       "declarations": [
         {
           "files": ["docker/backend/Dockerfile", "docker/backend/Dockerfile.prod"],
-          "pattern": "(?m)^FROM eclipse-temurin:(?<version>[0-9][^@ \\t\\r\\n]*)"
+          "pattern": "(?m)^FROM golang:(?<version>[0-9]+(?:\\.[0-9]+)*)"
         },
         {
-          "files": ["backend/build.gradle"],
-          "pattern": "JavaLanguageVersion\\.of\\((?<version>[0-9]+)\\)"
+          "files": ["backend/go.mod"],
+          "pattern": "(?m)^toolchain go(?<version>[0-9]+(?:\\.[0-9]+)*)"
         }
       ],
-      "latest": { "type": "endoflife", "product": "eclipse-temurin" },
-      "support": { "type": "endoflife", "product": "eclipse-temurin", "cycle_pattern": "^(?<cycle>[0-9]+)" }
+      "latest": { "type": "endoflife", "product": "go" },
+      "support": { "type": "endoflife", "product": "go", "cycle_pattern": "^(?<cycle>[0-9]+\\.[0-9]+)" }
     },
     {
       "name": "Node.js",
@@ -122,7 +122,12 @@
           "pattern": "(?m)^FROM valkey/valkey:(?<version>[0-9]+(?:\\.[0-9]+)*)"
         },
         {
-          "files": ["backend/src/test/java/com/example/keirekipro/config/RedisTestContainerConfig.java"],
+          "files": [
+            "backend/cmd/keirekipro/main_test.go",
+            "backend/internal/auth/main_integration_test.go",
+            "backend/internal/platform/redisstore/redisstore_integration_test.go",
+            "backend/internal/users/main_integration_test.go"
+          ],
           "pattern": "\"valkey/valkey:(?<version>[0-9]+(?:\\.[0-9]+)*)"
         }
       ],

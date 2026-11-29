@@ -13,13 +13,11 @@
 #
 # 成果物(ci.yaml の upload-artifact が作る):
 #   frontend-test-results  coverage/coverage-summary.json の total.<種別>.pct
-#   backend-check-results  reports/jacoco/test/jacocoTestReport.xml の末尾の counter
-#                          (レポート全体の値)から covered / (missed + covered)
-#   backend-go-coverage    coverage.out(Go 版の make test が書く)から、make coverage の
-#                          下限と同じ範囲の文の割合(下の「Go 版の文の割合」)
+#   backend-go-coverage    coverage.out(backend の make test が書く)から、make coverage の
+#                          下限と同じ範囲の文の割合(下の「backend の文の割合」)
 #   成果物の中のパスは、upload-artifact に渡した複数のパスの共通の親からの相対に
-#   なる(frontend は frontend/、backend は backend/build/、Go 版は backend/ の
-#   coverage.out の1つだけなので成果物の最上位)。
+#   なる(frontend は frontend/、backend は backend/ の coverage.out の1つだけなので
+#   成果物の最上位)。
 #   gh api --paginate で一覧を全ページ取り、期限切れでなく
 #   workflow_run.head_branch が main のものを created_at の新しい順に並べ、
 #   先頭の1つだけを使う(mutation-report.yaml の前回の Stryker の結果の探し方と同じ)。
@@ -27,11 +25,10 @@
 #
 # 基準値(ファイルは読むだけで変えない):
 #   frontend/vite.config.ts        thresholds の中の statements branches functions lines
-#   backend/gradle/quality.gradle  counter = '<種別>' と、その直後の minimum = <割合>
 #   backend/.testcoverage.yml      threshold: の中の total: <割合>
 #   読めなければ「読み取れず」。
 #
-# Go 版の文の割合(make coverage が go-test-coverage で下限と比べる値と同じ範囲):
+# backend の文の割合(make coverage が go-test-coverage で下限と比べる値と同じ範囲):
 #   - backend/go.mod の module の名前に /internal/ を続けたパスの下のファイルだけを数える
 #     (make coverage が coverage.out から coverage.internal.out に写す行と同じ)
 #   - backend/.testcoverage.yml の exclude: の paths: の正規表現に、モジュールの名前を
@@ -54,9 +51,7 @@
 #   | 種別 | 実測 | 基準値 |
 #   ...
 #   (空行)
-#   backend: ...
-#   (空行)
-#   backend Go 版: ...(種別は statements の1つ)
+#   backend: ...(種別は statements の1つ)
 #   値を読めない種別は、その行の実測を「取得できず」にする。
 #   外部から来た値(日付・コミット・実行の番号)は形を確かめてから入れ、
 #   形が違えば「不明」にする。表に入れる値からは `|` と改行を取り除く。
@@ -76,8 +71,7 @@ REASON_LIST_FAILED="取得できず(成果物の一覧を取得できない)"
 REASON_DOWNLOAD_FAILED="取得できず(成果物をダウンロードできない)"
 
 FRONTEND_KINDS=(statements branches functions lines)
-BACKEND_KINDS=(LINE BRANCH INSTRUCTION)
-GO_KINDS=(statements)
+BACKEND_KINDS=(statements)
 
 # 表に入れる値から `|` と改行を取り除く
 sanitize() {
@@ -116,38 +110,6 @@ frontend_threshold() {
     fi
 }
 
-# 使い方: backend_threshold <quality.gradle> <種別> → 「NN%」または「読み取れず」
-# counter = '<種別>' の後で最初に現れる minimum = <割合> を、百分率にして出す。
-# 間に別の counter が現れたら、その種別の minimum とは見なさない。
-backend_threshold() {
-    local file="$1" kind="$2" v=""
-    if [ -f "$file" ]; then
-        v=$(awk -v kind="$kind" '
-            {
-                line = $0
-                if (line ~ /counter[ \t]*=/) {
-                    # 引用符を含めて、英大文字と _ 以外を取り除いた残りを種別とする
-                    c = line
-                    sub(/.*counter[ \t]*=[ \t]*/, "", c)
-                    gsub(/[^A-Z_]/, "", c)
-                    current = c
-                    next
-                }
-                if (current == kind && match(line, /minimum[ \t]*=[ \t]*[0-9]+(\.[0-9]+)?/)) {
-                    m = substr(line, RSTART, RLENGTH)
-                    sub(/^minimum[ \t]*=[ \t]*/, "", m)
-                    print m
-                    exit
-                }
-            }' "$file")
-    fi
-    if is_number "$v"; then
-        awk -v v="$v" 'BEGIN { printf "%g%%", v * 100 }'
-    else
-        printf '%s' "$UNREADABLE"
-    fi
-}
-
 # ---------------------------------------------------------------------
 # 実測の値
 # ---------------------------------------------------------------------
@@ -161,25 +123,6 @@ frontend_value() {
     else
         printf '%s' "$NOT_FOUND"
     fi
-}
-
-# 使い方: backend_value <jacocoTestReport.xml> <種別> → 「NN.N%」または「取得できず」
-# レポート全体の counter は XML の末尾(</report> の直前)にあるため、その種別の
-# 最後の counter を使う。末尾の counter の並びにその種別が無い(レポート全体の
-# 値が無い)ときは取得できずとし、パッケージなどの途中の値で代えない。
-backend_value() {
-    local file="$1" kind="$2" tail_part counter missed covered
-    # 最後の </package>(または </group>)より後ろが、レポート全体の counter の並び
-    tail_part=$(tr -d '\r\n' <"$file" | sed -E 's#.*</(package|group)>##')
-    counter=$(printf '%s' "$tail_part" |
-        grep -oE "<counter type=\"${kind}\" missed=\"[0-9]+\" covered=\"[0-9]+\"/>" | tail -n 1)
-    missed=$(printf '%s' "$counter" | sed -nE 's/.*missed="([0-9]+)".*/\1/p')
-    covered=$(printf '%s' "$counter" | sed -nE 's/.*covered="([0-9]+)".*/\1/p')
-    if [ -z "$missed" ] || [ -z "$covered" ] || [ $((missed + covered)) -eq 0 ]; then
-        printf '%s' "$NOT_FOUND"
-        return
-    fi
-    awk -v m="$missed" -v c="$covered" 'BEGIN { printf "%.1f%%", c * 100 / (m + c) }'
 }
 
 # 使い方: go_threshold <.testcoverage.yml> → 「NN%」または「読み取れず」
@@ -233,7 +176,7 @@ go_excludes() {
 }
 
 # 使い方: go_value <coverage.out> → 「NN.N%」または「取得できず」
-# 数え方は、冒頭の説明の「Go 版の文の割合」のとおり
+# 数え方は、冒頭の説明の「backend の文の割合」のとおり
 go_value() {
     local file="$1" module config="${ROOT}/backend/.testcoverage.yml" v
     module=$(go_module "${ROOT}/backend/go.mod")
@@ -326,7 +269,7 @@ run_info() {
     printf '実行の日付 %s、コミット %s、%s' "$date" "$commit" "$link"
 }
 
-# 使い方: side_section <frontend|backend|backend-go>
+# 使い方: side_section <frontend|backend>
 # 成果物を探して取り、見出しの行と表を出す
 side_section() {
     local side="$1" label name inner kinds found run_id sha created dir header file="" k value threshold
@@ -335,16 +278,11 @@ side_section() {
         name=frontend-test-results
         inner=coverage/coverage-summary.json
         kinds=("${FRONTEND_KINDS[@]}")
-    elif [ "$side" = backend ]; then
-        label=backend
-        name=backend-check-results
-        inner=reports/jacoco/test/jacocoTestReport.xml
-        kinds=("${BACKEND_KINDS[@]}")
     else
-        label="backend Go 版"
+        label=backend
         name=backend-go-coverage
         inner=coverage.out
-        kinds=("${GO_KINDS[@]}")
+        kinds=("${BACKEND_KINDS[@]}")
     fi
 
     if ! found=$(latest_main_artifact "$name"); then
@@ -372,15 +310,11 @@ side_section() {
             value="$NOT_FOUND"
         elif [ "$side" = frontend ]; then
             value=$(frontend_value "$file" "$k")
-        elif [ "$side" = backend ]; then
-            value=$(backend_value "$file" "$k")
         else
             value=$(go_value "$file")
         fi
         if [ "$side" = frontend ]; then
             threshold=$(frontend_threshold "${ROOT}/frontend/vite.config.ts" "$k")
-        elif [ "$side" = backend ]; then
-            threshold=$(backend_threshold "${ROOT}/backend/gradle/quality.gradle" "$k")
         else
             threshold=$(go_threshold "${ROOT}/backend/.testcoverage.yml")
         fi
@@ -406,12 +340,10 @@ TMP_DIR=$(mktemp -d) || exit 2
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 {
-    printf 'カバレッジ(main で最後にテストを実行した CI の成果物の値と、vite.config.ts・quality.gradle・.testcoverage.yml の基準値。良し悪しは判定しない)\n\n'
+    printf 'カバレッジ(main で最後にテストを実行した CI の成果物の値と、vite.config.ts・.testcoverage.yml の基準値。良し悪しは判定しない)\n\n'
     side_section frontend
     printf '\n'
     side_section backend
-    printf '\n'
-    side_section backend-go
 } >"$OUT_FILE" || {
     echo "出力ファイルに書けません: ${OUT_FILE}" >&2
     exit 2

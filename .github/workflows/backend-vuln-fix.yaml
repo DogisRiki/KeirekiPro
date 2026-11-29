@@ -1,8 +1,7 @@
 name: Backend Vulnerability Fix
-# Dependabot が PR を作らない backend の部品の警告を消す PR を作る(動きは .github/scripts/backend-vuln-fix.sh の先頭)。
+# Dependabot が PR を作らない backend の Go の部品と標準ライブラリの脆弱性のうち、make vuln が呼ばれる箇所を見つけたものを
+# 直す PR を作る(動きは .github/scripts/backend-vuln-fix.sh の先頭)。
 # 警告のイベントは Actions に無いので毎日読む。bot の PAT を使う(GITHUB_TOKEN の PR では CI が動かない。canary.yaml と同じ)
-# backend-go-vuln-fix の仕事は、Go 版の部品と標準ライブラリの脆弱性のうち、make vuln が呼ばれる箇所を見つけたものを直す PR を作る
-# (動きは同じスクリプトの go_run)。Java 版の仕事とは別の仕事にし、片方が失敗してももう片方の PR を作る
 on:
   schedule:
     - cron: '13 1 * * *' # 毎日 10:13 JST
@@ -13,33 +12,6 @@ concurrency:
   group: backend-vuln-fix
   cancel-in-progress: false
 jobs:
-  backend-vuln-fix:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Test script # 壊れたスクリプトで PR を作らない
-        run: bash .github/scripts/tests/test-backend-vuln-fix.sh
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-      - name: Create pull requests
-        env:
-          GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
-          VULN_FIX_UNRESOLVED: ${{ runner.temp }}/vuln-fix-unresolved.jsonl
-        run: bash .github/scripts/backend-vuln-fix.sh run
-      # PR を作れなかった組を、claude-auto-fix の dispatch が読む成果物として上げる。
-      # 失敗した実行でも上げる(PR を作れなかった組は、失敗した実行にしかない)
-      - name: Upload unresolved groups
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: vuln-fix-unresolved-java
-          path: ${{ runner.temp }}/vuln-fix-unresolved.jsonl
-          retention-days: 7
   backend-go-vuln-fix:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -60,7 +32,8 @@ jobs:
           GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
           VULN_FIX_UNRESOLVED: ${{ runner.temp }}/vuln-fix-unresolved.jsonl
         run: bash .github/scripts/backend-vuln-fix.sh go_run
-      # Java 版の仕事と同じに、PR を作れなかった組を成果物として上げる
+      # PR を作れなかった組を、claude-auto-fix の dispatch が読む成果物として上げる。
+      # 失敗した実行でも上げる(PR を作れなかった組は、失敗した実行にしかない)
       - name: Upload unresolved groups
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

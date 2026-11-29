@@ -422,30 +422,53 @@ func TestRun_ExitsWithCode1OnMigrateError(t *testing.T) {
 		if code := <-done; code != 0 {
 			t.Errorf("終了コード = %d, want 0", code)
 		}
-		if record := h.logs.find(t, "migration_validated"); field(record, "validated") != float64(7) {
-			t.Errorf("確かめた版のログ = %v, want 7つ", record)
-		}
+		assertMigrationLog(t, h, 7, 0)
 	})
+}
 
-	t.Run("空のデータベースでは、表を作らずに起動する", func(t *testing.T) {
-		name := newDatabase(t)
-		h := newHarness(t, testEnv(t, name))
+// 入口が、表の形の履歴の部品を Apply で動かし、空のデータベースに V1〜V7 を適用してから受け口を開くことを確かめる。
+// 2回目の起動では、適用済みの履歴を確かめるだけで、何も適用しないことも確かめる。
+func TestRun_UsesApplyMode(t *testing.T) {
+	name := newDatabase(t)
+	env := testEnv(t, name)
+
+	h := newHarness(t, env)
+	stop, done := h.start(t)
+	stop()
+	if code := <-done; code != 0 {
+		t.Errorf("終了コード = %d, want 0", code)
+	}
+	assertMigrationLog(t, h, 0, 7)
+	rows, err := connect(t, name).Query(t.Context(), `SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank`)
+	if err != nil {
+		t.Fatalf("履歴を読めません: %v", err)
+	}
+	versions, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("履歴を読めません: %v", err)
+	}
+	if want := []string{"1", "2", "3", "4", "5", "6", "7"}; !slices.Equal(versions, want) {
+		t.Errorf("履歴の版 = %v, want %v", versions, want)
+	}
+
+	t.Run("2回目の起動では、何も適用しない", func(t *testing.T) {
+		h := newHarness(t, env)
 		stop, done := h.start(t)
 		stop()
 		if code := <-done; code != 0 {
 			t.Errorf("終了コード = %d, want 0", code)
 		}
-		if pending, _ := field(h.logs.find(t, "migration_validated"), "pending").([]any); len(pending) != 7 {
-			t.Errorf("まだ当てていない版 = %v, want 7つ", pending)
-		}
-		var table *string
-		if err := connect(t, name).QueryRow(t.Context(), `SELECT to_regclass('public.flyway_schema_history')::text`).Scan(&table); err != nil {
-			t.Fatalf("表の有無を読めません: %v", err)
-		}
-		if table != nil {
-			t.Errorf("入口が表 %s を作りました", *table)
-		}
+		assertMigrationLog(t, h, 7, 0)
 	})
+}
+
+// assertMigrationLog は、入口が表の形の履歴のログに、確かめた版と適用した版の数を書いたことを確かめる。
+func assertMigrationLog(t *testing.T, h *harness, validated, applied int) {
+	t.Helper()
+	record := h.logs.find(t, "migration_applied")
+	if field(record, "validated") != float64(validated) || field(record, "applied") != float64(applied) {
+		t.Errorf("表の形の履歴のログ = %v, want 確かめた版が%dで、適用した版が%d", record, validated, applied)
+	}
 }
 
 // データベースか Redis につなげないときは、受け口を開かずに、終了コード1で終わることを確かめる。
@@ -1010,7 +1033,7 @@ func TestRun_PassesPDFEngineToResume(t *testing.T) {
 		t.Fatalf("V1〜V7 を適用できません: %v", err)
 	}
 	// 利用者1と、利用者1の6つの欄がそろった経歴書「フォントを比べる経歴書」を入れる
-	fixtures := os.DirFS(filepath.Join("..", "..", "compat", "fixtures"))
+	fixtures := os.DirFS(filepath.Join("..", "..", "testdata", "fixtures"))
 	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 		for _, f := range []string{"users/basic.sql", "resumes/fonts.sql"} {
 			script, err := fs.ReadFile(fixtures, f)

@@ -101,12 +101,6 @@ jobs:
       - name: Test backend-test verdict
         run: bash .github/scripts/tests/test-backend-test-verdict.sh
 
-      # 本番の出荷(backend-deploy.yaml)が、出荷する backend の版と、Dockerfile と、
-      # イメージのタグを決めるスクリプトのテスト。決め方を誤ると、所有者が選んだのと
-      # 違う版が本番に出るので、PR の時点で流す。外部の道具もネットワークも使わない
-      - name: Test backend deploy implementation
-        run: bash .github/scripts/tests/test-backend-deploy-impl.sh
-
       # ラベルの一覧のファイル(.github/labels.json)の検証と、その合わせ込みのスクリプトのテスト。
       # 誤ったファイルを main に入れないために、PRの時点で流す。.github/ を変えるPRでも
       # 承認を待たずに動くよう、承認待ちで失敗するステップより前に置く。
@@ -331,7 +325,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           merge_base=$(git merge-base "${{ github.event.pull_request.base.sha }}" HEAD)
-          if git diff --name-only "$merge_base" HEAD | grep -q '^backend/src/main/resources/db/migration/'; then
+          if git diff --name-only "$merge_base" HEAD | grep -q '^backend/db/migrations/'; then
             gh label create migration \
               --description "DBマイグレーション変更あり。承認前にローカルDBで適用・巻き戻しを確認すること" \
               --color D93F0B 2>/dev/null || true
@@ -405,44 +399,3 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           npx --yes jscpd frontend/src backend/src/main/java --min-lines 10 --reporters console 2>&1 | tail -30 >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-
-  # Gradle wrapper の配布物検査。アクション参照のSHA固定検査と目的が同じで、
-  # 「ビルドが取得する外部成果物の同一性」を守る。required check に指定する。
-  #
-  # ジョブは常時実行し、実行条件の判定はスクリプトに任せる。wrapper 関連の変更が
-  # 無ければスクリプトが外部への問い合わせを行わずに成功で終える。条件を付けないと
-  # 全PRが毎回 services.gradle.org へ問い合わせ、外部ホストの不調時に全PRが赤になる。
-  gradle-wrapper:
-    name: gradle-wrapper
-    runs-on: ubuntu-latest
-    # PR head から取得したスクリプトを実行するため、書き込み権限を継承させない。
-    # ジョブ単位の宣言はワークフローレベルの設定を丸ごと置き換える
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout PR head
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-
-      # 判定スクリプト自身のテスト。落ちた場合は検査も失敗させる(fail-closed)
-      - name: Test gradle wrapper check
-        run: bash .github/scripts/tests/test-check-gradle-wrapper.sh
-
-      # 配布元のホスト、公表チェックサムとの一致、チェックサム項目の存在を検証する。
-      # 実行条件の判定結果を出力し、後続の jar 照合ステップがそれを使う
-      - name: Check gradle wrapper
-        id: wrapper
-        run: |
-          chmod +x .github/scripts/check-gradle-wrapper.sh
-          .github/scripts/check-gradle-wrapper.sh \
-            "${{ github.event.pull_request.base.sha }}" \
-            "${{ github.event.pull_request.head.sha }}"
-
-      # jar の公式チェックサムとの照合。ホモグリフ偽装されたファイル名も探す。
-      # このアクションも公式のチェックサム一覧を取得するため、スクリプトと同じ
-      # 実行条件を付ける。条件は上のステップの出力だけを根拠にし、ここには書かない
-      - name: Validate wrapper jar
-        if: steps.wrapper.outputs.relevant == 'true'
-        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1

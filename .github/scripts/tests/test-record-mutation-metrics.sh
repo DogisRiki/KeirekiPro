@@ -32,9 +32,13 @@ want() {
 # 2026-01-10T00:00:00Z
 NOW=1768003200
 TITLE="メトリクス台帳: mutationスコア"
-HEADING="## 記録(Go 版つき)"
-NEW_HEADER="| 実行日(UTC) | 測定方式 | backend(PIT) | backend Go 版(gremlins) | frontend(Stryker) | 実行 |"
-NEW_SEPARATOR="|---|---|---|---|---|---|"
+HEADING="## 記録(Java 版の削除後)"
+NEW_HEADER="| 実行日(UTC) | 測定方式 | backend(gremlins) | frontend(Stryker) | 実行 |"
+NEW_SEPARATOR="|---|---|---|---|---|"
+# Java 版を消す前の、Go 版の列のある見出しと、6列の表の頭
+GO_HEADING="## 記録(Go 版つき)"
+GO_HEADER="| 実行日(UTC) | 測定方式 | backend(PIT) | backend Go 版(gremlins) | frontend(Stryker) | 実行 |"
+GO_SEPARATOR="|---|---|---|---|---|---|"
 # Go 版の列ができる前の見出しと、5列の表の頭
 MODE_HEADING="## 記録(測定方式つき)"
 MODE_HEADER="| 実行日(UTC) | 測定方式 | backend(PIT) | frontend(Stryker) | 実行 |"
@@ -99,20 +103,6 @@ STUB
 chmod +x "$WORK/bin/gh"
 
 # --- 入力の組み立て ---------------------------------------------------------------
-# 使い方: pit <KILLED数> <SURVIVED数> <NO_COVERAGE数> <TIMED_OUT数>
-pit() {
-    {
-        echo '<?xml version="1.0" encoding="UTF-8"?>'
-        echo '<mutations partial="true">'
-        local i
-        for ((i = 0; i < $1; i++)); do echo "<mutation detected='true' status='KILLED' numberOfTestsRun='1'><sourceFile>A.java</sourceFile></mutation>"; done
-        for ((i = 0; i < $2; i++)); do echo "<mutation detected='false' status='SURVIVED' numberOfTestsRun='1'><sourceFile>A.java</sourceFile></mutation>"; done
-        for ((i = 0; i < $3; i++)); do echo "<mutation detected='false' status='NO_COVERAGE' numberOfTestsRun='0'><sourceFile>A.java</sourceFile></mutation>"; done
-        for ((i = 0; i < $4; i++)); do echo "<mutation detected='true' status='TIMED_OUT' numberOfTestsRun='1'><sourceFile>A.java</sourceFile></mutation>"; done
-        echo '</mutations>'
-    } >"$WORK/mutations.xml"
-}
-
 # 使い方: stryker <status をカンマ区切りで並べたもの>(2ファイルに分けて置く)
 stryker() {
     jq -n --arg s "$1" '
@@ -169,18 +159,30 @@ ${MODE_HEADER}
 | 2026-01-03 | 全件(月初の定期) | 68.0%(68/100) | 82.5%(33/40) | [実行](https://github.com/owner/repo/actions/runs/2) |
 | 2026-01-08 | 差分 | 99.0%(99/100) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/3) |"
 
-# Go 版の列のある6列の表を持つ台帳。5列の表の全件の行(2026-01-03)より後に、
-# 6列の表の全件の行(2026-01-05)と差分の行(2026-01-09)がある
-LEDGER_WITH_NEW="${LEDGER_WITH_MODE}
+# Java 版を消す前の、Go 版の列のある6列の表を持つ台帳。5列の表の全件の行(2026-01-03)より後に、
+# 6列の表の全件の行(2026-01-04)と差分の行(2026-01-05)がある。6列の表の PIT の列(68.0%)は
+# Go 版の列(80.0%)と値を変えてあり、PIT の列を backend の前回として読むと差が変わる
+LEDGER_WITH_GO="${LEDGER_WITH_MODE}
+
+${GO_HEADING}
+
+${GO_HEADER}
+${GO_SEPARATOR}
+| 2026-01-04 | 全件(手動) | 68.0%(68/100) | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 82.5%(33/40) | [実行](https://github.com/owner/repo/actions/runs/4) |
+| 2026-01-05 | 差分 | 99.0%(99/100) | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/5) |"
+
+# Java 版を消したあとの5列の表を持つ台帳。6列の表の全件の行(2026-01-04)より後に、
+# 5列の表の全件の行(2026-01-07)と差分の行(2026-01-09)がある
+LEDGER_WITH_NEW="${LEDGER_WITH_GO}
 
 ${HEADING}
 
 ${NEW_HEADER}
 ${NEW_SEPARATOR}
-| 2026-01-05 | 全件(手動) | 68.0%(68/100) | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 82.5%(33/40) | [実行](https://github.com/owner/repo/actions/runs/4) |
-| 2026-01-09 | 差分 | 99.0%(99/100) | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/5) |"
+| 2026-01-07 | 全件(手動) | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 82.5%(33/40) | [実行](https://github.com/owner/repo/actions/runs/6) |
+| 2026-01-09 | 差分 | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/7) |"
 
-# 6列の表に差分の行しか無い台帳
+# Java 版を消したあとの表に差分の行しか無い台帳
 LEDGER_NEW_INCREMENTAL_ONLY="説明
 
 | 実行日(UTC) | backend(PIT) | frontend(Stryker) | 実行 |
@@ -191,10 +193,9 @@ ${HEADING}
 
 ${NEW_HEADER}
 ${NEW_SEPARATOR}
-| 2026-01-08 | 差分 | 60.0%(6/10) | 60.0%(6/10)、変異のカバー 60.0%(6/10) | 60.0%(6/10) | [実行](https://github.com/owner/repo/actions/runs/3) |"
+| 2026-01-08 | 差分 | 60.0%(6/10)、変異のカバー 60.0%(6/10) | 60.0%(6/10) | [実行](https://github.com/owner/repo/actions/runs/3) |"
 
 reset() {
-    pit 7 2 1 0
     gremlins 17 3 2 1 1
     stryker "Killed,Killed,Killed,Survived,Timeout,CompileError,Ignored,RuntimeError"
     issues "[{\"number\": 3, \"title\": \"別のIssue\"}, {\"number\": 7, \"title\": \"${TITLE}\"}]"
@@ -205,7 +206,7 @@ reset() {
     unset STUB_LIST_FAIL STUB_GET_FAIL STUB_CREATE_FAIL STUB_EDIT_FAIL STUB_COMMENT_FAIL
 }
 
-# 使い方: run [pitのパス] [strykerのパス] [gremlinsのパス]
+# 使い方: run [strykerのパス] [gremlinsのパス]
 # 測定方式は MODE、カバレッジのファイルは COVERAGE(空なら渡さない)で指定する
 run() {
     : >"$WORK/calls.log"
@@ -219,7 +220,7 @@ run() {
         STUB_ISSUES="$WORK/issues.json" STUB_ISSUE="$WORK/issue.json" \
         GITHUB_REPOSITORY="owner/repo" GITHUB_REPOSITORY_OWNER="owner" GITHUB_RUN_ID="99" \
         GH_TOKEN="dummy" NOW_EPOCH="$NOW" MUTATION_MODE="$MODE" "${cov[@]}" \
-        bash "$SCRIPT" "${1-$WORK/mutations.xml}" "${2-$WORK/mutation.json}" "${3-$WORK/gremlins.json}" >"$WORK/out.log" 2>&1
+        bash "$SCRIPT" "${1-$WORK/mutation.json}" "${2-$WORK/gremlins.json}" >"$WORK/out.log" 2>&1
 }
 
 check() {
@@ -311,7 +312,7 @@ if want append; then
 echo "--- 既存の台帳への追記 ---"
 reset
 check 0 "台帳があれば追記して0を返す"
-check_file_has edited.md "$ROW_DATE 70.0%(7/10) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "両方のスコアと実行へのリンクが1行で追記される"
+check_file_has edited.md "$ROW_DATE ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "両方のスコアと実行へのリンクが1行で追記される"
 check_file_has edited.md "| 2026-01-03 | 70.0%(7/10) |" "既存の行を残す"
 check_file_has edited-number "7" "タイトルが完全一致するIssueに追記する"
 check_no_file created.md "台帳があれば新しく作らない"
@@ -329,8 +330,8 @@ reset
 check 0 "新しい見出しが無い本文にも追記して0を返す"
 check_prefix edited.md "$LEDGER_BODY" "既存の4列の表はバイト単位で変わらない"
 check_count edited.md "$HEADING" 1 "新しい見出しを1つ足す"
-check_count edited.md "$NEW_HEADER" 1 "6列の表の頭を1つ足す"
-check_count edited.md "$NEW_SEPARATOR" 1 "6列の表の区切りを1つ足す"
+check_count edited.md "$NEW_HEADER" 1 "Java 版を消したあとの表の頭を1つ足す"
+check_count edited.md "$NEW_SEPARATOR" 1 "Java 版を消したあとの表の区切りを1つ足す"
 if [ -f "$WORK/edited.md" ] &&
     [ "$(grep -nxF -- "$HEADING" "$WORK/edited.md" | cut -d: -f1)" -lt "$(grep -nxF -- "$NEW_HEADER" "$WORK/edited.md" | cut -d: -f1)" ] 2>/dev/null; then
     echo "PASS: 見出しの下に表の頭を置く"
@@ -338,24 +339,41 @@ else
     echo "FAIL: 見出しの下に表の頭を置く"
     FAILED=1
 fi
-check_last_line edited.md "| 2026-01-10 | 差分 | 70.0%(7/10) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は新しい表の末尾に入る"
+check_last_line edited.md "| 2026-01-10 | 差分 | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は新しい表の末尾に入る"
 
 reset
 issue_body "$LEDGER_WITH_MODE"
 check 0 "Go 版の列ができる前の5列の表だけの本文にも追記して0を返す"
 check_prefix edited.md "$LEDGER_WITH_MODE" "既存の5列の表はバイト単位で変わらない"
-check_count edited.md "$MODE_HEADING" 1 "5列の表の見出しを残す"
-check_count edited.md "$MODE_HEADER" 1 "5列の表の頭を残す"
-check_count edited.md "$HEADING" 1 "Go 版の列のある表の見出しを1つ足す"
-check_count edited.md "$NEW_HEADER" 1 "6列の表の頭を足す"
+check_count edited.md "$MODE_HEADING" 1 "測定方式つきの表の見出しを残す"
+check_count edited.md "$MODE_HEADER" 1 "測定方式つきの表の頭を残す"
+check_count edited.md "$HEADING" 1 "Java 版を消したあとの表の見出しを1つ足す"
+check_count edited.md "$NEW_HEADER" 1 "Java 版を消したあとの表の頭を足す"
 if [ -f "$WORK/edited.md" ] &&
     [ "$(grep -nxF -- "$MODE_HEADING" "$WORK/edited.md" | cut -d: -f1)" -lt "$(grep -nxF -- "$HEADING" "$WORK/edited.md" | cut -d: -f1)" ] 2>/dev/null; then
-    echo "PASS: 6列の表は5列の表より後ろに置く"
+    echo "PASS: Java 版を消したあとの表は測定方式つきの表より後ろに置く"
 else
-    echo "FAIL: 6列の表は5列の表より後ろに置く"
+    echo "FAIL: Java 版を消したあとの表は測定方式つきの表より後ろに置く"
     FAILED=1
 fi
-check_last_line edited.md "| 2026-01-10 | 差分 | 70.0%(7/10) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は6列の表の末尾に入る"
+check_last_line edited.md "| 2026-01-10 | 差分 | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は Java 版を消したあとの表の末尾に入る"
+
+reset
+issue_body "$LEDGER_WITH_GO"
+check 0 "Java 版を消す前の6列の表がある本文にも追記して0を返す"
+check_prefix edited.md "$LEDGER_WITH_GO" "既存の6列の表はバイト単位で変わらない"
+check_count edited.md "$GO_HEADING" 1 "6列の表の見出しを残す"
+check_count edited.md "$GO_HEADER" 1 "6列の表の頭を残す"
+check_count edited.md "$HEADING" 1 "Java 版を消したあとの表の見出しを1つ足す"
+check_count edited.md "$NEW_HEADER" 1 "Java 版を消したあとの表の頭を足す"
+if [ -f "$WORK/edited.md" ] &&
+    [ "$(grep -nxF -- "$GO_HEADING" "$WORK/edited.md" | cut -d: -f1)" -lt "$(grep -nxF -- "$HEADING" "$WORK/edited.md" | cut -d: -f1)" ] 2>/dev/null; then
+    echo "PASS: Java 版を消したあとの表は6列の表より後ろに置く"
+else
+    echo "FAIL: Java 版を消したあとの表は6列の表より後ろに置く"
+    FAILED=1
+fi
+check_last_line edited.md "| 2026-01-10 | 差分 | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は6列の表ではなく、Java 版を消したあとの表の末尾に入る"
 
 reset
 issue_body "$LEDGER_WITH_NEW"
@@ -363,8 +381,8 @@ check 0 "新しい見出しがある本文に追記して0を返す"
 check_prefix edited.md "$LEDGER_WITH_NEW" "既存の本文は変わらない"
 check_count edited.md "$HEADING" 1 "見出しを重ねて足さない"
 check_count edited.md "$NEW_HEADER" 1 "表の頭を重ねて足さない"
-check_last_line edited.md "| 2026-01-10 | 差分 | 70.0%(7/10) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "新しい表の末尾に1行足す"
-if [ "$(grep -c '^| 20' "$WORK/edited.md")" -eq 6 ]; then
+check_last_line edited.md "| 2026-01-10 | 差分 | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "新しい表の末尾に1行足す"
+if [ "$(grep -c '^| 20' "$WORK/edited.md")" -eq 8 ]; then
     echo "PASS: 新しい表への追記も1行だけ"
 else
     echo "FAIL: 新しい表への追記も1行だけ"
@@ -377,7 +395,7 @@ check_mode() {
     issue_body "$LEDGER_WITH_NEW"
     MODE="$1"
     check 0 "${1} を記録して0を返す"
-    check_last_line edited.md "| 2026-01-10 | ${2} | 70.0%(7/10) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "${1} は測定方式の列に「${2}」と書く"
+    check_last_line edited.md "| 2026-01-10 | ${2} | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "${1} は測定方式の列に「${2}」と書く"
 }
 check_mode full-scheduled "全件(月初の定期)"
 check_mode full-manual "全件(手動)"
@@ -392,12 +410,12 @@ issue_body "$LEDGER_WITH_NEW"
 MODE="full-scheduled"
 check 0 "全件の回は記録とコメントをして0を返す"
 check_file_has commented-number "7" "台帳のIssueにコメントする"
-check_file_has commented.md "前回の全件(2026-01-05)" "比較する前回は直前の全件の行(差分の行と古い表の行は使わない)"
-check_file_has commented.md "| backend(PIT) | 70.0%(7/10) | 68.0%(68/100) | +2.0ポイント |" "backend の今回・前回・差(符号つき、小数第1位)"
-check_file_has commented.md "| backend Go 版(gremlins) | ${GO} | 80.0%(16/20)、変異のカバー 100.0%(20/20) | +5.0ポイント |" "backend の Go 版の差は test efficacy で比べる"
+check_file_has commented.md "前回の全件(2026-01-07)" "比較する前回は直前の全件の行(差分の行と古い表の行は使わない)"
+check_file_has commented.md "| backend(gremlins) | ${GO} | 80.0%(16/20)、変異のカバー 100.0%(20/20) | +5.0ポイント |" "backend の差は test efficacy で比べる(符号つき、小数第1位)"
 check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "frontend の差は下がれば負の符号(判定はしない)"
+check_file_lacks commented.md "backend(PIT)" "Java 版(PIT)の行を書かない"
 check_file_has commented.md "月初の定期実行" "全件になった理由を書く(月初の定期)"
-check_file_has commented.md "backend の Go 版(gremlins)も毎回全件" "Go 版も毎回全件を測ることを書く"
+check_file_has commented.md "backend(gremlins)は毎回全件" "backend は毎回全件を測ることを書く"
 check_file_has commented.md "$RUN_LINK" "実行へのリンクを書く"
 if [ -f "$WORK/commented.md" ] && head -n 1 "$WORK/commented.md" | grep -q '^@owner [^|[:space:]]'; then
     echo "PASS: 1行目は所有者へのメンションと説明の文(表から始めない)"
@@ -433,35 +451,53 @@ check_file_has commented.md "前回の結果が無かった" "全件になった
 reset
 issue_body "$LEDGER_WITH_NEW"
 MODE="full-scheduled"
-pit 68 32 0 0
 gremlins 16 4 0 0 0
 stryker "Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Killed,Survived,Survived,Survived,Survived,Survived,Survived,Survived"
 check 0 "スコアが変わらない全件の回"
-check_file_has commented.md "| backend(PIT) | 68.0%(68/100) | 68.0%(68/100) | ±0.0ポイント |" "差が0のときは ±0.0"
-check_file_has commented.md "| backend Go 版(gremlins) | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 80.0%(16/20)、変異のカバー 100.0%(20/20) | ±0.0ポイント |" "Go 版も差が0なら ±0.0"
+check_file_has commented.md "| backend(gremlins) | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 80.0%(16/20)、変異のカバー 100.0%(20/20) | ±0.0ポイント |" "差が0のときは ±0.0"
 check_file_has commented.md "| frontend(Stryker) | 82.5%(33/40) | 82.5%(33/40) | ±0.0ポイント |" "frontend も差が0なら ±0.0"
 
 reset
-issue_body "$LEDGER_WITH_MODE"
+issue_body "$LEDGER_WITH_GO"
 MODE="full-scheduled"
-check 0 "Go 版の列ができる前の5列の表だけの台帳の全件の回"
-check_file_has commented.md "前回の全件(2026-01-03)" "5列の表の全件の行も直前の全件の行として読む"
-check_file_has commented.md "| backend(PIT) | 70.0%(7/10) | 68.0%(68/100) | +2.0ポイント |" "5列の表の行と backend の差を出す"
-check_file_has commented.md "| backend Go 版(gremlins) | ${GO} | 記録なし | 比較対象なし |" "5列の表の行には Go 版の記録が無い"
-check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "5列の表の行と frontend の差を出す"
+check 0 "Java 版を消したあとの表が無く、6列の表に全件の行がある台帳の全件の回"
+check_file_has commented.md "前回の全件(2026-01-04)" "6列の表の全件の行も直前の全件の行として読む"
+check_file_has commented.md "| backend(gremlins) | ${GO} | 80.0%(16/20)、変異のカバー 100.0%(20/20) | +5.0ポイント |" "6列の表の行は Go 版の列を backend の前回として読む(PIT の列は読まない)"
+check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "6列の表の行と frontend の差を出す"
 
 reset
-issue_body "${LEDGER_WITH_MODE}
+issue_body "${LEDGER_WITH_GO}
 
 ${HEADING}
 
 ${NEW_HEADER}
 ${NEW_SEPARATOR}
+| 2026-01-09 | 差分 | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/7) |"
+MODE="full-manual"
+check 0 "Java 版を消したあとの表に差分の行しか無く、6列の表に全件の行がある台帳の全件の回"
+check_file_has commented.md "前回の全件(2026-01-04)" "Java 版を消したあとの表の差分の行は使わず、6列の表の全件の行と比べる"
+check_file_has commented.md "| backend(gremlins) | ${GO} | 80.0%(16/20)、変異のカバー 100.0%(20/20) | +5.0ポイント |" "6列の表の Go 版の列と比べる"
+
+reset
+issue_body "$LEDGER_WITH_MODE"
+MODE="full-scheduled"
+check 0 "Go 版の列ができる前の5列の表だけの台帳の全件の回"
+check_file_has commented.md "前回の全件(2026-01-03)" "測定方式つきの表の全件の行も直前の全件の行として読む"
+check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "測定方式つきの表の行には gremlins の記録が無い(PIT の列は読まない)"
+check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "測定方式つきの表の行と frontend の差を出す"
+
+reset
+issue_body "${LEDGER_WITH_MODE}
+
+${GO_HEADING}
+
+${GO_HEADER}
+${GO_SEPARATOR}
 | 2026-01-09 | 差分 | 99.0%(99/100) | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/5) |"
 MODE="full-manual"
 check 0 "6列の表に差分の行しか無く、5列の表に全件の行がある台帳の全件の回"
-check_file_has commented.md "前回の全件(2026-01-03)" "6列の表の差分の行は使わず、5列の表の全件の行と比べる"
-check_file_has commented.md "| backend Go 版(gremlins) | ${GO} | 記録なし | 比較対象なし |" "差分の行の Go 版は比べない"
+check_file_has commented.md "前回の全件(2026-01-03)" "6列の表の差分の行は使わず、測定方式つきの表の全件の行と比べる"
+check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "差分の行の Go 版は比べない"
 
 fi
 if want nocompare; then
@@ -469,32 +505,29 @@ echo "--- 比較対象なし ---"
 reset
 MODE="full-scheduled"
 check 0 "新しい表が無い台帳の全件の回"
-check_file_has commented.md "| backend(PIT) | 70.0%(7/10) | 記録なし | 比較対象なし |" "直前の全件の行が無ければ backend は比較対象なし(古い表の行は使わない)"
-check_file_has commented.md "| backend Go 版(gremlins) | ${GO} | 記録なし | 比較対象なし |" "直前の全件の行が無ければ Go 版は比較対象なし"
+check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "直前の全件の行が無ければ backend は比較対象なし(古い表の行は使わない)"
 check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 記録なし | 比較対象なし |" "直前の全件の行が無ければ frontend は比較対象なし"
 
 reset
 issue_body "$LEDGER_NEW_INCREMENTAL_ONLY"
 MODE="full-manual"
 check 0 "新しい表に差分の行しか無い台帳の全件の回"
-check_file_has commented.md "| backend(PIT) | 70.0%(7/10) | 記録なし | 比較対象なし |" "差分の行は比較に使わない"
-check_file_has commented.md "| backend Go 版(gremlins) | ${GO} | 記録なし | 比較対象なし |" "差分の行の Go 版も比較に使わない"
+check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "差分の行は比較に使わない"
+check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 記録なし | 比較対象なし |" "差分の行の frontend も比較に使わない"
 
 reset
-issue_body "$(printf '%s\n%s' "$LEDGER_WITH_NEW" "| 2026-01-09 | 全件(手動) | 取得できず | 取得できず、変異のカバー 0.0%(0/4) | 75.0%(3/4) | [実行](https://github.com/owner/repo/actions/runs/6) |")"
+issue_body "$(printf '%s\n%s' "$LEDGER_WITH_NEW" "| 2026-01-09 | 全件(手動) | 取得できず、変異のカバー 0.0%(0/4) | 75.0%(3/4) | [実行](https://github.com/owner/repo/actions/runs/8) |")"
 MODE="full-scheduled"
 check 0 "直前の全件の行の一部が取得できずの全件の回"
 check_file_has commented.md "前回の全件(2026-01-09)" "直前の全件の行は最後のもの"
-check_file_has commented.md "| backend(PIT) | 70.0%(7/10) | 取得できず | 比較対象なし |" "前回が取得できずの側は比較対象なし"
-check_file_has commented.md "| backend Go 版(gremlins) | ${GO} | 取得できず、変異のカバー 0.0%(0/4) | 比較対象なし |" "前回の test efficacy が取得できずなら Go 版は比較対象なし"
+check_file_has commented.md "| backend(gremlins) | ${GO} | 取得できず、変異のカバー 0.0%(0/4) | 比較対象なし |" "前回の test efficacy が取得できずなら backend は比較対象なし"
 check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 75.0%(3/4) | +5.0ポイント |" "もう片方は差を出す"
 
 reset
 issue_body "$LEDGER_WITH_NEW"
 MODE="full-scheduled"
-check 0 "今回の一部が取得できずの全件の回" "$WORK/missing.xml" "$WORK/mutation.json" "$WORK/missing-go.json"
-check_file_has commented.md "| backend(PIT) | 取得できず | 68.0%(68/100) | 比較対象なし |" "今回が取得できずの側は比較対象なし"
-check_file_has commented.md "| backend Go 版(gremlins) | 取得できず | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 比較対象なし |" "今回の Go 版が取得できずなら比較対象なし"
+check 0 "今回の一部が取得できずの全件の回" "$WORK/mutation.json" "$WORK/missing-go.json"
+check_file_has commented.md "| backend(gremlins) | 取得できず | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 比較対象なし |" "今回が取得できずの側は比較対象なし"
 check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "もう片方の報告は続ける"
 
 fi
@@ -551,22 +584,12 @@ fi
 if want score; then
 echo "--- スコアの計算 ---"
 reset
-pit 781 145 80 0
-check 0 "PITの実測値(2026-09-19)を表示と同じ値で記録する"
-check_file_has edited.md "77.6%(781/1006)" "PITのスコアは検出数/生成数"
-
-reset
-pit 5 3 1 2
-check 0 "TIMED_OUT も検出として数える"
-check_file_has edited.md "63.6%(7/11)" "PITの TIMED_OUT を分子に含める"
-
-reset
 stryker "Killed,Timeout,Survived,NoCoverage,CompileError,RuntimeError,Ignored,Killed"
 check 0 "Stryker は CompileError / RuntimeError / Ignored を分母から除く"
 check_file_has edited.md "60.0%(3/5)" "Strykerのスコアは (Killed+Timeout)/(Killed+Timeout+Survived+NoCoverage)"
 
 reset
-pit 2 1 0 0
+stryker "Killed,Killed,Survived"
 check 0 "小数第1位で四捨五入する"
 check_file_has edited.md "66.7%(2/3)" "2/3 は 66.7%"
 
@@ -574,72 +597,63 @@ fi
 if want unavailable; then
 echo "--- 取得できない側 ---"
 reset
-check 0 "Strykerのレポートが無くても追記して0を返す" "$WORK/mutations.xml" "$WORK/missing.json"
-check_file_has edited.md "$ROW_DATE 70.0%(7/10) | ${GO} | 取得できず |" "無い側は「取得できず」と記録する"
+check 0 "Strykerのレポートが無くても追記して0を返す" "$WORK/missing.json" "$WORK/gremlins.json"
+check_file_has edited.md "$ROW_DATE ${GO} | 取得できず |" "無い側は「取得できず」と記録する"
 
 reset
-check 0 "PITのレポートが無くても追記して0を返す" "$WORK/missing.xml" "$WORK/mutation.json"
-check_file_has edited.md "$ROW_DATE 取得できず | ${GO} | 80.0%(4/5) |" "無い側は「取得できず」と記録する"
-
-reset
-check 0 "3つとも無くても1行記録して0を返す" "$WORK/missing.xml" "$WORK/missing.json" "$WORK/missing-go.json"
-check_file_has edited.md "$ROW_DATE 取得できず | 取得できず | 取得できず | ${RUN_LINK} |" "止まったことが台帳に残る"
+check 0 "2つとも無くても1行記録して0を返す" "$WORK/missing.json" "$WORK/missing-go.json"
+check_file_has edited.md "$ROW_DATE 取得できず | 取得できず | ${RUN_LINK} |" "止まったことが台帳に残る"
 
 reset
 printf 'not json' >"$WORK/mutation.json"
 check 0 "StrykerのJSONを解釈できなければ「取得できず」とする"
 check_file_has edited.md "| 取得できず | ${RUN_LINK}" "解釈できない側は「取得できず」"
 
-reset
-pit 0 0 0 0
-check 0 "PITの変異が0件なら「取得できず」とする(0除算しない)"
-check_file_has edited.md "$ROW_DATE 取得できず |" "0件は「取得できず」"
-
 fi
 if want gremlins; then
-echo "--- Go 版(gremlins)の報告 ---"
+echo "--- backend(gremlins)の報告 ---"
 reset
 check 0 "gremlins の報告から割合を読む"
-check_file_has edited.md "$ROW_DATE 70.0%(7/10) | 85.0%(17/20)、変異のカバー 90.9%(20/22) | 80.0%(4/5) | ${RUN_LINK} |" "test efficacy は KILLED/(KILLED+LIVED)、変異のカバーは (KILLED+LIVED)/(KILLED+LIVED+NOT COVERED)。TIMED OUT と NOT VIABLE は数えない"
+check_file_has edited.md "$ROW_DATE 85.0%(17/20)、変異のカバー 90.9%(20/22) | 80.0%(4/5) | ${RUN_LINK} |" "test efficacy は KILLED/(KILLED+LIVED)、変異のカバーは (KILLED+LIVED)/(KILLED+LIVED+NOT COVERED)。TIMED OUT と NOT VIABLE は数えない"
 
 reset
 gremlins 2 1 0 0 0
-check 0 "Go 版も小数第1位で四捨五入する"
+check 0 "gremlins も小数第1位で四捨五入する"
 check_file_has edited.md "| 66.7%(2/3)、変異のカバー 100.0%(3/3) |" "2/3 は 66.7%"
 
 reset
 gremlins 0 0 4 0 0
 check 0 "テストが通る変異が無くても変異のカバーは記録する"
-check_file_has edited.md "$ROW_DATE 70.0%(7/10) | 取得できず、変異のカバー 0.0%(0/4) | 80.0%(4/5) |" "test efficacy の分母が0なら、test efficacy だけを取得できずにする"
+check_file_has edited.md "$ROW_DATE 取得できず、変異のカバー 0.0%(0/4) | 80.0%(4/5) |" "test efficacy の分母が0なら、test efficacy だけを取得できずにする"
 
 reset
 gremlins 0 0 0 3 2
-check 0 "数える変異が0件なら Go 版は「取得できず」とする(0除算しない)"
-check_file_has edited.md "$ROW_DATE 70.0%(7/10) | 取得できず | 80.0%(4/5) |" "0件は「取得できず」"
+check 0 "数える変異が0件なら backend は「取得できず」とする(0除算しない)"
+check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "0件は「取得できず」"
 
 reset
-check 0 "gremlins の報告が無くても追記して0を返す" "$WORK/mutations.xml" "$WORK/mutation.json" "$WORK/missing-go.json"
-check_file_has edited.md "$ROW_DATE 70.0%(7/10) | 取得できず | 80.0%(4/5) |" "無い側は「取得できず」と記録する"
+check 0 "gremlins の報告が無くても追記して0を返す" "$WORK/mutation.json" "$WORK/missing-go.json"
+check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "無い側は「取得できず」と記録する"
 
 reset
 printf 'not json' >"$WORK/gremlins.json"
 check 0 "gremlins の JSON を解釈できなければ「取得できず」とする"
-check_file_has edited.md "$ROW_DATE 70.0%(7/10) | 取得できず | 80.0%(4/5) |" "解釈できない側は「取得できず」"
+check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "解釈できない側は「取得できず」"
 
 reset
 jq -n '{mutants_killed: 17, mutants_lived: 3}' >"$WORK/gremlins.json"
 check 0 "gremlins の数が欠けていれば「取得できず」とする"
-check_file_has edited.md "$ROW_DATE 70.0%(7/10) | 取得できず | 80.0%(4/5) |" "NOT COVERED の数が無ければ「取得できず」"
+check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "NOT COVERED の数が無ければ「取得できず」"
 
 reset
 jq -n '{mutants_killed: "17", mutants_lived: 3, mutants_not_covered: 2}' >"$WORK/gremlins.json"
 check 0 "gremlins の数が数でなければ「取得できず」とする"
-check_file_has edited.md "$ROW_DATE 70.0%(7/10) | 取得できず | 80.0%(4/5) |" "文字列の数は読まない"
+check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "文字列の数は読まない"
 
 reset
 jq -n '{mutants_killed: 1.5, mutants_lived: -1, mutants_not_covered: 2}' >"$WORK/gremlins.json"
 check 0 "gremlins の数が0以上の整数でなければ「取得できず」とする"
-check_file_has edited.md "$ROW_DATE 70.0%(7/10) | 取得できず | 80.0%(4/5) |" "小数と負の数は読まない"
+check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "小数と負の数は読まない"
 
 fi
 if want create; then
@@ -648,12 +662,13 @@ reset
 issues '[{"number": 3, "title": "メトリクス台帳: mutationスコア(旧)"}]'
 check 0 "タイトルが完全一致するIssueが無ければ作成して0を返す"
 check_count created.md "$HEADING" 1 "新しい台帳は最初から新しい見出しを持つ"
-check_count created.md "$NEW_HEADER" 1 "新しい台帳は最初から6列の表の頭を持つ"
+check_count created.md "$NEW_HEADER" 1 "新しい台帳は最初から5列の表の頭を持つ"
 check_file_lacks created.md "| 実行日(UTC) | backend(PIT) | frontend(Stryker) | 実行 |" "新しい台帳に4列の表を作らない"
-check_file_lacks created.md "$MODE_HEADING" "新しい台帳に5列の表の見出しを作らない"
+check_file_lacks created.md "$MODE_HEADING" "新しい台帳に測定方式つきの表の見出しを作らない"
+check_file_lacks created.md "$GO_HEADING" "新しい台帳に Go 版つきの表の見出しを作らない"
 check_file_has edited-number "100" "作成したIssueの番号に追記する"
 check_count edited.md "$HEADING" 1 "作成した台帳に見出しを重ねて足さない"
-check_last_line edited.md "$ROW_DATE 70.0%(7/10) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "最初の行を書く"
+check_last_line edited.md "$ROW_DATE ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "最初の行を書く"
 if grep -qF -- "--title ${TITLE}" "$WORK/calls.log"; then
     echo "PASS: 固定タイトルで作成する"
 else
@@ -671,7 +686,7 @@ reset
 issues "[{\"number\": 5, \"title\": \"${TITLE}\", \"pull_request\": {}}]"
 check 0 "同じタイトルのPRは台帳として扱わない"
 check_file_has created.md "$HEADING" "PRしか無ければ新しく作る"
-check_last_line edited.md "$ROW_DATE 70.0%(7/10) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "作った台帳に行を書く"
+check_last_line edited.md "$ROW_DATE ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "作った台帳に行を書く"
 
 fi
 if want fail; then
@@ -726,15 +741,14 @@ check_args() {
         FAILED=1
     fi
 }
-check_args "引数が足りなければ2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" "$WORK/mutations.xml"
-check_args "引数が2個なら2を返す(gremlins の報告のパスも要る)" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" "$WORK/mutations.xml" "$WORK/mutation.json"
-check_args "GH_TOKEN が無ければ2を返す" env -u GH_TOKEN GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 MUTATION_MODE=incremental bash "$SCRIPT" a b c
-check_args "GITHUB_RUN_ID が無ければ2を返す" env -u GITHUB_RUN_ID GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" a b c
-check_args "GITHUB_REPOSITORY_OWNER が無ければ2を返す" env -u GITHUB_REPOSITORY_OWNER GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" a b c
-check_args "MUTATION_MODE が無ければ2を返す" env -u MUTATION_MODE GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x bash "$SCRIPT" a b c
-check_args "MUTATION_MODE が4値以外なら2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full bash "$SCRIPT" a b c
-check_args "MUTATION_MODE の大文字違いも2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=Incremental bash "$SCRIPT" a b c
-check_args "NOW_EPOCH の形が不正なら2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental NOW_EPOCH=abc bash "$SCRIPT" a b c
+check_args "引数が足りなければ2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" "$WORK/mutation.json"
+check_args "GH_TOKEN が無ければ2を返す" env -u GH_TOKEN GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 MUTATION_MODE=incremental bash "$SCRIPT" a b
+check_args "GITHUB_RUN_ID が無ければ2を返す" env -u GITHUB_RUN_ID GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" a b
+check_args "GITHUB_REPOSITORY_OWNER が無ければ2を返す" env -u GITHUB_REPOSITORY_OWNER GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" a b
+check_args "MUTATION_MODE が無ければ2を返す" env -u MUTATION_MODE GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x bash "$SCRIPT" a b
+check_args "MUTATION_MODE が4値以外なら2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full bash "$SCRIPT" a b
+check_args "MUTATION_MODE の大文字違いも2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=Incremental bash "$SCRIPT" a b
+check_args "NOW_EPOCH の形が不正なら2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental NOW_EPOCH=abc bash "$SCRIPT" a b
 if [ -s "$WORK/calls.log" ]; then
     echo "FAIL: 引数・環境変数の不足では gh を呼ばない"
     FAILED=1

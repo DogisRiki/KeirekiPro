@@ -116,6 +116,11 @@ cat >"$WORK/bin/pnpm" <<'EOF'
 printf 'pnpm %s\n' "$*" >>"$FAKE_TOOL_LOG"
 exit "${FAKE_PNPM_RC:-0}"
 EOF
+cat >"$WORK/bin/make" <<'EOF'
+#!/bin/bash
+printf 'make %s\n' "$*" >>"$FAKE_TOOL_LOG"
+exit "${FAKE_MAKE_RC:-0}"
+EOF
 cat >"$WORK/bin/terraform" <<'EOF'
 #!/bin/bash
 printf 'terraform %s\n' "$*" >>"$FAKE_TOOL_LOG"
@@ -125,7 +130,7 @@ if [ "$1" = init ]; then
 fi
 exit 0
 EOF
-chmod +x "$WORK/bin/docker" "$WORK/bin/pnpm" "$WORK/bin/terraform"
+chmod +x "$WORK/bin/docker" "$WORK/bin/pnpm" "$WORK/bin/make" "$WORK/bin/terraform"
 # PATH は : 区切りなので、C: を含まない形のパスで先頭に置く
 export PATH="$TMP_ROOT/bin:$PATH"
 export FAKE_DOCKER_LOG="$WORK/docker.log"
@@ -197,7 +202,7 @@ reset_state() {
     : >"$FAKE_DOCKER_LOG"
     : >"$FAKE_TOOL_LOG"
     git -C "$MAIN_DIR" config --unset keirekipro.parallelSlots 2>/dev/null
-    unset FAKE_CONFIG_RC FAKE_UP_RC FAKE_CHOWN_RC FAKE_RUN_RC FAKE_EXEC_DIR FAKE_RUN_HOLD FAKE_PNPM_RC
+    unset FAKE_CONFIG_RC FAKE_UP_RC FAKE_CHOWN_RC FAKE_RUN_RC FAKE_EXEC_DIR FAKE_RUN_HOLD FAKE_PNPM_RC FAKE_MAKE_RC
     unset FAKE_DAEMON_DOWN FAKE_TF_INIT_RC
     unset KP_WAIT_LIMIT_SECONDS KP_WAIT_INTERVAL_SECONDS KP_SESSION_ID
     echo dind-id >"$FAKE_DIND_PS"
@@ -291,7 +296,7 @@ t_daemon_down() {
 t_dind_up() {
     local up
     : >"$FAKE_DIND_PS"
-    rc "$WT_DIR" backend ./gradlew check
+    rc "$WT_DIR" backend make check
     [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
     grep -q "^$WT|compose -p keirekipro ps --status running -q dind$" "$FAKE_DOCKER_LOG" \
         || die "dind が動いているかを確かめていない: $(cat "$FAKE_DOCKER_LOG")"
@@ -305,7 +310,7 @@ t_dind_up() {
     reset_state
     : >"$FAKE_DIND_PS"
     export FAKE_UP_RC=1
-    rc "$WT_DIR" backend ./gradlew check
+    rc "$WT_DIR" backend make check
     [ "$RC" = 69 ] || die "起こせないのに 期待 69 / 実際 $RC: $OUT"
     case "$OUT" in *"[parallel] 検査できない: "*dind*) ;; *) die "理由の文が無い: $OUT" ;; esac
     [ -z "$(run_lines)" ] || die "dind を起こせないのにコンテナを作った"
@@ -313,7 +318,7 @@ t_dind_up() {
 }
 
 t_dind_running() {
-    rc "$WT_DIR" backend ./gradlew check
+    rc "$WT_DIR" backend make check
     [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
     if grep -q '| *compose .* up ' "$FAKE_DOCKER_LOG"; then
         die "dind が動いているのに up を打った"
@@ -353,12 +358,7 @@ t_gate_record_frontend() {
     [ ! -e "$MAIN_DIR/.claude/.state/gate-run-frontend.txt" ] || die "本体フォルダに記録を書いた"
 }
 
-t_gate_record_backend_terraform() {
-    rc "$WT_DIR" backend ./gradlew spotlessApply
-    [ ! -e "$WT_DIR/.claude/.state/gate-run-backend.txt" ] || die "spotlessApply で記録を書いた"
-    rc "$WT_DIR" backend ./gradlew check
-    [ "$RC" = 0 ] || die "check: 終了コード $RC"
-    [ -f "$WT_DIR/.claude/.state/gate-run-backend.txt" ] || die "./gradlew check のあとに記録が無い"
+t_gate_record_terraform() {
     rc "$WT_DIR" terraform tflint --recursive
     [ ! -e "$WT_DIR/.claude/.state/gate-run-terraform.txt" ] || die "tflint で記録を書いた"
     rc "$WT_DIR" terraform checkov -d .
@@ -383,9 +383,6 @@ t_nm_volume_per_folder() {
     [ "$RC" = 0 ] || die "worktree: 終了コード $RC"
     grep -qx -- "kp-nm-$kw:/home/node/app/node_modules" "$FAKE_LAST_RUN" \
         || die "worktree の node_modules のボリュームが違う: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
-    rc "$WT_DIR" backend ./gradlew check
-    grep -qx -- "kp-gradle-project-$kw:/home/spring/app/.gradle" "$FAKE_LAST_RUN" \
-        || die "Gradle のプロジェクトのキャッシュが作業フォルダごとでない: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
 }
 
 # =====================================================================
@@ -455,23 +452,6 @@ t_vitest_workers() {
         [ "$RC" = 0 ] || die "設定 ${n%%:*}: 終了コード $RC: $OUT"
         grep -qx -- "$want" "$FAKE_LAST_RUN" || die "設定 ${n%%:*}: $want が無い: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
     done
-}
-
-t_gradle_home_per_slot() {
-    slots 2
-    rc "$WT_DIR" backend ./gradlew check
-    grep -qx -- "kp-gradle-home-1:/root/.gradle" "$FAKE_LAST_RUN" \
-        || die "枠1の Gradle のキャッシュが違う: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
-    put_owner 1 "$MAIN" "$(fkey "$MAIN_DIR")" check "$(now)"
-    rc "$WT_DIR" backend ./gradlew check
-    [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
-    { grep -qx -- "--label" "$FAKE_LAST_RUN" && grep -qx -- "keirekipro.slot=2" "$FAKE_LAST_RUN"; } \
-        || die "枠2を取っていない: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
-    grep -qx -- "kp-gradle-home-2:/root/.gradle" "$FAKE_LAST_RUN" \
-        || die "枠2の Gradle のキャッシュが枠ごとでない: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
-    if grep -qx -- "kp-gradle-home-1:/root/.gradle" "$FAKE_LAST_RUN"; then
-        die "ほかの枠の Gradle のキャッシュを載せた"
-    fi
 }
 
 # =====================================================================
@@ -553,14 +533,12 @@ t_node_modules_check() {
 t_backend_empty_prelude() {
     local exec_dir="$WORK/exec"
     mkdir -p "$exec_dir"
-    # shellcheck disable=SC2016 # $* などは書き出す偽物の gradlew の中で展開させる
-    printf '#!/bin/sh\nprintf "gradlew %%s\\n" "$*" >>"$FAKE_TOOL_LOG"\nexit 3\n' >"$exec_dir/gradlew"
-    chmod +x "$exec_dir/gradlew"
     export FAKE_EXEC_DIR="$exec_dir"
-    rc "$WT_DIR" backend ./gradlew check --info
+    export FAKE_MAKE_RC=3
+    rc "$WT_DIR" backend make check --info
     [ "$(arg_after -c)" = 'exec "$@"' ] || die "前にすることが空のときの sh -c の中身が違う: '$(arg_after -c)'"
     [ "$(arg_after 'exec "$@"')" = -- ] || die "sh -c の区切りが無い: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
-    [ "$(cat "$FAKE_TOOL_LOG")" = "gradlew check --info" ] || die "コマンドが引数どおりに動いていない: $(cat "$FAKE_TOOL_LOG")"
+    [ "$(cat "$FAKE_TOOL_LOG")" = "make check --info" ] || die "コマンドが引数どおりに動いていない: $(cat "$FAKE_TOOL_LOG")"
     [ "$RC" = 3 ] || die "コマンドの終了コードをそのまま返していない: $RC"
 }
 
@@ -597,7 +575,7 @@ t_command_exit_code_as_is() {
     case "$OUT" in *"準備"*) die "コマンド自身の 69 を準備の失敗と取り違えた: $OUT" ;; esac
     for code in 69 197; do
         export FAKE_RUN_RC=$code
-        rc "$WT_DIR" backend ./gradlew test
+        rc "$WT_DIR" backend make test
         [ "$RC" = "$code" ] || die "backend(前にすることが空)のコマンドの終了コード $code: 実際 $RC"
         case "$OUT" in *"準備"*) die "前にすることが空なのに準備の失敗と出した: $OUT" ;; esac
     done
@@ -652,73 +630,55 @@ t_trap_release() {
 }
 
 # =====================================================================
-# Go 版の品質チェックの領域 backend-go(backend-go-replacement の要件3.2)
+# backend の領域(backend-go-replacement の要件6.3)
 # =====================================================================
-t_backend_go_area() {
+t_backend_area() {
     local line
-    rc "$WT_DIR" backend-go make lint
+    rc "$WT_DIR" backend make check
     [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
     line=$(run_lines)
     [ "$(printf '%s\n' "$line" | grep -c .)" = 1 ] || die "品質チェックのコンテナが1つでない: $(cat "$FAKE_DOCKER_LOG")"
     case "$line" in
-        "$WT|compose -p keirekipro -f compose.yaml run --rm --no-deps -T --label keirekipro.slot=1 "*" --entrypoint sh backend-go -c "*" -- make lint") ;;
-        *) die "サービス backend-go でコマンドを動かしていない: $line" ;;
+        "$WT|compose -p keirekipro -f compose.yaml run --rm --no-deps -T --label keirekipro.slot=1 --label keirekipro.folder=$(fkey "$WT_DIR") --entrypoint sh backend -c "*" -- make check") ;;
+        *) die "サービス backend で、ほかの引数を付けずに make check を動かしていない: $line" ;;
     esac
     [ ! -d "$STATE/slots/1" ] || die "終わったのに枠を返していない"
 }
 
-t_backend_go_gate_record() {
-    local f="$WT_DIR/.claude/.state/gate-run-backend-go.txt" t0 v
-    rc "$WT_DIR" backend-go make lint
+t_backend_gate_record() {
+    local f="$WT_DIR/.claude/.state/gate-run-backend.txt" t0 v
+    rc "$WT_DIR" backend make lint
     [ "$RC" = 0 ] || die "lint: 終了コード $RC"
     [ ! -e "$f" ] || die "make lint で記録を書いた"
     export FAKE_RUN_RC=2
-    rc "$WT_DIR" backend-go make check
+    rc "$WT_DIR" backend make check
     [ "$RC" = 2 ] || die "make check の失敗: 期待 2 / 実際 $RC"
     [ ! -e "$f" ] || die "make check が失敗したのに記録を書いた"
     export FAKE_RUN_RC=0
     t0=$(now)
-    rc "$WT_DIR" backend-go make check
+    rc "$WT_DIR" backend make check
     [ "$RC" = 0 ] || die "make check: 終了コード $RC"
     [ -f "$f" ] || die "make check が0で終わったのに worktree に記録が無い"
     v=$(tr -d '\r\n' <"$f")
     case "$v" in '' | *[!0-9]*) die "記録が UNIX 秒でない: '$v'" ;; esac
     [ "$v" -ge "$t0" ] && [ "$v" -le "$(now)" ] || die "記録の時刻が違う: $v"
-    [ ! -e "$WT_DIR/.claude/.state/gate-run-backend.txt" ] || die "Go 版の検査で Java 版の記録を書いた"
+    [ ! -e "$WT_DIR/.claude/.state/gate-run-backend-go.txt" ] || die "backend-go の記録を書いた"
     [ ! -d "$MAIN_DIR/.claude/.state" ] || die "本体フォルダに記録を書いた"
 }
 
-t_backend_go_dind() {
-    local up
-    : >"$FAKE_DIND_PS"
-    rc "$WT_DIR" backend-go make check
+t_backend_no_extra_mount() {
+    rc "$WT_DIR" backend make check
     [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
-    grep -q "^$WT|compose -p keirekipro ps --status running -q dind$" "$FAKE_DOCKER_LOG" \
-        || die "dind が動いているかを確かめていない: $(cat "$FAKE_DOCKER_LOG")"
-    up=$(grep '| *compose .* up ' "$FAKE_DOCKER_LOG")
-    case "$up" in
-        *"--project-directory $MAIN -f $MAIN/compose.yaml up -d dind") ;;
-        *) die "本体フォルダで up -d dind を打っていない: $up" ;;
-    esac
-    [ -n "$(run_lines)" ] || die "dind を起こしたあとに品質チェックを動かしていない"
+    if grep -q -e '/repo' -e 'KEIREKIPRO_REPO_ROOT' -e 'gradle' "$FAKE_LAST_RUN"; then
+        die "backend に /repo か Gradle のボリュームを差し込んだ: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
+    fi
 }
 
-t_backend_go_repo_mount() {
-    local pairs
+t_backend_go_area_gone() {
     rc "$WT_DIR" backend-go make check
-    [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
-    # 品質チェックのコンテナの引数を、隣り合う2つずつの組にする
-    pairs=$(awk 'NR > 1 { print prev "|" $0 } { prev = $0 }' "$FAKE_LAST_RUN")
-    printf '%s\n' "$pairs" | grep -qxF -- "-v|$WT:/repo:ro" \
-        || die "作業フォルダの最上位を /repo に読み取り専用で差し込んでいない: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
-    printf '%s\n' "$pairs" | grep -qxF -- "-e|KEIREKIPRO_REPO_ROOT=/repo" \
-        || die "KEIREKIPRO_REPO_ROOT=/repo を渡していない: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
-    # Java 版の backend には差し込まない
-    reset_state
-    rc "$WT_DIR" backend ./gradlew check
-    if grep -q '/repo' "$FAKE_LAST_RUN"; then
-        die "Java 版の backend にも /repo を差し込んだ: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
-    fi
+    [ "$RC" = 69 ] || die "期待 69 / 実際 $RC: $OUT"
+    case "$OUT" in *"領域 'backend-go' は frontend backend terraform のどれでもない"*) ;; *) die "理由の文が違う: $OUT" ;; esac
+    [ -z "$(run_lines)" ] || die "コンテナを作った"
 }
 
 # 知らない名前を選んだら、何も流さずに失敗する
@@ -732,13 +692,13 @@ done
 
 echo "--- そのセッションの作業フォルダを検査する(要件2.1)"
 run_test "worktree で呼ぶとその最上位で -p keirekipro run --rm --no-deps と枠のラベルが渡る" t_worktree_run
-run_test "領域が frontend backend backend-go terraform のどれでもなければ終了コード69になる" t_unknown_area
+run_test "領域が frontend backend terraform のどれでもなければ終了コード69になる" t_unknown_area
 
-echo "--- Go 版の品質チェックの領域 backend-go(backend-go-replacement の要件3.2)"
-run_test "backend-go の領域を受け付ける" t_backend_go_area
-run_test "backend-go の make check が通ったときだけ記録を書く" t_backend_go_gate_record
-run_test "backend-go で dind を起こす" t_backend_go_dind
-run_test "backend-go に /repo を読み取り専用で差し込む" t_backend_go_repo_mount
+echo "--- backend の領域(backend-go-replacement の要件6.3)"
+run_test "backend の領域で make check を動かす" t_backend_area
+run_test "backend の make check が通ったときだけ記録を書く" t_backend_gate_record
+run_test "backend に /repo と Gradle のボリュームを差し込まない" t_backend_no_extra_mount
+run_test "backend-go は領域として受け付けない" t_backend_go_area_gone
 
 echo "--- 検査できないときは合格にしない(要件2.4)"
 run_test "compose の読み込みに失敗すると終了コード69で記録を書かない" t_config_fail
@@ -749,7 +709,7 @@ run_test "pnpm のストアのボリュームの持ち主を変えられなけ�
 
 echo "--- そのセッションの品質チェックだけを数える(要件2.5)"
 run_test "coverage が0で終わったときだけ worktree の gate-run-frontend.txt を書き、本体フォルダには書かない" t_gate_record_frontend
-run_test "backend は ./gradlew check、terraform は checkov が0で終わったときだけ記録を書く" t_gate_record_backend_terraform
+run_test "terraform は checkov が0で終わったときだけ記録を書く" t_gate_record_terraform
 
 echo "--- 結果を上書きしない(要件2.6)"
 run_test "作業フォルダごとの node_modules のボリューム名が鍵で分かれる" t_nm_volume_per_folder
@@ -761,7 +721,6 @@ run_test "--wait では空いたあとに動く" t_wait_then_run
 
 echo "--- 同時に走っても失敗しない(要件3.4)"
 run_test "VITEST_MAX_WORKERS が 8 ÷ 設定の数になる" t_vitest_workers
-run_test "Gradle のユーザーのキャッシュのボリュームが枠ごとに分かれる" t_gradle_home_per_slot
 
 echo "--- 待ちの上限で合格にしない(要件3.5)"
 run_test "待ちの上限で終了コード75になり記録を書かない" t_wait_limit

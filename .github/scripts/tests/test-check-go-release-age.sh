@@ -141,7 +141,7 @@ release() {
 
 # 使い方: new_repo。分かれ目のコミットのファイルを $G/work に置く。
 # Go の版は、backend/go.mod の go の行が 1.27.0、toolchain の行が go1.27.4、
-# docker/backend-go/Dockerfile の FROM が golang:1.27.4-trixie。
+# docker/backend/Dockerfile の FROM が golang:1.27.4-trixie。
 new_repo() {
     N=$((N + 1))
     G="$WORK/g$N"
@@ -149,10 +149,10 @@ new_repo() {
     FAKE_LOG="$WORK/log$N.txt"
     : >"$FAKE_MAP"
     : >"$FAKE_LOG"
-    mkdir -p "$G/work/backend" "$G/work/docker/backend-go"
+    mkdir -p "$G/work/backend" "$G/work/docker/backend"
     git init -q -b main "$G/work"
     printf 'module example.test/x\n\ngo 1.27.0\n\ntoolchain go1.27.4\n' >"$G/work/backend/go.mod"
-    printf 'FROM golang:1.27.4-trixie@%s\nRUN go version\n' "$D1" >"$G/work/docker/backend-go/Dockerfile"
+    printf 'FROM golang:1.27.4-trixie@%s\nRUN go version\n' "$D1" >"$G/work/docker/backend/Dockerfile"
     echo "readme" >"$G/work/README.md"
 }
 
@@ -262,7 +262,7 @@ ARM="curl https://go.test/dl/go1.27.5.linux-arm64.tar.gz"
 # 使い方: bump <版>。go.mod の toolchain の行と Dockerfile の FROM の版を <版> にする
 bump() {
     put backend/go.mod "$(printf 'module example.test/x\n\ngo 1.27.0\n\ntoolchain go%s' "$1")"
-    put docker/backend-go/Dockerfile "$(printf 'FROM golang:%s-trixie@%s\nRUN go version' "$1" "$D1")"
+    put docker/backend/Dockerfile "$(printf 'FROM golang:%s-trixie@%s\nRUN go version' "$1" "$D1")"
 }
 
 # --- Go の版を変えない PR ----------------------------------------------------
@@ -333,8 +333,8 @@ if want old; then
     run
     expect "公開から72時間経った版に上げた PR が通る" 0 \
         out "$HEADER" \
-        out "| 1.27.5 | backend/go.mod、docker/backend-go/Dockerfile | 2026-11-03T00:00:00Z | 2026-11-06T00:00:00Z | 通しました |" \
-        summary "| 1.27.5 | backend/go.mod、docker/backend-go/Dockerfile | 2026-11-03T00:00:00Z | 2026-11-06T00:00:00Z | 通しました |" \
+        out "| 1.27.5 | backend/go.mod、docker/backend/Dockerfile | 2026-11-03T00:00:00Z | 2026-11-06T00:00:00Z | 通しました |" \
+        summary "| 1.27.5 | backend/go.mod、docker/backend/Dockerfile | 2026-11-03T00:00:00Z | 2026-11-06T00:00:00Z | 通しました |" \
         log "$AMD" log "$ARM" lines-log 3 no-out "::error::"
 fi
 
@@ -361,7 +361,7 @@ if want edge; then
     release 1.27.5 "$EDGE"
     run
     expect "公開からちょうど72時間経った版を通す" 0 \
-        out "| 1.27.5 | backend/go.mod、docker/backend-go/Dockerfile | 2026-11-11T00:00:00Z | 2026-11-14T00:00:00Z | 通しました |"
+        out "| 1.27.5 | backend/go.mod、docker/backend/Dockerfile | 2026-11-11T00:00:00Z | 2026-11-14T00:00:00Z | 通しました |"
 fi
 
 # --- 止める版 ----------------------------------------------------------------
@@ -375,7 +375,7 @@ if want edge_young; then
     release 1.27.5 "$EDGE1"
     run
     expect "公開から72時間に1秒足りない版を止める" 1 \
-        out "| 1.27.5 | backend/go.mod、docker/backend-go/Dockerfile | 2026-11-11T00:00:01Z | 2026-11-14T00:00:01Z | 止めました(公開から72時間経っていません) |" \
+        out "| 1.27.5 | backend/go.mod、docker/backend/Dockerfile | 2026-11-11T00:00:01Z | 2026-11-14T00:00:01Z | 止めました(公開から72時間経っていません) |" \
         has-out "::error::Go の版 1.27.5 を止めました: 公開から72時間経っていません。公開日時は 2026-11-11T00:00:01Z、検査が通るようになる日時は 2026-11-14T00:00:01Z です。"
 fi
 
@@ -389,13 +389,13 @@ if want young_arm; then
     release 1.27.5 "$OLD" "$YOUNG"
     run
     expect "2つの平台のうち新しいほうが公開から72時間経っていなければ止める" 1 \
-        out "| 1.27.5 | backend/go.mod、docker/backend-go/Dockerfile | 2026-11-12T00:00:00Z | 2026-11-15T00:00:00Z | 止めました(公開から72時間経っていません) |" \
-        summary "| 1.27.5 | backend/go.mod、docker/backend-go/Dockerfile | 2026-11-12T00:00:00Z | 2026-11-15T00:00:00Z | 止めました(公開から72時間経っていません) |" \
+        out "| 1.27.5 | backend/go.mod、docker/backend/Dockerfile | 2026-11-12T00:00:00Z | 2026-11-15T00:00:00Z | 止めました(公開から72時間経っていません) |" \
+        summary "| 1.27.5 | backend/go.mod、docker/backend/Dockerfile | 2026-11-12T00:00:00Z | 2026-11-15T00:00:00Z | 止めました(公開から72時間経っていません) |" \
         has-out "::error::Go の版 1.27.5 を止めました"
     # 通る日時を過ぎてから流し直すと、同じ版で通る(2026-11-15T00:00:00Z)
     run 1794787200
     expect "通る日時を過ぎてから流し直すと、同じ版で通る" 0 \
-        out "| 1.27.5 | backend/go.mod、docker/backend-go/Dockerfile | 2026-11-12T00:00:00Z | 2026-11-15T00:00:00Z | 通しました |"
+        out "| 1.27.5 | backend/go.mod、docker/backend/Dockerfile | 2026-11-12T00:00:00Z | 2026-11-15T00:00:00Z | 通しました |"
 fi
 
 if want mixed; then
@@ -403,14 +403,14 @@ if want mixed; then
     base_commit
     branch_head
     put backend/go.mod "$(printf 'module example.test/x\n\ngo 1.27.0\n\ntoolchain go1.27.5')"
-    put docker/backend-go/Dockerfile "$(printf 'FROM golang:1.28rc1-trixie@%s' "$D1")"
+    put docker/backend/Dockerfile "$(printf 'FROM golang:1.28rc1-trixie@%s' "$D1")"
     finish
     release 1.27.5 "$OLD"
     release 1.28rc1 "$YOUNG"
     run
     expect "古い版と若い版を混ぜた PR は、若い版だけを止め、両方を表に書く" 1 \
         out "| 1.27.5 | backend/go.mod | 2026-11-03T00:00:00Z | 2026-11-06T00:00:00Z | 通しました |" \
-        out "| 1.28rc1 | docker/backend-go/Dockerfile | 2026-11-12T00:00:00Z | 2026-11-15T00:00:00Z | 止めました(公開から72時間経っていません) |" \
+        out "| 1.28rc1 | docker/backend/Dockerfile | 2026-11-12T00:00:00Z | 2026-11-15T00:00:00Z | 止めました(公開から72時間経っていません) |" \
         has-out "::error::Go の版 1.28rc1 を止めました" no-out "::error::Go の版 1.27.5"
 fi
 
@@ -418,12 +418,12 @@ if want unreadable; then
     new_repo
     base_commit
     branch_head
-    put docker/backend-go/Dockerfile "FROM golang:1.27-trixie"
+    put docker/backend/Dockerfile "FROM golang:1.27-trixie"
     finish
     run
     expect "版を読めない書き方を、配布元に問い合わせずに止める" 1 \
-        out "| golang:1.27-trixie | docker/backend-go/Dockerfile | - | - | 止めました(版を読めない書き方です) |" \
-        has-out "::error::docker/backend-go/Dockerfile の Go の版の書き方「golang:1.27-trixie」を止めました" \
+        out "| golang:1.27-trixie | docker/backend/Dockerfile | - | - | 止めました(版を読めない書き方です) |" \
+        has-out "::error::docker/backend/Dockerfile の Go の版の書き方「golang:1.27-trixie」を止めました" \
         no-log "curl " lines-log 1
 fi
 
@@ -447,7 +447,7 @@ if want not_found; then
     dl 1.27.5 linux-amd64 404
     run
     expect "配布元に無い版を止める" 1 \
-        has-out "| 1.27.5 | backend/go.mod、docker/backend-go/Dockerfile | 取れなかった | 取れなかった | 止めました(配布元にこの版が無い" \
+        has-out "| 1.27.5 | backend/go.mod、docker/backend/Dockerfile | 取れなかった | 取れなかった | 止めました(配布元にこの版が無い" \
         has-out "::error::Go の版 1.27.5 を止めました: 公開日時を取れませんでした(配布元にこの版が無い"
 fi
 

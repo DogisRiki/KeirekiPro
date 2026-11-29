@@ -78,9 +78,9 @@ info:
     Go 版は、API の説明画面の URL(`/v3/api-docs` と `/swagger-ui/**` など)と、`/error` と、
     `/api/admin/**` を受け付けない。
 servers:
-  # 開発環境の Go 版。API の説明画面の「Try it out」は、この宛先に要求を送る
-  - url: http://localhost:8081
-    description: 開発環境の Go 版
+  # 開発環境の backend。API の説明画面の「Try it out」は、この宛先に要求を送る
+  - url: http://localhost:8080
+    description: 開発環境の backend
 tags:
   - name: auth
     description: 認証(ログイン、トークン、登録、メールアドレスの確認、パスワードの再設定、OIDC)。認証不要で、CSRF の検査も無い。

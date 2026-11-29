@@ -513,78 +513,69 @@
   - 受入基準とテストの対応: 要件7の受入基準4(まとまりごとの進み具合を1か所で見られる)は、テストでなく、progress.md の本文で確かめる
   - _要件: 7.4_
 
-- [ ] 10. Java 版のコードと、Java 版と Go 版を比べる検査を消し、開発環境の名前を戻す(PR 6-1)
-- [ ] 10.1 Java 版を消してよいかを所有者に尋ねる
+- [x] 10. Java 版のコードと、Java 版と Go 版を比べる検査を消し、開発環境の名前を戻す(PR 6-1)
+- [x] 10.1 Java 版を消してよいかを所有者に尋ねる
 
   Claude は、切り替えの出荷から7日以上たったら、要件6の受入基準1で決めた尋ね方のとおりに、Java 版を消してよいかを所有者に尋ね、Go 版で見つかった不具合を Issue の一覧で示す。所有者が「まだ」と答えたら、Claude は大タスク10を進めない。
   - 完了の確かめ方: 所有者が会話で「Java 版を消してよい」と答えている
   - 受入基準とテストの対応: 要件6の受入基準1(所有者が消してよいと答えるまで Java 版を消さない)は、テストでなく、所有者への問いと答えで確かめる
   - _要件: 6.1_
-  - _保留: 大タスク9の PR が main に入り、切り替えの出荷から7日以上たったあと、所有者が `/kiro-impl backend-go-replacement` を打った会話で、Claude が大タスク10を行う_
 
-- [ ] 10.2 マイグレーションとフォントを新しい場所に写し、Go 版の起動を Apply にする
+- [x] 10.2 マイグレーションとフォントを新しい場所に写し、Go 版の起動を Apply にする
 
   Claude は、マイグレーションのファイルを `backend/db/migrations/` に、フォントを `backend/assets/fonts/` に写し、`migrations.go` と `sqlc.yaml` と `docker/backend-go/Dockerfile.prod` が読む場所を直し、Go 版の起動を `Apply` にする。写す元の `backend/src/main/resources/` のファイルは、タスク10.3で Java 版のコードと一緒に消す。
   - 完了の確かめ方: `run-check.sh backend-go go test ./internal/platform/migrate/... ./cmd/keirekipro/...` と `docker build -f docker/backend-go/Dockerfile.prod backend` が成功する
   - 受入基準とテストの対応: 要件12の受入基準4(履歴の続きとして表の形を変える)は、`migrate_integration_test.go` に足す `TestApply_EmptyDBThenValidate` と、`main_test.go` の `TestRun_UsesApplyMode` で確かめる
   - _要件: 12.4_
-  - _保留: 10.1 と同じ_
 
-- [ ] 10.3 Java 版のコードと、Java 版と Go 版を比べる検査を消す
+- [x] 10.3 Java 版のコードと、Java 版と Go 版を比べる検査を消す
 
   Claude は、Java 版のコード、Gradle の設定と wrapper、`docker/backend/`、ArchUnit のテスト、`backend/compat/` を消す。Claude は、消す前に、`backend/compat/changed-behaviors.yaml` を `.kiro/specs/backend-go-replacement/changed-behaviors.yaml` に移す。Claude は、design.md の「消す一覧」の冒頭に書いた、Java 版と一緒に消えるものも消す。Java 版と一緒に消えるものは、`backend/.vscode/`、`backend/.gitignore` の Spring Initializr の行、Gradle の Flyway のプラグイン、PMD と OpenTelemetry の設定である。作業を終えるときの確認のフックが Java 版の品質チェックの記録を求めたら、Claude は、Java 版のコードを消したので Java 版の品質チェックを動かせないことを、報告に書く。
   - 完了の確かめ方: `git ls-files backend | grep -E '\.java$|gradle|compat/'` が何も返さず、changed-behaviors.yaml が spec のフォルダにあり、`run-check.sh backend-go make check` が成功する
   - 受入基準とテストの対応: 要件6の受入基準2(Java 版のコードを消す)は、`git ls-files` の結果で確かめる。ArchUnit のテストと Gradle の設定を消すのは所有者の承認が要る変更なので、Claude は、タスク10.9で、PR の本文の「承認が要る理由」にこのことを書く
   - _要件: 6.2_
-  - _保留: 10.1 と同じ_
 
-- [ ] 10.4 開発環境の名前と確認の経路を戻し、verify のスキルを Go 版だけにする
+- [x] 10.4 開発環境の名前と確認の経路を戻し、verify のスキルを Go 版だけにする
 
   Claude は、`docker/backend-go/` を `docker/backend/` に、compose の `backend-go` を `backend` に、`run-check.sh` の `backend-go` を `backend` に戻し、`run-check.sh` の `/repo` の差し込みを消す。Claude は、`start-dev.sh`、`.claude/scripts/parallel/ui.sh`、`tests/test-ui.sh`、`verify-ui` のスキルの確認の経路を `/healthz` に替える。Claude は、`verify-backend` と `verify-all` のスキルの backend の手順を、`bash .claude/scripts/parallel/run-check.sh backend make check` の1つだけにする。スキルを言語に依存しない書き方にするのは、大タスク13で行う。
   - 完了の確かめ方: `bash .claude/scripts/parallel/tests/test-run-check.sh` と `bash .claude/scripts/parallel/tests/test-ui.sh` と `run-check.sh backend make check` が成功し、2つのスキルの本文に Gradle のコマンドが無い
   - 受入基準とテストの対応: 要件6の受入基準3(Go 版だけで今のとおりに動く)は、`test-run-check.sh` の「backend の領域で make check を動かす」と `test-ui.sh` の「/healthz で起動を確かめる」の場合で確かめる
   - _要件: 6.3_
-  - _保留: 10.1 と同じ_
 
-- [ ] 10.5 CI の仕事と作業を終えるときの確認のフックを Go 版だけにする
+- [x] 10.5 CI の仕事と作業を終えるときの確認のフックを Go 版だけにする
 
   Claude は、次の完成版を置き場に作る。Claude は、`ci.yaml` から、見分け `backend_java` と `backend_compat` と、仕事 `backend-java` と `backend-compat` を消し、`backend-test` が見る仕事を `backend-go` だけにし、`docker-smoke` の分岐の Dockerfile と、見分け `backend_go` の `docker/backend-go/**` を、`docker/backend/` の下に替える。Claude は、見分け `backend_go` のマイグレーションのファイルの形を、タスク10.2で移した `backend/db/migrations/**` に替える。Claude は、見分け `backend_go` から、`backend/go.mod` があることの条件を消す。`backend-test-verdict.sh` とそのテストは、`backend-go` の結果だけで判定する形にする。`check-verify-before-stop.sh` とそのテストは、`backend/` の下の変更に Go 版の記録だけを求める形に戻す。
   - 完了の確かめ方: 検査用の写しで、actionlint と `check-action-pinning.sh` と `test-backend-test-verdict.sh` と `test-check-verify-before-stop.sh` が成功し、`ci.yaml` の見分け `backend_go` に `backend/db/migrations/**` と `docker/backend/**` と `backend/assets/**` がある
   - 受入基準とテストの対応: 要件6の受入基準2と3(Java 版だけが使っていた品質チェックと CI の設定を消し、Go 版だけで今のとおりに動く)は、`test-backend-test-verdict.sh` の「backend-go だけを見る」の場合と、`test-check-verify-before-stop.sh` の「backend の変更に Go 版の記録を求める」の場合で確かめる
   - _要件: 6.2, 6.3_
-  - _保留: 10.1 と同じ_
 
-- [ ] 10.6 依存のグラフと必須の検査を Go 版に替える
+- [x] 10.6 依存のグラフと必須の検査を Go 版に替える
 
   Claude は、次の完成版を置き場に作る。`dependency-review.yaml` の仕事 `dependency-graph-generate` と `dependency-graph-submit` と、`dependency-graph.yaml` の main への push の送信を、次のように替える。`dependency-graph-generate` は `go mod verify` に、`dependency-graph-submit` と main への push の送信は `actions/go-dependency-submission` v2.0.3(`go-mod-path: backend/go.mod`、`go-build-target: backend/cmd/keirekipro/main.go`)に替える。`guardrails.yaml` から `gradle-wrapper` の仕事を消し、`check-gradle-wrapper.sh` とそのテストを消す。`.github/audit/required-checks.json` から `gradle-wrapper` の行を消す。
   - 完了の確かめ方: 検査用の写しで、actionlint と `check-action-pinning.sh` と `test-check-audit-skipped-required.sh` が成功し、`guardrails.yaml` に `gradle-wrapper` の仕事が無く、`required-checks.json` に `gradle-wrapper` の行が無く、`check-gradle-wrapper.sh` とそのテストが無い
   - 受入基準とテストの対応: 要件6の受入基準2(Java 版だけの品質チェックを消す)は、完了の確かめ方に書いた `guardrails.yaml` と `required-checks.json` と `check-gradle-wrapper.sh` の3つの確認の結果と、`test-check-audit-skipped-required.sh` が今の期待一覧で成功することで確かめる
   - _要件: 6.2_
-  - _保留: 10.1 と同じ_
 
-- [ ] 10.7 Dependabot と脆弱性の直しとイメージの検査と週次の報告から Java 版の分を消す
+- [x] 10.7 Dependabot と脆弱性の直しとイメージの検査と週次の報告から Java 版の分を消す
 
   Claude は、次の完成版を置き場に作る。`dependabot.yml` から、`gradle` の項目と、docker の項目の `backend/compat/` の2つのフォルダを消す。`backend-vuln-fix.yaml` と `backend-vuln-fix.sh` から Java 版の仕事を消し、Go の仕事が `golang` のイメージの版を上げる場所を `docker/backend/` の2つの Dockerfile だけにする。これは、design の審査で D3-3-1 として残った、`backend-vuln-fix` が版を上げる場所の一覧への答えである。`container-scan` の2つのワークフローと `mutation-report.yaml` と `record-mutation-metrics.sh` と `collect-coverage.sh` から、Java 版の分を消す。`container-scan` の2つのワークフローの Go 版の仕事が読む Dockerfile は、変更の見分けと組み立ての指定の両方で `docker/backend/Dockerfile.prod` に替える。
   - 完了の確かめ方: 検査用の写しで、actionlint と、`test-backend-vuln-fix.sh` と `test-check-container-scan.sh` と `test-record-mutation-metrics.sh` と `test-collect-coverage.sh` が成功し、`git grep -n compat/fake -- .github` が何も返さず、`dependabot.yml` に `gradle` の項目が無い
   - 受入基準とテストの対応: 要件6の受入基準2(Java 版だけが使っていた品質チェックと CI の設定を消す)は、`test-backend-vuln-fix.sh` の「標準ライブラリの脆弱性で docker/backend の2つの Dockerfile を上げる」の場合と、`git grep` の結果で確かめる
   - _要件: 6.2_
-  - _保留: 10.1 と同じ_
 
-- [ ] 10.8 出荷のワークフローから版の選び方を消す
+- [x] 10.8 出荷のワークフローから版の選び方を消す
 
   Claude は、`release.yaml` と `backend-deploy.yaml` から入力 `backend_impl` と版の見分けを消し、組み立てる Dockerfile を `docker/backend/Dockerfile.prod` にした完成版を、置き場に作る。Claude は、`backend-deploy-impl.sh` とそのテストを消す。
   - 完了の確かめ方: 検査用の写しで、actionlint と `check-action-pinning.sh` と `node .github/scripts/tests/test-release-gate.mjs` が成功し、`git grep -n backend_impl -- ':!.kiro/specs/'` が何も返さない
   - 受入基準とテストの対応: 要件6の受入基準2(出荷の設定から Java 版の分を消す)は、`git grep` の結果と actionlint で確かめる
   - _要件: 6.2_
-  - _保留: 10.1 と同じ_
 
-- [ ] 10.9 所有者に置いてもらい、品質チェックを通して PR を出す
+- [x] 10.9 所有者に置いてもらい、品質チェックを通して PR を出す
 
   Claude は、実装のメモの「所有者に置いてもらう」のとおりに、置き場のファイルを所有者に本来の場所へ置いてもらったあと、`.github/scripts/tests/` と `.claude/` のテストを Linux のコンテナで流し、shellcheck と actionlint と `/verify-backend` と `run-check.sh backend make check` を通す。PR の本文の「承認が要る理由」に、GitHub の ruleset から `gradle-wrapper` を外す操作と、画面で押す場所と、外せたかの見分け方を書く。
   - 完了の確かめ方: すべてのテストと `make check` が成功し、`git grep -n docker/backend-go -- ':!.kiro/specs/'` が何も返さず、所有者が ruleset から `gradle-wrapper` を外したあと、PR の必須の検査がすべて成功する
   - 受入基準とテストの対応: 要件6の受入基準3(Java 版を消したあとも、Go 版だけで今のとおりに動く)は `make check` と PR の CI の結果で、要件7の受入基準2と3(所有者に頼む操作と理由)は `gh pr view` で読んだ PR の本文で確かめる
   - _要件: 6.3, 7.2, 7.3_
-  - _保留: 10.1 と同じ_
 
 - [ ] 11. 段階6の本番の設定の変更を入れる(PR 6-2)
 - [ ] 11.1 タスク定義と ALB と Redis の秘密の値から Java 版の値を消し、PR を出す
@@ -851,6 +842,36 @@
 - README.md は改行が CRLF で入っている。`sed -i` で書き換えると全部の行の改行が LF に変わり、README の全部の行が差分に出る(タスク7.2で起きた)。README は Edit で書き換える
 
 - 本番の切り替えで分かったこと(大タスク9): CI の `docker-smoke` は本番のイメージを組み立てるだけで動かさないので、Go 版の本番イメージに認証局の証明書の束が無いことは本番の起動で初めて分かった(#951 で直し、PR の検査で見つける仕組みは #953)。Production Release は、frontend の組み立ての結果を、全部のワークフローの直近100件の成功した実行からしか探さないので、frontend を2日ほど変えていないと止まる(#952)。#952 が直るまでは、Claude が成果物 frontend-dist のある main の CI Workflow の実行の番号を所有者に渡し、所有者が出荷の画面の一番上の欄に入れる(runbook.md の操作3と操作6)
+- Java 版を消してよいかを尋ねた時期(タスク10.1): Claude は、切り替えの出荷(2026-11-26 15:56)から3日の 2026-11-29 に尋ね、所有者が「消してよい」と答えた。design.md の「段階6の作業」は7日たってから尋ねるとしているが、7日はログインの状態が期限切れになるのを待つための日数であり、所有者はログインが切れてもよいと決めたので、7日を待たずに尋ねた。Claude は、この食い違いを PR 6-1 の本文に書く
+- マイグレーションの古い場所を指す箇所(タスク10.2で分かったこと): タスク10.2で、Claude は、マイグレーションを `backend/db/migrations/` に写し、`migrations.go` と `sqlc.yaml` と `Dockerfile.prod` に加えて、`sqlc.yaml` と同じファイルを読む `backend/Makefile` の `SQLC_SCHEMA` と、フォントを写す開発環境の `docker/backend-go/Dockerfile` も直した。古い場所 `backend/src/main/resources/db/migration` を指す箇所は、ほかに `.github/CODEOWNERS`、`guardrails.yaml` のマイグレーションの承認の判定、`claude-auto-fix-verify.sh`、`ci.yaml` の見分け `backend_go`、`check-verify-before-stop.sh` とそのテスト、`verify-all` と `verify-backend` のスキル、`.kiro/steering/structure.md`、`doc/インフラ設計/AWS設計/RDS設計.md` に残る。`.github/` の3つのファイルはタスク10.5の置き場の完成版で、`check-verify-before-stop.sh` はタスク10.5で、2つのスキルはタスク10.4で、Claude は新しい場所に替える。`CODEOWNERS` と `guardrails.yaml` を替えないと、マイグレーションを変える PR が所有者の承認を待たずに main に入るためである。2つの文書は大タスク13で書き換える
+- `backend/compat/` に頼っていた Go 版のテスト(タスク10.3で分かったこと): `make check` のテストのうち、次の3つが `backend/compat/` の下のファイルを読んでいた。Claude は、`backend/compat/` を消す前に、次のとおりに替えた。1つ目は、出力とバックアップと起動の結合テストが入れる SQL と、Java 版が書き出したバックアップの JSON である。Claude は、使う12のファイルだけを、中身を変えずに `backend/testdata/fixtures/` に移した。2つ目は、`internal/users` の結合テストがコンテナで動かしていた fakeaws である。Claude は、S3 の画像の操作だけを受ける偽の受け口 `memoryS3` を `internal/users/memorys3_test.go` に作り、テストの中の HTTP のサーバで動かす形にした。3つ目は、`internal/resume` と `internal/httpapi` のテストの表の番号(`cb`)が `changed-behaviors.yaml` にあるかを確かめる検査である。一覧は spec のフォルダに移り、タスク10.4のあとは `make check` のコンテナから読めなくなる。この検査は Java 版と比べる仕組みの一部なので、Claude は、検査の関数と、それを呼ぶ箇所を消し、表の `cb` の欄は、違いの記録として残した。あわせて、`internal/auth` の結合テストは、Java 版が Redis に置いた値の見本(`backend/src/test/resources/baseline-samples/redis/` の6つの `.bin`)を読んでいた。Claude は、この6つを中身を変えずに `backend/testdata/fixtures/redis/` に移し、テストの読み先を直した。Java 版を消したあとも、すでに Redis に残っている値を Go 版が読めることを確かめるためである。escape-hatch の検査がテストの削除として見つけるので、Claude は、タスク10.9で、PR の本文の「承認が要る理由」にこのことを書く
+- タスク10.5から10.8の一覧に無い、消したファイルを指す `.github/` の箇所(タスク10.3で分かったこと): `.github/audit/inventory-targets.json` の `docker/backend/` の2つの Dockerfile と `backend/build.gradle`、`create-canary-prs.sh` の `backend/gradle/libs.versions.toml` と `docker/backend/Dockerfile.prod`、`claude-auto-fix-target.yaml` の `docker/backend/Dockerfile.prod` と Gradle の依存の送信が、タスク10.3で消した Java 版のファイルを指す。Claude は、これらの完成版も、タスク10.5から10.8の置き場に作る
+- 画面確認の backend の設定の替え方(タスク10.4で決めたこと): 画面確認の開発サーバ(`ui.sh`)は、枠ごとに別のポートで画面を開くので、backend の画面の URL と CORS の許す送り元を枠ごとに替える必要がある。Java 版は `SPRING_APPLICATION_JSON` で替えていたが、Go 版の設定には替える手段が無かった。Claude は、`internal/platform/config` に、dev と test のときだけ読む環境変数 `KEIREKIPRO_FRONTEND_BASE_URL` と `KEIREKIPRO_CORS_ALLOWED_ORIGINS`(「,」で区切った一覧)を足した。本番では読まないので、本番の値は変わらない。DB は `DB_NAME` で替える。表の形は、起動のときに backend が変える(タスク10.2)ので、新しく作った枠の DB にも表ができる
+- 開発環境の backend のホストのポート(タスク10.4で決めたこと): Claude は、compose の `backend` のホストのポートを、Go 版の 8081 から、Java 版が使っていた 8080 に戻した。画面の `frontend/.env.development` の `VITE_API_URL` と、Google と GitHub に登録したログインの戻り先が 8080 を指すためである。`backend/api/openapi.yaml` の `servers` と、`docker/README.md` と `doc/開発フロー/参加者セットアップ手順.md` の 8081 の箇所も 8080 に直した
+- 開発のイメージから消した poppler-utils(タスク10.4で分かったこと): `docker/backend/Dockerfile` の poppler-utils は、Java 版と Go 版の PDF を比べる検査(タスク10.3で消した)だけが使っていたので、Claude は消した
+- マージのあとの開発環境のコンテナ(タスク10.4で分かったこと): 所有者の手元には、Java 版の `backend` のサービスのコンテナ `spring` と、`backend-go` のサービスのコンテナが残る。`spring` は compose のサービスの名前が `backend` のままなので、`start-dev.sh` の `docker compose ps --status running -q backend` は、`spring` が動いていると backend が動いていると見なし、Go 版のコンテナを作らない。また、compose が `backend` のサービスに付けるイメージの名前 `keirekipro-backend` は Java 版のイメージと同じなので、compose は、残っている Java 版のイメージを組み立て直さずに使う。タスク10.4の確かめでは、`run-check.sh backend make check` が Java 版のイメージで動き、make が無くて失敗した。Claude は、確かめのために、この作業フォルダから `docker compose -p keirekipro -f compose.yaml build backend` でイメージを組み立て直した。マージのあと、Claude は、本体のフォルダで `docker rm -f spring backend-go` と `docker compose build backend` を打ってから `bash start-dev.sh` を動かし、コンテナを作り直す。PR の本文にもこの手順を書く
+- backend の品質チェックを動かすファイルの一覧(タスク10.4で分かったこと): `verify-backend` のスキルは、品質チェックを動かすファイルに `backend/testdata/**` を挙げ、この一覧が `ci.yaml` の見分け `backend_go` と同じだと書いている。タスク10.3で、Go 版のテストが読むファイルを `backend/testdata/fixtures/` に移したためである。Claude は、タスク10.5で、`ci.yaml` の見分けと `check-verify-before-stop.sh` の一覧にも `backend/testdata/**` を足す。足さないと、テストが読むファイルだけを変えた PR で、CI が backend の品質チェックを飛ばすためである
+- タスク10.5の置き場のファイル(タスク10.5で作ったもの): `.github/` の置き場には、`workflows/ci.yaml`、`workflows/guardrails.yaml`、`workflows/claude-auto-fix-target.yaml`、`CODEOWNERS`、`ci-tool-versions.json`、`scripts/backend-test-verdict.sh`、`scripts/claude-auto-fix-verify.sh` と、`scripts/tests/` の `test-backend-test-verdict.sh`、`test-claude-auto-fix-verify.sh`、`test-lib-claude-auto-fix.sh` を置いた。`.claude/hooks/` の置き場には、`check-verify-before-stop.sh` と `tests/test-check-verify-before-stop.sh` を置いた
+- 自動の直しの見分け(タスク10.5で分かったこと): `claude-auto-fix-verify.sh` は `ci.yaml` の見分けと同じ形を持ち、そのテストが `ci.yaml` を読んで比べる。そのため、Claude は、タスク10.5で、`claude-auto-fix-verify.sh` の領域を `frontend` `backend_go` `dockerfile` の3つにし、`claude-auto-fix-target.yaml` の領域の道具の手順から JDK と poppler-utils を消した。`claude-auto-fix-target.yaml` のうち、イメージの組み立てと Trivy の検査の分(`docker/backend-go/Dockerfile.prod` と Java 版のイメージ)はタスク10.7で、Gradle の依存の送信の分はタスク10.6で直す。CodeQL の Java の手順(`codeql_java` と `codeql.yaml` の Gradle のキャッシュの注記)と、種類 `maven` の扱いは、Java のファイルが無ければ動かないので、大タスク13で言葉と合わせて直す
+- 道具の版の一覧の対象外の組(タスク10.5で分かったこと): `check-ci-tool-placement.sh` は、`ci-tool-versions.json` の `excluded` の組が指す行がファイルに無いと失敗する。Claude は、ワークフローから `java-version` の行を消すタスクで、同じ組を `excluded` から消す。タスク10.5では `ci.yaml` の組を消した。`dependency-graph.yaml` と `claude-auto-fix-target.yaml` の組はタスク10.6で、`backend-vuln-fix.yaml` の組はタスク10.7で、`codeql.yaml` の組は大タスク13で消す
+- タスク10.5で残した `docker/backend-go` の箇所(タスク10.5で分かったこと): Go の版の検査のテスト `test-check-go-release-age.sh` と `test-lib-go-release.sh` は、例のパスに `docker/backend-go/Dockerfile` を使う。Claude は、タスク10.7で、Go の版を上げる場所を直すときに、2つのテストの例のパスも `docker/backend/` に替える。タスク10.9の `git grep -n docker/backend-go` が何も返さないようにするためである
+- actionlint の既知の外れ(タスク10.5で分かったこと): actionlint 1.7.12 は、GITHUB_TOKEN の権限 `vulnerability-alerts` を知らず、6か所で外れを出す。Claude は、検査用の写しで、`-ignore 'unknown permission scope "vulnerability-alerts"'` を付けて流す。`actionlint` は git のリポジトリの中でしか探さないので、写しではワークフローのファイルを引数で渡す
+- README のワークフローの一覧(タスク10.5の確認役の審査で分かったこと): README の全体の書き直しは大タスク13のタスク13.1が受け持つが、ルートの CLAUDE.md は、ワークフローを変える PR で README のワークフローの一覧の表と Mermaid の図も直すとしている。そのため、Claude は、タスク10.9で PR を出す前に、タスク10.5〜10.8で変えたワークフロー(`ci.yaml` の Java 版の検査と比べる検査と Gradle の検査の記述、Gradle 本体の検証、`docker/backend-go/` の場所など)の README の行と Mermaid の図を、Go 版の今の動きに直す。README は改行が CRLF なので Edit で書き換える
+- タスク10.6の置き場のファイル(タスク10.6で作ったもの): `.github/` の置き場に、`workflows/dependency-review.yaml`、`workflows/dependency-graph.yaml`、`workflows/canary.yaml`、`audit/required-checks.json`、`scripts/claude-auto-fix-report.sh`、`scripts/create-canary-prs.sh` と、`scripts/tests/` の `test-claude-auto-fix-report.sh`、`test-claude-auto-fix-workflows.sh`、`test-check-audit-skipped-required.sh` を足し、タスク10.5の `workflows/guardrails.yaml`、`workflows/claude-auto-fix-target.yaml`、`ci-tool-versions.json` を直した。所有者は、タスク10.9で、置き場を写したあと、`git rm` で `.github/scripts/check-gradle-wrapper.sh`、`.github/scripts/tests/test-check-gradle-wrapper.sh`、`.github/scripts/check-dependency-snapshot.sh`、`.github/scripts/tests/test-check-dependency-snapshot.sh` の4つを消す。後の2つは、Gradle の依存の送信の結果だけを確かめるスクリプトとそのテストで、タスク10.6で送信を Go 版に替えると使われなくなる
+- Go の依存の送信(タスク10.6で調べたこと): `actions/go-dependency-submission` v2.0.3 は、`go-mod-path` の go.mod のフォルダで `go mod graph` と、`go-build-target` を渡したときは `go list -deps` を動かし、一覧を作って送る。リポジトリのコードを組み立てたり動かしたりしない。送る一覧に結び付けるコミットは、きっかけが pull_request のときは `pull_request.head.sha`、それ以外は `github.sha` で、入力で替えられない。`go-build-target` に本番の実行ファイルの main を渡すのは、go.mod の `tool` に書いた開発の道具の部品を一覧に入れないためである(参照: https://github.com/actions/go-dependency-submission)
+- 自動の直しのクールダウンの仕事(タスク10.6で決めたこと): `claude-auto-fix-target.yaml` の `cooldown-generate` と `cooldown-submit` は、一時のブランチのコミットに Gradle の依存の一覧を送り、`cooldown-judge` が送ったことを確かめていた。Go の依存の送信は送る先のコミットを替えられず、一時のブランチのコミットに送れない。また、クールダウンの判定は、npm の分を GitHub が pnpm-lock.yaml を自分で読んだ差分から、Go の分を go.mod を読む `check-go-release-age.sh` から得るので、送信が無くても判定は変わらない。そのため、Claude は、2つの仕事と「Check snapshot submitted」の手順を消し、`cooldown-judge` が待つ仕事を `prepare` と `cooldown-push` にした。`claude-auto-fix-report.sh` の仕事の並びとテストも同じく替えた
+- カナリアの PR(タスク10.6で替えたこと): `create-canary-prs.sh` の4つ目の「意図的に失敗するテスト」は、Java のテストの代わりに、`backend/internal/platform/config/canary_test.go` に `t.Fatal` を呼ぶ Go のテストを置く。5つ目の「脆弱な依存の追加」は、`libs.versions.toml` の代わりに、`go get` で `github.com/dgrijalva/jwt-go` の `v3.2.0+incompatible`(GHSA-w73w-5m7g-f7qc、深刻度 high、直した版が無い。2026-11-29 に確かめた)を `backend/go.mod` に足す。go.mod と go.sum は dependency-gate の対象でなく、2018年の版なのでクールダウンも通る。`go get` を動かすため、`canary.yaml` に Go を入れる手順を足した
+- 必須の検査からの gradle-wrapper の削除(タスク10.6で分かったこと): `guardrails.yaml` から `gradle-wrapper` の仕事を消すと、ruleset の必須の検査に `gradle-wrapper` が残っている間、PR 6-1 の検査が待ちのまま終わらない。Claude は、PR 6-1 の本文に、マージの前に所有者が ruleset の必須の検査から `gradle-wrapper` を外す手順を書く。また、Go の依存の最初の送信では、すべての Go の部品が足したものとして dependency-review に出ることがあるので、Claude は、PR 6-1 の検査の結果でこのことを確かめる
+- タスク10.6で残した Java 版の箇所(タスク10.6で分かったこと): `lib-claude-auto-fix.sh` の `CAF_COOLDOWN_DEP_FILES` の `libs.versions.toml`、`check-dependency-additions.sh` とそのテストの Gradle の文と種類 `maven`、`claude-auto-fix-target.yaml` の `codeql_java`、`guardrails.yaml` の `:(exclude)backend/gradlew` と jscpd の `backend/src/main/java`、`doc/インフラ設計/Github Actions設計/ワークフロー設計.md` の `check-dependency-snapshot` の行と注2の Gradle の差分の記述は、大タスク13で言葉と合わせて直す。`ci-tool-versions.json` の `claude-auto-fix-target.yaml` の `java-version` の組は、`codeql_java` の行が残るので消していない
+- タスク10.7の置き場のファイル(タスク10.7で作ったもの): `.github/` の置き場に、`dependabot.yml`、`audit/inventory-targets.json`、`workflows/backend-vuln-fix.yaml`、`workflows/container-scan.yaml`、`workflows/container-scan-scheduled.yaml`、`workflows/mutation-report.yaml`、`scripts/backend-vuln-fix.sh`、`scripts/claude-auto-fix-dispatch.sh`、`scripts/claude-auto-fix-prepare.sh`、`scripts/claude-auto-fix-materials.sh`、`scripts/record-mutation-metrics.sh`、`scripts/collect-coverage.sh` と、`scripts/tests/` の `test-backend-vuln-fix.sh`、`test-check-container-scan.sh`、`test-record-mutation-metrics.sh`、`test-collect-coverage.sh`、`test-claude-auto-fix-dispatch.sh`、`test-claude-auto-fix-prepare.sh`、`test-claude-auto-fix-materials.sh`、`test-check-go-release-age.sh`、`test-lib-go-release.sh`、`test-collect-inventory.sh` を足し、タスク10.5と10.6の `workflows/claude-auto-fix-target.yaml`、`ci-tool-versions.json`、`scripts/create-canary-prs.sh`、`scripts/tests/test-claude-auto-fix-workflows.sh`、`test-claude-auto-fix-verify.sh`、`test-lib-claude-auto-fix.sh` を直した
+- 本番のイメージの検査(タスク10.7で決めたこと): 本番のイメージは `docker/backend/Dockerfile.prod` の1つになるので、Claude は、`container-scan.yaml` と `claude-auto-fix-target.yaml` の組み立てと Trivy の検査を1つのイメージにし、自動の直しの `claude-auto-fix-prepare.sh` と `claude-auto-fix-materials.sh` が読む結果を `trivy.json` の1つにした。材料の行からは、どのイメージかを示す `image` の欄を消した。`container-scan-scheduled.yaml` は、タスク10.7の本文のとおり、main の `docker/backend/Dockerfile.prod` から Go 版のイメージを組み立てて調べる仕事と、稼働中のイメージを調べる仕事の両方を残した。稼働中のイメージは2026-11-26 の切り替えの出荷から Go 版だが、main から組み立てる仕事は、main へのマージで消えた脆弱性や入った脆弱性を、次の本番のリリースを待たずに Issue に反映する。冒頭の説明の「Go 版はまだ本番で動いていない」は事実と違ったので、この理由に書き直した
+- 脆弱性のカナリア(タスク10.7で替えたこと): `create-canary-prs.sh` の「脆弱なイメージ」のカナリアは、本番の Dockerfile の `COPY --from=builder /out/keirekipro /app/keirekipro` の行のあとに古い jar を置く。本番のイメージは Go のプログラムだけを持つが、Trivy はイメージの中の jar も調べる(参照: https://trivy.dev/latest/docs/coverage/language/java/)。`backend/.dockerignore` は jar を外さない
+- 棚卸しの対象(タスク10.7で替えたこと): `inventory-targets.json` の `Java` の対象を、`docker/backend/` の2つの Dockerfile の `FROM golang:` と `backend/go.mod` の `toolchain` を読み、endoflife の `go` から最新の版とサポート期限を引く `Go` の対象に替えた。週次の報告で backend の言語の版とサポート期限を見続けるためである。`Valkey(開発)` の対象は、消した Java のテストの代わりに、`valkey/valkey:` を書いた Go の4つのテストを読む。`audit-inventory-metrics` の design.md の対象の一覧の `Java` の行は、大タスク13で書き直す
+- そのほか、タスク10.7で決めたこと: `backend-vuln-fix.sh` の Maven の確かめの関数は、種類 `maven` の扱いと合わせて大タスク13で消す。`claude-auto-fix-dispatch.sh` の Java 版の成果物の対応は消した。`record-mutation-metrics.sh` は、台帳に「## 記録(Java 版の削除後)」の5列の表を新しく作って書く。`collect-coverage.sh` は frontend と backend(Go 版)だけを出し、成果物の名前 `backend-go-coverage` は変えていない。CodeQL の `java-kotlin` は大タスク13まで残す
+- タスク10.8の置き場のファイルと消すファイル(タスク10.8で作ったもの): `.github/` の置き場に `workflows/release.yaml` と `workflows/backend-deploy.yaml` を足し、タスク10.5と10.6の `workflows/guardrails.yaml` から `test-backend-deploy-impl.sh` を流す手順を消した。タスク10.9で、所有者が `.github/scripts/backend-deploy-impl.sh` と `.github/scripts/tests/test-backend-deploy-impl.sh` を `git rm` する
+- 出荷のイメージのタグ(タスク10.8で決めたこと): `backend-deploy.yaml` は、`backend/` を文脈にして `docker/backend/Dockerfile.prod` を組み立て、イメージのタグを、Go 版に切り替えた出荷と同じ `go-<コミットの SHA>` の形のままにする。ECR のリポジトリは同じタグを書き換えない設定(`terraform/main.tf` の `image_tag_mutability = "IMMUTABLE"`)で、形を変える理由が無いためである。版を決める手順だけが使っていたタスク定義の読み出しは、手順ごと消した。新しいタスク定義を作る手順は、今のタスク定義を自分で読む
+- escape-hatch の Gradle の節(機能全体の検証で直したこと): `check-escape-hatches.sh` の第1節は、差分に関係なく `backend/build.gradle` を読んでいたので、タスク10.3で Gradle を消すと、どの PR でも「品質ゲート配線の改変」を出して落ちた。design.md の「6-1 で Gradle を消すと失敗する必須の検査」の一覧に載っていなかった。第1節と、テストの偽の `build.gradle` と第1節の場合を消した。テストの準備が偽の Gradle のファイルを作っていたので、テストはこの失敗を見つけられなかった
+
 ## 完了条件(全タスク共通)
 
 Claude は、どのタスクでも、タスクの箇条書きの欄を書いたうえで、次の4つを満たしたときにタスクを完了とする。

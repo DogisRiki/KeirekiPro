@@ -20,16 +20,6 @@ var exportBodyOrderDiffs = map[string]string{
 	"フォント種類が空の文字列": "CB-061",
 }
 
-// TestExportBody_DiffTableInChangedBehaviors は、このファイルの表の番号が、すべて変えた動きの一覧にあることを確かめる。
-func TestExportBody_DiffTableInChangedBehaviors(t *testing.T) {
-	checkDiffTableInChangedBehaviors(t, exportBodyOrderDiffs)
-	goReadDiffs := map[string]string{}
-	for _, c := range exportBodyGoReadCases(t) {
-		goReadDiffs[c.name] = c.cb
-	}
-	checkDiffTableInChangedBehaviors(t, goReadDiffs)
-}
-
 // validExportPDFBody は、断る条件に当たらない PDF の本文である。
 const validExportPDFBody = `{"format":"pdf","disposition":"attachment","pdfSettings":{"fontFamily":"NotoSansJP",` +
 	`"fontSizes":{"title":16,"date":10.5,"fullName":9.5,"sectionHeading":12},"tableHeaderColor":{"hex":"b4c7e7"}}}`

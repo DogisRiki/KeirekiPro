@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http/httptest"
 	"os"
 	"strconv"
 	"testing"
@@ -30,10 +31,6 @@ const postgresImage = "postgres:17.11-alpine"
 // valkeyImage は、開発環境の redis のサービス(docker/redis/Dockerfile)と同じ版の Valkey である。
 const valkeyImage = "valkey/valkey:8.0.12-alpine"
 
-// fakeAWSPort は、偽の AWS(backend/compat/fakeaws)が受けるポートである。
-// 偽の AWS のパッケージはビルドタグ compat を付けているので、ここからは読めない。値を写して書く。
-const fakeAWSPort = "4566/tcp"
-
 // testRegion は、テストの S3 のクライアントのリージョンである。開発環境の設定と同じ値である。
 const testRegion = "ap-northeast-1"
 
@@ -49,9 +46,9 @@ var (
 	testAWSEndpoint string
 )
 
-// TestMain は、テストの全体で1つの Postgres のコンテナと1つの Valkey のコンテナと1つの偽の AWS のコンテナを動かし、
+// TestMain は、テストの全体で1つの Postgres のコンテナと1つの Valkey のコンテナと、偽の AWS の受け口を1つ動かし、
 // backend.Migrations() のマイグレーションを流して表を作る。
-// 偽の AWS のイメージは、backend/compat/fakeaws/Dockerfile から組み立てる。
+// 偽の AWS は、テストの中で動く HTTP のサーバ(memoryS3)で、S3 の画像の操作だけを受ける。
 // Docker が無いときは、テストを飛ばさずに失敗させる。
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
@@ -107,26 +104,9 @@ func runTests(m *testing.M) int {
 		return 1
 	}
 
-	// 組み立ての文脈は backend のフォルダである(テストはパッケージのフォルダ internal/users で動く)。
-	// 文脈の .dockerignore が、build などの要らないファイルを除く。
-	fake, err := testcontainers.Run(ctx, "",
-		testcontainers.WithDockerfile(testcontainers.FromDockerfile{
-			Context:    "../..",
-			Dockerfile: "compat/fakeaws/Dockerfile",
-		}),
-		testcontainers.WithExposedPorts(fakeAWSPort),
-		testcontainers.WithWaitStrategy(wait.ForHTTP("/_compat/healthz").WithPort(fakeAWSPort)),
-	)
-	defer terminate("偽の AWS", fake)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "偽の AWS のコンテナを動かせません: %v\n", err)
-		return 1
-	}
-	testAWSEndpoint, err = fake.PortEndpoint(ctx, fakeAWSPort, "http")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "偽の AWS のつなぎ先を読めません: %v\n", err)
-		return 1
-	}
+	fake := httptest.NewServer(newMemoryS3())
+	defer fake.Close()
+	testAWSEndpoint = fake.URL
 	return m.Run()
 }
 

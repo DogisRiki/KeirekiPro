@@ -145,13 +145,11 @@ ROW_VULN="- 脆弱性: ${BQ}CVE-2025-1111${BQ}"
 ROW_PKG="- ${BQ}libssl3${BQ} 3.0.1 — 深刻度 HIGH / 修正版 3.0.2"
 TRIVY="$WORK/trivy"
 mkdir -p "$TRIVY"
-cat >"$TRIVY/trivy-java.json" <<'EOF'
+cat >"$TRIVY/trivy.json" <<'EOF'
 {"Results": [{"Target": "app (debian 12)", "Vulnerabilities": [
   {"VulnerabilityID": "CVE-2025-1111", "PkgName": "libssl3", "InstalledVersion": "3.0.1", "FixedVersion": "3.0.2", "Severity": "HIGH", "Description": "TRIVY-DESC-MARK"},
-  {"VulnerabilityID": "CVE-2025-9999", "PkgName": "zlib-OTHER-ID-MARK", "InstalledVersion": "1", "FixedVersion": "2", "Severity": "HIGH"}]}]}
-EOF
-cat >"$TRIVY/trivy-go.json" <<'EOF'
-{"Results": [{"Target": "app/server", "Vulnerabilities": [
+  {"VulnerabilityID": "CVE-2025-9999", "PkgName": "zlib-OTHER-ID-MARK", "InstalledVersion": "1", "FixedVersion": "2", "Severity": "HIGH"}]},
+  {"Target": "app/server", "Vulnerabilities": [
   {"VulnerabilityID": "CVE-2025-8888", "PkgName": "stdlib-OTHER-ID-MARK", "InstalledVersion": "1", "FixedVersion": "2", "Severity": "CRITICAL"},
   {"VulnerabilityID": "CVE-2025-1111", "PkgName": "libssl3-go", "InstalledVersion": "3.0.1", "FixedVersion": "3.0.2", "Severity": "HIGH"}]},
   {"Target": "empty"}]}
@@ -364,16 +362,16 @@ if want container_trivy; then
     echo "container_trivy: TRIVY_RESULTS_DIR の偽の Trivy の結果のうちその脆弱性の ID の行だけが材料に入る"
     run_mat container CVE-2025-1111 manual "" "" ""
     expect_ok "container"
-    expect_eq "2つのイメージの、その ID の行" "$(body "$MAT" trivy)" "$(printf '%s\n' \
-        '{"image":"java","target":"app (debian 12)","id":"CVE-2025-1111","package":"libssl3","installed":"3.0.1","fixed":"3.0.2","severity":"HIGH"}' \
-        '{"image":"go","target":"app/server","id":"CVE-2025-1111","package":"libssl3-go","installed":"3.0.1","fixed":"3.0.2","severity":"HIGH"}')"
+    expect_eq "イメージのすべての対象の、その ID の行" "$(body "$MAT" trivy)" "$(printf '%s\n' \
+        '{"target":"app (debian 12)","id":"CVE-2025-1111","package":"libssl3","installed":"3.0.1","fixed":"3.0.2","severity":"HIGH"}' \
+        '{"target":"app/server","id":"CVE-2025-1111","package":"libssl3-go","installed":"3.0.1","fixed":"3.0.2","severity":"HIGH"}')"
     lacks "ほかの ID の行は入らない" OTHER-ID-MARK "$MAT"
     lacks "ほかの ID は入らない" CVE-2025-9999 "$MAT"
     lacks "脆弱性の説明の文は入らない" TRIVY-DESC-MARK "$MAT"
-    mv "$TRIVY/trivy-go.json" "$TRIVY/trivy-go.bak"
+    mv "$TRIVY/trivy.json" "$TRIVY/trivy.bak"
     run_mat container CVE-2025-1111 manual "" "" ""
-    expect_fail "trivy-go.json が無い"
-    mv "$TRIVY/trivy-go.bak" "$TRIVY/trivy-go.json"
+    expect_fail "trivy.json が無い"
+    mv "$TRIVY/trivy.bak" "$TRIVY/trivy.json"
     TRIVY_RESULTS_DIR="" run_mat container CVE-2025-1111 manual "" "" ""
     expect_fail "TRIVY_RESULTS_DIR が無い"
 fi
