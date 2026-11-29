@@ -121,7 +121,7 @@ newcase() {
     cp "$VFIX/repo/compose.yaml" "$CASE/repo/"
     # 見本の Dockerfile は、Dockerfile で始まらない名前で置き、写すときに Dockerfile の名前に戻す。
     # このリポジトリの main を読むときに、見本の FROM が本物のイメージとして読まれないようにするためである
-    cp "$VFIX/repo/app.dockerfile" "$CASE/repo/docker/app/Dockerfile"
+    cp "$VFIX/repo/app.dockerfile.fixture" "$CASE/repo/docker/app/Dockerfile"
     g "$CASE/repo" add -A
     g "$CASE/repo" commit -q -m fixture
     g "$CASE/repo" remote add origin "$CASE/origin.git"

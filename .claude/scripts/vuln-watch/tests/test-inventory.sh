@@ -66,7 +66,7 @@ place_more() {
     # 見本の Dockerfile は、Dockerfile で始まらない名前で置き、写すときに Dockerfile の名前に戻す。
     # このリポジトリの main を読むときに、見本の FROM が本物のイメージとして読まれないようにするためである
     mkdir -p "$1/docker/app" "$1/docker/db" "$1/terraform" "$1/.github/workflows" "$1/.github/actions"
-    cp "$FIX/docker/app.dockerfile" "$1/docker/app/Dockerfile"
+    cp "$FIX/docker/app.dockerfile.fixture" "$1/docker/app/Dockerfile"
     cp "$FIX/docker/db.prod.dockerfile" "$1/docker/db/Dockerfile.prod"
     cp "$FIX/compose.yaml" "$1/"
     cp -r "$FIX/tf/." "$1/terraform/"
