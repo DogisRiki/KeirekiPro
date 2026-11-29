@@ -514,13 +514,12 @@
   - _要件: 7.4_
 
 - [ ] 10. Java 版のコードと、Java 版と Go 版を比べる検査を消し、開発環境の名前を戻す(PR 6-1)
-- [ ] 10.1 Java 版を消してよいかを所有者に尋ねる
+- [x] 10.1 Java 版を消してよいかを所有者に尋ねる
 
   Claude は、切り替えの出荷から7日以上たったら、要件6の受入基準1で決めた尋ね方のとおりに、Java 版を消してよいかを所有者に尋ね、Go 版で見つかった不具合を Issue の一覧で示す。所有者が「まだ」と答えたら、Claude は大タスク10を進めない。
   - 完了の確かめ方: 所有者が会話で「Java 版を消してよい」と答えている
   - 受入基準とテストの対応: 要件6の受入基準1(所有者が消してよいと答えるまで Java 版を消さない)は、テストでなく、所有者への問いと答えで確かめる
   - _要件: 6.1_
-  - _保留: 大タスク9の PR が main に入り、切り替えの出荷から7日以上たったあと、所有者が `/kiro-impl backend-go-replacement` を打った会話で、Claude が大タスク10を行う_
 
 - [ ] 10.2 マイグレーションとフォントを新しい場所に写し、Go 版の起動を Apply にする
 
@@ -528,7 +527,6 @@
   - 完了の確かめ方: `run-check.sh backend-go go test ./internal/platform/migrate/... ./cmd/keirekipro/...` と `docker build -f docker/backend-go/Dockerfile.prod backend` が成功する
   - 受入基準とテストの対応: 要件12の受入基準4(履歴の続きとして表の形を変える)は、`migrate_integration_test.go` に足す `TestApply_EmptyDBThenValidate` と、`main_test.go` の `TestRun_UsesApplyMode` で確かめる
   - _要件: 12.4_
-  - _保留: 10.1 と同じ_
 
 - [ ] 10.3 Java 版のコードと、Java 版と Go 版を比べる検査を消す
 
@@ -536,7 +534,6 @@
   - 完了の確かめ方: `git ls-files backend | grep -E '\.java$|gradle|compat/'` が何も返さず、changed-behaviors.yaml が spec のフォルダにあり、`run-check.sh backend-go make check` が成功する
   - 受入基準とテストの対応: 要件6の受入基準2(Java 版のコードを消す)は、`git ls-files` の結果で確かめる。ArchUnit のテストと Gradle の設定を消すのは所有者の承認が要る変更なので、Claude は、タスク10.9で、PR の本文の「承認が要る理由」にこのことを書く
   - _要件: 6.2_
-  - _保留: 10.1 と同じ_
 
 - [ ] 10.4 開発環境の名前と確認の経路を戻し、verify のスキルを Go 版だけにする
 
@@ -544,7 +541,6 @@
   - 完了の確かめ方: `bash .claude/scripts/parallel/tests/test-run-check.sh` と `bash .claude/scripts/parallel/tests/test-ui.sh` と `run-check.sh backend make check` が成功し、2つのスキルの本文に Gradle のコマンドが無い
   - 受入基準とテストの対応: 要件6の受入基準3(Go 版だけで今のとおりに動く)は、`test-run-check.sh` の「backend の領域で make check を動かす」と `test-ui.sh` の「/healthz で起動を確かめる」の場合で確かめる
   - _要件: 6.3_
-  - _保留: 10.1 と同じ_
 
 - [ ] 10.5 CI の仕事と作業を終えるときの確認のフックを Go 版だけにする
 
@@ -552,7 +548,6 @@
   - 完了の確かめ方: 検査用の写しで、actionlint と `check-action-pinning.sh` と `test-backend-test-verdict.sh` と `test-check-verify-before-stop.sh` が成功し、`ci.yaml` の見分け `backend_go` に `backend/db/migrations/**` と `docker/backend/**` と `backend/assets/**` がある
   - 受入基準とテストの対応: 要件6の受入基準2と3(Java 版だけが使っていた品質チェックと CI の設定を消し、Go 版だけで今のとおりに動く)は、`test-backend-test-verdict.sh` の「backend-go だけを見る」の場合と、`test-check-verify-before-stop.sh` の「backend の変更に Go 版の記録を求める」の場合で確かめる
   - _要件: 6.2, 6.3_
-  - _保留: 10.1 と同じ_
 
 - [ ] 10.6 依存のグラフと必須の検査を Go 版に替える
 
@@ -560,7 +555,6 @@
   - 完了の確かめ方: 検査用の写しで、actionlint と `check-action-pinning.sh` と `test-check-audit-skipped-required.sh` が成功し、`guardrails.yaml` に `gradle-wrapper` の仕事が無く、`required-checks.json` に `gradle-wrapper` の行が無く、`check-gradle-wrapper.sh` とそのテストが無い
   - 受入基準とテストの対応: 要件6の受入基準2(Java 版だけの品質チェックを消す)は、完了の確かめ方に書いた `guardrails.yaml` と `required-checks.json` と `check-gradle-wrapper.sh` の3つの確認の結果と、`test-check-audit-skipped-required.sh` が今の期待一覧で成功することで確かめる
   - _要件: 6.2_
-  - _保留: 10.1 と同じ_
 
 - [ ] 10.7 Dependabot と脆弱性の直しとイメージの検査と週次の報告から Java 版の分を消す
 
@@ -568,7 +562,6 @@
   - 完了の確かめ方: 検査用の写しで、actionlint と、`test-backend-vuln-fix.sh` と `test-check-container-scan.sh` と `test-record-mutation-metrics.sh` と `test-collect-coverage.sh` が成功し、`git grep -n compat/fake -- .github` が何も返さず、`dependabot.yml` に `gradle` の項目が無い
   - 受入基準とテストの対応: 要件6の受入基準2(Java 版だけが使っていた品質チェックと CI の設定を消す)は、`test-backend-vuln-fix.sh` の「標準ライブラリの脆弱性で docker/backend の2つの Dockerfile を上げる」の場合と、`git grep` の結果で確かめる
   - _要件: 6.2_
-  - _保留: 10.1 と同じ_
 
 - [ ] 10.8 出荷のワークフローから版の選び方を消す
 
@@ -576,7 +569,6 @@
   - 完了の確かめ方: 検査用の写しで、actionlint と `check-action-pinning.sh` と `node .github/scripts/tests/test-release-gate.mjs` が成功し、`git grep -n backend_impl -- ':!.kiro/specs/'` が何も返さない
   - 受入基準とテストの対応: 要件6の受入基準2(出荷の設定から Java 版の分を消す)は、`git grep` の結果と actionlint で確かめる
   - _要件: 6.2_
-  - _保留: 10.1 と同じ_
 
 - [ ] 10.9 所有者に置いてもらい、品質チェックを通して PR を出す
 
@@ -584,7 +576,6 @@
   - 完了の確かめ方: すべてのテストと `make check` が成功し、`git grep -n docker/backend-go -- ':!.kiro/specs/'` が何も返さず、所有者が ruleset から `gradle-wrapper` を外したあと、PR の必須の検査がすべて成功する
   - 受入基準とテストの対応: 要件6の受入基準3(Java 版を消したあとも、Go 版だけで今のとおりに動く)は `make check` と PR の CI の結果で、要件7の受入基準2と3(所有者に頼む操作と理由)は `gh pr view` で読んだ PR の本文で確かめる
   - _要件: 6.3, 7.2, 7.3_
-  - _保留: 10.1 と同じ_
 
 - [ ] 11. 段階6の本番の設定の変更を入れる(PR 6-2)
 - [ ] 11.1 タスク定義と ALB と Redis の秘密の値から Java 版の値を消し、PR を出す
@@ -851,6 +842,8 @@
 - README.md は改行が CRLF で入っている。`sed -i` で書き換えると全部の行の改行が LF に変わり、README の全部の行が差分に出る(タスク7.2で起きた)。README は Edit で書き換える
 
 - 本番の切り替えで分かったこと(大タスク9): CI の `docker-smoke` は本番のイメージを組み立てるだけで動かさないので、Go 版の本番イメージに認証局の証明書の束が無いことは本番の起動で初めて分かった(#951 で直し、PR の検査で見つける仕組みは #953)。Production Release は、frontend の組み立ての結果を、全部のワークフローの直近100件の成功した実行からしか探さないので、frontend を2日ほど変えていないと止まる(#952)。#952 が直るまでは、Claude が成果物 frontend-dist のある main の CI Workflow の実行の番号を所有者に渡し、所有者が出荷の画面の一番上の欄に入れる(runbook.md の操作3と操作6)
+- Java 版を消してよいかを尋ねた時期(タスク10.1): Claude は、切り替えの出荷(2026-11-26 15:56)から3日の 2026-11-29 に尋ね、所有者が「消してよい」と答えた。design.md の「段階6の作業」は7日たってから尋ねるとしているが、7日はログインの状態が期限切れになるのを待つための日数であり、所有者はログインが切れてもよいと決めたので、7日を待たずに尋ねた。Claude は、この食い違いを PR 6-1 の本文に書く
+
 ## 完了条件(全タスク共通)
 
 Claude は、どのタスクでも、タスクの箇条書きの欄を書いたうえで、次の4つを満たしたときにタスクを完了とする。
