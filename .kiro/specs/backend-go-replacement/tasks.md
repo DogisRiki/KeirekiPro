@@ -600,7 +600,6 @@
   - 完了の確かめ方: `git grep` の結果が文書の行だけで、`make check` が成功する
   - 受入基準とテストの対応: 要件6の受入基準3(Go 版だけで今のとおりに動く)は、`health_test.go` の `TestHealth_ActuatorPathRemoved`(`/actuator/health` に 404)と `TestHealth_UpAndDown` で確かめる
   - _要件: 6.3_
-  - _保留: Claude は、大タスク12を、所有者が PR 6-2 を本番に反映したあとに、所有者が `/kiro-impl backend-go-replacement` を打った会話で行う_
 
 - [ ] 13. Java と Spring を前提にした記述を書き換える(PR 6-4)
 - [ ] 13.1 言語を書いてよい文書を Go 版に合わせて書き直す (並行可)
