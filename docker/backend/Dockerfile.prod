@@ -3,7 +3,7 @@
 # 組み立ての文脈は ./backend である。
 #   docker build -f docker/backend/Dockerfile.prod --build-arg VERSION=<コミットの SHA> backend
 # 1つ目の工程で Go のプログラムを組み立て、2つ目の工程で、PDF を作る Chromium の入った土台に、
-# プログラムと、Java 版と同じ Noto の4つのフォントを置く。
+# プログラムと、assets/fonts/ の Noto の4つのフォントを置く。
 
 # -----------------------------------------------------------------------------
 # 組み立ての工程
@@ -43,7 +43,7 @@ FROM chromedp/headless-shell:157.0.8103.27@sha256:7bee201478b2f6266aae01243740ee
 # OS のパッケージを最新にし、生きているかの確認に使う curl と、フォントを探す fontconfig と、
 # 認証局の証明書の束 ca-certificates を入れる。
 # 土台のイメージの作り直しは、OS の配布元が修正版を出してから遅れるので、
-# その間も修正版を取り込むために、組み立てのたびに upgrade する(Java 版と同じ。#453)。
+# その間も修正版を取り込むために、組み立てのたびに upgrade する(#453)。
 # 土台のイメージには証明書の束が無く、--no-install-recommends では curl と一緒にも入らない。
 # 束が無いと、Go 版は Secrets Manager などの AWS の HTTPS の相手の証明書を確かめられず、起動に失敗する。
 RUN apt-get update && \
@@ -52,7 +52,7 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 # fonts-noto-cjk は入れず、assets/fonts/ の4つのフォントのファイルだけを置く。
-# Java 版と同じフォントのファイルを使うので、Java 版と同じ字形で PDF を作れる。
+# 開発環境のイメージ(docker/backend/Dockerfile)と同じフォントのファイルを使うので、開発環境と同じ字形で PDF を作れる。
 COPY assets/fonts/NotoSansJP-Regular.ttf \
      assets/fonts/NotoSansJP-Bold.ttf \
      assets/fonts/NotoSerifJP-Regular.ttf \

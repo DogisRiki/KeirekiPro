@@ -66,7 +66,7 @@
 #     一覧を取れなかったときと同じく返す
 #
 # 版の比べ方: 先頭の v を除き、. と - と + で区切った数の並びとして比べる。足りない桁は 0 とする。
-# 英字で始まる部分(.Final や -jre や -M1 や .x)は末尾にあるときだけ除く。途中にあるとき(1.0.0-rc.1)や、
+# 英字で始まる部分(.Final や -alpine や -M1 や .x)は末尾にあるときだけ除く。途中にあるとき(1.0.0-rc.1)や、
 # 数で始まり英字が混ざった部分(1.0.2k)があるときは、比べられないとする
 use strict;
 use warnings;
@@ -774,12 +774,12 @@ sub ranges_match {
             for my $v (grep { ref eq 'HASH' } @{ ref $a->{vulnerabilities} eq 'ARRAY' ? $a->{vulnerabilities} : [] }) {
                 my $eco = lc(_ranges_str($v->{ecosystem}) // '');
                 my $name = _ranges_str($v->{name});
-                next unless defined $name && ($eco eq 'npm' || $eco eq 'maven');
+                next unless defined $name && ($eco eq 'npm' || $eco eq 'go');
                 $add->("$eco:$name", $use ? ['github', 'ghsa', $v] : undef);
             }
         }
         for my $p (@products) {
-            my $pkg = _ranges_package_key($p);
+            my $pkg = _ranges_package_key($p, $components);
             $add->($pkg, [_ranges_str($p->{from}) // 'cna', 'cve', $p]) if defined $pkg;
             # aliases.json で合った製品の範囲は、範囲の当て方の2で当てる
             my $n = _ranges_name($p->{vendor}, $p->{product});
@@ -893,15 +893,23 @@ sub _ranges_cpe_name {
     return defined $criteria ? _ranges_name((split /:/, $criteria)[3, 4]) : undef;
 }
 
-# CVE の記録の製品の collectionURL が npm か Maven の登録所で packageName があれば、部品の鍵を返す
+# CVE の記録の製品の collectionURL が npm の登録所か pkg.go.dev で packageName があれば、部品の鍵を返す
+# pkg.go.dev の packageName はモジュールのパスでなくパッケージのパスなので、次のとおり部品の鍵にする。
+#   - 1つ目の / の前に . が無いパス(net/http など)は標準ライブラリなので、runtime:go にする
+#   - それ以外は、$components の go: の鍵のうち、モジュールのパスが packageName と同じか、
+#     packageName の先頭が「モジュールのパス/」であるものの、いちばん長い鍵にする。無ければ返さない
 sub _ranges_package_key {
-    my ($p) = @_;
+    my ($p, $components) = @_;
     my $url = _ranges_str($p->{collectionURL});
     my $name = _ranges_str($p->{packageName});
     return undef unless defined $url && defined $name && length $name;
     return "npm:$name" if $url =~ m{\Ahttps?://(?:www\.|registry\.)?npmjs\.(?:com|org)(?:/|\z)}i;
-    return "maven:$name" if $url =~ m{\Ahttps?://(?:repo1?\.maven\.apache\.org|central\.sonatype\.com|search\.maven\.org)(?:/|\z)}i;
-    return undef;
+    return undef unless $url =~ m{\Ahttps?://pkg\.go\.dev(?:/|\z)}i;
+    return 'runtime:go' unless (split m{/}, $name, 2)[0] =~ /\./;
+    my ($best) = sort { length $b <=> length $a }
+        grep { my $m = substr $_, 3; $name eq $m || index($name, "$m/") == 0 }
+        grep { /\Ago:./ } keys %{ ref $components eq 'HASH' ? $components : {} };
+    return $best;
 }
 
 # ---------------------------------------------------------------------

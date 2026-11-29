@@ -234,9 +234,9 @@ addcase not_affected
 case_kev_names() {
     newcase
     collect
-    local name="20日前に KEV に載った CVE の番号を持つ JPCERT/CC の直近7日の項目で、KEV の本文の vendorProject の Oracle と product の Java SE が %kev_names に入り、image:eclipse-temurin が matches に入る"
+    local name="20日前に KEV に載った CVE の番号を持つ JPCERT/CC の直近7日の項目で、KEV の本文の vendorProject の Golang と product の Go が %kev_names に入り、image:golang が matches に入る"
     check "$name(KEV の項目にならない)" "$(ent 'join " ", map { $_->{source} } @{ $e{"CVE-2026-2010"}{sources} }')" "jpcert"
-    check "$name(部品)" "$(ent 'join " ", map { $_->{key} } @{ $e{"CVE-2026-2010"}{matches} }')" "image:eclipse-temurin"
+    check "$name(部品)" "$(ent 'join " ", map { $_->{key} } @{ $e{"CVE-2026-2010"}{matches} }')" "image:golang"
     check "$name(判定の案)" "$(ent '$e{"CVE-2026-2010"}{suggested}')" "undeterminable"
 }
 addcase kev_names
@@ -246,7 +246,7 @@ case_products() {
     collect
     local name="材料の項目が、feeds.pl の descriptions と article_text と、製品の名前と範囲を持つ products を持つ"
     check "$name(CVE の記録の説明)" "$(ent '$e{"CVE-2026-2001"}{descriptions}{"CVE-2026-2001"}')" "Next.js before 15.5.3 allows authorization bypass."
-    check "$name(記事の本文)" "$(ent '$e{"CVE-2026-2010"}{article_text} =~ /Oracle Java SE の脆弱性/ ? "ok" : $e{"CVE-2026-2010"}{article_text} // "<undef>"')" "ok"
+    check "$name(記事の本文)" "$(ent '$e{"CVE-2026-2010"}{article_text} =~ /Go の脆弱性/ ? "ok" : $e{"CVE-2026-2010"}{article_text} // "<undef>"')" "ok"
     # npm:next に範囲を当てたのは GitHub の勧告なので、GitHub の勧告の製品が先に並ぶ
     check "$name(製品)" \
         "$(ent 'join " ", map { "$_->{from}:$_->{vendor}:$_->{product}:" . scalar @{ $_->{ranges} } } @{ $e{"CVE-2026-2001"}{products} }')" \
@@ -282,7 +282,7 @@ case_origins() {
     check "$name(部品に当たる製品の、CVE の記録と GitHub の勧告の直った版)" "$(ent 'join " ", map { "$_->{from}=" . ($_->{fixed} // "null") } @{ $e{"CVE-2026-2040"}{products} }')" \
         "github=19.0.0 cna=19.0.0"
     check "$name(並ぶ順)" "$(ent 'join " ", @{ $e{"CVE-2026-2010"}{origins} }')" \
-        "https://oracle.example/security-alerts/cpuoct2026.html https://www.jpcert.or.jp/at/2026/at260101.html https://oracle.example/security-alerts/alert-cve-2026-2010.html"
+        "https://go.example/security/go1.27.5.html https://www.jpcert.or.jp/at/2026/at260101.html https://go.example/security/alert-cve-2026-2010.html"
     check "$name(重複と CISA の指令の URL を除く)" "$(ent 'join " ", @{ $e{"CVE-2026-2003"}{origins} }')" \
         "https://msrc.example/update-guide/vulnerability/CVE-2026-2003"
     check "$name(cvemon のページの URL が無い)" "$(ent 'join " ", grep { /cvemon/ } map { @{ $_->{origins} } } values %e')" ""
@@ -428,7 +428,7 @@ case_large() {
         "$(ent 'scalar(@{ $e{"CVE-2026-5000"}{cves} }) . ":" . join(",", map { $_->{reason} } grep { $_->{key} eq "*" } @{ $e{"CVE-2026-5000"}{matches} })')" \
         "300:not_looked_up"
 
-    name="大きな見本で collect を呼ぶと、material.json とどの entries-<番号>.json も40,000バイト以下になり、項目のファイルが2つ以上に分かれる。どの項目も products が10件以下で origins が5件以下になり、inventory.keys に npm:pnpm と npm:@openai/codex のほかの npm: と maven: の鍵が入らない"
+    name="大きな見本で collect を呼ぶと、material.json とどの entries-<番号>.json も40,000バイト以下になり、項目のファイルが2つ以上に分かれる。どの項目も products が10件以下で origins が5件以下になり、inventory.keys に npm:pnpm と npm:@openai/codex のほかの npm: と go: の鍵が入らない"
     check "$name(40,000バイトを超えるファイル)" "$(out 'join " ", grep { -s $_ > 40000 } $d->{material}, @{ $d->{parts} }')" ""
     check "$name(項目のファイルの数が2つ以上)" "$(out 'scalar(@{ $d->{parts} }) >= 2 ? "yes" : scalar @{ $d->{parts} }')" "yes"
     check "$name(products が10件を超えるか origins が5件を超える項目)" \
@@ -450,11 +450,11 @@ case_large() {
     check "$name" "$(ent 'my $x = $e{"CVE-2026-5000"}; (exists $x->{descriptions}{"CVE-2026-5100"} ? "kept" : "dropped") . " " . join(" ", grep { $_ eq "image:valkey/valkey" } @{ $x->{name_hits} })')" \
         "dropped image:valkey/valkey"
 
-    name="大きな見本で collect を呼ぶと、material.json とどの entries-<番号>.json も40,000バイト以下になり、項目のファイルが2つ以上に分かれる。どの項目も products が10件以下で origins が5件以下になり、inventory.keys に npm:pnpm と npm:@openai/codex のほかの npm: と maven: の鍵が入らない"
-    check "$name(部品の一覧の npm: と maven: の鍵)" "$(mat 'join " ", grep { /\A(?:npm|maven):/ } @{ $d->{inventory}{keys} }')" \
+    name="大きな見本で collect を呼ぶと、material.json とどの entries-<番号>.json も40,000バイト以下になり、項目のファイルが2つ以上に分かれる。どの項目も products が10件以下で origins が5件以下になり、inventory.keys に npm:pnpm と npm:@openai/codex のほかの npm: と go: の鍵が入らない"
+    check "$name(部品の一覧の npm: と go: の鍵)" "$(mat 'join " ", grep { /\A(?:npm|go):/ } @{ $d->{inventory}{keys} }')" \
         "npm:@openai/codex npm:pnpm"
-    # npm の部品は、見本の3件と足した700件と、npm:pnpm と npm:@openai/codex の705件。Maven の部品は足した500件
-    check "$name(部品の数)" "$(mat 'my $c = $d->{inventory}{counts}; "npm=$c->{npm} maven=$c->{maven}"')" "npm=705 maven=500"
+    # npm の部品は、見本の3件と足した700件と、npm:pnpm と npm:@openai/codex の705件。Go の部品は足した500件
+    check "$name(部品の数)" "$(mat 'my $c = $d->{inventory}{counts}; "npm=$c->{npm} go=$c->{go}"')" "npm=705 go=500"
 
     name="大きな見本で、show が分かれたすべての項目のファイルを読んで表示の文を組み立てる"
     result
@@ -473,8 +473,8 @@ case_git_ranges() {
     # 部品の npm:next に当たらない範囲と当たる範囲の2件の vercel:next.js と、KEV に載った Microsoft の製品と、
     # そのほかの製品を持つ記録に替える。KEV の vendorProject は Microsoft で、記録の vendor も Microsoft と大文字で始める
     put "${CVE_URL}CVE-2026-2003" 200 "$VFIX/cve-git-ranges.json"
-    # KEV に載った Oracle の CVE-2026-2010 は、記録に製品が無く、image:eclipse-temurin に範囲を当てられないので NVD を引く。
-    # NVD の応答は、部品に当たらない oracle:graalvm と、部品に当たる oracle:java_se の順に範囲を持つ
+    # KEV に載った Golang の CVE-2026-2010 は、記録に製品が無く、image:golang に範囲を当てられないので NVD を引く。
+    # NVD の応答は、部品に当たらない golang:tools と、部品に当たる golang:go の順に範囲を持つ
     put "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2026-2010" 200 "$VFIX/nvd-CVE-2026-2010.json"
     collect
     local name="git の範囲を10件と unaffected の範囲を7件持つ製品の見本で collect を呼ぶと、材料のその製品の範囲が、git でない範囲から先に残った5件になり、製品の fixed に7件の unaffected の範囲から得た直った版がすべて入る"
@@ -491,7 +491,7 @@ case_git_ranges() {
     check "$name(重なる製品は、部品に範囲を当てた製品が残る)" "$(ent 'join " ", map { $_->{version} } @{ $e{"CVE-2026-2003"}{products}[0]{ranges} }')" \
         "15.0.0"
     check "$name(NVD の製品)" "$(ent 'join " ", map { "$_->{from}:$_->{vendor}:$_->{product}" } @{ $e{"CVE-2026-2010"}{products} }')" \
-        "nvd:oracle:java_se nvd:oracle:graalvm"
+        "nvd:golang:go nvd:golang:tools"
 }
 addcase git_ranges
 

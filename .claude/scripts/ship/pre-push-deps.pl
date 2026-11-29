@@ -9,8 +9,6 @@
 #   対象のフォルダにあって基準のフォルダに無い組を、1行に「種類<TAB>名前<TAB>版」で標準出力に書く。
 #   種類は gomod / npm。CI の dependency-review と dependency-cooldown が読む依存グラフの
 #   ecosystem の書き方に合わせる。版は先頭の v を落とす(依存グラフの差分比較の API と同じ書き方)。
-#
-# CI との違い: CI は maven(Java 版の backend)の部品も読む。Java 版は Go 版に置き換えて消すので、ここでは読まない。
 # =====================================================================
 use strict;
 use warnings;

@@ -53,18 +53,18 @@
          "vulnerabilityName" : "Broadcom VMWare ESX Insufficient Logging Vulnerability"
       },
       {
-         "cveID" : "CVE-2016-3427",
+         "cveID" : "CVE-2016-0901",
          "cwes" : [],
          "dateAdded" : "2026-10-15",
          "dueDate" : "2023-06-02",
          "forensicTriage" : "No",
          "knownRansomwareCampaignUse" : "Unknown",
-         "notes" : "https://www.oracle.com/security-alerts/cpuapr2016v3.html; https://nvd.nist.gov/vuln/detail/CVE-2016-3427",
-         "product" : "Java SE and JRockit",
+         "notes" : "https://server.example/security/2016-04.html; https://nvd.nist.gov/vuln/detail/CVE-2016-0901",
+         "product" : "Example Server",
          "requiredAction" : "Apply mitigations per vendor instructions.",
-         "shortDescription" : "Oracle Java SE and JRockit contains an unspecified vulnerability that allows remote attackers to affect confidentiality, integrity, and availability via vectors related to Java Management Extensions (JMX). This vulnerability can be exploited through sandboxed Java Web Start applications and sandboxed Java applets. It can also be exploited by supplying data to APIs in the specified component without using sandboxed Java Web Start applications or sandboxed Java applets, such as through a web service.",
-         "vendorProject" : "Oracle",
-         "vulnerabilityName" : "Oracle Java SE and JRockit Unspecified Vulnerability"
+         "shortDescription" : "Example Server contains an unspecified vulnerability that allows remote attackers to affect confidentiality, integrity, and availability via vectors related to its management interface. This vulnerability can be exploited by supplying data to APIs in the specified component, such as through a web service.",
+         "vendorProject" : "Example",
+         "vulnerabilityName" : "Example Server Unspecified Vulnerability"
       },
       {
          "cveID" : "CVE-2026-111497",
@@ -89,12 +89,12 @@
          "dateAdded" : "2026-11-01",
          "dueDate" : "2026-11-22",
          "knownRansomwareCampaignUse" : "Unknown",
-         "notes" : "https://www.oracle.com/security-alerts/cpuoct2026.html ; https://nvd.nist.gov/vuln/detail/CVE-2026-120010",
-         "product" : "Java SE",
+         "notes" : "https://httpd.example/security/vulnerabilities_24.html ; https://nvd.nist.gov/vuln/detail/CVE-2026-120010",
+         "product" : "HTTP Server",
          "requiredAction" : "Apply mitigations per vendor instructions.",
-         "shortDescription" : "Oracle Java SE contains an improper input validation vulnerability in the Networking component.",
-         "vendorProject" : "Oracle",
-         "vulnerabilityName" : "Oracle Java SE Improper Input Validation Vulnerability"
+         "shortDescription" : "Apache HTTP Server contains an improper input validation vulnerability in the mod_proxy module.",
+         "vendorProject" : "Apache",
+         "vulnerabilityName" : "Apache HTTP Server Improper Input Validation Vulnerability"
       }
    ]
 }

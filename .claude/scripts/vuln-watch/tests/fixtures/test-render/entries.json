@@ -15,7 +15,7 @@
       "matches": [
         {"key": "npm:next", "repo_versions": ["15.5.2"], "file": "frontend/pnpm-lock.yaml", "in_range": true, "fixed": "15.5.3", "range_source": "github", "reason": null},
         {"key": "npm:react", "repo_versions": ["19.1.0"], "file": "frontend/pnpm-lock.yaml", "in_range": false, "fixed": null, "range_source": "github", "reason": null},
-        {"key": "maven:org.example:lib", "repo_versions": ["1.0", "1.1"], "file": "backend/gradle/libs.versions.toml, github:dependency-graph", "in_range": true, "fixed": null, "range_source": "cna", "reason": null}
+        {"key": "go:example.com/lib", "repo_versions": ["v1.0.0", "v1.1.0"], "file": "backend/go.mod, github:dependency-graph", "in_range": true, "fixed": null, "range_source": "cna", "reason": null}
       ],
       "refs": [{"kind": "pr", "number": 731}, {"kind": "issue", "number": 802}],
       "suggested": "affected"
@@ -24,15 +24,15 @@
       "key": "CVE-2026-1003",
       "cves": ["CVE-2026-1003", "CVE-2026-1004", "CVE-2026-1005", "CVE-2026-1006", "CVE-2026-1007", "CVE-2026-1008", "CVE-2026-1009"],
       "sources": [
-        {"source": "ipa", "id": "https://www.ipa.go.jp/security/security-alert/2026/tomcat.html", "title": "Apache Tomcat の脆弱性対策について", "url": "https://www.ipa.go.jp/security/security-alert/2026/tomcat.html", "published": "2026-11-04T09:00:00+09:00", "rank": null}
+        {"source": "ipa", "id": "https://www.ipa.go.jp/security/security-alert/2026/example-web.html", "title": "Example Web Framework の脆弱性対策について", "url": "https://www.ipa.go.jp/security/security-alert/2026/example-web.html", "published": "2026-11-04T09:00:00+09:00", "rank": null}
       ],
       "article_ok": true,
       "kev": null,
-      "origins": ["https://www.ipa.go.jp/security/security-alert/2026/tomcat.html", "https://tomcat.example/security-11.html", "https://tomcat.example/security-10.html", "https://tomcat.example/security-9.html", "https://lists.example/thread/1003"],
+      "origins": ["https://www.ipa.go.jp/security/security-alert/2026/example-web.html", "https://web.example/security-11.html", "https://web.example/security-10.html", "https://web.example/security-9.html", "https://lists.example/thread/1003"],
       "origins_total": 8,
-      "name_hits": ["maven:org.apache.tomcat.embed:tomcat-embed-core"],
+      "name_hits": ["go:github.com/example/web/v11"],
       "matches": [
-        {"key": "maven:org.apache.tomcat.embed:tomcat-embed-core", "repo_versions": ["11.0.2"], "file": "github:dependency-graph", "in_range": null, "fixed": null, "range_source": null, "reason": "no_range"}
+        {"key": "go:github.com/example/web/v11", "repo_versions": ["v11.0.2"], "file": "github:dependency-graph", "in_range": null, "fixed": null, "range_source": null, "reason": "no_range"}
       ],
       "refs": [],
       "suggested": "undeterminable"
@@ -131,14 +131,14 @@
       "key": "CVE-2026-1017",
       "cves": ["CVE-2026-1017"],
       "sources": [
-        {"source": "ipa", "id": "https://www.ipa.go.jp/security/security-alert/2026/oracle.html", "title": "Oracle 製品の脆弱性対策について", "url": "https://www.ipa.go.jp/security/security-alert/2026/oracle.html", "published": "2026-11-04", "rank": null}
+        {"source": "ipa", "id": "https://www.ipa.go.jp/security/security-alert/2026/go.html", "title": "Go の脆弱性対策について", "url": "https://www.ipa.go.jp/security/security-alert/2026/go.html", "published": "2026-11-04", "rank": null}
       ],
       "article_ok": true,
       "kev": null,
-      "origins": ["https://www.ipa.go.jp/security/security-alert/2026/oracle.html"],
+      "origins": ["https://www.ipa.go.jp/security/security-alert/2026/go.html"],
       "origins_total": 1,
       "name_hits": [],
-      "matches": [{"key": "runtime:java", "repo_versions": ["21"], "file": "backend/build.gradle", "in_range": false, "fixed": null, "range_source": "cna", "reason": null}],
+      "matches": [{"key": "runtime:go", "repo_versions": ["1.27.4"], "file": "backend/go.mod", "in_range": false, "fixed": null, "range_source": "cna", "reason": null}],
       "refs": [],
       "suggested": "not_affected"
     },

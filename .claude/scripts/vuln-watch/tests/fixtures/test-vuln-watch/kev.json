@@ -33,12 +33,12 @@
     },
     {
       "cveID": "CVE-2026-2010",
-      "vendorProject": "Oracle",
-      "product": "Java SE",
-      "vulnerabilityName": "Oracle Java SE Unspecified Vulnerability",
+      "vendorProject": "Golang",
+      "product": "Go",
+      "vulnerabilityName": "Golang Go Unspecified Vulnerability",
       "dateAdded": "2026-10-15",
-      "shortDescription": "Oracle Java SE contains an unspecified vulnerability.",
-      "notes": "https://oracle.example/security-alerts/cpuoct2026.html"
+      "shortDescription": "Golang Go contains an unspecified vulnerability.",
+      "notes": "https://go.example/security/go1.27.5.html"
     }
   ]
 }

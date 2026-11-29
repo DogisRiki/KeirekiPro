@@ -1,4 +1,4 @@
-FROM eclipse-temurin:21-jdk AS builder
+FROM golang:1.27-trixie AS builder
 RUN echo build
 
 FROM debian:trixie-slim

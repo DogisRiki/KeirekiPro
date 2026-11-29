@@ -9,7 +9,7 @@
 # 初めに git fetch origin main を動かし、20秒で打ち切る。origin/main があればそれを読み、無ければ HEAD を読む。
 # ファイルが無いか読めないときは、そのファイルの部品を一覧に入れずに続ける。
 # 版が分からない部品は、versions を空の一覧にする。
-# 最後に gh で GitHub の依存の一覧を20秒で打ち切って1回読み、pkg:maven/ の部品を足す。読めたかを sbom_ok に残す。
+# 最後に gh で GitHub の依存の一覧を20秒で打ち切って1回読み、pkg:golang/ の部品を足す。読めたかを sbom_ok に残す。
 use strict;
 use warnings;
 use utf8;
@@ -40,9 +40,7 @@ sub inventory_read {
     my $add = sub { _inventory_add(\%components, @_) };
     _inventory_pnpm_lock($show, $add);
     _inventory_package_json($show, $add);
-    _inventory_libs_versions($show, $add);
-    _inventory_gradle_wrapper($show, $add);
-    _inventory_build_gradle($show, $add);
+    _inventory_go_mod($show, $add);
     my @files = _inventory_files($repo_root, $inv->{commit});
     _inventory_images($show, $add, \@files);
     _inventory_terraform_lock($show, $add);
@@ -97,56 +95,40 @@ sub _inventory_package_json {
     $add->('npm:pnpm', $version, $file, 0);
 }
 
-# backend/gradle/libs.versions.toml の [libraries] と [plugins]。module か id と、version.ref か version を読む
-sub _inventory_libs_versions {
+# backend/go.mod の require の部品を go:<モジュール> の鍵に、toolchain go<版> を runtime:go の鍵に足す。
+# require は、1行の形と ( ) で囲んだ形の両方を読み、// のあとの注記(indirect など)を除き、版の先頭の v を落とす。
+# toolchain の行が無いときは、go <版> の行を runtime:go の一部だけの版にする(go の行は使える最も古い版を示すため)。
+# module・tool・replace・exclude・retract・godebug・ignore の行は読まない
+sub _inventory_go_mod {
     my ($show, $add) = @_;
-    my $file = 'backend/gradle/libs.versions.toml';
+    my $file = 'backend/go.mod';
     my $text = $show->($file) // return;
-    my ($section, %versions, @entries) = ('');
+    my ($block, $go, $toolchain) = ('');
     for my $line (split /\r?\n/, $text) {
-        next if $line =~ /\A\s*(?:#|\z)/;
-        if ($line =~ /\A\s*\[([^\]]+)\]/) {
-            $section = $1;
+        $line =~ s{\s*//.*\z}{};
+        if ($block ne '') {
+            if ($line =~ /\A\s*\)/) {
+                $block = '';
+            } elsif ($block eq 'require' && $line =~ /\A\s*(\S+)\s+v?(\S+)\s*\z/) {
+                $add->("go:$1", $2, $file, 0);
+            }
             next;
         }
-        if ($section eq 'versions') {
-            $versions{$1} = $2 if $line =~ /\A\s*([\w.-]+)\s*=\s*"([^"]*)"/;
-        } elsif ($section eq 'libraries' || $section eq 'plugins') {
-            my ($body) = $line =~ /\A\s*[\w.-]+\s*=\s*\{(.*)\}/ or next;
-            push @entries, [ $section, $body ];
+        if ($line =~ /\A(\w+)\s*\(\s*\z/) {
+            $block = $1;
+        } elsif ($line =~ /\Arequire\s+(\S+)\s+v?(\S+)\s*\z/) {
+            $add->("go:$1", $2, $file, 0);
+        } elsif ($line =~ /\Atoolchain\s+go(\d\S*)\s*\z/) {
+            $toolchain = $1;
+        } elsif ($line =~ /\Ago\s+(\d\S*)\s*\z/) {
+            $go = $1;
         }
     }
-    for my $e (@entries) {
-        my ($section, $body) = @$e;
-        my ($name) = $section eq 'libraries' ? $body =~ /\bmodule\s*=\s*"([^"]+)"/ : $body =~ /\bid\s*=\s*"([^"]+)"/;
-        next unless defined $name;
-        my $version;
-        if ($body =~ /\bversion\.ref\s*=\s*"([^"]+)"/) {
-            $version = $versions{$1};
-        } elsif ($body =~ /\bversion\s*=\s*"([^"]+)"/) {
-            $version = $1;
-        }
-        next unless defined $version && length $version;
-        $add->(($section eq 'libraries' ? 'maven:' : 'gradle-plugin:') . $name, $version, $file, 0);
+    if (defined $toolchain) {
+        $add->('runtime:go', $toolchain, $file, 0);
+    } elsif (defined $go) {
+        $add->('runtime:go', $go, $file, 1);
     }
-}
-
-# backend/gradle/wrapper/gradle-wrapper.properties の distributionUrl の gradle-<版>-
-sub _inventory_gradle_wrapper {
-    my ($show, $add) = @_;
-    my $file = 'backend/gradle/wrapper/gradle-wrapper.properties';
-    my $text = $show->($file) // return;
-    my ($version) = $text =~ /^distributionUrl=[^\n]*?gradle-(\d[^\/\s]*?)-(?:bin|all)\.zip/m or return;
-    $add->('tool:gradle', $version, $file, 0);
-}
-
-# backend/build.gradle の JavaLanguageVersion.of(<版>)。主の版の番号だけなので、一部だけの版になる
-sub _inventory_build_gradle {
-    my ($show, $add) = @_;
-    my $file = 'backend/build.gradle';
-    my $text = $show->($file) // return;
-    my ($version) = $text =~ /JavaLanguageVersion\.of\(\s*(\d+)\s*\)/ or return;
-    $add->('runtime:java', $version, $file, 1);
 }
 
 # イメージのリポジトリとタグを読み、image:<リポジトリ> の鍵に足す。
@@ -243,7 +225,7 @@ sub _inventory_ci {
 }
 
 # gh api repos/{owner}/{repo}/dependency-graph/sbom を、決めた秒数で打ち切って1回呼ぶ。
-# externalRefs の purl が pkg:maven/ で始まる部品だけを maven:<group>:<artifact> の鍵に足す。
+# externalRefs の purl が pkg:golang/ で始まる部品だけを go:<モジュール> の鍵に足す。版の先頭の v を落とす。
 # 呼べたかどうか(sbom_ok)を返す
 sub _inventory_sbom {
     my ($repo_root, $add) = @_;
@@ -259,9 +241,10 @@ sub _inventory_sbom {
             next unless ref $ref eq 'HASH' && ($ref->{referenceType} // '') eq 'purl';
             my $purl = $ref->{referenceLocator};
             next unless defined $purl && !ref $purl;
-            my ($group, $artifact, $version) = $purl =~ m{\Apkg:maven/([^/?#\@]+)/([^/?#\@]+)(?:\@([^?#]+))?} or next;
-            s/%([0-9A-Fa-f]{2})/chr hex $1/ge for grep { defined } $group, $artifact, $version;
-            $add->("maven:$group:$artifact", $version, $INVENTORY_SBOM_FILE, 0);
+            my ($module, $version) = $purl =~ m{\Apkg:golang/([^?#\@]+)(?:\@([^?#]+))?} or next;
+            s/%([0-9A-Fa-f]{2})/chr hex $1/ge for grep { defined } $module, $version;
+            $version =~ s/\Av// if defined $version;
+            $add->("go:$module", $version, $INVENTORY_SBOM_FILE, 0);
         }
     }
     return 1;

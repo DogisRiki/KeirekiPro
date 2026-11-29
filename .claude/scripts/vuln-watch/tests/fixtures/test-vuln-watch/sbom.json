@@ -3,10 +3,10 @@
     "spdxVersion": "SPDX-2.3",
     "packages": [
       {
-        "name": "org.yaml:snakeyaml",
-        "versionInfo": "2.4",
+        "name": "github.com/example/yaml",
+        "versionInfo": "v2.4.0",
         "externalRefs": [
-          {"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:maven/org.yaml/snakeyaml@2.4"}
+          {"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": "pkg:golang/github.com/example/yaml@v2.4.0"}
         ]
       }
     ]

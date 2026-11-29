@@ -139,7 +139,7 @@ newcase() {
 case_compare() {
     check "17.11 と 17.9、2.21.7 と 2.21.10、v0.65.0、9.1.5.Final が正しく比べられる" \
         "$(rr 'join " ", C("17.11", "17.9"), C("2.21.7", "2.21.10"), C("v0.65.0", "0.65.0"), C("v0.65.0", "0.64.9"),
-            C("9.1.5.Final", "9.1.5"), C("9.1.5.Final", "9.1.10"), C("33.3.1-jre", "33.3.1"), C("2.21", "2.21.0"), C("1.10.0", "1.9.9")')" \
+            C("9.1.5.Final", "9.1.5"), C("9.1.5.Final", "9.1.10"), C("2.1.0-alpine", "2.1.0"), C("2.21", "2.21.0"), C("1.10.0", "1.9.9")')" \
         "1 -1 0 1 0 -1 0 0 1"
     check "17.11 と 17.9、2.21.7 と 2.21.10、v0.65.0、9.1.5.Final が正しく比べられる(範囲の判定で使う場合)" \
         "$(rr 'join " ", IN("ghsa", q({"vulnerable_version_range":">= 17.10, < 17.12"}), "17.11", 0),
@@ -149,7 +149,7 @@ case_compare() {
             IN("ghsa", q({"vulnerable_version_range":"< 0.65.1"}), "v0.65.0", 0),
             IN("ghsa", q({"vulnerable_version_range":"< 9.1.5"}), "9.1.5.Final", 0)')" \
         "true true false true true false"
-    # Tomcat の勧告の 11.0.0-M1 と 9.0.0.M1、Spring の CVE の記録の 5.3.x のように、英字で始まる部分が末尾にある版
+    # Tomcat の勧告の 11.0.0-M1 と 9.0.0.M1、CVE の記録の 5.3.x のように、英字で始まる部分が末尾にある版
     check "末尾の英字で始まる部分(-M1 .M1 .x)を除いて比べる" \
         "$(rr 'join " ", C("11.0.0-M1", "11.0.0"), C("9.0.0.M1", "9.0.0"), C("5.3.x", "5.3"), C("10.1.0-M1", "10.1.34"),
             IN("ghsa", q({"vulnerable_version_range":">= 11.0.0-M1, < 11.0.3"}), "11.0.2", 0),
@@ -158,7 +158,7 @@ case_compare() {
 }
 
 case_forms() {
-    local cna='{"versions":[{"version":"9.0.0","lessThan":"9.0.30","status":"affected","versionType":"semver"},{"version":"10.1.0","lessThanOrEqual":"10.1.15","status":"affected","versionType":"maven"}]}'
+    local cna='{"versions":[{"version":"9.0.0","lessThan":"9.0.30","status":"affected","versionType":"semver"},{"version":"10.1.0","lessThanOrEqual":"10.1.15","status":"affected","versionType":"custom"}]}'
     check "CVE の記録の lessThan と lessThanOrEqual と status: unaffected、version の式、GitHub の勧告の式、NVD の versionEndExcluding が読まれる(CVE の記録の lessThan と lessThanOrEqual)" \
         "$(rr 'my $r = $ARGV[2]; join " ", map { IN("cve", $r, $_, 0) } qw(9.0.29 9.0.30 8.5.99 10.1.0 10.1.15 10.1.16)' "$cna")" \
         "true false false true true false"
@@ -236,8 +236,8 @@ case_partial() {
             IN("ghsa", q({"vulnerable_version_range":"<= 21.0.0"}), "21", 1),
             IN("ghsa", q({"vulnerable_version_range":">= 22.0.0"}), "21", 1),
             IN("ghsa", q({"vulnerable_version_range":"< 21.0.5"}), "21", 0),
-            IN("nvd", q({"criteria":"cpe:2.3:o:oracle:java_se:*:*:*:*:*:*:*:*","versionStartIncluding":"17.0","versionEndIncluding":"21.0.8"}), "21", 1),
-            IN("nvd", q({"criteria":"cpe:2.3:o:oracle:java_se:21.0.3:*:*:*:*:*:*:*"}), "21", 1)')" \
+            IN("nvd", q({"criteria":"cpe:2.3:a:golang:go:*:*:*:*:*:*:*:*","versionStartIncluding":"1.26.0","versionEndIncluding":"1.27.8"}), "1.27", 1),
+            IN("nvd", q({"criteria":"cpe:2.3:a:golang:go:1.27.3:*:*:*:*:*:*:*"}), "1.27", 1)')" \
         "true false null:partial_version false true null:partial_version null:partial_version"
     local cna='{"versions":[{"version":"16.0","lessThan":"16.4","status":"affected","versionType":"custom"},{"version":"17.0","lessThan":"17.2","status":"affected","versionType":"custom"}]}'
     check "一部だけの版 21 が、範囲 >= 21.0.0, < 21.0.5 で partial_version に、範囲 < 17.0.0 で偽になる(CVE の記録の範囲)" \
@@ -252,16 +252,16 @@ case_partial() {
 
 case_lookup() {
     newcase
-    put_cve CVE-2024-38816 200 "$FIX/test-ranges/cve-CVE-2024-38816.json" 200 "$FIX/test-ranges/ghsa-CVE-2024-38816.json"
+    put_cve CVE-2026-3816 200 "$FIX/test-ranges/cve-CVE-2026-3816.json" 200 "$FIX/test-ranges/ghsa-CVE-2026-3816.json"
     put_cve CVE-2025-29927 200 "$FIX/test-ranges/cve-CVE-2025-29927.json" 200 "$FIX/test-ranges/ghsa-CVE-2025-29927.json"
     put_cve CVE-2024-6387 200 "$FIX/test-ranges/cve-CVE-2024-6387.json" 200 "$CASE/empty.json"
-    run_lookup "CVE-2024-38816 CVE-2025-29927 CVE-2024-6387 CVE-2024-38816" '{}'
+    run_lookup "CVE-2026-3816 CVE-2025-29927 CVE-2024-6387 CVE-2026-3816" '{}'
     local name="CVE の記録の CNA と CISA-ADP の製品の範囲と、GitHub の勧告の範囲と、vendor-advisory の URL が読まれる"
     check "$name(CNA と CISA-ADP の製品)" \
-        "$(out 'join ";", map { join "|", map { defined $_ ? $_ : "-" } @$_{qw(from vendor product packageName defaultStatus)} } @{ $d->{lookup}{"CVE-2024-38816"}{products} }')" \
-        "cna|Spring|Spring|Spring Framework|affected;adp|spring_by_vmware_tanzu|spring_framework|-|unknown;adp|spring_by_vmware_tanzu|spring_framework|-|unknown;adp|spring_by_vmware_tanzu|spring_framework|-|unknown"
+        "$(out 'join ";", map { join "|", map { defined $_ ? $_ : "-" } @$_{qw(from vendor product packageName defaultStatus)} } @{ $d->{lookup}{"CVE-2026-3816"}{products} }')" \
+        "cna|Example|Example|Example Web Framework|affected;adp|example_project|example_web_framework|-|unknown;adp|example_project|example_web_framework|-|unknown;adp|example_project|example_web_framework|-|unknown"
     check "$name(製品の範囲の欄)" \
-        "$(out 'my $p = $d->{lookup}{"CVE-2024-38816"}{products}; join ";", scalar(@{ $p->[0]{versions} }), join("|", @{ $p->[0]{versions}[0] }{qw(version lessThan status versionType)}), join("|", @{ $p->[3]{versions}[0] }{qw(version lessThan status versionType)})')" \
+        "$(out 'my $p = $d->{lookup}{"CVE-2026-3816"}{products}; join ";", scalar(@{ $p->[0]{versions} }), join("|", @{ $p->[0]{versions}[0] }{qw(version lessThan status versionType)}), join("|", @{ $p->[3]{versions}[0] }{qw(version lessThan status versionType)})')" \
         "3;5.3.x|5.3.40|affected|enterprise Support Only;6.1.0|6.1.13|affected|custom"
     check "$name(CISA-ADP でない書き足しの製品は読まない。collectionURL を持つ)" \
         "$(out 'join ";", map { join "|", map { defined $_ ? $_ : "-" } @$_{qw(from product packageName collectionURL)} } @{ $d->{lookup}{"CVE-2024-6387"}{products} }')" \
@@ -270,17 +270,17 @@ case_lookup() {
         "$(out 'join ";", map { $_->{version} } @{ $d->{lookup}{"CVE-2025-29927"}{products}[0]{versions} }')" \
         ">= 11.1.4, < 12.3.5;>= 14.0.0, < 14.2.25;>= 15.0.0, < 15.2.3;>= 13.0.0, < 13.5.9"
     check "$name(GitHub の勧告)" \
-        "$(out 'join ";", map { my $x = $_; join "|", $x->{ghsa_id}, (defined $x->{repository_advisory_url} ? $x->{repository_advisory_url} : "null"), map { join ",", map { defined $_ ? $_ : "null" } @$_{qw(ecosystem name vulnerable_version_range first_patched_version)} } @{ $x->{vulnerabilities} } } map { @{ $d->{lookup}{$_}{advisories} } } "CVE-2025-29927", "CVE-2024-38816", "CVE-2024-6387"')" \
-        "GHSA-f82v-jwr5-mffw|https://api.github.com/repos/vercel/next.js/security-advisories/GHSA-f82v-jwr5-mffw|npm,next,>= 13.0.0, < 13.5.9,13.5.9|npm,next,>= 14.0.0, < 14.2.25,14.2.25;GHSA-cx7f-g6mp-7hqm|null|maven,org.springframework:spring-webmvc,>= 6.1.0, < 6.1.13,6.1.13|maven,org.springframework:spring-webmvc,>= 6.0.0, <= 6.0.23,null"
+        "$(out 'join ";", map { my $x = $_; join "|", $x->{ghsa_id}, (defined $x->{repository_advisory_url} ? $x->{repository_advisory_url} : "null"), map { join ",", map { defined $_ ? $_ : "null" } @$_{qw(ecosystem name vulnerable_version_range first_patched_version)} } @{ $x->{vulnerabilities} } } map { @{ $d->{lookup}{$_}{advisories} } } "CVE-2025-29927", "CVE-2026-3816", "CVE-2024-6387"')" \
+        "GHSA-f82v-jwr5-mffw|https://api.github.com/repos/vercel/next.js/security-advisories/GHSA-f82v-jwr5-mffw|npm,next,>= 13.0.0, < 13.5.9,13.5.9|npm,next,>= 14.0.0, < 14.2.25,14.2.25;GHSA-xxxx-xxxx-xx16|null|go,github.com/example/web,>= 6.1.0, < 6.1.13,6.1.13|go,github.com/example/web,>= 6.0.0, <= 6.0.23,null"
     check "$name(vendor-advisory の URL を3件まで持つ)" \
-        "$(out 'join ";", scalar(@{ $d->{lookup}{"CVE-2024-38816"}{vendor_advisories} }), @{ $d->{lookup}{"CVE-2024-6387"}{vendor_advisories} }')" \
+        "$(out 'join ";", scalar(@{ $d->{lookup}{"CVE-2026-3816"}{vendor_advisories} }), @{ $d->{lookup}{"CVE-2024-6387"}{vendor_advisories} }')" \
         "0;https://access.redhat.com/errata/RHSA-2024:4312;https://access.redhat.com/errata/RHSA-2024:4340;https://access.redhat.com/errata/RHSA-2024:4389"
     check "$name(英語の説明を600文字まで持つ)" \
-        "$(out 'join ";", length $d->{lookup}{"CVE-2024-38816"}{descriptions}{en}, substr($d->{lookup}{"CVE-2024-38816"}{descriptions}{en}, 0, 20), length $d->{lookup}{"CVE-2024-6387"}{descriptions}{en}')" \
+        "$(out 'join ";", length $d->{lookup}{"CVE-2026-3816"}{descriptions}{en}, substr($d->{lookup}{"CVE-2026-3816"}{descriptions}{en}, 0, 20), length $d->{lookup}{"CVE-2024-6387"}{descriptions}{en}')" \
         "600;Applications serving;285"
     check "$name(同じ番号は1回だけ引き、すべての番号の looked_up が真になる)" \
         "$(out 'join ";", join(",", sort keys %{ $d->{lookup} }), join(",", map { $d->{lookup}{$_}{looked_up} ? "true" : "false" } sort keys %{ $d->{lookup} }), $d->{advisories_ok} ? "true" : "false"');$(requested "$CVE_URL");$(requested "$GHSA_URL")" \
-        "CVE-2024-38816,CVE-2024-6387,CVE-2025-29927;true,true,true;true;3;3"
+        "CVE-2024-6387,CVE-2025-29927,CVE-2026-3816;true,true,true;true;3;3"
 }
 
 case_token() {
@@ -354,12 +354,12 @@ case_failures() {
     newcase
     printf '{"message":"Server Error"}' >"$CASE/error.json"
     put_cve CVE-2025-29927 200 "$FIX/test-ranges/cve-CVE-2025-29927.json" 200 "$FIX/test-ranges/ghsa-CVE-2025-29927.json"
-    put_cve CVE-2024-38816 200 "$FIX/test-ranges/cve-CVE-2024-38816.json" 500 "$CASE/error.json"
+    put_cve CVE-2026-3816 200 "$FIX/test-ranges/cve-CVE-2026-3816.json" 500 "$CASE/error.json"
     put_cve CVE-2024-6387 200 "$FIX/test-ranges/cve-CVE-2024-6387.json" 200 "$CASE/error.json"
     put_cve CVE-2024-21733 200 "$FIX/test-ranges/cve-CVE-2025-29927.json" 000 "$CASE/empty.json"
-    run_lookup "CVE-2025-29927 CVE-2024-38816 CVE-2024-6387 CVE-2024-21733" '{}'
+    run_lookup "CVE-2025-29927 CVE-2026-3816 CVE-2024-6387 CVE-2024-21733" '{}'
     check "$name(勧告が状態 500 と、配列でない本文と、つながらなかった番号)" \
-        "$(out 'join ",", (map { $d->{lookup}{$_}{looked_up} ? "true" : "false" } qw(CVE-2025-29927 CVE-2024-38816 CVE-2024-6387 CVE-2024-21733)), $d->{advisories_ok} ? "true" : "false", scalar @{ $d->{lookup}{"CVE-2024-38816"}{products} }')" \
+        "$(out 'join ",", (map { $d->{lookup}{$_}{looked_up} ? "true" : "false" } qw(CVE-2025-29927 CVE-2026-3816 CVE-2024-6387 CVE-2024-21733)), $d->{advisories_ok} ? "true" : "false", scalar @{ $d->{lookup}{"CVE-2026-3816"}{products} }')" \
         "true,false,false,false,false,4"
     newcase
     put_cve CVE-2099-0001 404 "$FIX/test-ranges/cve-none.json" 200 "$CASE/empty.json"
@@ -415,14 +415,14 @@ ms() {
 }
 
 case_aliases() {
-    check "aliases.json が JSON として読め、部品「aliases.json」の表の12行の部品の鍵を持つ" \
+    check "aliases.json が JSON として読め、決めた部品の鍵を持つ" \
         "$(pj 'join " ", $d->{version}, sort keys %{ $d->{aliases} }' <"$ALIASES")" \
-        "1 aws:elasticache aws:rds ci:node ci:trivy image:debian image:docker image:eclipse-temurin image:ghcr.io/terraform-linters/tflint image:hashicorp/terraform image:localstack/localstack image:node image:postgres image:valkey/valkey maven:org.apache.tomcat.embed:tomcat-embed-core runtime:java tool:gradle"
-    check "aliases.json が JSON として読め、部品「aliases.json」の表の12行の部品の鍵を持つ(名前は小文字で空白を持たない <vendor>:<product> の形)" \
+        "1 aws:elasticache aws:rds ci:node ci:trivy go:golang.org/x/net image:debian image:docker image:ghcr.io/terraform-linters/tflint image:golang image:hashicorp/terraform image:localstack/localstack image:node image:postgres image:valkey/valkey runtime:go"
+    check "aliases.json が JSON として読め、決めた部品の鍵を持つ(名前は小文字で空白を持たない <vendor>:<product> の形)" \
         "$(pj 'my @bad = grep { my $l = $d->{aliases}{$_}; ref $l ne "ARRAY" || !@$l || grep { !/\A[^:\sA-Z]+:[^:\sA-Z]+\z/ } @$l } sort keys %{ $d->{aliases} }; join " ", @bad' <"$ALIASES")" \
         ""
-    check "aliases.json が JSON として読め、部品「aliases.json」の表の12行の部品の鍵を持つ(同じ行の部品の鍵は同じ名前を持つ)" \
-        "$(pj 'my $a = $d->{aliases}; join " ", map { join(",", @{ $a->{$_->[0]} }) eq join(",", @{ $a->{$_->[1]} }) ? 1 : 0 } (["image:eclipse-temurin", "runtime:java"], ["image:postgres", "aws:rds"], ["image:valkey/valkey", "aws:elasticache"], ["image:node", "ci:node"])' <"$ALIASES")" \
+    check "aliases.json が JSON として読め、決めた部品の鍵を持つ(同じものを指す部品の鍵は同じ名前を持つ)" \
+        "$(pj 'my $a = $d->{aliases}; join " ", map { join(",", @{ $a->{$_->[0]} }) eq join(",", @{ $a->{$_->[1]} }) ? 1 : 0 } (["image:golang", "runtime:go"], ["image:postgres", "aws:rds"], ["image:valkey/valkey", "aws:elasticache"], ["image:node", "ci:node"])' <"$ALIASES")" \
         "1 1 1 1"
 }
 
@@ -443,17 +443,17 @@ case_match() {
 EOF
     cat >"$CASE/inventory.json" <<'EOF'
 {"components": {
-  "image:eclipse-temurin": {"versions": ["21"], "files": ["docker/backend/Dockerfile"], "partial": true},
-  "runtime:java": {"versions": ["21"], "files": ["backend/build.gradle"], "partial": true},
+  "image:golang": {"versions": ["1"], "files": ["docker/backend/Dockerfile"], "partial": true},
+  "runtime:go": {"versions": ["1.27.4"], "files": ["backend/go.mod"], "partial": false},
   "image:node": {"versions": ["20.11.0"], "files": ["docker/frontend/Dockerfile", "compose.yaml"], "partial": false},
   "ci:node": {"versions": ["21"], "files": [".github/workflows/ci.yaml"], "partial": true},
   "npm:next": {"versions": ["15.5.2"], "files": ["frontend/pnpm-lock.yaml"], "partial": false}
 }}
 EOF
-    printf '%s' '{"CVE-2026-1001": [["Oracle", "Java SE"]]}' >"$CASE/kev.json"
+    printf '%s' '{"CVE-2026-1001": [["Golang", "Go"]]}' >"$CASE/kev.json"
     run_match "$CASE/lookup.json" "$CASE/inventory.json" "$CASE/kev.json"
-    local name="KEV の Oracle の Java SE が image:eclipse-temurin と runtime:java に合い、CNA の NodeJS の Node が image:node と ci:node に合う"
-    check "$name(KEV の名前)" "$(ms CVE-2026-1001)" "image:eclipse-temurin|null|-|no_range runtime:java|null|-|no_range"
+    local name="KEV の Golang の Go が image:golang と runtime:go に合い、CNA の NodeJS の Node が image:node と ci:node に合う"
+    check "$name(KEV の名前)" "$(ms CVE-2026-1001)" "image:golang|null|-|no_range runtime:go|null|-|no_range"
     check "$name(CNA の名前と、その製品の範囲)" "$(ms CVE-2024-27983)" "ci:node|false|cna|- image:node|true|cna|-"
     check "$name(名前が表に無い製品は、CNA の製品が1つだけでも、どの部品にも合わない)" "$(ms CVE-2026-1002)" ""
     check "$name(表で引いた部品の鍵が部品の一覧に無ければ、合わない)" "$(ms CVE-2026-1004)" ""
@@ -466,12 +466,12 @@ case_sources() {
     newcase
     cat >"$CASE/lookup.json" <<'EOF'
 {
-  "CVE-2025-24813": {"looked_up": true,
-    "advisories": [{"ghsa_id": "GHSA-83qj-6fr2-vhqg", "repository_advisory_url": null, "vulnerabilities": [
-      {"ecosystem": "maven", "name": "org.apache.tomcat.embed:tomcat-embed-core", "vulnerable_version_range": "< 11.0.3", "first_patched_version": "11.0.3"}]}],
+  "CVE-2026-2008": {"looked_up": true,
+    "advisories": [{"ghsa_id": "GHSA-xxxx-xxxx-xxx8", "repository_advisory_url": null, "vulnerabilities": [
+      {"ecosystem": "go", "name": "golang.org/x/net", "vulnerable_version_range": "< 0.15.0", "first_patched_version": "0.15.0"}]}],
     "products": [
-      {"from": "cna", "vendor": "Apache Software Foundation", "product": "Apache Tomcat", "versions": [{"version": "11.0.0-M1", "lessThan": "11.0.6", "status": "affected", "versionType": "semver"}]},
-      {"from": "cna", "vendor": "Apache Software Foundation", "product": "Apache Tomcat Connectors", "versions": [{"version": "1.0", "lessThan": "1.2.50", "status": "affected"}]}]},
+      {"from": "cna", "vendor": "Golang", "product": "Networking", "versions": [{"version": "0.10.0", "lessThan": "0.17.0", "status": "affected", "versionType": "semver"}]},
+      {"from": "cna", "vendor": "Golang", "product": "Networking Tools", "versions": [{"version": "0", "lessThan": "0.20.0", "status": "affected"}]}]},
   "CVE-2025-29927": {"looked_up": true,
     "advisories": [{"ghsa_id": "GHSA-f82v-jwr5-mffw", "repository_advisory_url": "https://github.com/vercel/next.js/security/advisories/GHSA-f82v-jwr5-mffw", "vulnerabilities": [
       {"ecosystem": "npm", "name": "next", "vulnerable_version_range": ">= 15.0.0, < 15.2.3", "first_patched_version": "15.2.3"}]}],
@@ -481,10 +481,10 @@ case_sources() {
       {"ecosystem": "npm", "name": "next", "vulnerable_version_range": "< 16.0.0", "first_patched_version": "16.0.0"}]}],
     "products": []},
   "CVE-2026-2006": {"looked_up": true,
-    "advisories": [{"ghsa_id": "GHSA-xxxx-xxxx-xxx6", "repository_advisory_url": "https://github.com/apache/tomcat/security/advisories/GHSA-xxxx-xxxx-xxx6", "vulnerabilities": [
-      {"ecosystem": "maven", "name": "org.apache.tomcat.embed:tomcat-embed-core", "vulnerable_version_range": "< 11.0.3", "first_patched_version": "11.0.3"}]}],
+    "advisories": [{"ghsa_id": "GHSA-xxxx-xxxx-xxx6", "repository_advisory_url": "https://github.com/golang/net/security/advisories/GHSA-xxxx-xxxx-xxx6", "vulnerabilities": [
+      {"ecosystem": "go", "name": "golang.org/x/net", "vulnerable_version_range": "< 0.15.0", "first_patched_version": "0.15.0"}]}],
     "products": [
-      {"from": "cna", "vendor": "Apache Software Foundation", "product": "Apache Tomcat", "versions": [{"version": "11.0.0-M1", "lessThan": "11.0.6", "status": "affected", "versionType": "semver"}]}]},
+      {"from": "cna", "vendor": "Golang", "product": "Networking", "versions": [{"version": "0.10.0", "lessThan": "0.17.0", "status": "affected", "versionType": "semver"}]}]},
   "CVE-2026-2003": {"looked_up": true,
     "advisories": [{"ghsa_id": "GHSA-xxxx-xxxx-xxx3", "repository_advisory_url": null, "vulnerabilities": [
       {"ecosystem": "npm", "name": "next", "vulnerable_version_range": "< 15.0.0", "first_patched_version": "15.0.0"}]}],
@@ -502,24 +502,32 @@ case_sources() {
   "CVE-2026-2002": {"looked_up": true, "advisories": [],
     "products": [
       {"from": "cna", "vendor": "example", "product": "left pad", "collectionURL": "https://www.npmjs.com", "packageName": "left-pad", "versions": [{"version": "0", "lessThan": "1.3.0", "status": "affected"}]},
-      {"from": "adp", "vendor": "example", "product": "right pad", "collectionURL": "https://repo.maven.apache.org/maven2", "packageName": "org.example:right-pad", "versions": [{"version": "2.0", "lessThan": "2.1", "status": "affected"}]}]}
+      {"from": "adp", "vendor": "example", "product": "right pad", "collectionURL": "https://pkg.go.dev", "packageName": "github.com/example/right-pad/pad", "versions": [{"version": "2.0.0", "lessThan": "2.1.0", "status": "affected"}]},
+      {"from": "cna", "vendor": "Go standard library", "product": "net/http", "collectionURL": "https://pkg.go.dev", "packageName": "net/http", "versions": [{"version": "0", "lessThan": "1.27.5", "status": "affected", "versionType": "semver"}]}]},
+  "CVE-2026-2007": {"looked_up": true, "advisories": [],
+    "products": [
+      {"from": "cna", "vendor": "github.com/example/right-padding", "product": "github.com/example/right-padding", "collectionURL": "https://pkg.go.dev", "packageName": "github.com/example/right-padding", "versions": [{"version": "0", "lessThan": "9.0.0", "status": "affected"}]},
+      {"from": "cna", "vendor": "github.com/example/multi/v2", "product": "github.com/example/multi/v2/sub", "collectionURL": "https://pkg.go.dev", "packageName": "github.com/example/multi/v2/sub", "versions": [{"version": "2.0.0", "lessThan": "2.4.0", "status": "affected", "versionType": "semver"}]}]}
 }
 EOF
     cat >"$CASE/inventory.json" <<'EOF'
 {"components": {
-  "maven:org.apache.tomcat.embed:tomcat-embed-core": {"versions": ["11.0.5"], "files": ["dependency-graph/sbom"], "partial": false},
+  "go:golang.org/x/net": {"versions": ["0.16.0"], "files": ["backend/go.mod"], "partial": false},
   "npm:next": {"versions": ["15.5.2"], "files": ["frontend/pnpm-lock.yaml"], "partial": false},
   "npm:left-pad": {"versions": ["1.1.0"], "files": ["frontend/pnpm-lock.yaml"], "partial": false},
   "npm:react": {"versions": ["19.0.0", "18.2.0"], "files": ["frontend/pnpm-lock.yaml"], "partial": false},
-  "maven:org.example:right-pad": {"versions": ["2.1.0"], "files": ["backend/gradle/libs.versions.toml"], "partial": false}
+  "go:github.com/example/right-pad": {"versions": ["2.1.0"], "files": ["backend/go.mod"], "partial": false},
+  "go:github.com/example/multi": {"versions": ["1.0.0"], "files": ["backend/go.mod"], "partial": false},
+  "go:github.com/example/multi/v2": {"versions": ["2.3.0"], "files": ["backend/go.mod"], "partial": false},
+  "runtime:go": {"versions": ["1.27.4"], "files": ["backend/go.mod"], "partial": false}
 }}
 EOF
     printf '{}' >"$CASE/kev.json"
     run_match "$CASE/lookup.json" "$CASE/inventory.json" "$CASE/kev.json"
-    check "Tomcat のように、名前が合った出どころと範囲を読む出どころが違うとき、aliases.json の対応で CVE の記録の製品の範囲が使われる" \
-        "$(ms CVE-2025-24813)" "maven:org.apache.tomcat.embed:tomcat-embed-core|true|cna|-"
-    check "Tomcat のように、名前が合った出どころと範囲を読む出どころが違うとき、aliases.json の対応で CVE の記録の製品の範囲が使われる(名前が合った勧告が範囲を持てば、勧告の範囲が先に使われる)" \
-        "$(ms CVE-2026-2006)" "maven:org.apache.tomcat.embed:tomcat-embed-core|false|github|-"
+    check "golang.org/x/net のように、名前が合った出どころと範囲を読む出どころが違うとき、aliases.json の対応で CVE の記録の製品の範囲が使われる" \
+        "$(ms CVE-2026-2008)" "go:golang.org/x/net|true|cna|-"
+    check "golang.org/x/net のように、名前が合った出どころと範囲を読む出どころが違うとき、aliases.json の対応で CVE の記録の製品の範囲が使われる(名前が合った勧告が範囲を持てば、勧告の範囲が先に使われる)" \
+        "$(ms CVE-2026-2006)" "go:golang.org/x/net|false|github|-"
     check "repository_advisory_url が空の GitHub の勧告の範囲が使われない" \
         "$(ms CVE-2026-2001)" "npm:next|null|-|no_range"
     check "repository_advisory_url が空の GitHub の勧告の範囲が使われない(空でない勧告の範囲は、CVE の記録の製品の範囲より先に使われる)" \
@@ -530,8 +538,10 @@ EOF
         "$(ms CVE-2026-2004)" "npm:next|true|cna|-"
     check "1つの出どころに範囲が2つ以上あるときと、部品の版が2つ以上あるときは、1つでも入れば範囲に入る" \
         "$(ms CVE-2026-2005)" "npm:next|true|github|- npm:react|true|github|-"
-    check "CVE の記録の collectionURL が npm か Maven の登録所の製品は、packageName で部品の鍵に合う" \
-        "$(ms CVE-2026-2002)" "maven:org.example:right-pad|false|adp|- npm:left-pad|true|cna|-"
+    check "CVE の記録の collectionURL が npm の登録所か pkg.go.dev の製品は、packageName で部品の鍵に合う。pkg.go.dev の標準ライブラリのパッケージは runtime:go に合う" \
+        "$(ms CVE-2026-2002)" "go:github.com/example/right-pad|false|adp|- npm:left-pad|true|cna|- runtime:go|true|cna|-"
+    check "CVE の記録の collectionURL が npm の登録所か pkg.go.dev の製品は、packageName で部品の鍵に合う(パッケージのパスの先頭がモジュールのパスと / の境で合う go: の鍵のうち、いちばん長い鍵に合う)" \
+        "$(ms CVE-2026-2007)" "go:github.com/example/multi/v2|true|cna|-"
 }
 
 case_undecided() {
@@ -665,12 +675,12 @@ EOF
     check "$name2(looked_up が偽の番号の、範囲に入る部品と鍵 *)" "$(mf CVE-2026-5003)" "*|null||null npm:next|true|15.5.2|16.0.0"
 }
 
-# 範囲を持たない Tomcat の製品と、範囲を持つ Tomcat の製品と、名前の合わない製品の CVE の記録の見本を置く
+# 範囲を持たない golang.org/x/net の製品と、範囲を持つ golang.org/x/net の製品と、名前の合わない製品の CVE の記録の見本を置く
 put_nvd_records() {
-    printf '%s' '{"containers": {"cna": {"affected": [{"vendor": "Apache Software Foundation", "product": "Apache Tomcat", "versions": []}]}}}' >"$CASE/norange.json"
-    printf '%s' '{"containers": {"cna": {"affected": [{"vendor": "Apache Software Foundation", "product": "Apache Tomcat", "versions": [{"version": "10.1.0", "lessThan": "10.1.20", "status": "affected"}]}]}}}' >"$CASE/range.json"
+    printf '%s' '{"containers": {"cna": {"affected": [{"vendor": "Golang", "product": "Networking", "versions": []}]}}}' >"$CASE/norange.json"
+    printf '%s' '{"containers": {"cna": {"affected": [{"vendor": "Golang", "product": "Networking", "versions": [{"version": "0.14.0", "lessThan": "0.15.0", "status": "affected"}]}]}}}' >"$CASE/range.json"
     printf '%s' '{"containers": {"cna": {"affected": [{"vendor": "Example", "product": "Other", "versions": [{"version": "1.0", "lessThan": "2.0", "status": "affected"}]}]}}}' >"$CASE/other.json"
-    printf '%s' '{"components": {"maven:org.apache.tomcat.embed:tomcat-embed-core": {"versions": ["10.1.30"], "files": ["backend/build.gradle"], "partial": false}, "image:debian": {"versions": ["12"], "files": ["docker/backend/Dockerfile"], "partial": true}}}' >"$CASE/inventory.json"
+    printf '%s' '{"components": {"go:golang.org/x/net": {"versions": ["0.16.0"], "files": ["backend/go.mod"], "partial": false}, "image:debian": {"versions": ["12"], "files": ["docker/backend/Dockerfile"], "partial": true}}}' >"$CASE/inventory.json"
     printf '{}' >"$CASE/kev.json"
 }
 
@@ -682,14 +692,14 @@ save_lookup() {
 case_nvd() {
     newcase
     put_nvd_records
-    # 6001 から 6006 は、範囲を当てられない Tomcat の部品がある番号。6007 は範囲を当てられる番号、6008 は名前の合う部品が無い番号。
+    # 6001 から 6006 は、範囲を当てられない golang.org/x/net の部品がある番号。6007 は範囲を当てられる番号、6008 は名前の合う部品が無い番号。
     # 6007 と 6008 を先に引く順にし、NVD の要求の対象から外れることを確かめる
     local n cves=''
     for n in 1 2 3 4 5 6 7 8; do cves="$cves CVE-2026-600$n"; done
     for n in 1 2 3 4 5 6; do put_cve "CVE-2026-600$n" 200 "$CASE/norange.json" 200 "$CASE/empty.json"; done
     put_cve CVE-2026-6007 200 "$CASE/range.json" 200 "$CASE/empty.json"
     put_cve CVE-2026-6008 200 "$CASE/other.json" 200 "$CASE/empty.json"
-    put "${NVD_URL}CVE-2026-6001" 200 "$FIX/test-ranges/nvd-CVE-2025-24813.json"
+    put "${NVD_URL}CVE-2026-6001" 200 "$FIX/test-ranges/nvd-CVE-2026-6001.json"
     export KP_VULN_WATCH_NVD_WAIT=0
     run_lookup "$cves" '{"CVE-2026-6007": 0, "CVE-2026-6008": 1}' 60 "$CASE/inventory.json" "$CASE/kev.json"
     local name="NVD への要求が、範囲の当て方の1から3のどれでも範囲を当てられなかった部品がある番号だけで行われ、5回で止まる"
@@ -702,32 +712,32 @@ case_nvd() {
     local name3="NVD の CPE の範囲が、aliases.json で部品の鍵に引ける CPE にだけ当たる。NVD の CPE だけに名前が出る製品は、どの部品にも合わない"
     check "$name3(NVD を引いた番号の nvd に、vulnerable が真の cpeMatch だけが入る)" \
         "$(out 'join " ", map { $_->{criteria} } @{ $d->{lookup}{"CVE-2026-6001"}{nvd} }');$(out 'scalar @{ $d->{lookup}{"CVE-2026-6002"}{nvd} }')" \
-        "cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:* cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:* cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:* cpe:2.3:a:apache:tomcat:10.1.0:milestone1:*:*:*:*:*:* cpe:2.3:o:debian:debian_linux:11.0:*:*:*:*:*:*:* cpe:2.3:o:netapp:bootstrap_os:-:*:*:*:*:*:*:*;0"
+        "cpe:2.3:a:golang:networking:*:*:*:*:*:*:*:* cpe:2.3:a:golang:networking:*:*:*:*:*:*:*:* cpe:2.3:a:golang:networking:*:*:*:*:*:*:*:* cpe:2.3:a:golang:networking:0.14.0:rc1:*:*:*:*:*:* cpe:2.3:o:debian:debian_linux:11.0:*:*:*:*:*:*:* cpe:2.3:o:netapp:bootstrap_os:-:*:*:*:*:*:*:*;0"
     save_lookup
     run_match "$CASE/lookup.json" "$CASE/inventory.json" "$CASE/kev.json"
-    check "$name3(Tomcat の部品に NVD の apache:tomcat の範囲が当たり、debian:debian_linux の CPE は image:debian に合わない)" \
-        "$(ms CVE-2026-6001)" "maven:org.apache.tomcat.embed:tomcat-embed-core|true|nvd|-"
+    check "$name3(golang.org/x/net の部品に NVD の golang:networking の範囲が当たり、debian:debian_linux の CPE は image:debian に合わない)" \
+        "$(ms CVE-2026-6001)" "go:golang.org/x/net|true|nvd|-"
     check "$name3(NVD を引けなかった番号は、範囲が無いままになる)" \
-        "$(ms CVE-2026-6002)" "maven:org.apache.tomcat.embed:tomcat-embed-core|null|-|no_range"
+        "$(ms CVE-2026-6002)" "go:golang.org/x/net|null|-|no_range"
 
     newcase
     cat >"$CASE/lookup.json" <<'EOF'
 {
   "CVE-2026-6101": {"looked_up": true, "products": [], "advisories": [], "nvd": [
-    {"criteria": "cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*", "versionEndExcluding": "11.0.0"}]},
+    {"criteria": "cpe:2.3:a:golang:networking:*:*:*:*:*:*:*:*", "versionEndExcluding": "1.0.0"}]},
   "CVE-2026-6102": {"looked_up": true, "advisories": [],
-    "products": [{"from": "cna", "vendor": "Apache Software Foundation", "product": "Apache Tomcat", "versions": []}],
+    "products": [{"from": "cna", "vendor": "Golang", "product": "Networking", "versions": []}],
     "nvd": [
       {"criteria": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*", "versionEndExcluding": "99.0"},
-      {"criteria": "cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*", "versionStartIncluding": "9.0.0", "versionEndExcluding": "10.1.0"}]}
+      {"criteria": "cpe:2.3:a:golang:networking:*:*:*:*:*:*:*:*", "versionStartIncluding": "0.10.0", "versionEndExcluding": "0.14.0"}]}
 }
 EOF
-    printf '%s' '{"components": {"maven:org.apache.tomcat.embed:tomcat-embed-core": {"versions": ["10.1.30"], "files": ["backend/build.gradle"], "partial": false}, "image:node": {"versions": ["20.11.0"], "files": ["compose.yaml"], "partial": false}}}' >"$CASE/inventory.json"
+    printf '%s' '{"components": {"go:golang.org/x/net": {"versions": ["0.16.0"], "files": ["backend/go.mod"], "partial": false}, "image:node": {"versions": ["20.11.0"], "files": ["compose.yaml"], "partial": false}}}' >"$CASE/inventory.json"
     printf '%s' '{"CVE-2026-6102": [["Nodejs", "Node"]]}' >"$CASE/kev.json"
     run_match "$CASE/lookup.json" "$CASE/inventory.json" "$CASE/kev.json"
     check "$name3(CPE だけに名前が出る製品は、どの部品にも合わない)" "$(ms CVE-2026-6101)" ""
     check "$name3(部品の鍵に引けない apache:http_server の CPE の範囲は当たらない)" \
-        "$(ms CVE-2026-6102)" "image:node|null|-|no_range maven:org.apache.tomcat.embed:tomcat-embed-core|false|nvd|-"
+        "$(ms CVE-2026-6102)" "go:golang.org/x/net|false|nvd|- image:node|null|-|no_range"
 
     local name4="NVD の versionEndExcluding が直った版になり、versionEndIncluding だけを持つ範囲からは直った版が null になる"
     check "$name4(範囲の1つから決める)" \
@@ -736,13 +746,13 @@ EOF
     newcase
     put_nvd_records
     put_cve CVE-2026-6001 200 "$CASE/norange.json" 200 "$CASE/empty.json"
-    put "${NVD_URL}CVE-2026-6001" 200 "$FIX/test-ranges/nvd-CVE-2025-24813.json"
+    put "${NVD_URL}CVE-2026-6001" 200 "$FIX/test-ranges/nvd-CVE-2026-6001.json"
     export KP_VULN_WATCH_NVD_WAIT=0
     run_lookup CVE-2026-6001 '{}' 60 "$CASE/inventory.json" "$CASE/kev.json"
     save_lookup
     run_match "$CASE/lookup.json" "$CASE/inventory.json" "$CASE/kev.json"
     check "$name4(NVD の範囲に入った部品の fixed)" \
-        "$(mf CVE-2026-6001)" "maven:org.apache.tomcat.embed:tomcat-embed-core|true|10.1.30|10.1.35"
+        "$(mf CVE-2026-6001)" "go:golang.org/x/net|true|0.16.0|0.17.0"
 }
 
 case_nvdwait() {
@@ -831,7 +841,7 @@ EOF
 [
   {"number": 701, "title": "chore: Bump next from 15.5.2 to 15.5.3 in /frontend", "body": "Bumps [next](https://github.com/vercel/next.js) from 15.5.2 to 15.5.3."},
   {"number": 702, "title": "Bump next from 15.4.0 to 15.5.1 in /frontend", "body": "Bumps [next](https://github.com/vercel/next.js) from 15.4.0 to 15.5.1."},
-  {"number": 703, "title": "Bump org.apache.tomcat.embed:tomcat-embed-core in /backend", "body": "Fixes CVE-2026-7002."},
+  {"number": 703, "title": "Bump golang.org/x/net in /backend", "body": "Fixes CVE-2026-7002."},
   {"number": 704, "title": "Bump example in /backend", "body": "Fixes CVE-2026-70010."},
   {"number": 705, "title": "Bump the npm-minor group across 1 directory with 2 updates", "body": "Updates `react` from 19.0.0 to 19.1.0\nUpdates `next` from 15.5.2 to 15.6.0\n"},
   {"number": 706, "title": "Fix GHSA-aaaa-bbbb-cccc", "body": ""},

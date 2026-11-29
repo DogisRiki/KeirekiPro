@@ -618,7 +618,7 @@
   - _要件: 15.3_
   - _対象の部品: 段階6の削除と書き換え_
 
-- [ ] 13.3 設定とスクリプトを Go 版の道具に替える
+- [x] 13.3 設定とスクリプトを Go 版の道具に替える
 
   Claude は、`.claude/scripts/` の `session.sh` と vuln-watch のスクリプト、`docker/`、`compose.yaml`、`start-dev.sh`、`terraform/` の説明の行、`.gitignore` の Java 版の分を、Go 版の道具に替えるか消す。Claude は、`.claude/settings.json` と `.claude/hooks/check-encoding.sh`(`.go` を足し、`.java` を消す)と `.github/` のワークフローとスクリプトと設定の完成版を、置き場に作る。
   - 完了の確かめ方: 検査用の写しで、`.claude/` と `.github/scripts/tests/` のテストと actionlint が成功する
@@ -866,6 +866,7 @@
 - 出荷のイメージのタグ(タスク10.8で決めたこと): `backend-deploy.yaml` は、`backend/` を文脈にして `docker/backend/Dockerfile.prod` を組み立て、イメージのタグを、Go 版に切り替えた出荷と同じ `go-<コミットの SHA>` の形のままにする。ECR のリポジトリは同じタグを書き換えない設定(`terraform/main.tf` の `image_tag_mutability = "IMMUTABLE"`)で、形を変える理由が無いためである。版を決める手順だけが使っていたタスク定義の読み出しは、手順ごと消した。新しいタスク定義を作る手順は、今のタスク定義を自分で読む
 - escape-hatch の Gradle の節(機能全体の検証で直したこと): `check-escape-hatches.sh` の第1節は、差分に関係なく `backend/build.gradle` を読んでいたので、タスク10.3で Gradle を消すと、どの PR でも「品質ゲート配線の改変」を出して落ちた。design.md の「6-1 で Gradle を消すと失敗する必須の検査」の一覧に載っていなかった。第1節と、テストの偽の `build.gradle` と第1節の場合を消した。テストの準備が偽の Gradle のファイルを作っていたので、テストはこの失敗を見つけられなかった
 - Go と SQL のコメントに残る Java 版の記述(タスク13.1の確認役の審査で分かったこと): `backend/db/queries/auth.sql` と `resumes.sql`、そこから生成した `sqlcgen` のコード、`internal/auth` と `internal/resume` の Go のコメント、`internal/resume/templates/resume.html.tmpl` の CSS のコメントに、「本番で動く Java 版も同じ表を読み書きする」のような、もう正しくない記述が残る。どれも文書ではないので、タスク13.1から13.3のどれも受け持たない。Claude は、タスク13.4の PR の本文の、残した行の一覧に、理由と一緒に書く
+- 語の一覧の検査で見つからない形(タスク13.3の確認役の審査で分かったこと): `NOPMD` のように、一覧の語が別の語の中に埋まった形は、語の前に区切りを求める `git grep` の形では見つからない。Claude は、タスク13.4で、語の前の区切りを外した `[[:alnum:]]+(<語の一覧>)` の形でも検索する。タスク13.3で作った置き場のファイルは、`.claude/.state/backend-go-replacement/place-13/` に、`.claude/` と `.github/` と `.gitleaksignore` の59個がある
 
 ## 完了条件(全タスク共通)
 
