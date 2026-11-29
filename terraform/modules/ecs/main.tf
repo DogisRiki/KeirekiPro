@@ -55,16 +55,8 @@ resource "aws_ecs_task_definition" "backend" {
 
       environment = [
         {
-          name  = "SPRING_PROFILES_ACTIVE"
-          value = "prod"
-        },
-        {
           name  = "TZ"
           value = "Asia/Tokyo"
-        },
-        {
-          name  = "JAVA_TOOL_OPTIONS"
-          value = "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
         },
         {
           name  = "KEIREKIPRO_ENV"
@@ -82,7 +74,7 @@ resource "aws_ecs_task_definition" "backend" {
       }
 
       healthCheck = {
-        command     = ["CMD-SHELL", "curl -f http://localhost:8080/actuator/health || exit 1"]
+        command     = ["CMD-SHELL", "curl -f http://localhost:8080/healthz || exit 1"]
         interval    = 30
         timeout     = 5
         startPeriod = 180
