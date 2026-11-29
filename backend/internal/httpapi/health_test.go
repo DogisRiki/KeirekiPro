@@ -22,7 +22,7 @@ func (f *fakeDB) Exec(_ context.Context, sql string, _ ...any) (pgconn.CommandTa
 
 // 生きているかの確認が、データベースに SELECT 1 を送り、通れば UP、通らなければ DOWN を返すことを確かめる。
 func TestHealth_UpAndDown(t *testing.T) {
-	for _, path := range []string{"/actuator/health", "/healthz"} {
+	for _, path := range []string{"/healthz"} {
 		t.Run(path+" UP", func(t *testing.T) {
 			db := &fakeDB{}
 			handler, _ := server(nil, db)
@@ -49,4 +49,16 @@ func TestHealth_UpAndDown(t *testing.T) {
 			t.Errorf("ステータス = %d, want 405", rec.Code)
 		}
 	})
+}
+
+// Java 版を消したあとは、生きているかの確認を /healthz だけで受け、/actuator/health に 404 を返すことを確かめる。
+func TestHealth_ActuatorPathRemoved(t *testing.T) {
+	db := &fakeDB{}
+	handler, _ := server(nil, db)
+	if rec := send(handler, http.MethodGet, "/actuator/health", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("ステータス = %d, want 404", rec.Code)
+	}
+	if len(db.sqls) != 0 {
+		t.Errorf("送った SQL = %q, want なし", db.sqls)
+	}
 }

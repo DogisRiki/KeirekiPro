@@ -757,7 +757,7 @@ func TestRun_MiddlewareOrder(t *testing.T) {
 	}()
 	base := "http://" + h.addr
 
-	res, err := httpClient.Get(base + "/actuator/health")
+	res, err := httpClient.Get(base + "/healthz")
 	if err != nil {
 		t.Fatalf("生きているかの確認を送れません: %v", err)
 	}
