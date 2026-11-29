@@ -696,12 +696,12 @@ fi
 if want bad_args; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     finish
-    (cd "$G/main" && bash "$SCRIPT" plan java >"$G/out" 2>"$G/err")
+    (cd "$G/main" && bash "$SCRIPT" plan go >"$G/out" 2>"$G/err")
     RC=$?
     if [ "$RC" != 2 ] || [ -s "$G/out" ]; then
         expect "知らない道具を渡すと終了コード 2 になる" 2 ""
     else
-        run_body java 0.61.1 0.60.0 - "$OLD" - -
+        run_body go 0.61.1 0.60.0 - "$OLD" - -
         expect "知らない道具を渡すと終了コード 2 になる" 2 ""
     fi
 fi

@@ -83,7 +83,7 @@ count() { awk -v s="$1" 'index($0, s) == 1 { n++ } END { print n + 0 }' "$CASE/o
 H_PG='PostgreSQL の任意のコードの実行(CVE-2026-1002)'
 H_NEXT='Next.js の認可の回避(CVE-2026-1001)'
 H_AXIOS='axios のサーバ側の要求の偽造(CVE-2026-1010)'
-H_TOMCAT='Apache Tomcat の情報の漏えい(CVE-2026-1003、CVE-2026-1004、CVE-2026-1005、CVE-2026-1006、CVE-2026-1007、ほか 2 件)'
+H_WEB='Example Web Framework の情報の漏えい(CVE-2026-1003、CVE-2026-1004、CVE-2026-1005、CVE-2026-1006、CVE-2026-1007、ほか 2 件)'
 H_SSH='OpenSSH の任意のコードの実行(CVE-2026-1011)'
 H_ESBUILD='esbuild の開発サーバの要求の読み出し(CVE-2026-1013)'
 H_VITE='Vite の開発サーバのファイルの読み出し(CVE-2026-1012)'
@@ -110,7 +110,7 @@ case_groups() {
 #### $H_PG
 #### $H_NEXT
 #### $H_AXIOS
-#### $H_TOMCAT
+#### $H_WEB
 #### $H_SSH
 #### $H_ESBUILD
 #### $H_VITE
@@ -140,7 +140,7 @@ case_kinds() {
 - 悪用: 確かめられていない
 - 元の発表: https://www.jpcert.or.jp/at/2026/at260001.html、https://nextjs.example/blog/security-1001
 - 影響を受ける部品: npm:next 15.5.2(frontend/pnpm-lock.yaml)、直った版: 15.5.3
-- 影響を受ける部品: maven:org.example:lib 1.0, 1.1(backend/gradle/libs.versions.toml, github:dependency-graph)、直った版: 分からない
+- 影響を受ける部品: go:example.com/lib v1.0.0, v1.1.0(backend/go.mod, github:dependency-graph)、直った版: 分からない
 - 開発者がすること: frontend の next を 15.5.3 に上げる
 - すでに扱っている PR と Issue: #731、#802
 - PC で動くソフト: Node.js 22.0.0 から 22.11.0 まで、直った版: 22.11.1、確かめる手順: node --version を打つ"
@@ -152,13 +152,13 @@ case_kinds() {
 - 影響を受ける部品: コンテナの脆弱性の Issue に書かれたイメージ(#801、#803)
 - 開発者がすること: compose.yaml の postgres のイメージを上げる
 - すでに扱っている PR と Issue: #801、#803"
-    check "$name(undeterminable の項目が決められない理由と確かめる手順を持ち、CVE の番号と元の発表が先頭の5件とほか N 件になる)" "$(block "$H_TOMCAT")" \
-        "#### $H_TOMCAT
+    check "$name(undeterminable の項目が決められない理由と確かめる手順を持ち、CVE の番号と元の発表が先頭の5件とほか N 件になる)" "$(block "$H_WEB")" \
+        "#### $H_WEB
 - 起きる被害: 設定のファイルを読まれる
 - 悪用: 確かめられていない
-- 元の発表: https://www.ipa.go.jp/security/security-alert/2026/tomcat.html、https://tomcat.example/security-11.html、https://tomcat.example/security-10.html、https://tomcat.example/security-9.html、https://lists.example/thread/1003、ほか 3 件
-- 影響があるかを決められない理由: 11.0 の系列の範囲が発表されていない
-- 開発者が確かめる手順: Tomcat の発表で 11.0.2 が直った版より前かを読む"
+- 元の発表: https://www.ipa.go.jp/security/security-alert/2026/example-web.html、https://web.example/security-11.html、https://web.example/security-10.html、https://web.example/security-9.html、https://lists.example/thread/1003、ほか 3 件
+- 影響があるかを決められない理由: v11.0 の系列の範囲が発表されていない
+- 開発者が確かめる手順: Example Web Framework の発表で v11.0.2 が直った版より前かを読む"
     check "$name(origins が6件のときも、元の発表が先頭の5件とほか 1 件になる)" "$(
         subcase
         jmod "$E" "$CASE/e.json" 'for (@{ $d->{entries} }) { next unless $_->{key} eq "CVE-2026-1001"; $_->{origins} = [ map { "https://o.example/$_" } 1 .. 6 ]; $_->{origins_total} = 6 }'
@@ -183,7 +183,7 @@ case_others() {
     render
     check "$name(名前と CVE の番号とソフトと元の発表の先頭の URL の1行になる)" \
         "$(awk -v g="$G3" '$0 == g { p = 1; next } p && NF { print }' "$CASE/out.md")" \
-        '- Oracle Java SE の情報の漏えい(CVE-2026-1017)— Oracle Java SE — https://www.ipa.go.jp/security/security-alert/2026/oracle.html
+        '- Go の情報の漏えい(CVE-2026-1017)— Go — https://www.ipa.go.jp/security/security-alert/2026/go.html
 - 家庭用ルータの認証の回避(CVE-2026-1016)— 家庭用ルータ — https://www.jpcert.or.jp/at/2026/at260004.html
 - ある CMS の入力の検証の漏れ(CVE-2026-1020)— ある CMS — https://www.cve.org/CVERecord?id=CVE-2026-1020'
 }

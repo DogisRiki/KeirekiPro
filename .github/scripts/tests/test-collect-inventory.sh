@@ -416,13 +416,13 @@ check_cycle() {
     check_eq "$3" "$got" "系列: $2 → $3"
 }
 check_cycle '^(?<cycle>[0-9]+)' '24.21.0' '24'
-check_cycle '^(?<cycle>[0-9]+)' '21-jdk' '21'
+check_cycle '^(?<cycle>[0-9]+)' '24-bookworm-slim' '24'
 check_cycle '^(?<cycle>[0-9]+)' '27-dind' '27'
 check_cycle '^(?<cycle>[0-9]+)' '17.4' '17'
 check_cycle '^(?<cycle>[0-9]+\.[0-9]+)' '1.16.4' '1.16'
 check_cycle '^(?<cycle>[0-9]+\.[0-9]+)' '8.0' '8.0'
 check_cycle '^(?<cycle>[0-9]+\.[0-9]+)' '7.4.11' '7.4'
-inv_cycle_of '^(?<cycle>[0-9]+\.[0-9]+)' '21-jdk' >/dev/null 2>&1
+inv_cycle_of '^(?<cycle>[0-9]+\.[0-9]+)' '24-bookworm-slim' >/dev/null 2>&1
 check_rc 1 $? "系列を取り出せない版は失敗にする"
 inv_cycle_of '(?<cycle>[0-9]' '21' >/dev/null 2>&1
 check_rc 1 $? "系列の正規表現の誤りは失敗にする"
@@ -543,12 +543,12 @@ eol() {
 # 仮のリポジトリに、取得元ごとの対象の宣言を足す
 printf 'checkov==3.2.0\n' >"$ROOT/wf/requirements.txt"
 printf 'FROM localstack/localstack:2026.8.3@sha256:2222\n' >"$ROOT/wf/localstack"
-printf 'v: 21-jdk\nv: abc\n' >"$ROOT/wf/java.txt"
+printf 'v: 24-bookworm-slim\nv: abc\n' >"$ROOT/wf/node.txt"
 T_CHECKOV='{"name": "checkov", "declarations": [{"files": ["wf/requirements.txt"], "pattern": "(?m)^checkov==(?<version>[0-9][0-9A-Za-z.]*)"}], "latest": {"type": "pypi", "package": "checkov"}, "support": null}'
 LS_PATTERN=$(jq -r '.targets[] | select(.name == "LocalStack") | .latest.tag_pattern' "$REAL_TARGETS")
 T_LOCALSTACK=$(jq -n -c --arg p "$LS_PATTERN" \
     '{name: "LocalStack", declarations: [{files: ["wf/localstack"], pattern: "localstack:(?<version>[0-9][^@]*)"}], latest: {type: "dockerhub-tags", repository: "localstack/localstack", tag_pattern: $p}, support: null}')
-T_JAVA='{"name": "Java", "declarations": [{"files": ["wf/java.txt"], "pattern": "(?m)^v: (?<version>[^\\n]+)"}], "latest": {"type": "endoflife", "product": "eclipse-temurin"}, "support": {"type": "endoflife", "product": "eclipse-temurin", "cycle_pattern": "^(?<cycle>[0-9]+)"}}'
+T_NODE_SUFFIX='{"name": "Node.js", "declarations": [{"files": ["wf/node.txt"], "pattern": "(?m)^v: (?<version>[^\\n]+)"}], "latest": {"type": "endoflife", "product": "nodejs"}, "support": {"type": "endoflife", "product": "nodejs", "cycle_pattern": "^(?<cycle>[0-9]+)"}}'
 T_NOVERSION='{"name": "版なし", "declarations": [{"files": ["missing/Dockerfile"], "pattern": "(?<version>x)"}], "latest": {"type": "endoflife", "product": "nodejs"}, "support": {"type": "endoflife", "product": "nodejs", "cycle_pattern": "^(?<cycle>[0-9]+)"}}'
 printf 'jobs:\n  review:\n    with:\n      codex-version: '"'"'0.147.0'"'"'\n' >"$ROOT/wf/codex.yml"
 CODEX_PATTERN=$(jq -r '.targets[] | select(.name == "Codex CLI") | .declarations[0].pattern' "$REAL_TARGETS")
@@ -811,13 +811,13 @@ check_has "形式が想定と違う" "$(jq -r '.failures[0]' <<<"$record")" "Doc
 
 # 系列を決められない版
 reset_stub
-resp products_eclipse-temurin_releases_21 200 "$(eol 21 false '"2029-12-31"' true 21.0.8+9)"
-resp products_eclipse-temurin_releases_latest 200 "$(eol 25 false '"2031-09-30"' true 25.0.1+8)"
-record=$(collected "$T_JAVA")
+resp products_nodejs_releases_24 200 "$(eol 24 false '"2028-04-30"' true 24.11.0)"
+resp products_nodejs_releases_latest 200 "$(eol 26 false '"2029-04-30"' true 26.1.0)"
+record=$(collected "$T_NODE_SUFFIX")
 got=$(inv_table_row "$record")
-check_eq '| Java | 21-jdk(wf/java.txt:1)<br>abc(wf/java.txt:2) | 25.0.1+8 | 21: 2029-12-31<br>abc: 取得できず | 21: いいえ<br>abc: 取得できず | 25 |' \
+check_eq '| Node.js | 24-bookworm-slim(wf/node.txt:1)<br>abc(wf/node.txt:2) | 26.1.0 | 24: 2028-04-30<br>abc: 取得できず | 24: いいえ<br>abc: 取得できず | 26 |' \
     "$got" "系列を取り出せない版は、その版の欄だけを「取得できず」にする"
-check_eq '["Java のサポート期限と期限切れ: 版 abc から系列を取り出せない"]' "$(jq -c '.failures' <<<"$record")" \
+check_eq '["Node.js のサポート期限と期限切れ: 版 abc から系列を取り出せない"]' "$(jq -c '.failures' <<<"$record")" \
     "系列を取り出せない版: 理由を書く"
 reset_stub
 resp products_nodejs_releases_latest 200 "$(eol 26 false '"2029-04-30"' false 26.10.0)"

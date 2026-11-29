@@ -874,14 +874,15 @@ Java と Spring を前提にした記述を書き換える PR 6-4 の検査と�
 |---|---|
 | 言語と実行の環境 | `java` `jdk` `jre` `temurin` |
 | 組み立ての道具 | `gradle` `maven` |
-| 枠組みと部品 | `spring` `mybatis` `flyway` `openhtmltopdf` `thymeleaf` `freemarker` `lombok` `jackson` `micrometer` `actuator` `awspring` `aspectj` |
-| テストの道具 | `junit` `mockito` `mockmvc` `archunit` `jacoco` `pitest` |
-| 静的解析と整形の道具 | `pmd` `spotbugs` `checkstyle` `spotless` |
+| 枠組みと部品 | `spring` `mybatis` `flyway` `openhtmltopdf` `thymeleaf` `freemarker` `lombok` `jackson` `micrometer` `actuator` `awspring` `aspectj` `springdoc` `pdfbox` `auth0` `onozaty` `guava` `commons-validator` `commons-lang3` |
+| テストの道具 | `junit` `mockito` `mockmvc` `archunit` `jacoco` `pitest` `tngtech` |
+| 静的解析と整形の道具 | `pmd` `spotbugs` `checkstyle` `spotless` `diffplug` `solidsoft` |
+| 開発環境のエディタの拡張 | `vscjava` |
 
 6-4 の検査では、Claude は次の5つを守る。
 
 - 語の一覧に足す名前の探し方: Claude は、6-4 の PR を作るときに、6-1 で消す前の `backend/gradle/libs.versions.toml` と `backend/build.gradle` と `docker/backend/` の Dockerfile を `git show` で読み、そこに出る部品と道具と土台のイメージの名前のうち、この一覧に無く、Go 版が使わない名前を一覧に足す。語の一覧は 2026-11-08 の Java 版から作ったものであり、そのあとに Java 版に足された部品は語の一覧に無いためである
-- 一覧に入れない語: Claude は、Go 版も使う `testcontainers` と `postgresql` と `redis` を、一覧に入れない
+- 一覧に入れない語: Claude は、Go 版も使う `testcontainers` と `postgresql` と `redis` と `opentelemetry` を、一覧に入れない
 - 除く語: Claude は、出た語のうち、`javascript` で始まる語だけを除く。`JavaScript` は Java 版の道具の名前でないためである
 - 検索から外すファイル: 言語を書いてよいファイルは、「移行」の節の「段階6の書き換え」に書いた、言語を書いてよい文書である
 - 残った行の扱い: Claude は、除いたあとに残った語の行のすべてを、残す理由を添えて PR の本文に並べる。残してよい行は、表の名前の `flyway_schema_history` のように、Java 版を消したあとも使う名前を書いた行だけである

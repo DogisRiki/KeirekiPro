@@ -83,7 +83,7 @@ alert() {
     local by="null" sev=""
     [ -n "$5" ] && by="{\"login\":\"$5\",\"type\":\"User\"}"
     [ -n "$3" ] && sev=",\"security_severity_level\":\"$3\""
-    printf '{"number":%s,"created_at":"%s","state":"%s","dismissed_by":%s,"dismissed_reason":null,"rule":{"id":"java/secret-query-id","name":"secret-rule-name","description":"secret-description","severity":"error"%s},"tool":{"name":"CodeQL"},"most_recent_instance":{"ref":"refs/heads/main","state":"%s","location":{"path":"backend/src/SecretPath.java","start_line":4242,"end_line":4242},"message":{"text":"secret-message"}}}' \
+    printf '{"number":%s,"created_at":"%s","state":"%s","dismissed_by":%s,"dismissed_reason":null,"rule":{"id":"go/secret-query-id","name":"secret-rule-name","description":"secret-description","severity":"error"%s},"tool":{"name":"CodeQL"},"most_recent_instance":{"ref":"refs/heads/main","state":"%s","location":{"path":"backend/internal/secret/secret_path.go","start_line":4242,"end_line":4242},"message":{"text":"secret-message"}}}' \
         "$1" "$4" "$2" "$by" "$sev" "$2"
 }
 
@@ -113,9 +113,9 @@ fail() {
 
 # どの場合でも、報告と標準出力と標準エラーに、警告の場所と中身を出さない
 check_no_leak() {
-    if grep -qiE 'secret|4242|java/' "$WORK/summary" "$WORK/out" "$WORK/err"; then
+    if grep -qiE 'secret|4242|go/' "$WORK/summary" "$WORK/out" "$WORK/err"; then
         fail "$1: 警告のファイルの名前か行かクエリの ID か規則の名前か説明が出た"
-        grep -hiE 'secret|4242|java/' "$WORK/summary" "$WORK/out" "$WORK/err" | sed 's/^/    leak: /'
+        grep -hiE 'secret|4242|go/' "$WORK/summary" "$WORK/out" "$WORK/err" | sed 's/^/    leak: /'
     fi
 }
 

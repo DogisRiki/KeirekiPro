@@ -55,12 +55,6 @@
 /frontend/stryker.conf*                         @DogisRiki
 /frontend/.stryker.conf*                        @DogisRiki
 
-# backend 品質ゲート定義(build.gradle から分離。apply from 行の存在は guardrails CI が検証)
-/backend/gradle/quality.gradle                  @DogisRiki
-
-# backend 品質ゲートの外部設定(checkstyle/formatter/spotbugs除外/pmd)
-/backend/config/                                @DogisRiki
-
 # backend の Go 版の品質ゲート定義とコード生成の設定
 # (合格の基準・検査の外し・カバレッジの除外・変異テストの基準・コード生成の指定)
 /backend/Makefile                               @DogisRiki
@@ -70,13 +64,10 @@
 /backend/api/oapi-codegen.yaml                  @DogisRiki
 /backend/sqlc.yaml                              @DogisRiki
 
-# アーキテクチャ境界の機械強制(ArchUnit)
-/backend/src/test/java/com/example/keirekipro/unit/architecture/  @DogisRiki
-
 # DBマイグレーション(人間ゲート: 承認前にローカルDBで適用・巻き戻しを確認する)
 /backend/db/migrations/                         @DogisRiki
 
-# checkovの既知指摘の凍結データ(抑止リスト。backend/config/ の各種除外設定と同格)
+# checkovの既知指摘の凍結データ(抑止リスト)
 /terraform/.checkov.baseline                    @DogisRiki
 
 # terraform の静的検査(checkov と tflint)の設定

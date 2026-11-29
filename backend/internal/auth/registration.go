@@ -36,7 +36,7 @@ type pendingRegistration struct {
 	CreatedAt    time.Time `json:"createdAt"`
 }
 
-// registrationJSON は、記録を JSON にするための形である。項目の順は、本番で動いている Java 版が書く形と同じにする。
+// registrationJSON は、記録を JSON にするための形である。項目の順は、Java 版が書いた形と同じにする。
 type registrationJSON struct {
 	ID           string `json:"id"`
 	Email        string `json:"email"`

@@ -469,13 +469,13 @@ if want pr-close; then
     seed_issue 40 "Claude が3日続けて動けなかった npm の部品 left@1.2.3 の脆弱性" claude-auto-fix "$BOT" \
         "<!-- claude-auto-fix-issue key=npm:left@1.2.3 kind=unavailable run=900 -->"
     seed_comment 40 someone "<!-- claude-auto-fix-issue key=npm:left@1.2.3 kind=unfixed run=901 -->"
-    seed_issue 41 "Claude が直せなかった Maven の部品 a:b@2.0 の脆弱性" claude-auto-fix "$BOT" \
-        "<!-- claude-auto-fix-issue key=maven:a:b@2.0 kind=unfixed run=900 -->"
+    seed_issue 41 "Claude が直せなかった npm の部品 right@2.0 の脆弱性" claude-auto-fix "$BOT" \
+        "<!-- claude-auto-fix-issue key=npm:right@2.0 kind=unfixed run=900 -->"
     EDIT=ok run_report notify pr npm left@1.2.3 trigger "" "" "$NPM_DETAIL" "" "$BASE_URL/pull/99"
     expect_eq "pr で0で終わる" "$RC" 0
     expect_eq "pr で状態が unavailable の知らせの Issue が閉じられる" "$(issue_field 40 state)" closed
     expect_has "閉じる Issue に PR の URL を書いたコメントを付ける" "$(last_comment 40)" "$BASE_URL/pull/99"
-    EDIT=ok run_report notify pr maven a:b@2.0 trigger "" "" '{"alerts":[]}' "" "$BASE_URL/pull/98"
+    EDIT=ok run_report notify pr npm right@2.0 trigger "" "" '{"alerts":[]}' "" "$BASE_URL/pull/98"
     expect_eq "pr でも状態が unfixed の知らせの Issue は閉じない" "$(issue_field 41 state)" open
     expect_eq "pr で状態が unfixed の知らせの Issue にコメントしない" "$(comment_count 41)" 0
     expect_eq "pr で Issue を起票しない" "$(created_count)" 0
@@ -508,13 +508,13 @@ if want many; then
     expect_has "準備: 一覧が128KiBを超える" "$(jq '[.issues[].body | length] | add > 131072' "$CAP/state.json")" true
     seed_issue 45 "Claude が3日続けて動けなかった npm の部品 left@1.2.3 の脆弱性" claude-auto-fix "$BOT" \
         "<!-- claude-auto-fix-issue key=npm:left@1.2.3 kind=unavailable run=900 -->"
-    seed_issue 46 "Claude が3日続けて動けなかった Maven の部品 a:b@2.0 の脆弱性" claude-auto-fix "$BOT" \
-        "<!-- claude-auto-fix-issue key=maven:a:b@2.0 kind=unavailable run=900 -->"
+    seed_issue 46 "Claude が3日続けて動けなかった npm の部品 right@2.0 の脆弱性" claude-auto-fix "$BOT" \
+        "<!-- claude-auto-fix-issue key=npm:right@2.0 kind=unavailable run=900 -->"
     run_report notify unfixed npm left@1.2.3 trigger "" "" "$NPM_DETAIL" guard ""
     expect_eq "知らせの Issue が多くても、開いている Issue へのコメントで0で終わる" "$RC" 0
     expect_eq "知らせの Issue が多くても、開いている Issue にコメントが付く" "$(comment_count 45)" 1
     expect_eq "知らせの Issue が多くても、最も新しい目印の状態が unfixed になる" "$(thread_of 45 | issue_state npm left@1.2.3)" unfixed
-    EDIT=ok run_report notify pr maven a:b@2.0 trigger "" "" '{"alerts":[]}' "" "$BASE_URL/pull/98"
+    EDIT=ok run_report notify pr npm right@2.0 trigger "" "" '{"alerts":[]}' "" "$BASE_URL/pull/98"
     expect_eq "知らせの Issue が多くても、pr で0で終わる" "$RC" 0
     expect_eq "知らせの Issue が多くても、pr で状態が unavailable の知らせの Issue が閉じられる" "$(issue_field 46 state)" closed
     expect_eq "知らせの Issue が多くても起票しない" "$(created_count)" 0

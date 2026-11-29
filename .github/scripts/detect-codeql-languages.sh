@@ -6,7 +6,7 @@
 #       照らして、CodeQL の言語を見つける。テストのコードも外さない。
 #       見つけた言語ごとに、言語とビルドのしかたとビルドの命令の組を、
 #       言語の名前の順に JSON の配列で1行に出す。例:
-#         [{"language":"java-kotlin","build-mode":"manual","build-command":"…"}, …]
+#         [{"language":"go","build-mode":"manual","build-command":"…"}, …]
 #       環境変数 GITHUB_OUTPUT があれば、同じ JSON を `matrix=<JSON>` の形で書き足す。
 #
 # 終了コード:

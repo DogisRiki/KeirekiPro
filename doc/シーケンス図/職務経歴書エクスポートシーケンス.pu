@@ -3,65 +3,66 @@ title 職務経歴書エクスポートシーケンス
 
 actor ユーザー
 participant React
-participant SpringBoot
+participant "backend" as Backend
 participant PostgreSQL
-participant Thymeleaf
-participant PDFBox as PdfEngine
+participant "html/template" as HtmlTemplate
+participant "text/template" as TextTemplate
+participant "Chromium(chromedp)" as PdfEngine
 
 ユーザー -> React: エクスポートメニューを開く
 
 alt PDFの場合
     ユーザー -> React: PDFでエクスポートを選択
     React -> React: PDFプレビューモーダルを表示\n(デフォルトスタイルで初期化)
-    React -> SpringBoot: プレビュー生成リクエスト\n(職務経歴書ID, Accept: application/pdf,\nfontFamily, fontSize, tableHeaderColor)
+    React -> Backend: プレビュー生成リクエスト\n(職務経歴書ID, Accept: application/pdf,\nfontFamily, fontSize, tableHeaderColor)
 
-    SpringBoot -> SpringBoot: ユーザーID取得\n(AUTHコンテキスト/JWT)
-    SpringBoot -> SpringBoot: PDFスタイル指定をBean Validationで検証
-    SpringBoot -> PostgreSQL: 職務経歴書データ取得\n(職務経歴書ID)
-    PostgreSQL --> SpringBoot: 職務経歴書データ
-    SpringBoot -> SpringBoot: 所有者チェック\n(ユーザーIDと一致)
-    SpringBoot -> SpringBoot: エクスポート前提条件チェック
-    SpringBoot -> SpringBoot: フォントサイズを0.5刻みに補正
-    SpringBoot -> Thymeleaf: PDF用HTMLテンプレートへ\nデータとスタイルを埋め込み
-    Thymeleaf --> SpringBoot: HTMLデータ
-    SpringBoot -> PdfEngine: HTMLをPDFに変換
-    PdfEngine --> SpringBoot: PDFバイナリ
-    SpringBoot -> React: PDFレスポンス\n(Content-Type: application/pdf,\nContent-Disposition: attachment)
+    Backend -> Backend: ユーザーID取得\n(AUTHコンテキスト/JWT)
+    Backend -> Backend: PDFスタイル指定を検証
+    Backend -> PostgreSQL: 職務経歴書データ取得\n(職務経歴書ID)
+    PostgreSQL --> Backend: 職務経歴書データ
+    Backend -> Backend: 所有者チェック\n(ユーザーIDと一致)
+    Backend -> Backend: エクスポート前提条件チェック
+    Backend -> Backend: フォントサイズを0.5刻みに補正
+    Backend -> HtmlTemplate: PDF用HTMLテンプレートへ\nデータとスタイルを埋め込み
+    HtmlTemplate --> Backend: HTMLデータ
+    Backend -> PdfEngine: HTMLをPDFに変換
+    PdfEngine --> Backend: PDFバイナリ
+    Backend -> React: PDFレスポンス\n(Content-Type: application/pdf,\nContent-Disposition: attachment)
     React -> React: Blob URLを作成してモーダル内に表示
 
     loop スタイル変更時
         ユーザー -> React: フォント/サイズ/表ヘッダー色を変更
         React -> React: debounce後に再生成を予約
-        React -> SpringBoot: プレビュー再生成リクエスト\n(変更後スタイル)
-        SpringBoot -> Thymeleaf: PDF用HTMLテンプレートへ\nデータとスタイルを埋め込み
-        Thymeleaf --> SpringBoot: HTMLデータ
-        SpringBoot -> PdfEngine: HTMLをPDFに変換
-        PdfEngine --> SpringBoot: PDFバイナリ
-        SpringBoot -> React: PDFレスポンス
+        React -> Backend: プレビュー再生成リクエスト\n(変更後スタイル)
+        Backend -> HtmlTemplate: PDF用HTMLテンプレートへ\nデータとスタイルを埋め込み
+        HtmlTemplate --> Backend: HTMLデータ
+        Backend -> PdfEngine: HTMLをPDFに変換
+        PdfEngine --> Backend: PDFバイナリ
+        Backend -> React: PDFレスポンス
         React -> React: プレビューを差し替え
     end
 
     ユーザー -> React: モーダル内のエクスポートを押下
-    React -> SpringBoot: PDFダウンロードリクエスト\n(プレビューと同じスタイル)
-    SpringBoot -> Thymeleaf: PDF用HTMLテンプレートへ\nデータとスタイルを埋め込み
-    Thymeleaf --> SpringBoot: HTMLデータ
-    SpringBoot -> PdfEngine: HTMLをPDFに変換
-    PdfEngine --> SpringBoot: PDFバイナリ
-    SpringBoot -> React: PDFレスポンス\n(Content-Type: application/pdf,\nContent-Disposition: attachment)
+    React -> Backend: PDFダウンロードリクエスト\n(プレビューと同じスタイル)
+    Backend -> HtmlTemplate: PDF用HTMLテンプレートへ\nデータとスタイルを埋め込み
+    HtmlTemplate --> Backend: HTMLデータ
+    Backend -> PdfEngine: HTMLをPDFに変換
+    PdfEngine --> Backend: PDFバイナリ
+    Backend -> React: PDFレスポンス\n(Content-Type: application/pdf,\nContent-Disposition: attachment)
     React --> ユーザー: PDFをダウンロード\n(モーダルは閉じない)
     ユーザー -> React: ×とじる
     React -> React: PDFプレビューモーダルを閉じる
 else Markdownの場合
     ユーザー -> React: Markdownでエクスポートを選択
-    React -> SpringBoot: エクスポートリクエスト\n(職務経歴書ID, Accept: text/markdown)
-    SpringBoot -> SpringBoot: ユーザーID取得\n(AUTHコンテキスト/JWT)
-    SpringBoot -> PostgreSQL: 職務経歴書データ取得\n(職務経歴書ID)
-    PostgreSQL --> SpringBoot: 職務経歴書データ
-    SpringBoot -> SpringBoot: 所有者チェック\n(ユーザーIDと一致)
-    SpringBoot -> SpringBoot: エクスポート前提条件チェック
-    SpringBoot -> Thymeleaf: Markdownテンプレートへデータ埋め込み
-    Thymeleaf --> SpringBoot: Markdownデータ
-    SpringBoot -> React: Markdownレスポンス\n(Content-Type: text/markdown; charset=utf-8,\nContent-Disposition: attachment)
+    React -> Backend: エクスポートリクエスト\n(職務経歴書ID, Accept: text/markdown)
+    Backend -> Backend: ユーザーID取得\n(AUTHコンテキスト/JWT)
+    Backend -> PostgreSQL: 職務経歴書データ取得\n(職務経歴書ID)
+    PostgreSQL --> Backend: 職務経歴書データ
+    Backend -> Backend: 所有者チェック\n(ユーザーIDと一致)
+    Backend -> Backend: エクスポート前提条件チェック
+    Backend -> TextTemplate: Markdownテンプレートへデータ埋め込み
+    TextTemplate --> Backend: Markdownデータ
+    Backend -> React: Markdownレスポンス\n(Content-Type: text/markdown; charset=utf-8,\nContent-Disposition: attachment)
     React --> ユーザー: Markdownをダウンロード
 end
 

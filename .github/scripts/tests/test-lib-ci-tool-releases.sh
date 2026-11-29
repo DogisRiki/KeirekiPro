@@ -603,8 +603,8 @@ if want check_bad_args; then
         "lib-ci-tool-releases: データのファイルに trivy の開発環境の書き場所がありません"
     call ci_tool_age_check "$ROOT" node - 24.22.2 sha256:xyz
     expect_err "digest の形が違えば 2 で終わる" 2 "lib-ci-tool-releases: digest の形が違います: sha256:xyz"
-    call ci_tool_age_check "$ROOT" java 21.0.1 - -
-    expect_err "道具の名前が違えば 2 で終わる" 2 "lib-ci-tool-releases: 道具の名前が違います: java"
+    call ci_tool_age_check "$ROOT" go 1.25.4 - -
+    expect_err "道具の名前が違えば 2 で終わる" 2 "lib-ci-tool-releases: 道具の名前が違います: go"
     mkdir -p "$WORK/badhub/.github"
     jq '.tools.node.dev.hub_repository = ""' "$ROOT/.github/ci-tool-versions.json" >"$WORK/badhub/.github/ci-tool-versions.json"
     call ci_tool_age_check "$WORK/badhub" node - 24.22.2 "$D1"

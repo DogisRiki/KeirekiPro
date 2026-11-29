@@ -2,31 +2,27 @@
 
 ## 構成の考え方
 
-- **backend**: オニオンアーキテクチャの層をトップレベルパッケージにし、各層の内部を
-  集約(`resume` / `user` / `auth` 等)で分ける。ビジネスルールはdomain、
-  オーケストレーションはusecase、技術詳細はinfrastructure、HTTP変換はpresentation
+- **backend**: 機能のまとまり(`auth` / `resume` / `users`)ごとにパッケージを分ける。
+  起動の入口、HTTP の受け口、機能のパッケージ、機能によらない部品の順に、一方向に依存する。
+  パッケージの一覧と迷ったときの置き場所は `backend/CLAUDE.md` の「パッケージの分け方と依存の向き」に書いた
 - **frontend**: feature-first。featureが縦に完結し、2つ以上のfeatureで必要になったものだけ
   共有層へ昇格させる。featureをまたぐ直接参照はしない
-- ルールは文書ではなくテスト・lintで強制する(backend: ArchUnit、frontend: ESLint)。
+- ルールは文書ではなくテスト・lintで強制する(backend: 依存の向きの検査、frontend: ESLint)。
   新しいコードが既存パターンに従う限り、この文書の更新は不要
 
 ## ディレクトリパターン(代表例)
 
-### backend(`backend/src/main/java/com/example/keirekipro/`)
+### backend(`backend/`)
 
 | 場所 | 役割 | 例 |
 |---|---|---|
-| `domain/model/{集約}/` | 集約ルート・エンティティ・値オブジェクト | `domain/model/resume/Resume.java`, `Period.java` |
-| `domain/repository/{集約}/` | リポジトリのインターフェースのみ | `ResumeRepository.java` |
-| `domain/service/` `domain/policy/` | ドメインサービス・ポリシー | `ResumeNameDuplicationCheckService.java` |
-| `usecase/{集約}/` | 書き込み系ユースケース(1クラス1公開メソッド `execute`) | `CreateResumeUseCase.java` |
-| `usecase/{集約}/command/` | ユースケースの入力 | `CreateResumeCommand.java` |
-| `usecase/query/{対象}/` | CQRS読み取り系(ドメインを経由しない) | `infrastructure/query/` と対で置く |
-| `infrastructure/repository/{集約}/` | MyBatis実装 + 永続化DTO + マッパー | `MyBatisResumeRepository.java`, `ResumeMapper.xml` |
-| `infrastructure/shared/` | AWS・Redis・PDF等の技術アダプタ | `aws/s3/`, `pdf/` |
-| `presentation/{集約}/controller/` | 1エンドポイント1コントローラ(公開メソッドは `handle` のみ) | `CreateResumeController.java` |
-| `presentation/{集約}/dto/` | `…Request` / `…Response` | `CreateCareerRequest.java` |
-| `src/main/resources/db/migration/` | Flyway(expand-contract) | `V1__create_tables.sql` |
+| `cmd/keirekipro/` | 起動の入口。設定を読み、部品をつなぎ、HTTP の受け口を開く | - |
+| `internal/httpapi/` | 経路の登録と、HTTP の要求と応答の変換 | `internal/httpapi/middleware/` |
+| `internal/{機能}/` | 機能のまとまりごとの業務の処理 | `internal/resume/` |
+| `internal/platform/{部品}/` | 機能によらない部品(設定、データベース、Redis、AWS、ログ、PDF) | `internal/platform/pdf/` |
+| `api/openapi.yaml` | HTTP の受け口の仕様書。受け口の型はここから生成する | - |
+| `db/queries/` | データベースへの問い合わせ。問い合わせのコードはここから生成する | `db/queries/resumes.sql` |
+| `db/migrations/` | マイグレーション(expand-contract) | `V1__create_tables.sql` |
 
 ### frontend(`frontend/src/`)
 
@@ -46,15 +42,8 @@
 
 ### backend
 
-- クラスは役割サフィックス: `〜UseCase`(公開メソッドは `execute` のみ)・
-  `〜Controller`(1エンドポイント1クラス、公開メソッドは `handle` のみ)・
-  `〜Command`・`〜UseCaseDto`・`〜Request` / `〜Response`
-- リポジトリはインターフェース `〜Repository`、実装は技術名を前置(`MyBatis〜Repository`)。
-  マッパーは `〜Mapper` + 同名XML。読み取りは `MyBatis〜Query`
-- 例外は `BaseException` を頂点に `DomainException` / `UseCaseException`
-- テストクラスは `{対象}Test`。**テストメソッドは `test1()` `test2()` … の連番で、
-  仕様は日本語の `@DisplayName` に書く**
 - マイグレーションは `V{n}__snake_case_description.sql`
+- テストのファイルの名前と置き方は、`backend/CLAUDE.md` の「テスト方針」に書いた
 
 ### frontend
 
@@ -76,23 +65,21 @@
 - **共有層(`components/` `config/` `hooks/` `lib/` `providers/` `types/` `utils/`)から
   featureへの参照: 禁止**
 
-### backend(ArchUnitで機械強制)
+### backend(依存の向きの検査で機械強制)
 
-- domainは外側(usecase / infrastructure / presentation)に依存しない。
-  usecaseはpresentation / infrastructureに依存しない。トップレベルパッケージ間の循環禁止
-- Redis / AWS SDKへの参照はinfrastructureのみ。本番コードからテストライブラリへの依存禁止
-- `System.exit` / `Thread.sleep` / `printStackTrace` は全域で禁止
-- ArchUnitテスト自体はゲート設定であり変更しない
+- 依存の向きは、起動の入口 → HTTP の受け口 → 機能のパッケージ → 機能によらない部品の一方向とする。
+  機能のパッケージどうしの依存は、検査の許可に足したものだけを許す
+- 依存の向きの検査の設定はゲート設定であり変更しない。設定のファイルは `backend/CLAUDE.md` に書いた
 
 ## テストの配置
 
 | 領域 | 場所 | 対応関係 |
 |---|---|---|
-| backend | `src/test/java/.../unit/{層}/...` | `unit/` 配下でmainのパッケージ木を1:1ミラー |
-| backendテスト基盤 | `src/test/java/.../config/` `helper/` | Testcontainers設定・テストデータビルダー |
+| backend | 対象のコードと同じパッケージ | データベースと Redis を使うテストは、ほかのテストと別のファイルに置く |
+| backendのテストのデータ | パッケージの `testdata/` と `backend/testdata/fixtures/` | 使い回すテストのデータ |
 | frontend | 対象の隣の `__tests__/` | コロケーション。サブ構造もミラーする |
 | E2E | `frontend/e2e/` | Playwrightスモーク |
 
-テスト戦略の対応: domain/usecase = Mockito単体、infrastructure = Testcontainers結合、
-presentation = MockMvc契約テスト。frontendの描画テストは `src/test/` の
+テスト戦略の対応: backend は、データベースと Redis を使う処理をコンテナで動かす結合テストで、
+HTTP の受け口を要求と応答の取り決めのテストで確かめる。frontendの描画テストは `src/test/` の
 `renderWithProviders` を使い、`resetStoresAndMocks` で後始末する。

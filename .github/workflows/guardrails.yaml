@@ -214,8 +214,7 @@ jobs:
 
           merge_base=$(git merge-base "${{ github.event.pull_request.base.sha }}" HEAD)
 
-          # 計上対象外: lockfile / ドキュメント / spec / 図 / Gradle wrapper /
-          # 静的解析のbaseline
+          # 計上対象外: lockfile / ドキュメント / spec / 図 / 静的解析のbaseline
           # gitのpathspecでは '*' が '/' を跨ぐため、'*.md' だけで入れ子も含む全ての .md に一致する
           common_excludes=(
             ':(exclude)frontend/pnpm-lock.yaml'
@@ -229,9 +228,6 @@ jobs:
             ':(exclude).kiro/**'
             ':(exclude)**/*.svg'
             ':(exclude)**/*.drawio'
-            ':(exclude)backend/gradlew'
-            ':(exclude)backend/gradlew.bat'
-            ':(exclude)backend/gradle/wrapper/**'
             # checkovが --create-baseline で生成する既知指摘の凍結データ。
             # 人が書いた実装ではないため行数には数えない。書き換えは CODEOWNERS で
             # 所有者承認を必須にしてあり、size-check とは別に守る。
@@ -250,7 +246,6 @@ jobs:
           # 'backend/**/*_test.go' と書くと backend/ の直下のテスト(mailtemplates_test.go)に
           # 当たらないので、'*' がディレクトリを跨ぐ形で書く
           test_excludes=(
-            ':(exclude)backend/src/test/**'
             ':(exclude)backend/*_test.go'
             ':(exclude)frontend/e2e/**'
             ':(exclude)frontend/**/*.test.ts'
@@ -397,5 +392,5 @@ jobs:
         run: |
           echo "### :clipboard: コード重複レポート (jscpd)" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          npx --yes jscpd frontend/src backend/src/main/java --min-lines 10 --reporters console 2>&1 | tail -30 >> "$GITHUB_STEP_SUMMARY" || true
+          npx --yes jscpd frontend/src --min-lines 10 --reporters console 2>&1 | tail -30 >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"

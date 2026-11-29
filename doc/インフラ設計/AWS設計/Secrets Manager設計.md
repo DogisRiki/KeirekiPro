@@ -41,8 +41,7 @@
   "redis-host": "string",
   "redis-port": "string",
   "redis-password": "string",
-  "spring.data.redis.cluster.nodes": "string",
-  "spring.data.redis.username": "string"
+  "redis-username": "string"
 }
 ```
 
@@ -51,10 +50,9 @@
 | redis-host | ElastiCache Serverless の接続先の名前 |
 | redis-port | ElastiCache Serverless のポート番号（6379） |
 | redis-password | RBAC のユーザー keirekipro-app のパスワード |
-| spring.data.redis.cluster.nodes | 接続先の名前とポート番号を `:` でつないだ値 |
-| spring.data.redis.username | RBAC のユーザー名（keirekipro-app） |
+| redis-username | RBAC のユーザー名（keirekipro-app） |
 
-※ Spring Boot は、`spring.data.redis.cluster.nodes` があると、`redis-host` と `redis-port` より優先してクラスターの形でつなぐ。`spring.data.redis.username` で RBAC のユーザー名を渡す。
+※ backend は、本番では、`redis-host` と `redis-port` の接続先にクラスターの形でつなぎ、`redis-username` と `redis-password` で RBAC の認証をする。
 
 ### 3.3 keirekipro/jwt
 ```json
@@ -92,11 +90,11 @@
 
 | シークレット | 取得方式 | 取得タイミング |
 |-------------|---------|---------------|
-| keirekipro/rds | spring.config.importによる自動バインド | 起動時 |
-| keirekipro/redis | spring.config.importによる自動バインド | 起動時 |
-| keirekipro/jwt | spring.config.importによる自動バインド | 起動時 |
-| keirekipro/oidc/google | アプリケーションから直接取得 | 認証フロー実行時 |
-| keirekipro/oidc/github | アプリケーションから直接取得 | 認証フロー実行時 |
+| keirekipro/rds | backend が AWS SDK で名前を指して読む(本番だけ) | 起動時 |
+| keirekipro/redis | backend が AWS SDK で名前を指して読む(本番だけ) | 起動時 |
+| keirekipro/jwt | backend が AWS SDK で名前を指して読む(本番だけ) | 起動時 |
+| keirekipro/oidc/google | backend が AWS SDK で名前を指して読む(どの環境でも) | 起動時 |
+| keirekipro/oidc/github | backend が AWS SDK で名前を指して読む(どの環境でも) | 起動時 |
 | keirekipro/alb-origin-verify | CloudFront/ALB設定で参照 | インフラ構築時 |
 
 ## 5. 環境別エンドポイント

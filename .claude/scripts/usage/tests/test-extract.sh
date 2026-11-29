@@ -151,10 +151,10 @@ printf '== 本体の場所の文字と、記録の置き場所の候補\n'
 mkdir -p "$TMP_ROOT/failgit"
 printf '#!/usr/bin/env bash\nexit 1\n' >"$TMP_ROOT/failgit/git"
 chmod +x "$TMP_ROOT/failgit/git"
-JREPO="$WORK/リポジトリ"
-mkrec "$WORK/jhome/.claude/projects/j/j-main.jsonl" "$JREPO/src" 0
+JA_REPO="$WORK/リポジトリ"
+mkrec "$WORK/jhome/.claude/projects/j/j-main.jsonl" "$JA_REPO/src" 0
 HOME="$WORK/jhome" USERPROFILE="$WORK/jhome" PATH="$TMP_ROOT/failgit:$PATH" \
-    perl "$EXTRACT" --state "$WORK/jstate" --all --wait --repo "$JREPO" 2>/dev/null
+    perl "$EXTRACT" --state "$WORK/jstate" --all --wait --repo "$JA_REPO" 2>/dev/null
 check "git worktree list に失敗しても 0 で終わる" "$?" "0"
 check "日本語を含む本体の作業フォルダの下の cwd の記録を抜き出す" "$(kcount "$WORK/jstate/extract/j-main.jsonl" meta)" "1"
 # Windows の Git Bash では、HOME と別の USERPROFILE の下の記録も読む

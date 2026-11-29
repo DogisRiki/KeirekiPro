@@ -9,7 +9,7 @@
     <link>https://www.jpcert.or.jp/</link>
   </channel>
   <item rdf:about="https://www.jpcert.or.jp/at/2026/at260101.html">
-    <title>注意喚起: Oracle Java SE の脆弱性（CVE-2026-2010）に関する注意喚起  (公開)</title>
+    <title>注意喚起: Go の脆弱性（CVE-2026-2010）に関する注意喚起  (公開)</title>
     <link>https://www.jpcert.or.jp/at/2026/at260101.html</link>
     <dc:identifier>at260101</dc:identifier>
     <dc:date>2026-11-03T10:00+09:00</dc:date>

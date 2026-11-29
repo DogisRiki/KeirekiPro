@@ -61,7 +61,7 @@ func rawValue(t *testing.T, client redis.UniversalClient, key string) string {
 	return v
 }
 
-// jsonQuoted は、s を JSON の文字列にする。本番で動いている Java 版が Redis に文字列の値を置く形である。
+// jsonQuoted は、s を JSON の文字列にする。Java 版が Redis に文字列の値を置いた形である。
 func jsonQuoted(t *testing.T, s string) string {
 	t.Helper()
 	b, err := json.Marshal(s)

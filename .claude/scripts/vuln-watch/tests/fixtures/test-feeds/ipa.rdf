@@ -14,7 +14,7 @@
      <items>
          <rdf:Seq>
              <rdf:li rdf:resource="https://www.ipa.go.jp/security/security-alert/2026/alert20261022.html" />
-             <rdf:li rdf:resource="https://www.ipa.go.jp/security/security-alert/2026/1021-jre.html" />
+             <rdf:li rdf:resource="https://www.ipa.go.jp/security/security-alert/2026/1021-httpd.html" />
              <rdf:li rdf:resource="https://www.ipa.go.jp/security/security-alert/2026/alert20261022.html" />
              <rdf:li rdf:resource="https://www.ipa.go.jp/security/security-alert/2026/1014-ms.html" />
              <rdf:li rdf:resource="https://example.com/security/alert-20261101.html" />
@@ -27,9 +27,9 @@
   <dc:creator>情報処理推進機構（IPA）</dc:creator>
   <dc:date>2026-10-28T00:00:00+09:00</dc:date>
  </item>
- <item rdf:about="https://www.ipa.go.jp/security/security-alert/2026/1021-jre.html">
-  <title>Oracle Java の脆弱性対策について(2026年10月)</title>
-  <link>https://www.ipa.go.jp/security/security-alert/2026/1021-jre.html</link>
+ <item rdf:about="https://www.ipa.go.jp/security/security-alert/2026/1021-httpd.html">
+  <title>Apache HTTP Server の脆弱性対策について(2026年10月)</title>
+  <link>https://www.ipa.go.jp/security/security-alert/2026/1021-httpd.html</link>
   <dc:creator>情報処理推進機構（IPA）</dc:creator>
   <dc:date>2026-10-29T00:00:00+09:00</dc:date>
  </item>

@@ -52,15 +52,13 @@ out() { pj "$1" <"$CASE/out.json"; }
 
 # 部品の鍵ごとに「鍵=版,版」を並べる。一部だけの版の部品には ~ を付ける
 COMPONENTS='join " ", map { my $c = $d->{components}{$_}; "$_=" . join(",", @{ $c->{versions} }) . ($c->{partial} ? "~" : "") } sort keys %{ $d->{components} }'
-COMPONENTS_WANT='gradle-plugin:org.springframework.boot=4.1.2 maven:com.auth0:java-jwt=4.5.0 maven:org.mybatis.spring.boot:mybatis-spring-boot-starter=4.0.1 npm:@scope/alpha=1.2.3 npm:beta=2.0.0,2.1.0 npm:epsilon=5.0.0 npm:gamma=3.0.0 npm:pnpm=11.10.0 npm:react=19.0.0 runtime:java=21~ tool:gradle=9.8.2'
+COMPONENTS_WANT='go:github.com/example/alpha=1.2.3 go:github.com/example/beta/v2=2.0.0 go:github.com/example/single=0.3.0 go:golang.org/x/net=0.16.0 npm:@scope/alpha=1.2.3 npm:beta=2.0.0,2.1.0 npm:epsilon=5.0.0 npm:gamma=3.0.0 npm:pnpm=11.10.0 npm:react=19.0.0 runtime:go=1.27.4'
 
 # 見本のファイルを、リポジトリの中の決まった場所に写す: place <リポジトリ>
 place() {
-    mkdir -p "$1/frontend" "$1/backend/gradle/wrapper"
+    mkdir -p "$1/frontend" "$1/backend"
     cp "$FIX/pnpm-lock.yaml" "$FIX/package.json" "$1/frontend/"
-    cp "$FIX/libs.versions.toml" "$1/backend/gradle/"
-    cp "$FIX/gradle-wrapper.properties" "$1/backend/gradle/wrapper/"
-    cp "$FIX/build.gradle" "$1/backend/"
+    cp "$FIX/go.mod.fixture" "$1/backend/go.mod"
 }
 
 # イメージと terraform と AWS と CI の見本を、リポジトリの中の決まった場所に写す: place_more <リポジトリ>
@@ -68,7 +66,7 @@ place_more() {
     # 見本の Dockerfile は、Dockerfile で始まらない名前で置き、写すときに Dockerfile の名前に戻す。
     # このリポジトリの main を読むときに、見本の FROM が本物のイメージとして読まれないようにするためである
     mkdir -p "$1/docker/app" "$1/docker/db" "$1/terraform" "$1/.github/workflows" "$1/.github/actions"
-    cp "$FIX/docker/app.dockerfile" "$1/docker/app/Dockerfile"
+    cp "$FIX/docker/app.dockerfile.fixture" "$1/docker/app/Dockerfile"
     cp "$FIX/docker/db.prod.dockerfile" "$1/docker/db/Dockerfile.prod"
     cp "$FIX/compose.yaml" "$1/"
     cp -r "$FIX/tf/." "$1/terraform/"
@@ -129,27 +127,31 @@ push_origin() {
 
 case_components() {
     run_inventory
-    check "frontend と backend の6行の部品の鍵が、表の版の列のとおりの版で読まれる。( の付記のある pnpm のキーと、同じ名前の2つの版が読まれる" \
+    check "frontend と backend の部品の鍵が、表の版の列のとおりの版で読まれる。( の付記のある pnpm のキーと、同じ名前の2つの版が読まれる。go.mod は require の1行の形と ( ) で囲んだ形を読み、tool と replace と exclude を読まず、toolchain の版を runtime:go にする" \
         "$(out "$COMPONENTS")" "$COMPONENTS_WANT"
     check "部品ごとに、読んだファイルの場所を持つ" \
-        "$(out 'join " ", map { join(",", @{ $d->{components}{$_}{files} }) } qw(npm:beta npm:pnpm maven:com.auth0:java-jwt gradle-plugin:org.springframework.boot tool:gradle runtime:java)')" \
-        "frontend/pnpm-lock.yaml frontend/package.json backend/gradle/libs.versions.toml backend/gradle/libs.versions.toml backend/gradle/wrapper/gradle-wrapper.properties backend/build.gradle"
+        "$(out 'join " ", map { join(",", @{ $d->{components}{$_}{files} }) } qw(npm:beta npm:pnpm go:golang.org/x/net runtime:go)')" \
+        "frontend/pnpm-lock.yaml frontend/package.json backend/go.mod backend/go.mod"
     check "importers と snapshots の下のキーは読まれない" "$(out 'exists $d->{components}{"npm:delta"} ? "delta" : "none"')" "none"
     check "origin/main を取り込み、その commit を読む" "$(out '"$d->{ref} $d->{commit} " . ($d->{fetched} ? "fetched" : "not-fetched")')" \
         "origin/main $(git -C "$CASE/origin.git" rev-parse main) fetched"
+
+    push_origin 's/^toolchain [^\n]*\n//m' backend/go.mod
+    run_inventory
+    check "toolchain の行が無いときは、go の行の版を runtime:go の一部だけの版にする" "$(KP_SEL='^runtime:go\z' out "$COMPONENTS_SEL")" "runtime:go=1.27.0~"
 }
 
 case_main_not_worktree() {
     # 作業フォルダのファイルを書き換え、手元の main にもコミットする。どちらも origin/main には入れない
-    perl -0pi -e 's/JavaLanguageVersion\.of\(21\)/JavaLanguageVersion.of(25)/' "$CASE/repo/backend/build.gradle"
+    perl -0pi -e 's/toolchain go1\.27\.4/toolchain go1.27.9/' "$CASE/repo/backend/go.mod"
     perl -0pi -e 's/pnpm\@11\.10\.0/pnpm\@99.0.0/' "$CASE/repo/frontend/package.json"
     g "$CASE/repo" commit -q -m local frontend/package.json
     run_inventory
     check "作業フォルダのファイルと手元のコミットを変えても、一覧が変わらない" "$(out "$COMPONENTS")" "$COMPONENTS_WANT"
 
-    push_origin 's/gradle-9\.8\.2-bin/gradle-9.9.0-bin/' backend/gradle/wrapper/gradle-wrapper.properties
+    push_origin 's/toolchain go1\.27\.4/toolchain go1.27.5/' backend/go.mod
     run_inventory
-    check "origin/main のファイルを変えると、取り込んだあとの一覧が変わる" "$(out '$d->{components}{"tool:gradle"}{versions}[0]')" "9.9.0"
+    check "origin/main のファイルを変えると、取り込んだあとの一覧が変わる" "$(out '$d->{components}{"runtime:go"}{versions}[0]')" "1.27.5"
     check "取り込んだ origin/main の commit を返す" "$(out '"$d->{ref} $d->{commit} " . ($d->{fetched} ? "fetched" : "not-fetched")')" \
         "origin/main $(git -C "$CASE/origin.git" rev-parse main) fetched"
 }
@@ -168,12 +170,12 @@ case_head_fallback() {
 
     # origin の main を進めたあと、origin を取り込めなくする。手元の origin/main は古いまま残る
     old=$(git -C "$CASE/repo" rev-parse origin/main)
-    push_origin 's/gradle-9\.8\.2-bin/gradle-9.9.0-bin/' backend/gradle/wrapper/gradle-wrapper.properties
+    push_origin 's/toolchain go1\.27\.4/toolchain go1.27.5/' backend/go.mod
     g "$CASE/repo" remote set-url origin "$CASE/nosuch.git"
     run_inventory
     check "git fetch が失敗すると、fetched を偽にして手元の origin/main を読む" \
-        "$(out '"$d->{ref} $d->{commit} " . ($d->{fetched} ? "fetched" : "not-fetched") . " " . $d->{components}{"tool:gradle"}{versions}[0]')" \
-        "origin/main $old not-fetched 9.8.2"
+        "$(out '"$d->{ref} $d->{commit} " . ($d->{fetched} ? "fetched" : "not-fetched") . " " . $d->{components}{"runtime:go"}{versions}[0]')" \
+        "origin/main $old not-fetched 1.27.4"
 }
 
 # 見本のイメージと terraform と AWS と CI のファイルを origin の main に足す
@@ -189,16 +191,16 @@ COMPONENTS_SEL='join " ", map { my $c = $d->{components}{$_}; "$_=" . join(",", 
 case_images_ci() {
     push_more
     run_inventory
-    check "イメージと terraform と AWS と CI の5行の部品の鍵が、表の版の列のとおりの版で読まれる。21-jdk が partial になり、trixie-slim の版が分からないものになる" \
+    check "イメージと terraform と AWS と CI の5行の部品の鍵が、表の版の列のとおりの版で読まれる。1-trixie が partial になり、trixie-slim の版が分からないものになる" \
         "$(KP_SEL='^(?:image|terraform-provider|ci|action):|^npm:\@openai/' out "$COMPONENTS_SEL")" \
-        "action:actions/checkout=7.0.1 action:actions/setup-node= action:aws-actions/configure-aws-credentials=6.3.0 action:docker/setup-buildx-action=4.4.1 ci:node=24.22.2,24.22.3 ci:trivy=0.76.1 image:debian= image:docker=29~ image:eclipse-temurin=21~ image:ghcr.io/terraform-linters/tflint=0.65.0 image:postgres=17.11 image:valkey/valkey=8.0.12 npm:@openai/codex=0.166.0 terraform-provider:hashicorp/aws=5.100.0 terraform-provider:hashicorp/random=3.8.0"
+        "action:actions/checkout=7.0.1 action:actions/setup-node= action:aws-actions/configure-aws-credentials=6.3.0 action:docker/setup-buildx-action=4.4.1 ci:node=24.22.2,24.22.3 ci:trivy=0.76.1 image:debian= image:docker=29~ image:ghcr.io/terraform-linters/tflint=0.65.0 image:golang=1~ image:postgres=17.11 image:valkey/valkey=8.0.12 npm:@openai/codex=0.166.0 terraform-provider:hashicorp/aws=5.100.0 terraform-provider:hashicorp/random=3.8.0"
     check "5行の部品ごとに、読んだファイルの場所を持つ" \
-        "$(out 'join " ", map { join(",", @{ $d->{components}{$_}{files} }) } qw(image:eclipse-temurin image:postgres image:docker terraform-provider:hashicorp/aws ci:node action:actions/checkout npm:@openai/codex)')" \
+        "$(out 'join " ", map { join(",", @{ $d->{components}{$_}{files} }) } qw(image:golang image:postgres image:docker terraform-provider:hashicorp/aws ci:node action:actions/checkout npm:@openai/codex)')" \
         "docker/app/Dockerfile docker/db/Dockerfile.prod compose.yaml terraform/.terraform.lock.hcl .github/workflows/ci.yaml,.github/workflows/review.yml .github/workflows/ci.yaml,.github/workflows/review.yml .github/workflows/review.yml"
     check "前の段階の名前と scratch と変数の FROM は、イメージの鍵にならない" \
         "$(KP_SEL='^image:(?:builder|scratch|test|empty|\$)' out "$COMPONENTS_SEL")" ""
-    check "frontend と backend の6行の部品は変わらない" \
-        "$(KP_SEL='^(?:npm:(?!\@openai/)|maven:|gradle-plugin:|tool:|runtime:)' out "$COMPONENTS_SEL")" "$COMPONENTS_WANT"
+    check "frontend と backend の部品は変わらない" \
+        "$(KP_SEL='^(?:npm:(?!\@openai/)|go:|runtime:)' out "$COMPONENTS_SEL")" "$COMPONENTS_WANT"
 }
 
 case_aws() {
@@ -215,19 +217,19 @@ case_aws() {
 case_sbom() {
     cp "$FIX/sbom.json" "$CASE/gh/sbom.json"
     run_inventory
-    check "偽の gh の依存の一覧から、pkg:maven/ の部品だけが足される。gh を失敗させると sbom_ok が偽になる(依存の一覧を読めた場合)" \
-        "$(KP_SEL='^(?:maven|npm):' out "$COMPONENTS_SEL") $(out '$d->{sbom_ok} ? "sbom_ok" : "sbom_ng"')" \
-        "maven:com.auth0:java-jwt=4.5.0 maven:org.mybatis.spring.boot:mybatis-spring-boot-starter=4.0.1 maven:org.yaml:snakeyaml=2.4 npm:@scope/alpha=1.2.3 npm:beta=2.0.0,2.1.0 npm:epsilon=5.0.0 npm:gamma=3.0.0 npm:pnpm=11.10.0 npm:react=19.0.0 sbom_ok"
+    check "偽の gh の依存の一覧から、pkg:golang/ の部品だけが足され、版の先頭の v を落とす。gh を失敗させると sbom_ok が偽になる(依存の一覧を読めた場合)" \
+        "$(KP_SEL='^(?:go|npm):' out "$COMPONENTS_SEL") $(out '$d->{sbom_ok} ? "sbom_ok" : "sbom_ng"')" \
+        "go:github.com/example/alpha=1.2.3 go:github.com/example/beta/v2=2.0.0 go:github.com/example/sbom-only=1.4.0 go:github.com/example/single=0.3.0 go:golang.org/x/net=0.16.0 npm:@scope/alpha=1.2.3 npm:beta=2.0.0,2.1.0 npm:epsilon=5.0.0 npm:gamma=3.0.0 npm:pnpm=11.10.0 npm:react=19.0.0 sbom_ok"
     check "依存の一覧から足した部品は、依存の一覧を読んだことを場所に持つ" \
-        "$(out 'join " ", map { join(",", @{ $d->{components}{$_}{files} }) } qw(maven:org.yaml:snakeyaml maven:com.auth0:java-jwt)')" \
-        "dependency-graph/sbom backend/gradle/libs.versions.toml,dependency-graph/sbom"
+        "$(out 'join " ", map { join(",", @{ $d->{components}{$_}{files} }) } qw(go:github.com/example/sbom-only go:golang.org/x/net)')" \
+        "dependency-graph/sbom backend/go.mod,dependency-graph/sbom"
     check "pkg:github と pkg:githubactions の部品は足されない" \
-        "$(KP_SEL='checkout|example' out "$COMPONENTS_SEL")" ""
+        "$(KP_SEL='checkout|example/repo' out "$COMPONENTS_SEL")" ""
 
     export KP_FAKE_GH_FAIL=sbom
     run_inventory
-    check "偽の gh の依存の一覧から、pkg:maven/ の部品だけが足される。gh を失敗させると sbom_ok が偽になる(gh を失敗させた場合)" \
-        "$(out '(exists $d->{components}{"maven:org.yaml:snakeyaml"} ? "snakeyaml" : "none") . " " . ($d->{sbom_ok} ? "sbom_ok" : "sbom_ng")')" "none sbom_ng"
+    check "偽の gh の依存の一覧から、pkg:golang/ の部品だけが足され、版の先頭の v を落とす。gh を失敗させると sbom_ok が偽になる(gh を失敗させた場合)" \
+        "$(out '(exists $d->{components}{"go:github.com/example/sbom-only"} ? "sbom-only" : "none") . " " . ($d->{sbom_ok} ? "sbom_ok" : "sbom_ng")')" "none sbom_ng"
     unset KP_FAKE_GH_FAIL
     printf '{"sbom": ' >"$CASE/gh/sbom.json"
     run_inventory

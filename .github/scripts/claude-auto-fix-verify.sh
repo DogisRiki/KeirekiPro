@@ -57,7 +57,6 @@
 #   dependabot か container のときは、調べずに ok にする(red-check と dependabot は check の品質チェックで、
 #   container は verify-image ジョブで確かめる)。
 #     npm        frontend/pnpm-lock.yaml があり、組の範囲ごとに frontend-vuln-fix.sh vulnerable が 1 で終わること
-#     maven      backend-vuln-fix.sh tree で依存の木を書き、vulnerable が組の範囲で 1 で終わること
 #     go-stdlib  backend-vuln-fix.sh vulncheck と go_plan の .stdlib が null であること
 #     go-module  go_plan の .modules に、key の @ より前の部品が無いこと
 #     codeql     CODEQL_SARIF_DIR の *.sarif の結果に、$RUNNER_TEMP/codeql-alert.json の rule_id と同じ規則の ID
@@ -480,17 +479,6 @@ confirm_npm() {
     done
 }
 
-confirm_maven() {
-    local name rc
-    jq -e '(.name | type) == "string" and .name != ""' >/dev/null 2>&1 <<<"$DETAIL" || usage "maven の組の JSON の形が違います"
-    ranges_of "$DETAIL" >/dev/null
-    name=$(jq -r '.name' <<<"$DETAIL")
-    (cd "$TARGET" && bash "$BVF" tree "$W/tree") >&3 2>&3 || stop unfixed "依存の木を書き出せませんでした"
-    rc=0
-    (cd "$TARGET" && bash "$BVF" vulnerable "$W/tree" "$name" "" "$DETAIL") >&3 2>&3 || rc=$?
-    judge_vulnerable "$rc" "${name} の組の範囲"
-}
-
 # 使い方: go_plan_file。govulncheck の結果から go_plan の結果を $W/plan.json に書く
 go_plan_file() {
     (cd "$TARGET" && bash "$BVF" vulncheck "$W/vulncheck.json") 2>&3 >&3 || stop unfixed "govulncheck が失敗しました"
@@ -558,7 +546,6 @@ confirm_mode() {
     fi
     case "$KIND" in
     npm) confirm_npm ;;
-    maven) confirm_maven ;;
     go-stdlib) confirm_stdlib ;;
     go-module) confirm_module ;;
     codeql) confirm_codeql ;;
@@ -580,7 +567,7 @@ main() {
     *) usage "知らない形です: ${MODE}" ;;
     esac
     case "$KIND" in
-    npm | maven | go-stdlib | go-module | codeql | container | dependabot) ;;
+    npm | go-stdlib | go-module | codeql | container | dependabot) ;;
     *) usage "知らない種類です: ${KIND}" ;;
     esac
     [ -n "$KEY" ] || usage "key が空です"

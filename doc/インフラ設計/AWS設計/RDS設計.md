@@ -160,9 +160,9 @@ aws rds describe-db-instances --db-instance-identifier keirekipro-db --region ap
 
 | 項目 | 設定値 |
 |------|--------|
-| マイグレーションツール | Flyway |
+| マイグレーションツール | backend の部品 `internal/platform/migrate`(履歴の表は `flyway_schema_history` の形) |
 | 実行タイミング | アプリケーション起動時 |
-| マイグレーションファイル配置 | src/main/resources/db/migration/ |
+| マイグレーションファイル配置 | backend/db/migrations/ |
 | 実行ユーザー | keirekipro_master |
 
 ## 12. Secrets Manager連携

@@ -90,7 +90,7 @@ func TestRefreshToken_TTL7Days(t *testing.T) {
 	}
 }
 
-// TestRefreshToken_HashFieldsAsJSON は、ハッシュの項目と集合の要素が、本番で動いている Java 版が置く形と
+// TestRefreshToken_HashFieldsAsJSON は、ハッシュの項目と集合の要素が、Java 版が置いた形と
 // バイトまで同じであることと、Java 版が置いた形のハッシュを読めることを確かめる。
 // Java 版の形は、開発環境の Java 版にログインさせ、Redis に置かれた値を redis-cli で読んで確かめたものである。
 // Java 版は、項目の名前をそのまま、値を JSON の文字列にして置き、世代の番号も "0" のような文字列にする。

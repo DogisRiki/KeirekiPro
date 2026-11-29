@@ -862,7 +862,7 @@ if want retry_cancelled; then
     cancelled 2022 'claude-auto-fix npm lodash@4.17.21' "$YESTERDAY"
     cancelled 2023 'claude-auto-fix codeql 90' "$YESTERDAY"
     cancelled 2024 'claude-auto-fix npm minimist@1.2.8' "$YESTERDAY"
-    cancelled 2025 'claude-auto-fix maven com.example:gone@1.0.0' "$YESTERDAY"
+    cancelled 2025 'claude-auto-fix go-module example.com/gone@v1.0.0' "$YESTERDAY"
     vuln_runs fw 1201
     echo "{\"kind\":\"npm\",\"group\":${MINIMIST},\"reason\":\"r\"}" >"$FX/artifact-1201-vuln-fix-unresolved.jsonl"
     run_mode retry
@@ -873,7 +873,7 @@ if want retry_cancelled; then
         "$(input npm lodash@4.17.21 detail | jq -c .)" "$LODASH"
     expect_eq "前の結果のファイルが無ければ、vuln-fix の最新の成果物の組から作る" \
         "$(input npm minimist@1.2.8 detail | jq -c .)" "$MINIMIST"
-    if summary_has "起動しなかった: maven com.example:gone@1.0.0(入力 detail を作れない"; then
+    if summary_has "起動しなかった: go-module example.com/gone@v1.0.0(入力 detail を作れない"; then
         ok "入力を作れない対象は起動しない"
     else
         ng "入力を作れない対象は起動しない"

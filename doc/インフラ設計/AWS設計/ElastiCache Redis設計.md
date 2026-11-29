@@ -11,7 +11,7 @@
 | エンジン | Valkey |
 | メジャーエンジンバージョン | 8 |
 | ポート | 6379（読み書き）、6380（読み取り専用） |
-| 接続の形 | クラスターの形（backend はシークレットの `spring.data.redis.cluster.nodes` で接続する） |
+| 接続の形 | クラスターの形（backend は、本番では、シークレットの `redis-host` と `redis-port` の接続先にクラスターの形でつなぐ） |
 
 ### 1.2 使用量の上限
 
@@ -88,4 +88,4 @@
 
 | シークレット名 | 用途 |
 |---------------|------|
-| keirekipro/redis | キャッシュの接続情報（redis-host, redis-port, redis-password, spring.data.redis.cluster.nodes, spring.data.redis.username） |
+| keirekipro/redis | キャッシュの接続情報（redis-host, redis-port, redis-password, redis-username） |

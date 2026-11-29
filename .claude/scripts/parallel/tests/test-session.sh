@@ -651,8 +651,8 @@ t_prune_volumes_and_db() {
     put_session s-wt "$WT" "$k_wt" 200
     put_issue 45 "$WT" feat/wt s-wt
     FAKE_DB_RUNNING=1 ss "$MAIN_DIR" prune >/dev/null || die "prune の終了コード $?"
-    for line in "volume rm kp-nm-$k1" "volume rm kp-gradle-project-$k1" \
-        "volume rm kp-nm-$k2" "volume rm kp-gradle-project-$k2" \
+    for line in "volume rm kp-nm-$k1" \
+        "volume rm kp-nm-$k2" \
         "compose -p keirekipro exec -T db psql -U postgres -c DROP DATABASE IF EXISTS kp_$k1" \
         "compose -p keirekipro exec -T db psql -U postgres -c DROP DATABASE IF EXISTS kp_$k2"; do
         grep -qxF "$line" "$FAKE_DOCKER_LOG" || die "docker に '$line' が渡っていない: $(cat "$FAKE_DOCKER_LOG")"
@@ -680,7 +680,7 @@ t_prune_docker_unreachable() {
     ! printf '%s' "$out" | grep -q "ボリューム" || die "Docker につながらないのにボリュームを消したと出した: $out"
     printf '%s' "$err" | grep -q "Docker につながらない" || die "Docker につながらないことを標準エラーに出さない: $err"
     printf '%s' "$err" | grep -q "鍵 $k1" || die "標準エラーに鍵が出ない: $err"
-    printf '%s' "$err" | grep -q "kp-nm-$k1 kp-gradle-project-$k1" || die "標準エラーに消せなかったボリュームの名前が出ない: $err"
+    printf '%s' "$err" | grep -q "kp-nm-$k1" || die "標準エラーに消せなかったボリュームの名前が出ない: $err"
     printf '%s' "$err" | grep -q "kp_$k1" || die "標準エラーに消せなかった DB の名前が出ない: $err"
     ! grep -qE "volume rm|DROP DATABASE" "$FAKE_DOCKER_LOG" || die "Docker につながらないのに消そうとした: $(cat "$FAKE_DOCKER_LOG")"
     [ -f "$STATE/sessions/s-gone.json" ] || die "Docker につながらない(ボリュームと DB を消し終えていない)のに記録を片付けた"
@@ -691,21 +691,29 @@ t_prune_volume_failures_reported() {
     k1=$(fkey_path "$WORK/RepoGone")
     put_session s-gone "$WORK/RepoGone" "$k1" 100
     out=$(FAKE_DB_RUNNING=1 FAKE_DB_ABSENT="kp_$k1" FAKE_VOLUME_INUSE="kp-nm-$k1" \
-        FAKE_VOLUME_MISSING="kp-gradle-project-$k1" ss "$MAIN_DIR" prune 2>"$TMP_ROOT/err.txt") \
+        ss "$MAIN_DIR" prune 2>"$TMP_ROOT/err.txt") \
         || die "prune の終了コード $?"
     err=$(cat "$TMP_ROOT/err.txt")
     # 使用中で消せなかったボリュームは、名前つきで標準エラーに出す
     printf '%s' "$err" | grep -q "kp-nm-$k1 を消せない: .*volume is in use" || die "使用中のボリュームを標準エラーに出さない: $err"
-    # 無いものは失敗として出さない
-    ! printf '%s' "$err" | grep -q "kp-gradle-project-$k1" || die "無いボリュームを失敗として出した: $err"
+    # 無い DB は失敗として出さない
     ! printf '%s' "$err" | grep -q "kp_$k1" || die "無い DB を失敗として出した: $err"
     # 消せたものが無いので、「消した」は出さない
     ! printf '%s' "$out" | grep -q "ボリュームと DB を消した" || die "消せなかったのに消したと出した: $out"
     ! grep -q "DROP DATABASE" "$FAKE_DOCKER_LOG" || die "無い DB に DROP DATABASE を打った"
+    # 無いボリュームは失敗として出さず、消せた DB だけを出す
+    put_session s-gone "$WORK/RepoGone" "$k1" 100
+    out=$(FAKE_DB_RUNNING=1 FAKE_VOLUME_MISSING="kp-nm-$k1" ss "$MAIN_DIR" prune 2>"$TMP_ROOT/err.txt") \
+        || die "prune の終了コード $?"
+    err=$(cat "$TMP_ROOT/err.txt")
+    ! printf '%s' "$err" | grep -q "kp-nm-$k1" || die "無いボリュームを失敗として出した: $err"
+    printf '%s' "$out" | grep -qx "\[parallel\] 片付け: 作業フォルダごとのボリュームと DB を消した: kp_$k1" \
+        || die "無いボリュームを消したものとして出した: $out"
+    [ ! -f "$STATE/sessions/s-gone.json" ] || die "無いボリュームを消し終えたとみなさず、記録を残した"
     # 一部が消せたときは、消せたものだけを出す
     put_session s-gone "$WORK/RepoGone" "$k1" 100
     out=$(FAKE_DB_RUNNING=1 FAKE_VOLUME_INUSE="kp-nm-$k1" ss "$MAIN_DIR" prune 2>/dev/null) || die "prune の終了コード $?"
-    printf '%s' "$out" | grep -qx "\[parallel\] 片付け: 作業フォルダごとのボリュームと DB を消した: kp-gradle-project-$k1 kp_$k1" \
+    printf '%s' "$out" | grep -qx "\[parallel\] 片付け: 作業フォルダごとのボリュームと DB を消した: kp_$k1" \
         || die "消せたものだけを出していない: $out"
 }
 
@@ -784,14 +792,14 @@ t_prune_retry_after_docker_back() {
     [ "$(cat "$STATE/issues/42.json" 2>/dev/null)" = "$i_before" ] \
         || die "Docker につながらないのにIssueの記録が書き換わった: $(cat "$STATE/issues/42.json" 2>&1)"
     [ ! -f "$STATE/issues/46.json" ] || die "folder が空でブランチがどこにも無いIssueの記録を消していない"
-    printf '%s' "$err" | grep -q "kp-nm-$k1 kp-gradle-project-$k1" || die "標準エラーに消せなかったボリュームの名前が出ない: $err"
+    printf '%s' "$err" | grep -q "kp-nm-$k1" || die "標準エラーに消せなかったボリュームの名前が出ない: $err"
     printf '%s' "$err" | grep -q "kp_$k1" || die "標準エラーに消せなかった DB の名前が出ない: $err"
     printf '%s' "$err" | grep -q "次の片付け.*もう一度消しにいく" || die "次の片付けがもう一度消しにいくことを出さない: $err"
     ! printf '%s' "$err" | grep -q "手で消す" || die "手で消すことを求める文が残っている: $err"
     # Docker が戻ってから打ち直すと、同じ鍵のボリュームと DB を消して記録が片付く
     : >"$FAKE_DOCKER_LOG"
     FAKE_DB_RUNNING=1 ss "$MAIN_DIR" prune >/dev/null || die "打ち直した prune の終了コード $?"
-    for line in "volume rm kp-nm-$k1" "volume rm kp-gradle-project-$k1" \
+    for line in "volume rm kp-nm-$k1" \
         "compose -p keirekipro exec -T db psql -U postgres -c DROP DATABASE IF EXISTS kp_$k1"; do
         grep -qxF "$line" "$FAKE_DOCKER_LOG" || die "打ち直しで docker に '$line' が渡っていない: $(cat "$FAKE_DOCKER_LOG")"
     done
@@ -890,7 +898,7 @@ t_check_start_reports_kept() {
     lines=$(printf '%s\n' "$out" | wc -l)
     [ "$lines" -eq 1 ] || die "check-start の標準出力が1行でない: $out"
     [ "$(pj "$out" "\$d->{capacity}{active}")" = '[]' ] || die "check-start の標準出力の JSON が読めないか、capacity.active が空でない: $out"
-    printf '%s' "$err" | grep -q "kp-nm-$k1 kp-gradle-project-$k1" || die "check-start の標準エラーに消せなかったボリュームの名前が出ない: $err"
+    printf '%s' "$err" | grep -q "kp-nm-$k1" || die "check-start の標準エラーに消せなかったボリュームの名前が出ない: $err"
     printf '%s' "$err" | grep -q "kp_$k1" || die "check-start の標準エラーに消せなかった DB の名前が出ない: $err"
     printf '%s' "$err" | grep -q "次の片付け.*もう一度消しにいく" || die "check-start の標準エラーに、次の片付けがもう一度消しにいくことが出ない: $err"
 }

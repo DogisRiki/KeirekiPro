@@ -11,7 +11,7 @@ name: CodeQL
 # 診断の設定は全部 .github/ の下に置き、CODEOWNERS で所有者の承認を求める。
 #
 # ジョブを分ける理由:
-#   analyze は PR のコード(backend/gradlew と Gradle のビルドのスクリプト)を動かす。
+#   analyze は PR のコード(言語の対応表のビルドの命令。今は backend の go build)を動かす。
 #   そのため analyze には書き込みの権限を持たせず、checkout のトークンも残さない。
 #   結果を送る権限(security-events: write)は、PR のコードを動かさない upload だけが持つ。
 #
@@ -76,30 +76,6 @@ jobs:
         with:
           # PR のコードからトークンを読めないようにする。
           persist-credentials: false
-
-      - name: Set up JDK 21
-        if: matrix.language == 'java-kotlin'
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      # ci.yaml の backend-java が保存した Gradle の部品のキャッシュを読み込み、ビルドのたびの
-      # ダウンロードを省く。鍵と場所は ci.yaml の「Cache Gradle dependencies」と同じにする。
-      # 読み込むだけで保存しない(actions/cache/restore)。キャッシュに入っているのは部品の jar と
-      # Gradle の本体で、コンパイルの結果は入っていない(Gradle のビルドキャッシュは使っていない)。
-      # そのため、キャッシュがあっても Gradle は PR のコードを毎回コンパイルし、CodeQL が診断する
-      # 中身は変わらない。キャッシュが無いときは、今までどおりダウンロードして進む。
-      - name: Restore Gradle dependencies
-        if: matrix.language == 'java-kotlin'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'backend/gradle/libs.versions.toml') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

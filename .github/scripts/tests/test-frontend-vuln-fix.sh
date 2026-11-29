@@ -39,7 +39,7 @@ alert() { # number name relationship scope severity manifest range patched state
     alert 3 qs transitive '"development"' high frontend/pnpm-lock.yaml '< 6.16.1' 6.16.1; printf ','
     alert 4 direct-dep direct '"runtime"' high frontend/pnpm-lock.yaml '< 2.0.0' 2.0.0; printf ','
     alert 5 closed-one transitive '"runtime"' high frontend/pnpm-lock.yaml '< 2.0.0' 2.0.0 dismissed; printf ','
-    alert 6 back-end transitive '"runtime"' high backend/build.gradle '< 2.0.0' 2.0.0 open maven; printf '],['
+    alert 6 back-end transitive '"runtime"' high backend/go.mod '< 2.0.0' 2.0.0 open go; printf '],['
     alert 7 no-fix transitive '"runtime"' critical frontend/pnpm-lock.yaml '< 9.9.9' none; printf ','
     alert 8 '@scope/run' transitive '"runtime"' HIGH frontend/pnpm-lock.yaml '< 1.2.3' 1.2.3; printf ','
     alert 9 dev-crit transitive '"development"' critical frontend/pnpm-lock.yaml '< 3.0.0' 3.0.0; printf ','

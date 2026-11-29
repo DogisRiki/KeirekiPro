@@ -218,7 +218,7 @@ func redisKeys(t *testing.T, env deleteEnv, keys ...string) int64 {
 }
 
 // sessionKeys は、ログインを続けるための値 sessions のハッシュの名前と、利用者 id の集合の名前を返す。
-// 名前の形は、本番で動く Java 版も同じ形で読み書きする。期待の値は、処理の側の定数に頼らずに組み立てる。
+// 名前の形は、Java 版が読み書きした形と同じである。期待の値は、処理の側の定数に頼らずに組み立てる。
 func sessionKeys(id uuid.UUID, sessions ...auth.SessionTokens) []string {
 	keys := []string{"user-refresh-tokens:" + id.String()}
 	for _, s := range sessions {

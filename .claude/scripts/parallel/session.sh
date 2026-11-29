@@ -115,7 +115,7 @@
 #           無くなった作業フォルダの鍵(セッションの記録の folder_key か、folder から求めた鍵)ごとに、
 #           ラベル keirekipro.folder=<鍵> のコンテナを docker rm -f で消し、owner.json の folder_key が
 #           その鍵の枠を種類によらず取り戻す(コンテナを消せなければ枠は取り戻さない)。
-#           続けてボリューム(kp-nm-<鍵> kp-gradle-project-<鍵>)と DB(kp_<鍵>)を消す
+#           続けてボリューム(kp-nm-<鍵>)と DB(kp_<鍵>)を消す
 #         ボリュームと DB を消し終えた鍵の作業フォルダについてだけ、記録を片付ける。
 #           セッションの記録は消す。issues/<N>.json は、branch がローカルかリモートに残っていれば
 #           folder と session_id を空にして残し(check-start の branch_only はこれを引く)、branch がどこにも無ければ消す
@@ -369,7 +369,7 @@ _kp_ss_remove_folder_data() { # <記録の置き場所> <鍵>...
     [ $# -gt 0 ] || return 0
     if ! out=$(docker version --format '{{.Server.Version}}' 2>&1); then
         for key in "$@"; do
-            left_vols+=" kp-nm-$key kp-gradle-project-$key"
+            left_vols+=" kp-nm-$key"
             left_dbs+=" kp_$key"
         done
         printf '[parallel] Docker につながらないので、作業フォルダごとのコンテナとボリュームと DB を消していない(鍵 %s): %s\n' \
@@ -388,20 +388,19 @@ _kp_ss_remove_folder_data() { # <記録の置き場所> <鍵>...
             printf '[parallel] 作業フォルダ(鍵 %s)のコンテナを消せないので、その鍵の枠を取り戻していない: %s\n' \
                 "$key" "$(_kp_ss_one_line "$out")" >&2
         fi
-        for name in "kp-nm-$key" "kp-gradle-project-$key"; do
-            if out=$(docker volume rm "$name" 2>&1); then
-                removed+=" $name"
-            else
-                case "$out" in
-                    *[Nn]o\ such\ volume*) ;;
-                    *)
-                        printf '[parallel] ボリューム %s を消せない: %s\n' "$name" "$(_kp_ss_one_line "$out")" >&2
-                        left_vols+=" $name"
-                        ok=0
-                        ;;
-                esac
-            fi
-        done
+        name="kp-nm-$key"
+        if out=$(docker volume rm "$name" 2>&1); then
+            removed+=" $name"
+        else
+            case "$out" in
+                *[Nn]o\ such\ volume*) ;;
+                *)
+                    printf '[parallel] ボリューム %s を消せない: %s\n' "$name" "$(_kp_ss_one_line "$out")" >&2
+                    left_vols+=" $name"
+                    ok=0
+                    ;;
+            esac
+        fi
         db="kp_$key"
         if [ "$db_up" != 1 ]; then
             left_dbs+=" $db"

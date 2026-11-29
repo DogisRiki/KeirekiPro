@@ -515,8 +515,8 @@ if want notice_gone; then
     # 鍵の Issue と、ラベル claude-auto-fix の PR は扱わない
     add_issue 104 "$BOT" "Claude を動かす鍵を取り替えてください" '本文 <!-- claude-auto-fix-key -->' claude-auto-fix
     add_issue 105 "$BOT" "PR" '本文 <!-- claude-auto-fix-issue key=codeql:93 kind=unfixed run=1 -->' claude-auto-fix true
-    # key に : を含む種類 maven の Issue。Dependabot の警告が無いので消えている
-    add_issue 106 "$BOT" "Claude が直せなかった maven の脆弱性" '本文 <!-- claude-auto-fix-issue key=maven:com.example:lib@1.2.3 kind=unfixed run=1 -->' claude-auto-fix
+    # 種類 npm の Issue(key にスコープの @ と / を含む)。Dependabot の警告が無いので消えている
+    add_issue 106 "$BOT" "Claude が直せなかった npm の部品 @scope/lib@1.2.3 の脆弱性" '本文 <!-- claude-auto-fix-issue key=npm:@scope/lib@1.2.3 kind=unfixed run=1 -->' claude-auto-fix
     # 本文は unfixed でも、github-actions[bot] のあとのコメントで状態が変わった。利用者のコメントの目印は読まない
     add_issue 107 "$BOT" "Claude が直せなかった CodeQL の警告 #93" '本文 <!-- claude-auto-fix-issue key=codeql:93 kind=unavailable run=1 -->' claude-auto-fix
     put '.comments["107"] = [{user: {login: "someone"}, body: "<!-- claude-auto-fix-issue key=codeql:92 kind=unfixed run=9 -->", created_at: "2026-11-02T00:00:00Z"}]'
