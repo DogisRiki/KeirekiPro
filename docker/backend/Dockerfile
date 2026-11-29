@@ -11,7 +11,7 @@
 #     Noto Serif CJK JP の名前なので、4つのファイルが無いと、開発サーバの PDF が明朝系を選んでも明朝系にならない。
 #     本番のイメージ(Dockerfile.prod)と同じファイルを置く
 # Go のモジュールとビルドのキャッシュは /cache に置き、compose のボリューム backend-cache を差し込む。
-FROM docker:29-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a7030740d6d AS docker-cli
+FROM docker:29-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25 AS docker-cli
 
 FROM golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d
 
