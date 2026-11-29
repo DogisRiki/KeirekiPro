@@ -81,17 +81,18 @@
 
 | 変数名 | 値 | 説明 |
 |--------|-----|------|
-| SPRING_PROFILES_ACTIVE | prod | Spring Bootプロファイル |
 | TZ | Asia/Tokyo | タイムゾーン |
-| JAVA_TOOL_OPTIONS | -XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 | JVMオプション |
+| KEIREKIPRO_ENV | prod | 動かす環境の名前(設定の既定の値を環境ごとに選ぶ) |
 
 ### 3.5 シークレット参照
 
 | 変数名 | 参照先（Secrets Manager ARN） |
 |--------|-------------------------------|
-| ※spring.config.importで自動取得 | keirekipro/rds |
-| ※spring.config.importで自動取得 | keirekipro/redis |
-| ※spring.config.importで自動取得 | keirekipro/jwt |
+| ※起動のときに backend が AWS SDK で名前を指して読む | keirekipro/rds |
+| ※起動のときに backend が AWS SDK で名前を指して読む | keirekipro/redis |
+| ※起動のときに backend が AWS SDK で名前を指して読む | keirekipro/jwt |
+| ※起動のときに backend が AWS SDK で名前を指して読む | keirekipro/oidc/google |
+| ※起動のときに backend が AWS SDK で名前を指して読む | keirekipro/oidc/github |
 
 ### 3.6 ログ設定
 
@@ -106,10 +107,10 @@
 
 | 項目 | 設定値 |
 |------|--------|
-| コマンド | CMD-SHELL, curl -f http://localhost:8080/actuator/health \|\| exit 1 |
+| コマンド | CMD-SHELL, curl -f http://localhost:8080/healthz \|\| exit 1 |
 | 間隔 | 30秒 |
 | タイムアウト | 5秒 |
-| 開始期間 | 60秒 |
+| 開始期間 | 180秒 |
 | リトライ回数 | 3回 |
 
 ## 4. サービス設計
@@ -158,7 +159,7 @@
 ※デプロイ時の挙動
 - 新タスク起動およびヘルスチェック通過後、旧タスクをALBターゲットグループから登録解除する
 - 登録解除遅延（120秒）の間、進行中リクエストの完了を待機する
-- 登録解除完了後、ECSがSIGTERMを送信し、Spring Bootのgraceful shutdown（最大90秒）でリクエスト完了後にプロセスを終了する
+- 登録解除完了後、ECSがSIGTERMを送信し、backend のgraceful shutdown（最大90秒）でリクエスト完了後にプロセスを終了する
 - stopTimeout（120秒）を超えた場合はSIGKILLで強制終了する
 
 ### 4.5 オートスケーリング設定
@@ -183,34 +184,53 @@
 ### 5.1 マルチステージビルド構成
 
 ```dockerfile
-# ビルドステージ
-FROM eclipse-temurin:21-jdk AS builder
-WORKDIR /app
-COPY gradlew .
-COPY gradle gradle
-COPY build.gradle settings.gradle ./
-COPY src src
-RUN chmod +x ./gradlew && ./gradlew bootJar --no-daemon
+# 組み立ての工程(文脈は ./backend)
+FROM golang:1.27.4-trixie AS builder
+ARG TARGETARCH
+ARG VERSION=dev
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY migrations.go mailtemplates.go ./
+COPY cmd cmd
+COPY internal internal
+COPY db/migrations db/migrations
+COPY assets/mail assets/mail
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath \
+        -ldflags="-s -w -X main.version=${VERSION}" \
+        -o /out/keirekipro ./cmd/keirekipro
 
-# 実行ステージ
-FROM eclipse-temurin:21-jre
+# 実行の工程(PDF を作る Chromium の入った土台)
+FROM chromedp/headless-shell
+RUN apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
+    apt-get install -y --no-install-recommends ca-certificates curl fontconfig && \
+    rm -rf /var/lib/apt/lists/*
+COPY assets/fonts/NotoSansJP-Regular.ttf assets/fonts/NotoSansJP-Bold.ttf \
+     assets/fonts/NotoSerifJP-Regular.ttf assets/fonts/NotoSerifJP-Bold.ttf \
+     /usr/share/fonts/keirekipro/
+COPY assets/fonts.conf /etc/fonts/local.conf
+RUN fc-cache -f
+RUN groupadd --system --gid 10001 keirekipro && \
+    useradd --system --uid 10001 --gid keirekipro --create-home --home-dir /home/keirekipro \
+        --shell /usr/sbin/nologin keirekipro
+COPY --from=builder /out/keirekipro /app/keirekipro
+USER 10001:10001
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
-RUN groupadd -r spring && useradd -r -g spring spring
-COPY --from=builder /app/build/libs/*.jar app.jar
-RUN chown -R spring:spring /app
-USER spring
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["/app/keirekipro"]
 ```
+
+正は `docker/backend/Dockerfile.prod` である。土台のイメージの版は digest で固定し、Dependabot が更新を届ける。
+マイグレーションの SQL とメールのひな形はプログラムに埋め込み、PDF のフォントは `backend/assets/fonts/` の4つのファイルを置く。
 
 ### 5.2 ビルド設定
 
 | 項目 | 設定値 |
 |------|--------|
-| ベースイメージ（ビルド） | eclipse-temurin:21-jdk |
-| ベースイメージ（実行） | eclipse-temurin:21-jre |
-| 実行ユーザー | spring（非root） |
+| ベースイメージ（ビルド） | golang(版は `backend/go.mod` の toolchain と同じ) |
+| ベースイメージ（実行） | chromedp/headless-shell(Debian trixie-slim と Chromium) |
+| 実行ユーザー | keirekipro(uid 10001、非root) |
 | 公開ポート | 8080 |
 
 ## 6. CloudWatch Logs設計

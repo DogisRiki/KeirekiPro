@@ -602,7 +602,7 @@
   - _要件: 6.3_
 
 - [ ] 13. Java と Spring を前提にした記述を書き換える(PR 6-4)
-- [ ] 13.1 言語を書いてよい文書を Go 版に合わせて書き直す (並行可)
+- [x] 13.1 言語を書いてよい文書を Go 版に合わせて書き直す (並行可)
 
   Claude は、`README.md`、`backend/CLAUDE.md` と `backend/` の中のほかの説明、`.kiro/steering/tech.md`、`doc/` の設計図(`DB設計/` `インフラ設計/` `クラス図/` `シーケンス図/` `モデル図/` `ログ設計/`)を、Go 版の作りに合わせて書き直す。Java 版のクラス図は、Go 版のパッケージの図に替える。
   - 完了の確かめ方: 書き直した文書に Java 版の作りの記述が残っていない
@@ -865,6 +865,7 @@
 - タスク10.8の置き場のファイルと消すファイル(タスク10.8で作ったもの): `.github/` の置き場に `workflows/release.yaml` と `workflows/backend-deploy.yaml` を足し、タスク10.5と10.6の `workflows/guardrails.yaml` から `test-backend-deploy-impl.sh` を流す手順を消した。タスク10.9で、所有者が `.github/scripts/backend-deploy-impl.sh` と `.github/scripts/tests/test-backend-deploy-impl.sh` を `git rm` する
 - 出荷のイメージのタグ(タスク10.8で決めたこと): `backend-deploy.yaml` は、`backend/` を文脈にして `docker/backend/Dockerfile.prod` を組み立て、イメージのタグを、Go 版に切り替えた出荷と同じ `go-<コミットの SHA>` の形のままにする。ECR のリポジトリは同じタグを書き換えない設定(`terraform/main.tf` の `image_tag_mutability = "IMMUTABLE"`)で、形を変える理由が無いためである。版を決める手順だけが使っていたタスク定義の読み出しは、手順ごと消した。新しいタスク定義を作る手順は、今のタスク定義を自分で読む
 - escape-hatch の Gradle の節(機能全体の検証で直したこと): `check-escape-hatches.sh` の第1節は、差分に関係なく `backend/build.gradle` を読んでいたので、タスク10.3で Gradle を消すと、どの PR でも「品質ゲート配線の改変」を出して落ちた。design.md の「6-1 で Gradle を消すと失敗する必須の検査」の一覧に載っていなかった。第1節と、テストの偽の `build.gradle` と第1節の場合を消した。テストの準備が偽の Gradle のファイルを作っていたので、テストはこの失敗を見つけられなかった
+- Go と SQL のコメントに残る Java 版の記述(タスク13.1の確認役の審査で分かったこと): `backend/db/queries/auth.sql` と `resumes.sql`、そこから生成した `sqlcgen` のコード、`internal/auth` と `internal/resume` の Go のコメント、`internal/resume/templates/resume.html.tmpl` の CSS のコメントに、「本番で動く Java 版も同じ表を読み書きする」のような、もう正しくない記述が残る。どれも文書ではないので、タスク13.1から13.3のどれも受け持たない。Claude は、タスク13.4の PR の本文の、残した行の一覧に、理由と一緒に書く
 
 ## 完了条件(全タスク共通)
 
