@@ -610,7 +610,7 @@
   - _要件: 15.1, 15.2_
   - _対象の部品: 段階6の削除と書き換え_
 
-- [ ] 13.2 言語に依存しない書き方にする文書を書き換える (並行可)
+- [x] 13.2 言語に依存しない書き方にする文書を書き換える (並行可)
 
   Claude は、ルートの `CLAUDE.md` と `REVIEW.md`、スキル(`verify-backend` `verify-all` `verify-ui` `kiro-impl` `retrospective` `goal-fix-tests` `vuln-watch`)、`.kiro/settings/rules/spec-writing.md` と `owner-writing.md`、`.kiro/settings/templates/specs/design.md`、`.kiro/steering/structure.md` と `product.md`、`doc/開発フロー/` の4つの手順書から、言語と道具の名前を消し、「backend の品質チェック」「backend の変異テスト」のように書く。spec-writing.md の「`./gradlew check`」の例も、言語に依存しない例に替える。
   - 完了の確かめ方: 書き換えた文書に、語の一覧の語が残っていない

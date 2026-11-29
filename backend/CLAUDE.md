@@ -45,7 +45,7 @@ backend配下を変更するとき常に適用する。backend は Go で書き�
 - HTTP の受け口のテストは、`internal/httpapi` で `net/http/httptest` を使い、要求と応答の取り決めを確かめる
 - テストのデータは、パッケージの `testdata/` と `backend/testdata/fixtures/` に置いて使い回す
 - 新規テストは対象コードを一時的に壊して赤くなることを確認してから戻す(assertの実効性確認)。壊す箇所の数と、壊した写しの作り方と流し方は `.kiro/steering/tech.md` の「テストの完全性」に従う
-- `t.Skip`・`//nolint`・アサーション削除・検査の設定を緩める変更で「見かけの合格」を作らない(escape-hatchチェックが検知)
+- テストを飛ばす書き方(`t.Skip`)・静的な検査を外す注釈(`//nolint`)・アサーション削除・検査の設定を緩める変更で「見かけの合格」を作らない(escape-hatchチェックが検知)
 
 ## 完了前コマンド(この順で直列実行)
 
@@ -56,10 +56,14 @@ bash .claude/scripts/parallel/run-check.sh backend make fmt
 bash .claude/scripts/parallel/run-check.sh backend make check
 ```
 
-- `make check` は、書式の検査、生成したコードの食い違いの検査、静的な検査と依存の向きの検査、テスト(`-race`)、カバレッジの下限(`./internal/...` の文の93%)の検査、ビルドを順に動かす
-- 閾値と検査の設定は `Makefile` `.golangci.yml` `.testcoverage.yml` `.gremlins.yaml`(CODEOWNERS保護・編集禁止)にある
-- 作業の途中は、変えたパッケージのテストだけを流す(例: `bash .claude/scripts/parallel/run-check.sh backend go test -race -count=1 ./internal/platform/pdf/...`)
-- `make vuln` は呼ばれる箇所のある脆弱性を調べる。`make mutation-diff BASE=<git の参照>` は変えた箇所の変異テストで、git の履歴が要るので CI で動く
+- 1つ目の `make fmt` は書式を直すコマンド、2つ目の `make check` は品質チェックの全体のコマンドである。スキルと手順書の「backend の品質チェック」は `make check` を指す
+- `make check` は、書式の検査(`fmt-check`)、生成したコードの食い違いの検査(`generate-check`)、静的な検査と依存の向きの検査(`lint`)、テスト(`test`。`-race` を付ける)、カバレッジの下限(`./internal/...` の文の93%)の検査(`coverage`)、ビルド(`build`)を順に動かす
+- テストの全体だけを流すときは `make test` を動かす
+- `make check` が失敗したら、直したあとに、落ちた検査だけを make のターゲットの名前(例 `bash .claude/scripts/parallel/run-check.sh backend make lint`)で流し直す
+- 閾値と検査とコード生成の設定は `Makefile` `.golangci.yml` `.testcoverage.yml` `.gremlins.yaml` `api/oapi-codegen.yaml` `sqlc.yaml` にある。これらはゲート設定ファイルで、CODEOWNERS が保護する。Claude は変更しない
+- 作業の途中は、変えたパッケージのテストだけを流す(例: `bash .claude/scripts/parallel/run-check.sh backend go test -race -count=1 ./internal/platform/pdf/...`)。1つのテストだけを流すときは `-run '<テスト関数の名前>'` を足す
+- 結合テストは testcontainers-go で Postgres と Redis を動かすので、`make check` と結合テストを含むテストは時間がかかる
+- `make vuln` は呼ばれる箇所のある脆弱性を調べる。`make mutation-diff BASE=<git の参照>` は変えた箇所の変異テスト(スキルと手順書の「backend の変異テスト」)で、git の履歴が要るので CI で動く
 - 本番のイメージは、`docker build -f docker/backend/Dockerfile.prod backend` で組み立てる
 
 ## Redis と S3 の形を変えるとき(2回の出荷)

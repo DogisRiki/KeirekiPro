@@ -10,7 +10,7 @@ Codexによるクロスレビュー)で担保する。人間が関与するの�
 
 | パス | 内容 | スコープ別ガイド |
 |---|---|---|
-| `backend/` | Spring Boot API(Java 21 / オニオン+DDD+CQRS) | `backend/CLAUDE.md` |
+| `backend/` | API サーバ(機能のまとまりごとのパッケージ) | `backend/CLAUDE.md` |
 | `frontend/` | React SPA(TS / Vite / bulletproof-react型) | `frontend/CLAUDE.md` |
 | `terraform/` | AWS IaC | `terraform/CLAUDE.md` |
 | `docker/` + `compose.yaml` | 開発環境(全コマンドはコンテナ内実行) | - |
@@ -27,7 +27,7 @@ Claude は、1つのセッションの中では品質チェックを順に1つ�
 同時に走らせる数は、作業PCごとの設定 `keirekipro.parallelSlots`(初期値1)で決まる。所有者に数を変えるよう頼まれたら、Claude は次の順で設定する。
 
 1. `docker info --format '{{.MemTotal}}'` で Docker に割り当てたメモリ(バイト)を読む
-2. 目安の数を、(割り当てたメモリ − 約1GB)÷ 約5.2GB の小数点以下を切り捨てて求める(最小1)。約1GBは共有のサービスの分、約5.2GBは backend の品質チェック1回分(テストを2つの JVM に分けて流す分を含む)
+2. 目安の数を、(割り当てたメモリ − 約1GB)÷ 約5.2GB の小数点以下を切り捨てて求める(最小1)。約1GBは共有のサービスの分、約5.2GBは backend の品質チェック1回分
 3. 数と求め方を所有者に示してから、`git config keirekipro.parallelSlots <数>` で設定する
 
 CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/parallel/run-check.sh <領域>` を外し、
@@ -37,9 +37,9 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 
 - 作業は必ずfeatureブランチで行う。mainブランチではcommit/pushしない(hookでもブロックされる)
 - ゲート設定ファイル(次の箇条の一覧)は変更しない。変更が必要なときは理由を添えて人間に提案する
-- 人間の承認が必要な変更: ライブラリの入手先と実行設定(`frontend/.npmrc` `.pnpmfile.cjs` `.pnpmfile.mjs` `pnpm-workspace.yaml`)の変更・backendのビルドスクリプト(`*.gradle` `*.gradle.kts`)の変更・DBスキーマ変更(マイグレーション)・ゲート設定ファイルの変更・検査を外す注釈と依存の別の部品への差し替え・リポジトリ外部へのデータ送信。これらを含むPRは承認まで自動マージされない(dependency-gate / escape-hatch / CODEOWNERSが機械強制)
-  - ゲート設定ファイル(品質チェックが何を調べるかを決めるファイル): `.github/` `.claude/` `.gitleaksignore` `.gitleaks.toml` `.editorconfig`。frontend の `eslint.config.*` `vite.config.*` `vitest.config.*` `vitest.workspace.*` `playwright.config.*` `tsconfig*.json` `.prettierrc*` `prettier.config.*` `.prettierignore` `knip.*` `stryker.conf*` と、`package.json` の依存の版と `packageManager` のほかの欄。backend の `gradle/quality.gradle` `config/` ArchUnitテスト `Makefile` `.golangci.yml` `.testcoverage.yml` `.gremlins.yaml` `api/oapi-codegen.yaml` `sqlc.yaml`。terraform の `.checkov.yaml` `.tflint.hcl` `.checkov.baseline` と、`docker/terraform/Dockerfile` の FROM の版のほかの行
-- 依存のバージョン宣言(`package.json` の依存の版 `pnpm-lock.yaml` `libs.versions.toml` `gradle-wrapper.properties`)は承認の対象外。dependency-review(新規の脆弱性)・dependency-cooldown(公開から72時間未満)・gradle-wrapper(配布元と公表チェックサム)が代わりに止める。**バージョンは `backend/gradle/libs.versions.toml` に集約し、`build.gradle` に直書きしない**(直書きすると承認が必要な側に戻る)
+- 人間の承認が必要な変更: ライブラリの入手先と実行設定(`frontend/.npmrc` `.pnpmfile.cjs` `.pnpmfile.mjs` `pnpm-workspace.yaml`)の変更・DBスキーマ変更(マイグレーション)・ゲート設定ファイルの変更・検査を外す注釈と依存の別の部品への差し替え・リポジトリ外部へのデータ送信。これらを含むPRは承認まで自動マージされない(dependency-gate / escape-hatch / CODEOWNERSが機械強制)
+  - ゲート設定ファイル(品質チェックが何を調べるかを決めるファイル): `.github/` `.claude/` `.gitleaksignore` `.gitleaks.toml` `.editorconfig`。frontend の `eslint.config.*` `vite.config.*` `vitest.config.*` `vitest.workspace.*` `playwright.config.*` `tsconfig*.json` `.prettierrc*` `prettier.config.*` `.prettierignore` `knip.*` `stryker.conf*` と、`package.json` の依存の版と `packageManager` のほかの欄。backend の品質チェックとコード生成の設定ファイル(一覧は `backend/CLAUDE.md` の「完了前コマンド」)。terraform の `.checkov.yaml` `.tflint.hcl` `.checkov.baseline` と、`docker/terraform/Dockerfile` の FROM の版のほかの行
+- 依存のバージョン宣言(frontend の `package.json` の依存の版と `pnpm-lock.yaml`、backend の依存の版の宣言のファイル)は承認の対象外。dependency-review(新規の脆弱性)・dependency-cooldown(公開から72時間未満)が代わりに止める。backend の依存の版の宣言のファイルは `backend/CLAUDE.md` の「依存のバージョン」に書いた
 - CI の Node.js・Trivy・Codex CLI・Terraform の版を、公開から72時間経っていない版に変えるのは、所有者が会話で指示したときだけにし、`ci-tool-fast-update` のスキルに従う
 - テストのskip化・アサーション削除・カバレッジ/lint除外の追加で「見かけの合格」を作らない(escape-hatchチェックが機械検知)
 - 確かめの結果が、承認済みの spec かIssueの本文の合格の条件に届かないときは、合格と書かず、食い違いと目的を満たすと考える理由を報告・記録・PR本文に書く。合否は所有者が決め、決まるまで出荷しない

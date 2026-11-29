@@ -9,9 +9,9 @@ argument-hint: [frontend|backend] [対象テストの説明(任意)]
 
 - 対象領域のテストコマンドが exit 0 で成功している
   - frontend: `bash .claude/scripts/parallel/run-check.sh frontend pnpm test`
-  - backend: `bash .claude/scripts/parallel/run-check.sh backend make test`
-  - 単発のテスト(`npx vitest run <ファイル>`、`go test -race -run '<テスト関数の名前>' ./<パッケージのフォルダ>` など)も、`run-check.sh` で打つ
-  - backend のテストは、結合テストが testcontainers-go で Postgres と Redis を動かすので、`/verify-backend` の手順と同じく Bash の `run_in_background` で呼ぶ
+  - backend: `backend/CLAUDE.md` の「完了前コマンド」に書いた、テストの全体だけを流すコマンド
+  - 単発のテスト(frontend は `npx vitest run <ファイル>`、backend は `backend/CLAUDE.md` の「完了前コマンド」に書いた例)も、`run-check.sh` で打つ
+  - backend のテストは、結合テストがコンテナで Postgres と Redis を動かすので、`/verify-backend` の手順と同じく Bash の `run_in_background` で呼ぶ
   - `run-check.sh` の終了コード10・69・75は、コマンドを動かしていない。これらの扱いは `/verify-frontend` と `/verify-backend` の「順番待ちと検査できないとき」に従う。Claude は、69と75をテストの成功として数えず、修正のターンを使わずに理由を所有者に報告する
 - 既存テストファイルの削除・skip化・アサーション削除を行っていない
 
@@ -22,7 +22,7 @@ argument-hint: [frontend|backend] [対象テストの説明(任意)]
 
 ## 禁止事項
 
-- テストのskip/only/@Disabled/`t.Skip` の追加
+- テストのskip/onlyの追加(backend でテストを飛ばす書き方の例は `backend/CLAUDE.md` の「テスト方針」にある)
 - アサーションの削除・弱体化(期待値をテストが通る値に書き換えるだけの修正を含む。
   期待値が誤っていた場合は、その根拠を報告に含める)
 - テストファイルそのものの削除

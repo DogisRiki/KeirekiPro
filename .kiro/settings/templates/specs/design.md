@@ -43,12 +43,12 @@ Claude は、この設計がリポジトリで機械的に強制される決ま�
 
 各項目で確かめることは、次のとおりである。
 
-- backend のコードを置く層: 新しく作るクラスと変えるクラスを、オニオン・DDD・CQRS の層の役割(`backend/CLAUDE.md`)どおりの層に置いているか。ArchUnit のルールに反していないか。ArchUnit は、パッケージの依存の向き、名前の付け方、置き場所をテストで検査するライブラリである。
+- backend のコードを置く場所: 新しく作るコードと変えるコードを、パッケージの分け方(`backend/CLAUDE.md`)どおりの場所に置いているか。依存の向きの検査に反していないか。依存の向きの検査は、パッケージの読み込みの向きを機械で検査する。
 - frontend の機能ごとの境界: 新しく作るモジュールと変えるモジュールを、feature の境界(`frontend/CLAUDE.md`)どおりに置いているか。ESLint の境界のルールに反していないか。このルールは、ある feature から別の feature を直接 import することを禁じ、feature の外へは index からだけ公開させる。
 - frontend の状態の持ち方: サーバーから取るデータ(server state)を TanStack Query に置き、画面の中だけで持つデータ(client state)を Zustand に置いているか。
 - データベースの表の形: マイグレーションが expand-contract の決まりに従っているか。expand-contract とは、古い形と新しい形の両方で動く段階を挟み、表の形を2段階で変えることを指す。マイグレーションを含むときは、Claude はその旨を書く。マイグレーションを含む PR は、所有者が承認するまでマージされない。
-- 新しいライブラリの追加: 新しいライブラリを足すかどうか。足すときは、Claude はほかの選択肢と比べた結果を書く。Claude は、ライブラリのためにどのファイルを変えるかも書く。backend のビルドスクリプト(`*.gradle` `*.gradle.kts`)か、frontend のライブラリの入手先と実行の設定(`frontend/.npmrc` `.pnpmfile.cjs` `.pnpmfile.mjs` `pnpm-workspace.yaml`)を変える PR は、所有者が承認するまでマージされない。ライブラリの版を宣言するファイル(`package.json` `pnpm-lock.yaml` `libs.versions.toml` `gradle-wrapper.properties`)の変更は、所有者の承認を待たない。その変更は、所有者の承認の代わりに、`dependency-review`(新しく増えた脆弱性)、`dependency-cooldown`(公開から72時間たっていない版)、`gradle-wrapper`(配布元と公表されたチェックサム)の自動の検査が確かめる。Claude は、backend のライブラリの版を `backend/gradle/libs.versions.toml` に書き、`build.gradle` に直接書かない。直接書くと、その PR は所有者の承認を待つ側に入る。
-- 品質チェックの設定: `.github/` `eslint.config.js` `vite.config.ts` `quality.gradle` などの品質チェックの設定ファイルを変えずに済む設計か。変える必要があるときは、Claude はその変更を所有者への提案として設計から分けて書く。
+- 新しいライブラリの追加: 新しいライブラリを足すかどうか。足すときは、Claude はほかの選択肢と比べた結果を書く。Claude は、ライブラリのためにどのファイルを変えるかも書く。frontend のライブラリの入手先と実行の設定(`frontend/.npmrc` `.pnpmfile.cjs` `.pnpmfile.mjs` `pnpm-workspace.yaml`)を変える PR は、所有者が承認するまでマージされない。ライブラリの版を宣言するファイル(`package.json` `pnpm-lock.yaml` と、backend の依存の版の宣言のファイル)の変更は、所有者の承認を待たない。backend の依存の版の宣言のファイルは、`backend/CLAUDE.md` の「依存のバージョン」に書いてある。その変更は、所有者の承認の代わりに、`dependency-review`(新しく増えた脆弱性)と `dependency-cooldown`(公開から72時間たっていない版)の自動の検査が確かめる。
+- 品質チェックの設定: `.github/` `eslint.config.js` `vite.config.ts` と backend の品質チェックの設定ファイル(`backend/CLAUDE.md` の「完了前コマンド」に並べたもの)などの品質チェックの設定ファイルを変えずに済む設計か。変える必要があるときは、Claude はその変更を所有者への提案として設計から分けて書く。
 - 使う外部の機能がこのリポジトリで使えるか: 設計が頼る外部のサービスの機能が、このリポジトリの条件で実際に使えるか。Claude は、アカウントの種類(個人か Organization か)、プラン、リポジトリの公開範囲、地域、有効にする操作が要るかどうかを確かめる。Claude は、「設定の項目が何か」ではなく「そもそも使えるか」を、公式の提供条件と、実際のリポジトリの属性(`gh api repos/:owner/:repo` の `owner.type` など)の両方で確かめる。使えないときは、Claude は設計に進まず、代わりの案を比べるところからやり直す。
 -->
 - {{RELEVANT_ITEM}}: {{HOW_THE_DESIGN_KEEPS_IT}}
