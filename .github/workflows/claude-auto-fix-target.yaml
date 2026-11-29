@@ -38,7 +38,7 @@ on:
   workflow_dispatch:
     inputs:
       kind:
-        description: 対象の種類(codeql npm maven go-module go-stdlib container dependabot)
+        description: 対象の種類(codeql npm go-module go-stdlib container dependabot)
         type: string
         required: true
       key:
@@ -461,14 +461,6 @@ jobs:
             echo "build_mode=$(cut -f3 <<<"$row")"
             echo "build_command=$(cut -f4 <<<"$row")"
           } >>"$GITHUB_OUTPUT"
-
-      - name: Set up JDK 21 for CodeQL
-        id: codeql_java
-        if: steps.check.outputs.outcome == 'ok' && inputs.kind == 'codeql' && steps.codeql_lang.outputs.language == 'java-kotlin'
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
-        with:
-          distribution: temurin
-          java-version: '21'
 
       - name: Initialize CodeQL
         id: codeql_init

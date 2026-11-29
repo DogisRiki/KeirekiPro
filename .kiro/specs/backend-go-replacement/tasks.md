@@ -601,7 +601,7 @@
   - 受入基準とテストの対応: 要件6の受入基準3(Go 版だけで今のとおりに動く)は、`health_test.go` の `TestHealth_ActuatorPathRemoved`(`/actuator/health` に 404)と `TestHealth_UpAndDown` で確かめる
   - _要件: 6.3_
 
-- [ ] 13. Java と Spring を前提にした記述を書き換える(PR 6-4)
+- [x] 13. Java と Spring を前提にした記述を書き換える(PR 6-4)
 - [x] 13.1 言語を書いてよい文書を Go 版に合わせて書き直す (並行可)
 
   Claude は、`README.md`、`backend/CLAUDE.md` と `backend/` の中のほかの説明、`.kiro/steering/tech.md`、`doc/` の設計図(`DB設計/` `インフラ設計/` `クラス図/` `シーケンス図/` `モデル図/` `ログ設計/`)を、Go 版の作りに合わせて書き直す。Java 版のクラス図は、Go 版のパッケージの図に替える。
@@ -626,7 +626,7 @@
   - _要件: 15.1_
   - _依存: 13.1_
 
-- [ ] 13.4 Java 版だけの名前が残っていないことを確かめ、PR を出す
+- [x] 13.4 Java 版だけの名前が残っていないことを確かめ、PR を出す
 
   Claude は、Java 版のコードを消す PR 6-1 で消す前の `backend/gradle/libs.versions.toml` と `backend/build.gradle` と `docker/backend/` の Dockerfile を `git show` で読み、Go 版が使わない部品と道具と土台のイメージの名前を、design.md の語の一覧に足す。Claude は、`git grep -n -i -o -E '(^|[^[:alnum:]])(<語の一覧>)[[:alnum:]_]*'` を、言語を書いてよいファイルと `.kiro/specs/` を除いて動かし、`javascript` で始まる語を除く。残った語の行は、残す理由を添えて PR の本文に並べる。Claude は、実装のメモの「所有者に置いてもらう」のとおりに、置き場のファイルを所有者に本来の場所へ置いてもらったあと、すべてのテストと shellcheck と actionlint と `/verify-all` を通して PR を出す。
   - 完了の確かめ方: 語の検査で残った行が、`flyway_schema_history` のように Java 版を消したあとも使う名前の行だけで、PR の本文にその行と理由がある
@@ -866,7 +866,8 @@
 - 出荷のイメージのタグ(タスク10.8で決めたこと): `backend-deploy.yaml` は、`backend/` を文脈にして `docker/backend/Dockerfile.prod` を組み立て、イメージのタグを、Go 版に切り替えた出荷と同じ `go-<コミットの SHA>` の形のままにする。ECR のリポジトリは同じタグを書き換えない設定(`terraform/main.tf` の `image_tag_mutability = "IMMUTABLE"`)で、形を変える理由が無いためである。版を決める手順だけが使っていたタスク定義の読み出しは、手順ごと消した。新しいタスク定義を作る手順は、今のタスク定義を自分で読む
 - escape-hatch の Gradle の節(機能全体の検証で直したこと): `check-escape-hatches.sh` の第1節は、差分に関係なく `backend/build.gradle` を読んでいたので、タスク10.3で Gradle を消すと、どの PR でも「品質ゲート配線の改変」を出して落ちた。design.md の「6-1 で Gradle を消すと失敗する必須の検査」の一覧に載っていなかった。第1節と、テストの偽の `build.gradle` と第1節の場合を消した。テストの準備が偽の Gradle のファイルを作っていたので、テストはこの失敗を見つけられなかった
 - Go と SQL のコメントに残る Java 版の記述(タスク13.1の確認役の審査で分かったこと): `backend/db/queries/auth.sql` と `resumes.sql`、そこから生成した `sqlcgen` のコード、`internal/auth` と `internal/resume` の Go のコメント、`internal/resume/templates/resume.html.tmpl` の CSS のコメントに、「本番で動く Java 版も同じ表を読み書きする」のような、もう正しくない記述が残る。どれも文書ではないので、タスク13.1から13.3のどれも受け持たない。Claude は、タスク13.4の PR の本文の、残した行の一覧に、理由と一緒に書く
-- 語の一覧の検査で見つからない形(タスク13.3の確認役の審査で分かったこと): `NOPMD` のように、一覧の語が別の語の中に埋まった形は、語の前に区切りを求める `git grep` の形では見つからない。Claude は、タスク13.4で、語の前の区切りを外した `[[:alnum:]]+(<語の一覧>)` の形でも検索する。タスク13.3で作った置き場のファイルは、`.claude/.state/backend-go-replacement/place-13/` に、`.claude/` と `.github/` と `.gitleaksignore` の59個がある
+- 語の一覧の検査で見つからない形(タスク13.3の確認役の審査で分かったこと): `NOPMD` のように、一覧の語が別の語の中に埋まった形は、語の前に区切りを求める `git grep` の形では見つからない。Claude は、タスク13.4で、語の前の区切りを外した `[[:alnum:]]+(<語の一覧>)` の形でも検索する。タスク13.3で作った置き場のファイルは、`.claude/` と `.gitleaksignore` の4個が `.claude/.state/backend-go-replacement/place-13/` に、`.github/` の55個が会話の scratchpad の `place-13/` にある
+- 語の検査の完了の確かめ方との食い違い(タスク13.4の確認役の審査で分かったこと): 語の検査で残った行には、Java 版を消したあとも使う名前の行のほかに、「本番で動く Java 版も同じ表を読み書きする」のような、もう正しくないコメントの行と、Java 版の応答の形に合わせたことを示すテストの名前(`javaUnexpected` など)の行がある。13.4 の完了の確かめ方の字面には届かないので、Claude は、PR の本文に合格と書かず、残る行と理由を食い違いとして並べる。合否は所有者が決める
 
 ## 完了条件(全タスク共通)
 

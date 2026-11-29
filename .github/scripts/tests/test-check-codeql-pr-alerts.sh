@@ -79,7 +79,7 @@ alert() {
     local by="null" sev=""
     [ -n "$3" ] && by="{\"login\":\"$3\",\"type\":\"User\"}"
     [ -n "$5" ] && sev=",\"security_severity_level\":\"$5\""
-    printf '{"number":%s,"state":"%s","dismissed_by":%s,"dismissed_reason":null,"rule":{"id":"java/secret-rule-%s","name":"secret-rule-name","description":"secret-description","severity":"error"%s},"tool":{"name":"CodeQL"},"most_recent_instance":{"ref":"refs/heads/x","state":"%s","location":{"path":"backend/src/SecretPath.java","start_line":77},"message":{"text":"secret-message"}}}' \
+    printf '{"number":%s,"state":"%s","dismissed_by":%s,"dismissed_reason":null,"rule":{"id":"go/secret-rule-%s","name":"secret-rule-name","description":"secret-description","severity":"error"%s},"tool":{"name":"CodeQL"},"most_recent_instance":{"ref":"refs/heads/x","state":"%s","location":{"path":"backend/internal/secret/secret_path.go","start_line":77},"message":{"text":"secret-message"}}}' \
         "$1" "$2" "$by" "$1" "$sev" "$4"
 }
 

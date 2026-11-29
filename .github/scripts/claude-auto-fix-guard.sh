@@ -7,8 +7,7 @@
 #   1. check-escape-hatches.sh が、PR_BODY="" と OWNER_APPROVED=false で0以外になる。
 #      ゲートの設定のファイルの変更と、今の escape-hatch が見つける形は、この呼び出しで見つける
 #   2. 足した行に、検査から外す注釈がある
-#      (codeql[ lgtm istanbul ignore v8 ignore c8 ignore @SuppressWarnings @SuppressFBWarnings
-#       NOPMD CHECKSTYLE:OFF nosemgrep)
+#      (codeql[ lgtm istanbul ignore v8 ignore c8 ignore nosemgrep)
 #   3. 名前が ignore で終わるファイルを足したか、変えたか、消した。
 #      .github/container-scan-suppressions.json を変えた
 #   4. _test.go のファイルで、assert. require. t.Error t.Fatal を含む行を消した
@@ -25,10 +24,10 @@
 # 元のファイルの名前を見落とすためである。名前を変えただけでも元のファイルを消した変更として扱う。
 #
 # 環境変数:
-#   CAF_KIND : 対象の種類(npm maven go-stdlib go-module codeql container dependabot)。必須
+#   CAF_KIND : 対象の種類(npm go-stdlib go-module codeql container dependabot)。必須
 #
-# 今のフォルダは、調べるリポジトリの最上位にする。check-escape-hatches.sh が、今のフォルダの
-# backend/build.gradle も確かめるためである。
+# 今のフォルダは、調べるリポジトリの最上位にする。このスクリプトと check-escape-hatches.sh が、
+# git diff が出す最上位からのパスで、ファイルごとの差分を読むためである。
 #
 # テスト: .github/scripts/tests/test-claude-auto-fix-guard.sh
 # 使い方: claude-auto-fix-guard.sh <base> <head>
@@ -46,7 +45,7 @@ HEAD_SHA="$2"
 KIND="${CAF_KIND:-}"
 case "$KIND" in
 "") fail "環境変数 CAF_KIND に対象の種類がありません" ;;
-npm | maven | go-stdlib | go-module | codeql | container | dependabot) ;;
+npm | go-stdlib | go-module | codeql | container | dependabot) ;;
 *) fail "知らない種類です: $KIND" ;;
 esac
 
@@ -92,10 +91,6 @@ ANNOTATIONS=(
     'istanbul ignore'
     'v8 ignore'
     'c8 ignore'
-    '@SuppressWarnings'
-    '@SuppressFBWarnings'
-    'NOPMD'
-    'CHECKSTYLE:OFF'
     'nosemgrep'
 )
 GO_ASSERTIONS=(

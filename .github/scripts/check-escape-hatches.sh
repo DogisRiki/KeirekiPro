@@ -3,7 +3,7 @@
 # 逃げ道封鎖チェック(guardrails CI から実行)
 #
 # 「見かけの合格」を作る変更を機械的に拒否する。
-#   2. テストの skip/only/@Disabled 追加と、Go のテストの t.Skip / t.SkipNow / t.Skipf 追加
+#   2. テストの skip/only 追加と、Go のテストの t.Skip / t.SkipNow / t.Skipf 追加
 #   3. @ts-ignore / @ts-expect-error / @ts-nocheck の追加
 #   4. eslint-disable インラインコメントの追加と、Go の //nolint と // coverage-ignore の追加
 #   5. 既存テストのアサーション変更・削除(PR本文に Test-Change-Justification: が無ければ赤。
@@ -125,12 +125,6 @@ if [ -n "$found" ]; then
     report "テストの skip/only 追加" "$found"
 fi
 
-# --- 2b. @Disabled の追加(Java) ---
-found=$(added_lines_for '^backend/src/test/.*\.java$' | grep -E '@Disabled' || true)
-if [ -n "$found" ]; then
-    report "Javaテストの @Disabled 追加" "$found"
-fi
-
 # --- 2c. Go のテストの飛ばしの追加 ---
 # t.Skip / t.SkipNow / t.Skipf を見つける。受け手の名前は t に限らない(tb や b、
 # テストの外の助けの関数から呼ぶ形もある)ため、.Skip の呼び出しの形で見る。
@@ -165,12 +159,10 @@ fi
 
 # --- 5. 既存テストのアサーション変更・削除(.test. と .spec. の両方) ---
 ts_asserts=$(removed_lines_for '^frontend/.*\.(test|spec)\.(ts|tsx)$' | grep -E '\bexpect\s*\(' || true)
-java_asserts=$(removed_lines_for '^backend/src/test/.*\.java$' | grep -E '\bassert[A-Za-z]*\s*\(|\bverify\s*\(|\bassertThatThrownBy' || true)
-if [ -n "$ts_asserts$java_asserts" ]; then
+if [ -n "$ts_asserts" ]; then
     if ! echo "$PR_BODY" | grep -q 'Test-Change-Justification:'; then
         report "既存テストのアサーション変更・削除" "アサーションを含む行の変更・削除が検出されました。意図的な変更であれば PR 本文に「Test-Change-Justification: <理由>」を記載してください。
-${ts_asserts}
-${java_asserts}"
+${ts_asserts}"
     else
         echo "アサーション変更を検出しましたが、PR本文に Test-Change-Justification: の記載があるため通過します。" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
     fi
@@ -209,10 +201,6 @@ gate_patterns=(
     # frontend の未使用のコードの報告(knip)と変異テスト(stryker)の設定
     'frontend/\.?knip\.[^/]+$'
     'frontend/\.?stryker\.conf[^/]*$'
-    # backend の Java 版の品質チェックの定義と設定と、アーキテクチャの境界のテスト
-    'backend/gradle/quality\.gradle$'
-    'backend/config/'
-    'backend/src/test/java/com/example/keirekipro/unit/architecture/'
     # backend の Go 版の品質チェックとコード生成の設定
     'backend/(Makefile|\.golangci\.yml|\.testcoverage\.yml|\.gremlins\.yaml|api/oapi-codegen\.yaml|sqlc\.yaml)$'
     # terraform の静的検査(checkov と tflint)の設定と、checkov の既知の指摘の一覧

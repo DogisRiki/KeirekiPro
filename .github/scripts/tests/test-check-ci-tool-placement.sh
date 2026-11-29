@@ -41,7 +41,7 @@ DATA=.github/ci-tool-versions.json
 INV=.github/audit/inventory-targets.json
 
 # 使い方: base。問題の無い並びの根のフォルダを作り、$ROOT に入れる。
-# a.yaml の版の行は、3行目が TRIVY_VERSION、9行目が node-version、12行目が java-version。
+# a.yaml の版の行は、3行目が TRIVY_VERSION、9行目が node-version、12行目が version。
 # b.yaml の版の行は、6行目が node-version。
 base() {
     N=$((N + 1))
@@ -57,9 +57,9 @@ jobs:
       - uses: actions/setup-node@0123456789abcdef0123456789abcdef01234567 # v4.0.0
         with:
           node-version: '24.1.0'
-      - uses: actions/setup-java@0123456789abcdef0123456789abcdef01234567 # v4.0.0
+      - uses: golangci/golangci-lint-action@0123456789abcdef0123456789abcdef01234567 # v9.0.0
         with:
-          java-version: '21'
+          version: v2.6.1
 YAML
     cat >"$ROOT/$W/b.yaml" <<'YAML'
 name: b
@@ -91,7 +91,7 @@ YAML
     }
   },
   "excluded": [
-    { "file": ".github/workflows/a.yaml", "key": "java-version", "reason": "Java はメジャー版だけを書くため" }
+    { "file": ".github/workflows/a.yaml", "key": "version", "reason": "golangci-lint の版は手で上げるため" }
   ]
 }
 JSON
@@ -204,8 +204,8 @@ fi
 if want excluded_tool_key; then
     base
     edit "$DATA" $',\n        { "file": ".github/workflows/b.yaml", "key": "node-version" }' ''
-    edit "$DATA" '"reason": "Java はメジャー版だけを書くため" }' \
-        $'"reason": "Java はメジャー版だけを書くため" },\n    { "file": ".github/workflows/b.yaml", "key": "node-version", "reason": "試すため" }'
+    edit "$DATA" '"reason": "golangci-lint の版は手で上げるため" }' \
+        $'"reason": "golangci-lint の版は手で上げるため" },\n    { "file": ".github/workflows/b.yaml", "key": "node-version", "reason": "試すため" }'
     check
     l=$(lineof "$DATA" '"file": ".github/workflows/b.yaml", "key": "node-version", "reason"')
     expect_errors "excluded の組の名前が4つの道具の keys に入っていると失敗する" 1 \
@@ -231,20 +231,20 @@ fi
 
 if want no_reason; then
     base
-    edit "$DATA" ', "reason": "Java はメジャー版だけを書くため"' ''
+    edit "$DATA" ', "reason": "golangci-lint の版は手で上げるため"' ''
     check
-    l=$(lineof "$DATA" '"key": "java-version"')
+    l=$(lineof "$DATA" '"key": "version"')
     expect_errors "reason の無い excluded で失敗する" 1 \
-        "::error file=.github/ci-tool-versions.json,line=${l}::excluded の組 {\"file\": \".github/workflows/a.yaml\", \"key\": \"java-version\"} に、自動で上げない理由の reason がありません"
+        "::error file=.github/ci-tool-versions.json,line=${l}::excluded の組 {\"file\": \".github/workflows/a.yaml\", \"key\": \"version\"} に、自動で上げない理由の reason がありません"
 fi
 
 if want empty_reason; then
     base
-    edit "$DATA" '"reason": "Java はメジャー版だけを書くため"' $'"reason": " \\t "'
+    edit "$DATA" '"reason": "golangci-lint の版は手で上げるため"' $'"reason": " \\t "'
     check
-    l=$(lineof "$DATA" '"key": "java-version"')
+    l=$(lineof "$DATA" '"key": "version"')
     expect_errors "reason が空の excluded で失敗する" 1 \
-        "::error file=.github/ci-tool-versions.json,line=${l}::excluded の組 {\"file\": \".github/workflows/a.yaml\", \"key\": \"java-version\"} に、自動で上げない理由の reason がありません"
+        "::error file=.github/ci-tool-versions.json,line=${l}::excluded の組 {\"file\": \".github/workflows/a.yaml\", \"key\": \"version\"} に、自動で上げない理由の reason がありません"
 fi
 
 if want no_inventory_target; then
@@ -270,20 +270,20 @@ if want pair_line_missing; then
     base
     edit "$DATA" '{ "file": ".github/workflows/b.yaml", "key": "node-version" }' \
         $'{ "file": ".github/workflows/b.yaml", "key": "node-version" },\n        { "file": ".github/workflows/a.yaml", "key": "NODE_VERSION" }'
-    edit "$DATA" '"reason": "Java はメジャー版だけを書くため" }' \
-        $'"reason": "Java はメジャー版だけを書くため" },\n    { "file": ".github/workflows/b.yaml", "key": "java-version", "reason": "試すため" }'
+    edit "$DATA" '"reason": "golangci-lint の版は手で上げるため" }' \
+        $'"reason": "golangci-lint の版は手で上げるため" },\n    { "file": ".github/workflows/b.yaml", "key": "version", "reason": "試すため" }'
     check
     l1=$(lineof "$DATA" '"key": "NODE_VERSION" }')
-    l2=$(lineof "$DATA" '"file": ".github/workflows/b.yaml", "key": "java-version"')
+    l2=$(lineof "$DATA" '"file": ".github/workflows/b.yaml", "key": "version"')
     expect_errors "書き場所の組が指す行がファイルに無いと失敗する" 1 \
         "::error file=.github/ci-tool-versions.json,line=${l1}::組 {\"file\": \".github/workflows/a.yaml\", \"key\": \"NODE_VERSION\"} が指す版の行が .github/workflows/a.yaml にありません。組を消すか、ファイルと名前を直してください" \
-        "::error file=.github/ci-tool-versions.json,line=${l2}::組 {\"file\": \".github/workflows/b.yaml\", \"key\": \"java-version\"} が指す版の行が .github/workflows/b.yaml にありません。組を消すか、ファイルと名前を直してください"
+        "::error file=.github/ci-tool-versions.json,line=${l2}::組 {\"file\": \".github/workflows/b.yaml\", \"key\": \"version\"} が指す版の行が .github/workflows/b.yaml にありません。組を消すか、ファイルと名前を直してください"
 fi
 
 if want all_problems; then
     base
     printf '      - run: docker run --rm hadolint/hadolint:2.12.0 Dockerfile\n' >>"$ROOT/$W/a.yaml"
-    edit "$DATA" ', "reason": "Java はメジャー版だけを書くため"' ''
+    edit "$DATA" ', "reason": "golangci-lint の版は手で上げるため"' ''
     check
     expect_rc "問題が2つあれば、全部を調べてから 2 件と出して失敗する" 1 "版の書き場所の検査: 2 件の問題があります。"
 fi

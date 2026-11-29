@@ -96,15 +96,10 @@ if want not_hit; then
         "::error::見分け backend_go が当たらないのに、仕事 backend-go が動いて success ではない結果になりました(結果: failure)。"
 fi
 
-if want go_only; then
-    # 消した Java 版の仕事と比べる検査の仕事の結果を渡しても、判定に使わない
-    OUT=$(BACKEND_JAVA=true BACKEND_COMPAT=true JAVA_RESULT=failure COMPAT_RESULT=failure \
-        BACKEND_GO=true GO_RESULT=success bash "$SCRIPT" 2>&1)
+if want no_flag; then
+    OUT=$(bash "$SCRIPT" 2>&1)
     RC=$?
-    expect "backend-go だけを見て、ほかの仕事の結果では失敗しない" 0 0
-    OUT=$(BACKEND_JAVA=true JAVA_RESULT=success bash "$SCRIPT" 2>&1)
-    RC=$?
-    expect "backend_go の値が無ければ、ほかの見分けがあっても終了コード 2 で失敗する" 2 1 \
+    expect "backend_go の値を渡さなければ、終了コード 2 で失敗する" 2 1 \
         "::error::見分け backend_go の値が true でも false でもありません(値: 空)。"
 fi
 

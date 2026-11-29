@@ -81,7 +81,7 @@ jobs:
     steps:
       - with:
           node-version: "24.1.0"
-          java-version: 21
+          python-version: 3
           some-Tag: v2.0
           release: 3.4.5 # コメント
           other: 1.2.3
@@ -92,7 +92,7 @@ YAML
     expect_out "名前: 値 の行の版を見つける" \
         "$W|2|TOOL_VERSION|1.2.3" \
         "$W|7|node-version|24.1.0" \
-        "$W|8|java-version|21" \
+        "$W|8|python-version|3" \
         "$W|9|some-Tag|v2.0" \
         "$W|10|release|3.4.5"
 fi

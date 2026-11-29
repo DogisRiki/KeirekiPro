@@ -246,7 +246,7 @@ consider() {
             return 0
         fi
         case "$kind" in
-        npm | maven | go-stdlib | go-module)
+        npm | go-stdlib | go-module)
             st=$(branch_exists "chore/${branch#"$CAF_BRANCH_PREFIX"}") || {
                 err "${label}: 同じ組の vuln-fix のブランチがあるかを読めません"
                 return 0
@@ -650,7 +650,7 @@ retry_outcome() {
     fi
     label=$(label_of "$kind" "$key")
     case "$kind" in
-    npm | maven | go-stdlib | go-module)
+    npm | go-stdlib | go-module)
         if [ -z "$detail" ]; then
             latest_vuln
             detail=$(jq -cs --arg k "$kind" --arg key "$key" \

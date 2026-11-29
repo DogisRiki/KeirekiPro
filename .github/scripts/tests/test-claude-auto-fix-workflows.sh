@@ -947,9 +947,9 @@ fi
 
 if want target_cooldown_graph; then
     # 一時のブランチの依存の一覧は送らない。cooldown-judge の判定は、npm の差を GitHub が pnpm-lock.yaml から読んだ
-    # 依存グラフで、Go の差を go.mod で読むので、送らなくても判定できる。Gradle の送信が残っていないことを確かめる
-    check "どのジョブにも、依存の一覧を送る手順(gradle/actions/dependency-submission と actions/go-dependency-submission)が無い" \
-        "$(jq '[.jobs // {} | .[] | .steps[]? | select((.uses // "") | test("^(gradle/actions/dependency-submission|actions/go-dependency-submission)@"))] | length == 0' "$TJ")"
+    # 依存グラフで、Go の差を go.mod で読むので、送らなくても判定できる。送る手順が無いことを確かめる
+    check "どのジョブにも、依存の一覧を送る手順(actions/go-dependency-submission)が無い" \
+        "$(jq '[.jobs // {} | .[] | .steps[]? | select((.uses // "") | test("^actions/go-dependency-submission@"))] | length == 0' "$TJ")"
     check "cooldown-judge が待つのは prepare と cooldown-push だけである" \
         "$(jq '.jobs."cooldown-judge".needs | sort == ["cooldown-push", "prepare"]' "$TJ")"
 fi
@@ -1138,9 +1138,9 @@ if want target_cache; then
     cache_check "verify ジョブの golangci-lint-action に skip-cache: true が渡される" \
         '(st("verify"; "golangci/golangci-lint-action@") | length) > 0
             and all(st(""; "golangci/golangci-lint-action@")[]; (.with["skip-cache"] | tostring) == "true")'
-    cache_check "setup-java のすべての手順と pnpm/action-setup にキャッシュの入力が無い" \
-        '(st(""; "actions/setup-java@") | length) > 0 and (st(""; "pnpm/action-setup@") | length) > 0
-            and all((st(""; "actions/setup-java@") + st(""; "pnpm/action-setup@"))[]; .with // {} | keys | any(test("cache"; "i")) | not)'
+    cache_check "pnpm/action-setup にキャッシュの入力が無い" \
+        '(st(""; "pnpm/action-setup@") | length) > 0
+            and all(st(""; "pnpm/action-setup@")[]; .with // {} | keys | any(test("cache"; "i")) | not)'
     cache_check "どのジョブにも actions/cache の手順が無い" \
         '[.jobs // {} | .[] | .steps[]? | select((.uses // "") | test("^actions/cache(/|@)"))] | length == 0'
     cache_check "どのジョブにも type=gha が無い" '.jobs // {} | tojson | test("type\\s*=\\s*gha") | not'

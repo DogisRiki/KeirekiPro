@@ -112,7 +112,7 @@ record_json() {
                  html_url: "https://github.com/owner/repo/security/dependabot/210"},
                 {number: 211, ghsa_id: "GHSA-dddd-eeee-ffff", severity: "critical",
                  html_url: "https://github.com/owner/repo/security/dependabot/211"}]},
-            {ecosystem: "maven", name: "org.postgresql:postgresql", version: "42.7.15",
+            {ecosystem: "gomod", name: "golang.org/x/net", version: "0.38.0",
              published_at: "2026-01-04T12:00:00Z",
              alerts: [
                 {number: 212, ghsa_id: "GHSA-gggg-hhhh-iiii", severity: "high",
@@ -251,7 +251,7 @@ want() {
 
 HEADER='| 部品か道具の名前 | 版 | 公開日時 | 理由 | 署名を確かめた結果 | PR | マージの日時 |'
 AXIOS_ROW="| \`axios\`(npm) | \`1.12.1\` | 2026-01-04T10:00:00Z | \`#210\` GHSA-aaaa-bbbb-cccc(high) https://github.com/owner/repo/security/dependabot/210<br>\`#211\` GHSA-dddd-eeee-ffff(critical) https://github.com/owner/repo/security/dependabot/211 |  | #11 | 2026-01-06T00:00:00Z |"
-PG_ROW="| \`org.postgresql:postgresql\`(maven) | \`42.7.15\` | 2026-01-04T12:00:00Z | \`#212\` GHSA-gggg-hhhh-iiii(high) https://github.com/owner/repo/security/dependabot/212 |  | #11 | 2026-01-06T00:00:00Z |"
+GOMOD_ROW="| \`golang.org/x/net\`(gomod) | \`0.38.0\` | 2026-01-04T12:00:00Z | \`#212\` GHSA-gggg-hhhh-iiii(high) https://github.com/owner/repo/security/dependabot/212 |  | #11 | 2026-01-06T00:00:00Z |"
 TRIVY_ROW="| \`trivy\`(CI の道具) | \`0.69.3\` | 2026-01-05T09:00:00Z | 2026-01-05 に所有者が、Trivy を 0.69.3 に上げるよう指示した | verified、cosign verify-blob、\`https://github.com/aquasecurity/trivy/.github/workflows/reusable-release.yaml@refs/tags/v0.69.3\`、2026-01-05T10:00:00Z | #11 | 2026-01-06T00:00:00Z |"
 
 if want window_in; then
@@ -264,7 +264,7 @@ if want window_in; then
     expect_line "見出しが出る" "### 72時間待たずに入れた版"
     expect_line "表の見出しが出る" "$HEADER"
     expect_line "npm の部品の版が、すべての欄とともに一覧に出る" "$AXIOS_ROW"
-    expect_line "maven の部品の版が、すべての欄とともに一覧に出る" "$PG_ROW"
+    expect_line "gomod の部品の版が、すべての欄とともに一覧に出る" "$GOMOD_ROW"
     expect_line "CI の道具の版が、すべての欄とともに一覧に出る" "$TRIVY_ROW"
     expect_rows "一覧の行は記録の版の数だけある" 3
     expect_has "窓の始まりが報告に出る" "2026-01-05T12:00:00Z"

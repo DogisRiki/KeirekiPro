@@ -104,7 +104,6 @@ subject() {
     [ "$1" != md ] || k="\`${KEY}\`"
     case "$KIND" in
     npm) printf 'npm の部品 %s の脆弱性' "$k" ;;
-    maven) printf 'Maven の部品 %s の脆弱性' "$k" ;;
     go-stdlib) printf 'Go の標準ライブラリの脆弱性(Go %s で直る)' "$k" ;;
     go-module) printf 'Go の部品 %s の脆弱性' "$k" ;;
     codeql) printf 'CodeQL の警告 #%s' "$KEY" ;;
@@ -118,7 +117,7 @@ subject() {
 target_urls() {
     local base="${SERVER}/${REPO}"
     case "$KIND" in
-    npm | maven)
+    npm)
         jq -r --arg prefix "${base}/security/dependabot/" '
             [.alerts[]?.html_url? | select(type == "string" and startswith($prefix)
                 and (ltrimstr($prefix) | test("^[1-9][0-9]*$")))] | unique | .[]' <<<"$DETAIL" ||
@@ -465,7 +464,7 @@ main() {
     *) usage "知らない結果です: ${OUTCOME}" ;;
     esac
     case "$KIND" in
-    npm | maven | go-stdlib | go-module | codeql | container | dependabot) ;;
+    npm | go-stdlib | go-module | codeql | container | dependabot) ;;
     *) usage "知らない種類です: ${KIND}" ;;
     esac
     _caf_valid_key "$KEY" || usage "key の形が違います"
