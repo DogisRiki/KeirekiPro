@@ -147,10 +147,10 @@ func TestBuildRestored_Rules(t *testing.T) {
 		{"BMP の外の字25字の名前は50文字", func(r *rsResume) { r.Name = ptr(emoji) }, true},
 		{"BMP の外の字25字と1字の名前は51文字", func(r *rsResume) { r.Name = ptr(emoji + "あ") }, false},
 		{"置き換えの字 U+FFFD は1文字", func(r *rsResume) { r.Name = ptr("�" + strings.Repeat("あ", 49)) }, true},
-		// 使えない字は確かめない(変えた動きの一覧の CB-116)。
+		// 使えない字は確かめない。
 		{"使えない字を含む名前", func(r *rsResume) { r.Name = ptr("経歴書/一") }, true},
 		{"使えない字と行の区切りの字を含む名前", func(r *rsResume) { r.Name = ptr("経歴書/一\u2028") }, true},
-		// 空白だけかは unicode.IsSpace で決める(変えた動きの一覧の CB-116)。
+		// 空白だけかは unicode.IsSpace で決める。
 		{"改行しない空白だけの名前", func(r *rsResume) { r.Name = ptr("\u00a0") }, false},
 		{"情報の区切りの制御の字だけの名前", func(r *rsResume) { r.Name = ptr("\u001c") }, true},
 		{". で始まる名前", func(r *rsResume) { r.Name = ptr(".経歴書") }, false},
@@ -210,7 +210,7 @@ func TestBuildRestored_Rules(t *testing.T) {
 		{"リンクが空白だけのポートフォリオ", func(r *rsResume) { r.Portfolios[0].Link = ptr("  ") }, false},
 		{"https でないリンク", func(r *rsResume) { r.Portfolios[0].Link = ptr("http://example.com") }, false},
 		{"スキームの無いリンク", func(r *rsResume) { r.Portfolios[0].Link = ptr("example.com/a") }, false},
-		// Java 版は URI として読めないリンクを断った。Go 版は https: で始まれば戻す(CB-110)
+		// URI として読めないリンクも、https: で始まれば戻す
 		{"URI として読めないリンク", func(r *rsResume) { r.Portfolios[0].Link = ptr("https://example.com/a b") }, true},
 		{"url: を前に付けたリンク", func(r *rsResume) { r.Portfolios[0].Link = ptr("url:https://example.com") }, true},
 		{"大文字の HTTPS のリンク", func(r *rsResume) { r.Portfolios[0].Link = ptr("HTTPS://example.com") }, true},

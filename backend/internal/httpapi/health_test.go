@@ -51,7 +51,7 @@ func TestHealth_UpAndDown(t *testing.T) {
 	})
 }
 
-// Java 版を消したあとは、生きているかの確認を /healthz だけで受け、/actuator/health に 404 を返すことを確かめる。
+// 生きているかの確認を /healthz だけで受け、/actuator/health に 404 を返すことを確かめる。
 func TestHealth_ActuatorPathRemoved(t *testing.T) {
 	db := &fakeDB{}
 	handler, _ := server(nil, db)

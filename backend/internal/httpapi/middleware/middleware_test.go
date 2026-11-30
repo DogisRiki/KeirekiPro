@@ -13,7 +13,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/logging"
 )
 
-const javaUnexpected = `{"message":"予期せぬエラーが発生しました。","errors":{}}`
+// unexpectedBody は、想定外の誤りに答える本文である。
+const unexpectedBody = `{"message":"予期せぬエラーが発生しました。","errors":{}}`
 
 // newLogger は、ログを logs に書くロガーを作る。
 func newLogger() (*bytes.Buffer, *slog.Logger) {
@@ -52,7 +53,7 @@ func field(record map[string]any, path string) any {
 }
 
 // 誤りの本文が、{message, errors} と {message} の形であることを確かめる。
-func TestWriteError_JavaBody(t *testing.T) {
+func TestWriteError_Body(t *testing.T) {
 	rec := httptest.NewRecorder()
 	middleware.WriteError(rec, http.StatusBadRequest, middleware.MessageBadRequest)
 	if rec.Code != http.StatusBadRequest || rec.Header().Get("Content-Type") != "application/json" ||
@@ -77,8 +78,8 @@ func TestRecover_PanicReturns500(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 
-	if rec.Code != http.StatusInternalServerError || rec.Body.String() != javaUnexpected {
-		t.Errorf("応答 = %d %s, want 500 と Java 版の本文", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusInternalServerError || rec.Body.String() != unexpectedBody {
+		t.Errorf("応答 = %d %s, want 500 と予期せぬ誤りの本文", rec.Code, rec.Body.String())
 	}
 	lines := records(t, logs)
 	if len(lines) != 1 {

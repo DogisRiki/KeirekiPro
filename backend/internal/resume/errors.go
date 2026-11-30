@@ -122,13 +122,11 @@ const (
 	MessageSnsPlatformNameRequired = "プラットフォーム名は入力必須です。"
 	MessageSnsPlatformNameTooLong  = "プラットフォーム名は50文字以内で入力してください。"
 
-	// 次の4つは、ポートフォリオと SNS のリンクの文言である。項目 link に付ける。
+	// 次の3つは、ポートフォリオと SNS のリンクの文言である。項目 link に付ける。
 	// MessageLinkNotHTTPS は、入力欄の検査で、リンクが https の URL でないときの文言である。
-	// MessageLinkNotURL は、Go 版のどの検査も使わない。
 	MessageLinkRequired = "リンクは入力必須です。"
 	MessageLinkNotHTTPS = "リンクはhttps形式のURLを指定してください。"
 	MessageLinkTooLong  = "リンクは255文字以内で入力してください。"
-	MessageLinkNotURL   = "無効なURLです。HTTPS形式で正しいURLを入力してください。"
 
 	// 次の4つは、自己PR の文言である。自己PR の追加と更新の入力欄の検査と、自己PR の値の決まりで、
 	// 項目 title と content に付ける。

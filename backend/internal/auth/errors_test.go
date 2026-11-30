@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-// TestError_MessagesMatchJava は、文言の定数が変わっていないことを確かめる。画面は、この文言をそのまま利用者に見せる。
+// TestError_Messages は、文言の定数が変わっていないことを確かめる。画面は、この文言をそのまま利用者に見せる。
 // 500 と 403 の文言は、置き換えの spec の土台(internal/httpapi/middleware の MessageUnexpected と
 // MessageForbidden)と同じでなければならない。internal/auth は依存の向きの決まりで
 // internal/httpapi/middleware を読めないので、土台と同じ文字列をここに書いて比べる。
-func TestError_MessagesMatchJava(t *testing.T) {
+func TestError_Messages(t *testing.T) {
 	tests := []struct {
 		name string
 		got  string

@@ -159,7 +159,7 @@ func loadEnv(lookup Lookup) (Env, error) {
 
 // defaultApp は、環境ごとの既定の値を返す。test は dev と同じにする。
 func defaultApp(env Env) App {
-	// dev と test の CORS の許す送り元は、画面に加えて、API の説明画面も許す。開発者が説明画面の「Try it out」で Go 版を呼べるようにするためである(CB-010)
+	// dev と test の CORS の許す送り元は、画面に加えて、API の説明画面も許す。開発者が説明画面の「Try it out」で API を呼べるようにするためである
 	app := App{
 		ApplicationName:    "keirekipro",
 		SiteName:           "KeirekiPro",

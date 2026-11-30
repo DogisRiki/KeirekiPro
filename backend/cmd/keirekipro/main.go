@@ -1,4 +1,4 @@
-// Command keirekipro は、Go 版の backend の起動の入口である。
+// Command keirekipro は、backend の起動の入口である。
 //
 // 入口は、設定を読み、表の形の履歴を確かめ、データベースと Redis と AWS と PDF の部品をつなぎ、
 // HTTP の受け口を 8080 で開く。業務の処理は持たない。

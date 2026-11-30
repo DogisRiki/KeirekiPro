@@ -2,9 +2,9 @@ package users
 
 import "testing"
 
-// TestErrors_MessagesMatchJava は、利用者の操作の文言の定数が、want の文字列と1文字も違わないことを確かめる。
+// TestErrors_Messages は、利用者の操作の文言の定数が、want の文字列と1文字も違わないことを確かめる。
 // 画面は、この文言をそのまま利用者に見せるので、文言は変えない。コメントに、文言を返す操作と項目を書く。
-func TestErrors_MessagesMatchJava(t *testing.T) {
+func TestErrors_Messages(t *testing.T) {
 	tests := []struct {
 		name string
 		got  string

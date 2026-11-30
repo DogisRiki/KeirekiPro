@@ -148,7 +148,7 @@ func TestStore_RoundTrip(t *testing.T) {
 		assertResume(t, mustFind(t, userID, r.ID), sorted(r))
 	})
 
-	t.Run("Java 版と同じ値の形で表に書く", func(t *testing.T) {
+	t.Run("決まった値の形で表に書く", func(t *testing.T) {
 		var date, createdAt, startDate, endDate string
 		var lastNameNull, firstNameNull, endDateNull, techNull bool
 		if err := testPool.QueryRow(t.Context(),
@@ -198,7 +198,7 @@ func TestStore_RoundTrip(t *testing.T) {
 		}
 	})
 
-	t.Run("Java 版が書いた技術スタックの行が無いプロジェクトを読む", func(t *testing.T) {
+	t.Run("以前の版が書いた技術スタックの行が無いプロジェクトを読む", func(t *testing.T) {
 		if _, err := testPool.Exec(t.Context(), `DELETE FROM project_tech_stacks WHERE project_id = $1::uuid`, r.Projects[1].ID.String()); err != nil {
 			t.Fatalf("技術スタックの行を消せません: %v", err)
 		}

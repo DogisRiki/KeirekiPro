@@ -11,15 +11,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// exportBodyOrderDiffs は、TestExportBody_RejectRules の本文のうち、1つの欄に2つの文言が付く本文の名前と、
-// 文言の並びの違いを載せた変えた動きの一覧の番号である。Java 版は Hibernate Validator の内部の順で並べ、
-// Go 版は注釈の順に並べる。
-var exportBodyOrderDiffs = map[string]string{
-	"形式が空の文字列":     "CB-061",
-	"出し方が空白だけ":     "CB-061",
-	"フォント種類が空の文字列": "CB-061",
-}
-
 // validExportPDFBody は、断る条件に当たらない PDF の本文である。
 const validExportPDFBody = `{"format":"pdf","disposition":"attachment","pdfSettings":{"fontFamily":"NotoSansJP",` +
 	`"fontSizes":{"title":16,"date":10.5,"fullName":9.5,"sectionHeading":12},"tableHeaderColor":{"hex":"b4c7e7"}}}`
@@ -248,82 +239,64 @@ func TestExportBody_RejectRules(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			checkExportBody(t, c.body, c.want)
-			twoMessages := false
-			for _, messages := range c.want.errors {
-				twoMessages = twoMessages || len(messages) > 1
-			}
-			if _, inTable := exportBodyOrderDiffs[c.name]; inTable != twoMessages {
-				t.Errorf("本文 %s は、1つの欄に2つの文言が付くか(%v)と、文言の並びの表にあるか(%v)が合わない", c.name, twoMessages, inTable)
-			}
 		})
-	}
-	for name := range exportBodyOrderDiffs {
-		found := false
-		for _, c := range cases {
-			found = found || c.name == name
-		}
-		if !found {
-			t.Errorf("文言の並びの表の本文 %s が無い", name)
-		}
 	}
 }
 
-// exportBodyGoReadCase は、Java 版と答えが違う本文と、Go 版の答えと、違いを載せた変えた動きの一覧の番号である。
-type exportBodyGoReadCase struct {
+// exportBodyJSONReadCase は、encoding/json の決まりで読む本文と、その答えである。
+type exportBodyJSONReadCase struct {
 	name string
-	cb   string
 	body string
 	want exportBodyWant
 }
 
-// exportBodyGoReadCases は、encoding/json の決まりで読むので Java 版と答えが違う本文を返す。
-func exportBodyGoReadCases(t *testing.T) []exportBodyGoReadCase {
+// exportBodyJSONReadCases は、encoding/json の決まりで読むことを確かめる本文を返す。
+func exportBodyJSONReadCases(t *testing.T) []exportBodyJSONReadCase {
 	const okPDF = "pdf attachment NotoSansJP 16 10.5 9.5 12 hex=b4c7e7 rgb=nil"
 	rgb := func(r, g, b string) string {
 		return exportPDFBody(t, exportColorPart, `"tableHeaderColor":{"rgb":{"r":`+r+`,"g":`+g+`,"b":`+b+`}}`)
 	}
 	unreadable := exportBodyWant{unreadable: true}
 	manyDigits := strings.Repeat("1", 1001)
-	return []exportBodyGoReadCase{
-		{name: "赤が小数", cb: "CB-102", body: rgb("12.7", "0", "0"), want: unreadable},
-		{name: "緑が指数の付いた数", cb: "CB-102", body: rgb("0", "1E1", "0"), want: unreadable},
-		{name: "青が文字列", cb: "CB-102", body: rgb("0", "0", `"12"`), want: unreadable},
+	return []exportBodyJSONReadCase{
+		{name: "赤が小数", body: rgb("12.7", "0", "0"), want: unreadable},
+		{name: "緑が指数の付いた数", body: rgb("0", "1E1", "0"), want: unreadable},
+		{name: "青が文字列", body: rgb("0", "0", `"12"`), want: unreadable},
 		{
-			name: "赤が Java の int に入らない整数", cb: "CB-102", body: rgb("2147483648", "0", "0"),
+			name: "赤が32ビットの int に入らない整数", body: rgb("2147483648", "0", "0"),
 			want: exportBodyWant{errors: map[string][]string{"pdfSettings.tableHeaderColor.rgb.red": {"Rは255以下で入力してください。"}}},
 		},
-		{name: "大きさが文字列", cb: "CB-103", body: exportPDFBody(t, `"title":16`, `"title":"16"`), want: unreadable},
-		{name: "大きさが float64 に入らない数", cb: "CB-103", body: exportPDFBody(t, `"title":16`, `"title":1e400`), want: unreadable},
+		{name: "大きさが文字列", body: exportPDFBody(t, `"title":16`, `"title":"16"`), want: unreadable},
+		{name: "大きさが float64 に入らない数", body: exportPDFBody(t, `"title":16`, `"title":1e400`), want: unreadable},
 		{
-			name: "大きさが float64 で表せない桁の数", cb: "CB-103",
+			name: "大きさが float64 で表せない桁の数",
 			body: exportPDFBody(t, `"title":16`, `"title":72.0000000000000000001`),
 			want: exportBodyWant{request: "pdf attachment NotoSansJP 72 10.5 9.5 12 hex=b4c7e7 rgb=nil"},
 		},
-		{name: "16進数の色が数", cb: "CB-104", body: exportPDFBody(t, `"b4c7e7"`, `123456`), want: unreadable},
-		{name: "形式が真偽", cb: "CB-104", body: exportPDFBody(t, `"format":"pdf"`, `"format":true`), want: unreadable},
-		{name: "出し方が数", cb: "CB-104", body: exportPDFBody(t, `"attachment"`, `1E1`), want: unreadable},
-		{name: "フォント種類が数", cb: "CB-104", body: exportPDFBody(t, `"NotoSansJP"`, `1e2`), want: unreadable},
-		{name: "鍵の大文字と小文字が違う", cb: "CB-105", body: exportPDFBody(t, `"format"`, `"Format"`), want: exportBodyWant{request: okPDF}},
-		{name: "本文のあとに字が続く", cb: "CB-106", body: validExportPDFBody + " x", want: unreadable},
+		{name: "16進数の色が数", body: exportPDFBody(t, `"b4c7e7"`, `123456`), want: unreadable},
+		{name: "形式が真偽", body: exportPDFBody(t, `"format":"pdf"`, `"format":true`), want: unreadable},
+		{name: "出し方が数", body: exportPDFBody(t, `"attachment"`, `1E1`), want: unreadable},
+		{name: "フォント種類が数", body: exportPDFBody(t, `"NotoSansJP"`, `1e2`), want: unreadable},
+		{name: "鍵の大文字と小文字が違う", body: exportPDFBody(t, `"format"`, `"Format"`), want: exportBodyWant{request: okPDF}},
+		{name: "本文のあとに字が続く", body: validExportPDFBody + " x", want: unreadable},
 		{
-			name: "本文が null だけ", cb: "CB-107", body: `null`,
+			name: "本文が null だけ", body: `null`,
 			want: exportBodyWant{errors: map[string][]string{"format": {"エクスポート形式は入力必須です。"}, "disposition": {"出力方法は入力必須です。"}}},
 		},
 		{
-			name: "知らない欄の数字が1000字を超える", cb: "CB-108",
+			name: "知らない欄の数字が1000字を超える",
 			body: strings.Replace(validExportPDFBody, `{`, `{"x":`+manyDigits+`,`, 1), want: exportBodyWant{request: okPDF},
 		},
 		{
-			name: "大きさの数字が1000字を超える", cb: "CB-108",
+			name: "大きさの数字が1000字を超える",
 			body: exportPDFBody(t, `"title":16`, `"title":16.`+strings.Repeat("0", 1000)), want: exportBodyWant{request: okPDF},
 		},
 	}
 }
 
-// TestExportBody_GoReads は、Java 版と答えが違う本文を、Go 版が encoding/json の決まりで読むことを確かめる。
-// 違いは、変えた動きの一覧の CB-102 から CB-108 に載せた。
-func TestExportBody_GoReads(t *testing.T) {
-	for _, c := range exportBodyGoReadCases(t) {
+// TestExportBody_JSONReadRules は、設定を付けた出力の本文を、encoding/json の決まりで読むことを確かめる。
+func TestExportBody_JSONReadRules(t *testing.T) {
+	for _, c := range exportBodyJSONReadCases(t) {
 		t.Run(c.name, func(t *testing.T) {
 			checkExportBody(t, c.body, c.want)
 		})

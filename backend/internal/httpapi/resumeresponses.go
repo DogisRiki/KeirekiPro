@@ -138,8 +138,8 @@ type projectBody struct {
 }
 
 // processBody は、プロジェクトの工程の答えである。鍵の順は、maintenance を systemTest の前にする。
-// 鍵ごとにその工程の値を入れて答える。前の版は、maintenance の鍵に SystemTest の値を、systemTest の鍵に Maintenance の
-// 値を入れて答えていたので、画面が総合テストと運用・保守のチェックを入れ替えて出していた(変えた動きの一覧の CB-078)。
+// 鍵ごとにその工程の値を入れて答える。maintenance の鍵には Maintenance の値を、systemTest の鍵には SystemTest の値を
+// 入れるので、画面は総合テストと運用・保守のチェックを取り違えずに出せる。
 type processBody struct {
 	Requirements    bool `json:"requirements"`
 	BasicDesign     bool `json:"basicDesign"`
