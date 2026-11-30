@@ -13,7 +13,7 @@ import (
 
 // このファイルは、Google と GitHub のログインの開始を扱う。開始の URL を作り、ログインの開始の記録を Redis に置く。
 // ログインの開始の記録は、oidc:state:<state> に state を、oidc:provider:<state> に受けたままの provider を、
-// oidc:code_verifier:<state> に code_verifier を、どれも JSON の文字列で10分置く。
+// oidc:code_verifier:<state> に code_verifier を、どれも10分置く。
 
 const (
 	oidcStateKeyPrefix        = "oidc:state:"
@@ -71,13 +71,13 @@ func (s *Service) StartOIDC(ctx context.Context, provider, redirectURI string) (
 
 // storeOIDCSession は、provider、state、code_verifier の順で、ログインの開始の記録を10分置く。
 func (s *Service) storeOIDCSession(ctx context.Context, state, provider, verifier string) error {
-	if err := s.setJSON(ctx, oidcProviderKeyPrefix+state, provider, oidcSessionValidity); err != nil {
+	if err := s.setText(ctx, oidcProviderKeyPrefix+state, provider, oidcSessionValidity); err != nil {
 		return err
 	}
-	if err := s.setJSON(ctx, oidcStateKeyPrefix+state, state, oidcSessionValidity); err != nil {
+	if err := s.setText(ctx, oidcStateKeyPrefix+state, state, oidcSessionValidity); err != nil {
 		return err
 	}
-	return s.setJSON(ctx, oidcCodeVerifierKeyPrefix+state, verifier, oidcSessionValidity)
+	return s.setText(ctx, oidcCodeVerifierKeyPrefix+state, verifier, oidcSessionValidity)
 }
 
 // codeChallenge は、code_verifier の UTF-8 のバイトの SHA-256 を、= の無い base64url にする(RFC 7636 の S256)。

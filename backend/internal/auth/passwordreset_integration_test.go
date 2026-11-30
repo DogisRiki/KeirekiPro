@@ -45,35 +45,20 @@ func TestPasswordResetToken_TTL10Minutes(t *testing.T) {
 	}
 }
 
-// TestPasswordResetToken_ValueIsUserIDJSON は、再設定の値の記録が、
-// キー password-reset:<値> に、利用者の ID を JSON の文字列にして置いたものであることを確かめる。
-// 形は、Java 版が置いた記録と同じである。Go 版が置いた値が、Java 版が置いた値とバイトまで同じであることを確かめ、
-// Java 版が置いた記録を Go 版が読めるように、
-// 同じ形の値を Redis に直に置いて読む。
-func TestPasswordResetToken_ValueIsUserIDJSON(t *testing.T) {
+// TestPasswordResetToken_ValueIsUserID は、再設定の値の記録が、
+// キー password-reset:<値> に、利用者の ID を文字列のまま置いたものであることを確かめる。
+func TestPasswordResetToken_ValueIsUserID(t *testing.T) {
 	ctx := t.Context()
 	s, client := newRedisService(t)
 
-	t.Run("置いた値が利用者の ID の JSON の文字列である", func(t *testing.T) {
+	t.Run("置いた値が利用者の ID の文字列である", func(t *testing.T) {
 		token := uniqueResetToken()
 		userID := uuid.New()
 		if err := s.storePasswordResetToken(ctx, token, userID, passwordResetTokenValidity); err != nil {
 			t.Fatalf("storePasswordResetToken: %v", err)
 		}
-		if got, want := mustGetRaw(t, client, "password-reset:"+token), `"`+userID.String()+`"`; got != want {
+		if got, want := mustGetRaw(t, client, "password-reset:"+token), userID.String(); got != want {
 			t.Errorf("置いた値 = %q, want %q", got, want)
-		}
-		got, ok, err := s.findPasswordResetUserID(ctx, token)
-		if err != nil || !ok || got != userID {
-			t.Errorf("findPasswordResetUserID = %v, %v, %v, want %v, true, nil", got, ok, err, userID)
-		}
-	})
-
-	t.Run("Java 版が置いた形の値を読む", func(t *testing.T) {
-		token := uniqueResetToken()
-		userID := uuid.MustParse("0a0d6b7d-385d-45a0-bdb3-ede0e6f3ea5d")
-		if err := client.Set(ctx, "password-reset:"+token, `"0a0d6b7d-385d-45a0-bdb3-ede0e6f3ea5d"`, time.Minute).Err(); err != nil {
-			t.Fatal(err)
 		}
 		got, ok, err := s.findPasswordResetUserID(ctx, token)
 		if err != nil || !ok || got != userID {
@@ -88,27 +73,14 @@ func TestPasswordResetToken_ValueIsUserIDJSON(t *testing.T) {
 		}
 	})
 
-	t.Run("JSON の文字列にしていない値を読む", func(t *testing.T) {
-		// 書き方を替えたあとの Go 版が置く形である
-		token := uniqueResetToken()
-		userID := uuid.MustParse("0a0d6b7d-385d-45a0-bdb3-ede0e6f3ea5d")
-		if err := client.Set(ctx, "password-reset:"+token, `0a0d6b7d-385d-45a0-bdb3-ede0e6f3ea5d`, time.Minute).Err(); err != nil {
-			t.Fatal(err)
-		}
-		got, ok, err := s.findPasswordResetUserID(ctx, token)
-		if err != nil || !ok || got != userID {
-			t.Errorf("findPasswordResetUserID = %v, %v, %v, want %v, true, nil", got, ok, err, userID)
-		}
-	})
-
-	// uuid.Parse が読む形は、どの版も書かない形でも読む(変えた動きの一覧の CB-132)
+	// uuid.Parse が読む形は、backend が書かない形でも読む
 	for _, tc := range []struct {
 		name string
 		raw  string
 	}{
-		{name: "値がハイフンの無い UUID", raw: `"0a0d6b7d385d45a0bdb3ede0e6f3ea5d"`},
-		{name: "値が大文字の UUID", raw: `"0A0D6B7D-385D-45A0-BDB3-EDE0E6F3EA5D"`},
-		{name: "値が波括弧で囲んだ UUID", raw: `"{0a0d6b7d-385d-45a0-bdb3-ede0e6f3ea5d}"`},
+		{name: "値がハイフンの無い UUID", raw: `0a0d6b7d385d45a0bdb3ede0e6f3ea5d`},
+		{name: "値が大文字の UUID", raw: `0A0D6B7D-385D-45A0-BDB3-EDE0E6F3EA5D`},
+		{name: "値が波括弧で囲んだ UUID", raw: `{0a0d6b7d-385d-45a0-bdb3-ede0e6f3ea5d}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			token := uniqueResetToken()
@@ -143,18 +115,15 @@ func TestPasswordResetToken_ValueIsUserIDJSON(t *testing.T) {
 		}
 	})
 
-	// 値が UUID として読めないときは、500 で答える。JSON の null と数とオブジェクトは、どの版も書かない値で、
-	// そのままの形の UUID でない文字列として読む(変えた動きの一覧の CB-131)
+	// 値が UUID として読めないときは、500 で答える
 	for _, tc := range []struct {
 		name string
 		raw  string
 	}{
-		{name: "値が JSON の null", raw: `null`},
-		{name: "値が JSON の数", raw: `123`},
-		{name: "値が JSON のオブジェクト", raw: `{"userId":"0a0d6b7d-385d-45a0-bdb3-ede0e6f3ea5d"}`},
-		{name: "値が UUID でない文字列", raw: `"not-a-uuid"`},
-		{name: "値が空の文字列", raw: `""`},
 		{name: "値が閉じていない JSON の文字列", raw: `"0a0d6b7d-385d-45a0-bdb3-ede0e6f3ea5d`},
+		{name: "値が JSON のオブジェクト", raw: `{"userId":"0a0d6b7d-385d-45a0-bdb3-ede0e6f3ea5d"}`},
+		{name: "値が UUID でない文字列", raw: `not-a-uuid`},
+		{name: "値が空の文字列", raw: ``},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			token := uniqueResetToken()

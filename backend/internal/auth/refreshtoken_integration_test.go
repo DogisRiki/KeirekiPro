@@ -3,6 +3,7 @@ package auth
 import (
 	"encoding/base64"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -90,11 +91,9 @@ func TestRefreshToken_TTL7Days(t *testing.T) {
 	}
 }
 
-// TestRefreshToken_HashFieldsAsJSON は、ハッシュの項目と集合の要素が、Java 版が置いた形と
-// バイトまで同じであることと、Java 版が置いた形のハッシュを読めることを確かめる。
-// Java 版の形は、開発環境の Java 版にログインさせ、Redis に置かれた値を redis-cli で読んで確かめたものである。
-// Java 版は、項目の名前をそのまま、値を JSON の文字列にして置き、世代の番号も "0" のような文字列にする。
-func TestRefreshToken_HashFieldsAsJSON(t *testing.T) {
+// TestRefreshToken_HashFields は、ハッシュの項目の値と集合の要素が文字列のまま置かれ、
+// 世代の番号が "3" のような10進の文字列で置かれることと、置いたハッシュを読めることを確かめる。
+func TestRefreshToken_HashFields(t *testing.T) {
 	random, want := uniqueRandom()
 	s, client := newRefreshService(t, refreshValidity, random)
 	userID := uuid.New()
@@ -110,23 +109,28 @@ func TestRefreshToken_HashFieldsAsJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantFields := map[string]string{
-		"userId":       `"` + userID.String() + `"`,
-		"roles":        `"ADMIN,USER"`,
-		"tokenVersion": `"3"`,
+		"userId":       userID.String(),
+		"roles":        "ADMIN,USER",
+		"tokenVersion": "3",
 	}
-	if len(fields) != len(wantFields) {
-		t.Errorf("ハッシュの項目 = %v, want %v", fields, wantFields)
+	if !maps.Equal(fields, wantFields) {
+		t.Errorf("ハッシュの項目 = %q, want %q", fields, wantFields)
 	}
-	for name, w := range wantFields {
-		if fields[name] != w {
-			t.Errorf("項目 %s = %q, want %q", name, fields[name], w)
-		}
-	}
-	if got := setMembers(t, client, "user-refresh-tokens:"+userID.String()); !slices.Equal(got, []string{`"` + value + `"`}) {
-		t.Errorf("集合の要素 = %q, want [%q]", got, `"`+value+`"`)
+	if got := setMembers(t, client, "user-refresh-tokens:"+userID.String()); !slices.Equal(got, []string{value}) {
+		t.Errorf("集合の要素 = %q, want [%q]", got, value)
 	}
 
-	t.Run("Java 版が置いた形のハッシュを読む", func(t *testing.T) {
+	t.Run("置いたハッシュを読む", func(t *testing.T) {
+		got, found, err := s.findRefreshToken(t.Context(), value)
+		if err != nil || !found {
+			t.Fatalf("findRefreshToken = %v, %v, want 見つかる", found, err)
+		}
+		if got.UserID != userID || got.TokenVersion != 3 || !slices.Equal(got.Roles, []string{"ADMIN", "USER"}) {
+			t.Errorf("findRefreshToken = %+v", got)
+		}
+	})
+
+	t.Run("役割の数ごとに読む", func(t *testing.T) {
 		cases := []struct {
 			name   string
 			fields map[string]string
@@ -134,34 +138,23 @@ func TestRefreshToken_HashFieldsAsJSON(t *testing.T) {
 		}{
 			{
 				name:   "役割が1つ",
-				fields: map[string]string{"userId": `"0d104c04-67c2-4e4b-bb33-55373dfbb980"`, "roles": `"USER"`, "tokenVersion": `"0"`},
+				fields: map[string]string{"userId": "0d104c04-67c2-4e4b-bb33-55373dfbb980", "roles": "USER", "tokenVersion": "0"},
 				want:   refreshTokenInfo{UserID: uuid.MustParse("0d104c04-67c2-4e4b-bb33-55373dfbb980"), Roles: []string{"USER"}, TokenVersion: 0},
 			},
 			{
 				name:   "役割が2つ",
-				fields: map[string]string{"userId": `"0d104c04-67c2-4e4b-bb33-55373dfbb980"`, "roles": `"USER,ADMIN"`, "tokenVersion": `"12"`},
+				fields: map[string]string{"userId": "0d104c04-67c2-4e4b-bb33-55373dfbb980", "roles": "USER,ADMIN", "tokenVersion": "12"},
 				want:   refreshTokenInfo{UserID: uuid.MustParse("0d104c04-67c2-4e4b-bb33-55373dfbb980"), Roles: []string{"USER", "ADMIN"}, TokenVersion: 12},
 			},
 			{
 				name:   "役割が無い",
-				fields: map[string]string{"userId": `"0d104c04-67c2-4e4b-bb33-55373dfbb980"`, "roles": `""`, "tokenVersion": `"1"`},
+				fields: map[string]string{"userId": "0d104c04-67c2-4e4b-bb33-55373dfbb980", "roles": "", "tokenVersion": "1"},
 				want:   refreshTokenInfo{UserID: uuid.MustParse("0d104c04-67c2-4e4b-bb33-55373dfbb980"), Roles: []string{}, TokenVersion: 1},
-			},
-			// 書き方を替えたあとの Go 版が置く、そのままの形である
-			{
-				name:   "そのままの形の項目",
-				fields: map[string]string{"userId": `0d104c04-67c2-4e4b-bb33-55373dfbb980`, "roles": `USER,ADMIN`, "tokenVersion": `12`},
-				want:   refreshTokenInfo{UserID: uuid.MustParse("0d104c04-67c2-4e4b-bb33-55373dfbb980"), Roles: []string{"USER", "ADMIN"}, TokenVersion: 12},
-			},
-			{
-				name:   "そのままの形で役割が無い",
-				fields: map[string]string{"userId": `0d104c04-67c2-4e4b-bb33-55373dfbb980`, "roles": ``, "tokenVersion": `0`},
-				want:   refreshTokenInfo{UserID: uuid.MustParse("0d104c04-67c2-4e4b-bb33-55373dfbb980"), Roles: []string{}, TokenVersion: 0},
 			},
 		}
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
-				key := "refresh-token:java-" + uuid.NewString()
+				key := "refresh-token:roles-" + uuid.NewString()
 				if err := client.HSet(t.Context(), key, c.fields).Err(); err != nil {
 					t.Fatal(err)
 				}
@@ -175,29 +168,15 @@ func TestRefreshToken_HashFieldsAsJSON(t *testing.T) {
 			})
 		}
 	})
-
-	t.Run("Go 版が置いた値を読む", func(t *testing.T) {
-		got, found, err := s.findRefreshToken(t.Context(), value)
-		if err != nil || !found {
-			t.Fatalf("findRefreshToken = %v, %v, want 見つかる", found, err)
-		}
-		if got.UserID != userID || got.TokenVersion != 3 || !slices.Equal(got.Roles, []string{"ADMIN", "USER"}) {
-			t.Errorf("findRefreshToken = %+v", got)
-		}
-	})
 }
 
 // TestRefreshToken_FindNotFound は、ハッシュが無いときと、3つの項目のどれかが無いときに「無い」を返すことと、
-// 項目の値を読めないときと、利用者の ID と世代の番号を読めないときに誤りを返すことを確かめる。
-// JSON の文字列でない値は、そのままの形として読む(変えた動きの一覧の CB-133)。
+// 利用者の ID と世代の番号を読めないときに誤りを返すことを確かめる。
 func TestRefreshToken_FindNotFound(t *testing.T) {
 	s, client := newRefreshService(t, refreshValidity, nil)
-	ok := map[string]string{"userId": `"0d104c04-67c2-4e4b-bb33-55373dfbb980"`, "roles": `"USER"`, "tokenVersion": `"0"`}
+	ok := map[string]string{"userId": "0d104c04-67c2-4e4b-bb33-55373dfbb980", "roles": "USER", "tokenVersion": "0"}
 	with := func(name, v string) map[string]string {
-		m := map[string]string{}
-		for k, x := range ok {
-			m[k] = x
-		}
+		m := maps.Clone(ok)
 		if v == "" {
 			delete(m, name)
 		} else {
@@ -228,14 +207,10 @@ func TestRefreshToken_FindNotFound(t *testing.T) {
 	})
 
 	broken := map[string]map[string]string{
-		"利用者の ID が UUID でない":        with("userId", `"not-a-uuid"`),
-		"世代の番号が数でない":                with("tokenVersion", `"x"`),
-		"そのままの形の利用者の ID が UUID でない": with("userId", `0d104c04`),
-		"そのままの形の世代の番号が数でない":         with("tokenVersion", `x`),
-		"利用者の ID が JSON の null":     with("userId", `null`),
-		"役割が閉じていない JSON の文字列":       with("roles", `"USER`),
+		"利用者の ID が UUID でない":        with("userId", "0d104c04"),
 		"利用者の ID が閉じていない JSON の文字列": with("userId", `"0d104c04-67c2-4e4b-bb33-55373dfbb980`),
-		"世代の番号が閉じていない JSON の文字列":    with("tokenVersion", `"0`),
+		"世代の番号が数でない":                with("tokenVersion", "x"),
+		"世代の番号が JSON の文字列にした数":      with("tokenVersion", `"0"`),
 	}
 	for name, fields := range broken {
 		t.Run(name, func(t *testing.T) {
@@ -251,7 +226,6 @@ func TestRefreshToken_FindNotFound(t *testing.T) {
 }
 
 // TestRefreshToken_Remove は、ハッシュを消し、利用者の集合からその値だけを除くことを確かめる。
-// 集合の要素は、JSON の文字列にした形と、そのままの形の、どちらも除く。
 func TestRefreshToken_Remove(t *testing.T) {
 	s, client := newRefreshService(t, refreshValidity, nil)
 	userID := uuid.New()
@@ -264,9 +238,6 @@ func TestRefreshToken_Remove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := client.SAdd(t.Context(), setKey, first).Err(); err != nil {
-		t.Fatal(err)
-	}
 	if err := s.removeRefreshToken(t.Context(), first); err != nil {
 		t.Fatalf("removeRefreshToken: %v", err)
 	}
@@ -276,22 +247,9 @@ func TestRefreshToken_Remove(t *testing.T) {
 	if !keyExists(t, client, "refresh-token:"+second) {
 		t.Error("消していない値のハッシュが消えた")
 	}
-	if got := setMembers(t, client, setKey); !slices.Equal(got, []string{`"` + second + `"`}) {
+	if got := setMembers(t, client, setKey); !slices.Equal(got, []string{second}) {
 		t.Errorf("集合の要素 = %q, want 消していない値だけ", got)
 	}
-
-	t.Run("利用者の ID を読めないときは、消さずに誤りを返す", func(t *testing.T) {
-		key := "refresh-token:rm-" + uuid.NewString()
-		if err := client.HSet(t.Context(), key, "userId", `"not-closed`).Err(); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.removeRefreshToken(t.Context(), key[len("refresh-token:"):]); err == nil {
-			t.Error("removeRefreshToken が誤りを返さない")
-		}
-		if !keyExists(t, client, key) {
-			t.Error("ハッシュが消えた")
-		}
-	})
 
 	t.Run("無い値を消しても誤りにしない", func(t *testing.T) {
 		if err := s.removeRefreshToken(t.Context(), "missing-"+uuid.NewString()); err != nil {
@@ -310,7 +268,7 @@ func TestRefreshToken_Remove(t *testing.T) {
 		if keyExists(t, client, key) {
 			t.Error("ハッシュが残っている")
 		}
-		if got := setMembers(t, client, setKey); !slices.Equal(got, []string{`"` + second + `"`}) {
+		if got := setMembers(t, client, setKey); !slices.Equal(got, []string{second}) {
 			t.Errorf("集合の要素 = %q, want そのまま", got)
 		}
 	})
@@ -337,16 +295,6 @@ func TestInvalidateSessions_RemovesAllTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	setKey := "user-refresh-tokens:" + userID.String()
-	// そのままの形の要素も読んで、その値のハッシュを消す。読めない要素は飛ばす
-	plain := "plain-" + uuid.NewString()
-	if err := client.HSet(ctx, "refresh-token:"+plain, "userId", userID.String()).Err(); err != nil {
-		t.Fatal(err)
-	}
-	mine = append(mine, plain)
-	if err := client.SAdd(ctx, setKey, plain, `"not-closed`).Err(); err != nil {
-		t.Fatal(err)
-	}
-
 	if err := s.invalidateSessions(ctx, userID); err != nil {
 		t.Fatalf("invalidateSessions: %v", err)
 	}

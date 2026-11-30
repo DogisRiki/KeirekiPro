@@ -13,9 +13,8 @@ import (
 
 // このファイルは、ログインを続けるための値の記録と、利用者のログインの状態をすべて使えなくする処理を扱う。
 // ログインを続けるための値ごとに、ハッシュ refresh-token:<値> に項目 userId roles tokenVersion を置き、
-// 利用者ごとの集合 user-refresh-tokens:<利用者の ID> に値を足す。項目の値と集合の要素は、Java 版が置いた値と同じ形に
-// するため、JSON の文字列で置く。世代の番号も、"0" のような10進の文字列にしてから JSON の文字列で置く。
-// 読むときと除くときは、JSON の文字列にした形と、そのままの形の、どちらにも合わせる。
+// 利用者ごとの集合 user-refresh-tokens:<利用者の ID> に値を足す。項目の値と集合の要素は文字列で置き、
+// 世代の番号は "0" のような10進の文字列で置く。
 
 const (
 	refreshTokenKeyPrefix = "refresh-token:"
@@ -40,22 +39,21 @@ func (s *Service) issueRefreshToken(ctx context.Context, userID uuid.UUID, roles
 		return "", err
 	}
 	ttl := s.deps.JWT.RefreshTokenValidity
-	fields := map[string]any{
+	fields := map[string]string{
 		refreshFieldUserID:  userID.String(),
 		refreshFieldRoles:   strings.Join(roles, ","),
 		refreshFieldVersion: strconv.FormatInt(version, 10),
 	}
-	if err := s.hsetJSON(ctx, refreshTokenKeyPrefix+value, fields, ttl); err != nil {
+	if err := s.hsetText(ctx, refreshTokenKeyPrefix+value, fields, ttl); err != nil {
 		return "", err
 	}
-	if err := s.saddJSON(ctx, userRefreshKeyPrefix+userID.String(), ttl, value); err != nil {
+	if err := s.saddText(ctx, userRefreshKeyPrefix+userID.String(), ttl, value); err != nil {
 		return "", err
 	}
 	return value, nil
 }
 
 // findRefreshToken は、値のハッシュを読む。ハッシュが無いときと、3つの項目のどれかが無いときは、見つからないとする。
-// 項目の値は、hgetallText のとおり、JSON の文字列にした形と、そのままの形の、どちらでも読む。
 // 項目の値を読めないときと、利用者の ID か世代の番号を読めないときは、誤りを返す。
 func (s *Service) findRefreshToken(ctx context.Context, value string) (refreshTokenInfo, bool, error) {
 	fields, err := s.hgetallText(ctx, refreshTokenKeyPrefix+value)
@@ -84,8 +82,8 @@ func (s *Service) findRefreshToken(ctx context.Context, value string) (refreshTo
 }
 
 // removeRefreshToken は、ハッシュの利用者の ID を読んでからハッシュを消し、利用者の ID があるときは、
-// その利用者の集合から、両方の形の値を除く。無い値を消しても誤りにしない。
-// ハッシュの項目の値を読めないときは、ハッシュを消さずに誤りを返す。
+// その利用者の集合から値を除く。無い値を消しても誤りにしない。
+// Redis を読めないときは、ハッシュを消さずに誤りを返す。
 func (s *Service) removeRefreshToken(ctx context.Context, value string) error {
 	key := refreshTokenKeyPrefix + value
 	fields, err := s.hgetallText(ctx, key)
@@ -111,18 +109,13 @@ func (s *Service) invalidateSessions(ctx context.Context, userID uuid.UUID) erro
 }
 
 // removeAllRefreshTokens は、利用者の集合の要素ごとにハッシュを消し、集合も消す。
-// 要素は、decodeStoredText のとおり、JSON の文字列にした形と、そのままの形の、どちらでも読み、読めない要素は飛ばす。
 func (s *Service) removeAllRefreshTokens(ctx context.Context, userID uuid.UUID) error {
 	setKey := userRefreshKeyPrefix + userID.String()
 	members, err := s.deps.Redis.SMembers(ctx, setKey).Result()
 	if err != nil {
 		return fmt.Errorf("auth: ログインを続けるための値の集合を読めない: %w", err)
 	}
-	for _, m := range members {
-		value, err := decodeStoredText(m)
-		if err != nil {
-			continue
-		}
+	for _, value := range members {
 		if err := s.deps.Redis.Del(ctx, refreshTokenKeyPrefix+value).Err(); err != nil {
 			return fmt.Errorf("auth: ログインを続けるための値を消せない: %w", err)
 		}

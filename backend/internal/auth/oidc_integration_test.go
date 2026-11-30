@@ -111,7 +111,7 @@ func TestStartOIDC_URL(t *testing.T) {
 }
 
 // TestStartOIDC_StoresStateFor10Minutes は、oidc:state:<state> に state を、oidc:provider:<state> に受けたままの provider を、oidc:code_verifier:<state> に
-// code_verifier を、どれも JSON の文字列で10分置くことを確かめる(要件3.7、要件4.2)。
+// code_verifier を、どれも文字列のまま10分置くことを確かめる(要件3.7、要件4.2)。
 func TestStartOIDC_StoresStateFor10Minutes(t *testing.T) {
 	for _, provider := range []string{"google", "github", "GitHub"} {
 		t.Run(provider, func(t *testing.T) {
@@ -121,7 +121,7 @@ func TestStartOIDC_StoresStateFor10Minutes(t *testing.T) {
 				t.Fatalf("StartOIDC: %v", err)
 			}
 			keys := oidcKeys(state)
-			wants := []string{`"` + state + `"`, `"` + provider + `"`, `"` + rfc7636Verifier + `"`}
+			wants := []string{state, provider, rfc7636Verifier}
 			for i, key := range keys {
 				if got := mustGetRaw(t, client, key); got != wants[i] {
 					t.Errorf("%s = %s, want %s", key, got, wants[i])
@@ -1072,9 +1072,8 @@ func TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly(t *testing.T) {
 	})
 }
 
-// TestHandleOIDCCallback_MissingState は、code か state が無いとき、state の記録が無いとき、記録の値が JSON の文字列で
-// ないとき、Redis を読めないときに、コードを交換せずに失敗にし、state が
-// あれば3つの記録を消すことを確かめる(要件3.7)。
+// TestHandleOIDCCallback_MissingState は、code か state が無いとき、state の記録が無いとき、provider の記録が無いとき、
+// Redis を読めないときに、コードを交換せずに失敗にし、state が あれば3つの記録を消すことを確かめる(要件3.7)。
 func TestHandleOIDCCallback_MissingState(t *testing.T) {
 	type setup func(t *testing.T, s *Service, client redis.UniversalClient) (code, state *string)
 	cases := []struct {
@@ -1102,18 +1101,11 @@ func TestHandleOIDCCallback_MissingState(t *testing.T) {
 			}
 			return strPtr(oidcCode), &state
 		}, true},
-		{"code_verifier の記録が閉じていない JSON の文字列", func(t *testing.T, s *Service, client redis.UniversalClient) (*string, *string) {
-			state := putOIDCSession(t, s, "google")
-			if err := client.Set(t.Context(), oidcCodeVerifierKeyPrefix+state, `"abc`, time.Minute).Err(); err != nil {
-				t.Fatal(err)
-			}
-			return strPtr(oidcCode), &state
-		}, true},
 		{"空の state", func(t *testing.T, _ *Service, client redis.UniversalClient) (*string, *string) {
-			if err := client.Set(t.Context(), oidcStateKeyPrefix, `""`, time.Minute).Err(); err != nil {
+			if err := client.Set(t.Context(), oidcStateKeyPrefix, "", time.Minute).Err(); err != nil {
 				t.Fatal(err)
 			}
-			if err := client.Set(t.Context(), oidcProviderKeyPrefix, `"google"`, time.Minute).Err(); err != nil {
+			if err := client.Set(t.Context(), oidcProviderKeyPrefix, "google", time.Minute).Err(); err != nil {
 				t.Fatal(err)
 			}
 			return strPtr(oidcCode), strPtr("")
@@ -1140,28 +1132,5 @@ func TestHandleOIDCCallback_MissingState(t *testing.T) {
 				wantKeysRemoved(t, client, *state)
 			}
 		})
-	}
-}
-
-// TestFindOIDCSession_ReadsBothForms は、provider と code_verifier の記録を、JSON の文字列にした形(今の書き方)と、
-// そのままの形(書き方を替えたあとの形)の、どちらで置いても読むことを確かめる。
-func TestFindOIDCSession_ReadsBothForms(t *testing.T) {
-	ctx := t.Context()
-	s, client := newRedisService(t)
-	for _, quote := range []bool{true, false} {
-		_, state := uniqueRandom()
-		values := map[string]string{oidcStateKeyPrefix + state: state, oidcProviderKeyPrefix + state: "github", oidcCodeVerifierKeyPrefix + state: rfc7636Verifier}
-		for k, v := range values {
-			if quote {
-				v = jsonQuoted(t, v)
-			}
-			if err := client.Set(ctx, k, v, time.Minute).Err(); err != nil {
-				t.Fatal(err)
-			}
-		}
-		provider, verifier, err := s.findOIDCSession(ctx, state)
-		if err != nil || provider != "github" || verifier != rfc7636Verifier {
-			t.Errorf("JSON の文字列にした形 %v の findOIDCSession = %q, %q, %v, want github, %q, nil", quote, provider, verifier, err, rfc7636Verifier)
-		}
 	}
 }

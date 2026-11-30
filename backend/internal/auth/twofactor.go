@@ -10,11 +10,10 @@ import (
 )
 
 // このファイルは、2段階認証の確認のコードと途中の記録を発行し、照らし、Redis に読み書きする。
-// 確認のコードは、キー 2fa:<利用者の ID> に、6桁の数字の JSON の文字列で置く。
-// 途中の記録は、キー 2fa:challenge:<値> に、{"userId":"…","attempts":n} の JSON を、さらに JSON の文字列にして置く。
+// 確認のコードは、キー 2fa:<利用者の ID> に、6桁の数字で置く。
+// 途中の記録は、キー 2fa:challenge:<値> に、{"userId":"…","attempts":n} の JSON で置く。
 // どちらも有効な時間は10分である。
 //
-// 読むときは、getText のとおり、JSON の文字列にした形と、そのままの形の、どちらでも読む。
 // 途中の記録は、encoding/json で読み、読めない記録と、利用者の ID の無い記録は、見つからないとする。
 
 const (
@@ -26,7 +25,7 @@ const (
 	twoFactorMaxAttempts = 5
 )
 
-// twoFactorChallenge は、途中の記録である。項目の名前と順は、Java 版が読み書きした形と同じにする。
+// twoFactorChallenge は、途中の記録である。
 type twoFactorChallenge struct {
 	UserID   uuid.UUID `json:"userId"`
 	Attempts int       `json:"attempts"`
@@ -39,7 +38,7 @@ func (s *Service) issueTwoFactor(ctx context.Context, userID uuid.UUID, email st
 	if err != nil {
 		return "", err
 	}
-	if err := s.setJSON(ctx, twoFactorCodeKeyPrefix+userID.String(), code, twoFactorLifetime); err != nil {
+	if err := s.setText(ctx, twoFactorCodeKeyPrefix+userID.String(), code, twoFactorLifetime); err != nil {
 		return "", err
 	}
 	token, err := randomToken(s.deps.Random)
@@ -128,14 +127,9 @@ func (s *Service) incrementTwoFactorAttempts(ctx context.Context, token string) 
 	return challenge.Attempts, nil
 }
 
-// putTwoFactorChallenge は、途中の記録を JSON にし、その JSON をさらに JSON の文字列にして置く。
-// この形は、Java 版が読み書きした形と同じである。
+// putTwoFactorChallenge は、途中の記録を JSON にして置く。
 func (s *Service) putTwoFactorChallenge(ctx context.Context, token string, c twoFactorChallenge, ttl time.Duration) error {
-	inner, err := encodeJSON(c)
-	if err != nil {
-		return err
-	}
-	return s.setJSON(ctx, twoFactorChallengeKeyPrefix+token, inner, ttl)
+	return s.setRecord(ctx, twoFactorChallengeKeyPrefix+token, c, ttl)
 }
 
 // findTwoFactorChallenge は、途中の記録を読む。キーが無いときと、記録を JSON として読めないときと、

@@ -58,7 +58,7 @@ func wantNoPending(t *testing.T, s *Service, email string) {
 	}
 }
 
-// TestRegister_ThenVerifyEmail は、登録を受け付けると、Java 版が置いた形と同じ形の登録の途中の記録を24時間置いて
+// TestRegister_ThenVerifyEmail は、登録を受け付けると、登録の途中の記録を JSON にして24時間置いて
 // 確認のメールを送り、そのリンクで確認すると利用者ができてログインできるメールアドレスになり、
 // 同じリンクの2回目は ALREADY_VERIFIED になることを確かめる(要件1.2)。
 func TestRegister_ThenVerifyEmail(t *testing.T) {

@@ -75,7 +75,7 @@ func mustSend(t *testing.T, s *Service, email string, subject uuid.UUID, purpose
 
 // TestEmailVerificationToken_SendMail は、正解のメールを Java 版が送ったときと同じ鍵と時刻と乱数と宛先で確認のメールを
 // 送ると、リンクの値のほかは正解のメールと同じメールを送り、リンクの値は正解のリンクの値と同じ項目として読め、
-// 今のリンクの記録と送り直せる間隔の記録を、Java 版が置いた形と同じ形で置くことを確かめる。
+// 今のリンクの記録と送り直せる間隔の記録を、文字列のまま置くことを確かめる。
 func TestEmailVerificationToken_SendMail(t *testing.T) {
 	jti := uuid.MustParse(javaSampleJTI)
 	s, client, mailer := newEmailVerificationService(t, time.Unix(javaSampleIssuedAt, 250_000_000), fixedRandom(jti[:]))
@@ -114,12 +114,12 @@ func TestEmailVerificationToken_SendMail(t *testing.T) {
 	if got, wantBody := mailedBody(t, mailer, 0), strings.Replace(want.Body, javaToken, token, 1); got != wantBody {
 		t.Errorf("本文 = %q\nwant %q", got, wantBody)
 	}
-	if got := rawValue(t, client, currentKey); got != `"`+javaSampleJTI+`"` {
-		t.Errorf("今のリンクの記録 = %q, want %q", got, `"`+javaSampleJTI+`"`)
+	if got := rawValue(t, client, currentKey); got != javaSampleJTI {
+		t.Errorf("今のリンクの記録 = %q, want %q", got, javaSampleJTI)
 	}
 	assertTTL(t, client, currentKey, 24*time.Hour)
-	if got := rawValue(t, client, rateKey); got != `"1"` {
-		t.Errorf("送り直せる間隔の記録 = %q, want %q", got, `"1"`)
+	if got := rawValue(t, client, rateKey); got != "1" {
+		t.Errorf("送り直せる間隔の記録 = %q, want %q", got, "1")
 	}
 	assertTTL(t, client, rateKey, 60*time.Second)
 }
@@ -155,7 +155,7 @@ func TestEmailVerificationToken_TTLByPurpose(t *testing.T) {
 				t.Errorf("リンクの期限 = %v, want %v", claims.LinkExpiresAt, want)
 			}
 			currentKey := "email-verification:current:" + subject.String()
-			if got := rawValue(t, client, currentKey); got != `"`+claims.JTI+`"` {
+			if got := rawValue(t, client, currentKey); got != claims.JTI {
 				t.Errorf("今のリンクの記録 = %q, want リンクの jti %q", got, claims.JTI)
 			}
 			if _, err := uuid.Parse(claims.JTI); err != nil {
@@ -475,7 +475,7 @@ type linkSetup func(t *testing.T, id uuid.UUID, email, jti string)
 // TestEmailVerificationComplete_ClassifyLink は、確認のリンクを分類する順と条件を確かめる。
 func TestEmailVerificationComplete_ClassifyLink(t *testing.T) {
 	ctx := t.Context()
-	s, client, _ := newEmailVerificationService(t, completionNow, nil)
+	s, _, _ := newEmailVerificationService(t, completionNow, nil)
 	live := completionNow.Add(time.Hour)
 	expired := completionNow.Add(-time.Second)
 	unverified := func(email string) userRow {
@@ -563,32 +563,6 @@ func TestEmailVerificationComplete_ClassifyLink(t *testing.T) {
 		insertStoredUser(t, id, u, []string{"USER"}, nil, 0)
 		_, err := s.classifyEmailVerificationLink(ctx, usableClaims(id, purposeAccountEmail, email))
 		wantBusinessError(t, err, MessageTwoFactorPrerequisiteMissing)
-	})
-
-	t.Run("今のリンクの記録が閉じていない JSON の文字列なら誤り", func(t *testing.T) {
-		id, email := uuid.New(), uniqueEmail()
-		if err := client.Set(ctx, "email-verification:current:"+id.String(), `"not-json`, time.Minute).Err(); err != nil {
-			t.Fatal(err)
-		}
-		if got, err := s.classifyEmailVerificationLink(ctx, usableClaims(id, purposeAccountEmail, email)); err == nil {
-			t.Errorf("classifyEmailVerificationLink = %q, nil, want 誤り", got)
-		}
-	})
-
-	t.Run("今のリンクの記録を、JSON の文字列にした形とそのままの形のどちらでも読む", func(t *testing.T) {
-		for _, quote := range []bool{true, false} {
-			c := usableClaims(uuid.New(), purposeAccountEmail, uniqueEmail())
-			stored := c.JTI
-			if quote {
-				stored = jsonQuoted(t, c.JTI)
-			}
-			if err := client.Set(ctx, "email-verification:current:"+c.SubjectID.String(), stored, time.Minute).Err(); err != nil {
-				t.Fatal(err)
-			}
-			if live, err := s.isLiveEmailVerificationLink(ctx, c); err != nil || !live {
-				t.Errorf("記録 %s の isLiveEmailVerificationLink = %v, %v, want true, nil", stored, live, err)
-			}
-		}
 	})
 }
 
