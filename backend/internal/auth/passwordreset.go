@@ -14,7 +14,7 @@ import (
 )
 
 // このファイルは、パスワードの再設定の値の記録と、再設定の申し込み、再設定の値の確かめ、パスワードの再設定を扱う。
-// 再設定の値の記録は、キー password-reset:<値> に、利用者の ID を JSON の文字列で、渡された有効な時間だけ置く。
+// 再設定の値の記録は、キー password-reset:<値> に、利用者の ID を、渡された有効な時間だけ置く。
 
 const (
 	passwordResetKeyPrefix = "password-reset:"
@@ -30,11 +30,10 @@ var errPasswordResetUserID = errors.New("auth: パスワードの再設定の値
 // storePasswordResetToken は、再設定の値 token に、利用者の ID を ttl のあいだ置く。
 // ttl が0以下のときは、記録を置かずに誤りを返す。
 func (s *Service) storePasswordResetToken(ctx context.Context, token string, userID uuid.UUID, ttl time.Duration) error {
-	return s.setJSON(ctx, passwordResetKeyPrefix+token, userID.String(), ttl)
+	return s.setText(ctx, passwordResetKeyPrefix+token, userID.String(), ttl)
 }
 
 // findPasswordResetUserID は、再設定の値 token の利用者の ID を返す。記録が無いときは、偽を返す。
-// 記録は、getText のとおり、JSON の文字列にした形と、そのままの形の、どちらでも読む。
 // 記録が UUID でないときは、errPasswordResetUserID を返す。
 func (s *Service) findPasswordResetUserID(ctx context.Context, token string) (uuid.UUID, bool, error) {
 	text, ok, err := s.getText(ctx, passwordResetKeyPrefix+token)

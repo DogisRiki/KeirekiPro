@@ -128,7 +128,7 @@ func (s *Service) oidcFailure(cause error) OIDCCallbackResult {
 
 // findOIDCSession は、oidc:state:<state> のキーが
 // あるかを確かめてから、provider と code_verifier の記録を読む。キーが無いときと、どちらかの記録が無いときは、
-// 誤りを返す。記録は、getText のとおり、JSON の文字列にした形と、そのままの形の、どちらでも読む。
+// 誤りを返す。
 func (s *Service) findOIDCSession(ctx context.Context, state string) (provider, verifier string, err error) {
 	n, err := s.deps.Redis.Exists(ctx, oidcStateKeyPrefix+state).Result()
 	if err != nil {

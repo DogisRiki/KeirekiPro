@@ -2,7 +2,6 @@ package auth
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -61,16 +60,6 @@ func rawValue(t *testing.T, client redis.UniversalClient, key string) string {
 	return v
 }
 
-// jsonQuoted は、s を JSON の文字列にする。Java 版が Redis に文字列の値を置いた形である。
-func jsonQuoted(t *testing.T, s string) string {
-	t.Helper()
-	b, err := json.Marshal(s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
-
 // wantBusinessError は、err が、文言 message の 400 の *Error であることを確かめる。
 func wantBusinessError(t *testing.T, err error, message string) {
 	t.Helper()
@@ -84,7 +73,7 @@ func wantBusinessError(t *testing.T, err error, message string) {
 }
 
 // TestTwoFactor_TTL10Minutes は、確認のコードと途中の記録が、10分の有効な時間で置かれることと、
-// 確認のコードが6桁の数字の JSON の文字列で置かれ、同じコードがメールで送られることを確かめる(要件3.2)。
+// 確認のコードが6桁の数字の文字列で置かれ、同じコードがメールで送られることを確かめる(要件3.2)。
 func TestTwoFactor_TTL10Minutes(t *testing.T) {
 	random, wantToken := twoFactorRandom()
 	s, client, mailer := newTwoFactorService(t, random)
@@ -98,8 +87,8 @@ func TestTwoFactor_TTL10Minutes(t *testing.T) {
 		t.Errorf("途中の記録の値 = %q, want %q", token, wantToken)
 	}
 	codeKey := "2fa:" + userID.String()
-	if got := rawValue(t, client, codeKey); got != `"`+twoFactorTestCode+`"` {
-		t.Errorf("確認のコードの値 = %s, want \"%s\"", got, twoFactorTestCode)
+	if got := rawValue(t, client, codeKey); got != twoFactorTestCode {
+		t.Errorf("確認のコードの値 = %s, want %s", got, twoFactorTestCode)
 	}
 	assertTTL(t, client, codeKey, 10*time.Minute)
 	assertTTL(t, client, "2fa:challenge:"+token, 10*time.Minute)
@@ -119,10 +108,9 @@ func TestTwoFactor_TTL10Minutes(t *testing.T) {
 	}
 }
 
-// TestTwoFactor_ChallengeIsDoubleEncodedJSON は、途中の記録が、Java 版が置いた見本とバイトまで同じ形
-// (JSON を、さらに JSON の文字列にした形)で置かれ、誤ったコードのあとの書き直しも見本と同じになることと、
-// Java 版が置いた途中の記録を Go 版が読めることを確かめる(要件4.2)。
-func TestTwoFactor_ChallengeIsDoubleEncodedJSON(t *testing.T) {
+// TestTwoFactor_ChallengeIsJSON は、途中の記録が {"userId":"…","attempts":n} の JSON で置かれ、
+// 誤ったコードのあとに回数を1つ増やして置き直すことを確かめる(要件4.2)。
+func TestTwoFactor_ChallengeIsJSON(t *testing.T) {
 	ctx := t.Context()
 	random, _ := twoFactorRandom()
 	s, client, _ := newTwoFactorService(t, random)
@@ -133,29 +121,13 @@ func TestTwoFactor_ChallengeIsDoubleEncodedJSON(t *testing.T) {
 		t.Fatalf("issueTwoFactor: %v", err)
 	}
 	key := "2fa:challenge:" + token
-	if got, want := rawValue(t, client, key), string(readJavaSample(t, "store-2fa-challenge.bin")); got != want {
+	if got, want := rawValue(t, client, key), `{"userId":"66666666-7777-8888-9999-aaaaaaaaaaaa","attempts":0}`; got != want {
 		t.Errorf("途中の記録の値 = %s\nwant %s", got, want)
 	}
 	_, err = s.checkTwoFactor(ctx, token, "000000")
 	wantBusinessError(t, err, MessageInvalidTwoFactorCode)
-	if got, want := rawValue(t, client, key), string(readJavaSample(t, "store-2fa-challenge-incremented.bin")); got != want {
+	if got, want := rawValue(t, client, key), `{"userId":"66666666-7777-8888-9999-aaaaaaaaaaaa","attempts":1}`; got != want {
 		t.Errorf("誤ったコードのあとの途中の記録の値 = %s\nwant %s", got, want)
-	}
-
-	// Java 版が置いた途中の記録と確認のコードで、確認が通る
-	const javaToken = "java-written-challenge"
-	if err := client.Set(ctx, "2fa:challenge:"+javaToken, readJavaSample(t, "store-2fa-challenge.bin"), time.Minute).Err(); err != nil {
-		t.Fatal(err)
-	}
-	if err := client.Set(ctx, "2fa:"+userID.String(), `"654321"`, time.Minute).Err(); err != nil {
-		t.Fatal(err)
-	}
-	got, err := s.checkTwoFactor(ctx, javaToken, "654321")
-	if err != nil {
-		t.Fatalf("checkTwoFactor: %v", err)
-	}
-	if got != userID {
-		t.Errorf("利用者の ID = %s, want %s", got, userID)
 	}
 }
 
@@ -184,8 +156,8 @@ func TestTwoFactor_WrongCodeKeepsTTL(t *testing.T) {
 	assertTTL(t, client, key, 300*time.Second)
 	assertTTL(t, client, codeKey, 200*time.Second)
 	wantInner := `{"userId":"` + userID.String() + `","attempts":1}`
-	if got := rawValue(t, client, key); got != jsonQuoted(t, wantInner) {
-		t.Errorf("途中の記録の値 = %s, want %s", got, jsonQuoted(t, wantInner))
+	if got := rawValue(t, client, key); got != wantInner {
+		t.Errorf("途中の記録の値 = %s, want %s", got, wantInner)
 	}
 
 	if err := client.Persist(ctx, key).Err(); err != nil {
@@ -195,8 +167,8 @@ func TestTwoFactor_WrongCodeKeepsTTL(t *testing.T) {
 	wantBusinessError(t, err, MessageInvalidTwoFactorCode)
 	assertTTL(t, client, key, 10*time.Minute)
 	wantInner = `{"userId":"` + userID.String() + `","attempts":2}`
-	if got := rawValue(t, client, key); got != jsonQuoted(t, wantInner) {
-		t.Errorf("途中の記録の値 = %s, want %s", got, jsonQuoted(t, wantInner))
+	if got := rawValue(t, client, key); got != wantInner {
+		t.Errorf("途中の記録の値 = %s, want %s", got, wantInner)
 	}
 }
 
@@ -263,7 +235,7 @@ func TestTwoFactor_Check(t *testing.T) {
 		s, client, _ := newTwoFactorService(t, nil)
 		// 空白だけかは unicode.IsSpace で決めるので、改行しない空白だけの値も空白だけとする(変えた動きの一覧の CB-118)
 		for _, token := range []string{"", " \t\n", "　", "\u00a0"} {
-			if err := client.Set(ctx, "2fa:challenge:"+token, jsonQuoted(t, `{"userId":null,"attempts":0}`), time.Minute).Err(); err != nil {
+			if err := client.Set(ctx, "2fa:challenge:"+token, `{"userId":null,"attempts":0}`, time.Minute).Err(); err != nil {
 				t.Fatal(err)
 			}
 			_, err := s.checkTwoFactor(ctx, token, "000000")
@@ -273,7 +245,7 @@ func TestTwoFactor_Check(t *testing.T) {
 			}
 		}
 		// 情報の区切りの制御の字は空白でないので、途中の記録を読み、確認のコードが無いことで断る
-		if err := client.Set(ctx, "2fa:challenge:\u001c", jsonQuoted(t, `{"userId":"`+uuid.NewString()+`","attempts":0}`), time.Minute).Err(); err != nil {
+		if err := client.Set(ctx, "2fa:challenge:\u001c", `{"userId":"`+uuid.NewString()+`","attempts":0}`, time.Minute).Err(); err != nil {
 			t.Fatal(err)
 		}
 		_, err := s.checkTwoFactor(ctx, "\u001c", "000000")
@@ -282,7 +254,7 @@ func TestTwoFactor_Check(t *testing.T) {
 	t.Run("途中の記録が無い", func(t *testing.T) {
 		s, client, _ := newTwoFactorService(t, nil)
 		userID := uuid.New()
-		if err := client.Set(ctx, "2fa:"+userID.String(), `"123456"`, time.Minute).Err(); err != nil {
+		if err := client.Set(ctx, "2fa:"+userID.String(), `123456`, time.Minute).Err(); err != nil {
 			t.Fatal(err)
 		}
 		_, err := s.checkTwoFactor(ctx, "no-such-challenge", "123456")
@@ -310,7 +282,7 @@ func TestTwoFactor_Check(t *testing.T) {
 		s, client, _ := newTwoFactorService(t, nil)
 		for i, inner := range []string{`{"attempts":0}`, `{"userId":null,"attempts":0}`, `{"userId":"00000000-0000-0000-0000-000000000000","attempts":0}`} {
 			token := "challenge-without-user-" + strconv.Itoa(i)
-			stored := jsonQuoted(t, inner)
+			stored := inner
 			if err := client.Set(ctx, "2fa:challenge:"+token, stored, time.Minute).Err(); err != nil {
 				t.Fatal(err)
 			}
@@ -323,63 +295,20 @@ func TestTwoFactor_Check(t *testing.T) {
 	})
 }
 
-// TestTwoFactor_ReadsBothForms は、途中の記録と確認のコードを、JSON の文字列にした形(今の書き方)と、
-// そのままの形(書き方を替えたあとの形)の、どちらで置いても読むことを確かめる。
-// 誤ったコードで置き直す途中の記録は、今の書き方の形で置くことも確かめる。
-func TestTwoFactor_ReadsBothForms(t *testing.T) {
-	ctx := t.Context()
-	s, client, _ := newTwoFactorService(t, nil)
-	userID := uuid.New()
-	inner := `{"userId":"` + userID.String() + `","attempts":0}`
-	cases := []struct {
-		name, challenge, code string
-	}{
-		{"どちらも JSON の文字列", jsonQuoted(t, inner), `"123456"`},
-		{"どちらもそのまま", inner, `123456`},
-		{"途中の記録だけそのまま", inner, `"123456"`},
-		{"確認のコードだけそのまま", jsonQuoted(t, inner), `123456`},
-	}
-	for i, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			token := "both-forms-" + strconv.Itoa(i)
-			key := "2fa:challenge:" + token
-			codeKey := "2fa:" + userID.String()
-			for k, v := range map[string]string{key: tt.challenge, codeKey: tt.code} {
-				if err := client.Set(ctx, k, v, time.Minute).Err(); err != nil {
-					t.Fatal(err)
-				}
-			}
-			_, err := s.checkTwoFactor(ctx, token, "000000")
-			wantBusinessError(t, err, MessageInvalidTwoFactorCode)
-			if got, want := rawValue(t, client, key), jsonQuoted(t, `{"userId":"`+userID.String()+`","attempts":1}`); got != want {
-				t.Errorf("誤ったコードのあとの途中の記録の値 = %s, want %s", got, want)
-			}
-			got, err := s.checkTwoFactor(ctx, token, "123456")
-			if err != nil {
-				t.Fatalf("checkTwoFactor: %v", err)
-			}
-			if got != userID {
-				t.Errorf("利用者の ID = %s, want %s", got, userID)
-			}
-		})
-	}
-}
-
 // TestTwoFactor_UnreadableValues は、途中の記録を JSON として読めないときは、途中の記録が無いときと同じく断って
-// 値を変えないことと、閉じていない JSON の文字列は誤りにすることを確かめる。
-// どれも、どの版も書かない値である(変えた動きの一覧の CB-131)。
+// 値を変えないことを確かめる。どれも、backend が書かない値である。
 func TestTwoFactor_UnreadableValues(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newTwoFactorService(t, nil)
 	userID := uuid.New()
-	if err := client.Set(ctx, "2fa:"+userID.String(), `"123456"`, time.Minute).Err(); err != nil {
+	if err := client.Set(ctx, "2fa:"+userID.String(), `123456`, time.Minute).Err(); err != nil {
 		t.Fatal(err)
 	}
 	for i, stored := range []string{
-		`abc`, `5`, `[1]`, `null`,
-		jsonQuoted(t, `{"userId":"`+userID.String()+`","attempts":"2"}`),
-		jsonQuoted(t, `{"userId":"zz","attempts":0}`),
-		jsonQuoted(t, `{"userId":"`+userID.String()+`","attempts":0}}`),
+		`abc`, `5`, `[1]`, `null`, `"{`,
+		`{"userId":"` + userID.String() + `","attempts":"2"}`,
+		`{"userId":"zz","attempts":0}`,
+		`{"userId":"` + userID.String() + `","attempts":0}}`,
 	} {
 		token := "unreadable-" + strconv.Itoa(i)
 		key := "2fa:challenge:" + token
@@ -391,14 +320,6 @@ func TestTwoFactor_UnreadableValues(t *testing.T) {
 		if got := rawValue(t, client, key); got != stored {
 			t.Errorf("途中の記録の値 = %s, want 変わらない %s", got, stored)
 		}
-	}
-
-	if err := client.Set(ctx, "2fa:challenge:broken", `"{`, time.Minute).Err(); err != nil {
-		t.Fatal(err)
-	}
-	var e *Error
-	if _, err := s.checkTwoFactor(ctx, "broken", "123456"); err == nil || errors.As(err, &e) {
-		t.Errorf("閉じていない JSON の文字列の誤り = %v, want *Error でない誤り", err)
 	}
 }
 

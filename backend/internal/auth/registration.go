@@ -12,10 +12,9 @@ import (
 )
 
 // このファイルは、登録の途中の記録を Redis に置いて読む。
-// 登録の途中の記録を、JSON にしてから、その JSON をさらに JSON の文字列にして pending-registration:<ID> に置き、
-// メールアドレスごとの集合 pending-registration:email:<メールアドレス> に、記録の ID を JSON の文字列で足す。
-// 読むときは、getText のとおり、JSON の文字列にした形と、そのままの形の、どちらでも読む。
-// 記録の中の JSON は encoding/json で読み、読めない記録と、ID の無い記録は、無い記録として扱う。
+// 登録の途中の記録を、JSON にして pending-registration:<ID> に置き、
+// メールアドレスごとの集合 pending-registration:email:<メールアドレス> に、記録の ID を足す。
+// 記録は encoding/json で読み、読めない記録と、ID の無い記録は、無い記録として扱う。
 
 const (
 	registrationKeyPrefix      = "pending-registration:"
@@ -27,49 +26,26 @@ const (
 )
 
 // pendingRegistration は、登録の途中の記録である。
-// 記録の中の JSON を、この形で読む。null の項目と無い項目は、ゼロの値で持つ。CreatedAt のゼロの値は、作った日時が無いことを表す。
+// null の項目と無い項目は、ゼロの値で持つ。CreatedAt のゼロの値は、作った日時が無いことを表し、JSON に書かない。
 type pendingRegistration struct {
 	ID           uuid.UUID `json:"id"`
 	Email        string    `json:"email"`
 	PasswordHash string    `json:"passwordHash"`
 	Username     string    `json:"username"`
-	CreatedAt    time.Time `json:"createdAt"`
-}
-
-// registrationJSON は、記録を JSON にするための形である。項目の順は、Java 版が書いた形と同じにする。
-type registrationJSON struct {
-	ID           string `json:"id"`
-	Email        string `json:"email"`
-	PasswordHash string `json:"passwordHash"`
-	Username     string `json:"username"`
-	CreatedAt    any    `json:"createdAt"`
+	CreatedAt    time.Time `json:"createdAt,omitzero"`
 }
 
 // savePendingRegistration は、記録を置き、メールアドレスの集合に記録の ID を足して、
 // どちらにも有効な時間 ttl を付ける。同じ ID の記録があれば上書きする。
 func (s *Service) savePendingRegistration(ctx context.Context, r pendingRegistration, ttl time.Duration) error {
-	var createdAt any
-	if !r.CreatedAt.IsZero() {
-		createdAt = formatJavaInstant(r.CreatedAt)
-	}
-	inner, err := encodeJSONText(registrationJSON{
-		ID:           r.ID.String(),
-		Email:        r.Email,
-		PasswordHash: r.PasswordHash,
-		Username:     r.Username,
-		CreatedAt:    createdAt,
-	})
-	if err != nil {
+	if err := s.setRecord(ctx, registrationKeyPrefix+r.ID.String(), r, ttl); err != nil {
 		return err
 	}
-	if err := s.setJSON(ctx, registrationKeyPrefix+r.ID.String(), inner, ttl); err != nil {
-		return err
-	}
-	return s.saddJSON(ctx, registrationEmailKeyPrefix+r.Email, ttl, r.ID.String())
+	return s.saddText(ctx, registrationEmailKeyPrefix+r.Email, ttl, r.ID.String())
 }
 
 // findPendingRegistration は、ID の記録を読む。
-// 記録が無いとき、中の JSON を記録として読めないとき、記録に ID が無いときは、見つからないとする。
+// 記録が無いとき、記録を JSON として読めないとき、記録に ID が無いときは、見つからないとする。
 // 作った日時は、世界標準時に直して持つ。
 func (s *Service) findPendingRegistration(ctx context.Context, id uuid.UUID) (pendingRegistration, bool, error) {
 	text, ok, err := s.getText(ctx, registrationKeyPrefix+id.String())
@@ -96,11 +72,7 @@ func (s *Service) findPendingRegistrationsByEmail(ctx context.Context, email str
 	}
 	found := []pendingRegistration{}
 	for _, m := range members {
-		text, err := decodeStoredText(m)
-		if err != nil {
-			return nil, err
-		}
-		id, err := uuid.Parse(text)
+		id, err := uuid.Parse(m)
 		if err != nil {
 			return nil, errors.New("auth: 登録の途中の記録の集合の要素が UUID でない")
 		}
@@ -109,8 +81,8 @@ func (s *Service) findPendingRegistrationsByEmail(ctx context.Context, email str
 			return nil, err
 		}
 		if !ok {
-			if err := s.deps.Redis.SRem(ctx, emailKey, m).Err(); err != nil {
-				return nil, fmt.Errorf("auth: Redis の集合から要素を取り除けない: %w", err)
+			if err := s.sremText(ctx, emailKey, m); err != nil {
+				return nil, err
 			}
 			continue
 		}
@@ -139,31 +111,9 @@ func (s *Service) extendPendingRegistration(ctx context.Context, id uuid.UUID, t
 }
 
 // deletePendingRegistration は、記録を消し、メールアドレスの集合から記録の ID を除く。
-// 集合の要素は、JSON の文字列にした形と、そのままの形の、どちらも除く。
 func (s *Service) deletePendingRegistration(ctx context.Context, r pendingRegistration) error {
 	if err := s.deleteKey(ctx, registrationKeyPrefix+r.ID.String()); err != nil {
 		return err
 	}
-	id := r.ID.String()
-	if err := s.deps.Redis.SRem(ctx, registrationEmailKeyPrefix+r.Email, `"`+id+`"`, id).Err(); err != nil {
-		return fmt.Errorf("auth: Redis の集合から要素を取り除けない: %w", err)
-	}
-	return nil
-}
-
-// formatJavaInstant は、日時を、Java の Instant を Jackson が書く形(DateTimeFormatter.ISO_INSTANT)にする。
-// 秒より細かい部分は、0なら書かず、ほかは3桁、6桁、9桁のうち要る桁数で書き、最後に Z を付ける。
-func formatJavaInstant(t time.Time) string {
-	t = t.UTC()
-	text := t.Format("2006-01-02T15:04:05")
-	switch ns := t.Nanosecond(); {
-	case ns == 0:
-	case ns%int(time.Millisecond) == 0:
-		text += fmt.Sprintf(".%03d", ns/int(time.Millisecond))
-	case ns%int(time.Microsecond) == 0:
-		text += fmt.Sprintf(".%06d", ns/int(time.Microsecond))
-	default:
-		text += fmt.Sprintf(".%09d", ns)
-	}
-	return text + "Z"
+	return s.sremText(ctx, registrationEmailKeyPrefix+r.Email, r.ID.String())
 }

@@ -14,10 +14,10 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// sampleBcryptHash は、Java 版の見本の記録に書かれた、bcrypt のハッシュの形をまねた値である。本物のパスワードのハッシュではない。
+// sampleBcryptHash は、bcrypt のハッシュの形をまねた値である。本物のパスワードのハッシュではない。
 const sampleBcryptHash = "$2a$10$hashhashhash"
 
-// sampleRegistration は、Java 版が store-pending-registration.bin に置いた記録と同じ値の記録である。
+// sampleRegistration は、記録の形を確かめるための見本の記録である。
 func sampleRegistration() pendingRegistration {
 	return pendingRegistration{
 		ID:           uuid.MustParse("11111111-2222-3333-4444-555555555555"),
@@ -33,8 +33,8 @@ func uniqueEmail() string {
 	return "pending-" + uuid.NewString() + "@example.com"
 }
 
-// TestRegistration_RecordShape は、記録と集合の要素が、Java 版が置いた見本とバイトまで同じ形で置かれ、
-// どちらにも有効な時間が付くことと、Java 版が置いた記録を Go 版が読めることを確かめる(要件4.2)。
+// TestRegistration_RecordShape は、記録を JSON にして置き、集合の要素に記録の ID を文字列のまま置いて、
+// どちらにも有効な時間が付くことと、置いた記録を読めることを確かめる(要件4.2)。
 func TestRegistration_RecordShape(t *testing.T) {
 	ctx := t.Context()
 	s, client := newRedisService(t)
@@ -46,19 +46,17 @@ func TestRegistration_RecordShape(t *testing.T) {
 	if err := s.savePendingRegistration(ctx, r, registrationLifetime); err != nil {
 		t.Fatalf("savePendingRegistration: %v", err)
 	}
-	if got, want := rawValue(t, client, key), string(readJavaSample(t, "store-pending-registration.bin")); got != want {
+	want := `{"id":"11111111-2222-3333-4444-555555555555","email":"taro@example.com","passwordHash":"$2a$10$hashhashhash",` +
+		`"username":"山田太郎😀","createdAt":"2026-10-29T04:45:30.123456Z"}`
+	if got := rawValue(t, client, key); got != want {
 		t.Errorf("記録の値 = %s\nwant %s", got, want)
 	}
-	if got, want := setMembers(t, client, emailKey), []string{string(readJavaSample(t, "store-pending-registration-email-member.bin"))}; !slices.Equal(got, want) {
+	if got, want := setMembers(t, client, emailKey), []string{r.ID.String()}; !slices.Equal(got, want) {
 		t.Errorf("集合の要素 = %v, want %v", got, want)
 	}
 	assertTTL(t, client, key, 24*time.Hour)
 	assertTTL(t, client, emailKey, 24*time.Hour)
 
-	// Java 版が置いた記録を読める
-	if err := client.Set(ctx, key, readJavaSample(t, "store-pending-registration.bin"), time.Minute).Err(); err != nil {
-		t.Fatal(err)
-	}
 	got, ok, err := s.findPendingRegistration(ctx, r.ID)
 	if err != nil || !ok {
 		t.Fatalf("findPendingRegistration = %v, %v", ok, err)
@@ -81,46 +79,28 @@ func TestRegistration_RecordShape(t *testing.T) {
 	}
 }
 
-// TestRegistration_CreatedAtFormat は、作った日時を、Java の Instant を Jackson が書く形
-// (秒より細かい部分を、要る桁数に応じて0桁、3桁、6桁、9桁で書く形)で書くことを確かめる。
-// 9桁は、開発環境の Java 版で登録したときに置かれた値の形である。
-func TestRegistration_CreatedAtFormat(t *testing.T) {
-	base := time.Date(2026, 11, 11, 7, 8, 40, 0, time.UTC)
-	cases := []struct {
-		nanos int
-		want  string
-	}{
-		{0, "2026-11-11T07:08:40Z"},
-		{120000000, "2026-11-11T07:08:40.120Z"},
-		{123000000, "2026-11-11T07:08:40.123Z"},
-		{100000, "2026-11-11T07:08:40.000100Z"},
-		{334660000, "2026-11-11T07:08:40.334660Z"},
-		{334660199, "2026-11-11T07:08:40.334660199Z"},
-		{1, "2026-11-11T07:08:40.000000001Z"},
-	}
-	for _, tt := range cases {
-		if got := formatJavaInstant(base.Add(time.Duration(tt.nanos))); got != tt.want {
-			t.Errorf("formatJavaInstant(+%dns) = %s, want %s", tt.nanos, got, tt.want)
-		}
-	}
-	// 時差のある日時も UTC に直して書く
-	if got := formatJavaInstant(base.In(time.FixedZone("JST", 9*60*60))); got != "2026-11-11T07:08:40Z" {
-		t.Errorf("formatJavaInstant(JST) = %s", got)
-	}
-
+// TestRegistration_CreatedAt は、作った日時を、ナノ秒まで、世界標準時に直して読めることと、
+// 作った日時の無い記録では createdAt を書かないことを確かめる。
+func TestRegistration_CreatedAt(t *testing.T) {
 	ctx := t.Context()
 	s, client := newRedisService(t)
-	r := pendingRegistration{ID: uuid.New(), Email: uniqueEmail(), PasswordHash: "h", Username: "u", CreatedAt: base.Add(334660199)}
+	created := time.Date(2026, 11, 11, 16, 8, 40, 334660199, time.FixedZone("JST", 9*60*60))
+	r := pendingRegistration{ID: uuid.New(), Email: uniqueEmail(), PasswordHash: "h", Username: "u", CreatedAt: created}
 	if err := s.savePendingRegistration(ctx, r, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	want := jsonQuoted(t, `{"id":"`+r.ID.String()+`","email":"`+r.Email+`","passwordHash":"h","username":"u","createdAt":"2026-11-11T07:08:40.334660199Z"}`)
-	if got := rawValue(t, client, "pending-registration:"+r.ID.String()); got != want {
-		t.Errorf("記録の値 = %s, want %s", got, want)
-	}
 	got, _, err := s.findPendingRegistration(ctx, r.ID)
-	if err != nil || !got.CreatedAt.Equal(r.CreatedAt) {
-		t.Errorf("読んだ作った日時 = %v, %v, want %v", got.CreatedAt, err, r.CreatedAt)
+	if err != nil || !got.CreatedAt.Equal(created) || got.CreatedAt.Location() != time.UTC {
+		t.Errorf("読んだ作った日時 = %v, %v, want %v を世界標準時で", got.CreatedAt, err, created.UTC())
+	}
+
+	noTime := pendingRegistration{ID: uuid.New(), Email: uniqueEmail(), PasswordHash: "h", Username: "u"}
+	if err := s.savePendingRegistration(ctx, noTime, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"id":"` + noTime.ID.String() + `","email":"` + noTime.Email + `","passwordHash":"h","username":"u"}`
+	if got := rawValue(t, client, "pending-registration:"+noTime.ID.String()); got != want {
+		t.Errorf("記録の値 = %s, want %s", got, want)
 	}
 }
 
@@ -147,7 +127,7 @@ func TestRegistration_FindByEmailMax5(t *testing.T) {
 	}
 	// 有効な時間で消えた記録の ID
 	expired := uuid.NewString()
-	if err := client.SAdd(ctx, emailKey, `"`+expired+`"`).Err(); err != nil {
+	if err := client.SAdd(ctx, emailKey, expired).Err(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -160,7 +140,7 @@ func TestRegistration_FindByEmailMax5(t *testing.T) {
 		t.Errorf("記録 = %+v\nwant %+v", got, want)
 	}
 	members := setMembers(t, client, emailKey)
-	if len(members) != 7 || slices.Contains(members, `"`+expired+`"`) {
+	if len(members) != 7 || slices.Contains(members, expired) {
 		t.Errorf("集合の要素 = %v, want 消えた記録の ID を除いた7件", members)
 	}
 
@@ -193,12 +173,12 @@ func TestRegistration_FindByEmailCreatedAtMissing(t *testing.T) {
 	}
 }
 
-// TestRegistration_FindByEmailMembers は、集合の要素を、JSON の文字列にした形とそのままの形のどちらでも UUID として読み、
+// TestRegistration_FindByEmailMembers は、集合の要素を UUID として読み、
 // UUID として読めない要素を誤りにすることを確かめる。
 func TestRegistration_FindByEmailMembers(t *testing.T) {
 	ctx := t.Context()
 	s, client := newRedisService(t)
-	for _, member := range []string{`"zz"`, `123`, `abc`, `"` + uuid.NewString() + `0"`, `"` + uuid.NewString()} {
+	for _, member := range []string{`zz`, `123`, uuid.NewString() + `0`, `"` + uuid.NewString()} {
 		email := uniqueEmail()
 		if err := client.SAdd(ctx, "pending-registration:email:"+email, member).Err(); err != nil {
 			t.Fatal(err)
@@ -207,14 +187,13 @@ func TestRegistration_FindByEmailMembers(t *testing.T) {
 			t.Errorf("要素 %s で誤りにならない", member)
 		}
 	}
-	// どの形の要素でも読み、記録は小文字のキーで探す。そのままの形と、大文字、ハイフンの無い形、波括弧で囲んだ形は、
-	// どの版も書かない(変えた動きの一覧の CB-132)
+	// uuid.Parse が読む形の要素は読み、記録は小文字のキーで探す。大文字、ハイフンの無い形、波括弧で囲んだ形は、
+	// backend が書かない形である
 	for _, form := range []func(string) string{
-		func(id string) string { return `"` + id + `"` },
 		func(id string) string { return id },
-		func(id string) string { return `"` + strings.ToUpper(id) + `"` },
-		func(id string) string { return `"` + strings.ReplaceAll(id, "-", "") + `"` },
-		func(id string) string { return `"{` + id + `}"` },
+		strings.ToUpper,
+		func(id string) string { return strings.ReplaceAll(id, "-", "") },
+		func(id string) string { return "{" + id + "}" },
 	} {
 		r := pendingRegistration{ID: uuid.New(), Email: uniqueEmail(), PasswordHash: "h", Username: "u", CreatedAt: time.Now().UTC()}
 		if err := s.savePendingRegistration(ctx, r, time.Minute); err != nil {
@@ -283,7 +262,6 @@ func TestRegistration_Extend24h(t *testing.T) {
 }
 
 // TestRegistration_Delete は、記録を消し、メールアドレスの集合から記録の ID だけを除くことを確かめる。
-// 集合の要素は、JSON の文字列にした形と、そのままの形の、どちらも除く。
 func TestRegistration_Delete(t *testing.T) {
 	ctx := t.Context()
 	s, client := newRedisService(t)
@@ -295,23 +273,20 @@ func TestRegistration_Delete(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := client.SAdd(ctx, "pending-registration:email:"+email, a.ID.String()).Err(); err != nil {
-		t.Fatal(err)
-	}
 	if err := s.deletePendingRegistration(ctx, a); err != nil {
 		t.Fatalf("deletePendingRegistration: %v", err)
 	}
 	if keyExists(t, client, "pending-registration:"+a.ID.String()) {
 		t.Error("消した記録が残った")
 	}
-	if got := setMembers(t, client, "pending-registration:email:"+email); !slices.Equal(got, []string{`"` + b.ID.String() + `"`}) {
+	if got := setMembers(t, client, "pending-registration:email:"+email); !slices.Equal(got, []string{b.ID.String()}) {
 		t.Errorf("集合の要素 = %v, want もう1つの記録の ID だけ", got)
 	}
 }
 
-// registrationCases は、記録の中の JSON inner を JSON の文字列にして置いたときに、Go 版が読む記録である。
+// registrationCases は、記録の値 inner を置いたときに、backend が読む記録である。
 // __ID__ は記録のキーの ID に置き換える。want が nil のときは、encoding/json で記録として読めないか、ID が無いので、
-// 無い記録として扱う。どの版も書くのは最初の2つの形だけで、ほかは、どの版も書かない形である(変えた動きの一覧の CB-132)。
+// 無い記録として扱う。backend が書くのは最初の2つの形だけで、ほかは backend が書かない形である。
 var registrationCases = []struct {
 	name, inner string
 	want        *pendingRegistration
@@ -339,12 +314,12 @@ var registrationCases = []struct {
 	{"ID が全部 0", `{"id":"00000000-0000-0000-0000-000000000000","email":"e"}`, nil},
 	{"ID が UUID でない", `{"id":"zz"}`, nil},
 	{"あとの文字", `{"id":"__ID__"}}`, nil},
-	{"中の JSON が null", `null`, nil},
+	{"値が null", `null`, nil},
 	{"並び", `[1]`, nil},
 	{"空", ``, nil},
 }
 
-// TestRegistration_ReadsRecord は、記録の中の JSON を encoding/json で読み、読めない記録と ID の無い記録を、
+// TestRegistration_ReadsRecord は、記録の JSON を encoding/json で読み、読めない記録と ID の無い記録を、
 // 無い記録として扱うことを確かめる。
 func TestRegistration_ReadsRecord(t *testing.T) {
 	ctx := t.Context()
@@ -353,7 +328,7 @@ func TestRegistration_ReadsRecord(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			id := uuid.New()
 			inner := strings.ReplaceAll(tt.inner, "__ID__", id.String())
-			if err := client.Set(ctx, "pending-registration:"+id.String(), jsonQuoted(t, inner), time.Minute).Err(); err != nil {
+			if err := client.Set(ctx, "pending-registration:"+id.String(), inner, time.Minute).Err(); err != nil {
 				t.Fatal(err)
 			}
 			got, ok, err := s.findPendingRegistration(ctx, id)
@@ -376,10 +351,10 @@ func TestRegistration_ReadsRecord(t *testing.T) {
 	t.Run("読めない記録は集合から除く", func(t *testing.T) {
 		id := uuid.New()
 		email := uniqueEmail()
-		if err := client.Set(ctx, "pending-registration:"+id.String(), jsonQuoted(t, `{"id":"`+id.String()+`","createdAt":"x"}`), time.Minute).Err(); err != nil {
+		if err := client.Set(ctx, "pending-registration:"+id.String(), `{"id":"`+id.String()+`","createdAt":"x"}`, time.Minute).Err(); err != nil {
 			t.Fatal(err)
 		}
-		if err := client.SAdd(ctx, "pending-registration:email:"+email, `"`+id.String()+`"`).Err(); err != nil {
+		if err := client.SAdd(ctx, "pending-registration:email:"+email, id.String()).Err(); err != nil {
 			t.Fatal(err)
 		}
 		got, err := s.findPendingRegistrationsByEmail(ctx, email, maxPendingRegistrations)
@@ -392,47 +367,50 @@ func TestRegistration_ReadsRecord(t *testing.T) {
 	})
 }
 
-// TestRegistration_ValueForms は、記録の値を、JSON の文字列にした形(今の書き方)と、そのままの形(書き方を替えたあとの形)の、
-// どちらで置いても読み、どちらの形でもない値を無い記録とし、閉じていない JSON の文字列を誤りにすることを確かめる。
+// TestRegistration_ValueForms は、JSON のオブジェクトでない記録の値を無い記録とし、誤りにしないことを確かめる。
+// 無い記録として扱うので、メールアドレスで読むと集合から除き、有効な時間は置き直さない。
 func TestRegistration_ValueForms(t *testing.T) {
 	ctx := t.Context()
 	s, client := newRedisService(t)
 	cases := []struct {
-		name, value     string
-		wantOK, wantErr bool
+		name, value string
+		wantOK      bool
 	}{
-		{"JSON の文字列にした記録", `"{\"id\":\"__ID__\",\"email\":\"__EMAIL__\"}"`, true, false},
-		{"そのままの形の記録", `{"id":"__ID__","email":"__EMAIL__"}`, true, false},
-		{"値が null", `null`, false, false},
-		{"値が数", `5`, false, false},
-		{"値が JSON でない", `abc`, false, false},
-		{"中の JSON が null", `"null"`, false, false},
-		{"値が閉じていない JSON の文字列", `"{`, false, true},
+		{"JSON のオブジェクトの記録", `{"id":"__ID__","email":"__EMAIL__"}`, true},
+		{"記録を JSON の文字列にしたもの", `"{\"id\":\"__ID__\",\"email\":\"__EMAIL__\"}"`, false},
+		{"値が null", `null`, false},
+		{"値が数", `5`, false},
+		{"値が JSON でない", `abc`, false},
+		{"値が閉じていない JSON", `{`, false},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			id := uuid.New()
 			email := uniqueEmail()
+			key := "pending-registration:" + id.String()
 			value := strings.NewReplacer("__ID__", id.String(), "__EMAIL__", email).Replace(tt.value)
-			if err := client.Set(ctx, "pending-registration:"+id.String(), value, time.Minute).Err(); err != nil {
+			if err := client.Set(ctx, key, value, time.Minute).Err(); err != nil {
 				t.Fatal(err)
 			}
 			got, ok, err := s.findPendingRegistration(ctx, id)
-			if ok != tt.wantOK || (err != nil) != tt.wantErr {
-				t.Errorf("findPendingRegistration = %+v, %v, %v, want 読める %v, 誤り %v", got, ok, err, tt.wantOK, tt.wantErr)
+			if ok != tt.wantOK || err != nil {
+				t.Errorf("findPendingRegistration = %+v, %v, %v, want 読める %v, 誤り無し", got, ok, err, tt.wantOK)
 			}
 			if tt.wantOK && (got.ID != id || got.Email != email) {
 				t.Errorf("記録 = %+v, want ID %s とメールアドレス %s", got, id, email)
 			}
-			if err := client.SAdd(ctx, "pending-registration:email:"+email, `"`+id.String()+`"`).Err(); err != nil {
+			if err := client.SAdd(ctx, "pending-registration:email:"+email, id.String()).Err(); err != nil {
 				t.Fatal(err)
 			}
 			found, err := s.findPendingRegistrationsByEmail(ctx, email, maxPendingRegistrations)
-			if (err != nil) != tt.wantErr || (err == nil && (len(found) == 1) != tt.wantOK) {
-				t.Errorf("findPendingRegistrationsByEmail = %+v, %v, want 読める %v, 誤り %v", found, err, tt.wantOK, tt.wantErr)
+			if err != nil || (len(found) == 1) != tt.wantOK {
+				t.Errorf("findPendingRegistrationsByEmail = %+v, %v, want 読める %v, 誤り無し", found, err, tt.wantOK)
 			}
-			if err := s.extendPendingRegistration(ctx, id, time.Minute); (err != nil) != tt.wantErr {
-				t.Errorf("extendPendingRegistration の誤り = %v, want 誤り %v", err, tt.wantErr)
+			if err := s.extendPendingRegistration(ctx, id, time.Hour); err != nil {
+				t.Errorf("extendPendingRegistration = %v, want nil", err)
+			}
+			if ttl := client.TTL(ctx, key).Val(); (ttl > time.Minute) != tt.wantOK {
+				t.Errorf("有効な時間 = %v, want 置き直した %v", ttl, tt.wantOK)
 			}
 		})
 	}
