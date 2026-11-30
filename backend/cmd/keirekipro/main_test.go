@@ -325,7 +325,8 @@ func (h *harness) runOnce(t *testing.T) int {
 	}
 }
 
-// start は、入口を動かし、受け口が要求に答えるまで待つ。返す関数は、SIGTERM の代わりに context を終わらせる。
+// start は、入口を動かし、受け口が要求に答え、入口が起動のログを書くまで待つ。返す関数は、SIGTERM の代わりに context を終わらせる。
+// 入口は、受け口が要求に答え始めたあとに起動のログを書くので、要求に答えたことだけでは、起動のログが書かれたことにならない。
 func (h *harness) start(t *testing.T) (stop context.CancelFunc, done <-chan int) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -341,7 +342,7 @@ func (h *harness) start(t *testing.T) (stop context.CancelFunc, done <-chan int)
 		}
 		if res, err := httpClient.Get("http://" + h.addr + "/healthz"); err == nil {
 			_ = res.Body.Close()
-			if res.StatusCode == http.StatusOK {
+			if res.StatusCode == http.StatusOK && h.logs.find(t, "started") != nil {
 				return cancel, exited
 			}
 		}
