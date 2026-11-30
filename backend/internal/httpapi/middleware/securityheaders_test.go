@@ -8,8 +8,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/httpapi/middleware"
 )
 
-// javaSecurityHeaders は、応答に置く6つの安全のヘッダの期待の値である。
-var javaSecurityHeaders = map[string]string{
+// wantSecurityHeaders は、応答に置く6つの安全のヘッダの期待の値である。
+var wantSecurityHeaders = map[string]string{
 	"Cache-Control":          "no-cache, no-store, max-age=0, must-revalidate",
 	"Pragma":                 "no-cache",
 	"Expires":                "0",
@@ -21,7 +21,7 @@ var javaSecurityHeaders = map[string]string{
 // assertSecurityHeaders は、応答に6つのヘッダが1つずつ、期待の値で置かれたかを確かめる。
 func assertSecurityHeaders(t *testing.T, header http.Header) {
 	t.Helper()
-	for name, want := range javaSecurityHeaders {
+	for name, want := range wantSecurityHeaders {
 		got := header.Values(name)
 		if len(got) != 1 || got[0] != want {
 			t.Errorf("ヘッダ %s = %q, want [%q]", name, got, want)
@@ -87,7 +87,7 @@ func TestSecurityHeaders_HandlerOverrideKept(t *testing.T) {
 	if got := header.Values("Cache-Control"); len(got) != 1 || got[0] != "max-age=60" {
 		t.Errorf("Cache-Control = %q, want [\"max-age=60\"]", got)
 	}
-	for name, want := range javaSecurityHeaders {
+	for name, want := range wantSecurityHeaders {
 		if name == "Cache-Control" {
 			continue
 		}

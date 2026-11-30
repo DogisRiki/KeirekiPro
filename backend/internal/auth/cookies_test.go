@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// この節のテストが比べる文字列は、Java 版のコンテナで実際に出した Set-Cookie の値である。
-// Go 版に替えても、ブラウザが受け取る Cookie の属性を変えないためである。
+// この節のテストが比べる文字列は、ブラウザに返す Set-Cookie の値の正解である。
+// 属性の並びと有無を、1文字も違わずに確かめる。
 
 // TestSessionCookie は、accessToken と refreshToken の Cookie が、Max-Age を持たず、
 // Secure を Path のあと HttpOnly の前に置くことを確かめる。

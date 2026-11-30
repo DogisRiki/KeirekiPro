@@ -757,7 +757,7 @@ func startOIDC(h *authHandlers, provider, host string, accept []string) *httptes
 
 // TestAuthOIDCHandlers_TextPlainForAnyAccept は、ログインの開始の応答が、Accept によらず、200 と
 // text/plain; charset=utf-8 と、引用符を付けないログインの開始の URL の本文になることを確かめる。画面は Accept を
-// 付けないか、axios の既定の Accept を付けて送り、どちらでも本文を文字のまま読む(変えた動きの一覧の CB-015)。
+// 付けないか、axios の既定の Accept を付けて送り、どちらでも本文を文字のまま読む。
 func TestAuthOIDCHandlers_TextPlainForAnyAccept(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -801,7 +801,7 @@ func TestAuthOIDCHandlers_StartError(t *testing.T) {
 }
 
 // TestAuthOIDCHandlers_RedirectURIFromHost は、戻り先の URL を、要求の Host をそのまま使って作り、本番では設定
-// App.APIBaseURL から作ることを確かめる(変えた動きの一覧の CB-018)。
+// App.APIBaseURL から作ることを確かめる。
 func TestAuthOIDCHandlers_RedirectURIFromHost(t *testing.T) {
 	const path = "/api/auth/oidc/callback"
 	cases := []struct {

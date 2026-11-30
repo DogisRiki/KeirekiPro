@@ -97,8 +97,8 @@ func decodeJWTSegment(t *testing.T, token string, i int) map[string]any {
 }
 
 // TestEmailVerificationToken_Issue は、リンクの値が、HS256 のヘッダと、aud、jti、sub、purpose、email、lexp の
-// 6つの項目を持ち、Go 版が作った値と Java 版が送った値のどちらを読んでも同じ項目になることを確かめる。
-// ECS の入れ替えの途中で、一方の版が送ったリンクを他方の版が読めるようにするためである。
+// 6つの項目を持ち、作った値と Java 版が送った値のどちらを読んでも同じ項目になることを確かめる。
+// Java 版が送ったリンクを開いた利用者も、確認を済ませられるようにするためである。
 // lexp は、時刻の秒の端数を切り捨てて書く。
 func TestEmailVerificationToken_Issue(t *testing.T) {
 	issuedAt := time.Unix(javaSampleIssuedAt, 900_000_000)
@@ -132,7 +132,7 @@ func TestEmailVerificationToken_Issue(t *testing.T) {
 		t.Errorf("本体 = %v, want %v", payload, wantPayload)
 	}
 
-	for name, token := range map[string]string{"Go 版が作った値": got, "Java 版が送った値": javaSampleToken(t)} {
+	for name, token := range map[string]string{"作った値": got, "Java 版が送った値": javaSampleToken(t)} {
 		claims, ok := svc.readEmailVerificationToken(token)
 		if !ok || !sameEmailVerificationClaims(claims, want) {
 			t.Errorf("%sを読んだ項目 = %+v, %v, want %+v", name, claims, ok, want)

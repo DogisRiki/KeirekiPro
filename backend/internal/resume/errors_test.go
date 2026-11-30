@@ -8,9 +8,9 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// TestErrors_MessagesMatchJava は、マスタと経歴書の操作の文言の定数が、want の文字列と1文字も違わないことを確かめる。
+// TestErrors_MessagesMatchWant は、マスタと経歴書の操作の文言の定数が、want の文字列と1文字も違わないことを確かめる。
 // 画面は、この文言をそのまま利用者に見せるので、定数を誤って変えたら、このテストが気付く。コメントに、文言を使う場面を書く。
-func TestErrors_MessagesMatchJava(t *testing.T) {
+func TestErrors_MessagesMatchWant(t *testing.T) {
 	tests := []struct {
 		name string
 		got  string
@@ -99,7 +99,6 @@ func TestErrors_MessagesMatchJava(t *testing.T) {
 		{"MessageLinkRequired", MessageLinkRequired, "リンクは入力必須です。"},
 		{"MessageLinkNotHTTPS", MessageLinkNotHTTPS, "リンクはhttps形式のURLを指定してください。"},
 		{"MessageLinkTooLong", MessageLinkTooLong, "リンクは255文字以内で入力してください。"},
-		{"MessageLinkNotURL", MessageLinkNotURL, "無効なURLです。HTTPS形式で正しいURLを入力してください。"},
 		// 自己PR の入力欄の検査と、自己PR の値の決まり
 		{"MessageSelfPromotionTitleRequired", MessageSelfPromotionTitleRequired, "タイトルは入力必須です。"},
 		{"MessageSelfPromotionTitleTooLong", MessageSelfPromotionTitleTooLong, "タイトルは50文字以内で入力してください。"},

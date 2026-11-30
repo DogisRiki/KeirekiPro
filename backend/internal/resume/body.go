@@ -20,8 +20,7 @@ var errUnreadableBody = errors.New("要求の本文が読めない")
 //   - 本文の全体が null のときは、すべての欄の値が無いことにする。本文の全体が並び、文字列、数、真偽のときは読めない
 //   - UTF-8 として誤ったバイトと、対になっていないサロゲートの \uXXXX の書き方は、U+FFFD に置き換えて読む
 //
-// 読めない本文には、errUnreadableBody を包んだ誤りを返す。Java 版と違う読み方は、変えた動きの一覧の
-// CB-052、CB-054、CB-055 に載せた。
+// 読めない本文には、errUnreadableBody を包んだ誤りを返す。
 func decodeBody[T any](body []byte) (T, error) {
 	var v T
 	if err := json.Unmarshal(body, &v); err != nil {

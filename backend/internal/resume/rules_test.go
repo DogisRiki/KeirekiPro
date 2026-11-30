@@ -119,13 +119,13 @@ func TestRules_Names(t *testing.T) {
 			{name: "先頭の.", req: ".経歴書", want: map[string][]string{field: {MessageResumeNameDotEdge}}},
 			{name: "末尾の.", req: "経歴書.", want: map[string][]string{field: {MessageResumeNameDotEdge}}},
 			{name: "使えない文字と末尾の.", req: "a/b.", want: map[string][]string{field: {MessageResumeNameInvalidChars, MessageResumeNameDotEdge}}},
-			// 使えない文字は、改行の文字を含む名前でも断る(変えた動きの一覧の CB-115)。
+			// 使えない文字は、改行の文字を含む名前でも断る。
 			{name: "改行の文字の後ろの使えない文字と末尾の.", req: "a\u2028/b.", want: map[string][]string{field: {MessageResumeNameInvalidChars, MessageResumeNameDotEdge}}},
 			{name: "改行の文字に似たタブと使えない文字", req: "a\t/b", want: map[string][]string{field: {MessageResumeNameInvalidChars}}},
 			{name: "改行の文字に似た U+000B と使えない文字", req: "a\v/b", want: map[string][]string{field: {MessageResumeNameInvalidChars}}},
 			{name: "空", req: "", want: map[string][]string{field: {MessageResumeNameRequired}}},
 			{name: "全角の空白だけ", req: fullSpace, want: map[string][]string{field: {MessageResumeNameRequired}}},
-			// 空白だけかは unicode.IsSpace で決める(変えた動きの一覧の CB-114)。
+			// 空白だけかは unicode.IsSpace で決める。
 			{name: "改行しない空白だけ", req: "\u00a0\u2007\u202f", want: map[string][]string{field: {MessageResumeNameRequired}}},
 			{name: "次の行の字だけ", req: "\u0085", want: map[string][]string{field: {MessageResumeNameRequired}}},
 			{name: "情報の区切りの制御の字だけ", req: "\u001c\u001f", want: nil},

@@ -155,7 +155,7 @@ func TestRegistration_FindByEmailMax5(t *testing.T) {
 }
 
 // TestRegistration_FindByEmailCreatedAtMissing は、作った日時の無い記録を、最も古い記録として並べることを確かめる。
-// 作った日時の無い記録は、どの版も書かない(変えた動きの一覧の CB-132)。
+// 作った日時の無い記録は書かないが、そうした記録を読んだときも並べられるようにする。
 func TestRegistration_FindByEmailCreatedAtMissing(t *testing.T) {
 	ctx := t.Context()
 	s, _ := newRedisService(t)

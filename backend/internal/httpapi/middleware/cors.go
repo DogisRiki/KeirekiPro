@@ -68,7 +68,7 @@ func isPreflight(r *http.Request) bool {
 }
 
 // sameOrigin は、Origin が要求の宛先と同じ送り元(方式と名前とポート)かを返す。
-// 要求の方式は、TLS で受けたかで決める。本番では ALB が TLS を終えるので、Go 版には http の要求に見える。
+// 要求の方式は、TLS で受けたかで決める。本番では ALB が TLS を終えるので、アプリには http の要求に見える。
 func sameOrigin(r *http.Request, origin string) bool {
 	u, err := url.Parse(origin)
 	if err != nil || u.Host == "" {

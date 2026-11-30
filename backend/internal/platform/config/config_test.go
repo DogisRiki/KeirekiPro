@@ -303,7 +303,7 @@ func TestLoad_DefaultEnvIsDev(t *testing.T) {
 		})
 	}
 
-	t.Run("dev の AWS の接続先の既定は Java 版と同じ localstack", func(t *testing.T) {
+	t.Run("dev と test の AWS の接続先の既定は localstack", func(t *testing.T) {
 		if got := defaultAWSEndpoint(EnvDev); got != "http://localstack:4566" {
 			t.Errorf("dev の接続先 = %q, want http://localstack:4566", got)
 		}
@@ -324,7 +324,7 @@ func TestLoad_DefaultEnvIsDev(t *testing.T) {
 }
 
 // CORS の許す送り元が、prod では画面の送り元の1つだけで、dev と test では画面と API の説明画面の2つであることを確かめる。
-// dev と test で API の説明画面の送り元を許すのは、開発者が説明画面の「Try it out」で Go 版を呼べるようにするためである(CB-010)。
+// dev と test で API の説明画面の送り元を許すのは、開発者が説明画面の「Try it out」で API を呼べるようにするためである。
 func TestLoad_CORSAllowedOriginsByEnv(t *testing.T) {
 	devOrigins := []string{"http://localhost:5173", "http://localhost:8082"}
 	for _, tc := range []struct {

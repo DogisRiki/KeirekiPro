@@ -26,8 +26,8 @@ import (
 )
 
 const (
-	javaUnexpected = `{"message":"予期せぬエラーが発生しました。","errors":{}}`
-	javaBadRequest = `{"message":"入力エラーがあります。","errors":{}}`
+	unexpectedBody = `{"message":"予期せぬエラーが発生しました。","errors":{}}`
+	badRequestBody = `{"message":"入力エラーがあります。","errors":{}}`
 	sampleCSRF     = "4f1c2b7e-1d2a-4c3b-9e8f-0a1b2c3d4e5f"
 	sampleResumeID = "0b8f3c9e-6a1d-4f2e-9c7b-5d4e3f2a1b0c"
 )
@@ -141,7 +141,7 @@ func TestBadJSONReturns400MessageErrors(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			handler, _ := server(nil, nil)
 			rec := send(handler, http.MethodPost, "/api/auth/login", body)
-			assertBody(t, rec, http.StatusBadRequest, "application/json", javaBadRequest)
+			assertBody(t, rec, http.StatusBadRequest, "application/json", badRequestBody)
 		})
 	}
 }
@@ -161,10 +161,10 @@ func (panicking) GetResume(context.Context, uuid.UUID, string) (resume.Resume, e
 }
 
 // パニックと想定外の誤りに、500 と決まった本文を返し、スタックをログに書くことを確かめる。
-func TestPanicReturns500JavaBody(t *testing.T) {
+func TestPanicReturns500Body(t *testing.T) {
 	handler, logs := server(panicking{}, nil)
 	rec := send(handler, http.MethodGet, "/api/resumes", "")
-	assertBody(t, rec, http.StatusInternalServerError, "application/json", javaUnexpected)
+	assertBody(t, rec, http.StatusInternalServerError, "application/json", unexpectedBody)
 
 	var panicLine map[string]any
 	for _, line := range logLines(t, logs) {
@@ -188,7 +188,7 @@ func TestPanicReturns500JavaBody(t *testing.T) {
 	t.Run("操作が返した誤りも 500 にする", func(t *testing.T) {
 		handler, logs := server(panicking{}, nil)
 		rec := send(handler, http.MethodGet, "/api/resumes/"+sampleResumeID, "")
-		assertBody(t, rec, http.StatusInternalServerError, "application/json", javaUnexpected)
+		assertBody(t, rec, http.StatusInternalServerError, "application/json", unexpectedBody)
 		if !strings.Contains(logs.String(), "データベースにつなげません") {
 			t.Errorf("ログ = %s, want 誤りの文", logs.String())
 		}
@@ -309,7 +309,7 @@ func TestNew_AuthQueryError400(t *testing.T) {
 		"/api/auth/oidc/callback?code=a&state=x&state=y",
 	} {
 		rec := send(handler, http.MethodGet, path, "")
-		assertBody(t, rec, http.StatusBadRequest, "application/json", javaBadRequest)
+		assertBody(t, rec, http.StatusBadRequest, "application/json", badRequestBody)
 	}
 	if strings.Contains(logs.String(), "unexpected_exception") {
 		t.Errorf("問い合わせの誤りを想定外の誤りとしてログに書きました: %s", logs.String())
@@ -361,7 +361,7 @@ func TestNew_SecurityHeadersOnAllResponses(t *testing.T) {
 	assertSecurityHeaders(t, "CORS の処理の 403", rec)
 
 	rec = send(handler, http.MethodGet, "/api/resumes", "")
-	assertBody(t, rec, http.StatusInternalServerError, "application/json", javaUnexpected)
+	assertBody(t, rec, http.StatusInternalServerError, "application/json", unexpectedBody)
 	assertSecurityHeaders(t, "パニックの 500", rec)
 
 	rec = send(handler, http.MethodGet, "/healthz", "")
@@ -391,7 +391,7 @@ func TestNew_RecoverOutsideIdentify(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	assertBody(t, rec, http.StatusInternalServerError, "application/json", javaUnexpected)
+	assertBody(t, rec, http.StatusInternalServerError, "application/json", unexpectedBody)
 	assertSecurityHeaders(t, "値を読む段のパニックの 500", rec)
 	if !strings.Contains(logs.String(), "unexpected_exception") {
 		t.Errorf("パニックのログがありません: %s", logs.String())
@@ -575,7 +575,7 @@ func TestNew_UserOperations(t *testing.T) {
 func TestNew_UpdateUserInfoNonMultipart400(t *testing.T) {
 	svc := &wiredUsers{}
 	rec := send(userServer(t, svc), http.MethodPut, "/api/users/me", `{"username":"山田太郎"}`)
-	assertBody(t, rec, http.StatusBadRequest, "application/json", javaBadRequest)
+	assertBody(t, rec, http.StatusBadRequest, "application/json", badRequestBody)
 	if len(svc.calls) != 0 {
 		t.Errorf("利用者の処理の呼び出し = %q, want 呼び出し無し", svc.calls)
 	}

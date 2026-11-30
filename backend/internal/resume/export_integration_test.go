@@ -78,16 +78,16 @@ func exportService(renderer *fakePDFRenderer) *Service {
 	return New(Deps{Pool: testPool, PDF: renderer})
 }
 
-// TestExportIntegration_MarkdownMatchesJava は、経歴書5件の設定を付けない Markdown が、
-// testdata/export/markdown/ に置いた Markdown と1バイトも違わないことを確かめる(要件2の受入基準2)。
-func TestExportIntegration_MarkdownMatchesJava(t *testing.T) {
+// TestExportIntegration_MarkdownMatchesGolden は、経歴書5件の設定を付けない Markdown が、
+// testdata/export/markdown/ に置いた正解のファイルと1バイトも違わないことを確かめる(要件2の受入基準2)。
+func TestExportIntegration_MarkdownMatchesGolden(t *testing.T) {
 	loadExportFixtures(t)
 	svc := exportService(&fakePDFRenderer{})
 	for _, n := range []string{"601", "201", "301", "401", "701"} {
 		t.Run(n, func(t *testing.T) {
 			want, err := fs.ReadFile(os.DirFS(filepath.Join("testdata", "export", "markdown")), n+".md")
 			if err != nil {
-				t.Fatalf("Java 版の Markdown を読めません: %v", err)
+				t.Fatalf("正解の Markdown のファイルを読めません: %v", err)
 			}
 			id := "00000000-0000-4000-8000-000000000" + n
 			got, err := svc.ExportResume(t.Context(), exportUser1, id, ExportMarkdown)
@@ -95,7 +95,7 @@ func TestExportIntegration_MarkdownMatchesJava(t *testing.T) {
 				t.Fatalf("Markdown を出力できません: %v", err)
 			}
 			if string(got.Body) != string(want) {
-				t.Errorf("Markdown が Java 版と違う。\n--- Go 版\n%s\n--- Java 版\n%s", got.Body, want)
+				t.Errorf("Markdown が正解のファイルと違う。\n--- got\n%s\n--- want\n%s", got.Body, want)
 			}
 			if got.ContentType != contentTypeMarkdown || got.Inline {
 				t.Errorf("Content-Type が %q、出し方の inline が %v。期待は %q と attachment", got.ContentType, got.Inline, contentTypeMarkdown)

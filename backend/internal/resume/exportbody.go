@@ -61,7 +61,6 @@ type exportBody struct {
 // decodeExportBody は、設定を付けた出力の本文を decodeBody で読み、validateExportBody の断る条件で確かめる。
 // 文字の大きさは float64、赤と緑と青は int で読むので、型の違う値と、float64 か int に入らない数は読めない。
 // 本文が読めなければ errUnreadableInput を、断る条件に当たれば項目ごとの文言を持つ入力の誤りを返す。
-// Java 版と違う読み方は、変えた動きの一覧の CB-102 から CB-108 に載せた。
 func decodeExportBody(body []byte) (exportRequest, error) {
 	b, err := decodeBody[exportBody](body)
 	if err != nil {

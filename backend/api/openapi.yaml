@@ -385,9 +385,9 @@ paths:
         画面はこの URL へ移動する。コールバック先は、本番は `https://app.keirekipro.click/api/auth/oidc/callback`、
         開発とテストは `http://` と要求の Host に `/api/auth/oidc/callback` を足した URL。
         本文は URL の文字列そのもの(JSON の文字列としての引用符は付かない)。
-        Content-Type は Accept によらず `text/plain; charset=utf-8`(変えた動きの一覧の CB-015 と CB-083)。
+        Content-Type は Accept によらず `text/plain; charset=utf-8`。
         `provider` が無い、または知らないプロバイダーのときは 400 と
-        `{"message":"入力エラーがあります。","errors":{}}` を返す(変えた動きの一覧の CB-012 と CB-013)。
+        `{"message":"入力エラーがあります。","errors":{}}` を返す。
       security: []
       parameters:
         - name: provider
@@ -797,7 +797,7 @@ paths:
       summary: 職務経歴書のエクスポート(Accept で形式を選ぶ)
       description: |
         形式は要求の `Accept` ヘッダーで決める。`Accept` の値を `,` で分け、それぞれをメディアタイプとして読む
-        (パラメーターと `q` の値は形式の選びに使わない。変えた動きの一覧の CB-059)。
+        (パラメーターと `q` の値は形式の選びに使わない)。
         - メディアタイプが `application/pdf` の値があれば PDF(既定のフォントと色)。
         - そうでなく `text/markdown` の値があれば Markdown。
         - どちらも無いとき、またはメディアタイプとして読めない値があるときは、職務経歴書を読まずに 406 と
@@ -806,7 +806,7 @@ paths:
         Markdown なら `text/markdown;charset=utf-8`。`Content-Disposition` は常に `attachment`、
         ファイル名は `<職務経歴書名を整えたもの>.pdf` か `.md`。
         画面は `Accept: application/pdf, application/json`(または `text/markdown, application/json`)を送る。
-        失敗のときの本文は、`Accept` によらず JSON のエラーである(変えた動きの一覧の CB-003)。
+        失敗のときの本文は、`Accept` によらず JSON のエラーである。
         職務経歴書がエクスポートの前提の規則に合わないときは 400
         (`message` は「職務経歴書をエクスポートできません。」に、改行と `- ` で始まる理由を並べたもの。`errors` は空)。
       responses:
@@ -1463,7 +1463,7 @@ components:
       name: careerId
       in: path
       required: true
-      description: 職歴の ID。UUID として読めない値と、存在しない値には、404 と「対象の職歴が存在しません。」を返す(変えた動きの一覧の CB-048)。
+      description: 職歴の ID。UUID として読めない値と、存在しない値には、404 と「対象の職歴が存在しません。」を返す。
       schema:
         type: string
         format: uuid
@@ -1472,7 +1472,7 @@ components:
       name: projectId
       in: path
       required: true
-      description: プロジェクトの ID。UUID として読めない値と、存在しない値には、404 と「対象のプロジェクトが存在しません。」を返す(変えた動きの一覧の CB-048)。
+      description: プロジェクトの ID。UUID として読めない値と、存在しない値には、404 と「対象のプロジェクトが存在しません。」を返す。
       schema:
         type: string
         format: uuid
@@ -1481,7 +1481,7 @@ components:
       name: certificationId
       in: path
       required: true
-      description: 資格の ID。UUID として読めない値と、存在しない値には、404 と「対象の資格が存在しません。」を返す(変えた動きの一覧の CB-048)。
+      description: 資格の ID。UUID として読めない値と、存在しない値には、404 と「対象の資格が存在しません。」を返す。
       schema:
         type: string
         format: uuid
@@ -1490,7 +1490,7 @@ components:
       name: portfolioId
       in: path
       required: true
-      description: ポートフォリオの ID。UUID として読めない値と、存在しない値には、404 と「対象のポートフォリオが存在しません。」を返す(変えた動きの一覧の CB-048)。
+      description: ポートフォリオの ID。UUID として読めない値と、存在しない値には、404 と「対象のポートフォリオが存在しません。」を返す。
       schema:
         type: string
         format: uuid
@@ -1499,7 +1499,7 @@ components:
       name: snsPlatformId
       in: path
       required: true
-      description: SNS の ID。UUID として読めない値と、存在しない値には、404 と「対象のSNSプラットフォームが存在しません。」を返す(変えた動きの一覧の CB-048)。
+      description: SNS の ID。UUID として読めない値と、存在しない値には、404 と「対象のSNSプラットフォームが存在しません。」を返す。
       schema:
         type: string
         format: uuid
@@ -1508,7 +1508,7 @@ components:
       name: selfPromotionId
       in: path
       required: true
-      description: 自己 PR の ID。UUID として読めない値と、存在しない値には、404 と「対象の自己PRが存在しません。」を返す(変えた動きの一覧の CB-048)。
+      description: 自己 PR の ID。UUID として読めない値と、存在しない値には、404 と「対象の自己PRが存在しません。」を返す。
       schema:
         type: string
         format: uuid
@@ -1581,7 +1581,7 @@ components:
     Forbidden:
       description: |
         CSRF のトークンが無いか一致しない(または権限が足りない)。本文は `{"message":"アクセス権限がありません。"}`
-        だけで、`errors` は無い。CSRF の検査で断るときの Content-Type は `application/json`(変えた動きの一覧の CB-084)。
+        だけで、`errors` は無い。CSRF の検査で断るときの Content-Type は `application/json`。
       headers:
         Set-Cookie:
           description: CSRF のトークンが無いか一致しないときは、新しい `XSRF-TOKEN=<値>; Path=/` が付く。

@@ -32,7 +32,7 @@ func newTwoFactorService(t *testing.T, random func([]byte) (int, error)) (*Servi
 	return New(Deps{
 		Redis:         client,
 		SES:           mailer,
-		App:           javaDevApp(t),
+		App:           devApp(t),
 		MailTemplates: templates,
 		Random:        random,
 	}), client, mailer
@@ -100,7 +100,7 @@ func TestTwoFactor_TTL10Minutes(t *testing.T) {
 	if to := in.Destination.ToAddresses; len(to) != 1 || to[0] != "two-factor@example.com" {
 		t.Errorf("宛先 = %v, want two-factor@example.com", to)
 	}
-	if got, want := deref(in.Message.Subject.Data), "【"+javaDevApp(t).SiteName+"】2段階認証コードのお知らせ"; got != want {
+	if got, want := deref(in.Message.Subject.Data), "【"+devApp(t).SiteName+"】2段階認証コードのお知らせ"; got != want {
 		t.Errorf("件名 = %q, want %q", got, want)
 	}
 	if body := deref(in.Message.Body.Text.Data); !strings.Contains(body, twoFactorTestCode) {
@@ -233,7 +233,7 @@ func TestTwoFactor_Check(t *testing.T) {
 	})
 	t.Run("途中の記録の値が空白だけ", func(t *testing.T) {
 		s, client, _ := newTwoFactorService(t, nil)
-		// 空白だけかは unicode.IsSpace で決めるので、改行しない空白だけの値も空白だけとする(変えた動きの一覧の CB-118)
+		// 空白だけかは unicode.IsSpace で決めるので、改行しない空白だけの値も空白だけとする
 		for _, token := range []string{"", " \t\n", "　", "\u00a0"} {
 			if err := client.Set(ctx, "2fa:challenge:"+token, `{"userId":null,"attempts":0}`, time.Minute).Err(); err != nil {
 				t.Fatal(err)
@@ -278,7 +278,7 @@ func TestTwoFactor_Check(t *testing.T) {
 		}
 	})
 	t.Run("利用者の ID が無い途中の記録", func(t *testing.T) {
-		// 利用者の ID の無い途中の記録は、どの版も書かない。Go 版は見つからないとする(変えた動きの一覧の CB-131)
+		// 利用者の ID の無い途中の記録は、見つからないとする
 		s, client, _ := newTwoFactorService(t, nil)
 		for i, inner := range []string{`{"attempts":0}`, `{"userId":null,"attempts":0}`, `{"userId":"00000000-0000-0000-0000-000000000000","attempts":0}`} {
 			token := "challenge-without-user-" + strconv.Itoa(i)
@@ -358,7 +358,7 @@ func TestTwoFactor_Errors(t *testing.T) {
 			t.Errorf("issueTwoFactor の誤り = %v, want SES の誤りを包む", err)
 		}
 		if !keyExists(t, client, "2fa:"+userID.String()) || !keyExists(t, client, "2fa:challenge:"+wantToken) {
-			t.Error("Java 版と違い、置いた値が消えた")
+			t.Error("置いた値が消えた(SES の誤りでも消さない)")
 		}
 	})
 	t.Run("Redis", func(t *testing.T) {

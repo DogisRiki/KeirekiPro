@@ -221,8 +221,9 @@ func countAllResumeRows(t *testing.T) int {
 	return n
 }
 
-// TestRestoreIntegration_DeletedUser は、退会してすでに居ない利用者の要求のうち、変えた動きの一覧の CB-063 と CB-066 の
-// 2つの戻しが 404 と「対象の職務経歴書データが存在しません。」になり、CB-064 と CB-065 の2つの戻しと、版の誤りと
+// TestRestoreIntegration_DeletedUser は、退会してすでに居ない利用者の要求のうち、版の正しいファイルと
+// 256文字のリンクを持つファイルの2つの戻しが 404 と「対象の職務経歴書データが存在しません。」になり、
+// 項目の並びに値の無い要素を持つファイルと経歴書の中身が無いファイルの2つの戻しと、版の誤りと
 // 読めない本文と値の決まりを満たさない本文が、利用者が居るときと同じ 400 になることを確かめる(要件5の受入基準3)。
 func TestRestoreIntegration_DeletedUser(t *testing.T) {
 	loadBackupFixtures(t)
@@ -237,14 +238,14 @@ func TestRestoreIntegration_DeletedUser(t *testing.T) {
 		body []byte
 		want *auth.Error
 	}{
-		{"CB-063 版の正しいファイル", jsonBody(t, restoreFile(nil)), errResumeNotFound()},
-		{"CB-064 項目の並びに値の無い要素を持つファイル", jsonBody(t, restoreFile(func(_, r map[string]any) {
+		{"版の正しいファイル", jsonBody(t, restoreFile(nil)), errResumeNotFound()},
+		{"項目の並びに値の無い要素を持つファイル", jsonBody(t, restoreFile(func(_, r map[string]any) {
 			r["careers"] = []any{nil}
 		})), auth.ErrBusiness(MessageInvalidBackupFile)},
-		{"CB-065 経歴書の中身が無いファイル", jsonBody(t, restoreFile(func(f, _ map[string]any) {
+		{"経歴書の中身が無いファイル", jsonBody(t, restoreFile(func(f, _ map[string]any) {
 			delete(f, "resume")
 		})), auth.ErrBusiness(MessageInvalidBackupFile)},
-		{"CB-066 256文字のリンクを持つファイル", jsonBody(t, restoreFile(func(_, r map[string]any) {
+		{"256文字のリンクを持つファイル", jsonBody(t, restoreFile(func(_, r map[string]any) {
 			r["portfolios"] = []any{map[string]any{
 				"name": "作品", "overview": "説明", "link": linkPrefix + strings.Repeat("a", 256-len(linkPrefix)),
 			}}

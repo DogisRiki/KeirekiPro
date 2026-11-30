@@ -330,7 +330,7 @@ func newOIDCCallbackService(t *testing.T, random func([]byte) (int, error)) (*Se
 		Pool:          testPool,
 		Redis:         client,
 		SES:           mailer,
-		App:           javaDevApp(t),
+		App:           devApp(t),
 		JWT:           config.JWT{Secret: testSigningKey, AccessTokenValidity: 10 * time.Minute, RefreshTokenValidity: refreshValidity},
 		MailTemplates: templates,
 		OIDC:          oidc,
@@ -387,15 +387,15 @@ func strPtr(s string) *string {
 // loginFailedURL と userInfoFailedURL と unverifiedURL は、失敗したときに移る先である。文言は url.QueryEscape で
 // エスケープする。
 func loginFailedURL(t *testing.T) string {
-	return javaDevApp(t).FrontendBaseURL + "/login?error=" + url.QueryEscape(MessageOIDCFailed)
+	return devApp(t).FrontendBaseURL + "/login?error=" + url.QueryEscape(MessageOIDCFailed)
 }
 
 func userInfoFailedURL(t *testing.T) string {
-	return javaDevApp(t).FrontendBaseURL + "/login?error=" + url.QueryEscape(MessageOIDCUserInfoFailed)
+	return devApp(t).FrontendBaseURL + "/login?error=" + url.QueryEscape(MessageOIDCUserInfoFailed)
 }
 
 func unverifiedURL(t *testing.T) string {
-	return javaDevApp(t).FrontendBaseURL + "/login?error=unverified_email"
+	return devApp(t).FrontendBaseURL + "/login?error=unverified_email"
 }
 
 // wantKeysRemoved は、state の3つの記録が消えたことを確かめる。

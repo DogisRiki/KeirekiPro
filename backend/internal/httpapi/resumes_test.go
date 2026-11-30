@@ -721,8 +721,8 @@ func TestResumeHandlers_OmitEmpty(t *testing.T) {
 }
 
 // TestResumeHandlers_Process は、プロジェクトの工程の答えで、systemTest の鍵に SystemTest の値を、maintenance の鍵に
-// Maintenance の値を入れることを確かめる。前の版のように2つの値を入れ替えると、画面が総合テストと運用・保守のチェックを
-// 入れ替えて出すためである(変えた動きの一覧の CB-078)。ほかの5つの工程も、鍵ごとにその工程の値を入れる。
+// Maintenance の値を入れることを確かめる。2つの値を入れ替えると、画面が総合テストと運用・保守のチェックを入れ替えて
+// 出すためである。ほかの5つの工程も、鍵ごとにその工程の値を入れる。
 func TestResumeHandlers_Process(t *testing.T) {
 	cases := []struct {
 		process resume.Process
@@ -836,7 +836,7 @@ func TestResumeHandlers_DateTimeFormat(t *testing.T) {
 
 // TestResumeHandlers_UnreadableItemID は、項目の ID が UUID として読めない項目の更新と削除の要求で、受け口が ID を読まずに
 // 文字のまま処理に渡し、処理が返した無い項目の誤りを、無い項目と同じ 404 と欄ごとの文言で答えることを確かめる
-// (要件4の受入基準4)。Java 版は、この要求に 500 で答える(CB-048)。
+// (要件4の受入基準4)。
 func TestResumeHandlers_UnreadableItemID(t *testing.T) {
 	user := handlerUserID.String()
 	for _, it := range itemOps() {
@@ -1094,31 +1094,28 @@ const wholeBodyUnreadable = `{"errors":{},"message":"入力エラーがありま
 
 // wholeBodyShapes は、本文の全体の形である。生成したコードは、本文の最初の値を encoding/json の Decoder で読み、
 // 最初の値のあとの余りを読まない。created が真の形は、obj を受けて作る。偽の形は、読めない本文として断る。
-// cb は、Java 版と答えが違い、変えた動きの一覧に載せた番号である。
 var wholeBodyShapes = []struct {
 	name    string
 	body    func(obj string) *string
 	created bool
-	cb      string
 }{
-	{"trailing-garbage", func(obj string) *string { return ptr(obj + " xyz") }, true, ""},
-	{"trailing-object", func(obj string) *string { return ptr(obj + `{"a":1}`) }, true, ""},
-	{"trailing-bracket", func(obj string) *string { return ptr(obj + " ]") }, true, ""},
-	{"trailing-comma", func(obj string) *string { return ptr(obj + ",") }, true, ""},
-	{"trailing-newlines", func(obj string) *string { return ptr(obj + "\n\n") }, true, ""},
-	{"leading-spaces", func(obj string) *string { return ptr("  \n" + obj) }, true, ""},
-	{"empty", func(string) *string { return nil }, false, ""},
-	{"blank", func(string) *string { return ptr("  \n") }, false, ""},
-	{"array", func(string) *string { return ptr("[]") }, false, ""},
-	{"array-of-object", func(obj string) *string { return ptr("[" + obj + "]") }, false, ""},
-	{"string", func(string) *string { return ptr(`"文字列"`) }, false, ""},
-	{"number", func(string) *string { return ptr("123") }, false, ""},
-	{"true", func(string) *string { return ptr("true") }, false, ""},
-	{"truncated", func(obj string) *string { return ptr(strings.TrimSuffix(obj, "}")) }, false, ""},
-	{"invalid-json", func(string) *string { return ptr(`{key:"x"}`) }, false, ""},
+	{"trailing-garbage", func(obj string) *string { return ptr(obj + " xyz") }, true},
+	{"trailing-object", func(obj string) *string { return ptr(obj + `{"a":1}`) }, true},
+	{"trailing-bracket", func(obj string) *string { return ptr(obj + " ]") }, true},
+	{"trailing-comma", func(obj string) *string { return ptr(obj + ",") }, true},
+	{"trailing-newlines", func(obj string) *string { return ptr(obj + "\n\n") }, true},
+	{"leading-spaces", func(obj string) *string { return ptr("  \n" + obj) }, true},
+	{"empty", func(string) *string { return nil }, false},
+	{"blank", func(string) *string { return ptr("  \n") }, false},
+	{"array", func(string) *string { return ptr("[]") }, false},
+	{"array-of-object", func(obj string) *string { return ptr("[" + obj + "]") }, false},
+	{"string", func(string) *string { return ptr(`"文字列"`) }, false},
+	{"number", func(string) *string { return ptr("123") }, false},
+	{"true", func(string) *string { return ptr("true") }, false},
+	{"truncated", func(obj string) *string { return ptr(strings.TrimSuffix(obj, "}")) }, false},
+	{"invalid-json", func(string) *string { return ptr(`{key:"x"}`) }, false},
 	// 本文の全体が null のときは、encoding/json のとおりにすべての欄の値が無いことにして、入力の検査の誤りで答える。
-	// Java 版は、読めない本文として断った(CB-054)
-	{"null", func(string) *string { return ptr("null") }, false, "CB-054"},
+	{"null", func(string) *string { return ptr("null") }, false},
 }
 
 // wholeBodyTables は、wholeBodyRoute の db に書いた表の、ログインした利用者の行を選ぶ問い合わせである。
@@ -1305,7 +1302,7 @@ func withAccept(ctx context.Context, lines ...string) context.Context {
 	return context.WithValue(ctx, authRequestKey{}, authRequestInfo{accept: lines})
 }
 
-// exportAcceptCase は、設定を付けない出力の Accept の行と、Go 版が選ぶ形式である。want が空なら 406 で答える。
+// exportAcceptCase は、設定を付けない出力の Accept の行と、受け口が選ぶ形式である。want が空なら 406 で答える。
 // accept が nil なら Accept の行を付けない。
 type exportAcceptCase struct {
 	name   string
@@ -1313,32 +1310,13 @@ type exportAcceptCase struct {
 	want   resume.ExportFormat
 }
 
-// javaExportFormat は、Java 版の形式の選び方を写したものである。Accept の1行の字の並びに
-// application/pdf が含まれれば PDF、含まれず text/markdown が含まれれば Markdown を選び、どちらも無ければ空を返す。
-// Accept の行が無いときは、空の字の並びとして読む。
-func javaExportFormat(t *testing.T, accept []string) resume.ExportFormat {
-	t.Helper()
-	if len(accept) > 1 {
-		t.Fatalf("Java 版の読み方は Accept の1行で比べる: %q", accept)
-	}
-	line := strings.Join(accept, "")
-	switch {
-	case strings.Contains(line, "application/pdf"):
-		return resume.ExportPDF
-	case strings.Contains(line, "text/markdown"):
-		return resume.ExportMarkdown
-	}
-	return ""
-}
-
 // TestExportHandlers_AcceptSelectsFormat は、設定を付けない出力の受け口が、Accept の行を型の並びとして読み、型が
 // application/pdf の値があれば PDF、無くて型が text/markdown の値があれば Markdown を選んで処理を呼ぶことを確かめる
 // (要件1の受入基準1)。どちらも無いときと、Accept の行を読めないときは、経歴書を読まずに 406 と
-// 「対応していない形式が指定されました。」で答える。sameAsJava の行は Java 版と同じ形式を選ぶ。cb059 の行は、
-// 変えた動きの一覧の CB-059 の、Java 版と違う読み方になる行で、Java 版と違う形式を選ぶ(要件1の受入基準2)。
-// goOnly の行は、Accept の行が2つある要求で、Go 版は行をすべて読む。
+// 「対応していない形式が指定されました。」で答える(要件1の受入基準2)。型は大文字と小文字を区別せずに比べ、型の
+// 字の並びの一部や引数の値に書いた型では選ばない。Accept の行が2つある要求では、行をすべて読む。
 func TestExportHandlers_AcceptSelectsFormat(t *testing.T) {
-	sameAsJava := []exportAcceptCase{
+	cases := []exportAcceptCase{
 		{"画面の Markdown", []string{screenMarkdownAccept}, resume.ExportMarkdown},
 		{"PDF", []string{"application/pdf, application/json"}, resume.ExportPDF},
 		{"PDF だけ", []string{"application/pdf"}, resume.ExportPDF},
@@ -1354,8 +1332,6 @@ func TestExportHandlers_AcceptSelectsFormat(t *testing.T) {
 		{"text/*", []string{"text/*"}, ""},
 		{"型だけの値の付いた PDF", []string{"application/pdf, application"}, resume.ExportPDF},
 		{"51の型", []string{strings.Repeat("text/plain, ", 50) + "application/pdf"}, resume.ExportPDF},
-	}
-	cb059 := []exportAcceptCase{
 		{"大文字の PDF", []string{"APPLICATION/PDF"}, resume.ExportPDF},
 		{"大文字の混じる Markdown", []string{"Text/Markdown"}, resume.ExportMarkdown},
 		{"application/pdf で始まる別の型", []string{"application/pdfa"}, ""},
@@ -1364,25 +1340,12 @@ func TestExportHandlers_AcceptSelectsFormat(t *testing.T) {
 		{"引数の値に書いた PDF", []string{`text/plain;note="application/pdf"`}, ""},
 		{"読めない型の付いた Markdown", []string{"text/markdown, @"}, ""},
 		{"読めない値の付いた PDF", []string{"application/pdf, /pdf"}, ""},
-	}
-	goOnly := []exportAcceptCase{
 		{"2行目の PDF", []string{"text/plain", "application/pdf"}, resume.ExportPDF},
 		{"2行目の Markdown", []string{"application/json", "text/markdown"}, resume.ExportMarkdown},
 		{"2行目が読めない", []string{"application/pdf", "@"}, ""},
 	}
-	for _, c := range sameAsJava {
-		if got := javaExportFormat(t, c.accept); got != c.want {
-			t.Errorf("%s: Java 版の形式 = %q, want %q(Java 版と同じ読み方の行)", c.name, got, c.want)
-		}
-	}
-	for _, c := range cb059 {
-		if got := javaExportFormat(t, c.accept); got == c.want {
-			t.Errorf("%s: Java 版の形式 = %q が Go 版と同じ(CB-059 の行は Java 版と違う読み方の行)", c.name, got)
-		}
-	}
 	user := handlerUserID.String()
 	notAcceptable := jsonWant(http.StatusNotAcceptable, `{"message":"対応していない形式が指定されました。","errors":{}}`)
-	cases := append(append(append([]exportAcceptCase{}, sameAsJava...), cb059...), goOnly...)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFakeResumes()
@@ -1458,8 +1421,8 @@ func TestExportHandlers_SuccessHeaders(t *testing.T) {
 
 // TestExportHandlers_RejectWithoutJSONAccept は、設定を付けた出力で、本文が断る条件に当たる要求に、Accept の行に
 // application/json が無いときも、画面と同じ Accept の行のときと同じく、400 と、断る文言を入れた JSON の本文で答える
-// ことを確かめる(要件1の受入基準2、変えた動きの一覧の CB-060)。Java 版は、application/json の無い Accept の行には
-// 401 と空の本文で答える。処理は本物の *resume.Service で、本文を経歴書より先に確かめるので、データベースを読まない。
+// ことを確かめる(要件1の受入基準2)。処理は本物の *resume.Service で、本文を経歴書より先に確かめるので、データベースを
+// 読まない。
 func TestExportHandlers_RejectWithoutJSONAccept(t *testing.T) {
 	h := resumeServer(t, resume.New(resume.Deps{}), handlerUserID)
 	path := "/api/resumes/" + testResumeID + "/export"

@@ -6,10 +6,8 @@ import (
 )
 
 // sanitizeFileNameTests は、経歴書の名前と、sanitizeFileName が作るファイル名の表である。
-// cb は、Java 版と答えが違う名前に付けた、変えた動きの一覧の番号である。Java 版の答えは、消す前の控えのファイル
-// (testdata/export/filenames.json)と、Java 版の FileUtil.sanitizeFileName の規則から求めた。
 var sanitizeFileNameTests = []struct {
-	name, in, want, cb string
+	name, in, want string
 }{
 	{name: "日本語と _ の名前", in: "職務経歴書_山田太郎", want: "職務経歴書_山田太郎"},
 	{name: "絵文字を含む名前", in: "経歴書🎉✨", want: "経歴書🎉✨"},
@@ -35,16 +33,16 @@ var sanitizeFileNameTests = []struct {
 	{name: "_ の間に空白がある名前", in: "_ _", want: "_ _"},
 	{name: "_ の間に行の区切りがある名前", in: "_ _", want: "_ _"},
 	{name: ". で始まり . で終わる名前", in: ".dot.", want: ".dot."},
-	// Java 版は、_ のあとに行の終わりの字が1つだけある名前を、_ だけの名前として扱っていた
-	{name: "_ と最後の次の行の字", in: "__\u0085", want: "__\u0085", cb: "CB-112"},
-	{name: "_ と最後の行の区切り", in: "__ ", want: "__ ", cb: "CB-112"},
-	{name: "_ と最後の段落の区切り", in: "__ ", want: "__ ", cb: "CB-112"},
-	// 255 字で切る。Java 版は UTF-16 の単位で数え、絵文字を2つと数えていた
+	// _ のあとに行の終わりの字が1つだけある名前は、_ だけの名前として扱わない
+	{name: "_ と最後の次の行の字", in: "__\u0085", want: "__\u0085"},
+	{name: "_ と最後の行の区切り", in: "__ ", want: "__ "},
+	{name: "_ と最後の段落の区切り", in: "__ ", want: "__ "},
+	// 255 字で切る。絵文字も1字と数える
 	{name: "255 字の名前", in: strings.Repeat("あ", 255), want: strings.Repeat("あ", 255)},
 	{name: "256 字の名前", in: strings.Repeat("a", 256), want: strings.Repeat("a", 255)},
-	{name: "255 字目が絵文字の名前", in: strings.Repeat("a", 254) + "😀", want: strings.Repeat("a", 254) + "😀", cb: "CB-112"},
-	{name: "絵文字の200字の名前", in: strings.Repeat("😀", 200), want: strings.Repeat("😀", 200), cb: "CB-112"},
-	{name: "絵文字の256字の名前", in: strings.Repeat("😀", 256), want: strings.Repeat("😀", 255), cb: "CB-112"},
+	{name: "255 字目が絵文字の名前", in: strings.Repeat("a", 254) + "😀", want: strings.Repeat("a", 254) + "😀"},
+	{name: "絵文字の200字の名前", in: strings.Repeat("😀", 200), want: strings.Repeat("😀", 200)},
+	{name: "絵文字の256字の名前", in: strings.Repeat("😀", 256), want: strings.Repeat("😀", 255)},
 }
 
 // TestSanitizeFileName は、経歴書の名前から、表のとおりのファイル名を作ることを確かめる。

@@ -64,8 +64,7 @@ func orderID(n int) uuid.UUID {
 }
 
 // tieLow と tieHigh は、並べ方の値が同じ項目どうしの ID の順を確かめる2つの ID である。
-// 2つは先頭のバイトだけが違い、Go 版はバイトの順に比べるので tieLow を先に並べる。
-// Java 版は上位の64ビットを符号付きの整数として比べ、tieHigh を先に並べていた(変えた動きの一覧の CB-111)。
+// 2つは先頭のバイトだけが違い、ID はバイトの順に比べるので tieLow を先に並べる。
 var (
 	tieLow  = uuid.MustParse("7f000000-0000-4000-8000-000000000001")
 	tieHigh = uuid.MustParse("80000000-0000-4000-8000-000000000001")
@@ -113,7 +112,6 @@ func TestSortEntries_Certifications(t *testing.T) {
 }
 
 // nameOrder は、名前を Go の日本語の並べ方(golang.org/x/text/collate)で並べた順である。
-// 半角のカタカナの「ｱｲｳ」の位置は、変えた動きの一覧の CB-001 のとおり Java 版と違う。
 var nameOrder = []string{"1番", "abc", "ABC", "github", "GitHub", "Zenn", "ｱｲｳ", "あいう", "アイウ", "漢字"}
 
 // TestSortEntries_Names は、ポートフォリオと SNS を名前の、自己PR を題の、日本語の並べ方の順に並べ、

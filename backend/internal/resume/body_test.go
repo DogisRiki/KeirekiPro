@@ -106,21 +106,6 @@ func presentFields(view map[string]any) map[string]any {
 	return out
 }
 
-// requestTypeOf は、経路の要求の型である。
-func requestTypeOf(t *testing.T, endpoint string) reflect.Type {
-	t.Helper()
-	switch endpoint {
-	case endpointCreateResume:
-		return reflect.TypeFor[createResumeRequest]()
-	case endpointCreateCareer:
-		return reflect.TypeFor[careerRequest]()
-	case endpointCreateProject:
-		return reflect.TypeFor[projectRequest]()
-	}
-	t.Fatalf("経路 %s の要求の型が無い", endpoint)
-	return nil
-}
-
 // screenValue は、要求の型の欄の型ごとに、画面がその欄に送る書き方の値かを返す。
 func screenValue(ft reflect.Type, raw json.RawMessage) bool {
 	s := string(raw)
@@ -221,110 +206,107 @@ func projectWant(extra string) string {
 }
 
 // bodyTests は、要求の本文と、decodeBody が読んだ値のある欄である。読めない本文の want は "" である。
-// cb は、Java 版と答えが違い、変えた動きの一覧に載せた番号である。
-// Go 版は、encoding/json の読み方のとおりに、鍵の名前の大文字と小文字を区別せずに読み、文字列の欄の数と真偽を断り(CB-054)、
+// decodeBody は、encoding/json の読み方のとおりに、鍵の名前の大文字と小文字を区別せずに読み、文字列の欄の数と真偽を断り、
 // 同じ鍵が2つあれば後ろの値を読み、知らない鍵を読み飛ばす。
 var bodyTests = []struct {
-	name, cb, endpoint, body, want string
+	name, endpoint, body, want string
 }{
-	{"career-companyName-string-int", "CB-054", endpointCreateCareer, `{"companyName":1,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
-	{"career-companyName-string-decimal", "CB-054", endpointCreateCareer, `{"companyName":1.50,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
-	{"career-companyName-string-negative-zero", "CB-054", endpointCreateCareer, `{"companyName":-0,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
-	{"career-companyName-string-exp", "CB-054", endpointCreateCareer, `{"companyName":1e3,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
-	{"career-companyName-string-exp-upper", "CB-054", endpointCreateCareer, `{"companyName":1E+3,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
-	{"career-companyName-string-big-int", "CB-054", endpointCreateCareer, `{"companyName":12345678901234567890,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
-	{"career-companyName-string-negative-decimal", "CB-054", endpointCreateCareer, `{"companyName":-1.0,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
-	{"career-companyName-string-true", "CB-054", endpointCreateCareer, `{"companyName":true,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
-	{"career-companyName-string-false", "CB-054", endpointCreateCareer, `{"companyName":false,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
-	{"career-companyName-string-null", "", endpointCreateCareer, `{"companyName":null,"startDate":"2020-01","endDate":null,"isActive":true}`, `{"isActive":true,"startDate":"2020-01-01"}`},
-	{"career-companyName-string-empty-array", "", endpointCreateCareer, `{"companyName":[],"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
-	{"career-companyName-string-array", "", endpointCreateCareer, `{"companyName":["a"],"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
-	{"career-companyName-string-object", "", endpointCreateCareer, `{"companyName":{},"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
-	{"career-companyName-string-spaces-kept", "", endpointCreateCareer, `{"companyName":"  前後の空白  ","startDate":"2020-01","endDate":null,"isActive":true}`, `{"companyName":"  前後の空白  ","isActive":true,"startDate":"2020-01-01"}`},
-	{"career-companyName-string-ideographic-spaces", "", endpointCreateCareer, "{\"companyName\":\"\u3000全角\u3000\",\"startDate\":\"2020-01\",\"endDate\":null,\"isActive\":true}", "{\"companyName\":\"\u3000全角\u3000\",\"isActive\":true,\"startDate\":\"2020-01-01\"}"},
-	{"career-companyName-string-escapes", "", endpointCreateCareer, `{"companyName":"a\"b\\c\/dé😀","startDate":"2020-01","endDate":null,"isActive":true}`, `{"companyName":"a\"b\\c/dé😀","isActive":true,"startDate":"2020-01-01"}`},
-	{"career-companyName-absent", "", endpointCreateCareer, `{"startDate":"2020-01","endDate":null,"isActive":true}`, `{"isActive":true,"startDate":"2020-01-01"}`},
-	{"career-isActive-true", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":true}`, `{"companyName":"A社","isActive":true,"startDate":"2020-01-01"}`},
-	{"career-isActive-false", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":false}`, `{"companyName":"A社","isActive":false,"startDate":"2020-01-01"}`},
-	{"career-isActive-str-true", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"true"}`, ""},
-	{"career-isActive-str-True", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"True"}`, ""},
-	{"career-isActive-str-TRUE", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"TRUE"}`, ""},
-	{"career-isActive-str-false", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"false"}`, ""},
-	{"career-isActive-str-False", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"False"}`, ""},
-	{"career-isActive-str-FALSE", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"FALSE"}`, ""},
-	{"career-isActive-str-spaced-true", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":" true "}`, ""},
-	{"career-isActive-str-tab-true", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"\ttrue\n"}`, ""},
-	{"career-isActive-str-ideographic-true", "", endpointCreateCareer, "{\"companyName\":\"A社\",\"startDate\":\"2020-01\",\"endDate\":null,\"isActive\":\"\u3000true\"}", ""},
-	{"career-isActive-str-empty", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":""}`, ""},
-	{"career-isActive-str-blank", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"  "}`, ""},
-	{"career-isActive-str-null", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"null"}`, ""},
-	{"career-isActive-str-spaced-null", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":" null "}`, ""},
-	{"career-isActive-str-NULL", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"NULL"}`, ""},
-	{"career-isActive-str-tRuE", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"tRuE"}`, ""},
-	{"career-isActive-str-yes", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"yes"}`, ""},
-	{"career-isActive-str-1", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"1"}`, ""},
-	{"career-isActive-str-0", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"0"}`, ""},
-	{"career-isActive-str-t", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"t"}`, ""},
-	{"career-isActive-int-0", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":0}`, ""},
-	{"career-isActive-int-neg0", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":-0}`, ""},
-	{"career-isActive-int-1", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":1}`, ""},
-	{"career-isActive-int-2", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":2}`, ""},
-	{"career-isActive-int-neg1", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":-1}`, ""},
-	{"career-isActive-int-big", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":12345678901234567890}`, ""},
-	{"career-isActive-dec-1.0", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":1.0}`, ""},
-	{"career-isActive-dec-0.0", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":0.0}`, ""},
-	{"career-isActive-exp-1e2", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":1e2}`, ""},
-	{"career-isActive-array", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":[]}`, ""},
-	{"career-isActive-array-true", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":[true]}`, ""},
-	{"career-isActive-object", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":{}}`, ""},
-	{"career-isActive-null", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":null}`, `{"companyName":"A社","startDate":"2020-01-01"}`},
-	{"career-isActive-absent", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null}`, `{"companyName":"A社","startDate":"2020-01-01"}`},
-	{"career-key-case-CompanyName", "CB-054", endpointCreateCareer, `{"CompanyName":"A社","startDate":"2020-01","endDate":null,"isActive":true}`, `{"companyName":"A社","isActive":true,"startDate":"2020-01-01"}`},
-	{"career-key-case-isactive", "CB-054", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isactive":true}`, `{"companyName":"A社","isActive":true,"startDate":"2020-01-01"}`},
-	{"career-key-unknown", "", endpointCreateCareer, `{"companyName":"A社","foo":{"x":[1,2]},"startDate":"2020-01","endDate":null,"isActive":true}`, `{"companyName":"A社","isActive":true,"startDate":"2020-01-01"}`},
-	{"career-key-active-ignored", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":true,"active":false}`, `{"companyName":"A社","isActive":true,"startDate":"2020-01-01"}`},
-	{"career-key-active-only", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"active":true}`, `{"companyName":"A社","startDate":"2020-01-01"}`},
-	{"career-key-duplicate-string", "", endpointCreateCareer, `{"companyName":"前","companyName":"後","startDate":"2020-01","endDate":null,"isActive":true}`, `{"companyName":"後","isActive":true,"startDate":"2020-01-01"}`},
-	{"career-key-duplicate-bool", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":"2023-12","isActive":true,"isActive":false}`, `{"companyName":"A社","endDate":"2023-12-01","isActive":false,"startDate":"2020-01-01"}`},
-	{"career-key-duplicate-invalid-then-valid", "", endpointCreateCareer, `{"companyName":[],"companyName":"後","startDate":"2020-01","endDate":null,"isActive":true}`, ""},
-	{"career-period-active-with-end", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":"2023-12","isActive":true}`, `{"companyName":"A社","endDate":"2023-12-01","isActive":true,"startDate":"2020-01-01"}`},
-	{"career-period-inactive-no-end", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":false}`, `{"companyName":"A社","isActive":false,"startDate":"2020-01-01"}`},
-	{"career-period-end-before-start", "", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":"2019-12","isActive":false}`, `{"companyName":"A社","endDate":"2019-12-01","isActive":false,"startDate":"2020-01-01"}`},
-	{"project-phases-systemTest-true-maintenance-false", "", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":["Go"]}`, projectWant(`{"frontendLanguages":["Go"],"maintenance":false,"systemTest":true}`)},
-	{"project-phases-systemTest-false-maintenance-true", "", endpointCreateProject, projectBase + `,"systemTest":false,"maintenance":true}`, projectWant(`{"maintenance":true,"systemTest":false}`)},
-	{"project-phases-systemTest-absent", "", endpointCreateProject, projectBase + `,"maintenance":false}`, projectWant(`{"maintenance":false}`)},
-	{"project-phases-systemTest-null", "", endpointCreateProject, projectBase + `,"systemTest":null,"maintenance":false}`, projectWant(`{"maintenance":false}`)},
-	{"project-phases-two-null", "", endpointCreateProject, projectBase + `,"systemTest":null,"maintenance":null}`, projectWant(`{}`)},
-	{"project-phases-str-TRUE-int-0", "CB-054", endpointCreateProject, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":true,"name":"案件","overview":"概要","teamComp":"5名","role":"開発","achievement":"成果","requirements":"TRUE","basicDesign":0,"detailedDesign":false,"implementation":true,"integrationTest":false,"systemTest":true,"maintenance":false}`, ""},
-	{"project-phases-decimal", "", endpointCreateProject, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":true,"name":"案件","overview":"概要","teamComp":"5名","role":"開発","achievement":"成果","requirements":1.0,"basicDesign":true,"detailedDesign":false,"implementation":true,"integrationTest":false,"systemTest":true,"maintenance":false}`, ""},
-	{"project-phases-str-empty", "CB-054", endpointCreateProject, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":true,"name":"案件","overview":"概要","teamComp":"5名","role":"開発","achievement":"成果","requirements":"","basicDesign":true,"detailedDesign":false,"implementation":true,"integrationTest":false,"systemTest":true,"maintenance":false}`, ""},
-	{"project-tech-frontendLanguages-mixed", "CB-054", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":["Go",1,1.50,-0,true,false,null,"a,b","\"q\"","\\","{x}"," sp ","","NULL","null"]}`, ""},
-	{"project-tech-frontendLanguages-null", "", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":null}`, projectWant(`{"maintenance":false,"systemTest":true}`)},
-	{"project-tech-frontendLanguages-empty", "", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":[]}`, projectWant(`{"frontendLanguages":[],"maintenance":false,"systemTest":true}`)},
-	{"project-tech-frontendLanguages-string", "", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":"Go"}`, ""},
-	{"project-tech-frontendLanguages-object", "", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":{}}`, ""},
-	{"project-tech-frontendLanguages-number", "", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":1}`, ""},
-	{"project-tech-frontendLanguages-bool", "", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":true}`, ""},
-	{"project-tech-frontendLanguages-nested-array", "", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":[[]]}`, ""},
-	{"project-tech-frontendLanguages-nested-object", "", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":[{}]}`, ""},
-	{"project-tech-absent", "", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false}`, projectWant(`{"maintenance":false,"systemTest":true}`)},
-	{"resume-resumeName-int", "CB-054", endpointCreateResume, `{"resumeName":1}`, ""},
-	{"resume-resumeName-decimal", "CB-054", endpointCreateResume, `{"resumeName":1.50}`, ""},
-	{"resume-resumeName-true", "CB-054", endpointCreateResume, `{"resumeName":true}`, ""},
-	{"resume-resumeName-null", "", endpointCreateResume, `{"resumeName":null}`, `{}`},
-	{"resume-resumeName-array", "", endpointCreateResume, `{"resumeName":[]}`, ""},
-	{"resume-resumeName-object", "", endpointCreateResume, `{"resumeName":{}}`, ""},
-	{"resume-resumeName-spaces", "", endpointCreateResume, `{"resumeName":"  前後  "}`, `{"resumeName":"  前後  "}`},
-	{"resume-resumeName-absent", "", endpointCreateResume, `{}`, `{}`},
-	{"resume-key-case-ResumeName", "CB-054", endpointCreateResume, `{"ResumeName":"大文字"}`, `{"resumeName":"大文字"}`},
-	{"resume-key-unknown", "", endpointCreateResume, `{"resumeName":"知らない鍵","foo":1}`, `{"resumeName":"知らない鍵"}`},
-	{"resume-key-duplicate", "", endpointCreateResume, `{"resumeName":"前","resumeName":"後"}`, `{"resumeName":"後"}`},
+	{"career-companyName-string-int", endpointCreateCareer, `{"companyName":1,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
+	{"career-companyName-string-decimal", endpointCreateCareer, `{"companyName":1.50,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
+	{"career-companyName-string-negative-zero", endpointCreateCareer, `{"companyName":-0,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
+	{"career-companyName-string-exp", endpointCreateCareer, `{"companyName":1e3,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
+	{"career-companyName-string-exp-upper", endpointCreateCareer, `{"companyName":1E+3,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
+	{"career-companyName-string-big-int", endpointCreateCareer, `{"companyName":12345678901234567890,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
+	{"career-companyName-string-negative-decimal", endpointCreateCareer, `{"companyName":-1.0,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
+	{"career-companyName-string-true", endpointCreateCareer, `{"companyName":true,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
+	{"career-companyName-string-false", endpointCreateCareer, `{"companyName":false,"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
+	{"career-companyName-string-null", endpointCreateCareer, `{"companyName":null,"startDate":"2020-01","endDate":null,"isActive":true}`, `{"isActive":true,"startDate":"2020-01-01"}`},
+	{"career-companyName-string-empty-array", endpointCreateCareer, `{"companyName":[],"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
+	{"career-companyName-string-array", endpointCreateCareer, `{"companyName":["a"],"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
+	{"career-companyName-string-object", endpointCreateCareer, `{"companyName":{},"startDate":"2020-01","endDate":null,"isActive":true}`, ""},
+	{"career-companyName-string-spaces-kept", endpointCreateCareer, `{"companyName":"  前後の空白  ","startDate":"2020-01","endDate":null,"isActive":true}`, `{"companyName":"  前後の空白  ","isActive":true,"startDate":"2020-01-01"}`},
+	{"career-companyName-string-ideographic-spaces", endpointCreateCareer, "{\"companyName\":\"\u3000全角\u3000\",\"startDate\":\"2020-01\",\"endDate\":null,\"isActive\":true}", "{\"companyName\":\"\u3000全角\u3000\",\"isActive\":true,\"startDate\":\"2020-01-01\"}"},
+	{"career-companyName-string-escapes", endpointCreateCareer, `{"companyName":"a\"b\\c\/dé😀","startDate":"2020-01","endDate":null,"isActive":true}`, `{"companyName":"a\"b\\c/dé😀","isActive":true,"startDate":"2020-01-01"}`},
+	{"career-companyName-absent", endpointCreateCareer, `{"startDate":"2020-01","endDate":null,"isActive":true}`, `{"isActive":true,"startDate":"2020-01-01"}`},
+	{"career-isActive-true", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":true}`, `{"companyName":"A社","isActive":true,"startDate":"2020-01-01"}`},
+	{"career-isActive-false", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":false}`, `{"companyName":"A社","isActive":false,"startDate":"2020-01-01"}`},
+	{"career-isActive-str-true", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"true"}`, ""},
+	{"career-isActive-str-True", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"True"}`, ""},
+	{"career-isActive-str-TRUE", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"TRUE"}`, ""},
+	{"career-isActive-str-false", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"false"}`, ""},
+	{"career-isActive-str-False", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"False"}`, ""},
+	{"career-isActive-str-FALSE", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"FALSE"}`, ""},
+	{"career-isActive-str-spaced-true", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":" true "}`, ""},
+	{"career-isActive-str-tab-true", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"\ttrue\n"}`, ""},
+	{"career-isActive-str-ideographic-true", endpointCreateCareer, "{\"companyName\":\"A社\",\"startDate\":\"2020-01\",\"endDate\":null,\"isActive\":\"\u3000true\"}", ""},
+	{"career-isActive-str-empty", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":""}`, ""},
+	{"career-isActive-str-blank", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"  "}`, ""},
+	{"career-isActive-str-null", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"null"}`, ""},
+	{"career-isActive-str-spaced-null", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":" null "}`, ""},
+	{"career-isActive-str-NULL", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"NULL"}`, ""},
+	{"career-isActive-str-tRuE", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"tRuE"}`, ""},
+	{"career-isActive-str-yes", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"yes"}`, ""},
+	{"career-isActive-str-1", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"1"}`, ""},
+	{"career-isActive-str-0", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"0"}`, ""},
+	{"career-isActive-str-t", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":"t"}`, ""},
+	{"career-isActive-int-0", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":0}`, ""},
+	{"career-isActive-int-neg0", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":-0}`, ""},
+	{"career-isActive-int-1", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":1}`, ""},
+	{"career-isActive-int-2", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":2}`, ""},
+	{"career-isActive-int-neg1", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":-1}`, ""},
+	{"career-isActive-int-big", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":12345678901234567890}`, ""},
+	{"career-isActive-dec-1.0", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":1.0}`, ""},
+	{"career-isActive-dec-0.0", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":0.0}`, ""},
+	{"career-isActive-exp-1e2", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":1e2}`, ""},
+	{"career-isActive-array", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":[]}`, ""},
+	{"career-isActive-array-true", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":[true]}`, ""},
+	{"career-isActive-object", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":{}}`, ""},
+	{"career-isActive-null", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":null}`, `{"companyName":"A社","startDate":"2020-01-01"}`},
+	{"career-isActive-absent", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null}`, `{"companyName":"A社","startDate":"2020-01-01"}`},
+	{"career-key-case-CompanyName", endpointCreateCareer, `{"CompanyName":"A社","startDate":"2020-01","endDate":null,"isActive":true}`, `{"companyName":"A社","isActive":true,"startDate":"2020-01-01"}`},
+	{"career-key-case-isactive", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isactive":true}`, `{"companyName":"A社","isActive":true,"startDate":"2020-01-01"}`},
+	{"career-key-unknown", endpointCreateCareer, `{"companyName":"A社","foo":{"x":[1,2]},"startDate":"2020-01","endDate":null,"isActive":true}`, `{"companyName":"A社","isActive":true,"startDate":"2020-01-01"}`},
+	{"career-key-active-ignored", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":true,"active":false}`, `{"companyName":"A社","isActive":true,"startDate":"2020-01-01"}`},
+	{"career-key-active-only", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"active":true}`, `{"companyName":"A社","startDate":"2020-01-01"}`},
+	{"career-key-duplicate-string", endpointCreateCareer, `{"companyName":"前","companyName":"後","startDate":"2020-01","endDate":null,"isActive":true}`, `{"companyName":"後","isActive":true,"startDate":"2020-01-01"}`},
+	{"career-key-duplicate-bool", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":"2023-12","isActive":true,"isActive":false}`, `{"companyName":"A社","endDate":"2023-12-01","isActive":false,"startDate":"2020-01-01"}`},
+	{"career-key-duplicate-invalid-then-valid", endpointCreateCareer, `{"companyName":[],"companyName":"後","startDate":"2020-01","endDate":null,"isActive":true}`, ""},
+	{"career-period-active-with-end", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":"2023-12","isActive":true}`, `{"companyName":"A社","endDate":"2023-12-01","isActive":true,"startDate":"2020-01-01"}`},
+	{"career-period-inactive-no-end", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":false}`, `{"companyName":"A社","isActive":false,"startDate":"2020-01-01"}`},
+	{"career-period-end-before-start", endpointCreateCareer, `{"companyName":"A社","startDate":"2020-01","endDate":"2019-12","isActive":false}`, `{"companyName":"A社","endDate":"2019-12-01","isActive":false,"startDate":"2020-01-01"}`},
+	{"project-phases-systemTest-true-maintenance-false", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":["Go"]}`, projectWant(`{"frontendLanguages":["Go"],"maintenance":false,"systemTest":true}`)},
+	{"project-phases-systemTest-false-maintenance-true", endpointCreateProject, projectBase + `,"systemTest":false,"maintenance":true}`, projectWant(`{"maintenance":true,"systemTest":false}`)},
+	{"project-phases-systemTest-absent", endpointCreateProject, projectBase + `,"maintenance":false}`, projectWant(`{"maintenance":false}`)},
+	{"project-phases-systemTest-null", endpointCreateProject, projectBase + `,"systemTest":null,"maintenance":false}`, projectWant(`{"maintenance":false}`)},
+	{"project-phases-two-null", endpointCreateProject, projectBase + `,"systemTest":null,"maintenance":null}`, projectWant(`{}`)},
+	{"project-phases-str-TRUE-int-0", endpointCreateProject, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":true,"name":"案件","overview":"概要","teamComp":"5名","role":"開発","achievement":"成果","requirements":"TRUE","basicDesign":0,"detailedDesign":false,"implementation":true,"integrationTest":false,"systemTest":true,"maintenance":false}`, ""},
+	{"project-phases-decimal", endpointCreateProject, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":true,"name":"案件","overview":"概要","teamComp":"5名","role":"開発","achievement":"成果","requirements":1.0,"basicDesign":true,"detailedDesign":false,"implementation":true,"integrationTest":false,"systemTest":true,"maintenance":false}`, ""},
+	{"project-phases-str-empty", endpointCreateProject, `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":true,"name":"案件","overview":"概要","teamComp":"5名","role":"開発","achievement":"成果","requirements":"","basicDesign":true,"detailedDesign":false,"implementation":true,"integrationTest":false,"systemTest":true,"maintenance":false}`, ""},
+	{"project-tech-frontendLanguages-mixed", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":["Go",1,1.50,-0,true,false,null,"a,b","\"q\"","\\","{x}"," sp ","","NULL","null"]}`, ""},
+	{"project-tech-frontendLanguages-null", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":null}`, projectWant(`{"maintenance":false,"systemTest":true}`)},
+	{"project-tech-frontendLanguages-empty", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":[]}`, projectWant(`{"frontendLanguages":[],"maintenance":false,"systemTest":true}`)},
+	{"project-tech-frontendLanguages-string", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":"Go"}`, ""},
+	{"project-tech-frontendLanguages-object", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":{}}`, ""},
+	{"project-tech-frontendLanguages-number", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":1}`, ""},
+	{"project-tech-frontendLanguages-bool", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":true}`, ""},
+	{"project-tech-frontendLanguages-nested-array", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":[[]]}`, ""},
+	{"project-tech-frontendLanguages-nested-object", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false,"frontendLanguages":[{}]}`, ""},
+	{"project-tech-absent", endpointCreateProject, projectBase + `,"systemTest":true,"maintenance":false}`, projectWant(`{"maintenance":false,"systemTest":true}`)},
+	{"resume-resumeName-int", endpointCreateResume, `{"resumeName":1}`, ""},
+	{"resume-resumeName-decimal", endpointCreateResume, `{"resumeName":1.50}`, ""},
+	{"resume-resumeName-true", endpointCreateResume, `{"resumeName":true}`, ""},
+	{"resume-resumeName-null", endpointCreateResume, `{"resumeName":null}`, `{}`},
+	{"resume-resumeName-array", endpointCreateResume, `{"resumeName":[]}`, ""},
+	{"resume-resumeName-object", endpointCreateResume, `{"resumeName":{}}`, ""},
+	{"resume-resumeName-spaces", endpointCreateResume, `{"resumeName":"  前後  "}`, `{"resumeName":"  前後  "}`},
+	{"resume-resumeName-absent", endpointCreateResume, `{}`, `{}`},
+	{"resume-key-case-ResumeName", endpointCreateResume, `{"ResumeName":"大文字"}`, `{"resumeName":"大文字"}`},
+	{"resume-key-unknown", endpointCreateResume, `{"resumeName":"知らない鍵","foo":1}`, `{"resumeName":"知らない鍵"}`},
+	{"resume-key-duplicate", endpointCreateResume, `{"resumeName":"前","resumeName":"後"}`, `{"resumeName":"後"}`},
 }
 
-// TestDecodeBody は、表の本文を decodeBody で読んだ答えが表の答えと同じになることと、
-// Java 版と答えが違う本文が、画面が送る書き方でないことを確かめる。
+// TestDecodeBody は、表の本文を decodeBody で読んだ答えが表の答えと同じになることを確かめる。
 func TestDecodeBody(t *testing.T) {
-	screens := 0
 	for _, tt := range bodyTests {
 		t.Run(tt.name, func(t *testing.T) {
 			view := decodeFor(t, tt.endpoint, []byte(tt.body))
@@ -351,55 +333,42 @@ func TestDecodeBody(t *testing.T) {
 					t.Errorf("本文 %s の読んだ値\n got  %s\n want %s", tt.body, b, tt.want)
 				}
 			}
-			screen := screenBody([]byte(tt.body), requestTypeOf(t, tt.endpoint))
-			if screen {
-				screens++
-			}
-			if tt.cb != "" && screen {
-				t.Errorf("本文 %s は画面が送る書き方なのに、%s がある", tt.body, tt.cb)
-			}
 		})
-	}
-	// 画面が送る書き方の本文が無いと、上の screenBody の検査が何も確かめないことになる
-	if screens == 0 {
-		t.Error("表に、画面が送る書き方の本文が無い")
 	}
 }
 
 // utf8Tests は、UTF-8 として誤ったバイトの並びと、正しい並びと、decodeBody がその並びを読んだ文字列である。
-// Go 版は、encoding/json の読み方のとおりに、誤ったバイトを、UTF-8 として読めない区切りごとに U+FFFD に置き換えて読む。
-// Java 版は、誤ったバイトの一部を断り、一部を対になっていないサロゲートとして受けた(CB-055)。
+// decodeBody は、encoding/json の読み方のとおりに、誤ったバイトを、UTF-8 として読めない区切りごとに U+FFFD に置き換えて読む。
 var utf8Tests = []struct {
 	name string
 	b    []byte
 	repl string
-	cb   string
 }{
-	{"ff", []byte{0xff}, "�", "CB-055"},
-	{"fe", []byte{0xfe}, "�", "CB-055"},
-	{"c3-28", []byte{0xc3, 0x28}, "�(", "CB-055"},
-	{"a0-a1", []byte{0xa0, 0xa1}, "��", "CB-055"},
-	{"e2-28-a1", []byte{0xe2, 0x28, 0xa1}, "�(�", "CB-055"},
-	{"e2-82-28", []byte{0xe2, 0x82, 0x28}, "��(", "CB-055"},
-	{"f0-28-8c-bc", []byte{0xf0, 0x28, 0x8c, 0xbc}, "�(��", "CB-055"},
-	{"overlong-c0-af", []byte{0xc0, 0xaf}, strings.Repeat("�", 2), "CB-055"},
-	{"surrogate-ed-a0-80", []byte{0xed, 0xa0, 0x80}, strings.Repeat("�", 3), "CB-055"},
-	{"above-max-f4-90-80-80", []byte{0xf4, 0x90, 0x80, 0x80}, strings.Repeat("�", 4), "CB-055"},
-	{"lone-continuation-80", []byte{0x80}, "�", "CB-055"},
-	{"truncated-e3-81", []byte{0xe3, 0x81}, strings.Repeat("�", 2), "CB-055"},
-	{"overlong-c1-bf", []byte{0xc1, 0xbf}, strings.Repeat("�", 2), "CB-055"},
-	{"overlong-c0-80", []byte{0xc0, 0x80}, strings.Repeat("�", 2), "CB-055"},
-	{"overlong3-e0-80-af", []byte{0xe0, 0x80, 0xaf}, strings.Repeat("�", 3), "CB-055"},
-	{"overlong4-f0-80-80-af", []byte{0xf0, 0x80, 0x80, 0xaf}, strings.Repeat("�", 4), "CB-055"},
-	{"low-surrogate-ed-bf-bf", []byte{0xed, 0xbf, 0xbf}, strings.Repeat("�", 3), "CB-055"},
-	{"f5-80-80-80", []byte{0xf5, 0x80, 0x80, 0x80}, strings.Repeat("�", 4), "CB-055"},
-	{"f7-bf-bf-bf", []byte{0xf7, 0xbf, 0xbf, 0xbf}, strings.Repeat("�", 4), "CB-055"},
-	{"f8-88-80-80-80", []byte{0xf8, 0x88, 0x80, 0x80, 0x80}, strings.Repeat("�", 5), "CB-055"},
+	{"ff", []byte{0xff}, "�"},
+	{"fe", []byte{0xfe}, "�"},
+	{"c3-28", []byte{0xc3, 0x28}, "�("},
+	{"a0-a1", []byte{0xa0, 0xa1}, "��"},
+	{"e2-28-a1", []byte{0xe2, 0x28, 0xa1}, "�(�"},
+	{"e2-82-28", []byte{0xe2, 0x82, 0x28}, "��("},
+	{"f0-28-8c-bc", []byte{0xf0, 0x28, 0x8c, 0xbc}, "�(��"},
+	{"overlong-c0-af", []byte{0xc0, 0xaf}, strings.Repeat("�", 2)},
+	{"surrogate-ed-a0-80", []byte{0xed, 0xa0, 0x80}, strings.Repeat("�", 3)},
+	{"above-max-f4-90-80-80", []byte{0xf4, 0x90, 0x80, 0x80}, strings.Repeat("�", 4)},
+	{"lone-continuation-80", []byte{0x80}, "�"},
+	{"truncated-e3-81", []byte{0xe3, 0x81}, strings.Repeat("�", 2)},
+	{"overlong-c1-bf", []byte{0xc1, 0xbf}, strings.Repeat("�", 2)},
+	{"overlong-c0-80", []byte{0xc0, 0x80}, strings.Repeat("�", 2)},
+	{"overlong3-e0-80-af", []byte{0xe0, 0x80, 0xaf}, strings.Repeat("�", 3)},
+	{"overlong4-f0-80-80-af", []byte{0xf0, 0x80, 0x80, 0xaf}, strings.Repeat("�", 4)},
+	{"low-surrogate-ed-bf-bf", []byte{0xed, 0xbf, 0xbf}, strings.Repeat("�", 3)},
+	{"f5-80-80-80", []byte{0xf5, 0x80, 0x80, 0x80}, strings.Repeat("�", 4)},
+	{"f7-bf-bf-bf", []byte{0xf7, 0xbf, 0xbf, 0xbf}, strings.Repeat("�", 4)},
+	{"f8-88-80-80-80", []byte{0xf8, 0x88, 0x80, 0x80, 0x80}, strings.Repeat("�", 5)},
 	// UTF-8 として正しい並びは、そのまま読む
-	{"max-f4-8f-bf-bf", []byte{0xf4, 0x8f, 0xbf, 0xbf}, "\U0010FFFF", ""},
-	{"emoji-f0-9f-98-80", []byte{0xf0, 0x9f, 0x98, 0x80}, "😀", ""},
-	{"ef-bf-bf", []byte{0xef, 0xbf, 0xbf}, "￿", ""},
-	{"e0-a0-80", []byte{0xe0, 0xa0, 0x80}, "ࠀ", ""},
+	{"max-f4-8f-bf-bf", []byte{0xf4, 0x8f, 0xbf, 0xbf}, "\U0010FFFF"},
+	{"emoji-f0-9f-98-80", []byte{0xf0, 0x9f, 0x98, 0x80}, "😀"},
+	{"ef-bf-bf", []byte{0xef, 0xbf, 0xbf}, "￿"},
+	{"e0-a0-80", []byte{0xe0, 0xa0, 0x80}, "ࠀ"},
 }
 
 // utf8Body は、本文の書き方 format の %s を、バイトの並び b に置き換えた本文である。
@@ -409,7 +378,7 @@ func utf8Body(format string, b []byte) []byte {
 }
 
 // TestDecodeBody_InvalidUTF8 は、職歴の会社名とプロジェクトの技術スタックに、表のバイトの並びを入れた本文を、
-// decodeBody が、表の文字列に置き換えて読むことと、Java 版と答えが違う本文が、画面が送る書き方でないことを確かめる。
+// decodeBody が、表の文字列に置き換えて読むことを確かめる。
 func TestDecodeBody_InvalidUTF8(t *testing.T) {
 	careerTail := `","startDate":"2020-01","endDate":null,"isActive":true}`
 	forms := []struct {
@@ -446,14 +415,7 @@ func TestDecodeBody_InvalidUTF8(t *testing.T) {
 				if got, want := f.value(view), f.want(tt.repl); !reflect.DeepEqual(got, want) {
 					t.Errorf("本文 %q: 読んだ値 %q, want %q", body, got, want)
 				}
-				if tt.cb != "" && screenBody(body, requestTypeOf(t, f.endpoint)) {
-					t.Errorf("本文 %q は画面が送る書き方なのに、%s がある", body, tt.cb)
-				}
 			})
-		}
-		// 誤った並びだけに番号を付け、正しい並びには付けない
-		if (tt.cb != "") == utf8.Valid(tt.b) {
-			t.Errorf("並び %s: UTF-8 として正しいかと、番号 %q が合わない", tt.name, tt.cb)
 		}
 	}
 }
@@ -468,46 +430,44 @@ const (
 )
 
 // resumeIDTests は、経歴書の作成の resumeId の書き方と、写す元の経歴書の ID である。
-// Go 版は、文字列を uuid.Parse で読み、空の文字列と null と鍵の無い要求を、写さない作成にする。
-// Java 版は、前後の空白を除いて読み、空白だけの値を写さない作成にし、16バイトを base64 で書いた値も読んだ(CB-052)。
+// decodeBody は、文字列を uuid.Parse で読み、空の文字列と null と鍵の無い要求を、写さない作成にする。
 var resumeIDTests = []struct {
-	cb, input, want string
+	input, want string
 }{
-	{"", `"1b4e28ba-2fa1-11d2-883f-0016d3cca427"`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
-	{"", `"1B4E28BA-2FA1-11D2-883F-0016D3CCA427"`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
-	{"", `"1B4E28ba-2FA1-11d2-883F-0016D3CCA427"`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
+	{`"1b4e28ba-2fa1-11d2-883f-0016d3cca427"`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
+	{`"1B4E28BA-2FA1-11D2-883F-0016D3CCA427"`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
+	{`"1B4E28ba-2FA1-11d2-883F-0016D3CCA427"`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
 	// uuid.Parse は、38字の形の最初と最後の1字を確かめずに外すので、前後に1つずつ空白を付けた値も読む
-	{"", `" 1b4e28ba-2fa1-11d2-883f-0016d3cca427 "`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
-	{"CB-052", `"1b4e28ba-2fa1-11d2-883f-0016d3cca427 "`, resumeIDUnreadable},
-	{"", `""`, resumeIDNoCopy},
-	{"CB-052", `"  "`, resumeIDUnreadable},
-	{"", `null`, resumeIDNoCopy},
-	{"", `"null"`, resumeIDUnreadable},
-	{"", `"1-2-3-4-5"`, resumeIDUnreadable},
-	{"CB-052", `"G04oui+hEdKIPwAW08ykJw=="`, resumeIDUnreadable},
-	{"CB-052", `"G04oui+hEdKIPwAW08ykJw"`, resumeIDUnreadable},
-	{"CB-052", `"+/v7+/v7+/v7+/v7+/v7+w=="`, resumeIDUnreadable},
-	{"CB-052", `"-_v7-_v7-_v7-_v7-_v7-w=="`, resumeIDUnreadable},
-	{"CB-052", `" G04oui+hEdKIPwAW08ykJw=="`, resumeIDUnreadable},
-	{"CB-052", `"1b4e28ba2fa111d2883f0016d3cca427"`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
-	{"CB-052", `"{1b4e28ba-2fa1-11d2-883f-0016d3cca427}"`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
-	{"", `"1b4e28ba-2fa1-11d2-883f-0016d3cca42g"`, resumeIDUnreadable},
-	{"", `"1b4e28ba-2fa1-11d2-883f-0016d3cca4270"`, resumeIDUnreadable},
-	{"", `"1b4e28ba-2fa1-11d2-883f-0016d3cca42"`, resumeIDUnreadable},
-	{"", `"1b4e28ba2-fa1-11d2-883f-0016d3cca427"`, resumeIDUnreadable},
-	{"CB-052", `"urn:uuid:1b4e28ba-2fa1-11d2-883f-0016d3cca427"`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
-	{"", `"ffffffff-ffff-ffff-ffff-ffffffffffff"`, "ffffffff-ffff-ffff-ffff-ffffffffffff"},
-	{"", `"FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"`, "ffffffff-ffff-ffff-ffff-ffffffffffff"},
-	{"", `"1b4e28ba_2fa1_11d2_883f_0016d3cca427"`, resumeIDUnreadable},
-	{"", `123`, resumeIDUnreadable},
-	{"", `true`, resumeIDUnreadable},
-	{"", `[]`, resumeIDUnreadable},
-	{"", `{}`, resumeIDUnreadable},
-	{"", resumeIDAbsent, resumeIDNoCopy},
+	{`" 1b4e28ba-2fa1-11d2-883f-0016d3cca427 "`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
+	{`"1b4e28ba-2fa1-11d2-883f-0016d3cca427 "`, resumeIDUnreadable},
+	{`""`, resumeIDNoCopy},
+	{`"  "`, resumeIDUnreadable},
+	{`null`, resumeIDNoCopy},
+	{`"null"`, resumeIDUnreadable},
+	{`"1-2-3-4-5"`, resumeIDUnreadable},
+	{`"G04oui+hEdKIPwAW08ykJw=="`, resumeIDUnreadable},
+	{`"G04oui+hEdKIPwAW08ykJw"`, resumeIDUnreadable},
+	{`"+/v7+/v7+/v7+/v7+/v7+w=="`, resumeIDUnreadable},
+	{`"-_v7-_v7-_v7-_v7-_v7-w=="`, resumeIDUnreadable},
+	{`" G04oui+hEdKIPwAW08ykJw=="`, resumeIDUnreadable},
+	{`"1b4e28ba2fa111d2883f0016d3cca427"`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
+	{`"{1b4e28ba-2fa1-11d2-883f-0016d3cca427}"`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
+	{`"1b4e28ba-2fa1-11d2-883f-0016d3cca42g"`, resumeIDUnreadable},
+	{`"1b4e28ba-2fa1-11d2-883f-0016d3cca4270"`, resumeIDUnreadable},
+	{`"1b4e28ba-2fa1-11d2-883f-0016d3cca42"`, resumeIDUnreadable},
+	{`"1b4e28ba2-fa1-11d2-883f-0016d3cca427"`, resumeIDUnreadable},
+	{`"urn:uuid:1b4e28ba-2fa1-11d2-883f-0016d3cca427"`, "1b4e28ba-2fa1-11d2-883f-0016d3cca427"},
+	{`"ffffffff-ffff-ffff-ffff-ffffffffffff"`, "ffffffff-ffff-ffff-ffff-ffffffffffff"},
+	{`"FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"`, "ffffffff-ffff-ffff-ffff-ffffffffffff"},
+	{`"1b4e28ba_2fa1_11d2_883f_0016d3cca427"`, resumeIDUnreadable},
+	{`123`, resumeIDUnreadable},
+	{`true`, resumeIDUnreadable},
+	{`[]`, resumeIDUnreadable},
+	{`{}`, resumeIDUnreadable},
+	{resumeIDAbsent, resumeIDNoCopy},
 }
 
-// TestDecodeBody_ResumeID は、経歴書の作成の resumeId の書き方ごとに、decodeBody が読んだ写す元の ID が表と同じになることと、
-// Java 版と答えが違う書き方が、画面が送る書き方でないことを確かめる。
+// TestDecodeBody_ResumeID は、経歴書の作成の resumeId の書き方ごとに、decodeBody が読んだ写す元の ID が表と同じになることを確かめる。
 func TestDecodeBody_ResumeID(t *testing.T) {
 	for _, tt := range resumeIDTests {
 		body := `{"resumeName":"写し"}`
@@ -529,12 +489,6 @@ func TestDecodeBody_ResumeID(t *testing.T) {
 		}
 		if got != tt.want {
 			t.Errorf("書き方 %s: 答え %s, want %s", tt.input, got, tt.want)
-		}
-		// 画面は、resumeId に、答えに返った小文字の形の ID か、空の文字列か null を入れるか、鍵を入れない
-		screen := tt.input == resumeIDAbsent ||
-			screenValue(reflect.TypeFor[jsonResumeID](), json.RawMessage(tt.input))
-		if tt.cb != "" && screen {
-			t.Errorf("書き方 %s は画面が送る書き方なのに、%s がある", tt.input, tt.cb)
 		}
 	}
 }
