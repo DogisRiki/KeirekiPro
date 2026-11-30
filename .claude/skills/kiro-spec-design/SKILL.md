@@ -236,7 +236,6 @@ Provide brief summary in the language specified in spec.json:
 - Run `/spec-review {feature} design`. Do NOT ask for approval until the review is complete
 
 **If Design Approved**:
-- **Optional**: Run `/kiro-validate-design {feature}` for interactive quality review
 - Run `/kiro-spec-tasks {feature}` to generate implementation tasks
 - When guiding the user to approve and continue, always tell them to type `/clear` first: 「承認するなら、次の2つのコマンドを、上から順に1つずつ打ってください。」 Follow it with `/clear` and `/kiro-spec-tasks {feature}`, each alone in its own code block with no language name, in that order. `/clear` keeps this stage's skill text and review exchange out of the next stage's conversation; spec.json and the review records under `reviews/` carry everything the next stage needs
 

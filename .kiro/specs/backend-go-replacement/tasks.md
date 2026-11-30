@@ -633,38 +633,34 @@
   - 受入基準とテストの対応: 要件15の受入基準4(Java 版だけが使う言語と道具の名前が残っていない)は、語の検査の結果で確かめる
   - _要件: 15.1, 15.4, 7.3_
 
-- [ ] 14. 使っていないものを消す(PR 6-5)
-- [ ] 14.1 compose と .gitignore の使っていないものを消す (並行可)
+- [x] 14. 使っていないものを消す(PR 6-5)
+- [x] 14.1 compose と .gitignore の使っていないものを消す (並行可)
 
   Claude は、`compose.yaml` のボリューム `vendor`(`named-vendor`)と frontend のポート `6006:6006` と、`.gitignore` の `output.sh` と `output_result.txt` を消す。
   - 完了の確かめ方: `docker compose config` が成功し、`start-dev.sh` で開発環境が起動する
   - 受入基準とテストの対応: 要件16の受入基準1と3(使っていないものを、所有者が消してよいとしたものに限って消す)は、`docker compose config` の成功と、消したものが所有者の消してよいとした一覧にあることで確かめる
   - _要件: 16.1, 16.3_
-  - _保留: PR 6-4 が main に入ったあと、所有者が `/kiro-impl backend-go-replacement` を打った会話で、Claude が大タスク14を行う_
 
-- [ ] 14.2 frontend の使っていない部品を消す (並行可)
+- [x] 14.2 frontend の使っていない部品を消す (並行可)
 
   Claude は、frontend の `package.json` と `pnpm-lock.yaml` から `@react-router/node` と `@react-router/dev` を消す。
   - 完了の確かめ方: frontend のテストが成功する
   - 受入基準とテストの対応: 要件16の受入基準1と3(使っていないものを、所有者が消してよいとしたものに限って消す)は、部品を消したあとの frontend の型の検査とテストの成功で確かめる
   - _要件: 16.1, 16.3_
-  - _保留: 14.1 と同じ_
 
-- [ ] 14.3 ui.sh の dind と、使わない3つのスキルを消す (並行可)
+- [x] 14.3 ui.sh の dind と、使わない3つのスキルを消す (並行可)
 
   Claude は、`.claude/scripts/parallel/ui.sh` の `KP_UI_SERVICES` から `dind` を消し、`tests/test-ui.sh` を合わせる。Claude は、スキル `kiro-discovery` と `kiro-validate-design` と `kiro-spec-batch` を消し、ルートの `CLAUDE.md` と、スキル `kiro-spec-design` と `kiro-spec-init` の `SKILL.md` の、この3つを名指す行を、消したことに合わせて直す。
   - 完了の確かめ方: `bash .claude/scripts/parallel/tests/test-ui.sh` が成功し、`git grep -n -E 'kiro-discovery|kiro-validate-design|kiro-spec-batch' -- ':!.kiro/specs/'` が何も返さない
   - 受入基準とテストの対応: 要件16の受入基準1と3(使っていないものを、所有者が消してよいとしたものに限って消す)は、`test-ui.sh` の「起動するサービスに dind を含まない」の場合と、`git grep` の結果で確かめる
   - _要件: 16.1, 16.3_
-  - _保留: 14.1 と同じ_
 
-- [ ] 14.4 品質チェックを通し、Issue #445 を閉じる PR を出す
+- [x] 14.4 品質チェックを通し、Issue #445 を閉じる PR を出す
 
   Claude は、`/verify-frontend` と、`.claude/scripts/parallel/tests/` のテストを通し、PR の本文に `Closes #445` を書いて PR を出す。この PR はスキルを消すゲート設定の変更を含むので、Claude は、PR の本文に「承認が要る理由」と「main に入れたときに本番で起きること」の2つの欄を書く。
   - 完了の確かめ方: `/verify-frontend` とテストが成功し、PR の本文に `Closes #445` と、「承認が要る理由」と「main に入れたときに本番で起きること」の2つの欄がある
   - 受入基準とテストの対応: 要件1の受入基準8(すべてを終えた PR でだけ Issue #445 を閉じる)は、`gh pr view` で読んだ PR の本文と、大タスク10から13の PR が main に入っていることで確かめる。要件7の受入基準3(承認が要る理由と、main に入れたときに本番で起きることを示す)は、`gh pr view` で読んだ PR の本文で確かめる。要件16の受入基準2(消す一覧を設計に書く)は、design.md の「消す一覧」で満たしてある
   - _要件: 1.8, 7.3, 16.2_
-  - _保留: 14.1 と同じ_
 
 ## 実装のメモ
 
@@ -868,6 +864,7 @@
 - Go と SQL のコメントに残る Java 版の記述(タスク13.1の確認役の審査で分かったこと): `backend/db/queries/auth.sql` と `resumes.sql`、そこから生成した `sqlcgen` のコード、`internal/auth` と `internal/resume` の Go のコメント、`internal/resume/templates/resume.html.tmpl` の CSS のコメントに、「本番で動く Java 版も同じ表を読み書きする」のような、もう正しくない記述が残る。どれも文書ではないので、タスク13.1から13.3のどれも受け持たない。Claude は、タスク13.4の PR の本文の、残した行の一覧に、理由と一緒に書く
 - 語の一覧の検査で見つからない形(タスク13.3の確認役の審査で分かったこと): `NOPMD` のように、一覧の語が別の語の中に埋まった形は、語の前に区切りを求める `git grep` の形では見つからない。Claude は、タスク13.4で、語の前の区切りを外した `[[:alnum:]]+(<語の一覧>)` の形でも検索する。タスク13.3で作った置き場のファイルは、`.claude/` と `.gitleaksignore` の4個が `.claude/.state/backend-go-replacement/place-13/` に、`.github/` の55個が会話の scratchpad の `place-13/` にある
 - 語の検査の完了の確かめ方との食い違い(タスク13.4の確認役の審査で分かったこと): 語の検査で残った行には、Java 版を消したあとも使う名前の行のほかに、「本番で動く Java 版も同じ表を読み書きする」のような、もう正しくないコメントの行と、Java 版の応答の形に合わせたことを示すテストの名前(`javaUnexpected` など)の行がある。13.4 の完了の確かめ方の字面には届かないので、Claude は、PR の本文に合格と書かず、残る行と理由を食い違いとして並べる。合否は所有者が決める。所有者は、2026-11-29 に、もう正しくないコメントを書き直してから出荷すると決めた。Claude は、機能全体の確かめのあとに、Java 版が今も本番で動いていると書いた backend のコメント14か所を、Java 版が読み書きした形と同じであるという文に書き直し、SQL から生成したコードを作り直した。Java 版の応答の形に合わせたことを示すテストの名前は、Go 版が今も同じ形の応答を返すので残した
+- 開発環境の起動の確かめ方(タスク14.1で分かったこと): `start-dev.sh` は、動いているコンテナを作り直さない。そのため、`compose.yaml` の `frontend` `backend` `api-docs` を変えたタスクでは、Claude は、worktree で `COMPOSE_PROJECT_NAME=keirekipro docker compose rm -s -f frontend backend api-docs` を打ってから `COMPOSE_PROJECT_NAME=keirekipro bash start-dev.sh` を動かす。確かめたあと、Claude は、本体のフォルダを指して `docker compose -p keirekipro --project-directory <本体> -f <本体>/compose.yaml up -d --force-recreate --no-deps backend api-docs frontend` と `bash <本体>/start-dev.sh` を動かし、コンテナを本体のフォルダのファイルを読む形に戻す
 
 ## 完了条件(全タスク共通)
 

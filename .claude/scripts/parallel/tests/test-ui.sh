@@ -267,7 +267,7 @@ reset_state() {
     : >"$FAKE_CURL_OK"
     : >"$FAKE_TCP_OK"
     rm -f "$FAKE_TCP_NG"
-    for s in db redis localstack dind; do : >"$FAKE_SERVICES/$s"; done
+    for s in db redis localstack; do : >"$FAKE_SERVICES/$s"; done
     git -C "$MAIN_DIR" config --unset keirekipro.parallelSlots 2>/dev/null
     unset FAKE_UP_RC FAKE_DB_EXISTS FAKE_PSQL_RC FAKE_RUN_RC_backend FAKE_RUN_RC_frontend FAKE_RUN_FAIL_NAME FAKE_CHOWN_RC
     unset KP_WAIT_LIMIT_SECONDS KP_WAIT_INTERVAL_SECONDS KP_SESSION_ID
@@ -304,7 +304,7 @@ t_start_args() {
     put_owner 1 "$MAIN" "$KM" check "$(now)" s-main
     ui "$WT_DIR/frontend" start --session s-wt
     [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
-    for s in db redis localstack dind; do
+    for s in db redis localstack; do
         grep -qxF "$WT|compose -p keirekipro ps --status running -q $s" "$FAKE_DOCKER_LOG" \
             || die "共有のサービス $s が動いているかを確かめていない: $(cat "$FAKE_DOCKER_LOG")"
     done
@@ -395,6 +395,18 @@ t_shared_services_up() {
     case "$OUT" in *"[parallel] 検査できない: "*db*) ;; *) die "理由の文が無い: $OUT" ;; esac
     [ -z "$(run_lines)" ] || die "共有のサービスを起こせないのにコンテナを作った"
     [ ! -d "$STATE/slots/1" ] || die "枠を取った"
+}
+
+# 画面確認の開発サーバは dind を使わないので、dind を確かめも起こしもしない(要件16.1)
+t_no_dind() {
+    rm -f "$FAKE_SERVICES"/*
+    ui "$WT_DIR" start
+    [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
+    grep -qxF "$WT|compose -p keirekipro --project-directory $MAIN -f $MAIN/compose.yaml up -d db redis localstack" "$FAKE_DOCKER_LOG" \
+        || die "共有のサービスの起こし方が db redis localstack でない: $(grep ' up ' "$FAKE_DOCKER_LOG")"
+    if grep -qF "$WT|compose -p keirekipro ps --status running -q dind" "$FAKE_DOCKER_LOG"; then
+        die "dind が動いているかを確かめている: $(cat "$FAKE_DOCKER_LOG")"
+    fi
 }
 
 t_leftover_removed() {
@@ -615,6 +627,7 @@ run_test "start で、枠 k のポートと鍵の DB と host.docker.internal �
 run_test "frontend の準備は run-check.sh の関数で、枠のラベルを付けた root のコンテナでストアのボリュームの持ち主を変える" t_store_volume_chown
 run_test "鍵の DB があれば作らない" t_db_exists
 run_test "止まっている共有のサービスだけを本体フォルダで起こし、起こせなければ終了コード69で枠を取らない" t_shared_services_up
+run_test "起動するサービスに dind を含まない" t_no_dind
 run_test "前の画面確認のコンテナが残っていれば消してから、同じ枠で起動する" t_leftover_removed
 
 echo "--- ほかのセッションの開発サーバを止めない(要件1.5)"
