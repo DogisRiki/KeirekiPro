@@ -470,7 +470,7 @@ func TestPasswordReset_RollsBackWhenSessionsRemain(t *testing.T) {
 		t.Errorf("世代の番号 = %d, want 7(取り消し)", v)
 	}
 	if keyExists(t, client, passwordResetKeyPrefix+token) {
-		t.Error("再設定の値の記録が残った(Java 版は消したままにする)")
+		t.Error("再設定の値の記録が残った(消したままにする)")
 	}
 }
 

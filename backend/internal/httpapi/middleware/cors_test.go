@@ -215,7 +215,7 @@ func TestCORS_NoOriginOnlyVary(t *testing.T) {
 }
 
 // 本番の設定で、方式が http に見える書き込みの要求に Origin: https://app.keirekipro.click を付けると、後ろの処理に渡すことを確かめる。
-// 本番では ALB が TLS を終えるので、Go 版が受ける要求の方式は http になり、画面からの要求も CORS の要求として扱われる。
+// 本番では ALB が TLS を終えるので、アプリが受ける要求の方式は http になり、画面からの要求も CORS の要求として扱われる。
 func TestCORS_ProdWriteFromAppOrigin(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "http://app.keirekipro.click/api/resumes", nil)
 	req.Header.Set("Origin", originApp)

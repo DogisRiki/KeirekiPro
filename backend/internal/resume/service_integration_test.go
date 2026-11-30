@@ -49,7 +49,6 @@ func queryNames(t *testing.T, sql string, args ...any) []string {
 }
 
 // TestService_MastersListNames は、資格と SNS のマスタの名前を、表に入っている並びのまま返すことを確かめる(要件1の受入基準2)。
-// 並びが Java 版と同じことは、小タスク6.1 の masters.yaml で確かめる。
 func TestService_MastersListNames(t *testing.T) {
 	svc := New(Deps{Pool: testPool})
 	for _, c := range []struct {

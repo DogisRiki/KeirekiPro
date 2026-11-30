@@ -31,7 +31,7 @@ func TestValidate_Boundaries(t *testing.T) {
 		{"ログイン: 空", ValidateLogin("", ""), fields{"email": {msgEmailRequired}, "password": {msgPhraseRequired}}},
 		{"ログイン: 半角の空白とタブだけ", ValidateLogin(" \t", "\n\r"), fields{"email": {msgEmailRequired}, "password": {msgPhraseRequired}}},
 		{"ログイン: 全角の空白と行の区切りだけ", ValidateLogin(ch(0x3000), ch(0x2028)+ch(0x1680)), fields{"email": {msgEmailRequired}, "password": {msgPhraseRequired}}},
-		// 空白だけかは unicode.IsSpace で決める(変えた動きの一覧の CB-118)。
+		// 空白だけかは unicode.IsSpace で決める。
 		{"ログイン: 改行させない空白と次の行の字だけ", ValidateLogin(ch(0x00A0), ch(0x2007)+ch(0x202F)+ch(0x85)), fields{"email": {msgEmailRequired}, "password": {msgPhraseRequired}}},
 		{"ログイン: 情報の区切りの制御の字は空白でない", ValidateLogin(ch(0x1C), ch(0x1F)), nil},
 		{"ログイン: メールアドレスの形は検査しない", ValidateLogin("bad", "x"), nil},

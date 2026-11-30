@@ -88,7 +88,7 @@ func TestRenderMarkdown_Layout(t *testing.T) {
 			t.Fatalf("Markdown を作れなかった: %v", err)
 		}
 		if string(got) != string(want) {
-			t.Errorf("Markdown が正解のファイルと違う。Go 版:\n%q\nJava 版:\n%q", got, want)
+			t.Errorf("Markdown が正解のファイルと違う。got:\n%q\nwant:\n%q", got, want)
 		}
 	})
 
@@ -112,10 +112,10 @@ func TestRenderMarkdown_Layout(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Markdown を作れなかった: %v", err)
 		}
-		// want は、同じ値から作る正解の Markdown である。前の版のひな形が同じ値から作った Markdown を写した。
+		// want は、同じ値から作る正解の Markdown である。
 		const want = "\n# \n\n****\n\n**氏名：**\n\n---\n\n## 職歴\n\n| 期間 | 会社名 |\n|------|--------|\n\n\n---\n\n## 職務内容\n\n\n### C1\n\n\n\n#### P1\n\n\n**プロジェクト概要：**\n\n\n\n**チーム構成：**\n\n\n\n**役割：**\n\n\n\n\n**主な成果：**\n\na1\na2\n\n\n\n\n**作業工程：**\n\n| 要件定義 | 基本設計 | 詳細設計 | 実装・単体テスト | 結合テスト | 総合テスト | 運用・保守 |\n|:--------:|:--------:|:--------:|:----------------:|:----------:|:----------:|:----------:|\n|  |  |  |  |  |  |  |\n\n\n\n#### P2\n\n\n**プロジェクト概要：**\n\n\n\n**チーム構成：**\n\n\n\n**役割：**\n\n\n\n\n**主な成果：**\n\na1\na2\n\n\n\n\n**作業工程：**\n\n| 要件定義 | 基本設計 | 詳細設計 | 実装・単体テスト | 結合テスト | 総合テスト | 運用・保守 |\n|:--------:|:--------:|:--------:|:----------------:|:----------:|:----------:|:----------:|\n|  |  |  |  |  |  |  |\n\n\n\n\n### C2\n\n\n\n#### P3\n\n\n**プロジェクト概要：**\n\n\n\n**チーム構成：**\n\n\n\n**役割：**\n\n\n\n\n**主な成果：**\n\na1\na2\n\n\n\n\n**作業工程：**\n\n| 要件定義 | 基本設計 | 詳細設計 | 実装・単体テスト | 結合テスト | 総合テスト | 運用・保守 |\n|:--------:|:--------:|:--------:|:----------------:|:----------:|:----------:|:----------:|\n|  |  |  |  |  |  |  |\n\n\n\n\n\n\n---\n\n\n\n\n## 個人開発・成果物\n\n\n**A**\no\nURL: u\n技術スタック：Go\n\n\n\n**B**\np\nURL: v\n\n\n\n**C**\nq\nURL: w\n\n\n\n\n\n---\n\n\n\n\n\n## 自己PR\n\n\n**T1**\nx\n\n\n**T2**\ny\n\n\n\n\n"
 		if string(b) != want {
-			t.Errorf("Markdown が Java 版と違う。Go 版:\n%q\nJava 版:\n%q", b, want)
+			t.Errorf("Markdown が正解と違う。got:\n%q\nwant:\n%q", b, want)
 		}
 	})
 }
@@ -196,7 +196,7 @@ func TestRenderPDFHTML_SettingsAndCSS(t *testing.T) {
 		}
 	})
 
-	t.Run("Java 版と同じ見た目にするための CSS", func(t *testing.T) {
+	t.Run("決まった見た目にするための CSS", func(t *testing.T) {
 		fontFace := func(family string, weight int, style, ps, ascent, descent string) string {
 			return fmt.Sprintf(`@font-face { font-family: "%s"; font-weight: %d; src: local("%s %s"), local("%s"); `+
 				`ascent-override: %s; descent-override: %s; }`, family, weight, family, style, ps, ascent, descent)

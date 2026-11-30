@@ -111,7 +111,7 @@ func newLoginService(t *testing.T) (*Service, redis.UniversalClient, *fakeSES) {
 		Pool:          testPool,
 		Redis:         client,
 		SES:           mailer,
-		App:           javaDevApp(t),
+		App:           devApp(t),
 		JWT:           config.JWT{Secret: testSigningKey, AccessTokenValidity: 10 * time.Minute, RefreshTokenValidity: refreshValidity},
 		MailTemplates: templates,
 		Random:        codeFirstRandom(),
@@ -277,11 +277,11 @@ func TestLogin_NoAccountAndWrongPasswordSameError(t *testing.T) {
 	}
 }
 
-// TestLogin_RejectsAccountJavaCannotRead は、保存された利用者の行を読むときの確かめに反する利用者を、
+// TestLogin_RejectsInvalidAccount は、保存された利用者の行を読むときの確かめに反する利用者を、
 // パスワードを照らす前に 400 で断り、ログインの状態の値と確認のコードを発行しないことを確かめる。
 // 2段階認証が無効な管理者と、2段階認証が有効でパスワードの無い利用者は、ログインで断る。2段階認証の確認の
 // あいだに、2段階認証が無効になった管理者と、メールアドレスが無くなった利用者は、確認で断る。
-func TestLogin_RejectsAccountJavaCannotRead(t *testing.T) {
+func TestLogin_RejectsInvalidAccount(t *testing.T) {
 	s, _, mailer := newLoginService(t)
 	adminEmail := uniqueEmail()
 	insertAccount(t, testAccount{email: adminEmail, hash: hashOf(t, javaSamplePhrase), verified: true, roles: []string{"USER", "ADMIN"}, version: 0})

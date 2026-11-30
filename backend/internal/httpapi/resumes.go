@@ -361,7 +361,7 @@ const exportNotAcceptableMessage = "対応していない形式が指定され�
 
 // exportFormatFromAccept は、Accept の行を , で分けて mime.ParseMediaType で型の並びとして読み、型が application/pdf の
 // 値があれば PDF を、無くて型が text/markdown の値があれば Markdown を返す。どちらも無いときと、読めない値があるときは
-// ok が false になる(変えた動きの一覧の CB-059)。
+// ok が false になる。パラメーターと q の値は形式の選びに使わない。
 func exportFormatFromAccept(lines []string) (resume.ExportFormat, bool) {
 	var pdf, markdown bool
 	for _, line := range lines {

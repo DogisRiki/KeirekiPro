@@ -17,10 +17,9 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/config"
 )
 
-// testdata/mail の正解のファイルは、開発環境の Java 版に4種類のメールを送らせ、LocalStack の SES が受けたメールを
-// 書き写したものである。Java 版は、利用者の登録、確認のリンクを開く操作、2段階認証を有効にした利用者のログイン、
-// パスワードの再設定の求めの順に呼んだ。<種類>.json が SES の受けた送り主と宛先と件名と本文で、
-// <種類>.values.json が Java 版がそのメールに差し込んだ値で、app.json が Java 版の開発環境の設定の値である。
+// testdata/mail の正解のファイルは、4種類のメールの正解である。開発環境で LocalStack の SES が受けたメールを書き写して作った。
+// <種類>.json が送り主と宛先と件名と本文の正解で、<種類>.values.json がそのメールに差し込む値で、
+// app.json が開発環境の設定の値である。
 // 利用者の名前には、HTML の特別な文字と、ひな形の書き方に似た文字を入れてある。正解の本文には、名前がそのまま入っている。
 
 // fakeSES は、SendEmail に渡された値を覚え、決めた誤りを返す偽の SES のクライアントである。
@@ -49,8 +48,8 @@ func readMailJSON(t *testing.T, name string, v any) {
 	}
 }
 
-// javaDevApp は、正解のファイルを作ったときの Java 版の開発環境の設定の値を、Go の設定の形で返す。
-func javaDevApp(t *testing.T) config.App {
+// devApp は、正解のファイルを作ったときの開発環境の設定の値を、設定の形で返す。
+func devApp(t *testing.T) config.App {
 	t.Helper()
 	var a struct {
 		ApplicationName string `json:"applicationName"`
@@ -69,12 +68,12 @@ func javaDevApp(t *testing.T) config.App {
 	}
 }
 
-func TestMail_FourKindsMatchJava(t *testing.T) {
+func TestMail_FourKinds(t *testing.T) {
 	templates, err := backend.MailTemplates()
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := javaDevApp(t)
+	app := devApp(t)
 	cases := []struct {
 		kind  string
 		build func(v map[string]string) mail
@@ -196,7 +195,7 @@ func TestMail_WrapsSESError(t *testing.T) {
 	}
 	sesErr := errors.New("ses down")
 	client := &fakeSES{err: sesErr}
-	s := New(Deps{SES: client, App: javaDevApp(t), MailTemplates: templates})
+	s := New(Deps{SES: client, App: devApp(t), MailTemplates: templates})
 	err = s.sendMail(context.Background(), "a@example.com", twoFactorCodeMail(s.deps.App, "123456"))
 	if !errors.Is(err, sesErr) {
 		t.Fatalf("sendMail = %v, want ses の誤りを包む", err)
@@ -206,17 +205,18 @@ func TestMail_WrapsSESError(t *testing.T) {
 	}
 }
 
-// testdata/mail/user-deleted.txt と user-deleted.json と user-deleted.values.json は、開発環境の Java 版で、確認の済んだメールアドレス
-// cap-mail@example.com と名前「退会太郎」を持つ利用者を退会させ、LocalStack の SES が受けたメールを書き写したものである。
+// testdata/mail/user-deleted.txt と user-deleted.json と user-deleted.values.json は、退会の完了のメールの正解である。
+// 開発環境で、確認の済んだメールアドレス cap-mail@example.com と名前「退会太郎」を持つ利用者を退会させ、
+// LocalStack の SES が受けたメールを書き写して作った。
 // user-deleted.txt は、1行目が件名で、空の行を1つはさんで、3行目から最後までが本文である。
-// user-deleted.values.json は、Java 版がそのメールに差し込んだ宛先と名前である。
+// user-deleted.values.json は、そのメールに差し込む宛先と名前である。
 
-// userDeletedJava は、Java 版が送った退会の完了のメールの件名と本文と宛先と送り主と、差し込んだ名前である。
-type userDeletedJava struct {
+// userDeletedWant は、退会の完了のメールの正解の件名と本文と宛先と送り主と、差し込む名前である。
+type userDeletedWant struct {
 	subject, body, to, from, username string
 }
 
-func readUserDeletedJava(t *testing.T) userDeletedJava {
+func readUserDeletedWant(t *testing.T) userDeletedWant {
 	t.Helper()
 	b, err := fs.ReadFile(os.DirFS("testdata/mail"), "user-deleted.txt")
 	if err != nil {
@@ -250,17 +250,17 @@ func readUserDeletedJava(t *testing.T) userDeletedJava {
 	if m.Subject != subject || m.Body.TextPart != body || m.Body.HTMLPart != nil {
 		t.Fatal("user-deleted.txt と user-deleted.json の件名か本文が食い違う")
 	}
-	return userDeletedJava{subject: subject, body: body, to: values["to"], from: m.Source, username: values["username"]}
+	return userDeletedWant{subject: subject, body: body, to: values["to"], from: m.Source, username: values["username"]}
 }
 
-func TestMail_UserDeletedMatchesJava(t *testing.T) {
+func TestMail_UserDeleted(t *testing.T) {
 	templates, err := backend.MailTemplates()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := readUserDeletedJava(t)
+	want := readUserDeletedWant(t)
 	client := &fakeSES{}
-	s := New(Deps{SES: client, App: javaDevApp(t), MailTemplates: templates})
+	s := New(Deps{SES: client, App: devApp(t), MailTemplates: templates})
 	if err := s.SendUserDeletedMail(context.Background(), want.to, pgtype.Text{String: want.username, Valid: true}); err != nil {
 		t.Fatalf("SendUserDeletedMail: %v", err)
 	}
@@ -299,7 +299,7 @@ func TestMail_UserDeletedNoUsername(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := &fakeSES{}
-	s := New(Deps{SES: client, App: javaDevApp(t), MailTemplates: templates})
+	s := New(Deps{SES: client, App: devApp(t), MailTemplates: templates})
 	err = s.SendUserDeletedMail(context.Background(), "a@example.com", pgtype.Text{})
 	if err == nil {
 		t.Fatal("SendUserDeletedMail(名前が無い) = nil, want 誤り")

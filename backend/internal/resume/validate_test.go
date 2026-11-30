@@ -100,7 +100,7 @@ func yearMonthFieldCases[T any](field, required, invalid string, set func(jsonYe
 }
 
 // checkValidate は、検査の答え got が、項目ごとの文言 want と合うかを確かめる。
-// 1つの欄の文言の並びは Java 版と同じとは限らない(CB-050)ので、並びを除いて比べる。
+// 1つの欄の文言の並びは決めていないので、並びを除いて比べる。
 func checkValidate(t *testing.T, name string, got *auth.Error, want map[string][]string) {
 	t.Helper()
 	if want == nil {

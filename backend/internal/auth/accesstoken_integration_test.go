@@ -81,7 +81,7 @@ func decodeSegment(t *testing.T, segment string) []byte {
 }
 
 // TestAccessToken_HeaderAndClaims は、発行した値のヘッダと項目の形を確かめる。
-// 形は、Java 版が発行した値と同じである。そのため、Go 版は、Java 版が発行した値も読める。
+// 形は、Java 版が発行した値と同じである。そのため、Java 版が発行した値も読める。
 func TestAccessToken_HeaderAndClaims(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 700_000_000, time.UTC)
 	cases := []struct {

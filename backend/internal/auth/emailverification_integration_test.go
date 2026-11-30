@@ -35,7 +35,7 @@ func newEmailVerificationService(t *testing.T, now time.Time, random func([]byte
 		Pool:          testPool,
 		Redis:         client,
 		SES:           mailer,
-		App:           javaDevApp(t),
+		App:           devApp(t),
 		MailTemplates: templates,
 		JWT:           config.JWT{Secret: javaDevSigningKey},
 		Now:           func() time.Time { return now },
@@ -73,7 +73,7 @@ func mustSend(t *testing.T, s *Service, email string, subject uuid.UUID, purpose
 	}
 }
 
-// TestEmailVerificationToken_SendMail は、正解のメールを Java 版が送ったときと同じ鍵と時刻と乱数と宛先で確認のメールを
+// TestEmailVerificationToken_SendMail は、正解のメールと同じ鍵と時刻と乱数と宛先で確認のメールを
 // 送ると、リンクの値のほかは正解のメールと同じメールを送り、リンクの値は正解のリンクの値と同じ項目として読め、
 // 今のリンクの記録と送り直せる間隔の記録を、文字列のまま置くことを確かめる。
 func TestEmailVerificationToken_SendMail(t *testing.T) {
@@ -99,19 +99,19 @@ func TestEmailVerificationToken_SendMail(t *testing.T) {
 	if got := deref(in.Message.Subject.Data); got != want.Subject {
 		t.Errorf("件名 = %q, want %q", got, want.Subject)
 	}
-	// リンクの値は項目の並びが正解のリンクの値と違う(CB-125)ので、同じ項目として読めることを確かめてから、
-	// 正解のメールの本文のリンクの値を Go 版の値に替えて比べる。
+	// リンクの値は項目の並びが正解のリンクの値と違うので、同じ項目として読めることを確かめてから、
+	// 正解のメールの本文のリンクの値を送ったリンクの値に替えて比べる。
 	token := mailedToken(t, mailer, 0)
-	javaToken := javaSampleToken(t)
+	sampleToken := javaSampleToken(t)
 	gotClaims, gotOK := s.readEmailVerificationToken(token)
-	javaClaims, javaOK := s.readEmailVerificationToken(javaToken)
-	if !gotOK || !javaOK || !sameEmailVerificationClaims(gotClaims, javaClaims) {
-		t.Errorf("リンクの値の項目 = %+v, %v, want %+v, %v", gotClaims, gotOK, javaClaims, javaOK)
+	sampleClaims, sampleOK := s.readEmailVerificationToken(sampleToken)
+	if !gotOK || !sampleOK || !sameEmailVerificationClaims(gotClaims, sampleClaims) {
+		t.Errorf("リンクの値の項目 = %+v, %v, want %+v, %v", gotClaims, gotOK, sampleClaims, sampleOK)
 	}
-	if !strings.Contains(want.Body, javaToken) {
-		t.Fatalf("Java 版のメールの本文 %q に、Java 版のリンクの値が無い", want.Body)
+	if !strings.Contains(want.Body, sampleToken) {
+		t.Fatalf("正解のメールの本文 %q に、正解のリンクの値が無い", want.Body)
 	}
-	if got, wantBody := mailedBody(t, mailer, 0), strings.Replace(want.Body, javaToken, token, 1); got != wantBody {
+	if got, wantBody := mailedBody(t, mailer, 0), strings.Replace(want.Body, sampleToken, token, 1); got != wantBody {
 		t.Errorf("本文 = %q\nwant %q", got, wantBody)
 	}
 	if got := rawValue(t, client, currentKey); got != javaSampleJTI {
