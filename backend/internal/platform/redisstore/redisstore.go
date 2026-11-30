@@ -37,15 +37,11 @@ func New(opts Options) redis.UniversalClient {
 }
 
 // consumeIfEqualSource は、ConsumeIfEqual の Lua のスクリプトである。
-const consumeIfEqualSource = `local v = redis.call('GET', KEYS[1])
-for _, a in ipairs(ARGV) do
-  if v == a then
-    return redis.call('DEL', KEYS[1])
-  end
+const consumeIfEqualSource = `if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
 end
 return 0`
 
-// ConsumeIfEqual は、キーに置いてある値が、渡した値のどれかと同じときだけ、キーを消すスクリプトである。
-// KEYS[1] にキー、ARGV に比べる値を1つ以上渡す。消せたら 1、消さなかったら 0 を返す。
-// 同じ値を、Redis に置かれうる形ごとに渡せるように、比べる値を1つ以上受け取る。
+// ConsumeIfEqual は、キーに置いてある値が、渡した値と同じときだけ、キーを消すスクリプトである。
+// KEYS[1] にキー、ARGV[1] に比べる値を渡す。消せたら 1、消さなかったら 0 を返す。
 var ConsumeIfEqual = redis.NewScript(consumeIfEqualSource)

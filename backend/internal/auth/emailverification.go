@@ -18,11 +18,11 @@ import (
 )
 
 // このファイルは、確認のリンクの値の作り方と読み方、今のリンクの記録、送り直せる間隔の制限、確認のメールの送り方を扱う。
-// 値の形と Redis のキーと値の形は、前に送ったリンクと前に置いた記録を読めるように変えない。
+// 確認のリンクの値の形と Redis のキーは、前に送ったリンクを読めるように変えない。
 //
 // 確認のリンクの値は、HS256 の JWT で、項目は aud、jti、sub、purpose、email、lexp(リンクの期限の秒)である。
 // exp を持たないので、値を読むときは期限を確かめない。期限は、値を読んだ側が lexp で確かめる。
-// 今のリンクの記録は、キー email-verification:current:<sub> に jti を JSON の文字列で、リンクの有効な時間で置く。
+// 今のリンクの記録は、キー email-verification:current:<sub> に jti を、リンクの有効な時間で置く。
 // 新しいリンクを送ると記録が上書きされるので、前のリンクは使えなくなる。
 // 送り直せる間隔の制限は、キー email-verification:rate:<メールアドレス> に "1" を60秒置く。
 
@@ -140,7 +140,7 @@ func (s *Service) readEmailVerificationToken(token string) (emailVerificationCla
 
 // putCurrentEmailVerification は、subjectID の今のリンクの jti を、ttl のあいだ置く。
 func (s *Service) putCurrentEmailVerification(ctx context.Context, subjectID uuid.UUID, jti string, ttl time.Duration) error {
-	return s.setJSON(ctx, emailVerificationCurrentKeyPrefix+subjectID.String(), jti, ttl)
+	return s.setText(ctx, emailVerificationCurrentKeyPrefix+subjectID.String(), jti, ttl)
 }
 
 // findCurrentEmailVerification は、subjectID の今のリンクの jti を返す。無いときは偽を返す。
@@ -161,7 +161,7 @@ func (s *Service) clearCurrentEmailVerification(ctx context.Context, subjectID u
 // tryAcquireEmailVerificationSend は、email へ確認のメールを送ってよいかを、送り直せる間隔の記録を置けるかで決める。
 // 置けたら真を返す。
 func (s *Service) tryAcquireEmailVerificationSend(ctx context.Context, email string) (bool, error) {
-	return s.setJSONNX(ctx, emailVerificationRateKeyPrefix+email, "1", emailVerificationSendInterval)
+	return s.setTextNX(ctx, emailVerificationRateKeyPrefix+email, "1", emailVerificationSendInterval)
 }
 
 // releaseEmailVerificationSend は、email の送り直せる間隔の記録を消す。

@@ -202,8 +202,8 @@ func TestVerifyTwoFactor_Success(t *testing.T) {
 	}
 	challengeKey := twoFactorChallengeKeyPrefix + res.TwoFactorChallenge
 	codeKey := twoFactorCodeKeyPrefix + id.String()
-	if got := rawValue(t, client, codeKey); got != jsonQuoted(t, twoFactorTestCode) {
-		t.Fatalf("確認のコード = %s, want %s", got, jsonQuoted(t, twoFactorTestCode))
+	if got := rawValue(t, client, codeKey); got != twoFactorTestCode {
+		t.Fatalf("確認のコード = %s, want %s", got, twoFactorTestCode)
 	}
 
 	tokens, err := s.VerifyTwoFactor(t.Context(), res.TwoFactorChallenge, twoFactorTestCode)
