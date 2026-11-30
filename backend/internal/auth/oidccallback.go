@@ -257,8 +257,8 @@ func parseGoogleUserInfo(body []byte) (oidcUserInfo, error) {
 }
 
 // githubUserInfo は、GitHub の利用者の情報から、id を10進の文字にしたものを利用者の ID に、login を名前にし、
-// メールアドレスの一覧から主で確認済みのメールアドレスを読む。本文が null のときと、encoding/json で読めないときは、
-// 誤りにする。
+// メールアドレスの一覧から主で確認済みのメールアドレスを読む。本文が null のときと、encoding/json で読めないときと、
+// メールアドレスの一覧を読めないときは、誤りにする。
 func (s *Service) githubUserInfo(ctx context.Context, body []byte, accessToken string) (oidcUserInfo, error) {
 	var u *oidcGitHubUser
 	if err := json.Unmarshal(body, &u); err != nil {
@@ -272,30 +272,38 @@ func (s *Service) githubUserInfo(ctx context.Context, body []byte, accessToken s
 		text := strconv.FormatInt(*u.ID, 10)
 		id = &text
 	}
-	return oidcUserInfo{providerUserID: id, email: s.githubPrimaryEmail(ctx, accessToken), username: u.Login}, nil
+	email, err := s.githubPrimaryEmail(ctx, accessToken)
+	if err != nil {
+		return oidcUserInfo{}, err
+	}
+	return oidcUserInfo{providerUserID: id, email: email, username: u.Login}, nil
 }
 
 // githubPrimaryEmail は、メールアドレスの一覧を先頭から見て、primary と verified の両方が真の最初の要素の
-// メールアドレスを返す。一覧を encoding/json で読めないときと、当たる要素が無いときは、nil を返す。
-func (s *Service) githubPrimaryEmail(ctx context.Context, accessToken string) *string {
+// メールアドレスを返す。当たる要素が無いときは、nil を返す。一覧を送れないとき、本文を読めないとき、本文が null のとき、
+// 本文を encoding/json で一覧として読めないときは、誤りにする。
+func (s *Service) githubPrimaryEmail(ctx context.Context, accessToken string) (*string, error) {
 	req, err := s.oidcGet(ctx, githubUserEmailsURL, "github", accessToken)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	body, err := s.oidcDo(req, false)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("auth: GitHub のメールアドレスの一覧を読めない: %w", err)
 	}
 	var emails []oidcGitHubEmail
-	if json.Unmarshal(body, &emails) != nil {
-		return nil
+	if err := json.Unmarshal(body, &emails); err != nil {
+		return nil, fmt.Errorf("auth: GitHub のメールアドレスの一覧を読めない: %w", err)
+	}
+	if emails == nil {
+		return nil, errors.New("auth: GitHub のメールアドレスの一覧が null")
 	}
 	for _, e := range emails {
 		if e.Primary && e.Verified {
-			return e.Email
+			return e.Email, nil
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // oidcGet は、アクセストークンを付けた GET の要求を作る。GitHub なら、GitHub の API の種類と版を指す2つのヘッダを

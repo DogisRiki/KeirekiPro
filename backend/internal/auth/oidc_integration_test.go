@@ -238,11 +238,13 @@ type fakeOIDC struct {
 	requests map[string][]fakeRequest
 	// urls は、Service の HTTP のクライアントが送った要求の、書き換える前の URL である。
 	urls []string
+	// broken は、要求を送れない道である。RoundTrip は、この道への要求を送らずに誤りを返す。
+	broken map[string]bool
 }
 
 func newFakeOIDC(t *testing.T) *fakeOIDC {
 	t.Helper()
-	f := &fakeOIDC{replies: map[string]fakeReply{}, requests: map[string][]fakeRequest{}}
+	f := &fakeOIDC{replies: map[string]fakeReply{}, requests: map[string][]fakeRequest{}, broken: map[string]bool{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -275,6 +277,13 @@ func (f *fakeOIDC) reply(path string, r fakeReply) {
 	f.replies[path] = r
 }
 
+// breakPath は、道 path への要求を送れないようにする。
+func (f *fakeOIDC) breakPath(path string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.broken[path] = true
+}
+
 // received は、道 path が受けた要求を返す。
 func (f *fakeOIDC) received(path string) []fakeRequest {
 	f.mu.Lock()
@@ -293,7 +302,11 @@ func (f *fakeOIDC) sentURLs() []string {
 func (f *fakeOIDC) RoundTrip(r *http.Request) (*http.Response, error) {
 	f.mu.Lock()
 	f.urls = append(f.urls, r.URL.String())
+	broken := f.broken[r.URL.Path]
 	f.mu.Unlock()
+	if broken {
+		return nil, errors.New("fakeOIDC: 要求を送れない")
+	}
 	if r.URL.Host == "api.github.com" {
 		target, err := url.Parse(f.srv.URL)
 		if err != nil {
@@ -965,8 +978,8 @@ func TestHandleOIDCCallback_ErrorMessageEscape(t *testing.T) {
 }
 
 // TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly は、GitHub のメールアドレスの
-// 一覧のうち、先頭から見て最初の、主で確認済みのメールアドレスだけを使い、一覧を読めないときはメールアドレスの無い
-// 利用者としてログインを続けることを確かめる(要件3.7)。
+// 一覧のうち、先頭から見て最初の、主で確認済みのメールアドレスだけを使い、当たるメールアドレスが無いときはメールアドレスの
+// 無い利用者としてログインを続けることを確かめる(要件3.7)。
 func TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly(t *testing.T) {
 	now := dbWallClock(completionNow)
 	cases := []struct {
@@ -981,9 +994,6 @@ func TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly(t *testing.T) {
 		{"確認の済んでいない主は使わない", func(e string) fakeReply {
 			return jsonReply(`[{"email":"` + e + `","primary":true,"verified":false}]`)
 		}, false},
-		{"真偽でない primary は使わない", func(e string) fakeReply {
-			return jsonReply(`[{"email":"` + e + `","primary":"true","verified":true}]`)
-		}, false},
 		{"最初に当たったものを使う", func(e string) fakeReply {
 			return jsonReply(`[{"email":"` + e + `","primary":true,"verified":true},{"email":"x-` + e + `","primary":true,"verified":true}]`)
 		}, true},
@@ -993,22 +1003,11 @@ func TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly(t *testing.T) {
 		{"当たったあとの null の要素", func(e string) fakeReply {
 			return jsonReply(`[{"email":"` + e + `","primary":true,"verified":true},null]`)
 		}, true},
-		{"オブジェクトでない要素", func(e string) fakeReply {
-			return jsonReply(`[{"email":"` + e + `","primary":true,"verified":true},"x"]`)
-		}, false},
 		{"当たった要素の email が null", func(e string) fakeReply {
 			return jsonReply(`[{"email":null,"primary":true,"verified":true},{"email":"` + e + `","primary":true,"verified":true}]`)
 		}, false},
-		{"当たった要素の email が数", func(string) fakeReply {
-			return jsonReply(`[{"email":1,"primary":true,"verified":true}]`)
-		}, false},
 		{"一覧が 403 でも読む", func(e string) fakeReply { return fakeReply{403, "application/json", githubEmails(e)} }, true},
-		{"一覧が空", func(string) fakeReply { return jsonReply("") }, false},
-		{"一覧が null", func(string) fakeReply { return jsonReply("null") }, false},
-		{"一覧がオブジェクト", func(e string) fakeReply {
-			return jsonReply(`{"email":"` + e + `","primary":true,"verified":true}`)
-		}, false},
-		{"一覧のあとに余計な値があれば使わない", func(e string) fakeReply { return jsonReply(githubEmails(e) + " []") }, false},
+		{"一覧が空の並び", func(string) fakeReply { return jsonReply("[]") }, false},
 		{"一覧は JSON の種類でなくても読む", func(e string) fakeReply { return fakeReply{200, "text/plain", githubEmails(e)} }, true},
 	}
 	for _, c := range cases {
@@ -1069,6 +1068,113 @@ func TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly(t *testing.T) {
 				t.Errorf("id %s の連携の行 = %+v, want %+v", c.raw, rows.Providers, wantProviders)
 			}
 		}
+	})
+}
+
+// TestHandleOIDCCallback_GitHubEmailsUnreadable は、GitHub のメールアドレスの一覧を読めないときに、アカウントを作らず、
+// 連携も足さずに、ログインを「ユーザー情報の取得に失敗しました。…」の失敗にすることを確かめる(#800)。
+func TestHandleOIDCCallback_GitHubEmailsUnreadable(t *testing.T) {
+	// wantNoGitHubLink は、GitHub の利用者の ID ghID の連携の行が無いことを確かめる。
+	wantNoGitHubLink := func(t *testing.T, ghID string) {
+		t.Helper()
+		var n int
+		if err := testPool.QueryRow(t.Context(),
+			`SELECT count(*) FROM user_auth_providers WHERE provider_name = 'github' AND provider_user_id = $1`, ghID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Errorf("GitHub の利用者の ID %s の連携の行 = %d 行, want 0 行", ghID, n)
+		}
+	}
+	cases := []struct {
+		name  string
+		setup func(f *fakeOIDC, email string)
+	}{
+		{"一覧を送れない", func(f *fakeOIDC, _ string) { f.breakPath("/user/emails") }},
+		{"一覧の道が無い", func(*fakeOIDC, string) {}},
+		{"一覧が空", func(f *fakeOIDC, _ string) { f.reply("/user/emails", jsonReply("")) }},
+		{"一覧が null", func(f *fakeOIDC, _ string) { f.reply("/user/emails", jsonReply("null")) }},
+		{"一覧がオブジェクト", func(f *fakeOIDC, e string) {
+			f.reply("/user/emails", jsonReply(`{"email":"`+e+`","primary":true,"verified":true}`))
+		}},
+		{"GitHub が権限の不足で断った", func(f *fakeOIDC, _ string) {
+			f.reply("/user/emails", fakeReply{403, "application/json", `{"message":"Resource not accessible by integration"}`})
+		}},
+		{"一覧のあとに余計な値がある", func(f *fakeOIDC, e string) { f.reply("/user/emails", jsonReply(githubEmails(e)+" []")) }},
+		{"オブジェクトでない要素", func(f *fakeOIDC, e string) {
+			f.reply("/user/emails", jsonReply(`[{"email":"`+e+`","primary":true,"verified":true},"x"]`))
+		}},
+		{"真偽でない primary", func(f *fakeOIDC, e string) {
+			f.reply("/user/emails", jsonReply(`[{"email":"`+e+`","primary":"true","verified":true}]`))
+		}},
+		{"email が数", func(f *fakeOIDC, _ string) {
+			f.reply("/user/emails", jsonReply(`[{"email":1,"primary":true,"verified":true}]`))
+		}},
+		{"一覧が上限より大きい", func(f *fakeOIDC, e string) {
+			f.reply("/user/emails", jsonReply(strings.Repeat(" ", oidcResponseLimit)+githubEmails(e)))
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			random, _, uid := oidcLoginRandom()
+			s, client, mailer, f := newOIDCCallbackService(t, random)
+			email, ghID := uniqueEmail(), uniqueNumber()
+			f.reply("/github/token", jsonReply(oidcGrantReply))
+			f.reply("/github/user", jsonReply(githubUser(ghID)))
+			c.setup(f, email)
+			state := putOIDCSession(t, s, "github")
+			wantFailure(t, callback(t, s, state), userInfoFailedURL(t))
+			wantKeysRemoved(t, client, state)
+			if rows := readStoredRows(t, uid); rows.Found {
+				t.Errorf("新しい利用者の行 = %+v, want 無し", rows)
+			}
+			wantNoGitHubLink(t, ghID)
+			if len(mailer.got) != 0 {
+				t.Errorf("メールの送り出し = %d 回, want 0 回", len(mailer.got))
+			}
+		})
+	}
+	t.Run("同じメールアドレスのアカウントに連携を足さない", func(t *testing.T) {
+		random, _, uid := oidcLoginRandom()
+		s, client, _, f := newOIDCCallbackService(t, random)
+		id, email, ghID := uuid.New(), uniqueEmail(), uniqueNumber()
+		u := userRow{
+			Email: someText(email), Password: someText(javaBcryptSample), Username: someText("既存の人"),
+			CreatedAt: oldStamp, UpdatedAt: oldStamp, EmailVerifiedAt: oldStamp,
+		}
+		insertStoredUser(t, id, u, []string{"USER"}, nil, 0)
+		f.reply("/github/token", jsonReply(oidcGrantReply))
+		f.reply("/github/user", jsonReply(githubUser(ghID)))
+		f.breakPath("/user/emails")
+		state := putOIDCSession(t, s, "github")
+		wantFailure(t, callback(t, s, state), userInfoFailedURL(t))
+		wantKeysRemoved(t, client, state)
+		wantRows(t, id, storedRows{
+			Found: true, User: u, Roles: []string{"USER"}, Providers: []providerRow{},
+			HasVersion: true, VersionAt: oldStamp.Time,
+		})
+		if rows := readStoredRows(t, uid); rows.Found {
+			t.Errorf("新しい利用者の行 = %+v, want 無し", rows)
+		}
+		wantNoGitHubLink(t, ghID)
+	})
+	t.Run("つないだアカウントでもログインしない", func(t *testing.T) {
+		random, _, _ := oidcLoginRandom()
+		s, client, _, f := newOIDCCallbackService(t, random)
+		id, ghID := uuid.New(), uniqueNumber()
+		u := userRow{Username: someText("既存の人"), CreatedAt: oldStamp, UpdatedAt: oldStamp}
+		providers := []providerRow{{ID: uuid.New(), Name: "github", ProviderUserID: ghID, CreatedAt: oldStamp, UpdatedAt: oldStamp}}
+		insertStoredUser(t, id, u, []string{"USER"}, providers, 0)
+		f.reply("/github/token", jsonReply(oidcGrantReply))
+		f.reply("/github/user", jsonReply(githubUser(ghID)))
+		f.breakPath("/user/emails")
+		state := putOIDCSession(t, s, "github")
+		wantFailure(t, callback(t, s, state), userInfoFailedURL(t))
+		wantKeysRemoved(t, client, state)
+		wantRows(t, id, storedRows{
+			Found: true, User: u, Roles: []string{"USER"}, Providers: providers,
+			HasVersion: true, VersionAt: oldStamp.Time,
+		})
 	})
 }
 
