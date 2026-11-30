@@ -34,7 +34,7 @@ KP_UI_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$KP_UI_DIR/run-check.sh"
 
 # 本体のプロジェクトの、画面確認が使う共有のサービス
-KP_UI_SERVICES="db redis localstack dind"
+KP_UI_SERVICES="db redis localstack"
 
 _kp_ui_usage() {
     printf '[parallel] 使い方: ui.sh start [--wait] [--session <ID>] / ui.sh stop [--session <ID>]\n'

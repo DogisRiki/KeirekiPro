@@ -75,7 +75,6 @@ services:
       dockerfile: docker/frontend/Dockerfile
     ports:
       - 5173:5173
-      - 6006:6006
     environment:
       # vitest の並列数。指定しないと「CPUの数−1」で動き、Docker のメモリを使い切って
       # テストが時間切れや強制終了になる(#404)。開発サーバと同時に動いても余裕が残る数にする
@@ -171,8 +170,6 @@ volumes:
     name: named-db-data
   node_modules:
     name: named-node_modules
-  vendor:
-    name: named-vendor
   localstack-data:
     name: named-localstack
   backend-cache:
