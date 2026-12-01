@@ -12,7 +12,7 @@
   - _要件: 1.1_
 
 - [ ] 2. Claude の変更の PR の本文に、直した Dependabot の PR の head のコミットを書く処理と、共通のスクリプトの定数と、赤の検査を1回だけ動かし直すスクリプトを作る
-- [ ] 2.1 種類 dependabot の Claude の変更の PR の本文に、直した Dependabot の PR の head のコミットを書く (並行可)
+- [x] 2.1 種類 dependabot の Claude の変更の PR の本文に、直した Dependabot の PR の head のコミットを書く (並行可)
 
   Claude は、置き場所の3つのファイルを、設計の「claude-auto-fix-prepare.sh、claude-auto-fix-target.yaml、claude-auto-fix-ship.sh」の部品の節のとおりに直す。`claude-auto-fix-prepare.sh` は、出力に `merge_head` を足す。`claude-auto-fix-target.yaml` は、`merge_head` を、`claude-auto-fix-ship.sh` に `CAF_MERGE_HEAD` として渡す。`claude-auto-fix-ship.sh` は、本文に目印 `claude-auto-fix-dependabot-head` の行を書く。Claude は、`test-claude-auto-fix-prepare.sh` と `test-claude-auto-fix-ship.sh` に場合を足す。
   - 完了の確かめ方: 次の2つが起きる
