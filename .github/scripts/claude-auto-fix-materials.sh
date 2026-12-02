@@ -99,9 +99,16 @@ api() {
     printf '%s\n' "$raw"
 }
 
+# 結論を読むジョブの記録も渡す必須の検査の名前の配列。
+#   backend-test はテストを動かさず、backend-go の結果を読んで合否を出すので、backend-test の記録には
+#   「backend-go の結果が success ではありません」の1行しか無く、落ちたテストの名前と理由が無い。
+#   Claude が赤の原因を知れるよう、この配列の検査が赤のときは、lib の CAF_RERUN_NEEDS がその検査に挙げるジョブのうち、
+#   失敗で終わったジョブの記録も渡す。codeql-complete の analyze の記録を渡すかは決めていないので、入れない
+LOG_NEEDS_CHECKS='["backend-test"]'
+
 # red_check_logs <head の SHA>: CHECKS の検査ごとに、最新の実行の失敗した手順の出力の末尾を足す
 red_check_logs() {
-    local sha="$1" runs name id log
+    local sha="$1" runs name id log needed job
     [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "PR の head の SHA の形が違います"
     runs=$(api "PR の head の検査の結果" --paginate --slurp "repos/${REPO}/commits/${sha}/check-runs?per_page=100")
     jq -r '.[]' <<<"$CHECKS" | section red-checks
@@ -113,6 +120,19 @@ red_check_logs() {
         log="$TMP/log-${id}.txt"
         gh run view --repo "$REPO" --job "$id" --log-failed >"$log" || fail "赤の検査 ${name} の実行の記録を読めません"
         tail -n "$LOG_LINES" "$log" | section "log ${name}"
+        # その検査が結論を読むジョブごとに、最新の実行が失敗で終わっていれば「<ID> <ジョブの名前>」を1行に出す。
+        # 取り消しや飛ばしで終わったジョブには失敗した手順の記録が無いので、渡さない
+        needed=$(jq -r --arg n "$name" --argjson pick "$LOG_NEEDS_CHECKS" --argjson needs "$CAF_RERUN_NEEDS" '
+            [.[] | .check_runs[]? | select((.id | type) == "number")] as $all
+            | (if any($pick[]; . == $n) then ($needs[$n] // []) else [] end)[] as $j
+            | [$all[] | select(.name? == $j)] | max_by([(.started_at // ""), .id]) // empty
+            | select(.conclusion? == "failure") | "\(.id) \($j)"' <<<"$runs" 2>/dev/null) || fail "検査の結果の形が違います"
+        while read -r id job; do
+            [ -n "$id" ] || continue
+            log="$TMP/log-${id}.txt"
+            gh run view --repo "$REPO" --job "$id" --log-failed >"$log" || fail "赤の検査 ${name} が結論を読む ${job} の実行の記録を読めません"
+            tail -n "$LOG_LINES" "$log" | section "log ${job}"
+        done <<<"$needed"
     done < <(jq -r '.[]' <<<"$CHECKS")
 }
 
