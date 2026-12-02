@@ -87,7 +87,7 @@
   - _対象の部品: claude-auto-fix-dispatch.sh_
   - _依存: 2.4_
 
-- [ ] 3.2 マージされた Claude の変更の PR と同じ head のコミットについて、Claude を動かさないようにする
+- [x] 3.2 マージされた Claude の変更の PR と同じ head のコミットについて、Claude を動かさないようにする
 
   Claude は、置き場所の `claude-auto-fix-dispatch.sh` に、設計の同じ部品の節の関数 `dependabot_merged` を足し、関数 `consider` が、種類 `dependabot` で入力 `pr` を持たない対象を起動する前に、形によらずこの関数を呼ぶようにする。Claude は、`test-claude-auto-fix-dispatch.sh` に場合を足す。テストの閉じた Claude の変更の PR の本文には、タスク 2.1 の PR を作るスクリプトが書くのと同じ書式の目印の行を置く。関数 `dependabot_merged` は、`pulls/<番号>` で Dependabot の PR を読む。今の場合のうち、種類 `dependabot` で入力 `pr` を持たない対象の起動を期待する場合には、Dependabot の PR の答えが無い。そのため、それらの場合では、`dependabot_merged` が PR を読めず、関数 `consider` が対象を起動しないので、場合が落ちる。落ちる今の場合は、`manual` と `manual_stuck` と `retry_unavailable` と、`dependabot` と `fails` の5つである。`dependabot` と `fails` が落ちるのは、このタスクを終えた時点では、週次監査の形 `trigger` がまだ `collect_stuck` を呼ぶためである。Claude は、この5つの場合に、タスク 3.1 で足した `pulls/<番号>` の分岐が返す、Dependabot の PR の今の head のコミットの答えを足す。Claude は、偽の `gh` に、閉じた Claude の変更の PR の一覧(`pulls?state=closed&head=`)に答える分岐を、今の分岐 `*/pulls\?*` より前に足す。
   - 完了の確かめ方: `run-tests.sh` で流した `test-claude-auto-fix-dispatch.sh` の場合が、前からある場合も含めてすべて通る
