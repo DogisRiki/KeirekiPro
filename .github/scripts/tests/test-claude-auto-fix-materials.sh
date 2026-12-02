@@ -8,7 +8,7 @@
 # 材料のファイルは、区切りの行の名前の並びで確かめる。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=kinds)。
-# 名前は authors kinds dependabot_five log_tail container_trivy prompt codeql_stdout fail。
+# 名前は authors kinds dependabot_five log_tail needs_log container_trivy prompt codeql_stdout fail。
 # =====================================================================
 set -uo pipefail
 
@@ -174,12 +174,16 @@ jq -n '[{total_count: 4, check_runs: [
   {id: 301, name: "dependency-review", started_at: "2026-11-20T00:00:00Z", conclusion: "failure"}]},
   {total_count: 4, check_runs: [
   {id: 201, name: "backend-test", started_at: "2026-11-20T00:00:00Z", conclusion: "failure"},
-  {id: 401, name: "escape-hatch", started_at: "2026-11-20T00:00:00Z", conclusion: "failure"}]}]' >"$FX/checkruns.json"
+  {id: 401, name: "escape-hatch", started_at: "2026-11-20T00:00:00Z", conclusion: "failure"},
+  {id: 200, name: "backend-go", started_at: "2026-11-19T00:00:00Z", conclusion: "failure"},
+  {id: 202, name: "backend-go", started_at: "2026-11-20T00:00:00Z", conclusion: "failure"}]}]' >"$FX/checkruns.json"
 for i in $(seq 1 500); do echo "frontend-log-line-$i"; done >"$FX/log-101.txt"
 echo OLD-RUN-MARK >"$FX/log-100.txt"
 printf 'backend-log-line-1\nbackend-log-line-2\n' >"$FX/log-201.txt"
 echo DEPREV-LOG-MARK >"$FX/log-301.txt"
 echo ESCAPE-LOG-MARK >"$FX/log-401.txt"
+echo OLD-GO-RUN-MARK >"$FX/log-200.txt"
+printf -- '--- FAIL: TestGoMark (0.01s)\nFAIL go-pkg-mark\n' >"$FX/log-202.txt"
 
 # --- 呼び出しと材料の読み方
 N=0
@@ -309,13 +313,17 @@ if want kinds; then
 
     run_mat dependabot 42 trigger 42 '["frontend-test","backend-test"]' ""
     expect_ok "dependabot"
-    expect_eq "dependabot: 区切りの名前" "$(names)" "target|dependabot-pr|red-checks|log frontend-test|log backend-test"
+    expect_eq "dependabot: 区切りの名前" "$(names)" "target|dependabot-pr|red-checks|log frontend-test|log backend-test|log backend-go"
     has "dependabot: PR の題名" TITLE-42-MARK "$MAT"
     has "dependabot: PR の本文" DEPENDABOT-BODY-MARK "$MAT"
     expect_eq "dependabot: 赤の検査の名前" "$(body "$MAT" red-checks | paste -sd ' ' -)" "frontend-test backend-test"
     expect_eq "dependabot: 失敗した手順の出力" "$(body "$MAT" "log backend-test" | paste -sd ' ' -)" "backend-log-line-1 backend-log-line-2"
     has "dependabot: 検査の仕事の失敗した手順を読む" "run view --repo owner/repo --job 201 --log-failed" "$FAKE_LOG"
     lacks "dependabot: 同じ名前の古い実行の記録は入らない" OLD-RUN-MARK "$MAT"
+    expect_eq "dependabot: backend-test が結論を読む backend-go の失敗した手順の出力" "$(body "$MAT" "log backend-go" | paste -sd ' ' -)" \
+        "--- FAIL: TestGoMark (0.01s) FAIL go-pkg-mark"
+    has "dependabot: backend-go の仕事の失敗した手順を読む" "run view --repo owner/repo --job 202 --log-failed" "$FAKE_LOG"
+    lacks "dependabot: backend-go の古い実行の記録は入らない" OLD-GO-RUN-MARK "$MAT"
 
     run_mat npm lodash@4.17.21 red-check 77 '["frontend-test"]' "$NPM_DETAIL"
     expect_ok "red-check"
@@ -348,6 +356,56 @@ if want log_tail; then
     expect_eq "最初の行は101行目" "$(body "$MAT" "log frontend-test" | head -n 1)" frontend-log-line-101
     expect_eq "最後の行は500行目" "$(body "$MAT" "log frontend-test" | tail -n 1)" frontend-log-line-500
     expect_eq "400行に満たない記録はそのまま" "$(body "$MAT" "log backend-test" | wc -l | tr -d ' ')" 2
+fi
+
+# --- backend-test が赤のとき、backend-go が失敗で終わったときだけ backend-go の記録も渡す ---
+if want needs_log; then
+    echo "needs_log: backend-test が赤のとき、backend-go が失敗で終わったときだけ backend-go の記録も渡す"
+    cp "$FX/checkruns.json" "$WORK/checkruns.orig"
+    # runs_with_go <backend-go の結論>: 最新の backend-go の結論だけを替えた検査の結果を置く。空なら backend-go を除く
+    runs_with_go() {
+        jq --arg c "$1" '[.[] | .check_runs |= [.[] | select(.name != "backend-go" or .id == 202)
+            | if .name == "backend-go" then .conclusion = $c else . end
+            | select($c != "" or .name != "backend-go")]]' "$WORK/checkruns.orig" >"$FX/checkruns.json"
+    }
+
+    run_mat npm lodash@4.17.21 red-check 77 '["frontend-test"]' "$NPM_DETAIL"
+    expect_ok "frontend-test だけが赤"
+    expect_eq "frontend-test だけが赤: backend-go の記録は渡さない" "$(names)" "target|claude-pr|red-checks|log frontend-test"
+    lacks "frontend-test だけが赤: backend-go の記録を読まない" "--job 202" "$FAKE_LOG"
+
+    run_mat npm lodash@4.17.21 red-check 77 '["backend-test"]' "$NPM_DETAIL"
+    expect_ok "red-check で backend-test が赤"
+    expect_eq "red-check で backend-test が赤: 区切りの名前" "$(names)" "target|claude-pr|red-checks|log backend-test|log backend-go"
+    has "red-check で backend-test が赤: 落ちたテストの名前" "--- FAIL: TestGoMark" "$MAT"
+
+    for c in cancelled skipped success; do
+        runs_with_go "$c"
+        run_mat dependabot 42 trigger 42 '["backend-test"]' ""
+        expect_ok "backend-go が ${c}"
+        expect_eq "backend-go が ${c}: backend-go の記録は渡さない" "$(names)" "target|dependabot-pr|red-checks|log backend-test"
+        lacks "backend-go が ${c}: backend-go の記録を読まない" "--job 202" "$FAKE_LOG"
+    done
+
+    runs_with_go ""
+    run_mat dependabot 42 trigger 42 '["backend-test"]' ""
+    expect_ok "backend-go の実行が無い"
+    expect_eq "backend-go の実行が無い: backend-go の記録は渡さない" "$(names)" "target|dependabot-pr|red-checks|log backend-test"
+
+    runs_with_go failure
+    mv "$FX/log-202.txt" "$WORK/log-202.orig"
+    for i in $(seq 1 500); do echo "go-log-line-$i"; done >"$FX/log-202.txt"
+    run_mat dependabot 42 trigger 42 '["backend-test"]' ""
+    expect_ok "backend-go の記録が500行"
+    expect_eq "backend-go の500行の記録は400行になる" "$(body "$MAT" "log backend-go" | wc -l | tr -d ' ')" 400
+    expect_eq "backend-go の記録の最後の行は500行目" "$(body "$MAT" "log backend-go" | tail -n 1)" go-log-line-500
+
+    rm "$FX/log-202.txt"
+    run_mat dependabot 42 trigger 42 '["backend-test"]' ""
+    expect_fail "backend-go の記録を読めない"
+
+    mv "$WORK/log-202.orig" "$FX/log-202.txt"
+    cp "$WORK/checkruns.orig" "$FX/checkruns.json"
 fi
 
 # --- 種類が container のとき Trivy の結果のうちその脆弱性の ID の行だけが入る ---
