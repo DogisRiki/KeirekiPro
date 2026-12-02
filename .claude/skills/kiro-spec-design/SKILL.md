@@ -33,6 +33,8 @@ Otherwise, load all necessary context:
 - Read `rules/design-principles.md` from this skill's directory for design principles
 - `.kiro/settings/templates/specs/research.md` for discovery log structure
 
+**Decide whether this is a remake for a change in the previous stage** (only when `design.md` already exists): follow 「作り直しかどうかを決める」 in `.kiro/settings/rules/stage-remake.md`. When requirements changed since the existing design was written, edit only the places that change hits, following that file, instead of generating the whole design. Otherwise generate the whole design as below
+
 **Validate requirements approval**:
 - If auto-approve flag is true: Auto-approve requirements in spec.json,
   recording `approved_by: "auto:-y"` and `approved_at` (ISO 8601) in the same
@@ -111,7 +113,7 @@ After all findings return, synthesize in main context before proceeding.
    - **Integrate all discovery findings and synthesis outcomes**: Use researched information (APIs, patterns, technologies) and synthesis decisions (generalizations, build-vs-adopt, simplifications) throughout component definitions, architecture decisions, and integration points
    - **`## ファイルの構成`** (required): Populate `## ファイルの構成` with concrete file paths and responsibilities. Analyze the codebase to determine which files need to be created vs. modified. Each file must have one clear responsibility. This section directly drives task `_対象の部品:_` annotations and implementation Task Briefs — vague file structures produce vague implementations.
    - **`## テストの方針`**: Derive test items from the numbered items of the requirements, not generic patterns. Each test item should reference specific components and behaviors from this design. E2E paths must map to the critical user flows identified in requirements. Avoid vague entries like "test login works" -- instead specify what is being verified and why it matters.
-   - If existing design.md found in Step 1, use it as reference context (merge mode)
+   - If Step 1 decided a remake for a change in requirements, start the draft from the existing design.md and edit only the places the change hits (「当たる箇所だけを直す」 in `.kiro/settings/rules/stage-remake.md`). Otherwise, if existing design.md found in Step 1, use it as reference context (merge mode)
    - If spec.json has `additional_issues`, run the command below (replace `<feature>` with the feature name) to get only the total number of merged PRs returned (`total`) and the PRs whose body has a mismatched-spec line, with their numbers and those lines (`hits`). Do not use `--search`, so the result does not depend on how GitHub splits search terms. `--jq` is built into gh and does not depend on jq on the host
 
      ```bash
@@ -158,6 +160,9 @@ After all findings return, synthesize in main context before proceeding.
 2. **Write Final Design**:
    - Write `.kiro/specs/{feature}/design.md` only after the design review gate passes
    - Write research.md with discovery findings and synthesis outcomes (if not already written)
+   - For a remake, do item 1 of 「審査に差分を渡す」 in `.kiro/settings/rules/stage-remake.md` before writing `design.md`, and item 2 right after writing it (also when no place was edited)
+   - For a whole design, delete the leftover change file as described in 「作り直しかどうかを決める」 in that file
+   - Right after writing `design.md`, copy requirements.md as described in 「前の段階の写しを残す」 in that file
 
 3. **Update Metadata** in spec.json:
 
@@ -241,4 +246,4 @@ Provide brief summary in the language specified in spec.json:
 
 **If Modifications Needed**:
 - Provide feedback and re-run `/kiro-spec-design {feature}`
-- Existing design used as reference (merge mode)
+- Existing design used as reference (merge mode). When requirements changed since the existing design was written, only the places the change hits are edited (`.kiro/settings/rules/stage-remake.md`)
