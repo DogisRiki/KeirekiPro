@@ -69,7 +69,7 @@
   - _対象の部品: claude-auto-fix-dependabot-rerun.sh_
 
 - [ ] 3. 振り分けのスクリプトが、赤の検査を動かし直してから Claude を動かすようにする
-- [ ] 3.1 形 dependabot と、止まった PR を調べて動かし直す処理を足す
+- [x] 3.1 形 dependabot と、止まった PR を調べて動かし直す処理を足す
 
   Claude は、置き場所の `claude-auto-fix-dispatch.sh` に、設計の「claude-auto-fix-dispatch.sh」の部品の節の関数 `pass_dependabot` と、形 `dependabot` を足す。`pass_dependabot` は、止まった PR の一覧を作り、新しいスクリプトに渡し、PR ごとの結果を実行のまとめに書き、結果が `ready` の PR についてだけ関数 `consider` を呼ぶ。Claude は、`test-claude-auto-fix-dispatch.sh` に場合を足す。テストは、今と同じく偽の `gh` と本物の `check-audit-dependabot-stuck.sh` を使い、新しいスクリプト `claude-auto-fix-dependabot-rerun.sh` にも本物を使う。今の偽の `gh` は、`actions/runs/<ID>` に、分岐 `*/actions/runs/*` でファイル `run-<ID>.json` を返す。この分岐は、`actions/runs/<ID>/jobs` と `rerun-failed-jobs` の POST も拾い、答えのファイルが無いので失敗する。また、今の偽の `gh` は、`actions/runs?head_sha=` と `pulls/<番号>` と `actions/jobs/<ID>/rerun` に答えない。新しいスクリプトは、動かし直しを頼む直前に `pulls/<番号>` で PR の head のコミットを読み直す。そのため、新しいスクリプトが動かし直しを頼むテストの場合では、偽の `gh` が `pulls/<番号>` の読み出しを受ける。そのため、Claude は、偽の `gh` に、`actions/runs?head_sha=` と `pulls/<番号>` と `actions/runs/<ID>/jobs` に答える分岐と、`rerun-failed-jobs` と `actions/jobs/<ID>/rerun` の POST に答える分岐を足す。Claude は、`actions/runs/<ID>/jobs` と `rerun-failed-jobs` の分岐を、分岐 `*/actions/runs/*` より前に置く。偽の `gh` は、今もすべての呼び出しを `FAKE_LOG` のファイルに書く。そのため、テストは、動かし直しの POST を、`FAKE_LOG` のファイルから読んで確かめる。
   - 完了の確かめ方: 次の2つが起きる
