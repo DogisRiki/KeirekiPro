@@ -26,6 +26,7 @@ gh issue view <N> --json number,title,body,state,url,parent,subIssues,subIssuesS
 ```
 
 - `comments` は取得しない。`--comments` も付けない。コメントは進め方を決めるときの要望として扱わず、本文だけを基準にする
+- 本文に「## 起票のときに調べたこと」の節があれば、AIはその節の事実と試した結果を Step 4 の調べの材料に使い、同じことを調べ直さない。AIは、判断の根拠に使う事実だけを、出典のファイルと行を開いて今も合っているかを確かめる。その節は要望ではないので、4つの観点の「Issueの本文」には含めない
 - 返る欄の形(2026-10-02 に #472、#466 で確かめた):
   - `state`: Issueは `OPEN` か `CLOSED`。gh issue view はPRの番号も失敗せずに読めてしまい、開いているPRは `OPEN` を返す。そのため `state` だけではIssueかPRかを見分けられない
   - `url`: Issueは `https://github.com/<owner>/<repo>/issues/<N>`、PRは `.../pull/<N>` になる。IssueかPRかはこの欄で見分ける
