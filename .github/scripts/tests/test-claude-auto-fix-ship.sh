@@ -10,7 +10,7 @@
 # ガードは本物の claude-auto-fix-guard.sh を使う。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=new-pr)。
-# 名前は sha guard-github guard-suppress dependabot new-pr codeql no-claude-text red-check red-skip
+# 名前は sha guard-github guard-suppress dependabot dependabot-head dependabot-head-bad new-pr codeql no-claude-text red-check red-skip
 # stale-branch open-pr pr-fail push-fail container go urls file-names usage。
 # どの場合でも、終わりに、gh pr merge と auto-merge の予約と main への push と PR を閉じる操作と、
 # 警告を却下する API と @dependabot を含む呼び出しが無いことを確かめる。
@@ -127,9 +127,10 @@ make_final() {
 }
 
 # 使い方: run_ship <kind> <key> <reason> <pr> <checks> <detail>。OUT と RC と ERR を入れる
+# MERGE_ARG に値を入れると、CAF_MERGE_HEAD に渡す
 run_ship() {
     OUT=$(cd "$WORK" && PATH="$BIN:$PATH" GITHUB_REPOSITORY="$REPO_NAME" GITHUB_SERVER_URL="$SERVER" \
-        CAF_TARGET_DIR="$R" CAF_MAIN_SHA="${MAIN_ARG-$MAIN}" \
+        CAF_TARGET_DIR="$R" CAF_MAIN_SHA="${MAIN_ARG-$MAIN}" CAF_MERGE_HEAD="${MERGE_ARG-}" \
         bash "$SCRIPT" "$@" "$WORK/final.patch" "${SUM_ARG:-$SUM}" "$BASE" 2>"$CAP/stderr")
     RC=$?
     ERR=$(cat "$CAP/stderr")
@@ -230,6 +231,30 @@ if want dependabot; then
     expect_eq "題名は決まった文" "$(pr_title)" "fix: Dependabot の PR #42 の赤の検査を直す"
     expect_has "head は新しいブランチ" "$(cat "$CAP/pr-args")" "$b"
     expect_not_has "Dependabot のブランチに push しない" "$(remote_branches)" "dependabot/"
+    expect_not_has "CAF_MERGE_HEAD が無ければ本文に claude-auto-fix-dependabot-head の行を書かない" "$(pr_body)" "claude-auto-fix-dependabot-head"
+    expect_safe
+fi
+
+if want dependabot-head; then
+    new_case dependabot-head
+    base_commit bump_workflow
+    make_final edit_app
+    MH=0123456789abcdef0123456789abcdef01234567
+    MERGE_ARG="$MH" run_ship dependabot 42 trigger 42 '["ci / test"]' ""
+    expect_eq "種類 dependabot で CAF_MERGE_HEAD があっても0で終わる" "$RC" 0
+    expect_eq "種類 dependabot で CAF_MERGE_HEAD があれば本文に claude-auto-fix-dependabot-head の行を書く" \
+        "$(grep -A1 -xF '<!-- claude-auto-fix-pr kind=dependabot key=42 -->' <<<"$(pr_body)" | tail -n 1)" \
+        "<!-- claude-auto-fix-dependabot-head sha=${MH} -->"
+    expect_safe
+fi
+
+if want dependabot-head-bad; then
+    new_case dependabot-head-bad
+    base_commit bump_workflow
+    make_final edit_app
+    MERGE_ARG="0123456789ABCDEF0123456789abcdef01234567" run_ship dependabot 42 trigger 42 '["ci / test"]' ""
+    expect_eq "CAF_MERGE_HEAD が SHA の形でなければ PR を作らずに失敗する" "$([ "$RC" -ne 0 ] && echo yes)" yes
+    expect_no_push "CAF_MERGE_HEAD の形が違う"
     expect_safe
 fi
 

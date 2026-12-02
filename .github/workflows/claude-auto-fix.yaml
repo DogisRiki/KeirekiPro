@@ -15,12 +15,21 @@
 #
 # いつ動くか:
 #   workflow_run      4つのワークフローが終わったとき。dispatch ジョブを trigger で動かす。
-#                     vuln-fix の2つのワークフローは、結論が failure のときだけ動かす
+#                     vuln-fix の2つのワークフローは、結論が failure のときだけ動かす。
+#                     必須の検査を持つ8つのワークフロー(CAF_CHECK_WORKFLOWS)が終わったときにも動く。
+#                     このきっかけでは、その実行が、このリポジトリから出された dependabot/ のブランチの、
+#                     pull_request で始まるイベントの実行のときだけ、dispatch ジョブを dependabot で動かす
 #   schedule          1時間ごと。dispatch ジョブを retry で動かし、sweep ジョブを動かす
 #   workflow_dispatch 所有者の手での起動。dispatch ジョブだけを manual で動かす
-# run-branch ジョブは if を持たず、どのきっかけでも、dispatch ジョブか sweep ジョブより先に動く。
-# 同時実行の組は付けない。同じ対象の実行の重複は、claude-auto-fix-dispatch.sh が、待っている実行と
-# 動いている実行を読んで防ぐ。
+# run-branch ジョブは、dispatch ジョブか sweep ジョブより先に動く。run-branch ジョブの if は、8つのワークフローの
+# 終わりのうち Dependabot のブランチのプルリクエストの実行でないものを飛ばし、ほかのきっかけでは必ず動く。
+# run-branch ジョブが飛ばされると、needs に持つ dispatch ジョブと sweep ジョブも飛ばされる。
+# dispatch ジョブは、dependabot で動く実行だけを、同時実行の組 claude-auto-fix-dependabot で1つずつ動かす。
+# GitHub は、動いている実行を止めず(cancel-in-progress: false)、待っている実行を1つだけ残し、先に待っていた実行を
+# 取り消す。どの実行も開いている Dependabot の PR をすべて調べ直すので、取り消された実行の分は、あとの実行が受け持つ。
+# ほかのきっかけの dispatch ジョブは、組を実行ごとに分けて待たせない。週次監査の終わりの実行を、dependabot の
+# 実行に取り消させないためである。run-branch ジョブと sweep ジョブには同時実行の組を付けない。
+# 同じ対象の実行の重複は、claude-auto-fix-dispatch.sh が、待っている実行と動いている実行を読んで防ぐ。
 #
 # どのジョブも、スクリプトを呼ぶ前にスクリプトのテストを流し、dispatch ジョブはワークフローのテストも流す。
 # テストが失敗すれば、スクリプトを動かさずにジョブを失敗にする。権限か秘密の値の渡し方が設計と違うワークフローで、Claude を動かさないためである。
@@ -35,6 +44,15 @@ on:
       - Backend Vulnerability Fix
       - Audit Weekly
       - Scheduled Container Image Vulnerability Scan
+      # 必須の検査を持つ8つのワークフロー(lib-claude-auto-fix.sh の CAF_CHECK_WORKFLOWS と同じ)
+      - CI Workflow
+      - Guardrails
+      - Dependency Gate
+      - Pre-merge Check
+      - Dependency Review
+      - Terraform
+      - Container Image Vulnerability Scan
+      - CodeQL
     types: [completed]
   schedule:
     - cron: "17 * * * *"
@@ -46,8 +64,16 @@ permissions:
 jobs:
   # 対象ごとの実行を起動する専用のブランチ claude-auto-fix/run を、main の最新のコミットに合わせる。
   # 秘密の値を渡さない手順でテストを流してから、bot の PAT を渡した手順でスクリプトを呼ぶ。
-  # このワークフローのコミットのスクリプトだけを動かし、Claude が変えたコードを動かさない
+  # このワークフローのコミットのスクリプトだけを動かし、Claude が変えたコードを動かさない。
+  # 必須の検査の8つのワークフローの終わりでは、このリポジトリから出された dependabot/ のブランチの
+  # pull_request で始まるイベントの実行のときだけ動く。ほかのきっかけでは必ず動く
   run-branch:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      contains(fromJSON('["Frontend Transitive Vulnerability Fix","Backend Vulnerability Fix","Audit Weekly","Scheduled Container Image Vulnerability Scan"]'), github.event.workflow_run.name) ||
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
+       startsWith(github.event.workflow_run.head_branch, 'dependabot/') &&
+       startsWith(github.event.workflow_run.event, 'pull_request'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -73,6 +99,10 @@ jobs:
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.name != 'Frontend Transitive Vulnerability Fix' && github.event.workflow_run.name != 'Backend Vulnerability Fix') ||
       github.event.workflow_run.conclusion == 'failure'
+    # dependabot で動く実行は組 claude-auto-fix-dependabot で1つずつ動かし、ほかの実行は組を実行ごとに分ける
+    concurrency:
+      group: ${{ (github.event_name == 'workflow_run' && !contains(fromJSON('["Frontend Transitive Vulnerability Fix","Backend Vulnerability Fix","Audit Weekly","Scheduled Container Image Vulnerability Scan"]'), github.event.workflow_run.name)) && 'claude-auto-fix-dependabot' || format('claude-auto-fix-dispatch-{0}', github.run_id) }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -94,9 +124,10 @@ jobs:
         run: bash .github/scripts/tests/test-claude-auto-fix-workflows.sh
 
       - name: Test dispatch script
-        run: bash .github/scripts/tests/test-lib-claude-auto-fix.sh && bash .github/scripts/tests/test-claude-auto-fix-dispatch.sh
+        run: bash .github/scripts/tests/test-lib-claude-auto-fix.sh && bash .github/scripts/tests/test-claude-auto-fix-dispatch.sh && bash .github/scripts/tests/test-claude-auto-fix-dependabot-rerun.sh
 
-      # きっかけごとに、スクリプトの形を決める
+      # きっかけごとに、スクリプトの形を決める。workflow_run では、今の4つのワークフローの終わりなら trigger、
+      # 必須の検査を持つワークフローの終わり(run-branch ジョブの if が Dependabot のブランチの PR の実行に絞る)なら dependabot
       - name: Dispatch targets
         id: dispatch
         env:
@@ -106,7 +137,12 @@ jobs:
           TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           case "$EVENT_NAME" in
-          workflow_run) mode=trigger ;;
+          workflow_run)
+            case "$TRIGGER_WORKFLOW" in
+            "Frontend Transitive Vulnerability Fix" | "Backend Vulnerability Fix" | "Audit Weekly" | "Scheduled Container Image Vulnerability Scan") mode=trigger ;;
+            *) mode=dependabot ;;
+            esac
+            ;;
           workflow_dispatch) mode=manual ;;
           schedule) mode=retry ;;
           *) echo "::error::知らないきっかけです: $EVENT_NAME"; exit 1 ;;

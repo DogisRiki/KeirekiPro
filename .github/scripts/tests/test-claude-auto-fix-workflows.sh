@@ -12,6 +12,8 @@
 #   CAF_TARGET_WORKFLOW_FILE    対象ごとのワークフロー(既定は .github/workflows/claude-auto-fix-target.yaml)
 #   CAF_DISPATCH_WORKFLOW_FILE  振り分けのワークフロー(既定は .github/workflows/claude-auto-fix.yaml)
 #   CAF_CODEQL_WORKFLOW_FILE    CodeQL のワークフロー(既定は .github/workflows/codeql.yaml)。init と analyze の版を比べる
+#   CAF_WORKFLOWS_DIR           ワークフローのフォルダ(既定は .github/workflows)。lib-claude-auto-fix.sh の定数と突き合わせる値を作り直す
+#   CAF_REQUIRED_CHECKS_FILE    期待一覧(既定は .github/audit/required-checks.json)。同じく定数と突き合わせる値を作り直す
 #   KP_TEST_CASE                場合の名前を入れると、その場合だけを流す
 #
 # ワークフローの手順は id で見分ける。2つのワークフローは、次の id を使う。
@@ -54,6 +56,7 @@
 #     target_cooldown_judge target_cooldown_signature target_cooldown_signature_fail target_ref_branch target_cache
 #   振り分けのワークフロー: dispatch_on dispatch_permissions dispatch_secrets dispatch_conditions dispatch_steps
 #     dispatch_run_branch
+#   lib-claude-auto-fix.sh の定数: const_check_workflows const_rerun_with_gated const_rerun_needs
 #   cooldown のジョブ(cooldown-push と cooldown-judge)がそろってから通る場合(タスク 6.3): target_order target_base target_job_results
 #     target_cooldown_push_if target_cooldown_graph target_cooldown_pnpm target_cooldown_judge
 #     target_cooldown_signature target_cooldown_signature_fail
@@ -65,6 +68,8 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 TARGET="${CAF_TARGET_WORKFLOW_FILE:-$ROOT/.github/workflows/claude-auto-fix-target.yaml}"
 DISPATCH="${CAF_DISPATCH_WORKFLOW_FILE:-$ROOT/.github/workflows/claude-auto-fix.yaml}"
 CODEQL="${CAF_CODEQL_WORKFLOW_FILE:-$ROOT/.github/workflows/codeql.yaml}"
+WF_DIR="${CAF_WORKFLOWS_DIR:-$ROOT/.github/workflows}"
+REQ="${CAF_REQUIRED_CHECKS_FILE:-$ROOT/.github/audit/required-checks.json}"
 CASE="${KP_TEST_CASE:-}"
 FAILED=0
 RAN=0
@@ -135,6 +140,9 @@ has() { grep -qF -- "$2" <<<"$1"; }
 # 文字列が空でない1行だけか
 one_line() { [ -n "$1" ] && [ "$(printf '%s\n' "$1" | wc -l)" -eq 1 ]; }
 yes_if() { if "$@"; then echo true; else echo false; fi; }
+
+# lib-claude-auto-fix.sh を読み込んで、定数の値を出す(無ければ空)
+lib_const() { bash -c '. "$1" >/dev/null 2>&1 </dev/null; printf "%s" "${!2:-}"' _ "$HERE/lib-claude-auto-fix.sh" "$1"; }
 
 # GITHUB_TOKEN を渡す書き方の数
 token_count() { all_of "$1" 'github\s*(\.\s*token|\[\s*\x27token\x27\s*\])|secrets\s*(\.\s*GITHUB_TOKEN|\[\s*\x27GITHUB_TOKEN\x27\s*\])|toJSON\(\s*github\s*\)' | wc -l | tr -d ' '; }
@@ -1164,12 +1172,25 @@ DISPATCH_WATCH='["Audit Weekly","Backend Vulnerability Fix","Frontend Transitive
 if want dispatch_on; then
     check "きっかけは workflow_run と schedule と workflow_dispatch だけである" \
         "$(jq '(.on | keys) == ["schedule","workflow_dispatch","workflow_run"]' "$DJ")"
-    check "workflow_run は4つのワークフローの completed である" \
-        "$(jq --argjson w "$DISPATCH_WATCH" '(.on.workflow_run.workflows | sort) == $w and .on.workflow_run.types == ["completed"]' "$DJ")"
+    cw=$(lib_const CAF_CHECK_WORKFLOWS)
+    check "workflow_run は今の4つと CAF_CHECK_WORKFLOWS を合わせたワークフローの completed である(CAF_CHECK_WORKFLOWS: ${cw:-なし})" \
+        "$(jq --argjson w "$DISPATCH_WATCH" --argjson c "${cw:-null}" '($c | type) == "array" and ($c | length) > 0
+            and (.on.workflow_run.workflows | sort) == ($w + $c | sort)
+            and (.on.workflow_run.workflows | length) == (.on.workflow_run.workflows | unique | length)
+            and .on.workflow_run.types == ["completed"]' "$DJ" 2>/dev/null || echo false)"
     check "定期実行は cron 17 * * * * だけである" "$(jq '.on.schedule == [{"cron":"17 * * * *"}]' "$DJ")"
     check "workflow_dispatch に入力が無い" \
         "$(jq '(.on | has("workflow_dispatch")) and ((.on.workflow_dispatch // {}) | (.inputs // {}) == {})' "$DJ")"
-    check "同時実行の組が無い" "$(jq '.concurrency == null and ([.jobs // {} | .[] | .concurrency] | all(. == null))' "$DJ")"
+    # dispatch ジョブだけが同時実行の組を持つ。dependabot で動く実行は組 claude-auto-fix-dependabot で1つずつ動き、
+    # ほかの実行は組を実行ごとに分ける。動いている実行は止めない
+    cg="(github.event_name == 'workflow_run' && !contains(fromJSON('[\"Frontend Transitive Vulnerability Fix\",\"Backend Vulnerability Fix\",\"Audit Weekly\",\"Scheduled Container Image Vulnerability Scan\"]'), github.event.workflow_run.name)) && 'claude-auto-fix-dependabot' || format('claude-auto-fix-dispatch-{0}', github.run_id)"
+    check "同時実行の組の group の式が設計の式と同じで、cancel-in-progress が false である(group: $(jq -r "$JQ_NORM"' .jobs.dispatch.concurrency.group | norm' "$DJ" 2>/dev/null))" \
+        "$(jq --arg want "$cg" "$JQ_NORM"' .concurrency == null
+            and ([.jobs // {} | to_entries[] | select(.key != "dispatch") | .value.concurrency] | all(. == null))
+            and (.jobs.dispatch.concurrency | type) == "object"
+            and (.jobs.dispatch.concurrency | keys) == ["cancel-in-progress","group"]
+            and (.jobs.dispatch.concurrency.group | norm) == ($want | norm)
+            and (.jobs.dispatch.concurrency["cancel-in-progress"] | tostring) == "false"' "$DJ" 2>/dev/null || echo false)"
 fi
 
 if want dispatch_permissions; then
@@ -1198,23 +1219,34 @@ fi
 
 if want dispatch_conditions; then
     # ジョブの if を jq の式に直して、きっかけごとに動くかを決める。
-    # 読めるのは、文字列、文脈の名前、== != && || と括弧だけである。ほかの書き方は読めないとして失敗にする
+    # 読めるのは、文字列、文脈の名前、== != && || と括弧と、contains(fromJSON('<JSON の配列>'), <文脈の名前>) と
+    # startsWith(<文脈の名前>, '<文字列>') だけである。ほかの書き方は読めないとして失敗にする
     runs() {
         local job=$1 ctx=$2 e
         e=$(jq -r --arg j "$job" '.jobs[$j].if // "" | tostring' "$DJ")
         e=$(perl -0pe 's/^\s*\$\{\{\s*//s; s/\s*\}\}\s*$//s' <<<"$e")
         [ -n "$e" ] || { echo true; return; }
-        if perl -e '$_ = $ARGV[0]; s/\x27[^\x27]*\x27//g; exit((/!(?!=)/ || /[A-Za-z_]\s*\(/ || /[^\sA-Za-z0-9_.=!&|()]/) ? 1 : 0)' "$e"; then
+        if perl -e '$_ = $ARGV[0]; s/\x27[^\x27]*\x27//g; my $id = qr/[A-Za-z_][A-Za-z0-9_.]*/;
+            s/\bcontains\(\s*fromJSON\(\s*\)\s*,\s*$id\s*\)/X/g; s/\bstartsWith\(\s*$id\s*,\s*\)/X/g;
+            exit((/!(?!=)/ || /[A-Za-z_]\s*\(/ || /[^\sA-Za-z0-9_.=!&|()]/) ? 1 : 0)' "$e"; then
             :
         else
             echo unreadable
             return
         fi
-        e=$(perl -pe 's{\x27([^\x27]*)\x27|(&&)|(\|\|)|\b(true|false|null)\b|([A-Za-z_][A-Za-z0-9_.]*)}{defined $1 ? "\"$1\"" : defined $2 ? " and " : defined $3 ? " or " : defined $4 ? $4 : ".$5"}ge' <<<"$e")
+        # contains(fromJSON('<配列>'), <名前>) は、配列が名前の値を含むかに直す。startsWith(<名前>, '<文字列>') は、
+        # 名前の値(無ければ空)が文字列で始まるかに直す
+        e=$(perl -0pe 's{\bcontains\(\s*fromJSON\(\s*\x27([^\x27]*)\x27\s*\)\s*,\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)|\bstartsWith\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*,\s*\x27([^\x27]*)\x27\s*\)|\x27([^\x27]*)\x27|(&&)|(\|\|)|\b(true|false|null)\b|([A-Za-z_][A-Za-z0-9_.]*)}{defined $1 ? "(.$2 as \$v | ($1) | any(.[]; . == \$v))" : defined $3 ? "((.$3 // \"\") | tostring | startswith(\"$4\"))" : defined $5 ? "\"$5\"" : defined $6 ? " and " : defined $7 ? " or " : defined $8 ? $8 : ".$9"}ge' <<<"$e")
         jq -n --argjson c "$ctx" "\$c | ($e) | if . == \"\" or . == null or . == false then false else true end" 2>/dev/null || echo unreadable
     }
-    wr() { jq -nc --arg n "$1" --arg c "$2" '{github: {event_name: "workflow_run", event: {workflow_run: {name: $n, conclusion: $c}}}}'; }
-    ev() { jq -nc --arg e "$1" '{github: {event_name: $e, event: {}}}'; }
+    # workflow_run の文脈。3つ目から先は、きっかけの実行の head_repository.full_name と head_branch と event で、
+    # 既定はこのリポジトリ owner/repo と main と schedule である。github.repository は owner/repo である
+    wr() {
+        jq -nc --arg n "$1" --arg c "$2" --arg r "${3:-owner/repo}" --arg b "${4:-main}" --arg e "${5:-schedule}" \
+            '{github: {event_name: "workflow_run", repository: "owner/repo",
+                event: {workflow_run: {name: $n, conclusion: $c, head_repository: {full_name: $r}, head_branch: $b, event: $e}}}}'
+    }
+    ev() { jq -nc --arg e "$1" '{github: {event_name: $e, repository: "owner/repo", event: {}}}'; }
     bad=""
     expect_runs() { local got; got=$(runs "$1" "$2"); [ "$got" = "$3" ] || bad="$bad [$1 $4: $got]"; }
     expect_runs dispatch "$(ev schedule)" true "schedule"
@@ -1233,6 +1265,53 @@ if want dispatch_conditions; then
         expect_runs sweep "$(wr "$w" success)" false "$w success"
     done
     check "定期実行で dispatch と sweep が動き、手での起動では dispatch だけが動き、vuln-fix の2つは failure のときだけ dispatch が動く(外れ:${bad:- なし})" \
+        "$([ -z "$bad" ] && echo true || echo false)"
+
+    # run-branch ジョブの if。dispatch ジョブと sweep ジョブは run-branch ジョブを needs に持つので、run-branch ジョブが
+    # 飛ばされると一緒に飛ばされる。after は、run-branch ジョブの if と、渡したジョブの if の両方で動くかを出す
+    after() {
+        local a b
+        a=$(runs run-branch "$2")
+        b=$(runs "$1" "$2")
+        if [ "$a" = unreadable ] || [ "$b" = unreadable ]; then echo unreadable
+        elif [ "$a" = true ] && [ "$b" = true ]; then echo true
+        else echo false; fi
+    }
+    expect_after() { local got; got=$(after "$1" "$2"); [ "$got" = "$3" ] || bad="$bad [$1 $4: $got]"; }
+    bad=""
+    expect_runs run-branch "$(ev schedule)" true "schedule"
+    expect_runs run-branch "$(ev workflow_dispatch)" true "workflow_dispatch"
+    expect_after dispatch "$(ev schedule)" true "schedule"
+    expect_after sweep "$(ev schedule)" true "schedule"
+    expect_after dispatch "$(ev workflow_dispatch)" true "workflow_dispatch"
+    # 今の4つのきっかけでは、きっかけの実行のブランチとイベントによらず動く
+    for w in "Frontend Transitive Vulnerability Fix" "Backend Vulnerability Fix" "Audit Weekly" "Scheduled Container Image Vulnerability Scan"; do
+        expect_runs run-branch "$(wr "$w" failure)" true "$w"
+        expect_runs run-branch "$(wr "$w" failure fork/repo feature/x push)" true "$w fork のブランチの push"
+        expect_after dispatch "$(wr "$w" failure)" true "$w failure"
+    done
+    n=0
+    dep=dependabot/npm_and_yarn/frontend/vite-7.1.2
+    while IFS= read -r w; do
+        [ -n "$w" ] || continue
+        n=$((n + 1))
+        for c in success failure; do
+            for e in pull_request pull_request_target; do
+                expect_runs run-branch "$(wr "$w" "$c" owner/repo "$dep" "$e")" true "$w $c Dependabot のブランチの $e"
+            done
+        done
+        expect_after dispatch "$(wr "$w" failure owner/repo "$dep" pull_request)" true "$w Dependabot のブランチの pull_request"
+        expect_after sweep "$(wr "$w" failure owner/repo "$dep" pull_request)" false "$w Dependabot のブランチの pull_request"
+        expect_runs run-branch "$(wr "$w" failure fork/repo "$dep" pull_request)" false "$w fork のブランチ"
+        expect_after dispatch "$(wr "$w" failure fork/repo "$dep" pull_request)" false "$w fork のブランチ"
+        expect_runs run-branch "$(wr "$w" failure owner/repo feature/dependabot/x pull_request)" false "$w Dependabot でないブランチ"
+        expect_runs run-branch "$(wr "$w" failure owner/repo dependabot-x pull_request)" false "$w dependabot/ で始まらないブランチ"
+        expect_runs run-branch "$(wr "$w" failure owner/repo main push)" false "$w main の push"
+        expect_runs run-branch "$(wr "$w" failure owner/repo "$dep" push)" false "$w Dependabot のブランチの push"
+        expect_after dispatch "$(wr "$w" failure owner/repo "$dep" push)" false "$w Dependabot のブランチの push"
+    done < <(jq -r '.[]?' <<<"$(lib_const CAF_CHECK_WORKFLOWS)" 2>/dev/null)
+    [ "$n" -gt 0 ] || bad="$bad [CAF_CHECK_WORKFLOWS を読めない]"
+    check "run-branch ジョブは、fork のブランチと Dependabot でないブランチと push の実行で飛ばされ、Dependabot のブランチの pull_request の実行と、今の4つのきっかけと、定期実行と、手での起動で動く(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
 fi
 
@@ -1254,6 +1333,12 @@ if want dispatch_steps; then
     done
     check "スクリプトを呼ぶ前に、ワークフローのテストとスクリプトのテストと共通の関数のテストを流す(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
+    # 振り分けのスクリプトが dependabot で呼ぶ、赤の検査を動かし直すスクリプトのテストも、スクリプトを呼ぶ前に流す
+    i=$(idx_of dispatch 'tests/test-claude-auto-fix-dependabot-rerun\.sh')
+    tds=$(jq -r 'first(.jobs.dispatch.steps[]? | select(.name == "Test dispatch script")) // {} | .run // ""' "$DJ")
+    check "Test dispatch script の手順が test-claude-auto-fix-dependabot-rerun.sh を流す(手順: ${tds:-なし})" \
+        "$(if has "$tds" "bash .github/scripts/tests/test-claude-auto-fix-dependabot-rerun.sh" && [ "$i" -ge 0 ] && [ "$d" -gt "$i" ]; then
+            echo true; else echo false; fi)"
     tb=$(jq -r '[.jobs | (.dispatch, .sweep) | .steps[]? | .run // "" | select(test("tests/test-"))] | .[]' "$DJ" |
         sed 's/[[:space:]]*$//' | grep -vxE 'bash \.github/scripts/tests/test-[a-z-]+\.sh( && bash \.github/scripts/tests/test-[a-z-]+\.sh)*' | tr '\n' ' ')
     check "テストの手順は、テストを bash で呼んで && でつなぐだけで、失敗を握りつぶさない(外れ: ${tb:-なし})" "$([ -z "$tb" ] && echo true || echo false)"
@@ -1262,24 +1347,32 @@ if want dispatch_steps; then
             and ([.jobs | (.dispatch, .sweep) | .steps[]? | select((.run // "") | test("claude-auto-fix-(dispatch|sweep)\\.sh")) | select(.if != null and .if != "")] | length == 0)
             and ([.jobs | (.dispatch, .sweep) | .steps[]?] | length > 0)' "$DJ")"
     # dispatch の手順を、2つのスクリプトを差し替えたフォルダで、きっかけごとに動かす。
-    # workflow_run は trigger、workflow_dispatch は manual、schedule は retry で呼び、ほかのきっかけでは呼ばずに失敗する
+    # workflow_run は、今の4つのワークフローの終わりでは trigger、ほかのワークフロー(CAF_CHECK_WORKFLOWS と、知らない名前)の
+    # 終わりでは dependabot、workflow_dispatch は manual、schedule は retry で呼び、ほかのきっかけでは呼ばずに失敗する
     dd=$(stub_tree dispatch .github/scripts/claude-auto-fix-dispatch.sh .github/scripts/claude-auto-fix-sweep.sh)
     bad=""
-    for p in workflow_run:trigger workflow_dispatch:manual schedule:retry push:-; do
-        evn=${p%%:*}
-        wm=${p#*:}
+    n=0
+    cases=$(printf 'workflow_run\ttrigger\t%s\n' "Frontend Transitive Vulnerability Fix" "Backend Vulnerability Fix" "Audit Weekly" \
+        "Scheduled Container Image Vulnerability Scan"
+        jq -r '.[]? | "workflow_run\tdependabot\t\(.)"' <<<"$(lib_const CAF_CHECK_WORKFLOWS)" 2>/dev/null
+        printf 'workflow_run\tdependabot\tW0\nworkflow_dispatch\tmanual\tW0\nschedule\tretry\tW0\npush\t-\tW0\n')
+    while IFS=$'\t' read -r evn wm wn; do
+        n=$((n + 1))
         : >"$dd/stub_log"
         (TJ=$DJ run_step dispatch dispatch "$dd" "github.event_name=$evn" github.token=TOKEN0 secrets.GITHUB_TOKEN=TOKEN0 \
-            "github.event.workflow_run.name=W0" github.event.workflow_run.id=RID0 >/dev/null 2>&1)
+            "github.event.workflow_run.name=$wn" github.event.workflow_run.id=RID0 >/dev/null 2>&1)
         e=$?
         if [ "$wm" = - ]; then
-            { [ "$e" -ne 0 ] && [ "$e" -ne 98 ] && [ "$e" -ne 99 ] && [ ! -s "$dd/stub_log" ]; } || bad="$bad $evn:$e"
+            { [ "$e" -ne 0 ] && [ "$e" -ne 98 ] && [ "$e" -ne 99 ] && [ ! -s "$dd/stub_log" ]; } || bad="$bad [$evn $wn:$e]"
         else
             { [ "$e" -eq 0 ] && [ "$(wc -l <"$dd/stub_log")" -eq 1 ] && [ "$(cut -f1 "$dd/stub_log")" = claude-auto-fix-dispatch.sh ] &&
-                [ "$(cut -f3 "$dd/stub_log")" = "$wm" ] && [ "$(cut -f6 "$dd/stub_log")" = TOKEN0 ]; } || bad="$bad $evn:$e"
+                [ "$(cut -f3 "$dd/stub_log")" = "$wm" ] && [ "$(cut -f6 "$dd/stub_log")" = TOKEN0 ]; } ||
+                bad="$bad [$evn $wn:$e $(cut -f3 "$dd/stub_log" | head -1)]"
         fi
-    done
-    check "dispatch の手順が、workflow_run では trigger、workflow_dispatch では manual、schedule では retry を引数にし、GH_TOKEN に GITHUB_TOKEN を渡して claude-auto-fix-dispatch.sh を呼び、ほかのきっかけでは呼ばずに失敗する(外れ:${bad:- なし})" \
+    done <<<"$cases"
+    # 今の4つと、CAF_CHECK_WORKFLOWS の8つと、知らない名前と、ほかの3つのきっかけ
+    [ "$n" -eq 16 ] || bad="$bad [場合の数: $n]"
+    check "dispatch の手順が、今の4つのきっかけのワークフローの終わりでは trigger を、ほかの workflow_run では dependabot を引数にし、workflow_dispatch では manual、schedule では retry を引数にし、GH_TOKEN に GITHUB_TOKEN を渡して claude-auto-fix-dispatch.sh を呼び、ほかのきっかけでは呼ばずに失敗する(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
     check "dispatch の手順が、TRIGGER_WORKFLOW にきっかけのワークフローの名前を、TRIGGER_RUN_ID にきっかけの実行の ID を渡す" \
         "$(if [ "$(step_env "$DJ" dispatch dispatch TRIGGER_WORKFLOW)" = github.event.workflow_run.name ] &&
@@ -1298,9 +1391,15 @@ fi
 if want dispatch_run_branch; then
     check "dispatch ジョブと sweep ジョブが needs: [run-branch] を持つ" \
         "$(if needs_has "$DJ" dispatch run-branch && needs_has "$DJ" sweep run-branch; then echo true; else echo false; fi)"
-    # run-branch ジョブは、どのきっかけでも動くので if を持たない。テストの手順にも、ジョブの env にも、秘密の値とトークンを渡さない
-    check "run-branch ジョブが if を持たず、権限が contents: read だけで、checkout が persist-credentials: false で、テストを流す手順に秘密の値が無く、5分で打ち切られる" \
-        "$(jq '.jobs["run-branch"] as $r | ($r | type) == "object" and ($r | has("if") | not)
+    # run-branch ジョブの if は設計の式と同じである(どのきっかけで動くかは dispatch_conditions で確かめる)。
+    # テストの手順にも、ジョブの env にも、秘密の値とトークンを渡さない
+    rb_if="github.event_name != 'workflow_run' ||
+      contains(fromJSON('[\"Frontend Transitive Vulnerability Fix\",\"Backend Vulnerability Fix\",\"Audit Weekly\",\"Scheduled Container Image Vulnerability Scan\"]'), github.event.workflow_run.name) ||
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
+       startsWith(github.event.workflow_run.head_branch, 'dependabot/') &&
+       startsWith(github.event.workflow_run.event, 'pull_request'))"
+    check "run-branch ジョブの if が設計の式と同じで、権限と checkout とテストの手順と打ち切りの時間とジョブの env は今のとおりである(if: $(job_if "$DJ" run-branch))" \
+        "$(jq --arg want "$rb_if" "$JQ_NORM"' .jobs["run-branch"] as $r | ($r | type) == "object" and ($r.if | norm) == ($want | norm)
             and $r.permissions == {"contents":"read"} and ($r."timeout-minutes" | tostring) == "5"
             and ($r.env // {} | tojson | test("secrets|github\\.token") | not)
             and ([$r.steps[]? | select((.uses // "") | startswith("actions/checkout@"))] as $c
@@ -1322,6 +1421,89 @@ if want dispatch_run_branch; then
     [ -z "$tb" ] || bad="$bad テストの呼び方:$tb"
     check "run-branch ジョブが、テストを流す手順のあとに claude-auto-fix-run-branch.sh を呼び、テストを流す手順に if と continue-on-error が無い(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
+fi
+
+# ---------------------------------------------------------------------
+# lib-claude-auto-fix.sh の定数 CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED CAF_RERUN_NEEDS
+# ワークフローのファイルと期待一覧から同じ値を作り直し、定数と比べる。必須の検査を持つワークフローか、
+# 期待一覧か、必須の検査のジョブの needs が変わったのに定数を直し忘れると、ここで失敗する
+# ---------------------------------------------------------------------
+
+# ワークフローのフォルダのすべてのワークフローを、{file, name, on, jobs} の JSON の配列にして AJ に書く
+AJ="$WORK/all-workflows.json"
+all_workflows() {
+    [ -s "$AJ" ] && return 0
+    local f j n=0
+    : >"$WORK/all-workflows.jsonl"
+    for f in "$WF_DIR"/*.yaml "$WF_DIR"/*.yml; do
+        [ -f "$f" ] || continue
+        j="$WORK/wf-$n.json"
+        n=$((n + 1))
+        to_json "$f" "$j" || return 1
+        # name の無いワークフローは、GitHub がファイルのパスを名前にする
+        jq -c --arg file "$(basename "$f")" '{file: $file, name: (.name // (".github/workflows/" + $file)), on: .on, jobs: (.jobs // {})}' \
+            "$j" >>"$WORK/all-workflows.jsonl" || return 1
+    done
+    [ "$n" -gt 0 ] || { echo "  ワークフローがありません: $WF_DIR" >&2; return 1; }
+    jq -s '.' "$WORK/all-workflows.jsonl" >"$AJ"
+}
+
+# 作り直しに使う jq の関数と、期待一覧から作る名前の配列。どの作り直しの式も、この中身を前に付けて jq に渡す。
+# 単引用符の中の $ を警告する SC2016 に当たらないよう、jq の式はヒアドキュメントか jq の引数に直接書く
+#   arr: needs の値を配列にそろえる
+#   on_pr: 入力のワークフローが、きっかけに pull_request を持つか
+#   jname(ID): 入力のワークフローのジョブの検査の名前(name が無ければジョブの ID)
+#   closure(ID の配列): ID の配列に、入力のワークフローで needs でたどれるジョブの ID をすべて足す
+#   $all は期待一覧の全部の名前、$active は state が active の名前、$gated はそのうち承認を待つ検査、$plain は承認を待たない検査
+cat >"$WORK/wf-defs.jq" <<'EOF'
+def arr: if . == null then [] elif type == "string" then [.] else . end;
+def on_pr: .on | if type == "string" then . == "pull_request"
+    elif type == "array" then index("pull_request") != null
+    elif type == "object" then has("pull_request") else false end;
+def jname($id): .jobs[$id].name // $id;
+def closure($ids): . as $w | ($ids + [$ids[] | ($w.jobs[.].needs | arr)[]] | unique) as $n
+    | if $n == $ids then $n else closure($n) end;
+($req[0].checks | map(.context)) as $all
+| ($req[0].checks | map(select(.state == "active"))) as $act
+| ($act | map(select(.approval_gated == true) | .context)) as $gated
+| ($act | map(select(.approval_gated != true) | .context)) as $plain
+| ($act | map(.context)) as $active |
+EOF
+
+if want const_check_workflows; then
+    c=$(lib_const CAF_CHECK_WORKFLOWS)
+    r=$(all_workflows && jq -c --slurpfile req "$REQ" "$(cat "$WORK/wf-defs.jq")"'
+        [.[] | select(on_pr) | . as $w | select(any(.jobs | keys[]; . as $id | $w | jname($id) | IN($active[]))) | .name] | unique' "$AJ")
+    check "CAF_CHECK_WORKFLOWS が必須の検査を持つワークフローの名前と同じである(定数: ${c:-なし}、作り直した値: ${r:-なし})" \
+        "$(jq -n --argjson c "${c:-null}" --argjson r "${r:-null}" '($r | type) == "array" and ($r | length) > 0
+            and ($c | type) == "array" and ($c | sort) == $r and ($c | length) == ($c | unique | length)')"
+fi
+
+if want const_rerun_with_gated; then
+    c=$(lib_const CAF_RERUN_WITH_GATED)
+    r=$(all_workflows && jq -c --slurpfile req "$REQ" "$(cat "$WORK/wf-defs.jq")"'
+        [.[] | select(on_pr) | . as $w | (.jobs | keys[]) as $g | select($w | jname($g) | IN($gated[]))
+            | ($w | closure([$g]))[] | select(. != $g) | . as $d | $w | jname($d) | select(IN($plain[]))] | unique' "$AJ")
+    check "CAF_RERUN_WITH_GATED が承認を待つ検査のジョブに needs でたどられるジョブの名前と同じである(定数: ${c:-なし}、作り直した値: ${r:-なし})" \
+        "$(jq -n --argjson c "${c:-null}" --argjson r "${r:-null}" '($r | type) == "array" and ($r | length) > 0
+            and ($c | type) == "array" and ($c | sort) == $r and ($c | length) == ($c | unique | length)')"
+fi
+
+if want const_rerun_needs; then
+    c=$(lib_const CAF_RERUN_NEEDS)
+    # 承認を待たない必須の検査のジョブのうち if に always() を含むジョブごとに、needs に挙げたジョブのうち、
+    # ジョブの中で needs.<ID>.result として結論を読まれ、期待一覧に名前が無いジョブの名前を集める
+    r=$(all_workflows && jq -c --slurpfile req "$REQ" "$(cat "$WORK/wf-defs.jq")"'
+        [.[] | select(on_pr) | . as $w | (.jobs | keys[]) as $j | ($w | jname($j)) as $jn
+            | select(($jn | IN($plain[])) and (($w.jobs[$j].if // "") | tostring | contains("always()")))
+            | ($w.jobs[$j] | tojson) as $text
+            | [($w.jobs[$j].needs | arr)[] | . as $n | select($text | contains("needs." + $n + ".result"))
+                | $w | jname($n) | select(IN($all[]) | not)] | unique
+            | select(length > 0) | {($jn): .}] | add // {}' "$AJ")
+    check "CAF_RERUN_NEEDS が always() の必須の検査が結論を読む期待一覧に無いジョブと同じである(定数: ${c:-なし}、作り直した値: ${r:-なし})" \
+        "$(jq -n --argjson c "${c:-null}" --argjson r "${r:-null}" '($r | type) == "object" and ($r | length) > 0
+            and ($c | type) == "object" and ($c | map_values(sort)) == $r
+            and all($c[]; length == (unique | length))')"
 fi
 
 if [ "$RAN" -eq 0 ]; then

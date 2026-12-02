@@ -110,7 +110,7 @@ jobs:
       - name: Install Codex CLI
         uses: ./.github/actions/verified-codex
         with:
-          codex-version: '0.171.0'
+          codex-version: '0.172.0'
 
       - name: Authenticate Codex
         # Codex CLIは環境変数のOPENAI_API_KEYでは認証せず、$CODEX_HOME/auth.json を参照する。
@@ -249,6 +249,9 @@ jobs:
           - spec.md がIssue本文の場合、それは問題提起であって受け入れ基準の網羅的な列挙ではない。
             実装がその問題を解決していれば適合とする。設計判断や検証方法がIssueの記述と
             異なる場合でも、pr-body.txt に理由が記載されていれば適合とする
+          - spec.md がIssue本文の場合、「## 調べた事実」と「## 試した結果」の節は、
+            起票のときにAIが調べたことと試したことの記録であり、要求でも受け入れ基準でもない。
+            実装やテストがこの2つの節の記述と違っていても、それだけを理由に指摘しない
 
           ## 出力形式(日本語)
           1. 指摘一覧: 各指摘に severity(Blocker/High/Medium/Low)、対象ファイル:行、内容、修正案

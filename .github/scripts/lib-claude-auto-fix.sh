@@ -239,6 +239,21 @@ CAF_CONTAINER_TITLE_PREFIX="コンテナ脆弱性: "
 CAF_KEY_TITLE="Claude を動かす鍵を取り替えてください"
 CAF_KEY_MARKER="<!-- claude-auto-fix-key -->"
 
+# 赤の Dependabot の PR の検査を動かし直す処理が使う3つの定数(JSON の文字列)。
+# test-claude-auto-fix-workflows.sh が、ワークフローのファイルと期待一覧から同じ値を作り直して比べるので、
+# 必須の検査を持つワークフローか、期待一覧か、必須の検査のジョブの needs を変えたら、ここも直す
+# lib の中では使わず、読み込んだスクリプトだけが使う。export するのは、shellcheck が lib だけを調べたときに未使用と見ないためである
+# CAF_CHECK_WORKFLOWS: 必須の検査を持つワークフローの名前の配列
+export CAF_CHECK_WORKFLOWS='["CI Workflow","Guardrails","Dependency Gate","Pre-merge Check","Dependency Review","Terraform","Container Image Vulnerability Scan","CodeQL"]'
+# CAF_RERUN_WITH_GATED: 承認を待つ検査を一緒に動かし直さないと動かし直せない必須の検査の名前の配列。
+#   ジョブを1つ動かし直すと、GitHub はそのジョブに needs で頼るジョブもすべて動かし直す。
+#   この2つの検査には、承認を待つ検査 dependency-cooldown が needs で頼っている
+export CAF_RERUN_WITH_GATED='["dependency-graph-generate","dependency-graph-submit"]'
+# CAF_RERUN_NEEDS: 必須の検査の名前ごとに、その検査のジョブが needs と if: always() で頼って結論を読む、
+#   期待一覧に無いジョブの名前の配列を持つオブジェクト。analyze は言語ごとに分かれるので、
+#   最新の回のジョブの一覧では、名前が「analyze (」で始まる
+export CAF_RERUN_NEEDS='{"backend-test":["backend-go"],"codeql-complete":["analyze","upload"]}'
+
 # key_issues [<閉じた日時の下限>]  < Issue の一覧の JSON(gh api --paginate --slurp の応答)
 #   github-actions[bot] が起票した鍵の Issue(題名が CAF_KEY_TITLE で、本文に CAF_KEY_MARKER を持つ Issue)の
 #   番号を1行に1つ出す。利用者は同じ題名と目印で Issue を起票できるので、作成者も見る。

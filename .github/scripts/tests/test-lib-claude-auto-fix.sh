@@ -602,6 +602,18 @@ EOF
     expect_rc1 "cooldown_outcome: 引数が3つでなければ失敗する" cooldown_outcome 0 0
 fi
 
+if selected rerun_constants; then
+    # 3つの定数が文字列の JSON の配列と、値が文字列の配列のオブジェクトである。
+    # 値がワークフローのファイルと期待一覧に合うかは、test-claude-auto-fix-workflows.sh が確かめる
+    for v in CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED; do
+        expect_eq "${v} が、空でない、文字列の JSON の配列である" true \
+            "$(jq 'type == "array" and length > 0 and all(.[]; type == "string")' <<<"${!v:-}" 2>/dev/null || echo false)"
+    done
+    expect_eq "CAF_RERUN_NEEDS が、空でない、値がどれも空でない文字列の JSON の配列のオブジェクトである" true \
+        "$(jq 'type == "object" and length > 0
+            and all(.[]; type == "array" and length > 0 and all(.[]; type == "string"))' <<<"${CAF_RERUN_NEEDS:-}" 2>/dev/null || echo false)"
+fi
+
 if [ "$CASES_RUN" -eq 0 ]; then
     echo "NG: 場合 ${CASE} はありません"
     exit 1

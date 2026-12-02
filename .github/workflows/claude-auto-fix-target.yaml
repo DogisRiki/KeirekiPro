@@ -118,6 +118,7 @@ jobs:
       base_sha: ${{ steps.prepare.outputs.base_sha }}
       base_sha256: ${{ steps.prepare.outputs.base_sha256 }}
       checks: ${{ steps.prepare.outputs.checks }}
+      merge_head: ${{ steps.prepare.outputs.merge_head }}
     steps:
       # claude-auto-fix-prepare.sh は、作業フォルダの最上位の履歴のすべてを読む
       - name: Checkout code
@@ -894,6 +895,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
           CAF_MAIN_SHA: ${{ needs.prepare.outputs.main_sha }}
+          CAF_MERGE_HEAD: ${{ needs.prepare.outputs.merge_head }}
           KIND: ${{ inputs.kind }}
           KEY: ${{ inputs.key }}
           REASON: ${{ inputs.reason }}
