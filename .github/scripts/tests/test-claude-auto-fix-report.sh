@@ -10,7 +10,7 @@
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=record)。
 # 名前は record notify-no-file unfixed-new dependabot container existing sweep red-check codeql
 # key key-close pr-close unavailable-to-unfixed many api-fail unavailable-3days unavailable-not-yet blocked-days
-# unavailable-open unavailable-codeql unavailable-container gone job-results usage。
+# unavailable-cooldown unavailable-open unavailable-codeql unavailable-container gone job-results usage。
 # どの場合でも、終わりに、PR を閉じる操作とブランチを消す操作と、マージと却下と @dependabot を含む
 # 呼び出しが無いことを確かめる。
 # =====================================================================
@@ -251,7 +251,7 @@ if want record; then
     new_case record
     HEAD_ARG=0123456789abcdef0123456789abcdef01234567 run_report record unfixed npm left@1.2.3 trigger "" "" "$NPM_DETAIL" guard ""
     expect_eq "record が0で終わる" "$RC" 0
-    expect_eq "record が決めた結果を標準出力に書く" "$OUT" "result=unfixed"
+    expect_eq "record が決めた結果を標準出力に書く" "$OUT" $'result=unfixed\ncause=guard'
     F="$CAP/rt/outcome/outcome.json"
     expect_eq "record が決めた結果を結果のファイルに書く" "$(jq -r .result "$F")" unfixed
     expect_eq "結果のファイルに種類と key を書く" "$(jq -r '.kind + " " + .key' "$F")" "npm left@1.2.3"
@@ -601,6 +601,30 @@ if want blocked-days; then
     expect_safe
 fi
 
+if want unavailable-cooldown; then
+    new_case unavailable-cooldown
+    seed_run 33 npm left@1.2.3 blocked cooldown "$(ago $((2 * DAY)))"
+    seed_run 34 npm left@1.2.3 unavailable cooldown-judge-failure "$(ago "$DAY")"
+    run_report notify unavailable npm left@1.2.3 retry "" "" "$NPM_DETAIL" cooldown-graph-failure ""
+    expect_eq "72時間の検査が判定できなかった日を含む3つの違う日で0で終わる" "$RC" 0
+    expect_eq "72時間の検査が判定できなかった日も3日に数えて知らせの Issue を起票する" "$(created_count)" 1
+    BODY=$(issue_field 100 body)
+    UNDECIDED="公開から72時間経ったかの検査が判定できなかったので、PR にするのを待ちました"
+    expect_has "前の日の判定できなかったことを書く" "$BODY" "${UNDECIDED}(理由の種類: ${BQ}cooldown-judge-failure${BQ})"
+    expect_has "この実行の判定できなかったことを書く" "$BODY" "${UNDECIDED}(理由の種類: ${BQ}cooldown-graph-failure${BQ})"
+    expect_not_has "72時間の検査が判定できなかったとき、Claude を動かせなかったと書かない" "$BODY" "Claude を動かせませんでした"
+    expect_eq "72時間経っていない版を使うと書くのは、blocked の日だけである" "$(grep -c "公開から72時間経っていない版" <<<"$BODY")" 1
+
+    new_case unavailable-cooldown-codeql
+    seed_run 35 codeql 12 unavailable cooldown-push-failure "$(ago $((2 * DAY)))"
+    seed_run 36 codeql 12 unavailable cooldown-judge-cancelled "$(ago "$DAY")"
+    run_report notify unavailable codeql 12 retry "" "" "" cooldown-graph-failure ""
+    BODY=$(issue_field 100 body)
+    expect_has "種類が codeql でも、72時間の検査が判定できなかったと書く" "$BODY" "$UNDECIDED"
+    expect_not_has "種類が codeql では、72時間の検査が判定できなかったときも理由の種類を書かない" "$BODY" "cooldown-"
+    expect_safe
+fi
+
 if want unavailable-open; then
     new_case unavailable-open
     seed_issue 40 "Claude が3日続けて動けなかった npm の部品 left@1.2.3 の脆弱性" claude-auto-fix "$BOT" "本文
@@ -672,7 +696,7 @@ expect_job() {
     rm -rf "$CAP/rt" "$CAP/summary"
     JOBS="$2" run_report record "" npm left@1.2.3 trigger "" "" "$NPM_DETAIL" "" ""
     expect_eq "$1: 0で終わる" "$RC" 0
-    expect_eq "$1: 標準出力の結果" "$OUT" "result=$3"
+    expect_eq "$1: 標準出力の結果" "$OUT" "result=$3"$'\n'"cause=$4"
     expect_eq "$1: 結果のファイルの結果と理由の種類" "$(jq -r '.result + " " + (.cause // "null")' "$CAP/rt/outcome/outcome.json" 2>/dev/null)" "$3 $4"
 }
 
@@ -684,7 +708,7 @@ if want job-results; then
     expect_job "verify で止まる" '{"prepare":"success","edit":"success","verify":"failure","ship":"skipped"}' unfixed verify-failure
     expect_job "verify-image で止まる" '{"prepare":"success","edit":"success","verify":"success","verify-image":"failure"}' unfixed verify-image-failure
     expect_job "verify が取り消される" '{"verify":"cancelled"}' unfixed verify-cancelled
-    for j in cooldown-push cooldown-judge; do
+    for j in cooldown-push cooldown-graph cooldown-judge; do
         expect_job "$j で止まる" "{\"prepare\":\"success\",\"edit\":\"success\",\"verify\":\"success\",\"$j\":\"failure\",\"ship\":\"skipped\"}" unavailable "$j-failure"
     done
     expect_job "ship で止まる" '{"prepare":"success","edit":"success","verify":"success","ship":"failure"}' unavailable ship-failure
@@ -693,10 +717,15 @@ if want job-results; then
     expect_job "JOB_RESULTS が無く結果も無い" "" unavailable no-outcome
     rm -rf "$CAP/rt"
     JOBS='{"ship":"failure"}' run_report record pr npm left@1.2.3 trigger "" "" "$NPM_DETAIL" "" "$BASE_URL/pull/31"
-    expect_eq "結果の引数があれば、止まったジョブがあっても結果を変えない" "$OUT" "result=pr"
+    expect_eq "結果の引数があれば、止まったジョブがあっても結果を変えない" "$OUT" $'result=pr\ncause='
     rm -rf "$CAP/rt"
     JOBS='{"edit":"failure"}' run_report record "" npm left@1.2.3 trigger "" "" "$NPM_DETAIL" claude-error ""
     expect_eq "理由の種類の引数があれば、それを残す" "$(jq -r .cause "$CAP/rt/outcome/outcome.json")" claude-error
+    rm -rf "$CAP/rt"
+    JOBS='{"verify":"success","cooldown-push":"success","cooldown-graph":"failure","cooldown-judge":"failure"}' \
+        run_report record "" npm left@1.2.3 trigger "" "" "$NPM_DETAIL" changed ""
+    expect_eq "cooldown のジョブで止まれば、理由の種類の引数があっても、止まったジョブの名前にする" "$(jq -r .cause "$CAP/rt/outcome/outcome.json")" cooldown-graph-failure
+    expect_eq "cooldown のジョブで止まったときの理由の種類を標準出力に書く" "$OUT" $'result=unavailable\ncause=cooldown-graph-failure'
     expect_eq "止まったジョブから結果を決めても Issue の API を呼ばない" "$(wc -c <"$CAP/gh.calls" | tr -d ' ')" 0
     expect_safe
 fi

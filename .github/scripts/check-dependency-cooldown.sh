@@ -50,10 +50,12 @@
 # PR を作る前の判定(COOLDOWN_MODE=predict。claude-auto-fix-target.yaml の cooldown-judge ジョブから実行):
 #   PR の検査がこの変更をどちらに扱うかを、PR を作る前に同じ判定で見込む。PR_NUMBER を求めず、
 #   上の流れの 1 から 4 だけを行い、記録のコメントを読みも書きもせず、所有者の承認も確かめない。
-#   終わり方は次の3つである。
+#   終わり方は次の4つである。
 #     0: 公開から72時間経っていない版が無い
 #     3: PR の検査であれば、記録のコメントを書いて所有者の承認を求める見込み(1 から 4 をすべて通った)
-#     1: PR の検査であれば、記録のコメントを書かずに赤にする見込みか、判定できない
+#     1: PR の検査であれば、記録のコメントを書かずに赤にする見込み(1 から 4 のどれかで止めた)
+#     2: 判定できない(比較の API が失敗した、部品の一覧がそろっていない、公開時刻を取れない)。
+#        PR の検査では、この場合も1で終わる
 # =====================================================================
 set -euo pipefail
 
@@ -95,7 +97,19 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 COOLDOWN_SECONDS=$((COOLDOWN_HOURS * 3600))
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+# PR を作る前の判定で、1 から 4 で版を止めたのでないのに1で終わるのは、判定できなかったときである。
+# 72時間経っていない版を止めたときと呼び出し元が見分けられるように、終了コードを2にする
+STOPPED=false
+# shellcheck disable=SC2329 # trap から呼ぶ
+finish() {
+    local rc=$?
+    rm -rf "$TMP"
+    if [ "$COOLDOWN_MODE" = predict ] && [ "$rc" -eq 1 ] && [ "$STOPPED" = false ]; then
+        rc=2
+    fi
+    exit "$rc"
+}
+trap finish EXIT
 
 # --- スナップショットの取り込み状況の確認 ---------------------------------------
 # 比較APIは head 側のスナップショットがまだ取り込まれていない場合でも、エラーではなく
@@ -503,6 +517,7 @@ stop_if_blocked() {
         fi
         echo ""
     } >>"$SUMMARY"
+    STOPPED=true
     exit 1
 }
 
