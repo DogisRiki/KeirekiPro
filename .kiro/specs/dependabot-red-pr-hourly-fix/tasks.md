@@ -110,7 +110,7 @@
   - _要件: 1.3, 3.3, 4.1, 4.2, 4.3_
   - _対象の部品: claude-auto-fix-dispatch.sh_
 
-- [ ] 4. ワークフローが、Dependabot の PR の検査の終わりで振り分けのスクリプトを動かすようにする
+- [x] 4. ワークフローが、Dependabot の PR の検査の終わりで振り分けのスクリプトを動かすようにする
 - [x] 4.1 8つのワークフローの終わりをきっかけに足し、run-branch ジョブが Dependabot のブランチの PR の実行だけで動くようにする (並行可)
 
   Claude は、置き場所の `claude-auto-fix.yaml` を、設計の「claude-auto-fix.yaml」の部品の節の「いつ動くか」のとおりに直す。`on.workflow_run.workflows` に8つのワークフローを足し、run-branch ジョブに設計の式の `if` を足す。Claude は、ワークフローの先頭の説明のコメントも直す。Claude は、`test-claude-auto-fix-workflows.sh` の関数 `runs` に、`contains(fromJSON('<JSON の配列>'), <式>)` と `startsWith(<式>, '<文字列>')` を jq の式に直す決まりを足し、関数 `wr` に `head_repository.full_name` と `head_branch` と `event` と `github.repository` を足す。Claude は、今の「workflow_run は4つのワークフローの completed である」の場合と「run-branch ジョブが if を持たない」の場合を、`on.workflow_run.workflows` に足した8つのワークフローと、run-branch ジョブに足した `if` に合わせて直し、場合を足す。
@@ -123,7 +123,7 @@
   - _対象の部品: claude-auto-fix.yaml_
   - _依存: 2.2_
 
-- [ ] 4.2 dispatch ジョブが形 dependabot を選び、形 dependabot の実行を1つずつ動かすようにする
+- [x] 4.2 dispatch ジョブが形 dependabot を選び、形 dependabot の実行を1つずつ動かすようにする
 
   Claude は、置き場所の `claude-auto-fix.yaml` の dispatch ジョブを、設計の同じ部品の節の「いつ動くか」の同時実行の組と「呼び出し方」のとおりに直す。Dispatch targets の手順は、今の4つのきっかけのワークフローの終わりでは `trigger` を、ほかの `workflow_run` では `dependabot` を引数にする。Test dispatch script の手順は、新しいスクリプトのテストも流す。Claude は、`test-claude-auto-fix-workflows.sh` の、きっかけのワークフローの名前を `W0` にした `workflow_run` で `trigger` を期待する今の場合と、「同時実行の組が無い」の場合を、直した Dispatch targets の手順の引数の選び方と、dispatch ジョブに足した同時実行の組に合わせて直し、場合を足す。
   - 完了の確かめ方: 次の2つが起きる
