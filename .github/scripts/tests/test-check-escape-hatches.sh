@@ -176,7 +176,26 @@ approve() { OWNER_VAL="true"; }
 
 rename_only() { git mv frontend/src/plain.test.ts frontend/src/renamed.test.ts; }
 rename_hatched() { git mv frontend/src/hatched.ts frontend/src/moved.ts; }
+rename_plain_source() { git mv frontend/src/app.ts frontend/src/main.ts; }
+rename_spec_out() { git mv frontend/src/plain.test.ts frontend/src/plain.ts; }
+rename_go_test() { git mv "$GO_DIR/sample_test.go" "$GO_DIR/moved_test.go"; }
+rename_gate_out() { git mv .github/workflows/dummy.yaml doc/dummy.yaml; }
+rename_gate_in() { git mv doc/dummy.yaml .github/workflows/dummy.yaml; }
 delete_test_file() { git rm -q frontend/src/plain.test.ts; }
+# 差分を出さない指定を付けたファイルの変更
+hide_diff() { echo "$1 -diff" >>.gitattributes; }
+
+# Go のテストのアサーションの変更と削除
+go_drop_fatal() { sed -i '/t.Fatal(/d' "$GO_DIR/sample_test.go"; }
+go_change_condition() { sed -i 's/if Add(1, 2) != 3 {/if Add(1, 2) == 0 {/' "$GO_DIR/sample_test.go"; }
+go_delete_test_file() { git rm -q "$GO_DIR/sample_test.go"; }
+go_add_test() { printf '\nfunc TestAdd2(t *testing.T) {\n    if Add(2, 2) != 4 {\n        t.Error("wrong")\n    }\n}\n' >>"$GO_DIR/sample_test.go"; }
+# base に書いた行を、head で消す。行を1つだけ持つテストのファイルで、どの行を見つけるかを試す
+go_line_in_base() {
+    printf 'package sample\n%s\n' "$1" >"$GO_DIR/line_test.go"
+    commit_as_base
+    printf 'package sample\n' >"$GO_DIR/line_test.go"
+}
 
 skip_outside_scope() { sed -i 's/^it(/it.skip(/' doc/sample.test.ts; }
 add_plusplus_disable() { echo '++counter; // eslint-disable-line no-plusplus' >>frontend/src/app.ts; }
@@ -295,6 +314,79 @@ drop_ts_assert
 justify
 run_check 0 "PR本文に理由があればアサーション削除を通す"
 
+seed
+go_drop_fatal
+run_check 1 "Go のテストを失敗させる行の削除を見つける"
+check_summary "既存テストのアサーション変更・削除" "Go のアサーション削除が報告される"
+check_summary "sample_test.go" "Go のアサーションを消したファイルの名前が報告される"
+
+seed
+go_drop_fatal
+justify
+run_check 0 "PR本文に理由があれば Go のアサーション削除を通す"
+
+seed
+go_change_condition
+run_check 1 "Go のテストの if の条件の変更を見つける"
+check_summary "if Add(1, 2) != 3 {" "変える前の条件が報告される"
+
+seed
+go_delete_test_file
+run_check 1 "Go のテストのファイルの削除を見つける"
+
+seed
+go_add_test
+run_check 0 "Go のテストを足す変更は通す"
+
+seed
+drop_ts_assert
+go_drop_fatal
+run_check 1 "frontend と backend の両方のアサーション削除を見つける"
+check_summary "plain.test.ts" "両方を消したときに frontend のファイルが報告される"
+check_summary "sample_test.go" "両方を消したときに backend のファイルが報告される"
+
+for line in \
+    '    t.Error("x")' \
+    '    t.Errorf("x %d", 1)' \
+    '    t.Fatal("x")' \
+    '    t.Fatalf("x %d", 1)' \
+    '    t.Fail()' \
+    '    tb.FailNow()' \
+    '    } else if got != want {' \
+    '    assertBody(t, got, want)' \
+    '    wantRows(t, db, 3)' \
+    '    h.checkCalls(t, 1)' \
+    '    require.Equal(t, 1, 2)'; do
+    seed
+    go_line_in_base "$line"
+    run_check 1 "Go のテストの「${line#"${line%%[! ]*}"}」の行の削除を見つける"
+    check_summary "line_test.go: $line" "削除した行が報告される"
+done
+
+for line in \
+    '    user := loadUser(t, db)' \
+    '    want := 3' \
+    '    // note' \
+    '    notify(t)'; do
+    seed
+    go_line_in_base "$line"
+    run_check 0 "Go のテストの「${line#"${line%%[! ]*}"}」の行の削除は通す"
+done
+
+# 名前にアサーションの形を含むファイルの、アサーションでない行
+seed
+printf 'package sample\n// note\n' >"$GO_DIR/if assertX(.Error(_test.go"
+commit_as_base
+printf 'package sample\n' >"$GO_DIR/if assertX(.Error(_test.go"
+run_check 0 "ファイルの名前だけがアサーションの形のときは通す"
+
+# テストでない Go のファイルの if は見ない
+seed
+printf 'package sample\n    if a {\n' >"$GO_DIR/plain.go"
+commit_as_base
+printf 'package sample\n' >"$GO_DIR/plain.go"
+run_check 0 "テストでない Go のファイルの if の削除は通す"
+
 echo "--- 6. ゲート設定ファイルの変更 ---"
 seed
 touch_gate_file
@@ -319,8 +411,61 @@ check_summary "eslint-disable インライン追加" "++ で始まる行が報�
 
 echo "--- リネームと削除の意味論 ---"
 seed
+rename_plain_source
+run_check 0 "ハッチもアサーションも含まないファイルのリネームは通す"
+
+seed
 rename_only
-run_check 0 "ハッチを含まないファイルのリネームは通す"
+run_check 1 "アサーションを含むテストのリネームは、理由が無ければ失敗する"
+check_summary "frontend/src/plain.test.ts" "リネームの元の名前が報告される"
+
+seed
+rename_only
+justify
+run_check 0 "アサーションを含むテストのリネームは、理由があれば通る"
+
+seed
+rename_spec_out
+run_check 1 "テストをテストでない名前に変える変更を見つける"
+
+seed
+rename_go_test
+run_check 1 "Go のテストのリネームは、理由が無ければ失敗する"
+check_summary "sample_test.go" "Go のテストの元の名前が報告される"
+
+seed
+rename_gate_out
+run_check 1 "ゲート設定ファイルを外へ動かす変更は、所有者の承認が無ければ失敗する"
+check_summary ".github/workflows/dummy.yaml" "動かす前のゲート設定ファイルの名前が報告される"
+
+seed
+rename_gate_out
+approve
+run_check 0 "ゲート設定ファイルを外へ動かす変更は、所有者の承認があれば通る"
+
+seed
+rename_gate_out
+commit_as_base
+rename_gate_in
+run_check 1 "ゲート設定ファイルになる名前への変更は、所有者の承認が無ければ失敗する"
+
+# 内容を変えない名前の変更を見分ける git の設定があっても、同じ結果になる
+seed
+git config diff.renames copies
+rename_gate_out
+run_check 1 "git の設定で名前の変更を見分けるときも、動かす前の名前を調べる"
+
+seed
+hide_diff '*.test.ts'
+commit_as_base
+skip_plain
+run_check 1 "差分を出さない指定のあるファイルでも skip 追加を見つける"
+
+seed
+hide_diff '*_test.go'
+commit_as_base
+go_drop_fatal
+run_check 1 "差分を出さない指定のあるファイルでもアサーション削除を見つける"
 
 seed
 rename_hatched
