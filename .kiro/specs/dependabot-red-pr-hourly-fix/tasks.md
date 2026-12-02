@@ -111,7 +111,7 @@
   - _対象の部品: claude-auto-fix-dispatch.sh_
 
 - [ ] 4. ワークフローが、Dependabot の PR の検査の終わりで振り分けのスクリプトを動かすようにする
-- [ ] 4.1 8つのワークフローの終わりをきっかけに足し、run-branch ジョブが Dependabot のブランチの PR の実行だけで動くようにする (並行可)
+- [x] 4.1 8つのワークフローの終わりをきっかけに足し、run-branch ジョブが Dependabot のブランチの PR の実行だけで動くようにする (並行可)
 
   Claude は、置き場所の `claude-auto-fix.yaml` を、設計の「claude-auto-fix.yaml」の部品の節の「いつ動くか」のとおりに直す。`on.workflow_run.workflows` に8つのワークフローを足し、run-branch ジョブに設計の式の `if` を足す。Claude は、ワークフローの先頭の説明のコメントも直す。Claude は、`test-claude-auto-fix-workflows.sh` の関数 `runs` に、`contains(fromJSON('<JSON の配列>'), <式>)` と `startsWith(<式>, '<文字列>')` を jq の式に直す決まりを足し、関数 `wr` に `head_repository.full_name` と `head_branch` と `event` と `github.repository` を足す。Claude は、今の「workflow_run は4つのワークフローの completed である」の場合と「run-branch ジョブが if を持たない」の場合を、`on.workflow_run.workflows` に足した8つのワークフローと、run-branch ジョブに足した `if` に合わせて直し、場合を足す。
   - 完了の確かめ方: `run-tests.sh` で流した `test-claude-auto-fix-workflows.sh` の場合が、前からある場合も含めてすべて通る
