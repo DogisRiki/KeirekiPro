@@ -120,11 +120,25 @@ func TestRender_ThirdWaitsForFirst(t *testing.T) {
 	t.Run("同時に印刷するのは2つまで", func(t *testing.T) {
 		var mu sync.Mutex
 		running, peak := 0, 0
-		e.beforePrint = func(context.Context, *chromedp.Target) error {
+		// 上限の数の印刷がそろうまで、どの印刷も先へ進めない。
+		// 待つ時間で重なりを作ると、CI の機械が混んでいるときに重ならずに落ちるためである。
+		filled := make(chan struct{})
+		var fillOnce sync.Once
+		e.beforePrint = func(ctx context.Context, _ *chromedp.Target) error {
 			mu.Lock()
 			running++
 			peak = max(peak, running)
+			if running == DefaultMaxConcurrent {
+				fillOnce.Do(func() { close(filled) })
+			}
 			mu.Unlock()
+			select {
+			case <-filled:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			// 上限を超えて印刷が割り込むかを見るために、そろったあとも少し印刷を止めておく。
+			// この待つ時間は、上限を守るときの結果を変えない。
 			time.Sleep(300 * time.Millisecond)
 			mu.Lock()
 			running--
