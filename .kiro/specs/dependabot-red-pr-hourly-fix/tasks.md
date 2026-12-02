@@ -11,7 +11,7 @@
   - 受入基準とテストの対応: Claude は、このタスクで、あとのタスクで受入基準を確かめるための置き場所とスクリプト `run-tests.sh` を作る。このタスクだけで確かめる受入基準は無い
   - _要件: 1.1_
 
-- [ ] 2. Claude の変更の PR の本文に、直した Dependabot の PR の head のコミットを書く処理と、共通のスクリプトの定数と、赤の検査を1回だけ動かし直すスクリプトを作る
+- [x] 2. Claude の変更の PR の本文に、直した Dependabot の PR の head のコミットを書く処理と、共通のスクリプトの定数と、赤の検査を1回だけ動かし直すスクリプトを作る
 - [x] 2.1 種類 dependabot の Claude の変更の PR の本文に、直した Dependabot の PR の head のコミットを書く (並行可)
 
   Claude は、置き場所の3つのファイルを、設計の「claude-auto-fix-prepare.sh、claude-auto-fix-target.yaml、claude-auto-fix-ship.sh」の部品の節のとおりに直す。`claude-auto-fix-prepare.sh` は、出力に `merge_head` を足す。`claude-auto-fix-target.yaml` は、`merge_head` を、`claude-auto-fix-ship.sh` に `CAF_MERGE_HEAD` として渡す。`claude-auto-fix-ship.sh` は、本文に目印 `claude-auto-fix-dependabot-head` の行を書く。Claude は、`test-claude-auto-fix-prepare.sh` と `test-claude-auto-fix-ship.sh` に場合を足す。
@@ -51,7 +51,7 @@
   - _対象の部品: claude-auto-fix-dependabot-rerun.sh_
   - _依存: 2.2_
 
-- [ ] 2.4 赤の検査の動かし直しを GitHub に頼む処理を足す
+- [x] 2.4 赤の検査の動かし直しを GitHub に頼む処理を足す
 
   Claude は、置き場所の `claude-auto-fix-dependabot-rerun.sh` に、動かし直しを頼む処理を足す。Claude は、この処理を、設計の同じ部品の節の、残った検査を実行ごとに動かし直す手順の5と、動かし直しの API が失敗したときの手順の6と、結果を `rerun` にする手順の7の決まりのとおりに作る。この処理は、頼む直前に PR の head のコミットと実行の `head_sha` を読み直し、実行ごとに、`rerun-failed-jobs` で赤のジョブをすべて動かし直すか、最新の回のジョブの ID でジョブを1つだけ動かし直す。Claude は、テスト `test-claude-auto-fix-dependabot-rerun.sh` に、設計の「テストの方針」の単体テストの項の残りの場合を足す。Claude は、このテストに、すべての場合を流したあとに偽の `gh` の書き込みの記録を読み、取り消しの API と PR を閉じる API とコメントの API と Dependabot の PR への push が無いことを確かめる場合も足す。
   - 完了の確かめ方: 次の2つが起きる
