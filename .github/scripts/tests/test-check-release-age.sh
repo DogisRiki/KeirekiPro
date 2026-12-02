@@ -622,12 +622,17 @@ gomod_index github.com/other/mod v1.0.0 3600
 run
 expect_decision "索引の読んだ範囲に無い gomod の版は、73時間より前に取り込まれたとして通す" reserve "すべて公開から72時間経った"
 
-# 版の先頭の v と、モジュールの名前の大文字と小文字は lib-gomod-index.sh が照らす
+# 版の先頭の v と、モジュールの名前の大文字と小文字は lib-gomod-index.sh が照らす。
+# 大文字と小文字だけが違う名前の新しい記録では待たない
 reset_scenario
 files_json "backend/go.mod" "$(gomod_patch v5.7.6)" >"$WORK/files.json"
 gomod_index github.com/Jackc/pgx/v5 v5.7.6 3600
 run
-expect_decision "モジュールの名前の大文字と小文字が違っても照らす" wait "github.com/jackc/pgx/v5@v5.7.6"
+expect_decision "モジュールの名前の大文字と小文字が違う記録では待たない" reserve "すべて公開から72時間経った"
+gomod_index github.com/Jackc/pgx/v5 v5.7.6 60 github.com/jackc/pgx/v5 v5.7.6 3600
+run
+expect_decision "大文字と小文字まで同じ名前の記録で待つ" wait "github.com/jackc/pgx/v5@v5.7.6"
+expect_decision "大文字と小文字まで同じ名前の記録から72時間で予約する" wait "$(epoch_iso "$((NOW - 3600 + 259200))") 以降"
 
 # 2つの go.mod の更新は、新しい方の取り込みの時刻で待つ
 reset_scenario
