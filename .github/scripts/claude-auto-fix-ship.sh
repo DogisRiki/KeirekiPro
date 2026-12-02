@@ -36,6 +36,11 @@
 #   CAF_TARGET_DIR     作業のフォルダ(起点のコミットを checkout したリポジトリ)。既定は target
 #   CAF_MAIN_SHA       prepare ジョブの出力 main_sha。reason が red-check でないときは必須で、
 #                      起点のコミットの祖先でなければならない
+#   CAF_MERGE_HEAD     prepare ジョブの出力 merge_head(Dependabot の PR の head のコミットの SHA)。空でもよい。
+#                      空でなければ40文字の小文字の16進数でなければならず、違えば PR を作らずに2で終わる。
+#                      種類が dependabot のとき、本文の目印 claude-auto-fix-pr の次の行に、
+#                      目印 claude-auto-fix-dependabot-head sha=<この SHA> を書く。振り分けのスクリプトが、
+#                      マージされた PR のこの目印を読み、同じ head のコミットについて Claude を動かさない
 #
 # テスト: .github/scripts/tests/test-claude-auto-fix-ship.sh
 # =====================================================================
@@ -176,6 +181,9 @@ write_body() {
             echo "Dependabot の PR の版上げも、この PR の1つのコミットに入っています。Dependabot の PR は閉じずに残します。"
         fi
         echo "$marker"
+        if [ "$KIND" = dependabot ] && [ -n "$MERGE_HEAD" ]; then
+            marker_line dependabot-head "sha=${MERGE_HEAD}" || fail "Dependabot の PR の head の目印を作れません"
+        fi
         if [ -n "$DETAIL" ]; then
             printf '<!-- claude-auto-fix-detail %s -->\n' "$(printf '%s' "$DETAIL" | base64 -w0)"
         fi
@@ -261,6 +269,8 @@ main() {
         jq -e 'type == "object"' >/dev/null 2>&1 <<<"$DETAIL" || usage "detail が JSON のオブジェクトではありません"
     fi
     [[ "$SHA" =~ ^[0-9a-f]{64}$ ]] || usage "sha256 の形が違います"
+    MERGE_HEAD="${CAF_MERGE_HEAD:-}"
+    [ -z "$MERGE_HEAD" ] || [[ "$MERGE_HEAD" =~ ^[0-9a-f]{40}$ ]] || usage "CAF_MERGE_HEAD の形が違います"
     [ -f "$FINAL_PATCH" ] && [ -r "$FINAL_PATCH" ] || usage "final.patch を読めません: ${FINAL_PATCH}"
     REPO="${GITHUB_REPOSITORY:-}"
     [[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || usage "GITHUB_REPOSITORY の形が違います"

@@ -11,7 +11,8 @@
 # 名前は args vuln_fix go_stdlib not_failure codeql container dependabot user_content
 # claude_pr vuln_branch unfixed_issue container_unfixed unavailable same_day trigger_source manual manual_vuln
 # manual_unfixed manual_stuck retry_unavailable retry_today retry_cancelled retry_origin key_open key_open_none key_closed
-# key_closed_late recollect_filters fails。
+# key_closed_late recollect_filters fails dep_mode dep_green dep_notes dep_unfixable dep_key_open dep_error dep_merged
+# dep_weekly dep_retry dep_manual dep_retry_key dep_weekly_key。
 # =====================================================================
 set -uo pipefail
 
@@ -104,6 +105,32 @@ for a in "$@"; do
 done
 if [ -n "${FAIL_EP:-}" ] && [[ "$ep" == *"$FAIL_EP"* ]]; then exit 1; fi
 case "$ep" in
+*/actions/runs/*/jobs*)
+    # 実行のジョブの一覧: FX/jobs-<実行の ID>.json
+    id="${ep#*/actions/runs/}"
+    f="jobs-${id%%/*}.json"
+    ;;
+*/actions/runs/*/rerun-failed-jobs | */actions/jobs/*/rerun)
+    # 動かし直しの POST。FX/refuse-<実行かジョブの ID> があれば、その中身をエラーの文にして断る
+    id="${ep%/*}"
+    id="${id##*/}"
+    if [ -f "$FX/refuse-${id}" ]; then
+        cat "$FX/refuse-${id}" >&2
+        exit 1
+    fi
+    exit 0
+    ;;
+*/actions/runs\?head_sha=*)
+    # head のコミットの実行の一覧: FX/wfruns-<SHA>.json。無ければ空の一覧を返す
+    s="${ep#*head_sha=}"
+    f="wfruns-${s%%&*}.json"
+    [ -f "$FX/$f" ] || printf '{"workflow_runs":[]}' >"$FX/$f"
+    ;;
+*/pulls/[0-9]*)
+    # 1つの PR: FX/pull-<番号>.json
+    n="${ep##*/pulls/}"
+    f="pull-${n%%[?/]*}.json"
+    ;;
 */actions/workflows/claude-auto-fix-target.yaml/runs*) f=target-runs.json ;;
 */actions/workflows/frontend-vuln-fix.yaml/runs*) f=fw-runs.json ;;
 */actions/workflows/backend-vuln-fix.yaml/runs*) f=bw-runs.json ;;
@@ -131,6 +158,7 @@ case "$ep" in
     ;;
 */issues\?labels=claude-auto-fix\&*) f=issues-caf.json ;;
 */issues\?labels=container-vuln\&*) f=issues-cv.json ;;
+*/pulls\?state=closed*) f=pulls-closed.json ;;
 */pulls\?state=all*) f=pulls-all.json ;;
 */pulls\?*) f=pulls.json ;;
 */commits/*/check-runs*) s="${ep#*/commits/}"; f="checkruns-${s%%/*}.json" ;;
@@ -174,8 +202,10 @@ CW="Scheduled Container Image Vulnerability Scan"
 # 場合ごとに、偽の GitHub を空にする
 reset() {
     rm -f "$FX"/*.jsonl "$FX"/run-*.json "$FX"/comments-*.json "$FX"/checkruns-*.json "$FX"/outcome-*.json \
+        "$FX"/jobs-*.json "$FX"/wfruns-*.json "$FX"/pull-*.json "$FX"/refuse-* \
         "$FAKE_LOG" "$DISPATCH_LOG" "$GITHUB_STEP_SUMMARY"
-    for f in pulls pulls-all issues-caf issues-caf-closed issues-cv codeql-alerts refs dependabot-alerts; do
+    export CAF_REQUIRED_CHECKS="$FX/required.json"
+    for f in pulls pulls-all pulls-closed issues-caf issues-caf-closed issues-cv codeql-alerts refs dependabot-alerts; do
         printf '[]' >"$FX/$f.json"
     done
     for f in target-runs fw-runs bw-runs; do printf '{"workflow_runs":[]}' >"$FX/$f.json"; done
@@ -253,6 +283,48 @@ checkruns() {
             conclusion: (if (.value | IN($ARGS.positional[])) then "failure" else "success" end)}))}' \
         --args "$@" >"$FX/checkruns-${sha}.json"
 }
+# 動かし直しの判定が読む検査の記録: prruns <SHA> <実行の ID> <赤の検査の名前>...
+# checkruns の7つの検査を、終わった検査として、実行 <ID> のジョブ(ID は検査の ID + 100)の details_url を付けて置く。
+# 実行 <ID> を、その SHA の1回目の終わった実行として置き、7つの検査と同じ名前と結論のジョブを置く
+prruns() {
+    local sha="$1" run="$2"
+    shift 2
+    checkruns "$sha" "$@"
+    jq -c --argjson run "$run" '.check_runs |= map(. + {status: "completed",
+        details_url: "https://github.com/owner/repo/actions/runs/\($run)/job/\(.id + 100)"})' \
+        "$FX/checkruns-${sha}.json" >"$FX/checkruns.tmp" && mv "$FX/checkruns.tmp" "$FX/checkruns-${sha}.json"
+    jq -nc --argjson id "$run" --arg sha "$sha" '{id: $id, head_sha: $sha, status: "completed", conclusion: "failure", run_attempt: 1}' \
+        >"$FX/run-${run}.json"
+    jq -c '{jobs: [.check_runs[] | {id: (.id + 100), name, conclusion}]}' "$FX/checkruns-${sha}.json" >"$FX/jobs-${run}.json"
+}
+# 検査を、一度動かし直された検査にする: once <SHA> <検査の名前>
+# 同じ実行の同じ名前で、開始時刻が前の赤の検査の記録を足す。最新の記録の結論は変えない
+once() {
+    jq -c --arg n "$2" '.check_runs += [.check_runs[] | select(.name == $n)
+        | . + {id: (.id + 50), started_at: "2026-11-19T00:00:00Z", conclusion: "failure"}]' \
+        "$FX/checkruns-$1.json" >"$FX/checkruns.tmp" && mv "$FX/checkruns.tmp" "$FX/checkruns-$1.json"
+}
+# 検査を、動いている検査にする: running <SHA> <検査の名前>
+running() {
+    jq -c --arg n "$2" '.check_runs |= map(if .name == $n then . + {status: "in_progress", conclusion: null} else . end)' \
+        "$FX/checkruns-$1.json" >"$FX/checkruns.tmp" && mv "$FX/checkruns.tmp" "$FX/checkruns-$1.json"
+}
+# 1つの PR の今の答えを、PR の一覧の同じ番号の PR から置く: pull_now <番号> [今の head の SHA]
+pull_now() {
+    jq -c --argjson n "$1" --arg sha "${2:-}" '.[] | select(.number == $n) | if $sha == "" then . else .head.sha = $sha end' \
+        "$FX/pulls.json" >"$FX/pull-$1.json"
+}
+# 閉じた Claude の変更の PR の JSON: closed_fix <番号> <Dependabot の PR の番号> <目印の SHA> <merged_at か空> <head のリポジトリ> <ラベルの配列>
+# 本文は、claude-auto-fix-ship.sh と同じく、目印 claude-auto-fix-pr の行のすぐ後ろの行に、目印 claude-auto-fix-dependabot-head を置く
+closed_fix() {
+    pull "$1" DogisRiki-bot 9999999999999999999999999999999999999999 closed "fix/claude-auto-fix-dependabot-pr-$2" "$5" "$6" |
+        jq -c --arg key "$2" --arg sha "$3" --arg at "$4" '. + {merged_at: (if $at == "" then null else $at end),
+            body: "claude-auto-fix の仕組みが、Dependabot の PR を直すために作った PR です。\n<!-- claude-auto-fix-pr kind=dependabot key=\($key) -->\n<!-- claude-auto-fix-dependabot-head sha=\($sha) -->\n\n## 対象\n"}'
+}
+# 動かし直しの POST の呼び出しを、呼んだ先の後ろの部分で出す(例: actions/runs/5001/rerun-failed-jobs)
+reruns() { grep -E -- '-X POST ' "$FAKE_LOG" 2>/dev/null | sed -E 's#.*repos/owner/repo/##' | sort | paste -sd, -; }
+# まとめの行のうち、その PR の番号を持つ行の数: summary_lines <番号>
+summary_lines() { grep -cE -- ": dependabot $1(\\(|。|$)" "$GITHUB_STEP_SUMMARY" 2>/dev/null; }
 target_run() { # 表示名 状態 作成日時
     jq -nc --arg t "$1" --arg s "$2" --arg at "$3" "$OWN_RUN"' + {display_title: $t, status: $s, created_at: $at}'
 }
@@ -341,6 +413,8 @@ if want args; then
     expect_eq "manual は、きっかけの環境変数が無くても 0 で終わる" "$RC" 0
     run_mode retry
     expect_eq "retry は、きっかけの環境変数が無くても 0 で終わる" "$RC" 0
+    run_mode dependabot
+    expect_eq "dependabot は、きっかけの環境変数が無くても 0 で終わる" "$RC" 0
     run_mode manual extra
     expect_eq "引数が2つなら 2 で終わる" "$RC" 2
 fi
@@ -550,10 +624,18 @@ if want dependabot; then
         "$(pull 61 'dependabot[bot]' "$S61" open dependabot/b owner/repo '[]')" \
         "$(pull 62 'dependabot[bot]' "$S62" open dependabot/c owner/repo '[]')" \
         "$(pull 63 'dependabot[bot]' "$S63" open dependabot/d owner/repo '[]')" >"$FX/pulls.json"
-    checkruns "$S60" dependency-review
-    checkruns "$S61" dependency-cooldown
-    checkruns "$S62" dependency-review escape-hatch
-    checkruns "$S63" frontend-test escape-hatch
+    # 赤の検査は、どれも一度動かし直されてまた赤である
+    prruns "$S60" 5060 dependency-review
+    once "$S60" dependency-review
+    prruns "$S61" 5061 dependency-cooldown
+    once "$S61" dependency-cooldown
+    prruns "$S62" 5062 dependency-review escape-hatch
+    once "$S62" dependency-review
+    once "$S62" escape-hatch
+    prruns "$S63" 5063 frontend-test escape-hatch
+    once "$S63" frontend-test
+    once "$S63" escape-hatch
+    pull_now 63
     run_dispatch "$AW" 930
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "frontend-test と escape-hatch が赤の PR だけが起動される" "$(dispatched)" "dependabot 63"
@@ -574,6 +656,481 @@ if want dependabot; then
     else
         ng "dependency-review と escape-hatch の2つの PR が外れる"
     fi
+fi
+
+# --- 止まった Dependabot の PR の検査の動かし直し(dependabot) ---------------------------------
+# GitHub に書く呼び出しのうち、検査の動かし直しの POST のほかの呼び出しが無いことを確かめる
+only_reruns() {
+    if grep -E -- '(^| )(-X|--method)( |$)|^(issue|pr|label) ' "$FAKE_LOG" 2>/dev/null |
+        grep -vqE -- '-X POST repos/owner/repo/actions/(runs/[0-9]+/rerun-failed-jobs|jobs/[0-9]+/rerun)$'; then
+        ng "$1(動かし直しのほかに GitHub に書く呼び出しがありました)"
+    else
+        ok "$1"
+    fi
+}
+if want dep_mode; then
+    echo "[dep_mode] 形 dependabot で ready の PR だけ起動し、rerun と wait と head-moved の PR では起動せず、まとめに PR ごとの行を書く"
+    reset
+    S70=7000000000000000000000000000000000000000
+    S71=7100000000000000000000000000000000000000
+    S72=7200000000000000000000000000000000000000
+    S73=7300000000000000000000000000000000000000
+    arr \
+        "$(pull 70 'dependabot[bot]' "$S70" open dependabot/a owner/repo '[]')" \
+        "$(pull 71 'dependabot[bot]' "$S71" open dependabot/b owner/repo '[]')" \
+        "$(pull 72 'dependabot[bot]' "$S72" open dependabot/c owner/repo '[]')" \
+        "$(pull 73 'dependabot[bot]' "$S73" open dependabot/d owner/repo '[]')" >"$FX/pulls.json"
+    # 70: frontend-test が赤で、一度も動かし直されていない
+    prruns "$S70" 5070 frontend-test
+    pull_now 70
+    # 71: frontend-test が一度動かし直されて、また赤で終わった
+    prruns "$S71" 5071 frontend-test
+    once "$S71" frontend-test
+    pull_now 71
+    # 72: frontend-test が赤で、backend-test が動いている
+    prruns "$S72" 5072 frontend-test
+    running "$S72" backend-test
+    # 73: 動かし直しを頼む直前に、PR の head のコミットが変わった
+    prruns "$S73" 5073 frontend-test
+    pull_now 73 7333333333333333333333333333333333333333
+    run_mode dependabot
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "ready の PR だけが起動される" "$(dispatched)" "dependabot 71"
+    expect_eq "ready の PR の入力 checks は、5つの検査を除いた赤の検査" "$(input dependabot 71 checks)" '["frontend-test"]'
+    expect_eq "ready の PR の入力 reason は trigger" "$(input dependabot 71 reason)" trigger
+    expect_eq "ready の PR に入力 pr を渡さない" "$(input dependabot 71 pr)" "(無し)"
+    expect_eq "一度も動かし直されていない PR の実行だけを動かし直す" "$(reruns)" "actions/runs/5070/rerun-failed-jobs"
+    only_reruns "動かし直しのほかに GitHub に書かない"
+    if summary_has "- 検査を動かし直した: dependabot 70(frontend-test)" &&
+        summary_has "- 動かし直しを終えた: dependabot 71。frontend-test は一度動かし直されたので、動かし直さない" &&
+        summary_has "- 起動しなかった: dependabot 72(必須の検査が動いているので、終わるのを待つ)。動いている検査: backend-test" &&
+        summary_has "- 起動しなかった: dependabot 73(head のコミットが変わったので、新しいコミットの検査を待つ)。PR の head のコミットが 7333333333333333333333333333333333333333 に変わっていたので"; then
+        ok "PR ごとの結果の行と notes の文を GITHUB_STEP_SUMMARY に書く"
+    else
+        ng "PR ごとの結果の行と notes の文を GITHUB_STEP_SUMMARY に書く"
+    fi
+    expect_eq "起動しなかった PR のまとめの行は、PR ごとに1行" "$(summary_lines 70),$(summary_lines 72),$(summary_lines 73)" "1,1,1"
+    expect_eq "ready の PR のまとめの行は、結果の行と起動の行の2行" "$(summary_lines 71)" 2
+    expect_eq "ready の PR の結果の行を、起動の行より前に書く" \
+        "$(grep -nE ': dependabot 71(。|$)' "$GITHUB_STEP_SUMMARY" | cut -d: -f2- | sed -E 's/: dependabot 71.*//' | paste -sd, -)" \
+        "- 動かし直しを終えた,- 起動した"
+fi
+
+if want dep_green; then
+    echo "[dep_green] 動かし直した検査が緑で終わった PR を調べず、赤が承認を待つ検査だけの PR では動かし直さず起動しない"
+    reset
+    S74=7400000000000000000000000000000000000000
+    S75=7500000000000000000000000000000000000000
+    S76=7600000000000000000000000000000000000000
+    arr \
+        "$(pull 74 'dependabot[bot]' "$S74" open dependabot/a owner/repo '[]')" \
+        "$(pull 75 'dependabot[bot]' "$S75" open dependabot/b owner/repo '[]')" \
+        "$(pull 76 'dependabot[bot]' "$S76" open dependabot/c owner/repo '[]')" >"$FX/pulls.json"
+    # 74: frontend-test は一度動かし直されて緑で終わった。赤は承認を待つ escape-hatch だけ
+    prruns "$S74" 5074 escape-hatch
+    once "$S74" frontend-test
+    # 75: 赤は承認を待つ escape-hatch と、記録のコメントの無い dependency-cooldown だけ
+    prruns "$S75" 5075 escape-hatch dependency-cooldown
+    # 76: 赤は承認を待つ escape-hatch だけ
+    prruns "$S76" 5076 escape-hatch
+    run_mode dependabot
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "何も起動しない" "$(dispatched)" ""
+    expect_eq "検査を動かし直さない" "$(reruns)" ""
+    if grep -Eq "commits/($S74|$S76)/check-runs\\?filter=all" "$FAKE_LOG"; then
+        ng "承認を待つ検査のほかに赤が無い PR を、動かし直しの判定で調べない"
+    else
+        ok "承認を待つ検査のほかに赤が無い PR を、動かし直しの判定で調べない"
+    fi
+    expect_eq "承認を待つ検査のほかに赤が無い PR のまとめの行は無い" "$(summary_lines 74),$(summary_lines 76)" "0,0"
+    if summary_has "- 動かし直しを終えた: dependabot 75。dependency-cooldown は承認を待つ検査なので、動かし直さない。escape-hatch は承認を待つ検査なので、動かし直さない" &&
+        summary_has "- 起動しなかった: dependabot 75(赤の検査が、直しても緑にならない5つの検査だけ)"; then
+        ok "赤が承認を待つ検査だけの PR は、動かし直しを終えたと書いて起動しない"
+    else
+        ng "赤が承認を待つ検査だけの PR は、動かし直しを終えたと書いて起動しない"
+    fi
+fi
+
+if want dep_notes; then
+    echo "[dep_notes] ready の PR のまとめの行に、GitHub が断ったときのエラーの文と、承認を待つ検査と一緒でないと動かし直せない理由を書く"
+    reset
+    jq -c '.checks += [{"context": "dependency-graph-submit", "mode": "always", "state": "active", "approval_gated": false}]' \
+        "$FX/required.json" >"$FX/required-graph.json"
+    export CAF_REQUIRED_CHECKS="$FX/required-graph.json"
+    S77=7700000000000000000000000000000000000000
+    S78=7800000000000000000000000000000000000000
+    arr \
+        "$(pull 77 'dependabot[bot]' "$S77" open dependabot/a owner/repo '[]')" \
+        "$(pull 78 'dependabot[bot]' "$S78" open dependabot/b owner/repo '[]')" >"$FX/pulls.json"
+    # 77: frontend-test が赤で、GitHub が動かし直しを断る
+    prruns "$S77" 5077 frontend-test
+    pull_now 77
+    echo "HTTP 403: Unable to retry this workflow run because it was created over a month ago" >"$FX/refuse-5077"
+    # 78: dependency-graph-submit だけが赤
+    prruns "$S78" 5078
+    jq -c '.check_runs += [{id: 8, name: "dependency-graph-submit", status: "completed", conclusion: "failure",
+        started_at: "2026-11-20T00:00:00Z", details_url: "https://github.com/owner/repo/actions/runs/5078/job/108"}]' \
+        "$FX/checkruns-$S78.json" >"$FX/checkruns.tmp" && mv "$FX/checkruns.tmp" "$FX/checkruns-$S78.json"
+    pull_now 78
+    run_mode dependabot
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "動かし直せなかった検査の PR は ready になって起動される" "$(dispatched)" "dependabot 77,dependabot 78"
+    expect_eq "動かし直しを頼んだのは、断られた1つだけ" "$(reruns)" "actions/runs/5077/rerun-failed-jobs"
+    if grep -F -- "- 動かし直しを終えた: dependabot 77。" "$GITHUB_STEP_SUMMARY" |
+        grep -Fq "GitHub が動かし直しを断ったので、動かし直さない: HTTP 403: Unable to retry this workflow run"; then
+        ok "GitHub が断ったときの gh のエラーの文を、ready の PR の行に書く"
+    else
+        ng "GitHub が断ったときの gh のエラーの文を、ready の PR の行に書く"
+    fi
+    if summary_has "- 動かし直しを終えた: dependabot 78。dependency-graph-submit は、承認を待つ検査を一緒に動かし直さないと動かし直せないので、動かし直さない"; then
+        ok "CAF_RERUN_WITH_GATED の検査を動かし直さない理由を、ready の PR の行に書く"
+    else
+        ng "CAF_RERUN_WITH_GATED の検査を動かし直さない理由を、ready の PR の行に書く"
+    fi
+fi
+
+if want dep_unfixable; then
+    echo "[dep_unfixable] 赤の検査が直しても緑にならない検査だけの ready の PR では起動しない"
+    reset
+    S79=7900000000000000000000000000000000000000
+    arr "$(pull 79 'dependabot[bot]' "$S79" open dependabot/a owner/repo '[]')" >"$FX/pulls.json"
+    # 79: dependency-review が一度動かし直されて、また赤で終わった
+    prruns "$S79" 5079 dependency-review
+    once "$S79" dependency-review
+    run_mode dependabot
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "何も起動しない" "$(dispatched)" ""
+    if summary_has "- 動かし直しを終えた: dependabot 79" &&
+        summary_has "- 起動しなかった: dependabot 79(赤の検査が、直しても緑にならない5つの検査だけ)"; then
+        ok "直しても緑にならない検査だけの ready の PR は、理由を書いて起動しない"
+    else
+        ng "直しても緑にならない検査だけの ready の PR は、理由を書いて起動しない"
+    fi
+fi
+
+if want dep_key_open; then
+    echo "[dep_key_open] 鍵の Issue が開いているとき、形 dependabot で検査を動かし直し、対象ごとの実行を起動しない"
+    reset
+    arr "$(key_issue)" >"$FX/issues-caf.json"
+    S80=8000000000000000000000000000000000000000
+    S81=8100000000000000000000000000000000000000
+    arr \
+        "$(pull 80 'dependabot[bot]' "$S80" open dependabot/a owner/repo '[]')" \
+        "$(pull 81 'dependabot[bot]' "$S81" open dependabot/b owner/repo '[]')" >"$FX/pulls.json"
+    prruns "$S80" 5080 frontend-test
+    pull_now 80
+    prruns "$S81" 5081 frontend-test
+    once "$S81" frontend-test
+    run_mode dependabot
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "何も起動しない" "$(dispatched)" ""
+    expect_eq "動かし直しの API を呼ぶ" "$(reruns)" "actions/runs/5080/rerun-failed-jobs"
+    if summary_has "- 鍵の Issue が開いているので、止まった Dependabot の PR の検査の動かし直しだけを行い、何も起動しない" &&
+        summary_has "- 検査を動かし直した: dependabot 80(frontend-test)" &&
+        summary_has "- 動かし直しを終えた: dependabot 81" &&
+        summary_has "- 起動しなかった: dependabot 81(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"; then
+        ok "動かし直した PR と、起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
+    else
+        ng "動かし直した PR と、起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
+    fi
+fi
+
+if want dep_error; then
+    echo "[dep_error] 検査の記録を読めない PR で ::error:: の行を出して起動せず、1 で終わる"
+    reset
+    S82=8200000000000000000000000000000000000000
+    arr "$(pull 82 'dependabot[bot]' "$S82" open dependabot/a owner/repo '[]')" >"$FX/pulls.json"
+    prruns "$S82" 5082 frontend-test
+    once "$S82" frontend-test
+    # 動かし直しの判定が読む検査の記録だけを読めなくする
+    export FAIL_EP='check-runs?filter=all'
+    run_mode dependabot
+    expect_eq "検査の記録を読めなければ 1 で終わる" "$RC" 1
+    expect_eq "検査の記録を読めない PR は起動しない" "$(dispatched)" ""
+    if grep -q '^::error::claude-auto-fix-dispatch: ' "$WORK/err"; then ok "::error:: の行を出す"; else ng "::error:: の行を出す"; fi
+    if summary_has "- 起動しなかった: dependabot 82(検査の記録を読めない)"; then
+        ok "検査の記録を読めない PR の行を GITHUB_STEP_SUMMARY に書く"
+    else
+        ng "検査の記録を読めない PR の行を GITHUB_STEP_SUMMARY に書く"
+    fi
+    # 止まった PR の判定が読む検査の記録を読めなければ、動かし直しの判定を呼ばない
+    reset
+    arr "$(pull 82 'dependabot[bot]' "$S82" open dependabot/a owner/repo '[]')" >"$FX/pulls.json"
+    prruns "$S82" 5082 frontend-test
+    export FAIL_EP='check-runs?per_page'
+    run_mode dependabot
+    expect_eq "止まった PR を判定できなければ 1 で終わる" "$RC" 1
+    expect_eq "止まった PR を判定できなければ何も起動しない" "$(dispatched)" ""
+    expect_eq "止まった PR を判定できなければ動かし直さない" "$(reruns)" ""
+    if grep -q '^::error::claude-auto-fix-dispatch: 止まった Dependabot の PR を判定できません' "$WORK/err"; then
+        ok "止まった PR を判定できないときに ::error:: の行を出す"
+    else
+        ng "止まった PR を判定できないときに ::error:: の行を出す"
+    fi
+fi
+
+if want dep_merged; then
+    echo "[dep_merged] マージされた Claude の変更の PR の目印の SHA が今の head と同じ Dependabot の PR では、形によらず起動しない"
+    S84=8400000000000000000000000000000000000000
+    S85=8500000000000000000000000000000000000000
+    S86=8600000000000000000000000000000000000000
+    S87=8700000000000000000000000000000000000000
+    S88=8800000000000000000000000000000000000000
+    # 84 から 88 の5つの Dependabot の PR は、frontend-test が一度動かし直されて、また赤で終わった
+    # 閉じた Claude の変更の PR は次の5つである
+    #   184: 84 を直してマージされた。目印の SHA は 84 の今の head
+    #   185: 85 を直してマージされた。目印の SHA は、Dependabot がコミットを足す前の head
+    #   186: 86 を直したが、マージされずに閉じた。目印の SHA は 86 の今の head
+    #   187: 87 を直してマージされたが、ラベル claude-auto-fix を持たない。目印の SHA は 87 の今の head
+    #   188: 88 を直してマージされたが、fork のブランチから出された。目印の SHA は 88 の今の head
+    #   189: ほかの Dependabot の PR 99 を直してマージされた。目印の SHA は 85 の今の head。偽の gh は、閉じた PR の一覧を
+    #        ブランチで絞らずに返すので、振り分けが Claude の変更のブランチ名を照らし合わせることを確かめられる
+    merged_setup() {
+        local n sha
+        reset
+        arr \
+            "$(pull 84 'dependabot[bot]' "$S84" open dependabot/a owner/repo '[]')" \
+            "$(pull 85 'dependabot[bot]' "$S85" open dependabot/b owner/repo '[]')" \
+            "$(pull 86 'dependabot[bot]' "$S86" open dependabot/c owner/repo '[]')" \
+            "$(pull 87 'dependabot[bot]' "$S87" open dependabot/d owner/repo '[]')" \
+            "$(pull 88 'dependabot[bot]' "$S88" open dependabot/e owner/repo '[]')" >"$FX/pulls.json"
+        for n in 84 85 86 87 88; do
+            sha="${n}00000000000000000000000000000000000000"
+            prruns "$sha" "50${n}" frontend-test
+            once "$sha" frontend-test
+            pull_now "$n"
+        done
+        arr \
+            "$(closed_fix 184 84 "$S84" 2026-11-21T00:00:00Z owner/repo "$CAF_LABELS")" \
+            "$(closed_fix 185 85 8599999999999999999999999999999999999999 2026-11-21T00:00:00Z owner/repo "$CAF_LABELS")" \
+            "$(closed_fix 186 86 "$S86" "" owner/repo "$CAF_LABELS")" \
+            "$(closed_fix 187 87 "$S87" 2026-11-21T00:00:00Z owner/repo '[]')" \
+            "$(closed_fix 188 88 "$S88" 2026-11-21T00:00:00Z fork/repo "$CAF_LABELS")" \
+            "$(closed_fix 189 99 "$S85" 2026-11-21T00:00:00Z owner/repo "$CAF_LABELS")" >"$FX/pulls-closed.json"
+    }
+    for m in dependabot manual; do
+        merged_setup
+        run_mode "$m"
+        expect_eq "${m}: 終わり方は 0" "$RC" 0
+        expect_eq "${m}: 目印の SHA が今の head と同じマージ済みの PR がある 84 だけが起動されない" "$(dispatched)" \
+            "dependabot 85,dependabot 86,dependabot 87,dependabot 88"
+        if summary_has "- 起動しなかった: dependabot 84(同じ head のコミットの Claude の変更の PR がマージされている)"; then
+            ok "${m}: 起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
+        else
+            ng "${m}: 起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
+        fi
+        if grep -Fq 'pulls?state=closed&head=owner:fix/claude-auto-fix-dependabot-pr-84&' "$FAKE_LOG"; then
+            ok "${m}: 閉じた Claude の変更の PR を、Claude の変更のブランチで読む"
+        else
+            ng "${m}: 閉じた Claude の変更の PR を、Claude の変更のブランチで読む"
+        fi
+    done
+    # 閉じた Claude の変更の PR の一覧を読めなければ、どの PR も起動しない
+    merged_setup
+    export FAIL_EP='pulls?state=closed'
+    run_mode dependabot
+    expect_eq "閉じた Claude の変更の PR を読めなければ 1 で終わる" "$RC" 1
+    expect_eq "閉じた Claude の変更の PR を読めなければ起動しない" "$(dispatched)" ""
+    if grep -q '^::error::claude-auto-fix-dispatch: dependabot 85: 同じ head のコミットの Claude の変更の PR がマージされているかを読めません' "$WORK/err"; then
+        ok "閉じた Claude の変更の PR を読めないときに ::error:: の行を出す"
+    else
+        ng "閉じた Claude の変更の PR を読めないときに ::error:: の行を出す"
+    fi
+    # Dependabot の PR の今の head のコミットを読めないか、head の SHA の形が違えば、その PR だけを起動しない
+    merged_setup
+    rm -f "$FX/pull-85.json"
+    pull_now 86 not-a-sha
+    run_mode manual
+    expect_eq "Dependabot の PR を読めなければ 1 で終わる" "$RC" 1
+    expect_eq "Dependabot の PR を読めない 85 と、head の SHA の形が違う 86 を起動しない" "$(dispatched)" "dependabot 87,dependabot 88"
+    if grep -q '^::error::claude-auto-fix-dispatch: dependabot 85: 同じ head のコミットの Claude の変更の PR がマージされているかを読めません' "$WORK/err"; then
+        ok "Dependabot の PR を読めないときに ::error:: の行を出す"
+    else
+        ng "Dependabot の PR を読めないときに ::error:: の行を出す"
+    fi
+    if grep -q '^::error::claude-auto-fix-dispatch: dependabot 86: 同じ head のコミットの Claude の変更の PR がマージされているかを読めません' "$WORK/err"; then
+        ok "Dependabot の PR の head の SHA の形が違うときに ::error:: の行を出す"
+    else
+        ng "Dependabot の PR の head の SHA の形が違うときに ::error:: の行を出す"
+    fi
+fi
+
+# --- 止まった Dependabot の PR の検査の動かし直し(trigger の Audit Weekly、retry、manual) ---------------
+# 止まった Dependabot の PR を2つ置く: PR 90 の赤の検査は一度も動かし直されておらず、PR 91 の赤の検査は
+# 一度動かし直されてまた赤である
+S90=9000000000000000000000000000000000000000
+S91=9100000000000000000000000000000000000000
+two_stuck() {
+    arr \
+        "$(pull 90 'dependabot[bot]' "$S90" open dependabot/a owner/repo '[]')" \
+        "$(pull 91 'dependabot[bot]' "$S91" open dependabot/b owner/repo '[]')" >"$FX/pulls.json"
+    prruns "$S90" 5090 frontend-test
+    pull_now 90
+    prruns "$S91" 5091 frontend-test
+    once "$S91" frontend-test
+    pull_now 91
+}
+# 3つ目の止まった PR を足す: PR 92 の赤の検査は一度動かし直されてまた赤で、直せなかったことを知らせる Issue がある
+S92=9200000000000000000000000000000000000000
+third_unfixed() {
+    jq -c --arg sha "$S92" '. + [.[0] | .number = 92 | .head.sha = $sha | .head.ref = "dependabot/c"]' "$FX/pulls.json" \
+        >"$FX/pulls.tmp" && mv "$FX/pulls.tmp" "$FX/pulls.json"
+    prruns "$S92" 5092 frontend-test
+    once "$S92" frontend-test
+    pull_now 92
+    arr "$(issue 707 "$BOT" "知らせ" '<!-- claude-auto-fix-issue key=dependabot:92 kind=unfixed run=1 -->')" >"$FX/issues-caf.json"
+}
+if want dep_weekly; then
+    echo "[dep_weekly] 週次監査の形 trigger で、一度も動かし直されていない検査を先に動かし直し、起動しない"
+    reset
+    two_stuck
+    third_unfixed
+    run_dispatch "$AW" 950
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "一度動かし直されてまた赤の PR だけが起動される" "$(dispatched)" "dependabot 91"
+    expect_eq "入力 reason は trigger" "$(input dependabot 91 reason)" trigger
+    expect_eq "一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
+    if summary_has "- 検査を動かし直した: dependabot 90(frontend-test)" &&
+        summary_has "起動しなかった: dependabot 92(直せなかったことを知らせる Issue が開いている)"; then
+        ok "動かし直した PR と、直せなかったことを知らせる Issue がある PR を GITHUB_STEP_SUMMARY に書く"
+    else
+        ng "動かし直した PR と、直せなかったことを知らせる Issue がある PR を GITHUB_STEP_SUMMARY に書く"
+    fi
+fi
+
+if want dep_retry; then
+    echo "[dep_retry] 1時間ごとの形 retry で、一度も動かし直されていない検査を先に動かし直し、起動しない"
+    echo "[dep_retry] 1時間ごとの形 retry で、一度動かし直されてまた赤の PR について起動する"
+    reset
+    two_stuck
+    third_unfixed
+    run_mode retry
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "一度動かし直されてまた赤の PR だけが起動される" "$(dispatched)" "dependabot 91"
+    expect_eq "入力 reason は retry" "$(input dependabot 91 reason)" retry
+    expect_eq "入力 checks は赤の検査" "$(input dependabot 91 checks)" '["frontend-test"]'
+    expect_eq "一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
+    if summary_has "- 検査を動かし直した: dependabot 90(frontend-test)" &&
+        summary_has "起動しなかった: dependabot 92(直せなかったことを知らせる Issue が開いている)"; then
+        ok "動かし直した PR と、直せなかったことを知らせる Issue がある PR を GITHUB_STEP_SUMMARY に書く"
+    else
+        ng "動かし直した PR と、直せなかったことを知らせる Issue がある PR を GITHUB_STEP_SUMMARY に書く"
+    fi
+    # 鍵の Issue が閉じてから25時間のうちの集め直しでも、止まった PR は動かし直してから選ぶ
+    reset
+    arr "$(closed_key_issue "$(ago 7200)")" >"$FX/issues-caf-closed.json"
+    two_stuck
+    run_mode retry
+    expect_eq "鍵の Issue が閉じてから25時間のうちも、一度動かし直されてまた赤の PR だけが起動される" "$(dispatched)" "dependabot 91"
+    expect_eq "鍵の Issue が閉じてから25時間のうちも、一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" \
+        "actions/runs/5090/rerun-failed-jobs"
+    # 集め直しで止まった PR を重ねて調べないので、まとめの行は、動かし直した PR が1行、起動した PR が結果の行と起動の行の2行
+    expect_eq "鍵の Issue が閉じてから25時間のうちも、止まった PR を重ねて調べない" "$(summary_lines 90),$(summary_lines 91)" "1,2"
+    # 閉じた鍵の Issue を読めなくても、止まった PR は動かし直してから選ぶ
+    reset
+    two_stuck
+    export FAIL_EP='issues?labels=claude-auto-fix&state=closed'
+    run_mode retry
+    expect_eq "閉じた鍵の Issue を読めなくても、一度動かし直されてまた赤の PR は起動される" "$(dispatched)" "dependabot 91"
+    expect_eq "閉じた鍵の Issue を読めなくても、一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" \
+        "actions/runs/5090/rerun-failed-jobs"
+    expect_eq "閉じた鍵の Issue を読めなかったときは 1 で終わる" "$RC" 1
+fi
+
+if want dep_manual; then
+    echo "[dep_manual] 形 manual では動かし直しの API を呼ばずに起動する"
+    reset
+    two_stuck
+    run_mode manual
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "一度も動かし直されていない PR も起動される" "$(dispatched)" "dependabot 90,dependabot 91"
+    expect_eq "動かし直しの API を呼ばない" "$(reruns)" ""
+fi
+
+if want dep_retry_key; then
+    echo "[dep_retry_key] 鍵の取り替えを求める Issue が開いているとき、形 retry で鍵を確かめる1つのほかは起動せず、検査を動かし直す"
+    reset
+    arr "$(key_issue)" >"$FX/issues-caf.json"
+    outcome 2071 "$YESTERDAY" "$(rec codeql 100 key trigger "$YESTERDAY")"
+    two_stuck
+    run_mode retry
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "結果が key の対象の1つだけが起動される" "$(dispatched)" "codeql 100"
+    expect_eq "一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
+    if summary_has "- 検査を動かし直した: dependabot 90(frontend-test)" &&
+        summary_has "- 起動しなかった: dependabot 91(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"; then
+        ok "動かし直した PR と、起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
+    else
+        ng "動かし直した PR と、起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
+    fi
+
+    echo "[dep_retry_key] 結果が key の対象を起動しなかったときも、止まった PR を鍵を確かめる1つにしない"
+    reset
+    arr "$(key_issue)" >"$FX/issues-caf.json"
+    outcome 2072 "$YESTERDAY" "$(rec codeql 100 key trigger "$YESTERDAY")"
+    two_stuck
+    # codeql 100 は、Claude の変更の PR が開いているので起動しない
+    jq -c --argjson p "$(pull 521 DogisRiki-bot 1001001001001001001001001001001001001001 open fix/claude-auto-fix-codeql-100 owner/repo "$CAF_LABELS")" \
+        '. + [$p]' "$FX/pulls.json" >"$FX/pulls.tmp" && mv "$FX/pulls.tmp" "$FX/pulls.json"
+    run_mode retry
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "何も起動しない" "$(dispatched)" ""
+    expect_eq "一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
+    if summary_has "- 起動しなかった: dependabot 91(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"; then
+        ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
+    else
+        ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
+    fi
+
+    echo "[dep_retry_key] 鍵の取り替えを求める Issue が開いていて今日の対象ごとの実行があるとき、形 retry で何も起動せず、検査を動かし直す"
+    reset
+    # 鍵を確かめる1つの対象ごとの実行が、今日作られて動いている
+    arr "$(key_issue)" >"$FX/issues-caf.json"
+    add_run "$(target_run 'claude-auto-fix codeql 100' in_progress "$NOW")"
+    two_stuck
+    run_mode retry
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "何も起動しない" "$(dispatched)" ""
+    expect_eq "一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
+    if summary_has "今日すでにある対象ごとの実行があるので、何も起動しない" &&
+        summary_has "- 起動しなかった: dependabot 91(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"; then
+        ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
+    else
+        ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
+    fi
+
+    echo "[dep_retry_key] 鍵の取り替えを求める Issue が開いていて結果が key の対象が無いとき、検査を動かし直してから鍵を確かめる1つを選ぶ"
+    reset
+    arr "$(key_issue)" >"$FX/issues-caf.json"
+    two_stuck
+    run_mode retry
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "一度動かし直されてまた赤の PR が、鍵を確かめる1つとして起動される" "$(dispatched)" "dependabot 91"
+    expect_eq "入力 reason は retry" "$(input dependabot 91 reason)" retry
+    expect_eq "一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
+fi
+
+if want dep_weekly_key; then
+    echo "[dep_weekly_key] 鍵の取り替えを求める Issue が開いているとき、週次監査の形 trigger で CodeQL の警告を集めず、検査を動かし直す"
+    reset
+    arr "$(key_issue)" >"$FX/issues-caf.json"
+    alerts 103 >"$FX/codeql-alerts.json"
+    two_stuck
+    run_dispatch "$AW" 951
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "何も起動しない" "$(dispatched)" ""
+    expect_eq "一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
+    if grep -Fq 'code-scanning' "$FAKE_LOG"; then ng "CodeQL の警告を読まない"; else ok "CodeQL の警告を読まない"; fi
+    if summary_has "- 鍵の Issue が開いているので、CodeQL の警告を集めず、止まった Dependabot の PR の検査の動かし直しだけを行い、何も起動しない" &&
+        summary_has "- 起動しなかった: dependabot 91(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"; then
+        ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
+    else
+        ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
+    fi
+    # 週次監査のほかの形 trigger では、今と同じく検査を動かし直さずに終わる
+    run_dispatch "$CW" 952
+    expect_eq "定期のコンテナの検査の形 trigger では、終わり方は 0" "$RC" 0
+    expect_eq "定期のコンテナの検査の形 trigger では、検査を動かし直さない" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
 fi
 
 # --- 利用者が書いた中身 -------------------------------------------------------------------
@@ -716,6 +1273,7 @@ if want manual; then
     alerts 30 31 >"$FX/codeql-alerts.json"
     arr "$(pull 63 'dependabot[bot]' 6300000000000000000000000000000000000000 open dependabot/d owner/repo '[]')" >"$FX/pulls.json"
     checkruns 6300000000000000000000000000000000000000 frontend-test
+    pull_now 63
     arr "$(issue 300 "$BOT" "コンテナ脆弱性: CVE-2026-0001" "本文 $(state true)")" >"$FX/issues-cv.json"
     # 300 は、この仕組みが1度扱った Issue である。manual では、扱ったかどうかによらず対象にする
     arr "$(comment "$BOT" '<!-- claude-auto-fix-notice kind=pr run=77 -->' 2026-11-10T00:00:00Z)" >"$FX/comments-300.json"
@@ -794,6 +1352,7 @@ if want manual_stuck; then
         "$(pull 63 'dependabot[bot]' 6300000000000000000000000000000000000000 open dependabot/d owner/repo '[]')" >"$FX/pulls.json"
     checkruns 6000000000000000000000000000000000000000 dependency-review
     checkruns 6300000000000000000000000000000000000000 frontend-test
+    pull_now 63
     run_mode manual
     expect_eq "5つの検査のほかに赤の検査がある PR だけが起動される" "$(dispatched)" "dependabot 63"
     if summary_has "起動しなかった: dependabot 60(赤の検査が、直しても緑にならない5つの検査だけ)"; then
@@ -818,6 +1377,8 @@ if want retry_unavailable; then
     outcome 2007 "$YESTERDAY" "$(rec codeql 74 unavailable red-check "$YESTERDAY" '{"pr":520,"checks":["frontend-test"]}')"
     arr "$(pull 520 DogisRiki-bot 7474747474747474747474747474747474747474 open fix/claude-auto-fix-codeql-74 owner/repo "$CAF_LABELS")" \
         >"$FX/pulls.json"
+    # 結果のファイルから選んだ Dependabot の PR 64 の今の答え
+    pull 64 'dependabot[bot]' 6400000000000000000000000000000000000000 open dependabot/e owner/repo '[]' >"$FX/pull-64.json"
     # 3日続けて動けなかったことを知らせる Issue が開いていても起動する(要件6の2)
     arr "$(issue 704 "$BOT" "知らせ" '<!-- claude-auto-fix-issue key=codeql:70 kind=unavailable run=1 -->')" >"$FX/issues-caf.json"
     run_mode retry
@@ -1015,7 +1576,9 @@ if want fails; then
     reset
     alerts 30 >"$FX/codeql-alerts.json"
     arr "$(pull 63 'dependabot[bot]' 6300000000000000000000000000000000000000 open dependabot/d owner/repo '[]')" >"$FX/pulls.json"
-    checkruns 6300000000000000000000000000000000000000 frontend-test
+    prruns 6300000000000000000000000000000000000000 5063 frontend-test
+    once 6300000000000000000000000000000000000000 frontend-test
+    pull_now 63
     export FAIL_EP=code-scanning
     run_dispatch "$AW" 1010
     expect_eq "CodeQL の警告を読めなくても Dependabot の PR は起動される" "$(dispatched)" "dependabot 63"
