@@ -245,16 +245,36 @@ example.com/pseudo${TAB}0.0.0-20260108000000-abcdef123456${TAB}new${TAB}17678304
 example.com/incompat${TAB}2.0.0+incompatible${TAB}new${TAB}1767830400" "版の先頭の v の有無によらず照らす: 照らす組の版の書き方のまま返す"
 fi
 
-if want case_fold; then
-    # 大文字と小文字だけが違うモジュールは、新しい方の時刻を使う
+if want case_exact; then
+    # 大文字と小文字だけが違う名前の記録が、後と前のどちらにあっても、同じ名前の記録の時刻を使う
     {
-        entry github.com/Example/Tool v1.0.0 2026-01-06T23:10:00Z
+        entry github.com/Example/Tool v1.0.0 2026-01-07T01:00:00Z
         entry github.com/example/tool v1.0.0 2026-01-08T00:00:00Z
+        entry github.com/EXAMPLE/tool v1.0.0 2026-01-09T00:00:00Z
     } | page "$SINCE"
-    wanted github.com/EXAMPLE/tool 1.0.0
+    wanted github.com/example/tool 1.0.0
+    wanted github.com/Example/Tool 1.0.0
     run
-    check_rc 0 "モジュールの名前の大文字と小文字を区別せずに照らす: 成功で終わる"
-    check_out "github.com/EXAMPLE/tool${TAB}1.0.0${TAB}new${TAB}1767830400" "モジュールの名前の大文字と小文字を区別せずに照らす: 当たった組のうち新しい方の時刻を返す"
+    check_rc 0 "モジュールの名前の大文字と小文字を区別して照らす: 成功で終わる"
+    check_out "github.com/example/tool${TAB}1.0.0${TAB}new${TAB}1767830400
+github.com/Example/Tool${TAB}1.0.0${TAB}new${TAB}1767747600" "モジュールの名前の大文字と小文字を区別して照らす: 同じ名前の記録の時刻を返す"
+
+    # 同じ名前の記録が72時間を過ぎていれば、違う書き方の新しい記録があっても old にする
+    {
+        entry github.com/example/tool v1.0.0 2026-01-06T23:10:00Z
+        entry github.com/Example/Tool v1.0.0 2026-01-09T00:00:00Z
+    } | page "$SINCE"
+    run
+    check_rc 0 "同じ名前の記録が72時間を過ぎている: 成功で終わる"
+    check_out "github.com/example/tool${TAB}1.0.0${TAB}old${TAB}1767741000
+github.com/Example/Tool${TAB}1.0.0${TAB}new${TAB}1767916800" "同じ名前の記録が72時間を過ぎている: 違う書き方の新しい記録を使わない"
+
+    # 読んだ範囲に、違う書き方の記録しか無ければ、同じ名前の記録は読み始めより前にある
+    entry github.com/EXAMPLE/tool v1.0.0 2026-01-09T00:00:00Z | page "$SINCE"
+    run
+    check_rc 0 "違う書き方の記録しか無い: 成功で終わる"
+    check_out "github.com/example/tool${TAB}1.0.0${TAB}old${TAB}
+github.com/Example/Tool${TAB}1.0.0${TAB}old${TAB}" "違う書き方の記録しか無い: 読んだ範囲に無い組として old を返す"
 fi
 
 if want fraction; then
