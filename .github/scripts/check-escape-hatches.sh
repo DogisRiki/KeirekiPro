@@ -7,7 +7,7 @@
 #   3. @ts-ignore / @ts-expect-error / @ts-nocheck の追加
 #   4. eslint-disable インラインコメントの追加と、Go の //nolint と // coverage-ignore の追加
 #   5. 既存テストのアサーション変更・削除(PR本文に Test-Change-Justification: が無ければ赤。
-#      ユニットテスト .test. とE2E .spec. の両方が対象)
+#      frontend のユニットテスト .test. とE2E .spec. と、backend の Go のテスト _test.go が対象)
 #   6. ゲート隣接ファイルの変更(リポジトリ所有者のApproveが無ければ赤。
 #      CODEOWNERSの必須レビューと二重の防御。品質チェックが何を調べるかを決めるファイルと、
 #      Go 版のコード生成の設定を含む。frontend/package.json と docker/terraform/Dockerfile は、
@@ -32,12 +32,16 @@
 #   -z はこの引用そのものを無効にする。開発機に core.quotepath=false が設定されていると
 #   手元では正しく動いて見えるため、この違いはCIでのみ現れる。
 #
-#   リネームの扱い: 変更ファイルの一覧は新しいパスだけを返し、ファイル単位の diff では
-#   リネームの検出が効かないため、純リネームでも全行が追加行として現れる。つまり
-#   「既にハッチを含むファイル」を動かすと、内容を変えていなくても赤になる。
-#   これは意図した挙動として受け入れる。ハッチが残ったままのファイルを動かすときに
-#   精算を求めるのは、この検査の趣旨に沿うため。ハッチを含まないファイルの
-#   リネームは通る。
+#   リネームの扱い: --no-renames で、名前を変えたファイルを、元のファイルの削除と新しい
+#   ファイルの追加として扱う。元のパスと新しいパスの両方を調べ、元の全行が削除行として、
+#   新しい全行が追加行として現れる。つまり、内容を変えていなくても、次の変更は赤になる。
+#     - 既にハッチを含むファイルを動かす変更。ハッチが残ったままのファイルを動かすときに
+#       精算を求めるのは、この検査の趣旨に沿う
+#     - アサーションを含むテストを動かす変更。PR本文に理由があれば通る
+#     - ゲート隣接ファイルを動かす変更。所有者のApproveがあれば通る
+#   どれにも当たらないファイルのリネームは通る。
+#
+#   行の抽出には --text を付け、.gitattributes で差分を出さない指定があるファイルも調べる。
 #
 # 環境変数:
 #   PR_BODY        : PR本文(5の理由記載チェックに使用)
@@ -63,7 +67,7 @@ MERGE_BASE=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
 # 末尾に番兵を付けて、git diff が最後まで成功したことをこの場で確認する。
 CHANGED_FILES=()
 mapfile -d '' -t CHANGED_FILES < <(
-    git diff -z --name-only "$MERGE_BASE" "$HEAD_SHA" && printf '__GIT_DIFF_OK__\0'
+    git diff -z --name-only --no-renames "$MERGE_BASE" "$HEAD_SHA" && printf '__GIT_DIFF_OK__\0'
 )
 if [ "${#CHANGED_FILES[@]}" -eq 0 ] || [ "${CHANGED_FILES[-1]}" != "__GIT_DIFF_OK__" ]; then
     echo "::error::git diff --name-only が失敗しました。検査が素通りするのを防ぐため停止します。"
@@ -98,10 +102,12 @@ diff_lines_for() {
     local sign="$1" pat="$2" f
     for f in ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"}; do
         [[ "$f" =~ $pat ]] || continue
-        git diff --unified=0 "$MERGE_BASE" "$HEAD_SHA" -- ":(literal)$f" |
+        git diff --text --no-ext-diff --no-textconv --no-renames --unified=0 \
+            "$MERGE_BASE" "$HEAD_SHA" -- ":(literal)$f" |
             SIGN="$sign" FNAME="$f" awk '
                 BEGIN { sign = ENVIRON["SIGN"]; name = ENVIRON["FNAME"] }
                 /^@@/ { inhunk = 1; next }
+                /^diff --git / { inhunk = 0; next }
                 inhunk && substr($0, 1, 1) == sign {
                     print name ": " substr($0, 2)
                 }
@@ -157,12 +163,27 @@ if [ -n "$found" ]; then
 例外が必要な場合はコードのコメントではなく backend/.golangci.yml か backend/.testcoverage.yml(所有者承認必須)へ理由付きで定義してください。"
 fi
 
-# --- 5. 既存テストのアサーション変更・削除(.test. と .spec. の両方) ---
+# --- 5. 既存テストのアサーション変更・削除 ---
+# frontend は .test. と .spec. の両方を見る
 ts_asserts=$(removed_lines_for '^frontend/.*\.(test|spec)\.(ts|tsx)$' | grep -E '\bexpect\s*\(' || true)
-if [ -n "$ts_asserts" ]; then
+# backend の Go のテストは、期待する値との比べを if の条件に書き、合わないときに t.Errorf などで
+# 失敗させる。そのため、次の3つの行を見る。
+#   - テストを失敗させる行(t.Error t.Errorf t.Fatal t.Fatalf t.Fail t.FailNow)。
+#     受け手の名前は t に限らない(tb や b もある)ため、呼び出しの形で見る
+#   - if の条件の行
+#   - 確かめをまとめた関数(assertBody や wantRows など)を呼ぶ行と、assert. require. の行
+# ファイルの名前にこれらの文字があっても当たらないように、「ファイル名: 」のあとの中身だけを見る。
+# LC_ALL=C は、UTF-8 として読めない文字のある行でも .* を当てるために付ける
+go_assert='\.(Error|Errorf|Fatal|Fatalf|Fail|FailNow)[[:space:]]*\('
+go_assert+='|\bif[[:space:]]'
+go_assert+='|\b(assert|check|expect|require|verify|want)[A-Z0-9][A-Za-z0-9_]*[[:space:]]*\('
+go_assert+='|\b(assert|require)\.'
+go_asserts=$(removed_lines_for '^backend/.*_test\.go$' | LC_ALL=C grep -E "_test\.go: .*(${go_assert})" || true)
+asserts="$ts_asserts${ts_asserts:+${go_asserts:+$'\n'}}$go_asserts"
+if [ -n "$asserts" ]; then
     if ! echo "$PR_BODY" | grep -q 'Test-Change-Justification:'; then
         report "既存テストのアサーション変更・削除" "アサーションを含む行の変更・削除が検出されました。意図的な変更であれば PR 本文に「Test-Change-Justification: <理由>」を記載してください。
-${ts_asserts}"
+${asserts}"
     else
         echo "アサーション変更を検出しましたが、PR本文に Test-Change-Justification: の記載があるため通過します。" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
     fi

@@ -10,10 +10,10 @@ on:
   pull_request_review:
     types: [submitted, dismissed]
 
+# 権限は、ジョブごとに、そのジョブの作業に要るものだけを宣言する。
+# ジョブに宣言が無いときは、コードを読む権限だけになる
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
 
 concurrency:
   group: guardrails-${{ github.event.pull_request.number }}-${{ github.event_name }}
@@ -27,12 +27,18 @@ jobs:
   escape-hatch:
     name: escape-hatch
     runs-on: ubuntu-latest
+    # PR head から取得したスクリプトを実行するため、書き込み権限を持たせない。
+    # pull-requests: read は、所有者の承認(レビュー)を読むのに使う
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Checkout PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       # 所有者の承認とは無関係な検査は、承認待ちで失敗するステップより前に置く。
       # 後ろに置くと、ワークフローを変更したPR(=この検査が最も必要なPR)で
@@ -170,12 +176,18 @@ jobs:
   size-check:
     name: size-check
     runs-on: ubuntu-latest
+    # PR head から取得したスクリプトを実行するため、書き込み権限を持たせない。
+    # pull-requests: read は、所有者の承認(レビュー)を読むのに使う
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Checkout PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Test spec backing check
         run: bash .github/scripts/tests/test-check-spec-backing.sh
@@ -308,23 +320,32 @@ jobs:
     name: migration-label
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
+    # pull-requests: write は、PR にラベルを付けるのに使う
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - name: Checkout PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Label migration changes (non-blocking)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           merge_base=$(git merge-base "${{ github.event.pull_request.base.sha }}" HEAD)
-          if git diff --name-only "$merge_base" HEAD | grep -q '^backend/db/migrations/'; then
-            gh label create migration \
-              --description "DBマイグレーション変更あり。承認前にローカルDBで適用・巻き戻しを確認すること" \
-              --color D93F0B 2>/dev/null || true
-            gh pr edit "${{ github.event.pull_request.number }}" --add-label migration
+          # --no-renames で、フォルダの外へ名前を変えたファイルの元の名前も調べる。
+          # 変数で受けるのは、git diff が失敗したときに「変更なし」で終わらないようにするため
+          changed=$(git diff --name-only --no-renames "$merge_base" HEAD -- backend/db/migrations/)
+          if [ -n "$changed" ]; then
+            # ラベルそのものは .github/labels.json から作られる。作り直す権限(issues: write)は持たせない。
+            # すでにあるラベルを PR に付けるのは pull-requests: write で足りる
+            # https://github.com/actions/labeler#recommended-permissions
+            gh api -X POST "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels" \
+              -f 'labels[]=migration' --silent
             echo "migration ラベルを付与しました。CODEOWNERS により所有者の承認が必須です。"
           else
             echo "マイグレーション変更なし。"
@@ -334,12 +355,18 @@ jobs:
     name: gitleaks
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
+    # pull-requests: write は、PR のコミットの一覧を読み、見つけた秘密の情報の場所を
+    # PR のコメントに書くのに使う
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - name: Checkout PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Run gitleaks (secret scan)
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
@@ -350,11 +377,15 @@ jobs:
     name: quality-reports (non-blocking)
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
+    # PR head の依存とコードを動かすため、書き込み権限を持たせない
+    permissions:
+      contents: read
     steps:
       - name: Checkout PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
