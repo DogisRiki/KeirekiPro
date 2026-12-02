@@ -32,6 +32,8 @@ Otherwise, load all necessary context:
 - Determine execution mode:
   - `sequential = (sequential flag is true)`
 
+**Decide whether this is a remake for a change in the previous stages** (only when `tasks.md` already exists): follow 「作り直しかどうかを決める」 in `.kiro/settings/rules/stage-remake.md`. When requirements or design changed since the existing tasks were written, edit only the places that change hits, following that file, instead of generating the whole task list. Otherwise generate the whole task list as below
+
 **Validate approvals**:
 - If auto-approve flag (`-y`) is true: Auto-approve requirements and design in spec.json,
   recording `approved_by: "auto:-y"` and `approved_at` (ISO 8601) in each approval
@@ -66,7 +68,7 @@ After all parallel research completes, synthesize findings before generating tas
 - Append ` (並行可)` to the end of the title of each task that satisfies parallel criteria when `!sequential`
 - Explicitly note dependencies preventing `(並行可)` when tasks appear parallel but are not safe
 - If sequential mode is true, omit `(並行可)` entirely
-- If existing tasks.md found, merge with new content
+- If Step 1 decided a remake for a change in requirements or design, start the draft from the existing tasks.md and edit only the places the change hits (「当たる箇所だけを直す」 in `.kiro/settings/rules/stage-remake.md`). Otherwise, if existing tasks.md found, merge with new content
 - Do not create tasks from requirement or design items marked `(PR #… で変更済み)`: their behavior was already implemented in the PR named by the mark
 
 ### Step 3: Review Task Plan
@@ -110,7 +112,10 @@ Before writing `tasks.md`, run one lightweight independent sanity review of the 
 ### Step 4: Finalize
 
 **Write tasks.md**:
+- For a remake, do item 1 of 「審査に差分を渡す」 in `.kiro/settings/rules/stage-remake.md` before writing `tasks.md`
 - Create/update `.kiro/specs/{feature}/tasks.md`
+- For a remake, do item 2 of 「審査に差分を渡す」 in that file right after writing `tasks.md` (also when no place was edited). For a whole task list, delete the leftover change file as described in 「作り直しかどうかを決める」 in that file
+- Right after writing `tasks.md`, copy requirements.md and design.md as described in 「前の段階の写しを残す」 in that file
 - Update spec.json metadata:
   - Set `phase: "tasks-generated"`
   - Set `approvals.tasks.generated: true, approved: false`
