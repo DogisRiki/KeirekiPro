@@ -68,7 +68,7 @@
   - _要件: 2.1, 2.2, 2.5, 2.6, 2.7, 3.2, 5.1, 5.2, 5.3_
   - _対象の部品: claude-auto-fix-dependabot-rerun.sh_
 
-- [ ] 3. 振り分けのスクリプトが、赤の検査を動かし直してから Claude を動かすようにする
+- [x] 3. 振り分けのスクリプトが、赤の検査を動かし直してから Claude を動かすようにする
 - [x] 3.1 形 dependabot と、止まった PR を調べて動かし直す処理を足す
 
   Claude は、置き場所の `claude-auto-fix-dispatch.sh` に、設計の「claude-auto-fix-dispatch.sh」の部品の節の関数 `pass_dependabot` と、形 `dependabot` を足す。`pass_dependabot` は、止まった PR の一覧を作り、新しいスクリプトに渡し、PR ごとの結果を実行のまとめに書き、結果が `ready` の PR についてだけ関数 `consider` を呼ぶ。Claude は、`test-claude-auto-fix-dispatch.sh` に場合を足す。テストは、今と同じく偽の `gh` と本物の `check-audit-dependabot-stuck.sh` を使い、新しいスクリプト `claude-auto-fix-dependabot-rerun.sh` にも本物を使う。今の偽の `gh` は、`actions/runs/<ID>` に、分岐 `*/actions/runs/*` でファイル `run-<ID>.json` を返す。この分岐は、`actions/runs/<ID>/jobs` と `rerun-failed-jobs` の POST も拾い、答えのファイルが無いので失敗する。また、今の偽の `gh` は、`actions/runs?head_sha=` と `pulls/<番号>` と `actions/jobs/<ID>/rerun` に答えない。新しいスクリプトは、動かし直しを頼む直前に `pulls/<番号>` で PR の head のコミットを読み直す。そのため、新しいスクリプトが動かし直しを頼むテストの場合では、偽の `gh` が `pulls/<番号>` の読み出しを受ける。そのため、Claude は、偽の `gh` に、`actions/runs?head_sha=` と `pulls/<番号>` と `actions/runs/<ID>/jobs` に答える分岐と、`rerun-failed-jobs` と `actions/jobs/<ID>/rerun` の POST に答える分岐を足す。Claude は、`actions/runs/<ID>/jobs` と `rerun-failed-jobs` の分岐を、分岐 `*/actions/runs/*` より前に置く。偽の `gh` は、今もすべての呼び出しを `FAKE_LOG` のファイルに書く。そのため、テストは、動かし直しの POST を、`FAKE_LOG` のファイルから読んで確かめる。
@@ -96,7 +96,7 @@
   - _対象の部品: claude-auto-fix-dispatch.sh_
   - _依存: 2.1, 3.1_
 
-- [ ] 3.3 週次監査と1時間ごとの定期実行でも、先に検査を動かし直すようにする
+- [x] 3.3 週次監査と1時間ごとの定期実行でも、先に検査を動かし直すようにする
 
   Claude は、置き場所の `claude-auto-fix-dispatch.sh` の形 `trigger` の週次監査と形 `retry` を、設計の同じ部品の節の「形ごとの動き」のとおりに直す。`claude-auto-fix-dispatch.sh` は、週次監査の形 `trigger` と1時間ごとの定期実行の形 `retry` で、`collect_stuck` の代わりに `pass_dependabot` を呼び、鍵の取り替えを求める Issue が開いているときも検査の動かし直しだけを行う。形 `manual` は今のまま `collect_stuck` を呼ぶ。Claude は、スクリプトの先頭の説明のコメントを、4つの形に合わせて直す。Claude は、`test-claude-auto-fix-dispatch.sh` の今の場合 `dependabot` と `fails` のうち、週次監査の形 `trigger` で止まった Dependabot の PR がすぐ起動されることを期待するところを、新しい動きに合わせて直す。新しい動きでは、`claude-auto-fix-dispatch.sh` は、先に検査を動かし直し、一度動かし直された検査がまた赤なら、その PR の対象ごとの実行を起動する。Claude は、直したあとも、直しても緑にならない5つの検査だけの PR が外れることを確かめる、今の場合の意図を残す。Claude は、今の場合 `key_closed` と `recollect_filters` を直さない。この2つの場合には Dependabot の PR が無いためである。Claude は、`test-claude-auto-fix-dispatch.sh` に場合を足す。
   - 完了の確かめ方: 次の2つが起きる
