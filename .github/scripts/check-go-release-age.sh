@@ -24,8 +24,9 @@
 #   GITHUB_STEP_SUMMARY と標準出力に書き、止めた版ごとに ::error:: の行を出す。
 #   Go の版が1つも変わらなければ、配布元に問い合わせずに 0 で終わる。
 #
-# 終了コード: 0 = 止めた版が無い / 1 = 止めた版があるか、分かれ目のコミットを取れない /
-#   2 = 引数か環境変数の形が違うか、コミットのファイルを読めない
+# 終了コード: 0 = 止めた版が無い / 1 = 止めた版がある /
+#   2 = 判定できない(引数か環境変数の形が違う、分かれ目のコミットを取れない、コミットのファイルを読めない、
+#   公開日時を取れない版がある)。止めた版と判定できない版の両方があるときは 2 で終わる
 #
 # 公開日時の問い合わせが失敗したときは、その版を止める。通る日時を過ぎてから、または
 # 配布元が答えるようになってから、ジョブを Re-run すれば、同じ版で通る。
@@ -93,17 +94,17 @@ collect() {
 # --- 分かれ目のコミットを取る -----------------------------------------------
 if ! gh api "repos/${REPO}/compare/${BASE_SHA}...${HEAD_SHA}" >"$TMP/compare.json" 2>"$TMP/err"; then
     err "分かれ目のコミットを取れませんでした(比較の API が失敗しました: $(head -n 1 "$TMP/err"))。ジョブを Re-run してください"
-    exit 1
+    exit 2
 fi
 MB=$(jq -r '.merge_base_commit.sha? // empty' "$TMP/compare.json" 2>/dev/null)
 if ! [[ "$MB" =~ ^[0-9a-f]{40}$ ]]; then
     err "分かれ目のコミットを取れませんでした(比較の API の応答に merge_base_commit.sha がありません)"
-    exit 1
+    exit 2
 fi
 if ! git cat-file -e "${MB}^{commit}" 2>/dev/null &&
     ! git fetch --quiet --no-tags --depth=1 origin "$MB" 2>"$TMP/err"; then
     err "分かれ目のコミット ${MB} を取れませんでした(git fetch が失敗しました: $(head -n 1 "$TMP/err"))"
-    exit 1
+    exit 2
 fi
 
 # --- 変わった版を見つける ---------------------------------------------------
@@ -146,6 +147,7 @@ fi
     echo "|---|---|---|---|---|"
 } >"$TMP/table"
 stopped=0
+broken=0
 while IFS="$(printf '\t')" read -r v where; do
     [ -n "$v" ] || continue
     if [ "${v:0:1}" = "?" ]; then
@@ -160,7 +162,7 @@ while IFS="$(printf '\t')" read -r v where; do
         [ -n "$why" ] || why="理由の出力はありません"
         printf '| %s | %s | 取れなかった | 取れなかった | 止めました(%s) |\n' "$v" "$where" "$why" >>"$TMP/table"
         err "Go の版 ${v} を止めました: 公開日時を取れませんでした(${why})。書いた場所は ${where} です。ジョブを Re-run してください"
-        stopped=1
+        broken=1
         continue
     fi
     pub_at=$(iso "$pub")
@@ -176,5 +178,6 @@ done <"$TMP/changes"
 
 cat "$TMP/table" >>"$SUMMARY"
 cat "$TMP/table"
+[ "$broken" -eq 0 ] || exit 2
 [ "$stopped" -eq 0 ] || exit 1
 exit 0

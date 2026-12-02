@@ -439,9 +439,26 @@ if want query_fail; then
     fx gh "repos/aquasecurity/trivy/releases/tags/v0.61.0" 502 '{"message":"Bad Gateway"}'
     pr_body ""
     run
-    expect "公開日時の問い合わせが失敗すると、取れなかった理由を出して失敗する" 1 \
+    expect "公開日時の問い合わせが失敗すると、取れなかった理由を出して失敗する" 2 \
         summary "| Trivy | CI | 0.61.0 | 取れなかった | 取れなかった | 止めました(trivy 0.61.0: GitHub の repos/aquasecurity/trivy/releases/tags/v0.61.0 から published_at を取れませんでした(HTTP 502)) |" \
         out "::error::CI の Trivy の版 0.61.0 を止めました: 公開日時か digest を取れませんでした(trivy 0.61.0: GitHub の repos/aquasecurity/trivy/releases/tags/v0.61.0 から published_at を取れませんでした(HTTP 502))。ジョブを Re-run してください"
+fi
+
+if want query_fail_and_young; then
+    new_repo
+    base_commit
+    branch_head
+    edit .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
+    edit docker/frontend/Dockerfile "node:24.1.0" "node:24.2.0"
+    finish
+    fx gh "repos/aquasecurity/trivy/releases/tags/v0.61.0" 502 '{"message":"Bad Gateway"}'
+    node_rel 24.2.0 "$OLD"
+    node_tag 24.2.0 "$D1" "$YOUNG"
+    pr_body ""
+    run
+    expect "72時間経っていない版と、公開日時を取れない版の両方があるときは、判定できないとして2で終わる" 2 \
+        out "::error::CI の Trivy の版 0.61.0 を止めました: 公開日時か digest を取れませんでした(trivy 0.61.0: GitHub の repos/aquasecurity/trivy/releases/tags/v0.61.0 から published_at を取れませんでした(HTTP 502))。ジョブを Re-run してください" \
+        out "::error::開発環境の Node.js の版 24.2.0 を止めました: 公開から72時間経っていません。公開日時は 2026-11-03T00:00:00Z、検査が通るようになる日時は 2026-11-06T00:00:00Z です。その日時を過ぎてから、ジョブを Re-run してください"
 fi
 
 # --- 記録の例外 ---------------------------------------------------------------
@@ -661,7 +678,7 @@ SH
     chmod +x "$WORK/mkt/mktemp"
     rm -f "$WORK/mkt/count"
     PATH="$WORK/mkt:$PATH" run
-    expect "判定の関数が結果の行を出さずに失敗すると、その変更を止める" 1 \
+    expect "判定の関数が結果の行を出さずに失敗すると、その変更を止める" 2 \
         summary "| Trivy | CI | 0.61.0 | 取れなかった | 取れなかった | 止めました(判定の結果を読めませんでした) |" \
         out "::error::CI の Trivy の版 0.61.0 を止めました: 判定の結果を読めませんでした(偽の mktemp: 作れません)。ジョブを Re-run してください" \
         no-summary "通しました"
@@ -675,7 +692,7 @@ if want compare_fail; then
     finish
     : >"$FAKE_MAP"
     run
-    expect "分かれ目のコミットを取れないと失敗する" 1 \
+    expect "分かれ目のコミットを取れないと失敗する" 2 \
         out "::error::分かれ目のコミットを取れませんでした(比較の API が失敗しました: gh: Not Found (HTTP 404))。ジョブを Re-run してください"
 fi
 

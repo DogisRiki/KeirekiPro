@@ -14,14 +14,17 @@
 #               このリポジトリの PR の URL だけを受け付ける
 #
 # record の形:
-#   $RUNNER_TEMP/outcome/outcome.json に結果のファイルを書き、標準出力に result=<outcome> を書く。
+#   $RUNNER_TEMP/outcome/outcome.json に結果のファイルを書き、標準出力に result=<outcome> と
+#   cause=<理由の種類> を書く。
 #   GITHUB_STEP_SUMMARY があれば1行を書く。種類が codeql の行には、警告の番号と結果だけを書く。
 #   Issue の API を呼ばない。
 #   outcome が空のとき(ジョブが結果を出さずに止まったとき)は、JOB_RESULTS で failure か cancelled の
 #   ジョブのうち、次の順で最も前のジョブから結果を決める(design.md の claude-auto-fix-target.yaml の
 #   「失敗したとき」の表)。理由の種類が空なら、<ジョブの名前>-<failure|cancelled> にする。
+#   名前が cooldown- で始まるジョブのときは、理由の種類が空でなくても <ジョブの名前>-<failure|cancelled> にする。
+#   理由の種類には、その前に通った edit の理由(changed)が入っていて、72時間の検査が判定できなかったことを表さないためである。
 #     prepare edit → unavailable / verify verify-image → unfixed /
-#     cooldown-push cooldown-judge → unavailable / ship → unavailable /
+#     cooldown-push cooldown-graph cooldown-judge → unavailable / ship → unavailable /
 #     そのほかのジョブ → unavailable
 #   止まったジョブも無いときは、結果を unavailable、理由の種類を no-outcome にする。結果のファイルが
 #   無い実行は、dispatch の動かし直しと3日の数え方が読めないので、どの場合も結果のファイルを書く。
@@ -41,7 +44,8 @@
 #   - unavailable blocked: 同じ key の知らせの Issue が開いていれば何もしない。開いていなければ、
 #     直近4日の同じ key の実行の結果(lib-claude-auto-fix.sh の recent_outcomes)にこの実行の結果を足し、
 #     最後の3回がどれも unavailable か blocked で、3つの違う UTC の日に終わっていれば、動けなかった日と
-#     理由を書いた知らせの Issue を、状態が unavailable の目印を付けて起票する。種類が codeql のときは、
+#     理由を書いた知らせの Issue を、状態が unavailable の目印を付けて起票する。理由の種類が cooldown- で始まる
+#     unavailable は、Claude を動かせなかったとは書かず、72時間の検査が判定できなかったと書く。種類が codeql のときは、
 #     理由を決まった文だけで書き、理由の種類を書かない。種類が container の対象の URL は、
 #     ラベル container-vuln の Issue の URL にする
 #   - gone: 種類が container で理由の種類が gone-on-main(prepare が main から作ったイメージに脆弱性が
@@ -140,8 +144,8 @@ target_urls() {
 # 止まったジョブが無ければ何も書かない
 job_outcome() {
     jq -r '
-        ["prepare", "edit", "verify", "verify-image", "cooldown-push", "cooldown-judge",
-         "ship"] as $order
+        ["prepare", "edit", "verify", "verify-image", "cooldown-push", "cooldown-graph",
+         "cooldown-judge", "ship"] as $order
         | [to_entries[] | select(.value == "failure" or .value == "cancelled")
             | . as $e | . + {i: (($order | indices($e.key))[0] // 999)}]
         | sort_by(.i, .key) | first // empty
@@ -156,7 +160,10 @@ record() {
         derived=$(job_outcome) || fail "JOB_RESULTS から結果を決められません"
         if [ -n "$derived" ]; then
             OUTCOME="${derived%% *}"
-            [ -n "$CAUSE" ] || CAUSE="${derived#* }"
+            case "${derived#* }" in
+            cooldown-*) CAUSE="${derived#* }" ;;
+            *) [ -n "$CAUSE" ] || CAUSE="${derived#* }" ;;
+            esac
         else
             OUTCOME=unavailable
             [ -n "$CAUSE" ] || CAUSE=no-outcome
@@ -175,7 +182,7 @@ record() {
          result: $result, cause: ($cause | opt), pr_url: ($pr_url | opt),
          run_url: $run_url, head_sha: ($head_sha | opt), finished_at: $at}' >"$dir/outcome.json" ||
         fail "結果のファイルを書けません"
-    printf 'result=%s\n' "$OUTCOME"
+    printf 'result=%s\ncause=%s\n' "$OUTCOME" "$CAUSE"
 
     [ -n "${GITHUB_STEP_SUMMARY:-}" ] || return 0
     if [ "$KIND" = codeql ]; then
@@ -405,6 +412,7 @@ notify_unavailable() {
         jq -r --arg codeql "$codeql" --arg bq "$(printf '\140')" '.[]
             | "- " + .finished_at[0:10] + ": "
             + (if .result == "blocked" then "公開から72時間経っていない版を使う変更なので、PR にするのを待ちました"
+               elif ((.cause | type) == "string" and (.cause | startswith("cooldown-"))) then "公開から72時間経ったかの検査が判定できなかったので、PR にするのを待ちました"
                else "Claude を動かせませんでした" end)
             + (if $codeql == "" and (.cause | type) == "string" and (.cause | test("^[a-z0-9]+(-[a-z0-9]+)*$"))
                then "(理由の種類: " + $bq + .cause + $bq + ")" else "" end)' "$W/last"

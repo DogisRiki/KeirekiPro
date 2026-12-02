@@ -1012,7 +1012,7 @@ fi
 
 # --- PR を作る前の判定(COOLDOWN_MODE=predict) ---------------------------------------
 # 記録のコメントを読みも書きもせず、所有者の承認も確かめない。終わり方は、公開から72時間経っていない
-# 版が無ければ0、PR の検査であれば承認を求める見込みなら3、赤にする見込みか判定できなければ1
+# 版が無ければ0、PR の検査であれば承認を求める見込みなら3、赤にする見込みなら1、判定できなければ2
 
 if want predict_eligible; then
     setup_eligible_axios
@@ -1079,11 +1079,26 @@ if want predict_blocked; then
 
     setup_eligible_axios
     STUB_ALERTS_FAIL=yes STUB_MODE=predict check 1 "警告の API を読めなければ1で終わる" "[$COMPARE_AXIOS]"
+fi
 
+if want predict_unknown; then
     npm_pkg lib 1.0.0 "$ISO_OLD"
-    STUB_MODE=predict check 1 "公開時刻を取得できなければ1で終わる" \
+    STUB_MODE=predict check 2 "公開時刻を取得できなければ2で終わる" \
         "[$(entry added npm lib 1.0.0),$(entry added npm missing 2.0.0)]"
-    check_summary "判定不能" "公開時刻を取得できなければ1で終わる(判定不能の見出しが出る)"
+    check_summary "判定不能" "公開時刻を取得できなければ2で終わる(判定不能の見出しが出る)"
+    check 1 "PR の検査では、公開時刻を取得できなければ1で終わる" \
+        "[$(entry added npm lib 1.0.0),$(entry added npm missing 2.0.0)]"
+
+    setup_eligible_axios
+    provenance axios 1.12.1 999999999
+    STUB_MODE=predict check 2 "72時間経っていない版と、公開時刻を取得できない版の両方があれば2で終わる" \
+        "[$COMPARE_AXIOS,$(entry added npm missing 2.0.0)]"
+
+    # base64 は、比較の API が一覧の数の違いを知らせる文(snapshot の場合と同じ)
+    PREDICT_WARN_B64="VGhlIG51bWJlciBvZiBzbmFwc2hvdHMgY29tcGFyZWQgZm9yIHRoZSBiYXNlIFNIQSAoMSkgYW5kIHRoZSBoZWFkIFNIQSAoMCkgZG8gbm90IG1hdGNoLg=="
+    STUB_MODE=predict check 2 "部品の一覧の数が合わなければ2で終わる" "[]" "" "$PREDICT_WARN_B64"
+    STUB_MODE=predict check 2 "部品の一覧の数を調べられなければ2で終わる" "[]" "" "" "yes"
+    STUB_MODE=predict check 2 "比較の API が失敗したら2で終わる" "[]" "yes"
 fi
 
 if want predict_mode_value; then

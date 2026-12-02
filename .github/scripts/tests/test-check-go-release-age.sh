@@ -446,7 +446,7 @@ if want not_found; then
     finish
     dl 1.27.5 linux-amd64 404
     run
-    expect "配布元に無い版を止める" 1 \
+    expect "配布元に無い版を止める" 2 \
         has-out "| 1.27.5 | backend/go.mod、docker/backend/Dockerfile | 取れなかった | 取れなかった | 止めました(配布元にこの版が無い" \
         has-out "::error::Go の版 1.27.5 を止めました: 公開日時を取れませんでした(配布元にこの版が無い"
 fi
@@ -458,7 +458,7 @@ if want unreachable; then
     bump 1.27.5
     finish
     run
-    expect "配布元につながらないときは止める" 1 \
+    expect "配布元につながらないときは止める" 2 \
         has-out "止めました(配布元に問い合わせられなかった" \
         has-out "::error::Go の版 1.27.5 を止めました: 公開日時を取れませんでした" \
         has-out "ジョブを Re-run してください"
@@ -473,8 +473,24 @@ if want no_last_modified; then
     dl 1.27.5 linux-amd64 200 ""
     dl 1.27.5 linux-arm64 200 "$OLD"
     run
-    expect "配布元の応答に公開日時が無いときは止める" 1 \
+    expect "配布元の応答に公開日時が無いときは止める" 2 \
         has-out "止めました(配布元の応答の公開日時を読めなかった"
+fi
+
+if want broken_and_young; then
+    new_repo
+    base_commit
+    branch_head
+    bump 1.27.5
+    put docker/extra/Dockerfile "FROM golang:1.27.6-trixie"
+    finish
+    dl 1.27.5 linux-amd64 200 "$YOUNG"
+    dl 1.27.5 linux-arm64 200 "$YOUNG"
+    dl 1.27.6 linux-amd64 404
+    run
+    expect "72時間経っていない版と、公開日時を取れない版の両方があるときは、判定できないとして2で終わる" 2 \
+        has-out "公開から72時間経っていません" \
+        has-out "::error::Go の版 1.27.6 を止めました: 公開日時を取れませんでした"
 fi
 
 # --- 分かれ目のコミットと引数 ------------------------------------------------
@@ -490,7 +506,7 @@ if want compare_fail; then
     git clone -q --depth 1 --branch head "file://$G/remote.git" "$G/head" 2>/dev/null
     fx "gh repos/o/r/compare/${MAIN_SHA}...${HEAD_SHA}" 500 '{"message":"boom"}'
     run
-    expect "比較の API が失敗したら止める" 1 \
+    expect "比較の API が失敗したら止める" 2 \
         has-out "::error::分かれ目のコミットを取れませんでした(比較の API が失敗しました" no-log "curl "
 fi
 
@@ -505,7 +521,7 @@ if want no_merge_base; then
     git clone -q --depth 1 --branch head "file://$G/remote.git" "$G/head" 2>/dev/null
     fx "gh repos/o/r/compare/${MAIN_SHA}...${HEAD_SHA}" 200 '{"status":"ahead"}'
     run
-    expect "比較の API の応答に分かれ目のコミットが無ければ止める" 1 \
+    expect "比較の API の応答に分かれ目のコミットが無ければ止める" 2 \
         has-out "merge_base_commit.sha がありません" no-log "curl "
 fi
 

@@ -9,7 +9,7 @@
 #
 # ジョブの順番(専用のブランチの実行のとき。ほかのブランチの実行は ref-check ジョブだけが動く):
 #   prepare → edit → verify → verify-image(種類が container のとき)
-#     → cooldown-push → cooldown-judge(verify の出力 cooldown が true のとき)
+#     → cooldown-push → cooldown-graph → cooldown-judge(verify の出力 cooldown が true のとき)
 #     → ship → report → cleanup
 #
 # ジョブの間で受け渡す差分は、成果物で渡す。ジョブごとにランナーが違い、$RUNNER_TEMP を共有しないためである。
@@ -17,13 +17,14 @@
 #   claude-patch  edit が書いた Claude の変更(claude-auto-fix-claude.patch)
 #   final-patch   verify の apply が書いた最後の差分(claude-auto-fix-final.patch)
 #   trivy-results 種類が container のとき、prepare が main から作ったイメージを Trivy で調べた結果
+#   go-list       cooldown-graph が書いた、一時のブランチのコミットの Go の部品の一覧
 #   outcome       report が書いた結果のファイル。cleanup はこれだけを残す
 # 各ジョブは、受け取った差分の SHA-256 を prepare と verify の出力と比べ、違えば止まる。
 #
 # 秘密の値:
 #   CLAUDE_CODE_OAUTH_TOKEN は edit の run_claude の手順にだけ、BOT_GITHUB_TOKEN は ship の ship の手順と
 #   cooldown-push の final の手順にだけ渡す。
-#   Claude の変更を当てたコードを動かすジョブ(verify、verify-image)と Claude を動かす手順には、
+#   Claude の変更を当てたコードを動かすか調べるジョブ(verify、verify-image、cooldown-graph)と Claude を動かす手順には、
 #   GITHUB_TOKEN を渡さない。checkout は、すべて persist-credentials: false にする。
 #   cooldown-push は、一時のブランチを bot の PAT で push する。GitHub は、.github/workflows/ のファイルを変えるコミットを
 #   GITHUB_TOKEN で push させないためである(cooldown-push は Claude を動かさず、Claude の変更を当てたコードも動かさない)。
@@ -617,7 +618,7 @@ jobs:
           found=$(jq --arg k "$KEY" '[.[] | select(.id == $k)] | length' "$RUNNER_TEMP/scan/detected.json")
           [ "$found" = 0 ] || { echo "::error::イメージに $KEY が残っています"; exit 1; }
 
-  # cooldown の4つのジョブ: Claude の変更が依存の版を宣言するファイルを変えたときだけ、PR の dependency-cooldown の
+  # cooldown の3つのジョブ: Claude の変更が依存の版を宣言するファイルを変えたときだけ、PR の dependency-cooldown の
   # 検査が見るものを一時のブランチに用意し、同じ判定を PR を作る前に行う。
   # 一時のブランチに、起点のコードに final.patch を当てたコミットを bot の PAT で push する。
   # push で動くワークフローは、どれも main への push だけで動くので、一時のブランチへの push で動くワークフローはない
@@ -692,10 +693,67 @@ jobs:
           echo "branch=$branch" >>"$GITHUB_OUTPUT"
           echo "sha=$(git -C target rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
-  # dependency-review.yaml の dependency-cooldown ジョブと同じ3つの判定を、PR を作る前の形(COOLDOWN_MODE=predict)で行う。
-  # 3つの判定の手順は、PR の検査と同じく、前の手順の終わり方によらずすべて動かす。どの終わり方でも、最後に一時のブランチを消す
-  cooldown-judge:
+  # 一時のブランチのコミットの Go の部品の一覧を作る。main のコミットには dependency-graph.yaml が一覧を送っていて、
+  # 一時のブランチのコミットに同じ形の一覧が無いと、cooldown-judge の判定が、比べる一覧がそろわずに止まるためである。
+  # Claude の変更のコードを読むので、GITHUB_TOKEN を渡さず、一覧を送るのは cooldown-judge に任せる
+  cooldown-graph:
     needs: [prepare, cooldown-push]
+    if: "!cancelled() && needs.cooldown-push.result == 'success' && github.ref == 'refs/heads/claude-auto-fix/run'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout temporary branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: target
+          ref: ${{ needs.cooldown-push.outputs.sha }}
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: target/backend/go.mod
+          cache: false
+
+      - name: Test snapshot script
+        run: bash .github/scripts/tests/test-claude-auto-fix-snapshot.sh
+
+      # dependency-review.yaml の generate ジョブと同じく、取ってきた部品が go.sum の検査の値と合うことを確かめる
+      - name: Verify modules
+        working-directory: target/backend
+        run: |
+          set -euo pipefail
+          go mod download
+          go mod verify
+
+      - name: Make module list
+        id: make_list
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/go-list"
+          bash .github/scripts/claude-auto-fix-snapshot.sh make target/backend "$RUNNER_TEMP/go-list/list.json"
+
+      - name: Upload module list
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-list
+          path: ${{ runner.temp }}/go-list
+          if-no-files-found: error
+          retention-days: 1
+
+  # dependency-review.yaml の dependency-cooldown ジョブと同じ3つの判定を、PR を作る前の形(COOLDOWN_MODE=predict)で行う。
+  # 3つの判定の手順は、PR の検査と同じく、前の手順の終わり方によらずすべて動かす。どの終わり方でも、最後に一時のブランチを消す。
+  # 部品の一覧を GitHub に送るには contents: write が要るので、一覧を作る cooldown-graph ではなく、このジョブが送る。
+  # 一覧を作れないか送れないときも、一時のブランチを消すために動く。そのときはジョブが失敗で終わり、ship は動かない
+  cooldown-judge:
+    needs: [prepare, cooldown-push, cooldown-graph]
     if: "!cancelled() && needs.cooldown-push.result == 'success' && github.ref == 'refs/heads/claude-auto-fix/run'"
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -720,16 +778,31 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # dependency-review.yaml の「Test dependency cooldown check」と同じテストと、cooldown_outcome のテスト
+      # dependency-review.yaml の「Test dependency cooldown check」と同じテストと、cooldown_outcome と、一覧を送るスクリプトのテスト
       - name: Test dependency cooldown check
         run: |
           set -euo pipefail
           for t in test-check-dependency-cooldown.sh test-cooldown-match-alerts.sh test-cooldown-check-malware.sh \
             test-cooldown-check-signer.sh test-cooldown-check-pnpm-exclude.sh test-record-cooldown-exception.sh \
             test-lib-notice-comment.sh test-lib-ci-tool-releases.sh test-check-ci-tool-release-age.sh test-lib-gomod-index.sh \
-            test-lib-go-release.sh test-check-go-release-age.sh test-lib-claude-auto-fix.sh; do
+            test-lib-go-release.sh test-check-go-release-age.sh test-lib-claude-auto-fix.sh test-claude-auto-fix-snapshot.sh; do
             bash ".github/scripts/tests/$t"
           done
+
+      - name: Download module list
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: go-list
+          path: ${{ runner.temp }}/go-list
+
+      - name: Submit module list
+        id: submit_list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ needs.prepare.outputs.main_sha }}
+          HEAD: ${{ needs.cooldown-push.outputs.sha }}
+          BRANCH: ${{ needs.cooldown-push.outputs.branch }}
+        run: bash .github/scripts/claude-auto-fix-snapshot.sh submit "$RUNNER_TEMP/go-list/list.json"
 
       # pnpm の除外の欄の判定が、verify ジョブが除外の欄に足した版を読むよう、PNPM_WORKSPACE_FILE を渡す
       - name: Check dependency cooldown
@@ -830,7 +903,7 @@ jobs:
     # verify の出力 outcome は ok のまま残る。!cancelled() で verify-image の暗黙の success() を外したので、
     # verify ジョブの結果も読み、確かめ終えていない変更を PR にしない。
     # cooldown の判定が要るときは、cooldown-judge が ship を出し、そのうえでジョブが通ったときだけ動く
-    # (判定のあとに一時のブランチを消せないか、スナップショットを送れていないと、出力 result が ship でもジョブは失敗する)
+    # (部品の一覧を作れないか送れないか、判定のあとに一時のブランチを消せないと、出力 result が ship でもジョブは失敗する)
     if: "!cancelled() && needs.verify.result == 'success' && needs.verify.outputs.outcome == 'ok' && (needs.verify-image.result == 'success' || needs.verify-image.result == 'skipped') && (needs.verify.outputs.cooldown != 'true' || needs.cooldown-judge.outputs.result == 'ship') && (needs.verify.outputs.cooldown != 'true' || needs.cooldown-judge.result == 'success') && github.ref == 'refs/heads/claude-auto-fix/run'"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -910,7 +983,7 @@ jobs:
 
   # 結果のファイルを書いて上げ、所有者に Issue で知らせる。前のジョブがどう終わっても動く
   report:
-    needs: [prepare, edit, verify, verify-image, cooldown-push, cooldown-judge, ship]
+    needs: [prepare, edit, verify, verify-image, cooldown-push, cooldown-graph, cooldown-judge, ship]
     if: always() && github.ref == 'refs/heads/claude-auto-fix/run'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -944,7 +1017,7 @@ jobs:
       - name: Record outcome
         id: record
         env:
-          JOB_RESULTS: '{"prepare":"${{ needs.prepare.result }}","edit":"${{ needs.edit.result }}","verify":"${{ needs.verify.result }}","verify-image":"${{ needs.verify-image.result }}","cooldown-push":"${{ needs.cooldown-push.result }}","cooldown-judge":"${{ needs.cooldown-judge.result }}","ship":"${{ needs.ship.result }}"}'
+          JOB_RESULTS: '{"prepare":"${{ needs.prepare.result }}","edit":"${{ needs.edit.result }}","verify":"${{ needs.verify.result }}","verify-image":"${{ needs.verify-image.result }}","cooldown-push":"${{ needs.cooldown-push.result }}","cooldown-graph":"${{ needs.cooldown-graph.result }}","cooldown-judge":"${{ needs.cooldown-judge.result }}","ship":"${{ needs.ship.result }}"}'
           OUTCOME: ${{ needs.ship.outputs.outcome || (needs.cooldown-judge.result == 'success' && needs.cooldown-judge.outputs.result == 'blocked' && 'blocked') || (needs.verify.outputs.outcome != 'ok' && needs.verify.outputs.outcome) || (needs.edit.outputs.outcome != 'ok' && needs.edit.outputs.outcome) || needs.prepare.outputs.outcome }}
           CAF_HEAD_SHA: ${{ needs.prepare.outputs.base_sha }}
         run: |
@@ -967,6 +1040,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EDIT_OUTCOME: ${{ needs.edit.outputs.outcome }}
           RESULT: ${{ steps.record.outputs.result }}
+          # record が止まったジョブから決めた理由の種類を使う
+          CAUSE: ${{ steps.record.outputs.cause }}
         run: |
           bash .github/scripts/claude-auto-fix-report.sh notify "$RESULT" "$KIND" "$KEY" "$REASON" "$PR" "$CHECKS" "$DETAIL" \
             "$CAUSE" "$PR_URL"

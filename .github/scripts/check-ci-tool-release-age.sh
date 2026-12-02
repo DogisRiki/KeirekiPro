@@ -35,9 +35,10 @@
 #   「道具<TAB>版」の形で1行ずつ書く(変わった版が無ければ空のファイルにする)。
 #   4つの道具の版が1つも変わらなければ、配布元に問い合わせずに 0 で終わる。
 #
-# 終了コード: 0 = 止めた変更が無い / 1 = 止めた変更があるか、分かれ目のコミットを
-#   取れない / 2 = 引数か環境変数の形が違うか、データのファイルを読めないか、
-#   書き場所の版を読めない
+# 終了コード: 0 = 止めた変更が無い / 1 = 止めた変更がある /
+#   2 = 判定できない(引数か環境変数の形が違う、分かれ目のコミットを取れない、データのファイルか
+#   書き場所の版を読めない、公開日時か digest を取れない版がある、判定の結果を読めない)。
+#   止めた変更と判定できない変更の両方があるときは 2 で終わる
 #
 # 公開日時の問い合わせが失敗したときは、その変更を止める。通る日時を過ぎてから
 # ジョブを Re-run すれば、同じ版で通る。
@@ -101,16 +102,16 @@ err() {
 # --- 分かれ目のコミットの書き場所を、一時の根のフォルダに写す ---------------
 if ! gh api "repos/${REPO}/compare/${BASE_SHA}...${HEAD_SHA}" >"$TMP/compare.json" 2>"$TMP/err"; then
     err "分かれ目のコミットを取れませんでした(比較の API が失敗しました: $(head -n 1 "$TMP/err"))。ジョブを Re-run してください"
-    exit 1
+    exit 2
 fi
 MB=$(jq -r '.merge_base_commit.sha? // empty' "$TMP/compare.json" 2>/dev/null)
 if ! [[ "$MB" =~ ^[0-9a-f]{40}$ ]]; then
     err "分かれ目のコミットを取れませんでした(比較の API の応答に merge_base_commit.sha がありません)"
-    exit 1
+    exit 2
 fi
 if ! git fetch --quiet --no-tags --depth=1 origin "$MB" 2>"$TMP/err"; then
     err "分かれ目のコミット ${MB} を取れませんでした(git fetch が失敗しました: $(head -n 1 "$TMP/err"))"
-    exit 1
+    exit 2
 fi
 
 BROOT="$TMP/base"
@@ -252,7 +253,7 @@ while IFS="$(printf '\t')" read -r t place v digest; do
         *)
             printf '| %s | %s | %s | 取れなかった | 取れなかった | 止めました(%s) |\n' "$name" "$where" "$rv" "$why" >>"$TMP/table"
             err "${wm} ${name} の版 ${rv} を止めました: 公開日時か digest を取れませんでした(${why})。ジョブを Re-run してください"
-            stopped=1
+            broken=1
             ;;
         esac
     done <<<"$rows"
@@ -263,7 +264,7 @@ while IFS="$(printf '\t')" read -r t place v digest; do
         [ -n "$why" ] || why="理由の出力はありません"
         printf '| %s | %s | %s | 取れなかった | 取れなかった | 止めました(判定の結果を読めませんでした) |\n' "$name" "$where" "$v" >>"$TMP/table"
         err "${wm} ${name} の版 ${v} を止めました: 判定の結果を読めませんでした(${why})。ジョブを Re-run してください"
-        stopped=1
+        broken=1
     fi
 done <"$TMP/changes"
 
