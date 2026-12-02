@@ -73,6 +73,24 @@ esac
 exit 0
 EOF
 chmod +x "$WORK/bin/docker"
+# --- 偽物の gh(check-start が、Issueの記録のブランチの PR がマージ済みかを問い合わせる)
+# gh pr list --head <branch> --state merged ... に、FAKE_GH_MERGED に挙げたブランチなら 1、ほかは 0 を返す。
+# FAKE_GH_FAIL を設定すると、GitHub につながらないときのように終了コード1で終わる。
+# FAKE_GH_OUT を設定すると、数の代わりにその文字列を返す。
+cat >"$WORK/bin/gh" <<'EOF'
+#!/bin/bash
+if [ -n "${FAKE_GH_FAIL:-}" ]; then
+    echo "error connecting to api.github.com" >&2
+    exit 1
+fi
+[ "$1 $2 $3" = "pr list --head" ] || exit 1
+if [ -n "${FAKE_GH_OUT:-}" ]; then
+    echo "$FAKE_GH_OUT"
+    exit 0
+fi
+case " ${FAKE_GH_MERGED:-} " in *" $4 "*) echo 1 ;; *) echo 0 ;; esac
+EOF
+chmod +x "$WORK/bin/gh"
 # PATH は : 区切りなので、C: を含まない形のパスで先頭に置く
 export PATH="$TMP_ROOT/bin:$PATH"
 export FAKE_DOCKER_LOG="$WORK/docker.log"
@@ -419,6 +437,67 @@ t_branch_only() {
     git -C "$MAIN_DIR" update-ref -d refs/remotes/origin/feat/extra
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{branch_only}')" = '[]' ] || die "どこにも無いブランチが branch_only に出た: $out"
+}
+
+# =====================================================================
+# check-start: PR がマージ済みのブランチ(#1043)
+# =====================================================================
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
+t_branch_only_merged() {
+    local out
+    git -C "$MAIN_DIR" branch -q feat/extra "$SEED_SHA"
+    put_issue 42 "" feat/extra ""
+    export FAKE_GH_MERGED=feat/extra
+    out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
+    [ "$(pj "$out" '$d->{branch_only}')" = '[]' ] || die "マージ済みのブランチが branch_only に出た: $out"
+    [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "マージ済みのブランチが leftovers に出た: $out"
+    # 作りかけが無くなったので、着手の予約が、空のブランチで書かれる
+    [ "$(pj "$(cat "$STATE/issues/42.json")" '$d->{branch}')" = "" ] || die "予約のブランチが空でない: $(cat "$STATE/issues/42.json")"
+    [ "$(pj "$(cat "$STATE/issues/42.json")" '$d->{session_id}')" = s-me ] || die "予約のセッションが s-me でない: $(cat "$STATE/issues/42.json")"
+    # リモートだけに残ったブランチも同じ
+    put_issue 42 "" feat/extra ""
+    git -C "$MAIN_DIR" branch -q -D feat/extra
+    git -C "$MAIN_DIR" update-ref refs/remotes/origin/feat/extra "$SEED_SHA"
+    out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
+    [ "$(pj "$out" '$d->{branch_only}')" = '[]' ] || die "マージ済みのリモートのブランチが branch_only に出た: $out"
+}
+
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
+t_leftover_branch_merged() {
+    local out
+    # 別の worktree で作業中のセッションが、マージ済みのブランチを開き、コミットしていない変更を残している
+    put_session s-wt "$WT" "$(fkey "$WT_DIR")" 100
+    put_issue 43 "$WT" feat/wt s-wt
+    echo change >"$WT_DIR/work.txt"
+    out=$(check_start "$MAIN_DIR" check-start 43 --session s-me) || die "$out"
+    [ "$(pj "$out" 'join ",", @{$d->{leftovers}[0]{kinds}}')" = started,changes,branch ] \
+        || die "マージ済みでないときの kinds が started,changes,branch でない: $out"
+    export FAKE_GH_MERGED=feat/wt
+    out=$(check_start "$MAIN_DIR" check-start 43 --session s-me) || die "$out"
+    [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "マージ済みのブランチが leftovers に出た: $out"
+    # 別の worktree のコミットしていない変更には触れない
+    [ -f "$WT_DIR/work.txt" ] || die "別の worktree の変更が消えた"
+    # コミットしていない spec の作りかけは、ブランチがマージ済みでも出る
+    put_issue 43 "$WT" feat/wt s-wt
+    put_spec "$WT_DIR" beta 43
+    out=$(check_start "$MAIN_DIR" check-start 43 --session s-me) || die "$out"
+    [ "$(pj "$out" 'join ",", @{$d->{leftovers}[0]{kinds}}')" = spec ] || die "kinds が spec でない: $out"
+}
+
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
+t_branch_only_merged_unknown() {
+    local out
+    git -C "$MAIN_DIR" branch -q feat/extra "$SEED_SHA"
+    put_issue 42 "" feat/extra ""
+    # GitHub につながらないときは、マージ済みでないものとして扱う
+    out=$(FAKE_GH_FAIL=1 check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
+    [ "$(pj "$out" '$d->{branch_only}')" = '[{"branch":"feat/extra","where":"local"}]' ] || die "問い合わせに失敗したのに branch_only が空: $out"
+    # 答えが数でないときも同じ
+    out=$(FAKE_GH_OUT=oops check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
+    [ "$(pj "$out" '$d->{branch_only}')" = '[{"branch":"feat/extra","where":"local"}]' ] || die "答えが数でないのに branch_only が空: $out"
+    # 別のブランチの PR がマージ済みでも、記録のブランチは出る
+    out=$(FAKE_GH_MERGED=feat/other check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
+    [ "$(pj "$out" '$d->{branch_only}')" = '[{"branch":"feat/extra","where":"local"}]' ] || die "別のブランチのマージで branch_only が空: $out"
 }
 
 # =====================================================================
@@ -2563,6 +2642,9 @@ run_test "自分が claim した作りかけは leftovers に出ない" t_leftov
 run_test "spec の無いIssueもIssueの記録のブランチで見つかる" t_leftover_branch_without_spec
 run_test "handed_over_from の作業フォルダは leftovers に出ない" t_leftover_handed_over_excluded
 run_test "どこでも開かれていないIssueのブランチが branch_only に出る" t_branch_only
+run_test "PR がマージ済みのIssueのブランチは branch_only に出ず、着手の予約が書かれる" t_branch_only_merged
+run_test "PR がマージ済みのブランチを開いた worktree は、spec の作りかけが無ければ leftovers に出ない" t_leftover_branch_merged
+run_test "マージ済みかが分からないときは、これまでどおり branch_only に出る" t_branch_only_merged_unknown
 
 echo "--- check-start: 作業中のセッションの数(要件3.6)"
 run_test "capacity に自分以外の作業中のセッションが出る" t_capacity

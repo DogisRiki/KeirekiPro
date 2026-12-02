@@ -14,6 +14,11 @@
 #         branch_only      Issue #N のブランチのうち、どの作業フォルダでも開かれていないもの(branch where)
 #         capacity         limit(設定の数)と active(ほかに作業中のセッションのうち、返答している途中のもの。issue folder last_seen)
 #       最初に prune を行う(prune の標準出力は捨て、消せなかった名前などの標準エラーはそのまま出す)。
+#       Issueの記録の branch が空でなければ、錠を取る前に、そのブランチから作った PR がマージ済みかを
+#       gh pr list --head <branch> --state merged で問い合わせる。マージ済みの PR が1つ以上あれば、
+#       そのブランチを使い終えたものとして扱い、leftovers の started branch changes と branch_only に出さない
+#       (spec の作りかけは、これまでどおり出す)。gh が無いとき、問い合わせに失敗したとき、答えが数でないときは、
+#       マージ済みでないものとして扱う。
 #       folder_conflict leftovers branch_only がすべて空なら、Issue #N の着手の予約を issues/<N>.json に書く。
 #         記録が無ければ、いまの作業フォルダとこのセッションのIDと空の branch で作る
 #         記録がいまの作業フォルダとこのセッションのものなら(同じセッションの打ち直し)、updated_at だけを書き直す
@@ -607,8 +612,23 @@ kp_session_prune() {
     return 0
 }
 
+# Issueの記録のブランチから作った PR がマージ済みなら、そのブランチの名前を出す。
+# 記録やブランチが無いとき、gh が無いとき、問い合わせに失敗したとき、マージ済みの PR が無いときは何も出さない
+_kp_ss_merged_branch() { # <Issueの記録>
+    local branch count
+    [ -f "$1" ] || return 0
+    branch=$(kp_json_get "$1" branch 2>/dev/null) || return 0
+    [ -n "$branch" ] || return 0
+    command -v gh >/dev/null 2>&1 || return 0
+    count=$(gh pr list --head "$branch" --state merged --limit 1 --json number --jq length 2>/dev/null) || return 0
+    case "$count" in
+        '' | *[!0-9]* | 0) return 0 ;;
+    esac
+    printf '%s' "$branch"
+}
+
 kp_session_check_start() {
-    local n="" session="" state sid limit me key ic gone_sessions out mode f now
+    local n="" session="" state sid limit me key ic merged gone_sessions out mode f now
     while [ $# -gt 0 ]; do
         case "$1" in
             --session)
@@ -633,6 +653,7 @@ kp_session_check_start() {
     me=$(kp_folder) || exit $?
     key=$(kp_folder_key) || exit $?
     ic=$(git config --get core.ignorecase 2>/dev/null)
+    merged=$(_kp_ss_merged_branch "$state/issues/$n.json")
 
     # ここから予約を書き終えるまで、記録の錠の中で調べる
     _kp_ss_lock "$state"
@@ -643,8 +664,8 @@ kp_session_check_start() {
 
     out=$(perl -MJSON::PP -e "$_KP_SS_PL_ACTIVE" -e '
         use strict; use warnings;
-        my ($state, $n, $sid, $limit, $me, $me_key, $ic, $gone_list) = @ARGV;
-        utf8::decode($_) for ($state, $sid, $me);
+        my ($state, $n, $sid, $limit, $me, $me_key, $ic, $gone_list, $merged) = @ARGV;
+        utf8::decode($_) for ($state, $sid, $me, $merged);
         ($KP_IC, $KP_ME_KEY) = ($ic, $me_key);
         $KP_ME_ID = norm($me);
 
@@ -706,11 +727,14 @@ kp_session_check_start() {
         # leftovers
         my %handed = map { (norm(str($_)) => 1) } (ref $iss && ref $iss->{handed_over_from} eq "ARRAY" ? @{ $iss->{handed_over_from} } : ());
         my $iss_branch = $iss ? str($iss->{branch}) : "";
+        # PR がマージ済みのブランチは使い終えたものとして扱い、ブランチの作りかけと着手の記録に数えない
+        my $done = length $iss_branch && length $merged && $iss_branch eq $merged;
+        $iss_branch = "" if $done;
         my $own = $iss && length $sid && norm(str($iss->{folder})) eq $me_id && str($iss->{session_id}) eq $sid;
         # started: ほかの作業中のセッションの着手の記録(予約か claim)。記録の session_id が空でなく自分と違い、
         # sessions/<session_id>.json があって作業フォルダが無くなっていないもの(記録の folder と handed_over_from は下で比べる)
         my ($started_fid, $started_s);
-        if ($iss) {
+        if ($iss && !$done) {
             my $isid = str($iss->{session_id});
             my %gone = map { ($_ => 1) } grep { length } split /\n/, $gone_list;
             if (length $isid && $isid ne $sid && $isid !~ m{[/\\]} && !$gone{"$isid.json"}) {
@@ -787,7 +811,7 @@ kp_session_check_start() {
             branch_only => \@branch_only,
             capacity => { limit => $limit + 0, active => \@active },
         }), "\n";
-    ' -- "$state" "$n" "$sid" "$limit" "$me" "$key" "$ic" "$gone_sessions") \
+    ' -- "$state" "$n" "$sid" "$limit" "$me" "$key" "$ic" "$gone_sessions" "$merged") \
         || _kp_ss_die69 "[parallel] 調べられない: Issue #$n の記録と作業フォルダを読めない"
     mode=${out%%$'\n'*}
     out=${out#*$'\n'}
