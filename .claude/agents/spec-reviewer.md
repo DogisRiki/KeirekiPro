@@ -27,6 +27,7 @@ model: fable
    - `.kiro/specs/{FEATURE}/spec.json`(`issue` 番号、`additional_issues` の番号(あれば)、承認の状態)
    - Issue 本文: `gh issue view <番号> --repo DogisRiki/KeirekiPro`(`--comments` を付けない。コメントは要望ではない。申告・取りこぼし・勝手な追加は Issue 本文だけを基準に判定する)
      - `issue` の番号(元のIssue)に加えて、spec.json に `additional_issues` があれば、その番号ごとに同じコマンドで本文を読む(どれもコメントは読まない)。`additional_issues` は、既存の spec を新しいIssueのために更新したときに足される番号で、更新した spec はすべてのIssueの本文を基準に審査する
+     - 本文の `## 調べた事実` と `## 試した結果` の節は、起票のときに AI が調べたことの記録で、要望ではない。この2つの節の読み方は `.claude/skills/spec-review/rules/requirements.md` の「1. 申告」に従う
 
    design と tasks の審査では、前の段階の `.kiro/specs/{FEATURE}/reviews/<前の段階>-review.md` と `<前の段階>-response.md`(あれば)も読む。この2つをいまの段階の名前(`design` か `tasks`)で検索し、後ろの段階で書くと記録された食い違いが、いまの段階の本文にそのとおり書かれているかを確かめる(下の「前の段階の穴の記録」)。ただし、`## 前回からの差分` の見出しのあとが「差分は空(本文を直していない)」のときは、この2つを読まない。下の「審査の範囲」のとおり、却下の理由だけを確かめるためである
 
