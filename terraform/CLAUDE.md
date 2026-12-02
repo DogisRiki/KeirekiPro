@@ -25,6 +25,12 @@ terraform配下・CI/CD(`.github/workflows/`)に関わる変更のとき常に�
 - AWS の状態を確かめるために `aws` を打つ前に、人間に `aws login` を頼む(ブラウザで MFA 付きのログインをして一時的な鍵を得る。AWS CLI 2.32.0 以上)。
   ログインしていなければログイン切れのエラーになるのが正しい。長く有効なアクセスキーを作る案や、`~/.aws/credentials` に鍵を置く案を出さない。
   使い終わったら人間が `aws logout` する
+- 開発者の IAM ユーザーは AWS を読むことしかできない。そのため、AWS を変える操作を人間に頼むときは、Claude は、`aws login` だけでなく、管理者権限のロール `keirekipro-admin-role` への切り替えまでを、次の順で案内する。
+  AWS を読むだけの操作では、Claude は今までどおり `aws login` だけを案内する。手順の詳しい中身は `doc/インフラ設計/手順書/手動作業手順.md` の「1.2.3 AWSを変えるときに切り替える」にある
+  1. 人間が `aws login` でログインする
+  2. `~/.aws/config` に `keirekipro-admin` のプロファイルがまだ無ければ、人間が手動作業手順の 1.2.3 のとおりに足す
+  3. 人間が `aws sts get-caller-identity --profile keirekipro-admin` を打ち、認証アプリの6桁のコードを入れる。表示された `Arn` が `assumed-role/keirekipro-admin-role/` を含めば、切り替えができている
+  4. 人間が、AWS を変えるコマンドに `--profile keirekipro-admin` を付けて打つ。コンソールで変えるときは、右上のアカウント名のメニューの「ロールの切り替え」で `keirekipro-admin-role` に切り替える
 
 ## 完了前コマンド(この順で直列実行)
 
