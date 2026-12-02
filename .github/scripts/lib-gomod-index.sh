@@ -47,8 +47,10 @@
 # 照らし方:
 #   - 版は、先頭の v の有無によらず照らす。依存グラフの差分比較の API は、版の先頭の v を
 #     落として返す(例: 1.8.7)。索引は v を付けて返す(例: v1.8.7)
-#   - モジュールの名前は、大文字と小文字を区別せずに照らす。大文字と小文字だけが違う
-#     モジュールが索引に2つあれば、新しい方の時刻を使う。待つ時間を短く見積もらないためである
+#   - モジュールの名前は、大文字と小文字を区別して照らす。大文字と小文字だけが違う名前は、Go では
+#     別のモジュールである。区別しないと、誰かが後から違う書き方で取り込ませた時刻を使い、待つ時間が
+#     延びる。go.mod の名前は、proxy に問い合わせる名前と、索引に載る名前と同じ書き方なので、
+#     区別しても、取り込まれたばかりの組を見落とさない
 #   - 同じ組が索引に2度あれば(ページの境と区間の境の行は2度読む)、新しい方の時刻を使う
 #   - 取り込んだ時刻に秒の端数があれば、次の秒に切り上げる。待つ時間の数え始めを早めないため
 #
@@ -125,7 +127,7 @@ _gmi_segment() {
             return 1
         fi
         IFS=$'\t' read -r n last last_epoch <<<"$meta"
-        jq -r -s "$_GMI_EPOCH"'.[] | [(.Path | ascii_downcase), .Version, (.Timestamp | gmi_epoch)] | @tsv' \
+        jq -r -s "$_GMI_EPOCH"'.[] | [.Path, .Version, (.Timestamp | gmi_epoch)] | @tsv' \
             "$d/body.$i" | awk -F'\t' 'NR == FNR { k[$0] = 1; next } (($1 "\t" $2) in k)' "$d/keys" - >>"$d/hits.$i"
         [ "$n" -ge 2000 ] || break
         # 切り上げた時刻が区間の終わりと同じなら、元の時刻は区間の中なので、次のページも読む
@@ -156,9 +158,9 @@ _gmi_read() {
     fi
     seg=$((seg * 3600))
 
-    # 照らす鍵: 小文字のモジュール<TAB>v の付いた版
+    # 照らす鍵: モジュール<TAB>v の付いた版
     awk -F'\t' 'NF >= 2 && $1 != "" {
-        v = $2; sub(/^v/, "", v); print tolower($1) "\tv" v }' "$wanted" | sort -u >"$d/keys"
+        v = $2; sub(/^v/, "", v); print $1 "\tv" v }' "$wanted" | sort -u >"$d/keys"
 
     # 読み始めから判定の時刻までを区間に分ける。区間の読み始めの時刻をすべて決めてから、
     # 読み取りを動かす(途中で失敗して、動いている読み取りを残さないため)
@@ -197,7 +199,7 @@ _gmi_read() {
     awk -F'\t' -v now="$now" -v wait="$((hours * 3600))" '
         FILENAME == ARGV[1] { k = $1 "\t" $2; if (!(k in t) || $3 + 0 > t[k]) t[k] = $3 + 0; next }
         NF >= 2 && $1 != "" {
-            v = $2; sub(/^v/, "", v); k = tolower($1) "\tv" v
+            v = $2; sub(/^v/, "", v); k = $1 "\tv" v
             if (k in t) printf "%s\t%s\t%s\t%s\n", $1, $2, (now - t[k] < wait ? "new" : "old"), t[k]
             else printf "%s\t%s\told\t\n", $1, $2
         }' "$d/hits" "$wanted" >"$out"
