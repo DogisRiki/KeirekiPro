@@ -22,7 +22,7 @@
   - _要件: 3.4, 4.2_
   - _対象の部品: claude-auto-fix-prepare.sh、claude-auto-fix-target.yaml、claude-auto-fix-ship.sh_
 
-- [ ] 2.2 共通のスクリプトに3つの定数を足し、ワークフローのファイルと期待一覧から作り直した値と突き合わせるテストを作る (並行可)
+- [x] 2.2 共通のスクリプトに3つの定数を足し、ワークフローのファイルと期待一覧から作り直した値と突き合わせるテストを作る (並行可)
 
   Claude は、置き場所の `lib-claude-auto-fix.sh` に、設計の「lib-claude-auto-fix.sh」の部品の節の3つの定数 `CAF_CHECK_WORKFLOWS`、`CAF_RERUN_WITH_GATED`、`CAF_RERUN_NEEDS` を足す。Claude は、`test-lib-claude-auto-fix.sh` に定数の書式を確かめる場合を足す。Claude は、`test-claude-auto-fix-workflows.sh` に、設計の「テストの方針」のワークフローのテストの項のとおりに、ワークフローのファイルと期待一覧から3つの値を作り直して定数と突き合わせる場合を足す。
   - 完了の確かめ方: 次の2つが起きる
