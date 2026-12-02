@@ -44,6 +44,8 @@
 #   base_sha256=<base.patch の SHA-256>
 #   base_patch=<base.patch の場所($RUNNER_TEMP/claude-auto-fix-base.patch)>
 #   checks=<赤の検査の名前の JSON の配列>(種類が dependabot で、reason が red-check でないときだけ)
+#   merge_head=<止まった PR の一覧の、Dependabot の PR の head のコミットの SHA>(checks と同じときだけ)。
+#     ship ジョブが、Claude の変更の PR の本文の目印 claude-auto-fix-dependabot-head に書く
 # 起点のコードは、red-check では Claude の変更の PR の head のコミット(base_sha)で、base.patch は空にする。
 # red-check の赤の検査は、Claude の変更の PR のもので、workflow の入力 checks で渡るので、checks を出さない。
 # red-check でないときは、base.patch は起点のコードと main_sha の差である。種類が dependabot のときは、
@@ -220,3 +222,4 @@ SUM=$(sha256sum "$PATCH" | cut -d' ' -f1)
 
 printf 'main_sha=%s\nbase_sha=%s\nbase_sha256=%s\nbase_patch=%s\n' "$MAIN_SHA" "$BASE_SHA" "$SUM" "$PATCH"
 [ -z "$CHECKS" ] || printf 'checks=%s\n' "$CHECKS"
+[ -z "$MERGE_HEAD" ] || printf 'merge_head=%s\n' "$MERGE_HEAD"

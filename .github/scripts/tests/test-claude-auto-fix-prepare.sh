@@ -367,6 +367,7 @@ if want red_check; then
     expect_eq "種類が dependabot の red-check でも Claude の変更の PR の head が起点になる" "$(out r4 base_sha)" "$CLAUDE_HEAD_48"
     expect_eq "種類が dependabot の red-check の base.patch は空" "$(out r4 base_sha256)" "$EMPTY_SHA256"
     expect_eq "種類が dependabot の red-check では checks を出さない" "$(grep -c '^checks=' "$WORK/r4.out")" 0
+    expect_eq "reason が red-check のときは merge_head を出さない" "$(grep -c '^merge_head=' "$WORK/r4.out")" 0
     prepare r5 dependabot 49 red-check 505
     expect_stop "種類が dependabot の red-check でも、Dependabot の PR の赤が5つの検査のどれかだけなら skipped" r5 skipped no-fixable-check
 fi
@@ -432,6 +433,7 @@ if want dependabot; then
     prepare d1 dependabot 42 trigger ""
     expect_go "5つのほかの赤が残る PR では止めない" d1
     expect_eq "残った赤の検査の名前が checks に出る" "$(out d1 checks)" '["frontend-test"]'
+    expect_eq "種類 dependabot で reason が red-check でないときに merge_head を出す" "$(out d1 merge_head)" "$H42"
     expect_eq "dependabot の base_sha は main" "$(out d1 base_sha)" "$MAIN_SHA"
     patch=$(out d1 base_patch)
     if [ -s "$patch" ]; then ok "dependabot の base.patch は空でない"; else ng "dependabot の base.patch が空です"; fi
