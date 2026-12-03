@@ -1,13 +1,13 @@
 import { Button, TextField } from "@/components/ui";
 import SortIcon from "@mui/icons-material/Sort";
 import { Box, Menu, MenuItem } from "@mui/material";
-import React, { useState } from "react";
+import { useState, type ChangeEvent, type Dispatch, type MouseEvent, type SetStateAction } from "react";
 
 interface SearchFormProps {
     searchWord: string;
-    setSearchWord: React.Dispatch<React.SetStateAction<string>>;
+    setSearchWord: Dispatch<SetStateAction<string>>;
     sortType: "name" | "date";
-    setSortType: React.Dispatch<React.SetStateAction<"name" | "date">>;
+    setSortType: Dispatch<SetStateAction<"name" | "date">>;
 }
 
 /**
@@ -20,7 +20,7 @@ export const SearchForm = ({ searchWord, setSearchWord, sortType, setSortType }:
     /**
      * ソートボタンクリック時のハンドラー
      */
-    const handleSortClick = (event: React.MouseEvent<HTMLElement>) => setSortAnchorEl(event.currentTarget);
+    const handleSortClick = (event: MouseEvent<HTMLElement>) => setSortAnchorEl(event.currentTarget);
 
     /**
      * ソートメニューを閉じるハンドラー(選択せずに閉じたときは並び順を変えない)
@@ -38,7 +38,7 @@ export const SearchForm = ({ searchWord, setSearchWord, sortType, setSortType }:
     /**
      * 検索ボックス入力時のハンドラー
      */
-    const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => setSearchWord(event.target.value);
+    const handleChange = (event: ChangeEvent<HTMLInputElement>) => setSearchWord(event.target.value);
 
     return (
         <Box

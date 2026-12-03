@@ -12,7 +12,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import dayjs from "dayjs";
 import "dayjs/locale/ja";
-import React, { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 import ReactGA from "react-ga4";
 
@@ -37,7 +37,7 @@ if (env.GA_MEASUREMENT_ID) {
 /**
  * アプリケーション全体のProvider
  */
-export const AppProvider = ({ children }: { children: React.ReactNode }) => {
+export const AppProvider = ({ children }: { children: ReactNode }) => {
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: queryConfig }));
     const mode = useThemeStore((state) => state.mode);
     const isAuthenticated = useUserAuthStore((state) => state.isAuthenticated);

@@ -6,7 +6,7 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import PersonIcon from "@mui/icons-material/Person";
 import { Avatar, Box, ButtonBase, Menu, MenuItem, Typography } from "@mui/material";
-import React, { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { useNavigate } from "react-router";
 
 /**
@@ -29,7 +29,7 @@ export const UserMenu = () => {
         { label: "ログアウト", icon: <LogoutIcon />, action: "logout" },
     ];
 
-    const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => setAnchorEl(event.currentTarget);
+    const handleMenuOpen = (event: MouseEvent<HTMLElement>) => setAnchorEl(event.currentTarget);
 
     const handleMenuClose = () => setAnchorEl(null);
 
