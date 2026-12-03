@@ -6,7 +6,7 @@ import HomeIcon from "@mui/icons-material/Home";
 import MenuIcon from "@mui/icons-material/Menu";
 
 import { IconButton, Menu, MenuItem } from "@mui/material";
-import React, { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { useNavigate } from "react-router";
 
 const menuItems = [
@@ -23,7 +23,7 @@ export const MainMenu = () => {
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
     const navigate = useNavigate();
 
-    const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => setAnchorEl(event.currentTarget);
+    const handleMenuOpen = (event: MouseEvent<HTMLElement>) => setAnchorEl(event.currentTarget);
     const handleMenuClose = () => setAnchorEl(null);
 
     const navigateTo = (path: string) => {

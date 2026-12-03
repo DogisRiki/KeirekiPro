@@ -1,6 +1,6 @@
 import { Autocomplete, TextField } from "@/components/ui";
 import { dedupeIgnoreCase, normalizeForCaseInsensitiveCompare, normalizeToOfficialName } from "@/utils";
-import React, { useState } from "react";
+import { useState, type KeyboardEvent, type SyntheticEvent } from "react";
 
 interface TechStackFieldProps {
     label: string;
@@ -23,7 +23,7 @@ export const TechStackField = ({ label, value, options, onChange, isLast = false
     /**
      * AutocompleteのonChange用ハンドラ
      */
-    const handleChange = (_event: React.SyntheticEvent, newValue: string[] | string | null) => {
+    const handleChange = (_event: SyntheticEvent, newValue: string[] | string | null) => {
         if (!Array.isArray(newValue)) {
             return;
         }
@@ -36,7 +36,7 @@ export const TechStackField = ({ label, value, options, onChange, isLast = false
     /**
      * 入力値の変更ハンドラ
      */
-    const handleInputChange = (_event: React.SyntheticEvent, newInputValue: string) => {
+    const handleInputChange = (_event: SyntheticEvent, newInputValue: string) => {
         setInputValue(newInputValue);
         // 入力が変わったタイミングでエラーはクリア
         if (errorMessage || duplicateLabel) {
@@ -48,7 +48,7 @@ export const TechStackField = ({ label, value, options, onChange, isLast = false
     /**
      * Enterキー押下時の重複チェック
      */
-    const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
         if (event.key !== "Enter") {
             return;
         }
