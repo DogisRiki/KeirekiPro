@@ -16,6 +16,12 @@
 #   2 = 台帳に書けなかった・コメントできなかった(引数・環境変数の不足、APIの失敗)
 #   スコアやカバレッジの良し悪しは判定しない。しきい値とも比べない。
 #
+# 出力(環境変数 GITHUB_OUTPUT があるときだけ、追記のあとに書き足す):
+#   missing=<測れなかった側>  backend / frontend / backend frontend / none(両方測れた)
+#   追記した行の欄に「取得できず」がある側を、測れなかった側とする。
+#   終了コードは 0 のままなので、測れなかったことで実行を失敗にするかは、
+#   この出力を読む mutation-report.yaml が決める(#1066)。
+#
 # なぜ台帳を測定側が書くのか:
 #   月次の比較(監査手順の定期作業)には過去のスコアが要るが、レポートの成果物は
 #   保持期間が過ぎると消える。監査のワークフローは状態を持たない
@@ -71,7 +77,8 @@
 #   GITHUB_RUN_ID(必須) / MUTATION_MODE(必須。上の4値)
 #   COVERAGE_FILE(任意。全件の回にコメントへ入れるカバレッジの Markdown。
 #   collect-coverage.sh の出力。無い・空なら「取得できず」)
-#   GITHUB_SERVER_URL(任意) / NOW_EPOCH(テスト用の時刻固定)
+#   GITHUB_SERVER_URL(任意) / GITHUB_OUTPUT(任意。上の出力の書き先) /
+#   NOW_EPOCH(テスト用の時刻固定)
 # =====================================================================
 set -Eeuo pipefail
 trap 'exit 2' ERR
@@ -292,6 +299,18 @@ done <<<"$body"
 if ! ledger_append_body "$number" "${WORKDIR}/append.md"; then
     echo "::error::台帳のIssue #${number} に追記できませんでした。"
     exit 2
+fi
+
+# --- 測れなかった側の出力 ----------------------------------------------------------
+missing=""
+if [[ "$backend" == *"$UNAVAILABLE"* ]]; then
+    missing="backend"
+fi
+if [[ "$frontend" == *"$UNAVAILABLE"* ]]; then
+    missing="${missing:+${missing} }frontend"
+fi
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+    echo "missing=${missing:-none}" >>"$GITHUB_OUTPUT"
 fi
 
 # --- 全件の回のコメント ------------------------------------------------------------

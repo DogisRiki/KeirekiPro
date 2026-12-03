@@ -51,10 +51,19 @@
 #   値は実行の一覧の問い合わせにそのまま入るため、英数字で始まり、英数字と
 #   . _ / - だけからなるブランチの名前の形に限る。それ以外は判定不能(2)とする。
 #
+# 直近の実行の結果(5つ目の引数 latest)について:
+#   手動でも動かせるワークフロー(例: 変異テストの mutation-report.yaml)では、週の途中の
+#   手動の実行が成功していると、そのあとの定期実行が失敗しても、直近の成功はしきい値より
+#   新しく、逸脱にならない(#1066)。
+#   5つ目の引数に latest を渡すと、成功した実行だけでなく、終わった実行のうち最新の1件を見る。
+#   その実行が成功していなければ、日数によらず逸脱とする。成功していれば、今と同じく日数で判定する。
+#   省略したときは今と同じく成功した実行だけを見て、報告の文面も変わらない。
+#
 # テスト: .github/scripts/tests/test-check-audit-scan-freshness.sh
-# 使い方: check-audit-scan-freshness.sh <workflow_file> <threshold_days> [表示名] [ブランチ]
+# 使い方: check-audit-scan-freshness.sh <workflow_file> <threshold_days> [表示名] [ブランチ] [latest]
 #   表示名 省略時は「定期スキャン」。ブランチを渡すときは表示名も渡す
-#   ブランチ 省略時はブランチで実行を絞らない
+#   ブランチ 省略時はブランチで実行を絞らない。latest を渡すときはブランチも渡す
+#   latest   省略時は成功した実行だけを見る
 #   環境変数 GH_TOKEN(必須) / GITHUB_REPOSITORY(必須)
 #   NOW_EPOCH(テスト用の時刻固定)
 # =====================================================================
@@ -65,8 +74,8 @@ trap 'exit 2' ERR
 
 # 引数・環境変数の欠落を ${n:?} に任せると終了コード1(逸脱あり)になるため、
 # 明示的に検査して判定不能(2)に倒す。
-if [ "$#" -lt 2 ] || [ "$#" -gt 4 ] || [ -z "$1" ] || [ -z "$2" ]; then
-    echo "::error::引数は2個から4個で指定してください: <workflow_file> <threshold_days> [表示名] [ブランチ]"
+if [ "$#" -lt 2 ] || [ "$#" -gt 5 ] || [ -z "$1" ] || [ -z "$2" ]; then
+    echo "::error::引数は2個から5個で指定してください: <workflow_file> <threshold_days> [表示名] [ブランチ] [latest]"
     exit 2
 fi
 # 表示名は渡したときだけ検査する。空の値を渡したときは、省略とみなさず
@@ -85,12 +94,20 @@ fi
 # ブランチは渡したときだけ検査する。問い合わせの URL に入るため、
 # & や ? や空白で別の条件を足せないよう、ブランチの名前の形に限る。
 BRANCH_QUERY=""
-if [ "$#" -eq 4 ]; then
+if [ "$#" -ge 4 ]; then
     if ! [[ "$4" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
         echo "::error::ブランチは英数字で始まり、英数字と . _ / - だけからなる名前で指定してください"
         exit 2
     fi
     BRANCH_QUERY="&branch=$4"
+fi
+STATUS=success
+if [ "$#" -eq 5 ]; then
+    if [ "$5" != latest ]; then
+        echo "::error::5つ目の引数に渡せるのは latest だけです"
+        exit 2
+    fi
+    STATUS=completed
 fi
 # 算術展開に渡す外部由来の値は、先に形を確かめる。英字は未定義変数、
 # 先頭0は8進数(08・09 は範囲外)として扱われ、いずれも ERR トラップを
@@ -146,13 +163,14 @@ report_undecidable() {
 }
 
 # --- 直近の成功実行の取得 -------------------------------------------------------
-# status=success で絞り、最新1件だけを取る(1リクエスト)。
+# status=success(5つ目の引数に latest を渡したときは status=completed)で絞り、
+# 最新1件だけを取る(1リクエスト)。
 # ブランチを渡したときは、そのブランチの実行に絞る。
 # 取得の失敗を「成功ゼロ」と混同しない。混同すると、API障害のたびに
 # 「スキャンが止まった」という誤った報告になり、赤の意味が信用できなくなる。
 runs_json=""
 if ! runs_json=$(gh api \
-    "repos/${REPO}/actions/workflows/${WORKFLOW_FILE}/runs?status=success&per_page=1${BRANCH_QUERY}" 2>/dev/null); then
+    "repos/${REPO}/actions/workflows/${WORKFLOW_FILE}/runs?status=${STATUS}&per_page=1${BRANCH_QUERY}" 2>/dev/null); then
     report_undecidable "実行一覧APIへの問い合わせに失敗しました。"
 fi
 
@@ -176,6 +194,29 @@ if [ "$count" -eq 0 ]; then
     } >>"$SUMMARY"
     echo "${LABEL}(${WORKFLOW_FILE})に成功した実行が存在しません。" >&2
     exit 1
+fi
+
+# --- 直近の実行の結果の判定(latest を渡したときだけ) -----------------------------
+if [ "$STATUS" = completed ]; then
+    conclusion=$(printf '%s' "$runs_json" | jq -er '.workflow_runs[0].conclusion | strings' 2>/dev/null) ||
+        report_undecidable "直近の実行から conclusion を取得できませんでした。"
+    run_created=$(printf '%s' "$runs_json" | jq -er '.workflow_runs[0].created_at | strings' 2>/dev/null) ||
+        report_undecidable "直近の実行から created_at を取得できませんでした。"
+    if [ "$conclusion" != success ]; then
+        {
+            echo "### :rotating_light: ${LABEL}の直近の実行が成功していません"
+            echo ""
+            echo "対象: \`${WORKFLOW_FILE}\`"
+            echo ""
+            echo "直近の実行の結果は ${conclusion} です。"
+            echo "**直近の実行の日時: ${run_created}**"
+            echo ""
+            echo "対象ワークフローの実行履歴から、失敗の原因を人間が確認してください。"
+            echo ""
+        } >>"$SUMMARY"
+        echo "${LABEL}(${WORKFLOW_FILE})の直近の実行が成功していません(結果: ${conclusion}、日時: ${run_created})。" >&2
+        exit 1
+    fi
 fi
 
 created_at=$(printf '%s' "$runs_json" | jq -er '.workflow_runs[0].created_at' 2>/dev/null) ||

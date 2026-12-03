@@ -17,6 +17,9 @@
 # 実行の一覧で判定するかを確かめる。スタブは、問い合わせに branch=main が
 # 付いたときだけ、main の実行の一覧($STUB_RUNS_MAIN)を返す。
 #
+# 5つ目の引数(latest)は、問い合わせが status=completed になることと、最新の実行が
+# 成功していなければ日数によらず逸脱になることを確かめる。
+#
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
 # 時刻は NOW_EPOCH で固定し、8日ちょうどの境界値を再現可能にする。
 # =====================================================================
@@ -79,9 +82,10 @@ exec "$REAL_DATE" "\$@"
 STUB
 chmod +x "$WORK/bin/date"
 
-# 使い方: [RUN_LABEL=<表示名>] [RUN_BRANCH=<ブランチ>] [RUN_MAIN=<main の応答JSON>] run <APIレスポンスJSON> [gh失敗] [date失敗]
+# 使い方: [RUN_LABEL=<表示名>] [RUN_BRANCH=<ブランチ>] [RUN_LATEST=latest] [RUN_MAIN=<main の応答JSON>] run <APIレスポンスJSON> [gh失敗] [date失敗]
 # RUN_LABEL が設定されているときだけ、3つ目の引数(表示名)として渡す。
 # RUN_BRANCH が設定されているときだけ、4つ目の引数(ブランチ)として渡す(RUN_LABEL も要る)。
+# RUN_LATEST が設定されているときだけ、5つ目の引数として渡す(RUN_BRANCH も要る)。
 # RUN_MAIN が設定されているときは、branch=main の問い合わせにその応答を返す。
 # 設定されていなければ引数を2個にし、今の呼び出し(定期スキャン、8日)を再現する。
 # 標準出力と標準エラーは、報告の文面を確かめるためにファイルへ残す。
@@ -92,6 +96,9 @@ run() {
     fi
     if [ -n "${RUN_BRANCH+x}" ]; then
         label_args+=("$RUN_BRANCH")
+    fi
+    if [ -n "${RUN_LATEST+x}" ]; then
+        label_args+=("$RUN_LATEST")
     fi
     printf '%s' "$1" >"$WORK/runs.json"
     if [ -n "${RUN_MAIN+x}" ]; then
@@ -446,11 +453,10 @@ for bad in '#' '`' '*' '_' '[' ']' '<' '>' '|' "\\" '~' '@' '&'; do
     check_no_calls "表示名に ${bad} が入っていればAPIへ問い合わせない"
 done
 
-# 4つ目の引数(ブランチ)を足したため、上限を確かめる値は5個にする。
-# 4個目の extra はブランチの名前の形に当たるため、4個では上限を確かめられない。
-check_invocation 2 "引数が5個以上なら判定不能として2を返す" "" \
-    container-scan-scheduled.yaml 8 棚卸し main extra
-check_no_calls "引数が5個以上ならAPIへ問い合わせない"
+# 5つ目の引数(latest)を足したため、上限を確かめる値は6個にする。
+check_invocation 2 "引数が6個以上なら判定不能として2を返す" "" \
+    container-scan-scheduled.yaml 8 棚卸し main latest extra
+check_no_calls "引数が6個以上ならAPIへ問い合わせない"
 
 check_invocation 0 "表示名が日本語の語なら判定まで進む(表示名の検査の対照)" "" \
     container-scan-scheduled.yaml 8 棚卸し
@@ -490,6 +496,51 @@ for bad in "" "-main" "main&status=failure" "main?x" "ma in" $'main\n' "ブラ�
 done
 check_invocation 0 "4つ目の引数にブランチの名前の形の値を渡すと判定まで進む(ブランチの検査の対照)" "" \
     container-scan-scheduled.yaml 8 ソースコードの診断 release/v1.2_x-y
+
+echo "--- 直近の実行の結果(5つ目の引数 latest) ---"
+# 使い方: latest_json <created_at> <conclusion の JSON の値>
+latest_json() {
+    jq -nc --arg c "$1" --argjson r "$2" '{total_count: 1, workflow_runs: [{id: 1, created_at: $c, conclusion: $r}]}'
+}
+
+RUN_LABEL=変異テスト RUN_BRANCH=main RUN_LATEST=latest \
+    check 0 "最新の実行が成功していて8日未満なら逸脱なし" "$(latest_json "$CREATED_JUST_UNDER_8D" '"success"')"
+check_calls "runs?status=completed&per_page=1&branch=main" "latest を渡すと、終わった実行を main に絞って問い合わせる"
+check_single_call "latest を渡しても問い合わせは1回で済む"
+
+RUN_LABEL=変異テスト RUN_BRANCH=main RUN_LATEST=latest \
+    check 1 "最新の実行が成功していても8日以上前なら逸脱あり" "$(latest_json "$CREATED_OLD" '"success"')"
+check_summary "### :rotating_light: 変異テストが止まっています" "8日以上前なら、止まっていることを報告する"
+
+for result in failure cancelled timed_out; do
+    RUN_LABEL=変異テスト RUN_BRANCH=main RUN_LATEST=latest \
+        check 1 "最新の実行が ${result} なら、8日未満でも逸脱あり" "$(latest_json "$CREATED_JUST_UNDER_8D" "\"${result}\"")"
+    check_summary "直近の実行の結果は ${result} です。" "最新の実行の結果 ${result} を報告する"
+done
+check_exact "$WORK/summary.md" "最新の実行が成功していないときの報告の文面" <<'EOF'
+### :rotating_light: 変異テストの直近の実行が成功していません
+
+対象: `container-scan-scheduled.yaml`
+
+直近の実行の結果は timed_out です。
+**直近の実行の日時: 2026-01-02T00:01:00Z**
+
+対象ワークフローの実行履歴から、失敗の原因を人間が確認してください。
+
+EOF
+
+RUN_LABEL=変異テスト RUN_BRANCH=main RUN_LATEST=latest \
+    check 2 "最新の実行の結果が null なら判定不能" "$(latest_json "$CREATED_JUST_UNDER_8D" null)"
+RUN_LABEL=変異テスト RUN_BRANCH=main RUN_LATEST=latest \
+    check 1 "終わった実行が1件も無ければ逸脱あり" '{"total_count":0,"workflow_runs":[]}'
+RUN_LABEL=ソースコードの診断 RUN_BRANCH=main \
+    check 0 "latest を渡さなければ、結果を見ずに成功した実行だけを問い合わせる" "$(latest_json "$CREATED_JUST_UNDER_8D" '"failure"')"
+check_calls "runs?status=success&per_page=1&branch=main" "latest を渡さなければ status=success で問い合わせる"
+for bad in "" Latest all; do
+    check_invocation 2 "5つ目の引数が latest でなければ判定不能: '${bad}'" "" \
+        container-scan-scheduled.yaml 8 変異テスト main "$bad"
+    check_no_calls "5つ目の引数が '${bad}' ではAPIへ問い合わせない"
+done
 
 if [ "$FAILED" -eq 0 ]; then
     echo "すべてのテストがPASSしました。"
