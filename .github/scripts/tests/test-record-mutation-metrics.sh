@@ -3,7 +3,7 @@
 # record-mutation-metrics.sh の自動テスト(mutation-report CI から実行)
 #
 # gh をスタブし、スコアの計算・測定方式の記録・台帳のIssueの作成と追記・
-# 全件の回の差とコメント・失敗時の終了コードを検証する。
+# 全件の回の差とコメント・測れなかった側の出力・失敗時の終了コードを検証する。
 #   0 = 追記した(全件の回はコメントも済んだ) / 2 = 台帳に書けなかった
 #
 # gh のスタブは実APIの形のJSONを返し、--jq の指定は実 jq で評価する。
@@ -17,7 +17,7 @@ WORK=$(mktemp -d) || exit 1
 [ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
 trap 'rm -rf "$WORK"' EXIT
 FAILED=0
-# KP_TEST_CASE に場合の名前(append mode full nocompare coverage incremental score unavailable create fail args gremlins)を
+# KP_TEST_CASE に場合の名前(append mode full nocompare coverage incremental score unavailable missing create fail args gremlins)を
 # 入れると、その場合だけを流す。空なら全部を流す
 CASE="${KP_TEST_CASE:-}"
 RAN=0
@@ -210,6 +210,7 @@ reset() {
 # 測定方式は MODE、カバレッジのファイルは COVERAGE(空なら渡さない)で指定する
 run() {
     : >"$WORK/calls.log"
+    : >"$WORK/output"
     rm -f "$WORK/created.md" "$WORK/edited.md" "$WORK/edited-number" "$WORK/commented.md" "$WORK/commented-number"
     local -a cov=()
     if [ -n "$COVERAGE" ]; then
@@ -219,7 +220,7 @@ run() {
         STUB_CALLS="$WORK/calls.log" STUB_DIR="$WORK" \
         STUB_ISSUES="$WORK/issues.json" STUB_ISSUE="$WORK/issue.json" \
         GITHUB_REPOSITORY="owner/repo" GITHUB_REPOSITORY_OWNER="owner" GITHUB_RUN_ID="99" \
-        GH_TOKEN="dummy" NOW_EPOCH="$NOW" MUTATION_MODE="$MODE" "${cov[@]}" \
+        GITHUB_OUTPUT="$WORK/output" GH_TOKEN="dummy" NOW_EPOCH="$NOW" MUTATION_MODE="$MODE" "${cov[@]}" \
         bash "$SCRIPT" "${1-$WORK/mutation.json}" "${2-$WORK/gremlins.json}" >"$WORK/out.log" 2>&1
 }
 
@@ -608,6 +609,41 @@ reset
 printf 'not json' >"$WORK/mutation.json"
 check 0 "StrykerのJSONを解釈できなければ「取得できず」とする"
 check_file_has edited.md "| 取得できず | ${RUN_LINK}" "解釈できない側は「取得できず」"
+
+fi
+if want missing; then
+echo "--- 測れなかった側の出力 ---"
+reset
+check 0 "両方測れた"
+check_count output "missing=none" 1 "両方測れたら none"
+
+reset
+check 0 "backend だけ測れない" "$WORK/mutation.json" "$WORK/missing-go.json"
+check_count output "missing=backend" 1 "backend だけ測れなければ backend"
+
+reset
+check 0 "frontend だけ測れない" "$WORK/missing.json" "$WORK/gremlins.json"
+check_count output "missing=frontend" 1 "frontend だけ測れなければ frontend"
+
+reset
+check 0 "両方測れない" "$WORK/missing.json" "$WORK/missing-go.json"
+check_count output "missing=backend frontend" 1 "両方測れなければ backend frontend"
+
+reset
+gremlins 0 0 4 0 0
+check 0 "test efficacy だけ測れない"
+check_count output "missing=backend" 1 "欄の一部が「取得できず」でも、測れなかった側に数える"
+
+reset
+MODE="full-scheduled"
+check 0 "全件の回で backend だけ測れない" "$WORK/mutation.json" "$WORK/missing-go.json"
+check_count output "missing=backend" 1 "全件の回も出力する"
+check_file_has commented.md "| backend(gremlins) | 取得できず |" "測れなくても全件の回のコメントは送る"
+
+reset
+export STUB_EDIT_FAIL=1
+check 2 "台帳に書けない"
+check_file_lacks output "missing=" "台帳に書けなければ出力しない"
 
 fi
 if want gremlins; then

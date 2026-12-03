@@ -7,6 +7,9 @@ name: Mutation Report
 # 直前の全件の回との差と、main で最後にテストを実行した CI のカバレッジ
 # (値と基準値)を台帳のIssueにコメントし、所有者にメンションする(#415)。
 # 差分の回は追記だけで、コメントしない。良し悪しは判定しない。
+# backend か frontend を測れなかった回は、台帳に「取得できず」と書いたあと、
+# 失敗で終える。週次監査(audit-weekly.yaml の mutation-freshness)が、main の最新の
+# 実行が成功していないことを見つけ、Issue「週次監査: 逸脱あり」で所有者に知らせる(#1066)。
 # backend は、gremlins の make mutation-full で測る(#445)。
 
 on:
@@ -149,11 +152,33 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
+      # 測定は、変異ごとにコンパイルし直した結果を Go のビルドキャッシュに残していく。
+      # 全体では約15GBになり、ランナーのディスクを使い切るおそれがある(#1066)。
+      # そこで、変異の無いコードのコンパイル結果を先に作り、そのあとにできたファイルを、
+      # 測定の間、作られてから3分たったものから消す。
+      # -trimpath は、gremlins が変異ごとに使う作業フォルダの場所が違っても、先に作った
+      # コンパイル結果を使い回せるようにする。付けないと、消してよいファイルを見分けられない。
+      # 途中の経過は、測定が途中で止まったときに原因を調べられるよう、そのままログに出す。
       - name: Run gremlins (report mode)
         shell: bash
         continue-on-error: true
+        env:
+          GOFLAGS: -trimpath
         run: |
-          make mutation-full 2>&1 | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+          go test -exec true ./...
+          cache="$(go env GOCACHE)"
+          baseline="${RUNNER_TEMP}/gocache-baseline"
+          touch "$baseline"
+          while sleep 30; do
+            find "$cache" -type f -newer "$baseline" -mmin +3 -delete || true
+            echo "空きディスク $(df -h --output=avail / | tail -1 | tr -d ' ') 空きメモリ $(free -h | awk '/^Mem:/{print $7}')"
+          done &
+          watcher=$!
+          trap 'kill "$watcher" 2>/dev/null || true' EXIT
+          status=0
+          make mutation-full 2>&1 | tee "${RUNNER_TEMP}/gremlins.log" || status=$?
+          tail -30 "${RUNNER_TEMP}/gremlins.log" >>"$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
       - name: Upload gremlins report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -258,6 +283,7 @@ jobs:
       # COVERAGE_FILE が空(カバレッジを読まなかった・読めなかった)のときは、
       # コメントのカバレッジの欄が「取得できず」になる
       - name: Record scores
+        id: record
         env:
           GH_TOKEN: ${{ github.token }}
           COVERAGE_FILE: ${{ steps.coverage.outcome == 'success' && format('{0}/coverage.md', runner.temp) || '' }}
@@ -265,3 +291,15 @@ jobs:
           bash .github/scripts/record-mutation-metrics.sh \
             "${RUNNER_TEMP}/stryker-report/mutation/mutation.json" \
             "${RUNNER_TEMP}/gremlins-report/mutation-report.json"
+
+      # 測れなかった側があれば失敗で終える。測定のステップは失敗しても続くため、
+      # ここで失敗にしないと、実行が成功で終わり、週次監査が気づけない(#1066)。
+      # 出力が無いときも、測れたとは言えないので失敗にする
+      - name: Fail if not measured
+        env:
+          MISSING: ${{ steps.record.outputs.missing }}
+        run: |
+          if [ "$MISSING" != none ]; then
+            echo "::error::変異テストを測れませんでした: ${MISSING:-不明}。台帳には「取得できず」と書きました。"
+            exit 1
+          fi
