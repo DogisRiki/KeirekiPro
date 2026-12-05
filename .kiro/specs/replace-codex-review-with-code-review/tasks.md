@@ -8,7 +8,7 @@
   - 受入基準とテストの対応: 要件1の受入基準1(ワークフロー `codex-review.yml` を消す)と受入基準2(Codex CLI を確かめて入れる処理とそのテストを消す)と受入基準3(`/review-loop` を消す)と受入基準4(Codex の審査だけが使っていた処理とそのテストを消す)は、`git ls-files` で7つのファイルが無いことと、`git grep -n` で呼ぶ箇所が残っていないことで確かめる。受入基準1のうち、この変更のあとの PR の検査の一覧に `codex-review` が出ないことは、この変更の PR の検査の一覧で確かめるタスク 6.1 で確かめる
   - _要件: 1.1, 1.2, 1.3, 1.4_
 
-- [ ] 1.2 必須の検査の期待一覧から codex-review を消す (並行可)
+- [x] 1.2 必須の検査の期待一覧から codex-review を消す (並行可)
 
   Claude は、design.md の「必須の検査の期待一覧とその読み手」の節のとおり、`required-checks.json` から `codex-review` の項目を消し、`check-audit-skipped-required.sh` の説明の例を、検査の名前を挙げない文に替える。Claude は、期待一覧を読む4つのテストの見本の値の `codex-review` を `paused-check` に替え、`test-check-audit-skipped-required.sh` の ruleset の見本から `codex-review` を消す。
   - 完了の確かめ方: alpine:3 のコンテナで流した `test-check-audit-skipped-required.sh` の全体と、`test-check-audit-dependabot-stuck.sh` と `test-claude-auto-fix-sweep.sh` と `test-lib-claude-auto-fix.sh` の全部の場合が通る。期待一覧と、`check-audit-skipped-required.sh` と、4つのテストのファイルに `git grep -n -i codex` を流すと、何も出ない。この4つのテストのほかに、`test-check-canary-results.sh` も期待一覧を読む。Claude は、`test-check-canary-results.sh` の、実物の期待一覧を読む場合の期待を、カナリアの種類と一緒に直す。そのため、Claude は、このテストを、カナリアの PR の種類を消すタスク 1.3 で直してから流す
