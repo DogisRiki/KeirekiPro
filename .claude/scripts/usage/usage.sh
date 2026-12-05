@@ -89,9 +89,11 @@ lock_issue() {
     local dir="$STATE/locks/issue-$1" stale=600
     case "${KP_USAGE_TEST_ISSUE_LOCK_STALE-}" in '' | *[!0-9]*) ;; *) stale=$KP_USAGE_TEST_ISSUE_LOCK_STALE ;; esac
     mkdir -p "$STATE/locks" || fail "錠の置き場所 $STATE/locks を作れなかった。"
-    until mkdir "$dir" 2>/dev/null; do
+    # 錠は perl の mkdir で作る。Ubuntu 26.04 の mkdir のコマンド(uutils coreutils 0.10.0)は、2つのプロセスが
+    # 同時に同じディレクトリを作ると、両方に成功を返すことがあり、2つのプロセスが同じ錠を取ってしまうため
+    until perl -e 'mkdir $ARGV[0] or exit 1' -- "$dir"; do
         # 錠の持ち主がちょうど外したときは、すぐに取り直す
-        [ -d "$dir" ] || { mkdir "$dir" 2>/dev/null && break; fail "Issue の錠 $dir を作れなかった。"; }
+        [ -d "$dir" ] || { perl -e 'mkdir $ARGV[0] or exit 1' -- "$dir" && break; fail "Issue の錠 $dir を作れなかった。"; }
         # 待っている間に止められても錠を残さないように、待つ繰り返しは bash で回す
         if perl -e 'my @s = stat $ARGV[0]; exit(@s && time - $s[9] > $ARGV[1] ? 0 : 1)' "$dir" "$stale"; then
             rmdir "$dir" 2>/dev/null || sleep 1
