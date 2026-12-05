@@ -21,7 +21,8 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib-claude-auto-fix.sh"
 
 FRONTEND=frontend
-# ci.yaml の frontend-test が流す pnpm のコマンドを、同じ順に並べる(そろっていることはテストが確かめる)
+# ci.yaml の frontend-test が流す pnpm のコマンドを、同じ順に並べる(そろっていることはテストが確かめる)。
+# install は、frontend-test が使う frontend の準備の共通の手順(.github/actions/frontend-setup)の中で流れる
 FRONTEND_TEST=("install --frozen-lockfile" "run format" "run lint" "run coverage" "run build")
 
 plan() {

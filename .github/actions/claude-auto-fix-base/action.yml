@@ -1,0 +1,100 @@
+name: Claude auto-fix base
+description: >-
+  claude-auto-fix-target.yaml のジョブが使う、起点のコードの作り直し。
+  直す対象のコードを target/ に取り出し、prepare ジョブが上げた base.patch を確かめて当てる。
+  red-check では base-sha(PR の head)を、そのほかでは main-sha を起点にする。
+  final が apply のときは、verify ジョブが上げた final.patch も確かめて当てる。
+  取り出したコードと当てたコードは動かさない。
+inputs:
+  reason:
+    description: 'きっかけ(ワークフローの入力 reason)'
+    required: true
+  base-sha:
+    description: 'prepare ジョブの出力 base_sha。red-check の起点'
+    required: true
+  main-sha:
+    description: 'prepare ジョブの出力 main_sha。red-check のほかの起点'
+    required: true
+  base-sha256:
+    description: 'prepare ジョブの出力 base_sha256。base.patch の SHA-256'
+    required: true
+  commit:
+    description: >-
+      true なら、base.patch が空でないときに、当てた結果を「作業の起点」のコミットにする。
+      false なら、index に当てるだけでコミットしない
+    default: 'false'
+  final:
+    description: >-
+      none: final.patch を扱わない。download: final.patch を取り出すだけにする。
+      apply: final.patch を取り出し、SHA-256 を final-sha256 と比べてから index に当てる
+    default: 'none'
+  final-sha256:
+    description: 'final が apply のときの、verify ジョブの出力 final_sha256'
+    default: ''
+outputs:
+  start:
+    description: '起点のコミットの SHA。commit が true で base.patch が空でないときは、作業の起点のコミット'
+    value: ${{ steps.rebuild.outputs.start }}
+runs:
+  using: composite
+  steps:
+    # verify ジョブの make mutation-diff が main との差を git で読むので、履歴のすべてを取る
+    - name: Checkout target
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        path: target
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Download base patch
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: base-patch
+        path: ${{ runner.temp }}
+
+    - name: Download final patch
+      if: inputs.final != 'none'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: final-patch
+        path: ${{ runner.temp }}
+
+    - name: Rebuild base
+      id: rebuild
+      shell: bash
+      env:
+        REASON: ${{ inputs.reason }}
+        BASE_SHA: ${{ inputs.base-sha }}
+        MAIN_SHA: ${{ inputs.main-sha }}
+        BASE_SHA256: ${{ inputs.base-sha256 }}
+        COMMIT: ${{ inputs.commit }}
+        FINAL: ${{ inputs.final }}
+      run: |
+        set -euo pipefail
+        case "$COMMIT" in true | false) ;; *) echo "::error::入力 commit は true か false にします: $COMMIT"; exit 1 ;; esac
+        case "$FINAL" in none | download | apply) ;; *) echo "::error::入力 final は none か download か apply にします: $FINAL"; exit 1 ;; esac
+        p="$RUNNER_TEMP/claude-auto-fix-base.patch"
+        start="$MAIN_SHA"
+        [ "$REASON" != red-check ] || start="$BASE_SHA"
+        git -C target checkout -q --detach "$start"
+        [ "$(sha256sum <"$p" | cut -d' ' -f1)" = "$BASE_SHA256" ] || { echo "::error::base.patch の SHA-256 が prepare ジョブの出力と違います"; exit 1; }
+        if [ -s "$p" ]; then
+          git -C target apply --index "$p"
+          if [ "$COMMIT" = true ]; then
+            git -C target -c core.hooksPath=/dev/null -c user.name=claude-auto-fix -c user.email=claude-auto-fix@users.noreply.github.com \
+              commit -q --no-verify -m "claude-auto-fix: 作業の起点"
+          fi
+        fi
+        echo "start=$(git -C target rev-parse HEAD)" >>"$GITHUB_OUTPUT"
+
+    - name: Apply final patch
+      id: final
+      if: inputs.final == 'apply'
+      shell: bash
+      env:
+        FINAL_SHA256: ${{ inputs.final-sha256 }}
+      run: |
+        set -euo pipefail
+        p="$RUNNER_TEMP/claude-auto-fix-final.patch"
+        [ "$(sha256sum <"$p" | cut -d' ' -f1)" = "$FINAL_SHA256" ] || { echo "::error::final.patch の SHA-256 が verify ジョブの出力と違います"; exit 1; }
+        git -C target apply --index "$p"

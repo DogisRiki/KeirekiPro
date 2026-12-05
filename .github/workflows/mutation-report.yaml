@@ -42,27 +42,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: frontend/package.json
-
-      # Node.js は配布元の署名を確かめてから入れる(.github/actions/verified-node)。
-      # setup-node は node-version を省くと PATH の Node.js を使うので、pnpm のキャッシュにだけ使う
-      - name: Use Node.js
-        uses: ./.github/actions/verified-node
-        with:
-          node-version: '24.22.3'
-
-      - name: Cache pnpm store
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          cache: 'pnpm'
-          cache-dependency-path: frontend/pnpm-lock.yaml
-
-      - name: Install dependencies
-        working-directory: frontend
-        run: pnpm install --frozen-lockfile
+      # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
+      - name: Setup frontend
+        uses: ./.github/actions/frontend-setup
 
       # incremental モードは、依存の更新など、変異させる対象とテスト以外の変更を検出しない。
       # 古い結果を使い回し続けないように、毎月最初の定期実行(と、手動実行で full を
