@@ -256,7 +256,7 @@ check_called "^issue create .*--title ${TITLE}( |\$)" "決まったタイトル�
 check_called '^issue create .*--label audit( |$)' "指定のラベルを付けて作る"
 check_called '^issue create .*--repo owner/repo( |$)' "リポジトリを指定して作る"
 check_body_equals '^issue create ' "$WORK/initial.md" "本文はファイルの中身のまま"
-check_called '^label create audit( |$)' "ラベルが無いときに備えてラベルを作る"
+check_not_called '^label create' "ラベルは作らない(ラベルは sync-labels.yaml が作る)"
 check_not_called '^issue (comment|edit)|assignees' "作るときに他のIssueに触らない"
 
 reset
@@ -265,13 +265,6 @@ run_strict ledger_find_or_create "$TITLE" "$WORK/initial.md" ""
 check_exit 0 "ラベルが空でも作って 0 を返す"
 check_not_called '^issue create .*--label' "ラベルが空なら付けない"
 check_not_called '^label create' "ラベルが空ならラベルを作らない"
-
-reset
-printf '[]\n' >"$WORK/issues.json"
-export STUB_FAIL_ON=label
-run_strict ledger_find_or_create "$TITLE" "$WORK/initial.md" audit
-check_exit 0 "ラベルの作成の失敗(既にある場合を含む)は無視して作る"
-check_out "100" "ラベルの作成に失敗しても作ったIssueの番号を出す"
 
 reset
 printf '[]\n' >"$WORK/issues.json"

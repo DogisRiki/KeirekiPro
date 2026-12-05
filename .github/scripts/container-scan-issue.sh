@@ -96,11 +96,6 @@ done
 blocking_ids=$(jq -r '[.[].id] | unique | .[]' "$BLOCKING_JSON")
 detected_ids=$(jq -r '[.[].id] | unique | .[]' "$DETECTED_JSON")
 
-# ラベルが無いと起票時に失敗する。作成は冪等に行う。
-# ここで握りつぶしても、本当に作成できていなければ後続の
-# gh issue create --label が失敗して赤になる。
-gh label create "$LABEL" --description "コンテナイメージの脆弱性" --color B60205 >/dev/null 2>&1 || true
-
 # Issues API は PR も返すため pull_request キーを持つ要素を除く。
 # gh issue list は --paginate を持たず既定30件で打ち切られるので使わない。
 # 取得や解析に失敗したときは終了コードを1に正規化する。呼び出し側は
