@@ -13,12 +13,11 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/install-verified-node.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 export GNUPGHOME="$WORK/signer-gnupg"
 trap 'gpgconf --kill all >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 mkdir -m 700 "$GNUPGHOME"
-FAILED=0
 VERSION=1.2.3
 TARBALL="node-v${VERSION}-linux-x64.tar.gz"
 
@@ -60,12 +59,6 @@ run() {
             bash "$SCRIPT" "${2:-$VERSION}" >/dev/null 2>"$d/err"
     )
     RC=$?
-}
-
-ok() { echo "ok   $1"; }
-ng() {
-    echo "FAIL $1"
-    FAILED=1
 }
 
 # 使い方: expect_fail <名前> <説明> <理由の文に含まれるはずの文字列>
@@ -155,8 +148,4 @@ build badver
 run badver "1.2.3;rm"
 expect_fail badver "版の形が違えば失敗する" "版の形が違います"
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "install-verified-node.sh のテストに失敗しました"
-    exit 1
-fi
-echo "install-verified-node.sh のテストはすべて通りました"
+finish_tests

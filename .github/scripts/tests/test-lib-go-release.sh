@@ -13,25 +13,9 @@
 set -uo pipefail
 
 LIB="$(cd "$(dirname "$0")/.." && pwd)/lib-go-release.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
-RAN=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1 ($2)"
-    FAILED=1
-}
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        return 0
-    fi
-    return 1
-}
 # 使い方: same <名前> <期待> <実際>
 same() {
     if [ "$2" = "$3" ]; then pass "$1"; else fail "$1" "期待: $(printf '%q' "$2") 実際: $(printf '%q' "$3")"; fi
@@ -199,12 +183,4 @@ if want published_bad_date; then
     stops "Last-Modified の形が違う" 1.27.4 "の Last-Modified: yesterday)"
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: 場合「${CASE}」はありません"
-    exit 1
-fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "失敗したテストがあります"
-    exit 1
-fi
-echo "すべてのテストが通りました"
+finish_tests

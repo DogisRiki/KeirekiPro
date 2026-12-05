@@ -18,10 +18,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-release-age.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 mkdir -p "$WORK/bin"
 
@@ -821,8 +819,4 @@ else
     FAILED=1
 fi
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "テストに失敗があります。"
-    exit 1
-fi
-echo "全てのテストが通りました。"
+finish_tests

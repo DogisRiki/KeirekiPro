@@ -13,23 +13,14 @@ set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/cooldown-check-pnpm-exclude.sh"
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 # 使い方: run <pnpm-workspace.yaml> <入力の JSON>。出力を $WORK/out.json に、終了コードを $RC に入れる
 run() {
     printf '%s' "$2" >"$WORK/in.json"
     bash "$SCRIPT" "$1" "$WORK/in.json" >"$WORK/out.json" 2>"$WORK/err.log"
     RC=$?
-}
-
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1 ($2)"
-    FAILED=1
 }
 
 # 使い方: expect <説明> <jq の式>。終了コードが 0 で、出力にその式を当てると true になる
@@ -43,15 +34,6 @@ expect() {
 
 expect_rc() {
     if [ "$RC" -eq "$2" ]; then pass "$1"; else fail "$1" "expected exit $2, got $RC"; fi
-}
-
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        return 0
-    fi
-    return 1
 }
 
 # 使い方: present_of <名前> <版>。出力の中のその版の present を出す jq の式
@@ -183,9 +165,4 @@ if want bad_input; then
     expect_rc "引数が2つでなければ終了コード 2 になる" 2
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: KP_TEST_CASE=${CASE} に当たる場合がありません"
-    FAILED=1
-fi
-
-exit "$FAILED"
+finish_tests

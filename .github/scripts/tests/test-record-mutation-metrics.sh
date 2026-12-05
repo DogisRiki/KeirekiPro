@@ -13,21 +13,10 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/record-mutation-metrics.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 # KP_TEST_CASE に場合の名前(append mode full nocompare coverage incremental score unavailable missing create fail args gremlins)を
 # 入れると、その場合だけを流す。空なら全部を流す
-CASE="${KP_TEST_CASE:-}"
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        return 0
-    fi
-    return 1
-}
 
 # 2026-01-10T00:00:00Z
 NOW=1768003200
@@ -795,14 +784,4 @@ check_no_file created.md "引数・環境変数の不足では台帳を作らな
 check_no_file edited.md "引数・環境変数の不足では台帳に書かない"
 
 fi
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: 場合 ${CASE} がありません"
-    exit 1
-fi
-
-if [ "$FAILED" -eq 0 ]; then
-    echo "すべてのテストがPASSしました。"
-else
-    echo "失敗したテストがあります。"
-fi
-exit "$FAILED"
+finish_tests

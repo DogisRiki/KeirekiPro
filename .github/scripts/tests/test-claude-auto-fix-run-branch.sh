@@ -16,17 +16,10 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPT="$HERE/claude-auto-fix-run-branch.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
-RAN=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
-ok() { echo "  ok: $1"; }
-ng() { echo "  NG: $1" >&2; FAILED=1; }
-expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1(期待: [$3] 実際: [$2])"; fi; }
-want() { if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then RAN=$((RAN + 1)); echo "[$1]"; return 0; fi; return 1; }
+CASE_HOOK=show_case
 
 MAIN_SHA=0123456789abcdef0123456789abcdef01234567
 BIN="$WORK/bin"
@@ -148,12 +141,4 @@ if want args; then
     expect_eq "GITHUB_REPOSITORY が無ければ2で終わる" "$?" 2
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "KP_TEST_CASE の場合 [$CASE] はありません" >&2
-    exit 1
-fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "test-claude-auto-fix-run-branch: 失敗がありました" >&2
-    exit 1
-fi
-echo "test-claude-auto-fix-run-branch: すべて通りました(${RAN} の場合)"
+finish_tests

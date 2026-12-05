@@ -23,10 +23,8 @@ set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-canary-results.sh"
 REAL_CHECKS="$(cd "$(dirname "$0")/../.." && pwd)/audit/required-checks.json"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 mkdir -p "$WORK/bin"
 
@@ -478,9 +476,4 @@ set_pr known-bug '{"message":"Not Found"}'
 RUN_SUMMARY="$WORK/summary_dir" check 2 "関数の中でガードしていないコマンドが失敗しても判定不能として2を返す"
 reset_defaults
 
-if [ "$FAILED" -eq 0 ]; then
-    echo "すべてのテストがPASSしました。"
-else
-    echo "失敗したテストがあります。"
-fi
-exit "$FAILED"
+finish_tests

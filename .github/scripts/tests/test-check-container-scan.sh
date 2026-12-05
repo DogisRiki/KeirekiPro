@@ -16,21 +16,10 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-container-scan.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
-RAN=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 # 使い方: if want <場合の名前>; then ... fi
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        return 0
-    fi
-    return 1
-}
 
 SCAN="$WORK/scan.json"
 SUP="$WORK/sup.json"
@@ -684,12 +673,4 @@ JSON
         "backend のイメージでも件数を出す"
 fi
 # ---------------------------------------------------------------------
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: 場合 ${CASE} がありません"
-    exit 1
-fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "::error::check-container-scan.sh のテストに失敗しました。"
-    exit 1
-fi
-echo "全ケース成功。"
+finish_tests

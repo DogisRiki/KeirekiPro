@@ -14,27 +14,9 @@ set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-ci-tool-placement.sh"
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 N=0
-
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1 ($2)"
-    FAILED=1
-}
-
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        return 0
-    fi
-    return 1
-}
 
 W=.github/workflows
 DATA=.github/ci-tool-versions.json
@@ -327,9 +309,4 @@ if want main_snapshot; then
     expect_errors "この spec が main に入った時点と同じ並びのワークフローとデータのファイルで通る" 0
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: 場合 ${CASE} がありません"
-    exit 1
-fi
-
-exit "$FAILED"
+finish_tests

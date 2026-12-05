@@ -17,10 +17,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-codeql-pr-alerts.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 mkdir -p "$WORK/bin"
 
@@ -102,11 +100,6 @@ run() {
     RC=$?
 }
 
-fail() {
-    echo "FAIL: $1"
-    FAILED=1
-}
-
 check() {
     run
     if [ "$RC" -eq "$1" ]; then
@@ -151,17 +144,12 @@ check_calls() {
     fi
 }
 
-CASE="${KP_TEST_CASE:-}"
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        echo "--- $1 ---"
-        reset_all
-        return 0
-    fi
-    return 1
+# 流す場合ごとに、場合の名前を出し、偽の応答と記録を始めの状態に戻す
+start_case() {
+    echo "--- $1 ---"
+    reset_all
 }
+CASE_HOOK=start_case
 
 if want introduced; then
     set_pr "$(alert 3 open "" open critical),$(alert 1 open "" open high),$(alert 2 open "" open medium)"
@@ -218,14 +206,4 @@ if want paginate; then
     check_calls "--paginate repos/owner/repo/code-scanning/alerts?tool_name=CodeQL&per_page=100&ref=refs/heads/main" "2ページにまたがる警告を数え漏らさない: main の一覧を CodeQL の警告に絞って、全部のページを読む"
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: KP_TEST_CASE=${CASE} に当たる場合がありません"
-    FAILED=1
-fi
-
-if [ "$FAILED" -eq 0 ]; then
-    echo "すべてのテストがPASSしました。"
-else
-    echo "失敗したテストがあります。"
-fi
-exit "$FAILED"
+finish_tests

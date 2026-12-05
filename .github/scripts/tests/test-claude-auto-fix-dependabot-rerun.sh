@@ -17,16 +17,9 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPT="$HERE/claude-auto-fix-dependabot-rerun.sh"
 REQ="$HERE/../audit/required-checks.json"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
-RAN=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
-ok() { echo "  ok: $1"; }
-ng() { echo "  NG: $1" >&2; FAILED=1; }
-expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1(期待: [$3] 実際: [$2])"; fi; }
 # forbidden の場合は、すべての場合の記録を読むので、forbidden を選んだときはすべての場合を流す
 want() {
     if [ -z "$CASE" ] || [ "$CASE" = "$1" ] || [ "$CASE" = forbidden ]; then RAN=$((RAN + 1)); return 0; fi
@@ -651,12 +644,4 @@ if want forbidden; then
     fi
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "KP_TEST_CASE の名前に合う場合がありません: ${CASE}" >&2
-    exit 1
-fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "test-claude-auto-fix-dependabot-rerun: 失敗があります" >&2
-    exit 1
-fi
-echo "test-claude-auto-fix-dependabot-rerun: すべて成功しました"
+finish_tests

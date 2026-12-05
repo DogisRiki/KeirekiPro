@@ -15,10 +15,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/install-verified-codex.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 VERSION=1.2.3
 REPO=openai/codex
 WORKFLOW=openai/codex/.github/workflows/rust-release.yml
@@ -98,12 +96,6 @@ run() {
         CODEX_INSTALL_DIR="$d/install" GITHUB_PATH="$d/github_path" \
         bash "$SCRIPT" "${2:-$VERSION}" >/dev/null 2>"$d/err"
     RC=$?
-}
-
-ok() { echo "ok   $1"; }
-ng() {
-    echo "FAIL $1"
-    FAILED=1
 }
 
 # 使い方: expect_fail <名前> <説明> <理由の文に含まれるはずの文字列>
@@ -199,8 +191,4 @@ build badver
 run badver "1.2.3;rm"
 expect_fail badver "版の形が違えば失敗する" "版の形が違います"
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "install-verified-codex.sh のテストに失敗しました"
-    exit 1
-fi
-echo "install-verified-codex.sh のテストはすべて通りました"
+finish_tests

@@ -16,10 +16,8 @@
 set -uo pipefail
 
 LIB="$(cd "$(dirname "$0")/.." && pwd)/lib-ledger-issue.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 mkdir -p "$WORK/bin" "$WORK/bodies"
 CALLS="$WORK/calls.log"
@@ -130,12 +128,6 @@ run_rc() {
         bash -c 'set -uo pipefail; source "$1"; shift; "$@"' \
         _ "$LIB" "$@" >"$OUT" 2>"$ERR_OUT"
     LAST_EXIT=$?
-}
-
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1"
-    FAILED=1
 }
 
 # 使い方: check_exit <期待する終了コード> <説明>
@@ -416,9 +408,4 @@ run_rc ledger_append_body 7 "$WORK/missing.md"
 check_exit 1 "追記の中身のファイルが無ければ 1 を返す"
 check_not_called '.' "追記の中身のファイルが無ければ gh を呼ばない"
 
-if [ "$FAILED" -eq 0 ]; then
-    echo "すべてのテストがPASSしました。"
-else
-    echo "失敗したテストがあります。"
-fi
-exit "$FAILED"
+finish_tests

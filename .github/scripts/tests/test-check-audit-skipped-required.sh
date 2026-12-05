@@ -19,10 +19,8 @@ set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-audit-skipped-required.sh"
 REAL_CHECKS="$(cd "$(dirname "$0")/../.." && pwd)/audit/required-checks.json"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 # 判定の基準時刻。2026-01-10T00:00:00Z
 NOW=1768003200
@@ -586,9 +584,4 @@ RUN_SUMMARY="$WORK/summary_dir" check 2 "関数の中でガードしていない
 # 対照: 書き込める報告先なら同じ入力で逸脱なし(0)になる。
 check 0 "同じ入力で報告先に書き込めれば逸脱なしとして0を返す(対照)"
 
-if [ "$FAILED" -eq 0 ]; then
-    echo "すべてのテストがPASSしました。"
-else
-    echo "失敗したテストがあります。"
-fi
-exit "$FAILED"
+finish_tests

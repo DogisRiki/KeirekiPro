@@ -25,10 +25,8 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRIPT="$ROOT/scripts/select-prs-to-update.sh"
 WORKFLOW="$ROOT/workflows/update-pr-branches.yaml"
 REAL_CHECKS="$ROOT/audit/required-checks.json"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 FILTER=$(sed -n "s/^ *TARGET_FILTER='\(.*\)'\$/\1/p" "$WORKFLOW")
 if [ -z "$FILTER" ]; then
@@ -393,8 +391,4 @@ else
     ok "想定していない gh の呼び出し(書き込みを含む)が無い"
 fi
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "失敗したテストがあります。"
-    exit 1
-fi
-echo "すべてのテストが通りました。"
+finish_tests
