@@ -48,7 +48,7 @@
   - 受入基準とテストの対応: 要件2の受入基準1(版を上げる仕組みが3つの道具だけを扱う)のうち版の一覧の部分は、`test-lib-ci-tool-versions.sh` の場合 `dev_from_repo` が、実物の版の一覧で node と terraform の開発環境の版を読み、trivy に開発環境の版が無いと答えることで確かめる。要件2の受入基準5(3つの道具が同じに動く)は、`test-lib-ci-tool-versions.sh` の場合 `scan_npx` が一般の部品の名前 `@example/tool` で npx の行を読むことと、`test-check-ci-tool-release-age.sh` と `test-check-ci-tool-placement.sh` が「3つの道具」の文で替える前と同じ判定を返すことで確かめる。実物のリポジトリでの版の書き場所の検査は、部品の版の一覧の対象を直すタスク 2.5 のあとの、機能全体を確かめるタスク 5.1 で流す
   - _要件: 2.1, 2.5_
 
-- [ ] 2.2 公開された版を調べる処理から Codex CLI を外す
+- [x] 2.2 公開された版を調べる処理から Codex CLI を外す
 
   Claude は、design.md の「CI の道具の版の一覧と版を上げる仕組み」の節のとおり、`lib-ci-tool-releases.sh` の取り先の説明と `CTR_NPM_REGISTRY` の説明を消し、道具の並びと、公開日時と版の一覧と注記の URL の `codex` の枝を消す。Claude は、`test-lib-ci-tool-releases.sh` から Codex CLI だけを確かめる場合 `list_codex_cpu` を消し、ほかの道具と一緒に確かめる場合から Codex CLI の部分を消し、場合 `fetch_fail` の見本を Terraform の取り先が JSON でない応答を返す見本に替える。Claude は、`test-lib-ci-tool-releases.sh` の92行の `export CTR_NPM_REGISTRY=…` を消す。
   - 完了の確かめ方: alpine:3 のコンテナで流した `test-lib-ci-tool-releases.sh` の全部の場合が通る。`lib-ci-tool-releases.sh` と `test-lib-ci-tool-releases.sh` に `git grep -n -i -E 'codex|CTR_NPM_REGISTRY'` を流すと、何も出ない
