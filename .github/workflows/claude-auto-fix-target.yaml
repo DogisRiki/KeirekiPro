@@ -78,7 +78,7 @@ concurrency:
 permissions: {}
 
 env:
-  # Trivy 本体の版。container-scan.yaml と同じにする。v は付けない(check-trivy-version.sh の引数の形式)
+  # Trivy 本体の版。container-scan.yaml と同じにする。v は付けない(install-verified-trivy.sh の引数の形式)
   TRIVY_VERSION: '0.76.2'
 
 jobs:
@@ -135,16 +135,6 @@ jobs:
         uses: ./.github/actions/verified-trivy
         with:
           trivy-version: ${{ env.TRIVY_VERSION }}
-
-      - name: Test Trivy version check
-        if: inputs.kind == 'container'
-        run: bash .github/scripts/tests/test-check-trivy-version.sh
-
-      - name: Verify Trivy version
-        if: inputs.kind == 'container'
-        env:
-          EXPECTED_TRIVY_VERSION: ${{ env.TRIVY_VERSION }}
-        run: bash .github/scripts/check-trivy-version.sh "$EXPECTED_TRIVY_VERSION"
 
       - name: Set up Docker Buildx
         if: inputs.kind == 'container'
@@ -577,14 +567,6 @@ jobs:
         uses: ./.github/actions/verified-trivy
         with:
           trivy-version: ${{ env.TRIVY_VERSION }}
-
-      - name: Test Trivy version check
-        run: bash .github/scripts/tests/test-check-trivy-version.sh
-
-      - name: Verify Trivy version
-        env:
-          EXPECTED_TRIVY_VERSION: ${{ env.TRIVY_VERSION }}
-        run: bash .github/scripts/check-trivy-version.sh "$EXPECTED_TRIVY_VERSION"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
