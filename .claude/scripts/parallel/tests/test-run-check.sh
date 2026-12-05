@@ -11,6 +11,7 @@
 #   FAKE_CONFIG_RC   compose config -q の終了コード(既定0)
 #   FAKE_DIND_PS     compose ps の出力にするファイル(dind のコンテナのID)
 #   FAKE_UP_RC       compose up の終了コード(既定0)
+#   FAKE_PRUNE_RC    compose exec(dind の中の名前のないイメージを消す)の終了コード(既定0)
 #   FAKE_CHOWN_RC    chown のコンテナの終了コード(既定0)
 #   FAKE_RUN_RC      品質チェックのコンテナの終了コード(既定0)
 #   FAKE_EXEC_DIR    指定すると、品質チェックのコンテナの代わりに、そのフォルダで
@@ -81,6 +82,14 @@ case "$sub" in
         exit 0
         ;;
     up) exit "${FAKE_UP_RC:-0}" ;;
+    exec)
+        if [ "${FAKE_PRUNE_RC:-0}" != 0 ]; then
+            echo "fake: dind につながらない" >&2
+            exit "$FAKE_PRUNE_RC"
+        fi
+        echo "Total reclaimed space: 0B"
+        exit 0
+        ;;
     run) ;;
     *) exit 0 ;;
 esac
@@ -203,7 +212,7 @@ reset_state() {
     : >"$FAKE_TOOL_LOG"
     git -C "$MAIN_DIR" config --unset keirekipro.parallelSlots 2>/dev/null
     unset FAKE_CONFIG_RC FAKE_UP_RC FAKE_CHOWN_RC FAKE_RUN_RC FAKE_EXEC_DIR FAKE_RUN_HOLD FAKE_PNPM_RC FAKE_MAKE_RC
-    unset FAKE_DAEMON_DOWN FAKE_TF_INIT_RC
+    unset FAKE_DAEMON_DOWN FAKE_TF_INIT_RC FAKE_PRUNE_RC
     unset KP_WAIT_LIMIT_SECONDS KP_WAIT_INTERVAL_SECONDS KP_SESSION_ID
     echo dind-id >"$FAKE_DIND_PS"
 }
@@ -674,6 +683,39 @@ t_backend_no_extra_mount() {
     fi
 }
 
+PRUNE_LINE="compose -p keirekipro -f compose.yaml exec -T dind docker image prune -f"
+prune_lines() { grep -F -- "|$PRUNE_LINE" "$FAKE_DOCKER_LOG" || true; }
+
+t_backend_prune() {
+    local code line
+    for code in 0 2; do
+        reset_state
+        export FAKE_RUN_RC=$code
+        rc "$WT_DIR" backend make check
+        [ "$RC" = "$code" ] || die "make check の終了コード $code: 実際 $RC"
+        line=$(prune_lines)
+        [ "$line" = "$WT|$PRUNE_LINE" ] || die "コマンドの終了コード $code のあとに、worktree の最上位で1回だけ消していない: $(cat "$FAKE_DOCKER_LOG")"
+        [ "$(tail -n 1 "$FAKE_DOCKER_LOG")" = "$WT|$PRUNE_LINE" ] || die "品質チェックのコンテナより後に消していない: $(cat "$FAKE_DOCKER_LOG")"
+        case "$OUT" in *"reclaimed"*) die "消したときの出力をそのまま出した: $OUT" ;; esac
+    done
+}
+
+t_backend_prune_fail() {
+    export FAKE_PRUNE_RC=1
+    rc "$WT_DIR" backend make check
+    [ "$RC" = 0 ] || die "消せなかっただけで終了コードを変えた: $RC"
+    case "$OUT" in *"[parallel] dind の中の名前のないイメージを消せなかった: fake: dind につながらない"*) ;; *) die "消せなかった理由の文が無い: $OUT" ;; esac
+    [ -f "$WT_DIR/.claude/.state/gate-run-backend.txt" ] || die "消せなかっただけで記録を書かなかった"
+}
+
+t_no_prune_other_area() {
+    rc "$WT_DIR" frontend pnpm run lint
+    [ "$RC" = 0 ] || die "frontend: 終了コード $RC: $OUT"
+    rc "$WT_DIR" terraform checkov -d .
+    [ "$RC" = 0 ] || die "terraform: 終了コード $RC: $OUT"
+    [ -z "$(prune_lines)" ] || die "backend でないのに消した: $(cat "$FAKE_DOCKER_LOG")"
+}
+
 t_backend_go_area_gone() {
     rc "$WT_DIR" backend-go make check
     [ "$RC" = 69 ] || die "期待 69 / 実際 $RC: $OUT"
@@ -699,6 +741,11 @@ run_test "backend の領域で make check を動かす" t_backend_area
 run_test "backend の make check が通ったときだけ記録を書く" t_backend_gate_record
 run_test "backend に /repo を差し込まない" t_backend_no_extra_mount
 run_test "backend-go は領域として受け付けない" t_backend_go_area_gone
+
+echo "--- dind の中の名前のないイメージを消す(#1083)"
+run_test "backend のコマンドが成功しても失敗しても、終わったあとに dind の中の名前のないイメージを消す" t_backend_prune
+run_test "消せなくても終了コードと記録は変えず、消せなかった理由を出す" t_backend_prune_fail
+run_test "frontend と terraform では消さない" t_no_prune_other_area
 
 echo "--- 検査できないときは合格にしない(要件2.4)"
 run_test "compose の読み込みに失敗すると終了コード69で記録を書かない" t_config_fail
