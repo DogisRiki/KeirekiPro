@@ -3,4 +3,4 @@
 # compose.yaml に image: を直書きせずDockerfileに置いているのは、Dependabotの
 # dockerレーンが docker/*/Dockerfile を対象にしており、直書きのままでは
 # 更新経路が存在しないため。ベースイメージを差し替えるだけで中身は追加しない。
-FROM docker:29-dind@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c
+FROM docker:29-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
