@@ -411,27 +411,9 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: frontend/package.json
-
-      # Node.js は配布元の署名を確かめてから入れる(.github/actions/verified-node)。
-      # setup-node は node-version を省くと PATH の Node.js を使うので、pnpm のキャッシュにだけ使う
-      - name: Use Node.js
-        uses: ./.github/actions/verified-node
-        with:
-          node-version: '24.22.3'
-
-      - name: Cache pnpm store
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          cache: 'pnpm'
-          cache-dependency-path: frontend/pnpm-lock.yaml
-
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: pnpm install --frozen-lockfile
+      # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
+      - name: Setup frontend
+        uses: ./.github/actions/frontend-setup
 
       - name: Dead code report (knip)
         continue-on-error: true

@@ -1,0 +1,29 @@
+name: Frontend setup
+description: >-
+  frontend の品質チェックの前の準備。pnpm を入れ、Node.js を配布元の署名を確かめてから入れ(verified-node)、
+  pnpm のキャッシュを戻し、frontend/ の依存を pnpm-lock.yaml のとおりに入れる。
+  リポジトリを作業のフォルダの最上位に checkout したあとに使う。
+runs:
+  using: composite
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        package_json_file: frontend/package.json
+
+    # setup-node は node-version を省くと PATH の Node.js を使うので、pnpm のキャッシュにだけ使う
+    - name: Use Node.js
+      uses: ./.github/actions/verified-node
+      with:
+        node-version: '24.22.3'
+
+    - name: Cache pnpm store
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        cache: 'pnpm'
+        cache-dependency-path: frontend/pnpm-lock.yaml
+
+    - name: Install dependencies
+      shell: bash
+      working-directory: frontend
+      run: pnpm install --frozen-lockfile
