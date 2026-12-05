@@ -854,10 +854,9 @@ sub total_items {
 sub rework_items {
     return ('spec の審査役との往復', '承認の前に、所有者が spec の直しを求めた', 'spec を作る途中で、前の段階に戻って直した',
         '実装の途中で、spec に戻って直した', '実装したコードに、タスクごとの確認役が問題を見つけ、コードを直した',
-        'PR の Codex レビューとの往復', 'PR を出したあと、CI の自動チェックが失敗し、コードを直した',
+        'PR を出したあと、CI の自動チェックが失敗し、コードを直した',
         '同じ失敗を3回続けて直せず、AI が作業を止めて所有者に報告した', '実装の途中で、Issue を分けた',
-        'spec 無しで始め、実装の途中で spec に切り替えた', '200行の検査で PR が止まった',
-        '自動レビューが、Issue の決めた方式から外れたとして PR を止めた');
+        'spec 無しで始め、実装の途中で spec に切り替えた', '200行の検査で PR が止まった');
 }
 
 # 注記の文。<MODELS> はモデルの ID を「、」で区切ったもの、<N> は回数に替わる
@@ -937,8 +936,8 @@ sub report_schema {
     my $back = [ { from => $spec_stage, to => $spec_stage } ];
     # 往復と手戻りの行。数えられない行の名前は、この行の名前のどれかである
     my $rework = { spec_review_rounds => $tri0, owner_fix => $tri0, spec_back => sub { !defined $_[0] || fits($_[0], $back) },
-        impl_spec_back => $tri0, task_rejected => $int0, codex_rounds => $int0, ci_fix => $int0, same_failure => $int0,
-        split => $bool0, switch_to_spec => $int0, size_check_stops => $int0, decided_method_stops => $int0 };
+        impl_spec_back => $tri0, task_rejected => $int0, ci_fix => $int0, same_failure => $int0,
+        split => $bool0, switch_to_spec => $int0, size_check_stops => $int0 };
     return {
         v => sub { nonneg($_[0], 1) && $_[0] == 1 },
         issue => sub { nonneg($_[0], 1) && $_[0] == $n },

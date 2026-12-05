@@ -32,7 +32,7 @@
   - _要件: 1.6_
   - _対象の部品: ラベルの一覧_
 
-- [ ] 1.5 Issue ごとの作業の集計から、Codex の審査に関わる2つの行と、`/review-loop` のスキルの分類を消す (並行可)
+- [x] 1.5 Issue ごとの作業の集計から、Codex の審査に関わる2つの行と、`/review-loop` のスキルの分類を消す (並行可)
 
   Claude は、design.md の「Issue ごとの作業の集計」の節のとおり、`report.pl` から、2つの行と2つの値(`codex_rounds` と `decided_method_stops`)を数える処理と、PR のコメントを読む処理を消す。Claude は、`github.pl` の行の名前と形の検査から2つの値を消し、`test-report.sh` と `test-github.sh` の見本と期待を合わせる。Claude は、design.md の「Codex の審査の仕組みの削除」の節のとおり、`usage-config.json` のスキルの分類から `review-loop` を消す。`report.pl` と `github.pl` が `usage-config.json` を読むので、Claude は、`usage-config.json` を、集計の処理とテストと同じタスクで直す。
   - 完了の確かめ方: Git Bash で流した `.claude/scripts/usage/tests/` の `test-report.sh` と `test-github.sh` の全体と、`test-usage.sh` と `test-extract.sh` が通る。`.claude/scripts/usage/` に `git grep -n -i -E 'codex|decided_method|review-loop'` を流すと、何も出ない

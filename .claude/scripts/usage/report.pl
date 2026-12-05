@@ -57,11 +57,8 @@ use constant REVIEWER_TYPE => 'spec-reviewer';
 use constant NULL_ROWS     => [qw(spec_review_rounds owner_fix task_rejected same_failure switch_to_spec)];
 # 新しい Issue のための spec の更新で承認を取り消したときの、revoked_for の「Issue #<N>」に続く文字
 use constant UPDATE_FOR    => Encode::decode('UTF-8', ' のための更新');
-# Codex レビューのコメントの見出しと、Issue の決めた方式に沿わない項目の判定と、往復と手戻りで別に数える検査の名前
-use constant CODEX_HEADING => Encode::decode('UTF-8', '## Codex Review(自動クロスレビュー)');
-use constant NOT_FOLLOWED  => Encode::decode('UTF-8', '沿っていない');
+# 往復と手戻りで別に数える検査の名前
 use constant SIZE_CHECK    => 'size-check';
-use constant CODEX_CHECK   => 'codex-review';
 # 検査の結果の conclusion のうち、失敗とするもの
 use constant FAILED_RUN    => { map { ($_ => 1) } qw(failure timed_out) };
 
@@ -1243,7 +1240,7 @@ sub count_rework {
     my %w = (
         spec_review_rounds => {%zero}, owner_fix => {%zero}, spec_back => [], impl_spec_back => {%zero},
         task_rejected => 0, same_failure => 0, switch_to_spec => 0,
-        codex_rounds => 0, ci_fix => 0, size_check_stops => 0, decided_method_stops => 0,
+        ci_fix => 0, size_check_stops => 0,
         split => $ctx->{split} ? JSON::PP::true : JSON::PP::false,
     );
     my @marks = grep { mark_in_issue($ctx, $_) } @{ $ctx->{marks} };
@@ -1327,24 +1324,17 @@ sub revoked_then {
     }
     return 0;
 }
-# Issue の PR のコメントとコミットと検査の結果から、Codex レビューとの往復、CI の失敗のあとの直し、
-# 200行の検査で PR が止まった回数、決めた方式から外れたとして PR を止めた回数を数える。
+# Issue の PR のコミットと検査の結果から、CI の失敗のあとの直しと、200行の検査で PR が止まった回数を数える。
 # PR のコミットは、gh pr view が返す古い順に並ぶ
 sub count_pr_rework {
     my ($ctx, $w) = @_;
     my $ex = $ctx->{cfg}{ci_exclude_checks};
-    my %skip = map { ($_ => 1) } SIZE_CHECK, CODEX_CHECK, grep { defined && !ref } @{ ref $ex eq 'ARRAY' ? $ex : [] };
+    my %skip = map { ($_ => 1) } SIZE_CHECK, grep { defined && !ref } @{ ref $ex eq 'ARRAY' ? $ex : [] };
     my %runs;
     for my $pr (@{ $ctx->{prs} }) {
-        my $out = gh('pr', 'view', $pr->{number}, '--json', 'commits,comments');
+        my $out = gh('pr', 'view', $pr->{number}, '--json', 'commits');
         my $v = eval { $JSON->decode($out) };
-        die "PR #$pr->{number} のコミットとコメントを JSON として読めなかった\n" unless ref $v eq 'HASH';
-        for my $c (@{ ref $v->{comments} eq 'ARRAY' ? $v->{comments} : [] }) {
-            my $b = ref $c eq 'HASH' && defined $c->{body} && !ref $c->{body} ? $c->{body} : '';
-            next unless $b =~ /\A\Q${\ CODEX_HEADING}\E[ \t]*(?:\r?\n|\z)/;
-            $w->{codex_rounds}++;
-            $w->{decided_method_stops}++ if grep { /\A[ \t]*\|/ && /\Q${\ NOT_FOLLOWED}\E/ } split /\r?\n/, $b;
-        }
+        die "PR #$pr->{number} のコミットを JSON として読めなかった\n" unless ref $v eq 'HASH';
         my @shas = map { ref $_ eq 'HASH' ? $_->{oid} : undef } @{ ref $v->{commits} eq 'ARRAY' ? $v->{commits} : [] };
         my $size_before = 0;
         for my $i (0 .. $#shas) {
@@ -1637,13 +1627,11 @@ sub rework_md {
         [ 1, 'spec を作る途中で、前の段階に戻って直した',                        'spec_back',          $back ],
         [ 1, '実装の途中で、spec に戻って直した',                                'impl_spec_back',     $steps ],
         [ 0, '実装したコードに、タスクごとの確認役が問題を見つけ、コードを直した', 'task_rejected',      $count ],
-        [ 0, 'PR の Codex レビューとの往復',                                     'codex_rounds',       $count ],
         [ 0, 'PR を出したあと、CI の自動チェックが失敗し、コードを直した',       'ci_fix',             $count ],
         [ 0, '同じ失敗を3回続けて直せず、AI が作業を止めて所有者に報告した',     'same_failure',       $count ],
         [ 0, '実装の途中で、Issue を分けた',                                     'split',              sub { ja($_[0] ? '有' : '無し') } ],
         [ 1, 'spec 無しで始め、実装の途中で spec に切り替えた',                  'switch_to_spec',     $count ],
         [ 0, '200行の検査で PR が止まった',                                      'size_check_stops',   $count ],
-        [ 0, '自動レビューが、Issue の決めた方式から外れたとして PR を止めた',   'decided_method_stops', $count ],
     );
     return map {
         my ($spec_only, $label, $key, $fmt) = @$_;

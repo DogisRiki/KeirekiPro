@@ -845,8 +845,8 @@ perl -MJSON::PP -e '
         models => [ $m->("claude-opus-5-5", "本体の会話"), $m->("claude-opus-5-5", "spec の審査役"), $m->("claude-opus-5-5", "タスクごとの確認役"),
             $m->("claude-haiku-5-5", "Explore") ],
         rework => { spec_review_rounds => $tri->(3, 5, 2), owner_fix => $tri->(0, 1, 0), spec_back => [ { from => "design", to => "requirements" } ],
-            impl_spec_back => $tri->(0, 1, 0), task_rejected => 2, codex_rounds => 3, ci_fix => 1, same_failure => 0, split => $f,
-            switch_to_spec => 0, size_check_stops => 0, decided_method_stops => 0 },
+            impl_spec_back => $tri->(0, 1, 0), task_rejected => 2, ci_fix => 1, same_failure => 0, split => $f,
+            switch_to_spec => 0, size_check_stops => 0 },
         uncountable => [], partial_records => $f, unknown_turns => 3,
         prices => { source => "https://platform.claude.com/docs/en/about-claude/pricing", checked_on => "2026-10-24" } };
     print JSON::PP->new->canonical->encode($d);
@@ -907,13 +907,11 @@ cat >"$DRAFT/report.md" <<'__MD__'
 | spec を作る途中で、前の段階に戻って直した | 1(設計から要件へ 1) |
 | 実装の途中で、spec に戻って直した | 要件 0、設計 1、タスク 0 |
 | 実装したコードに、タスクごとの確認役が問題を見つけ、コードを直した | 2 |
-| PR の Codex レビューとの往復 | 3 |
 | PR を出したあと、CI の自動チェックが失敗し、コードを直した | 1 |
 | 同じ失敗を3回続けて直せず、AI が作業を止めて所有者に報告した | 0 |
 | 実装の途中で、Issue を分けた | 無し |
 | spec 無しで始め、実装の途中で spec に切り替えた | 0 |
 | 200行の検査で PR が止まった | 0 |
-| 自動レビューが、Issue の決めた方式から外れたとして PR を止めた | 0 |
 
 ### 価格
 
