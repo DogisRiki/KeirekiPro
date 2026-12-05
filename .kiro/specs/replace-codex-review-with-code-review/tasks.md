@@ -16,7 +16,7 @@
   - _要件: 1.5, 1.9_
   - _対象の部品: 必須の検査の期待一覧とその読み手_
 
-- [ ] 1.3 カナリアの PR の種類から、Codex の審査が見つけるはずだった種類を消す
+- [x] 1.3 カナリアの PR の種類から、Codex の審査が見つけるはずだった種類を消す
 
   Claude は、design.md の「カナリアの PR の作成と判定」の節のとおり、`create-canary-prs.sh` と `check-canary-results.sh` から種類 `known-bug` を消して6種を5種にし、`canary.yaml` と `canary-verify.yaml` の説明を5種と5件に合わせる。Claude は、`test-check-canary-results.sh` の種類の一覧と見本と件数の期待を、同じ節のとおりに直す。このタスクは、期待一覧から `codex-review` を消すタスク 1.2 のあとに置く。`test-check-canary-results.sh` の実物の期待一覧を読む場合は、タスク 1.2 で `paused` の項目が無くなった期待一覧を読むためである。
   - 完了の確かめ方: alpine:3 のコンテナで流した `test-check-canary-results.sh` の全体が通る。`.github/CLAUDE.md` の「期待一覧を変えるとき」に挙げた期待一覧を読む3本のテスト(`test-check-audit-skipped-required.sh`、`test-check-audit-dependabot-stuck.sh`、`test-check-canary-results.sh`)を、alpine:3 のコンテナで続けて流すと、すべて通る。カナリアの4つのファイルとテストに `git grep -n -i -P 'codex|known-bug|(?<![0-9])6件|(?<![0-9])6種'` を流すと、何も出ない
