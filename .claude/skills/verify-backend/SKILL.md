@@ -24,6 +24,7 @@ Claude は、変わったファイルが、`.github/workflows/ci.yaml` の paths
 - 単発のテストや検査も、`run-check.sh` の領域 `backend` で打つ。例は `backend/CLAUDE.md` の「完了前コマンド」にある
 - 品質チェックの全体が終了コード0で終わったときだけ、`run-check.sh` が作業フォルダの `.claude/.state/gate-run-backend.txt` に品質チェックが通った時刻を書く
 - 結合テストが使う `dind` が止まっていれば、`run-check.sh` が本体フォルダのプロジェクトの `dind` を起こしてからコマンドを動かす。起こせなければ、`run-check.sh` は終了コード69で終わる
+- `run-check.sh` は、backend のコマンドが終わるたびに、成否によらず、`dind` の中の名前のない Docker イメージを消す。テストが取り直したイメージの古い版が `dind` の中に残り続け、ディスクを埋めるためである。消せなくても、`run-check.sh` はコマンドの終了コードを変えず、`[parallel] dind の中の名前のないイメージを消せなかった:` で始まる行を出す
 
 ## 順番待ちと検査できないとき
 

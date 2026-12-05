@@ -10,6 +10,8 @@
 #
 # 終了コード: コマンドの終了コード、10(枠が埋まっていて待たなかった)、
 #             69(検査の環境を用意できなかった)、75(待ちの上限に達した)。
+# backend では、コマンドが終わったあとに、dind の中の名前のない Docker イメージを消す
+# (消せなくても終了コードは変えない)。
 # 最後の品質チェック(frontend の pnpm run coverage、backend の make check、
 # terraform の checkov で始まるコマンド)が0で終わったときだけ、作業フォルダの
 # .claude/.state/gate-run-<領域>.txt に UNIX 秒を書く。
@@ -231,6 +233,14 @@ kp_run_check_main() {
 
     # 5. 枠を返し、コマンドの終了コードを返す
     _kp_rc_release
+    # backend は、コマンドの成否によらず、テストが dind の中に残した名前のないイメージを消す。
+    # 消せなくてもコマンドの終了コードは変えない(品質チェックの合否は変えない)
+    if [ "$area" = backend ]; then
+        if ! out=$(docker compose -p keirekipro -f compose.yaml exec -T dind docker image prune -f 2>&1); then
+            out=$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tr '\n' ' ')
+            printf '[parallel] dind の中の名前のないイメージを消せなかった: %s\n' "${out% }"
+        fi
+    fi
     if [ "$rc" = "$KP_PRE_FAIL_CODE" ] && [ -n "$pre" ]; then
         printf '[parallel] 検査できない: コンテナの中の準備(%s)に失敗した\n' \
             "$([ "$area" = frontend ] && echo 'pnpm install' || echo 'terraform init')"
