@@ -68,7 +68,7 @@ jobs:
         run: bash .github/scripts/check-action-pinning.sh
 
       - name: Check CI tool version placement
-        # CI の道具(Node.js・Trivy・Codex CLI・Terraform)の版の行が、すべて
+        # CI の道具(Node.js・Trivy・Terraform)の版の行が、すべて
         # .github/ci-tool-versions.json の書き場所か対象外の一覧にあるかを検査する。
         # 書き場所に無い版の行は、週1回の更新で書き換えられずに古いまま残るため
         run: bash .github/scripts/check-ci-tool-placement.sh
@@ -126,11 +126,6 @@ jobs:
       # テスト。使い捨ての鍵で署名した偽の配布物を file:// で読ませるため、ネットワークを使わない
       - name: Test verified Terraform install
         run: bash .github/scripts/tests/test-install-verified-terraform.sh
-
-      # Codex CLI を配布元の来歴を確かめてから入れるスクリプト(.github/actions/verified-codex の中身)の
-      # テスト。偽の registry を file:// で読ませ、gh attestation verify はスタブに替えるため、ネットワークを使わない
-      - name: Test verified Codex CLI install
-        run: bash .github/scripts/tests/test-install-verified-codex.sh
 
       # Trivy を配布元の署名を確かめてから入れるスクリプト(.github/actions/verified-trivy の中身)の
       # テスト。偽の配布物を file:// で読ませ、cosign を動かす docker を偽物に置き換えるため、ネットワークを使わない

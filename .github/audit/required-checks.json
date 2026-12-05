@@ -7,14 +7,6 @@
     { "context": "size-check", "mode": "always", "state": "active", "approval_gated": true },
     { "context": "claude-md-size", "mode": "always", "state": "active", "approval_gated": false },
     { "context": "gitleaks", "mode": "always", "state": "active", "approval_gated": false },
-    {
-      "context": "codex-review",
-      "mode": "always",
-      "state": "paused",
-      "approval_gated": false,
-      "reason": "CODEX_REVIEW_ENABLED が true でない間はCIでのレビューを行わない",
-      "issue": 166
-    },
     { "context": "dependency-gate", "mode": "always", "state": "active", "approval_gated": true },
     { "context": "pre-merge-check", "mode": "always", "state": "active", "approval_gated": true },
     { "context": "terraform-static", "mode": "conditional", "state": "active", "approval_gated": false },

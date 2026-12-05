@@ -209,7 +209,7 @@ VALID_CHECKS='{
     { "context": "dependency-gate", "mode": "always", "state": "active", "approval_gated": true },
     { "context": "escape-hatch", "mode": "always", "state": "active", "approval_gated": true },
     { "context": "dependency-cooldown", "mode": "conditional", "state": "active", "approval_gated": true },
-    { "context": "codex-review", "mode": "always", "state": "paused", "approval_gated": false,
+    { "context": "paused-check", "mode": "always", "state": "paused", "approval_gated": false,
       "reason": "整備期間中はCIでのレビューを行わない", "issue": 166 }
   ]
 }'

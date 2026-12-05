@@ -45,17 +45,6 @@
       "support": null
     },
     {
-      "name": "Codex CLI",
-      "declarations": [
-        {
-          "files": [".github/workflows/codex-review.yml"],
-          "pattern": "(?m)^[ \\t]*codex-version:[ \\t]*['\"]?(?<version>[0-9][0-9.]*)"
-        }
-      ],
-      "latest": { "type": "npm", "package": "@openai/codex" },
-      "support": null
-    },
-    {
       "name": "Go",
       "declarations": [
         {
@@ -81,7 +70,6 @@
           "files": [
             ".github/workflows/ci.yaml",
             ".github/workflows/mutation-report.yaml",
-            ".github/workflows/codex-review.yml",
             ".github/workflows/frontend-vuln-fix.yaml",
             ".github/workflows/guardrails.yaml",
             ".github/workflows/claude-auto-fix-target.yaml"

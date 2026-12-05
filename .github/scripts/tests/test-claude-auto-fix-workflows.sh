@@ -366,7 +366,7 @@ judge_tree() {
     local d s
     d=$(stub_tree judge .github/scripts/check-dependency-cooldown.sh .github/scripts/check-go-release-age.sh \
         .github/scripts/check-ci-tool-release-age.sh .github/scripts/install-verified-node.sh .github/scripts/install-verified-trivy.sh \
-        .github/scripts/install-verified-codex.sh .github/scripts/install-verified-terraform.sh) || return 1
+        .github/scripts/install-verified-terraform.sh) || return 1
     cp "$HERE/lib-claude-auto-fix.sh" "$d/.github/scripts/" || return 1
     echo "$d"
 }

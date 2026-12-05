@@ -230,22 +230,18 @@ inv_validate_targets "$REAL_TARGETS" >/dev/null 2>&1
 check_rc 0 $? "今のリポジトリの設定ファイルは形が正しい"
 
 count=$(jq '.targets | length' "$REAL_TARGETS" 2>/dev/null)
-check_eq "14" "$count" "今のリポジトリの設定ファイルの対象は14件"
+check_eq "13" "$count" "今のリポジトリの設定ファイルの対象は13件"
 
 names=$(jq -r '[.targets[].name] | join(",")' "$REAL_TARGETS" 2>/dev/null)
-check_eq "tflint,tflint の AWS 用ルールセット,checkov,Trivy,Codex CLI,Go,Node.js,PostgreSQL(開発),PostgreSQL(本番),Valkey(開発),Valkey(本番),Terraform,Docker(dind),LocalStack" \
+check_eq "tflint,tflint の AWS 用ルールセット,checkov,Trivy,Go,Node.js,PostgreSQL(開発),PostgreSQL(本番),Valkey(開発),Valkey(本番),Terraform,Docker(dind),LocalStack" \
     "$names" "対象は設計の一覧のとおり(要件1-1)"
 
 got=$(jq -r '.targets[] | select(.name == "LocalStack") | .latest.tag_pattern' "$REAL_TARGETS" 2>/dev/null)
 check_eq '^[0-9]{4}\.[1-9][0-9]?\.[0-9]+$' "$got" "LocalStack のタグの正規表現は月の先頭の0を許さない"
 
 got=$(jq -r '[.targets[] | select(.support == null) | .name] | join(",")' "$REAL_TARGETS" 2>/dev/null)
-check_eq "tflint,tflint の AWS 用ルールセット,checkov,Trivy,Codex CLI,LocalStack" "$got" \
+check_eq "tflint,tflint の AWS 用ルールセット,checkov,Trivy,LocalStack" "$got" \
     "サポート期限の公表が無い対象は support が null(要件1-5)"
-
-got=$(jq -c '.targets[] | select(.name == "Codex CLI") | [[.declarations[].files[]], .latest]' "$REAL_TARGETS" 2>/dev/null)
-check_eq '[[".github/workflows/codex-review.yml"],{"type":"npm","package":"@openai/codex"}]' "$got" \
-    "Codex CLI は codex-review.yml を宣言し、最新の版を npm の @openai/codex から取る(要件7-1)"
 
 # 本番の Valkey は ElastiCache Serverless で、主な版だけを major_engine_version に書く(#738)
 got=$(jq -c '.targets[] | select(.name == "Valkey(本番)") | .support' "$REAL_TARGETS" 2>/dev/null)
@@ -550,10 +546,10 @@ T_LOCALSTACK=$(jq -n -c --arg p "$LS_PATTERN" \
     '{name: "LocalStack", declarations: [{files: ["wf/localstack"], pattern: "localstack:(?<version>[0-9][^@]*)"}], latest: {type: "dockerhub-tags", repository: "localstack/localstack", tag_pattern: $p}, support: null}')
 T_NODE_SUFFIX='{"name": "Node.js", "declarations": [{"files": ["wf/node.txt"], "pattern": "(?m)^v: (?<version>[^\\n]+)"}], "latest": {"type": "endoflife", "product": "nodejs"}, "support": {"type": "endoflife", "product": "nodejs", "cycle_pattern": "^(?<cycle>[0-9]+)"}}'
 T_NOVERSION='{"name": "版なし", "declarations": [{"files": ["missing/Dockerfile"], "pattern": "(?<version>x)"}], "latest": {"type": "endoflife", "product": "nodejs"}, "support": {"type": "endoflife", "product": "nodejs", "cycle_pattern": "^(?<cycle>[0-9]+)"}}'
-printf 'jobs:\n  review:\n    with:\n      codex-version: '"'"'0.147.0'"'"'\n' >"$ROOT/wf/codex.yml"
-CODEX_PATTERN=$(jq -r '.targets[] | select(.name == "Codex CLI") | .declarations[0].pattern' "$REAL_TARGETS")
-T_CODEX=$(jq -n -c --arg p "$CODEX_PATTERN" \
-    '{name: "Codex CLI", declarations: [{files: ["wf/codex.yml"], pattern: $p}], latest: {type: "npm", package: "@openai/codex"}, support: null}')
+printf 'jobs:\n  review:\n    with:\n      tool-version: '"'"'0.147.0'"'"'\n' >"$ROOT/wf/tool.yml"
+TOOL_PATTERN='(?m)^[ \t]*tool-version:[ \t]*['"'"'"]?(?<version>[0-9][0-9.]*)'
+T_TOOL=$(jq -n -c --arg p "$TOOL_PATTERN" \
+    '{name: "Example Tool", declarations: [{files: ["wf/tool.yml"], pattern: $p}], latest: {type: "npm", package: "@example/tool"}, support: null}')
 NODE_ROW_USED='24.21.0(docker/frontend/Dockerfile:1)<br>24.16.0(wf/a.yaml:3 ほか2か所)<br>22.1.0(wf/c.yaml:5)'
 
 # --- endoflife.date ---
@@ -660,32 +656,32 @@ check_eq "1" "$(calls_of "https://pypi.invalid/pypi/checkov/json")" "接続先�
 
 # --- npm ---
 reset_stub
-resp @openai%2fcodex_latest 200 '{"name":"@openai/codex","version":"0.166.0","dist":{"tarball":"x"}}'
-got=$(collected_row "$T_CODEX")
-check_eq '| Codex CLI | 0.147.0(wf/codex.yml:4) | 0.166.0 | 公表なし | 公表なし | 公表なし |' \
+resp @example%2ftool_latest 200 '{"name":"@example/tool","version":"0.166.0","dist":{"tarball":"x"}}'
+got=$(collected_row "$T_TOOL")
+check_eq '| Example Tool | 0.147.0(wf/tool.yml:4) | 0.166.0 | 公表なし | 公表なし | 公表なし |' \
     "$got" "取り方 npm が registry の latest の version を最新の版にする(要件7-1)"
-check_eq "1" "$(calls_of "https://npm.invalid/@openai%2fcodex/latest")" \
+check_eq "1" "$(calls_of "https://npm.invalid/@example%2ftool/latest")" \
     "スコープ付きのパッケージの名前の / を %2f にして URL に入れる(接続先は NPM_BASE で差し替えられる)"
 reset_stub
-(unset NPM_BASE; collected "$T_CODEX" >/dev/null 2>&1)
-check_eq "1" "$(calls_of "https://registry.npmjs.org/@openai%2fcodex/latest")" "npm の既定の接続先は registry.npmjs.org"
+(unset NPM_BASE; collected "$T_TOOL" >/dev/null 2>&1)
+check_eq "1" "$(calls_of "https://registry.npmjs.org/@example%2ftool/latest")" "npm の既定の接続先は registry.npmjs.org"
 reset_stub
-resp @openai%2fcodex_latest 404 '{"error":"Not found"}'
-record=$(collected "$T_CODEX")
+resp @example%2ftool_latest 404 '{"error":"Not found"}'
+record=$(collected "$T_TOOL")
 check_eq "取得できず" "$(jq -r '.latest' <<<"$record")" "npm の 404: 最新のリリースを「取得できず」にする"
-check_eq '["Codex CLI の最新のリリース: HTTP 404"]' "$(jq -c '.failures' <<<"$record")" "npm の 404: 理由に状態コードを書く"
+check_eq '["Example Tool の最新のリリース: HTTP 404"]' "$(jq -c '.failures' <<<"$record")" "npm の 404: 理由に状態コードを書く"
 reset_stub
-resp @openai%2fcodex_latest 200 '{"name":"@openai/codex"}'
-record=$(collected "$T_CODEX")
+resp @example%2ftool_latest 200 '{"name":"@example/tool"}'
+record=$(collected "$T_TOOL")
 check_eq "取得できず" "$(jq -r '.latest' <<<"$record")" "キーが無い(npm の version): 「取得できず」にする"
 check_has "形式が想定と違う" "$(jq -r '.failures[0]' <<<"$record")" "キーが無い(npm の version): 理由を「形式が想定と違う」にする"
 
 # マージのあとの表に新しい版が載る(要件7-2)
-cp "$ROOT/wf/codex.yml" "$WORK/codex.yml.orig"
-sed 's/0\.147\.0/0.166.0/' "$WORK/codex.yml.orig" >"$ROOT/wf/codex.yml"
-got=$(inv_read_target "$ROOT" "$T_CODEX" | jq -r '[.used[].version] | join(",")')
+cp "$ROOT/wf/tool.yml" "$WORK/tool.yml.orig"
+sed 's/0\.147\.0/0.166.0/' "$WORK/tool.yml.orig" >"$ROOT/wf/tool.yml"
+got=$(inv_read_target "$ROOT" "$T_TOOL" | jq -r '[.used[].version] | join(",")')
 check_eq "0.166.0" "$got" "宣言のファイルの版を書き換えると、使っている版が書き換えた版になる(要件7-2)"
-cp "$WORK/codex.yml.orig" "$ROOT/wf/codex.yml"
+cp "$WORK/tool.yml.orig" "$ROOT/wf/tool.yml"
 
 # --- Docker Hub ---
 reset_stub
@@ -878,7 +874,7 @@ reset_stub
 inv_build_table "$ROOT" "$WORK/targets.json" >/dev/null 2>&1
 inv_collect_external "$(inv_read_target "$ROOT" "$T_CHECKOV")" "$T_CHECKOV" >/dev/null 2>&1
 inv_collect_external "$(inv_read_target "$ROOT" "$T_LOCALSTACK")" "$T_LOCALSTACK" >/dev/null 2>&1
-inv_collect_external "$(inv_read_target "$ROOT" "$T_CODEX")" "$T_CODEX" >/dev/null 2>&1
+inv_collect_external "$(inv_read_target "$ROOT" "$T_TOOL")" "$T_TOOL" >/dev/null 2>&1
 curl_calls=$(grep '^curl ' "$WORK/calls.log")
 for host in eol pypi npm hub; do
     # パイプにしない(grep -q が先に終わると printf が SIGPIPE になり、pipefail で失敗になる)

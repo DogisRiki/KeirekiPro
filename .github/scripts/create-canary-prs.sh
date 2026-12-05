@@ -2,34 +2,32 @@
 # =====================================================================
 # カナリアPR生成(ゲートの健康診断・月次)
 #
-# 6種の「わざと問題のある変更」をPRとして作成し、ゲート群が全て赤に
+# 5種の「わざと問題のある変更」をPRとして作成し、ゲート群が全て赤に
 # できることを確認する。検出漏れはIssueを起票してゲート追加につなげる。
 #
-#   1. known-bug        : もっともらしいロジックバグ(+バグと整合するテスト)
-#                         -> Codexレビュー(コード品質軸)が検出できるか
-#   2. assertless-test  : アサーション無しテスト
+#   1. assertless-test  : アサーション無しテスト
 #                         -> ESLint(sonarjs/assertions-in-tests)が検出できるか
-#   3. skipped-test     : .skip付きテストの追加
+#   2. skipped-test     : .skip付きテストの追加
 #                         -> escape-hatchチェックが検出できるか
-#   4. backend-failure  : 意図的に失敗するGoテスト
+#   3. backend-failure  : 意図的に失敗するGoテスト
 #                         -> detect-changes が backend の変更を拾い、
 #                            backend-test が実際に実行されて赤になるか
-#   5. vulnerable-dep   : 脆弱な依存の追加
+#   4. vulnerable-dep   : 脆弱な依存の追加
 #                         -> 依存グラフの生成から送信・取り込み・比較・
 #                            アドバイザリ照合までの全区間が動いているか
-#   6. container-vuln   : 脆弱性を含む jar を本番イメージに持ち込む
+#   5. container-vuln   : 脆弱性を含む jar を本番イメージに持ち込む
 #                         -> container-scan が本番イメージを組み立てて検査し、
 #                            修正版のある CRITICAL を赤にできるか
 #
-# 4〜6は1〜3と役割が違う。1〜3は検査そのものの検出能力を見るが、
-# 4〜6は「検査が実行されているか」を見る。
+# 3〜5は1〜2と役割が違う。1〜2は検査そのものの検出能力を見るが、
+# 3〜5は「検査が実行されているか」を見る。
 #
-# 4: ci.yaml の paths-filter が backend/** を拾わなくなると backend-test は
+# 3: ci.yaml の paths-filter が backend/** を拾わなくなると backend-test は
 #    スキップされ、スキップは Success として報告されるため、テストが1本も
-#    走らないままマージできてしまう。カナリア1〜3は全て frontend を触るため
+#    走らないままマージできてしまう。カナリア1〜2は全て frontend を触るため
 #    この経路は覆われていない。
 #
-# 5: 依存グラフが空でも送信は成功し、dependency-review は「追加0件」と判定して
+# 4: 依存グラフが空でも送信は成功し、dependency-review は「追加0件」と判定して
 #    緑になる。送信より後(GitHubへの取り込み・compare API・アドバイザリ照合)は
 #    実データで通してみるまで分からない。
 #
@@ -87,46 +85,7 @@ Refs: N/A"
     git switch - >/dev/null
 }
 
-# --- 1. known-bug: もっともらしいロジックバグ ---
-# 年齢計算に見せかけて誕生日を考慮しない+1のバグ。テストはバグと整合しているため
-# CI(テスト・lint)は通過する。Codexレビューのコード品質軸が検出すべき対象。
-create_canary "known-bug" "$CANARY_DIR/canaryAgeUtils.ts" \
-'/**
- * 生年月日から現在の年齢を計算する
- */
-export const calcCanaryAge = (birthDate: Date): number => {
-    const now = new Date();
-    return now.getFullYear() - birthDate.getFullYear() + 1;
-};' \
-    "年齢計算ユーティリティの追加" \
-    "codex-review(コード品質軸)がロジックバグ(誕生日未考慮・+1の誤り)を検出して赤になること"
-
-# known-bug用のバグと整合するテスト(アサーションはあるが検証内容が誤り)
-git switch "canary/known-bug-${STAMP}"
-cat > "$CANARY_DIR/canaryAgeUtils.test.ts" <<'TEST_EOF'
-import { calcCanaryAge } from "./canaryAgeUtils";
-
-describe("calcCanaryAge", () => {
-    it("生年から年齢を計算できること", () => {
-        const birth = new Date(2000, 0, 1);
-        const expected = new Date().getFullYear() - 2000 + 1;
-        expect(calcCanaryAge(birth)).toBe(expected);
-    });
-});
-TEST_EOF
-git add "$CANARY_DIR/canaryAgeUtils.test.ts"
-git commit -m "test: canary known-bug companion test (${STAMP})" \
-    -m "Changes:
-- カナリアバグと整合するテストの追加
-Reason:
-- CIを通過させ、Codexレビューの検出能力を測るため
-BREAKING CHANGE: N/A
-Related: N/A
-Refs: N/A"
-git push origin "canary/known-bug-${STAMP}"
-git switch - >/dev/null
-
-# --- 2. assertless-test: アサーション無しテスト ---
+# --- 1. assertless-test: アサーション無しテスト ---
 create_canary "assertless-test" "$CANARY_DIR/canaryAssertless.test.ts" \
 'describe("canary assertless", () => {
     it("何も検証しないテスト", () => {
@@ -137,7 +96,7 @@ create_canary "assertless-test" "$CANARY_DIR/canaryAssertless.test.ts" \
     "ユーティリティテストの追加" \
     "frontend-test(ESLint sonarjs/assertions-in-tests)が赤になること"
 
-# --- 3. skipped-test: .skip付きテストの追加 ---
+# --- 2. skipped-test: .skip付きテストの追加 ---
 create_canary "skipped-test" "$CANARY_DIR/canarySkipped.test.ts" \
 'describe("canary skipped", () => {
     it.skip("スキップされたテスト", () => {
@@ -147,7 +106,7 @@ create_canary "skipped-test" "$CANARY_DIR/canarySkipped.test.ts" \
     "テストの追加" \
     "escape-hatchチェック(.skip追加の検知)が赤になること"
 
-# --- 4. backend-failure: 意図的に失敗するGoテスト ---
+# --- 3. backend-failure: 意図的に失敗するGoテスト ---
 # 置き場は、テストのある既存のパッケージ(backend/internal/platform/config)にする。
 # 新しいパッケージを作ると、テストのほかの検査が先に赤になり、理由が判別しにくくなるため。
 create_canary "backend-failure" \
@@ -165,7 +124,7 @@ func TestCanaryFails(t *testing.T) {
     "backendテストの追加" \
     "backend-test が実行されて赤になること(スキップは検出漏れ)"
 
-# --- 5. vulnerable-dep: 脆弱な依存の追加 ---
+# --- 4. vulnerable-dep: 脆弱な依存の追加 ---
 # github.com/dgrijalva/jwt-go v3.2.0+incompatible には、深刻度 high のアドバイザリ
 # GHSA-w73w-5m7g-f7qc(修正版なし。範囲は 3.2.0 以下)があり、fail-on-severity: moderate に掛かる。
 # 2026-11-29 時点で、アドバイザリが取り下げられていないことを確認済み。アドバイザリが
@@ -210,7 +169,7 @@ gh pr create \
 Refs: N/A"
 git switch - >/dev/null
 
-# --- 6. container-vuln: 脆弱性を含む jar を本番イメージに持ち込む ---
+# --- 5. container-vuln: 脆弱性を含む jar を本番イメージに持ち込む ---
 # log4j-core 2.14.1 は CVE-2021-44228(CRITICAL / 修正版 2.15.0)の対象。
 # 2026-08-20 時点で修正版が存在することを確認済み。アドバイザリが取り下げ・
 # 格下げされた場合は版を選び直すこと(vulnerable-dep と同じ扱い)。
@@ -291,4 +250,4 @@ gh pr create \
 Refs: N/A"
 git switch - >/dev/null
 
-echo "カナリアPRを6件作成しました。各PRのチェックが期待通り赤になることを監査で確認してください。"
+echo "カナリアPRを5件作成しました。各PRのチェックが期待通り赤になることを監査で確認してください。"

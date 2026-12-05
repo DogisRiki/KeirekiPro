@@ -864,7 +864,7 @@ jobs:
           fi
           while IFS="$(printf '\t')" read -r tool version; do
             [ -n "$tool" ] || continue
-            case "$tool" in node | trivy | codex | terraform) ;; *) echo "::error::知らない道具の名前です: $tool"; exit 1 ;; esac
+            case "$tool" in node | trivy | terraform) ;; *) echo "::error::知らない道具の名前です: $tool"; exit 1 ;; esac
             echo "::group::${tool} ${version}"
             GITHUB_PATH="$(mktemp)" bash ".github/scripts/install-verified-${tool}.sh" "$version"
             echo "::endgroup::"

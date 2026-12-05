@@ -223,7 +223,7 @@ jobs:
             "${{ github.event.pull_request.base.sha }}" \
             "${{ github.event.pull_request.head.sha }}"
 
-      # CI の道具(Node.js・Trivy・Codex CLI・Terraform)の版の公開からの時間の検査。
+      # CI の道具(Node.js・Trivy・Terraform)の版の公開からの時間の検査。
       # 外部のパッケージの検査が失敗しても、この検査の結果を出す
       - name: Check CI tool release age
         id: ci_tool_age

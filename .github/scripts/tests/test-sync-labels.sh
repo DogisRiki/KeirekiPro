@@ -790,7 +790,7 @@ all_gh_calls_time_limited() {
 expect "gh の呼び出しをすべて60秒で打ち切る" all_gh_calls_time_limited
 
 # --- リポジトリの labels.json で、今の GitHub のラベルを合わせる(design の「移行」)-----------------
-# 今の GitHub: 最初からある9個(bug など)と、そのほかのラベル(7個は色が大文字)
+# 今の GitHub: 最初からある9個(bug など)と、そのほかのラベル(6個は色が大文字)
 cat >"$WORK/defaults.json" <<'JSON'
 [
   {"name": "bug", "description": "Something isn't working", "color": "d73a4a"},
@@ -808,7 +808,7 @@ JSON
 jq -s '.[0] + [.[1].labels[] | select(.group == "other")
                | {name, description,
                   color: (if IN(.name; "blocked", "audit", "container-vuln", "canary",
-                                       "pre-merge-check", "migration", "codex-overruled")
+                                       "pre-merge-check", "migration")
                           then (.color | ascii_upcase) else .color end)}]' \
     "$WORK/defaults.json" "$REPO_LABELS" >"$STATE"
 run_sync --file "$REPO_LABELS"

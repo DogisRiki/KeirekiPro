@@ -8,7 +8,6 @@
 #              repos/nodejs/node/releases/tags/v<版> の published_at
 #   trivy:     版の一覧と公開日時は GitHub の repos/aquasecurity/trivy/releases の
 #              tag_name と published_at
-#   codex:     版の一覧と公開日時は npm の registry の @openai/codex の time
 #   terraform: 版の一覧と公開日時は api.releases.hashicorp.com の version と
 #              timestamp_created
 #   公開日時の取り先は .claude/scripts/ci-tool-signature/verify-ci-tool.sh と同じにする。
@@ -32,7 +31,6 @@
 # GitHub の API は gh api で呼び、ほかは curl -fsS --max-time 120 --retry 2 で呼ぶ。
 # テストは、次の環境変数で URL の先頭を差し替え、PATH の先頭に偽の gh と curl を置く。
 #   CTR_NODE_DIST_URL(既定 https://nodejs.org/dist)
-#   CTR_NPM_REGISTRY(既定 https://registry.npmjs.org)
 #   CTR_HASHICORP_API(既定 https://api.releases.hashicorp.com)
 #   CTR_DOCKER_HUB(既定 https://hub.docker.com)
 # 今の時刻は date +%s で取る。テストは、環境変数 NOW_EPOCH で今の時刻を与える。
@@ -157,7 +155,7 @@ _ctr_shape() {
 
 _ctr_check_tool() {
     case "${1:-}" in
-    node | trivy | codex | terraform) return 0 ;;
+    node | trivy | terraform) return 0 ;;
     esac
     echo "lib-ci-tool-releases: 道具の名前が違います: ${1:-}" >&2
     return 2
@@ -181,11 +179,6 @@ _ctr_published() {
             _ctr_get "$d" "$tool" "$ver" "$field" gh "repos/aquasecurity/trivy/releases/tags/v${ver}" || return 1
         fi
         val=$(jq -r '.published_at // empty' "$d/body" 2>/dev/null)
-        ;;
-    codex)
-        field="time.${ver}"
-        _ctr_get "$d" "$tool" "$ver" "$field" curl "${CTR_NPM_REGISTRY:-https://registry.npmjs.org}/@openai%2fcodex" || return 1
-        val=$(jq -r --arg v "$ver" '.time[$v]? // empty' "$d/body" 2>/dev/null)
         ;;
     terraform)
         field="timestamp_created"
@@ -257,14 +250,6 @@ _ctr_list() {
             page=$((page + 1))
         done
         ;;
-    codex)
-        _ctr_get "$d" codex "$cur" "time" curl "${CTR_NPM_REGISTRY:-https://registry.npmjs.org}/@openai%2fcodex" || return 1
-        _ctr_shape "$d" codex "$cur" "time" '.time | type == "object"' || return 1
-        while IFS="$(printf '\t')" read -r v t; do
-            t=$(_ctr_ts "$d" codex "$v" "time.${v}" "$t") || return 1
-            lines+="${v}"$'\t'"${t}"$'\n'
-        done < <(jq -r '.time | to_entries[] | [.key, (.value | tostring)] | @tsv' "$d/body" | _ctr_pick "$cur")
-        ;;
     terraform)
         cur_ts=$(_ctr_published "$d" terraform "$cur") || return 1
         last=""
@@ -326,7 +311,6 @@ ctr_notes_url() {
     case "$1" in
     node) printf 'https://github.com/nodejs/node/releases/tag/v%s\n' "$v" ;;
     trivy) printf 'https://github.com/aquasecurity/trivy/releases/tag/v%s\n' "$v" ;;
-    codex) printf 'https://github.com/openai/codex/releases/tag/rust-v%s\n' "$v" ;;
     terraform) printf 'https://github.com/hashicorp/terraform/releases/tag/v%s\n' "$v" ;;
     esac
 }

@@ -115,12 +115,6 @@
       "color": "d93f0b"
     },
     {
-      "name": "codex-overruled",
-      "group": "other",
-      "description": "Codex指摘をClaudeが誤検知と判定したPR(週次監査の優先サンプリング対象)",
-      "color": "fbca04"
-    },
-    {
       "name": "dependencies",
       "group": "other",
       "description": "Pull requests that update a dependency file",

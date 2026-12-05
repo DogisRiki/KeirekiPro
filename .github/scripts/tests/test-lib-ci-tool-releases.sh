@@ -89,7 +89,6 @@ chmod +x "$WORK/bin/gh" "$WORK/bin/curl"
 
 export PATH="$WORK/bin:$PATH"
 export CTR_NODE_DIST_URL="https://node.test/dist"
-export CTR_NPM_REGISTRY="https://npm.test"
 export CTR_HASHICORP_API="https://hc.test"
 export FAKE_MAP FAKE_LOG
 
@@ -175,7 +174,6 @@ tf_rel() {
 TRIVY1="repos/aquasecurity/trivy/releases?per_page=100&page=1"
 TRIVY2="repos/aquasecurity/trivy/releases?per_page=100&page=2"
 TRIVY3="repos/aquasecurity/trivy/releases?per_page=100&page=3"
-CODEX="https://npm.test/@openai%2fcodex"
 TFLIST="https://hc.test/v1/releases/terraform?limit=20"
 
 # --- ctr_list ----------------------------------------------------------------
@@ -200,22 +198,6 @@ if want list_no_prerelease; then
     call ctr_list terraform 1.17.0
     expect_out "試作の版を出さない(Terraform の is_prerelease と -rc の版)" "1.17.1|2026-10-28T18:03:57Z"
 
-    reset_fx
-    fx curl "$CODEX" 200 '{"time":{"created":"2025-04-01T00:00:00.000Z","modified":"2026-10-30T00:00:00.000Z",
-        "0.147.0":"2026-08-07T01:47:21.081Z","0.148.0-alpha.1":"2026-08-10T00:00:00.000Z",
-        "0.148.0-alpha.1.1":"2026-08-11T00:00:00.000Z","0.148.0":"2026-08-14T09:00:00.000Z"}}'
-    call ctr_list codex 0.147.0
-    expect_out "試作の版を出さない(Codex CLI の -alpha の版)" "0.148.0|2026-08-14T09:00:00Z"
-fi
-
-if want list_codex_cpu; then
-    reset_fx
-    fx curl "$CODEX" 200 '{"time":{"created":"2025-04-01T00:00:00.000Z","modified":"2026-10-30T00:00:00.000Z",
-        "0.147.0":"2026-08-07T01:47:21.081Z","0.147.0-linux-x64":"2026-08-07T01:46:00.000Z",
-        "0.148.0-linux-x64":"2026-08-14T08:59:00.000Z","0.148.0-darwin-arm64":"2026-08-14T08:58:00.000Z",
-        "0.148.0-win32-x64":"2026-08-14T08:57:00.000Z","0.148.0":"2026-08-14T09:00:00.000Z"}}'
-    call ctr_list codex 0.147.0
-    expect_out "Codex CLI の CPU ごとのパッケージの版を出さない" "0.148.0|2026-08-14T09:00:00Z"
 fi
 
 if want list_not_older; then
@@ -290,13 +272,6 @@ fi
 
 if want list_ts_format; then
     reset_fx
-    fx curl "$CODEX" 200 '{"time":{"0.147.0":"2026-08-07T01:47:21.081Z","0.148.0":"2026-08-14T09:00:00.5Z"}}'
-    call ctr_list codex 0.147.0
-    expect_out "公開日時を YYYY-MM-DDTHH:MM:SSZ の形にそろえる(Codex CLI)" "0.148.0|2026-08-14T09:00:00Z"
-    call ctr_published codex 0.147.0
-    expect_out "ctr_published が公開日時を YYYY-MM-DDTHH:MM:SSZ の形で出す(Codex CLI)" "2026-08-07T01:47:21Z"
-
-    reset_fx
     fx curl "https://hc.test/v1/releases/terraform/1.17.1" 200 "$(tf_rel 1.17.1 2026-10-28T18:03:57.170Z false)"
     call ctr_published terraform 1.17.1
     expect_out "公開日時を YYYY-MM-DDTHH:MM:SSZ の形にそろえる(Terraform)" "2026-10-28T18:03:57Z"
@@ -319,11 +294,6 @@ if want list_other_major; then
     node_rel 26.1.0 2026-10-30T10:00:00Z
     call ctr_list node 24.22.1
     expect_out "メジャー版の違う版を出さない(Node.js)" "24.23.0|2026-10-28T10:00:00Z"
-
-    reset_fx
-    fx curl "$CODEX" 200 '{"time":{"0.147.0":"2026-08-07T01:47:21.081Z","1.0.0":"2026-09-01T00:00:00.000Z"}}'
-    call ctr_list codex 0.147.0
-    expect_out "メジャー版の違う版を出さない(Codex CLI)"
 fi
 
 # --- ctr_notes_url -----------------------------------------------------------
@@ -333,9 +303,7 @@ if want notes_url; then
     expect_out "道具ごとの変更点の文書の URL を出す(Node.js)" "https://github.com/nodejs/node/releases/tag/v24.22.2"
     call ctr_notes_url trivy 0.76.1
     expect_out "道具ごとの変更点の文書の URL を出す(Trivy)" "https://github.com/aquasecurity/trivy/releases/tag/v0.76.1"
-    call ctr_notes_url codex v0.148.0
-    expect_out "道具ごとの変更点の文書の URL を出す(Codex CLI)" "https://github.com/openai/codex/releases/tag/rust-v0.148.0"
-    call ctr_notes_url terraform 1.17.1
+    call ctr_notes_url terraform v1.17.1
     expect_out "道具ごとの変更点の文書の URL を出す(Terraform)" "https://github.com/hashicorp/terraform/releases/tag/v1.17.1"
 fi
 
@@ -361,10 +329,10 @@ if want fetch_fail; then
         "trivy 0.76.0: GitHub の ${TRIVY1} から tag_name を取れませんでした(HTTP 502)"
 
     reset_fx
-    fx curl "$CODEX" 200 '<html>not json</html>'
-    call ctr_list codex 0.147.0
+    fx curl "https://hc.test/v1/releases/terraform/1.16.0" 200 '<html>not json</html>'
+    call ctr_list terraform 1.16.0
     expect_err "応答が JSON として読めなければ、理由を出して 1 で終わる" 1 \
-        "codex 0.147.0: ${CODEX} から time を取れませんでした(応答が JSON として読めません)"
+        "terraform 1.16.0: https://hc.test/v1/releases/terraform/1.16.0 から timestamp_created を取れませんでした(応答が JSON として読めません)"
 fi
 
 if want field_missing; then
@@ -373,18 +341,6 @@ if want field_missing; then
     call ctr_published node 24.22.2
     expect_err "応答に欄が無ければ、欄が無いことを理由に出して 1 で終わる(Node.js の published_at)" 1 \
         "node 24.22.2: GitHub の repos/nodejs/node/releases/tags/v24.22.2 から published_at を取れませんでした(応答に欄がありません)"
-
-    reset_fx
-    fx curl "$CODEX" 200 '{"time":{"0.147.0":"2026-08-07T01:47:21.081Z"}}'
-    call ctr_published codex 0.148.0
-    expect_err "応答に欄が無ければ、欄が無いことを理由に出して 1 で終わる(Codex CLI の time)" 1 \
-        "codex 0.148.0: ${CODEX} から time.0.148.0 を取れませんでした(応答に欄がありません)"
-
-    reset_fx
-    fx curl "$CODEX" 200 '{"name":"@openai/codex"}'
-    call ctr_list codex 0.147.0
-    expect_err "応答に欄が無ければ、欄が無いことを理由に出して 1 で終わる(Codex CLI の一覧の time)" 1 \
-        "codex 0.147.0: ${CODEX} から time を取れませんでした(応答に欄がありません)"
 
     reset_fx
     fx gh "$TRIVY1" 200 '[{"tag_name":"v0.76.1","prerelease":false,"draft":false},{"tag_name":"v0.76.0","published_at":"2026-10-14T11:45:44Z","prerelease":false,"draft":false}]'
