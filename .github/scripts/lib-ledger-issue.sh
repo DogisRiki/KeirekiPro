@@ -28,7 +28,7 @@
 #   ledger_find_or_create <title> <initial_body_file> <label>
 #     タイトルが完全一致するIssue(PRを除く、状態を問わない、最小の番号)を探し、
 #     番号を標準出力に出す。無ければ本文のファイルとラベルで作る。ラベルが
-#     空なら付けない。ラベルを付けるときは、無ければ作る(既にあれば失敗を無視)。
+#     空なら付けない。ラベルは作らない(.github/labels.json にあるラベルを使う)。
 #     0 = 番号を出した / 1 = 探せなかった・作れなかった・引数や環境変数の不足
 #   ledger_comment <issue_number> <body_file>
 #     本文の先頭行の頭に「@<所有者> 」を付けてコメントし、所有者を担当者に
@@ -109,11 +109,8 @@ ledger_find_or_create() {
         return 0
     fi
 
-    # ラベルの作成は台帳の作成に付随する操作として、作るときだけ行う。
-    # 既にあれば gh label create は失敗するので、失敗は無視する。
-    # 本当に作れていなければ、後の gh issue create --label が失敗して 1 になる。
+    # ラベルが GitHub に無ければ、gh issue create --label が失敗して 1 になる。
     if [ -n "$label" ]; then
-        gh label create "$label" --repo "$repo" >/dev/null 2>&1 || true
         label_args=(--label "$label")
     fi
     # 本文は --body-file で渡す(引数1つあたりの長さの上限を避ける)

@@ -29,8 +29,7 @@ Codexクロスレビューの指摘対応ループ。指摘の分類・修正・
    - **誤検知**: 指摘が事実誤認・文脈の見落としである。**却下の根拠を具体的に説明できる場合のみ**
 
 3. **誤検知処理**: 1件でも誤検知と判定した場合:
-   - `gh pr edit <PR番号> --add-label codex-overruled`(ラベルが無ければ
-     `gh label create codex-overruled --description "Codex指摘をClaudeが誤検知と判定したPR(週次監査の優先サンプリング対象)" --color FBCA04` で作成)
+   - `gh pr edit <PR番号> --add-label codex-overruled`
    - 却下の根拠をPRコメントに記録する(どの指摘を・なぜ誤検知と判断したか)
 
 4. **修正**: 本修正・妥当nitを**すべて実装してから**、`/verify-all` を通して**1回だけpushする**。

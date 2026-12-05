@@ -375,15 +375,17 @@ else
 fi
 
 # ---------------------------------------------------------------------
-# 7. 検索とラベル作成の呼び出し
+# 7. 検索の呼び出しと、ラベルを作らないこと
 # ---------------------------------------------------------------------
 setup ""
-run weekly none "$REPORT"
-if grep -qxF "label create audit" "$CALLS"; then
-    pass "ラベル audit の作成が呼ばれる"
+run weekly deviation "$REPORT"
+if grep -q '^label ' "$CALLS"; then
+    fail "ラベルを作らない(ラベルは sync-labels.yaml が作る)"
 else
-    fail "ラベル audit の作成が呼ばれる"
+    pass "ラベルを作らない(ラベルは sync-labels.yaml が作る)"
 fi
+setup ""
+run weekly none "$REPORT"
 if grep -qxF "api repos/owner/repo/issues?labels=audit&state=open&per_page=100 --paginate --slurp" "$CALLS"; then
     pass "検索はラベル付きの open をページ送りで全件取る"
 else
@@ -748,13 +750,6 @@ setup "$DEV"
 GH_FAIL_ON="issue comment" run weekly none "$REPORT"
 check_exit 1 "解消の追記が失敗したら exit 1"
 check_calls "issue comment 10" "解消の追記が失敗したら閉じない"
-
-# 既存ラベルに対して gh label create は非ゼロで終わる。
-# ここで赤にすると、2回目以降の実行が必ず失敗する。
-setup ""
-GH_FAIL_ON=label run weekly deviation "$REPORT"
-check_exit 0 "ラベルの作成が失敗しても exit 0"
-check_calls "$CREATE_W_DEV" "ラベルの作成が失敗しても起票を続ける"
 
 # ---------------------------------------------------------------------
 # 10. 引数・環境変数の不正(gh を一度も呼ばない)

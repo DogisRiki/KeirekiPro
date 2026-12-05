@@ -66,8 +66,7 @@ my %COMMANDS = (
     origins => \&cmd_origins,
 );
 
-# old-inspection-cleanup.pl が require で読み込んだときは、サブコマンドを動かさない
-exit main(@ARGV) unless caller;
+exit main(@ARGV);
 
 sub main {
     my ($cmd, @args) = @_;

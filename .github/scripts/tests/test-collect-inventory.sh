@@ -1046,7 +1046,7 @@ line_before() {
 # 台帳の操作と読み取り以外の gh の呼び出しの回数(要件6-3)
 other_gh_calls() {
     grep '^gh ' "$WORK/calls.log" |
-        grep -cvE '^gh (api (repos/[^ ]+/releases/latest|repos/owner/repo/labels/retrospective|--paginate repos/owner/repo/issues\?[^ ]+|-X POST repos/owner/repo/issues/[0-9]+/assignees -f assignees\[\]=owner)|issue create --repo owner/repo |issue comment [0-9]+ --repo owner/repo |label create audit --repo owner/repo)'
+        grep -cvE '^gh (api (repos/[^ ]+/releases/latest|repos/owner/repo/labels/retrospective|--paginate repos/owner/repo/issues\?[^ ]+|-X POST repos/owner/repo/issues/[0-9]+/assignees -f assignees\[\]=owner)|issue create --repo owner/repo |issue comment [0-9]+ --repo owner/repo )'
 }
 
 # --- 台帳があり、振り返りのラベルがあり、PR が混ざる ---
@@ -1133,7 +1133,7 @@ run_main "$WORK/main-targets.json"
 check_rc 0 "$MAIN_EXIT" "台帳を作ってコメントできたら終了コード 0"
 check_eq "1" "$(gh_calls "^gh issue create --repo owner/repo --title ${LEDGER_TITLE} --label audit --body-file ")" \
     "台帳が無いときは決まったタイトルとラベル audit で作る(要件2-4)"
-check_eq "1" "$(gh_calls '^gh label create audit ')" "台帳を作るときはラベル audit を用意する"
+check_eq "0" "$(gh_calls '^gh label create ')" "台帳を作るときもラベルは作らない(ラベルは sync-labels.yaml が作る)"
 check_has "audit-inventory.yaml がコメントで表を届ける" "$(cat "$WORK/posted/create.txt" 2>/dev/null)" \
     "台帳の本文に、コメントで表が届くことと人が編集しないことを書く"
 check_has "人が編集しない" "$(cat "$WORK/posted/create.txt" 2>/dev/null)" "台帳の本文に、人が編集しないことを書く"
@@ -1179,12 +1179,6 @@ resp "$R_LEDGER_LIST" 500 '{"message":"Server Error"}'
 run_main "$WORK/main-targets.json"
 check_rc 2 "$MAIN_EXIT" "台帳を探せなかったら終了コード 2(要件2-7)"
 check_eq "0" "$(gh_calls '^gh (issue create|issue comment|label create) ')" "台帳を探せなかったときは作らず、コメントもしない"
-reset_main
-ok_externals
-export STUB_FAIL_ON=label
-resp "$R_LEDGER_LIST" 200 '[]'
-run_main "$WORK/main-targets.json"
-check_rc 0 "$MAIN_EXIT" "ラベルの作成の失敗(既にある場合を含む)だけでは止めない"
 
 # --- 環境変数の不足 ---
 for v in GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_SERVER_URL GITHUB_RUN_ID; do

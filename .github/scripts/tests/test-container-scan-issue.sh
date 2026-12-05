@@ -130,7 +130,7 @@ check() {
 }
 
 # 使い方: check_calls <期待する呼び出し(改行区切り)> <説明>
-# gh api と gh label は毎回呼ばれるので比較から外す。
+# gh api は毎回呼ばれるので比較から外す。
 check_calls() {
     local want="$1" name="$2" got
     got=$(grep -E '^issue ' "$CALLS" || true)
@@ -230,21 +230,16 @@ setup "[]" "[]" ""
 GH_FAIL_ON=api check 1 "gh api が失敗したら赤"
 
 # ---------------------------------------------------------------------
-# 9. ラベルの作成
+# 9. ラベルを作らない(ラベルは sync-labels.yaml が作る)
 # ---------------------------------------------------------------------
-setup "[]" "[]" ""
+setup "[${ROW}]" "[${ROW}]" ""
 run_script
-if grep -qxF "label create container-vuln" "$CALLS"; then
-    echo "ok   ラベルの作成が呼ばれる"
-else
-    echo "FAIL ラベルの作成が呼ばれる"
+if grep -q '^label ' "$CALLS"; then
+    echo "FAIL ラベルを作らない"
     FAILED=1
+else
+    echo "ok   ラベルを作らない"
 fi
-
-# 既存ラベルに対して gh label create は非ゼロで終わる。
-# ここで赤にすると、2回目以降の実行が必ず失敗する。
-setup "[]" "[]" ""
-GH_FAIL_ON=label check 0 "ラベルが既にあっても赤にしない"
 
 # ---------------------------------------------------------------------
 # 10. 起票の本文に識別子と対象イメージが入る(要件 2.2)
