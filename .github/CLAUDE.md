@@ -67,11 +67,12 @@ CI のワークフローが呼ぶスクリプトを作るか直すときは、PR
 
 - Docker Desktop は、Windows と Mac のフォルダをコンテナにつなぐとき、ファイルの権限をコンテナに見せない。Linux のランナーの Docker は見せる。
   そのため、`mktemp -d` で作ったフォルダを `docker run -v` でコンテナに見せるスクリプトは、手元で通っても、ランナーでは失敗することがある。`mktemp -d` のフォルダは作った利用者しか開けず、別の利用者で動くコンテナ(cosign など)が読めないためである
-- このようなスクリプトは、docker の CLI の入ったコンテナの中で流す。Docker のソケットと、Docker の動く Linux の中のフォルダ(下の `/tmp/kp-check`)を同じパスで渡し、`TMPDIR` をそのフォルダにする。
-  スクリプトが作るフォルダは Linux の中にでき、スクリプトが動かすコンテナにも Linux の権限のまま見える。Claude の Bash はパスの書き換えを止めてあるので、`/tmp/kp-check` は Docker の動く Linux の中のパスとして渡る
+- このようなスクリプトは、docker の CLI の入ったコンテナの中で流す。Docker のソケットと、Docker の動く Linux の中のフォルダ(下の `/var/lib/kp-check`)を同じパスで渡し、`TMPDIR` をそのフォルダにする。
+  スクリプトが作るフォルダは Linux の中にでき、スクリプトが動かすコンテナにも Linux の権限のまま見える。Claude の Bash はパスの書き換えを止めてあるので、`/var/lib/kp-check` は Docker の動く Linux の中のパスとして渡る
+- フォルダを `/tmp` と `/var/tmp` の下に置かない。Docker Desktop の Linux では、この2つの下のファイルを実行できないので、ダウンロードした配布物を `TMPDIR` に置いて動かすスクリプトが、手元でだけ失敗するためである
 
 ```bash
-docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /tmp/kp-check:/tmp/kp-check -e TMPDIR=/tmp/kp-check -v "$(pwd -W):/w:ro" docker:cli sh -c 'apk add --no-cache bash >/dev/null 2>&1 && bash /w/<スクリプトのパス> <引数>'
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /var/lib/kp-check:/var/lib/kp-check -e TMPDIR=/var/lib/kp-check -v "$(pwd -W):/w:ro" docker:cli sh -c 'apk add --no-cache bash >/dev/null 2>&1 && bash /w/<スクリプトのパス> <引数>'
 ```
 
 - スクリプトが使う道具(`curl` `jq` `perl` など)は、`apk add` に足す
