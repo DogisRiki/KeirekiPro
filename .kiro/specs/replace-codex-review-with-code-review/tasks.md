@@ -120,8 +120,8 @@
   - _要件: 3.1, 3.3_
   - _対象の部品: 書き方の決まりの例_
 
-- [ ] 5. 機能全体を確かめる
-- [ ] 5.1 残るテストと静的解析が、変更の前と同じに通ることを確かめる
+- [x] 5. 機能全体を確かめる
+- [x] 5.1 残るテストと静的解析が、変更の前と同じに通ることを確かめる
 
   Claude は、`.github/scripts/tests/` と `.claude/scripts/` と `.claude/hooks/tests/` のシェルのテストをすべて、alpine:3 のコンテナで流し、CI の環境変数を入れた形でも流す。Claude は、`git ls-files -z '*.sh'` のすべての `.sh` を `koalaman/shellcheck:v0.11.0` に渡し、変えたワークフローを `guardrails.yaml` と同じ版の actionlint のイメージで検査する。Claude は、実物のリポジトリで `check-ci-tool-placement.sh` を流す。
   - 完了の確かめ方: すべてのシェルのテストが通る。shellcheck と actionlint の指摘が0件である。実物のリポジトリで流した `check-ci-tool-placement.sh` が指摘を出さずに0で終わる。`/verify-all` の手順が通る
@@ -166,6 +166,8 @@
 - Claude は、この spec で新しいテストの場合を足さない。Claude は、共通の完了条件の4つ目の、テストの対象のコードを一時的に壊してテストが失敗することを確かめる決まりを、Codex の部分を別の道具か別の検査に替えて同じ動きを確かめ続ける場合(タスク 1.3 の停止中の見本、タスク 2.2 の `fetch_fail`、タスク 2.5 の npm の型の見本)に当てはめる
 - 共通の完了条件の1つ目(確かめるテストの無い受入基準を残さない)には、2つの例外がある。1つ目の例外は、手順と文書の文を直すタスク 3 と 4.1 から 4.3 である。これらのタスクでは、Claude は、受入基準を、直した文を design.md と照合して確かめる。2つ目の例外は、出荷とマージのあとの作業のタスク 6.1 と 6.2 である。これらのタスクでは、Claude は、受入基準を、PR と Issue の実際の状態で確かめる
 - タスク 1.1 で `codex-review.yml` を消してから、タスク 2.1 と 2.5 で版の一覧と部品の版の一覧の対象から `codex-review.yml` を消すまでの間は、実物のリポジトリで流す `check-ci-tool-placement.sh` が、消したファイルを指す組を報告する。Claude は、この間に実物のリポジトリで流した `check-ci-tool-placement.sh` の結果を合否に使わず、実物のリポジトリでの `check-ci-tool-placement.sh` を、機能全体を確かめるタスク 5.1 で流す
+- Claude は `.github/` に書き込めない(`.claude/settings.json` が拒む)ので、`.github/` の下を直すときは、直したファイルを `.claude/.state/replace-codex-review-with-code-review/place/dot-github/` に置き、所有者に `robocopy` で `.github/` に写してもらってからコミットする。テストは、置き場を `.github/` に重ねた写しを作って alpine:3 のコンテナで流す補助のスクリプト `.claude/.state/replace-codex-review-with-code-review/run-tests.sh` で流す。写しの場所が1つなので、このスクリプトを2つ同時に流さない
+- alpine:3 のコンテナでは、`test-check-encoding.sh` と `test-pre-push-ci-checks.sh` と、gpg を使う `test-verify-ci-tool.sh` と `test-install-verified-node.sh` と `test-install-verified-terraform.sh` の5つが、道具が無いために main でも同じ件数で失敗する。前の2つは手元の Git Bash で、後の3つは gnupg を入れた alpine:3 のコンテナで流すと通る
 
 ## 完了条件(全タスク共通)
 

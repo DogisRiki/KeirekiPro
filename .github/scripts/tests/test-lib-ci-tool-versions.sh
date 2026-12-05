@@ -525,10 +525,8 @@ if want dev_from_repo; then
             fail "本物のデータのファイルで ${t} の開発環境の版を読む" "終了コード ${RC} / 出力: $(tr '\t' '|' <"$WORK/out.txt") / 標準エラー: $(head -c 300 "$WORK/err.txt")"
         fi
     done
-    for t in trivy; do
-        call civ_dev_from "$REPO" "$t"
-        expect_out "本物のデータのファイルで ${t} には開発環境の版が無い"
-    done
+    call civ_dev_from "$REPO" trivy
+    expect_out "本物のデータのファイルで trivy には開発環境の版が無い"
 fi
 
 if [ "$RAN" -eq 0 ]; then
