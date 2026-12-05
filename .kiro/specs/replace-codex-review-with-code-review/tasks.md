@@ -97,7 +97,7 @@
   - _対象の部品: ship-it の SKILL.md_
 
 - [ ] 4. 文書と手順の記述から、Codex の審査を指す記述を消す
-- [ ] 4.1 CLAUDE.md と README と doc/ の記述を直す
+- [x] 4.1 CLAUDE.md と README と doc/ の記述を直す
 
   Claude は、design.md の「文書と手順の記述」の節のとおり、`CLAUDE.md` の3か所と、`README.md` の13か所と、`doc/` の3つの文書の記述を、消すか、残る仕組みの文に書き直す。Claude は、README のワークフローの一覧の表と流れの図から Codex の審査を消し、図の系統の数を3にする。Claude は、spec-review の審査役を「別のAI」と書いた README の記述を変えない。この記述は、直す前の README の367-369行の、`/kiro-spec-requirements` と `/kiro-spec-design` と `/kiro-spec-tasks` の3つの行の「別のAIがレビューする」と、446行の `/spec-review` の行である。
   - 完了の確かめ方: `CLAUDE.md` と `README.md` と `doc/` に `git grep -n -i -E 'codex|review-loop|OPENAI_API_KEY'` を流すと、何も出ない。README を Markdown として表示すると、流れの図が描け、図に `codex-review` と4つ目の系統が無い。`CLAUDE.md` の6行目が、出荷の前に `/ship-it` が動かす `/code-review` による差分の審査を書いた文になっている
