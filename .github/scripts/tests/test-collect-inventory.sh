@@ -30,10 +30,8 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/collect-inventory.sh"
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 REAL_TARGETS="${REPO_ROOT}/.github/audit/inventory-targets.json"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 if [ ! -f "$SCRIPT" ]; then
     echo "FAIL: ${SCRIPT} がありません"
@@ -41,12 +39,6 @@ if [ ! -f "$SCRIPT" ]; then
 fi
 # shellcheck source=.github/scripts/collect-inventory.sh
 source "$SCRIPT"
-
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1"
-    FAILED=1
-}
 
 # 使い方: check_eq <期待> <実際> <説明>
 check_eq() {
@@ -1238,8 +1230,4 @@ else
 fi
 
 echo ""
-if [ "$FAILED" -ne 0 ]; then
-    echo "テストに失敗しました"
-    exit 1
-fi
-echo "すべてのテストに成功しました"
+finish_tests

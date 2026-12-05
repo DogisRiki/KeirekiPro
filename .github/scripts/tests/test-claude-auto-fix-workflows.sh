@@ -71,21 +71,15 @@ DISPATCH="${CAF_DISPATCH_WORKFLOW_FILE:-$ROOT/.github/workflows/claude-auto-fix.
 CODEQL="${CAF_CODEQL_WORKFLOW_FILE:-$ROOT/.github/workflows/codeql.yaml}"
 WF_DIR="${CAF_WORKFLOWS_DIR:-$ROOT/.github/workflows}"
 REQ="${CAF_REQUIRED_CHECKS_FILE:-$ROOT/.github/audit/required-checks.json}"
-CASE="${KP_TEST_CASE:-}"
-FAILED=0
-RAN=0
 
 command -v yq >/dev/null 2>&1 || { echo "yq がありません" >&2; exit 1; }
 command -v jq >/dev/null 2>&1 || { echo "jq がありません" >&2; exit 1; }
 
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
-ok() { echo "  ok: $1"; }
-ng() { echo "  NG: $1" >&2; FAILED=1; }
 check() { if [ "$2" = true ]; then ok "$1"; else ng "$1"; fi; }
-want() { if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then RAN=$((RAN + 1)); echo "[$1]"; return 0; fi; return 1; }
+CASE_HOOK=show_case
 
 # YAML を JSON に直す。読めないファイルは空のオブジェクトにし、場合ごとに失敗させる
 TJ="$WORK/target.json"
@@ -1539,12 +1533,4 @@ if want const_rerun_needs; then
             and all($c[]; length == (unique | length))')"
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "知らない場合の名前です: $CASE" >&2
-    exit 1
-fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "失敗した確かめがあります" >&2
-    exit 1
-fi
-echo "すべての確かめが通りました($RAN の場合)"
+finish_tests

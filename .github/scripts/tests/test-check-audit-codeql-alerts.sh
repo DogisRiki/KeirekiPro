@@ -18,10 +18,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-audit-codeql-alerts.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 mkdir -p "$WORK/bin"
 
@@ -106,11 +104,6 @@ run() {
     RC=$?
 }
 
-fail() {
-    echo "FAIL: $1"
-    FAILED=1
-}
-
 # どの場合でも、報告と標準出力と標準エラーに、警告の場所と中身を出さない
 check_no_leak() {
     if grep -qiE 'secret|4242|go/' "$WORK/summary" "$WORK/out" "$WORK/err"; then
@@ -165,17 +158,12 @@ check_calls() {
     fi
 }
 
-CASE="${KP_TEST_CASE:-}"
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        echo "--- $1 ---"
-        reset_all
-        return 0
-    fi
-    return 1
+# 流す場合ごとに、場合の名前を出し、偽の応答と記録を始めの状態に戻す
+start_case() {
+    echo "--- $1 ---"
+    reset_all
 }
+CASE_HOOK=start_case
 
 T1="開いた警告を重さごとに数え、直近7日の数とリンクを書いて終了コード1で終わる"
 if want open-counts; then
@@ -243,14 +231,4 @@ if want api-failure; then
     STUB_FAIL=""
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: KP_TEST_CASE=${CASE} に当たる場合がありません"
-    FAILED=1
-fi
-
-if [ "$FAILED" -eq 0 ]; then
-    echo "すべてのテストがPASSしました。"
-else
-    echo "失敗したテストがあります。"
-fi
-exit "$FAILED"
+finish_tests

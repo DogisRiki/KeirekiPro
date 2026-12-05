@@ -11,12 +11,10 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-dependency-additions.sh"
 # 一時領域の確保に失敗したまま進むと rm -rf が意図しない絶対パスを対象にするため、
 # ディレクトリが実在することを確認してから trap を設定する
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-FAILED=0
 
 # 開発環境の書き場所だけを持つ、CI の道具の版の書き場所の一覧のデータのファイル
 write_data() {
@@ -207,8 +205,4 @@ check 0 false "対象の外の日本語の名前のファイルは承認の対�
 check_summary "frontend/pnpm-workspace.yaml" "" "移す前の対象のファイル名が Summary に出る" m_workspace_move_out
 unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "::error::check-dependency-additions.sh のテストが失敗しました。"
-    exit 1
-fi
-echo "全ケース成功。"
+finish_tests

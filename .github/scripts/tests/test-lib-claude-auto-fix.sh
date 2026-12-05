@@ -14,11 +14,8 @@ set -uo pipefail
 
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 LIB="$DIR/lib-claude-auto-fix.sh"
-CASE="${KP_TEST_CASE:-}"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 CASES_RUN=0
 
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
@@ -30,11 +27,6 @@ selected() {
         return 0
     fi
     return 1
-}
-ok() { echo "OK: $1"; }
-ng() {
-    echo "NG: $1"
-    FAILED=1
 }
 # 使い方: expect_eq <説明> <期待する値> <実際の値>
 expect_eq() {
@@ -618,8 +610,4 @@ if [ "$CASES_RUN" -eq 0 ]; then
     echo "NG: 場合 ${CASE} はありません"
     exit 1
 fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "lib-claude-auto-fix.sh のテストに失敗しました"
-    exit 1
-fi
-echo "lib-claude-auto-fix.sh のテストはすべて通りました"
+finish_tests

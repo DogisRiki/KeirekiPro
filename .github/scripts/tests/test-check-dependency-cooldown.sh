@@ -20,12 +20,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-dependency-cooldown.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
-RAN=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 # 判定の基準時刻。2026-01-10T00:00:00Z
 NOW=1768003200
@@ -396,15 +392,12 @@ check_record_json() {
     fi
 }
 
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        echo "--- $1 ---"
-        reset_all
-        return 0
-    fi
-    return 1
+# 流す場合ごとに、場合の名前を出し、偽の応答と記録を始めの状態に戻す
+start_case() {
+    echo "--- $1 ---"
+    reset_all
 }
+CASE_HOOK=start_case
 
 # --- 比較APIの応答(canned) ------------------------------------------------------
 entry() {
@@ -1112,14 +1105,4 @@ if want predict_mode_value; then
     check_summary "所有者の承認待ち" "COOLDOWN_MODE が空なら今と同じに動く(所有者の承認待ちが出る)"
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: KP_TEST_CASE=${CASE} に当たる場合がありません"
-    FAILED=1
-fi
-
-if [ "$FAILED" -eq 0 ]; then
-    echo "すべてのテストがPASSしました。"
-else
-    echo "失敗したテストがあります。"
-fi
-exit "$FAILED"
+finish_tests

@@ -11,25 +11,10 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/backend-test-verdict.sh"
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 OUT=""
 RC=0
-
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1 ($2)"
-    FAILED=1
-}
-
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        return 0
-    fi
-    return 1
-}
 
 # 使い方: verdict <go の見分け> <go の結果>
 verdict() {
@@ -113,9 +98,4 @@ if want bad_flag; then
         "::error::見分け backend_go の値が true でも false でもありません(値: TRUE)。"
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: 場合 ${CASE} がありません"
-    exit 1
-fi
-
-exit "$FAILED"
+finish_tests

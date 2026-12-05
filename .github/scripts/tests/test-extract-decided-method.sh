@@ -14,21 +14,14 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/extract-decided-method.sh"
 # 一時領域の確保に失敗したまま進むと rm -rf が意図しない絶対パスを対象にするため、
 # ディレクトリが実在することを確認してから trap を設定する
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 DOC="$WORK/spec.md"
 WANT="$WORK/want.txt"
 OUT="$WORK/out.txt"
 ERR_OUT="$WORK/err.txt"
 CR=$(printf '\r')
-
-fail() {
-    printf 'FAIL %s (%s)\n' "$1" "$2"
-    FAILED=1
-}
 
 # 使い方: check <説明>
 # $DOC を引数に呼び、終了コードが0で、標準出力が $WANT と同じことを確かめる。
@@ -309,8 +302,4 @@ check_error "引数が無いときは64で終わり、標準エラーに理由�
 check_error "引数が2つのときは64で終わり、標準エラーに理由が出る" 64 "$DOC" "$DOC"
 check_error "文書が無いときは66で終わり、標準エラーに理由が出る" 66 "$WORK/no-such-spec.md"
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "::error::extract-decided-method.sh のテストが失敗しました。"
-    exit 1
-fi
-echo "全ケース成功。"
+finish_tests

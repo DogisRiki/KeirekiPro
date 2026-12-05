@@ -16,10 +16,8 @@ APPROVED=false
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-spec-backing.sh"
 # 一時領域の確保に失敗したまま進むと rm -rf が意図しない絶対パスを対象にするため、
 # ディレクトリが実在することを確認してから trap を設定する
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 SPEC_DIR=".kiro/specs/demo-feature"
 
@@ -191,8 +189,4 @@ APPROVED=""
 check 1 "承認の値が空なら通らない" "$BODY_NONE" m_valid
 APPROVED=false
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "::error::check-spec-backing.sh のテストが失敗しました。"
-    exit 1
-fi
-echo "全ケース成功。"
+finish_tests

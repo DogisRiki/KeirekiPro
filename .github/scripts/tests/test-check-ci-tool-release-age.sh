@@ -13,27 +13,9 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-ci-tool-release-age.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 N=0
-
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1 ($2)"
-    FAILED=1
-}
-
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        return 0
-    fi
-    return 1
-}
 
 # --- 偽の gh と curl --------------------------------------------------------
 # どちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
@@ -696,12 +678,4 @@ if want compare_fail; then
         out "::error::分かれ目のコミットを取れませんでした(比較の API が失敗しました: gh: Not Found (HTTP 404))。ジョブを Re-run してください"
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: 場合「${CASE}」はありません"
-    exit 1
-fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "失敗したテストがあります。"
-    exit 1
-fi
-echo "すべてのテストが通りました。"
+finish_tests

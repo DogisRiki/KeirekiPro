@@ -12,10 +12,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/audit-issue.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 mkdir -p "$WORK/bin" "$WORK/bodies"
 PATH="$WORK/bin:$PATH"
@@ -137,12 +135,6 @@ LAST_EXIT=0
 run() {
     bash "$SCRIPT" "$@" >"$OUT" 2>&1
     LAST_EXIT=$?
-}
-
-pass() { echo "ok   $1"; }
-fail() {
-    echo "FAIL $1"
-    FAILED=1
 }
 
 # 使い方: check_exit <期待exit> <説明>
@@ -879,8 +871,4 @@ check_exit 1 "ci-tool-update の deviation は exit 1"
 check_no_gh "ci-tool-update の deviation では gh を呼ばない"
 
 # ---------------------------------------------------------------------
-if [ "$FAILED" -ne 0 ]; then
-    echo "::error::audit-issue.sh のテストに失敗しました。"
-    exit 1
-fi
-echo "全ケース成功。"
+finish_tests

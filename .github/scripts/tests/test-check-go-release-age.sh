@@ -16,27 +16,9 @@ set -uo pipefail
 unset GITHUB_REPOSITORY GITHUB_STEP_SUMMARY NOW_EPOCH
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-go-release-age.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 N=0
-
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1 ($2)"
-    FAILED=1
-}
-
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        return 0
-    fi
-    return 1
-}
 
 # --- 偽の gh と curl --------------------------------------------------------
 # どちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
@@ -543,12 +525,4 @@ if want bad_args; then
     expect "今の時刻の形が違えば 2 で終わる" 2 has-out "::error::今の時刻の形が違います: abc"
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: KP_TEST_CASE=${CASE} に当たる場合がありません"
-    exit 1
-fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "check-go-release-age.sh のテストに失敗がありました"
-    exit 1
-fi
-echo "check-go-release-age.sh のテストはすべて通りました"
+finish_tests

@@ -18,17 +18,8 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPT="$HERE/claude-auto-fix-dispatch.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
-RAN=0
-
-ok() { echo "  ok: $1"; }
-ng() { echo "  NG: $1" >&2; FAILED=1; }
-expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1(期待: [$3] 実際: [$2])"; fi; }
-want() { if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then RAN=$((RAN + 1)); return 0; fi; return 1; }
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 FX="$WORK/fx"
 BIN="$WORK/bin"
@@ -1638,12 +1629,4 @@ if want fails; then
     expect_eq "結果のファイルを読めなければ retry は 1 で終わる" "$RC" 1
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "KP_TEST_CASE の名前に合う場合がありません: ${CASE}" >&2
-    exit 1
-fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "test-claude-auto-fix-dispatch: 失敗があります" >&2
-    exit 1
-fi
-echo "test-claude-auto-fix-dispatch: すべて成功しました"
+finish_tests

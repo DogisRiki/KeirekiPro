@@ -12,14 +12,8 @@ set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/frontend-vuln-fix.sh"
 CI_YAML="$(cd "$(dirname "$0")/../.." && pwd)/workflows/ci.yaml"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-
-ok() { echo "  ok: $1"; }
-ng() { echo "  NG: $1" >&2; FAILED=1; }
-expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1(期待: [$3] 実際: [$2])"; fi; }
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 # --- plan ---------------------------------------------------------------
 echo "plan: 警告の絞り込みとまとめ方"
@@ -334,8 +328,4 @@ echo "使い方"
 bash "$SCRIPT" unknown >/dev/null 2>&1
 expect_eq "知らないサブコマンドは 2 で終わる" "$?" 2
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "test-frontend-vuln-fix: 失敗があります" >&2
-    exit 1
-fi
-echo "test-frontend-vuln-fix: すべて成功"
+finish_tests

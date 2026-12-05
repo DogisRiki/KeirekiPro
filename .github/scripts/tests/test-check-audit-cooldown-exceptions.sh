@@ -17,11 +17,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-audit-cooldown-exceptions.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 BOT="github-actions[bot]"
 
 # 判定の基準時刻。2026-01-10T00:00:00Z
@@ -179,12 +176,6 @@ run() {
     RC=$?
 }
 
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1 ($2)"
-    FAILED=1
-}
-
 expect_rc() {
     if [ "$RC" -eq "$2" ]; then pass "$1"; else fail "$1" "expected exit $2, got $RC / 標準エラー: $(head -c 400 "$WORK/err.log")"; fi
 }
@@ -238,16 +229,12 @@ expect_calls() {
     if [ "$n" -eq "$3" ]; then pass "$1"; else fail "$1" "「$2」が ${n} 回(期待は $3 回)"; fi
 }
 
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        echo "--- $1 ---"
-        reset_all
-        return 0
-    fi
-    return 1
+# 流す場合ごとに、場合の名前を出し、偽の応答と記録を始めの状態に戻す
+start_case() {
+    echo "--- $1 ---"
+    reset_all
 }
+CASE_HOOK=start_case
 
 HEADER='| 部品か道具の名前 | 版 | 公開日時 | 理由 | 署名を確かめた結果 | PR | マージの日時 |'
 AXIOS_ROW="| \`axios\`(npm) | \`1.12.1\` | 2026-01-04T10:00:00Z | \`#210\` GHSA-aaaa-bbbb-cccc(high) https://github.com/owner/repo/security/dependabot/210<br>\`#211\` GHSA-dddd-eeee-ffff(critical) https://github.com/owner/repo/security/dependabot/211 |  | #11 | 2026-01-06T00:00:00Z |"
@@ -451,9 +438,4 @@ if want env; then
     expect_calls "GITHUB_REPOSITORY が無ければ GitHub に問わない" '.' 0
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: KP_TEST_CASE=${CASE} に当たる場合がありません"
-    FAILED=1
-fi
-
-exit "$FAILED"
+finish_tests

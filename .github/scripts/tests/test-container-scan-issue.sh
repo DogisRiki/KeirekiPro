@@ -11,10 +11,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/container-scan-issue.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 mkdir -p "$WORK/bin"
 PATH="$WORK/bin:$PATH"
@@ -412,8 +410,4 @@ setup "[]" "[${DOWNGRADED}]" "${ISSUE}"
 GH_FAIL_COMMENTS=1 check 1 "条件から外れた側でもコメントの取得に失敗したら赤"
 
 # ---------------------------------------------------------------------
-if [ "$FAILED" -ne 0 ]; then
-    echo "::error::container-scan-issue.sh のテストに失敗しました。"
-    exit 1
-fi
-echo "全ケース成功。"
+finish_tests

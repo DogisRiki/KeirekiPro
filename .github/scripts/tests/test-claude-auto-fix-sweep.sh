@@ -19,19 +19,12 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
-RAN=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
-ok() { echo "  ok: $1"; }
-ng() { echo "  NG: $1" >&2; FAILED=1; }
-expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1(期待: [$3] 実際: [$2])"; fi; }
 expect_has() { if grep -qF -- "$3" <<<"$2"; then ok "$1"; else ng "$1(含むはずの文: [$3] 実際: [$2])"; fi; }
 expect_not_has() { if grep -qF -- "$3" <<<"$2"; then ng "$1(含まないはずの文: [$3] 実際: [$2])"; else ok "$1"; fi; }
-want() { if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then RAN=$((RAN + 1)); echo "[$1]"; return 0; fi; return 1; }
+CASE_HOOK=show_case
 
 # 後始末のスクリプトと共通の部品を写し、結果を書くスクリプトを偽物に替える
 S="$WORK/scripts"
@@ -584,8 +577,4 @@ if [ -n "$CASE" ] && [ "$RAN" -eq 0 ]; then
     echo "知らない場合の名前です: $CASE" >&2
     exit 1
 fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "test-claude-auto-fix-sweep: 失敗した確かめがあります" >&2
-    exit 1
-fi
-echo "test-claude-auto-fix-sweep: すべて通りました(${RAN} の場合)"
+finish_tests

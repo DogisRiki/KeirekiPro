@@ -23,10 +23,8 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/sync-labels.sh"
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 REPO_LABELS="${REPO_ROOT}/.github/labels.json"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 command -v jq >/dev/null 2>&1 || {
     echo "jq がありません。jq のある環境で流してください。"
@@ -840,8 +838,4 @@ expect "リポジトリの labels.json で合わせたあとの GitHub の一覧
 run_sync --file "$REPO_LABELS"
 expect_writes "リポジトリの labels.json で2回目の実行は何も書き込まない" 0 ""
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "テストに失敗があります。"
-    exit 1
-fi
-echo "全てのテストが通りました。"
+finish_tests

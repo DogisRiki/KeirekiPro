@@ -13,17 +13,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/backend-vuln-fix.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
-RAN=0
-
-ok() { echo "  ok: $1"; }
-ng() { echo "  NG: $1" >&2; FAILED=1; }
-expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1(期待: [$3] 実際: [$2])"; fi; }
-want() { if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then RAN=$((RAN + 1)); return 0; fi; return 1; }
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 # --- 使い方 -------------------------------------------------------------
 if want usage; then
@@ -291,13 +282,4 @@ finding GO-2026-0010 golang.org/x/net v0.37.0 v0.38.0 golang.org/x/net/http2 Ser
 expect_eq "vulncheck: 0 で終わり、govulncheck の JSON を書く" "$?:$(bash "$SCRIPT" go_plan "$WORK/callable-vuln.json" | jq -r '.modules[0].module')" "0:golang.org/x/net"
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: 場合 ${CASE} がありません" >&2
-    exit 1
-fi
-
-if [ "$FAILED" -ne 0 ]; then
-    echo "test-backend-vuln-fix: 失敗があります" >&2
-    exit 1
-fi
-echo "test-backend-vuln-fix: すべて成功"
+finish_tests
