@@ -2,19 +2,6 @@ name: Backend Deploy
 
 on:
   workflow_call:
-    inputs:
-      ecr_repository_url:
-        description: 'ECR repository URL'
-        required: false
-        type: string
-      ecs_cluster_name:
-        description: 'ECS cluster name'
-        required: false
-        type: string
-      ecs_service_name:
-        description: 'ECS service name'
-        required: false
-        type: string
 
 permissions:
   id-token: write
@@ -56,19 +43,11 @@ jobs:
       - name: Set variables
         id: vars
         run: |
-          if [ -n "${{ inputs.ecr_repository_url }}" ]; then
-            {
-              echo "ecr_repository_url=${{ inputs.ecr_repository_url }}"
-              echo "ecs_cluster_name=${{ inputs.ecs_cluster_name }}"
-              echo "ecs_service_name=${{ inputs.ecs_service_name }}"
-            } >> "$GITHUB_OUTPUT"
-          else
-            {
-              echo "ecr_repository_url=${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}"
-              echo "ecs_cluster_name=${{ env.ECS_CLUSTER }}"
-              echo "ecs_service_name=${{ env.ECS_SERVICE }}"
-            } >> "$GITHUB_OUTPUT"
-          fi
+          {
+            echo "ecr_repository_url=${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}"
+            echo "ecs_cluster_name=${{ env.ECS_CLUSTER }}"
+            echo "ecs_service_name=${{ env.ECS_SERVICE }}"
+          } >> "$GITHUB_OUTPUT"
 
       # GitHub のキャッシュは読みも書きもしない(#749)。書き出しに1分半ほどかかるうえ、
       # キャッシュが当たると Dockerfile.prod の apt-get upgrade が飛ばされ、

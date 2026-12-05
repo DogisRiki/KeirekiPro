@@ -4,7 +4,7 @@
 #
 # 判定: 状態遷移表どおりの操作をすべて終えれば exit 0。
 #       引数・環境変数の不正、Issueの検索・起票・追記・クローズの
-#       いずれかの失敗は exit 1(赤)。ラベル作成の失敗は無視する。
+#       いずれかの失敗は exit 1(赤)。
 #       担当者を割り当てられなかったときは警告を出して exit 0。
 #       判定スクリプトの 0/1/2 とは契約が違う。このスクリプトは判定をせず、
 #       受け取った結果をIssueに写すだけなので、成功か失敗かの2値で足りる。
@@ -30,7 +30,9 @@
 #
 # 何を捉えないか:
 #   判定は行わない。結果は判定スクリプトと集約の手順が決める。
-#   書き込みはIssueの起票・追記・クローズ、担当者の割り当て、ラベル作成に限る。
+#   書き込みはIssueの起票・追記・クローズ、担当者の割り当てに限る。
+#   ラベル audit は作らない。ラベルは .github/labels.json が main に入ったときに
+#   sync-labels.yaml が作る。
 #
 # テスト: .github/scripts/tests/test-audit-issue.sh
 # 使い方: audit-issue.sh <kind> <result> [report-file]
@@ -52,8 +54,8 @@ die() {
 }
 
 # --- 入力の検査 -------------------------------------------------------
-# gh を1度も呼ばないうちに済ませる。不正な入力でラベルだけ作られたり、
-# 途中まで操作して止まったりしないようにする。
+# gh を1度も呼ばないうちに済ませる。不正な入力で途中まで操作して
+# 止まったりしないようにする。
 KIND="${1:-}"
 RESULT="${2:-}"
 REPORT_FILE="${3:-}"
@@ -210,11 +212,6 @@ write_body() {
 }
 
 # --- 既存のIssueの検索 -------------------------------------------------
-# ラベルが無いと起票時に失敗する。作成は冪等に行う。
-# 既にあれば gh label create は非ゼロで終わるので、失敗は無視する。
-# 本当に作成できていなければ、後続の gh issue create --label が失敗して赤になる。
-gh label create "$LABEL" --description "監査の通知" --color D93F0B >/dev/null 2>&1 || true
-
 # Issues API は PR も返すため pull_request キーを持つ要素を除く。
 # gh issue list は --paginate を持たず既定30件で打ち切られるので使わない。
 if ! raw_issues=$(gh api "repos/${REPO}/issues?labels=${LABEL}&state=open&per_page=100" --paginate --slurp 2>/dev/null); then
