@@ -259,6 +259,14 @@ _kp_mtime() {
     perl -e 'my @s = stat $ARGV[0]; print @s ? $s[9] : 0' -- "$1"
 }
 
+# ディレクトリを1つ作る。すでにあれば終了コード1(錠と枠を、同時に取り合うプロセスのうち1つだけに渡すため)。
+# mkdir のコマンドは使わない。Ubuntu 26.04 の mkdir(uutils coreutils 0.10.0)は、2つのプロセスが同時に
+# 同じディレクトリを作ると、両方に成功を返すことがあるため。perl の mkdir はシステムコールを1回呼ぶだけなので、
+# 同時に作っても成功するのは1つだけになる。
+_kp_mkdir_once() {
+    perl -e 'mkdir $ARGV[0] or exit 1' -- "$1"
+}
+
 # 枠の持ち主を書く
 _kp_write_owner() { # <枠のディレクトリ> <種類> <説明> <作業フォルダ> <鍵> <セッションのID>
     kp_json_write "$1/owner.json" folder="$4" folder_key="$5" kind="$2" command="$3" \
@@ -321,9 +329,12 @@ _kp_reclaim_one() { # <記録の置き場所> <k>
 
 # 取り戻しの錠(取り戻すセッションどうしが同じ枠を同時に調べて消し合わないため)
 _kp_lock() {
-    local lock="$1" i=0
-    while ! mkdir "$lock" 2>/dev/null; do
-        if [ $(($(date +%s) - $(_kp_mtime "$lock"))) -gt 60 ]; then
+    local lock="$1" i=0 mtime
+    while ! _kp_mkdir_once "$lock"; do
+        mtime=$(_kp_mtime "$lock")
+        # 錠を作れなかったあとに持ち主が返したときは、更新時刻が0になる。古い錠とみなして消すと、
+        # その間に別のプロセスが取り直した錠を消してしまうので、消さずに待って取り直す
+        if [ "$mtime" != 0 ] && [ $(($(date +%s) - mtime)) -gt 60 ]; then
             rm -rf "$lock"
             continue
         fi
@@ -352,7 +363,7 @@ kp_slot_reclaim() {
 _kp_try_slots() { # <記録の置き場所> <設定の数> <種類> <説明> <作業フォルダ> <鍵> <セッションのID>
     local k
     for ((k = 1; k <= $2; k++)); do
-        if mkdir "$1/slots/$k" 2>/dev/null; then
+        if _kp_mkdir_once "$1/slots/$k"; then
             _kp_write_owner "$1/slots/$k" "$3" "$4" "$5" "$6" "$7" || {
                 rm -rf "$1/slots/$k"
                 return 1
