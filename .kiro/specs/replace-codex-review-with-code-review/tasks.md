@@ -1,6 +1,6 @@
 # タスク
 
-- [ ] 1. Codex の審査の仕組みと、Codex の審査だけが使っていた処理を消す
+- [x] 1. Codex の審査の仕組みと、Codex の審査だけが使っていた処理を消す
 - [x] 1.1 Codex の審査のワークフローと、Codex CLI を入れる処理と、指摘に対応するスキルを消す
 
   Claude は、design.md の「Codex の審査の仕組みの削除」の節に挙げた7つのファイルを `git rm` で消す。Claude は、消したファイルを呼んでいた `guardrails.yaml` のテストのステップと、`test-claude-auto-fix-workflows.sh` の偽のスクリプトに替えるファイルの一覧を、同じ節のとおりに直す。`usage-config.json` のスキルの分類から `review-loop` を消す作業は、同じファイルを読む集計のテストを直すタスク 1.5 で行う。
@@ -41,7 +41,7 @@
   - _対象の部品: Issue ごとの作業の集計_
 
 - [ ] 2. CI の道具の版の仕組みから Codex CLI を外す
-- [ ] 2.1 CI の道具の版の一覧と、版の書き場所の検査から Codex CLI を外す
+- [x] 2.1 CI の道具の版の一覧と、版の書き場所の検査から Codex CLI を外す
 
   Claude は、design.md の「CI の道具の版の一覧と版を上げる仕組み」の節のとおり、`ci-tool-versions.json` から `tools.codex` と、`tools.node.ci` の `codex-review.yml` の行を消し、`reason` の文から Codex CLI を外す。Claude は、`check-ci-tool-release-age.sh` と `check-ci-tool-placement.sh` の説明と出力の文の「4つの道具」を「3つの道具」にし、`claude-auto-fix-target.yaml` の道具の名前の `case` から `codex` を外す。Claude は、`ci-tool-version-update.yaml` と `dependency-review.yaml` と `guardrails.yaml` のコメントから Codex CLI を外す。Claude は、`test-lib-ci-tool-versions.sh` と `test-check-ci-tool-release-age.sh` と `test-check-ci-tool-placement.sh` を同じ節のとおりに直す。Claude は、design.md の「失敗したときの扱い」の、消した設定の名前の残りを同じ PR で消す決まりのとおり、`test-check-ci-tool-release-age.sh` の92行の `export CTR_NPM_REGISTRY=…` を消す。`CTR_NPM_REGISTRY` は、公開された版を調べる処理と版を上げる処理から Codex CLI を外すタスク 2.2 と 2.3 で、それを読む処理が無くなる設定だからである。
   - 完了の確かめ方: alpine:3 のコンテナで流した `test-lib-ci-tool-versions.sh` の場合 `scan_npx` と `dev_from_repo`、`test-check-ci-tool-release-age.sh` と `test-check-ci-tool-placement.sh` の「3つの道具」に替えた場合が通る。`claude-auto-fix-target.yaml` の道具の名前の `case` を読む `test-claude-auto-fix-workflows.sh` の場合 `target_cooldown_signature` と `target_cooldown_signature_fail` が、alpine:3 のコンテナで通る。このタスクで変えたファイルに `git grep -n -i -E 'codex|CTR_NPM_REGISTRY'` を流すと、何も出ない
