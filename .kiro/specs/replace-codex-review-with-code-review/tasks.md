@@ -1,7 +1,7 @@
 # タスク
 
 - [ ] 1. Codex の審査の仕組みと、Codex の審査だけが使っていた処理を消す
-- [ ] 1.1 Codex の審査のワークフローと、Codex CLI を入れる処理と、指摘に対応するスキルを消す
+- [x] 1.1 Codex の審査のワークフローと、Codex CLI を入れる処理と、指摘に対応するスキルを消す
 
   Claude は、design.md の「Codex の審査の仕組みの削除」の節に挙げた7つのファイルを `git rm` で消す。Claude は、消したファイルを呼んでいた `guardrails.yaml` のテストのステップと、`test-claude-auto-fix-workflows.sh` の偽のスクリプトに替えるファイルの一覧を、同じ節のとおりに直す。`usage-config.json` のスキルの分類から `review-loop` を消す作業は、同じファイルを読む集計のテストを直すタスク 1.5 で行う。
   - 完了の確かめ方: `git ls-files -- ':!.kiro/specs' | grep -i -E 'codex|review-loop'` が何も出さない。消した7つのファイルの名前ごとに `git grep -n` を流すと、`guardrails.yaml` と `test-claude-auto-fix-workflows.sh` の行が出ない。alpine:3 のコンテナで流した `test-claude-auto-fix-workflows.sh` の場合 `target_cooldown_judge` と `target_cooldown_signature` と `target_cooldown_signature_fail` が通る
