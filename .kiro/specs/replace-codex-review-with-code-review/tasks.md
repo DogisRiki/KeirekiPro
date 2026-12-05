@@ -24,7 +24,7 @@
   - _要件: 1.7, 1.9_
   - _依存: 1.2_
 
-- [ ] 1.4 ラベルの一覧から codex-overruled を消す (並行可)
+- [x] 1.4 ラベルの一覧から codex-overruled を消す (並行可)
 
   Claude は、design.md の「ラベルの一覧」の節のとおり、`labels.json` から `codex-overruled` の項目を消し、`test-sync-labels.sh` の期待するラベルの一覧から `"codex-overruled"` を外す。Claude は、GitHub のラベルを手で消さない。
   - 完了の確かめ方: alpine:3 のコンテナで流した `test-sync-labels.sh` の全体が通る。`labels.json` と `test-sync-labels.sh` に `git grep -n -i codex` を流すと、何も出ない
