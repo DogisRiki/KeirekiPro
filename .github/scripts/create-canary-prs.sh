@@ -139,7 +139,7 @@ branch="canary/vulnerable-dep-${STAMP}"
 git switch -c "$branch" origin/main
 (cd backend && go get "${CANARY_DEP_MODULE}@${CANARY_DEP_VERSION}")
 # go get が版を変えずに終わると、差分が無いまま commit で落ちる。
-# 5件目だけ欠けた状態は監査の件数確認で捕捉されるが、原因が分かるのは翌月に
+# 4件目(vulnerable-dep)だけ欠けた状態は監査の件数確認で捕捉されるが、原因が分かるのは翌月に
 # なるため、ここで即座に止める
 if ! grep -q "^	${CANARY_DEP_MODULE} ${CANARY_DEP_VERSION}" backend/go.mod; then
     echo "::error::${CANARY_DEP_MODULE} ${CANARY_DEP_VERSION} を backend/go.mod に入れられませんでした。"
