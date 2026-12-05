@@ -78,7 +78,7 @@
   - _要件: 2.4, 2.5_
   - _対象の部品: 部品の版の一覧と脆弱性の見張り_
 
-- [ ] 3. 出荷の手順に、PR を作る前の /code-review の段を足す (並行可)
+- [x] 3. 出荷の手順に、PR を作る前の /code-review の段を足す (並行可)
 
   Claude は、design.md の「ship-it の SKILL.md」の節のとおり、`ship-it` の SKILL.md の手順1の最後に「出荷の前の審査」の段を足し、手順5の「PR本文に必ず含めるもの」に `## /code-review の結果` の節を足す。Claude は、同じ節の「そのほかの直す箇所」に挙げた description と Job の流れと、Codex の審査と `/review-loop` を指す文と、報告の形を直す。Claude は、手順の番号を変えない。
   - 完了の確かめ方: SKILL.md の手順の見出しの番号が、直す前と同じ1から8である。SKILL.md に `git grep -n -i -E 'codex|review-loop'` を流すと、何も出ない。Git Bash で流した `.claude/hooks/tests/test-check-ship-watch-before-stop.sh` が通る。足した段の文を design.md のこの部品の節と照合し、足した段の文に次の10の事柄がすべて書いてあることを確かめてある
