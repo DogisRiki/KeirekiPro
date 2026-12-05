@@ -8,7 +8,7 @@ name: Pre-merge Check
 # 用途: マージ前にローカルで画面を確認したい変更。確認して問題があれば
 # PRコメントで差し戻す(Issueの再起票はしない)。
 #
-# 判定は dependency-gate と同方式: 所有者アカウント名で照合し、bot・第三者の
+# 判定は check-owner-approval.sh が行う: 所有者アカウント名で照合し、bot・第三者の
 # Approveは無効。承認後にコミットが積まれると承認は自動で無効になり(Dismiss stale
 # approvals)、このチェックも再び赤に戻る。
 
@@ -33,12 +33,18 @@ jobs:
     name: pre-merge-check
     runs-on: ubuntu-latest
     steps:
+      # 所有者の承認を確かめる check-owner-approval.sh を読むために取得する
+      - name: Checkout PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
       - name: Evaluate pre-merge-check label and owner approval
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          OWNER_LOGIN: ${{ github.repository_owner }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
@@ -51,15 +57,9 @@ jobs:
             exit 0
           fi
 
-          # --paginate には --slurp を併用する(ページ単位でjqが適用され判定を誤るため)。
-          # gh の --jq は --slurp と併用できない仕様のため、jq へパイプして評価する。
-          # commit_id で現在のhead SHAに対するレビューだけに絞る(承認後にコミットを積んで
-          # ゲートを迂回されないようにする。ブランチ保護のDismiss stale approvals頼みにしない)。
-          verdict=$(gh api "repos/$REPO/pulls/$PR_NUMBER/reviews" --paginate --slurp \
-            | jq -r --arg owner "$OWNER_LOGIN" --arg head "$HEAD_SHA" '[.[][] | select(.user.login == $owner) | select(.commit_id == $head) | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")] | sort_by(.submitted_at) | last | .state // "NONE"')
-          echo "Owner review verdict: $verdict"
-
-          if [ "$verdict" = "APPROVED" ]; then
+          # 確かめ方は check-owner-approval.sh の冒頭に書いた
+          approved=$(bash .github/scripts/check-owner-approval.sh "$PR_NUMBER" "$HEAD_SHA")
+          if [ "$approved" = "true" ]; then
             echo "pre-merge-check ラベル付きPRですが、リポジトリ所有者のApprove済みのため通過します。"
             exit 0
           fi

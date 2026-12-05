@@ -189,20 +189,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          owner="${{ github.repository_owner }}"
-          head_sha="${{ github.event.pull_request.head.sha }}"
-          # --paginate には --slurp を併用する(ページ単位でjqが適用され判定を誤るため)。
-          # gh の --jq は --slurp と併用できない仕様のため、jq へパイプして評価する。
-          # commit_id で現在のhead SHAに対するレビューだけに絞る(承認後にコミットを積んで
-          # ゲートを迂回されないようにする。ブランチ保護のDismiss stale approvals頼みにしない)。
-          verdict=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews" --paginate --slurp \
-            | jq -r --arg owner "$owner" --arg head "$head_sha" '[.[][] | select(.user.login == $owner) | select(.commit_id == $head) | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")] | sort_by(.submitted_at) | last | .state // "NONE"')
-          echo "Owner review verdict: $verdict"
-          if [ "$verdict" = "APPROVED" ]; then
-            echo "approved=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "approved=false" >> "$GITHUB_OUTPUT"
-          fi
+          approved=$(bash .github/scripts/check-owner-approval.sh "${{ github.event.pull_request.number }}" "${{ github.event.pull_request.head.sha }}")
+          echo "approved=$approved" >> "$GITHUB_OUTPUT"
 
       # 検知スクリプトのテストを先に走らせる。テストが落ちれば検査は実行されない
       # (fail-closed)。他の検知スクリプトと同じ構成。
@@ -239,7 +227,7 @@ jobs:
         run: bash .github/scripts/tests/test-check-spec-backing.sh
 
       # 200行を超える spec の無い PR を、所有者の承認で通すための確かめ(#975)。
-      # 確かめ方は escape-hatch の「Check owner approval」と同じにする。
+      # 確かめ方は check-owner-approval.sh の冒頭に書いた。
       # PR の最新のコミット(head)に付いた所有者のレビューだけを見るので、
       # 承認のあとにコミットを足すと、承認は無効になる
       - name: Check owner approval
@@ -248,18 +236,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          owner="${{ github.repository_owner }}"
-          head_sha="${{ github.event.pull_request.head.sha }}"
-          # --paginate には --slurp を併用する(ページ単位でjqが適用され判定を誤るため)。
-          # gh の --jq は --slurp と併用できない仕様のため、jq へパイプして評価する。
-          verdict=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews" --paginate --slurp \
-            | jq -r --arg owner "$owner" --arg head "$head_sha" '[.[][] | select(.user.login == $owner) | select(.commit_id == $head) | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")] | sort_by(.submitted_at) | last | .state // "NONE"')
-          echo "Owner review verdict: $verdict"
-          if [ "$verdict" = "APPROVED" ]; then
-            echo "approved=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "approved=false" >> "$GITHUB_OUTPUT"
-          fi
+          approved=$(bash .github/scripts/check-owner-approval.sh "${{ github.event.pull_request.number }}" "${{ github.event.pull_request.head.sha }}")
+          echo "approved=$approved" >> "$GITHUB_OUTPUT"
 
       - name: Check PR size (Lane B gate)
         env:
