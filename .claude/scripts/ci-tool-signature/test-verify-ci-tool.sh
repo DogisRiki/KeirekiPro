@@ -2,13 +2,12 @@
 # =====================================================================
 # verify-ci-tool.sh の自動テスト(Claude が Git Bash で流す)
 #
-# docker と curl と gh をスタブし、Node.js と Trivy と Codex CLI と Terraform の版の確かめ方と、
+# docker と curl と gh をスタブし、Node.js と Trivy と Terraform の版の確かめ方と、
 # 確かめられないときの扱いを検証する。gpg の署名は、テストの中で作った使い捨ての鍵で作り、
 # その鍵の指紋を TRUSTED_SIGNERS_FILE で渡す。docker のスタブは、gpg のコンテナの代わりに、
-# この PC の gpg で同じ手順を動かす。cosign と gh attestation verify は、スタブが、署名の代わりの
-# ファイルの値を照らして代わりに答える。配布物の並びは、2026-11-02 に nodejs.org と
-# nodejs/node の GitHub のリリースと releases.hashicorp.com と、Trivy の GitHub のリリースと、
-# npm の registry の @openai/codex から取った答えの形をもとにしてある。
+# この PC の gpg で同じ手順を動かす。cosign は、スタブが、署名の代わりのファイルの値を照らして
+# 代わりに答える。配布物の並びは、2026-11-02 に nodejs.org と nodejs/node の GitHub のリリースと
+# releases.hashicorp.com と、Trivy の GitHub のリリースから取った答えの形をもとにしてある。
 #
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
@@ -128,10 +127,6 @@ chmod +x "$WORK/bin/curl"
 # gh: 引数を $STUB_CALLS に "GH <引数>" の1行で記録する。
 #   api repos/<所有者>/<リポジトリ>/releases/tags/<タグ> --jq .published_at:
 #     $STUB_DIR/gh/<所有者>/<リポジトリ>/<タグ> を出す。ファイルが無ければ終了コード 1
-#   attestation verify <tgz> --bundle <bundle> ... --repo <R> --signer-workflow <W> ...:
-#     gh attestation verify の代わりに、bundle の JSON の test の sha512 と repo と workflow を、
-#     tgz のハッシュ(dist.integrity の形)と --repo と --signer-workflow の値に照らし、
-#     合えば test の san を出す。合わなければ終了コード 1
 #   $STUB_DIR/gh.fail があれば、どの呼び出しも終了コード 1
 cat >"$WORK/bin/gh" <<'STUB'
 #!/usr/bin/env bash
@@ -143,30 +138,6 @@ case "$1 $2" in
     f="${STUB_DIR}/gh/${f%%/releases/tags/*}/${2##*/tags/}"
     [ -f "$f" ] || { echo "HTTP 404" >&2; exit 1; }
     cat "$f"
-    ;;
-"attestation verify")
-    tgz="$3" bundle="" repo="" workflow=""
-    shift 3
-    while [ "$#" -gt 0 ]; do
-        case "$1" in
-        --bundle) bundle="$2"; shift 2 ;;
-        --repo) repo="$2"; shift 2 ;;
-        --signer-workflow) workflow="$2"; shift 2 ;;
-        *) shift ;;
-        esac
-    done
-    perl -MJSON::PP -MDigest::SHA -MMIME::Base64 -e '
-        my ($tgz, $bundle, $repo, $workflow) = @ARGV;
-        local $/;
-        open my $f, "<", $bundle or exit 1;
-        my $t = decode_json(<$f>)->{test} or exit 1;
-        open my $g, "<:raw", $tgz or exit 1;
-        my $s = Digest::SHA->new(512);
-        $s->addfile($g);
-        exit 1 unless $t->{sha512} eq "sha512-" . encode_base64($s->digest, "")
-            && $t->{repo} eq $repo && $t->{workflow} eq $workflow;
-        print "$t->{san}\n";
-    ' "$tgz" "$bundle" "$repo" "$workflow" || { echo 'Error: verifying with issuer "sigstore.dev"' >&2; exit 1; }
     ;;
 *) exit 1 ;;
 esac
@@ -196,14 +167,10 @@ FO=$(fpr_of other@example.invalid)
 [ -n "$FT" ] && [ -n "$FO" ] || exit 1
 TRIVY_ISSUER="https://issuer.example.invalid"
 TRIVY_TEMPLATE="https://github.com/example/trivy/.github/workflows/release.yaml@refs/tags/v{version}"
-CODEX_REPO="example/codex"
-CODEX_WORKFLOW="example/codex/.github/workflows/release.yml"
 cat >"$WORK/signers.json" <<JSON
 {
   "node": {"fingerprints": ["$FT"]},
   "trivy": {"oidc_issuer": "$TRIVY_ISSUER", "identity_template": "$TRIVY_TEMPLATE"},
-  "codex": {"repo": "$CODEX_REPO", "signer_workflow": "$CODEX_WORKFLOW",
-            "packages": ["@openai/codex@{version}", "@openai/codex@{version}-linux-x64"]},
   "terraform": {"fingerprints": ["$FT"]}
 }
 JSON
@@ -264,38 +231,6 @@ trivy_put() {
         echo "issuer=${3:-$TRIVY_ISSUER}"
     } >"$TRIVY_DIST/$TRIVY_FILE.sigstore.json"
     printf '%s\n' "$1" >"$STUB/gh/aquasecurity/trivy/v$TV"
-}
-
-CV=0.999.0
-REG="$STUB/web/registry.npmjs.org"
-CODEX_SAN="https://github.com/example/codex/.github/workflows/release.yml@refs/tags/rust-v$CV"
-integrity() { perl -MDigest::SHA -MMIME::Base64 -e 'open my $f, "<:raw", $ARGV[0] or die; my $s = Digest::SHA->new(512); $s->addfile($f); print "sha512-", encode_base64($s->digest, "")' "$1"; }
-
-# 使い方: codex_put <公開日時>
-# 2つの部品(CV と CV-linux-x64)の tgz と部品の文書と来歴と、部品の文書の公開日時を置く。
-# 2つ目の部品の来歴の署名した者は、1つ目と違う値にする(本文と記録に1つ目のものが出ることを確かめるため)。
-# 来歴の一覧には、npm の publish attestation(合わない bundle)を先に置き、SLSA の来歴を後に置く
-codex_put() {
-    local p integ san="$CODEX_SAN"
-    mkdir -p "$REG/@openai/codex/-" "$REG/-/npm/v1/attestations"
-    for p in "$CV" "$CV-linux-x64"; do
-        printf 'codex tgz %s' "$p" >"$REG/@openai/codex/-/codex-$p.tgz"
-        integ=$(integrity "$REG/@openai/codex/-/codex-$p.tgz")
-        [ "$p" = "$CV" ] || san="${CODEX_SAN}-linux-x64"
-        printf '{"name":"@openai/codex","version":"%s","dist":{"tarball":"https://registry.npmjs.org/@openai/codex/-/codex-%s.tgz","integrity":"%s"}}\n' \
-            "$p" "$p" "$integ" >"$REG/@openai/codex/$p"
-        cat >"$REG/-/npm/v1/attestations/@openai%2fcodex@$p" <<JSON
-{"attestations": [
-  {"predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
-   "bundle": {"test": {"sha512": "sha512-x", "repo": "npm/cli", "workflow": "npm/cli/.github/workflows/publish.yml", "san": "npm"}}},
-  {"predicateType": "https://slsa.dev/provenance/v1",
-   "bundle": {"test": {"sha512": "$integ", "repo": "$CODEX_REPO", "workflow": "$CODEX_WORKFLOW",
-                       "san": "$san"}}}
-]}
-JSON
-    done
-    printf '{"name":"@openai/codex","time":{"%s":"%s","%s-linux-x64":"2020-01-01T00:00:00Z"}}\n' "$CV" "$1" "$CV" \
-        >"$REG/@openai%2fcodex"
 }
 
 TF=1.99.2
@@ -749,99 +684,6 @@ if want trivy_signers; then
     expect_detail "identity_template に {version} が無ければ理由が出る" "trivy の identity_template を読めませんでした"
 fi
 
-# --- 場合(Codex CLI) --------------------------------------------------------------------
-
-if want codex_ok; then
-    reset
-    PUB=$(at 3600)
-    codex_put "$PUB"
-    run codex "$CV" "$INSTRUCTION"
-    expect "Codex CLI の2つの tgz の来歴が合えば終了コード 0 になる" 0 verified
-    expect_line "Codex CLI の来歴が合えば本文の文が出る(道具)" "- 道具: Codex CLI"
-    expect_line "Codex CLI の来歴が合えば本文の文が出る(版)" "- 版: $CV"
-    expect_line "Codex CLI の来歴が合えば本文の文が出る(公開日時は部品の文書の time の値)" "- 公開日時: $PUB"
-    expect_line "Codex CLI の来歴が合えば本文の文が出る(署名した者は1つ目の部品の証明書の身元)" "- 署名した者: $CODEX_SAN"
-    expect_line "Codex CLI の来歴が合えば本文の文が出る(確かめ方)" \
-        "- 確かめ方: npm の registry の @openai/codex@${CV} と @openai/codex@${CV}-linux-x64 の tgz の来歴を gh で確かめた(gh attestation verify)"
-    expect_record "Codex CLI の2つの tgz の来歴が合えば記録の目印の行が出て、owner_instruction に3つ目の引数が入る" \
-        codex "$CV" "$PUB" "gh attestation verify" "$CODEX_SAN"
-    expect_calls "Codex CLI の2つの tgz を、信頼する repo と signer_workflow で確かめる" \
-        "^GH attestation verify .*/codex-[12]\.tgz --bundle .*/codex-[12]\.bundle\.json --digest-alg sha512 --repo ${CODEX_REPO} --signer-workflow ${CODEX_WORKFLOW} " 2
-    expect_calls "Codex CLI の来歴は、名前の / を %2f にして取る" \
-        "^GET https://registry\.npmjs\.org/-/npm/v1/attestations/@openai%2fcodex@${CV}\(-linux-x64\)\? " 2
-    expect_calls "Codex CLI の取得の打ち切りは300秒" "^GET https://registry\.npmjs\.org/.* max-time=300$" 7
-    expect_calls "Codex CLI では docker を使わない" "^DOCKER " 0
-fi
-
-if want codex_badprov; then
-    for n in 1 2; do
-        reset
-        codex_put "$(at 3600)"
-        p="$CV"
-        [ "$n" -eq 2 ] && p="$CV-linux-x64"
-        perl -pi -e 's/"repo": "example\/codex"/"repo": "attacker\/codex"/' "$REG/-/npm/v1/attestations/@openai%2fcodex@$p"
-        run codex "$CV" "$INSTRUCTION"
-        expect "Codex CLI の ${n} つ目の tgz の来歴が合わなければ終了コード 1 になる" 1 unverified
-        expect_detail "Codex CLI の ${n} つ目の tgz の来歴が合わなければ理由と gh の出力が出る" \
-            "@openai/codex@${p} の来歴を、${CODEX_WORKFLOW} の署名として確かめられませんでした。gh の出力: Error: verifying with issuer"
-    done
-fi
-
-if want codex_noprov; then
-    reset
-    codex_put "$(at 3600)"
-    rm -f "$REG/-/npm/v1/attestations/@openai%2fcodex@$CV-linux-x64"
-    run codex "$CV" "$INSTRUCTION"
-    expect "Codex CLI の tgz に来歴が無ければ終了コード 1 になる" 1 unverified
-    expect_detail "Codex CLI の tgz に来歴が無ければ理由が出る" "@openai/codex@${CV}-linux-x64 に、来歴がありません。"
-    reset
-    codex_put "$(at 3600)"
-    perl -0pi -e 's/,\s*\{"predicateType": "https:\/\/slsa\.dev\/provenance\/v1".*\]/\n]/s' "$REG/-/npm/v1/attestations/@openai%2fcodex@$CV"
-    run codex "$CV" "$INSTRUCTION"
-    expect "Codex CLI の来歴に SLSA の来歴が無ければ終了コード 1 になる" 1 unverified
-    expect_detail "Codex CLI の来歴に SLSA の来歴が無ければ理由が出る" "@openai/codex@${CV} の来歴に、SLSA の来歴がありません。"
-fi
-
-if want codex_integrity; then
-    reset
-    codex_put "$(at 3600)"
-    printf 'changed' >>"$REG/@openai/codex/-/codex-$CV.tgz"
-    run codex "$CV" "$INSTRUCTION"
-    expect "Codex CLI の tgz が部品の文書のハッシュと違えば終了コード 1 になる" 1 unverified
-    expect_detail "Codex CLI の tgz が部品の文書のハッシュと違えば理由が出る" "@openai/codex@${CV} の tgz のハッシュが、部品の文書の値と違います。"
-    reset
-    codex_put "$(at 3600)"
-    perl -pi -e 's/registry\.npmjs\.org\/\@openai/registry.example.invalid\/\@openai/' "$REG/@openai/codex/$CV"
-    run codex "$CV" "$INSTRUCTION"
-    expect "Codex CLI の tgz の URL が npm の registry でなければ終了コード 2 になる" 2 unknown
-    expect_calls "Codex CLI の tgz の URL が npm の registry でなければ取りに行かない" "registry\.example\.invalid" 0
-fi
-
-if want codex_fetch_fail; then
-    reset
-    codex_put "$(at 3600)"
-    : >"$REG/@openai/codex/$CV-linux-x64.fail"
-    run codex "$CV" "$INSTRUCTION"
-    expect "Codex CLI の部品の文書を取得できなければ終了コード 2 になる" 2 unknown
-    reset
-    codex_put "$(at 3600)"
-    : >"$REG/-/npm/v1/attestations/@openai%2fcodex@$CV.fail"
-    run codex "$CV" "$INSTRUCTION"
-    expect "Codex CLI の来歴を取得できなければ終了コード 2 になる" 2 unknown
-    expect_detail "Codex CLI の来歴を取得できなければ理由が出る" "@openai/codex@${CV} の来歴を取れませんでした(HTTP 500)。"
-    reset
-    codex_put "$(at 3600)"
-    : >"$REG/@openai/codex/-/codex-$CV.tgz.fail"
-    run codex "$CV" "$INSTRUCTION"
-    expect "Codex CLI の tgz を取得できなければ終了コード 2 になる" 2 unknown
-    reset
-    codex_put "$(at 3600)"
-    printf '{"name":"@openai/codex","time":{}}\n' >"$REG/@openai%2fcodex"
-    run codex "$CV" "$INSTRUCTION"
-    expect "Codex CLI の公開日時を読めなければ終了コード 2 になる" 2 unknown
-    expect_detail "Codex CLI の公開日時を読めなければ理由が出る" "@openai/codex の部品の文書から、${CV} の公開日時を読めませんでした。"
-fi
-
 if want docker_fail; then
     reset
     node_put "$(at 3600)"
@@ -861,7 +703,7 @@ if want args; then
     expect "3つ目の引数が空なら終了コード 2 と result=unknown になる" 2 unknown
     run python "$V" "$INSTRUCTION"
     expect "知らない道具なら終了コード 2 と result=unknown になる" 2 unknown
-    expect_detail "知らない道具なら使い方が出る" "使い方: verify-ci-tool.sh <node|trivy|codex|terraform> <版> <所有者の指示の要約>"
+    expect_detail "知らない道具なら使い方が出る" "使い方: verify-ci-tool.sh <node|trivy|terraform> <版> <所有者の指示の要約>"
     run node "24.99.1/../x" "$INSTRUCTION"
     expect "版に使えない文字があれば終了コード 2 と result=unknown になる" 2 unknown
     expect_calls "引数の誤りなら何も取りに行かない" "^GET \|^DOCKER " 0

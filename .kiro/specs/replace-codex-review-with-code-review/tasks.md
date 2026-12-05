@@ -62,7 +62,7 @@
   - 受入基準とテストの対応: 要件2の受入基準1(版を上げる PR を3つの道具だけについて作る)は、`test-ci-tool-version-update.sh` の、`run` が node、trivy、terraform の3つの道具を順に扱う場合で確かめる。要件2の受入基準5は、Node.js の2つ目のファイルを `guardrails.yaml` に替えた見本で、本文の表と書き換えの期待が直す前と同じ形で通ることで確かめる
   - _要件: 2.1, 2.5_
 
-- [ ] 2.4 署名で版を確かめる仕組みと、CI の道具を早く上げるスキルから Codex CLI を外す (並行可)
+- [x] 2.4 署名で版を確かめる仕組みと、CI の道具を早く上げるスキルから Codex CLI を外す (並行可)
 
   Claude は、design.md の「配布元の署名で版を確かめる仕組みと ci-tool-fast-update」の節のとおり、`verify-ci-tool.sh` から Codex CLI を確かめる処理と、その処理だけが使う関数と設定を消し、`trusted-signers.json` から `codex` の項目を消す。Claude は、`test-verify-ci-tool.sh` から Codex CLI の場合と、その場合だけが使う見本の作り方を消し、`ci-tool-fast-update` のスキルの道具の一覧と引数から Codex CLI を外す。
   - 完了の確かめ方: Git Bash で流した `test-verify-ci-tool.sh` の全部の場合が通る。`.claude/scripts/ci-tool-signature/` と `.claude/skills/ci-tool-fast-update/` に `git grep -n -i -E 'codex|NPM_REGISTRY|integrity_of'` を流すと、何も出ない
