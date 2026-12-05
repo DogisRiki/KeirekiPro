@@ -1,7 +1,7 @@
 name: Audit Weekly
 
 # 週次監査(#310 段階1): 人間が画面を開いて行っていた定期監査のうち、
-# 機械判定できる9項目を自動判定に置き換える。
+# 機械判定できる8項目を自動判定に置き換える。
 #
 #   scan-freshness   定期スキャン(container-scan-scheduled.yaml)の直近成功が
 #                    2日未満かを確認する(旧・週次8)。毎日の実行が1回欠けたら
@@ -13,8 +13,6 @@ name: Audit Weekly
 #                    (旧・週次6)
 #   skipped-required 期待一覧とrulesetの集合照合と、必須チェックがスキップの
 #                    ままマージされたPRの検知(新規)
-#   trivy-version    PRの検査と定期検査の TRIVY_VERSION が一致しているかを
-#                    確認する(旧・月次4の一部。#334)
 #   cooldown-exceptions 公開から72時間待たずに入れた版の一覧を報告する(新規。#641)
 #   codeql-alerts    main に残った CodeQL の警告の数と、所有者のほかの人の却下を
 #                    報告する。警告の中身は書かない(新規。#532)
@@ -56,7 +54,8 @@ name: Audit Weekly
 # 対象期間の下限が「失敗したrunの時刻」になり、未走査の穴が恒久的に残る。
 #
 # 判定の基準と報告の文面は判定スクリプト側、Issueの操作と本文は
-# audit-issue.sh 側が持つ。ここは実行編成と集約のみ。
+# audit-issue.sh 側が持つ。結果の集約と通知と結論の処理は、canary-verify.yaml と
+# 共通の lib-audit-steps.sh が持つ。ここは実行編成のみ。
 
 on:
   schedule:
@@ -124,10 +123,11 @@ jobs:
             echo ""
           } >>"$GITHUB_STEP_SUMMARY"
 
-      # 判定。自己テスト → 本判定9本 → 集約 の順に行い、結果をステップ出力
+      # 判定。自己テスト → 本判定8本 → 集約 の順に行い、結果をステップ出力
       # result(none / deviation / undecidable)に書く。このステップ自体は
       # 常に成功で終わり(set +e で途中の失敗でも止めない)、成否は Conclude が
-      # 決める。
+      # 決める。自己テストの流し方、結果の集め方、報告の写し方は
+      # lib-audit-steps.sh が持ち、canary-verify.yaml と同じものを使う。
       #
       # 自己テストを先に置く。壊れた判定スクリプトの結論(緑も赤も)を信用せず、
       # 1本でも失敗したら本判定を行わずに判定不能とする(dependency-review.yaml
@@ -135,13 +135,10 @@ jobs:
       # 途中で失敗しても全部実行する(container-scan-scheduled.yaml のテスト
       # 集約と同じ方式)。scan-freshness と inventory-freshness と codeql-freshness と
       # mutation-freshness は同じ判定スクリプトを使うため、自己テストは1本で4つを受け持つ。
+      # test-lib-audit-steps は、判定・通知・結論の共通の処理を確かめる。
       #
       # 本判定は1本目が逸脱・判定不能でも残りを実行する。途中で止めると、
-      # 最初の結果の陰に残りの逸脱が隠れて翌週まで見えなくなる。各スクリプトの
-      # 報告は GITHUB_STEP_SUMMARY を一時ファイルへ向けて受け、本来の
-      # Job Summary と報告ファイル(Issue本文に載せる)の両方へ写す。
-      # 報告ファイルへの書き込みに失敗したら、Issueで内容を伝えられないため
-      # 判定不能に倒す。
+      # 最初の結果の陰に残りの逸脱が隠れて翌週まで見えなくなる。
       #
       # 各スクリプトは GITHUB_REPOSITORY / GITHUB_REPOSITORY_OWNER / GITHUB_RUN_ID
       # (ランナーの既定環境変数)と GH_TOKEN を前提とする。secrets は使わない
@@ -155,82 +152,10 @@ jobs:
         run: |
           set +e
           set -uo pipefail
-          report="${RUNNER_TEMP}/audit-report.md"
-          overall=none
-
-          # 報告ファイルが作れないと、通知で内容を伝えられない
-          if ! : >"$report"; then
-            echo "::error::報告ファイルを作成できませんでした: ${report}"
-            overall=undecidable
-          fi
-
-          # 報告を Job Summary と報告ファイルの両方へ追記する
-          emit() {
-            printf '%s\n' "$1" >>"$GITHUB_STEP_SUMMARY"
-            if ! printf '%s\n' "$1" >>"$report"; then
-              echo "::error::報告ファイルへの書き込みに失敗しました: ${report}"
-              overall=undecidable
-            fi
-          }
-
-          # run_check <項目名> <見出し> <スクリプト> [引数...]
-          run_check() {
-            local name="$1" title="$2" part rc
-            shift 2
-            part="${RUNNER_TEMP}/audit-summary-${name}.md"
-            : >"$part"
-            echo "::group::${name}(${title})"
-            GITHUB_STEP_SUMMARY="$part" bash "$@"
-            rc=$?
-            echo "::endgroup::"
-            if ! cat "$part" >>"$GITHUB_STEP_SUMMARY"; then
-              echo "::warning::${name} の報告を Job Summary に写せませんでした。"
-            fi
-            if ! cat "$part" >>"$report"; then
-              echo "::error::${name} の報告を報告ファイルに写せませんでした。"
-              overall=undecidable
-            fi
-            case "$rc" in
-              0)
-                echo "${name}: 逸脱なし"
-                ;;
-              1)
-                echo "${name}: 逸脱あり"
-                if [ "$overall" = none ]; then
-                  overall=deviation
-                fi
-                ;;
-              2)
-                echo "${name}: 判定不能"
-                overall=undecidable
-                ;;
-              *)
-                # 契約外の終了コードでは判定スクリプトの報告が無いことがあるため、
-                # 理由をここで補う
-                echo "::error::${name} が想定外の終了コード ${rc} で終了しました。"
-                emit ""
-                emit "- ${name}: 判定スクリプトが想定外の終了コード ${rc} で終了したため、判定不能として扱います。"
-                overall=undecidable
-                ;;
-            esac
-          }
-
-          selftest_failed=0
-          for t in test-check-audit-scan-freshness test-check-audit-dependabot-stuck test-check-audit-skipped-required test-check-audit-trivy-version test-check-audit-cooldown-exceptions test-check-audit-codeql-alerts; do
-            echo "::group::${t}.sh"
-            if ! bash ".github/scripts/tests/${t}.sh"; then
-              echo "::error::${t}.sh が失敗しました。"
-              selftest_failed=1
-            fi
-            echo "::endgroup::"
-          done
-
-          if [ "$selftest_failed" -ne 0 ]; then
-            emit "### 判定スクリプトの自己テストの失敗"
-            emit ""
-            emit "判定スクリプトのテストに失敗したため、本判定を実行しませんでした(判定不能)。失敗したテストは実行ログの Judge ステップで確認できます。"
-            overall=undecidable
-          else
+          . .github/scripts/lib-audit-steps.sh
+          audit_judge_begin
+          if audit_selftests test-lib-audit-steps test-check-audit-scan-freshness test-check-audit-dependabot-stuck \
+            test-check-audit-skipped-required test-check-audit-cooldown-exceptions test-check-audit-codeql-alerts; then
             run_check scan-freshness "定期スキャンの稼働確認" \
               .github/scripts/check-audit-scan-freshness.sh container-scan-scheduled.yaml 2
             run_check inventory-freshness "棚卸しの稼働確認" \
@@ -239,9 +164,6 @@ jobs:
               .github/scripts/check-audit-dependabot-stuck.sh .github/audit/required-checks.json
             run_check skipped-required "必須チェックの集合照合とスキップ検知" \
               .github/scripts/check-audit-skipped-required.sh .github/audit/required-checks.json
-            run_check trivy-version "Trivy の版の一致" \
-              .github/scripts/check-audit-trivy-version.sh \
-              .github/workflows/container-scan.yaml .github/workflows/container-scan-scheduled.yaml
             run_check cooldown-exceptions "72時間待たずに入れた版の一覧" .github/scripts/check-audit-cooldown-exceptions.sh
             run_check codeql-alerts "main に残った CodeQL の警告の数" .github/scripts/check-audit-codeql-alerts.sh
             run_check codeql-freshness "main のソースコードの診断の稼働確認" \
@@ -249,12 +171,7 @@ jobs:
             run_check mutation-freshness "変異テストの稼働確認" \
               .github/scripts/check-audit-scan-freshness.sh mutation-report.yaml 8 変異テスト main latest
           fi
-
-          echo "週次監査の結果: ${overall}"
-          # 書けなければ result は空になり、Notify と Conclude が判定不能として扱う
-          if ! echo "result=${overall}" >>"$GITHUB_OUTPUT"; then
-            echo "::error::判定結果をステップ出力に書けませんでした。判定不能として扱われます。"
-          fi
+          audit_judge_end 週次監査
           exit 0
 
       # 通知スクリプトのテスト。判定の後に置くのは、ここが落ちても判定結果を
@@ -275,17 +192,8 @@ jobs:
           RESULT: ${{ steps.judge.outputs.result }}
         run: |
           set -euo pipefail
-          report="${RUNNER_TEMP}/audit-report.md"
-          result="${RESULT:-}"
-          if [ -z "$result" ]; then
-            echo "::warning::判定ステップが結果を出力しませんでした。判定不能として通知します。"
-            result=undecidable
-            {
-              echo ""
-              echo "- 判定ステップが結果を出力せずに終了しました(判定不能)。実行ログの Judge ステップを確認してください。"
-            } >>"$report"
-          fi
-          bash .github/scripts/audit-issue.sh weekly "$result" "$report"
+          . .github/scripts/lib-audit-steps.sh
+          audit_notify weekly
 
       # 実行の結論。逸脱なし・逸脱ありで、かつ通知が成功したときだけ成功する。
       # 判定不能と通知の失敗は赤で終わらせる(再判定は re-run で行う)。
@@ -296,25 +204,5 @@ jobs:
           NOTIFY_OUTCOME: ${{ steps.notify.outcome }}
         run: |
           set -uo pipefail
-          failed=0
-          case "${RESULT:-}" in
-            none)
-              echo "週次監査: 逸脱なし"
-              ;;
-            deviation)
-              echo "::notice::週次監査で逸脱を検知しました。内容はIssue「週次監査: 逸脱あり」と Job Summary を確認してください。"
-              ;;
-            undecidable)
-              echo "::error::週次監査は判定不能でした。理由はIssue「週次監査: 判定不能」と Job Summary を確認し、この実行を Re-run で再実行してください(新規の手動実行は使わない)。"
-              failed=1
-              ;;
-            *)
-              echo "::error::判定ステップが結果を出力しませんでした(判定不能)。実行ログの Judge ステップを確認し、この実行を Re-run で再実行してください(新規の手動実行は使わない)。"
-              failed=1
-              ;;
-          esac
-          if [ "${NOTIFY_OUTCOME:-}" != success ]; then
-            echo "::error::監査通知Issueへの反映が成功しませんでした(Notify: ${NOTIFY_OUTCOME:-未実行})。Issueは更新されていないか、途中までしか更新されていません。判定の結果は Job Summary を、原因は実行ログの Test notifier / Notify ステップを確認し、この実行を Re-run で再実行してください。"
-            failed=1
-          fi
-          exit "$failed"
+          . .github/scripts/lib-audit-steps.sh
+          audit_conclude 週次監査 "この実行を Re-run で再実行してください" "(新規の手動実行は使わない)"

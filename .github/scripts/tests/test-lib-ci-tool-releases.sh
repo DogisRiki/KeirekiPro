@@ -13,27 +13,9 @@
 set -uo pipefail
 
 LIB="$(cd "$(dirname "$0")/.." && pwd)/lib-ci-tool-releases.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 N=0
-
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1 ($2)"
-    FAILED=1
-}
-
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        return 0
-    fi
-    return 1
-}
 
 # --- 偽の gh と curl --------------------------------------------------------
 # どちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
@@ -569,9 +551,4 @@ if want check_bad_args; then
     if [ ! -s "$FAKE_LOG" ]; then pass "引数の形が違えば、配布元に問い合わせない"; else fail "引数の形が違えば、配布元に問い合わせない" "$(head -c 300 "$FAKE_LOG")"; fi
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: KP_TEST_CASE=${CASE} に当たる場合がありません"
-    FAILED=1
-fi
-
-exit "$FAILED"
+finish_tests

@@ -139,9 +139,7 @@ auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する
      spec を更新するときに、kiro-spec-requirements と kiro-spec-design がこの形でマージ済みのPRの本文を検索するためである
 
    対応するIssue(Refs: #<Issue番号>)に `pre-merge-check` ラベルが付いているかを、PRを作る前に確かめる。
-   付いている場合は、`gh pr create` に `--label pre-merge-check` を付け、PRの作成と同時に同じラベルを付ける
-   (リポジトリにラベルが無ければ、先に
-   `gh label create pre-merge-check --description "マージ前に人間がローカルで確認するPR" --color 1D76DB` で作成)。
+   付いている場合は、`gh pr create` に `--label pre-merge-check` を付け、PRの作成と同時に同じラベルを付ける。
    PRを作った後からラベルを付ける形にしない。仕組みがPRの作成の直後にauto-mergeを予約するため、
    後から付けると、付くまでの間は保留が効かない。
    このラベルのPRは、所有者がローカル確認してApproveするまで pre-merge-check チェックが赤のままになる。

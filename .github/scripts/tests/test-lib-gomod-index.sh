@@ -9,12 +9,8 @@
 set -uo pipefail
 
 LIB="$(cd "$(dirname "$0")/.." && pwd)/lib-gomod-index.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
-RAN=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 # 判定の基準時刻。2026-01-10T00:00:00Z
 NOW=1768003200
@@ -57,27 +53,19 @@ cat "${STUB_PAGES}/${since}" >"${out:?}"
 STUB
 chmod +x "$WORK/bin/curl"
 
-fail() {
-    echo "FAIL: $1"
-    FAILED=1
+# 流す場合ごとに、場合の名前を出し、偽のページと記録と設定を始めの状態に戻す
+start_case() {
+    echo "--- $1 ---"
+    rm -f "$WORK/pages/"*
+    : >"$WORK/calls.log"
+    : >"$WORK/args.log"
+    : >"$WORK/wanted.tsv"
+    SEG_HOURS=73
+    MAX_PAGES=1000
+    PARALLEL=8
+    ACTIVE=""
 }
-
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        echo "--- $1 ---"
-        rm -f "$WORK/pages/"*
-        : >"$WORK/calls.log"
-        : >"$WORK/args.log"
-        : >"$WORK/wanted.tsv"
-        SEG_HOURS=73
-        MAX_PAGES=1000
-        PARALLEL=8
-        ACTIVE=""
-        return 0
-    fi
-    return 1
-}
+CASE_HOOK=start_case
 
 # 使い方: entry <モジュール> <版> <取り込まれた時刻>。索引の1行
 entry() {
@@ -488,14 +476,4 @@ if want page_cap; then
     check_out "" "ページの上限を超えたら失敗で終わる: 何も出さない"
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: KP_TEST_CASE=${CASE} に当たる場合がありません"
-    FAILED=1
-fi
-
-if [ "$FAILED" -eq 0 ]; then
-    echo "すべてのテストがPASSしました。"
-else
-    echo "失敗したテストがあります。"
-fi
-exit "$FAILED"
+finish_tests

@@ -12,11 +12,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/cooldown-match-alerts.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 mkdir -p "$WORK/bin" "$WORK/alerts"
 
@@ -100,15 +97,6 @@ expect_rc() {
         echo "FAIL: $1 (expected exit $2, got $RC)"
         FAILED=1
     fi
-}
-
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        return 0
-    fi
-    return 1
 }
 
 # --- 場合 ------------------------------------------------------------------------
@@ -286,9 +274,4 @@ if want npm_case; then
         '.[0].eligible == false and .[0].reason == "no-alert"'
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: KP_TEST_CASE=${CASE} に当たる場合がありません"
-    FAILED=1
-fi
-
-exit "$FAILED"
+finish_tests

@@ -13,10 +13,8 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-claude-md-size.sh"
 # 一時領域の確保に失敗したまま進むと rm -rf が意図しない絶対パスを対象にするため、
 # ディレクトリが実在することを確認してから trap を設定する
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 REPO="$WORK/repo"
 OUT="$WORK/out.txt"
@@ -338,8 +336,4 @@ put CLAUDE.md '@C:/rules.md\n'
 run 1000
 expect_rc 2 "読み込みの先がドライブ文字の絶対の道のときは終了コード2"
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "::error::check-claude-md-size.sh のテストが失敗しました。"
-    exit 1
-fi
-echo "全ケース成功。"
+finish_tests

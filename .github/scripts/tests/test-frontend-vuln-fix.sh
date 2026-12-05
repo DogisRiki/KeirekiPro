@@ -12,14 +12,10 @@ set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/frontend-vuln-fix.sh"
 CI_YAML="$(cd "$(dirname "$0")/../.." && pwd)/workflows/ci.yaml"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-
-ok() { echo "  ok: $1"; }
-ng() { echo "  NG: $1" >&2; FAILED=1; }
-expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1(期待: [$3] 実際: [$2])"; fi; }
+# ci.yaml の frontend-test は、依存を入れる pnpm install を、frontend の準備の共通の手順の中で流す
+SETUP_YAML="$(cd "$(dirname "$0")/../.." && pwd)/actions/frontend-setup/action.yml"
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 # --- plan ---------------------------------------------------------------
 echo "plan: 警告の絞り込みとまとめ方"
@@ -202,7 +198,11 @@ fake_test() { # 失敗させる引数
     PATH="$WORK/bin:$PATH" PNPM_LOG="$WORK/pnpm.log" PNPM_FAIL="$1" GH_TOKEN=secret \
         bash "$SCRIPT" frontend_test >/dev/null
 }
-ci_cmds=$(awk '/^  frontend-test:/ { f = 1; next } f && /^  [^ #]/ { f = 0 }
+# frontend-test の手順を上から読み、共通の手順 frontend-setup を使う手順のところには、共通の手順の中の pnpm のコマンドを置く
+ci_cmds=$(awk -v setup="$SETUP_YAML" '
+               function from_setup(l) { while ((getline l <setup) > 0) if (l ~ /run: pnpm /) { sub(/.*run: pnpm /, "", l); print "--dir frontend " l }; close(setup) }
+               /^  frontend-test:/ { f = 1; next } f && /^  [^ #]/ { f = 0 }
+               f && /uses: \.\/\.github\/actions\/frontend-setup *$/ { from_setup() }
                f && /run: pnpm / { sub(/.*run: pnpm /, ""); print "--dir frontend " $0 }' "$CI_YAML")
 if [ "$(wc -l <<<"$ci_cmds")" -ge 5 ]; then ok "ci.yaml の frontend-test から pnpm のコマンドを読めた"
 else ng "ci.yaml の frontend-test から pnpm のコマンドを読めない: [$ci_cmds]"; fi
@@ -334,8 +334,4 @@ echo "使い方"
 bash "$SCRIPT" unknown >/dev/null 2>&1
 expect_eq "知らないサブコマンドは 2 で終わる" "$?" 2
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "test-frontend-vuln-fix: 失敗があります" >&2
-    exit 1
-fi
-echo "test-frontend-vuln-fix: すべて成功"
+finish_tests

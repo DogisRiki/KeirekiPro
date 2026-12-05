@@ -13,27 +13,9 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/ci-tool-version-update.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 N=0
-
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1 ($2)"
-    FAILED=1
-}
-
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        return 0
-    fi
-    return 1
-}
 
 # --- 偽の gh と curl --------------------------------------------------------
 # どちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
@@ -1128,11 +1110,4 @@ if want fail_push; then
     fi
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    fail "場合の名前" "KP_TEST_CASE=${CASE} に当たる場合がありません"
-fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "::error::ci-tool-version-update.sh のテストが失敗しました。"
-    exit 1
-fi
-echo "すべてのテストが通りました。"
+finish_tests

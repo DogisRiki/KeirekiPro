@@ -3,14 +3,6 @@ name: Frontend Deploy
 on:
   workflow_call:
     inputs:
-      s3_bucket_name:
-        description: 'S3 bucket name for frontend'
-        required: false
-        type: string
-      cloudfront_distribution_id:
-        description: 'CloudFront distribution ID'
-        required: false
-        type: string
       artifact_run_id:
         description: 'Workflow run ID containing frontend-dist; empty uses the caller run'
         required: false
@@ -58,21 +50,14 @@ jobs:
       - name: Set variables
         id: vars
         run: |
-          if [ -n "${{ inputs.s3_bucket_name }}" ]; then
-            {
-              echo "s3_bucket_name=${{ inputs.s3_bucket_name }}"
-              echo "cloudfront_distribution_id=${{ inputs.cloudfront_distribution_id }}"
-            } >> "$GITHUB_OUTPUT"
-          else
-            # 既定の本番配布先に対応するDistribution IDを取得
-            DIST_ID=$(aws cloudfront list-distributions \
-              --query "DistributionList.Items[?Aliases.Items[?contains(@, 'app.keirekipro.click')]].Id | [0]" \
-              --output text)
-            {
-              echo "s3_bucket_name=${{ env.S3_BUCKET }}"
-              echo "cloudfront_distribution_id=$DIST_ID"
-            } >> "$GITHUB_OUTPUT"
-          fi
+          # 本番の配布先に対応するDistribution IDを取得
+          DIST_ID=$(aws cloudfront list-distributions \
+            --query "DistributionList.Items[?Aliases.Items[?contains(@, 'app.keirekipro.click')]].Id | [0]" \
+            --output text)
+          {
+            echo "s3_bucket_name=${{ env.S3_BUCKET }}"
+            echo "cloudfront_distribution_id=$DIST_ID"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Upload versioned static assets
         run: |

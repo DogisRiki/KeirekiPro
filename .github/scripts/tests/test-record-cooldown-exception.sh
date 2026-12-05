@@ -15,11 +15,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/record-cooldown-exception.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 BOT="github-actions[bot]"
 HEAD="0123456789abcdef0123456789abcdef01234567"
 HEAD2="89abcdef0123456789abcdef0123456789abcdef"
@@ -106,12 +103,6 @@ run() {
     RC=$?
 }
 
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1 ($2)"
-    FAILED=1
-}
-
 expect_rc() {
     if [ "$RC" -eq "$2" ]; then pass "$1"; else fail "$1" "expected exit $2, got $RC / 標準エラー: $(head -c 300 "$WORK/err.log")"; fi
 }
@@ -148,15 +139,6 @@ body_line() { jq -r '.[0].body' "$WORK/comments.json" | grep -- "$1"; }
 decoded() {
     body_line '^<!-- cooldown-exception-data data=' |
         sed 's/^<!-- cooldown-exception-data data=\([A-Za-z0-9+/=]*\) -->$/\1/' | base64 -d
-}
-
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        return 0
-    fi
-    return 1
 }
 
 # --- 場合 ------------------------------------------------------------------------
@@ -314,9 +296,4 @@ if want bad_args; then
     expect_rc "記録のファイルが無ければ終了コード 1 になる" 1
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: KP_TEST_CASE=${CASE} に当たる場合がありません"
-    FAILED=1
-fi
-
-exit "$FAILED"
+finish_tests

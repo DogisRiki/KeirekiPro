@@ -48,10 +48,8 @@
             "Bash(gh run view *)",
             "Bash(gh run list *)",
             "Bash(gh run watch *)",
-            "Bash(gh label create *)",
             "Bash(bash .claude/scripts/usage/usage.sh *)",
-            "Bash(perl .claude/scripts/memory/memory-files.pl *)",
-            "Bash(perl .claude/scripts/memory/old-inspection-cleanup.pl)"
+            "Bash(perl .claude/scripts/memory/memory-files.pl *)"
         ],
         "deny": [
             "Bash(git push --force*)",

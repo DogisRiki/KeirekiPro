@@ -21,7 +21,6 @@ name: Container Image Vulnerability Scan
 #   env.TRIVY_VERSION のタグで署名したことを cosign で確かめてから PATH に足す。
 #   setup-trivy は、同じリリースの checksums.txt と照らすだけで、リリースそのものが
 #   偽物のときに見分けられない(#700)。
-#   入れたあとに check-trivy-version.sh で実行時の版を突き合わせる。
 
 on:
   pull_request:
@@ -39,7 +38,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Trivy 本体のバージョン。v は付けない(check-trivy-version.sh の引数の形式)。
+  # Trivy 本体のバージョン。v は付けない(install-verified-trivy.sh の引数の形式)。
   # ここ1箇所だけに書く。監査手順の「棚卸し台帳の読み方」の対象(棚卸しが月1回報告する)。
   TRIVY_VERSION: '0.76.2'
 
@@ -93,10 +92,8 @@ jobs:
               - '.claude/scripts/ci-tool-signature/trusted-signers.json'
             scripts:
               - '.github/scripts/check-container-scan.sh'
-              - '.github/scripts/check-trivy-version.sh'
               - '.github/scripts/container-scan-issue.sh'
               - '.github/scripts/tests/test-check-container-scan.sh'
-              - '.github/scripts/tests/test-check-trivy-version.sh'
               - '.github/scripts/tests/test-container-scan-issue.sh'
               - '.github/workflows/container-scan.yaml'
 
@@ -177,7 +174,7 @@ jobs:
             echo "DETECTED_JSON=${RUNNER_TEMP}/container-scan-detected.json"
           } >>"$GITHUB_ENV"
 
-      # 署名とバージョンの検証はビルドの前に置く。組み立てに10分掛けたあとで
+      # 署名の検証はビルドの前に置く。組み立てに10分掛けたあとで
       # 前提の不一致に気づく形にしない。
       #
       # Trivy の本体はキャッシュから戻さない。キャッシュから戻すと、署名を
@@ -186,11 +183,6 @@ jobs:
         uses: ./.github/actions/verified-trivy
         with:
           trivy-version: ${{ env.TRIVY_VERSION }}
-
-      - name: Verify Trivy version
-        env:
-          EXPECTED_TRIVY_VERSION: ${{ env.TRIVY_VERSION }}
-        run: bash .github/scripts/check-trivy-version.sh "$EXPECTED_TRIVY_VERSION"
 
       # type=docker エクスポータは docker-container ドライバを要求する。
       # 既定の docker ドライバでは使えない。
@@ -295,12 +287,12 @@ jobs:
       # 記録される)。直接起動すると exit 126 になるため bash 経由で起動する。
       #
       # 1本ずつ別ステップにすると、最初に落ちた時点で残りが実行されず、
-      # 1回の run で全体像が見えない。3本すべてを走らせてから結果をまとめる。
+      # 1回の run で全体像が見えない。2本とも走らせてから結果をまとめる。
       - name: Test judgement scripts
         run: |
           set -uo pipefail
           failed=0
-          for t in test-check-container-scan test-check-trivy-version test-container-scan-issue; do
+          for t in test-check-container-scan test-container-scan-issue; do
             echo "::group::${t}.sh"
             if ! bash ".github/scripts/tests/${t}.sh"; then
               failed=1

@@ -26,10 +26,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-audit-scan-freshness.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 # 判定の基準時刻。2026-01-10T00:00:00Z
 NOW=1768003200
@@ -542,9 +540,4 @@ for bad in "" Latest all; do
     check_no_calls "5つ目の引数が '${bad}' ではAPIへ問い合わせない"
 done
 
-if [ "$FAILED" -eq 0 ]; then
-    echo "すべてのテストがPASSしました。"
-else
-    echo "失敗したテストがあります。"
-fi
-exit "$FAILED"
+finish_tests

@@ -14,11 +14,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/cooldown-check-signer.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 NPM="https://registry.npm.invalid"
 STUB="$WORK/stub"
 
@@ -213,12 +210,6 @@ run() {
     RC=$?
 }
 
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1 ($2)"
-    FAILED=1
-}
-
 # 使い方: expect_result <説明> <結果>。1行目が result=<結果>、2行目が空でない detail= で、終了コードが 0
 expect_result() {
     local first second
@@ -241,15 +232,6 @@ expect_calls() {
 
 expect_rc() {
     if [ "$RC" -eq "$2" ]; then pass "$1"; else fail "$1" "expected exit $2, got $RC"; fi
-}
-
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        return 0
-    fi
-    return 1
 }
 
 # --- 場合 ------------------------------------------------------------------------
@@ -463,9 +445,4 @@ if want bad_args; then
     expect_rc "知らない ecosystem なら終了コード 2 になる" 2
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: KP_TEST_CASE=${CASE} に当たる場合がありません"
-    FAILED=1
-fi
-
-exit "$FAILED"
+finish_tests

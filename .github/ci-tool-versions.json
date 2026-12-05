@@ -6,11 +6,9 @@
       "inventory_name": "Node.js",
       "keys": ["node-version", "NODE_VERSION", "node"],
       "ci": [
-        { "file": ".github/workflows/ci.yaml", "key": "node-version" },
+        { "file": ".github/actions/frontend-setup/action.yml", "key": "node-version" },
         { "file": ".github/workflows/claude-auto-fix-target.yaml", "key": "node-version" },
-        { "file": ".github/workflows/frontend-vuln-fix.yaml", "key": "node-version" },
-        { "file": ".github/workflows/guardrails.yaml", "key": "node-version" },
-        { "file": ".github/workflows/mutation-report.yaml", "key": "node-version" }
+        { "file": ".github/workflows/frontend-vuln-fix.yaml", "key": "node-version" }
       ],
       "dev": {
         "file": "docker/frontend/Dockerfile",

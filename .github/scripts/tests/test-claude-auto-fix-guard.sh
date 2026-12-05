@@ -10,13 +10,10 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/claude-auto-fix-guard.sh"
-CASE="${KP_TEST_CASE:-}"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-FAILED=0
 CASES_RUN=0
 
 GO_DIR="backend/internal/sample"
@@ -27,11 +24,6 @@ selected() {
         return 0
     fi
     return 1
-}
-ok() { echo "OK: $1"; }
-ng() {
-    echo "NG: $1"
-    FAILED=1
 }
 
 # base のコミットを作り、BASE に SHA を入れる。今のフォルダはリポジトリの最上位になる
@@ -396,8 +388,4 @@ if [ "$CASES_RUN" -eq 0 ]; then
     echo "NG: KP_TEST_CASE='$CASE' に当たる場合がありません"
     exit 1
 fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "claude-auto-fix-guard.sh のテストに失敗した場合があります"
-    exit 1
-fi
-echo "claude-auto-fix-guard.sh のテストはすべて通りました"
+finish_tests

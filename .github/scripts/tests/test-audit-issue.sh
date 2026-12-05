@@ -12,10 +12,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/audit-issue.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 mkdir -p "$WORK/bin" "$WORK/bodies"
 PATH="$WORK/bin:$PATH"
@@ -137,12 +135,6 @@ LAST_EXIT=0
 run() {
     bash "$SCRIPT" "$@" >"$OUT" 2>&1
     LAST_EXIT=$?
-}
-
-pass() { echo "ok   $1"; }
-fail() {
-    echo "FAIL $1"
-    FAILED=1
 }
 
 # 使い方: check_exit <期待exit> <説明>
@@ -375,15 +367,17 @@ else
 fi
 
 # ---------------------------------------------------------------------
-# 7. 検索とラベル作成の呼び出し
+# 7. 検索の呼び出しと、ラベルを作らないこと
 # ---------------------------------------------------------------------
 setup ""
-run weekly none "$REPORT"
-if grep -qxF "label create audit" "$CALLS"; then
-    pass "ラベル audit の作成が呼ばれる"
+run weekly deviation "$REPORT"
+if grep -q '^label ' "$CALLS"; then
+    fail "ラベルを作らない(ラベルは sync-labels.yaml が作る)"
 else
-    fail "ラベル audit の作成が呼ばれる"
+    pass "ラベルを作らない(ラベルは sync-labels.yaml が作る)"
 fi
+setup ""
+run weekly none "$REPORT"
 if grep -qxF "api repos/owner/repo/issues?labels=audit&state=open&per_page=100 --paginate --slurp" "$CALLS"; then
     pass "検索はラベル付きの open をページ送りで全件取る"
 else
@@ -749,13 +743,6 @@ GH_FAIL_ON="issue comment" run weekly none "$REPORT"
 check_exit 1 "解消の追記が失敗したら exit 1"
 check_calls "issue comment 10" "解消の追記が失敗したら閉じない"
 
-# 既存ラベルに対して gh label create は非ゼロで終わる。
-# ここで赤にすると、2回目以降の実行が必ず失敗する。
-setup ""
-GH_FAIL_ON=label run weekly deviation "$REPORT"
-check_exit 0 "ラベルの作成が失敗しても exit 0"
-check_calls "$CREATE_W_DEV" "ラベルの作成が失敗しても起票を続ける"
-
 # ---------------------------------------------------------------------
 # 10. 引数・環境変数の不正(gh を一度も呼ばない)
 # ---------------------------------------------------------------------
@@ -884,8 +871,4 @@ check_exit 1 "ci-tool-update の deviation は exit 1"
 check_no_gh "ci-tool-update の deviation では gh を呼ばない"
 
 # ---------------------------------------------------------------------
-if [ "$FAILED" -ne 0 ]; then
-    echo "::error::audit-issue.sh のテストに失敗しました。"
-    exit 1
-fi
-echo "全ケース成功。"
+finish_tests

@@ -11,10 +11,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/container-scan-issue.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 mkdir -p "$WORK/bin"
 PATH="$WORK/bin:$PATH"
@@ -130,7 +128,7 @@ check() {
 }
 
 # 使い方: check_calls <期待する呼び出し(改行区切り)> <説明>
-# gh api と gh label は毎回呼ばれるので比較から外す。
+# gh api は毎回呼ばれるので比較から外す。
 check_calls() {
     local want="$1" name="$2" got
     got=$(grep -E '^issue ' "$CALLS" || true)
@@ -230,21 +228,16 @@ setup "[]" "[]" ""
 GH_FAIL_ON=api check 1 "gh api が失敗したら赤"
 
 # ---------------------------------------------------------------------
-# 9. ラベルの作成
+# 9. ラベルを作らない(ラベルは sync-labels.yaml が作る)
 # ---------------------------------------------------------------------
-setup "[]" "[]" ""
+setup "[${ROW}]" "[${ROW}]" ""
 run_script
-if grep -qxF "label create container-vuln" "$CALLS"; then
-    echo "ok   ラベルの作成が呼ばれる"
-else
-    echo "FAIL ラベルの作成が呼ばれる"
+if grep -q '^label ' "$CALLS"; then
+    echo "FAIL ラベルを作らない"
     FAILED=1
+else
+    echo "ok   ラベルを作らない"
 fi
-
-# 既存ラベルに対して gh label create は非ゼロで終わる。
-# ここで赤にすると、2回目以降の実行が必ず失敗する。
-setup "[]" "[]" ""
-GH_FAIL_ON=label check 0 "ラベルが既にあっても赤にしない"
 
 # ---------------------------------------------------------------------
 # 10. 起票の本文に識別子と対象イメージが入る(要件 2.2)
@@ -417,8 +410,4 @@ setup "[]" "[${DOWNGRADED}]" "${ISSUE}"
 GH_FAIL_COMMENTS=1 check 1 "条件から外れた側でもコメントの取得に失敗したら赤"
 
 # ---------------------------------------------------------------------
-if [ "$FAILED" -ne 0 ]; then
-    echo "::error::container-scan-issue.sh のテストに失敗しました。"
-    exit 1
-fi
-echo "全ケース成功。"
+finish_tests

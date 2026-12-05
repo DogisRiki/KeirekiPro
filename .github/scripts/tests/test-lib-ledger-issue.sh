@@ -16,10 +16,8 @@
 set -uo pipefail
 
 LIB="$(cd "$(dirname "$0")/.." && pwd)/lib-ledger-issue.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 mkdir -p "$WORK/bin" "$WORK/bodies"
 CALLS="$WORK/calls.log"
@@ -130,12 +128,6 @@ run_rc() {
         bash -c 'set -uo pipefail; source "$1"; shift; "$@"' \
         _ "$LIB" "$@" >"$OUT" 2>"$ERR_OUT"
     LAST_EXIT=$?
-}
-
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1"
-    FAILED=1
 }
 
 # 使い方: check_exit <期待する終了コード> <説明>
@@ -256,7 +248,7 @@ check_called "^issue create .*--title ${TITLE}( |\$)" "決まったタイトル�
 check_called '^issue create .*--label audit( |$)' "指定のラベルを付けて作る"
 check_called '^issue create .*--repo owner/repo( |$)' "リポジトリを指定して作る"
 check_body_equals '^issue create ' "$WORK/initial.md" "本文はファイルの中身のまま"
-check_called '^label create audit( |$)' "ラベルが無いときに備えてラベルを作る"
+check_not_called '^label create' "ラベルは作らない(ラベルは sync-labels.yaml が作る)"
 check_not_called '^issue (comment|edit)|assignees' "作るときに他のIssueに触らない"
 
 reset
@@ -265,13 +257,6 @@ run_strict ledger_find_or_create "$TITLE" "$WORK/initial.md" ""
 check_exit 0 "ラベルが空でも作って 0 を返す"
 check_not_called '^issue create .*--label' "ラベルが空なら付けない"
 check_not_called '^label create' "ラベルが空ならラベルを作らない"
-
-reset
-printf '[]\n' >"$WORK/issues.json"
-export STUB_FAIL_ON=label
-run_strict ledger_find_or_create "$TITLE" "$WORK/initial.md" audit
-check_exit 0 "ラベルの作成の失敗(既にある場合を含む)は無視して作る"
-check_out "100" "ラベルの作成に失敗しても作ったIssueの番号を出す"
 
 reset
 printf '[]\n' >"$WORK/issues.json"
@@ -423,9 +408,4 @@ run_rc ledger_append_body 7 "$WORK/missing.md"
 check_exit 1 "追記の中身のファイルが無ければ 1 を返す"
 check_not_called '.' "追記の中身のファイルが無ければ gh を呼ばない"
 
-if [ "$FAILED" -eq 0 ]; then
-    echo "すべてのテストがPASSしました。"
-else
-    echo "失敗したテストがあります。"
-fi
-exit "$FAILED"
+finish_tests

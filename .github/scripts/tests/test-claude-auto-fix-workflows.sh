@@ -3,7 +3,8 @@
 # claude-auto-fix の2つのワークフローの組み立てを確かめる自動テスト
 # (design.md の「テストの方針」の test-claude-auto-fix-workflows.sh の項)
 #
-# 対象ごとのワークフロー claude-auto-fix-target.yaml と、振り分けのワークフロー claude-auto-fix.yaml を
+# 対象ごとのワークフロー claude-auto-fix-target.yaml と、振り分けのワークフロー claude-auto-fix.yaml と、
+# 対象ごとのワークフローが呼ぶ起点の作り直しの共通の手順(.github/actions/claude-auto-fix-base/action.yml)を
 # yq で JSON に直して読み、ジョブごとの権限、秘密の値を渡すジョブと手順、ジョブの順番と if、
 # 手順の順番と if、環境変数の渡し方、きっかけが設計のとおりであることを確かめる。
 # このテストは振り分けのワークフローの dispatch ジョブでも流れ、0以外で終われば対象ごとの実行を起動しない。
@@ -11,6 +12,7 @@
 # 環境変数:
 #   CAF_TARGET_WORKFLOW_FILE    対象ごとのワークフロー(既定は .github/workflows/claude-auto-fix-target.yaml)
 #   CAF_DISPATCH_WORKFLOW_FILE  振り分けのワークフロー(既定は .github/workflows/claude-auto-fix.yaml)
+#   CAF_BASE_ACTION_FILE        起点の作り直しの共通の手順(既定は .github/actions/claude-auto-fix-base/action.yml)
 #   CAF_CODEQL_WORKFLOW_FILE    CodeQL のワークフロー(既定は .github/workflows/codeql.yaml)。init と analyze の版を比べる
 #   CAF_WORKFLOWS_DIR           ワークフローのフォルダ(既定は .github/workflows)。lib-claude-auto-fix.sh の定数と突き合わせる値を作り直す
 #   CAF_REQUIRED_CHECKS_FILE    期待一覧(既定は .github/audit/required-checks.json)。同じく定数と突き合わせる値を作り直す
@@ -18,15 +20,15 @@
 #
 # ワークフローの手順は id で見分ける。2つのワークフローは、次の id を使う。
 #   prepare ジョブ: prepare(claude-auto-fix-prepare.sh を呼ぶ)、upload_trivy(成果物 trivy-results を上げる)
-#   edit ジョブ: download_trivy、base(起点のコードを作り直す)、materials、run_claude
+#   edit ジョブ: download_trivy、base(起点のコードを作り直す共通の手順を呼ぶ)、materials、run_claude
 #   verify ジョブ: alert(最初の手順)、base、rebuild_tools_<名前>(作り直しの道具)、apply、
 #     area_tools_<名前>(変わった領域の道具)、check、codeql_<名前>(codeql_init codeql_build codeql_analyze など)、confirm
-#   verify-image ジョブ: base、final(final.patch を当てる)、scan_check
+#   verify-image ジョブ: base(final.patch も当てる)、scan_check
 #     イメージは docker buildx build で、作業のフォルダの最上位から見た -f のパスと -t の名前で組み立て、
 #     trivy image でその名前を調べて -o のファイルに結果を書く。scan_check は、2つの結果のファイルごとに
 #     check-container-scan.sh を report で呼ぶ。このテストは、scan_check を、check-container-scan.sh を
 #     差し替えたフォルダで実際に動かして確かめる
-#   cooldown-push ジョブ: base、final。出力 sha に一時のブランチのコミットの SHA を出す。final は、環境変数 GH_TOKEN で
+#   cooldown-push ジョブ: base(final.patch も当てる)、push。出力 sha に一時のブランチのコミットの SHA を出す。push は、環境変数 GH_TOKEN で
 #     bot の PAT を受け取り、gh auth setup-git で git に資格情報を渡してから push する
 #   cooldown-graph ジョブ: make_list
 #   cooldown-judge ジョブ: submit_list、judge_npm、judge_go、judge_ci_tool、
@@ -44,14 +46,15 @@
 #     このテストは、この手順を実際に動かして確かめる)
 #   振り分けのワークフローの run-branch ジョブの手順は、id ではなく、run の中身で見分ける。tests/test- を含む手順が
 #   テストを流す手順で、claude-auto-fix-run-branch.sh を tests/ の外から呼ぶ手順がスクリプトを呼ぶ手順である
-#   base と final は、RUNNER_TEMP の下の base.patch と final.patch を読む。このテストは、base と final と、
-#   judge の4つの手順と scan_check と cleanup と、ほかのいくつかの手順を、使うコマンドを差し替えたフォルダで実際に動かす。
+#   base は、起点の作り直しの共通の手順を呼ぶ。共通の手順の中の手順は、rebuild(RUNNER_TEMP の下の base.patch を当てる)と
+#   final(final.patch を当てる)の id を使う。このテストは、ジョブごとの base の手順が渡す入力で rebuild と final を動かし、
+#   judge の4つの手順と scan_check と cleanup と、ほかのいくつかの手順も、使うコマンドを差し替えたフォルダで実際に動かす。
 #   手順の中の ${{ 式 }} は、テストが決めた値で置き換え、== != && || ! と括弧を評価する。差し替えたコマンドは、
 #   自分の名前と引数と環境変数を記録するので、呼ぶスクリプトの取り違えも見つかる
 #
 # 場合の名前:
 #   対象ごとのワークフロー: target_on target_permissions target_secrets target_order target_skip_to_report
-#     target_base target_tests_first target_prepare_trivy target_edit target_verify_order target_verify_outputs
+#     target_base target_base_action target_tests_first target_prepare_trivy target_edit target_verify_order target_verify_outputs
 #     target_verify_codeql target_verify_checkout target_verify_image target_report_steps target_job_results
 #     target_cleanup target_timeouts target_cooldown_push_if target_cooldown_graph target_cooldown_pnpm
 #     target_cooldown_judge target_cooldown_signature target_cooldown_signature_fail target_ref_branch target_cache
@@ -71,21 +74,15 @@ DISPATCH="${CAF_DISPATCH_WORKFLOW_FILE:-$ROOT/.github/workflows/claude-auto-fix.
 CODEQL="${CAF_CODEQL_WORKFLOW_FILE:-$ROOT/.github/workflows/codeql.yaml}"
 WF_DIR="${CAF_WORKFLOWS_DIR:-$ROOT/.github/workflows}"
 REQ="${CAF_REQUIRED_CHECKS_FILE:-$ROOT/.github/audit/required-checks.json}"
-CASE="${KP_TEST_CASE:-}"
-FAILED=0
-RAN=0
 
 command -v yq >/dev/null 2>&1 || { echo "yq がありません" >&2; exit 1; }
 command -v jq >/dev/null 2>&1 || { echo "jq がありません" >&2; exit 1; }
 
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
-ok() { echo "  ok: $1"; }
-ng() { echo "  NG: $1" >&2; FAILED=1; }
 check() { if [ "$2" = true ]; then ok "$1"; else ng "$1"; fi; }
-want() { if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then RAN=$((RAN + 1)); echo "[$1]"; return 0; fi; return 1; }
+CASE_HOOK=show_case
 
 # YAML を JSON に直す。読めないファイルは空のオブジェクトにし、場合ごとに失敗させる
 TJ="$WORK/target.json"
@@ -102,6 +99,13 @@ to_json() {
 to_json "$TARGET" "$TJ"
 to_json "$DISPATCH" "$DJ"
 to_json "$CODEQL" "$CJ"
+
+# 起点の作り直しの共通の手順(composite action)。run_step と patch_paths で動かせるよう、手順を jobs.action.steps に置いた JSON にする
+BASE_ACTION="${CAF_BASE_ACTION_FILE:-$ROOT/.github/actions/claude-auto-fix-base/action.yml}"
+BAJ="$WORK/base-action-raw.json"
+BJ="$WORK/base-action.json"
+to_json "$BASE_ACTION" "$BAJ"
+jq '{inputs: (.inputs // {}), outputs: (.outputs // {}), jobs: {action: {steps: (.runs.steps // [])}}}' "$BAJ" >"$BJ"
 
 # 式の正規化: 前後の ${{ }} と、すべての空白を除く
 # 無い値は空にする。false は "false" のまま残す(jq の // は false も無い値とみなすため使わない)
@@ -272,13 +276,14 @@ subst_expr() {
 }
 
 # 使い方: run_step <ジョブ> <手順の id> <作業のフォルダ> <式=値>...
+# 手順は変数 SF のファイルから読む(無ければ対象ごとのワークフロー)。共通の手順の手順は SF=$BJ とジョブ action で読む。
 # 手順の env と run の中の式を置き換え、作業のフォルダの中の手順の working-directory で、
 # Actions の run と同じ bash の形で動かす。GITHUB_WORKSPACE は作業のフォルダ、RUNNER_TEMP はその中の rt、
 # GITHUB_OUTPUT はその中の out、GITHUB_REPOSITORY は o/r、GITHUB_RUN_ID は RUN0 にする。終わり方は手順の終わり方で、手順が無ければ 98、対応の無い式があれば 99 で終わる
 run_step() {
     local job=$1 sid=$2 dir=$3 st wd run k v
     shift 3
-    st=$(step_text "$TJ" "$job" "$sid")
+    st=$(step_text "${SF:-$TJ}" "$job" "$sid")
     [ -n "$st" ] || return 98
     wd=$(jq -r '."working-directory" // "."' <<<"$st")
     local vars=()
@@ -321,10 +326,10 @@ EOF
 }
 
 # 使い方: patch_paths <ジョブ> <手順の id> <ファイルの名前>
-# 手順の中で、RUNNER_TEMP の下の、ファイルの名前で終わるパスを、canon_path でそろえて1行ずつ出す。
+# run_step と同じく、手順は変数 SF のファイルから読む。手順の中で、RUNNER_TEMP の下の、ファイルの名前で終わるパスを、canon_path でそろえて1行ずつ出す。
 # 正規表現の \x24 は $ の文字(perl が読む)
 patch_paths() {
-    all_of "$(step_text "$TJ" "$1" "$2")" '(\x24\{\{\s*runner\.temp\s*\}\}|\x24\{RUNNER_TEMP\}|\x24RUNNER_TEMP)/[A-Za-z0-9_./-]*'"$3" |
+    all_of "$(step_text "${SF:-$TJ}" "$1" "$2")" '(\x24\{\{\s*runner\.temp\s*\}\}|\x24\{RUNNER_TEMP\}|\x24RUNNER_TEMP)/[A-Za-z0-9_./-]*'"$3" |
         while IFS= read -r p; do canon_path "$p"; echo; done | sort -u
 }
 
@@ -346,18 +351,48 @@ patch_run() {
 }
 # patch_run の git と gh の引数を1行ずつ出す
 git_calls() { cut -f3 "$WORK/patch/stub_log"; }
+# base_inputs と base_act に渡す、ワークフローの入力 reason と、prepare と verify の出力の値
+BASE_MAP=(inputs.reason=trigger needs.prepare.outputs.base_sha=BASE0 needs.prepare.outputs.main_sha=MAIN0
+    needs.prepare.outputs.base_sha256=SHA0 needs.verify.outputs.final_sha256=FINAL0)
+# 使い方: base_inputs <ジョブ> <式=値>...
+# ジョブの base の手順(共通の手順を呼ぶ手順)の with の値の式を、引数の対応で置き換え、共通の手順の入力を
+# 「inputs.<名前>=<値>」の形で1行ずつ出す。with に無い入力は、共通の手順の既定の値にする。対応の無い式があれば 1 で終わる
+base_inputs() {
+    local j=$1 w k v
+    shift
+    w=$(step_text "$TJ" "$j" base)
+    [ -n "$w" ] || return 1
+    while IFS=$'\t' read -r k v; do
+        [ -n "$k" ] || continue
+        v=$(subst_expr "$v" "$@") || return 1
+        printf 'inputs.%s=%s\n' "$k" "$v"
+    done < <(jq -r --argjson w "$w" '.inputs | to_entries[] | .key as $k
+        | "\($k)\t\(if ($w.with // {} | has($k)) then $w.with[$k] | tostring else .value.default // "" | tostring end)"' "$BJ")
+}
+# 使い方: base_act <ジョブ> <共通の手順の手順の id> <ファイルの名前> <中身> <式=値>...
+# ジョブの base の手順が渡す入力で、共通の手順の手順を patch_run で動かし、手順の終わり方で終わる。
+# 入力で手順の if が真にならなければ 96 で、入力を作れなければ 99 で終わる
+base_act() {
+    local j=$1 s=$2 f=$3 body=$4 in c a=()
+    shift 4
+    in=$(base_inputs "$j" "$@") || return 99
+    mapfile -t a <<<"$in"
+    c=$(jq -r --arg s "$s" 'first(.jobs.action.steps[]? | select(.id == $s)) // {} | .if // "true" | tostring' "$BJ")
+    [ "$(subst_expr "\${{ $c }}" "${a[@]}")" = true ] || return 96
+    SF=$BJ patch_run action "$s" "$f" "$body" "${a[@]}"
+}
 # 使い方: final_bad <ジョブ>
-# ジョブの final の手順を、final.patch の SHA-256 が verify の出力と同じときと違うときで動かし、
-# 同じときに通って final.patch を当て、違うときに失敗するのでなければ、外れの名前を出す
+# ジョブの base の手順が渡す入力で、共通の手順の final の手順を、final.patch の SHA-256 が verify の出力と同じときと
+# 違うときで動かし、同じときに通って final.patch を当て、違うときに失敗するのでなければ、外れの名前を出す
 final_bad() {
     local j=$1 h e
     h=$(printf 'F\n' | sha256sum | cut -d' ' -f1)
-    [ -n "$(patch_paths "$j" final final.patch)" ] || { echo " パス"; return; }
-    patch_run "$j" final final.patch $'F\n' "needs.verify.outputs.final_sha256=$h" inputs.kind=container inputs.key=KEY0
+    [ -n "$(SF=$BJ patch_paths action final final.patch)" ] || { echo " パス"; return; }
+    base_act "$j" final final.patch $'F\n' "${BASE_MAP[@]}" "needs.verify.outputs.final_sha256=$h"
     e=$?
     { [ "$e" -eq 0 ] && git_calls | grep -E '(^| )apply( |$)' | grep -q 'final\.patch'; } || echo " 同じSHA-256"
-    patch_run "$j" final final.patch $'F\n' "needs.verify.outputs.final_sha256=0000" inputs.kind=container inputs.key=KEY0
-    case "$?" in 0 | 97 | 98 | 99) echo " 違うSHA-256" ;; esac
+    base_act "$j" final final.patch $'F\n' "${BASE_MAP[@]}" needs.verify.outputs.final_sha256=0000
+    case "$?" in 0 | 96 | 97 | 98 | 99) echo " 違うSHA-256" ;; esac
 }
 
 # cooldown の判定の手順を動かすフォルダを作り、パスを出す。3つの判定のスクリプトは、
@@ -500,11 +535,11 @@ if want target_secrets; then
     sh=$(step_text "$TJ" ship ship)
     n_all=$(count_of "$all" BOT_GITHUB_TOKEN)
     n_sh=$(count_of "$sh" BOT_GITHUB_TOKEN)
-    n_cp=$(count_of "$(step_text "$TJ" cooldown-push final)" BOT_GITHUB_TOKEN)
-    check "secrets.BOT_GITHUB_TOKEN は ship ジョブの ship の手順と cooldown-push ジョブの final の手順にだけ現れる(全体 $n_all、ship $n_sh、cooldown-push $n_cp)" \
+    n_cp=$(count_of "$(step_text "$TJ" cooldown-push push)" BOT_GITHUB_TOKEN)
+    check "secrets.BOT_GITHUB_TOKEN は ship ジョブの ship の手順と cooldown-push ジョブの push の手順にだけ現れる(全体 $n_all、ship $n_sh、cooldown-push $n_cp)" \
         "$([ "$n_sh" -gt 0 ] && [ "$n_cp" -gt 0 ] && [ "$n_all" = "$((n_sh + n_cp))" ] && echo true || echo false)"
     check "ship と cooldown-push の手順の GH_TOKEN は secrets.BOT_GITHUB_TOKEN である" \
-        "$([ "$(step_env "$TJ" ship ship GH_TOKEN)" = secrets.BOT_GITHUB_TOKEN ] && [ "$(step_env "$TJ" cooldown-push final GH_TOKEN)" = secrets.BOT_GITHUB_TOKEN ] && echo true || echo false)"
+        "$([ "$(step_env "$TJ" ship ship GH_TOKEN)" = secrets.BOT_GITHUB_TOKEN ] && [ "$(step_env "$TJ" cooldown-push push GH_TOKEN)" = secrets.BOT_GITHUB_TOKEN ] && echo true || echo false)"
     ed=$(job_text "$TJ" edit)
     mt=$(step_text "$TJ" edit materials)
     n_ed=$(token_count "$ed")
@@ -597,37 +632,82 @@ if want target_skip_to_report; then
 fi
 
 if want target_base; then
-    # 使い方: base_run <inputs.reason> <base.patch の中身> <base_sha256>。$j の base の手順を patch_run で動かす
+    # 起点の作り直しは、共通の手順(.github/actions/claude-auto-fix-base)にある。ジョブごとに、base の手順が渡す入力で、
+    # 共通の手順の rebuild の手順を動かして確かめる
+    hp=$(printf 'P\n' | sha256sum | cut -d' ' -f1)
+    he=$(printf '' | sha256sum | cut -d' ' -f1)
+    # 使い方: base_run <inputs.reason> <base.patch の中身> <base_sha256>。$j の base の手順が渡す入力で rebuild の手順を動かす
     base_run() {
-        patch_run "$j" base base.patch "$2" "inputs.reason=$1" needs.prepare.outputs.base_sha=BASE0 needs.prepare.outputs.main_sha=MAIN0 \
-            "needs.prepare.outputs.base_sha256=$3"
+        base_act "$j" rebuild base.patch "$2" "${BASE_MAP[@]}" "inputs.reason=$1" "needs.prepare.outputs.base_sha256=$3"
     }
-    for jb in edit:materials verify:apply verify-image:final cooldown-push:final ship:ship; do
-        j=${jb%%:*}
-        s=${jb#*:}
+    check "共通の手順の rebuild の手順が RUNNER_TEMP の下の base.patch を読む" \
+        "$([ -n "$(SF=$BJ patch_paths action rebuild base.patch)" ] && echo true || echo false)"
+    bad=""
+    for v in commit=yes final=all; do
+        SF=$BJ patch_run action rebuild base.patch '' inputs.reason=trigger inputs.base-sha=BASE0 inputs.main-sha=MAIN0 \
+            "inputs.base-sha256=$he" inputs.commit=false inputs.final=none "inputs.$v"
+        case "$?" in 0 | 97 | 98 | 99) bad="$bad $v" ;; esac
+    done
+    check "共通の手順の rebuild の手順が、入力 commit と final に決めていない値を受けると失敗する(外れ:${bad:- なし})" \
+        "$([ -z "$bad" ] && echo true || echo false)"
+    # jb は「ジョブ:base のあとに動く手順の id:渡す入力 commit:渡す入力 final」
+    for jb in edit:materials:false:none verify:apply:true:none verify-image:scan_check:false:apply cooldown-push:push:false:apply ship:ship:true:download; do
+        IFS=: read -r j s cm fn <<<"$jb"
         bi=$(step_idx "$TJ" "$j" base)
         si=$(step_idx "$TJ" "$j" "$s")
+        st=$(step_text "$TJ" "$j" base)
+        [ -n "$st" ] || st='{}'
+        in=$(base_inputs "$j" "${BASE_MAP[@]}" | sort)
+        ex=$(printf 'inputs.%s\n' reason=trigger base-sha=BASE0 main-sha=MAIN0 base-sha256=SHA0 "commit=$cm" "final=$fn" \
+            "final-sha256=$([ "$fn" = apply ] && echo FINAL0)" | sort)
+        check "$j の base の手順が共通の手順を呼び、prepare の出力と、commit: $cm と final: $fn を渡す(渡す入力: $(tr '\n' ' ' <<<"$in"))" \
+            "$(if [ "$(jq -r '.uses // ""' <<<"$st")" = ./.github/actions/claude-auto-fix-base ] && [ "$in" = "$ex" ] &&
+                jq -e --argjson w "$st" '($w.with // {} | keys) - (.inputs | keys) | length == 0' "$BJ" >/dev/null; then echo true; else echo false; fi)"
         bad=""
-        hp=$(printf 'P\n' | sha256sum | cut -d' ' -f1)
-        he=$(printf '' | sha256sum | cut -d' ' -f1)
-        [ -n "$(patch_paths "$j" base base.patch)" ] || bad="$bad パス"
         base_run trigger $'P\n' "$hp"
         e=$?
         g=$(git_calls)
         { [ "$e" -eq 0 ] && grep -q MAIN0 <<<"$g" && ! grep -q BASE0 <<<"$g" &&
             awk '/MAIN0/ { m = NR } /(^| )apply( |$)/ && /base\.patch/ && m && NR > m { a = 1 } END { exit !a }' <<<"$g"; } || bad="$bad trigger"
+        [ "$(grep -cE '(^| )commit( |$)' <<<"$g")" = "$([ "$cm" = true ] && echo 1 || echo 0)" ] || bad="$bad commit"
         base_run red-check '' "$he"
         e=$?
         g=$(git_calls)
-        { [ "$e" -eq 0 ] && grep -q BASE0 <<<"$g" && ! grep -q MAIN0 <<<"$g"; } || bad="$bad red-check"
+        { [ "$e" -eq 0 ] && grep -q BASE0 <<<"$g" && ! grep -q MAIN0 <<<"$g" && ! grep -qE '(^| )(apply|commit)( |$)' <<<"$g"; } || bad="$bad red-check"
         for r in trigger red-check; do
             base_run "$r" $'P\n' 0000
-            case "$?" in 0 | 97 | 98 | 99) bad="$bad $r:SHA-256の違いを見逃す" ;; esac
+            case "$?" in 0 | 96 | 97 | 98 | 99) bad="$bad $r:SHA-256の違いを見逃す" ;; esac
         done
-        check "$j の base の手順が red-check では base_sha を、そのほかでは main_sha を checkout して base.patch を当て、SHA-256 が base_sha256 と違えば失敗する(外れ:${bad:- なし})" \
+        check "$j の base の手順が、red-check では base_sha を、そのほかでは main_sha を checkout して base.patch を当て、$([ "$cm" = true ] && echo 当てた結果をコミットにし || echo コミットせず)、SHA-256 が base_sha256 と違えば失敗する(外れ:${bad:- なし})" \
             "$([ -z "$bad" ] && echo true || echo false)"
         check "$j の base の手順は $s の手順より前にある" "$([ "$bi" -ge 0 ] && [ "$si" -gt "$bi" ] && echo true || echo false)"
     done
+fi
+
+if want target_base_action; then
+    check "共通の手順が target/ を fetch-depth: 0 と persist-credentials: false で1回だけ checkout する" \
+        "$(jq '[.jobs.action.steps[]? | select(.uses // "" | startswith("actions/checkout@"))] as $c | ($c | length) == 1
+            and $c[0].with.path == "target" and ($c[0].with["fetch-depth"] | tostring) == "0"
+            and ($c[0].with["persist-credentials"] | tostring) == "false"' "$BJ")"
+    ai=$(jq -r '[.jobs.action.steps[]? | if (.uses // "" | startswith("actions/checkout@")) then "checkout"
+        elif (.uses // "" | startswith("actions/download-artifact@")) then "download:" + (.with.name // "") else .id // "" end] | join(" ")' "$BJ")
+    check "共通の手順は、target/ の checkout、base-patch と final-patch の取り出し、rebuild、final の順に並ぶ(並び: ${ai:-なし})" \
+        "$([ "$ai" = "checkout download:base-patch download:final-patch rebuild final" ] && echo true || echo false)"
+    check "共通の手順が、成果物を RUNNER_TEMP に取り出す" \
+        "$(jq "$JQ_NORM"' [.jobs.action.steps[]? | select(.uses // "" | startswith("actions/download-artifact@")) | .with.path | norm] as $p
+            | ($p | length) == 2 and all($p[]; . == "runner.temp")' "$BJ")"
+    df=$(jq -r 'first(.jobs.action.steps[]? | select(.with.name? == "final-patch")) // {} | .if // "true" | tostring' "$BJ")
+    af=$(jq -r 'first(.jobs.action.steps[]? | select(.id == "final")) // {} | .if // "true" | tostring' "$BJ")
+    bad=""
+    for f in none download apply; do
+        [ "$(subst_expr "\${{ $df }}" "inputs.final=$f")" = "$([ "$f" = none ] && echo false || echo true)" ] || bad="$bad final-patchの取り出し:$f"
+        [ "$(subst_expr "\${{ $af }}" "inputs.final=$f")" = "$([ "$f" = apply ] && echo true || echo false)" ] || bad="$bad final:$f"
+    done
+    check "共通の手順は、入力 final が none でないときに final-patch を取り出し、apply のときだけ final の手順で当てる(外れ:${bad:- なし})" \
+        "$([ -z "$bad" ] && echo true || echo false)"
+    check "共通の手順の出力 start は rebuild の手順の出力 start である" \
+        "$([ "$(jq -r "$JQ_NORM"' .outputs.start.value | norm' "$BJ")" = steps.rebuild.outputs.start ] && echo true || echo false)"
+    check "共通の手順に秘密の値とトークンが無い" "$(jq 'tojson | test("secrets|github\\.token") | not' "$BAJ")"
 fi
 
 if want target_tests_first; then
@@ -646,12 +726,12 @@ if want target_tests_first; then
     # 今ある検査のスクリプトも、呼ぶジョブの中で、呼ぶ手順より前の手順でそのテストを流す
     miss=$(perl -F'\t' -lane '
         my ($j, $i, $r) = @F; $r //= "";
-        my $n = qr/check-(?:trivy-version|container-scan|dependency-snapshot|dependency-cooldown|go-release-age|ci-tool-release-age)/;
+        my $n = qr/check-(?:container-scan|dependency-snapshot|dependency-cooldown|go-release-age|ci-tool-release-age)/;
         while ($r =~ /(?<![-\w])test-($n)\.sh/g) { $t{"$j $1"} //= $i }
         while ($r =~ /(?<![-\w])($n)\.sh/g) { push @c, [$j, $i, $1] }
         END { for (@c) { my ($j, $i, $n) = @$_; my $k = "$j $n"; print "$j:$n" unless defined $t{$k} && $t{$k} < $i } }
     ' "$WORK/runs.tsv" | sort -u | tr '\n' ' ')
-    check "check-trivy-version.sh などの今ある検査のスクリプトも、呼ぶ前にそのテストを流す(足りない: ${miss:-なし})" \
+    check "check-container-scan.sh などの今ある検査のスクリプトも、呼ぶ前にそのテストを流す(足りない: ${miss:-なし})" \
         "$([ -z "$miss" ] && echo true || echo false)"
 fi
 
@@ -780,12 +860,11 @@ if want target_verify_codeql; then
 fi
 
 if want target_verify_checkout; then
-    check "target/ を fetch-depth: 0 で1回だけ checkout する" \
-        "$(jq '[.jobs.verify.steps[]? | select((.uses // "" | startswith("actions/checkout@")) and .with.path == "target")] as $c
-            | ($c | length) == 1 and ($c[0].with["fetch-depth"] | tostring) == "0"' "$TJ")"
-    ci=$(jq -r '[.jobs.verify.steps[]? | (.uses // "" | startswith("actions/checkout@")) and .with.path == "target"] | index(true) // -1' "$TJ")
-    check "target/ の checkout、base、apply の順に並ぶ" \
-        "$(if [ "$ci" -ge 0 ] && [ "$(step_idx "$TJ" verify base)" -gt "$ci" ] && [ "$(step_idx "$TJ" verify apply)" -gt "$(step_idx "$TJ" verify base)" ]; then echo true; else echo false; fi)"
+    # target/ の checkout は、base の手順が呼ぶ共通の手順の中にある(target_base_action が確かめる)
+    check "verify ジョブは target/ を自分で checkout せず、base の手順で共通の手順を呼ぶ" \
+        "$(if [ "$(jq '[.jobs.verify.steps[]? | select((.uses // "" | startswith("actions/checkout@")) and .with.path == "target")] | length' "$TJ")" = 0 ] && [ "$(jq -r 'first(.jobs.verify.steps[]? | select(.id == "base")) // {} | .uses // ""' "$TJ")" = ./.github/actions/claude-auto-fix-base ]; then echo true; else echo false; fi)"
+    check "base、apply の順に並ぶ" \
+        "$(if [ "$(step_idx "$TJ" verify base)" -ge 0 ] && [ "$(step_idx "$TJ" verify apply)" -gt "$(step_idx "$TJ" verify base)" ]; then echo true; else echo false; fi)"
     check "依存のキャッシュを保存しない" \
         "$(jq '[.jobs.verify.steps[]? | select(
             (.uses // "" | test("^actions/cache(/save)?@"))
@@ -797,14 +876,14 @@ if want target_verify_image; then
     vi=$(job_text "$TJ" verify-image)
     check "ランナーが ubuntu-24.04-arm で、本番の Dockerfile から linux/arm64 で組み立て、Trivy で調べる" \
         "$(if [ "$(jq -r ".jobs.\"verify-image\".\"runs-on\" // \"\"" "$TJ")" = "ubuntu-24.04-arm" ] && arm_builds verify-image target/docker/backend/Dockerfile.prod && has "$vi" "verified-trivy"; then echo true; else echo false; fi)"
-    check "final の手順が final.patch の SHA-256 を verify の出力と比べ、同じときだけ当てる(外れ:$(final_bad verify-image))" \
+    check "base の手順が final.patch の SHA-256 を verify の出力と比べ、同じときだけ当てる(外れ:$(final_bad verify-image))" \
         "$([ -z "$(final_bad verify-image)" ] && echo true || echo false)"
     check "イメージを、final.patch を当てた target/ の Dockerfile から、文脈 target/backend で組み立てる" \
         "$(if [ "$(build_ctx verify-image target/docker/backend/Dockerfile.prod)" = target/backend ] && [ -z "$(build_ctx verify-image docker/backend/Dockerfile.prod)" ]; then echo true; else echo false; fi)"
     bi=$(jq -r '[.jobs."verify-image".steps[]? | (.run // "" | test("docker\\s+buildx\\s+build"))] | to_entries | map(select(.value) | .key) | map(tostring) | join(" ")' "$TJ")
-    fi_=$(step_idx "$TJ" verify-image final)
+    fi_=$(step_idx "$TJ" verify-image base)
     si=$(step_idx "$TJ" verify-image scan_check)
-    check "イメージを組み立てる手順は final のあと、scan_check の前にある(番号: ${bi:-なし})" \
+    check "イメージを組み立てる手順は base のあと、scan_check の前にある(番号: ${bi:-なし})" \
         "$(jq -n --arg b "$bi" --argjson f "$fi_" --argjson s "$si" '($b | split(" ") | map(select(. != "") | tonumber)) as $a | ($a | length) > 0 and $f >= 0 and ($a | all(. > $f and . < $s))')"
     itag=$(build_tag verify-image target/docker/backend/Dockerfile.prod)
     tl=$(trivy_lines verify-image)
@@ -945,24 +1024,31 @@ if want target_cooldown_push_if; then
     check "cooldown-push は verify ジョブが通ったときだけ動く" \
         "$(yes_if conj_has "$(job_if "$TJ" cooldown-push)" "needs.verify.result=='success'")"
     # 一時のブランチの名前は fix/claude-auto-fix-cooldown-<kind>-<key のスラグ> で、出力 branch に同じ名前を出す
-    patch_run cooldown-push final final.patch $'F\n' "needs.verify.outputs.final_sha256=$(printf 'F\n' | sha256sum | cut -d' ' -f1)" \
-        inputs.kind=go-module inputs.key=golang.org/x/net@V0.1
+    patch_run cooldown-push push final.patch '' inputs.kind=go-module inputs.key=golang.org/x/net@V0.1
     e=$?
     pb=$(sed -n 's/^branch=//p' "$WORK/patch/out" 2>/dev/null)
     check "cooldown-push が一時のブランチ fix/claude-auto-fix-cooldown-<種類>-<key のスラグ> に push し、その名前を出力 branch に出す(出力: ${pb:-なし})" \
-        "$(if [ "$e" -eq 0 ] && [ "$pb" = fix/claude-auto-fix-cooldown-go-module-golang-org-x-net-v0-1 ] && git_calls | grep -E '(^| )push( |$)' | grep -qF "refs/heads/$pb" && [ "$(jq -r "$JQ_NORM"' .jobs."cooldown-push".outputs.branch | norm' "$TJ")" = steps.final.outputs.branch ] && [ "$(jq -r "$JQ_NORM"' .jobs."cooldown-push".outputs.sha | norm' "$TJ")" = steps.final.outputs.sha ]; then echo true; else echo false; fi)"
+        "$(if [ "$e" -eq 0 ] && [ "$pb" = fix/claude-auto-fix-cooldown-go-module-golang-org-x-net-v0-1 ] && git_calls | grep -E '(^| )push( |$)' | grep -qF "refs/heads/$pb" && [ "$(jq -r "$JQ_NORM"' .jobs."cooldown-push".outputs.branch | norm' "$TJ")" = steps.push.outputs.branch ] && [ "$(jq -r "$JQ_NORM"' .jobs."cooldown-push".outputs.sha | norm' "$TJ")" = steps.push.outputs.sha ]; then echo true; else echo false; fi)"
     # GitHub は .github/workflows/ を変えるコミットを GITHUB_TOKEN で push させないので、bot の PAT で push する。
     # gh auth setup-git が GH_TOKEN の PAT を git に渡したあとに、git push が同じ GH_TOKEN のもとで動くこと
     ga=$(awk -F'\t' '$1 == "gh" && $3 == "auth setup-git" && $6 == "BOT0" && !g { g = NR }
         $1 == "git" && $3 ~ /(^| )push( |$)/ { p = NR; t = $6 } END { if (g && p > g && t == "BOT0") print "yes" }' "$WORK/patch/stub_log" 2>/dev/null)
-    check "cooldown-push の final の手順が、GH_TOKEN の bot の PAT で gh auth setup-git を動かしてから push する" \
+    check "cooldown-push の push の手順が、GH_TOKEN の bot の PAT で gh auth setup-git を動かしてから push する" \
         "$([ "$e" -eq 0 ] && [ "$ga" = yes ] && echo true || echo false)"
     check "cooldown-push の権限は contents: read だけである" "$(yes_if perm_is "$TJ" cooldown-push '{"contents":"read"}')"
     cp=$(job_text "$TJ" cooldown-push)
     check "cooldown-push が final.patch を確かめて当て、一時のブランチ fix/claude-auto-fix-cooldown- に push する" \
-        "$(if has "$cp" "fix/claude-auto-fix-cooldown-" && has "$(step_text "$TJ" cooldown-push final)" "needs.verify.outputs.final_sha256"; then echo true; else echo false; fi)"
-    check "cooldown-push の final の手順が final.patch の SHA-256 を verify の出力と比べ、同じときだけ当てて push する(外れ:$(final_bad cooldown-push))" \
-        "$(if [ -z "$(final_bad cooldown-push)" ] && { patch_run cooldown-push final final.patch $'F\n' "needs.verify.outputs.final_sha256=$(printf 'F\n' | sha256sum | cut -d' ' -f1)" inputs.kind=container inputs.key=KEY0 github.run_id=RUN0; git_calls | grep -E '(^| )push( |$)' | grep -q 'fix/claude-auto-fix-cooldown-'; }; then echo true; else echo false; fi)"
+        "$(if has "$cp" "fix/claude-auto-fix-cooldown-" && [ "$(step_with "$TJ" cooldown-push base final-sha256)" = needs.verify.outputs.final_sha256 ]; then echo true; else echo false; fi)"
+    check "cooldown-push の base の手順が final.patch の SHA-256 を verify の出力と比べ、同じときだけ当て、push の手順が push する(外れ:$(final_bad cooldown-push))" \
+        "$(if [ -z "$(final_bad cooldown-push)" ] && { patch_run cooldown-push push final.patch '' inputs.kind=container inputs.key=KEY0 github.run_id=RUN0; git_calls | grep -E '(^| )push( |$)' | grep -q 'fix/claude-auto-fix-cooldown-'; }; then echo true; else echo false; fi)"
+    # 共通の手順を読むために、このワークフローのファイルと同じコミット(ref を渡さない checkout)から、
+    # 共通の手順のフォルダだけを取り出す。直す対象のコードと Claude が変えたコードは、作業のフォルダの最上位に置かない
+    check "cooldown-push が、base の手順の前に、ref を渡さない checkout で共通の手順のフォルダだけを取り出す" \
+        "$(jq --argjson b "$(step_idx "$TJ" cooldown-push base)" '.jobs."cooldown-push".steps as $s
+            | [$s | to_entries[] | select((.value.uses // "" | startswith("actions/checkout@")) and (.value.with.path // "") == "")] as $c
+            | ($c | length) == 1 and $c[0].key < $b and ($c[0].value.with | has("ref") | not)
+            and ($c[0].value.with["sparse-checkout"] | tostring | gsub("\\s+$"; "")) == ".github/actions/claude-auto-fix-base/"
+            and ($c[0].value.with["sparse-checkout-cone-mode"] | tostring) == "false"' "$TJ")"
 fi
 
 if want target_cooldown_graph; then
@@ -1539,12 +1625,4 @@ if want const_rerun_needs; then
             and all($c[]; length == (unique | length))')"
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "知らない場合の名前です: $CASE" >&2
-    exit 1
-fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "失敗した確かめがあります" >&2
-    exit 1
-fi
-echo "すべての確かめが通りました($RAN の場合)"
+finish_tests

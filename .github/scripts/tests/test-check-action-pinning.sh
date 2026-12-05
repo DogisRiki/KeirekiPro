@@ -11,12 +11,10 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-action-pinning.sh"
 # 一時領域の確保に失敗したまま進むと rm -rf が意図しない絶対パスを対象にするため、
 # ディレクトリが実在することを確認してから trap を設定する
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-FAILED=0
 
 SHA_A=3d3c42e5aac5ba805825da76410c181273ba90b1
 SHA_B=249970729cb0ef3589644e2896645e5dc5ba9c38
@@ -114,8 +112,4 @@ check 0 "検査対象外のファイルのタグ参照" m_unrelated_file
 check_summary "actions/cache@v5" "違反した参照がSummaryに出る" m_tag
 check_summary "base.yaml:9" "違反した箇所のファイルと行番号がSummaryに出る" m_tag
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "::error::check-action-pinning.sh のテストが失敗しました。"
-    exit 1
-fi
-echo "全ケース成功。"
+finish_tests

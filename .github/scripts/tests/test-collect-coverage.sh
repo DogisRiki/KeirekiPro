@@ -31,10 +31,8 @@ REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 REAL_VITE="${REPO_ROOT}/frontend/vite.config.ts"
 REAL_GO_MOD="${REPO_ROOT}/backend/go.mod"
 REAL_TESTCOVERAGE="${REPO_ROOT}/backend/.testcoverage.yml"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 if [ ! -f "$SCRIPT" ]; then
     echo "FAIL: ${SCRIPT} がありません"
@@ -46,12 +44,6 @@ for f in "$REAL_VITE" "$REAL_GO_MOD" "$REAL_TESTCOVERAGE"; do
         exit 1
     fi
 done
-
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1"
-    FAILED=1
-}
 
 # 使い方: check_eq <期待> <実際> <説明>
 check_eq() {
@@ -645,8 +637,4 @@ run_script "$FAKE/no-such-dir/out.md"
 check_rc 2 "$RC" "出力ファイルに書けないと終了コード 2"
 
 echo
-if [ "$FAILED" -ne 0 ]; then
-    echo "失敗したテストがあります"
-    exit 1
-fi
-echo "全てのテストが通りました"
+finish_tests

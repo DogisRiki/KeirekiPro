@@ -64,8 +64,14 @@ updates:
   # メジャー更新を除外しないのは、アクションの通常の更新経路がメジャー版の切り替え
   # (v5からv6など)であり、除外すると更新が事実上止まるため。
   # .github/workflows/ はCODEOWNERS保護対象で、所有者の承認なしにはマージされない。
+  # "/" は .github/workflows/ のワークフローだけを読み、.github/actions/ の下の共通の手順を読まない。
+  # 共通の手順の中の SHA で固定したアクションも更新するよう、共通の手順のフォルダも並べる。
+  # groups はフォルダごとにまとまるので、同じアクションの更新でも、フォルダごとに別の PR になる。
+  # 参照: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#directories-or-directory--
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/*"
     schedule:
       interval: "monthly"
     open-pull-requests-limit: 5

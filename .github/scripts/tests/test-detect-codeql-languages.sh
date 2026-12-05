@@ -13,10 +13,8 @@ set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/detect-codeql-languages.sh"
 REAL_TABLE="$(cd "$(dirname "$0")/../.." && pwd)/codeql/languages.tsv"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 ACTIONS_ROW='{"language":"actions","build-mode":"none","build-command":""}'
 JS_ROW='{"language":"javascript-typescript","build-mode":"none","build-command":""}'
@@ -46,11 +44,6 @@ run_real() {
     : >"$WORK/github_output"
     (cd "$REPO" && GITHUB_OUTPUT="$WORK/github_output" bash "$SCRIPT" "$REAL_TABLE") >"$WORK/out" 2>"$WORK/err"
     RC=$?
-}
-
-fail() {
-    echo "FAIL: $1"
-    FAILED=1
 }
 
 check_rc() {
@@ -113,16 +106,9 @@ check_github_output() {
     fi
 }
 
-CASE="${KP_TEST_CASE:-}"
-RAN=0
-want() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        RAN=$((RAN + 1))
-        echo "--- $1 ---"
-        return 0
-    fi
-    return 1
-}
+# 流す場合ごとに、場合の名前を出す
+start_case() { echo "--- $1 ---"; }
+CASE_HOOK=start_case
 
 if want three-languages; then
     new_repo
@@ -194,14 +180,4 @@ if want github-output; then
     check_out "[${ACTIONS_ROW},${GO_ROW},${JS_ROW}]" "GITHUB_OUTPUT が無くても標準出力に JSON を出す"
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "FAIL: KP_TEST_CASE=${CASE} に当たる場合がありません"
-    FAILED=1
-fi
-
-if [ "$FAILED" -eq 0 ]; then
-    echo "すべてのテストがPASSしました。"
-else
-    echo "失敗したテストがあります。"
-fi
-exit "$FAILED"
+finish_tests

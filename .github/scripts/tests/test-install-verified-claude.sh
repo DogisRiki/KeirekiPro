@@ -20,11 +20,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/install-verified-claude.sh"
-CASE="${KP_TEST_CASE:-}"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 VERSION=2.1.323
 BASE=https://dist.example.invalid
 CLAUDE_FPR=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
@@ -127,12 +124,6 @@ run() {
     RC=$?
 }
 
-ok() { echo "ok   $1"; }
-ng() {
-    echo "FAIL $1"
-    FAILED=1
-}
-
 # 使い方: expect_fail <名前> <説明> <理由の文に含まれるはずの文字列>
 expect_fail() {
     if [ "$RC" -eq 1 ] && grep -qF -- "$3" "$WORK/$1/err" && [ ! -s "$WORK/$1/github_path" ]; then
@@ -196,8 +187,4 @@ if selected bad_version; then
     expect_fail bad_version "版の形が違えば失敗する" "版の形が違います"
 fi
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "install-verified-claude.sh のテストに失敗しました"
-    exit 1
-fi
-echo "install-verified-claude.sh のテストはすべて通りました"
+finish_tests

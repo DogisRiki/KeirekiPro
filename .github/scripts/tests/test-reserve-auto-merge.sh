@@ -23,10 +23,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/reserve-auto-merge.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 QUERY_TOKEN="query-token"
 RESERVE_TOKEN_VALUE="reserve-token"
@@ -1262,8 +1260,4 @@ else
     ok "想定していない gh の呼び出しが無い(照会・予約・head の照会・知らせの一覧とコメントだけ)"
 fi
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "テストに失敗があります。"
-    exit 1
-fi
-echo "全てのテストが通りました。"
+finish_tests

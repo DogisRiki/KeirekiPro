@@ -19,10 +19,8 @@
 set -uo pipefail
 
 LIB="$(cd "$(dirname "$0")/.." && pwd)/lib-notice-comment.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
 mkdir -p "$WORK/bin" "$WORK/bodies"
 CALLS="$WORK/calls.log"
@@ -122,12 +120,6 @@ run_rc() {
         bash -c 'set -uo pipefail; source "$1"; shift; "$@"' \
         _ "$LIB" "$@" >"$OUT" 2>"$ERR_OUT"
     LAST_EXIT=$?
-}
-
-pass() { echo "PASS: $1"; }
-fail() {
-    echo "FAIL: $1"
-    FAILED=1
 }
 
 # 使い方: check_exit <期待する終了コード> <説明>
@@ -437,9 +429,4 @@ run_rc notice_last_kind abc auto-merge-notice
 check_exit 1 "種類の取り出しで番号が数字でなければ 1 を返す"
 check_not_called '.' "種類の取り出しで番号が不正なら gh を呼ばない"
 
-if [ "$FAILED" -eq 0 ]; then
-    echo "すべてのテストがPASSしました。"
-else
-    echo "失敗したテストがあります。"
-fi
-exit "$FAILED"
+finish_tests

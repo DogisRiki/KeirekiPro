@@ -19,10 +19,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/install-verified-trivy.sh"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 VERSION=1.2.3
 TARBALL="trivy_${VERSION}_Linux-64bit.tar.gz"
 ISSUER="https://token.actions.githubusercontent.com"
@@ -102,12 +100,6 @@ run() {
         TRIVY_INSTALL_DIR="$d/install" GITHUB_PATH="$d/github_path" \
         bash "$SCRIPT" "${2:-$VERSION}" >/dev/null 2>"$d/err"
     RC=$?
-}
-
-ok() { echo "ok   $1"; }
-ng() {
-    echo "FAIL $1"
-    FAILED=1
 }
 
 # 使い方: expect_fail <名前> <説明> <理由の文に含まれるはずの文字列>
@@ -221,8 +213,4 @@ build otherarch
 FAKE_UNAME_M=s390x run otherarch
 expect_fail otherarch "x64 でも arm64 でもないランナーでは失敗する" "x64 と arm64 のランナーにだけ対応しています"
 
-if [ "$FAILED" -ne 0 ]; then
-    echo "install-verified-trivy.sh のテストに失敗しました"
-    exit 1
-fi
-echo "install-verified-trivy.sh のテストはすべて通りました"
+finish_tests

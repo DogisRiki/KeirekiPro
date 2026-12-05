@@ -15,17 +15,9 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPT="$HERE/claude-auto-fix-materials.sh"
 PROMPT="$(cd "$HERE/.." && pwd)/claude-auto-fix/prompt.md"
-WORK=$(mktemp -d) || exit 1
-[ -n "$WORK" ] && [ -d "$WORK" ] || exit 1
-trap 'rm -rf "$WORK"' EXIT
-FAILED=0
-CASE="${KP_TEST_CASE:-}"
-RAN=0
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
 
-ok() { echo "  ok: $1"; }
-ng() { echo "  NG: $1" >&2; FAILED=1; }
-expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1(期待: [$3] 実際: [$2])"; fi; }
-want() { if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then RAN=$((RAN + 1)); return 0; fi; return 1; }
 has() { if grep -qF -- "$2" "$3"; then ok "$1"; else ng "$1(${2} がありません)"; fi; }
 lacks() { if grep -qF -- "$2" "$3"; then ng "$1(${2} があります)"; else ok "$1"; fi; }
 
@@ -496,12 +488,4 @@ if want fail; then
     if ! env -u RUNNER_TEMP bash "$SCRIPT" codeql 17 trigger "" "" "" >"$WORK/out" 2>"$WORK/err" && [ -z "$(cat "$WORK/out")" ]; then ok "RUNNER_TEMP が無ければ0以外で終わる"; else ng "RUNNER_TEMP が無いのに通った"; fi
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "NG: 場合 ${CASE} はありません"
-    exit 1
-fi
-if [ "$FAILED" -ne 0 ]; then
-    echo "claude-auto-fix-materials.sh のテストに失敗しました"
-    exit 1
-fi
-echo "claude-auto-fix-materials.sh のテストはすべて通りました"
+finish_tests

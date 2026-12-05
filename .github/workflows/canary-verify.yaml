@@ -37,7 +37,8 @@ name: Canary Verify
 # 対象期間の窓を持たないため。対象は常に実行時のUTC年月のカナリア5件)。
 #
 # 判定の基準と報告の文面は判定スクリプト側、Issueの操作と本文は
-# audit-issue.sh 側が持つ。ここは実行編成と集約のみ。
+# audit-issue.sh 側が持つ。結果の集約と通知と結論の処理は、audit-weekly.yaml と
+# 共通の lib-audit-steps.sh が持つ。ここは実行編成のみ。
 
 on:
   schedule:
@@ -78,16 +79,13 @@ jobs:
       # 判定。自己テスト → 本判定 の順に行い、結果をステップ出力
       # result(none / deviation / undecidable)に書く。このステップ自体は
       # 常に成功で終わり(set +e で途中の失敗でも止めない)、成否は Conclude が
-      # 決める。
+      # 決める。自己テストの流し方、結果の集め方、報告の写し方は
+      # lib-audit-steps.sh が持ち、audit-weekly.yaml と同じものを使う。
       #
       # 自己テストを先に置く。壊れた判定スクリプトの結論(緑も赤も)を信用せず、
       # 失敗したら本判定を行わずに判定不能とする(audit-weekly.yaml と同じ、
-      # 自テスト後に本判定の型)。本判定は1本だけのため集約ループは持たない。
-      #
-      # 判定スクリプトの報告は GITHUB_STEP_SUMMARY を一時ファイルへ向けて受け、
-      # 本来の Job Summary と報告ファイル(Issue本文に載せる)の両方へ写す。
-      # 報告ファイルへの書き込みに失敗したら、Issueで内容を伝えられないため
-      # 判定不能に倒す。
+      # 自テスト後に本判定の型)。test-lib-audit-steps は、判定・通知・結論の
+      # 共通の処理を確かめる。
       #
       # 本判定の対象年月の引数は省略し、実行時のUTC年月のカナリア5件を照合する
       # (スクリプトの既定値)。スクリプトは GITHUB_REPOSITORY(ランナーの
@@ -102,79 +100,12 @@ jobs:
         run: |
           set +e
           set -uo pipefail
-          report="${RUNNER_TEMP}/audit-report.md"
-          overall=none
-
-          # 報告ファイルが作れないと、通知で内容を伝えられない
-          if ! : >"$report"; then
-            echo "::error::報告ファイルを作成できませんでした: ${report}"
-            overall=undecidable
+          . .github/scripts/lib-audit-steps.sh
+          audit_judge_begin
+          if audit_selftests test-lib-audit-steps test-check-canary-results; then
+            run_check canary "カナリア照合" .github/scripts/check-canary-results.sh .github/audit/required-checks.json
           fi
-
-          # 報告を Job Summary と報告ファイルの両方へ追記する
-          emit() {
-            printf '%s\n' "$1" >>"$GITHUB_STEP_SUMMARY"
-            if ! printf '%s\n' "$1" >>"$report"; then
-              echo "::error::報告ファイルへの書き込みに失敗しました: ${report}"
-              overall=undecidable
-            fi
-          }
-
-          echo "::group::test-check-canary-results.sh"
-          bash .github/scripts/tests/test-check-canary-results.sh
-          selftest_rc=$?
-          echo "::endgroup::"
-
-          if [ "$selftest_rc" -ne 0 ]; then
-            echo "::error::test-check-canary-results.sh が失敗しました。"
-            emit "### 判定スクリプトの自己テストの失敗"
-            emit ""
-            emit "判定スクリプトのテストに失敗したため、本判定を実行しませんでした(判定不能)。失敗したテストは実行ログの Judge ステップで確認できます。"
-            overall=undecidable
-          else
-            part="${RUNNER_TEMP}/audit-summary-canary.md"
-            : >"$part"
-            echo "::group::canary(カナリア照合)"
-            GITHUB_STEP_SUMMARY="$part" bash .github/scripts/check-canary-results.sh .github/audit/required-checks.json
-            rc=$?
-            echo "::endgroup::"
-            if ! cat "$part" >>"$GITHUB_STEP_SUMMARY"; then
-              echo "::warning::canary の報告を Job Summary に写せませんでした。"
-            fi
-            if ! cat "$part" >>"$report"; then
-              echo "::error::canary の報告を報告ファイルに写せませんでした。"
-              overall=undecidable
-            fi
-            case "$rc" in
-              0)
-                echo "canary: 逸脱なし"
-                ;;
-              1)
-                echo "canary: 逸脱あり"
-                if [ "$overall" = none ]; then
-                  overall=deviation
-                fi
-                ;;
-              2)
-                echo "canary: 判定不能"
-                overall=undecidable
-                ;;
-              *)
-                # 契約外の終了コードでは判定スクリプトの報告が無いことがあるため、
-                # 理由をここで補う
-                echo "::error::canary が想定外の終了コード ${rc} で終了しました。"
-                emit ""
-                emit "- canary: 判定スクリプトが想定外の終了コード ${rc} で終了したため、判定不能として扱います。"
-                overall=undecidable
-                ;;
-            esac
-          fi
-
-          echo "カナリア照合の結果: ${overall}"
-          # 書けなければ result は空になり、Notify と Conclude が判定不能として扱う
-          if ! echo "result=${overall}" >>"$GITHUB_OUTPUT"; then
-            echo "::error::判定結果をステップ出力に書けませんでした。判定不能として扱われます。"
-          fi
+          audit_judge_end カナリア照合
           exit 0
 
       # 通知スクリプトのテスト。判定の後に置くのは、ここが落ちても判定結果を
@@ -195,17 +126,8 @@ jobs:
           RESULT: ${{ steps.judge.outputs.result }}
         run: |
           set -euo pipefail
-          report="${RUNNER_TEMP}/audit-report.md"
-          result="${RESULT:-}"
-          if [ -z "$result" ]; then
-            echo "::warning::判定ステップが結果を出力しませんでした。判定不能として通知します。"
-            result=undecidable
-            {
-              echo ""
-              echo "- 判定ステップが結果を出力せずに終了しました(判定不能)。実行ログの Judge ステップを確認してください。"
-            } >>"$report"
-          fi
-          bash .github/scripts/audit-issue.sh canary "$result" "$report"
+          . .github/scripts/lib-audit-steps.sh
+          audit_notify canary
 
       # 実行の結論。逸脱なし・逸脱ありで、かつ通知が成功したときだけ成功する。
       # 判定不能と通知の失敗は赤で終わらせる(再判定は re-run でも新規の
@@ -217,25 +139,5 @@ jobs:
           NOTIFY_OUTCOME: ${{ steps.notify.outcome }}
         run: |
           set -uo pipefail
-          failed=0
-          case "${RESULT:-}" in
-            none)
-              echo "カナリア照合: 逸脱なし"
-              ;;
-            deviation)
-              echo "::notice::カナリア照合で逸脱を検知しました。内容はIssue「カナリア照合: 逸脱あり」と Job Summary を確認してください。"
-              ;;
-            undecidable)
-              echo "::error::カナリア照合は判定不能でした。理由はIssue「カナリア照合: 判定不能」と Job Summary を確認し、この実行の Re-run か新規の手動実行で再実行してください。"
-              failed=1
-              ;;
-            *)
-              echo "::error::判定ステップが結果を出力しませんでした(判定不能)。実行ログの Judge ステップを確認し、この実行の Re-run か新規の手動実行で再実行してください。"
-              failed=1
-              ;;
-          esac
-          if [ "${NOTIFY_OUTCOME:-}" != success ]; then
-            echo "::error::監査通知Issueへの反映が成功しませんでした(Notify: ${NOTIFY_OUTCOME:-未実行})。Issueは更新されていないか、途中までしか更新されていません。判定の結果は Job Summary を、原因は実行ログの Test notifier / Notify ステップを確認し、この実行の Re-run か新規の手動実行で再実行してください。"
-            failed=1
-          fi
-          exit "$failed"
+          . .github/scripts/lib-audit-steps.sh
+          audit_conclude カナリア照合 "この実行の Re-run か新規の手動実行で再実行してください"

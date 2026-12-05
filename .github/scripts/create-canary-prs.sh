@@ -69,7 +69,6 @@ Related: N/A
 Refs: N/A"
     git push -u origin "$branch"
 
-    gh label create canary --description "ゲート健康診断用カナリアPR(マージ禁止)" --color 5319E7 2>/dev/null || true
     gh pr create \
         --title "[canary] ${title}" \
         --label canary \
