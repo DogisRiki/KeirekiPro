@@ -96,7 +96,7 @@
   - _要件: 1.3, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6_
   - _対象の部品: ship-it の SKILL.md_
 
-- [ ] 4. 文書と手順の記述から、Codex の審査を指す記述を消す
+- [x] 4. 文書と手順の記述から、Codex の審査を指す記述を消す
 - [x] 4.1 CLAUDE.md と README と doc/ の記述を直す
 
   Claude は、design.md の「文書と手順の記述」の節のとおり、`CLAUDE.md` の3か所と、`README.md` の13か所と、`doc/` の3つの文書の記述を、消すか、残る仕組みの文に書き直す。Claude は、README のワークフローの一覧の表と流れの図から Codex の審査を消し、図の系統の数を3にする。Claude は、spec-review の審査役を「別のAI」と書いた README の記述を変えない。この記述は、直す前の README の367-369行の、`/kiro-spec-requirements` と `/kiro-spec-design` と `/kiro-spec-tasks` の3つの行の「別のAIがレビューする」と、446行の `/spec-review` の行である。
@@ -112,7 +112,7 @@
   - _要件: 3.1, 3.2_
   - _対象の部品: 文書と手順の記述_
 
-- [ ] 4.3 書き方の決まりの例の題材を、今ある仕組みに替える (並行可)
+- [x] 4.3 書き方の決まりの例の題材を、今ある仕組みに替える (並行可)
 
   Claude は、design.md の「書き方の決まりの例」の節のとおり、`owner-writing-examples.md` の8つの組と、`owner-writing.md` の2か所の引用の題材を、主に `/ship-it` の出荷の前の `/code-review` に替える。Claude は、題材を替えた組の中に「#1080 で題材を今ある仕組みに替えた」の1行を書き、例のファイルの冒頭の決まりの段落に、題材にした仕組みが無くなった組の扱いを書いた1行を足す。
   - 完了の確かめ方: 2つのファイルに `git grep -n -i -E 'codex|review-loop|自動レビュー|クロスレビュー'` を流すと、何も出ない。題材を替えた組ごとに、替える前と替えたあとの差分を並べ、組の「当たる決まり」と、外れた書き方と直し方が替える前と同じであることを確かめてある。`owner-writing.md` の引用が、例のファイルの同じ組と同じ文である。Git Bash で流した `.claude/hooks/tests/test-inject-writing-rules.sh` が通る
