@@ -137,6 +137,52 @@ jobs:
       - name: Test verified Trivy install
         run: bash .github/scripts/tests/test-install-verified-trivy.sh
 
+      # .github/ か .claude/ を変えた PR では、2つのフォルダの下のシェルのテストをすべて流す(#1068)。
+      # 監査や台帳などのスクリプトのテストは、そのスクリプトを使う定期の実行やマージのあとの実行の
+      # 中でしか動かず、.claude/ の下のフックとスクリプトのテストは、どのワークフローでも動かない。
+      # そのままでは、壊れたスクリプトが main に入ってから気づくので、PR の時点で流し、落ちたら
+      # この検査を赤にしてマージを止める。上のステップで流したテストも流し直す。流さないテストの
+      # 一覧を手で持つと、テストを足したときに書き漏れて、そのテストが PR で動かなくなるためである。
+      # 承認を待たずに結果が出るよう、承認待ちで失敗するステップより前に置く。
+      # pull_request_review のときも流す。流さないと、テストが落ちた PR でも、承認の操作のあとの
+      # 実行がこの検査を緑に上書きするためである
+      - name: Detect script changes
+        id: script-changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet "$BASE_SHA...$HEAD_SHA" -- .github .claude; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Test scripts and hooks
+        if: steps.script-changes.outputs.changed == 'true'
+        run: |
+          set -uo pipefail
+          failed=()
+          while IFS= read -r -d '' t; do
+            case "${t##*/}" in
+            test-*.sh) ;;
+            *) continue ;;
+            esac
+            echo "::group::$t"
+            if bash "$t"; then
+              echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              echo "::error::$t が失敗しました"
+              failed+=("$t")
+            fi
+          done < <(git ls-files -z -- '.github/*.sh' '.claude/*.sh')
+          if [ "${#failed[@]}" -gt 0 ]; then
+            printf '失敗したテスト: %s\n' "${failed[@]}"
+            exit 1
+          fi
+
       - name: Check owner approval
         id: approval
         env:
