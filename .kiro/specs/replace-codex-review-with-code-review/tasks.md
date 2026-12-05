@@ -40,7 +40,7 @@
   - _要件: 1.3, 1.8, 1.9_
   - _対象の部品: Issue ごとの作業の集計_
 
-- [ ] 2. CI の道具の版の仕組みから Codex CLI を外す
+- [x] 2. CI の道具の版の仕組みから Codex CLI を外す
 - [x] 2.1 CI の道具の版の一覧と、版の書き場所の検査から Codex CLI を外す
 
   Claude は、design.md の「CI の道具の版の一覧と版を上げる仕組み」の節のとおり、`ci-tool-versions.json` から `tools.codex` と、`tools.node.ci` の `codex-review.yml` の行を消し、`reason` の文から Codex CLI を外す。Claude は、`check-ci-tool-release-age.sh` と `check-ci-tool-placement.sh` の説明と出力の文の「4つの道具」を「3つの道具」にし、`claude-auto-fix-target.yaml` の道具の名前の `case` から `codex` を外す。Claude は、`ci-tool-version-update.yaml` と `dependency-review.yaml` と `guardrails.yaml` のコメントから Codex CLI を外す。Claude は、`test-lib-ci-tool-versions.sh` と `test-check-ci-tool-release-age.sh` と `test-check-ci-tool-placement.sh` を同じ節のとおりに直す。Claude は、design.md の「失敗したときの扱い」の、消した設定の名前の残りを同じ PR で消す決まりのとおり、`test-check-ci-tool-release-age.sh` の92行の `export CTR_NPM_REGISTRY=…` を消す。`CTR_NPM_REGISTRY` は、公開された版を調べる処理と版を上げる処理から Codex CLI を外すタスク 2.2 と 2.3 で、それを読む処理が無くなる設定だからである。
@@ -70,7 +70,7 @@
   - _要件: 2.2, 2.3, 2.5_
   - _対象の部品: 配布元の署名で版を確かめる仕組みと ci-tool-fast-update_
 
-- [ ] 2.5 部品の版の一覧と脆弱性の見張りから Codex CLI を外す (並行可)
+- [x] 2.5 部品の版の一覧と脆弱性の見張りから Codex CLI を外す (並行可)
 
   Claude は、design.md の「部品の版の一覧と脆弱性の見張り」の節のとおり、`inventory-targets.json` から Codex CLI の対象と、Node.js の対象の `codex-review.yml` を消し、`collect-inventory.sh` の説明の例を一般の名前に替える。Claude は、`inventory.pl` と `vuln-watch.pl` から `codex-version` と `npm:@openai/codex` の扱いを消し、`test-collect-inventory.sh` と `test-inventory.sh` と `test-vuln-watch.sh` と見本のファイルを、同じ節のとおりに直す。
   - 完了の確かめ方: alpine:3 のコンテナで流した `test-collect-inventory.sh` の全体が通る。Git Bash で流した `test-inventory.sh` と `test-vuln-watch.sh` の全部の場合が通る。`.github/audit/inventory-targets.json` と `.github/scripts/collect-inventory.sh` と `test-collect-inventory.sh` と `.claude/scripts/vuln-watch/` に `git grep -n -i -E 'codex|openai'` を流すと、何も出ない

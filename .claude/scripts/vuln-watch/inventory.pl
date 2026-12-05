@@ -206,16 +206,16 @@ sub _inventory_aws {
     }
 }
 
-# .github/workflows/*.y*ml と .github/actions/**/action.y*ml の node-version と TRIVY_VERSION と codex-version と、
+# .github/workflows/*.y*ml と .github/actions/**/action.y*ml の node-version と TRIVY_VERSION と、
 # uses: <owner>/<repo>[/<path>]@<sha> # v<版> の注記の版。注記の無い uses: は版が分からない部品にする
 sub _inventory_ci {
     my ($show, $add, $files) = @_;
     my @ci = grep { m{\A\.github/workflows/[^/]+\.ya?ml\z} || m{\A\.github/actions/(?:.+/)?action\.ya?ml\z} } @$files;
-    my %tools = ('node-version' => 'ci:node', TRIVY_VERSION => 'ci:trivy', 'codex-version' => 'npm:@openai/codex');
+    my %tools = ('node-version' => 'ci:node', TRIVY_VERSION => 'ci:trivy');
     for my $file (@ci) {
         my $text = $show->($file) // next;
         for my $line (split /\r?\n/, $text) {
-            if ($line =~ /(?:\A|[\s-])(node-version|TRIVY_VERSION|codex-version):\s*["']?v?(\d[\w.+-]*)/) {
+            if ($line =~ /(?:\A|[\s-])(node-version|TRIVY_VERSION):\s*["']?v?(\d[\w.+-]*)/) {
                 $add->($tools{$1}, $2, $file, 0);
             } elsif ($line =~ m{\buses:\s*["']?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:/[^\@\s"']*)?\@[0-9a-fA-F]{40}\b["']?(?:\s+#\s*v?(\d[\w.+-]*))?}) {
                 $add->("action:$1/$2", $3, $file, 0);
