@@ -14,7 +14,6 @@ disable-model-invocation: true
 - 本番・ローカル確認で見つかった不具合(=全ゲートをすり抜けた)
 - カナリアPR(月次)の検出漏れ
 - mutation testing(週次)のスコア低下
-- Codexレビューの誤検知が週の閾値(3件)を超えたとき
 
 ## Steps
 
@@ -24,8 +23,7 @@ disable-model-invocation: true
    1. テスト追加(再発を直接検知する回帰テスト)
    2. 静的な検査の決まりの追加(lint と依存の向きの検査で、同種のパターンを静的に禁止)
    3. escape-hatch/guardrails CIへの検知追加
-   4. Codexレビュープロンプト(codex-review.yml)への観点追加
-   5. CLAUDE.md/Skillへの規約追記(機械化できない場合の最終手段)
+   4. CLAUDE.md/Skillへの規約追記(機械化できない場合の最終手段)
 
 3. **記録**: GitHub Issueとして起票する。状態管理はIssueのopen/closedで行う。
 
@@ -49,7 +47,7 @@ gh issue create --label <種類のラベル> [--label <場所のラベル>] --ti
 <どの検査で拾えるはずだったか>
 
 ## 強化案
-<Step 2 の5つの層のうち、どの層に何を足すか。層は、番号でなく「テストの追加」のような名前で書く>
+<Step 2 の4つの層のうち、どの層に何を足すか。層は、番号でなく「テストの追加」のような名前で書く>
 ```
 
    起票したら、Issueの番号と付けたラベルを所有者に示す。

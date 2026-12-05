@@ -104,7 +104,7 @@
   - 受入基準とテストの対応: 要件3の受入基準1(リポジトリのファイルから Codex の審査と Codex CLI を指す記述を消す)のうち3つの場所の部分は、上の `git grep` で確かめる。要件3の受入基準2(消すと意味が通らない文を書き直す)は、直した文を design.md のこの部品の節と照合して確かめる。要件3の受入基準4(README の表と図から Codex の審査を消す)は、README の表示で確かめる
   - _要件: 3.1, 3.2, 3.4_
 
-- [ ] 4.2 スキルと補助役の定義の記述を直す (並行可)
+- [x] 4.2 スキルと補助役の定義の記述を直す (並行可)
 
   Claude は、design.md の「文書と手順の記述」の節のとおり、`.claude/agents/spec-reviewer.md` と `.claude/skills/spec-review/rules/requirements.md` と `.claude/skills/kiro-spec-init/SKILL.md` と `.claude/skills/file-issue/SKILL.md` と `.claude/skills/retrospective/SKILL.md` と `.claude/loop.md` の、Codex の審査を指す記述を、消すか、残る仕組みの文に書き直す。
   - 完了の確かめ方: 6つのファイルに `git grep -n -i -E 'codex|review-loop|自動レビュー'` を流すと、何も出ない。直した文が、spec-reviewer だけを判定の基準を読む審査として書いている
