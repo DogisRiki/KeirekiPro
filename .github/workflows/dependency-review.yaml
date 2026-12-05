@@ -188,8 +188,8 @@ jobs:
             bash ".github/scripts/tests/test-${t}.sh"
           done
 
-      # 式は dependency-gate.yaml の「Check owner approval」と同じにする。
-      # 今の head に所有者が付けた最後の判定だけを読む。API が失敗したら
+      # 今の head に所有者が付けた最後の判定だけを読む。確かめ方は
+      # check-owner-approval.sh の冒頭に書いた。API が失敗したら
       # set -e でステップを失敗にし、承認を確かめられないまま緑にしない
       - name: Check owner approval
         id: approval
@@ -197,16 +197,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          owner="${{ github.repository_owner }}"
-          head_sha="${{ github.event.pull_request.head.sha }}"
-          verdict=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews" --paginate --slurp \
-            | jq -r --arg owner "$owner" --arg head "$head_sha" '[.[][] | select(.user.login == $owner) | select(.commit_id == $head) | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")] | sort_by(.submitted_at) | last | .state // "NONE"')
-          echo "Owner review verdict: $verdict"
-          if [ "$verdict" = "APPROVED" ]; then
-            echo "approved=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "approved=false" >> "$GITHUB_OUTPUT"
-          fi
+          approved=$(bash .github/scripts/check-owner-approval.sh "${{ github.event.pull_request.number }}" "${{ github.event.pull_request.head.sha }}")
+          echo "approved=$approved" >> "$GITHUB_OUTPUT"
 
       # 比較する2点は dependency-review-action の既定と揃える。送信された
       # スナップショットがこの2点に対応していることは、同じrunのreviewジョブが
