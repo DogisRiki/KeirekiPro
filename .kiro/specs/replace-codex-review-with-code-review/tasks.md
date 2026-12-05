@@ -55,7 +55,7 @@
   - 受入基準とテストの対応: 要件2の受入基準1のうち新しい版を調べる部分と、要件2の受入基準5は、`test-lib-ci-tool-releases.sh` の場合 `list_no_prerelease`、`list_ts_format`、`list_other_major`、`notes_url`、`field_missing` が、残る3つの道具の版の一覧と公開日時と注記の URL を、直す前と同じ値で返すことで確かめる。応答が JSON として読めないときに理由を出して1で終わることは、場合 `fetch_fail` で確かめる。Claude は、この場合の見本を Codex CLI から Terraform に替え、同じ動きを確かめ続ける。そのため、Claude は、完了条件の4つ目のとおり、`_ctr_get` の JSON として読めないときの処理を写しで壊して、この場合が失敗することを確かめる。Claude は `codex` を渡す場合を足さない
   - _要件: 2.1, 2.5_
 
-- [ ] 2.3 版を上げる処理から Codex CLI を外す
+- [x] 2.3 版を上げる処理から Codex CLI を外す
 
   Claude は、design.md の「CI の道具の版の一覧と版を上げる仕組み」の節のとおり、`ci-tool-version-update.sh` から、npm のレジストリの応答の写しのフォルダ `CACHE` と `curl` を包む関数を消し、`run` の中の失敗の出力の置き場所を、`run` の始めに `mktemp` で作るファイルに替える。Claude は、道具の並びと `case` と `for` から `codex` を外し、`codex` の取り先の枝を消す。Claude は、`test-ci-tool-version-update.sh` の見本のリポジトリと `quiet` と、場合 `codex_once` を、同じ節のとおりに直す。Claude は、design.md の「失敗したときの扱い」の決まりのとおり、`test-ci-tool-version-update.sh` の133行の `export CTR_NPM_REGISTRY=…` を消す。
   - 完了の確かめ方: alpine:3 のコンテナで流した `test-ci-tool-version-update.sh` の全部の場合が通る。`ci-tool-version-update.sh` と `test-ci-tool-version-update.sh` に `git grep -n -i -E 'codex|CACHE|CTR_NPM_REGISTRY'` を流すと、何も出ない。`run` の始めに作った失敗の出力のファイルが、スクリプトの終わりに `trap` で `ERRF` と一緒に消えることを、テストの作業フォルダに残ったファイルで確かめてある
