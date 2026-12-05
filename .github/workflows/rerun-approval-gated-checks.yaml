@@ -71,16 +71,30 @@ jobs:
           # 失敗が見つからず、何もしないまま成功で終わってしまうため完了を待つ。
           # ジョブ単位の再実行はrunの完了を前提とするため、runが完了するまで待つ。
           # 待つたびに最新のコミットを読み直し、変わっていれば新しいコミットの実行の完了を待つ。
+          #
+          # 対象ジョブは時間の上限を書いておらず、GitHub のジョブの上限の6時間まで動くことがある
+          # (.github と .claude を変えた PR の escape-hatch は、テストだけで10分を超える。#1092)。
+          # 待つ長さを10分で打ち切ると、承認の前の失敗が残って PR がマージされないため、
+          # このジョブ自身の上限(6時間)の手前の350分まで待つ。
+          # 1回の問い合わせは API を2回以上呼び、GITHUB_TOKEN の上限はリポジトリごとに
+          # 1時間に1000回で、ほかのワークフローと分け合う
+          # (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)。
+          # そのため、最初の10分は10秒ごとに、そのあとは60秒ごとに問い合わせる。
+          wait_limit_minutes=350
           head_sha=""
-          for i in $(seq 1 60); do
+          while :; do
             head_sha=$(current_head)
             pending=$(fetch_targets "$head_sha" | jq 'map(select(.status != "completed")) | length')
             [ "$pending" -eq 0 ] && break
-            if [ "$i" -eq 60 ]; then
-              echo "::error::対象ジョブが10分以内に完了しなかった。手動で再実行してください。"
+            if [ "$SECONDS" -ge $((wait_limit_minutes * 60)) ]; then
+              echo "::error::対象ジョブが${wait_limit_minutes}分以内に完了しなかった。手動で再実行してください。"
               exit 1
             fi
-            sleep 10
+            if [ "$SECONDS" -lt 600 ]; then
+              sleep 10
+            else
+              sleep 60
+            fi
           done
           echo "最新のコミット: $head_sha"
 
