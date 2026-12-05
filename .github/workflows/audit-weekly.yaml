@@ -13,8 +13,6 @@ name: Audit Weekly
 #                    (旧・週次6)
 #   skipped-required 期待一覧とrulesetの集合照合と、必須チェックがスキップの
 #                    ままマージされたPRの検知(新規)
-#   trivy-version    PRの検査と定期検査の TRIVY_VERSION が一致しているかを
-#                    確認する(旧・月次4の一部。#334)
 #   cooldown-exceptions 公開から72時間待たずに入れた版の一覧を報告する(新規。#641)
 #   codeql-alerts    main に残った CodeQL の警告の数と、所有者のほかの人の却下を
 #                    報告する。警告の中身は書かない(新規。#532)
@@ -216,7 +214,7 @@ jobs:
           }
 
           selftest_failed=0
-          for t in test-check-audit-scan-freshness test-check-audit-dependabot-stuck test-check-audit-skipped-required test-check-audit-trivy-version test-check-audit-cooldown-exceptions test-check-audit-codeql-alerts; do
+          for t in test-check-audit-scan-freshness test-check-audit-dependabot-stuck test-check-audit-skipped-required test-check-audit-cooldown-exceptions test-check-audit-codeql-alerts; do
             echo "::group::${t}.sh"
             if ! bash ".github/scripts/tests/${t}.sh"; then
               echo "::error::${t}.sh が失敗しました。"
@@ -239,9 +237,6 @@ jobs:
               .github/scripts/check-audit-dependabot-stuck.sh .github/audit/required-checks.json
             run_check skipped-required "必須チェックの集合照合とスキップ検知" \
               .github/scripts/check-audit-skipped-required.sh .github/audit/required-checks.json
-            run_check trivy-version "Trivy の版の一致" \
-              .github/scripts/check-audit-trivy-version.sh \
-              .github/workflows/container-scan.yaml .github/workflows/container-scan-scheduled.yaml
             run_check cooldown-exceptions "72時間待たずに入れた版の一覧" .github/scripts/check-audit-cooldown-exceptions.sh
             run_check codeql-alerts "main に残った CodeQL の警告の数" .github/scripts/check-audit-codeql-alerts.sh
             run_check codeql-freshness "main のソースコードの診断の稼働確認" \

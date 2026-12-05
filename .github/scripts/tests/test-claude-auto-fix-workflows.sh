@@ -646,12 +646,12 @@ if want target_tests_first; then
     # 今ある検査のスクリプトも、呼ぶジョブの中で、呼ぶ手順より前の手順でそのテストを流す
     miss=$(perl -F'\t' -lane '
         my ($j, $i, $r) = @F; $r //= "";
-        my $n = qr/check-(?:trivy-version|container-scan|dependency-snapshot|dependency-cooldown|go-release-age|ci-tool-release-age)/;
+        my $n = qr/check-(?:container-scan|dependency-snapshot|dependency-cooldown|go-release-age|ci-tool-release-age)/;
         while ($r =~ /(?<![-\w])test-($n)\.sh/g) { $t{"$j $1"} //= $i }
         while ($r =~ /(?<![-\w])($n)\.sh/g) { push @c, [$j, $i, $1] }
         END { for (@c) { my ($j, $i, $n) = @$_; my $k = "$j $n"; print "$j:$n" unless defined $t{$k} && $t{$k} < $i } }
     ' "$WORK/runs.tsv" | sort -u | tr '\n' ' ')
-    check "check-trivy-version.sh などの今ある検査のスクリプトも、呼ぶ前にそのテストを流す(足りない: ${miss:-なし})" \
+    check "check-container-scan.sh などの今ある検査のスクリプトも、呼ぶ前にそのテストを流す(足りない: ${miss:-なし})" \
         "$([ -z "$miss" ] && echo true || echo false)"
 fi
 
