@@ -10,14 +10,10 @@
 # =====================================================================
 set -u
 
-payload=$(cat)
+# shellcheck source=.claude/hooks/hook-json.sh
+. "$(dirname "$0")/hook-json.sh"
 
-file_path=$(printf '%s' "$payload" | perl -MJSON::PP -e '
-    local $/; my $d = eval { JSON::PP::decode_json(<STDIN>) };
-    exit 0 unless ref $d;
-    my $v = eval { $d->{tool_input}{file_path} };
-    print $v if defined $v && !ref $v;
-' 2>/dev/null)
+file_path=$(extract tool_input file_path)
 [ -z "$file_path" ] && exit 0
 
 file_path=${file_path//\\//}

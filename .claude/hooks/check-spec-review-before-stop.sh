@@ -16,18 +16,8 @@
 # =====================================================================
 set -u
 
-payload=$(cat)
-
-extract() {
-    printf '%s' "$payload" | perl -MJSON::PP -e '
-        local $/; my $d = eval { JSON::PP::decode_json(<STDIN>) };
-        exit 0 unless ref $d;
-        my $v = $d;
-        for my $k (@ARGV) { $v = eval { $v->{$k} }; last unless defined $v; }
-        if (defined $v && !ref $v) { print $v }
-        elsif (defined $v && JSON::PP::is_bool($v)) { print $v ? "true" : "false" }
-    ' -- "$@" 2>/dev/null
-}
+# shellcheck source=.claude/hooks/hook-json.sh
+. "$(dirname "$0")/hook-json.sh"
 
 project_dir="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 scan_lib="$project_dir/.claude/hooks/spec-review-scan.sh"
@@ -35,8 +25,8 @@ scan_lib="$project_dir/.claude/hooks/spec-review-scan.sh"
 # shellcheck source=/dev/null
 . "$scan_lib"
 
-prompt_id=$(extract prompt_id)
-[ -z "$prompt_id" ] && prompt_id=$(extract session_id)
+prompt_id=$(extract_bool prompt_id)
+[ -z "$prompt_id" ] && prompt_id=$(extract_bool session_id)
 [ -z "$prompt_id" ] && prompt_id="unknown"
 
 state_dir="$project_dir/.claude/.state/spec-review"
