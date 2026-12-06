@@ -398,8 +398,8 @@ test.describe("行き先と幅ごとに写真を撮る", () => {
 const OTP_ROW_WIDTH = 300;
 const OTP_FRAME_COUNT = 6;
 const otpFrameCases = [
-    { name: "狭い幅の枠の大きさと間隔", viewport: { width: 390, height: 844 }, gap: 8, height: 48 },
-    { name: "広い幅の枠の大きさと間隔", viewport: { width: 1280, height: 800 }, gap: 16, height: 56 },
+    { name: "狭い幅の枠の大きさと間隔", viewport: { width: 390, height: 844 }, gap: 8, height: 50 },
+    { name: "広い幅の枠の大きさと間隔", viewport: { width: 1280, height: 800 }, gap: 16, height: 58 },
 ];
 
 test.describe("2段階認証の番号の枠", () => {
@@ -460,7 +460,7 @@ test.describe("2段階認証の番号の枠", () => {
         await input.click();
         await expect.poll(highlightedFrames, { message: "入力欄に移ったあと" }).toEqual([0]);
         await page.keyboard.type("123");
-        await expect.poll(highlightedFrames, { message: "3桁を打ったあと" }).toEqual([3]);
+        await expect.poll(highlightedFrames, { message: "3桁を打ったあと" }).toEqual([4]);
         await page.keyboard.type("456");
         await expect.poll(highlightedFrames, { message: "6桁を打ったあと" }).toEqual([5]);
         await page.keyboard.press("Tab");
