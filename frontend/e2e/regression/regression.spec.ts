@@ -10,8 +10,15 @@ import {
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { APP_ORIGIN, GOOGLE_TAG_ORIGIN, PREVIEW_ORIGIN, XSRF_TOKEN, type ApiFixture } from "./fixtures";
-import { operations } from "./operations";
+import {
+    APP_ORIGIN,
+    GOOGLE_TAG_ORIGIN,
+    PREVIEW_ORIGIN,
+    XSRF_TOKEN,
+    unauthenticated,
+    type ApiFixture,
+} from "./fixtures";
+import { operations, screens } from "./operations";
 
 /**
  * 比べる E2E のテスト
@@ -19,6 +26,8 @@ import { operations } from "./operations";
  * 入れ替えの前とあとで、画面が backend に送る要求と Google Analytics に送る情報を操作ごとに記録し、
  * 入れ替えの前の記録 baseline/requests.json と同じかを確かめる。
  * 記録の形は、design.md の「比べる E2E のテストの記録」のとおりである。
+ * 19の行き先の画面の写真を、パソコンの幅とスマートフォンの幅で撮って報告に添え、
+ * 2段階認証の番号の枠の大きさと間隔を、2つの幅で確かめる。
  */
 
 type MultipartPart = { name: string; fileName: string | null; type: string | null; value: string };
@@ -339,6 +348,86 @@ test.describe("比べる E2E のテスト", () => {
                 `基準のファイル baseline/requests.json に「${operation.name}」の記録が無い。報告に添えた記録から基準を作る`,
             ).toBeDefined();
             expect(recorded).toEqual(expected);
+        });
+    }
+});
+
+/** 写真を撮る幅。パソコンの幅とスマートフォンの幅 */
+const SCREEN_VIEWPORTS = [
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+];
+
+/** 入れ替えの前とあとで写真の日時をそろえるため、画面の時計を止める時刻 */
+const FIXED_TIME = new Date("2026-01-05T12:00:00+09:00");
+
+test.describe("行き先と幅ごとに写真を撮る", () => {
+    for (const screen of screens) {
+        for (const viewport of SCREEN_VIEWPORTS) {
+            test(`${screen.path} 幅 ${viewport.width}px`, async ({ page, context, request }, testInfo) => {
+                await page.setViewportSize(viewport);
+                await page.clock.setFixedTime(FIXED_TIME);
+                const recorder = await startRecording(context, request, screen.fixture());
+
+                await screen.open(page);
+                await page.waitForLoadState("networkidle");
+                await page.evaluate(async () => {
+                    await document.fonts.ready;
+                });
+
+                // 写真は CI の成果物に入れて、入れ替えの前の写真と比べる。写真が違っても、テストは失敗しない
+                await testInfo.attach(`screenshot-${screen.id}-${viewport.width}.png`, {
+                    body: await page.screenshot({ fullPage: true, animations: "disabled" }),
+                    contentType: "image/png",
+                });
+
+                expect(recorder.unexpectedRequests, "画面の宛先と Google の測定の仕組みのほかに要求を送った").toEqual(
+                    [],
+                );
+                expect(recorder.unhandledApiCalls, "fixtures.ts に答えを決めていない要求を送った").toEqual([]);
+            });
+        }
+    }
+});
+
+/**
+ * 2段階認証の番号の枠の、今の大きさと間隔
+ * 今の部品は、6つの枠を幅 300px の箱に横に並べ、間隔を除いた幅を6つで等しく分ける。
+ * 枠の高さと間隔は、画面の幅が 600px より狭いときと 600px 以上のときで変わる
+ */
+const OTP_ROW_WIDTH = 300;
+const OTP_FRAME_COUNT = 6;
+const otpFrameCases = [
+    { name: "狭い幅の枠の大きさと間隔", viewport: { width: 390, height: 844 }, gap: 8, height: 48 },
+    { name: "広い幅の枠の大きさと間隔", viewport: { width: 1280, height: 800 }, gap: 16, height: 56 },
+];
+
+test.describe("2段階認証の番号の枠", () => {
+    for (const { name, viewport, gap, height } of otpFrameCases) {
+        test(name, async ({ page, context, request }) => {
+            await page.setViewportSize(viewport);
+            await startRecording(context, request, unauthenticated);
+            await page.goto(`${APP_ORIGIN}/two-factor`);
+
+            // 枠は、読み上げの名前が verification input の入力欄のあとに並ぶ
+            const frames = page.getByLabel("verification input", { exact: true }).locator("xpath=following-sibling::*");
+            await expect(frames).toHaveCount(OTP_FRAME_COUNT);
+            const boxes = await Promise.all((await frames.all()).map((frame) => frame.boundingBox()));
+            const measured = boxes.filter((box) => box !== null);
+            expect(measured, "枠の大きさを読めなかった").toHaveLength(OTP_FRAME_COUNT);
+
+            const width = (OTP_ROW_WIDTH - gap * (OTP_FRAME_COUNT - 1)) / OTP_FRAME_COUNT;
+            measured.forEach((box, index) => {
+                expect(box.width, `${index + 1}つ目の枠の幅`).toBeCloseTo(width, 1);
+                expect(box.height, `${index + 1}つ目の枠の高さ`).toBeCloseTo(height, 1);
+                const previous = measured[index - 1];
+                if (previous) {
+                    expect(
+                        box.x - (previous.x + previous.width),
+                        `${index}つ目と${index + 1}つ目の枠の間隔`,
+                    ).toBeCloseTo(gap, 1);
+                }
+            });
         });
     }
 });

@@ -796,3 +796,218 @@ export const operations: Operation[] = [
         },
     },
 ];
+
+/** 写真を撮る画面 */
+export type Screen = {
+    /** `frontend/src/config/paths.ts` の行き先 */
+    path: string;
+    /** 写真のファイルの名前に使う、行き先の短い名前 */
+    id: string;
+    /** 画面ごとに新しく作る決めた答え */
+    fixture: () => ApiFixture;
+    /** 画面を開き、画面の中身が出るまで待つ */
+    open: (page: Page) => Promise<void>;
+};
+
+/** 見出しが出たことを確かめる */
+const expectHeading = async (page: Page, name: string): Promise<void> => {
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+};
+
+/** ログインした利用者として開く画面の答え */
+const signedInReplies = () => ({ "GET /api/users/me": userReply() });
+
+/** `frontend/src/config/paths.ts` の19の行き先の画面 */
+export const screens: Screen[] = [
+    {
+        path: "/",
+        id: "top",
+        fixture: () => unauthenticated,
+        open: async (page) => {
+            await open(page, "/");
+            await expect(page.getByRole("button", { name: "無料で始める", exact: true })).toBeVisible();
+        },
+    },
+    {
+        path: "/login",
+        id: "login",
+        fixture: () => unauthenticated,
+        open: async (page) => {
+            await open(page, "/login");
+            await expectLoginPage(page);
+        },
+    },
+    {
+        path: "/register",
+        id: "register",
+        fixture: () => unauthenticated,
+        open: async (page) => {
+            await open(page, "/register");
+            await expect(page.getByRole("button", { name: "登録", exact: true })).toBeVisible();
+        },
+    },
+    {
+        path: "/password/reset",
+        id: "password-reset-request",
+        fixture: () => unauthenticated,
+        open: async (page) => {
+            await open(page, "/password/reset");
+            await expect(page.getByRole("button", { name: "送信", exact: true })).toBeVisible();
+        },
+    },
+    {
+        path: "/password/reset/:token",
+        id: "password-reset",
+        fixture: () =>
+            respond({
+                "GET /api/users/me": unauthorized,
+                "POST /api/auth/password/reset/verify": noContent,
+            }),
+        open: async (page) => {
+            await open(page, `/password/reset/${RESET_TOKEN}`);
+            await expect(field(page, "新しいパスワード")).toBeVisible();
+        },
+    },
+    {
+        path: "/password/change",
+        id: "password-change",
+        fixture: () => respond(signedInReplies()),
+        open: async (page) => {
+            await open(page, "/password/change");
+            await expect(field(page, "現在のパスワード")).toBeVisible();
+        },
+    },
+    {
+        path: "/email/verify",
+        id: "email-verify",
+        fixture: () =>
+            respond({
+                "POST /api/auth/email-verification/verify": {
+                    status: 200,
+                    json: { result: "VERIFIED", passwordResetToken: null },
+                },
+            }),
+        open: async (page) => {
+            await open(page, "/email/verify#regression-email-token");
+            await expect(
+                page.getByText("メールアドレスの確認が済み、手続きが完了しました。ログインしてください。"),
+            ).toBeVisible();
+        },
+    },
+    {
+        path: "/email-password/set",
+        id: "email-password-set",
+        fixture: () => respond({ "GET /api/users/me": userReply(providerOnlyUser) }),
+        open: async (page) => {
+            await open(page, "/email-password/set");
+            await expect(page.getByRole("button", { name: "設定", exact: true })).toBeVisible();
+        },
+    },
+    {
+        path: "/two-factor",
+        id: "two-factor",
+        fixture: () => unauthenticated,
+        open: async (page) => {
+            await open(page, "/two-factor");
+            await expectHeading(page, "2段階認証");
+            await expect(page.getByLabel("verification input", { exact: true })).toBeAttached();
+        },
+    },
+    {
+        path: "/resume/list",
+        id: "resume-list",
+        fixture: () => respond(listPageReplies()),
+        open: async (page) => {
+            await open(page, "/resume/list");
+            await expectResumeList(page);
+        },
+    },
+    {
+        path: "/resume/new",
+        id: "resume-new",
+        fixture: () => respond(listPageReplies()),
+        open: async (page) => {
+            await open(page, "/resume/new");
+            await expectHeading(page, "職務経歴書の新規作成");
+        },
+    },
+    {
+        path: "/resume/:id",
+        id: "resume-edit",
+        fixture: () => respond(editPageReplies()),
+        open: openEditPage,
+    },
+    {
+        path: "/backup",
+        id: "backup",
+        fixture: () => respond(listPageReplies()),
+        open: async (page) => {
+            await open(page, "/backup");
+            // 画面の見出しのほかに、バックアップの欄にも同じ名前の見出しがあるので、欄の見出しは「リストア」で待つ
+            await expect(page.getByRole("heading", { name: "バックアップ", exact: true, level: 4 })).toBeVisible();
+            await expectHeading(page, "リストア");
+        },
+    },
+    {
+        path: "/user",
+        id: "user",
+        fixture: () => respond(signedInReplies()),
+        open: openUserSettings,
+    },
+    {
+        path: "/contact",
+        id: "contact",
+        fixture: () => respond(signedInReplies()),
+        open: async (page) => {
+            // 今の問い合わせの画面は、開くと準備中の知らせを出し、前の画面に戻る。
+            // 問い合わせの画面の見た目を撮るため、知らせを閉じ、前の画面に戻る処理だけを止める。
+            // 知らせと前の画面に戻る動きは、操作「問い合わせの画面を開くと準備中と知らせて前の画面に戻る」が確かめる
+            await page.addInitScript(() => {
+                window.history.back = () => undefined;
+            });
+            // 知らせが画面の読み込みの途中に出ても止まらないように、画面を開く前から閉じる用意をする
+            const accepted = page.waitForEvent("dialog").then((dialog) => dialog.accept());
+            await open(page, "/contact");
+            await accepted;
+            await expectHeading(page, "お問い合わせ");
+        },
+    },
+    {
+        path: "/terms",
+        id: "terms",
+        fixture: () => respond({}),
+        open: async (page) => {
+            await open(page, "/terms");
+            await expectHeading(page, "利用規約");
+        },
+    },
+    {
+        path: "/privacy",
+        id: "privacy",
+        fixture: () => respond({}),
+        open: async (page) => {
+            await open(page, "/privacy");
+            await expectHeading(page, "プライバシーポリシー");
+        },
+    },
+    {
+        path: "/500",
+        id: "server-error",
+        fixture: () => respond({}),
+        open: async (page) => {
+            await open(page, "/500");
+            await expectHeading(page, "サーバーで問題が発生しました");
+        },
+    },
+    {
+        path: "/maintenance",
+        id: "maintenance",
+        fixture: () => respond({}),
+        open: async (page) => {
+            await open(page, "/maintenance");
+            await expect(
+                page.getByRole("heading", { name: /^(ただいまご利用いただけません|メンテナンス中)$/ }),
+            ).toBeVisible();
+        },
+    },
+];
