@@ -62,7 +62,6 @@
     "kiro-review": "実装",
     "kiro-debug": "実装",
     "verify-*": "実装",
-    "goal-*": "実装",
     "ship": "出荷とレビュー対応",
     "ship-it": "出荷とレビュー対応",
     "request": null
