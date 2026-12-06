@@ -143,4 +143,153 @@ describe("RestoreSection", () => {
         await waitFor(() => expect(restoreButton()).toBeDisabled());
         expect(screen.getByText("backup.json")).toBeInTheDocument();
     });
+
+    describe("ファイルのドロップの欄", () => {
+        // ファイルを選ぶ画面は、隠した入力欄を押す処理で開く。その処理が、どの入力欄で何回呼ばれたかで確かめる
+        const spyOnOpenDialog = () => vi.spyOn(HTMLInputElement.prototype, "click");
+        const dropZone = () => screen.getByRole("presentation");
+        const hiddenFileInput = () => screen.getByDisplayValue("");
+
+        /**
+         * ファイルを欄の上へドラッグする。ドラッグの間、ブラウザはファイルの種類だけを渡し、名前を渡さない
+         */
+        const dragOverDropZone = (types: string[]) => {
+            const items = types.map((type) => ({ kind: "file", type }));
+            fireEvent.dragEnter(dropZone(), { dataTransfer: { items, types: ["Files"] } });
+        };
+
+        it("欄を押すと選ぶ画面が開く", async () => {
+            const { user } = renderWithProviders(<RestoreSection />);
+            const openDialog = spyOnOpenDialog();
+
+            await user.click(dropZone());
+
+            expect(openDialog).toHaveBeenCalledTimes(1);
+            expect(openDialog.mock.contexts[0]).toBe(hiddenFileInput());
+            // 選ぶ画面には、JSON のファイルを出す
+            expect(hiddenFileInput()).toHaveAttribute("accept", "application/json,.json");
+        });
+
+        it("消すボタンでは選ぶ画面が開かない", async () => {
+            const { user } = renderWithProviders(<RestoreSection />);
+            const openDialog = spyOnOpenDialog();
+
+            // マウスで押したときは「選択解除を押すと、選択を取り消し、ファイル選択の画面は開かないこと」で確かめている。ここではキーボードで押す
+            for (const key of ["{Enter}", " "]) {
+                selectFiles([createJsonFile()]);
+                await screen.findByText("backup.json");
+                await user.tab();
+                await user.tab();
+                expect(screen.getByRole("button", { name: "選択解除" })).toHaveFocus();
+
+                await user.keyboard(key);
+
+                expect(screen.queryByText("backup.json")).not.toBeInTheDocument();
+            }
+            expect(openDialog).not.toHaveBeenCalled();
+        });
+
+        it("Tab で移って Enter で開く", async () => {
+            const { user } = renderWithProviders(<RestoreSection />);
+            const openDialog = spyOnOpenDialog();
+
+            await user.tab();
+
+            expect(dropZone()).toHaveFocus();
+
+            await user.keyboard("{Enter}");
+
+            expect(openDialog).toHaveBeenCalledTimes(1);
+
+            // スペースでも開く
+            await user.keyboard(" ");
+
+            expect(openDialog).toHaveBeenCalledTimes(2);
+            expect(openDialog.mock.contexts).toEqual([hiddenFileInput(), hiddenFileInput()]);
+        });
+
+        it("受け付けない種類のドラッグで文を出す", async () => {
+            renderWithProviders(<RestoreSection />);
+
+            dragOverDropZone(["text/plain"]);
+
+            expect(await screen.findByText("JSONファイルのみ選択可能です")).toBeInTheDocument();
+            // 選べなかった理由は、落としたあとにだけ出す
+            expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        });
+
+        it("受け付ける種類のドラッグで文を出す", async () => {
+            renderWithProviders(<RestoreSection />);
+
+            dragOverDropZone(["application/json"]);
+
+            expect(await screen.findByText("ファイルをドロップしてください")).toBeInTheDocument();
+        });
+
+        it("2つ以上のファイルを受け付けない", async () => {
+            renderWithProviders(<RestoreSection />);
+
+            // 選ぶ画面では、ファイルを1つしか選べない
+            expect(hiddenFileInput()).not.toHaveAttribute("multiple");
+
+            // 2つのファイルを落としたときは「複数のファイルを選んだときは、どれも選択中にしないこと」で確かめている。ここでは3つ落とす
+            selectFiles([createJsonFile("first.json"), createJsonFile("second.json"), createJsonFile("third.json")]);
+
+            expect(await screen.findByRole("alert")).toHaveTextContent("JSONファイルのみ選択可能です。");
+            expect(screen.queryByText("first.json")).not.toBeInTheDocument();
+            expect(restoreButton()).toBeDisabled();
+        });
+
+        it.each([".DS_Store", "Thumbs.db"])("%s を無視する", async (ignoredName) => {
+            renderWithProviders(<RestoreSection />);
+
+            // macOS と Windows がフォルダに作るファイルは、一緒に落としても数に入れない
+            selectFiles([createJsonFile(), new File(["cache"], ignoredName)]);
+
+            expect(await screen.findByText("backup.json")).toBeInTheDocument();
+            expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+            expect(restoreButton()).toBeEnabled();
+        });
+
+        it.each([
+            ["拡張子だけが JSON", "backup.json", ""],
+            ["種類だけが JSON", "backup", "application/json"],
+            ["拡張子が大文字", "BACKUP.JSON", ""],
+        ])("%sのファイルを受け付ける", async (_, name, type) => {
+            renderWithProviders(<RestoreSection />);
+
+            selectFiles([new File([JSON.stringify(backupJson)], name, { type })]);
+
+            expect(await screen.findByText(name)).toBeInTheDocument();
+            expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+            expect(restoreButton()).toBeEnabled();
+        });
+
+        it("欄の外に落としたファイルを開かない", () => {
+            renderWithProviders(<RestoreSection />);
+            const outside = screen.getByRole("heading", { name: "リストア" });
+            const dataTransfer = { files: [createJsonFile()], types: ["Files"] };
+
+            // ブラウザは、取り消されなかったドラッグとドロップで、落としたファイルを開く。fireEvent は取り消されたときに false を返す
+            expect(fireEvent.dragOver(outside, { dataTransfer })).toBe(false);
+            expect(fireEvent.drop(outside, { dataTransfer })).toBe(false);
+            expect(screen.queryByText("backup.json")).not.toBeInTheDocument();
+        });
+
+        it("欄の役割は presentation で、隠した入力欄には Tab で移れない", async () => {
+            const { user } = renderWithProviders(<RestoreSection />);
+
+            expect(dropZone()).toHaveTextContent("ファイルをドラッグ＆ドロップ または クリックして選択");
+
+            await user.tab();
+
+            expect(dropZone()).toHaveFocus();
+
+            // 次の Tab で、隠した入力欄でなく欄の外へ移る。リストアボタンはまだ押せないので移り先にならない
+            await user.tab();
+
+            expect(hiddenFileInput()).not.toHaveFocus();
+            expect(dropZone()).not.toHaveFocus();
+        });
+    });
 });
