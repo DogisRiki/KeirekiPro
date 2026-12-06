@@ -205,6 +205,59 @@ const createPageFixture = (createReply: ApiReply) => () =>
         [`GET ${RESUME_API}`]: resumeReply(),
     });
 
+/** 設定の画面で変えたあとの利用者の名前 */
+const NEW_USERNAME = "比べるテストの新しい利用者";
+
+/** 設定の画面で選ぶプロフィール画像。1ピクセルの PNG である */
+const PROFILE_IMAGE = {
+    name: "profile.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+        "base64",
+    ),
+};
+
+/** Google の認証と連携した利用者 */
+const googleLinkedUser = { ...emailPasswordUser, authProviders: ["google"] };
+
+/** パスワードの再設定の画面のパスに入れる決めた値 */
+const RESET_TOKEN = "regression-reset-token";
+
+/** ログインした利用者として、設定の画面を開き、今の利用者の名前が出るまで待つ */
+const openUserSettings = async (page: Page): Promise<void> => {
+    await open(page, "/user");
+    await expect(field(page, "ユーザー名")).toHaveValue(emailPasswordUser.username);
+};
+
+/**
+ * 今の画面の window.dataLayer に入った値を読む
+ * gtag は呼び出しの引数(arguments)を入れる。日時の値は毎回変わるので除く
+ */
+const readAnalytics = (page: Page): Promise<unknown[][]> =>
+    page.evaluate(() => {
+        const layer = (window as unknown as { dataLayer?: unknown[] }).dataLayer ?? [];
+        return layer.map((entry) =>
+            typeof entry === "object" && entry !== null && "length" in entry
+                ? Array.from(entry as ArrayLike<unknown>).filter((value) => !(value instanceof Date))
+                : [entry],
+        );
+    });
+
+/**
+ * 画面が Google Analytics に、決めたパスの画面を開いたと送ったことを確かめる
+ * 測定の仕組みの初期化と、画面の場所の設定と、画面を開いたことの3つを、同じパスで送ったかを見る
+ */
+const expectAnalyticsPage = async (page: Page, path: string): Promise<void> => {
+    const location = `${APP_ORIGIN}${path}`;
+    await expect
+        .poll(() => readAnalytics(page))
+        .toContainEqual(["event", "page_view", { page_path: path, page_location: location }]);
+    const sent = await readAnalytics(page);
+    expect(sent).toContainEqual(["config", expect.any(String), { send_page_view: false, page_location: location }]);
+    expect(sent).toContainEqual(["set", { page_location: location }]);
+};
+
 export const operations: Operation[] = [
     {
         name: "最初の画面を開く",
@@ -326,7 +379,7 @@ export const operations: Operation[] = [
                 "POST /api/auth/password/reset": noContent,
             }),
         run: async (page) => {
-            await open(page, "/password/reset/regression-reset-token");
+            await open(page, `/password/reset/${RESET_TOKEN}`);
             await field(page, "新しいパスワード").fill(NEW_PASSWORD);
             await field(page, "新しいパスワード(確認)").fill(NEW_PASSWORD);
             await page.getByRole("button", { name: "パスワードを変更", exact: true }).click();
@@ -659,6 +712,87 @@ export const operations: Operation[] = [
             await expect(
                 page.getByRole("heading", { name: /^(ただいまご利用いただけません|メンテナンス中)$/ }),
             ).toBeVisible();
+        },
+    },
+    {
+        name: "利用者の情報を更新する",
+        fixture: () =>
+            respond({
+                "GET /api/users/me": userReply(),
+                "PUT /api/users/me": userReply({
+                    ...emailPasswordUser,
+                    username: NEW_USERNAME,
+                    twoFactorAuthEnabled: true,
+                }),
+            }),
+        run: async (page) => {
+            await openUserSettings(page);
+            await field(page, "ユーザー名").fill(NEW_USERNAME);
+            // 利用者と同じく、カメラのボタンを押してファイルを選ぶ
+            const chooser = page.waitForEvent("filechooser");
+            await page.getByRole("button", { name: "プロフィール画像を変更", exact: true }).click();
+            await (await chooser).setFiles(PROFILE_IMAGE);
+            await page.getByRole("switch", { name: /^二段階認証/ }).click();
+            await page.getByRole("button", { name: "保存", exact: true }).click();
+            await expectNotification(page, "ユーザー情報を更新しました。");
+            // 画面の上の利用者のメニューは、答えに入った利用者の名前に変わる
+            await expect(page.getByRole("button", { name: NEW_USERNAME, exact: true })).toBeVisible();
+        },
+    },
+    {
+        name: "認証の方法の連携を解除する",
+        fixture: () =>
+            respond({
+                "GET /api/users/me": userReply(googleLinkedUser),
+                "DELETE /api/users/me/auth-provider/google": noContent,
+            }),
+        run: async (page) => {
+            await openUserSettings(page);
+            await page.getByRole("button", { name: "解除する", exact: true }).click();
+            await expectNotification(page, "連携を解除しました。");
+            await expect(page.getByRole("button", { name: "解除する", exact: true })).toHaveCount(0);
+        },
+    },
+    {
+        name: "問い合わせの画面を開くと準備中と知らせて前の画面に戻る",
+        fixture: () => respond(listPageReplies()),
+        run: async (page) => {
+            // 今の問い合わせの画面は、開いたときに準備中の知らせを出し、前の画面に戻る
+            await open(page, "/resume/list");
+            await expectResumeList(page);
+            const alert = page.waitForEvent("dialog");
+            await page.getByRole("button", { name: "menu", exact: true }).click();
+            await page.getByRole("menuitem", { name: "お問い合わせ", exact: true }).click();
+            const shown = await alert;
+            expect(shown.message()).toBe("現在、この機能は準備中です。");
+            await shown.accept();
+            await expectResumeList(page);
+        },
+    },
+    {
+        name: "問い合わせの文字列と # のあとを送らない",
+        fixture: () => unauthenticated,
+        run: async (page) => {
+            await open(page, "/login?error=unverified_email#form");
+            await expect(page.getByRole("button", { name: "ログイン", exact: true })).toBeVisible();
+            await expectAnalyticsPage(page, "/login");
+            const sent = JSON.stringify(await readAnalytics(page));
+            expect(sent).not.toContain("unverified_email");
+            expect(sent).not.toContain("#form");
+        },
+    },
+    {
+        name: "再設定の画面では /password/reset/:token を送る",
+        fixture: () =>
+            respond({
+                "GET /api/users/me": unauthorized,
+                "POST /api/auth/password/reset/verify": noContent,
+            }),
+        run: async (page) => {
+            await open(page, `/password/reset/${RESET_TOKEN}`);
+            await expect(field(page, "新しいパスワード")).toBeVisible();
+            await expectAnalyticsPage(page, "/password/reset/:token");
+            expect(JSON.stringify(await readAnalytics(page))).not.toContain(RESET_TOKEN);
         },
     },
 ];

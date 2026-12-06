@@ -55,6 +55,60 @@ const loadBaseline = (): Baseline | null =>
 
 const sha256 = (content: Buffer): string => createHash("sha256").update(content).digest("hex");
 
+/** 中身が空のファイルの SHA-256。ファイルの中身を記録できなかったことを見分けるために使う */
+const EMPTY_SHA256 = sha256(Buffer.alloc(0));
+
+/** 画面が Google Analytics に送る情報を、Node.js の側に渡すときに使う名前 */
+const ANALYTICS_BINDING = "__regressionRecordAnalytics";
+
+/** 画面から Node.js の側に渡した情報が、すべて届くまで待つ関数の名前 */
+const ANALYTICS_FLUSH = "__regressionFlushAnalytics";
+
+/**
+ * 画面の中で、ほかのコードより先に動かし、window.dataLayer に入った値を Node.js の側に渡す
+ * 画面の移動と読み直しで window.dataLayer が作り直されても記録が続くように、代入されるたびに包む
+ * Playwright が関数の本文だけを画面に送るので、外の変数を使わない
+ */
+const recordAnalyticsInPage = ({ binding, flush }: { binding: string; flush: string }): void => {
+    const target = window as unknown as Record<string, unknown>;
+    const pending: Promise<unknown>[] = [];
+    const send = (entry: unknown): void => {
+        // gtag は呼び出しの引数(arguments)を入れる。日時の値は毎回変わるので除く
+        const args =
+            typeof entry === "object" && entry !== null && "length" in entry
+                ? Array.from(entry as ArrayLike<unknown>).filter((value) => !(value instanceof Date))
+                : [entry];
+        const record = target[binding] as (args: unknown) => Promise<unknown>;
+        pending.push(record(JSON.parse(JSON.stringify(args)) as unknown));
+    };
+    const wrapped = new WeakSet<object>();
+    const wrap = (layer: unknown): unknown => {
+        if (!Array.isArray(layer) || wrapped.has(layer)) return layer;
+        wrapped.add(layer);
+        // 代入より前に入っていた値も記録する
+        layer.forEach(send);
+        const push = Array.prototype.push;
+        Object.defineProperty(layer, "push", {
+            configurable: true,
+            writable: true,
+            value: function (this: unknown[], ...items: unknown[]) {
+                items.forEach(send);
+                return push.apply(this, items);
+            },
+        });
+        return layer;
+    };
+    let current: unknown;
+    Object.defineProperty(window, "dataLayer", {
+        configurable: true,
+        get: () => current,
+        set: (value: unknown) => {
+            current = wrap(value);
+        },
+    });
+    target[flush] = () => Promise.all(pending);
+};
+
 /** ヘッダ Content-Type から multipart の境界の文字列を取り出す */
 const boundaryOf = (contentType: string): string | null => {
     const match = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType);
@@ -159,6 +213,7 @@ type Recorder = {
  * - 画面の宛先の `/api/` で始まる要求は記録し、決めた答えを返す
  * - 画面の宛先のほかの要求には、手元の vite preview の答えを返す
  * - Google の測定の仕組みの読み込みには空の答えを返す
+ * - 画面の移動と読み直しをまたいで、window.dataLayer に入った値を順に記録する
  */
 const startRecording = async (
     context: BrowserContext,
@@ -172,6 +227,12 @@ const startRecording = async (
     const pending: Promise<void>[] = [];
     const unhandledApiCalls: string[] = [];
     const unexpectedRequests: string[] = [];
+    const analytics: unknown[][] = [];
+
+    await context.exposeFunction(ANALYTICS_BINDING, (args: unknown[]) => {
+        analytics.push(args);
+    });
+    await context.addInitScript(recordAnalyticsInPage, { binding: ANALYTICS_BINDING, flush: ANALYTICS_FLUSH });
 
     await context.route("**/*", async (route) => {
         const routed = route.request();
@@ -221,15 +282,11 @@ const startRecording = async (
 
     const finish = async (page: Page): Promise<RecordedOperation> => {
         await Promise.all(pending);
-        const analytics = await page.evaluate(() => {
-            const layer = (window as unknown as { dataLayer?: unknown[] }).dataLayer ?? [];
-            // gtag は呼び出しの引数(arguments)を入れる。日時の値は毎回変わるので除く
-            return layer.map((entry) =>
-                typeof entry === "object" && entry !== null && "length" in entry
-                    ? Array.from(entry as ArrayLike<unknown>).filter((value) => !(value instanceof Date))
-                    : [entry],
-            );
-        });
+        // 今の画面から Node.js の側に渡した情報が、すべて届くまで待つ
+        await page.evaluate(async (flush) => {
+            const wait = (window as unknown as Record<string, unknown>)[flush] as (() => Promise<unknown>) | undefined;
+            await wait?.();
+        }, ANALYTICS_FLUSH);
         // 基準のファイルと同じく JSON にしたときの値で比べる
         return JSON.parse(
             JSON.stringify({ requests: records.filter((r): r is RecordedRequest => r !== null), analytics }),
@@ -263,6 +320,17 @@ test.describe("比べる E2E のテスト", () => {
                     .filter((r) => !(r.cookie ?? "").split("; ").includes(`XSRF-TOKEN=${XSRF_TOKEN}`))
                     .map((r) => `${r.method} ${r.path}`),
                 "ブラウザが送った Cookie に XSRF-TOKEN が無い要求がある",
+            ).toEqual([]);
+            // ファイルの中身を記録できなかったときに、基準と記録の空の中身同士の比べで通らないようにする
+            expect(
+                recorded.requests.flatMap((r) =>
+                    r.body.kind === "multipart"
+                        ? r.body.parts
+                              .filter((part) => part.fileName !== null && part.value === EMPTY_SHA256)
+                              .map((part) => `${r.method} ${r.path} ${part.name}`)
+                        : [],
+                ),
+                "multipart の本文に、中身が空のファイルの部分がある",
             ).toEqual([]);
 
             const expected = loadBaseline()?.[operation.name];

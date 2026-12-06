@@ -30,7 +30,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.2, 1.4, 1.5_
   - _依存: 1.1_
 
-- [ ] 1.4 利用者の設定と問い合わせと Google Analytics を比べる E2E のテストに足す
+- [x] 1.4 利用者の設定と問い合わせと Google Analytics を比べる E2E のテストに足す
 
   Claude は、`operations.ts` と `fixtures.ts` に、利用者の情報の更新(画像のファイルを付けた multipart の本文)、認証の方法の解除、問い合わせの操作を足す。Claude は、画面の移動ごとに `window.dataLayer` に入った値を記録に加え、問い合わせの文字列と `#` の付いたパスに移る操作と、パスワードの再設定の画面に移る操作を足す。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec playwright test --list` が、足した操作の場合を一覧に出す
