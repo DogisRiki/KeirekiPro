@@ -71,7 +71,6 @@ chmod +x "$WORK/bin/gh" "$WORK/bin/curl"
 
 export PATH="$WORK/bin:$PATH"
 export CTR_NODE_DIST_URL="https://node.test/dist"
-export CTR_NPM_REGISTRY="https://npm.test"
 export CTR_HASHICORP_API="https://hc.test"
 export CTR_DOCKER_HUB="https://hub.test"
 export FAKE_MAP FAKE_LOG
@@ -292,7 +291,7 @@ expect() {
     pass "$name"
 }
 
-NOCHANGE="CI の道具の公開からの時間の検査: 4つの道具の版の変更はありません。"
+NOCHANGE="CI の道具の公開からの時間の検査: 3つの道具の版の変更はありません。"
 HEADER="| 道具 | 場所 | 版 | 公開日時 | 通る日時 | 結果 |"
 
 # --- 版を変えない PR ---------------------------------------------------------
@@ -304,8 +303,8 @@ if want no_change; then
     edit README.md readme "readme の変更"
     finish
     run
-    expect "4つの道具の版を変えない PR が配布元に問い合わせずに通る" 0 \
-        out "$NOCHANGE" summary "4つの道具の版の変更はありません。" \
+    expect "3つの道具の版を変えない PR が配布元に問い合わせずに通る" 0 \
+        out "$NOCHANGE" summary "3つの道具の版の変更はありません。" \
         log "gh repos/o/r/compare/${MAIN_SHA}...${HEAD_SHA}" lines-log 1 lines-changed 0
 fi
 

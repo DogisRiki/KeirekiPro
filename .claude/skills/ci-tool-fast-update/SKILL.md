@@ -1,12 +1,12 @@
 ---
 name: ci-tool-fast-update
-description: CI の Node.js・Trivy・Codex CLI・Terraform の版を、公開から72時間経っていない版に変えるときの Claude の手順。脆弱性を直した版を72時間待たずに入れるよう所有者が会話で指示したときに必ず使う。配布元の署名で版を確かめ、確かめられなければ版を変えない。
+description: CI の Node.js・Trivy・Terraform の版を、公開から72時間経っていない版に変えるときの Claude の手順。脆弱性を直した版を72時間待たずに入れるよう所有者が会話で指示したときに必ず使う。配布元の署名で版を確かめ、確かめられなければ版を変えない。
 allowed-tools: Read, Write, Grep, Bash
 ---
 
 # ci-tool-fast-update
 
-CI の道具(Node.js、Trivy、Codex CLI、Terraform)の版を、公開から72時間経っていない版に変える手順である。
+CI の道具(Node.js、Trivy、Terraform)の版を、公開から72時間経っていない版に変える手順である。
 CI は本番の配布物を組み立て、秘密の値を扱うので、Claude は、所有者が指示した版だけを、配布元の署名で確かめてから入れる。
 
 ## Step 1: 所有者の指示を確かめる
@@ -20,7 +20,7 @@ CI は本番の配布物を組み立て、秘密の値を扱うので、Claude �
 Claude は、作業フォルダの最上位で、次のコマンドを動かす。
 
 ```bash
-bash .claude/scripts/ci-tool-signature/verify-ci-tool.sh <node|trivy|codex|terraform> <版> "<所有者の指示の要約>"
+bash .claude/scripts/ci-tool-signature/verify-ci-tool.sh <node|trivy|terraform> <版> "<所有者の指示の要約>"
 ```
 
 - 所有者の指示の要約には、所有者が指示した日付と、指示の中身を1行で書く(例: `2026-11-02 所有者が会話で Trivy を 0.75.1 に72時間待たずに上げるよう指示した`)
@@ -37,7 +37,7 @@ bash .claude/scripts/ci-tool-signature/verify-ci-tool.sh <node|trivy|codex|terra
 
 出力の1行目が `result=verified`(終了コード 0)のときだけ、Claude は次のことをする。
 
-- Claude は、`.github/ci-tool-versions.json` の `tools` の中の、Step 2 のコマンドに渡した道具の名前(`node` `trivy` `codex` `terraform`)の `ci` を読む。`ci` の組は、ファイル(`file`)と、そのファイルで版を書いた行の名前(`key`)の組である
+- Claude は、`.github/ci-tool-versions.json` の `tools` の中の、Step 2 のコマンドに渡した道具の名前(`node` `trivy` `terraform`)の `ci` を読む。`ci` の組は、ファイル(`file`)と、そのファイルで版を書いた行の名前(`key`)の組である
 - Claude は、`ci` の組ごとに、そのファイルの中のその名前の行を `grep -n` で探し、当たった行のすべての版を新しい版に変える。Claude は、`ci` の組を1つも変え残さない。1つでも変え残すと、CI の中で道具の版がそろわないためである
 - Claude は、このスキルの手順で、開発環境の版(`ci-tool-versions.json` の `dev` のファイル、たとえば `docker/frontend/Dockerfile`)を変えない。公開からの時間の検査は、記録に書いた道具の CI の版だけを72時間待たずに通し、開発環境の版の変更はこの例外に入れないためである。開発環境の版は、その版を入れた配布元のイメージが公開から72時間経った週に、週1回の実行が CI の版にそろえる
 - `ci` の組のファイルは `.github/` の下にあり、Claude は書けない。Claude は、今のファイルを Read で読み、版だけを変えた完成品を scratchpad に、リポジトリと同じ並びで作る

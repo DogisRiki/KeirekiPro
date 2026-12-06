@@ -44,7 +44,7 @@ cat >"$REQ" <<'EOF'
   {"context": "frontend-test", "state": "active", "approval_gated": false},
   {"context": "backend-test", "state": "active", "approval_gated": false},
   {"context": "e2e-smoke", "state": "active", "approval_gated": false},
-  {"context": "codex-review", "state": "paused", "approval_gated": false},
+  {"context": "paused-check", "state": "paused", "approval_gated": false},
   {"context": "escape-hatch", "state": "active", "approval_gated": true},
   {"context": "dependency-cooldown", "state": "active", "approval_gated": true},
   {"context": "dependency-review", "state": "active", "approval_gated": false}
@@ -306,7 +306,7 @@ if want red_check; then
     add_pr 501 fix/claude-auto-fix-codeql-10 "$SHA_A" "$(pr_body codeql 10)"
     put '.codeql["10"] = "open"'
     checks "$SHA_A" frontend-test:completed:failure backend-test:completed:success escape-hatch:completed:failure \
-        dependency-review:completed:failure codex-review:completed:failure
+        dependency-review:completed:failure paused-check:completed:failure
     # PR 502: ラベルの無い PR は Claude の変更の PR に数えない。PR 503: fork から出た同じ名前のブランチも数えない
     add_pr 502 fix/claude-auto-fix-codeql-11 "$SHA_B" "$(pr_body codeql 11)" open "" "" o/r ""
     add_pr 503 fix/claude-auto-fix-codeql-12 "$SHA_C" "$(pr_body codeql 12)" open "" "" someone/r

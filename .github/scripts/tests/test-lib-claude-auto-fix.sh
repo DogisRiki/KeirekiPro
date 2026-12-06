@@ -349,7 +349,7 @@ if selected target_gone_each; then
     fx "repos/owner/repo/pulls/15" "$(pr_of 15 open false)"
     first_active=$(head -n 1 <<<"$ACTIVE")
     # 12: 期待一覧の検査がすべて通り、期待一覧に載らない検査と止めている検査は赤
-    fx "repos/owner/repo/commits/sha12/check-runs?per_page=100" "$(jq -c --argjson more "[$(run_of not-listed failure 2026-11-20T00:00:00Z 2),$(run_of codex-review failure 2026-11-20T00:00:00Z 3)]" '{check_runs: (. + $more)}' <<<"$all_green")"
+    fx "repos/owner/repo/commits/sha12/check-runs?per_page=100" "$(jq -c --argjson more "[$(run_of not-listed failure 2026-11-20T00:00:00Z 2),$(run_of paused-check failure 2026-11-20T00:00:00Z 3)]" '{check_runs: (. + $more)}' <<<"$all_green")"
     # 13: 期待一覧の検査が1つ赤
     fx "repos/owner/repo/commits/sha13/check-runs?per_page=100" "$(jq -c --arg c "$first_active" '{check_runs: map(if .name == $c then .conclusion = "failure" else . end)}' <<<"$all_green")"
     # 14: 期待一覧の検査が1つまだ動いていない

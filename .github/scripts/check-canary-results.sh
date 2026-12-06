@@ -2,7 +2,7 @@
 # =====================================================================
 # カナリア点検の照合(canary-verify CI から実行)
 #
-# 当月のカナリアPR6件について、種別ごとに定義された期待チェックの結論を
+# 当月のカナリアPR5件について、種別ごとに定義された期待チェックの結論を
 # 3値で照合する:
 #   failure            → 正常(検査が問題を検知した)
 #   success            → 実行されたが検知しなかった(判定側の故障)= 失敗
@@ -14,13 +14,12 @@
 # 終了コード:
 #   0 = 逸脱なし / 1 = 逸脱あり / 2 = 判定不能
 #   1 は失敗判定の種別(判定側の故障・実行されていない・想定外の結論・
-#   PR欠落。6件そろっていない場合を含む)を報告したうえでの明示的な exit 1
+#   PR欠落。5件そろっていない場合を含む)を報告したうえでの明示的な exit 1
 #   だけが返す。引数・必須環境変数の欠落、対象年月の書式不正、ガードして
 #   いないコマンドの想定外の失敗もすべて 2 に倒す。1 に混ぜると、判定が
 #   一度も完了していないのに「逸脱あり」として扱われる。
 #
-# 種別→期待チェックの対応(生成側 create-canary-prs.sh の6種と対):
-#   known-bug       → codex-review
+# 種別→期待チェックの対応(生成側 create-canary-prs.sh の5種と対):
 #   assertless-test → frontend-test
 #   skipped-test    → escape-hatch
 #   backend-failure → backend-test
@@ -29,7 +28,7 @@
 #
 # PRの特定はブランチ名 canary/<type>-<YYYYMM>(生成側の命名)で行う。
 # state=all で検索し、closeされたカナリアPRでも照合できるようにする。
-# PRが見つからない種別は「PR欠落」として失敗。6件揃わない場合は生成側
+# PRが見つからない種別は「PR欠落」として失敗。5件揃わない場合は生成側
 # (create-canary-prs.sh)の異常である旨を明記する。
 #
 # 期待チェックが期待一覧(required-checks.json)で paused と記録されている
@@ -86,11 +85,10 @@ REPO="$GITHUB_REPOSITORY"
 OWNER="${REPO%%/*}"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 
-# 種別→期待チェックの対応表(スクリプト内定数。生成側の6種と一致させる)
-CANARY_TYPES="known-bug assertless-test skipped-test backend-failure vulnerable-dep container-vuln"
+# 種別→期待チェックの対応表(スクリプト内定数。生成側の5種と一致させる)
+CANARY_TYPES="assertless-test skipped-test backend-failure vulnerable-dep container-vuln"
 expected_check_of() {
     case "$1" in
-    known-bug) echo "codex-review" ;;
     assertless-test) echo "frontend-test" ;;
     skipped-test) echo "escape-hatch" ;;
     backend-failure) echo "backend-test" ;;
@@ -262,8 +260,8 @@ done
     echo "|---|---|---|"
     printf '%s' "$rows"
     echo ""
-    if [ "$found_count" -lt 6 ]; then
-        echo "カナリアPRが6件揃っていません(見つかったのは ${found_count}件)。"
+    if [ "$found_count" -lt 5 ]; then
+        echo "カナリアPRが5件揃っていません(見つかったのは ${found_count}件)。"
         echo "**生成側(create-canary-prs.sh / 毎月1日の自動生成)の異常です。**"
         echo "生成ワークフローの実行結果を人間が確認してください。"
         echo ""
@@ -286,5 +284,5 @@ if [ -n "$fail_report" ]; then
     exit 1
 fi
 
-echo "カナリア6件すべてが期待どおりの判定でした(対象: ${TARGET_MONTH})。"
+echo "カナリア5件すべてが期待どおりの判定でした(対象: ${TARGET_MONTH})。"
 exit 0

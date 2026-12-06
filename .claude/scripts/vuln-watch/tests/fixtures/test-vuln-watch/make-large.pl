@@ -12,7 +12,6 @@
 #   どの記録も、600文字を超える英語の説明と、vendor-advisory の URL を1件持つ。
 #   CVE-2026-5100 の説明だけは、リポジトリの image:valkey/valkey の名前の Valkey を含む
 # - frontend/pnpm-lock.yaml に700件の npm の部品を足し、依存の一覧(sbom.json)を500件の Go の部品にする
-# - .github/workflows/ci.yml に codex-version を置き、npm:@openai/codex の部品を足す
 # 前提: perl(JSON::PP)
 # =====================================================================
 use strict;
@@ -121,7 +120,3 @@ my @packages = map {
                           referenceLocator => sprintf('pkg:golang/example.com/big/lib-%03d@v1.0.0', $_) } ] }
 } 0 .. 499;
 spit("$gh/sbom.json", $json->encode({ sbom => { spdxVersion => 'SPDX-2.3', packages => \@packages } }));
-
-mkdir "$case/repo/.github";
-mkdir "$case/repo/.github/workflows";
-spit("$case/repo/.github/workflows/ci.yml", "jobs:\n  review:\n    steps:\n      - with:\n          codex-version: 0.60.0\n");

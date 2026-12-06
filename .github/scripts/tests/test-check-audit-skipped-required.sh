@@ -242,7 +242,7 @@ VALID_CHECKS='{
     { "context": "backend-test", "mode": "conditional", "state": "active", "approval_gated": false },
     { "context": "gitleaks", "mode": "always", "state": "active", "approval_gated": false },
     { "context": "dependency-gate", "mode": "always", "state": "active", "approval_gated": true },
-    { "context": "codex-review", "mode": "always", "state": "paused", "approval_gated": false,
+    { "context": "paused-check", "mode": "always", "state": "paused", "approval_gated": false,
       "reason": "整備期間中はCIでのレビューを行わない", "issue": 166 }
   ]
 }'
@@ -253,7 +253,7 @@ VALID_CHECKS='{
 reset_defaults() {
     RUN_ID=9999
     set_checks "$VALID_CHECKS"
-    set_rules "$(rules_with backend-test codex-review dependency-gate gitleaks)"
+    set_rules "$(rules_with backend-test paused-check dependency-gate gitleaks)"
     set_wfruns "$(wfruns "$(wfrun 9999 "2026-01-10T00:00:00Z"),$(wfrun 100 "2026-01-08T00:00:00Z")")"
     set_pulls "[]"
     rm -f "$WORK"/list_*
@@ -267,16 +267,16 @@ check_calls "state=closed" "PR一覧はclosedに絞って問い合わせてい�
 check_calls "base=main" "PR一覧はbase=mainに絞って問い合わせている"
 check_summary "- なし" "停止中スキップが無いことが明示される"
 
-set_rules "$(rules_with backend-test codex-review dependency-gate)"
+set_rules "$(rules_with backend-test paused-check dependency-gate)"
 check 1 "期待一覧のみにあるcontext(rulesetから消えた)は赤にする"
 check_summary "一致しません" "集合不一致の見出しが出る"
 check_summary "期待一覧のみに存在: gitleaks" "期待一覧側の差分が列挙される"
 
-set_rules "$(rules_with backend-test codex-review dependency-gate gitleaks extra-check)"
+set_rules "$(rules_with backend-test paused-check dependency-gate gitleaks extra-check)"
 check 1 "rulesetのみにあるcontext(期待一覧に未記載)は赤にする"
 check_summary "rulesetのみに存在: extra-check" "ruleset側の差分が列挙される"
 
-set_rules "$(rules_with backend-test codex-review dependency-gate extra-check)"
+set_rules "$(rules_with backend-test paused-check dependency-gate extra-check)"
 check 1 "双方向に差分があれば赤にする"
 check_summary "期待一覧のみに存在: gitleaks" "期待一覧側の差分が列挙される"
 check_summary "rulesetのみに存在: extra-check" "ruleset側の差分が列挙される"
@@ -332,11 +332,11 @@ check 1 "always+activeのcontextにcheck-runが1件も無ければ赤にする(�
 check_summary "gitleaks" "実行されなかったチェック名が報告に出る"
 
 echo "--- スキップ検知(3.7): paused ---"
-set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z"),$(crun 3 codex-review completed '"skipped"' "2026-01-09T00:00:00Z")")"
+set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z"),$(crun 3 paused-check completed '"skipped"' "2026-01-09T00:00:00Z")")"
 check 0 "pausedと記録されたcontextのスキップは違反にしない"
 check_summary "停止中" "停止中である旨が報告に明示される"
 check_summary "#166" "停止の参照Issueが報告に出る"
-check_summary "codex-review" "停止中のチェック名が報告に出る"
+check_summary "paused-check" "停止中のチェック名が報告に出る"
 
 echo "--- スキップ検知(3.8): conditional ---"
 set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z"),$(crun 3 backend-test completed '"skipped"' "2026-01-09T00:00:00Z")")"
@@ -364,19 +364,19 @@ CHECKS_WITH_NEW='{
   "checks": [
     { "context": "gitleaks", "mode": "always", "state": "active", "approval_gated": false },
     { "context": "claude-md-size", "mode": "always", "state": "active", "approval_gated": false },
-    { "context": "codex-review", "mode": "always", "state": "paused", "approval_gated": false,
+    { "context": "paused-check", "mode": "always", "state": "paused", "approval_gated": false,
       "reason": "整備期間中はCIでのレビューを行わない", "issue": 166 }
   ]
 }'
 CHECKS_BEFORE_NEW='{
   "checks": [
     { "context": "gitleaks", "mode": "always", "state": "active", "approval_gated": false },
-    { "context": "codex-review", "mode": "always", "state": "paused", "approval_gated": false,
+    { "context": "paused-check", "mode": "always", "state": "paused", "approval_gated": false,
       "reason": "整備期間中はCIでのレビューを行わない", "issue": 166 }
   ]
 }'
 set_checks "$CHECKS_WITH_NEW"
-set_rules "$(rules_with claude-md-size codex-review gitleaks)"
+set_rules "$(rules_with claude-md-size paused-check gitleaks)"
 printf '%s' "$CHECKS_BEFORE_NEW" >"$WORK/list_mrg601.json"
 set_checkruns sha601 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-08T12:00:00Z")")"
 set_checkruns sha602 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z"),$(crun 2 claude-md-size completed '"success"' "2026-01-09T00:00:00Z")")"
@@ -475,8 +475,8 @@ check 2 "checksが配列でなければ判定不能として2を返す"
 set_checks 'not-json'
 check 2 "期待一覧をJSONとして解釈できなければ判定不能として2を返す"
 
-# 実物の期待一覧はrulesetの現行22コンテキストと一致する前提(design該当節)。
-set_rules "$(rules_with frontend-test backend-test e2e-smoke escape-hatch size-check claude-md-size gitleaks codex-review dependency-gate pre-merge-check terraform-static dependency-graph-generate dependency-graph-submit dependency-review dependency-cooldown docker-smoke detect-changes detect-terraform-changes container-scan-script-tests container-scan detect-codeql-languages codeql-complete)"
+# 実物の期待一覧はrulesetの現行21コンテキストと一致する前提(design該当節)。
+set_rules "$(rules_with frontend-test backend-test e2e-smoke escape-hatch size-check claude-md-size gitleaks dependency-gate pre-merge-check terraform-static dependency-graph-generate dependency-graph-submit dependency-review dependency-cooldown docker-smoke detect-changes detect-terraform-changes container-scan-script-tests container-scan detect-codeql-languages codeql-complete)"
 check 0 "実物の期待一覧(required-checks.json)はスキーマ検証と集合照合を通過する" "$REAL_CHECKS"
 
 reset_defaults

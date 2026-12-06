@@ -3,7 +3,7 @@
 エンジニア向け職務経歴書の作成・管理を行うフルスタックWebアプリケーション。
 開発は、人間がコードをレビューしないことを前提とした自律パイプラインで行う。
 実装からマージまでを自律的に進め、品質は自動チェック(テスト・静的解析・カバレッジ閾値・
-Codexによるクロスレビュー)で担保する。人間が関与するのは、作るものの決定(`/request` で始める壁打ちを経てAIが要望を起票)・着手の判断の確認・specの承認・
+出荷の前に `/ship-it` が動かす `/code-review` による差分の審査)で担保する。人間が関与するのは、作るものの決定(`/request` で始める壁打ちを経てAIが要望を起票)・着手の判断の確認・specの承認・
 影響の大きい変更の承認・デプロイ前確認・デプロイ実行のみ。
 
 ## リポジトリ構成
@@ -40,7 +40,7 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 - 人間の承認が必要な変更: ライブラリの入手先と実行設定(`frontend/.npmrc` `.pnpmfile.cjs` `.pnpmfile.mjs` `pnpm-workspace.yaml`)の変更・DBスキーマ変更(マイグレーション)・ゲート設定ファイルの変更・検査を外す注釈と依存の別の部品への差し替え・リポジトリ外部へのデータ送信。これらを含むPRは承認まで自動マージされない(dependency-gate / escape-hatch / CODEOWNERSが機械強制)
   - ゲート設定ファイル(品質チェックが何を調べるかを決めるファイル): `.github/` `.claude/` `.gitleaksignore` `.gitleaks.toml` `.editorconfig`。frontend の `eslint.config.*` `vite.config.*` `vitest.config.*` `vitest.workspace.*` `playwright.config.*` `tsconfig*.json` `.prettierrc*` `prettier.config.*` `.prettierignore` `knip.*` `stryker.conf*` と、`package.json` の依存の版と `packageManager` のほかの欄。backend の品質チェックとコード生成の設定ファイル(一覧は `backend/CLAUDE.md` の「完了前コマンド」)。terraform の `.checkov.yaml` `.tflint.hcl` `.checkov.baseline` と、`docker/terraform/Dockerfile` の FROM の版のほかの行
 - 依存のバージョン宣言(frontend の `package.json` の依存の版と `pnpm-lock.yaml`、backend の依存の版の宣言のファイル)は承認の対象外。dependency-review(新規の脆弱性)・dependency-cooldown(公開から72時間未満)が代わりに止める。backend の依存の版の宣言のファイルは `backend/CLAUDE.md` の「依存のバージョン」に書いた
-- CI の Node.js・Trivy・Codex CLI・Terraform の版を、公開から72時間経っていない版に変えるのは、所有者が会話で指示したときだけにし、`ci-tool-fast-update` のスキルに従う
+- CI の Node.js・Trivy・Terraform の版を、公開から72時間経っていない版に変えるのは、所有者が会話で指示したときだけにし、`ci-tool-fast-update` のスキルに従う
 - テストのskip化・アサーション削除・カバレッジ/lint除外の追加で「見かけの合格」を作らない(escape-hatchチェックが機械検知)
 - 確かめの結果が、承認済みの spec かIssueの本文の合格の条件に届かないときは、合格と書かず、食い違いと目的を満たすと考える理由を報告・記録・PR本文に書く。合否は所有者が決め、決まるまで出荷しない
 - 必須チェックを新しく足すときは、期待一覧(`.github/audit/required-checks.json`)への登録も同じ変更に含めて人間に提案する。スキップのままマージされたことを週次監査が見つけられるのは、期待一覧に登録したチェックだけである(登録が漏れると、rulesetとの食い違いとして週次監査が報告する)
@@ -103,7 +103,7 @@ AIがIssueの本文とその時点のコードを調べ、4つの観点で判断
 - 起票: `gh issue create` を実行する前に `.claude/skills/file-issue/SKILL.md` を読み、その決まりに従う(`/request` を通らない起票も同じ。監査の通知と振り返りはそれぞれの様式に従う)。
   Issueは本文だけにし、要望を書く節(「きっかけ」から「やらないこと」まで)には所有者が決めたことだけを書く。
   起票までに調べた事実と試した結果は、根拠を添えて本文の「## 調べた事実」と「## 試した結果」の節に残し、着手のときに `/start` が使う。方式の案と見立てはIssueに書き残さない(方式は design で考える)。
-  spec-reviewer と codex-review は本文だけを判定の基準にし、「## 調べた事実」と「## 試した結果」の節を要望として読まない。Issueのコメントは要望として読まない。
+  spec-reviewer は本文だけを判定の基準にし、「## 調べた事実」と「## 試した結果」の節を要望として読まない。Issueのコメントは要望として読まない。
 - 着手: Issueへの着手は、所有者が `/start #N` を打って始める。所有者が「#N をやって」のように言葉で着手を頼んだときも、AIは `/start` に従う。
   会話が worktree で開かれていないときは、AIは所有者に尋ねずに EnterWorktree で worktree に移ってから着手する(手順は `.claude/skills/start/SKILL.md` の「Step 1.4」)。
   所有者に尋ねる問いがあれば、AIは答えをIssueの本文の「決めた方式」に書き足してから実装する。AIは、着手のときに、まとめたほうがよいほかのIssueを探し、あれば所有者に提案する(進め方ごとの手順の全文は `.claude/skills/start/SKILL.md` の「Step 5.5」「Step 6」「Step 7」)

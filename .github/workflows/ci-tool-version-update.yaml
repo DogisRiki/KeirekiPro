@@ -1,5 +1,5 @@
 name: CI Tool Version Update
-# CI の道具(Node.js・Trivy・Codex CLI・Terraform)の版を上げる更新の PR を、道具ごとに作る
+# CI の道具(Node.js・Trivy・Terraform)の版を上げる更新の PR を、道具ごとに作る
 # (動きと書き換え先の版の決め方は .github/scripts/ci-tool-version-update.sh の先頭)。
 # 道具の版は Dependabot が届けないので週1回調べる。push と PR には bot の PAT を使う
 # (GITHUB_TOKEN の PR では CI が動かない。backend-vuln-fix.yaml と同じ)。

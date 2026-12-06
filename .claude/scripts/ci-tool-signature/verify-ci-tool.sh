@@ -13,9 +13,6 @@
 #   trivy:     GitHub のリリースの trivy_<版>_Linux-64bit.tar.gz を、同じ名前に .sigstore.json を
 #              足した署名で、cosign verify-blob で確かめる。身元は trusted-signers.json の
 #              identity_template の {version} に版を入れたもの。公開日時はリリースの published_at
-#   codex:     trusted-signers.json の packages の2つの部品(@openai/codex の版と、その linux-x64 の版)の
-#              tgz を npm の registry から取り、来歴の bundle を gh attestation verify で確かめる。
-#              公開日時は、部品の文書の time の、1つ目の部品の版の値
 #   terraform: releases.hashicorp.com の terraform_<版>_SHA256SUMS を .sig で gpg で確かめ、
 #              terraform_<版>_linux_amd64.zip のハッシュを照らす。公開日時は
 #              api.releases.hashicorp.com の timestamp_created
@@ -24,8 +21,7 @@
 #   node と terraform: gpg --verify の VALIDSIG の行の最後の欄にある主鍵の指紋である。公開鍵は、信頼する者の
 #   指紋ごとに鍵サーバから取る。鍵サーバが別の鍵を返しても、署名を検証できた鍵の主鍵の指紋を
 #   信頼する者の指紋と比べるので、別の者を信頼する者とみなさない。
-#   trivy: cosign に渡した身元。codex: gh attestation verify が返した証明書の身元
-#   (subjectAlternativeName。来歴を作ったワークフローとタグ)。1つ目の部品のものを出す。
+#   trivy: cosign に渡した身元。
 #
 # なぜ gpg をコンテナで動かすのか:
 #   開発者の PC に gpg が無くても、同じ版の gpg で確かめられるようにするため。コンテナは、
@@ -49,7 +45,7 @@
 # 問い合わせ: 打ち切りは300秒、再試行は1回。404 は再試行しない。
 #
 # テスト: .claude/scripts/ci-tool-signature/test-verify-ci-tool.sh
-# 使い方: verify-ci-tool.sh <node|trivy|codex|terraform> <版> <所有者の指示の要約>
+# 使い方: verify-ci-tool.sh <node|trivy|terraform> <版> <所有者の指示の要約>
 #   出力(標準出力): 1行目 result=verified / unverified / unknown
 #     確かめられたとき: 2行目から PR の本文に書く Markdown の文。公開から72時間経っていなければ、
 #       最後に記録の目印の行 <!-- ci-tool-cooldown-exception data=<base64> -->
@@ -62,14 +58,14 @@ set -euo pipefail
 
 usage() {
     echo "result=unknown"
-    echo "detail=使い方: verify-ci-tool.sh <node|trivy|codex|terraform> <版> <所有者の指示の要約>"
+    echo "detail=使い方: verify-ci-tool.sh <node|trivy|terraform> <版> <所有者の指示の要約>"
     exit 2
 }
 [ "$#" -eq 3 ] || usage
 TOOL="$1"
 VERSION="$2"
 OWNER_INSTRUCTION="$3"
-case "$TOOL" in node | trivy | codex | terraform) ;; *) usage ;; esac
+case "$TOOL" in node | trivy | terraform) ;; *) usage ;; esac
 case "$VERSION" in "" | *[!0-9A-Za-z.+-]*) usage ;; esac
 [ -n "$OWNER_INSTRUCTION" ] || usage
 
@@ -77,7 +73,6 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 SIGNERS="${TRUSTED_SIGNERS_FILE:-$HERE/trusted-signers.json}"
 IMAGE="kp-ci-tool-gpg:local"
 KEYSERVER="https://keyserver.ubuntu.com"
-NPM_REGISTRY="https://registry.npmjs.org"
 # cosign のイメージ。digest で固定する(ghcr.io/sigstore/cosign/cosign:v3.1.4 の、2026-11-02 に読んだ値)
 COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d"
 
@@ -125,16 +120,6 @@ must_fetch() {
 # 使い方: last_line <ファイル>。空でない最後の行を出す
 last_line() {
     grep -v '^[[:space:]]*$' "$1" 2>/dev/null | tail -n 1 | tr -d '\r' || true
-}
-
-# 使い方: integrity_of <ファイル>。npm の dist.integrity と同じ形(sha512-<base64>)のハッシュを出す
-integrity_of() {
-    perl -MDigest::SHA -MMIME::Base64 -e '
-        open my $f, "<:raw", $ARGV[0] or die;
-        my $s = Digest::SHA->new(512);
-        $s->addfile($f);
-        print "sha512-", encode_base64($s->digest, "");
-    ' "$1"
 }
 
 sha256_of() {
@@ -348,84 +333,10 @@ check_trivy() {
     TOOL_NAME="Trivy"
 }
 
-check_codex() {
-    local repo workflow packages pkg name ver n=0 meta tarball integrity code san first_name="" first_ver="" listed=""
-    repo=$(read_signers repo '\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z') ||
-        unknown "信頼する署名した者のファイルから、codex の repo を読めませんでした: ${SIGNERS}"
-    workflow=$(read_signers signer_workflow '\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/[!-~]+\z') ||
-        unknown "信頼する署名した者のファイルから、codex の signer_workflow を読めませんでした: ${SIGNERS}"
-    packages=$(read_signers packages '\A(@[a-z0-9._-]+/)?[a-z0-9._-]+@[!-~]*\{version\}[!-~]*\z') ||
-        unknown "信頼する署名した者のファイルから、codex の packages を読めませんでした: ${SIGNERS}"
-
-    for pkg in $packages; do
-        pkg="${pkg//\{version\}/$VERSION}"
-        name="${pkg%@*}"
-        ver="${pkg##*@}"
-        n=$((n + 1))
-        [ -n "$first_name" ] || { first_name="$name"; first_ver="$ver"; }
-        must_fetch "${NPM_REGISTRY}/${name}/${ver}" "$TMP/codex-${n}.json" "${pkg} の部品の文書"
-        if ! meta=$(perl -MJSON::PP -e '
-            local $/;
-            open my $f, "<", $ARGV[0] or die;
-            my $d = decode_json(<$f>)->{dist};
-            for (qw(tarball integrity)) { die unless defined $d->{$_} && !ref $d->{$_} && $d->{$_} =~ /\A[!-~]+\z/ }
-            print "$d->{tarball}\n$d->{integrity}\n";
-        ' "$TMP/codex-${n}.json" 2>/dev/null); then
-            unknown "${pkg} の部品の文書から、tgz の URL とハッシュを読めませんでした。"
-        fi
-        tarball=$(printf '%s\n' "$meta" | sed -n 1p)
-        integrity=$(printf '%s\n' "$meta" | sed -n 2p)
-        case "$tarball" in "${NPM_REGISTRY}/"*) ;; *) unknown "${pkg} の tgz の URL が、npm の registry ではありません。" ;; esac
-
-        code=$(fetch "${NPM_REGISTRY}/-/npm/v1/attestations/${name/\//%2f}@${ver}" "$TMP/codex-${n}-attestations.json")
-        [ "$code" = 404 ] && unverified "${pkg} に、来歴がありません。"
-        [ "$code" = 200 ] || unknown "${pkg} の来歴を取れませんでした(HTTP ${code})。"
-        if ! perl -MJSON::PP -e '
-            local $/;
-            open my $f, "<", $ARGV[0] or die;
-            for (@{ decode_json(<$f>)->{attestations} || [] }) {
-                next unless ($_->{predicateType} // "") eq "https://slsa.dev/provenance/v1" && ref $_->{bundle} eq "HASH";
-                print JSON::PP->new->utf8->canonical->encode($_->{bundle});
-                exit 0;
-            }
-            exit 1;
-        ' "$TMP/codex-${n}-attestations.json" >"$TMP/codex-${n}.bundle.json" 2>/dev/null; then
-            unverified "${pkg} の来歴に、SLSA の来歴がありません。"
-        fi
-
-        must_fetch "$tarball" "$TMP/codex-${n}.tgz" "${pkg} の tgz "
-        [ "$(integrity_of "$TMP/codex-${n}.tgz")" = "$integrity" ] ||
-            unverified "${pkg} の tgz のハッシュが、部品の文書の値と違います。"
-        if ! san=$(gh attestation verify "$TMP/codex-${n}.tgz" --bundle "$TMP/codex-${n}.bundle.json" \
-            --digest-alg sha512 --repo "$repo" --signer-workflow "$workflow" \
-            --format json --jq '.[0].verificationResult.signature.certificate.subjectAlternativeName' 2>"$TMP/gh.err"); then
-            unverified "${pkg} の来歴を、${workflow} の署名として確かめられませんでした。gh の出力: $(last_line "$TMP/gh.err")"
-        fi
-        [ -n "$san" ] || unknown "${pkg} の来歴から、署名した者を読めませんでした。"
-        [ -n "$SIGNER" ] || SIGNER="$san"
-        listed="${listed:+${listed} と }${pkg}"
-    done
-
-    must_fetch "${NPM_REGISTRY}/${first_name/\//%2f}" "$TMP/codex-packument.json" "${first_name} の部品の文書"
-    if ! PUBLISHED=$(perl -MJSON::PP -e '
-        local $/;
-        open my $f, "<", $ARGV[0] or die;
-        my $t = decode_json(<$f>)->{time}{ $ARGV[1] };
-        die unless defined $t && !ref $t && length $t;
-        print $t;
-    ' "$TMP/codex-packument.json" "$first_ver" 2>/dev/null); then
-        unknown "${first_name} の部品の文書から、${first_ver} の公開日時を読めませんでした。"
-    fi
-    METHOD="gh attestation verify"
-    HOW="npm の registry の ${listed} の tgz の来歴を gh で確かめた"
-    TOOL_NAME="Codex CLI"
-}
-
 SIGNER="" PUBLISHED="" METHOD="" HOW="" TOOL_NAME=""
 case "$TOOL" in
 node) check_node ;;
 trivy) check_trivy ;;
-codex) check_codex ;;
 terraform) check_terraform ;;
 esac
 

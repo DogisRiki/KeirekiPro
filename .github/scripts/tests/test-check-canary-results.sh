@@ -207,12 +207,11 @@ crun() { printf '{"id":%s,"name":"%s","status":"%s","conclusion":%s,"started_at"
 # 使い方: runs <crunのカンマ連結>
 runs() { printf '{"total_count":0,"check_runs":[%s]}' "$1"; }
 
-TYPES="known-bug assertless-test skipped-test backend-failure vulnerable-dep container-vuln"
+TYPES="assertless-test skipped-test backend-failure vulnerable-dep container-vuln"
 
 # 種別→期待チェックの対応(本体の定数と同じ表。テスト側でスタブ構築に使う)
 expected_of() {
     case "$1" in
-    known-bug) echo codex-review ;;
     assertless-test) echo frontend-test ;;
     skipped-test) echo escape-hatch ;;
     backend-failure) echo backend-test ;;
@@ -221,12 +220,11 @@ expected_of() {
     esac
 }
 
-# 実物と同じスキーマの最小の期待一覧。カナリアの期待チェック5件を稼働中で
+# 実物と同じスキーマの最小の期待一覧。カナリアの期待チェック4件を稼働中で
 # 含める。container-scan は意図的に含めない(必須チェック未登録のため実物の
 # 一覧にも無い。「一覧に無い期待チェックは稼働中とみなす」契約の検証)。
 VALID_CHECKS='{
   "checks": [
-    { "context": "codex-review", "mode": "always", "state": "active", "approval_gated": false },
     { "context": "frontend-test", "mode": "conditional", "state": "active", "approval_gated": false },
     { "context": "escape-hatch", "mode": "always", "state": "active", "approval_gated": true },
     { "context": "backend-test", "mode": "conditional", "state": "active", "approval_gated": false },
@@ -235,19 +233,18 @@ VALID_CHECKS='{
   ]
 }'
 
-# codex-review を停止中(#166)と記録した変種(5.8の検証用)
+# escape-hatch を停止中(#166)と記録した変種(5.8の検証用)
 PAUSED_CHECKS='{
   "checks": [
-    { "context": "codex-review", "mode": "always", "state": "paused", "approval_gated": false,
-      "reason": "整備期間中はCIでのレビューを行わない", "issue": 166 },
     { "context": "frontend-test", "mode": "conditional", "state": "active", "approval_gated": false },
-    { "context": "escape-hatch", "mode": "always", "state": "active", "approval_gated": true },
+    { "context": "escape-hatch", "mode": "always", "state": "paused", "approval_gated": true,
+      "reason": "整備期間中は検査を止める", "issue": 166 },
     { "context": "backend-test", "mode": "conditional", "state": "active", "approval_gated": false },
     { "context": "dependency-review", "mode": "always", "state": "active", "approval_gated": false }
   ]
 }'
 
-# 既定のスタブ状態に戻す。6種すべてPRが存在し、期待チェックがfailure(=正常)。
+# 既定のスタブ状態に戻す。5種すべてPRが存在し、期待チェックがfailure(=正常)。
 reset_defaults() {
     local t n=500
     set_checks "$VALID_CHECKS"
@@ -260,12 +257,12 @@ reset_defaults() {
 reset_defaults
 
 echo "--- 全種別が正常(5.1/5.2/5.6) ---"
-check 0 "6種すべての期待チェックがfailureなら緑にする"
+check 0 "5種すべての期待チェックがfailureなら緑にする"
 check_summary "正常" "正常の判定が報告に出る"
 for t in $TYPES; do
     check_summary "$t" "判定一覧に種別 $t が出る(全種別の一覧を常に出力)"
 done
-check_calls "head=owner:canary/known-bug-202601" "ブランチ名 canary/<type>-<YYYYMM> でPRを検索している"
+check_calls "head=owner:canary/skipped-test-202601" "ブランチ名 canary/<type>-<YYYYMM> でPRを検索している"
 check_calls "state=all" "PR検索はstate=allで行う(closeされていても照合できる)"
 check_readonly_calls "書き込みAPI・PR操作を一切呼んでいない(5.7)"
 
@@ -297,14 +294,14 @@ reset_defaults
 
 echo "--- 最新の結論で判定(同一SHAに複数check-run) ---"
 # 後発のskippedは実行の証拠を上書きしない(週次と同じ多重発火対策)
-set_checkruns sha_known-bug "$(runs "$(crun 1 codex-review completed '"failure"' "2026-01-04T00:00:00Z"),$(crun 2 codex-review completed '"skipped"' "2026-01-04T01:00:00Z")")"
+set_checkruns sha_skipped-test "$(runs "$(crun 1 escape-hatch completed '"failure"' "2026-01-04T00:00:00Z"),$(crun 2 escape-hatch completed '"skipped"' "2026-01-04T01:00:00Z")")"
 check 0 "failureの後にskippedが追加されても実行の証拠(failure)で判定する"
 
 # skipped以外が複数あれば最新の結論を採る(判定側を直して再実行した場合など)
-set_checkruns sha_known-bug "$(runs "$(crun 1 codex-review completed '"success"' "2026-01-04T00:00:00Z"),$(crun 2 codex-review completed '"failure"' "2026-01-04T01:00:00Z")")"
+set_checkruns sha_skipped-test "$(runs "$(crun 1 escape-hatch completed '"success"' "2026-01-04T00:00:00Z"),$(crun 2 escape-hatch completed '"failure"' "2026-01-04T01:00:00Z")")"
 check 0 "successの後にfailureがあれば最新の結論(failure)で正常と判定する"
 
-set_checkruns sha_known-bug "$(runs "$(crun 1 codex-review completed '"failure"' "2026-01-04T00:00:00Z"),$(crun 2 codex-review completed '"success"' "2026-01-04T01:00:00Z")")"
+set_checkruns sha_skipped-test "$(runs "$(crun 1 escape-hatch completed '"failure"' "2026-01-04T00:00:00Z"),$(crun 2 escape-hatch completed '"success"' "2026-01-04T01:00:00Z")")"
 check 1 "failureの後にsuccessがあれば最新の結論(success)で赤にする"
 reset_defaults
 
@@ -318,8 +315,8 @@ echo "--- paused = 停止中(記録済み)(5.8) ---"
 set_checks "$PAUSED_CHECKS"
 check 0 "期待チェックがpausedの種別は失敗と区別され、他が全て正常なら全体は緑にする"
 check_summary "停止中(記録済み・#166)" "停止中(記録済み・参照Issue)として報告される"
-check_summary "known-bug" "停止中の種別が判定一覧に出る"
-check_no_calls "commits/sha_known-bug" "pausedの種別はcheck-runsを取得しない(判定は記録で決まる)"
+check_summary "skipped-test" "停止中の種別が判定一覧に出る"
+check_no_calls "commits/sha_skipped-test" "pausedの種別はcheck-runsを取得しない(判定は記録で決まる)"
 
 # pausedでも他の種別の失敗は独立に赤にする
 set_checkruns sha_vulnerable-dep "$(runs "$(crun 1 dependency-review completed '"success"' "2026-01-04T00:00:00Z")")"
@@ -327,29 +324,29 @@ check 1 "pausedの種別があっても、他の種別の失敗は赤にする"
 check_summary "停止中(記録済み・#166)" "赤のときも停止中の種別は失敗と区別して報告される"
 reset_defaults
 
-echo "--- 6件未満 = 生成側異常(5.5) ---"
+echo "--- 5件未満 = 生成側異常(5.5) ---"
 set_pr container-vuln "[]"
-check 1 "PRが5件しか無ければ赤にする"
+check 1 "PRが4件しか無ければ赤にする"
 check_summary "PR欠落" "欠落した種別がPR欠落として報告される"
 check_summary "生成側" "生成側の異常である旨が報告に出る"
-check_summary "5件" "見つかった件数が報告に出る"
+check_summary "4件" "見つかった件数が報告に出る"
 
-set_pr known-bug "[]"
+set_pr skipped-test "[]"
 set_pr container-vuln "[]"
 check 1 "複数欠落しても赤にする"
-check_summary "4件" "見つかった件数が報告に出る"
+check_summary "3件" "見つかった件数が報告に出る"
 reset_defaults
 
 echo "--- 同一ブランチに複数PR ---"
-set_pr known-bug "[$(pr 601 sha_old closed),$(pr 602 sha_new)]"
-set_checkruns sha_new "$(runs "$(crun 1 codex-review completed '"failure"' "2026-01-04T00:00:00Z")")"
+set_pr skipped-test "[$(pr 601 sha_old closed),$(pr 602 sha_new)]"
+set_checkruns sha_new "$(runs "$(crun 1 escape-hatch completed '"failure"' "2026-01-04T00:00:00Z")")"
 check 0 "同一ブランチにPRが複数あれば最新(番号最大)のPRで判定する"
 check_calls "commits/sha_new" "最新PRのheadのcheck-runsを取得している"
 check_no_calls "commits/sha_old" "古いPRのcheck-runsは取得しない"
 
 echo "--- closedのPRも照合できる ---"
-set_pr known-bug "[$(pr 603 sha_closed closed)]"
-set_checkruns sha_closed "$(runs "$(crun 1 codex-review completed '"failure"' "2026-01-04T00:00:00Z")")"
+set_pr skipped-test "[$(pr 603 sha_closed closed)]"
+set_checkruns sha_closed "$(runs "$(crun 1 escape-hatch completed '"failure"' "2026-01-04T00:00:00Z")")"
 check 0 "closeされたカナリアPRでも照合できる(state=all検索)"
 reset_defaults
 
@@ -369,7 +366,7 @@ else
     echo "FAIL: 対象年月を省略しても実行できる"
     FAILED=1
 fi
-check_calls "canary/known-bug-${CUR_MONTH}" "省略時は実行時のUTC年月がブランチ名に使われる"
+check_calls "canary/skipped-test-${CUR_MONTH}" "省略時は実行時のUTC年月がブランチ名に使われる"
 
 echo "--- 期待一覧のスキーマ検証 ---"
 set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"active"}]}'
@@ -395,11 +392,9 @@ check 2 "checksが配列でなければ判定不能として2を返す"
 set_checks 'not-json'
 check 2 "期待一覧をJSONとして解釈できなければ判定不能として2を返す"
 
-# 実物の期待一覧(codex-review が paused)でも動く。known-bug は停止中扱い、
-# 他5種が正常なら緑(container-scan が一覧に無くてもスキーマ検証を通過する)。
+# 実物の期待一覧でも動く。5種が正常なら緑(container-scan が一覧に無くてもスキーマ検証を通過する)。
 reset_defaults
-check 0 "実物の期待一覧(required-checks.json)はスキーマ検証を通過し、pausedの記録が反映される" "$REAL_CHECKS"
-check_summary "停止中(記録済み・#166)" "実物の期待一覧のpaused記録(codex-review)が反映される"
+check 0 "実物の期待一覧(required-checks.json)はスキーマの検証を通り、5種がすべて正常なら 0 で終わる" "$REAL_CHECKS"
 
 reset_defaults
 
@@ -408,7 +403,7 @@ check 2 "PR検索APIへの問い合わせに失敗したら判定不能として
 check_summary "判定不能" "判定不能の見出しが出る"
 check_summary "再実行" "re-runまたはworkflow_dispatchで再実行する指示が出る"
 
-set_pr known-bug '{"message":"Not Found"}'
+set_pr skipped-test '{"message":"Not Found"}'
 check 2 "PR検索の応答が配列でなければ判定不能として2を返す"
 check_summary "判定不能" "判定不能の見出しが出る"
 reset_defaults
@@ -416,7 +411,7 @@ reset_defaults
 check 2 "check-runs APIへの問い合わせに失敗したら判定不能として2を返す" "$WORK/checks.json" "" "yes"
 check_summary "判定不能" "判定不能の見出しが出る"
 
-set_checkruns sha_known-bug '{"message":"Not Found"}'
+set_checkruns sha_skipped-test '{"message":"Not Found"}'
 check 2 "check-runsの応答を解釈できなければ判定不能として2を返す"
 check_summary "判定不能" "判定不能の見出しが出る"
 reset_defaults
@@ -443,7 +438,7 @@ done
 check_summary "対象年月の書式が不正" "対象年月の書式が不正である旨が報告に出る"
 
 check_invocation 0 "引数と環境変数がそろっていれば判定まで進む(入力検査の対照)" "" "$WORK/checks.json" "202612"
-check_calls "head=owner:canary/known-bug-202612" "入力がそろっていれば指定の対象年月でPRを検索する"
+check_calls "head=owner:canary/skipped-test-202612" "入力がそろっていれば指定の対象年月でPRを検索する"
 
 # 対象年月の既定値の算出(date)が失敗したら、照合に進まず判定不能にする。
 INVOKE_DATE_FAIL=yes check_invocation 2 "対象年月の既定値を算出できなければ判定不能として2を返す" "" \
@@ -472,7 +467,7 @@ reset_defaults
 # 関数の中で起きた失敗も2にする(set -E が無いと ERR トラップが関数へ
 # 引き継がれず、errexit により終了コード1で止まる)。判定不能の報告を行う
 # 関数 report_undecidable の中の書き込みだけを失敗させる。
-set_pr known-bug '{"message":"Not Found"}'
+set_pr skipped-test '{"message":"Not Found"}'
 RUN_SUMMARY="$WORK/summary_dir" check 2 "関数の中でガードしていないコマンドが失敗しても判定不能として2を返す"
 reset_defaults
 

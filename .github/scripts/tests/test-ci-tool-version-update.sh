@@ -112,7 +112,6 @@ chmod +x "$WORK/bin/gh" "$WORK/bin/curl"
 
 export PATH="$WORK/bin:$PATH"
 export CTR_NODE_DIST_URL="https://node.test/dist"
-export CTR_NPM_REGISTRY="https://npm.test"
 export CTR_HASHICORP_API="https://hc.test"
 export CTR_DOCKER_HUB="https://hub.test"
 export FAKE_MAP FAKE_LOG FAKE_DIR
@@ -194,7 +193,6 @@ tf_tag() {
 
 # 使い方: new_repo <Node.js の CI の版> <Node.js の開発環境の版> <Trivy の CI の版>
 #   <Terraform の CI の版> <Terraform の開発環境の版>
-# Codex CLI の CI の版は 0.50.0 にする。
 new_repo() {
     N=$((N + 1))
     G="$WORK/g$N"
@@ -215,17 +213,14 @@ jobs:
         with:
           node-version: '$1'
 YAML
-    cat >"$G/work/.github/workflows/codex-review.yml" <<YAML
-name: codex-review
+    cat >"$G/work/.github/workflows/guardrails.yaml" <<YAML
+name: guardrails
 jobs:
-  review:
+  escape-hatch:
     steps:
       - uses: actions/setup-node@0123456789abcdef0123456789abcdef01234567 # v4.0.0
         with:
           node-version: '$1'
-      - uses: ./.github/actions/codex
-        with:
-          codex-version: '0.50.0'
 YAML
     cat >"$G/work/.github/workflows/container-scan.yaml" <<YAML
 name: container-scan
@@ -248,17 +243,13 @@ YAML
       "name": "Node.js", "inventory_name": "Node.js", "keys": ["node-version"],
       "ci": [
         { "file": ".github/workflows/ci.yaml", "key": "node-version" },
-        { "file": ".github/workflows/codex-review.yml", "key": "node-version" }
+        { "file": ".github/workflows/guardrails.yaml", "key": "node-version" }
       ],
       "dev": { "file": "docker/frontend/Dockerfile", "image": "node", "hub_repository": "library/node", "tag_suffix": "-bookworm-slim" }
     },
     "trivy": {
       "name": "Trivy", "inventory_name": "Trivy", "keys": ["TRIVY_VERSION"],
       "ci": [{ "file": ".github/workflows/container-scan.yaml", "key": "TRIVY_VERSION" }]
-    },
-    "codex": {
-      "name": "Codex CLI", "inventory_name": "Codex CLI", "keys": ["codex-version"],
-      "ci": [{ "file": ".github/workflows/codex-review.yml", "key": "codex-version" }]
     },
     "terraform": {
       "name": "Terraform", "inventory_name": "Terraform", "keys": ["TF_VERSION"],
@@ -524,7 +515,7 @@ fi
 if want table_dev; then
     node_body
     body_has "Node.js と Terraform の本文の版の表に開発環境の行が入る(Node.js)" \
-        "| CI(\`.github/workflows/ci.yaml\`、\`.github/workflows/codex-review.yml\`) | 24.22.2 | 24.23.0 |" \
+        "| CI(\`.github/workflows/ci.yaml\`、\`.github/workflows/guardrails.yaml\`) | 24.22.2 | 24.23.0 |" \
         "| 開発環境(\`docker/frontend/Dockerfile\`) | 24.22.2 | 24.23.0 |"
     tf_body
     body_has "Node.js と Terraform の本文の版の表に開発環境の行が入る" \
@@ -698,7 +689,6 @@ quiet() {
         case "$t" in
         node) node_list 24.22.2 24.22.1 ;;
         trivy) trivy_list "0.60.0=$OLDER" ;;
-        codex) fx curl "https://npm.test/@openai%2fcodex" 200 "{\"time\":{\"created\":\"$OLDER\",\"0.50.0\":\"$OLDER\"}}" ;;
         terraform)
             tf_rel 1.17.1 "$OLDER"
             tf_list "1.17.1=$OLDER"
@@ -769,11 +759,11 @@ if want pr_one; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     finish
     node_up
-    quiet trivy codex terraform
+    quiet trivy terraform
     run_run
     branch_ok "道具ごとのブランチに、CI の版と開発環境の版を書き換えたコミットを push し、PR を作る" node \
         ".github/workflows/ci.yaml=          node-version: '24.23.0'" \
-        ".github/workflows/codex-review.yml=          node-version: '24.23.0'" \
+        ".github/workflows/guardrails.yaml=          node-version: '24.23.0'" \
         "docker/frontend/Dockerfile=FROM node:24.23.0-bookworm-slim@${D3}"
     n="更新の PR を、道具のブランチから main に、本文と同じ題名で作る"
     if [ "$RC" != 0 ]; then
@@ -796,7 +786,7 @@ if want pr_two; then
     finish
     node_up
     trivy_up
-    quiet codex terraform
+    quiet terraform
     run_run
     n="2つの道具に書き換え先の版があれば、PR を2つ作る"
     if [ "$RC" != 0 ]; then
@@ -832,7 +822,7 @@ if want pr_closed; then
     git -C "$G/work" commit -q -m stale
     git -C "$G/work" push -q "$G/remote.git" old:refs/heads/chore/ci-tool-version-update-trivy
     trivy_up
-    quiet node codex terraform
+    quiet node terraform
     run_run
     branch_ok "閉じた PR のブランチが残っていても、ブランチを作り直して PR を作る" trivy \
         ".github/workflows/container-scan.yaml=  TRIVY_VERSION: 0.61.1"
@@ -845,7 +835,7 @@ if want pr_token; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     finish
     trivy_up
-    quiet node codex terraform
+    quiet node terraform
     run_run bot-pat
     n="GH_TOKEN の bot の PAT で push し、PR を作る"
     first=$(grep -n '^gh auth setup-git ' "$FAKE_LOG" | head -n 1 | cut -d: -f1)
@@ -864,28 +854,10 @@ if want pr_token; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     finish
     trivy_up
-    quiet node codex terraform
+    quiet node terraform
     run_run ""
     if [ "$RC" != 2 ] || [ -s "$FAKE_LOG" ] || rgit rev-parse -q --verify refs/heads/chore/ci-tool-version-update-trivy >/dev/null; then
         fail "$n" "GH_TOKEN が無いのに終了コードが ${RC} で、問い合わせか push をしました"
-    fi
-fi
-
-if want codex_once; then
-    new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
-    fx curl "https://npm.test/@openai%2fcodex" 200 \
-        "{\"time\":{\"created\":\"$OLDER\",\"0.50.0\":\"$OLDER\",\"0.51.0\":\"$OLD\",\"0.52.0\":\"$YOUNG\"}}"
-    quiet node trivy terraform
-    run_run
-    branch_ok "Codex CLI の版を書き換えた PR を作る" codex \
-        ".github/workflows/codex-review.yml=          codex-version: '0.51.0'"
-    n="1回の実行で、npm の registry の Codex CLI の JSON を1回だけ取る"
-    c=$(grep -cxF "curl https://npm.test/@openai%2fcodex" "$FAKE_LOG")
-    if [ "$RC" != 0 ] || [ "$c" != 1 ]; then
-        fail "$n" "終了コードが ${RC} で、JSON を ${c} 回取りました"
-    else
-        pass "$n"
     fi
 fi
 
@@ -929,7 +901,7 @@ if want open_newer; then
     open_pr node 24.22.3 24.22.2 24.22.2 "$D4" MERGEABLE
     main_moves
     node_up
-    quiet trivy codex terraform
+    quiet trivy terraform
     run_run
     n="開いている PR の版より新しい版があれば、ブランチを作り直して PR を書き換える"
     if [ "$RC" != 0 ]; then
@@ -953,7 +925,7 @@ if want open_same; then
     open_pr node 24.23.0 24.22.2 24.22.2 "$D3" MERGEABLE
     main_moves
     node_up
-    quiet trivy codex terraform
+    quiet trivy terraform
     run_run
     n="開いている PR と同じ版で中身も同じなら push しない"
     if [ "$RC" != 0 ]; then
@@ -974,7 +946,7 @@ if want open_digest; then
     open_pr node 24.23.0 24.22.2 24.22.2 "$D4" MERGEABLE
     main_moves
     node_up
-    quiet trivy codex terraform
+    quiet trivy terraform
     run_run
     n="開いている PR の FROM の digest が変わっていれば書き換える"
     if [ "$RC" != 0 ]; then
@@ -992,7 +964,7 @@ if want open_conflict; then
     open_pr node 24.23.0 24.22.2 24.22.2 "$D3" CONFLICTING
     main_moves
     node_up
-    quiet trivy codex terraform
+    quiet trivy terraform
     run_run
     n="開いている PR が CONFLICTING なら書き換える"
     if [ "$RC" != 0 ]; then
@@ -1031,7 +1003,7 @@ if want one_fail; then
     finish
     # 最初に調べる Node.js の応答を置かないので、Node.js の問い合わせは失敗する
     trivy_up
-    quiet codex terraform
+    quiet terraform
     run_run
     n="1つの道具の問い合わせが失敗しても、ほかの道具の PR を作り、報告のファイルにその道具の1行を書いて 1 で終わる"
     if ! report_ok "- Node.js: 新しい版を調べられなかった("; then
@@ -1049,7 +1021,7 @@ if want fail_query; then
     for k in list tag_error tag_missing age; do
         new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
         finish
-        quiet codex terraform
+        quiet terraform
         case "$k" in
         list)
             quiet node
@@ -1088,14 +1060,14 @@ if want fail_ci; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     sed -i "s|node-version: '24.22.2'|node-version: '24.22.1'|" "$G/work/.github/workflows/ci.yaml"
     finish
-    quiet trivy codex terraform
+    quiet trivy terraform
     run_run
     if ! report_ok "- Node.js: 新しい版を調べられなかった(CI の版が場所によって違います(24.22.1 24.22.2))"; then
         fail "$n" "CI の版が違うとき: $WHY"
     else
         new_repo 24.22.2 22.20.0 0.60.0 1.17.1 1.17.1
         finish
-        quiet trivy codex terraform
+        quiet trivy terraform
         run_run
         if ! report_ok "- Node.js: 新しい版を調べられなかった(開発環境の版 22.20.0 のメジャー版が CI の版 24.22.2 と違います)"; then
             fail "$n" "メジャー版が違うとき: $WHY"
@@ -1109,7 +1081,7 @@ if want fail_create; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     finish
     trivy_up
-    quiet node codex terraform
+    quiet node terraform
     FAKE_PR_CREATE_FAIL=1 run_run
     n="PR を作る操作が失敗したら、更新の PR を作れなかったの1行を書く"
     if ! report_ok "- Trivy: 更新の PR を作れなかった(PR を作る操作が失敗しました(pull request create failed: HTTP 422))"; then
@@ -1126,7 +1098,7 @@ if want fail_push; then
     # ブランチを更新したときに当たる
     open_pr node 24.22.3 24.22.2 24.22.2 "$D4" MERGEABLE "$(rgit rev-parse refs/heads/main)"
     node_up
-    quiet trivy codex terraform
+    quiet trivy terraform
     run_run
     n="書き換えの push が失敗したら、更新の PR を書き換えられなかったの1行を書く"
     if ! report_ok "- Node.js: 更新の PR を書き換えられなかった(ブランチを push できませんでした("; then
