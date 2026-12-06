@@ -94,7 +94,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.1, 1.10_
   - _対象の部品: 状態の仕組み_
 
-- [ ] 1.12 入れ替えの前の時間を測って記録する
+- [x] 1.12 入れ替えの前の時間を測って記録する
 
   Claude は、design.md の「時間の測り方」の節のとおりに、`build`、`format`、`lint`、`typecheck`、`coverage` の時間を、慣らしの1回のあとに5回ずつ測り、`.kiro/specs/frontend-modernization/timing.md` に書く。Claude は、測った PC の OS、CPU、メモリ、`docker info --format '{{.MemTotal}}'` の値を添える。
   - 完了の確かめ方: `timing.md` に、5つのコマンドの5回の値と真ん中の値と、測った PC の4つの値がある
@@ -579,6 +579,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - 入力が止まるまで待つ処理のテストの場合: タスク1.9で、Claude は、`useResumePdfPreview.test.tsx` と `resumeList.integration.test.tsx` の場合では、最初の読み込みを本物の時計で待ってから偽の時計に切り替える。TanStack Query が画面への知らせを時計で遅らせて送り、`renderWithProviders` が用意する user-event が操作のたびに時計で待つので、初めから偽の時計にすると読み込みが終わらないためである。同じ理由で、一覧の検索の入力は `fireEvent.change` で入れる。今のコードの `close` は待っている呼び出しを取り消す処理を呼ばない。待っている呼び出しは時間が来ると動くが、そのときに動く最新の関数が、閉じたあとの経歴書の番号を空と見て何もしないので、作り直さない。そのため、タスク6.4で作る `useDebouncedCallback` は、時間が来たときに、呼ばれたときの関数でなく最新の関数を動かす。use-debounce の写しを、呼ばれたときの関数を動かすように壊すと、「作り直しと元に戻す操作と閉じる操作で待ちを取り消す」が閉じる操作の確かめで失敗することを、タスク1.9で確かめた
 - Google Analytics の送信と公式の記号のテストの場合: タスク1.10で、Claude は、`useGoogleAnalytics.dataLayer.test.tsx` で、測定の ID を `vi.stubEnv` で決めたあとに `vi.resetModules` で読み込み直し、`AppProvider` と道筋を読み込んだときに react-ga4 の初期化が動くことを確かめる。そのため、タスク6.7で自前の送る処理に替えるときも、初期化を `AppProvider` の読み込みのときに動かし、`window.dataLayer` に `js` と `config` を積み、script を `document.body` に足す。happy-dom は足された script を読み込まない(読み込めないという知らせを出すだけで、外に通信しない)ので、テストは Google に何も送らない。記号の場合は、記号が役割も名前も持たないので、`testUtils.tsx` の `getBrandIcons` が要素を順にたどって `svg` と `img` を取り、`getIconSize` が `style` か `width` と `height` の属性から大きさを読む。そのため、タスク6.10で `BrandIcon` を作るときは、`<img>` の大きさを `style` か `width` と `height` の属性で、ログインのボタンでは `1em`、認証の方法の欄では 24px と 22px にする
 - ブラウザに保存する状態のテストの場合: タスク1.11で、Claude は、`themeStore.test.ts` と `userAuthStore.test.ts` の「ブラウザへの保存」の場合で、`window.localStorage` を、書いた値を覚える代わりのものに差し替え、`vi.resetModules` のあとに `@/stores` を読み込み直した状態の置き場で確かめる。ファイルの先頭の読み込みは差し替えより先に動き、そのときに作られた状態の置き場は happy-dom の localStorage に書くためである。今のコードは、localStorage に書けないとき(容量を超えたときなど)に、書くときの例外を状態を変える処理の呼び出し元まで投げる。zustand 5.1.0 の `persist` が、読むときの例外は受け止めるが、書くときの例外は受け止めないためである(タスク1.11で、部品の中のコードを読んで確かめた)。タスク1.11は今のコードのまま通るテストを書くので、この場合を確かめない。タスク6.2で作る `persist` は、design.md の「失敗したときの扱い」のとおり、書けないときも例外を投げずに状態を変えて動き続ける
+- 時間の測り方の pnpm の取り込み: タスク1.12で、Claude は、`run-check.sh` が毎回作る新しいコンテナで Corepack が pnpm を取り込み、その時間が `time pnpm run <コマンド>` の値に入ることを、測った出力で確かめた。取り込みの時間はネットワークで変わり、`format` の値が13秒から28秒まで揺れた。そのため、Claude は、`time` の前に `pnpm --version` を1回打って取り込みを済ませてから測った。タスク8.1であとの時間を測るときも、Claude は、同じく `pnpm --version` を先に打ってから測る。タスク2.1で pnpm を Corepack でなく `npm install -g` で入れると、取り込みが無くなるので、前とあとの条件が同じになる
 
 ## 完了条件(全タスク共通)
 
