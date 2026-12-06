@@ -1,18 +1,25 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
     APP_ORIGIN,
+    COMPANY_NAME,
+    RESUME_ID,
     RESUME_NAME,
     emailPasswordUser,
+    emptyResumeListReply,
+    fileReply,
     inOrder,
     noContent,
     ok,
     providerOnlyUser,
     respond,
+    resumeDetail,
     resumeListReply,
+    resumeReply,
     unauthenticated,
     unauthorized,
     userReply,
     type ApiFixture,
+    type ApiReply,
 } from "./fixtures";
 
 /**
@@ -73,6 +80,130 @@ const expectLoginPage = async (page: Page): Promise<void> => {
     await expect(page.getByRole("button", { name: "ログイン", exact: true })).toBeVisible();
     await expect(page).toHaveURL(`${APP_ORIGIN}/login`);
 };
+
+/** 経歴書の中身を取るパスと、経歴書を書き出すパスとバックアップするパス */
+const RESUME_API = `/api/resumes/${RESUME_ID}`;
+const EXPORT_API = `${RESUME_API}/export`;
+const BACKUP_API = `${RESUME_API}/backup`;
+
+/** 答えのヘッダ Content-Disposition に入れる、日本語の名前 */
+const PDF_FILE_NAME = `${RESUME_NAME}.pdf`;
+const MARKDOWN_FILE_NAME = `${RESUME_NAME}.md`;
+const BACKUP_FILE_NAME = `${RESUME_NAME}_backup.json`;
+
+/** 書き出しとバックアップの答えの本文 */
+const PDF_BODY = "%PDF-1.4\n%%EOF\n";
+const MARKDOWN_BODY = `# ${RESUME_NAME}\n`;
+const BACKUP_BODY = JSON.stringify(resumeDetail);
+
+/** ログインした利用者として、経歴書の編集の画面を開くときの答え */
+const editPageReplies = () => ({
+    "GET /api/users/me": userReply(),
+    [`GET ${RESUME_API}`]: resumeReply(),
+});
+
+/** ログインした利用者として、経歴書の一覧の画面を開くときの答え */
+const listPageReplies = () => ({
+    "GET /api/users/me": userReply(),
+    "GET /api/resumes": resumeListReply,
+});
+
+/** 経歴書の編集の画面を開き、経歴書の名前が出るまで待つ */
+const openEditPage = async (page: Page): Promise<void> => {
+    await open(page, `/resume/${RESUME_ID}`);
+    await expect(field(page, "職務経歴書名")).toHaveValue(RESUME_NAME);
+};
+
+/**
+ * 画面が保存させたファイルの名前を集め始める
+ * 操作の前に呼ぶ。PDF のプレビューの枠もダウンロードになることがあるので、名前は一覧で集める
+ */
+const recordDownloads = (page: Page): string[] => {
+    const names: string[] = [];
+    page.on("download", (download) => {
+        names.push(download.suggestedFilename());
+    });
+    return names;
+};
+
+/** 画面が、決めた名前でファイルを保存させたことを確かめる */
+const expectDownloaded = async (names: string[], fileName: string): Promise<void> => {
+    await expect.poll(() => names).toContain(fileName);
+};
+
+/** 経歴書の編集の画面の下のメニューから、書き出しの形を選ぶ */
+const chooseExport = async (page: Page, item: "PDFでエクスポート" | "Markdownでエクスポート"): Promise<void> => {
+    await page.getByRole("button", { name: "エクスポート", exact: true }).click();
+    await page.getByRole("menuitem", { name: item, exact: true }).click();
+};
+
+/** PDF のプレビューの窓を開き、プレビューが出るまで待つ */
+const openPdfPreview = async (page: Page): Promise<Locator> => {
+    await chooseExport(page, "PDFでエクスポート");
+    const dialog = page.getByRole("dialog").filter({ has: page.locator('iframe[title="PDFプレビュー"]') });
+    await expect(dialog).toBeVisible();
+    return dialog;
+};
+
+/** PDF を書き出す操作。ヘッダ Content-Disposition に名前を入れるかどうかと、保存させる名前を受け取る */
+const exportPdfOperation = (name: string, reply: ApiReply, fileName: string): Operation => ({
+    name,
+    fixture: () =>
+        respond({
+            ...editPageReplies(),
+            // プレビューを作る要求と、書き出す要求に、同じ答えを返す
+            [`POST ${EXPORT_API}`]: reply,
+        }),
+    run: async (page) => {
+        const downloads = recordDownloads(page);
+        await openEditPage(page);
+        const dialog = await openPdfPreview(page);
+        await dialog.getByRole("button", { name: "エクスポート", exact: true }).click();
+        await expectDownloaded(downloads, fileName);
+    },
+});
+
+/** 経歴書の一覧の画面で、カードのメニューを開く */
+const openCardMenu = async (page: Page): Promise<void> => {
+    await open(page, "/resume/list");
+    await expectResumeList(page);
+    await page.getByRole("button", { name: "職務経歴書メニューを開く", exact: true }).click();
+};
+
+/** バックアップの画面で経歴書を選び、バックアップする */
+const backup = async (page: Page): Promise<void> => {
+    await open(page, "/backup");
+    await page.getByRole("combobox").click();
+    await page.getByRole("option", { name: RESUME_NAME, exact: true }).click();
+    await page.getByRole("button", { name: "バックアップ", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "はい", exact: true }).click();
+};
+
+/** 作成する経歴書の名前 */
+const NEW_RESUME_NAME = "比べるテストの新しい経歴書";
+
+/** 職歴の会社の名前を変えたあとの名前 */
+const NEW_COMPANY_NAME = "比べるテストの新しい会社";
+
+/** 作成の要求に 400 を返すときの、経歴書の名前の欄のエラーの文 */
+const RESUME_NAME_ERROR = "職務経歴書名は50文字以内で入力してください。";
+
+/** 経歴書の作成の画面で、名前を入れ、コピー元を選んで作成のボタンを押す */
+const submitCreateResume = async (page: Page): Promise<void> => {
+    await open(page, "/resume/new");
+    await field(page, "職務経歴書名").fill(NEW_RESUME_NAME);
+    await page.getByRole("combobox").click();
+    await page.getByRole("option", { name: RESUME_NAME, exact: true }).click();
+    await page.getByRole("button", { name: "作成", exact: true }).click();
+};
+
+/** 経歴書の作成の画面を開くときの答え。作成の要求の答えを受け取る */
+const createPageFixture = (createReply: ApiReply) => () =>
+    respond({
+        ...listPageReplies(),
+        "POST /api/resumes": createReply,
+        [`GET ${RESUME_API}`]: resumeReply(),
+    });
 
 export const operations: Operation[] = [
     {
@@ -276,6 +407,258 @@ export const operations: Operation[] = [
             await open(page, "/resume/list");
             await expect(page.getByRole("button", { name: "無料で始める", exact: true })).toBeVisible();
             await expect(page).toHaveURL(`${APP_ORIGIN}/`);
+        },
+    },
+    {
+        name: "経歴書の一覧を検索して並べ替える",
+        fixture: () => respond(listPageReplies()),
+        run: async (page) => {
+            await open(page, "/resume/list");
+            await expectResumeList(page);
+            await page.getByPlaceholder("職務経歴書名で検索...").fill("一覧に無い経歴書");
+            await expect(page.getByText("表示するデータがありません。")).toBeVisible();
+            await page.getByPlaceholder("職務経歴書名で検索...").fill("");
+            await expect(page.getByText(RESUME_NAME, { exact: true })).toBeVisible();
+            await page.getByRole("button", { name: "作成日順", exact: true }).click();
+            await page.getByRole("menuitem", { name: "名前順", exact: true }).click();
+            await expect(page.getByRole("button", { name: "名前順", exact: true })).toBeVisible();
+        },
+    },
+    {
+        name: "経歴書を作成する",
+        fixture: createPageFixture(resumeReply()),
+        run: async (page) => {
+            await submitCreateResume(page);
+            await expectNotification(page, "職務経歴書を作成しました。");
+            await expect(page).toHaveURL(`${APP_ORIGIN}/resume/${RESUME_ID}`);
+        },
+    },
+    {
+        name: "経歴書の職歴を編集して保存する",
+        fixture: () =>
+            respond({
+                ...editPageReplies(),
+                [`PUT ${RESUME_API}/careers/${resumeDetail.careers[0].id}`]: resumeReply({
+                    ...resumeDetail,
+                    careers: [{ ...resumeDetail.careers[0], companyName: NEW_COMPANY_NAME }],
+                }),
+            }),
+        run: async (page) => {
+            await openEditPage(page);
+            await page.getByRole("tab", { name: "職歴", exact: true }).click();
+            await page.getByText(COMPANY_NAME, { exact: true }).click();
+            await field(page, "会社名").fill(NEW_COMPANY_NAME);
+            await page.getByRole("button", { name: "職歴情報を保存", exact: true }).click();
+            await expectNotification(page, "職歴を更新しました。");
+        },
+    },
+    {
+        name: "経歴書の基本情報を保存する",
+        fixture: () =>
+            respond({
+                ...editPageReplies(),
+                [`PUT ${RESUME_API}/basic`]: resumeReply({ ...resumeDetail, resumeName: NEW_RESUME_NAME }),
+            }),
+        run: async (page) => {
+            await openEditPage(page);
+            await field(page, "職務経歴書名").fill(NEW_RESUME_NAME);
+            // 下のメニューの保存のボタンを押す。区分の見出しの保存のボタンの名前は「基本情報を保存」である
+            await page.getByRole("button", { name: "保存", exact: true }).click();
+            await expectNotification(page, "基本情報を保存しました。");
+        },
+    },
+    {
+        name: "経歴書の基本情報を自動で保存する",
+        fixture: () =>
+            respond({
+                ...editPageReplies(),
+                [`PUT ${RESUME_API}/basic`]: resumeReply({ ...resumeDetail, lastName: "佐藤" }),
+            }),
+        run: async (page) => {
+            await openEditPage(page);
+            const autoSave = page.getByRole("switch", { name: "自動保存", exact: true });
+            await autoSave.click();
+            await expect(autoSave).toBeChecked();
+            await field(page, "姓").fill("佐藤");
+            // 画面は、最後に打ってから5秒たつと保存する
+            await expect(page.getByRole("alert").filter({ hasText: "基本情報を保存しました。" })).toBeVisible({
+                timeout: 15_000,
+            });
+        },
+    },
+    {
+        name: "一覧から経歴書を削除する",
+        fixture: () =>
+            respond({
+                ...listPageReplies(),
+                // 削除したあとに取り直す一覧には、経歴書が無い答えを返す
+                "GET /api/resumes": inOrder(resumeListReply, emptyResumeListReply),
+                [`DELETE ${RESUME_API}`]: noContent,
+            }),
+        run: async (page) => {
+            await openCardMenu(page);
+            await page.getByRole("menuitem", { name: "削除", exact: true }).click();
+            await page.getByRole("dialog").getByRole("button", { name: "はい", exact: true }).click();
+            await expectNotification(page, "職務経歴書を削除しました。");
+            await expect(page.getByText(RESUME_NAME, { exact: true })).toBeHidden();
+        },
+    },
+    {
+        name: "編集の画面から経歴書を削除する",
+        fixture: () =>
+            respond({
+                ...editPageReplies(),
+                [`DELETE ${RESUME_API}`]: noContent,
+                "GET /api/resumes": emptyResumeListReply,
+            }),
+        run: async (page) => {
+            await openEditPage(page);
+            await page.getByRole("button", { name: "職務経歴書を削除", exact: true }).click();
+            await page.getByRole("dialog").getByRole("button", { name: "はい", exact: true }).click();
+            await expectNotification(page, "職務経歴書を削除しました。");
+            await expect(page).toHaveURL(`${APP_ORIGIN}/resume/list`);
+        },
+    },
+    {
+        name: "PDF のプレビューを作り直して閉じる",
+        fixture: () =>
+            respond({
+                ...editPageReplies(),
+                [`POST ${EXPORT_API}`]: fileReply("application/pdf", PDF_BODY),
+            }),
+        run: async (page) => {
+            await openEditPage(page);
+            const dialog = await openPdfPreview(page);
+            // 窓を閉じると作り直しの要求が取り消されるので、答えが届くのを待ってから閉じる
+            const refreshed = page.waitForResponse(
+                (response) => new URL(response.url()).pathname === EXPORT_API && response.request().method() === "POST",
+            );
+            await dialog.getByRole("button", { name: "プレビュー更新", exact: true }).click();
+            await refreshed;
+            await dialog.getByRole("button", { name: "とじる", exact: true }).click();
+            await expect(dialog).toBeHidden();
+        },
+    },
+    exportPdfOperation(
+        "PDF を書き出し、ヘッダの名前で保存させる",
+        fileReply("application/pdf", PDF_BODY, PDF_FILE_NAME),
+        PDF_FILE_NAME,
+    ),
+    exportPdfOperation(
+        "PDF を書き出し、ヘッダが無ければ既定の名前で保存させる",
+        fileReply("application/pdf", PDF_BODY),
+        "resume.pdf",
+    ),
+    {
+        name: "Markdown を書き出し、ヘッダの名前で保存させる",
+        fixture: () =>
+            respond({
+                ...editPageReplies(),
+                [`GET ${EXPORT_API}`]: fileReply("text/markdown; charset=UTF-8", MARKDOWN_BODY, MARKDOWN_FILE_NAME),
+            }),
+        run: async (page) => {
+            const downloads = recordDownloads(page);
+            await openEditPage(page);
+            await chooseExport(page, "Markdownでエクスポート");
+            await expectDownloaded(downloads, MARKDOWN_FILE_NAME);
+        },
+    },
+    {
+        name: "一覧から Markdown を書き出し、ヘッダが無ければ既定の名前で保存させる",
+        fixture: () =>
+            respond({
+                ...listPageReplies(),
+                [`GET ${EXPORT_API}`]: fileReply("text/markdown; charset=UTF-8", MARKDOWN_BODY),
+            }),
+        run: async (page) => {
+            const downloads = recordDownloads(page);
+            await openCardMenu(page);
+            // 書き出しの形の一覧は、カードのメニューの「エクスポート」にマウスを載せると出る
+            await page.getByRole("menuitem", { name: "エクスポート", exact: true }).hover();
+            await page.getByRole("menuitem", { name: "Markdownでエクスポート", exact: true }).click();
+            await expectDownloaded(downloads, "resume.md");
+        },
+    },
+    {
+        name: "バックアップし、ヘッダの名前で保存させる",
+        fixture: () =>
+            respond({
+                ...listPageReplies(),
+                [`GET ${BACKUP_API}`]: fileReply("application/json", BACKUP_BODY, BACKUP_FILE_NAME),
+            }),
+        run: async (page) => {
+            const downloads = recordDownloads(page);
+            await backup(page);
+            await expectDownloaded(downloads, BACKUP_FILE_NAME);
+        },
+    },
+    {
+        name: "バックアップし、ヘッダが無ければ既定の名前で保存させる",
+        fixture: () =>
+            respond({
+                ...listPageReplies(),
+                [`GET ${BACKUP_API}`]: fileReply("application/json", BACKUP_BODY),
+            }),
+        run: async (page) => {
+            const downloads = recordDownloads(page);
+            await backup(page);
+            await expectDownloaded(downloads, "resume_backup.json");
+        },
+    },
+    {
+        name: "バックアップから戻す",
+        fixture: () =>
+            respond({
+                ...listPageReplies(),
+                "POST /api/resumes/restore": resumeReply(),
+                [`GET ${RESUME_API}`]: resumeReply(),
+            }),
+        run: async (page) => {
+            await open(page, "/backup");
+            await page.locator('input[type="file"]').setInputFiles({
+                name: "backup.json",
+                mimeType: "application/json",
+                buffer: Buffer.from(BACKUP_BODY),
+            });
+            await page.getByRole("button", { name: "リストア", exact: true }).click();
+            await expectNotification(page, "職務経歴書をリストアしました。");
+            await expect(page).toHaveURL(`${APP_ORIGIN}/resume/${RESUME_ID}`);
+        },
+    },
+    {
+        name: "400 の文を入力欄のそばに出す",
+        fixture: createPageFixture({
+            status: 400,
+            json: { message: "入力内容に誤りがあります。", errors: { resumeName: [RESUME_NAME_ERROR] } },
+        }),
+        run: async (page) => {
+            await submitCreateResume(page);
+            await expect(field(page, "職務経歴書名")).toHaveAccessibleDescription(new RegExp(RESUME_NAME_ERROR));
+            await expect(page).toHaveURL(`${APP_ORIGIN}/resume/new`);
+        },
+    },
+    {
+        name: "500 で通知を出す",
+        fixture: createPageFixture({ status: 500, json: { message: "Internal Server Error" } }),
+        run: async (page) => {
+            await submitCreateResume(page);
+            await expectNotification(page, "システムエラーが発生しました。時間をおいて再度お試しください。");
+        },
+    },
+    {
+        name: "503 でメンテナンスの画面に移る",
+        fixture: () =>
+            respond({
+                "GET /api/users/me": userReply(),
+                "GET /api/resumes": { status: 503, json: { message: "Service Unavailable" } },
+            }),
+        run: async (page) => {
+            await open(page, "/resume/list");
+            await expect(page).toHaveURL(`${APP_ORIGIN}/maintenance`);
+            // 見出しは、開いた時刻が営業時間かどうかで変わる
+            await expect(
+                page.getByRole("heading", { name: /^(ただいまご利用いただけません|メンテナンス中)$/ }),
+            ).toBeVisible();
         },
     },
 ];

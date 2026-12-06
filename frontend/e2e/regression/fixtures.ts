@@ -101,6 +101,9 @@ export const providerOnlyUser = {
 /** ログインの確認の要求(GET /api/users/me)に、ログインした利用者を返す答え */
 export const userReply = (user: object = emailPasswordUser): ApiReply => ({ status: 200, json: user });
 
+/** 経歴書の一覧の答えと、経歴書の中身の答えに入れる経歴書の ID */
+export const RESUME_ID = "22222222-2222-2222-2222-222222222222";
+
 /** 経歴書の一覧の答えに入れる経歴書の名前 */
 export const RESUME_NAME = "比べるテストの経歴書";
 
@@ -110,7 +113,7 @@ export const resumeListReply: ApiReply = {
     json: {
         resumes: [
             {
-                id: "22222222-2222-2222-2222-222222222222",
+                id: RESUME_ID,
                 resumeName: RESUME_NAME,
                 createdAt: "2026-01-01T09:00:00",
                 updatedAt: "2026-01-02T09:00:00",
@@ -118,3 +121,51 @@ export const resumeListReply: ApiReply = {
         ],
     },
 };
+
+/** 経歴書が1つも無い一覧の答え */
+export const emptyResumeListReply: ApiReply = { status: 200, json: { resumes: [] } };
+
+/** 経歴書の中身に入れる職歴の会社の名前 */
+export const COMPANY_NAME = "比べるテストの会社";
+
+/** 経歴書の中身。職歴を1つ持ち、ほかの区分は空にする */
+export const resumeDetail = {
+    id: RESUME_ID,
+    resumeName: RESUME_NAME,
+    date: "2026-01-01",
+    lastName: "山田",
+    firstName: "太郎",
+    createdAt: "2026-01-01T09:00:00",
+    updatedAt: "2026-01-02T09:00:00",
+    careers: [
+        {
+            id: "33333333-3333-3333-3333-333333333333",
+            companyName: COMPANY_NAME,
+            startDate: "2020-01",
+            endDate: null,
+            active: true,
+        },
+    ],
+    projects: [],
+    certifications: [],
+    portfolios: [],
+    snsPlatforms: [],
+    selfPromotions: [],
+};
+
+/** 経歴書の中身を返す答え */
+export const resumeReply = (resume: object = resumeDetail): ApiReply => ({ status: 200, json: resume });
+
+/**
+ * ファイルを返す答え
+ * 名前を渡したときは、backend と同じく、ヘッダ Content-Disposition に UTF-8 の名前を付ける
+ */
+export const fileReply = (contentType: string, body: string, fileName?: string): ApiReply => ({
+    status: 200,
+    contentType,
+    body,
+    headers:
+        fileName === undefined
+            ? undefined
+            : { "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}` },
+});
