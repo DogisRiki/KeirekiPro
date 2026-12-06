@@ -29,28 +29,19 @@ settle=${RESUME_AFTER_LIMIT_SETTLE:-10}
 poll=${RESUME_AFTER_LIMIT_POLL:-30}
 probe=${RESUME_AFTER_LIMIT_PROBE:-300}
 
-payload=$(cat)
+# shellcheck source=.claude/hooks/hook-json.sh
+. "$(dirname "$0")/hook-json.sh"
 
-extract() {
-    printf '%s' "$payload" | perl -MJSON::PP -e '
-        local $/; my $d = eval { JSON::PP::decode_json(<STDIN>) };
-        exit 0 unless ref $d;
-        my $v = $d->{$ARGV[0]};
-        if (defined $v && JSON::PP::is_bool($v)) { print $v ? "true" : "false" }
-        elsif (defined $v && !ref $v) { binmode STDOUT, ":utf8"; print $v }
-    ' -- "$1" 2>/dev/null
-}
-
-event=$(extract hook_event_name)
-transcript=$(extract transcript_path)
+event=$(extract_bool hook_event_name)
+transcript=$(extract_bool transcript_path)
 transcript=${transcript//\\//}
-last_message=$(extract last_assistant_message)
+last_message=$(extract_bool last_assistant_message)
 note=
 
 # 上限の文を探す。StopFailure は入力の文、Stop は最後の返答の道具の結果と知らせ
 case "$event" in
     StopFailure)
-        [ "$(extract error)" = "rate_limit" ] || exit 0
+        [ "$(extract_bool error)" = "rate_limit" ] || exit 0
         limit_text=$last_message
         ;;
     Stop)

@@ -25,21 +25,11 @@
 set -u
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
-payload=$(cat)
-
-extract() {
-    printf '%s' "$payload" | perl -MJSON::PP -e '
-        local $/; my $d = eval { JSON::PP::decode_json(<STDIN>) };
-        exit 0 unless ref $d;
-        my $v = $d;
-        for my $k (@ARGV) { $v = eval { $v->{$k} }; last unless defined $v; }
-        if (defined $v && !ref $v) { print $v }
-        elsif (defined $v && JSON::PP::is_bool($v)) { print $v ? "true" : "false" }
-    ' -- "$@" 2>/dev/null
-}
+# shellcheck source=.claude/hooks/hook-json.sh
+. "$(dirname "$0")/hook-json.sh"
 
 # Stop hookからの継続中は再ブロックしない(無限ループ防止)
-stop_active=$(extract stop_hook_active)
+stop_active=$(extract_bool stop_hook_active)
 case "$stop_active" in
     true | 1) exit 0 ;;
 esac
@@ -56,7 +46,7 @@ toplevel_of() {
 
 # 作業フォルダ: 入力の cwd の git の最上位。cwd が無いときと、cwd から決まらないとき
 # (Claude が作業フォルダの外へ cd したままなど)は、CLAUDE_PROJECT_DIR の git の最上位を使う
-project_dir=$(toplevel_of "$(extract cwd)") \
+project_dir=$(toplevel_of "$(extract_bool cwd)") \
     || project_dir=$(toplevel_of "${CLAUDE_PROJECT_DIR:-}") \
     || exit 0
 cd "$project_dir" || exit 0

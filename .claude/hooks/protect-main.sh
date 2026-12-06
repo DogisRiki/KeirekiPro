@@ -24,20 +24,13 @@
 # =====================================================================
 set -u
 
-payload=$(cat)
-
-extract() {
-    printf '%s' "$payload" | perl -MJSON::PP -e '
-        local $/; my $d = eval { JSON::PP::decode_json(<STDIN>) };
-        exit 0 unless ref $d;
-        my $v = $d;
-        for my $k (@ARGV) { $v = eval { $v->{$k} }; last unless defined $v; }
-        print $v if defined $v && !ref $v;
-    ' -- "$@" 2>/dev/null
-}
+# shellcheck source=.claude/hooks/hook-json.sh
+. "$(dirname "$0")/hook-json.sh"
 
 command=$(extract tool_input command)
 [ -z "$command" ] && exit 0
+# 下の判定はどれも commit か push の語に当たるときだけ止める。どちらの語も無いコマンドは、perl を起動せずに通す(#1089)
+case "$command" in *commit* | *push*) ;; *) exit 0 ;; esac
 
 # git と、commit / push の間に置ける git の全体の指定を読み飛ばす共通パターン(perl の正規表現)。
 # 引数を別の語で取る指定(-C -c --git-dir --work-tree --namespace --attr-source --config-env)は

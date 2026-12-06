@@ -27,16 +27,8 @@
 set -u
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
-payload=$(cat)
-
-extract() {
-    printf '%s' "$payload" | perl -MJSON::PP -e '
-        local $/; my $d = eval { JSON::PP::decode_json(<STDIN>) };
-        exit 0 unless ref $d eq "HASH";
-        my $v = $d->{$ARGV[0]};
-        if (defined $v && !ref $v) { utf8::encode($v) if utf8::is_utf8($v); print $v }
-    ' -- "$1" 2>/dev/null
-}
+# shellcheck source=.claude/hooks/hook-json.sh
+. "$(dirname "$0")/hook-json.sh"
 
 event=$(extract hook_event_name)
 sid=$(extract session_id)
