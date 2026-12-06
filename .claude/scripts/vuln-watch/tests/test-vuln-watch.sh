@@ -428,7 +428,7 @@ case_large() {
         "$(ent 'scalar(@{ $e{"CVE-2026-5000"}{cves} }) . ":" . join(",", map { $_->{reason} } grep { $_->{key} eq "*" } @{ $e{"CVE-2026-5000"}{matches} })')" \
         "300:not_looked_up"
 
-    name="大きな見本で collect を呼ぶと、material.json とどの entries-<番号>.json も40,000バイト以下になり、項目のファイルが2つ以上に分かれる。どの項目も products が10件以下で origins が5件以下になり、inventory.keys に npm:pnpm と npm:@openai/codex のほかの npm: と go: の鍵が入らない"
+    name="大きな見本で collect を呼ぶと、material.json とどの entries-<番号>.json も40,000バイト以下になり、項目のファイルが2つ以上に分かれる。どの項目も products が10件以下で origins が5件以下になり、inventory.keys に npm:pnpm のほかの npm: と go: の鍵が入らない"
     check "$name(40,000バイトを超えるファイル)" "$(out 'join " ", grep { -s $_ > 40000 } $d->{material}, @{ $d->{parts} }')" ""
     check "$name(項目のファイルの数が2つ以上)" "$(out 'scalar(@{ $d->{parts} }) >= 2 ? "yes" : scalar @{ $d->{parts} }')" "yes"
     check "$name(products が10件を超えるか origins が5件を超える項目)" \
@@ -450,11 +450,11 @@ case_large() {
     check "$name" "$(ent 'my $x = $e{"CVE-2026-5000"}; (exists $x->{descriptions}{"CVE-2026-5100"} ? "kept" : "dropped") . " " . join(" ", grep { $_ eq "image:valkey/valkey" } @{ $x->{name_hits} })')" \
         "dropped image:valkey/valkey"
 
-    name="大きな見本で collect を呼ぶと、material.json とどの entries-<番号>.json も40,000バイト以下になり、項目のファイルが2つ以上に分かれる。どの項目も products が10件以下で origins が5件以下になり、inventory.keys に npm:pnpm と npm:@openai/codex のほかの npm: と go: の鍵が入らない"
+    name="大きな見本で collect を呼ぶと、material.json とどの entries-<番号>.json も40,000バイト以下になり、項目のファイルが2つ以上に分かれる。どの項目も products が10件以下で origins が5件以下になり、inventory.keys に npm:pnpm のほかの npm: と go: の鍵が入らない"
     check "$name(部品の一覧の npm: と go: の鍵)" "$(mat 'join " ", grep { /\A(?:npm|go):/ } @{ $d->{inventory}{keys} }')" \
-        "npm:@openai/codex npm:pnpm"
-    # npm の部品は、見本の3件と足した700件と、npm:pnpm と npm:@openai/codex の705件。Go の部品は足した500件
-    check "$name(部品の数)" "$(mat 'my $c = $d->{inventory}{counts}; "npm=$c->{npm} go=$c->{go}"')" "npm=705 go=500"
+        "npm:pnpm"
+    # npm の部品は、見本の3件と足した700件と、npm:pnpm の704件。Go の部品は足した500件
+    check "$name(部品の数)" "$(mat 'my $c = $d->{inventory}{counts}; "npm=$c->{npm} go=$c->{go}"')" "npm=704 go=500"
 
     name="大きな見本で、show が分かれたすべての項目のファイルを読んで表示の文を組み立てる"
     result

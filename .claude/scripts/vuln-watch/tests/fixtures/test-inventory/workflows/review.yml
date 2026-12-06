@@ -7,5 +7,3 @@ jobs:
         with:
           node-version: "24.22.3"
       - uses: ./.github/actions/setup-tool
-        with:
-          codex-version: '0.166.0'

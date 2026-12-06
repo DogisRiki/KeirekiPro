@@ -84,7 +84,7 @@ newgh() {
 # 偽の GitHub の db.json を書く: mkdb <perl のハッシュの中身>。
 # pr(<番号>, <状態>, <本文>, <ブランチ>, <マージの時刻>, <マージのコミット>) は main に向けた PR である。
 # iss(<番号>, <親の番号>) は Issue である。closes(<マージのコミット>, <番号>...) は、番号ごとの、Issue を閉じるマージ済みの PR である
-# withc(<PR>, [<コミット>...], [<コメントの本文>...]) は、PR にコミットとコメントを足す。
+# withc(<PR>, [<コミット>...]) は、PR にコミットを足す。
 # runs(<コミット> => [[<検査の名前>, <結論>]...], ...) は、コミットごとの検査の結果である
 mkdb() {
     perl -MJSON::PP -e '
@@ -93,8 +93,7 @@ mkdb() {
                 mergedAt => $at, mergeCommit => defined $sha ? { oid => $sha } : undef } }
         sub iss { my ($n, $parent) = @_; return { number => $n, parent => defined $parent ? { number => $parent } : undef } }
         sub closes { my ($sha, @n) = @_; return map { pr($_, "MERGED", "Closes #$_\n", "f$_", "2026-10-30T00:00:00Z", $sha) } @n }
-        sub withc { my ($p, $c, $b) = @_; $p->{commits} = [ map { { oid => $_ } } @$c ];
-            $p->{comments} = [ map { { body => $_ } } @$b ]; return $p }
+        sub withc { my ($p, $c) = @_; $p->{commits} = [ map { { oid => $_ } } @$c ]; return $p }
         sub runs { my %r = @_; return { map { my $s = $_;
             ($s => [ map { { name => $_->[0], status => "completed", conclusion => $_->[1] } } @{ $r{$s} } ]) } keys %r } }
         my $db = { '"$1"' };
@@ -666,44 +665,34 @@ rv u4 0 2014; rm1 u4 10 false; rv u4 100 2015; rm1 u4 110 true
 check "分けた Issue で、分けた行が 有 になる" \
     "$(run 2015; printf '%s:' "$RC"; rj 'J(R("rework", "split"))')" '0:true'
 
-echo "== PR と CI と Codex レビューから数える往復と手戻り"
-# #2020 はマージせずに閉じた PR 30 と閉じた PR 31 を持ち、#2021 は除く検査の失敗を持ち、#2022 は Codex レビューのコメントを持つ。
+echo "== PR と CI から数える往復と手戻り"
+# #2020 はマージせずに閉じた PR 30 と閉じた PR 31 を持ち、#2021 は除く検査の失敗を持つ。
 # コミットの ID は、PR の番号と、PR の中の順番である
-CX='## Codex Review(自動クロスレビュー)\n\n> x\n\n'
 newrepo
 commit 2026-09-01T00:00:00Z "$CFGPATH={}"
 newgh prci
 mkdb 'prs => [
-    withc(pr(30, "CLOSED", "Closes #2020\n", "f30", undef, undef), [qw(a300001 a300002 a300003)],
-        ["'"$CX"'| 項目 | 判定 | 根拠 |\n|---|---|---|\n| 印を残す | 沿っていない | a.pl:1 |\n"]),
-    withc(pr(31, "MERGED", "Closes #2020\n", "f31", "2026-10-30T00:00:00Z", "'"$SHA"'"), [qw(a310001)], []),
-    withc(pr(32, "MERGED", "Closes #2021\n", "f32", "2026-10-30T00:00:00Z", "'"$SHA"'"), [qw(a320001 a320002 a320003)], []),
-    withc(pr(33, "MERGED", "Closes #2022\n", "f33", "2026-10-30T00:00:00Z", "'"$SHA"'"), [qw(a330001)],
-        ["'"$CX"'| 項目 | 判定 | 根拠 |\n|---|---|---|\n| 印を残す | 沿っている | a.pl:1 |\n", "'"$CX"'VERDICT_CODE_QUALITY: PASS\n",
-         "## Codex Review 打ち切り(往復上限に到達)\n", "見出しの前の文\n'"$CX"'", "沿っていない\n"]) ],
+    withc(pr(30, "CLOSED", "Closes #2020\n", "f30", undef, undef), [qw(a300001 a300002 a300003)]),
+    withc(pr(31, "MERGED", "Closes #2020\n", "f31", "2026-10-30T00:00:00Z", "'"$SHA"'"), [qw(a310001)]),
+    withc(pr(32, "MERGED", "Closes #2021\n", "f32", "2026-10-30T00:00:00Z", "'"$SHA"'"), [qw(a320001 a320002 a320003)]) ],
     check_runs => runs(
         a300001 => [["size-check", "success"], ["test", "failure"]],
         a300002 => [["size-check", "failure"], ["test", "success"]],
         a300003 => [["size-check", "failure"], ["test", "failure"]],
         a310001 => [["size-check", "success"]],
         a320001 => [["rerun-approval-gated-checks", "failure"], ["rerun", "failure"], ["update-pr-branches", "failure"],
-            ["escape-hatch", "failure"], ["dependency-gate", "failure"], ["pre-merge-check", "failure"], ["codex-review", "failure"]],
+            ["escape-hatch", "failure"], ["dependency-gate", "failure"], ["pre-merge-check", "failure"]],
         a320002 => [["test", "cancelled"], ["build", "success"]],
-        a320003 => [["test", "failure"]],
-        a330001 => [["test", "success"]])'
+        a320003 => [["test", "failure"]])'
 newstate
 rv p1 0 2020; rm1 p1 10 true
 rv p2 0 2021; rm1 p2 10 true
-rv p3 0 2022; rm1 p3 10 true
 run 2020
-check "マージせずに閉じた PR の size-check の失敗が1と数えられ、閉じた PR の CI の失敗と Codex レビューも数えられる" \
-    "$RC:$(rj 'J(W("size_check_stops", "ci_fix", "codex_rounds", "decided_method_stops"))')" '0:[1,1,1,1]'
+check "マージせずに閉じた PR の size-check の失敗が1と数えられ、閉じた PR の CI の失敗も数えられる" \
+    "$RC:$(rj 'J(W("size_check_stops", "ci_fix"))')" '0:[1,1]'
 run 2021
 check "ci_exclude_checks の検査と取り消された検査の失敗を数えない" \
     "$RC:$(rj 'J(W("ci_fix", "size_check_stops"))')" '0:[0,0]'
-run 2022
-check "Codex レビューのコメントが往復の回数にだけ入り、使用料に入らない" \
-    "$RC:$(rj 'J([W("codex_rounds", "decided_method_stops"), M("model", "role")])')" '0:[[2,0],[["claude-opus-5-5","本体の会話"]]]'
 
 echo "== 数えられない行と、読めなかった記録"
 # 時刻は T0 からの秒数で書く。#2030 は、仕組みが main に入る前に受け持った spec ありの Issue である
@@ -867,13 +856,11 @@ EXP=$(cat <<'EOF'
 | spec を作る途中で、前の段階に戻って直した | 0 |
 | 実装の途中で、spec に戻って直した | 要件 0、設計 0、タスク 0 |
 | 実装したコードに、タスクごとの確認役が問題を見つけ、コードを直した | 0 |
-| PR の Codex レビューとの往復 | 0 |
 | PR を出したあと、CI の自動チェックが失敗し、コードを直した | 0 |
 | 同じ失敗を3回続けて直せず、AI が作業を止めて所有者に報告した | 0 |
 | 実装の途中で、Issue を分けた | 無し |
 | spec 無しで始め、実装の途中で spec に切り替えた | 0 |
 | 200行の検査で PR が止まった | 0 |
-| 自動レビューが、Issue の決めた方式から外れたとして PR を止めた | 0 |
 
 ### 価格
 
@@ -904,9 +891,9 @@ check "report.json に、形の版と価格の出どころが入る" "$(rj 'J([R
 newstate
 rv s41 0 2041; rm1 s41 10 true
 run 2041
-check "spec 無しの Issue では、段階ごとの表が5行、往復と手戻りの表が7行になる" \
+check "spec 無しの Issue では、段階ごとの表が5行、往復と手戻りの表が5行になる" \
     "$RC:$(mdcol '### 段階ごと')/$(mdcol '### 往復と手戻り')" \
-    "0:着手の判断,実装,出荷とレビュー対応,その他,合計/実装したコードに、タスクごとの確認役が問題を見つけ、コードを直した,PR の Codex レビューとの往復,PR を出したあと、CI の自動チェックが失敗し、コードを直した,同じ失敗を3回続けて直せず、AI が作業を止めて所有者に報告した,実装の途中で、Issue を分けた,200行の検査で PR が止まった,自動レビューが、Issue の決めた方式から外れたとして PR を止めた"
+    "0:着手の判断,実装,出荷とレビュー対応,その他,合計/実装したコードに、タスクごとの確認役が問題を見つけ、コードを直した,PR を出したあと、CI の自動チェックが失敗し、コードを直した,同じ失敗を3回続けて直せず、AI が作業を止めて所有者に報告した,実装の途中で、Issue を分けた,200行の検査で PR が止まった"
 r2041="$(grep -c '^### 注記' "$OUTD/report.md")"
 # #2042 は、仕組みが main に入る前に受け持ち、注記の条件にすべて当たる spec ありの Issue である
 newrepo
@@ -927,13 +914,11 @@ EXP="| 項目 | 回数 |
 | spec を作る途中で、前の段階に戻って直した | 3(設計から要件へ 2、タスクから設計へ 1) |
 | 実装の途中で、spec に戻って直した | 要件 0、設計 0、タスク 0 |
 | 実装したコードに、タスクごとの確認役が問題を見つけ、コードを直した | 数えられない |
-| PR の Codex レビューとの往復 | 0 |
 | PR を出したあと、CI の自動チェックが失敗し、コードを直した | 0 |
 | 同じ失敗を3回続けて直せず、AI が作業を止めて所有者に報告した | 数えられない |
 | 実装の途中で、Issue を分けた | 無し |
 | spec 無しで始め、実装の途中で spec に切り替えた | 数えられない |
-| 200行の検査で PR が止まった | 0 |
-| 自動レビューが、Issue の決めた方式から外れたとして PR を止めた | 0 |"
+| 200行の検査で PR が止まった | 0 |"
 check "前の段階に戻った行に戻った組ごとの回数が出て、数えられない行の全部が 数えられない になる" "$RC:$(mdsec '### 往復と手戻り' | sed '/^$/d')" "0:$EXP"
 EXP="- この Issue は、仕組みが入る前に着手した。「数えられない」と書いた項目は、数えるための印を作業の途中で残す仕組みが、着手のときにまだ無かった項目である。
 - 会話の記録の一部を読めなかった。Claude は、この Issue の作業の一部を、仕組みが入る前の設定で始めた会話で行った。「数えられない」と書いた項目は、その会話では、数えるための印が残らなかった項目である。

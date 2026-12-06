@@ -179,7 +179,7 @@ jobs:
         node-version: '24.1.0'
 YAML
     check
-    expect_errors "4つの道具の名前の行が ci に無いファイルにあると、足す先を出して失敗する" 1 \
+    expect_errors "3つの道具の名前の行が ci に無いファイルにあると、足す先を出して失敗する" 1 \
         '::error file=.github/workflows/c.yaml,line=6::Node.js の版 24.1.0(node-version)が、自動で上がる対象に入っていない場所にあります。.github/ci-tool-versions.json の tools.node.ci に {"file": ".github/workflows/c.yaml", "key": "node-version"} を足してください'
 fi
 
@@ -190,7 +190,7 @@ if want excluded_tool_key; then
         $'"reason": "golangci-lint の版は手で上げるため" },\n    { "file": ".github/workflows/b.yaml", "key": "node-version", "reason": "試すため" }'
     check
     l=$(lineof "$DATA" '"file": ".github/workflows/b.yaml", "key": "node-version", "reason"')
-    expect_errors "excluded の組の名前が4つの道具の keys に入っていると失敗する" 1 \
+    expect_errors "excluded の組の名前が3つの道具の keys に入っていると失敗する" 1 \
         "::error file=.github/ci-tool-versions.json,line=${l}::excluded の組 {\"file\": \".github/workflows/b.yaml\", \"key\": \"node-version\"} の名前は、Node.js の keys に入っています。Node.js の版は対象外にできません。tools.node.ci に移してください"
 fi
 

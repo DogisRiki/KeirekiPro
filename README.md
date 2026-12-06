@@ -49,7 +49,7 @@ Docker Composeで8コンテナを起動し、DevContainerで開発を行いま�
 ### CI/CDパイプライン
 
 GitHub ActionsとAWS OIDCを組み合わせた、セキュアで効率的なCI/CDパイプラインを構築しています。
-プルリクエストは4つの系統で並列に検査され、流れの骨格は次のとおりです。
+プルリクエストは3つの系統で並列に検査され、流れの骨格は次のとおりです。
 
 ```mermaid
 flowchart LR
@@ -64,16 +64,12 @@ flowchart LR
     subgraph s3[系統3: 人間の関門]
         H[ビルド設定・ライブラリの入手先・<br>開発環境のNode.jsとTerraformの版・<br>72時間待たずに入れる脆弱性の修正版・<br>pre-merge-checkラベル・保護パスの変更は<br>所有者がApproveするまで赤]
     end
-    subgraph s4[系統4: AIレビュー]
-        A[Codexがコード品質と仕様適合を審査<br>指摘の修正往復は最大5回<br>Dependabotのプルリクエストは対象外<br>Issueの決めた方式からの外れも止める]
-    end
 
     PR --> Q
     PR --> Z
     PR --> H
-    PR --> A
 
-    Q & Z & H & A --> M[4系統すべて成功したら<br>auto-mergeでmainブランチへ<br>予約はワークフローが行い、外れたら付け直す<br>マージ後は対応するIssueを閉じる]
+    Q & Z & H --> M[3系統すべて成功したら<br>auto-mergeでmainブランチへ<br>予約はワークフローが行い、外れたら付け直す<br>マージ後は対応するIssueを閉じる]
 
     M -->|人間が Production Release を実行| App[本番環境<br>アプリケーション]
     M -->|人間が Terraform Apply を実行<br>plan_onlyでは差分の表示だけ| Infra[本番環境<br>インフラ]
@@ -96,15 +92,13 @@ flowchart LR
     CAF -.赤の検査を1回動かし直す.-> Q & Z
 ```
 
-4つの系統がすべて緑になるまで、プルリクエストはマージされません。プルリクエストのブランチは、承認のほかの必須の検査が通ったあとに、自動でmainの最新に合わせられ、検査が再実行されます。出したときにmainより古いプルリクエストは、検査を待たずに合わせられます。マージされても本番への反映は行われず、人間による手動実行だけが本番を更新できます。
+3つの系統がすべて緑になるまで、プルリクエストはマージされません。プルリクエストのブランチは、承認のほかの必須の検査が通ったあとに、自動でmainの最新に合わせられ、検査が再実行されます。出したときにmainより古いプルリクエストは、検査を待たずに合わせられます。マージされても本番への反映は行われず、人間による手動実行だけが本番を更新できます。
 
-Node.jsを使うワークフロー(ci.yaml・guardrails.yaml・codex-review.yml・mutation-report.yaml・frontend-vuln-fix.yaml・claude-auto-fix-target.yaml)は、Node.jsをnodejs.orgから取り、配布元の署名を確かめてから使います。確かめられなければ、Node.jsを使う前に失敗します。
+Node.jsを使うワークフロー(ci.yaml・guardrails.yaml・mutation-report.yaml・frontend-vuln-fix.yaml・claude-auto-fix-target.yaml)は、Node.jsをnodejs.orgから取り、配布元の署名を確かめてから使います。確かめられなければ、Node.jsを使う前に失敗します。
 
 terraform-apply.yamlは、Terraformをreleases.hashicorp.comから取り、配布元の署名を確かめてから使います。確かめられなければ、Terraformを使う前に失敗します。
 
 Trivyを使うワークフロー(container-scan.yaml・container-scan-scheduled.yaml・claude-auto-fix-target.yaml)は、TrivyをGitHubのリリースから取り、aquasecurity/trivyのリリースのワークフローが指定の版のタグで署名したことを確かめてから使います。確かめられなければ、Trivyを使う前に失敗します。
-
-codex-review.ymlは、Codex CLIをnpmのregistryから取り、配布元のリリースのワークフローが作ったことを示す来歴を確かめてから使います。確かめられなければ、Codex CLIを使う前に失敗します。
 
 claude-auto-fix-target.yamlは、Claude CodeのCLIをdownloads.claude.aiから取り、配布元の鍵で署名された一覧と照らして、実行ファイルのSHA-256が合うことを確かめてから使います。確かめられなければ、CLIを使う前に失敗します。
 
@@ -114,23 +108,22 @@ claude-auto-fix-target.yamlは、Claude CodeのCLIをdownloads.claude.aiから�
 |---|---|---|---|
 | 品質の検査 | ci.yaml | push (main) / pull_request | paths-filterによる変更検知。Frontendはフォーマット・Lint・カバレッジを測りながら1回だけ流すテスト・ビルドとPlaywrightによるスモークテスト、Backendは、Goのコードと設定と、backendが読むファイル(SQL・マイグレーション・埋め込むひな形とフォント・テストのデータ)とdocker/backend/が変わったときにbackendの検査を動かし、必須の検査backend-testがその結果を判定する。backendの検査はmake checkを実行し、プルリクエストでは変えた箇所の変異テストも動かす。backendの検査は、週次のmutation-report.yamlがbackendのカバレッジを読むために、カバレッジの計測結果(coverage.out)を成果物に残す。Dockerfileが変わった場合はそのイメージをビルドして確認し、backendの本番イメージは、ビルドしたあとに本番の設定で起動して、Secrets ManagerとHTTPSでやり取りできるところまで動くかを確かめる。Frontendの検査とビルドは、プルリクエストではfrontend/が変わったときだけ動き、mainへのpushでは、release.yamlが直近の実行からデプロイ用成果物を見つけられるよう、frontend/が変わっていなくても毎回動いてデプロイ用成果物を保存する。テスト結果とカバレッジの成果物は、mainへのpushでは90日、プルリクエストでは7日保持する |
 | 品質の検査 | terraform-plan.yaml | pull_request | paths-filterによる変更検知。フォーマット・Validate・tflint・checkovによる静的検査。本番のAWSには接続しない(本番との差分は terraform-apply.yaml が適用の直前に出す)。terraform関連の変更が無いPRでは各ジョブをスキップする |
-| 品質の検査 | dependency-review.yaml | pull_request | 依存の検査。backendのGoの部品が検査の値と合うことを確かめるジョブと、本番の実行ファイルが使う部品の一覧を送信するジョブを権限を分けて実行し、baseとheadの依存グラフを比較して、そのPRで新しく増えた脆弱性と、公開から72時間を経過していないライブラリを落とす。ただし、本番で動く部品の深刻度がhighかcriticalの脆弱性の警告が示す最初の修正版は、そのPRで追加されたすべての部品が悪意のある部品の一覧に載っておらず、最初の修正版の署名した者が前の版と変わっていなければ、PRに記録のコメントを残したうえで、所有者のApproveで72時間待たずに入れる。前の版に署名が無いときは、署名した者を比べない。DependabotのPRも同じ判定を受ける。CIの道具(Node.js・Trivy・Codex CLI・Terraform)の版を変えたPRでは、公開から72時間を経過していない版を落とし、変わったCIの版を配布元の署名で確かめる。backendのGoの版を変えたPRでは、Goの配布元が公開してから72時間を経過していない版と、版を読めない書き方を落とす。Goの版を読む場所は、go.modのgoの行とtoolchainの行と、DockerfileのFROM golangの行である。Goの版には、72時間待たずに入れる例外は無い。フォークPRでは送信ジョブをスキップし、frontendのみを検査する |
+| 品質の検査 | dependency-review.yaml | pull_request | 依存の検査。backendのGoの部品が検査の値と合うことを確かめるジョブと、本番の実行ファイルが使う部品の一覧を送信するジョブを権限を分けて実行し、baseとheadの依存グラフを比較して、そのPRで新しく増えた脆弱性と、公開から72時間を経過していないライブラリを落とす。ただし、本番で動く部品の深刻度がhighかcriticalの脆弱性の警告が示す最初の修正版は、そのPRで追加されたすべての部品が悪意のある部品の一覧に載っておらず、最初の修正版の署名した者が前の版と変わっていなければ、PRに記録のコメントを残したうえで、所有者のApproveで72時間待たずに入れる。前の版に署名が無いときは、署名した者を比べない。DependabotのPRも同じ判定を受ける。CIの道具(Node.js・Trivy・Terraform)の版を変えたPRでは、公開から72時間を経過していない版を落とし、変わったCIの版を配布元の署名で確かめる。backendのGoの版を変えたPRでは、Goの配布元が公開してから72時間を経過していない版と、版を読めない書き方を落とす。Goの版を読む場所は、go.modのgoの行とtoolchainの行と、DockerfileのFROM golangの行である。Goの版には、72時間待たずに入れる例外は無い。フォークPRでは送信ジョブをスキップし、frontendのみを検査する |
 | 品質の検査 | dependency-graph.yaml | push (main) | mainの依存グラフをGitHubへ送信。dependency-review.yamlが比較する基準側のスナップショットを用意し、あわせてbackendのDependabotアラートを有効にする。送る一覧は、本番の実行ファイル(backend/cmd/keirekipro/main.go)が使う部品だけにする。go.modに書いた部品は、GitHubがgo.modを読んで依存グラフに載せる |
 | 品質の検査 | container-scan.yaml | pull_request | paths-filterによる変更検知。backendの本番用のイメージ(docker/backend/Dockerfile.prod)をarm64で組み立ててTrivyで検査し、修正版が公開されているCRITICALとHIGHの脆弱性を検出する。検出した脆弱性は抑制の状態と判定をあわせて全件を実行結果に表示する。判定スクリプトの単体テストも同じワークフローで実行する |
 | 品質の検査 | codeql.yaml | pull_request / push (main) / 週次 (schedule) / 手動 | CodeQLでソースコードの脆弱性を診断し、結果をGitHubのコードスキャンに送る。診断する言語は、`.github/codeql/languages.tsv`と照らして実行のたびに見つける。プルリクエストでは、言語ごとの診断がすべて成功し、そのプルリクエストが持ち込んだ重さが中以上の警告が無いときだけ、`codeql-complete`が緑になる。所有者が却下した警告は数えない。診断の対象からファイルやクエリを外す設定は置かない。mainへのpushと週1回の実行で、mainに残った警告を見つける |
 | 品質の検査 | codeql-recheck.yaml | codeql.yamlが赤で終わったとき (workflow_run) / 10分ごと (schedule) / 手動 | 所有者がCodeQLの警告を却下したあとに、赤のままの`codeql-complete`を動かし直す。GitHub Actionsは警告の却下で起動できないため、`codeql-complete`が赤か動いている途中のプルリクエストがあるあいだ、10分ごとに確かめ、所有者が却下し、却下の時刻が判定の終わった時刻よりあとの警告があるプルリクエストだけを動かし直す。GitHubの定期実行は混んでいると数時間遅れるので、codeql.yamlが赤で終わったときに動き始め、確かめたあとに実行の中で10分待ってから、次の実行を自分で起動する。10分ごとの定期実行は、起動を取りこぼしたときの予備である。プルリクエストのコードは取り出さない |
-| ずるの検査 | guardrails.yaml | pull_request / pull_request_review | テスト無効化や検査回避にあたる変更の検知、差分サイズの検査(上限超過時は、specのあるPRではspecの実在・必須ファイル・承認状態を検証し、specの無いPRでは所有者の承認を待つ)、ワークフローの静的検証(actionlint)とアクション参照のSHA固定の検査、CIの道具の版を決まった書き場所に書いているかの検査、リリースゲートのテスト、backend-testの判定のスクリプトのテスト、Node.jsとTerraformとTrivyの署名とCodex CLIの来歴を確かめて入れるスクリプトのテスト、.github/と.claude/を変えたPRでの、2つのフォルダの下のシェルのテストすべての実行、DBマイグレーションのラベル付け、シークレットスキャン、品質レポート(未使用コード・重複)の生成、どの会話の始めにも読み込まれる文書の量の検査 |
+| ずるの検査 | guardrails.yaml | pull_request / pull_request_review | テスト無効化や検査回避にあたる変更の検知、差分サイズの検査(上限超過時は、specのあるPRではspecの実在・必須ファイル・承認状態を検証し、specの無いPRでは所有者の承認を待つ)、ワークフローの静的検証(actionlint)とアクション参照のSHA固定の検査、CIの道具の版を決まった書き場所に書いているかの検査、リリースゲートのテスト、backend-testの判定のスクリプトのテスト、Node.jsとTerraformとTrivyの署名を確かめて入れるスクリプトのテスト、.github/と.claude/を変えたPRでの、2つのフォルダの下のシェルのテストすべての実行、DBマイグレーションのラベル付け、シークレットスキャン、品質レポート(未使用コード・重複)の生成、どの会話の始めにも読み込まれる文書の量の検査 |
 | 人間の関門 | dependency-gate.yaml | pull_request / pull_request_review | `.npmrc`・`.pnpmfile.cjs`・`pnpm-workspace.yaml` の変更と、backendの品質チェックとコード生成の設定(`backend/Makefile`・`.golangci.yml`・`.testcoverage.yml`・`.gremlins.yaml`・`api/oapi-codegen.yaml`・`sqlc.yaml`)の変更と、開発環境のNode.jsとTerraformのイメージの版の変更を検知し、リポジトリ所有者が承認するまでマージを保留。ライブラリのバージョンを上げるだけの変更と、イメージの版を変えずに中身(digest)だけを変える変更は対象外 |
 | 人間の関門 | pre-merge-check.yaml | pull_request / pull_request_review | pre-merge-checkラベルの付いたPRを、所有者がローカル確認して承認するまでマージ保留 |
 | 人間の関門 | rerun-approval-gated-checks.yaml | pull_request_review (approved) | PRの最新のコミットで、承認前に失敗したままか取り消されたゲートチェックを再実行し、承認結果を反映させる |
-| AIレビュー | codex-review.yml | pull_request | Codexによる自動コードレビュー。Codex CLIは配布元の来歴を確かめてから使う。コード品質と仕様への適合を審査し、問題があればマージをブロック。Issue本文の『決めた方式』の見出しがあるときは、その方式から外れたPRも、理由の有無に関わらずブロック |
 | マージ | auto-merge.yaml | pull_request (opened / reopened / ready_for_review / synchronize / auto_merge_disabled) / 30分ごと (schedule) / 手動 | main向けのプルリクエストにauto-mergeを予約する。作成者がAIか所有者かに依らず予約し、下書きの間は予約しない。予約が外れたときは、所有者が手で外した場合も含めて理由を問わず付け直し、30分ごとの見直しで予約の無いプルリクエストにも予約する。マージを保留するときはpre-merge-checkラベルを付けるか下書きにする。DependabotのPR・カナリアPR・forkのPRは対象外で、DependabotのPRはdependabot-auto-merge.yamlが予約する。予約に失敗したときと、同じコミットで3回を超えて外れて付け直しを止めたときは、プルリクエストへのコメントで所有者に知らせる |
 | マージ | close-linked-issues.yaml | pull_request (closed) / 毎時 (schedule) / 手動 | mainへマージされたプルリクエストの本文に`Closes #番号`で書かれたIssueが開いたままなら閉じ、どのプルリクエストのマージで閉じたかをIssueにコメントで記録する。マージされずに閉じたプルリクエストでは動かない。閉じられなかったときと、`Refs: #番号`にだけ書かれたIssueが開いたままのときは、Issueへのコメントで所有者に知らせる。閉じたIssueが、あるIssueから分けた部分のIssue(サブIssue)で、分けた部分がすべて閉じたときは、元のIssueも閉じて記録をコメントする。元のIssueが別のリポジトリにあるときは扱わない。分けた部分がすべて閉じたかを確かめられなかったときと、元のIssueを閉じられなかったときは、元のIssueへのコメントで所有者に知らせる。毎時の見直しで、マージから7日以内のプルリクエストの閉じ漏れを拾う |
 | 依存の更新 | dependabot-auto-merge.yaml | pull_request / 日次 (schedule) / 手動 | Dependabotが作成したプルリクエストにauto-mergeを予約する。tflintの更新は、GitHubのリリースの公開から72時間経つまで予約を保留し、毎日の見直しで予約する。Goのモジュール(gomod)の更新は、Goのモジュールの索引(index.golang.org)に取り込まれてから72時間経つまで予約を保留し、毎日の見直しで予約する。公開日時を取れない更新と、版が同じで中身だけが変わった更新は予約せず、プルリクエストへのコメントで所有者に知らせる |
 | 依存の更新 | update-pr-branches.yaml | push (main) / workflow_run (プルリクエストの検査の完了) / pull_request (opened / reopened / ready_for_review) | 開いているプルリクエストのうち、承認のほかの必須の検査が通ったもののブランチをmainの最新に合わせる。出したときに古いプルリクエストは、検査を待たずに合わせる。マージしないカナリアPRは対象外 |
 | 依存の更新 | frontend-vuln-fix.yaml | 日次 (schedule) / 手動 | Dependabotが修正のプルリクエストを作らないfrontendの間接依存の脆弱性の警告を読み、部品と最初の修正版の組ごとに、警告が消える版に上げるプルリクエストを作る。まずlockfileだけを直し、それでも脆弱な版が残るときは`pnpm-workspace.yaml`のoverridesに版の指定を足す(所有者の承認が要る)。修正版が公開から72時間経っていないときは、本番で動く部品のhighかcriticalの警告なら`minimumReleaseAgeExclude`に足して作り、それ以外は72時間経ってからの実行で作る。修正版の無い警告と、同じ組のブランチがすでにある警告では作らない。プルリクエストを作る前にci.yamlのfrontend-testと同じ検査を流し、通らなければ作らない。上げられなかったときと、上げると検査が通らないときは、消せなかった警告を実行の記録に出して、実行が失敗で終わる |
 | 依存の更新 | backend-vuln-fix.yaml | 日次 (schedule) / 手動 | Dependabotが修正のプルリクエストを作らないbackendのGoの部品と標準ライブラリの脆弱性のうち、govulncheck(make vuln)が呼ばれる箇所を見つけたものを、部品ごとと標準ライブラリごとに直すプルリクエストを作る。部品はgo getとgo mod tidyで上げ、標準ライブラリはgo.modのtoolchainの行と、docker/backend/の2つのDockerfileのgolangのイメージの版を1つのプルリクエストで上げる。同じ組のブランチかDependabotのプルリクエストがあるときと、直した版の無い脆弱性では作らない |
-| 依存の更新 | ci-tool-version-update.yaml | 週次 (schedule) / 手動 | CIの道具(Node.js・Trivy・Codex CLI・Terraform)の版を上げるプルリクエストを、道具ごとに作る。上げる先は、今の版と同じメジャー版で公開から72時間経った版のうち、最も新しい版とする。Node.jsとTerraformでは、その版を入れた配布元のイメージも公開から72時間経っている版に限り、開発環境の版も同じ版にそろえる。同じ道具の更新のプルリクエストが開いていれば、それを書き換える。更新のプルリクエストは、検査がすべて通っても所有者が承認するまでマージされない。プルリクエストを作る前にスクリプトのテストを流し、テストが失敗したときか、版を上げられなかった道具があるときは、Issue「CI の道具の版の更新: 判定不能」で所有者に知らせ、次に成功した実行でIssueを自動でクローズする |
+| 依存の更新 | ci-tool-version-update.yaml | 週次 (schedule) / 手動 | CIの道具(Node.js・Trivy・Terraform)の版を上げるプルリクエストを、道具ごとに作る。上げる先は、今の版と同じメジャー版で公開から72時間経った版のうち、最も新しい版とする。Node.jsとTerraformでは、その版を入れた配布元のイメージも公開から72時間経っている版に限り、開発環境の版も同じ版にそろえる。同じ道具の更新のプルリクエストが開いていれば、それを書き換える。更新のプルリクエストは、検査がすべて通っても所有者が承認するまでマージされない。プルリクエストを作る前にスクリプトのテストを流し、テストが失敗したときか、版を上げられなかった道具があるときは、Issue「CI の道具の版の更新: 判定不能」で所有者に知らせ、次に成功した実行でIssueを自動でクローズする |
 | 自動の修正 | claude-auto-fix.yaml | workflow_run (frontend-vuln-fix.yaml・backend-vuln-fix.yaml・audit-weekly.yaml・container-scan-scheduled.yamlの完了。必須の検査を持つ8つのワークフロー(ci.yaml・guardrails.yaml・dependency-gate.yaml・pre-merge-check.yaml・dependency-review.yaml・terraform-plan.yaml・container-scan.yaml・codeql.yaml)の完了。8つのワークフローの完了で動くのは、Dependabotのブランチのプルリクエストの実行のときだけ) / 1時間ごと (schedule) / 手動 | 対象ごとの実行を起動する専用のブランチ`claude-auto-fix/run`を、mainの最新のコミットに合わせる。合わせられなかった実行では、対象ごとの実行を起動しない。今ある検査とワークフローが自分では直せずに残した警告と脆弱性と、止まったDependabotのプルリクエストから、Claudeに直させる対象を選び、対象ごとにclaude-auto-fix-target.yamlを起動する。止まったDependabotのプルリクエストは、赤の必須の検査を1回だけ動かし直し、動かし直した検査がまた赤で終わったときだけClaudeに直させる。プルリクエストごとに、検査を動かし直したか、Claudeを動かしたか、どちらもしなかった理由を、実行のまとめに書く。1時間ごとの実行では、Claudeが動けなかった対象を動かし直す実行と、Claudeの変更のプルリクエストの赤の検査を直させる実行も起動し、対象が消えたClaudeの変更のプルリクエストと、直せなかったことを知らせるIssueを閉じる。このワークフローはClaudeを動かさない |
 | 自動の修正 | claude-auto-fix-target.yaml | claude-auto-fix.yamlからの起動 (workflow_dispatch。専用のブランチ`claude-auto-fix/run`の上で起動する) | 1つの対象について材料を集め、Claude CodeのCLIに直させる。Claude CodeのCLIは配布元の署名を確かめてから使い、ClaudeにはGitHubの中身を変える権限を渡さない。警告か脆弱性を直す新しいプルリクエストは、その警告か脆弱性が残らないことと、変えた領域の品質チェックに通ることを確かめた変更だけで作る。新しいプルリクエストには、ラベル`claude-auto-fix`を付ける。Claudeの変更に、ゲートの設定のファイルの変更か検査を弱める変更が含まれるときは、その変更をプルリクエストに出さない。直せなかった対象と、Claudeを動かす鍵が無いか切れていることは、Issueかコメントで所有者に知らせる。専用のブランチのほかで起動された実行は、対象を扱わずに失敗で終わる |
 | ラベル | sync-labels.yaml | push (main、`.github/labels.json` などの変更) / 手動 | ラベルの一覧のファイル`.github/labels.json`のとおりに、GitHubのラベルを作り・直し・名前を変え・消す。ファイルに前の名前が書かれたラベルは、消さずに名前だけを変える。先に合わせ込みのスクリプトのテストを流し、ファイルが検証に通らなければラベルを1つも変えずに失敗で終わる |
@@ -143,7 +136,7 @@ claude-auto-fix-target.yamlは、Claude CodeのCLIをdownloads.claude.aiから�
 | 定期 | container-scan-scheduled.yaml | 日次 (schedule) / workflow_run (Production Releaseの完了) / push (main、`backend/` `docker/backend/` の変更) / 手動 | 稼働中の本番イメージをECSのサービス定義から特定してTrivyで再検査し、検出した脆弱性をIssueに反映する。あわせて、mainへのマージで消えた脆弱性と入った脆弱性を次の本番のリリースを待たずに反映するため、mainのdocker/backend/Dockerfile.prodから本番用のイメージを組み立てて検査し、結果を稼働中のイメージの結果に合わせてIssueに反映する。mainから組み立てたイメージの検査が失敗したときは、Issueに触らない。イメージから検出されなくなった脆弱性のIssueは自動でクローズする。開いているIssueへの追記は、深刻度か修正版の有無が前回の記録から変わったときだけ行う |
 | 定期 | canary.yaml | 月次 (schedule) / 手動 | 検査の仕組み自体が機能しているかを確かめるための、意図的に問題を含むPRの自動生成 |
 | 定期 | audit-weekly.yaml | 週次 (schedule) / 手動 | 人間が行っていた定期監査のうち機械判定できる8項目を自動判定する。定期スキャンの直近成功が2日未満か、棚卸し(audit-inventory.yaml)の直近成功が35日未満か、mainでのソースコードの診断(codeql.yaml)の直近成功が8日未満か、mainでの変異テスト(mutation-report.yaml)の最新の実行が成功していて、その成功から8日未満か、必須チェックの失敗で止まっているDependabot PRが無いか、必須チェックがスキップのままマージされたPRが無いかを確認し、前の回から公開後72時間待たずに入れたライブラリとCIの道具の版の一覧を作る。mainに残ったCodeQLの警告の数を重さごとに数え、所有者のほかの人が却下した警告の番号と却下した人を報告する。警告の場所と中身は書かない。dependency-cooldownの赤のDependabot PRは、72時間待たずに入れる版の記録のコメントがあるときだけ承認待ちとみなし、無ければ滞留に数える。逸脱があればIssue「週次監査: 逸脱あり」、判定できなければIssue「週次監査: 判定不能」で所有者に知らせ(72時間待たずに入れた版の一覧は「週次監査: 逸脱あり」に載せる)、解消したIssueは自動でクローズする。実行が失敗で終わるのは、判定不能のときとIssueへの反映に失敗したときに限る |
-| 定期 | canary-verify.yaml | 月次 (schedule) / 手動 | canary.yamlが生成したカナリアPR6件が期待どおりのチェックで赤になっているかを照合する。実行の長いチェックの結論が出揃うよう生成の3日後に発火する。逸脱があればIssue「カナリア照合: 逸脱あり」、判定できなければIssue「カナリア照合: 判定不能」で所有者に知らせ、解消したIssueは自動でクローズする。実行が失敗で終わるのは、判定不能のときとIssueへの反映に失敗したときに限る |
+| 定期 | canary-verify.yaml | 月次 (schedule) / 手動 | canary.yamlが生成したカナリアPR5件が期待どおりのチェックで赤になっているかを照合する。実行の長いチェックの結論が出揃うよう生成の3日後に発火する。逸脱があればIssue「カナリア照合: 逸脱あり」、判定できなければIssue「カナリア照合: 判定不能」で所有者に知らせ、解消したIssueは自動でクローズする。実行が失敗で終わるのは、判定不能のときとIssueへの反映に失敗したときに限る |
 | 定期 | audit-inventory.yaml | 月次 (schedule) / 手動 | 開発環境・本番・検査ツールの版とサポート期限を集め、使っている版・最新のリリース・サポート期限の表をIssue「棚卸し台帳: 版とサポート期限」にコメントして所有者に知らせる。良し悪しの判定はせず、取得できなかった欄は理由を添えて表に残す。実行が失敗で終わるのは、スクリプトの自己テストに失敗したときと、Issueへの書き込みに失敗したときに限る |
 
 依存パッケージの更新はDependabotが担当します。設定は`.github/dependabot.yml`にあります。backend(Goのモジュール)・frontend(npm)・Dockerのベースイメージ・terraformの検査ツール(tflintとcheckov)は週次でメジャー更新を除いたバージョン更新、GitHub Actionsのアクションは月次でメジャー更新も含めたバージョン更新のプルリクエストを作成します。ただし、開発環境のNode.jsとTerraformのイメージの版は、Dependabotが上げず、ci-tool-version-update.yamlがCIの道具の版と同じ版に上げます。脆弱性が検知された場合は、スケジュールに関係なく修正のプルリクエストの作成が試みられます。Dependabotのプルリクエストにもauto-mergeが予約され、検査がすべて緑になった時点でマージされます(`.github/workflows/`を変更するGitHub Actionsの更新のみ、CODEOWNERSにより所有者の承認後にマージされます。tflintとGoのモジュールの更新は、公開から72時間経つまでauto-mergeが予約されません)。Dependabotが修正のプルリクエストを作らないfrontendの間接依存の脆弱性の警告は、frontend-vuln-fix.yamlが毎日読み、警告が消える版に上げるプルリクエストを作ります。backendのGoの部品と標準ライブラリの脆弱性は、backend-vuln-fix.yamlが毎日govulncheckで調べ、直すプルリクエストを作ります。Dependabotが扱わないメジャー更新とサポート期限は、audit-inventory.yamlが月1回まとめて所有者に報告します。
@@ -308,7 +301,7 @@ keirekipro/
 │   └── .golangci.yml         #   静的解析と依存の向きの検査の設定(CODEOWNERS保護)
 ├── terraform/                # インフラ定義
 ├── .github/                  # CI/CDと品質検査のワークフロー(CODEOWNERS保護)
-│   ├── workflows/            #   CI・品質検査・AIレビュー・リリース・定期実行の各定義
+│   ├── workflows/            #   CI・品質検査・リリース・定期実行の各定義
 │   ├── scripts/              #   ワークフローから呼び出す検査スクリプト
 │   └── CODEOWNERS            #   保護対象ファイルの定義
 ├── .claude/                  # Claude Codeの設定(スキル・フック)
@@ -322,7 +315,7 @@ keirekipro/
 
 ## 開発スタイル(AI駆動開発)
 
-本プロジェクトでは、AIコーディングエージェントのClaude Codeが実装からマージまでを担う、自動化された開発パイプラインを採用しています。人間はコードそのものをレビューせず、仕様の判断とリリースの判断に専念します。コードの品質は、テスト・静的解析・カバレッジ基準・別のAIによるレビューといった自動チェックの積み重ねで担保します。
+本プロジェクトでは、AIコーディングエージェントのClaude Codeが実装からマージまでを担う、自動化された開発パイプラインを採用しています。人間はコードそのものをレビューせず、仕様の判断とリリースの判断に専念します。コードの品質は、テスト・静的解析・カバレッジ基準といった自動チェックの積み重ねで担保します。
 
 開発の流れは次のとおりです。人間が手を動かすのは青の6箇所だけで、それ以外はAIと自動チェックが進めます。
 
@@ -336,7 +329,7 @@ flowchart LR
     A1["🤖 AI<br/>仕様書を作成"]
     H2["👤 人間<br/>要件・設計・タスクを<br/>3段階で承認"]
     A2["🤖 AI<br/>実装・テスト・PR作成"]
-    C1["⚙️ 自動チェック<br/>品質・検査回避・脆弱性・<br/>別AIのレビュー"]
+    C1["⚙️ 自動チェック<br/>品質・検査回避・脆弱性"]
     H4["👤 人間<br/>承認"]
     M["✅ 自動マージ"]
     H3["👤 人間<br/>動作確認して<br/>リリース実行"]
@@ -390,7 +383,7 @@ flowchart LR
 | 影響の大きい変更を承認する | DBマイグレーション・ビルド設定・ライブラリの入手先・チェック設定の変更を含むプルリクエストに限り、承認ボタンを押す |
 | リリースを判断する | 本番デプロイの前にローカル環境で動作を確かめ、問題がなければデプロイを手動で実行する |
 
-それ以外の作業(実装・テスト・コミット・プルリクエストの作成・レビュー指摘への対応)はClaude Codeが行います。プルリクエストは、Codexによる自動レビューがコード品質と仕様適合の両方を問題なしと判定し、CIの必須チェックがすべて成功すると、自動的にマージされます。
+それ以外の作業(実装・テスト・コミット・プルリクエストの作成・レビュー指摘への対応)はClaude Codeが行います。プルリクエストは、`/ship-it` がプルリクエストを作る前に `/code-review` で差分を見たうえで作られ、CIの必須チェックがすべて成功すると、自動的にマージされます。
 
 ### 開発の進め方
 
@@ -420,7 +413,7 @@ flowchart LR
 | テストとカバレッジ基準 | Vitestとgo test(testcontainers-go)によるテストに加え、カバレッジが基準値を下回るとCIが失敗する |
 | 静的解析 | ESLint・TypeScript・golangci-lint(depguardによる依存の向きの検査を含む)・tflint・Checkovで、アーキテクチャ境界の違反やコードの問題を機械的に検査する |
 | 検査回避の検知 | テストのスキップ化・アサーションの削除・型チェックの抑止コメントなど、チェックを形だけ通すための変更をCIが検知して失敗させる |
-| 別のAIによるレビュー | 実装したClaude Codeとは別系統のAIであるCodexが、すべてのプルリクエストをレビューする。レビュアーには過去の指摘を渡さず、毎回まっさらな状態で審査させる。指摘への対応は自動で行い、5往復で機械的に打ち切って人間が判断する |
+| 出荷の前の差分の審査 | `/ship-it` が、プルリクエストを作る前に `/code-review` を最も軽い重さ(low)で1回動かし、mainから変えた差分を審査する。指摘ごとに直すかを決め、結果をプルリクエストの本文に書く |
 | 影響の大きい変更の承認 | DBマイグレーション・ビルド設定・ライブラリの入手先・品質チェック設定の変更は、人間が承認しなければマージされない |
 | チェック設定自体の保護 | 品質チェックの設定ファイルはCODEOWNERSで保護されており、AIエージェントが自分の判断で変更することはできない |
 | リリースの分離 | mainブランチへのマージだけでは本番に反映されず、デプロイは人間が手動で実行する |
@@ -442,7 +435,6 @@ flowchart LR
 | `/verify-frontend` `/verify-backend` `/verify-terraform` `/verify-all` | 品質チェック一式の実行と結果報告 |
 | `/verify-ui` | 開発サーバを起動して実際の画面を確認 |
 | `/ship-it` | 検証からコミット・プルリクエスト作成までの一連の出荷作業。自動マージの予約はワークフローが行い、予約が付いたことを確かめる |
-| `/review-loop` | Codexレビューの指摘への対応 |
 | `/spec-review` | 仕様書を別のAIにレビューさせ、指摘と対応を記録に残す |
 | `/memory-inspect-now` | Claude のメモリファイルを順に示して消すかどうかを会話の中で尋ね、開発者が消すと答えたメモリファイルを消す |
 | `/retrospective` | チェックをすり抜けた問題を仕組みの改善につなげる振り返り |

@@ -346,7 +346,7 @@ _inv_pypi_latest() {
 }
 
 # _inv_npm_latest <パッケージ>  npm の registry の latest の version を出す。
-# スコープ付きの名前(@openai/codex)の / は %2f にして URL に入れる
+# スコープ付きの名前(@scope/name)の / は %2f にして URL に入れる
 _inv_npm_latest() {
     local body
     body=$(_inv_fetch "${NPM_BASE:-$_INV_NPM_DEFAULT}/${1//\//%2f}/latest") || {

@@ -2,7 +2,7 @@
 # =====================================================================
 # CI の道具の版を上げる更新の PR を作る(ci-tool-version-update.yaml から週1回実行)
 #
-# 4つの道具(node trivy codex terraform)ごとに、書き換え先の版を決める。
+# 3つの道具(node trivy terraform)ごとに、書き換え先の版を決める。
 # 書き換え先の版 T は、次の3つのうち最も新しい版である。
 #   - 上げる先の版 V: 今の CI の版 C より新しく、同じメジャー版で、公開から72時間
 #     経った版のうち最も新しい版。Node.js と Terraform では、その版を入れた配布元の
@@ -55,50 +55,13 @@ TS_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
 BOT_NAME=keirekipro-ci-tool-update-bot
 BOT_EMAIL=ci-tool-update-bot@users.noreply.github.com
 
-# 問い合わせの関数の標準エラーを受けるファイルと、npm の registry の応答の写しを置くフォルダ
+# 問い合わせの関数の標準エラーを受けるファイル
 ERRF=$(mktemp) || exit 1
-CACHE=$(mktemp -d) || exit 1
-[ -n "$CACHE" ] && [ -d "$CACHE" ] || exit 1
-trap 'rm -f "$ERRF"; rm -rf "$CACHE"' EXIT
-
-# npm の registry が返す Codex CLI の JSON は約18MBあるので、1回の実行で1回だけ取る。
-# lib の関数が呼ぶ curl を、npm の registry の取り先で、応答をファイルに書く呼び方の
-# ときだけ、取った応答の写しで返す。ほかの呼び方は、本物の curl にそのまま渡す
-curl() {
-    local a prev="" out="" fmt="" url="" key
-    for a in "$@"; do
-        case "$prev" in
-        -o) out="$a" ;;
-        -w) fmt="$a" ;;
-        esac
-        prev="$a"
-        url="$a"
-    done
-    case "$url" in
-    "${CTR_NPM_REGISTRY:-https://registry.npmjs.org}"/*) ;;
-    *)
-        command curl "$@"
-        return
-        ;;
-    esac
-    if [ -z "$out" ] || { [ -n "$fmt" ] && [ "$fmt" != '%{http_code}' ]; }; then
-        command curl "$@"
-        return
-    fi
-    key="$CACHE/$(printf '%s' "$url" | cksum | cut -d ' ' -f 1)"
-    if [ -f "$key" ]; then
-        cp "$key" "$out" || return 1
-        [ -n "$fmt" ] && printf '200'
-        return 0
-    fi
-    command curl "$@" || return
-    cp "$out" "$key"
-    return 0
-}
+trap 'rm -f "$ERRF"' EXIT
 
 usage() {
     echo "使い方: ci-tool-version-update.sh plan <道具> | body <道具> <T> <C> <D> <T の公開日時> <イメージの digest> <イメージの公開日時> | rewrite <道具> <T> <C> <D> <イメージの digest> | run" >&2
-    echo "道具: node trivy codex terraform" >&2
+    echo "道具: node trivy terraform" >&2
     exit 2
 }
 
@@ -336,7 +299,6 @@ body() {
     case "$tool" in
     node) src="https://api.github.com/repos/nodejs/node/releases/tags/v${T} の \`published_at\`" ;;
     trivy) src="https://api.github.com/repos/aquasecurity/trivy/releases/tags/v${T} の \`published_at\`" ;;
-    codex) src="${CTR_NPM_REGISTRY:-https://registry.npmjs.org}/@openai%2fcodex の \`time.${T}\`" ;;
     terraform) src="${CTR_HASHICORP_API:-https://api.releases.hashicorp.com}/v1/releases/terraform/${T} の \`timestamp_created\`" ;;
     esac
 
@@ -499,7 +461,11 @@ update() {
 
 # 使い方: run
 run() {
-    local tool line T C D tpub idig ipub text branch prs n failed=0 e="$CACHE/run-err"
+    local tool line T C D tpub idig ipub text branch prs n failed=0 e
+    # 失敗の出力を受けるファイル。スクリプトの終わりに ERRF と一緒に消す
+    e=$(mktemp) || return 1
+    RUN_ERR=$e
+    trap 'rm -f "$ERRF" "$RUN_ERR"' EXIT
     if [ -z "${GH_TOKEN:-}" ] || [ -z "${GITHUB_REPOSITORY:-}" ] || [ -z "${CI_TOOL_UPDATE_REPORT:-}" ]; then
         echo "環境変数 GH_TOKEN と GITHUB_REPOSITORY と CI_TOOL_UPDATE_REPORT を渡してください" >&2
         return 2
@@ -511,7 +477,7 @@ run() {
         return 1
     fi
     # 1つの道具の失敗では止まらず、残りの道具を続ける
-    for tool in node trivy codex terraform; do
+    for tool in node trivy terraform; do
         if ! git switch -q -f --detach origin/main 2>"$e"; then
             report "$tool" "新しい版を調べられなかった" "main に戻れませんでした($(first "$e"))"
             failed=1
@@ -571,7 +537,7 @@ case "${1:-}" in
 plan)
     [ "$#" -eq 2 ] || usage
     case "$2" in
-    node | trivy | codex | terraform) ;;
+    node | trivy | terraform) ;;
     *) usage ;;
     esac
     plan "$2"
@@ -579,7 +545,7 @@ plan)
 body)
     [ "$#" -eq 8 ] || usage
     case "$2" in
-    node | trivy | codex | terraform) ;;
+    node | trivy | terraform) ;;
     *) usage ;;
     esac
     body "${@:2}"
@@ -587,7 +553,7 @@ body)
 rewrite)
     [ "$#" -eq 6 ] || usage
     case "$2" in
-    node | trivy | codex | terraform) ;;
+    node | trivy | terraform) ;;
     *) usage ;;
     esac
     rewrite "${@:2}"

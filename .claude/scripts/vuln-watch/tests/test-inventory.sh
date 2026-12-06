@@ -192,15 +192,15 @@ case_images_ci() {
     push_more
     run_inventory
     check "イメージと terraform と AWS と CI の5行の部品の鍵が、表の版の列のとおりの版で読まれる。1-trixie が partial になり、trixie-slim の版が分からないものになる" \
-        "$(KP_SEL='^(?:image|terraform-provider|ci|action):|^npm:\@openai/' out "$COMPONENTS_SEL")" \
-        "action:actions/checkout=7.0.1 action:actions/setup-node= action:aws-actions/configure-aws-credentials=6.3.0 action:docker/setup-buildx-action=4.4.1 ci:node=24.22.2,24.22.3 ci:trivy=0.76.1 image:debian= image:docker=29~ image:ghcr.io/terraform-linters/tflint=0.65.0 image:golang=1~ image:postgres=17.11 image:valkey/valkey=8.0.12 npm:@openai/codex=0.166.0 terraform-provider:hashicorp/aws=5.100.0 terraform-provider:hashicorp/random=3.8.0"
+        "$(KP_SEL='^(?:image|terraform-provider|ci|action):' out "$COMPONENTS_SEL")" \
+        "action:actions/checkout=7.0.1 action:actions/setup-node= action:aws-actions/configure-aws-credentials=6.3.0 action:docker/setup-buildx-action=4.4.1 ci:node=24.22.2,24.22.3 ci:trivy=0.76.1 image:debian= image:docker=29~ image:ghcr.io/terraform-linters/tflint=0.65.0 image:golang=1~ image:postgres=17.11 image:valkey/valkey=8.0.12 terraform-provider:hashicorp/aws=5.100.0 terraform-provider:hashicorp/random=3.8.0"
     check "5行の部品ごとに、読んだファイルの場所を持つ" \
-        "$(out 'join " ", map { join(",", @{ $d->{components}{$_}{files} }) } qw(image:golang image:postgres image:docker terraform-provider:hashicorp/aws ci:node action:actions/checkout npm:@openai/codex)')" \
-        "docker/app/Dockerfile docker/db/Dockerfile.prod compose.yaml terraform/.terraform.lock.hcl .github/workflows/ci.yaml,.github/workflows/review.yml .github/workflows/ci.yaml,.github/workflows/review.yml .github/workflows/review.yml"
+        "$(out 'join " ", map { join(",", @{ $d->{components}{$_}{files} }) } qw(image:golang image:postgres image:docker terraform-provider:hashicorp/aws ci:node action:actions/checkout)')" \
+        "docker/app/Dockerfile docker/db/Dockerfile.prod compose.yaml terraform/.terraform.lock.hcl .github/workflows/ci.yaml,.github/workflows/review.yml .github/workflows/ci.yaml,.github/workflows/review.yml"
     check "前の段階の名前と scratch と変数の FROM は、イメージの鍵にならない" \
         "$(KP_SEL='^image:(?:builder|scratch|test|empty|\$)' out "$COMPONENTS_SEL")" ""
     check "frontend と backend の部品は変わらない" \
-        "$(KP_SEL='^(?:npm:(?!\@openai/)|go:|runtime:)' out "$COMPONENTS_SEL")" "$COMPONENTS_WANT"
+        "$(KP_SEL='^(?:npm:|go:|runtime:)' out "$COMPONENTS_SEL")" "$COMPONENTS_WANT"
 }
 
 case_aws() {

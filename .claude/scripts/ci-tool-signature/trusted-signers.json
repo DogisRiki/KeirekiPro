@@ -15,11 +15,6 @@
     "oidc_issuer": "https://token.actions.githubusercontent.com",
     "identity_template": "https://github.com/aquasecurity/trivy/.github/workflows/reusable-release.yaml@refs/tags/v{version}"
   },
-  "codex": {
-    "repo": "openai/codex",
-    "signer_workflow": "openai/codex/.github/workflows/rust-release.yml",
-    "packages": ["@openai/codex@{version}", "@openai/codex@{version}-linux-x64"]
-  },
   "terraform": {
     "fingerprints": ["C874011F0AB405110D02105534365D9472D7468F"]
   }

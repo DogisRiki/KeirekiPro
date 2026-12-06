@@ -43,7 +43,7 @@ my $VW_ORIGINS_MAX = 5;                     # 1つの項目に入れる元の発
 my $VW_DESCRIPTIONS_FROM = 6;               # 説明を絞る、項目の CVE の番号の数
 my $VW_DESCRIPTIONS_FIRST = 3;              # 説明を絞るときに残す、先頭の番号の数
 my $VW_PART_BYTES = 40_000;                 # 項目のファイルの1つの大きさの上限
-my %VW_KEEP_KEYS = map { $_ => 1 } ('npm:pnpm', 'npm:@openai/codex'); # 材料の部品の一覧に残す npm の鍵
+my %VW_KEEP_KEYS = map { $_ => 1 } ('npm:pnpm'); # 材料の部品の一覧に残す npm の鍵
 my $VW_RUN_ID = qr/\A(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-\d+\z/;
 
 my $VW_JSON = JSON::PP->new->utf8->canonical->pretty->indent_length(1);
@@ -119,7 +119,7 @@ sub collect {
             ref     => $inventory->{ref},
             commit  => $inventory->{commit},
             fetched => _vw_bool($inventory->{fetched}),
-            # npm と Go の部品は合わせて千件を超えるので、npm:pnpm と npm:@openai/codex のほかは数だけを入れる
+            # npm と Go の部品は合わせて千件を超えるので、npm:pnpm のほかは数だけを入れる
             keys    => [ grep { !/\A(?:npm|go):/ || $VW_KEEP_KEYS{$_} } sort keys %$components ],
             counts  => \%counts,
         },

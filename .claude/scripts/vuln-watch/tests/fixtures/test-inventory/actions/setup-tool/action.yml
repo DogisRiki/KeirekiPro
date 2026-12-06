@@ -2,8 +2,6 @@ name: setup-tool
 inputs:
   node-version:
     required: true
-  codex-version:
-    required: false
 runs:
   using: composite
   steps:
