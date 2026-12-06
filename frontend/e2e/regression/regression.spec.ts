@@ -27,7 +27,7 @@ import { operations, screens } from "./operations";
  * 入れ替えの前の記録 baseline/requests.json と同じかを確かめる。
  * 記録の形は、design.md の「比べる E2E のテストの記録」のとおりである。
  * 19の行き先の画面の写真を、パソコンの幅とスマートフォンの幅で撮って報告に添え、
- * 2段階認証の番号の枠の大きさと間隔を、2つの幅で確かめる。
+ * 2段階認証の番号の枠の大きさと間隔を2つの幅で確かめ、入力の位置の枠を描き分けることを確かめる。
  */
 
 type MultipartPart = { name: string; fileName: string | null; type: string | null; value: string };
@@ -430,4 +430,43 @@ test.describe("2段階認証の番号の枠", () => {
             });
         });
     }
+
+    // 入力欄に移っているあいだ、次の数字が入る枠だけを、ほかの枠と違う枠線で描く。
+    // 6桁がそろったときは最後の枠を、入力欄から離れたときはどの枠も描き分けない。
+    // 入力の済んだ枠と、まだ入力していない枠は、今の画面では見た目が同じなので、確かめない
+    test("入力の位置の枠をほかの枠と違う枠線で描く", async ({ page, context, request }) => {
+        const recorder = await startRecording(context, request, unauthenticated);
+        await page.goto(`${APP_ORIGIN}/two-factor`);
+
+        const input = page.getByLabel("verification input", { exact: true });
+        const frames = input.locator("xpath=following-sibling::*");
+        await expect(frames).toHaveCount(OTP_FRAME_COUNT);
+
+        // 枠線の色と太さが、いちばん多くの枠と違う枠の番号(0から数える)を返す。色の値そのものは比べない
+        const highlightedFrames = async () => {
+            const borders = await frames.evaluateAll((elements) =>
+                elements.map((element) => {
+                    const style = getComputedStyle(element);
+                    return `${style.borderTopColor} ${style.borderTopWidth}`;
+                }),
+            );
+            const counts = new Map<string, number>();
+            borders.forEach((border) => counts.set(border, (counts.get(border) ?? 0) + 1));
+            const common = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+            return borders.flatMap((border, index) => (border === common ? [] : [index]));
+        };
+
+        await expect.poll(highlightedFrames, { message: "入力欄に移る前" }).toEqual([]);
+        await input.click();
+        await expect.poll(highlightedFrames, { message: "入力欄に移ったあと" }).toEqual([0]);
+        await page.keyboard.type("123");
+        await expect.poll(highlightedFrames, { message: "3桁を打ったあと" }).toEqual([3]);
+        await page.keyboard.type("456");
+        await expect.poll(highlightedFrames, { message: "6桁を打ったあと" }).toEqual([5]);
+        await page.keyboard.press("Tab");
+        await expect.poll(highlightedFrames, { message: "入力欄から離れたあと" }).toEqual([]);
+
+        expect(recorder.unexpectedRequests, "画面の宛先と Google の測定の仕組みのほかに要求を送った").toEqual([]);
+        expect(recorder.unhandledApiCalls, "fixtures.ts に答えを決めていない要求を送った").toEqual([]);
+    });
 });
