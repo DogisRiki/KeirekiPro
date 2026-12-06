@@ -255,9 +255,7 @@ test.describe("比べる E2E のテスト", () => {
                 contentType: "application/json",
             });
 
-            expect(recorder.unexpectedRequests, "画面の宛先と Google の測定の仕組みのほかに要求を送った").toEqual(
-                [],
-            );
+            expect(recorder.unexpectedRequests, "画面の宛先と Google の測定の仕組みのほかに要求を送った").toEqual([]);
             expect(recorder.unhandledApiCalls, "fixtures.ts に答えを決めていない要求を送った").toEqual([]);
             // Cookie を記録できなかったときに、基準と記録の null 同士の比べで通らないようにする
             expect(

@@ -43,9 +43,78 @@ export type ApiCall = {
 /** 操作ごとの決めた答え。答えを決めていない要求には undefined を返す */
 export type ApiFixture = (call: ApiCall) => ApiReply | undefined;
 
+/** 決めた答え。同じ要求の何回目かで答えを変えるときは関数にする */
+type Handler = ApiReply | ((call: ApiCall) => ApiReply);
+
+/**
+ * 「メソッド パス」ごとの答えの表から、決めた答えを作る
+ * 表に無い要求には答えを決めない。その要求を送るとテストが失敗する
+ */
+export const respond =
+    (handlers: Record<string, Handler>): ApiFixture =>
+    (call) => {
+        const handler = handlers[`${call.method} ${call.path}`];
+        return typeof handler === "function" ? handler(call) : handler;
+    };
+
+/** 呼ばれるたびに、並べた答えを順に返す。並べた数より多く呼ばれたときは、最後の答えを返し続ける */
+export const inOrder = (...replies: ApiReply[]): ((call: ApiCall) => ApiReply) => {
+    let count = 0;
+    return () => replies[Math.min(count++, replies.length - 1)];
+};
+
+/** 本文の無い 200 の答え */
+export const ok: ApiReply = { status: 200, body: "" };
+
+/** 本文の無い 204 の答え */
+export const noContent: ApiReply = { status: 204, body: "" };
+
 /** ログインしていないことを示す 401 の答え */
-const unauthorizedReply: ApiReply = { status: 401, json: { message: "Unauthorized" } };
+export const unauthorized: ApiReply = { status: 401, json: { message: "Unauthorized" } };
 
 /** ログインしていない利用者として、ログインの確認の要求(GET /api/users/me)に 401 を返す */
-export const unauthenticated: ApiFixture = ({ method, path }) =>
-    method === "GET" && path === "/api/users/me" ? unauthorizedReply : undefined;
+export const unauthenticated: ApiFixture = respond({ "GET /api/users/me": unauthorized });
+
+/** メールアドレスとパスワードでログインする利用者 */
+export const emailPasswordUser = {
+    id: "11111111-1111-1111-1111-111111111111",
+    email: "user@example.com",
+    username: "テスト利用者",
+    profileImage: null,
+    twoFactorAuthEnabled: false,
+    hasPassword: true,
+    authProviders: [],
+    roles: ["USER"],
+    emailVerified: true,
+    pendingEmail: null,
+};
+
+/** 外部の認証だけでログインし、メールアドレスとパスワードをまだ持たない利用者 */
+export const providerOnlyUser = {
+    ...emailPasswordUser,
+    email: null,
+    hasPassword: false,
+    authProviders: ["google"],
+    emailVerified: false,
+};
+
+/** ログインの確認の要求(GET /api/users/me)に、ログインした利用者を返す答え */
+export const userReply = (user: object = emailPasswordUser): ApiReply => ({ status: 200, json: user });
+
+/** 経歴書の一覧の答えに入れる経歴書の名前 */
+export const RESUME_NAME = "比べるテストの経歴書";
+
+/** 経歴書の一覧の答え */
+export const resumeListReply: ApiReply = {
+    status: 200,
+    json: {
+        resumes: [
+            {
+                id: "22222222-2222-2222-2222-222222222222",
+                resumeName: RESUME_NAME,
+                createdAt: "2026-01-01T09:00:00",
+                updatedAt: "2026-01-02T09:00:00",
+            },
+        ],
+    },
+};
