@@ -277,7 +277,7 @@ export const operations: Operation[] = [
             }),
         run: async (page) => {
             await submitLogin(page);
-            await expect(page).toHaveURL(`${APP_ORIGIN}/resume/list-broken`);
+            await expectResumeList(page);
         },
     },
     {
@@ -294,7 +294,7 @@ export const operations: Operation[] = [
             }),
         run: async (page) => {
             await submitLogin(page);
-            await expect(page).toHaveURL(`${APP_ORIGIN}/two-factor-broken`);
+            await expect(page).toHaveURL(`${APP_ORIGIN}/two-factor`);
             await page.locator('input[autocomplete="one-time-code"]').fill("123456");
             await page.getByRole("button", { name: "認証", exact: true }).click();
             await expectResumeList(page);
@@ -316,7 +316,7 @@ export const operations: Operation[] = [
             await page.getByRole("checkbox", { name: /利用規約/ }).check();
             await page.getByRole("checkbox", { name: /プライバシーポリシー/ }).check();
             await page.getByRole("button", { name: "登録", exact: true }).click();
-            await expectNotification(page, "確認のメールを送りました。(壊した)");
+            await expectNotification(page, "確認のメールを送りました。");
             await expectLoginPage(page);
         },
     },
@@ -332,7 +332,7 @@ export const operations: Operation[] = [
         run: async (page) => {
             await open(page, "/email/verify#regression-email-token");
             await expect(
-                page.getByText("メールアドレスの確認が済み、手続きが完了しました。ログインしてください。(壊した)"),
+                page.getByText("メールアドレスの確認が済み、手続きが完了しました。ログインしてください。"),
             ).toBeVisible();
         },
     },
@@ -352,7 +352,7 @@ export const operations: Operation[] = [
             await field(page, "パスワード").fill(PASSWORD);
             await field(page, "パスワード（確認）").fill(PASSWORD);
             await page.getByRole("button", { name: "設定", exact: true }).click();
-            await expectNotification(page, "確認のメールを送りました。(壊した)");
+            await expectNotification(page, "確認のメールを送りました。");
             await expect(page).toHaveURL(`${APP_ORIGIN}/user`);
         },
     },
@@ -367,7 +367,7 @@ export const operations: Operation[] = [
             await open(page, "/password/reset");
             await field(page, "メールアドレス").fill(EMAIL);
             await page.getByRole("button", { name: "送信", exact: true }).click();
-            await expectNotification(page, "パスワードリセット用メールを送信しました。(壊した)");
+            await expectNotification(page, "パスワードリセット用メールを送信しました。");
         },
     },
     {
@@ -383,7 +383,7 @@ export const operations: Operation[] = [
             await field(page, "新しいパスワード").fill(NEW_PASSWORD);
             await field(page, "新しいパスワード(確認)").fill(NEW_PASSWORD);
             await page.getByRole("button", { name: "パスワードを変更", exact: true }).click();
-            await expectNotification(page, "パスワードを変更しました。ログインしてください。(壊した)");
+            await expectNotification(page, "パスワードを変更しました。ログインしてください。");
             await expectLoginPage(page);
         },
     },
@@ -399,7 +399,7 @@ export const operations: Operation[] = [
             await field(page, "現在のパスワード").fill(PASSWORD);
             await field(page, "新しいパスワード").fill(NEW_PASSWORD);
             await page.getByRole("button", { name: "変更", exact: true }).click();
-            await expectNotification(page, "パスワードを変更しました。(壊した)");
+            await expectNotification(page, "パスワードを変更しました。");
         },
     },
     {
@@ -416,7 +416,7 @@ export const operations: Operation[] = [
             await expectResumeList(page);
             await page.getByRole("button", { name: emailPasswordUser.username, exact: true }).click();
             await page.getByRole("menuitem", { name: "ログアウト", exact: true }).click();
-            await expect(page).toHaveURL(`${APP_ORIGIN}/login-broken`);
+            await expectLoginPage(page);
         },
     },
     {
@@ -430,7 +430,7 @@ export const operations: Operation[] = [
             }),
         run: async (page) => {
             await open(page, "/resume/list");
-            await expect(page).toHaveURL(`${APP_ORIGIN}/resume/list-broken`);
+            await expectResumeList(page);
         },
     },
     {
@@ -444,7 +444,7 @@ export const operations: Operation[] = [
             }),
         run: async (page) => {
             await open(page, "/resume/list");
-            await expectNotification(page, "ログインセッションの有効期限が切れました。もう一度ログインしてください。(壊した)");
+            await expectNotification(page, "ログインセッションの有効期限が切れました。もう一度ログインしてください。");
             await expectLoginPage(page);
         },
     },
@@ -459,7 +459,7 @@ export const operations: Operation[] = [
         run: async (page) => {
             await open(page, "/resume/list");
             await expect(page.getByRole("button", { name: "無料で始める", exact: true })).toBeVisible();
-            await expect(page).toHaveURL(`${APP_ORIGIN}/broken`);
+            await expect(page).toHaveURL(`${APP_ORIGIN}/`);
         },
     },
     {
@@ -467,7 +467,7 @@ export const operations: Operation[] = [
         fixture: () => respond(listPageReplies()),
         run: async (page) => {
             await open(page, "/resume/list");
-            await expect(page).toHaveURL(`${APP_ORIGIN}/resume/list-broken`);
+            await expectResumeList(page);
             await page.getByPlaceholder("職務経歴書名で検索...").fill("一覧に無い経歴書");
             await expect(page.getByText("表示するデータがありません。")).toBeVisible();
             await page.getByPlaceholder("職務経歴書名で検索...").fill("");
@@ -482,7 +482,7 @@ export const operations: Operation[] = [
         fixture: createPageFixture(resumeReply()),
         run: async (page) => {
             await submitCreateResume(page);
-            await expectNotification(page, "職務経歴書を作成しました。(壊した)");
+            await expectNotification(page, "職務経歴書を作成しました。");
             await expect(page).toHaveURL(`${APP_ORIGIN}/resume/${RESUME_ID}`);
         },
     },
@@ -502,7 +502,7 @@ export const operations: Operation[] = [
             await page.getByText(COMPANY_NAME, { exact: true }).click();
             await field(page, "会社名").fill(NEW_COMPANY_NAME);
             await page.getByRole("button", { name: "職歴情報を保存", exact: true }).click();
-            await expectNotification(page, "職歴を更新しました。(壊した)");
+            await expectNotification(page, "職歴を更新しました。");
         },
     },
     {
@@ -517,7 +517,7 @@ export const operations: Operation[] = [
             await field(page, "職務経歴書名").fill(NEW_RESUME_NAME);
             // 下のメニューの保存のボタンを押す。区分の見出しの保存のボタンの名前は「基本情報を保存」である
             await page.getByRole("button", { name: "保存", exact: true }).click();
-            await expectNotification(page, "基本情報を保存しました。(壊した)");
+            await expectNotification(page, "基本情報を保存しました。");
         },
     },
     {
@@ -534,7 +534,7 @@ export const operations: Operation[] = [
             await expect(autoSave).toBeChecked();
             await field(page, "姓").fill("佐藤");
             // 画面は、最後に打ってから5秒たつと保存する
-            await expect(page.getByRole("alert").filter({ hasText: "基本情報を保存しました。(壊した)" })).toBeVisible({
+            await expect(page.getByRole("alert").filter({ hasText: "基本情報を保存しました。" })).toBeVisible({
                 timeout: 15_000,
             });
         },
@@ -552,7 +552,7 @@ export const operations: Operation[] = [
             await openCardMenu(page);
             await page.getByRole("menuitem", { name: "削除", exact: true }).click();
             await page.getByRole("dialog").getByRole("button", { name: "はい", exact: true }).click();
-            await expectNotification(page, "職務経歴書を削除しました。(壊した)");
+            await expectNotification(page, "職務経歴書を削除しました。");
             await expect(page.getByText(RESUME_NAME, { exact: true })).toBeHidden();
         },
     },
@@ -568,7 +568,7 @@ export const operations: Operation[] = [
             await openEditPage(page);
             await page.getByRole("button", { name: "職務経歴書を削除", exact: true }).click();
             await page.getByRole("dialog").getByRole("button", { name: "はい", exact: true }).click();
-            await expectNotification(page, "職務経歴書を削除しました。(壊した)");
+            await expectNotification(page, "職務経歴書を削除しました。");
             await expect(page).toHaveURL(`${APP_ORIGIN}/resume/list`);
         },
     },
@@ -595,12 +595,12 @@ export const operations: Operation[] = [
     exportPdfOperation(
         "PDF を書き出し、ヘッダの名前で保存させる",
         fileReply("application/pdf", PDF_BODY, PDF_FILE_NAME),
-        `broken-${PDF_FILE_NAME}`,
+        PDF_FILE_NAME,
     ),
     exportPdfOperation(
         "PDF を書き出し、ヘッダが無ければ既定の名前で保存させる",
         fileReply("application/pdf", PDF_BODY),
-        "resume-broken.pdf",
+        "resume.pdf",
     ),
     {
         name: "Markdown を書き出し、ヘッダの名前で保存させる",
@@ -613,7 +613,7 @@ export const operations: Operation[] = [
             const downloads = recordDownloads(page);
             await openEditPage(page);
             await chooseExport(page, "Markdownでエクスポート");
-            await expectDownloaded(downloads, `broken-${MARKDOWN_FILE_NAME}`);
+            await expectDownloaded(downloads, MARKDOWN_FILE_NAME);
         },
     },
     {
@@ -629,7 +629,7 @@ export const operations: Operation[] = [
             // 書き出しの形の一覧は、カードのメニューの「エクスポート」にマウスを載せると出る
             await page.getByRole("menuitem", { name: "エクスポート", exact: true }).hover();
             await page.getByRole("menuitem", { name: "Markdownでエクスポート", exact: true }).click();
-            await expectDownloaded(downloads, "resume-broken.md");
+            await expectDownloaded(downloads, "resume.md");
         },
     },
     {
@@ -642,7 +642,7 @@ export const operations: Operation[] = [
         run: async (page) => {
             const downloads = recordDownloads(page);
             await backup(page);
-            await expectDownloaded(downloads, `broken-${BACKUP_FILE_NAME}`);
+            await expectDownloaded(downloads, BACKUP_FILE_NAME);
         },
     },
     {
@@ -655,7 +655,7 @@ export const operations: Operation[] = [
         run: async (page) => {
             const downloads = recordDownloads(page);
             await backup(page);
-            await expectDownloaded(downloads, "resume_backup-broken.json");
+            await expectDownloaded(downloads, "resume_backup.json");
         },
     },
     {
@@ -674,7 +674,7 @@ export const operations: Operation[] = [
                 buffer: Buffer.from(BACKUP_BODY),
             });
             await page.getByRole("button", { name: "リストア", exact: true }).click();
-            await expectNotification(page, "職務経歴書をリストアしました。(壊した)");
+            await expectNotification(page, "職務経歴書をリストアしました。");
             await expect(page).toHaveURL(`${APP_ORIGIN}/resume/${RESUME_ID}`);
         },
     },
@@ -687,7 +687,7 @@ export const operations: Operation[] = [
         run: async (page) => {
             await submitCreateResume(page);
             await expect(field(page, "職務経歴書名")).toHaveAccessibleDescription(new RegExp(RESUME_NAME_ERROR));
-            await expect(page).toHaveURL(`${APP_ORIGIN}/resume/new-broken`);
+            await expect(page).toHaveURL(`${APP_ORIGIN}/resume/new`);
         },
     },
     {
@@ -695,7 +695,7 @@ export const operations: Operation[] = [
         fixture: createPageFixture({ status: 500, json: { message: "Internal Server Error" } }),
         run: async (page) => {
             await submitCreateResume(page);
-            await expectNotification(page, "システムエラーが発生しました。時間をおいて再度お試しください。(壊した)");
+            await expectNotification(page, "システムエラーが発生しました。時間をおいて再度お試しください。");
         },
     },
     {
@@ -707,7 +707,7 @@ export const operations: Operation[] = [
             }),
         run: async (page) => {
             await open(page, "/resume/list");
-            await expect(page).toHaveURL(`${APP_ORIGIN}/maintenance-broken`);
+            await expect(page).toHaveURL(`${APP_ORIGIN}/maintenance`);
             // 見出しは、開いた時刻が営業時間かどうかで変わる
             await expect(
                 page.getByRole("heading", { name: /^(ただいまご利用いただけません|メンテナンス中)$/ }),
@@ -734,7 +734,7 @@ export const operations: Operation[] = [
             await (await chooser).setFiles(PROFILE_IMAGE);
             await page.getByRole("switch", { name: /^二段階認証/ }).click();
             await page.getByRole("button", { name: "保存", exact: true }).click();
-            await expectNotification(page, "ユーザー情報を更新しました。(壊した)");
+            await expectNotification(page, "ユーザー情報を更新しました。");
             // 画面の上の利用者のメニューは、答えに入った利用者の名前に変わる
             await expect(page.getByRole("button", { name: NEW_USERNAME, exact: true })).toBeVisible();
         },
@@ -749,7 +749,7 @@ export const operations: Operation[] = [
         run: async (page) => {
             await openUserSettings(page);
             await page.getByRole("button", { name: "解除する", exact: true }).click();
-            await expectNotification(page, "連携を解除しました。(壊した)");
+            await expectNotification(page, "連携を解除しました。");
             await expect(page.getByRole("button", { name: "解除する", exact: true })).toHaveCount(0);
         },
     },
@@ -764,7 +764,7 @@ export const operations: Operation[] = [
             await page.getByRole("button", { name: "menu", exact: true }).click();
             await page.getByRole("menuitem", { name: "お問い合わせ", exact: true }).click();
             const shown = await alert;
-            expect(shown.message()).toBe("現在、この機能は準備中です。(壊した)");
+            expect(shown.message()).toBe("現在、この機能は準備中です。");
             await shown.accept();
             await expectResumeList(page);
         },
