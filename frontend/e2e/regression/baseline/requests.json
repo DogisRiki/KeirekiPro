@@ -1,0 +1,2801 @@
+{
+    "2段階認証で認証する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/auth/login",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "email": "user@example.com",
+                        "password": "Password123!"
+                    }
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/auth/2fa/verify",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "code": "123456"
+                    }
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/login",
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/two-factor"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/two-factor",
+                    "page_location": "https://app.keirekipro.click/two-factor"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/list",
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ]
+        ]
+    },
+    "400 の文を入力欄のそばに出す": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "resumeName": "比べるテストの新しい経歴書",
+                        "resumeId": "22222222-2222-2222-2222-222222222222"
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/new"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/new"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/new",
+                    "page_location": "https://app.keirekipro.click/resume/new"
+                }
+            ]
+        ]
+    },
+    "403 で最初の画面に移る": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/list",
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/"
+                }
+            ]
+        ]
+    },
+    "500 で通知を出す": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "resumeName": "比べるテストの新しい経歴書",
+                        "resumeId": "22222222-2222-2222-2222-222222222222"
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/new"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/new"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/new",
+                    "page_location": "https://app.keirekipro.click/resume/new"
+                }
+            ]
+        ]
+    },
+    "503 でメンテナンスの画面に移る": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/list",
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/maintenance"
+                }
+            ]
+        ]
+    },
+    "Markdown を書き出し、ヘッダの名前で保存させる": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "text/markdown, application/json",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/22222222-2222-2222-2222-222222222222",
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ]
+        ]
+    },
+    "PDF のプレビューを作り直して閉じる": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/pdf, application/json",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "format": "pdf",
+                        "disposition": "inline",
+                        "pdfSettings": {
+                            "fontFamily": "NotoSansJP",
+                            "fontSizes": {
+                                "title": 16,
+                                "date": 10,
+                                "fullName": 10,
+                                "sectionHeading": 11.5
+                            },
+                            "tableHeaderColor": {
+                                "hex": "d9d9d9"
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/pdf, application/json",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "format": "pdf",
+                        "disposition": "inline",
+                        "pdfSettings": {
+                            "fontFamily": "NotoSansJP",
+                            "fontSizes": {
+                                "title": 16,
+                                "date": 10,
+                                "fullName": 10,
+                                "sectionHeading": 11.5
+                            },
+                            "tableHeaderColor": {
+                                "hex": "d9d9d9"
+                            }
+                        }
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/22222222-2222-2222-2222-222222222222",
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ]
+        ]
+    },
+    "PDF を書き出し、ヘッダが無ければ既定の名前で保存させる": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/pdf, application/json",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "format": "pdf",
+                        "disposition": "inline",
+                        "pdfSettings": {
+                            "fontFamily": "NotoSansJP",
+                            "fontSizes": {
+                                "title": 16,
+                                "date": 10,
+                                "fullName": 10,
+                                "sectionHeading": 11.5
+                            },
+                            "tableHeaderColor": {
+                                "hex": "d9d9d9"
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/pdf, application/json",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "format": "pdf",
+                        "disposition": "attachment",
+                        "pdfSettings": {
+                            "fontFamily": "NotoSansJP",
+                            "fontSizes": {
+                                "title": 16,
+                                "date": 10,
+                                "fullName": 10,
+                                "sectionHeading": 11.5
+                            },
+                            "tableHeaderColor": {
+                                "hex": "d9d9d9"
+                            }
+                        }
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/22222222-2222-2222-2222-222222222222",
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ]
+        ]
+    },
+    "PDF を書き出し、ヘッダの名前で保存させる": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/pdf, application/json",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "format": "pdf",
+                        "disposition": "inline",
+                        "pdfSettings": {
+                            "fontFamily": "NotoSansJP",
+                            "fontSizes": {
+                                "title": 16,
+                                "date": 10,
+                                "fullName": 10,
+                                "sectionHeading": 11.5
+                            },
+                            "tableHeaderColor": {
+                                "hex": "d9d9d9"
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/pdf, application/json",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "format": "pdf",
+                        "disposition": "attachment",
+                        "pdfSettings": {
+                            "fontFamily": "NotoSansJP",
+                            "fontSizes": {
+                                "title": 16,
+                                "date": 10,
+                                "fullName": 10,
+                                "sectionHeading": 11.5
+                            },
+                            "tableHeaderColor": {
+                                "hex": "d9d9d9"
+                            }
+                        }
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/22222222-2222-2222-2222-222222222222",
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ]
+        ]
+    },
+    "バックアップから戻す": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/resumes/restore",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "id": "22222222-2222-2222-2222-222222222222",
+                        "resumeName": "比べるテストの経歴書",
+                        "date": "2026-01-01",
+                        "lastName": "山田",
+                        "firstName": "太郎",
+                        "createdAt": "2026-01-01T09:00:00",
+                        "updatedAt": "2026-01-02T09:00:00",
+                        "careers": [
+                            {
+                                "id": "33333333-3333-3333-3333-333333333333",
+                                "companyName": "比べるテストの会社",
+                                "startDate": "2020-01",
+                                "endDate": null,
+                                "active": true
+                            }
+                        ],
+                        "projects": [],
+                        "certifications": [],
+                        "portfolios": [],
+                        "snsPlatforms": [],
+                        "selfPromotions": []
+                    }
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/backup"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/backup"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/backup",
+                    "page_location": "https://app.keirekipro.click/backup"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/22222222-2222-2222-2222-222222222222",
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ]
+        ]
+    },
+    "バックアップし、ヘッダが無ければ既定の名前で保存させる": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/backup",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/backup"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/backup"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/backup",
+                    "page_location": "https://app.keirekipro.click/backup"
+                }
+            ]
+        ]
+    },
+    "バックアップし、ヘッダの名前で保存させる": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/backup",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/backup"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/backup"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/backup",
+                    "page_location": "https://app.keirekipro.click/backup"
+                }
+            ]
+        ]
+    },
+    "パスワードの再設定を依頼する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/auth/password/reset/request",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "email": "user@example.com"
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/password/reset"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/password/reset"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/password/reset",
+                    "page_location": "https://app.keirekipro.click/password/reset"
+                }
+            ]
+        ]
+    },
+    "パスワードを再設定する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/auth/password/reset/verify",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "token": "regression-reset-token"
+                    }
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/auth/password/reset",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "token": "regression-reset-token",
+                        "password": "NewPassword456!",
+                        "confirmPassword": "NewPassword456!"
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/password/reset/:token"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/password/reset/:token"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/password/reset/:token",
+                    "page_location": "https://app.keirekipro.click/password/reset/:token"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/login",
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ]
+        ]
+    },
+    "パスワードを変更する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "PATCH",
+                "path": "/api/users/me/password",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "nowPassword": "Password123!",
+                        "newPassword": "NewPassword456!"
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/password/change"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/password/change"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/password/change",
+                    "page_location": "https://app.keirekipro.click/password/change"
+                }
+            ]
+        ]
+    },
+    "メールとパスワードを設定する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/users/me/email-password",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "email": "user@example.com",
+                        "password": "Password123!",
+                        "confirmPassword": "Password123!"
+                    }
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/email-password/set"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/email-password/set"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/email-password/set",
+                    "page_location": "https://app.keirekipro.click/email-password/set"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/user"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/user",
+                    "page_location": "https://app.keirekipro.click/user"
+                }
+            ]
+        ]
+    },
+    "メールを確認する": {
+        "requests": [
+            {
+                "method": "POST",
+                "path": "/api/auth/email-verification/verify",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "token": "regression-email-token"
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/email/verify"
+                }
+            ]
+        ]
+    },
+    "ログアウトする": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/auth/logout",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/list",
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/login",
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ]
+        ]
+    },
+    "ログインする": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/auth/login",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "email": "user@example.com",
+                        "password": "Password123!"
+                    }
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/login",
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/list",
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ]
+        ]
+    },
+    "一覧から Markdown を書き出し、ヘッダが無ければ既定の名前で保存させる": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "text/markdown, application/json",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/list",
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ]
+        ]
+    },
+    "一覧から経歴書を削除する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "DELETE",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/list",
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ]
+        ]
+    },
+    "会員を登録する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/auth/register",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "email": "user@example.com",
+                        "username": "テスト利用者",
+                        "password": "Password123!",
+                        "confirmPassword": "Password123!"
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/register"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/register"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/register",
+                    "page_location": "https://app.keirekipro.click/register"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/login",
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ]
+        ]
+    },
+    "再設定の画面では /password/reset/:token を送る": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/auth/password/reset/verify",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "token": "regression-reset-token"
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/password/reset/:token"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/password/reset/:token"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/password/reset/:token",
+                    "page_location": "https://app.keirekipro.click/password/reset/:token"
+                }
+            ]
+        ]
+    },
+    "利用者の情報を更新する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "PUT",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": "multipart/form-data",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "multipart",
+                    "parts": [
+                        {
+                            "name": "username",
+                            "fileName": null,
+                            "type": null,
+                            "value": "比べるテストの新しい利用者"
+                        },
+                        {
+                            "name": "profileImage",
+                            "fileName": "profile.png",
+                            "type": "image/png",
+                            "value": "63ef318d96b5d0d0ceba6e04a4e622b1158335cdc67c49e27839132c6f655058"
+                        },
+                        {
+                            "name": "twoFactorAuthEnabled",
+                            "fileName": null,
+                            "type": null,
+                            "value": "true"
+                        }
+                    ]
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/user"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/user"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/user",
+                    "page_location": "https://app.keirekipro.click/user"
+                }
+            ]
+        ]
+    },
+    "問い合わせの文字列と # のあとを送らない": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/login",
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ]
+        ]
+    },
+    "問い合わせの画面を開くと準備中と知らせて前の画面に戻る": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/list",
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/contact"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/contact",
+                    "page_location": "https://app.keirekipro.click/contact"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/list",
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ]
+        ]
+    },
+    "最初の画面を開く": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/"
+                }
+            ]
+        ]
+    },
+    "期限切れで取り直して送り直す": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/auth/token/refresh",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": null
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/list",
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ]
+        ]
+    },
+    "期限切れで取り直せずにログインの画面に移る": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/auth/token/refresh",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": null
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/list",
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/login",
+                    "page_location": "https://app.keirekipro.click/login"
+                }
+            ]
+        ]
+    },
+    "経歴書の一覧を検索して並べ替える": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/list",
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ]
+        ]
+    },
+    "経歴書の基本情報を保存する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "PUT",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/basic",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "resumeName": "比べるテストの新しい経歴書",
+                        "date": "2026-01-01",
+                        "lastName": "山田",
+                        "firstName": "太郎"
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/22222222-2222-2222-2222-222222222222",
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ]
+        ]
+    },
+    "経歴書の基本情報を自動で保存する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "PUT",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/basic",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "resumeName": "比べるテストの経歴書",
+                        "date": "2026-01-01",
+                        "lastName": "佐藤",
+                        "firstName": "太郎"
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/22222222-2222-2222-2222-222222222222",
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ]
+        ]
+    },
+    "経歴書の職歴を編集して保存する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "PUT",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/careers/33333333-3333-3333-3333-333333333333",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "companyName": "比べるテストの新しい会社",
+                        "startDate": "2020-01",
+                        "endDate": null,
+                        "isActive": true
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/22222222-2222-2222-2222-222222222222",
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ]
+        ]
+    },
+    "経歴書を作成する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "resumeName": "比べるテストの新しい経歴書",
+                        "resumeId": "22222222-2222-2222-2222-222222222222"
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/new"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/new"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/new",
+                    "page_location": "https://app.keirekipro.click/resume/new"
+                }
+            ]
+        ]
+    },
+    "編集の画面から経歴書を削除する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "DELETE",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/22222222-2222-2222-2222-222222222222",
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/list",
+                    "page_location": "https://app.keirekipro.click/resume/list"
+                }
+            ]
+        ]
+    },
+    "認証の方法の連携を解除する": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "DELETE",
+                "path": "/api/users/me/auth-provider/google",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/user"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/user"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/user",
+                    "page_location": "https://app.keirekipro.click/user"
+                }
+            ]
+        ]
+    }
+}
