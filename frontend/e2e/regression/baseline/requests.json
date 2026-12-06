@@ -58,7 +58,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/resumes-broken",
+                "path": "/api/resumes",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -153,7 +153,7 @@
             },
             {
                 "method": "POST",
-                "path": "/api/resumes-broken",
+                "path": "/api/resumes",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -224,7 +224,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/users/me-broken",
+                "path": "/api/users/me",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -302,7 +302,7 @@
             },
             {
                 "method": "POST",
-                "path": "/api/resumes-broken",
+                "path": "/api/resumes",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -361,7 +361,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/resumes-broken",
+                "path": "/api/resumes",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -439,7 +439,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export-broken",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -534,7 +534,7 @@
             },
             {
                 "method": "POST",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export-broken",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -645,7 +645,7 @@
             },
             {
                 "method": "POST",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export-broken",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -756,7 +756,7 @@
             },
             {
                 "method": "POST",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export-broken",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -874,7 +874,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222-broken",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -955,7 +955,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/backup-broken",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/backup",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1022,7 +1022,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/backup-broken",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/backup",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1077,7 +1077,7 @@
             },
             {
                 "method": "POST",
-                "path": "/api/auth/password/reset/request-broken",
+                "path": "/api/auth/password/reset/request",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1150,7 +1150,7 @@
             },
             {
                 "method": "POST",
-                "path": "/api/auth/password/reset-broken",
+                "path": "/api/auth/password/reset",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1224,7 +1224,7 @@
             },
             {
                 "method": "PATCH",
-                "path": "/api/users/me/password-broken",
+                "path": "/api/users/me/password",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1300,7 +1300,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/users/me-broken",
+                "path": "/api/users/me",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1357,7 +1357,7 @@
         "requests": [
             {
                 "method": "POST",
-                "path": "/api/auth/email-verification/verify-broken",
+                "path": "/api/auth/email-verification/verify",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1425,7 +1425,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/users/me-broken",
+                "path": "/api/users/me",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1522,7 +1522,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/resumes-broken",
+                "path": "/api/resumes",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1603,7 +1603,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export-broken",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1682,7 +1682,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/resumes-broken",
+                "path": "/api/resumes",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1737,7 +1737,7 @@
             },
             {
                 "method": "POST",
-                "path": "/api/auth/register-broken",
+                "path": "/api/auth/register",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1812,7 +1812,7 @@
             },
             {
                 "method": "POST",
-                "path": "/api/auth/password/reset/verify-broken",
+                "path": "/api/auth/password/reset/verify",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1882,7 +1882,7 @@
             },
             {
                 "method": "PUT",
-                "path": "/api/users/me-broken",
+                "path": "/api/users/me",
                 "query": "",
                 "contentType": "multipart/form-data",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1945,7 +1945,7 @@
         "requests": [
             {
                 "method": "GET",
-                "path": "/api/users/me-broken",
+                "path": "/api/users/me",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -2012,7 +2012,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/resumes-broken",
+                "path": "/api/resumes",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -2083,7 +2083,7 @@
         "requests": [
             {
                 "method": "GET",
-                "path": "/api/users/me-broken",
+                "path": "/api/users/me",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -2149,7 +2149,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/resumes-broken",
+                "path": "/api/resumes",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -2229,7 +2229,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/users/me-broken",
+                "path": "/api/users/me",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -2309,7 +2309,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/resumes-broken",
+                "path": "/api/resumes",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -2376,7 +2376,7 @@
             },
             {
                 "method": "PUT",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/basic-broken",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/basic",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -2449,7 +2449,7 @@
             },
             {
                 "method": "PUT",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/basic-broken",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/basic",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -2522,7 +2522,7 @@
             },
             {
                 "method": "PUT",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/careers/33333333-3333-3333-3333-333333333333-broken",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/careers/33333333-3333-3333-3333-333333333333",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -2595,7 +2595,7 @@
             },
             {
                 "method": "POST",
-                "path": "/api/resumes-broken",
+                "path": "/api/resumes",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -2678,7 +2678,7 @@
             },
             {
                 "method": "GET",
-                "path": "/api/resumes-broken",
+                "path": "/api/resumes",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -2759,7 +2759,7 @@
             },
             {
                 "method": "DELETE",
-                "path": "/api/users/me/auth-provider/google-broken",
+                "path": "/api/users/me/auth-provider/google",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
