@@ -321,7 +321,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件1の受入基準2(要求の中身と回数)と受入基準8の4つ目(要求を記録して前とあとで比べる)は、CI の比べる E2E のテストの成功で確かめる。要件12の受入基準1と2(Dependabot が書き直した部品の版の一覧を読み、本番で動く部品と開発のときだけ使う部品を分ける)は、テストでなく、部品の差分の API の出力で確かめる。要件11の受入基準4(README のワークフローの一覧の表とつながりの図を書き換える)は、README を読んで確かめる
   - _要件: 1.2, 1.8, 11.4, 12.1, 12.2_
 
-- [ ] 6. 6つ目の PR で、消す部品を自前の部品に替え、使っていない部品と回り道を消す
+- [x] 6. 6つ目の PR で、消す部品を自前の部品に替え、使っていない部品と回り道を消す
 - [x] 6.1 自前の状態の仕組みを作る
 
   Claude は、design.md の「状態の仕組み」の節のとおりに、`frontend/src/lib/store.ts` の `createStore` と `persist` を作り、テストを書く。
@@ -421,7 +421,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件11の受入基準7(消す部品の名前を書いた文書を書き換える)は、テストでなく、`git grep` の出力と2つの文書の状態の置き場の決まりを読んで確かめる
   - _要件: 11.7_
 
-- [ ] 6.14 テストの読み込み方の設定を消し、テストをすべて流して PR を出す
+- [x] 6.14 テストの読み込み方の設定を消し、テストをすべて流して PR を出す
 
   Claude は、`vite.config.ts` のテストの設定から `deps.interopDefault` を消した完成版を置き場 `place-6/` に作り、実装のメモの「所有者に置いてもらう」のとおりに置いてもらう。Claude は、`/verify-frontend` を流して PR を出す。Claude は、design.md の「変わる動きの一覧」の動きと、この PR で変わった動きを、前とあとを並べて PR の本文と所有者への返事に書く。
   - 完了の確かめ方: `/verify-frontend` が成功し、CI の比べる E2E のテストを含むすべての検査が成功し、PR の本文に変わった動きの前とあとと、「承認が要る理由」と「main に入れたときに本番で起きること」の欄がある
@@ -553,6 +553,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - 大文字の種類のテスト: タスク6.9で、Claude は、`new File([...], name, { type: "APPLICATION/JSON" })` で作ったファイルの種類が小文字になることを確かめた。File の作り方の決まりで、種類が小文字に直されるためである。そのため、種類を大文字と小文字を区別せずに比べる処理は、落としたファイルでは確かめられない。Claude は、ドラッグの間に渡す種類(素のオブジェクトの items)を大文字にして確かめた
 - Google の G の記号のファイル: タスク6.10で、Claude は、Google の規約の頁が配る signin-assets.zip に G だけの SVG が無く、ログインのボタンの画像だけがあることを確かめた。Claude は、`Android + Web/SVG/Light/Theme=Light, Show text=No, Shape=Square, Platform=Android+Web.svg` から背景の四角と枠線の2つの path を除き、根の svg の viewBox を G の範囲(`10 10 20 20`)にして `google-g.svg` を作った。G の形と色の部分は変えていない。design.md の「そのまま置く」とはこの点が違うので、PR の本文の「AIが決めたこと」に書く。また、Vite は約4KB 未満の資産を中身を書いた URL にするので、記号のテストは src をファイル名で比べず、読み込んだ値と比べる
 - タスク6.12で確かめた残す上書き: qs と minimatch の上書きは、外すと上書きした版より古い版が入るので残した。今の @stryker-mutator/core の 10.1.1 も、typed-rest-client の 2.3.1 を通して qs の 6.15.1 を固定で求め、minimatch を `~10.2.4` で求める。brace-expansion、js-yaml、postcss、browserslist の上書きは、外しても古い版が入らないので消した
+- タスク6.14の品質チェックで直した誤り: タスク6.14の審査で lint と型の検査を流すと、タスク6.4、6.5、6.9で入った誤りが見つかった。テストを名前で選んで流す vitest は lint と型を調べないためである。oxlint の react(refs) は、ref を使う関数を描画の最中に `Object.assign` へ渡すと誤りにするので、Claude は `useDebouncedCallback` で、関数に `cancel` を足すのを代入の文に替えた。`getByDisplayValue` の返す型は `HTMLElement` なので、入力欄の `value` を spy するときは `getByDisplayValue<HTMLInputElement>` で取る
 
 ## 完了条件(全タスク共通)
 

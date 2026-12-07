@@ -9,7 +9,7 @@ const ACCEPT = { "application/json": [".json"] };
 const createFile = (name: string, type = "application/json") => new File(["{}"], name, { type });
 
 const dropZone = () => screen.getByRole("presentation");
-const hiddenFileInput = () => screen.getByDisplayValue("");
+const hiddenFileInput = () => screen.getByDisplayValue<HTMLInputElement>("");
 
 /** ファイルを選ぶ画面は、隠した入力欄を押す処理で開く */
 const spyOnOpenDialog = () => vi.spyOn(HTMLInputElement.prototype, "click");
@@ -243,7 +243,7 @@ describe("FileDropZone", () => {
         const dragOver = (types: string[]) => {
             const event = createEvent.dragOver(dropZone(), { dataTransfer: { types } });
             fireEvent(dropZone(), event);
-            return event.dataTransfer?.dropEffect;
+            return (event as DragEvent).dataTransfer?.dropEffect;
         };
 
         expect(dragOver(["Files"])).toBe("copy");

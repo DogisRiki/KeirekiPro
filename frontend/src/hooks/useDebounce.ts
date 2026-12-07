@@ -35,7 +35,8 @@ export const useDebouncedCallback = <A extends unknown[]>(
                 callbackRef.current(...args);
             }, delayMs);
         };
-        return Object.assign(run, { cancel });
+        run.cancel = cancel;
+        return run;
     }, [delayMs]);
 
     useEffect(() => debounced.cancel, [debounced]);

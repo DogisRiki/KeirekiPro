@@ -16,7 +16,7 @@ describe("OtpInput", () => {
         renderWithProviders(<OtpInputWithState />);
 
         // iPhone の Safari は、文字の大きさが 16px より小さい入力欄に触れると画面を拡大する
-        expect(getCodeInput().style.fontSize).toBe("16px");
+        expect(getCodeInput()).toHaveStyle({ fontSize: "16px" });
         expect(getCodeInput()).toHaveAttribute("inputmode", "numeric");
         expect(getCodeInput()).toHaveAttribute("autocomplete", "one-time-code");
         expect(getCodeInput()).toHaveAttribute("spellcheck", "false");
