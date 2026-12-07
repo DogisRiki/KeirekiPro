@@ -254,7 +254,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件1の受入基準3(1回だけ取り直して送り直し、取り直せなければログインの画面に移る)は、`apiClient.test.ts` の「401 で取り直しを1回だけ送り、元の要求を1回送り直す」「取り直しの間の 401 でも取り直しは1回で、どちらも送り直す」「取り直しの間に始まった要求は取り直しを待つ」「取り直せなければ知らせを残してログインの画面に移る」「送り直した要求の 401 では取り直さない」「skipAuthRefresh の要求は取り直さない」で確かめる。要件1の受入基準4(6つのエラーの扱い)は、`apiErrorHandler.test.ts` の6つの場合と「本文が JSON の Blob の 400 でエラーの文を入れる」で確かめる
   - _要件: 1.3, 1.4_
 
-- [ ] 5.3 orval の設定を作って型と関数を作る
+- [x] 5.3 orval の設定を作って型と関数を作る
 
   Claude は、開発のときだけ使う部品に orval を足し、`compose.yaml` の frontend のサービスに `./backend/api` を `/home/node/backend/api` へ読み取りだけでつなぐ。Claude は、次の5つのファイルの完成版を置き場 `place-5/` に作り、所有者に置いてもらう。Claude は、`frontend/orval.config.ts` を、design.md の「orval が作る型と関数」の節のとおりに作る。Claude は、`knip.json` の `entry` に `orval.config.ts` を書き、`ignore` に `src/lib/api/generated/` を書く。Claude は、`tsconfig.node.json` の `include` に `orval.config.ts` を書く。Claude は、`vite.config.ts` で、割合の計算から `src/lib/api/generated/` を外す。Claude は、`frontend/package.json` に、コマンド `generate:api` を足す。所有者が置いたあと、Claude は型と関数を作る。Claude は、作った関数が利用者の情報の更新の multipart の本文をどう作るかを読む。その作り方が design.md の「orval が作る型と関数」の節の今の形と違えば、Claude は `src/lib/api/formData.ts` を作る。そのとき、Claude は、`output.override.formData` を足した `orval.config.ts` の完成版を置き場に作り直し、所有者にもう一度置いてもらってから、型と関数を作り直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm run generate:api` が `src/lib/api/generated/` に auth、users、resumes、masters のディレクトリを作り、`run-check.sh frontend pnpm run typecheck` が成功する
@@ -557,6 +557,9 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - escape-hatch のテストを流す場所: タスク3.5で、Claude の Git Bash で `test-check-escape-hatches.sh` を流すと、変える前のスクリプトでも21件が失敗した。スクリプトが `frontend/package.json` の設定の欄を比べるのに jq を使い、Git Bash に jq が無いためである。CI は Linux で流すので、Claude は、alpine のコンテナに bash、git、perl、jq と GNU の道具を入れ、置き場のファイルを写したフォルダでテストを流した。タスク3.7とタスク3.8で `.github/scripts/tests/` のテストを流すときも、Claude は同じ形のコンテナで流す
 - タスク3.8で knip の指摘を片付けた: タスク3.8で knip を流すと、main の時点からある指摘が残って失敗した。所有者は、タスク6.11の本文が片付けると書いていない指摘があるので、この PR ですべて片付けると決めた。Claude は、dnd-kit の4つの部品と mui-file-input を `frontend/package.json` から消し、`frontend/src/components/dnd/` と `frontend/src/pages/index.ts` を消し、どこからも使われていない8つの書き出しをやめた。タスク6.11で、これらの部品とファイルはもう無いので、Claude は残りの部品だけを消す。knip の設定の助言(knip.json の入口の3つが重なっている)は、検査を失敗にしないので残した
 - タスク3.8で ESLint と Prettier の名前の残りを書き換えた: `/ship-it` の決まりで、消した道具の名前の残りは同じ PR で消すので、Claude は、タスク7.3が書き換える文書と設定のうち、ESLint と Prettier の名前を書いた行を、タスク3.8で書き換えた。書き換えたのは、`README.md` の使う技術の表のリンターとフォーマッターの行、`.kiro/steering/tech.md`、`.kiro/steering/structure.md`、`REVIEW.md`、`.kiro/settings/templates/specs/design.md`、`.kiro/settings/templates/steering/tech.md`、`docker/frontend/.devcontainer/devcontainer.json` である。タスク7.3では、Claude は、これらのファイルの残りの部品の名前と、`.claude/skills/spec-review/rules/design.md` を書き換える
+- orval の版: タスク5.3で、pnpm は design.md の orval 8.52.0 を入れなかった。8.52.0 は 2026-12-05T18:57Z に公開され、`pnpm-workspace.yaml` の `minimumReleaseAge` の72時間がまだ過ぎていないためである。Claude は 8.51.0 を入れた。8.51.0 も、research.md の「8.49.0 から TypeScript を読み込まない」を満たす。Claude は、タスク5.11の `/ship-it` の前に、2026-12-08T18:57Z を過ぎていれば `pnpm add -D orval@^8.52.0 --store-dir /pnpm-store` で上げ、`pnpm run generate:api` で作り直して差分が無いことを確かめる。過ぎていなければ、Claude は、食い違いと目的を満たす理由を PR の本文に書き、合否を所有者に決めてもらう
+- 手元で部品を足すコマンド: `run-check.sh frontend` のコンテナで `pnpm add` を打つときは、`--store-dir /pnpm-store` を付ける。付けないと、pnpm が `node_modules` を作った置き場と違うと判断して失敗する
+- 写しでテストを流すスクリプト: タスク5.2で、Claude は、壊した写しのテストを Python から流した。Python の `subprocess` に `bash` とだけ渡すと、Windows では WSL の bash が動き、テストが流れない。Claude は `shutil.which("bash")` で Git Bash を渡した。いくつかの写しを同時に流すときは、`run-check.sh` に `--wait` を付ける。付けないと、空きを待たずに失敗で終わる
 
 ## 完了条件(全タスク共通)
 

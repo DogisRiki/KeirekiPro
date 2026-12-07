@@ -1,6 +1,6 @@
 {
     "$schema": "https://unpkg.com/knip@latest/schema.json",
-    "entry": ["src/main.tsx", "e2e/**/*.spec.ts", "playwright.config.ts", "vite.config.ts"],
+    "entry": ["src/main.tsx", "e2e/**/*.spec.ts", "playwright.config.ts", "vite.config.ts", "orval.config.ts"],
     "project": ["src/**/*.{ts,tsx}"],
-    "ignore": ["src/test/**"]
+    "ignore": ["src/test/**", "src/lib/api/generated/**"]
 }

@@ -69,6 +69,8 @@ export default defineConfig({
         // このファイルは CODEOWNERS 保護対象。
         coverage: {
             reporter: ["text", "html", "json-summary"],
+            // orval が作ったファイルは手で書かないので、割合の計算から外す
+            exclude: ["src/lib/api/generated/**"],
             thresholds: {
                 statements: 79,
                 branches: 59,

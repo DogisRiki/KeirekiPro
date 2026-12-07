@@ -88,6 +88,11 @@ services:
       - type: volume
         source: node_modules
         target: /home/node/app/node_modules
+      # orval が ../backend/api/openapi.yaml から API の型と関数を作るため、読み取りだけでつなぐ
+      - type: bind
+        source: ./backend/api
+        target: /home/node/backend/api
+        read_only: true
     networks:
       - my-network
 
