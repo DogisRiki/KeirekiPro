@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { saveAs } from "file-saver";
 
 import { isResumeNotFoundError } from "@/features/resume";
 import { backupResume } from "@/lib/api/generated";
 import type { ApiError, ApiResponse } from "@/lib/apiClient";
+import { saveFile } from "@/lib/saveFile";
 import { useErrorMessageStore } from "@/stores";
 import { extractFileName } from "@/utils";
 
@@ -30,7 +30,7 @@ export const useBackupResume = () => {
             const fileName =
                 extractFileName(response.headers.get("content-disposition") ?? undefined) ?? defaultFileName;
             const blob = new Blob([response.data], { type: "application/json" });
-            saveAs(blob, fileName);
+            saveFile(blob, fileName);
         },
         onError: async (error) => {
             if (!isResumeNotFoundError(error)) {

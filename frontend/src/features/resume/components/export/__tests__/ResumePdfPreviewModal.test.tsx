@@ -276,7 +276,7 @@ describe("ResumePdfPreviewModal", () => {
         /** 画面の上の位置。画面は動かしていないので、ページの上の位置と同じにする */
         const at = (x: number, y = 50) => ({ clientX: x, clientY: y, pageX: x, pageY: y });
 
-        /** ブラウザがキーに付ける番号。react-colorful はキーを番号で見分ける */
+        /** ブラウザがキーに付ける番号。キーを名前で見分ける部品にも番号で見分ける部品にも同じ押し方になるよう、名前と番号の両方を渡す */
         const keyCodes = {
             ArrowLeft: 37,
             ArrowUp: 38,

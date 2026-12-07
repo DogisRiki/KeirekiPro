@@ -2,10 +2,10 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// file-saverのモック
-const mockSaveAs = vi.hoisted(() => vi.fn());
-vi.mock("file-saver", () => ({
-    saveAs: mockSaveAs,
+// ファイルを保存させる処理のモック
+const mockSaveFile = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/saveFile", () => ({
+    saveFile: mockSaveFile,
 }));
 
 // モックをセット(送る関数だけを差し替える)
@@ -89,7 +89,7 @@ describe("useResumePdfPreview", () => {
     };
 
     beforeEach(() => {
-        resetStoresAndMocks([() => post.mockReset(), () => mockSaveAs.mockReset()]);
+        resetStoresAndMocks([() => post.mockReset(), () => mockSaveFile.mockReset()]);
         urlCount = 0;
         createObjectURL.mockClear();
         revokeObjectURL.mockClear();
@@ -440,7 +440,7 @@ describe("useResumePdfPreview", () => {
                 accept: "application/pdf, application/json",
             });
             expect(post.mock.calls[1]?.[1]).toMatchObject({ responseType: "blob" });
-            expect(mockSaveAs).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), "職務経歴書.pdf");
+            expect(mockSaveFile).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), "職務経歴書.pdf");
         });
 
         it("ヘッダが無ければ既定の名前で保存させること", async () => {
@@ -453,7 +453,7 @@ describe("useResumePdfPreview", () => {
                 await result.current.exportPdf();
             });
 
-            expect(mockSaveAs).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), "resume.pdf");
+            expect(mockSaveFile).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), "resume.pdf");
         });
     });
 });

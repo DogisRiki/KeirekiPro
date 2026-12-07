@@ -12,7 +12,7 @@ frontend配下を変更するとき常に適用する。ディレクトリ間の
 | `src/components/` | 機能に依存しない共通UI(layouts / ui / errors)。features/ を参照できない |
 | `src/pages/` | ルーティング単位の薄いページ。featureのContainerを組み合わせるだけにする |
 | `src/hooks/` `src/utils/` `src/lib/` | 機能非依存の共通ロジック。lib/ は backend に要求を送る共通の部品(`apiClient.ts`)と、orval が作った型と関数(`api/generated/`)等 |
-| `src/stores/` | アプリ全域のZustandストア(認証・テーマ等) |
+| `src/stores/` | アプリ全域の状態の置き場(認証・テーマ等)。`src/lib/store.ts` の `createStore` で作る |
 | `src/config/` | パス定義(`paths.ts`)・環境設定 |
 
 - featureの公開はそのfeatureの `index.ts` 経由のみ(深いimportはoxlintが検知)
@@ -20,7 +20,7 @@ frontend配下を変更するとき常に適用する。ディレクトリ間の
 ## 状態管理
 
 - **server state**(APIから取るもの)= TanStack Query。手動でstoreにコピーしない
-- **client state**(UIの状態・認証フラグ等)= Zustand
+- **client state**(UIの状態・認証フラグ等)= `src/lib/store.ts` の `createStore` で作る自前の状態の置き場。localStorage に残す状態は、同じファイルの `persist` で書く
 - フォーム状態はコンポーネントローカルで持つ
 
 ## backend とやり取りする型と関数(orval)
@@ -49,8 +49,9 @@ backend とやり取りするデータの型と、要求を送る関数と TanSt
 
 - `@/features/resume` の中の部品が使うフックを差し替えるときは、index をまるごと `vi.mock` しない。
   index の中で部品が index を読み込み直すため、部品は元のフックを使い続ける。フックのファイル(`@/features/resume/hooks/useXxx`)を個別に `vi.mock` する
-- react-dropzone のドロップは、`fireEvent.drop` に `files` だけでなく `items`(`{ kind: "file", type, getAsFile }`)も渡す。
-  happy-dom には本物の DataTransfer があり、`items` が空だとファイルが読まれない
+- 自前の `FileDropZone` は、`dataTransfer.types` に `"Files"` があるときだけ、ファイルのドラッグとして扱う。
+  `fireEvent.drop` と `fireEvent.dragEnter` には、`files` か `items` に加えて `types: ["Files"]` を渡す。
+  ドラッグの間に受け付けるかは `items`(`{ kind: "file", type }`)で、落としたときに受け取るファイルは `files` で決まる
 - MUI X の年月ピッカーの月のボタンは、`radio` の名前が英語の正式名("April")になる。年を選んだあとに月を選ぶときは `fireEvent.click` を使う
 - MUI Accordion は、見出しに `id` を渡さないと、開いた中身の region に名前が付かない。閉じた中身は隠れるので、開いたものだけが role のクエリで取れる
 - RTL の `rerender` は `renderWithProviders` の包みを外して描き直すので、部品が作り直される。状態が持ち越されるかを確かめるときは、状態を持つ親の部品をテストの中に作る

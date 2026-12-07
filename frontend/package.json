@@ -27,18 +27,9 @@
         "@tanstack/react-query": "^5.108.4",
         "@tanstack/react-query-devtools": "^5.108.4",
         "dayjs": "^1.11.23",
-        "file-saver": "^2.0.5",
         "react": "^19.3.1",
-        "react-colorful": "^5.9.0",
         "react-dom": "^19.3.1",
-        "react-dropzone": "^15.0.0",
-        "react-error-boundary": "^6.1.6",
-        "react-ga4": "^3.0.1",
-        "react-icons": "^5.7.0",
-        "react-router": "8.5.3",
-        "react-verification-input": "^4.2.2",
-        "use-debounce": "^10.1.1",
-        "zustand": "^5.1.0"
+        "react-router": "8.5.3"
     },
     "devDependencies": {
         "@playwright/test": "^1.65.2",
@@ -47,7 +38,6 @@
         "@testing-library/jest-dom": "^8.0.0",
         "@testing-library/react": "^16.3.3",
         "@testing-library/user-event": "^14.6.14",
-        "@types/file-saver": "^2.0.7",
         "@types/node": "^26.6.11",
         "@types/react": "^19.3.3",
         "@types/react-dom": "^19.3.0",

@@ -43,7 +43,7 @@ steeringには転記しない(更新のたびに乖離するため)。
 ### frontend
 
 - **MUI + Emotion**: UIキット
-- **TanStack Query**(サーバー状態)と **Zustand**(クライアント状態)の分離が規約。
+- **TanStack Query**(サーバー状態)と、`src/lib/store.ts` の `createStore` で作る自前の状態の置き場(クライアント状態)の分離が規約。
   サーバー状態をストアに写さない。フォーム状態はコンポーネントローカル
   (zod・フォームライブラリは不使用)
 - **orval**(開発のときだけ使う道具): backend とやり取りするデータの型と、要求を送る関数と TanStack Query の関数を、

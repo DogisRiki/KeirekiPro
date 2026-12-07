@@ -321,126 +321,112 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件1の受入基準2(要求の中身と回数)と受入基準8の4つ目(要求を記録して前とあとで比べる)は、CI の比べる E2E のテストの成功で確かめる。要件12の受入基準1と2(Dependabot が書き直した部品の版の一覧を読み、本番で動く部品と開発のときだけ使う部品を分ける)は、テストでなく、部品の差分の API の出力で確かめる。要件11の受入基準4(README のワークフローの一覧の表とつながりの図を書き換える)は、README を読んで確かめる
   - _要件: 1.2, 1.8, 11.4, 12.1, 12.2_
 
-- [ ] 6. 6つ目の PR で、消す部品を自前の部品に替え、使っていない部品と回り道を消す
-- [ ] 6.1 自前の状態の仕組みを作る
+- [x] 6. 6つ目の PR で、消す部品を自前の部品に替え、使っていない部品と回り道を消す
+- [x] 6.1 自前の状態の仕組みを作る
 
   Claude は、design.md の「状態の仕組み」の節のとおりに、`frontend/src/lib/store.ts` の `createStore` と `persist` を作り、テストを書く。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/lib/__tests__/store.test.ts` が成功する
   - 受入基準とテストの対応: 要件6の受入基準3の10個目(ブラウザに保存した値を同じ名前と同じ形で読み書きする)は、`store.test.ts` の「保存の名前と形」「保存した値を同期で読んで戻す」「読めない値と version が違う値を無視する」「localStorage が使えなくても動く」「React の外から getState と setState で読み書きでき、フックを使う画面が描き直される」で確かめる
   - _要件: 6.3_
-  - _保留: 大タスク5の PR が main に入ったあと、所有者が `/kiro-impl frontend-modernization` を打った会話で、Claude が大タスク6を行う_
 
-- [ ] 6.2 状態の置き場を自前の状態の仕組みに替える
+- [x] 6.2 状態の置き場を自前の状態の仕組みに替える
 
   Claude は、`frontend/src/stores/` の5つのファイルと `resumeStore.ts` と `testUtils.tsx` の状態を戻す処理を、自前の状態の仕組みに替える。外から見える関数の名前は変えない。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/stores src/features/resume/stores` が、ブラウザに保存する状態のテストを書くタスク1.11で足した場合を変えずに成功する
   - 受入基準とテストの対応: 要件1の受入基準1の5つ目(ブラウザに保存した設定が失われない)は、タスク1.11で書いた `themeStore.test.ts` と `userAuthStore.test.ts` の場合が、書き換えずに通ることで確かめる。要件8の受入基準4(テストが確かめる中身を減らさない)は、`git diff` で消した `expect` の行が無いことで確かめる
   - _要件: 1.1, 6.3, 8.4_
-  - _保留: タスク6.1 と同じ_
 
-- [ ] 6.3 ファイルを保存させる処理を自前で作る (並行可)
+- [x] 6.3 ファイルを保存させる処理を自前で作る (並行可)
 
   Claude は、`frontend/src/lib/saveFile.ts` を作ってテストを書き、`useExportResume.ts`、`useBackupResume.ts`、`useResumePdfPreview.ts` の file-saver の呼び出しを替える。Claude は、file-saver を差し替えていた `useExportResume.test.ts`、`useBackupResume.test.ts`、`useResumePdfPreview.test.tsx`、`resumeBackup.integration.test.tsx`、`resumeEditor.integration.test.tsx` を、自前の処理を差し替える形に書き直す。`resumeEditor.integration.test.tsx` では、file-saver の差し替えと、`saveAs` が呼ばれたことと渡した中身を確かめる行を、自前の処理を確かめる行に書き直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/lib/__tests__/saveFile.test.ts src/features/resume/hooks src/features/resume/components/__tests__/resumeBackup.integration.test.tsx src/features/resume/components/__tests__/resumeEditor.integration.test.tsx` が成功する
   - 受入基準とテストの対応: 要件1の受入基準5(今と同じ名前で保存させる)は、`saveFile.test.ts` の「渡した名前で保存させる」と、`useExportResume.test.ts`、`useBackupResume.test.ts`、`useResumePdfPreview.test.tsx` の「ヘッダの名前で保存させる」「ヘッダが無ければ既定の名前で保存させる」で確かめる
   - _要件: 1.5, 6.3_
   - _対象の部品: ファイルの保存_
-  - _保留: タスク6.1 と同じ_
 
-- [ ] 6.4 入力が止まるまで待つ処理を自前で作る
+- [x] 6.4 入力が止まるまで待つ処理を自前で作る
 
   Claude は、`frontend/src/hooks/useDebounce.ts` の `useDebouncedCallback` と `useDebouncedValue` を作ってテストを書き、use-debounce の3か所の呼び出しを替える。Claude は、use-debounce を差し替えていた `useAutoSave.test.ts` と `resumeEditor.integration.test.tsx` を、自前の処理を差し替える形に書き直す。ファイルを保存させる処理を自前で作るタスク6.3も `resumeEditor.integration.test.tsx` を書き直すので、Claude は、このタスクをタスク6.3のあとに行う。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/hooks/__tests__/useDebounce.test.ts` と、書き直した2つのファイルと、入力が止まるまで待つ処理のテストを書くタスク1.9の3つのファイルが、タスク1.9で足した場合を変えずに成功する
   - 受入基準とテストの対応: 要件1の受入基準10(消したあとも同じテストが通る)は、タスク1.9で書いた場合が書き換えずに通ることで確かめる。要件6の受入基準3の8つ目(use-debounce を消し、入力が止まるまで待つ処理を自前で作る)は、`useDebounce.test.ts` の「止まってから最新の中身で1回動く」「待つ間に呼ばれると待ち直す」「画面が消えると動かない」「取り消すと動かない」で確かめる
   - _要件: 1.10, 6.3_
   - _依存: 6.3_
-  - _保留: タスク6.1 と同じ_
 
-- [ ] 6.5 2段階認証の番号の入力欄を自前で作る (並行可)
+- [x] 6.5 2段階認証の番号の入力欄を自前で作る (並行可)
 
   Claude は、design.md の「2段階認証の番号の入力欄」の節のとおりに `frontend/src/components/ui/OtpInput.tsx` を作ってテストを書き、`TwoFactorForm.tsx` の react-verification-input を替え、部品の中身を取り出す書き方を消す。`OtpInput.tsx` は、入力欄の属性を、MUI の公式の文書が勧める `slotProps.htmlInput` で渡す。Claude は、`TwoFactorForm.test.tsx` の react-verification-input の差し替えを消し、design.md の「消すテストの場合の一覧」の「コード入力部品が包まれた形で届いても…」の場合を消す。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/components/ui/__tests__/OtpInput.test.tsx src/features/auth/components/__tests__` が、タスク1.6で書いた `TwoFactorForm.input.test.tsx` を変えずに成功する
   - 受入基準とテストの対応: 要件1の受入基準6(2段階認証の番号の入力欄が今と同じに動く)は、タスク1.6で書いた `TwoFactorForm.input.test.tsx` の場合が書き換えずに通ることと、`OtpInput.test.tsx` の「入力欄の文字の大きさと inputMode と autoComplete」で確かめる。要件7の受入基準3の2つ目(中身を取り出す書き方を消す)と要件8の受入基準4と5(消してよいテストの場合だけを消す)は、テストでなく、`git diff` で消した場合が design.md の一覧の1件だけであることを読んで確かめる
   - _要件: 1.6, 6.3, 7.3, 8.4, 8.5_
   - _対象の部品: 2段階認証の番号の入力欄_
-  - _保留: タスク6.1 と同じ_
 
-- [ ] 6.6 エラーを受け止める部品を自前で作る (並行可)
+- [x] 6.6 エラーを受け止める部品を自前で作る (並行可)
 
   Claude は、`frontend/src/components/errors/ErrorBoundary.tsx` を作ってテストを書き、`AppProvider.tsx` の react-error-boundary を替える。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/components/errors src/providers src/components/__tests__/errors.integration.test.tsx` が成功する
   - 受入基準とテストの対応: 要件6の受入基準3の4つ目(react-error-boundary を消し、エラーを受け止める部品を自前で作る)は、`ErrorBoundary.test.tsx` の「エラーを受け止めて alert の画面と Refresh のボタンを出す」と、`errors.integration.test.tsx` の今の場合で確かめる
   - _要件: 6.3_
   - _対象の部品: エラーを受け止める部品_
-  - _保留: タスク6.1 と同じ_
 
-- [ ] 6.7 Google Analytics に送る処理を自前で作る
+- [x] 6.7 Google Analytics に送る処理を自前で作る
 
   Claude は、`frontend/src/lib/analytics.ts` の `initAnalytics` と `trackPageView` を作ってテストを書き、`useGoogleAnalytics.tsx` の react-ga4 を替え、`AppProvider.tsx` の react-ga4 の初期化を `initAnalytics` に替える。Claude は、react-ga4 を差し替えていた `useGoogleAnalytics.test.tsx` と `src/providers/__tests__/AppProvider.test.tsx` を、自前の `analytics.ts` を差し替える形に書き直す。エラーを受け止める部品を自前で作るタスク6.6も `AppProvider.tsx` とそのテストを変えるので、Claude は、このタスクをタスク6.6のあとに行う。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/lib/__tests__/analytics.test.ts src/hooks/__tests__ src/providers` が、タスク1.10で書いた `useGoogleAnalytics.dataLayer.test.tsx` を変えずに成功する
   - 受入基準とテストの対応: 要件1の受入基準7(Google Analytics に今と同じ情報を送る)は、タスク1.10で書いた `useGoogleAnalytics.dataLayer.test.tsx` の場合が書き換えずに通ることで確かめる。要件6の受入基準3の6つ目(react-ga4 を消し、自前のコードで画面の移動を送る)は、`analytics.test.ts` の「測定の ID が無ければ何も読み込まない」「script を1つだけ足す」で確かめる
   - _要件: 1.7, 6.3_
   - _依存: 6.6_
-  - _保留: タスク6.1 と同じ_
 
-- [ ] 6.8 色を選ぶ欄を自前で作る (並行可)
+- [x] 6.8 色を選ぶ欄を自前で作る (並行可)
 
   Claude は、design.md の「色を選ぶ欄」の節のとおりに `frontend/src/components/ui/ColorPicker.tsx` を作ってテストを書き、`ResumePdfPreviewModal.tsx` の react-colorful を替える。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/components/ui/__tests__/ColorPicker.test.tsx src/features/resume/components/export` が、色を選ぶ欄のテストを書くタスク1.8で足した場合を変えずに成功する
   - 受入基準とテストの対応: 要件1の受入基準10(消す部品の動きのうち確かめていない動きのテスト)は、色を選ぶ欄のテストを書くタスク1.8で書いた場合が書き換えずに通ることで確かめる。要件6の受入基準3の5つ目(react-colorful を消し、色を選ぶ欄を自前で作る)は、`ColorPicker.test.tsx` の「なぞっている間は欄の外でも追い、端で止める」「欄に移ったときにつまみを大きくする」で確かめる
   - _要件: 1.10, 6.3_
   - _対象の部品: 色を選ぶ欄_
-  - _保留: タスク6.1 と同じ_
 
-- [ ] 6.9 ファイルのドロップの欄を自前で作る (並行可)
+- [x] 6.9 ファイルのドロップの欄を自前で作る (並行可)
 
   Claude は、design.md の「ファイルのドロップの欄」の節のとおりに `frontend/src/components/ui/FileDropZone.tsx` を作ってテストを書き、`RestoreSection.tsx` の react-dropzone を替える。Claude は、`RestoreSection.tsx` の型を `any` にした配列を正しい型にする。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/components/ui/__tests__/FileDropZone.test.tsx src/features/resume/components/backup src/features/resume/components/__tests__/resumeBackup.integration.test.tsx` が、ファイルのドロップの欄のテストを書くタスク1.7で足した場合を変えずに成功し、`git grep -n any frontend/src/features/resume/components/backup/RestoreSection.tsx` が型の `any` を出さない
   - 受入基準とテストの対応: 要件1の受入基準10(消す部品の動きのうち確かめていない動きのテスト)は、ファイルのドロップの欄のテストを書くタスク1.7で書いた場合が書き換えずに通ることで確かめる。要件6の受入基準3の9つ目(react-dropzone を消し、ファイルのドロップの欄を自前で作る)は、`FileDropZone.test.tsx` の「欄を押すと選ぶ画面が開く」「Enter とスペースで開く」で確かめる。要件15の受入基準2(すぐ直せる不具合を直してテストを入れる)は、`pnpm run typecheck` が `any` を直した型で成功することで確かめる
   - _要件: 1.10, 6.3, 15.2_
   - _対象の部品: ファイルのドロップの欄_
-  - _保留: タスク6.1 と同じ_
 
-- [ ] 6.10 GitHub と Google の公式の記号を出す部品を作る (並行可)
+- [x] 6.10 GitHub と Google の公式の記号を出す部品を作る (並行可)
 
   Claude は、GitHub と Google が配る公式の記号のファイル3つを `frontend/src/assets/brand/` に置き、`frontend/src/components/ui/BrandIcon.tsx` を作ってテストを書き、`LoginForm.tsx` と `AuthProviderField.tsx` の react-icons を替える。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/components/ui/__tests__/BrandIcon.test.tsx` と、タスク1.10で記号の場合を足した2つのファイルが成功する
   - 受入基準とテストの対応: 要件6の受入基準3の7つ目(公式の素材を形と色を変えずに使う)は、`BrandIcon.test.tsx` の「画面の色の設定に合う記号のファイルを img で出す」で確かめる。要件1の受入基準10(消す部品の動きのうち確かめていない動きのテスト)は、Google Analytics の送信と公式の記号のテストを書くタスク1.10で書いた「記号は読み上げられない」「記号の大きさ」が書き換えずに通ることで確かめる
   - _要件: 1.10, 6.3_
   - _対象の部品: GitHub と Google の公式の記号_
-  - _保留: タスク6.1 と同じ_
 
-- [ ] 6.11 使わなくなった部品と、使っていない部品を消す
+- [x] 6.11 使わなくなった部品と、使っていない部品を消す
 
   Claude は、タスク6.2から6.10で替えた zustand、file-saver、use-debounce、react-verification-input、react-error-boundary、react-ga4、react-colorful、react-dropzone、react-icons の9つの部品と、file-saver の型の部品 `@types/file-saver`、dnd-kit の4つの部品、mui-file-input を `frontend/package.json` から消す。Claude は、どこからも使われていない `frontend/src/components/dnd/` を消す。Claude は、タスク6.5、6.8、6.9、6.10で作った `OtpInput`、`ColorPicker`、`FileDropZone`、`BrandIcon` の4つの部品を書き出す行を `frontend/src/components/ui/index.ts` に足し、4つの部品を使う画面の読み込みを `@/components/ui` からの読み込みにそろえる。Claude は、4つのタスクを並べて行うので、4つのタスクでは部品をそれぞれのファイルから直接読み込み、同じ `index.ts` を変えない。
   - 完了の確かめ方: `run-check.sh frontend pnpm install --frozen-lockfile` と `run-check.sh frontend pnpm exec knip` と `run-check.sh frontend pnpm run typecheck` と `run-check.sh frontend pnpm exec vitest run` が成功し、`git grep -n -e file-saver -e use-debounce -e react-ga4 -e react-verification-input -e react-error-boundary -e react-colorful -e react-dropzone -e react-icons -e zustand -e @dnd-kit -e mui-file-input frontend/src` が行を出さず、`pnpm-lock.yaml` に `---` の行が無い
   - 受入基準とテストの対応: 要件6の受入基準2と3(部品を消す)は、テストでなく、`frontend/package.json` を読んで確かめる。要件15の受入基準2(使っていない部品のファイルを消す)は、`pnpm exec knip` の成功で確かめる
   - _要件: 6.2, 6.3, 15.2_
-  - _保留: タスク6.1 と同じ_
 
-- [ ] 6.12 要らなくなった版の上書きを消し、残る回り道を確かめる
+- [x] 6.12 要らなくなった版の上書きを消し、残る回り道を確かめる
 
   Claude は、`pnpm-workspace.yaml` の版の上書きを1つずつ外し、`pnpm why` で上書きした版より古い版が入らなければ消す。Claude は、残った上書きと `packageExtensions` が design.md の「残る回り道の一覧」と同じかを確かめ、違えば一覧に足す変更を所有者に示して止まる。
   - 完了の確かめ方: 外した上書きごとに `pnpm why` の出力に上書きした版より古い版が無く、残った上書きが「残る回り道の一覧」の上書きと同じで、`pnpm-workspace.yaml` に `minimumReleaseAge: 4320` と `allowBuilds` が残っている
   - 受入基準とテストの対応: 要件7の受入基準1、2、6(要らない上書きを消し、残るものに理由がある)と要件8の受入基準3(pnpm の2つの設定を残す)は、テストでなく、`pnpm why` の出力と `pnpm-workspace.yaml` と design.md の一覧を読んで確かめる
   - _要件: 7.1, 7.2, 7.6, 8.3_
-  - _保留: タスク6.1 と同じ_
 
-- [ ] 6.13 消した部品の名前を書いた文書を書き換える
+- [x] 6.13 消した部品の名前を書いた文書を書き換える
 
   Claude は、`frontend/CLAUDE.md` と `.kiro/steering/tech.md` の、Zustand と消した部品の名前と、それを前提にした状態の置き場の決まりを、自前の部品に合わせて書き換える。
   - 完了の確かめ方: `git grep -n -i -e zustand -e file-saver -e react-ga4 -e react-icons -e react-dropzone -e react-colorful -e use-debounce -e react-verification-input -e react-error-boundary -- frontend/CLAUDE.md .kiro/steering/tech.md` が行を出さない
   - 受入基準とテストの対応: 要件11の受入基準7(消す部品の名前を書いた文書を書き換える)は、テストでなく、`git grep` の出力と2つの文書の状態の置き場の決まりを読んで確かめる
   - _要件: 11.7_
-  - _保留: タスク6.1 と同じ_
 
-- [ ] 6.14 テストの読み込み方の設定を消し、テストをすべて流して PR を出す
+- [x] 6.14 テストの読み込み方の設定を消し、テストをすべて流して PR を出す
 
   Claude は、`vite.config.ts` のテストの設定から `deps.interopDefault` を消した完成版を置き場 `place-6/` に作り、実装のメモの「所有者に置いてもらう」のとおりに置いてもらう。Claude は、`/verify-frontend` を流して PR を出す。Claude は、design.md の「変わる動きの一覧」の動きと、この PR で変わった動きを、前とあとを並べて PR の本文と所有者への返事に書く。
   - 完了の確かめ方: `/verify-frontend` が成功し、CI の比べる E2E のテストを含むすべての検査が成功し、PR の本文に変わった動きの前とあとと、「承認が要る理由」と「main に入れたときに本番で起きること」の欄がある
   - 受入基準とテストの対応: 要件7の受入基準3の1つ目(テストのときの読み込み方の設定を消す)は、テストでなく、置いた `vite.config.ts` を読んで確かめる。要件6の受入基準4と5(新しい部品を入れない)は、`git diff origin/main -- frontend/package.json` に足した `dependencies` の行が無いことで確かめる。要件1の受入基準9と11(悪くなるときは消さずに報告し、変わった動きを示す)は、テストでなく、PR の本文の前とあとの一覧で確かめる。要件8の受入基準1(割合の下限を下げない)は、`/verify-frontend` の `coverage` で確かめる
   - _要件: 1.8, 1.9, 1.11, 6.4, 6.5, 7.3, 8.1_
-  - _保留: タスク6.1 と同じ_
 
 - [ ] 7. 7つ目の PR で、画面のコードを公式の文書が勧める書き方に合わせ、文書を書き換える
 - [ ] 7.1 TypeScript の公式の文書が勧める設定と書き方に合わせる
@@ -563,6 +549,12 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - 起動のときの利用者の情報の取得だけに skipAuthRefresh を付けた: タスク5.8の本文は、`GET /api/users/me` を skipAuthRefresh を付けて送り、`useGetUserInfo` のテストで確かめると書く。Claude は、skipAuthRefresh を `AppLoader.tsx` の起動のときの取得だけに付け、`useGetUserInfo`(設定の画面の取得)には付けなかった。design.md の「apiClient」(220行)が skipAuthRefresh を起動のときの取得だけに付けると書き、要件1の受入基準3が、ログインの要る要求が 401 を返したらトークンを取り直して送り直すと書くためである。`useGetUserInfo` に付けると、設定の画面でログインの期限が切れたときにトークンを取り直さずエラーになり、今より悪くなる(要件1の受入基準1)。「skipAuthRefresh を付けて送る」のテストは `routeLoaders.test.ts` に置き、`useGetUserInfo.test.ts` には付けずに送ることのテストを置いた。タスクの本文との食い違いは所有者に報告し、所有者が 2026-12-07 にこの作り方で出荷してよいと判断した
 - 書式の検査の範囲: `pnpm run format` は `./src` だけを見る。Claude は、oxfmt に `e2e` のパスを渡さない。渡すと、検査の対象外の `e2e/regression/` のファイルまで書き換わる
 - useQuery のフックのテスト: 取った値の置き場(QueryClient)をテストどうしで共有すると、前のテストの値が残る。Claude は、`createQueryWrapper` をテストごとに作る
+- gtag の呼び出しの積み方: タスク6.7で、Claude は、Google の測定の仕組み(gtag.js)が、`window.dataLayer` に関数の引数の一覧(arguments)の形で積んだものだけを命令として読み、ただの配列を読み捨てることを、実際のブラウザで確かめた(偽の測定の ID で、引数の一覧と、配列と、`Symbol.toStringTag` を "Arguments" にした物を積み、配列のぶんだけ Google に送られなかった)。Google の例の書き方 `dataLayer.push(arguments)` は lint の prefer-rest-params が拒むので、`analytics.ts` は、`Symbol.toStringTag` を "Arguments" にし、`length` を数え上げに出さない物を積む。gtag.js は `Object.prototype.toString` が "[object Arguments]" になるかで見分けている。`analytics.test.ts` の「呼び出しを、関数の引数の一覧と同じ形で積む」がこの形を確かめる
+- 大文字の種類のテスト: タスク6.9で、Claude は、`new File([...], name, { type: "APPLICATION/JSON" })` で作ったファイルの種類が小文字になることを確かめた。File の作り方の決まりで、種類が小文字に直されるためである。そのため、種類を大文字と小文字を区別せずに比べる処理は、落としたファイルでは確かめられない。Claude は、ドラッグの間に渡す種類(素のオブジェクトの items)を大文字にして確かめた
+- Google の G の記号のファイル: タスク6.10で、Claude は、Google の規約の頁が配る signin-assets.zip に G だけの SVG が無く、ログインのボタンの画像だけがあることを確かめた。Claude は、`Android + Web/SVG/Light/Theme=Light, Show text=No, Shape=Square, Platform=Android+Web.svg` から背景の四角と枠線の2つの path を除き、根の svg の viewBox を G の範囲(`10 10 20 20`)にして `google-g.svg` を作った。G の形と色の部分は変えていない。design.md の「そのまま置く」とはこの点が違うので、PR の本文の「AIが決めたこと」に書く。また、Vite は約4KB 未満の資産を中身を書いた URL にするので、記号のテストは src をファイル名で比べず、読み込んだ値と比べる
+- タスク6.12で確かめた残す上書き: qs と minimatch の上書きは、外すと上書きした版より古い版が入るので残した。今の @stryker-mutator/core の 10.1.1 も、typed-rest-client の 2.3.1 を通して qs の 6.15.1 を固定で求め、minimatch を `~10.2.4` で求める。brace-expansion、js-yaml、postcss、browserslist の上書きは、外しても古い版が入らないので消した
+- タスク6.14の品質チェックで直した誤り: タスク6.14の審査で lint と型の検査を流すと、タスク6.4、6.5、6.9で入った誤りが見つかった。テストを名前で選んで流す vitest は lint と型を調べないためである。oxlint の react(refs) は、ref を使う関数を描画の最中に `Object.assign` へ渡すと誤りにするので、Claude は `useDebouncedCallback` で、関数に `cancel` を足すのを代入の文に替えた。`getByDisplayValue` の返す型は `HTMLElement` なので、入力欄の `value` を spy するときは `getByDisplayValue<HTMLInputElement>` で取る
+- 出荷の前に消した Zustand の名前: 大タスク6の出荷の前に、Claude は Zustand の名前の残りを探し、`README.md` の使う技術の表、`.kiro/steering/structure.md` の `stores/` の行、`.kiro/settings/templates/specs/design.md` の状態の持ち方の行、`.claude/skills/spec-review/rules/design.md` の申告しないものの行を、自前の状態の置き場に書き換えた。Zustand を消した PR に名前を残さないためである。タスク7.3では、これらのファイルの lint と書式の道具の名前だけを書き換える。`.kiro/specs/email-ownership-verification/design.md` の行は、承認済みの spec の記録なので書き換えていない
 
 ## 完了条件(全タスク共通)
 

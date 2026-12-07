@@ -1,7 +1,5 @@
-import { create } from "zustand";
-import { devtools } from "zustand/middleware";
-
 import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { createStore } from "@/lib/store";
 
 import { clearNotificationFromStoreCoordinator, registerErrorMessageStoreClear } from "./storeCoordinator";
 
@@ -26,34 +24,23 @@ const createErrorId = (): string => {
 /**
  * エラーメッセージを管理するストア
  */
-export const useErrorMessageStore = create<ErrorMessageState>()(
-    devtools(
-        (set) => ({
-            message: null,
-            errors: {},
-            errorId: null,
-            setErrors: (errorResponse: ErrorResponse) => {
-                // テスト環境以外でNotificationストアをクリア
-                if (import.meta.env.MODE !== "test") {
-                    clearNotificationFromStoreCoordinator();
-                }
-                set(
-                    {
-                        message: errorResponse.message,
-                        errors: errorResponse.errors,
-                        errorId: createErrorId(),
-                    },
-                    false,
-                    "setErrors",
-                );
-            },
-            clearErrors: () => set({ message: null, errors: {}, errorId: null }, false, "clearErrors"),
-        }),
-        {
-            name: "ErrorMessageStore",
-        },
-    ),
-);
+export const useErrorMessageStore = createStore<ErrorMessageState>((set) => ({
+    message: null,
+    errors: {},
+    errorId: null,
+    setErrors: (errorResponse: ErrorResponse) => {
+        // テスト環境以外でNotificationストアをクリア
+        if (import.meta.env.MODE !== "test") {
+            clearNotificationFromStoreCoordinator();
+        }
+        set({
+            message: errorResponse.message,
+            errors: errorResponse.errors,
+            errorId: createErrorId(),
+        });
+    },
+    clearErrors: () => set({ message: null, errors: {}, errorId: null }),
+}));
 
 registerErrorMessageStoreClear(() => {
     useErrorMessageStore.getState().clearErrors();

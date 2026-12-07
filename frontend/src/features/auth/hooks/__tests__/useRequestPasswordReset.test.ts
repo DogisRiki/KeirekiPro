@@ -21,7 +21,7 @@ describe("useRequestPasswordReset", () => {
     const payload: RequestPasswordResetRequest = { email: "test-user@example.com" };
 
     beforeEach(() => {
-        // Zustandストアをクリア
+        // 状態の置き場をクリア
         resetStoresAndMocks([]);
         // publicFetch のモックをリセット
         vi.mocked(publicFetch).mockReset();

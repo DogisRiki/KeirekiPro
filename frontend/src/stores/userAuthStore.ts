@@ -1,6 +1,4 @@
-import { create } from "zustand";
-import { createJSONStorage, devtools, persist } from "zustand/middleware";
-
+import { createStore, persist } from "@/lib/store";
 import type { User, UserPatch } from "@/types";
 
 interface UserAuthState {
@@ -13,31 +11,20 @@ interface UserAuthState {
 }
 
 /**
- * ユーザー認証ストア
+ * ユーザー認証ストア。ブラウザの localStorage に `auth-storage` の名前で保存する
  */
-export const useUserAuthStore = create<UserAuthState>()(
-    devtools(
-        persist(
-            (set) => ({
-                user: null,
-                isAuthenticated: false,
-                setLogin: (user) => set({ user, isAuthenticated: true }, false, "setLogin"),
-                setLogout: () => set({ user: null, isAuthenticated: false }, false, "setLogout"),
-                setRefresh: () => set({ isAuthenticated: true }, false, "setRefresh"),
-                updateUserInfo: (patch) =>
-                    set(
-                        (state) => ({
-                            user: state.user ? { ...state.user, ...patch } : null,
-                        }),
-                        false,
-                        "updateUserInfo",
-                    ),
-            }),
-            {
-                name: "auth-storage",
-                storage: createJSONStorage(() => localStorage),
-            },
-        ),
-        { name: "UserAuthStore" },
-    ),
+export const useUserAuthStore = persist(
+    "auth-storage",
+    createStore<UserAuthState>((set) => ({
+        user: null,
+        isAuthenticated: false,
+        setLogin: (user) => set({ user, isAuthenticated: true }),
+        setLogout: () => set({ user: null, isAuthenticated: false }),
+        setRefresh: () => set({ isAuthenticated: true }),
+        updateUserInfo: (patch) =>
+            set((state) => ({
+                user: state.user ? { ...state.user, ...patch } : null,
+            })),
+    })),
+    (state) => ({ user: state.user, isAuthenticated: state.isAuthenticated }),
 );

@@ -24,7 +24,7 @@ describe("useChangePassword", () => {
     };
 
     beforeEach(() => {
-        // Zustandストアをクリア
+        // 状態の置き場をクリア
         resetStoresAndMocks([]);
         // protectedFetchのモックをリセット
         vi.mocked(protectedFetch).mockReset();

@@ -33,7 +33,7 @@
 | `components/{ui,layouts,errors}/` | feature非依存の共有UI | `ui/Button.tsx` |
 | `pages/` | 薄いルーティングページ(featureのContainerを組むだけ) | `ResumeList.tsx` |
 | `routes/` `providers/` | ルーター定義とプロバイダ合成 | `AppRouter.tsx`, `AppProvider.tsx` |
-| `stores/` | アプリ全域のZustandストア | `userAuthStore.ts` |
+| `stores/` | アプリ全域の状態の置き場。`lib/store.ts` の `createStore` で作る | `userAuthStore.ts` |
 | `lib/` | 外部ライブラリの設定 | `protectedApiClient.ts`, `queryConfig.ts` |
 | `config/` | パス・環境変数・テーマ・メッセージ | `paths.ts` |
 | `test/` | 共有テストユーティリティ | `testUtils.tsx` |

@@ -5,18 +5,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import dayjs from "dayjs";
 import { useState, type ReactNode } from "react";
-import { ErrorBoundary } from "react-error-boundary";
-import ReactGA from "react-ga4";
 
-import { ErrorBanner, ErrorFallback } from "@/components/errors";
+import { ErrorBanner, ErrorBoundary } from "@/components/errors";
 import { env } from "@/config/env";
 import { darkTheme, lightTheme } from "@/config/theme";
 import { queryConfig } from "@/lib";
+import { initAnalytics } from "@/lib/analytics";
 import "dayjs/locale/ja";
 
 import { NotificationProvider } from "@/providers/NotificationProvider";
 import { useThemeStore, useUserAuthStore } from "@/stores";
-import { toAnalyticsLocation } from "@/utils";
 
 /**
  * ロケールを日本に変更
@@ -28,12 +26,7 @@ dayjs.locale("ja");
  * ページの表示は useGoogleAnalytics が送るので、初期化のときには送らない
  */
 if (env.GA_MEASUREMENT_ID) {
-    ReactGA.initialize(env.GA_MEASUREMENT_ID, {
-        gtagOptions: {
-            send_page_view: false,
-            page_location: toAnalyticsLocation(window.location.origin, window.location.pathname),
-        },
-    });
+    initAnalytics(env.GA_MEASUREMENT_ID);
 }
 
 /**
@@ -49,7 +42,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         <ThemeProvider theme={theme}>
             <CssBaseline />
             <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="ja">
-                <ErrorBoundary FallbackComponent={ErrorFallback}>
+                <ErrorBoundary>
                     <QueryClientProvider client={queryClient}>
                         <NotificationProvider />
                         <ErrorBanner />

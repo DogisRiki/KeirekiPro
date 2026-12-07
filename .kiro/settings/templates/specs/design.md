@@ -45,7 +45,7 @@ Claude は、この設計がリポジトリで機械的に強制される決ま�
 
 - backend のコードを置く場所: 新しく作るコードと変えるコードを、パッケージの分け方(`backend/CLAUDE.md`)どおりの場所に置いているか。依存の向きの検査に反していないか。依存の向きの検査は、パッケージの読み込みの向きを機械で検査する。
 - frontend の機能ごとの境界: 新しく作るモジュールと変えるモジュールを、feature の境界(`frontend/CLAUDE.md`)どおりに置いているか。lint の境界のルールに反していないか。このルールは、ある feature から別の feature を直接 import することを禁じ、feature の外へは index からだけ公開させる。
-- frontend の状態の持ち方: サーバーから取るデータ(server state)を TanStack Query に置き、画面の中だけで持つデータ(client state)を Zustand に置いているか。
+- frontend の状態の持ち方: サーバーから取るデータ(server state)を TanStack Query に置き、画面の中だけで持つデータ(client state)を、`frontend/src/lib/store.ts` の `createStore` で作る自前の状態の置き場に置いているか。
 - データベースの表の形: マイグレーションが expand-contract の決まりに従っているか。expand-contract とは、古い形と新しい形の両方で動く段階を挟み、表の形を2段階で変えることを指す。マイグレーションを含むときは、Claude はその旨を書く。マイグレーションを含む PR は、所有者が承認するまでマージされない。
 - 新しいライブラリの追加: 新しいライブラリを足すかどうか。足すときは、Claude はほかの選択肢と比べた結果を書く。Claude は、ライブラリのためにどのファイルを変えるかも書く。frontend のライブラリの入手先と実行の設定(`frontend/.npmrc` `.pnpmfile.cjs` `.pnpmfile.mjs` `pnpm-workspace.yaml`)を変える PR は、所有者が承認するまでマージされない。ライブラリの版を宣言するファイル(`package.json` `pnpm-lock.yaml` と、backend の依存の版の宣言のファイル)の変更は、所有者の承認を待たない。backend の依存の版の宣言のファイルは、`backend/CLAUDE.md` の「依存のバージョン」に書いてある。その変更は、所有者の承認の代わりに、`dependency-review`(新しく増えた脆弱性)と `dependency-cooldown`(公開から72時間たっていない版)の自動の検査が確かめる。
 - 品質チェックの設定: `.github/` と frontend の品質チェックの設定ファイル(`frontend/CLAUDE.md` の「品質チェックの設定のファイル」に並べたもの)と backend の品質チェックの設定ファイル(`backend/CLAUDE.md` の「完了前コマンド」に並べたもの)などの品質チェックの設定ファイルを変えずに済む設計か。変える必要があるときは、Claude はその変更を所有者への提案として設計から分けて書く。
