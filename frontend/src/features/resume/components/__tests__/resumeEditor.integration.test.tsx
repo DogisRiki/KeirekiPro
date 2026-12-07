@@ -4,7 +4,6 @@ import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { saveAs } from "file-saver";
 import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { vi } from "vitest";
@@ -29,8 +28,8 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
     protectedFetch: vi.fn(),
 }));
 
-vi.mock("file-saver", () => ({
-    saveAs: vi.fn(),
+vi.mock("@/lib/saveFile", () => ({
+    saveFile: vi.fn(),
 }));
 
 import { ErrorBanner } from "@/components/errors";
@@ -40,6 +39,7 @@ import type { Resume } from "@/features/resume";
 import { ResumeContainer, useGetResumeList, useResumeStore } from "@/features/resume";
 import type { ApiRequestInit, ApiResponse } from "@/lib/apiClient";
 import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
+import { saveFile } from "@/lib/saveFile";
 import { createApiResponse, createTestQueryClient, readRequests, resetStoresAndMocks } from "@/test";
 
 import { cloneResume, emptyTechStack, resumeSummaries } from "./resumeTestData";
@@ -143,7 +143,7 @@ describe("resume editor", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
         debounceMocks.cancel.mockClear();
-        vi.mocked(saveAs).mockReset();
+        vi.mocked(saveFile).mockReset();
         URL.createObjectURL = vi.fn(() => "data:application/pdf;base64,JVBERi0=");
         URL.revokeObjectURL = vi.fn();
         vi.mocked(protectedFetch).mockReset();
@@ -279,7 +279,7 @@ describe("resume editor", () => {
         expect(await screen.findByRole("dialog", { name: "PDFプレビュー" })).toBeInTheDocument();
         expect(screen.getByTitle("PDFプレビュー")).toHaveAttribute("src", expect.stringContaining("navpanes=0"));
         expect(screen.getByTitle("PDFプレビュー")).toHaveAttribute("src", expect.stringContaining("zoom=100"));
-        expect(saveAs).not.toHaveBeenCalled();
+        expect(saveFile).not.toHaveBeenCalled();
 
         await user.click(
             within(screen.getByRole("dialog", { name: "PDFプレビュー" })).getByRole("button", { name: "エクスポート" }),
@@ -295,8 +295,8 @@ describe("resume editor", () => {
                 accept: "application/pdf, application/json",
             }),
         );
-        await waitFor(() => expect(saveAs).toHaveBeenCalled());
-        const pdfBlob = vi.mocked(saveAs).mock.calls[vi.mocked(saveAs).mock.calls.length - 1]?.[0] as Blob;
+        await waitFor(() => expect(saveFile).toHaveBeenCalled());
+        const pdfBlob = vi.mocked(saveFile).mock.calls[vi.mocked(saveFile).mock.calls.length - 1]?.[0] as Blob;
         expect(pdfBlob.type).toBe("application/pdf");
         expect(screen.getByRole("dialog", { name: "PDFプレビュー" })).toBeInTheDocument();
         await user.click(
@@ -315,8 +315,8 @@ describe("resume editor", () => {
                 accept: "text/markdown, application/json",
             }),
         );
-        await waitFor(() => expect(saveAs).toHaveBeenCalledTimes(2));
-        const markdownBlob = vi.mocked(saveAs).mock.calls[vi.mocked(saveAs).mock.calls.length - 1]?.[0] as Blob;
+        await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(2));
+        const markdownBlob = vi.mocked(saveFile).mock.calls[vi.mocked(saveFile).mock.calls.length - 1]?.[0] as Blob;
         expect(markdownBlob.type).toBe("text/markdown");
     });
 

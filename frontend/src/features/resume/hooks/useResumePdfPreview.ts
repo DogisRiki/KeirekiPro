@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { saveAs } from "file-saver";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDebouncedCallback } from "use-debounce";
 
@@ -13,6 +12,7 @@ import {
 import { exportResumeWithSettings } from "@/lib/api/generated";
 import type { ErrorResponse, PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { type ApiResponse, isAbortError, isApiError } from "@/lib/apiClient";
+import { saveFile } from "@/lib/saveFile";
 import { useErrorMessageStore } from "@/stores";
 import { extractFileName } from "@/utils";
 
@@ -91,7 +91,7 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
             clearErrors();
             const fileName = extractFileName(response.headers.get("content-disposition") ?? undefined) ?? "resume.pdf";
             const blob = new Blob([response.data], { type: "application/pdf" });
-            saveAs(blob, fileName);
+            saveFile(blob, fileName);
         },
     });
 

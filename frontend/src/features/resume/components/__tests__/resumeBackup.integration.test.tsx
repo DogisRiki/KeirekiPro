@@ -9,8 +9,8 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
     protectedFetch: vi.fn(),
 }));
 
-vi.mock("file-saver", () => ({
-    saveAs: vi.fn(),
+vi.mock("@/lib/saveFile", () => ({
+    saveFile: vi.fn(),
 }));
 
 import { BackupContainer, BackupSection } from "@/features/resume";

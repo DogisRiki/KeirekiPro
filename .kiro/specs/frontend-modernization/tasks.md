@@ -336,7 +336,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件1の受入基準1の5つ目(ブラウザに保存した設定が失われない)は、タスク1.11で書いた `themeStore.test.ts` と `userAuthStore.test.ts` の場合が、書き換えずに通ることで確かめる。要件8の受入基準4(テストが確かめる中身を減らさない)は、`git diff` で消した `expect` の行が無いことで確かめる
   - _要件: 1.1, 6.3, 8.4_
 
-- [ ] 6.3 ファイルを保存させる処理を自前で作る (並行可)
+- [x] 6.3 ファイルを保存させる処理を自前で作る (並行可)
 
   Claude は、`frontend/src/lib/saveFile.ts` を作ってテストを書き、`useExportResume.ts`、`useBackupResume.ts`、`useResumePdfPreview.ts` の file-saver の呼び出しを替える。Claude は、file-saver を差し替えていた `useExportResume.test.ts`、`useBackupResume.test.ts`、`useResumePdfPreview.test.tsx`、`resumeBackup.integration.test.tsx`、`resumeEditor.integration.test.tsx` を、自前の処理を差し替える形に書き直す。`resumeEditor.integration.test.tsx` では、file-saver の差し替えと、`saveAs` が呼ばれたことと渡した中身を確かめる行を、自前の処理を確かめる行に書き直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/lib/__tests__/saveFile.test.ts src/features/resume/hooks src/features/resume/components/__tests__/resumeBackup.integration.test.tsx src/features/resume/components/__tests__/resumeEditor.integration.test.tsx` が成功する
