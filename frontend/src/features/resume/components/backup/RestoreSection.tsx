@@ -3,10 +3,10 @@ import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import InsertDriveFileIcon from "@mui/icons-material/InsertDriveFile";
 import RestoreIcon from "@mui/icons-material/Restore";
 import { Box, IconButton, Tooltip, Typography } from "@mui/material";
-import { useCallback, useState } from "react";
-import { useDropzone } from "react-dropzone";
+import { useState } from "react";
 
 import { Button } from "@/components/ui";
+import { type FileDragState, FileDropZone } from "@/components/ui/FileDropZone";
 import { useRestoreResume } from "@/features/resume";
 
 /**
@@ -18,29 +18,20 @@ export const RestoreSection = () => {
     const restoreMutation = useRestoreResume();
 
     /**
-     * ファイルドロップ時のハンドラー
+     * JSON のファイルを1つ受け付けたときのハンドラー
      */
-    const onDrop = useCallback((acceptedFiles: File[], rejectedFiles: any[]) => {
+    const handleFile = (file: File) => {
         setFileError(null);
+        setSelectedFile(file);
+    };
 
-        if (rejectedFiles.length > 0) {
-            setFileError("JSONファイルのみ選択可能です。");
-            setSelectedFile(null);
-            return;
-        }
-
-        if (acceptedFiles.length > 0) {
-            setSelectedFile(acceptedFiles[0]);
-        }
-    }, []);
-
-    const { getRootProps, getInputProps, isDragActive, isDragReject } = useDropzone({
-        onDrop,
-        accept: {
-            "application/json": [".json"],
-        },
-        multiple: false,
-    });
+    /**
+     * ファイルを受け付けなかったときのハンドラー
+     */
+    const handleReject = () => {
+        setFileError("JSONファイルのみ選択可能です。");
+        setSelectedFile(null);
+    };
 
     /**
      * ファイル選択解除
@@ -63,7 +54,7 @@ export const RestoreSection = () => {
     /**
      * ドロップゾーンの枠線色を決定
      */
-    const getBorderColor = () => {
+    const getBorderColor = ({ isDragActive, isDragReject }: FileDragState) => {
         if (isDragReject || fileError) return "error.main";
         if (isDragActive) return "primary.main";
         if (selectedFile) return "success.main";
@@ -73,7 +64,7 @@ export const RestoreSection = () => {
     /**
      * ドロップゾーンの背景色を決定
      */
-    const getBgColor = () => {
+    const getBgColor = ({ isDragActive, isDragReject }: FileDragState) => {
         if (isDragReject || fileError) return "error.lighter";
         if (isDragActive) return "action.hover";
         if (selectedFile) return "success.lighter";
@@ -86,16 +77,18 @@ export const RestoreSection = () => {
                 リストア
             </Typography>
             <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                <Box
-                    {...getRootProps()}
-                    sx={{
+                <FileDropZone
+                    accept={{ "application/json": [".json"] }}
+                    onFile={handleFile}
+                    onReject={handleReject}
+                    sx={(dragState) => ({
                         border: "2px dashed",
-                        borderColor: getBorderColor(),
+                        borderColor: getBorderColor(dragState),
                         borderRadius: 2,
                         p: 3,
                         textAlign: "center",
                         cursor: "pointer",
-                        bgcolor: getBgColor(),
+                        bgcolor: getBgColor(dragState),
                         transition: "all 0.2s ease",
                         "&:hover": {
                             borderColor: selectedFile ? "success.main" : "primary.main",
@@ -106,53 +99,53 @@ export const RestoreSection = () => {
                         flexDirection: "column",
                         justifyContent: "center",
                         alignItems: "center",
-                    }}
+                    })}
                 >
-                    <input {...getInputProps()} />
-
-                    {selectedFile ? (
-                        <Box sx={{ display: "flex", alignItems: "center", gap: 1, maxWidth: "100%" }}>
-                            <InsertDriveFileIcon sx={{ fontSize: 32, color: "success.main", flexShrink: 0 }} />
-                            <Tooltip title={selectedFile.name} placement="top">
-                                <Typography
-                                    variant="body1"
+                    {({ isDragActive, isDragReject }) =>
+                        selectedFile ? (
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 1, maxWidth: "100%" }}>
+                                <InsertDriveFileIcon sx={{ fontSize: 32, color: "success.main", flexShrink: 0 }} />
+                                <Tooltip title={selectedFile.name} placement="top">
+                                    <Typography
+                                        variant="body1"
+                                        sx={{
+                                            color: "text.primary",
+                                            fontWeight: 500,
+                                            overflow: "hidden",
+                                            textOverflow: "ellipsis",
+                                            whiteSpace: "nowrap",
+                                            maxWidth: 300,
+                                        }}
+                                    >
+                                        {selectedFile.name}
+                                    </Typography>
+                                </Tooltip>
+                                <Tooltip title="選択解除" placement="top">
+                                    <IconButton size="small" onClick={handleClearFile} sx={{ flexShrink: 0 }}>
+                                        <CancelIcon sx={{ color: "text.secondary" }} />
+                                    </IconButton>
+                                </Tooltip>
+                            </Box>
+                        ) : (
+                            <>
+                                <CloudUploadIcon
                                     sx={{
-                                        color: "text.primary",
-                                        fontWeight: 500,
-                                        overflow: "hidden",
-                                        textOverflow: "ellipsis",
-                                        whiteSpace: "nowrap",
-                                        maxWidth: 300,
+                                        fontSize: 40,
+                                        color: isDragReject ? "error.main" : "text.secondary",
+                                        mb: 1,
                                     }}
-                                >
-                                    {selectedFile.name}
+                                />
+                                <Typography variant="body2" color={isDragReject ? "error.main" : "text.secondary"}>
+                                    {isDragReject
+                                        ? "JSONファイルのみ選択可能です"
+                                        : isDragActive
+                                          ? "ファイルをドロップしてください"
+                                          : "ファイルをドラッグ＆ドロップ または クリックして選択"}
                                 </Typography>
-                            </Tooltip>
-                            <Tooltip title="選択解除" placement="top">
-                                <IconButton size="small" onClick={handleClearFile} sx={{ flexShrink: 0 }}>
-                                    <CancelIcon sx={{ color: "text.secondary" }} />
-                                </IconButton>
-                            </Tooltip>
-                        </Box>
-                    ) : (
-                        <>
-                            <CloudUploadIcon
-                                sx={{
-                                    fontSize: 40,
-                                    color: isDragReject ? "error.main" : "text.secondary",
-                                    mb: 1,
-                                }}
-                            />
-                            <Typography variant="body2" color={isDragReject ? "error.main" : "text.secondary"}>
-                                {isDragReject
-                                    ? "JSONファイルのみ選択可能です"
-                                    : isDragActive
-                                      ? "ファイルをドロップしてください"
-                                      : "ファイルをドラッグ＆ドロップ または クリックして選択"}
-                            </Typography>
-                        </>
-                    )}
-                </Box>
+                            </>
+                        )
+                    }
+                </FileDropZone>
                 {/* 選べなかった理由 */}
                 {fileError && (
                     <Typography role="alert" variant="body2" color="error">

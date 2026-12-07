@@ -384,7 +384,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.10, 6.3_
   - _対象の部品: 色を選ぶ欄_
 
-- [ ] 6.9 ファイルのドロップの欄を自前で作る (並行可)
+- [x] 6.9 ファイルのドロップの欄を自前で作る (並行可)
 
   Claude は、design.md の「ファイルのドロップの欄」の節のとおりに `frontend/src/components/ui/FileDropZone.tsx` を作ってテストを書き、`RestoreSection.tsx` の react-dropzone を替える。Claude は、`RestoreSection.tsx` の型を `any` にした配列を正しい型にする。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/components/ui/__tests__/FileDropZone.test.tsx src/features/resume/components/backup src/features/resume/components/__tests__/resumeBackup.integration.test.tsx` が、ファイルのドロップの欄のテストを書くタスク1.7で足した場合を変えずに成功し、`git grep -n any frontend/src/features/resume/components/backup/RestoreSection.tsx` が型の `any` を出さない
@@ -550,6 +550,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - 書式の検査の範囲: `pnpm run format` は `./src` だけを見る。Claude は、oxfmt に `e2e` のパスを渡さない。渡すと、検査の対象外の `e2e/regression/` のファイルまで書き換わる
 - useQuery のフックのテスト: 取った値の置き場(QueryClient)をテストどうしで共有すると、前のテストの値が残る。Claude は、`createQueryWrapper` をテストごとに作る
 - gtag の呼び出しの積み方: タスク6.7で、Claude は、Google の測定の仕組み(gtag.js)が、`window.dataLayer` に関数の引数の一覧(arguments)の形で積んだものだけを命令として読み、ただの配列を読み捨てることを、実際のブラウザで確かめた(偽の測定の ID で、引数の一覧と、配列と、`Symbol.toStringTag` を "Arguments" にした物を積み、配列のぶんだけ Google に送られなかった)。Google の例の書き方 `dataLayer.push(arguments)` は lint の prefer-rest-params が拒むので、`analytics.ts` は、`Symbol.toStringTag` を "Arguments" にし、`length` を数え上げに出さない物を積む。gtag.js は `Object.prototype.toString` が "[object Arguments]" になるかで見分けている。`analytics.test.ts` の「呼び出しを、関数の引数の一覧と同じ形で積む」がこの形を確かめる
+- 大文字の種類のテスト: タスク6.9で、Claude は、`new File([...], name, { type: "APPLICATION/JSON" })` で作ったファイルの種類が小文字になることを確かめた。File の作り方の決まりで、種類が小文字に直されるためである。そのため、種類を大文字と小文字を区別せずに比べる処理は、落としたファイルでは確かめられない。Claude は、ドラッグの間に渡す種類(素のオブジェクトの items)を大文字にして確かめた
 
 ## 完了条件(全タスク共通)
 
