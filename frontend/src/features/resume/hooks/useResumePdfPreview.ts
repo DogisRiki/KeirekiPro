@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useDebouncedCallback } from "use-debounce";
 
 import {
     buildResumePdfSettingsPayload,
@@ -9,6 +8,7 @@ import {
     isSameResumePdfSettings,
     type ResumeNotFoundHandler,
 } from "@/features/resume";
+import { useDebouncedCallback } from "@/hooks";
 import { exportResumeWithSettings } from "@/lib/api/generated";
 import type { ErrorResponse, PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { type ApiResponse, isAbortError, isApiError } from "@/lib/apiClient";

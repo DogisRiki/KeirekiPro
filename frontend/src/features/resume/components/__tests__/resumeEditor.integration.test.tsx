@@ -8,13 +8,16 @@ import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { vi } from "vitest";
 
+import type * as Debounce from "@/hooks/useDebounce";
 import type * as ApiClient from "@/lib/apiClient";
 
 const debounceMocks = vi.hoisted(() => ({
     cancel: vi.fn(),
 }));
 
-vi.mock("use-debounce", () => ({
+// 入力が止まるまで待つ処理のモック(待たずにすぐ動く)
+vi.mock("@/hooks/useDebounce", async (importOriginal) => ({
+    ...(await importOriginal<typeof Debounce>()),
     useDebouncedCallback: (callback: (...args: unknown[]) => void) =>
         Object.assign(
             vi.fn((...args: unknown[]) => callback(...args)),

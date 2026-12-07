@@ -344,7 +344,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.5, 6.3_
   - _対象の部品: ファイルの保存_
 
-- [ ] 6.4 入力が止まるまで待つ処理を自前で作る
+- [x] 6.4 入力が止まるまで待つ処理を自前で作る
 
   Claude は、`frontend/src/hooks/useDebounce.ts` の `useDebouncedCallback` と `useDebouncedValue` を作ってテストを書き、use-debounce の3か所の呼び出しを替える。Claude は、use-debounce を差し替えていた `useAutoSave.test.ts` と `resumeEditor.integration.test.tsx` を、自前の処理を差し替える形に書き直す。ファイルを保存させる処理を自前で作るタスク6.3も `resumeEditor.integration.test.tsx` を書き直すので、Claude は、このタスクをタスク6.3のあとに行う。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/hooks/__tests__/useDebounce.test.ts` と、書き直した2つのファイルと、入力が止まるまで待つ処理のテストを書くタスク1.9の3つのファイルが、タスク1.9で足した場合を変えずに成功する

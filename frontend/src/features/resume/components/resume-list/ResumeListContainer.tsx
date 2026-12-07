@@ -4,12 +4,12 @@ import { Box } from "@mui/material";
 import Grid from "@mui/material/Grid";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { useDebounce } from "use-debounce";
 
 import { NoData } from "@/components/errors";
 import { Button, Loading } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { ResumeCard, SearchForm, useGetResumeList } from "@/features/resume";
+import { useDebouncedValue } from "@/hooks";
 
 /**
  * 職務経歴書一覧コンテナ
@@ -21,7 +21,7 @@ export const ResumeListContainer = () => {
     const [searchWord, setSearchWord] = useState<string>("");
 
     // 検索結果の反映を500ms遅延させる
-    const [debouncedSearchWord] = useDebounce(searchWord, 500);
+    const debouncedSearchWord = useDebouncedValue(searchWord, 500);
 
     // ソート指定
     const [sortType, setSortType] = useState<"name" | "date">("date");

@@ -1,10 +1,13 @@
 import { vi } from "vitest";
 
-// use-debounceのモック
+import type * as Debounce from "@/hooks/useDebounce";
+
+// 入力が止まるまで待つ処理のモック(待たずにすぐ動く)
 const mockCancel = vi.fn();
 const mockDebouncedFn = Object.assign(vi.fn(), { cancel: mockCancel });
 
-vi.mock("use-debounce", () => ({
+vi.mock("@/hooks/useDebounce", async (importOriginal) => ({
+    ...(await importOriginal<typeof Debounce>()),
     useDebouncedCallback: (callback: () => void) => {
         mockDebouncedFn.mockImplementation(callback);
         return mockDebouncedFn;

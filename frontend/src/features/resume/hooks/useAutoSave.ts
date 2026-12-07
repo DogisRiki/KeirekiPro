@@ -1,6 +1,5 @@
 import dayjs from "dayjs";
 import { useEffect } from "react";
-import { useDebouncedCallback } from "use-debounce";
 
 import type { SectionName } from "@/features/resume";
 import {
@@ -11,6 +10,7 @@ import {
     isTempId,
     useResumeStore,
 } from "@/features/resume";
+import { useDebouncedCallback } from "@/hooks";
 
 /**
  * 自動保存フックのオプション
