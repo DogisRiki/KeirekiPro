@@ -6,7 +6,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 
 この spec の進め方は、末尾の「実装のメモ」に書いてある。
 
-- [ ] 1. 1つ目の PR で、基準を記録し、比べる E2E のテストと、まだ確かめていない動きのテストを入れる
+- [x] 1. 1つ目の PR で、基準を記録し、比べる E2E のテストと、まだ確かめていない動きのテストを入れる
 - [x] 1.1 比べる E2E のテストの土台を作る
 
   Claude は、比べる E2E のテストの土台として、`frontend/e2e/regression/regression.spec.ts` と `fixtures.ts` と `operations.ts` を作る。比べる E2E のテストとは、入れ替えの前とあとで、画面が backend に送る要求と Google Analytics に送る情報を操作ごとに記録して比べ、19の行き先の画面の写真を撮る E2E のテストを指す。土台は、画面を `https://app.keirekipro.click` で開き、`/api/` で始まる要求に `fixtures.ts` の決めた答えを返して記録し、ほかの要求には、手元の 4173 番のポートで動かした、組み立てたあとの画面から取った答えを返す。土台は、Cookie `XSRF-TOKEN` を決めた値で入れておき、Google の測定の仕組みの読み込みに空の答えを返し、`window.dataLayer` の値を読む。土台は、design.md の「比べる E2E のテストの記録」の形で、操作ごとに要求を記録する。土台は、multipart の本文を部分ごとに記録し、ファイルの部分を SHA-256 の値で記録し、境界の文字列を記録しない。multipart の本文とは、画像のファイルと文字の欄のように種類の違う部分を、1つの要求にまとめて送る本文を指す。SHA-256 の値は、ファイルの中身から計算する決まった長さの文字列で、中身が同じなら同じ値になる。境界の文字列は、部分と部分の間に置く区切りの文字列で、送るたびに変わる。土台は、記録を `baseline/requests.json` と比べ、違えば失敗し、基準のファイルが無ければ記録を Playwright の報告に添えて失敗する。Claude は、このタスクでは、比べる E2E のテストに、最初の画面を開く操作だけを1つ入れる。
@@ -101,7 +101,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件10の受入基準1(5つの時間を前に測る)と受入基準2(同じ PC のコンテナの中で5回ずつ測る)は、テストでなく、`timing.md` の表を読んで確かめる
   - _要件: 10.1, 10.2_
 
-- [ ] 1.13 frontend のテストをすべて流し、基準の記録を足して PR を出す
+- [x] 1.13 frontend のテストをすべて流し、基準の記録を足して PR を出す
 
   Claude は、`/verify-frontend` を流したあと、この spec の文書を入れて PR を出す。入れる文書は、spec.json、requirements.md、design.md、research.md、tasks.md、timing.md、reviews/ である。基準のファイルが無いので、CI の E2E のテストは失敗する。Claude は、`gh run download` で CI の成果物 `e2e-smoke-report` を取り出し、記録を `frontend/e2e/regression/baseline/requests.json` に、写真を `baseline/screenshots/` に置いてコミットする。Claude は、このコミットを、実装のメモの「新しく書いた E2E のテストの完了条件4」の順で、一時のコミットと一緒に同じ PR に push する。
   - 完了の確かめ方: `/verify-frontend` が成功し、実装のメモの「新しく書いた E2E のテストの完了条件4」の3つの push で、1つ目と2つ目の push の CI の E2E のテストがメモに書いた場合だけ失敗し、3つ目の push の CI の E2E のテストを含むすべての検査が成功する。PR の本文に `Spec: .kiro/specs/frontend-modernization` と `Refs: #1110` がある
