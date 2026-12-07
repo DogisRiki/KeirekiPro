@@ -225,7 +225,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件8の受入基準4(確かめる中身を減らさない)は、テストでなく、`git diff origin/main -- frontend/src` の消した行に `expect` を含む行が無いことで確かめる。要件5の受入基準1(テストの道具を最新の版にする)は、`pnpm exec vitest run` が Vitest の 5 で成功することで確かめる。要件7の受入基準5(Vitest の 5 の `vi.mock` の書き方)は、`git grep -n 'vi.mock' frontend/src` の行がブロックの外にあることで確かめる
   - _要件: 5.1, 7.5, 8.4_
 
-- [ ] 4.5 残す画面の部品と React と React Router を最新の版に上げる
+- [x] 4.5 残す画面の部品と React と React Router を最新の版に上げる
 
   Claude は、MUI と Emotion と MUI の絵の記号の集まり、MUI X の日付の部品、dayjs、TanStack Query とその開発用の画面を最新の版に上げる。Claude は、React の 19 と React Router の 8 に新しい版が出ていれば上げる。Claude は、上げた版で変わった書き方を画面のコードで直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm run typecheck` と `run-check.sh frontend pnpm exec vitest run` が成功し、`pnpm-lock.yaml` に `---` の行が無い
