@@ -146,7 +146,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件8の受入基準2(決まりに反するコードで lint が失敗することを確かめる)は、このタスクの見本を使うタスク3.2の `lintRules.test.ts` で確かめる。このタスクは見本を作るタスクで、テストは書かない
   - _要件: 8.2_
 
-- [ ] 3.2 lint の決まりの確認のテストと、oxlint と oxfmt の設定を作り、所有者に先に置いてもらう
+- [x] 3.2 lint の決まりの確認のテストと、oxlint と oxfmt の設定を作り、所有者に先に置いてもらう
 
   Claude は、見本ごとに oxlint の終わりの番号と出た決まりの名前を比べるテスト `frontend/src/test/lintRules.test.ts` を作る。Claude は、次の6つのファイルの完成版を置き場 `place-3/` に作り、このタスクの終わりに、実装のメモの「所有者に置いてもらう」のとおりに置いてもらう。Claude は、`frontend/.oxlintrc.json` に、design.md の「lint と書式」の節のとおりに、決まりの組を入れずに127の決まりを名前で書き、9つの決まりを節のとおりに書き、`ignorePatterns` に `src/lib/api/generated/**` を書く。今の lint では、型の置き場 `src/types` に機能のまとまりを読み込ませない決まりが `src/providers` を対象にしているので、Claude は、この決まりを `src/types` を対象に書く。Claude は、今の lint の設定にある全体の変数の名前 `myCustomGlobal` を、oxlint の設定に写さない。Claude は、`frontend/.oxfmtrc.json` に、同じ節の値と、`ignorePatterns` の `src/lib/api/generated/**` を書く。Claude は、`frontend/lint-samples/tsconfig.json` に、型を使う決まりの見本のための設定を書く。Claude は、`frontend/tsconfig.node.json` の `include` に `lintRules.test.ts` を足し、`frontend/tsconfig.app.json` の `exclude` に `lintRules.test.ts` を書く。Claude は、`frontend/package.json` のコマンド `lint`、`lint:fix`、`format`、`format:fix` を oxlint と oxfmt に替える。
   - 完了の確かめ方: 所有者が置いたあと、`cmp` で置き場と本来の場所が同じで、`run-check.sh frontend pnpm exec vitest run src/test/lintRules.test.ts` と `run-check.sh frontend pnpm run typecheck` が成功する

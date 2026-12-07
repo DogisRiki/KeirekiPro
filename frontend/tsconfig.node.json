@@ -21,6 +21,7 @@
         "noUncheckedSideEffectImports": true
     },
     "include": [
-        "vite.config.ts"
+        "vite.config.ts",
+        "src/test/lintRules.test.ts"
     ]
 }
