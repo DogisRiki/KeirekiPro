@@ -25,11 +25,16 @@ name: Canary Verify
 #   いなかった(#347)。Issueの担当者への割り当てとメンションで所有者に届ける。
 #
 # なぜこの設計か(#310 の要点。#347 で書き込みの範囲を改めた):
-#   - 書き込みはIssueの起票・追記・クローズと担当者の割り当てに限る。修正PRの
-#     自動作成・カナリアPRへのコメント・リポジトリ内容への書き込みは行わない
-#   - カナリアPRのcloseはしない(翌月の生成側 create-canary-prs.sh が
-#     新サイクル開始時に前月分をcloseする)。照合はclosed済みのPRでも
-#     行える(スクリプトが state=all で検索する)
+#   - 判定のジョブの書き込みはIssueの起票・追記・クローズと担当者の割り当てに
+#     限る。修正PRの自動作成・カナリアPRへのコメント・リポジトリ内容への
+#     書き込みは行わない
+#   - 照合が判定できたとき(逸脱なし・逸脱あり)は、別のジョブ close-canaries が
+#     照合した月のカナリアPRを閉じ、ブランチを消す。照合を終えたカナリアPRが
+#     翌月の生成までPRの一覧に残り続けないようにするため。照合は閉じたPRでも
+#     行える(スクリプトが state=all で検索し、PRの head のコミットのチェックを読む)
+#     ので、閉じたあとの Re-run も同じ結果になる。判定不能のときは、原因を
+#     調べられるように閉じない。閉じ残したPRは、翌月の生成側
+#     create-canary-prs.sh が新サイクル開始時に閉じる
 #   - AI呼び出し0回・GitHub以外の外部サービスへの問い合わせなし・履歴保存なし
 #
 # 判定不能・通知失敗の赤は、失敗したrunのre-runでも新規の
@@ -50,6 +55,8 @@ on:
 # 判定はread系のみ。書き込みは通知のための issues: write だけを加える
 # (contents・pull-requests への書き込みは持たない)。secrets は使わない。
 # 権限セットは audit-weekly.yaml と同一。
+# カナリアPRを閉じる close-canaries のジョブだけは、ジョブの permissions で
+# この権限を置き換え、PRを閉じてブランチを消すのに要る書き込みを持つ。
 permissions:
   contents: read
   actions: read
@@ -71,6 +78,9 @@ jobs:
     runs-on: ubuntu-latest
     # 判定はAPIの読み取りとjqの集計だけ。既定の360分を握らせないために明示する
     timeout-minutes: 15
+    # 判定の結果(none / deviation / undecidable)を close-canaries に渡す
+    outputs:
+      result: ${{ steps.judge.outputs.result }}
 
     steps:
       - name: Checkout code
@@ -141,3 +151,53 @@ jobs:
           set -uo pipefail
           . .github/scripts/lib-audit-steps.sh
           audit_conclude カナリア照合 "この実行の Re-run か新規の手動実行で再実行してください"
+
+  # 照合を終えたカナリアPRを閉じ、ブランチを消す(理由は冒頭のコメント)。
+  # 判定できたとき(none / deviation)だけ動く。canary-verify が通知の失敗で
+  # 赤になっても判定はできているので、always() で結果を見て決める。
+  close-canaries:
+    name: close-canaries
+    needs: canary-verify
+    if: >-
+      always()
+      && (needs.canary-verify.outputs.result == 'none'
+          || needs.canary-verify.outputs.result == 'deviation')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # PRを閉じるのに pull-requests: write、ブランチを消すのに contents: write が要る
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # 閉じるのは、ラベル canary が付き、照合した月(実行時のUTC年月。判定の
+      # スクリプトの既定値と同じ)のカナリアのブランチ canary/<種別>-<年月> から
+      # 出た、開いているPRだけにする。所有者が付けたラベルだけで別のPRを
+      # 閉じないよう、ブランチの名前でも絞る。
+      #
+      # 閉じるのに失敗しても実行は赤にしない。実行が赤になるのは判定不能と
+      # 通知の失敗のときに限る(README の一覧の説明)ためで、閉じ残したPRは
+      # 翌月の生成側が閉じる。失敗は警告として実行の画面に残す。
+      - name: Close verified canary PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          month=$(date -u +%Y%m)
+          if ! prs=$(gh pr list --label canary --state open --limit 100 --json number,headRefName \
+              | jq -r --arg m "$month" \
+                  '.[] | select((.headRefName | startswith("canary/")) and (.headRefName | endswith("-" + $m))) | .number'); then
+            echo "::warning::カナリアPRの一覧を読めませんでした。閉じ残したPRは翌月の生成のときに閉じます。"
+            exit 0
+          fi
+          if [ -z "$prs" ]; then
+            echo "閉じるカナリアPRはありません(対象: ${month})。"
+            exit 0
+          fi
+          for pr in $prs; do
+            if gh pr close "$pr" --comment "カナリア照合(対象: ${month})が済んだため閉じる" --delete-branch; then
+              echo "PR #${pr} を閉じました。"
+            else
+              echo "::warning::PR #${pr} を閉じられませんでした。翌月の生成のときに閉じます。"
+            fi
+          done

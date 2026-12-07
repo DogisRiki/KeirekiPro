@@ -2,7 +2,7 @@ name: Canary Gate Check
 
 # ゲートの健康診断(月次): 5種のカナリアPRを自動生成し、
 # CI が全て赤にできることを確認する。
-# 結果の照合は canary-verify.yaml が毎月4日に行い、逸脱は監査の通知Issueで届く(doc/開発フロー/監査手順.md)。PRのcloseは翌月の生成時に行う。
+# 結果の照合は canary-verify.yaml が毎月4日に行い、逸脱は監査の通知Issueで届く(doc/開発フロー/監査手順.md)。PRは、照合が判定できたときに canary-verify.yaml が閉じる。閉じ残したPRは翌月の生成時に閉じる。
 
 on:
   schedule:
