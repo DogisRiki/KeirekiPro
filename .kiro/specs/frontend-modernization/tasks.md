@@ -197,7 +197,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.8, 8.5, 9.5_
 
 - [ ] 4. 4つ目の PR で、TypeScript を 7 に替え、道具と残す部品を最新の版に上げる
-- [ ] 4.1 TypeScript の 7 と組み立ての道具とテストの道具の版を上げる
+- [x] 4.1 TypeScript の 7 と組み立ての道具とテストの道具の版を上げる
 
   Claude は、TypeScript を 7 に替え、Vite と React のための Vite の追加の道具、Vitest と割合を測る追加の道具、happy-dom、Testing Library と jest-dom と user-event、Playwright、Stryker、knip を最新の版に上げる。版は、公開から72時間が経った最新の版にする。
   - 完了の確かめ方: `run-check.sh frontend pnpm install --frozen-lockfile` が成功し、`pnpm-lock.yaml` に `---` の行が無く、`frontend/package.json` に React Compiler と Vite+ の部品が無い
