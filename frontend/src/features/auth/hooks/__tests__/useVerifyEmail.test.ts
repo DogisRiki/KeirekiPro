@@ -21,7 +21,7 @@ describe("useVerifyEmail", () => {
     const response: VerifyEmailResponse = { result: "PASSWORD_RESET_READY", passwordResetToken: "reset-token" };
 
     beforeEach(() => {
-        // Zustandストアをクリア
+        // 状態の置き場をクリア
         resetStoresAndMocks([]);
         // publicFetchのモックをリセット
         vi.mocked(publicFetch).mockReset();

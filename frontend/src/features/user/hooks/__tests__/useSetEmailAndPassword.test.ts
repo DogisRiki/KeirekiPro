@@ -32,7 +32,7 @@ describe("useSetEmailAndPassword", () => {
     const wrapper = createQueryWrapper();
 
     beforeEach(() => {
-        // Zustandストアとモック関数をリセット
+        // 状態の置き場とモック関数をリセット
         resetStoresAndMocks([]);
         vi.mocked(protectedFetch).mockReset();
         mockedNavigate.mockReset();

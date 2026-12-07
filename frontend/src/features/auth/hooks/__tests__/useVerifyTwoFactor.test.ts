@@ -44,7 +44,7 @@ describe("useVerifyTwoFactor", () => {
     };
 
     beforeEach(() => {
-        // Zustandストアをクリア
+        // 状態の置き場をクリア
         resetStoresAndMocks([]);
         // HTTPモックをリセット
         vi.mocked(publicFetch).mockReset();

@@ -414,7 +414,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件7の受入基準1、2、6(要らない上書きを消し、残るものに理由がある)と要件8の受入基準3(pnpm の2つの設定を残す)は、テストでなく、`pnpm why` の出力と `pnpm-workspace.yaml` と design.md の一覧を読んで確かめる
   - _要件: 7.1, 7.2, 7.6, 8.3_
 
-- [ ] 6.13 消した部品の名前を書いた文書を書き換える
+- [x] 6.13 消した部品の名前を書いた文書を書き換える
 
   Claude は、`frontend/CLAUDE.md` と `.kiro/steering/tech.md` の、Zustand と消した部品の名前と、それを前提にした状態の置き場の決まりを、自前の部品に合わせて書き換える。
   - 完了の確かめ方: `git grep -n -i -e zustand -e file-saver -e react-ga4 -e react-icons -e react-dropzone -e react-colorful -e use-debounce -e react-verification-input -e react-error-boundary -- frontend/CLAUDE.md .kiro/steering/tech.md` が行を出さない
