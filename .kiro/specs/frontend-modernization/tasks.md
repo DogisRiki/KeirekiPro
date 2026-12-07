@@ -392,7 +392,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.10, 6.3, 15.2_
   - _対象の部品: ファイルのドロップの欄_
 
-- [ ] 6.10 GitHub と Google の公式の記号を出す部品を作る (並行可)
+- [x] 6.10 GitHub と Google の公式の記号を出す部品を作る (並行可)
 
   Claude は、GitHub と Google が配る公式の記号のファイル3つを `frontend/src/assets/brand/` に置き、`frontend/src/components/ui/BrandIcon.tsx` を作ってテストを書き、`LoginForm.tsx` と `AuthProviderField.tsx` の react-icons を替える。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/components/ui/__tests__/BrandIcon.test.tsx` と、タスク1.10で記号の場合を足した2つのファイルが成功する
@@ -551,6 +551,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - useQuery のフックのテスト: 取った値の置き場(QueryClient)をテストどうしで共有すると、前のテストの値が残る。Claude は、`createQueryWrapper` をテストごとに作る
 - gtag の呼び出しの積み方: タスク6.7で、Claude は、Google の測定の仕組み(gtag.js)が、`window.dataLayer` に関数の引数の一覧(arguments)の形で積んだものだけを命令として読み、ただの配列を読み捨てることを、実際のブラウザで確かめた(偽の測定の ID で、引数の一覧と、配列と、`Symbol.toStringTag` を "Arguments" にした物を積み、配列のぶんだけ Google に送られなかった)。Google の例の書き方 `dataLayer.push(arguments)` は lint の prefer-rest-params が拒むので、`analytics.ts` は、`Symbol.toStringTag` を "Arguments" にし、`length` を数え上げに出さない物を積む。gtag.js は `Object.prototype.toString` が "[object Arguments]" になるかで見分けている。`analytics.test.ts` の「呼び出しを、関数の引数の一覧と同じ形で積む」がこの形を確かめる
 - 大文字の種類のテスト: タスク6.9で、Claude は、`new File([...], name, { type: "APPLICATION/JSON" })` で作ったファイルの種類が小文字になることを確かめた。File の作り方の決まりで、種類が小文字に直されるためである。そのため、種類を大文字と小文字を区別せずに比べる処理は、落としたファイルでは確かめられない。Claude は、ドラッグの間に渡す種類(素のオブジェクトの items)を大文字にして確かめた
+- Google の G の記号のファイル: タスク6.10で、Claude は、Google の規約の頁が配る signin-assets.zip に G だけの SVG が無く、ログインのボタンの画像だけがあることを確かめた。Claude は、`Android + Web/SVG/Light/Theme=Light, Show text=No, Shape=Square, Platform=Android+Web.svg` から背景の四角と枠線の2つの path を除き、根の svg の viewBox を G の範囲(`10 10 20 20`)にして `google-g.svg` を作った。G の形と色の部分は変えていない。design.md の「そのまま置く」とはこの点が違うので、PR の本文の「AIが決めたこと」に書く。また、Vite は約4KB 未満の資産を中身を書いた URL にするので、記号のテストは src をファイル名で比べず、読み込んだ値と比べる
 
 ## 完了条件(全タスク共通)
 

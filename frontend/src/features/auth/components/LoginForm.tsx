@@ -1,8 +1,7 @@
 import { Box } from "@mui/material";
-import { FaGithub } from "react-icons/fa";
-import { FcGoogle } from "react-icons/fc";
 
 import { Button, Link, PasswordTextField, TextField } from "@/components/ui";
+import { BrandIcon } from "@/components/ui/BrandIcon";
 import { paths } from "@/config/paths";
 import { useErrorMessageStore } from "@/stores";
 import type { AuthProvider } from "@/types";
@@ -86,7 +85,7 @@ export const LoginForm = ({
                 </Button>
                 <Button
                     variant="outlined"
-                    startIcon={<FcGoogle />}
+                    startIcon={<BrandIcon brand="google" />}
                     sx={{ ...buttonStyle, mb: 2 }}
                     onClick={() => onOidcLogin("google")}
                 >
@@ -94,7 +93,7 @@ export const LoginForm = ({
                 </Button>
                 <Button
                     variant="outlined"
-                    startIcon={<FaGithub />}
+                    startIcon={<BrandIcon brand="github" />}
                     sx={{ ...buttonStyle, mb: 2 }}
                     onClick={() => onOidcLogin("github")}
                 >

@@ -1,8 +1,7 @@
 import { Box, Link, Typography } from "@mui/material";
 import type * as React from "react";
-import { FaGithub } from "react-icons/fa";
-import { FcGoogle } from "react-icons/fc";
 
+import { BrandIcon } from "@/components/ui/BrandIcon";
 import type { AuthProvider } from "@/types";
 
 export interface AuthProviderFieldProps {
@@ -19,8 +18,8 @@ export interface AuthProviderFieldProps {
  */
 export const AuthProviderField = ({ connected, canRemoveProvider, onRemove }: AuthProviderFieldProps) => {
     const providerIcon: Record<AuthProvider, React.JSX.Element> = {
-        google: <FcGoogle size={24} />,
-        github: <FaGithub size={22} />,
+        google: <BrandIcon brand="google" size={24} />,
+        github: <BrandIcon brand="github" size={22} />,
     };
 
     return (
