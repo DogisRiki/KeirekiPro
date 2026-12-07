@@ -182,7 +182,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件9の受入基準2(5か所に設定のファイルを足す)と要件11の受入基準1から3(道具の名前を書いてよい文書と、依存しない書き方にする文書と、Node.js の名前を残す文)は、テストでなく、5か所の一覧と `git grep` の出力を読んで確かめる
   - _要件: 9.2, 11.1, 11.2, 11.3_
 
-- [ ] 3.7 CI の lint の手順の名前と試しの PR の文とワークフローの文書を書き換える
+- [x] 3.7 CI の lint の手順の名前と試しの PR の文とワークフローの文書を書き換える
 
   Claude は、`.github/workflows/ci.yaml` の手順「Run ESLint」を「Run lint」に替えた完成版と、`.github/scripts/create-canary-prs.sh` の試しの PR の文から道具の名前を消した完成版を、置き場 `place-3/` に作る。Claude は、README のワークフローの一覧の表とつながりの図と、`doc/インフラ設計/Github Actions設計/ワークフロー設計.md` の手順の名前を書き換える。
   - 完了の確かめ方: 検査用の写しで actionlint と `test-check-canary-results.sh` が成功し、置き場の `ci.yaml` の検査とジョブの名前が今の `ci.yaml` と同じである
