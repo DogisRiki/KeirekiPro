@@ -138,7 +138,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 12.1_
   - _保留: 大タスク2の PR が main に入ったあとの最初の月曜に Dependabot の frontend の定期の実行が終わったあと、所有者が `/kiro-impl frontend-modernization` を打った会話で、Claude がタスク2.4を行う_
 
-- [ ] 3. 3つ目の PR で、lint の道具を oxlint に、書式の道具を oxfmt に替える
+- [x] 3. 3つ目の PR で、lint の道具を oxlint に、書式の道具を oxfmt に替える
 - [x] 3.1 oxlint と oxfmt を入れ、lint の決まりに反する見本を作る
 
   Claude は、開発のときだけ使う部品に oxlint、oxlint-tsgolint、oxfmt、`@types/node` を足す。Claude は、design.md の「lint の決まりの確認」の節のとおりに、9つの決まりのそれぞれに反する見本を `frontend/lint-samples/src/` に置く。見本を読んで確かめるテスト `lintRules.test.ts` は、oxlint の設定と一緒にタスク3.2で作る。Claude が設定の無いうちにテストを作るとテストが失敗したまま残り、タスクで変えたファイルを使うテストがすべて成功するという完了条件の2つ目を満たせないためである。
@@ -573,6 +573,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - minimatch の上書きを残した理由: タスク3.4の本文は minimatch の版の上書きとその説明の文を消すと書くが、Claude は上書きを残し、説明の文を書き直した。上書きを外すと、@stryker-mutator/core の 9.6.1 が 11.0.1 より古い minimatch の 10.2.6 を入れ、タスク3.4の完了の確かめ方と、要件7の受入基準1と、design.md の「残る回り道の一覧」の「外しても古い版が入らなければ消す」に反するためである(タスク3.4で、上書きを外して `pnpm why minimatch` を打って確かめた)。上書きが要らなくなったかは、タスク6.12で確かめる
 - escape-hatch のテストを流す場所: タスク3.5で、Claude の Git Bash で `test-check-escape-hatches.sh` を流すと、変える前のスクリプトでも21件が失敗した。スクリプトが `frontend/package.json` の設定の欄を比べるのに jq を使い、Git Bash に jq が無いためである。CI は Linux で流すので、Claude は、alpine のコンテナに bash、git、perl、jq と GNU の道具を入れ、置き場のファイルを写したフォルダでテストを流した。タスク3.7とタスク3.8で `.github/scripts/tests/` のテストを流すときも、Claude は同じ形のコンテナで流す
 - タスク3.8で knip の指摘を片付けた: タスク3.8で knip を流すと、main の時点からある指摘が残って失敗した。所有者は、タスク6.11の本文が片付けると書いていない指摘があるので、この PR ですべて片付けると決めた。Claude は、dnd-kit の4つの部品と mui-file-input を `frontend/package.json` から消し、`frontend/src/components/dnd/` と `frontend/src/pages/index.ts` を消し、どこからも使われていない8つの書き出しをやめた。タスク6.11で、これらの部品とファイルはもう無いので、Claude は残りの部品だけを消す。knip の設定の助言(knip.json の入口の3つが重なっている)は、検査を失敗にしないので残した
+- タスク3.8で ESLint と Prettier の名前の残りを書き換えた: `/ship-it` の決まりで、消した道具の名前の残りは同じ PR で消すので、Claude は、タスク7.3が書き換える文書と設定のうち、ESLint と Prettier の名前を書いた行を、タスク3.8で書き換えた。書き換えたのは、`README.md` の使う技術の表のリンターとフォーマッターの行、`.kiro/steering/tech.md`、`.kiro/steering/structure.md`、`REVIEW.md`、`.kiro/settings/templates/specs/design.md`、`.kiro/settings/templates/steering/tech.md`、`docker/frontend/.devcontainer/devcontainer.json` である。タスク7.3では、Claude は、これらのファイルの残りの部品の名前と、`.claude/skills/spec-review/rules/design.md` を書き換える
 
 ## 完了条件(全タスク共通)
 

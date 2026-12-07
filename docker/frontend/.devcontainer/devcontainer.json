@@ -8,8 +8,7 @@
     "customizations": {
         "vscode": {
             "extensions": [
-                "esbenp.prettier-vscode",
-                "dbaeumer.vscode-eslint",
+                "oxc.oxc-vscode",
                 "dsznajder.es7-react-js-snippets",
                 "vitest.explorer",
                 "oderwat.indent-rainbow",
@@ -29,14 +28,12 @@
                 "files.trimFinalNewlines": true,
                 "files.trimTrailingWhitespace": true,
                 "editor.codeActionsOnSave": {
-                    "source.fixAll.eslint": "explicit"
+                    "source.fixAll.oxc": "explicit"
                 },
-                "eslint.format.enable": false,
-                // "eslint.useFlatConfig": true,
-                "eslint.useESLintClass": true,
+                "oxc.typeAware": true,
                 "editor.formatOnType": true,
                 "editor.formatOnPaste": true,
-                "editor.defaultFormatter": "esbenp.prettier-vscode",
+                "editor.defaultFormatter": "oxc.oxc-vscode",
                 "js/ts.preferences.importModuleSpecifier": "non-relative",
                 "js/ts.tsserver.watchOptions": {
                     "watchFile": "useFsEvents"

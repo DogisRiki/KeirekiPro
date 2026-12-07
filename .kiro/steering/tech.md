@@ -6,7 +6,7 @@
   (`internal/auth` / `internal/resume` / `internal/users` と、機能によらない部品の `internal/platform`)に分ける。
   依存の向きは golangci-lint の depguard で機械強制される
 - **frontend**: React SPA(TypeScript / Vite)。bulletproof-react型のfeature-first構成。
-  境界(feature間参照の禁止等)はESLintで機械強制される
+  境界(feature間参照の禁止等)はoxlintで機械強制される
 - **インフラ**: AWS。Terraformで管理(`terraform/modules/` + `terraform/environments/prod/`)。
   `terraform apply` は人間がGitHub Actions経由でのみ実行する
 
@@ -83,7 +83,7 @@ Claude は、壊して確かめるときに、次のとおりにする。
 - カバレッジ閾値は「一度上げたら下げない」ラチェット運用。現在値は
   `backend/.testcoverage.yml`(go-test-coverage)と `frontend/vite.config.ts`(v8)が正
 - backend: gofumpt と goimports(フォーマット)・golangci-lint(静的解析と依存の向き)・テスト・カバレッジの下限を `make check` で一括実行
-- frontend: ESLint(flat config)+ Prettier。アサーションの無いテストはlintで拒否される
+- frontend: oxlint(lint。型を使う決まりも動かす)+ oxfmt(書式と読み込みの行の並べ替え)。アサーションの無いテストはlintで拒否される
 
 ## 開発環境
 

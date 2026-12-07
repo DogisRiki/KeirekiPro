@@ -178,8 +178,8 @@ claude-auto-fix-target.yamlは、Claude CodeのCLIをdownloads.claude.aiから�
 | ルーティング | React Router v8 |
 | テスト | Vitest, Testing Library |
 | カバレッジ | Vitest Coverage V8 |
-| リンター | ESLint |
-| フォーマッター | Prettier, prettier-plugin-organize-imports |
+| リンター | oxlint |
+| フォーマッター | oxfmt |
 | アナリティクス | Google Analytics 4 |
 
 ### バックエンド

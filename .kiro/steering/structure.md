@@ -7,7 +7,7 @@
   パッケージの一覧と迷ったときの置き場所は `backend/CLAUDE.md` の「パッケージの分け方と依存の向き」に書いた
 - **frontend**: feature-first。featureが縦に完結し、2つ以上のfeatureで必要になったものだけ
   共有層へ昇格させる。featureをまたぐ直接参照はしない
-- ルールは文書ではなくテスト・lintで強制する(backend: 依存の向きの検査、frontend: ESLint)。
+- ルールは文書ではなくテスト・lintで強制する(backend: 依存の向きの検査、frontend: oxlint)。
   新しいコードが既存パターンに従う限り、この文書の更新は不要
 
 ## ディレクトリパターン(代表例)
@@ -57,10 +57,10 @@
 
 ## import・依存ルール
 
-### frontend(ESLintで機械強制)
+### frontend(oxlintで機械強制)
 
 - パスエイリアス `@/` → `src/`(tsconfigで定義、バレル内部でも使う)
-- **feature → 他のfeature: 禁止**(エイリアス・相対パスの両方をESLintが遮断)
+- **feature → 他のfeature: 禁止**(エイリアス・相対パスの両方をoxlintが遮断)
 - **featureへのdeep import: 禁止**。`@/features/{feature}` (index.ts経由)のみ許可
 - **共有層(`components/` `config/` `hooks/` `lib/` `providers/` `types/` `utils/`)から
   featureへの参照: 禁止**
