@@ -139,7 +139,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _保留: 大タスク2の PR が main に入ったあとの最初の月曜に Dependabot の frontend の定期の実行が終わったあと、所有者が `/kiro-impl frontend-modernization` を打った会話で、Claude がタスク2.4を行う_
 
 - [ ] 3. 3つ目の PR で、lint の道具を oxlint に、書式の道具を oxfmt に替える
-- [ ] 3.1 oxlint と oxfmt を入れ、lint の決まりに反する見本を作る
+- [x] 3.1 oxlint と oxfmt を入れ、lint の決まりに反する見本を作る
 
   Claude は、開発のときだけ使う部品に oxlint、oxlint-tsgolint、oxfmt、`@types/node` を足す。Claude は、design.md の「lint の決まりの確認」の節のとおりに、9つの決まりのそれぞれに反する見本を `frontend/lint-samples/src/` に置く。見本を読んで確かめるテスト `lintRules.test.ts` は、oxlint の設定と一緒にタスク3.2で作る。Claude が設定の無いうちにテストを作るとテストが失敗したまま残り、タスクで変えたファイルを使うテストがすべて成功するという完了条件の2つ目を満たせないためである。
   - 完了の確かめ方: `run-check.sh frontend pnpm install --frozen-lockfile` が成功し、`frontend/lint-samples/src/` に9つの決まりごとの見本があり、`pnpm-lock.yaml` に `---` の行が無い
