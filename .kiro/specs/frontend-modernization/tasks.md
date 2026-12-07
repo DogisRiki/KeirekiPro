@@ -175,7 +175,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 9.1, 9.2_
   - _対象の部品: 品質を守る検査の仕組みの書き換え_
 
-- [ ] 3.6 設定のファイルの一覧の残りの4か所と、道具の名前の文書を書き換える
+- [x] 3.6 設定のファイルの一覧の残りの4か所と、道具の名前の文書を書き換える
 
   Claude は、`.github/CODEOWNERS`、`.claude/settings.json`、`.github/claude-auto-fix/prompt.md`、`.claude/skills/verify-frontend/SKILL.md` の完成版を置き場 `place-3/` に作る。Claude は、`.github/CODEOWNERS`、`.claude/settings.json`、`.github/claude-auto-fix/prompt.md` の完成版で、design.md の「道具ごとの設定のファイルの一覧」の名前を足し、`eslint.config.*`、`.prettierrc*`、`prettier.config.*` を消す。Claude は、`SKILL.md` の完成版で、道具の名前をコマンドの名前の説明に替える。Claude は、ルートの `CLAUDE.md` の frontend の品質チェックの設定のファイルの一覧を `frontend/CLAUDE.md` に移して指す形にし、`frontend/CLAUDE.md` の lint と書式の道具の名前を書き換える。
   - 完了の確かめ方: 置き場の3つのファイルと `frontend/CLAUDE.md` の一覧が、design.md の「道具ごとの設定のファイルの一覧」の名前をすべて持ち、ルートの `CLAUDE.md` を `git grep -n -i -e eslint -e prettier -e oxlint -e oxfmt -e vitest -e playwright -e stryker -e knip -e 'vite\.config' -e tsconfig` で探して行が出ず、置き場の `SKILL.md` を `grep -n -i` と同じ8つの道具の名前と2つの設定のファイルの名前で探して行が出ない

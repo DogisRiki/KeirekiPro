@@ -1,21 +1,21 @@
 # frontend ガイド(React / TypeScript / bulletproof-react型)
 
-frontend配下を変更するとき常に適用する。ディレクトリ間の依存境界はESLint
-(`eslint.config.js` の `no-restricted-imports` / `import/no-restricted-paths`)が機械強制する。
+frontend配下を変更するとき常に適用する。ディレクトリ間の依存境界はoxlint
+(`.oxlintrc.json` の `no-restricted-imports`)が機械強制する。
 ここには機械で表現できない配置判断だけを書く。
 
 ## 配置判断
 
 | パス | 置くもの |
 |---|---|
-| `src/features/<機能>/` | 機能固有の api / components / hooks / stores / types。**feature間の相互importは禁止**(ESLintが検知)。他featureから使いたくなったら共通層へ昇格する |
+| `src/features/<機能>/` | 機能固有の api / components / hooks / stores / types。**feature間の相互importは禁止**(oxlintが検知)。他featureから使いたくなったら共通層へ昇格する |
 | `src/components/` | 機能に依存しない共通UI(layouts / ui / errors)。features/ を参照できない |
 | `src/pages/` | ルーティング単位の薄いページ。featureのContainerを組み合わせるだけにする |
 | `src/hooks/` `src/utils/` `src/lib/` | 機能非依存の共通ロジック。lib/ はaxiosクライアント等の外部ライブラリ設定 |
 | `src/stores/` | アプリ全域のZustandストア(認証・テーマ等) |
 | `src/config/` | パス定義(`paths.ts`)・環境設定 |
 
-- featureの公開はそのfeatureの `index.ts` 経由のみ(深いimportはESLintが検知)
+- featureの公開はそのfeatureの `index.ts` 経由のみ(深いimportはoxlintが検知)
 
 ## 状態管理
 
@@ -28,9 +28,9 @@ frontend配下を変更するとき常に適用する。ディレクトリ間の
 - コロケーション: 対象の隣の `__tests__/` または同階層に `*.test.ts(x)`(Vitest + Testing Library)
 - レンダリングを伴うテストは `src/test/` の `renderWithProviders` / `createQueryWrapper` を使う
 - モックとストアの後始末は `resetStoresAndMocks` を使う
-- アサーション無しのテストはESLint(`sonarjs/assertions-in-tests`)が拒否する
+- アサーション無しのテストはoxlint(`vitest/expect-expect`)が拒否する
 - 新規テストは対象コードを一時的に壊して赤くなることを確認してから戻す
-- `.skip`/`.only`/`@ts-ignore`/インライン`eslint-disable` の追加は禁止(escape-hatchチェックが検知)
+- `.skip`/`.only`/`@ts-ignore` と、lint の検査を外す注釈(`oxlint-disable` と `eslint-disable`)の追加は禁止。書式の検査を外す注釈(`oxfmt-ignore` と `prettier-ignore`)の追加は、所有者の承認が要る。どちらも escape-hatch のチェックが見つける
 
 ### テストを書くときの落とし穴(実測で確かめたもの)
 
@@ -41,8 +41,7 @@ frontend配下を変更するとき常に適用する。ディレクトリ間の
 - MUI X の年月ピッカーの月のボタンは、`radio` の名前が英語の正式名("April")になる。年を選んだあとに月を選ぶときは `fireEvent.click` を使う
 - MUI Accordion は、見出しに `id` を渡さないと、開いた中身の region に名前が付かない。閉じた中身は隠れるので、開いたものだけが role のクエリで取れる
 - RTL の `rerender` は `renderWithProviders` の包みを外して描き直すので、部品が作り直される。状態が持ち越されるかを確かめるときは、状態を持つ親の部品をテストの中に作る
-- Lint が拒むもの: `container.querySelector` などで要素をたどること(`testing-library/no-node-access`)、
-  `typeof import(...)` の型(`import type * as X` を使う)、`render` の戻り値を `view` と `utils` 以外の名前にすること、`toHaveProperty("checked")`(`toBeChecked` を使う)。
+- Lint が拒むもの: `typeof import(...)` の型(`import type * as X` を使う)、`toHaveProperty("checked")`(`toBeChecked` を使う)。
   hidden の file input は `getByDisplayValue("")` で取れる
 - 手元の vitest が時間切れや `Worker exited unexpectedly` で落ちたら、まずメモリ不足を疑う(`compose.yaml` の `VITEST_MAX_WORKERS` で並列の数を抑えている)
 - frontend のコンテナには `ps` と `kill` のコマンドが無い。プロセスを止めるときは `sh -c 'kill <pid>'` でシェルの組み込みを使う
@@ -63,3 +62,21 @@ bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage
 カバレッジ閾値は `vite.config.ts`(CODEOWNERS保護・編集禁止)に定義。
 UI変更時は `/verify-ui` で実画面のスクリーンショット確認まで行う。
 E2Eスモーク(`e2e/smoke.spec.ts`)はCIで実行される。
+
+## 品質チェックの設定のファイル
+
+次の表のファイルは、ルートの `CLAUDE.md` のゲート設定ファイルに当たる。Claude は、これらのファイルを変更しない。
+変更が要るときは、理由を添えて所有者に提案する。`.github/CODEOWNERS` と `.claude/settings.json` も同じ一覧で守っている。
+
+| 道具 | 設定のファイルと、検査の対象から外すファイルを書いたファイル |
+|---|---|
+| lint(oxlint) | `.oxlintrc.json` `.oxlintrc.jsonc` `oxlint.config.ts` `oxlint.config.mts` `.eslintignore` |
+| 書式(oxfmt) | `.oxfmtrc.json` `.oxfmtrc.jsonc` `oxfmt.config.ts` `oxfmt.config.mts` `.prettierignore` `.editorconfig` |
+| API の型と関数の生成(orval) | `orval.config.*` |
+| 型チェック(TypeScript) | `tsconfig*.json` |
+| ビルドと単体テストとカバレッジ(Vite と Vitest) | `vite.config.*` `vitest.config.*` `vitest.workspace.*` |
+| E2E のテスト(Playwright) | `playwright.config.*` |
+| 変異テスト(Stryker) | `stryker.conf*`(今の設定のファイル `stryker.config.json` も当たる) |
+| 使っていないファイルと部品の検査(knip) | `knip.*` |
+
+`package.json` は、依存の版と `packageManager` のほかの欄(コマンドの定義など)がゲート設定ファイルに当たる。
