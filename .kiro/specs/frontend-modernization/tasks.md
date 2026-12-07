@@ -554,6 +554,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - Google の G の記号のファイル: タスク6.10で、Claude は、Google の規約の頁が配る signin-assets.zip に G だけの SVG が無く、ログインのボタンの画像だけがあることを確かめた。Claude は、`Android + Web/SVG/Light/Theme=Light, Show text=No, Shape=Square, Platform=Android+Web.svg` から背景の四角と枠線の2つの path を除き、根の svg の viewBox を G の範囲(`10 10 20 20`)にして `google-g.svg` を作った。G の形と色の部分は変えていない。design.md の「そのまま置く」とはこの点が違うので、PR の本文の「AIが決めたこと」に書く。また、Vite は約4KB 未満の資産を中身を書いた URL にするので、記号のテストは src をファイル名で比べず、読み込んだ値と比べる
 - タスク6.12で確かめた残す上書き: qs と minimatch の上書きは、外すと上書きした版より古い版が入るので残した。今の @stryker-mutator/core の 10.1.1 も、typed-rest-client の 2.3.1 を通して qs の 6.15.1 を固定で求め、minimatch を `~10.2.4` で求める。brace-expansion、js-yaml、postcss、browserslist の上書きは、外しても古い版が入らないので消した
 - タスク6.14の品質チェックで直した誤り: タスク6.14の審査で lint と型の検査を流すと、タスク6.4、6.5、6.9で入った誤りが見つかった。テストを名前で選んで流す vitest は lint と型を調べないためである。oxlint の react(refs) は、ref を使う関数を描画の最中に `Object.assign` へ渡すと誤りにするので、Claude は `useDebouncedCallback` で、関数に `cancel` を足すのを代入の文に替えた。`getByDisplayValue` の返す型は `HTMLElement` なので、入力欄の `value` を spy するときは `getByDisplayValue<HTMLInputElement>` で取る
+- 出荷の前に消した Zustand の名前: 大タスク6の出荷の前に、Claude は Zustand の名前の残りを探し、`README.md` の使う技術の表、`.kiro/steering/structure.md` の `stores/` の行、`.kiro/settings/templates/specs/design.md` の状態の持ち方の行、`.claude/skills/spec-review/rules/design.md` の申告しないものの行を、自前の状態の置き場に書き換えた。Zustand を消した PR に名前を残さないためである。タスク7.3では、これらのファイルの lint と書式の道具の名前だけを書き換える。`.kiro/specs/email-ownership-verification/design.md` の行は、承認済みの spec の記録なので書き換えていない
 
 ## 完了条件(全タスク共通)
 
