@@ -407,7 +407,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件6の受入基準2と3(部品を消す)は、テストでなく、`frontend/package.json` を読んで確かめる。要件15の受入基準2(使っていない部品のファイルを消す)は、`pnpm exec knip` の成功で確かめる
   - _要件: 6.2, 6.3, 15.2_
 
-- [ ] 6.12 要らなくなった版の上書きを消し、残る回り道を確かめる
+- [x] 6.12 要らなくなった版の上書きを消し、残る回り道を確かめる
 
   Claude は、`pnpm-workspace.yaml` の版の上書きを1つずつ外し、`pnpm why` で上書きした版より古い版が入らなければ消す。Claude は、残った上書きと `packageExtensions` が design.md の「残る回り道の一覧」と同じかを確かめ、違えば一覧に足す変更を所有者に示して止まる。
   - 完了の確かめ方: 外した上書きごとに `pnpm why` の出力に上書きした版より古い版が無く、残った上書きが「残る回り道の一覧」の上書きと同じで、`pnpm-workspace.yaml` に `minimumReleaseAge: 4320` と `allowBuilds` が残っている
@@ -552,6 +552,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - gtag の呼び出しの積み方: タスク6.7で、Claude は、Google の測定の仕組み(gtag.js)が、`window.dataLayer` に関数の引数の一覧(arguments)の形で積んだものだけを命令として読み、ただの配列を読み捨てることを、実際のブラウザで確かめた(偽の測定の ID で、引数の一覧と、配列と、`Symbol.toStringTag` を "Arguments" にした物を積み、配列のぶんだけ Google に送られなかった)。Google の例の書き方 `dataLayer.push(arguments)` は lint の prefer-rest-params が拒むので、`analytics.ts` は、`Symbol.toStringTag` を "Arguments" にし、`length` を数え上げに出さない物を積む。gtag.js は `Object.prototype.toString` が "[object Arguments]" になるかで見分けている。`analytics.test.ts` の「呼び出しを、関数の引数の一覧と同じ形で積む」がこの形を確かめる
 - 大文字の種類のテスト: タスク6.9で、Claude は、`new File([...], name, { type: "APPLICATION/JSON" })` で作ったファイルの種類が小文字になることを確かめた。File の作り方の決まりで、種類が小文字に直されるためである。そのため、種類を大文字と小文字を区別せずに比べる処理は、落としたファイルでは確かめられない。Claude は、ドラッグの間に渡す種類(素のオブジェクトの items)を大文字にして確かめた
 - Google の G の記号のファイル: タスク6.10で、Claude は、Google の規約の頁が配る signin-assets.zip に G だけの SVG が無く、ログインのボタンの画像だけがあることを確かめた。Claude は、`Android + Web/SVG/Light/Theme=Light, Show text=No, Shape=Square, Platform=Android+Web.svg` から背景の四角と枠線の2つの path を除き、根の svg の viewBox を G の範囲(`10 10 20 20`)にして `google-g.svg` を作った。G の形と色の部分は変えていない。design.md の「そのまま置く」とはこの点が違うので、PR の本文の「AIが決めたこと」に書く。また、Vite は約4KB 未満の資産を中身を書いた URL にするので、記号のテストは src をファイル名で比べず、読み込んだ値と比べる
+- タスク6.12で確かめた残す上書き: qs と minimatch の上書きは、外すと上書きした版より古い版が入るので残した。今の @stryker-mutator/core の 10.1.1 も、typed-rest-client の 2.3.1 を通して qs の 6.15.1 を固定で求め、minimatch を `~10.2.4` で求める。brace-expansion、js-yaml、postcss、browserslist の上書きは、外しても古い版が入らないので消した
 
 ## 完了条件(全タスク共通)
 
