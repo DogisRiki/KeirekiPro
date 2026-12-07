@@ -1,18 +1,20 @@
 import { vi } from "vitest";
 
-// モックをセット
-vi.mock("@/lib", () => ({
-    protectedApiClient: { post: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 import { act } from "react";
 
 import { useSendEmailVerification } from "@/features/user";
-import { protectedApiClient } from "@/lib";
+import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useSendEmailVerification", () => {
     const wrapper = createQueryWrapper();
@@ -20,15 +22,14 @@ describe("useSendEmailVerification", () => {
     beforeEach(() => {
         // Zustandストアとモック関数をリセット
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.post).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         // 各種ストアをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
         vi.spyOn(useNotificationStore.getState(), "setNotification");
     });
 
-    it("POST /users/me/email-verification を呼び、確認のメールを送ったことを伝える文を出す", async () => {
-        const mockResponse = { status: 204, data: undefined } as AxiosResponse<void>;
-        vi.mocked(protectedApiClient.post).mockResolvedValueOnce(mockResponse);
+    it("POST /api/users/me/email-verification を呼び、確認のメールを送ったことを伝える文を出す", async () => {
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
 
         // フックをレンダリング
         const { result } = renderHook(() => useSendEmailVerification(), { wrapper });
@@ -42,7 +43,12 @@ describe("useSendEmailVerification", () => {
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
         // 送り先のAPIが呼ばれること
-        expect(protectedApiClient.post).toHaveBeenCalledWith("/users/me/email-verification");
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/users/me/email-verification",
+            method: "POST",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
 
         // clearErrorsがonMutateとonSuccessで計2回呼び出されること
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(2);
@@ -55,7 +61,7 @@ describe("useSendEmailVerification", () => {
     });
 
     it("送れなかったときは、確認のメールを送ったことを伝える文を出さない", async () => {
-        vi.mocked(protectedApiClient.post).mockRejectedValueOnce(new Error("failed"));
+        vi.mocked(protectedFetch).mockRejectedValueOnce(new ApiError(400, { message: "failed" }, new Headers()));
 
         const { result } = renderHook(() => useSendEmailVerification(), { wrapper });
 

@@ -239,98 +239,87 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件8の受入基準1(割合の下限)は、`/verify-frontend` の `coverage` で確かめる。要件9の受入基準5の2つ目から4つ目(割合を集める仕組み、変異テストの週1回の報告、CI の検査)は、`coverage` の `json-summary` の出力と、Stryker の空の実行と、CI の成功で確かめる。要件13の受入基準1(配信の形)は、`git diff origin/main --stat` に本番に画面を配るワークフローと `terraform/` が無いことで確かめる。要件1の受入基準8(受入基準1から7を4つの方法で確かめる)は、CI の比べる E2E のテストの成功で確かめる
   - _要件: 1.8, 8.1, 9.5, 13.1_
 
-- [ ] 5. 5つ目の PR で、orval と apiClient を入れ、axios と手で書いた API の関数と型を消す
-- [ ] 5.1 apiClient の要求の組み立てと CSRF の対策のヘッダを作る
+- [x] 5. 5つ目の PR で、orval と apiClient を入れ、axios と手で書いた API の関数と型を消す
+- [x] 5.1 apiClient の要求の組み立てと CSRF の対策のヘッダを作る
 
   Claude は、design.md の「apiClient」の節のとおりに、`frontend/src/lib/apiClient.ts` の `protectedFetch`、`publicFetch`、`ApiError`、`isApiError`、`isAbortError` と、`frontend/src/lib/csrf.ts` を作り、テストを書く。このタスクでは、宛先の作り方、Accept と Content-Type と本文と Cookie の付け方、`X-XSRF-TOKEN` の付け方、答えの本文の読み方、成功のときの戻り値と失敗のときの `ApiError` を作る。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/lib/__tests__/apiClient.test.ts src/lib/__tests__/csrf.test.ts` が成功する
   - 受入基準とテストの対応: 要件1の受入基準2の1つ目(同じ宛先、方法、本文、Cookie、CSRF の対策のヘッダ、Accept)は、`apiClient.test.ts` の「本文が FormData、無し、JSON のときのヘッダと本文」「accept を渡したときと渡さないときの Accept」「ログインが要る要求には XSRF-TOKEN があればいつも付ける」「ログインが要らない要求は同じ宛先のときだけ付ける」と、`csrf.test.ts` の「XSRF-TOKEN で始まる別の名前を読まない」で確かめる。要件1の受入基準2の3つ目と4つ目(送り直さず、待つ時間に上限を設けない)は、`apiClient.test.ts` の「503 と答えが返らないときに送り直さない」「待つ時間の上限を設けない」で確かめる
   - _要件: 1.2, 6.3_
-  - _保留: 大タスク4の PR が main に入ったあと、所有者が `/kiro-impl frontend-modernization` を打った会話で、Claude が大タスク5を行う_
 
-- [ ] 5.2 apiClient のトークンの取り直しとエラーの扱いを作る
+- [x] 5.2 apiClient のトークンの取り直しとエラーの扱いを作る
 
   Claude は、apiClient に、design.md の「処理の流れ」と「apiClient」の節のトークンの取り直しを作り、`frontend/src/lib/apiErrorHandler.ts` に共通のエラーの扱いの6つの場合を作って、テストを書く。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/lib/__tests__/apiClient.test.ts src/lib/__tests__/apiErrorHandler.test.ts` が成功する
   - 受入基準とテストの対応: 要件1の受入基準3(1回だけ取り直して送り直し、取り直せなければログインの画面に移る)は、`apiClient.test.ts` の「401 で取り直しを1回だけ送り、元の要求を1回送り直す」「取り直しの間の 401 でも取り直しは1回で、どちらも送り直す」「取り直しの間に始まった要求は取り直しを待つ」「取り直せなければ知らせを残してログインの画面に移る」「送り直した要求の 401 では取り直さない」「skipAuthRefresh の要求は取り直さない」で確かめる。要件1の受入基準4(6つのエラーの扱い)は、`apiErrorHandler.test.ts` の6つの場合と「本文が JSON の Blob の 400 でエラーの文を入れる」で確かめる
   - _要件: 1.3, 1.4_
-  - _保留: タスク5.1 と同じ_
 
-- [ ] 5.3 orval の設定を作って型と関数を作る
+- [x] 5.3 orval の設定を作って型と関数を作る
 
   Claude は、開発のときだけ使う部品に orval を足し、`compose.yaml` の frontend のサービスに `./backend/api` を `/home/node/backend/api` へ読み取りだけでつなぐ。Claude は、次の5つのファイルの完成版を置き場 `place-5/` に作り、所有者に置いてもらう。Claude は、`frontend/orval.config.ts` を、design.md の「orval が作る型と関数」の節のとおりに作る。Claude は、`knip.json` の `entry` に `orval.config.ts` を書き、`ignore` に `src/lib/api/generated/` を書く。Claude は、`tsconfig.node.json` の `include` に `orval.config.ts` を書く。Claude は、`vite.config.ts` で、割合の計算から `src/lib/api/generated/` を外す。Claude は、`frontend/package.json` に、コマンド `generate:api` を足す。所有者が置いたあと、Claude は型と関数を作る。Claude は、作った関数が利用者の情報の更新の multipart の本文をどう作るかを読む。その作り方が design.md の「orval が作る型と関数」の節の今の形と違えば、Claude は `src/lib/api/formData.ts` を作る。そのとき、Claude は、`output.override.formData` を足した `orval.config.ts` の完成版を置き場に作り直し、所有者にもう一度置いてもらってから、型と関数を作り直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm run generate:api` が `src/lib/api/generated/` に auth、users、resumes、masters のディレクトリを作り、`run-check.sh frontend pnpm run typecheck` が成功する
   - 受入基準とテストの対応: 要件14の受入基準1から3(orval で型と関数を作る)は、テストでなく、作ったファイルが `apiClient` と TanStack Query のほかを読み込まないことを `git grep -n '^import' frontend/src/lib/api/generated` で確かめる。要件14の受入基準4(openapi-typescript を使わない)は、`frontend/package.json` を読んで確かめる。要件14の受入基準8(作ったファイルを検査から外す)は、置いた `vite.config.ts`、`knip.json`、`.oxlintrc.json`、`.oxfmtrc.json` を読んで確かめる
   - _要件: 14.1, 14.2, 14.3, 14.4, 14.8_
-  - _保留: タスク5.1 と同じ_
 
-- [ ] 5.4 認証の機能のまとまりを、作った関数に替える (並行可)
+- [x] 5.4 認証の機能のまとまりを、作った関数に替える (並行可)
 
   Claude は、`frontend/src/features/auth/` のフックと `LoginContainer.tsx` を、作った関数で backend に要求を送る形に替え、`frontend/src/features/auth/api/` の手で書いた関数と、auth の機能のまとまりだけが使う手で書いた型を消す。`LoginContainer.tsx` は、ログインの失敗が 409 かを、`ApiError` の `status` と `data` の `kind` で読む。Claude は、axios の部品を差し替えていたテストを、`protectedFetch` と `publicFetch` を差し替えて宛先、方法、本文、Accept を確かめる形に書き直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/auth` が成功し、`git grep -n axios frontend/src/features/auth` が行を出さない
   - 受入基準とテストの対応: 要件14の受入基準1と2(作った型と関数に替え、手で書いた型を消す)は、`src/features/auth` の書き直したテストの宛先と方法と本文の確認で確かめる。要件1の受入基準4の 400 の扱いと 409 の扱いは、`LoginContainer.test.tsx` の今の 409 の場合で確かめる
   - _要件: 14.1, 14.2_
   - _対象の部品: auth の機能のまとまり_
-  - _保留: タスク5.1 と同じ_
 
-- [ ] 5.5 利用者の機能のまとまりを、作った関数に替える (並行可)
+- [x] 5.5 利用者の機能のまとまりを、作った関数に替える (並行可)
 
   Claude は、`frontend/src/features/user/` のフックを作った関数に替え、`frontend/src/features/user/api/` と、user の機能のまとまりだけが使う手で書いた型を消し、テストを書き直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/user` が成功し、`git grep -n axios frontend/src/features/user` が行を出さない
   - 受入基準とテストの対応: 要件14の受入基準1と2(作った型と関数に替え、手で書いた型を消す)は、`src/features/user` の書き直したテストの宛先と方法と本文の確認で確かめる。要件1の受入基準2(multipart の本文が今と同じ)は、所有者に置いてもらって PR を出すタスク5.11で、CI の比べる E2E のテストの「利用者の情報を更新する」で確かめる
   - _要件: 14.1, 14.2_
   - _対象の部品: user の機能のまとまり_
-  - _保留: タスク5.1 と同じ_
 
-- [ ] 5.6 経歴書の一覧と編集を、作った関数に替える (並行可)
+- [x] 5.6 経歴書の一覧と編集を、作った関数に替える (並行可)
 
   Claude は、`frontend/src/features/resume/` のうち、経歴書の一覧、作成、編集、保存、削除、マスタの取得のフックを作った関数に替え、`notFoundError.ts` を `ApiError` で読む形にし、テストを書き直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run` に、替えたフックのテストと `resumeEditor.integration.test.tsx` と `resumeList.integration.test.tsx` を渡して成功する
   - 受入基準とテストの対応: 要件14の受入基準2(要求を送る関数も OpenAPI の定義から作る)は、替えたフックの書き直したテストの宛先と方法と本文の確認で確かめる。要件1の受入基準4の 404 の扱いは、`notFoundError` のテストで確かめる
   - _要件: 14.2_
   - _対象の部品: resume の機能のまとまりの一覧と編集のフック_
-  - _保留: タスク5.1 と同じ_
 
-- [ ] 5.7 経歴書の書き出しとバックアップと戻しを、作った関数に替える
+- [x] 5.7 経歴書の書き出しとバックアップと戻しを、作った関数に替える
 
   Claude は、書き出し、PDF のプレビュー、バックアップ、戻しのフックを作った関数に替え、Accept と `responseType: "blob"` を作った関数の第2引数で渡し、ファイルの名前を答えのヘッダ Content-Disposition から取る。Claude は、`frontend/src/features/resume/api/` の残りと、resume の機能のまとまりだけが使う手で書いた型を消し、テストを書き直す。Claude は、`useResumePdfPreview.test.tsx` に、file-saver の `saveAs` を差し替えて、PDF を保存させるときの名前を確かめる2つの場合を足す。PDF のプレビューのフックがヘッダを読む処理はこのタスクで替わるので、Claude は、替える PR の中で名前を確かめる。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/resume` が成功し、`git grep -n axios frontend/src/features/resume` が行を出さない
   - 受入基準とテストの対応: 要件1の受入基準2の1つ目(書き出しとバックアップの Accept)は、`useExportResume.test.ts` と `useBackupResume.test.ts` の「Accept を今と同じ値で送る」で確かめる。要件1の受入基準5(ファイルの名前)は、`useExportResume.test.ts`、`useBackupResume.test.ts`、`useResumePdfPreview.test.tsx` の「ヘッダの名前で保存させる」「ヘッダが無ければ既定の名前で保存させる」で確かめる。`useResumePdfPreview.test.tsx` の既定の名前は `resume.pdf` である。要件14の受入基準1(型を OpenAPI の定義から作り、手で書いた型を消す)は、`git grep` の出力と `src/features/resume/api/` が無いことで確かめる
   - _要件: 1.2, 1.5, 14.1_
   - _依存: 5.6_
-  - _保留: タスク5.1 と同じ_
 
-- [ ] 5.8 共通のフックと画面の読み込みを替え、axios の部品を消す
+- [x] 5.8 共通のフックと画面の読み込みを替え、axios の部品を消す
 
   Claude は、`frontend/src/hooks/` の `useGetUserInfo` と `useLogout`、`AppLoader.tsx`、`AppProvider.tsx`、`frontend/src/test/testUtils.tsx` を apiClient と作った関数に替える。Claude は、`GET /api/users/me` を `skipAuthRefresh` を付けて送る形にする。Claude は、axios と axios-auth-refresh を `frontend/package.json` から消す。Claude は、ほかに次の4つを消す。1つ目は `frontend/src/lib/` の axios の部品の5つのファイルとそのテスト、2つ目は `frontend/src/types/axios.d.ts`、3つ目は follow-redirects の版の上書き、4つ目は2つ以上の機能のまとまりが使っていた手で書いた型のうち作った型で置き換えられる型である。Claude は、`e2e/smoke.spec.ts` の axios の名前を書いた説明の文を直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm run typecheck` と `run-check.sh frontend pnpm exec vitest run src/hooks src/providers src/routes` が成功し、`run-check.sh frontend pnpm why axios` が何も出さず、`pnpm-lock.yaml` に `---` の行が無い
   - 受入基準とテストの対応: 要件6の受入基準3の2つ目(axios と axios-auth-refresh を消して fetch の共通の部品から送る)は、`pnpm why axios` の出力と、`git grep -n -e axios -e "fetch(" -- frontend/src ":!*.test.*" ":!frontend/src/test"` が `apiClient.ts` のほかを出さないことで確かめる。要件1の受入基準3の `GET /api/users/me` の扱いは、`useGetUserInfo` のテストの「skipAuthRefresh を付けて送る」で確かめる
   - _要件: 1.3, 6.3, 7.1_
-  - _保留: タスク5.1 と同じ_
 
-- [ ] 5.9 型と関数を作る手順と、axios の名前を書いた文書を書き換える
+- [x] 5.9 型と関数を作る手順と、axios の名前を書いた文書を書き換える
 
   Claude は、`frontend/CLAUDE.md` と `.kiro/steering/tech.md` に、型と関数を作る手順を書く。手順には、`pnpm run generate:api` を打つこと、作ったファイルに手でコードを書かないこと、定義が実際の答えと食い違うときに止まって所有者に報告することの3つを書く。Claude は、2つの文書の axios の名前と、axios を前提にした決まりを書き換える。
   - 完了の確かめ方: 2つの文書に型と関数を作る手順があり、`git grep -n -i axios -- frontend/CLAUDE.md .kiro/steering/tech.md` が行を出さない
   - 受入基準とテストの対応: 要件14の受入基準7(作る手順を2つの文書に書く)と要件11の受入基準7(消す部品の名前を書いた文書を書き換える)は、テストでなく、2つの文書と `git grep` の出力を読んで確かめる。要件14の受入基準6(定義が答えと食い違えば止まって報告する)は、テストでなく、文書の手順と、この PR までに食い違いを見つけたときの所有者への報告の記録で確かめる
   - _要件: 11.1, 11.7, 14.6, 14.7_
-  - _保留: タスク5.1 と同じ_
 
-- [ ] 5.10 作り直しの検査と、脆弱性を直すスクリプトの作り直しの手順を置き場に作る
+- [x] 5.10 作り直しの検査と、脆弱性を直すスクリプトの作り直しの手順を置き場に作る
 
   Claude は、`.github/workflows/ci.yaml` の frontend の品質チェックに、部品を入れたあと、書式の確認の前に `pnpm run generate:api` と `git diff --exit-code -- src/lib/api/generated` を動かす手順を足し、動かす条件のパスに `backend/api/openapi.yaml` を足した完成版を、置き場 `place-5/` に作る。Claude は、`.github/scripts/frontend-vuln-fix.sh` に部品を入れたあとに型と関数を作り直す手順を足し、テスト `test-frontend-vuln-fix.sh` の説明の文から道具の名前を消した完成版を同じ置き場に作る。Claude は、`vite.config.ts` のテストの設定から `axios-auth-refresh` の外の扱いを消した完成版を同じ置き場に作る。
   - 完了の確かめ方: 検査用の写しで、`test-frontend-vuln-fix.sh` と actionlint が成功する。実装のメモの「作り直しの検査を確かめる写し」で、定義を変えずに作り直すと `git diff` の終わりの番号が 0 になり、`backend/api/openapi.yaml` の1つの要求の名前を変えてから作り直すと 1 になる
   - 受入基準とテストの対応: 要件14の受入基準5(作り直していない型と関数が残る PR を止める)は、作り直しの検査を確かめる写しで定義を変えたときに `git diff` の終わりの番号が 1 になることで確かめる。要件9の受入基準5の4つ目(CI の品質チェックが働く)は、`test-frontend-vuln-fix.sh` の「部品を入れたあとに型と関数を作り直す」で確かめる
   - _要件: 9.5, 14.5_
-  - _保留: タスク5.1 と同じ_
 
-- [ ] 5.11 所有者に置いてもらい、テストをすべて流して PR を出す
+- [x] 5.11 所有者に置いてもらい、テストをすべて流して PR を出す
 
   Claude は、実装のメモの「所有者に置いてもらう」のとおりに置いてもらったあと、`test-frontend-vuln-fix.sh` を Linux のコンテナで流し、shellcheck と actionlint を流す。Claude は、README のワークフローの一覧の表とつながりの図と、`doc/インフラ設計/Github Actions設計/ワークフロー設計.md` を書き換え、`/verify-frontend` を流して PR を出す。Claude は、`gh api repos/{owner}/{repo}/dependency-graph/compare/main...<PR のブランチ>` で部品の差分を取る。
   - 完了の確かめ方: テストと shellcheck と actionlint と `/verify-frontend` が成功し、CI の比べる E2E のテストを含むすべての検査が成功する。部品の差分に、`manifest` が `frontend/pnpm-lock.yaml` の行があり、axios と axios-auth-refresh の消した行の `scope` が `runtime`、orval の足した行の `scope` が `development` である。PR の本文に「承認が要る理由」と「main に入れたときに本番で起きること」の欄がある
   - 受入基準とテストの対応: 要件1の受入基準2(要求の中身と回数)と受入基準8の4つ目(要求を記録して前とあとで比べる)は、CI の比べる E2E のテストの成功で確かめる。要件12の受入基準1と2(Dependabot が書き直した部品の版の一覧を読み、本番で動く部品と開発のときだけ使う部品を分ける)は、テストでなく、部品の差分の API の出力で確かめる。要件11の受入基準4(README のワークフローの一覧の表とつながりの図を書き換える)は、README を読んで確かめる
   - _要件: 1.2, 1.8, 11.4, 12.1, 12.2_
-  - _保留: タスク5.1 と同じ_
 
 - [ ] 6. 6つ目の PR で、消す部品を自前の部品に替え、使っていない部品と回り道を消す
 - [ ] 6.1 自前の状態の仕組みを作る
@@ -568,6 +557,12 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - escape-hatch のテストを流す場所: タスク3.5で、Claude の Git Bash で `test-check-escape-hatches.sh` を流すと、変える前のスクリプトでも21件が失敗した。スクリプトが `frontend/package.json` の設定の欄を比べるのに jq を使い、Git Bash に jq が無いためである。CI は Linux で流すので、Claude は、alpine のコンテナに bash、git、perl、jq と GNU の道具を入れ、置き場のファイルを写したフォルダでテストを流した。タスク3.7とタスク3.8で `.github/scripts/tests/` のテストを流すときも、Claude は同じ形のコンテナで流す
 - タスク3.8で knip の指摘を片付けた: タスク3.8で knip を流すと、main の時点からある指摘が残って失敗した。所有者は、タスク6.11の本文が片付けると書いていない指摘があるので、この PR ですべて片付けると決めた。Claude は、dnd-kit の4つの部品と mui-file-input を `frontend/package.json` から消し、`frontend/src/components/dnd/` と `frontend/src/pages/index.ts` を消し、どこからも使われていない8つの書き出しをやめた。タスク6.11で、これらの部品とファイルはもう無いので、Claude は残りの部品だけを消す。knip の設定の助言(knip.json の入口の3つが重なっている)は、検査を失敗にしないので残した
 - タスク3.8で ESLint と Prettier の名前の残りを書き換えた: `/ship-it` の決まりで、消した道具の名前の残りは同じ PR で消すので、Claude は、タスク7.3が書き換える文書と設定のうち、ESLint と Prettier の名前を書いた行を、タスク3.8で書き換えた。書き換えたのは、`README.md` の使う技術の表のリンターとフォーマッターの行、`.kiro/steering/tech.md`、`.kiro/steering/structure.md`、`REVIEW.md`、`.kiro/settings/templates/specs/design.md`、`.kiro/settings/templates/steering/tech.md`、`docker/frontend/.devcontainer/devcontainer.json` である。タスク7.3では、Claude は、これらのファイルの残りの部品の名前と、`.claude/skills/spec-review/rules/design.md` を書き換える
+- orval の版: タスク5.3で、pnpm は design.md の orval 8.52.0 を入れなかった。8.52.0 は 2026-12-05T18:57Z に公開され、`pnpm-workspace.yaml` の `minimumReleaseAge` の72時間がまだ過ぎていないためである。Claude は 8.51.0 を入れた。8.51.0 も、research.md の「8.49.0 から TypeScript を読み込まない」を満たす。Claude は、タスク5.11の `/ship-it` の前に、2026-12-08T18:57Z を過ぎていれば `pnpm add -D orval@^8.52.0 --store-dir /pnpm-store` で上げ、`pnpm run generate:api` で作り直して差分が無いことを確かめる。過ぎていなければ、Claude は、食い違いと目的を満たす理由を PR の本文に書き、合否を所有者に決めてもらう。タスク5.11の `/ship-it` の時点(2026-12-07)では過ぎていなかった。所有者は、8.51.0 のまま出荷し、8.52 以降へは Dependabot の PR で上げると判断した
+- 手元で部品を足すコマンド: `run-check.sh frontend` のコンテナで `pnpm add` を打つときは、`--store-dir /pnpm-store` を付ける。付けないと、pnpm が `node_modules` を作った置き場と違うと判断して失敗する
+- 写しでテストを流すスクリプト: タスク5.2で、Claude は、壊した写しのテストを Python から流した。Python の `subprocess` に `bash` とだけ渡すと、Windows では WSL の bash が動き、テストが流れない。Claude は `shutil.which("bash")` で Git Bash を渡した。いくつかの写しを同時に流すときは、`run-check.sh` に `--wait` を付ける。付けないと、空きを待たずに失敗で終わる
+- 起動のときの利用者の情報の取得だけに skipAuthRefresh を付けた: タスク5.8の本文は、`GET /api/users/me` を skipAuthRefresh を付けて送り、`useGetUserInfo` のテストで確かめると書く。Claude は、skipAuthRefresh を `AppLoader.tsx` の起動のときの取得だけに付け、`useGetUserInfo`(設定の画面の取得)には付けなかった。design.md の「apiClient」(220行)が skipAuthRefresh を起動のときの取得だけに付けると書き、要件1の受入基準3が、ログインの要る要求が 401 を返したらトークンを取り直して送り直すと書くためである。`useGetUserInfo` に付けると、設定の画面でログインの期限が切れたときにトークンを取り直さずエラーになり、今より悪くなる(要件1の受入基準1)。「skipAuthRefresh を付けて送る」のテストは `routeLoaders.test.ts` に置き、`useGetUserInfo.test.ts` には付けずに送ることのテストを置いた。タスクの本文との食い違いは所有者に報告し、所有者が 2026-12-07 にこの作り方で出荷してよいと判断した
+- 書式の検査の範囲: `pnpm run format` は `./src` だけを見る。Claude は、oxfmt に `e2e` のパスを渡さない。渡すと、検査の対象外の `e2e/regression/` のファイルまで書き換わる
+- useQuery のフックのテスト: 取った値の置き場(QueryClient)をテストどうしで共有すると、前のテストの値が残る。Claude は、`createQueryWrapper` をテストごとに作る
 
 ## 完了条件(全タスク共通)
 

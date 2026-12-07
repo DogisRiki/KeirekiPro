@@ -1,15 +1,19 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { get: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { fireEvent, screen } from "@testing-library/react";
 
 import type { SnsPlatform } from "@/features/resume";
 import { SnsPlatformSection, useResumeStore } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
-import { createAxiosResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { protectedFetch } from "@/lib/apiClient";
+import { createApiResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { cloneResume } from "../../../__tests__/resumeTestData";
 
@@ -44,8 +48,8 @@ const linkInput = () => screen.getByRole("textbox", { name: /^リンク/ });
 
 describe("SnsPlatformSection", () => {
     beforeEach(() => {
-        resetStoresAndMocks([() => vi.mocked(protectedApiClient.get).mockReset()]);
-        vi.mocked(protectedApiClient.get).mockResolvedValue(createAxiosResponse({ names: ["GitHub", "Zenn"] }));
+        resetStoresAndMocks([() => vi.mocked(protectedFetch).mockReset()]);
+        vi.mocked(protectedFetch).mockResolvedValue(createApiResponse({ names: ["GitHub", "Zenn"] }));
     });
 
     it("SNSが選ばれていないときは、選択を促す文言だけを表示すること", () => {

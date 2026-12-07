@@ -1,17 +1,21 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import type { Resume } from "@/features/resume";
 import { buildPayloadForEntry, TEMP_ID_PREFIX, useCreateProject, useResumeStore } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
+import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
-import type { ErrorResponse } from "@/types";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useCreateProject", () => {
     const wrapper = createQueryWrapper();
@@ -118,7 +122,7 @@ describe("useCreateProject", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
         useResumeStore.getState().clearResume();
-        vi.mocked(protectedApiClient.post).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         vi.spyOn(useNotificationStore.getState(), "setNotification");
         vi.spyOn(useResumeStore.getState(), "updateResumeFromServer");
         vi.spyOn(useResumeStore.getState(), "removeDirtyEntryId");
@@ -154,8 +158,8 @@ describe("useCreateProject", () => {
             ] as any,
         };
 
-        const mockResponse = { status: 201, data: serverResume };
-        vi.mocked(protectedApiClient.post).mockResolvedValueOnce(mockResponse);
+        const mockResponse = createApiResponse(serverResume, 201);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
 
         const { result } = renderHook(() => useCreateProject("resume-1"), { wrapper });
 
@@ -220,6 +224,65 @@ describe("useCreateProject", () => {
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/resumes/resume-1/projects",
+            method: "POST",
+            body: {
+                companyName: baseProject.companyName,
+                startDate: baseProject.startDate,
+                endDate: baseProject.endDate,
+                isActive: baseProject.active,
+                name: baseProject.name,
+                overview: baseProject.overview,
+                teamComp: baseProject.teamComp,
+                role: baseProject.role,
+                achievement: baseProject.achievement,
+                requirements: baseProject.process.requirements,
+                basicDesign: baseProject.process.basicDesign,
+                detailedDesign: baseProject.process.detailedDesign,
+                implementation: baseProject.process.implementation,
+                integrationTest: baseProject.process.integrationTest,
+                systemTest: baseProject.process.systemTest,
+                maintenance: baseProject.process.maintenance,
+                frontendLanguages: baseProject.techStack.frontend.languages,
+                frontendFrameworks: baseProject.techStack.frontend.frameworks,
+                frontendLibraries: baseProject.techStack.frontend.libraries,
+                frontendBuildTools: baseProject.techStack.frontend.buildTools,
+                frontendPackageManagers: baseProject.techStack.frontend.packageManagers,
+                frontendLinters: baseProject.techStack.frontend.linters,
+                frontendFormatters: baseProject.techStack.frontend.formatters,
+                frontendTestingTools: baseProject.techStack.frontend.testingTools,
+                backendLanguages: baseProject.techStack.backend.languages,
+                backendFrameworks: baseProject.techStack.backend.frameworks,
+                backendLibraries: baseProject.techStack.backend.libraries,
+                backendBuildTools: baseProject.techStack.backend.buildTools,
+                backendPackageManagers: baseProject.techStack.backend.packageManagers,
+                backendLinters: baseProject.techStack.backend.linters,
+                backendFormatters: baseProject.techStack.backend.formatters,
+                backendTestingTools: baseProject.techStack.backend.testingTools,
+                ormTools: baseProject.techStack.backend.ormTools,
+                auth: baseProject.techStack.backend.auth,
+                clouds: baseProject.techStack.infrastructure.clouds,
+                operatingSystems: baseProject.techStack.infrastructure.operatingSystems,
+                containers: baseProject.techStack.infrastructure.containers,
+                databases: baseProject.techStack.infrastructure.databases,
+                webServers: baseProject.techStack.infrastructure.webServers,
+                ciCdTools: baseProject.techStack.infrastructure.ciCdTools,
+                iacTools: baseProject.techStack.infrastructure.iacTools,
+                monitoringTools: baseProject.techStack.infrastructure.monitoringTools,
+                loggingTools: baseProject.techStack.infrastructure.loggingTools,
+                sourceControls: baseProject.techStack.tools.sourceControls,
+                projectManagements: baseProject.techStack.tools.projectManagements,
+                communicationTools: baseProject.techStack.tools.communicationTools,
+                documentationTools: baseProject.techStack.tools.documentationTools,
+                apiDevelopmentTools: baseProject.techStack.tools.apiDevelopmentTools,
+                designTools: baseProject.techStack.tools.designTools,
+                editors: baseProject.techStack.tools.editors,
+                developmentEnvironments: baseProject.techStack.tools.developmentEnvironments,
+            },
+            accept: DEFAULT_ACCEPT,
+        });
+
         // projectsのマージ結果：
         // - 保存対象のtempIdは除外
         // - ローカルのみのエントリー（localOnlyTempId）を先頭へ
@@ -260,13 +323,9 @@ describe("useCreateProject", () => {
                 name: ["入力してください。"],
             },
         };
-        const mockError = {
-            response: {
-                data: mockErrorResponse,
-            },
-        };
+        const mockError = new ApiError(400, mockErrorResponse, new Headers());
 
-        vi.mocked(protectedApiClient.post).mockRejectedValueOnce(mockError);
+        vi.mocked(protectedFetch).mockRejectedValueOnce(mockError);
 
         const { result } = renderHook(() => useCreateProject("resume-1"), { wrapper });
 
@@ -349,7 +408,7 @@ describe("useCreateProject", () => {
         useResumeStore.getState().addDirtyEntryId(tempId);
 
         let resolveSave: (value: unknown) => void = () => undefined;
-        vi.mocked(protectedApiClient.post).mockReturnValueOnce(
+        vi.mocked(protectedFetch).mockReturnValueOnce(
             new Promise((resolve) => {
                 resolveSave = resolve;
             }),
@@ -360,7 +419,7 @@ describe("useCreateProject", () => {
         act(() => {
             result.current.mutate({ tempId, payload: buildPayloadForEntry("project", entry) });
         });
-        await waitFor(() => expect(protectedApiClient.post).toHaveBeenCalled());
+        await waitFor(() => expect(protectedFetch).toHaveBeenCalled());
 
         // 保存が終わる前に文字を打つ
         act(() => {

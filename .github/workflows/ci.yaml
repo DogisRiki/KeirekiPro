@@ -51,8 +51,11 @@ jobs:
           # として黙ってスキップされる(= ビルドされないまま緑になる)ため使わない。
           list-files: json
           filters: |
+            # frontend の型と関数は backend/api/openapi.yaml から作るので、定義だけを変えた PR でも
+            # frontend-test の作り直しの検査を動かす
             frontend:
               - 'frontend/**'
+              - 'backend/api/openapi.yaml'
             # backend-test を動かすかの見分け。本番のイメージの Dockerfile は
             # docker/backend/ にあるので、docker/backend/** も含める。
             backend:
@@ -197,6 +200,16 @@ jobs:
       # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
       - name: Setup frontend
         uses: ./.github/actions/frontend-setup
+
+      # backend/api/openapi.yaml から型と関数を作り直し、作り直していないファイルが PR に残っていれば失敗させる。
+      # 定義に新しいまとまりが増えると新しいファイルができるので、git add -N で差分に出してから探す
+      - name: Generate API client
+        run: pnpm run generate:api
+
+      - name: Check generated API client
+        run: |
+          git add --intent-to-add -- src/lib/api/generated
+          git diff --exit-code -- src/lib/api/generated
 
       - name: Run Format
         run: pnpm run format

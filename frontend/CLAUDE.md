@@ -11,7 +11,7 @@ frontend配下を変更するとき常に適用する。ディレクトリ間の
 | `src/features/<機能>/` | 機能固有の api / components / hooks / stores / types。**feature間の相互importは禁止**(oxlintが検知)。他featureから使いたくなったら共通層へ昇格する |
 | `src/components/` | 機能に依存しない共通UI(layouts / ui / errors)。features/ を参照できない |
 | `src/pages/` | ルーティング単位の薄いページ。featureのContainerを組み合わせるだけにする |
-| `src/hooks/` `src/utils/` `src/lib/` | 機能非依存の共通ロジック。lib/ はaxiosクライアント等の外部ライブラリ設定 |
+| `src/hooks/` `src/utils/` `src/lib/` | 機能非依存の共通ロジック。lib/ は backend に要求を送る共通の部品(`apiClient.ts`)と、orval が作った型と関数(`api/generated/`)等 |
 | `src/stores/` | アプリ全域のZustandストア(認証・テーマ等) |
 | `src/config/` | パス定義(`paths.ts`)・環境設定 |
 
@@ -22,6 +22,19 @@ frontend配下を変更するとき常に適用する。ディレクトリ間の
 - **server state**(APIから取るもの)= TanStack Query。手動でstoreにコピーしない
 - **client state**(UIの状態・認証フラグ等)= Zustand
 - フォーム状態はコンポーネントローカルで持つ
+
+## backend とやり取りする型と関数(orval)
+
+backend とやり取りするデータの型と、要求を送る関数と TanStack Query の関数は、orval が `backend/api/openapi.yaml` から
+`src/lib/api/generated/` に作る。作った関数は `src/lib/apiClient.ts` を通して要求を送る。
+
+- `backend/api/openapi.yaml` を変えたら、`bash .claude/scripts/parallel/run-check.sh frontend pnpm run generate:api` を打って作り直し、
+  作り直したファイルを同じ PR に入れる
+- `src/lib/api/generated/` に手でコードを書かない。作り直すたびに書き換わるためである。
+  作った型を画面の形に直すとき(例: `authProviders` の null を空の一覧にする)は、`src/utils/` などの手で書くコードに置く
+- `backend/api/openapi.yaml` の定義が、backend が実際に返す答えと食い違うと分かったら、定義を直さずに止まり、
+  食い違う API と、定義と実際の答えの違いを所有者に報告する
+- 要求は作った関数で送る。`fetch` を直接呼ぶのは `src/lib/apiClient.ts` だけにする
 
 ## テスト方針
 

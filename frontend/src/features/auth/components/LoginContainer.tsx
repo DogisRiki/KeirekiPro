@@ -1,9 +1,7 @@
 import { Alert } from "@mui/material";
-import type { AxiosError } from "axios";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 
-import type { EmailNotVerifiedKind } from "@/features/auth";
 import {
     EmailVerificationNotice,
     LoginForm,
@@ -11,8 +9,10 @@ import {
     useLogin,
     useResendEmailVerificationForLogin,
 } from "@/features/auth";
+import { EmailNotVerifiedErrorResponseKind } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 
-const EMAIL_NOT_VERIFIED_KINDS: readonly EmailNotVerifiedKind[] = ["PENDING_REGISTRATION", "UNVERIFIED_ACCOUNT_EMAIL"];
+const EMAIL_NOT_VERIFIED_KINDS = Object.values(EmailNotVerifiedErrorResponseKind);
 
 const UNVERIFIED_EMAIL_MESSAGE =
     "このメールアドレスのアカウントがすでにあります。先にメールアドレスとパスワードでログインし、メールアドレスの確認を済ませてください。";
@@ -22,11 +22,11 @@ const UNVERIFIED_EMAIL_MESSAGE =
  * @param error ログインの失敗
  * @returns 確認がまだの kind。ほかの失敗のときは null
  */
-const toEmailNotVerifiedKind = (error: AxiosError | null): EmailNotVerifiedKind | null => {
-    if (error?.response?.status !== 409) {
+const toEmailNotVerifiedKind = (error: ApiError | null): EmailNotVerifiedErrorResponseKind | null => {
+    if (error?.status !== 409) {
         return null;
     }
-    const kind = (error.response.data as { kind?: unknown } | undefined)?.kind;
+    const kind = (error.data as { kind?: unknown } | undefined)?.kind;
     return EMAIL_NOT_VERIFIED_KINDS.find((k) => k === kind) ?? null;
 };
 

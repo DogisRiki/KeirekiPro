@@ -1,8 +1,8 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 
-import type { CertificationListResponse } from "@/features/resume";
-import { getCertificationList } from "@/features/resume";
+import { listCertificationNames } from "@/lib/api/generated";
+import type { CertificationListResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 /**
  * 資格一覧取得フック
@@ -11,7 +11,7 @@ import { getCertificationList } from "@/features/resume";
 export const useCertificationList = (): UseQueryResult<CertificationListResponse, unknown> => {
     return useQuery({
         queryKey: ["getCertificationList"],
-        queryFn: getCertificationList,
+        queryFn: async () => (await listCertificationNames()).data,
         retry: false,
         staleTime: Infinity,
         gcTime: Infinity,

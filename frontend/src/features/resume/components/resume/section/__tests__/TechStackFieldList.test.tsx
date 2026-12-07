@@ -1,15 +1,19 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { get: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { screen, waitFor } from "@testing-library/react";
 
 import type { Project, TechStack } from "@/features/resume";
 import { TechStackFieldList, techStackInfo, useResumeStore } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
-import { createAxiosResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { protectedFetch } from "@/lib/apiClient";
+import { createApiResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { cloneResume, emptyTechStack } from "../../../__tests__/resumeTestData";
 
@@ -47,8 +51,8 @@ const openCategory = async (user: ReturnType<typeof renderList>["user"], title: 
 
 describe("TechStackFieldList", () => {
     beforeEach(() => {
-        resetStoresAndMocks([() => vi.mocked(protectedApiClient.get).mockReset()]);
-        vi.mocked(protectedApiClient.get).mockResolvedValue(createAxiosResponse(masterTechStack));
+        resetStoresAndMocks([() => vi.mocked(protectedFetch).mockReset()]);
+        vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(masterTechStack));
     });
 
     it.each(techStackInfo)("$title を開くと、そのカテゴリの入力欄を表示すること", async ({ title, fields }) => {

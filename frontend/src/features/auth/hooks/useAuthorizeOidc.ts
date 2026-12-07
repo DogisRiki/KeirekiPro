@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError } from "axios";
 
-import { authorizeOidc } from "@/features/auth";
+import { startOidcAuthorization } from "@/lib/api/generated";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
 import type { AuthProvider } from "@/types";
 
@@ -12,9 +12,9 @@ import type { AuthProvider } from "@/types";
 export const useAuthorizeOidc = () => {
     const { clearErrors } = useErrorMessageStore();
 
-    return useMutation<string, AxiosError, AuthProvider>({
+    return useMutation<string, ApiError, AuthProvider>({
         mutationFn: async (provider: AuthProvider) => {
-            const response = await authorizeOidc(provider);
+            const response = await startOidcAuthorization({ provider });
             return response.data;
         },
         onMutate: () => {

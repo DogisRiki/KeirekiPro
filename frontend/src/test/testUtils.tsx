@@ -4,14 +4,14 @@ import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AxiosResponse } from "axios";
-import { AxiosHeaders } from "axios";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
 
 import { lightTheme } from "@/config/theme";
 import { useResumeStore } from "@/features/resume";
+import type { ApiRequestInit, ApiResponse } from "@/lib/apiClient";
+import { DEFAULT_ACCEPT } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 import { useThemeStore } from "@/stores/themeStore";
 import { useUserAuthStore } from "@/stores/userAuthStore";
@@ -28,19 +28,51 @@ type AsyncHookResult<TStatus extends "isSuccess" | "isError"> = {
     current: Record<TStatus, boolean>;
 };
 
-export const createAxiosResponse = <T,>(
-    data: T,
-    overrides: Partial<Omit<AxiosResponse<T>, "data">> = {},
-): AxiosResponse<T> => ({
+/**
+ * 差し替えた protectedFetch か publicFetch が返す、成功の答えを作る
+ * @param data 答えの本文
+ * @param status 状態の番号
+ * @returns 作った関数の戻り値と同じ形の答え
+ */
+export const createApiResponse = <T,>(data: T, status = 200): ApiResponse<T> => ({
     data,
-    status: 200,
-    statusText: "OK",
-    headers: {},
-    config: {
-        headers: new AxiosHeaders(),
-    },
-    ...overrides,
+    status,
+    headers: new Headers(),
 });
+
+/**
+ * 差し替えた protectedFetch か publicFetch に渡った要求を読む。
+ * Accept は、apiClient と同じく、指定の accept、ヘッダ Accept、既定の値の順に決めた値を返す
+ * @param fetchMock 差し替えた protectedFetch か publicFetch
+ * @param index 何回目の呼び出しか(0 から数える)
+ * @returns 宛先、方法、本文(JSON の文字列は読んだ値)、Accept
+ */
+export const readRequest = (fetchMock: (url: string, options: ApiRequestInit) => unknown, index = 0) => {
+    const call = vi.mocked(fetchMock).mock.calls[index];
+    if (call === undefined) {
+        throw new Error(`${index + 1}回目の要求がありません`);
+    }
+    const [url, options] = call;
+    const { body } = options;
+    return {
+        url,
+        method: options.method,
+        body: typeof body === "string" ? (JSON.parse(body) as unknown) : body,
+        accept: options.accept ?? new Headers(options.headers).get("Accept") ?? DEFAULT_ACCEPT,
+    };
+};
+
+/**
+ * 差し替えた protectedFetch か publicFetch に渡った要求のうち、指定の方法のものを、呼ばれた順にすべて読む
+ * @param fetchMock 差し替えた protectedFetch か publicFetch
+ * @param method 読む要求の方法(GET、POST、PUT、DELETE など)
+ * @returns 宛先、方法、本文(JSON の文字列は読んだ値)、Accept の一覧
+ */
+export const readRequests = (fetchMock: (url: string, options: ApiRequestInit) => unknown, method: string) =>
+    vi
+        .mocked(fetchMock)
+        .mock.calls.map((_, index) => readRequest(fetchMock, index))
+        .filter((request) => request.method === method);
 
 /**
  * React Queryのテスト用ラッパーを生成する

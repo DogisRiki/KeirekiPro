@@ -1,7 +1,7 @@
 import { Box, FormControl, FormHelperText, InputLabel, MenuItem } from "@mui/material";
 
 import { Button, Select, TextField } from "@/components/ui";
-import type { ResumeSummary } from "@/features/resume";
+import type { ResumeSummary } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
 

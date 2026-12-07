@@ -1,16 +1,18 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: {
-        post: vi.fn(),
-    },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 
 import { RestoreSection } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
-import { createAxiosResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
+import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 const backupJson = { resume: { name: "バックアップした職務経歴書" } };
 
@@ -31,7 +33,7 @@ const restoreButton = () => screen.getByRole("button", { name: "リストア" })
 
 describe("RestoreSection", () => {
     beforeEach(() => {
-        resetStoresAndMocks([() => vi.mocked(protectedApiClient.post).mockReset()]);
+        resetStoresAndMocks([() => vi.mocked(protectedFetch).mockReset()]);
     });
 
     it("ファイルを選ぶまでは、リストアボタンを押せないこと", () => {
@@ -122,19 +124,24 @@ describe("RestoreSection", () => {
     });
 
     it("リストアボタンを押すと、選んだファイルの内容で復元を依頼すること", async () => {
-        vi.mocked(protectedApiClient.post).mockResolvedValue(createAxiosResponse({ id: "resume-1" }));
+        vi.mocked(protectedFetch).mockResolvedValue(createApiResponse({ id: "resume-1" }, 201));
         const { user } = renderWithProviders(<RestoreSection />);
         selectFiles([createJsonFile()]);
         await screen.findByText("backup.json");
 
         await user.click(restoreButton());
 
-        await waitFor(() => expect(protectedApiClient.post).toHaveBeenCalledTimes(1));
-        expect(protectedApiClient.post).toHaveBeenCalledWith("/resumes/restore", backupJson);
+        await waitFor(() => expect(protectedFetch).toHaveBeenCalledTimes(1));
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/resumes/restore",
+            method: "POST",
+            body: backupJson,
+            accept: DEFAULT_ACCEPT,
+        });
     });
 
     it("復元の処理中は、リストアボタンを押せないこと", async () => {
-        vi.mocked(protectedApiClient.post).mockReturnValue(new Promise(() => {}));
+        vi.mocked(protectedFetch).mockReturnValue(new Promise(() => {}));
         const { user } = renderWithProviders(<RestoreSection />);
         selectFiles([createJsonFile()]);
         await screen.findByText("backup.json");

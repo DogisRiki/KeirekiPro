@@ -1,4 +1,5 @@
-import type { GetResumeListResponse, Resume, TechStack } from "@/features/resume";
+import type { Resume, TechStack } from "@/features/resume";
+import type { GetResumeListResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 export const resumeSummaries: GetResumeListResponse["resumes"] = [
     {

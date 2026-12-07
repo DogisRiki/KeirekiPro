@@ -1,17 +1,20 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { get: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 import type { Resume } from "@/features/resume";
 import { useGetResumeInfo, useResumeStore } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useGetResumeInfo", () => {
     const wrapper = createQueryWrapper();
@@ -35,18 +38,25 @@ describe("useGetResumeInfo", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
         useResumeStore.getState().clearResume();
-        vi.mocked(protectedApiClient.get).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         vi.spyOn(useResumeStore.getState(), "initializeResume");
     });
 
     it("取得開始時に既存エラーを消去せず、initializeResumeが呼ばれること", async () => {
-        const mockResponse = { status: 200, data: mockResume } as AxiosResponse<Resume>;
-        vi.mocked(protectedApiClient.get).mockResolvedValueOnce(mockResponse);
+        const mockResponse = createApiResponse(mockResume, 200);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
         useErrorMessageStore.getState().setErrors({ message: "維持するエラー", errors: {} });
 
         const { result } = renderHook(() => useGetResumeInfo("resume-1"), { wrapper });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/resumes/resume-1",
+            method: "GET",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
 
         expect(useErrorMessageStore.getState().message).toBe("維持するエラー");
         expect(useResumeStore.getState().initializeResume).toHaveBeenCalledWith(mockResume);
@@ -63,8 +73,8 @@ describe("useGetResumeInfo", () => {
             createdAt: mockResume.createdAt,
             updatedAt: mockResume.updatedAt,
         };
-        const mockResponse = { status: 200, data: responseData } as unknown as AxiosResponse<Resume>;
-        vi.mocked(protectedApiClient.get).mockResolvedValueOnce(mockResponse);
+        const mockResponse = createApiResponse(responseData, 200);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
 
         const { result } = renderHook(() => useGetResumeInfo("resume-1"), { wrapper });
 
@@ -79,6 +89,6 @@ describe("useGetResumeInfo", () => {
 
         await waitFor(() => expect(result.current.isFetching).toBe(false));
 
-        expect(protectedApiClient.get).not.toHaveBeenCalled();
+        expect(protectedFetch).not.toHaveBeenCalled();
     });
 });

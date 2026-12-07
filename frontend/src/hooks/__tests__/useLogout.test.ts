@@ -1,8 +1,11 @@
 import { vi } from "vitest";
 
-// モックをセット
-vi.mock("@/lib", () => ({
-    protectedApiClient: { post: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// 要求は protectedFetch で送るので、送る関数だけを差し替える
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 const mockedNavigate = vi.fn();
@@ -11,13 +14,12 @@ vi.mock("react-router", () => ({
 }));
 
 import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 import { paths } from "@/config/paths";
 import { useLogout } from "@/hooks";
-import { protectedApiClient } from "@/lib";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useUserAuthStore } from "@/stores";
-import { createQueryWrapper, mutateHook, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, mutateHook, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useLogout", () => {
     const wrapper = createQueryWrapper();
@@ -25,16 +27,14 @@ describe("useLogout", () => {
     beforeEach(() => {
         // Zustandストアとモック関数をリセット
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.post).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         mockedNavigate.mockReset();
         // setLogoutをスパイ
         vi.spyOn(useUserAuthStore.getState(), "setLogout");
     });
 
     it("成功時はストアがクリアされ、画面遷移が実行されること", async () => {
-        // protectedApiClient.postの成功レスポンスをセット
-        const mockResponse = { status: 204, data: undefined } as AxiosResponse<void>;
-        vi.mocked(protectedApiClient.post).mockResolvedValueOnce(mockResponse);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
 
         // フックをレンダリング
         const { result } = renderHook(() => useLogout(), { wrapper });
@@ -45,8 +45,13 @@ describe("useLogout", () => {
         // 成功状態になるまで待機
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-        // protectedApiClient.postが呼び出されること
-        expect(protectedApiClient.post).toHaveBeenCalledWith("/auth/logout");
+        // 今と同じ宛先、方法、Accept で、本文を付けずに送ること
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/auth/logout",
+            method: "POST",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
 
         // setLogoutが呼び出されること
         expect(useUserAuthStore.getState().setLogout).toHaveBeenCalled();

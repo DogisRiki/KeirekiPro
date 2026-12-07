@@ -208,8 +208,10 @@ if [ "$(wc -l <<<"$ci_cmds")" -ge 5 ]; then ok "ci.yaml の frontend-test から
 else ng "ci.yaml の frontend-test から pnpm のコマンドを読めない: [$ci_cmds]"; fi
 if fake_test ''; then ok "すべて通れば 0 で終わる"; else ng "すべて通ったのに 0 以外で終わった"; fi
 expect_eq "ci.yaml の frontend-test と同じコマンドを同じ順に流す" "$(cat "$WORK/pnpm.log")" "$ci_cmds"
-if fake_test '--dir frontend run lint'; then ng "ESLint が失敗したのに 0 で終わった"
-else ok "ESLint が失敗すれば 0 以外で終わる"; fi
+expect_eq "部品を入れたあとに型と関数を作り直す" "$(sed -n '1,2p' "$WORK/pnpm.log")" \
+    "$(printf '%s\n%s' '--dir frontend install --frozen-lockfile' '--dir frontend run generate:api')"
+if fake_test '--dir frontend run lint'; then ng "lint が失敗したのに 0 で終わった"
+else ok "lint が失敗すれば 0 以外で終わる"; fi
 expect_eq "失敗したところで止め、後ろの検査を流さない" "$(tail -n 1 "$WORK/pnpm.log")" '--dir frontend run lint'
 if fake_test '--dir frontend run build'; then ng "組み立てが失敗したのに 0 で終わった"
 else ok "最後の組み立てが失敗しても 0 以外で終わる"; fi
@@ -313,6 +315,7 @@ expect_eq "PR を作れない: 理由" "$(jq -r .reason "$RD/unresolved.jsonl" 2
 run_case ok FAKE_UPDATE_FIX=1
 expect_eq "PR を作れた: 0 で終わる" "$RC" 0
 expect_eq "PR を作れた: PR を1つ作る" "$(grep -c '^gh pr create' "$RD/calls.log")" 1
+expect_eq "PR を作れた: 作り直した型と関数を PR に入れる" "$(grep -c '^git add .* frontend/src/lib/api/generated$' "$RD/calls.log")" 1
 if [ -f "$RD/unresolved.jsonl" ] && [ ! -s "$RD/unresolved.jsonl" ]; then ok "PR を作れた: 結果のファイルは空で残る(前の中身を消す)"
 else ng "PR を作れた: 結果のファイルが空でない: [$(cat "$RD/unresolved.jsonl" 2>/dev/null)]"; fi
 

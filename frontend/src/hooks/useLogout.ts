@@ -1,9 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 import { useNavigate } from "react-router";
 
 import { paths } from "@/config/paths";
-import { protectedApiClient } from "@/lib";
+import { logout } from "@/lib/api/generated";
+import type { ApiError } from "@/lib/apiClient";
 import { useUserAuthStore } from "@/stores";
 
 /**
@@ -14,8 +14,8 @@ export const useLogout = () => {
     const { setLogout } = useUserAuthStore();
     const navigate = useNavigate();
 
-    return useMutation<AxiosResponse<void>, AxiosError, void>({
-        mutationFn: () => protectedApiClient.post("/auth/logout"),
+    return useMutation<Awaited<ReturnType<typeof logout>>, ApiError, void>({
+        mutationFn: () => logout(),
         onSuccess: () => {
             setLogout();
             navigate(paths.login, { replace: true });

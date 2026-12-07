@@ -2,7 +2,8 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 
 import type { Resume } from "@/features/resume";
-import { getResumeInfo, useResumeStore } from "@/features/resume";
+import { toResume, useResumeStore } from "@/features/resume";
+import { getResume } from "@/lib/api/generated";
 
 /**
  * 職務経歴書詳細情報取得フック
@@ -15,7 +16,7 @@ export const useGetResumeInfo = (resumeId: string): UseQueryResult<Resume, unkno
     return useQuery({
         queryKey: ["getResumeInfo", resumeId],
         queryFn: async () => {
-            const data = await getResumeInfo(resumeId);
+            const data = toResume((await getResume(resumeId)).data);
             initializeResume(data);
             return data;
         },

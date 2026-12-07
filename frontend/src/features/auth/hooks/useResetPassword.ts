@@ -1,10 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 import { useNavigate } from "react-router";
 
 import { paths } from "@/config/paths";
-import type { ResetPasswordPayload } from "@/features/auth";
-import { resetPassword } from "@/features/auth";
+import { resetPassword } from "@/lib/api/generated";
+import type { ResetPasswordRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
 /**
@@ -16,8 +16,8 @@ export const useResetPassword = () => {
     const { setNotification } = useNotificationStore();
     const { clearErrors } = useErrorMessageStore();
 
-    return useMutation<AxiosResponse<void>, AxiosError, ResetPasswordPayload>({
-        mutationFn: (payload: ResetPasswordPayload) => resetPassword(payload),
+    return useMutation<Awaited<ReturnType<typeof resetPassword>>, ApiError, ResetPasswordRequest>({
+        mutationFn: (payload: ResetPasswordRequest) => resetPassword(payload),
         onMutate: () => {
             clearErrors();
         },

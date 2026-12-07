@@ -1,9 +1,12 @@
 import type * as ReactRouter from "react-router";
 import { vi } from "vitest";
 
-// モックをセット
-vi.mock("@/lib", () => ({
-    protectedApiClient: { post: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 const mockedNavigate = vi.hoisted(() => vi.fn());
@@ -16,14 +19,13 @@ vi.mock("react-router", async () => {
 });
 
 import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 import { paths } from "@/config/paths";
-import type { SetEmailAndPasswordPayload } from "@/features/user";
 import { useSetEmailAndPassword } from "@/features/user";
-import { protectedApiClient } from "@/lib";
+import type { SetEmailAndPasswordRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
-import { createQueryWrapper, mutateHook, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, mutateHook, readRequest, resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
 
 describe("useSetEmailAndPassword", () => {
@@ -32,7 +34,7 @@ describe("useSetEmailAndPassword", () => {
     beforeEach(() => {
         // Zustandストアとモック関数をリセット
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.post).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         mockedNavigate.mockReset();
         // 各種ストアをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
@@ -41,7 +43,7 @@ describe("useSetEmailAndPassword", () => {
     });
 
     it("成功すると確認のメールを送ったことと設定待ちであることを伝える文を出す", async () => {
-        const payload: SetEmailAndPasswordPayload = {
+        const payload: SetEmailAndPasswordRequest = {
             email: "new@example.com",
             password: "pass123",
             confirmPassword: "pass123",
@@ -59,8 +61,7 @@ describe("useSetEmailAndPassword", () => {
             emailVerified: false,
             pendingEmail: "new@example.com",
         };
-        const mockResponse = { status: 200, data: returnedUser } as AxiosResponse<User>;
-        vi.mocked(protectedApiClient.post).mockResolvedValueOnce(mockResponse);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(returnedUser));
 
         // フックをレンダリング
         const { result } = renderHook(() => useSetEmailAndPassword(), { wrapper });
@@ -70,6 +71,14 @@ describe("useSetEmailAndPassword", () => {
 
         // 成功状態になるまで待機
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        // メールアドレスとパスワードを設定する API に、入力した値を送ること
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/users/me/email-password",
+            method: "POST",
+            body: { email: "new@example.com", password: "pass123", confirmPassword: "pass123" },
+            accept: DEFAULT_ACCEPT,
+        });
 
         // clearErrorsがonMutateとonSuccessで計2回呼び出されること
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(2);
@@ -88,7 +97,7 @@ describe("useSetEmailAndPassword", () => {
     });
 
     it("メールアドレスなしペイロードの場合、ストア更新・通知・リダイレクトが実行されること", async () => {
-        const payload: SetEmailAndPasswordPayload = {
+        const payload: SetEmailAndPasswordRequest = {
             password: "pass123",
             confirmPassword: "pass123",
         };
@@ -104,8 +113,7 @@ describe("useSetEmailAndPassword", () => {
             emailVerified: true,
             pendingEmail: null,
         };
-        const mockResponse = { status: 200, data: returnedUser } as AxiosResponse<User>;
-        vi.mocked(protectedApiClient.post).mockResolvedValueOnce(mockResponse);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(returnedUser));
 
         // フックをレンダリング
         const { result } = renderHook(() => useSetEmailAndPassword(), { wrapper });
@@ -115,6 +123,9 @@ describe("useSetEmailAndPassword", () => {
 
         // 成功状態になるまで待機
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        // メールアドレスを入れずに送ること
+        expect(readRequest(protectedFetch).body).toEqual({ password: "pass123", confirmPassword: "pass123" });
 
         // clearErrorsがonMutateとonSuccessで計2回呼び出されること
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(2);

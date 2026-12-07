@@ -1,17 +1,17 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
     BASIC_INFO_ENTRY_ID,
     isResumeNotFoundError,
     type Resume,
     type ResumeNotFoundHandler,
-    updateResumeBasic,
-    type UpdateResumeBasicPayload,
+    toResume,
     useResumeStore,
 } from "@/features/resume";
+import { updateResumeBasic } from "@/lib/api/generated";
+import type { ErrorResponse, UpdateResumeBasicRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * 基本情報の欄
@@ -40,9 +40,9 @@ export const useUpdateResumeBasic = (resumeId: string, options?: { onResumeNotFo
     const { updateResumeFromServer, removeDirtyEntryId, setEntryErrors, clearEntryErrors } = useResumeStore();
 
     return useMutation<
-        AxiosResponse<Resume>,
-        AxiosError<ErrorResponse>,
-        UpdateResumeBasicPayload,
+        Awaited<ReturnType<typeof updateResumeBasic>>,
+        ApiError,
+        UpdateResumeBasicRequest,
         { snapshot?: BasicInfoFields }
     >({
         mutationFn: (payload) => updateResumeBasic(resumeId, payload),
@@ -55,7 +55,7 @@ export const useUpdateResumeBasic = (resumeId: string, options?: { onResumeNotFo
         },
         onSuccess: (response, _payload, onMutateResult) => {
             clearEntryErrors(BASIC_INFO_ENTRY_ID);
-            const { resumeName, date, lastName, firstName, updatedAt } = response.data;
+            const { resumeName, date, lastName, firstName, updatedAt } = toResume(response.data);
             // 保存中に基本情報へ打った文字があるか
             const current = useResumeStore.getState().resume;
             const snapshot = onMutateResult?.snapshot;
@@ -77,7 +77,7 @@ export const useUpdateResumeBasic = (resumeId: string, options?: { onResumeNotFo
                 return;
             }
 
-            const errorData = error.response?.data;
+            const errorData = error.data as ErrorResponse | undefined;
             if (errorData?.errors) {
                 setEntryErrors(BASIC_INFO_ENTRY_ID, errorData.errors);
             }

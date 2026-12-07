@@ -26,6 +26,7 @@
     },
     "include": [
         "vite.config.ts",
-        "src/test/lintRules.test.ts"
+        "src/test/lintRules.test.ts",
+        "orval.config.ts"
     ]
 }

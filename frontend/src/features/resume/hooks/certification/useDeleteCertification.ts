@@ -1,16 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
-    deleteCertification,
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
     useResumeStore,
     type ResumeNotFoundHandler,
 } from "@/features/resume";
+import { deleteCertification } from "@/lib/api/generated";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * 資格削除フック
@@ -22,7 +21,7 @@ export const useDeleteCertification = (resumeId: string, options?: { onResumeNot
     const { setNotification } = useNotificationStore();
     const { removeEntry, setActiveEntryId } = useResumeStore();
 
-    return useMutation<AxiosResponse<void>, AxiosError<ErrorResponse>, string>({
+    return useMutation<Awaited<ReturnType<typeof deleteCertification>>, ApiError, string>({
         mutationFn: (certificationId) => deleteCertification(resumeId, certificationId),
         onMutate: () => {
             // リクエスト開始時にエラーをクリア

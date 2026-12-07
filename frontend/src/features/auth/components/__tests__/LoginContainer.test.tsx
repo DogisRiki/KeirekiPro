@@ -1,27 +1,21 @@
 import { screen, waitFor } from "@testing-library/react";
-import type { AxiosResponse, InternalAxiosRequestConfig } from "axios";
-import { AxiosError, AxiosHeaders } from "axios";
 import { vi } from "vitest";
 
-import type * as Lib from "@/lib";
+import type * as ApiClient from "@/lib/apiClient";
 
 // 共通のエラーの受け口は本物を使い、通信だけを差し替える
-vi.mock("@/lib", async (importOriginal) => {
-    const actual = await importOriginal<typeof Lib>();
-    return {
-        ...actual,
-        publicApiClient: { get: vi.fn(), post: vi.fn() },
-    };
-});
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    publicFetch: vi.fn(),
+}));
 
 import { ErrorBanner } from "@/components/errors";
 import { paths } from "@/config/paths";
 import { LoginContainer } from "@/features/auth";
-import { createErrorInterceptor, publicApiClient } from "@/lib";
+import { ApiError, DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
+import { handleApiError } from "@/lib/apiErrorHandler";
 import { useNotificationStore } from "@/stores";
-import { renderWithProviders, resetStoresAndMocks } from "@/test";
-
-const config = { headers: new AxiosHeaders() } as InternalAxiosRequestConfig;
+import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 const NOT_VERIFIED_MESSAGE = "メールアドレスの確認が済んでいません。";
 const UNVERIFIED_EMAIL_MESSAGE =
@@ -30,15 +24,10 @@ const UNVERIFIED_EMAIL_MESSAGE =
 /**
  * 指定したステータスの応答で、共通のエラーの受け口を通して失敗させる
  */
-const rejectWith = (status: number, data: unknown) => {
-    const response = {
-        data,
-        status,
-        statusText: "",
-        headers: { "content-type": "application/json" },
-        config,
-    } as AxiosResponse;
-    return createErrorInterceptor()(new AxiosError("Request failed", "ERR_BAD_REQUEST", config, {}, response));
+const rejectWith = async (status: number, data: unknown): Promise<never> => {
+    const error = new ApiError(status, data, new Headers({ "content-type": "application/json" }));
+    await handleApiError(error);
+    throw error;
 };
 
 const notVerifiedResponse = (kind: string) => ({
@@ -68,12 +57,12 @@ const submitLogin = async (user: ReturnType<typeof renderLogin>["user"]) => {
 describe("LoginContainer", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
-        vi.mocked(publicApiClient.post).mockReset();
+        vi.mocked(publicFetch).mockReset();
         vi.spyOn(useNotificationStore.getState(), "setNotification");
     });
 
     it("409 の PENDING_REGISTRATION では確認がまだであることと送り直すボタンを出す", async () => {
-        vi.mocked(publicApiClient.post).mockImplementationOnce(() =>
+        vi.mocked(publicFetch).mockImplementationOnce(() =>
             rejectWith(409, notVerifiedResponse("PENDING_REGISTRATION")),
         );
 
@@ -86,9 +75,9 @@ describe("LoginContainer", () => {
     });
 
     it("409 の UNVERIFIED_ACCOUNT_EMAIL では確認のメールを送るボタンを出し、押すと入力欄のメールアドレスとパスワードで送る", async () => {
-        vi.mocked(publicApiClient.post)
+        vi.mocked(publicFetch)
             .mockImplementationOnce(() => rejectWith(409, notVerifiedResponse("UNVERIFIED_ACCOUNT_EMAIL")))
-            .mockResolvedValueOnce({ status: 204, data: undefined } as AxiosResponse<void>);
+            .mockResolvedValueOnce(createApiResponse(undefined, 204));
 
         const { user } = renderLogin();
         await submitLogin(user);
@@ -99,9 +88,14 @@ describe("LoginContainer", () => {
         await user.click(screen.getByRole("button", { name: "確認のメールを送る" }));
 
         await waitFor(() =>
-            expect(publicApiClient.post).toHaveBeenCalledWith("/auth/email-verification/resend-for-login", {
-                email: "test@example.com",
-                password: "pass1234",
+            expect(readRequest(publicFetch, 1)).toEqual({
+                url: "/api/auth/email-verification/resend-for-login",
+                method: "POST",
+                body: {
+                    email: "test@example.com",
+                    password: "pass1234",
+                },
+                accept: DEFAULT_ACCEPT,
             }),
         );
         expect(useNotificationStore.getState().setNotification).toHaveBeenCalledWith(
@@ -111,7 +105,7 @@ describe("LoginContainer", () => {
     });
 
     it("400 では今と同じ文を出し、確認がまだであることを出さない", async () => {
-        vi.mocked(publicApiClient.post).mockImplementationOnce(() =>
+        vi.mocked(publicFetch).mockImplementationOnce(() =>
             rejectWith(400, { message: "メールアドレスまたはパスワードが正しくありません。", errors: {} }),
         );
 
@@ -125,7 +119,7 @@ describe("LoginContainer", () => {
     });
 
     it("409 でも kind が分からない値のときは確認がまだであることを出さない", async () => {
-        vi.mocked(publicApiClient.post).mockImplementationOnce(() => rejectWith(409, notVerifiedResponse("UNKNOWN")));
+        vi.mocked(publicFetch).mockImplementationOnce(() => rejectWith(409, notVerifiedResponse("UNKNOWN")));
 
         const { user } = renderLogin();
         await submitLogin(user);
@@ -148,7 +142,7 @@ describe("LoginContainer", () => {
 
     it("1分たつ前に送ったときの 400 の文を ErrorBanner が出す", async () => {
         const rateLimitedMessage = "確認のメールは1分に1回まで送れます。少し待ってからもう一度お試しください。";
-        vi.mocked(publicApiClient.post)
+        vi.mocked(publicFetch)
             .mockImplementationOnce(() => rejectWith(409, notVerifiedResponse("PENDING_REGISTRATION")))
             .mockImplementationOnce(() => rejectWith(400, { message: rateLimitedMessage, errors: {} }));
 

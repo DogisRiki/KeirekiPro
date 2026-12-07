@@ -1,14 +1,11 @@
 import { Alert, Typography } from "@mui/material";
 
 import { Button } from "@/components/ui";
-
-/**
- * ログインの 409 の応答の kind(確認がまだのもの)
- */
-export type EmailNotVerifiedKind = "PENDING_REGISTRATION" | "UNVERIFIED_ACCOUNT_EMAIL";
+import type { EmailNotVerifiedErrorResponseKind } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 export interface EmailVerificationNoticeProps {
-    kind: EmailNotVerifiedKind;
+    /** ログインの 409 の答えの kind(確認がまだのもの) */
+    kind: EmailNotVerifiedErrorResponseKind;
     onSend: () => void;
     loading?: boolean;
 }

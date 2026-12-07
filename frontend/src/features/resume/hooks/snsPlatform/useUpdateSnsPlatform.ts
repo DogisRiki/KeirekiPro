@@ -1,18 +1,18 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
-    updateSnsPlatform,
+    toResume,
     useResumeStore,
     type Resume,
     type ResumeNotFoundHandler,
-    type UpdateSnsPlatformPayload,
 } from "@/features/resume";
+import { updateSnsPlatform } from "@/lib/api/generated";
+import type { SnsPlatformRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * SNSプラットフォーム更新フック
@@ -23,9 +23,9 @@ export const useUpdateSnsPlatform = (resumeId: string, options?: { onResumeNotFo
     const { setNotification } = useNotificationStore();
 
     return useMutation<
-        AxiosResponse<Resume>,
-        AxiosError<ErrorResponse>,
-        { snsPlatformId: string; payload: UpdateSnsPlatformPayload },
+        Awaited<ReturnType<typeof updateSnsPlatform>>,
+        ApiError,
+        { snsPlatformId: string; payload: SnsPlatformRequest },
         { snapshot?: Resume["snsPlatforms"][number] }
     >({
         mutationFn: ({ snsPlatformId, payload }) => updateSnsPlatform(resumeId, snsPlatformId, payload),
@@ -36,7 +36,7 @@ export const useUpdateSnsPlatform = (resumeId: string, options?: { onResumeNotFo
             return { snapshot: useResumeStore.getState().resume?.snsPlatforms.find((e) => e.id === snsPlatformId) };
         },
         onSuccess: (response, { snsPlatformId }, onMutateResult) => {
-            const { snsPlatforms: serverSnsPlatforms, updatedAt } = response.data;
+            const { snsPlatforms: serverSnsPlatforms, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
 
@@ -89,7 +89,7 @@ export const useUpdateSnsPlatform = (resumeId: string, options?: { onResumeNotFo
             }
 
             // バリデーションエラーをストアに保存
-            const errorData = error.response?.data;
+            const errorData = error.data as ErrorResponse | undefined;
             if (errorData?.errors) {
                 useResumeStore.getState().setEntryErrors(snsPlatformId, errorData.errors);
             }

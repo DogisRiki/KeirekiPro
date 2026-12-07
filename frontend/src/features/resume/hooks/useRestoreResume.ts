@@ -1,10 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 import { useNavigate } from "react-router";
 
 import { paths } from "@/config/paths";
-import type { Resume } from "@/features/resume";
-import { restoreResume } from "@/features/resume";
+import { restoreResume } from "@/lib/api/generated";
+import type { RestoreResumeRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
 /**
@@ -16,8 +16,11 @@ export const useRestoreResume = () => {
     const { setNotification } = useNotificationStore();
     const navigate = useNavigate();
 
-    return useMutation<AxiosResponse<Resume>, AxiosError, File>({
-        mutationFn: (file) => restoreResume(file),
+    return useMutation<Awaited<ReturnType<typeof restoreResume>>, ApiError, File>({
+        mutationFn: async (file) => {
+            const content = await file.text();
+            return restoreResume(JSON.parse(content) as RestoreResumeRequest);
+        },
         onMutate: () => {
             clearErrors();
         },

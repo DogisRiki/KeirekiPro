@@ -1,17 +1,17 @@
 import { redirect } from "react-router";
 
 import { paths } from "@/config/paths";
-import { protectedApiClient } from "@/lib";
+import { getUserInfo } from "@/lib/api/generated";
 import { useUserAuthStore } from "@/stores";
 import type { User } from "@/types";
+import { toUser } from "@/utils";
 
 const fetchCurrentUser = async (): Promise<User | null> => {
     try {
-        // ✅ baseURLに/apiが含まれるので先頭の/apiを削除
-        const { data } = await protectedApiClient.get<User>("/users/me", {
+        const { data } = await getUserInfo({
             skipAuthRefresh: true, // 未ログイン時に401となってもrefreshさせない
         });
-        return data;
+        return toUser(data);
     } catch {
         return null;
     }

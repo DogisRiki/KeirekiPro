@@ -1,18 +1,18 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
-    updateCertification,
+    toResume,
     useResumeStore,
     type Resume,
     type ResumeNotFoundHandler,
-    type UpdateCertificationPayload,
 } from "@/features/resume";
+import { updateCertification } from "@/lib/api/generated";
+import type { CertificationRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * 資格更新フック
@@ -23,9 +23,9 @@ export const useUpdateCertification = (resumeId: string, options?: { onResumeNot
     const { setNotification } = useNotificationStore();
 
     return useMutation<
-        AxiosResponse<Resume>,
-        AxiosError<ErrorResponse>,
-        { certificationId: string; payload: UpdateCertificationPayload },
+        Awaited<ReturnType<typeof updateCertification>>,
+        ApiError,
+        { certificationId: string; payload: CertificationRequest },
         { snapshot?: Resume["certifications"][number] }
     >({
         mutationFn: ({ certificationId, payload }) => updateCertification(resumeId, certificationId, payload),
@@ -36,7 +36,7 @@ export const useUpdateCertification = (resumeId: string, options?: { onResumeNot
             return { snapshot: useResumeStore.getState().resume?.certifications.find((e) => e.id === certificationId) };
         },
         onSuccess: (response, { certificationId }, onMutateResult) => {
-            const { certifications: serverCertifications, updatedAt } = response.data;
+            const { certifications: serverCertifications, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
 
@@ -89,7 +89,7 @@ export const useUpdateCertification = (resumeId: string, options?: { onResumeNot
             }
 
             // バリデーションエラーをストアに保存
-            const errorData = error.response?.data;
+            const errorData = error.data as ErrorResponse | undefined;
             if (errorData?.errors) {
                 useResumeStore.getState().setEntryErrors(certificationId, errorData.errors);
             }

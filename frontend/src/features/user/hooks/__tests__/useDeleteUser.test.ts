@@ -1,9 +1,12 @@
 import type * as ReactRouter from "react-router";
 import { vi } from "vitest";
 
-// モックをセット
-vi.mock("@/lib", () => ({
-    protectedApiClient: { delete: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 const mockedNavigate = vi.hoisted(() => vi.fn());
@@ -16,13 +19,12 @@ vi.mock("react-router", async () => {
 });
 
 import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 import { paths } from "@/config/paths";
 import { useDeleteUser } from "@/features/user";
-import { protectedApiClient } from "@/lib";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
-import { createQueryWrapper, mutateHook, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, mutateHook, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useDeleteUser", () => {
     const wrapper = createQueryWrapper();
@@ -30,7 +32,7 @@ describe("useDeleteUser", () => {
     beforeEach(() => {
         // Zustandストアをクリアし、モック関数をリセット
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.delete).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         mockedNavigate.mockReset();
         // 各種ストアをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
@@ -39,9 +41,8 @@ describe("useDeleteUser", () => {
     });
 
     it("成功時はエラーストアクリア後、ログアウト・通知・リダイレクトが実行されること", async () => {
-        // protectedApiClient.deleteの成功レスポンスをセット
-        const mockResponse = { status: 204, data: undefined } as AxiosResponse<void>;
-        vi.mocked(protectedApiClient.delete).mockResolvedValueOnce(mockResponse);
+        // protectedFetchの成功レスポンスをセット
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
 
         // フックをレンダリング
         const { result } = renderHook(() => useDeleteUser(), { wrapper });
@@ -51,6 +52,14 @@ describe("useDeleteUser", () => {
 
         // 成功状態になるまで待機
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        // 退会の API を呼ぶこと
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/users/me",
+            method: "DELETE",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
 
         // clearErrorsがonMutateとonSuccessで計2回呼び出されること
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(2);

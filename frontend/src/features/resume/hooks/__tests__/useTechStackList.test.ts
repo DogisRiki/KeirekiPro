@@ -1,17 +1,20 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { get: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 import type { TechStack } from "@/features/resume";
 import { useTechStackList } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useTechStackList", () => {
     const wrapper = createQueryWrapper();
@@ -64,17 +67,24 @@ describe("useTechStackList", () => {
 
     beforeEach(() => {
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.get).mockReset();
+        vi.mocked(protectedFetch).mockReset();
     });
 
     it("取得開始時に既存エラーを消去せず、データが取得されること", async () => {
-        const mockResponse = { status: 200, data: mockTechStack } as AxiosResponse<TechStack>;
-        vi.mocked(protectedApiClient.get).mockResolvedValueOnce(mockResponse);
+        const mockResponse = createApiResponse(mockTechStack, 200);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
         useErrorMessageStore.getState().setErrors({ message: "維持するエラー", errors: {} });
 
         const { result } = renderHook(() => useTechStackList(), { wrapper });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/tech-stacks",
+            method: "GET",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
 
         expect(useErrorMessageStore.getState().message).toBe("維持するエラー");
         expect(result.current.data).toEqual(mockTechStack);

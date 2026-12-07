@@ -22,19 +22,14 @@ import {
 import { useMemo, useState } from "react";
 import { HexColorPicker } from "react-colorful";
 
-import {
-    hexToRgb,
-    PDF_FONT_SIZE_OPTIONS,
-    rgbToHex,
-    type PdfFontFamily,
-    type ResumePdfSettings,
-} from "@/features/resume";
+import { hexToRgb, PDF_FONT_SIZE_OPTIONS, rgbToHex } from "@/features/resume";
+import type { PdfSettings, PdfSettingsFontFamily } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 interface ResumePdfPreviewModalProps {
     open: boolean;
     previewUrl: string | null;
-    settings: ResumePdfSettings;
-    onSettingsChange: (settings: ResumePdfSettings) => void;
+    settings: PdfSettings;
+    onSettingsChange: (settings: PdfSettings) => void;
     onRefresh: () => void;
     onReset: () => void;
     onExport: () => void;
@@ -44,7 +39,7 @@ interface ResumePdfPreviewModalProps {
 /**
  * PDFフォント種別の表示名
  */
-const fontFamilyLabels: Record<PdfFontFamily, string> = {
+const fontFamilyLabels: Record<PdfSettingsFontFamily, string> = {
     NotoSansJP: "ゴシック系（Noto Sans JP）",
     NotoSerifJP: "明朝系（Noto Serif JP）",
 };
@@ -97,7 +92,7 @@ export const ResumePdfPreviewModal = ({
     /**
      * PDF設定を部分更新する
      */
-    const updateSettings = (next: Partial<ResumePdfSettings>) => {
+    const updateSettings = (next: Partial<PdfSettings>) => {
         onSettingsChange({
             ...settings,
             ...next,
@@ -107,7 +102,7 @@ export const ResumePdfPreviewModal = ({
     /**
      * フォントサイズ設定を更新する
      */
-    const updateFontSize = (key: keyof ResumePdfSettings["fontSizes"], value: string | number | null) => {
+    const updateFontSize = (key: keyof PdfSettings["fontSizes"], value: string | number | null) => {
         if (value === null || value === "") return;
         const numeric = typeof value === "number" ? value : Number(value);
         if (!Number.isFinite(numeric)) return;
@@ -149,7 +144,7 @@ export const ResumePdfPreviewModal = ({
     /**
      * フォントサイズ入力欄を描画する
      */
-    const renderFontSizeField = (label: string, key: keyof ResumePdfSettings["fontSizes"]) => (
+    const renderFontSizeField = (label: string, key: keyof PdfSettings["fontSizes"]) => (
         <Autocomplete
             disableClearable
             freeSolo
@@ -240,10 +235,10 @@ export const ResumePdfPreviewModal = ({
                             label="フォント"
                             value={settings.fontFamily}
                             onChange={(event) =>
-                                updateSettings({ fontFamily: event.target.value as ResumePdfSettings["fontFamily"] })
+                                updateSettings({ fontFamily: event.target.value as PdfSettings["fontFamily"] })
                             }
                         >
-                            {(Object.keys(fontFamilyLabels) as PdfFontFamily[]).map((fontFamily) => (
+                            {(Object.keys(fontFamilyLabels) as PdfSettingsFontFamily[]).map((fontFamily) => (
                                 <MenuItem key={fontFamily} value={fontFamily}>
                                     {fontFamilyLabels[fontFamily]}
                                 </MenuItem>

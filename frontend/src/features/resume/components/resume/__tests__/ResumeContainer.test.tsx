@@ -1,12 +1,11 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: {
-        get: vi.fn(),
-        post: vi.fn(),
-        put: vi.fn(),
-        delete: vi.fn(),
-    },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { ThemeProvider } from "@mui/material";
@@ -14,15 +13,15 @@ import { LocalizationProvider } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { AxiosError } from "axios";
 import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
 import { lightTheme } from "@/config/theme";
 import type { Resume, SectionName } from "@/features/resume";
 import { BASIC_INFO_ENTRY_ID, RESUME_NOT_FOUND_MESSAGE, ResumeContainer, useResumeStore } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
-import { createAxiosResponse, createTestQueryClient, resetStoresAndMocks } from "@/test";
+import type { ApiRequestInit } from "@/lib/apiClient";
+import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
+import { createApiResponse, createTestQueryClient, readRequests, resetStoresAndMocks } from "@/test";
 
 import { cloneResume, emptyTechStack } from "../../__tests__/resumeTestData";
 
@@ -50,17 +49,28 @@ const sectionCases: { section: Exclude<SectionName, "basicInfo">; key: ResumeArr
         { section: "selfPromotion", key: "selfPromotions", label: "自己PR", id: "self-1" },
     ];
 
-const resumeNotFoundError = () =>
-    new AxiosError("Not Found", "ERR_BAD_REQUEST", undefined, undefined, {
-        ...createAxiosResponse({ message: RESUME_NOT_FOUND_MESSAGE, errors: {} }),
-        status: 404,
-    });
+const resumeNotFoundError = () => new ApiError(404, { message: RESUME_NOT_FOUND_MESSAGE, errors: {} }, new Headers());
 
-const serverError = () =>
-    new AxiosError("Server Error", "ERR_BAD_RESPONSE", undefined, undefined, {
-        ...createAxiosResponse({ message: "サーバーエラー", errors: {} }),
-        status: 500,
-    });
+const serverError = () => new ApiError(500, { message: "サーバーエラー", errors: {} }, new Headers());
+
+/** 方法ごとに差し替えた答え(差し替えていない方法は、beforeEach の既定の答えを返す) */
+let responders: Partial<Record<string, (url: string) => Promise<unknown>>> = {};
+
+/** 指定の方法の要求に返す答えを差し替える */
+const respondTo = (method: string, responder: (url: string) => Promise<unknown>) => {
+    responders[method] = responder;
+};
+
+/** 既定の答え: 職務経歴書と各マスタを返し、それ以外は本文なしで成功する */
+const defaultResponse = (url: string, method: string | undefined) => {
+    if (method === "GET") {
+        if (url === "/api/resumes/resume-1") return Promise.resolve(createApiResponse(fullResume()));
+        if (url === "/api/tech-stacks") return Promise.resolve(createApiResponse(emptyTechStack));
+        if (url === "/api/certifications") return Promise.resolve(createApiResponse({ names: [] }));
+        if (url === "/api/sns-platforms") return Promise.resolve(createApiResponse({ names: [] }));
+    }
+    return Promise.resolve(createApiResponse(undefined, 204));
+};
 
 /** 後から失敗させられるリクエスト */
 const deferredFailure = () => {
@@ -120,24 +130,17 @@ const notFoundShown = () => screen.findByText(/404/);
 
 describe("ResumeContainer", () => {
     beforeEach(() => {
-        resetStoresAndMocks([
-            () => vi.mocked(protectedApiClient.get).mockReset(),
-            () => vi.mocked(protectedApiClient.post).mockReset(),
-            () => vi.mocked(protectedApiClient.put).mockReset(),
-            () => vi.mocked(protectedApiClient.delete).mockReset(),
-        ]);
-        vi.mocked(protectedApiClient.get).mockImplementation((url: string) => {
-            if (url === "/resumes/resume-1") return Promise.resolve(createAxiosResponse(fullResume()));
-            if (url === "/tech-stacks") return Promise.resolve(createAxiosResponse(emptyTechStack));
-            if (url === "/certifications") return Promise.resolve(createAxiosResponse({ names: [] }));
-            if (url === "/sns-platforms") return Promise.resolve(createAxiosResponse({ names: [] }));
-            return Promise.resolve(createAxiosResponse(undefined));
+        resetStoresAndMocks([() => vi.mocked(protectedFetch).mockReset()]);
+        responders = {};
+        vi.mocked(protectedFetch).mockImplementation((url: string, options: ApiRequestInit) => {
+            const responder = options.method === undefined ? undefined : responders[options.method];
+            return responder ? responder(url) : defaultResponse(url, options.method);
         });
     });
 
     describe("読み込み", () => {
         it("読み込み中は、ローディングだけを表示すること", () => {
-            vi.mocked(protectedApiClient.get).mockReturnValue(new Promise(() => {}));
+            respondTo("GET", () => new Promise(() => {}));
 
             renderContainer();
 
@@ -146,7 +149,7 @@ describe("ResumeContainer", () => {
         });
 
         it("職務経歴書が見つからないときは、見つからない画面を表示すること", async () => {
-            vi.mocked(protectedApiClient.get).mockRejectedValue(resumeNotFoundError());
+            respondTo("GET", () => Promise.reject(resumeNotFoundError()));
 
             renderContainer();
 
@@ -155,11 +158,15 @@ describe("ResumeContainer", () => {
         });
 
         it("それ以外の理由で読み込めなかったときは、見つからない画面にせず、ローディングのままにすること", async () => {
-            vi.mocked(protectedApiClient.get).mockRejectedValue(serverError());
+            respondTo("GET", () => Promise.reject(serverError()));
 
             renderContainer();
 
-            await waitFor(() => expect(protectedApiClient.get).toHaveBeenCalledWith("/resumes/resume-1"));
+            await waitFor(() =>
+                expect(readRequests(protectedFetch, "GET").map((request) => request.url)).toContain(
+                    "/api/resumes/resume-1",
+                ),
+            );
             await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
             expect(screen.getByRole("progressbar")).toBeInTheDocument();
             expect(screen.queryByText(/404/)).not.toBeInTheDocument();
@@ -170,7 +177,7 @@ describe("ResumeContainer", () => {
     describe("職務経歴書が見つからないエラー", () => {
         it("基本情報の保存で見つからなかったときは、見つからない画面に切り替えること", async () => {
             const request = deferredFailure();
-            vi.mocked(protectedApiClient.put).mockReturnValue(request.promise);
+            respondTo("PUT", () => request.promise);
             await renderLoaded();
             act(() => store().addDirtyEntryId(BASIC_INFO_ENTRY_ID));
 
@@ -187,7 +194,7 @@ describe("ResumeContainer", () => {
             "$label の新規作成で見つからなかったときは、見つからない画面に切り替えること",
             async ({ section, key, label }) => {
                 const request = deferredFailure();
-                vi.mocked(protectedApiClient.post).mockReturnValue(request.promise);
+                respondTo("POST", () => request.promise);
                 await renderLoaded();
                 addTempEntry(section, key, "temp_new");
 
@@ -195,7 +202,7 @@ describe("ResumeContainer", () => {
                 expect(saveButton).toBeEnabled();
                 fireEvent.click(saveButton);
                 await waitFor(() => expect(saveButton).toBeDisabled());
-                expect(protectedApiClient.post).toHaveBeenCalledOnce();
+                expect(readRequests(protectedFetch, "POST")).toHaveLength(1);
 
                 request.fail();
                 expect(await notFoundShown()).toBeInTheDocument();
@@ -206,15 +213,15 @@ describe("ResumeContainer", () => {
             "$label の更新で見つからなかったときは、見つからない画面に切り替えること",
             async ({ section, label, id }) => {
                 const request = deferredFailure();
-                vi.mocked(protectedApiClient.put).mockReturnValue(request.promise);
+                respondTo("PUT", () => request.promise);
                 await renderLoaded();
                 selectEntry(section, id, { dirty: true });
 
                 const saveButton = screen.getByRole("button", { name: `${label}情報を保存` });
                 fireEvent.click(saveButton);
                 await waitFor(() => expect(saveButton).toBeDisabled());
-                expect(protectedApiClient.put).toHaveBeenCalledOnce();
-                expect(protectedApiClient.post).not.toHaveBeenCalled();
+                expect(readRequests(protectedFetch, "PUT")).toHaveLength(1);
+                expect(readRequests(protectedFetch, "POST")).toEqual([]);
 
                 request.fail();
                 expect(await notFoundShown()).toBeInTheDocument();
@@ -225,7 +232,7 @@ describe("ResumeContainer", () => {
             "$label の削除で見つからなかったときは、見つからない画面に切り替えること",
             async ({ section, label, id }) => {
                 const request = deferredFailure();
-                vi.mocked(protectedApiClient.delete).mockReturnValue(request.promise);
+                respondTo("DELETE", () => request.promise);
                 await renderLoaded();
                 selectEntry(section, id);
 
@@ -233,7 +240,7 @@ describe("ResumeContainer", () => {
                 fireEvent.click(
                     within(screen.getByRole("dialog", { name: "削除確認" })).getByRole("button", { name: "はい" }),
                 );
-                await waitFor(() => expect(protectedApiClient.delete).toHaveBeenCalledOnce());
+                await waitFor(() => expect(readRequests(protectedFetch, "DELETE")).toHaveLength(1));
 
                 request.fail();
                 expect(await notFoundShown()).toBeInTheDocument();
@@ -241,7 +248,7 @@ describe("ResumeContainer", () => {
         );
 
         it("一覧からの削除で見つからなかったときも、見つからない画面に切り替えること", async () => {
-            vi.mocked(protectedApiClient.delete).mockRejectedValue(resumeNotFoundError());
+            respondTo("DELETE", () => Promise.reject(resumeNotFoundError()));
             await renderLoaded();
             selectEntry("project", null);
 
@@ -257,7 +264,6 @@ describe("ResumeContainer", () => {
 
     describe("削除", () => {
         it("確認ダイアログで「はい」を選んだときだけ、削除のAPIを呼ぶこと", async () => {
-            vi.mocked(protectedApiClient.delete).mockResolvedValue(createAxiosResponse(undefined));
             await renderLoaded();
             selectEntry("project", "project-1");
 
@@ -267,7 +273,14 @@ describe("ResumeContainer", () => {
             );
 
             await waitFor(() =>
-                expect(protectedApiClient.delete).toHaveBeenCalledWith("/resumes/resume-1/projects/project-1"),
+                expect(readRequests(protectedFetch, "DELETE")).toEqual([
+                    {
+                        url: "/api/resumes/resume-1/projects/project-1",
+                        method: "DELETE",
+                        body: undefined,
+                        accept: DEFAULT_ACCEPT,
+                    },
+                ]),
             );
             await waitFor(() => expect(screen.queryByRole("dialog", { name: "削除確認" })).not.toBeInTheDocument());
         });
@@ -282,7 +295,7 @@ describe("ResumeContainer", () => {
             );
 
             await waitFor(() => expect(screen.queryByRole("dialog", { name: "削除確認" })).not.toBeInTheDocument());
-            expect(protectedApiClient.delete).not.toHaveBeenCalled();
+            expect(readRequests(protectedFetch, "DELETE")).toEqual([]);
             expect(store().resume?.projects.map((p) => p.id)).toEqual(["project-1"]);
             expect(store().activeEntryId).toBe("project-1");
         });
@@ -296,30 +309,37 @@ describe("ResumeContainer", () => {
             expect(screen.queryByRole("dialog", { name: "削除確認" })).not.toBeInTheDocument();
             expect(store().resume?.projects.map((p) => p.id)).toEqual(["project-1"]);
             expect(store().activeEntryId).toBeNull();
-            expect(protectedApiClient.delete).not.toHaveBeenCalled();
+            expect(readRequests(protectedFetch, "DELETE")).toEqual([]);
         });
     });
 
     describe("基本情報の保存", () => {
         it("入力どおりの値を送り、日付は年月日の形にそろえること", async () => {
-            vi.mocked(protectedApiClient.put).mockResolvedValue(createAxiosResponse(fullResume()));
+            respondTo("PUT", () => Promise.resolve(createApiResponse(fullResume())));
             await renderLoaded();
             act(() => store().updateResume({ resumeName: "新しい名前", date: "2024-05-06T00:00:00" }));
 
             fireEvent.click(screen.getByRole("button", { name: "基本情報を保存" }));
 
             await waitFor(() =>
-                expect(protectedApiClient.put).toHaveBeenCalledWith("/resumes/resume-1/basic", {
-                    resumeName: "新しい名前",
-                    date: "2024-05-06",
-                    lastName: "Yamada",
-                    firstName: "Taro",
-                }),
+                expect(readRequests(protectedFetch, "PUT")).toEqual([
+                    {
+                        url: "/api/resumes/resume-1/basic",
+                        method: "PUT",
+                        body: {
+                            resumeName: "新しい名前",
+                            date: "2024-05-06",
+                            lastName: "Yamada",
+                            firstName: "Taro",
+                        },
+                        accept: DEFAULT_ACCEPT,
+                    },
+                ]),
             );
         });
 
         it("姓名が未入力で日付が不正なときは、それぞれ空文字で送ること", async () => {
-            vi.mocked(protectedApiClient.put).mockResolvedValue(createAxiosResponse(fullResume()));
+            respondTo("PUT", () => Promise.resolve(createApiResponse(fullResume())));
             await renderLoaded();
             act(() =>
                 store().updateResume({
@@ -332,12 +352,19 @@ describe("ResumeContainer", () => {
             fireEvent.click(screen.getByRole("button", { name: "基本情報を保存" }));
 
             await waitFor(() =>
-                expect(protectedApiClient.put).toHaveBeenCalledWith("/resumes/resume-1/basic", {
-                    resumeName: "Alpha Resume",
-                    date: "",
-                    lastName: "",
-                    firstName: "",
-                }),
+                expect(readRequests(protectedFetch, "PUT")).toEqual([
+                    {
+                        url: "/api/resumes/resume-1/basic",
+                        method: "PUT",
+                        body: {
+                            resumeName: "Alpha Resume",
+                            date: "",
+                            lastName: "",
+                            firstName: "",
+                        },
+                        accept: DEFAULT_ACCEPT,
+                    },
+                ]),
             );
         });
     });

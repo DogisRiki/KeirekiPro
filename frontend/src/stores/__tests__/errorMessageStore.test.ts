@@ -1,5 +1,5 @@
+import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 describe("useErrorMessageStore", () => {
     beforeEach(() => {

@@ -2,18 +2,18 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
 import { vi } from "vitest";
 
-import type { ResumePdfSettings } from "@/features/resume";
 import { ResumePdfPreviewModal } from "@/features/resume";
+import type { PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { renderWithProviders, resetStoresAndMocks } from "@/test";
 
-const baseSettings: ResumePdfSettings = {
+const baseSettings: PdfSettings = {
     fontFamily: "NotoSansJP",
     fontSizes: { title: 16, date: 10, fullName: 10, sectionHeading: 11.5 },
     tableHeaderColor: { hex: "336699" },
 };
 
 const createHandlers = () => ({
-    onSettingsChange: vi.fn<(settings: ResumePdfSettings) => void>(),
+    onSettingsChange: vi.fn<(settings: PdfSettings) => void>(),
     onRefresh: vi.fn(),
     onReset: vi.fn(),
     onExport: vi.fn(),
@@ -24,7 +24,7 @@ const renderModal = ({
     settings = baseSettings,
     previewUrl = "blob:preview",
     open = true,
-}: { settings?: ResumePdfSettings; previewUrl?: string | null; open?: boolean } = {}) => {
+}: { settings?: PdfSettings; previewUrl?: string | null; open?: boolean } = {}) => {
     const handlers = createHandlers();
     const utils = renderWithProviders(
         <ResumePdfPreviewModal open={open} previewUrl={previewUrl} settings={settings} {...handlers} />,
@@ -265,7 +265,7 @@ describe("ResumePdfPreviewModal", () => {
     describe("色を選ぶ欄", () => {
         const square = () => screen.getByRole("slider", { name: "Color" });
         const hueBar = () => screen.getByRole("slider", { name: "Hue" });
-        const hexOf = (call: [ResumePdfSettings]) => call[0].tableHeaderColor.hex;
+        const hexOf = (call: [PdfSettings]) => call[0].tableHeaderColor.hex;
 
         /**
          * 四角と帯を、画面の左上から幅 200、高さ 100 の位置に置く。happy-dom は部品の大きさを測らないため、測った値を決める
@@ -467,9 +467,9 @@ describe("ResumePdfPreviewModal", () => {
 
         it("値は小文字の #rrggbb で変わったときだけ知らせる", () => {
             // 親が設定を持ち、変更を受け取ったら反映する
-            const onSettingsChange = vi.fn<(settings: ResumePdfSettings) => void>();
+            const onSettingsChange = vi.fn<(settings: PdfSettings) => void>();
             const Harness = () => {
-                const [settings, setSettings] = useState<ResumePdfSettings>({
+                const [settings, setSettings] = useState<PdfSettings>({
                     ...baseSettings,
                     tableHeaderColor: { hex: "808080" },
                 });

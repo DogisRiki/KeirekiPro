@@ -5,8 +5,8 @@ import { Outlet, useLocation, useNavigate } from "react-router";
 import { Footer, MainMenu, ScrollToTopButton, ThemeSwitch, UserMenu } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { useGoogleAnalytics } from "@/hooks";
+import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { useErrorMessageStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 interface ProtectedNavigationState {
     errorResponse?: ErrorResponse;

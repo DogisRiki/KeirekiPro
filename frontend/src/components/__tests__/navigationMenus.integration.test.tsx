@@ -1,19 +1,20 @@
 import { screen } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 import { Route, Routes } from "react-router";
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: {
-        post: vi.fn(),
-    },
+import type * as ApiClient from "@/lib/apiClient";
+
+// ログアウトの要求は protectedFetch で送るので、送る関数だけを差し替える
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { MainMenu, UserMenu } from "@/components/ui";
 import { paths } from "@/config/paths";
-import { protectedApiClient } from "@/lib";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useLeaveGuardStore, useUserAuthStore } from "@/stores";
-import { renderWithProviders, resetStoresAndMocks } from "@/test";
+import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
 
 const user: User = {
@@ -33,8 +34,8 @@ describe("navigation menus", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
         useLeaveGuardStore.setState({ confirmLeave: null });
-        vi.mocked(protectedApiClient.post).mockReset();
-        vi.mocked(protectedApiClient.post).mockResolvedValue({ data: undefined } as AxiosResponse<void>);
+        vi.mocked(protectedFetch).mockReset();
+        vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(undefined, 204));
     });
 
     it("MainMenuはmenu表示後のclickで対象画面へ遷移すること", async () => {
@@ -76,7 +77,12 @@ describe("navigation menus", () => {
         await uiUser.click(screen.getByRole("menuitem", { name: /ログアウト/ }));
 
         expect(await screen.findByText("login destination")).toBeInTheDocument();
-        expect(protectedApiClient.post).toHaveBeenCalledWith("/auth/logout");
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/auth/logout",
+            method: "POST",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
         expect(useUserAuthStore.getState().isAuthenticated).toBe(false);
     });
 
@@ -91,7 +97,7 @@ describe("navigation menus", () => {
         await uiUser.click(screen.getByRole("menuitem", { name: /ログアウト/ }));
 
         expect(confirmLeave).toHaveBeenCalledTimes(1);
-        expect(protectedApiClient.post).not.toHaveBeenCalled();
+        expect(protectedFetch).not.toHaveBeenCalled();
         expect(useUserAuthStore.getState().isAuthenticated).toBe(true);
     });
 
@@ -115,6 +121,11 @@ describe("navigation menus", () => {
 
         expect(await screen.findByText("login destination")).toBeInTheDocument();
         expect(confirmLeave).toHaveBeenCalledTimes(1);
-        expect(protectedApiClient.post).toHaveBeenCalledWith("/auth/logout");
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/auth/logout",
+            method: "POST",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
     });
 });

@@ -1,17 +1,20 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 import type { Resume } from "@/features/resume";
 import { useDeleteCertification, useResumeStore } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
+import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useDeleteCertification", () => {
     const wrapper = createQueryWrapper();
@@ -46,8 +49,7 @@ describe("useDeleteCertification", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
         useResumeStore.getState().clearResume();
-        vi.mocked(protectedApiClient.delete).mockReset();
-        vi.mocked(protectedApiClient.get).mockReset();
+        vi.mocked(protectedFetch).mockReset();
 
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
         vi.spyOn(useNotificationStore.getState(), "setNotification");
@@ -67,8 +69,8 @@ describe("useDeleteCertification", () => {
         useResumeStore.getState().setActiveEntryId(certificationId);
         useResumeStore.getState().addDirtyEntryId(certificationId);
 
-        const mockResponse = { status: 200, data: undefined } as AxiosResponse<void>;
-        vi.mocked(protectedApiClient.delete).mockResolvedValueOnce(mockResponse);
+        const mockResponse = createApiResponse(undefined, 204);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
 
         const { result } = renderHook(() => useDeleteCertification("resume-1"), { wrapper });
 
@@ -77,6 +79,13 @@ describe("useDeleteCertification", () => {
         });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        expect(readRequest(protectedFetch)).toEqual({
+            url: `/api/resumes/resume-1/certifications/${certificationId}`,
+            method: "DELETE",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
 
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(2);
         expect(useResumeStore.getState().resume?.certifications).toEqual([
@@ -93,8 +102,8 @@ describe("useDeleteCertification", () => {
         useResumeStore.getState().setActiveSection("certification");
         useResumeStore.getState().setActiveEntryId("cert-2");
 
-        const mockResponse = { status: 200, data: undefined } as AxiosResponse<void>;
-        vi.mocked(protectedApiClient.delete).mockResolvedValueOnce(mockResponse);
+        const mockResponse = createApiResponse(undefined, 204);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
 
         const { result } = renderHook(() => useDeleteCertification("resume-1"), { wrapper });
 
@@ -128,16 +137,10 @@ describe("useDeleteCertification", () => {
         useResumeStore.getState().setActiveSection("certification");
         useResumeStore.getState().setActiveEntryId(certificationId);
 
-        vi.mocked(protectedApiClient.delete).mockRejectedValueOnce({
-            isAxiosError: true,
-            response: {
-                status: 404,
-                data: { message: "対象の資格が存在しません。", errors: {} },
-            },
-        });
-        vi.mocked(protectedApiClient.get).mockResolvedValueOnce({
-            data: responseWithoutSections,
-        } as unknown as AxiosResponse<Resume>);
+        vi.mocked(protectedFetch).mockRejectedValueOnce(
+            new ApiError(404, { message: "対象の資格が存在しません。", errors: {} }, new Headers()),
+        );
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(responseWithoutSections));
 
         const { result } = renderHook(() => useDeleteCertification("resume-1"), { wrapper });
 
@@ -148,7 +151,12 @@ describe("useDeleteCertification", () => {
         await waitFor(() => expect(result.current.isError).toBe(true));
         await waitFor(() => expect(useResumeStore.getState().resume?.certifications).toEqual([]));
 
-        expect(protectedApiClient.get).toHaveBeenCalledWith("/resumes/resume-1");
+        expect(readRequest(protectedFetch, 1)).toEqual({
+            url: "/api/resumes/resume-1",
+            method: "GET",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
         expect(useResumeStore.getState().activeEntryId).toBeNull();
     });
 });

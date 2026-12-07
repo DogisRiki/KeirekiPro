@@ -1,12 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 import { useNavigate } from "react-router";
 
 import { paths } from "@/config/paths";
-import type { SetEmailAndPasswordPayload } from "@/features/user";
-import { setEmailAndPassword } from "@/features/user";
+import { setEmailAndPassword } from "@/lib/api/generated";
+import type { SetEmailAndPasswordRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
-import type { User } from "@/types";
+import { toUser } from "@/utils";
 
 /**
  * メールアドレス+パスワード設定フック
@@ -18,7 +18,7 @@ export const useSetEmailAndPassword = () => {
     const { setNotification } = useNotificationStore();
     const { updateUserInfo: patchUser } = useUserAuthStore();
 
-    return useMutation<AxiosResponse<User>, AxiosError, SetEmailAndPasswordPayload>({
+    return useMutation<Awaited<ReturnType<typeof setEmailAndPassword>>, ApiError, SetEmailAndPasswordRequest>({
         mutationFn: (payload) => setEmailAndPassword(payload),
         onMutate: () => {
             clearErrors();
@@ -30,7 +30,7 @@ export const useSetEmailAndPassword = () => {
                 ? "確認のメールを送りました。\nメールの中の確認のリンクを押すまで、メールアドレスは設定待ちです。"
                 : "パスワードを設定しました。";
             setNotification(message, "success");
-            patchUser(response.data); // ストアを反映
+            patchUser(toUser(response.data)); // ストアを反映
             navigate(paths.user, { replace: true });
         },
     });

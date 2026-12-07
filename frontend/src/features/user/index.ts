@@ -1,12 +1,5 @@
 export * from "@/features/user/types/userState";
 
-export * from "@/features/user/api/changePassword";
-export * from "@/features/user/api/deleteUser";
-export * from "@/features/user/api/removeAuthProvider";
-export * from "@/features/user/api/sendEmailVerification";
-export * from "@/features/user/api/setEmailAndPassword";
-export * from "@/features/user/api/updateUserInfo";
-
 export * from "@/features/user/hooks/useChangePassword";
 export * from "@/features/user/hooks/useDeleteUser";
 export * from "@/features/user/hooks/useRemoveAuthProvider";

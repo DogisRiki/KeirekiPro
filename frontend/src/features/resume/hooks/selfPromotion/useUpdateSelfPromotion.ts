@@ -1,18 +1,18 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
-    updateSelfPromotion,
+    toResume,
     useResumeStore,
     type Resume,
     type ResumeNotFoundHandler,
-    type UpdateSelfPromotionPayload,
 } from "@/features/resume";
+import { updateSelfPromotion } from "@/lib/api/generated";
+import type { SelfPromotionRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * 自己PR更新フック
@@ -23,9 +23,9 @@ export const useUpdateSelfPromotion = (resumeId: string, options?: { onResumeNot
     const { setNotification } = useNotificationStore();
 
     return useMutation<
-        AxiosResponse<Resume>,
-        AxiosError<ErrorResponse>,
-        { selfPromotionId: string; payload: UpdateSelfPromotionPayload },
+        Awaited<ReturnType<typeof updateSelfPromotion>>,
+        ApiError,
+        { selfPromotionId: string; payload: SelfPromotionRequest },
         { snapshot?: Resume["selfPromotions"][number] }
     >({
         mutationFn: ({ selfPromotionId, payload }) => updateSelfPromotion(resumeId, selfPromotionId, payload),
@@ -36,7 +36,7 @@ export const useUpdateSelfPromotion = (resumeId: string, options?: { onResumeNot
             return { snapshot: useResumeStore.getState().resume?.selfPromotions.find((e) => e.id === selfPromotionId) };
         },
         onSuccess: (response, { selfPromotionId }, onMutateResult) => {
-            const { selfPromotions: serverSelfPromotions, updatedAt } = response.data;
+            const { selfPromotions: serverSelfPromotions, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
 
@@ -89,7 +89,7 @@ export const useUpdateSelfPromotion = (resumeId: string, options?: { onResumeNot
             }
 
             // バリデーションエラーをストアに保存
-            const errorData = error.response?.data;
+            const errorData = error.data as ErrorResponse | undefined;
             if (errorData?.errors) {
                 useResumeStore.getState().setEntryErrors(selfPromotionId, errorData.errors);
             }

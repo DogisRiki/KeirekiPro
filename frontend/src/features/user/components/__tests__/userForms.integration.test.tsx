@@ -1,16 +1,13 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 import { Route, Routes } from "react-router";
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: {
-        get: vi.fn(),
-        put: vi.fn(),
-        patch: vi.fn(),
-        post: vi.fn(),
-        delete: vi.fn(),
-    },
+import type * as ApiClient from "@/lib/apiClient";
+
+// 利用者の情報の取得と利用者の機能のまとまりの要求は protectedFetch で送るので、送る関数だけを差し替える
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { paths } from "@/config/paths";
@@ -21,9 +18,9 @@ import {
     SettingUserContainer,
     SettingUserForm,
 } from "@/features/user";
-import { protectedApiClient } from "@/lib";
+import { type ApiResponse, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
-import { renderWithProviders, resetStoresAndMocks } from "@/test";
+import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
 
 const baseUser: User = {
@@ -47,21 +44,44 @@ const messages = {
     providerMessage: null,
 };
 
+const isUserInfoRequest = (url: string, method: string | undefined) => url === "/api/users/me" && method === "GET";
+
+// 設定の画面は、開くと利用者の情報を取り直す。その答えはサーバーの今の利用者で返し、操作で送る要求には積んだ答えを順に返す
+let serverUser: User = baseUser;
+const queuedResponses: ApiResponse<unknown>[] = [];
+const respondNext = (response: ApiResponse<unknown>) => queuedResponses.push(response);
+
+// 利用者の情報の取得を除いた、操作で送った要求
+const sentRequests = () =>
+    vi
+        .mocked(protectedFetch)
+        .mock.calls.map((_, index) => readRequest(protectedFetch, index))
+        .filter((request) => !isUserInfoRequest(request.url, request.method));
+
+// 操作で送った最初の要求
+const firstSentRequest = () => {
+    const [request] = sentRequests();
+    if (request === undefined) {
+        throw new Error("操作で送った要求がありません");
+    }
+    return request;
+};
+
 describe("user forms", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.get).mockReset();
-        vi.mocked(protectedApiClient.put).mockReset();
-        vi.mocked(protectedApiClient.patch).mockReset();
-        vi.mocked(protectedApiClient.post).mockReset();
-        vi.mocked(protectedApiClient.delete).mockReset();
-        vi.mocked(protectedApiClient.get).mockResolvedValue({ data: baseUser } as AxiosResponse<User>);
+        serverUser = baseUser;
+        queuedResponses.length = 0;
+        vi.mocked(protectedFetch).mockReset();
+        vi.mocked(protectedFetch).mockImplementation(async (url, options) =>
+            isUserInfoRequest(url, options.method) ? createApiResponse(serverUser) : queuedResponses.shift(),
+        );
     });
 
     it("SettingUserContainerは保存後に更新後ユーザーをストアとsuccess通知へ反映すること", async () => {
         const updatedUser = { ...baseUser, username: "updated-user", twoFactorAuthEnabled: true };
         useUserAuthStore.getState().setLogin(baseUser);
-        vi.mocked(protectedApiClient.put).mockResolvedValueOnce({ data: updatedUser } as AxiosResponse<User>);
+        respondNext(createApiResponse(updatedUser));
 
         const { user } = renderWithProviders(<SettingUserContainer />);
 
@@ -71,12 +91,13 @@ describe("user forms", () => {
         await user.click(screen.getByRole("switch", { name: /二段階認証/ }));
         await user.click(screen.getByRole("button", { name: "保存" }));
 
-        await waitFor(() =>
-            expect(protectedApiClient.put).toHaveBeenCalledWith("/users/me", expect.any(FormData), expect.any(Object)),
-        );
-        const formData = vi.mocked(protectedApiClient.put).mock.calls[0][1] as FormData;
-        expect(formData.get("username")).toBe("updated-user");
-        expect(formData.get("twoFactorAuthEnabled")).toBe("true");
+        await waitFor(() => expect(sentRequests()).toHaveLength(1));
+        const request = firstSentRequest();
+        expect(request).toMatchObject({ url: "/api/users/me", method: "PUT", accept: DEFAULT_ACCEPT });
+        expect([...(request.body as FormData).entries()]).toEqual([
+            ["username", "updated-user"],
+            ["twoFactorAuthEnabled", "true"],
+        ]);
         expect(useUserAuthStore.getState().user).toEqual(updatedUser);
         expect(useNotificationStore.getState()).toMatchObject({
             message: "ユーザー情報を更新しました。",
@@ -87,13 +108,18 @@ describe("user forms", () => {
 
     it("SettingUserContainerはプロバイダー解除をUIから反映すること", async () => {
         useUserAuthStore.getState().setLogin(baseUser);
-        vi.mocked(protectedApiClient.delete).mockResolvedValueOnce({ data: undefined } as AxiosResponse<void>);
+        respondNext(createApiResponse(undefined, 204));
 
         const { user } = renderWithProviders(<SettingUserContainer />);
 
         await user.click(await screen.findByRole("button", { name: "解除する" }));
 
-        await waitFor(() => expect(protectedApiClient.delete).toHaveBeenCalledWith("/users/me/auth-provider/google"));
+        await waitFor(() =>
+            expect(firstSentRequest()).toMatchObject({
+                url: "/api/users/me/auth-provider/google",
+                method: "DELETE",
+            }),
+        );
         expect(useUserAuthStore.getState().user?.authProviders).toEqual([]);
         expect(useNotificationStore.getState()).toMatchObject({
             message: "連携を解除しました。",
@@ -104,7 +130,7 @@ describe("user forms", () => {
 
     it("SettingUserContainerは退会確認のcancelでは削除せずconfirmでログアウトしてログイン画面へ遷移すること", async () => {
         useUserAuthStore.getState().setLogin(baseUser);
-        vi.mocked(protectedApiClient.delete).mockResolvedValueOnce({ data: undefined } as AxiosResponse<void>);
+        respondNext(createApiResponse(undefined, 204));
 
         const { user } = renderWithProviders(
             <Routes>
@@ -117,13 +143,13 @@ describe("user forms", () => {
         await user.click(await screen.findByRole("button", { name: "退会" }));
         await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "いいえ" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-        expect(protectedApiClient.delete).not.toHaveBeenCalled();
+        expect(sentRequests()).toEqual([]);
 
         await user.click(screen.getByRole("button", { name: "退会" }));
         await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "はい" }));
 
         expect(await screen.findByText("login destination")).toBeInTheDocument();
-        expect(protectedApiClient.delete).toHaveBeenCalledWith("/users/me");
+        expect(firstSentRequest()).toMatchObject({ url: "/api/users/me", method: "DELETE" });
         expect(useUserAuthStore.getState().isAuthenticated).toBe(false);
     });
 
@@ -182,10 +208,8 @@ describe("user forms", () => {
     it("SettingUserContainerはサーバーから届いた二段階認証の設定を出し、スイッチを触らずに保存したときは送らないこと", async () => {
         const latestUser = { ...baseUser, twoFactorAuthEnabled: true };
         useUserAuthStore.getState().setLogin(baseUser);
-        vi.mocked(protectedApiClient.get).mockResolvedValue({ data: latestUser } as AxiosResponse<User>);
-        vi.mocked(protectedApiClient.put).mockResolvedValueOnce({
-            data: { ...latestUser, username: "updated-user" },
-        } as AxiosResponse<User>);
+        serverUser = latestUser;
+        respondNext(createApiResponse({ ...latestUser, username: "updated-user" }));
 
         const { user } = renderWithProviders(<SettingUserContainer />);
 
@@ -195,10 +219,8 @@ describe("user forms", () => {
         await user.type(usernameInput, "updated-user");
         await user.click(screen.getByRole("button", { name: "保存" }));
 
-        await waitFor(() => expect(protectedApiClient.put).toHaveBeenCalledTimes(1));
-        const formData = vi.mocked(protectedApiClient.put).mock.calls[0][1] as FormData;
-        expect(formData.get("username")).toBe("updated-user");
-        expect(formData.has("twoFactorAuthEnabled")).toBe(false);
+        await waitFor(() => expect(sentRequests()).toHaveLength(1));
+        expect([...(firstSentRequest().body as FormData).entries()]).toEqual([["username", "updated-user"]]);
     });
 
     it("SettingUserContainerはJPEG、PNG、GIFのほかの画像を受け付けず、エラーを出すこと", async () => {
@@ -242,7 +264,7 @@ describe("user forms", () => {
 
     it("ChangePasswordContainerは成功後に入力値をクリアしsuccess通知を設定すること", async () => {
         useUserAuthStore.getState().setLogin({ ...baseUser, authProviders: [] });
-        vi.mocked(protectedApiClient.patch).mockResolvedValueOnce({ data: undefined } as AxiosResponse<void>);
+        respondNext(createApiResponse(undefined, 204));
 
         const { user } = renderWithProviders(<ChangePasswordContainer />);
 
@@ -253,9 +275,11 @@ describe("user forms", () => {
         await user.click(screen.getByRole("button", { name: "変更" }));
 
         await waitFor(() =>
-            expect(protectedApiClient.patch).toHaveBeenCalledWith("/users/me/password", {
-                nowPassword: "current-pass",
-                newPassword: "next-pass",
+            expect(firstSentRequest()).toEqual({
+                url: "/api/users/me/password",
+                method: "PATCH",
+                body: { nowPassword: "current-pass", newPassword: "next-pass" },
+                accept: DEFAULT_ACCEPT,
             }),
         );
         expect(nowPasswordInput).toHaveValue("");
@@ -309,7 +333,7 @@ describe("user forms", () => {
             pendingEmail: "provider@example.com",
         };
         useUserAuthStore.getState().setLogin(providerOnlyUser);
-        vi.mocked(protectedApiClient.post).mockResolvedValueOnce({ data: updatedUser } as AxiosResponse<User>);
+        respondNext(createApiResponse(updatedUser));
 
         const { user } = renderWithProviders(
             <Routes>
@@ -329,10 +353,11 @@ describe("user forms", () => {
         await user.click(screen.getByRole("button", { name: "設定" }));
 
         await waitFor(() =>
-            expect(protectedApiClient.post).toHaveBeenCalledWith("/users/me/email-password", {
-                email: "provider@example.com",
-                password: "pass1234",
-                confirmPassword: "pass1234",
+            expect(firstSentRequest()).toEqual({
+                url: "/api/users/me/email-password",
+                method: "POST",
+                body: { email: "provider@example.com", password: "pass1234", confirmPassword: "pass1234" },
+                accept: DEFAULT_ACCEPT,
             }),
         );
         expect(useUserAuthStore.getState().user).toEqual(updatedUser);
@@ -355,7 +380,7 @@ describe("user forms", () => {
         };
         const updatedUser: User = { ...pendingUser, pendingEmail: "new@example.com" };
         useUserAuthStore.getState().setLogin(pendingUser);
-        vi.mocked(protectedApiClient.post).mockResolvedValueOnce({ data: updatedUser } as AxiosResponse<User>);
+        respondNext(createApiResponse(updatedUser));
 
         const { user } = renderWithProviders(
             <Routes>
@@ -374,11 +399,16 @@ describe("user forms", () => {
         await user.click(screen.getByRole("button", { name: "設定" }));
 
         await waitFor(() =>
-            expect(protectedApiClient.post).toHaveBeenCalledWith("/users/me/email-password", {
-                email: "new@example.com",
-                currentPassword: "current123",
-                password: "pass1234",
-                confirmPassword: "pass1234",
+            expect(firstSentRequest()).toEqual({
+                url: "/api/users/me/email-password",
+                method: "POST",
+                body: {
+                    email: "new@example.com",
+                    currentPassword: "current123",
+                    password: "pass1234",
+                    confirmPassword: "pass1234",
+                },
+                accept: DEFAULT_ACCEPT,
             }),
         );
         expect(useUserAuthStore.getState().user).toEqual(updatedUser);

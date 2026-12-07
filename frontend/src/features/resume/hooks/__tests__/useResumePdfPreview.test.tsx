@@ -1,59 +1,68 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { post: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// file-saverのモック
+const mockSaveAs = vi.hoisted(() => vi.fn());
+vi.mock("file-saver", () => ({
+    saveAs: mockSaveAs,
+}));
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
-import { AxiosError, CanceledError } from "axios";
 import type { ReactNode } from "react";
 
-import type { ResumePdfSettings } from "@/features/resume";
 import { DEFAULT_RESUME_PDF_SETTINGS, RESUME_NOT_FOUND_MESSAGE, useResumePdfPreview } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
-import { createAxiosResponse, createTestQueryClient, resetStoresAndMocks } from "@/test";
+import type { PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { ApiError, type ApiResponse, protectedFetch } from "@/lib/apiClient";
+import { createApiResponse, createTestQueryClient, readRequest, resetStoresAndMocks } from "@/test";
 
 type Deferred = {
-    promise: Promise<AxiosResponse<Blob>>;
-    resolve: (value: AxiosResponse<Blob>) => void;
+    promise: Promise<ApiResponse<Blob>>;
+    resolve: (value: ApiResponse<Blob>) => void;
     reject: (reason: unknown) => void;
 };
 
 const createDeferred = (): Deferred => {
     let resolve!: Deferred["resolve"];
     let reject!: Deferred["reject"];
-    const promise = new Promise<AxiosResponse<Blob>>((res, rej) => {
+    const promise = new Promise<ApiResponse<Blob>>((res, rej) => {
         resolve = res;
         reject = rej;
     });
     return { promise, resolve, reject };
 };
 
-const pdfResponse = (content: string) => createAxiosResponse(new Blob([content], { type: "application/pdf" }));
+const pdfResponse = (content: string, contentDisposition?: string) => ({
+    ...createApiResponse(new Blob([content], { type: "application/pdf" })),
+    headers: new Headers(contentDisposition === undefined ? {} : { "Content-Disposition": contentDisposition }),
+});
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const changedSettings: ResumePdfSettings = {
+const changedSettings: PdfSettings = {
     ...DEFAULT_RESUME_PDF_SETTINGS,
     fontSizes: { ...DEFAULT_RESUME_PDF_SETTINGS.fontSizes, title: 20 },
 };
 
-const resumeNotFoundError = () =>
-    new AxiosError("Not Found", "ERR_BAD_REQUEST", undefined, undefined, {
-        ...createAxiosResponse({ message: RESUME_NOT_FOUND_MESSAGE, errors: {} }),
-        status: 404,
-    });
+const resumeNotFoundError = () => new ApiError(404, { message: RESUME_NOT_FOUND_MESSAGE, errors: {} }, new Headers());
 
 /** 送信したPDF設定(本文のpdfSettings)を呼び出し順に取り出す */
 const sentSettings = () =>
     vi
-        .mocked(protectedApiClient.post)
-        .mock.calls.map(([, body]) => (body as { pdfSettings: ResumePdfSettings }).pdfSettings);
+        .mocked(protectedFetch)
+        .mock.calls.map(
+            ([, options]) => (JSON.parse(String(options.body)) as { pdfSettings: PdfSettings }).pdfSettings,
+        );
 
 describe("useResumePdfPreview", () => {
-    const post = vi.mocked(protectedApiClient.post);
+    const post = vi.mocked(protectedFetch);
     let urlCount = 0;
     const createObjectURL = vi.fn(() => {
         urlCount += 1;
@@ -80,7 +89,7 @@ describe("useResumePdfPreview", () => {
     };
 
     beforeEach(() => {
-        resetStoresAndMocks([() => post.mockReset()]);
+        resetStoresAndMocks([() => post.mockReset(), () => mockSaveAs.mockReset()]);
         urlCount = 0;
         createObjectURL.mockClear();
         revokeObjectURL.mockClear();
@@ -95,11 +104,13 @@ describe("useResumePdfPreview", () => {
         await openAndWait(result);
 
         expect(post).toHaveBeenCalledOnce();
-        expect(post).toHaveBeenCalledWith(
-            "/resumes/resume-1/export",
-            { format: "pdf", disposition: "inline", pdfSettings: DEFAULT_RESUME_PDF_SETTINGS },
-            expect.objectContaining({ responseType: "blob" }),
-        );
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/resumes/resume-1/export",
+            method: "POST",
+            body: { format: "pdf", disposition: "inline", pdfSettings: DEFAULT_RESUME_PDF_SETTINGS },
+            accept: "application/pdf, application/json",
+        });
+        expect(post.mock.calls[0]?.[1]).toMatchObject({ responseType: "blob", signal: expect.any(AbortSignal) });
         expect(result.current.previewUrl).toBe("blob:preview-1");
     });
 
@@ -152,7 +163,7 @@ describe("useResumePdfPreview", () => {
         const { result } = renderPreviewHook(onResumeNotFound);
         await openAndWait(result);
 
-        post.mockRejectedValueOnce(new CanceledError());
+        post.mockRejectedValueOnce(new DOMException("The operation was aborted.", "AbortError"));
         await act(async () => {
             result.current.refresh();
             await sleep(0);
@@ -185,12 +196,7 @@ describe("useResumePdfPreview", () => {
         const { result, refetchQueries } = renderPreviewHook(onResumeNotFound);
         await openAndWait(result);
 
-        post.mockRejectedValueOnce(
-            new AxiosError("Server Error", "ERR_BAD_RESPONSE", undefined, undefined, {
-                ...createAxiosResponse({ message: "サーバーエラー", errors: {} }),
-                status: 500,
-            }),
-        );
+        post.mockRejectedValueOnce(new ApiError(500, { message: "サーバーエラー", errors: {} }, new Headers()));
         act(() => {
             result.current.refresh();
         });
@@ -267,7 +273,7 @@ describe("useResumePdfPreview", () => {
     });
 
     describe("待つ時間(偽の時計)", () => {
-        const otherSettings: ResumePdfSettings = {
+        const otherSettings: PdfSettings = {
             ...DEFAULT_RESUME_PDF_SETTINGS,
             fontSizes: { ...DEFAULT_RESUME_PDF_SETTINGS.fontSizes, title: 24 },
         };
@@ -414,5 +420,40 @@ describe("useResumePdfPreview", () => {
             await pending.promise;
         });
         await waitFor(() => expect(result.current.isPending).toBe(false));
+    });
+
+    describe("PDF を保存させるとき", () => {
+        it("今の設定で添付の PDF を求め、ヘッダの名前で保存させること", async () => {
+            post.mockResolvedValueOnce(pdfResponse("pdf-1"));
+            const { result } = renderPreviewHook();
+            await openAndWait(result);
+
+            post.mockResolvedValueOnce(pdfResponse("pdf-2", 'attachment; filename="職務経歴書.pdf"'));
+            await act(async () => {
+                await result.current.exportPdf();
+            });
+
+            expect(readRequest(protectedFetch, 1)).toEqual({
+                url: "/api/resumes/resume-1/export",
+                method: "POST",
+                body: { format: "pdf", disposition: "attachment", pdfSettings: DEFAULT_RESUME_PDF_SETTINGS },
+                accept: "application/pdf, application/json",
+            });
+            expect(post.mock.calls[1]?.[1]).toMatchObject({ responseType: "blob" });
+            expect(mockSaveAs).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), "職務経歴書.pdf");
+        });
+
+        it("ヘッダが無ければ既定の名前で保存させること", async () => {
+            post.mockResolvedValueOnce(pdfResponse("pdf-1"));
+            const { result } = renderPreviewHook();
+            await openAndWait(result);
+
+            post.mockResolvedValueOnce(pdfResponse("pdf-2"));
+            await act(async () => {
+                await result.current.exportPdf();
+            });
+
+            expect(mockSaveAs).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), "resume.pdf");
+        });
     });
 });

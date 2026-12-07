@@ -1,16 +1,16 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
-    createSnsPlatform,
     isResumeNotFoundError,
+    toResume,
     useResumeStore,
-    type CreateSnsPlatformPayload,
     type Resume,
     type ResumeNotFoundHandler,
 } from "@/features/resume";
+import { createSnsPlatform } from "@/lib/api/generated";
+import type { SnsPlatformRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * SNSプラットフォーム新規作成フック
@@ -21,9 +21,9 @@ export const useCreateSnsPlatform = (resumeId: string, options?: { onResumeNotFo
     const { setNotification } = useNotificationStore();
 
     return useMutation<
-        AxiosResponse<Resume>,
-        AxiosError<ErrorResponse>,
-        { tempId: string; payload: CreateSnsPlatformPayload },
+        Awaited<ReturnType<typeof createSnsPlatform>>,
+        ApiError,
+        { tempId: string; payload: SnsPlatformRequest },
         { snapshot?: Resume["snsPlatforms"][number] }
     >({
         mutationFn: ({ payload }) => createSnsPlatform(resumeId, payload),
@@ -34,7 +34,7 @@ export const useCreateSnsPlatform = (resumeId: string, options?: { onResumeNotFo
             return { snapshot: useResumeStore.getState().resume?.snsPlatforms.find((e) => e.id === tempId) };
         },
         onSuccess: (response, { tempId }, onMutateResult) => {
-            const { snsPlatforms: serverSnsPlatforms, updatedAt } = response.data;
+            const { snsPlatforms: serverSnsPlatforms, updatedAt } = toResume(response.data);
             const {
                 resume,
                 dirtyEntryIds,
@@ -101,7 +101,7 @@ export const useCreateSnsPlatform = (resumeId: string, options?: { onResumeNotFo
             }
 
             // バリデーションエラーをストアに保存
-            const errorData = error.response?.data;
+            const errorData = error.data as ErrorResponse | undefined;
             if (errorData?.errors) {
                 useResumeStore.getState().setEntryErrors(tempId, errorData.errors);
             }

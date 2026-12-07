@@ -1,17 +1,19 @@
 import { vi } from "vitest";
 
-// モックをセット
-vi.mock("@/lib", () => ({
-    publicApiClient: { post: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    publicFetch: vi.fn(),
 }));
 
 import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 import { useVerifyPasswordResetToken } from "@/features/auth";
-import { publicApiClient } from "@/lib";
+import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useVerifyPasswordResetToken", () => {
     const wrapper = createQueryWrapper();
@@ -20,8 +22,8 @@ describe("useVerifyPasswordResetToken", () => {
     beforeEach(() => {
         // Zustandストアをクリア
         resetStoresAndMocks([]);
-        // publicApiClient.postのモックをリセット
-        vi.mocked(publicApiClient.post).mockReset();
+        // publicFetchのモックをリセット
+        vi.mocked(publicFetch).mockReset();
         // clearErrorsをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
     });
@@ -37,13 +39,12 @@ describe("useVerifyPasswordResetToken", () => {
         expect(useErrorMessageStore.getState().clearErrors).not.toHaveBeenCalled();
 
         // API呼び出しは行われないこと
-        expect(publicApiClient.post).not.toHaveBeenCalled();
+        expect(publicFetch).not.toHaveBeenCalled();
     });
 
     it("成功時はエラーストアをクリアし、API が呼び出されること", async () => {
-        // publicApiClient.postの成功レスポンスをセット
-        const mockResponse = { status: 200, data: undefined } as AxiosResponse<void>;
-        vi.mocked(publicApiClient.post).mockResolvedValueOnce(mockResponse);
+        // publicFetchの成功レスポンスをセット
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
 
         // フックをレンダリング（enabled=true）
         const { result } = renderHook(() => useVerifyPasswordResetToken(token), { wrapper });
@@ -55,6 +56,11 @@ describe("useVerifyPasswordResetToken", () => {
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(1);
 
         // APIが正しい引数で呼び出されること
-        expect(publicApiClient.post).toHaveBeenCalledWith("/auth/password/reset/verify", { token });
+        expect(readRequest(publicFetch)).toEqual({
+            url: "/api/auth/password/reset/verify",
+            method: "POST",
+            body: { token },
+            accept: DEFAULT_ACCEPT,
+        });
     });
 });

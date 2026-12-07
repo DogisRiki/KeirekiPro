@@ -4,8 +4,8 @@ import { useLocation, useNavigate } from "react-router";
 
 import { Button, Link, Loading } from "@/components/ui";
 import { paths } from "@/config/paths";
-import type { VerifyEmailResponse } from "@/features/auth";
 import { ResetPasswordForm, useResendEmailVerification, useResetPassword, useVerifyEmail } from "@/features/auth";
+import type { VerifyEmailResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 const INVALID_MESSAGE = "このリンクは正しくありません。";
 

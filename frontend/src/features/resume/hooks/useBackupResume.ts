@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 import { saveAs } from "file-saver";
 
-import { backupResume, isResumeNotFoundError } from "@/features/resume";
+import { isResumeNotFoundError } from "@/features/resume";
+import { backupResume } from "@/lib/api/generated";
+import type { ApiError, ApiResponse } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 import { extractFileName } from "@/utils";
 
 /**
@@ -15,12 +15,20 @@ export const useBackupResume = () => {
     const { clearErrors } = useErrorMessageStore();
     const queryClient = useQueryClient();
 
-    return useMutation<AxiosResponse<Blob>, AxiosError<ErrorResponse>, string>({
-        mutationFn: (resumeId) => backupResume(resumeId),
+    return useMutation<ApiResponse<Blob>, ApiError, string>({
+        mutationFn: async (resumeId) => {
+            const response: ApiResponse<unknown> = await backupResume(resumeId, {
+                accept: "application/json",
+                responseType: "blob",
+            });
+            // responseType が blob なので、本文は Blob で返る
+            return response as ApiResponse<Blob>;
+        },
         onSuccess: (response) => {
             clearErrors();
             const defaultFileName = "resume_backup.json";
-            const fileName = extractFileName(response.headers["content-disposition"]) ?? defaultFileName;
+            const fileName =
+                extractFileName(response.headers.get("content-disposition") ?? undefined) ?? defaultFileName;
             const blob = new Blob([response.data], { type: "application/json" });
             saveAs(blob, fileName);
         },

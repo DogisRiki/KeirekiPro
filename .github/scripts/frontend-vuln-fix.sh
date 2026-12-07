@@ -22,8 +22,11 @@ set -euo pipefail
 
 FRONTEND=frontend
 # ci.yaml の frontend-test が流す pnpm のコマンドを、同じ順に並べる(そろっていることはテストが確かめる)。
-# install は、frontend-test が使う frontend の準備の共通の手順(.github/actions/frontend-setup)の中で流れる
-FRONTEND_TEST=("install --frozen-lockfile" "run format" "run lint" "run coverage" "run build")
+# install は、frontend-test が使う frontend の準備の共通の手順(.github/actions/frontend-setup)の中で流れる。
+# 部品を入れたあとに、backend/api/openapi.yaml から型と関数を作り直す(作り直したファイルは PR に入れる)
+FRONTEND_TEST=("install --frozen-lockfile" "run generate:api" "run format" "run lint" "run coverage" "run build")
+# 作り直した型と関数の置き場。上げた部品で作る中身が変わったときに、PR に入れる
+GENERATED="$FRONTEND/src/lib/api/generated"
 
 plan() {
     jq '[ .[] | if type == "array" then .[] else . end
@@ -178,7 +181,7 @@ run() {
             echo "::error::${name} を ${ver} 以上に上げると frontend-test の検査が通らないので、PR を作りません。手で直してください。消せなかった警告: $(jq -r '[.alerts[].html_url] | join(" ")' <<<"$group")"
             unresolved "$group" "frontend-test の検査が通らなかった"; failed=1; continue; fi
         git switch -q -c "$branch"
-        git add "$FRONTEND/pnpm-lock.yaml" "$FRONTEND/pnpm-workspace.yaml"
+        git add "$FRONTEND/pnpm-lock.yaml" "$FRONTEND/pnpm-workspace.yaml" "$GENERATED"
         git commit -q -m "$title" -m "Changes:
 - frontend の間接依存 ${name} を、脆弱性の警告が消える ${ver} 以上に上げる
 Reason:

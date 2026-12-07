@@ -98,6 +98,7 @@ CAF_VERIFY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # (そろっていることはテストが ci.yaml を読んで確かめる)。backend の見分けは領域ではないので入れない
 CAF_AREA_FILTERS=(
     "frontend frontend/**"
+    "frontend backend/api/openapi.yaml"
     "backend_go backend/**/*.go"
     "backend_go backend/go.mod"
     "backend_go backend/go.sum"

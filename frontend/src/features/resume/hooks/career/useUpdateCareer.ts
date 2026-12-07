@@ -1,18 +1,18 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
-    updateCareer,
+    toResume,
     useResumeStore,
     type Resume,
     type ResumeNotFoundHandler,
-    type UpdateCareerPayload,
 } from "@/features/resume";
+import { updateCareer } from "@/lib/api/generated";
+import type { CareerRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * 職歴更新フック
@@ -23,9 +23,9 @@ export const useUpdateCareer = (resumeId: string, options?: { onResumeNotFound?:
     const { setNotification } = useNotificationStore();
 
     return useMutation<
-        AxiosResponse<Resume>,
-        AxiosError<ErrorResponse>,
-        { careerId: string; payload: UpdateCareerPayload },
+        Awaited<ReturnType<typeof updateCareer>>,
+        ApiError,
+        { careerId: string; payload: CareerRequest },
         { snapshot?: Resume["careers"][number] }
     >({
         mutationFn: ({ careerId, payload }) => updateCareer(resumeId, careerId, payload),
@@ -36,7 +36,7 @@ export const useUpdateCareer = (resumeId: string, options?: { onResumeNotFound?:
             return { snapshot: useResumeStore.getState().resume?.careers.find((e) => e.id === careerId) };
         },
         onSuccess: (response, { careerId }, onMutateResult) => {
-            const { careers: serverCareers, updatedAt } = response.data;
+            const { careers: serverCareers, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
 
@@ -87,7 +87,7 @@ export const useUpdateCareer = (resumeId: string, options?: { onResumeNotFound?:
             }
 
             // バリデーションエラーをストアに保存
-            const errorData = error.response?.data;
+            const errorData = error.data as ErrorResponse | undefined;
             if (errorData?.errors) {
                 useResumeStore.getState().setEntryErrors(careerId, errorData.errors);
             }

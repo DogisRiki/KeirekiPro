@@ -29,38 +29,9 @@ export * from "@/features/resume/stores/resumeStore";
 
 export * from "@/features/resume/utils";
 export * from "@/features/resume/utils/notFoundError";
+export * from "@/features/resume/utils/resumeResponse";
 
 export * from "@/features/resume/constants";
-
-export * from "@/features/resume/api/backupResume";
-export * from "@/features/resume/api/career/createCareer";
-export * from "@/features/resume/api/career/deleteCareer";
-export * from "@/features/resume/api/career/updateCareer";
-export * from "@/features/resume/api/certification/createCertification";
-export * from "@/features/resume/api/certification/deleteCertification";
-export * from "@/features/resume/api/certification/updateCertification";
-export * from "@/features/resume/api/createResume";
-export * from "@/features/resume/api/deleteResume";
-export * from "@/features/resume/api/exportResume";
-export * from "@/features/resume/api/getCertificationList";
-export * from "@/features/resume/api/getResumeInfo";
-export * from "@/features/resume/api/getResumeList";
-export * from "@/features/resume/api/getSnsPlatformList";
-export * from "@/features/resume/api/getTechStackList";
-export * from "@/features/resume/api/portfolio/createPortfolio";
-export * from "@/features/resume/api/portfolio/deletePortfolio";
-export * from "@/features/resume/api/portfolio/updatePortfolio";
-export * from "@/features/resume/api/project/createProject";
-export * from "@/features/resume/api/project/deleteProject";
-export * from "@/features/resume/api/project/updateProject";
-export * from "@/features/resume/api/restoreResume";
-export * from "@/features/resume/api/selfPromotion/createSelfPromotion";
-export * from "@/features/resume/api/selfPromotion/deleteSelfPromotion";
-export * from "@/features/resume/api/selfPromotion/updateSelfPromotion";
-export * from "@/features/resume/api/snsPlatform/createSnsPlatform";
-export * from "@/features/resume/api/snsPlatform/deleteSnsPlatform";
-export * from "@/features/resume/api/snsPlatform/updateSnsPlatform";
-export * from "@/features/resume/api/updateResumeBasic";
 
 export * from "@/features/resume/hooks/career/useCreateCareer";
 export * from "@/features/resume/hooks/career/useDeleteCareer";

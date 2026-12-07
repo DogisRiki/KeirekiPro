@@ -1,0 +1,64 @@
+import { toResume } from "@/features/resume";
+import type { ResumeInfoResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+
+const baseResponse: ResumeInfoResponse = {
+    id: "resume-1",
+    resumeName: "Alpha Resume",
+    date: "2024-01-01",
+    createdAt: "2024-01-01T00:00:00.000Z",
+    updatedAt: "2024-01-02T00:00:00.000Z",
+};
+
+describe("toResume", () => {
+    it("API が返した項目をそのまま写すこと", () => {
+        const response: ResumeInfoResponse = {
+            ...baseResponse,
+            lastName: "Yamada",
+            firstName: "Taro",
+            careers: [{ id: "career-1", companyName: "Acme", startDate: "2020-04", endDate: null, active: true }],
+            projects: [],
+            certifications: [{ id: "certification-1", name: "基本情報技術者", date: "2021-04" }],
+            portfolios: [
+                {
+                    id: "portfolio-1",
+                    name: "Portfolio",
+                    overview: "概要",
+                    techStack: "React",
+                    link: "https://example.com",
+                },
+            ],
+            snsPlatforms: [{ id: "sns-1", name: "GitHub", link: "https://github.com/example" }],
+            selfPromotions: [{ id: "self-1", title: "強み", content: "内容" }],
+        };
+
+        expect(toResume(response)).toEqual({
+            id: "resume-1",
+            resumeName: "Alpha Resume",
+            date: "2024-01-01",
+            lastName: "Yamada",
+            firstName: "Taro",
+            createdAt: "2024-01-01T00:00:00.000Z",
+            updatedAt: "2024-01-02T00:00:00.000Z",
+            careers: response.careers,
+            projects: [],
+            certifications: response.certifications,
+            portfolios: response.portfolios,
+            snsPlatforms: response.snsPlatforms,
+            selfPromotions: response.selfPromotions,
+        });
+    });
+
+    it("書かれていない一覧を空の一覧にし、書かれていない姓名を null にすること", () => {
+        expect(toResume(baseResponse)).toEqual({
+            ...baseResponse,
+            lastName: null,
+            firstName: null,
+            careers: [],
+            projects: [],
+            certifications: [],
+            portfolios: [],
+            snsPlatforms: [],
+            selfPromotions: [],
+        });
+    });
+});

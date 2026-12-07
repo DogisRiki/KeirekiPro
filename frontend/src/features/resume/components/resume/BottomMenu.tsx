@@ -28,7 +28,7 @@ import {
     useResumePdfPreview,
     useResumeStore,
 } from "@/features/resume";
-import type { ErrorResponse } from "@/types";
+import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 interface BottomMenuProps {
     /** 自動保存が有効かどうか */

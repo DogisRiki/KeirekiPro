@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
-import type { ChangePasswordPayload } from "@/features/user";
-import { changePassword } from "@/features/user";
+import { changePassword } from "@/lib/api/generated";
+import type { ChangePasswordRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
 /**
@@ -13,8 +13,8 @@ export const useChangePassword = () => {
     const { clearErrors } = useErrorMessageStore();
     const { setNotification } = useNotificationStore();
 
-    return useMutation<AxiosResponse<void>, AxiosError, ChangePasswordPayload>({
-        mutationFn: (payload: ChangePasswordPayload) => changePassword(payload),
+    return useMutation<Awaited<ReturnType<typeof changePassword>>, ApiError, ChangePasswordRequest>({
+        mutationFn: (payload: ChangePasswordRequest) => changePassword(payload),
         onMutate: () => {
             clearErrors();
         },

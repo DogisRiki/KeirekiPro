@@ -1,8 +1,12 @@
 import type * as ReactRouter from "react-router";
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { post: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 const mockedNavigate = vi.hoisted(() => vi.fn());
@@ -15,21 +19,20 @@ vi.mock("react-router", async () => {
 });
 
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 import { paths } from "@/config/paths";
 import type { Resume } from "@/features/resume";
 import { useCreateResume } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useCreateResume", () => {
     const wrapper = createQueryWrapper();
 
     beforeEach(() => {
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.post).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         mockedNavigate.mockReset();
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
         vi.spyOn(useNotificationStore.getState(), "setNotification");
@@ -51,8 +54,8 @@ describe("useCreateResume", () => {
             snsPlatforms: [],
             selfPromotions: [],
         };
-        const mockResponse = { status: 201, data: mockResume } as AxiosResponse<Resume>;
-        vi.mocked(protectedApiClient.post).mockResolvedValueOnce(mockResponse);
+        const mockResponse = createApiResponse(mockResume, 201);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
 
         const { result } = renderHook(() => useCreateResume(), { wrapper });
 
@@ -61,6 +64,13 @@ describe("useCreateResume", () => {
         });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/resumes",
+            method: "POST",
+            body: { resumeName: "新規職務経歴書" },
+            accept: DEFAULT_ACCEPT,
+        });
 
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(2);
         expect(useNotificationStore.getState().setNotification).toHaveBeenCalledWith(

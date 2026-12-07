@@ -1,40 +1,41 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 import { Route, Routes } from "react-router";
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: {
-        get: vi.fn(),
-        post: vi.fn(),
-    },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
-import type { GetResumeListResponse } from "@/features/resume";
 import { CreateResumeContainer, ResumeListContainer } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
+import type { GetResumeListResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiRequestInit, ApiResponse } from "@/lib/apiClient";
+import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import { createAxiosResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { createApiResponse, readRequest, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { cloneResume, resumeSummaries } from "./resumeTestData";
+
+const resumeNotFound = { message: "対象の職務経歴書データが存在しません。", errors: {} };
 
 describe("resume list", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
         URL.createObjectURL = vi.fn(() => "data:application/pdf;base64,JVBERi0=");
         URL.revokeObjectURL = vi.fn();
-        vi.mocked(protectedApiClient.get).mockReset();
-        vi.mocked(protectedApiClient.post).mockReset();
-        vi.mocked(protectedApiClient.get).mockResolvedValue(createAxiosResponse({ resumes: resumeSummaries }));
-        vi.mocked(protectedApiClient.post).mockImplementation((url: string) => {
-            if (url === "/resumes/resume-1/export") {
-                return Promise.resolve(
-                    createAxiosResponse(new Blob(["pdf"], { type: "application/pdf" }), {
-                        headers: {},
-                    }),
-                );
+        vi.mocked(protectedFetch).mockReset();
+        vi.mocked(protectedFetch).mockImplementation((url: string, options: ApiRequestInit) => {
+            if (url.endsWith("/export")) {
+                return Promise.resolve(createApiResponse(new Blob(["pdf"], { type: "application/pdf" })));
             }
-            return Promise.resolve(createAxiosResponse(cloneResume({ id: "created-resume" })));
+            return Promise.resolve(
+                options.method === "POST"
+                    ? createApiResponse(cloneResume({ id: "created-resume" }), 201)
+                    : createApiResponse({ resumes: resumeSummaries }),
+            );
         });
     });
 
@@ -53,7 +54,12 @@ describe("resume list", () => {
         await user.click(screen.getByText("Alpha Resume"));
 
         expect(await screen.findByText("edit destination")).toBeInTheDocument();
-        expect(protectedApiClient.get).toHaveBeenCalledWith("/resumes");
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/resumes",
+            method: "GET",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
     });
 
     it("並び替えメニューを選ばずに閉じたときは閉じる前の並び順のままであること", async () => {
@@ -114,7 +120,7 @@ describe("resume list", () => {
     });
 
     it("ResumeListContainerはempty時にNoData表示に切り替わること", async () => {
-        vi.mocked(protectedApiClient.get).mockResolvedValueOnce(createAxiosResponse({ resumes: [] }));
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse({ resumes: [] }));
 
         renderWithProviders(<ResumeListContainer />);
 
@@ -122,8 +128,8 @@ describe("resume list", () => {
     });
 
     it("ResumeListContainerは一覧の初回取得中にNoDataを表示しないこと", async () => {
-        let resolveListRequest!: (response: AxiosResponse<GetResumeListResponse>) => void;
-        vi.mocked(protectedApiClient.get).mockImplementationOnce(
+        let resolveListRequest!: (response: ApiResponse<GetResumeListResponse>) => void;
+        vi.mocked(protectedFetch).mockImplementationOnce(
             () =>
                 new Promise((resolve) => {
                     resolveListRequest = resolve;
@@ -137,7 +143,7 @@ describe("resume list", () => {
         expect(screen.queryByText("表示するデータがありません。")).not.toBeInTheDocument();
 
         act(() => {
-            resolveListRequest(createAxiosResponse({ resumes: [] }));
+            resolveListRequest(createApiResponse({ resumes: [] }));
         });
 
         expect(await screen.findByText("表示するデータがありません。")).toBeInTheDocument();
@@ -159,10 +165,14 @@ describe("resume list", () => {
         await user.click(screen.getByRole("button", { name: "作成" }));
 
         expect(await screen.findByText("created resume destination")).toBeInTheDocument();
-        expect(protectedApiClient.post).toHaveBeenCalledWith("/resumes", {
-            resumeName: "New Resume",
-            resumeId: "resume-1",
-        });
+        expect(readRequests(protectedFetch, "POST")).toEqual([
+            {
+                url: "/api/resumes",
+                method: "POST",
+                body: { resumeName: "New Resume", resumeId: "resume-1" },
+                accept: DEFAULT_ACCEPT,
+            },
+        ]);
         expect(useNotificationStore.getState()).toMatchObject({
             message: "職務経歴書を作成しました。",
             type: "success",
@@ -171,13 +181,11 @@ describe("resume list", () => {
     });
 
     it("コピー元が存在しない場合はコピー元を未選択に戻すこと", async () => {
-        vi.mocked(protectedApiClient.post).mockRejectedValueOnce({
-            isAxiosError: true,
-            response: {
-                status: 404,
-                data: { message: "対象の職務経歴書データが存在しません。", errors: {} },
-            },
-        });
+        vi.mocked(protectedFetch).mockImplementation((_url: string, options: ApiRequestInit) =>
+            options.method === "POST"
+                ? Promise.reject(new ApiError(404, resumeNotFound, new Headers()))
+                : Promise.resolve(createApiResponse({ resumes: resumeSummaries })),
+        );
 
         const { user } = renderWithProviders(<CreateResumeContainer />);
 
@@ -188,10 +196,14 @@ describe("resume list", () => {
         await user.click(screen.getByRole("button", { name: "作成" }));
 
         await waitFor(() => expect(screen.getByRole("combobox")).toHaveTextContent("未選択"));
-        expect(protectedApiClient.post).toHaveBeenCalledWith("/resumes", {
-            resumeName: "Copied Resume",
-            resumeId: "resume-1",
-        });
+        expect(readRequests(protectedFetch, "POST")).toEqual([
+            {
+                url: "/api/resumes",
+                method: "POST",
+                body: { resumeName: "Copied Resume", resumeId: "resume-1" },
+                accept: DEFAULT_ACCEPT,
+            },
+        ]);
     });
 
     it("ResumeCardMenuからPDFエクスポートを選んでも編集画面へ遷移せずPDFプレビューモーダルを操作できること", async () => {
@@ -213,37 +225,30 @@ describe("resume list", () => {
 
         expect(dialog).toBeInTheDocument();
         expect(screen.queryByText("edit destination")).not.toBeInTheDocument();
-        expect(protectedApiClient.post).toHaveBeenCalledWith(
-            expect.stringMatching(/^\/resumes\/resume-[12]\/export$/),
-            expect.objectContaining({
+        expect(readRequests(protectedFetch, "POST")).toContainEqual({
+            url: expect.stringMatching(/^\/api\/resumes\/resume-[12]\/export$/),
+            method: "POST",
+            body: expect.objectContaining({
                 format: "pdf",
                 disposition: "inline",
             }),
-            expect.objectContaining({
-                headers: { Accept: "application/pdf, application/json" },
-            }),
-        );
+            accept: "application/pdf, application/json",
+        });
     });
 
     it("一覧画面でMarkdownエクスポート対象が存在しない場合は一覧を再取得すること", async () => {
         let listRequestCount = 0;
-        vi.mocked(protectedApiClient.get).mockImplementation((url: string) => {
-            if (url === "/resumes") {
+        vi.mocked(protectedFetch).mockImplementation((url: string) => {
+            if (url === "/api/resumes") {
                 listRequestCount += 1;
                 return Promise.resolve(
-                    createAxiosResponse({ resumes: listRequestCount === 1 ? resumeSummaries : [resumeSummaries[1]] }),
+                    createApiResponse({ resumes: listRequestCount === 1 ? resumeSummaries : [resumeSummaries[1]] }),
                 );
             }
-            if (url === "/resumes/resume-1/export") {
-                return Promise.reject({
-                    isAxiosError: true,
-                    response: {
-                        status: 404,
-                        data: { message: "対象の職務経歴書データが存在しません。", errors: {} },
-                    },
-                });
+            if (url === "/api/resumes/resume-1/export") {
+                return Promise.reject(new ApiError(404, resumeNotFound, new Headers()));
             }
-            return Promise.resolve(createAxiosResponse(undefined));
+            return Promise.resolve(createApiResponse(undefined));
         });
 
         const { user } = renderWithProviders(<ResumeListContainer />, { route: "/resume/list" });
@@ -261,21 +266,20 @@ describe("resume list", () => {
     it("一覧画面でPDFプレビュー対象が存在しない場合は一覧を再取得すること", async () => {
         let listRequestCount = 0;
         let rejectPreviewRequest!: (error: unknown) => void;
-        vi.mocked(protectedApiClient.get).mockImplementation((url: string) => {
-            if (url === "/resumes") {
+        vi.mocked(protectedFetch).mockImplementation((url: string) => {
+            if (url === "/api/resumes") {
                 listRequestCount += 1;
                 return Promise.resolve(
-                    createAxiosResponse({ resumes: listRequestCount === 1 ? resumeSummaries : [resumeSummaries[1]] }),
+                    createApiResponse({ resumes: listRequestCount === 1 ? resumeSummaries : [resumeSummaries[1]] }),
                 );
             }
-            return Promise.resolve(createAxiosResponse(undefined));
-        });
-        vi.mocked(protectedApiClient.post).mockImplementationOnce(
-            () =>
-                new Promise((_, reject) => {
+            if (url === "/api/resumes/resume-1/export") {
+                return new Promise((_, reject) => {
                     rejectPreviewRequest = reject;
-                }),
-        );
+                });
+            }
+            return Promise.resolve(createApiResponse(undefined));
+        });
 
         const { user } = renderWithProviders(<ResumeListContainer />, { route: "/resume/list" });
 
@@ -287,19 +291,13 @@ describe("resume list", () => {
         expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
 
         act(() => {
-            rejectPreviewRequest({
-                isAxiosError: true,
-                response: {
-                    status: 404,
-                    data: { message: "対象の職務経歴書データが存在しません。", errors: {} },
-                },
-            });
+            rejectPreviewRequest(new ApiError(404, resumeNotFound, new Headers()));
         });
 
         await waitFor(() => expect(screen.queryByText("Alpha Resume")).not.toBeInTheDocument());
         expect(screen.getByText("Beta Resume")).toBeInTheDocument();
         expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
-        expect(protectedApiClient.post).toHaveBeenCalledTimes(1);
+        expect(readRequests(protectedFetch, "POST")).toHaveLength(1);
         expect(listRequestCount).toBeGreaterThanOrEqual(2);
     });
 });

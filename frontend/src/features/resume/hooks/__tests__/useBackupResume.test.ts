@@ -1,49 +1,46 @@
 import { vi } from "vitest";
 
+import type * as ApiClient from "@/lib/apiClient";
+
 // file-saverのモック
 const mockSaveAs = vi.hoisted(() => vi.fn());
 vi.mock("file-saver", () => ({
     saveAs: mockSaveAs,
 }));
 
-// extractFileNameのモック
-const mockExtractFileName = vi.hoisted(() => vi.fn());
-vi.mock("@/utils", () => ({
-    extractFileName: mockExtractFileName,
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { get: vi.fn() },
-}));
-
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
+import { createElement, type ReactNode } from "react";
 
-import { useBackupResume } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
+import { RESUME_NOT_FOUND_MESSAGE, useBackupResume } from "@/features/resume";
+import { ApiError, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, createTestQueryClient, readRequest, resetStoresAndMocks } from "@/test";
+
+/** ヘッダ Content-Disposition を付けたバックアップの答え */
+const backupResponse = (contentDisposition?: string) => ({
+    ...createApiResponse(new Blob(['{"test":"ok"}'], { type: "application/json" })),
+    headers: new Headers(contentDisposition === undefined ? {} : { "Content-Disposition": contentDisposition }),
+});
 
 describe("useBackupResume", () => {
     const wrapper = createQueryWrapper();
 
     beforeEach(() => {
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.get).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         mockSaveAs.mockReset();
-        mockExtractFileName.mockReset();
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
     });
 
-    it("バックアップが成功した場合、saveAsが正しく呼ばれること（Content-Dispositionあり）", async () => {
-        const mockResponse = {
-            status: 200,
-            data: new Blob(['{"test":"ok"}'], { type: "application/json" }),
-            headers: { "content-disposition": 'attachment; filename="resume_backup.json"' },
-        } as unknown as AxiosResponse<Blob>;
-
-        mockExtractFileName.mockReturnValueOnce("resume_backup.json");
-        vi.mocked(protectedApiClient.get).mockResolvedValueOnce(mockResponse);
+    it("Accept を今と同じ値で送り、本文を Blob で受け取ること", async () => {
+        vi.mocked(protectedFetch).mockResolvedValueOnce(backupResponse());
 
         const { result } = renderHook(() => useBackupResume(), { wrapper });
 
@@ -53,25 +50,19 @@ describe("useBackupResume", () => {
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-        expect(protectedApiClient.get).toHaveBeenCalledWith("/resumes/resume-1/backup", {
-            headers: { Accept: "application/json" },
-            responseType: "blob",
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/resumes/resume-1/backup",
+            method: "GET",
+            body: undefined,
+            accept: "application/json",
         });
-
-        expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalled();
-        expect(mockExtractFileName).toHaveBeenCalledWith('attachment; filename="resume_backup.json"');
-        expect(mockSaveAs).toHaveBeenCalledWith(expect.any(Blob), "resume_backup.json");
+        expect(vi.mocked(protectedFetch).mock.calls[0]?.[1]).toMatchObject({ responseType: "blob" });
     });
 
-    it("Content-Dispositionヘッダーがない場合、デフォルトのファイル名が使用されること", async () => {
-        const mockResponse = {
-            status: 200,
-            data: new Blob(['{"test":"ok"}'], { type: "application/json" }),
-            headers: {},
-        } as unknown as AxiosResponse<Blob>;
-
-        mockExtractFileName.mockReturnValueOnce(undefined);
-        vi.mocked(protectedApiClient.get).mockResolvedValueOnce(mockResponse);
+    it("ヘッダの名前で保存させること", async () => {
+        vi.mocked(protectedFetch).mockResolvedValueOnce(
+            backupResponse("attachment; filename*=UTF-8''%E8%81%B7%E5%8B%99%E7%B5%8C%E6%AD%B4%E6%9B%B8_backup.json"),
+        );
 
         const { result } = renderHook(() => useBackupResume(), { wrapper });
 
@@ -81,17 +72,26 @@ describe("useBackupResume", () => {
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-        expect(protectedApiClient.get).toHaveBeenCalledWith("/resumes/resume-1/backup", {
-            headers: { Accept: "application/json" },
-            responseType: "blob",
+        expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalled();
+        expect(mockSaveAs).toHaveBeenCalledWith(expect.any(Blob), "職務経歴書_backup.json");
+    });
+
+    it("ヘッダが無ければ既定の名前で保存させること", async () => {
+        vi.mocked(protectedFetch).mockResolvedValueOnce(backupResponse());
+
+        const { result } = renderHook(() => useBackupResume(), { wrapper });
+
+        act(() => {
+            result.current.mutate("resume-1");
         });
 
-        expect(mockExtractFileName).toHaveBeenCalledWith(undefined);
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
         expect(mockSaveAs).toHaveBeenCalledWith(expect.any(Blob), "resume_backup.json");
     });
 
     it("バックアップが失敗した場合、isErrorがtrueになること", async () => {
-        vi.mocked(protectedApiClient.get).mockRejectedValueOnce(new Error("Network Error"));
+        vi.mocked(protectedFetch).mockRejectedValueOnce(new ApiError(0, undefined, new Headers()));
 
         const { result } = renderHook(() => useBackupResume(), { wrapper });
 
@@ -101,6 +101,27 @@ describe("useBackupResume", () => {
 
         await waitFor(() => expect(result.current.isError).toBe(true));
 
+        expect(mockSaveAs).not.toHaveBeenCalled();
+    });
+
+    it("職務経歴書不存在404の場合、一覧を取り直すこと", async () => {
+        const queryClient = createTestQueryClient();
+        const refetchQueries = vi.spyOn(queryClient, "refetchQueries").mockResolvedValue();
+        vi.mocked(protectedFetch).mockRejectedValueOnce(
+            new ApiError(404, { message: RESUME_NOT_FOUND_MESSAGE, errors: {} }, new Headers()),
+        );
+
+        const { result } = renderHook(() => useBackupResume(), {
+            wrapper: ({ children }: { children: ReactNode }) =>
+                createElement(QueryClientProvider, { client: queryClient }, children),
+        });
+
+        act(() => {
+            result.current.mutate("resume-1");
+        });
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(refetchQueries).toHaveBeenCalledWith({ queryKey: ["getResumeList"], type: "active" });
         expect(mockSaveAs).not.toHaveBeenCalled();
     });
 });

@@ -1,19 +1,23 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
-import { verifyPasswordResetToken } from "@/features/auth";
+import { verifyPasswordResetToken } from "@/lib/api/generated";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
+
+type VerifyPasswordResetTokenResult = Awaited<ReturnType<typeof verifyPasswordResetToken>>;
 
 /**
  * パスワードリセットトークン検証フック
  * @param token 検証するトークン
  * @returns パスワードリセットトークン検証クエリ結果
  */
-export const useVerifyPasswordResetToken = (token: string): UseQueryResult<AxiosResponse<void>, AxiosError> => {
+export const useVerifyPasswordResetToken = (
+    token: string,
+): UseQueryResult<VerifyPasswordResetTokenResult, ApiError> => {
     const { clearErrors } = useErrorMessageStore();
 
-    return useQuery<AxiosResponse<void>, AxiosError>({
+    return useQuery<VerifyPasswordResetTokenResult, ApiError>({
         queryKey: ["verifyPasswordResetToken", token],
         queryFn: async () => {
             clearErrors();
