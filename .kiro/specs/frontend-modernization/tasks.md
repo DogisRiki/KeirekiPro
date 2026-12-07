@@ -211,7 +211,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件7の受入基準5(公式の文書が勧める書き方のうち、TypeScript の 7 の `types`、Vitest の `defineConfig`、Vite の `codeSplitting`)は、テストでなく、置いた設定を読んで確かめる。要件8の受入基準1(割合の下限を下げない)は、`vite.config.ts` の下限が 79、59、80、80 のままであることを読んで確かめる
   - _要件: 3.3, 3.4, 7.5, 8.1_
 
-- [ ] 4.3 TypeScript の 7 で型のチェックと組み立てが通るように画面のコードを直す
+- [x] 4.3 TypeScript の 7 で型のチェックと組み立てが通るように画面のコードを直す
 
   Claude は、TypeScript の 7 の型のチェックが見つけた誤りを、画面のコードと `src/vite-env.d.ts` で直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm run typecheck` と `run-check.sh frontend pnpm run build` が成功する
