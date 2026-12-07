@@ -169,7 +169,8 @@ for type in $CANARY_TYPES; do
     branch="canary/${type}-${TARGET_MONTH}"
 
     # ブランチ名でPRを検索する。state=all はcloseされたカナリアPRでも照合
-    # できるようにするため(openのまま残る運用だが、closeに依存しない)。
+    # できるようにするため(照合のあとに canary-verify.yaml がcloseするので、
+    # Re-run のときはcloseされたPRを照合する)。
     prs_json=""
     if ! prs_json=$(gh api "repos/${REPO}/pulls?head=${OWNER}:${branch}&state=all&per_page=10" 2>/dev/null); then
         report_undecidable "カナリアPRの検索APIへの問い合わせに失敗しました(${branch})。"

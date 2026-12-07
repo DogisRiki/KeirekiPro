@@ -81,7 +81,7 @@ permissions: {}
 
 env:
   # Trivy 本体の版。container-scan.yaml と同じにする。v は付けない(install-verified-trivy.sh の引数の形式)
-  TRIVY_VERSION: '0.76.2'
+  TRIVY_VERSION: '0.77.0'
 
 jobs:
   # 専用のブランチ claude-auto-fix/run のほかで起動された実行を、対象を扱わずに失敗で終える。

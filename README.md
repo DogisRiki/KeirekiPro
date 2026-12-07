@@ -77,7 +77,7 @@ flowchart LR
 
     subgraph s5[定期の監査]
         AW[audit-weekly<br>週次で定期スキャンと棚卸しと<br>mainのソースコードの診断と<br>変異テストの鮮度・<br>Dependabotの滞留・<br>必須チェックのすり抜けを判定し<br>mainに残ったCodeQLの警告の数と<br>72時間待たずに入れた版の一覧とともに<br>結果をIssueで通知]
-        CV[canary-verify<br>月次でカナリアPRが<br>期待どおり赤になったかを照合し<br>結果をIssueで通知]
+        CV[canary-verify<br>月次でカナリアPRが<br>期待どおり赤になったかを照合し<br>結果をIssueで通知<br>判定できたらカナリアPRを閉じる]
         AI[audit-inventory<br>月次で版とサポート期限を集め<br>判定せずに台帳のIssueへ報告]
         CR[codeql-recheck<br>診断の判定が赤のPRがあるあいだ<br>10分ごとに、所有者が警告を<br>却下したPRの診断の判定を<br>動かし直す]
     end
@@ -136,7 +136,7 @@ claude-auto-fix-target.yamlは、Claude CodeのCLIをdownloads.claude.aiから�
 | 定期 | container-scan-scheduled.yaml | 日次 (schedule) / workflow_run (Production Releaseの完了) / push (main、`backend/` `docker/backend/` の変更) / 手動 | 稼働中の本番イメージをECSのサービス定義から特定してTrivyで再検査し、検出した脆弱性をIssueに反映する。あわせて、mainへのマージで消えた脆弱性と入った脆弱性を次の本番のリリースを待たずに反映するため、mainのdocker/backend/Dockerfile.prodから本番用のイメージを組み立てて検査し、結果を稼働中のイメージの結果に合わせてIssueに反映する。mainから組み立てたイメージの検査が失敗したときは、Issueに触らない。イメージから検出されなくなった脆弱性のIssueは自動でクローズする。開いているIssueへの追記は、深刻度か修正版の有無が前回の記録から変わったときだけ行う |
 | 定期 | canary.yaml | 月次 (schedule) / 手動 | 検査の仕組み自体が機能しているかを確かめるための、意図的に問題を含むPRの自動生成 |
 | 定期 | audit-weekly.yaml | 週次 (schedule) / 手動 | 人間が行っていた定期監査のうち機械判定できる8項目を自動判定する。定期スキャンの直近成功が2日未満か、棚卸し(audit-inventory.yaml)の直近成功が35日未満か、mainでのソースコードの診断(codeql.yaml)の直近成功が8日未満か、mainでの変異テスト(mutation-report.yaml)の最新の実行が成功していて、その成功から8日未満か、必須チェックの失敗で止まっているDependabot PRが無いか、必須チェックがスキップのままマージされたPRが無いかを確認し、前の回から公開後72時間待たずに入れたライブラリとCIの道具の版の一覧を作る。mainに残ったCodeQLの警告の数を重さごとに数え、所有者のほかの人が却下した警告の番号と却下した人を報告する。警告の場所と中身は書かない。dependency-cooldownの赤のDependabot PRは、72時間待たずに入れる版の記録のコメントがあるときだけ承認待ちとみなし、無ければ滞留に数える。逸脱があればIssue「週次監査: 逸脱あり」、判定できなければIssue「週次監査: 判定不能」で所有者に知らせ(72時間待たずに入れた版の一覧は「週次監査: 逸脱あり」に載せる)、解消したIssueは自動でクローズする。実行が失敗で終わるのは、判定不能のときとIssueへの反映に失敗したときに限る |
-| 定期 | canary-verify.yaml | 月次 (schedule) / 手動 | canary.yamlが生成したカナリアPR5件が期待どおりのチェックで赤になっているかを照合する。実行の長いチェックの結論が出揃うよう生成の3日後に発火する。逸脱があればIssue「カナリア照合: 逸脱あり」、判定できなければIssue「カナリア照合: 判定不能」で所有者に知らせ、解消したIssueは自動でクローズする。実行が失敗で終わるのは、判定不能のときとIssueへの反映に失敗したときに限る |
+| 定期 | canary-verify.yaml | 月次 (schedule) / 手動 | canary.yamlが生成したカナリアPR5件が期待どおりのチェックで赤になっているかを照合する。実行の長いチェックの結論が出揃うよう生成の3日後に発火する。逸脱があればIssue「カナリア照合: 逸脱あり」、判定できなければIssue「カナリア照合: 判定不能」で所有者に知らせ、解消したIssueは自動でクローズする。実行が失敗で終わるのは、判定不能のときとIssueへの反映に失敗したときに限る。判定できたとき(逸脱なし・逸脱あり)は、照合した月のカナリアPRを閉じ、ブランチを消す |
 | 定期 | audit-inventory.yaml | 月次 (schedule) / 手動 | 開発環境・本番・検査ツールの版とサポート期限を集め、使っている版・最新のリリース・サポート期限の表をIssue「棚卸し台帳: 版とサポート期限」にコメントして所有者に知らせる。良し悪しの判定はせず、取得できなかった欄は理由を添えて表に残す。実行が失敗で終わるのは、スクリプトの自己テストに失敗したときと、Issueへの書き込みに失敗したときに限る |
 
 依存パッケージの更新はDependabotが担当します。設定は`.github/dependabot.yml`にあります。backend(Goのモジュール)・frontend(npm)・Dockerのベースイメージ・terraformの検査ツール(tflintとcheckov)は週次でメジャー更新を除いたバージョン更新、GitHub Actionsのアクションは月次でメジャー更新も含めたバージョン更新のプルリクエストを作成します。ただし、開発環境のNode.jsとTerraformのイメージの版は、Dependabotが上げず、ci-tool-version-update.yamlがCIの道具の版と同じ版に上げます。脆弱性が検知された場合は、スケジュールに関係なく修正のプルリクエストの作成が試みられます。Dependabotのプルリクエストにもauto-mergeが予約され、検査がすべて緑になった時点でマージされます(`.github/workflows/`を変更するGitHub Actionsの更新のみ、CODEOWNERSにより所有者の承認後にマージされます。tflintとGoのモジュールの更新は、公開から72時間経つまでauto-mergeが予約されません)。Dependabotが修正のプルリクエストを作らないfrontendの間接依存の脆弱性の警告は、frontend-vuln-fix.yamlが毎日読み、警告が消える版に上げるプルリクエストを作ります。backendのGoの部品と標準ライブラリの脆弱性は、backend-vuln-fix.yamlが毎日govulncheckで調べ、直すプルリクエストを作ります。Dependabotが扱わないメジャー更新とサポート期限は、audit-inventory.yamlが月1回まとめて所有者に報告します。

@@ -42,7 +42,10 @@ CANARY_DIR="frontend/src/utils"
 
 git fetch origin main
 
-# 既存の open なカナリアPRをクローズ
+# 既存の open なカナリアPRをクローズする。照合を終えたPRは canary-verify.yaml が
+# 閉じるので、ここで閉じるのは、照合が判定不能で閉じ残したPRと、照合の前に
+# 手動実行で生成をやり直したときの前回のPR。ブランチも消すのは、同じ年月の
+# 手動実行が同じ名前のブランチを作り直せるようにするため
 for pr in $(gh pr list --label canary --state open --json number --jq '.[].number'); do
     gh pr close "$pr" --comment "新しいカナリアサイクルの開始に伴いクローズ" --delete-branch || true
 done
