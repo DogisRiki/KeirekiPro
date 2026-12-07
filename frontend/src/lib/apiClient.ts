@@ -1,4 +1,8 @@
+import { toastMessage } from "@/config/messages";
+import { paths } from "@/config/paths";
+import { handleApiError } from "@/lib/apiErrorHandler";
 import { readXsrfToken, XSRF_HEADER_NAME } from "@/lib/csrf";
+import { useUserAuthStore } from "@/stores";
 
 /**
  * ヘッダ Accept を渡さないときに付ける値。今まで使っていた axios の初めの値と同じにする
@@ -32,8 +36,8 @@ export type ApiResponse<T> = {
 export class ApiError extends Error {
     /** 状態の番号。答えが返らないときは 0 */
     readonly status: number;
-    /** 答えの本文。JSON として読めれば JSON の値 */
-    readonly data: unknown;
+    /** 答えの本文。JSON として読めれば JSON の値。共通のエラーの扱いが、JSON の Blob を読んだ値に置き換える */
+    data: unknown;
     readonly headers: Headers;
 
     constructor(status: number, data: unknown, headers: Headers) {
@@ -57,7 +61,12 @@ export const isAbortError = (error: unknown): boolean =>
     typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
 
 /**
- * 要求の種類。CSRF の対策のヘッダを付けるかどうかが種類ごとに違う
+ * トークンを取り直す要求のパス
+ */
+const REFRESH_PATH = "/api/auth/token/refresh";
+
+/**
+ * 要求の種類。CSRF の対策のヘッダを付けるかどうかが種類ごとに違う。トークンを取り直す要求は public として送る
  */
 type RequestKind = "protected" | "public";
 
@@ -128,16 +137,18 @@ const send = async <T>(path: string, options: ApiRequestInit, kind: RequestKind)
     const headers = buildHeaders(url, init, accept, kind);
 
     let response: Response;
+    let data: unknown;
     try {
         response = await fetch(url, { ...init, headers, credentials: "include" });
+        data = await readBody(response, responseType);
     } catch (error) {
+        // 本文を読む途中で切れたときも、答えが返らないときと同じに扱う
         if (isAbortError(error)) {
             throw error;
         }
         throw new ApiError(0, undefined, new Headers());
     }
 
-    const data = await readBody(response, responseType);
     if (response.status < 200 || response.status > 299) {
         throw new ApiError(response.status, data, response.headers);
     }
@@ -146,13 +157,60 @@ const send = async <T>(path: string, options: ApiRequestInit, kind: RequestKind)
 };
 
 /**
- * ログインが要る要求を送る。T は orval が作る関数の戻り値の型(ApiResponse の形)である
+ * 失敗した要求に共通のエラーの扱いを当ててから、誤りを投げ直す
  */
-export const protectedFetch = <T = ApiResponse<unknown>>(url: string, options: ApiRequestInit): Promise<T> =>
-    send<T>(url, options, "protected");
+const rethrowWithHandling = async (error: unknown): Promise<never> => {
+    await handleApiError(error);
+    throw error;
+};
 
 /**
- * ログインが要らない要求を送る。T は orval が作る関数の戻り値の型(ApiResponse の形)である
+ * 動いているトークンの取り直し。動いていないときは null。取り直しが終わったら消す
+ */
+let refreshing: Promise<void> | null = null;
+
+/**
+ * トークンを取り直す。取り直しが動いていれば、同じ取り直しを待つ。
+ * 取り直せなければ、共通のエラーの扱いのあとに、知らせを残し、ログアウトの状態にし、ログインの画面に移り、取り消しとして失敗する
+ */
+const refreshToken = (): Promise<void> => {
+    refreshing ??= (async () => {
+        try {
+            await send(REFRESH_PATH, { method: "POST", body: JSON.stringify(null) }, "public");
+        } catch (error) {
+            await handleApiError(error);
+            sessionStorage.setItem("global-toast", JSON.stringify({ m: toastMessage.unauthorized, t: "error" }));
+            useUserAuthStore.getState().setLogout();
+            window.location.replace(paths.login);
+            throw new DOMException("トークンを取り直せなかったため、要求を取り消した", "AbortError");
+        } finally {
+            refreshing = null;
+        }
+    })();
+    return refreshing;
+};
+
+/**
+ * ログインが要る要求を送る。T は orval が作る関数の戻り値の型(ApiResponse の形)である。
+ * 取り直しが動いていれば待ってから送り、401 ならトークンを1回だけ取り直して1回だけ送り直す
+ */
+export const protectedFetch = async <T = ApiResponse<unknown>>(url: string, options: ApiRequestInit): Promise<T> => {
+    if (refreshing) {
+        await refreshing;
+    }
+    try {
+        return await send<T>(url, options, "protected");
+    } catch (error) {
+        if (!isApiError(error) || error.status !== 401 || options.skipAuthRefresh) {
+            return rethrowWithHandling(error);
+        }
+    }
+    await refreshToken();
+    return send<T>(url, options, "protected").catch(rethrowWithHandling);
+};
+
+/**
+ * ログインが要らない要求を送る。T は orval が作る関数の戻り値の型(ApiResponse の形)である。401 でもトークンを取り直さない
  */
 export const publicFetch = <T = ApiResponse<unknown>>(url: string, options: ApiRequestInit): Promise<T> =>
-    send<T>(url, options, "public");
+    send<T>(url, options, "public").catch(rethrowWithHandling);

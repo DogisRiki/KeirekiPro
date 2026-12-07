@@ -247,7 +247,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件1の受入基準2の1つ目(同じ宛先、方法、本文、Cookie、CSRF の対策のヘッダ、Accept)は、`apiClient.test.ts` の「本文が FormData、無し、JSON のときのヘッダと本文」「accept を渡したときと渡さないときの Accept」「ログインが要る要求には XSRF-TOKEN があればいつも付ける」「ログインが要らない要求は同じ宛先のときだけ付ける」と、`csrf.test.ts` の「XSRF-TOKEN で始まる別の名前を読まない」で確かめる。要件1の受入基準2の3つ目と4つ目(送り直さず、待つ時間に上限を設けない)は、`apiClient.test.ts` の「503 と答えが返らないときに送り直さない」「待つ時間の上限を設けない」で確かめる
   - _要件: 1.2, 6.3_
 
-- [ ] 5.2 apiClient のトークンの取り直しとエラーの扱いを作る
+- [x] 5.2 apiClient のトークンの取り直しとエラーの扱いを作る
 
   Claude は、apiClient に、design.md の「処理の流れ」と「apiClient」の節のトークンの取り直しを作り、`frontend/src/lib/apiErrorHandler.ts` に共通のエラーの扱いの6つの場合を作って、テストを書く。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/lib/__tests__/apiClient.test.ts src/lib/__tests__/apiErrorHandler.test.ts` が成功する

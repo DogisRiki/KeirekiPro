@@ -1,8 +1,14 @@
 import { vi } from "vitest";
 
+import { toastMessage } from "@/config/messages";
+import { paths } from "@/config/paths";
 import { ApiError, isAbortError, isApiError, protectedFetch, publicFetch } from "@/lib/apiClient";
+import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
+import { resetStoresAndMocks } from "@/test";
+import type { User } from "@/types";
 
 const API_URL = "http://localhost:8080/api";
+const REFRESH_URL = `${API_URL}/auth/token/refresh`;
 const DEFAULT_ACCEPT = "application/json, text/plain, */*";
 
 type FetchCall = { url: string; init: RequestInit };
@@ -27,10 +33,46 @@ const stubFetch = (responses: Array<Response | Error>) => {
 const jsonResponse = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+/**
+ * ブラウザの fetch の代わりに、受け取った要求を記録して、宛先ごとに決めた答えを返す
+ */
+const routeFetch = (route: (url: string, count: number) => Response | Promise<Response>) => {
+    const calls: FetchCall[] = [];
+    const counts = new Map<string, number>();
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+            const key = String(url);
+            calls.push({ url: key, init: init ?? {} });
+            const count = (counts.get(key) ?? 0) + 1;
+            counts.set(key, count);
+            return route(key, count);
+        }),
+    );
+    return calls;
+};
+
+/**
+ * 外から終わらせられる Promise を作る
+ */
+const deferred = <T>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => {
+        resolve = done;
+    });
+    return { promise, resolve };
+};
+
 const headersOf = (call: FetchCall) => new Headers(call.init.headers);
 
 describe("apiClient", () => {
+    let assign: ReturnType<typeof vi.spyOn>;
+    let replace: ReturnType<typeof vi.spyOn>;
+
     beforeEach(() => {
+        resetStoresAndMocks([]);
+        assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+        replace = vi.spyOn(window.location, "replace").mockImplementation(() => {});
         vi.stubEnv("VITE_API_URL", `${API_URL}/`);
         vi.spyOn(document, "cookie", "get").mockReturnValue("");
     });
@@ -40,6 +82,7 @@ describe("apiClient", () => {
         vi.unstubAllEnvs();
         vi.restoreAllMocks();
         vi.stubEnv("VITE_API_URL", API_URL);
+        sessionStorage.clear();
     });
 
     describe("宛先と Cookie", () => {
@@ -286,6 +329,182 @@ describe("apiClient", () => {
 
             expect(calls[0].init.signal ?? undefined).toBeUndefined();
             expect(calls[1].init.signal).toBe(controller.signal);
+        });
+    });
+
+    describe("トークンの取り直し", () => {
+        beforeEach(() => {
+            useUserAuthStore.setState({ user: { id: "user-1" } as User, isAuthenticated: true });
+        });
+
+        /** 前の非同期の処理を流し切る */
+        const settle = () => new Promise((done) => setTimeout(done, 20));
+
+        it("401 で取り直しを1回だけ送り、元の要求を1回送り直す", async () => {
+            const calls = routeFetch((url, count) => {
+                if (url === REFRESH_URL) {
+                    return new Response(null, { status: 200 });
+                }
+                return count === 1 ? jsonResponse({}, 401) : jsonResponse({ id: "r-1" });
+            });
+
+            const response = await protectedFetch<{ data: { id: string } }>("/api/resumes", { method: "GET" });
+
+            expect(calls.map((call) => call.url)).toEqual([`${API_URL}/resumes`, REFRESH_URL, `${API_URL}/resumes`]);
+            const refresh = calls[1];
+            expect(refresh.init.method).toBe("POST");
+            expect(refresh.init.body).toBe("null");
+            expect(refresh.init.credentials).toBe("include");
+            expect(headersOf(refresh).get("Content-Type")).toBe("application/json");
+            expect(headersOf(refresh).get("Accept")).toBe(DEFAULT_ACCEPT);
+            expect(response.data).toEqual({ id: "r-1" });
+            expect(replace).not.toHaveBeenCalled();
+        });
+
+        it("取り直しの間の 401 でも取り直しは1回で、どちらも送り直す", async () => {
+            const refresh = deferred<Response>();
+            const calls = routeFetch((url, count) => {
+                if (url === REFRESH_URL) {
+                    return refresh.promise;
+                }
+                return count === 1 ? jsonResponse({}, 401) : jsonResponse({ url });
+            });
+
+            const first = protectedFetch("/api/resumes", { method: "GET" });
+            const second = protectedFetch("/api/users/me", { method: "GET" });
+            await vi.waitFor(() => expect(calls.some((call) => call.url === REFRESH_URL)).toBe(true));
+            await settle();
+            refresh.resolve(new Response(null, { status: 200 }));
+            await Promise.all([first, second]);
+
+            const urls = calls.map((call) => call.url);
+            expect(urls.filter((url) => url === REFRESH_URL)).toHaveLength(1);
+            expect(urls.filter((url) => url === `${API_URL}/resumes`)).toHaveLength(2);
+            expect(urls.filter((url) => url === `${API_URL}/users/me`)).toHaveLength(2);
+        });
+
+        it("取り直しの間に始まった要求は取り直しを待つ", async () => {
+            const refresh = deferred<Response>();
+            const calls = routeFetch((url, count) => {
+                if (url === REFRESH_URL) {
+                    return refresh.promise;
+                }
+                if (url === `${API_URL}/resumes`) {
+                    return count === 1 ? jsonResponse({}, 401) : jsonResponse({});
+                }
+                return jsonResponse([]);
+            });
+
+            const first = protectedFetch("/api/resumes", { method: "GET" });
+            await vi.waitFor(() => expect(calls.some((call) => call.url === REFRESH_URL)).toBe(true));
+            const later = protectedFetch("/api/certifications", { method: "GET" });
+            await settle();
+
+            expect(calls.some((call) => call.url === `${API_URL}/certifications`)).toBe(false);
+
+            refresh.resolve(new Response(null, { status: 200 }));
+            await Promise.all([first, later]);
+
+            const urls = calls.map((call) => call.url);
+            expect(urls.indexOf(`${API_URL}/certifications`)).toBeGreaterThan(urls.indexOf(REFRESH_URL));
+        });
+
+        it("取り直せなければ知らせを残してログインの画面に移る", async () => {
+            const refresh = deferred<Response>();
+            const calls = routeFetch((url) => {
+                if (url === REFRESH_URL) {
+                    return refresh.promise;
+                }
+                return url === `${API_URL}/resumes` ? jsonResponse({}, 401) : jsonResponse([]);
+            });
+
+            const first = protectedFetch("/api/resumes", { method: "GET" }).catch((caught: unknown) => caught);
+            await vi.waitFor(() => expect(calls.some((call) => call.url === REFRESH_URL)).toBe(true));
+            const waiting = protectedFetch("/api/certifications", { method: "GET" }).catch((caught: unknown) => caught);
+            refresh.resolve(jsonResponse({}, 500));
+            const [firstError, waitingError] = await Promise.all([first, waiting]);
+
+            // 取り直しの失敗に、共通のエラーの扱いを先に当てている
+            expect(useNotificationStore.getState().message).toBe(toastMessage.serverError);
+            expect(JSON.parse(sessionStorage.getItem("global-toast") ?? "null")).toEqual({
+                m: toastMessage.unauthorized,
+                t: "error",
+            });
+            expect(useUserAuthStore.getState().isAuthenticated).toBe(false);
+            expect(replace).toHaveBeenCalledWith(paths.login);
+            // 元の要求と待っていた要求は、取り消しとして失敗し、エラーの文を出さない
+            expect(isAbortError(firstError)).toBe(true);
+            expect(isAbortError(waitingError)).toBe(true);
+            expect(useErrorMessageStore.getState().message).toBeNull();
+            const urls = calls.map((call) => call.url);
+            expect(urls.filter((url) => url === `${API_URL}/resumes`)).toHaveLength(1);
+            expect(urls).not.toContain(`${API_URL}/certifications`);
+        });
+
+        it("送り直した要求の 401 では取り直さない", async () => {
+            const calls = routeFetch((url) =>
+                url === REFRESH_URL ? new Response(null, { status: 200 }) : jsonResponse({}, 401),
+            );
+
+            const error = await protectedFetch("/api/resumes", { method: "GET" }).catch((caught: unknown) => caught);
+
+            expect(isApiError(error)).toBe(true);
+            expect((error as ApiError).status).toBe(401);
+            expect(calls.map((call) => call.url)).toEqual([`${API_URL}/resumes`, REFRESH_URL, `${API_URL}/resumes`]);
+            expect(replace).not.toHaveBeenCalled();
+        });
+
+        it("skipAuthRefresh の要求は取り直さない", async () => {
+            const calls = routeFetch(() => jsonResponse({}, 401));
+
+            const error = await protectedFetch("/api/users/me", { method: "GET", skipAuthRefresh: true }).catch(
+                (caught: unknown) => caught,
+            );
+
+            expect((error as ApiError).status).toBe(401);
+            expect(calls.map((call) => call.url)).toEqual([`${API_URL}/users/me`]);
+        });
+
+        it("ログインが要らない要求は 401 でも取り直さない", async () => {
+            const calls = routeFetch(() => jsonResponse({}, 401));
+
+            const error = await publicFetch("/api/auth/login", { method: "POST", body: "{}" }).catch(
+                (caught: unknown) => caught,
+            );
+
+            expect((error as ApiError).status).toBe(401);
+            expect(calls.map((call) => call.url)).toEqual([`${API_URL}/auth/login`]);
+        });
+    });
+
+    describe("共通のエラーの扱い", () => {
+        it("失敗した要求に共通のエラーの扱いを当て、誤りを投げ直す", async () => {
+            useUserAuthStore.setState({ user: { id: "user-1" } as User, isAuthenticated: true });
+            stubFetch([jsonResponse({}, 500), jsonResponse({}, 403)]);
+
+            await expect(protectedFetch("/api/resumes", { method: "GET" })).rejects.toBeInstanceOf(ApiError);
+            expect(useNotificationStore.getState().message).toBe(toastMessage.serverError);
+
+            await expect(publicFetch("/api/auth/login", { method: "POST", body: "{}" })).rejects.toBeInstanceOf(
+                ApiError,
+            );
+            expect(replace).toHaveBeenCalledWith(paths.top);
+            expect(useUserAuthStore.getState().isAuthenticated).toBe(false);
+        });
+
+        it("本文を読む途中で切れたときも、状態の番号が 0 の ApiError を投げる", async () => {
+            const broken = {
+                status: 200,
+                headers: new Headers(),
+                text: () => Promise.reject(new TypeError("network error")),
+            } as unknown as Response;
+            stubFetch([broken]);
+
+            const error = await protectedFetch("/api/resumes", { method: "GET" }).catch((caught: unknown) => caught);
+
+            expect(isApiError(error)).toBe(true);
+            expect((error as ApiError).status).toBe(0);
+            expect(assign).toHaveBeenCalledWith(paths.serverError);
         });
     });
 });
