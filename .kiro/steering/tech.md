@@ -15,7 +15,7 @@
 | 領域 | 技術 |
 |---|---|
 | backend | Go / net/http / make |
-| frontend | React 19 / TypeScript 5.9系 / Vite / Node 24 / pnpm(corepack固定) |
+| frontend | React 19 / TypeScript 7系 / Vite / Node 26 / pnpm(`package.json` の `packageManager` で版を固定) |
 | DB | PostgreSQL 17系(マイグレーションは backend が起動のときに適用する) |
 | キャッシュ | Redis(トークン失効管理等) |
 | オブジェクトストレージ | S3(開発環境はLocalStackでS3/SES/Secrets Managerをエミュレート。MinIOではない) |

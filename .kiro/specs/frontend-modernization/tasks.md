@@ -443,7 +443,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件7の受入基準4(使うのをやめる書き方を使わない)は、`pnpm run lint` の `typescript/no-deprecated` の結果で確かめる。要件7の受入基準5(公式の文書が勧める書き方に書き換える)は、`git grep` の出力で確かめる
   - _要件: 7.4, 7.5_
 
-- [ ] 7.3 残りの道具の名前を書いた文書と設定を書き換える
+- [x] 7.3 残りの道具の名前を書いた文書と設定を書き換える
 
   Claude は、design.md の「書き換えるファイルの一覧」のうち、まだ書き換えていない `README.md` の使う技術の表、`.kiro/steering/tech.md`、`.kiro/steering/structure.md`、`REVIEW.md`、`.kiro/settings/templates/specs/design.md`、`.kiro/settings/templates/steering/tech.md`、`docker/frontend/.devcontainer/devcontainer.json` を書き換える。Claude は、`.claude/skills/spec-review/rules/design.md` の完成版を置き場 `place-7/` に作る。
   - 完了の確かめ方: 書き換えたファイルを `git grep -n -i -e eslint -e prettier` で探し、design.md の「書き換えないファイル」のほかに行が出ない。`devcontainer.json` が oxc のエディタの拡張を持つ
