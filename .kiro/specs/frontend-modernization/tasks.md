@@ -218,7 +218,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件3の受入基準3(型のチェックと組み立ての前の型のチェックに TypeScript の 7 を使う)は、テストでなく、`pnpm exec tsc --version` が 7 の版を出し、2つのコマンドが成功することで確かめる
   - _要件: 3.3_
 
-- [ ] 4.4 テストを Vitest の 5 の書き方に合わせる
+- [x] 4.4 テストを Vitest の 5 の書き方に合わせる
 
   Claude は、ブロックの中の `vi.mock` を外に出し、待たずに書いた確認の文に `await` を付け、`clearMocks` が初めから有効になったことに合わせてテストと `vitest-setup.ts` を直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run` が成功し、`git diff` で消した `expect` の行が無い
