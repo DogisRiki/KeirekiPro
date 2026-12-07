@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import type { AxiosResponse } from "axios";
 import { Route, Routes } from "react-router";
 import { vi } from "vitest";
@@ -26,7 +26,7 @@ import {
 import { getUserInfo } from "@/hooks";
 import { publicApiClient } from "@/lib";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
-import { renderWithProviders, resetStoresAndMocks } from "@/test";
+import { getBrandIcons, getIconSize, renderWithProviders, resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
 
 const user: User = {
@@ -40,6 +40,16 @@ const user: User = {
     roles: [],
     emailVerified: true,
     pendingEmail: null,
+};
+
+const loginFormProps = {
+    email: "",
+    password: "",
+    onEmailChange: vi.fn(),
+    onPasswordChange: vi.fn(),
+    onSubmit: vi.fn(),
+    onOidcLogin: vi.fn(),
+    loading: false,
 };
 
 describe("auth forms", () => {
@@ -100,6 +110,26 @@ describe("auth forms", () => {
         expect(screen.getByText(/メールアドレスを入力してください。/)).toBeInTheDocument();
         expect(screen.getByText(/パスワードを入力してください。/)).toBeInTheDocument();
     });
+
+    it.each(["Googleでログイン", "Githubでログイン"])("LoginFormの%sのボタンの記号は読み上げられないこと", (name) => {
+        renderWithProviders(<LoginForm {...loginFormProps} />);
+
+        // ボタンの名前は文字だけで、記号の名前が混ざらない
+        const button = screen.getByRole("button", { name });
+        const [icon] = getBrandIcons(button);
+        expect(icon).not.toHaveAccessibleName();
+        expect(within(button).queryAllByRole("img")).toHaveLength(0);
+    });
+
+    it.each(["Googleでログイン", "Githubでログイン"])(
+        "LoginFormの%sのボタンの記号の大きさは文字と同じであること",
+        (name) => {
+            renderWithProviders(<LoginForm {...loginFormProps} />);
+
+            const [icon] = getBrandIcons(screen.getByRole("button", { name }));
+            expect(getIconSize(icon)).toEqual({ width: "1em", height: "1em" });
+        },
+    );
 
     it("UserRegisterContainerは規約同意後に登録しログイン画面へ遷移してsuccess通知を設定すること", async () => {
         vi.mocked(publicApiClient.post).mockResolvedValueOnce({ data: undefined } as AxiosResponse<void>);

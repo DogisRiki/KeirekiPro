@@ -1,5 +1,6 @@
 import type { SettingMessages } from "@/features/user";
 import {
+    AuthProviderField,
     AuthProviderWarningMessage,
     EmailVerificationStatus,
     PasswordStatusBox,
@@ -8,7 +9,7 @@ import {
 import type * as Lib from "@/lib";
 import { protectedApiClient } from "@/lib";
 import { useNotificationStore } from "@/stores";
-import { renderWithProviders, resetStoresAndMocks } from "@/test";
+import { getBrandIcons, getIconSize, renderWithProviders, resetStoresAndMocks } from "@/test";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { AxiosResponse } from "axios";
 import { vi } from "vitest";
@@ -167,6 +168,29 @@ describe("AuthProviderWarningMessage", () => {
         renderWithProviders(<AuthProviderWarningMessage messages={{ ...baseMessages, providerMessage }} />);
 
         expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+});
+
+describe("AuthProviderField", () => {
+    beforeEach(() => {
+        resetStoresAndMocks([]);
+    });
+
+    it("GoogleとGitHubの記号は読み上げられないこと", () => {
+        renderWithProviders(<AuthProviderField connected={["google"]} canRemoveProvider={false} onRemove={vi.fn()} />);
+
+        const icons = getBrandIcons(document.body);
+        expect(icons).toHaveLength(2);
+        icons.forEach((icon) => expect(icon).not.toHaveAccessibleName());
+        expect(screen.queryAllByRole("img")).toHaveLength(0);
+    });
+
+    it("記号の大きさはGoogleが24pxで、GitHubが22pxであること", () => {
+        renderWithProviders(<AuthProviderField connected={[]} canRemoveProvider={false} onRemove={vi.fn()} />);
+
+        const [google, github] = getBrandIcons(document.body);
+        expect(getIconSize(google)).toEqual({ width: "24px", height: "24px" });
+        expect(getIconSize(github)).toEqual({ width: "22px", height: "22px" });
     });
 });
 
