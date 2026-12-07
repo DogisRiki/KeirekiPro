@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 import { useNavigate } from "react-router";
 
 import { paths } from "@/config/paths";
-import type { CreateResumePayload, Resume } from "@/features/resume";
-import { createResume, isResumeNotFoundError } from "@/features/resume";
+import { isResumeNotFoundError } from "@/features/resume";
+import { createResume } from "@/lib/api/generated";
+import type { CreateResumeRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * 職務経歴書新規作成フック
@@ -18,7 +18,7 @@ export const useCreateResume = (options?: { onCopySourceNotFound?: () => void })
     const queryClient = useQueryClient();
     const navigate = useNavigate();
 
-    return useMutation<AxiosResponse<Resume>, AxiosError<ErrorResponse>, CreateResumePayload>({
+    return useMutation<Awaited<ReturnType<typeof createResume>>, ApiError, CreateResumeRequest>({
         mutationFn: (payload) => createResume(payload),
         onMutate: () => {
             clearErrors();

@@ -1,15 +1,19 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { get: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { fireEvent, screen } from "@testing-library/react";
 
 import type { Certification } from "@/features/resume";
 import { CertificationSection, useResumeStore } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
-import { createAxiosResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { protectedFetch } from "@/lib/apiClient";
+import { createApiResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { cloneResume } from "../../../__tests__/resumeTestData";
 
@@ -48,10 +52,8 @@ const dateGroup = () => screen.getByRole("group", { name: /^取得年月/ });
 
 describe("CertificationSection", () => {
     beforeEach(() => {
-        resetStoresAndMocks([() => vi.mocked(protectedApiClient.get).mockReset()]);
-        vi.mocked(protectedApiClient.get).mockResolvedValue(
-            createAxiosResponse({ names: ["基本情報技術者", "応用情報技術者"] }),
-        );
+        resetStoresAndMocks([() => vi.mocked(protectedFetch).mockReset()]);
+        vi.mocked(protectedFetch).mockResolvedValue(createApiResponse({ names: ["基本情報技術者", "応用情報技術者"] }));
     });
 
     it("資格が選ばれていないときは、選択を促す文言だけを表示すること", () => {

@@ -1,18 +1,18 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
-    updateProject,
+    toResume,
     useResumeStore,
     type Resume,
     type ResumeNotFoundHandler,
-    type UpdateProjectPayload,
 } from "@/features/resume";
+import { updateProject } from "@/lib/api/generated";
+import type { ProjectRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * プロジェクト更新フック
@@ -23,9 +23,9 @@ export const useUpdateProject = (resumeId: string, options?: { onResumeNotFound?
     const { setNotification } = useNotificationStore();
 
     return useMutation<
-        AxiosResponse<Resume>,
-        AxiosError<ErrorResponse>,
-        { projectId: string; payload: UpdateProjectPayload },
+        Awaited<ReturnType<typeof updateProject>>,
+        ApiError,
+        { projectId: string; payload: ProjectRequest },
         { snapshot?: Resume["projects"][number] }
     >({
         mutationFn: ({ projectId, payload }) => updateProject(resumeId, projectId, payload),
@@ -36,7 +36,7 @@ export const useUpdateProject = (resumeId: string, options?: { onResumeNotFound?
             return { snapshot: useResumeStore.getState().resume?.projects.find((e) => e.id === projectId) };
         },
         onSuccess: (response, { projectId }, onMutateResult) => {
-            const { projects: serverProjects, updatedAt } = response.data;
+            const { projects: serverProjects, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
 
@@ -87,7 +87,7 @@ export const useUpdateProject = (resumeId: string, options?: { onResumeNotFound?
             }
 
             // バリデーションエラーをストアに保存
-            const errorData = error.response?.data;
+            const errorData = error.data as ErrorResponse | undefined;
             if (errorData?.errors) {
                 useResumeStore.getState().setEntryErrors(projectId, errorData.errors);
             }

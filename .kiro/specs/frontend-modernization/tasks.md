@@ -277,7 +277,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 14.1, 14.2_
   - _対象の部品: user の機能のまとまり_
 
-- [ ] 5.6 経歴書の一覧と編集を、作った関数に替える (並行可)
+- [x] 5.6 経歴書の一覧と編集を、作った関数に替える (並行可)
 
   Claude は、`frontend/src/features/resume/` のうち、経歴書の一覧、作成、編集、保存、削除、マスタの取得のフックを作った関数に替え、`notFoundError.ts` を `ApiError` で読む形にし、テストを書き直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run` に、替えたフックのテストと `resumeEditor.integration.test.tsx` と `resumeList.integration.test.tsx` を渡して成功する

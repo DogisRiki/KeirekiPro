@@ -1,17 +1,21 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import type { Resume } from "@/features/resume";
 import { buildPayloadForEntry, TEMP_ID_PREFIX, useCreateSelfPromotion, useResumeStore } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
+import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
-import type { ErrorResponse } from "@/types";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useCreateSelfPromotion", () => {
     const wrapper = createQueryWrapper();
@@ -54,7 +58,7 @@ describe("useCreateSelfPromotion", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
         useResumeStore.getState().clearResume();
-        vi.mocked(protectedApiClient.post).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         vi.spyOn(useNotificationStore.getState(), "setNotification");
         vi.spyOn(useResumeStore.getState(), "updateResumeFromServer");
         vi.spyOn(useResumeStore.getState(), "removeDirtyEntryId");
@@ -88,8 +92,8 @@ describe("useCreateSelfPromotion", () => {
             ],
         };
 
-        const mockResponse = { status: 201, data: serverResume };
-        vi.mocked(protectedApiClient.post).mockResolvedValueOnce(mockResponse);
+        const mockResponse = createApiResponse(serverResume, 201);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
 
         const { result } = renderHook(() => useCreateSelfPromotion("resume-1"), { wrapper });
 
@@ -104,6 +108,16 @@ describe("useCreateSelfPromotion", () => {
         });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/resumes/resume-1/self-promotions",
+            method: "POST",
+            body: {
+                title: "一時自己PR",
+                content: "一時自己PR本文",
+            },
+            accept: DEFAULT_ACCEPT,
+        });
 
         // selfPromotionsのマージ結果：
         // - 保存対象のtempIdは除外
@@ -145,13 +159,9 @@ describe("useCreateSelfPromotion", () => {
                 title: ["入力してください。"],
             },
         };
-        const mockError = {
-            response: {
-                data: mockErrorResponse,
-            },
-        };
+        const mockError = new ApiError(400, mockErrorResponse, new Headers());
 
-        vi.mocked(protectedApiClient.post).mockRejectedValueOnce(mockError);
+        vi.mocked(protectedFetch).mockRejectedValueOnce(mockError);
 
         const { result } = renderHook(() => useCreateSelfPromotion("resume-1"), { wrapper });
 
@@ -185,7 +195,7 @@ describe("useCreateSelfPromotion", () => {
         useResumeStore.getState().addDirtyEntryId(tempId);
 
         let resolveSave: (value: unknown) => void = () => undefined;
-        vi.mocked(protectedApiClient.post).mockReturnValueOnce(
+        vi.mocked(protectedFetch).mockReturnValueOnce(
             new Promise((resolve) => {
                 resolveSave = resolve;
             }),
@@ -196,7 +206,7 @@ describe("useCreateSelfPromotion", () => {
         act(() => {
             result.current.mutate({ tempId, payload: buildPayloadForEntry("selfPromotion", entry) });
         });
-        await waitFor(() => expect(protectedApiClient.post).toHaveBeenCalled());
+        await waitFor(() => expect(protectedFetch).toHaveBeenCalled());
 
         // 保存が終わる前に文字を打つ
         act(() => {

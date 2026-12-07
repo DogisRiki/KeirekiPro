@@ -1,17 +1,21 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { put: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import type { Resume } from "@/features/resume";
 import { BASIC_INFO_ENTRY_ID, useResumeStore, useUpdateResumeBasic } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
+import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
-import type { ErrorResponse } from "@/types";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useUpdateResumeBasic", () => {
     const wrapper = createQueryWrapper();
@@ -35,7 +39,7 @@ describe("useUpdateResumeBasic", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
         useResumeStore.getState().clearResume();
-        vi.mocked(protectedApiClient.put).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         vi.spyOn(useNotificationStore.getState(), "setNotification");
         vi.spyOn(useResumeStore.getState(), "updateResumeFromServer");
         vi.spyOn(useResumeStore.getState(), "removeDirtyEntryId");
@@ -44,8 +48,8 @@ describe("useUpdateResumeBasic", () => {
     });
 
     it("成功時はエントリエラーをクリアし、ストア更新と成功通知が実行されること", async () => {
-        const mockResponse = { status: 200, data: mockResume };
-        vi.mocked(protectedApiClient.put).mockResolvedValueOnce(mockResponse);
+        const mockResponse = createApiResponse(mockResume, 200);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
 
         const { result } = renderHook(() => useUpdateResumeBasic("resume-1"), { wrapper });
 
@@ -59,6 +63,18 @@ describe("useUpdateResumeBasic", () => {
         });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/resumes/resume-1/basic",
+            method: "PUT",
+            body: {
+                resumeName: "更新後職務経歴書",
+                date: "2024-01-15",
+                lastName: "鈴木",
+                firstName: "次郎",
+            },
+            accept: DEFAULT_ACCEPT,
+        });
 
         expect(useResumeStore.getState().clearEntryErrors).toHaveBeenCalledTimes(2);
         expect(useResumeStore.getState().clearEntryErrors).toHaveBeenNthCalledWith(1, BASIC_INFO_ENTRY_ID);
@@ -85,13 +101,9 @@ describe("useUpdateResumeBasic", () => {
                 resumeName: ["入力してください。"],
             },
         };
-        const mockError = {
-            response: {
-                data: mockErrorResponse,
-            },
-        };
+        const mockError = new ApiError(400, mockErrorResponse, new Headers());
 
-        vi.mocked(protectedApiClient.put).mockRejectedValueOnce(mockError);
+        vi.mocked(protectedFetch).mockRejectedValueOnce(mockError);
 
         const { result } = renderHook(() => useUpdateResumeBasic("resume-1"), { wrapper });
 
@@ -131,7 +143,7 @@ describe("useUpdateResumeBasic", () => {
             useResumeStore.getState().setResume(mockResume);
             useResumeStore.getState().updateResume(sentPayload);
             useResumeStore.getState().addDirtyEntryId("career-1");
-            vi.mocked(protectedApiClient.put).mockResolvedValueOnce({ status: 200, data: mockResume });
+            vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(mockResume, 200));
 
             const { result } = renderHook(() => useUpdateResumeBasic("resume-1"), { wrapper });
             act(() => {
@@ -153,7 +165,7 @@ describe("useUpdateResumeBasic", () => {
         useResumeStore.getState().addDirtyEntryId(BASIC_INFO_ENTRY_ID);
 
         let resolveSave: (value: unknown) => void = () => undefined;
-        vi.mocked(protectedApiClient.put).mockReturnValueOnce(
+        vi.mocked(protectedFetch).mockReturnValueOnce(
             new Promise((resolve) => {
                 resolveSave = resolve;
             }),
@@ -169,7 +181,7 @@ describe("useUpdateResumeBasic", () => {
                 firstName: mockResume.firstName ?? "",
             });
         });
-        await waitFor(() => expect(protectedApiClient.put).toHaveBeenCalled());
+        await waitFor(() => expect(protectedFetch).toHaveBeenCalled());
 
         // 保存が終わる前に別の欄へ文字を打つ
         act(() => {

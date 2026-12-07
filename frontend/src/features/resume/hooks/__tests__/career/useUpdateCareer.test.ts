@@ -1,17 +1,21 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import type { Resume } from "@/features/resume";
 import { buildPayloadForEntry, TEMP_ID_PREFIX, useResumeStore, useUpdateCareer } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
+import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
-import type { ErrorResponse } from "@/types";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useUpdateCareer", () => {
     const wrapper = createQueryWrapper();
@@ -59,8 +63,7 @@ describe("useUpdateCareer", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
         useResumeStore.getState().clearResume();
-        vi.mocked(protectedApiClient.put).mockReset();
-        vi.mocked(protectedApiClient.get).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         vi.spyOn(useNotificationStore.getState(), "setNotification");
         vi.spyOn(useResumeStore.getState(), "updateResumeFromServer");
         vi.spyOn(useResumeStore.getState(), "syncResumeFromServer");
@@ -106,8 +109,8 @@ describe("useUpdateCareer", () => {
             ],
         };
 
-        const mockResponse = { status: 200, data: serverResume };
-        vi.mocked(protectedApiClient.put).mockResolvedValueOnce(mockResponse);
+        const mockResponse = createApiResponse(serverResume, 200);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
 
         const { result } = renderHook(() => useUpdateCareer("resume-1"), { wrapper });
 
@@ -124,6 +127,18 @@ describe("useUpdateCareer", () => {
         });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        expect(readRequest(protectedFetch)).toEqual({
+            url: `/api/resumes/resume-1/careers/${careerId}`,
+            method: "PUT",
+            body: {
+                companyName: "ローカル（更新対象・dirty）",
+                startDate: "2020-04",
+                endDate: null,
+                isActive: true,
+            },
+            accept: DEFAULT_ACCEPT,
+        });
 
         // マージ結果：
         // - ローカルのみのエントリー（temp）は先頭へ
@@ -163,13 +178,9 @@ describe("useUpdateCareer", () => {
                 companyName: ["入力してください。"],
             },
         };
-        const mockError = {
-            response: {
-                data: mockErrorResponse,
-            },
-        };
+        const mockError = new ApiError(400, mockErrorResponse, new Headers());
 
-        vi.mocked(protectedApiClient.put).mockRejectedValueOnce(mockError);
+        vi.mocked(protectedFetch).mockRejectedValueOnce(mockError);
 
         const { result } = renderHook(() => useUpdateCareer("resume-1"), { wrapper });
 
@@ -215,14 +226,10 @@ describe("useUpdateCareer", () => {
         useResumeStore.getState().setActiveEntryId(careerId);
         useResumeStore.getState().addDirtyEntryId(careerId);
 
-        vi.mocked(protectedApiClient.put).mockRejectedValueOnce({
-            isAxiosError: true,
-            response: {
-                status: 404,
-                data: { message: "対象の職歴が存在しません。", errors: {} },
-            },
-        });
-        vi.mocked(protectedApiClient.get).mockResolvedValueOnce({ data: responseWithoutSections });
+        vi.mocked(protectedFetch).mockRejectedValueOnce(
+            new ApiError(404, { message: "対象の職歴が存在しません。", errors: {} }, new Headers()),
+        );
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(responseWithoutSections));
 
         const { result } = renderHook(() => useUpdateCareer("resume-1"), { wrapper });
 
@@ -241,7 +248,12 @@ describe("useUpdateCareer", () => {
         await waitFor(() => expect(result.current.isError).toBe(true));
         await waitFor(() => expect(useResumeStore.getState().resume?.careers).toEqual([]));
 
-        expect(protectedApiClient.get).toHaveBeenCalledWith("/resumes/resume-1");
+        expect(readRequest(protectedFetch, 1)).toEqual({
+            url: "/api/resumes/resume-1",
+            method: "GET",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
         expect(useResumeStore.getState().activeEntryId).toBeNull();
     });
 
@@ -251,7 +263,7 @@ describe("useUpdateCareer", () => {
         useResumeStore.getState().addDirtyEntryId(entry.id);
 
         let resolveSave: (value: unknown) => void = () => undefined;
-        vi.mocked(protectedApiClient.put).mockReturnValueOnce(
+        vi.mocked(protectedFetch).mockReturnValueOnce(
             new Promise((resolve) => {
                 resolveSave = resolve;
             }),
@@ -262,7 +274,7 @@ describe("useUpdateCareer", () => {
         act(() => {
             result.current.mutate({ careerId: entry.id, payload: buildPayloadForEntry("career", entry) });
         });
-        await waitFor(() => expect(protectedApiClient.put).toHaveBeenCalled());
+        await waitFor(() => expect(protectedFetch).toHaveBeenCalled());
 
         // 保存が終わる前に文字を打つ
         act(() => {

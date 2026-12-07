@@ -10,6 +10,8 @@ import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { vi } from "vitest";
 
+import type * as ApiClient from "@/lib/apiClient";
+
 const debounceMocks = vi.hoisted(() => ({
     cancel: vi.fn(),
 }));
@@ -22,13 +24,18 @@ vi.mock("use-debounce", () => ({
         ),
 }));
 
+// 書き出しのフックは、タスク5.7で作った関数に替えるまで axios で要求を送る
 vi.mock("@/lib", () => ({
     protectedApiClient: {
         get: vi.fn(),
         post: vi.fn(),
-        put: vi.fn(),
-        delete: vi.fn(),
     },
+}));
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 vi.mock("file-saver", () => ({
@@ -41,9 +48,41 @@ import { lightTheme } from "@/config/theme";
 import type { Resume } from "@/features/resume";
 import { ResumeContainer, useGetResumeList, useResumeStore } from "@/features/resume";
 import { protectedApiClient } from "@/lib";
-import { createAxiosResponse, createTestQueryClient, resetStoresAndMocks } from "@/test";
+import type { ApiRequestInit } from "@/lib/apiClient";
+import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
+import {
+    createApiResponse,
+    createAxiosResponse,
+    createTestQueryClient,
+    readRequests,
+    resetStoresAndMocks,
+} from "@/test";
 
 import { cloneResume, emptyTechStack, resumeSummaries } from "./resumeTestData";
+
+/** 既定の答え: 職務経歴書と一覧と技術スタックを返し、基本情報の更新は送った値で職務経歴書を返す */
+const defaultFetch = (url: string, options: ApiRequestInit) => {
+    if (options.method === "GET") {
+        if (url === "/api/resumes/resume-1") {
+            return Promise.resolve(createApiResponse(cloneResume()));
+        }
+        if (url === "/api/resumes") {
+            return Promise.resolve(createApiResponse({ resumes: resumeSummaries }));
+        }
+        if (url === "/api/tech-stacks") {
+            return Promise.resolve(createApiResponse(emptyTechStack));
+        }
+        return Promise.resolve(createApiResponse(undefined));
+    }
+    if (options.method === "DELETE") {
+        return Promise.resolve(createApiResponse(undefined, 204));
+    }
+    if (options.method === "PUT" && url === "/api/resumes/resume-1/basic") {
+        const payload = JSON.parse(options.body as string) as Partial<Resume>;
+        return Promise.resolve(createApiResponse(cloneResume(payload)));
+    }
+    return Promise.resolve(createApiResponse(cloneResume()));
+};
 
 const renderEditor = () => {
     const queryClient = createTestQueryClient();
@@ -113,19 +152,10 @@ describe("resume editor", () => {
         URL.revokeObjectURL = vi.fn();
         vi.mocked(protectedApiClient.get).mockReset();
         vi.mocked(protectedApiClient.post).mockReset();
-        vi.mocked(protectedApiClient.put).mockReset();
-        vi.mocked(protectedApiClient.delete).mockReset();
+        vi.mocked(protectedFetch).mockReset();
 
+        vi.mocked(protectedFetch).mockImplementation(defaultFetch);
         vi.mocked(protectedApiClient.get).mockImplementation((url: string) => {
-            if (url === "/resumes/resume-1") {
-                return Promise.resolve(createAxiosResponse(cloneResume()));
-            }
-            if (url === "/resumes") {
-                return Promise.resolve(createAxiosResponse({ resumes: resumeSummaries }));
-            }
-            if (url === "/tech-stacks") {
-                return Promise.resolve(createAxiosResponse(emptyTechStack));
-            }
             if (url === "/resumes/resume-1/export") {
                 return Promise.resolve(
                     createAxiosResponse(new Blob(["exported"]), {
@@ -143,23 +173,16 @@ describe("resume editor", () => {
                     }),
                 );
             }
-            return Promise.resolve(createAxiosResponse(cloneResume()));
+            return Promise.resolve(createAxiosResponse(undefined));
         });
-        vi.mocked(protectedApiClient.put).mockImplementation((url: string, payload: unknown) => {
-            if (url === "/resumes/resume-1/basic") {
-                return Promise.resolve(createAxiosResponse(cloneResume(payload as Partial<Resume>)));
-            }
-            return Promise.resolve(createAxiosResponse(cloneResume()));
-        });
-        vi.mocked(protectedApiClient.delete).mockResolvedValue(createAxiosResponse(undefined));
     });
 
     it("詳細取得中は詳細領域のローディングを表示すること", () => {
-        vi.mocked(protectedApiClient.get).mockImplementation((url: string) => {
-            if (url === "/resumes/resume-1") {
+        vi.mocked(protectedFetch).mockImplementation((url: string) => {
+            if (url === "/api/resumes/resume-1") {
                 return new Promise(() => {});
             }
-            return Promise.resolve(createAxiosResponse(undefined));
+            return Promise.resolve(createApiResponse(undefined));
         });
 
         renderEditor();
@@ -208,7 +231,14 @@ describe("resume editor", () => {
         fireEvent.click(within(screen.getByRole("dialog", { name: "削除確認" })).getByRole("button", { name: "はい" }));
 
         await waitFor(() =>
-            expect(protectedApiClient.delete).toHaveBeenCalledWith("/resumes/resume-1/projects/project-1"),
+            expect(readRequests(protectedFetch, "DELETE")).toEqual([
+                {
+                    url: "/api/resumes/resume-1/projects/project-1",
+                    method: "DELETE",
+                    body: undefined,
+                    accept: DEFAULT_ACCEPT,
+                },
+            ]),
         );
     }, 10000);
 
@@ -227,10 +257,12 @@ describe("resume editor", () => {
         await user.click(saveButton);
 
         await waitFor(() =>
-            expect(protectedApiClient.put).toHaveBeenCalledWith(
-                "/resumes/resume-1/basic",
-                expect.objectContaining({ resumeName: "Updated Resume" }),
-            ),
+            expect(readRequests(protectedFetch, "PUT")).toContainEqual({
+                url: "/api/resumes/resume-1/basic",
+                method: "PUT",
+                body: expect.objectContaining({ resumeName: "Updated Resume" }),
+                accept: DEFAULT_ACCEPT,
+            }),
         );
     });
 
@@ -243,10 +275,12 @@ describe("resume editor", () => {
         await user.type(screen.getByRole("textbox", { name: /姓/ }), "Suzuki");
 
         await waitFor(() =>
-            expect(protectedApiClient.put).toHaveBeenCalledWith(
-                "/resumes/resume-1/basic",
-                expect.objectContaining({ lastName: "Suzuki" }),
-            ),
+            expect(readRequests(protectedFetch, "PUT")).toContainEqual({
+                url: "/api/resumes/resume-1/basic",
+                method: "PUT",
+                body: expect.objectContaining({ lastName: "Suzuki" }),
+                accept: DEFAULT_ACCEPT,
+            }),
         );
     });
 
@@ -412,15 +446,21 @@ describe("resume editor", () => {
     });
 
     it("保存APIのfield errorを該当フォームへ表示すること", async () => {
-        vi.mocked(protectedApiClient.put).mockRejectedValueOnce({
-            response: {
-                data: {
-                    errors: {
-                        resumeName: ["職務経歴書名を入力してください。"],
-                    },
-                },
-            },
-        });
+        vi.mocked(protectedFetch).mockImplementation((url: string, options: ApiRequestInit) =>
+            options.method === "PUT"
+                ? Promise.reject(
+                      new ApiError(
+                          400,
+                          {
+                              errors: {
+                                  resumeName: ["職務経歴書名を入力してください。"],
+                              },
+                          },
+                          new Headers(),
+                      ),
+                  )
+                : defaultFetch(url, options),
+        );
 
         const { user } = renderEditor();
 

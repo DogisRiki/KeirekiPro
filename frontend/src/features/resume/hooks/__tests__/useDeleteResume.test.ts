@@ -1,30 +1,33 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { delete: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 import { useDeleteResume } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useDeleteResume", () => {
     const wrapper = createQueryWrapper();
 
     beforeEach(() => {
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.delete).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
         vi.spyOn(useNotificationStore.getState(), "setNotification");
     });
 
     it("成功時はエラーストアをクリアし、成功通知が実行されること", async () => {
-        const mockResponse = { status: 204, data: undefined } as AxiosResponse<void>;
-        vi.mocked(protectedApiClient.delete).mockResolvedValueOnce(mockResponse);
+        const mockResponse = createApiResponse(undefined, 204);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
 
         const { result } = renderHook(() => useDeleteResume(), { wrapper });
 
@@ -39,6 +42,11 @@ describe("useDeleteResume", () => {
             "職務経歴書を削除しました。",
             "success",
         );
-        expect(protectedApiClient.delete).toHaveBeenCalledWith("/resumes/resume-1");
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/resumes/resume-1",
+            method: "DELETE",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
     });
 });

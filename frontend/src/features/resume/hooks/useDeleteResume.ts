@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
-import { deleteResume, isResumeNotFoundError } from "@/features/resume";
+import { isResumeNotFoundError } from "@/features/resume";
+import { deleteResume } from "@/lib/api/generated";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * 職務経歴書削除フック
@@ -14,7 +14,7 @@ export const useDeleteResume = () => {
     const { setNotification } = useNotificationStore();
     const queryClient = useQueryClient();
 
-    return useMutation<AxiosResponse<void>, AxiosError<ErrorResponse>, string>({
+    return useMutation<Awaited<ReturnType<typeof deleteResume>>, ApiError, string>({
         mutationFn: (resumeId) => deleteResume(resumeId),
         onMutate: () => {
             clearErrors();

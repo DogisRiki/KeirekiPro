@@ -1,15 +1,19 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { get: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { fireEvent, screen, within } from "@testing-library/react";
 
 import type { Process, Project } from "@/features/resume";
 import { ProjectSection, useResumeStore } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
-import { createAxiosResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { protectedFetch } from "@/lib/apiClient";
+import { createApiResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { cloneResume, emptyTechStack } from "../../../__tests__/resumeTestData";
 
@@ -73,8 +77,8 @@ const processKeys: (keyof Process)[] = [
 
 describe("ProjectSection", () => {
     beforeEach(() => {
-        resetStoresAndMocks([() => vi.mocked(protectedApiClient.get).mockReset()]);
-        vi.mocked(protectedApiClient.get).mockResolvedValue(createAxiosResponse(emptyTechStack));
+        resetStoresAndMocks([() => vi.mocked(protectedFetch).mockReset()]);
+        vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(emptyTechStack));
     });
 
     it("プロジェクトが選ばれていないときは、選択を促す文言だけを表示すること", () => {

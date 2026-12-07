@@ -1,16 +1,16 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
-    createSelfPromotion,
     isResumeNotFoundError,
+    toResume,
     useResumeStore,
-    type CreateSelfPromotionPayload,
     type Resume,
     type ResumeNotFoundHandler,
 } from "@/features/resume";
+import { createSelfPromotion } from "@/lib/api/generated";
+import type { SelfPromotionRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * 自己PR新規作成フック
@@ -21,9 +21,9 @@ export const useCreateSelfPromotion = (resumeId: string, options?: { onResumeNot
     const { setNotification } = useNotificationStore();
 
     return useMutation<
-        AxiosResponse<Resume>,
-        AxiosError<ErrorResponse>,
-        { tempId: string; payload: CreateSelfPromotionPayload },
+        Awaited<ReturnType<typeof createSelfPromotion>>,
+        ApiError,
+        { tempId: string; payload: SelfPromotionRequest },
         { snapshot?: Resume["selfPromotions"][number] }
     >({
         mutationFn: ({ payload }) => createSelfPromotion(resumeId, payload),
@@ -34,7 +34,7 @@ export const useCreateSelfPromotion = (resumeId: string, options?: { onResumeNot
             return { snapshot: useResumeStore.getState().resume?.selfPromotions.find((e) => e.id === tempId) };
         },
         onSuccess: (response, { tempId }, onMutateResult) => {
-            const { selfPromotions: serverSelfPromotions, updatedAt } = response.data;
+            const { selfPromotions: serverSelfPromotions, updatedAt } = toResume(response.data);
             const {
                 resume,
                 dirtyEntryIds,
@@ -101,7 +101,7 @@ export const useCreateSelfPromotion = (resumeId: string, options?: { onResumeNot
             }
 
             // バリデーションエラーをストアに保存
-            const errorData = error.response?.data;
+            const errorData = error.data as ErrorResponse | undefined;
             if (errorData?.errors) {
                 useResumeStore.getState().setEntryErrors(tempId, errorData.errors);
             }

@@ -1,16 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
-    deletePortfolio,
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
     useResumeStore,
     type ResumeNotFoundHandler,
 } from "@/features/resume";
+import { deletePortfolio } from "@/lib/api/generated";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * ポートフォリオ削除フック
@@ -22,7 +21,7 @@ export const useDeletePortfolio = (resumeId: string, options?: { onResumeNotFoun
     const { setNotification } = useNotificationStore();
     const { removeEntry, setActiveEntryId } = useResumeStore();
 
-    return useMutation<AxiosResponse<void>, AxiosError<ErrorResponse>, string>({
+    return useMutation<Awaited<ReturnType<typeof deletePortfolio>>, ApiError, string>({
         mutationFn: (portfolioId) => deletePortfolio(resumeId, portfolioId),
         onMutate: () => {
             // リクエスト開始時にエラーをクリア

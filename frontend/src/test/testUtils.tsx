@@ -79,6 +79,18 @@ export const readRequest = (fetchMock: (url: string, options: ApiRequestInit) =>
 };
 
 /**
+ * 差し替えた protectedFetch か publicFetch に渡った要求のうち、指定の方法のものを、呼ばれた順にすべて読む
+ * @param fetchMock 差し替えた protectedFetch か publicFetch
+ * @param method 読む要求の方法(GET、POST、PUT、DELETE など)
+ * @returns 宛先、方法、本文(JSON の文字列は読んだ値)、Accept の一覧
+ */
+export const readRequests = (fetchMock: (url: string, options: ApiRequestInit) => unknown, method: string) =>
+    vi
+        .mocked(fetchMock)
+        .mock.calls.map((_, index) => readRequest(fetchMock, index))
+        .filter((request) => request.method === method);
+
+/**
  * React Queryのテスト用ラッパーを生成する
  * ※ retryを無効化し、テスト中の自動リトライでタイムアウトしないようにする
  * @returns QueryClientProviderを子要素でラップするReactコンポーネント

@@ -1,16 +1,16 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
-    createPortfolio,
     isResumeNotFoundError,
+    toResume,
     useResumeStore,
-    type CreatePortfolioPayload,
     type Resume,
     type ResumeNotFoundHandler,
 } from "@/features/resume";
+import { createPortfolio } from "@/lib/api/generated";
+import type { PortfolioRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * ポートフォリオ新規作成フック
@@ -21,9 +21,9 @@ export const useCreatePortfolio = (resumeId: string, options?: { onResumeNotFoun
     const { setNotification } = useNotificationStore();
 
     return useMutation<
-        AxiosResponse<Resume>,
-        AxiosError<ErrorResponse>,
-        { tempId: string; payload: CreatePortfolioPayload },
+        Awaited<ReturnType<typeof createPortfolio>>,
+        ApiError,
+        { tempId: string; payload: PortfolioRequest },
         { snapshot?: Resume["portfolios"][number] }
     >({
         mutationFn: ({ payload }) => createPortfolio(resumeId, payload),
@@ -34,7 +34,7 @@ export const useCreatePortfolio = (resumeId: string, options?: { onResumeNotFoun
             return { snapshot: useResumeStore.getState().resume?.portfolios.find((e) => e.id === tempId) };
         },
         onSuccess: (response, { tempId }, onMutateResult) => {
-            const { portfolios: serverPortfolios, updatedAt } = response.data;
+            const { portfolios: serverPortfolios, updatedAt } = toResume(response.data);
             const {
                 resume,
                 dirtyEntryIds,
@@ -101,7 +101,7 @@ export const useCreatePortfolio = (resumeId: string, options?: { onResumeNotFoun
             }
 
             // バリデーションエラーをストアに保存
-            const errorData = error.response?.data;
+            const errorData = error.data as ErrorResponse | undefined;
             if (errorData?.errors) {
                 useResumeStore.getState().setEntryErrors(tempId, errorData.errors);
             }

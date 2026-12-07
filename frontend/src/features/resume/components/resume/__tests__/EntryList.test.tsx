@@ -1,12 +1,11 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: {
-        get: vi.fn(),
-        post: vi.fn(),
-        put: vi.fn(),
-        delete: vi.fn(),
-    },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { screen, waitFor, within } from "@testing-library/react";
@@ -14,8 +13,8 @@ import { Route, Routes } from "react-router";
 
 import type { Resume, SectionName } from "@/features/resume";
 import { EntryList, useResumeStore } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
-import { createAxiosResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
+import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { cloneResume, emptyTechStack } from "../../__tests__/resumeTestData";
 
@@ -137,8 +136,8 @@ describe("EntryList", () => {
     let scrollTo: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
-        resetStoresAndMocks([() => vi.mocked(protectedApiClient.delete).mockReset()]);
-        vi.mocked(protectedApiClient.delete).mockResolvedValue(createAxiosResponse(undefined));
+        resetStoresAndMocks([() => vi.mocked(protectedFetch).mockReset()]);
+        vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(undefined, 204));
         scrollTo = vi.spyOn(Element.prototype, "scrollTo").mockImplementation(() => {});
     });
 
@@ -248,7 +247,7 @@ describe("EntryList", () => {
 
         expect(listOf("careers").map((entry) => entry.id)).toEqual(["career-1"]);
         expect(useResumeStore.getState().activeEntryId).toBeNull();
-        expect(protectedApiClient.delete).not.toHaveBeenCalled();
+        expect(protectedFetch).not.toHaveBeenCalled();
     });
 
     it("選択していない保存前の項目を削除しても、選択は外さないこと", async () => {
@@ -271,10 +270,13 @@ describe("EntryList", () => {
             await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "はい" }));
 
             expect(useResumeStore.getState().activeEntryId).toBeNull();
-            await waitFor(() =>
-                expect(protectedApiClient.delete).toHaveBeenCalledWith(`/resumes/resume-1/${apiPath}/${existingId}`),
-            );
-            expect(protectedApiClient.delete).toHaveBeenCalledTimes(1);
+            await waitFor(() => expect(protectedFetch).toHaveBeenCalledTimes(1));
+            expect(readRequest(protectedFetch)).toEqual({
+                url: `/api/resumes/resume-1/${apiPath}/${existingId}`,
+                method: "DELETE",
+                body: undefined,
+                accept: DEFAULT_ACCEPT,
+            });
             await waitFor(() => expect(listOf(key)).toHaveLength(0));
         },
     );
@@ -287,16 +289,20 @@ describe("EntryList", () => {
             ],
         });
         // 削除の完了後はフックが選択を外すため、応答を返さないままにして一覧側の扱いだけを見る
-        vi.mocked(protectedApiClient.delete).mockReturnValue(new Promise(() => {}));
+        vi.mocked(protectedFetch).mockReturnValue(new Promise(() => {}));
         const { user } = renderList({ section: "career", resume });
         useResumeStore.getState().setActiveEntryId("career-2");
 
         await user.click(screen.getByRole("button", { name: "Company Aを削除" }));
         await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "はい" }));
 
-        await waitFor(() =>
-            expect(protectedApiClient.delete).toHaveBeenCalledWith("/resumes/resume-1/careers/career-1"),
-        );
+        await waitFor(() => expect(protectedFetch).toHaveBeenCalledTimes(1));
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/resumes/resume-1/careers/career-1",
+            method: "DELETE",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
         expect(useResumeStore.getState().activeEntryId).toBe("career-2");
     });
 
@@ -307,7 +313,7 @@ describe("EntryList", () => {
         await user.click(screen.getByRole("button", { name: "Company Aを削除" }));
         await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "いいえ" }));
 
-        expect(protectedApiClient.delete).not.toHaveBeenCalled();
+        expect(protectedFetch).not.toHaveBeenCalled();
         expect(listOf("careers")).toHaveLength(1);
         expect(useResumeStore.getState().activeEntryId).toBe("career-1");
     });

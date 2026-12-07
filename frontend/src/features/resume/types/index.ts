@@ -1,5 +1,7 @@
 import type React from "react";
 
+import type { TechStack } from "@/lib/api/generated/keirekiProAPI.schemas";
+
 /**
  * セクション名
  */
@@ -139,70 +141,8 @@ export interface Resume {
 }
 
 /**
- * 技術スタック - フロントエンド
- */
-interface TechStackFrontend {
-    languages: string[];
-    frameworks: string[];
-    libraries: string[];
-    buildTools: string[];
-    packageManagers: string[];
-    linters: string[];
-    formatters: string[];
-    testingTools: string[];
-}
-
-/**
- * 技術スタック - バックエンド
- */
-interface TechStackBackend {
-    languages: string[];
-    frameworks: string[];
-    libraries: string[];
-    buildTools: string[];
-    packageManagers: string[];
-    linters: string[];
-    formatters: string[];
-    testingTools: string[];
-    ormTools: string[];
-    auth: string[];
-}
-
-/**
- * 技術スタック - インフラ
- */
-interface TechStackInfrastructure {
-    clouds: string[];
-    operatingSystems: string[];
-    containers: string[];
-    databases: string[];
-    webServers: string[];
-    ciCdTools: string[];
-    iacTools: string[];
-    monitoringTools: string[];
-    loggingTools: string[];
-}
-
-/**
- * 技術スタック - 開発支援ツール
- */
-interface TechStackTools {
-    sourceControls: string[];
-    projectManagements: string[];
-    communicationTools: string[];
-    documentationTools: string[];
-    apiDevelopmentTools: string[];
-    designTools: string[];
-    editors: string[];
-    developmentEnvironments: string[];
-}
-
-/**
  * 技術スタック
+ *
+ * API の答えの形をそのまま使う(分類の中の一覧は null のこともある)
  */
-export interface TechStack {
-    frontend: TechStackFrontend;
-    backend: TechStackBackend;
-    infrastructure: TechStackInfrastructure;
-    tools: TechStackTools;
-}
+export type { TechStack };

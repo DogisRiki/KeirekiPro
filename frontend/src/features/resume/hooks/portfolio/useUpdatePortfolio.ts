@@ -1,18 +1,18 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
-    updatePortfolio,
+    toResume,
     useResumeStore,
     type Resume,
     type ResumeNotFoundHandler,
-    type UpdatePortfolioPayload,
 } from "@/features/resume";
+import { updatePortfolio } from "@/lib/api/generated";
+import type { PortfolioRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * ポートフォリオ更新フック
@@ -23,9 +23,9 @@ export const useUpdatePortfolio = (resumeId: string, options?: { onResumeNotFoun
     const { setNotification } = useNotificationStore();
 
     return useMutation<
-        AxiosResponse<Resume>,
-        AxiosError<ErrorResponse>,
-        { portfolioId: string; payload: UpdatePortfolioPayload },
+        Awaited<ReturnType<typeof updatePortfolio>>,
+        ApiError,
+        { portfolioId: string; payload: PortfolioRequest },
         { snapshot?: Resume["portfolios"][number] }
     >({
         mutationFn: ({ portfolioId, payload }) => updatePortfolio(resumeId, portfolioId, payload),
@@ -36,7 +36,7 @@ export const useUpdatePortfolio = (resumeId: string, options?: { onResumeNotFoun
             return { snapshot: useResumeStore.getState().resume?.portfolios.find((e) => e.id === portfolioId) };
         },
         onSuccess: (response, { portfolioId }, onMutateResult) => {
-            const { portfolios: serverPortfolios, updatedAt } = response.data;
+            const { portfolios: serverPortfolios, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
 
@@ -89,7 +89,7 @@ export const useUpdatePortfolio = (resumeId: string, options?: { onResumeNotFoun
             }
 
             // バリデーションエラーをストアに保存
-            const errorData = error.response?.data;
+            const errorData = error.data as ErrorResponse | undefined;
             if (errorData?.errors) {
                 useResumeStore.getState().setEntryErrors(portfolioId, errorData.errors);
             }

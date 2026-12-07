@@ -3,8 +3,8 @@ import { Box, FormControl, InputLabel, MenuItem, Typography } from "@mui/materia
 import { useState } from "react";
 
 import { Button, Dialog, Select } from "@/components/ui";
-import type { ResumeSummary } from "@/features/resume";
 import { useBackupResume } from "@/features/resume";
+import type { ResumeSummary } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 interface BackupSectionProps {
     resumeList: ResumeSummary[];

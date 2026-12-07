@@ -1,17 +1,20 @@
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { get: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
-import type { CertificationListResponse } from "@/features/resume";
 import { useCertificationList } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
+import type { CertificationListResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useCertificationList", () => {
     const wrapper = createQueryWrapper();
@@ -28,17 +31,24 @@ describe("useCertificationList", () => {
 
     beforeEach(() => {
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.get).mockReset();
+        vi.mocked(protectedFetch).mockReset();
     });
 
     it("取得開始時に既存エラーを消去せず、データが取得されること", async () => {
-        const mockResponse = { status: 200, data: mockCertificationList } as AxiosResponse<CertificationListResponse>;
-        vi.mocked(protectedApiClient.get).mockResolvedValueOnce(mockResponse);
+        const mockResponse = createApiResponse(mockCertificationList, 200);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
         useErrorMessageStore.getState().setErrors({ message: "維持するエラー", errors: {} });
 
         const { result } = renderHook(() => useCertificationList(), { wrapper });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/certifications",
+            method: "GET",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
 
         expect(useErrorMessageStore.getState().message).toBe("維持するエラー");
         expect(result.current.data).toEqual(mockCertificationList);

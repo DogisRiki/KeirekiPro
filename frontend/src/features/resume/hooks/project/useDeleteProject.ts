@@ -1,16 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
-    deleteProject,
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
     useResumeStore,
     type ResumeNotFoundHandler,
 } from "@/features/resume";
+import { deleteProject } from "@/lib/api/generated";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * プロジェクト削除フック
@@ -22,7 +21,7 @@ export const useDeleteProject = (resumeId: string, options?: { onResumeNotFound?
     const { setNotification } = useNotificationStore();
     const { removeEntry, setActiveEntryId } = useResumeStore();
 
-    return useMutation<AxiosResponse<void>, AxiosError<ErrorResponse>, string>({
+    return useMutation<Awaited<ReturnType<typeof deleteProject>>, ApiError, string>({
         mutationFn: (projectId) => deleteProject(resumeId, projectId),
         onMutate: () => {
             // リクエスト開始時にエラーをクリア

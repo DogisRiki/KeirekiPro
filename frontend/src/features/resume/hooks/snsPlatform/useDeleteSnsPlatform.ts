@@ -1,16 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
 import {
-    deleteSnsPlatform,
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
     useResumeStore,
     type ResumeNotFoundHandler,
 } from "@/features/resume";
+import { deleteSnsPlatform } from "@/lib/api/generated";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * SNSプラットフォーム削除フック
@@ -22,7 +21,7 @@ export const useDeleteSnsPlatform = (resumeId: string, options?: { onResumeNotFo
     const { setNotification } = useNotificationStore();
     const { removeEntry, setActiveEntryId } = useResumeStore();
 
-    return useMutation<AxiosResponse<void>, AxiosError<ErrorResponse>, string>({
+    return useMutation<Awaited<ReturnType<typeof deleteSnsPlatform>>, ApiError, string>({
         mutationFn: (snsPlatformId) => deleteSnsPlatform(resumeId, snsPlatformId),
         onMutate: () => {
             // リクエスト開始時にエラーをクリア
