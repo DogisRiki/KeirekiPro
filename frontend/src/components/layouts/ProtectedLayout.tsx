@@ -1,11 +1,12 @@
+import { AppBar, Box, Container, Toolbar, Typography } from "@mui/material";
+import { useEffect, useRef } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router";
+
 import { Footer, MainMenu, ScrollToTopButton, ThemeSwitch, UserMenu } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { useGoogleAnalytics } from "@/hooks";
 import { useErrorMessageStore } from "@/stores";
 import type { ErrorResponse } from "@/types";
-import { AppBar, Box, Container, Toolbar, Typography } from "@mui/material";
-import { useEffect, useRef } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router";
 
 interface ProtectedNavigationState {
     errorResponse?: ErrorResponse;

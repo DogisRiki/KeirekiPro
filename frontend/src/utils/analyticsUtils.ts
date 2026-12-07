@@ -1,5 +1,6 @@
-import { paths } from "@/config/paths";
 import { matchPath } from "react-router";
+
+import { paths } from "@/config/paths";
 
 /**
  * アクセス解析に送るページのパスを作る

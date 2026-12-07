@@ -5,12 +5,13 @@ vi.mock("@/lib", () => ({
     protectedApiClient: { get: vi.fn() },
 }));
 
+import { renderHook, waitFor } from "@testing-library/react";
+
 import { useGetUserInfo } from "@/hooks";
 import { protectedApiClient } from "@/lib";
 import { useErrorMessageStore } from "@/stores";
 import { createQueryWrapper, resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
-import { renderHook, waitFor } from "@testing-library/react";
 
 describe("useGetUserInfo", () => {
     const wrapper = createQueryWrapper();

@@ -1,9 +1,10 @@
-import type { ResumePdfSettings } from "@/features/resume";
-import { ResumePdfPreviewModal } from "@/features/resume";
-import { renderWithProviders, resetStoresAndMocks } from "@/test";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
 import { vi } from "vitest";
+
+import type { ResumePdfSettings } from "@/features/resume";
+import { ResumePdfPreviewModal } from "@/features/resume";
+import { renderWithProviders, resetStoresAndMocks } from "@/test";
 
 const baseSettings: ResumePdfSettings = {
     fontFamily: "NotoSansJP",

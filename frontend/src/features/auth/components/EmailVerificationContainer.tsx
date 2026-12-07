@@ -1,10 +1,11 @@
+import { Box, Typography } from "@mui/material";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router";
+
 import { Button, Link, Loading } from "@/components/ui";
 import { paths } from "@/config/paths";
 import type { VerifyEmailResponse } from "@/features/auth";
 import { ResetPasswordForm, useResendEmailVerification, useResetPassword, useVerifyEmail } from "@/features/auth";
-import { Box, Typography } from "@mui/material";
-import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
 
 const INVALID_MESSAGE = "このリンクは正しくありません。";
 

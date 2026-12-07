@@ -1,6 +1,7 @@
+import { useState, type KeyboardEvent, type SyntheticEvent } from "react";
+
 import { Autocomplete, TextField } from "@/components/ui";
 import { dedupeIgnoreCase, normalizeForCaseInsensitiveCompare, normalizeToOfficialName } from "@/utils";
-import { useState, type KeyboardEvent, type SyntheticEvent } from "react";
 
 interface TechStackFieldProps {
     label: string;

@@ -1,7 +1,8 @@
-import { PROFILE_IMAGE_TYPES } from "@/features/user";
 import PhotoCameraIcon from "@mui/icons-material/PhotoCamera";
 import { Avatar, Box, IconButton } from "@mui/material";
 import { useRef, useState } from "react";
+
+import { PROFILE_IMAGE_TYPES } from "@/features/user";
 
 export interface ProfileImageFieldProps {
     currentImage: string | null;

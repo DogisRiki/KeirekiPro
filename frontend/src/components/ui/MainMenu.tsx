@@ -1,13 +1,13 @@
-import { paths } from "@/config/paths";
 import BackupIcon from "@mui/icons-material/Backup";
 import BusinessCenter from "@mui/icons-material/BusinessCenter";
 import ContactMailIcon from "@mui/icons-material/ContactMail";
 import HomeIcon from "@mui/icons-material/Home";
 import MenuIcon from "@mui/icons-material/Menu";
-
 import { IconButton, Menu, MenuItem } from "@mui/material";
 import { useState, type MouseEvent } from "react";
 import { useNavigate } from "react-router";
+
+import { paths } from "@/config/paths";
 
 const menuItems = [
     { label: "ホーム", icon: <HomeIcon />, path: paths.resume.list },

@@ -1,6 +1,7 @@
+import type { AxiosResponse } from "axios";
+
 import type { Resume } from "@/features/resume";
 import { protectedApiClient } from "@/lib";
-import type { AxiosResponse } from "axios";
 
 /**
  * SNSプラットフォーム新規作成ペイロード

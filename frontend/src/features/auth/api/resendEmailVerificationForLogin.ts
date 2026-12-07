@@ -1,5 +1,6 @@
-import { publicApiClient } from "@/lib";
 import type { AxiosResponse } from "axios";
+
+import { publicApiClient } from "@/lib";
 
 /**
  * ログインの画面から確認のメールを送るリクエスト

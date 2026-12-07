@@ -1,5 +1,6 @@
-import { isBusinessHours } from "@/utils";
 import { describe, expect, it } from "vitest";
+
+import { isBusinessHours } from "@/utils";
 
 describe("isBusinessHours", () => {
     it("月曜 7:59 は時間外、8:00 は営業時間", () => {

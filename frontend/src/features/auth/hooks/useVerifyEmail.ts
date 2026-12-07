@@ -1,9 +1,10 @@
-import type { VerifyEmailResponse } from "@/features/auth";
-import { verifyEmail } from "@/features/auth";
-import { useErrorMessageStore } from "@/stores";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 import type { AxiosError } from "axios";
+
+import type { VerifyEmailResponse } from "@/features/auth";
+import { verifyEmail } from "@/features/auth";
+import { useErrorMessageStore } from "@/stores";
 
 /**
  * 確認のリンクの受け付けフック

@@ -1,6 +1,7 @@
-import { Button } from "@/components/ui";
 import ArrowBackIosNewIcon from "@mui/icons-material/ArrowBackIosNew";
 import { Box, Typography } from "@mui/material";
+
+import { Button } from "@/components/ui";
 
 /**
  * 404

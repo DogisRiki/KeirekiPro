@@ -1,9 +1,10 @@
+import axios from "axios";
+
 // src/lib/axiosInterceptors.ts
 import { toastMessage } from "@/config/messages";
 import { paths } from "@/config/paths";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
 import type { ErrorResponse } from "@/types";
-import axios from "axios";
 
 /**
  * メンテナンス画面へ切り替える応答のステータス

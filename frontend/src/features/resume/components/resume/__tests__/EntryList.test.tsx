@@ -9,12 +9,13 @@ vi.mock("@/lib", () => ({
     },
 }));
 
+import { screen, waitFor, within } from "@testing-library/react";
+import { Route, Routes } from "react-router";
+
 import type { Resume, SectionName } from "@/features/resume";
 import { EntryList, useResumeStore } from "@/features/resume";
 import { protectedApiClient } from "@/lib";
 import { createAxiosResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
-import { screen, waitFor, within } from "@testing-library/react";
-import { Route, Routes } from "react-router";
 
 import { cloneResume, emptyTechStack } from "../../__tests__/resumeTestData";
 

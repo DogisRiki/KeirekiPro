@@ -4,12 +4,13 @@ vi.mock("@/lib", () => ({
     protectedApiClient: { delete: vi.fn() },
 }));
 
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { AxiosResponse } from "axios";
+
 import { useDeleteResume } from "@/features/resume";
 import { protectedApiClient } from "@/lib";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 import { createQueryWrapper, resetStoresAndMocks } from "@/test";
-import { act, renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 describe("useDeleteResume", () => {
     const wrapper = createQueryWrapper();

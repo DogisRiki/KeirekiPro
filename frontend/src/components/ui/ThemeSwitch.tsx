@@ -1,8 +1,9 @@
-import { Switch } from "@/components/ui";
-import { useThemeStore } from "@/stores";
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 import LightModeIcon from "@mui/icons-material/LightMode";
 import { Box } from "@mui/material";
+
+import { Switch } from "@/components/ui";
+import { useThemeStore } from "@/stores";
 
 /**
  * テーマ変更スイッチ

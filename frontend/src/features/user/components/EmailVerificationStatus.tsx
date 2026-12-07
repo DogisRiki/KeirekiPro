@@ -1,6 +1,7 @@
+import { Alert, Box, Typography } from "@mui/material";
+
 import { Button } from "@/components/ui";
 import { useSendEmailVerification } from "@/features/user";
-import { Alert, Box, Typography } from "@mui/material";
 
 export interface EmailVerificationStatusProps {
     email: string | null;

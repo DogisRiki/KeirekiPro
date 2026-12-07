@@ -1,9 +1,10 @@
+import { Box } from "@mui/material";
+import { useState } from "react";
+
 import { Autocomplete, TextField } from "@/components/ui";
 import { env } from "@/config/env";
 import { useResumeStore, useSnsPlatformList } from "@/features/resume";
 import { stringListToBulletList } from "@/utils";
-import { Box } from "@mui/material";
-import { useState } from "react";
 
 /**
  * 新規作成時のデフォルト名

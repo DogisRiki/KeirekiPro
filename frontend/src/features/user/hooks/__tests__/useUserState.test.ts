@@ -1,7 +1,8 @@
+import { act, renderHook } from "@testing-library/react";
+
 import { getUserState, UserState, useUserState } from "@/features/user";
 import { useUserAuthStore } from "@/stores";
 import type { User } from "@/types";
-import { act, renderHook } from "@testing-library/react";
 
 describe("getUserState", () => {
     it("userがnullのとき、UNKNOWNを返すこと", () => {

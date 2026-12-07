@@ -4,13 +4,14 @@ vi.mock("@/lib", () => ({
     protectedApiClient: { put: vi.fn() },
 }));
 
+import { act, renderHook, waitFor } from "@testing-library/react";
+
 import type { Resume } from "@/features/resume";
 import { BASIC_INFO_ENTRY_ID, useResumeStore, useUpdateResumeBasic } from "@/features/resume";
 import { protectedApiClient } from "@/lib";
 import { useNotificationStore } from "@/stores";
 import { createQueryWrapper, resetStoresAndMocks } from "@/test";
 import type { ErrorResponse } from "@/types";
-import { act, renderHook, waitFor } from "@testing-library/react";
 
 describe("useUpdateResumeBasic", () => {
     const wrapper = createQueryWrapper();

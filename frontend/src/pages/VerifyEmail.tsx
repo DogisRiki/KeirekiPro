@@ -1,6 +1,7 @@
+import { Box, Container, Typography } from "@mui/material";
+
 import { Footer } from "@/components/ui";
 import { EmailVerificationContainer } from "@/features/auth";
-import { Box, Container, Typography } from "@mui/material";
 
 /**
  * 確認のリンクの画面

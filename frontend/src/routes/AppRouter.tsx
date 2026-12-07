@@ -1,12 +1,13 @@
+import { lazy, Suspense } from "react";
+import type { RouteObject } from "react-router";
+import { createBrowserRouter } from "react-router";
+import { RouterProvider } from "react-router/dom";
+
 import { ErrorFallback, NotFound, ServerError } from "@/components/errors";
 import { ProtectedLayout, PublicLayout } from "@/components/layouts";
 import { Loading } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { ProtectedLoader, PublicLoader } from "@/routes/AppLoader";
-import { lazy, Suspense } from "react";
-import type { RouteObject } from "react-router";
-import { createBrowserRouter } from "react-router";
-import { RouterProvider } from "react-router/dom";
 
 const Backup = lazy(() => import("@/pages/Backup").then((module) => ({ default: module.Backup })));
 const ChangePassword = lazy(() =>

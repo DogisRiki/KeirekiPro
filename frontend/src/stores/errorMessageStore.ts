@@ -1,6 +1,8 @@
-import type { ErrorResponse } from "@/types";
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
+
+import type { ErrorResponse } from "@/types";
+
 import { clearNotificationFromStoreCoordinator, registerErrorMessageStoreClear } from "./storeCoordinator";
 
 interface ErrorMessageState {

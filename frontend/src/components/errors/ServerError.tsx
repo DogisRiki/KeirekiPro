@@ -1,5 +1,6 @@
-import { Button } from "@/components/ui";
 import { Box, Typography } from "@mui/material";
+
+import { Button } from "@/components/ui";
 
 /**
  * 500サーバーエラー

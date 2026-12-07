@@ -1,6 +1,7 @@
+import type { AxiosResponse } from "axios";
+
 import { protectedApiClient } from "@/lib";
 import type { User } from "@/types";
-import type { AxiosResponse } from "axios";
 
 /**
  * ユーザー情報更新用ペイロード

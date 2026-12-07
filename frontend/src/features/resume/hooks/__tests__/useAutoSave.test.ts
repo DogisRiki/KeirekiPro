@@ -11,9 +11,10 @@ vi.mock("use-debounce", () => ({
     },
 }));
 
+import { renderHook, waitFor } from "@testing-library/react";
+
 import type { Resume } from "@/features/resume";
 import { BASIC_INFO_ENTRY_ID, TEMP_ID_PREFIX, useAutoSave, useResumeStore } from "@/features/resume/";
-import { renderHook, waitFor } from "@testing-library/react";
 
 describe("useAutoSave", () => {
     const baseResume: Resume = {

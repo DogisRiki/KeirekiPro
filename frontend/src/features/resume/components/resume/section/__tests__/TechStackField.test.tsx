@@ -1,7 +1,8 @@
-import { TechStackField } from "@/features/resume";
-import { renderWithProviders, resetStoresAndMocks } from "@/test";
 import { screen } from "@testing-library/react";
 import { vi } from "vitest";
+
+import { TechStackField } from "@/features/resume";
+import { renderWithProviders, resetStoresAndMocks } from "@/test";
 
 const options = ["TypeScript", "React", "Vue.js"];
 

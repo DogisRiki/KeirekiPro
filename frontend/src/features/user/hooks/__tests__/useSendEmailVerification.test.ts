@@ -7,12 +7,12 @@ vi.mock("@/lib", () => ({
 
 import { renderHook, waitFor } from "@testing-library/react";
 import type { AxiosResponse } from "axios";
+import { act } from "react";
 
 import { useSendEmailVerification } from "@/features/user";
 import { protectedApiClient } from "@/lib";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 import { createQueryWrapper, resetStoresAndMocks } from "@/test";
-import { act } from "react";
 
 describe("useSendEmailVerification", () => {
     const wrapper = createQueryWrapper();

@@ -1,8 +1,9 @@
+import type { Dayjs } from "dayjs";
+import dayjs from "dayjs";
+
 import { DatePicker, TextField } from "@/components/ui";
 import { BASIC_INFO_ENTRY_ID, useResumeStore } from "@/features/resume";
 import { stringListToBulletList } from "@/utils";
-import type { Dayjs } from "dayjs";
-import dayjs from "dayjs";
 
 /**
  * 基本情報セクション

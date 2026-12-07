@@ -1,10 +1,3 @@
-import {
-    hexToRgb,
-    PDF_FONT_SIZE_OPTIONS,
-    rgbToHex,
-    type PdfFontFamily,
-    type ResumePdfSettings,
-} from "@/features/resume";
 import CloseIcon from "@mui/icons-material/Close";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import RefreshIcon from "@mui/icons-material/Refresh";
@@ -28,6 +21,14 @@ import {
 } from "@mui/material";
 import { useMemo, useState } from "react";
 import { HexColorPicker } from "react-colorful";
+
+import {
+    hexToRgb,
+    PDF_FONT_SIZE_OPTIONS,
+    rgbToHex,
+    type PdfFontFamily,
+    type ResumePdfSettings,
+} from "@/features/resume";
 
 interface ResumePdfPreviewModalProps {
     open: boolean;

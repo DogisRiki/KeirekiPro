@@ -1,6 +1,7 @@
+import { Box, Typography } from "@mui/material";
+
 import { Headline } from "@/components/ui";
 import { ChangePasswordContainer } from "@/features/user";
-import { Box, Typography } from "@mui/material";
 
 /**
  * パスワード変更画面

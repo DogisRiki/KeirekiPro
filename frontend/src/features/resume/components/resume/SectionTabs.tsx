@@ -1,7 +1,8 @@
-import { sections, useResumeStore } from "@/features/resume";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import { FormControl, MenuItem, Select, Tab, Tabs, useMediaQuery, useTheme } from "@mui/material";
 import { useState } from "react";
+
+import { sections, useResumeStore } from "@/features/resume";
 
 /**
  * セクション切り替えタブ

@@ -7,9 +7,9 @@ import { vi } from "vitest";
 
 import type * as ErrorsModule from "@/components/errors";
 import { lightTheme } from "@/config/theme";
+import { stubState } from "@/routes/__tests__/routeStubs";
 import { ProtectedLoader, PublicLoader } from "@/routes/AppLoader";
 import { AppRouter, routes } from "@/routes/AppRouter";
-import { stubState } from "@/routes/__tests__/routeStubs";
 import { resetStoresAndMocks } from "@/test";
 
 vi.mock("@/routes/AppLoader", () => ({

@@ -1,6 +1,7 @@
+import { Box } from "@mui/material";
+
 import { Headline } from "@/components/ui";
 import { SettingUserContainer } from "@/features/user";
-import { Box } from "@mui/material";
 
 /**
  * ユーザー設定画面

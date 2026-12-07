@@ -4,13 +4,14 @@ vi.mock("@/lib", () => ({
     protectedApiClient: { get: vi.fn() },
 }));
 
+import { renderHook, waitFor } from "@testing-library/react";
+import type { AxiosResponse } from "axios";
+
 import type { TechStack } from "@/features/resume";
 import { useTechStackList } from "@/features/resume";
 import { protectedApiClient } from "@/lib";
 import { useErrorMessageStore } from "@/stores";
 import { createQueryWrapper, resetStoresAndMocks } from "@/test";
-import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 describe("useTechStackList", () => {
     const wrapper = createQueryWrapper();

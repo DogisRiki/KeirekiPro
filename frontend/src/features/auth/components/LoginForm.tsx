@@ -1,11 +1,12 @@
+import { Box } from "@mui/material";
+import { FaGithub } from "react-icons/fa";
+import { FcGoogle } from "react-icons/fc";
+
 import { Button, Link, PasswordTextField, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { useErrorMessageStore } from "@/stores";
 import type { AuthProvider } from "@/types";
 import { stringListToBulletList } from "@/utils";
-import { Box } from "@mui/material";
-import { FaGithub } from "react-icons/fa";
-import { FcGoogle } from "react-icons/fc";
 
 export interface LoginFormProps {
     email: string;

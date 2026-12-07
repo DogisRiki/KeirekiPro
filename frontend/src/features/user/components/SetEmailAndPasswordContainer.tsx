@@ -1,7 +1,8 @@
-import { paths } from "@/config/paths";
-import { SetEmailAndPasswordForm, UserState, useSetEmailAndPassword, useUserState } from "@/features/user";
 import { useState } from "react";
 import { Navigate } from "react-router";
+
+import { paths } from "@/config/paths";
+import { SetEmailAndPasswordForm, UserState, useSetEmailAndPassword, useUserState } from "@/features/user";
 
 /**
  * メールアドレス+パスワード設定コンテナ

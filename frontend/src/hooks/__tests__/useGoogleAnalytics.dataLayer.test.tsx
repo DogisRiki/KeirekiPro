@@ -1,11 +1,10 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import type { RouteObject } from "react-router";
 import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { vi } from "vitest";
-
-import { act, render, screen, waitFor } from "@testing-library/react";
 
 /**
  * Google Analytics に送る中身を、送る部品を差し替えずに、window.dataLayer と足された script で確かめる。

@@ -1,3 +1,6 @@
+import { Box, FormControl, FormHelperText } from "@mui/material";
+import { useState } from "react";
+
 import { Button, Dialog, TextField } from "@/components/ui";
 import type { SettingMessages } from "@/features/user";
 import {
@@ -11,8 +14,6 @@ import {
 import { useErrorMessageStore } from "@/stores";
 import type { AuthProvider } from "@/types";
 import { stringListToBulletList } from "@/utils";
-import { Box, FormControl, FormHelperText } from "@mui/material";
-import { useState } from "react";
 
 export interface SettingUserFormProps {
     email: string | null;

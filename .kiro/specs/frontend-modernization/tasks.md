@@ -153,7 +153,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件4の受入基準2(9つの決まりを引き続き見つける)と要件8の受入基準2(決まりに反するコードで lint が失敗することを確かめる)は、`lintRules.test.ts` の9つの決まりごとの場合で確かめる。要件15の受入基準1と2(すぐ直せる不具合を同じ PR で直し、テストを入れる)は、`lintRules.test.ts` の「型の置き場から機能のまとまりを読み込むと失敗する」で確かめる。要件4の受入基準1、3、4(oxlint と oxfmt に替え、動かない決まりを design の一覧のとおりに消す)は、テストでなく、置いた `.oxlintrc.json` の決まりの名前が design.md の「消す lint の決まりの一覧」に無いことと、置いた `.oxfmtrc.json` が読み込みの行を並べ替える設定を持つことを読んで確かめる
   - _要件: 4.1, 4.2, 4.3, 4.4, 8.2, 15.1, 15.2_
 
-- [ ] 3.3 新しい lint が見つけた違反を直し、書式を整える
+- [x] 3.3 新しい lint が見つけた違反を直し、書式を整える
 
   Claude は、新しい lint が今のコードで見つけた違反を画面のコードで直し、`format:fix` で `src/` の書式を整える。
   - 完了の確かめ方: `run-check.sh frontend pnpm run lint` と `run-check.sh frontend pnpm run format` と `run-check.sh frontend pnpm run typecheck` と `run-check.sh frontend pnpm exec vitest run` が成功する

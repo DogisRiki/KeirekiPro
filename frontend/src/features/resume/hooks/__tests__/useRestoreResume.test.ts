@@ -17,13 +17,14 @@ vi.mock("@/lib", () => ({
     protectedApiClient: { post: vi.fn() },
 }));
 
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { AxiosResponse } from "axios";
+
 import type { Resume } from "@/features/resume";
 import { useRestoreResume } from "@/features/resume";
 import { protectedApiClient } from "@/lib";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 import { createQueryWrapper, resetStoresAndMocks } from "@/test";
-import { act, renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 describe("useRestoreResume", () => {
     const wrapper = createQueryWrapper();

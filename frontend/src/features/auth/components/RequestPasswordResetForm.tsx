@@ -1,8 +1,9 @@
+import { Box } from "@mui/material";
+
 import { Button, TextField } from "@/components/ui";
 import { env } from "@/config/env";
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
-import { Box } from "@mui/material";
 
 export interface RequestPasswordResetFormProps {
     email: string;

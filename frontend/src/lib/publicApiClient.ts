@@ -1,5 +1,6 @@
-import { baseApiClient, createErrorInterceptor } from "@/lib";
 import axios from "axios";
+
+import { baseApiClient, createErrorInterceptor } from "@/lib";
 
 /**
  * 認証が不要なAPI通信に使用するクライアント

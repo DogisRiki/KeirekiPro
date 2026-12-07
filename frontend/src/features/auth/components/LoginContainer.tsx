@@ -1,3 +1,8 @@
+import { Alert } from "@mui/material";
+import type { AxiosError } from "axios";
+import { useState } from "react";
+import { useSearchParams } from "react-router";
+
 import type { EmailNotVerifiedKind } from "@/features/auth";
 import {
     EmailVerificationNotice,
@@ -6,10 +11,6 @@ import {
     useLogin,
     useResendEmailVerificationForLogin,
 } from "@/features/auth";
-import { Alert } from "@mui/material";
-import type { AxiosError } from "axios";
-import { useState } from "react";
-import { useSearchParams } from "react-router";
 
 const EMAIL_NOT_VERIFIED_KINDS: readonly EmailNotVerifiedKind[] = ["PENDING_REGISTRATION", "UNVERIFIED_ACCOUNT_EMAIL"];
 

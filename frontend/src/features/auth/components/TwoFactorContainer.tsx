@@ -1,5 +1,6 @@
-import { TwoFactorForm, useVerifyTwoFactor } from "@/features/auth";
 import { useState } from "react";
+
+import { TwoFactorForm, useVerifyTwoFactor } from "@/features/auth";
 
 /**
  * 二段階認証コンテナ
