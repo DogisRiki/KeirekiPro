@@ -1,17 +1,41 @@
 import { useUserAuthStore } from "@/stores";
 import type { AuthProvider, User, UserPatch } from "@/types";
+import { renderHook } from "@testing-library/react";
 
-// localStorageのモック
+/** localStorage の代わりに値を覚えておく場所 */
+const saved = new Map<string, string>();
+
+// localStorageのモック(書いた値を覚え、読むときに返す)
+const readSaved = (key: string) => saved.get(key) ?? null;
 const localStorageMock = {
-    getItem: vi.fn(),
-    setItem: vi.fn(),
-    removeItem: vi.fn(),
-    clear: vi.fn(),
+    getItem: vi.fn(readSaved),
+    setItem: vi.fn((key: string, value: string) => {
+        saved.set(key, value);
+    }),
+    removeItem: vi.fn((key: string) => {
+        saved.delete(key);
+    }),
+    clear: vi.fn(() => {
+        saved.clear();
+    }),
 };
 
+/** localStorage を読もうとしたときに投げる例外。null のときは使える */
+let localStorageError: Error | null = null;
+
 Object.defineProperty(window, "localStorage", {
-    value: localStorageMock,
+    configurable: true,
+    get: () => {
+        if (localStorageError) throw localStorageError;
+        return localStorageMock;
+    },
 });
+
+/** ブラウザで画面を開き直したときと同じく、状態の置き場を読み込み直す */
+const reopenUserAuthStore = async () => {
+    vi.resetModules();
+    return (await import("@/stores")).useUserAuthStore;
+};
 
 describe("useUserAuthStore", () => {
     const mockUser: User = {
@@ -31,6 +55,9 @@ describe("useUserAuthStore", () => {
         // テスト前にストアをリセット
         useUserAuthStore.getState().setLogout();
         // localStorageのモックをリセット
+        saved.clear();
+        localStorageError = null;
+        localStorageMock.getItem.mockImplementation(readSaved);
         vi.clearAllMocks();
     });
 
@@ -146,5 +173,88 @@ describe("useUserAuthStore", () => {
         // authProvidersが更新されていること
         const { user } = useUserAuthStore.getState();
         expect(user?.authProviders).toEqual(newAuthProviders);
+    });
+
+    describe("ブラウザへの保存", () => {
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it("保存の名前と形が今と同じ", async () => {
+            const useReopenedStore = await reopenUserAuthStore();
+            useReopenedStore.getState().setLogin(mockUser);
+            expect([...saved.keys()]).toEqual(["auth-storage"]);
+            expect(JSON.parse(saved.get("auth-storage") ?? "")).toEqual({
+                state: { user: mockUser, isAuthenticated: true },
+                version: 0,
+            });
+
+            // 外から状態を書き換えたときも書く
+            useReopenedStore.setState({ user: null, isAuthenticated: false });
+            expect(JSON.parse(saved.get("auth-storage") ?? "")).toEqual({
+                state: { user: null, isAuthenticated: false },
+                version: 0,
+            });
+        });
+
+        it("保存した値を戻す", async () => {
+            saved.set("auth-storage", JSON.stringify({ state: { user: mockUser, isAuthenticated: true }, version: 0 }));
+
+            const useReopenedStore = await reopenUserAuthStore();
+
+            // 読み込んだときに戻っているので、最初の描画から保存した値を使う
+            expect(useReopenedStore.getState().user).toEqual(mockUser);
+            expect(useReopenedStore.getState().isAuthenticated).toBe(true);
+            const renderedStates: boolean[] = [];
+            renderHook(() => {
+                renderedStates.push(useReopenedStore((state) => state.isAuthenticated));
+            });
+            expect(renderedStates[0]).toBe(true);
+        });
+
+        it.each([
+            ["JSON として読めない値", "{"],
+            ["version が違う値", JSON.stringify({ state: { user: mockUser, isAuthenticated: true }, version: 1 })],
+        ])("読めない値を無視する(%s)", async (_, value) => {
+            vi.spyOn(console, "error").mockImplementation(() => undefined);
+            saved.set("auth-storage", value);
+
+            const useReopenedStore = await reopenUserAuthStore();
+
+            expect(useReopenedStore.getState().user).toBeNull();
+            expect(useReopenedStore.getState().isAuthenticated).toBe(false);
+        });
+
+        it("localStorage が使えなくても動く", async () => {
+            vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            localStorageError = new DOMException("The operation is insecure.", "SecurityError");
+
+            const useReopenedStore = await reopenUserAuthStore();
+
+            expect(useReopenedStore.getState().isAuthenticated).toBe(false);
+            expect(() => useReopenedStore.getState().setLogin(mockUser)).not.toThrow();
+            expect(useReopenedStore.getState().user).toEqual(mockUser);
+            expect(useReopenedStore.getState().isAuthenticated).toBe(true);
+            expect(saved.size).toBe(0);
+        });
+
+        it("localStorage から読めなくても初めの値で動く", async () => {
+            saved.set("auth-storage", JSON.stringify({ state: { user: mockUser, isAuthenticated: true }, version: 0 }));
+            localStorageMock.getItem.mockImplementation(() => {
+                throw new DOMException("The operation is insecure.", "SecurityError");
+            });
+
+            const useReopenedStore = await reopenUserAuthStore();
+            localStorageMock.getItem.mockImplementation(readSaved);
+
+            expect(useReopenedStore.getState().user).toBeNull();
+            expect(useReopenedStore.getState().isAuthenticated).toBe(false);
+            useReopenedStore.getState().setRefresh();
+            // 書くことはできるので、変えた値を保存する
+            expect(JSON.parse(saved.get("auth-storage") ?? "")).toEqual({
+                state: { user: null, isAuthenticated: true },
+                version: 0,
+            });
+        });
     });
 });

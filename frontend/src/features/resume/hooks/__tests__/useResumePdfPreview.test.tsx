@@ -265,6 +265,108 @@ describe("useResumePdfPreview", () => {
         expect(post).toHaveBeenCalledOnce();
     });
 
+    describe("待つ時間(偽の時計)", () => {
+        const otherSettings: ResumePdfSettings = {
+            ...DEFAULT_RESUME_PDF_SETTINGS,
+            fontSizes: { ...DEFAULT_RESUME_PDF_SETTINGS.fontSizes, title: 24 },
+        };
+
+        /** 偽の時計を進め、進めた間に始まった処理を終わらせる */
+        const advance = async (ms: number) => {
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(ms);
+            });
+        };
+
+        /** プレビューを開いてから偽の時計に切り替える */
+        const openWithFakeTimers = async () => {
+            post.mockResolvedValue(pdfResponse("pdf"));
+            const view = renderPreviewHook();
+            await openAndWait(view.result);
+            vi.useFakeTimers();
+            return view;
+        };
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("500ミリ秒止まってから作り直す", async () => {
+            const { result } = await openWithFakeTimers();
+
+            act(() => {
+                result.current.updateSettings(changedSettings);
+            });
+            await advance(499);
+            expect(post).toHaveBeenCalledOnce();
+
+            await advance(1);
+            expect(post).toHaveBeenCalledTimes(2);
+            expect(sentSettings()[1]).toEqual(changedSettings);
+
+            // 待つ間に設定を変えると待ち直し、最後の設定で1回だけ作り直す
+            act(() => {
+                result.current.updateSettings(otherSettings);
+            });
+            await advance(300);
+            act(() => {
+                result.current.updateSettings(changedSettings);
+            });
+            await advance(499);
+            expect(post).toHaveBeenCalledTimes(2);
+
+            await advance(1);
+            expect(post).toHaveBeenCalledTimes(3);
+            expect(sentSettings()[2]).toEqual(changedSettings);
+
+            await advance(2000);
+            expect(post).toHaveBeenCalledTimes(3);
+        });
+
+        it("作り直しと元に戻す操作と閉じる操作で待ちを取り消す", async () => {
+            const { result } = await openWithFakeTimers();
+
+            // 作り直し: 待たずに今の設定で作り直し、待っていた分は作り直さない
+            act(() => {
+                result.current.updateSettings(changedSettings);
+            });
+            await advance(100);
+            act(() => {
+                result.current.refresh();
+            });
+            await advance(0);
+            expect(post).toHaveBeenCalledTimes(2);
+            expect(sentSettings()[1]).toEqual(changedSettings);
+            await advance(2000);
+            expect(post).toHaveBeenCalledTimes(2);
+
+            // 元に戻す操作: 待たずに初期設定で作り直し、待っていた分は作り直さない
+            act(() => {
+                result.current.updateSettings(otherSettings);
+            });
+            await advance(100);
+            act(() => {
+                result.current.resetSettings();
+            });
+            await advance(0);
+            expect(post).toHaveBeenCalledTimes(3);
+            expect(sentSettings()[2]).toEqual(DEFAULT_RESUME_PDF_SETTINGS);
+            await advance(2000);
+            expect(post).toHaveBeenCalledTimes(3);
+
+            // 閉じる操作: 待っていた分は作り直さない
+            act(() => {
+                result.current.updateSettings(changedSettings);
+            });
+            await advance(100);
+            act(() => {
+                result.current.close();
+            });
+            await advance(2000);
+            expect(post).toHaveBeenCalledTimes(3);
+        });
+    });
+
     it("新しいプレビューを出したときと閉じたときに、前のプレビューのURLを片付けること", async () => {
         post.mockResolvedValue(pdfResponse("pdf"));
         const { result } = renderPreviewHook();

@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { AxiosResponse } from "axios";
 import { Route, Routes } from "react-router";
 import { vi } from "vitest";
@@ -74,6 +74,43 @@ describe("resume list", () => {
         await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
         expect(screen.getByRole("button", { name: "名前順" })).toBeInTheDocument();
         expect(resumeNames()).toEqual(["Alpha Resume", "Beta Resume"]);
+    });
+
+    it("検索は入力が500ミリ秒止まってから送る", async () => {
+        renderWithProviders(<ResumeListContainer />, { route: "/resume/list" });
+        await screen.findByText("Alpha Resume");
+
+        vi.useFakeTimers();
+        try {
+            const searchBox = screen.getByRole("textbox");
+            const advance = (ms: number) => {
+                act(() => {
+                    vi.advanceTimersByTime(ms);
+                });
+            };
+
+            fireEvent.change(searchBox, { target: { value: "alpha" } });
+            advance(499);
+            expect(screen.getByText("Beta Resume")).toBeInTheDocument();
+
+            advance(1);
+            expect(screen.queryByText("Beta Resume")).not.toBeInTheDocument();
+            expect(screen.getByText("Alpha Resume")).toBeInTheDocument();
+
+            // 待つ間に入力すると待ち直し、最後の入力で絞り込む
+            fireEvent.change(searchBox, { target: { value: "" } });
+            advance(300);
+            fireEvent.change(searchBox, { target: { value: "beta" } });
+            advance(499);
+            expect(screen.getByText("Alpha Resume")).toBeInTheDocument();
+            expect(screen.queryByText("Beta Resume")).not.toBeInTheDocument();
+
+            advance(1);
+            expect(screen.queryByText("Alpha Resume")).not.toBeInTheDocument();
+            expect(screen.getByText("Beta Resume")).toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("ResumeListContainerはempty時にNoData表示に切り替わること", async () => {
