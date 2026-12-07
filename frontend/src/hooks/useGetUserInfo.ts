@@ -1,16 +1,17 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 
-import { protectedApiClient } from "@/lib";
+import { getUserInfo as requestUserInfo } from "@/lib/api/generated";
 import { useErrorMessageStore } from "@/stores";
 import type { User } from "@/types";
+import { toUser } from "@/utils";
 
 /**
  * ユーザー情報取得API
  */
 export const getUserInfo = async (): Promise<User> => {
-    const response = await protectedApiClient.get<User>("/users/me");
-    return response.data;
+    const response = await requestUserInfo();
+    return toUser(response.data);
 };
 
 /**

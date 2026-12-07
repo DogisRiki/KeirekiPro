@@ -293,7 +293,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.2, 1.5, 14.1_
   - _依存: 5.6_
 
-- [ ] 5.8 共通のフックと画面の読み込みを替え、axios の部品を消す
+- [x] 5.8 共通のフックと画面の読み込みを替え、axios の部品を消す
 
   Claude は、`frontend/src/hooks/` の `useGetUserInfo` と `useLogout`、`AppLoader.tsx`、`AppProvider.tsx`、`frontend/src/test/testUtils.tsx` を apiClient と作った関数に替える。Claude は、`GET /api/users/me` を `skipAuthRefresh` を付けて送る形にする。Claude は、axios と axios-auth-refresh を `frontend/package.json` から消す。Claude は、ほかに次の4つを消す。1つ目は `frontend/src/lib/` の axios の部品の5つのファイルとそのテスト、2つ目は `frontend/src/types/axios.d.ts`、3つ目は follow-redirects の版の上書き、4つ目は2つ以上の機能のまとまりが使っていた手で書いた型のうち作った型で置き換えられる型である。Claude は、`e2e/smoke.spec.ts` の axios の名前を書いた説明の文を直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm run typecheck` と `run-check.sh frontend pnpm exec vitest run src/hooks src/providers src/routes` が成功し、`run-check.sh frontend pnpm why axios` が何も出さず、`pnpm-lock.yaml` に `---` の行が無い
@@ -560,6 +560,9 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - orval の版: タスク5.3で、pnpm は design.md の orval 8.52.0 を入れなかった。8.52.0 は 2026-12-05T18:57Z に公開され、`pnpm-workspace.yaml` の `minimumReleaseAge` の72時間がまだ過ぎていないためである。Claude は 8.51.0 を入れた。8.51.0 も、research.md の「8.49.0 から TypeScript を読み込まない」を満たす。Claude は、タスク5.11の `/ship-it` の前に、2026-12-08T18:57Z を過ぎていれば `pnpm add -D orval@^8.52.0 --store-dir /pnpm-store` で上げ、`pnpm run generate:api` で作り直して差分が無いことを確かめる。過ぎていなければ、Claude は、食い違いと目的を満たす理由を PR の本文に書き、合否を所有者に決めてもらう
 - 手元で部品を足すコマンド: `run-check.sh frontend` のコンテナで `pnpm add` を打つときは、`--store-dir /pnpm-store` を付ける。付けないと、pnpm が `node_modules` を作った置き場と違うと判断して失敗する
 - 写しでテストを流すスクリプト: タスク5.2で、Claude は、壊した写しのテストを Python から流した。Python の `subprocess` に `bash` とだけ渡すと、Windows では WSL の bash が動き、テストが流れない。Claude は `shutil.which("bash")` で Git Bash を渡した。いくつかの写しを同時に流すときは、`run-check.sh` に `--wait` を付ける。付けないと、空きを待たずに失敗で終わる
+- 起動のときの利用者の情報の取得だけに skipAuthRefresh を付けた: タスク5.8の本文は、`GET /api/users/me` を skipAuthRefresh を付けて送り、`useGetUserInfo` のテストで確かめると書く。Claude は、skipAuthRefresh を `AppLoader.tsx` の起動のときの取得だけに付け、`useGetUserInfo`(設定の画面の取得)には付けなかった。design.md の「apiClient」(220行)が skipAuthRefresh を起動のときの取得だけに付けると書き、要件1の受入基準3が、ログインの要る要求が 401 を返したらトークンを取り直して送り直すと書くためである。`useGetUserInfo` に付けると、設定の画面でログインの期限が切れたときにトークンを取り直さずエラーになり、今より悪くなる(要件1の受入基準1)。「skipAuthRefresh を付けて送る」のテストは `routeLoaders.test.ts` に置き、`useGetUserInfo.test.ts` には付けずに送ることのテストを置いた。タスクの本文との食い違いは所有者に報告し、出荷の前に所有者が判断する
+- 書式の検査の範囲: `pnpm run format` は `./src` だけを見る。Claude は、oxfmt に `e2e` のパスを渡さない。渡すと、検査の対象外の `e2e/regression/` のファイルまで書き換わる
+- useQuery のフックのテスト: 取った値の置き場(QueryClient)をテストどうしで共有すると、前のテストの値が残る。Claude は、`createQueryWrapper` をテストごとに作る
 
 ## 完了条件(全タスク共通)
 

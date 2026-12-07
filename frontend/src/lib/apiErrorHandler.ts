@@ -1,8 +1,8 @@
 import { toastMessage } from "@/config/messages";
 import { paths } from "@/config/paths";
+import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { isAbortError, isApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 
 /**
  * メンテナンスの画面に移る答えの状態の番号

@@ -2,11 +2,12 @@ import { vi } from "vitest";
 
 import { toastMessage } from "@/config/messages";
 import { paths } from "@/config/paths";
+import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { ApiError } from "@/lib/apiClient";
 import { handleApiError } from "@/lib/apiErrorHandler";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
 import { resetStoresAndMocks } from "@/test";
-import type { ErrorResponse, User } from "@/types";
+import type { User } from "@/types";
 
 const errorResponse: ErrorResponse = {
     message: "入力内容に誤りがあります",

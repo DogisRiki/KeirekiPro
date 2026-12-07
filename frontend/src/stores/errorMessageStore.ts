@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 
-import type { ErrorResponse } from "@/types";
+import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 import { clearNotificationFromStoreCoordinator, registerErrorMessageStoreClear } from "./storeCoordinator";
 

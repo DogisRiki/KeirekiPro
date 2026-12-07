@@ -7,11 +7,7 @@ import type * as ApiClient from "@/lib/apiClient";
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     publicFetch: vi.fn(),
-}));
-
-// 利用者の情報の取得は、まだ共通の部品に替わっていないため、元の送り方を差し替える
-vi.mock("@/lib", () => ({
-    protectedApiClient: { get: vi.fn() },
+    protectedFetch: vi.fn(),
 }));
 
 const mockedNavigate = vi.hoisted(() => vi.fn());
@@ -27,8 +23,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 
 import { paths } from "@/config/paths";
 import { useVerifyTwoFactor } from "@/features/auth";
-import { protectedApiClient } from "@/lib";
-import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
+import { DEFAULT_ACCEPT, protectedFetch, publicFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useUserAuthStore } from "@/stores";
 import { createApiResponse, createQueryWrapper, mutateHook, readRequest, resetStoresAndMocks } from "@/test";
 
@@ -43,6 +38,7 @@ describe("useVerifyTwoFactor", () => {
         twoFactorAuthEnabled: false,
         hasPassword: true,
         authProviders: [],
+        roles: [],
         emailVerified: true,
         pendingEmail: null,
     };
@@ -52,7 +48,7 @@ describe("useVerifyTwoFactor", () => {
         resetStoresAndMocks([]);
         // HTTPモックをリセット
         vi.mocked(publicFetch).mockReset();
-        vi.mocked(protectedApiClient.get).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         // ストアメソッドをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
         vi.spyOn(useUserAuthStore.getState(), "setLogin");
@@ -63,9 +59,7 @@ describe("useVerifyTwoFactor", () => {
         // 二段階認証の成功レスポンスをセット
         vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
         // getUserInfoの成功レスポンスをセット
-        vi.mocked(protectedApiClient.get).mockResolvedValueOnce({ data: dummyUser } as Awaited<
-            ReturnType<typeof protectedApiClient.get>
-        >);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(dummyUser));
 
         // フックをレンダリング
         const { result } = renderHook(() => useVerifyTwoFactor(), { wrapper });
@@ -88,7 +82,12 @@ describe("useVerifyTwoFactor", () => {
         });
 
         // getUserInfoが呼び出されること
-        expect(protectedApiClient.get).toHaveBeenCalledWith("/users/me");
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/users/me",
+            method: "GET",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
 
         // setLoginが取得したユーザー情報で呼び出されること
         expect(useUserAuthStore.getState().setLogin).toHaveBeenCalledWith(dummyUser);
