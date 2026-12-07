@@ -5,8 +5,7 @@ import RestoreIcon from "@mui/icons-material/Restore";
 import { Box, IconButton, Tooltip, Typography } from "@mui/material";
 import { useState } from "react";
 
-import { Button } from "@/components/ui";
-import { type FileDragState, FileDropZone } from "@/components/ui/FileDropZone";
+import { Button, type FileDragState, FileDropZone } from "@/components/ui";
 import { useRestoreResume } from "@/features/resume";
 
 /**

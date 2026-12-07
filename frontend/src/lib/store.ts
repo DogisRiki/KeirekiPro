@@ -7,7 +7,7 @@ export type SetState<S> = (partial: Partial<S> | ((state: S) => Partial<S>), rep
 export type GetState<S> = () => S;
 
 /** 状態が変わったときに呼ばれる関数。変わったあとの状態と前の状態を受け取る */
-export type Listener<S> = (state: S, previousState: S) => void;
+type Listener<S> = (state: S, previousState: S) => void;
 
 /**
  * 状態の置き場。React のフックとして呼ぶと状態を返し、状態が変わると画面を描き直す。

@@ -1,7 +1,6 @@
 import { Box } from "@mui/material";
 
-import { Button, Link, PasswordTextField, TextField } from "@/components/ui";
-import { BrandIcon } from "@/components/ui/BrandIcon";
+import { BrandIcon, Button, Link, PasswordTextField, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { useErrorMessageStore } from "@/stores";
 import type { AuthProvider } from "@/types";

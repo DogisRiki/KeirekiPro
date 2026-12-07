@@ -400,7 +400,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.10, 6.3_
   - _対象の部品: GitHub と Google の公式の記号_
 
-- [ ] 6.11 使わなくなった部品と、使っていない部品を消す
+- [x] 6.11 使わなくなった部品と、使っていない部品を消す
 
   Claude は、タスク6.2から6.10で替えた zustand、file-saver、use-debounce、react-verification-input、react-error-boundary、react-ga4、react-colorful、react-dropzone、react-icons の9つの部品と、file-saver の型の部品 `@types/file-saver`、dnd-kit の4つの部品、mui-file-input を `frontend/package.json` から消す。Claude は、どこからも使われていない `frontend/src/components/dnd/` を消す。Claude は、タスク6.5、6.8、6.9、6.10で作った `OtpInput`、`ColorPicker`、`FileDropZone`、`BrandIcon` の4つの部品を書き出す行を `frontend/src/components/ui/index.ts` に足し、4つの部品を使う画面の読み込みを `@/components/ui` からの読み込みにそろえる。Claude は、4つのタスクを並べて行うので、4つのタスクでは部品をそれぞれのファイルから直接読み込み、同じ `index.ts` を変えない。
   - 完了の確かめ方: `run-check.sh frontend pnpm install --frozen-lockfile` と `run-check.sh frontend pnpm exec knip` と `run-check.sh frontend pnpm run typecheck` と `run-check.sh frontend pnpm exec vitest run` が成功し、`git grep -n -e file-saver -e use-debounce -e react-ga4 -e react-verification-input -e react-error-boundary -e react-colorful -e react-dropzone -e react-icons -e zustand -e @dnd-kit -e mui-file-input frontend/src` が行を出さず、`pnpm-lock.yaml` に `---` の行が無い

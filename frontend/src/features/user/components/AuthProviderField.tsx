@@ -1,7 +1,7 @@
 import { Box, Link, Typography } from "@mui/material";
 import type * as React from "react";
 
-import { BrandIcon } from "@/components/ui/BrandIcon";
+import { BrandIcon } from "@/components/ui";
 import type { AuthProvider } from "@/types";
 
 export interface AuthProviderFieldProps {

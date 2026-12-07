@@ -21,7 +21,7 @@ import {
 } from "@mui/material";
 import { useMemo, useState } from "react";
 
-import { ColorPicker } from "@/components/ui/ColorPicker";
+import { ColorPicker } from "@/components/ui";
 import { hexToRgb, PDF_FONT_SIZE_OPTIONS, rgbToHex } from "@/features/resume";
 import type { PdfSettings, PdfSettingsFontFamily } from "@/lib/api/generated/keirekiProAPI.schemas";
 

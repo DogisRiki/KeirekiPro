@@ -1,7 +1,6 @@
 import { Box } from "@mui/material";
 
-import { Button } from "@/components/ui";
-import { OtpInput } from "@/components/ui/OtpInput";
+import { Button, OtpInput } from "@/components/ui";
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
 
