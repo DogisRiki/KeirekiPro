@@ -160,7 +160,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件4の受入基準1(書式の道具を oxfmt にし、読み込みの行も並べ替える)は、テストでなく、`pnpm run format` の成功と、`format:fix` の差分が空白と読み込みの順だけであることを `git diff --stat` と差分を読んで確かめる
   - _要件: 4.1_
 
-- [ ] 3.4 ESLint と Prettier と5つの部品の差分ファイルを消す
+- [x] 3.4 ESLint と Prettier と5つの部品の差分ファイルを消す
 
   Claude は、ESLint と Prettier とそれらの追加の決まりの部品を `frontend/package.json` から消し、`frontend/patches/` の5つのファイルを消す。Claude は、`pnpm-workspace.yaml` の `patchedDependencies` と、minimatch の版の上書きとその説明の文を消し、jest-dom の追加の決まりが求める eslint を任意の依存にする `packageExtensions` を足す。Claude は、`knip.json` の `entry` から `eslint.config.js` を消した完成版を置き場 `place-3/` に作る。`frontend/eslint.config.js` と `frontend/.prettierrc` は Claude が書き換えないファイルなので、所有者に置いてもらって PR を出すタスク3.8で、所有者が消す。
   - 完了の確かめ方: `run-check.sh frontend pnpm install --frozen-lockfile` と `run-check.sh frontend pnpm run lint` が成功し、`run-check.sh frontend pnpm why eslint` が jest-dom の追加の決まりのほかを出さず、`pnpm why minimatch` に 11.0.1 より古い版が無く、`pnpm-lock.yaml` に `---` の行が無い
@@ -570,6 +570,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - ブラウザに保存する状態のテストの場合: タスク1.11で、Claude は、`themeStore.test.ts` と `userAuthStore.test.ts` の「ブラウザへの保存」の場合で、`window.localStorage` を、書いた値を覚える代わりのものに差し替え、`vi.resetModules` のあとに `@/stores` を読み込み直した状態の置き場で確かめる。ファイルの先頭の読み込みは差し替えより先に動き、そのときに作られた状態の置き場は happy-dom の localStorage に書くためである。今のコードは、localStorage に書けないとき(容量を超えたときなど)に、書くときの例外を状態を変える処理の呼び出し元まで投げる。zustand 5.1.0 の `persist` が、読むときの例外は受け止めるが、書くときの例外は受け止めないためである(タスク1.11で、部品の中のコードを読んで確かめた)。タスク1.11は今のコードのまま通るテストを書くので、この場合を確かめない。タスク6.2で作る `persist` は、design.md の「失敗したときの扱い」のとおり、書けないときも例外を投げずに状態を変えて動き続ける
 - 時間の測り方の pnpm の取り込み: タスク1.12で、Claude は、`run-check.sh` が毎回作る新しいコンテナで Corepack が pnpm を取り込み、その時間が `time pnpm run <コマンド>` の値に入ることを、測った出力で確かめた。取り込みの時間はネットワークで変わり、`format` の値が13秒から28秒まで揺れた。そのため、Claude は、`time` の前に `pnpm --version` を1回打って取り込みを済ませてから測った。タスク8.1であとの時間を測るときも、Claude は、同じく `pnpm --version` を先に打ってから測る。タスク2.1で pnpm を Corepack でなく `npm install -g` で入れると、取り込みが無くなるので、前とあとの条件が同じになる
 - Node.js の 26 の localStorage とテスト: タスク2.3で、Node.js を 26 にすると、frontend の単体テストが 846件中 641件失敗した。Node.js は 25 から自前の localStorage を始めから用意し、保存先のファイルを渡さないと、その localStorage は使えない値になる。Vitest の 4.1.12 は、この値を happy-dom の localStorage に置き換えないので、状態の置き場が保存するところで例外が出る。Claude は、`vite.config.ts` のテストの設定に `execArgv: ["--no-experimental-webstorage"]` を足し、テストを動かす Node.js の自前の localStorage を切った(参照: https://nodejs.org/api/cli.html#--no-experimental-webstorage )。この指定は Vitest の 5 にするまでの一時の手当てである。Vitest は 5.0.0 で、happy-dom を使うテストで localStorage と sessionStorage を happy-dom のものに置き換えるようになった(参照: https://github.com/vitest-dev/vitest/pull/10293 )。タスク4.2で、Claude は、`vite.config.ts` の完成版からこの指定と説明の文を消し、所有者が置いたあと、指定なしで単体テストがすべて通ることを確かめる。通らないときは、Claude は、指定を戻して進めることをせず、所有者に報告する
+- minimatch の上書きを残した理由: タスク3.4の本文は minimatch の版の上書きとその説明の文を消すと書くが、Claude は上書きを残し、説明の文を書き直した。上書きを外すと、@stryker-mutator/core の 9.6.1 が 11.0.1 より古い minimatch の 10.2.6 を入れ、タスク3.4の完了の確かめ方と、要件7の受入基準1と、design.md の「残る回り道の一覧」の「外しても古い版が入らなければ消す」に反するためである(タスク3.4で、上書きを外して `pnpm why minimatch` を打って確かめた)。上書きが要らなくなったかは、タスク6.12で確かめる
 
 ## 完了条件(全タスク共通)
 
