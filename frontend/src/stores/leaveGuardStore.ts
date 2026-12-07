@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { createStore } from "@/lib/store";
 
 interface LeaveGuardState {
     /**
@@ -12,7 +12,7 @@ interface LeaveGuardState {
 /**
  * 画面の移動を伴わずに画面を離れる操作(ログアウトなど)の前に、確かめを出すためのストア
  */
-export const useLeaveGuardStore = create<LeaveGuardState>()((set) => ({
+export const useLeaveGuardStore = createStore<LeaveGuardState>((set) => ({
     confirmLeave: null,
     setConfirmLeave: (confirmLeave) => set({ confirmLeave }),
 }));

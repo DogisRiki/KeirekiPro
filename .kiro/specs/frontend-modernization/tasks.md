@@ -329,7 +329,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件6の受入基準3の10個目(ブラウザに保存した値を同じ名前と同じ形で読み書きする)は、`store.test.ts` の「保存の名前と形」「保存した値を同期で読んで戻す」「読めない値と version が違う値を無視する」「localStorage が使えなくても動く」「React の外から getState と setState で読み書きでき、フックを使う画面が描き直される」で確かめる
   - _要件: 6.3_
 
-- [ ] 6.2 状態の置き場を自前の状態の仕組みに替える
+- [x] 6.2 状態の置き場を自前の状態の仕組みに替える
 
   Claude は、`frontend/src/stores/` の5つのファイルと `resumeStore.ts` と `testUtils.tsx` の状態を戻す処理を、自前の状態の仕組みに替える。外から見える関数の名前は変えない。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/stores src/features/resume/stores` が、ブラウザに保存する状態のテストを書くタスク1.11で足した場合を変えずに成功する
