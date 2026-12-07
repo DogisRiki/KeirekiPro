@@ -40,8 +40,13 @@ permissions:
 
 concurrency:
   group: codeql-${{ github.ref }}
-  # 取り消された実行は cancelled で残り、必須の検査が成功にならないため、取り消さない。
-  cancel-in-progress: false
+  # プルリクエストの実行は、同じプルリクエストに新しいコミットが積まれたら、古いコミットの実行を取り消す。
+  # 古いコミットの実行の終わりを待つと、新しいコミットの診断が数分遅れて始まるためである。
+  # 取り消された実行の結果は古いコミットに残るが、マージの判定は先頭のコミットの codeql-complete で決まる。
+  # 古いコミットの実行を取り消さずに並べて動かさないのは、同じプルリクエストに向けた2つの診断の結果が
+  # 並んでコードスキャンに送られ、古いコミットの結果があとから届くおそれがあるためである。
+  # main への push と週1回の実行は取り消さない。取り消された実行は、main の診断を成功にしないためである。
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   detect-codeql-languages:
