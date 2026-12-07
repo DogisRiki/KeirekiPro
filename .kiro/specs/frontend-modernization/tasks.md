@@ -240,7 +240,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.8, 8.1, 9.5, 13.1_
 
 - [ ] 5. 5つ目の PR で、orval と apiClient を入れ、axios と手で書いた API の関数と型を消す
-- [ ] 5.1 apiClient の要求の組み立てと CSRF の対策のヘッダを作る
+- [x] 5.1 apiClient の要求の組み立てと CSRF の対策のヘッダを作る
 
   Claude は、design.md の「apiClient」の節のとおりに、`frontend/src/lib/apiClient.ts` の `protectedFetch`、`publicFetch`、`ApiError`、`isApiError`、`isAbortError` と、`frontend/src/lib/csrf.ts` を作り、テストを書く。このタスクでは、宛先の作り方、Accept と Content-Type と本文と Cookie の付け方、`X-XSRF-TOKEN` の付け方、答えの本文の読み方、成功のときの戻り値と失敗のときの `ApiError` を作る。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/lib/__tests__/apiClient.test.ts src/lib/__tests__/csrf.test.ts` が成功する
