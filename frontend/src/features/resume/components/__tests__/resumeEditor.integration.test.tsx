@@ -4,7 +4,6 @@ import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AxiosResponse } from "axios";
 import { saveAs } from "file-saver";
 import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
@@ -24,14 +23,6 @@ vi.mock("use-debounce", () => ({
         ),
 }));
 
-// 書き出しのフックは、タスク5.7で作った関数に替えるまで axios で要求を送る
-vi.mock("@/lib", () => ({
-    protectedApiClient: {
-        get: vi.fn(),
-        post: vi.fn(),
-    },
-}));
-
 // モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
@@ -47,21 +38,26 @@ import { ProtectedLayout } from "@/components/layouts";
 import { lightTheme } from "@/config/theme";
 import type { Resume } from "@/features/resume";
 import { ResumeContainer, useGetResumeList, useResumeStore } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
-import type { ApiRequestInit } from "@/lib/apiClient";
+import type { ApiRequestInit, ApiResponse } from "@/lib/apiClient";
 import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
-import {
-    createApiResponse,
-    createAxiosResponse,
-    createTestQueryClient,
-    readRequests,
-    resetStoresAndMocks,
-} from "@/test";
+import { createApiResponse, createTestQueryClient, readRequests, resetStoresAndMocks } from "@/test";
 
 import { cloneResume, emptyTechStack, resumeSummaries } from "./resumeTestData";
 
-/** 既定の答え: 職務経歴書と一覧と技術スタックを返し、基本情報の更新は送った値で職務経歴書を返す */
+/** PDF の書き出しの答え(保存のときの名前をヘッダで返す) */
+const pdfResponse = (): ApiResponse<Blob> => ({
+    ...createApiResponse(new Blob(["pdf"], { type: "application/pdf" })),
+    headers: new Headers({ "Content-Disposition": 'attachment; filename="resume.pdf"' }),
+});
+
+/**
+ * 既定の答え: 職務経歴書と一覧と技術スタックを返し、基本情報の更新は送った値で職務経歴書を返す。
+ * 書き出しは、PDF(POST)と Markdown(GET)のファイルを返す
+ */
 const defaultFetch = (url: string, options: ApiRequestInit) => {
+    if (url === "/api/resumes/resume-1/export") {
+        return Promise.resolve(options.method === "POST" ? pdfResponse() : createApiResponse(new Blob(["exported"])));
+    }
     if (options.method === "GET") {
         if (url === "/api/resumes/resume-1") {
             return Promise.resolve(createApiResponse(cloneResume()));
@@ -150,31 +146,9 @@ describe("resume editor", () => {
         vi.mocked(saveAs).mockReset();
         URL.createObjectURL = vi.fn(() => "data:application/pdf;base64,JVBERi0=");
         URL.revokeObjectURL = vi.fn();
-        vi.mocked(protectedApiClient.get).mockReset();
-        vi.mocked(protectedApiClient.post).mockReset();
         vi.mocked(protectedFetch).mockReset();
 
         vi.mocked(protectedFetch).mockImplementation(defaultFetch);
-        vi.mocked(protectedApiClient.get).mockImplementation((url: string) => {
-            if (url === "/resumes/resume-1/export") {
-                return Promise.resolve(
-                    createAxiosResponse(new Blob(["exported"]), {
-                        headers: {},
-                    }),
-                );
-            }
-            return Promise.resolve(createAxiosResponse(undefined));
-        });
-        vi.mocked(protectedApiClient.post).mockImplementation((url: string) => {
-            if (url === "/resumes/resume-1/export") {
-                return Promise.resolve(
-                    createAxiosResponse(new Blob(["pdf"], { type: "application/pdf" }), {
-                        headers: { "content-disposition": 'attachment; filename="resume.pdf"' },
-                    }),
-                );
-            }
-            return Promise.resolve(createAxiosResponse(undefined));
-        });
     });
 
     it("詳細取得中は詳細領域のローディングを表示すること", () => {
@@ -292,16 +266,15 @@ describe("resume editor", () => {
         await user.click(screen.getByRole("menuitem", { name: /PDFでエクスポート/ }));
 
         await waitFor(() =>
-            expect(protectedApiClient.post).toHaveBeenCalledWith(
-                "/resumes/resume-1/export",
-                expect.objectContaining({
+            expect(readRequests(protectedFetch, "POST")).toContainEqual({
+                url: "/api/resumes/resume-1/export",
+                method: "POST",
+                body: expect.objectContaining({
                     format: "pdf",
                     disposition: "inline",
                 }),
-                expect.objectContaining({
-                    headers: { Accept: "application/pdf, application/json" },
-                }),
-            ),
+                accept: "application/pdf, application/json",
+            }),
         );
         expect(await screen.findByRole("dialog", { name: "PDFプレビュー" })).toBeInTheDocument();
         expect(screen.getByTitle("PDFプレビュー")).toHaveAttribute("src", expect.stringContaining("navpanes=0"));
@@ -312,16 +285,15 @@ describe("resume editor", () => {
             within(screen.getByRole("dialog", { name: "PDFプレビュー" })).getByRole("button", { name: "エクスポート" }),
         );
         await waitFor(() =>
-            expect(protectedApiClient.post).toHaveBeenCalledWith(
-                "/resumes/resume-1/export",
-                expect.objectContaining({
+            expect(readRequests(protectedFetch, "POST")).toContainEqual({
+                url: "/api/resumes/resume-1/export",
+                method: "POST",
+                body: expect.objectContaining({
                     format: "pdf",
                     disposition: "attachment",
                 }),
-                expect.objectContaining({
-                    headers: { Accept: "application/pdf, application/json" },
-                }),
-            ),
+                accept: "application/pdf, application/json",
+            }),
         );
         await waitFor(() => expect(saveAs).toHaveBeenCalled());
         const pdfBlob = vi.mocked(saveAs).mock.calls[vi.mocked(saveAs).mock.calls.length - 1]?.[0] as Blob;
@@ -336,13 +308,12 @@ describe("resume editor", () => {
         await user.click(await screen.findByRole("menuitem", { name: /Markdownでエクスポート/ }));
 
         await waitFor(() =>
-            expect(protectedApiClient.get).toHaveBeenCalledWith(
-                "/resumes/resume-1/export",
-                expect.objectContaining({
-                    headers: { Accept: "text/markdown, application/json" },
-                    responseType: "blob",
-                }),
-            ),
+            expect(readRequests(protectedFetch, "GET")).toContainEqual({
+                url: "/api/resumes/resume-1/export",
+                method: "GET",
+                body: undefined,
+                accept: "text/markdown, application/json",
+            }),
         );
         await waitFor(() => expect(saveAs).toHaveBeenCalledTimes(2));
         const markdownBlob = vi.mocked(saveAs).mock.calls[vi.mocked(saveAs).mock.calls.length - 1]?.[0] as Blob;
@@ -350,12 +321,13 @@ describe("resume editor", () => {
     });
 
     it("PDFプレビューは初回PDFの取得完了後にだけモーダルを表示すること", async () => {
-        let resolvePreviewRequest!: (response: AxiosResponse<Blob>) => void;
-        vi.mocked(protectedApiClient.post).mockImplementationOnce(
-            () =>
-                new Promise((resolve) => {
-                    resolvePreviewRequest = resolve;
-                }),
+        let resolvePreviewRequest!: (response: ApiResponse<Blob>) => void;
+        vi.mocked(protectedFetch).mockImplementation((url: string, options: ApiRequestInit) =>
+            url === "/api/resumes/resume-1/export"
+                ? new Promise((resolve) => {
+                      resolvePreviewRequest = resolve;
+                  })
+                : defaultFetch(url, options),
         );
 
         const { user } = renderEditor();
@@ -367,11 +339,7 @@ describe("resume editor", () => {
         expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
 
         act(() => {
-            resolvePreviewRequest(
-                createAxiosResponse(new Blob(["pdf"], { type: "application/pdf" }), {
-                    headers: {},
-                }),
-            );
+            resolvePreviewRequest(createApiResponse(new Blob(["pdf"], { type: "application/pdf" })));
         });
 
         expect(await screen.findByRole("dialog", { name: "PDFプレビュー" })).toBeInTheDocument();
@@ -398,13 +366,17 @@ describe("resume editor", () => {
         const { user } = renderEditorWithProtectedLayout();
 
         await screen.findByRole("button", { name: "エクスポート" });
-        vi.mocked(protectedApiClient.get).mockRejectedValueOnce({
-            isAxiosError: true,
-            response: {
-                status: 404,
-                data: { message: "対象の職務経歴書データが存在しません。", errors: {} },
-            },
-        });
+        vi.mocked(protectedFetch).mockImplementation((url: string, options: ApiRequestInit) =>
+            url === "/api/resumes/resume-1/export"
+                ? Promise.reject(
+                      new ApiError(
+                          404,
+                          { message: "対象の職務経歴書データが存在しません。", errors: {} },
+                          new Headers(),
+                      ),
+                  )
+                : defaultFetch(url, options),
+        );
 
         await user.click(screen.getByRole("button", { name: "エクスポート" }));
         await user.click(await screen.findByRole("menuitem", { name: /Markdownでエクスポート/ }));
@@ -418,11 +390,12 @@ describe("resume editor", () => {
         const { user } = renderEditorWithProtectedLayout();
 
         await screen.findByRole("button", { name: "エクスポート" });
-        vi.mocked(protectedApiClient.post).mockImplementationOnce(
-            () =>
-                new Promise((_, reject) => {
-                    rejectPreviewRequest = reject;
-                }),
+        vi.mocked(protectedFetch).mockImplementation((url: string, options: ApiRequestInit) =>
+            url === "/api/resumes/resume-1/export"
+                ? new Promise((_, reject) => {
+                      rejectPreviewRequest = reject;
+                  })
+                : defaultFetch(url, options),
         );
 
         await user.click(screen.getByRole("button", { name: "エクスポート" }));
@@ -431,13 +404,9 @@ describe("resume editor", () => {
         expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
 
         act(() => {
-            rejectPreviewRequest({
-                isAxiosError: true,
-                response: {
-                    status: 404,
-                    data: { message: "対象の職務経歴書データが存在しません。", errors: {} },
-                },
-            });
+            rejectPreviewRequest(
+                new ApiError(404, { message: "対象の職務経歴書データが存在しません。", errors: {} }, new Headers()),
+            );
         });
 
         expect(await screen.findByText("resume list destination")).toBeInTheDocument();

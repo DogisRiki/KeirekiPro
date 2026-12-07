@@ -3,13 +3,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// バックアップのフックは、タスク5.7で作った関数に替えるまで axios で要求を送る
-vi.mock("@/lib", () => ({
-    protectedApiClient: {
-        get: vi.fn(),
-    },
-}));
-
 // モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
@@ -21,22 +14,19 @@ vi.mock("file-saver", () => ({
 }));
 
 import { BackupContainer, BackupSection } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
 import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
-import { createApiResponse, createAxiosResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { resumeSummaries } from "./resumeTestData";
 
 describe("resume backup", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.get).mockReset();
         vi.mocked(protectedFetch).mockReset();
-        vi.mocked(protectedApiClient.get).mockResolvedValue(
-            createAxiosResponse(new Blob(["{}"], { type: "application/json" }), {
-                headers: { "content-disposition": 'attachment; filename="backup.json"' },
-            }),
-        );
+        vi.mocked(protectedFetch).mockResolvedValue({
+            ...createApiResponse(new Blob(["{}"], { type: "application/json" })),
+            headers: new Headers({ "Content-Disposition": 'attachment; filename="backup.json"' }),
+        });
     });
 
     it("BackupSectionは未選択では実行できずconfirm時だけバックアップAPIを呼ぶこと", async () => {
@@ -52,17 +42,19 @@ describe("resume backup", () => {
         await user.click(backupButton);
         await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "いいえ" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-        expect(protectedApiClient.get).not.toHaveBeenCalled();
+        expect(protectedFetch).not.toHaveBeenCalled();
 
         await user.click(backupButton);
         await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "はい" }));
 
-        await waitFor(() =>
-            expect(protectedApiClient.get).toHaveBeenCalledWith(
-                "/resumes/resume-1/backup",
-                expect.objectContaining({ responseType: "blob" }),
-            ),
-        );
+        await waitFor(() => expect(protectedFetch).toHaveBeenCalledOnce());
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/resumes/resume-1/backup",
+            method: "GET",
+            body: undefined,
+            accept: "application/json",
+        });
+        expect(vi.mocked(protectedFetch).mock.calls[0]?.[1]).toMatchObject({ responseType: "blob" });
     });
 
     it("BackupContainerは一覧の初回取得中に空表示を出さないこと", () => {

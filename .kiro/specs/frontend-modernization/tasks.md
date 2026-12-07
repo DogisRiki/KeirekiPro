@@ -285,7 +285,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 14.2_
   - _対象の部品: resume の機能のまとまりの一覧と編集のフック_
 
-- [ ] 5.7 経歴書の書き出しとバックアップと戻しを、作った関数に替える
+- [x] 5.7 経歴書の書き出しとバックアップと戻しを、作った関数に替える
 
   Claude は、書き出し、PDF のプレビュー、バックアップ、戻しのフックを作った関数に替え、Accept と `responseType: "blob"` を作った関数の第2引数で渡し、ファイルの名前を答えのヘッダ Content-Disposition から取る。Claude は、`frontend/src/features/resume/api/` の残りと、resume の機能のまとまりだけが使う手で書いた型を消し、テストを書き直す。Claude は、`useResumePdfPreview.test.tsx` に、file-saver の `saveAs` を差し替えて、PDF を保存させるときの名前を確かめる2つの場合を足す。PDF のプレビューのフックがヘッダを読む処理はこのタスクで替わるので、Claude は、替える PR の中で名前を確かめる。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/resume` が成功し、`git grep -n axios frontend/src/features/resume` が行を出さない

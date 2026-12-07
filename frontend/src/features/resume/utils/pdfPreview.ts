@@ -1,8 +1,8 @@
-import type { ResumePdfSettings } from "@/features/resume";
+import type { PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 export const PDF_FONT_SIZE_OPTIONS = [6, 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 48, 64, 72];
 
-export const DEFAULT_RESUME_PDF_SETTINGS: ResumePdfSettings = {
+export const DEFAULT_RESUME_PDF_SETTINGS: PdfSettings = {
     fontFamily: "NotoSansJP",
     fontSizes: {
         title: 16,
@@ -50,7 +50,7 @@ export const hexToRgb = (hex: string) => {
 export const rgbToHex = (r: number, g: number, b: number): string =>
     [r, g, b].map((value) => value.toString(16).padStart(2, "0")).join("");
 
-const getTableHeaderHex = (settings: ResumePdfSettings): string =>
+const getTableHeaderHex = (settings: PdfSettings): string =>
     (
         settings.tableHeaderColor.hex ??
         rgbToHex(
@@ -63,7 +63,7 @@ const getTableHeaderHex = (settings: ResumePdfSettings): string =>
 /**
  * PDF設定が同一か判定する
  */
-export const isSameResumePdfSettings = (left: ResumePdfSettings, right: ResumePdfSettings): boolean =>
+export const isSameResumePdfSettings = (left: PdfSettings, right: PdfSettings): boolean =>
     left.fontFamily === right.fontFamily &&
     left.fontSizes.title === right.fontSizes.title &&
     left.fontSizes.date === right.fontSizes.date &&
@@ -74,7 +74,7 @@ export const isSameResumePdfSettings = (left: ResumePdfSettings, right: ResumePd
 /**
  * PDF設定をAPI送信用に整える
  */
-export const buildResumePdfSettingsPayload = (settings: ResumePdfSettings): ResumePdfSettings => {
+export const buildResumePdfSettingsPayload = (settings: PdfSettings): PdfSettings => {
     const hex = getTableHeaderHex(settings);
 
     return {

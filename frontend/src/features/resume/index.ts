@@ -33,10 +33,6 @@ export * from "@/features/resume/utils/resumeResponse";
 
 export * from "@/features/resume/constants";
 
-export * from "@/features/resume/api/backupResume";
-export * from "@/features/resume/api/exportResume";
-export * from "@/features/resume/api/restoreResume";
-
 export * from "@/features/resume/hooks/career/useCreateCareer";
 export * from "@/features/resume/hooks/career/useDeleteCareer";
 export * from "@/features/resume/hooks/career/useUpdateCareer";

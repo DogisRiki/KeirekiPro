@@ -1,5 +1,7 @@
 import { vi } from "vitest";
 
+import type * as ApiClient from "@/lib/apiClient";
+
 const mockNavigate = vi.hoisted(() => vi.fn());
 vi.mock("react-router", () => ({
     useNavigate: () => mockNavigate,
@@ -13,51 +15,39 @@ vi.mock("@/config/paths", () => ({
     },
 }));
 
-vi.mock("@/lib", () => ({
-    protectedApiClient: { post: vi.fn() },
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
-import type { Resume } from "@/features/resume";
 import { useRestoreResume } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
+import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import { createQueryWrapper, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useRestoreResume", () => {
     const wrapper = createQueryWrapper();
 
-    const mockResume: Resume = {
-        id: "resume-1",
-        resumeName: "テスト職務経歴書",
-        date: "2024-01-01",
-        lastName: "山田",
-        firstName: "太郎",
-        createdAt: "2024-01-01T00:00:00.000Z",
-        updatedAt: "2024-01-01T00:00:00.000Z",
-        careers: [],
-        projects: [],
-        certifications: [],
-        portfolios: [],
-        snsPlatforms: [],
-        selfPromotions: [],
-    };
-
     beforeEach(() => {
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.post).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         mockNavigate.mockReset();
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
         vi.spyOn(useNotificationStore.getState(), "setNotification");
     });
 
     it("リストアが成功した場合、clearErrors・通知・遷移が正しく行われること", async () => {
-        const mockResponse = { status: 200, data: mockResume } as AxiosResponse<Resume>;
-        vi.mocked(protectedApiClient.post).mockResolvedValueOnce(mockResponse);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse({ id: "resume-1" }, 201));
 
-        const file = new File(['{"id":"resume-1"}'], "resume_backup.json", { type: "application/json" });
+        const backup = {
+            version: "1.0",
+            exportedAt: "2024-01-01T00:00:00Z",
+            resume: { resumeName: "テスト職務経歴書" },
+        };
+        const file = new File([JSON.stringify(backup)], "resume_backup.json", { type: "application/json" });
 
         const { result } = renderHook(() => useRestoreResume(), { wrapper });
 
@@ -66,7 +56,12 @@ describe("useRestoreResume", () => {
         });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
-        expect(protectedApiClient.post).toHaveBeenCalledWith("/resumes/restore", { id: "resume-1" });
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/resumes/restore",
+            method: "POST",
+            body: backup,
+            accept: DEFAULT_ACCEPT,
+        });
 
         // onMutateとonSuccessの両方で呼ばれる
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalled();
@@ -80,7 +75,7 @@ describe("useRestoreResume", () => {
     });
 
     it("リストアが失敗した場合、isErrorがtrueになり、通知・遷移が行われないこと", async () => {
-        vi.mocked(protectedApiClient.post).mockRejectedValueOnce(new Error("Network Error"));
+        vi.mocked(protectedFetch).mockRejectedValueOnce(new ApiError(0, undefined, new Headers()));
 
         const file = new File(['{"id":"resume-1"}'], "resume_backup.json", { type: "application/json" });
 

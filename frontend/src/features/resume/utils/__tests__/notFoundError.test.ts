@@ -1,8 +1,6 @@
-import type { AxiosError } from "axios";
-
 import { isResumeNotFoundError, isSectionNotFoundError, RESUME_NOT_FOUND_MESSAGE } from "@/features/resume";
+import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { ApiError } from "@/lib/apiClient";
-import type { ErrorResponse } from "@/types";
 
 const apiError = (status: number, data: unknown) => new ApiError(status, data, new Headers());
 
@@ -10,16 +8,6 @@ const errorBody = (message: string): ErrorResponse => ({
     message,
     errors: {},
 });
-
-// 書き出しとバックアップと戻しのフックは、タスク5.7で作った関数に替えるまで axios で要求を送る
-const axiosError = (status: number, message: string): AxiosError<ErrorResponse> =>
-    ({
-        isAxiosError: true,
-        response: {
-            status,
-            data: errorBody(message),
-        },
-    }) as AxiosError<ErrorResponse>;
 
 describe("notFoundError", () => {
     it("職務経歴書本体不存在404を判定できること", () => {
@@ -55,12 +43,5 @@ describe("notFoundError", () => {
 
         expect(isResumeNotFoundError(error)).toBe(false);
         expect(isSectionNotFoundError(error)).toBe(false);
-    });
-
-    it("axios の404と404以外を判定できること", () => {
-        expect(isResumeNotFoundError(axiosError(404, RESUME_NOT_FOUND_MESSAGE))).toBe(true);
-        expect(isSectionNotFoundError(axiosError(404, "対象のプロジェクトが存在しません。"))).toBe(true);
-        expect(isResumeNotFoundError(axiosError(400, RESUME_NOT_FOUND_MESSAGE))).toBe(false);
-        expect(isSectionNotFoundError(axiosError(400, RESUME_NOT_FOUND_MESSAGE))).toBe(false);
     });
 });

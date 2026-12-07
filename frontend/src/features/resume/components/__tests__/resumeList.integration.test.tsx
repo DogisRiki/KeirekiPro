@@ -4,14 +4,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// 書き出しのフックは、タスク5.7で作った関数に替えるまで axios で要求を送る
-vi.mock("@/lib", () => ({
-    protectedApiClient: {
-        get: vi.fn(),
-        post: vi.fn(),
-    },
-}));
-
 // モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
@@ -19,19 +11,11 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 }));
 
 import { CreateResumeContainer, ResumeListContainer } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
 import type { GetResumeListResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiRequestInit, ApiResponse } from "@/lib/apiClient";
 import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import {
-    createApiResponse,
-    createAxiosResponse,
-    readRequest,
-    readRequests,
-    renderWithProviders,
-    resetStoresAndMocks,
-} from "@/test";
+import { createApiResponse, readRequest, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { cloneResume, resumeSummaries } from "./resumeTestData";
 
@@ -42,21 +26,17 @@ describe("resume list", () => {
         resetStoresAndMocks([]);
         URL.createObjectURL = vi.fn(() => "data:application/pdf;base64,JVBERi0=");
         URL.revokeObjectURL = vi.fn();
-        vi.mocked(protectedApiClient.get).mockReset();
-        vi.mocked(protectedApiClient.post).mockReset();
         vi.mocked(protectedFetch).mockReset();
-        vi.mocked(protectedFetch).mockImplementation((_url: string, options: ApiRequestInit) =>
-            Promise.resolve(
+        vi.mocked(protectedFetch).mockImplementation((url: string, options: ApiRequestInit) => {
+            if (url.endsWith("/export")) {
+                return Promise.resolve(createApiResponse(new Blob(["pdf"], { type: "application/pdf" })));
+            }
+            return Promise.resolve(
                 options.method === "POST"
                     ? createApiResponse(cloneResume({ id: "created-resume" }), 201)
                     : createApiResponse({ resumes: resumeSummaries }),
-            ),
-        );
-        vi.mocked(protectedApiClient.post).mockResolvedValue(
-            createAxiosResponse(new Blob(["pdf"], { type: "application/pdf" }), {
-                headers: {},
-            }),
-        );
+            );
+        });
     });
 
     it("ResumeListContainerは一覧取得後にカードを表示しクリックで編集画面へ遷移すること", async () => {
@@ -245,16 +225,15 @@ describe("resume list", () => {
 
         expect(dialog).toBeInTheDocument();
         expect(screen.queryByText("edit destination")).not.toBeInTheDocument();
-        expect(protectedApiClient.post).toHaveBeenCalledWith(
-            expect.stringMatching(/^\/resumes\/resume-[12]\/export$/),
-            expect.objectContaining({
+        expect(readRequests(protectedFetch, "POST")).toContainEqual({
+            url: expect.stringMatching(/^\/api\/resumes\/resume-[12]\/export$/),
+            method: "POST",
+            body: expect.objectContaining({
                 format: "pdf",
                 disposition: "inline",
             }),
-            expect.objectContaining({
-                headers: { Accept: "application/pdf, application/json" },
-            }),
-        );
+            accept: "application/pdf, application/json",
+        });
     });
 
     it("一覧画面でMarkdownエクスポート対象が存在しない場合は一覧を再取得すること", async () => {
@@ -266,19 +245,10 @@ describe("resume list", () => {
                     createApiResponse({ resumes: listRequestCount === 1 ? resumeSummaries : [resumeSummaries[1]] }),
                 );
             }
-            return Promise.resolve(createApiResponse(undefined));
-        });
-        vi.mocked(protectedApiClient.get).mockImplementation((url: string) => {
-            if (url === "/resumes/resume-1/export") {
-                return Promise.reject({
-                    isAxiosError: true,
-                    response: {
-                        status: 404,
-                        data: resumeNotFound,
-                    },
-                });
+            if (url === "/api/resumes/resume-1/export") {
+                return Promise.reject(new ApiError(404, resumeNotFound, new Headers()));
             }
-            return Promise.resolve(createAxiosResponse(undefined));
+            return Promise.resolve(createApiResponse(undefined));
         });
 
         const { user } = renderWithProviders(<ResumeListContainer />, { route: "/resume/list" });
@@ -303,14 +273,13 @@ describe("resume list", () => {
                     createApiResponse({ resumes: listRequestCount === 1 ? resumeSummaries : [resumeSummaries[1]] }),
                 );
             }
+            if (url === "/api/resumes/resume-1/export") {
+                return new Promise((_, reject) => {
+                    rejectPreviewRequest = reject;
+                });
+            }
             return Promise.resolve(createApiResponse(undefined));
         });
-        vi.mocked(protectedApiClient.post).mockImplementationOnce(
-            () =>
-                new Promise((_, reject) => {
-                    rejectPreviewRequest = reject;
-                }),
-        );
 
         const { user } = renderWithProviders(<ResumeListContainer />, { route: "/resume/list" });
 
@@ -322,19 +291,13 @@ describe("resume list", () => {
         expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
 
         act(() => {
-            rejectPreviewRequest({
-                isAxiosError: true,
-                response: {
-                    status: 404,
-                    data: resumeNotFound,
-                },
-            });
+            rejectPreviewRequest(new ApiError(404, resumeNotFound, new Headers()));
         });
 
         await waitFor(() => expect(screen.queryByText("Alpha Resume")).not.toBeInTheDocument());
         expect(screen.getByText("Beta Resume")).toBeInTheDocument();
         expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
-        expect(protectedApiClient.post).toHaveBeenCalledTimes(1);
+        expect(readRequests(protectedFetch, "POST")).toHaveLength(1);
         expect(listRequestCount).toBeGreaterThanOrEqual(2);
     });
 });

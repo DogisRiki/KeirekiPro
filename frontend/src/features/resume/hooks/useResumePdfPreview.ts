@@ -1,6 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { AxiosResponse } from "axios";
-import axios from "axios";
 import { saveAs } from "file-saver";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDebouncedCallback } from "use-debounce";
@@ -8,15 +6,43 @@ import { useDebouncedCallback } from "use-debounce";
 import {
     buildResumePdfSettingsPayload,
     DEFAULT_RESUME_PDF_SETTINGS,
-    exportResumePdf,
     isResumeNotFoundError,
     isSameResumePdfSettings,
     type ResumeNotFoundHandler,
-    type ResumePdfSettings,
 } from "@/features/resume";
+import { exportResumeWithSettings } from "@/lib/api/generated";
+import type { ErrorResponse, PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { type ApiResponse, isAbortError, isApiError } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
-import type { ErrorResponse } from "@/types";
 import { extractFileName } from "@/utils";
+
+/**
+ * PDF の書き出しの要求の Accept。今と同じ値にする
+ */
+const PDF_ACCEPT = "application/pdf, application/json";
+
+/**
+ * 設定を付けて PDF を書き出す。responseType が blob なので、本文は Blob で返る
+ */
+const requestPdf = async (
+    resumeId: string,
+    disposition: "inline" | "attachment",
+    settings: PdfSettings,
+    signal?: AbortSignal,
+): Promise<ApiResponse<Blob>> => {
+    const response: ApiResponse<unknown> = await exportResumeWithSettings(
+        resumeId,
+        { format: "pdf", disposition, pdfSettings: buildResumePdfSettingsPayload(settings) },
+        { accept: PDF_ACCEPT, responseType: "blob", signal },
+    );
+    return response as ApiResponse<Blob>;
+};
+
+/**
+ * 失敗が職務経歴書の不存在なら、答えの本文を返す
+ */
+const readResumeNotFoundBody = (error: unknown): ErrorResponse | undefined =>
+    isResumeNotFoundError(error) && isApiError(error) ? (error.data as ErrorResponse | undefined) : undefined;
 
 /**
  * 職務経歴書PDFプレビューを管理するフック
@@ -27,7 +53,7 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
     const onResumeNotFound = options?.onResumeNotFound;
     const [open, setOpen] = useState(false);
     const [resumeId, setResumeId] = useState<string | null>(null);
-    const [settings, setSettings] = useState<ResumePdfSettings>(DEFAULT_RESUME_PDF_SETTINGS);
+    const [settings, setSettings] = useState<PdfSettings>(DEFAULT_RESUME_PDF_SETTINGS);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
     const previewUrlRef = useRef<string | null>(null);
@@ -51,37 +77,19 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
         mutateAsync: generatePreviewAsync,
         reset: resetPreviewMutation,
         isPending: isPreviewPending,
-    } = useMutation<
-        AxiosResponse<Blob>,
-        unknown,
-        { resumeId: string; settings: ResumePdfSettings; signal: AbortSignal }
-    >({
-        mutationFn: ({ resumeId, settings, signal }) =>
-            exportResumePdf(
-                resumeId,
-                {
-                    format: "pdf",
-                    disposition: "inline",
-                    pdfSettings: buildResumePdfSettingsPayload(settings),
-                },
-                signal,
-            ),
+    } = useMutation<ApiResponse<Blob>, unknown, { resumeId: string; settings: PdfSettings; signal: AbortSignal }>({
+        mutationFn: ({ resumeId, settings, signal }) => requestPdf(resumeId, "inline", settings, signal),
     });
 
     const {
         mutateAsync: exportPdfAsync,
         reset: resetExportMutation,
         isPending: isExportPending,
-    } = useMutation<AxiosResponse<Blob>, unknown, { resumeId: string; settings: ResumePdfSettings }>({
-        mutationFn: ({ resumeId, settings }) =>
-            exportResumePdf(resumeId, {
-                format: "pdf",
-                disposition: "attachment",
-                pdfSettings: buildResumePdfSettingsPayload(settings),
-            }),
+    } = useMutation<ApiResponse<Blob>, unknown, { resumeId: string; settings: PdfSettings }>({
+        mutationFn: ({ resumeId, settings }) => requestPdf(resumeId, "attachment", settings),
         onSuccess: (response) => {
             clearErrors();
-            const fileName = extractFileName(response.headers["content-disposition"]) ?? "resume.pdf";
+            const fileName = extractFileName(response.headers.get("content-disposition") ?? undefined) ?? "resume.pdf";
             const blob = new Blob([response.data], { type: "application/pdf" });
             saveAs(blob, fileName);
         },
@@ -119,7 +127,7 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
      * 現在の設定でPDFプレビューを生成する
      */
     const generatePreview = useCallback(
-        async (targetResumeId: string, targetSettings: ResumePdfSettings, openWhenReady = false) => {
+        async (targetResumeId: string, targetSettings: PdfSettings, openWhenReady = false) => {
             previewAbortRef.current?.abort();
             const controller = new AbortController();
             previewAbortRef.current = controller;
@@ -148,14 +156,12 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
                 }
                 clearErrors();
             } catch (error) {
-                if (axios.isCancel(error) || (axios.isAxiosError(error) && error.code === "ERR_CANCELED")) {
+                if (isAbortError(error)) {
                     return;
                 }
-                if (isResumeNotFoundError(error)) {
-                    const errorData = axios.isAxiosError<ErrorResponse>(error) ? error.response?.data : undefined;
-                    if (errorData) {
-                        await handleResumeNotFound(errorData);
-                    }
+                const errorData = readResumeNotFoundBody(error);
+                if (errorData) {
+                    await handleResumeNotFound(errorData);
                 }
                 close();
             }
@@ -171,7 +177,7 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
     /**
      * PDFプレビュー生成を500ms遅延させる
      */
-    const debouncedGeneratePreview = useDebouncedCallback((targetSettings?: ResumePdfSettings) => {
+    const debouncedGeneratePreview = useDebouncedCallback((targetSettings?: PdfSettings) => {
         if (!resumeId || !targetSettings) return;
         void generatePreview(resumeId, targetSettings);
     }, 500);
@@ -198,7 +204,7 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
     /**
      * PDF設定を変更する
      */
-    const updateSettings = useCallback((nextSettings: ResumePdfSettings) => {
+    const updateSettings = useCallback((nextSettings: PdfSettings) => {
         setSettings((currentSettings) =>
             isSameResumePdfSettings(currentSettings, nextSettings) ? currentSettings : nextSettings,
         );
@@ -231,14 +237,12 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
         try {
             await exportPdfAsync({ resumeId, settings });
         } catch (error) {
-            if (axios.isCancel(error) || (axios.isAxiosError(error) && error.code === "ERR_CANCELED")) {
+            if (isAbortError(error)) {
                 return;
             }
-            if (isResumeNotFoundError(error)) {
-                const errorData = axios.isAxiosError<ErrorResponse>(error) ? error.response?.data : undefined;
-                if (errorData) {
-                    await handleResumeNotFound(errorData);
-                }
+            const errorData = readResumeNotFoundBody(error);
+            if (errorData) {
+                await handleResumeNotFound(errorData);
             }
             close();
         }

@@ -1,5 +1,3 @@
-import axios from "axios";
-
 import { useResumeStore } from "@/features/resume/stores/resumeStore";
 import type { Resume } from "@/features/resume/types";
 import { toResume } from "@/features/resume/utils/resumeResponse";
@@ -17,14 +15,10 @@ export type ResumeNotFoundHandler = (errorResponse?: ErrorResponse) => void | Pr
  * @returns 404 なら答えの本文(本文が無ければ undefined)、404 でなければ null
  */
 const readNotFoundBody = (error: unknown): ErrorResponse | undefined | null => {
-    if (isApiError(error)) {
-        return error.status === 404 ? (error.data as ErrorResponse | undefined) : null;
+    if (!isApiError(error) || error.status !== 404) {
+        return null;
     }
-    // 書き出しとバックアップと戻しのフックは、タスク5.7で作った関数に替えるまで axios で要求を送る
-    if (axios.isAxiosError<ErrorResponse>(error)) {
-        return error.response?.status === 404 ? error.response.data : null;
-    }
-    return null;
+    return error.data as ErrorResponse | undefined;
 };
 
 export const isResumeNotFoundError = (error: unknown): boolean => {
