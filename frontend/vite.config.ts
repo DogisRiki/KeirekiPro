@@ -58,11 +58,6 @@ export default defineConfig({
         deps: {
             interopDefault: true,
         },
-        server: {
-            deps: {
-                external: ["axios-auth-refresh"],
-            },
-        },
         // カバレッジ閾値(drain-then-ratchet 運用)
         // 初期値は 2026-08-10 時点の実測値(Stmts 79.31 / Branch 59.65 / Funcs 80.6 / Lines 80.86)を
         // わずかに下回る値で固定。下げる変更は禁止、実測の向上に合わせて段階的に引き上げる。

@@ -239,7 +239,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件8の受入基準1(割合の下限)は、`/verify-frontend` の `coverage` で確かめる。要件9の受入基準5の2つ目から4つ目(割合を集める仕組み、変異テストの週1回の報告、CI の検査)は、`coverage` の `json-summary` の出力と、Stryker の空の実行と、CI の成功で確かめる。要件13の受入基準1(配信の形)は、`git diff origin/main --stat` に本番に画面を配るワークフローと `terraform/` が無いことで確かめる。要件1の受入基準8(受入基準1から7を4つの方法で確かめる)は、CI の比べる E2E のテストの成功で確かめる
   - _要件: 1.8, 8.1, 9.5, 13.1_
 
-- [ ] 5. 5つ目の PR で、orval と apiClient を入れ、axios と手で書いた API の関数と型を消す
+- [x] 5. 5つ目の PR で、orval と apiClient を入れ、axios と手で書いた API の関数と型を消す
 - [x] 5.1 apiClient の要求の組み立てと CSRF の対策のヘッダを作る
 
   Claude は、design.md の「apiClient」の節のとおりに、`frontend/src/lib/apiClient.ts` の `protectedFetch`、`publicFetch`、`ApiError`、`isApiError`、`isAbortError` と、`frontend/src/lib/csrf.ts` を作り、テストを書く。このタスクでは、宛先の作り方、Accept と Content-Type と本文と Cookie の付け方、`X-XSRF-TOKEN` の付け方、答えの本文の読み方、成功のときの戻り値と失敗のときの `ApiError` を作る。
@@ -314,7 +314,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件14の受入基準5(作り直していない型と関数が残る PR を止める)は、作り直しの検査を確かめる写しで定義を変えたときに `git diff` の終わりの番号が 1 になることで確かめる。要件9の受入基準5の4つ目(CI の品質チェックが働く)は、`test-frontend-vuln-fix.sh` の「部品を入れたあとに型と関数を作り直す」で確かめる
   - _要件: 9.5, 14.5_
 
-- [ ] 5.11 所有者に置いてもらい、テストをすべて流して PR を出す
+- [x] 5.11 所有者に置いてもらい、テストをすべて流して PR を出す
 
   Claude は、実装のメモの「所有者に置いてもらう」のとおりに置いてもらったあと、`test-frontend-vuln-fix.sh` を Linux のコンテナで流し、shellcheck と actionlint を流す。Claude は、README のワークフローの一覧の表とつながりの図と、`doc/インフラ設計/Github Actions設計/ワークフロー設計.md` を書き換え、`/verify-frontend` を流して PR を出す。Claude は、`gh api repos/{owner}/{repo}/dependency-graph/compare/main...<PR のブランチ>` で部品の差分を取る。
   - 完了の確かめ方: テストと shellcheck と actionlint と `/verify-frontend` が成功し、CI の比べる E2E のテストを含むすべての検査が成功する。部品の差分に、`manifest` が `frontend/pnpm-lock.yaml` の行があり、axios と axios-auth-refresh の消した行の `scope` が `runtime`、orval の足した行の `scope` が `development` である。PR の本文に「承認が要る理由」と「main に入れたときに本番で起きること」の欄がある
