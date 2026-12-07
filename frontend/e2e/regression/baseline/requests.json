@@ -2608,6 +2608,18 @@
                         "resumeId": "22222222-2222-2222-2222-222222222222"
                     }
                 }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
             }
         ],
         "analytics": [
@@ -2634,6 +2646,20 @@
                 {
                     "page_path": "/resume/new",
                     "page_location": "https://app.keirekipro.click/resume/new"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/resume/22222222-2222-2222-2222-222222222222",
+                    "page_location": "https://app.keirekipro.click/resume/22222222-2222-2222-2222-222222222222"
                 }
             ]
         ]

@@ -354,6 +354,8 @@ export const operations: Operation[] = [
             await page.getByRole("button", { name: "設定", exact: true }).click();
             await expectNotification(page, "確認のメールを送りました。");
             await expect(page).toHaveURL(`${APP_ORIGIN}/user`);
+            // 移った先の画面が答えを受け取って出し終わるまで待つ。待たないと、移った先の画面の要求と page_view を記録に入れるかどうかが毎回変わる
+            await expect(field(page, "ユーザー名")).toHaveValue(providerOnlyUser.username);
         },
     },
     {
@@ -484,6 +486,8 @@ export const operations: Operation[] = [
             await submitCreateResume(page);
             await expectNotification(page, "職務経歴書を作成しました。");
             await expect(page).toHaveURL(`${APP_ORIGIN}/resume/${RESUME_ID}`);
+            // 移った先の画面が答えを受け取って出し終わるまで待つ。待たないと、移った先の画面の要求と page_view を記録に入れるかどうかが毎回変わる
+            await expect(field(page, "職務経歴書名")).toHaveValue(RESUME_NAME);
         },
     },
     {
@@ -570,6 +574,8 @@ export const operations: Operation[] = [
             await page.getByRole("dialog").getByRole("button", { name: "はい", exact: true }).click();
             await expectNotification(page, "職務経歴書を削除しました。");
             await expect(page).toHaveURL(`${APP_ORIGIN}/resume/list`);
+            // 移った先の画面が答えを受け取って出し終わるまで待つ。待たないと、移った先の画面の要求と page_view を記録に入れるかどうかが毎回変わる
+            await expect(page.getByText("表示するデータがありません。", { exact: true })).toBeVisible();
         },
     },
     {
@@ -676,6 +682,8 @@ export const operations: Operation[] = [
             await page.getByRole("button", { name: "リストア", exact: true }).click();
             await expectNotification(page, "職務経歴書をリストアしました。");
             await expect(page).toHaveURL(`${APP_ORIGIN}/resume/${RESUME_ID}`);
+            // 移った先の画面が答えを受け取って出し終わるまで待つ。待たないと、移った先の画面の要求と page_view を記録に入れるかどうかが毎回変わる
+            await expect(field(page, "職務経歴書名")).toHaveValue(RESUME_NAME);
         },
     },
     {
