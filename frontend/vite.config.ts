@@ -76,6 +76,11 @@ export default defineConfig({
         setupFiles: ["./vitest-setup.ts"],
         reporters: ["default", ["junit", { outputFile: "test-results/junit.xml" }]],
         pool: "forks",
+        // Node.js の 25 からは、Node.js が自前の localStorage を始めから用意する。保存先のファイルを渡さないと、
+        // その localStorage は使えない値になり、happy-dom の localStorage より先に読まれてテストが失敗する。
+        // テストを動かす Node.js では自前の localStorage を切り、happy-dom の localStorage を使う
+        // 参照: https://nodejs.org/api/cli.html#--no-experimental-webstorage
+        execArgv: ["--no-experimental-webstorage"],
         deps: {
             interopDefault: true,
         },

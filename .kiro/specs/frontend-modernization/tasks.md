@@ -123,7 +123,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件2の受入基準1(CI とコンテナが同じ Node.js の版)と要件12の受入基準3(今の仕組みで Node.js の版が上がる)は、検査用の写しで `check-ci-tool-placement.sh` が成功することで確かめる。要件12の受入基準5(Dependabot の説明を事実に合わせる)は、テストでなく、置き場の `dependabot.yml` の説明の文を読み、グループの設定に ESLint と Prettier の部品の名前が無いことを `grep -n -i -e eslint -e prettier` で確かめる
   - _要件: 2.1, 12.3, 12.5_
 
-- [ ] 2.3 所有者に置いてもらい、テストをすべて流して PR を出す
+- [x] 2.3 所有者に置いてもらい、テストをすべて流して PR を出す
 
   Claude は、実装のメモの「所有者に置いてもらう」のとおりに、置き場のファイルを所有者に本来の場所へ置いてもらったあと、`.github/scripts/tests/test-check-ci-tool-placement.sh` を Linux のコンテナで流し、actionlint を流す。Claude は、`/verify-frontend` を流して PR を出す。
   - 完了の確かめ方: テストと actionlint と `/verify-frontend` が成功し、CI のすべての検査が成功し、CI の frontend の準備の手順の記録に Node.js の 26.14.0 と pnpm の 11.29.0 が出る。PR の本文に「承認が要る理由」と「main に入れたときに本番で起きること」の欄がある
@@ -577,6 +577,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - Google Analytics の送信と公式の記号のテストの場合: タスク1.10で、Claude は、`useGoogleAnalytics.dataLayer.test.tsx` で、測定の ID を `vi.stubEnv` で決めたあとに `vi.resetModules` で読み込み直し、`AppProvider` と道筋を読み込んだときに react-ga4 の初期化が動くことを確かめる。そのため、タスク6.7で自前の送る処理に替えるときも、初期化を `AppProvider` の読み込みのときに動かし、`window.dataLayer` に `js` と `config` を積み、script を `document.body` に足す。happy-dom は足された script を読み込まない(読み込めないという知らせを出すだけで、外に通信しない)ので、テストは Google に何も送らない。記号の場合は、記号が役割も名前も持たないので、`testUtils.tsx` の `getBrandIcons` が要素を順にたどって `svg` と `img` を取り、`getIconSize` が `style` か `width` と `height` の属性から大きさを読む。そのため、タスク6.10で `BrandIcon` を作るときは、`<img>` の大きさを `style` か `width` と `height` の属性で、ログインのボタンでは `1em`、認証の方法の欄では 24px と 22px にする
 - ブラウザに保存する状態のテストの場合: タスク1.11で、Claude は、`themeStore.test.ts` と `userAuthStore.test.ts` の「ブラウザへの保存」の場合で、`window.localStorage` を、書いた値を覚える代わりのものに差し替え、`vi.resetModules` のあとに `@/stores` を読み込み直した状態の置き場で確かめる。ファイルの先頭の読み込みは差し替えより先に動き、そのときに作られた状態の置き場は happy-dom の localStorage に書くためである。今のコードは、localStorage に書けないとき(容量を超えたときなど)に、書くときの例外を状態を変える処理の呼び出し元まで投げる。zustand 5.1.0 の `persist` が、読むときの例外は受け止めるが、書くときの例外は受け止めないためである(タスク1.11で、部品の中のコードを読んで確かめた)。タスク1.11は今のコードのまま通るテストを書くので、この場合を確かめない。タスク6.2で作る `persist` は、design.md の「失敗したときの扱い」のとおり、書けないときも例外を投げずに状態を変えて動き続ける
 - 時間の測り方の pnpm の取り込み: タスク1.12で、Claude は、`run-check.sh` が毎回作る新しいコンテナで Corepack が pnpm を取り込み、その時間が `time pnpm run <コマンド>` の値に入ることを、測った出力で確かめた。取り込みの時間はネットワークで変わり、`format` の値が13秒から28秒まで揺れた。そのため、Claude は、`time` の前に `pnpm --version` を1回打って取り込みを済ませてから測った。タスク8.1であとの時間を測るときも、Claude は、同じく `pnpm --version` を先に打ってから測る。タスク2.1で pnpm を Corepack でなく `npm install -g` で入れると、取り込みが無くなるので、前とあとの条件が同じになる
+- Node.js の 26 の localStorage とテスト: タスク2.3で、Node.js を 26 にすると、frontend の単体テストが 846件中 641件失敗した。Node.js は 25 から自前の localStorage を始めから用意し、保存先のファイルを渡さないと、その localStorage は使えない値になる。Vitest の 4.1.12 は、この値を happy-dom の localStorage に置き換えないので、状態の置き場が保存するところで例外が出る。Claude は、`vite.config.ts` のテストの設定に `execArgv: ["--no-experimental-webstorage"]` を足し、テストを動かす Node.js の自前の localStorage を切った(参照: https://nodejs.org/api/cli.html#--no-experimental-webstorage )。この指定は Vitest の 5 にするまでの一時の手当てである。Vitest は 5.0.0 で、happy-dom を使うテストで localStorage と sessionStorage を happy-dom のものに置き換えるようになった(参照: https://github.com/vitest-dev/vitest/pull/10293 )。タスク4.2で、Claude は、`vite.config.ts` の完成版からこの指定と説明の文を消し、所有者が置いたあと、指定なしで単体テストがすべて通ることを確かめる。通らないときは、Claude は、指定を戻して進めることをせず、所有者に報告する
 
 ## 完了条件(全タスク共通)
 
