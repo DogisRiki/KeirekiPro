@@ -34,12 +34,14 @@ updates:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
-  # pnpm 11 への対応はDependabot側でベータ扱い(dependabot-core#14794、2026-09-15 close)。
-  # 公式の対応表(supported-ecosystems-and-repositories)にはまだ v10 までしか載っていない。
-  # 既知の不具合は、lockfileが複数のYAML文書(`---` 区切り)になった場合に依存グラフが
-  # 先頭の文書しか読まず、アラートが出なくなること(dependabot-core#15904)。
-  # 現在の frontend/pnpm-lock.yaml は単一文書のため該当しない。pnpmの設定変更で
-  # 複数文書になった場合は、Dependabotのアラートが消えていないかを確認すること。
+  # GitHub は 2026-10-20 に、Dependabot が pnpm の 11 と 12 を正式に支えると知らせた。
+  # 参照: https://github.blog/changelog/2026-10-20-dependabot-now-supports-npm-12-pnpm-11-and-12-and-bun-1-4/
+  # lockfile が複数のYAML文書(`---` 区切り)になると、依存グラフが先頭の文書しか読まず、
+  # アラートが出なくなる不具合は、2026-11-03 に直った(dependabot-core#15904)。
+  # pnpm は 11 に留めている。pnpm 12 が書く lockfile では、本番で動く部品と開発のときだけ使う部品の
+  # 分け方を GitHub が取り違えるという報告があり(dependabot-core#15904 のコメント、pnpm/pnpm#13805)、
+  # 取り違えると、本番で動く部品の脆弱性の警告が急ぎとして扱われなくなるため。
+  # pnpm 11 の lockfile は今と同じ形なので、本番で動く部品と開発のときだけ使う部品の分け方は変わらない。
   #
   # 公開から72時間の待機は pnpm-workspace.yaml の minimumReleaseAge でも強制している。
   # Dependabotの既定のクールダウン(3日)と揃っているため、version updates のPRはこれに当たらない。
