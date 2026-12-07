@@ -5,10 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import dayjs from "dayjs";
 import { useState, type ReactNode } from "react";
-import { ErrorBoundary } from "react-error-boundary";
 import ReactGA from "react-ga4";
 
-import { ErrorBanner, ErrorFallback } from "@/components/errors";
+import { ErrorBanner, ErrorBoundary } from "@/components/errors";
 import { env } from "@/config/env";
 import { darkTheme, lightTheme } from "@/config/theme";
 import { queryConfig } from "@/lib";
@@ -49,7 +48,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         <ThemeProvider theme={theme}>
             <CssBaseline />
             <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="ja">
-                <ErrorBoundary FallbackComponent={ErrorFallback}>
+                <ErrorBoundary>
                     <QueryClientProvider client={queryClient}>
                         <NotificationProvider />
                         <ErrorBanner />

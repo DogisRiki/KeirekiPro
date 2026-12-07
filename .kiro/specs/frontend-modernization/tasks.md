@@ -360,7 +360,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.6, 6.3, 7.3, 8.4, 8.5_
   - _対象の部品: 2段階認証の番号の入力欄_
 
-- [ ] 6.6 エラーを受け止める部品を自前で作る (並行可)
+- [x] 6.6 エラーを受け止める部品を自前で作る (並行可)
 
   Claude は、`frontend/src/components/errors/ErrorBoundary.tsx` を作ってテストを書き、`AppProvider.tsx` の react-error-boundary を替える。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/components/errors src/providers src/components/__tests__/errors.integration.test.tsx` が成功する
