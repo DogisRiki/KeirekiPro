@@ -29,8 +29,9 @@
                 "./src/*"
             ]
         },
-        /* vitest */
+        /* Global types (TypeScript 7 defaults "types" to []) */
         "types": [
+            "vite/client",
             "vitest/globals"
         ]
     },

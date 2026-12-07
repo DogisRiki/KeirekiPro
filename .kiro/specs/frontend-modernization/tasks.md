@@ -204,7 +204,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件3の受入基準3と4(TypeScript の 7 と Vite の 8 の最新の版)と要件5の受入基準1(6つの道具を最新の版にする)は、テストでなく、`pnpm outdated` の出力に上げた部品が出ないことで確かめる。要件3の受入基準5(React Compiler と Vite+ を入れない)は、`frontend/package.json` を読んで確かめる
   - _要件: 3.3, 3.4, 3.5, 5.1_
 
-- [ ] 4.2 新しい版に合わせた設定のファイルを、所有者に先に置いてもらう
+- [x] 4.2 新しい版に合わせた設定のファイルを、所有者に先に置いてもらう
 
   Claude は、`frontend/vite.config.ts`、`tsconfig.app.json`、`tsconfig.node.json`、`stryker.config.json` の完成版を置き場 `place-4/` に作る。design.md の「書き換えるファイルの一覧」の `tsconfig.json`、`knip.json`、`playwright.config.ts` は、上げた版で書き方が変わったときだけ、同じ置き場に完成版を作る。Claude は、`vite.config.ts` の完成版で、`defineConfig` を `vitest/config` から読み込んで型の付け足しを消し、組み立ての分け方を `codeSplitting.groups` の3つの組に書き直し、`thresholds: {` の下限と junit の出力を今のまま残す。Claude は、`tsconfig` の2つの完成版に `types` を書き、`stryker.config.json` の完成版に `"tsconfigFile": "no-tsconfig-rewrite"` を書く。Claude は、このタスクの終わりに、実装のメモの「所有者に置いてもらう」のとおりに置いてもらう。
   - 完了の確かめ方: 所有者が置いたあと、`cmp` で置き場と本来の場所が同じで、`run-check.sh frontend pnpm exec vite build --mode production` が vendor-mui、vendor-query、vendor の3つの組を出す
