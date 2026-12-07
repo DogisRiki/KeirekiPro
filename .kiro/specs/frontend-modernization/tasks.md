@@ -307,7 +307,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件14の受入基準7(作る手順を2つの文書に書く)と要件11の受入基準7(消す部品の名前を書いた文書を書き換える)は、テストでなく、2つの文書と `git grep` の出力を読んで確かめる。要件14の受入基準6(定義が答えと食い違えば止まって報告する)は、テストでなく、文書の手順と、この PR までに食い違いを見つけたときの所有者への報告の記録で確かめる
   - _要件: 11.1, 11.7, 14.6, 14.7_
 
-- [ ] 5.10 作り直しの検査と、脆弱性を直すスクリプトの作り直しの手順を置き場に作る
+- [x] 5.10 作り直しの検査と、脆弱性を直すスクリプトの作り直しの手順を置き場に作る
 
   Claude は、`.github/workflows/ci.yaml` の frontend の品質チェックに、部品を入れたあと、書式の確認の前に `pnpm run generate:api` と `git diff --exit-code -- src/lib/api/generated` を動かす手順を足し、動かす条件のパスに `backend/api/openapi.yaml` を足した完成版を、置き場 `place-5/` に作る。Claude は、`.github/scripts/frontend-vuln-fix.sh` に部品を入れたあとに型と関数を作り直す手順を足し、テスト `test-frontend-vuln-fix.sh` の説明の文から道具の名前を消した完成版を同じ置き場に作る。Claude は、`vite.config.ts` のテストの設定から `axios-auth-refresh` の外の扱いを消した完成版を同じ置き場に作る。
   - 完了の確かめ方: 検査用の写しで、`test-frontend-vuln-fix.sh` と actionlint が成功する。実装のメモの「作り直しの検査を確かめる写し」で、定義を変えずに作り直すと `git diff` の終わりの番号が 0 になり、`backend/api/openapi.yaml` の1つの要求の名前を変えてから作り直すと 1 になる
