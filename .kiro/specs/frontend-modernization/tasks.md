@@ -322,7 +322,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.2, 1.8, 11.4, 12.1, 12.2_
 
 - [ ] 6. 6つ目の PR で、消す部品を自前の部品に替え、使っていない部品と回り道を消す
-- [ ] 6.1 自前の状態の仕組みを作る
+- [x] 6.1 自前の状態の仕組みを作る
 
   Claude は、design.md の「状態の仕組み」の節のとおりに、`frontend/src/lib/store.ts` の `createStore` と `persist` を作り、テストを書く。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/lib/__tests__/store.test.ts` が成功する
