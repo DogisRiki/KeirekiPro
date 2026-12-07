@@ -115,7 +115,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: `docker compose build frontend` が成功し、`run-check.sh frontend node --version` が `v26.14.0` を、`run-check.sh frontend pnpm --version` が `11.29.0` を返す。`pnpm-lock.yaml` を変えたときは、ファイルに `---` の行が無い
   - 受入基準とテストの対応: 要件2の受入基準1(コンテナを Node.js の 26 にする)と要件12の受入基準4(pnpm の版を `packageManager` の1か所に書く)は、テストでなく、2つのコマンドの出力と、`git grep -n 11.29.0 -- ':!.kiro'` が `frontend/package.json` の1行だけを出すことで確かめる。要件2の受入基準2(同じ pnpm の版)は、所有者に置いてもらって PR を出すタスク2.3で、CI が使う pnpm の版で確かめる。要件2の受入基準3と4(pnpm と Node.js を別の道具に替えない)は、Dockerfile と `frontend/package.json` を読んで確かめる
   - _要件: 2.1, 2.2, 2.3, 2.4, 12.4_
-  - _保留: 大タスク1の PR が main に入ったあと、所有者が `/kiro-impl frontend-modernization` を打った会話で、Claude が大タスク2を行う_
 
 - [ ] 2.2 CI の Node.js の版と Dependabot の説明を書き換えたファイルを置き場に作る
 
@@ -123,7 +122,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: 検査用の写しで、`.github/scripts/check-ci-tool-placement.sh` と、そのテスト `test-check-ci-tool-placement.sh` が成功する
   - 受入基準とテストの対応: 要件2の受入基準1(CI とコンテナが同じ Node.js の版)と要件12の受入基準3(今の仕組みで Node.js の版が上がる)は、検査用の写しで `check-ci-tool-placement.sh` が成功することで確かめる。要件12の受入基準5(Dependabot の説明を事実に合わせる)は、テストでなく、置き場の `dependabot.yml` の説明の文を読み、グループの設定に ESLint と Prettier の部品の名前が無いことを `grep -n -i -e eslint -e prettier` で確かめる
   - _要件: 2.1, 12.3, 12.5_
-  - _保留: タスク2.1 と同じ_
 
 - [ ] 2.3 所有者に置いてもらい、テストをすべて流して PR を出す
 
@@ -131,7 +129,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: テストと actionlint と `/verify-frontend` が成功し、CI のすべての検査が成功し、CI の frontend の準備の手順の記録に Node.js の 26.14.0 と pnpm の 11.29.0 が出る。PR の本文に「承認が要る理由」と「main に入れたときに本番で起きること」の欄がある
   - 受入基準とテストの対応: 要件2の受入基準2(CI とコンテナが同じ pnpm の版)は、`gh run view --log` で読んだ CI の pnpm の版で確かめる。要件1の受入基準8の2つ目と4つ目(E2E のテストを流すことと、前とあとの要求を比べること)は、CI の E2E のテストの成功で確かめる
   - _要件: 1.8, 2.2, 12.3_
-  - _保留: タスク2.1 と同じ_
 
 - [ ] 2.4 Dependabot が frontend の部品の版を上げる PR を作ったことを確かめる
 
