@@ -109,7 +109,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.8_
 
 - [ ] 2. 2つ目の PR で、Node.js を 26 に、pnpm を 11.29.0 に上げる
-- [ ] 2.1 開発者のコンテナを Node.js の 26 にし、pnpm の版を1か所に書く
+- [x] 2.1 開発者のコンテナを Node.js の 26 にし、pnpm の版を1か所に書く
 
   Claude は、`docker/frontend/Dockerfile` を、`node:26.14.0-bookworm-slim` にダイジェストを付けたイメージにし、`frontend/package.json` の `packageManager` の値を読んで `npm install -g --ignore-scripts` で pnpm を入れる形にする。Claude は、`packageManager` を `pnpm@11.29.0` にする。ダイジェストは、イメージの中身から計算した値で、書いた値と同じ中身のイメージだけが使われる。Claude は、ダイジェストに、`docker buildx imagetools inspect` で読んだ値を書く。
   - 完了の確かめ方: `docker compose build frontend` が成功し、`run-check.sh frontend node --version` が `v26.14.0` を、`run-check.sh frontend pnpm --version` が `11.29.0` を返す。`pnpm-lock.yaml` を変えたときは、ファイルに `---` の行が無い
