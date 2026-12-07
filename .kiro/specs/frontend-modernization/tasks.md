@@ -429,7 +429,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.8, 1.9, 1.11, 6.4, 6.5, 7.3, 8.1_
 
 - [ ] 7. 7つ目の PR で、画面のコードを公式の文書が勧める書き方に合わせ、文書を書き換える
-- [ ] 7.1 TypeScript の公式の文書が勧める設定と書き方に合わせる
+- [x] 7.1 TypeScript の公式の文書が勧める設定と書き方に合わせる
 
   Claude は、`tsconfig.app.json` と `tsconfig.node.json` に、design.md の「公式の文書が勧める書き方の一覧」の TypeScript の設定を書いた完成版を置き場 `place-7/` に作り、このタスクの終わりに所有者に置いてもらう。書く設定は、`verbatimModuleSyntax`、`erasableSyntaxOnly`、`tsconfig.node.json` の `module` の `nodenext` と `target` の `es2023` である。Claude は、`enum UserState` を定数のオブジェクトとその値の型の組に書き換え、`src/vite-env.d.ts` の三重のスラッシュの型の読み込みを消す。
   - 完了の確かめ方: 所有者が置いたあと、`run-check.sh frontend pnpm run typecheck` が成功し、`git grep -n -w enum frontend/src` が行を出さない
