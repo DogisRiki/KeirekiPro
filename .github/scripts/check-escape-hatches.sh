@@ -5,7 +5,8 @@
 # 「見かけの合格」を作る変更を機械的に拒否する。
 #   2. テストの skip/only 追加と、Go のテストの t.Skip / t.SkipNow / t.Skipf 追加
 #   3. @ts-ignore / @ts-expect-error / @ts-nocheck の追加
-#   4. eslint-disable インラインコメントの追加と、Go の //nolint と // coverage-ignore の追加
+#   4. lint の検査を外す注釈(oxlint-disable と eslint-disable)の追加と、Go の //nolint と
+#      // coverage-ignore の追加
 #   5. 既存テストのアサーション変更・削除(PR本文に Test-Change-Justification: が無ければ赤。
 #      frontend のユニットテスト .test. とE2E .spec. と、backend の Go のテスト _test.go が対象)
 #   6. ゲート隣接ファイルの変更(リポジトリ所有者のApproveが無ければ赤。
@@ -15,7 +16,8 @@
 #   7. 検査から一部を外す注釈の追加と、依存を別の部品に差し替える書き方への変更
 #      (リポジトリ所有者のApproveが無ければ赤。#856)
 #      - checkov と tflint の注釈(terraform/ の下)、gitleaks の注釈(すべてのファイル)、
-#        prettier の注釈(frontend/src/ の下)。道具が読まないファイルの注釈は何も外さないので見ない
+#        書式の検査を外す注釈(oxfmt-ignore と prettier-ignore。frontend/src/ の下)。
+#        道具が読まないファイルの注釈は何も外さないので見ない
 #      - frontend/package.json の依存の版の欄を、npm の公開の場所にある同じ名前の部品の版の
 #        ほかを指す書き方(npm: で別の名前を指す書き方、github: や file: などの指定、URL)に変える変更
 #
@@ -147,11 +149,13 @@ if [ -n "$found" ]; then
     report "TypeScript 型チェック抑止の追加" "$found"
 fi
 
-# --- 4. eslint-disable インラインの追加 ---
-found=$(added_lines_for '^frontend/src/.*\.(ts|tsx|js|jsx)$' | grep -E 'eslint-disable' || true)
+# --- 4. lint の検査を外す注釈の追加 ---
+# oxlint は、自分の名前の oxlint-disable の注釈と、ESLint と同じ名前の eslint-disable の注釈の
+# 両方を読み、その箇所の検査を外す。-line と -next-line の形も、同じ文字で見つかる
+found=$(added_lines_for '^frontend/src/.*\.(ts|tsx|js|jsx)$' | grep -E '(oxlint|eslint)-disable' || true)
 if [ -n "$found" ]; then
-    report "eslint-disable インライン追加" "$found
-例外が必要な場合はインラインではなく eslint.config.js(所有者承認必須)へ理由付きで定義してください。"
+    report "lint の検査を外す注釈の追加" "$found
+例外が必要な場合はコードの注釈ではなく frontend/.oxlintrc.json(所有者承認必須)へ理由付きで定義してください。"
 fi
 
 # --- 4b. Go の検査の外しとカバレッジの除外の追加 ---
@@ -199,8 +203,8 @@ fi
 # そのため、今あるファイルの名前だけでなく、道具が読む名前を広く並べる。
 #   - vitest は vitest.config.* を vite.config.* より先に読み、vite は vite.config.js を
 #     vite.config.ts より先に読む
-#   - prettier と、型の情報を使う eslint の検査は、調べるファイルに近いフォルダの
-#     .prettierrc* と tsconfig.json を読む
+#   - oxlint は、調べるファイルに近いフォルダの .oxlintrc.json などを読む。
+#     型の情報を使う oxlint の検査は、調べるファイルに近いフォルダの tsconfig.json を読む
 # Go 版の品質チェックとコード生成の設定は、ファイルの名前で完全に一致させる($ で終える)。
 # .testcoverage.yml に除外を足す変更も、ここで所有者の承認を求める
 gate_patterns=(
@@ -208,20 +212,25 @@ gate_patterns=(
     '\.claude/'
     # 秘密の情報の検査(gitleaks)から外す一覧と、検査の規則
     '\.gitleaks(ignore|\.toml)$'
-    # frontend の lint・単体テストとカバレッジ・E2E の設定
-    'frontend/(.*/)?eslint\.config\.[^/]+$'
+    # frontend の lint(oxlint)の設定と、lint の対象から外すファイルの一覧
+    'frontend/(.*/)?\.oxlintrc\.jsonc?$'
+    'frontend/(.*/)?oxlint\.config\.m?ts$'
+    'frontend/\.eslintignore$'
+    # frontend の単体テストとカバレッジ・E2E の設定
     'frontend/(vite|vitest)\.config\.[^/]+$'
     'frontend/vitest\.workspace\.[^/]+$'
     'frontend/playwright\.config\.[^/]+$'
-    # frontend の型チェックと書式チェックの設定
+    # frontend の型チェックと書式チェック(oxfmt)の設定と、書式の対象から外すファイルの一覧
     'frontend/(.*/)?tsconfig[^/]*\.json$'
-    'frontend/(.*/)?\.prettierrc[^/]*$'
-    'frontend/(.*/)?prettier\.config\.[^/]+$'
+    'frontend/(.*/)?\.oxfmtrc\.jsonc?$'
+    'frontend/(.*/)?oxfmt\.config\.m?ts$'
     'frontend/\.prettierignore$'
     '(frontend/(.*/)?)?\.editorconfig$'
     # frontend の未使用のコードの報告(knip)と変異テスト(stryker)の設定
     'frontend/\.?knip\.[^/]+$'
     'frontend/\.?stryker\.conf[^/]*$'
+    # frontend の API の型と関数を作る道具(orval)の設定。作り直しの検査が、作ったファイルを比べる
+    'frontend/orval\.config\.[^/]+$'
     # backend の Go 版の品質チェックとコード生成の設定
     'backend/(Makefile|\.golangci\.yml|\.testcoverage\.yml|\.gremlins\.yaml|api/oapi-codegen\.yaml|sqlc\.yaml)$'
     # terraform の静的検査(checkov と tflint)の設定と、checkov の既知の指摘の一覧
@@ -245,7 +254,7 @@ show_at() {
 }
 
 # frontend/package.json: CI は scripts の欄のコマンド(pnpm run format / lint / coverage / build)で
-# 品質チェックを動かす。prettier と knip は package.json の欄の設定も読む。
+# 品質チェックを動かす。knip は package.json の欄の設定も読む。
 # 依存の版の欄(dependencies など)と packageManager を除いた残りを比べる
 package_json_settings() {
     show_at "$1" frontend/package.json |
@@ -320,10 +329,11 @@ add_approval_item "tflint の検査を外す注釈" \
 # gitleaks はリポジトリのすべてのファイルを調べるので、すべてのファイルで見る
 add_approval_item "gitleaks の検査を外す注釈" \
     "$(added_lines_for '' | grep -iE 'gitleaks:allow' || true)"
-# prettier は、prettier-ignore を書いた次の箇所を、書式の検査から外す。prettier-ignore-start と、
-# Markdown の <!-- prettier-ignore --> も同じ文字で見つかる。CI の prettier は frontend/src/ を調べる
-add_approval_item "prettier の検査を外す注釈" \
-    "$(added_lines_for '^frontend/src/' | grep -iE 'prettier-ignore' || true)"
+# oxfmt は、自分の名前の oxfmt-ignore の注釈と、Prettier と同じ名前の prettier-ignore の注釈の
+# 両方を読み、書いた次の箇所を書式の検査から外す。-start の形と、Markdown の
+# <!-- oxfmt-ignore --> も同じ文字で見つかる。CI の oxfmt は frontend/src/ を調べる
+add_approval_item "書式の検査を外す注釈" \
+    "$(added_lines_for '^frontend/src/' | grep -iE '(oxfmt|prettier)-ignore' || true)"
 
 # frontend/package.json の依存の版の欄のうち、npm の公開の場所にある同じ名前の部品の版を
 # 指さない書き方を、欄と依存の名前と指す先の組にして、1行に1つずつ出す。

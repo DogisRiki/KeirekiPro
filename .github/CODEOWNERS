@@ -29,21 +29,34 @@
 /.gitleaksignore                                @DogisRiki
 /.gitleaks.toml                                 @DogisRiki
 
-# frontend の lint・単体テストとカバレッジ・E2E の設定
-/frontend/eslint.config.*                       @DogisRiki
-/frontend/**/eslint.config.*                    @DogisRiki
+# frontend の lint(oxlint)の設定と、lint の対象から外すファイルの一覧
+/frontend/.oxlintrc.json                        @DogisRiki
+/frontend/.oxlintrc.jsonc                       @DogisRiki
+/frontend/**/.oxlintrc.json                     @DogisRiki
+/frontend/**/.oxlintrc.jsonc                    @DogisRiki
+/frontend/oxlint.config.ts                      @DogisRiki
+/frontend/oxlint.config.mts                     @DogisRiki
+/frontend/**/oxlint.config.ts                   @DogisRiki
+/frontend/**/oxlint.config.mts                  @DogisRiki
+/frontend/.eslintignore                         @DogisRiki
+
+# frontend の単体テストとカバレッジ・E2E の設定
 /frontend/vite.config.*                       @DogisRiki
 /frontend/vitest.config.*                       @DogisRiki
 /frontend/vitest.workspace.*                    @DogisRiki
 /frontend/playwright.config.*                   @DogisRiki
 
-# frontend の型チェックと書式チェックの設定
+# frontend の型チェックと書式チェック(oxfmt)の設定と、書式の対象から外すファイルの一覧
 /frontend/tsconfig*.json                        @DogisRiki
 /frontend/**/tsconfig*.json                     @DogisRiki
-/frontend/.prettierrc*                          @DogisRiki
-/frontend/**/.prettierrc*                       @DogisRiki
-/frontend/prettier.config.*                     @DogisRiki
-/frontend/**/prettier.config.*                  @DogisRiki
+/frontend/.oxfmtrc.json                         @DogisRiki
+/frontend/.oxfmtrc.jsonc                        @DogisRiki
+/frontend/**/.oxfmtrc.json                      @DogisRiki
+/frontend/**/.oxfmtrc.jsonc                     @DogisRiki
+/frontend/oxfmt.config.ts                       @DogisRiki
+/frontend/oxfmt.config.mts                      @DogisRiki
+/frontend/**/oxfmt.config.ts                    @DogisRiki
+/frontend/**/oxfmt.config.mts                   @DogisRiki
 /frontend/.prettierignore                       @DogisRiki
 /.editorconfig                                  @DogisRiki
 /frontend/.editorconfig                         @DogisRiki
@@ -54,6 +67,9 @@
 /frontend/.knip.*                               @DogisRiki
 /frontend/stryker.conf*                         @DogisRiki
 /frontend/.stryker.conf*                        @DogisRiki
+
+# frontend の API の型と関数を作る道具(orval)の設定。作り直しの検査が、作ったファイルを比べる
+/frontend/orval.config.*                        @DogisRiki
 
 # backend の Go 版の品質ゲート定義とコード生成の設定
 # (合格の基準・検査の外し・カバレッジの除外・変異テストの基準・コード生成の指定)
