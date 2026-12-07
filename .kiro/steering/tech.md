@@ -46,7 +46,13 @@ steeringには転記しない(更新のたびに乖離するため)。
 - **TanStack Query**(サーバー状態)と **Zustand**(クライアント状態)の分離が規約。
   サーバー状態をストアに写さない。フォーム状態はコンポーネントローカル
   (zod・フォームライブラリは不使用)
-- **axios + axios-auth-refresh**: HTTPクライアントとトークンリフレッシュ
+- **orval**(開発のときだけ使う道具): backend とやり取りするデータの型と、要求を送る関数と TanStack Query の関数を、
+  仕様書 `backend/api/openapi.yaml` から `frontend/src/lib/api/generated/` に生成する。
+  仕様書を変えたら `pnpm run generate:api` で作り直し、作り直したファイルを同じ PR に入れる。
+  生成したファイルに手でコードを書かない。仕様書が backend の実際の答えと食い違うと分かったら、
+  仕様書を直さずに止まって所有者に報告する(手順の詳細は `frontend/CLAUDE.md`)
+- **apiClient**(`frontend/src/lib/apiClient.ts`): fetch を包んだ自前の共通の部品。生成した関数はこれを通して要求を送る。
+  CSRF の対策のヘッダの付与と、401 のときのトークンの取り直しを受け持つ
 - **dayjs**
 
 ## テスト

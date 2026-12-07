@@ -300,7 +300,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件6の受入基準3の2つ目(axios と axios-auth-refresh を消して fetch の共通の部品から送る)は、`pnpm why axios` の出力と、`git grep -n -e axios -e "fetch(" -- frontend/src ":!*.test.*" ":!frontend/src/test"` が `apiClient.ts` のほかを出さないことで確かめる。要件1の受入基準3の `GET /api/users/me` の扱いは、`useGetUserInfo` のテストの「skipAuthRefresh を付けて送る」で確かめる
   - _要件: 1.3, 6.3, 7.1_
 
-- [ ] 5.9 型と関数を作る手順と、axios の名前を書いた文書を書き換える
+- [x] 5.9 型と関数を作る手順と、axios の名前を書いた文書を書き換える
 
   Claude は、`frontend/CLAUDE.md` と `.kiro/steering/tech.md` に、型と関数を作る手順を書く。手順には、`pnpm run generate:api` を打つこと、作ったファイルに手でコードを書かないこと、定義が実際の答えと食い違うときに止まって所有者に報告することの3つを書く。Claude は、2つの文書の axios の名前と、axios を前提にした決まりを書き換える。
   - 完了の確かめ方: 2つの文書に型と関数を作る手順があり、`git grep -n -i axios -- frontend/CLAUDE.md .kiro/steering/tech.md` が行を出さない
