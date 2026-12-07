@@ -116,7 +116,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件2の受入基準1(コンテナを Node.js の 26 にする)と要件12の受入基準4(pnpm の版を `packageManager` の1か所に書く)は、テストでなく、2つのコマンドの出力と、`git grep -n 11.29.0 -- ':!.kiro'` が `frontend/package.json` の1行だけを出すことで確かめる。要件2の受入基準2(同じ pnpm の版)は、所有者に置いてもらって PR を出すタスク2.3で、CI が使う pnpm の版で確かめる。要件2の受入基準3と4(pnpm と Node.js を別の道具に替えない)は、Dockerfile と `frontend/package.json` を読んで確かめる
   - _要件: 2.1, 2.2, 2.3, 2.4, 12.4_
 
-- [ ] 2.2 CI の Node.js の版と Dependabot の説明を書き換えたファイルを置き場に作る
+- [x] 2.2 CI の Node.js の版と Dependabot の説明を書き換えたファイルを置き場に作る
 
   Claude は、`.github/actions/frontend-setup/action.yml`、`.github/workflows/claude-auto-fix-target.yaml`、`.github/workflows/frontend-vuln-fix.yaml` の Node.js の版を 26.14.0 にした完成版を、置き場 `place-2/` に作る。Claude は、`.github/dependabot.yml` の pnpm に対する説明の文を、design.md の「版の更新と脆弱性の警告」の節のとおりに書き直した完成版を、同じ置き場に作る。
   - 完了の確かめ方: 検査用の写しで、`.github/scripts/check-ci-tool-placement.sh` と、そのテスト `test-check-ci-tool-placement.sh` が成功する
