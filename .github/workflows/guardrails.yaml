@@ -154,25 +154,42 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # テストはランナーの CPU の数だけ並べて流す。1つずつ流すと、テストの数が増えるにつれて
+      # この検査が10分を超え、ほかの必須の検査より何分も遅れて、マージを待たせるためである。
+      # テストは、それぞれ自分の一時のフォルダだけに書くので、並べても互いの結果を変えない。
+      # 出力はテストごとのファイルに書き、全部が終わってから、テストの順にまとめて表示する
       - name: Test scripts and hooks
         if: steps.script-changes.outputs.changed == 'true'
         run: |
           set -uo pipefail
-          failed=()
+          logs=$(mktemp -d)
+          tests=()
           while IFS= read -r -d '' t; do
             case "${t##*/}" in
-            test-*.sh) ;;
-            *) continue ;;
+            test-*.sh) tests+=("$t") ;;
             esac
+          done < <(git ls-files -z -- '.github/*.sh' '.claude/*.sh')
+          # 1つのテストを流し、出力を <番号>.log に、終了コードを <番号>.rc に書く。
+          # 引数は、書く先のフォルダ、テストの番号、テストのパスの順である
+          cat >"$logs/run-one.sh" <<'EOF'
+          bash "$3" >"$1/$2.log" 2>&1 </dev/null
+          echo "$?" >"$1/$2.rc"
+          EOF
+          for i in "${!tests[@]}"; do
+            printf '%s\0%s\0' "$i" "${tests[$i]}"
+          done | xargs -0 -n 2 -P "$(nproc)" bash "$logs/run-one.sh" "$logs"
+          # 終了コードのファイルを書けなかったテストも、失敗として数える
+          failed=()
+          for i in "${!tests[@]}"; do
+            t=${tests[$i]}
             echo "::group::$t"
-            if bash "$t"; then
-              echo "::endgroup::"
-            else
-              echo "::endgroup::"
+            cat "$logs/$i.log" 2>/dev/null
+            echo "::endgroup::"
+            if [ "$(cat "$logs/$i.rc" 2>/dev/null)" != 0 ]; then
               echo "::error::$t が失敗しました"
               failed+=("$t")
             fi
-          done < <(git ls-files -z -- '.github/*.sh' '.claude/*.sh')
+          done
           if [ "${#failed[@]}" -gt 0 ]; then
             printf '失敗したテスト: %s\n' "${failed[@]}"
             exit 1
