@@ -261,7 +261,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件14の受入基準1から3(orval で型と関数を作る)は、テストでなく、作ったファイルが `apiClient` と TanStack Query のほかを読み込まないことを `git grep -n '^import' frontend/src/lib/api/generated` で確かめる。要件14の受入基準4(openapi-typescript を使わない)は、`frontend/package.json` を読んで確かめる。要件14の受入基準8(作ったファイルを検査から外す)は、置いた `vite.config.ts`、`knip.json`、`.oxlintrc.json`、`.oxfmtrc.json` を読んで確かめる
   - _要件: 14.1, 14.2, 14.3, 14.4, 14.8_
 
-- [ ] 5.4 認証の機能のまとまりを、作った関数に替える (並行可)
+- [x] 5.4 認証の機能のまとまりを、作った関数に替える (並行可)
 
   Claude は、`frontend/src/features/auth/` のフックと `LoginContainer.tsx` を、作った関数で backend に要求を送る形に替え、`frontend/src/features/auth/api/` の手で書いた関数と、auth の機能のまとまりだけが使う手で書いた型を消す。`LoginContainer.tsx` は、ログインの失敗が 409 かを、`ApiError` の `status` と `data` の `kind` で読む。Claude は、axios の部品を差し替えていたテストを、`protectedFetch` と `publicFetch` を差し替えて宛先、方法、本文、Accept を確かめる形に書き直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/auth` が成功し、`git grep -n axios frontend/src/features/auth` が行を出さない

@@ -7,7 +7,7 @@ import { useUserAuthStore } from "@/stores";
 /**
  * ヘッダ Accept を渡さないときに付ける値。今まで使っていた axios の初めの値と同じにする
  */
-const DEFAULT_ACCEPT = "application/json, text/plain, */*";
+export const DEFAULT_ACCEPT = "application/json, text/plain, */*";
 
 /**
  * apiClient に渡す要求の指定。fetch の指定に、apiClient だけが使う3つの指定を足したもの

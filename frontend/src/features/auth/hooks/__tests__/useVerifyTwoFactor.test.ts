@@ -1,9 +1,16 @@
 import type * as ReactRouter from "react-router";
 import { vi } from "vitest";
 
-// モックをセット（HTTP クライアント層のみ）
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    publicFetch: vi.fn(),
+}));
+
+// 利用者の情報の取得は、まだ共通の部品に替わっていないため、元の送り方を差し替える
 vi.mock("@/lib", () => ({
-    publicApiClient: { post: vi.fn() },
     protectedApiClient: { get: vi.fn() },
 }));
 
@@ -17,13 +24,13 @@ vi.mock("react-router", async () => {
 });
 
 import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 import { paths } from "@/config/paths";
 import { useVerifyTwoFactor } from "@/features/auth";
-import { protectedApiClient, publicApiClient } from "@/lib";
+import { protectedApiClient } from "@/lib";
+import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useUserAuthStore } from "@/stores";
-import { createQueryWrapper, mutateHook, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, mutateHook, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useVerifyTwoFactor", () => {
     const wrapper = createQueryWrapper();
@@ -44,7 +51,7 @@ describe("useVerifyTwoFactor", () => {
         // Zustandストアをクリア
         resetStoresAndMocks([]);
         // HTTPモックをリセット
-        vi.mocked(publicApiClient.post).mockReset();
+        vi.mocked(publicFetch).mockReset();
         vi.mocked(protectedApiClient.get).mockReset();
         // ストアメソッドをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
@@ -53,11 +60,12 @@ describe("useVerifyTwoFactor", () => {
     });
 
     it("成功時はエラーストアをクリア・ログイン情報取得・認証ストア更新・リダイレクトが実行されること", async () => {
-        // verifyTwoFactorの成功レスポンスをセット
-        const postResponse = { status: 204, data: undefined } as AxiosResponse<void>;
-        vi.mocked(publicApiClient.post).mockResolvedValueOnce(postResponse);
+        // 二段階認証の成功レスポンスをセット
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
         // getUserInfoの成功レスポンスをセット
-        vi.mocked(protectedApiClient.get).mockResolvedValueOnce({ data: dummyUser } as AxiosResponse<typeof dummyUser>);
+        vi.mocked(protectedApiClient.get).mockResolvedValueOnce({ data: dummyUser } as Awaited<
+            ReturnType<typeof protectedApiClient.get>
+        >);
 
         // フックをレンダリング
         const { result } = renderHook(() => useVerifyTwoFactor(), { wrapper });
@@ -71,8 +79,13 @@ describe("useVerifyTwoFactor", () => {
         // clearErrorsがonMutateとonSuccessで計2回呼び出されること
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(2);
 
-        // verifyTwoFactorが正しいパラメータで呼び出されること
-        expect(publicApiClient.post).toHaveBeenCalledWith("/auth/2fa/verify", { code: dummyCode });
+        // 二段階認証の API に、コードを JSON で送ること
+        expect(readRequest(publicFetch)).toEqual({
+            url: "/api/auth/2fa/verify",
+            method: "POST",
+            body: { code: dummyCode },
+            accept: DEFAULT_ACCEPT,
+        });
 
         // getUserInfoが呼び出されること
         expect(protectedApiClient.get).toHaveBeenCalledWith("/users/me");

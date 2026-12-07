@@ -12,6 +12,8 @@ import { vi } from "vitest";
 
 import { lightTheme } from "@/config/theme";
 import { useResumeStore } from "@/features/resume";
+import type { ApiRequestInit, ApiResponse } from "@/lib/apiClient";
+import { DEFAULT_ACCEPT } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 import { useThemeStore } from "@/stores/themeStore";
 import { useUserAuthStore } from "@/stores/userAuthStore";
@@ -41,6 +43,40 @@ export const createAxiosResponse = <T,>(
     },
     ...overrides,
 });
+
+/**
+ * 差し替えた protectedFetch か publicFetch が返す、成功の答えを作る
+ * @param data 答えの本文
+ * @param status 状態の番号
+ * @returns 作った関数の戻り値と同じ形の答え
+ */
+export const createApiResponse = <T,>(data: T, status = 200): ApiResponse<T> => ({
+    data,
+    status,
+    headers: new Headers(),
+});
+
+/**
+ * 差し替えた protectedFetch か publicFetch に渡った要求を読む。
+ * Accept は、apiClient と同じく、指定の accept、ヘッダ Accept、既定の値の順に決めた値を返す
+ * @param fetchMock 差し替えた protectedFetch か publicFetch
+ * @param index 何回目の呼び出しか(0 から数える)
+ * @returns 宛先、方法、本文(JSON の文字列は読んだ値)、Accept
+ */
+export const readRequest = (fetchMock: (url: string, options: ApiRequestInit) => unknown, index = 0) => {
+    const call = vi.mocked(fetchMock).mock.calls[index];
+    if (call === undefined) {
+        throw new Error(`${index + 1}回目の要求がありません`);
+    }
+    const [url, options] = call;
+    const { body } = options;
+    return {
+        url,
+        method: options.method,
+        body: typeof body === "string" ? (JSON.parse(body) as unknown) : body,
+        accept: options.accept ?? new Headers(options.headers).get("Accept") ?? DEFAULT_ACCEPT,
+    };
+};
 
 /**
  * React Queryのテスト用ラッパーを生成する

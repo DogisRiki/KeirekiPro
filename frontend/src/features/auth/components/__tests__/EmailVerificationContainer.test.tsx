@@ -1,29 +1,27 @@
 import { screen, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 import { useState } from "react";
 import { Route, Routes } from "react-router";
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    publicApiClient: {
-        post: vi.fn(),
-    },
+import type * as ApiClient from "@/lib/apiClient";
+
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    publicFetch: vi.fn(),
 }));
 
 import { paths } from "@/config/paths";
-import type { EmailVerificationResult, VerifyEmailResponse } from "@/features/auth";
 import { EmailVerificationContainer } from "@/features/auth";
-import { publicApiClient } from "@/lib";
+import type { VerifyEmailResponseResult } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import { createAxiosResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 const TOKEN = "verification-token";
 
 /** 確認の API の応答を1回分だけ決める */
-const mockVerifyResult = (result: EmailVerificationResult, passwordResetToken: string | null = null) => {
-    vi.mocked(publicApiClient.post).mockResolvedValueOnce(
-        createAxiosResponse<VerifyEmailResponse>({ result, passwordResetToken }),
-    );
+const mockVerifyResult = (result: VerifyEmailResponseResult, passwordResetToken: string | null = null) => {
+    vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse({ result, passwordResetToken }));
 };
 
 /** 確認のリンクの画面を、トークンを付けた URL で出す */
@@ -52,7 +50,7 @@ const RemountingParent = () => {
 describe("EmailVerificationContainer", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
-        vi.mocked(publicApiClient.post).mockReset();
+        vi.mocked(publicFetch).mockReset();
     });
 
     afterEach(() => {
@@ -67,7 +65,12 @@ describe("EmailVerificationContainer", () => {
         expect(
             await screen.findByText("メールアドレスの確認が済み、手続きが完了しました。ログインしてください。"),
         ).toBeInTheDocument();
-        expect(publicApiClient.post).toHaveBeenCalledWith("/auth/email-verification/verify", { token: TOKEN });
+        expect(readRequest(publicFetch)).toEqual({
+            url: "/api/auth/email-verification/verify",
+            method: "POST",
+            body: { token: TOKEN },
+            accept: DEFAULT_ACCEPT,
+        });
 
         await user.click(screen.getByRole("button", { name: "ログイン画面へ" }));
 
@@ -76,7 +79,7 @@ describe("EmailVerificationContainer", () => {
 
     it("PASSWORD_RESET_READY ではパスワードの再設定の入力欄を出し、再設定のトークンで送る", async () => {
         mockVerifyResult("PASSWORD_RESET_READY", "reset-token");
-        vi.mocked(publicApiClient.post).mockResolvedValueOnce({ data: undefined } as AxiosResponse<void>);
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
 
         const { user } = renderVerifyEmail();
 
@@ -88,10 +91,15 @@ describe("EmailVerificationContainer", () => {
         await user.click(screen.getByRole("button", { name: "パスワードを変更" }));
 
         expect(await screen.findByText("login destination")).toBeInTheDocument();
-        expect(publicApiClient.post).toHaveBeenNthCalledWith(2, "/auth/password/reset", {
-            token: "reset-token",
-            password: "new-pass123",
-            confirmPassword: "new-pass123",
+        expect(readRequest(publicFetch, 1)).toEqual({
+            url: "/api/auth/password/reset",
+            method: "POST",
+            body: {
+                token: "reset-token",
+                password: "new-pass123",
+                confirmPassword: "new-pass123",
+            },
+            accept: DEFAULT_ACCEPT,
         });
     });
 
@@ -108,7 +116,7 @@ describe("EmailVerificationContainer", () => {
 
     it("EXPIRED では送り直すボタンを出し、押すとトークンで送り直す", async () => {
         mockVerifyResult("EXPIRED");
-        vi.mocked(publicApiClient.post).mockResolvedValueOnce({ status: 204, data: undefined } as AxiosResponse<void>);
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
 
         const { user } = renderVerifyEmail();
 
@@ -119,8 +127,13 @@ describe("EmailVerificationContainer", () => {
         await user.click(screen.getByRole("button", { name: "確認のメールを送り直す" }));
 
         await waitFor(() =>
-            expect(publicApiClient.post).toHaveBeenNthCalledWith(2, "/auth/email-verification/resend", {
-                token: TOKEN,
+            expect(readRequest(publicFetch, 1)).toEqual({
+                url: "/api/auth/email-verification/resend",
+                method: "POST",
+                body: {
+                    token: TOKEN,
+                },
+                accept: DEFAULT_ACCEPT,
             }),
         );
         await waitFor(() =>
@@ -161,7 +174,7 @@ describe("EmailVerificationContainer", () => {
     });
 
     it("確認の API が失敗したときは、リンクが正しくないことを出す", async () => {
-        vi.mocked(publicApiClient.post).mockRejectedValueOnce(new Error("failed"));
+        vi.mocked(publicFetch).mockRejectedValueOnce(new Error("failed"));
 
         renderVerifyEmail();
 
@@ -172,7 +185,7 @@ describe("EmailVerificationContainer", () => {
         renderVerifyEmail(paths.email.verify);
 
         expect(screen.getByText("このリンクは正しくありません。")).toBeInTheDocument();
-        expect(publicApiClient.post).not.toHaveBeenCalled();
+        expect(publicFetch).not.toHaveBeenCalled();
     });
 
     it("トークンを読んだあと、URL から # 以降を消す", async () => {
@@ -198,6 +211,6 @@ describe("EmailVerificationContainer", () => {
         expect(
             screen.getByText("メールアドレスの確認が済み、手続きが完了しました。ログインしてください。"),
         ).toBeInTheDocument();
-        expect(publicApiClient.post).toHaveBeenCalledTimes(1);
+        expect(publicFetch).toHaveBeenCalledTimes(1);
     });
 });

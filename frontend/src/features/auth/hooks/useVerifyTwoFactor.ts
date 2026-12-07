@@ -1,10 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 import { useNavigate } from "react-router";
 
 import { paths } from "@/config/paths";
-import { verifyTwoFactor } from "@/features/auth";
 import { getUserInfo } from "@/hooks";
+import { verifyTwoFactorAuth } from "@/lib/api/generated";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useUserAuthStore } from "@/stores";
 
 /**
@@ -16,8 +16,8 @@ export const useVerifyTwoFactor = () => {
     const { setLogin } = useUserAuthStore();
     const { clearErrors } = useErrorMessageStore();
 
-    return useMutation<AxiosResponse<void>, AxiosError, string>({
-        mutationFn: (code: string) => verifyTwoFactor({ code }),
+    return useMutation<Awaited<ReturnType<typeof verifyTwoFactorAuth>>, ApiError, string>({
+        mutationFn: (code: string) => verifyTwoFactorAuth({ code }),
         onMutate: () => {
             clearErrors();
         },

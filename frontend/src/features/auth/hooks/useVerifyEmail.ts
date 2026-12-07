@@ -1,9 +1,9 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
-import type { AxiosError } from "axios";
 
-import type { VerifyEmailResponse } from "@/features/auth";
-import { verifyEmail } from "@/features/auth";
+import { verifyEmail } from "@/lib/api/generated";
+import type { VerifyEmailResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
 
 /**
@@ -12,10 +12,10 @@ import { useErrorMessageStore } from "@/stores";
  * @param token 確認のリンクのトークン
  * @returns 確認のリンクの受け付けクエリ結果
  */
-export const useVerifyEmail = (token: string): UseQueryResult<VerifyEmailResponse, AxiosError> => {
+export const useVerifyEmail = (token: string): UseQueryResult<VerifyEmailResponse, ApiError> => {
     const { clearErrors } = useErrorMessageStore();
 
-    return useQuery<VerifyEmailResponse, AxiosError>({
+    return useQuery<VerifyEmailResponse, ApiError>({
         queryKey: ["verifyEmail", token],
         queryFn: async () => {
             clearErrors();

@@ -1,17 +1,19 @@
 import { vi } from "vitest";
 
-// モックをセット（HTTP クライアント層のみ）
-vi.mock("@/lib", () => ({
-    publicApiClient: { get: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    publicFetch: vi.fn(),
 }));
 
 import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 import { useAuthorizeOidc } from "@/features/auth";
-import { publicApiClient } from "@/lib";
+import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
-import { createQueryWrapper, mutateHook, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, mutateHook, readRequest, resetStoresAndMocks } from "@/test";
 import type { AuthProvider } from "@/types";
 
 describe("useAuthorizeOidc", () => {
@@ -21,8 +23,8 @@ describe("useAuthorizeOidc", () => {
     beforeEach(() => {
         // Zustandストアをクリア
         resetStoresAndMocks([]);
-        // publicApiClient.getのモックをリセット
-        vi.mocked(publicApiClient.get).mockReset();
+        // publicFetchのモックをリセット
+        vi.mocked(publicFetch).mockReset();
         // clearErrorsをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
         // window.location.hrefを再定義
@@ -33,9 +35,8 @@ describe("useAuthorizeOidc", () => {
     });
 
     it("成功時はエラーストアをクリアし、window.location.href が設定されること", async () => {
-        // publicApiClient.getの成功レスポンスをセット
-        const mockResponse = { data: mockUrl } as AxiosResponse;
-        vi.mocked(publicApiClient.get).mockResolvedValueOnce(mockResponse);
+        // publicFetchの成功レスポンスをセット
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(mockUrl));
 
         // フックをレンダリング
         const { result } = renderHook(() => useAuthorizeOidc(), { wrapper });
@@ -52,7 +53,12 @@ describe("useAuthorizeOidc", () => {
         // window.location.hrefが正しく設定されること
         expect(window.location.href).toBe(mockUrl);
 
-        // publicApiClient.getが正しいパラメータで呼び出されること
-        expect(publicApiClient.get).toHaveBeenCalledWith("/auth/oidc/authorize", { params: { provider: "github" } });
+        // 認可の URL を、プロバイダーを付けて GET で取りに行くこと
+        expect(readRequest(publicFetch)).toEqual({
+            url: "/api/auth/oidc/authorize?provider=github",
+            method: "GET",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
     });
 });

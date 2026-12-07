@@ -1,16 +1,18 @@
 import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 import { vi } from "vitest";
 
-// モックをセット
-vi.mock("@/lib", () => ({
-    publicApiClient: { post: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    publicFetch: vi.fn(),
 }));
 
 import { useResendEmailVerification } from "@/features/auth";
-import { publicApiClient } from "@/lib";
+import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import { createQueryWrapper, mutateHook, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, mutateHook, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useResendEmailVerification", () => {
     const wrapper = createQueryWrapper();
@@ -18,23 +20,26 @@ describe("useResendEmailVerification", () => {
     beforeEach(() => {
         // Zustandストアをクリア
         resetStoresAndMocks([]);
-        // publicApiClient.postのモックをリセット
-        vi.mocked(publicApiClient.post).mockReset();
+        // publicFetchのモックをリセット
+        vi.mocked(publicFetch).mockReset();
         // 各種ストアをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
         vi.spyOn(useNotificationStore.getState(), "setNotification");
     });
 
     it("成功時はトークンで送り直しの API を呼び、送り直したことを通知すること", async () => {
-        vi.mocked(publicApiClient.post).mockResolvedValueOnce({ status: 204, data: undefined } as AxiosResponse<void>);
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
 
         const { result } = renderHook(() => useResendEmailVerification(), { wrapper });
 
         mutateHook(result, { token: "expired-token" });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
-        expect(publicApiClient.post).toHaveBeenCalledWith("/auth/email-verification/resend", {
-            token: "expired-token",
+        expect(readRequest(publicFetch)).toEqual({
+            url: "/api/auth/email-verification/resend",
+            method: "POST",
+            body: { token: "expired-token" },
+            accept: DEFAULT_ACCEPT,
         });
         // clearErrorsがonMutateとonSuccessで計2回呼び出されること
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(2);
@@ -45,7 +50,7 @@ describe("useResendEmailVerification", () => {
     });
 
     it("失敗時は通知を出さないこと", async () => {
-        vi.mocked(publicApiClient.post).mockRejectedValueOnce(new Error("failed"));
+        vi.mocked(publicFetch).mockRejectedValueOnce(new Error("failed"));
 
         const { result } = renderHook(() => useResendEmailVerification(), { wrapper });
 

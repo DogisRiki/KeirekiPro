@@ -1,13 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 import { Route, Routes } from "react-router";
 import { vi } from "vitest";
 
-vi.mock("@/lib", () => ({
-    publicApiClient: {
-        get: vi.fn(),
-        post: vi.fn(),
-    },
+import type * as ApiClient from "@/lib/apiClient";
+
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    publicFetch: vi.fn(),
 }));
 
 vi.mock("@/hooks", () => ({
@@ -24,9 +23,16 @@ import {
     UserRegisterContainer,
 } from "@/features/auth";
 import { getUserInfo } from "@/hooks";
-import { publicApiClient } from "@/lib";
+import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
-import { getBrandIcons, getIconSize, renderWithProviders, resetStoresAndMocks } from "@/test";
+import {
+    createApiResponse,
+    getBrandIcons,
+    getIconSize,
+    readRequest,
+    renderWithProviders,
+    resetStoresAndMocks,
+} from "@/test";
 import type { User } from "@/types";
 
 const user: User = {
@@ -55,13 +61,12 @@ const loginFormProps = {
 describe("auth forms", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
-        vi.mocked(publicApiClient.get).mockReset();
-        vi.mocked(publicApiClient.post).mockReset();
+        vi.mocked(publicFetch).mockReset();
         vi.mocked(getUserInfo).mockReset();
     });
 
     it("LoginContainerはログイン成功後に認証ストアを更新し職務経歴書一覧へ遷移すること", async () => {
-        vi.mocked(publicApiClient.post).mockResolvedValueOnce({ status: 200, data: "" } as AxiosResponse<string>);
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse("", 200));
         vi.mocked(getUserInfo).mockResolvedValueOnce(user);
 
         const { user: uiUser } = renderWithProviders(
@@ -77,9 +82,14 @@ describe("auth forms", () => {
         await uiUser.click(screen.getByRole("button", { name: "ログイン" }));
 
         expect(await screen.findByText("resume list destination")).toBeInTheDocument();
-        expect(publicApiClient.post).toHaveBeenCalledWith("/auth/login", {
-            email: "test-user@example.com",
-            password: "pass1234",
+        expect(readRequest(publicFetch)).toEqual({
+            url: "/api/auth/login",
+            method: "POST",
+            body: {
+                email: "test-user@example.com",
+                password: "pass1234",
+            },
+            accept: DEFAULT_ACCEPT,
         });
         expect(useUserAuthStore.getState().isAuthenticated).toBe(true);
         expect(useUserAuthStore.getState().user).toEqual(user);
@@ -132,7 +142,7 @@ describe("auth forms", () => {
     );
 
     it("UserRegisterContainerは規約同意後に登録しログイン画面へ遷移してsuccess通知を設定すること", async () => {
-        vi.mocked(publicApiClient.post).mockResolvedValueOnce({ data: undefined } as AxiosResponse<void>);
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 202));
 
         const { user: uiUser } = renderWithProviders(
             <Routes>
@@ -155,11 +165,16 @@ describe("auth forms", () => {
         await uiUser.click(submitButton);
 
         expect(await screen.findByText("login destination")).toBeInTheDocument();
-        expect(publicApiClient.post).toHaveBeenCalledWith("/auth/register", {
-            email: "new-user@example.com",
-            username: "new-user",
-            password: "pass1234",
-            confirmPassword: "pass1234",
+        expect(readRequest(publicFetch)).toEqual({
+            url: "/api/auth/register",
+            method: "POST",
+            body: {
+                email: "new-user@example.com",
+                username: "new-user",
+                password: "pass1234",
+                confirmPassword: "pass1234",
+            },
+            accept: DEFAULT_ACCEPT,
         });
         expect(useNotificationStore.getState()).toMatchObject({
             type: "success",
@@ -168,7 +183,7 @@ describe("auth forms", () => {
     });
 
     it("RequestPasswordResetContainerは送信後にsuccess通知を設定すること", async () => {
-        vi.mocked(publicApiClient.post).mockResolvedValueOnce({ data: undefined } as AxiosResponse<void>);
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
 
         const { user: uiUser } = renderWithProviders(<RequestPasswordResetContainer />);
 
@@ -176,8 +191,13 @@ describe("auth forms", () => {
         await uiUser.click(screen.getByRole("button", { name: "送信" }));
 
         await waitFor(() =>
-            expect(publicApiClient.post).toHaveBeenCalledWith("/auth/password/reset/request", {
-                email: "reset@example.com",
+            expect(readRequest(publicFetch)).toEqual({
+                url: "/api/auth/password/reset/request",
+                method: "POST",
+                body: {
+                    email: "reset@example.com",
+                },
+                accept: DEFAULT_ACCEPT,
             }),
         );
         expect(useNotificationStore.getState()).toMatchObject({
@@ -188,9 +208,9 @@ describe("auth forms", () => {
     });
 
     it("ResetPasswordContainerはtoken検証後にパスワード変更しログイン画面へ遷移すること", async () => {
-        vi.mocked(publicApiClient.post)
-            .mockResolvedValueOnce({ data: undefined } as AxiosResponse<void>)
-            .mockResolvedValueOnce({ data: undefined } as AxiosResponse<void>);
+        vi.mocked(publicFetch)
+            .mockResolvedValueOnce(createApiResponse(undefined, 204))
+            .mockResolvedValueOnce(createApiResponse(undefined, 204));
 
         const { user: uiUser } = renderWithProviders(
             <Routes>
@@ -206,18 +226,28 @@ describe("auth forms", () => {
         await uiUser.click(screen.getByRole("button", { name: "パスワードを変更" }));
 
         expect(await screen.findByText("login destination")).toBeInTheDocument();
-        expect(publicApiClient.post).toHaveBeenNthCalledWith(1, "/auth/password/reset/verify", {
-            token: "reset-token",
+        expect(readRequest(publicFetch, 0)).toEqual({
+            url: "/api/auth/password/reset/verify",
+            method: "POST",
+            body: {
+                token: "reset-token",
+            },
+            accept: DEFAULT_ACCEPT,
         });
-        expect(publicApiClient.post).toHaveBeenNthCalledWith(2, "/auth/password/reset", {
-            token: "reset-token",
-            password: "new-pass123",
-            confirmPassword: "new-pass123",
+        expect(readRequest(publicFetch, 1)).toEqual({
+            url: "/api/auth/password/reset",
+            method: "POST",
+            body: {
+                token: "reset-token",
+                password: "new-pass123",
+                confirmPassword: "new-pass123",
+            },
+            accept: DEFAULT_ACCEPT,
         });
     });
 
     it("TwoFactorContainerは6桁入力後に認証しログイン状態を反映して一覧へ遷移すること", async () => {
-        vi.mocked(publicApiClient.post).mockResolvedValueOnce({ data: undefined } as AxiosResponse<void>);
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
         vi.mocked(getUserInfo).mockResolvedValueOnce(user);
 
         const { user: uiUser } = renderWithProviders(
@@ -235,7 +265,12 @@ describe("auth forms", () => {
         await uiUser.click(submitButton);
 
         expect(await screen.findByText("resume list destination")).toBeInTheDocument();
-        expect(publicApiClient.post).toHaveBeenCalledWith("/auth/2fa/verify", { code: "123456" });
+        expect(readRequest(publicFetch)).toEqual({
+            url: "/api/auth/2fa/verify",
+            method: "POST",
+            body: { code: "123456" },
+            accept: DEFAULT_ACCEPT,
+        });
         expect(useUserAuthStore.getState().user).toEqual(user);
     });
 });

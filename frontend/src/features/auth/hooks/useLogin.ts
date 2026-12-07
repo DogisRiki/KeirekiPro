@@ -1,11 +1,11 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 import { useNavigate } from "react-router";
 
 import { paths } from "@/config/paths";
-import type { LoginPayload } from "@/features/auth";
-import { login } from "@/features/auth";
 import { getUserInfo } from "@/hooks";
+import { login } from "@/lib/api/generated";
+import type { LoginRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useUserAuthStore } from "@/stores";
 
 /**
@@ -17,8 +17,8 @@ export const useLogin = () => {
     const { setLogin } = useUserAuthStore();
     const { clearErrors } = useErrorMessageStore();
 
-    return useMutation<AxiosResponse<string>, AxiosError, LoginPayload>({
-        mutationFn: (payload: LoginPayload) => login(payload),
+    return useMutation<Awaited<ReturnType<typeof login>>, ApiError, LoginRequest>({
+        mutationFn: (payload: LoginRequest) => login(payload),
         onMutate: () => {
             clearErrors();
         },

@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
-import type { ResendEmailVerificationPayload } from "@/features/auth";
-import { resendEmailVerification } from "@/features/auth";
+import { resendEmailVerification } from "@/lib/api/generated";
+import type { EmailVerificationTokenRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
 /**
@@ -13,8 +13,8 @@ export const useResendEmailVerification = () => {
     const { setNotification } = useNotificationStore();
     const { clearErrors } = useErrorMessageStore();
 
-    return useMutation<AxiosResponse<void>, AxiosError, ResendEmailVerificationPayload>({
-        mutationFn: (payload: ResendEmailVerificationPayload) => resendEmailVerification(payload),
+    return useMutation<Awaited<ReturnType<typeof resendEmailVerification>>, ApiError, EmailVerificationTokenRequest>({
+        mutationFn: (payload: EmailVerificationTokenRequest) => resendEmailVerification(payload),
         onMutate: () => {
             clearErrors();
         },

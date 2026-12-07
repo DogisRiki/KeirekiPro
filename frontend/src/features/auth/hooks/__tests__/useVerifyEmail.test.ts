@@ -1,17 +1,20 @@
 import { vi } from "vitest";
 
-// モックをセット
-vi.mock("@/lib", () => ({
-    publicApiClient: { post: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    publicFetch: vi.fn(),
 }));
 
 import { renderHook, waitFor } from "@testing-library/react";
 
-import type { VerifyEmailResponse } from "@/features/auth";
 import { useVerifyEmail } from "@/features/auth";
-import { publicApiClient } from "@/lib";
+import type { VerifyEmailResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
-import { createAxiosResponse, createQueryWrapper, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useVerifyEmail", () => {
     const token = "verification-token";
@@ -20,8 +23,8 @@ describe("useVerifyEmail", () => {
     beforeEach(() => {
         // Zustandストアをクリア
         resetStoresAndMocks([]);
-        // publicApiClient.postのモックをリセット
-        vi.mocked(publicApiClient.post).mockReset();
+        // publicFetchのモックをリセット
+        vi.mocked(publicFetch).mockReset();
         // clearErrorsをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
     });
@@ -31,22 +34,27 @@ describe("useVerifyEmail", () => {
 
         expect(result.current.status).toBe("pending");
         expect(useErrorMessageStore.getState().clearErrors).not.toHaveBeenCalled();
-        expect(publicApiClient.post).not.toHaveBeenCalled();
+        expect(publicFetch).not.toHaveBeenCalled();
     });
 
     it("成功時はエラーストアをクリアし、トークンで確認の API を呼び、結果を返すこと", async () => {
-        vi.mocked(publicApiClient.post).mockResolvedValueOnce(createAxiosResponse(response));
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(response));
 
         const { result } = renderHook(() => useVerifyEmail(token), { wrapper: createQueryWrapper() });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(result.current.data).toEqual(response);
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(1);
-        expect(publicApiClient.post).toHaveBeenCalledWith("/auth/email-verification/verify", { token });
+        expect(readRequest(publicFetch)).toEqual({
+            url: "/api/auth/email-verification/verify",
+            method: "POST",
+            body: { token },
+            accept: DEFAULT_ACCEPT,
+        });
     });
 
     it("同じトークンで出し直しても、確認の API を2回呼ばないこと", async () => {
-        vi.mocked(publicApiClient.post).mockResolvedValue(createAxiosResponse(response));
+        vi.mocked(publicFetch).mockResolvedValue(createApiResponse(response));
         const wrapper = createQueryWrapper();
 
         const { result: firstResult, unmount } = renderHook(() => useVerifyEmail(token), { wrapper });
@@ -56,15 +64,15 @@ describe("useVerifyEmail", () => {
         const { result: secondResult } = renderHook(() => useVerifyEmail(token), { wrapper });
 
         expect(secondResult.current.data).toEqual(response);
-        expect(publicApiClient.post).toHaveBeenCalledTimes(1);
+        expect(publicFetch).toHaveBeenCalledTimes(1);
     });
 
     it("失敗しても、確認の API を呼び直さないこと", async () => {
-        vi.mocked(publicApiClient.post).mockRejectedValue(new Error("failed"));
+        vi.mocked(publicFetch).mockRejectedValue(new Error("failed"));
 
         const { result } = renderHook(() => useVerifyEmail(token), { wrapper: createQueryWrapper() });
 
         await waitFor(() => expect(result.current.isError).toBe(true));
-        expect(publicApiClient.post).toHaveBeenCalledTimes(1);
+        expect(publicFetch).toHaveBeenCalledTimes(1);
     });
 });

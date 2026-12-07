@@ -1,10 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 import { useNavigate } from "react-router";
 
 import { paths } from "@/config/paths";
-import type { UserRegistrationPayload } from "@/features/auth";
-import { userRegister } from "@/features/auth";
+import { registerUser } from "@/lib/api/generated";
+import type { UserRegistrationRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
 /**
@@ -16,8 +16,8 @@ export const useUserRegister = () => {
     const { setNotification } = useNotificationStore();
     const { clearErrors } = useErrorMessageStore();
 
-    return useMutation<AxiosResponse<void>, AxiosError, UserRegistrationPayload>({
-        mutationFn: (payload: UserRegistrationPayload) => userRegister(payload),
+    return useMutation<Awaited<ReturnType<typeof registerUser>>, ApiError, UserRegistrationRequest>({
+        mutationFn: (payload: UserRegistrationRequest) => registerUser(payload),
         onMutate: () => {
             clearErrors();
         },
