@@ -33,7 +33,7 @@ const initialActiveEntryIdsBySection: ActiveEntryIdsBySection = {
 /**
  * フィールドエラーの型
  */
-export type FieldErrors = {
+type FieldErrors = {
     [field: string]: string[];
 };
 

@@ -25,7 +25,7 @@ export interface SectionInfo {
 /**
  * 作業工程名
  */
-export type ProcessName =
+type ProcessName =
     | "要件定義"
     | "基本設計"
     | "詳細設計"
@@ -141,7 +141,7 @@ export interface Resume {
 /**
  * 技術スタック - フロントエンド
  */
-export interface TechStackFrontend {
+interface TechStackFrontend {
     languages: string[];
     frameworks: string[];
     libraries: string[];
@@ -155,7 +155,7 @@ export interface TechStackFrontend {
 /**
  * 技術スタック - バックエンド
  */
-export interface TechStackBackend {
+interface TechStackBackend {
     languages: string[];
     frameworks: string[];
     libraries: string[];
@@ -171,7 +171,7 @@ export interface TechStackBackend {
 /**
  * 技術スタック - インフラ
  */
-export interface TechStackInfrastructure {
+interface TechStackInfrastructure {
     clouds: string[];
     operatingSystems: string[];
     containers: string[];
@@ -186,7 +186,7 @@ export interface TechStackInfrastructure {
 /**
  * 技術スタック - 開発支援ツール
  */
-export interface TechStackTools {
+interface TechStackTools {
     sourceControls: string[];
     projectManagements: string[];
     communicationTools: string[];

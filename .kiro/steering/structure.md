@@ -30,7 +30,7 @@
 |---|---|---|
 | `features/{feature}/` | 機能単位の縦割り(`api/ components/ hooks/ stores/ types/ utils/ constants/`) | `features/resume/` |
 | `features/{feature}/index.ts` | featureの唯一の公開面(バレル) | 外部はここからのみimportできる |
-| `components/{ui,layouts,errors,dnd}/` | feature非依存の共有UI | `ui/Button.tsx` |
+| `components/{ui,layouts,errors}/` | feature非依存の共有UI | `ui/Button.tsx` |
 | `pages/` | 薄いルーティングページ(featureのContainerを組むだけ) | `ResumeList.tsx` |
 | `routes/` `providers/` | ルーター定義とプロバイダ合成 | `AppRouter.tsx`, `AppProvider.tsx` |
 | `stores/` | アプリ全域のZustandストア | `userAuthStore.ts` |
