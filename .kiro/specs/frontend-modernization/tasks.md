@@ -352,7 +352,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.10, 6.3_
   - _依存: 6.3_
 
-- [ ] 6.5 2段階認証の番号の入力欄を自前で作る (並行可)
+- [x] 6.5 2段階認証の番号の入力欄を自前で作る (並行可)
 
   Claude は、design.md の「2段階認証の番号の入力欄」の節のとおりに `frontend/src/components/ui/OtpInput.tsx` を作ってテストを書き、`TwoFactorForm.tsx` の react-verification-input を替え、部品の中身を取り出す書き方を消す。`OtpInput.tsx` は、入力欄の属性を、MUI の公式の文書が勧める `slotProps.htmlInput` で渡す。Claude は、`TwoFactorForm.test.tsx` の react-verification-input の差し替えを消し、design.md の「消すテストの場合の一覧」の「コード入力部品が包まれた形で届いても…」の場合を消す。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/components/ui/__tests__/OtpInput.test.tsx src/features/auth/components/__tests__` が、タスク1.6で書いた `TwoFactorForm.input.test.tsx` を変えずに成功する
