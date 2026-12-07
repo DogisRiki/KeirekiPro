@@ -4,13 +4,14 @@ vi.mock("@/lib", () => ({
     protectedApiClient: { post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 
+import { act, renderHook, waitFor } from "@testing-library/react";
+
 import type { Resume } from "@/features/resume";
 import { buildPayloadForEntry, TEMP_ID_PREFIX, useCreateSnsPlatform, useResumeStore } from "@/features/resume";
 import { protectedApiClient } from "@/lib";
 import { useNotificationStore } from "@/stores";
 import { createQueryWrapper, resetStoresAndMocks } from "@/test";
 import type { ErrorResponse } from "@/types";
-import { act, renderHook, waitFor } from "@testing-library/react";
 
 describe("useCreateSnsPlatform", () => {
     const wrapper = createQueryWrapper();

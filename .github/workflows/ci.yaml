@@ -201,7 +201,7 @@ jobs:
       - name: Run Format
         run: pnpm run format
 
-      - name: Run ESLint
+      - name: Run lint
         run: pnpm run lint
 
       # coverage は単体テストを全部流してカバレッジを測る。pnpm test を別に流すと同じテストが2回流れる(#746)

@@ -1,8 +1,9 @@
+import axios from "axios";
+
 import { getResumeInfo } from "@/features/resume/api/getResumeInfo";
 import { useResumeStore } from "@/features/resume/stores/resumeStore";
 import type { Resume } from "@/features/resume/types";
 import type { ErrorResponse } from "@/types";
-import axios from "axios";
 
 export const RESUME_NOT_FOUND_MESSAGE = "対象の職務経歴書データが存在しません。";
 

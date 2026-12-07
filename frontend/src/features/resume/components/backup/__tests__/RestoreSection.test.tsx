@@ -6,10 +6,11 @@ vi.mock("@/lib", () => ({
     },
 }));
 
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+
 import { RestoreSection } from "@/features/resume";
 import { protectedApiClient } from "@/lib";
 import { createAxiosResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
 
 const backupJson = { resume: { name: "バックアップした職務経歴書" } };
 

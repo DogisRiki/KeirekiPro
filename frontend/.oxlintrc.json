@@ -1,0 +1,399 @@
+{
+    "$schema": "./node_modules/oxlint/configuration_schema.json",
+    "plugins": ["typescript", "react", "jsx-a11y", "import", "vitest"],
+    "jsPlugins": ["eslint-plugin-jest-dom"],
+    "categories": {
+        "correctness": "off"
+    },
+    "env": {
+        "browser": true,
+        "node": true
+    },
+    "ignorePatterns": ["src/lib/api/generated/**"],
+    "rules": {
+        "for-direction": "error",
+        "no-async-promise-executor": "error",
+        "no-case-declarations": "error",
+        "no-compare-neg-zero": "error",
+        "no-cond-assign": ["error", "except-parens"],
+        "no-constant-binary-expression": "error",
+        "no-constant-condition": ["error", {"checkLoops":"allExceptWhileTrue"}],
+        "no-control-regex": "error",
+        "no-debugger": "warn",
+        "no-delete-var": "error",
+        "no-dupe-else-if": "error",
+        "no-duplicate-case": "error",
+        "no-empty": ["error", {"allowEmptyCatch":false}],
+        "no-empty-character-class": "error",
+        "no-empty-pattern": ["error", {"allowObjectPatternsAsParameters":false}],
+        "no-empty-static-block": "error",
+        "no-ex-assign": "error",
+        "no-extra-boolean-cast": ["error", {}],
+        "no-fallthrough": ["error", {"allowEmptyCase":false,"reportUnusedFallthroughComment":false}],
+        "no-global-assign": ["error", {"exceptions":[]}],
+        "no-invalid-regexp": ["error", {}],
+        "no-irregular-whitespace": ["error", {"skipComments":false,"skipJSXText":false,"skipRegExps":false,"skipStrings":true,"skipTemplates":false}],
+        "no-loss-of-precision": "error",
+        "no-misleading-character-class": ["error", {"allowEscape":false}],
+        "no-nonoctal-decimal-escape": "error",
+        "no-prototype-builtins": "error",
+        "no-regex-spaces": "error",
+        "no-self-assign": ["error", {"props":true}],
+        "no-shadow-restricted-names": ["error", {"reportGlobalThis":false}],
+        "no-sparse-arrays": "error",
+        "no-unsafe-finally": "error",
+        "no-unsafe-optional-chaining": ["error", {"disallowArithmeticOperators":false}],
+        "no-unused-labels": "error",
+        "no-unused-private-class-members": "error",
+        "no-useless-backreference": "error",
+        "no-useless-catch": "error",
+        "no-useless-escape": ["error", {"allowRegexCharacters":[]}],
+        "require-yield": "error",
+        "use-isnan": ["error", {"enforceForIndexOf":false,"enforceForSwitchCase":true}],
+        "valid-typeof": ["error", {"requireStringLiterals":false}],
+        "import/namespace": "error",
+        "import/export": "error",
+        "import/no-duplicates": "warn",
+        "no-var": "error",
+        "prefer-const": ["error", {"destructuring":"any","ignoreReadBeforeAssign":false}],
+        "prefer-rest-params": "error",
+        "prefer-spread": "error",
+        "typescript/ban-ts-comment": "error",
+        "typescript/no-duplicate-enum-values": "error",
+        "typescript/no-empty-object-type": "error",
+        "typescript/no-extra-non-null-assertion": "error",
+        "typescript/no-misused-new": "error",
+        "typescript/no-namespace": "error",
+        "typescript/no-non-null-asserted-optional-chain": "error",
+        "typescript/no-require-imports": "error",
+        "typescript/no-this-alias": "error",
+        "typescript/no-unnecessary-type-constraint": "error",
+        "typescript/no-unsafe-declaration-merging": "error",
+        "typescript/no-unsafe-function-type": "error",
+        "typescript/no-wrapper-object-types": "error",
+        "typescript/prefer-as-const": "error",
+        "typescript/prefer-namespace-keyword": "error",
+        "typescript/triple-slash-reference": "error",
+        "react/display-name": "error",
+        "react/jsx-key": "error",
+        "react/jsx-no-comment-textnodes": "error",
+        "react/jsx-no-duplicate-props": "error",
+        "react/jsx-no-target-blank": "error",
+        "react/jsx-no-undef": "error",
+        "react/no-children-prop": "error",
+        "react/no-danger-with-children": "error",
+        "react/no-direct-mutation-state": "error",
+        "react/no-find-dom-node": "error",
+        "react/no-is-mounted": "error",
+        "react/no-render-return-value": "error",
+        "react/no-string-refs": "error",
+        "react/no-unescaped-entities": "error",
+        "react/no-unknown-property": "error",
+        "react/require-render-return": "error",
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "warn",
+        "react/static-components": "error",
+        "react/use-memo": "error",
+        "react/preserve-manual-memoization": "error",
+        "react/incompatible-library": "warn",
+        "react/immutability": "error",
+        "react/globals": "error",
+        "react/refs": "error",
+        "react/set-state-in-effect": "error",
+        "react/error-boundaries": "error",
+        "react/purity": "error",
+        "react/set-state-in-render": "error",
+        "react/unsupported-syntax": "warn",
+        "jsx-a11y/alt-text": "error",
+        "jsx-a11y/anchor-has-content": "error",
+        "jsx-a11y/aria-activedescendant-has-tabindex": "error",
+        "jsx-a11y/aria-props": "error",
+        "jsx-a11y/aria-proptypes": "error",
+        "jsx-a11y/aria-role": "error",
+        "jsx-a11y/aria-unsupported-elements": "error",
+        "jsx-a11y/autocomplete-valid": "error",
+        "jsx-a11y/click-events-have-key-events": "error",
+        "jsx-a11y/heading-has-content": "error",
+        "jsx-a11y/html-has-lang": "error",
+        "jsx-a11y/iframe-has-title": "error",
+        "jsx-a11y/img-redundant-alt": "error",
+        "jsx-a11y/interactive-supports-focus": ["error", {"tabbable":["button","checkbox","link","searchbox","spinbutton","switch","textbox"]}],
+        "jsx-a11y/label-has-associated-control": "error",
+        "jsx-a11y/media-has-caption": "error",
+        "jsx-a11y/mouse-events-have-key-events": "error",
+        "jsx-a11y/no-access-key": "error",
+        "jsx-a11y/no-autofocus": "error",
+        "jsx-a11y/no-distracting-elements": "error",
+        "jsx-a11y/no-interactive-element-to-noninteractive-role": ["error", {"canvas":["img"],"tr":["none","presentation"]}],
+        "jsx-a11y/no-noninteractive-element-interactions": ["error", {"alert":["onKeyUp","onKeyDown","onKeyPress"],"body":["onError","onLoad"],"dialog":["onKeyUp","onKeyDown","onKeyPress"],"handlers":["onClick","onError","onLoad","onMouseDown","onMouseUp","onKeyPress","onKeyDown","onKeyUp"],"iframe":["onError","onLoad"],"img":["onError","onLoad"]}],
+        "jsx-a11y/no-noninteractive-element-to-interactive-role": ["error", {"fieldset":["radiogroup","presentation"],"li":["menuitem","menuitemradio","menuitemcheckbox","option","row","tab","treeitem"],"ol":["listbox","menu","menubar","radiogroup","tablist","tree","treegrid"],"table":["grid"],"td":["gridcell"],"ul":["listbox","menu","menubar","radiogroup","tablist","tree","treegrid"]}],
+        "jsx-a11y/no-noninteractive-tabindex": ["error", {"allowExpressionValues":true,"roles":["tabpanel"],"tags":[]}],
+        "jsx-a11y/no-redundant-roles": "error",
+        "jsx-a11y/no-static-element-interactions": ["error", {"allowExpressionValues":true,"handlers":["onClick","onMouseDown","onMouseUp","onKeyPress","onKeyDown","onKeyUp"]}],
+        "jsx-a11y/role-has-required-aria-props": "error",
+        "jsx-a11y/role-supports-aria-props": "error",
+        "jsx-a11y/scope": "error",
+        "jsx-a11y/tabindex-no-positive": "error",
+        "no-console": ["warn", {}],
+        "typescript/consistent-type-imports": ["error", {"prefer":"type-imports"}],
+        "typescript/no-deprecated": "error",
+        "no-array-constructor": "error",
+        "no-unused-expressions": ["error", {"allowShortCircuit":false,"allowTaggedTemplates":false,"allowTernary":false}],
+        "no-unused-vars": "error",
+        "jest-dom/prefer-checked": "error",
+        "jest-dom/prefer-empty": "error",
+        "jest-dom/prefer-enabled-disabled": "error",
+        "jest-dom/prefer-focus": "error",
+        "jest-dom/prefer-in-document": "error",
+        "jest-dom/prefer-required": "error",
+        "jest-dom/prefer-to-have-attribute": "error",
+        "jest-dom/prefer-to-have-class": "error",
+        "jest-dom/prefer-to-have-style": "error",
+        "jest-dom/prefer-to-have-text-content": "error",
+        "jest-dom/prefer-to-have-value": "error"
+    },
+    "overrides": [
+        {
+            "files": ["**/src/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features/[^/]+/.+",
+                                "message": "featuresモジュールはindex.tsからexportされたものだけをimportできます。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/src/features/auth/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features/(contact|resume|user)(/|$)",
+                                "message": "features/から他のfeatures/は参照できません。"
+                            },
+                            {
+                                "regex": "^(\\.\\./)+(contact|resume|user)(/|$)",
+                                "message": "features/から他のfeatures/は参照できません。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/src/features/contact/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features/(auth|resume|user)(/|$)",
+                                "message": "features/から他のfeatures/は参照できません。"
+                            },
+                            {
+                                "regex": "^(\\.\\./)+(auth|resume|user)(/|$)",
+                                "message": "features/から他のfeatures/は参照できません。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/src/features/resume/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features/(auth|contact|user)(/|$)",
+                                "message": "features/から他のfeatures/は参照できません。"
+                            },
+                            {
+                                "regex": "^(\\.\\./)+(auth|contact|user)(/|$)",
+                                "message": "features/から他のfeatures/は参照できません。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/src/features/user/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features/(auth|contact|resume)(/|$)",
+                                "message": "features/から他のfeatures/は参照できません。"
+                            },
+                            {
+                                "regex": "^(\\.\\./)+(auth|contact|resume)(/|$)",
+                                "message": "features/から他のfeatures/は参照できません。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/src/components/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features(/|$)",
+                                "message": "components/からfeatures/は参照できません。"
+                            },
+                            {
+                                "regex": "^(\\.\\./)+features(/|$)",
+                                "message": "components/からfeatures/は参照できません。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/src/config/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features(/|$)",
+                                "message": "config/からfeatures/は参照できません。"
+                            },
+                            {
+                                "regex": "^(\\.\\./)+features(/|$)",
+                                "message": "config/からfeatures/は参照できません。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/src/hooks/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features(/|$)",
+                                "message": "hooks/からfeatures/は参照できません。"
+                            },
+                            {
+                                "regex": "^(\\.\\./)+features(/|$)",
+                                "message": "hooks/からfeatures/は参照できません。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/src/lib/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features(/|$)",
+                                "message": "lib/からfeatures/は参照できません。"
+                            },
+                            {
+                                "regex": "^(\\.\\./)+features(/|$)",
+                                "message": "lib/からfeatures/は参照できません。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/src/providers/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features(/|$)",
+                                "message": "providers/からfeatures/は参照できません。"
+                            },
+                            {
+                                "regex": "^(\\.\\./)+features(/|$)",
+                                "message": "providers/からfeatures/は参照できません。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/src/types/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features(/|$)",
+                                "message": "types/からfeatures/は参照できません。"
+                            },
+                            {
+                                "regex": "^(\\.\\./)+features(/|$)",
+                                "message": "types/からfeatures/は参照できません。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/src/utils/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features(/|$)",
+                                "message": "utils/からfeatures/は参照できません。"
+                            },
+                            {
+                                "regex": "^(\\.\\./)+features(/|$)",
+                                "message": "utils/からfeatures/は参照できません。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/*.test.{js,jsx,ts,tsx}"],
+            "rules": {
+                "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expect*", "assert", "assertType"] }]
+            }
+        }
+    ]
+}

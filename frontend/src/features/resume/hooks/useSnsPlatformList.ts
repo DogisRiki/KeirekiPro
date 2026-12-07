@@ -1,7 +1,8 @@
-import type { SnsPlatformListResponse } from "@/features/resume";
-import { getSnsPlatformList } from "@/features/resume";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
+
+import type { SnsPlatformListResponse } from "@/features/resume";
+import { getSnsPlatformList } from "@/features/resume";
 
 /**
  * SNSプラットフォーム一覧取得フック

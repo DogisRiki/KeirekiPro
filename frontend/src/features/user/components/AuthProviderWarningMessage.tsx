@@ -1,5 +1,6 @@
-import type { SettingMessages } from "@/features/user";
 import { Alert, Box } from "@mui/material";
+
+import type { SettingMessages } from "@/features/user";
 
 export interface AuthProviderWarningMessageProps {
     messages: SettingMessages;

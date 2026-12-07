@@ -1,10 +1,11 @@
+import { screen } from "@testing-library/react";
+import { Route, Routes } from "react-router";
+
 import { paths } from "@/config/paths";
 import { ChangePasswordContainer } from "@/features/user";
 import { useUserAuthStore } from "@/stores";
 import { renderWithProviders, resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
-import { screen } from "@testing-library/react";
-import { Route, Routes } from "react-router";
 
 /**
  * テスト用のユーザーを作る

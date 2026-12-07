@@ -1,8 +1,9 @@
-import { env } from "@/config/env";
-import { toAnalyticsLocation, toAnalyticsPath } from "@/utils";
 import { useEffect } from "react";
 import ReactGA from "react-ga4";
 import { useLocation } from "react-router";
+
+import { env } from "@/config/env";
+import { toAnalyticsLocation, toAnalyticsPath } from "@/utils";
 
 /**
  * Google Analyticsによるページ遷移を追跡するカスタムフック

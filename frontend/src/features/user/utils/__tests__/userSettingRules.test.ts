@@ -1,6 +1,7 @@
+import { describe, expect, it } from "vitest";
+
 import { isProviderRemovable, isTwoFactorDisabled } from "@/features/user";
 import type { AuthProvider, User } from "@/types";
-import { describe, expect, it } from "vitest";
 
 /**
  * テスト用のユーザーを作る

@@ -178,8 +178,8 @@ claude-auto-fix-target.yamlは、Claude CodeのCLIをdownloads.claude.aiから�
 | ルーティング | React Router v8 |
 | テスト | Vitest, Testing Library |
 | カバレッジ | Vitest Coverage V8 |
-| リンター | ESLint |
-| フォーマッター | Prettier, prettier-plugin-organize-imports |
+| リンター | oxlint |
+| フォーマッター | oxfmt |
 | アナリティクス | Google Analytics 4 |
 
 ### バックエンド
@@ -270,7 +270,6 @@ frontend/src/
 │         └── utils/       #     ユーティリティ
 ├── components/            # 共通コンポーネント
 │   ├── ui/                #   ボタン、テキストフィールド等
-│   ├── dnd/               #   ドラッグ&ドロップ
 │   ├── layouts/           #   レイアウト
 │   └── errors/            #   エラー表示
 ├── config/                # 設定（環境変数、テーマ、パス定義）
@@ -411,7 +410,7 @@ flowchart LR
 | 仕組み | 内容 |
 |---|------|
 | テストとカバレッジ基準 | Vitestとgo test(testcontainers-go)によるテストに加え、カバレッジが基準値を下回るとCIが失敗する |
-| 静的解析 | ESLint・TypeScript・golangci-lint(depguardによる依存の向きの検査を含む)・tflint・Checkovで、アーキテクチャ境界の違反やコードの問題を機械的に検査する |
+| 静的解析 | oxlint・TypeScript・golangci-lint(depguardによる依存の向きの検査を含む)・tflint・Checkovで、アーキテクチャ境界の違反やコードの問題を機械的に検査する |
 | 検査回避の検知 | テストのスキップ化・アサーションの削除・型チェックの抑止コメントなど、チェックを形だけ通すための変更をCIが検知して失敗させる |
 | 出荷の前の差分の審査 | `/ship-it` が、プルリクエストを作る前に `/code-review` を最も軽い重さ(low)で1回動かし、mainから変えた差分を審査する。指摘ごとに直すかを決め、結果をプルリクエストの本文に書く |
 | 影響の大きい変更の承認 | DBマイグレーション・ビルド設定・ライブラリの入手先・品質チェック設定の変更は、人間が承認しなければマージされない |

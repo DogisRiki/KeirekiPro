@@ -1,5 +1,6 @@
-import { ResetPasswordContainer } from "@/features/auth";
 import { Typography } from "@mui/material";
+
+import { ResetPasswordContainer } from "@/features/auth";
 
 /**
  * パスワード再設定画面

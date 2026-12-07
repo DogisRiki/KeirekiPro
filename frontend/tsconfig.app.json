@@ -37,5 +37,8 @@
     "include": [
         "src",
         "vitest-setup.ts"
+    ],
+    "exclude": [
+        "src/test/lintRules.test.ts"
     ]
 }

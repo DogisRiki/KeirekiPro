@@ -14,10 +14,11 @@ vi.mock("react-router", async (importOriginal) => ({
     useLocation: () => mockLocation,
 }));
 
-import { env } from "@/config/env";
-import { GoogleAnalytics, useGoogleAnalytics } from "@/hooks/useGoogleAnalytics";
 import { render, renderHook } from "@testing-library/react";
 import ReactGA from "react-ga4";
+
+import { env } from "@/config/env";
+import { GoogleAnalytics, useGoogleAnalytics } from "@/hooks/useGoogleAnalytics";
 
 describe("useGoogleAnalytics", () => {
     beforeEach(() => {

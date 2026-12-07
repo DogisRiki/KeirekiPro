@@ -1,6 +1,7 @@
+import type { AxiosResponse } from "axios";
+
 import type { Resume } from "@/features/resume";
 import { protectedApiClient } from "@/lib";
-import type { AxiosResponse } from "axios";
 
 /**
  * 職務経歴書 基本情報更新用ペイロード

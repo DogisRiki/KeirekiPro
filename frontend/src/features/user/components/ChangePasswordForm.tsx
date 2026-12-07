@@ -1,7 +1,8 @@
+import { Box } from "@mui/material";
+
 import { Button, PasswordTextField } from "@/components/ui";
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
-import { Box } from "@mui/material";
 
 export interface ChangePasswordFormProps {
     nowPassword: string;

@@ -1,3 +1,11 @@
+import DeleteIcon from "@mui/icons-material/Delete";
+import SaveIcon from "@mui/icons-material/Save";
+import { Box, Divider, Typography } from "@mui/material";
+import Grid from "@mui/material/Grid";
+import dayjs from "dayjs";
+import { useState } from "react";
+import { useParams } from "react-router";
+
 import { NotFound } from "@/components/errors";
 import { Button, Dialog, Loading } from "@/components/ui";
 import {
@@ -35,13 +43,6 @@ import {
     useUpdateSelfPromotion,
     useUpdateSnsPlatform,
 } from "@/features/resume";
-import DeleteIcon from "@mui/icons-material/Delete";
-import SaveIcon from "@mui/icons-material/Save";
-import { Box, Divider, Typography } from "@mui/material";
-import Grid from "@mui/material/Grid";
-import dayjs from "dayjs";
-import { useState } from "react";
-import { useParams } from "react-router";
 
 /**
  * 職務経歴書詳細コンテナ

@@ -1,9 +1,10 @@
+import { Box, FormControlLabel, FormGroup } from "@mui/material";
+import { useState } from "react";
+
 import { Button, Checkbox, Link, PasswordTextField, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
-import { Box, FormControlLabel, FormGroup } from "@mui/material";
-import { useState } from "react";
 
 export interface UserRegisterFormProps {
     email: string;

@@ -1,6 +1,7 @@
+import type { AxiosResponse } from "axios";
+
 import { protectedApiClient } from "@/lib";
 import type { AuthProvider } from "@/types";
-import type { AxiosResponse } from "axios";
 
 /**
  * 外部認証連携解除API

@@ -1,6 +1,7 @@
+import type { AxiosResponse } from "axios";
+
 import { publicApiClient } from "@/lib";
 import type { AuthProvider } from "@/types";
-import type { AxiosResponse } from "axios";
 
 /**
  * OIDC認可URL取得API

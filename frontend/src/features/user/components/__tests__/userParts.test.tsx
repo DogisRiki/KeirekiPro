@@ -1,3 +1,7 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import type { AxiosResponse } from "axios";
+import { vi } from "vitest";
+
 import type { SettingMessages } from "@/features/user";
 import {
     AuthProviderField,
@@ -10,9 +14,6 @@ import type * as Lib from "@/lib";
 import { protectedApiClient } from "@/lib";
 import { useNotificationStore } from "@/stores";
 import { getBrandIcons, getIconSize, renderWithProviders, resetStoresAndMocks } from "@/test";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
-import { vi } from "vitest";
 
 // 確認のメールを送るAPIだけを差し替える
 vi.mock("@/lib", async (importOriginal) => ({

@@ -1,20 +1,22 @@
-import { ErrorBanner, ErrorFallback } from "@/components/errors";
-import { env } from "@/config/env";
-import { darkTheme, lightTheme } from "@/config/theme";
-import { queryConfig } from "@/lib";
-import { NotificationProvider } from "@/providers/NotificationProvider";
-import { useThemeStore, useUserAuthStore } from "@/stores";
-import { toAnalyticsLocation } from "@/utils";
 import { CssBaseline, ThemeProvider } from "@mui/material";
 import { LocalizationProvider } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import dayjs from "dayjs";
-import "dayjs/locale/ja";
 import { useState, type ReactNode } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 import ReactGA from "react-ga4";
+
+import { ErrorBanner, ErrorFallback } from "@/components/errors";
+import { env } from "@/config/env";
+import { darkTheme, lightTheme } from "@/config/theme";
+import { queryConfig } from "@/lib";
+import "dayjs/locale/ja";
+
+import { NotificationProvider } from "@/providers/NotificationProvider";
+import { useThemeStore, useUserAuthStore } from "@/stores";
+import { toAnalyticsLocation } from "@/utils";
 
 /**
  * ロケールを日本に変更

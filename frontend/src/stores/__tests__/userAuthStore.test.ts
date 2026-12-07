@@ -1,6 +1,7 @@
+import { renderHook } from "@testing-library/react";
+
 import { useUserAuthStore } from "@/stores";
 import type { AuthProvider, User, UserPatch } from "@/types";
-import { renderHook } from "@testing-library/react";
 
 /** localStorage の代わりに値を覚えておく場所 */
 const saved = new Map<string, string>();

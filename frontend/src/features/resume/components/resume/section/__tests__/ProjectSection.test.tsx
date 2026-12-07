@@ -4,11 +4,12 @@ vi.mock("@/lib", () => ({
     protectedApiClient: { get: vi.fn() },
 }));
 
+import { fireEvent, screen, within } from "@testing-library/react";
+
 import type { Process, Project } from "@/features/resume";
 import { ProjectSection, useResumeStore } from "@/features/resume";
 import { protectedApiClient } from "@/lib";
 import { createAxiosResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
-import { fireEvent, screen, within } from "@testing-library/react";
 
 import { cloneResume, emptyTechStack } from "../../../__tests__/resumeTestData";
 

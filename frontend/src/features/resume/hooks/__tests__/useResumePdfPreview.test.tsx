@@ -4,15 +4,16 @@ vi.mock("@/lib", () => ({
     protectedApiClient: { post: vi.fn() },
 }));
 
-import type { ResumePdfSettings } from "@/features/resume";
-import { DEFAULT_RESUME_PDF_SETTINGS, RESUME_NOT_FOUND_MESSAGE, useResumePdfPreview } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
-import { createAxiosResponse, createTestQueryClient, resetStoresAndMocks } from "@/test";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { AxiosResponse } from "axios";
 import { AxiosError, CanceledError } from "axios";
 import type { ReactNode } from "react";
+
+import type { ResumePdfSettings } from "@/features/resume";
+import { DEFAULT_RESUME_PDF_SETTINGS, RESUME_NOT_FOUND_MESSAGE, useResumePdfPreview } from "@/features/resume";
+import { protectedApiClient } from "@/lib";
+import { createAxiosResponse, createTestQueryClient, resetStoresAndMocks } from "@/test";
 
 type Deferred = {
     promise: Promise<AxiosResponse<Blob>>;

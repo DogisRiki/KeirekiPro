@@ -1,3 +1,4 @@
+import { screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
 
@@ -5,7 +6,6 @@ import { ProtectedLayout, PublicLayout } from "@/components/layouts";
 import { useErrorMessageStore, useUserAuthStore } from "@/stores";
 import { renderWithProviders, resetStoresAndMocks } from "@/test";
 import type { ErrorResponse, User } from "@/types";
-import { screen } from "@testing-library/react";
 
 const testUser: User = {
     id: "user-1",

@@ -1,11 +1,12 @@
-import { Dialog } from "@/components/ui";
-import type { Project } from "@/features/resume";
-import { getEntryText, isTempId, TEMP_ID_PREFIX, useResumeStore } from "@/features/resume";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteIcon from "@mui/icons-material/Delete";
 import FiberManualRecordIcon from "@mui/icons-material/FiberManualRecord";
 import { IconButton, ListItem, ListItemButton, ListItemText, Tooltip } from "@mui/material";
 import { useState } from "react";
+
+import { Dialog } from "@/components/ui";
+import type { Project } from "@/features/resume";
+import { getEntryText, isTempId, TEMP_ID_PREFIX, useResumeStore } from "@/features/resume";
 
 /**
  * エントリーリストアイテムのProps

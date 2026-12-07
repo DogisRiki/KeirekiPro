@@ -1,8 +1,9 @@
+import { Box, FormControl, FormHelperText, InputLabel, MenuItem } from "@mui/material";
+
 import { Button, Select, TextField } from "@/components/ui";
 import type { ResumeSummary } from "@/features/resume";
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
-import { Box, FormControl, FormHelperText, InputLabel, MenuItem } from "@mui/material";
 
 export interface CreateResumeFormProps {
     resumeName: string;

@@ -1,7 +1,8 @@
+import { Box } from "@mui/material";
+
 import { TextField } from "@/components/ui";
 import { useResumeStore } from "@/features/resume";
 import { stringListToBulletList } from "@/utils";
-import { Box } from "@mui/material";
 
 /**
  * 新規作成時のデフォルト名

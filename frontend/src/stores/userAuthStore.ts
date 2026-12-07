@@ -1,6 +1,7 @@
-import type { User, UserPatch } from "@/types";
 import { create } from "zustand";
 import { createJSONStorage, devtools, persist } from "zustand/middleware";
+
+import type { User, UserPatch } from "@/types";
 
 interface UserAuthState {
     user: User | null;

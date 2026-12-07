@@ -1,9 +1,10 @@
+import axios from "axios";
+import createAuthRefreshInterceptor from "axios-auth-refresh";
+
 import { toastMessage } from "@/config/messages";
 import { paths } from "@/config/paths";
 import { baseApiClient, createErrorInterceptor } from "@/lib";
 import { useUserAuthStore } from "@/stores";
-import axios from "axios";
-import createAuthRefreshInterceptor from "axios-auth-refresh";
 
 /**
  * 認証が必要なAPI通信に使用するクライアント

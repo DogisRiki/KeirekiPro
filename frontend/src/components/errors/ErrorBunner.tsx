@@ -1,8 +1,9 @@
-import { useErrorMessageStore } from "@/stores";
 import CloseIcon from "@mui/icons-material/Close";
 import { Alert, IconButton, Slide, Snackbar } from "@mui/material";
 import type { TransitionProps } from "@mui/material/transitions";
 import React, { useState } from "react";
+
+import { useErrorMessageStore } from "@/stores";
 
 const SlideDown = React.forwardRef(function SlideDown(
     props: TransitionProps & { children: React.ReactElement<any, any> },

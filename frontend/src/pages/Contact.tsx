@@ -1,7 +1,8 @@
-import { Headline } from "@/components/ui";
-import { ContactForm } from "@/features/contact";
 import { Box, Typography } from "@mui/material";
 import { useEffect } from "react";
+
+import { Headline } from "@/components/ui";
+import { ContactForm } from "@/features/contact";
 
 /**
  * お問い合わせ画面

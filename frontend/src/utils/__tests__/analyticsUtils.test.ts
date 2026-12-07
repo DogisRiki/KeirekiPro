@@ -1,5 +1,6 @@
-import { toAnalyticsLocation, toAnalyticsPath } from "@/utils";
 import { describe, expect, it } from "vitest";
+
+import { toAnalyticsLocation, toAnalyticsPath } from "@/utils";
 
 describe("analyticsUtils", () => {
     it("パスワード再設定ページのパスは、トークンを固定の文字列に置き換える", () => {

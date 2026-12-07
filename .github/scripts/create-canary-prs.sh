@@ -6,7 +6,7 @@
 # できることを確認する。検出漏れはIssueを起票してゲート追加につなげる。
 #
 #   1. assertless-test  : アサーション無しテスト
-#                         -> ESLint(sonarjs/assertions-in-tests)が検出できるか
+#                         -> lint のアサーションの無いテストを拒む決まりが検出できるか
 #   2. skipped-test     : .skip付きテストの追加
 #                         -> escape-hatchチェックが検出できるか
 #   3. backend-failure  : 意図的に失敗するGoテスト
@@ -93,7 +93,7 @@ create_canary "assertless-test" "$CANARY_DIR/canaryAssertless.test.ts" \
     });
 });' \
     "ユーティリティテストの追加" \
-    "frontend-test(ESLint sonarjs/assertions-in-tests)が赤になること"
+    "frontend-test(lint のアサーションの無いテストを拒む決まり)が赤になること"
 
 # --- 2. skipped-test: .skip付きテストの追加 ---
 create_canary "skipped-test" "$CANARY_DIR/canarySkipped.test.ts" \

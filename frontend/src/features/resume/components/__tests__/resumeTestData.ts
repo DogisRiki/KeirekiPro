@@ -61,7 +61,7 @@ export const emptyTechStack: TechStack = {
     },
 };
 
-export const resume: Resume = {
+const resume: Resume = {
     id: "resume-1",
     resumeName: "Alpha Resume",
     date: "2024-01-01",

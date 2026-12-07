@@ -1,6 +1,7 @@
-import type { Resume, SectionName } from "@/features/resume";
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
+
+import type { Resume, SectionName } from "@/features/resume";
 
 /**
  * Resume型から配列を持つプロパティのみを抽出
@@ -32,7 +33,7 @@ const initialActiveEntryIdsBySection: ActiveEntryIdsBySection = {
 /**
  * フィールドエラーの型
  */
-export type FieldErrors = {
+type FieldErrors = {
     [field: string]: string[];
 };
 

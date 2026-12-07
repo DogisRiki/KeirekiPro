@@ -1,6 +1,7 @@
+import { describe, expect, it } from "vitest";
+
 import { paths } from "@/config/paths";
 import { UserState, createUserSettingMessages } from "@/features/user";
-import { describe, expect, it } from "vitest";
 
 describe("createUserSettingMessages", () => {
     it("UserStateがEMAIL_PASSWORDのときに生成されるオブジェクトを検証", () => {

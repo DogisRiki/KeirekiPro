@@ -165,6 +165,7 @@ add_xit() { echo 'xit("x", () => {});' >>frontend/src/plain.test.ts; }
 
 add_ts_ignore() { sed -i '1i // @ts-ignore' frontend/src/app.ts; }
 add_eslint_disable() { sed -i '1i // eslint-disable-next-line no-console' frontend/src/app.ts; }
+add_oxlint_disable() { sed -i '1i // oxlint-disable-next-line no-console' frontend/src/app.ts; }
 
 drop_ts_assert() { sed -i '/expect(/d' frontend/src/plain.test.ts; }
 justify() { PR_BODY_VAL="Test-Change-Justification: 仕様変更のため"; }
@@ -295,11 +296,18 @@ add_ts_ignore
 run_check 1 "@ts-ignore の追加を検知する"
 check_summary "TypeScript 型チェック抑止の追加" "型チェック抑止が報告される"
 
-echo "--- 4. eslint-disable インライン ---"
+echo "--- 4. lint の検査を外す注釈 ---"
+seed
+add_oxlint_disable
+run_check 1 "oxlint-disable を見つける"
+check_summary "lint の検査を外す注釈の追加" "oxlint-disable が報告される"
+check_summary "oxlint-disable-next-line no-console" "oxlint-disable の行が報告される"
+
 seed
 add_eslint_disable
-run_check 1 "eslint-disable の追加を検知する"
-check_summary "eslint-disable インライン追加" "eslint-disable が報告される"
+run_check 1 "eslint-disable を見つける"
+check_summary "lint の検査を外す注釈の追加" "eslint-disable が報告される"
+check_summary "eslint-disable-next-line no-console" "eslint-disable の行が報告される"
 
 echo "--- 5. アサーションの削除 ---"
 seed
@@ -405,7 +413,7 @@ echo "--- ハンク先頭からの走査 ---"
 seed
 add_plusplus_disable
 run_check 1 "内容が ++ で始まる追加行でも検知する"
-check_summary "eslint-disable インライン追加" "++ で始まる行が報告される"
+check_summary "lint の検査を外す注釈の追加" "++ で始まる行が報告される"
 
 echo "--- リネームと削除の意味論 ---"
 seed
@@ -567,8 +575,11 @@ for p in \
     .gitleaksignore \
     .gitleaks.toml \
     .editorconfig \
-    frontend/eslint.config.js \
-    frontend/src/feature/eslint.config.mjs \
+    frontend/.oxlintrc.jsonc \
+    frontend/src/feature/.oxlintrc.json \
+    frontend/oxlint.config.ts \
+    frontend/src/feature/oxlint.config.mts \
+    frontend/.eslintignore \
     frontend/vite.config.ts \
     frontend/vite.config.js \
     frontend/vitest.config.ts \
@@ -579,10 +590,10 @@ for p in \
     frontend/tsconfig.app.json \
     frontend/tsconfig.node.json \
     frontend/src/feature/tsconfig.json \
-    frontend/.prettierrc \
-    frontend/.prettierrc.json \
-    frontend/src/feature/.prettierrc \
-    frontend/prettier.config.js \
+    frontend/.oxfmtrc.jsonc \
+    frontend/src/feature/.oxfmtrc.json \
+    frontend/oxfmt.config.ts \
+    frontend/oxfmt.config.mts \
     frontend/.prettierignore \
     frontend/.editorconfig \
     frontend/knip.json \
@@ -601,6 +612,22 @@ for p in \
     check_summary "$p" "$p がゲート設定ファイルとして報告される"
 done
 
+# 設定のファイルの名前を替えた3つの道具(oxlint、oxfmt、orval)の、いま置いてある名前
+seed
+touch_path frontend/.oxlintrc.json
+run_check 1 ".oxlintrc.json の変更を見つける"
+check_summary "frontend/.oxlintrc.json" ".oxlintrc.json がゲート設定ファイルとして報告される"
+
+seed
+touch_path frontend/.oxfmtrc.json
+run_check 1 ".oxfmtrc.json の変更を見つける"
+check_summary "frontend/.oxfmtrc.json" ".oxfmtrc.json がゲート設定ファイルとして報告される"
+
+seed
+touch_path frontend/orval.config.ts
+run_check 1 "orval.config.ts の変更を見つける"
+check_summary "frontend/orval.config.ts" "orval.config.ts がゲート設定ファイルとして報告される"
+
 seed
 touch_path frontend/tsconfig.app.json
 approve
@@ -612,6 +639,12 @@ for p in \
     frontend/src/vite.config.ts \
     doc/tsconfig.json \
     doc/.prettierrc \
+    doc/.oxlintrc.json \
+    frontend/src/orval.config.ts \
+    frontend/src/.eslintignore \
+    frontend/eslint.config.js \
+    frontend/.prettierrc \
+    frontend/prettier.config.js \
     backend/.checkov.yaml \
     frontend/vitest-setup.ts; do
     seed
@@ -700,10 +733,15 @@ for c in \
     "1|frontend/src/app.ts|// prettier-ignore" \
     "1|frontend/src/feature/a.tsx|{/* prettier-ignore */}" \
     "1|frontend/src/doc.md|<!-- prettier-ignore-start -->" \
+    "1|frontend/src/app.ts|// oxfmt-ignore" \
+    "1|frontend/src/feature/a.tsx|{/* oxfmt-ignore */}" \
+    "1|frontend/src/app.ts|const a = [1, 2]; // oxfmt-ignore" \
+    "1|frontend/src/doc.md|<!-- oxfmt-ignore -->" \
     "0|doc/main.tf|# checkov:skip=CKV_AWS_18" \
     "0|doc/main.tf|# tflint-ignore: all" \
     "0|doc/note.md|<!-- prettier-ignore -->" \
     "0|frontend/e2e/a.spec.ts|// prettier-ignore" \
+    "0|frontend/e2e/a.spec.ts|// oxfmt-ignore" \
     "0|terraform/main.tf|# checkov のことを書いた普通のコメント"; do
     IFS='|' read -r want path line <<<"$c"
     seed
@@ -729,9 +767,16 @@ run_check 1 "gitleaks の注釈は所有者の承認が無ければ失敗する"
 check_summary "gitleaks の検査を外す注釈" "gitleaks の注釈の見出しが報告される"
 
 seed
+add_line "// oxfmt-ignore" frontend/src/app.ts
+run_check 1 "oxfmt-ignore を見つける"
+check_summary "書式の検査を外す注釈" "oxfmt-ignore の注釈の見出しが報告される"
+check_summary "frontend/src/app.ts: // oxfmt-ignore" "oxfmt-ignore を足したファイルと行が報告される"
+
+seed
 add_line "// prettier-ignore" frontend/src/app.ts
-run_check 1 "prettier の注釈は所有者の承認が無ければ失敗する"
-check_summary "prettier の検査を外す注釈" "prettier の注釈の見出しが報告される"
+run_check 1 "prettier-ignore を見つける"
+check_summary "書式の検査を外す注釈" "prettier-ignore の注釈の見出しが報告される"
+check_summary "frontend/src/app.ts: // prettier-ignore" "prettier-ignore を足したファイルと行が報告される"
 
 seed
 add_line "# checkov:skip=CKV_AWS_18" terraform/main.tf

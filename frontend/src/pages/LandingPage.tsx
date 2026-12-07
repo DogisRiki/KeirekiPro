@@ -1,6 +1,3 @@
-import { Link } from "@/components/ui";
-import { env } from "@/config/env";
-import { paths } from "@/config/paths";
 import AccountBoxIcon from "@mui/icons-material/AccountBox";
 import BackupIcon from "@mui/icons-material/Backup";
 import CardMembershipIcon from "@mui/icons-material/CardMembership";
@@ -16,6 +13,13 @@ import WorkIcon from "@mui/icons-material/Work";
 import { alpha, Box, Button, Container, Paper, Typography, useTheme } from "@mui/material";
 import Grid from "@mui/material/Grid";
 import { useNavigate } from "react-router";
+
+import { Link } from "@/components/ui";
+import { env } from "@/config/env";
+import { paths } from "@/config/paths";
+
+// 描画のたびに日時を読むと描画の結果が変わりうるので、著作権の表示の年は、ページのファイルを読み込んだときに1回だけ求める
+const COPYRIGHT_YEAR = new Date().getFullYear();
 
 /**
  * ランディングページ
@@ -629,7 +633,7 @@ export const LandingPage = () => {
                         </Link>
                     </Box>
                     <Typography variant="body2" sx={{ color: alpha("#fff", 0.5) }}>
-                        © {new Date().getFullYear()} {env.APP_NAME}. All rights reserved.
+                        © {COPYRIGHT_YEAR} {env.APP_NAME}. All rights reserved.
                     </Typography>
                 </Container>
             </Box>

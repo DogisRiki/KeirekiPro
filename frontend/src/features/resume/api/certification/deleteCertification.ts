@@ -1,5 +1,6 @@
-import { protectedApiClient } from "@/lib";
 import type { AxiosResponse } from "axios";
+
+import { protectedApiClient } from "@/lib";
 
 /**
  * 職務経歴書 資格削除API

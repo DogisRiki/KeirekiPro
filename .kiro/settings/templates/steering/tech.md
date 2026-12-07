@@ -20,7 +20,7 @@
 [e.g., TypeScript strict mode, no `any`]
 
 ### Code Quality
-[e.g., ESLint, Prettier rules]
+[e.g., lint and formatter rules]
 
 ### Testing
 [e.g., Jest, coverage requirements]

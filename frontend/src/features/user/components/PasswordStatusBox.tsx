@@ -1,7 +1,8 @@
-import { Link } from "@/components/ui";
 import CancelIcon from "@mui/icons-material/Cancel";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import { Box, Typography } from "@mui/material";
+
+import { Link } from "@/components/ui";
 
 export interface PasswordStatusBoxProps {
     // 設定状態ラベル

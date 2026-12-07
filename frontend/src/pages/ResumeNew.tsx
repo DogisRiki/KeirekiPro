@@ -1,6 +1,7 @@
+import { Box, Typography } from "@mui/material";
+
 import { Headline } from "@/components/ui";
 import { CreateResumeContainer } from "@/features/resume";
-import { Box, Typography } from "@mui/material";
 
 /**
  * 職務経歴書新規作成画面

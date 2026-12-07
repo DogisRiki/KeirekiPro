@@ -1,5 +1,6 @@
-import { Switch } from "@/components/ui";
 import { Box, FormControlLabel, Typography } from "@mui/material";
+
+import { Switch } from "@/components/ui";
 
 export interface TwoFactorSwitchProps {
     enabled: boolean;

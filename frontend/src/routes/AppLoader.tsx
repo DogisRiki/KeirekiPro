@@ -1,8 +1,9 @@
+import { redirect } from "react-router";
+
 import { paths } from "@/config/paths";
 import { protectedApiClient } from "@/lib";
 import { useUserAuthStore } from "@/stores";
 import type { User } from "@/types";
-import { redirect } from "react-router";
 
 const fetchCurrentUser = async (): Promise<User | null> => {
     try {

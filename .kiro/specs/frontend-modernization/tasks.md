@@ -138,71 +138,63 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 12.1_
   - _保留: 大タスク2の PR が main に入ったあとの最初の月曜に Dependabot の frontend の定期の実行が終わったあと、所有者が `/kiro-impl frontend-modernization` を打った会話で、Claude がタスク2.4を行う_
 
-- [ ] 3. 3つ目の PR で、lint の道具を oxlint に、書式の道具を oxfmt に替える
-- [ ] 3.1 oxlint と oxfmt を入れ、lint の決まりに反する見本を作る
+- [x] 3. 3つ目の PR で、lint の道具を oxlint に、書式の道具を oxfmt に替える
+- [x] 3.1 oxlint と oxfmt を入れ、lint の決まりに反する見本を作る
 
   Claude は、開発のときだけ使う部品に oxlint、oxlint-tsgolint、oxfmt、`@types/node` を足す。Claude は、design.md の「lint の決まりの確認」の節のとおりに、9つの決まりのそれぞれに反する見本を `frontend/lint-samples/src/` に置く。見本を読んで確かめるテスト `lintRules.test.ts` は、oxlint の設定と一緒にタスク3.2で作る。Claude が設定の無いうちにテストを作るとテストが失敗したまま残り、タスクで変えたファイルを使うテストがすべて成功するという完了条件の2つ目を満たせないためである。
   - 完了の確かめ方: `run-check.sh frontend pnpm install --frozen-lockfile` が成功し、`frontend/lint-samples/src/` に9つの決まりごとの見本があり、`pnpm-lock.yaml` に `---` の行が無い
   - 受入基準とテストの対応: 要件8の受入基準2(決まりに反するコードで lint が失敗することを確かめる)は、このタスクの見本を使うタスク3.2の `lintRules.test.ts` で確かめる。このタスクは見本を作るタスクで、テストは書かない
   - _要件: 8.2_
-  - _保留: 大タスク2の PR が main に入ったあと、所有者が `/kiro-impl frontend-modernization` を打った会話で、Claude が大タスク3を行う_
 
-- [ ] 3.2 lint の決まりの確認のテストと、oxlint と oxfmt の設定を作り、所有者に先に置いてもらう
+- [x] 3.2 lint の決まりの確認のテストと、oxlint と oxfmt の設定を作り、所有者に先に置いてもらう
 
   Claude は、見本ごとに oxlint の終わりの番号と出た決まりの名前を比べるテスト `frontend/src/test/lintRules.test.ts` を作る。Claude は、次の6つのファイルの完成版を置き場 `place-3/` に作り、このタスクの終わりに、実装のメモの「所有者に置いてもらう」のとおりに置いてもらう。Claude は、`frontend/.oxlintrc.json` に、design.md の「lint と書式」の節のとおりに、決まりの組を入れずに127の決まりを名前で書き、9つの決まりを節のとおりに書き、`ignorePatterns` に `src/lib/api/generated/**` を書く。今の lint では、型の置き場 `src/types` に機能のまとまりを読み込ませない決まりが `src/providers` を対象にしているので、Claude は、この決まりを `src/types` を対象に書く。Claude は、今の lint の設定にある全体の変数の名前 `myCustomGlobal` を、oxlint の設定に写さない。Claude は、`frontend/.oxfmtrc.json` に、同じ節の値と、`ignorePatterns` の `src/lib/api/generated/**` を書く。Claude は、`frontend/lint-samples/tsconfig.json` に、型を使う決まりの見本のための設定を書く。Claude は、`frontend/tsconfig.node.json` の `include` に `lintRules.test.ts` を足し、`frontend/tsconfig.app.json` の `exclude` に `lintRules.test.ts` を書く。Claude は、`frontend/package.json` のコマンド `lint`、`lint:fix`、`format`、`format:fix` を oxlint と oxfmt に替える。
   - 完了の確かめ方: 所有者が置いたあと、`cmp` で置き場と本来の場所が同じで、`run-check.sh frontend pnpm exec vitest run src/test/lintRules.test.ts` と `run-check.sh frontend pnpm run typecheck` が成功する
   - 受入基準とテストの対応: 要件4の受入基準2(9つの決まりを引き続き見つける)と要件8の受入基準2(決まりに反するコードで lint が失敗することを確かめる)は、`lintRules.test.ts` の9つの決まりごとの場合で確かめる。要件15の受入基準1と2(すぐ直せる不具合を同じ PR で直し、テストを入れる)は、`lintRules.test.ts` の「型の置き場から機能のまとまりを読み込むと失敗する」で確かめる。要件4の受入基準1、3、4(oxlint と oxfmt に替え、動かない決まりを design の一覧のとおりに消す)は、テストでなく、置いた `.oxlintrc.json` の決まりの名前が design.md の「消す lint の決まりの一覧」に無いことと、置いた `.oxfmtrc.json` が読み込みの行を並べ替える設定を持つことを読んで確かめる
   - _要件: 4.1, 4.2, 4.3, 4.4, 8.2, 15.1, 15.2_
-  - _保留: タスク3.1 と同じ_
 
-- [ ] 3.3 新しい lint が見つけた違反を直し、書式を整える
+- [x] 3.3 新しい lint が見つけた違反を直し、書式を整える
 
   Claude は、新しい lint が今のコードで見つけた違反を画面のコードで直し、`format:fix` で `src/` の書式を整える。
   - 完了の確かめ方: `run-check.sh frontend pnpm run lint` と `run-check.sh frontend pnpm run format` と `run-check.sh frontend pnpm run typecheck` と `run-check.sh frontend pnpm exec vitest run` が成功する
   - 受入基準とテストの対応: 要件4の受入基準1(書式の道具を oxfmt にし、読み込みの行も並べ替える)は、テストでなく、`pnpm run format` の成功と、`format:fix` の差分が空白と読み込みの順だけであることを `git diff --stat` と差分を読んで確かめる
   - _要件: 4.1_
-  - _保留: タスク3.1 と同じ_
 
-- [ ] 3.4 ESLint と Prettier と5つの部品の差分ファイルを消す
+- [x] 3.4 ESLint と Prettier と5つの部品の差分ファイルを消す
 
   Claude は、ESLint と Prettier とそれらの追加の決まりの部品を `frontend/package.json` から消し、`frontend/patches/` の5つのファイルを消す。Claude は、`pnpm-workspace.yaml` の `patchedDependencies` と、minimatch の版の上書きとその説明の文を消し、jest-dom の追加の決まりが求める eslint を任意の依存にする `packageExtensions` を足す。Claude は、`knip.json` の `entry` から `eslint.config.js` を消した完成版を置き場 `place-3/` に作る。`frontend/eslint.config.js` と `frontend/.prettierrc` は Claude が書き換えないファイルなので、所有者に置いてもらって PR を出すタスク3.8で、所有者が消す。
   - 完了の確かめ方: `run-check.sh frontend pnpm install --frozen-lockfile` と `run-check.sh frontend pnpm run lint` が成功し、`run-check.sh frontend pnpm why eslint` が jest-dom の追加の決まりのほかを出さず、`pnpm why minimatch` に 11.0.1 より古い版が無く、`pnpm-lock.yaml` に `---` の行が無い
   - 受入基準とテストの対応: 要件4の受入基準5(ESLint の 10、Biome、両方使う案を採らない)と要件7の受入基準1(要らなくなった差分ファイルと上書きを消す)は、テストでなく、`frontend/package.json` と `pnpm-workspace.yaml` を読んで確かめる。要件8の受入基準3(pnpm の2つの設定を残す)は、`pnpm-workspace.yaml` に `minimumReleaseAge: 4320` と `allowBuilds` が残っていることを読んで確かめる
   - _要件: 4.5, 7.1, 8.3_
-  - _保留: タスク3.1 と同じ_
 
-- [ ] 3.5 escape-hatch が4つの注釈と新しい設定のファイルを見つけるようにする (並行可)
+- [x] 3.5 escape-hatch が4つの注釈と新しい設定のファイルを見つけるようにする (並行可)
 
   Claude は、`.github/scripts/check-escape-hatches.sh` とそのテスト `test-check-escape-hatches.sh` の完成版を、置き場 `place-3/` に作る。スクリプトは、`oxlint-disable`、`eslint-disable`、`oxfmt-ignore`、`prettier-ignore` の4つの注釈と、design.md の「道具ごとの設定のファイルの一覧」の名前の変更を見つける。
   - 完了の確かめ方: 検査用の写しで、`test-check-escape-hatches.sh` が足した場合を含めて成功する
   - 受入基準とテストの対応: 要件9の受入基準1(4つの注釈を見つける)は、`test-check-escape-hatches.sh` の「oxlint-disable を見つける」「eslint-disable を見つける」「oxfmt-ignore を見つける」「prettier-ignore を見つける」で確かめる。要件9の受入基準2の2つ目(escape-hatch の設定のファイルの一覧)は、同じテストの「.oxlintrc.json の変更を見つける」「.oxfmtrc.json の変更を見つける」「orval.config.ts の変更を見つける」で確かめる
   - _要件: 9.1, 9.2_
   - _対象の部品: 品質を守る検査の仕組みの書き換え_
-  - _保留: タスク3.1 と同じ_
 
-- [ ] 3.6 設定のファイルの一覧の残りの4か所と、道具の名前の文書を書き換える
+- [x] 3.6 設定のファイルの一覧の残りの4か所と、道具の名前の文書を書き換える
 
   Claude は、`.github/CODEOWNERS`、`.claude/settings.json`、`.github/claude-auto-fix/prompt.md`、`.claude/skills/verify-frontend/SKILL.md` の完成版を置き場 `place-3/` に作る。Claude は、`.github/CODEOWNERS`、`.claude/settings.json`、`.github/claude-auto-fix/prompt.md` の完成版で、design.md の「道具ごとの設定のファイルの一覧」の名前を足し、`eslint.config.*`、`.prettierrc*`、`prettier.config.*` を消す。Claude は、`SKILL.md` の完成版で、道具の名前をコマンドの名前の説明に替える。Claude は、ルートの `CLAUDE.md` の frontend の品質チェックの設定のファイルの一覧を `frontend/CLAUDE.md` に移して指す形にし、`frontend/CLAUDE.md` の lint と書式の道具の名前を書き換える。
   - 完了の確かめ方: 置き場の3つのファイルと `frontend/CLAUDE.md` の一覧が、design.md の「道具ごとの設定のファイルの一覧」の名前をすべて持ち、ルートの `CLAUDE.md` を `git grep -n -i -e eslint -e prettier -e oxlint -e oxfmt -e vitest -e playwright -e stryker -e knip -e 'vite\.config' -e tsconfig` で探して行が出ず、置き場の `SKILL.md` を `grep -n -i` と同じ8つの道具の名前と2つの設定のファイルの名前で探して行が出ない
   - 受入基準とテストの対応: 要件9の受入基準2(5か所に設定のファイルを足す)と要件11の受入基準1から3(道具の名前を書いてよい文書と、依存しない書き方にする文書と、Node.js の名前を残す文)は、テストでなく、5か所の一覧と `git grep` の出力を読んで確かめる
   - _要件: 9.2, 11.1, 11.2, 11.3_
-  - _保留: タスク3.1 と同じ_
 
-- [ ] 3.7 CI の lint の手順の名前と試しの PR の文とワークフローの文書を書き換える
+- [x] 3.7 CI の lint の手順の名前と試しの PR の文とワークフローの文書を書き換える
 
   Claude は、`.github/workflows/ci.yaml` の手順「Run ESLint」を「Run lint」に替えた完成版と、`.github/scripts/create-canary-prs.sh` の試しの PR の文から道具の名前を消した完成版を、置き場 `place-3/` に作る。Claude は、README のワークフローの一覧の表とつながりの図と、`doc/インフラ設計/Github Actions設計/ワークフロー設計.md` の手順の名前を書き換える。
   - 完了の確かめ方: 検査用の写しで actionlint と `test-check-canary-results.sh` が成功し、置き場の `ci.yaml` の検査とジョブの名前が今の `ci.yaml` と同じである
   - 受入基準とテストの対応: 要件9の受入基準3(コマンドの名前を変えない)と受入基準4(必須の検査の名前を変えない)は、`frontend/package.json` のコマンドの名前と、置き場の `ci.yaml` のジョブの名前を `.github/audit/required-checks.json` と比べて確かめる。要件9の受入基準5の1つ目(試しの PR の仕組みが働く)は、`test-check-canary-results.sh` で確かめる。要件11の受入基準4(README の表と図)は、テストでなく、README を読んで確かめる
   - _要件: 9.3, 9.4, 9.5, 11.1, 11.4_
-  - _保留: タスク3.1 と同じ_
 
-- [ ] 3.8 所有者に置いてもらい、テストをすべて流して PR を出す
+- [x] 3.8 所有者に置いてもらい、テストをすべて流して PR を出す
 
   Claude は、実装のメモの「所有者に置いてもらう」のとおりに、置き場のファイルを所有者に本来の場所へ置いてもらう。同じコマンドで、所有者は `git rm frontend/eslint.config.js frontend/.prettierrc` を打つ。Claude は、`run-check.sh frontend pnpm exec knip` を流し、`.github/scripts/tests/` の変えたスクリプトのテストを Linux のコンテナで流し、shellcheck v0.11.0 と actionlint を流し、`/verify-frontend` を流して PR を出す。
   - 完了の確かめ方: knip とテストと shellcheck と actionlint と `/verify-frontend` が成功し、CI の E2E のテストを含むすべての検査が成功し、PR の本文に「承認が要る理由」と「main に入れたときに本番で起きること」の欄がある
   - 受入基準とテストの対応: 要件9の受入基準5の4つ目(CI の品質チェックと E2E のテストが働く)と要件1の受入基準8の2つ目と4つ目(E2E のテストを流すことと、前とあとの要求を比べること)は、CI の検査の成功で確かめる。要件8の受入基準5(品質の基準を下げてよい例外の範囲)は、テストでなく、PR の差分で消した決まりが design.md の「消す lint の決まりの一覧」の決まりだけであることを読んで確かめる
   - _要件: 1.8, 8.5, 9.5_
-  - _保留: タスク3.1 と同じ_
 
 - [ ] 4. 4つ目の PR で、TypeScript を 7 に替え、道具と残す部品を最新の版に上げる
 - [ ] 4.1 TypeScript の 7 と組み立ての道具とテストの道具の版を上げる
@@ -578,6 +570,10 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - ブラウザに保存する状態のテストの場合: タスク1.11で、Claude は、`themeStore.test.ts` と `userAuthStore.test.ts` の「ブラウザへの保存」の場合で、`window.localStorage` を、書いた値を覚える代わりのものに差し替え、`vi.resetModules` のあとに `@/stores` を読み込み直した状態の置き場で確かめる。ファイルの先頭の読み込みは差し替えより先に動き、そのときに作られた状態の置き場は happy-dom の localStorage に書くためである。今のコードは、localStorage に書けないとき(容量を超えたときなど)に、書くときの例外を状態を変える処理の呼び出し元まで投げる。zustand 5.1.0 の `persist` が、読むときの例外は受け止めるが、書くときの例外は受け止めないためである(タスク1.11で、部品の中のコードを読んで確かめた)。タスク1.11は今のコードのまま通るテストを書くので、この場合を確かめない。タスク6.2で作る `persist` は、design.md の「失敗したときの扱い」のとおり、書けないときも例外を投げずに状態を変えて動き続ける
 - 時間の測り方の pnpm の取り込み: タスク1.12で、Claude は、`run-check.sh` が毎回作る新しいコンテナで Corepack が pnpm を取り込み、その時間が `time pnpm run <コマンド>` の値に入ることを、測った出力で確かめた。取り込みの時間はネットワークで変わり、`format` の値が13秒から28秒まで揺れた。そのため、Claude は、`time` の前に `pnpm --version` を1回打って取り込みを済ませてから測った。タスク8.1であとの時間を測るときも、Claude は、同じく `pnpm --version` を先に打ってから測る。タスク2.1で pnpm を Corepack でなく `npm install -g` で入れると、取り込みが無くなるので、前とあとの条件が同じになる
 - Node.js の 26 の localStorage とテスト: タスク2.3で、Node.js を 26 にすると、frontend の単体テストが 846件中 641件失敗した。Node.js は 25 から自前の localStorage を始めから用意し、保存先のファイルを渡さないと、その localStorage は使えない値になる。Vitest の 4.1.12 は、この値を happy-dom の localStorage に置き換えないので、状態の置き場が保存するところで例外が出る。Claude は、`vite.config.ts` のテストの設定に `execArgv: ["--no-experimental-webstorage"]` を足し、テストを動かす Node.js の自前の localStorage を切った(参照: https://nodejs.org/api/cli.html#--no-experimental-webstorage )。この指定は Vitest の 5 にするまでの一時の手当てである。Vitest は 5.0.0 で、happy-dom を使うテストで localStorage と sessionStorage を happy-dom のものに置き換えるようになった(参照: https://github.com/vitest-dev/vitest/pull/10293 )。タスク4.2で、Claude は、`vite.config.ts` の完成版からこの指定と説明の文を消し、所有者が置いたあと、指定なしで単体テストがすべて通ることを確かめる。通らないときは、Claude は、指定を戻して進めることをせず、所有者に報告する
+- minimatch の上書きを残した理由: タスク3.4の本文は minimatch の版の上書きとその説明の文を消すと書くが、Claude は上書きを残し、説明の文を書き直した。上書きを外すと、@stryker-mutator/core の 9.6.1 が 11.0.1 より古い minimatch の 10.2.6 を入れ、タスク3.4の完了の確かめ方と、要件7の受入基準1と、design.md の「残る回り道の一覧」の「外しても古い版が入らなければ消す」に反するためである(タスク3.4で、上書きを外して `pnpm why minimatch` を打って確かめた)。上書きが要らなくなったかは、タスク6.12で確かめる
+- escape-hatch のテストを流す場所: タスク3.5で、Claude の Git Bash で `test-check-escape-hatches.sh` を流すと、変える前のスクリプトでも21件が失敗した。スクリプトが `frontend/package.json` の設定の欄を比べるのに jq を使い、Git Bash に jq が無いためである。CI は Linux で流すので、Claude は、alpine のコンテナに bash、git、perl、jq と GNU の道具を入れ、置き場のファイルを写したフォルダでテストを流した。タスク3.7とタスク3.8で `.github/scripts/tests/` のテストを流すときも、Claude は同じ形のコンテナで流す
+- タスク3.8で knip の指摘を片付けた: タスク3.8で knip を流すと、main の時点からある指摘が残って失敗した。所有者は、タスク6.11の本文が片付けると書いていない指摘があるので、この PR ですべて片付けると決めた。Claude は、dnd-kit の4つの部品と mui-file-input を `frontend/package.json` から消し、`frontend/src/components/dnd/` と `frontend/src/pages/index.ts` を消し、どこからも使われていない8つの書き出しをやめた。タスク6.11で、これらの部品とファイルはもう無いので、Claude は残りの部品だけを消す。knip の設定の助言(knip.json の入口の3つが重なっている)は、検査を失敗にしないので残した
+- タスク3.8で ESLint と Prettier の名前の残りを書き換えた: `/ship-it` の決まりで、消した道具の名前の残りは同じ PR で消すので、Claude は、タスク7.3が書き換える文書と設定のうち、ESLint と Prettier の名前を書いた行を、タスク3.8で書き換えた。書き換えたのは、`README.md` の使う技術の表のリンターとフォーマッターの行、`.kiro/steering/tech.md`、`.kiro/steering/structure.md`、`REVIEW.md`、`.kiro/settings/templates/specs/design.md`、`.kiro/settings/templates/steering/tech.md`、`docker/frontend/.devcontainer/devcontainer.json` である。タスク7.3では、Claude は、これらのファイルの残りの部品の名前と、`.claude/skills/spec-review/rules/design.md` を書き換える
 
 ## 完了条件(全タスク共通)
 

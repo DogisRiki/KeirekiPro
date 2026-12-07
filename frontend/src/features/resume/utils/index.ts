@@ -1,8 +1,9 @@
+import dayjs from "dayjs";
+import React from "react";
+
 import type { Project, SectionName } from "@/features/resume";
 import { sections, TEMP_ID_PREFIX } from "@/features/resume";
 import { formatDate } from "@/utils";
-import dayjs from "dayjs";
-import React from "react";
 
 export * from "@/features/resume/utils/pdfPreview";
 

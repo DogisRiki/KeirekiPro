@@ -23,8 +23,8 @@ bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage
 
 - `run-check.sh` は、いまの作業フォルダ(worktree のセッションでは worktree の最上位)を読み込んだ1回きりのコンテナで、コマンドを動かす。Claude は、起動したままの常駐コンテナの中で品質チェックを動かさない
 - format失敗時は `pnpm run format:fix`、lint失敗時は `pnpm run lint:fix` で自動修正を先に試す。自動修正も `bash .claude/scripts/parallel/run-check.sh frontend pnpm run format:fix` のように `run-check.sh` で呼ぶ
-- 単発のテストや検査(`npx vitest run <ファイル>` など)も、`bash .claude/scripts/parallel/run-check.sh frontend npx vitest run <ファイル>` のように `run-check.sh` で打つ
-- vitestはテスト実行時に型を検査しない。型の誤りは `pnpm run typecheck`(`tsc -b`。CIの `pnpm run build` と同じ型検査)で検出する
+- 単発のテストや検査(単体テストのコマンドにファイルを渡す `pnpm test <ファイル>` など)も、`bash .claude/scripts/parallel/run-check.sh frontend pnpm test <ファイル>` のように `run-check.sh` で打つ
+- 単体テストのコマンド(`pnpm test` と `pnpm run coverage`)は、テストを流すときに型を検査しない。型の誤りは `pnpm run typecheck`(CIの `pnpm run build` と同じ型検査)で検出する
 - `pnpm run coverage` が終了コード0で終わったときだけ、`run-check.sh` が作業フォルダの `.claude/.state/gate-run-frontend.txt` に品質チェックが通った時刻を書く
 
 ## 順番待ちと検査できないとき
@@ -43,8 +43,8 @@ bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage
 
 - テストへの `.skip` / `.only` / `xit` / `xdescribe` の追加
 - 既存テストのアサーション削除・弱体化(意図的な変更はPR本文に `Test-Change-Justification:` を記載)
-- `@ts-ignore` / `@ts-expect-error` / インライン `eslint-disable` の追加
-- `vite.config.ts` のカバレッジ閾値・`eslint.config.js` のルールの変更(CODEOWNERS保護対象)
+- `@ts-ignore` / `@ts-expect-error` と、lint の検査を外すコメントの注釈の追加(注釈の名前は `frontend/CLAUDE.md`)
+- カバレッジの閾値と lint の決まりを書いた設定のファイルの変更(CODEOWNERS保護対象。ファイルの一覧は `frontend/CLAUDE.md` の「品質チェックの設定のファイル」)
 - カバレッジ不足を「テスト対象の削除」で解消すること
 
 カバレッジ閾値に届かない場合は、**テストを追加して**満たす。

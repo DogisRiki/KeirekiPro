@@ -1,6 +1,7 @@
-import { env } from "@/config/env";
 import { Box, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
+
+import { env } from "@/config/env";
 
 /**
  * フッター

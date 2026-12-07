@@ -1,7 +1,8 @@
+import { fireEvent, screen } from "@testing-library/react";
+
 import type { Resume } from "@/features/resume";
 import { BASIC_INFO_ENTRY_ID, BasicInfoSection, useResumeStore } from "@/features/resume";
 import { renderWithProviders, resetStoresAndMocks } from "@/test";
-import { fireEvent, screen } from "@testing-library/react";
 
 import { cloneResume } from "../../../__tests__/resumeTestData";
 

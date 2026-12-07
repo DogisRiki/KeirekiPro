@@ -1,5 +1,6 @@
-import { createErrorInterceptor } from "@/lib";
 import axios from "axios";
+
+import { createErrorInterceptor } from "@/lib";
 
 /**
  * アプリ共通ベースクライアント

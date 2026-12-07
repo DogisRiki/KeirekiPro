@@ -1,6 +1,7 @@
-import { Button } from "@/components/ui";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { Box, Typography } from "@mui/material";
+
+import { Button } from "@/components/ui";
 
 /**
  * 非同期処理以外のエラー発生時のフォールバックページ

@@ -9,11 +9,6 @@ vi.mock("@/lib", () => ({
     },
 }));
 
-import { lightTheme } from "@/config/theme";
-import type { Resume, SectionName } from "@/features/resume";
-import { BASIC_INFO_ENTRY_ID, RESUME_NOT_FOUND_MESSAGE, ResumeContainer, useResumeStore } from "@/features/resume";
-import { protectedApiClient } from "@/lib";
-import { createAxiosResponse, createTestQueryClient, resetStoresAndMocks } from "@/test";
 import { ThemeProvider } from "@mui/material";
 import { LocalizationProvider } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
@@ -22,6 +17,12 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { AxiosError } from "axios";
 import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
+
+import { lightTheme } from "@/config/theme";
+import type { Resume, SectionName } from "@/features/resume";
+import { BASIC_INFO_ENTRY_ID, RESUME_NOT_FOUND_MESSAGE, ResumeContainer, useResumeStore } from "@/features/resume";
+import { protectedApiClient } from "@/lib";
+import { createAxiosResponse, createTestQueryClient, resetStoresAndMocks } from "@/test";
 
 import { cloneResume, emptyTechStack } from "../../__tests__/resumeTestData";
 

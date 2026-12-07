@@ -16,9 +16,10 @@ vi.mock("react-router", () => ({
     },
 }));
 
+import { act, renderHook } from "@testing-library/react";
+
 import { useNavigationBlocker, useResumeStore } from "@/features/resume";
 import { useLeaveGuardStore, useUserAuthStore } from "@/stores";
-import { act, renderHook } from "@testing-library/react";
 
 describe("useNavigationBlocker", () => {
     beforeEach(() => {

@@ -47,10 +47,11 @@ vi.mock("@/features/resume/hooks/useResumePdfPreview", async () => {
     };
 });
 
-import { BottomMenu, useResumeStore } from "@/features/resume";
-import { renderWithProviders, resetStoresAndMocks } from "@/test";
 import { act, screen, within } from "@testing-library/react";
 import { Route, Routes, useLocation } from "react-router";
+
+import { BottomMenu, useResumeStore } from "@/features/resume";
+import { renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { cloneResume } from "../../__tests__/resumeTestData";
 

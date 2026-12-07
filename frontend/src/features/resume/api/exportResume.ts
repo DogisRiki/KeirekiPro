@@ -1,5 +1,6 @@
-import { protectedApiClient } from "@/lib";
 import type { AxiosResponse } from "axios";
+
+import { protectedApiClient } from "@/lib";
 
 /**
  * エクスポート形式
@@ -9,7 +10,7 @@ export type ExportFormat = "pdf" | "markdown";
 /**
  * PDF出力方法
  */
-export type PdfExportDisposition = "inline" | "attachment";
+type PdfExportDisposition = "inline" | "attachment";
 
 /**
  * PDFフォント種類

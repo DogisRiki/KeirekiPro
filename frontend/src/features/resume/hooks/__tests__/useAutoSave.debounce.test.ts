@@ -1,9 +1,9 @@
+import { act, renderHook } from "@testing-library/react";
 import { vi } from "vitest";
 
 import type { Resume } from "@/features/resume";
 import { useAutoSave, useResumeStore } from "@/features/resume";
 import { resetStoresAndMocks } from "@/test";
-import { act, renderHook } from "@testing-library/react";
 
 /**
  * 自動の保存が入力の止まるのを待つ時間を、偽の時計で確かめる。

@@ -1,6 +1,7 @@
+import type { AxiosError } from "axios";
+
 import { isResumeNotFoundError, isSectionNotFoundError, RESUME_NOT_FOUND_MESSAGE } from "@/features/resume";
 import type { ErrorResponse } from "@/types";
-import type { AxiosError } from "axios";
 
 const axiosError = (status: number, message: string): AxiosError<ErrorResponse> =>
     ({

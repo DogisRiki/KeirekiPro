@@ -1,5 +1,6 @@
-import { protectedApiClient } from "@/lib";
 import type { AxiosResponse } from "axios";
+
+import { protectedApiClient } from "@/lib";
 
 /**
  * ユーザー退会API

@@ -1,7 +1,8 @@
-import { SectionTabs, sections, useResumeStore } from "@/features/resume";
-import { renderWithProviders, resetStoresAndMocks } from "@/test";
 import { screen, within } from "@testing-library/react";
 import { vi } from "vitest";
+
+import { SectionTabs, sections, useResumeStore } from "@/features/resume";
+import { renderWithProviders, resetStoresAndMocks } from "@/test";
 
 /** 画面幅の判定(useMediaQuery)を、スマホ幅かどうかで固定する */
 const mockMobile = (isMobile: boolean) => {
