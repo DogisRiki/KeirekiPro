@@ -1,9 +1,8 @@
 import { useEffect } from "react";
-import ReactGA from "react-ga4";
 import { useLocation } from "react-router";
 
 import { env } from "@/config/env";
-import { toAnalyticsLocation, toAnalyticsPath } from "@/utils";
+import { trackPageView } from "@/lib/analytics";
 
 /**
  * Google Analyticsによるページ遷移を追跡するカスタムフック
@@ -14,10 +13,7 @@ export const useGoogleAnalytics = () => {
 
     useEffect(() => {
         if (!env.GA_MEASUREMENT_ID) return;
-        const page = toAnalyticsPath(pathname);
-        const location = toAnalyticsLocation(window.location.origin, pathname);
-        ReactGA.set({ page_location: location });
-        ReactGA.send({ hitType: "pageview", page, location });
+        trackPageView(pathname);
     }, [pathname]);
 };
 

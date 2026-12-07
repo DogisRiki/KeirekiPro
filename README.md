@@ -173,7 +173,7 @@ claude-auto-fix-target.yamlは、Claude CodeのCLIをdownloads.claude.aiから�
 | フレームワーク | React 19 |
 | ビルドツール | Vite |
 | パッケージマネージャー | pnpm |
-| 状態管理 | Zustand, TanStack Query |
+| 状態管理 | TanStack Query, 自前の状態の置き場(`src/lib/store.ts`) |
 | UIライブラリ | MUI (Material-UI) |
 | ルーティング | React Router v8 |
 | テスト | Vitest, Testing Library |

@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { saveAs } from "file-saver";
 
 import type { ResumeNotFoundHandler } from "@/features/resume";
 import { isResumeNotFoundError } from "@/features/resume";
 import { exportResume } from "@/lib/api/generated";
 import type { ErrorResponse, ExportResumeRequestFormat } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError, ApiResponse } from "@/lib/apiClient";
+import { saveFile } from "@/lib/saveFile";
 import { useErrorMessageStore } from "@/stores";
 import { extractFileName } from "@/utils";
 
@@ -31,7 +31,7 @@ export const useExportResume = (options?: { onResumeNotFound?: ResumeNotFoundHan
             const fileName =
                 extractFileName(response.headers.get("content-disposition") ?? undefined) ?? defaultFileName;
             const blob = new Blob([response.data], { type: contentType });
-            saveAs(blob, fileName);
+            saveFile(blob, fileName);
         },
         onError: async (error) => {
             if (!isResumeNotFoundError(error)) {

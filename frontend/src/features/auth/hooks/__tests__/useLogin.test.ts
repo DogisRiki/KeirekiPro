@@ -49,7 +49,7 @@ describe("useLogin", () => {
     };
 
     beforeEach(() => {
-        // Zustandストアをクリア
+        // 状態の置き場をクリア
         resetStoresAndMocks([]);
         // publicFetchのモックをリセット
         vi.mocked(publicFetch).mockReset();

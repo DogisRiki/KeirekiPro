@@ -2,10 +2,7 @@ import type * as ReactRouter from "react-router";
 import { vi } from "vitest";
 
 // モックをセット
-vi.mock("react-ga4", () => {
-    const m = { send: vi.fn(), set: vi.fn() };
-    return { default: m };
-});
+vi.mock("@/lib/analytics", () => ({ trackPageView: vi.fn() }));
 
 const mockLocation = vi.hoisted(() => ({ pathname: "/foo", search: "?bar=1", hash: "#baz" }));
 
@@ -15,10 +12,10 @@ vi.mock("react-router", async (importOriginal) => ({
 }));
 
 import { render, renderHook } from "@testing-library/react";
-import ReactGA from "react-ga4";
 
 import { env } from "@/config/env";
 import { GoogleAnalytics, useGoogleAnalytics } from "@/hooks/useGoogleAnalytics";
+import { trackPageView } from "@/lib/analytics";
 
 describe("useGoogleAnalytics", () => {
     beforeEach(() => {
@@ -29,34 +26,24 @@ describe("useGoogleAnalytics", () => {
         mockLocation.pathname = "/foo";
     });
 
-    it("GA_MEASUREMENT_IDが設定されている場合、クエリ文字列とハッシュを除いたパスとURLを送ること", () => {
+    it("GA_MEASUREMENT_IDが設定されている場合、クエリ文字列とハッシュを除いたパスで画面の表示を送ること", () => {
         renderHook(() => useGoogleAnalytics());
-        const location = `${window.location.origin}/foo`;
-        expect(ReactGA.set).toHaveBeenCalledWith({ page_location: location });
-        expect(ReactGA.send).toHaveBeenCalledWith({
-            hitType: "pageview",
-            page: "/foo",
-            location,
-        });
+        expect(trackPageView).toHaveBeenCalledTimes(1);
+        expect(trackPageView).toHaveBeenCalledWith("/foo");
     });
 
-    it("パスワード再設定ページでは、トークンを固定の文字列に置き換えて送ること", () => {
+    it("パスが変わったときに、変わったパスで画面の表示を送ること", () => {
+        const { rerender } = renderHook(() => useGoogleAnalytics());
         mockLocation.pathname = "/password/reset/secret-token";
-        renderHook(() => useGoogleAnalytics());
-        const location = `${window.location.origin}/password/reset/:token`;
-        expect(ReactGA.set).toHaveBeenCalledWith({ page_location: location });
-        expect(ReactGA.send).toHaveBeenCalledWith({
-            hitType: "pageview",
-            page: "/password/reset/:token",
-            location,
-        });
+        rerender();
+        expect(trackPageView).toHaveBeenCalledTimes(2);
+        expect(trackPageView).toHaveBeenLastCalledWith("/password/reset/secret-token");
     });
 
-    it("GA_MEASUREMENT_IDが空文字の場合、ReactGA.sendが呼び出されないこと", () => {
+    it("GA_MEASUREMENT_IDが空文字の場合、画面の表示を送らないこと", () => {
         env.GA_MEASUREMENT_ID = "";
         renderHook(() => useGoogleAnalytics());
-        expect(ReactGA.set).not.toHaveBeenCalled();
-        expect(ReactGA.send).not.toHaveBeenCalled();
+        expect(trackPageView).not.toHaveBeenCalled();
     });
 });
 
@@ -69,18 +56,14 @@ describe("GoogleAnalytics", () => {
         mockLocation.pathname = "/foo";
     });
 
-    it("マウント時にReactGA.sendが呼び出されること", () => {
+    it("マウント時に画面の表示を送ること", () => {
         render(<GoogleAnalytics />);
-        expect(ReactGA.send).toHaveBeenCalledWith({
-            hitType: "pageview",
-            page: "/foo",
-            location: `${window.location.origin}/foo`,
-        });
+        expect(trackPageView).toHaveBeenCalledWith("/foo");
     });
 
-    it("GA_MEASUREMENT_IDが空文字の場合、renderしてもReactGA.sendが呼び出されないこと", () => {
+    it("GA_MEASUREMENT_IDが空文字の場合、renderしても画面の表示を送らないこと", () => {
         env.GA_MEASUREMENT_ID = "";
         render(<GoogleAnalytics />);
-        expect(ReactGA.send).not.toHaveBeenCalled();
+        expect(trackPageView).not.toHaveBeenCalled();
     });
 });

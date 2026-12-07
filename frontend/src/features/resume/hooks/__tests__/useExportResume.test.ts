@@ -2,10 +2,10 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// file-saverのモック
-const mockSaveAs = vi.hoisted(() => vi.fn());
-vi.mock("file-saver", () => ({
-    saveAs: mockSaveAs,
+// ファイルを保存させる処理のモック
+const mockSaveFile = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/saveFile", () => ({
+    saveFile: mockSaveFile,
 }));
 
 // モックをセット(送る関数だけを差し替える)
@@ -31,7 +31,7 @@ describe("useExportResume", () => {
 
     beforeEach(() => {
         vi.mocked(protectedFetch).mockReset();
-        mockSaveAs.mockReset();
+        mockSaveFile.mockReset();
     });
 
     it.each([
@@ -71,7 +71,7 @@ describe("useExportResume", () => {
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-        expect(mockSaveAs).toHaveBeenCalledWith(expect.any(Blob), fileName);
+        expect(mockSaveFile).toHaveBeenCalledWith(expect.any(Blob), fileName);
     });
 
     it.each([
@@ -88,7 +88,7 @@ describe("useExportResume", () => {
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-        expect(mockSaveAs).toHaveBeenCalledWith(expect.any(Blob), fileName);
+        expect(mockSaveFile).toHaveBeenCalledWith(expect.any(Blob), fileName);
     });
 
     it("エクスポートが失敗した場合、isErrorがtrueになること", async () => {
@@ -102,7 +102,7 @@ describe("useExportResume", () => {
 
         await waitFor(() => expect(result.current.isError).toBe(true));
 
-        expect(mockSaveAs).not.toHaveBeenCalled();
+        expect(mockSaveFile).not.toHaveBeenCalled();
     });
 
     it("職務経歴書不存在404の場合、呼び出し元の不存在ハンドラーを実行すること", async () => {
@@ -118,6 +118,6 @@ describe("useExportResume", () => {
 
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(onResumeNotFound).toHaveBeenCalledExactlyOnceWith(errorBody);
-        expect(mockSaveAs).not.toHaveBeenCalled();
+        expect(mockSaveFile).not.toHaveBeenCalled();
     });
 });

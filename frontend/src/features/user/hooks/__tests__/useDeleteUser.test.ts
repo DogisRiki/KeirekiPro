@@ -30,7 +30,7 @@ describe("useDeleteUser", () => {
     const wrapper = createQueryWrapper();
 
     beforeEach(() => {
-        // Zustandストアをクリアし、モック関数をリセット
+        // 状態の置き場をクリアし、モック関数をリセット
         resetStoresAndMocks([]);
         vi.mocked(protectedFetch).mockReset();
         mockedNavigate.mockReset();

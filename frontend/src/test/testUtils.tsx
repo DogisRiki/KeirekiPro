@@ -156,7 +156,7 @@ export const resetStoresAndMocks = (mocks: MockItem[]) => {
     // すべてのスパイを元の実装に戻す（前のテストで設定されたスパイを削除）
     vi.restoreAllMocks();
 
-    // Zustandストアをクリア（action を呼ばずに setState で部分更新）
+    // 状態の置き場をクリア（action を呼ばずに setState で部分更新）
     useErrorMessageStore.setState({ message: null, errors: {} });
     useNotificationStore.setState({ message: null, type: undefined, isShow: false });
     useUserAuthStore.setState({ user: null, isAuthenticated: false });

@@ -20,7 +20,7 @@ requirements と違い、**照合できる相手がある**(requirements.md)。�
 - 運用から見える振る舞いの決定(失敗したときの扱い、再試行、通知)
 - 後から変えにくい決定(データの持ち方、外部サービスへの依存)
 
-**申告しないもの**: リポジトリの規約で決まっているもの(backend の層配置、frontend の feature 境界、server state は TanStack Query、client state は Zustand)。選ぶ余地が無いため。
+**申告しないもの**: リポジトリの規約で決まっているもの(backend の層配置、frontend の feature 境界、server state は TanStack Query、client state は `frontend/src/lib/store.ts` の `createStore` で作る自前の状態の置き場)。選ぶ余地が無いため。
 
 ### 2. 要件カバレッジ
 

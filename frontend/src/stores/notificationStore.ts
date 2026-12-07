@@ -1,5 +1,4 @@
-import { create } from "zustand";
-import { devtools } from "zustand/middleware";
+import { createStore } from "@/lib/store";
 
 import { clearErrorMessagesFromStoreCoordinator, registerNotificationStoreClear } from "./storeCoordinator";
 
@@ -14,26 +13,19 @@ interface NotificationState {
 /**
  * 処理結果の通知を管理するストア
  */
-export const useNotificationStore = create<NotificationState>()(
-    devtools(
-        (set) => ({
-            message: null,
-            type: undefined,
-            isShow: false,
-            setNotification: (message, type) => {
-                // テスト環境以外でErrorMessageストアをクリア
-                if (import.meta.env.MODE !== "test") {
-                    clearErrorMessagesFromStoreCoordinator();
-                }
-                set({ message, type, isShow: true }, false, "setNotification");
-            },
-            clearNotification: () => set({ message: null, type: undefined, isShow: false }, false, "clearNotification"),
-        }),
-        {
-            name: "NotificationStore",
-        },
-    ),
-);
+export const useNotificationStore = createStore<NotificationState>((set) => ({
+    message: null,
+    type: undefined,
+    isShow: false,
+    setNotification: (message, type) => {
+        // テスト環境以外でErrorMessageストアをクリア
+        if (import.meta.env.MODE !== "test") {
+            clearErrorMessagesFromStoreCoordinator();
+        }
+        set({ message, type, isShow: true });
+    },
+    clearNotification: () => set({ message: null, type: undefined, isShow: false }),
+}));
 
 registerNotificationStoreClear(() => {
     useNotificationStore.getState().clearNotification();
