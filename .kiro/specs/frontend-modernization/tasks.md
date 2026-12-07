@@ -196,54 +196,48 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件9の受入基準5の4つ目(CI の品質チェックと E2E のテストが働く)と要件1の受入基準8の2つ目と4つ目(E2E のテストを流すことと、前とあとの要求を比べること)は、CI の検査の成功で確かめる。要件8の受入基準5(品質の基準を下げてよい例外の範囲)は、テストでなく、PR の差分で消した決まりが design.md の「消す lint の決まりの一覧」の決まりだけであることを読んで確かめる
   - _要件: 1.8, 8.5, 9.5_
 
-- [ ] 4. 4つ目の PR で、TypeScript を 7 に替え、道具と残す部品を最新の版に上げる
-- [ ] 4.1 TypeScript の 7 と組み立ての道具とテストの道具の版を上げる
+- [x] 4. 4つ目の PR で、TypeScript を 7 に替え、道具と残す部品を最新の版に上げる
+- [x] 4.1 TypeScript の 7 と組み立ての道具とテストの道具の版を上げる
 
   Claude は、TypeScript を 7 に替え、Vite と React のための Vite の追加の道具、Vitest と割合を測る追加の道具、happy-dom、Testing Library と jest-dom と user-event、Playwright、Stryker、knip を最新の版に上げる。版は、公開から72時間が経った最新の版にする。
   - 完了の確かめ方: `run-check.sh frontend pnpm install --frozen-lockfile` が成功し、`pnpm-lock.yaml` に `---` の行が無く、`frontend/package.json` に React Compiler と Vite+ の部品が無い
   - 受入基準とテストの対応: 要件3の受入基準3と4(TypeScript の 7 と Vite の 8 の最新の版)と要件5の受入基準1(6つの道具を最新の版にする)は、テストでなく、`pnpm outdated` の出力に上げた部品が出ないことで確かめる。要件3の受入基準5(React Compiler と Vite+ を入れない)は、`frontend/package.json` を読んで確かめる
   - _要件: 3.3, 3.4, 3.5, 5.1_
-  - _保留: 大タスク3の PR が main に入ったあと、所有者が `/kiro-impl frontend-modernization` を打った会話で、Claude が大タスク4を行う_
 
-- [ ] 4.2 新しい版に合わせた設定のファイルを、所有者に先に置いてもらう
+- [x] 4.2 新しい版に合わせた設定のファイルを、所有者に先に置いてもらう
 
   Claude は、`frontend/vite.config.ts`、`tsconfig.app.json`、`tsconfig.node.json`、`stryker.config.json` の完成版を置き場 `place-4/` に作る。design.md の「書き換えるファイルの一覧」の `tsconfig.json`、`knip.json`、`playwright.config.ts` は、上げた版で書き方が変わったときだけ、同じ置き場に完成版を作る。Claude は、`vite.config.ts` の完成版で、`defineConfig` を `vitest/config` から読み込んで型の付け足しを消し、組み立ての分け方を `codeSplitting.groups` の3つの組に書き直し、`thresholds: {` の下限と junit の出力を今のまま残す。Claude は、`tsconfig` の2つの完成版に `types` を書き、`stryker.config.json` の完成版に `"tsconfigFile": "no-tsconfig-rewrite"` を書く。Claude は、このタスクの終わりに、実装のメモの「所有者に置いてもらう」のとおりに置いてもらう。
   - 完了の確かめ方: 所有者が置いたあと、`cmp` で置き場と本来の場所が同じで、`run-check.sh frontend pnpm exec vite build --mode production` が vendor-mui、vendor-query、vendor の3つの組を出す
   - 受入基準とテストの対応: 要件7の受入基準5(公式の文書が勧める書き方のうち、TypeScript の 7 の `types`、Vitest の `defineConfig`、Vite の `codeSplitting`)は、テストでなく、置いた設定を読んで確かめる。要件8の受入基準1(割合の下限を下げない)は、`vite.config.ts` の下限が 79、59、80、80 のままであることを読んで確かめる
   - _要件: 3.3, 3.4, 7.5, 8.1_
-  - _保留: タスク4.1 と同じ_
 
-- [ ] 4.3 TypeScript の 7 で型のチェックと組み立てが通るように画面のコードを直す
+- [x] 4.3 TypeScript の 7 で型のチェックと組み立てが通るように画面のコードを直す
 
   Claude は、TypeScript の 7 の型のチェックが見つけた誤りを、画面のコードと `src/vite-env.d.ts` で直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm run typecheck` と `run-check.sh frontend pnpm run build` が成功する
   - 受入基準とテストの対応: 要件3の受入基準3(型のチェックと組み立ての前の型のチェックに TypeScript の 7 を使う)は、テストでなく、`pnpm exec tsc --version` が 7 の版を出し、2つのコマンドが成功することで確かめる
   - _要件: 3.3_
-  - _保留: タスク4.1 と同じ_
 
-- [ ] 4.4 テストを Vitest の 5 の書き方に合わせる
+- [x] 4.4 テストを Vitest の 5 の書き方に合わせる
 
   Claude は、ブロックの中の `vi.mock` を外に出し、待たずに書いた確認の文に `await` を付け、`clearMocks` が初めから有効になったことに合わせてテストと `vitest-setup.ts` を直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run` が成功し、`git diff` で消した `expect` の行が無い
   - 受入基準とテストの対応: 要件8の受入基準4(確かめる中身を減らさない)は、テストでなく、`git diff origin/main -- frontend/src` の消した行に `expect` を含む行が無いことで確かめる。要件5の受入基準1(テストの道具を最新の版にする)は、`pnpm exec vitest run` が Vitest の 5 で成功することで確かめる。要件7の受入基準5(Vitest の 5 の `vi.mock` の書き方)は、`git grep -n 'vi.mock' frontend/src` の行がブロックの外にあることで確かめる
   - _要件: 5.1, 7.5, 8.4_
-  - _保留: タスク4.1 と同じ_
 
-- [ ] 4.5 残す画面の部品と React と React Router を最新の版に上げる
+- [x] 4.5 残す画面の部品と React と React Router を最新の版に上げる
 
   Claude は、MUI と Emotion と MUI の絵の記号の集まり、MUI X の日付の部品、dayjs、TanStack Query とその開発用の画面を最新の版に上げる。Claude は、React の 19 と React Router の 8 に新しい版が出ていれば上げる。Claude は、上げた版で変わった書き方を画面のコードで直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm run typecheck` と `run-check.sh frontend pnpm exec vitest run` が成功し、`pnpm-lock.yaml` に `---` の行が無い
   - 受入基準とテストの対応: 要件3の受入基準1と2(React の 19 と React Router の 8 の最新の版)と要件6の受入基準1(4つの部品を残して最新の版にする)は、テストでなく、`pnpm outdated` の出力に上げた部品が出ないことで確かめる
   - _要件: 3.1, 3.2, 6.1_
-  - _保留: タスク4.1 と同じ_
 
-- [ ] 4.6 frontend のテストをすべて流し、E2E のテストを基準と比べて PR を出す
+- [x] 4.6 frontend のテストをすべて流し、E2E のテストを基準と比べて PR を出す
 
   Claude は、`/verify-frontend` と、`run-check.sh frontend pnpm exec stryker run --dryRunOnly` と、`run-check.sh frontend pnpm exec knip` を流して PR を出す。
   - 完了の確かめ方: 3つが成功し、CI の比べる E2E のテストを含むすべての検査が成功し、PR の本文に「承認が要る理由」と「main に入れたときに本番で起きること」の欄がある
   - 受入基準とテストの対応: 要件8の受入基準1(割合の下限)は、`/verify-frontend` の `coverage` で確かめる。要件9の受入基準5の2つ目から4つ目(割合を集める仕組み、変異テストの週1回の報告、CI の検査)は、`coverage` の `json-summary` の出力と、Stryker の空の実行と、CI の成功で確かめる。要件13の受入基準1(配信の形)は、`git diff origin/main --stat` に本番に画面を配るワークフローと `terraform/` が無いことで確かめる。要件1の受入基準8(受入基準1から7を4つの方法で確かめる)は、CI の比べる E2E のテストの成功で確かめる
   - _要件: 1.8, 8.1, 9.5, 13.1_
-  - _保留: タスク4.1 と同じ_
 
 - [ ] 5. 5つ目の PR で、orval と apiClient を入れ、axios と手で書いた API の関数と型を消す
 - [ ] 5.1 apiClient の要求の組み立てと CSRF の対策のヘッダを作る

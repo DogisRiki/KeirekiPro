@@ -5,6 +5,7 @@
     "mutate": ["src/**/*.{ts,tsx}", "!src/**/*.test.{ts,tsx}", "!src/**/__tests__/**", "!src/test/**"],
     "reporters": ["clear-text", "json", "html"],
     "coverageAnalysis": "perTest",
+    "tsconfigFile": "no-tsconfig-rewrite",
     "thresholds": {
         "high": 80,
         "low": 60,
