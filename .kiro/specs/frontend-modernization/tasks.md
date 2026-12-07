@@ -196,7 +196,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件9の受入基準5の4つ目(CI の品質チェックと E2E のテストが働く)と要件1の受入基準8の2つ目と4つ目(E2E のテストを流すことと、前とあとの要求を比べること)は、CI の検査の成功で確かめる。要件8の受入基準5(品質の基準を下げてよい例外の範囲)は、テストでなく、PR の差分で消した決まりが design.md の「消す lint の決まりの一覧」の決まりだけであることを読んで確かめる
   - _要件: 1.8, 8.5, 9.5_
 
-- [ ] 4. 4つ目の PR で、TypeScript を 7 に替え、道具と残す部品を最新の版に上げる
+- [x] 4. 4つ目の PR で、TypeScript を 7 に替え、道具と残す部品を最新の版に上げる
 - [x] 4.1 TypeScript の 7 と組み立ての道具とテストの道具の版を上げる
 
   Claude は、TypeScript を 7 に替え、Vite と React のための Vite の追加の道具、Vitest と割合を測る追加の道具、happy-dom、Testing Library と jest-dom と user-event、Playwright、Stryker、knip を最新の版に上げる。版は、公開から72時間が経った最新の版にする。
@@ -232,7 +232,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件3の受入基準1と2(React の 19 と React Router の 8 の最新の版)と要件6の受入基準1(4つの部品を残して最新の版にする)は、テストでなく、`pnpm outdated` の出力に上げた部品が出ないことで確かめる
   - _要件: 3.1, 3.2, 6.1_
 
-- [ ] 4.6 frontend のテストをすべて流し、E2E のテストを基準と比べて PR を出す
+- [x] 4.6 frontend のテストをすべて流し、E2E のテストを基準と比べて PR を出す
 
   Claude は、`/verify-frontend` と、`run-check.sh frontend pnpm exec stryker run --dryRunOnly` と、`run-check.sh frontend pnpm exec knip` を流して PR を出す。
   - 完了の確かめ方: 3つが成功し、CI の比べる E2E のテストを含むすべての検査が成功し、PR の本文に「承認が要る理由」と「main に入れたときに本番で起きること」の欄がある
