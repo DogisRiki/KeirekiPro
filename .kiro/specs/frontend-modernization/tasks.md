@@ -246,7 +246,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/lib/__tests__/apiClient.test.ts src/lib/__tests__/csrf.test.ts` が成功する
   - 受入基準とテストの対応: 要件1の受入基準2の1つ目(同じ宛先、方法、本文、Cookie、CSRF の対策のヘッダ、Accept)は、`apiClient.test.ts` の「本文が FormData、無し、JSON のときのヘッダと本文」「accept を渡したときと渡さないときの Accept」「ログインが要る要求には XSRF-TOKEN があればいつも付ける」「ログインが要らない要求は同じ宛先のときだけ付ける」と、`csrf.test.ts` の「XSRF-TOKEN で始まる別の名前を読まない」で確かめる。要件1の受入基準2の3つ目と4つ目(送り直さず、待つ時間に上限を設けない)は、`apiClient.test.ts` の「503 と答えが返らないときに送り直さない」「待つ時間の上限を設けない」で確かめる
   - _要件: 1.2, 6.3_
-  - _保留: 大タスク4の PR が main に入ったあと、所有者が `/kiro-impl frontend-modernization` を打った会話で、Claude が大タスク5を行う_
 
 - [ ] 5.2 apiClient のトークンの取り直しとエラーの扱いを作る
 
@@ -254,7 +253,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/lib/__tests__/apiClient.test.ts src/lib/__tests__/apiErrorHandler.test.ts` が成功する
   - 受入基準とテストの対応: 要件1の受入基準3(1回だけ取り直して送り直し、取り直せなければログインの画面に移る)は、`apiClient.test.ts` の「401 で取り直しを1回だけ送り、元の要求を1回送り直す」「取り直しの間の 401 でも取り直しは1回で、どちらも送り直す」「取り直しの間に始まった要求は取り直しを待つ」「取り直せなければ知らせを残してログインの画面に移る」「送り直した要求の 401 では取り直さない」「skipAuthRefresh の要求は取り直さない」で確かめる。要件1の受入基準4(6つのエラーの扱い)は、`apiErrorHandler.test.ts` の6つの場合と「本文が JSON の Blob の 400 でエラーの文を入れる」で確かめる
   - _要件: 1.3, 1.4_
-  - _保留: タスク5.1 と同じ_
 
 - [ ] 5.3 orval の設定を作って型と関数を作る
 
@@ -262,7 +260,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: `run-check.sh frontend pnpm run generate:api` が `src/lib/api/generated/` に auth、users、resumes、masters のディレクトリを作り、`run-check.sh frontend pnpm run typecheck` が成功する
   - 受入基準とテストの対応: 要件14の受入基準1から3(orval で型と関数を作る)は、テストでなく、作ったファイルが `apiClient` と TanStack Query のほかを読み込まないことを `git grep -n '^import' frontend/src/lib/api/generated` で確かめる。要件14の受入基準4(openapi-typescript を使わない)は、`frontend/package.json` を読んで確かめる。要件14の受入基準8(作ったファイルを検査から外す)は、置いた `vite.config.ts`、`knip.json`、`.oxlintrc.json`、`.oxfmtrc.json` を読んで確かめる
   - _要件: 14.1, 14.2, 14.3, 14.4, 14.8_
-  - _保留: タスク5.1 と同じ_
 
 - [ ] 5.4 認証の機能のまとまりを、作った関数に替える (並行可)
 
@@ -271,7 +268,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件14の受入基準1と2(作った型と関数に替え、手で書いた型を消す)は、`src/features/auth` の書き直したテストの宛先と方法と本文の確認で確かめる。要件1の受入基準4の 400 の扱いと 409 の扱いは、`LoginContainer.test.tsx` の今の 409 の場合で確かめる
   - _要件: 14.1, 14.2_
   - _対象の部品: auth の機能のまとまり_
-  - _保留: タスク5.1 と同じ_
 
 - [ ] 5.5 利用者の機能のまとまりを、作った関数に替える (並行可)
 
@@ -280,7 +276,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件14の受入基準1と2(作った型と関数に替え、手で書いた型を消す)は、`src/features/user` の書き直したテストの宛先と方法と本文の確認で確かめる。要件1の受入基準2(multipart の本文が今と同じ)は、所有者に置いてもらって PR を出すタスク5.11で、CI の比べる E2E のテストの「利用者の情報を更新する」で確かめる
   - _要件: 14.1, 14.2_
   - _対象の部品: user の機能のまとまり_
-  - _保留: タスク5.1 と同じ_
 
 - [ ] 5.6 経歴書の一覧と編集を、作った関数に替える (並行可)
 
@@ -289,7 +284,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件14の受入基準2(要求を送る関数も OpenAPI の定義から作る)は、替えたフックの書き直したテストの宛先と方法と本文の確認で確かめる。要件1の受入基準4の 404 の扱いは、`notFoundError` のテストで確かめる
   - _要件: 14.2_
   - _対象の部品: resume の機能のまとまりの一覧と編集のフック_
-  - _保留: タスク5.1 と同じ_
 
 - [ ] 5.7 経歴書の書き出しとバックアップと戻しを、作った関数に替える
 
@@ -298,7 +292,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件1の受入基準2の1つ目(書き出しとバックアップの Accept)は、`useExportResume.test.ts` と `useBackupResume.test.ts` の「Accept を今と同じ値で送る」で確かめる。要件1の受入基準5(ファイルの名前)は、`useExportResume.test.ts`、`useBackupResume.test.ts`、`useResumePdfPreview.test.tsx` の「ヘッダの名前で保存させる」「ヘッダが無ければ既定の名前で保存させる」で確かめる。`useResumePdfPreview.test.tsx` の既定の名前は `resume.pdf` である。要件14の受入基準1(型を OpenAPI の定義から作り、手で書いた型を消す)は、`git grep` の出力と `src/features/resume/api/` が無いことで確かめる
   - _要件: 1.2, 1.5, 14.1_
   - _依存: 5.6_
-  - _保留: タスク5.1 と同じ_
 
 - [ ] 5.8 共通のフックと画面の読み込みを替え、axios の部品を消す
 
@@ -306,7 +299,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: `run-check.sh frontend pnpm run typecheck` と `run-check.sh frontend pnpm exec vitest run src/hooks src/providers src/routes` が成功し、`run-check.sh frontend pnpm why axios` が何も出さず、`pnpm-lock.yaml` に `---` の行が無い
   - 受入基準とテストの対応: 要件6の受入基準3の2つ目(axios と axios-auth-refresh を消して fetch の共通の部品から送る)は、`pnpm why axios` の出力と、`git grep -n -e axios -e "fetch(" -- frontend/src ":!*.test.*" ":!frontend/src/test"` が `apiClient.ts` のほかを出さないことで確かめる。要件1の受入基準3の `GET /api/users/me` の扱いは、`useGetUserInfo` のテストの「skipAuthRefresh を付けて送る」で確かめる
   - _要件: 1.3, 6.3, 7.1_
-  - _保留: タスク5.1 と同じ_
 
 - [ ] 5.9 型と関数を作る手順と、axios の名前を書いた文書を書き換える
 
@@ -314,7 +306,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: 2つの文書に型と関数を作る手順があり、`git grep -n -i axios -- frontend/CLAUDE.md .kiro/steering/tech.md` が行を出さない
   - 受入基準とテストの対応: 要件14の受入基準7(作る手順を2つの文書に書く)と要件11の受入基準7(消す部品の名前を書いた文書を書き換える)は、テストでなく、2つの文書と `git grep` の出力を読んで確かめる。要件14の受入基準6(定義が答えと食い違えば止まって報告する)は、テストでなく、文書の手順と、この PR までに食い違いを見つけたときの所有者への報告の記録で確かめる
   - _要件: 11.1, 11.7, 14.6, 14.7_
-  - _保留: タスク5.1 と同じ_
 
 - [ ] 5.10 作り直しの検査と、脆弱性を直すスクリプトの作り直しの手順を置き場に作る
 
@@ -322,7 +313,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: 検査用の写しで、`test-frontend-vuln-fix.sh` と actionlint が成功する。実装のメモの「作り直しの検査を確かめる写し」で、定義を変えずに作り直すと `git diff` の終わりの番号が 0 になり、`backend/api/openapi.yaml` の1つの要求の名前を変えてから作り直すと 1 になる
   - 受入基準とテストの対応: 要件14の受入基準5(作り直していない型と関数が残る PR を止める)は、作り直しの検査を確かめる写しで定義を変えたときに `git diff` の終わりの番号が 1 になることで確かめる。要件9の受入基準5の4つ目(CI の品質チェックが働く)は、`test-frontend-vuln-fix.sh` の「部品を入れたあとに型と関数を作り直す」で確かめる
   - _要件: 9.5, 14.5_
-  - _保留: タスク5.1 と同じ_
 
 - [ ] 5.11 所有者に置いてもらい、テストをすべて流して PR を出す
 
@@ -330,7 +320,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: テストと shellcheck と actionlint と `/verify-frontend` が成功し、CI の比べる E2E のテストを含むすべての検査が成功する。部品の差分に、`manifest` が `frontend/pnpm-lock.yaml` の行があり、axios と axios-auth-refresh の消した行の `scope` が `runtime`、orval の足した行の `scope` が `development` である。PR の本文に「承認が要る理由」と「main に入れたときに本番で起きること」の欄がある
   - 受入基準とテストの対応: 要件1の受入基準2(要求の中身と回数)と受入基準8の4つ目(要求を記録して前とあとで比べる)は、CI の比べる E2E のテストの成功で確かめる。要件12の受入基準1と2(Dependabot が書き直した部品の版の一覧を読み、本番で動く部品と開発のときだけ使う部品を分ける)は、テストでなく、部品の差分の API の出力で確かめる。要件11の受入基準4(README のワークフローの一覧の表とつながりの図を書き換える)は、README を読んで確かめる
   - _要件: 1.2, 1.8, 11.4, 12.1, 12.2_
-  - _保留: タスク5.1 と同じ_
 
 - [ ] 6. 6つ目の PR で、消す部品を自前の部品に替え、使っていない部品と回り道を消す
 - [ ] 6.1 自前の状態の仕組みを作る
