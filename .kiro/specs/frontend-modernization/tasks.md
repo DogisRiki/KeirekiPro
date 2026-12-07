@@ -436,7 +436,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件7の受入基準5(一覧の書き方に書き換える)は、テストでなく、置いた設定と `git grep` の出力で確かめる
   - _要件: 7.5_
 
-- [ ] 7.2 React の 19 と MUI の公式の文書が勧める書き方に合わせる
+- [x] 7.2 React の 19 と MUI の公式の文書が勧める書き方に合わせる
 
   Claude は、`TextField.tsx`、`BottomMenu.tsx`、`ErrorBunner.tsx` を、`forwardRef` を使わず `ref` を引数で受ける形にし、`resume/utils/index.ts`、`BottomMenu.tsx`、`ErrorBunner.tsx` の `import React` を使う名前だけの読み込みにする。タスク6.5で2段階認証の画面の `inputProps` は無くなっているので、Claude は、テストでないコードに `inputProps` が残っていないことを確かめる。
   - 完了の確かめ方: `run-check.sh frontend pnpm run lint` が `typescript/no-deprecated` の警告とエラーを出さずに成功し、替えた部品を使うテストのファイルが成功し、`git grep -n -e forwardRef -e "import React" -e inputProps -- frontend/src ":!*.test.*"` が行を出さない

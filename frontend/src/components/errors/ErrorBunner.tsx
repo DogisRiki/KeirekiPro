@@ -1,16 +1,14 @@
 import CloseIcon from "@mui/icons-material/Close";
 import { Alert, IconButton, Slide, Snackbar } from "@mui/material";
 import type { TransitionProps } from "@mui/material/transitions";
-import React, { useState } from "react";
+import type { ReactElement, Ref, SyntheticEvent } from "react";
+import { useState } from "react";
 
 import { useErrorMessageStore } from "@/stores";
 
-const SlideDown = React.forwardRef(function SlideDown(
-    props: TransitionProps & { children: React.ReactElement<any, any> },
-    ref: React.Ref<unknown>,
-) {
+const SlideDown = ({ ref, ...props }: TransitionProps & { children: ReactElement<any, any>; ref?: Ref<unknown> }) => {
     return <Slide {...props} direction="down" ref={ref} />;
-});
+};
 
 /**
  * ジェネラルエラー表示バナー
@@ -23,7 +21,7 @@ export const ErrorBanner = () => {
     const duration = 10000;
     const open = Boolean(message && errorId !== dismissedErrorId);
 
-    const handleClose = (_: React.SyntheticEvent | Event, reason?: string) => {
+    const handleClose = (_: SyntheticEvent | Event, reason?: string) => {
         if (reason === "clickaway") return;
         setDismissedErrorId(errorId); // 閉じたエラーを記憶
     };
