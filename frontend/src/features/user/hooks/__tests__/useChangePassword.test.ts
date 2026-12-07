@@ -1,22 +1,24 @@
 import { vi } from "vitest";
 
-// モックをセット
-vi.mock("@/lib", () => ({
-    protectedApiClient: { patch: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
-import type { ChangePasswordPayload } from "@/features/user";
 import { useChangePassword } from "@/features/user";
-import { protectedApiClient } from "@/lib";
+import type { ChangePasswordRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import { createQueryWrapper, mutateHook, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, mutateHook, readRequest, resetStoresAndMocks } from "@/test";
 
 describe("useChangePassword", () => {
     const wrapper = createQueryWrapper();
-    const payload: ChangePasswordPayload = {
+    const payload: ChangePasswordRequest = {
         nowPassword: "current-pass",
         newPassword: "new-pass",
     };
@@ -24,17 +26,16 @@ describe("useChangePassword", () => {
     beforeEach(() => {
         // Zustandストアをクリア
         resetStoresAndMocks([]);
-        // protectedApiClient.patchのモックをリセット
-        vi.mocked(protectedApiClient.patch).mockReset();
+        // protectedFetchのモックをリセット
+        vi.mocked(protectedFetch).mockReset();
         // 各種ストアをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
         vi.spyOn(useNotificationStore.getState(), "setNotification");
     });
 
     it("成功時はエラーストアをクリアし、成功通知がセットされること", async () => {
-        // protectedApiClient.patchの成功レスポンスをセット
-        const mockResponse = { status: 204, data: undefined } as AxiosResponse<void>;
-        vi.mocked(protectedApiClient.patch).mockResolvedValueOnce(mockResponse);
+        // protectedFetchの成功レスポンスをセット
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
 
         // フックをレンダリング
         const { result } = renderHook(() => useChangePassword(), { wrapper });
@@ -44,6 +45,14 @@ describe("useChangePassword", () => {
 
         // 成功状態になるまで待機
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        // パスワードを変える API に、入力したパスワードを送ること
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/users/me/password",
+            method: "PATCH",
+            body: { nowPassword: "current-pass", newPassword: "new-pass" },
+            accept: DEFAULT_ACCEPT,
+        });
 
         // clearErrorsがonMutateとonSuccessで計2回呼び出されること
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(2);

@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
-import { removeAuthProvider } from "@/features/user";
+import { removeAuthProvider } from "@/lib/api/generated";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
 import type { AuthProvider } from "@/types";
 
@@ -14,7 +14,7 @@ export const useRemoveAuthProvider = () => {
     const { setNotification } = useNotificationStore();
     const { clearErrors } = useErrorMessageStore();
 
-    return useMutation<AxiosResponse<void>, AxiosError, AuthProvider>({
+    return useMutation<Awaited<ReturnType<typeof removeAuthProvider>>, ApiError, AuthProvider>({
         mutationFn: (provider) => removeAuthProvider(provider),
         onMutate: () => {
             clearErrors();

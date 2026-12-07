@@ -269,7 +269,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 14.1, 14.2_
   - _対象の部品: auth の機能のまとまり_
 
-- [ ] 5.5 利用者の機能のまとまりを、作った関数に替える (並行可)
+- [x] 5.5 利用者の機能のまとまりを、作った関数に替える (並行可)
 
   Claude は、`frontend/src/features/user/` のフックを作った関数に替え、`frontend/src/features/user/api/` と、user の機能のまとまりだけが使う手で書いた型を消し、テストを書き直す。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/user` が成功し、`git grep -n axios frontend/src/features/user` が行を出さない

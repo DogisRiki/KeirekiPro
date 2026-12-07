@@ -1,17 +1,19 @@
 import { vi } from "vitest";
 
-// モックをセット
-vi.mock("@/lib", () => ({
-    protectedApiClient: { delete: vi.fn() },
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 import { renderHook, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 
 import { useRemoveAuthProvider } from "@/features/user";
-import { protectedApiClient } from "@/lib";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
-import { createQueryWrapper, mutateHook, resetStoresAndMocks } from "@/test";
+import { createApiResponse, createQueryWrapper, mutateHook, readRequest, resetStoresAndMocks } from "@/test";
 import type { AuthProvider, User } from "@/types";
 
 describe("useRemoveAuthProvider", () => {
@@ -34,7 +36,7 @@ describe("useRemoveAuthProvider", () => {
     beforeEach(() => {
         // ストア・モック関数のリセット
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.delete).mockReset();
+        vi.mocked(protectedFetch).mockReset();
         // 各種ストアをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
         vi.spyOn(useUserAuthStore.getState(), "updateUserInfo");
@@ -44,9 +46,8 @@ describe("useRemoveAuthProvider", () => {
     });
 
     it("成功時はエラーストアがクリアされ、ユーザー情報と通知が更新されること", async () => {
-        // protectedApiClient.deleteの成功レスポンスをセット
-        const mockResponse = { status: 204, data: undefined } as AxiosResponse<void>;
-        vi.mocked(protectedApiClient.delete).mockResolvedValueOnce(mockResponse);
+        // protectedFetchの成功レスポンスをセット
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
 
         // フックをレンダリング
         const { result } = renderHook(() => useRemoveAuthProvider(), { wrapper });
@@ -56,6 +57,14 @@ describe("useRemoveAuthProvider", () => {
 
         // 成功状態になるまで待機
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        // 解除する外部認証の名前を宛先に入れて、連携を解除する API を呼ぶこと
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/users/me/auth-provider/google",
+            method: "DELETE",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
 
         // clearErrorsがonMutateとonSuccessで計2回呼び出されること
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(2);

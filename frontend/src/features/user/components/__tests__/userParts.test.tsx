@@ -1,5 +1,4 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import type { AxiosResponse } from "axios";
 import { vi } from "vitest";
 
 import type { SettingMessages } from "@/features/user";
@@ -10,15 +9,22 @@ import {
     PasswordStatusBox,
     ProfileImageField,
 } from "@/features/user";
-import type * as Lib from "@/lib";
-import { protectedApiClient } from "@/lib";
+import type * as ApiClient from "@/lib/apiClient";
+import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import { getBrandIcons, getIconSize, renderWithProviders, resetStoresAndMocks } from "@/test";
+import {
+    createApiResponse,
+    getBrandIcons,
+    getIconSize,
+    readRequest,
+    renderWithProviders,
+    resetStoresAndMocks,
+} from "@/test";
 
 // 確認のメールを送るAPIだけを差し替える
-vi.mock("@/lib", async (importOriginal) => ({
-    ...(await importOriginal<typeof Lib>()),
-    protectedApiClient: { post: vi.fn() },
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
 }));
 
 const baseMessages: SettingMessages = {
@@ -198,7 +204,7 @@ describe("AuthProviderField", () => {
 describe("EmailVerificationStatus", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
-        vi.mocked(protectedApiClient.post).mockReset();
+        vi.mocked(protectedFetch).mockReset();
     });
 
     it("pendingEmail があれば設定待ちのメールアドレスを確認待ちとして出す", () => {
@@ -243,18 +249,21 @@ describe("EmailVerificationStatus", () => {
     });
 
     it("送るボタンを押すと POST /api/users/me/email-verification を呼び、トーストを出す", async () => {
-        vi.mocked(protectedApiClient.post).mockResolvedValueOnce({
-            status: 204,
-            data: undefined,
-        } as AxiosResponse<void>);
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
         const { user } = renderWithProviders(
             <EmailVerificationStatus email={null} emailVerified={false} pendingEmail="pending@example.com" />,
         );
 
         await user.click(screen.getByRole("button", { name: "確認のメールを送る" }));
 
-        // protectedApiClient の baseURL は /api なので、/users/me/email-verification を呼ぶ
-        await waitFor(() => expect(protectedApiClient.post).toHaveBeenCalledWith("/users/me/email-verification"));
+        await waitFor(() =>
+            expect(readRequest(protectedFetch)).toEqual({
+                url: "/api/users/me/email-verification",
+                method: "POST",
+                body: undefined,
+                accept: DEFAULT_ACCEPT,
+            }),
+        );
         await waitFor(() =>
             expect(useNotificationStore.getState()).toMatchObject({
                 message: "確認のメールを送りました。メールの中の確認のリンクを押してください。",

@@ -1,9 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 import { useNavigate } from "react-router";
 
 import { paths } from "@/config/paths";
-import { deleteUser } from "@/features/user";
+import { deleteUser } from "@/lib/api/generated";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
 
 /**
@@ -16,7 +16,7 @@ export const useDeleteUser = () => {
     const { clearErrors } = useErrorMessageStore();
     const navigate = useNavigate();
 
-    return useMutation<AxiosResponse<void>, AxiosError>({
+    return useMutation<Awaited<ReturnType<typeof deleteUser>>, ApiError>({
         mutationFn: () => deleteUser(),
         onMutate: () => {
             clearErrors();

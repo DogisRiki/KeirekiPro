@@ -1,10 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
-import type { UpdateUserInfoPayload } from "@/features/user";
-import { updateUserInfo } from "@/features/user";
+import { updateUserInfo } from "@/lib/api/generated";
+import type { UpdateUserInfoRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
-import type { User } from "@/types";
+import { toUser } from "@/utils";
 
 /**
  * ユーザー情報更新フック
@@ -15,14 +15,14 @@ export const useUpdateUserInfo = () => {
     const { setNotification } = useNotificationStore();
     const { updateUserInfo: patchUser } = useUserAuthStore();
 
-    return useMutation<AxiosResponse<User>, AxiosError, UpdateUserInfoPayload>({
+    return useMutation<Awaited<ReturnType<typeof updateUserInfo>>, ApiError, UpdateUserInfoRequest>({
         mutationFn: (payload) => updateUserInfo(payload),
         onMutate: () => {
             clearErrors();
         },
         onSuccess: (response) => {
             clearErrors();
-            patchUser(response.data); // ストアを反映
+            patchUser(toUser(response.data)); // ストアを反映
             setNotification("ユーザー情報を更新しました。", "success");
         },
     });

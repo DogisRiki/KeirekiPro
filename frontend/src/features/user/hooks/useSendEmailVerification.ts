@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
-import type { AxiosError, AxiosResponse } from "axios";
 
-import { sendEmailVerification } from "@/features/user";
+import { sendAccountEmailVerification } from "@/lib/api/generated";
+import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
 /**
@@ -12,8 +12,8 @@ export const useSendEmailVerification = () => {
     const { clearErrors } = useErrorMessageStore();
     const { setNotification } = useNotificationStore();
 
-    return useMutation<AxiosResponse<void>, AxiosError, void>({
-        mutationFn: () => sendEmailVerification(),
+    return useMutation<Awaited<ReturnType<typeof sendAccountEmailVerification>>, ApiError, void>({
+        mutationFn: () => sendAccountEmailVerification(),
         onMutate: () => {
             clearErrors();
         },
