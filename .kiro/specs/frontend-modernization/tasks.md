@@ -368,7 +368,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 6.3_
   - _対象の部品: エラーを受け止める部品_
 
-- [ ] 6.7 Google Analytics に送る処理を自前で作る
+- [x] 6.7 Google Analytics に送る処理を自前で作る
 
   Claude は、`frontend/src/lib/analytics.ts` の `initAnalytics` と `trackPageView` を作ってテストを書き、`useGoogleAnalytics.tsx` の react-ga4 を替え、`AppProvider.tsx` の react-ga4 の初期化を `initAnalytics` に替える。Claude は、react-ga4 を差し替えていた `useGoogleAnalytics.test.tsx` と `src/providers/__tests__/AppProvider.test.tsx` を、自前の `analytics.ts` を差し替える形に書き直す。エラーを受け止める部品を自前で作るタスク6.6も `AppProvider.tsx` とそのテストを変えるので、Claude は、このタスクをタスク6.6のあとに行う。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/lib/__tests__/analytics.test.ts src/hooks/__tests__ src/providers` が、タスク1.10で書いた `useGoogleAnalytics.dataLayer.test.tsx` を変えずに成功する
@@ -549,6 +549,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - 起動のときの利用者の情報の取得だけに skipAuthRefresh を付けた: タスク5.8の本文は、`GET /api/users/me` を skipAuthRefresh を付けて送り、`useGetUserInfo` のテストで確かめると書く。Claude は、skipAuthRefresh を `AppLoader.tsx` の起動のときの取得だけに付け、`useGetUserInfo`(設定の画面の取得)には付けなかった。design.md の「apiClient」(220行)が skipAuthRefresh を起動のときの取得だけに付けると書き、要件1の受入基準3が、ログインの要る要求が 401 を返したらトークンを取り直して送り直すと書くためである。`useGetUserInfo` に付けると、設定の画面でログインの期限が切れたときにトークンを取り直さずエラーになり、今より悪くなる(要件1の受入基準1)。「skipAuthRefresh を付けて送る」のテストは `routeLoaders.test.ts` に置き、`useGetUserInfo.test.ts` には付けずに送ることのテストを置いた。タスクの本文との食い違いは所有者に報告し、所有者が 2026-12-07 にこの作り方で出荷してよいと判断した
 - 書式の検査の範囲: `pnpm run format` は `./src` だけを見る。Claude は、oxfmt に `e2e` のパスを渡さない。渡すと、検査の対象外の `e2e/regression/` のファイルまで書き換わる
 - useQuery のフックのテスト: 取った値の置き場(QueryClient)をテストどうしで共有すると、前のテストの値が残る。Claude は、`createQueryWrapper` をテストごとに作る
+- gtag の呼び出しの積み方: タスク6.7で、Claude は、Google の測定の仕組み(gtag.js)が、`window.dataLayer` に関数の引数の一覧(arguments)の形で積んだものだけを命令として読み、ただの配列を読み捨てることを、実際のブラウザで確かめた(偽の測定の ID で、引数の一覧と、配列と、`Symbol.toStringTag` を "Arguments" にした物を積み、配列のぶんだけ Google に送られなかった)。Google の例の書き方 `dataLayer.push(arguments)` は lint の prefer-rest-params が拒むので、`analytics.ts` は、`Symbol.toStringTag` を "Arguments" にし、`length` を数え上げに出さない物を積む。gtag.js は `Object.prototype.toString` が "[object Arguments]" になるかで見分けている。`analytics.test.ts` の「呼び出しを、関数の引数の一覧と同じ形で積む」がこの形を確かめる
 
 ## 完了条件(全タスク共通)
 
