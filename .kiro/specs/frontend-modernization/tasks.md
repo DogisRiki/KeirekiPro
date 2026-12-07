@@ -145,7 +145,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: `run-check.sh frontend pnpm install --frozen-lockfile` が成功し、`frontend/lint-samples/src/` に9つの決まりごとの見本があり、`pnpm-lock.yaml` に `---` の行が無い
   - 受入基準とテストの対応: 要件8の受入基準2(決まりに反するコードで lint が失敗することを確かめる)は、このタスクの見本を使うタスク3.2の `lintRules.test.ts` で確かめる。このタスクは見本を作るタスクで、テストは書かない
   - _要件: 8.2_
-  - _保留: 大タスク2の PR が main に入ったあと、所有者が `/kiro-impl frontend-modernization` を打った会話で、Claude が大タスク3を行う_
 
 - [ ] 3.2 lint の決まりの確認のテストと、oxlint と oxfmt の設定を作り、所有者に先に置いてもらう
 
@@ -153,7 +152,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: 所有者が置いたあと、`cmp` で置き場と本来の場所が同じで、`run-check.sh frontend pnpm exec vitest run src/test/lintRules.test.ts` と `run-check.sh frontend pnpm run typecheck` が成功する
   - 受入基準とテストの対応: 要件4の受入基準2(9つの決まりを引き続き見つける)と要件8の受入基準2(決まりに反するコードで lint が失敗することを確かめる)は、`lintRules.test.ts` の9つの決まりごとの場合で確かめる。要件15の受入基準1と2(すぐ直せる不具合を同じ PR で直し、テストを入れる)は、`lintRules.test.ts` の「型の置き場から機能のまとまりを読み込むと失敗する」で確かめる。要件4の受入基準1、3、4(oxlint と oxfmt に替え、動かない決まりを design の一覧のとおりに消す)は、テストでなく、置いた `.oxlintrc.json` の決まりの名前が design.md の「消す lint の決まりの一覧」に無いことと、置いた `.oxfmtrc.json` が読み込みの行を並べ替える設定を持つことを読んで確かめる
   - _要件: 4.1, 4.2, 4.3, 4.4, 8.2, 15.1, 15.2_
-  - _保留: タスク3.1 と同じ_
 
 - [ ] 3.3 新しい lint が見つけた違反を直し、書式を整える
 
@@ -161,7 +159,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: `run-check.sh frontend pnpm run lint` と `run-check.sh frontend pnpm run format` と `run-check.sh frontend pnpm run typecheck` と `run-check.sh frontend pnpm exec vitest run` が成功する
   - 受入基準とテストの対応: 要件4の受入基準1(書式の道具を oxfmt にし、読み込みの行も並べ替える)は、テストでなく、`pnpm run format` の成功と、`format:fix` の差分が空白と読み込みの順だけであることを `git diff --stat` と差分を読んで確かめる
   - _要件: 4.1_
-  - _保留: タスク3.1 と同じ_
 
 - [ ] 3.4 ESLint と Prettier と5つの部品の差分ファイルを消す
 
@@ -169,7 +166,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: `run-check.sh frontend pnpm install --frozen-lockfile` と `run-check.sh frontend pnpm run lint` が成功し、`run-check.sh frontend pnpm why eslint` が jest-dom の追加の決まりのほかを出さず、`pnpm why minimatch` に 11.0.1 より古い版が無く、`pnpm-lock.yaml` に `---` の行が無い
   - 受入基準とテストの対応: 要件4の受入基準5(ESLint の 10、Biome、両方使う案を採らない)と要件7の受入基準1(要らなくなった差分ファイルと上書きを消す)は、テストでなく、`frontend/package.json` と `pnpm-workspace.yaml` を読んで確かめる。要件8の受入基準3(pnpm の2つの設定を残す)は、`pnpm-workspace.yaml` に `minimumReleaseAge: 4320` と `allowBuilds` が残っていることを読んで確かめる
   - _要件: 4.5, 7.1, 8.3_
-  - _保留: タスク3.1 と同じ_
 
 - [ ] 3.5 escape-hatch が4つの注釈と新しい設定のファイルを見つけるようにする (並行可)
 
@@ -178,7 +174,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件9の受入基準1(4つの注釈を見つける)は、`test-check-escape-hatches.sh` の「oxlint-disable を見つける」「eslint-disable を見つける」「oxfmt-ignore を見つける」「prettier-ignore を見つける」で確かめる。要件9の受入基準2の2つ目(escape-hatch の設定のファイルの一覧)は、同じテストの「.oxlintrc.json の変更を見つける」「.oxfmtrc.json の変更を見つける」「orval.config.ts の変更を見つける」で確かめる
   - _要件: 9.1, 9.2_
   - _対象の部品: 品質を守る検査の仕組みの書き換え_
-  - _保留: タスク3.1 と同じ_
 
 - [ ] 3.6 設定のファイルの一覧の残りの4か所と、道具の名前の文書を書き換える
 
@@ -186,7 +181,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: 置き場の3つのファイルと `frontend/CLAUDE.md` の一覧が、design.md の「道具ごとの設定のファイルの一覧」の名前をすべて持ち、ルートの `CLAUDE.md` を `git grep -n -i -e eslint -e prettier -e oxlint -e oxfmt -e vitest -e playwright -e stryker -e knip -e 'vite\.config' -e tsconfig` で探して行が出ず、置き場の `SKILL.md` を `grep -n -i` と同じ8つの道具の名前と2つの設定のファイルの名前で探して行が出ない
   - 受入基準とテストの対応: 要件9の受入基準2(5か所に設定のファイルを足す)と要件11の受入基準1から3(道具の名前を書いてよい文書と、依存しない書き方にする文書と、Node.js の名前を残す文)は、テストでなく、5か所の一覧と `git grep` の出力を読んで確かめる
   - _要件: 9.2, 11.1, 11.2, 11.3_
-  - _保留: タスク3.1 と同じ_
 
 - [ ] 3.7 CI の lint の手順の名前と試しの PR の文とワークフローの文書を書き換える
 
@@ -194,7 +188,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: 検査用の写しで actionlint と `test-check-canary-results.sh` が成功し、置き場の `ci.yaml` の検査とジョブの名前が今の `ci.yaml` と同じである
   - 受入基準とテストの対応: 要件9の受入基準3(コマンドの名前を変えない)と受入基準4(必須の検査の名前を変えない)は、`frontend/package.json` のコマンドの名前と、置き場の `ci.yaml` のジョブの名前を `.github/audit/required-checks.json` と比べて確かめる。要件9の受入基準5の1つ目(試しの PR の仕組みが働く)は、`test-check-canary-results.sh` で確かめる。要件11の受入基準4(README の表と図)は、テストでなく、README を読んで確かめる
   - _要件: 9.3, 9.4, 9.5, 11.1, 11.4_
-  - _保留: タスク3.1 と同じ_
 
 - [ ] 3.8 所有者に置いてもらい、テストをすべて流して PR を出す
 
@@ -202,7 +195,6 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: knip とテストと shellcheck と actionlint と `/verify-frontend` が成功し、CI の E2E のテストを含むすべての検査が成功し、PR の本文に「承認が要る理由」と「main に入れたときに本番で起きること」の欄がある
   - 受入基準とテストの対応: 要件9の受入基準5の4つ目(CI の品質チェックと E2E のテストが働く)と要件1の受入基準8の2つ目と4つ目(E2E のテストを流すことと、前とあとの要求を比べること)は、CI の検査の成功で確かめる。要件8の受入基準5(品質の基準を下げてよい例外の範囲)は、テストでなく、PR の差分で消した決まりが design.md の「消す lint の決まりの一覧」の決まりだけであることを読んで確かめる
   - _要件: 1.8, 8.5, 9.5_
-  - _保留: タスク3.1 と同じ_
 
 - [ ] 4. 4つ目の PR で、TypeScript を 7 に替え、道具と残す部品を最新の版に上げる
 - [ ] 4.1 TypeScript の 7 と組み立ての道具とテストの道具の版を上げる
