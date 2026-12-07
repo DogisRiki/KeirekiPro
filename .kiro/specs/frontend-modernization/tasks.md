@@ -167,7 +167,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件4の受入基準5(ESLint の 10、Biome、両方使う案を採らない)と要件7の受入基準1(要らなくなった差分ファイルと上書きを消す)は、テストでなく、`frontend/package.json` と `pnpm-workspace.yaml` を読んで確かめる。要件8の受入基準3(pnpm の2つの設定を残す)は、`pnpm-workspace.yaml` に `minimumReleaseAge: 4320` と `allowBuilds` が残っていることを読んで確かめる
   - _要件: 4.5, 7.1, 8.3_
 
-- [ ] 3.5 escape-hatch が4つの注釈と新しい設定のファイルを見つけるようにする (並行可)
+- [x] 3.5 escape-hatch が4つの注釈と新しい設定のファイルを見つけるようにする (並行可)
 
   Claude は、`.github/scripts/check-escape-hatches.sh` とそのテスト `test-check-escape-hatches.sh` の完成版を、置き場 `place-3/` に作る。スクリプトは、`oxlint-disable`、`eslint-disable`、`oxfmt-ignore`、`prettier-ignore` の4つの注釈と、design.md の「道具ごとの設定のファイルの一覧」の名前の変更を見つける。
   - 完了の確かめ方: 検査用の写しで、`test-check-escape-hatches.sh` が足した場合を含めて成功する
@@ -571,6 +571,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - 時間の測り方の pnpm の取り込み: タスク1.12で、Claude は、`run-check.sh` が毎回作る新しいコンテナで Corepack が pnpm を取り込み、その時間が `time pnpm run <コマンド>` の値に入ることを、測った出力で確かめた。取り込みの時間はネットワークで変わり、`format` の値が13秒から28秒まで揺れた。そのため、Claude は、`time` の前に `pnpm --version` を1回打って取り込みを済ませてから測った。タスク8.1であとの時間を測るときも、Claude は、同じく `pnpm --version` を先に打ってから測る。タスク2.1で pnpm を Corepack でなく `npm install -g` で入れると、取り込みが無くなるので、前とあとの条件が同じになる
 - Node.js の 26 の localStorage とテスト: タスク2.3で、Node.js を 26 にすると、frontend の単体テストが 846件中 641件失敗した。Node.js は 25 から自前の localStorage を始めから用意し、保存先のファイルを渡さないと、その localStorage は使えない値になる。Vitest の 4.1.12 は、この値を happy-dom の localStorage に置き換えないので、状態の置き場が保存するところで例外が出る。Claude は、`vite.config.ts` のテストの設定に `execArgv: ["--no-experimental-webstorage"]` を足し、テストを動かす Node.js の自前の localStorage を切った(参照: https://nodejs.org/api/cli.html#--no-experimental-webstorage )。この指定は Vitest の 5 にするまでの一時の手当てである。Vitest は 5.0.0 で、happy-dom を使うテストで localStorage と sessionStorage を happy-dom のものに置き換えるようになった(参照: https://github.com/vitest-dev/vitest/pull/10293 )。タスク4.2で、Claude は、`vite.config.ts` の完成版からこの指定と説明の文を消し、所有者が置いたあと、指定なしで単体テストがすべて通ることを確かめる。通らないときは、Claude は、指定を戻して進めることをせず、所有者に報告する
 - minimatch の上書きを残した理由: タスク3.4の本文は minimatch の版の上書きとその説明の文を消すと書くが、Claude は上書きを残し、説明の文を書き直した。上書きを外すと、@stryker-mutator/core の 9.6.1 が 11.0.1 より古い minimatch の 10.2.6 を入れ、タスク3.4の完了の確かめ方と、要件7の受入基準1と、design.md の「残る回り道の一覧」の「外しても古い版が入らなければ消す」に反するためである(タスク3.4で、上書きを外して `pnpm why minimatch` を打って確かめた)。上書きが要らなくなったかは、タスク6.12で確かめる
+- escape-hatch のテストを流す場所: タスク3.5で、Claude の Git Bash で `test-check-escape-hatches.sh` を流すと、変える前のスクリプトでも21件が失敗した。スクリプトが `frontend/package.json` の設定の欄を比べるのに jq を使い、Git Bash に jq が無いためである。CI は Linux で流すので、Claude は、alpine のコンテナに bash、git、perl、jq と GNU の道具を入れ、置き場のファイルを写したフォルダでテストを流した。タスク3.7とタスク3.8で `.github/scripts/tests/` のテストを流すときも、Claude は同じ形のコンテナで流す
 
 ## 完了条件(全タスク共通)
 
