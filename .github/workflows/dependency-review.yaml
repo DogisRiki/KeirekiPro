@@ -57,11 +57,15 @@ jobs:
           persist-credentials: false
 
       # Go の版は backend/go.mod に書いた版を使う。ci.yaml の backend-go のジョブと同じにする
+      # Go のキャッシュは使わない。setup-go のキャッシュの名前は Go の版と go.sum だけで決まり、ci.yaml の
+      # backend-go と同じ名前になる。このジョブは部品を取ってくるだけで backend-go より先に終わるので、
+      # 組み立て済みのファイルの無いキャッシュを先に保存してしまう。同じ名前のキャッシュは上書きできないため、
+      # backend-go が組み立て済みのファイルを残せず、毎回すべてを組み立て直すことになる
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          cache: false
 
       # go mod download は、取ってきた部品を go.sum と Go の検査の値のデータベースで確かめる。
       # go mod verify は、取ってきたあとの部品が書き換わっていないことを確かめる
@@ -90,11 +94,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # Go のキャッシュを使わない理由は、上のジョブの Set up Go に書いたとおり
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          cache: false
 
       # go-build-target に本番の実行ファイルの main を渡し、go.mod の tool に書いた
       # 開発の道具の部品を一覧に入れない
