@@ -376,7 +376,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - _要件: 1.7, 6.3_
   - _依存: 6.6_
 
-- [ ] 6.8 色を選ぶ欄を自前で作る (並行可)
+- [x] 6.8 色を選ぶ欄を自前で作る (並行可)
 
   Claude は、design.md の「色を選ぶ欄」の節のとおりに `frontend/src/components/ui/ColorPicker.tsx` を作ってテストを書き、`ResumePdfPreviewModal.tsx` の react-colorful を替える。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/components/ui/__tests__/ColorPicker.test.tsx src/features/resume/components/export` が、色を選ぶ欄のテストを書くタスク1.8で足した場合を変えずに成功する

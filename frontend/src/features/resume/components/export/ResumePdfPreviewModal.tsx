@@ -20,8 +20,8 @@ import {
     useTheme,
 } from "@mui/material";
 import { useMemo, useState } from "react";
-import { HexColorPicker } from "react-colorful";
 
+import { ColorPicker } from "@/components/ui/ColorPicker";
 import { hexToRgb, PDF_FONT_SIZE_OPTIONS, rgbToHex } from "@/features/resume";
 import type { PdfSettings, PdfSettingsFontFamily } from "@/lib/api/generated/keirekiProAPI.schemas";
 
@@ -254,17 +254,8 @@ export const ResumePdfPreviewModal = ({
                     <Typography variant="subtitle2" sx={{ mt: 0.25 }}>
                         表ヘッダー色
                     </Typography>
-                    <Box
-                        sx={{
-                            px: 1.5,
-                            py: 0.25,
-                            "& .react-colorful": {
-                                width: "100%",
-                                height: 155,
-                            },
-                        }}
-                    >
-                        <HexColorPicker color={`#${hex}`} onChange={(value) => updateHex(value)} />
+                    <Box sx={{ px: 1.5, py: 0.25 }}>
+                        <ColorPicker color={`#${hex}`} onChange={updateHex} />
                     </Box>
                     <TextField
                         label="カラーコード"
