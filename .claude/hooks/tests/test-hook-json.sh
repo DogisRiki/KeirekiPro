@@ -56,9 +56,9 @@ expect "JSON でない入力では何も出さない" 'not json' "" extract a
 expect "空の入力では何も出さない" '' "" extract a
 expect "全体が配列の入力では何も出さない" '[1]' "" extract a
 
-echo "--- 9本のフックが部品を読み込む"
+echo "--- 10本のフックが部品を読み込む"
 for h in protect-main check-verify-before-stop session-registry resume-after-usage-limit record-spec-review \
-    restore-after-compact check-spec-review-before-stop check-ship-watch-before-stop check-encoding; do
+    restore-after-compact check-spec-review-before-stop check-ship-watch-before-stop check-encoding check-owner-commands-before-stop; do
     if grep -q '^\. .*/hook-json\.sh"$' "$HOOKS/$h.sh" && ! grep -q '^extract()\|^payload=' "$HOOKS/$h.sh"; then
         pass=$((pass + 1))
         printf 'ok: %s.sh が部品を読み込み、自分では入力を読まない\n' "$h"
