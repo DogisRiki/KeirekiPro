@@ -450,7 +450,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件11の受入基準1、2、5、6(書き換えるファイルの全部を一覧のとおりに書き換える)は、テストでなく、`git grep` の出力と design.md の一覧を突き合わせて確かめる
   - _要件: 11.1, 11.2, 11.5, 11.6_
 
-- [ ] 7.4 `.gitignore` の不足を直し、見つけた不具合の扱いをまとめる
+- [x] 7.4 `.gitignore` の不足を直し、見つけた不具合の扱いをまとめる
 
   Claude は、`frontend/.gitignore` に `.stryker-tmp/`、`reports/`、`.vitest/` を足す。Claude は、大タスク1からこの大タスクまでで見つけた不具合を、すぐ直したものと、起票したものに分けて、PR の本文に書く。
   - 完了の確かめ方: `git check-ignore frontend/.stryker-tmp/a frontend/reports/a frontend/.vitest/a` が3つのパスを出す

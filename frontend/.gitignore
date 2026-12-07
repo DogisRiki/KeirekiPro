@@ -30,6 +30,11 @@ coverage
 # tests
 test-results
 playwright-report
+.vitest/
+
+# Stryker(変異テストの作業のフォルダと報告)
+.stryker-tmp/
+/reports/
 
 # Allow only these mode env files
 !.env.development
