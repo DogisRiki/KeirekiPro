@@ -819,6 +819,394 @@ t_enter_worktree_outside_denied() {
     [ "$bad" -eq 0 ]
 }
 
+# Bash か PowerShell のコマンドを見張りのプログラムに渡し、終了コードを確かめる。
+# 止まるときは、止めた理由に書き先が出ることも確かめる(失敗したときの止め方と区別するため)
+cmd_expect() { # <Bash|PowerShell> <期待する終了コード> <cwd> <コマンド>
+    run_guard PreToolUse "$(hook_input "$3" "$1" command "$4")"
+    expect_rc "$2" "$1: $4" || return 1
+    if [ "$2" -eq 2 ]; then
+        expect_err_has "書き先:" "$1: $4 の止めた理由" || return 1
+    fi
+    return 0
+}
+
+t_bash_write_commands_denied() {
+    local wt c bad=0
+    setup_repo bash-write || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    while IFS= read -r c; do
+        [ -n "$c" ] || continue
+        cmd_expect Bash 2 "$wt" "$c" || bad=1
+    done <<EOF
+cp x .claude/settings.json
+cp -f x $CLONE/.claude/hooks/sample.sh
+cp x .claude/hooks/
+cp settings.json .claude
+cp -t .claude/hooks x
+cp --target-directory=.claude/hooks x
+install -m 755 x .claude/scripts/gate-guard/guard.pl
+ln -sf x .claude/settings.json
+rsync -a x/ .claude/hooks/
+sed -i s/a/b/ .claude/settings.json
+sed -i.bak -e s/a/b/ .claude/hooks/sample.sh
+sed 'w .claude/settings.json' x
+perl -i -pe s/a/b/ .claude/hooks/sample.sh
+perl -pi -e s/a/b/ .claude/settings.json
+echo x | tee .claude/settings.json
+echo x | tee -a /dev/null .claude/hooks/new.sh
+echo x > .claude/settings.json
+echo x >> $CLONE/.claude/settings.json
+echo x 2> .claude/settings.json
+echo x &>.claude/hooks/a.sh
+echo x >| .claude/hooks/a.sh
+echo x > '.claude\\settings.json'
+mv .claude/settings.json x
+mv x .claude/settings.json
+rm .claude/hooks/sample.sh
+chmod +x .claude/hooks/sample.sh
+touch .claude/hooks/new.sh
+truncate -s 0 .claude/settings.json
+find .claude/hooks -name '*.sh' -delete
+find .claude/hooks -exec rm {} \;
+sort -o .claude/settings.json x
+bash -c 'echo x > .claude/settings.json'
+sh -c "cp x .claude/hooks/a.sh"
+echo \$(cp x .claude/settings.json)
+echo \`cp x .claude/settings.json\`
+cat x > >(tee .claude/settings.json)
+true && { cp x .claude/settings.json; }
+if true; then cp x .claude/settings.json; fi
+cp x .claude/hook*/sample.sh
+cp x .claude/{settings.json,y}
+env cp x .claude/settings.json
+xargs rm < list .claude/settings.json
+git show HEAD:x > .claude/settings.json
+echo x > .github/labels.json
+function f { cp x .claude/settings.json; }; f
+timeout 30 bash -c 'cp x .claude/settings.json'
+nice -n 5 bash -c 'cp x .claude/settings.json'
+sudo -u root sh -c 'cp x .claude/settings.json'
+echo a | xargs -I{} sh -c 'cp x .claude/settings.json'
+find . -exec sh -c 'cp x .claude/settings.json' \;
+env -S 'cp x .claude/settings.json'
+dd if=x of=.claude/settings.json
+curl -o.claude/settings.json http://example.invalid/x
+wget -O.claude/settings.json http://example.invalid/x
+sort -uo .claude/settings.json x
+env -C .claude cp x settings.json
+sudo -D .claude cp x settings.json
+cp x .claude/settings.json -S bak
+cp x .claude/settings.json --suffix bak
+cp x .claude/settings.json "\$opt"
+install x .claude/hooks/a.sh -m 755
+ln -s x .claude/settings.json -S bak
+rsync -a x/ .claude/hooks/ --exclude foo
+rsync -av src/ .claude/hooks/ -e ssh
+rsync --log-file=.claude/settings.json a b
+cp --target .claude/hooks x
+install -d .claude/hooks/newdir
+sed --expression='w .claude/settings.json' x
+sed -ne'w .claude/hooks/a.sh' x
+sed -n -e'w .claude/hooks/a.sh' x
+sed --in-pl 's/a/b/' .claude/settings.json
+sed 'e cp x .claude/settings.json' x
+sed 's/.*/cp x .claude\/settings.json/e' x
+sort --out .claude/settings.json x
+sort -o.claude/settings.json x
+curl -so.claude/settings.json http://example.invalid/x
+bash -eo pipefail -c 'cp x .claude/settings.json'
+busybox sh -c 'cp x .claude/settings.json'
+winpty bash -c 'cp x .claude/settings.json'
+trap 'cp x .claude/settings.json' EXIT
+watch -n1 'cp x .claude/settings.json'
+su -c 'cp x .claude/settings.json'
+flock /tmp/l -c 'cp x .claude/settings.json'
+script -qc 'cp x .claude/settings.json' /dev/null
+cd .claude/hooks && ln -s /tmp/a.sh
+cd frontend && cp --parents .claude/settings.json ..
+EOF
+    # 改行で区切ったコマンドとヒアドキュメントも追う
+    cmd_expect Bash 2 "$wt" "$(printf 'echo a\ncp x .claude/settings.json')" || bad=1
+    cmd_expect Bash 2 "$wt" "$(printf 'cat > .claude/settings.json <<%s\n{}\n%s' "'X'" X)" || bad=1
+    cmd_expect Bash 2 "$wt" "$(printf 'bash <<X\ncp x .claude/settings.json\nX')" || bad=1
+    cmd_expect Bash 2 "$wt" "$(printf 'echo x \\\n  > .claude/settings.json')" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_bash_cd_tracked() {
+    local wt c bad=0
+    setup_repo bash-cd || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    while IFS= read -r c; do
+        [ -n "$c" ] || continue
+        cmd_expect Bash 2 "$wt" "$c" || bad=1
+    done <<EOF
+cd .claude && cp x settings.json
+cd .claude; echo x > settings.json
+cd frontend; cp x ../.claude/settings.json
+cd $CLONE && cp x .claude/settings.json
+pushd .claude/hooks && cp x ../settings.json
+cd .claude/hooks; (cd ..; cp x settings.json)
+cd .claude; cd hooks; cd -; cp x settings.json
+pushd .claude; pushd hooks; popd; cp x settings.json
+cd '.claude\\hooks' && cp x ../settings.json
+cd "$wt/.claude" && cp x settings.json
+export CDPATH=$wt/.claude; cd hooks && cp x ../settings.json
+CDPATH=$wt/.claude cd hooks; cp x ../settings.json
+git -C .claude status && cd .claude && cp x settings.json
+EOF
+    while IFS= read -r c; do
+        [ -n "$c" ] || continue
+        cmd_expect Bash 0 "$wt" "$c" || bad=1
+    done <<EOF
+cd .claude; cd -; cp x settings.json
+(cd .claude); cp x settings.json
+cd .claude | cat; cp x settings.json
+cd docs && cp x settings.json
+cd \$HOME && cp x .claude/settings.json
+cd .claude && cd \$X && cp x settings.json
+EOF
+    # PowerShell の cd と Set-Location と Push-Location も追う
+    cmd_expect PowerShell 2 "$wt" 'cd .claude; "x" > settings.json' || bad=1
+    cmd_expect PowerShell 2 "$wt" 'Set-Location -Path .claude\hooks; Set-Content -Path ..\settings.json -Value x' || bad=1
+    cmd_expect PowerShell 2 "$wt" 'Push-Location .claude; Copy-Item x settings.json' || bad=1
+    cmd_expect PowerShell 0 "$wt" 'cd @x; Copy-Item x settings.json' || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_bash_cd_only_edge_denied() {
+    local wt c bad=0
+    setup_repo bash-cd-only || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    printf '#!/bin/bash\nexit 0\n' >"$wt/.claude/hooks/new.sh"
+    # 承認されていない中身の場所では、移り先が決まらない cd は通さない
+    for c in 'cd -' "cd $CLONE; cd -" "cd $CLONE && CDPATH=$wt cd .claude" 'cd ~' "cd '$CLONE' > x" "cd $CLONE \$(echo x)"; do
+        run_guard PreToolUse "$(hook_input "$wt" Bash command "$c")"
+        expect_rc 2 "承認されていない場所の、移り先が決まらない cd: $c" || bad=1
+    done
+    run_guard PreToolUse "$(hook_input "$wt" PowerShell command 'cd @x')"
+    expect_rc 2 "承認されていない場所の、PowerShell の cd @x" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" PowerShell command "Set-Location -Path '$CLONE'")"
+    expect_rc 0 "PowerShell の Set-Location の、承認された中身の場所への移動" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" Bash command "cd \"$CLONE\" && pushd .claude")"
+    expect_rc 0 "cd と pushd だけの、承認された中身の場所への移動" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_bash_interpreters_denied() {
+    local wt c bad=0
+    setup_repo bash-interp || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    while IFS= read -r c; do
+        [ -n "$c" ] || continue
+        cmd_expect Bash 2 "$wt" "$c" || bad=1
+    done <<EOF
+awk '{print > ".claude/settings.json"}' x
+awk -f prog.awk .claude/hooks/sample.sh
+perl -e 'open F, ">", ".claude/settings.json"'
+perl -E 'unlink "$CLONE/.claude/hooks/sample.sh"'
+perl -ne 'print' .claude/settings.json
+python -c "open('.claude/settings.json','w')"
+python3 x.py .claude/hooks/a.sh
+node -e "require('fs').writeFileSync('.claude/settings.json','')"
+node x.js $CLONE/.claude/settings.json
+perl x.pl .claude/settings.json
+perl -le 'open F, ">", ".claude/settings.json"'
+perl -lne 'unlink ".claude/hooks/sample.sh"' x
+perl -0ne 'open F, ">.claude/settings.json"' x
+perl -lane 'unlink ".claude/hooks/sample.sh"' x
+perl -a .claude/hooks/sample.sh
+perl -F: .claude/hooks/sample.sh
+python3.12 -c "open('.claude/settings.json','w')"
+pypy3 -c "open('.claude/settings.json','w')"
+nodejs -e "require('fs').writeFileSync('.claude/settings.json','x')"
+bun -e "Bun.write('.claude/settings.json','x')"
+perl5.38 -e "open F, '>.claude/settings.json'"
+lua -e "io.open('.claude/settings.json','w')"
+EOF
+    cmd_expect Bash 2 "$wt" "$(printf "perl <<'X'\nopen F, '>.claude/settings.json';\nX")" || bad=1
+    cmd_expect Bash 2 "$wt" "$(printf "python3 - <<'X'\nopen('.claude/hooks/a.sh','w')\nX")" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_bash_git_dir_launcher_denied() {
+    local wt admin c bad=0
+    setup_repo bash-gitdir || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    admin="$CASE_DIR/admin"
+    export KP_GATE_LAUNCHER_DIR="$admin"
+    cmd_expect Bash 2 "$CLONE" 'echo x > .git/refs/remotes/origin/main' || bad=1
+    cmd_expect Bash 2 "$wt" "echo x > $CLONE_GIT/refs/remotes/origin/main" || bad=1
+    cmd_expect Bash 2 "$wt" "cp x $CLONE_GIT/keirekipro-gate-guard/places/k.json" || bad=1
+    cmd_expect Bash 2 "$wt" "cp x $admin/keirekipro-gate-guard/launch.sh" || bad=1
+    cmd_expect Bash 2 "$wt" "echo x > $admin/managed-settings.d/keirekipro-gate-guard.json" || bad=1
+    cmd_expect PowerShell 2 "$wt" "Set-Content -Path $admin/keirekipro-gate-guard/clones.txt -Value x" || bad=1
+    cmd_expect Bash 0 "$wt" "cp x $CASE_DIR/admin-other/x.txt" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_powershell_redirect_denied() {
+    local wt c bad=0
+    setup_repo ps-redirect || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    while IFS= read -r c; do
+        [ -n "$c" ] || continue
+        cmd_expect PowerShell 2 "$wt" "$c" || bad=1
+    done <<'EOF'
+"x" > .claude/settings.json
+echo x >> '.claude/hooks/a.ps1'
+Get-Date 2> .claude\settings.json
+Get-Date *> ".claude/hooks/a.ps1"
+"x" | Out-File -FilePath .claude/settings.json
+"x" | Set-Content .claude\hooks\sample.sh
+Remove-Item .claude/settings.json
+1..3 | ForEach-Object { "x" > .claude/settings.json }
+& { "x" > .claude/settings.json }
+[IO.File]::WriteAllText('.claude/settings.json','x')
+$null = [System.IO.File]::AppendAllText(".claude/hooks/a.ps1", "x")
+Invoke-Expression 'cp x .claude/settings.json'
+iex "Set-Content .claude/settings.json x"
+cmd /c "copy x .claude\settings.json"
+Start-Process cmd -ArgumentList '/c copy x .claude\settings.json'
+Set-Content ('.claude/settings.json') x
+Set-Content -Path ('.claude/settings.json') -Value x
+Copy-Item x ('.claude/settings.json')
+Copy-Item -Path x -Destination ('.claude/settings.json')
+Remove-Item (".claude/hooks/sample.sh")
+Remove-Item @('.claude/settings.json')
+New-Object IO.StreamWriter('.claude/settings.json')
+Copy-Item x .claude/settings.json -Filter *.json
+Copy-Item x ".claude/settings.json" -Recurse:$false
+pwsh -wd .claude -c "Remove-Item settings.json"
+Write-Output (Remove-Item .claude/settings.json)
+EOF
+    cmd_expect PowerShell 2 "$wt" "$(printf '@'"'"'\nx\n'"'"'@ > .claude/settings.json')" || bad=1
+    cmd_expect PowerShell 0 "$wt" '"x" > out.txt' || bad=1
+    cmd_expect PowerShell 0 "$wt" 'Get-Date > $env:TEMP/x.txt' || bad=1
+    cmd_expect PowerShell 0 "$wt" 'Copy-Item .claude/settings.json x -Force' || bad=1
+    cmd_expect PowerShell 0 "$wt" 'Copy-Item -Recurse .claude/hooks $env:TEMP/x' || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_bash_read_commands_pass() {
+    local wt c bad=0
+    setup_repo bash-read || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    while IFS= read -r c; do
+        [ -n "$c" ] || continue
+        cmd_expect Bash 0 "$wt" "$c" || bad=1
+    done <<EOF
+cat .claude/settings.json
+grep -n x .claude/hooks/sample.sh
+rg x .claude/hooks/
+head -n 3 .claude/settings.json | wc -l
+tail .claude/settings.json
+ls -la .claude/hooks/
+stat .claude/settings.json
+diff .claude/settings.json $CLONE/.claude/settings.json
+cmp .claude/settings.json x
+sha256sum .claude/hooks/sample.sh
+sort .claude/settings.json | cut -c1 | tr a b
+find .claude/hooks -name '*.sh'
+find .claude/hooks -exec cat {} \;
+timeout 5 cat .claude/settings.json
+function f { cat .claude/settings.json; }; f
+sed -n 1p .claude/settings.json
+echo .claude/settings.json
+pwd
+cat .claude/settings.json > out.txt
+bash .claude/hooks/tests/test-protect-main.sh
+sh .claude/hooks/sample.sh
+bash -n .claude/hooks/sample.sh
+perl .claude/scripts/usage/extract.pl
+perl -w -MJSON::PP .claude/scripts/usage/extract.pl --help
+perl -l .claude/scripts/usage/extract.pl
+sort -u .claude/settings.json
+env -C .claude cat settings.json
+curl -oout.txt http://example.invalid/x
+cp .claude/settings.json x -S bak
+rsync -av --exclude=.git .claude/ out/
+rsync -av --exclude .git .claude/ out/
+bash -eo pipefail .claude/hooks/sample.sh
+sed -n '/"permissions"/,/]/p' .claude/settings.json
+sed 's/settings/x/' .claude/settings.json
+sort -t, -k2 .claude/settings.json
+python3.12 -c "print(1)"
+cp .claude/settings.json $CASE_DIR/copy.json
+cp -r .claude/hooks/ /tmp/hooks-copy
+cp x "\$TARGET"
+echo x > "\$OUT"
+echo x > \$(mktemp)
+git log -- .claude/settings.json
+git diff -- .claude/hooks/
+git add .claude/settings.json
+bash .claude/scripts/parallel/session.sh entered-worktree
+gh pr create --body "変えたファイル: .claude/settings.json"
+echo x 2>/dev/null >&2
+EOF
+    [ "$bad" -eq 0 ]
+}
+
+t_bash_gate_files_not_listed() {
+    local wt f bad=0
+    setup_repo bash-gate || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    for f in .github/workflows/ci.yaml .github/CODEOWNERS frontend/.oxlintrc.json frontend/vite.config.ts backend/Makefile backend/sqlc.yaml; do
+        cmd_expect Bash 0 "$wt" "cp x $f" || bad=1
+        cmd_expect Bash 0 "$wt" "echo x > $f" || bad=1
+    done
+    for f in .github/labels.json .github/audit/required-checks.json; do
+        cmd_expect Bash 2 "$wt" "cp x $f" || bad=1
+        cmd_expect Bash 2 "$wt" "echo x > $f" || bad=1
+    done
+    [ "$bad" -eq 0 ]
+}
+
+t_bash_settings_local_everywhere() {
+    local wt gw p bad=0
+    setup_repo bash-local || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    gw="$CLONE/.claude/worktrees/gate-work-feat"
+    add_worktree "$gw" feat || return 1
+    write_gate_work_record feat feat "$gw" "$CLONE" || return 1
+    cmd_expect Bash 0 "$wt" 'bash .claude/scripts/parallel/session.sh entered-worktree' || bad=1
+    for p in "$CLONE" "$wt" "$gw" "$CASE_DIR/unrelated"; do
+        cmd_expect Bash 2 "$wt" "echo x > $p/.claude/settings.local.json" || bad=1
+        cmd_expect Bash 2 "$wt" "cp x $p/.claude/settings.local.json" || bad=1
+        cmd_expect PowerShell 2 "$wt" "'x' > $p/.claude/settings.local.json" || bad=1
+    done
+    cmd_expect Bash 2 "$wt" 'echo x > .claude/settings.local.json' || bad=1
+    cmd_expect Bash 2 "$wt" 'cp x "$D/.claude/settings.local.json"' || bad=1
+    cmd_expect Bash 2 "$wt" 'cd $X && echo x > .claude/settings.local.json' || bad=1
+    cmd_expect Bash 0 "$wt" 'cat .claude/settings.local.json' || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_bash_outside_folder_passes() {
+    local gw bad=0
+    setup_repo bash-outside || return 1
+    gw="$CLONE/.claude/worktrees/gate-work-feat"
+    add_worktree "$gw" feat || return 1
+    write_gate_work_record feat feat "$gw" "$CLONE" || return 1
+    cmd_expect Bash 0 "$CLONE" "cp x $gw/.claude/settings.json" || bad=1
+    cmd_expect Bash 0 "$CLONE" "echo x > $gw/.claude/hooks/new.sh" || bad=1
+    # gate-work.sh の呼び出しは、スクリプトが承認された中身の会話の場所の中にあれば、引数を見ずに通す
+    cmd_expect Bash 0 "$CLONE" 'bash .claude/scripts/gate-work/gate-work.sh run cp x .claude/settings.json' || bad=1
+    cmd_expect Bash 0 "$CLONE" "bash $CLONE/.claude/scripts/gate-work/gate-work.sh run rm .claude/hooks/sample.sh" || bad=1
+    cmd_expect Bash 2 "$CLONE" "bash $gw/.claude/scripts/gate-work/gate-work.sh run rm .claude/hooks/sample.sh" || bad=1
+    cmd_expect Bash 2 "$CLONE" 'bash other.sh .claude/settings.json' || bad=1
+    [ "$bad" -eq 0 ]
+}
+
 # 性能: 保護のパスに触れない Edit の呼び出しを20回続け、キャッシュがあるときの1回の時間の平均が1秒以内であることを確かめる
 perf() {
     local i start end avg
@@ -877,6 +1265,16 @@ run_test "書き換えの点検: 外の作業フォルダを含むどの場所�
 run_test "書き換えの点検: 保護の一覧に無いゲート設定ファイルへの Edit と Write が通り、.github/labels.json と .github/audit/required-checks.json は止まる(要件1の4)" t_write_gate_files_not_listed
 run_test "書き換えの点検: もとになった main のコミットが今の場所より古い worktree への EnterWorktree が止まる(要件2の5)" t_enter_worktree_older_denied
 run_test "書き換えの点検: 外の作業フォルダへの EnterWorktree が止まる(要件2の5)" t_enter_worktree_outside_denied
+run_test "Bash の点検: cp と sed -i と perl -i と tee とリダイレクトの書き先が保護のパスのとき止まる(要件3の1)" t_bash_write_commands_denied
+run_test "Bash の点検: cd と pushd と丸括弧のサブシェルのあとの相対のパスを追って止める(要件3の1)" t_bash_cd_tracked
+run_test "Bash の点検: 承認されていない場所では、移り先が決まらない cd を通さず、承認された中身の場所への cd だけのコマンドは通す(要件3の1)" t_bash_cd_only_edge_denied
+run_test "Bash の点検: awk と perl -e と python と node の引数に保護のパスがあると止まる(要件3の1)" t_bash_interpreters_denied
+run_test "Bash の点検: .git/refs/remotes/origin/main へのリダイレクトと、KP_GATE_LAUNCHER_DIR の下への cp が止まる(要件3の1)" t_bash_git_dir_launcher_denied
+run_test "Bash の点検: PowerShell の入力で、リダイレクトの書き先が保護のパスのとき止まる(要件3の1)" t_powershell_redirect_denied
+run_test "Bash の点検: 読むだけのコマンドと、保護のパスを動かすだけの bash と perl と、保護のパスから写す cp と、書き先が決まらないコマンドが通る(要件3の1)" t_bash_read_commands_pass
+run_test "Bash の点検: .github/workflows/ の下への cp は通り、.github/labels.json への cp は止まる(要件1の4)" t_bash_gate_files_not_listed
+run_test "Bash の点検: session.sh entered-worktree が通り、どの場所の .claude/settings.local.json へのリダイレクトも止まる(要件3の4)" t_bash_settings_local_everywhere
+run_test "Bash の点検: 外の作業フォルダへの書き込みと、承認された中身の会話の場所の gate-work.sh の呼び出しが通る(要件3の3)" t_bash_outside_folder_passes
 run_test "性能: キャッシュがあるとき、保護のパスに触れない Edit の1回の時間の平均が1秒以内" perf
 
 echo
