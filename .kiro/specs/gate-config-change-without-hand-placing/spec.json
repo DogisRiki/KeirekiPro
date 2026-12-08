@@ -1,0 +1,58 @@
+{
+  "feature_name": "gate-config-change-without-hand-placing",
+  "issue": 1132,
+  "created_at": "2026-12-08T01:22:24Z",
+  "updated_at": "2026-12-08T05:38:30Z",
+  "language": "ja",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true,
+      "approved_by": "DogisRiki",
+      "approved_at": "2026-12-08T03:07:03Z"
+    },
+    "design": {
+      "generated": true,
+      "approved": true,
+      "approved_by": "DogisRiki",
+      "approved_at": "2026-12-08T05:38:30Z"
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true,
+      "approved_by": "DogisRiki",
+      "approved_at": "2026-12-08T05:59:00Z"
+    }
+  },
+  "approval_history": [
+    {
+      "stage": "design",
+      "approved_by": "DogisRiki",
+      "approved_at": "2026-12-08T04:13:24Z",
+      "issues": [1132],
+      "revoked_at": "2026-12-08T05:13:07Z",
+      "revoked_for": "タスク1の試しで、既定のモードの会話では worktree の中の .claude/hooks/ と .claude/settings.json への Edit と Write が尋ねられると分かり、design のテストの方針と tasks のタスク1の完了の確かめ方の見込みを、所有者の判断で試しの結果に合わせて直す"
+    },
+    {
+      "stage": "tasks",
+      "approved_by": "DogisRiki",
+      "approved_at": "2026-12-08T04:35:48Z",
+      "issues": [1132],
+      "revoked_at": "2026-12-08T05:13:07Z",
+      "revoked_for": "タスク1の試しで、既定のモードの会話では worktree の中の .claude/hooks/ と .claude/settings.json への Edit と Write が尋ねられると分かり、design のテストの方針と tasks のタスク1の完了の確かめ方の見込みを、所有者の判断で試しの結果に合わせて直す"
+    }
+  ],
+  "kept_approval_fixes": [
+    {
+      "no": 1,
+      "kind": "fix",
+      "stage": "design",
+      "found_in": "tasks",
+      "finding_ids": ["T2-1-2"],
+      "fixed_at": "2026-12-08T05:49:00Z",
+      "review_cycle": 2,
+      "review_round": 2
+    }
+  ]
+}
