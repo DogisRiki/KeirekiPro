@@ -136,7 +136,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 完了の確かめ方: `gh pr list` の出力に、大タスク2の PR が main に入った時刻より後に作られた、`frontend/` の部品の PR がある
   - 受入基準とテストの対応: 要件12の受入基準1(Dependabot が frontend の PR を作る)は、テストでなく、`gh pr list` の出力で確かめる
   - _要件: 12.1_
-  - _保留: 大タスク2の PR が main に入ったあとの最初の月曜に Dependabot の frontend の定期の実行が終わったあと、所有者が `/kiro-impl frontend-modernization` を打った会話で、Claude がタスク2.4を行う_
+  - _保留: Issue #696 の「#1110 frontend の部品と道具を入れ替える」の項目で確かめる。確かめたら、Claude がこのタスクにチェックを付ける_
 
 - [x] 3. 3つ目の PR で、lint の道具を oxlint に、書式の道具を oxfmt に替える
 - [x] 3.1 oxlint と oxfmt を入れ、lint の決まりに反する見本を作る
@@ -548,6 +548,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - タスク6.14の品質チェックで直した誤り: タスク6.14の審査で lint と型の検査を流すと、タスク6.4、6.5、6.9で入った誤りが見つかった。テストを名前で選んで流す vitest は lint と型を調べないためである。oxlint の react(refs) は、ref を使う関数を描画の最中に `Object.assign` へ渡すと誤りにするので、Claude は `useDebouncedCallback` で、関数に `cancel` を足すのを代入の文に替えた。`getByDisplayValue` の返す型は `HTMLElement` なので、入力欄の `value` を spy するときは `getByDisplayValue<HTMLInputElement>` で取る
 - 出荷の前に消した Zustand の名前: 大タスク6の出荷の前に、Claude は Zustand の名前の残りを探し、`README.md` の使う技術の表、`.kiro/steering/structure.md` の `stores/` の行、`.kiro/settings/templates/specs/design.md` の状態の持ち方の行、`.claude/skills/spec-review/rules/design.md` の申告しないものの行を、自前の状態の置き場に書き換えた。Zustand を消した PR に名前を残さないためである。タスク7.3では、これらのファイルの lint と書式の道具の名前だけを書き換える。`.kiro/specs/email-ownership-verification/design.md` の行は、承認済みの spec の記録なので書き換えていない
 - タスク8.2の写真の比べの結果: Claude は、大タスク7の PR #1135 を main に入れたときの CI の成果物 `e2e-smoke-report` の写真を、`baseline/screenshots/` の38枚と中身で比べた。32組は同じだった。ログインと利用者の設定の画面の4組は、GitHub と Google の記号が、design.md の「変わる動きの一覧」のとおりに公式の形に変わった。2段階認証の画面の2組は、「変わる動きの一覧」に書いていない違いがあった。パソコンの幅では、番号の6つの枠と「認証」のボタンの間が 27px から 33px に広がり、カードが 6px 縦に長くなった。スマートフォンの幅では、カードの縦の長さが 2px ほど変わった。6つの枠の大きさと枠の間隔は前と同じだった。この画面にこの spec で加えた変更は、番号の入力欄の部品を自前の `OtpInput`(PR #1134)に替えたことだけである。所有者は、2026-12-08 に、開発用サーバで画面を見て、この違いを直さずに受け入れると答えた。余白がたまたま変わることは、要件1の受入基準1が反しないと決めている見た目の変化に当たる
+- タスク2.4を Issue #696 に移した理由: 大タスク2の PR #1116 は 2026-12-07 10:47(日本時間)に main に入り、その日の Dependabot の frontend の PR #1112 は 09:17 に作られていた。そのため、タスク2.4は 2026-12-14 の Dependabot の実行まで確かめられない。所有者は、2026-12-08 に、マージのあとに仕組みが動くのを待って確かめる項目をまとめた Issue #696 にタスク2.4を移し、Issue #1110 を閉じると決めた
 
 ## 完了条件(全タスク共通)
 
