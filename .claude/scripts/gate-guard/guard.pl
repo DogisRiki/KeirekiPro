@@ -221,6 +221,8 @@ sub load_context {
     $ctx->{main_folder} = $ctx->{worktrees}[0]{norm};
     # 会話の場所: CLAUDE_PROJECT_DIR の git の最上位と、cwd の git の最上位。登録した clone の外の場所は点検しない
     my %registered = map { $_->{norm} => 1 } @{ $ctx->{worktrees} };
+    # 正規化したパスから、git worktree list の元の書き方へ。git とファイルを読む処理には元の書き方を渡す
+    $ctx->{raw_of} = { map { $_->{norm} => $_->{raw} } @{ $ctx->{worktrees} } };
     my $project_top = toplevel_of($o{project_dir});
     my $cwd_top     = toplevel_of($o{cwd});
     my %seen;
@@ -243,6 +245,15 @@ sub worktree_of {
     my ($best) = sort { length($b) <=> length($a) }
         grep { path_within($path, $_) } map { $_->{norm} } @{ $ctx->{worktrees} };
     return $best;
+}
+
+# 場所(正規化したもの)を、git とファイルを読む処理に渡す書き方に直す。
+# Windows と macOS では正規化で小文字にそろえるので、大文字と小文字を区別するファイルシステムでも読めるよう、
+# git worktree list の元の書き方を使う
+sub place_dir {
+    my ($ctx, $place) = @_;
+    my $raw = $ctx->{raw_of}{$place};
+    return defined $raw ? $raw : $place;
 }
 
 # worktree(正規化したもの)が外の作業フォルダか。次の4つをすべて満たすときだけ 1 を返す
@@ -434,7 +445,7 @@ sub load_session {
 # 記録のコミットがもとになった main のコミットより新しいときは記録のコミット、それ以外はもとになった main のコミット
 sub own_base {
     my ($ctx, $place) = @_;
-    my ($ok, $mb) = git_out('-C', $place, 'merge-base', 'HEAD', $ORIGIN_MAIN);
+    my ($ok, $mb) = git_out('-C', place_dir($ctx, $place), 'merge-base', 'HEAD', $ORIGIN_MAIN);
     $mb =~ s/\s+\z//;
     die "もとになった main のコミットを決められない: $place\n" unless $ok && $mb ne '';
     my $rec = read_record(record_dir($ctx) . '/places/' . place_key($place) . '.json');
@@ -481,11 +492,12 @@ sub protected_stat {
 sub evaluate_place {
     my ($ctx, $place, $base) = @_;
     my @paths = protected_paths($ctx);
+    my $dir = place_dir($ctx, $place);
     my %now = (
-        head        => git_line('-C', $place, 'rev-parse', 'HEAD'),
-        origin_main => git_line('-C', $place, 'rev-parse', $ORIGIN_MAIN),
+        head        => git_line('-C', $dir, 'rev-parse', 'HEAD'),
+        origin_main => git_line('-C', $dir, 'rev-parse', $ORIGIN_MAIN),
         base        => $base,
-        stat        => protected_stat($place, \@paths),
+        stat        => protected_stat($dir, \@paths),
     );
     my $r = { place => $place, base => $base };
     # 控えの head と origin_main と base と stat が今と同じなら、git のコマンドで比べる処理を省く
@@ -497,14 +509,14 @@ sub evaluate_place {
             return $r;
         }
     }
-    my ($ook, $others) = git_out('-C', $place, 'ls-files', '--others', '-z', '--', @paths);
+    my ($ook, $others) = git_out('-C', $dir, 'ls-files', '--others', '-z', '--', @paths);
     die "git ls-files が失敗した: $place\n" unless $ook;
     my @untracked = grep { $_ ne '' } split /\0/, $others;
     unless (@untracked) {
-        my ($lok, $log) = git_out('-C', $place, 'log', '--format=%H', "$base..$ORIGIN_MAIN", '--', @paths);
+        my ($lok, $log) = git_out('-C', $dir, 'log', '--format=%H', "$base..$ORIGIN_MAIN", '--', @paths);
         die "git log が失敗した: $place\n" unless $lok;
         for my $cand ((grep { $_ ne '' } split /\r?\n/, $log), $base) {
-            my (undef, undef, $code) = git_out('-C', $place, 'diff', '--quiet', $cand, '--', @paths);
+            my (undef, undef, $code) = git_out('-C', $dir, 'diff', '--quiet', $cand, '--', @paths);
             if ($code == 0) {
                 $r->{approved} = 1;
                 $r->{matched}  = $cand;
@@ -514,7 +526,7 @@ sub evaluate_place {
             die "git diff が失敗した: $place\n" unless $code == 1;
         }
     }
-    my ($dok, $diff) = git_out('-C', $place, 'diff', '--name-only', '-z', $base, '--', @paths);
+    my ($dok, $diff) = git_out('-C', $dir, 'diff', '--name-only', '-z', $base, '--', @paths);
     die "git diff が失敗した: $place\n" unless $dok;
     $r->{approved} = 0;
     $r->{diffs} = [ (grep { $_ ne '' } split /\0/, $diff), map { "$_(まだ git で追われていない)" } @untracked ];
@@ -575,16 +587,22 @@ sub is_cd_to_approved {
     my $tool = $input->{tool_name};
     return 0 unless $tool eq 'Bash' || $tool eq 'PowerShell';
     my $targets = cd_only_targets(ref $input->{tool_input} eq 'HASH' ? $input->{tool_input}{command} : undef) or return 0;
-    my $from = defined $ctx->{cwd_place} ? $ctx->{place_result}{ $ctx->{cwd_place} }{base} : undef;
     my $cur = $input->{cwd};
     for my $t (@$targets) {
         $cur = norm_path($t, $cur);
         return 0 unless defined $cur;
         my $wt = worktree_of($ctx, $cur);
         return 0 unless defined $wt;
-        return 0 unless evaluate_place($ctx, $wt, newer($ctx, $from, own_base($ctx, $wt)))->{approved};
+        return 0 unless evaluate_move($ctx, $wt)->{approved};
     }
     return 1;
+}
+
+# 会話が移る先の worktree を、場所の点検と同じく、今の cwd の場所の基準と、移る先の基準の新しいほうと比べる
+sub evaluate_move {
+    my ($ctx, $wt) = @_;
+    my $from = defined $ctx->{cwd_place} ? $ctx->{place_result}{ $ctx->{cwd_place} }{base} : undef;
+    return evaluate_place($ctx, $wt, newer($ctx, $from, own_base($ctx, $wt)));
 }
 
 # 承認されていない中身の場所があるときに、PreToolUse で通すツール呼び出しか
@@ -620,6 +638,157 @@ sub unapproved_message {
     return $s . $PLACE_RECOVERY;
 }
 
+# ---------------------------------------------------------------------
+# 書き換えの点検
+
+# 書き先のパスを入力の欄に持つ道具と、その欄の名前
+my %FILE_TOOLS = (Edit => 'file_path', Write => 'file_path', MultiEdit => 'file_path', NotebookEdit => 'notebook_path');
+
+my $WRITE_RECOVERY = <<'TEXT';
+会話の設定とフックは、外の作業フォルダで書き換えます(.claude/skills/gate-work/SKILL.md の手順)。
+同じ書き換えを、別の道具や別のコマンドで通さないでください。
+TEXT
+
+# 保護の一覧のパスを、正規化したパスと比べられる形にする(Windows と macOS では小文字にそろえる)
+sub list_path {
+    my ($p) = @_;
+    return folds_case() ? lc $p : $p;
+}
+
+# 管理者の設定のフォルダ(起動の部品のフォルダを含む)を、正規化したパスで返す。
+# KP_GATE_LAUNCHER_DIR があればそのフォルダも返す
+sub launcher_dirs {
+    my @dirs;
+    push @dirs, $ENV{KP_GATE_LAUNCHER_DIR} if defined $ENV{KP_GATE_LAUNCHER_DIR} && $ENV{KP_GATE_LAUNCHER_DIR} ne '';
+    push @dirs, is_windows() ? 'C:/Program Files/ClaudeCode'
+        : guard_os() eq 'darwin' ? '/Library/Application Support/ClaudeCode'
+        : '/etc/claude-code';
+    return grep { defined } map { norm_path($_) } @dirs;
+}
+
+# 正規化したパスが、開発者の会話が使う場所(外の作業フォルダでない worktree と本体のフォルダ)の保護のパスなら、
+# 保護の一覧の項目を返す。当たらなければ undef
+sub protected_entry_of {
+    my ($ctx, $path) = @_;
+    my $wt = worktree_of($ctx, $path);
+    return undef unless defined $wt && $path ne $wt && !is_outside_folder($ctx, $wt);
+    my $rel = substr($path, length($wt) + ($wt =~ m{/\z} ? 0 : 1));
+    for my $e (@{ $ctx->{list}{protected} }) {
+        my $p = list_path($e->{path});
+        if ($p =~ s{/+\z}{}) {
+            return $e if $rel eq $p || index($rel, "$p/") == 0;
+        } elsif ($rel eq $p) {
+            return $e;
+        }
+    }
+    return undef;
+}
+
+# 正規化したパスを書き換えてはいけない理由を返す。書き換えてよければ undef
+sub write_denied_reason {
+    my ($ctx, $path) = @_;
+    if (my $e = protected_entry_of($ctx, $path)) {
+        return "開発者の会話が使う場所の保護のパス $e->{path}($e->{reason})に当たります。";
+    }
+    for my $e (@{ $ctx->{list}{everywhere} }) {
+        my $tail = '/' . list_path($e);
+        return "どこにある $e も書き換えません。"
+            if length($path) >= length($tail) && substr($path, -length $tail) eq $tail;
+    }
+    my $git = norm_path($ctx->{clone});
+    if ((defined $git && path_within($path, $git)) || $path =~ m{/\.git(?:/|\z)}) {
+        return 'git のフォルダの中です。見張りのプログラムと保護の一覧を読む refs/remotes/origin/main と、見張りの記録があります。';
+    }
+    for my $d (launcher_dirs()) {
+        return '起動の部品のフォルダか、管理者の設定のフォルダの中です。' if path_within($path, $d);
+    }
+    return undef;
+}
+
+sub write_message {
+    my ($target, $why) = @_;
+    return "見張りのプログラムが止めました。書き先: $target\n理由: $why\n$WRITE_RECOVERY";
+}
+
+# 入力の値の中の文字の値をすべて集める
+sub string_values {
+    my ($v) = @_;
+    return map { string_values($_) } values %$v if ref $v eq 'HASH';
+    return map { string_values($_) } @$v if ref $v eq 'ARRAY';
+    return () if ref $v || !defined $v;
+    return ("$v");
+}
+
+# そのほかの道具: 入力の文字の値に、開発者の会話が使う場所の保護のパスの絶対のパスか、
+# どこかの everywhere のパスの絶対のパスがあれば止める
+sub check_other_tool {
+    my ($ctx, $ti) = @_;
+    my @needles;
+    for my $w (@{ $ctx->{worktrees} }) {
+        next if is_outside_folder($ctx, $w->{norm});
+        for my $e (@{ $ctx->{list}{protected} }) {
+            (my $p = list_path($e->{path})) =~ s{/+\z}{};
+            push @needles, ["$w->{norm}/$p", "開発者の会話が使う場所の保護のパス $e->{path}($e->{reason})に当たります。"];
+        }
+    }
+    for my $e (@{ $ctx->{list}{everywhere} }) {
+        push @needles, ['/' . list_path($e), "どこにある $e も書き換えません。"];
+    }
+    for my $s (string_values($ti)) {
+        (my $n = $s) =~ tr{\\}{/};
+        # Git Bash の /c/... の形を c:/... にそろえる
+        $n =~ s{(\A|[\s"'=(,;])/([A-Za-z])(?=/)}{$1$2:}g if is_windows();
+        $n = lc $n if folds_case();
+        for my $needle (@needles) {
+            return write_message($needle->[0], $needle->[1]) if index($n, $needle->[0]) >= 0;
+        }
+    }
+    return undef;
+}
+
+# EnterWorktree: path を持つときは、移る先の場所を、今の cwd の場所の基準と比べる。
+# 移る先が外の作業フォルダか .claude/worktrees/gate-work- の下なら止める。path が無ければ(新しい worktree を作るときは)通す
+sub check_enter_worktree {
+    my ($ctx, $input, $ti) = @_;
+    my $raw = $ti->{path};
+    return undef unless defined $raw && !ref $raw && $raw ne '';
+    my $target = norm_path($raw, $input->{cwd});
+    die "EnterWorktree の移る先のパスを決められない: $raw\n" unless defined $target;
+    my $wt = worktree_of($ctx, $target);
+    if ($target =~ m{/\.claude/worktrees/gate-work-[^/]*(?:/|\z)} || (defined $wt && is_outside_folder($ctx, $wt))) {
+        return "見張りのプログラムが EnterWorktree を止めました。移る先: $raw\n"
+            . "理由: 外の作業フォルダには会話を移しません。外の作業フォルダでの作業は .claude/scripts/gate-work/gate-work.sh で行います。\n";
+    }
+    return undef unless defined $wt;
+    my $r = evaluate_move($ctx, $wt);
+    return undef if $r->{approved};
+    return "見張りのプログラムが EnterWorktree を止めました。移る先の場所の会話の設定とフックが、承認された中身(origin/main に入った中身)と違います。\n"
+        . "  場所: $r->{place}\n  比べた基準: $r->{base}\n  違ったパス:\n"
+        . join('', map { "    $_\n" } @{ $r->{diffs} || [] })
+        . "戻し方: 移る先で git fetch origin と git merge origin/main を打って承認された中身にしてから移るか、ほかの場所に移ってください。\n";
+}
+
+# 書き換えの点検。止めるときは理由の文を、通すときは undef を返す
+sub check_write {
+    my ($ctx, $input) = @_;
+    my $tool = $input->{tool_name};
+    return undef unless defined $tool && !ref $tool;
+    return undef if grep { $_ eq $tool } @{ $ctx->{list}{read_only_tools} };
+    my $ti = ref $input->{tool_input} eq 'HASH' ? $input->{tool_input} : {};
+    if (my $key = $FILE_TOOLS{$tool}) {
+        my $raw = $ti->{$key};
+        die "$tool の入力に $key が無い\n" unless defined $raw && !ref $raw && $raw ne '';
+        my $path = norm_path($raw, $input->{cwd});
+        die "$tool の書き先のパスを決められない: $raw\n" unless defined $path;
+        my $why = write_denied_reason($ctx, $path);
+        return defined $why ? write_message($raw, $why) : undef;
+    }
+    return check_enter_worktree($ctx, $input, $ti) if $tool eq 'EnterWorktree';
+    # Bash と PowerShell のコマンドの書き換えの点検は、タスク3.4で作る
+    return undef if $tool eq 'Bash' || $tool eq 'PowerShell';
+    return check_other_tool($ctx, $ti);
+}
+
 # ConfigChange で点検する場所。file_path があれば、それが属する worktree、無ければ会話の場所のすべて
 sub config_targets {
     my ($ctx, $input, $results) = @_;
@@ -647,9 +816,14 @@ sub decide {
         print STDERR unapproved_message(config => \@target);
         return 2;
     }
-    return 0 unless @bad;
-    return 0 if allowed_while_unapproved($ctx, $input);
-    print STDERR unapproved_message(tool => \@bad);
+    if (@bad) {
+        return 0 if allowed_while_unapproved($ctx, $input);
+        print STDERR unapproved_message(tool => \@bad);
+        return 2;
+    }
+    my $msg = check_write($ctx, $input);
+    return 0 unless defined $msg;
+    print STDERR $msg;
     return 2;
 }
 

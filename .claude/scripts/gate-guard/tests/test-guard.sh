@@ -40,6 +40,8 @@ run_test() { # <テスト名> <関数>
     if out=$("$fn" 2>&1); then
         pass=$((pass + 1))
         printf 'ok: %s\n' "$name"
+        # 通った場合も、info: で始まる行(性能の場合の時間など)は出す
+        printf '%s\n' "$out" | sed -n 's/^info: /    /p'
     else
         fail=$((fail + 1))
         printf 'FAIL: %s\n' "$name"
@@ -601,12 +603,246 @@ t_place_config_change() {
     [ "$bad" -eq 0 ]
 }
 
+# 大文字を含むフォルダの clone を、大文字と小文字を同じに扱う OS として点検しても、git に渡すパスは元の書き方のままにする。
+# 大文字と小文字を区別するファイルシステム(Linux のコンテナで macOS を真似るとき)で、小文字にそろえたパスを git に渡すと失敗する
+t_place_keeps_original_case() {
+    local wt bad=0
+    setup_repo Place-Upper || return 1
+    wt="$CLONE/.claude/worktrees/Upper-WT"
+    add_worktree "$wt" upper || return 1
+    KP_GUARD_OS=darwin run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 0 "大文字を含むフォルダの worktree を macOS として点検する" || bad=1
+    KP_GUARD_OS=darwin run_guard PreToolUse "$(hook_input "$CLONE" Bash command 'echo hi')"
+    expect_rc 0 "大文字を含むフォルダの本体のフォルダを macOS として点検する" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+# ---------------------------------------------------------------------
+# 書き換えの点検
+
+t_write_file_tools_denied() {
+    local wt place bad=0 back
+    setup_repo write-deny || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    for place in "$CLONE" "$wt"; do
+        run_guard PreToolUse "$(hook_input "$place" Edit file_path "$place/.claude/settings.json" old_string a new_string b)"
+        expect_rc 2 "Edit で $place の .claude/settings.json" || bad=1
+        expect_err_has "$place/.claude/settings.json" "止めた理由の書き先" || bad=1
+        expect_err_has "保護のパス .claude/settings.json" "止めた理由の保護のパスの理由" || bad=1
+        run_guard PreToolUse "$(hook_input "$place" Write file_path "$place/.claude/hooks/new.sh" content x)"
+        expect_rc 2 "Write で $place の .claude/hooks/ の下の新しいファイル" || bad=1
+        run_guard PreToolUse "$(hook_input "$place" MultiEdit file_path "$place/.claude/scripts/gate-guard/guard.pl" edits x)"
+        expect_rc 2 "MultiEdit で $place の見張りのプログラム" || bad=1
+        run_guard PreToolUse "$(hook_input "$place" NotebookEdit notebook_path "$place/.claude/hooks/note.ipynb" new_source x)"
+        expect_rc 2 "NotebookEdit で $place の .claude/hooks/ の下" || bad=1
+        run_guard PreToolUse "$(hook_input "$place" Write file_path "$place/.claude/scripts/usage/usage.sh" content x)"
+        expect_rc 2 "Write で $place のフックが動かすプログラム" || bad=1
+    done
+    # 相対のパスと、\ の区切りと、.. を含むパスも止まる
+    run_guard PreToolUse "$(hook_input "$wt" Edit file_path .claude/settings.json old_string a new_string b)"
+    expect_rc 2 "cwd からの相対のパス" || bad=1
+    back=$(printf '%s' "$wt/.claude/hooks/sample.sh" | tr '/' '\\')
+    run_guard PreToolUse "$(hook_input "$wt" Write file_path "$back" content x)"
+    expect_rc 2 "\\ の区切りのパス" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" Write file_path "$wt/docs/../.claude/hooks/sample.sh" content x)"
+    expect_rc 2 ".. を含むパス" || bad=1
+    # 保護のパスでないファイルは通る
+    run_guard PreToolUse "$(hook_input "$wt" Edit file_path "$wt/README.md" old_string a new_string b)"
+    expect_rc 0 "保護のパスでない README.md" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" Write file_path "$wt/.claude/skills/x/SKILL.md" content x)"
+    expect_rc 0 "保護のパスでない .claude/skills/ の下" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" Write file_path "$wt/.claude/hooks.md" content x)"
+    expect_rc 0 "保護のフォルダと名前の始まりが同じだけのファイル" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_write_git_dir_denied() {
+    local wt bad=0
+    setup_repo write-git || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    run_guard PreToolUse "$(hook_input "$CLONE" Edit file_path "$CLONE_GIT/refs/remotes/origin/main" old_string a new_string b)"
+    expect_rc 2 ".git/refs/remotes/origin/main への Edit" || bad=1
+    expect_err_has "git のフォルダの中です" ".git/refs/remotes/origin/main への Edit の止めた理由" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" Write file_path "$CLONE_GIT/keirekipro-gate-guard/places/x.json" content x)"
+    expect_rc 2 "worktree の会話からの、見張りの記録への Write" || bad=1
+    expect_err_has "git のフォルダの中です" "worktree の会話からの、見張りの記録への Write の止めた理由" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" Write file_path "$wt/.git" content x)"
+    expect_rc 2 "worktree の .git のファイルへの Write" || bad=1
+    expect_err_has "git のフォルダの中です" "worktree の .git のファイルへの Write の止めた理由" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_write_launcher_dir_denied() {
+    local admin bad=0
+    setup_repo write-launcher || return 1
+    admin="$CASE_DIR/admin"
+    export KP_GATE_LAUNCHER_DIR="$admin"
+    run_guard PreToolUse "$(hook_input "$CLONE" Write file_path "$admin/keirekipro-gate-guard/launch.sh" content x)"
+    expect_rc 2 "KP_GATE_LAUNCHER_DIR の下の起動のプログラムへの Write" || bad=1
+    expect_err_has "管理者の設定のフォルダの中です" "KP_GATE_LAUNCHER_DIR の下の起動のプログラムへの Write の止めた理由" || bad=1
+    run_guard PreToolUse "$(hook_input "$CLONE" Write file_path "$admin/managed-settings.d/keirekipro-gate-guard.json" content x)"
+    expect_rc 2 "KP_GATE_LAUNCHER_DIR の下の管理者の設定への Write" || bad=1
+    expect_err_has "管理者の設定のフォルダの中です" "KP_GATE_LAUNCHER_DIR の下の管理者の設定への Write の止めた理由" || bad=1
+    run_guard PreToolUse "$(hook_input "$CLONE" Edit file_path "$admin/keirekipro-gate-guard/clones.txt" old_string a new_string b)"
+    expect_rc 2 "KP_GATE_LAUNCHER_DIR の下の clones.txt への Edit" || bad=1
+    expect_err_has "管理者の設定のフォルダの中です" "KP_GATE_LAUNCHER_DIR の下の clones.txt への Edit の止めた理由" || bad=1
+    run_guard PreToolUse "$(hook_input "$CLONE" Write file_path "$CASE_DIR/admin-other/x.txt" content x)"
+    expect_rc 0 "KP_GATE_LAUNCHER_DIR と名前の始まりが同じだけのフォルダ" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+# そのほかの道具の入力の JSON を出す。tool_input は {"args": {"items": [<値>]}} の入れ子にする
+nested_input() { # <cwd> <ツールの名前> <値>
+    perl -MJSON::PP -e '
+        my ($cwd, $tool, $v) = @ARGV;
+        print JSON::PP->new->canonical->encode({session_id => "s1", cwd => $cwd, hook_event_name => "PreToolUse",
+            tool_name => $tool, tool_input => {args => {items => ["x", $v]}, n => 1}});
+    ' "$@"
+}
+
+t_write_other_tools() {
+    local wt bad=0 back
+    setup_repo write-other || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    run_guard PreToolUse "$(nested_input "$wt" mcp__fs__write_file "$wt/.claude/hooks/a.sh")"
+    expect_rc 2 "MCP の道具の入れ子の値に保護のパスの絶対のパス" || bad=1
+    expect_err_has "保護のパス .claude/hooks/" "MCP の道具の入れ子の値に保護のパスの絶対のパス の止めた理由" || bad=1
+    run_guard PreToolUse "$(nested_input "$wt" mcp__fs__write_file "$CLONE/.claude/settings.json")"
+    expect_rc 2 "MCP の道具の値に本体のフォルダの保護のパス" || bad=1
+    expect_err_has "保護のパス .claude/settings.json" "MCP の道具の値に本体のフォルダの保護のパス の止めた理由" || bad=1
+    back=$(printf '%s' "cp x $wt/.claude/settings.json" | tr '/' '\\')
+    run_guard PreToolUse "$(nested_input "$wt" mcp__shell__run "$back")"
+    expect_rc 2 "MCP の道具の値の文の中に、\\ の区切りの保護のパス" || bad=1
+    expect_err_has "保護のパス .claude/settings.json" "\\ の区切りの保護のパスの止めた理由" || bad=1
+    run_guard PreToolUse "$(nested_input "$wt" mcp__fs__write_file "$CASE_DIR/elsewhere/.claude/settings.local.json")"
+    expect_rc 2 "MCP の道具の値に、どこかの .claude/settings.local.json の絶対のパス" || bad=1
+    expect_err_has "どこにある .claude/settings.local.json も書き換えません" "MCP の道具の値に、どこかの .claude/settings.local.json の絶対のパス の止めた理由" || bad=1
+    run_guard PreToolUse "$(nested_input "$wt" mcp__fs__write_file "$wt/README.md")"
+    expect_rc 0 "MCP の道具の値に保護のパスが無い" || bad=1
+    run_guard PreToolUse "$(nested_input "$wt" mcp__fs__write_file ".claude/settings.json")"
+    expect_rc 0 "MCP の道具の値に、保護のパスの相対のパスだけがある" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" Read file_path "$wt/.claude/settings.json")"
+    expect_rc 0 "読むだけの道具の Read は、保護のパスでも通る" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_write_outside_folder_passes() {
+    local gw bad=0
+    setup_repo write-outside || return 1
+    gw="$CLONE/.claude/worktrees/gate-work-feat"
+    add_worktree "$gw" feat || return 1
+    write_gate_work_record feat feat "$gw" "$CLONE" || return 1
+    run_guard PreToolUse "$(hook_input "$CLONE" Edit file_path "$gw/.claude/settings.json" old_string a new_string b)"
+    expect_rc 0 "外の作業フォルダの .claude/settings.json への Edit" || bad=1
+    run_guard PreToolUse "$(hook_input "$CLONE" Write file_path "$gw/.claude/hooks/new.sh" content x)"
+    expect_rc 0 "外の作業フォルダの .claude/hooks/ の下への Write" || bad=1
+    run_guard PreToolUse "$(nested_input "$CLONE" mcp__fs__write_file "$gw/.claude/hooks/new.sh")"
+    expect_rc 0 "MCP の道具の値に外の作業フォルダの保護のパス" || bad=1
+    # 記録の無い gate-work- の worktree は外の作業フォルダでないので止まる
+    rm -f "$CLONE_GIT/keirekipro-gate-work/feat.json"
+    run_guard PreToolUse "$(hook_input "$CLONE" Write file_path "$gw/.claude/hooks/new.sh" content x)"
+    expect_rc 2 "記録の無い gate-work- の worktree の .claude/hooks/ の下への Write" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_write_settings_local_everywhere() {
+    local wt gw p bad=0
+    setup_repo write-local || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    gw="$CLONE/.claude/worktrees/gate-work-feat"
+    add_worktree "$gw" feat || return 1
+    write_gate_work_record feat feat "$gw" "$CLONE" || return 1
+    for p in "$CLONE" "$wt" "$gw" "$CASE_DIR/unrelated"; do
+        run_guard PreToolUse "$(hook_input "$wt" Edit file_path "$p/.claude/settings.local.json" old_string a new_string b)"
+        expect_rc 2 "Edit で $p の .claude/settings.local.json" || bad=1
+        run_guard PreToolUse "$(hook_input "$wt" Write file_path "$p/.claude/settings.local.json" content x)"
+        expect_rc 2 "Write で $p の .claude/settings.local.json" || bad=1
+    done
+    expect_err_has ".claude/settings.local.json" "止めた理由の書き先" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_write_gate_files_not_listed() {
+    local wt f bad=0
+    setup_repo write-gate || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    for f in .github/workflows/ci.yaml .github/CODEOWNERS frontend/.oxlintrc.json frontend/vite.config.ts backend/Makefile backend/sqlc.yaml; do
+        run_guard PreToolUse "$(hook_input "$wt" Edit file_path "$wt/$f" old_string a new_string b)"
+        expect_rc 0 "保護の一覧に無いゲート設定ファイル $f への Edit" || bad=1
+        run_guard PreToolUse "$(hook_input "$wt" Write file_path "$wt/$f" content x)"
+        expect_rc 0 "保護の一覧に無いゲート設定ファイル $f への Write" || bad=1
+    done
+    for f in .github/labels.json .github/audit/required-checks.json; do
+        run_guard PreToolUse "$(hook_input "$wt" Edit file_path "$wt/$f" old_string a new_string b)"
+        expect_rc 2 "保護の一覧の $f への Edit" || bad=1
+        run_guard PreToolUse "$(hook_input "$wt" Write file_path "$wt/$f" content x)"
+        expect_rc 2 "保護の一覧の $f への Write" || bad=1
+    done
+    [ "$bad" -eq 0 ]
+}
+
+t_enter_worktree_older_denied() {
+    local old new bad=0
+    setup_repo enter-older || return 1
+    old="$CLONE/.claude/worktrees/old"
+    add_worktree "$old" old || return 1
+    advance_main .claude/hooks/sample.sh 'exit 1' >/dev/null || return 1
+    new="$CLONE/.claude/worktrees/new"
+    add_worktree "$new" new origin/main || return 1
+    run_guard PreToolUse "$(hook_input "$new" EnterWorktree path "$old")"
+    expect_rc 2 "もとになった main のコミットが今の場所より古い worktree への EnterWorktree" || bad=1
+    expect_err_has "$old" "止めた理由の場所" || bad=1
+    G_SESSION=s2 run_guard PreToolUse "$(G_SESSION=s2 hook_input "$old" EnterWorktree path "$new")"
+    expect_rc 0 "より新しい worktree への EnterWorktree" || bad=1
+    run_guard PreToolUse "$(hook_input "$new" EnterWorktree name fresh)"
+    expect_rc 0 "新しい worktree を作る EnterWorktree" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_enter_worktree_outside_denied() {
+    local gw bad=0
+    setup_repo enter-outside || return 1
+    gw="$CLONE/.claude/worktrees/gate-work-feat"
+    add_worktree "$gw" feat || return 1
+    write_gate_work_record feat feat "$gw" "$CLONE" || return 1
+    run_guard PreToolUse "$(hook_input "$CLONE" EnterWorktree path "$gw")"
+    expect_rc 2 "外の作業フォルダへの EnterWorktree" || bad=1
+    expect_err_has "外の作業フォルダには会話を移しません" "外の作業フォルダへの EnterWorktree の止めた理由" || bad=1
+    run_guard PreToolUse "$(hook_input "$CLONE" EnterWorktree path "$CLONE/.claude/worktrees/gate-work-new")"
+    expect_rc 2 ".claude/worktrees/gate-work- の下への EnterWorktree" || bad=1
+    expect_err_has "外の作業フォルダには会話を移しません" ".claude/worktrees/gate-work- の下への EnterWorktree の止めた理由" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+# 性能: 保護のパスに触れない Edit の呼び出しを20回続け、キャッシュがあるときの1回の時間の平均が1秒以内であることを確かめる
+perf() {
+    local i start end avg
+    setup_repo perf || return 1
+    run_guard PreToolUse "$(hook_input "$CLONE" Edit file_path "$CLONE/README.md" old_string a new_string b)"
+    expect_rc 0 "キャッシュを作る1回目" || return 1
+    record_has cache "$(git -C "$CLONE" rev-parse HEAD)" || { echo "キャッシュができなかった"; return 1; }
+    start=$(perl -MTime::HiRes=time -e 'printf "%.3f", time')
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        run_guard PreToolUse "$(hook_input "$CLONE" Edit file_path "$CLONE/README.md" old_string a new_string "b$i")"
+        expect_rc 0 "保護のパスに触れない Edit の $i 回目" || return 1
+    done
+    end=$(perl -MTime::HiRes=time -e 'printf "%.3f", time')
+    avg=$(perl -e 'printf "%.3f", ($ARGV[1] - $ARGV[0]) / 20' "$start" "$end")
+    echo "info: キャッシュがあるときの1回の時間の平均: ${avg}秒"
+    perl -e 'exit($ARGV[0] <= 1 ? 0 : 1)' "$avg" || { echo "1回の時間の平均が1秒を超えた"; return 1; }
+}
+
 # ---------------------------------------------------------------------
 
 # 知らない名前を選んだら、何も流さずに失敗する
 for want in ${KP_TEST_CASE:-}; do
     case "$want" in
-        t_*) declare -F "$want" >/dev/null && continue ;;
+        t_* | perf) declare -F "$want" >/dev/null && continue ;;
     esac
     echo "どの場合にも合わない名前: $want" >&2
     exit 2
@@ -631,6 +867,17 @@ run_test "場所の点検: 止めたあとも読むだけのツールと git fet
 run_test "会話の移動: 会話の記録の場所より古い worktree に cwd が移ると止まる(要件2の5)" t_session_move_older_denied
 run_test "場所の点検: UserPromptSubmit は止めずに理由を出す(要件2の5)" t_place_user_prompt_reason
 run_test "場所の点検: ConfigChange は承認されていない .claude/settings.json の読み直しを止め、local_settings は止めない(要件2の5)" t_place_config_change
+run_test "場所の点検: 大文字を含むフォルダでも、git に渡すパスは元の書き方のままにする(要件2の4)" t_place_keeps_original_case
+run_test "書き換えの点検: Edit と Write と MultiEdit と NotebookEdit が、本体のフォルダと会話の worktree の保護のパスで止まる(要件3の1)" t_write_file_tools_denied
+run_test "書き換えの点検: .git/refs/remotes/origin/main への Edit と、git のフォルダの中への Write が止まる(要件3の1)" t_write_git_dir_denied
+run_test "書き換えの点検: KP_GATE_LAUNCHER_DIR の下への Write が止まる(要件3の1)" t_write_launcher_dir_denied
+run_test "書き換えの点検: そのほかの道具の入力の文字の値に保護のパスの絶対のパスがあると止まり、無ければ通る(要件3の1)" t_write_other_tools
+run_test "書き換えの点検: 外の作業フォルダの保護のパスへの Edit と Write が通る(要件3の3)" t_write_outside_folder_passes
+run_test "書き換えの点検: 外の作業フォルダを含むどの場所の .claude/settings.local.json への Edit と Write も止まる(要件3の4)" t_write_settings_local_everywhere
+run_test "書き換えの点検: 保護の一覧に無いゲート設定ファイルへの Edit と Write が通り、.github/labels.json と .github/audit/required-checks.json は止まる(要件1の4)" t_write_gate_files_not_listed
+run_test "書き換えの点検: もとになった main のコミットが今の場所より古い worktree への EnterWorktree が止まる(要件2の5)" t_enter_worktree_older_denied
+run_test "書き換えの点検: 外の作業フォルダへの EnterWorktree が止まる(要件2の5)" t_enter_worktree_outside_denied
+run_test "性能: キャッシュがあるとき、保護のパスに触れない Edit の1回の時間の平均が1秒以内" perf
 
 echo
 echo "結果: 成功 $pass / 失敗 $fail"
