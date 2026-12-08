@@ -472,7 +472,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件10の受入基準1から4(時間を前とあとに同じ条件で測り、表にして示す)は、テストでなく、`timing.md` の表を読んで確かめる
   - _要件: 10.1, 10.2, 10.3, 10.4_
 
-- [ ] 8.2 前とあとの写真を比べて所有者に示す
+- [x] 8.2 前とあとの写真を比べて所有者に示す
 
   Claude は、大タスク7の PR を main に入れたときの CI の実行の成果物 `e2e-smoke-report` を `gh run download` で取り出す。成果物の保存の期間が過ぎていれば、Claude は、`gh run rerun` でその実行の E2E のジョブを動かし直してから取り出す。Claude は、取り出した写真を `baseline/screenshots/` の写真と中身で比べ、違う画面の前とあとの写真を並べて所有者に示す。所有者が写真を確かめて答えるまで、Claude は、配信の形が変わっていないことを確かめて PR を出すタスク8.3に進まない。
   - 完了の確かめ方: 19の行き先と2つの幅の38組を比べた結果と、違う画面の写真の組を所有者に示し、所有者が答えている
@@ -547,6 +547,7 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
 - タスク6.12で確かめた残す上書き: qs と minimatch の上書きは、外すと上書きした版より古い版が入るので残した。今の @stryker-mutator/core の 10.1.1 も、typed-rest-client の 2.3.1 を通して qs の 6.15.1 を固定で求め、minimatch を `~10.2.4` で求める。brace-expansion、js-yaml、postcss、browserslist の上書きは、外しても古い版が入らないので消した
 - タスク6.14の品質チェックで直した誤り: タスク6.14の審査で lint と型の検査を流すと、タスク6.4、6.5、6.9で入った誤りが見つかった。テストを名前で選んで流す vitest は lint と型を調べないためである。oxlint の react(refs) は、ref を使う関数を描画の最中に `Object.assign` へ渡すと誤りにするので、Claude は `useDebouncedCallback` で、関数に `cancel` を足すのを代入の文に替えた。`getByDisplayValue` の返す型は `HTMLElement` なので、入力欄の `value` を spy するときは `getByDisplayValue<HTMLInputElement>` で取る
 - 出荷の前に消した Zustand の名前: 大タスク6の出荷の前に、Claude は Zustand の名前の残りを探し、`README.md` の使う技術の表、`.kiro/steering/structure.md` の `stores/` の行、`.kiro/settings/templates/specs/design.md` の状態の持ち方の行、`.claude/skills/spec-review/rules/design.md` の申告しないものの行を、自前の状態の置き場に書き換えた。Zustand を消した PR に名前を残さないためである。タスク7.3では、これらのファイルの lint と書式の道具の名前だけを書き換える。`.kiro/specs/email-ownership-verification/design.md` の行は、承認済みの spec の記録なので書き換えていない
+- タスク8.2の写真の比べの結果: Claude は、大タスク7の PR #1135 を main に入れたときの CI の成果物 `e2e-smoke-report` の写真を、`baseline/screenshots/` の38枚と中身で比べた。32組は同じだった。ログインと利用者の設定の画面の4組は、GitHub と Google の記号が、design.md の「変わる動きの一覧」のとおりに公式の形に変わった。2段階認証の画面の2組は、「変わる動きの一覧」に書いていない違いがあった。パソコンの幅では、番号の6つの枠と「認証」のボタンの間が 27px から 33px に広がり、カードが 6px 縦に長くなった。スマートフォンの幅では、カードの縦の長さが 2px ほど変わった。6つの枠の大きさと枠の間隔は前と同じだった。この画面にこの spec で加えた変更は、番号の入力欄の部品を自前の `OtpInput`(PR #1134)に替えたことだけである。所有者は、2026-12-08 に、開発用サーバで画面を見て、この違いを直さずに受け入れると答えた。余白がたまたま変わることは、要件1の受入基準1が反しないと決めている見た目の変化に当たる
 
 ## 完了条件(全タスク共通)
 
