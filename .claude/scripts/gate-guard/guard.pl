@@ -18,6 +18,10 @@ use strict;
 use warnings;
 use JSON::PP ();
 use File::Spec ();
+use File::Find ();
+use Digest::SHA ();
+use POSIX ();
+use Time::HiRes ();
 
 my $LIST_PATH   = '.claude/scripts/gate-guard/protected.json';
 my $ORIGIN_MAIN = 'refs/remotes/origin/main';
@@ -84,22 +88,33 @@ sub path_within {
 # ---------------------------------------------------------------------
 # git と JSON
 
-# git を子のプロセスで呼ぶ。(成功したか, 標準出力) を返す。git の標準エラーは捨てる
+# git を子のプロセスで呼ぶ。(成功したか, 標準出力, 終了コード) を返す。git の標準エラーは捨てる
 sub git_out {
     my @args = @_;
     open my $saved, '>&', \*STDERR or die "標準エラーを控えられない: $!\n";
     open STDERR, '>', File::Spec->devnull or die "標準エラーを捨てられない: $!\n";
     my $out = '';
     my $ok = 0;
+    my $code = -1;
     if (open my $fh, '-|', 'git', @args) {
         binmode $fh;
         local $/;
         $out = <$fh>;
         $out = '' unless defined $out;
         $ok = close($fh) ? 1 : 0;
+        $code = $? == -1 || ($? & 127) ? -1 : $? >> 8;
     }
     open STDERR, '>&', $saved or die "標準エラーを戻せない: $!\n";
-    return ($ok, $out);
+    return ($ok, $out, $code);
+}
+
+# git を呼び、標準出力の最後の改行を除いて返す。失敗したら止める
+sub git_line {
+    my @args = @_;
+    my ($ok, $out) = git_out(@args);
+    die "git のコマンドが失敗した: git @args\n" unless $ok;
+    $out =~ s/\s+\z//;
+    return $out;
 }
 
 # JSON::PP が返す文字の値を、UTF-8 のバイトの値に直す(git の出力と同じ形で比べるため)
@@ -205,14 +220,17 @@ sub load_context {
     $ctx->{worktrees}   = load_worktrees($o{clone});
     $ctx->{main_folder} = $ctx->{worktrees}[0]{norm};
     # 会話の場所: CLAUDE_PROJECT_DIR の git の最上位と、cwd の git の最上位。登録した clone の外の場所は点検しない
+    my %registered = map { $_->{norm} => 1 } @{ $ctx->{worktrees} };
+    my $project_top = toplevel_of($o{project_dir});
+    my $cwd_top     = toplevel_of($o{cwd});
     my %seen;
     my @places;
-    for my $dir ($o{project_dir}, $o{cwd}) {
-        my $top = toplevel_of($dir);
-        next unless defined $top && !$seen{$top}++;
-        next unless grep { $_->{norm} eq $top } @{ $ctx->{worktrees} };
-        push @places, $top;
+    for my $top ($project_top, $cwd_top) {
+        next unless defined $top && $registered{$top};
+        push @places, $top unless $seen{$top}++;
     }
+    # cwd の場所。会話の移動を見るときに使う
+    $ctx->{cwd_place} = defined $cwd_top && $registered{$cwd_top} ? $cwd_top : undef;
     $ctx->{places}    = \@places;
     $ctx->{gate_work} = load_gate_work_records($o{clone});
     return $ctx;
@@ -345,10 +363,294 @@ sub on_failure {
     return 2;
 }
 
+# ---------------------------------------------------------------------
+# 場所の点検
+
+sub protected_paths {
+    my ($ctx) = @_;
+    return map { $_->{path} } @{ $ctx->{list}{protected} };
+}
+
+sub record_dir { return "$_[0]{clone}/$RECORD_DIR" }
+
+# 場所の鍵: 正規化した場所のパスの SHA-1 の16進の文字
+sub place_key { return Digest::SHA::sha1_hex($_[0]) }
+
+sub now_iso { return POSIX::strftime('%Y-%m-%dT%H:%M:%SZ', gmtime) }
+
+# 記録の JSON を読む。読めないときは undef を返す(記録が無いものとして扱う)
+sub read_record {
+    my ($path) = @_;
+    my $raw = read_file($path);
+    return undef unless defined $raw;
+    my $rec = eval { decode_json_bytes($raw) };
+    return ref $rec eq 'HASH' ? $rec : undef;
+}
+
+# 会話の記録のファイル。session_id がファイルの名前に使えない文字を含むときは、その SHA-1 を名前にする
+sub session_file {
+    my ($ctx, $sid) = @_;
+    return undef unless defined $sid && !ref $sid && $sid ne '';
+    my $name = $sid =~ /\A[A-Za-z0-9_-]{1,128}\z/ ? $sid : Digest::SHA::sha1_hex($sid);
+    return record_dir($ctx) . "/sessions/$name.json";
+}
+
+# コミットとして読める値か
+sub is_commit {
+    my ($ctx, $c) = @_;
+    return 0 unless defined $c && !ref $c && $c =~ /\A[0-9a-f]{40}(?:[0-9a-f]{24})?\z/;
+    my ($ok) = git_out("--git-dir=$ctx->{clone}", 'cat-file', '-e', "$c^{commit}");
+    return $ok;
+}
+
+# コミット a がコミット b の祖先か(同じときも 1)
+sub is_ancestor {
+    my ($ctx, $a, $b) = @_;
+    return 1 if $a eq $b;
+    my ($ok) = git_out("--git-dir=$ctx->{clone}", 'merge-base', '--is-ancestor', $a, $b);
+    return $ok;
+}
+
+# 2つのコミットのうち新しいほう。x が y の祖先なら y、そうでなければ x。片方が無ければもう片方
+sub newer {
+    my ($ctx, $x, $y) = @_;
+    return $y unless defined $x;
+    return $x unless defined $y;
+    return is_ancestor($ctx, $x, $y) ? $y : $x;
+}
+
+# 会話の記録を読む。cwd_place と cwd_base が読めないときは undef を返す
+sub load_session {
+    my ($ctx, $file) = @_;
+    return undef unless defined $file;
+    my $rec = read_record($file);
+    return undef unless $rec && defined $rec->{cwd_place} && !ref $rec->{cwd_place} && is_commit($ctx, $rec->{cwd_base});
+    my $place = norm_path($rec->{cwd_place});
+    return undef unless defined $place;
+    return { cwd_place => $place, cwd_base => $rec->{cwd_base} };
+}
+
+# 場所の、会話の移動を考えない基準のコミット。もとになった main のコミットと、場所の記録の base のうち、
+# 記録のコミットがもとになった main のコミットより新しいときは記録のコミット、それ以外はもとになった main のコミット
+sub own_base {
+    my ($ctx, $place) = @_;
+    my ($ok, $mb) = git_out('-C', $place, 'merge-base', 'HEAD', $ORIGIN_MAIN);
+    $mb =~ s/\s+\z//;
+    die "もとになった main のコミットを決められない: $place\n" unless $ok && $mb ne '';
+    my $rec = read_record(record_dir($ctx) . '/places/' . place_key($place) . '.json');
+    my $rb = $rec && is_commit($ctx, $rec->{base}) ? $rec->{base} : undef;
+    return defined $rb && is_ancestor($ctx, $mb, $rb) ? $rb : $mb;
+}
+
+# 会話の場所の基準のコミット。cwd の場所が会話の記録の場所と違うときは、会話が移ったとみなし、
+# 移る前の基準(cwd_base)と、その場所の基準のうち、新しいほうにする
+sub place_base {
+    my ($ctx, $place) = @_;
+    my $base = own_base($ctx, $place);
+    my $s = $ctx->{session};
+    if (defined $ctx->{cwd_place} && $place eq $ctx->{cwd_place} && $s && $s->{cwd_place} ne $place) {
+        $base = newer($ctx, $s->{cwd_base}, $base);
+    }
+    return $base;
+}
+
+# 場所の保護のパスの各ファイルの、パスと大きさと更新時刻(1秒より細かい値)と ctime と inode をつないだ文字の SHA-1。
+# 同じ秒の中の同じ大きさの書き換えも見落とさないよう、Time::HiRes::lstat を使う
+sub protected_stat {
+    my ($place, $paths) = @_;
+    my @rows;
+    my $add = sub {
+        my ($abs) = @_;
+        my @st = Time::HiRes::lstat($abs);
+        return unless @st && !POSIX::S_ISDIR($st[2]);
+        push @rows, join("\t", substr($abs, length($place) + 1), @st[7, 9, 10, 1]);
+    };
+    for my $rel (@$paths) {
+        (my $abs = "$place/$rel") =~ s{/+\z}{};
+        if (-d $abs) {
+            File::Find::find({ no_chdir => 1, wanted => sub { $add->($File::Find::name) } }, $abs);
+        } else {
+            $add->($abs);
+        }
+    }
+    return Digest::SHA::sha1_hex(join("\n", sort @rows));
+}
+
+# 場所の作業ツリーの保護のパスの組を、基準のコミットと、基準から origin/main までの保護のパスに触れたコミットと比べる。
+# 返す値: {place, base, approved, matched(一致した候補), stamp(控えに書く値), diffs(承認されていないときの違ったパス)}
+sub evaluate_place {
+    my ($ctx, $place, $base) = @_;
+    my @paths = protected_paths($ctx);
+    my %now = (
+        head        => git_line('-C', $place, 'rev-parse', 'HEAD'),
+        origin_main => git_line('-C', $place, 'rev-parse', $ORIGIN_MAIN),
+        base        => $base,
+        stat        => protected_stat($place, \@paths),
+    );
+    my $r = { place => $place, base => $base };
+    # 控えの head と origin_main と base と stat が今と同じなら、git のコマンドで比べる処理を省く
+    my $cached = read_record(record_dir($ctx) . '/cache/' . place_key($place) . '.json');
+    if ($cached && !grep { !defined $cached->{$_} || $cached->{$_} ne $now{$_} } keys %now) {
+        if (is_commit($ctx, $cached->{approved_by})) {
+            $r->{approved} = 1;
+            $r->{matched}  = $cached->{approved_by};
+            return $r;
+        }
+    }
+    my ($ook, $others) = git_out('-C', $place, 'ls-files', '--others', '-z', '--', @paths);
+    die "git ls-files が失敗した: $place\n" unless $ook;
+    my @untracked = grep { $_ ne '' } split /\0/, $others;
+    unless (@untracked) {
+        my ($lok, $log) = git_out('-C', $place, 'log', '--format=%H', "$base..$ORIGIN_MAIN", '--', @paths);
+        die "git log が失敗した: $place\n" unless $lok;
+        for my $cand ((grep { $_ ne '' } split /\r?\n/, $log), $base) {
+            my (undef, undef, $code) = git_out('-C', $place, 'diff', '--quiet', $cand, '--', @paths);
+            if ($code == 0) {
+                $r->{approved} = 1;
+                $r->{matched}  = $cand;
+                $r->{stamp}    = \%now;
+                return $r;
+            }
+            die "git diff が失敗した: $place\n" unless $code == 1;
+        }
+    }
+    my ($dok, $diff) = git_out('-C', $place, 'diff', '--name-only', '-z', $base, '--', @paths);
+    die "git diff が失敗した: $place\n" unless $dok;
+    $r->{approved} = 0;
+    $r->{diffs} = [ (grep { $_ ne '' } split /\0/, $diff), map { "$_(まだ git で追われていない)" } @untracked ];
+    return $r;
+}
+
+# 承認された場所の記録と控えと、cwd の場所が承認されたときの会話の記録を、錠の中で書き直す
+sub save_results {
+    my ($ctx, $results) = @_;
+    my $dir = record_dir($ctx);
+    my @writes;
+    for my $r (grep { $_->{approved} } @$results) {
+        my $key = place_key($r->{place});
+        my $new_base = newer($ctx, $r->{matched}, $r->{base});
+        my $prec = read_record("$dir/places/$key.json");
+        push @writes, ["$dir/places/$key.json", { folder => $r->{place}, base => $new_base, updated_at => now_iso() }]
+            unless $prec && ($prec->{folder} // '') eq $r->{place} && ($prec->{base} // '') eq $new_base;
+        push @writes, ["$dir/cache/$key.json", { %{ $r->{stamp} }, approved_by => $r->{matched} }] if $r->{stamp};
+        if (defined $ctx->{cwd_place} && $r->{place} eq $ctx->{cwd_place} && defined $ctx->{session_file}) {
+            my $s = $ctx->{session};
+            push @writes, [$ctx->{session_file}, { cwd_place => $r->{place}, cwd_base => $new_base, updated_at => now_iso() }]
+                unless $s && $s->{cwd_place} eq $r->{place} && $s->{cwd_base} eq $new_base;
+        }
+    }
+    return unless @writes;
+    my $json = JSON::PP->new->canonical;
+    with_lock($dir, sub { _write_atomic($_->[0], $json->encode($_->[1]) . "\n") for @writes });
+}
+
+# 会話の場所をすべて点検し、結果を記録に書く
+sub check_places {
+    my ($ctx, $input) = @_;
+    $ctx->{session_file} = session_file($ctx, $input->{session_id});
+    $ctx->{session}      = load_session($ctx, $ctx->{session_file});
+    my @results = map { evaluate_place($ctx, $_, place_base($ctx, $_)) } @{ $ctx->{places} };
+    $ctx->{place_result} = { map { $_->{place} => $_ } @results };
+    save_results($ctx, \@results);
+    return \@results;
+}
+
+# コマンドを ; と && と改行で区切り、どの部分も cd <パス> だけなら、パスの一覧を返す。そうでなければ undef を返す。
+# Bash と PowerShell のコマンドの書き換えの点検(タスク3.4)で、この処理を広げる
+sub cd_only_targets {
+    my ($cmd) = @_;
+    return undef unless defined $cmd && !ref $cmd;
+    my @targets;
+    for my $part (split /&&|;|\r?\n/, $cmd) {
+        next if $part =~ /\A[ \t\r]*\z/;
+        return undef unless $part =~ m{\A[ \t]*cd[ \t]+(?:'([^']*)'|"([^"\$`\\]*)"|([^\s'"\$`;&|<>()\{\}*?!~\[\]#]+))[ \t\r]*\z};
+        push @targets, defined $1 ? $1 : defined $2 ? $2 : $3;
+    }
+    return @targets ? \@targets : undef;
+}
+
+# 承認された中身の場所への cd だけのコマンドか。移った先は、今の cwd の場所の基準と比べる
+sub is_cd_to_approved {
+    my ($ctx, $input) = @_;
+    my $tool = $input->{tool_name};
+    return 0 unless $tool eq 'Bash' || $tool eq 'PowerShell';
+    my $targets = cd_only_targets(ref $input->{tool_input} eq 'HASH' ? $input->{tool_input}{command} : undef) or return 0;
+    my $from = defined $ctx->{cwd_place} ? $ctx->{place_result}{ $ctx->{cwd_place} }{base} : undef;
+    my $cur = $input->{cwd};
+    for my $t (@$targets) {
+        $cur = norm_path($t, $cur);
+        return 0 unless defined $cur;
+        my $wt = worktree_of($ctx, $cur);
+        return 0 unless defined $wt;
+        return 0 unless evaluate_place($ctx, $wt, newer($ctx, $from, own_base($ctx, $wt)))->{approved};
+    }
+    return 1;
+}
+
+# 承認されていない中身の場所があるときに、PreToolUse で通すツール呼び出しか
+sub allowed_while_unapproved {
+    my ($ctx, $input) = @_;
+    my $tool = $input->{tool_name};
+    return 0 unless defined $tool && !ref $tool;
+    return 1 if grep { $_ eq $tool } @{ $ctx->{list}{read_only_tools} };
+    return 1 if is_fetch_origin_only($input);
+    return 1 if is_cd_to_approved($ctx, $input);
+    return 0;
+}
+
+my $PLACE_RECOVERY = <<'TEXT';
+戻し方(どちらか):
+  1. git fetch origin を打って手元の origin/main を新しくし、git merge origin/main を打って、会話の設定とフックを承認された中身にする
+  2. 会話の設定とフックが承認された中身である場所に移る
+止めている間も、読むだけのツールと、git fetch origin と、承認された中身の場所への cd だけのコマンドは通る。
+TEXT
+
+sub unapproved_message {
+    my ($kind, $bad) = @_;
+    my %head = (
+        tool   => '見張りのプログラムが止めました。会話の設定とフックが、承認された中身(origin/main に入った中身)と違う場所があります。',
+        prompt => '見張りのプログラムからのお知らせ: 会話の設定とフックが、承認された中身(origin/main に入った中身)と違う場所があります。戻すまで、見張りのプログラムはほとんどのツール呼び出しを止めます。',
+        config => '見張りのプログラムが設定の読み直しを止めました。会話の設定とフックが、承認された中身(origin/main に入った中身)と違います。',
+    );
+    my $s = "$head{$kind}\n";
+    for my $r (@$bad) {
+        $s .= "  場所: $r->{place}\n  比べた基準: $r->{base}\n  違ったパス:\n";
+        $s .= "    $_\n" for @{ $r->{diffs} || [] };
+    }
+    return $s . $PLACE_RECOVERY;
+}
+
+# ConfigChange で点検する場所。file_path があれば、それが属する worktree、無ければ会話の場所のすべて
+sub config_targets {
+    my ($ctx, $input, $results) = @_;
+    my $fp = $input->{file_path};
+    return @$results unless defined $fp && !ref $fp && $fp ne '';
+    my $wt = worktree_of($ctx, norm_path($fp, $input->{cwd}));
+    return () unless defined $wt;
+    return $ctx->{place_result}{$wt} if $ctx->{place_result}{$wt};
+    return evaluate_place($ctx, $wt, own_base($ctx, $wt));
+}
+
 # 場所の点検と書き換えの点検をして、終了コードを返す
 sub decide {
     my ($ctx, $event, $input) = @_;
-    return 0;
+    my $results = check_places($ctx, $input);
+    my @bad = grep { !$_->{approved} } @$results;
+    if ($event eq 'UserPromptSubmit') {
+        user_prompt_context(unapproved_message(prompt => \@bad)) if @bad;
+        return 0;
+    }
+    if ($event eq 'ConfigChange') {
+        return 0 if defined $input->{source} && $input->{source} eq 'local_settings';
+        my @target = grep { !$_->{approved} } config_targets($ctx, $input, $results);
+        return 0 unless @target;
+        print STDERR unapproved_message(config => \@target);
+        return 2;
+    }
+    return 0 unless @bad;
+    return 0 if allowed_while_unapproved($ctx, $input);
+    print STDERR unapproved_message(tool => \@bad);
+    return 2;
 }
 
 sub parse_args {
@@ -385,7 +687,9 @@ sub main {
         1;
     };
     return on_failure($opt ? $opt->{event} : undef, $input, $@) unless $ok;
-    return decide($ctx, $opt->{event}, $input);
+    my $rc = eval { decide($ctx, $opt->{event}, $input) };
+    return on_failure($opt->{event}, $input, $@) unless defined $rc;
+    return $rc;
 }
 
 exit(main(@ARGV)) unless caller;

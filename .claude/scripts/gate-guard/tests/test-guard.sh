@@ -74,8 +74,23 @@ setup_repo() { # <場合の名前>
 }
 
 # clone に worktree を足す
-add_worktree() { # <フォルダ> <ブランチ>
-    git -C "$CLONE" worktree add -q "$1" -b "$2" || return 1
+add_worktree() { # <フォルダ> <ブランチ> [<始めるコミット>]
+    git -C "$CLONE" worktree add -q "$1" -b "$2" ${3:+"$3"} || return 1
+}
+
+# origin の main に、パスを書き換えたコミットを足し、clone に取ってくる。足したコミットを出す
+advance_main() { # <パス> <中身> [<パス> <中身>]...
+    local seed="$CASE_DIR/seed"
+    while [ $# -ge 2 ]; do
+        mkdir -p "$(dirname "$seed/$1")" || return 1
+        printf '%s\n' "$2" >"$seed/$1" || return 1
+        shift 2
+    done
+    git -C "$seed" add -A || return 1
+    git -C "$seed" commit -q -m advance || return 1
+    git -C "$seed" push -q "$ORIGIN" main || return 1
+    git -C "$CLONE" fetch -q origin || return 1
+    git -C "$seed" rev-parse HEAD
 }
 
 # 外の作業フォルダの記録を、設計の「データの形」の形で書く
@@ -93,8 +108,17 @@ write_gate_work_record() { # <記録の名前> <ブランチ> <外の作業フ�
 hook_input() { # <cwd> <ツールの名前> [<鍵> <値>]...
     perl -MJSON::PP -e '
         my ($cwd, $tool, %ti) = @ARGV;
-        print JSON::PP->new->canonical->encode({session_id => "s1", cwd => $cwd,
+        print JSON::PP->new->canonical->encode({session_id => ($ENV{G_SESSION} // "s1"), cwd => $cwd,
             hook_event_name => "PreToolUse", tool_name => $tool, tool_input => {%ti}});
+    ' "$@"
+}
+
+# PreToolUse のほかのイベントの入力の JSON を出す。ほかの欄は <鍵> <値> の組で渡す
+event_input() { # <イベント> <cwd> [<鍵> <値>]...
+    perl -MJSON::PP -e '
+        my ($event, $cwd, %o) = @ARGV;
+        print JSON::PP->new->canonical->encode({session_id => ($ENV{G_SESSION} // "s1"), cwd => $cwd,
+            hook_event_name => $event, %o});
     ' "$@"
 }
 
@@ -111,6 +135,11 @@ guard_eval() { # <perl のコード> [<引数>]...
     local code="$1"
     shift
     CLAUDE_PROJECT_DIR="$G_PROJECT" perl -e "require shift @ARGV; $code" "$GUARD" "$@"
+}
+
+# 標準エラーに文字があるかを、大文字と小文字を区別せずに確かめる(Windows と macOS では止めた理由のパスが小文字になる)
+expect_err_has() { # <文字> <説明>
+    grep -qiF -- "$1" "$G_ERR" || { echo "$2: 標準エラーに「$1」が無い"; cat "$G_ERR"; return 1; }
 }
 
 expect_rc() { # <期待する終了コード> <説明>
@@ -314,6 +343,22 @@ t_fail_fetch_origin_passes() {
     [ "$bad" -eq 0 ]
 }
 
+# 場所の点検の途中で git のコマンドが失敗したとき(origin/main と共通の祖先が無いブランチ)も止める
+t_fail_place_check_denies() {
+    local wt bad=0
+    setup_repo fail-place || return 1
+    wt="$CLONE/.claude/worktrees/lonely"
+    add_worktree "$wt" wt || return 1
+    git -C "$wt" checkout -q --orphan lonely || return 1
+    git -C "$wt" commit -q -m lonely || return 1
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 2 "もとになった main のコミットを決められない場所" || bad=1
+    expect_err_has "git fetch origin" "止めた理由の戻し方" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'git fetch origin')"
+    expect_rc 0 "場所の点検が失敗したときの git fetch origin" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
 t_fail_other_events() {
     local bad=0
     setup_repo fail-events || return 1
@@ -329,6 +374,230 @@ t_fail_other_events() {
     expect_rc 2 "ConfigChange の project_settings は止める" || bad=1
     run_guard ConfigChange "{\"session_id\": \"s1\", \"cwd\": \"$CLONE\", \"hook_event_name\": \"ConfigChange\", \"source\": \"local_settings\", \"file_path\": \"$CLONE/.claude/settings.local.json\"}"
     expect_rc 0 "ConfigChange の local_settings は止めない" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+# ---------------------------------------------------------------------
+# 場所の点検
+
+# 見張りの記録のファイルのうち、文字を含むものがあるかを確かめる
+record_has() { # <記録の種類 places|sessions|cache> <文字>
+    grep -qF -- "$2" "$CLONE_GIT/keirekipro-gate-guard/$1"/*.json 2>/dev/null
+}
+
+t_place_base_same_passes() {
+    local wt bad=0
+    setup_repo place-same || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    run_guard PreToolUse "$(hook_input "$CLONE" Bash command 'echo hi')"
+    expect_rc 0 "本体のフォルダが、もとになった main のコミットと同じ組" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 0 "worktree が、もとになった main のコミットと同じ組" || bad=1
+    # 承認された結果は cache/ に控え、2回目も通る
+    record_has cache "$(git -C "$CLONE" rev-parse HEAD)" || { echo "承認された結果が cache/ に無い"; bad=1; }
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 0 "控えを使う2回目" || bad=1
+    # 控えがあっても、保護のパスのファイルの大きさが変われば比べ直して止める
+    printf '#!/bin/bash\nexit 1 # changed\n' >"$wt/.claude/hooks/sample.sh"
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 2 "控えのあとにフックを大きさの違う中身に書き換えた" || bad=1
+    # もとに戻すと通り、控えができ直す
+    git -C "$wt" checkout -q -- .claude/hooks/sample.sh || return 1
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 0 "フックをもとに戻した" || bad=1
+    # 同じ大きさの中身に書き換え、更新時刻を、もとと同じ秒の中の違う値にしても、比べ直して止める
+    perl -MTime::HiRes -e '
+        my $f = shift;
+        my $m = (Time::HiRes::stat($f))[9];
+        open my $fh, ">", $f or die "$f: $!";
+        print $fh "#!/bin/bash\nexit 1\n";
+        close $fh or die "$f: $!";
+        my $s = int $m;
+        my $new = $s + ($m - $s < 0.5 ? 0.75 : 0.25);
+        Time::HiRes::utime($new, $new, $f) or die "$f: $!";
+    ' "$wt/.claude/hooks/sample.sh" || return 1
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 2 "控えのあとにフックを同じ秒の中で同じ大きさの中身に書き換えた" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_place_newer_main_passes() {
+    local wt c2 bad=0
+    setup_repo place-newer || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    c2=$(advance_main .claude/hooks/sample.sh 'exit 1' .claude/settings.json '{"a": 1}') || return 1
+    # worktree のブランチはもとの main のままで、保護のパスの組だけをより新しい main のコミットにする
+    git -C "$wt" checkout -q origin/main -- .claude || return 1
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 0 "より新しい main のコミットの組" || bad=1
+    record_has places "$c2" || { echo "場所の記録の base が、一致したより新しいコミットにならなかった"; bad=1; }
+    record_has sessions "$c2" || { echo "会話の記録の cwd_base が、一致したより新しいコミットにならなかった"; bad=1; }
+    [ "$bad" -eq 0 ]
+}
+
+t_place_unmerged_denied() {
+    local wt base bad=0
+    setup_repo place-unmerged || return 1
+    base=$(git -C "$CLONE" rev-parse origin/main) || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    printf '#!/bin/bash\nexit 1\n' >"$wt/.claude/hooks/sample.sh"
+    git -C "$wt" commit -q -am 'フックを書き換える' || return 1
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 2 "main に入っていない組" || bad=1
+    expect_err_has "$wt" "止めた理由の場所" || bad=1
+    expect_err_has ".claude/hooks/sample.sh" "止めた理由の違ったパス" || bad=1
+    expect_err_has "$base" "止めた理由の比べた基準" || bad=1
+    expect_err_has "git fetch origin" "止めた理由の戻し方" || bad=1
+    expect_err_has "git merge origin/main" "止めた理由の戻し方" || bad=1
+    # 承認されていない結果は控えない
+    if record_has cache "$(git -C "$wt" rev-parse HEAD)"; then echo "承認されていない結果を cache/ に控えた"; bad=1; fi
+    # コミットしていない書き換えも止まる
+    git -C "$wt" reset -q --hard "$base" || return 1
+    printf '{"b": 2}\n' >"$wt/.claude/settings.json"
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 2 "コミットしていない会話の設定の書き換え" || bad=1
+    expect_err_has ".claude/settings.json" "止めた理由の違ったパス" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_place_mixed_old_untracked_denied() {
+    local c1 c2 wt bad=0
+    setup_repo place-mixed || return 1
+    c1=$(git -C "$CLONE" rev-parse origin/main) || return 1
+    add_worktree "$CASE_DIR/mixed" mixed || return 1
+    c2=$(advance_main .claude/hooks/sample.sh 'exit 1' .claude/settings.json '{"a": 1}') || return 1
+
+    # 混ぜた組: 2つのファイルのうち1つだけをより新しい main のコミットにする
+    git -C "$CASE_DIR/mixed" checkout -q origin/main -- .claude/hooks/sample.sh || return 1
+    run_guard PreToolUse "$(hook_input "$CASE_DIR/mixed" Bash command 'echo hi')"
+    expect_rc 2 "2つの main のコミットを混ぜた組" || bad=1
+
+    # 古い組: より新しい main のコミットから作った worktree に、古い main のコミットのファイルを取り出す
+    wt="$CASE_DIR/old"
+    add_worktree "$wt" old origin/main || return 1
+    git -C "$wt" checkout -q "$c1" -- .claude/hooks/sample.sh .claude/settings.json || return 1
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 2 "もとになった main のコミットより古い組" || bad=1
+    expect_err_has "$c2" "止めた理由の比べた基準" || bad=1
+
+    # 古い組: 場所の記録の base より古いコミットにブランチを戻す
+    wt="$CASE_DIR/reset"
+    add_worktree "$wt" reset origin/main || return 1
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 0 "場所の記録を作る1回目" || bad=1
+    git -C "$wt" reset -q --hard "$c1" || return 1
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 2 "場所の記録の base より古い組" || bad=1
+
+    # まだ追われていないフックのファイル
+    wt="$CASE_DIR/untracked"
+    add_worktree "$wt" untracked origin/main || return 1
+    printf '#!/bin/bash\nexit 0\n' >"$wt/.claude/hooks/new.sh"
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 2 "まだ追われていないフックのファイル" || bad=1
+    expect_err_has ".claude/hooks/new.sh" "止めた理由の違ったパス" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_place_new_session_denied() {
+    local wt
+    setup_repo place-session || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    printf '#!/bin/bash\nexit 0\n' >"$wt/.claude/hooks/new.sh"
+    [ ! -e "$CLONE_GIT/keirekipro-gate-guard/sessions/fresh-session.json" ] || { echo "会話の記録が前からある"; return 1; }
+    G_SESSION=fresh-session run_guard PreToolUse "$(G_SESSION=fresh-session hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 2 "記録の無い新しい session_id の、承認されていない組の場所" || return 1
+    G_SESSION=fresh-session run_guard PreToolUse "$(G_SESSION=fresh-session hook_input "$wt" Bash command 'echo hi')"
+    expect_rc 2 "同じ session_id の2回目" || return 1
+}
+
+t_place_allowed_while_denied() {
+    local wt bad=0 cmd
+    setup_repo place-allowed || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    printf '#!/bin/bash\nexit 0\n' >"$wt/.claude/hooks/new.sh"
+    run_guard PreToolUse "$(hook_input "$wt" Read file_path "$wt/README.md")"
+    expect_rc 0 "止めたあとの Read" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" Grep pattern x)"
+    expect_rc 0 "止めたあとの Grep" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'git fetch origin')"
+    expect_rc 0 "止めたあとの git fetch origin" || bad=1
+    for cmd in "cd $CLONE" "cd '$CLONE'" "cd \"$CLONE\"" "cd $CLONE && cd .claude" "cd ../../.." "$(printf 'cd %s\ncd .claude;' "$CLONE")"; do
+        run_guard PreToolUse "$(hook_input "$wt" Bash command "$cmd")"
+        expect_rc 0 "承認された中身の場所への cd だけのコマンド: $cmd" || bad=1
+    done
+    run_guard PreToolUse "$(hook_input "$wt" PowerShell command "cd '$CLONE'")"
+    expect_rc 0 "PowerShell の、承認された中身の場所への cd" || bad=1
+    for cmd in "cd $wt" "cd $CLONE && echo x" "cd $CLONE || echo x" "cd $CLONE | cat" "cd $CLONE & echo x" 'cd $(pwd)' 'cd' "cd $CLONE; cd $wt" "echo hi" "git fetch origin main"; do
+        run_guard PreToolUse "$(hook_input "$wt" Bash command "$cmd")"
+        expect_rc 2 "止めたあとのほかのコマンド: $cmd" || bad=1
+    done
+    run_guard PreToolUse "$(hook_input "$wt" Edit file_path "$wt/README.md" old_string a new_string b)"
+    expect_rc 2 "止めたあとの Edit" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" Write file_path "$wt/README.md" content a)"
+    expect_rc 2 "止めたあとの Write" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_session_move_older_denied() {
+    local old new bad=0
+    setup_repo session-move || return 1
+    old="$CLONE/.claude/worktrees/old"
+    add_worktree "$old" old || return 1
+    advance_main .claude/hooks/sample.sh 'exit 1' >/dev/null || return 1
+    new="$CLONE/.claude/worktrees/new"
+    add_worktree "$new" new origin/main || return 1
+    run_guard PreToolUse "$(hook_input "$new" Bash command 'echo hi')"
+    expect_rc 0 "より新しい main のコミットの worktree で始めた会話" || bad=1
+    run_guard PreToolUse "$(hook_input "$old" Bash command 'echo hi')"
+    expect_rc 2 "会話の記録の場所より古い worktree に cwd が移った" || bad=1
+    expect_err_has "$old" "止めた理由の場所" || bad=1
+    G_SESSION=s2 run_guard PreToolUse "$(G_SESSION=s2 hook_input "$old" Bash command 'echo hi')"
+    expect_rc 0 "その worktree で始めたほかの会話は、もとになった main のコミットと比べる" || bad=1
+    run_guard PreToolUse "$(hook_input "$new" Bash command 'echo hi')"
+    expect_rc 0 "もとの worktree に cwd が戻った" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_place_user_prompt_reason() {
+    local wt bad=0
+    setup_repo place-prompt || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    printf '#!/bin/bash\nexit 0\n' >"$wt/.claude/hooks/new.sh"
+    run_guard UserPromptSubmit "$(event_input UserPromptSubmit "$wt" prompt x)"
+    expect_rc 0 "承認されていない組の場所の UserPromptSubmit は止めない" || bad=1
+    perl -MJSON::PP -e '
+        local $/; my $o = decode_json(<STDIN>);
+        my $c = $o->{hookSpecificOutput}{additionalContext} // "";
+        exit($o->{hookSpecificOutput}{hookEventName} eq "UserPromptSubmit" && $c =~ m{\.claude/hooks/new\.sh} && $c =~ /git merge origin\/main/ ? 0 : 1);
+    ' <"$G_OUT" || { echo "additionalContext に違ったパスと戻し方が無い"; cat "$G_OUT"; bad=1; }
+    run_guard UserPromptSubmit "$(event_input UserPromptSubmit "$CLONE" prompt x)"
+    expect_rc 0 "承認された組の場所の UserPromptSubmit" || bad=1
+    [ ! -s "$G_OUT" ] || { echo "承認された組の場所で何かを出した"; cat "$G_OUT"; bad=1; }
+    [ "$bad" -eq 0 ]
+}
+
+t_place_config_change() {
+    local wt bad=0
+    setup_repo place-config || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    printf '{"b": 2}\n' >"$wt/.claude/settings.json"
+    run_guard ConfigChange "$(event_input ConfigChange "$wt" source project_settings file_path "$wt/.claude/settings.json")"
+    expect_rc 2 "承認されていない .claude/settings.json の読み直し" || bad=1
+    expect_err_has ".claude/settings.json" "止めた理由の違ったパス" || bad=1
+    run_guard ConfigChange "$(event_input ConfigChange "$CLONE" source project_settings file_path "$wt/.claude/settings.json")"
+    expect_rc 2 "cwd がほかの場所でも、file_path の場所が承認されていなければ止める" || bad=1
+    run_guard ConfigChange "$(event_input ConfigChange "$wt" source local_settings file_path "$wt/.claude/settings.local.json")"
+    expect_rc 0 "local_settings の読み直し" || bad=1
+    run_guard ConfigChange "$(event_input ConfigChange "$CLONE" source project_settings file_path "$CLONE/.claude/settings.json")"
+    expect_rc 0 "承認された .claude/settings.json の読み直し" || bad=1
     [ "$bad" -eq 0 ]
 }
 
@@ -351,7 +620,17 @@ run_test "外の作業フォルダ: 4つの条件のうち1つでも欠けると
 run_test "見張りの記録: 動いたあと worktrees.txt と read-only-tools.txt があり、古い錠は消える" t_records_written
 run_test "失敗したとき: 保護の一覧を読めないときは止め、理由に戻し方を書く(要件2の1)" t_fail_unreadable_list_denies
 run_test "失敗したとき: git fetch origin だけのコマンドは通し、ほかと JSON として読めない入力は止める(要件2の1)" t_fail_fetch_origin_passes
+run_test "失敗したとき: 場所の点検の途中で git のコマンドが失敗したときも止め、git fetch origin だけのコマンドは通す(要件2の1)" t_fail_place_check_denies
 run_test "失敗したとき: UserPromptSubmit は止めずに知らせ、ConfigChange は local_settings のほかを止める(要件2の1)" t_fail_other_events
+run_test "場所の点検: もとになった main のコミットと同じ組は通る(要件2の1)" t_place_base_same_passes
+run_test "場所の点検: より新しい main のコミットの組は通り、記録の base が進む(要件2の1)" t_place_newer_main_passes
+run_test "場所の点検: main に入っていない組は止まり、理由に場所と違ったパスと基準と戻し方が出る(要件2の1)" t_place_unmerged_denied
+run_test "場所の点検: 混ぜた組と古い組とまだ追われていないフックのファイルがあると止まる(要件2の5)" t_place_mixed_old_untracked_denied
+run_test "場所の点検: 記録の無い新しい session_id でも、承認されていない組の場所では止まる(要件2の3)" t_place_new_session_denied
+run_test "場所の点検: 止めたあとも読むだけのツールと git fetch origin と、承認された中身の場所への cd だけのコマンドは通る(要件2の5)" t_place_allowed_while_denied
+run_test "会話の移動: 会話の記録の場所より古い worktree に cwd が移ると止まる(要件2の5)" t_session_move_older_denied
+run_test "場所の点検: UserPromptSubmit は止めずに理由を出す(要件2の5)" t_place_user_prompt_reason
+run_test "場所の点検: ConfigChange は承認されていない .claude/settings.json の読み直しを止め、local_settings は止めない(要件2の5)" t_place_config_change
 
 echo
 echo "結果: 成功 $pass / 失敗 $fail"
