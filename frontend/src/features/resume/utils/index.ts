@@ -1,5 +1,6 @@
 import dayjs from "dayjs";
-import React from "react";
+import type { ReactElement } from "react";
+import { createElement } from "react";
 
 import type { Project, SectionName } from "@/features/resume";
 import { sections, TEMP_ID_PREFIX } from "@/features/resume";
@@ -10,9 +11,9 @@ export * from "@/features/resume/utils/pdfPreview";
 /**
  * アクティブなセクションを生成するファクトリー
  */
-export const createCurrentSection = (activeSection: SectionName): React.ReactElement => {
+export const createCurrentSection = (activeSection: SectionName): ReactElement => {
     const currentSection = sections.find((section) => section.key === activeSection)!;
-    return React.createElement(currentSection.component);
+    return createElement(currentSection.component);
 };
 
 /**

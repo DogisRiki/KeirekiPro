@@ -428,46 +428,41 @@ Claude は、design.md の「移行」の節の8つの PR に合わせて、大�
   - 受入基準とテストの対応: 要件7の受入基準3の1つ目(テストのときの読み込み方の設定を消す)は、テストでなく、置いた `vite.config.ts` を読んで確かめる。要件6の受入基準4と5(新しい部品を入れない)は、`git diff origin/main -- frontend/package.json` に足した `dependencies` の行が無いことで確かめる。要件1の受入基準9と11(悪くなるときは消さずに報告し、変わった動きを示す)は、テストでなく、PR の本文の前とあとの一覧で確かめる。要件8の受入基準1(割合の下限を下げない)は、`/verify-frontend` の `coverage` で確かめる
   - _要件: 1.8, 1.9, 1.11, 6.4, 6.5, 7.3, 8.1_
 
-- [ ] 7. 7つ目の PR で、画面のコードを公式の文書が勧める書き方に合わせ、文書を書き換える
-- [ ] 7.1 TypeScript の公式の文書が勧める設定と書き方に合わせる
+- [x] 7. 7つ目の PR で、画面のコードを公式の文書が勧める書き方に合わせ、文書を書き換える
+- [x] 7.1 TypeScript の公式の文書が勧める設定と書き方に合わせる
 
   Claude は、`tsconfig.app.json` と `tsconfig.node.json` に、design.md の「公式の文書が勧める書き方の一覧」の TypeScript の設定を書いた完成版を置き場 `place-7/` に作り、このタスクの終わりに所有者に置いてもらう。書く設定は、`verbatimModuleSyntax`、`erasableSyntaxOnly`、`tsconfig.node.json` の `module` の `nodenext` と `target` の `es2023` である。Claude は、`enum UserState` を定数のオブジェクトとその値の型の組に書き換え、`src/vite-env.d.ts` の三重のスラッシュの型の読み込みを消す。
   - 完了の確かめ方: 所有者が置いたあと、`run-check.sh frontend pnpm run typecheck` が成功し、`git grep -n -w enum frontend/src` が行を出さない
   - 受入基準とテストの対応: 要件7の受入基準5(一覧の書き方に書き換える)は、テストでなく、置いた設定と `git grep` の出力で確かめる
   - _要件: 7.5_
-  - _保留: 大タスク6の PR が main に入ったあと、所有者が `/kiro-impl frontend-modernization` を打った会話で、Claude が大タスク7を行う_
 
-- [ ] 7.2 React の 19 と MUI の公式の文書が勧める書き方に合わせる
+- [x] 7.2 React の 19 と MUI の公式の文書が勧める書き方に合わせる
 
   Claude は、`TextField.tsx`、`BottomMenu.tsx`、`ErrorBunner.tsx` を、`forwardRef` を使わず `ref` を引数で受ける形にし、`resume/utils/index.ts`、`BottomMenu.tsx`、`ErrorBunner.tsx` の `import React` を使う名前だけの読み込みにする。タスク6.5で2段階認証の画面の `inputProps` は無くなっているので、Claude は、テストでないコードに `inputProps` が残っていないことを確かめる。
   - 完了の確かめ方: `run-check.sh frontend pnpm run lint` が `typescript/no-deprecated` の警告とエラーを出さずに成功し、替えた部品を使うテストのファイルが成功し、`git grep -n -e forwardRef -e "import React" -e inputProps -- frontend/src ":!*.test.*"` が行を出さない
   - 受入基準とテストの対応: 要件7の受入基準4(使うのをやめる書き方を使わない)は、`pnpm run lint` の `typescript/no-deprecated` の結果で確かめる。要件7の受入基準5(公式の文書が勧める書き方に書き換える)は、`git grep` の出力で確かめる
   - _要件: 7.4, 7.5_
-  - _保留: タスク7.1 と同じ_
 
-- [ ] 7.3 残りの道具の名前を書いた文書と設定を書き換える
+- [x] 7.3 残りの道具の名前を書いた文書と設定を書き換える
 
   Claude は、design.md の「書き換えるファイルの一覧」のうち、まだ書き換えていない `README.md` の使う技術の表、`.kiro/steering/tech.md`、`.kiro/steering/structure.md`、`REVIEW.md`、`.kiro/settings/templates/specs/design.md`、`.kiro/settings/templates/steering/tech.md`、`docker/frontend/.devcontainer/devcontainer.json` を書き換える。Claude は、`.claude/skills/spec-review/rules/design.md` の完成版を置き場 `place-7/` に作る。
   - 完了の確かめ方: 書き換えたファイルを `git grep -n -i -e eslint -e prettier` で探し、design.md の「書き換えないファイル」のほかに行が出ない。`devcontainer.json` が oxc のエディタの拡張を持つ
   - 受入基準とテストの対応: 要件11の受入基準1、2、5、6(書き換えるファイルの全部を一覧のとおりに書き換える)は、テストでなく、`git grep` の出力と design.md の一覧を突き合わせて確かめる
   - _要件: 11.1, 11.2, 11.5, 11.6_
-  - _保留: タスク7.1 と同じ_
 
-- [ ] 7.4 `.gitignore` の不足を直し、見つけた不具合の扱いをまとめる
+- [x] 7.4 `.gitignore` の不足を直し、見つけた不具合の扱いをまとめる
 
   Claude は、`frontend/.gitignore` に `.stryker-tmp/`、`reports/`、`.vitest/` を足す。Claude は、大タスク1からこの大タスクまでで見つけた不具合を、すぐ直したものと、起票したものに分けて、PR の本文に書く。
   - 完了の確かめ方: `git check-ignore frontend/.stryker-tmp/a frontend/reports/a frontend/.vitest/a` が3つのパスを出す
   - 受入基準とテストの対応: 要件15の受入基準2(すぐ直せる不具合を PR の中で直し、テストを入れる)は、`git check-ignore` の出力で確かめる。要件15の受入基準3と4(今と同じと決めた動きを変える直しの扱いと、すぐ直せない不具合の起票)は、テストでなく、PR の本文の不具合の一覧と、起票した Issue の番号で確かめる
   - _要件: 15.2, 15.3, 15.4_
-  - _保留: タスク7.1 と同じ_
 
-- [ ] 7.5 所有者に置いてもらい、テストをすべて流して PR を出す
+- [x] 7.5 所有者に置いてもらい、テストをすべて流して PR を出す
 
   Claude は、実装のメモの「所有者に置いてもらう」のとおりに置いてもらったあと、`/verify-frontend` を流して PR を出す。
   - 完了の確かめ方: `/verify-frontend` が成功し、CI の比べる E2E のテストを含むすべての検査が成功し、PR の本文に「承認が要る理由」と「main に入れたときに本番で起きること」の欄がある
   - 受入基準とテストの対応: 要件1の受入基準8の1つ目と2つ目(単体のテストと E2E のテストを流す)は、`/verify-frontend` と CI の E2E のテストの成功で確かめる。要件8の受入基準1(割合の下限を下げない)は、`/verify-frontend` の `coverage` で確かめる
   - _要件: 1.8, 8.1_
-  - _保留: タスク7.1 と同じ_
 
 - [ ] 8. 8つ目の PR で、あとの時間を測り、前とあとの写真を比べる
 - [ ] 8.1 入れ替えのあとの時間を測り、前とあとを並べる

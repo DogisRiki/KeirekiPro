@@ -61,8 +61,13 @@ describe("lint の決まり", () => {
             code: "eslint(no-restricted-imports)",
         },
         {
-            name: "型の置き場から機能のまとまりを読み込むと失敗する",
+            name: "型の置き場から、機能のまとまりを @/features の形で読み込むと失敗する",
             sample: "types/featureAlias.ts",
+            code: "eslint(no-restricted-imports)",
+        },
+        {
+            name: "型の置き場から、機能のまとまりを相対のパスで読み込むと失敗する",
+            sample: "types/featureRelative.ts",
             code: "eslint(no-restricted-imports)",
         },
         {
