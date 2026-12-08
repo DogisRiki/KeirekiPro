@@ -514,9 +514,7 @@ sub evaluate_place {
     die "git ls-files が失敗した: $place\n" unless $ook;
     my @untracked = grep { $_ ne '' } split /\0/, $others;
     unless (@untracked) {
-        my ($lok, $log) = git_out('-C', $dir, 'log', '--format=%H', "$base..$ORIGIN_MAIN", '--', @paths);
-        die "git log が失敗した: $place\n" unless $lok;
-        for my $cand ((grep { $_ ne '' } split /\r?\n/, $log), $base) {
+        for my $cand (place_candidates($ctx, $dir, $base)) {
             my (undef, undef, $code) = git_out('-C', $dir, 'diff', '--quiet', $cand, '--', @paths);
             if ($code == 0) {
                 $r->{approved} = 1;
@@ -959,7 +957,7 @@ sub _parse_list {
                 $$ir++ if $$ir < @$toks;
                 my @redirs;
                 push @redirs, $toks->[$$ir++] while $$ir < @$toks && $toks->[$$ir]{redir};
-                push @elems, { group => $inner, redirs => \@redirs, subshell => ($op eq '(' && $mode eq 'bash') ? 1 : 0 };
+                push @elems, { group => $inner, redirs => \@redirs, subshell => ($op eq '(' && $mode eq 'bash') ? 1 : 0, brace => $op eq '{' ? 1 : 0 };
                 next;
             }
             if ($op eq '|' || $op eq '|&') { $piped = 1; next }
@@ -1018,6 +1016,13 @@ my %CD_NAMES = (
 my %READ_ONLY = map { $_ => 1 } qw(cat head tail grep rg ls stat wc diff cmp sha256sum sort cut tr pwd echo find sed
     get-content get-childitem write-output get-location sort-object compare-object);
 my %STATE_BUILTINS = map { $_ => 1 } qw(export declare local readonly typeset unset);
+# 環境変数を変えないと分かっているコマンド。同じコマンドの git の結果を見込めるかを、これで見る(eval_cmd の state_unsure)。
+# find は -exec と -execdir で、sed は e のコマンドで、ほかのコマンドを別の場所でくり返し動かすので入れない
+my %ENV_NEUTRAL = (
+    (map { $_ => 1 } grep { $_ ne 'find' && $_ ne 'sed' } keys %READ_ONLY),
+    (map { $_ => 1 } keys %{ $CD_NAMES{bash} }, keys %{ $CD_NAMES{ps} }),
+    (map { $_ => 1 } qw(git true false)),
+);
 # 後ろに続くコマンドを動かすだけのコマンドと、その値を取るオプション
 my %WRAPPERS = (
     env     => { map { $_ => 1 } qw(-u --unset -C --chdir) },
@@ -1278,6 +1283,8 @@ sub apply_cd {
         $new = undef;
     } elsif ($arg->{undet}) {
         $new = undef;
+        # 行き先が変数で決まらない cd は、後ろの git の場所を見込めなくする
+        $S->{res}{state_unsure} = 1;
     } elsif ($arg->{lit} eq '-') {
         $new = $S->{oldpwd};
     } elsif ($S->{mode} eq 'ps' && $arg->{lit} eq '+') {
@@ -1285,6 +1292,8 @@ sub apply_cd {
     } else {
         my $cdpath = $S->{mode} eq 'ps' ? '' : exists $tmp->{CDPATH} ? $tmp->{CDPATH} : $S->{cdpath};
         $new = resolve_cd($S, $arg->{lit}, $cdpath);
+        # 今は無いフォルダへの cd は失敗して場所が変わらないので、後ろの git の場所の見込みが外れる
+        $S->{res}{state_unsure} = 1 if !defined $new || !-d $new;
     }
     unshift @{ $S->{stack} }, $old if $kind eq 'push';
     @$S{qw(cwd oldpwd)} = ($new, $old);
@@ -1338,6 +1347,10 @@ sub eval_items {
         return if defined $S->{res}{msg};
         # Bash では、| でつないだコマンドと & で後ろで動かすコマンドは、別のシェルで動く
         my $own = $S->{mode} eq 'bash' && (@{ $it->{elems} } > 1 || $it->{piped} || $it->{sep} eq '&');
+        # || の後ろは前が失敗したときだけ動き、& の前は後ろと同時に動くので、書いた順のとおりには動かない。
+        # PowerShell の { } は後で動くか、入力ごとにくり返し動く。中身の無い ( ) は Bash の関数の定義(name() {…})である
+        $S->{res}{state_unsure} = 1 if $it->{sep} eq '||' || $it->{sep} eq '&';
+        $S->{res}{state_unsure} = 1 if grep { $_->{group} && ($_->{brace} || !@{ $_->{group} }) } @{ $it->{elems} };
         for my $e (@{ $it->{elems} }) {
             my $s = $own ? _clone_state($S) : $S;
             if ($e->{group}) {
@@ -1359,6 +1372,12 @@ sub eval_cmd {
     eval_subs($S, $_->{subs}) for @words;
     eval_items(_clone_state($S), $_->{group_eval}) for grep { $_->{group_eval} } @words;
     check_redirs($S, $c->{redirs});
+    # このコマンドが、同じコマンドのほかの部分の環境変数を変えうるか。変数や置き換えを含む字句
+    # (${X:=値} $((X=1)) など)は、コマンドの名前によらず変えうる側に倒す。
+    # 関数とループは書いた順と動く順をずらすので、位置によらず、入力のどこかにあれば行き先を見込む git を止める(check_command)
+    my $dirty = grep { $_->{undet} || @{ $_->{subs} || [] } || $_->{group_eval} || $_->{call} }
+        @words, map { $_->{target} || () } @{ $c->{redirs} };
+    $dirty ||= grep { $_->{subs} && @{ $_->{subs} } } @{ $c->{redirs} };
     my %tmp;
     if ($S->{mode} eq 'bash') {
         while (@words && $words[0]{raw} =~ /\A([A-Za-z_][A-Za-z0-9_]*)\+?=/) {
@@ -1367,21 +1386,36 @@ sub eval_cmd {
             (my $v = $w->{lit}) =~ s/\A[^=]*=//;
             $tmp{$name} = $w->{undet} ? undef : $v;
         }
+        # NAME=値 は、そのコマンドの環境変数を変える(コマンドが無いときはシェルの変数を変える)ので、
+        # このコマンドの git にも効かせる
+        $S->{res}{state_unsure} = 1 if %tmp;
         if (!@words) {
             $S->{cdpath} = $tmp{CDPATH} if exists $tmp{CDPATH};
             return;
         }
+        # while until if function などは、中身をくり返すか、後で動かすか、動かさないことがある
+        $S->{res}{state_unsure} = 1 if !$words[0]{undet} && ($words[0]{raw} =~ $BASH_KEYWORDS || $words[0]{raw} eq 'function');
         shift @words while @words && !$words[0]{undet} && $words[0]{raw} =~ $BASH_KEYWORDS;
         # function 名前 { 中身 }: function と名前を外し、中身のコマンドを見る
         if (@words && $words[0]{raw} eq 'function') {
             splice @words, 0, 2;
             shift @words while @words && !$words[0]{undet} && $words[0]{raw} =~ $BASH_KEYWORDS;
         }
-        return unless @words;
-        return if $words[0]{raw} =~ $BASH_SKIP;
+        if (!@words) {
+            $S->{res}{state_unsure} = 1 if $dirty;
+            return;
+        }
+        if ($words[0]{raw} =~ $BASH_SKIP) {
+            $S->{res}{state_unsure} = 1;
+            return;
+        }
     }
     for my $w (@words) { check_call($S, $w->{call}) if $w->{call} }
+    # 環境変数を変えないと分かっているコマンドのほかは、後ろの git の結果を見込めなくする。
+    # env NAME=値 git ... のように、コマンドの中で動かす git にも効かせるため、動かす前に付ける
+    $S->{res}{state_unsure} = 1 if $words[0]{undet} || !$ENV_NEUTRAL{ _cmd_name($S, $words[0]) };
     run_cmd($S, \@words, \%tmp, _bodies($c->{redirs}));
+    $S->{res}{state_unsure} = 1 if $dirty;
 }
 
 # PowerShell の .NET のメソッドの呼び出し([IO.File]::WriteAllText(...) など)の引数を、一般の決まりで見る
@@ -1458,8 +1492,8 @@ sub run_cmd {
         return @a ? run_cmd($T, \@a, $tmp, $body) : undef;
     }
     return read_only_cmd($S, $name, \@args, $body) if $READ_ONLY{$name};
-    # git のコマンドは、git の決まり(タスク3.5と3.6)だけで止めるか通すかを決める
-    return if $name eq 'git';
+    # git のコマンドは、git の決まりだけで止めるか通すかを決める
+    return git_cmd($S, [ $cmd, @args ]) if $name eq 'git';
     return run_shell($S, $name, \@args, $body) if $SHELLS{$name} || (!$ps && ($name eq 'source' || $name eq '.'));
     return eval_text($S, 'bash', join(' ', map { $_->{lit} } @args)) if !$ps && $name eq 'eval';
     if ($ps && ($name eq 'invoke-expression' || $name eq 'iex')) {
@@ -1833,6 +1867,706 @@ sub copy_like {
     if ($MOVE_NAMES{$name}) { check_word($S, $_) for @srcs }
 }
 
+# ---------------------------------------------------------------------
+# git の決まり
+#
+# git のコマンドは、読むだけのコマンドの一覧の決まりを当てはめず、ここの決まりだけで止めるか通すかを決める。
+# git_judge は、コマンドを次のどれかに分ける
+#   {pass => 1}                          作業ツリーの保護のパスを変えない
+#   {deny => 理由}                       決まった形で止める
+#   {restore => 1, approved => 0|1, ...} 行き先のコミットの保護のパスの組を、場所の点検の候補と比べた
+#   {fetch => 1}                         refspec の書き先が守る ref でない fetch
+
+# 空の木。--orphan の行き先は、保護のパスが無い組になる
+my $GIT_EMPTY = 'empty';
+
+# git の前に付く、値を取らない広域のオプション
+my %GIT_GLOBAL_FLAGS = map { $_ => 1 } qw(--no-pager -p --paginate -P --no-replace-objects --literal-pathspecs
+    --glob-pathspecs --noglob-pathspecs --no-optional-locks --no-lazy-fetch --no-advice --bare);
+# git の前に付く、値を取る広域のオプション(-C は場所を変えるので別に扱う)
+my %GIT_GLOBAL_VALUES = map { $_ => 1 } qw(--namespace --super-prefix --attr-source);
+# 広域のオプションのうち、表示とロックだけを変えるもの。ほかは git の見る中身か作業ツリーを変えうる
+my %GIT_GLOBAL_SAFE = map { $_ => 1 } qw(--no-pager -p --paginate -P --no-optional-locks --no-advice);
+
+# -c と --config-env で付けてよい設定の名前(表示だけを変えるもの)
+my $GIT_SAFE_CONFIG = qr/\A(?:color\.[\w.-]+|core\.quotepath|advice\.[\w-]+|column\.[\w-]+|i18n\.[\w-]+|user\.(?:name|email)|log\.[\w-]+|status\.[\w-]+|init\.defaultbranch|merge\.conflictstyle|diff\.(?:renames|algorithm|noprefix|mnemonicprefix|relative|context|interhunkcontext|indentheuristic|statgraphwidth|colormoved|colormovedws|dirstat|suppressblankempty))\z/i;
+
+# 作業ツリーを変えない git のサブコマンド。diff log show の --output の書き先は書き換えの点検で見る
+my %GIT_PASS = map { $_ => 1 } qw(status diff log show rev-parse ls-files merge-base add commit);
+# 行き先を見込んで判定する git のサブコマンド。環境変数と広域のオプションで見込みが外れるので、git_judge で別に見る
+my %GIT_PREDICTED = map { $_ => 1 } qw(switch checkout restore reset stash merge fetch push pull update-index);
+# 行き先を見込む git を、同じコマンドのほかの部分のために見込めないときの理由
+my $GIT_UNSURE_WHY = 'コマンドの中に、環境変数を変えうるコマンドか形、または場所か git の状態を変えうるコマンドか形'
+    . '(NAME=値、export、変数や置き換えを含む字句、読むだけでないコマンド、関数やループ、|| と &、今は無いフォルダへの cd、別の git など)'
+    . 'があるので、見張りのプログラムが git の結果を見込めません。git のコマンドを、ほかのコマンドと分けて1つのコマンドとして打ってください。';
+
+my $GIT_RECOVERY = <<'TEXT';
+会話の設定とフックを承認された中身にするには、git fetch origin を打ってから git merge origin/main を打ちます。
+古いブランチは、先にほかの場所で main を取り込んでから取り出します。
+TEXT
+
+sub git_message {
+    my ($cmd, $why) = @_;
+    return "見張りのプログラムが git のコマンドを止めました。コマンド: $cmd\n理由: $why\n$GIT_RECOVERY";
+}
+
+# git の引数を、場所を変える -C と、広域のオプションと、サブコマンドとその引数に分ける。
+# 返す値: {dirs => [-C の字句], sub => 名前, args => [字句]}。決まらないときは {unknown => 理由}
+sub parse_git {
+    my ($args) = @_;
+    my @a = @$args;
+    my @dirs;
+    my @risky;
+    while (@a) {
+        my $w = $a[0];
+        return { unknown => 'git の広域のオプションが変数で決まりません。' } if $w->{undet};
+        my $l = $w->{lit};
+        last unless $l =~ /\A-/;
+        shift @a;
+        if ($l eq '-C') {
+            return { unknown => 'git -C の値がありません。' } unless @a;
+            push @dirs, shift @a;
+            next;
+        }
+        if ($l =~ /\A-C(.+)\z/s) { push @dirs, _word_from($w, $1); next }
+        # -c と --config-env の設定は、動きを変えないと分かっている名前のほかは止める
+        if ($l eq '-c' || $l eq '--config-env' || $l =~ /\A--config-env=/) {
+            my $v = $l =~ /=/ ? _word_from($w, substr($l, 13)) : shift @a;
+            return { unknown => "git $l の値がありません。" } unless $v;
+            return { unknown => "git $l の値が変数で決まりません。" } if $v->{undet};
+            (my $key = $v->{lit}) =~ s/=.*\z//s;
+            return { unknown => "git $l $key は、git の動きを変えるので、見張りのプログラムが結果を見込めません。" }
+                unless $key =~ $GIT_SAFE_CONFIG;
+            next;
+        }
+        # --git-dir と --work-tree は、見張りのプログラムが見る場所とは別の場所を git に使わせる。
+        # --exec-path=<フォルダ> は、git が動かすほかのプログラムを、そのフォルダから探させる
+        if ($l =~ /\A(--git-dir|--work-tree|--exec-path=)/) {
+            return { unknown => "git $1 の付いた呼び出しは、見張りのプログラムが結果を見込めません。" };
+        }
+        # --exec-path だけ、--version、--help は、表示して終わる
+        return { pass => 1 } if $l =~ /\A(?:--exec-path|--version|-v|--help|-h|--html-path|--man-path|--info-path)\z/;
+        push @risky, $l unless $GIT_GLOBAL_SAFE{$l};
+        next if $GIT_GLOBAL_FLAGS{$l};
+        if ($GIT_GLOBAL_VALUES{$l}) { shift @a; next }
+        next if $l =~ /\A--[^=]+=/ && $GIT_GLOBAL_VALUES{ ($l =~ /\A([^=]+)=/)[0] };
+        return { unknown => "知らない git の広域のオプション $l があります。" };
+    }
+    return { pass => 1 } unless @a;
+    my $sub = shift @a;
+    return { unknown => 'git のサブコマンドが変数で決まりません。' } if $sub->{undet};
+    return { dirs => \@dirs, sub => $sub->{lit}, args => \@a, risky => \@risky };
+}
+
+# git のコマンドが動くフォルダ。決まらないときは undef
+sub git_dir_of {
+    my ($S, $dirs) = @_;
+    my $cwd = $S->{cwd};
+    for my $w (@$dirs) {
+        return undef if !defined $cwd || $w->{undet};
+        my $l = $w->{lit};
+        next if $l eq '';
+        $cwd = _is_abs(_slashes($l)) ? norm_path($l) : norm_path($l, $cwd);
+    }
+    return $cwd;
+}
+
+# 場所の点検と同じ基準。会話の場所なら場所の点検の基準、ほかの worktree なら、移るときと同じく
+# 今の cwd の場所の基準と、その worktree の基準の新しいほう
+sub git_place_base {
+    my ($ctx, $wt) = @_;
+    return $ctx->{place_result}{$wt}{base} if $ctx->{place_result}{$wt};
+    my $from = defined $ctx->{cwd_place} && $ctx->{place_result}{ $ctx->{cwd_place} }
+        ? $ctx->{place_result}{ $ctx->{cwd_place} }{base} : undef;
+    return newer($ctx, $from, own_base($ctx, $wt));
+}
+
+# 比べる相手の候補: 基準のコミットから origin/main までの保護のパスに触れたコミットと、基準のコミット
+sub place_candidates {
+    my ($ctx, $dir, $base) = @_;
+    my ($ok, $log) = git_out('-C', $dir, 'log', '--format=%H', "$base..$ORIGIN_MAIN", '--', protected_paths($ctx));
+    die "git log が失敗した: $dir\n" unless $ok;
+    return ((grep { $_ ne '' } split /\r?\n/, $log), $base);
+}
+
+# 保護のパスに当たる、場所の最上位からの相対のパスか
+sub is_protected_rel {
+    my ($ctx, $rel) = @_;
+    $rel = list_path($rel);
+    for my $e (@{ $ctx->{list}{protected} }) {
+        my $p = list_path($e->{path});
+        if ($p =~ s{/+\z}{}) {
+            return 1 if $rel eq $p || index($rel, "$p/") == 0;
+        } elsif ($rel eq $p) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+# コミットか木の、保護のパスのファイルを {パス => blob} で返す
+sub tree_blobs {
+    my ($ctx, $dir, $tree) = @_;
+    return {} if $tree eq $GIT_EMPTY;
+    my ($ok, $out) = git_out('-C', $dir, 'ls-tree', '-r', '-z', '--full-tree', $tree, '--', protected_paths($ctx));
+    die "git ls-tree が失敗した: $tree\n" unless $ok;
+    my %m;
+    for my $rec (grep { $_ ne '' } split /\0/, $out) {
+        $m{$2} = $1 if $rec =~ /\A\S+ blob (\S+)\t(.*)\z/s;
+    }
+    return \%m;
+}
+
+# 索引の、保護のパスのファイルを {パス => blob} で返す
+sub index_blobs {
+    my ($ctx, $dir) = @_;
+    my ($ok, $out) = git_out('-C', $dir, 'ls-files', '-s', '-z', '--', protected_paths($ctx));
+    die "git ls-files が失敗した: $dir\n" unless $ok;
+    my %m;
+    for my $rec (grep { $_ ne '' } split /\0/, $out) {
+        $m{$2} = $1 if $rec =~ /\A\S+ (\S+) \d+\t(.*)\z/s;
+    }
+    return \%m;
+}
+
+# 作業ツリーの、保護のパスのファイル(git で追われていないものも含む)を {パス => blob} で返す
+sub worktree_blobs {
+    my ($ctx, $dir) = @_;
+    my @files;
+    for my $mode ([], ['--others']) {
+        my ($ok, $out) = git_out('-C', $dir, 'ls-files', '-z', @$mode, '--', protected_paths($ctx));
+        die "git ls-files が失敗した: $dir\n" unless $ok;
+        push @files, grep { $_ ne '' && -f "$dir/$_" } split /\0/, $out;
+    }
+    my %seen;
+    @files = grep { !$seen{$_}++ } @files;
+    return {} unless @files;
+    my ($ok, $out) = git_out('-C', $dir, 'hash-object', '--', @files);
+    die "git hash-object が失敗した: $dir\n" unless $ok;
+    my @ids = split /\r?\n/, $out;
+    die "git hash-object の出力の数が合わない: $dir\n" unless @ids == @files;
+    my %m;
+    @m{@files} = @ids;
+    return \%m;
+}
+
+sub _same_blobs {
+    my ($x, $y) = @_;
+    return 0 unless keys %$x == keys %$y;
+    for my $k (keys %$x) {
+        return 0 unless defined $y->{$k} && $y->{$k} eq $x->{$k};
+    }
+    return 1;
+}
+
+# 見込んだ保護のパスの組($blobs)か、コミットか木($tree)の組が、候補のどれかと同じか
+sub matches_candidate {
+    my ($ctx, $dir, $base, %o) = @_;
+    my @paths = protected_paths($ctx);
+    for my $c (place_candidates($ctx, $dir, $base)) {
+        if (defined $o{blobs}) {
+            return 1 if _same_blobs($o{blobs}, tree_blobs($ctx, $dir, $c));
+            next;
+        }
+        if ($o{tree} eq $GIT_EMPTY) {
+            return 1 unless %{ tree_blobs($ctx, $dir, $c) };
+            next;
+        }
+        my (undef, undef, $code) = git_out('-C', $dir, 'diff', '--quiet', $o{tree}, $c, '--', @paths);
+        return 1 if $code == 0;
+        die "git diff が失敗した: $dir\n" unless $code == 1;
+    }
+    return 0;
+}
+
+# 名前をコミットにする。決まらないときは undef
+sub git_commit_of {
+    my ($dir, $rev) = @_;
+    my ($ok, $out) = git_out('-C', $dir, 'rev-parse', '--verify', '--quiet', '--end-of-options', "$rev^{commit}");
+    $out =~ s/\s+\z//;
+    return $ok && $out ne '' ? $out : undef;
+}
+
+# switch と checkout のブランチの名前をコミットにする。手元のブランチ、(detach なら)ほかの名前、
+# origin の同じ名前のブランチ(git の --guess と同じ)の順に探す
+sub git_branch_commit {
+    my ($dir, $name, $detach, $guess) = @_;
+    $name = '@{-1}' if $name eq '-';
+    my $c = git_commit_of($dir, "refs/heads/$name");
+    $c //= git_commit_of($dir, $name) if $detach || $name =~ /\A@/;
+    return $c if defined $c;
+    return undef unless $guess;
+    my ($ok, $out) = git_out('-C', $dir, 'for-each-ref', '--format=%(objectname)', "refs/remotes/*/$name");
+    my @ids = grep { $_ ne '' } split /\r?\n/, $out;
+    return $ok && @ids == 1 ? $ids[0] : undef;
+}
+
+# パスの指定が、見込みを立てられる形(グロブや pathspec の魔法の無い形)か
+sub _plain_pathspec { return $_[0] ne '' && $_[0] !~ /[*?\[]/ && $_[0] !~ /\A:/ }
+
+# パスを指定して取り出すコマンドの、取り出したあとの保護のパスの組を見込む。
+# $src: コミット、または undef(索引から取り出す)。$no_overlay: 取り出し元に無いファイルを消すか
+sub predict_paths {
+    my ($ctx, $wtdir, $cwd, $src, $paths, $no_overlay) = @_;
+    my %from;
+    if (defined $src) {
+        my ($ok, $out) = git_out('-C', $cwd, 'ls-tree', '-r', '-z', '--full-name', $src, '--', @$paths);
+        die "git ls-tree が失敗した: $src\n" unless $ok;
+        for my $rec (grep { $_ ne '' } split /\0/, $out) {
+            $from{$2} = $1 if $rec =~ /\A\S+ blob (\S+)\t(.*)\z/s;
+        }
+    } else {
+        my ($ok, $out) = git_out('-C', $cwd, 'ls-files', '-s', '-z', '--full-name', '--', @$paths);
+        die "git ls-files が失敗した: $cwd\n" unless $ok;
+        for my $rec (grep { $_ ne '' } split /\0/, $out) {
+            $from{$2} = $1 if $rec =~ /\A\S+ (\S+) \d+\t(.*)\z/s;
+        }
+    }
+    my %over = map { $_ => $from{$_} } grep { is_protected_rel($ctx, $_) } keys %from;
+    if ($no_overlay) {
+        my ($ok, $out) = git_out('-C', $cwd, 'ls-files', '-z', '--full-name', '--', @$paths);
+        die "git ls-files が失敗した: $cwd\n" unless $ok;
+        for my $f (grep { $_ ne '' } split /\0/, $out) {
+            $over{$f} = undef if !exists $from{$f} && is_protected_rel($ctx, $f);
+        }
+    }
+    return undef unless %over;
+    my %now = %{ worktree_blobs($ctx, $wtdir) };
+    for my $f (keys %over) {
+        if (defined $over{$f}) { $now{$f} = $over{$f} } else { delete $now{$f} }
+    }
+    return \%now;
+}
+
+# 字句の一覧を文字にする。変数で決まらない字句があれば undef
+sub _lits {
+    my ($ws) = @_;
+    return undef if grep { $_->{undet} } @$ws;
+    return [ map { $_->{lit} } @$ws ];
+}
+
+sub _cannot { return { deny => "$_[0]ので、見張りのプログラムが結果を見込めません。" } }
+
+# switch と checkout <ブランチかコミット> の行き先
+sub _git_goto {
+    my ($dir, $name, $create, $detach, $guess) = @_;
+    my $c = defined $create ? git_commit_of($dir, defined $name ? $name : 'HEAD')
+          : git_branch_commit($dir, $name, $detach, $guess);
+    return defined $c ? { target => $c } : _cannot('行き先のコミットが決まらない');
+}
+
+my %SWITCH_FLAGS = map { $_ => 1 } qw(-d --detach -f --force --discard-changes -m --merge -q --quiet --progress
+    --no-progress --guess --no-guess --ignore-other-worktrees --recurse-submodules --no-recurse-submodules
+    -t --track --no-track);
+
+sub git_switch {
+    my ($dir, $a) = @_;
+    my ($create, $orphan, $detach, $guess, $force, @pos) = (undef, 0, 0, 1, 0);
+    while (@$a) {
+        my $l = shift @$a;
+        if ($l eq '--') { push @pos, @$a; last }
+        if ($l =~ /\A(?:-[cC]|--create|--force-create)\z/) { $create = shift @$a; next }
+        if ($l =~ /\A-[cC](.+)\z/s || $l =~ /\A--(?:create|force-create)=(.*)\z/s) { $create = $1; next }
+        if ($l eq '--orphan' || $l =~ /\A--orphan=/) { shift @$a if $l eq '--orphan'; $orphan = 1; next }
+        if ($l =~ /\A-[dfmqt]+\z/) { $detach = 1 if $l =~ /d/; $force = 1 if $l =~ /f/; next }
+        if ($l =~ /\A--(?:conflict|track)=/) { next }
+        if ($SWITCH_FLAGS{$l}) {
+            $detach = 1 if $l eq '--detach';
+            $force = 1 if $l eq '--force' || $l eq '--discard-changes';
+            $guess = 0 if $l eq '--no-guess';
+            next;
+        }
+        return _cannot("知らないオプション $l がある") if $l =~ /\A-./;
+        push @pos, $l;
+    }
+    return { target => $GIT_EMPTY } if $orphan;
+    # 行き先の無い switch -f --detach は、作業ツリーと index を HEAD の中身に戻す
+    return _git_goto($dir, undef, 'stay', 0, 0) if $force && $detach && !@pos && !defined $create;
+    return { pass => 1 } if !defined $create && !@pos;
+    return _git_goto($dir, $pos[0], $create, $detach, $guess);
+}
+
+my %CHECKOUT_FLAGS = map { $_ => 1 } qw(-q --quiet -f --force -m --merge -d --detach --progress --no-progress
+    --guess --no-guess --ignore-skip-worktree-bits --ignore-other-worktrees --recurse-submodules
+    --no-recurse-submodules --overwrite-ignore --no-overwrite-ignore -t --track --no-track -l --pathspec-file-nul);
+
+sub git_checkout {
+    my ($dir, $a) = @_;
+    my ($create, $detach, $guess, $no_overlay, $orphan, $dd, $cannot, $force) = (undef, 0, 1, 0, 0, 0, undef, 0);
+    my (@pre, @post);
+    while (@$a) {
+        my $l = shift @$a;
+        if ($l eq '--') { $dd = 1; @post = @$a; last }
+        if ($l =~ /\A-[bB]\z/) { $create = shift @$a; next }
+        if ($l =~ /\A-[bB](.+)\z/s) { $create = $1; next }
+        if ($l eq '--orphan' || $l =~ /\A--orphan=/) { shift @$a if $l eq '--orphan'; $orphan = 1; next }
+        if ($l =~ /\A-[qfmdlt]+\z/) { $detach = 1 if $l =~ /d/; $force = 1 if $l =~ /f/; next }
+        if ($l eq '--no-overlay') { $no_overlay = 1; next }
+        if ($l eq '--overlay') { $no_overlay = 0; next }
+        if ($l =~ /\A--(?:conflict|track)=/) { next }
+        if ($l =~ /\A(?:-p|--patch|--ours|--theirs|-2|-3|--pathspec-from-file(?:=.*)?)\z/s) { $cannot = $l; next }
+        if ($CHECKOUT_FLAGS{$l}) {
+            $detach = 1 if $l eq '--detach';
+            $force = 1 if $l eq '--force';
+            $guess = 0 if $l eq '--no-guess';
+            next;
+        }
+        return _cannot("知らないオプション $l がある") if $l =~ /\A-./;
+        push @pre, $l;
+    }
+    return _cannot("$cannot がある") if defined $cannot;
+    # checkout --orphan は、始まりのコミット(無ければ HEAD)の中身を作業ツリーに出す。switch --orphan と違い、空にはしない
+    if ($orphan) {
+        return _cannot('checkout --orphan に -- か、2つ以上の引数がある') if $dd || @pre > 1;
+        return _git_goto($dir, $pre[0], 'orphan', 0, 0);
+    }
+    return _git_goto($dir, $pre[0], $create, $detach, $guess) if defined $create;
+    my ($src, @paths);
+    # 行き先の無い checkout -f は、作業ツリーと index を HEAD の中身に戻す
+    my $stay = $force ? _git_goto($dir, undef, 'stay', 0, 0) : { pass => 1 };
+    if ($dd) {
+        return _cannot('取り出し元のコミットが2つ以上ある') if @pre > 1;
+        $src = $pre[0];
+        @paths = @post;
+        # checkout は、ブランチでないコミットを渡されると自分で HEAD を切り離すので、detach として探す
+        return _git_goto($dir, $src, undef, 1, $guess) if !@paths && defined $src;
+        return $stay unless @paths;
+    } else {
+        return $stay unless @pre;
+        my $c = git_branch_commit($dir, $pre[0], 1, $guess);
+        if (defined $c && @pre == 1) {
+            return _cannot("$cannot がある") if defined $cannot;
+            return { target => $c };
+        }
+        if (defined $c) { ($src, @paths) = @pre } else { @paths = @pre }
+    }
+    return _cannot("$cannot がある") if defined $cannot;
+    return { paths => \@paths, src => $src, no_overlay => $no_overlay };
+}
+
+sub git_restore {
+    my ($dir, $a) = @_;
+    my ($src, $staged, $worktree, $no_overlay, $cannot, @paths) = (undef, 0, 0, 1, undef);
+    while (@$a) {
+        my $l = shift @$a;
+        if ($l eq '--') { push @paths, @$a; last }
+        if ($l eq '-s' || $l eq '--source') { $src = shift @$a; next }
+        if ($l =~ /\A(?:-s|--source=)(.+)\z/s) { $src = $1; next }
+        if ($l =~ /\A-[SWq]+\z/) { $staged = 1 if $l =~ /S/; $worktree = 1 if $l =~ /W/; next }
+        if ($l eq '--staged') { $staged = 1; next }
+        if ($l eq '--worktree') { $worktree = 1; next }
+        if ($l eq '--overlay') { $no_overlay = 0; next }
+        if ($l eq '--no-overlay') { $no_overlay = 1; next }
+        if ($l =~ /\A(?:--quiet|--progress|--no-progress|--ignore-unmerged|--ignore-skip-worktree-bits|--recurse-submodules|--no-recurse-submodules|--pathspec-file-nul|--conflict=.*)\z/s) { next }
+        if ($l =~ /\A(?:-p|--patch|--ours|--theirs|-m|--merge|-2|-3|--pathspec-from-file(?:=.*)?)\z/s) { $cannot = $l; next }
+        return _cannot("知らないオプション $l がある") if $l =~ /\A-./;
+        push @paths, $l;
+    }
+    $worktree = 1 unless $staged;
+    return { pass => 1 } unless $worktree;
+    return _cannot("$cannot がある") if defined $cannot;
+    $src = 'HEAD' if !defined $src && $staged;
+    return { paths => \@paths, src => $src, no_overlay => $no_overlay };
+}
+
+sub git_reset {
+    my ($dir, $a) = @_;
+    my ($hard, @pos) = (0);
+    while (@$a) {
+        my $l = shift @$a;
+        if ($l eq '--') { last }
+        if ($l =~ /\A--(?:hard|keep|merge)\z/) { $hard = 1; next }
+        # git は長いオプションの縮めた書き方(--har など)も受け付けるので、知っている書き方のほかは止める
+        next if $l =~ /\A(?:--soft|--mixed|-[qNp]+|--quiet|--no-quiet|--intent-to-add|--patch|--no-refresh|--refresh|--recurse-submodules(?:=.*)?|--no-recurse-submodules|--pathspec-file-nul|--pathspec-from-file=.*)\z/s;
+        return _cannot("知らないオプション $l がある") if $l =~ /\A-./;
+        push @pos, $l;
+    }
+    return { pass => 1 } unless $hard;
+    my $c = git_commit_of($dir, @pos ? $pos[0] : 'HEAD');
+    return defined $c ? { target => $c } : _cannot('行き先のコミットが決まらない');
+}
+
+sub git_stash {
+    my ($dir, $a) = @_;
+    my $sub = @$a && $a->[0] !~ /\A-/ ? shift @$a : 'push';
+    return { pass => 1 } unless $sub eq 'push' || $sub eq 'save';
+    my ($keep, $untracked, $cannot, @paths) = (0, 0, undef);
+    while (@$a) {
+        my $l = shift @$a;
+        if ($l eq '--') { push @paths, @$a; last }
+        if ($l eq '-m' || $l eq '--message') { shift @$a; next }
+        if ($l =~ /\A(?:-m.+|--message=.*)\z/s) { next }
+        if ($l eq '-k' || $l eq '--keep-index') { $keep = 1; next }
+        if ($l eq '--no-keep-index') { $keep = 0; next }
+        if ($l =~ /\A(?:-u|--include-untracked|-a|--all)\z/) { $untracked = 1; next }
+        if ($l =~ /\A(?:-q|--quiet|--no-include-untracked|--pathspec-file-nul)\z/) { next }
+        if ($l =~ /\A(?:-p|--patch|-S|--staged|--pathspec-from-file(?:=.*)?)\z/s) { $cannot = $l; next }
+        return _cannot("知らないオプション $l がある") if $l =~ /\A-./;
+        push @paths, $l;
+    }
+    return _cannot("$cannot がある") if defined $cannot;
+    @paths = () if $sub eq 'save';
+    return { paths => \@paths, src => 'HEAD', no_overlay => 1 } if @paths;
+    return { target => 'HEAD', keep_index => $keep, untracked => $untracked };
+}
+
+my %MERGE_FLAGS = map { $_ => 1 } qw(--ff --no-ff --ff-only --commit --no-commit --squash --no-squash -e --edit
+    --no-edit --stat -n --no-stat --log --no-log --signoff --no-signoff -q --quiet -v --verbose --progress
+    --no-progress --autostash --no-autostash --allow-unrelated-histories --rerere-autoupdate
+    --no-rerere-autoupdate --verify --no-verify --no-gpg-sign --overwrite-ignore --no-overwrite-ignore
+    --verify-signatures --no-verify-signatures --summary --no-summary);
+
+sub git_merge {
+    my ($dir, $a, $ctx) = @_;
+    my ($unrelated, @pos) = (0);
+    while (@$a) {
+        my $l = shift @$a;
+        if ($l eq '--') { push @pos, @$a; last }
+        return { pass => 1 } if $l eq '--continue' || $l eq '--quit';
+        if ($l eq '--abort') { return { target => 'HEAD' } }
+        if ($l =~ /\A(?:-m|-F|--file|--message|--into-name)\z/) { shift @$a; next }
+        if ($l =~ /\A(?:-[mF].+|--(?:file|message|into-name|log|cleanup|gpg-sign)=.*|-S.*)\z/s) { next }
+        if ($l =~ /\A(?:-s|-X|--strategy|--strategy-option)(?:=.*|.+)?\z/s) { return _cannot("$l がある") }
+        if ($MERGE_FLAGS{$l} || $l eq '--gpg-sign') {
+            $unrelated = 1 if $l eq '--allow-unrelated-histories';
+            next;
+        }
+        return _cannot("知らないオプション $l がある") if $l =~ /\A-./;
+        push @pos, $l;
+    }
+    return _cannot('取り込むコミットが2つ以上ある') if @pos > 1;
+    my $c = git_commit_of($dir, @pos ? $pos[0] : '@{upstream}');
+    return _cannot('取り込むコミットが決まらない') unless defined $c;
+    my ($ok, $out, $code) = git_out('-C', $dir, 'merge-tree', '--write-tree', '--name-only', '--no-messages',
+        ($unrelated ? '--allow-unrelated-histories' : ()), 'HEAD', $c);
+    return _cannot('git merge-tree が取り込んだあとの木を作れない') unless $code == 0 || $code == 1;
+    my ($tree, @conflicts) = grep { $_ ne '' } split /\r?\n/, $out;
+    return _cannot('git merge-tree が取り込んだあとの木を作れない') unless defined $tree && $tree =~ /\A[0-9a-f]+\z/;
+    for my $f (@conflicts) {
+        return { deny => "取り込むと、保護のパス $f が衝突します。" } if is_protected_rel($ctx, $f);
+    }
+    return { target => $tree };
+}
+
+# fetch の refspec の書き先が、守る ref(refs/remotes/origin/ と refs/heads/)か
+sub _fetch_dst_guarded {
+    my ($spec) = @_;
+    $spec =~ s/\A\+//;
+    return 0 unless $spec =~ /:(.*)\z/s;
+    my $dst = $1;
+    return 0 if $dst eq '';
+    # Windows と macOS では、ref のファイルの名前の大文字と小文字が同じに扱われる
+    $dst = lc $dst if folds_case();
+    $dst =~ s{/+}{/}g;
+    return 1 if $dst !~ m{\Arefs/};
+    # 書き先に * があると、取ってくる ref の名前で書き先が決まる。* より前の部分が守る ref の前の部分と
+    # 重なるなら(refs/ refs/remotes/ refs/remotes/o なども)、守る ref に書けるので止める
+    if ($dst =~ /\A([^*]*)\*/) {
+        my $pre = $1;
+        for my $g ('refs/heads/', 'refs/remotes/origin/') {
+            return 1 if index($g, $pre) == 0 || index($pre, $g) == 0;
+        }
+        return 0;
+    }
+    return $dst =~ m{\Arefs/(?:heads|remotes/origin)(?:/|\z)} ? 1 : 0;
+}
+
+my %FETCH_VALUES = map { $_ => 1 } qw(--depth --deepen --shallow-since --shallow-exclude -j --jobs
+    --negotiation-tip -o --server-option --filter --submodule-prefix --recurse-submodules-default);
+my %FETCH_FLAGS = map { $_ => 1 } qw(--all --multiple --append --atomic --unshallow --update-shallow --negotiate-only
+    --dry-run --porcelain --write-fetch-head --no-write-fetch-head --force --keep --auto-maintenance
+    --no-auto-maintenance --auto-gc --no-auto-gc --write-commit-graph --no-write-commit-graph --prefetch --prune
+    --no-prune --prune-tags --no-tags --tags --refetch --recurse-submodules --no-recurse-submodules --set-upstream
+    --quiet --verbose --progress --no-progress --show-forced-updates --no-show-forced-updates --ipv4 --ipv6
+    --update-head-ok);
+
+sub git_fetch {
+    my ($a) = @_;
+    my ($multiple, @pos) = (0);
+    while (@$a) {
+        my $l = shift @$a;
+        if ($l eq '--') { push @pos, @$a; last }
+        if ($l eq '--upload-pack' || $l =~ /\A--upload-pack=/) {
+            return { deny => 'git fetch --upload-pack は、別のコマンドを動かします。' };
+        }
+        if ($l eq '--refmap' || $l =~ /\A--refmap=/) {
+            my $v = $l eq '--refmap' ? (shift(@$a) // '') : substr($l, 9);
+            return { deny => "refspec $v の書き先が、refs/remotes/origin/ か refs/heads/ の ref です。" }
+                if _fetch_dst_guarded($v);
+            next;
+        }
+        if ($FETCH_VALUES{$l}) { shift @$a; next }
+        $multiple = 1 if $l eq '--multiple' || $l eq '--all';
+        # git は長いオプションの縮めた書き方(--upl --refm など)も受け付けるので、知っている書き方のほかは止める
+        next if $FETCH_FLAGS{$l} || $l =~ /\A(?:-[aAfkmnpPqtuv46]+|-[jo].+|--(?:depth|deepen|shallow-since|shallow-exclude|jobs|negotiation-tip|server-option|filter|submodule-prefix|recurse-submodules-default|recurse-submodules)=.*)\z/s;
+        return _cannot("知らないオプション $l がある") if $l =~ /\A-./;
+        push @pos, $l;
+    }
+    shift @pos unless $multiple;
+    for my $spec (grep { defined } @pos) {
+        return { deny => "refspec $spec の書き先が、refs/remotes/origin/ か refs/heads/ の ref です。" }
+            if !$multiple && _fetch_dst_guarded($spec);
+    }
+    return { fetch => 1 };
+}
+
+my %PUSH_FLAGS = map { $_ => 1 } qw(--all --branches --mirror --tags --follow-tags --no-follow-tags --atomic --no-atomic
+    --dry-run --porcelain --delete --force --no-force-with-lease --force-with-lease --force-if-includes
+    --no-force-if-includes --set-upstream --quiet --verbose --progress --no-progress --prune --no-verify --verify
+    --signed --no-signed --no-recurse-submodules --thin --no-thin --ipv4 --ipv6);
+
+# push: 書き先は、登録された送り先(origin など)だけにする。パスの送り先(. など)は、この clone の
+# refs/remotes/origin/main を書けるので止める。--receive-pack と --exec は、別のコマンドを動かすので止める
+sub git_push {
+    my ($dir, $a) = @_;
+    my @pos;
+    while (@$a) {
+        my $l = shift @$a;
+        if ($l eq '--') { push @pos, @$a; last }
+        if ($l eq '-o' || $l eq '--push-option') { shift @$a; next }
+        if ($l eq '--repo') { unshift @pos, shift(@$a) // ''; next }
+        if ($l =~ /\A--repo=(.*)\z/s) { unshift @pos, $1; next }
+        next if $PUSH_FLAGS{$l} || $l =~ /\A(?:-[ndfuqv46]+|-o.+|--push-option=.*|--force-with-lease=.*|--signed=.*|--recurse-submodules=.*)\z/s;
+        return _cannot("知らないオプション $l がある") if $l =~ /\A-./;
+        push @pos, $l;
+    }
+    return { pass => 1 } unless @pos;
+    my $remote = $pos[0];
+    return _cannot('git push が動く場所が決まらない') unless defined $dir;
+    my ($ok, $out) = git_out('-C', $dir, 'remote');
+    return _cannot('送り先の一覧が読めない') unless $ok;
+    return { pass => 1 } if grep { $_ eq $remote } split /\r?\n/, $out;
+    return { deny => "git push の送り先 $remote は、登録された送り先(origin など)ではありません。" };
+}
+
+# git のコマンドを判定する。$S は Bash と PowerShell の点検の状態
+sub git_judge {
+    my ($S, $args) = @_;
+    my $ctx = $S->{ctx};
+    my $g = parse_git($args);
+    return { deny => $g->{unknown} } if $g->{unknown};
+    return $g if $g->{pass};
+    my $sub = $g->{sub};
+    # 同じコマンドの git を種類ごとに数える。check_command が、行き先を見込む git とほかの git の組み合わせを見る。
+    # 引数が origin だけの git fetch origin は、ref を origin の中身(承認の基準)にするだけなので、見込む git に数えない
+    {
+        my $lits = _lits($g->{args});
+        my $plain_fetch = $sub eq 'fetch' && $lits && "@$lits" =~ /\A(?:(?:-q|--quiet|-p|--prune) )*origin\z/;
+        my $ro = $sub =~ /\A(?:status|diff|log|show|rev-parse|ls-files|merge-base)\z/ || $plain_fetch
+            || ($sub eq 'branch' && $lits && !grep { !/\A(?:-[alrvq]+|--list|--all|--remotes|--verbose)\z/ } @$lits);
+        if ($GIT_PREDICTED{$sub} && !$plain_fetch) {
+            $S->{res}{git_predicted}++;
+            $S->{res}{predicted_cmd} //= join ' ', 'git', $sub, @{ $lits || [] };
+            # 同じコマンドの git fetch origin が ref を動かしても、origin/main を取り込むだけなら結果は承認された中身になる
+            $S->{res}{predicted_not_main}++
+                unless $sub eq 'merge' && $lits && "@$lits" =~ m{\A(?:(?:--ff-only|--no-edit|-q|--quiet) )*origin/main\z};
+        } elsif (!$ro) {
+            $S->{res}{git_writes}++;
+        }
+        $S->{res}{plain_fetch}++ if $plain_fetch;
+    }
+    # 行き先を見込む git では、環境変数(GIT_DIR GIT_ICASE_PATHSPECS など)と、見る中身を変える広域のオプションが
+    # 見込みを外させる。環境変数の名前は文字で組み立てられるので、名前では見ず、環境変数を変えうるコマンドや形が
+    # あったか(eval_cmd が付ける state_unsure)で見る。ここでは git より前のものを見て、後ろのものは check_command が見る
+    if ($GIT_PREDICTED{$sub}) {
+        return { deny => $GIT_UNSURE_WHY } if $S->{res}{state_unsure};
+        return _cannot("git の広域のオプション $g->{risky}[0] が、git の見る中身か作業ツリーを変える")
+            if @{ $g->{risky} };
+    }
+    my $a = _lits($g->{args});
+    my $dir = git_dir_of($S, $g->{dirs});
+
+    if ($GIT_PASS{$sub}) {
+        # diff log show の --output の書き先を見る
+        if (($sub eq 'diff' || $sub eq 'log' || $sub eq 'show') && defined $dir) {
+            my $T = { %$S, cwd => $dir };
+            my @w = @{ $g->{args} };
+            while (@w) {
+                my $w = shift @w;
+                last if !$w->{undet} && $w->{lit} eq '--';
+                if (!$w->{undet} && $w->{lit} eq '--output') { check_word($T, shift @w); next }
+                check_word($T, _word_from($w, $1)) if $w->{lit} =~ /\A--output=(.*)\z/s;
+            }
+            return { deny => undef, msg => $T->{res}{msg} } if defined $T->{res}{msg};
+        }
+        return { pass => 1 };
+    }
+    return { pass => 1 } if $sub eq 'branch' && !grep { !/\A(?:-[alrvq]+|--list|--all|--remotes|--verbose|--color(?:=.*)?|--no-color|--column(?:=.*)?|--sort=.*|--contains|--merged|--no-merged|--points-at|--format=.*)\z/s } @{ $a || [] };
+    return { pass => 1 } if $sub eq 'worktree' && $a && @$a && $a->[0] =~ /\A(?:remove|prune|list)\z/;
+    if ($sub eq 'pull') {
+        return { deny => 'git pull は、取ってきた中身をそのまま取り込みます。git fetch origin と git merge origin/main に分けて打ってください。' };
+    }
+    if ($sub eq 'push') {
+        return _cannot('git push の引数が変数で決まらない') unless $a;
+        return git_push($dir, [@$a]);
+    }
+    if ($sub eq 'fetch') {
+        return _cannot('git fetch の引数が変数で決まらない') unless $a;
+        return git_fetch([@$a]);
+    }
+    if ($sub eq 'update-index') {
+        return { deny => 'git update-index は、場所の点検が比べるファイルを、比べる対象から外せます。' };
+    }
+    my %rules = (switch => \&git_switch, checkout => \&git_checkout, restore => \&git_restore,
+        reset => \&git_reset, stash => \&git_stash, merge => \&git_merge);
+    my $rule = $rules{$sub};
+    return { pass => 1 } unless $rule;
+    return _cannot("git $sub の引数が変数で決まらない") unless $a;
+    return _cannot("git $sub が動く場所が決まらない") unless defined $dir;
+    my $wt = worktree_of($ctx, $dir);
+    return { pass => 1 } if !defined $wt || is_outside_folder($ctx, $wt);
+    my $wtdir = place_dir($ctx, $wt);
+    my $gdir = $dir eq $wt ? $wtdir : $dir;
+    my $r = $rule->($gdir, [@$a], $ctx);
+    return $r if $r->{pass} || $r->{deny};
+    my $base = git_place_base($ctx, $wt);
+    my $ok;
+    if ($r->{paths}) {
+        return { pass => 1 } unless @{ $r->{paths} };
+        return _cannot('パスの指定にグロブか pathspec の魔法がある') if grep { !_plain_pathspec($_) } @{ $r->{paths} };
+        my $src;
+        if (defined $r->{src}) {
+            $src = git_commit_of($gdir, $r->{src});
+            return _cannot('取り出し元のコミットが決まらない') unless defined $src;
+        }
+        my $blobs = predict_paths($ctx, $wtdir, $gdir, $src, $r->{paths}, $r->{no_overlay});
+        return { pass => 1 } unless $blobs;
+        $ok = matches_candidate($ctx, $wtdir, $base, blobs => $blobs);
+    } else {
+        my $t = $r->{target};
+        if ($t eq 'HEAD') {
+            $t = git_commit_of($wtdir, 'HEAD');
+            return _cannot('HEAD のコミットが決まらない') unless defined $t;
+        }
+        if ($r->{keep_index}) {
+            my $idx = index_blobs($ctx, $wtdir);
+            $ok = matches_candidate($ctx, $wtdir, $base, blobs => $idx);
+        } else {
+            $ok = matches_candidate($ctx, $wtdir, $base, tree => $t);
+        }
+        if ($ok && exists $r->{untracked} && !$r->{untracked}) {
+            my ($ook, $others) = git_out('-C', $wtdir, 'ls-files', '--others', '-z', '--', protected_paths($ctx));
+            die "git ls-files が失敗した: $wt\n" unless $ook;
+            $ok = 0 if $others ne '';
+        }
+    }
+    return { restore => 1, approved => $ok ? 1 : 0 };
+}
+
+# 書き換えの点検の中の git のコマンド
+sub git_cmd {
+    my ($S, $words) = @_;
+    my $j = git_judge($S, [ @$words[1 .. $#$words] ]);
+    return if $j->{pass} || $j->{fetch} || ($j->{restore} && $j->{approved});
+    return if defined $S->{res}{msg};
+    my $cmd = join ' ', map { $_->{raw} ne '' ? $_->{raw} : $_->{lit} } @$words;
+    if (defined $j->{msg}) { $S->{res}{msg} = $j->{msg}; return }
+    my $why = $j->{restore}
+        ? '行き先の会話の設定とフックが、承認された中身(origin/main に入った中身)と違います。'
+        : $j->{deny};
+    $S->{res}{msg} = git_message($cmd, $why);
+}
+
 # Bash と PowerShell のコマンドの書き換えの点検。止めるときは理由の文を、通すときは undef を返す
 sub check_command {
     my ($ctx, $input) = @_;
@@ -1845,7 +2579,19 @@ sub check_command {
     my $mode = $tool eq 'PowerShell' ? 'ps' : 'bash';
     my $S = new_state($ctx, $mode, $cwd);
     eval_text($S, $mode, $cmd);
-    return $S->{res}{msg};
+    my $r = $S->{res};
+    # 関数とループと || などは、書いた順と動く順をずらす。行き先を見込む git があるときは、位置によらず、
+    # 入力のどこかに見込みを外させるものがあれば止める。見込む git が2つ以上あるか、見込む git のほかに
+    # 読むだけでない git があるときも、HEAD と index と設定が変わりうるので止める。git fetch origin は ref を動かすので、
+    # 同じコマンドの見込む git が git merge origin/main のほかのときも止める
+    if (!defined $r->{msg} && ($r->{git_predicted} || $r->{plain_fetch})) {
+        my $writes = $r->{git_writes} || 0;
+        my $bad = $r->{state_unsure}
+            || ($r->{git_predicted} && $r->{git_predicted} + $writes > 1)
+            || ($r->{plain_fetch} && ($writes || $r->{predicted_not_main}));
+        $r->{msg} = git_message($r->{predicted_cmd} // 'git fetch origin', $GIT_UNSURE_WHY) if $bad;
+    }
+    return $r->{msg};
 }
 
 # 承認された中身の場所への cd だけのコマンドか。cd と pushd と popd(PowerShell は Set-Location なども)だけを
@@ -1906,14 +2652,58 @@ sub allowed_while_unapproved {
     return 1 if grep { $_ eq $tool } @{ $ctx->{list}{read_only_tools} };
     return 1 if is_fetch_origin_only($input);
     return 1 if is_cd_to_approved($ctx, $input);
+    return 1 if is_git_restore($ctx, $input);
     return 0;
+}
+
+# 元に戻す git のコマンドか。cd と git のコマンドだけを区切りでつないだコマンドで、git のコマンドのどれもが、
+# 結果が承認された中身になると見込める取り出し(switch checkout reset stash push merge restore)か、
+# 守る ref を書かない fetch で、取り出しがちょうど1つのときだけ 1 を返す。
+# | でつないだものと、|| と & の区切りと、括弧とリダイレクトと置き換えと、変数で決まらない字句を含むものは通さない。
+# cd と git のほかのコマンドと、git の前の NAME=値 を通さないので、環境変数を変えうる形はここに来ない。
+# 取り出しが2つ以上あるときと、今は無いフォルダへの cd は、git の状態と場所の見込みが外れるので通さない。
+# fetch があるときは、取り出しが git merge origin/main のときだけ通す
+sub is_git_restore {
+    my ($ctx, $input) = @_;
+    my $tool = $input->{tool_name};
+    return 0 unless $tool eq 'Bash' || $tool eq 'PowerShell';
+    my $ti  = ref $input->{tool_input} eq 'HASH' ? $input->{tool_input} : {};
+    my $cmd = $ti->{command};
+    return 0 unless defined $cmd && !ref $cmd;
+    my $mode  = $tool eq 'PowerShell' ? 'ps' : 'bash';
+    my $items = eval { parse_cmds(lex_text($cmd, $mode), $mode) } or return 0;
+    my $S = new_state($ctx, $mode, norm_path($input->{cwd}));
+    my ($restores, $fetches) = (0, 0);
+    for my $it (@$items) {
+        return 0 if @{ $it->{elems} } != 1 || $it->{sep} eq '||' || $it->{sep} eq '&';
+        my $e = $it->{elems}[0];
+        return 0 if $e->{group} || @{ $e->{redirs} };
+        my @words = @{ $e->{words} };
+        return 0 if !@words || grep { @{ $_->{subs} } || $_->{undet} } @words;
+        my $name = _cmd_name($S, $words[0]);
+        if ($CD_NAMES{$mode}{$name}) {
+            apply_cd($S, $name, [ @words[1 .. $#words] ], {});
+            return 0 unless defined $S->{cwd} && -d $S->{cwd};
+            next;
+        }
+        return 0 unless $name eq 'git';
+        my $j = eval { git_judge($S, [ @words[1 .. $#words] ]) } or return 0;
+        if ($j->{restore} && $j->{approved}) { $restores++; next }
+        if ($j->{fetch}) { $fetches++; next }
+        return 0;
+    }
+    # fetch は ref を動かすので、同じコマンドに fetch があるときは、引数が origin だけの git fetch origin と
+    # git merge origin/main の組だけを通す(git_judge が数えた predicted_not_main は、それ以外の fetch も数える)
+    return 0 if $fetches && $S->{res}{predicted_not_main};
+    return $restores == 1 ? 1 : 0;
 }
 
 my $PLACE_RECOVERY = <<'TEXT';
 戻し方(どちらか):
   1. git fetch origin を打って手元の origin/main を新しくし、git merge origin/main を打って、会話の設定とフックを承認された中身にする
   2. 会話の設定とフックが承認された中身である場所に移る
-止めている間も、読むだけのツールと、git fetch origin と、承認された中身の場所への cd だけのコマンドは通る。
+止めている間も、読むだけのツールと、git fetch origin と、承認された中身の場所への cd だけのコマンドと、
+結果が承認された中身になると見込める git のコマンド(git merge origin/main や git checkout -- <パス> など)は通る。
 TEXT
 
 sub unapproved_message {

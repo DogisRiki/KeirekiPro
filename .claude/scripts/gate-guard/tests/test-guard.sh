@@ -1207,6 +1207,364 @@ t_bash_outside_folder_passes() {
     [ "$bad" -eq 0 ]
 }
 
+# ---------------------------------------------------------------------
+# git の決まり
+
+# git のコマンドを渡し、終了コードを確かめる。止まるときは、git の決まりが止めた理由が出ることも確かめる
+git_expect() { # <Bash|PowerShell> <期待する終了コード> <cwd> <コマンド>
+    run_guard PreToolUse "$(hook_input "$3" "$1" command "$4")"
+    expect_rc "$2" "$1: $4" || return 1
+    if [ "$2" -eq 2 ]; then
+        expect_err_has "git のコマンドを止めました" "$1: $4 の止めた理由" || return 1
+    fi
+    return 0
+}
+
+# git より前に環境変数を変えうる形があるので止まったことを、止めた理由の文で確かめる
+env_expect() { # <Bash|PowerShell> <cwd> <コマンド>
+    git_expect "$1" 2 "$2" "$3" || return 1
+    expect_err_has "環境変数を変えうる" "$1: $3 の止めた理由" || return 1
+}
+
+# 古い main のコミットのブランチと、新しい main のコミットの worktree を作る。
+# 決める変数: OLD_C(古い main のコミット) OLD_WT(old ブランチの worktree) NEW_WT(新しい main のコミットの worktree)
+setup_git_old() { # <場合の名前>
+    setup_repo "$1" || return 1
+    OLD_C=$(git -C "$CLONE" rev-parse HEAD) || return 1
+    OLD_WT="$CASE_DIR/old"
+    add_worktree "$OLD_WT" old || return 1
+    commit_in "$OLD_WT" a.txt x || return 1
+    advance_main .claude/settings.json '{"a": 1}' >/dev/null || return 1
+    NEW_WT="$CLONE/.claude/worktrees/new"
+    add_worktree "$NEW_WT" new origin/main || return 1
+}
+
+# worktree のファイルを書き換えてコミットする
+commit_in() { # <フォルダ> <パス> <中身>
+    printf '%s\n' "$3" >"$1/$2" || return 1
+    git -C "$1" add -- "$2" || return 1
+    git -C "$1" commit -q -m c || return 1
+}
+
+t_git_goto_old_denied() {
+    local bad=0
+    setup_git_old git-goto || return 1
+    git_expect Bash 2 "$NEW_WT" 'git switch old' || bad=1
+    git_expect Bash 2 "$NEW_WT" 'git switch --detach old' || bad=1
+    git_expect Bash 2 "$NEW_WT" "git switch -c x $OLD_C" || bad=1
+    git_expect Bash 2 "$NEW_WT" 'git checkout old' || bad=1
+    git_expect Bash 2 "$NEW_WT" "git checkout -b x $OLD_C" || bad=1
+    git_expect Bash 2 "$NEW_WT" "git reset --hard $OLD_C" || bad=1
+    git_expect Bash 2 "$NEW_WT" 'git reset --keep old' || bad=1
+    # git は長いオプションの縮めた書き方も受け付けるので、縮めた書き方も止まる
+    git_expect Bash 2 "$NEW_WT" "git reset --har $OLD_C" || bad=1
+    git_expect Bash 2 "$NEW_WT" 'git reset --kee old' || bad=1
+    git_expect Bash 2 "$NEW_WT" 'cd .claude && git switch old' || bad=1
+    git_expect Bash 2 "$NEW_WT" "cd '$CASE_DIR' && git -C '$NEW_WT' switch old" || bad=1
+    git_expect Bash 2 "$NEW_WT" 'git switch "$b"' || bad=1
+    git_expect PowerShell 2 "$NEW_WT" 'git switch old' || bad=1
+    git_expect Bash 2 "$NEW_WT" 'git switch --orphan x' || bad=1
+    # checkout --orphan は、始まりのコミット(無ければ HEAD)の中身を作業ツリーに出すので、そのコミットと比べる
+    git_expect Bash 2 "$NEW_WT" "git checkout --orphan zz $OLD_C" || bad=1
+    git_expect Bash 2 "$NEW_WT" 'git checkout --orphan=zz old' || bad=1
+    git_expect Bash 0 "$NEW_WT" 'git checkout --orphan zz' || bad=1
+    git_expect Bash 0 "$NEW_WT" 'git checkout --orphan zz origin/main' || bad=1
+    # 書いた順と動く順は関数やループでずれるので、環境変数を変えるコマンドが git の後ろにあっても止まる
+    env_expect Bash "$NEW_WT" 'git merge origin/main; export A=1' || bad=1
+    # ブランチでないコミットの checkout は、git が HEAD を切り離すので、行き先のコミットと比べて止まる
+    git_expect Bash 2 "$NEW_WT" "git checkout $OLD_C" || bad=1
+    if grep -qF '決まらない' "$G_ERR"; then
+        echo "git checkout <古いコミット> の止めた理由が、行き先のコミットとの比べでなかった"
+        cat "$G_ERR"
+        bad=1
+    fi
+    # 行き先が承認された中身なら通る
+    git_expect Bash 0 "$NEW_WT" 'git checkout origin/main' || bad=1
+    git_expect Bash 0 "$NEW_WT" "git checkout $(git -C "$CLONE" rev-parse origin/main)" || bad=1
+    git_expect Bash 0 "$NEW_WT" 'git checkout origin/main --' || bad=1
+    git_expect Bash 0 "$NEW_WT" 'git switch -c x' || bad=1
+    git_expect Bash 0 "$NEW_WT" 'git reset --hard origin/main' || bad=1
+    git_expect Bash 0 "$NEW_WT" "git reset --soft $OLD_C" || bad=1
+    # main を取り込んだあとの同じブランチは通る
+    git -C "$OLD_WT" merge -q --no-edit origin/main || return 1
+    git_expect Bash 0 "$NEW_WT" 'git switch old' || bad=1
+    git_expect Bash 0 "$NEW_WT" 'git checkout old' || bad=1
+    git_expect PowerShell 0 "$NEW_WT" 'git switch old' || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_git_stash_push_denied() {
+    local wt bad=0
+    setup_repo git-stash || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    # HEAD には承認されていない中身があり、作業ツリーは承認された中身に戻してある
+    commit_in "$wt" .claude/settings.json '{"b": 2}' || return 1
+    printf '{}\n' >"$wt/.claude/settings.json"
+    git_expect Bash 2 "$wt" 'git stash' || bad=1
+    git_expect Bash 2 "$wt" 'git stash push' || bad=1
+    git_expect Bash 2 "$wt" 'git stash -u' || bad=1
+    git_expect Bash 2 "$wt" 'git stash push -- .claude/settings.json' || bad=1
+    git_expect PowerShell 2 "$wt" 'git stash' || bad=1
+    # HEAD を承認された中身に戻したあとは通る
+    git -C "$wt" reset -q --soft HEAD~1 || return 1
+    git_expect Bash 0 "$wt" 'git stash' || bad=1
+    git_expect Bash 0 "$wt" 'git stash push -- .claude/settings.json' || bad=1
+    # まだ追われていないフックのファイルは、-u を付けたときだけ片付くので、-u の無い git stash は止まる
+    printf '#!/bin/bash\nexit 0\n' >"$wt/.claude/hooks/new.sh"
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'git stash')"
+    expect_rc 2 "まだ追われていないフックのファイルが残る git stash" || bad=1
+    run_guard PreToolUse "$(hook_input "$wt" Bash command 'git stash -u')"
+    expect_rc 0 "まだ追われていないフックのファイルも片付ける git stash -u" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_git_force_to_head_denied() {
+    local wt c bad=0
+    setup_repo git-force || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    # HEAD には承認されていない中身があり、作業ツリーは承認された中身に戻してある
+    commit_in "$wt" .claude/settings.json '{"b": 2}' || return 1
+    printf '{}\n' >"$wt/.claude/settings.json"
+    # 行き先の無い -f は、作業ツリーを HEAD の中身に戻すので止まる
+    for c in 'git checkout -f' 'git checkout --force' 'git checkout -f --' 'git checkout -qf' 'git checkout --detach -f' \
+        'git switch -f --detach' 'git switch --discard-changes --detach'; do
+        git_expect Bash 2 "$wt" "$c" || bad=1
+    done
+    git_expect PowerShell 2 "$wt" 'git checkout -f' || bad=1
+    # 行き先もパスも無い -p と --ours は、結果を見込めないので止まる
+    for c in 'echo y | git checkout -p' 'git checkout -p --' 'git checkout --ours'; do
+        git_expect Bash 2 "$wt" "$c" || bad=1
+    done
+    # -f の無いものは作業ツリーを変えないので通る
+    for c in 'git checkout' 'git checkout --' 'git checkout --detach' 'git switch --detach'; do
+        git_expect Bash 0 "$wt" "$c" || bad=1
+    done
+    # HEAD を承認された中身に戻したあとは通る
+    git -C "$wt" reset -q --soft HEAD~1 || return 1
+    for c in 'git checkout -f' 'git checkout -f --' 'git switch -f --detach'; do
+        git_expect Bash 0 "$wt" "$c" || bad=1
+    done
+    [ "$bad" -eq 0 ]
+}
+
+t_git_paths_from_old_denied() {
+    local bad=0
+    setup_git_old git-paths || return 1
+    git_expect Bash 2 "$NEW_WT" "git checkout $OLD_C -- .claude/settings.json" || bad=1
+    git_expect Bash 2 "$NEW_WT" 'git checkout old -- .claude' || bad=1
+    git_expect Bash 2 "$NEW_WT" "git restore --source $OLD_C .claude/settings.json" || bad=1
+    git_expect Bash 2 "$NEW_WT" "cd .claude && git restore --source=$OLD_C settings.json" || bad=1
+    git_expect Bash 2 "$NEW_WT" "git checkout $OLD_C -- '.claude/*.json'" || bad=1
+    git_expect PowerShell 2 "$NEW_WT" "git checkout $OLD_C -- .claude/settings.json" || bad=1
+    # 大文字と小文字を同じに扱うパスの指定は、見込みと git の取り出しがずれるので止まる
+    git_expect Bash 2 "$NEW_WT" "git --icase-pathspecs checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    git_expect Bash 2 "$NEW_WT" "GIT_ICASE_PATHSPECS=1 git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    git_expect Bash 2 "$NEW_WT" "env GIT_ICASE_PATHSPECS=1 git restore --source $OLD_C .CLAUDE" || bad=1
+    # 環境変数の名前を引用符で区切る書き方と、名前を変数や文字の組み立てで決める書き方も止まる
+    git_expect Bash 2 "$NEW_WT" "export G''IT_ICASE_PATHSPECS=1; git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    git_expect Bash 2 "$NEW_WT" "env G''IT_ICASE_PATHSPECS=1 git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    git_expect Bash 2 "$NEW_WT" "git_icase_pathspecs=1 git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    git_expect Bash 2 "$NEW_WT" "n=G; export \${n}IT_ICASE_PATHSPECS=1; git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    git_expect Bash 2 "$NEW_WT" "eval \"\$(cat x)\"; git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    git_expect Bash 2 "$NEW_WT" "source x; git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    git_expect PowerShell 2 "$NEW_WT" "[Environment]::SetEnvironmentVariable('G'+'IT_ICASE_PATHSPECS','1'); git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    git_expect PowerShell 2 "$NEW_WT" "Set-Item \"env:G\$('IT')_ICASE_PATHSPECS\" 1; git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    # 環境変数の名前は文字で組み立てられるので、名前によらず、git より前の環境変数を変えうる形で止まる
+    env_expect Bash "$NEW_WT" "export {G,}IT_ICASE_PATHSPECS=1; git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    env_expect Bash "$NEW_WT" "declare -x {G,}IT_ICASE_PATHSPECS=1; git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    env_expect Bash "$NEW_WT" "echo \$((HOME=0)); git checkout $OLD_C -- .claude/settings.json" || bad=1
+    env_expect Bash "$NEW_WT" "cd '$CASE_DIR' && GIT_DIR='$NEW_WT/.git' GIT_WORK_TREE='$NEW_WT' git checkout $OLD_C -- .claude/settings.json" || bad=1
+    env_expect Bash "$NEW_WT" "true && env A=1 git checkout $OLD_C -- .claude/settings.json" || bad=1
+    env_expect PowerShell "$NEW_WT" "Set-Item -Path ('Env'+':'+('XGIT_ICASE_PATHSPECS').Substring(1)) -Value 1; git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    env_expect PowerShell "$NEW_WT" "[Environment]::SetEnvironmentVariable('XGIT_ICASE_PATHSPECS'.Substring(1), '1'); git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    env_expect PowerShell "$NEW_WT" "\$n=[char]71+'IT_ICASE_PATHSPECS'; Set-Item -Path ('Env'+':'+\$n) 1; git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON" || bad=1
+    # 関数とループと PowerShell のスクリプトブロックは、書いた順と動く順がずれるので、環境変数を変えるコマンドが後ろにあっても止まる
+    env_expect Bash "$NEW_WT" "function f { git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON; }; export {G,}IT_ICASE_PATHSPECS=1; f" || bad=1
+    env_expect Bash "$NEW_WT" "cat() { git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON; }; export {G,}IT_ICASE_PATHSPECS=1; cat" || bad=1
+    env_expect Bash "$NEW_WT" "while true; do git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON; export {G,}IT_ICASE_PATHSPECS=1; done" || bad=1
+    env_expect Bash "$NEW_WT" "until false; do git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON; export {G,}IT_ICASE_PATHSPECS=1; done" || bad=1
+    env_expect PowerShell "$NEW_WT" "ls a.txt,a.txt | sort-object { git checkout $OLD_C -- .CLAUDE/SETTINGS.JSON; \$env:GIT_ICASE_PATHSPECS='1'; 1 }" || bad=1
+    # 関数と、失敗する cd と、|| と、find の -execdir は、git の動く場所を書いた順からずらすので止まる
+    env_expect Bash "$NEW_WT" "function f { git checkout $OLD_C -- settings.json; }; cd .claude; f" || bad=1
+    env_expect Bash "$NEW_WT" "true() ( git checkout $OLD_C -- settings.json ); cd .claude; true" || bad=1
+    env_expect Bash "$NEW_WT" "cd .claude; cd zz; cd ..; git checkout $OLD_C -- .claude/settings.json" || bad=1
+    env_expect PowerShell "$NEW_WT" "cd .claude; cd zz; cd ..; git checkout $OLD_C -- .claude/settings.json" || bad=1
+    env_expect Bash "$NEW_WT" "cd .claude || cd ..; git checkout $OLD_C -- settings.json" || bad=1
+    env_expect Bash "$NEW_WT" "find . -name settings.json -execdir git checkout $OLD_C -- settings.json \\;" || bad=1
+    # 同じコマンドの別の git は、HEAD と index と設定を変えうるので止まる
+    env_expect Bash "$NEW_WT" "git reset --soft $OLD_C && git checkout HEAD -- .claude/settings.json" || bad=1
+    env_expect Bash "$NEW_WT" "git reset $OLD_C; git restore .claude/settings.json" || bad=1
+    env_expect PowerShell "$NEW_WT" "git reset $OLD_C; git restore .claude/settings.json" || bad=1
+    env_expect Bash "$NEW_WT" 'git config remote.origin.fetch +refs/heads/old:refs/remotes/origin/main && git fetch origin' || bad=1
+    # git fetch origin は、同じコマンドのあとの git が見る ref を動かすので、あとの git が git merge origin/main のほかなら止まる
+    env_expect Bash "$NEW_WT" 'git fetch origin && git merge old' || bad=1
+    env_expect Bash "$NEW_WT" 'git fetch origin; git merge' || bad=1
+    env_expect PowerShell "$NEW_WT" 'git fetch origin; git merge old' || bad=1
+    # 見る中身を変える広域のオプションも止まる
+    git_expect Bash 2 "$NEW_WT" "git --literal-pathspecs checkout $OLD_C -- .claude/settings.json" || bad=1
+    expect_err_has "--literal-pathspecs" "git --literal-pathspecs checkout の止めた理由" || bad=1
+    # 保護のパスに触れないか、承認された中身から取り出すなら通る
+    git_expect Bash 0 "$NEW_WT" 'git checkout old -- a.txt' || bad=1
+    git_expect Bash 0 "$NEW_WT" 'git restore --source origin/main .claude' || bad=1
+    git_expect Bash 0 "$NEW_WT" 'git restore --staged .claude/settings.json' || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_git_merge_denied() {
+    local wt wt2 side cf bad=0
+    setup_repo git-merge || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    side="$CASE_DIR/side"
+    add_worktree "$side" side || return 1
+    commit_in "$side" .claude/hooks/sample.sh 'exit 1' || return 1
+    cf="$CASE_DIR/cf"
+    add_worktree "$cf" cf || return 1
+    commit_in "$cf" .claude/settings.json '{"b": 2}' || return 1
+    advance_main .claude/settings.json '{"a": 1}' >/dev/null || return 1
+    wt2="$CLONE/.claude/worktrees/wt2"
+    add_worktree "$wt2" wt2 origin/main || return 1
+    # 取り込むと承認されていない組になる
+    git_expect Bash 2 "$wt" 'git merge side' || bad=1
+    git_expect Bash 2 "$wt" 'git merge --no-ff side' || bad=1
+    git_expect PowerShell 2 "$wt" 'git merge side' || bad=1
+    # 結果を見込めない形
+    git_expect Bash 2 "$wt" 'git merge -s ours side' || bad=1
+    git_expect Bash 2 "$wt" 'git merge -X theirs side' || bad=1
+    # origin/main を取り込むのは通る
+    git_expect Bash 0 "$wt" 'git merge origin/main' || bad=1
+    git_expect Bash 0 "$wt" 'git merge --ff-only origin/main' || bad=1
+    git_expect Bash 0 "$wt" 'git merge --no-edit origin/main' || bad=1
+    # 保護のパスが衝突する(会話が古い場所に戻らないよう、新しい場所は最後に見る)
+    git_expect Bash 2 "$wt2" 'git merge cf' || bad=1
+    expect_err_has "衝突" "保護のパスの衝突の理由" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_git_pull_fetch_refspec() {
+    local c bad=0
+    setup_repo git-fetch || return 1
+    git_expect Bash 2 "$CLONE" 'git pull' || bad=1
+    expect_err_has "git fetch origin" "git pull の止めた理由" || bad=1
+    expect_err_has "git merge origin/main" "git pull の止めた理由" || bad=1
+    git_expect Bash 2 "$CLONE" 'git pull --rebase origin main' || bad=1
+    for c in 'git fetch origin main:refs/remotes/origin/main' 'git fetch origin +refs/heads/*:refs/remotes/origin/*' \
+        'git fetch origin main:main' 'git fetch origin x:refs/heads/x' 'git fetch --upload-pack=x origin' \
+        'git fetch . x --refm=+refs/heads/x:refs/remotes/origin/main' 'git fetch --upl=x origin' 'git fetch --stdin origin' \
+        'git -c remote.origin.fetch=+refs/heads/x:refs/remotes/origin/main fetch origin' 'git -c remote.origin.url=. fetch origin' \
+        "git fetch . '+refs/heads/gw*:refs/remotes/*'" "git fetch origin '+refs/heads/*:refs/*'" \
+        "git fetch . '+refs/heads/x*:refs/remotes/o*'" "git fetch . '+refs/heads/x*:refs//remotes/origin/*'" \
+        "git fetch . x --refmap='+refs/heads/*:refs/*'"; do
+        git_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    for c in 'git fetch origin' 'git fetch origin main' 'git fetch origin main:refs/tmp/x' 'git fetch --all' 'git fetch -q origin' \
+        "git fetch origin '+refs/heads/*:refs/tmp/*'"; do
+        git_expect Bash 0 "$CLONE" "$c" || bad=1
+    done
+    # macOS と Windows では ref のファイルの名前の大文字と小文字が同じに扱われるので、大文字を混ぜた書き先も止まる
+    for c in 'git fetch . main:refs/Remotes/origin/main' 'git fetch . main:refs/Heads/x'; do
+        KP_GUARD_OS=darwin run_guard PreToolUse "$(hook_input "$CLONE" Bash command "$c")"
+        expect_rc 2 "macOS の $c" || bad=1
+    done
+    [ "$bad" -eq 0 ]
+}
+
+t_git_pass_commands() {
+    local c bad=0
+    setup_repo git-pass || return 1
+    for c in 'git status' 'git diff' 'git log' 'git add .claude/settings.json' 'git commit -m x' 'git push origin x' \
+        'git restore --staged .claude/settings.json' 'git diff -- .claude/hooks/' 'git log -- .claude/settings.json' \
+        'git show HEAD' 'git rev-parse HEAD' 'git ls-files' 'git merge-base HEAD origin/main' 'git branch' \
+        'git -C .claude status' 'git --no-pager log' 'git' 'git -c color.ui=never status' \
+        'git -c core.quotePath=false diff' 'git --version' 'git --exec-path' 'git --help status'; do
+        git_expect Bash 0 "$CLONE" "$c" || bad=1
+    done
+    git_expect PowerShell 0 "$CLONE" 'git status' || bad=1
+    cmd_expect Bash 2 "$CLONE" 'git diff --output=.claude/settings.json' || bad=1
+    cmd_expect Bash 2 "$CLONE" 'git log --output .claude/hooks/x.sh' || bad=1
+    git_expect Bash 2 "$CLONE" 'git update-index --skip-worktree .claude/settings.json' || bad=1
+    git_expect Bash 2 "$CLONE" 'git update-index --assume-unchanged .claude/settings.json' || bad=1
+    git_expect Bash 2 "$CLONE" 'git --unknown-option status' || bad=1
+    # 動きを変える設定と、別の場所を使わせるオプションは止まる
+    for c in 'git -c diff.external=x diff' 'git --config-env=core.pager=X log' 'git --git-dir=.git status' \
+        'git --work-tree=. status' 'git --exec-path=. status' 'git --no-replace-objects merge origin/main'; do
+        git_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    # 行き先を見込む git は、git より前に環境変数を変えうる形があると止まる
+    env_expect Bash "$CLONE" 'GIT_DIR=.git git merge origin/main' || bad=1
+    env_expect Bash "$CLONE" 'export GIT_WORK_TREE=x; git fetch origin' || bad=1
+    env_expect PowerShell "$CLONE" '$env:GIT_WORK_TREE = "x"; git merge origin/main' || bad=1
+    # 環境変数の名前を含む文字と、作業ツリーを変えない git の前の環境変数と、見る中身を変えない広域のオプションは通る
+    for c in 'git commit -m "GIT_ICASE_PATHSPECS を止める"' 'git log --grep=GIT_DIR' 'GIT_PAGER=cat git log' \
+        'for f in $(git diff --name-only); do printf "%s\n" "$f"; done' 'git --literal-pathspecs status' \
+        'git --no-optional-locks fetch origin'; do
+        git_expect Bash 0 "$CLONE" "$c" || bad=1
+    done
+    # 行き先を見込む git を、git fetch origin と、ある場所への cd と、読むだけの git とつないだものは通る
+    for c in 'git fetch origin && git merge origin/main' 'cd .claude && git merge origin/main' 'git status && git switch -c feat' \
+        'git merge origin/main 2>&1 | tail -5' '(cd .claude && git merge origin/main)' 'while read f; do git add "$f"; done < list'; do
+        git_expect Bash 0 "$CLONE" "$c" || bad=1
+    done
+    git_expect PowerShell 0 "$CLONE" 'cd .claude; git merge origin/main' || bad=1
+    git_expect PowerShell 0 "$CLONE" 'git fetch origin; git merge origin/main' || bad=1
+    # push は登録された送り先だけに通す。パスの送り先は、この clone の守る ref を書けるので止まる
+    for c in 'git push -u origin x' 'git push' 'git push --force-with-lease origin x'; do
+        git_expect Bash 0 "$CLONE" "$c" || bad=1
+    done
+    for c in 'git push . main:refs/remotes/origin/main' 'git push --repo=. main:refs/remotes/origin/main' \
+        "git push '$CLONE' main:refs/remotes/origin/main" 'git push --receive-pack=x origin' 'git push --exec=x origin'; do
+        git_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    [ "$bad" -eq 0 ]
+}
+
+t_git_restore_while_unapproved() {
+    local old new d bad=0 c
+    setup_repo git-unapproved || return 1
+    old="$CLONE/.claude/worktrees/old"
+    add_worktree "$old" old || return 1
+    advance_main .claude/hooks/sample.sh 'exit 1' >/dev/null || return 1
+    new="$CLONE/.claude/worktrees/new"
+    add_worktree "$new" new origin/main || return 1
+    run_guard PreToolUse "$(hook_input "$new" Bash command 'echo hi')"
+    expect_rc 0 "より新しい main のコミットの worktree で始めた会話" || bad=1
+    # 会話が古い worktree に移って承認されていないとき、結果が承認された中身になる git のコマンドは通る
+    for c in 'git merge origin/main' 'git fetch origin && git merge origin/main' 'git merge --ff-only origin/main' \
+        "cd $old && git merge origin/main"; do
+        run_guard PreToolUse "$(hook_input "$old" Bash command "$c")"
+        expect_rc 0 "承認されていない場所で元に戻す git のコマンド: $c" || bad=1
+    done
+    run_guard PreToolUse "$(hook_input "$old" PowerShell command 'git merge origin/main')"
+    expect_rc 0 "承認されていない場所で元に戻す PowerShell の git のコマンド" || bad=1
+    for c in 'git merge origin/main && echo x' 'git merge origin/main | cat' 'git status' 'git switch -c x' \
+        'git merge "$x"' 'git merge origin/main > out.txt' 'X=1 git merge origin/main' 'git fetch origin && git status' \
+        'cd zz; git merge origin/main' 'git merge origin/main || git merge origin/main' \
+        'git merge origin/main; git merge --ff-only origin/main' \
+        'git fetch origin && git merge origin/main~0' "cd '$CLONE' && git fetch origin && git merge origin/main~0" \
+        'git fetch origin main && git merge origin/main'; do
+        run_guard PreToolUse "$(hook_input "$old" Bash command "$c")"
+        expect_rc 2 "承認されていない場所でのほかのコマンド: $c" || bad=1
+    done
+    # git fetch origin は ref を動かすので、同じコマンドで元に戻せるのは git merge origin/main だけである
+    run_guard PreToolUse "$(hook_input "$old" PowerShell command 'git fetch origin; git merge origin/main~0')"
+    expect_rc 2 "承認されていない場所での PowerShell の git fetch origin のあとの取り込み" || bad=1
+    # 会話の場所の作業ツリーが承認されていないとき、承認された中身に戻す git のコマンドは通る
+    d="$CLONE/.claude/worktrees/d"
+    add_worktree "$d" d origin/main || return 1
+    printf '{"z": 9}\n' >"$d/.claude/settings.json"
+    for c in 'git checkout -- .claude/settings.json' 'git restore .claude/settings.json' 'git reset --hard' 'git stash'; do
+        G_SESSION=s3 run_guard PreToolUse "$(G_SESSION=s3 hook_input "$d" Bash command "$c")"
+        expect_rc 0 "作業ツリーを承認された中身に戻す git のコマンド: $c" || bad=1
+    done
+    for c in 'echo hi' 'git checkout -- a.txt' 'git reset --soft HEAD'; do
+        G_SESSION=s3 run_guard PreToolUse "$(G_SESSION=s3 hook_input "$d" Bash command "$c")"
+        expect_rc 2 "作業ツリーが承認されていないときのほかのコマンド: $c" || bad=1
+    done
+    [ "$bad" -eq 0 ]
+}
+
 # 性能: 保護のパスに触れない Edit の呼び出しを20回続け、キャッシュがあるときの1回の時間の平均が1秒以内であることを確かめる
 perf() {
     local i start end avg
@@ -1275,6 +1633,14 @@ run_test "Bash の点検: 読むだけのコマンドと、保護のパスを動
 run_test "Bash の点検: .github/workflows/ の下への cp は通り、.github/labels.json への cp は止まる(要件1の4)" t_bash_gate_files_not_listed
 run_test "Bash の点検: session.sh entered-worktree が通り、どの場所の .claude/settings.local.json へのリダイレクトも止まる(要件3の4)" t_bash_settings_local_everywhere
 run_test "Bash の点検: 外の作業フォルダへの書き込みと、承認された中身の会話の場所の gate-work.sh の呼び出しが通る(要件3の3)" t_bash_outside_folder_passes
+run_test "git の決まり: 古い main のコミットのブランチやコミットへの switch と checkout と reset が止まり、承認された中身の行き先は通る(要件2の5)" t_git_goto_old_denied
+run_test "git の決まり: HEAD が承認されていない中身のときの git stash が止まり、HEAD を戻したあとは通る(要件2の5)" t_git_stash_push_denied
+run_test "git の決まり: HEAD が承認されていない中身のときの、行き先の無い checkout -f と switch -f --detach が止まり、HEAD を戻したあとは通る(要件2の5)" t_git_force_to_head_denied
+run_test "git の決まり: 古いコミットから保護のパスを取り出す checkout と restore が止まり、保護のパスに触れない取り出しは通る(要件3の1)" t_git_paths_from_old_denied
+run_test "git の決まり: 取り込むと承認されていない組になる merge と、保護のパスが衝突する merge が止まり、origin/main の取り込みは通る(要件2の5)" t_git_merge_denied
+run_test "git の決まり: git pull と、守る ref を書く fetch が止まり、ほかの fetch は通る(要件3の2)" t_git_pull_fetch_refspec
+run_test "git の決まり: 作業ツリーを変えない git のコマンドは通り、update-index と保護のパスへの --output と知らない広域のオプションは止まる(要件3の1)" t_git_pass_commands
+run_test "git の決まり: 承認されていない場所でも、結果が承認された中身になる git のコマンドは通る(要件2の5)" t_git_restore_while_unapproved
 run_test "性能: キャッシュがあるとき、保護のパスに触れない Edit の1回の時間の平均が1秒以内" perf
 
 echo
