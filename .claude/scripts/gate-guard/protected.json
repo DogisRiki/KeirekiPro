@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "protected": [
+    {"path": ".claude/settings.json", "reason": "会話の設定"},
+    {"path": ".claude/hooks/", "reason": "フックのプログラム"},
+    {"path": ".claude/scripts/parallel/lib.sh", "reason": "session-registry.sh と restore-after-compact.sh が読み込む"},
+    {"path": ".claude/scripts/usage/extract.pl", "reason": "usage-hook.sh が動かす"},
+    {"path": ".claude/scripts/usage/usage.sh", "reason": "extract.pl が動かす"},
+    {"path": ".claude/scripts/usage/github.pl", "reason": "usage.sh が動かす"},
+    {"path": ".claude/scripts/usage/usage-config.json", "reason": "extract.pl が読む"},
+    {"path": ".claude/scripts/spec-review/agent-model.pl", "reason": "record-spec-review.sh が動かす"},
+    {"path": ".claude/scripts/gate-guard/", "reason": "見張りのプログラムと保護の一覧と起動の部品の雛形"},
+    {"path": ".claude/scripts/gate-work/", "reason": "見張りが中身を確かめずに通すプログラム"},
+    {"path": ".github/labels.json", "reason": "check-issue-labels.sh が止めるか通すかの決まりとして読む"},
+    {"path": ".github/audit/required-checks.json", "reason": "check-ship-watch-before-stop.sh が止めるか通すかの決まりとして読む"}
+  ],
+  "everywhere": [".claude/settings.local.json"],
+  "read_only_tools": ["Read", "Grep", "Glob", "WebFetch", "WebSearch", "ToolSearch", "AskUserQuestion", "mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up"],
+  "unreached": [
+    {"path": ".claude/scripts/usage/report.pl", "reason": "usage.sh の下書きの系統からだけ呼ばれ、フックからは届かない"}
+  ]
+}
