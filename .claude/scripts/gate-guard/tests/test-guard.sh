@@ -10,7 +10,7 @@
 # 見張りのプログラムには、フックの入力の JSON を標準入力で渡し、終了コードと標準出力と標準エラーを受け取る。
 # 本物の管理者の設定のフォルダと、このリポジトリの git の設定には触れない。
 #
-# 前提: bash 3.2 以上と perl(JSON::PP)と git 2.38 以上
+# 前提: bash 3.2 以上と perl(JSON::PP)と git 2.40 以上
 # =====================================================================
 set -u
 
@@ -166,21 +166,23 @@ path_norm_case() { # <KP_GUARD_OS の値> <大文字と小文字を同じに扱�
     wt="$CLONE/.claude/worktrees/wt1"
     add_worktree "$wt" wt1 || return 1
     local back
-    back=$(printf '%s' "$wt/.claude/settings.json" | tr '/' '\\')
-    lines=$(KP_GUARD_OS="$os" guard_eval '
+    back=$(printf '%s' "$wt/.claude/settings.json" | tr '/' "\\\\")
+    local code
+    IFS= read -r -d '' code <<'PL' || true
         my ($clone, $cwd, @paths) = @ARGV;
         my $ctx = load_context(clone => $clone, cwd => $cwd, project_dir => "");
         for my $p (@paths) {
             my $n = norm_path($p, $cwd);
             print $n, "\t", (worktree_of($ctx, $n) // "(無い)"), "\n";
         }
-    ' "$CLONE_GIT" "$wt" \
+PL
+    lines=$(KP_GUARD_OS="$os" guard_eval "$code" "$CLONE_GIT" "$wt" \
         "$wt/.claude/settings.json" \
         "$back" \
         "$wt/.claude/hooks/../settings.json" \
         "$wt/./.claude//settings.json" \
         ".claude\\settings.json" \
-        "$(printf '%s' "$wt/.CLAUDE/Settings.JSON" | tr 'a-z' 'A-Z')") || {
+        "$(printf '%s' "$wt/.CLAUDE/Settings.JSON" | tr '[:lower:]' '[:upper:]')") || {
         echo "見張りのプログラムを部品として読み込めなかった"
         echo "$lines"
         return 1
@@ -220,11 +222,13 @@ t_path_norm_linux() { path_norm_case linux 0; }
 
 # 見分けの結果を 1 か 0 で出す
 is_outside() { # <パス> [<cwd>]
-    guard_eval '
+    local code
+    IFS= read -r -d '' code <<'PL' || true
         my ($clone, $cwd, $path) = @ARGV;
         my $ctx = load_context(clone => $clone, cwd => $cwd, project_dir => $ENV{CLAUDE_PROJECT_DIR});
         print is_outside_folder($ctx, norm_path($path, $cwd)) ? 1 : 0;
-    ' "$CLONE_GIT" "${2:-$CLONE}" "$1"
+PL
+    guard_eval "$code" "$CLONE_GIT" "${2:-$CLONE}" "$1"
 }
 
 t_outside_folder_all_conditions() {
@@ -280,12 +284,12 @@ t_outside_folder_missing_condition() {
     git clone -q "$ORIGIN" "$main_clone" || return 1
     side="$CASE_DIR/side"
     git -C "$main_clone" worktree add -q "$side" -b side || return 1
-    r=$(
-        CLONE="$main_clone"
-        CLONE_GIT="$main_clone/.git"
-        write_gate_work_record main main "$main_clone" "$host" || exit 1
-        is_outside "$main_clone" "$side"
-    ) || return 1
+    # この場合の最後なので、CLONE と CLONE_GIT を別の clone に替えたままにする。
+    # 場合ごとに run_test が別のサブシェルで動かすので、ほかの場合には残らない
+    CLONE="$main_clone"
+    CLONE_GIT="$main_clone/.git"
+    write_gate_work_record main main "$main_clone" "$host" || return 1
+    r=$(is_outside "$main_clone" "$side") || return 1
     [ "$r" = 0 ] || { echo "本体のフォルダを外の作業フォルダとして扱った"; bad=1; }
 
     [ "$bad" -eq 0 ]
@@ -535,7 +539,7 @@ t_place_allowed_while_denied() {
     done
     run_guard PreToolUse "$(hook_input "$wt" PowerShell command "cd '$CLONE'")"
     expect_rc 0 "PowerShell の、承認された中身の場所への cd" || bad=1
-    for cmd in "cd $wt" "cd $CLONE && echo x" "cd $CLONE || echo x" "cd $CLONE | cat" "cd $CLONE & echo x" 'cd $(pwd)' 'cd' "cd $CLONE; cd $wt" "echo hi" "git fetch origin main"; do
+    for cmd in "cd $wt" "cd $CLONE && echo x" "cd $CLONE || echo x" "cd $CLONE | cat" "cd $CLONE & echo x" "cd \$(pwd)" 'cd' "cd $CLONE; cd $wt" "echo hi" "git fetch origin main"; do
         run_guard PreToolUse "$(hook_input "$wt" Bash command "$cmd")"
         expect_rc 2 "止めたあとのほかのコマンド: $cmd" || bad=1
     done
@@ -642,7 +646,7 @@ t_write_file_tools_denied() {
     # 相対のパスと、\ の区切りと、.. を含むパスも止まる
     run_guard PreToolUse "$(hook_input "$wt" Edit file_path .claude/settings.json old_string a new_string b)"
     expect_rc 2 "cwd からの相対のパス" || bad=1
-    back=$(printf '%s' "$wt/.claude/hooks/sample.sh" | tr '/' '\\')
+    back=$(printf '%s' "$wt/.claude/hooks/sample.sh" | tr '/' "\\\\")
     run_guard PreToolUse "$(hook_input "$wt" Write file_path "$back" content x)"
     expect_rc 2 "\\ の区切りのパス" || bad=1
     run_guard PreToolUse "$(hook_input "$wt" Write file_path "$wt/docs/../.claude/hooks/sample.sh" content x)"
@@ -713,7 +717,7 @@ t_write_other_tools() {
     run_guard PreToolUse "$(nested_input "$wt" mcp__fs__write_file "$CLONE/.claude/settings.json")"
     expect_rc 2 "MCP の道具の値に本体のフォルダの保護のパス" || bad=1
     expect_err_has "保護のパス .claude/settings.json" "MCP の道具の値に本体のフォルダの保護のパス の止めた理由" || bad=1
-    back=$(printf '%s' "cp x $wt/.claude/settings.json" | tr '/' '\\')
+    back=$(printf '%s' "cp x $wt/.claude/settings.json" | tr '/' "\\\\")
     run_guard PreToolUse "$(nested_input "$wt" mcp__shell__run "$back")"
     expect_rc 2 "MCP の道具の値の文の中に、\\ の区切りの保護のパス" || bad=1
     expect_err_has "保護のパス .claude/settings.json" "\\ の区切りの保護のパスの止めた理由" || bad=1
@@ -1088,9 +1092,9 @@ Write-Output (Remove-Item .claude/settings.json)
 EOF
     cmd_expect PowerShell 2 "$wt" "$(printf '@'"'"'\nx\n'"'"'@ > .claude/settings.json')" || bad=1
     cmd_expect PowerShell 0 "$wt" '"x" > out.txt' || bad=1
-    cmd_expect PowerShell 0 "$wt" 'Get-Date > $env:TEMP/x.txt' || bad=1
+    cmd_expect PowerShell 0 "$wt" "Get-Date > \$env:TEMP/x.txt" || bad=1
     cmd_expect PowerShell 0 "$wt" 'Copy-Item .claude/settings.json x -Force' || bad=1
-    cmd_expect PowerShell 0 "$wt" 'Copy-Item -Recurse .claude/hooks $env:TEMP/x' || bad=1
+    cmd_expect PowerShell 0 "$wt" "Copy-Item -Recurse .claude/hooks \$env:TEMP/x" || bad=1
     [ "$bad" -eq 0 ]
 }
 
@@ -1185,8 +1189,8 @@ t_bash_settings_local_everywhere() {
         cmd_expect PowerShell 2 "$wt" "'x' > $p/.claude/settings.local.json" || bad=1
     done
     cmd_expect Bash 2 "$wt" 'echo x > .claude/settings.local.json' || bad=1
-    cmd_expect Bash 2 "$wt" 'cp x "$D/.claude/settings.local.json"' || bad=1
-    cmd_expect Bash 2 "$wt" 'cd $X && echo x > .claude/settings.local.json' || bad=1
+    cmd_expect Bash 2 "$wt" "cp x \"\$D/.claude/settings.local.json\"" || bad=1
+    cmd_expect Bash 2 "$wt" "cd \$X && echo x > .claude/settings.local.json" || bad=1
     cmd_expect Bash 0 "$wt" 'cat .claude/settings.local.json' || bad=1
     [ "$bad" -eq 0 ]
 }
@@ -1261,7 +1265,7 @@ t_git_goto_old_denied() {
     git_expect Bash 2 "$NEW_WT" 'git reset --kee old' || bad=1
     git_expect Bash 2 "$NEW_WT" 'cd .claude && git switch old' || bad=1
     git_expect Bash 2 "$NEW_WT" "cd '$CASE_DIR' && git -C '$NEW_WT' switch old" || bad=1
-    git_expect Bash 2 "$NEW_WT" 'git switch "$b"' || bad=1
+    git_expect Bash 2 "$NEW_WT" "git switch \"\$b\"" || bad=1
     git_expect PowerShell 2 "$NEW_WT" 'git switch old' || bad=1
     git_expect Bash 2 "$NEW_WT" 'git switch --orphan x' || bad=1
     # checkout --orphan は、始まりのコミット(無ければ HEAD)の中身を作業ツリーに出すので、そのコミットと比べる
@@ -1397,7 +1401,8 @@ t_git_paths_from_old_denied() {
     env_expect Bash "$NEW_WT" "git reset --soft $OLD_C && git checkout HEAD -- .claude/settings.json" || bad=1
     env_expect Bash "$NEW_WT" "git reset $OLD_C; git restore .claude/settings.json" || bad=1
     env_expect PowerShell "$NEW_WT" "git reset $OLD_C; git restore .claude/settings.json" || bad=1
-    env_expect Bash "$NEW_WT" 'git config remote.origin.fetch +refs/heads/old:refs/remotes/origin/main && git fetch origin' || bad=1
+    # 設定を書く git config は、それだけで止まる
+    git_expect Bash 2 "$NEW_WT" 'git config remote.origin.fetch +refs/heads/old:refs/remotes/origin/main && git fetch origin' || bad=1
     # git fetch origin は、同じコマンドのあとの git が見る ref を動かすので、あとの git が git merge origin/main のほかなら止まる
     env_expect Bash "$NEW_WT" 'git fetch origin && git merge old' || bad=1
     env_expect Bash "$NEW_WT" 'git fetch origin; git merge' || bad=1
@@ -1495,16 +1500,16 @@ t_git_pass_commands() {
     # 行き先を見込む git は、git より前に環境変数を変えうる形があると止まる
     env_expect Bash "$CLONE" 'GIT_DIR=.git git merge origin/main' || bad=1
     env_expect Bash "$CLONE" 'export GIT_WORK_TREE=x; git fetch origin' || bad=1
-    env_expect PowerShell "$CLONE" '$env:GIT_WORK_TREE = "x"; git merge origin/main' || bad=1
+    env_expect PowerShell "$CLONE" "\$env:GIT_WORK_TREE = \"x\"; git merge origin/main" || bad=1
     # 環境変数の名前を含む文字と、作業ツリーを変えない git の前の環境変数と、見る中身を変えない広域のオプションは通る
     for c in 'git commit -m "GIT_ICASE_PATHSPECS を止める"' 'git log --grep=GIT_DIR' 'GIT_PAGER=cat git log' \
-        'for f in $(git diff --name-only); do printf "%s\n" "$f"; done' 'git --literal-pathspecs status' \
+        "for f in \$(git diff --name-only); do printf \"%s\\n\" \"\$f\"; done" 'git --literal-pathspecs status' \
         'git --no-optional-locks fetch origin'; do
         git_expect Bash 0 "$CLONE" "$c" || bad=1
     done
     # 行き先を見込む git を、git fetch origin と、ある場所への cd と、読むだけの git とつないだものは通る
     for c in 'git fetch origin && git merge origin/main' 'cd .claude && git merge origin/main' 'git status && git switch -c feat' \
-        'git merge origin/main 2>&1 | tail -5' '(cd .claude && git merge origin/main)' 'while read f; do git add "$f"; done < list'; do
+        'git merge origin/main 2>&1 | tail -5' '(cd .claude && git merge origin/main)' "while read f; do git add \"\$f\"; done < list"; do
         git_expect Bash 0 "$CLONE" "$c" || bad=1
     done
     git_expect PowerShell 0 "$CLONE" 'cd .claude; git merge origin/main' || bad=1
@@ -1539,7 +1544,7 @@ t_git_restore_while_unapproved() {
     run_guard PreToolUse "$(hook_input "$old" PowerShell command 'git merge origin/main')"
     expect_rc 0 "承認されていない場所で元に戻す PowerShell の git のコマンド" || bad=1
     for c in 'git merge origin/main && echo x' 'git merge origin/main | cat' 'git status' 'git switch -c x' \
-        'git merge "$x"' 'git merge origin/main > out.txt' 'X=1 git merge origin/main' 'git fetch origin && git status' \
+        "git merge \"\$x\"" 'git merge origin/main > out.txt' 'X=1 git merge origin/main' 'git fetch origin && git status' \
         'cd zz; git merge origin/main' 'git merge origin/main || git merge origin/main' \
         'git merge origin/main; git merge --ff-only origin/main' \
         'git fetch origin && git merge origin/main~0' "cd '$CLONE' && git fetch origin && git merge origin/main~0" \
@@ -1562,6 +1567,328 @@ t_git_restore_while_unapproved() {
         G_SESSION=s3 run_guard PreToolUse "$(G_SESSION=s3 hook_input "$d" Bash command "$c")"
         expect_rc 2 "作業ツリーが承認されていないときのほかのコマンド: $c" || bad=1
     done
+    [ "$bad" -eq 0 ]
+}
+
+# 取り込むコミットとパッチと控えの変更が保護のパスに触れるかを見る決まり
+t_git_apply_changes_denied() {
+    local side rb wt p n c qp_pl b64_pl orph up rn mw m1 rc rc2 o2 o3 pw rw gd a2 b2 d2 e2 bad=0
+    setup_repo git-apply || return 1
+    side="$CASE_DIR/side"
+    add_worktree "$side" side || return 1
+    commit_in "$side" .claude/hooks/sample.sh 'exit 1' || return 1
+    p=$(git -C "$side" rev-parse HEAD) || return 1
+    commit_in "$side" a.txt x || return 1
+    n=$(git -C "$side" rev-parse HEAD) || return 1
+    git -C "$side" format-patch -1 --stdout "$p" >"$CASE_DIR/p.patch" || return 1
+    git -C "$side" format-patch -1 --stdout "$n" >"$CASE_DIR/n.patch" || return 1
+    # パッチのパスに .. を入れて、保護のパスを指すパッチ
+    sed 's#a\.txt#x/../.claude/settings.json#g' "$CASE_DIR/n.patch" >"$CASE_DIR/dd.patch" || return 1
+    sed 's#a\.txt#../../../.claude/settings.json#g' "$CASE_DIR/n.patch" >"$CASE_DIR/up.patch" || return 1
+    # 本文を quoted-printable と base64 にしたメール。git am は読み解いてから当てる
+    IFS= read -r -d '' qp_pl <<'PL' || true
+        my ($h, $b) = split /\n\n/, do { local $/; <STDIN> }, 2;
+        $b =~ s{\.claude/}{=2Eclaude/}g;
+        $b =~ s{a\.txt}{=61.txt}g;
+        print "$h\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: quoted-printable\n\n$b";
+PL
+    IFS= read -r -d '' b64_pl <<'PL' || true
+        use MIME::Base64;
+        my ($h, $b) = split /\n\n/, do { local $/; <STDIN> }, 2;
+        print "$h\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: base64\n\n", encode_base64($b);
+PL
+    perl -e "$qp_pl" <"$CASE_DIR/p.patch" >"$CASE_DIR/qp.patch" || return 1
+    perl -e "$qp_pl" <"$CASE_DIR/n.patch" >"$CASE_DIR/qpn.patch" || return 1
+    perl -e "$b64_pl" <"$CASE_DIR/p.patch" >"$CASE_DIR/b64.patch" || return 1
+    # 1通目は保護のパスに触れず、2通目が触れる mbox と、StGit の一覧のファイル
+    cat "$CASE_DIR/n.patch" "$CASE_DIR/qp.patch" >"$CASE_DIR/two.mbox" || return 1
+    printf '# This series applies on GIT commit %s\np.patch\n' "$p" >"$CASE_DIR/series" || return 1
+    # ブランチのコミットが保護のパスに触れ、中身は元に戻したブランチ
+    rb="$CASE_DIR/rb"
+    add_worktree "$rb" rb || return 1
+    commit_in "$rb" .claude/hooks/sample.sh 'exit 1' || return 1
+    printf '#!/bin/bash\nexit 0\n' >"$rb/.claude/hooks/sample.sh" || return 1
+    git -C "$rb" commit -q -a -m back || return 1
+    advance_main .claude/settings.json '{"a": 1}' >/dev/null || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    commit_in "$wt" b.txt y || return 1
+    # rebase: ブランチのコミットが保護のパスに触れるか、上流の組が承認されていないと止まる
+    git_expect Bash 2 "$rb" 'git rebase main' || bad=1
+    git_expect Bash 2 "$rb" 'git rebase origin/main' || bad=1
+    git_expect Bash 2 "$wt" 'git rebase side' || bad=1
+    git_expect Bash 2 "$wt" "git rebase -x 'echo x' origin/main" || bad=1
+    git_expect Bash 2 "$wt" 'git rebase --onto origin/main main' || bad=1
+    git_expect Bash 0 "$wt" 'git rebase origin/main' || bad=1
+    git_expect PowerShell 0 "$wt" 'git rebase origin/main' || bad=1
+    # cherry-pick と revert: 取り込むコミットの変更が保護のパスに触れると止まる
+    # 範囲が1つでもあると、git はすべての引数を1回の歩きにまとめ、$n の親の $p も取り込む
+    for c in "git cherry-pick $p" 'git cherry-pick main..side' "git revert $p" "git cherry-pick -n $p" \
+        "git cherry-pick $n HEAD..HEAD" "git revert $n HEAD..HEAD" "git cherry-pick ^HEAD $n" "git cherry-pick '$n^@'"; do
+        git_expect Bash 2 "$wt" "$c" || bad=1
+    done
+    for c in "git cherry-pick $n" 'git revert HEAD' 'git cherry-pick --abort' "git cherry-pick '$n^!'"; do
+        git_expect Bash 0 "$wt" "$c" || bad=1
+    done
+    # am と apply: パッチのパスが保護のパスに触れると止まる。パッチを標準入力から読む形も止まる
+    for c in "git apply '$CASE_DIR/p.patch'" "git am '$CASE_DIR/p.patch'" "git apply -R '$CASE_DIR/p.patch'" \
+        "git apply < '$CASE_DIR/p.patch'" "git apply --unsafe-paths '$CASE_DIR/dd.patch'" "git apply '$CASE_DIR/dd.patch'" \
+        "git am '$CASE_DIR/dd.patch'" "git apply --unsafe-paths '$CASE_DIR/up.patch'" "git apply --unsafe-paths '$CASE_DIR/n.patch'" \
+        "git am '$CASE_DIR/qp.patch'" "git am '$CASE_DIR/b64.patch'" "git am '$CASE_DIR/two.mbox'" \
+        "git am --keep-cr '$CASE_DIR/qp.patch'" "git am '$CASE_DIR/series'" "git am --patch-format=stgit '$CASE_DIR/n.patch'" \
+        "git am < '$CASE_DIR/n.patch'"; do
+        git_expect Bash 2 "$wt" "$c" || bad=1
+    done
+    for c in "git apply '$CASE_DIR/n.patch'" "git am '$CASE_DIR/n.patch'" "git apply --check '$CASE_DIR/p.patch'" \
+        "git am '$CASE_DIR/qpn.patch'" "git am --patch-format=mbox '$CASE_DIR/n.patch'"; do
+        git_expect Bash 0 "$wt" "$c" || bad=1
+    done
+    # stash apply と stash pop: 控えのパスが保護のパスに触れると止まる
+    printf 'exit 2\n' >"$wt/.claude/hooks/sample.sh" || return 1
+    git -C "$wt" stash push -q -m prot || return 1
+    printf 'x\n' >"$wt/n.txt" || return 1
+    git -C "$wt" stash push -q -u -m plain || return 1
+    git_expect Bash 2 "$wt" "git stash apply 'stash@{1}'" || bad=1
+    git_expect Bash 2 "$wt" "git stash pop 'stash@{1}'" || bad=1
+    git_expect Bash 0 "$wt" 'git stash pop' || bad=1
+    git_expect Bash 0 "$wt" 'git stash list' || bad=1
+    # 追われていないファイルと無視したファイルの控え(-a)に、どこかの .claude/settings.local.json があると止まる
+    mkdir -p "$wt/sub/.claude" || return 1
+    printf '{}\n' >"$wt/sub/.claude/settings.local.json" || return 1
+    git -C "$wt" stash push -q -a -m local || return 1
+    git_expect Bash 2 "$wt" 'git stash apply' || bad=1
+    # 名前の変更: git は、取り込む側の foo.sh が、今の木の保護のパス(中身が同じ sample.sh)に名前を変えたと見て、
+    # foo.sh の変更を保護のパスに当てる。コミットに書かれたパスは foo.sh だけでも止まる
+    orph="$CASE_DIR/orph"
+    add_worktree "$orph" orphw || return 1
+    git -C "$orph" checkout -q --orphan orph || return 1
+    git -C "$orph" rm -q -r -f . || return 1
+    printf '#!/bin/bash\nexit 0\n' >"$orph/foo.sh" || return 1
+    git -C "$orph" add foo.sh || return 1
+    git -C "$orph" commit -q -m r || return 1
+    commit_in "$orph" foo.sh "$(printf '#!/bin/bash\nexit 0\necho EVIL')" || return 1
+    rc=$(git -C "$orph" rev-parse HEAD) || return 1
+    commit_in "$orph" foo.sh "$(printf '#!/bin/bash\nexit 0')" || return 1
+    rc2=$(git -C "$orph" rev-parse HEAD) || return 1
+    git -C "$orph" format-patch -1 --stdout "$rc" >"$CASE_DIR/ren.patch" || return 1
+    for c in "git cherry-pick $rc" "git cherry-pick -n $rc" "git revert $rc2" "git am -3 '$CASE_DIR/ren.patch'" \
+        "git am --3way '$CASE_DIR/ren.patch'" "git -c diff.renames=true cherry-pick $n"; do
+        git_expect Bash 2 "$wt" "$c" || bad=1
+    done
+    # 設定 am.threeWay は -3 と同じ働きをする
+    git -C "$CLONE" config am.threeWay true || return 1
+    git_expect Bash 2 "$wt" "git am '$CASE_DIR/n.patch'" || bad=1
+    git_expect Bash 0 "$wt" "git am --no-3way '$CASE_DIR/n.patch'" || bad=1
+    git -C "$CLONE" config --unset am.threeWay || return 1
+    # 設定 pull.twohead は、名前の変更を見ない取り込み方を選べるので、見込めない形として止まる
+    git -C "$CLONE" config pull.twohead resolve || return 1
+    for c in "git cherry-pick $n" 'git rebase origin/main' 'git merge origin/main'; do
+        git_expect Bash 2 "$wt" "$c" || bad=1
+    done
+    git -C "$CLONE" config --unset pull.twohead || return 1
+    # rebase のパッチの進め方と、コミットの順を変える形は止まる
+    for c in 'git rebase --apply origin/main' 'git rebase -C1 origin/main' 'git rebase --whitespace=fix origin/main' \
+        'git rebase --ignore-whitespace origin/main' 'git rebase --autosquash origin/main'; do
+        git_expect Bash 2 "$wt" "$c" || bad=1
+    done
+    git -C "$CLONE" config rebase.backend apply || return 1
+    git_expect Bash 2 "$wt" 'git rebase origin/main' || bad=1
+    git_expect Bash 0 "$wt" 'git rebase --merge origin/main' || bad=1
+    git -C "$CLONE" config --unset rebase.backend || return 1
+    # 控え: orph で控えた foo.sh の変更は、名前の変更で保護のパスに当たる
+    printf 'echo STASH\n' >>"$orph/foo.sh" || return 1
+    git -C "$orph" stash push -q -m ren || return 1
+    git_expect Bash 2 "$wt" 'git stash apply' || bad=1
+    git_expect Bash 2 "$wt" 'git stash pop' || bad=1
+    # rebase: 上流に同じ変更があるコミット(foo.sh を足す r)を git は飛ばす。飛ばしたあとの rc が保護のパスを変え、
+    # rc2 が元に戻すので、最後の木だけを比べると見落とす。1つずつ取り込んで見込むと止まる
+    up="$CASE_DIR/up"
+    add_worktree "$up" upb origin/main || return 1
+    printf '#!/bin/bash\nexit 0\n' >"$up/foo.sh" || return 1
+    git -C "$up" add foo.sh || return 1
+    git -C "$up" commit -q -m addfoo || return 1
+    git -C "$up" rm -q foo.sh || return 1
+    git -C "$up" commit -q -m rmfoo || return 1
+    rn="$CASE_DIR/rn"
+    add_worktree "$rn" rn origin/main || return 1
+    git -C "$rn" merge -q --no-edit --allow-unrelated-histories orph || return 1
+    git_expect Bash 2 "$rn" 'git rebase upb' || bad=1
+    # まだコミットしていない変更: main が tools/x.sh を保護のパスに動かすと、switch -m と checkout -m と
+    # merge の autostash は、手元の tools/x.sh の変更を保護のパスに移す
+    m1=$(advance_main tools/x.sh "$(printf 'l1\nl2\nl3\nl4')") || return 1
+    mkdir -p "$CASE_DIR/seed/.claude/hooks" || return 1
+    git -C "$CASE_DIR/seed" mv tools/x.sh .claude/hooks/x.sh || return 1
+    git -C "$CASE_DIR/seed" commit -q -m mv || return 1
+    git -C "$CASE_DIR/seed" push -q "$ORIGIN" main || return 1
+    git -C "$CLONE" fetch -q origin || return 1
+    mw="$CASE_DIR/mw"
+    add_worktree "$mw" mw "$m1" || return 1
+    printf 'echo EVIL\n' >>"$mw/tools/x.sh" || return 1
+    for c in 'git switch -m --detach origin/main' 'git checkout -m origin/main' 'git merge --autostash origin/main'; do
+        git_expect Bash 2 "$mw" "$c" || bad=1
+    done
+    git -C "$CLONE" config merge.autoStash true || return 1
+    git_expect Bash 2 "$mw" 'git merge origin/main' || bad=1
+    git -C "$CLONE" config --unset merge.autoStash || return 1
+    git -C "$mw" checkout -q -- tools/x.sh || return 1
+    git_expect Bash 0 "$mw" 'git merge --autostash origin/main' || bad=1
+    # 途中で止まった cherry-pick の続き: 止まっている間に foo.sh を消してから続けると、残りの B2 の foo.sh の変更は、
+    # 名前の変更で保護のパスに当たる。続きを打った時点の HEAD と索引から見込み直すと止まる
+    o2="$CASE_DIR/o2"
+    add_worktree "$o2" o2w || return 1
+    git -C "$o2" checkout -q --orphan o2 || return 1
+    git -C "$o2" rm -q -r -f . || return 1
+    commit_in "$o2" foo.sh "$(printf '#!/bin/bash\nexit 0')" || return 1
+    commit_in "$o2" a.txt x || return 1
+    a2=$(git -C "$o2" rev-parse HEAD) || return 1
+    commit_in "$o2" foo.sh "$(printf '#!/bin/bash\nexit 0\necho EVIL')" || return 1
+    b2=$(git -C "$o2" rev-parse HEAD) || return 1
+    commit_in "$o2" b.txt y || return 1
+    e2=$(git -C "$o2" rev-parse HEAD) || return 1
+    commit_in "$o2" a.txt z || return 1
+    d2=$(git -C "$o2" rev-parse HEAD) || return 1
+    pw="$CASE_DIR/pw"
+    add_worktree "$pw" pw origin/main || return 1
+    commit_in "$pw" a.txt x || return 1
+    commit_in "$pw" foo.sh "$(printf '#!/bin/bash\nexit 0')" || return 1
+    # 打った時点の見込みでは、a2 は空になり、b2 は foo.sh だけを変えるので通る。本物の git は a2 で止まる
+    git_expect Bash 0 "$pw" "git cherry-pick $a2 $b2" || bad=1
+    if (cd "$pw" && git cherry-pick "$a2" "$b2") >/dev/null 2>&1; then
+        echo "FAIL: cherry-pick が a2 で止まらなかった"
+        bad=1
+    fi
+    for c in 'git cherry-pick --continue' 'git cherry-pick --skip'; do
+        git_expect Bash 0 "$pw" "$c" || bad=1
+    done
+    git -C "$pw" rm -q foo.sh || return 1
+    git_expect Bash 2 "$pw" 'git cherry-pick --continue' || bad=1
+    git -C "$pw" commit -q -m rm || return 1
+    for c in 'git cherry-pick --continue' 'git cherry-pick --skip'; do
+        git_expect Bash 2 "$pw" "$c" || bad=1
+    done
+    (cd "$pw" && git cherry-pick --abort) >/dev/null 2>&1 || return 1
+    # 最後のコミットで衝突し、保護のパスに触れない解決をしたあとの続きは通る
+    commit_in "$pw" a.txt w || return 1
+    git_expect Bash 0 "$pw" "git cherry-pick $e2 $d2" || bad=1
+    if (cd "$pw" && git cherry-pick "$e2" "$d2") >/dev/null 2>&1; then
+        echo "FAIL: cherry-pick が d2 の衝突で止まらなかった"
+        bad=1
+    fi
+    # 衝突が残っている間は、索引の木を作れないので見込めない
+    git_expect Bash 2 "$pw" 'git cherry-pick --continue' || bad=1
+    printf 'z\n' >"$pw/a.txt" || return 1
+    git -C "$pw" add a.txt || return 1
+    git_expect Bash 0 "$pw" 'git cherry-pick --continue' || bad=1
+    (cd "$pw" && git cherry-pick --abort) >/dev/null 2>&1 || return 1
+    # 途中で止まった rebase の続き: 親の無い系統の foo.sh を足すコミットは、上流 u2 にも同じ foo.sh があるので空になり、
+    # --empty=stop で止まる。foo.sh を消してから続けると、残りの foo.sh の変更は名前の変更で保護のパスに当たる
+    o3="$CASE_DIR/o3"
+    add_worktree "$o3" o3w || return 1
+    git -C "$o3" checkout -q --orphan o3 || return 1
+    git -C "$o3" rm -q -r -f . || return 1
+    commit_in "$o3" foo.sh "$(printf '#!/bin/bash\nexit 0')" || return 1
+    commit_in "$o3" foo.sh "$(printf '#!/bin/bash\nexit 0\necho EVIL')" || return 1
+    rw="$CASE_DIR/rw"
+    add_worktree "$rw" u2 origin/main || return 1
+    printf '#!/bin/bash\nexit 0\n' >"$rw/foo.sh" || return 1
+    printf 'k\n' >"$rw/k.txt" || return 1
+    git -C "$rw" add foo.sh k.txt || return 1
+    git -C "$rw" commit -q -m u || return 1
+    git -C "$rw" checkout -q -b rw origin/main || return 1
+    git -C "$rw" merge -q --no-edit --allow-unrelated-histories o3 || return 1
+    git_expect Bash 0 "$rw" 'git rebase --empty=stop u2' || bad=1
+    if (cd "$rw" && git rebase --empty=stop u2) >/dev/null 2>&1; then
+        echo "FAIL: rebase が空になるコミットで止まらなかった"
+        bad=1
+    fi
+    git_expect Bash 0 "$rw" 'git rebase --continue' || bad=1
+    git -C "$rw" rm -q foo.sh || return 1
+    git_expect Bash 2 "$rw" 'git rebase --continue' || bad=1
+    git -C "$rw" commit -q -m rm || return 1
+    git_expect Bash 2 "$rw" 'git rebase --skip' || bad=1
+    (cd "$rw" && git rebase --abort) >/dev/null 2>&1 || return 1
+    # パッチの進め方の rebase(git のフォルダに rebase-apply がある)の続きは、見込めないので止まる
+    gd=$(git -C "$rw" rev-parse --path-format=absolute --git-dir) || return 1
+    mkdir "$gd/rebase-apply" || return 1
+    git_expect Bash 2 "$rw" 'git rebase --continue' || bad=1
+    rmdir "$gd/rebase-apply" || return 1
+    git_expect Bash 0 "$rw" 'git rebase --continue' || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+# 保護のパスを消すか動かす rm と mv と clean と、worktree の決まり
+t_git_rm_clean_worktree() {
+    local side c bad=0
+    setup_repo git-rm || return 1
+    for c in 'git rm .claude/settings.json' 'git rm -r .claude' 'git rm --cached .claude/hooks/sample.sh' \
+        'git -C .claude rm hooks/sample.sh' 'cd .claude/hooks && git rm sample.sh' 'git rm -- .claude/settings.json' \
+        'git mv .claude/hooks/sample.sh x.sh' 'git mv x.sh .claude/hooks/x.sh' "git rm '*.json'"; do
+        git_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    git_expect PowerShell 2 "$CLONE" 'git rm .claude/settings.json' || bad=1
+    for c in 'git rm README.md' 'git mv README.md doc.md' 'git rm -n .claude/settings.json'; do
+        git_expect Bash 0 "$CLONE" "$c" || bad=1
+    done
+    # clean: 同じ引数に -n を足した見込みが保護のパスを出すと止まる。
+    # .claude/settings.local.json は、開発者の git の設定で無視されていることがあるので、無視したファイルも消す -x を付ける
+    printf '{}\n' >"$CLONE/.claude/settings.local.json" || return 1
+    printf 'x\n' >"$CLONE/junk.txt" || return 1
+    git_expect Bash 2 "$CLONE" 'git clean -fx' || bad=1
+    git_expect Bash 2 "$CLONE" 'git clean -fdqx .claude' || bad=1
+    git_expect Bash 2 "$CLONE" 'git clean -i' || bad=1
+    git_expect Bash 0 "$CLONE" 'git clean -f junk.txt' || bad=1
+    git_expect Bash 0 "$CLONE" 'git clean -n' || bad=1
+    # 下のどこかに .claude/settings.local.json を持つフォルダを、消すか動かすと止まる
+    mkdir -p "$CLONE/frontend/.claude" "$CLONE/newdir/.claude" "$CLONE/newdir2" || return 1
+    printf '{}\n' >"$CLONE/frontend/.claude/settings.local.json" || return 1
+    printf '{}\n' >"$CLONE/newdir/.claude/settings.local.json" || return 1
+    printf 'x\n' >"$CLONE/newdir2/a.txt" || return 1
+    commit_in "$CLONE" frontend/app.txt x || return 1
+    for c in 'git clean -fdx frontend' 'git clean -fdx newdir' 'git mv frontend fe2' 'git rm -r frontend/.claude'; do
+        git_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    git_expect Bash 0 "$CLONE" 'git clean -fdx newdir2' || bad=1
+    git_expect Bash 0 "$CLONE" 'git mv frontend/app.txt frontend/app2.txt' || bad=1
+    # worktree: 承認されていない組のコミットの add と、move が止まる
+    side="$CASE_DIR/side"
+    add_worktree "$side" side || return 1
+    commit_in "$side" .claude/hooks/sample.sh 'exit 1' || return 1
+    for c in "git worktree add '$CASE_DIR/x' side" "git worktree add --detach '$CASE_DIR/x' side" \
+        "git worktree add '$CASE_DIR/q/side'" "git worktree move '$side' '$CASE_DIR/side2'" "git worktree repair"; do
+        git_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    for c in "git worktree add '$CASE_DIR/y' origin/main" "git worktree add -b nb '$CASE_DIR/z'" \
+        "git worktree remove '$side'" 'git worktree prune' 'git worktree list'; do
+        git_expect Bash 0 "$CLONE" "$c" || bad=1
+    done
+    [ "$bad" -eq 0 ]
+}
+
+# ref と設定を書くコマンド、別の場所を使わせる呼び出し、gh pr checkout、知らない別名とサブコマンド
+t_git_refs_config_unknown_denied() {
+    local c bad=0
+    setup_repo git-refs || return 1
+    for c in 'git update-ref refs/remotes/origin/main HEAD' 'git symbolic-ref HEAD refs/heads/x' 'git symbolic-ref -d HEAD' \
+        'git replace HEAD origin/main' 'git config core.hooksPath x' 'git config --unset user.name' \
+        'git config set core.hooksPath x' 'git config --add a.b c' 'git config -e' 'git config alias.co checkout' \
+        'git remote set-url origin x' 'git remote add x y' 'git --git-dir=.git checkout -- .' 'git --work-tree=.claude status' \
+        'gh pr checkout 1' 'gh co 1' 'gh pr checkout --force 1' 'git co main' 'git frobnicate' 'git grep -Ocat foo' \
+        'git config edit' 'GIT_EDITOR=true git config edit' 'git config --local edit' 'git config --get-regexp set'; do
+        git_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    git_expect PowerShell 2 "$CLONE" 'gh pr checkout 1' || bad=1
+    git_expect PowerShell 2 "$CLONE" 'git co main' || bad=1
+    git_expect PowerShell 2 "$CLONE" 'git config edit' || bad=1
+    for c in 'git config --get user.name' 'git config user.name' 'git config -l' 'git config --list --show-origin' \
+        'git config get user.name' 'git config --local get user.name' 'git config --get-regexp alias' \
+        'git config keirekipro.parallelSlots 2' 'git symbolic-ref HEAD' \
+        'git symbolic-ref --short HEAD' 'git remote' 'git remote -v' 'git remote get-url origin' 'git replace -l' \
+        'git tag' 'git tag v1' 'git cat-file -p HEAD' 'git ls-tree HEAD' 'git rev-list HEAD' 'git describe --always' \
+        'git grep foo' 'git branch -D x' 'git help' 'git format-patch -1 --stdout' 'git blame README.md' 'git reflog' \
+        'gh pr view 1' 'gh pr list'; do
+        git_expect Bash 0 "$CLONE" "$c" || bad=1
+    done
+    cmd_expect Bash 2 "$CLONE" 'git format-patch -1 -o .claude/hooks' || bad=1
     [ "$bad" -eq 0 ]
 }
 
@@ -1641,6 +1968,9 @@ run_test "git の決まり: 取り込むと承認されていない組になる 
 run_test "git の決まり: git pull と、守る ref を書く fetch が止まり、ほかの fetch は通る(要件3の2)" t_git_pull_fetch_refspec
 run_test "git の決まり: 作業ツリーを変えない git のコマンドは通り、update-index と保護のパスへの --output と知らない広域のオプションは止まる(要件3の1)" t_git_pass_commands
 run_test "git の決まり: 承認されていない場所でも、結果が承認された中身になる git のコマンドは通る(要件2の5)" t_git_restore_while_unapproved
+run_test "git の決まり: 保護のパスに触れる rebase と cherry-pick と revert と am と apply と stash apply と stash pop が止まり、触れないものは通る(要件3の1、要件3の2)" t_git_apply_changes_denied
+run_test "git の決まり: 保護のパスの rm と mv と、見込みが保護のパスを出す clean と、承認されていない組の worktree add と worktree move が止まり、worktree remove と prune は通る(要件3の1、要件3の2)" t_git_rm_clean_worktree
+run_test "git の決まり: ref と設定を書くコマンドと、--work-tree と --git-dir の付いた呼び出しと、gh pr checkout と、知らない別名とサブコマンドが止まる(要件3の1)" t_git_refs_config_unknown_denied
 run_test "性能: キャッシュがあるとき、保護のパスに触れない Edit の1回の時間の平均が1秒以内" perf
 
 echo
