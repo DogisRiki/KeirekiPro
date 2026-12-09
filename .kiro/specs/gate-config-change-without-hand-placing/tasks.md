@@ -117,7 +117,7 @@
     - 要件3の2(git のコマンドで承認された中身に変えることは除く)は、テストの「保護のパスに触れない `rebase` と `cherry-pick` と `stash pop` と `clean` が通る」「`worktree remove` と `worktree prune` が通る」で確かめる
   - _要件: 2.4, 3.1, 3.2_
 
-- [ ] 4. 起動の部品を作る
+- [x] 4. 起動の部品を作る
 - [x] 4.1 起動のプログラムと管理者の設定の雛形を作る (並行可)
 
   Claude は、部品「launch.sh と keirekipro-gate-guard.json(起動の部品)」のとおりに、起動のプログラムの雛形と、管理者の設定の雛形を作る。管理者の設定の雛形は、PreToolUse と UserPromptSubmit と ConfigChange のフックを持ち、起動のプログラムの場所に目印 `@@LAUNCHER_DIR@@` を持つ。あわせて、Claude は、テスト `test-launch.sh` を作る。テストは、origin の main に偽の見張りのプログラムを置き、`KP_GATE_LAUNCHER_DIR` の一時的なフォルダに起動のプログラムと `clones.txt` を置いてから、場合を流す。偽の見張りのプログラムは、受け取った引数と入力を書き、決めた終了コードで終わる。
@@ -129,7 +129,7 @@
   - _要件: 2.1, 2.2, 3.1_
   - _対象の部品: launch.sh と keirekipro-gate-guard.json_
 
-- [ ] 4.2 起動の部品を各 PC に置くスクリプトを作る
+- [x] 4.2 起動の部品を各 PC に置くスクリプトを作る
 
   Claude は、部品「install-launcher.sh(起動の部品を置くスクリプト)」のとおりに、`install` と `add-clone` と `remove-clone` と `uninstall` を作る。あわせて、Claude は、テスト `test-install-launcher.sh` を作る。テストは、`KP_GATE_LAUNCHER_DIR` の一時的なフォルダを管理者の設定のフォルダの代わりにして、場合を流す。
   - 完了の確かめ方: Git Bash で `bash .claude/scripts/gate-guard/tests/test-install-launcher.sh` を流すと、失敗0件で終わる。このタスクは大きなまとまりの最後のタスクなので、`test-launch.sh` と `test-install-launcher.sh` を Linux のコンテナと bash 3.2 のコンテナでも流し、shellcheck を流す。流し方は、実装のメモの「大きなまとまりの最後のタスクで流す環境」に書いた
@@ -313,6 +313,7 @@
 - 起動のプログラムが見張りを動かす clone の選び方(タスク4.1。設計の手順からの外れ): 設計の手順3は、cwd で clone が決まると入力の文字を照らさない。この手順のままでは、clone A の会話から clone B のファイルに書き込むコマンドを、clone B の見張りが調べない。そのため、起動のプログラムは、登録したすべての clone について cwd と入力の文字の両方を照らし、当たった clone ごとに見張りを動かす。どれかの見張りが止めれば止める。あわせて、見張りのプログラムを取り出せないときと異常に終わったときは、見張りのプログラムの失敗したときの処理と同じく、PreToolUse に加えて ConfigChange も止める(local_settings は通す)。どちらの外れも止めるものを増やすだけで、通すものは増えない
 - 起動のプログラムのパスの照らし方: 起動のプログラムは、フックの入力の文字の値を、見張りのプログラムの to_bytes と同じくバイトの値に直してから、clones.txt と worktrees.txt のパスと比べる。直さないと、日本語を含むパスが当たらない。比べる前に、区切りの `\` を `/` にし、続いた区切りを1つにし、小文字にする
 - 依頼のときの知らせ: UserPromptSubmit で2つ以上の clone の見張りが動くと、起動のプログラムは、それぞれの出力の会話の文脈に足す文を、1つの JSON にまとめて返す。見張りのプログラムを取り出せない clone があっても、依頼を止めずに、理由をまとめる文に足して、ほかの clone の見張りを続ける
+- 起動の部品を置くスクリプトの置き方(タスク4.2): install-launcher.sh は、起動のプログラムの中身を `$(git show ...)` で読むので、末尾の改行は1つにまとまる。管理者の設定は、雛形の目印を置き換えたあと、JSON::PP の canonical と pretty の形で書く。目印を置き換える前に、引数のパスを文字の値に直す(直さないと日本語を含むパスが化ける)。check-gate-launcher.sh が置いた中身と比べるときは、同じ読み方と同じ書き方で作った中身と比べる
 
 ## 完了条件(全タスク共通)
 
