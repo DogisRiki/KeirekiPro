@@ -335,7 +335,6 @@ sub assign_rows {
     my ($ctx) = @_;
     my $n = $ctx->{n};
     build_segments($ctx);
-    relabel_merges($ctx);
     relabel_splits($ctx);
     issue_model($ctx);
     link_spawned($ctx);
@@ -400,29 +399,6 @@ sub build_segments {
         $segs{$key} = \@s if @s;
     }
     $ctx->{segs} = \%segs;
-    return 1;
-}
-
-# まとめた: 会話に M から K へのまとめの出来事があり、その会話が M を受け持ったあとに K を受け持ったとき、
-# その会話の M の区切りを K の区切りにする
-sub relabel_merges {
-    my ($ctx) = @_;
-    for my $key (keys %{ $ctx->{segs} }) {
-        my %to;
-        for my $r (@{ $ctx->{rec}{$key} }) {
-            next unless ($r->{k} // '') eq 'merge';
-            my ($m, $k) = (issue_no($r->{from}), issue_no($r->{to}));
-            $to{$m} = $k if defined $m && defined $k && $m != $k;
-        }
-        next unless %to;
-        my $s = $ctx->{segs}{$key};
-        for my $i (0 .. $#$s) {
-            my $m = $s->[$i]{issue};
-            next unless defined $m && defined $to{$m};
-            my $k = $to{$m};
-            $s->[$i]{issue} = $k if grep { defined $_->{orig} && $_->{orig} == $k } @$s[ $i + 1 .. $#$s ];
-        }
-    }
     return 1;
 }
 
