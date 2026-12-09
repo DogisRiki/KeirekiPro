@@ -478,7 +478,7 @@ perl "$WORK/nocfg/extract.pl" --state "$WORK/nocfgstate" --all --skip-locked --r
 check "データのファイルが読めないときは 1 で終わり、抜き出した記録を作らない" "$?/$( [ -e "$WORK/nocfgstate/extract/s-tool.jsonl" ] && echo yes || echo no)" "1/no"
 
 printf '== 出来事と補助役の情報\n'
-# 作り物の会話の記録: 段階の印、受け持ちとまとめの出来事、別に起こしたセッションの出来事
+# 作り物の会話の記録: 段階の印、受け持ちの出来事、別に起こしたセッションの出来事
 perl -MJSON::PP -e '
     my ($file, $cwd) = @ARGV;
     my $j = JSON::PP->new->utf8->canonical;
@@ -491,7 +491,6 @@ perl -MJSON::PP -e '
     my $res = sub { my ($id, $content, $err) = @_; return {$c->(), type => "user",
         message => {role => "user", content => [{type => "tool_result", tool_use_id => $id, content => $content, ($err ? (is_error => JSON::PP::true) : ())}]}} };
     my $bash = sub { my ($id, $cmd, $err) = @_; return ($call->($id, "Bash", {command => $cmd}), $res->($id, "SECRET-OUTPUT", $err)) };
-    my $closed = " に統合した。"; utf8::decode($closed);
     my @l = (
         $u->("<command-message>start</command-message>\n<command-name>/start</command-name>\n<command-args>#42 SECRET-ARGS</command-args>"),
         $u->("<command-message>model</command-message>\n<command-name>/model</command-name>\n<command-args>opus</command-args>"),
@@ -508,9 +507,6 @@ perl -MJSON::PP -e '
         $bash->("toolu_b1", "bash .claude/scripts/parallel/session.sh claim 42 --branch feat/x --session SECRET-SESSION"),
         $bash->("toolu_b2", "bash .claude/scripts/parallel/session.sh check-start 43", 1),
         $bash->("toolu_b3", "bash .claude/scripts/parallel/session.sh takeover #44 --branch=feat/y"),
-        $bash->("toolu_b4", "gh issue close 7 --reason \"not planned\" --comment \"#9$closed\""),
-        $bash->("toolu_b5", "gh issue close 8 --reason \"not planned\" --comment \"#9$closed\"", 1),
-        $bash->("toolu_b6", "gh issue close 10 --reason completed --comment \"#9$closed\""),
         $call->("toolu_p1", "mcp__ccd_session__start_session", {title => "SECRET-TITLE", prompt => "SECRET-PROMPT"}),
         $res->("toolu_p1", [{type => "text", text => "Started session \"SECRET-TITLE\" (session_id: local_f6786648-d7d9-44d1-841b-cf76b75c4a8f, name: x). SECRET-RESULT"}]),
         $call->("toolu_p2", "mcp__ccd_session__start_session", {title => "SECRET-TITLE"}),
@@ -560,10 +556,10 @@ E="$EX/s-ev.jsonl"
 check "stage_marks に載ったスキルの名前だけが段階の印になる" "$(kall "$E" stage name)" "start,kiro-spec-design,spec-review,verify-backend"
 check "段階の印の引数からは Issue の番号と spec-review の段階の名前だけを取り出す" \
     "$(kall "$E" stage issue)|$(kall "$E" stage spec_stage)" "42,null,null,null|null,null,design,null"
-check "session.sh claim 42 --branch feat/x と /start #42 と gh issue close 7 --reason \"not planned\" --comment \"#9 に統合した。\" から、受け持ちとまとめの出来事が抜き出される" \
-    "$(kall "$E" recv how)|$(kall "$E" recv issue)|$(kall "$E" recv branch)|$(kall "$E" merge from)|$(kall "$E" merge to)" \
-    "claim,takeover|42,44|feat/x,feat/y|7|9"
-check "失敗した結果の呼び出しからは出来事が抜き出されない" "$(kcount "$E" recv)/$(kcount "$E" merge)/$(kcount "$E" spawn)" "2/1/1"
+check "session.sh claim 42 --branch feat/x と /start #42 から、受け持ちの出来事が抜き出される" \
+    "$(kall "$E" recv how)|$(kall "$E" recv issue)|$(kall "$E" recv branch)" \
+    "claim,takeover|42,44|feat/x,feat/y"
+check "失敗した結果の呼び出しからは出来事が抜き出されない" "$(kcount "$E" recv)/$(kcount "$E" spawn)" "2/1"
 check "start_session の結果から local_<uuid> が抜き出される" "$(kall "$E" spawn child)" "local_f6786648-d7d9-44d1-841b-cf76b75c4a8f"
 check "出来事の行の時刻は呼び出しの時刻" "$(kall "$E" recv ts | cut -d, -f1)" "$(kall "$E" tool ts | cut -d, -f5)"
 check "本体の会話の meta の行は補助役の欄を持たない" "$(kall "$E" meta agent_id)|$(kall "$E" meta agent_type)|$(kall "$E" meta stage)" "null|null|null"

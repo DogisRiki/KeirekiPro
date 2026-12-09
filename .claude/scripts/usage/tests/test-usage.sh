@@ -362,7 +362,7 @@ mktrans dr-a 1
 # 203: 閉じる PR が2つあり、遅くマージされたほうが SYSC よりあとにマージされた Issue。Closes #2031 の PR は 203 の PR でない
 # 204: Refs: の PR だけがマージされ、Closes の PR はマージせずに閉じた、閉じた Issue
 # 205: 開いていて、PR の無い Issue
-# 206: まとめて閉じた、PR の無い Issue。207: 分けた元の、PR の無い Issue
+# 206: PR の無いまま閉じた Issue。207: 分けた元の、PR の無い Issue
 # 208: 閉じる PR の mergeCommit が手元に無い Issue
 # drdb <206 を閉じた時刻> [<足す PR>]
 drdb() {
@@ -400,13 +400,13 @@ check "開いていてマージ済みの Closes の PR が無い Issue で、dra
 run draft 206
 r206="$RC/$(statejson issues/206.json)"
 run draft 207
-check "まとめて閉じた Issue と分けた元の Issue で、draft が集計しない印を書いて 2 で終わる" "$r206/$RC/$(statejson issues/207.json)" \
+check "PR の無いまま閉じた Issue と分けた元の Issue で、draft が集計しない印を書いて 2 で終わる" "$r206/$RC/$(statejson issues/207.json)" \
     '2/{"closed_at":"2026-10-25T06:00:00Z","skip":"no-merged-pr"}/2/{"closed_at":"2026-10-25T07:00:00Z","skip":"no-merged-pr"}'
 run pending
 check "draft が集計しない印を書いた Issue を、次の pending が出さない" "$RC/$OUT" '0/{"issues":[]}'
 drdb "2026-10-25T09:00:00Z" "pr(310, 'MERGED', 'Closes #206', '2026-10-25T09:00:00Z', '$POST')"
 run pending
-check "まとめて閉じた Issue を開き直し、閉じる PR のマージで閉じ直すと、また pending に出る" "$RC/$OUT" '0/{"issues":[206]}'
+check "PR の無いまま閉じた Issue を開き直し、閉じる PR のマージで閉じ直すと、また pending に出る" "$RC/$OUT" '0/{"issues":[206]}'
 run draft 208
 check "閉じる PR の mergeCommit が手元に無く、git merge-base --is-ancestor が 0 と 1 のほかの値で終わると、draft が 1 で終わる" \
     "$RC/$(errline)/$(statejson issues/208.json)" "1/one/none"
