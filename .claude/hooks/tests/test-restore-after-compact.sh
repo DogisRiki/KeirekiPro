@@ -3,6 +3,8 @@
 # restore-after-compact.sh(圧縮の直後に作業の状態を差し込むフック)のテスト
 #
 # 実行: bash .claude/hooks/tests/test-restore-after-compact.sh
+# 場合を選んで流す: KP_TEST_CASE='t_outside_folder_line t_subdir_cwd' bash .claude/hooks/tests/test-restore-after-compact.sh
+#   KP_TEST_CASE に空白で区切って書いた関数の名前の場合だけを流す。知らない名前があれば何も流さずに失敗する
 # 一時的な git のリポジトリを作り、spec.json・reviews/ の記録・tasks.md・並行作業の Issue の記録を置き、
 # フックの入力の cwd にそのフォルダを渡して、標準出力と終了コードを確かめる。
 # 本物のリポジトリの記録(.git/keirekipro-parallel)と git の設定には触れない。
@@ -172,6 +174,9 @@ write_session_record() { # <session_id> <作業フォルダ>
 
 run_test() { # <テスト名> <関数>
     local name="$1" fn="$2" out
+    if [ -n "${KP_TEST_CASE:-}" ]; then
+        case " $KP_TEST_CASE " in *" $fn "*) ;; *) return 0 ;; esac
+    fi
     reset_repo
     if out=$("$fn" 2>&1); then
         pass=$((pass + 1))
@@ -415,6 +420,50 @@ t_subdir_cwd() {
 }
 
 # ---------------------------------------------------------------------
+# 外の作業フォルダ(gate-config-change-without-hand-placing の要件1.2)
+
+# gate-work.sh が書く記録と同じ形の記録を置く
+write_gate_work_record() { # <外の作業フォルダ> <開いた会話の作業フォルダ>
+    local rec
+    rec="$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)/keirekipro-gate-work"
+    mkdir -p "$rec"
+    printf '{"branch":"feat/gate","folder":"%s","origin_folder":"%s","created_at":"2026-12-01T00:00:00Z"}\n' "$1" "$2" >"$rec/feat-gate.json"
+}
+
+t_outside_folder_line() {
+    local out_dir="$REPO/.claude/worktrees/gate-work-feat-gate" without line
+    setup_typical
+    call_hook compact "$REPO"
+    without="$CTX"
+    git -C "$REPO" worktree add -q "$out_dir" -b feat/gate
+    write_gate_work_record "$out_dir" "$REPO"
+    call_hook compact "$REPO"
+    expect_rc0
+    line="- 外の作業フォルダ: $out_dir(ブランチ: feat/gate)。編集は外の作業フォルダの絶対のパスに Edit と Write で行い、git とテストは bash .claude/scripts/gate-work/gate-work.sh で動かす"
+    printf '%s\n' "$CTX" | grep -qxF -- "$line" || die "外の作業フォルダの行が出ていない:
+$CTX"
+    [ "$(printf '%s\n' "$CTX" | grep -vxF -- "$line")" = "$without" ] || die "外の作業フォルダの行のほかも変わった:
+$CTX"
+}
+
+t_no_outside_folder_same() {
+    local without
+    setup_typical
+    call_hook compact "$REPO"
+    expect_rc0
+    without="$CTX"
+    expect_line_with "ブランチ" "- ブランチ: feat/sample"
+    expect_no_line "外の作業フォルダ" "開いていない外の作業フォルダ"
+    # ほかの会話が開いた外の作業フォルダは差し込まない
+    git -C "$REPO" worktree add -q "$WORK/outside/gate" -b feat/gate
+    write_gate_work_record "$WORK/outside/gate" "$WORK/elsewhere"
+    call_hook compact "$REPO"
+    expect_rc0
+    [ "$CTX" = "$without" ] || die "ほかの会話の外の作業フォルダで中身が変わった:
+$CTX"
+}
+
+# ---------------------------------------------------------------------
 # 設定と文書のテスト。リポジトリの最上位のファイルを読むだけで、書き換えない
 
 # settings.json を JSON::PP で読み、<確かめること> の問題を1行ずつ出す。問題が無ければ何も出さない
@@ -560,11 +609,22 @@ t_spec_reviewer_compact_rule() {
 
 # ---------------------------------------------------------------------
 
+# 知らない名前を選んだら、何も流さずに失敗する
+for want in ${KP_TEST_CASE:-}; do
+    case "$want" in
+        t_*) declare -F "$want" >/dev/null && continue ;;
+    esac
+    echo "どの場合にも合わない名前: $want" >&2
+    exit 2
+done
+
 echo "--- 圧縮のあとに作業の状態を差し込む(要件3.1・3.2・3.3)"
 run_test "compact のとき、ブランチ・Issue の番号・spec の段階・審査の最後の往復と対応の有無・タスクの完了の数が出る" t_compact_outputs_state
 run_test "Issue の記録が無いとき、ブランチで変えた spec が出る" t_no_issue_record_uses_branch_changes
 run_test "出力に、実行中のスキルの SKILL.md を読み直す決まりと、ファイルの状態を正とする決まりと、/spec-review の決め直しの節を指す決まりと、所有者に尋ね直さない決まりが入る" t_rules_in_output
 run_test "cwd が下のディレクトリでも、最上位を作業フォルダにする" t_subdir_cwd
+run_test "外の作業フォルダがあるときは、その場所とブランチと、編集と git とテストの動かし方の1行を差し込む" t_outside_folder_line
+run_test "外の作業フォルダが無いときは今と同じ中身を差し込む" t_no_outside_folder_same
 
 echo "--- 所有者への問いを増やさない(要件5.4)"
 run_test "並行作業の記録の sessions/ と issues/ が書き換わらない" t_state_records_unchanged

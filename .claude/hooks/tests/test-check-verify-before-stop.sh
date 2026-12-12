@@ -32,7 +32,7 @@ for area in frontend backend terraform; do
     echo seed >"$MAIN_DIR/$area/src/a.txt"
 done
 echo seed >"$MAIN_DIR/README.md"
-printf '.claude/.state/\n' >"$MAIN_DIR/.gitignore"
+printf '.claude/.state/\n.claude/worktrees/\n' >"$MAIN_DIR/.gitignore"
 git -C "$MAIN_DIR" add -A
 git -C "$MAIN_DIR" "${GITC[@]}" commit -q -m seed
 SEED=$(git -C "$MAIN_DIR" rev-parse HEAD)
@@ -40,6 +40,9 @@ git -C "$MAIN_DIR" worktree add -q "$WT_DIR" -b feat/wt
 mkdir -p "$OUTSIDE_DIR"
 MAIN=$(git -C "$MAIN_DIR" rev-parse --show-toplevel)
 WT=$(git -C "$WT_DIR" rev-parse --show-toplevel)
+# worktree の会話から開いた外の作業フォルダ(gate-work.sh が作る場所)と、その記録
+OUT="$WT/.claude/worktrees/gate-work-feat-out"
+REC_DIR="$(git -C "$MAIN" rev-parse --path-format=absolute --git-common-dir)/keirekipro-gate-work"
 
 # 変更の時刻と記録の時刻の基準(いまより十分前にして、いまの時刻と比べても食い違わないようにする)
 T0=$(($(date +%s) - 100000))
@@ -52,9 +55,14 @@ die() {
     exit 1
 }
 
-# 2つの作業フォルダを、最初のコミットの状態に戻し、記録を消す(場合の中で足したコミットも戻す)
+# 外の作業フォルダを片付け、2つの作業フォルダを、最初のコミットの状態に戻し、記録を消す(場合の中で足したコミットも戻す)
 reset_folders() {
     local d
+    if [ -d "$OUT" ]; then
+        git -C "$MAIN" worktree remove --force "$OUT"
+        git -C "$MAIN" branch -q -D feat/out
+    fi
+    rm -rf "$REC_DIR"
     for d in "$MAIN" "$WT"; do
         git -C "$d" reset -q --hard "$SEED"
         git -C "$d" clean -q -fdx
@@ -120,6 +128,13 @@ stamp() { # <作業フォルダ> <領域> <中身>
     printf '%s\n' "$3" >"$1/.claude/.state/gate-run-$2.txt"
 }
 
+# worktree の会話から外の作業フォルダを開いた状態(gate-work.sh open のあとと同じ worktree と記録)を作る
+open_outside() {
+    git -C "$WT" worktree add -q "$OUT" -b feat/out "$SEED"
+    mkdir -p "$REC_DIR"
+    printf '{"branch":"feat/out","folder":"%s","origin_folder":"%s","created_at":"2026-12-01T00:00:00Z"}\n' "$OUT" "$WT" >"$REC_DIR/feat-out.json"
+}
+
 expect_pass() {
     [ "$RC" = 0 ] || die "通すはずが止めた: 終了コード $RC($ERR)"
 }
@@ -152,6 +167,14 @@ expect_areas() { # <領域の一覧>
     [ "$got" = "$1" ] || die "止める理由の領域: 期待 '$1' / 実際 '$got'($ERR)"
 }
 
+# 外の作業フォルダのことで止めた理由に挙がった領域の一覧が、与えた一覧と同じかを確かめる(空なら、外の作業フォルダの行が無いこと)
+expect_outside_areas() { # <領域の一覧>
+    local got
+    [ "$RC" = 2 ] || die "止めるはずが終了コード $RC だった($ERR)"
+    got=$(printf '%s\n' "$ERR" | sed -n "s|^外の作業フォルダ $OUT に、品質ゲート未実行の変更があります: ||p")
+    [ "$got" = "$1" ] || die "外の作業フォルダの領域: 期待 '$1' / 実際 '$got'($ERR)"
+}
+
 expect_not_in_err() { # <出てはいけない領域>...
     local a
     for a in "$@"; do
@@ -159,6 +182,13 @@ expect_not_in_err() { # <出てはいけない領域>...
             *"$a"*) die "止める理由に $a が出ている: $ERR" ;;
         esac
     done
+}
+
+expect_err_has() { # <止める理由に出るはずの文字列>
+    case "$ERR" in
+        *"$1"*) ;;
+        *) die "止める理由に $1 が出ていない: $ERR" ;;
+    esac
 }
 
 # ---------------------------------------------------------------------
@@ -372,6 +402,56 @@ t_old_go_record_not_used() {
 }
 
 # ---------------------------------------------------------------------
+# 外の作業フォルダ(gate-config-change-without-hand-placing の要件1.2)
+
+t_outside_change_blocks() {
+    # 会話の作業フォルダには変更が無い
+    open_outside
+    call_hook "$MAIN" "$WT"
+    expect_pass
+    change "$OUT" frontend/src/a.txt $((T0 + 20))
+    call_hook "$MAIN" "$WT"
+    expect_outside_areas frontend
+    expect_areas ""
+    expect_err_has "gate-work.sh run"
+}
+
+t_outside_uses_outside_record() {
+    open_outside
+    change "$OUT" backend/src/a.txt $((T0 + 20))
+    # 会話の作業フォルダの記録は、外の作業フォルダの変更の記録にならない
+    stamp "$WT" backend $((T0 + 30))
+    call_hook "$MAIN" "$WT"
+    expect_outside_areas backend
+    stamp "$OUT" backend $((T0 + 30))
+    call_hook "$MAIN" "$WT"
+    expect_pass
+    stamp "$OUT" backend $((T0 + 10))
+    call_hook "$MAIN" "$WT"
+    expect_outside_areas backend
+    stamp "$OUT" backend "2026-12-01 00:00:00"
+    call_hook "$MAIN" "$WT"
+    expect_outside_areas backend
+}
+
+t_both_folders_listed() {
+    open_outside
+    change "$WT" backend/src/a.txt $((T0 + 20))
+    change "$WT" frontend/src/a.txt $((T0 + 20))
+    stamp "$WT" frontend $((T0 + 30))
+    change "$OUT" terraform/src/a.txt $((T0 + 20))
+    call_hook "$MAIN" "$WT"
+    expect_areas backend
+    expect_outside_areas terraform
+    # 会話の作業フォルダの変更だけが残るときは、外の作業フォルダの文を出さない
+    stamp "$OUT" terraform $((T0 + 30))
+    call_hook "$MAIN" "$WT"
+    expect_areas backend
+    expect_outside_areas ""
+    expect_not_in_err "gate-work.sh"
+}
+
+# ---------------------------------------------------------------------
 
 # 知らない名前を選んだら、何も流さずに失敗する
 for want in ${KP_TEST_CASE:-}; do
@@ -402,6 +482,11 @@ run_test "日本語のファイル名とリネームの新しいパスで判定�
 echo "--- backend の領域の記録(backend-go-replacement の要件6.3)"
 run_test "backend の変更に backend の記録を求める" t_backend_files_use_backend_record
 run_test "移行のあいだの Go 版の記録を backend の記録の代わりにしない" t_old_go_record_not_used
+
+echo "--- 外の作業フォルダ(gate-config-change-without-hand-placing の要件1.2)"
+run_test "外の作業フォルダにコミットしていない変更があると止める" t_outside_change_blocks
+run_test "外の作業フォルダの gate-run-<領域>.txt を同じ決まりで調べる" t_outside_uses_outside_record
+run_test "会話の作業フォルダと外の作業フォルダの両方の領域を、分けて挙げる" t_both_folders_listed
 
 echo
 echo "結果: 成功 $pass / 失敗 $fail"

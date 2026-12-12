@@ -6,6 +6,8 @@
 # additionalContext で会話に差し込む。読み直すもの:
 #   作業フォルダ  入力の cwd から git -C <cwd> rev-parse --show-toplevel で決める
 #   ブランチ      git branch --show-current
+#   外の作業フォルダ  会話の設定とフックを変えるために gate-work.sh が作る worktree(work-folder.sh で決める)。
+#                 あるときだけ、場所とブランチと、編集と git とテストの動かし方の1行を出す
 #   Issue の番号  lib.sh の kp_state_dir の下の issues/*.json のうち、folder がいまの作業フォルダ
 #                 (kp_folder_id と同じ比べ方)の記録の issue
 #   spec          .kiro/specs/*/spec.json のうち、issue か additional_issues に Issue の番号を含むもの。
@@ -30,6 +32,8 @@ export GIT_OPTIONAL_LOCKS=0
 
 # shellcheck source=.claude/hooks/hook-json.sh
 . "$(dirname "$0")/hook-json.sh"
+# shellcheck source=.claude/hooks/work-folder.sh
+. "$(dirname "$0")/work-folder.sh"
 
 # 補助役の会話では差し込まない(差し込む決まりは親の会話のスキルの進め方を前提にしている)
 [ -z "$(extract agent_id)" ] || exit 0
@@ -54,6 +58,11 @@ if [ -n "$branch" ]; then
     add "- ブランチ: $branch"
 else
     add "- ブランチ: 開いていない(detached HEAD)"
+fi
+outside=$(kp_gate_work_folder "$top")
+if [ -n "$outside" ]; then
+    outside_branch=$(git -C "$outside" branch --show-current 2>/dev/null)
+    add "- 外の作業フォルダ: $outside(ブランチ: ${outside_branch:-開いていない})。編集は外の作業フォルダの絶対のパスに Edit と Write で行い、git とテストは bash .claude/scripts/gate-work/gate-work.sh で動かす"
 fi
 
 # --- Issue の番号(並行作業の Issue の記録から)
