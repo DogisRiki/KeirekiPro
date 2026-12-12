@@ -41,6 +41,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
       - name: Setup frontend
@@ -201,6 +203,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # レポートが無い(測定が失敗した)ときはダウンロードも失敗する。
       # その場合も記録は行うため、ここでは止めない

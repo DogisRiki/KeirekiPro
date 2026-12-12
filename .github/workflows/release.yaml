@@ -149,8 +149,9 @@ jobs:
     permissions:
       id-token: write
       contents: read
-    uses: ./.github/workflows/backend-deploy.yaml
-    secrets: inherit
+    uses: $/.github/workflows/backend-deploy.yaml
+    secrets:
+      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
 
   frontend-release:
     needs:
@@ -165,7 +166,8 @@ jobs:
       id-token: write
       actions: read
       contents: read
-    uses: ./.github/workflows/frontend-deploy.yaml
+    uses: $/.github/workflows/frontend-deploy.yaml
     with:
       artifact_run_id: ${{ needs.resolve-source.outputs.artifact_run_id }}
-    secrets: inherit
+    secrets:
+      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}

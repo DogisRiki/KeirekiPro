@@ -1,0 +1,9 @@
+# zizmor(ワークフローの設定から、攻撃に使える書き方を見つける検査)の設定。
+# 検査は guardrails.yaml の escape-hatch が行う。指摘を外すときの決まりは
+# .github/CLAUDE.md の「zizmor の指摘を直す」にある。
+rules:
+  dependabot-cooldown:
+    config:
+      # 新しい版を取り込むまで待つ日数。zizmor の既定は7日だが、このリポジトリの決まりの
+      # 72時間(3日)に合わせる
+      days: 3

@@ -16,12 +16,19 @@
 # 「ref is missing」として指摘する。$/ で始まる uses: へのこの指摘だけを、すべての
 # ワークフローで無視させる。共通の手順があるかどうかと、書き方の誤りは、guardrails の
 # lockfile の検査が調べる。
-# actionlint が $/ を知る版を出したら(rhysd/actionlint#711、rhysd/actionlint#780)、
-# guardrails.yaml の actionlint の版を上げ、この指定を消す。
+#
+# 同じリポジトリのワークフローを呼ぶ $/ の書き方も知らず、「is not following the format」
+# として指摘する。$/ で始まる uses: へのこの指摘だけを、すべてのワークフローで無視させる。
+# actionlint は、$/ で呼ぶワークフローに渡す inputs と secrets の過不足を調べない。
+# 渡す値を変えるときは、uses: を一時の写しで ./ に書き換え、写しに actionlint を流して確かめる。
+#
+# actionlint が $/ を知る版を出したら(rhysd/actionlint#711、rhysd/actionlint#780、
+# rhysd/actionlint#760)、guardrails.yaml の actionlint の版を上げ、この2つの指定を消す。
 paths:
   .github/workflows/*.yaml:
     ignore:
       - '^specifying action "\$/\.github/actions/[a-z0-9-]+" in invalid format because ref is missing\.'
+      - '^reusable workflow call "\$/\.github/workflows/[a-z0-9-]+\.yaml" at "uses" is not following the format'
   .github/workflows/dependency-review.yaml:
     ignore:
       - 'unknown permission scope "vulnerability-alerts"'

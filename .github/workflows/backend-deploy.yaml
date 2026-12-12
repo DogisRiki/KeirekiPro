@@ -2,6 +2,9 @@ name: Backend Deploy
 
 on:
   workflow_call:
+    secrets:
+      AWS_ACCOUNT_ID:
+        required: true
 
 permissions:
   id-token: write
@@ -26,6 +29,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
@@ -42,12 +47,9 @@ jobs:
 
       - name: Set variables
         id: vars
-        run: |
-          {
-            echo "ecr_repository_url=${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}"
-            echo "ecs_cluster_name=${{ env.ECS_CLUSTER }}"
-            echo "ecs_service_name=${{ env.ECS_SERVICE }}"
-          } >> "$GITHUB_OUTPUT"
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: echo "ecr_repository_url=${ECR_REGISTRY}/${ECR_REPOSITORY}" >> "$GITHUB_OUTPUT"
 
       # GitHub のキャッシュは読みも書きもしない(#749)。書き出しに1分半ほどかかるうえ、
       # キャッシュが当たると Dockerfile.prod の apt-get upgrade が飛ばされ、
@@ -73,7 +75,7 @@ jobs:
       - name: Get current task definition
         run: |
           aws ecs describe-task-definition \
-            --task-definition ${{ env.ECS_TASK_DEFINITION_FAMILY }} \
+            --task-definition "$ECS_TASK_DEFINITION_FAMILY" \
             --query 'taskDefinition' \
             --output json > task-definition.json
 
@@ -82,10 +84,12 @@ jobs:
           mv cleaned-task-definition.json task-definition.json
 
       - name: Update task definition with new image
+        env:
+          ECR_REPOSITORY_URL: ${{ steps.vars.outputs.ecr_repository_url }}
         run: |
-          NEW_IMAGE="${{ steps.vars.outputs.ecr_repository_url }}:go-${{ github.sha }}"
+          NEW_IMAGE="${ECR_REPOSITORY_URL}:go-${GITHUB_SHA}"
 
-          jq --arg IMAGE "$NEW_IMAGE" --arg CONTAINER "${{ env.CONTAINER_NAME }}" \
+          jq --arg IMAGE "$NEW_IMAGE" --arg CONTAINER "$CONTAINER_NAME" \
             '.containerDefinitions = [.containerDefinitions[] | if .name == $CONTAINER then .image = $IMAGE else . end]' \
             task-definition.json > new-task-definition.json
 
@@ -103,33 +107,35 @@ jobs:
       - name: Update ECS service desired count to 1 (if needed)
         run: |
           CURRENT_COUNT=$(aws ecs describe-services \
-            --cluster ${{ steps.vars.outputs.ecs_cluster_name }} \
-            --services ${{ steps.vars.outputs.ecs_service_name }} \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
             --query 'services[0].desiredCount' \
             --output text)
 
           if [ "$CURRENT_COUNT" -eq "0" ]; then
             echo "Updating desired count from 0 to 1..."
             aws ecs update-service \
-              --cluster ${{ steps.vars.outputs.ecs_cluster_name }} \
-              --service ${{ steps.vars.outputs.ecs_service_name }} \
+              --cluster "$ECS_CLUSTER" \
+              --service "$ECS_SERVICE" \
               --desired-count 1
           fi
 
       - name: Deploy to ECS
+        env:
+          NEW_TASK_DEFINITION: ${{ steps.register-task-def.outputs.task_definition_arn }}
         run: |
           aws ecs update-service \
-            --cluster ${{ steps.vars.outputs.ecs_cluster_name }} \
-            --service ${{ steps.vars.outputs.ecs_service_name }} \
-            --task-definition ${{ steps.register-task-def.outputs.task_definition_arn }} \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --task-definition "$NEW_TASK_DEFINITION" \
             --force-new-deployment
 
       - name: Wait for service stability
         run: |
           echo "Waiting for ECS service to stabilize..."
           aws ecs wait services-stable \
-            --cluster ${{ steps.vars.outputs.ecs_cluster_name }} \
-            --services ${{ steps.vars.outputs.ecs_service_name }}
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE"
           echo "ECS service is now stable."
 
       # タスクの数がそろっているかだけを見ると、ECS が失敗したデプロイを元の版に
@@ -140,13 +146,11 @@ jobs:
       # rolloutState の意味: https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_Deployment.html
       - name: Verify deployment
         env:
-          ECS_CLUSTER_NAME: ${{ steps.vars.outputs.ecs_cluster_name }}
-          ECS_SERVICE_NAME: ${{ steps.vars.outputs.ecs_service_name }}
           EXPECTED_TASK_DEFINITION: ${{ steps.register-task-def.outputs.task_definition_arn }}
         run: |
           SERVICE_JSON=$(aws ecs describe-services \
-            --cluster "$ECS_CLUSTER_NAME" \
-            --services "$ECS_SERVICE_NAME" \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
             --query 'services[0]' \
             --output json)
 

@@ -18,7 +18,7 @@
 必須の検査 `escape-hatch` の「Check workflow lockfile」の手順が、ワークフローと lockfile の食い違いを見つけて赤にする。
 
 - ワークフローか `.github/actions/` の共通の手順で、`uses:` の行を足す、消す、版を変えるときは、同じ PR で lockfile も作り直す必要がある。ワークフローのファイルを足すときと消すときも同じである
-- 同じリポジトリの共通の手順は、`uses: $/.github/actions/<名前>` の形で呼ぶ。`./` で呼ぶと、共通の手順の中で使うアクションが lockfile に記録されない。`check-action-pinning.sh` が `./` の呼び方を赤にする
+- 同じリポジトリの共通の手順は `uses: $/.github/actions/<名前>`、同じリポジトリのワークフローは `uses: $/.github/workflows/<ファイル>` の形で呼ぶ。共通の手順を `./` で呼ぶと、中で使うアクションが lockfile に記録されない。`check-action-pinning.sh` が `./` の呼び方を赤にする
 - 作り直すのは、GitHub のワークフロー「Relock Actions」(`.github/workflows/relock-actions.yaml`)である。`.github/workflows/` か `.github/actions/` を変えた PR が push されると、ワークフローが lockfile を作り直し、変わっていれば同じ PR にコミットする。Claude は、自分で lockfile を作り直さず、所有者にコマンドを打つよう頼まない
 - Claude は、`uses:` を変えた変更を push したあと、`git fetch origin` と `git merge origin/<ブランチ>` で、ワークフローが足したコミットを作業フォルダに取り込んでから次の変更をコミットする。取り込まないと、次の push が拒まれる
 - Claude は、ワークフローが足したコミットの差分を読み、変えたアクションのほかの記録が変わっていないことを確かめてから、所有者に承認を頼む
@@ -26,6 +26,20 @@
 - 「Relock Actions」では、アクションを使わない。GitHub は、lockfile の記録と使うアクションが食い違うワークフローを起動しない。「Relock Actions」が起動しないと、lockfile を直すものが無くなる
 - 「Relock Actions」の実行が `startup_failure` で終わったときは、Claude は lockfile を main の側の中身に戻して push する。PR の変更の分は、ワークフローが足し直す
 - ワークフローは、道具に `--no-narrow` を付け、`--accept-moved` を付けない。`--no-narrow` を外すと、`uses:` の40桁の SHA がタグに書き換わる。`--accept-moved` を付けると、記録したコミットが配布元から消えたときに、調べないまま新しいコミットを受け入れてしまう
+
+## zizmor の指摘を直す
+
+zizmor は、ワークフローの設定から、攻撃に使える書き方を見つける検査である。必須の検査 `escape-hatch` の「Check workflow security (zizmor)」の手順が、PR ごとに動かし、指摘が1件でもあれば赤にする。
+`.github/` のワークフロー、共通の手順、`dependabot.yml` のどれかを変えたら、PR を出す前に次のコマンドを流す。
+
+```bash
+docker run --rm -v "$(pwd -W):/repo:ro" -w /repo ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 --offline --strict-collection .github
+```
+
+- このコマンドは GitHub に問い合わせない。使うアクションに公表された脆弱性があるかなどの検査は、CI だけで動く。脆弱性が公表されると、ワークフローを変えていない PR も、アクションの版を上げるまで赤になる
+- 指摘は、書き方を直して消す。直し方は、指摘に出る規則の名前で https://docs.zizmor.sh/audits/ を引いて読む
+- 書き方を直せないときだけ、指摘の行の終わりに `# zizmor: ignore[<規則の名前>] <攻撃に使えない理由>` を書いて外す。理由の無い外し方と、`.github/zizmor.yml` で規則をまるごと止める外し方はしない
+- 版を上げるときは、`guardrails.yaml` とこのコマンドの版とダイジェストを一緒に変える
 
 ## シェルのスクリプトのテスト
 

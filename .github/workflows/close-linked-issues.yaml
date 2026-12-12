@@ -61,13 +61,11 @@ on:
   # 手動の見直し。導入直後の閉じ漏れの回収と、動作確認に使う
   workflow_dispatch:
 
+# 権限は、ジョブごとに、そのジョブの作業に要るものだけを宣言する。
 # 書き込みはIssueのクローズとコメントのための issues: write だけ。
 # contents は checkout、pull-requests はPRの本文とマージ日時の読み取りに使う。
 # PR・リポジトリの内容には書き込まない。secrets は使わない。
-permissions:
-  contents: read
-  pull-requests: read
-  issues: write
+permissions: {}
 
 jobs:
   on-merge:
@@ -83,6 +81,10 @@ jobs:
       group: close-linked-issues-${{ github.event.pull_request.number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
     # 60秒の待ちと自己テストを含む。gh の応答が返らないときに既定の360分を握らせない
     timeout-minutes: 10
     steps:
@@ -141,6 +143,10 @@ jobs:
       group: close-linked-issues-sweep
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
     # 最大200件のPRを1件ずつ見直す(1件ごとの時間の上限はスクリプトが付ける)。
     # gh の応答が返らないときに既定の360分を握らせない
     timeout-minutes: 30

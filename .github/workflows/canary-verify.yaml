@@ -52,17 +52,8 @@ on:
   # 手動検証用。判定不能の赤の流し直しにも使える(上記のとおり窓が無い)
   workflow_dispatch:
 
-# 判定はread系のみ。書き込みは通知のための issues: write だけを加える
-# (contents・pull-requests への書き込みは持たない)。secrets は使わない。
-# 権限セットは audit-weekly.yaml と同一。
-# カナリアPRを閉じる close-canaries のジョブだけは、ジョブの permissions で
-# この権限を置き換え、PRを閉じてブランチを消すのに要る書き込みを持つ。
-permissions:
-  contents: read
-  actions: read
-  pull-requests: read
-  checks: read
-  issues: write
+# 権限は、ジョブごとに、そのジョブの作業に要るものだけを宣言する
+permissions: {}
 
 concurrency:
   # 同時に走ると Job Summary の報告と監査通知Issueの操作が交錯するため、
@@ -76,6 +67,15 @@ jobs:
   canary-verify:
     name: canary-verify
     runs-on: ubuntu-latest
+    # 判定はread系のみ。書き込みは通知のための issues: write だけを加える
+    # (contents・pull-requests への書き込みは持たない)。secrets は使わない。
+    # 権限セットは audit-weekly.yaml と同一。
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      checks: read
+      issues: write
     # 判定はAPIの読み取りとjqの集計だけ。既定の360分を握らせないために明示する
     timeout-minutes: 15
     # 判定の結果(none / deviation / undecidable)を close-canaries に渡す
@@ -85,6 +85,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # 判定。自己テスト → 本判定 の順に行い、結果をステップ出力
       # result(none / deviation / undecidable)に書く。このステップ自体は

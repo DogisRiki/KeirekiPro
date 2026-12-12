@@ -67,6 +67,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Run paths-filter
         id: filter
@@ -160,6 +161,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # 作業用のファイルはリポジトリの作業ツリーの外に置く。中に置くと、tar が
       # ビルドコンテキストや後続の検査の対象に紛れうる。
@@ -282,6 +285,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # スクリプトには実行ビットが無い(core.fileMode=false で 100644 として
       # 記録される)。直接起動すると exit 126 になるため bash 経由で起動する。

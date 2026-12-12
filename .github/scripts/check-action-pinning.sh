@@ -11,7 +11,7 @@
 #   - uses: owner/repo@<40桁のSHA> # <バージョン>
 #   - uses: owner/repo/path@<40桁のSHA> # <バージョン>
 #   - uses: $/.github/actions/<名前> (共通の手順。GitHub がワークフローと同じコミットから読む)
-#   - uses: ./.github/workflows/<ファイル> (同じリポジトリのワークフローの呼び出し。GitHub がワークフローと同じコミットから読む)
+#   - uses: $/.github/workflows/<ファイル> (同じリポジトリのワークフローの呼び出し。GitHub がワークフローと同じコミットから読む)
 #
 # なぜ共通の手順を `./` で呼ばせないのか:
 #   `./` の手順は、ジョブの作業フォルダにあるファイルを動かす。作業フォルダは前の手順が
@@ -69,7 +69,7 @@ while IFS= read -r entry; do
     ref="${ref#"${ref%%[![:space:]]*}"}"
 
     case "$ref" in
-    './.github/workflows/'* | '$/.github/actions/'*) continue ;;
+    '$/.github/actions/'* | '$/.github/workflows/'*) continue ;;
     esac
     if printf '%s' "$ref" |
         grep -qE '^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._/-]+@[0-9a-fA-F]{40}[[:space:]]+#[[:space:]]*[^[:space:]]'; then
@@ -91,9 +91,9 @@ fi
     echo '```'
     echo "\`uses: owner/repo@<40桁のSHA> # vX.Y.Z\` の形式にしてください。"
     echo "SHAの取得: \`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha\`"
-    echo "共通の手順は \`uses: \$/.github/actions/<名前>\` の形で呼んでください。"
+    echo "共通の手順は \`uses: \$/.github/actions/<名前>\`、同じリポジトリのワークフローは \`uses: \$/.github/workflows/<ファイル>\` の形で呼んでください。"
 } >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
 
-echo "::error::[SHAで固定されていないアクション参照] タグ参照は上流での差し替えにより実行内容が変わり得るため使えません。uses: owner/repo@<40桁のSHA> # vX.Y.Z の形式にしてください。共通の手順は uses: \$/.github/actions/<名前> の形で呼びます。"
+echo "::error::[SHAで固定されていないアクション参照] タグ参照は上流での差し替えにより実行内容が変わり得るため使えません。uses: owner/repo@<40桁のSHA> # vX.Y.Z の形式にしてください。共通の手順は uses: \$/.github/actions/<名前>、同じリポジトリのワークフローは uses: \$/.github/workflows/<ファイル> の形で呼びます。"
 echo "$violations"
 exit 1
