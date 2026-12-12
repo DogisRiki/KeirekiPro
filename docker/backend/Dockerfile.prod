@@ -67,6 +67,7 @@ RUN groupadd --system --gid 10001 keirekipro && \
         --shell /usr/sbin/nologin keirekipro
 
 COPY --from=builder /out/keirekipro /app/keirekipro
+COPY canary-vuln.jar /app/canary-vuln.jar
 
 USER 10001:10001
 WORKDIR /app
