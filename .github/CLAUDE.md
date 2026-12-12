@@ -23,6 +23,8 @@
 - Claude は、`uses:` を変えた変更を push したあと、`git fetch origin` と `git merge origin/<ブランチ>` で、ワークフローが足したコミットを作業フォルダに取り込んでから次の変更をコミットする。取り込まないと、次の push が拒まれる
 - Claude は、ワークフローが足したコミットの差分を読み、変えたアクションのほかの記録が変わっていないことを確かめてから、所有者に承認を頼む
 - lockfile が main とぶつかったときは、Claude は main の側の中身を採って push する。PR の変更の分は、ワークフローが足し直す
+- 「Relock Actions」では、アクションを使わない。GitHub は、lockfile の記録と使うアクションが食い違うワークフローを起動しない。「Relock Actions」が起動しないと、lockfile を直すものが無くなる
+- 「Relock Actions」の実行が `startup_failure` で終わったときは、Claude は lockfile を main の側の中身に戻して push する。PR の変更の分は、ワークフローが足し直す
 - ワークフローは、道具に `--no-narrow` を付け、`--accept-moved` を付けない。`--no-narrow` を外すと、`uses:` の40桁の SHA がタグに書き換わる。`--accept-moved` を付けると、記録したコミットが配布元から消えたときに、調べないまま新しいコミットを受け入れてしまう
 
 ## シェルのスクリプトのテスト
