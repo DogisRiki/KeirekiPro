@@ -86,6 +86,7 @@ For each task (one at a time):
 
 **a) Implement the task yourself**:
 - Do NOT dispatch an implementer subagent. The owner decided that the conversation's Claude implements each task, because an implementer subagent adds cost and time; only the review goes to a separate subagent
+- When the task changes any file listed in `protected` of `.claude/scripts/gate-guard/protected.json` (会話の設定とフック), follow `.claude/skills/gate-work/SKILL.md` for editing, git, tests, commits, and the review prompt
 - Read `templates/implementation-protocol.md` from this skill's directory and follow it for this task, using this task-specific context:
   - Task description and boundary scope
   - Paths to spec files: requirements.md, design.md, tasks.md
