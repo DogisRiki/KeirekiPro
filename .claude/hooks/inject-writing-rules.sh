@@ -6,18 +6,33 @@
 # 「### 」の見出しと、見出しの直後の段落の1文目(最初の「。」まで)を抜き出して標準出力に書く。
 # 標準出力は、Claude が読める文脈として追加される。決まりの本文と例はファイルを開いて読む。
 #
+# 補助役の報告や、裏で動かしたコマンドの終了のような通知が会話に届いたときは、何も書かない。
+# このフックは通知でも動き、通知のたびに決まりを書くと、Claude が読み込む量が増えるためである。
+# 通知は、入力の文の始まりで見分ける。見分けられないときは、所有者の入力とみなして決まりを書く。
+#
 # 出力は1万字までのため、抜き出した文が9千字を超えたら、超えた分の行を書かず、
 # 残りをファイルで読むよう促す1行を最後に書く。字数はバイトではなく文字で数える。
 #
 # 決まりのファイルが無いとき、「## 決まり」の節が無いとき、節に見出しが1つも無いときは、
 # 読めないことの1行だけを書く。どの場合も0で終わり、所有者の入力を止めない。
 #
-# 前提: bash と perl。jqには依存しない。
+# 前提: bash と perl(JSON::PP)。jqには依存しない。
 # =====================================================================
 set -u
 
-# 入力は読み捨てる(このフックは所有者の入力を判定に使わない)
-cat >/dev/null 2>&1
+# 入力が通知なら、何も書かずに終わる。通知の始まりは次の3つである(会話の記録で確かめた)
+#   <task-notification>                                     裏で動かしたコマンドや補助役の終了
+#   <agent-message from="...">                              補助役やほかの会話からの文
+#   Another Claude session sent a message: の次の行に上の形  同上
+if perl -MJSON::PP -e '
+    local $/;
+    my $in = eval { JSON::PP->new->utf8->decode(scalar <STDIN>) };
+    my $prompt = ref $in eq "HASH" ? $in->{prompt} : undef;
+    exit 1 if !defined $prompt || ref $prompt;
+    exit($prompt =~ /\A\s*(?:<task-notification>|(?:Another Claude session sent a message:\s*)?<agent-message from=")/ ? 0 : 1);
+' 2>/dev/null; then
+    exit 0
+fi
 
 project_dir="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 rules="$project_dir/.kiro/settings/rules/owner-writing.md"
