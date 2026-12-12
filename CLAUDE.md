@@ -17,7 +17,7 @@
 | `.github/` | CI/CD・ガードレール(CODEOWNERS保護) | - |
 | `.kiro/specs/` | spec(仕様書。監査証跡としてコミット) | - |
 | `.kiro/steering/` | steering(プロジェクト知識) | - |
-| `doc/` | 設計図(クラス図・ER図・インフラ設計等)と人間向けの運用文書 | - |
+| `doc/` | 設計図(ER図・パッケージ図)と手順書 | `doc/CLAUDE.md` |
 
 ## 品質ゲート(shellcheck のほかは `run-check.sh` 経由。コマンドと順番は `/verify-frontend` `/verify-backend` `/verify-terraform` の各スキルに従う)
 
@@ -71,7 +71,7 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 ## 作業規約
 
 - 依頼範囲外のファイルを変更しない。スタイル調整目的の全面書き換えをしない
-- `.github/workflows/` のワークフローを追加・変更・削除したPRでは、READMEのワークフロー一覧表とMermaid図も更新する
+- コードを変えて、READMEの本番環境構成図、`doc/設計図/` のER図かパッケージ図と食い違うときは、同じ変更で図も直す
 - CI のワークフローが呼ぶスクリプトを作るか直すときは、置き場所によらず、PRの前に `.github/CLAUDE.md` の「CI で動くスクリプトを手元で確かめる」に従う
 - 外部技術の仕様は Context7 MCP または公式ドキュメントで現行版を確認してから使う
 - 外部ツールの仕様やエラーは、記憶で判断せず公式ドキュメントとissueを調査してから実装・提案する(根拠URLを添える)
