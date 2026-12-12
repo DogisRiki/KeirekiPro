@@ -72,19 +72,28 @@ jobs:
         run: terraform init
 
       # 本番の状態との差分を、apply直前にログへ表示する。-out で保存したplanをそのまま適用することで、
-      # 表示した差分と適用内容の厳密一致を保証する
+      # 表示した差分と適用内容の厳密一致を保証する。
+      # 秘密の値は、Terraform が TF_VAR_ で始まる環境変数から読む。コマンドの引数に書くと、値がシェルに解釈される
       - name: Terraform Plan (差分の事前表示)
-        run: |
-          terraform plan -var-file=environments/prod/terraform.tfvars -no-color -out=tfplan \
-            -var="jwt_secret=${{ secrets.TF_VAR_jwt_secret }}" \
-            -var="google_oauth_client_id=${{ secrets.TF_VAR_google_oauth_client_id }}" \
-            -var="google_oauth_client_secret=${{ secrets.TF_VAR_google_oauth_client_secret }}" \
-            -var="github_oauth_client_id=${{ secrets.TF_VAR_github_oauth_client_id }}" \
-            -var="github_oauth_client_secret=${{ secrets.TF_VAR_github_oauth_client_secret }}" \
-            -var="alert_email_address=${{ secrets.TF_VAR_alert_email_address }}"
+        env:
+          TF_VAR_jwt_secret: ${{ secrets.TF_VAR_jwt_secret }}
+          TF_VAR_google_oauth_client_id: ${{ secrets.TF_VAR_google_oauth_client_id }}
+          TF_VAR_google_oauth_client_secret: ${{ secrets.TF_VAR_google_oauth_client_secret }}
+          TF_VAR_github_oauth_client_id: ${{ secrets.TF_VAR_github_oauth_client_id }}
+          TF_VAR_github_oauth_client_secret: ${{ secrets.TF_VAR_github_oauth_client_secret }}
+          TF_VAR_alert_email_address: ${{ secrets.TF_VAR_alert_email_address }}
+        run: terraform plan -var-file=environments/prod/terraform.tfvars -no-color -out=tfplan
 
+      # 次の5つの値は tfplan に保存されないので、適用のときにもう一度渡す。
+      # alert_email_address は tfplan に入っているので渡さない
       - name: Terraform Apply
         if: ${{ !inputs.plan_only }}
+        env:
+          TF_VAR_jwt_secret: ${{ secrets.TF_VAR_jwt_secret }}
+          TF_VAR_google_oauth_client_id: ${{ secrets.TF_VAR_google_oauth_client_id }}
+          TF_VAR_google_oauth_client_secret: ${{ secrets.TF_VAR_google_oauth_client_secret }}
+          TF_VAR_github_oauth_client_id: ${{ secrets.TF_VAR_github_oauth_client_id }}
+          TF_VAR_github_oauth_client_secret: ${{ secrets.TF_VAR_github_oauth_client_secret }}
         run: terraform apply -auto-approve tfplan
 
       # plan_only で動かしたときは、適用していないことを実行の概要に書く

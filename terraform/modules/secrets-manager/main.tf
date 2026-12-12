@@ -1,19 +1,28 @@
-# Random password for RDS
-resource "random_password" "rds" {
+# Random password for RDS (ephemeral: never stored in the state or plan files)
+# A new value is generated on every run, but it is only sent to AWS when secret_versions.rds changes
+ephemeral "random_password" "rds" {
   length  = 32
   special = false
 }
 
-# Random password for Redis
+# Random password for Redis (aws_elasticache_user has no write-only argument in AWS provider 5.x, so the value must stay stable across runs)
 resource "random_password" "redis" {
   length  = 32
   special = false
+
+  keepers = {
+    secret_version = var.secret_versions.redis
+  }
 }
 
-# Random value for ALB Origin Verify header
+# Random value for ALB Origin Verify header (the ALB listener rule and CloudFront have no write-only argument, so the value must stay stable across runs)
 resource "random_password" "alb_origin_verify" {
   length  = 64
   special = false
+
+  keepers = {
+    secret_version = var.secret_versions.alb_origin_verify
+  }
 }
 
 # RDS Secret
@@ -51,9 +60,10 @@ resource "aws_secretsmanager_secret" "jwt" {
 
 resource "aws_secretsmanager_secret_version" "jwt" {
   secret_id = aws_secretsmanager_secret.jwt.id
-  secret_string = jsonencode({
+  secret_string_wo = jsonencode({
     "jwt-secret" = var.jwt_secret
   })
+  secret_string_wo_version = var.secret_versions.jwt
 }
 
 # Google OAuth Secret
@@ -69,10 +79,11 @@ resource "aws_secretsmanager_secret" "google_oauth" {
 
 resource "aws_secretsmanager_secret_version" "google_oauth" {
   secret_id = aws_secretsmanager_secret.google_oauth.id
-  secret_string = jsonencode({
+  secret_string_wo = jsonencode({
     client_id     = var.google_oauth_client_id
     client_secret = var.google_oauth_client_secret
   })
+  secret_string_wo_version = var.secret_versions.google_oauth
 }
 
 # GitHub OAuth Secret
@@ -88,10 +99,11 @@ resource "aws_secretsmanager_secret" "github_oauth" {
 
 resource "aws_secretsmanager_secret_version" "github_oauth" {
   secret_id = aws_secretsmanager_secret.github_oauth.id
-  secret_string = jsonencode({
+  secret_string_wo = jsonencode({
     client_id     = var.github_oauth_client_id
     client_secret = var.github_oauth_client_secret
   })
+  secret_string_wo_version = var.secret_versions.github_oauth
 }
 
 # ALB Origin Verify Secret
@@ -107,7 +119,8 @@ resource "aws_secretsmanager_secret" "alb_origin_verify" {
 
 resource "aws_secretsmanager_secret_version" "alb_origin_verify" {
   secret_id = aws_secretsmanager_secret.alb_origin_verify.id
-  secret_string = jsonencode({
+  secret_string_wo = jsonencode({
     headerValue = random_password.alb_origin_verify.result
   })
+  secret_string_wo_version = var.secret_versions.alb_origin_verify
 }
