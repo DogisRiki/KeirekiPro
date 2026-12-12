@@ -55,16 +55,18 @@ module "secrets_manager" {
   google_oauth_client_secret = var.google_oauth_client_secret
   github_oauth_client_id     = var.github_oauth_client_id
   github_oauth_client_secret = var.github_oauth_client_secret
+  secret_versions            = var.secret_versions
 }
 
 # RDS Module
 module "rds" {
   source = "./modules/rds"
 
-  project_name       = var.project_name
-  private_subnet_ids = module.vpc.private_subnet_ids
-  security_group_id  = module.vpc.rds_security_group_id
-  db_password        = module.secrets_manager.rds_password
+  project_name        = var.project_name
+  private_subnet_ids  = module.vpc.private_subnet_ids
+  security_group_id   = module.vpc.rds_security_group_id
+  db_password         = module.secrets_manager.rds_password
+  db_password_version = var.secret_versions.rds
 }
 
 # ElastiCache Module
@@ -80,24 +82,26 @@ module "elasticache" {
 # RDS Secret Version (created after RDS to avoid circular dependency)
 resource "aws_secretsmanager_secret_version" "rds" {
   secret_id = module.secrets_manager.rds_secret_id
-  secret_string = jsonencode({
+  secret_string_wo = jsonencode({
     host     = module.rds.endpoint
     port     = tostring(module.rds.port)
     database = module.rds.database_name
     username = module.rds.username
     password = module.secrets_manager.rds_password
   })
+  secret_string_wo_version = var.secret_versions.rds
 }
 
 # Redis Secret Version (created after ElastiCache to avoid circular dependency)
 resource "aws_secretsmanager_secret_version" "redis" {
   secret_id = module.secrets_manager.redis_secret_id
-  secret_string = jsonencode({
+  secret_string_wo = jsonencode({
     "redis-host"     = module.elasticache.endpoint
     "redis-port"     = tostring(module.elasticache.port)
     "redis-password" = module.secrets_manager.redis_password
     "redis-username" = module.elasticache.username
   })
+  secret_string_wo_version = var.secret_versions.redis
 }
 
 # ACM Module

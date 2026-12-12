@@ -46,8 +46,9 @@ output "alb_origin_verify_header_value" {
 
 output "rds_password" {
   description = "RDS password"
-  value       = random_password.rds.result
+  value       = ephemeral.random_password.rds.result
   sensitive   = true
+  ephemeral   = true
 }
 
 output "redis_password" {

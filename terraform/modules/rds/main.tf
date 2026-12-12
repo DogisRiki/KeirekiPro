@@ -63,9 +63,10 @@ resource "aws_db_instance" "main" {
   storage_encrypted     = true
 
   # Database
-  db_name  = "keireki_pro"
-  username = "keirekipro_master"
-  password = var.db_password
+  db_name             = "keireki_pro"
+  username            = "keirekipro_master"
+  password_wo         = var.db_password
+  password_wo_version = var.db_password_version
 
   # Parameter group
   parameter_group_name = aws_db_parameter_group.main.name
