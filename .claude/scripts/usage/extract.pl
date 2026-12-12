@@ -33,6 +33,7 @@ use POSIX ();
 use Digest::SHA ();
 
 # 抜き出し方を変えたら上げる。.pos の版の番号が違う記録の鍵は、最初から読み直す
+# 過去の行の結果が変わらない変え方(履歴が足されてから効く line_branch の読み替えなど)では上げない
 use constant EXTRACT_VERSION => 3;
 
 my $JSON = JSON::PP->new->utf8->canonical;
@@ -61,6 +62,8 @@ my %READ_CMDS = map { $_ => 1 } qw(cat head tail sed nl less more);
 
 # データのファイルの wait_categories(待ちの分類)と stage_marks(段階の印の名前)。run_all が読む
 my ($WAIT_CATS, $STAGE_MARKS, $REVIEW_AGENTS);
+# 外の作業フォルダを開いた履歴(gate_records の値)。run_all と hook_event が読む
+my $GATE = [];
 
 # --jobs で同時に動かす子の数の上限。20個の論理コアの PC で全部の記録を読み直したとき、12本で1本のときの3分の1ほどの時間になった
 use constant MAX_JOBS => 12;
@@ -155,6 +158,7 @@ sub hook_event {
         print STDERR "extract.pl: データのファイル usage-config.json の wait_categories か stage_marks を読めない\n";
         return;
     }
+    $GATE = gate_records($common);
     # ほかの呼び出しが同じ記録を読んでいれば、その呼び出しが続きを読むので飛ばす
     return with_lock({ state => $state, skip_locked => 1 }, $key, sub { read_record($path, $key, $exdir) });
 }
@@ -276,6 +280,7 @@ sub run_all {
             return 1;
         }
     }
+    $GATE = gate_records(git_common_dir($o->{repo}) // "$o->{repo}/.git");
     my @bases = repo_bases($o->{repo});
     # 読む記録の [会話の記録の場所, 記録の鍵] を、読む順に集める
     my (%seen, %repo_keys, @items);
@@ -728,13 +733,52 @@ sub read_state {
     return $st;
 }
 
-# 会話の記録の $offset より前の行のうち、gitBranch を持つ最後の行の gitBranch
+# 会話の記録の $offset より前の行のうち、gitBranch を持つ最後の行のブランチ
 sub branch_before {
     my ($path, $offset) = @_;
-    return scan_back($path, $offset, '"gitBranch"', sub {
-        my $br = $_[0]{gitBranch};
-        return defined $br && !ref $br && length $br ? $br : undef;
-    });
+    return scan_back($path, $offset, '"gitBranch"', sub { line_branch($_[0]) });
+}
+
+# 会話の記録の1行のブランチ。gitBranch が無ければ undef
+# 会話の設定とフックを変えている間、会話の作業フォルダはブランチを取り出していないので、gitBranch は HEAD になる。
+# そのままでは、会話をクリアしたあとの行がどの Issue にも入らない。そこで、その作業フォルダから、行の時刻までに開いた
+# 外の作業フォルダ(gate-work.sh open が作る)のうち、最も新しいもののブランチにする。当たるものが無いときと、
+# その外の作業フォルダを、行の時刻までに別の会話の作業フォルダが引き継いだときは、HEAD のままにする
+sub line_branch {
+    my ($d) = @_;
+    my $br = $d->{gitBranch};
+    return undef unless defined $br && !ref $br && length $br;
+    return $br unless $br eq 'HEAD' && @$GATE && defined $d->{cwd} && !ref $d->{cwd};
+    my $ts = iso_ts($d->{timestamp});
+    return $br unless defined $ts;
+    my $cwd = norm_path($d->{cwd});
+    my %newer;
+    for my $g (@$GATE) {
+        next unless $g->{ts} <= $ts;
+        my $taken = $newer{ $g->{branch} }++;
+        next unless under_base($cwd, $g->{origin});
+        # 本体の作業フォルダの下には、ほかの worktree もある
+        next if index($cwd, "$g->{origin}/.claude/worktrees/") == 0;
+        return $taken ? $br : $g->{branch};
+    }
+    return $br;
+}
+
+# gate-work.sh の履歴の、読める行の branch・origin(会話の作業フォルダ)・ts(開いた時刻)を、新しい順に返す
+sub gate_records {
+    my ($common) = @_;
+    open(my $fh, '<:raw', "$common/keirekipro-gate-work/history.jsonl") or return [];
+    my @g;
+    while (my $l = <$fh>) {
+        my $r = eval { $JSON->decode($l) };
+        next unless ref $r eq 'HASH';
+        my ($branch, $origin, $ts) = (@$r{qw(branch origin_folder)}, iso_ts($r->{created_at}));
+        next if grep { !defined $_ || ref $_ || !length $_ } $branch, $origin, $ts;
+        push @g, { branch => $branch, origin => norm_path($origin), ts => $ts };
+    }
+    close $fh;
+    # 同じ秒に書いた行は、あとから足した行を先にする
+    return [ map { $g[$_] } sort { $g[$b]{ts} <=> $g[$a]{ts} || $b <=> $a } 0 .. $#g ];
 }
 
 # 結果が届いた道具の呼び出しを、会話の記録の読み始めた位置より前の行から探す
@@ -788,8 +832,8 @@ sub extract_line {
     my ($d, $st) = @_;
     my @rows;
     my $ts = iso_ts($d->{timestamp});
-    my $br = $d->{gitBranch};
-    if (defined $br && !ref $br && length $br && (!defined $st->{branch} || $st->{branch} ne $br)) {
+    my $br = line_branch($d);
+    if (defined $br && (!defined $st->{branch} || $st->{branch} ne $br)) {
         $st->{branch} = $br;
         push @rows, { k => 'branch', ts => $ts, name => $br };
     }

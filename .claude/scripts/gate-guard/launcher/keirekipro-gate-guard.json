@@ -1,0 +1,39 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"@@LAUNCHER_DIR@@/keirekipro-gate-guard/launch.sh\" PreToolUse",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"@@LAUNCHER_DIR@@/keirekipro-gate-guard/launch.sh\" UserPromptSubmit",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "ConfigChange": [
+      {
+        "matcher": "project_settings",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"@@LAUNCHER_DIR@@/keirekipro-gate-guard/launch.sh\" ConfigChange",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

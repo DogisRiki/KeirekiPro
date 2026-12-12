@@ -64,7 +64,8 @@
             "Bash(gh run list *)",
             "Bash(gh run watch *)",
             "Bash(bash .claude/scripts/usage/usage.sh *)",
-            "Bash(perl .claude/scripts/memory/memory-files.pl *)"
+            "Bash(perl .claude/scripts/memory/memory-files.pl *)",
+            "Bash(bash .claude/scripts/gate-work/gate-work.sh *)"
         ],
         "deny": [
             "Workflow",
@@ -88,69 +89,7 @@
             "Bash(terraform apply *)",
             "Bash(docker compose exec -w /workspace terraform terraform apply *)",
             "Bash(gh workflow run release.yaml *)",
-            "Bash(gh workflow run terraform-apply.yaml *)",
-            "Edit(.github/**)",
-            "Write(.github/**)",
-            "Edit(.claude/settings.json)",
-            "Write(.claude/settings.json)",
-            "Edit(.claude/settings.local.json)",
-            "Write(.claude/settings.local.json)",
-            "Edit(.claude/hooks/**)",
-            "Write(.claude/hooks/**)",
-            "Edit(frontend/**/.oxlintrc.json)",
-            "Write(frontend/**/.oxlintrc.json)",
-            "Edit(frontend/**/.oxlintrc.jsonc)",
-            "Write(frontend/**/.oxlintrc.jsonc)",
-            "Edit(frontend/**/oxlint.config.ts)",
-            "Write(frontend/**/oxlint.config.ts)",
-            "Edit(frontend/**/oxlint.config.mts)",
-            "Write(frontend/**/oxlint.config.mts)",
-            "Edit(frontend/.eslintignore)",
-            "Write(frontend/.eslintignore)",
-            "Edit(frontend/**/.oxfmtrc.json)",
-            "Write(frontend/**/.oxfmtrc.json)",
-            "Edit(frontend/**/.oxfmtrc.jsonc)",
-            "Write(frontend/**/.oxfmtrc.jsonc)",
-            "Edit(frontend/**/oxfmt.config.ts)",
-            "Write(frontend/**/oxfmt.config.ts)",
-            "Edit(frontend/**/oxfmt.config.mts)",
-            "Write(frontend/**/oxfmt.config.mts)",
-            "Edit(frontend/.prettierignore)",
-            "Write(frontend/.prettierignore)",
-            "Edit(.editorconfig)",
-            "Write(.editorconfig)",
-            "Edit(frontend/orval.config.*)",
-            "Write(frontend/orval.config.*)",
-            "Edit(frontend/**/tsconfig*.json)",
-            "Write(frontend/**/tsconfig*.json)",
-            "Edit(frontend/vite.config.*)",
-            "Write(frontend/vite.config.*)",
-            "Edit(frontend/vitest.config.*)",
-            "Write(frontend/vitest.config.*)",
-            "Edit(frontend/vitest.workspace.*)",
-            "Write(frontend/vitest.workspace.*)",
-            "Edit(frontend/playwright.config.*)",
-            "Write(frontend/playwright.config.*)",
-            "Edit(frontend/stryker.conf*)",
-            "Write(frontend/stryker.conf*)",
-            "Edit(frontend/.stryker.conf*)",
-            "Write(frontend/.stryker.conf*)",
-            "Edit(frontend/knip.*)",
-            "Write(frontend/knip.*)",
-            "Edit(frontend/.knip.*)",
-            "Write(frontend/.knip.*)",
-            "Edit(backend/Makefile)",
-            "Write(backend/Makefile)",
-            "Edit(backend/.golangci.yml)",
-            "Write(backend/.golangci.yml)",
-            "Edit(backend/.testcoverage.yml)",
-            "Write(backend/.testcoverage.yml)",
-            "Edit(backend/.gremlins.yaml)",
-            "Write(backend/.gremlins.yaml)",
-            "Edit(backend/api/oapi-codegen.yaml)",
-            "Write(backend/api/oapi-codegen.yaml)",
-            "Edit(backend/sqlc.yaml)",
-            "Write(backend/sqlc.yaml)"
+            "Bash(gh workflow run terraform-apply.yaml *)"
         ]
     },
     "hooks": {
@@ -389,6 +328,15 @@
                     {
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-writing-rules.sh\"",
+                        "timeout": 10
+                    }
+                ]
+            },
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-gate-launcher.sh\"",
                         "timeout": 10
                     }
                 ]

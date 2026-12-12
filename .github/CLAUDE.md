@@ -4,13 +4,11 @@
 
 ## 書き込みと push
 
-- `.github/` への書き込み(Edit・Write と、`cp` `sed` `perl` などのコマンド)と `rm -rf` は、`.claude/settings.json` の deny に当たって毎回止まる。
+- `.github/labels.json` と `.github/audit/required-checks.json` は、Claude の会話のフックが決まりとして読むファイルである。この2つを変えるときは、gate-work のスキルに従い、外の作業フォルダで書き換える
+- `.github/` のほかのファイルは、ルートの CLAUDE.md の「自律動作の境界」に書いた、Claude が書き換えてよい場面に当たるときに、会話の作業フォルダで Edit と Write で書き換える
+- 止められた書き込みを、python や別のコマンドなど、別の経路で通さない。見張りのプログラム(`.claude/scripts/gate-guard/guard.pl`)が止めた書き込みも、自動の許可の判定が止めた書き込みも同じである
+- `rm -rf` は、`.claude/settings.json` の deny に当たって毎回止まる。
   `&&` でつないだコマンドの一部に当たっても止まる(https://code.claude.com/docs/en/permissions.md の Compound commands)
-- 止められた書き込みを、python や別のコマンドなど、別の経路で通さない
-- 完成版を scratchpad で作り、テストまで済ませてから、人間に `cp` のコマンドをまとめて渡す。全文や差分は渡さない。
-  `cp` のコマンドの前に、作業フォルダに移る `cd <作業フォルダの絶対パス>` を、別のコマンドとして渡す。
-  人間の端末は本体フォルダにいることがあり、worktree のセッションの変更が本体フォルダの main に入ってしまうためである
-- 人間が置いたあとは、`cmp` で完成版と同じかを確かめ、リポジトリの場所のままテストを流し直す
 - push は `git push -u origin <branch>` の形だけで打つ。`-q` などを前に足すと許可の決まりに当たらず、自動モードの判定に回って止まることがある
 - `.claude/hooks/protect-main.sh` は、Bash のコマンドの文字列の中に git の commit や push の形の文字列があると、ヒアドキュメントの中身でも止める。その文字列を含むファイルは Write で書く
 

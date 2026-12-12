@@ -25,6 +25,8 @@ You operate in two modes:
 
 ### Step 1: Gather Context
 
+spec のファイルを読む前に、`bash .claude/scripts/gate-work/gate-work.sh status` を単独のコマンドとして打つ。この会話の作業フォルダから開いた外の作業フォルダがあれば、`gate-work` のスキルの「外の作業フォルダの spec を読み書きするとき」のとおりに、どちらの作業フォルダの spec を読み書きするかを決める。
+
 If steering/spec context is already available from conversation, skip redundant file reads.
 Otherwise, load all necessary context:
 - `.kiro/specs/{feature}/spec.json`, `requirements.md`, `design.md`, `tasks.md`
@@ -86,6 +88,7 @@ For each task (one at a time):
 
 **a) Implement the task yourself**:
 - Do NOT dispatch an implementer subagent. The owner decided that the conversation's Claude implements each task, because an implementer subagent adds cost and time; only the review goes to a separate subagent
+- When the task changes any file listed in `protected` of `.claude/scripts/gate-guard/protected.json` (会話の設定とフック), follow `.claude/skills/gate-work/SKILL.md` for editing, git, tests, commits, and the review prompt
 - Read `templates/implementation-protocol.md` from this skill's directory and follow it for this task, using this task-specific context:
   - Task description and boundary scope
   - Paths to spec files: requirements.md, design.md, tasks.md

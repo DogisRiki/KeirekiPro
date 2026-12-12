@@ -3,6 +3,8 @@
 # check-ship-watch-before-stop.sh(/ship-it の見届けを終えてはいけない状態で終えないようにするフック)のテスト
 #
 # 実行: bash .claude/hooks/tests/test-check-ship-watch-before-stop.sh
+# 場合を選んで流す: KP_TEST_CASE='t_dirty_blocks t_no_pr_passes' bash .claude/hooks/tests/test-check-ship-watch-before-stop.sh
+#   KP_TEST_CASE に空白で区切って書いた関数の名前の場合だけを流す。知らない名前があれば何も流さずに失敗する
 # 一時的な git のリポジトリを作り、PATH の先頭に偽の gh を置いて、PR と必須の検査の状態を差し替える。
 # フックに Claude Code の Stop フックの入力(JSON)を渡して、終了コード(0 は通す、2 は止める)と標準エラーを確かめる。
 # 本物のリポジトリの記録(.claude/.state と .git/keirekipro-usage)と GitHub には触れない。
@@ -24,7 +26,7 @@ GITC=(-c user.name=t -c user.email=t@example.com -c commit.gpgsign=false)
 mkdir -p "$BIN" "$FIX"
 git init -q "$REPO"
 git -C "$REPO" checkout -q -B main
-printf '.claude/.state/\n' >"$REPO/.gitignore"
+printf '.claude/.state/\n.claude/worktrees/\n' >"$REPO/.gitignore"
 mkdir -p "$REPO/.github/audit"
 cat >"$REPO/.github/audit/required-checks.json" <<'JSON'
 {
@@ -38,11 +40,15 @@ JSON
 git -C "$REPO" add -A
 git -C "$REPO" "${GITC[@]}" commit -q -m seed
 git -C "$REPO" checkout -q -b fix/x
-USAGE_DIR="$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)/keirekipro-usage/issues"
+COMMON=$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)
+USAGE_DIR="$COMMON/keirekipro-usage/issues"
+# 会話の作業フォルダから開いた外の作業フォルダ(gate-work.sh が作る場所)と、その記録
+OUT="$REPO/.claude/worktrees/gate-work-fix-x"
+REC_DIR="$COMMON/keirekipro-gate-work"
 
 # 偽の gh: fixture の pr.json と checks.json を出し、*.exit の終了コードで終わる。呼ばれた引数を calls.txt に残す
 cat >"$BIN/gh" <<'GH'
-#!/bin/bash
+#!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_GH_DIR/calls.txt"
 case "$1 $2" in
     "pr view") f=pr ;;
@@ -72,12 +78,16 @@ die() {
 }
 
 reset_state() {
-    rm -rf "${FIX:?}"/* "$REPO/.claude/.state" "$USAGE_DIR"
+    [ ! -d "$OUT" ] || git -C "$REPO" worktree remove --force "$OUT"
+    rm -rf "${FIX:?}"/* "$REPO/.claude/.state" "$USAGE_DIR" "$REC_DIR"
     git -C "$REPO" checkout -q fix/x
 }
 
 run_test() { # <テスト名> <関数>
     local name="$1" fn="$2" out
+    if [ -n "${KP_TEST_CASE:-}" ]; then
+        case " $KP_TEST_CASE " in *" $fn "*) ;; *) return 0 ;; esac
+    fi
     reset_state
     if out=$("$fn" 2>&1); then
         pass=$((pass + 1))
@@ -352,6 +362,71 @@ t_main_branch_passes() {
     [ ! -f "$FIX/calls.txt" ] || die "main にいるのに gh を呼んだ"
 }
 
+# gate-work.sh open のあとと同じ状態を作る。会話の作業フォルダはブランチの先端の detached HEAD になり、
+# 外の作業フォルダがブランチを取り出す
+open_outside() {
+    git -C "$REPO" checkout -q --detach
+    git -C "$REPO" worktree add -q "$OUT" fix/x
+    mkdir -p "$REC_DIR"
+    printf '{"branch":"fix/x","folder":"%s","origin_folder":"%s","created_at":"2026-12-01T00:00:00Z"}\n' "$OUT" "$REPO" >"$REC_DIR/fix-x.json"
+}
+
+t_outside_branch_pr_blocks() {
+    open_outside
+    set_pr OPEN DIRTY APPROVED yes
+    run_hook p-1
+    expect_rc 2 "外の作業フォルダのブランチの PR が main と衝突している"
+    expect_err "PR #42 は main と衝突しています"
+    grep -q '^pr view fix/x ' "$FIX/calls.txt" || die "外の作業フォルダのブランチで PR を探していない: $(cat "$FIX/calls.txt")"
+    run_hook p-1
+    expect_rc 0 "同じ返答の中で同じ状態の2回目"
+    [ -f "$REPO/.claude/.state/ship-watch/blocked.txt" ] || die "止めた組を会話の作業フォルダに残していない"
+}
+
+t_outside_wait_beat() {
+    # 見届けのスクリプトは gate-work.sh run で動かすので、心拍は外の作業フォルダに書かれる
+    open_outside
+    set_pr OPEN BLOCKED APPROVED yes
+    set_checks size-check=pending
+    run_hook p-1
+    expect_rc 2 "検査の結果を待つコマンドが動いていない"
+    expect_err "bash .claude/scripts/gate-work/gate-work.sh run .claude/scripts/ship/wait-checks.sh 42 を Bash の run_in_background で"
+    mkdir -p "$OUT/.claude/.state/ship-watch"
+    date +%s >"$OUT/.claude/.state/ship-watch/checks-wait-42"
+    run_hook p-2
+    expect_rc 0 "外の作業フォルダで検査の結果を待つコマンドが動いている"
+    set_pr OPEN BLOCKED REVIEW_REQUIRED yes
+    set_checks size-check=pass
+    run_hook p-3
+    expect_rc 2 "承認を待つコマンドが動いていない"
+    expect_err "bash .claude/scripts/gate-work/gate-work.sh run .claude/scripts/ship/wait-approval.sh 42 を Bash の run_in_background で"
+    date +%s >"$OUT/.claude/.state/ship-watch/approval-wait-42"
+    run_hook p-4
+    expect_rc 0 "外の作業フォルダで承認を待つコマンドが動いている"
+}
+
+t_outside_expected_list_not_used() {
+    # 外の作業フォルダの期待一覧は、まだ承認されていない中身のことがある
+    open_outside
+    printf '{"checks":[{"context":"size-check","approval_gated":true}]}\n' >"$OUT/.github/audit/required-checks.json"
+    set_pr OPEN BLOCKED APPROVED yes
+    set_checks size-check=fail
+    run_hook p-1
+    expect_rc 0 "会話の作業フォルダの期待一覧で承認待ちのゲートでない検査が赤"
+    set_checks size-check=pass escape-hatch=fail
+    run_hook p-2
+    expect_rc 2 "会話の作業フォルダの期待一覧で承認待ちのゲートの検査だけが赤"
+}
+
+# 知らない名前を選んだら、何も流さずに失敗する
+for want in ${KP_TEST_CASE:-}; do
+    case "$want" in
+        t_*) declare -F "$want" >/dev/null && continue ;;
+    esac
+    echo "どの場合にも合わない名前: $want" >&2
+    exit 2
+done
+
 run_test "結果待ちの検査があれば、同じ返答の中で1回だけ止める" t_pending_blocks_once
 run_test "結果待ちの検査があっても、検査の結果を待つコマンドが動いていれば通す" t_pending_with_checks_wait_passes
 run_test "結果待ちの検査があり、検査の結果を待つコマンドの心拍が古ければ止める" t_pending_with_stale_checks_wait_blocks
@@ -376,6 +451,9 @@ run_test "閉じられたPRは通す" t_closed_passes
 run_test "PRが無ければ通す" t_no_pr_passes
 run_test "別のブランチのPRが返っても通す" t_other_branch_pr_passes
 run_test "main にいれば gh を呼ばずに通す" t_main_branch_passes
+run_test "外の作業フォルダのブランチで PR を探す" t_outside_branch_pr_blocks
+run_test "外の作業フォルダで待つコマンドが動いているかを見て、外の作業フォルダでの動かし方を書く" t_outside_wait_beat
+run_test "承認待ちのゲートの一覧は、会話の作業フォルダから読む" t_outside_expected_list_not_used
 
 printf '\n%d 件成功、%d 件失敗\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

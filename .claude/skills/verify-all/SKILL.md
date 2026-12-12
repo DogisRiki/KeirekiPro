@@ -53,6 +53,17 @@ git diff --name-only origin/main...HEAD
    ただし、`run-check.sh` の終了コード69(検査の環境を用意できなかった)と75(待ちの上限に達した)によるFAILは、コードを直しても解けない。
    Claude は、そのFAILの理由を所有者に報告し、修正の繰り返しに入らない。終了コード10(順番待ち)の扱いは、各verifyの「順番待ちと検査できないとき」に従う。
 
+## 外の作業フォルダがあるときの動かし方
+
+外の作業フォルダとは、会話の設定とフックを変えるために、gate-work のスキルの `gate-work.sh open` が作った worktree を指す。
+外の作業フォルダで作業しているときは、検査する変更は外の作業フォルダにあるので、Claude は、上の Steps のコマンドを次の形に替えて動かす。順番と合否の決まりは変えない。
+
+この節の `gate-work.sh` は、`bash .claude/scripts/gate-work/gate-work.sh` を指す。Claude は、`gate-work.sh` を、会話の作業フォルダの最上位で、単独のコマンドとして呼ぶ。
+
+- 変更領域の判定: `gate-work.sh git status --porcelain` と `gate-work.sh git diff --name-only origin/main...HEAD`
+- シェルスクリプトの検査: `gate-work.sh shellcheck`。このコマンドは、上の「シェルスクリプトの検査」と同じコマンドを、外の作業フォルダで動かす。上のコマンドの shellcheck の版を変えるときは、`gate-work.sh` の版も同じ変更で変える
+- 各 verify の `run-check.sh`: `gate-work.sh run .claude/scripts/parallel/run-check.sh <領域> <コマンド>`。たとえば、`/verify-frontend` の `bash .claude/scripts/parallel/run-check.sh frontend pnpm run typecheck` は、`gate-work.sh run .claude/scripts/parallel/run-check.sh frontend pnpm run typecheck` になる。`gate-work.sh run` は `run-check.sh` の終了コードをそのまま返すので、Claude は、順番待ちと検査できないときの扱いを、各 verify のとおりにする
+
 ## Rules
 
 - 各verify Skillのゴールハック禁止則をすべて適用する

@@ -24,6 +24,11 @@
 # 所有者がチャットで見届けをやめるよう書いたときに、2回目の停止で止まれるようにするためである。
 # マージ後の集計を session_id で見分けるのは、集計を出せなかったときに、返答のたびに止めないためである。
 #
+# 会話の作業フォルダから開いた外の作業フォルダ(gate-work.sh が作る worktree。work-folder.sh で決める)があるときは、
+# 外の作業フォルダのブランチで PR を探す。見届けのスクリプトは gate-work.sh run が外の作業フォルダで動かすので、
+# スクリプトが時刻を書くファイルも外の作業フォルダから読む。承認待ちのゲートの一覧 required-checks.json は、
+# 承認された中身である会話の作業フォルダのファイルから読む。止めた組も、会話の作業フォルダに残す。
+#
 # PRが無いとき、gh で状態を読めないとき、作業フォルダが決まらないときは通す。
 # 前提: bash と perl(JSON::PP)と gh。jqには依存しない。
 # Windowsでは Git for Windows(Git Bash同梱)が bash と perl を提供する。macOS/Linuxは標準。
@@ -33,6 +38,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
 # shellcheck source=.claude/hooks/hook-json.sh
 . "$(dirname "$0")/hook-json.sh"
+# shellcheck source=.claude/hooks/work-folder.sh
+. "$(dirname "$0")/work-folder.sh"
 
 # 与えたディレクトリの git の最上位を出す。決まらなければ終了コード1
 toplevel_of() {
@@ -50,7 +57,16 @@ project_dir=$(toplevel_of "$(extract_bool cwd)") \
     || exit 0
 cd "$project_dir" || exit 0
 
-branch=$(git branch --show-current 2>/dev/null)
+# PR のブランチを取り出している作業フォルダと、見届けのスクリプトの動かし方
+work_dir="$project_dir"
+run_script="bash"
+outside=$(kp_gate_work_folder "$project_dir")
+if [ -n "$outside" ]; then
+    work_dir="$outside"
+    run_script="bash .claude/scripts/gate-work/gate-work.sh run"
+fi
+
+branch=$(git -C "$work_dir" branch --show-current 2>/dev/null)
 case "$branch" in
     '' | main) exit 0 ;;
 esac
@@ -79,7 +95,7 @@ state_dir="$project_dir/.claude/.state/ship-watch"
 
 # 止める理由を「<見分ける組>\t<Claude への文>」の1行で出す。止めないときは何も出さない
 verdict=$(perl -MJSON::PP -e '
-    my ($pr_json, $checks_json, $usage_dir, $expected, $state_dir) = @ARGV;
+    my ($pr_json, $checks_json, $usage_dir, $expected, $beat_dir, $run_script) = @ARGV;
     my $pr = eval { JSON::PP::decode_json($pr_json) };
     exit 0 unless ref $pr eq "HASH";
     my $n = $pr->{number} // "";
@@ -108,10 +124,10 @@ verdict=$(perl -MJSON::PP -e '
     my @pending = map { $_->{name} // "" } grep { ref $_ eq "HASH" && ($_->{bucket} // "") eq "pending" } @$checks;
     if (@pending) {
         my $wait;
-        if (open my $fh, "<", "$state_dir/checks-wait-$n") { $wait = <$fh>; close $fh; }
+        if (open my $fh, "<", "$beat_dir/checks-wait-$n") { $wait = <$fh>; close $fh; }
         exit 0 if defined $wait && $wait =~ /\A([0-9]+)\s*\z/ && abs(time - $1) <= 300;
         my %seen; my $names = join("、", grep { !$seen{$_}++ } @pending);
-        print "pending|$n|$sha\tPR #$n の必須の検査に、結果がまだ出ていないものがあります($names)が、検査の結果を待つコマンドが動いていません。/ship-it の手順7の2のとおり、bash .claude/scripts/ship/wait-checks.sh $n を Bash の run_in_background で動かしてから返答を終えてください。\n";
+        print "pending|$n|$sha\tPR #$n の必須の検査に、結果がまだ出ていないものがあります($names)が、検査の結果を待つコマンドが動いていません。/ship-it の手順7の2のとおり、$run_script .claude/scripts/ship/wait-checks.sh $n を Bash の run_in_background で動かしてから返答を終えてください。\n";
         exit 0;
     }
     my $all_pass = !grep { !(ref $_ eq "HASH" && ($_->{bucket} // "") =~ /\A(?:pass|skipping)\z/) } @$checks;
@@ -131,10 +147,11 @@ verdict=$(perl -MJSON::PP -e '
     exit 0 if grep { !$gated{$_} } @red;
     exit 0 unless $review_required || @red;
     my $beat;
-    if (open my $fh, "<", "$state_dir/approval-wait-$n") { $beat = <$fh>; close $fh; }
+    if (open my $fh, "<", "$beat_dir/approval-wait-$n") { $beat = <$fh>; close $fh; }
     exit 0 if defined $beat && $beat =~ /\A([0-9]+)\s*\z/ && abs(time - $1) <= 300;
-    print "approval|$n|$sha\tPR #$n は所有者の承認を待っていますが、承認を待つコマンドが動いていません。/ship-it の手順7の判定のとおり、bash .claude/scripts/ship/wait-approval.sh $n を Bash の run_in_background で動かしてから返答を終えてください。手順7の判定で承認待ちに当たらないと分かったとき(dependency-cooldown に記録のコメントが無いときなど)は、そのことを書いて返答を終えてください。\n";
-' -- "$pr_json" "$checks_json" "$usage_dir" "$project_dir/.github/audit/required-checks.json" "$state_dir" 2>/dev/null)
+    print "approval|$n|$sha\tPR #$n は所有者の承認を待っていますが、承認を待つコマンドが動いていません。/ship-it の手順7の判定のとおり、$run_script .claude/scripts/ship/wait-approval.sh $n を Bash の run_in_background で動かしてから返答を終えてください。手順7の判定で承認待ちに当たらないと分かったとき(dependency-cooldown に記録のコメントが無いときなど)は、そのことを書いて返答を終えてください。\n";
+' -- "$pr_json" "$checks_json" "$usage_dir" "$project_dir/.github/audit/required-checks.json" \
+    "$work_dir/.claude/.state/ship-watch" "$run_script" 2>/dev/null)
 
 [ -n "$verdict" ] || exit 0
 

@@ -12,7 +12,7 @@ allowed-tools: Read, Write, Bash, Grep
 
 - Claude は、集計を出すために、所有者にも開発者にもコマンドを打つよう頼まない。このスキルのコマンドは、すべて Claude が打つ。
 - Claude は、Issue の作業の途中では、使用料や AI の作業時間がいつもより増えても、集計も所見も作らない。Claude が集計を作るのは、下の「いつ使うか」の4つの時点だけである。
-- Claude は、このスキルのコマンドを、そのセッションの作業フォルダの最上位で、1つずつ打つ。下の手順の `usage.sh` は `bash .claude/scripts/usage/usage.sh` を指す。
+- Claude は、このスキルのコマンドを、そのセッションの作業フォルダの最上位で、1つずつ打つ。下の手順の `usage.sh` は `bash .claude/scripts/usage/usage.sh` を、`gate-work.sh` は `bash .claude/scripts/gate-work/gate-work.sh` を指す。
 - コマンドの `<ID>` は、この会話の ID である。Claude は、会話の始めに SessionStart のフックが渡した `[parallel] このセッションのID: <ID>` の文から、ID を取る。文が見つからなければ、Claude は、`--session <ID>` を付けずに呼ぶ。
 - コマンドの `<N>` は、集計する Issue の番号である。
 - `usage.sh` は、成功したときに 0 で、何もしなかったときに 2 で、失敗したときに 1 で終わる。失敗したときは、`usage.sh` が標準エラーに理由を日本語の1文で出す。Claude は、会話の相手に書く文に、終了コードの数を書かず、何が起きたかを書く。
@@ -70,22 +70,28 @@ Claude は、会話の相手に、このリポジトリの所有者かどうか�
    gh pr list --state open --limit 200 --json number,body --jq '[.[] | select(.body | contains("- 料金表に価格を足したモデル: `<ID>`")) | .number]'
    ```
 
-3. Claude は、作業フォルダの最上位(`git rev-parse --show-toplevel` の出力)を覚え、`git fetch origin main` を実行する。Claude は、続けて、最上位で `git worktree add -b chore/usage-prices-<YYYYMMDD> .claude/worktrees/usage-prices-<YYYYMMDD> origin/main` を実行する。`<YYYYMMDD>` は今日の日付である。同じ名前のブランチか worktree があれば、Claude は、名前の末尾に `-2`、`-3` を付ける。Claude は、次に、`cd` だけのコマンドで、その worktree に移る。`git worktree add` が失敗したら、Claude は、PR を作らずに、失敗の理由を会話の相手に書いて、この手順を終える。
-4. Claude は、公式の料金ページ `https://platform.claude.com/docs/en/about-claude/pricing` を WebFetch で読み、読んだ日を覚える。WebFetch を使えない会話では、Claude は、web-fetch の補助役にページを読ませる。ページを読めなかったら、Claude は、PR を作らずに、下の11のとおりに worktree を片付け、ページを読めなかったことを会話の相手に書いて、この手順を終える。
-5. Claude は、worktree の `.claude/scripts/usage/usage-config.json` を、次のとおりに直す。
+3. Claude は、公式の料金ページ `https://platform.claude.com/docs/en/about-claude/pricing` を WebFetch で読み、読んだ日を覚える。WebFetch を使えない会話では、Claude は、web-fetch の補助役にページを読ませる。ページを読めなかったら、Claude は、PR を作らずに、ページを読めなかったことを会話の相手に書いて、この手順を終える。
+4. Claude は、`git fetch origin main` と `git show origin/main:.claude/scripts/usage/usage-config.json` を、それぞれ単独のコマンドとして打って今の料金表を読み、足す価格を次のとおりに決める。ここでは、Claude は、まだファイルを書き換えない。
    - Claude は、モデルの ID の末尾の `-<8桁の日付>` を外した名前を、料金表のキーにする。集計のスクリプトが、日付を外した名前でも価格を引くためである。Claude は、ID を、系統と版で、ページのモデルの名前に読み替える。たとえば、Claude は、`claude-fable-5-2` を「Fable 5.2」に読み替える。
-   - 料金表に無いモデルには、Claude は、ページに載っている種類の価格をすべて足す。足す種類は、`in` `cw5` `cw1h` `cr` `out` と、ページに速い出力の価格があれば `fast` と、ページに入力の長さで価格が変わる段があれば `long_input` である。料金表にあるモデルには、Claude は、ページに載っていて料金表に無い種類の価格だけを足す。
+   - 料金表に無いモデルには、Claude は、ページに載っている種類の価格をすべて足すと決める。足す種類は、`in` `cw5` `cw1h` `cr` `out` と、ページに速い出力の価格があれば `fast` と、ページに入力の長さで価格が変わる段があれば `long_input` である。料金表にあるモデルには、Claude は、ページに載っていて料金表に無い種類の価格だけを足すと決める。
    - ページが値で載せている価格には、Claude は、その値を使う。ページが倍率で示している価格(速い出力のキャッシュの3つ)には、Claude は、ページに書かれた倍率を速い出力の入力の価格に掛けた値を使う。
    - ページに載っていないモデルについては、Claude は、料金表に何も足さず、そのモデルを「価格が見つからなかったモデル」として覚える。
    - ページにモデルが載っていても、料金表に無い種類の価格がページに無いモデルについては、Claude は、料金表に何も足さず、そのモデルを「料金表とページを突き合わせても足す価格が無かったモデル」として覚える。origin/main の料金表にすでに価格があるモデルと、集計に要る種類の価格がページに無いモデルが、これに当たる。
-6. 価格を1つも足さなかったときは、Claude は、料金表のほかのモデルの突き合わせと `prices.checked_on` の書き換えをせず、PR を作らない。Claude は、作業フォルダの最上位に `cd` で戻り、`git worktree remove <worktree>` と `git branch -D <ブランチ>` を実行する。Claude は、価格が見つからなかったモデルと、突き合わせても足す価格が無かったモデルの名前を会話の相手に書いて、この手順を終える。価格を1つ以上足したときは、Claude は、料金表に次の2つを書く。
+
+   足す価格が1つも無いときは、Claude は、外の作業フォルダも PR も作らない。Claude は、価格が見つからなかったモデルと、突き合わせても足す価格が無かったモデルの名前を会話の相手に書いて、この手順を終える。
+5. Claude は、料金表を書き換えるための外の作業フォルダを、次の順に作る。料金表は会話の設定とフックのファイルなので、見張りのプログラムが、外の作業フォルダのほかの場所での書き換えを止めるためである。外の作業フォルダと `gate-work.sh` の使い方は、gate-work のスキルに書いてある。
+   1. Claude は、`gate-work.sh status` を呼び、この会話の作業フォルダから開いた外の作業フォルダが残っていないかを見る。`gate-work.sh` は、外の作業フォルダが2つあると、git もテストも動かさないためである。残っていて、そのブランチの PR が main に入っていれば、Claude は、`gate-work.sh close <そのブランチ>` を呼んでから次に進む。PR が main に入っていなければ、Claude は、PR を作らずに、ほかの変更の外の作業フォルダを使っている間は料金表を直せないことと、足すはずだったモデルの名前を会話の相手に書いて、この手順を終える。
+   2. Claude は、`git branch --no-track chore/usage-prices-<YYYYMMDD> origin/main` を打つ。`<YYYYMMDD>` は今日の日付である。同じ名前のブランチがあれば、Claude は、名前の末尾に `-2`、`-3` を付ける。
+   3. Claude は、`gate-work.sh open <ブランチ>` を呼ぶ。`gate-work.sh open` は、外の作業フォルダの絶対のパスを出す。会話の作業フォルダのブランチと変更は、このコマンドで変わらない。`gate-work.sh open` が失敗したら、Claude は、`git branch -D <ブランチ>` を打ち、PR を作らずに、失敗の理由を会話の相手に書いて、この手順を終える。
+6. Claude は、外の作業フォルダの `.claude/scripts/usage/usage-config.json` を、絶対のパスに Edit か Write で次のとおりに直す。
+   - Claude は、4で決めた価格を足す。
    - Claude は、料金表にあるほかのモデルのうち、ページに載っているモデルの価格をページと突き合わせ、違う値をページの値に直す。Claude は、直したモデルと種類と、直す前と後の値を覚える。ページに載っていないモデルの価格を、Claude は変えない。
    - Claude は、`prices.checked_on` を読んだ日にする。ページの場所が `prices.source` と違えば、Claude は、`prices.source` を読んだ場所にする。
-7. Claude は、worktree で `bash .claude/scripts/usage/tests/test-report.sh` を流す。価格を直したために既存の場合の期待の値が外れたら、Claude は、期待の値を新しい価格で求め直した値に直し、直したことを PR の本文の `Test-Change-Justification` に書く。Claude は、続けて、`/ship-it` の手順1(verify と push の前の3つの検査)を worktree で行う。
-8. Claude は、`/ship-it` の手順3と手順4のとおりに、worktree を作業のフォルダにして、`git commit -F <scratchpad のメッセージのファイル>` と `git push -u origin <ブランチ>` を、それぞれ単独のコマンドで実行する。メッセージは `.commit_template` に従い、prefix を `chore` に、`Refs:` を `N/A` にする。
+7. Claude は、`gate-work.sh run .claude/scripts/usage/tests/test-report.sh` を呼ぶ。価格を直したために既存の場合の期待の値が外れたら、Claude は、期待の値を新しい価格で求め直した値に直し、直したことを PR の本文の `Test-Change-Justification` に書く。
+8. Claude は、`/ship-it` の「外の作業フォルダで作業しているときの手順」の1から3のとおりに、verify と push の前の3つの検査を通し、コミットし、審査を受け、push する。メッセージは `.commit_template` に従い、prefix を `chore` に、`Refs:` を `N/A` にする。
 9. Claude は、PR の本文を下の見本の形で scratchpad のファイルに書き、`gh pr create --base main --head <ブランチ> --title "chore: 作業の集計の料金表に <モデルの名前> の価格を足す" --body-file <本文のファイル>` を実行する。本文に `Closes` を書かない。
-10. Claude は、worktree を作業のフォルダにしたまま、`/ship-it` の手順6(自動マージの予約の確認)と手順7(CI の見届け)を行う。手順7の所有者の承認待ちでは、Claude は、`wait-approval.sh` を裏で動かし、承認を待っていることを会話の相手に書く。CI が赤になったら、Claude は、worktree で直して push する。同じ失敗が3回続いたら、Claude は、止めて報告する。
-11. PR がマージされたか、所有者が PR を閉じたら、Claude は、作業フォルダの最上位に `cd` で戻り、`git worktree remove <worktree>` と `git branch -D <ブランチ>` を実行する。所有者が閉じた PR を、Claude は作り直さない。次の集計でそのモデルの価格がまだ分からなければ、Claude は、その集計のときに、この手順に従って PR をもう一度作る。
+10. Claude は、`/ship-it` の手順6(自動マージの予約の確認)と手順7(CI の見届け)を、「外の作業フォルダで作業しているときの手順」の4と5の形で行う。手順7の所有者の承認待ちでは、Claude は、`wait-approval.sh` を裏で動かし、承認を待っていることを会話の相手に書く。CI が赤になったら、Claude は、外の作業フォルダで直して push する。同じ失敗が3回続いたら、Claude は、止めて報告する。
+11. PR がマージされたか、所有者が PR を閉じたら、Claude は、`gate-work.sh close <ブランチ>` と `git branch -D <ブランチ>` を順に打つ。所有者が閉じた PR を、Claude は作り直さない。次の集計でそのモデルの価格がまだ分からなければ、Claude は、その集計のときに、この手順に従って PR をもう一度作る。
 12. Claude は、PR の URL と、価格を足したモデルと、価格が見つからなかったモデルと、突き合わせても足す価格が無かったモデルの名前を、会話の相手に書く。
 
 Claude は、この手順の状態をファイルに持たない。同じモデルの PR が開いているかを、Claude は、そのたびに GitHub の PR の本文から読む。

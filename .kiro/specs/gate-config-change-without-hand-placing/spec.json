@@ -1,0 +1,74 @@
+{
+  "feature_name": "gate-config-change-without-hand-placing",
+  "issue": 1132,
+  "created_at": "2026-12-08T01:22:24Z",
+  "updated_at": "2026-12-08T13:03:53Z",
+  "language": "ja",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true,
+      "approved_by": "DogisRiki",
+      "approved_at": "2026-12-08T03:07:03Z"
+    },
+    "design": {
+      "generated": true,
+      "approved": true,
+      "approved_by": "DogisRiki",
+      "approved_at": "2026-12-08T13:03:53Z"
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true,
+      "approved_by": "DogisRiki",
+      "approved_at": "2026-12-08T13:03:53Z"
+    }
+  },
+  "approval_history": [
+    {
+      "stage": "design",
+      "approved_by": "DogisRiki",
+      "approved_at": "2026-12-08T04:13:24Z",
+      "issues": [1132],
+      "revoked_at": "2026-12-08T05:13:07Z",
+      "revoked_for": "タスク1の試しで、既定のモードの会話では worktree の中の .claude/hooks/ と .claude/settings.json への Edit と Write が尋ねられると分かり、design のテストの方針と tasks のタスク1の完了の確かめ方の見込みを、所有者の判断で試しの結果に合わせて直す"
+    },
+    {
+      "stage": "tasks",
+      "approved_by": "DogisRiki",
+      "approved_at": "2026-12-08T04:35:48Z",
+      "issues": [1132],
+      "revoked_at": "2026-12-08T05:13:07Z",
+      "revoked_for": "タスク1の試しで、既定のモードの会話では worktree の中の .claude/hooks/ と .claude/settings.json への Edit と Write が尋ねられると分かり、design のテストの方針と tasks のタスク1の完了の確かめ方の見込みを、所有者の判断で試しの結果に合わせて直す"
+    },
+    {
+      "stage": "design",
+      "approved_by": "DogisRiki",
+      "approved_at": "2026-12-08T05:38:30Z",
+      "issues": [1132],
+      "revoked_at": "2026-12-08T13:03:53Z",
+      "revoked_for": "タスク3.5で、見張りのプログラムが git と見分けられない書き方で動いた git を、次の呼び出しの場所の点検で見つける残る穴として、design の安全の節に1行を足す。所有者が会話で審査を省いて承認した"
+    },
+    {
+      "stage": "tasks",
+      "approved_by": "DogisRiki",
+      "approved_at": "2026-12-08T05:59:00Z",
+      "issues": [1132],
+      "revoked_at": "2026-12-08T13:03:53Z",
+      "revoked_for": "タスク3.5で、見張りのプログラムが git と見分けられない書き方で動いた git を、次の呼び出しの場所の点検で見つける残る穴として、design の安全の節に1行を足す。所有者が会話で審査を省いて承認した"
+    }
+  ],
+  "kept_approval_fixes": [
+    {
+      "no": 1,
+      "kind": "fix",
+      "stage": "design",
+      "found_in": "tasks",
+      "finding_ids": ["T2-1-2"],
+      "fixed_at": "2026-12-08T05:49:00Z",
+      "review_cycle": 2,
+      "review_round": 2
+    }
+  ]
+}

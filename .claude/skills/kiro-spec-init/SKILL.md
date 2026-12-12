@@ -13,6 +13,8 @@ argument-hint: "<project-description | #issue-number [existing-feature]>"
 Generate a unique feature name from the project description ($ARGUMENTS) and initialize the specification structure. When given `#<N> <existing-feature>`, reopen that existing spec for Issue #N instead (see Mode Selection).
 
 ## Mode Selection
+spec のファイルを読む前に、`bash .claude/scripts/gate-work/gate-work.sh status` を単独のコマンドとして打つ。この会話の作業フォルダから開いた外の作業フォルダがあれば、`gate-work` のスキルの「外の作業フォルダの spec を読み書きするとき」のとおりに、どちらの作業フォルダの spec を読み書きするかを決める。新しい spec をどちらに作るかも、同じ節のとおりに決める。
+
 Decide the mode from $ARGUMENTS before doing anything else:
 - **Update mode**: the 1st token is `#<N>` (a GitHub Issue number) AND the 2nd token is the name of an existing feature, i.e. `.kiro/specs/<2nd token>/spec.json` exists. Reopen that existing spec for Issue #N. Follow **Update Mode Steps** below and skip **Execution Steps**.
 - **Missing feature (error)**: $ARGUMENTS is exactly `#<N>` plus one feature-name-shaped token (kebab-case, no spaces), but `.kiro/specs/<token>/spec.json` does not exist. The owner asked to update a spec that is not there: report the missing path as an error and write nothing. Do NOT fall back to creating a new spec.
