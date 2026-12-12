@@ -10,10 +10,9 @@ on:
     - cron: '0 0 1 * *'
   workflow_dispatch:
 
+# push とPRの操作は GitHub App の鍵で行い、GITHUB_TOKEN は使わない
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+  contents: read
 
 concurrency:
   group: canary
@@ -23,12 +22,21 @@ jobs:
   create-canaries:
     runs-on: ubuntu-latest
     steps:
+      - name: Create app token
+        id: app_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          # デフォルトのGITHUB_TOKENではカナリアPRのCIが発火しないため、botのPATを使う
-          token: ${{ secrets.BOT_GITHUB_TOKEN }}
+          # デフォルトのGITHUB_TOKENではカナリアPRのCIが発火しないため、GitHub App の鍵を使う
+          token: ${{ steps.app_token.outputs.token }}
 
       - name: Configure bot identity
         run: |
@@ -45,7 +53,7 @@ jobs:
 
       - name: Create canary PRs
         env:
-          GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
         run: |
           chmod +x .github/scripts/create-canary-prs.sh
           .github/scripts/create-canary-prs.sh

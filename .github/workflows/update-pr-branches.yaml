@@ -26,7 +26,7 @@
 # 待っているpushの実行を取り消し、ほかのPRが更新されないまま残る。
 # https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
 #
-# GITHUB_TOKEN ではなくPATを使う。GITHUB_TOKEN によるpushは後続のワークフローを
+# GITHUB_TOKEN ではなく GitHub App の鍵を使う。GITHUB_TOKEN によるpushは後続のワークフローを
 # 起動しないため、ブランチを最新化しても検査が再実行されず、必須チェックが古いSHAの
 # ままになってマージできない。
 # https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/trigger-a-workflow#triggering-a-workflow-from-a-workflow
@@ -53,7 +53,7 @@ on:
     types: [completed]
 
 # GITHUB_TOKEN は読み取りだけに使う(スクリプトの取得と、PR・検査の結果の照会)。
-# 更新は BOT_GITHUB_TOKEN で行う
+# 更新は GitHub App の鍵で行う
 permissions:
   contents: read
   pull-requests: read
@@ -87,9 +87,19 @@ jobs:
           ref: main
           persist-credentials: false
 
+      - name: Create app token
+        id: app_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       - name: Update out-of-date PR branches
         env:
-          GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
           READ_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}

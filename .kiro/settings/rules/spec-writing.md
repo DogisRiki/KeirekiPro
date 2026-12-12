@@ -238,7 +238,7 @@ Claude は、次の3つの見本を、spec の書き方の基準として読む�
 >
 > **役割**: このワークフローは、PRのイベントと定期実行で起動し、PRごとにスクリプト `reserve-auto-merge.sh` を呼び出す。予約を付けるかどうかはスクリプトが判定し、ワークフローは判定しない。
 >
-> **権限**: ワークフローに与える権限は、`contents: read`(コードを checkout するため)と `pull-requests: write`(PRに知らせのコメントを書くため)の2つに限る。予約の操作には、ボットのトークン `secrets.BOT_GITHUB_TOKEN` を使う。ワークフローはPRの変更内容を checkout しない。
+> **権限**: ワークフローに与える権限は、`contents: read`(コードを checkout するため)と `pull-requests: write`(PRに知らせのコメントを書くため)の2つに限る。予約の操作には、ジョブの中で作る GitHub App の鍵を使う。ワークフローはPRの変更内容を checkout しない。
 >
 > **PRのイベントで起動するとき(ジョブ `reserve`)**
 > - 起動するイベント: main に向けた `pull_request` の `opened` `reopened` `ready_for_review` `synchronize` `auto_merge_disabled`

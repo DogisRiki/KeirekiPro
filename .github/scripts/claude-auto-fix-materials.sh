@@ -16,7 +16,7 @@
 #   GH_TOKEN             gh が使うトークン(読むだけ)
 #   TRIVY_RESULTS_DIR    種類が container のとき、prepare ジョブの trivy.json のフォルダ
 #   CAF_REQUIRED_CHECKS  期待一覧のファイル(既定は .github/audit/required-checks.json)
-#   CAF_SHIP_LOGIN       Claude の変更の PR を作る bot のアカウント(既定は DogisRiki-bot)
+#   CAF_SHIP_LOGIN       Claude の変更の PR を作る bot のアカウント(既定は keirekipro-ci[bot])
 #
 # 材料は $RUNNER_TEMP/claude-auto-fix-materials.txt に書き、標準出力には
 # 「materials=<そのファイルの場所>」の1行だけを書く。材料の中身は標準出力にも標準エラーにも出さない。
@@ -31,7 +31,7 @@
 #   このリポジトリは公開されていて、誰でも Issue とコメントと fork の PR を書ける。
 #   材料に入れるのは、github-actions[bot] が起票したコンテナの Issue の本文、
 #   dependabot[bot] が作った PR の題名と本文、この仕組みの bot が作った Claude の変更の PR の本文だけにする。
-#   Issue と PR のコメントは読まない。CAF_SHIP_LOGIN は ship ジョブが使う BOT_GITHUB_TOKEN のアカウントで、
+#   Issue と PR のコメントは読まない。CAF_SHIP_LOGIN は ship ジョブが鍵を作る GitHub App のアカウントで、
 #   Claude の変更の PR は、このリポジトリのブランチ fix/claude-auto-fix-… から、ラベル claude-auto-fix を付けて作られる。
 #
 # 材料を読めないときは、材料のファイルを残さずに 1 で終わる。引数の誤りは 2 で終わる。
@@ -67,7 +67,7 @@ BRANCH=$(jq -r .branch <<<"$NAMES")
 [ -n "${RUNNER_TEMP:-}" ] && [ -d "$RUNNER_TEMP" ] || usage "RUNNER_TEMP のフォルダがありません"
 REPO=$(_caf_repo) || usage "GITHUB_REPOSITORY がありません"
 REQUIRED="${CAF_REQUIRED_CHECKS:-$(dirname "${BASH_SOURCE[0]}")/../audit/required-checks.json}"
-SHIP_LOGIN="${CAF_SHIP_LOGIN:-DogisRiki-bot}"
+SHIP_LOGIN="${CAF_SHIP_LOGIN:-keirekipro-ci[bot]}"
 DEPENDABOT_LOGIN="dependabot[bot]"
 LOG_LINES=400
 

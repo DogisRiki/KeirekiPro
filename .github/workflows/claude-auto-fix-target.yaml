@@ -24,11 +24,11 @@
 # edit verify verify-image cooldown-push ship が共通の手順 .github/actions/claude-auto-fix-base で行う。
 #
 # 秘密の値:
-#   CLAUDE_CODE_OAUTH_TOKEN は edit の run_claude の手順にだけ、BOT_GITHUB_TOKEN は ship の ship の手順と
-#   cooldown-push の push の手順にだけ渡す。
+#   CLAUDE_CODE_OAUTH_TOKEN は edit の run_claude の手順にだけ、GitHub App の秘密鍵は ship と cooldown-push の
+#   app_token の手順にだけ渡す。app_token の手順が作る期限の短い鍵は、ship の手順と push の手順にだけ渡す。
 #   Claude の変更を当てたコードを動かすか調べるジョブ(verify、verify-image、cooldown-graph)と Claude を動かす手順には、
 #   GITHUB_TOKEN を渡さない。checkout は、すべて persist-credentials: false にする。
-#   cooldown-push は、一時のブランチを bot の PAT で push する。GitHub は、.github/workflows/ のファイルを変えるコミットを
+#   cooldown-push は、一時のブランチを GitHub App の鍵で push する。GitHub は、.github/workflows/ のファイルを変えるコミットを
 #   GITHUB_TOKEN で push させないためである(cooldown-push は Claude を動かさず、Claude の変更を当てたコードも動かさない)。
 #
 # テスト: .github/scripts/tests/test-claude-auto-fix-workflows.sh
@@ -526,7 +526,7 @@ jobs:
 
   # cooldown の3つのジョブ: Claude の変更が依存の版を宣言するファイルを変えたときだけ、PR の dependency-cooldown の
   # 検査が見るものを一時のブランチに用意し、同じ判定を PR を作る前に行う。
-  # 一時のブランチに、起点のコードに final.patch を当てたコミットを bot の PAT で push する。
+  # 一時のブランチに、起点のコードに final.patch を当てたコミットを GitHub App の鍵で push する。
   # push で動くワークフローは、どれも main への push だけで動くので、一時のブランチへの push で動くワークフローはない
   cooldown-push:
     needs: [prepare, verify, verify-image]
@@ -561,12 +561,21 @@ jobs:
           final: apply
           final-sha256: ${{ needs.verify.outputs.final_sha256 }}
 
+      - name: Create app token
+        id: app_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+
       # ブランチの名前は fix/claude-auto-fix-cooldown-<種類>-<key のスラグ> にする。前の実行が消し損ねた同じ名前の
-      # ブランチがあっても、この実行のコミットで置き換える。gh auth setup-git で、GH_TOKEN の bot の PAT を git に渡す
+      # ブランチがあっても、この実行のコミットで置き換える。gh auth setup-git で、GH_TOKEN の GitHub App の鍵を git に渡す
       - name: Push temporary branch
         id: push
         env:
-          GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
           KIND: ${{ inputs.kind }}
           KEY: ${{ inputs.key }}
         run: |
@@ -784,7 +793,7 @@ jobs:
           BRANCH: ${{ needs.cooldown-push.outputs.branch }}
         run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH"
 
-  # 確かめた最後の差分をコミットして push し、PR を作る。秘密の値は bot のトークンだけを ship の手順に渡す
+  # 確かめた最後の差分をコミットして push し、PR を作る。ship の手順には、GitHub App の期限の短い鍵だけを渡す
   ship:
     needs: [prepare, verify, verify-image, cooldown-judge]
     # verify の check の手順が ok を出したあとに CodeQL か confirm の手順が失敗するか、verify ジョブが打ち切られると、
@@ -822,10 +831,21 @@ jobs:
       - name: Test ship script
         run: bash .github/scripts/tests/test-lib-claude-auto-fix.sh && bash .github/scripts/tests/test-claude-auto-fix-guard.sh && bash .github/scripts/tests/test-claude-auto-fix-ship.sh
 
+      - name: Create app token
+        id: app_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: read
+          permission-pull-requests: write
+          permission-workflows: write
+
       - name: Ship
         id: ship
         env:
-          GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
           CAF_MAIN_SHA: ${{ needs.prepare.outputs.main_sha }}
           CAF_MERGE_HEAD: ${{ needs.prepare.outputs.merge_head }}
           KIND: ${{ inputs.kind }}

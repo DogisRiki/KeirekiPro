@@ -1,7 +1,7 @@
 name: Backend Vulnerability Fix
 # Dependabot が PR を作らない backend の Go の部品と標準ライブラリの脆弱性のうち、make vuln が呼ばれる箇所を見つけたものを
 # 直す PR を作る(動きは .github/scripts/backend-vuln-fix.sh の先頭)。
-# 警告のイベントは Actions に無いので毎日読む。bot の PAT を使う(GITHUB_TOKEN の PR では CI が動かない。canary.yaml と同じ)
+# 警告のイベントは Actions に無いので毎日読む。GitHub App の鍵を使う(GITHUB_TOKEN の PR では CI が動かない。canary.yaml と同じ)
 on:
   schedule:
     - cron: '13 1 * * *' # 毎日 10:13 JST
@@ -27,9 +27,17 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+      - name: Create app token
+        id: app_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - name: Create pull requests
         env:
-          GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
           VULN_FIX_UNRESOLVED: ${{ runner.temp }}/vuln-fix-unresolved.jsonl
         run: bash .github/scripts/backend-vuln-fix.sh go_run
       # PR を作れなかった組を、claude-auto-fix の dispatch が読む成果物として上げる。

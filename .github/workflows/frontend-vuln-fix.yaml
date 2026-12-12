@@ -3,7 +3,7 @@ name: Frontend Transitive Vulnerability Fix
 # Dependabot が PR を作らない frontend の間接依存の警告について、警告が消える版に上げる PR を作る。
 # 動きの全文は .github/scripts/frontend-vuln-fix.sh の先頭のコメントにある。
 # Actions には警告が出たときのイベントが無いので、毎日決まった時刻に警告を読みに行く。
-# 警告を読むのと PR を作るのは bot の PAT(BOT_GITHUB_TOKEN)で行う。GITHUB_TOKEN が作った PR では
+# 警告を読むのと PR を作るのは GitHub App の鍵で行う。GITHUB_TOKEN が作った PR では
 # CI が動かず(canary.yaml と同じ理由)、GITHUB_TOKEN の vulnerability-alerts は actionlint が知らない。
 
 on:
@@ -36,9 +36,18 @@ jobs:
       - uses: ./.github/actions/verified-node
         with:
           node-version: '26.14.0'
+      - name: Create app token
+        id: app_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-vulnerability-alerts: read
       - name: Create pull requests
         env:
-          GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
           # PR を作れなかった組を書くファイル(runner の文脈はジョブの env では使えないので、ここで渡す)
           VULN_FIX_UNRESOLVED: ${{ runner.temp }}/vuln-fix-unresolved.jsonl
         run: bash .github/scripts/frontend-vuln-fix.sh run

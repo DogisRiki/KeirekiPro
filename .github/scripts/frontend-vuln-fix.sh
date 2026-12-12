@@ -112,7 +112,7 @@ still_vulnerable() {
 }
 
 # frontend-test と同じ検査を流す。1つでも失敗すればそこで止め、0 以外で終わる。
-# 部品のスクリプトに bot の PAT を渡さないよう、GH_TOKEN を外して呼ぶ
+# 部品のスクリプトに GitHub App の鍵を渡さないよう、GH_TOKEN を外して呼ぶ
 frontend_test() {
     local c args
     for c in "${FRONTEND_TEST[@]}"; do

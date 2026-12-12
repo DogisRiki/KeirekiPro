@@ -28,13 +28,14 @@
 #   同じコミットで3回を超えて外れたPRには付け直さず、PRへのコメントで所有者に
 #   知らせる。新しいコミットが積まれると再開する(synchronize を起点に含める理由)。
 #
-# なぜ GITHUB_TOKEN ではなくPATで予約するか:
+# なぜ GITHUB_TOKEN ではなく GitHub App の鍵で予約するか:
 #   GITHUB_TOKEN で予約した auto-merge のマージpushは後続のワークフローを起動せず、
 #   依存グラフのスナップショットが欠けて以降のPRが赤になる(#326)。
-#   PAT(BOT_GITHUB_TOKEN)は予約の操作にだけ渡す(RESERVE_TOKEN)。
+#   GitHub App の鍵は、ジョブごとに作り、予約の操作にだけ渡す(RESERVE_TOKEN)。
+#   ワークフローのファイルを変えるPRも予約するため、鍵の権限に workflows を含める。
 #
 # なぜ照会と知らせは github.token で行うか:
-#   PATを使う範囲を予約の操作1つに絞るため。また、知らせのコメントが重ならない
+#   GitHub App の鍵を使う範囲を予約の操作1つに絞るため。また、知らせのコメントが重ならない
 #   ようにする判定は、github-actions[bot] が書いたコメントだけを数える
 #   (lib-notice-comment.sh)。第三者が同じ目印を書いても知らせは抑えられない。
 #   知らせは先頭行の所有者へのメンションで届く。
@@ -71,7 +72,7 @@ on:
   workflow_dispatch:
 
 # GITHUB_TOKEN は、スクリプトの取得(contents: read)と、PRの照会・知らせのコメント
-# (pull-requests: write)にだけ使う。予約は BOT_GITHUB_TOKEN で行う。
+# (pull-requests: write)にだけ使う。予約は GitHub App の鍵で行う。
 # pull_request_target は使わない(PRのコードを特権で実行する危険がある)
 permissions:
   contents: read
@@ -101,7 +102,7 @@ jobs:
     steps:
       # PRのコードは実行しない。スクリプトは base(main)のコミットのものを使う。
       # pull_request のイベントで ref を指定しないとPRとのマージ結果が取得され、
-      # PRが書き換えたスクリプトを書き込み権限とPATつきで実行することになる。
+      # PRが書き換えたスクリプトを書き込み権限と GitHub App の鍵つきで実行することになる。
       # 認証情報は .git に残さない(後続のステップは gh だけでAPIを呼ぶ)
       - name: Checkout base
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,13 +123,26 @@ jobs:
             fi
           done
 
+      # 鍵を作れなくても手順を続け、代わりの文字列を渡す。予約の操作が失敗し、スクリプトが
+      # PRへのコメントで所有者に知らせるためである
+      - name: Create app token
+        id: app_token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       # 判定・予約・知らせはスクリプトが行う。予約できなかったときは、スクリプトが
       # PRへのコメントで所有者に知らせ、知らせを付けられたら終了コード 0 で終える。
       # 赤で終わるのは、PRを照会できない・知らせを付けられないときである
       - name: Reserve auto-merge
         env:
           GH_TOKEN: ${{ github.token }}
-          RESERVE_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+          RESERVE_TOKEN: ${{ steps.app_token.outputs.token || 'app-token-unavailable' }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -uo pipefail
@@ -150,7 +164,7 @@ jobs:
     timeout-minutes: 30
     steps:
       # 定期実行は既定のブランチ(main)で動くが、手動の実行はブランチを選んで起動できる。
-      # ブランチ名を明示し、どちらの起動でも main のスクリプトだけを bot のトークンつきで
+      # ブランチ名を明示し、どちらの起動でも main のスクリプトだけを GitHub App の鍵つきで
       # 動かす(ref を省くと、手動で選んだブランチのスクリプトが動く)。
       # 認証情報は .git に残さない
       - name: Checkout main
@@ -169,12 +183,25 @@ jobs:
             fi
           done
 
+      # 鍵を作れなくても手順を続け、代わりの文字列を渡す。予約の操作が失敗し、スクリプトが
+      # PRへのコメントで所有者に知らせるためである
+      - name: Create app token
+        id: app_token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       # 見直しの対象の一覧と、1件ごとの判定はスクリプトが行う。ここではPRを選ばない。
       # 1件が失敗しても残りのPRを続け、失敗が1件でもあれば赤で終える
       - name: Sweep open PRs
         env:
           GH_TOKEN: ${{ github.token }}
-          RESERVE_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+          RESERVE_TOKEN: ${{ steps.app_token.outputs.token || 'app-token-unavailable' }}
         run: |
           set -uo pipefail
           if ! bash .github/scripts/reserve-auto-merge.sh --sweep; then

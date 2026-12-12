@@ -523,7 +523,7 @@ expect_post_has "failed の知らせに PR 番号がある" "PR #7"
 expect_post_has "failed の知らせに失敗した操作がある" "自動マージの予約"
 expect_post_has "failed の知らせに gh のエラーの要点がある" "enablePullRequestAutoMerge"
 expect_post_has "failed の知らせにしてほしいこと(調査の依頼)がある" "Claude Code"
-expect_post_has "failed の知らせにしてほしいこと(トークンの期限)がある" "トークンの期限"
+expect_post_has "failed の知らせにしてほしいこと(GitHub App の秘密鍵)がある" "GitHub App の秘密鍵が使えるか"
 if grep "^[^${TAB}]*${TAB}api " "$WORK/calls.log" | grep -qv "^${QUERY_TOKEN}${TAB}"; then
     ng "知らせの照会とコメントは標準のトークンで行う"
 else

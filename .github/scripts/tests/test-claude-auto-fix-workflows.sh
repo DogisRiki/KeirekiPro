@@ -29,14 +29,14 @@
 #     check-container-scan.sh を report で呼ぶ。このテストは、scan_check を、check-container-scan.sh を
 #     差し替えたフォルダで実際に動かして確かめる
 #   cooldown-push ジョブ: base(final.patch も当てる)、push。出力 sha に一時のブランチのコミットの SHA を出す。push は、環境変数 GH_TOKEN で
-#     bot の PAT を受け取り、gh auth setup-git で git に資格情報を渡してから push する
+#     GitHub App の鍵を受け取り、gh auth setup-git で git に資格情報を渡してから push する
 #   cooldown-graph ジョブ: make_list
 #   cooldown-judge ジョブ: submit_list、judge_npm、judge_go、judge_ci_tool、
 #     judge_ci_signature、judge、delete_branch
 #     judge_npm judge_go judge_ci_tool は、スクリプトの終わり方を出力 rc に書く。judge は3つの rc と
 #     judge_ci_signature の outcome を環境変数で受け取る。このテストは、この4つの手順を、
 #     スクリプトを差し替えたフォルダで実際に動かして確かめる
-#   ship ジョブ: base、ship
+#   ship ジョブ: base、app_token(GitHub App の期限の短い鍵を作る。cooldown-push ジョブにもある)、ship
 #   report ジョブ: record、upload_outcome、notify
 #   cleanup ジョブ: cleanup(この実行の成果物のうち outcome のほかを消す。このテストは差し替えた gh で動かして確かめる)
 #   振り分けのワークフローの dispatch ジョブ: dispatch(きっかけに合う形で claude-auto-fix-dispatch.sh を呼ぶ)
@@ -134,6 +134,14 @@ needs_has() {
 }
 # ジョブの権限が、渡した JSON と同じか
 perm_is() { jq -e --arg j "$2" --argjson p "$3" '.jobs[$j].permissions == $p' "$1" >/dev/null 2>&1; }
+# 使い方: app_token_is <手順の JSON> <権限の JSON>
+# 手順が GitHub App の鍵を作る手順で、渡す入力が、このリポジトリの App の2つの値と、この権限だけのとき 0 で終わる
+app_token_is() {
+    jq -e --argjson p "$2" "$JQ_NORM"'
+        ((.uses // "") | startswith("actions/create-github-app-token@"))
+        and ((.with // {}) | map_values(norm)) == ({"client-id": "secrets.CI_APP_CLIENT_ID", "private-key": "secrets.CI_APP_PRIVATE_KEY"}
+            + ($p | with_entries(.key |= "permission-" + .)))' >/dev/null 2>&1 <<<"$1"
+}
 # 文字列の中の、正規表現に一致するすべての部分を1行ずつ出す。grep -o は実装によって1行の中の2つ目からの一致を出さないため perl で数える
 all_of() { perl -e 'print "$&\n" while $ARGV[0] =~ /$ARGV[1]/g' "$1" "$2"; }
 # 文字列の中の、決まった文字列の数
@@ -335,7 +343,7 @@ patch_paths() {
 
 # 使い方: patch_run <ジョブ> <手順の id> <ファイルの名前> <中身> <式=値>...
 # 偽の git と gh を置いたフォルダで、手順の中のパスに中身を書いたファイルを置いて手順を動かし、手順の終わり方で終わる。
-# git と gh の呼び方は、フォルダの stub_log に1行ずつ残る。secrets.BOT_GITHUB_TOKEN は BOT0 に置き換える
+# git と gh の呼び方は、フォルダの stub_log に1行ずつ残る。steps.app_token.outputs.token は BOT0 に置き換える
 # (どのジョブのどの手順に現れてよいかは、target_secrets が数で確かめる)
 patch_run() {
     local j=$1 s=$2 f=$3 body=$4 pd p
@@ -347,7 +355,7 @@ patch_run() {
         mkdir -p "$(dirname "$p")" && printf '%s' "$body" >"$p"
     done < <(patch_paths "$j" "$s" "$f")
     : >"$pd/stub_log"
-    run_step "$j" "$s" "$pd" "runner.temp=$pd/rt" "github.workspace=$pd" secrets.BOT_GITHUB_TOKEN=BOT0 "$@" >/dev/null 2>&1
+    run_step "$j" "$s" "$pd" "runner.temp=$pd/rt" "github.workspace=$pd" steps.app_token.outputs.token=BOT0 "$@" >/dev/null 2>&1
 }
 # patch_run の git と gh の引数を1行ずつ出す
 git_calls() { cut -f3 "$WORK/patch/stub_log"; }
@@ -522,8 +530,8 @@ if want target_secrets; then
     all=$(jq -c '.' "$TJ")
     names=$(all_of "$all" 'secrets[^A-Za-z0-9_]?[A-Za-z0-9_]*' | sort -u | tr '\n' ' ')
     bad=$(all_of "$all" 'secrets[^A-Za-z0-9_]?[A-Za-z0-9_]*' |
-        grep -vxE 'secrets\.(CLAUDE_CODE_OAUTH_TOKEN|BOT_GITHUB_TOKEN|GITHUB_TOKEN)' | sort -u | tr '\n' ' ')
-    check "秘密の値は CLAUDE_CODE_OAUTH_TOKEN と BOT_GITHUB_TOKEN と GITHUB_TOKEN だけである(見つかった: $names)" \
+        grep -vxE 'secrets\.(CLAUDE_CODE_OAUTH_TOKEN|CI_APP_CLIENT_ID|CI_APP_PRIVATE_KEY|GITHUB_TOKEN)' | sort -u | tr '\n' ' ')
+    check "秘密の値は CLAUDE_CODE_OAUTH_TOKEN と CI_APP_CLIENT_ID と CI_APP_PRIVATE_KEY と GITHUB_TOKEN だけである(見つかった: $names)" \
         "$([ -z "$bad" ] && echo true || echo false)"
     rc=$(step_text "$TJ" edit run_claude)
     n_all=$(count_of "$all" CLAUDE_CODE_OAUTH_TOKEN)
@@ -532,14 +540,24 @@ if want target_secrets; then
         "$([ "$n_all" -gt 0 ] && [ "$n_all" = "$n_rc" ] && echo true || echo false)"
     check "run_claude の手順の CLAUDE_CODE_OAUTH_TOKEN は secrets.CLAUDE_CODE_OAUTH_TOKEN である" \
         "$([ "$(step_env "$TJ" edit run_claude CLAUDE_CODE_OAUTH_TOKEN)" = secrets.CLAUDE_CODE_OAUTH_TOKEN ] && echo true || echo false)"
-    sh=$(step_text "$TJ" ship ship)
-    n_all=$(count_of "$all" BOT_GITHUB_TOKEN)
-    n_sh=$(count_of "$sh" BOT_GITHUB_TOKEN)
-    n_cp=$(count_of "$(step_text "$TJ" cooldown-push push)" BOT_GITHUB_TOKEN)
-    check "secrets.BOT_GITHUB_TOKEN は ship ジョブの ship の手順と cooldown-push ジョブの push の手順にだけ現れる(全体 $n_all、ship $n_sh、cooldown-push $n_cp)" \
+    for s in CI_APP_CLIENT_ID CI_APP_PRIVATE_KEY; do
+        n_all=$(count_of "$all" "$s")
+        n_sh=$(count_of "$(step_text "$TJ" ship app_token)" "$s")
+        n_cp=$(count_of "$(step_text "$TJ" cooldown-push app_token)" "$s")
+        check "secrets.$s は ship ジョブと cooldown-push ジョブの app_token の手順にだけ現れる(全体 $n_all、ship $n_sh、cooldown-push $n_cp)" \
+            "$([ "$n_sh" -gt 0 ] && [ "$n_cp" -gt 0 ] && [ "$n_all" = "$((n_sh + n_cp))" ] && echo true || echo false)"
+    done
+    n_all=$(count_of "$all" app_token.outputs)
+    n_sh=$(count_of "$(step_text "$TJ" ship ship)" steps.app_token.outputs.token)
+    n_cp=$(count_of "$(step_text "$TJ" cooldown-push push)" steps.app_token.outputs.token)
+    check "app_token の手順が作る鍵は ship ジョブの ship の手順と cooldown-push ジョブの push の手順にだけ渡る(全体 $n_all、ship $n_sh、cooldown-push $n_cp)" \
         "$([ "$n_sh" -gt 0 ] && [ "$n_cp" -gt 0 ] && [ "$n_all" = "$((n_sh + n_cp))" ] && echo true || echo false)"
-    check "ship と cooldown-push の手順の GH_TOKEN は secrets.BOT_GITHUB_TOKEN である" \
-        "$([ "$(step_env "$TJ" ship ship GH_TOKEN)" = secrets.BOT_GITHUB_TOKEN ] && [ "$(step_env "$TJ" cooldown-push push GH_TOKEN)" = secrets.BOT_GITHUB_TOKEN ] && echo true || echo false)"
+    check "ship と cooldown-push の手順の GH_TOKEN は app_token の手順が作る鍵である" \
+        "$([ "$(step_env "$TJ" ship ship GH_TOKEN)" = steps.app_token.outputs.token ] && [ "$(step_env "$TJ" cooldown-push push GH_TOKEN)" = steps.app_token.outputs.token ] && echo true || echo false)"
+    check "ship の鍵の権限は contents と pull-requests と workflows の write と issues の read だけである" \
+        "$(yes_if app_token_is "$(step_text "$TJ" ship app_token)" '{"contents":"write","pull-requests":"write","workflows":"write","issues":"read"}')"
+    check "cooldown-push の鍵の権限は contents と workflows の write だけである" \
+        "$(yes_if app_token_is "$(step_text "$TJ" cooldown-push app_token)" '{"contents":"write","workflows":"write"}')"
     ed=$(job_text "$TJ" edit)
     mt=$(step_text "$TJ" edit materials)
     n_ed=$(token_count "$ed")
@@ -558,7 +576,7 @@ if want target_secrets; then
         "$(jq '[.jobs | (.prepare, .edit, .verify, ."verify-image", .ship) | .steps[]?
             | select((.uses // "") | startswith("actions/checkout@"))] as $c
             | ($c | length) > 0 and all($c[]; (.with["persist-credentials"] | tostring) == "false")' "$TJ")"
-    # cooldown-push も checkout の認証を残さず、push の手順で bot の PAT を使う
+    # cooldown-push も checkout の認証を残さず、push の手順で GitHub App の鍵を使う
     check "すべてのジョブの checkout が、cooldown の3つのジョブを含めて、persist-credentials: false である" \
         "$(jq 'def co: .steps[]? | select((.uses // "") | startswith("actions/checkout@"));
             ([.jobs."cooldown-push" | co] | length) > 0 and ([.jobs."cooldown-graph" | co] | length) > 1 and ([.jobs."cooldown-judge" | co] | length) > 1
@@ -1029,11 +1047,11 @@ if want target_cooldown_push_if; then
     pb=$(sed -n 's/^branch=//p' "$WORK/patch/out" 2>/dev/null)
     check "cooldown-push が一時のブランチ fix/claude-auto-fix-cooldown-<種類>-<key のスラグ> に push し、その名前を出力 branch に出す(出力: ${pb:-なし})" \
         "$(if [ "$e" -eq 0 ] && [ "$pb" = fix/claude-auto-fix-cooldown-go-module-golang-org-x-net-v0-1 ] && git_calls | grep -E '(^| )push( |$)' | grep -qF "refs/heads/$pb" && [ "$(jq -r "$JQ_NORM"' .jobs."cooldown-push".outputs.branch | norm' "$TJ")" = steps.push.outputs.branch ] && [ "$(jq -r "$JQ_NORM"' .jobs."cooldown-push".outputs.sha | norm' "$TJ")" = steps.push.outputs.sha ]; then echo true; else echo false; fi)"
-    # GitHub は .github/workflows/ を変えるコミットを GITHUB_TOKEN で push させないので、bot の PAT で push する。
-    # gh auth setup-git が GH_TOKEN の PAT を git に渡したあとに、git push が同じ GH_TOKEN のもとで動くこと
+    # GitHub は .github/workflows/ を変えるコミットを GITHUB_TOKEN で push させないので、GitHub App の鍵で push する。
+    # gh auth setup-git が GH_TOKEN の鍵を git に渡したあとに、git push が同じ GH_TOKEN のもとで動くこと
     ga=$(awk -F'\t' '$1 == "gh" && $3 == "auth setup-git" && $6 == "BOT0" && !g { g = NR }
         $1 == "git" && $3 ~ /(^| )push( |$)/ { p = NR; t = $6 } END { if (g && p > g && t == "BOT0") print "yes" }' "$WORK/patch/stub_log" 2>/dev/null)
-    check "cooldown-push の push の手順が、GH_TOKEN の bot の PAT で gh auth setup-git を動かしてから push する" \
+    check "cooldown-push の push の手順が、GH_TOKEN の GitHub App の鍵で gh auth setup-git を動かしてから push する" \
         "$([ "$e" -eq 0 ] && [ "$ga" = yes ] && echo true || echo false)"
     check "cooldown-push の権限は contents: read だけである" "$(yes_if perm_is "$TJ" cooldown-push '{"contents":"read"}')"
     cp=$(job_text "$TJ" cooldown-push)
@@ -1326,14 +1344,23 @@ if want dispatch_secrets; then
     check "secrets.CLAUDE_CODE_OAUTH_TOKEN が現れない" "$(if ! has "$all" "CLAUDE_CODE_OAUTH_TOKEN"; then echo true; else echo false; fi)"
     # run-branch ジョブの、claude-auto-fix-run-branch.sh を tests/ の外から呼ぶ手順
     rbs=$(jq -c 'first(.jobs["run-branch"].steps[]? | select((.run // "") | test("(^|[^-[:alnum:]_])claude-auto-fix-run-branch\\.sh"))) // empty' "$DJ")
-    n_all=$(count_of "$all" BOT_GITHUB_TOKEN)
-    n_rb=$(count_of "$rbs" BOT_GITHUB_TOKEN)
+    n_all=$(count_of "$all" app_token.outputs)
+    n_rb=$(count_of "$rbs" steps.app_token.outputs.token)
     [ -n "$rbs" ] || rbs='{}'
     gt=$(jq -r "$JQ_NORM"' .env.GH_TOKEN | norm' <<<"$rbs")
-    check "secrets.BOT_GITHUB_TOKEN は run-branch ジョブの claude-auto-fix-run-branch.sh を呼ぶ手順にだけ現れる(全体 $n_all、手順 $n_rb、手順の GH_TOKEN: ${gt:-なし})" \
-        "$([ "$n_rb" -gt 0 ] && [ "$n_all" = "$n_rb" ] && [ "$gt" = secrets.BOT_GITHUB_TOKEN ] && echo true || echo false)"
-    bad=$(all_of "$all" 'secrets[^A-Za-z0-9_]?[A-Za-z0-9_]*' | grep -vxE 'secrets\.(GITHUB_TOKEN|BOT_GITHUB_TOKEN)' | sort -u | tr '\n' ' ')
-    check "秘密の値は GITHUB_TOKEN と BOT_GITHUB_TOKEN のほかに無い(外れ: ${bad:-なし})" "$([ -z "$bad" ] && echo true || echo false)"
+    check "app_token の手順が作る鍵は run-branch ジョブの claude-auto-fix-run-branch.sh を呼ぶ手順にだけ渡る(全体 $n_all、手順 $n_rb、手順の GH_TOKEN: ${gt:-なし})" \
+        "$([ "$n_rb" -gt 0 ] && [ "$n_all" = "$n_rb" ] && [ "$gt" = steps.app_token.outputs.token ] && echo true || echo false)"
+    at=$(step_text "$DJ" run-branch app_token)
+    for s in CI_APP_CLIENT_ID CI_APP_PRIVATE_KEY; do
+        n_all=$(count_of "$all" "$s")
+        n_at=$(count_of "$at" "$s")
+        check "secrets.$s は run-branch ジョブの app_token の手順にだけ現れる(全体 $n_all、手順 $n_at)" \
+            "$([ "$n_at" -gt 0 ] && [ "$n_all" = "$n_at" ] && echo true || echo false)"
+    done
+    check "run-branch の鍵の権限は contents と workflows の write だけである" \
+        "$(yes_if app_token_is "$at" '{"contents":"write","workflows":"write"}')"
+    bad=$(all_of "$all" 'secrets[^A-Za-z0-9_]?[A-Za-z0-9_]*' | grep -vxE 'secrets\.(GITHUB_TOKEN|CI_APP_CLIENT_ID|CI_APP_PRIVATE_KEY)' | sort -u | tr '\n' ' ')
+    check "秘密の値は GITHUB_TOKEN と CI_APP_CLIENT_ID と CI_APP_PRIVATE_KEY のほかに無い(外れ: ${bad:-なし})" "$([ -z "$bad" ] && echo true || echo false)"
 fi
 
 if want dispatch_conditions; then
