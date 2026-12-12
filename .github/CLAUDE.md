@@ -17,23 +17,13 @@
 `.github/workflows/actions.lock` は、ワークフローが使うアクションと、アクションの中で使うアクションのコミットを記録したファイルである。GitHub の拡張 `gh-actions-lock` が作るので、手で書き換えない。
 必須の検査 `escape-hatch` の「Check workflow lockfile」の手順が、ワークフローと lockfile の食い違いを見つけて赤にする。
 
-- ワークフローか `.github/actions/` の共通の手順で、`uses:` の行を足す、消す、版を変えるときは、同じ PR で lockfile も作り直す。ワークフローのファイルを足すときと消すときも同じである
+- ワークフローか `.github/actions/` の共通の手順で、`uses:` の行を足す、消す、版を変えるときは、同じ PR で lockfile も作り直す必要がある。ワークフローのファイルを足すときと消すときも同じである
 - 同じリポジトリの共通の手順は、`uses: $/.github/actions/<名前>` の形で呼ぶ。`./` で呼ぶと、共通の手順の中で使うアクションが lockfile に記録されない。`check-action-pinning.sh` が `./` の呼び方を赤にする
-- 作り直すコマンドは次の形だけにする。`--no-narrow` を外すと、`uses:` の40桁の SHA がタグに書き換わり、`check-action-pinning.sh` が赤になる
-
-```bash
-gh actions-lock --no-narrow --no-interactive
-```
-
-- 見張りのプログラムは、Claude の Bash からのこのコマンドを止める。Claude は、道具のファイルを直に動かすなどの別の経路で通さず、`uses:` を書き換え終えてから、このコマンドを打つよう所有者に頼む
-- 所有者に渡すコマンドは、Claude の作業フォルダの絶対のパスを入れた次の形にする。所有者のターミナルは本体のフォルダを開いていることがあり、上のコマンドだけを渡すと、本体のフォルダのワークフローが調べられるためである
-
-```powershell
-Push-Location '<Claude の作業フォルダの絶対のパス>'; try { gh actions-lock --no-narrow --no-interactive } finally { Pop-Location }
-```
-
-- `--accept-moved` は付けない。記録したコミットが配布元から消えたときに、調べないまま新しいコミットを受け入れてしまうためである
-- 作り直したあと、Claude は差分を読み、変えたアクションのほかの記録が変わっていないことと、`uses:` の行が書き換わっていないことを確かめる
+- 作り直すのは、GitHub のワークフロー「Relock Actions」(`.github/workflows/relock-actions.yaml`)である。`.github/workflows/` か `.github/actions/` を変えた PR が push されると、ワークフローが lockfile を作り直し、変わっていれば同じ PR にコミットする。Claude は、自分で lockfile を作り直さず、所有者にコマンドを打つよう頼まない
+- Claude は、`uses:` を変えた変更を push したあと、`git fetch origin` と `git merge origin/<ブランチ>` で、ワークフローが足したコミットを作業フォルダに取り込んでから次の変更をコミットする。取り込まないと、次の push が拒まれる
+- Claude は、ワークフローが足したコミットの差分を読み、変えたアクションのほかの記録が変わっていないことを確かめてから、所有者に承認を頼む
+- lockfile が main とぶつかったときは、Claude は main の側の中身を採って push する。PR の変更の分は、ワークフローが足し直す
+- ワークフローは、道具に `--no-narrow` を付け、`--accept-moved` を付けない。`--no-narrow` を外すと、`uses:` の40桁の SHA がタグに書き換わる。`--accept-moved` を付けると、記録したコミットが配布元から消えたときに、調べないまま新しいコミットを受け入れてしまう
 
 ## シェルのスクリプトのテスト
 
