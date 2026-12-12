@@ -1,7 +1,22 @@
 {
     "language": "japanese",
+    "enableArtifact": false,
+    "enabledPlugins": {
+        "anthropic-skills@inline": false
+    },
     "skillOverrides": {
-        "ship-local": "off"
+        "ship-local": "off",
+        "anthropic-skills:computer-use": "off",
+        "anthropic-skills:docs": "off",
+        "anthropic-skills:docx": "off",
+        "anthropic-skills:google-workspace": "off",
+        "anthropic-skills:import-memory": "off",
+        "anthropic-skills:morning": "off",
+        "anthropic-skills:pdf": "off",
+        "anthropic-skills:pptx": "off",
+        "anthropic-skills:skill-creator": "off",
+        "anthropic-skills:xlsx": "off",
+        "dataviz": "off"
     },
     "env": {
         "MSYS2_ARG_CONV_EXCL": "*",
@@ -53,6 +68,15 @@
             "Bash(bash .claude/scripts/gate-work/gate-work.sh *)"
         ],
         "deny": [
+            "Workflow",
+            "SearchPlugins",
+            "SuggestPluginInstall",
+            "SuggestSkills",
+            "mcp__claude-artifacts",
+            "mcp__visualize",
+            "mcp__computer-use",
+            "mcp__claude_ai_Claude_Docs",
+            "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c",
             "Bash(git push --force*)",
             "Bash(git push -f*)",
             "Bash(git push origin main)",

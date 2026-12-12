@@ -54,8 +54,6 @@ my %TURN_FROM = (
 use constant RESUME_MARK => '[resume-after-usage-limit]';
 # 仕事の識別子として書き残してよい値の形(会話の文を書き残さないため、形を限る)
 my $ID_RE = qr/\A[A-Za-z0-9_-]{1,64}\z/;
-# まとめの出来事のコメントの、Issue の番号のあとの文(gh issue close --comment "#<K> に統合した。")
-my $MERGED_COMMENT = do { my $s = ' に統合した。'; utf8::decode($s); $s };
 # 別に起こしたセッションの識別子の形
 my $LOCAL_RE = qr/(?<![A-Za-z0-9_])(local_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![0-9a-f])/;
 # Bash の道具で、ファイルの中身を読むコマンドの名前。引数のファイルを読んだ印を書く
@@ -1031,7 +1029,7 @@ sub bash_read_paths {
     return @paths;
 }
 
-# 受け持ちとまとめの出来事。結果が失敗でないときだけ、結果を読んだときに書く
+# 受け持ちの出来事。結果が失敗でないときだけ、結果を読んだときに書く
 # コマンドの文字列は、出来事の形を見るためだけに読み、書かない
 sub shell_event {
     my ($cmd) = @_;
@@ -1043,12 +1041,6 @@ sub shell_event {
             $branch = $2;
         }
         return { k => 'recv', how => $how, issue => $n + 0, branch => $branch };
-    }
-    if ($cmd =~ /gh[ \t]+issue[ \t]+close[ \t]+#?(\d{1,9})(?![\w-])([^\n;&|]*)/) {
-        my ($m, $rest) = ($1, $2);
-        return undef unless $rest =~ /--reason(?:[ \t]+|=)(["'])not planned\1/;
-        return undef unless $rest =~ /--comment(?:[ \t]+|=)(["'])#(\d{1,9})\Q$MERGED_COMMENT\E\1/;
-        return { k => 'merge', from => $m + 0, to => $2 + 0 };
     }
     return undef;
 }

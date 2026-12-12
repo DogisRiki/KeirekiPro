@@ -17,7 +17,7 @@
 | `.github/` | CI/CD・ガードレール(CODEOWNERS保護) | - |
 | `.kiro/specs/` | spec(仕様書。監査証跡としてコミット) | - |
 | `.kiro/steering/` | steering(プロジェクト知識) | - |
-| `doc/` | 設計図(クラス図・ER図・インフラ設計等)と人間向けの運用文書 | - |
+| `doc/` | 設計図(ER図・パッケージ図)と手順書 | `doc/CLAUDE.md` |
 
 ## 品質ゲート(shellcheck のほかは `run-check.sh` 経由。コマンドと順番は `/verify-frontend` `/verify-backend` `/verify-terraform` の各スキルに従う)
 
@@ -71,7 +71,7 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 ## 作業規約
 
 - 依頼範囲外のファイルを変更しない。スタイル調整目的の全面書き換えをしない
-- `.github/workflows/` のワークフローを追加・変更・削除したPRでは、READMEのワークフロー一覧表とMermaid図も更新する
+- コードを変えて、READMEの本番環境構成図、`doc/設計図/` のER図かパッケージ図と食い違うときは、同じ変更で図も直す
 - CI のワークフローが呼ぶスクリプトを作るか直すときは、置き場所によらず、PRの前に `.github/CLAUDE.md` の「CI で動くスクリプトを手元で確かめる」に従う
 - 外部技術の仕様は Context7 MCP または公式ドキュメントで現行版を確認してから使う
 - 外部ツールの仕様やエラーは、記憶で判断せず公式ドキュメントとissueを調査してから実装・提案する(根拠URLを添える)
@@ -106,7 +106,7 @@ AIがIssueの本文とその時点のコードを調べ、4つの観点で判断
   spec-reviewer は本文だけを判定の基準にし、「## 調べた事実」と「## 試した結果」の節を要望として読まない。Issueのコメントは要望として読まない。
 - 着手: Issueへの着手は、所有者が `/start #N` を打って始める。所有者が「#N をやって」のように言葉で着手を頼んだときも、AIは `/start` に従う。
   会話が worktree で開かれていないときは、AIは所有者に尋ねずに EnterWorktree で worktree に移ってから着手する(手順は `.claude/skills/start/SKILL.md` の「Step 1.4」)。
-  所有者に尋ねる問いがあれば、AIは答えをIssueの本文の「決めた方式」に書き足してから実装する。AIは、着手のときに、まとめたほうがよいほかのIssueを探し、あれば所有者に提案する(進め方ごとの手順の全文は `.claude/skills/start/SKILL.md` の「Step 5.5」「Step 6」「Step 7」)
+  所有者に尋ねる問いがあれば、AIは答えをIssueの本文の「決めた方式」に書き足してから実装する(進め方ごとの手順の全文は `.claude/skills/start/SKILL.md` の「Step 6」「Step 7」)
 - spec の各段階のコマンド(`/kiro-spec-init` `/kiro-spec-requirements` `/kiro-spec-design` `/kiro-spec-tasks` `/kiro-impl`)は所有者が打つ。
   AIは起動しない(`disable-model-invocation` により、AIからは起動できない)。必要なときは所有者に打つよう依頼する
 - Phase 1(仕様化):

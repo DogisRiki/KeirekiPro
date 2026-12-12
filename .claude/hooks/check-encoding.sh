@@ -25,7 +25,7 @@ ext=$(printf '%s' "${file_path##*.}" | tr '[:upper:]' '[:lower:]')
 case ".$ext" in
     .ts | .tsx | .js | .jsx | .go | .tmpl | .md | .json | .yaml | .yml | \
         .sql | .xml | .html | .css | .sh | .ps1 | .txt | \
-        .pu | .properties | .toml | .tf | .tfvars | .hcl | .mjs | .cjs) ;;
+        .properties | .toml | .tf | .tfvars | .hcl | .mjs | .cjs) ;;
     *) exit 0 ;;
 esac
 

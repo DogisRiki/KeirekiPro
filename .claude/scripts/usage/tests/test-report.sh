@@ -248,10 +248,9 @@ mkdb 'prs => [
     pr(40, "MERGED", "Closes #601\n", "feat/o", "2026-11-01T16:00:00Z", "'"$SHA"'"),
     pr(41, "MERGED", "Closes #602\n", "feat/q", "2026-11-01T16:00:00Z", "'"$SHA"'"),
     pr(42, "MERGED", "Closes #611\n", "feat/s", "2026-11-01T16:00:00Z", "'"$SHA"'"),
-    pr(50, "MERGED", "Closes #701\n", "feat/k", "2026-11-01T16:00:00Z", "'"$SHA"'"),
     pr(60, "MERGED", "Closes #800\n", "feat/w", "2026-10-21T00:00:00Z", "'"$SHA"'"),
     pr(70, "MERGED", "Closes #900\n", "feat/x", "2026-10-02T00:00:00Z", "'"$SHA"'") ],
-  issues => [ iss(501), iss(502), iss(600), iss(601, 600), iss(602, 600), iss(610), iss(611), iss(700), iss(701) ]'
+  issues => [ iss(501), iss(502), iss(600), iss(601, 600), iss(602, 600), iss(610), iss(611) ]'
 newstate
 # s1: #501 を受け持ち、補助役を動かし、別のセッションを起こし、/request に移り、#502 を受け持つ
 rec s1 '{"k":"meta","session":"s1"}' \
@@ -286,10 +285,6 @@ rec s6 '{"k":"recv","ts":1790833150,"how":"takeover","issue":600,"branch":null}'
     '{"k":"recv","ts":1790833210,"how":"claim","issue":602,"branch":"feat/q"}' '{"k":"msg","ts":1790833300,"id":"p3"}'
 rec s7 '{"k":"recv","ts":1790833400,"how":"claim","issue":610,"branch":"feat/r"}' '{"k":"msg","ts":1790833500,"id":"q1"}' \
     '{"k":"recv","ts":1790833600,"how":"claim","issue":611,"branch":"feat/s"}' '{"k":"msg","ts":1790833700,"id":"q2"}'
-# s8: #700 を受け持ち、#700 を #701 にまとめ、#701 を受け持つ
-rec s8 '{"k":"stage","ts":1790833800,"name":"start","issue":700,"spec_stage":null}' '{"k":"msg","ts":1790833900,"id":"r1"}' \
-    '{"k":"merge","ts":1790833950,"from":700,"to":701}' \
-    '{"k":"recv","ts":1790834000,"how":"claim","issue":701,"branch":"feat/k"}' '{"k":"msg","ts":1790834100,"id":"r2"}'
 # s9: 受け持ちの出来事が無く、ほかのブランチのあとに #800 のブランチで動く。s10: #900 のマージのあとにだけ動く
 rec s9 '{"k":"branch","ts":1790899200,"name":"other"}' '{"k":"msg","ts":1790899300,"id":"w0"}' \
     '{"k":"branch","ts":1791244800,"name":"feat/w"}' '{"k":"msg","ts":1791244810,"id":"w1"}'
@@ -302,7 +297,6 @@ check "分けた Issue では、親の区切りが最初に受け持った子に
 : >"$FAKE_GH_DIR/calls.log"
 check "親の区切りは、2つ目に受け持った子には入らない" "$(issue_ids 602)/$(grep -c '^issue view 602' "$FAKE_GH_DIR/calls.log")" "p3/0//0"
 check "親子でない Issue のあとに受け持った Issue には、前の区切りが入らない" "$(issue_ids 611)" "q2/0/"
-check "まとめた Issue では、まとめられた Issue の区切りが入る" "$(issue_ids 701)" "r1,r2/0/"
 run 501
 check "開始日が、初めて受け持った日(所有者の PC の時間帯の日付)になる" "$RC/$(rj 'R("start_date")')" "0/2026-09-30"
 run 800
