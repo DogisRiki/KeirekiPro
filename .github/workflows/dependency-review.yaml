@@ -178,6 +178,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
       # 判定スクリプトと、判定に使う確認のスクリプト自身のテスト。1本でも落ちた
       # 場合は検査も失敗させる(fail-closed)。外部への問い合わせはスタブするため

@@ -69,7 +69,7 @@ on:
   # workflow_run は既定のブランチ(main)で動くので、OIDC の sub は
   # repo:OWNER/REPO:ref:refs/heads/main になり、スキャン用のロールの信頼条件に合う
   # (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)。
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] 所有者が起動するリリースだけをきっかけにし、main のコードだけを動かす
     workflows: [Production Release]
     types: [completed]
   # Go 版のイメージは main の docker/backend/Dockerfile.prod から、
@@ -81,10 +81,8 @@ on:
       - 'docker/backend/**'
   workflow_dispatch:
 
-permissions:
-  contents: read
-  id-token: write
-  issues: write
+# 権限は、ジョブごとに、そのジョブの作業に要るものだけを宣言する
+permissions: {}
 
 concurrency:
   # 実行中に次が走るとIssue操作が交錯する。走行中は後発を待たせる。
@@ -119,6 +117,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Prepare work paths
         run: |
@@ -210,6 +210,11 @@ jobs:
     # Issue に触らない。
     needs: scheduled-go-image-scan
     runs-on: ubuntu-latest
+    # id-token: write は、AWS のロールを引き受けるのに使う
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
     # 検査対象はレジストリにある成果物で、ここでは組み立てを行わない。
     # 既定の360分を握らせないために明示する。
     timeout-minutes: 30
@@ -217,6 +222,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # テストを先頭に置く。container-scan-issue.sh は Issue のクローズという
       # 後戻りしにくい操作を持つため、スクリプトが壊れている状態で
@@ -282,7 +289,11 @@ jobs:
       #
       # コンテナは添字ではなく名前で選ぶ。サイドカーが追加されたときに
       # 別のコンテナを検査して緑になることを防ぐ。要素数がちょうど1でなければ失敗させる。
+      #
+      # イメージの名前は GITHUB_ENV に書かず、ステップの出力で渡す。GITHUB_ENV に
+      # 書いた値は、あとのすべてのステップの環境変数になるためである。
       - name: Identify running image
+        id: image
         run: |
           set -euo pipefail
 
@@ -352,7 +363,7 @@ jobs:
             exit 1
           fi
 
-          echo "IMAGE_REF=${image_ref}" >>"$GITHUB_ENV"
+          echo "ref=${image_ref}" >>"$GITHUB_OUTPUT"
           echo "::notice::稼働中のイメージ: ${image_ref}"
           {
             echo "### 稼働中イメージの脆弱性検査"
@@ -369,6 +380,8 @@ jobs:
       # docker デーモンには存在しないため、既定の探索順に任せない。
       # --ignore-unfixed も --severity も付けない(全件を提示するため)。
       - name: Scan running image
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
         run: |
           set -euo pipefail
           start=$(date +%s)
@@ -442,6 +455,7 @@ jobs:
       - name: Update issues
         env:
           GH_TOKEN: ${{ github.token }}
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
         run: |
           set -euo pipefail
 

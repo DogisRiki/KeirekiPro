@@ -54,9 +54,8 @@ on:
 # Dependabot secrets にも登録する。
 # pull_request_target は使わない。Dependabot発のPRには例外があり、
 # secretsも書き込み権限も得られないうえ、PRのコードを特権で実行する危険がある。
-permissions:
-  contents: write
-  pull-requests: write
+# 権限は、ジョブごとに、そのジョブの作業に要るものだけを宣言する。
+permissions: {}
 
 jobs:
   auto-merge:
@@ -73,6 +72,10 @@ jobs:
       group: dependabot-auto-merge-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
+    # contents: write は、付いている予約を外すのに使う
+    permissions:
+      contents: write
+      pull-requests: write
     # gh api には時間の上限が無い。応答が返らないときに既定の360分を握らせない。
     # 時間の上限は各ステップにも付け、その合計(19分)より job の上限を大きくする。
     # job の上限に達すると job は取り消し扱いになり、!cancelled() の予約の取り消しが
@@ -216,6 +219,10 @@ jobs:
       group: dependabot-auto-merge-recheck
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    # このジョブは予約を外さないので、contents は読むだけにする
+    permissions:
+      contents: read
+      pull-requests: write
     # 最大100件のPRを1件ずつ判定する。gh api の応答が返らないときに
     # 既定の360分を握らせない
     timeout-minutes: 30

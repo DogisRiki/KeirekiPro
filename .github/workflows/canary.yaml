@@ -35,8 +35,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          # デフォルトのGITHUB_TOKENではカナリアPRのCIが発火しないため、GitHub App の鍵を使う
-          token: ${{ steps.app_token.outputs.token }}
+          persist-credentials: false
 
       - name: Configure bot identity
         run: |
@@ -53,6 +52,8 @@ jobs:
 
       - name: Create canary PRs
         env:
+          # デフォルトのGITHUB_TOKENではカナリアPRのCIが発火しないため、GitHub App の鍵を使う。
+          # 鍵は checkout に渡さず、push をするこの手順の環境変数だけに入れる
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
         run: |
           chmod +x .github/scripts/create-canary-prs.sh

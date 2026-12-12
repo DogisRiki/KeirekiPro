@@ -33,7 +33,7 @@ name: CodeQL Recheck
 # codeql-complete を画面の「Re-run failed jobs」で動かし直せる。
 
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] main のファイルだけを読み、PR のコードを取り出さない
     workflows: [CodeQL]
     types: [completed]
   schedule:
