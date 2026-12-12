@@ -44,9 +44,33 @@ run_test() { # <テスト名> <関数>
 }
 
 # フックを動かし、標準出力を OUT に、終了コードを CODE に入れる
-run_hook() {
-    OUT=$(printf '{"prompt":"テスト"}' | CLAUDE_PROJECT_DIR="$PROJECT" bash "$HOOK")
+run_hook() { # [フックの入力。省けば所有者の入力]
+    local input='{"prompt":"テスト"}'
+    [ $# -eq 0 ] || input="$1"
+    OUT=$(printf '%s' "$input" | CLAUDE_PROJECT_DIR="$PROJECT" bash "$HOOK")
     CODE=$?
+}
+
+# 決まりが1つだけの決まりのファイルを置く
+write_one_rule() {
+    printf '## 決まり\n\n### 造語を使わない\n\nClaude は、造語を使わない。\n' >"$RULES"
+}
+
+# フックが何も書かずに0で終わることを確かめる
+expect_silent() { # <フックの入力>
+    run_hook "$1"
+    [ "$CODE" -eq 0 ] || die "終了コードが0でない: $CODE(入力: $1)"
+    [ -z "$OUT" ] || die "通知なのに決まりを書いた(入力: $1):
+$OUT"
+}
+
+# フックが決まりを書いて0で終わることを確かめる
+expect_rules() { # <フックの入力>
+    run_hook "$1"
+    [ "$CODE" -eq 0 ] || die "終了コードが0でない: $CODE(入力: $1)"
+    [ "$OUT" = "$HEADER
+- 造語を使わない: Claude は、造語を使わない。" ] || die "決まりを書かなかった(入力: $1):
+$OUT"
 }
 
 # 文字数(バイトではない)を数える
@@ -153,6 +177,34 @@ t_over_limit() {
     esac
 }
 
+t_notification() {
+    write_one_rule
+    expect_silent '{"prompt":"<task-notification>\n<task-id>a1</task-id>\n</task-notification>"}'
+    expect_silent '{"prompt":"<agent-message from=\"a1\">\n報告\n</agent-message>"}'
+    expect_silent '{"prompt":"Another Claude session sent a message:\n<agent-message from=\"a1\">\n報告\n</agent-message>"}'
+}
+
+t_notification_without_rules_file() {
+    expect_silent '{"prompt":"<task-notification>\n</task-notification>"}'
+}
+
+t_owner_input() {
+    write_one_rule
+    expect_rules '{"prompt":"はい"}'
+    expect_rules '{"prompt":"/start #1"}'
+    # 所有者が、通知の文を途中に引いて尋ねたとき
+    expect_rules '{"prompt":"これは何?\n<task-notification>\n</task-notification>"}'
+    expect_rules '{"prompt":"Another Claude session sent a message: とは何?"}'
+}
+
+t_unknown_input() {
+    write_one_rule
+    expect_rules ''
+    expect_rules 'JSON でない文'
+    expect_rules '{"session_id":"s1"}'
+    expect_rules '{"prompt":["<task-notification>"]}'
+}
+
 # settings.json を JSON::PP で読み、UserPromptSubmit に、このフックを timeout 10 で呼ぶ項目が1つだけあるかを確かめる
 t_registered() {
     local problems
@@ -190,6 +242,11 @@ run_test "決まりのファイルが無いとき、読めないことの1行だ
 run_test "## 決まり の節が無いとき、読めないことの1行だけを書き、0で終わる" t_no_section
 echo "--- 長さ"
 run_test "9千字を超えるとき、出力が1万字を超えず、最後に残りを開くよう促す1行がある" t_over_limit
+echo "--- 通知と所有者の入力"
+run_test "通知が届いたとき、何も書かず、0で終わる" t_notification
+run_test "通知が届いたとき、決まりのファイルが無くても何も書かない" t_notification_without_rules_file
+run_test "所有者が入力したとき、通知の文を途中に引いていても決まりを書く" t_owner_input
+run_test "入力を読めないとき、決まりを書く" t_unknown_input
 echo "--- 登録"
 run_test "settings.json の UserPromptSubmit に、このフックが10秒の打ち切りで登録されている" t_registered
 
