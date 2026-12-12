@@ -67,6 +67,13 @@ jobs:
         # actionlintはこの形式を検査しないため、独立した検査として持つ
         run: bash .github/scripts/check-action-pinning.sh
 
+      - name: Check workflow lockfile
+        # ワークフローが使うアクションと、アクションの中で使うアクションのコミットが、すべて
+        # lockfile(.github/workflows/actions.lock)に記録されているかを検査する。記録したコミットが
+        # アクションの配布元のリポジトリにあるかも、GitHub に問い合わせて確かめる。
+        # lockfile の作り直し方は .github/CLAUDE.md の「lockfile を作り直す」にある
+        uses: github/gh-actions-lock@5fa07d19c267d19e29f4341f10fdf7f516375038 # verify/v0.5.1
+
       - name: Check CI tool version placement
         # CI の道具(Node.js・Trivy・Terraform)の版の行が、すべて
         # .github/ci-tool-versions.json の書き場所か対象外の一覧にあるかを検査する。
@@ -424,7 +431,7 @@ jobs:
 
       # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
       - name: Setup frontend
-        uses: ./.github/actions/frontend-setup
+        uses: $/.github/actions/frontend-setup
 
       - name: Dead code report (knip)
         continue-on-error: true

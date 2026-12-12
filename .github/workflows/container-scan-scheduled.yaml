@@ -132,7 +132,7 @@ jobs:
       # Trivy の本体はキャッシュから戻さない。理由は container-scan.yaml の
       # 同じステップのコメントにある。
       - name: Setup Trivy
-        uses: ./.github/actions/verified-trivy
+        uses: $/.github/actions/verified-trivy
         with:
           trivy-version: ${{ env.TRIVY_VERSION }}
 
@@ -261,7 +261,7 @@ jobs:
       # Trivy の本体はキャッシュから戻さない。理由は container-scan.yaml の
       # 同じステップのコメントにある。
       - name: Setup Trivy
-        uses: ./.github/actions/verified-trivy
+        uses: $/.github/actions/verified-trivy
         with:
           trivy-version: ${{ env.TRIVY_VERSION }}
 

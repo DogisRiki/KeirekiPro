@@ -202,7 +202,7 @@ fake_test() { # 失敗させる引数
 ci_cmds=$(awk -v setup="$SETUP_YAML" '
                function from_setup(l) { while ((getline l <setup) > 0) if (l ~ /run: pnpm /) { sub(/.*run: pnpm /, "", l); print "--dir frontend " l }; close(setup) }
                /^  frontend-test:/ { f = 1; next } f && /^  [^ #]/ { f = 0 }
-               f && /uses: \.\/\.github\/actions\/frontend-setup *$/ { from_setup() }
+               f && /uses: \$\/\.github\/actions\/frontend-setup *$/ { from_setup() }
                f && /run: pnpm / { sub(/.*run: pnpm /, ""); print "--dir frontend " $0 }' "$CI_YAML")
 if [ "$(wc -l <<<"$ci_cmds")" -ge 5 ]; then ok "ci.yaml の frontend-test から pnpm のコマンドを読めた"
 else ng "ci.yaml の frontend-test から pnpm のコマンドを読めない: [$ci_cmds]"; fi

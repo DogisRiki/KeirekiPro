@@ -576,10 +576,10 @@ if want target_secrets; then
         "$(jq '[.jobs | (.prepare, .edit, .verify, ."verify-image", .ship) | .steps[]?
             | select((.uses // "") | startswith("actions/checkout@"))] as $c
             | ($c | length) > 0 and all($c[]; (.with["persist-credentials"] | tostring) == "false")' "$TJ")"
-    # cooldown-push も checkout の認証を残さず、push の手順で GitHub App の鍵を使う
-    check "すべてのジョブの checkout が、cooldown の3つのジョブを含めて、persist-credentials: false である" \
+    # cooldown-push の checkout は、共通の手順の中にだけある(target_base_action が確かめる)
+    check "すべてのジョブの checkout が、cooldown-graph と cooldown-judge を含めて、persist-credentials: false である" \
         "$(jq 'def co: .steps[]? | select((.uses // "") | startswith("actions/checkout@"));
-            ([.jobs."cooldown-push" | co] | length) > 0 and ([.jobs."cooldown-graph" | co] | length) > 1 and ([.jobs."cooldown-judge" | co] | length) > 1
+            ([.jobs."cooldown-graph" | co] | length) > 1 and ([.jobs."cooldown-judge" | co] | length) > 1
             and all(.jobs[] | co; (.with["persist-credentials"] | tostring) == "false")' "$TJ")"
 fi
 
@@ -679,7 +679,7 @@ if want target_base; then
         ex=$(printf 'inputs.%s\n' reason=trigger base-sha=BASE0 main-sha=MAIN0 base-sha256=SHA0 "commit=$cm" "final=$fn" \
             "final-sha256=$([ "$fn" = apply ] && echo FINAL0)" | sort)
         check "$j の base の手順が共通の手順を呼び、prepare の出力と、commit: $cm と final: $fn を渡す(渡す入力: $(tr '\n' ' ' <<<"$in"))" \
-            "$(if [ "$(jq -r '.uses // ""' <<<"$st")" = ./.github/actions/claude-auto-fix-base ] && [ "$in" = "$ex" ] &&
+            "$(if [ "$(jq -r '.uses // ""' <<<"$st")" = '$/.github/actions/claude-auto-fix-base' ] && [ "$in" = "$ex" ] &&
                 jq -e --argjson w "$st" '($w.with // {} | keys) - (.inputs | keys) | length == 0' "$BJ" >/dev/null; then echo true; else echo false; fi)"
         bad=""
         base_run trigger $'P\n' "$hp"
@@ -880,7 +880,7 @@ fi
 if want target_verify_checkout; then
     # target/ の checkout は、base の手順が呼ぶ共通の手順の中にある(target_base_action が確かめる)
     check "verify ジョブは target/ を自分で checkout せず、base の手順で共通の手順を呼ぶ" \
-        "$(if [ "$(jq '[.jobs.verify.steps[]? | select((.uses // "" | startswith("actions/checkout@")) and .with.path == "target")] | length' "$TJ")" = 0 ] && [ "$(jq -r 'first(.jobs.verify.steps[]? | select(.id == "base")) // {} | .uses // ""' "$TJ")" = ./.github/actions/claude-auto-fix-base ]; then echo true; else echo false; fi)"
+        "$(if [ "$(jq '[.jobs.verify.steps[]? | select((.uses // "" | startswith("actions/checkout@")) and .with.path == "target")] | length' "$TJ")" = 0 ] && [ "$(jq -r 'first(.jobs.verify.steps[]? | select(.id == "base")) // {} | .uses // ""' "$TJ")" = '$/.github/actions/claude-auto-fix-base' ]; then echo true; else echo false; fi)"
     check "base、apply の順に並ぶ" \
         "$(if [ "$(step_idx "$TJ" verify base)" -ge 0 ] && [ "$(step_idx "$TJ" verify apply)" -gt "$(step_idx "$TJ" verify base)" ]; then echo true; else echo false; fi)"
     check "依存のキャッシュを保存しない" \
@@ -1059,14 +1059,10 @@ if want target_cooldown_push_if; then
         "$(if has "$cp" "fix/claude-auto-fix-cooldown-" && [ "$(step_with "$TJ" cooldown-push base final-sha256)" = needs.verify.outputs.final_sha256 ]; then echo true; else echo false; fi)"
     check "cooldown-push の base の手順が final.patch の SHA-256 を verify の出力と比べ、同じときだけ当て、push の手順が push する(外れ:$(final_bad cooldown-push))" \
         "$(if [ -z "$(final_bad cooldown-push)" ] && { patch_run cooldown-push push final.patch '' inputs.kind=container inputs.key=KEY0 github.run_id=RUN0; git_calls | grep -E '(^| )push( |$)' | grep -q 'fix/claude-auto-fix-cooldown-'; }; then echo true; else echo false; fi)"
-    # 共通の手順を読むために、このワークフローのファイルと同じコミット(ref を渡さない checkout)から、
-    # 共通の手順のフォルダだけを取り出す。直す対象のコードと Claude が変えたコードは、作業のフォルダの最上位に置かない
-    check "cooldown-push が、base の手順の前に、ref を渡さない checkout で共通の手順のフォルダだけを取り出す" \
-        "$(jq --argjson b "$(step_idx "$TJ" cooldown-push base)" '.jobs."cooldown-push".steps as $s
-            | [$s | to_entries[] | select((.value.uses // "" | startswith("actions/checkout@")) and (.value.with.path // "") == "")] as $c
-            | ($c | length) == 1 and $c[0].key < $b and ($c[0].value.with | has("ref") | not)
-            and ($c[0].value.with["sparse-checkout"] | tostring | gsub("\\s+$"; "")) == ".github/actions/claude-auto-fix-base/"
-            and ($c[0].value.with["sparse-checkout-cone-mode"] | tostring) == "false"' "$TJ")"
+    # 共通の手順は GitHub がこのワークフローのファイルと同じコミットから読む。GitHub App の鍵を持つこのジョブの
+    # 作業のフォルダの最上位に、直す対象のコードも Claude が変えたコードも置かない
+    check "cooldown-push が、自分の手順では何も checkout しない" \
+        "$(jq '[.jobs."cooldown-push".steps[]? | select(.uses // "" | startswith("actions/checkout@"))] | length == 0' "$TJ")"
 fi
 
 if want target_cooldown_graph; then

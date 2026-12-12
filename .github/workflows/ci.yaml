@@ -199,7 +199,7 @@ jobs:
 
       # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
       - name: Setup frontend
-        uses: ./.github/actions/frontend-setup
+        uses: $/.github/actions/frontend-setup
 
       # backend/api/openapi.yaml から型と関数を作り直し、作り直していないファイルが PR に残っていれば失敗させる。
       # 定義に新しいまとまりが増えると新しいファイルができるので、git add -N で差分に出してから探す
@@ -259,7 +259,7 @@ jobs:
 
       # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
       - name: Setup frontend
-        uses: ./.github/actions/frontend-setup
+        uses: $/.github/actions/frontend-setup
 
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium

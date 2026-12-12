@@ -33,7 +33,7 @@ jobs:
         with:
           package_json_file: frontend/package.json
       # Node.js は配布元の署名を確かめてから入れる(.github/actions/verified-node)
-      - uses: ./.github/actions/verified-node
+      - uses: $/.github/actions/verified-node
         with:
           node-version: '26.14.0'
       - name: Create app token

@@ -82,6 +82,8 @@ m_no_comment() { add_step "actions/cache@caa296126883cff596d87d8935842f9db880ef2
 m_empty_comment() { add_step "actions/cache@caa296126883cff596d87d8935842f9db880ef25 #"; }
 m_docker() { add_step "docker://alpine:3.20"; }
 m_local_workflow() { add_step "./.github/workflows/base.yaml"; }
+m_self_action() { add_step '$/.github/actions/setup'; }
+m_workspace_action() { add_step "./.github/actions/setup"; }
 m_subdir_action() { add_step "github/codeql-action/init@caa296126883cff596d87d8935842f9db880ef25 # v3.28.0"; }
 m_uppercase_sha() { add_step "actions/cache@CAA296126883CFF596D87D8935842F9DB880EF25 # v5.1.0"; }
 # composite action 側にタグ参照が入る経路
@@ -104,7 +106,9 @@ check 1 "コメント記号だけで中身が無い" m_empty_comment
 check 1 "docker://参照" m_docker
 check 1 "composite action 内のタグ参照" m_composite_action_tag
 check 1 "深いインデントのタグ参照" m_deep_indent
-check 0 "ローカル参照" m_local_workflow
+check 0 "同じリポジトリのワークフローの呼び出し" m_local_workflow
+check 0 "\$/ で呼ぶ共通の手順" m_self_action
+check 1 "./ で呼ぶ共通の手順" m_workspace_action
 check 0 "サブディレクトリを持つアクション" m_subdir_action
 check 0 "大文字のSHA" m_uppercase_sha
 check 0 "検査対象外のファイルのタグ参照" m_unrelated_file

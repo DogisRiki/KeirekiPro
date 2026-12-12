@@ -134,7 +134,7 @@ jobs:
       # main から本番のイメージを作り、Trivy で調べる
       - name: Install verified Trivy
         if: inputs.kind == 'container'
-        uses: ./.github/actions/verified-trivy
+        uses: $/.github/actions/verified-trivy
         with:
           trivy-version: ${{ env.TRIVY_VERSION }}
 
@@ -212,7 +212,7 @@ jobs:
       # index と作業のフォルダの差を Claude の変更として書くので、base.patch は index にも当て、コミットしない
       - name: Rebuild base
         id: base
-        uses: ./.github/actions/claude-auto-fix-base
+        uses: $/.github/actions/claude-auto-fix-base
         with:
           reason: ${{ inputs.reason }}
           base-sha: ${{ needs.prepare.outputs.base_sha }}
@@ -228,7 +228,7 @@ jobs:
           path: ${{ runner.temp }}/trivy
 
       - name: Install verified Claude CLI
-        uses: ./.github/actions/verified-claude
+        uses: $/.github/actions/verified-claude
         with:
           claude-version: '2.1.323'
 
@@ -307,7 +307,7 @@ jobs:
       # Claude の変更を当てるので、base.patch が空でなければ、当てた結果をコミットにし、そのコミットを起点として出す
       - name: Rebuild base
         id: base
-        uses: ./.github/actions/claude-auto-fix-base
+        uses: $/.github/actions/claude-auto-fix-base
         with:
           reason: ${{ inputs.reason }}
           base-sha: ${{ needs.prepare.outputs.base_sha }}
@@ -324,7 +324,7 @@ jobs:
       # 派生のファイルの作り直しに要る道具を入れる。版は frontend の準備の共通の手順(.github/actions/frontend-setup)と同じにする
       - name: Install verified Node.js
         id: rebuild_tools_node
-        uses: ./.github/actions/verified-node
+        uses: $/.github/actions/verified-node
         with:
           node-version: '26.14.0'
 
@@ -478,7 +478,7 @@ jobs:
       # 起点のコードを作り、final.patch の SHA-256 を verify の出力と比べてから当てる(.github/actions/claude-auto-fix-base)
       - name: Rebuild base
         id: base
-        uses: ./.github/actions/claude-auto-fix-base
+        uses: $/.github/actions/claude-auto-fix-base
         with:
           reason: ${{ inputs.reason }}
           base-sha: ${{ needs.prepare.outputs.base_sha }}
@@ -488,7 +488,7 @@ jobs:
           final-sha256: ${{ needs.verify.outputs.final_sha256 }}
 
       - name: Install verified Trivy
-        uses: ./.github/actions/verified-trivy
+        uses: $/.github/actions/verified-trivy
         with:
           trivy-version: ${{ env.TRIVY_VERSION }}
 
@@ -540,19 +540,11 @@ jobs:
       branch: ${{ steps.push.outputs.branch }}
       sha: ${{ steps.push.outputs.sha }}
     steps:
-      # 起点の作り直しの共通の手順(.github/actions/claude-auto-fix-base)だけを、このワークフローの
-      # ファイルを読んだのと同じコミットから取り出す。直す対象のコードと Claude が変えたコードは動かさない
-      - name: Checkout base action
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/actions/claude-auto-fix-base/
-          sparse-checkout-cone-mode: false
-
-      # 起点のコードを作り、final.patch の SHA-256 を verify の出力と比べてから当てる
+      # 起点のコードを作り、final.patch の SHA-256 を verify の出力と比べてから当てる。共通の手順は GitHub が
+      # このワークフローのファイルと同じコミットから読むので、このジョブは作業のフォルダの最上位に何も取り出さない
       - name: Rebuild base
         id: base
-        uses: ./.github/actions/claude-auto-fix-base
+        uses: $/.github/actions/claude-auto-fix-base
         with:
           reason: ${{ inputs.reason }}
           base-sha: ${{ needs.prepare.outputs.base_sha }}
@@ -819,7 +811,7 @@ jobs:
       # base.patch を当てたコミットである。red-check の base.patch は空なので、PR の head のままになる
       - name: Rebuild base
         id: base
-        uses: ./.github/actions/claude-auto-fix-base
+        uses: $/.github/actions/claude-auto-fix-base
         with:
           reason: ${{ inputs.reason }}
           base-sha: ${{ needs.prepare.outputs.base_sha }}

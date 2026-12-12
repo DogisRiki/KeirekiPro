@@ -180,7 +180,7 @@ jobs:
       # Trivy の本体はキャッシュから戻さない。キャッシュから戻すと、署名を
       # 確かめた配布物でない物が PATH に入る経路が増える。
       - name: Setup Trivy
-        uses: ./.github/actions/verified-trivy
+        uses: $/.github/actions/verified-trivy
         with:
           trivy-version: ${{ env.TRIVY_VERSION }}
 

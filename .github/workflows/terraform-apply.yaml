@@ -62,7 +62,7 @@ jobs:
       # Terraform は配布元の署名を確かめてから入れる(.github/actions/verified-terraform)。
       # 確かめられなければ、Terraform を使う前にジョブが失敗する
       - name: Setup Terraform
-        uses: ./.github/actions/verified-terraform
+        uses: $/.github/actions/verified-terraform
         with:
           terraform-version: ${{ env.TF_VERSION }}
 
