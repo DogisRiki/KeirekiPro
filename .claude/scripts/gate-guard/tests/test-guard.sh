@@ -736,6 +736,32 @@ t_write_other_tools() {
     [ "$bad" -eq 0 ]
 }
 
+t_write_message_tools() {
+    local wt bad=0 tool text
+    setup_repo write-message || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    text="$wt/.claude/hooks/a.sh と $wt/.claude/settings.local.json を読んで、直すところを報告する"
+    for tool in Agent SubagentHandback SendMessage ReportFindings SendUserFile ExitPlanMode \
+        mcp__ccd_session__start_session mcp__ccd_session__hand_off_to_session mcp__ccd_session_mgmt__send_message; do
+        run_guard PreToolUse "$(nested_input "$wt" "$tool" "$text")"
+        expect_rc 0 "文を渡すだけの道具 $tool の文に保護のパスの絶対のパス" || bad=1
+    done
+    # 渡した文を受けた補助の会話の書き換えは、今までどおり止まる
+    run_guard PreToolUse "$(hook_input "$wt" Write file_path "$wt/.claude/hooks/a.sh" content x)"
+    expect_rc 2 "補助の会話の Write" || bad=1
+    # 文の中のコマンドを動かす道具は、今までどおり止まる
+    for tool in Monitor Workflow Skill; do
+        run_guard PreToolUse "$(nested_input "$wt" "$tool" "$text")"
+        expect_rc 2 "コマンドを動かしうる道具 $tool の文に保護のパスの絶対のパス" || bad=1
+    done
+    # 承認されていない中身の場所があるときは、文を渡すだけの道具も止まる
+    echo changed >>"$wt/.claude/settings.json"
+    run_guard PreToolUse "$(nested_input "$wt" Agent "README.md を読む")"
+    expect_rc 2 "承認されていない中身の場所があるときの Agent" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
 t_write_outside_folder_passes() {
     local gw bad=0
     setup_repo write-outside || return 1
@@ -2092,6 +2118,7 @@ run_test "書き換えの点検: Edit と Write と MultiEdit と NotebookEdit �
 run_test "書き換えの点検: .git/refs/remotes/origin/main への Edit と、git のフォルダの中への Write が止まる(要件3の1)" t_write_git_dir_denied
 run_test "書き換えの点検: KP_GATE_LAUNCHER_DIR の下への Write が止まる(要件3の1)" t_write_launcher_dir_denied
 run_test "書き換えの点検: そのほかの道具の入力の文字の値に保護のパスの絶対のパスがあると止まり、無ければ通る(要件3の1)" t_write_other_tools
+run_test "書き換えの点検: 文を渡すだけの道具は、文に保護のパスがあっても通る。承認されていない中身の場所があれば止まる" t_write_message_tools
 run_test "書き換えの点検: 外の作業フォルダの保護のパスへの Edit と Write が通る(要件3の3)" t_write_outside_folder_passes
 run_test "書き換えの点検: 外の作業フォルダを含むどの場所の .claude/settings.local.json への Edit と Write も止まる(要件3の4)" t_write_settings_local_everywhere
 run_test "書き換えの点検: 保護の一覧に無いゲート設定ファイルへの Edit と Write が通り、.github/labels.json と .github/audit/required-checks.json は止まる(要件1の4)" t_write_gate_files_not_listed

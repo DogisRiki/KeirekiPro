@@ -39,6 +39,8 @@ Fable のレビュー役が使用量の上限で止まったときは、Claude �
 
 ## 手順
 
+spec のファイルを読む前に、`bash .claude/scripts/gate-work/gate-work.sh status` を単独のコマンドとして打つ。この会話の作業フォルダから開いた外の作業フォルダがあれば、`gate-work` のスキルの「外の作業フォルダの spec を読み書きするとき」のとおりに、どちらの作業フォルダの spec を読み書きするかを決める。
+
 ### 会話が要約されたあとに続けるとき
 
 `/spec-review` の途中で会話が要約されたあと、Claude は、続きを始める前に、次の手順で往復の位置をファイルから決め直す。`reviews/{STAGE}-review.md` が無いときは、往復が始まっていないので、Claude は Step 1 から始める。

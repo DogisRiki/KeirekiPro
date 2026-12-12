@@ -37,6 +37,8 @@ This skill's main question is: when the completed tasks are viewed together, do 
 
 ### Step 1: Detect Validation Target
 
+spec のファイルを読む前に、`bash .claude/scripts/gate-work/gate-work.sh status` を単独のコマンドとして打つ。この会話の作業フォルダから開いた外の作業フォルダがあれば、`gate-work` のスキルの「外の作業フォルダの spec を読み書きするとき」のとおりに、どちらの作業フォルダの spec を読み書きするかを決める。
+
 **If no arguments provided**:
 - Parse conversation history for `/kiro-impl` commands to detect recently implemented features and tasks
 - Scan `.kiro/specs/` for features with completed tasks `[x]`

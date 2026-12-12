@@ -26,7 +26,7 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$WORK/gitconfig"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 unset GIT_DIR GIT_WORK_TREE
 
-KNOWN_CASES="t_open_detaches_and_creates t_open_twice_same t_open_rejects_uncommitted t_open_failure_restores t_open_other_branch t_status_shows_record_and_changes t_status_shows_mismatch t_close_removes t_close_rejects_uncommitted t_close_cleans_mismatch t_open_rejects_missing_folder t_status_shows_missing_folder t_close_cleans_missing_folder t_open_rejects_broken_folder t_status_shows_broken_folder t_close_cleans_broken_empty_folder t_close_rejects_broken_folder_with_files t_close_from_other_after_origin_gone t_close_from_other_after_origin_pruned t_other_rejects_live_origin t_close_from_other_cleans_missing t_close_from_other_origin_broken t_close_from_other_rejects_broken_with_files t_status_lists_origin_gone t_unreadable_record_present t_missing_record_open t_missing_record_close t_unreadable_record_without_worktree t_partial_record t_key_collision_keeps_other_record t_open_record_write_failure_restores t_close_message_on_branch t_git_runs_in_outside t_git_rejects_other_subcommands t_git_rejects_output_file t_git_fetch_only_origin t_git_merge_only_origin t_git_merge_conflict_then_commit t_commit_and_push t_push_never_forces t_commit_push_reject_main t_commit_rejects_other_forms t_run_uses_outside_folder t_run_rejects_outside t_run_rejects_symlink_outside t_shellcheck_runs_in_outside t_container_args t_container_rejects_other_options t_subcommands_need_usable_outside t_subcommands_reject_two_outsides t_open_rejects_non_branch"
+KNOWN_CASES="t_open_detaches_and_creates t_open_twice_same t_open_rejects_uncommitted t_open_failure_restores t_open_other_branch t_status_shows_record_and_changes t_status_shows_mismatch t_close_removes t_close_rejects_uncommitted t_close_cleans_mismatch t_open_rejects_missing_folder t_status_shows_missing_folder t_close_cleans_missing_folder t_open_rejects_broken_folder t_status_shows_broken_folder t_close_cleans_broken_empty_folder t_close_rejects_broken_folder_with_files t_close_from_other_after_origin_gone t_close_from_other_after_origin_pruned t_other_rejects_live_origin t_close_from_other_cleans_missing t_close_from_other_origin_broken t_close_from_other_rejects_broken_with_files t_status_lists_origin_gone t_takeover_moves_from_other t_takeover_own_folder t_takeover_rewrites_missing_record t_takeover_rejects_unusable t_takeover_rejects_existing_destination t_takeover_record_write_failure_restores t_takeover_detaches_branch t_takeover_rejects_uncommitted t_takeover_rejects_second_outside t_history_kept t_unreadable_record_present t_missing_record_open t_missing_record_close t_unreadable_record_without_worktree t_partial_record t_key_collision_keeps_other_record t_open_record_write_failure_restores t_close_message_on_branch t_git_runs_in_outside t_git_rejects_other_subcommands t_git_rejects_output_file t_git_fetch_only_origin t_git_merge_only_origin t_git_merge_conflict_then_commit t_commit_and_push t_push_never_forces t_commit_push_reject_main t_commit_rejects_other_forms t_run_uses_outside_folder t_run_rejects_outside t_run_rejects_symlink_outside t_shellcheck_runs_in_outside t_container_args t_container_rejects_other_options t_subcommands_need_usable_outside t_subcommands_reject_two_outsides t_open_rejects_non_branch"
 if [ -n "${KP_TEST_CASE:-}" ]; then
     for c in $KP_TEST_CASE; do
         case " $KNOWN_CASES " in
@@ -529,6 +529,188 @@ t_status_lists_origin_gone() {
     expect_rc 0 "A の消えたあとの B の status" || return 1
     expect_out_has "食い違い" "A の消えたあとの B の status" || return 1
     expect_out_has "close feat/x" "A の消えたあとの B の status の案内" || return 1
+}
+
+# takeover が失敗したとき、外の作業フォルダが A の下に変更ごと残っていること
+expect_still_at_a() { # <説明>
+    expect_rc 1 "$1" || return 1
+    expect_reason "$1" || return 1
+    [ ! -s "$G_OUT" ] || { echo "$1: 失敗したのに標準出力に出した"; cat "$G_OUT"; return 1; }
+    [ "$(registered "$A_OUT")" = 1 ] || { echo "$1: A の外の作業フォルダの git の登録が消えた"; return 1; }
+    [ "$(registered "$B_OUT")" = 0 ] || { echo "$1: B の下に git の登録ができた"; return 1; }
+}
+
+t_takeover_moves_from_other() {
+    setup_two takeover_moves || return 1
+    local before
+    printf 'changed\n' >>"$A_OUT/README.md"
+    printf 'staged\n' >"$A_OUT/staged.txt"
+    git -C "$A_OUT" add staged.txt || return 1
+    printf 'new\n' >"$A_OUT/untracked.txt"
+    before=$(git -C "$A_OUT" status --porcelain)
+    run_gw "$B" takeover feat/x
+    expect_rc 0 "B からの takeover" || return 1
+    expect_out_is "$B_OUT" "B からの takeover が出す場所" || return 1
+    [ ! -e "$A_OUT" ] || { echo "A の下に外の作業フォルダが残った"; return 1; }
+    [ "$(registered "$A_OUT")" = 0 ] || { echo "A の下の外の作業フォルダの git の登録が残った"; return 1; }
+    [ "$(registered "$B_OUT")" = 1 ] || { echo "B の下の外の作業フォルダが git に登録されていない"; return 1; }
+    expect_on_branch "$B_OUT" feat/x "移したあとの外の作業フォルダ" || return 1
+    [ "$(git -C "$B_OUT" status --porcelain)" = "$before" ] ||
+        { echo "コミットしていない変更が変わった"; git -C "$B_OUT" status --porcelain; return 1; }
+    [ "$(cat "$B_OUT/untracked.txt")" = new ] || { echo "git の管理外のファイルの中身が変わった"; return 1; }
+    [ "$(field branch)" = feat/x ] || { echo "記録の branch が [$(field branch)]"; return 1; }
+    [ "$(field folder)" = "$B_OUT" ] || { echo "記録の folder が [$(field folder)]"; return 1; }
+    [ "$(field origin_folder)" = "$B" ] || { echo "記録の origin_folder が [$(field origin_folder)]"; return 1; }
+    expect_detached_at "$B" "$(git -C "$CLONE" rev-parse main)" "takeover のあとの B" || return 1
+    run_gw "$B" git rev-parse --abbrev-ref HEAD
+    expect_rc 0 "takeover のあとの B からの git" || return 1
+    expect_out_is feat/x "takeover のあとの B からの git" || return 1
+}
+
+# 履歴の行を <branch> <origin_folder> で出す。時刻が ISO 8601 でない行は bad にする
+history_rows() {
+    perl -MJSON::PP -ne '
+        my $d = JSON::PP->new->decode($_);
+        my $ok = $d->{created_at} =~ /\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\z/ && keys(%$d) == 3;
+        print $ok ? "$d->{branch} $d->{origin_folder}\n" : "bad\n";
+    ' "$CLONE_GIT/keirekipro-gate-work/history.jsonl"
+}
+
+t_history_kept() {
+    setup_two history || return 1
+    run_gw "$B" takeover feat/x
+    expect_rc 0 "B からの takeover" || return 1
+    run_gw "$B" close feat/x
+    expect_rc 0 "B からの close" || return 1
+    [ ! -e "$REC" ] || { echo "close のあとに記録が残った"; return 1; }
+    [ "$(history_rows)" = "$(printf 'feat/x %s\nfeat/x %s' "$A" "$B")" ] ||
+        { echo "履歴が違う"; history_rows; return 1; }
+}
+
+t_takeover_own_folder() {
+    setup_case takeover_own || return 1
+    run_gw "$CLONE" open
+    expect_rc 0 "準備: open" || return 1
+    printf 'changed\n' >>"$OUT_DIR/README.md"
+    cp "$REC" "$CASE_DIR/rec-before.json" || return 1
+    run_gw "$CLONE" takeover feat/x
+    expect_rc 0 "同じ会話の作業フォルダからの takeover" || return 1
+    expect_out_is "$OUT_DIR" "同じ会話の作業フォルダからの takeover が出す場所" || return 1
+    cmp -s "$REC" "$CASE_DIR/rec-before.json" || { echo "記録が変わった"; return 1; }
+    [ "$(git -C "$OUT_DIR" status --porcelain)" = " M README.md" ] || { echo "変更が変わった"; return 1; }
+}
+
+t_takeover_rewrites_missing_record() {
+    setup_two takeover_norecord || return 1
+    rm -f "$REC" || return 1
+    run_gw "$B" takeover feat/x
+    expect_rc 0 "記録の無い外の作業フォルダの takeover" || return 1
+    expect_out_is "$B_OUT" "記録の無い外の作業フォルダの takeover が出す場所" || return 1
+    [ "$(field origin_folder)" = "$B" ] || { echo "記録の origin_folder が [$(field origin_folder)]"; return 1; }
+    rm -f "$REC" || return 1
+    run_gw "$B" takeover feat/x
+    expect_rc 0 "記録の無い自分の外の作業フォルダの takeover" || return 1
+    [ "$(field folder)" = "$B_OUT" ] || { echo "記録の folder が [$(field folder)]"; return 1; }
+}
+
+t_takeover_rejects_unusable() {
+    setup_two takeover_unusable || return 1
+    run_gw "$B" takeover feat/none
+    expect_rc 1 "外の作業フォルダの無いブランチの takeover" || return 1
+    expect_reason "外の作業フォルダの無いブランチの takeover" || return 1
+    run_gw "$B" takeover
+    expect_rc 1 "ブランチを省いた takeover" || return 1
+    printf 'left\n' >"$A_OUT/left.txt"
+    mv "$A_OUT/.git" "$CASE_DIR/dotgit" || return 1
+    run_gw "$B" takeover feat/x
+    expect_still_at_a ".git が消えた外の作業フォルダの takeover" || return 1
+    expect_reason_has "close feat/x" ".git が消えた外の作業フォルダの takeover" || return 1
+    [ -f "$A_OUT/left.txt" ] || { echo "残っていたファイルが消えた"; return 1; }
+    rm -rf "$A_OUT" || return 1
+    run_gw "$B" takeover feat/x
+    expect_still_at_a "消えた外の作業フォルダの takeover" || return 1
+    expect_reason_has "close feat/x" "消えた外の作業フォルダの takeover" || return 1
+}
+
+t_takeover_rejects_existing_destination() {
+    setup_two takeover_dest || return 1
+    mkdir -p "$B_OUT" || return 1
+    printf 'left\n' >"$B_OUT/left.txt"
+    run_gw "$B" takeover feat/x
+    expect_still_at_a "移す先にフォルダがあるときの takeover" || return 1
+    expect_reason_has "$B_OUT" "移す先にフォルダがあるときの takeover" || return 1
+    [ "$(ls -A "$B_OUT")" = left.txt ] || { echo "移す先のフォルダの中身が変わった"; return 1; }
+    [ "$(field folder)" = "$A_OUT" ] || { echo "記録の folder が [$(field folder)]"; return 1; }
+}
+
+t_takeover_record_write_failure_restores() {
+    setup_two takeover_write_failure || return 1
+    printf 'changed\n' >>"$A_OUT/README.md"
+    # 記録のファイルの場所に空でないフォルダを置き、記録を書けなくする
+    rm -f "$REC" && mkdir -p "$REC/keep" || return 1
+    run_gw "$B" takeover feat/x
+    expect_still_at_a "記録を書けないときの takeover" || return 1
+    expect_reason_has "戻しました" "記録を書けないときの takeover" || return 1
+    [ "$(git -C "$A_OUT" status --porcelain)" = " M README.md" ] || { echo "戻したあとの変更が変わった"; return 1; }
+    [ ! -e "$B_OUT" ] || { echo "B の下にフォルダが残った"; return 1; }
+}
+
+# 引き継いだ作業の集計が、B で取り出していたブランチの作業として数えられないように、B はブランチを手放す
+t_takeover_detaches_branch() {
+    setup_two takeover_branch || return 1
+    local main
+    main=$(git -C "$CLONE" rev-parse main) || return 1
+    git -C "$B" switch -q -c feat/m || return 1
+    # 移せなかったときと、記録を書けなかったときは、B をもとのブランチに戻す
+    git -C "$CLONE" worktree lock "$A_OUT" || return 1
+    run_gw "$B" takeover feat/x
+    [ "$G_RC" != 0 ] || { echo "動かせない外の作業フォルダの takeover が成功した"; return 1; }
+    [ "$(registered "$A_OUT")" = 1 ] || { echo "動かせない外の作業フォルダの takeover が登録を変えた"; return 1; }
+    expect_on_branch "$B" feat/m "移せなかったあとの B" || return 1
+    git -C "$CLONE" worktree unlock "$A_OUT" || return 1
+    mv "$REC" "$CASE_DIR/rec.json" && mkdir -p "$REC/keep" || return 1
+    run_gw "$B" takeover feat/x
+    expect_still_at_a "B がブランチを取り出していて、記録を書けないときの takeover" || return 1
+    expect_on_branch "$B" feat/m "記録を書けなかったあとの B" || return 1
+    rm -rf "$REC" && mv "$CASE_DIR/rec.json" "$REC" || return 1
+    run_gw "$B" takeover feat/x
+    expect_rc 0 "B がブランチを取り出しているときの takeover" || return 1
+    expect_detached_at "$B" "$main" "B がブランチを取り出しているときの takeover のあとの B" || return 1
+    [ "$(git -C "$CLONE" rev-parse feat/m)" = "$main" ] || { echo "feat/m のコミットが変わった"; return 1; }
+    # 引き継いだあとでブランチを取り出していても、引き継ぎ直すと手放す
+    git -C "$B" switch -q feat/m || return 1
+    run_gw "$B" takeover feat/x
+    expect_rc 0 "引き継ぎ直しの takeover" || return 1
+    expect_detached_at "$B" "$main" "引き継ぎ直しの takeover のあとの B" || return 1
+}
+
+t_takeover_rejects_uncommitted() {
+    setup_two takeover_uncommitted || return 1
+    git -C "$B" switch -q -c feat/m || return 1
+    printf 'changed\n' >>"$B/README.md"
+    run_gw "$B" takeover feat/x
+    expect_still_at_a "B にコミットしていない変更があるときの takeover" || return 1
+    expect_reason_has "README.md" "B にコミットしていない変更があるときの takeover" || return 1
+    expect_on_branch "$B" feat/m "拒んだあとの B" || return 1
+    [ "$(git -C "$B" status --porcelain)" = " M README.md" ] || { echo "B の変更が変わった"; return 1; }
+}
+
+t_takeover_rejects_second_outside() {
+    setup_two takeover_second || return 1
+    local m_out="$B/.claude/worktrees/gate-work-feat-m"
+    git -C "$B" switch -q -c feat/m || return 1
+    run_gw "$B" open
+    expect_rc 0 "準備: B からの open" || return 1
+    printf 'changed\n' >>"$m_out/README.md"
+    run_gw "$B" takeover feat/x
+    expect_still_at_a "B に別のブランチの外の作業フォルダがあるときの takeover" || return 1
+    expect_reason_has "feat/m" "B に別のブランチの外の作業フォルダがあるときの takeover" || return 1
+    [ "$(field folder)" = "$A_OUT" ] || { echo "記録の folder が [$(field folder)]"; return 1; }
+    [ "$(git -C "$m_out" status --porcelain)" = " M README.md" ] || { echo "B の外の作業フォルダの変更が変わった"; return 1; }
+    run_gw "$B" git rev-parse --abbrev-ref HEAD
+    expect_out_is feat/m "拒んだあとの B からの git" || return 1
+    run_gw "$A" git rev-parse --abbrev-ref HEAD
+    expect_out_is feat/x "拒んだあとの A からの git" || return 1
 }
 
 # ---------------------------------------------------------------------
@@ -1120,6 +1302,16 @@ run_test "外の作業フォルダだけが消えたとき、別の会話の作�
 run_test "記録を作った会話の作業フォルダの .git が消えたとき、別の会話の作業フォルダの close は変更があれば拒み、無ければ外す(要件2の1)" t_close_from_other_origin_broken
 run_test "外の作業フォルダの .git が消えてファイルが残るとき、別の会話の作業フォルダの close も拒む(要件2の1)" t_close_from_other_rejects_broken_with_files
 run_test "ブランチを省いた status は、会話の作業フォルダの消えた記録を食い違いとして示し、使っている記録は出さない(要件2の1)" t_status_lists_origin_gone
+run_test "takeover が、別の会話の作業フォルダから開いた外の作業フォルダを、コミットしていない変更ごといまの会話の作業フォルダの下に移し、記録を書き直す(要件1の1)" t_takeover_moves_from_other
+run_test "open と takeover が履歴に1行ずつ足し、close が記録を消しても履歴を残す" t_history_kept
+run_test "同じ会話の作業フォルダからの takeover は、何も変えずに場所を出す(要件1の1)" t_takeover_own_folder
+run_test "takeover が、無くなった記録を書き直す(要件1の1)" t_takeover_rewrites_missing_record
+run_test "外の作業フォルダが無いか使えないときの takeover は拒む(要件1の1)" t_takeover_rejects_unusable
+run_test "移す先にフォルダがあるときの takeover は拒み、何も移さない(要件1の1)" t_takeover_rejects_existing_destination
+run_test "takeover は、記録を書けないとき外の作業フォルダを元の場所に戻す(要件1の1)" t_takeover_record_write_failure_restores
+run_test "takeover が、ブランチを取り出している会話の作業フォルダを同じコミットの detached HEAD にし、失敗したときはもとのブランチに戻す" t_takeover_detaches_branch
+run_test "takeover が、会話の作業フォルダにコミットしていない変更があるとき、何も動かさずに拒む" t_takeover_rejects_uncommitted
+run_test "takeover が、会話の作業フォルダに別のブランチの外の作業フォルダがあるとき、何も動かさずに拒む" t_takeover_rejects_second_outside
 run_test "記録が読めず外の作業フォルダが使えるとき、status が食い違いを示し、close は変更があれば拒み、open が記録を書き直す(要件2の1)" t_unreadable_record_present
 run_test "記録が無く外の作業フォルダが使えるとき、open が記録を書き直して場所を出す(要件1の1)" t_missing_record_open
 run_test "記録が無く外の作業フォルダが使えるとき、close が外す(要件2の1)" t_missing_record_close

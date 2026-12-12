@@ -17,6 +17,15 @@
 #                       変更が無いことを確かめ、会話の作業フォルダを同じコミットの detached HEAD にしてから作る。
 #                       すでに記録があり、外の作業フォルダがあるときは、何もせずにその場所を出す。
 #                       外の作業フォルダがあるのに記録が無いか読めないときは、記録を書き直してその場所を出す
+#   takeover <ブランチ> 外の作業フォルダを、今の会話の作業フォルダのものにして、その絶対のパスを出す。
+#                       別の会話の作業フォルダから開いたものは、コミットしていない変更ごと
+#                       git worktree move で今の会話の作業フォルダの下に移し、記録を書き直す。
+#                       今の会話の作業フォルダは、open と同じく detached HEAD にする。ほかのブランチを取り出したままだと、
+#                       引き継いだ作業の集計が、そのブランチの作業として数えられるためである。
+#                       そのため、今の会話の作業フォルダにコミットしていない変更があるときは拒む。
+#                       今の会話の作業フォルダに、別のブランチの外の作業フォルダがあるときも拒む。2つになると、
+#                       下の git などのサブコマンドがどれで動くかを決められず、どちらの作業も止まるためである。
+#                       開いた会話が作業をやめたことは確かめないので、呼ぶ側(/start)が所有者に尋ねてから呼ぶ
 #   status [<ブランチ>] 記録の中身と、外の作業フォルダの git status --short を出す。記録と worktree の
 #                       食い違いを示す。ブランチを省くと、この会話の作業フォルダから開いたものと、開いた会話の
 #                       作業フォルダがもう使えないものと、読めない記録をすべて出す
@@ -41,6 +50,9 @@
 # 記録: <共通の git のフォルダ>/keirekipro-gate-work/<ブランチの名前の / を - に変えた文字>.json
 #   {"branch": ..., "folder": <外の作業フォルダ>, "origin_folder": <会話の作業フォルダ>, "created_at": <ISO 8601>}
 #   見張りのプログラム(.claude/scripts/gate-guard/guard.pl)が、この記録で外の作業フォルダを見分ける
+# 履歴: 同じフォルダの history.jsonl。記録を書くたびに {"branch", "origin_folder", "created_at"} を1行足す。
+#   close は記録を消し、takeover は記録を書き換えるので、あとから会話の作業フォルダの作業をブランチに結び付けるために残す。
+#   作業の集計(.claude/scripts/usage/extract.pl)が読む
 #
 # 終了コード: 0 は成功。失敗したときは、理由を「[gate-work]」で始まる文で標準エラーに書き、動かした git と
 # スクリプトと docker の終了コードか、1を返す
@@ -59,14 +71,14 @@ die() { # <理由> [<終了コード>]
 
 usage() {
     die "使い方: bash $PROG <サブコマンド>
-  open [<ブランチ>] | status [<ブランチ>] | close [<ブランチ>]
+  open [<ブランチ>] | takeover <ブランチ> | status [<ブランチ>] | close [<ブランチ>]
   git <status|diff|log|show|add|rev-parse|ls-files|merge-base|fetch|merge> [<引数>]...
   commit -F <メッセージのファイル> | push
   run <外の作業フォルダからの .sh の相対のパス> [<引数>]... | shellcheck
   container [-e <名前>=<値>]... [--platform <値>] <イメージ> <コマンド>"
 }
 
-# 記録を書く。引数: <記録のファイル> <ブランチ> <外の作業フォルダ> <会話の作業フォルダ> <作った時刻>。
+# 記録を書き、履歴に1行足す。引数: <記録のファイル> <ブランチ> <外の作業フォルダ> <会話の作業フォルダ> <作った時刻>。
 # 同じフォルダの一時ファイルに書いてから置き換える。パスはバイトのまま書く
 IFS= read -r -d '' WRITE_RECORD <<'PERL' || true
 use strict;
@@ -79,6 +91,12 @@ print {$fh} JSON::PP->new->canonical->pretty->encode(
     { branch => $branch, folder => $folder, origin_folder => $origin, created_at => $created });
 close $fh or die "$tmp: $!\n";
 rename $tmp, $file or do { unlink $tmp; die "$file: $!\n" };
+# 集計だけが使うので、書けなくても外の作業フォルダの作業は止めない
+(my $hist = $file) =~ s{[^/]+\z}{history.jsonl};
+if (open my $hh, '>>:raw', $hist) {
+    print {$hh} JSON::PP->new->canonical->encode({ branch => $branch, origin_folder => $origin, created_at => $created }), "\n";
+    close $hh;
+}
 PERL
 
 # 記録のフォルダの記録を、1行に1つ出す。引数: <記録のフォルダ> <ok か bad>
@@ -273,12 +291,46 @@ is_listed_origin() { # <会話の作業フォルダ> <own か status>
     [ "$2" = status ] && [ "$(folder_state "$1")" != present ]
 }
 
+# この会話の作業フォルダに、別のブランチの外の作業フォルダがあれば拒む
+reject_other_outside() { # <ブランチ>
+    local others
+    others=$(list_branches own | grep -vxF -- "$1")
+    [ -z "$others" ] ||
+        die "この会話の作業フォルダには、別のブランチの外の作業フォルダがあります。2つになるとどちらの作業も進められなくなるので、何もしていません。そのブランチの PR が main に入っていれば bash $PROG close <そのブランチ> で片付けてから、入っていなければ別の会話の作業フォルダから呼んでください。
+$others"
+}
+
+# 会話の作業フォルダを、同じコミットの detached HEAD にする。ブランチを取り出していないときは何もしない。
+# 決める変数: RESTORE(もとのブランチ。何もしなかったときは空)
+detach_work_folder() { # <サブコマンド>
+    local cur changes err rc
+    RESTORE=""
+    cur=$(git -C "$WORK_FOLDER" symbolic-ref -q --short HEAD) || return 0
+    changes=$(git -C "$WORK_FOLDER" status --porcelain 2>&1) ||
+        die "会話の作業フォルダの変更を調べられませんでした: $changes"
+    [ -z "$changes" ] ||
+        die "会話の作業フォルダにコミットしていない変更があります。コミットしてから $1 を呼んでください。
+$changes"
+    err=$(git -C "$WORK_FOLDER" switch -q --detach HEAD 2>&1) || {
+        rc=$?
+        die "会話の作業フォルダを detached HEAD にできませんでした: $err" "$rc"
+    }
+    RESTORE="$cur"
+}
+
+# detach_work_folder のあとで失敗したときに、会話の作業フォルダをもとのブランチに戻す
+restore_branch() {
+    [ -n "$RESTORE" ] || return 0
+    git -C "$WORK_FOLDER" switch -q "$RESTORE" >/dev/null 2>&1 ||
+        printf '[gate-work] 会話の作業フォルダをブランチ %s に戻せませんでした。git switch %s で戻してください。\n' "$RESTORE" "$RESTORE" >&2
+}
+
 # ---------------------------------------------------------------------
 # open
 
 cmd_open() {
     [ $# -le 1 ] || usage
-    local branch="${1:-}" cur folder err rc changes restore=""
+    local branch="${1:-}" cur folder err rc changes
     cur=$(git -C "$WORK_FOLDER" symbolic-ref -q --short HEAD) || cur=""
     if [ -z "$branch" ] && [ -z "$cur" ]; then
         # 2回目の open: 会話の作業フォルダは1回目の open で detached HEAD になっているので、
@@ -322,30 +374,20 @@ cmd_open() {
         git -C "$WORK_FOLDER" show-ref --verify --quiet "refs/remotes/origin/$branch" ||
         die "ブランチ $branch が、手元にも origin にもありません。origin に新しくできたブランチなら、git fetch origin のあとで open を呼んでください。"
 
-    if [ "$branch" = "$cur" ]; then
-        changes=$(git -C "$WORK_FOLDER" status --porcelain 2>&1) ||
-            die "会話の作業フォルダの変更を調べられませんでした: $changes"
-        [ -z "$changes" ] ||
-            die "会話の作業フォルダにコミットしていない変更があります。コミットしてから open を呼んでください。
-$changes"
-        err=$(git -C "$WORK_FOLDER" switch -q --detach HEAD 2>&1) || {
-            rc=$?
-            die "会話の作業フォルダを detached HEAD にできませんでした: $err" "$rc"
-        }
-        restore="$branch"
-    fi
+    RESTORE=""
+    [ "$branch" != "$cur" ] || detach_work_folder open
 
     mkdir -p "$WORK_FOLDER/.claude/worktrees" 2>/dev/null &&
         err=$(git -C "$WORK_FOLDER" worktree add -q "$folder" "$branch" 2>&1)
     rc=$?
     if [ "$rc" != 0 ]; then
-        restore_branch "$restore"
+        restore_branch
         die "外の作業フォルダ $folder を作れませんでした: ${err:-フォルダ $WORK_FOLDER/.claude/worktrees を作れない}" "$rc"
     fi
 
     err=$(write_record "$F_FILE" "$branch" "$folder") || {
         if changes=$(git -C "$WORK_FOLDER" worktree remove --force "$folder" 2>&1); then
-            restore_branch "$restore"
+            restore_branch
             die "外の作業フォルダの記録 $F_FILE を書けませんでした: $err"
         fi
         # 外の作業フォルダがブランチを取り出したままなので、会話の作業フォルダをもとのブランチに戻せない
@@ -354,11 +396,55 @@ $changes"
     printf '%s\n' "$folder"
 }
 
-# open が途中で失敗したときに、会話の作業フォルダをもとのブランチに戻す
-restore_branch() { # <ブランチ。空なら何もしない>
-    [ -n "$1" ] || return 0
-    git -C "$WORK_FOLDER" switch -q "$1" >/dev/null 2>&1 ||
-        printf '[gate-work] 会話の作業フォルダをブランチ %s に戻せませんでした。git switch %s で戻してください。\n' "$1" "$1" >&2
+# ---------------------------------------------------------------------
+# takeover
+
+cmd_takeover() {
+    [ $# = 1 ] || usage
+    local branch="$1" folder err rc back
+    find_record "$branch"
+    folder="$WORK_FOLDER/.claude/worktrees/gate-work-$(branch_key "$branch")"
+    case "$F_KIND" in
+        record | norecord) ;;
+        *) die "ブランチ $branch の外の作業フォルダがありません。" ;;
+    esac
+    [ "$(folder_state "$F_FOLDER")" = present ] ||
+        die "外の作業フォルダ $F_FOLDER は、消えたか壊れていて使えません。bash $PROG status $branch で確かめて、bash $PROG close $branch で片付けてください。"
+    # 見張りのプログラムは、<会話の作業フォルダ>/.claude/worktrees/gate-work-<ブランチ> だけを外の作業フォルダと認める
+    [ "$F_FOLDER" = "$F_ORIGIN/.claude/worktrees/gate-work-$(branch_key "$branch")" ] ||
+        die "記録 $F_FILE の外の作業フォルダ $F_FOLDER が、会話の作業フォルダ $F_ORIGIN の .claude/worktrees/ の下にありません。"
+
+    if [ "$F_FOLDER" = "$folder" ]; then
+        detach_work_folder takeover
+        if [ "$F_KIND" = norecord ]; then
+            err=$(write_record "$F_FILE" "$branch" "$folder") || {
+                restore_branch
+                die "外の作業フォルダの記録 $F_FILE を書けませんでした: $err"
+            }
+        fi
+        printf '%s\n' "$folder"
+        return 0
+    fi
+
+    reject_other_outside "$branch"
+    # 移す先にフォルダがあると、git worktree move はその中に移す
+    [ ! -e "$folder" ] ||
+        die "移す先のフォルダ $folder がすでにあります。中を確かめて、要るものを別の場所に写し、フォルダを消してから takeover を呼んでください。"
+    mkdir -p "$WORK_FOLDER/.claude/worktrees" 2>/dev/null ||
+        die "フォルダ $WORK_FOLDER/.claude/worktrees を作れませんでした。"
+    detach_work_folder takeover
+    err=$(git -C "$WORK_FOLDER" worktree move "$F_FOLDER" "$folder" 2>&1) || {
+        rc=$?
+        restore_branch
+        die "外の作業フォルダ $F_FOLDER を $folder に移せませんでした: $err" "$rc"
+    }
+    err=$(write_record "$F_FILE" "$branch" "$folder") || {
+        restore_branch
+        back=$(git -C "$WORK_FOLDER" worktree move "$folder" "$F_FOLDER" 2>&1) ||
+            die "外の作業フォルダの記録 $F_FILE を書けず($err)、外の作業フォルダを $folder から $F_FOLDER に戻すこともできませんでした($back)。原因を直して、もう一度 bash $PROG takeover $branch を呼んでください。"
+        die "外の作業フォルダの記録 $F_FILE を書けなかったので、外の作業フォルダを $F_FOLDER に戻しました: $err"
+    }
+    printf '%s\n' "$folder"
 }
 
 # ---------------------------------------------------------------------
@@ -732,6 +818,7 @@ sub="$1"
 shift
 case "$sub" in
     open) cmd_open "$@" ;;
+    takeover) cmd_takeover "$@" ;;
     status) cmd_status "$@" ;;
     close) cmd_close "$@" ;;
     git) cmd_git "$@" ;;

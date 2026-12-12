@@ -48,6 +48,12 @@ kfield() {
     perl -MJSON::PP -ne 'BEGIN { ($want, $nth, $field) = splice @ARGV, 0, 3; $i = 0; binmode STDOUT, ":utf8" } my $d = eval { decode_json($_) } or next; next unless ($d->{k} // "") eq $want; next unless ++$i == $nth; my $v = $d->{$field}; print !defined $v ? "undef" : JSON::PP::is_bool($v) ? ($v ? "true" : "false") : $v; END { print "noline" if $i < $nth }' "$2" "$3" "$4" <"$1"
 }
 
+# 抜き出した記録の、k が $2 の行の欄 $3 の値を、行の順に , でつなぐ。欄の無い行は undef
+kall() {
+    [ -f "$1" ] || { printf 'nofile'; return; }
+    perl -MJSON::PP -ne 'BEGIN { ($want, $field) = splice @ARGV, 0, 2; binmode STDOUT, ":utf8" } my $d = eval { decode_json($_) } or next; next unless ($d->{k} // "") eq $want; my $v = $d->{$field}; push @v, !exists $d->{$field} ? "undef" : !defined $v ? "null" : JSON::PP::is_bool($v) ? ($v ? "true" : "false") : $v; END { print join ",", @v }' "$2" "$3" <"$1"
+}
+
 # 作り物の会話の記録を書く: mkrec <ファイル> <cwd> <cwd の無い行の数>
 # 最初に cwd の無い行を置き、cwd を持つ user の行と assistant の行を続ける
 mkrec() {
@@ -335,17 +341,64 @@ run_all
 OFF=$(head -n 1 "$D/s-big.jsonl" | wc -c | tr -d ' ') setoffset "$EX/s-big.pos"
 run_all
 check "長い行の gitBranch を読み、読み直しで branch の行を足さない" "$(kcount "$EX/s-big.jsonl" branch)" "1"
+# 外の作業フォルダを開いた会話の作業フォルダは、ブランチを取り出していないので、gitBranch が HEAD になる
+# gate-work.sh の履歴をまねて足す: gaterec <ブランチ> <会話の作業フォルダ> <作った時刻>
+GATE="$REPO/.git/keirekipro-gate-work"
+mkdir -p "$GATE"
+gaterec() { printf '{"branch":"%s","origin_folder":"%s","created_at":"%s"}\n' "$1" "$2" "$3" >>"$GATE/history.jsonl"; }
+# headline <記録の名前> <cwd> <時刻の分と秒> [<gitBranch>]
+headline() {
+    addline "$D/$1.jsonl" "{\"type\":\"user\",\"cwd\":\"$2\",\"sessionId\":\"$1\",\"gitBranch\":\"${4:-HEAD}\",\"timestamp\":\"2026-10-26T00:$3.000Z\",\"message\":{\"role\":\"user\",\"content\":\"y\"}}"
+}
+gaterec chore/gate-a "$REPO" 2026-10-26T00:10:00Z
+gaterec chore/gate-b "$REPO" 2026-10-26T00:20:00Z
+gaterec chore/gate-c "$REPO/.claude/worktrees/other" 2026-10-26T00:00:00Z
+printf 'broken\n' >>"$GATE/history.jsonl"
+headline s-head "$REPO" 05:00
+headline s-head "$REPO" 10:00
+headline s-head "$REPO/backend" 11:00
+headline s-head "$REPO" 20:30
+headline s-head "$REPO" 21:00 feat/after
+headline s-wt "$REPO/.claude/worktrees/none" 30:00
+headline s-wt "$REPO/.claude/worktrees/other/frontend" 31:00
+run_all
+H="$EX/s-head.jsonl"
+check "gitBranch が HEAD の行のブランチを、その時刻までに開いた外の作業フォルダのうち最も新しいもののブランチにする" \
+    "$(kall "$H" branch name)|$(kall "$H" branch ts)" \
+    "HEAD,chore/gate-a,chore/gate-b,feat/after|1792973100,1792973400,1792974030,1792974060"
+check "本体の作業フォルダの下にある、ほかの worktree の HEAD の行には、その worktree から開いた外の作業フォルダのブランチだけを使う" \
+    "$(kall "$EX/s-wt.jsonl" branch name)" "HEAD,chore/gate-c"
+headline s-head "$REPO" 22:00
+headline s-head "$REPO" 23:00
+run_all
+check "続きの HEAD の行でも、外の作業フォルダのブランチを1回だけ足す" "$(kall "$H" branch name)" \
+    "HEAD,chore/gate-a,chore/gate-b,feat/after,chore/gate-b"
+headline s-head "$REPO" 24:00
+run_all
+check "読み直した位置の直前が HEAD の行のとき、同じブランチの行を足さない" "$(kcount "$H" branch)" "5"
+# 引き継いだあとは、引き継いだ側の行だけをそのブランチにする。同じ秒の行は、あとから足した行を先にする
+gaterec feat/taken "$REPO/.claude/worktrees/from" 2026-10-26T00:40:00Z
+gaterec feat/taken "$REPO/.claude/worktrees/to" 2026-10-26T00:50:00Z
+gaterec feat/same "$REPO/.claude/worktrees/from2" 2026-10-26T00:40:00Z
+gaterec feat/same "$REPO/.claude/worktrees/to2" 2026-10-26T00:40:00Z
+headline s-from "$REPO/.claude/worktrees/from" 45:00
+headline s-from "$REPO/.claude/worktrees/from" 55:00
+headline s-to "$REPO/.claude/worktrees/to" 45:00
+headline s-to "$REPO/.claude/worktrees/to" 55:00
+headline s-from2 "$REPO/.claude/worktrees/from2" 41:00
+headline s-to2 "$REPO/.claude/worktrees/to2" 41:00
+run_all
+check "外の作業フォルダを引き継ぐと、引き継いだ時刻から、引き継いだ側の HEAD の行だけをそのブランチにする" \
+    "$(kall "$EX/s-from.jsonl" branch name)|$(kall "$EX/s-to.jsonl" branch name)" "feat/taken,HEAD|HEAD,feat/taken"
+check "開いたのと同じ秒に引き継いだときも、引き継いだ側の HEAD の行だけをそのブランチにする" \
+    "$(kall "$EX/s-from2.jsonl" branch name)|$(kall "$EX/s-to2.jsonl" branch name)" "HEAD|feat/same"
+rm -rf "$GATE"
 # キャッシュの書き込みの内訳が無い usage では、書き込みの全部を5分に数える
 addline "$D/s-nocc.jsonl" "{\"type\":\"assistant\",\"cwd\":\"$REPO\",\"sessionId\":\"s-nocc\",\"timestamp\":\"2026-10-26T00:00:01.000Z\",\"message\":{\"id\":\"msg_n\",\"model\":\"claude-opus-5-5\",\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":1,\"cache_creation_input_tokens\":40,\"output_tokens\":2}}}"
 run_all
 check "内訳の無い書き込みは5分に数える" "$(kfield "$EX/s-nocc.jsonl" msg 1 cw5)/$(kfield "$EX/s-nocc.jsonl" msg 1 cw1h)" "40/0"
 
 printf '== 会話の相手と道具の行\n'
-# 抜き出した記録の、k が $2 の行の欄 $3 の値を、行の順に , でつなぐ。欄の無い行は undef
-kall() {
-    [ -f "$1" ] || { printf 'nofile'; return; }
-    perl -MJSON::PP -ne 'BEGIN { ($want, $field) = splice @ARGV, 0, 2; binmode STDOUT, ":utf8" } my $d = eval { decode_json($_) } or next; next unless ($d->{k} // "") eq $want; my $v = $d->{$field}; push @v, !exists $d->{$field} ? "undef" : !defined $v ? "null" : JSON::PP::is_bool($v) ? ($v ? "true" : "false") : $v; END { print join ",", @v }' "$2" "$3" <"$1"
-}
 # 作り物の会話の記録: mktoolrec <ファイル>
 # 会話の文・コマンドの文字列・道具の引数と結果の中身には SECRET を含む文字列を入れる
 mktoolrec() {

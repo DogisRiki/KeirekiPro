@@ -182,7 +182,9 @@ cmd_mark() {
         *) fail "mark が知らない引数 $1 を受けた。" ;;
         esac
     done
-    branch=$(git -C "$TOP" symbolic-ref -q --short HEAD) || branch=
+    # 会話の設定とフックを変えている間、会話の作業フォルダはブランチを取り出していないので、外の作業フォルダのブランチを書く
+    branch=$(git -C "$TOP" symbolic-ref -q --short HEAD) ||
+        branch=$(cd "$TOP" && bash "$HERE/../gate-work/gate-work.sh" git rev-parse --abbrev-ref HEAD 2>/dev/null) || branch=
     ensure_state
     perl -MJSON::PP -e '
         my ($f, $session, $kind, $stage, $issue, $branch) = @ARGV;

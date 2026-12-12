@@ -17,6 +17,7 @@ argument-hint: <feature-name>
 ## Execution Steps
 
 ### Step 1: Load Spec Context
+- spec のファイルを読む前に、`bash .claude/scripts/gate-work/gate-work.sh status` を単独のコマンドとして打つ。この会話の作業フォルダから開いた外の作業フォルダがあれば、`gate-work` のスキルの「外の作業フォルダの spec を読み書きするとき」のとおりに、どちらの作業フォルダの spec を読み書きするかを決める。
 - Read `.kiro/specs/$ARGUMENTS/spec.json` for metadata and phase status
 - Read `.kiro/specs/$ARGUMENTS/brief.md` if it exists
 - Read existing files: `requirements.md`, `design.md`, `tasks.md` (if they exist)

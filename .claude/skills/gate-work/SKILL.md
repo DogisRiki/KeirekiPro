@@ -18,21 +18,22 @@ description: 会話の設定とフック(.claude/settings.json、.claude/hooks/�
 
 ## いつ使うか
 
-Claude は、次の3つのどれかの場面で、変えるファイルに会話の設定とフックのファイルが1つでもあるときに、このスキルを使う。
+Claude は、次の4つのどれかの場面で、変えるファイルに会話の設定とフックのファイルが1つでもあるときに、このスキルを使う。
 
 - Claude がゲート設定ファイルの変更を所有者に提案し、所有者が会話で同意した
 - 所有者が承認した spec のタスクが、ゲート設定ファイルの変更を含む
 - Issue の本文の要望か「決めた方式」が、ゲート設定ファイルの変更を含む
+- Claude が、usage-report のスキルの「料金表に価格を足す手順」で、集計の料金表に公式の料金ページの価格を足す
 
-ゲート設定ファイルの一覧は、`CLAUDE.md` の「自律動作の境界」にある。Claude は、この3つのどの場面でも、所有者にファイルを置くよう頼まない。Claude は、ファイルを写すコマンドも、ファイルを置く手順も、所有者に渡さない。
+ゲート設定ファイルの一覧は、`CLAUDE.md` の「自律動作の境界」にある。Claude は、この4つのどの場面でも、所有者にファイルを置くよう頼まない。Claude は、ファイルを写すコマンドも、ファイルを置く手順も、所有者に渡さない。
 
 ゲート設定ファイルのうち、`protected` に無いファイルだけを変えるときは、Claude は、このスキルを使わずに、会話の作業フォルダで Edit と Write で書き換える。たとえば、`.github/workflows/` の下のワークフローと、frontend と backend の品質チェックの設定ファイルが、これに当たる。
 
-この3つの場面のどれにも当たらないときは、Claude は、ゲート設定ファイルを書き換えずに、変更を理由とともに所有者に提案する。
+この4つの場面のどれにも当たらないときは、Claude は、ゲート設定ファイルを書き換えずに、変更を理由とともに所有者に提案する。
 
 ## 手順
 
-1. Claude は、会話の作業フォルダの作業をコミットする。`gate-work.sh open` は、会話の作業フォルダにコミットしていない変更があると、外の作業フォルダを作らずに止まるためである。
+1. Claude は、会話の作業フォルダの作業をコミットする。`gate-work.sh open` は、会話の作業フォルダにコミットしていない変更があると、外の作業フォルダを作らずに止まるためである。続けて、Claude は、`gate-work.sh status` を呼び、下の「古いブランチを取り出すとき」の2と同じく、この会話の作業フォルダから開いた別のブランチの外の作業フォルダが残っていないかを見て、残っていれば同じ2のとおりにする。
 2. Claude は、`gate-work.sh open` を呼ぶ。`gate-work.sh open` は、会話の作業フォルダを同じコミットの detached HEAD(ブランチを取り出さずに、コミットだけを取り出した状態)にし、今のブランチを外の作業フォルダに取り出して、外の作業フォルダの絶対のパスを出す。
 3. Claude は、以後の編集を、外の作業フォルダの絶対のパスに Edit と Write で行う。Claude は、会話の設定とフックのほかの変更も、同じブランチで、外の作業フォルダで続ける。Claude は、会話の設定とフックの変更だけを別の PR に分けない。所有者が承認する PR の数を増やさないためである。
 4. Claude は、git とテストを、次のサブコマンドで動かす。`gate-work.sh` は、これらを外の作業フォルダの中で動かす。
@@ -43,6 +44,7 @@ Claude は、次の3つのどれかの場面で、変えるファイルに会話
    - `gate-work.sh shellcheck`: verify-all と同じ shellcheck のコマンドを動かす
    - `gate-work.sh container [-e <名前>=<値>]... [--platform <値>] <イメージ> <コマンド>`: 外の作業フォルダを読むだけの形で `/w` につないだコンテナで、コマンドを動かす
    - `gate-work.sh status [<ブランチ>]`: 外の作業フォルダの場所と、コミットしていない変更と、記録の食い違いを出す。Claude は、外の作業フォルダの場所が分からなくなったときに、これを呼ぶ
+   - `gate-work.sh takeover <ブランチ>`: 別の会話の作業フォルダから開いた外の作業フォルダを、コミットしていない変更ごと、いまの会話の作業フォルダの下に移し、移したあとの絶対のパスを出す。Claude は、`/start` で途中の作業を引き継ぐときは、これを直に呼ばない。`/start` が呼ぶ `session.sh takeover` が、これを呼ぶためである。移すときは、会話の作業フォルダを、`gate-work.sh open` と同じく detached HEAD にする。引き継いだ作業の量が、会話の作業フォルダで取り出していたブランチの作業として集計されないようにするためである。会話の作業フォルダがブランチを取り出していてコミットしていない変更があるときと、別のブランチの外の作業フォルダがあるときは、何も動かさずに理由を出して止まる。開いた会話がまだ作業しているかは確かめないので、Claude は、`/start` を通らずに呼ぶときは、その会話をやめたかを先に所有者に尋ねる
 5. Claude は、下の「今の決まりが求める確認の動かし方」のとおりに確認を済ませ、`/ship-it` の「外の作業フォルダで作業しているときの手順」の節のとおりに PR を作る。
 6. Claude は、PR が main に入ったあとに `gate-work.sh close` を呼ぶ。`gate-work.sh close` は、外の作業フォルダを外し、会話の作業フォルダを detached HEAD のまま残す。
 
@@ -63,10 +65,21 @@ Claude は、会話の作業フォルダを消す前に、必ず `gate-work.sh c
 会話の作業フォルダより古い main から分かれたブランチを、会話の作業フォルダで取り出すと、会話の設定とフックが古い中身に戻る。そのため、Claude は、先に、外の作業フォルダでそのブランチに main を取り込む。
 
 1. Claude は、`git fetch origin` を、会話の作業フォルダで単独のコマンドとして打つ。
-2. Claude は、`gate-work.sh open <ブランチ>` を呼び、ブランチを外の作業フォルダに取り出す。
-3. Claude は、`gate-work.sh git merge origin/main` を呼ぶ。衝突が出たら、Claude は、外の作業フォルダの絶対のパスに Edit で衝突を直し、`gate-work.sh git add <直したファイル>...` を呼ぶ。続けて、Claude は、`gate-work.sh git rev-parse --git-path MERGE_MSG` で得たパスを、`gate-work.sh commit -F <パス>` に渡してコミットする。
-4. Claude は、`gate-work.sh git diff --name-only origin/main...HEAD` を呼び、ブランチが会話の設定とフックのファイルを変えているかを見る。変えていれば、Claude は、`gate-work.sh close` を呼ばずに、上の「手順」の3から、外の作業フォルダで作業を続ける。
-5. 変えていなければ、Claude は、`gate-work.sh close <ブランチ>` を呼び、会話の作業フォルダで `git switch <ブランチ>` を打つ。
+2. Claude は、`gate-work.sh status` を呼び、この会話の作業フォルダから開いた外の作業フォルダが残っていないかを見る。外の作業フォルダが2つになると、`gate-work.sh` は git もテストも動かさず、どちらの作業も止まるためである。残っていて、そのブランチの PR が main に入っていれば、Claude は、`gate-work.sh close <そのブランチ>` を呼んでから次に進む。PR が main に入っていなければ、Claude は、ブランチを取り出さずに、先に終える作業があることを会話の相手に伝えて止まる。
+3. Claude は、`gate-work.sh open <ブランチ>` を呼び、ブランチを外の作業フォルダに取り出す。
+4. Claude は、`gate-work.sh git merge origin/main` を呼ぶ。衝突が出たら、Claude は、外の作業フォルダの絶対のパスに Edit で衝突を直し、`gate-work.sh git add <直したファイル>...` を呼ぶ。続けて、Claude は、`gate-work.sh git rev-parse --git-path MERGE_MSG` で得たパスを、`gate-work.sh commit -F <パス>` に渡してコミットする。
+5. Claude は、`gate-work.sh git diff --name-only origin/main...HEAD` を呼び、ブランチが会話の設定とフックのファイルを変えているかを見る。変えていれば、Claude は、`gate-work.sh close` を呼ばずに、上の「手順」の3から、外の作業フォルダで作業を続ける。
+6. 変えていなければ、Claude は、`gate-work.sh close <ブランチ>` を呼び、会話の作業フォルダで `git switch <ブランチ>` を打つ。
+
+## 外の作業フォルダの spec を読み書きするとき
+
+spec で進めている作業で `gate-work.sh open` か `gate-work.sh takeover` を呼んだあとは、spec の新しい中身は、外の作業フォルダの `.kiro/specs/<spec の名前>/` にある。会話の作業フォルダの同じ場所には、spec が無いか、開いたときの古い中身が残っている。会話をクリアすると、Claude は外の作業フォルダがあることを覚えていない。そのため、Claude は、spec の段階のコマンド(`/kiro-spec-init` `/kiro-spec-requirements` `/kiro-spec-design` `/kiro-spec-tasks` `/kiro-impl`)と、`/spec-review` `/kiro-validate-gap` `/kiro-validate-impl` `/kiro-spec-status` を動かすときは、次のとおりにする。
+
+1. Claude は、spec のファイルを読むか作る前に、`gate-work.sh status` を呼ぶ。この会話の作業フォルダから開いた外の作業フォルダが無ければ、Claude は、会話の作業フォルダで、スキルの文書のとおりに進める。
+2. 外の作業フォルダがあれば、Claude は、`git branch --show-current` を会話の作業フォルダで打ち、この spec の Issue の作業のブランチが、どちらの作業フォルダで取り出されているかを見る。外の作業フォルダのブランチは、`gate-work.sh status` が「ブランチ:」の行に出す。どの Issue のブランチか分からないときは、Claude は、`gate-work.sh git log origin/main..HEAD` に出るコミットの `Refs:` の番号と、外の作業フォルダの spec の spec.json の `issue` を見る。
+   - 外の作業フォルダで取り出されている: Claude は、外の作業フォルダの spec を読み書きする
+   - 会話の作業フォルダで取り出されているか、外の作業フォルダのブランチがほかの作業のもの(たとえば、料金表に価格を足す PR が main に入るのを待っているブランチ)である: Claude は、会話の作業フォルダの spec を読み書きする
+3. 外の作業フォルダの spec を読み書きするときは、Claude は、スキルの文書にある `.kiro/specs/<spec の名前>/` を、外の作業フォルダの絶対のパスに読み替える。`/kiro-spec-init` で新しい spec を作るときも、外の作業フォルダの `.kiro/specs/<spec の名前>/` に作る。会話の作業フォルダに作ると、会話の作業フォルダはブランチを取り出していないので、spec が Issue のブランチにも PR にも入らないためである。spec のファイルが見つからないという判断も、外の作業フォルダを見てから行う。Claude は、実装のファイルも外の作業フォルダの絶対のパスで読み書きし、git とテストを、上の「手順」の4のサブコマンドで動かす。`spec-reviewer` や確認役などの補助役に渡す spec のパスも、外の作業フォルダの絶対のパスにし、依頼文に、`.kiro/specs/<spec の名前>/` をそのパスに読み替えることを書く。
 
 ## 補助役に頼むとき
 

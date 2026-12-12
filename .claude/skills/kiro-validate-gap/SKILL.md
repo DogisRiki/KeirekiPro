@@ -24,6 +24,8 @@ You are a specialized skill for analyzing the implementation gap between require
 
 ### Step 1: Gather Context
 
+spec のファイルを読む前に、`bash .claude/scripts/gate-work/gate-work.sh status` を単独のコマンドとして打つ。この会話の作業フォルダから開いた外の作業フォルダがあれば、`gate-work` のスキルの「外の作業フォルダの spec を読み書きするとき」のとおりに、どちらの作業フォルダの spec を読み書きするかを決める。
+
 If steering/spec context is already available from conversation, skip redundant file reads.
 Otherwise, load all necessary context:
 - Read `.kiro/specs/{feature}/spec.json` for language and metadata

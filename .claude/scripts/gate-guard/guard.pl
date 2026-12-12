@@ -167,7 +167,7 @@ sub load_list {
     die "保護の一覧を $ORIGIN_MAIN から読めない\n" unless $ok;
     my $list = eval { decode_json_bytes($raw) };
     die "保護の一覧を JSON として読めない\n" unless ref $list eq 'HASH';
-    for my $key (qw(protected everywhere read_only_tools)) {
+    for my $key (qw(protected everywhere read_only_tools message_tools)) {
         die "保護の一覧に $key の配列が無い\n" unless ref $list->{$key} eq 'ARRAY';
     }
     for my $e (@{ $list->{protected} }) {
@@ -3633,6 +3633,9 @@ sub check_write {
     my $tool = $input->{tool_name};
     return undef unless defined $tool && !ref $tool;
     return undef if grep { $_ eq $tool } @{ $ctx->{list}{read_only_tools} };
+    # 文を渡すだけの道具: 文に保護のパスが書いてあっても、この道具はファイルを書き換えない。
+    # 文を受け取った会話の書き換えは、その会話の道具の呼び出しで点検する
+    return undef if grep { $_ eq $tool } @{ $ctx->{list}{message_tools} };
     my $ti = ref $input->{tool_input} eq 'HASH' ? $input->{tool_input} : {};
     if (my $key = $FILE_TOOLS{$tool}) {
         my $raw = $ti->{$key};

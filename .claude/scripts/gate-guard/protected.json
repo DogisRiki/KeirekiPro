@@ -16,6 +16,7 @@
   ],
   "everywhere": [".claude/settings.local.json"],
   "read_only_tools": ["Read", "Grep", "Glob", "WebFetch", "WebSearch", "ToolSearch", "AskUserQuestion", "mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up"],
+  "message_tools": ["Agent", "SubagentHandback", "SendMessage", "ReportFindings", "SendUserFile", "ExitPlanMode", "mcp__ccd_session__start_session", "mcp__ccd_session__hand_off_to_session", "mcp__ccd_session_mgmt__send_message"],
   "unreached": [
     {"path": ".claude/scripts/usage/report.pl", "reason": "usage.sh の下書きの系統からだけ呼ばれ、フックからは届かない"}
   ]

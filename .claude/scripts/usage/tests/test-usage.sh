@@ -239,6 +239,20 @@ check "worktree の作業フォルダから呼んだ mark が、git の共通デ
     "$RC/$(lastmark)/$([ -e "$WORK/mark-wt/.git/keirekipro-usage" ] && printf wt || printf none)" "0/3/S2/switch-to-spec/null/7/feat/wt/now/none"
 run mark spec-review-end --stage requirements --session S3
 check "mark が spec の審査が終わった印を受ける" "$RC/$(lastmark)" "0/4/S3/spec-review-end/requirements/null/feat/usage-test/now"
+# 外の作業フォルダを開いた会話の作業フォルダは、ブランチを取り出していない
+gitq worktree add -q --detach "$WORK/mark-gate"
+run_gate=$(cd "$WORK/mark-gate" && { pwd -W 2>/dev/null || pwd; })
+gitq worktree add -q "$run_gate/.claude/worktrees/gate-work-chore-gate" -b chore/gate
+mkdir -p "$REPO/.git/keirekipro-gate-work"
+printf '{"branch":"chore/gate","folder":"%s/.claude/worktrees/gate-work-chore-gate","origin_folder":"%s","created_at":"2026-10-26T00:00:00Z"}\n' \
+    "$run_gate" "$run_gate" >"$REPO/.git/keirekipro-gate-work/chore-gate.json"
+runin "$WORK/mark-gate" mark same-failure --session S4
+check "外の作業フォルダを開いた作業フォルダから呼んだ mark が、外の作業フォルダのブランチで書く" \
+    "$RC/$(lastmark)" "0/5/S4/same-failure/null/null/chore/gate/now"
+rm -rf "$REPO/.git/keirekipro-gate-work"
+runin "$WORK/mark-gate" mark same-failure --session S5
+check "外の作業フォルダもブランチも無い作業フォルダから呼んだ mark が、ブランチ無しで書く" \
+    "$RC/$ERR/$(lastmark)" "0//6/S5/same-failure/null/null/null/now"
 check "mark が gh を呼ばない" "$(calls)" ""
 
 echo "== まだ出していない Issue"

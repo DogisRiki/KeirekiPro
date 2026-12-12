@@ -113,6 +113,8 @@ git -C "$MAIN_DIR" add -A
 git -C "$MAIN_DIR" "${GITC[@]}" commit -q -m seed
 git -C "$MAIN_DIR" worktree add -q "$WT_DIR" -b feat/wt
 git -C "$MAIN_DIR" worktree add -q "$WT2_DIR" -b feat/wt2
+# 外の作業フォルダは、リポジトリの .gitignore と同じく、会話の作業フォルダの変更に数えない
+echo '.claude/worktrees/' >>"$MAIN_DIR/.git/info/exclude"
 MAIN=$(git -C "$MAIN_DIR" rev-parse --show-toplevel)
 WT=$(git -C "$WT_DIR" rev-parse --show-toplevel)
 WT2=$(git -C "$WT2_DIR" rev-parse --show-toplevel)
@@ -169,9 +171,25 @@ put_spec() { # <作業フォルダ> <spec の名前> <issue> [<additional_issues
         "${4:-[]}" "$2" "$3" >"$1/.kiro/specs/$2/spec.json"
 }
 
+# 外の作業フォルダの記録の置き場所(gate-work.sh が書く)
+GATE_STATE="${STATE%/*}/keirekipro-gate-work"
+GATE_WORK="$(dirname "$SESSION")/../gate-work/gate-work.sh"
+# 会話の作業フォルダから外の作業フォルダを開き、その場所を出す。会話の作業フォルダは detached HEAD になる
+open_gate() { # <会話の作業フォルダ> <ブランチ>
+    (cd "$1" && bash "$GATE_WORK" open "$2")
+}
+
 reset_state() {
     local d b
     rm -rf "$STATE"
+    # 外の作業フォルダを外す
+    for d in "$MAIN_DIR" "$WT_DIR" "$WT2_DIR"; do
+        for b in "$d"/.claude/worktrees/*; do
+            [ -d "$b" ] && git -C "$MAIN_DIR" worktree remove --force --force "$b" 2>/dev/null
+        done
+        rm -rf "$d/.claude/worktrees"
+    done
+    rm -rf "$GATE_STATE"
     git -C "$MAIN_DIR" config --unset keirekipro.parallelSlots 2>/dev/null
     # check-spec のテストで置いた差分の設定を外す
     git -C "$MAIN_DIR" config --unset diff.interHunkContext 2>/dev/null
@@ -1297,6 +1315,117 @@ t_takeover_keeps_newer_main() {
     [ "$(issue_fields 42)" = "42|$WT||s-me|$WT2" ] || die "作ったIssueの記録が違う: $(cat "$STATE/issues/42.json")"
 }
 
+# WT のセッション s-wt が、ブランチ feat/wt を外の作業フォルダで開き、Issue 42 の作業をコミットしないまま残した形。
+# 外の作業フォルダの場所を GATE に入れる
+make_gate_leftover() {
+    put_session s-wt "$WT" "$(fkey "$WT_DIR")" 100
+    put_issue 42 "$WT" feat/wt s-wt
+    GATE=$(open_gate "$WT_DIR" feat/wt) || die "前提: 外の作業フォルダを開けない"
+    [ "$GATE" = "$WT/.claude/worktrees/gate-work-feat-wt" ] || die "前提: 外の作業フォルダの場所が違う: $GATE"
+    [ -z "$(cur_branch "$WT_DIR")" ] || die "前提: 会話の作業フォルダがブランチを手放していない"
+    printf 'seed\ngate-change\n' >"$GATE/seed.txt"
+    put_spec "$GATE" beta 42
+}
+
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
+t_gate_leftover() {
+    local out
+    make_gate_leftover
+    # 別の会話から見ると、外の作業フォルダだけが、開いた会話の作業フォルダとセッションを添えて出る
+    out=$(check_start "$WT2_DIR" check-start 42 --session s-me) || die "$out"
+    [ "$(pj "$out" 'join ",", map { $_->{folder} } @{$d->{leftovers}}')" = "$GATE" ] || die "外の作業フォルダだけが出ていない: $out"
+    [ "$(pj "$out" '$d->{leftovers}[0]{gate_work_origin}')" = "$WT" ] || die "gate_work_origin が開いた会話の作業フォルダでない: $out"
+    [ "$(pj "$out" 'join ",", @{$d->{leftovers}[0]{kinds}}')" = started,spec,changes,branch ] || die "kinds が started,spec,changes,branch でない: $out"
+    [ "$(pj "$out" '$d->{leftovers}[0]{is_self}')" = false ] || die "is_self が偽でない: $out"
+    [ "$(pj "$out" '$d->{leftovers}[0]{active_session}{session_id}')" = s-wt ] || die "active_session が開いた会話のセッションでない: $out"
+    [ "$(pj "$out" '$d->{branch_only}')" = '[]' ] || die "外の作業フォルダのブランチが branch_only に出た: $out"
+    # 同じ作業フォルダの新しい会話から見ても、外の作業フォルダが出る(会話をクリアしたあとなど)
+    out=$(check_start "$WT_DIR" check-start 42 --session s-me) || die "$out"
+    [ "$(pj "$out" 'join ",", map { $_->{folder} } @{$d->{leftovers}}')" = "$GATE" ] || die "同じ作業フォルダの新しい会話で、外の作業フォルダだけが出ていない: $out"
+    [ "$(pj "$out" '$d->{leftovers}[0]{gate_work_origin}')" = "$WT" ] || die "同じ作業フォルダの gate_work_origin が違う: $out"
+    # 開いた会話自身には出ない
+    out=$(check_start "$WT_DIR" check-start 42 --session s-wt) || die "$out"
+    [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "開いた会話自身に外の作業フォルダが出た: $out"
+    # 開いた会話をやめたあと: active_session は null
+    ss "$MAIN_DIR" end s-wt || die "end の終了コード $?"
+    out=$(check_start "$WT2_DIR" check-start 42 --session s-me) || die "$out"
+    [ "$(pj "$out" 'join ",", @{$d->{leftovers}[0]{kinds}}')" = spec,changes,branch ] || die "end のあとの kinds が違う: $out"
+    [ "$(pj "$out" '$d->{leftovers}[0]{active_session}')" = null ] || die "end のあとも active_session が残った: $out"
+}
+
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
+t_gate_origin_only_for_gate_folder() {
+    local out
+    put_spec "$WT_DIR" beta 42
+    out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
+    [ "$(pj "$out" 'exists $d->{leftovers}[0]{gate_work_origin} ? 1 : 0')" = 1 ] || die "gate_work_origin の欄が無い: $out"
+    [ "$(pj "$out" '$d->{leftovers}[0]{gate_work_origin}')" = null ] || die "会話の作業フォルダの gate_work_origin が null でない: $out"
+}
+
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
+t_takeover_gate() {
+    local out new head me_head
+    make_gate_leftover
+    head=$(git -C "$GATE" rev-parse HEAD)
+    put_session s-me "$WT2" "$(fkey "$WT2_DIR")" 200
+    new="$WT2/.claude/worktrees/gate-work-feat-wt"
+    # いまの作業フォルダに変更があるときは、何も動かさずに理由を出す
+    echo mine >"$WT2_DIR/mine.txt"
+    out=$(ss "$WT2_DIR" takeover 42 --from "$GATE" --session s-me 2>&1) && die "変更があるのに引き継いだ: $out"
+    printf '%s' "$out" | grep -qF mine.txt || die "引き継げない理由に変更が出ない: $out"
+    [ -e "$GATE" ] || die "引き継げないのに外の作業フォルダが動いた"
+    [ "$(cur_branch "$WT2_DIR")" = feat/wt2 ] || die "引き継げないのにブランチが変わった: $(cur_branch "$WT2_DIR")"
+    rm -f "$WT2_DIR/mine.txt"
+    me_head=$(git -C "$WT2_DIR" rev-parse HEAD)
+    out=$(ss "$WT2_DIR" takeover 42 --from "$GATE" --session s-me) || die "takeover の終了コード $?: $out"
+    # 外の作業フォルダが、コミットしていない変更ごと、いまの作業フォルダの中に移る
+    [ ! -e "$GATE" ] || die "前の場所に外の作業フォルダが残った"
+    [ "$(cat "$new/seed.txt")" = "$(printf 'seed\ngate-change')" ] || die "コミットしていない変更が移っていない"
+    [ -f "$new/.kiro/specs/beta/spec.json" ] || die "git の管理外のファイルが移っていない"
+    [ "$(cur_branch "$new")" = feat/wt ] || die "外の作業フォルダのブランチが違う: $(cur_branch "$new")"
+    [ "$(git -C "$new" rev-parse HEAD)" = "$head" ] || die "外の作業フォルダの HEAD が動いた"
+    # いまの作業フォルダはブランチを手放し、コミットとファイルは変わらない
+    [ -z "$(cur_branch "$WT2_DIR")" ] || die "いまの作業フォルダがブランチを手放していない: $(cur_branch "$WT2_DIR")"
+    [ "$(git -C "$WT2_DIR" rev-parse HEAD)" = "$me_head" ] || die "いまの作業フォルダの HEAD が動いた"
+    [ -z "$(wt_status "$WT2_DIR")" ] || die "いまの作業フォルダに変更ができた: $(wt_status "$WT2_DIR")"
+    # 開いた会話の作業フォルダには作りかけが残らないので、handed_over_from に足さない
+    [ "$(issue_fields 42)" = "42|$WT2|feat/wt|s-me|" ] || die "Issueの記録が違う: $(cat "$STATE/issues/42.json")"
+    # 場所とブランチと、コミットしていない変更の一覧を出す
+    printf '%s\n' "$out" | grep -qxF "[parallel] 外の作業フォルダ: $new" || die "外の作業フォルダの場所が出ない: $out"
+    printf '%s\n' "$out" | grep -qxF "[parallel] 外の作業フォルダのブランチ: feat/wt" || die "外の作業フォルダのブランチが出ない: $out"
+    printf '%s' "$out" | grep -qF seed.txt || die "コミットしていない変更の一覧に seed.txt が無い: $out"
+    printf '%s' "$out" | grep -qF .kiro/specs/beta/spec.json || die "コミットしていない変更の一覧に spec が無い: $out"
+    # 引き継いだ会話には、もう作りかけとして出ない
+    out=$(check_start "$WT2_DIR" check-start 42 --session s-me) || die "$out"
+    [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "引き継いだあとに作りかけが出た: $out"
+    # 打ち直しても同じ結果になる
+    ss "$WT2_DIR" takeover 42 --from "$new" --session s-me >/dev/null || die "打ち直しの終了コード $?"
+    [ "$(issue_fields 42)" = "42|$WT2|feat/wt|s-me|" ] || die "打ち直しで記録が変わった: $(cat "$STATE/issues/42.json")"
+}
+
+t_takeover_gate_same_folder() {
+    local out
+    make_gate_leftover
+    out=$(ss "$WT_DIR" takeover 42 --from "$GATE" --session s-me) || die "takeover の終了コード $?: $out"
+    [ "$(cat "$GATE/seed.txt")" = "$(printf 'seed\ngate-change')" ] || die "外の作業フォルダの変更が消えた"
+    [ -z "$(cur_branch "$WT_DIR")" ] || die "会話の作業フォルダがブランチを取り出した: $(cur_branch "$WT_DIR")"
+    [ "$(issue_fields 42)" = "42|$WT|feat/wt|s-me|" ] || die "Issueの記録が違う: $(cat "$STATE/issues/42.json")"
+}
+
+t_takeover_gate_failure() {
+    local out rc before
+    make_gate_leftover
+    before=$(cat "$STATE/issues/42.json")
+    # 移す先にフォルダがあると移せない
+    mkdir -p "$WT2_DIR/.claude/worktrees/gate-work-feat-wt"
+    out=$(ss "$WT2_DIR" takeover 42 --from "$GATE" --session s-me 2>&1)
+    rc=$?
+    [ "$rc" = 1 ] || die "移せないときの終了コードが1でない: $rc $out"
+    printf '%s' "$out" | grep -q '^\[parallel\] 引き継げない: .*移す先のフォルダ' || die "移せない理由が出ない: $out"
+    [ -f "$GATE/seed.txt" ] || die "外の作業フォルダが消えた"
+    [ "$(cat "$STATE/issues/42.json")" = "$before" ] || die "移せなかったのに記録が変わった: $(cat "$STATE/issues/42.json")"
+}
+
 t_takeover_not_ancestor() {
     local err rc wt2_head
     # 前の作業フォルダ(WT2)のブランチに、いまの作業フォルダ(WT)に無いコミットがある
@@ -1718,6 +1847,33 @@ t_check_spec_uncommitted() {
     out=$(check_spec "$WT_DIR" beta --issue 50 --session s-other) || die "$out"
     [ "$(pj "$out" '$d->{conflicts}')" = '[]' ] || die "いまの作業フォルダの変更が conflicts に出た: $out"
     spec_clean_after "調べのあと"
+}
+
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
+t_check_spec_gate_folder() {
+    local out gate
+    spec_base
+    # WT のセッションが spec の変更をコミットしてから外の作業フォルダを開き、そこで spec をさらに直している
+    printf 'A\nb\nc\n' >"$WT_DIR/$REQ"
+    git -C "$WT_DIR" "${GITC[@]}" commit -q -a -m spec
+    gate=$(open_gate "$WT_DIR" feat/wt) || die "前提: 外の作業フォルダを開けない"
+    printf 'A\nB\nc\n' >"$gate/$REQ"
+    # 会話の作業フォルダにも同じコミットが残るが、要素はセッションごとに1つで、場所は外の作業フォルダになる
+    out=$(check_spec "$WT2_DIR" beta --issue 50 --session s-me) || die "$out"
+    [ "$(spec_sids "$out")" = s-wt ] || die "s-wt の要素が1つでない: $out"
+    [ "$(pj "$out" '$d->{conflicts}[0]{folder}')" = "$gate" ] || die "folder が外の作業フォルダでない: $out"
+    [ "$(pj "$out" '$d->{conflicts}[0]{issue}')" = 42 ] || die "issue が違う: $out"
+    # 外の作業フォルダだけに変更があるときも出る
+    git -C "$WT_DIR" switch -q --detach "$SPEC_BASE"
+    out=$(check_spec "$WT2_DIR" beta --issue 50 --session s-me) || die "$out"
+    [ "$(spec_sids "$out")" = s-wt ] || die "外の作業フォルダだけの変更で s-wt が出ない: $out"
+    # 予約と変更の両方があるときは changes
+    put_spec_reserve "$WT" s-wt 42 0
+    out=$(check_spec "$WT2_DIR" beta --issue 50 --session s-me) || die "$out"
+    [ "$(pj "$out" 'join ",", map { $_->{reason} } @{$d->{conflicts}}')" = changes ] || die "reason が changes だけでない: $out"
+    # いまの作業フォルダから開いた外の作業フォルダの変更は数えない
+    out=$(check_spec "$WT_DIR" beta --issue 50 --session s-other) || die "$out"
+    [ "$(pj "$out" '$d->{conflicts}')" = '[]' ] || die "いまの作業フォルダの外の作業フォルダが conflicts に出た: $out"
 }
 
 t_check_spec_committed() {
@@ -2447,6 +2603,11 @@ run_test "写しが食い違って git apply が失敗したら、いまの作�
 run_test "git apply が失敗したら、前の作業フォルダにブランチを開き直させる" t_takeover_apply_failure_reopens_branch
 run_test "いまの作業フォルダに無視されていない git の管理外のファイルがあれば、何もせずに終了コード1で終わる" t_takeover_dirty_refused
 run_test "takeover は誤った呼び方で何も変えない" t_takeover_usage
+run_test "外の作業フォルダの作りかけは、開いた会話の作業フォルダとセッションを添えて1つだけ出て、開いた会話自身には出ない" t_gate_leftover
+run_test "外の作業フォルダでない作りかけの gate_work_origin は null になる" t_gate_origin_only_for_gate_folder
+run_test "--from が外の作業フォルダのとき、外の作業フォルダを変更ごと移し、いまの作業フォルダはブランチを手放すだけで、コミットとファイルを変えない" t_takeover_gate
+run_test "--from がいまの作業フォルダから開いた外の作業フォルダのとき、記録だけを書き直す" t_takeover_gate_same_folder
+run_test "外の作業フォルダを移せなければ終了コード1で理由を出し、記録を変えない" t_takeover_gate_failure
 
 echo "--- claim の断りと、claim と takeover の錠(session-overlap-guard 要件1.3・1.4)"
 run_test "ほかの作業フォルダの予約があると claim は終了コード1で断り、記録を書き換えない" t_claim_refuses_other_reservation
@@ -2459,6 +2620,7 @@ run_test "takeover は錠の中で記録を書き直し、錠を取れなけれ�
 echo "--- check-spec: 同じ spec を直しているほかのセッションの調べ(session-overlap-guard 要件2・要件3.1)"
 run_test "ほかの worktree の作業中のセッションがコミットしていない spec の変更を持つと changes の要素が出る" t_check_spec_uncommitted
 run_test "spec の変更をコミットしても、マージしていなければ要素が出る" t_check_spec_committed
+run_test "外の作業フォルダの spec の変更は、開いた会話のセッションの要素として1つだけ出る" t_check_spec_gate_folder
 run_test "古い main から作ったブランチで spec を変えていなければ、origin/main が spec を変えていても空" t_check_spec_old_base
 run_test "spec のディレクトリを作業フォルダで消したときと、消してコミットしたとき(マージしていない)は要素が出る" t_check_spec_deleted_dir
 run_test "変更を持つ worktree に作業中のセッションが無ければ空" t_check_spec_inactive_skipped

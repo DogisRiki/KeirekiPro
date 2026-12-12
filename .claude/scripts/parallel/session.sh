@@ -6,11 +6,17 @@
 #   check-start <N> [--session <ID>]
 #       Issue #N に着手してよいかを調べ、標準出力に JSON を1行出す(終了コード0)。
 #         folder_conflict  いまの作業フォルダの、ほかの作業中のセッションの記録(session_id started_at last_seen)
-#         leftovers        Issue #N の作りかけ(folder is_self kinds branch active_session)。
+#         leftovers        Issue #N の作りかけ(folder is_self gate_work_origin kinds branch active_session)。
 #                          kinds は started spec changes branch の順。started は、ほかの作業中のセッションの着手の記録
 #                          (予約か claim)。session_id が空でなく自分と違い、sessions/ にその記録があって作業フォルダが
 #                          無くなっておらず、folder が開かれている作業フォルダで handed_over_from に無いもの。
-#                          started の要素の active_session は、その記録のセッション
+#                          started の要素の active_session は、その記録のセッション。
+#                          gate_work_origin は、folder が外の作業フォルダ(gate-work.sh が作った、会話の設定とフックを
+#                          書き換える worktree)なら、それを開いた会話の作業フォルダ。外の作業フォルダでなければ null。
+#                          外の作業フォルダの active_session は、開いた会話の作業フォルダのセッションから選ぶ。
+#                          着手の記録の folder が開いた会話の作業フォルダで、外の作業フォルダがIssueのブランチを
+#                          開いているときは、started を外の作業フォルダの要素に付け、開いた会話の作業フォルダには付けない。
+#                          自分の着手の記録があるときは、いまの作業フォルダから開いた外の作業フォルダを出さない
 #         branch_only      Issue #N のブランチのうち、どの作業フォルダでも開かれていないもの(branch where)
 #         capacity         limit(設定の数)と active(ほかに作業中のセッションのうち、返答している途中のもの。issue folder last_seen)
 #       最初に prune を行う(prune の標準出力は捨て、消せなかった名前などの標準エラーはそのまま出す)。
@@ -46,6 +52,13 @@
 #           前の作業フォルダに B を開き直させて終了コード1
 #         --branch: いまの作業フォルダがきれいでなければ何もせずに終了コード1。B がローカルにあれば git switch B、
 #           無ければリモート(origin)から取得して git switch -c B --track origin/B
+#         --from が外の作業フォルダ: gate-work.sh takeover で、外の作業フォルダをコミットしていない変更ごと
+#           いまの作業フォルダの .claude/worktrees/ の下に移す(いまの作業フォルダから開いたものなら動かさない)。
+#           いまの作業フォルダは同じコミットの detached HEAD にし、ファイルとコミットは変えない。移せないときと、
+#           いまの作業フォルダに、取り出したブランチのコミットしていない変更か、別のブランチの外の作業フォルダがあるときは、
+#           何も動かさずに終了コード1。
+#           記録の branch を外の作業フォルダのブランチに書き直し、handed_over_from には何も足さない。
+#           標準出力に、外の作業フォルダの場所とブランチと、コミットしていない変更の一覧を出す
 #       どれも、Issueの記録の folder と session_id をいまのものに書き直す(無ければ作る。branch は空)。
 #       前の作業フォルダがほかの作業フォルダなら handed_over_from に足す。この書き直しは記録の錠の中で行い、
 #       記録の持ち主は確かめない(所有者が引き継ぐと答えたあとに呼ばれるため)。
@@ -59,6 +72,8 @@
 #       「[parallel] 調べられない: origin/main が手元に無い」を標準エラーに出して終了コード69で終わる。
 #       記録の錠の中で、いまの作業フォルダでない作業フォルダ(ディレクトリがあり bare でないもの)のうち、
 #       作業中のセッション(このセッションのIDの記録を除く)があるもの W を1つずつ調べる。
+#       W が外の作業フォルダのときは、それを開いた会話の作業フォルダのセッションを W のセッションとする。
+#       いまの作業フォルダから開いた外の作業フォルダは調べない。
 #         W の .kiro/specs/<feature> が W の中身にも HEAD の木にも無ければ、W の HEAD を S とする
 #         それ以外は、W の git のディレクトリに置いた一時的な索引で、W の HEAD に spec のディレクトリだけを載せた
 #           一時的なコミット S を作る(W の索引と中身は変えない。S はどのブランチにも載せない)
@@ -72,7 +87,9 @@
 #         spec の予約 specs/<feature>.json(feature folder session_id issue updated_at)の folder が W で、session_id が
 #           W の作業中のセッションのIDで、updated_at から600秒たっていなければ、予約で直している(reason は starting)。
 #           updated_at が負でない整数でない予約は無視する。変更でも予約でも直しているときは、reason は changes
-#       直している W の作業中のセッションを、すべて要素にする。要素が1つも無ければ、錠の中で
+#       直している W の作業中のセッションを、すべて要素にする。開いた会話の作業フォルダと外の作業フォルダの両方で
+#       同じセッションが当たったら、reason が changes のもの、どちらも同じなら外の作業フォルダのものを1つだけ残す。
+#       要素が1つも無ければ、錠の中で
 #       specs/<feature>.json に feature folder(いまの作業フォルダ)session_id(このセッションのID)
 #       issue(--issue の値)updated_at(いまの UNIX 秒)を書く(要素があれば書かない)。
 #       調べの git のコマンドが失敗したときと、差分のかたまりの本文に前後の行(空白で始まる行)があるときは、
@@ -206,6 +223,9 @@ _kp_ss_gone_sessions() { # <記録の置き場所>
 #   issue_of(<セッションの記録>, <表>)   着手しているIssueの番号(session_id で引き、無ければ folder で引く。無ければ undef)
 #   in_folder(<セッションの記録>, <norm した作業フォルダ>)
 #       その作業フォルダの記録か(いまの作業フォルダは鍵でも比べる。kp_session_id と同じ規則)
+#   gate_origin(<worktree のパス>, <worktree のブランチ>)
+#       外の作業フォルダ(<会話の作業フォルダ>/.claude/worktrees/gate-work-<ブランチの / を - に変えた文字>)なら、
+#       それを開いた会話の作業フォルダ。違えば undef
 # shellcheck disable=SC2016 # perl のコードなので、$ を展開しない
 _KP_SS_PL_ACTIVE='
     use strict; use warnings;
@@ -263,6 +283,12 @@ _KP_SS_PL_ACTIVE='
         my ($s, $fid) = @_;
         return 1 if norm(str($s->{folder})) eq $fid;
         return $fid eq $KP_ME_ID && str($s->{folder_key}) eq $KP_ME_KEY;
+    }
+    sub gate_origin {
+        my ($path, $branch) = @_;
+        return undef unless defined $branch;
+        (my $key = $branch) =~ s{/}{-}g;
+        return $path =~ m{\A(.+)/\.claude/worktrees/gate-work-\Q$key\E\z} ? $1 : undef;
     }
     # started_at の古い順(同じなら session_id の順)
     sub by_start { (str($a->{started_at}) || 0) <=> (str($b->{started_at}) || 0) or str($a->{session_id}) cmp str($b->{session_id}) }
@@ -727,11 +753,20 @@ kp_session_check_start() {
                 $started_fid = norm(str($iss->{folder})) if $started_s;
             }
         }
+        $_->{origin} = gate_origin($_->{path}, $_->{branch}) for @worktrees;
+        # 着手したセッションが外の作業フォルダでIssueのブランチを開いていれば、同じ作業を2つに分けて出さないよう、
+        # started を外の作業フォルダに付ける
+        if (defined $started_fid && length $iss_branch) {
+            my ($g) = grep { defined $_->{origin} && $_->{branch} eq $iss_branch && norm($_->{origin}) eq $started_fid } @worktrees;
+            $started_fid = norm($g->{path}) if $g;
+        }
         my @leftovers;
         for my $w (@worktrees) {
             my $fid = norm($w->{path});
+            # その worktree のセッションの作業フォルダ(外の作業フォルダなら、開いた会話の作業フォルダ)
+            my $sfid = defined $w->{origin} ? norm($w->{origin}) : $fid;
             next if $handed{$fid};
-            next if $own && $fid eq $me_id;
+            next if $own && $sfid eq $me_id;
             my (%kind);
             $kind{started} = 1 if defined $started_fid && length $started_fid && $fid eq $started_fid;
             my @names;
@@ -756,10 +791,11 @@ kp_session_check_start() {
             }
             next unless %kind;
             my ($active) = $kind{started} ? ($started_s) : sort by_start
-                grep { in_folder($_, $fid) && str($_->{session_id}) ne $sid && is_active($_, $ix) } @sessions;
+                grep { in_folder($_, $sfid) && str($_->{session_id}) ne $sid && is_active($_, $ix) } @sessions;
             push @leftovers, {
                 folder => $w->{path},
                 is_self => ($fid eq $me_id ? JSON::PP::true : JSON::PP::false),
+                gate_work_origin => $w->{origin},
                 kinds => [ grep { $kind{$_} } qw(started spec changes branch) ],
                 branch => $w->{branch},
                 active_session => ($active ? brief($active) : undef),
@@ -1070,6 +1106,30 @@ _kp_ss_takeover_other() { # <N> <Issueの記録> <いまの作業フォルダ> <
     _kp_ss_takeover_report "引き継ぎ: Issue #$n の作りかけを $prev から写した" "写したファイル" "$names"
 }
 
+# takeover --from <外の作業フォルダ>: 外の作業フォルダをいまの作業フォルダの下に移し、記録を書き直す。
+# いまの作業フォルダは detached HEAD になる。いまの作業フォルダに変更か別の外の作業フォルダがあるときは、gate-work.sh が拒む。
+# 会話の設定とフックの変更をいまの作業フォルダに写すと、所有者が承認していない中身でフックが動くので、写さない
+_kp_ss_takeover_gate() { # <N> <Issueの記録> <いまの作業フォルダ> <セッションのID> <外の作業フォルダのブランチ>
+    local n="$1" f="$2" me="$3" sid="$4" b="$5" out folder list line
+    if ! out=$(bash "$KP_SESSION_SCRIPT_DIR/../gate-work/gate-work.sh" takeover "$b" 2>&1); then
+        _kp_ss_takeover_fail "外の作業フォルダを引き継げない: $(_kp_ss_one_line "$out")"
+    fi
+    folder=$(printf '%s\n' "$out" | tail -n 1)
+    _kp_ss_write_takeover "$f" "$n" "$me" "$sid" "$b" ""
+    list=$(git -C "$folder" status --porcelain --untracked-files=all 2>/dev/null)
+    printf '[parallel] 引き継ぎ: Issue #%s の作りかけを、外の作業フォルダのまま引き継いだ\n' "$n"
+    printf '[parallel] 外の作業フォルダ: %s\n' "$folder"
+    printf '[parallel] 外の作業フォルダのブランチ: %s\n' "$b"
+    printf '[parallel] 作りかけ(コミットしていない変更):\n'
+    if [ -n "$list" ]; then
+        while IFS= read -r line; do
+            printf '  %s\n' "$line"
+        done <<<"$list"
+    else
+        printf '  (なし)\n'
+    fi
+}
+
 # takeover --branch <ブランチ>: どこでも開かれていないIssueのブランチに切り替える
 _kp_ss_takeover_branch() { # <N> <Issueの記録> <いまの作業フォルダ> <セッションのID> <ブランチ>
     local n="$1" f="$2" me="$3" sid="$4" b="$5" out
@@ -1099,7 +1159,7 @@ _kp_ss_takeover_branch() { # <N> <Issueの記録> <いまの作業フォルダ> 
 kp_session_takeover() {
     local n="" from="" branch="" session="" have_from=0 have_branch=0
     local usage="takeover <N> (--from <作業フォルダ> | --branch <ブランチ>) [--session <ID>]"
-    local state me sid f b="" prev common mine
+    local state me sid f b="" prev prev_branch gate_dir common mine
     while [ $# -gt 0 ]; do
         case "$1" in
             --from)
@@ -1152,7 +1212,12 @@ kp_session_takeover() {
     [ "$(_kp_norm_path "${common//\\//}")" = "$(_kp_norm_path "${mine//\\//}")" ] \
         || _kp_ss_usage "--from の '$from' がこのリポジトリの作業フォルダでない"
 
-    if [ "$(_kp_norm_path "$prev")" = "$(_kp_norm_path "$me")" ]; then
+    # 外の作業フォルダかは、共通の perl の gate_origin と同じく、場所の形とブランチの名前で見分ける
+    prev_branch=$(_kp_ss_branch "$prev")
+    gate_dir="/.claude/worktrees/gate-work-${prev_branch//\//-}"
+    if [ -n "$prev_branch" ] && [ "${prev%"$gate_dir"}" != "$prev" ]; then
+        _kp_ss_takeover_gate "$n" "$f" "$me" "$sid" "$prev_branch"
+    elif [ "$(_kp_norm_path "$prev")" = "$(_kp_norm_path "$me")" ]; then
         _kp_ss_takeover_self "$n" "$f" "$me" "$sid" "$b"
     else
         _kp_ss_takeover_other "$n" "$f" "$me" "$sid" "$b" "$prev"
@@ -1468,6 +1533,8 @@ kp_session_check_spec() {
             if ($line =~ /\Aworktree (.+)\z/) {
                 $cur = { path => $1 };
                 push @worktrees, $cur;
+            } elsif ($cur && $line =~ m{\Abranch refs/heads/(.+)\z}) {
+                $cur->{branch} = $1;
             } elsif ($cur && $line eq "bare") {
                 $cur->{bare} = 1;
             }
@@ -1487,9 +1554,11 @@ kp_session_check_spec() {
 
         for my $w (grep { !$_->{bare} && -d $_->{path} } @worktrees) {
             my $fid = norm($w->{path});
-            next if $fid eq $KP_ME_ID;
+            # その worktree のセッションの作業フォルダ(外の作業フォルダなら、開いた会話の作業フォルダ)
+            my $sfid = norm(gate_origin($w->{path}, $w->{branch}) // $w->{path});
+            next if $sfid eq $KP_ME_ID;
             my @active = sort by_start
-                grep { in_folder($_, $fid) && str($_->{session_id}) ne $sid && is_active($_, $ix) } @sessions;
+                grep { in_folder($_, $sfid) && str($_->{session_id}) ne $sid && is_active($_, $ix) } @sessions;
             next unless @active;
             my $starting = $rsv && norm(str($rsv->{folder})) eq $fid
                 && grep { str($_->{session_id}) eq str($rsv->{session_id}) } @active;
@@ -1521,12 +1590,19 @@ kp_session_check_spec() {
         fi
     done 3<<<"$cand"
 
-    # 要素を started_at の古い順に並べる
+    # 要素を started_at の古い順に並べる。開いた会話の作業フォルダと外の作業フォルダの両方で同じセッションが当たったら、
+    # reason が changes のもの、どちらも同じなら外の作業フォルダ(開いた会話の作業フォルダの下にあり、パスが長い)のものを残す
     out=$(perl -MJSON::PP -e "$_KP_SS_PL_ACTIVE" -e '
         use strict; use warnings;
         my $json = JSON::PP->new->utf8->canonical;
-        my @all = map { @{ $json->decode($_) } } @ARGV;
-        print $json->encode({ conflicts => [ sort by_start @all ] }), "\n";
+        my %by_sid;
+        for my $e (sort {
+            ($a->{reason} eq "changes") <=> ($b->{reason} eq "changes")
+                or length $a->{folder} <=> length $b->{folder}
+        } map { @{ $json->decode($_) } } @ARGV) {
+            $by_sid{ str($e->{session_id}) } = $e;
+        }
+        print $json->encode({ conflicts => [ sort by_start values %by_sid ] }), "\n";
     ' -- "${found[@]}") || _kp_ss_die69 "[parallel] 調べられない: 調べの結果を JSON にできない"
 
     # 7. 要素が1つも無ければ、錠の中で spec の予約を書く(要素があれば書かない)
