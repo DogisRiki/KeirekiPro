@@ -28,6 +28,8 @@ WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$WORK/gitconfig"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 unset GIT_DIR GIT_WORK_TREE KP_GUARD_OS
+# 起動のプログラムが見張りのプログラムを動かすときと同じく、Git Bash の引数の書き換えを止める
+export MSYS2_ARG_CONV_EXCL="*"
 G_PROJECT=""
 
 pass=0

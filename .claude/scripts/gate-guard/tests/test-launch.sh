@@ -111,7 +111,9 @@ hook_input() { # <cwd> <ツールの名前> [<鍵> <値>]...
 run_launch() { # <イベント> <JSON>
     L_OUT="$CASE_DIR/out.txt"
     L_ERR="$CASE_DIR/err.txt"
-    printf '%s' "$2" | CLAUDE_PROJECT_DIR="$L_PROJECT" bash "$LDIR/launch.sh" "$1" >"$L_OUT" 2>"$L_ERR"
+    # このプロジェクトの会話の設定が効かない会話と同じく、Git Bash の引数の書き換えを止める設定が無い環境で動かす
+    printf '%s' "$2" | env -u MSYS2_ARG_CONV_EXCL -u MSYS_NO_PATHCONV CLAUDE_PROJECT_DIR="$L_PROJECT" \
+        bash "$LDIR/launch.sh" "$1" >"$L_OUT" 2>"$L_ERR"
     L_RC=$?
 }
 

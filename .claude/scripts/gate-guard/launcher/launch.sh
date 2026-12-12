@@ -18,6 +18,10 @@
 # 前提: bash 3.2 以上と perl(JSON::PP)と git
 # =====================================================================
 set -u
+# Windows の Git Bash は、git に渡す「refs/remotes/origin/main:<パス>」の引数を、パスの並びとして書き換えてしまう。
+# このプロジェクトの会話の設定が効かない会話からも呼ばれるので、ここで止める。見張りのプログラムが動かす git にも効く。
+# ほかの OS では何も起きない
+export MSYS2_ARG_CONV_EXCL="*"
 
 EVENT="${1:-}"
 CLONES="$(dirname "$0")/clones.txt"

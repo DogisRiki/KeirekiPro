@@ -153,8 +153,11 @@ cmd_install() {
     entry=$(clone_entry .) || die "今の場所が git の clone ではありません。clone のフォルダで動かしてください。"
     common=${entry%%"$TAB"*}
     # 2つのファイルは、作業ツリーではなく、手元の refs/remotes/origin/main から読む
-    template=$(git --git-dir="$common" show "refs/remotes/origin/main:$TEMPLATE_PATH" 2>/dev/null)
-    launch=$(git --git-dir="$common" show "refs/remotes/origin/main:$LAUNCH_PATH" 2>/dev/null)
+    # Windows の Git Bash は「refs/remotes/origin/main:<パス>」の引数を、パスの並びとして書き換えてしまう。開発者のシェルには
+    # Claude Code の会話と違ってこれを止める設定が無いので、ここで止める。スクリプト全体では止めない。
+    # 全体で止めると、add-clone と remove-clone に渡された /c/... の形のパスを git が読めなくなる
+    template=$(MSYS2_ARG_CONV_EXCL="*" git --git-dir="$common" show "refs/remotes/origin/main:$TEMPLATE_PATH" 2>/dev/null)
+    launch=$(MSYS2_ARG_CONV_EXCL="*" git --git-dir="$common" show "refs/remotes/origin/main:$LAUNCH_PATH" 2>/dev/null)
     if [ -z "$template" ] || [ -z "$launch" ]; then
         die "手元の refs/remotes/origin/main に、$TEMPLATE_PATH か $LAUNCH_PATH がありません。git fetch origin を打って、手元の origin/main を新しくしてから、もう一度動かしてください。"
     fi
@@ -178,6 +181,8 @@ cmd_install() {
 
 cmd_remove_clone() { # <フォルダ>
     local target="$1" entry common="" main
+    # Git Bash の /c/... の形のパスは、clones.txt と同じ C:/... の形に直す。cygpath の無い OS ではそのまま使う
+    target=$(cygpath -m -- "$target" 2>/dev/null) || target="$1"
     main="${target//\\//}"
     # フォルダが今も clone なら、共通の git のフォルダと本体のフォルダの両方で消す。無ければ渡された名前で消す
     if entry=$(clone_entry "$target"); then

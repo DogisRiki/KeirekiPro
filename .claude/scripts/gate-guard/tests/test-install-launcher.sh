@@ -32,7 +32,7 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$WORK/gitconfig"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 unset GIT_DIR GIT_WORK_TREE
 
-KNOWN_CASES="t_install_twice t_two_clones_remove_one t_marker_replaced t_template_from_origin_main t_unwritable t_no_template_on_origin t_uninstall_keeps_others t_uninstall_twice"
+KNOWN_CASES="t_install_twice t_two_clones_remove_one t_shell_path_form t_marker_replaced t_template_from_origin_main t_unwritable t_no_template_on_origin t_uninstall_keeps_others t_uninstall_twice"
 if [ -n "${KP_TEST_CASE:-}" ]; then
     for c in $KP_TEST_CASE; do
         case " $KNOWN_CASES " in
@@ -99,7 +99,8 @@ run_install() { # <フォルダ> <サブコマンド> [<引数>]...
     shift
     I_OUT="$CASE_DIR/out.txt"
     I_ERR="$CASE_DIR/err.txt"
-    (cd "$dir" && bash "$INSTALL" "$@") >"$I_OUT" 2>"$I_ERR"
+    # 開発者のシェルと同じく、Git Bash の引数の書き換えを止める設定が無い環境で動かす
+    (cd "$dir" && env -u MSYS2_ARG_CONV_EXCL -u MSYS_NO_PATHCONV bash "$INSTALL" "$@") >"$I_OUT" 2>"$I_ERR"
     I_RC=$?
 }
 
@@ -184,6 +185,26 @@ t_two_clones_remove_one() {
     run_install "$CASE_DIR" remove-clone "$clone_b"
     expect_rc 0 "フォルダが無い clone の remove-clone" || return 1
     expect_clone_lines "$clone_b_git" 0 "フォルダが無い clone の remove-clone" || return 1
+}
+
+# Git Bash の pwd が出す /c/... の形のパスでも、C:/... の形と同じ clone として登録し、消せる
+t_shell_path_form() {
+    setup_case shell_path || return 1
+    local shell_path
+    shell_path=$(cd "$CLONE" && pwd) || return 1
+    run_install "$CLONE" install
+    expect_rc 0 "install" || return 1
+    run_install "$CASE_DIR" remove-clone "$shell_path"
+    expect_rc 0 "シェルの形のパスの remove-clone" || return 1
+    expect_clone_lines "$CLONE_GIT" 0 "シェルの形のパスの remove-clone" || return 1
+    run_install "$CASE_DIR" add-clone "$shell_path"
+    expect_rc 0 "シェルの形のパスの add-clone" || return 1
+    expect_clone_lines "$CLONE_GIT" 1 "シェルの形のパスの add-clone" || return 1
+    # フォルダが消えたあとも、シェルの形のパスで消せる
+    rm -rf "$CLONE"
+    run_install "$CASE_DIR" remove-clone "$shell_path"
+    expect_rc 0 "フォルダが無い clone のシェルの形のパスの remove-clone" || return 1
+    expect_clone_lines "$CLONE_GIT" 0 "フォルダが無い clone のシェルの形のパスの remove-clone" || return 1
 }
 
 t_marker_replaced() {
@@ -291,6 +312,7 @@ t_uninstall_twice() {
 
 run_test "install を2回動かしても clones.txt の同じ clone の行が1つである(要件2の4)" t_install_twice
 run_test "2つの clone を登録でき、remove-clone で1つだけを消せる(要件2の4)" t_two_clones_remove_one
+run_test "シェルの pwd が出す形のパスでも、clone を登録して消せる(要件2の4)" t_shell_path_form
 run_test "置いた管理者の設定の目印が、置いたフォルダのパスに置き換わっている(要件2の4)" t_marker_replaced
 run_test "雛形を作業ツリーではなく origin の main から読む(要件2の4)" t_template_from_origin_main
 run_test "書き込めないときは、管理者の権限で動かすよう書いて終了コード1で終わる(要件2の4)" t_unwritable
