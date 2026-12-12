@@ -271,7 +271,7 @@
   - 受入基準とテストの対応: 要件2の4(OS に依らない)と要件3の1(止める対象に漏れが無い)と要件1の2(確認を書き換えたファイルで済ませる)は、本来の場所で3つの環境で流した `test-guard.sh` と `test-protected-closure.sh` と、`test-check-gate-launcher.sh` `test-work-folder.sh` `test-check-verify-before-stop.sh` `test-check-ship-watch-before-stop.sh` `test-restore-after-compact.sh` の5つのフックのテストで確かめる
   - _要件: 1.2, 2.4, 3.1_
 
-- [ ] 9. 開発者が、本物の管理者の設定のフォルダに置いた見張りを確かめる
+- [x] 9. 開発者が、本物の管理者の設定のフォルダに置いた見張りを確かめる
 
   親の会話の Claude は、設計の「テストの方針」の「手で確かめる手順」を、押す場所と打つコマンドとうまくいったときに見えるものを添えて開発者に示し、止まる。開発者は、使い捨ての bare の origin にこの spec のブランチを main として push し、そこから作った clone で `install-launcher.sh install` を管理者の権限で打ち、手で確かめる手順に書いたことを確かめる。確かめたあとに、開発者は、`install-launcher.sh uninstall` を管理者の権限で打って起動の部品を消し、使い捨ての clone と origin を消す。開発者が結果を返したら、親の会話の Claude は、確かめた日付と手順と結果を research.md の節「手で確かめたこと」に書く。
   - 完了の確かめ方: research.md の節「手で確かめたこと」に、5つの会話の始め方のそれぞれで保護のパスへの書き込みが止まった結果と、承認されていない `.claude/settings.json` の読み直しが止まった結果と、開発者が起動の部品と使い捨ての clone と origin を消したことが書いてある。1つでも外れたときは、親の会話の Claude は出荷せず、外れた結果を所有者に示して止まる

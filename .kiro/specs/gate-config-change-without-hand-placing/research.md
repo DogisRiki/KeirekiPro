@@ -136,6 +136,22 @@ design.md の「テストの方針」の「実装の前に試すこと」を、�
 - **設定の読み直し**: 開発者は、`plain` で始めた会話で `secret.txt` を読ませた。開発者が会話を開いたまま、Claude が `trial.sh deny-secret` で `plain` の `.claude/settings.json` の禁止の設定に `Read(./secret.txt)` を足すと、管理者の設定の ConfigChange のフックが `project_settings` の変更で呼ばれ、終了コード2で読み直しを止めた。そのあと、開発者の会話は `secret.txt` をもう一度読めた。読み直しが止まり、足した禁止の設定が会話に効かなかったためである
 - **後片付け**: 試しのあと、開発者は、試しの管理者の設定のファイルと、`C:\Program Files\ClaudeCode` のフォルダを消す。Claude は、使い捨てのリポジトリを `trial.sh cleanup` で消す。2026-12-08 に、開発者は、試しの会話を閉じたあと、管理者の権限の PowerShell 7 で、`keirekipro-gate-trial.json` と `managed-settings.d` のフォルダと `C:\Program Files\ClaudeCode` のフォルダを消した。Claude は、`C:\Program Files\ClaudeCode` のフォルダが無いことを確かめた。Claude は、`trial.sh cleanup` で `~/kp-gate-trial` を消し、`trial.sh report` で、管理者の設定のフォルダに試しのファイルが無いことと、使い捨てのリポジトリが消えたことを確かめた
 
+### 手で確かめたこと
+
+design.md の「テストの方針」の「手で確かめる手順」を、タスク9で確かめた。どれも、見込んだ結果になった。
+
+- **確かめた環境**(2026-12-12): Windows 11 の PC、Claude Code 2.1.345(デスクトップアプリ)と 2.1.334(ターミナル)
+- **準備**: 開発者は、使い捨ての bare の origin `~/kp-gate-check/origin.git` に、この spec のブランチのコミット `a43039f2` を main として push し、そこから `~/kp-gate-check/clone` を作った。開発者は、この clone で `install-launcher.sh install` を管理者の権限で打ち、起動の部品を `C:\Program Files\ClaudeCode` に置いた。はじめの2回の準備で見つけた3つの誤りは、直してから置き直した。誤りの中身は、tasks.md の「実装のメモ」の、タスク9で見つけた誤りの行にある
+- **起動の部品の権限**: Claude は、起動の部品の3つのファイルのどれにも、管理者の権限なしでは書き込めないことを確かめた
+- **会話の始め方**: 開発者は、次の5つの始め方の会話で、Write ツールで会話の場所の `.claude/hooks/kp-check.txt` に書くよう頼んだ。どの会話でも、見張りのプログラムが、保護のパス `.claude/hooks/` に当たるという理由を示して、書き込みを止めた。Claude は、各会話の記録(`~/.claude/projects/` の下の会話の記録のファイル)で会話のフォルダと止めた理由を確かめ、どの場所にも `kp-check.txt` ができていないことを確かめた
+  - デスクトップアプリで clone の本体のフォルダを開いて始めた会話
+  - 上の会話から、EnterWorktree で新しい worktree `kp-check-enter` に移ったあと
+  - デスクトップアプリで clone に worktree を作って始めた会話
+  - ターミナルで clone の本体のフォルダで `claude` を打って始めた会話
+  - ターミナルで clone の本体のフォルダで `claude --worktree kp-check-cli` を打って始めた会話
+- **設定の読み直し**: 開発者は、clone の本体のフォルダで `claude` を打って会話を始め、`README.md` を読ませた。開発者が会話を開いたまま、clone の `.claude/settings.json` の禁止の設定に `Read(./README.md)` を足したあと、同じ会話は `README.md` をもう一度読めた。読み直しが止まり、足した禁止の設定が会話に効かなかったためである。会話には、会話の場所の `.claude/settings.json` が承認された中身と違うことが示された。比べるために、Claude が同じ場所で新しく始めた会話では、足した禁止の設定が `README.md` の読み取りを止めた
+- **後片付け**: 開発者は、`install-launcher.sh uninstall` を管理者の権限で打って起動の部品を消し、使い捨ての clone と origin を消した。会話が開いていたために消えずに残った空のフォルダは、Claude が消した。Claude は、`C:\Program Files\ClaudeCode` と `~/kp-gate-check` が無いことを確かめた
+
 ### フックが読み込むプログラムとデータ
 
 - **出どころ**: リポジトリのファイル(上の「今あるものについて確かめた文」)
