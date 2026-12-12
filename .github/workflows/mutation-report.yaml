@@ -44,7 +44,7 @@ jobs:
 
       # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
       - name: Setup frontend
-        uses: ./.github/actions/frontend-setup
+        uses: $/.github/actions/frontend-setup
 
       # incremental モードは、依存の更新など、変異させる対象とテスト以外の変更を検出しない。
       # 古い結果を使い回し続けないように、毎月最初の定期実行(と、手動実行で full を

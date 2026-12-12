@@ -10,8 +10,18 @@
 # guardrails を赤にする。
 #
 # actionlint がこの権限を知る版を出したら(rhysd/actionlint#713、rhysd/actionlint#666)、
-# guardrails.yaml の actionlint の版を上げ、このファイルを消す。
+# guardrails.yaml の actionlint の版を上げ、この指定を消す。
+#
+# actionlint 1.7.12 は、同じリポジトリの共通の手順を呼ぶ $/ の書き方も知らず、
+# 「ref is missing」として指摘する。$/ で始まる uses: へのこの指摘だけを、すべての
+# ワークフローで無視させる。共通の手順があるかどうかと、書き方の誤りは、guardrails の
+# lockfile の検査が調べる。
+# actionlint が $/ を知る版を出したら(rhysd/actionlint#711、rhysd/actionlint#780)、
+# guardrails.yaml の actionlint の版を上げ、この指定を消す。
 paths:
+  .github/workflows/*.yaml:
+    ignore:
+      - '^specifying action "\$/\.github/actions/[a-z0-9-]+" in invalid format because ref is missing\.'
   .github/workflows/dependency-review.yaml:
     ignore:
       - 'unknown permission scope "vulnerability-alerts"'

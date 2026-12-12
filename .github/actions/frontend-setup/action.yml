@@ -13,7 +13,7 @@ runs:
 
     # setup-node は node-version を省くと PATH の Node.js を使うので、pnpm のキャッシュにだけ使う
     - name: Use Node.js
-      uses: ./.github/actions/verified-node
+      uses: $/.github/actions/verified-node
       with:
         node-version: '26.14.0'
 
