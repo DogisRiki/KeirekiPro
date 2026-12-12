@@ -324,6 +324,8 @@
 - 外の作業フォルダへ `cd` しない: Claude が Bash で外の作業フォルダへ `cd` したまま返答を終えると、Stop のフックは、外の作業フォルダを会話の作業フォルダとして扱い、承認された中身でない `required-checks.json` を読む。Claude は、gate-work のスキルを作るタスクで、外の作業フォルダへ `cd` せずに絶対のパスと `gate-work.sh` で作業することを手順に書く
 - テストが作る偽のコマンドの1行目: `bash:3.2` のコンテナには `/bin/bash` が無い。Claude は、テストが作る `gh` などの偽のコマンドの1行目を、`#!/bin/bash` でなく `#!/usr/bin/env bash` と書く。`#!/bin/bash` と書くと、偽のコマンドが起動せず、フックが依頼を通す側に倒れて、止めることを確かめるテストが失敗する
 - Git Bash の引数の書き換え(タスク9で見つけた誤り): Windows の Git Bash は、git に渡す `refs/remotes/origin/main:<パス>` の引数を、パスの並びとして書き換える。会話の設定の `MSYS2_ARG_CONV_EXCL` がこの書き換えを止めるので、会話の中で流したテストはすべて通ったが、開発者のシェルで打った `install-launcher.sh install` は雛形を読めずに失敗した。そのため、`launch.sh` は先頭でこの変数を設定し、`install-launcher.sh` は origin の main の雛形を読む2つの `git show` だけに付ける。`install-launcher.sh` の全体に効かせると、`add-clone` と `remove-clone` に渡された `/c/...` の形のパスを git が読めず、登録も削除もできなくなる。この2つのテストは、この変数を外した環境でスクリプトを動かす。`check-gate-launcher.sh` は直していない。このフックは、この変数を書いた同じ `.claude/settings.json` から呼ばれ、変数がフックに届くことを Claude Code 2.1.334 で確かめたためである
+- 起動の部品の権限(タスク9で見つけた誤り): Windows では、管理者の権限の Git Bash で `C:/Program Files` の下に作ったフォルダに、作った開発者が管理者の権限なしでも書き換えられる権限が付く。設計は、起動の部品の書き換えに管理者の権限が要ることを前提にしている。そのため、`install-launcher.sh install` は、部品を置いたあとに、管理者と OS だけが書き込めるように、管理者の設定のフォルダの権限を変える。Git for Windows の `id -G` は Windows の管理者のグループを出さないので、管理者の権限で動いているかを見分ける条件には使わない。テストでは、`KP_GATE_LAUNCHER_LOCK=1` を付けたときだけ権限を変える
+- 空白を含むパス(タスク9で見つけた誤り): `guard.pl` は、`sed -i` や `python -c` のようにコマンドの中で書き先が決まるコマンドの文を、空白で区切ってパスを探していた。この区切りでは `C:/Program Files/ClaudeCode` の下のパスが2つに切れて見分けられないので、引用符と改行だけで区切った文も見る
 
 ## 完了条件(全タスク共通)
 

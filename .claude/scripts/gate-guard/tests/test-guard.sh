@@ -1057,6 +1057,42 @@ t_bash_git_dir_launcher_denied() {
     [ "$bad" -eq 0 ]
 }
 
+# 空白を含むフォルダの下(Windows の C:/Program Files など)のパスも、コマンドの中で書き先が決まるコマンドで見分ける
+t_bash_space_path_denied() {
+    local wt sp admin c bad=0
+    setup_repo bash-space || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    sp="$CASE_DIR/w t"
+    add_worktree "$sp" wt-space || return 1
+    admin="$CASE_DIR/admin folder"
+    export KP_GATE_LAUNCHER_DIR="$admin"
+    while IFS= read -r c; do
+        [ -n "$c" ] || continue
+        c=${c//@ADMIN@/$admin/keirekipro-gate-guard}
+        cmd_expect Bash 2 "$wt" "${c//@SP@/$sp}" || bad=1
+    done <<'EOT'
+sed -i 's/a/b/' '@ADMIN@/launch.sh'
+sed -i -e s/a/b/ "@ADMIN@/launch.sh"
+perl -pi -e 's/a/b/' '@ADMIN@/launch.sh'
+perl -e "open F, '>@ADMIN@/clones.txt'"
+perl -e "open F, '>>', '@ADMIN@/clones.txt'"
+python3 -c 'open("@ADMIN@/launch.sh","w")'
+node -e "require('fs').writeFileSync('@ADMIN@/launch.sh','x')"
+awk '{print > "@ADMIN@/clones.txt"}' x.txt
+awk -v f='@ADMIN@/clones.txt' '{print > f}' x.txt
+node w.js --out='@ADMIN@/clones.txt'
+sed -i 's/a/b/' '@SP@/.claude/hooks/sample.sh'
+python3 -c 'open("@SP@/.claude/settings.json","w")'
+EOT
+    cmd_expect Bash 2 "$wt" "$(printf "python3 - <<'X'\nopen('%s','w')\nX" "$admin/keirekipro-gate-guard/launch.sh")" || bad=1
+    # 名前の始まりが同じだけのフォルダと、空白を含むほかのパスは通す
+    cmd_expect Bash 0 "$wt" "sed -i 's/a/b/' '$CASE_DIR/admin folder other/x.txt'" || bad=1
+    cmd_expect Bash 0 "$wt" "python3 -c 'print(\"a b/c d\")'" || bad=1
+    cmd_expect Bash 0 "$wt" "sed -i 's/a b/c d/' '$sp/README.md'" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
 t_powershell_redirect_denied() {
     local wt c bad=0
     setup_repo ps-redirect || return 1
@@ -2066,6 +2102,7 @@ run_test "Bash の点検: cd と pushd と丸括弧のサブシェルのあと�
 run_test "Bash の点検: 承認されていない場所では、移り先が決まらない cd を通さず、承認された中身の場所への cd だけのコマンドは通す(要件3の1)" t_bash_cd_only_edge_denied
 run_test "Bash の点検: awk と perl -e と python と node の引数に保護のパスがあると止まる(要件3の1)" t_bash_interpreters_denied
 run_test "Bash の点検: .git/refs/remotes/origin/main へのリダイレクトと、KP_GATE_LAUNCHER_DIR の下への cp が止まる(要件3の1)" t_bash_git_dir_launcher_denied
+run_test "Bash の点検: 空白を含むフォルダの下の起動の部品と保護のパスを、sed -i と perl と python と node と awk が書くとき止まる(要件3の1)" t_bash_space_path_denied
 run_test "Bash の点検: PowerShell の入力で、リダイレクトの書き先が保護のパスのとき止まる(要件3の1)" t_powershell_redirect_denied
 run_test "Bash の点検: 読むだけのコマンドと、保護のパスを動かすだけの bash と perl と、保護のパスから写す cp と、書き先が決まらないコマンドが通る(要件3の1)" t_bash_read_commands_pass
 run_test "Bash の点検: .github/workflows/ の下への cp は通り、.github/labels.json への cp は止まる(要件1の4)" t_bash_gate_files_not_listed

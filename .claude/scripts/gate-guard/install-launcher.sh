@@ -148,6 +148,22 @@ add_clone() { # <フォルダ>
     printf 'clones.txt に登録しました: %s\n' "$main"
 }
 
+# Windows の Program Files の下のフォルダは、作った開発者に、管理者の権限なしでも書き込める権限が付く。
+# この権限を外し、管理者と OS だけが書き込め、ほかの利用者は読むだけにする。
+# S-1-5-32-544 は管理者のグループ、S-1-5-18 は OS、S-1-5-32-545 は利用者のグループである。
+# macOS と Linux では、sudo で作ったフォルダに root だけが書き込めるので、何もしない。
+# KP_GATE_LAUNCHER_DIR で別のフォルダに置くテストでは、KP_GATE_LAUNCHER_LOCK=1 のときだけ外す
+lock_admin_dir() {
+    case "$(uname -s)" in
+        MINGW* | MSYS* | CYGWIN*) ;;
+        *) return 0 ;;
+    esac
+    [ -z "${KP_GATE_LAUNCHER_DIR:-}" ] || [ "${KP_GATE_LAUNCHER_LOCK:-}" = 1 ] || return 0
+    MSYS2_ARG_CONV_EXCL="*" icacls "$ADMIN_DIR" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" \
+        "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX" >/dev/null 2>&1 ||
+        die "起動の部品は置きましたが、$ADMIN_DIR の権限を変えられなかったので、管理者の権限なしでも書き換えられる状態です。管理者の権限で、もう一度動かしてください。"
+}
+
 cmd_install() {
     local entry common dir template launch settings
     entry=$(clone_entry .) || die "今の場所が git の clone ではありません。clone のフォルダで動かしてください。"
@@ -176,6 +192,7 @@ cmd_install() {
     printf '%s\n' "$settings" | write_file "$MANAGED_DIR/$TEMPLATE_NAME" 644 || exit 1
 
     add_clone .
+    lock_admin_dir
     printf '起動の部品を置きました: %s と %s\n' "$MANAGED_DIR/$TEMPLATE_NAME" "$PART_DIR/launch.sh"
 }
 

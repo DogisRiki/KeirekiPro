@@ -32,7 +32,7 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$WORK/gitconfig"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 unset GIT_DIR GIT_WORK_TREE
 
-KNOWN_CASES="t_install_twice t_two_clones_remove_one t_shell_path_form t_marker_replaced t_template_from_origin_main t_unwritable t_no_template_on_origin t_uninstall_keeps_others t_uninstall_twice"
+KNOWN_CASES="t_install_twice t_two_clones_remove_one t_shell_path_form t_marker_replaced t_template_from_origin_main t_unwritable t_windows_admin_only t_no_template_on_origin t_uninstall_keeps_others t_uninstall_twice"
 if [ -n "${KP_TEST_CASE:-}" ]; then
     for c in $KP_TEST_CASE; do
         case " $KNOWN_CASES " in
@@ -284,6 +284,35 @@ t_no_template_on_origin() {
     return 1
 }
 
+# Windows では、管理者の権限の Git Bash で作ったフォルダに、作った開発者が管理者の権限なしでも書き込める。
+# install がこの権限を外すことを確かめる
+t_windows_admin_only() {
+    case "$(uname -s)" in
+        MINGW* | MSYS* | CYGWIN*) ;;
+        *) echo "Windows ではないので確かめない"; return 0 ;;
+    esac
+    setup_case admin_only || return 1
+    local bad=0 other="$KP_GATE_LAUNCHER_DIR/managed-settings.d/other.json"
+    mkdir -p "$KP_GATE_LAUNCHER_DIR/managed-settings.d"
+    printf '{}\n' >"$other"
+    export KP_GATE_LAUNCHER_LOCK=1
+    run_install "$CLONE" install
+    expect_rc 0 "install" || bad=1
+    if (: >>"$LDIR/launch.sh") 2>/dev/null; then echo "launch.sh を管理者の権限なしで書ける"; bad=1; fi
+    if (: >>"$LDIR/clones.txt") 2>/dev/null; then echo "clones.txt を管理者の権限なしで書ける"; bad=1; fi
+    if (: >"$LDIR/new.txt") 2>/dev/null; then echo "起動の部品のフォルダに管理者の権限なしでファイルを作れる"; bad=1; fi
+    if (: >>"$MDIR/keirekipro-gate-guard.json") 2>/dev/null; then echo "管理者の設定を管理者の権限なしで書ける"; bad=1; fi
+    [ -s "$LDIR/launch.sh" ] && [ -s "$LDIR/clones.txt" ] || { echo "置いた部品を読めない"; bad=1; }
+    [ "$(cat "$other")" = "{}" ] || { echo "ほかの管理者の設定のファイルが変わった"; bad=1; }
+    run_install "$CLONE" uninstall
+    expect_rc 1 "管理者の権限なしの uninstall" || bad=1
+    grep -qF "管理者の権限で動かしてください" "$I_ERR" || { echo "管理者の権限で動かす案内が無い"; cat "$I_ERR"; bad=1; }
+    [ -s "$LDIR/launch.sh" ] && [ -s "$MDIR/keirekipro-gate-guard.json" ] || { echo "管理者の権限なしの uninstall で部品が消えた"; bad=1; }
+    # 後片付けで消せるように、作った開発者の権限を戻す
+    MSYS2_ARG_CONV_EXCL="*" icacls "$KP_GATE_LAUNCHER_DIR" /reset /T >/dev/null 2>&1 || bad=1
+    [ "$bad" -eq 0 ]
+}
+
 t_uninstall_keeps_others() {
     setup_case uninstall_keeps || return 1
     mkdir -p "$MDIR" || return 1
@@ -316,6 +345,7 @@ run_test "シェルの pwd が出す形のパスでも、clone を登録して�
 run_test "置いた管理者の設定の目印が、置いたフォルダのパスに置き換わっている(要件2の4)" t_marker_replaced
 run_test "雛形を作業ツリーではなく origin の main から読む(要件2の4)" t_template_from_origin_main
 run_test "書き込めないときは、管理者の権限で動かすよう書いて終了コード1で終わる(要件2の4)" t_unwritable
+run_test "Windows で install したあとは、管理者の権限なしで部品を書き換えられず、消せない(要件2の4)" t_windows_admin_only
 run_test "origin の main に雛形が無いと、git fetch origin を案内して終了コード1で終わる(要件2の4)" t_no_template_on_origin
 run_test "uninstall が、置いた2つだけを消し、managed-settings.d/ のほかの JSON を残す(要件2の4)" t_uninstall_keeps_others
 run_test "uninstall を2回動かしても失敗しない(要件2の4)" t_uninstall_twice

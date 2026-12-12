@@ -1201,6 +1201,16 @@ sub token_scan {
         for my $tok (split /[\s'"=,;()<>|&{}\[\]`\$]+/, $t) {
             check_path($S, $tok) if $tok ne '';
         }
+        # 空白を含むパス(Windows の C:/Program Files の下など)は上の区切りで切れるので、
+        # 引用符と改行だけで区切った文も見る。open の '>パス' のような、パスの前の記号は除く
+        for my $tok (split /['"`\n]+/, $t) {
+            next unless $tok =~ m{\S\s+\S} && $tok =~ m{[/\\]};
+            $tok =~ s/\A[\s<>+|]+//;
+            $tok =~ s/\s+\z//;
+            check_path($S, $tok) if $tok ne '';
+            # 名前=パス と --名前=パス の形は、= のあとも見る
+            check_path($S, $1) if $tok =~ m{\A-{0,2}[A-Za-z_][A-Za-z0-9_.-]*=(.+)\z}s;
+        }
     }
 }
 
