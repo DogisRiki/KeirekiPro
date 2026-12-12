@@ -564,10 +564,10 @@ cmd_git() {
     select_outside
     case "$sub" in
         status | diff | log | show | add | rev-parse | ls-files | merge-base)
-            # diff と log と show の --output は、外の作業フォルダの外のファイルも書ける。git は縮めた書き方も受け付ける
+            # diff と log と show の --output は、外の作業フォルダの外のファイルも書ける。git は縮めた書き方も受け付ける。
+            # git は -- をほかの指定の値として読むことがあるので、-- のあとも調べる
             for a in "$@"; do
                 case "$a" in
-                    --) break ;;
                     --ou*) die "git $sub の出力をファイルに書く指定は使えません: $a" ;;
                 esac
             done

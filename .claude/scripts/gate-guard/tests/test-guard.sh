@@ -17,6 +17,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 GUARD="$ROOT/.claude/scripts/gate-guard/guard.pl"
 LIST="$ROOT/.claude/scripts/gate-guard/protected.json"
+GATE_WORK="$ROOT/.claude/scripts/gate-work/gate-work.sh"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 # git(Windows では Git for Windows)に渡すので、Windows ではドライブ文字の形にする
@@ -1892,6 +1893,114 @@ t_git_refs_config_unknown_denied() {
     [ "$bad" -eq 0 ]
 }
 
+# ---------------------------------------------------------------------
+# 外の作業フォルダの流れ(本物の gate-work.sh と見張りのプログラムをつなぐ)
+
+# origin の main に本物の gate-work.sh を置き、会話の作業フォルダとして feat/gate の worktree を作る。
+# 決める変数: CONV(会話の作業フォルダ) FLOW_GW(外の作業フォルダ) MAIN_C(この時点の origin の main)
+setup_flow() { # <場合の名前>
+    setup_repo "$1" || return 1
+    mkdir -p "$CASE_DIR/seed/.claude/scripts/gate-work" || return 1
+    cp "$GATE_WORK" "$CASE_DIR/seed/.claude/scripts/gate-work/gate-work.sh" || return 1
+    MAIN_C=$(advance_main .gitignore '.claude/worktrees/' README.md old) || return 1
+    CONV="$CLONE/.claude/worktrees/conv"
+    add_worktree "$CONV" feat/gate origin/main || return 1
+    G_PROJECT="$CONV"
+    FLOW_GW="$CONV/.claude/worktrees/gate-work-feat-gate"
+}
+
+# 会話の作業フォルダの Bash のコマンドを見張りに渡し、止められなければ本当に動かす
+flow_bash() { # <コマンド>
+    run_guard PreToolUse "$(hook_input "$CONV" Bash command "$1")"
+    expect_rc 0 "見張り: $1" || return 1
+    (cd "$CONV" && bash -c "$1") || { echo "動かしたコマンドが失敗した: $1"; return 1; }
+}
+
+# 外の作業フォルダのファイルへの書き換えを見張りに渡し、止められなければ本当に書く
+flow_write() { # <Edit|Write> <外の作業フォルダからの相対のパス> <中身>
+    case "$1" in
+        Edit) run_guard PreToolUse "$(hook_input "$CONV" Edit file_path "$FLOW_GW/$2" old_string a new_string b)" ;;
+        *) run_guard PreToolUse "$(hook_input "$CONV" "$1" file_path "$FLOW_GW/$2" content x)" ;;
+    esac
+    expect_rc 0 "見張り: 外の作業フォルダの $2 への $1" || return 1
+    printf '%s\n' "$3" >"$FLOW_GW/$2" || return 1
+}
+
+# 外の作業フォルダを開き、保護のパスとほかのファイルを書き換えて、1つのコミットにして push する
+flow_until_push() {
+    local gw='bash .claude/scripts/gate-work/gate-work.sh'
+    flow_bash "$gw open" || return 1
+    [ -f "$FLOW_GW/.claude/settings.json" ] || { echo "open が外の作業フォルダを作っていない"; return 1; }
+    flow_write Edit .claude/settings.json '{"new": 1}' || return 1
+    flow_write Write .claude/hooks/added.sh 'exit 0' || return 1
+    flow_write Edit README.md new || return 1
+    flow_bash "$gw git add .claude/settings.json .claude/hooks/added.sh README.md" || return 1
+    printf 'flow\n' >"$CASE_DIR/msg.txt"
+    flow_bash "$gw commit -F $CASE_DIR/msg.txt" || return 1
+    flow_bash "$gw push" || return 1
+}
+
+# 会話の作業フォルダの会話の設定とフックが、origin の main に入る前のままか
+expect_conv_old() { # <説明>
+    [ "$(cat "$CONV/.claude/settings.json")" = '{}' ] || { echo "$1: 会話の場所の会話の設定が変わった"; return 1; }
+    [ ! -e "$CONV/.claude/hooks/added.sh" ] || { echo "$1: 会話の場所にフックのファイルができた"; return 1; }
+}
+
+t_flow_edit_commit_push_pass() {
+    setup_flow flow-push || return 1
+    flow_until_push || return 1
+    [ "$(git -C "$ORIGIN" log -1 --format=%s feat/gate)" = flow ] || { echo "コミットが origin のブランチに届いていない"; return 1; }
+    expect_conv_old "push のあと" || return 1
+    # 同じ保護のパスでも、会話の場所への書き換えは止まる
+    run_guard PreToolUse "$(hook_input "$CONV" Edit file_path "$CONV/.claude/settings.json" old_string a new_string b)"
+    expect_rc 2 "会話の場所の .claude/settings.json への Edit" || return 1
+}
+
+t_flow_one_branch() {
+    setup_flow flow-branch || return 1
+    flow_until_push || return 1
+    local got
+    got=$(git -C "$ORIGIN" diff --name-only "$MAIN_C" feat/gate)
+    [ "$got" = ".claude/hooks/added.sh
+.claude/settings.json
+README.md" ] || { echo "origin のブランチの変更が違う: $got"; return 1; }
+    [ "$(git -C "$ORIGIN" for-each-ref --format='%(refname)' refs/heads | tr '\n' ' ')" = "refs/heads/feat/gate refs/heads/main " ] ||
+        { echo "origin に別のブランチがある"; git -C "$ORIGIN" for-each-ref refs/heads; return 1; }
+}
+
+t_flow_switch_before_merge_denied() {
+    setup_flow flow-switch || return 1
+    flow_until_push || return 1
+    git_expect Bash 2 "$CONV" 'git switch feat/gate' || return 1
+    # 外の作業フォルダを片付けても、main に入るまではブランチを取り出せない
+    flow_bash 'bash .claude/scripts/gate-work/gate-work.sh close' || return 1
+    git_expect Bash 2 "$CONV" 'git switch feat/gate' || return 1
+    git_expect Bash 2 "$CONV" 'git merge origin/feat/gate' || return 1
+    expect_conv_old "片付けのあと" || return 1
+    # 会話の場所は承認された中身のままなので、ほかの作業は続けられる
+    cmd_expect Bash 0 "$CONV" 'echo x > note.txt' || return 1
+}
+
+t_flow_merge_main_after_merge_passes() {
+    setup_flow flow-merged || return 1
+    flow_until_push || return 1
+    local seed="$CASE_DIR/seed"
+    # PR のマージの代わりに、origin の main にブランチを1つのコミットで取り込む
+    git -C "$seed" fetch -q "$ORIGIN" feat/gate || return 1
+    git -C "$seed" merge -q --squash FETCH_HEAD >/dev/null || return 1
+    git -C "$seed" commit -q -m merged || return 1
+    git -C "$seed" push -q "$ORIGIN" main || return 1
+    flow_bash 'git fetch -q origin' || return 1
+    flow_bash 'git merge -q origin/main' || return 1
+    [ "$(cat "$CONV/.claude/settings.json")" = '{"new": 1}' ] || { echo "git merge origin/main が新しい会話の設定を取り込んでいない"; return 1; }
+    [ -f "$CONV/.claude/hooks/added.sh" ] || { echo "git merge origin/main が新しいフックのファイルを取り込んでいない"; return 1; }
+    # 取り込んだあとの場所の点検も通る
+    cmd_expect Bash 0 "$CONV" 'echo x > note.txt' || return 1
+    run_guard UserPromptSubmit "$(event_input UserPromptSubmit "$CONV" prompt x)"
+    expect_rc 0 "取り込んだあとの UserPromptSubmit" || return 1
+    [ ! -s "$G_OUT" ] || { echo "取り込んだあとの場所の点検が理由を出した"; cat "$G_OUT"; return 1; }
+}
+
 # 性能: 保護のパスに触れない Edit の呼び出しを20回続け、キャッシュがあるときの1回の時間の平均が1秒以内であることを確かめる
 perf() {
     local i start end avg
@@ -1971,6 +2080,10 @@ run_test "git の決まり: 承認されていない場所でも、結果が承�
 run_test "git の決まり: 保護のパスに触れる rebase と cherry-pick と revert と am と apply と stash apply と stash pop が止まり、触れないものは通る(要件3の1、要件3の2)" t_git_apply_changes_denied
 run_test "git の決まり: 保護のパスの rm と mv と、見込みが保護のパスを出す clean と、承認されていない組の worktree add と worktree move が止まり、worktree remove と prune は通る(要件3の1、要件3の2)" t_git_rm_clean_worktree
 run_test "git の決まり: ref と設定を書くコマンドと、--work-tree と --git-dir の付いた呼び出しと、gh pr checkout と、知らない別名とサブコマンドが止まる(要件3の1)" t_git_refs_config_unknown_denied
+run_test "外の作業フォルダの流れ: 外の作業フォルダの保護のパスへの Edit と、gate-work.sh の commit と push が、見張りに止められずに通る(要件1の1、要件3の3)" t_flow_edit_commit_push_pass
+run_test "外の作業フォルダの流れ: 保護のパスとほかのファイルの変更が、同じブランチに push される(要件1の3)" t_flow_one_branch
+run_test "外の作業フォルダの流れ: origin の main に取り込まれる前は、会話の場所でそのブランチを取り出す switch が止まる(要件2の1)" t_flow_switch_before_merge_denied
+run_test "外の作業フォルダの流れ: origin の main に取り込まれたあとは、会話の場所の git merge origin/main と場所の点検が通る(要件2の3)" t_flow_merge_main_after_merge_passes
 run_test "性能: キャッシュがあるとき、保護のパスに触れない Edit の1回の時間の平均が1秒以内" perf
 
 echo

@@ -666,7 +666,7 @@ expect_refused() { # <サブコマンド> [<引数>]...
 setup_fake_docker() {
     mkdir -p "$CASE_DIR/bin" || return 1
     cat >"$CASE_DIR/bin/docker" <<'SH'
-#!/bin/bash
+#!/usr/bin/env bash
 printf '%s\n' "$@" >"$FAKE_DOCKER_LOG"
 { pwd -W 2>/dev/null || pwd; } >"$FAKE_DOCKER_LOG.cwd"
 exit "${FAKE_DOCKER_RC:-0}"
@@ -740,9 +740,11 @@ t_git_rejects_output_file() {
         expect_refused git "$sub" --output "$CLONE/README.md" || return 1
     done
     [ -z "$(git -C "$CLONE" status --porcelain)" ] || { echo "会話の作業フォルダのファイルを書き換えた"; return 1; }
-    # -- のあとはファイルの名前なので拒まない
-    run_gw "$CLONE" git diff -- --output=x
-    expect_rc 0 "git diff -- --output=x" || return 1
+    # --no-index のとき、git は -S のあとの -- を探す文字と読み、そのあとの --output を指定として受け付ける
+    run_gw "$CLONE" git diff --no-index -S -- "--output=$CASE_DIR/written.txt" README.md feat.txt
+    [ ! -e "$CASE_DIR/written.txt" ] || { echo "git diff が外の作業フォルダの外にファイルを書いた"; return 1; }
+    expect_rc 1 "git diff --no-index -S -- --output" || return 1
+    expect_reason_has "ファイルに書く指定" "git diff --no-index -S -- --output" || return 1
 }
 
 t_git_fetch_only_origin() {
