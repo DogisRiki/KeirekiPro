@@ -24,11 +24,26 @@
 #                       記録を消す。会話の作業フォルダは detached HEAD のまま残す。別の会話の作業フォルダから開いたものは、
 #                       その会話の作業フォルダと外の作業フォルダが両方とも使えるときだけ拒む
 #
+# 次のサブコマンドは、この会話の作業フォルダから開いた外の作業フォルダの中で動く。外の作業フォルダが無いか、
+# 2つ以上あるか、使えないときは拒む。
+#   git <サブコマンド> [<引数>]...
+#                       status diff log show add rev-parse ls-files merge-base fetch merge だけを動かす。
+#                       merge は origin/main と origin/<外の作業フォルダのブランチ> だけを、fetch は origin だけを受け付ける。
+#                       出力をファイルに書く指定と、fetch の ref の書き先の指定は拒む
+#   commit -F <ファイル> コミットする。main と、ブランチを取り出していないときは拒む
+#   push                origin の同じ名前のブランチに push する。強制の push はしない。拒むときは commit と同じ
+#   run <スクリプト> [<引数>]...
+#                       今の場所を外の作業フォルダにして、外の作業フォルダの中の .sh のスクリプトを動かす
+#   引数の無い shellcheck verify-all と同じ shellcheck のコマンドを動かす
+#   container [-e <名前>=<値>]... [--platform <値>] <イメージ> <コマンド>
+#                       外の作業フォルダを読むだけの形で /w につないだコンテナで、コマンドを動かす
+#
 # 記録: <共通の git のフォルダ>/keirekipro-gate-work/<ブランチの名前の / を - に変えた文字>.json
 #   {"branch": ..., "folder": <外の作業フォルダ>, "origin_folder": <会話の作業フォルダ>, "created_at": <ISO 8601>}
 #   見張りのプログラム(.claude/scripts/gate-guard/guard.pl)が、この記録で外の作業フォルダを見分ける
 #
-# 終了コード: 0 は成功。失敗したときは、理由を「[gate-work]」で始まる文で標準エラーに書き、git の終了コードか1を返す
+# 終了コード: 0 は成功。失敗したときは、理由を「[gate-work]」で始まる文で標準エラーに書き、動かした git と
+# スクリプトと docker の終了コードか、1を返す
 # 前提: bash 3.2 以上と perl(JSON::PP)と git 2.38 以上
 # =====================================================================
 set -u
@@ -43,7 +58,12 @@ die() { # <理由> [<終了コード>]
 }
 
 usage() {
-    die "使い方: bash $PROG open [<ブランチ>] | status [<ブランチ>] | close [<ブランチ>]"
+    die "使い方: bash $PROG <サブコマンド>
+  open [<ブランチ>] | status [<ブランチ>] | close [<ブランチ>]
+  git <status|diff|log|show|add|rev-parse|ls-files|merge-base|fetch|merge> [<引数>]...
+  commit -F <メッセージのファイル> | push
+  run <外の作業フォルダからの .sh の相対のパス> [<引数>]... | shellcheck
+  container [-e <名前>=<値>]... [--platform <値>] <イメージ> <コマンド>"
 }
 
 # 記録を書く。引数: <記録のファイル> <ブランチ> <外の作業フォルダ> <会話の作業フォルダ> <作った時刻>。
@@ -116,7 +136,7 @@ branch_key() { # <ブランチ>
 
 check_branch_name() { # <ブランチ>
     case "$1" in
-        -* | "") die "ブランチの名前として使えません: $1" ;;
+        -* | "" | HEAD) die "ブランチの名前として使えません: $1" ;;
     esac
     git check-ref-format "refs/heads/$1" 2>/dev/null || die "ブランチの名前として使えません: $1"
 }
@@ -296,6 +316,11 @@ cmd_open() {
         esac
     fi
     # ここに来るのは、外の作業フォルダが git に登録されていないときだけである。残っている記録は、下で書き直す
+
+    # git worktree add は、タグやコミットの名前も受け付けて、ブランチを取り出さない worktree を作る
+    git -C "$WORK_FOLDER" show-ref --verify --quiet "refs/heads/$branch" ||
+        git -C "$WORK_FOLDER" show-ref --verify --quiet "refs/remotes/origin/$branch" ||
+        die "ブランチ $branch が、手元にも origin にもありません。origin に新しくできたブランチなら、git fetch origin のあとで open を呼んでください。"
 
     if [ "$branch" = "$cur" ]; then
         changes=$(git -C "$WORK_FOLDER" status --porcelain 2>&1) ||
@@ -494,6 +519,212 @@ remove_record() {
 }
 
 # ---------------------------------------------------------------------
+# 外の作業フォルダで git とテストとコンテナを動かす
+#
+# 見張りのプログラムは、このスクリプトの呼び出しを引数を見ずに通す。そのため、次の処理は、会話の作業フォルダの
+# ファイルと origin/main の ref を書き換えられる引数を、自分で拒む。知っている形だけを通し、ほかは拒む
+
+# この会話の作業フォルダから開いた外の作業フォルダを1つ決め、使えることを確かめる。決める変数: OUTSIDE
+select_outside() {
+    local b n
+    b=$(list_branches own)
+    n=$(printf '%s' "$b" | grep -c '')
+    [ "$n" != 0 ] ||
+        die "この会話の作業フォルダから開いた外の作業フォルダがありません。先に bash $PROG open を呼んでください。"
+    [ "$n" = 1 ] ||
+        die "この会話の作業フォルダから開いた外の作業フォルダが複数あり、どれで動かすかを決められません。使わないものを bash $PROG close <ブランチ> で片付けてください。
+$b"
+    find_record "$b"
+    case "$(folder_state "$F_FOLDER")" in
+        present) ;;
+        *) die "ブランチ $b の外の作業フォルダ $F_FOLDER は使えません。bash $PROG close $b で片付けてから open を呼んでください。" ;;
+    esac
+    # 記録が無いと、見張りのプログラムが外の作業フォルダと認めず、外の作業フォルダの編集を止める
+    [ "$F_KIND" = record ] ||
+        die "外の作業フォルダ $F_FOLDER の記録が、無いか読めません。bash $PROG open $b を呼んで、記録を書き直してください。"
+    OUTSIDE="$F_FOLDER"
+}
+
+# 外の作業フォルダのブランチを決める。main と、ブランチを取り出していないときは拒む。決める変数: OUTSIDE_BRANCH
+require_feature_branch() { # <サブコマンド>
+    OUTSIDE_BRANCH=$(git -C "$OUTSIDE" symbolic-ref -q --short HEAD) ||
+        die "外の作業フォルダ $OUTSIDE がブランチを取り出していないので、$1 を動かせません。"
+    [ "$OUTSIDE_BRANCH" != main ] || die "外の作業フォルダのブランチが main なので、$1 を動かせません。"
+}
+
+# 動かしたコマンドの終了コードをそのまま返す。0でなければ理由を書く
+finish() { # <終了コード> <動かしたもの>
+    [ "$1" = 0 ] || die "$2 が終了コード $1 で終わりました。" "$1"
+}
+
+cmd_git() {
+    [ $# -ge 1 ] || usage
+    local sub="$1" a
+    shift
+    select_outside
+    case "$sub" in
+        status | diff | log | show | add | rev-parse | ls-files | merge-base)
+            # diff と log と show の --output は、外の作業フォルダの外のファイルも書ける。git は縮めた書き方も受け付ける
+            for a in "$@"; do
+                case "$a" in
+                    --) break ;;
+                    --ou*) die "git $sub の出力をファイルに書く指定は使えません: $a" ;;
+                esac
+            done
+            ;;
+        fetch) check_fetch_args "$@" ;;
+        merge) check_merge_args "$@" ;;
+        *) die "git $sub は使えません。使えるのは status diff log show add rev-parse ls-files merge-base fetch merge です。" ;;
+    esac
+    GIT_MERGE_AUTOEDIT=no git -C "$OUTSIDE" "$sub" "$@"
+    finish $? "git $sub"
+}
+
+# 取ってくる先を origin に限り、ref の書き先の指定を拒む。書き先を選べると、見張りのプログラムが
+# 承認された中身として読む origin/main を、手元のコミットに替えられる
+check_fetch_args() {
+    local a remote=""
+    for a in "$@"; do
+        case "$a" in
+            -q | --quiet | -v | --verbose | -p | --prune | --no-tags) ;;
+            -*) die "git fetch に使えない指定です: $a" ;;
+            *)
+                if [ -z "$remote" ]; then
+                    [ "$a" = origin ] || die "git fetch は origin からだけ取れます: $a"
+                    remote="$a"
+                else
+                    case "$a" in
+                        "" | +* | *:*) die "git fetch には、origin のブランチの名前だけを渡してください: $a" ;;
+                    esac
+                fi
+                ;;
+        esac
+    done
+}
+
+check_merge_args() {
+    local a from="" abort=0 branch
+    branch=$(git -C "$OUTSIDE" symbolic-ref -q --short HEAD) || branch=main
+    for a in "$@"; do
+        case "$a" in
+            --abort) abort=1 ;;
+            -q | --quiet | --no-edit | --ff-only | --no-ff) ;;
+            origin/main | "origin/$branch")
+                [ -z "$from" ] || die "git merge に渡せるのは1つだけです: $a"
+                from="$a"
+                ;;
+            *) die "git merge に渡せるのは origin/main と origin/$branch だけです: $a" ;;
+        esac
+    done
+    if [ "$abort" = 1 ]; then
+        [ $# = 1 ] || die "git merge --abort には、ほかの引数を渡せません。"
+    else
+        [ -n "$from" ] || die "git merge には origin/main か origin/$branch を渡してください。"
+    fi
+}
+
+cmd_commit() {
+    [ $# = 2 ] && [ "$1" = -F ] || usage
+    local file="$2" dir
+    [ -f "$file" ] || die "コミットのメッセージのファイルがありません: $file"
+    # git -C は、相対のパスを外の作業フォルダから読む。呼んだときの今の場所から読むために、絶対のパスにする
+    case "$file" in
+        [A-Za-z]:*) ;;
+        *)
+            dir=$(cd "$(dirname "$file")" && abs_pwd) || die "コミットのメッセージのファイルの場所を決められません: $file"
+            file="$dir/${file##*/}"
+            ;;
+    esac
+    select_outside
+    require_feature_branch commit
+    git -C "$OUTSIDE" commit -F "$file"
+    finish $? "git commit"
+}
+
+cmd_push() {
+    [ $# = 0 ] || usage
+    select_outside
+    require_feature_branch push
+    # refs/heads/ を付けて渡す。名前が + で始まるブランチを、git が強制の push の指定と読まないようにするためである
+    git -C "$OUTSIDE" push -u origin "refs/heads/$OUTSIDE_BRANCH"
+    finish $? "git push"
+}
+
+cmd_run() {
+    [ $# -ge 1 ] || usage
+    local script="$1" top dir
+    shift
+    select_outside
+    case "$script" in
+        /* | [A-Za-z]:* | -* | *\\*) die "run には、外の作業フォルダからの相対のパスを / で区切って渡してください: $script" ;;
+        *.sh) ;;
+        *) die "run で動かせるのは .sh のファイルだけです: $script" ;;
+    esac
+    [ -f "$OUTSIDE/$script" ] || die "外の作業フォルダにスクリプトがありません: $script"
+    # .. とシンボリックリンクをたどった先が、外の作業フォルダの中かを見る
+    [ ! -L "$OUTSIDE/$script" ] || die "run はシンボリックリンクのスクリプトを動かせません: $script"
+    top=$(cd -P "$OUTSIDE" && pwd -P) || die "外の作業フォルダ $OUTSIDE のパスを決められません。"
+    dir=$(cd -P "$OUTSIDE/$(dirname "$script")" && pwd -P) || die "スクリプトの場所を決められません: $script"
+    case "$dir/" in
+        "$top"/*) ;;
+        *) die "スクリプトが外の作業フォルダの外にあります: $script" ;;
+    esac
+    (cd "$OUTSIDE" && exec bash "$script" "$@")
+    finish $? "$script"
+}
+
+# verify-all のスキル(.claude/skills/verify-all/SKILL.md)の「シェルスクリプトの検査」と同じコマンドを動かす
+cmd_shellcheck() {
+    [ $# = 0 ] || usage
+    select_outside
+    (
+        set -o pipefail
+        cd "$OUTSIDE" || exit 1
+        # docker.exe に渡すコンテナの中のパスを、Git Bash に書き換えさせない
+        export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+        git ls-files -z --cached --others --exclude-standard -- '*.sh' |
+            perl -0 -ne 'chomp; print "$_\0" if -f' |
+            xargs -0 docker run --rm -v "$(abs_pwd):/mnt" koalaman/shellcheck:v0.11.0
+    )
+    finish $? "shellcheck"
+}
+
+# -v を受け付けないので、Docker のソケットも、外の作業フォルダのほかのフォルダも、コンテナに渡らない
+cmd_container() {
+    local opts=() folder
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            -e)
+                printf '%s\n' "${2:-}" | head -n 1 | grep -qE '^[A-Za-z_][A-Za-z0-9_]*=' ||
+                    die "container の -e には <名前>=<値> を渡してください: ${2:-}"
+                opts+=(-e "$2")
+                shift 2
+                ;;
+            --platform)
+                case "${2:-}" in
+                    "" | -*) die "container の --platform には linux/amd64 のような値を渡してください: ${2:-}" ;;
+                esac
+                opts+=(--platform "$2")
+                shift 2
+                ;;
+            -*) die "container に使えない指定です。使えるのは -e <名前>=<値> と --platform <値> だけです: $1" ;;
+            *) break ;;
+        esac
+    done
+    [ $# = 2 ] && [ -n "$1" ] || usage
+    select_outside
+    folder=$(cd "$OUTSIDE" && abs_pwd) || die "外の作業フォルダ $OUTSIDE のパスを決められません。"
+    MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' \
+        docker run --rm -v "$folder:/w:ro" ${opts[@]+"${opts[@]}"} "$1" sh -c "$2"
+    finish $? "container"
+}
+
+# 今の場所の絶対のパスを出す。Windows では、git と docker に渡せるドライブ文字の形にする
+abs_pwd() {
+    pwd -W 2>/dev/null || pwd
+}
+
+# ---------------------------------------------------------------------
 
 [ $# -ge 1 ] || usage
 init_context
@@ -503,5 +734,11 @@ case "$sub" in
     open) cmd_open "$@" ;;
     status) cmd_status "$@" ;;
     close) cmd_close "$@" ;;
+    git) cmd_git "$@" ;;
+    commit) cmd_commit "$@" ;;
+    push) cmd_push "$@" ;;
+    run) cmd_run "$@" ;;
+    shellcheck) cmd_shellcheck "$@" ;;
+    container) cmd_container "$@" ;;
     *) usage ;;
 esac

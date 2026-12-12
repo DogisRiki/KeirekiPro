@@ -26,7 +26,7 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$WORK/gitconfig"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 unset GIT_DIR GIT_WORK_TREE
 
-KNOWN_CASES="t_open_detaches_and_creates t_open_twice_same t_open_rejects_uncommitted t_open_failure_restores t_open_other_branch t_status_shows_record_and_changes t_status_shows_mismatch t_close_removes t_close_rejects_uncommitted t_close_cleans_mismatch t_open_rejects_missing_folder t_status_shows_missing_folder t_close_cleans_missing_folder t_open_rejects_broken_folder t_status_shows_broken_folder t_close_cleans_broken_empty_folder t_close_rejects_broken_folder_with_files t_close_from_other_after_origin_gone t_close_from_other_after_origin_pruned t_other_rejects_live_origin t_close_from_other_cleans_missing t_close_from_other_origin_broken t_close_from_other_rejects_broken_with_files t_status_lists_origin_gone t_unreadable_record_present t_missing_record_open t_missing_record_close t_unreadable_record_without_worktree t_partial_record t_key_collision_keeps_other_record t_open_record_write_failure_restores t_close_message_on_branch"
+KNOWN_CASES="t_open_detaches_and_creates t_open_twice_same t_open_rejects_uncommitted t_open_failure_restores t_open_other_branch t_status_shows_record_and_changes t_status_shows_mismatch t_close_removes t_close_rejects_uncommitted t_close_cleans_mismatch t_open_rejects_missing_folder t_status_shows_missing_folder t_close_cleans_missing_folder t_open_rejects_broken_folder t_status_shows_broken_folder t_close_cleans_broken_empty_folder t_close_rejects_broken_folder_with_files t_close_from_other_after_origin_gone t_close_from_other_after_origin_pruned t_other_rejects_live_origin t_close_from_other_cleans_missing t_close_from_other_origin_broken t_close_from_other_rejects_broken_with_files t_status_lists_origin_gone t_unreadable_record_present t_missing_record_open t_missing_record_close t_unreadable_record_without_worktree t_partial_record t_key_collision_keeps_other_record t_open_record_write_failure_restores t_close_message_on_branch t_git_runs_in_outside t_git_rejects_other_subcommands t_git_rejects_output_file t_git_fetch_only_origin t_git_merge_only_origin t_git_merge_conflict_then_commit t_commit_and_push t_push_never_forces t_commit_push_reject_main t_commit_rejects_other_forms t_run_uses_outside_folder t_run_rejects_outside t_run_rejects_symlink_outside t_shellcheck_runs_in_outside t_container_args t_container_rejects_other_options t_subcommands_need_usable_outside t_subcommands_reject_two_outsides t_open_rejects_non_branch"
 if [ -n "${KP_TEST_CASE:-}" ]; then
     for c in $KP_TEST_CASE; do
         case " $KNOWN_CASES " in
@@ -644,6 +644,456 @@ t_close_message_on_branch() {
     expect_on_branch "$CLONE" feat/x "close のあとの会話の作業フォルダ" || return 1
 }
 
+# ---------------------------------------------------------------------
+# 外の作業フォルダで git とテストとコンテナを動かすサブコマンド
+
+# setup_case に加えて、feat/x の外の作業フォルダを開く
+setup_open() { # <場合の名前>
+    setup_case "$1" || return 1
+    run_gw "$CLONE" open
+    expect_rc 0 "準備の open" || return 1
+}
+
+# 拒んで終了コード1と理由を返すこと
+expect_refused() { # <サブコマンド> [<引数>]...
+    run_gw "$CLONE" "$@"
+    expect_rc 1 "$*" || return 1
+    expect_reason "$*" || return 1
+}
+
+# 受け取った引数を1行に1つ書き、今の場所も書く偽の docker を作り、PATH の先頭に置く。
+# 終了コードは FAKE_DOCKER_RC で決める
+setup_fake_docker() {
+    mkdir -p "$CASE_DIR/bin" || return 1
+    cat >"$CASE_DIR/bin/docker" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$FAKE_DOCKER_LOG"
+{ pwd -W 2>/dev/null || pwd; } >"$FAKE_DOCKER_LOG.cwd"
+exit "${FAKE_DOCKER_RC:-0}"
+SH
+    chmod +x "$CASE_DIR/bin/docker" || return 1
+    export FAKE_DOCKER_LOG="$CASE_DIR/docker.txt"
+    PATH="$(cd "$CASE_DIR/bin" && pwd):$PATH"
+}
+
+expect_docker_args() { # <期待する引数。1行に1つ> <説明>
+    [ "$(cat "$FAKE_DOCKER_LOG" 2>/dev/null)" = "$1" ] && return 0
+    echo "$2: docker が受け取った引数が違う"
+    echo "期待:"
+    printf '%s\n' "$1"
+    echo "実際:"
+    cat "$FAKE_DOCKER_LOG"
+    return 1
+}
+
+# origin の main を、別の作業フォルダから1つ進める
+advance_origin_main() { # <ファイル> <中身>
+    printf '%s\n' "$2" >"$CASE_DIR/seed/$1"
+    git -C "$CASE_DIR/seed" add "$1" || return 1
+    git -C "$CASE_DIR/seed" commit -q -m next || return 1
+    git -C "$CASE_DIR/seed" push -q "$ORIGIN" main || return 1
+}
+
+t_git_runs_in_outside() {
+    setup_open git_runs || return 1
+    printf 'out\n' >"$OUT_DIR/out.txt"
+    run_gw "$CLONE" git status --short
+    expect_rc 0 "git status" || return 1
+    expect_out_is "?? out.txt" "git status が出す外の作業フォルダの変更" || return 1
+    run_gw "$CLONE" git add out.txt
+    expect_rc 0 "git add" || return 1
+    run_gw "$CLONE" git diff --cached --name-only
+    expect_out_is "out.txt" "git add のあとの git diff" || return 1
+    [ -z "$(git -C "$CLONE" status --porcelain)" ] || { echo "会話の作業フォルダが変わった"; return 1; }
+    run_gw "$CLONE" git rev-parse --abbrev-ref HEAD
+    expect_out_is "feat/x" "git rev-parse" || return 1
+    run_gw "$CLONE" git ls-files feat.txt
+    expect_out_is "feat.txt" "git ls-files" || return 1
+    run_gw "$CLONE" git log -1 --format=%s
+    expect_out_is "feat" "git log" || return 1
+    run_gw "$CLONE" git show --format=%s --name-only HEAD
+    expect_out_has "feat.txt" "git show" || return 1
+    run_gw "$CLONE" git merge-base origin/main HEAD
+    expect_out_is "$(git -C "$CLONE" rev-parse origin/main)" "git merge-base" || return 1
+    # git の終了コードをそのまま返す
+    run_gw "$CLONE" git rev-parse --verify no-such-ref
+    expect_rc 128 "失敗する git rev-parse" || return 1
+    expect_reason "失敗する git rev-parse" || return 1
+}
+
+t_git_rejects_other_subcommands() {
+    setup_open git_others || return 1
+    expect_refused git || return 1
+    expect_refused git commit -m x || return 1
+    expect_refused git push origin feat/x || return 1
+    expect_refused git config user.name x || return 1
+    expect_refused git reset --hard origin/main || return 1
+    expect_refused git -C "$CLONE" status || return 1
+    [ "$(git -C "$OUT_DIR" rev-parse HEAD)" = "$FEAT_COMMIT" ] || { echo "拒んだのに外の作業フォルダの HEAD が動いた"; return 1; }
+}
+
+t_git_rejects_output_file() {
+    setup_open git_output || return 1
+    local sub
+    for sub in diff log show; do
+        expect_refused git "$sub" "--output=$CLONE/README.md" || return 1
+        expect_refused git "$sub" --output "$CLONE/README.md" || return 1
+    done
+    [ -z "$(git -C "$CLONE" status --porcelain)" ] || { echo "会話の作業フォルダのファイルを書き換えた"; return 1; }
+    # -- のあとはファイルの名前なので拒まない
+    run_gw "$CLONE" git diff -- --output=x
+    expect_rc 0 "git diff -- --output=x" || return 1
+}
+
+t_git_fetch_only_origin() {
+    setup_open git_fetch || return 1
+    local main_before
+    main_before=$(git -C "$CLONE" rev-parse origin/main)
+    expect_refused git fetch "$ORIGIN" main || return 1
+    expect_refused git fetch . feat/x:refs/remotes/origin/main || return 1
+    expect_refused git fetch origin feat/x:refs/remotes/origin/main || return 1
+    expect_refused git fetch origin +feat/x || return 1
+    expect_refused git fetch --refmap=feat/x:refs/remotes/origin/main origin feat/x || return 1
+    expect_refused git fetch --upload-pack=x origin || return 1
+    [ "$(git -C "$CLONE" rev-parse origin/main)" = "$main_before" ] || { echo "拒んだのに origin/main が動いた"; return 1; }
+    advance_origin_main next.txt next || return 1
+    run_gw "$CLONE" git fetch -q origin main
+    expect_rc 0 "git fetch origin main" || return 1
+    [ "$(git -C "$CLONE" rev-parse origin/main)" = "$(git -C "$ORIGIN" rev-parse main)" ] ||
+        { echo "git fetch origin main が origin/main を進めていない"; return 1; }
+    run_gw "$CLONE" git fetch
+    expect_rc 0 "引数の無い git fetch" || return 1
+}
+
+t_git_merge_only_origin() {
+    setup_open git_merge || return 1
+    git -C "$CLONE" branch other origin/main || return 1
+    git -C "$CLONE" push -q origin other || return 1
+    advance_origin_main next.txt next || return 1
+    git -C "$CLONE" fetch -q || return 1
+    expect_refused git merge || return 1
+    expect_refused git merge other || return 1
+    expect_refused git merge origin/other || return 1
+    expect_refused git merge "$(git -C "$CLONE" rev-parse origin/main)" || return 1
+    expect_refused git merge origin/main origin/feat/x || return 1
+    expect_refused git merge -s ours origin/main || return 1
+    [ "$(git -C "$OUT_DIR" rev-parse HEAD)" = "$FEAT_COMMIT" ] || { echo "拒んだのに外の作業フォルダの HEAD が動いた"; return 1; }
+    run_gw "$CLONE" git merge origin/feat/x
+    expect_rc 0 "git merge origin/feat/x" || return 1
+    run_gw "$CLONE" git merge --no-edit origin/main
+    expect_rc 0 "git merge origin/main" || return 1
+    [ -f "$OUT_DIR/next.txt" ] || { echo "git merge origin/main が外の作業フォルダに取り込んでいない"; return 1; }
+    expect_detached_at "$CLONE" "$FEAT_COMMIT" "取り込みのあとの会話の作業フォルダ" || return 1
+}
+
+t_git_merge_conflict_then_commit() {
+    setup_open git_merge_conflict || return 1
+    advance_origin_main README.md theirs || return 1
+    printf 'ours\n' >"$OUT_DIR/README.md"
+    printf 'ours\n' >"$CASE_DIR/msg.txt"
+    run_gw "$CLONE" git add README.md
+    run_gw "$CLONE" commit -F "$CASE_DIR/msg.txt"
+    expect_rc 0 "取り込みの前の commit" || return 1
+    run_gw "$CLONE" git fetch -q
+    run_gw "$CLONE" git merge origin/main
+    expect_rc 1 "衝突する git merge" || return 1
+    run_gw "$CLONE" git merge --abort
+    expect_rc 0 "git merge --abort" || return 1
+    run_gw "$CLONE" git merge origin/main
+    expect_rc 1 "2回目の衝突する git merge" || return 1
+    printf 'both\n' >"$OUT_DIR/README.md"
+    run_gw "$CLONE" git add README.md
+    expect_rc 0 "衝突を直したあとの git add" || return 1
+    printf 'merge\n' >"$CASE_DIR/msg.txt"
+    run_gw "$CLONE" commit -F "$CASE_DIR/msg.txt"
+    expect_rc 0 "衝突を直したあとの commit" || return 1
+    git -C "$OUT_DIR" merge-base --is-ancestor origin/main HEAD ||
+        { echo "commit のあとも origin/main を取り込んでいない"; return 1; }
+}
+
+t_commit_and_push() {
+    setup_open commit_push || return 1
+    local commit
+    printf 'out\n' >"$OUT_DIR/out.txt"
+    run_gw "$CLONE" git add out.txt
+    # メッセージのファイルの相対のパスは、呼んだときの今の場所から読む
+    mkdir -p "$CLONE/.claude/worktrees/msg" || return 1
+    printf '外の変更\n' >"$CLONE/.claude/worktrees/msg/m.txt"
+    run_gw "$CLONE/.claude/worktrees" commit -F msg/m.txt
+    expect_rc 0 "相対のパスの commit" || return 1
+    commit=$(git -C "$OUT_DIR" rev-parse HEAD)
+    [ "$(git -C "$OUT_DIR" log -1 --format=%s)" = "外の変更" ] || { echo "コミットのメッセージが違う"; return 1; }
+    [ "$(git -C "$OUT_DIR" rev-parse HEAD~1)" = "$FEAT_COMMIT" ] || { echo "外の作業フォルダのブランチにコミットしていない"; return 1; }
+    expect_detached_at "$CLONE" "$FEAT_COMMIT" "commit のあとの会話の作業フォルダ" || return 1
+    run_gw "$CLONE" push
+    expect_rc 0 "push" || return 1
+    [ "$(git -C "$ORIGIN" rev-parse feat/x)" = "$commit" ] || { echo "push が origin のブランチに届いていない"; return 1; }
+}
+
+t_push_never_forces() {
+    setup_open push_no_force || return 1
+    local base other
+    # origin の feat/x を、手元に無い別のコミットにする
+    base=$(git -C "$ORIGIN" rev-parse main) || return 1
+    other=$(git -C "$ORIGIN" commit-tree -p "$base" -m other "$base^{tree}") || return 1
+    git -C "$ORIGIN" update-ref refs/heads/feat/x "$other" || return 1
+    run_gw "$CLONE" push
+    [ "$G_RC" != 0 ] || { echo "origin のブランチが別のコミットなのに push が終了コード0で終わった"; return 1; }
+    expect_reason "拒まれた push" || return 1
+    expect_refused push --force || return 1
+    expect_refused push origin +feat/x || return 1
+    [ "$(git -C "$ORIGIN" rev-parse feat/x)" = "$other" ] || { echo "push が origin のブランチを上書きした"; return 1; }
+    # 名前が + で始まるブランチを、強制の push の指定として git に渡さない
+    run_gw "$CLONE" close
+    git -C "$CLONE" branch p "$FEAT_COMMIT" || return 1
+    git -C "$CLONE" branch +p "$FEAT_COMMIT" || return 1
+    git -C "$ORIGIN" update-ref refs/heads/p "$other" || return 1
+    run_gw "$CLONE" open +p
+    expect_rc 0 "名前が + で始まるブランチの open" || return 1
+    run_gw "$CLONE" push
+    expect_rc 0 "名前が + で始まるブランチの push" || return 1
+    [ "$(git -C "$ORIGIN" rev-parse refs/heads/p)" = "$other" ] ||
+        { echo "名前が + で始まるブランチの push が別のブランチを上書きした"; return 1; }
+    [ "$(git -C "$ORIGIN" rev-parse refs/heads/+p)" = "$FEAT_COMMIT" ] ||
+        { echo "名前が + で始まるブランチが origin に届いていない"; return 1; }
+}
+
+t_commit_push_reject_main() {
+    setup_case commit_main || return 1
+    run_gw "$CLONE" open main
+    expect_rc 0 "main の open" || return 1
+    local out="$TOP/.claude/worktrees/gate-work-main" before
+    before=$(git -C "$ORIGIN" rev-parse main)
+    printf 'x\n' >"$out/x.txt"
+    run_gw "$CLONE" git add x.txt
+    expect_rc 0 "main の外の作業フォルダの git add" || return 1
+    printf 'm\n' >"$CASE_DIR/msg.txt"
+    expect_refused commit -F "$CASE_DIR/msg.txt" || return 1
+    [ "$(git -C "$out" rev-parse HEAD)" = "$before" ] || { echo "main にコミットした"; return 1; }
+    git -C "$out" commit -q -m x || return 1
+    expect_refused push || return 1
+    [ "$(git -C "$ORIGIN" rev-parse main)" = "$before" ] || { echo "main を push した"; return 1; }
+    # ブランチを取り出していないとき
+    git -C "$out" switch -q --detach || return 1
+    printf 'y\n' >>"$out/x.txt"
+    git -C "$out" add x.txt || return 1
+    before=$(git -C "$out" rev-parse HEAD)
+    expect_refused commit -F "$CASE_DIR/msg.txt" || return 1
+    expect_refused push || return 1
+    [ "$(git -C "$out" rev-parse HEAD)" = "$before" ] || { echo "ブランチを取り出していないのにコミットした"; return 1; }
+}
+
+t_commit_rejects_other_forms() {
+    setup_open commit_forms || return 1
+    printf 'out\n' >"$OUT_DIR/out.txt"
+    run_gw "$CLONE" git add out.txt
+    printf 'm\n' >"$CASE_DIR/msg.txt"
+    expect_refused commit || return 1
+    expect_refused commit -m x || return 1
+    expect_refused commit -F || return 1
+    expect_refused commit -F "$CASE_DIR/no-such-file" || return 1
+    expect_refused commit -F "$CASE_DIR/msg.txt" --amend || return 1
+    [ "$(git -C "$OUT_DIR" rev-parse HEAD)" = "$FEAT_COMMIT" ] || { echo "拒んだのにコミットした"; return 1; }
+}
+
+t_run_uses_outside_folder() {
+    setup_open run_cwd || return 1
+    mkdir -p "$OUT_DIR/sub" || return 1
+    cat >"$OUT_DIR/sub/s.sh" <<'SH'
+{ pwd -W 2>/dev/null || pwd; }
+git rev-parse --show-toplevel
+printf '[%s]\n' "$@"
+exit 10
+SH
+    run_gw "$CLONE" run sub/s.sh "a b" --session=x
+    expect_rc 10 "run" || return 1
+    expect_reason "終了コードが0でない run" || return 1
+    expect_out_is "$OUT_DIR
+$OUT_DIR
+[a b]
+[--session=x]" "run で動かしたスクリプトの今の場所と引数" || return 1
+    printf 'exit 0\n' >"$OUT_DIR/sub/ok.sh"
+    run_gw "$CLONE" run ./sub/../sub/ok.sh
+    expect_rc 0 "外の作業フォルダの中を指す .. を含むパスの run" || return 1
+}
+
+t_run_rejects_outside() {
+    setup_open run_outside || return 1
+    mkdir -p "$OUT_DIR/sub" "${OUT_DIR}2" || return 1
+    printf 'echo ran >"%s"\n' "$CASE_DIR/ran" >"$CASE_DIR/evil.sh"
+    cp "$CASE_DIR/evil.sh" "$OUT_DIR/../evil.sh" || return 1
+    cp "$CASE_DIR/evil.sh" "${OUT_DIR}2/evil.sh" || return 1
+    cp "$CASE_DIR/evil.sh" "$OUT_DIR/sub/evil.txt" || return 1
+    expect_refused run || return 1
+    expect_refused run ../evil.sh || return 1
+    expect_refused run sub/../../evil.sh || return 1
+    expect_refused run ../gate-work-feat-x2/evil.sh || return 1
+    expect_refused run "$CASE_DIR/evil.sh" || return 1
+    expect_refused run sub/evil.txt || return 1
+    expect_refused run sub/no-such.sh || return 1
+    [ ! -e "$CASE_DIR/ran" ] || { echo "動かしてはいけないスクリプトを動かした"; return 1; }
+}
+
+# 外の作業フォルダの中から外を指すシンボリックリンク。シンボリックリンクを作れない Windows の PC では、
+# ln が写しを作るので、リンクになったときに見る。Linux のコンテナでは必ずリンクになる
+t_run_rejects_symlink_outside() {
+    setup_open run_symlink || return 1
+    mkdir -p "$CASE_DIR/away" || return 1
+    printf 'echo ran >"%s"\n' "$CASE_DIR/ran" >"$CASE_DIR/away/evil.sh"
+    ln -s "$CASE_DIR/away/evil.sh" "$OUT_DIR/link.sh" || return 1
+    ln -s "$CASE_DIR/away" "$OUT_DIR/linkdir" || return 1
+    if [ -L "$OUT_DIR/link.sh" ]; then
+        expect_refused run link.sh || return 1
+        expect_refused run linkdir/evil.sh || return 1
+        [ ! -e "$CASE_DIR/ran" ] || { echo "リンクの先のスクリプトを動かした"; return 1; }
+    fi
+}
+
+t_shellcheck_runs_in_outside() {
+    setup_open shellcheck || return 1
+    setup_fake_docker || return 1
+    printf 'echo a\n' >"$OUT_DIR/a.sh"
+    printf 'echo gone\n' >"$OUT_DIR/gone.sh"
+    git -C "$OUT_DIR" add a.sh gone.sh || return 1
+    rm -f "$OUT_DIR/gone.sh"
+    printf 'echo b\n' >"$OUT_DIR/b c.sh"
+    run_gw "$CLONE" shellcheck
+    expect_rc 0 "shellcheck" || return 1
+    # git ls-files は、まだ git に入れていないファイルを先に出す
+    expect_docker_args "run
+--rm
+-v
+$OUT_DIR:/mnt
+koalaman/shellcheck:v0.11.0
+b c.sh
+a.sh" "shellcheck" || return 1
+    [ "$(cat "$FAKE_DOCKER_LOG.cwd")" = "$OUT_DIR" ] || { echo "shellcheck の今の場所が外の作業フォルダでない"; return 1; }
+    export FAKE_DOCKER_RC=1
+    run_gw "$CLONE" shellcheck
+    [ "$G_RC" != 0 ] || { echo "shellcheck の失敗が終了コードに出ていない"; return 1; }
+    expect_reason "失敗した shellcheck" || return 1
+    expect_refused shellcheck a.sh || return 1
+}
+
+t_container_args() {
+    setup_open container_args || return 1
+    setup_fake_docker || return 1
+    run_gw "$CLONE" container -e A=1 -e "B=x y" --platform linux/amd64 alpine:3 'apk add bash && bash /w/a.sh'
+    expect_rc 0 "container" || return 1
+    expect_docker_args "run
+--rm
+-v
+$OUT_DIR:/w:ro
+-e
+A=1
+-e
+B=x y
+--platform
+linux/amd64
+alpine:3
+sh
+-c
+apk add bash && bash /w/a.sh" "container" || return 1
+    run_gw "$CLONE" container alpine:3 true
+    expect_rc 0 "指定の無い container" || return 1
+    expect_docker_args "run
+--rm
+-v
+$OUT_DIR:/w:ro
+alpine:3
+sh
+-c
+true" "指定の無い container" || return 1
+    export FAKE_DOCKER_RC=3
+    run_gw "$CLONE" container alpine:3 false
+    expect_rc 3 "失敗した container" || return 1
+    expect_reason "失敗した container" || return 1
+}
+
+t_container_rejects_other_options() {
+    setup_open container_rejects || return 1
+    setup_fake_docker || return 1
+    local sock=/var/run/docker.sock:/var/run/docker.sock
+    expect_refused container || return 1
+    expect_refused container alpine:3 || return 1
+    expect_refused container -v "$sock" alpine:3 true || return 1
+    expect_refused container -v alpine:3 true || return 1
+    expect_refused container "-v$sock" alpine:3 true || return 1
+    expect_refused container "--volume=$sock" alpine:3 true || return 1
+    expect_refused container -e A=1 --privileged alpine:3 true || return 1
+    expect_refused container --platform=linux/amd64 alpine:3 true || return 1
+    expect_refused container --platform --privileged alpine:3 true || return 1
+    expect_refused container -e HOME alpine:3 true || return 1
+    expect_refused container -e --privileged=1 alpine:3 true || return 1
+    expect_refused container alpine:3 sh -c true || return 1
+    expect_refused container "" true || return 1
+    [ ! -e "$FAKE_DOCKER_LOG" ] || { echo "拒んだのに docker を動かした"; return 1; }
+}
+
+refuse_all() { # <説明>
+    expect_refused git status || { echo "$1"; return 1; }
+    expect_refused commit -F "$CASE_DIR/msg.txt" || { echo "$1"; return 1; }
+    expect_refused push || { echo "$1"; return 1; }
+    expect_refused run s.sh || { echo "$1"; return 1; }
+    expect_refused shellcheck || { echo "$1"; return 1; }
+    expect_refused container alpine:3 true || { echo "$1"; return 1; }
+    [ ! -e "$CASE_DIR/ran" ] || { echo "$1: スクリプトを動かした"; return 1; }
+    [ ! -e "$FAKE_DOCKER_LOG" ] || { echo "$1: docker を動かした"; return 1; }
+}
+
+# 外の作業フォルダが無いか使えないときに、どのサブコマンドも会話の作業フォルダを操作しないこと
+t_subcommands_need_usable_outside() {
+    setup_case need_outside || return 1
+    setup_fake_docker || return 1
+    printf 'm\n' >"$CASE_DIR/msg.txt"
+    refuse_all "外の作業フォルダを開いていないとき" || return 1
+    run_gw "$CLONE" open
+    expect_rc 0 "open" || return 1
+    printf 'echo ran >"%s"\n' "$CASE_DIR/ran" >"$OUT_DIR/s.sh"
+    # 記録が無いとき。見張りのプログラムが外の作業フォルダと認めないので、open で記録を書き直すまで使わせない
+    mv "$REC" "$CASE_DIR/rec.json" || return 1
+    refuse_all "記録が無いとき" || return 1
+    expect_reason_has "open feat/x" "記録が無いとき" || return 1
+    mv "$CASE_DIR/rec.json" "$REC" || return 1
+    # .git が消えて、git が上の会話の作業フォルダを操作するとき
+    rm -f "$OUT_DIR/.git"
+    refuse_all ".git が消えたとき" || return 1
+    expect_reason_has "close feat/x" ".git が消えたとき" || return 1
+    expect_detached_at "$CLONE" "$FEAT_COMMIT" ".git が消えたあとの会話の作業フォルダ" || return 1
+}
+
+t_subcommands_reject_two_outsides() {
+    setup_open two_outsides || return 1
+    git -C "$CLONE" branch feat/y || return 1
+    run_gw "$CLONE" open feat/y
+    expect_rc 0 "2つ目の open" || return 1
+    expect_refused git status || return 1
+    expect_reason_has "feat/x" "外の作業フォルダが2つあるとき" || return 1
+    expect_reason_has "feat/y" "外の作業フォルダが2つあるとき" || return 1
+    expect_reason_has "複数あり" "外の作業フォルダが2つあるとき" || return 1
+    run_gw "$CLONE" close feat/y
+    run_gw "$CLONE" git rev-parse --abbrev-ref HEAD
+    expect_out_is "feat/x" "1つに戻したあとの git" || return 1
+}
+
+t_open_rejects_non_branch() {
+    setup_case open_non_branch || return 1
+    git -C "$CLONE" tag v1 || return 1
+    local n
+    for n in HEAD v1 origin/feat/x no-such; do
+        expect_refused open "$n" || return 1
+        expect_on_branch "$CLONE" feat/x "open $n のあとの会話の作業フォルダ" || return 1
+        [ "$(git -C "$CLONE" worktree list | wc -l | tr -d ' ')" = 1 ] || { echo "open $n が worktree を作った"; return 1; }
+        [ ! -e "${REC%/*}" ] || { echo "open $n が記録を書いた"; return 1; }
+    done
+    # origin にだけあるブランチは、手元のブランチを作って取り出す
+    git -C "$ORIGIN" branch feat/r main || return 1
+    git -C "$CLONE" fetch -q || return 1
+    run_gw "$CLONE" open feat/r
+    expect_rc 0 "origin にだけあるブランチの open" || return 1
+    expect_on_branch "$TOP/.claude/worktrees/gate-work-feat-r" feat/r "origin にだけあるブランチの外の作業フォルダ" || return 1
+}
+
 run_test "open が会話の作業フォルダを同じコミットの detached HEAD にし、外の作業フォルダにブランチを取り出して、その絶対のパスを出す(要件1の1)" t_open_detaches_and_creates
 run_test "2回目の open は何もせずに同じ場所を出す(要件1の1)" t_open_twice_same
 run_test "コミットしていない変更があると open が拒む(要件2の1)" t_open_rejects_uncommitted
@@ -676,6 +1126,25 @@ run_test "欄の欠けた記録を、open と status と close が同じに読�
 run_test "記録の名前が重なるブランチの open と close と status は拒み、もとの記録を残す(要件2の1)" t_key_collision_keeps_other_record
 run_test "open が記録を書けないとき、外の作業フォルダを外して会話の作業フォルダをもとのブランチに戻す(要件2の1)" t_open_record_write_failure_restores
 run_test "会話の作業フォルダがブランチの上にいるとき、close は detached HEAD のままだと書かない(要件2の1)" t_close_message_on_branch
+run_test "git の status や add などが外の作業フォルダで動き、会話の作業フォルダを変えない(要件1の1)" t_git_runs_in_outside
+run_test "git の決めたもののほかのサブコマンドを拒む(要件1の1)" t_git_rejects_other_subcommands
+run_test "git diff と log と show の出力をファイルに書く指定を拒む(要件2の1)" t_git_rejects_output_file
+run_test "git fetch は origin だけから取り、ref の書き先の指定を拒む(要件2の1)" t_git_fetch_only_origin
+run_test "git merge は origin/main と origin/<ブランチ> だけを受け付ける(要件1の1)" t_git_merge_only_origin
+run_test "git merge の衝突を直して commit で終えられ、--abort で取り消せる(要件1の1)" t_git_merge_conflict_then_commit
+run_test "commit が外の作業フォルダのブランチにコミットし、push が origin のブランチに届く(要件1の1)" t_commit_and_push
+run_test "push が強制の push をしない(要件1の1)" t_push_never_forces
+run_test "commit と push が、外の作業フォルダのブランチが main のときとブランチを取り出していないときに拒む(要件1の1)" t_commit_push_reject_main
+run_test "commit が -F とメッセージのファイルのほかの形を拒む(要件1の1)" t_commit_rejects_other_forms
+run_test "run が cwd を外の作業フォルダにしてスクリプトを動かし、終了コードをそのまま返す(要件1の2)" t_run_uses_outside_folder
+run_test "run が外の作業フォルダの外のパスを拒む(要件1の2)" t_run_rejects_outside
+run_test "run が外の作業フォルダの外を指すシンボリックリンクを拒む(要件1の2)" t_run_rejects_symlink_outside
+run_test "shellcheck が外の作業フォルダで動く(要件1の2)" t_shellcheck_runs_in_outside
+run_test "container が偽の docker に、外の作業フォルダを :ro でつなぐ引数と、渡した -e と --platform を渡す(要件1の2)" t_container_args
+run_test "container が -v などのほかの指定を拒む(要件1の2)" t_container_rejects_other_options
+run_test "外の作業フォルダが無いか使えないとき、どのサブコマンドも会話の作業フォルダを操作せずに拒む(要件2の1)" t_subcommands_need_usable_outside
+run_test "外の作業フォルダが2つあるとき、サブコマンドが拒んで両方のブランチを示す(要件1の1)" t_subcommands_reject_two_outsides
+run_test "open がブランチでない名前を拒み、origin にだけあるブランチは取り出す(要件1の1)" t_open_rejects_non_branch
 
 echo
 echo "結果: 成功 $pass / 失敗 $fail"

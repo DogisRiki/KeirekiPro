@@ -147,7 +147,7 @@
   - _要件: 1.1, 2.1_
   - _対象の部品: gate-work.sh_
 
-- [ ] 5.2 外の作業フォルダで git とテストとコンテナを動かすサブコマンドを作る
+- [x] 5.2 外の作業フォルダで git とテストとコンテナを動かすサブコマンドを作る
 
   Claude は、部品「gate-work.sh」のうち、`git` と `commit -F` と `push` と `run` と `shellcheck` と `container` を作る。`container` のテストは、PATH に置いた偽の `docker` が受け取った引数を調べる。
   - 完了の確かめ方: Git Bash で `KP_TEST_CASE` に選んだ、6つのサブコマンドの場合が、すべて通る
