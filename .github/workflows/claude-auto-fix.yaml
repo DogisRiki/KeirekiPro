@@ -38,7 +38,7 @@
 name: Claude Auto Fix
 
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] main のスクリプトだけを動かし、PR のコードを取り出さない
     workflows:
       - Frontend Transitive Vulnerability Fix
       - Backend Vulnerability Fix

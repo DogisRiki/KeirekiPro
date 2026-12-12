@@ -32,6 +32,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       # 検知スクリプト自身のテスト。落ちた場合はゲートも失敗させる(fail-closed)。
       - name: Test dependency addition detector

@@ -67,7 +67,8 @@ jobs:
       id-token: write
       actions: read
       contents: read
-    uses: ./.github/workflows/frontend-deploy.yaml
+    uses: $/.github/workflows/frontend-deploy.yaml
     with:
       artifact_run_id: ${{ inputs.source_run_id }}
-    secrets: inherit
+    secrets:
+      AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}

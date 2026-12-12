@@ -71,12 +71,11 @@ on:
   # 手動の見直し。導入直後の動作確認と、見直しが赤で終わったあとの流し直しに使う
   workflow_dispatch:
 
+# 権限は、ジョブごとに、そのジョブの作業に要るものだけを宣言する。
 # GITHUB_TOKEN は、スクリプトの取得(contents: read)と、PRの照会・知らせのコメント
 # (pull-requests: write)にだけ使う。予約は GitHub App の鍵で行う。
 # pull_request_target は使わない(PRのコードを特権で実行する危険がある)
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
 
 jobs:
   reserve:
@@ -97,6 +96,9 @@ jobs:
       group: auto-merge-${{ github.event.pull_request.number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     # gh api には時間の上限が無い。応答が返らないときに既定の360分を握らせない
     timeout-minutes: 10
     steps:
@@ -159,6 +161,9 @@ jobs:
       group: auto-merge-sweep
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     # 最大100件のPRを1件ずつ判定する(1件ごとの時間の上限はスクリプトが付ける)。
     # 応答が返らないときに既定の360分を握らせない
     timeout-minutes: 30

@@ -48,7 +48,7 @@ on:
     types: [opened, reopened, ready_for_review]
   # 必須の検査(承認で結果が変わるものを除く)を持つワークフロー。必須の検査を別のワークフローに
   # 足したら、ここにも足す(足さないと、その検査が最後に終わったPRが古いまま止まる)
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] main のスクリプトだけを動かし、PR のコードを取り出さない
     workflows: [CI Workflow, Guardrails, CodeQL, Container Image Vulnerability Scan, Dependency Review, Terraform]
     types: [completed]
 

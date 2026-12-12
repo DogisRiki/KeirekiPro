@@ -40,6 +40,8 @@ set -euo pipefail
 STAMP=$(date +%Y%m)
 CANARY_DIR="frontend/src/utils"
 
+# checkout は鍵を残さないので、git の push が環境変数 GH_TOKEN の鍵を使うようにする
+gh auth setup-git
 git fetch origin main
 
 # 既存の open なカナリアPRをクローズする。照合を終えたPRは canary-verify.yaml が

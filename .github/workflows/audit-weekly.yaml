@@ -96,6 +96,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # 期待一覧の paused 一覧は判定結果にかかわらず常時Job Summaryへ出す。
       # 記録された停止はここに現れ続け、記録の無い停止は判定で現れる
