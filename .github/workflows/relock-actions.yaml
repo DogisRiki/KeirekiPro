@@ -10,7 +10,9 @@ name: Relock Actions
 #   GITHUB_TOKEN で作ったコミットは後続のワークフローを起動しないので、GitHub App の鍵を使う
 # - PR の head が relock のあとに進んでいたら、コミットは失敗する(expectedHeadOid)。進んだ head の実行が作り直す
 # - 合否は、必須の検査 escape-hatch の「Check workflow lockfile」が決める。PR には所有者の承認も今までどおり要る
-# - relock はアクションを使わない。lockfile が古い PR でも動くようにするためである
+# - このワークフローは、アクションを1つも使わない。GitHub は、lockfile の記録と違う版のアクションを使うワークフローを起動しない。
+#   ここでアクションを使うと、Dependabot がその版を上げた PR で、lockfile を作り直すこのワークフロー自身が起動できなくなる。
+#   GitHub App の鍵も、アクションを使わずにシェルで作る
 # - Dependabot 発のイベントでは、GitHub App の鍵を Dependabot secrets から読む(dependabot-auto-merge.yaml と同じ)
 
 on:
@@ -63,23 +65,31 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Create app token
-        id: app_token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
-          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-workflows: write
-
       - name: Commit lockfile
         env:
-          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          APP_CLIENT_ID: ${{ secrets.CI_APP_CLIENT_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           LOCKFILE: ${{ needs.relock.outputs.lockfile }}
         run: |
           set -euo pipefail
+          b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+
+          # GitHub App の秘密鍵で5分で切れる署名を作り、このリポジトリのファイルにだけ書ける鍵と引き換える。鍵は終わりに消す
+          now=$(date +%s)
+          unsigned="$(printf '{"alg":"RS256","typ":"JWT"}' | b64url).$(jq -cnj --argjson now "$now" '{iat: ($now - 60), exp: ($now + 300), iss: env.APP_CLIENT_ID}' | b64url)"
+          signature=$(printf '%s' "$unsigned" | openssl dgst -sha256 -sign <(printf '%s\n' "${APP_PRIVATE_KEY//\\n/$'\n'}") -binary | b64url)
+          jwt="$unsigned.$signature"
+          echo "::add-mask::$jwt"
+          app_api() { curl -fsS --retry 2 --max-time 60 -H @<(printf 'Authorization: Bearer %s\n' "$jwt") -H 'Accept: application/vnd.github+json' "$@"; }
+          installation=$(app_api "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/installation" | jq -er .id)
+          GH_TOKEN=$(jq -n '{repositories: [env.GITHUB_REPOSITORY | split("/")[1]], permissions: {contents: "write", workflows: "write"}}' |
+            app_api --data @- "$GITHUB_API_URL/app/installations/$installation/access_tokens" | jq -er .token)
+          echo "::add-mask::$GH_TOKEN"
+          export GH_TOKEN
+          trap 'gh api --method DELETE /installation/token || true' EXIT
+
           jq -n '{
             query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { url } } }",
             variables: { input: {
