@@ -1,7 +1,7 @@
 ---
 name: ci-tool-fast-update
 description: CI の Node.js・Trivy・Terraform の版を、公開から72時間経っていない版に変えるときの Claude の手順。脆弱性を直した版を72時間待たずに入れるよう所有者が会話で指示したときに必ず使う。配布元の署名で版を確かめ、確かめられなければ版を変えない。
-allowed-tools: Read, Write, Grep, Bash
+allowed-tools: Read, Write, Edit, Grep, Bash
 ---
 
 # ci-tool-fast-update
@@ -40,9 +40,8 @@ bash .claude/scripts/ci-tool-signature/verify-ci-tool.sh <node|trivy|terraform> 
 - Claude は、`.github/ci-tool-versions.json` の `tools` の中の、Step 2 のコマンドに渡した道具の名前(`node` `trivy` `terraform`)の `ci` を読む。`ci` の組は、ファイル(`file`)と、そのファイルで版を書いた行の名前(`key`)の組である
 - Claude は、`ci` の組ごとに、そのファイルの中のその名前の行を `grep -n` で探し、当たった行のすべての版を新しい版に変える。Claude は、`ci` の組を1つも変え残さない。1つでも変え残すと、CI の中で道具の版がそろわないためである
 - Claude は、このスキルの手順で、開発環境の版(`ci-tool-versions.json` の `dev` のファイル、たとえば `docker/frontend/Dockerfile`)を変えない。公開からの時間の検査は、記録に書いた道具の CI の版だけを72時間待たずに通し、開発環境の版の変更はこの例外に入れないためである。開発環境の版は、その版を入れた配布元のイメージが公開から72時間経った週に、週1回の実行が CI の版にそろえる
-- `ci` の組のファイルは `.github/` の下にあり、Claude は書けない。Claude は、今のファイルを Read で読み、版だけを変えた完成品を scratchpad に、リポジトリと同じ並びで作る
-- Claude は、所有者に、完成品を置くコマンドを示す。コマンドは、scratchpad の完成品を作業フォルダの `.github/` の下に `cp` で写す形にし、ファイルごとに1行で書く。置いたあとに所有者が確かめる方法として、`git diff --stat` に変えたファイルだけが出ることを書く
-- 所有者が置いたあと、Claude は `git diff` で、変わったのが版の文字列だけであることを確かめる
+- Claude は、`ci` の組ごとに、作業フォルダのそのファイルの、版を書いた行を Edit で直す。Claude は、版の文字列のほかを変えない
+- Claude は、すべての `ci` の組を直したあとに `git diff` を打ち、変わったのが `ci` の組のファイルの版の文字列だけであることを確かめる
 
 ## Step 5: `/ship-it` で PR を作り、確かめた結果を本文に書く
 

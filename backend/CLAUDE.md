@@ -60,7 +60,7 @@ bash .claude/scripts/parallel/run-check.sh backend make check
 - `make check` は、書式の検査(`fmt-check`)、生成したコードの食い違いの検査(`generate-check`)、静的な検査と依存の向きの検査(`lint`)、テスト(`test`。`-race` を付ける)、カバレッジの下限(`./internal/...` の文の93%)の検査(`coverage`)、ビルド(`build`)を順に動かす
 - テストの全体だけを流すときは `make test` を動かす
 - `make check` が失敗したら、直したあとに、落ちた検査だけを make のターゲットの名前(例 `bash .claude/scripts/parallel/run-check.sh backend make lint`)で流し直す
-- 閾値と検査とコード生成の設定は `Makefile` `.golangci.yml` `.testcoverage.yml` `.gremlins.yaml` `api/oapi-codegen.yaml` `sqlc.yaml` にある。これらはゲート設定ファイルで、CODEOWNERS が保護する。Claude は変更しない
+- 閾値と検査とコード生成の設定は `Makefile` `.golangci.yml` `.testcoverage.yml` `.gremlins.yaml` `api/oapi-codegen.yaml` `sqlc.yaml` にある。これらはゲート設定ファイルで、CODEOWNERS が保護する。変更が要るときは、Claude は、ルートの `CLAUDE.md` の「自律動作の境界」に従う
 - 作業の途中は、変えたパッケージのテストだけを流す(例: `bash .claude/scripts/parallel/run-check.sh backend go test -race -count=1 ./internal/platform/pdf/...`)。1つのテストだけを流すときは `-run '<テスト関数の名前>'` を足す
 - 結合テストは testcontainers-go で Postgres と Redis を動かすので、`make check` と結合テストを含むテストは時間がかかる
 - `make vuln` は呼ばれる箇所のある脆弱性を調べる。`make mutation-diff BASE=<git の参照>` は変えた箇所の変異テスト(スキルと手順書の「backend の変異テスト」)で、git の履歴が要るので CI で動く

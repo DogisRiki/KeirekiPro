@@ -35,8 +35,8 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 
 ## 自律動作の境界
 
-- 作業は必ずfeatureブランチで行う。mainブランチではcommit/pushしない(hookでもブロックされる)
-- ゲート設定ファイル(次の箇条の一覧)は変更しない。変更が必要なときは理由を添えて人間に提案する
+- 作業は必ずfeatureブランチで行う。mainブランチではcommit/pushしない
+- ゲート設定ファイル(次の箇条の一覧)の変更が要るときは、理由を添えて人間に提案する。人間が同意したときと、承認された spec のタスクか Issue の本文が変更を含むときは、Claude が書き換えて PR まで進める。会話の設定とフックは `gate-work` のスキルに従い外の作業フォルダで書き換え、見張りのプログラムが止めた書き換えを別の経路で通さない
 - 人間の承認が必要な変更: ライブラリの入手先と実行設定(`frontend/.npmrc` `.pnpmfile.cjs` `.pnpmfile.mjs` `pnpm-workspace.yaml`)の変更・DBスキーマ変更(マイグレーション)・ゲート設定ファイルの変更・検査を外す注釈と依存の別の部品への差し替え・リポジトリ外部へのデータ送信。これらを含むPRは承認まで自動マージされない(dependency-gate / escape-hatch / CODEOWNERSが機械強制)
   - ゲート設定ファイル(品質チェックが何を調べるかを決めるファイル): `.github/` `.claude/` `.gitleaksignore` `.gitleaks.toml` `.editorconfig`。frontend の品質チェックの設定ファイル(一覧は `frontend/CLAUDE.md` の「品質チェックの設定のファイル」)と、`package.json` の依存の版と `packageManager` のほかの欄。backend の品質チェックとコード生成の設定ファイル(一覧は `backend/CLAUDE.md` の「完了前コマンド」)。terraform の `.checkov.yaml` `.tflint.hcl` `.checkov.baseline` と、`docker/terraform/Dockerfile` の FROM の版のほかの行
 - 依存のバージョン宣言(frontend の `package.json` の依存の版と `pnpm-lock.yaml`、backend の依存の版の宣言のファイル)は承認の対象外。dependency-review(新規の脆弱性)・dependency-cooldown(公開から72時間未満)が代わりに止める。backend の依存の版の宣言のファイルは `backend/CLAUDE.md` の「依存のバージョン」に書いた
@@ -62,7 +62,7 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 - Windows では、Claude の Bash は Git Bash の引数の書き換えを止めてある(`.claude/settings.json` の `env` の `MSYS2_ARG_CONV_EXCL`)。`git` `gh` `docker` などにパスを渡すときは、`C:/Users/…` のドライブ文字の形か、作業フォルダからの相対の形で書く。`/c/…` や、`mktemp` が返す `/tmp/…` の形は渡さない。`mktemp` の結果は `cd "$d" && pwd -W` でドライブ文字の形に直す。対象は Windows 向けのプログラムに渡す引数だけで、`>/dev/null` のようなリダイレクトは今までどおり書く
 - ブランチ名は `.branch_name_template`、コミットメッセージは `.commit_template` に従う
 - 人間はIssueを閉じない
-- push先はfeatureブランチのみ。マージはauto-merge(ゲート全通過で自動)に任せる。auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する。
+- マージはauto-mergeに任せる。auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する。
   AIは予約の操作(`gh pr merge`)をせず、予約されたことを確かめる。予約が付かないときは自分で予約せず報告する
 - 出荷の手順は `/ship-it` に従う
 - 実装と確かめが終わったら、AIは `/ship-it` を自分で起動する。spec で進めたときも、所有者に出荷してよいかを尋ねない。
