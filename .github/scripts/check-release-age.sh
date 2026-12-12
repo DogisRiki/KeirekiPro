@@ -42,6 +42,7 @@
 # テスト: .github/scripts/tests/test-check-release-age.sh
 # 使い方: check-release-age.sh <PR番号>
 #   環境変数 GH_TOKEN / GITHUB_REPOSITORY / GITHUB_REPOSITORY_OWNER(必須)
+#   NOTICE_AUTHOR(任意。GH_TOKEN で付けたコメントの作成者の名前。既定 github-actions[bot])
 #   NOW_EPOCH(任意。テスト用の時刻固定)
 #   GOMOD_INDEX_BASE(任意。テスト用の索引の差し替え。既定 https://index.golang.org)
 # 出力: 標準出力に次の2行だけを出す($GITHUB_OUTPUT にそのまま足せる形)。
@@ -336,25 +337,17 @@ fi
 
 # --- 知らせ(notify のとき)---------------------------------------------------------
 # 同じ目印のコメントが既にあれば重ねない。目印を数えるのは、このスクリプトが使う
-# トークンの利用者(実運用では bot)が書いたコメントだけにする。他の人が同じ目印を
+# トークンで付けたコメントの作成者(NOTICE_AUTHOR)が書いたコメントだけにする。他の人が同じ目印を
 # 書いても、所有者への知らせは止めない。
-# 利用者を確かめられない、既存のコメントを読めない、コメントを付けられないときは、
+# 既存のコメントを読めない、コメントを付けられないときは、
 # 知らせを届けられたと言えないため判定できないとする。
 if [ "$DECISION" = "notify" ]; then
     marker="<!-- release-age: ${KEY} -->"
-    if ! gh api user >"$TMP/user.json" 2>"$TMP/user.err"; then
-        cat "$TMP/user.err" >&2
-        undecided "トークンの利用者を確かめられません"
-    fi
-    if ! self_login=$(jq -r '.login | if type == "string" and length > 0 then . else error("login が無い") end' \
-        "$TMP/user.json" 2>/dev/null); then
-        undecided "トークンの利用者の形が想定と違います"
-    fi
     if ! gh api --paginate "repos/${REPO}/issues/${PR}/comments" >"$TMP/comments.json" 2>"$TMP/comments.err"; then
         cat "$TMP/comments.err" >&2
         undecided "PR #${PR} の既存のコメントを読めません"
     fi
-    if ! exists=$(jq -s -r --arg m "$marker" --arg me "$self_login" '
+    if ! exists=$(jq -s -r --arg m "$marker" --arg me "${NOTICE_AUTHOR:-github-actions[bot]}" '
         if all(.[]; type == "array") then . else error("形式が想定と違う") end
         | [.[][] | select((.user.login // "") == $me) | (.body // "") | contains($m)] | any' \
         "$TMP/comments.json" 2>/dev/null); then

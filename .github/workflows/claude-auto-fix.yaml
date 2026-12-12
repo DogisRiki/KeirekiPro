@@ -10,7 +10,7 @@
 # このワークフローは Claude を動かさず、Claude の鍵を持たない。
 # dispatch ジョブと sweep ジョブは、トークンに GITHUB_TOKEN だけを使う
 # (GITHUB_TOKEN での workflow_dispatch は新しい実行を作るので、対象ごとの実行を起動できる)。
-# run-branch ジョブだけは、bot の PAT(secrets.BOT_GITHUB_TOKEN)を、スクリプトを呼ぶ手順にだけ渡す。
+# run-branch ジョブだけは、GitHub App の鍵を作り、スクリプトを呼ぶ手順にだけ渡す。
 # GitHub は、.github/workflows/ のファイルを変えるブランチの更新を GITHUB_TOKEN では断るためである。
 #
 # いつ動くか:
@@ -63,7 +63,7 @@ permissions:
 
 jobs:
   # 対象ごとの実行を起動する専用のブランチ claude-auto-fix/run を、main の最新のコミットに合わせる。
-  # 秘密の値を渡さない手順でテストを流してから、bot の PAT を渡した手順でスクリプトを呼ぶ。
+  # 秘密の値を渡さない手順でテストを流してから、GitHub App の鍵を渡した手順でスクリプトを呼ぶ。
   # このワークフローのコミットのスクリプトだけを動かし、Claude が変えたコードを動かさない。
   # 必須の検査の8つのワークフローの終わりでは、このリポジトリから出された dependabot/ のブランチの
   # pull_request で始まるイベントの実行のときだけ動く。ほかのきっかけでは必ず動く
@@ -87,9 +87,18 @@ jobs:
       - name: Test run-branch script
         run: bash .github/scripts/tests/test-lib-claude-auto-fix.sh && bash .github/scripts/tests/test-claude-auto-fix-run-branch.sh
 
+      - name: Create app token
+        id: app_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-workflows: write
+
       - name: Update run branch
         env:
-          GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
         run: bash .github/scripts/claude-auto-fix-run-branch.sh
 
   # 対象を集めて絞り、対象ごとの実行を起動する

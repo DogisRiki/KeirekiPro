@@ -34,9 +34,9 @@ name: Close Linked Issues
 #   同じ知らせは重ねない(何度動いても結果は同じ)。
 #
 # なぜシークレットを使わないか:
-#   Issueのクローズとコメントは github.token でできる。bot のトークン
-#   (BOT_GITHUB_TOKEN)に頼ると、その期限が切れたときにIssueが閉じなくなる。
-#   github.token だけで動かし、bot のトークンが切れても動き続けるようにする。
+#   Issueのクローズとコメントは github.token でできる。GitHub App の
+#   秘密鍵に頼ると、その鍵が使えなくなったときにIssueが閉じなくなる。
+#   github.token だけで動かし、GitHub App の秘密鍵が使えなくても動き続けるようにする。
 #   github.token での操作は後続のワークフローを起動しないが、Issueのクローズを
 #   起点とするワークフローは無い。
 #

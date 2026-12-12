@@ -30,7 +30,7 @@
 # Dependabot へのコマンドを行わない。
 #
 # 環境変数:
-#   GH_TOKEN           bot の PAT(secrets.BOT_GITHUB_TOKEN)。push と PR の作成に使う
+#   GH_TOKEN           GitHub App の鍵(ship ジョブが作って渡す)。push と PR の作成に使う
 #   GITHUB_REPOSITORY  <owner>/<repo>。必須
 #   GITHUB_SERVER_URL  既定は https://github.com
 #   CAF_TARGET_DIR     作業のフォルダ(起点のコミットを checkout したリポジトリ)。既定は target

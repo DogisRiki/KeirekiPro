@@ -49,8 +49,8 @@
 #
 # なぜ予約の操作だけ RESERVE_TOKEN を使うか:
 #   ワークフローの標準のトークンで予約すると、マージの push が後続のワークフロー
-#   (依存関係の記録など)を起動しない(#326)。予約だけ bot のトークンで行い、
-#   照会と知らせは標準のトークン(GH_TOKEN)で行う。bot のトークンを渡す範囲を
+#   (依存関係の記録など)を起動しない(#326)。予約だけ GitHub App の鍵で行い、
+#   照会と知らせは標準のトークン(GH_TOKEN)で行う。GitHub App の鍵を渡す範囲を
 #   予約の操作1つに絞るためである。
 #
 # なぜ --match-head-commit を付けるか:
@@ -416,7 +416,7 @@ ERROR_SUMMARY=$(grep -v '^[[:space:]]*$' "$TMP/merge.err" | head -n 3 | cut -c 1
     echo "してほしいこと:"
     echo
     echo "1. Claude Code に「PR #${PR} の自動マージの予約が失敗した原因を調べて」と依頼してください。"
-    echo "2. bot のトークンの期限が切れていないかを確かめてください(予約は bot のトークンで行っています)。"
+    echo "2. GitHub App の秘密鍵が使えるかを確かめてください(予約は GitHub App の鍵で行っています)。"
 } >"$TMP/failed.md"
 post_notice failed "$TMP/failed.md" yes
 echo "result=failed"

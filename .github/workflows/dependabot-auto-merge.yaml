@@ -47,8 +47,11 @@ on:
   workflow_dispatch:
 
 # Dependabot発のイベントでは GITHUB_TOKEN が既定で読み取り専用になるが、
-# permissions を明示すれば昇格する。Actions secrets は参照できないままだが、
-# auto-mergeの予約に秘密情報は要らない。
+# permissions を明示すれば昇格する。GITHUB_TOKEN は、判定と、知らせのコメントと、
+# 予約の取り消しに使う。予約だけは GitHub App の鍵で行う。GITHUB_TOKEN で予約した
+# auto-merge のマージpushは、後続のワークフローを起動しないためである(auto-merge.yaml と同じ)。
+# Dependabot発のイベントでは Actions secrets を参照できないので、GitHub App の秘密鍵は
+# Dependabot secrets にも登録する。
 # pull_request_target は使わない。Dependabot発のPRには例外があり、
 # secretsも書き込み権限も得られないうえ、PRのコードを特権で実行する危険がある。
 permissions:
@@ -71,7 +74,7 @@ jobs:
       cancel-in-progress: true
     runs-on: ubuntu-latest
     # gh api には時間の上限が無い。応答が返らないときに既定の360分を握らせない。
-    # 時間の上限は各ステップにも付け、その合計(17分)より job の上限を大きくする。
+    # 時間の上限は各ステップにも付け、その合計(19分)より job の上限を大きくする。
     # job の上限に達すると job は取り消し扱いになり、!cancelled() の予約の取り消しが
     # 動かない。ステップの上限で止まればそのステップの失敗になり、取り消しは動く。
     # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
@@ -111,7 +114,7 @@ jobs:
         id: judge
         timeout-minutes: 5
         env:
-          GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -uo pipefail
@@ -132,12 +135,24 @@ jobs:
           echo "判定: ${decision}(${reason})"
           echo "decision=${decision}" >>"$GITHUB_OUTPUT"
 
+      - name: Create app token
+        id: app_token
+        if: steps.judge.outputs.decision == 'reserve'
+        timeout-minutes: 2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       - name: Enable auto-merge
         id: enable
         if: steps.judge.outputs.decision == 'reserve'
         timeout-minutes: 3
         env:
-          GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -168,7 +183,7 @@ jobs:
         if: ${{ !cancelled() && steps.judge.outputs.decision != 'reserve' }}
         timeout-minutes: 3
         env:
-          GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: |
           set -uo pipefail
@@ -220,9 +235,19 @@ jobs:
             exit 1
           fi
 
+      - name: Create app token
+        id: app_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       # 予約されていない Dependabot のPRごとに判定し、reserve なら予約する。
       #   - 中身だけの更新の目印のコメントがあるPRは判定しない(人が確かめるまで
-      #     自動では予約しない)。目印は、このトークンの利用者(bot。判定スクリプトが
+      #     自動では予約しない)。目印は、github-actions[bot](判定スクリプトが
       #     知らせのコメントを付ける利用者)が書いたものに限る。他人が偽の目印を
       #     置くと、所有者に知らされないまま見直しから外れ続けるため
       #   - 公開日時を取れなかったPR(notify。Go のモジュールの索引を読めなかったPRを含む)と
@@ -234,16 +259,13 @@ jobs:
       - name: Recheck unreserved PRs
         id: recheck
         env:
-          GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          RESERVE_TOKEN: ${{ steps.app_token.outputs.token }}
         run: |
           set -uo pipefail
+          me='github-actions[bot]'
           marker='<!-- release-age: digest-only -->'
           failed=0
-
-          if ! me=$(gh api user --jq .login) || [ -z "$me" ]; then
-            echo "::error::トークンの利用者を取れませんでした。"
-            exit 1
-          fi
 
           if ! list=$(gh pr list --repo "$GITHUB_REPOSITORY" --author app/dependabot --state open \
               --json number,autoMergeRequest,headRefOid --limit 100) ||
@@ -294,7 +316,7 @@ jobs:
             echo "判定: ${decision}(${reason})"
             case "$decision" in
             reserve)
-              if ! timeout 60 gh pr merge --auto --squash --match-head-commit "$head" --repo "$GITHUB_REPOSITORY" "$pr"; then
+              if ! GH_TOKEN="$RESERVE_TOKEN" timeout 60 gh pr merge --auto --squash --match-head-commit "$head" --repo "$GITHUB_REPOSITORY" "$pr"; then
                 echo "::error::PR #${pr} の自動マージを予約できませんでした(判定の後に push された場合を含む)。"
                 failed=1
               fi

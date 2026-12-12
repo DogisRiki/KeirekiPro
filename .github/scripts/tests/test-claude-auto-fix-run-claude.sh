@@ -169,7 +169,7 @@ fresh() {
 run() {
     local key="${1-$KEY_VALUE}"
     (cd "$WORK" && env CLAUDE_CODE_OAUTH_TOKEN="$key" GITHUB_TOKEN=ghs_fake GH_TOKEN=gho_fake \
-        BOT_GITHUB_TOKEN=bot_fake ACTIONS_RUNTIME_TOKEN=rt_fake RUNNER_TEMP="$RT" \
+        CI_APP_PRIVATE_KEY=app_fake ACTIONS_RUNTIME_TOKEN=rt_fake RUNNER_TEMP="$RT" \
         CAF_PROMPT="$PROMPT_FILE" CAF_TARGET_DIR="$T" bash "$SCRIPT" "$MAT" "$PATCH" >"$OUT" 2>"$ERR")
     RC=$?
 }
@@ -196,7 +196,7 @@ if want args; then
     expect_eq "標準入力は指示の文と材料をつないだ文だけ" "$(cmp -s "$CAP/stdin" <(cat "$PROMPT_FILE" "$MAT") && echo same)" same
     names=$(sed 's/=.*//' "$CAP/env" | grep -vxE 'PWD|SHLVL|_|OLDPWD' | tr '\n' ' ')
     expect_eq "CLI の環境の変数は4つだけ" "$names" "CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CONFIG_DIR HOME PATH "
-    if grep -qE '^(GITHUB_TOKEN|GH_TOKEN|BOT_GITHUB_TOKEN|ACTIONS_RUNTIME_TOKEN)=' "$CAP/env"; then
+    if grep -qE '^(GITHUB_TOKEN|GH_TOKEN|CI_APP_PRIVATE_KEY|ACTIONS_RUNTIME_TOKEN)=' "$CAP/env"; then
         ng "CLI の環境に GitHub のトークンがあります"
     else
         ok "CLI の環境に GitHub のトークンが無い"

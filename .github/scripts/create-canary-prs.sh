@@ -32,7 +32,7 @@
 #    実データで通してみるまで分からない。
 #
 # 注意: カナリアPRには auto-merge を設定しない(絶対にマージしない)。
-# 実行には workflow が bot の PAT(BOT_GITHUB_TOKEN)を使う
+# 実行には workflow が GitHub App の鍵を使う
 # (デフォルトのGITHUB_TOKENではPRのCIが発火しないため)。
 # =====================================================================
 set -euo pipefail

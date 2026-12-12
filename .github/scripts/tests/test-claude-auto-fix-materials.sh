@@ -3,7 +3,7 @@
 # claude-auto-fix-materials.sh と .github/claude-auto-fix/prompt.md の自動テスト
 #
 # gh と curl を PATH の先頭に置いた偽物に替え、github-actions[bot]、dependabot[bot]、
-# この仕組みの bot(DogisRiki-bot)、ほかの利用者が書いた Issue と PR とコメントを返す。
+# この仕組みの bot(keirekipro-ci[bot])、ほかの利用者が書いた Issue と PR とコメントを返す。
 # 種類が container の場合は、TRIVY_RESULTS_DIR のフォルダに偽の Trivy の結果を置く。
 # 材料のファイルは、区切りの行の名前の並びで確かめる。
 #
@@ -157,9 +157,9 @@ pull() { # number login body ref repo label
 CLAUDE_REF="fix/claude-auto-fix-frontend-vuln-fix-lodash-4-17-21"
 pull 42 "dependabot[bot]" DEPENDABOT-BODY-MARK dependabot/npm/x owner/repo ""
 pull 43 mallory MALLORY-PR-BODY-MARK dependabot/npm/y owner/repo ""
-pull 77 DogisRiki-bot CLAUDE-PR-BODY-MARK "$CLAUDE_REF" owner/repo claude-auto-fix
+pull 77 "keirekipro-ci[bot]" CLAUDE-PR-BODY-MARK "$CLAUDE_REF" owner/repo claude-auto-fix
 pull 78 mallory MALLORY-CLAUDE-BODY-MARK "$CLAUDE_REF" owner/repo claude-auto-fix
-pull 79 DogisRiki-bot FORK-BODY-MARK "$CLAUDE_REF" mallory/repo claude-auto-fix
+pull 79 "keirekipro-ci[bot]" FORK-BODY-MARK "$CLAUDE_REF" mallory/repo claude-auto-fix
 jq -n '[{total_count: 4, check_runs: [
   {id: 100, name: "frontend-test", started_at: "2026-11-19T00:00:00Z", conclusion: "failure"},
   {id: 101, name: "frontend-test", started_at: "2026-11-20T00:00:00Z", conclusion: "failure"},

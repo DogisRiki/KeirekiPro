@@ -18,7 +18,7 @@
 #
 # 環境変数:
 #   GITHUB_REPOSITORY    owner/name
-#   GH_TOKEN             bot の PAT(run-branch ジョブが secrets.BOT_GITHUB_TOKEN を渡す)
+#   GH_TOKEN             GitHub App の鍵(run-branch ジョブが作って渡す)
 #   GITHUB_STEP_SUMMARY  合わせた SHA を書くファイル(無ければ書かない)
 #
 # 終わり方: 0 合わせたか作った / 1 main を読めないか、ブランチを合わせられないか作れない / 2 呼び方が違う

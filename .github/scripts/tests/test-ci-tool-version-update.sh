@@ -712,7 +712,7 @@ trivy_up() {
 
 # 使い方: run_run [GH_TOKEN]。$G/main で run を流し、$G/out と $G/err と RC に結果を入れる
 run_run() {
-    (cd "$G/main" && NOW_EPOCH="$NOW" GH_TOKEN="${1-bot-pat}" GITHUB_REPOSITORY=owner/repo \
+    (cd "$G/main" && NOW_EPOCH="$NOW" GH_TOKEN="${1-app-token}" GITHUB_REPOSITORY=owner/repo \
         CI_TOOL_UPDATE_REPORT="$G/report.md" bash "$SCRIPT" run >"$G/out" 2>"$G/err")
     RC=$?
 }
@@ -836,17 +836,17 @@ if want pr_token; then
     finish
     trivy_up
     quiet node terraform
-    run_run bot-pat
-    n="GH_TOKEN の bot の PAT で push し、PR を作る"
+    run_run app-token
+    n="GH_TOKEN の GitHub App の鍵 で push し、PR を作る"
     first=$(grep -n '^gh auth setup-git ' "$FAKE_LOG" | head -n 1 | cut -d: -f1)
     if [ "$RC" != 0 ]; then
         fail "$n" "終了コードが ${RC} です。標準エラー: $(head -n 1 "$G/err")"
-    elif [ -z "$first" ] || ! grep -qF 'gh auth setup-git  GH_TOKEN=bot-pat' "$FAKE_LOG"; then
-        fail "$n" "push の前に GH_TOKEN の PAT で gh auth setup-git を呼んでいません"
+    elif [ -z "$first" ] || ! grep -qF 'gh auth setup-git  GH_TOKEN=app-token' "$FAKE_LOG"; then
+        fail "$n" "push の前に GH_TOKEN の GitHub App の鍵 で gh auth setup-git を呼んでいません"
     elif [ "$first" -ne 1 ]; then
         fail "$n" "gh auth setup-git が最初の gh の呼び出しではありません"
-    elif ! grep 'gh pr create' "$FAKE_LOG" | grep -qF 'GH_TOKEN=bot-pat'; then
-        fail "$n" "pr create に GH_TOKEN の PAT が渡っていません"
+    elif ! grep 'gh pr create' "$FAKE_LOG" | grep -qF 'GH_TOKEN=app-token'; then
+        fail "$n" "pr create に GH_TOKEN の GitHub App の鍵 が渡っていません"
     else
         pass "$n"
     fi

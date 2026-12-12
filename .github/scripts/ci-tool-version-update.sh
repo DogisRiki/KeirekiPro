@@ -470,7 +470,7 @@ run() {
         echo "環境変数 GH_TOKEN と GITHUB_REPOSITORY と CI_TOOL_UPDATE_REPORT を渡してください" >&2
         return 2
     fi
-    # push にも GH_TOKEN の bot の PAT を使う。GitHub の標準のトークンで push した PR では、
+    # push にも GH_TOKEN の GitHub App の鍵を使う。GitHub の標準のトークンで push した PR では、
     # ほかのワークフローが動かないためである
     if ! gh auth setup-git 2>"$e" </dev/null || ! git fetch -q origin main 2>"$e" </dev/null; then
         report "すべての道具" "更新の PR を作れなかった" "$(first "$e")"

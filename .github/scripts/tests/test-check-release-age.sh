@@ -28,8 +28,7 @@ mkdir -p "$WORK/bin"
 #   PR のファイル一覧: $STUB_FILES の中身(STUB_FAIL_FILES で失敗)
 #   リリース: STUB_RELEASE_MODE(ok / 404 / 500 / invalid / missing / null)
 #             ok のときは STUB_PUBLISHED を published_at に入れる
-#   トークンの利用者: login が keirekipro-bot の利用者(STUB_USER_MODE が fail で失敗、
-#             nologin で login の無い応答)
+#   トークンの利用者: GITHUB_TOKEN と同じく、読めない(HTTP 403)
 #   コメント一覧: $STUB_COMMENTS の中身(STUB_FAIL_COMMENTS で失敗)
 #   コメントの投稿: 本文を $STUB_POSTED_DIR に連番で保存(STUB_FAIL_POST で失敗)
 cat >"$WORK/bin/gh" <<'STUB'
@@ -72,18 +71,8 @@ case "$*" in
     esac
     ;;
 "api user")
-    case "${STUB_USER_MODE:-ok}" in
-    fail)
-        echo "gh: Resource not accessible by integration (HTTP 403)" >&2
-        exit 1
-        ;;
-    nologin)
-        printf '{"message":"unexpected"}\n'
-        ;;
-    *)
-        printf '{"login":"keirekipro-bot","id":1001,"type":"User"}\n'
-        ;;
-    esac
+    echo "gh: Resource not accessible by integration (HTTP 403)" >&2
+    exit 1
     ;;
 "api --paginate repos/owner/repo/issues/7/comments")
     if [ -n "${STUB_FAIL_COMMENTS:-}" ]; then
@@ -209,7 +198,7 @@ reset_scenario() {
     FAIL_FILES=""
     FAIL_COMMENTS=""
     FAIL_POST=""
-    USER_MODE="ok"
+    NOTICE_AUTHOR_VALUE=""
     : >"$WORK/gomod-page.ndjson"
     GOMOD_FAIL=""
 }
@@ -227,7 +216,7 @@ run() {
         STUB_POSTED_DIR="$WORK/posted" \
         STUB_RELEASE_MODE="$RELEASE_MODE" STUB_PUBLISHED="$STUB_PUB" \
         STUB_FAIL_FILES="$FAIL_FILES" STUB_FAIL_COMMENTS="$FAIL_COMMENTS" STUB_FAIL_POST="$FAIL_POST" \
-        STUB_USER_MODE="$USER_MODE" \
+        NOTICE_AUTHOR="$NOTICE_AUTHOR_VALUE" \
         GITHUB_REPOSITORY="owner/repo" GITHUB_REPOSITORY_OWNER="owner-name" GH_TOKEN="dummy" \
         NOW_EPOCH="$NOW" \
         bash "$SCRIPT" 7 >"$WORK/out.txt" 2>"$WORK/err.txt"
@@ -414,15 +403,15 @@ if [ "$POSTED" -ge 1 ]; then
     fi
 fi
 
-# 自分(トークンの利用者)が書いた同じ目印のコメントがあれば重ねない
-printf '[{"id":1,"user":{"login":"someone"},"body":"別の話"}]\n[{"id":2,"user":{"login":"keirekipro-bot"},"body":"@owner-name\\n前回の知らせ\\n<!-- release-age: digest-only -->"}]\n' >"$WORK/comments.json"
+# 自分(GITHUB_TOKEN で付けたコメントの作成者)が書いた同じ目印のコメントがあれば重ねない
+printf '[{"id":1,"user":{"login":"someone"},"body":"別の話"}]\n[{"id":2,"user":{"login":"github-actions[bot]"},"body":"@owner-name\\n前回の知らせ\\n<!-- release-age: digest-only -->"}]\n' >"$WORK/comments.json"
 run
 expect_decision "同じ目印のコメントがあっても判定は notify" notify "中身だけの更新"
 expect_posted "自分の同じ目印のコメントが2ページ目にあればコメントを重ねない" 0
-if grep -qx 'api user' "$WORK/calls.log"; then
-    ok "目印を数える前にトークンの利用者を確かめる"
+if ! grep -qx 'api user' "$WORK/calls.log"; then
+    ok "GITHUB_TOKEN では読めないトークンの利用者を問い合わせない"
 else
-    ng "目印を数える前にトークンの利用者を確かめる"
+    ng "GITHUB_TOKEN では読めないトークンの利用者を問い合わせない"
 fi
 
 # 別の利用者が同じ目印を書いていても、知らせは止めない
@@ -432,20 +421,20 @@ expect_decision "別の利用者の目印があっても判定は notify" notify
 expect_posted "別の利用者(と書いた人の分からないコメント)が同じ目印を書いていてもコメントする" 1
 
 # 別の理由の目印しか無ければコメントする
-printf '[{"id":3,"user":{"login":"keirekipro-bot"},"body":"<!-- release-age: unavailable -->"}]\n' >"$WORK/comments.json"
+printf '[{"id":3,"user":{"login":"github-actions[bot]"},"body":"<!-- release-age: unavailable -->"}]\n' >"$WORK/comments.json"
 run
 expect_posted "自分の目印でも別の理由のものしか無ければコメントする" 1
 
-# トークンの利用者を確かめられなければ、判定できない
-echo '[]' >"$WORK/comments.json"
-USER_MODE="fail"
+# NOTICE_AUTHOR を渡すと、その名前の利用者が書いた目印だけを数える
+printf '[{"id":7,"user":{"login":"other[bot]"},"body":"<!-- release-age: digest-only -->"}]\n' >"$WORK/comments.json"
+NOTICE_AUTHOR_VALUE="other[bot]"
 run
-expect_undecided "トークンの利用者を取れなければ判定できない"
-expect_posted "トークンの利用者を取れなければコメントしない" 0
-USER_MODE="nologin"
+expect_decision "NOTICE_AUTHOR を渡しても判定は notify" notify "中身だけの更新"
+expect_posted "NOTICE_AUTHOR の利用者の同じ目印があればコメントを重ねない" 0
+printf '[{"id":8,"user":{"login":"github-actions[bot]"},"body":"<!-- release-age: digest-only -->"}]\n' >"$WORK/comments.json"
 run
-expect_undecided "トークンの利用者の応答に login が無ければ判定できない"
-USER_MODE="ok"
+expect_posted "NOTICE_AUTHOR を渡すと、既定の利用者の目印は数えない" 1
+NOTICE_AUTHOR_VALUE=""
 
 # =====================================================================
 # 公開日時を取れない: 予約せず、所有者に知らせる
@@ -471,7 +460,7 @@ fi
 reset_scenario
 tflint_patch "$OLD_LINE" "$NEW_LINE" | { p=$(cat); files_json "docker/terraform/Dockerfile" "$p"; } >"$WORK/files.json"
 RELEASE_MODE="404"
-printf '[{"id":4,"user":{"login":"keirekipro-bot"},"body":"@owner-name\\n<!-- release-age: unavailable -->"}]\n' >"$WORK/comments.json"
+printf '[{"id":4,"user":{"login":"github-actions[bot]"},"body":"@owner-name\\n<!-- release-age: unavailable -->"}]\n' >"$WORK/comments.json"
 run
 expect_decision "公開日時を取れない目印が既にあっても判定は notify" notify "公開日時を取れない"
 expect_posted "公開日時を取れない目印が既にあればコメントを重ねない" 0
