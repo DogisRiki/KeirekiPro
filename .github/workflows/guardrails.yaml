@@ -275,7 +275,6 @@ jobs:
             ':(exclude)doc/**'
             ':(exclude).kiro/**'
             ':(exclude)**/*.svg'
-            ':(exclude)**/*.drawio'
             # checkovが --create-baseline で生成する既知指摘の凍結データ。
             # 人が書いた実装ではないため行数には数えない。書き換えは CODEOWNERS で
             # 所有者承認を必須にしてあり、size-check とは別に守る。
