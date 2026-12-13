@@ -683,6 +683,102 @@ func slowRequest(t *testing.T, addr string) (net.Conn, func() (int, error)) {
 	}
 }
 
+// serveWith は、newServer の受け口を開き、つなぎ先を返す。
+func serveWith(t *testing.T, read time.Duration, handler http.HandlerFunc) string {
+	t.Helper()
+	var lc net.ListenConfig
+	listener, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("受け口を開けません: %v", err)
+	}
+	server := newServer(handler, read, newLogger(io.Discard, ""))
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { _ = server.Close() })
+	return listener.Addr().String()
+}
+
+// 本文を決めた時間の内に送り終えない要求の受け取りを打ち切り、接続を閉じることを確かめる。
+func TestNewServer_StopsSlowBody(t *testing.T) {
+	readErr := make(chan error, 1)
+	addr := serveWith(t, time.Second, func(w http.ResponseWriter, r *http.Request) {
+		_, err := io.ReadAll(r.Body)
+		readErr <- err
+		w.WriteHeader(http.StatusBadRequest)
+	})
+	conn, _ := slowRequest(t, addr)
+	select {
+	case err := <-readErr:
+		if !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Errorf("本文の読み取りの誤り = %v, want 期限切れ", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("本文の受け取りを打ち切りません")
+	}
+	if err := conn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatalf("読む期限を置けません: %v", err)
+	}
+	// 答えのあとに接続が閉じられれば、io.ReadAll は誤り無しで終わる
+	if _, err := io.ReadAll(conn); err != nil {
+		t.Errorf("答えのあとの接続の読み込み = %v, want 閉じられている", err)
+	}
+}
+
+// 本文を読み終えたあとと、本文の無い要求では、受け取りの時間の上限を過ぎても処理を続け、答えを返すことを確かめる。
+func TestNewServer_KeepsLongProcessing(t *testing.T) {
+	addr := serveWith(t, 500*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
+		if _, err := io.Copy(io.Discard, r.Body); err != nil {
+			t.Errorf("本文を読めません: %v", err)
+		}
+		select {
+		case <-r.Context().Done():
+			t.Errorf("処理の途中で要求が終わりました: %v", r.Context().Err())
+		case <-time.After(1500 * time.Millisecond):
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	for _, body := range []string{"", "本文"} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr, strings.NewReader(body))
+		if err != nil {
+			t.Fatalf("要求を作れません: %v", err)
+		}
+		res, err := httpClient.Do(req)
+		if err != nil {
+			t.Errorf("本文 %q: 答えを受け取れません: %v", body, err)
+			continue
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusNoContent {
+			t.Errorf("本文 %q: ステータス = %d, want 204", body, res.StatusCode)
+		}
+	}
+}
+
+// 受け口が、次の要求を待つ接続を、受け取りの時間の上限を過ぎても閉じないことを確かめる。
+func TestNewServer_KeepsIdleConnection(t *testing.T) {
+	addr := serveWith(t, 500*time.Millisecond, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatalf("受け口につなげません: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	reader := bufio.NewReader(conn)
+	for i := range 2 {
+		if i > 0 {
+			time.Sleep(1500 * time.Millisecond)
+		}
+		if _, err := io.WriteString(conn, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"); err != nil {
+			t.Fatalf("%d 回目の要求を送れません: %v", i+1, err)
+		}
+		res, err := http.ReadResponse(reader, nil)
+		if err != nil {
+			t.Fatalf("%d 回目の答えを読めません: %v", i+1, err)
+		}
+		_ = res.Body.Close()
+	}
+}
+
 // SIGTERM の代わりに context を終わらせると、新しい接続を断り、受けている要求が終わるのを待ってから0で終わることを確かめる。
 func TestRun_GracefulShutdownWaits(t *testing.T) {
 	name := newDatabase(t)

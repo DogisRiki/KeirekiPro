@@ -3,13 +3,16 @@ package users
 import (
 	"bytes"
 	"compress/zlib"
+	"context"
 	"encoding/binary"
+	"errors"
 	"hash/crc32"
 	"io/fs"
 	"math"
 	"os"
 	"slices"
 	"testing"
+	"time"
 )
 
 // このファイルは、image/png と image/jpeg と image/gif を読み込まない。読み込むと、テストの中で画像の形式が登録され、
@@ -88,7 +91,10 @@ func validPNG(t *testing.T) ImageInput {
 
 func checkMessages(t *testing.T, name string, in ImageInput, want []string) {
 	t.Helper()
-	got := checkImage(in)
+	got, err := newImageChecker().check(t.Context(), in)
+	if err != nil {
+		t.Errorf("%s: 誤り = %v", name, err)
+	}
 	if !slices.Equal(got, want) {
 		t.Errorf("%s: 文言 = %q、期待 = %q", name, got, want)
 	}
@@ -256,6 +262,75 @@ func TestImageExtension(t *testing.T) {
 	for name, want := range cases {
 		if got := imageExtension(name); got != want {
 			t.Errorf("imageExtension(%q) = %q、期待 = %q", name, got, want)
+		}
+	}
+}
+
+// TestImageChecker_Concurrency は、2枚の画像の中身を読み込んでいるあいだ、3枚目が空くまで待つことと、
+// 待っているあいだに要求が終われば誤りを返すことと、読み込みの終わった枠を空けることを確かめる。
+func TestImageChecker_Concurrency(t *testing.T) {
+	t.Parallel()
+
+	c := newImageChecker()
+	in := validPNG(t)
+	// 枠の数より多く続けて検査しても終わることで、枠を空けることを確かめる
+	for range 3 {
+		if messages, err := c.check(t.Context(), in); len(messages) > 0 || err != nil {
+			t.Fatalf("文言 = %q 誤り = %v", messages, err)
+		}
+	}
+
+	c.slots <- struct{}{}
+	if messages, err := c.check(t.Context(), in); len(messages) > 0 || err != nil {
+		t.Fatalf("1枚を読み込んでいるあいだの2枚目: 文言 = %q 誤り = %v", messages, err)
+	}
+	c.slots <- struct{}{}
+
+	ended, end := context.WithCancel(t.Context())
+	end()
+	if _, err := c.check(ended, in); !errors.Is(err, context.Canceled) {
+		t.Errorf("終わった要求の誤り = %v、期待 = context.Canceled", err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.check(t.Context(), in)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("枠が空く前に終わった: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	<-c.slots
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("枠が空いたあとの誤り = %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("枠が空いても終わらない")
+	}
+}
+
+// TestImageChecker_Stops は、中身の読み込みが時間の上限を超えたら中身の誤りの文言を返し、要求が終わったら
+// 文言の代わりに誤りを返すことを確かめる。
+func TestImageChecker_Stops(t *testing.T) {
+	t.Parallel()
+
+	in := validPNG(t)
+	c := newImageChecker()
+	c.timeout = 0
+	if messages, err := c.check(t.Context(), in); err != nil || !slices.Equal(messages, []string{MessageImageInvalid}) {
+		t.Errorf("時間の上限: 文言 = %q 誤り = %v", messages, err)
+	}
+
+	ended, end := context.WithCancel(t.Context())
+	end()
+	// 枠が空いていて要求が終わっているときは、枠を取ることも取らないこともあるので、どちらも通るまで繰り返す
+	for range 20 {
+		if messages, err := newImageChecker().check(ended, in); messages != nil || !errors.Is(err, context.Canceled) {
+			t.Fatalf("終わった要求: 文言 = %q 誤り = %v、期待 = context.Canceled", messages, err)
 		}
 	}
 }

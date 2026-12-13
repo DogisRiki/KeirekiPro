@@ -131,6 +131,20 @@ func TestRequestLog_RouteAndStatus(t *testing.T) {
 	}
 }
 
+// 本文を読まない操作と、JSON のあとに余分な文字の続く本文でも、New が組み立てた受け口が、上限を超える本文に
+// 400 と {message, errors} を返すことを確かめる。
+func TestOversizedBodyReturns400MessageErrors(t *testing.T) {
+	for name, tc := range map[string]struct{ path, body string }{
+		"本文を読まない操作":     {"/api/auth/logout", strings.Repeat("x", 65537)},
+		"JSON のあとに続く空白": {"/api/auth/login", `{"email":"","password":""}` + strings.Repeat(" ", 65536)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			handler, _ := server(panicking{}, nil)
+			assertBody(t, send(handler, http.MethodPost, tc.path, tc.body), http.StatusBadRequest, "application/json", badRequestBody)
+		})
+	}
+}
+
 // 本文を JSON として読めない要求に、400 と {message, errors} を返すことを確かめる。
 func TestBadJSONReturns400MessageErrors(t *testing.T) {
 	for name, body := range map[string]string{

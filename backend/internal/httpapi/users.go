@@ -18,13 +18,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/users"
 )
 
-// updateUserInfoMaxBody は、名前と画像と2段階認証の設定の変更の要求の本文の大きさの上限(2MB)である。画像の上限の 1MB に
-// 名前と2段階認証の設定と区切りを足しても収まる大きさにし、大きな本文で記憶を使い切られないようにする。
-const updateUserInfoMaxBody = 2 << 20
-
-// updateUserInfoPath は、名前と画像と2段階認証の設定の変更の経路である。
-const updateUserInfoPath = "/api/users/me"
-
 // 本文の項目の名前である。
 const (
 	formUsername             = "username"
@@ -34,17 +27,6 @@ const (
 
 // errUpdateUserInfoForm は、名前と画像と2段階認証の設定の変更の要求の本文を読めないときの誤りである。
 var errUpdateUserInfoForm = errors.New("httpapi: 名前と画像と2段階認証の設定の変更の要求の本文を読めません")
-
-// limitUpdateUserInfoBody は、名前と画像と2段階認証の設定の変更の要求の本文を、updateUserInfoMaxBody までに限る中間処理である。
-// 生成したコードは、操作の中間処理より前に本文から multipart の読み手を作るので、経路を選ぶ前に本文を限る。
-func limitUpdateUserInfoBody(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPut && r.URL.Path == updateUserInfoPath {
-			r.Body = http.MaxBytesReader(w, r.Body, updateUserInfoMaxBody)
-		}
-		next.ServeHTTP(w, r)
-	})
-}
 
 // readUpdateUserInfoForm は、本文の部分を順に読み、名前と画像と2段階認証の設定を返す。同じ名前の部分が2つ以上あれば、
 // 最初の部分を使う。ファイルの名前の無い画像の部分と、中身が0バイトの画像の部分は、画像が無いものとして扱う。

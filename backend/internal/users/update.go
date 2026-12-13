@@ -49,7 +49,11 @@ func (s *Service) UpdateUserInfo(ctx context.Context, in UpdateInput) error {
 		image = nil
 	}
 	if image != nil {
-		if messages := checkImage(*image); len(messages) > 0 {
+		messages, err := s.images.check(ctx, *image)
+		if err != nil {
+			return err
+		}
+		if len(messages) > 0 {
 			f := auth.FieldErrors{}
 			for _, m := range messages {
 				f.Check("profileImage", false, m)

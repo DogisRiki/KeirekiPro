@@ -7,7 +7,6 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"strconv"
 	"strings"
@@ -20,8 +19,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/authctx"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/users"
 )
-
-const formCT = "multipart/form-data; boundary=XB"
 
 // textField は、ファイルの名前の無い部分である。
 func textField(name, value string) string {
@@ -45,18 +42,6 @@ func formReader(body io.Reader) *multipart.Reader {
 }
 
 func boolPtr(b bool) *bool { return &b }
-
-// paddedBody は、note の部分の中身で大きさを合わせ、ちょうど size バイトの本文を返す。
-func paddedBody(t *testing.T, size int) string {
-	t.Helper()
-	head := textField("username", "a") + "--XB\r\nContent-Disposition: form-data; name=\"note\"\r\n\r\n"
-	tail := "\r\n--XB--\r\n"
-	pad := size - len(head) - len(tail)
-	if pad < 0 {
-		t.Fatalf("size %d が小さすぎる", size)
-	}
-	return head + strings.Repeat("x", pad) + tail
-}
 
 // TestReadUpdateUserInfoForm_Values は、本文の部分から、名前と画像と2段階認証の設定を取り出すことを確かめる。
 func TestReadUpdateUserInfoForm_Values(t *testing.T) {
@@ -167,44 +152,6 @@ func TestReadUpdateUserInfoForm_Errors(t *testing.T) {
 		got, err := readUpdateUserInfoForm(formReader(tt.body), handlerUserID)
 		if !errors.Is(err, errUpdateUserInfoForm) || !reflect.DeepEqual(got, users.UpdateInput{}) {
 			t.Errorf("%s: 値 = %+v 誤り = %v、期待は空の値と errUpdateUserInfoForm", tt.name, got, err)
-		}
-	}
-}
-
-// TestLimitUpdateUserInfoBody は、名前と画像と2段階認証の設定の変更の要求だけ、本文を 2097152 バイトまでに限ることを確かめる。
-func TestLimitUpdateUserInfoBody(t *testing.T) {
-	run := func(method, target, body string) (users.UpdateInput, error) {
-		var in users.UpdateInput
-		var err error
-		h := limitUpdateUserInfoBody(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-			mr, e := r.MultipartReader()
-			if e != nil {
-				err = e
-				return
-			}
-			in, err = readUpdateUserInfoForm(mr, handlerUserID)
-		}))
-		r := httptest.NewRequest(method, target, strings.NewReader(body))
-		r.Header.Set("Content-Type", formCT)
-		h.ServeHTTP(httptest.NewRecorder(), r)
-		return in, err
-	}
-
-	in, err := run(http.MethodPut, "/api/users/me", paddedBody(t, 2097152))
-	if err != nil || in.Username == nil || *in.Username != "a" {
-		t.Errorf("2097152 バイト: username = %v 誤り = %v、期待 = a", optText(in.Username), err)
-	}
-	_, err = run(http.MethodPut, "/api/users/me", paddedBody(t, 2097153))
-	var tooLarge *http.MaxBytesError
-	if !errors.Is(err, errUpdateUserInfoForm) || !errors.As(err, &tooLarge) {
-		t.Errorf("2097153 バイト: 誤り = %v、期待は上限を超えた errUpdateUserInfoForm", err)
-	}
-	for _, tt := range []struct{ method, target string }{
-		{http.MethodPost, "/api/users/me"},
-		{http.MethodPut, "/api/users/me/email"},
-	} {
-		if _, err := run(tt.method, tt.target, paddedBody(t, 2097153)); err != nil {
-			t.Errorf("%s %s: 誤り = %v、期待は本文を限らずに読む", tt.method, tt.target, err)
 		}
 	}
 }

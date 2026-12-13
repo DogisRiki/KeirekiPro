@@ -46,10 +46,12 @@ type Deps struct {
 	Now func() time.Time
 }
 
-// Service は、利用者の7つの操作の処理の入口である。要求をまたぐ状態をメモリに持たず、
-// すべて Redis とデータベースと画像の置き場所に置く。
+// Service は、利用者の7つの操作の処理の入口である。要求をまたいで覚える値をメモリに持たず、
+// すべて Redis とデータベースと画像の置き場所に置く。メモリに持つのは、同時に読み込む画像の数を限る枠だけである。
 type Service struct {
 	deps Deps
+	// images は、送られた画像を検査する部品である。
+	images imageChecker
 }
 
 // New は、部品の束から Service を作る。時刻の関数を渡さなければ、time.Now を使う。
@@ -57,5 +59,5 @@ func New(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Service{deps: d}
+	return &Service{deps: d, images: newImageChecker()}
 }
