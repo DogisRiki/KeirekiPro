@@ -13,6 +13,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/DogisRiki/KeirekiPro/backend"
@@ -46,9 +47,15 @@ type verificationEnv struct {
 	redis  redis.UniversalClient
 }
 
-// newVerificationEnv は、テストの Postgres と Valkey と偽の SES につなぎ、今の時刻を testNow にした部品を作る。
-// 署名の鍵は、テストごとに乱数で作る。
+// newVerificationEnv は、テストの Postgres への接続の束 testPool を使う部品を作る。
 func newVerificationEnv(t *testing.T) verificationEnv {
+	t.Helper()
+	return newVerificationEnvWithPool(t, testPool)
+}
+
+// newVerificationEnvWithPool は、Postgres への接続の束 pool とテストの Valkey と偽の SES につなぎ、
+// 今の時刻を testNow にした部品を作る。署名の鍵は、テストごとに乱数で作る。
+func newVerificationEnvWithPool(t *testing.T, pool *pgxpool.Pool) verificationEnv {
 	t.Helper()
 	templates, err := backend.MailTemplates()
 	if err != nil {
@@ -59,7 +66,7 @@ func newVerificationEnv(t *testing.T) verificationEnv {
 	mailer := &recordingSES{}
 	now := func() time.Time { return testNow }
 	a := auth.New(auth.Deps{
-		Pool:  testPool,
+		Pool:  pool,
 		Redis: client,
 		SES:   mailer,
 		App: config.App{
@@ -72,7 +79,7 @@ func newVerificationEnv(t *testing.T) verificationEnv {
 		Now:           now,
 	})
 	return verificationEnv{
-		users:  New(Deps{Pool: testPool, Redis: client, Auth: a, Now: now}),
+		users:  New(Deps{Pool: pool, Redis: client, Auth: a, Now: now}),
 		auth:   a,
 		mailer: mailer,
 		redis:  client,

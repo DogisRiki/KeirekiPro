@@ -137,8 +137,8 @@ func EmailErrors(email string) []string {
 	return emailErrors(email)
 }
 
-// EmailInUse は、users の email の列に email を持つ利用者が居るかを返す。
-func (s *Service) EmailInUse(ctx context.Context, email string) (bool, error) {
-	_, found, err := s.findAccountByEmail(ctx, email)
+// EmailInUse は、トランザクションの問い合わせ q で、users の email の列に email を持つ利用者が居るかを返す。
+func EmailInUse(ctx context.Context, q *sqlcgen.Queries, email string) (bool, error) {
+	_, found, err := loadAccountByEmail(ctx, q, email)
 	return found, err
 }
