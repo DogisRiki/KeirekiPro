@@ -47,7 +47,7 @@ type routes struct {
 var _ gen.StrictServerInterface = routes{}
 
 // New は、仕様書の経路と生きているかの確認の経路を登録し、中間処理を、外から、パニックの受け止め、安全のヘッダ、
-// 要求のログ、CORS の処理、ログインの状態の値を読む段、偽の送信の検査、ログインを求める段の順に並べた
+// 要求のログ、CORS の処理、ログインの状態の値を読む段、偽の送信の検査、ログインを求める段、本文の大きさの検査の順に並べた
 // http.Handler を返す。登録していない経路への要求には 404 を返す。
 func New(opts Options) http.Handler {
 	logger := logging.Named(opts.Logger, "httpapi")
@@ -81,7 +81,7 @@ func New(opts Options) http.Handler {
 				middleware.CORS(opts.CORSAllowedOrigins)(
 					opts.Identify(
 						middleware.CSRF(
-							opts.Auth(limitUpdateUserInfoBody(middleware.RecordRoute(mux)))))))))
+							opts.Auth(limitBody(middleware.RecordRoute(mux)))))))))
 }
 
 // paramErrorHandler は、問い合わせの値の形の誤り(provider が無い、code や state が2つある)に、400 と入力の誤りの

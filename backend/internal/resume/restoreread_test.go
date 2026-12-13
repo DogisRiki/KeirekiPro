@@ -2,6 +2,7 @@ package resume
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -26,7 +27,7 @@ func TestReadRestoreFile_Reads(t *testing.T) {
 			t.Errorf("経歴書 = %+v", r)
 		}
 		want := []*rsCareer{{CompanyName: ptr("会社"), StartDate: ym(2020, 4), Active: true}}
-		if !reflect.DeepEqual(r.Careers, want) {
+		if !reflect.DeepEqual([]*rsCareer(r.Careers), want) {
 			t.Errorf("職歴 = %+v", r.Careers)
 		}
 		if len(r.Certifications) != 1 || r.Certifications[0].Date != ym(2021, 5) {
@@ -100,6 +101,32 @@ func TestReadRestoreFile_Rejects(t *testing.T) {
 			t.Parallel()
 			if _, ok := readRestoreFile([]byte(body)); ok {
 				t.Errorf("読めない本文 %s を読んだ", body)
+			}
+		})
+	}
+}
+
+// TestReadRestoreFile_ListMax は、6つの欄の並びのそれぞれで、1000件の項目を読み、1001件の項目の本文を断ることを確かめる。
+func TestReadRestoreFile_ListMax(t *testing.T) {
+	t.Parallel()
+
+	for _, key := range []string{"careers", "projects", "certifications", "portfolios", "snsPlatforms", "selfPromotions"} {
+		t.Run(key, func(t *testing.T) {
+			t.Parallel()
+			body := func(n int) []byte {
+				return []byte(`{"resume":{"` + key + `":[` + strings.Repeat("{},", n-1) + `{}]}}`)
+			}
+			f, ok := readRestoreFile(body(1000))
+			if !ok {
+				t.Fatal("1000件の本文を読めない")
+			}
+			r := f.Resume
+			if n := len(r.Careers) + len(r.Projects) + len(r.Certifications) + len(r.Portfolios) +
+				len(r.SnsPlatforms) + len(r.SelfPromotions); n != 1000 {
+				t.Errorf("読んだ項目の数 = %d、期待 = 1000", n)
+			}
+			if _, ok := readRestoreFile(body(1001)); ok {
+				t.Error("1001件の本文を読んだ")
 			}
 		})
 	}

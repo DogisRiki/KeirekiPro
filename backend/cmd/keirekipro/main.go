@@ -48,6 +48,12 @@ const (
 	// readHeaderTimeout は、要求のヘッダを読み終えるまでの最大の時間である。
 	// ヘッダを少しずつ送って接続を持ち続ける要求で、受け口が埋まらないようにする。
 	readHeaderTimeout = 20 * time.Second
+	// readTimeout は、要求のヘッダと本文を読み終えるまでの最大の時間である。net/http は、本文を読み終えると期限を消すので、
+	// 読み終えたあとの処理の時間は、この時間に入らない。CloudFront がアプリの答えを待つ30秒に合わせる。
+	readTimeout = 30 * time.Second
+	// idleTimeout は、次の要求を待つ接続を、入口が閉じるまでの時間である。ALB が通信の無い接続を保つ60秒より長くし、
+	// ALB が使い回す接続を、入口が先に閉じないようにする。置かないと、net/http は readTimeout を使う。
+	idleTimeout = 75 * time.Second
 )
 
 // deps は、入口が使う外とのつなぎ方である。テストは、つなぎ方の一部を替えて、失敗する場合を確かめる。
@@ -182,22 +188,18 @@ func run(ctx context.Context, d deps) int {
 	if err != nil {
 		return fail(logger, "startup_failed", "HTTP の受け口を開けません", err)
 	}
-	server := &http.Server{
-		Handler: httpapi.New(httpapi.Options{
-			Logger:             logger,
-			DB:                 pool,
-			CORSAllowedOrigins: cfg.App.CORSAllowedOrigins,
-			Identify:           auth.Identify(authService),
-			Auth:               auth.RequireLogin(),
-			AuthHandlers:       authService,
-			UserHandlers:       usersService,
-			ResumeHandlers:     resumeService,
-			CookieSecure:       cfg.App.CookieSecure,
-			APIBaseURL:         cfg.App.APIBaseURL,
-		}),
-		ReadHeaderTimeout: readHeaderTimeout,
-		ErrorLog:          slog.NewLogLogger(logging.Named(logger, "http").Handler(), slog.LevelWarn),
-	}
+	server := newServer(httpapi.New(httpapi.Options{
+		Logger:             logger,
+		DB:                 pool,
+		CORSAllowedOrigins: cfg.App.CORSAllowedOrigins,
+		Identify:           auth.Identify(authService),
+		Auth:               auth.RequireLogin(),
+		AuthHandlers:       authService,
+		UserHandlers:       usersService,
+		ResumeHandlers:     resumeService,
+		CookieSecure:       cfg.App.CookieSecure,
+		APIBaseURL:         cfg.App.APIBaseURL,
+	}), readTimeout, logger)
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
 	logger.Info("started", slog.String("addr", listener.Addr().String()), slog.String("version", version))
@@ -217,6 +219,18 @@ func run(ctx context.Context, d deps) int {
 	}
 	logger.Info("stopped")
 	return 0
+}
+
+// newServer は、handler で要求に答える HTTP の受け口を作る。要求のヘッダと本文を read の時間で読み終えなければ、
+// 受け取りを打ち切る。
+func newServer(handler http.Handler, read time.Duration, logger *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       read,
+		IdleTimeout:       idleTimeout,
+		ErrorLog:          slog.NewLogLogger(logging.Named(logger, "http").Handler(), slog.LevelWarn),
+	}
 }
 
 // newLogger は、標準出力に ECS の形のログを書くロガーを作る。

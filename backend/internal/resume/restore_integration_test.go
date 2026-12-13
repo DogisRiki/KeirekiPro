@@ -207,6 +207,60 @@ func TestRestoreIntegration_NoLeftover(t *testing.T) {
 	}
 }
 
+// TestRestoreIntegration_FullResume は、項目の数と入力欄の文字数をすべて上限まで使い、どのプロジェクトにも技術スタックの
+// マスタと同じ数の名前を入れた職務経歴書を、本文の上限の 4MB の内で戻せることを確かめる。
+func TestRestoreIntegration_FullResume(t *testing.T) {
+	svc := New(Deps{Pool: testPool})
+	user := insertTestUser(t)
+	text := func(n int) string { return strings.Repeat("あ", n) }
+	list := func(limit limitRule, item map[string]any) []any {
+		items := make([]any, limit.limit)
+		for i := range items {
+			items[i] = item
+		}
+		return items
+	}
+	const linkPrefix = "https://example.com/"
+	link := linkPrefix + strings.Repeat("a", 255-len(linkPrefix))
+	var stack TechStack
+	for _, c := range techStackColumns {
+		for range 19 {
+			*c.field(&stack) = append(*c.field(&stack), ptr("Elastic Beanstalk+"))
+		}
+	}
+	body := jsonBody(t, restoreFile(func(_, r map[string]any) {
+		r["careers"] = list(careerLimit, map[string]any{
+			"companyName": text(companyNameMaxLength), "startDate": "2016-04", "endDate": "2020-03", "active": false,
+		})
+		r["projects"] = list(projectLimit, map[string]any{
+			"companyName": text(companyNameMaxLength), "startDate": "2016-04", "endDate": "2019-09", "active": false,
+			"name": text(projectNameMaxLength), "overview": text(longTextMaxLength), "teamComp": text(teamCompMaxLength),
+			"role": text(longTextMaxLength), "achievement": text(longTextMaxLength),
+			"process": map[string]any{"basicDesign": true}, "techStack": stack,
+		})
+		r["certifications"] = list(certificationLimit, map[string]any{"name": text(certificationNameMaxLength), "date": "2015-10"})
+		r["portfolios"] = list(portfolioLimit, map[string]any{
+			"name": text(portfolioNameMaxLength), "overview": text(longTextMaxLength), "techStack": text(longTextMaxLength), "link": link,
+		})
+		r["snsPlatforms"] = list(snsPlatformLimit, map[string]any{"name": text(snsPlatformNameMaxLength), "link": link})
+		r["selfPromotions"] = list(selfPromotionLimit, map[string]any{
+			"title": text(selfPromotionTitleMaxLength), "content": text(longTextMaxLength),
+		})
+	}))
+	if len(body) > 4<<20 {
+		t.Errorf("本文の大きさ = %d バイト、期待は 4MB 以下", len(body))
+	}
+	got, err := svc.RestoreResume(t.Context(), user, body)
+	if err != nil {
+		t.Fatalf("戻せません: %v", err)
+	}
+	if len(got.Careers) != 30 || len(got.Projects) != 100 || len(got.Certifications) != 50 ||
+		len(got.Portfolios) != 50 || len(got.SnsPlatforms) != 10 || len(got.SelfPromotions) != 5 {
+		t.Errorf("戻した項目の数が違う: %d %d %d %d %d %d", len(got.Careers), len(got.Projects),
+			len(got.Certifications), len(got.Portfolios), len(got.SnsPlatforms), len(got.SelfPromotions))
+	}
+}
+
 // countAllResumeRows は、経歴書の表と、6つの欄の項目の表と、プロジェクトの技術スタックの表の行を合わせた数を返す。
 func countAllResumeRows(t *testing.T) int {
 	t.Helper()

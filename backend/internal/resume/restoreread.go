@@ -1,6 +1,10 @@
 package resume
 
-import "encoding/json"
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+)
 
 // 戻しの本文の読み手
 //
@@ -11,8 +15,48 @@ import "encoding/json"
 //   - 文字列の欄は *string、真偽の欄は bool で読む。型の違う値は読めない。null と鍵が無いことは、値が無いことにする
 //   - 日付と年月は、要求の本文と同じく jsonDate と jsonYearMonth で読む
 //   - 6つの欄の並びの null の要素は nil の要素にする。buildRestored が、値の決まりを満たさないものとして断る
+//   - 6つの欄の並びの項目が、それぞれ restoreListMax を超える本文は読めない
 //   - 書き出しの日時(exportedAt)は読まない
 //   - UTF-8 として誤ったバイトと、対になっていないサロゲートの \uXXXX の書き方は、U+FFFD に置き換えて読む
+
+// restoreListMax は、戻しの本文の6つの欄の並びのそれぞれで読む項目の数の上限である。
+// 画面で作れる項目の数の上限(最も多いプロジェクトで100件)の10倍にする。
+const restoreListMax = 1000
+
+// errRestoreList は、6つの欄の並びを読めないときの誤りである。
+var errRestoreList = errors.New("resume: 戻しの本文の並びを読めません")
+
+// rsList は、戻しの本文の6つの欄の並びである。
+type rsList[T any] []*T
+
+// UnmarshalJSON は、並びの項目を1つずつ読む。項目の数が restoreListMax を超えたら、残りを読まずに誤りを返す。
+func (l *rsList[T]) UnmarshalJSON(b []byte) error {
+	*l = nil
+	dec := json.NewDecoder(bytes.NewReader(b))
+	start, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	if start == nil {
+		return nil
+	}
+	if start != json.Delim('[') {
+		return errRestoreList
+	}
+	list := rsList[T]{}
+	for dec.More() {
+		if len(list) >= restoreListMax {
+			return errRestoreList
+		}
+		var v *T
+		if err := dec.Decode(&v); err != nil {
+			return err
+		}
+		list = append(list, v)
+	}
+	*l = list
+	return nil
+}
 
 // rsFile は、戻しの要求の本文である。
 type rsFile struct {
@@ -22,16 +66,16 @@ type rsFile struct {
 
 // rsResume は、戻しの本文の経歴書である。6つの欄の並びは、欄が無いか null なら nil、並びの null の要素は nil の要素とする。
 type rsResume struct {
-	Name           *string            `json:"resumeName"`
-	Date           jsonDate           `json:"date"`
-	LastName       *string            `json:"lastName"`
-	FirstName      *string            `json:"firstName"`
-	Careers        []*rsCareer        `json:"careers"`
-	Projects       []*rsProject       `json:"projects"`
-	Certifications []*rsCertification `json:"certifications"`
-	Portfolios     []*rsPortfolio     `json:"portfolios"`
-	SnsPlatforms   []*rsSnsPlatform   `json:"snsPlatforms"`
-	SelfPromotions []*rsSelfPromotion `json:"selfPromotions"`
+	Name           *string                 `json:"resumeName"`
+	Date           jsonDate                `json:"date"`
+	LastName       *string                 `json:"lastName"`
+	FirstName      *string                 `json:"firstName"`
+	Careers        rsList[rsCareer]        `json:"careers"`
+	Projects       rsList[rsProject]       `json:"projects"`
+	Certifications rsList[rsCertification] `json:"certifications"`
+	Portfolios     rsList[rsPortfolio]     `json:"portfolios"`
+	SnsPlatforms   rsList[rsSnsPlatform]   `json:"snsPlatforms"`
+	SelfPromotions rsList[rsSelfPromotion] `json:"selfPromotions"`
 }
 
 // rsCareer は、戻しの本文の職歴である。

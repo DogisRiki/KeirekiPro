@@ -67,7 +67,7 @@ func (s *Service) RestoreResume(ctx context.Context, userID uuid.UUID, body []by
 
 // buildRestored は、戻すファイルの経歴書 rr から、要求を送った利用者 userID の経歴書を作る。rr の値が、戻すときの値の決まりを
 // 1つでも満たさないか、6つの欄の並びに値の無い要素があれば、false を返す。長さは、画面で保存するときと同じく UTF-16 の単位で数える。
-// 年月の範囲、職歴の期間の重なり、リンクの長さ、欄ごとの項目の数は確かめない。
+// 年月の範囲、職歴の期間の重なり、リンクの長さ、欄ごとの項目の数が画面で作れる上限の内かは確かめない。
 // 経歴書と項目には新しい ID を付け、最後に sortEntries で項目を並べる。作った日時と直した日時は付けない。rr は nil でないこと。
 func buildRestored(rr *rsResume, userID uuid.UUID) (Resume, bool) {
 	b := restoreBuilder{ok: true}

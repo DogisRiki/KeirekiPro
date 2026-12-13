@@ -2,9 +2,13 @@ package users
 
 import (
 	"bytes"
+	"context"
+	"fmt"
 	"image"
+	"io"
 	"slices"
 	"strings"
+	"time"
 
 	// Go 版が読む画像の形式は、PNG と JPEG と GIF だけである。image.DecodeConfig と image.Decode は、ここで読み込んだ形式だけを読む。
 	_ "image/gif"
@@ -18,6 +22,10 @@ const (
 	imageMaxBytes = 1024 * 1024
 	// imageMaxDimension は、画像の縦と横の長さの上限である。
 	imageMaxDimension = 4096
+	// imageMaxConcurrent は、同時に中身を読み込む画像の数の上限である。
+	imageMaxConcurrent = 2
+	// imageReadTimeout は、1枚の画像の中身の読み込みにかける時間の上限である。
+	imageReadTimeout = 20 * time.Second
 )
 
 var (
@@ -37,16 +45,31 @@ type ImageInput struct {
 	Content []byte
 }
 
-// checkImage は、形式、拡張子、大きさ、中身の順で画像を検査し、項目 profileImage の文言を返す。
+// imageChecker は、画像を検査する部品である。同時に中身を読み込む数と、読み込みにかける時間を限る。
+type imageChecker struct {
+	// slots は、中身を読み込んでいるあいだ1つ入れておく枠である。枠の数が、同時に読み込む数の上限になる。
+	slots chan struct{}
+	// timeout は、1枚の画像の中身の読み込みにかける時間の上限である。順番を待つ時間は入らない。
+	timeout time.Duration
+}
+
+// newImageChecker は、上限を imageMaxConcurrent と imageReadTimeout にした imageChecker を作る。
+func newImageChecker() imageChecker {
+	return imageChecker{slots: make(chan struct{}, imageMaxConcurrent), timeout: imageReadTimeout}
+}
+
+// check は、形式、拡張子、大きさ、中身の順で画像を検査し、項目 profileImage の文言を返す。
 // 誤りが無ければ nil を返す。中身が空の画像は、画像が送られなかったものとして扱い、検査しない。
 //
 // 形式と拡張子と大きさの誤りは、すべて集める。そのあと、中身の検査で、次のどれか1つを足す。
 //   - 大きさを読めなければ、中身の誤り
 //   - 縦か横が上限を超えれば、縦と横の長さの誤り
-//   - 中身を最後まで読めなければ、中身の誤り
-func checkImage(in ImageInput) []string {
+//   - 中身を最後まで読めないか、読み込みが時間の上限を超えれば、中身の誤り
+//
+// 検査の途中で要求が終わったときは、文言の代わりに誤りを返す。
+func (c imageChecker) check(ctx context.Context, in ImageInput) ([]string, error) {
 	if len(in.Content) == 0 {
-		return nil
+		return nil, nil
 	}
 	var messages []string
 	if !slices.Contains(imageContentTypes, in.ContentType) {
@@ -58,26 +81,59 @@ func checkImage(in ImageInput) []string {
 	if len(in.Content) > imageMaxBytes {
 		messages = append(messages, MessageImageTooLarge)
 	}
-	if m := checkImageContent(in.Content); m != "" {
+	m, err := c.checkContent(ctx, in.Content)
+	if err != nil {
+		return nil, err
+	}
+	if m != "" {
 		messages = append(messages, m)
 	}
-	return messages
+	return messages, nil
 }
 
-// checkImageContent は、先に見出しだけを読んで縦と横の長さを確かめ、上限の内のときだけ
+// checkContent は、先に見出しだけを読んで縦と横の長さを確かめ、上限の内のときだけ
 // 中身を最後まで読む。大きな画像の中身を読む前に断るので、読むときに使うメモリが、上限の画像の分を超えない。
-func checkImageContent(content []byte) string {
+// 同時に読み込む数が上限に達しているときは、空くまで待つ。
+func (c imageChecker) checkContent(ctx context.Context, content []byte) (string, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(content))
 	if err != nil {
-		return MessageImageInvalid
+		return MessageImageInvalid, nil
 	}
 	if cfg.Width > imageMaxDimension || cfg.Height > imageMaxDimension {
-		return MessageImageTooBig
+		return MessageImageTooBig, nil
 	}
-	if _, _, err := image.Decode(bytes.NewReader(content)); err != nil {
-		return MessageImageInvalid
+
+	select {
+	case c.slots <- struct{}{}:
+	case <-ctx.Done():
+		return "", fmt.Errorf("users: 画像を読み込む順番を待つあいだに要求が終わりました: %w", ctx.Err())
 	}
-	return ""
+	defer func() { <-c.slots }()
+
+	limited, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	if _, _, err := image.Decode(contextReader{ctx: limited, r: bytes.NewReader(content)}); err != nil {
+		if ctx.Err() != nil {
+			return "", fmt.Errorf("users: 画像を読み込むあいだに要求が終わりました: %w", ctx.Err())
+		}
+		return MessageImageInvalid, nil
+	}
+	return "", nil
+}
+
+// contextReader は、ctx が終わったら r を読むのをやめて誤りを返す読み手である。image.Decode は ctx を受け取らないので、
+// 中身を渡すのをやめて読み込みを打ち切る。
+type contextReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+// Read は、ctx が終わっていなければ r を読む。
+func (c contextReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
 }
 
 // imageExtension は、ファイルの名前の最後の . のあとの文字列を、ASCII の字だけを小文字にして返す。
