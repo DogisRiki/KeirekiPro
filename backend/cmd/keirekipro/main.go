@@ -164,6 +164,7 @@ func run(ctx context.Context, d deps) int {
 		JWT:           cfg.JWT,
 		OIDC:          cfg.OIDC,
 		MailTemplates: templates,
+		Logger:        logging.Named(logger, "auth"),
 	})
 	usersService := users.New(users.Deps{
 		Pool:   pool,

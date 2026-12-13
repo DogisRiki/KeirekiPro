@@ -17,7 +17,6 @@ func TestErrors_Messages(t *testing.T) {
 		{"MessageNewPhraseSameAsNow", MessageNewPhraseSameAsNow, "新しいパスワードは現在のパスワードと異なる必要があります。"},
 		// SendAccountEmailVerification
 		{"MessageNothingToVerify", MessageNothingToVerify, "確認が必要なメールアドレスはありません。"},
-		{"MessageResendRateLimited", MessageResendRateLimited, "確認のメールは1分に1回まで送れます。少し待ってからもう一度お試しください。"},
 		// SetEmailAndPassword
 		{"MessageCurrentPhraseWrong", MessageCurrentPhraseWrong, "今のパスワードが正しくありません。"},
 		// UpdateUserInfo(項目 profileImage)

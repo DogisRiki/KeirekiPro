@@ -88,3 +88,20 @@ return redis.call('DECR', KEYS[1])`
 // Uncount は、CountUpTo で増やした回数を1つ戻すスクリプトである。回数が0になるならキーを消し、次に数えるときに
 // 有効な時間を付け直せるようにする。KEYS[1] にキーを渡し、戻したあとの回数を返す。
 var Uncount = redis.NewScript(uncountSource)
+
+// countInWindowSource は、CountInWindow の Lua のスクリプトである。
+const countInWindowSource = `local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - tonumber(ARGV[2]))
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[1]) then
+  return 0
+end
+redis.call('ZADD', KEYS[1], now, ARGV[3])
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return 1`
+
+// CountInWindow は、直前の一定の長さのあいだに数えた数が上限より少ないときだけ、1つ数えるスクリプトである。
+// キーは、数えた時刻の順の集合で、時刻は Redis の時計のミリ秒である。数えた1つを戻すときは、ZREM で要素を消す。
+// KEYS[1] にキー、ARGV[1] に上限、ARGV[2] に長さのミリ秒、ARGV[3] に、ほかと重ならない要素の名前を渡す。
+// 数えたら 1 を、上限に達していて数えなかったら 0 を返す。
+var CountInWindow = redis.NewScript(countInWindowSource)

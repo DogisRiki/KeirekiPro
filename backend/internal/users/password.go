@@ -70,12 +70,12 @@ func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, nowPassw
 //  4. メールアドレスがあれば、利用者がすでにメールアドレスを持つときに項目 email に文言を足し、集めた文言が1つでもあれば
 //     400 の入力の誤りを返す。無ければ、設定待ちのメールアドレスにする
 //  5. パスワードを強さ10でハッシュにして、利用者の行を書く
-//  6. メールアドレスがあれば、今の確認のリンクの記録を消し、設定待ちのメールアドレスへ目的 PENDING_EMAIL の確認のメールを送る。
-//     送り直せる間隔の中で送れなかったときも、誤りにしない
+//  6. メールアドレスがあれば、設定待ちのメールアドレスへ目的 PENDING_EMAIL の確認のメールを送る。前に送ったリンクは使えなくなる。
+//     宛先ごとの送信数の上限で送らないときは、誤りにせず、前に送ったリンクを使えなくする
 //
 // データベースへの問い合わせは、すべてトランザクションの問い合わせで送り、DB の接続を1本だけ使う。
 //
-// 確認のメールを送れないときは、トランザクションを戻して誤りを返す。
+// 確認のメールを送れないときと、全体の送信数の上限に達しているときは、トランザクションを戻して誤りを返す。
 func (s *Service) SetEmailAndPassword(ctx context.Context, in SetEmailAndPasswordInput) error {
 	return s.deps.Auth.InUserTransaction(ctx, in.UserID, func(q *sqlcgen.Queries) error {
 		u, err := auth.LoadUser(ctx, q, in.UserID, auth.ErrCredentialsNotFound(MessageInvalidAccess))
@@ -128,11 +128,11 @@ func (s *Service) SetEmailAndPassword(ctx context.Context, in SetEmailAndPasswor
 		if in.Email == nil {
 			return nil
 		}
-		if err := s.deps.Auth.ClearCurrentEmailVerification(ctx, in.UserID); err != nil {
+		refusal, err := s.deps.Auth.SendEmailVerification(ctx, *in.Email, in.UserID, auth.PendingEmail)
+		if err != nil || refusal == "" {
 			return err
 		}
-		_, err = s.deps.Auth.SendEmailVerification(ctx, *in.Email, in.UserID, auth.PendingEmail)
-		return err
+		return s.deps.Auth.ClearCurrentEmailVerification(ctx, in.UserID)
 	})
 }
 

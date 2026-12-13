@@ -68,8 +68,9 @@ func HashPassword(password string) (string, error) {
 }
 
 // SendEmailVerification は、email へ確認のメールを送る。送る順は sendEmailVerification のとおりである。
-// 送り直せる間隔の中で送れないときは偽を返し、送ったときは真を返す。purpose には AccountEmail か PendingEmail を渡す。
-func (s *Service) SendEmailVerification(ctx context.Context, email string, subjectID uuid.UUID, purpose emailVerificationPurpose) (bool, error) {
+// 宛先ごとの送信数の上限で送らないときは、送り直しを求めた利用者に見せる文言を返し、送ったときは空の文字列を返す。
+// purpose には AccountEmail か PendingEmail を渡す。
+func (s *Service) SendEmailVerification(ctx context.Context, email string, subjectID uuid.UUID, purpose emailVerificationPurpose) (refusal string, err error) {
 	return s.sendEmailVerification(ctx, email, subjectID, purpose)
 }
 

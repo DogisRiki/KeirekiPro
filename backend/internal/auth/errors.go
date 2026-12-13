@@ -17,6 +17,10 @@ const (
 	// MessageLoginFailed は、ログインに失敗したときの文言である。アカウントが無いときも
 	// パスワードが違うときも、この1つを使う。ログインと、ログインの画面からの確認のメールの送り直しが使う。
 	MessageLoginFailed = "メールアドレスまたはパスワードが正しくありません。"
+	// MessageMailBusy は、全体のメールの送信数が上限に達しているときの文言である。
+	MessageMailBusy = "ただいま混み合っています。時間を置いてからもう一度お試しください。"
+	// MessageMailAddressLimited は、同じ宛先への1時間の送信数が上限に達しているときに、送り直しを求められたときの文言である。
+	MessageMailAddressLimited = "同じ宛先には1時間に5通までメールを送れます。少し待ってからもう一度お試しください。"
 	// MessageResendRateLimited は、確認のメールを送り直せる間隔の前に送り直しを求められたときの文言である。
 	MessageResendRateLimited = "確認のメールは1分に1回まで送れます。少し待ってからもう一度お試しください。"
 	// MessageNotResendable は、送り直しに使えないリンクの値で送り直しを求められたときの文言である。

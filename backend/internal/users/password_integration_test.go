@@ -325,9 +325,9 @@ func TestSetEmailAndPassword_SendsPendingEmailVerification(t *testing.T) {
 		e.mailer.got = nil
 		id := googleOnlyUser(t)
 		address := newAddress(t, e, id)
-		sent, err := e.auth.SendEmailVerification(t.Context(), address, id, auth.PendingEmail)
-		if err != nil || !sent {
-			t.Fatalf("前のリンクを送れません: 送った=%v 誤り=%v", sent, err)
+		refusal, err := e.auth.SendEmailVerification(t.Context(), address, id, auth.PendingEmail)
+		if err != nil || refusal != "" {
+			t.Fatalf("前のリンクを送れません: 断った文言=%q 誤り=%v", refusal, err)
 		}
 		before := loadUser(t, id)
 
@@ -340,6 +340,47 @@ func TestSetEmailAndPassword_SendsPendingEmailVerification(t *testing.T) {
 			t.Fatalf("メールを %d 通送った、期待 = 前のリンクの 1 通だけ", len(e.mailer.got))
 		}
 		e.wantVerifyResult(t, e.mailedToken(t, 0), "EXPIRED")
+	})
+
+	t.Run("同じ宛先への1時間の上限に達していても、設定を保存し、メールを送らない", func(t *testing.T) {
+		e.mailer.got = nil
+		id := googleOnlyUser(t)
+		address := newAddress(t, e, id)
+		before := loadUser(t, id)
+		e.fillMailCount(t, "mail-send:address:"+address, 5)
+
+		if err := e.users.SetEmailAndPassword(t.Context(), SetEmailAndPasswordInput{UserID: id, Email: ptr(address), Password: changedPhrase}); err != nil {
+			t.Fatalf("SetEmailAndPassword: %v", err)
+		}
+
+		wantPhraseChanged(t, id, before, someText(address))
+		if len(e.mailer.got) != 0 {
+			t.Errorf("メールを %d 通送った、期待 = 0 通", len(e.mailer.got))
+		}
+	})
+
+	t.Run("全体の上限に達していると、設定を保存せずに断り、前のリンクを残す", func(t *testing.T) {
+		e.mailer.got = nil
+		id := googleOnlyUser(t)
+		address := newAddress(t, e, id)
+		if refusal, err := e.auth.SendEmailVerification(t.Context(), address, id, auth.PendingEmail); err != nil || refusal != "" {
+			t.Fatalf("前のリンクを送れません: 断った文言=%q 誤り=%v", refusal, err)
+		}
+		before := loadUser(t, id)
+		current := "email-verification:current:" + id.String()
+		link := e.redis.Get(t.Context(), current).Val()
+		e.fillMailCount(t, "mail-send:total", 300)
+
+		err := e.users.SetEmailAndPassword(t.Context(), SetEmailAndPasswordInput{UserID: id, Email: ptr(address), Password: changedPhrase})
+
+		wantBusinessError(t, err, auth.MessageMailBusy)
+		wantUnchanged(t, id, before)
+		if got := e.redis.Get(t.Context(), current).Val(); link == "" || got != link {
+			t.Errorf("今のリンクの記録 = %q、期待 = 前のリンクの %q のまま", got, link)
+		}
+		if len(e.mailer.got) != 1 {
+			t.Errorf("メールを %d 通送った、期待 = 前のリンクの 1 通だけ", len(e.mailer.got))
+		}
 	})
 }
 

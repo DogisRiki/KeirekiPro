@@ -18,7 +18,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// このファイルは、確認のリンクの値の作り方と読み方、今のリンクの記録、送り直せる間隔の制限、確認のメールの送り方を扱う。
+// このファイルは、確認のリンクの値の作り方と読み方、今のリンクの記録、確認のメールの送り方を扱う。
+// 送信数の上限は、maillimit.go が扱う。
 // 確認のリンクの値の形と Redis のキーは、前に送ったリンクを読めるように変えない。
 //
 // 確認のリンクの値は、HS256 の JWT で、項目は aud、jti、sub、purpose、email、lexp(リンクの期限の秒)である。
@@ -26,15 +27,11 @@ import (
 // 今のリンクの記録は、キー email-verification:current:<sub> に jti を、リンクの有効な時間で置く。
 // 新しいリンクを送ると記録が上書きされるので、前のリンクは使えなくなる。目的が REGISTRATION のリンクの記録は、
 // registration.go が、登録の途中の記録の中に置く。
-// 送り直せる間隔の制限は、キー email-verification:rate:<メールアドレス> に "1" を60秒置く。
 
 const (
 	emailVerificationAudience           = "keirekipro-email-verification"
 	emailVerificationKeyDerivationLabel = "keirekipro-email-verification-v1"
 	emailVerificationCurrentKeyPrefix   = "email-verification:current:"
-	emailVerificationRateKeyPrefix      = "email-verification:rate:"
-	// emailVerificationSendInterval は、同じメールアドレスへ確認のメールを送り直せる間隔である。
-	emailVerificationSendInterval = 60 * time.Second
 )
 
 // emailVerificationPurpose は、確認のリンクの目的である。名前は、リンクの値の purpose に書くので変えない。
@@ -160,17 +157,6 @@ func (s *Service) clearCurrentEmailVerification(ctx context.Context, subjectID u
 	return s.deleteKey(ctx, emailVerificationCurrentKeyPrefix+subjectID.String())
 }
 
-// tryAcquireEmailVerificationSend は、email へ確認のメールを送ってよいかを、送り直せる間隔の記録を置けるかで決める。
-// 置けたら真を返す。
-func (s *Service) tryAcquireEmailVerificationSend(ctx context.Context, email string) (bool, error) {
-	return s.setTextNX(ctx, emailVerificationRateKeyPrefix+email, "1", emailVerificationSendInterval)
-}
-
-// releaseEmailVerificationSend は、email の送り直せる間隔の記録を消す。
-func (s *Service) releaseEmailVerificationSend(ctx context.Context, email string) error {
-	return s.deleteKey(ctx, emailVerificationRateKeyPrefix+email)
-}
-
 // emailVerificationLink は、これから送る確認のリンクである。
 type emailVerificationLink struct {
 	url      string
@@ -207,36 +193,25 @@ func (s *Service) newEmailVerificationLink(email string, subjectID uuid.UUID, pu
 	return emailVerificationLink{url: s.deps.App.FrontendBaseURL + "/email/verify#" + token, jti: jti.String(), validity: validity}, nil
 }
 
-// sendEmailVerification は、送り直せる間隔の記録を置き、リンクの値を作り、今のリンクの記録を置いてから、
-// email へ確認のメールを送る。送り直せる間隔の中で送れないときは、何も置かずに偽を返す。送ったときは真を返す。
-// メールを送れないときは、届かなかったメールのために送り直しを待たせないよう、送り直せる間隔の記録と
-// 今のリンクの記録を消してから、誤りを返す。目的が REGISTRATION のメールは sendRegistrationVerification で送る。
-func (s *Service) sendEmailVerification(ctx context.Context, email string, subjectID uuid.UUID, purpose emailVerificationPurpose) (bool, error) {
-	if _, ok := purpose.linkValidity(); !ok {
-		return false, fmt.Errorf("auth: 確認のリンクの目的 %q を知らない", purpose)
-	}
-	acquired, err := s.tryAcquireEmailVerificationSend(ctx, email)
-	if err != nil || !acquired {
-		return false, err
-	}
-	link, err := s.newEmailVerificationLink(email, subjectID, purpose)
-	if err != nil {
-		return false, err
-	}
-	// 前に送ったリンクを使えなくする
-	if err := s.putCurrentEmailVerification(ctx, subjectID, link.jti, link.validity); err != nil {
-		return false, err
-	}
-	if sendErr := s.sendMail(ctx, email, link.mail(s.deps.App)); sendErr != nil {
-		if err := s.releaseEmailVerificationSend(ctx, email); err != nil {
-			return false, err
+// sendEmailVerification は、リンクの値を作り、今のリンクの記録を置いてから、email へ確認のメールを送る。
+// 送信数の上限は sendLimitedMail が守る。宛先ごとの上限で送らないときは、何も置かずに、送り直しを求めた利用者に見せる文言を返す。
+// メールを送れないときは、今のリンクの記録を消してから、誤りを返す。
+// 目的が REGISTRATION のメールは sendRegistrationVerification で送る。
+func (s *Service) sendEmailVerification(ctx context.Context, email string, subjectID uuid.UUID, purpose emailVerificationPurpose) (refusal string, err error) {
+	return s.sendLimitedMail(ctx, email, func() error {
+		link, err := s.newEmailVerificationLink(email, subjectID, purpose)
+		if err != nil {
+			return err
 		}
-		if err := s.clearCurrentEmailVerification(ctx, subjectID); err != nil {
-			return false, err
+		// 前に送ったリンクを使えなくする
+		if err := s.putCurrentEmailVerification(ctx, subjectID, link.jti, link.validity); err != nil {
+			return err
 		}
-		return false, sendErr
-	}
-	return true, nil
+		if err := s.sendMail(ctx, email, link.mail(s.deps.App)); err != nil {
+			return errors.Join(err, s.clearCurrentEmailVerification(ctx, subjectID))
+		}
+		return nil
+	})
 }
 
 // linkLifetimeText は、リンクの有効な時間を、分の端数が無ければ「24時間」のように時間で、あれば「10分」のように分で書く。

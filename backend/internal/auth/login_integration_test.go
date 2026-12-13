@@ -105,6 +105,7 @@ func newLoginService(t *testing.T) (*Service, redis.UniversalClient, *fakeSES) {
 	}
 	client := redisstore.New(redisstore.Options{Addr: testRedisAddr})
 	t.Cleanup(func() { _ = client.Close() })
+	forgetMailTotal(t, client)
 	mailer := &fakeSES{}
 	return New(Deps{
 		Pool:          testPool,

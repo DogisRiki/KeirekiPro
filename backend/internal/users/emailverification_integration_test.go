@@ -63,6 +63,7 @@ func newVerificationEnvWithPool(t *testing.T, pool *pgxpool.Pool) verificationEn
 	}
 	client := redisstore.New(redisstore.Options{Addr: testRedisAddr})
 	t.Cleanup(func() { _ = client.Close() })
+	forgetMailTotal(t, client)
 	mailer := &recordingSES{}
 	now := func() time.Time { return testNow }
 	a := auth.New(auth.Deps{
@@ -86,12 +87,33 @@ func newVerificationEnvWithPool(t *testing.T, pool *pgxpool.Pool) verificationEn
 	}
 }
 
-// forgetRecords は、テストの終わりに、利用者 id の今のリンクの記録と、addresses の送り直せる間隔の記録を消す。
+// forgetMailTotal は、全体で送った数の記録を、今とテストの終わりに消す。
+func forgetMailTotal(t *testing.T, client redis.UniversalClient) {
+	t.Helper()
+	if err := client.Del(t.Context(), "mail-send:total").Err(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { client.Del(context.Background(), "mail-send:total") })
+}
+
+// fillMailCount は、key に、今送った数として n 通を置く。
+func (e verificationEnv) fillMailCount(t *testing.T, key string, n int) {
+	t.Helper()
+	members := make([]redis.Z, n)
+	for i := range members {
+		members[i] = redis.Z{Score: float64(time.Now().UnixMilli()), Member: i}
+	}
+	if err := e.redis.ZAdd(t.Context(), key, members...).Err(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// forgetRecords は、テストの終わりに、利用者 id の今のリンクの記録と、addresses へ送った数の記録を消す。
 func (e verificationEnv) forgetRecords(t *testing.T, id uuid.UUID, addresses ...string) {
 	t.Helper()
 	keys := []string{"email-verification:current:" + id.String()}
 	for _, a := range addresses {
-		keys = append(keys, "email-verification:rate:"+a)
+		keys = append(keys, "email-verification:rate:"+a, "mail-send:address:"+a)
 	}
 	t.Cleanup(func() { e.redis.Del(context.Background(), keys...) })
 }
@@ -261,12 +283,29 @@ func TestSendAccountEmailVerification_RateLimited(t *testing.T) {
 	if err := e.users.SendAccountEmailVerification(t.Context(), id); err != nil {
 		t.Fatalf("1回目の SendAccountEmailVerification: %v", err)
 	}
-	wantBusinessError(t, e.users.SendAccountEmailVerification(t.Context(), id), MessageResendRateLimited)
+	wantBusinessError(t, e.users.SendAccountEmailVerification(t.Context(), id), auth.MessageResendRateLimited)
 	if len(e.mailer.got) != 1 {
 		t.Errorf("送った数 = %d、期待 = 1", len(e.mailer.got))
 	}
 	// 断った2回目は、1回目のリンクを使えなくしない
 	e.wantVerifyResult(t, e.mailedToken(t, 0), "VERIFIED")
+}
+
+// TestSendAccountEmailVerification_SendLimits は、同じ宛先への1時間の上限と全体の上限に達していると、それぞれの文言の 400 で
+// 断り、メールを送らないことを確かめる。
+func TestSendAccountEmailVerification_SendLimits(t *testing.T) {
+	e := newVerificationEnv(t)
+	id := insertUser(t, userRow{Email: someText("a@example.com")})
+	email := loadUser(t, id).Row.Email.String
+	e.forgetRecords(t, id, email)
+
+	e.fillMailCount(t, "mail-send:address:"+email, 5)
+	wantBusinessError(t, e.users.SendAccountEmailVerification(t.Context(), id), auth.MessageMailAddressLimited)
+	e.fillMailCount(t, "mail-send:total", 300)
+	wantBusinessError(t, e.users.SendAccountEmailVerification(t.Context(), id), auth.MessageMailBusy)
+	if len(e.mailer.got) != 0 {
+		t.Errorf("送った数 = %d、期待 = 0", len(e.mailer.got))
+	}
 }
 
 func TestSendAccountEmailVerification_ReplacesPreviousLink(t *testing.T) {

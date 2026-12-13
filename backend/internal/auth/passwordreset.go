@@ -57,27 +57,35 @@ func (s *Service) removePasswordResetToken(ctx context.Context, token string) er
 const passwordResetBcryptCost = 10
 
 // RequestPasswordReset は、パスワードの再設定を受け付ける。
-// アカウントが無ければ何もしない。確認の済んでいないアカウントには、再設定のメールの代わりに目的 PASSWORD_RESET の
-// 確認のメールを申し込んだメールアドレスに送り、送り直せる間隔の中で送れなくても同じに答える。確認済みなら、
-// 再設定の値を10分置き、再設定のリンクのメールを利用者のメールアドレスに送る。メールを送れなければ誤りを返す。
+// 確認の済んでいないアカウントには、再設定のメールの代わりに目的 PASSWORD_RESET の確認のメールを申し込んだメールアドレスに送る。
+// 確認済みなら、再設定の値を10分置き、再設定のリンクのメールを利用者のメールアドレスに送る。
+// アカウントが無ければメールを送らないが、送ったときと同じように数える。送信数の上限への達し方から、アカウントがあるかどうかを
+// 見分けられないようにするためである。宛先ごとの上限で送らなくても同じに答え、全体の上限に達していれば MessageMailBusy の
+// 誤りを返す。メールを送れなければ誤りを返す。
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
 	a, found, err := s.findAccountByEmail(ctx, email)
-	if err != nil || !found {
-		return err
-	}
-	if !a.EmailVerified {
-		_, err := s.sendEmailVerification(ctx, email, a.ID, purposePasswordReset)
-		return err
-	}
-	token, err := randomToken(s.deps.Random)
 	if err != nil {
 		return err
 	}
-	if err := s.storePasswordResetToken(ctx, token, a.ID, passwordResetTokenValidity); err != nil {
+	if found && !a.EmailVerified {
+		_, err := s.sendEmailVerification(ctx, email, a.ID, purposePasswordReset)
 		return err
 	}
-	link := s.deps.App.FrontendBaseURL + "/password/reset/" + token
-	return s.sendMail(ctx, a.Email.String, passwordResetMail(s.deps.App, link))
+	_, err = s.sendLimitedMail(ctx, email, func() error {
+		if !found {
+			return nil
+		}
+		token, err := randomToken(s.deps.Random)
+		if err != nil {
+			return err
+		}
+		if err := s.storePasswordResetToken(ctx, token, a.ID, passwordResetTokenValidity); err != nil {
+			return err
+		}
+		link := s.deps.App.FrontendBaseURL + "/password/reset/" + token
+		return s.sendMail(ctx, a.Email.String, passwordResetMail(s.deps.App, link))
+	})
+	return err
 }
 
 // VerifyPasswordResetToken は、再設定の値の記録があるかを確かめる。
