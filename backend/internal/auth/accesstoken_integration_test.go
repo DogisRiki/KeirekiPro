@@ -99,7 +99,7 @@ func TestAccessToken_HeaderAndClaims(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			id := insertTestUser(t, tc.version)
 			svc := newDBTokenService(now)
-			token, err := svc.IssueAccessToken(t.Context(), id, tc.roles)
+			token, err := svc.IssueAccessToken(id, tc.roles, max(tc.version, 0))
 			if err != nil {
 				t.Fatalf("IssueAccessToken: %v", err)
 			}
@@ -150,7 +150,7 @@ func TestAccessToken_HeaderAndClaims(t *testing.T) {
 func TestAccessToken_ExpiresIn10Minutes(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	id := insertTestUser(t, 0)
-	token, err := newDBTokenService(now).IssueAccessToken(t.Context(), id, []string{"USER"})
+	token, err := newDBTokenService(now).IssueAccessToken(id, []string{"USER"}, 0)
 	if err != nil {
 		t.Fatalf("IssueAccessToken: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestAccessToken_ExpiresIn10Minutes(t *testing.T) {
 		JWT:  config.JWT{Secret: testSigningKey, AccessTokenValidity: 3 * time.Minute},
 		Now:  func() time.Time { return now },
 	})
-	short, err := svc.IssueAccessToken(t.Context(), id, nil)
+	short, err := svc.IssueAccessToken(id, nil, 0)
 	if err != nil {
 		t.Fatalf("IssueAccessToken: %v", err)
 	}
@@ -189,7 +189,7 @@ func TestAccessToken_RejectsOldVersion(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	svc := newDBTokenService(now)
 	id := insertTestUser(t, 0)
-	old, err := svc.IssueAccessToken(t.Context(), id, []string{"USER"})
+	old, err := svc.IssueAccessToken(id, []string{"USER"}, 0)
 	if err != nil {
 		t.Fatalf("IssueAccessToken: %v", err)
 	}
@@ -199,7 +199,7 @@ func TestAccessToken_RejectsOldVersion(t *testing.T) {
 	if _, err := svc.VerifyAccessToken(t.Context(), old); !errors.Is(err, ErrInvalidToken) {
 		t.Errorf("上げる前の値の VerifyAccessToken = %v, want ErrInvalidToken", err)
 	}
-	fresh, err := svc.IssueAccessToken(t.Context(), id, []string{"USER"})
+	fresh, err := svc.IssueAccessToken(id, []string{"USER"}, 1)
 	if err != nil {
 		t.Fatalf("IssueAccessToken: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestAccessToken_BumpTokenVersion(t *testing.T) {
 func TestAccessToken_DatabaseError(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	id := insertTestUser(t, 0)
-	token, err := newDBTokenService(now).IssueAccessToken(t.Context(), id, nil)
+	token, err := newDBTokenService(now).IssueAccessToken(id, nil, 0)
 	if err != nil {
 		t.Fatalf("IssueAccessToken: %v", err)
 	}
@@ -292,9 +292,6 @@ func TestAccessToken_DatabaseError(t *testing.T) {
 		JWT:  config.JWT{Secret: testSigningKey, AccessTokenValidity: 10 * time.Minute},
 		Now:  func() time.Time { return now },
 	})
-	if _, err := svc.IssueAccessToken(t.Context(), id, nil); err == nil || errors.Is(err, ErrInvalidToken) {
-		t.Errorf("IssueAccessToken の誤り = %v, want ErrInvalidToken でない誤り", err)
-	}
 	if _, err := svc.VerifyAccessToken(t.Context(), token); err == nil || errors.Is(err, ErrInvalidToken) {
 		t.Errorf("VerifyAccessToken の誤り = %v, want ErrInvalidToken でない誤り", err)
 	}

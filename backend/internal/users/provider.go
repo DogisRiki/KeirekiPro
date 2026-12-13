@@ -28,7 +28,7 @@ func (s *Service) dbNow() pgtype.Timestamp {
 //
 // どちらでもなければ、連携を除き、updated_at を今の時刻にした利用者の行を書く。
 func (s *Service) RemoveAuthProvider(ctx context.Context, userID uuid.UUID, provider string) error {
-	return s.deps.Auth.InTransaction(ctx, func(q *sqlcgen.Queries) error {
+	return s.deps.Auth.InUserTransaction(ctx, userID, func(q *sqlcgen.Queries) error {
 		u, err := auth.LoadUser(ctx, q, userID, auth.ErrCredentialsNotFound(MessageInvalidAccess))
 		if err != nil {
 			return err

@@ -29,6 +29,21 @@ func (q *Queries) DeleteUserRoles(ctx context.Context, userID pgtype.UUID) error
 	return err
 }
 
+const getExistingUserTokenVersion = `-- name: GetExistingUserTokenVersion :one
+SELECT COALESCE(v.token_version, 0)::bigint AS token_version
+FROM users u
+    LEFT JOIN user_token_versions v ON v.user_id = u.id
+WHERE u.id = $1
+`
+
+// 利用者が居なければ行を返さない。世代の番号の行だけが無いときは 0 を返す。
+func (q *Queries) GetExistingUserTokenVersion(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, getExistingUserTokenVersion, id)
+	var token_version int64
+	err := row.Scan(&token_version)
+	return token_version, err
+}
+
 const getTokenVersion = `-- name: GetTokenVersion :one
 SELECT token_version FROM user_token_versions WHERE user_id = $1
 `
@@ -58,11 +73,13 @@ SELECT
     p.provider_user_id AS p_provider_user_id,
     p.created_at AS p_created_at,
     p.updated_at AS p_updated_at,
-    r.name AS r_name
+    r.name AS r_name,
+    COALESCE(v.token_version, 0)::bigint AS v_token_version
 FROM users u
     LEFT JOIN user_auth_providers p ON p.user_id = u.id
     LEFT JOIN user_roles ur ON ur.user_id = u.id
     LEFT JOIN roles r ON r.id = ur.role_id
+    LEFT JOIN user_token_versions v ON v.user_id = u.id
 WHERE u.email = $1
 `
 
@@ -83,6 +100,7 @@ type GetUserRowsByEmailRow struct {
 	PCreatedAt            pgtype.Timestamp
 	PUpdatedAt            pgtype.Timestamp
 	RName                 pgtype.Text
+	VTokenVersion         int64
 }
 
 func (q *Queries) GetUserRowsByEmail(ctx context.Context, email pgtype.Text) ([]GetUserRowsByEmailRow, error) {
@@ -111,6 +129,7 @@ func (q *Queries) GetUserRowsByEmail(ctx context.Context, email pgtype.Text) ([]
 			&i.PCreatedAt,
 			&i.PUpdatedAt,
 			&i.RName,
+			&i.VTokenVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -140,11 +159,13 @@ SELECT
     p.provider_user_id AS p_provider_user_id,
     p.created_at AS p_created_at,
     p.updated_at AS p_updated_at,
-    r.name AS r_name
+    r.name AS r_name,
+    COALESCE(v.token_version, 0)::bigint AS v_token_version
 FROM users u
     LEFT JOIN user_auth_providers p ON p.user_id = u.id
     LEFT JOIN user_roles ur ON ur.user_id = u.id
     LEFT JOIN roles r ON r.id = ur.role_id
+    LEFT JOIN user_token_versions v ON v.user_id = u.id
 WHERE u.id = $1
 `
 
@@ -165,6 +186,7 @@ type GetUserRowsByIDRow struct {
 	PCreatedAt            pgtype.Timestamp
 	PUpdatedAt            pgtype.Timestamp
 	RName                 pgtype.Text
+	VTokenVersion         int64
 }
 
 // 認証の操作が読み書きする問い合わせ。
@@ -172,6 +194,8 @@ type GetUserRowsByIDRow struct {
 // 時刻は、user_roles の付与日時だけをデータベースの NOW() で決め、ほかは呼ぶ側が渡す。
 // 利用者を読む3つの問い合わせは、外部認証の連携とロールを LEFT JOIN でつなぐため、
 // 連携の数とロールの数を掛けた数の行を返す。呼ぶ側が、重なった行をまとめる。
+// 世代の番号も同じ文で読む。パスワードのハッシュと世代の番号が、同じ時点の値になるようにするためである。
+// 世代の番号の行が無いときは 0 を返す。
 func (q *Queries) GetUserRowsByID(ctx context.Context, id pgtype.UUID) ([]GetUserRowsByIDRow, error) {
 	rows, err := q.db.Query(ctx, getUserRowsByID, id)
 	if err != nil {
@@ -198,6 +222,7 @@ func (q *Queries) GetUserRowsByID(ctx context.Context, id pgtype.UUID) ([]GetUse
 			&i.PCreatedAt,
 			&i.PUpdatedAt,
 			&i.RName,
+			&i.VTokenVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -226,11 +251,13 @@ SELECT
     p.provider_user_id AS p_provider_user_id,
     p.created_at AS p_created_at,
     p.updated_at AS p_updated_at,
-    r.name AS r_name
+    r.name AS r_name,
+    COALESCE(v.token_version, 0)::bigint AS v_token_version
 FROM users u
     INNER JOIN user_auth_providers p ON u.id = p.user_id
     LEFT JOIN user_roles ur ON ur.user_id = u.id
     LEFT JOIN roles r ON r.id = ur.role_id
+    LEFT JOIN user_token_versions v ON v.user_id = u.id
 WHERE p.provider_name = $1
     AND p.provider_user_id = $2
 `
@@ -257,6 +284,7 @@ type GetUserRowsByProviderRow struct {
 	PCreatedAt            pgtype.Timestamp
 	PUpdatedAt            pgtype.Timestamp
 	RName                 pgtype.Text
+	VTokenVersion         int64
 }
 
 // 外部認証の連携から利用者を探す。連携は INNER JOIN でつなぐため、
@@ -287,6 +315,7 @@ func (q *Queries) GetUserRowsByProvider(ctx context.Context, arg GetUserRowsByPr
 			&i.PCreatedAt,
 			&i.PUpdatedAt,
 			&i.RName,
+			&i.VTokenVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -381,6 +410,17 @@ type InsertUserRoleParams struct {
 // ロールの名前からロールの id を引いて付ける。名前の無いロールは付けない。
 func (q *Queries) InsertUserRole(ctx context.Context, arg InsertUserRoleParams) error {
 	_, err := q.db.Exec(ctx, insertUserRole, arg.UserID, arg.RoleName)
+	return err
+}
+
+const lockUser = `-- name: LockUser :exec
+SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// 利用者の情報を書き換える操作を1つずつ処理するために、利用者の行をロックする。利用者が居なければ何もしない。
+// 利用者の行を参照する表への行の追加を止めないように、FOR UPDATE より弱い FOR NO KEY UPDATE を使う。
+func (q *Queries) LockUser(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockUser, id)
 	return err
 }
 

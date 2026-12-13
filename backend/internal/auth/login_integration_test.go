@@ -231,7 +231,7 @@ func TestVerifyTwoFactor_Rejects(t *testing.T) {
 	wantBusinessError(t, err, MessageInvalidTwoFactorSession)
 
 	missing := uuid.New()
-	challenge, err := s.issueTwoFactor(t.Context(), missing, "missing@example.com")
+	challenge, err := s.issueTwoFactor(t.Context(), missing, "missing@example.com", twoFactorTestHash)
 	if err != nil {
 		t.Fatalf("issueTwoFactor: %v", err)
 	}
@@ -582,7 +582,7 @@ func TestLogin_InfraErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Login: %v", err)
 	}
-	challenge, err := s.issueTwoFactor(t.Context(), id, email)
+	challenge, err := s.issueTwoFactor(t.Context(), id, email, twoFactorTestHash)
 	if err != nil {
 		t.Fatalf("issueTwoFactor: %v", err)
 	}

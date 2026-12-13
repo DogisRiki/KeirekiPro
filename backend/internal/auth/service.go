@@ -48,11 +48,13 @@ type Deps struct {
 	Random func([]byte) (int, error)
 }
 
-// Service は、認証の13の操作の処理の入口である。要求をまたぐ状態をメモリに持たず、
+// Service は、認証の13の操作の処理の入口である。要求をまたいで覚える値をメモリに持たず、
 // すべて Redis とデータベースに置く。そのため、入れ替えの途中で古い版と新しい版が同じ Redis とデータベースを使っても、
-// 利用者は版をまたいで手順を続けられる。
+// 利用者は版をまたいで手順を続けられる。メモリに持つのは、利用者ごとの順番待ちだけである。
 type Service struct {
 	deps Deps
+	// turns は、同じ利用者の情報を書き換える操作の順番待ちである。
+	turns *userTurns
 }
 
 // New は、部品の束から Service を作る。時刻と乱数と HTTP のクライアントを渡さなければ、本番の値を使う。
@@ -66,5 +68,5 @@ func New(d Deps) *Service {
 	if d.Random == nil {
 		d.Random = rand.Read
 	}
-	return &Service{deps: d}
+	return &Service{deps: d, turns: newUserTurns()}
 }

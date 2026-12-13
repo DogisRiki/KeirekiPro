@@ -75,14 +75,14 @@ func TestExported_SaveUser(t *testing.T) {
 	wantRows(t, id, storedRows{Found: true, User: u, Roles: []string{"ADMIN", "USER"}, Providers: []providerRow{}})
 }
 
-// TestExported_InTransaction は、InTransaction が、fn の誤りを返して書いた行を取り消し、誤りが無ければ確定することを確かめる。
-func TestExported_InTransaction(t *testing.T) {
+// TestExported_InUserTransaction は、InUserTransaction が、fn の誤りを返して書いた行を取り消し、誤りが無ければ確定することを確かめる。
+func TestExported_InUserTransaction(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newEmailVerificationService(t, completionNow, nil)
 	u, _ := exportedUser(uniqueEmail())
 	failing := errors.New("止める")
 	rolledBack := uuid.New()
-	err := s.InTransaction(ctx, func(q *sqlcgen.Queries) error {
+	err := s.InUserTransaction(ctx, rolledBack, func(q *sqlcgen.Queries) error {
 		if err := SaveUser(ctx, q, StoredUser{Row: sqlcgen.UpsertUserParams{
 			ID: pgtype.UUID{Bytes: rolledBack, Valid: true}, Email: u.Email, CreatedAt: oldStamp, UpdatedAt: oldStamp,
 		}}); err != nil {
@@ -91,20 +91,20 @@ func TestExported_InTransaction(t *testing.T) {
 		return failing
 	})
 	if !errors.Is(err, failing) {
-		t.Errorf("InTransaction = %v, want %v", err, failing)
+		t.Errorf("InUserTransaction = %v, want %v", err, failing)
 	}
 	wantRows(t, rolledBack, noRows)
 
 	committed := uuid.New()
-	if err := s.InTransaction(ctx, func(q *sqlcgen.Queries) error {
+	if err := s.InUserTransaction(ctx, committed, func(q *sqlcgen.Queries) error {
 		return SaveUser(ctx, q, StoredUser{Row: sqlcgen.UpsertUserParams{
 			ID: pgtype.UUID{Bytes: committed, Valid: true}, Email: someText(uniqueEmail()), CreatedAt: oldStamp, UpdatedAt: oldStamp,
 		}})
 	}); err != nil {
-		t.Fatalf("InTransaction = %v", err)
+		t.Fatalf("InUserTransaction = %v", err)
 	}
 	if !readStoredRows(t, committed).Found {
-		t.Error("誤りの無い InTransaction の行が確定していない")
+		t.Error("誤りの無い InUserTransaction の行が確定していない")
 	}
 }
 
@@ -180,7 +180,7 @@ func TestExported_EmailVerification(t *testing.T) {
 	}
 }
 
-// TestExported_Sessions は、InvalidateSessions が世代の番号を上げて値をすべて消し、RemoveAllRefreshTokens が
+// TestExported_Sessions は、invalidateSessions が世代の番号を上げて値をすべて消し、RemoveAllRefreshTokens が
 // 世代の番号を変えずに値をすべて消すことを確かめる。
 func TestExported_Sessions(t *testing.T) {
 	ctx := t.Context()
@@ -208,14 +208,14 @@ func TestExported_Sessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.InvalidateSessions(ctx, id); err != nil {
-		t.Fatalf("InvalidateSessions = %v", err)
+	if err := s.invalidateSessions(ctx, id); err != nil {
+		t.Fatalf("invalidateSessions = %v", err)
 	}
 	if _, found, err := s.findRefreshToken(ctx, value); err != nil || found {
-		t.Errorf("InvalidateSessions のあとの値 = %v, %v, want 無い", found, err)
+		t.Errorf("invalidateSessions のあとの値 = %v, %v, want 無い", found, err)
 	}
 	if v, _, _ := tokenVersionRow(t, id); v != 4 {
-		t.Errorf("InvalidateSessions のあとの世代の番号 = %d, want 4", v)
+		t.Errorf("invalidateSessions のあとの世代の番号 = %d, want 4", v)
 	}
 }
 

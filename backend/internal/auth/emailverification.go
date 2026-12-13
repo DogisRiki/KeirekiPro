@@ -378,7 +378,7 @@ func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, r 
 // verifyAccountEmail は、利用者のメールアドレスがリンクと同じなら、確認した日時と更新日時を今の時刻にして保存する。
 // 確認済みなら、日時を変えずに同じ値を保存する。メールアドレスがリンクと違えば、確認のリンクが無効な 400 の誤りを返す。
 func (s *Service) verifyAccountEmail(ctx context.Context, id uuid.UUID, email string) error {
-	return s.inTransaction(ctx, func(q *sqlcgen.Queries) error {
+	return s.inUserTransaction(ctx, id, func(q *sqlcgen.Queries) error {
 		u, err := loadStoredUser(ctx, q, id)
 		if err != nil {
 			return err
@@ -399,7 +399,7 @@ func (s *Service) verifyAccountEmail(ctx context.Context, id uuid.UUID, email st
 // 設定待ちを空にして保存する。設定待ちがリンクと違えば、確認のリンクが無効な 400 の誤りを返す。
 // 利用者がすでにメールアドレスを持っていれば、MessagePendingEmailMissing の 400 の誤りを返す。
 func (s *Service) promotePendingEmail(ctx context.Context, id uuid.UUID, email string) error {
-	return s.inTransaction(ctx, func(q *sqlcgen.Queries) error {
+	return s.inUserTransaction(ctx, id, func(q *sqlcgen.Queries) error {
 		u, err := loadStoredUser(ctx, q, id)
 		if err != nil {
 			return err

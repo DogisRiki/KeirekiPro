@@ -41,13 +41,10 @@ type accessClaims struct {
 	jwt.RegisteredClaims
 }
 
-// IssueAccessToken は、利用者のログインの状態の値を作る。
-// 世代の番号は user_token_versions から読み、行が無ければ 0 とする。
-func (s *Service) IssueAccessToken(ctx context.Context, userID uuid.UUID, roles []string) (string, error) {
-	version, err := s.tokenVersion(ctx, userID)
-	if err != nil {
-		return "", err
-	}
+// IssueAccessToken は、世代の番号が version の、利用者のログインの状態の値を作る。
+// version には、ログインを認めたときに読んだ番号を渡す。ここで番号を読み直すと、認めたあとにログインの状態を
+// すべて使えなくしても、使える値を作ってしまうためである。
+func (s *Service) IssueAccessToken(userID uuid.UUID, roles []string, version int64) (string, error) {
 	if roles == nil {
 		roles = []string{}
 	}
@@ -117,7 +114,12 @@ func (s *Service) BumpTokenVersion(ctx context.Context, q *sqlcgen.Queries, user
 
 // tokenVersion は、利用者の今の世代の番号を読む。行が無ければ 0 を返す。
 func (s *Service) tokenVersion(ctx context.Context, userID uuid.UUID) (int64, error) {
-	version, err := sqlcgen.New(s.deps.Pool).GetTokenVersion(ctx, pgtype.UUID{Bytes: userID, Valid: true})
+	return loadTokenVersion(ctx, sqlcgen.New(s.deps.Pool), userID)
+}
+
+// loadTokenVersion は、問い合わせ q で、利用者の今の世代の番号を読む。行が無ければ 0 を返す。
+func loadTokenVersion(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) (int64, error) {
+	version, err := q.GetTokenVersion(ctx, pgtype.UUID{Bytes: userID, Valid: true})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}

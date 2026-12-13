@@ -101,7 +101,14 @@ func (s *Service) removeRefreshToken(ctx context.Context, value string) error {
 
 // invalidateSessions は、ログインの状態の世代の番号を1つ上げ、
 // 利用者が持つログインを続けるための値をすべて消す。世代の番号を上げられないときは、値を消さずに誤りを返す。
+// 利用者の情報を書き換える操作が動いている間は、その操作が世代の番号の行をロックすることがあるので、
+// データベースの接続を取る前に、利用者の順番を待つ。inUserTransaction の中では呼ばない。
 func (s *Service) invalidateSessions(ctx context.Context, userID uuid.UUID) error {
+	done, err := s.turns.wait(ctx, userID)
+	if err != nil {
+		return err
+	}
+	defer done()
 	if err := s.BumpTokenVersion(ctx, sqlcgen.New(s.deps.Pool), userID); err != nil {
 		return err
 	}

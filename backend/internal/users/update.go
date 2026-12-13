@@ -62,7 +62,7 @@ func (s *Service) UpdateUserInfo(ctx context.Context, in UpdateInput) error {
 		}
 	}
 
-	return s.deps.Auth.InTransaction(ctx, func(q *sqlcgen.Queries) error {
+	return s.deps.Auth.InUserTransaction(ctx, in.UserID, func(q *sqlcgen.Queries) error {
 		u, err := auth.LoadUser(ctx, q, in.UserID, auth.ErrCredentialsNotFound(MessageInvalidAccess))
 		if err != nil {
 			return err
