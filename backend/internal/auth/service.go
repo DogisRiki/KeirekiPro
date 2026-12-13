@@ -57,7 +57,7 @@ type Deps struct {
 type Service struct {
 	deps Deps
 	// turns は、同じ利用者の情報を書き換える操作の順番待ちである。
-	turns *userTurns
+	turns *UserTurns
 }
 
 // New は、部品の束から Service を作る。時刻と乱数と HTTP のクライアントを渡さなければ、本番の値を使う。
@@ -75,5 +75,5 @@ func New(d Deps) *Service {
 	if d.Logger == nil {
 		d.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &Service{deps: d, turns: newUserTurns()}
+	return &Service{deps: d, turns: NewUserTurns()}
 }

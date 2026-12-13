@@ -22,6 +22,11 @@ import { extractFileName } from "@/utils";
 const PDF_ACCEPT = "application/pdf, application/json";
 
 /**
+ * 求められたプレビュー1件。openWhenReady が真なら、作り終えたときにプレビューを開く
+ */
+type PreviewRequest = { resumeId: string; settings: PdfSettings; openWhenReady: boolean };
+
+/**
  * 設定を付けて PDF を書き出す。responseType が blob なので、本文は Blob で返る
  */
 const requestPdf = async (
@@ -57,8 +62,10 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
     const previewUrlRef = useRef<string | null>(null);
+    // 作っている間だけ、作るのをやめるための AbortController を持つ
     const previewAbortRef = useRef<AbortController | null>(null);
-    const requestIdRef = useRef(0);
+    // 作っている間に求められた、最後のプレビュー
+    const nextPreviewRef = useRef<PreviewRequest | null>(null);
     const skipNextDebounceRef = useRef(false);
     const skipNextOpenEffectRef = useRef(false);
 
@@ -101,7 +108,7 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
     const close = useCallback(() => {
         previewAbortRef.current?.abort();
         previewAbortRef.current = null;
-        requestIdRef.current += 1;
+        nextPreviewRef.current = null;
         skipNextDebounceRef.current = false;
         skipNextOpenEffectRef.current = false;
         revokePreviewUrl();
@@ -124,49 +131,71 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
     );
 
     /**
-     * 現在の設定でPDFプレビューを生成する
+     * 作ったPDFを、前のプレビューに替えて表示する
+     */
+    const showPreview = useCallback(
+        (data: Blob, openWhenReady: boolean) => {
+            const url = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
+            revokePreviewUrl();
+            previewUrlRef.current = url;
+            setPreviewUrl(url);
+            if (openWhenReady) {
+                skipNextOpenEffectRef.current = true;
+                setOpen(true);
+            }
+            clearErrors();
+        },
+        [clearErrors, revokePreviewUrl],
+    );
+
+    /**
+     * 現在の設定でPDFプレビューを生成する。
+     * サーバーは1人の利用者の PDF を1件ずつ作るので、作っている間に求められた分は、最後の1件だけを、作り終えてから求める。
+     * 続けて設定を変えたときに、要らなくなった設定の PDF が、最後の設定の PDF を待たせないためである
      */
     const generatePreview = useCallback(
         async (targetResumeId: string, targetSettings: PdfSettings, openWhenReady = false) => {
-            previewAbortRef.current?.abort();
+            let request: PreviewRequest | null = { resumeId: targetResumeId, settings: targetSettings, openWhenReady };
+            if (previewAbortRef.current) {
+                nextPreviewRef.current = request;
+                return;
+            }
             const controller = new AbortController();
             previewAbortRef.current = controller;
-            const requestId = requestIdRef.current + 1;
-            requestIdRef.current = requestId;
 
-            try {
-                const response = await generatePreviewAsync({
-                    resumeId: targetResumeId,
-                    settings: targetSettings,
-                    signal: controller.signal,
-                });
-
-                if (requestId !== requestIdRef.current) {
-                    return;
+            while (request) {
+                try {
+                    const response = await generatePreviewAsync({
+                        resumeId: request.resumeId,
+                        settings: request.settings,
+                        signal: controller.signal,
+                    });
+                    if (controller.signal.aborted) {
+                        return;
+                    }
+                    if (!nextPreviewRef.current) {
+                        showPreview(response.data, request.openWhenReady);
+                    }
+                } catch (error) {
+                    if (controller.signal.aborted) {
+                        return;
+                    }
+                    // 次の1件があるときは、要らなくなった設定の失敗なので、プレビューを閉じずに次を求める
+                    if (!nextPreviewRef.current && !isAbortError(error)) {
+                        const errorData = readResumeNotFoundBody(error);
+                        if (errorData) {
+                            await handleResumeNotFound(errorData);
+                        }
+                        close();
+                        return;
+                    }
                 }
-
-                const blob = new Blob([response.data], { type: "application/pdf" });
-                const url = URL.createObjectURL(blob);
-                revokePreviewUrl();
-                previewUrlRef.current = url;
-                setPreviewUrl(url);
-                if (openWhenReady) {
-                    skipNextOpenEffectRef.current = true;
-                    setOpen(true);
-                }
-                clearErrors();
-            } catch (error) {
-                if (isAbortError(error)) {
-                    return;
-                }
-                const errorData = readResumeNotFoundBody(error);
-                if (errorData) {
-                    await handleResumeNotFound(errorData);
-                }
-                close();
+                request = nextPreviewRef.current;
+                nextPreviewRef.current = null;
             }
+            previewAbortRef.current = null;
         },
-        [clearErrors, close, generatePreviewAsync, handleResumeNotFound, revokePreviewUrl],
+        [close, generatePreviewAsync, handleResumeNotFound, showPreview],
     );
     const generatePreviewRef = useRef(generatePreview);
 

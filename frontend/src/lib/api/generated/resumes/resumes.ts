@@ -1079,6 +1079,9 @@ export const getExportResumeUrl = (resumeId: string,) => {
  * 失敗のときの本文は、`Accept` によらず JSON のエラーである。
  * 職務経歴書がエクスポートの前提の規則に合わないときは 400
  * (`message` は「職務経歴書をエクスポートできません。」に、改行と `- ` で始まる理由を並べたもの。`errors` は空)。
+ * PDF は、1人の利用者につき同時に1件ずつ作り、残りの要求は順番を待つ。順番を待つ時間と作る時間を合わせて
+ * 25秒で作り終わらないときは 400(`message` は「PDFを作成できませんでした。少し待ってからもう一度お試しください。」。
+ * `errors` は空)。
  * @summary 職務経歴書のエクスポート(Accept で形式を選ぶ)
  */
 export const exportResume = async (resumeId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<exportResumeResponseSuccess> => {
@@ -1139,6 +1142,9 @@ export type ExportResumeQueryError = BadRequestResponse | UnauthorizedResponse |
  * 失敗のときの本文は、`Accept` によらず JSON のエラーである。
  * 職務経歴書がエクスポートの前提の規則に合わないときは 400
  * (`message` は「職務経歴書をエクスポートできません。」に、改行と `- ` で始まる理由を並べたもの。`errors` は空)。
+ * PDF は、1人の利用者につき同時に1件ずつ作り、残りの要求は順番を待つ。順番を待つ時間と作る時間を合わせて
+ * 25秒で作り終わらないときは 400(`message` は「PDFを作成できませんでした。少し待ってからもう一度お試しください。」。
+ * `errors` は空)。
  * @summary 職務経歴書のエクスポート(Accept で形式を選ぶ)
  */
 export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | NotAcceptableResponse | InternalServerErrorResponse>(
@@ -1165,6 +1171,9 @@ export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>
  * 失敗のときの本文は、`Accept` によらず JSON のエラーである。
  * 職務経歴書がエクスポートの前提の規則に合わないときは 400
  * (`message` は「職務経歴書をエクスポートできません。」に、改行と `- ` で始まる理由を並べたもの。`errors` は空)。
+ * PDF は、1人の利用者につき同時に1件ずつ作り、残りの要求は順番を待つ。順番を待つ時間と作る時間を合わせて
+ * 25秒で作り終わらないときは 400(`message` は「PDFを作成できませんでした。少し待ってからもう一度お試しください。」。
+ * `errors` は空)。
  * @summary 職務経歴書のエクスポート(Accept で形式を選ぶ)
  */
 export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | NotAcceptableResponse | InternalServerErrorResponse>(
@@ -1191,6 +1200,9 @@ export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>
  * 失敗のときの本文は、`Accept` によらず JSON のエラーである。
  * 職務経歴書がエクスポートの前提の規則に合わないときは 400
  * (`message` は「職務経歴書をエクスポートできません。」に、改行と `- ` で始まる理由を並べたもの。`errors` は空)。
+ * PDF は、1人の利用者につき同時に1件ずつ作り、残りの要求は順番を待つ。順番を待つ時間と作る時間を合わせて
+ * 25秒で作り終わらないときは 400(`message` は「PDFを作成できませんでした。少し待ってからもう一度お試しください。」。
+ * `errors` は空)。
  * @summary 職務経歴書のエクスポート(Accept で形式を選ぶ)
  */
 export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | NotAcceptableResponse | InternalServerErrorResponse>(
@@ -1211,6 +1223,9 @@ export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>
  * 失敗のときの本文は、`Accept` によらず JSON のエラーである。
  * 職務経歴書がエクスポートの前提の規則に合わないときは 400
  * (`message` は「職務経歴書をエクスポートできません。」に、改行と `- ` で始まる理由を並べたもの。`errors` は空)。
+ * PDF は、1人の利用者につき同時に1件ずつ作り、残りの要求は順番を待つ。順番を待つ時間と作る時間を合わせて
+ * 25秒で作り終わらないときは 400(`message` は「PDFを作成できませんでした。少し待ってからもう一度お試しください。」。
+ * `errors` は空)。
  * @summary 職務経歴書のエクスポート(Accept で形式を選ぶ)
  */
 export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | NotAcceptableResponse | InternalServerErrorResponse>(
@@ -1289,6 +1304,9 @@ export const getExportResumeWithSettingsUrl = (resumeId: string,) => {
  * 職務経歴書がエクスポートの前提の規則に合わないときは 400。`message` は、`disposition` が `inline` なら
  * 「入力エラーがあるため、PDFプレビューを表示できません。」、`attachment` なら「職務経歴書をエクスポートできません。」に、
  * 改行と `- ` で始まる理由を並べたもの(`errors` は空)。
+ * PDF は、1人の利用者につき同時に1件ずつ作り、残りの要求は順番を待つ。順番を待つ時間と作る時間を合わせて
+ * 25秒で作り終わらないときは 400(`message` は「PDFを作成できませんでした。少し待ってからもう一度お試しください。」。
+ * `errors` は空)。
  * @summary 職務経歴書のエクスポート(設定を指定する)
  */
 export const exportResumeWithSettings = async (resumeId: string,
@@ -1350,6 +1368,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * 職務経歴書がエクスポートの前提の規則に合わないときは 400。`message` は、`disposition` が `inline` なら
  * 「入力エラーがあるため、PDFプレビューを表示できません。」、`attachment` なら「職務経歴書をエクスポートできません。」に、
  * 改行と `- ` で始まる理由を並べたもの(`errors` は空)。
+ * PDF は、1人の利用者につき同時に1件ずつ作り、残りの要求は順番を待つ。順番を待つ時間と作る時間を合わせて
+ * 25秒で作り終わらないときは 400(`message` は「PDFを作成できませんでした。少し待ってからもう一度お試しください。」。
+ * `errors` は空)。
  * @summary 職務経歴書のエクスポート(設定を指定する)
  */
 export const useExportResumeWithSettings = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,

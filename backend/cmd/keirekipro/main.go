@@ -183,7 +183,7 @@ func run(ctx context.Context, d deps) int {
 	}
 	defer engine.Close()
 	// 経歴書の処理は、PDF の出力に、起動した PDF を作る部品を使う
-	resumeService := resume.New(resume.Deps{Pool: pool, Now: time.Now, PDF: engine})
+	resumeService := resume.New(resume.Deps{Pool: pool, Now: time.Now, PDF: engine, Logger: logging.Named(logger, "resume")})
 
 	listener, err := d.listen()
 	if err != nil {

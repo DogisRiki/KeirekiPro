@@ -16,8 +16,9 @@ import (
 // 1人の利用者の操作が同時に多く届いても、待つ操作が接続を取らないので、ほかの利用者の操作が接続を使える。
 // 2段目は、利用者の行のロックで、別のプロセスの操作とも1つずつにする。
 
-// userTurns は、利用者ごとの順番待ちである。待つか動いている操作のある利用者だけを持つ。
-type userTurns struct {
+// UserTurns は、利用者ごとの順番待ちである。待つか動いている操作のある利用者だけを持つ。
+// 同じ利用者の操作を1つずつ動かす、ほかの機能のパッケージも使う。順番は、1つのプロセスの中だけで守る。
+type UserTurns struct {
 	mu    sync.Mutex
 	turns map[uuid.UUID]*userTurn
 }
@@ -25,17 +26,18 @@ type userTurns struct {
 // userTurn は、1人の利用者の順番である。running に値を入れられた操作だけが動く。
 type userTurn struct {
 	running chan struct{}
-	// members は、待つか動いている操作の数である。0になったら、userTurns から除く。
+	// members は、待つか動いている操作の数である。0になったら、UserTurns から除く。
 	members int
 }
 
-func newUserTurns() *userTurns {
-	return &userTurns{turns: map[uuid.UUID]*userTurn{}}
+// NewUserTurns は、待つ操作の無い、利用者ごとの順番待ちを作る。
+func NewUserTurns() *UserTurns {
+	return &UserTurns{turns: map[uuid.UUID]*userTurn{}}
 }
 
-// wait は、利用者 id の順番が来るまで待ち、順番を次に渡す関数を返す。
+// Wait は、利用者 id の順番が来るまで待ち、順番を次に渡す関数を返す。
 // 待つ間に ctx が終われば、順番を取らずに誤りを返す。
-func (t *userTurns) wait(ctx context.Context, id uuid.UUID) (func(), error) {
+func (t *UserTurns) Wait(ctx context.Context, id uuid.UUID) (func(), error) {
 	turn := t.join(id)
 	select {
 	case turn.running <- struct{}{}:
@@ -49,7 +51,7 @@ func (t *userTurns) wait(ctx context.Context, id uuid.UUID) (func(), error) {
 	}
 }
 
-func (t *userTurns) join(id uuid.UUID) *userTurn {
+func (t *UserTurns) join(id uuid.UUID) *userTurn {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	turn, ok := t.turns[id]
@@ -61,7 +63,7 @@ func (t *userTurns) join(id uuid.UUID) *userTurn {
 	return turn
 }
 
-func (t *userTurns) leave(id uuid.UUID, turn *userTurn) {
+func (t *UserTurns) leave(id uuid.UUID, turn *userTurn) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	turn.members--
@@ -75,7 +77,7 @@ func (t *userTurns) leave(id uuid.UUID, turn *userTurn) {
 // 読んで、居ないときの誤りを返す。fn の中で、同じ利用者の inUserTransaction と invalidateSessions を呼ばない。
 // 自分の順番が終わるのを待ち続けるためである。
 func (s *Service) inUserTransaction(ctx context.Context, id uuid.UUID, fn func(q *sqlcgen.Queries) error) error {
-	done, err := s.turns.wait(ctx, id)
+	done, err := s.turns.Wait(ctx, id)
 	if err != nil {
 		return err
 	}

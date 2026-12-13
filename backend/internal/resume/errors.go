@@ -38,6 +38,9 @@ const (
 	// MessageResumeNameDuplicated は、同じ利用者の中に同じ名前の経歴書があるときの文言である。
 	MessageResumeNameDuplicated = "この職務経歴書名は既に登録されています。"
 
+	// MessagePDFTimeout は、PDF が pdfExportTimeout で作り終わらないときの文言である。
+	MessagePDFTimeout = "PDFを作成できませんでした。少し待ってからもう一度お試しください。"
+
 	// MessageCopySourceOverLimit は、コピー元の経歴書の項目の数か、プロジェクトの技術スタックの名前の数か長さが上限を超えるときの文言である。
 	MessageCopySourceOverLimit = "コピー元の職務経歴書の項目の数、または技術スタックの名前の数か長さが上限を超えているため、作成できません。"
 

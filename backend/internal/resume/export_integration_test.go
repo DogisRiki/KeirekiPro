@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -314,4 +315,37 @@ func mustGetResume(t *testing.T, userID uuid.UUID, resumeID string) Resume {
 		t.Fatalf("経歴書 %s を読めません: %v", resumeID, err)
 	}
 	return r
+}
+
+// TestExportIntegration_PDFWaitsForTurn は、PDF を作っている間、同じ利用者の2つ目の PDF が部品に渡らずに待ち、
+// 同じ利用者の Markdown は待たずに出ることを確かめる。
+func TestExportIntegration_PDFWaitsForTurn(t *testing.T) {
+	loadExportFixtures(t)
+	rendering, finish := make(chan struct{}, 2), make(chan struct{})
+	svc := exportService(&fakePDFRenderer{Body: []byte("%PDF"), Wait: func(context.Context) {
+		rendering <- struct{}{}
+		<-finish
+	}})
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	finishOne := sync.OnceFunc(func() { close(finish) })
+	defer finishOne()
+	for range 2 {
+		wg.Go(func() {
+			if _, err := svc.ExportResume(t.Context(), exportUser1, exportReadyResumeID, ExportPDF); err != nil {
+				t.Errorf("PDF を出力できない: %v", err)
+			}
+		})
+	}
+	<-rendering
+	if _, err := svc.ExportResume(t.Context(), exportUser1, exportReadyResumeID, ExportMarkdown); err != nil {
+		t.Fatalf("PDF を作っている間に Markdown を出力できない: %v", err)
+	}
+	select {
+	case <-rendering:
+		t.Fatal("1つ目の PDF が終わる前に、2つ目の PDF を作り始めた")
+	case <-time.After(300 * time.Millisecond):
+	}
+	finishOne()
+	<-rendering
 }

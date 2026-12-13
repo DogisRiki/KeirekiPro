@@ -196,7 +196,7 @@ func TestUserTurn_WaitsWithoutConnection(t *testing.T) {
 		return s.inUserTransaction(ctx, id, func(q *sqlcgen.Queries) error { return s.BumpTokenVersion(ctx, q, id) })
 	}
 
-	done, err := s.turns.wait(ctx, busy)
+	done, err := s.turns.Wait(ctx, busy)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestResetPassword_SameLinkTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	done, err := s.turns.wait(ctx, id)
+	done, err := s.turns.Wait(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}

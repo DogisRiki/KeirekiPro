@@ -3,8 +3,13 @@ package resume
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
+	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/logging"
 )
 
 // ExportFormat は、出力の形式である。
@@ -21,6 +26,10 @@ const (
 	contentTypePDF      = "application/pdf"
 	contentTypeMarkdown = "text/markdown;charset=utf-8"
 )
+
+// pdfExportTimeout は、PDF の出力で、順番を待つ時間と作る時間を合わせた上限である。
+// CloudFront が答えを待つ30秒より短くし、利用者に文言で答える時間を残す。
+const pdfExportTimeout = 25 * time.Second
 
 // PDFRenderer は、PDF の HTML から PDF を作る部品である。internal/platform/pdf の *Engine が満たす。
 type PDFRenderer interface {
@@ -65,6 +74,7 @@ func (s *Service) ExportResumeWithSettings(ctx context.Context, userID uuid.UUID
 
 // export は、経歴書を読み、出力の前提を確かめてから、出力を作る。PDF の部品が無いときは、データベースを読む前に誤りを返す。
 // 経歴書の ID が読めないとき、経歴書が無いとき、ほかの利用者の経歴書のときは、どれも 404 の誤りを返す。
+// PDF は、利用者の順番が来てから経歴書を読む。待つ要求に、経歴書の中身とデータベースの接続を持たせないためである。
 func (s *Service) export(ctx context.Context, userID uuid.UUID, resumeID string, format ExportFormat,
 	settings func() (pdfSettings, error), inline bool,
 ) (Export, error) {
@@ -75,17 +85,44 @@ func (s *Service) export(ctx context.Context, userID uuid.UUID, resumeID string,
 	if !ok {
 		return Export{}, errResumeNotFound()
 	}
-	r, found, err := poolStore(s.deps.Pool).findResume(ctx, userID, id)
-	if err != nil {
-		return Export{}, err
+	build := func(ctx context.Context) (Export, error) {
+		r, found, err := poolStore(s.deps.Pool).findResume(ctx, userID, id)
+		if err != nil {
+			return Export{}, err
+		}
+		if !found {
+			return Export{}, errResumeNotFound()
+		}
+		if e := checkExportRule(&r, inline); e != nil {
+			return Export{}, e
+		}
+		return s.buildExport(ctx, r, format, settings, inline)
 	}
-	if !found {
-		return Export{}, errResumeNotFound()
+	if format == ExportPDF {
+		return s.inPDFTurn(ctx, userID, build)
 	}
-	if e := checkExportRule(&r, inline); e != nil {
-		return Export{}, e
+	return build(ctx)
+}
+
+// inPDFTurn は、利用者 userID の PDF の順番を待ってから、build で PDF の出力を作る。
+// 順番を待ち始めてから pdfExportTimeout で作り終わらなければ打ち切り、ログを書いて MessagePDFTimeout の誤りを返す。
+// 要求が先に終わったときと、そのほかの失敗は、誤りをそのまま返す。
+func (s *Service) inPDFTurn(ctx context.Context, userID uuid.UUID, build func(ctx context.Context) (Export, error)) (Export, error) {
+	limited, cancel := context.WithTimeout(ctx, pdfExportTimeout)
+	defer cancel()
+	e, err := func() (Export, error) {
+		done, err := s.pdfTurns.Wait(limited, userID)
+		if err != nil {
+			return Export{}, err
+		}
+		defer done()
+		return build(limited)
+	}()
+	if err != nil && limited.Err() != nil && ctx.Err() == nil {
+		s.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "pdf_export_timeout", logging.ErrorAttr(err, nil))
+		return Export{}, auth.ErrBusiness(MessagePDFTimeout)
 	}
-	return s.buildExport(ctx, r, format, settings, inline)
+	return e, err
 }
 
 // buildExport は、出力の前提を満たす経歴書から、形式ごとの本文と Content-Type とファイル名を作る。

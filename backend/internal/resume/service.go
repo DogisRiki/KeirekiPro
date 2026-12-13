@@ -5,6 +5,7 @@ package resume
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -25,20 +26,29 @@ type Deps struct {
 	// PDF は、PDF の HTML から PDF を作る部品である。本番では main.go が internal/platform/pdf の *Engine を渡す。
 	// nil のとき、PDF の出力は組み立ての誤りを返す。Markdown の出力は PDF の部品を使わない。
 	PDF PDFRenderer
+	// Logger は、ログの書き手である。nil のとき、New は、どこにも書かない書き手を使う。
+	Logger *slog.Logger
 }
 
-// Service は、マスタと経歴書の30の操作の処理の入口である。要求をまたぐ状態をメモリに持たず、
-// すべてデータベースに置く。
+// Service は、マスタと経歴書の30の操作の処理の入口である。要求をまたいで覚える値をメモリに持たず、
+// すべてデータベースに置く。メモリに持つのは、利用者ごとの PDF の順番待ちだけである。
 type Service struct {
 	deps Deps
+	// pdfTurns は、同じ利用者の PDF の出力の順番待ちである。PDF の部品は全体で同時に作る数を限るので、
+	// 1人の利用者が多く求めても、ほかの利用者の PDF を待たせないよう、PDF の部品を呼ぶ前に待つ。
+	pdfTurns *auth.UserTurns
 }
 
 // New は、部品の束から Service を作る。時刻の関数を渡さなければ、time.Now を使う。
+// ログの書き手を渡さなければ、ログを書かない。
 func New(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Service{deps: d}
+	if d.Logger == nil {
+		d.Logger = slog.New(slog.DiscardHandler)
+	}
+	return &Service{deps: d, pdfTurns: auth.NewUserTurns()}
 }
 
 // ListCertificationNames は、資格のマスタの名前を返す。
