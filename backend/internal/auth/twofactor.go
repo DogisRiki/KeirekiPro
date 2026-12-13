@@ -2,8 +2,12 @@ package auth
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +19,9 @@ import (
 // どちらも有効な時間は10分である。
 //
 // 途中の記録は、encoding/json で読み、読めない記録と、利用者の ID の無い記録は、見つからないとする。
+//
+// 途中の記録の値は、乱数の値と、ログインのときに照らしたパスワードのハッシュの照合用の値を、twoFactorSeparator で
+// つないだ文字列である。確認のコードが合ったあとに、照合用の値で、パスワードが変わっていないかを確かめる。
 
 const (
 	twoFactorCodeKeyPrefix      = "2fa:"
@@ -23,6 +30,10 @@ const (
 	twoFactorLifetime = 10 * time.Minute
 	// twoFactorMaxAttempts は、確認のコードを誤ってよい回数の上限である。
 	twoFactorMaxAttempts = 5
+	// twoFactorSeparator は、途中の記録の値の、乱数の値と照合用の値の間の字である。どちらの値も base64url なので、この字を含まない。
+	twoFactorSeparator = "."
+	// twoFactorPasswordLabel は、照合用の値を作るときに先頭に付ける文字列である。同じ鍵のほかの署名と重ならないようにする。
+	twoFactorPasswordLabel = "2fa:password:"
 )
 
 // twoFactorChallenge は、途中の記録である。
@@ -33,7 +44,8 @@ type twoFactorChallenge struct {
 
 // issueTwoFactor は、6桁の確認のコードを置き、途中の記録を置き、
 // 確認のコードのメールを email へ送って、途中の記録の値を返す。メールを送れないときは、置いた値を残したまま誤りを返す。
-func (s *Service) issueTwoFactor(ctx context.Context, userID uuid.UUID, email string) (string, error) {
+// passwordHash には、ログインのときに照らしたパスワードのハッシュを渡す。
+func (s *Service) issueTwoFactor(ctx context.Context, userID uuid.UUID, email, passwordHash string) (string, error) {
 	code, err := randomCode(s.deps.Random)
 	if err != nil {
 		return "", err
@@ -41,10 +53,11 @@ func (s *Service) issueTwoFactor(ctx context.Context, userID uuid.UUID, email st
 	if err := s.setText(ctx, twoFactorCodeKeyPrefix+userID.String(), code, twoFactorLifetime); err != nil {
 		return "", err
 	}
-	token, err := randomToken(s.deps.Random)
+	random, err := randomToken(s.deps.Random)
 	if err != nil {
 		return "", err
 	}
+	token := random + twoFactorSeparator + s.twoFactorPasswordCheck(passwordHash)
 	if err := s.putTwoFactorChallenge(ctx, token, twoFactorChallenge{UserID: userID}, twoFactorLifetime); err != nil {
 		return "", err
 	}
@@ -52,6 +65,22 @@ func (s *Service) issueTwoFactor(ctx context.Context, userID uuid.UUID, email st
 		return "", err
 	}
 	return token, nil
+}
+
+// twoFactorPasswordCheck は、パスワードのハッシュ passwordHash の照合用の値を作る。値は利用者の Cookie に入るので、
+// ハッシュを推測する手掛かりにならないように、設定の鍵を使う HMAC-SHA256 の base64url にする。
+func (s *Service) twoFactorPasswordCheck(passwordHash string) string {
+	mac := hmac.New(sha256.New, []byte(s.deps.JWT.Secret))
+	mac.Write([]byte(twoFactorPasswordLabel + passwordHash))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// twoFactorPasswordUnchanged は、途中の記録の値 token を作ったときから、パスワードのハッシュが passwordHash のまま
+// 変わっていないかを返す。token は、途中の記録が見つかった値に限る。照合用の値の無い token は、照合用の値を付けない
+// 前の版が作った値なので、変わっていないとする。途中の記録は10分で消えるので、前の版の値は入れ替えのあとに残らない。
+func (s *Service) twoFactorPasswordUnchanged(token, passwordHash string) bool {
+	_, check, ok := strings.Cut(token, twoFactorSeparator)
+	return !ok || hmac.Equal([]byte(check), []byte(s.twoFactorPasswordCheck(passwordHash)))
 }
 
 // checkTwoFactor は、途中の記録の値 token と確認のコード code を照らし、合えば途中の記録と確認のコードを消して、

@@ -30,6 +30,8 @@ const (
 	// oidcResponseLimit は、Google と GitHub の応答の本文を読む上限のバイト数である。応答はどれも数 KB なので、
 	// 1 MiB を超える応答は読み切らずに失敗にする。
 	oidcResponseLimit = 1 << 20
+	// oidcLoginAttempts は、アカウントを探してつなぐ処理の回数の上限である。
+	oidcLoginAttempts = 3
 )
 
 var (
@@ -37,6 +39,8 @@ var (
 	errOIDCUserInfo = errors.New("auth: Google か GitHub から利用者の情報を読めない")
 	// errOIDCUnverified は、確認の済んでいない同じメールアドレスのアカウントがあり、つながなかったことを表す。
 	errOIDCUnverified = errors.New("auth: 確認の済んでいないアカウントには連携をつながない")
+	// errOIDCAccountChanged は、アカウントを探してから書き換えるまでの間に、探した結果が変わったことを表す。
+	errOIDCAccountChanged = errors.New("auth: ログインの途中でアカウントが変わった")
 )
 
 // OIDCCallbackResult は、Google か GitHub から戻ったあとの処理の結果である。
@@ -56,6 +60,14 @@ type oidcUserInfo struct {
 	username       *string
 }
 
+// oidcUser は、Google か GitHub でログインする利用者である。
+type oidcUser struct {
+	id    uuid.UUID
+	roles []string
+	// tokenVersion は、アカウントを決めたときの世代の番号である。
+	tokenVersion int64
+}
+
 // HandleOIDCCallback は、Google か GitHub から戻ったあとに、コードを交換し、利用者の情報を読み、アカウントを決めて
 // ログインを終える。state があれば、結果によらず state の3つの記録を消す。消せなければ、結果を
 // 「認証に失敗しました。…」の失敗にする。
@@ -64,7 +76,7 @@ type oidcUserInfo struct {
 // error の項目として文言を url.QueryEscape でエスケープして付けた URL を移る先にする。確認の済んでいない
 // アカウントのときだけ、文言の代わりに unverified_email を付ける。
 func (s *Service) HandleOIDCCallback(ctx context.Context, code, state, errParam *string, redirectURI string) OIDCCallbackResult {
-	id, roles, cause := s.oidcCallback(ctx, code, state, errParam, redirectURI)
+	user, cause := s.oidcCallback(ctx, code, state, errParam, redirectURI)
 	if state != nil {
 		if err := s.removeOIDCSession(ctx, *state); err != nil {
 			if cause != nil {
@@ -76,7 +88,7 @@ func (s *Service) HandleOIDCCallback(ctx context.Context, code, state, errParam 
 	if cause != nil {
 		return s.oidcFailure(cause)
 	}
-	tokens, err := s.issueSession(ctx, id, roles)
+	tokens, err := s.issueSession(ctx, user.id, user.roles, user.tokenVersion)
 	if err != nil {
 		return s.oidcFailure(err)
 	}
@@ -84,30 +96,29 @@ func (s *Service) HandleOIDCCallback(ctx context.Context, code, state, errParam 
 }
 
 // oidcCallback は、Google か GitHub の答えを確かめ、コードを交換し、利用者の情報を読み、アカウントを決める。
-// ログインした利用者の ID と役割を返す。
-func (s *Service) oidcCallback(ctx context.Context, code, state, errParam *string, redirectURI string) (uuid.UUID, []string, error) {
+func (s *Service) oidcCallback(ctx context.Context, code, state, errParam *string, redirectURI string) (oidcUser, error) {
 	if errParam != nil {
-		return uuid.UUID{}, nil, fmt.Errorf("auth: Google か GitHub がログインを断った(error=%q)", *errParam)
+		return oidcUser{}, fmt.Errorf("auth: Google か GitHub がログインを断った(error=%q)", *errParam)
 	}
 	if code == nil || state == nil {
-		return uuid.UUID{}, nil, errors.New("auth: code か state が無い")
+		return oidcUser{}, errors.New("auth: code か state が無い")
 	}
 	provider, verifier, err := s.findOIDCSession(ctx, *state)
 	if err != nil {
-		return uuid.UUID{}, nil, err
+		return oidcUser{}, err
 	}
 	p, ok := s.oidcProvider(provider)
 	if !ok {
-		return uuid.UUID{}, nil, fmt.Errorf("auth: 対象の外の provider %q の記録", provider)
+		return oidcUser{}, fmt.Errorf("auth: 対象の外の provider %q の記録", provider)
 	}
 	name := strings.ToLower(provider)
 	accessToken, err := s.exchangeOIDCCode(ctx, p, *code, verifier, redirectURI)
 	if err != nil {
-		return uuid.UUID{}, nil, err
+		return oidcUser{}, err
 	}
 	info, err := s.fetchOIDCUserInfo(ctx, name, p, accessToken)
 	if err != nil {
-		return uuid.UUID{}, nil, fmt.Errorf("%w: %w", errOIDCUserInfo, err)
+		return oidcUser{}, fmt.Errorf("%w: %w", errOIDCUserInfo, err)
 	}
 	return s.oidcLogin(ctx, name, info)
 }
@@ -355,39 +366,66 @@ func jsonMediaType(contentType string) bool {
 		(strings.HasPrefix(mediaType, "application/") && strings.HasSuffix(mediaType, "+json"))
 }
 
-// oidcLogin は、1つのトランザクションでアカウントを決め、ログインする利用者の
-// ID と役割を返す。Google か GitHub の利用者の ID でつないだアカウントがあればそれを、無ければ同じメールアドレスの
-// アカウントを使う。同じメールアドレスのアカウントの確認が済んでいなければ errOIDCUnverified を返す。どちらも
-// 無ければ、新しいアカウントを作り、メールアドレスがあれば登録の完了のメールを送る。
-func (s *Service) oidcLogin(ctx context.Context, provider string, info oidcUserInfo) (uuid.UUID, []string, error) {
-	var id uuid.UUID
-	var roles []string
-	err := s.inTransaction(ctx, func(q *sqlcgen.Queries) error {
-		now := s.dbNow()
-		u, found, err := s.findOIDCAccount(ctx, q, provider, info, now)
+// oidcLogin は、アカウントを決め、ログインする利用者を返す。Google か GitHub の利用者の ID でつないだアカウントが
+// あればそれを、無ければ同じメールアドレスのアカウントを使う。同じメールアドレスのアカウントの確認が済んでいなければ
+// errOIDCUnverified を返す。どちらも無ければ、新しいアカウントを作り、メールアドレスがあれば登録の完了のメールを送る。
+//
+// アカウントの書き換えは、ほかの書き換えと1つずつ順に行う。順番を待つには利用者の ID が要るので、先に探して ID を決め、
+// 順番が来てから探し直す。待つ間に連携の解除や退会が終わって、探した結果が変わっていれば、はじめからやり直す。
+func (s *Service) oidcLogin(ctx context.Context, provider string, info oidcUserInfo) (oidcUser, error) {
+	for range oidcLoginAttempts {
+		expected, found, err := s.findOIDCAccount(ctx, sqlcgen.New(s.deps.Pool), provider, info, s.dbNow())
 		if err != nil {
-			return err
+			return oidcUser{}, err
 		}
-		if !found {
-			u, err = s.createOIDCUser(ctx, q, provider, info, now)
-			if err != nil {
+		var user oidcUser
+		if found {
+			id := uuid.UUID(expected.Row.ID.Bytes)
+			err = s.inUserTransaction(ctx, id, func(q *sqlcgen.Queries) error {
+				user, err = s.linkOIDCAccount(ctx, q, id, provider, info)
 				return err
-			}
+			})
 		} else {
-			if err := s.linkOIDCProvider(&u, provider, info, now); err != nil {
+			err = s.inTransaction(ctx, func(q *sqlcgen.Queries) error {
+				u, err := s.createOIDCUser(ctx, q, provider, info, s.dbNow())
+				// createOIDCUser は、世代の番号の行を 0 で足す。
+				user = oidcUser{id: u.Row.ID.Bytes, roles: u.Roles}
 				return err
-			}
-			if err := saveUser(ctx, q, u); err != nil {
-				return err
-			}
+			})
 		}
-		id, roles = u.Row.ID.Bytes, u.Roles
-		return nil
-	})
-	if err != nil {
-		return uuid.UUID{}, nil, err
+		if errors.Is(err, errOIDCAccountChanged) {
+			continue
+		}
+		if err != nil {
+			return oidcUser{}, err
+		}
+		return user, nil
 	}
-	return id, roles, nil
+	return oidcUser{}, errOIDCAccountChanged
+}
+
+// linkOIDCAccount は、アカウントを探し直し、利用者 id のままなら、連携をつないで保存する。
+// 見つからないか、別の利用者なら、errOIDCAccountChanged を返す。
+func (s *Service) linkOIDCAccount(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, provider string, info oidcUserInfo) (oidcUser, error) {
+	now := s.dbNow()
+	u, found, err := s.findOIDCAccount(ctx, q, provider, info, now)
+	if err != nil {
+		return oidcUser{}, err
+	}
+	if !found || u.Row.ID.Bytes != id {
+		return oidcUser{}, errOIDCAccountChanged
+	}
+	if err := s.linkOIDCProvider(&u, provider, info, now); err != nil {
+		return oidcUser{}, err
+	}
+	if err := saveUser(ctx, q, u); err != nil {
+		return oidcUser{}, err
+	}
+	version, err := loadTokenVersion(ctx, q, id)
+	if err != nil {
+		return oidcUser{}, err
+	}
+	return oidcUser{id: id, roles: u.Roles, tokenVersion: version}, nil
 }
 
 // findOIDCAccount は、つなぐアカウントを探す。Google か GitHub の利用者の ID で

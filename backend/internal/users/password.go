@@ -24,9 +24,10 @@ type SetEmailAndPasswordInput struct {
 //   - 利用者が居なければ、Cookie を消させる 401 の誤りを返す
 //   - 今のパスワードが nowPassword と合わなければ項目 nowPassword に、newPassword と合えば項目 newPassword に文言を集め、
 //     1つでもあれば 400 の入力の誤りを返す。パスワードを持たない利用者では、どちらの照合も合わない
-//   - 新しいパスワードを強さ10でハッシュにして利用者の行を書き、すべての端末のログインの状態を使えなくする
+//   - 新しいパスワードを強さ10でハッシュにして利用者の行を書き、すべての端末のログインの状態を使えなくする。
+//     使えなくできなければ、パスワードを変えずに誤りを返す
 func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, nowPassword, newPassword string) error {
-	err := s.deps.Auth.InTransaction(ctx, func(q *sqlcgen.Queries) error {
+	return s.deps.Auth.InUserTransaction(ctx, userID, func(q *sqlcgen.Queries) error {
 		u, err := auth.LoadUser(ctx, q, userID, auth.ErrCredentialsNotFound(MessageInvalidAccess))
 		if err != nil {
 			return err
@@ -50,12 +51,14 @@ func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, nowPassw
 		if err := s.setPhrase(&u, newPassword); err != nil {
 			return err
 		}
-		return auth.SaveUser(ctx, q, u)
+		if err := auth.SaveUser(ctx, q, u); err != nil {
+			return err
+		}
+		if err := s.deps.Auth.BumpTokenVersion(ctx, q, userID); err != nil {
+			return err
+		}
+		return s.deps.Auth.RemoveAllRefreshTokens(ctx, userID)
 	})
-	if err != nil {
-		return err
-	}
-	return s.deps.Auth.InvalidateSessions(ctx, userID)
 }
 
 // SetEmailAndPassword は、1つのトランザクションの中で、次の順で利用者にメールアドレスとパスワードを設定する。
@@ -74,7 +77,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, nowPassw
 //
 // 確認のメールを送れないときは、トランザクションを戻して誤りを返す。
 func (s *Service) SetEmailAndPassword(ctx context.Context, in SetEmailAndPasswordInput) error {
-	return s.deps.Auth.InTransaction(ctx, func(q *sqlcgen.Queries) error {
+	return s.deps.Auth.InUserTransaction(ctx, in.UserID, func(q *sqlcgen.Queries) error {
 		u, err := auth.LoadUser(ctx, q, in.UserID, auth.ErrCredentialsNotFound(MessageInvalidAccess))
 		if err != nil {
 			return err

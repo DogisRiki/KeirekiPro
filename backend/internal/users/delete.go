@@ -26,7 +26,7 @@ import (
 // どの段で失敗しても、トランザクションを戻して誤りを返す。画像とログインを続けるための値は戻せないので、
 // 消えたまま残る。
 func (s *Service) DeleteUser(ctx context.Context, userID uuid.UUID) error {
-	return s.deps.Auth.InTransaction(ctx, func(q *sqlcgen.Queries) error {
+	return s.deps.Auth.InUserTransaction(ctx, userID, func(q *sqlcgen.Queries) error {
 		u, err := auth.LoadUser(ctx, q, userID, auth.ErrCredentialsNotFound(MessageInvalidAccess))
 		if err != nil {
 			return err

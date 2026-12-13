@@ -3,6 +3,8 @@
 -- 時刻は、user_roles の付与日時だけをデータベースの NOW() で決め、ほかは呼ぶ側が渡す。
 -- 利用者を読む3つの問い合わせは、外部認証の連携とロールを LEFT JOIN でつなぐため、
 -- 連携の数とロールの数を掛けた数の行を返す。呼ぶ側が、重なった行をまとめる。
+-- 世代の番号も同じ文で読む。パスワードのハッシュと世代の番号が、同じ時点の値になるようにするためである。
+-- 世代の番号の行が無いときは 0 を返す。
 
 -- name: GetUserRowsByID :many
 SELECT
@@ -21,11 +23,13 @@ SELECT
     p.provider_user_id AS p_provider_user_id,
     p.created_at AS p_created_at,
     p.updated_at AS p_updated_at,
-    r.name AS r_name
+    r.name AS r_name,
+    COALESCE(v.token_version, 0)::bigint AS v_token_version
 FROM users u
     LEFT JOIN user_auth_providers p ON p.user_id = u.id
     LEFT JOIN user_roles ur ON ur.user_id = u.id
     LEFT JOIN roles r ON r.id = ur.role_id
+    LEFT JOIN user_token_versions v ON v.user_id = u.id
 WHERE u.id = $1;
 
 -- name: GetUserRowsByEmail :many
@@ -45,11 +49,13 @@ SELECT
     p.provider_user_id AS p_provider_user_id,
     p.created_at AS p_created_at,
     p.updated_at AS p_updated_at,
-    r.name AS r_name
+    r.name AS r_name,
+    COALESCE(v.token_version, 0)::bigint AS v_token_version
 FROM users u
     LEFT JOIN user_auth_providers p ON p.user_id = u.id
     LEFT JOIN user_roles ur ON ur.user_id = u.id
     LEFT JOIN roles r ON r.id = ur.role_id
+    LEFT JOIN user_token_versions v ON v.user_id = u.id
 WHERE u.email = $1;
 
 -- 外部認証の連携から利用者を探す。連携は INNER JOIN でつなぐため、
@@ -71,13 +77,20 @@ SELECT
     p.provider_user_id AS p_provider_user_id,
     p.created_at AS p_created_at,
     p.updated_at AS p_updated_at,
-    r.name AS r_name
+    r.name AS r_name,
+    COALESCE(v.token_version, 0)::bigint AS v_token_version
 FROM users u
     INNER JOIN user_auth_providers p ON u.id = p.user_id
     LEFT JOIN user_roles ur ON ur.user_id = u.id
     LEFT JOIN roles r ON r.id = ur.role_id
+    LEFT JOIN user_token_versions v ON v.user_id = u.id
 WHERE p.provider_name = sqlc.arg(provider_name)
     AND p.provider_user_id = sqlc.arg(provider_user_id);
+
+-- 利用者の情報を書き換える操作を1つずつ処理するために、利用者の行をロックする。利用者が居なければ何もしない。
+-- 利用者の行を参照する表への行の追加を止めないように、FOR UPDATE より弱い FOR NO KEY UPDATE を使う。
+-- name: LockUser :exec
+SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE;
 
 -- 利用者を作るか書き換える。作成日時は書き換えない。
 -- メールアドレスの一意の制約に反したときは、データベースがエラーを返す。
@@ -135,6 +148,13 @@ ON CONFLICT (user_id, role_id) DO NOTHING;
 -- 行が無いとき、呼ぶ側は世代の番号を 0 として扱う。
 -- name: GetTokenVersion :one
 SELECT token_version FROM user_token_versions WHERE user_id = $1;
+
+-- 利用者が居なければ行を返さない。世代の番号の行だけが無いときは 0 を返す。
+-- name: GetExistingUserTokenVersion :one
+SELECT COALESCE(v.token_version, 0)::bigint AS token_version
+FROM users u
+    LEFT JOIN user_token_versions v ON v.user_id = u.id
+WHERE u.id = $1;
 
 -- name: InsertTokenVersion :exec
 INSERT INTO user_token_versions (user_id, token_version, updated_at)

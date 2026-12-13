@@ -47,9 +47,10 @@ func SaveUser(ctx context.Context, q *sqlcgen.Queries, u StoredUser) error {
 	return saveUser(ctx, q, u)
 }
 
-// InTransaction は、fn を1つのトランザクションで動かす。fn が誤りを返せば、書いた行をすべて取り消す。
-func (s *Service) InTransaction(ctx context.Context, fn func(q *sqlcgen.Queries) error) error {
-	return s.inTransaction(ctx, fn)
+// InUserTransaction は、利用者 id の情報を書き換える処理 fn を、1つのトランザクションで動かす。同じ利用者の
+// 書き換えは、1つずつ順に動く。fn が誤りを返せば、書いた行をすべて取り消す。fn で呼べないものは inUserTransaction のとおりである。
+func (s *Service) InUserTransaction(ctx context.Context, id uuid.UUID, fn func(q *sqlcgen.Queries) error) error {
+	return s.inUserTransaction(ctx, id, fn)
 }
 
 // PasswordMatches は、パスワードとハッシュを bcrypt で照らす。照らし方は passwordMatches のとおりである。
@@ -75,12 +76,6 @@ func (s *Service) SendEmailVerification(ctx context.Context, email string, subje
 // ClearCurrentEmailVerification は、subjectID の今の確認のリンクの記録を消す。
 func (s *Service) ClearCurrentEmailVerification(ctx context.Context, subjectID uuid.UUID) error {
 	return s.clearCurrentEmailVerification(ctx, subjectID)
-}
-
-// InvalidateSessions は、ログインの状態の世代の番号を1つ上げ、利用者が持つログインを続けるための値をすべて消す。
-// トランザクションの外で呼ぶ。
-func (s *Service) InvalidateSessions(ctx context.Context, userID uuid.UUID) error {
-	return s.invalidateSessions(ctx, userID)
 }
 
 // RemoveAllRefreshTokens は、利用者が持つログインを続けるための値をすべて消す。

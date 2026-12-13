@@ -1001,7 +1001,7 @@ func TestRun_PassesUserHandlers(t *testing.T) {
 	}
 	secret := strings.Repeat("s", 64)
 	token, err := auth.New(auth.Deps{Pool: pool, JWT: config.JWT{Secret: secret, AccessTokenValidity: time.Hour}}).
-		IssueAccessToken(t.Context(), userID, []string{"USER"})
+		IssueAccessToken(userID, []string{"USER"}, 0)
 	if err != nil {
 		t.Fatalf("ログインの状態の値を作れません: %v", err)
 	}
@@ -1086,7 +1086,7 @@ func TestRun_PassesResumeHandlers(t *testing.T) {
 	}
 	secret := strings.Repeat("s", 64)
 	token, err := auth.New(auth.Deps{Pool: pool, JWT: config.JWT{Secret: secret, AccessTokenValidity: time.Hour}}).
-		IssueAccessToken(t.Context(), userID, []string{"USER"})
+		IssueAccessToken(userID, []string{"USER"}, 0)
 	if err != nil {
 		t.Fatalf("ログインの状態の値を作れません: %v", err)
 	}
@@ -1148,7 +1148,7 @@ func TestRun_PassesPDFEngineToResume(t *testing.T) {
 	userID := uuid.MustParse("00000000-0000-4000-8000-000000000001")
 	secret := strings.Repeat("s", 64)
 	token, err := auth.New(auth.Deps{Pool: pool, JWT: config.JWT{Secret: secret, AccessTokenValidity: time.Hour}}).
-		IssueAccessToken(t.Context(), userID, []string{"USER"})
+		IssueAccessToken(userID, []string{"USER"}, 0)
 	if err != nil {
 		t.Fatalf("ログインの状態の値を作れません: %v", err)
 	}

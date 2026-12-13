@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/crypto/bcrypt"
 
@@ -49,11 +50,15 @@ type account struct {
 	PendingEmail pgtype.Text
 	// Roles は、knownRoles の順に並べた役割の名前である。役割が無ければ空の並びで、nil にしない。
 	Roles []string
+	// TokenVersion は、PasswordHash と同じ時点の世代の番号である。
+	TokenVersion int64
 }
 
 // Login は、メールアドレスとパスワードでログインする。利用者が無ければ登録の途中の記録を照らし、
 // パスワードを照らし、メールアドレスの確認が済んでいるかを確かめてから、2段階認証が有効なら確認のコードを送り、
 // そうでなければログインの状態の値2つを発行する。
+// パスワードを照らしたあとに利用者を読み直し、パスワードが変わっているか利用者が居なければ、パスワードが違うときと
+// 同じ誤りにする。パスワードを照らすには時間がかかり、その間にパスワードの変更か退会が終わることがあるためである。
 func (s *Service) Login(ctx context.Context, email, password string) (LoginResult, error) {
 	user, ok, err := s.findAccountByEmail(ctx, email)
 	if err != nil {
@@ -69,17 +74,25 @@ func (s *Service) Login(ctx context.Context, email, password string) (LoginResul
 	if !match {
 		return LoginResult{}, errInvalidCredentials()
 	}
+	checked := user.PasswordHash
+	user, ok, err = s.findAccountByID(ctx, user.ID)
+	if err != nil {
+		return LoginResult{}, err
+	}
+	if !ok || user.PasswordHash != checked {
+		return LoginResult{}, errInvalidCredentials()
+	}
 	if !user.EmailVerified {
 		return LoginResult{}, errEmailNotVerified(KindUnverifiedAccountEmail)
 	}
 	if user.TwoFactorEnabled {
-		challenge, err := s.issueTwoFactor(ctx, user.ID, user.Email.String)
+		challenge, err := s.issueTwoFactor(ctx, user.ID, user.Email.String, user.PasswordHash.String)
 		if err != nil {
 			return LoginResult{}, err
 		}
 		return LoginResult{TwoFactorChallenge: challenge}, nil
 	}
-	session, err := s.issueSession(ctx, user.ID, user.Roles)
+	session, err := s.issueSession(ctx, user.ID, user.Roles, user.TokenVersion)
 	if err != nil {
 		return LoginResult{}, err
 	}
@@ -108,7 +121,8 @@ func (s *Service) rejectWithoutAccount(ctx context.Context, email, password stri
 
 // VerifyTwoFactor は、2段階認証の途中の記録の値 challenge と確認のコード code を照らし、合えば
 // ログインの状態の値2つを発行する。途中の記録と確認のコードを消してから利用者を読み、
-// 利用者が居なければ MessageUserInfoUnavailable で断る。Cookie が無いときも、受け口は空の challenge を渡す。
+// 利用者が居なければ MessageUserInfoUnavailable で断る。途中の記録を作ったあとにパスワードが変わっていれば、
+// MessageInvalidTwoFactorSession で断る。Cookie が無いときも、受け口は空の challenge を渡す。
 func (s *Service) VerifyTwoFactor(ctx context.Context, challenge, code string) (SessionTokens, error) {
 	userID, err := s.checkTwoFactor(ctx, challenge, code)
 	if err != nil {
@@ -121,11 +135,17 @@ func (s *Service) VerifyTwoFactor(ctx context.Context, challenge, code string) (
 	if !ok {
 		return SessionTokens{}, errBusiness(MessageUserInfoUnavailable)
 	}
-	return s.issueSession(ctx, user.ID, user.Roles)
+	if !s.twoFactorPasswordUnchanged(challenge, user.PasswordHash.String) {
+		return SessionTokens{}, errBusiness(MessageInvalidTwoFactorSession)
+	}
+	return s.issueSession(ctx, user.ID, user.Roles, user.TokenVersion)
 }
 
 // Refresh は、ログインを続けるための値から、新しいログインの状態の値を作る。
-// 値が無いか見つからないときは 401 で断り、値の世代の番号が今の世代の番号と違うときは、値を消してから 401 で断る。空の値は、Cookie が無いときと同じに扱う。
+// 値が無いか見つからないときは 401 で断り、利用者が居ないときと、値の世代の番号が今の世代の番号と違うときは、
+// 値を消してから 401 で断る。空の値は、Cookie が無いときと同じに扱う。
+// 新しいログインの状態の値には、ログインを続けるための値の世代の番号を使う。番号を照らしたあとにログインの状態を
+// すべて使えなくしたときに、新しい値も使えないようにするためである。
 func (s *Service) Refresh(ctx context.Context, refreshToken string) (string, error) {
 	if refreshToken == "" {
 		return "", errUnauthenticated()
@@ -137,17 +157,18 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (string, err
 	if !ok {
 		return "", errUnauthenticated()
 	}
-	version, err := s.tokenVersion(ctx, info.UserID)
-	if err != nil {
-		return "", err
+	version, err := sqlcgen.New(s.deps.Pool).GetExistingUserTokenVersion(ctx, pgtype.UUID{Bytes: info.UserID, Valid: true})
+	gone := errors.Is(err, pgx.ErrNoRows)
+	if err != nil && !gone {
+		return "", fmt.Errorf("auth: 利用者の世代の番号を読めない: %w", err)
 	}
-	if info.TokenVersion != version {
+	if gone || info.TokenVersion != version {
 		if err := s.removeRefreshToken(ctx, refreshToken); err != nil {
 			return "", err
 		}
 		return "", errUnauthenticated()
 	}
-	return s.IssueAccessToken(ctx, info.UserID, info.Roles)
+	return s.IssueAccessToken(info.UserID, info.Roles, info.TokenVersion)
 }
 
 // Logout は、ログインを続けるための値から、無ければログインの状態の値から利用者を特定し、特定できたら利用者のログインの状態をすべて使えなくし、最後にログインを続けるための値を消す。
@@ -193,14 +214,10 @@ func (s *Service) logoutUser(ctx context.Context, refreshToken, accessToken stri
 	return p.UserID, true, nil
 }
 
-// issueSession は、世代の番号を読み、ログインの状態の値を作り、
-// 読んだ世代の番号でログインを続けるための値を作る。
-func (s *Service) issueSession(ctx context.Context, userID uuid.UUID, roles []string) (SessionTokens, error) {
-	version, err := s.tokenVersion(ctx, userID)
-	if err != nil {
-		return SessionTokens{}, err
-	}
-	access, err := s.IssueAccessToken(ctx, userID, roles)
+// issueSession は、世代の番号が version の、ログインの状態の値とログインを続けるための値を作る。
+// version には、ログインを認めたときに、利用者と一緒に読んだ番号を渡す。
+func (s *Service) issueSession(ctx context.Context, userID uuid.UUID, roles []string, version int64) (SessionTokens, error) {
+	access, err := s.IssueAccessToken(userID, roles, version)
 	if err != nil {
 		return SessionTokens{}, err
 	}
@@ -275,6 +292,7 @@ func accountFromRows(rows []sqlcgen.GetUserRowsByEmailRow) (account, bool, error
 		EmailVerified:    first.UEmail.Valid && first.UEmailVerifiedAt.Valid,
 		PendingEmail:     first.UPendingEmail,
 		Roles:            roles,
+		TokenVersion:     first.VTokenVersion,
 	}, true, nil
 }
 

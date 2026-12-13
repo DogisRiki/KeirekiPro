@@ -96,7 +96,8 @@ func (s *Service) VerifyPasswordResetToken(ctx context.Context, token string) er
 // ResetPassword は、次の順で、パスワードを再設定する。
 //
 //  1. 再設定の値の記録が無ければ、400 の「リセットリンクが無効または期限切れです。…」で断る
-//  2. 1つのトランザクションで、利用者を読み(居なければ Cookie を消させる 401 の「不正なアクセスです。」)、
+//  2. 利用者の順番を待ち、1つのトランザクションで、1 と同じ確かめをもう一度行い(同じリンクの先の再設定が、待つ間に
+//     記録を消すことがあるため)、利用者を読み(居なければ Cookie を消させる 401 の「不正なアクセスです。」)、
 //     新しいパスワードのハッシュと更新日時を書き、再設定の値の記録を消し、世代の番号を1つ上げ、
 //     ログインを続けるための値をすべて消す。途中で誤りがあれば、データベースの書き換えを取り消す
 func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) error {
@@ -107,7 +108,10 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 	if !ok {
 		return errBusiness(MessageInvalidResetLink)
 	}
-	return s.inTransaction(ctx, func(q *sqlcgen.Queries) error {
+	return s.inUserTransaction(ctx, userID, func(q *sqlcgen.Queries) error {
+		if err := s.VerifyPasswordResetToken(ctx, token); err != nil {
+			return err
+		}
 		u, err := loadStoredUserOr(ctx, q, userID, errCredentialsNotFound(MessageInvalidAccess))
 		if err != nil {
 			return err

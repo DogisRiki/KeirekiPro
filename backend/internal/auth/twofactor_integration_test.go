@@ -18,6 +18,9 @@ import (
 // twoFactorTestCode は、twoFactorRandom の乱数の先頭の4バイト 0x0001E240 から作られる確認のコードである。
 const twoFactorTestCode = "123456"
 
+// twoFactorTestHash は、途中の記録の値を作るときに渡す、パスワードのハッシュの代わりの文字列である。
+const twoFactorTestHash = "hash-at-login"
+
 // newTwoFactorService は、テストの Valkey と偽の SES と、開発環境と同じ設定の値を使う Service と、
 // Redis に直に読み書きするクライアントと、偽の SES を作る。random が nil なら、本番と同じ乱数を使う。
 func newTwoFactorService(t *testing.T, random func([]byte) (int, error)) (*Service, redis.UniversalClient, *fakeSES) {
@@ -39,7 +42,7 @@ func newTwoFactorService(t *testing.T, random func([]byte) (int, error)) (*Servi
 }
 
 // twoFactorRandom は、確認のコードの4バイトのあとに、テストごとに違う32バイトを返す乱数の関数と、
-// その32バイトから作られる途中の記録の値を返す。
+// その32バイトから作られる、途中の記録の値の「.」の前の部分を返す。
 func twoFactorRandom() (func([]byte) (int, error), string) {
 	a, b := uuid.New(), uuid.New()
 	raw := append([]byte{0x00, 0x01, 0xE2, 0x40}, a[:]...)
@@ -79,12 +82,12 @@ func TestTwoFactor_TTL10Minutes(t *testing.T) {
 	s, client, mailer := newTwoFactorService(t, random)
 	userID := uuid.New()
 
-	token, err := s.issueTwoFactor(t.Context(), userID, "two-factor@example.com")
+	token, err := s.issueTwoFactor(t.Context(), userID, "two-factor@example.com", twoFactorTestHash)
 	if err != nil {
 		t.Fatalf("issueTwoFactor: %v", err)
 	}
-	if token != wantToken {
-		t.Errorf("途中の記録の値 = %q, want %q", token, wantToken)
+	if want := wantToken + "." + s.twoFactorPasswordCheck(twoFactorTestHash); token != want {
+		t.Errorf("途中の記録の値 = %q, want %q", token, want)
 	}
 	codeKey := "2fa:" + userID.String()
 	if got := rawValue(t, client, codeKey); got != twoFactorTestCode {
@@ -116,7 +119,7 @@ func TestTwoFactor_ChallengeIsJSON(t *testing.T) {
 	s, client, _ := newTwoFactorService(t, random)
 	userID := uuid.MustParse("66666666-7777-8888-9999-aaaaaaaaaaaa")
 
-	token, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com")
+	token, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com", twoFactorTestHash)
 	if err != nil {
 		t.Fatalf("issueTwoFactor: %v", err)
 	}
@@ -138,7 +141,7 @@ func TestTwoFactor_WrongCodeKeepsTTL(t *testing.T) {
 	random, _ := twoFactorRandom()
 	s, client, _ := newTwoFactorService(t, random)
 	userID := uuid.New()
-	token, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com")
+	token, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com", twoFactorTestHash)
 	if err != nil {
 		t.Fatalf("issueTwoFactor: %v", err)
 	}
@@ -179,7 +182,7 @@ func TestTwoFactor_FifthWrongCodeDeletes(t *testing.T) {
 	random, _ := twoFactorRandom()
 	s, client, _ := newTwoFactorService(t, random)
 	userID := uuid.New()
-	token, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com")
+	token, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com", twoFactorTestHash)
 	if err != nil {
 		t.Fatalf("issueTwoFactor: %v", err)
 	}
@@ -214,7 +217,7 @@ func TestTwoFactor_Check(t *testing.T) {
 		random, _ := twoFactorRandom()
 		s, client, _ := newTwoFactorService(t, random)
 		userID := uuid.New()
-		token, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com")
+		token, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com", twoFactorTestHash)
 		if err != nil {
 			t.Fatalf("issueTwoFactor: %v", err)
 		}
@@ -264,7 +267,7 @@ func TestTwoFactor_Check(t *testing.T) {
 		random, _ := twoFactorRandom()
 		s, client, _ := newTwoFactorService(t, random)
 		userID := uuid.New()
-		token, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com")
+		token, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com", twoFactorTestHash)
 		if err != nil {
 			t.Fatalf("issueTwoFactor: %v", err)
 		}
@@ -328,7 +331,7 @@ func TestTwoFactor_Errors(t *testing.T) {
 	ctx := t.Context()
 	t.Run("確認のコードの乱数", func(t *testing.T) {
 		s, _, mailer := newTwoFactorService(t, fixedRandom(make([]byte, 3)))
-		if _, err := s.issueTwoFactor(ctx, uuid.New(), "two-factor@example.com"); err == nil {
+		if _, err := s.issueTwoFactor(ctx, uuid.New(), "two-factor@example.com", twoFactorTestHash); err == nil {
 			t.Error("issueTwoFactor が誤りを返さない")
 		}
 		if len(mailer.got) != 0 {
@@ -338,7 +341,7 @@ func TestTwoFactor_Errors(t *testing.T) {
 	t.Run("途中の記録の値の乱数", func(t *testing.T) {
 		s, client, mailer := newTwoFactorService(t, fixedRandom([]byte{0x00, 0x01, 0xE2, 0x40, 0x01}))
 		userID := uuid.New()
-		if _, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com"); err == nil {
+		if _, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com", twoFactorTestHash); err == nil {
 			t.Error("issueTwoFactor が誤りを返さない")
 		}
 		if len(mailer.got) != 0 {
@@ -354,10 +357,11 @@ func TestTwoFactor_Errors(t *testing.T) {
 		s, client, mailer := newTwoFactorService(t, random)
 		mailer.err = errors.New("ses down")
 		userID := uuid.New()
-		if _, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com"); !errors.Is(err, mailer.err) {
+		if _, err := s.issueTwoFactor(ctx, userID, "two-factor@example.com", twoFactorTestHash); !errors.Is(err, mailer.err) {
 			t.Errorf("issueTwoFactor の誤り = %v, want SES の誤りを包む", err)
 		}
-		if !keyExists(t, client, "2fa:"+userID.String()) || !keyExists(t, client, "2fa:challenge:"+wantToken) {
+		challengeKey := "2fa:challenge:" + wantToken + "." + s.twoFactorPasswordCheck(twoFactorTestHash)
+		if !keyExists(t, client, "2fa:"+userID.String()) || !keyExists(t, client, challengeKey) {
 			t.Error("置いた値が消えた(SES の誤りでも消さない)")
 		}
 	})
@@ -367,7 +371,7 @@ func TestTwoFactor_Errors(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := New(Deps{Redis: closed, SES: &fakeSES{}})
-		if _, err := s.issueTwoFactor(ctx, uuid.New(), "two-factor@example.com"); !errors.Is(err, redis.ErrClosed) {
+		if _, err := s.issueTwoFactor(ctx, uuid.New(), "two-factor@example.com", twoFactorTestHash); !errors.Is(err, redis.ErrClosed) {
 			t.Errorf("issueTwoFactor の誤り = %v, want redis.ErrClosed を包む", err)
 		}
 		if _, err := s.checkTwoFactor(ctx, "v", "123456"); !errors.Is(err, redis.ErrClosed) {

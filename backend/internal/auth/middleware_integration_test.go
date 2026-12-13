@@ -32,14 +32,14 @@ func TestIdentify_InvalidTokenClearsCookie(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	svc := newDBTokenService(now)
 	id := insertTestUser(t, 0)
-	old, err := svc.IssueAccessToken(t.Context(), id, []string{"USER"})
+	old, err := svc.IssueAccessToken(id, []string{"USER"}, 0)
 	if err != nil {
 		t.Fatalf("IssueAccessToken: %v", err)
 	}
 	if err := svc.BumpTokenVersion(t.Context(), sqlcgen.New(testPool), id); err != nil {
 		t.Fatalf("BumpTokenVersion: %v", err)
 	}
-	expired, err := newDBTokenService(now.Add(-time.Hour)).IssueAccessToken(t.Context(), id, nil)
+	expired, err := newDBTokenService(now.Add(-time.Hour)).IssueAccessToken(id, nil, 0)
 	if err != nil {
 		t.Fatalf("IssueAccessToken: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestIdentify_DoesNotCheckUserExists(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	svc := newDBTokenService(now)
 	id := insertTestUser(t, 0)
-	token, err := svc.IssueAccessToken(t.Context(), id, []string{"USER"})
+	token, err := svc.IssueAccessToken(id, []string{"USER"}, 0)
 	if err != nil {
 		t.Fatalf("IssueAccessToken: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestIdentify_DoesNotCheckUserExists(t *testing.T) {
 func TestIdentify_DBError500(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	id := insertTestUser(t, 0)
-	token, err := newDBTokenService(now).IssueAccessToken(t.Context(), id, nil)
+	token, err := newDBTokenService(now).IssueAccessToken(id, nil, 0)
 	if err != nil {
 		t.Fatalf("IssueAccessToken: %v", err)
 	}
