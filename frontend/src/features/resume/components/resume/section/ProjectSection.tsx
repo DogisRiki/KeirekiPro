@@ -319,6 +319,11 @@ export const ProjectSection = () => {
                 )}
             </FormControl>
             {/* 技術スタック */}
+            {!!errors.techStack?.length && (
+                <FormHelperText error sx={{ whiteSpace: "pre-line", mb: 1 }}>
+                    {stringListToBulletList(errors.techStack)}
+                </FormHelperText>
+            )}
             <TechStackFieldList />
         </>
     );
