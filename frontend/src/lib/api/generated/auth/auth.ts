@@ -711,7 +711,8 @@ export const getVerifyTwoFactorAuthUrl = () => {
 
 /**
  * `twoFactorChallenge` の Cookie と認証コードを確かめ、ログインを済ませる。
- * Cookie が無い、期限切れ、コードが違う、試行回数の上限に達したときは 400。
+ * Cookie が無い、期限切れ、コードが違う、ログインごとの試行回数の上限に達した、
+ * アカウントごとの誤りの回数の上限に達したときは 400。
  * @summary 二段階認証の認証コードの確認
  */
 export const verifyTwoFactorAuth = async (twoFactorAuthRequest: TwoFactorAuthRequest, options?: Parameters<typeof publicFetch>[1]): Promise<verifyTwoFactorAuthResponseSuccess> => {
@@ -765,7 +766,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * `twoFactorChallenge` の Cookie と認証コードを確かめ、ログインを済ませる。
- * Cookie が無い、期限切れ、コードが違う、試行回数の上限に達したときは 400。
+ * Cookie が無い、期限切れ、コードが違う、ログインごとの試行回数の上限に達した、
+ * アカウントごとの誤りの回数の上限に達したときは 400。
  * @summary 二段階認証の認証コードの確認
  */
 export const useVerifyTwoFactorAuth = <TError = BadRequestResponse | InternalServerErrorResponse,

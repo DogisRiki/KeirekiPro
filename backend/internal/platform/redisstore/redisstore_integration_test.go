@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -94,3 +95,98 @@ func TestConsumeIfEqual(t *testing.T) {
 }
 
 func ptr(s string) *string { return &s }
+
+// TestReplaceIfEqual は、値が渡した値と同じときだけ置き換えて残りの有効な時間を保ち、有効な時間が無ければ
+// 渡した時間を付け、キーが無いか値が違えば何も変えないことを確かめる。
+func TestReplaceIfEqual(t *testing.T) {
+	client := New(Options{Addr: testAddr})
+	t.Cleanup(func() { _ = client.Close() })
+	ctx := t.Context()
+	const key = "replace-if-equal"
+
+	tests := []struct {
+		name       string
+		stored     string
+		ttl        time.Duration
+		wantResult int64
+		wantValue  string
+		wantTTL    time.Duration
+	}{
+		{name: "同じ値なら有効な時間を保って置き換える", stored: "old", ttl: time.Hour, wantResult: 1, wantValue: "new", wantTTL: time.Hour},
+		{name: "有効な時間が無ければ付ける", stored: "old", wantResult: 1, wantValue: "new", wantTTL: time.Minute},
+		{name: "違う値なら変えない", stored: "other", ttl: time.Hour, wantValue: "other", wantTTL: time.Hour},
+		{name: "キーが無ければ作らない"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := client.Del(ctx, key).Err(); err != nil {
+				t.Fatal(err)
+			}
+			if tt.stored != "" {
+				if err := client.Set(ctx, key, tt.stored, tt.ttl).Err(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := ReplaceIfEqual.Run(ctx, client, []string{key}, "old", "new", time.Minute.Milliseconds()).Int64()
+			if err != nil {
+				t.Fatalf("スクリプトを動かせません: %v", err)
+			}
+			if got != tt.wantResult {
+				t.Errorf("スクリプトの結果 = %d, want %d", got, tt.wantResult)
+			}
+			if v := client.Get(ctx, key).Val(); v != tt.wantValue {
+				t.Errorf("値 = %q, want %q", v, tt.wantValue)
+			}
+			if ttl := max(client.PTTL(ctx, key).Val(), 0); ttl > tt.wantTTL || ttl < tt.wantTTL-10*time.Second {
+				t.Errorf("有効な時間 = %v, want %v", ttl, tt.wantTTL)
+			}
+		})
+	}
+}
+
+// TestCountUpTo は、CountUpTo が上限まで数えて上限で 0 を返し、有効な時間を最初だけ付けることと、Uncount が
+// 回数を1つ戻し、0になるか、キーが無いときは、キーを残さないことを確かめる。
+func TestCountUpTo(t *testing.T) {
+	client := New(Options{Addr: testAddr})
+	t.Cleanup(func() { _ = client.Close() })
+	ctx := t.Context()
+	const key = "count-up-to"
+	count := func(want int64) {
+		t.Helper()
+		got, err := CountUpTo.Run(ctx, client, []string{key}, 2, time.Hour.Milliseconds()).Int64()
+		if err != nil || got != want {
+			t.Errorf("CountUpTo = %d, %v, want %d", got, err, want)
+		}
+	}
+	uncount := func(want int64) {
+		t.Helper()
+		got, err := Uncount.Run(ctx, client, []string{key}).Int64()
+		if err != nil || got != want {
+			t.Errorf("Uncount = %d, %v, want %d", got, err, want)
+		}
+	}
+	wantTTL := func(want time.Duration) {
+		t.Helper()
+		if ttl := client.PTTL(ctx, key).Val(); ttl > want || ttl < want-10*time.Second {
+			t.Errorf("有効な時間 = %v, want %v", ttl, want)
+		}
+	}
+
+	count(1)
+	wantTTL(time.Hour)
+	if err := client.Expire(ctx, key, time.Minute).Err(); err != nil {
+		t.Fatal(err)
+	}
+	count(2)
+	count(0)
+	uncount(1)
+	wantTTL(time.Minute)
+	count(2)
+	uncount(1)
+	for range 2 {
+		uncount(0)
+		if n := client.Exists(ctx, key).Val(); n != 0 {
+			t.Error("回数が0なのにキーが残った")
+		}
+	}
+}

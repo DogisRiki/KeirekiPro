@@ -139,3 +139,41 @@ func (s *Service) consumeTextIfEqual(ctx context.Context, key, text string) (boo
 	}
 	return n == 1, nil
 }
+
+// replaceRecordIfEqual は、キーの値が text と同じときだけ、残りの有効な時間のまま、記録 v の JSON に置き換える。
+// 置き換えたら真を返す。キーに有効な時間が無いときは、ttl を付ける。
+func (s *Service) replaceRecordIfEqual(ctx context.Context, key, text string, v any, ttl time.Duration) (bool, error) {
+	if err := checkTTL(ttl); err != nil {
+		return false, err
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return false, fmt.Errorf("auth: 記録を JSON にできない: %w", err)
+	}
+	n, err := redisstore.ReplaceIfEqual.Run(ctx, s.deps.Redis, []string{key}, text, string(b), ttl.Milliseconds()).Int64()
+	if err != nil {
+		return false, fmt.Errorf("auth: Redis の値を比べて置き換えられない: %w", err)
+	}
+	return n == 1, nil
+}
+
+// countUpTo は、キーの回数が limit より少ないときだけ1つ増やし、増やしたあとの回数を返す。limit に達していれば、
+// 増やさずに0を返す。有効な時間 ttl は、最初に数えたときだけ付ける。
+func (s *Service) countUpTo(ctx context.Context, key string, limit int, ttl time.Duration) (int, error) {
+	if err := checkTTL(ttl); err != nil {
+		return 0, err
+	}
+	n, err := redisstore.CountUpTo.Run(ctx, s.deps.Redis, []string{key}, limit, ttl.Milliseconds()).Int()
+	if err != nil {
+		return 0, fmt.Errorf("auth: Redis の回数を増やせない: %w", err)
+	}
+	return n, nil
+}
+
+// uncount は、countUpTo で増やした回数を1つ戻す。
+func (s *Service) uncount(ctx context.Context, key string) error {
+	if err := redisstore.Uncount.Run(ctx, s.deps.Redis, []string{key}).Err(); err != nil {
+		return fmt.Errorf("auth: Redis の回数を戻せない: %w", err)
+	}
+	return nil
+}
