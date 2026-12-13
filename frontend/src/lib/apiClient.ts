@@ -2,7 +2,7 @@ import { toastMessage } from "@/config/messages";
 import { paths } from "@/config/paths";
 import { handleApiError } from "@/lib/apiErrorHandler";
 import { readXsrfToken, XSRF_HEADER_NAME } from "@/lib/csrf";
-import { useUserAuthStore } from "@/stores";
+import { onUserSessionEnd, useUserAuthStore } from "@/stores";
 
 /**
  * ヘッダ Accept を渡さないときに付ける値。今まで使っていた axios の初めの値と同じにする
@@ -129,9 +129,42 @@ const readBody = async (response: Response, responseType: ApiRequestInit["respon
 };
 
 /**
- * 要求を1回送り、成功なら答えを返し、失敗なら ApiError を投げる。待つ時間の上限は設けず、送り直さない
+ * ログインが終わった回数。要求を始めたときから増えていれば、その要求は前のログインのものである
  */
-const send = async <T>(path: string, options: ApiRequestInit, kind: RequestKind): Promise<T> => {
+let endedSessions = 0;
+
+/**
+ * 動いているトークンの取り直し。動いていないときは null。取り直しが終わるか、ログインが終わったら消す
+ */
+let refreshing: Promise<void> | null = null;
+
+onUserSessionEnd(() => {
+    endedSessions += 1;
+    refreshing = null;
+});
+
+/**
+ * 今のログインを覚え、そのログインが終わったあとに呼ぶと取り消しとして失敗する関数を返す
+ */
+const watchSession = () => {
+    const startedAt = endedSessions;
+    return () => {
+        if (endedSessions !== startedAt) {
+            throw new DOMException("ログインが終わったため、要求を取り消した", "AbortError");
+        }
+    };
+};
+
+/**
+ * 要求を1回送り、成功なら答えを返し、失敗なら ApiError を投げる。待つ時間の上限は設けず、送り直さない。
+ * ログインが終わったあとに届いた答えと失敗は捨て、取り消しとして失敗する
+ */
+const send = async <T>(
+    path: string,
+    options: ApiRequestInit,
+    kind: RequestKind,
+    assertSameSession = watchSession(),
+): Promise<T> => {
     const { accept, responseType, skipAuthRefresh: _skipAuthRefresh, ...init } = options;
     const url = buildUrl(path);
     const headers = buildHeaders(url, init, accept, kind);
@@ -142,6 +175,7 @@ const send = async <T>(path: string, options: ApiRequestInit, kind: RequestKind)
         response = await fetch(url, { ...init, headers, credentials: "include" });
         data = await readBody(response, responseType);
     } catch (error) {
+        assertSameSession();
         // 本文を読む途中で切れたときも、答えが返らないときと同じに扱う
         if (isAbortError(error)) {
             throw error;
@@ -149,6 +183,7 @@ const send = async <T>(path: string, options: ApiRequestInit, kind: RequestKind)
         throw new ApiError(0, undefined, new Headers());
     }
 
+    assertSameSession();
     if (response.status < 200 || response.status > 299) {
         throw new ApiError(response.status, data, response.headers);
     }
@@ -165,29 +200,31 @@ const rethrowWithHandling = async (error: unknown): Promise<never> => {
 };
 
 /**
- * 動いているトークンの取り直し。動いていないときは null。取り直しが終わったら消す
- */
-let refreshing: Promise<void> | null = null;
-
-/**
  * トークンを取り直す。取り直しが動いていれば、同じ取り直しを待つ。
  * 取り直せなければ、共通のエラーの扱いのあとに、知らせを残し、ログアウトの状態にし、ログインの画面に移り、取り消しとして失敗する
  */
 const refreshToken = (): Promise<void> => {
-    refreshing ??= (async () => {
+    if (refreshing) return refreshing;
+    const current = (async () => {
         try {
             await send(REFRESH_PATH, { method: "POST", body: JSON.stringify(null) }, "public");
         } catch (error) {
+            // 取り直している間にログインが終わったときは、知らせも画面の移動も出さない
+            if (isAbortError(error)) {
+                throw error;
+            }
             await handleApiError(error);
             sessionStorage.setItem("global-toast", JSON.stringify({ m: toastMessage.unauthorized, t: "error" }));
             useUserAuthStore.getState().setLogout();
             window.location.replace(paths.login);
             throw new DOMException("トークンを取り直せなかったため、要求を取り消した", "AbortError");
-        } finally {
-            refreshing = null;
         }
-    })();
-    return refreshing;
+    })().finally(() => {
+        // ログインが終わったあとに始まった、次のログインの取り直しは消さない
+        if (refreshing === current) refreshing = null;
+    });
+    refreshing = current;
+    return current;
 };
 
 /**
@@ -195,18 +232,19 @@ const refreshToken = (): Promise<void> => {
  * 取り直しが動いていれば待ってから送り、401 ならトークンを1回だけ取り直して1回だけ送り直す
  */
 export const protectedFetch = async <T = ApiResponse<unknown>>(url: string, options: ApiRequestInit): Promise<T> => {
+    const assertSameSession = watchSession();
     if (refreshing) {
         await refreshing;
     }
     try {
-        return await send<T>(url, options, "protected");
+        return await send<T>(url, options, "protected", assertSameSession);
     } catch (error) {
         if (!isApiError(error) || error.status !== 401 || options.skipAuthRefresh) {
             return rethrowWithHandling(error);
         }
     }
     await refreshToken();
-    return send<T>(url, options, "protected").catch(rethrowWithHandling);
+    return send<T>(url, options, "protected", assertSameSession).catch(rethrowWithHandling);
 };
 
 /**

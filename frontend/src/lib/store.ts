@@ -102,20 +102,60 @@ const writeSaved = (name: string, state: unknown) => {
 };
 
 /**
+ * 同じブラウザのほかのタブが値を保存したときに動かす関数
+ * @param saved ほかのタブが保存した値。読めないときは undefined
+ * @param state このタブの今の状態
+ * @param applyWithoutSaving このタブの状態だけを変える関数。ほかのタブの値を上書きしないように、localStorage には書かない
+ */
+export type SavedElsewhereHandler<S> = (
+    saved: Record<string, unknown> | undefined,
+    state: S,
+    applyWithoutSaving: (partial: Partial<S>) => void,
+) => void;
+
+/**
  * 状態の置き場を、ブラウザの localStorage に保存する形にする。
  * 呼んだときに保存した値を同期で読んで状態に重ね、そのあとは状態が変わるたびに pick の値を書く
  * @param name localStorage に書くときの名前
  * @param store 保存する状態の置き場
  * @param pick 状態から保存する欄を選ぶ関数。関数の欄は選ばない
+ * @param onSavedElsewhere 同じブラウザのほかのタブが値を保存したときに動かす関数
  * @returns 渡した状態の置き場
  */
-export const persist = <S extends object, P>(name: string, store: Store<S>, pick: (state: S) => P): Store<S> => {
+export const persist = <S extends object, P>(
+    name: string,
+    store: Store<S>,
+    pick: (state: S) => P,
+    onSavedElsewhere?: SavedElsewhereHandler<S>,
+): Store<S> => {
     const saved = readSaved(name);
     if (saved) {
         store.setState(saved as Partial<S>);
     }
+    let saving = true;
     store.subscribe((state) => {
-        writeSaved(name, pick(state));
+        if (saving) writeSaved(name, pick(state));
     });
+
+    if (onSavedElsewhere) {
+        const applyWithoutSaving = (partial: Partial<S>) => {
+            saving = false;
+            try {
+                store.setState(partial);
+            } finally {
+                saving = true;
+            }
+        };
+        const notify = () => onSavedElsewhere(readSaved(name), store.getState(), applyWithoutSaving);
+
+        window.addEventListener("storage", (event) => {
+            // key が null のときは、保存した値がすべて消えている
+            if (event.key === name || event.key === null) notify();
+        });
+        // ブラウザが残しておいた画面を「戻る」で出し直したときは、その間の変化の知らせが届いていないので、読み直す
+        window.addEventListener("pageshow", (event) => {
+            if (event.persisted) notify();
+        });
+    }
     return store;
 };

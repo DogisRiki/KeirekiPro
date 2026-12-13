@@ -477,6 +477,98 @@ describe("apiClient", () => {
         });
     });
 
+    describe("送ったあとにログインが終わったとき", () => {
+        const user = { id: "user-1" } as User;
+
+        beforeEach(() => {
+            useUserAuthStore.setState({ user, isAuthenticated: true });
+        });
+
+        const caught = (promise: Promise<unknown>) => promise.catch((error: unknown) => error);
+
+        it.each([
+            ["成功の答え", () => Promise.resolve(jsonResponse({ id: "r-1" }))],
+            ["入力の誤りの答え", () => Promise.resolve(jsonResponse({ message: "誤り", errors: {} }, 400))],
+            ["トークンの期限切れの答え", () => Promise.resolve(jsonResponse({}, 401))],
+            ["許されていない答え", () => Promise.resolve(jsonResponse({}, 403))],
+            ["サーバーのエラーの答え", () => Promise.resolve(jsonResponse({}, 500))],
+            ["答えが返らない失敗", () => Promise.reject(new TypeError("Failed to fetch"))],
+        ])("%sを捨て、取り消しとして失敗し、画面を動かさない", async (_, arrive) => {
+            const gate = deferred<void>();
+            const calls = routeFetch(() => gate.promise.then(arrive));
+
+            const request = caught(protectedFetch("/api/resumes", { method: "GET" }));
+            useUserAuthStore.getState().setLogout();
+            gate.resolve();
+
+            expect(isAbortError(await request)).toBe(true);
+            expect(calls.map((call) => call.url)).toEqual([`${API_URL}/resumes`]);
+            expect(assign).not.toHaveBeenCalled();
+            expect(replace).not.toHaveBeenCalled();
+            expect(useNotificationStore.getState().message).toBeNull();
+            expect(useErrorMessageStore.getState().message).toBeNull();
+        });
+
+        it("別の利用者に替わったときも、前の利用者の答えを捨てる", async () => {
+            const answer = deferred<Response>();
+            routeFetch(() => answer.promise);
+
+            const request = caught(protectedFetch("/api/resumes", { method: "GET" }));
+            useUserAuthStore.getState().setLogin({ id: "user-2" } as User);
+            answer.resolve(jsonResponse({ id: "r-1" }));
+
+            expect(isAbortError(await request)).toBe(true);
+        });
+
+        it("同じ利用者の情報が変わっただけなら、答えを返す", async () => {
+            const answer = deferred<Response>();
+            routeFetch(() => answer.promise);
+
+            const request = protectedFetch<{ data: unknown }>("/api/resumes", { method: "GET" });
+            useUserAuthStore.getState().updateUserInfo({ username: "新しい名前" });
+            answer.resolve(jsonResponse({ id: "r-1" }));
+
+            expect((await request).data).toEqual({ id: "r-1" });
+        });
+
+        it.each([
+            ["取り直せた", 200],
+            ["取り直せなかった", 401],
+        ])("トークンの取り直しが%s場合も、要求を送らず、知らせも画面の移動も出さない", async (_, status) => {
+            const refresh = deferred<Response>();
+            const calls = routeFetch((url) => (url === REFRESH_URL ? refresh.promise : jsonResponse({}, 401)));
+
+            const first = caught(protectedFetch("/api/resumes", { method: "GET" }));
+            await vi.waitFor(() => expect(calls.some((call) => call.url === REFRESH_URL)).toBe(true));
+            const waiting = caught(protectedFetch("/api/certifications", { method: "GET" }));
+            useUserAuthStore.getState().setLogout();
+            refresh.resolve(new Response(null, { status }));
+
+            expect(isAbortError(await first)).toBe(true);
+            expect(isAbortError(await waiting)).toBe(true);
+            expect(calls.map((call) => call.url)).toEqual([`${API_URL}/resumes`, REFRESH_URL]);
+            expect(sessionStorage.getItem("global-toast")).toBeNull();
+            expect(replace).not.toHaveBeenCalled();
+        });
+
+        it("次の利用者の要求は、前の利用者のトークンの取り直しを待たずに送り、答えを返す", async () => {
+            const refresh = deferred<Response>();
+            const calls = routeFetch((url) => {
+                if (url === REFRESH_URL) return refresh.promise;
+                return url === `${API_URL}/users/me` ? jsonResponse({ id: "user-2" }) : jsonResponse({}, 401);
+            });
+            const previous = caught(protectedFetch("/api/resumes", { method: "GET" }));
+            await vi.waitFor(() => expect(calls.some((call) => call.url === REFRESH_URL)).toBe(true));
+            useUserAuthStore.getState().setLogin({ id: "user-2" } as User);
+
+            const response = await protectedFetch<{ data: unknown }>("/api/users/me", { method: "GET" });
+
+            expect(response.data).toEqual({ id: "user-2" });
+            refresh.resolve(new Response(null, { status: 200 }));
+            expect(isAbortError(await previous)).toBe(true);
+        });
+    });
+
     describe("共通のエラーの扱い", () => {
         it("失敗した要求に共通のエラーの扱いを当て、誤りを投げ直す", async () => {
             useUserAuthStore.setState({ user: { id: "user-1" } as User, isAuthenticated: true });
