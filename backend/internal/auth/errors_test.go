@@ -38,6 +38,7 @@ func TestError_Messages(t *testing.T) {
 		{"MessageInvalidTwoFactorSession", MessageInvalidTwoFactorSession, "認証セッションが無効または期限切れです。もう一度最初からお試しください。"},
 		{"MessageInvalidTwoFactorCode", MessageInvalidTwoFactorCode, "認証コードが無効または期限切れです。もう一度最初からお試しください。"},
 		{"MessageTwoFactorAttemptsExceeded", MessageTwoFactorAttemptsExceeded, "試行回数の上限に達しました。もう一度最初からお試しください。"},
+		{"MessageTwoFactorLocked", MessageTwoFactorLocked, "確認コードの誤りが上限に達したため、ログインできません。24時間たってからログインするか、パスワードを再設定してください。"},
 		{"MessageUserInfoUnavailable", MessageUserInfoUnavailable, "ユーザー情報の取得に失敗しました。"},
 		// 保存された利用者の行を読むときの確かめ
 		{"MessageTwoFactorPrerequisiteMissing", MessageTwoFactorPrerequisiteMissing, "メールアドレスとパスワードが未設定の場合は二段階認証を有効にできません。"},

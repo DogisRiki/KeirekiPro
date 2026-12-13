@@ -131,8 +131,8 @@ paths:
                 type: string
         '400':
           description: |
-            入力が足りない、またはメールアドレスかパスワードが違う
-            (`errors` は空。文言も答えるまでの時間も、アカウントの有無で変えない)
+            入力が足りない、メールアドレスかパスワードが違う、またはアカウントの認証コードの誤りが上限に達している
+            (`errors` は空。メールアドレスかパスワードが違うときは、文言も答えるまでの時間も、アカウントの有無で変えない)
           content:
             application/json:
               schema:
@@ -254,7 +254,8 @@ paths:
       summary: 二段階認証の認証コードの確認
       description: |
         `twoFactorChallenge` の Cookie と認証コードを確かめ、ログインを済ませる。
-        Cookie が無い、期限切れ、コードが違う、試行回数の上限に達したときは 400。
+        Cookie が無い、期限切れ、コードが違う、ログインごとの試行回数の上限に達した、
+        アカウントごとの誤りの回数の上限に達したときは 400。
       security: []
       parameters:
         - $ref: '#/components/parameters/TwoFactorChallengeCookie'

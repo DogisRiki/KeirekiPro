@@ -35,6 +35,8 @@ const (
 	MessageInvalidTwoFactorCode = "認証コードが無効または期限切れです。もう一度最初からお試しください。"
 	// MessageTwoFactorAttemptsExceeded は、確認のコードを誤った回数が上限に達したときの文言である。
 	MessageTwoFactorAttemptsExceeded = "試行回数の上限に達しました。もう一度最初からお試しください。"
+	// MessageTwoFactorLocked は、アカウントごとの確認のコードの誤りが上限に達していて、2段階認証のログインを断るときの文言である。
+	MessageTwoFactorLocked = "確認コードの誤りが上限に達したため、ログインできません。24時間たってからログインするか、パスワードを再設定してください。"
 	// MessageUserInfoUnavailable は、2段階認証の確認のあとに利用者を読めないときの文言である。
 	MessageUserInfoUnavailable = "ユーザー情報の取得に失敗しました。"
 	// MessageTwoFactorPrerequisiteMissing は、2段階認証が有効なのにメールアドレスかパスワードが無い利用者を

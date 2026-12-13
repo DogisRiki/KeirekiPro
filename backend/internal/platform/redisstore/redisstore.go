@@ -45,3 +45,46 @@ return 0`
 // ConsumeIfEqual は、キーに置いてある値が、渡した値と同じときだけ、キーを消すスクリプトである。
 // KEYS[1] にキー、ARGV[1] に比べる値を渡す。消せたら 1、消さなかったら 0 を返す。
 var ConsumeIfEqual = redis.NewScript(consumeIfEqualSource)
+
+// replaceIfEqualSource は、ReplaceIfEqual の Lua のスクリプトである。
+const replaceIfEqualSource = `if redis.call('GET', KEYS[1]) ~= ARGV[1] then
+  return 0
+end
+redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
+if redis.call('PTTL', KEYS[1]) < 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[3])
+end
+return 1`
+
+// ReplaceIfEqual は、キーに置いてある値が、渡した値と同じときだけ、残りの有効な時間のまま新しい値に置き換えるスクリプトである。
+// KEYS[1] にキー、ARGV[1] に比べる値、ARGV[2] に新しい値、ARGV[3] に、キーに有効な時間が無いときに付けるミリ秒を渡す。
+// 置き換えたら 1、置き換えなかったら 0 を返す。
+var ReplaceIfEqual = redis.NewScript(replaceIfEqualSource)
+
+// countUpToSource は、CountUpTo の Lua のスクリプトである。
+const countUpToSource = `local n = tonumber(redis.call('GET', KEYS[1]) or '0')
+if n >= tonumber(ARGV[1]) then
+  return 0
+end
+n = redis.call('INCR', KEYS[1])
+if n == 1 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[2])
+end
+return n`
+
+// CountUpTo は、キーの回数が上限より少ないときだけ、回数を1つ増やすスクリプトである。有効な時間は、最初に数えたときに付け、
+// そのあとは延ばさない。KEYS[1] にキー、ARGV[1] に上限、ARGV[2] に有効な時間のミリ秒を渡す。
+// 増やしたあとの回数を返し、上限に達していて増やさなかったら 0 を返す。
+var CountUpTo = redis.NewScript(countUpToSource)
+
+// uncountSource は、Uncount の Lua のスクリプトである。
+const uncountSource = `local n = tonumber(redis.call('GET', KEYS[1]) or '0')
+if n <= 1 then
+  redis.call('DEL', KEYS[1])
+  return 0
+end
+return redis.call('DECR', KEYS[1])`
+
+// Uncount は、CountUpTo で増やした回数を1つ戻すスクリプトである。回数が0になるならキーを消し、次に数えるときに
+// 有効な時間を付け直せるようにする。KEYS[1] にキーを渡し、戻したあとの回数を返す。
+var Uncount = redis.NewScript(uncountSource)

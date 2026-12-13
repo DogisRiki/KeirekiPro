@@ -58,6 +58,7 @@ type account struct {
 // Login は、メールアドレスとパスワードでログインする。利用者が居ないときと、利用者にパスワードが無いときは、
 // パスワードが違うときと同じ誤りを、同じ時間をかけて返す。パスワードを照らし、メールアドレスの確認が済んでいるかを
 // 確かめてから、2段階認証が有効なら確認のコードを送り、そうでなければログインの状態の値2つを発行する。
+// 2段階認証が有効で、アカウントごとの確認のコードの誤りが上限に達していれば、コードを送らずに MessageTwoFactorLocked で断る。
 // パスワードを照らしたあとに利用者を読み直し、パスワードが変わっているか利用者が居なければ、パスワードが違うときと
 // 同じ誤りにする。パスワードを照らすには時間がかかり、その間にパスワードの変更か退会が終わることがあるためである。
 func (s *Service) Login(ctx context.Context, email, password string) (LoginResult, error) {
@@ -84,6 +85,13 @@ func (s *Service) Login(ctx context.Context, email, password string) (LoginResul
 		return LoginResult{}, errEmailNotVerified(KindUnverifiedAccountEmail)
 	}
 	if user.TwoFactorEnabled {
+		locked, err := s.twoFactorLocked(ctx, user.ID, user.PasswordHash.String)
+		if err != nil {
+			return LoginResult{}, err
+		}
+		if locked {
+			return LoginResult{}, errBusiness(MessageTwoFactorLocked)
+		}
 		challenge, err := s.issueTwoFactor(ctx, user.ID, user.Email.String, user.PasswordHash.String)
 		if err != nil {
 			return LoginResult{}, err
