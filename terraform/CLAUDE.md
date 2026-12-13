@@ -14,8 +14,8 @@ terraform配下・CI/CD(`.github/workflows/`)に関わる変更のとき常に�
 
 - **`terraform apply` をローカルで実行しない**。applyは人間が手動実行するワークフロー(terraform-apply.yaml)でのみ行う
 - **PRで動くワークフローはAWSに接続しない**。PRで動く `terraform-plan.yaml` は静的検査だけを行い、
-  AWSの権限も本番の秘密も持たない。本番の状態との差分(plan)は、承認が通ったあとに
-  `terraform-apply.yaml` が適用の直前に出す。PRのジョブにAWSの認証や本番の秘密を足さない
+  AWSの権限も本番の秘密も持たない。本番の状態との差分(plan)は、人間が起動した
+  `terraform-apply.yaml` が、本番の資源を変えられないロールで作り、人間が差分を読んで承認したときだけ適用する。PRのジョブにAWSの認証や本番の秘密を足さない
 - デプロイゲートを弱めない: release.yaml の手動トリガー構造、ブランチ保護のrequired checks、
   CI内の検証ステップを削除・緩和しない
 - CIのbypass(`--no-verify`、requiredチェックのskip条件追加等)を仕込まない
