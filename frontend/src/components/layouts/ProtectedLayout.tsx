@@ -6,17 +6,20 @@ import { Footer, MainMenu, ScrollToTopButton, ThemeSwitch, UserMenu } from "@/co
 import { paths } from "@/config/paths";
 import { useGoogleAnalytics } from "@/hooks";
 import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
-import { useErrorMessageStore } from "@/stores";
+import { useErrorMessageStore, useUserAuthStore } from "@/stores";
 
 interface ProtectedNavigationState {
     errorResponse?: ErrorResponse;
 }
 
 /**
- * ログイン時のみアクセス可能な画面の共通レイアウト
+ * ログイン時のみアクセス可能な画面の共通レイアウト。
+ * ログインが終わったら、次の画面に移るのを待たずに中身を外し、画面が持つ入力とデータも消す
  */
 export const ProtectedLayout = () => {
     const { clearErrors, setErrors } = useErrorMessageStore();
+    const isAuthenticated = useUserAuthStore((state) => state.isAuthenticated);
+    const userId = useUserAuthStore((state) => state.user?.id);
     const { pathname, search, hash, state } = useLocation();
     const navigate = useNavigate();
     const navigationError = (state as ProtectedNavigationState | null)?.errorResponse;
@@ -69,9 +72,7 @@ export const ProtectedLayout = () => {
                     <UserMenu />
                 </Toolbar>
             </AppBar>
-            <Container sx={{ mt: 12, mb: 4 }}>
-                <Outlet />
-            </Container>
+            <Container sx={{ mt: 12, mb: 4 }}>{isAuthenticated && <Outlet key={userId} />}</Container>
             <Footer />
             <ScrollToTopButton />
         </Box>

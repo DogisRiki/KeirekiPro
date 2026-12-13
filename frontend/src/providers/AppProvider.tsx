@@ -4,7 +4,7 @@ import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import dayjs from "dayjs";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { ErrorBanner, ErrorBoundary } from "@/components/errors";
 import { env } from "@/config/env";
@@ -14,7 +14,7 @@ import { initAnalytics } from "@/lib/analytics";
 import "dayjs/locale/ja";
 
 import { NotificationProvider } from "@/providers/NotificationProvider";
-import { useThemeStore, useUserAuthStore } from "@/stores";
+import { onUserSessionEnd, useThemeStore, useUserAuthStore } from "@/stores";
 
 /**
  * ロケールを日本に変更
@@ -37,6 +37,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const mode = useThemeStore((state) => state.mode);
     const isAuthenticated = useUserAuthStore((state) => state.isAuthenticated);
     const theme = isAuthenticated ? (mode === "light" ? lightTheme : darkTheme) : lightTheme;
+
+    // ログインが終わったら、API から取得したデータと送ったデータをメモリから消す
+    useEffect(() => onUserSessionEnd(() => queryClient.clear()), [queryClient]);
 
     return (
         <ThemeProvider theme={theme}>

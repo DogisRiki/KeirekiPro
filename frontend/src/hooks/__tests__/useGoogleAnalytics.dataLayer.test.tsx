@@ -70,6 +70,9 @@ const loadApp = async (measurementId: string) => {
     vi.resetModules();
     const { AppProvider } = await import("@/providers/AppProvider");
     const { routes } = await import("@/routes/AppRouter");
+    // ログインの判定を差し替えているので、ログインの状態はここで決める
+    const { useUserAuthStore } = await import("@/stores");
+    useUserAuthStore.setState({ isAuthenticated: true });
     // まだ知らされていない追加も読む
     collectScripts(observer.takeRecords());
     return { AppProvider, routes };

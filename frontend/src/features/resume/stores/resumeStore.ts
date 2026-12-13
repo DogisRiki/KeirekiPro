@@ -1,5 +1,6 @@
 import type { Resume, SectionName } from "@/features/resume";
 import { createStore } from "@/lib/store";
+import { onUserSessionEnd } from "@/stores";
 
 /**
  * Resume型から配列を持つプロパティのみを抽出
@@ -341,3 +342,8 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
         return get().errorsByEntryId[entryId] ?? {};
     },
 }));
+
+// ログインが終わったら、編集中の職務経歴書を消す
+onUserSessionEnd(() => {
+    useResumeStore.getState().clearResume();
+});
