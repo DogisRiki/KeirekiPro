@@ -37,7 +37,7 @@ jobs:
 
   # AWS認証を必要としない検査。PRで動くジョブは、まだ承認されていないコードを動かすため、
   # 本番のAWSの権限も本番の秘密も渡さない。本番の状態との差分(plan)は、
-  # 本番の承認が通ったあとに terraform-apply.yaml の中で出す。
+  # 所有者が起動した terraform-apply.yaml の中で作る。
   # ローカルの /verify-terraform と同じイメージを使い、
   # tflint と checkov のバージョンをCIとローカルで一致させる。
   terraform-static:

@@ -2,25 +2,23 @@ name: Terraform Apply
 
 # インフラの本番反映は人間の手動実行でのみ行う(アプリのrelease.yamlと同じ方針)。
 # mainへのマージだけではapplyされない。反映したいタイミングでこのワークフローを実行する。
-# PRで動く terraform-plan.yaml は本番の状態を読まない検査だけを行う。本番の状態との
-# 差分は、承認のあと、適用の直前にこのワークフローのログへ出す。
-# 本番の秘密は production environment の secrets に置き、承認が通ったジョブにだけ渡る。
+# PRで動く terraform-plan.yaml は本番の状態を読まない検査だけを行う。
 #
-# 実行するときに「plan_only」にチェックを付けると、差分をログに出したところで止まり、
-# 本番には適用しない。Terraform の版を上げたあとなど、適用の前に差分だけを見たいときに使う。
-# terraform plan は本番の資源も状態ファイルも書き換えない。
+# 動く順番:
+#   1. terraform-diff が、本番の状態との差分を作り、実行の画面(Summary)に出す。承認は要らない
+#   2. 差分があれば、terraform-apply が所有者の承認を待つ。差分が無ければ、ここで終わる
+#   3. 所有者が承認すると、terraform-apply が、1で作った差分のファイルをそのまま適用する。
+#      所有者が却下すると、本番には何も適用されない
+#
+# 差分のファイルには本番の状態が入るので、リポジトリを見る人が取り出せる Artifacts には置かず、
+# 非公開の S3 のバケットに置く。
+# 差分を作ってから承認するまでに本番の状態が変わると、Terraform は古い差分の適用を断り、
+# 本番を変えずに失敗する。そのときは、このワークフローを最初から実行し直す。
 
 on:
   workflow_dispatch:
-    inputs:
-      plan_only:
-        description: 'チェックを付けると、差分をログに出したところで止まり、本番には適用しない'
-        type: boolean
-        default: false
 
-permissions:
-  id-token: write
-  contents: read
+permissions: {}
 
 concurrency:
   group: terraform-apply
@@ -29,25 +27,26 @@ concurrency:
 env:
   AWS_REGION: ap-northeast-1
   TF_VERSION: '1.17.3'
+  PLAN_BUCKET: keirekipro-terraform-state
 
 jobs:
-  terraform-apply:
+  # 本番の状態との差分を作る。使うロールは本番の資源を変えられない
+  # (権限は doc/インフラ設計/手順書/手動作業手順.md の 4.3)。
+  terraform-diff:
     runs-on: ubuntu-latest
-    # production environment を経由させることで、Settings に登録した承認者の
-    # 承認が済むまでジョブが開始しない。開始前に止まるため、AWS の認証情報は
-    # まだ発行されていない。
-    #
-    # 手元の禁止設定(.claude/settings.json の deny)は Claude Code 側の仕組みで、
-    # こちらは GitHub 側で強制され、誰がどう起動しても承認を挟む。
-    #
-    # environment を指定すると OIDC の sub が
-    # repo:OWNER/REPO:environment:production になり、ref は refs/heads/main の
-    # まま残る。信頼ポリシーの DeployFromMainProductionEnvironment が
-    # この組み合わせを許可しているため、ロール側の変更は要らない。
-    environment: production
+    # 承認者を登録しない環境。main だけが使える
+    environment: terraform-plan
+    permissions:
+      id-token: write
+      contents: read
     defaults:
       run:
         working-directory: terraform
+    outputs:
+      has_changes: ${{ steps.plan.outputs.has_changes }}
+      plan_key: ${{ steps.store.outputs.plan_key }}
+      plan_version: ${{ steps.store.outputs.plan_version }}
+      plan_sha256: ${{ steps.store.outputs.plan_sha256 }}
 
     steps:
       - name: Checkout code
@@ -58,7 +57,7 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
-          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/keirekipro-github-actions-role
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/keirekipro-terraform-plan-role
           aws-region: ${{ env.AWS_REGION }}
 
       # Terraform は配布元の署名を確かめてから入れる(.github/actions/verified-terraform)。
@@ -69,40 +68,163 @@ jobs:
           terraform-version: ${{ env.TF_VERSION }}
 
       - name: Terraform Init
-        run: terraform init
+        run: terraform init -input=false
 
-      # 本番の状態との差分を、apply直前にログへ表示する。-out で保存したplanをそのまま適用することで、
-      # 表示した差分と適用内容の厳密一致を保証する。
-      # 秘密の値は、Terraform が TF_VAR_ で始まる環境変数から読む。コマンドの引数に書くと、値がシェルに解釈される
-      - name: Terraform Plan (差分の事前表示)
+      # jwt_secret から github_oauth_client_secret までの5つの変数は、値が差分にも tfplan にも入らない
+      # (variables.tf の ephemeral)。差分を作るジョブには本番の秘密を渡さず、決まった文字列を入れる。
+      # 本当の値は、承認のあとに terraform-apply が渡す。
+      # -lock=false は、差分を作るロールが状態の鍵のファイルを書けないために付ける。
+      # 差分を作るあいだ状態は変わらず、差分が古くなれば適用のときに Terraform が断る。
+      # -detailed-exitcode を付けると、差分が無ければ0、差分があれば2、失敗なら1で終わる
+      - name: Terraform Plan
+        id: plan
         env:
-          TF_VAR_jwt_secret: ${{ secrets.TF_VAR_jwt_secret }}
-          TF_VAR_google_oauth_client_id: ${{ secrets.TF_VAR_google_oauth_client_id }}
-          TF_VAR_google_oauth_client_secret: ${{ secrets.TF_VAR_google_oauth_client_secret }}
-          TF_VAR_github_oauth_client_id: ${{ secrets.TF_VAR_github_oauth_client_id }}
-          TF_VAR_github_oauth_client_secret: ${{ secrets.TF_VAR_github_oauth_client_secret }}
+          TF_VAR_jwt_secret: not-used-in-plan
+          TF_VAR_google_oauth_client_id: not-used-in-plan
+          TF_VAR_google_oauth_client_secret: not-used-in-plan
+          TF_VAR_github_oauth_client_id: not-used-in-plan
+          TF_VAR_github_oauth_client_secret: not-used-in-plan
           TF_VAR_alert_email_address: ${{ secrets.TF_VAR_alert_email_address }}
-        run: terraform plan -var-file=environments/prod/terraform.tfvars -no-color -out=tfplan
+        run: |
+          if [ -z "$TF_VAR_alert_email_address" ]; then
+            echo "::error::GitHub の環境 terraform-plan に TF_VAR_alert_email_address が登録されていません"
+            exit 1
+          fi
 
-      # 次の5つの値は tfplan に保存されないので、適用のときにもう一度渡す。
-      # alert_email_address は tfplan に入っているので渡さない
-      - name: Terraform Apply
-        if: ${{ !inputs.plan_only }}
-        env:
-          TF_VAR_jwt_secret: ${{ secrets.TF_VAR_jwt_secret }}
-          TF_VAR_google_oauth_client_id: ${{ secrets.TF_VAR_google_oauth_client_id }}
-          TF_VAR_google_oauth_client_secret: ${{ secrets.TF_VAR_google_oauth_client_secret }}
-          TF_VAR_github_oauth_client_id: ${{ secrets.TF_VAR_github_oauth_client_id }}
-          TF_VAR_github_oauth_client_secret: ${{ secrets.TF_VAR_github_oauth_client_secret }}
-        run: terraform apply -auto-approve tfplan
+          code=0
+          terraform plan \
+            -var-file=environments/prod/terraform.tfvars \
+            -input=false \
+            -lock=false \
+            -no-color \
+            -detailed-exitcode \
+            -out=tfplan || code=$?
 
-      # plan_only で動かしたときは、適用していないことを実行の概要に書く
-      - name: 適用しなかったことの記録
-        if: ${{ inputs.plan_only }}
+          case "$code" in
+            0) echo "has_changes=false" >> "$GITHUB_OUTPUT" ;;
+            2) echo "has_changes=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$code" ;;
+          esac
+
+      # 実行の画面に出せる大きさは1MiBまでで、超えると何も出ない
+      - name: 差分を実行の画面に出す
+        if: steps.plan.outputs.has_changes == 'true'
+        run: |
+          terraform show -no-color tfplan > "$RUNNER_TEMP/plan.txt"
+          limit=900000
+          {
+            echo "## 本番との差分"
+            echo ""
+            echo "承認すると、この差分がそのまま本番に適用されます。却下すると、本番には何も適用されません。"
+            if [ "$(wc -c < "$RUNNER_TEMP/plan.txt")" -gt "$limit" ]; then
+              echo ""
+              echo "差分が長いため、途中までを出しています。全文は、ジョブ terraform-diff の「Terraform Plan」の記録にあります。"
+            fi
+            echo ""
+            echo '``````text'
+            head -c "$limit" "$RUNNER_TEMP/plan.txt"
+            echo ""
+            echo '``````'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 差分が無いことの記録
+        if: steps.plan.outputs.has_changes == 'false'
         run: |
           {
-            echo "## 差分を出したところで止めました"
+            echo "## 本番との差分はありません"
             echo ""
-            echo "plan_only にチェックを付けて動かしたため、本番には適用していません。"
-            echo "差分は「Terraform Plan (差分の事前表示)」の記録にあります。"
+            echo "適用するものが無いので、承認を求めずに終わりました。"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # 承認のあとに terraform-apply が同じファイルを取り出せるよう、S3 の版の番号とハッシュを渡す
+      - name: 差分のファイルを S3 に置く
+        id: store
+        if: steps.plan.outputs.has_changes == 'true'
+        run: |
+          key="plans/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/tfplan"
+          version=$(aws s3api put-object \
+            --bucket "$PLAN_BUCKET" \
+            --key "$key" \
+            --body tfplan \
+            --query VersionId \
+            --output text)
+          sha256=$(sha256sum tfplan | cut -d ' ' -f 1)
+          {
+            echo "plan_key=$key"
+            echo "plan_version=$version"
+            echo "plan_sha256=$sha256"
+          } >> "$GITHUB_OUTPUT"
+
+  terraform-apply:
+    needs: terraform-diff
+    if: needs.terraform-diff.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    # production environment を経由させることで、Settings に登録した承認者の
+    # 承認が済むまでジョブが開始しない。開始前に止まるため、AWS の認証情報は
+    # まだ発行されていない。本番の秘密も、承認が通ったこのジョブにだけ渡る。
+    #
+    # 手元の禁止設定(.claude/settings.json の deny)は Claude Code 側の仕組みで、
+    # こちらは GitHub 側で強制され、誰がどう起動しても承認を挟む。
+    environment: production
+    permissions:
+      id-token: write
+      contents: read
+    defaults:
+      run:
+        working-directory: terraform
+    env:
+      PLAN_KEY: ${{ needs.terraform-diff.outputs.plan_key }}
+      PLAN_VERSION: ${{ needs.terraform-diff.outputs.plan_version }}
+      PLAN_SHA256: ${{ needs.terraform-diff.outputs.plan_sha256 }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/keirekipro-terraform-apply-role
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: $/.github/actions/verified-terraform
+        with:
+          terraform-version: ${{ env.TF_VERSION }}
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      # 所有者が読んだ差分と同じファイルであることを、ハッシュで確かめる。違えば適用の前に失敗する
+      - name: 差分のファイルを S3 から取り出す
+        run: |
+          aws s3api get-object \
+            --bucket "$PLAN_BUCKET" \
+            --key "$PLAN_KEY" \
+            --version-id "$PLAN_VERSION" \
+            tfplan > /dev/null
+          echo "$PLAN_SHA256  tfplan" | sha256sum --check -
+
+      # 次の5つの値は tfplan に保存されないので、適用のときに渡す。
+      # alert_email_address は tfplan に入っているので渡さない。
+      # 秘密の値は、Terraform が TF_VAR_ で始まる環境変数から読む。コマンドの引数に書くと、値がシェルに解釈される
+      - name: Terraform Apply
+        env:
+          TF_VAR_jwt_secret: ${{ secrets.TF_VAR_jwt_secret }}
+          TF_VAR_google_oauth_client_id: ${{ secrets.TF_VAR_google_oauth_client_id }}
+          TF_VAR_google_oauth_client_secret: ${{ secrets.TF_VAR_google_oauth_client_secret }}
+          TF_VAR_github_oauth_client_id: ${{ secrets.TF_VAR_github_oauth_client_id }}
+          TF_VAR_github_oauth_client_secret: ${{ secrets.TF_VAR_github_oauth_client_secret }}
+        run: terraform apply -input=false -no-color tfplan
+
+      # 適用に失敗したときも消す。承認されなかった差分のファイルは、S3 のライフサイクルの設定が
+      # 7日で消す(doc/インフラ設計/手順書/手動作業手順.md の 3.2)
+      - name: 差分のファイルを S3 から消す
+        if: always()
+        run: |
+          aws s3api delete-object \
+            --bucket "$PLAN_BUCKET" \
+            --key "$PLAN_KEY" \
+            --version-id "$PLAN_VERSION"
