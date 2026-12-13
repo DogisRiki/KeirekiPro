@@ -28,6 +28,8 @@ func TestError_Messages(t *testing.T) {
 		{"MessageLoginFailed", MessageLoginFailed, "メールアドレスまたはパスワードが正しくありません。"},
 		// 確認のメールの送り直し
 		{"MessageResendRateLimited", MessageResendRateLimited, "確認のメールは1分に1回まで送れます。少し待ってからもう一度お試しください。"},
+		{"MessageMailAddressLimited", MessageMailAddressLimited, "同じ宛先には1時間に5通までメールを送れます。少し待ってからもう一度お試しください。"},
+		{"MessageMailBusy", MessageMailBusy, "ただいま混み合っています。時間を置いてからもう一度お試しください。"},
 		{"MessageNotResendable", MessageNotResendable, "このリンクでは確認のメールを送り直せません。"},
 		// 確認のリンクを開く操作
 		{"MessageInvalidVerificationLink", MessageInvalidVerificationLink, "確認のリンクが無効です。"},

@@ -50,41 +50,34 @@ func (s *Service) findRegistrationRequest(ctx context.Context, email string) (re
 }
 
 // sendRegistrationVerification は、登録の途中の記録を置き、email へ登録の確認のメールを送る。前に置いた記録があれば、
-// ID を使い回して上書きするので、前に送ったリンクは使えなくなる。送り直せる間隔の中なら、何もせずに偽を返す。
-// メールを送れないときは、届かなかったメールのために送り直しを待たせないよう、送り直せる間隔の記録を消してから、誤りを返す。
+// ID を使い回して上書きするので、前に送ったリンクは使えなくなる。送信数の上限は sendLimitedMail が守る。宛先ごとの上限で
+// 送らないときは、何も置かずに、送り直しを求めた利用者に見せる文言を返す。メールを送れないときは、誤りを返す。
 // このとき、登録の途中の記録は、新しく置いたものなら消し、前からあったものなら残して、前のリンクから送り直せるようにする。
-func (s *Service) sendRegistrationVerification(ctx context.Context, email string) (bool, error) {
-	acquired, err := s.tryAcquireEmailVerificationSend(ctx, email)
-	if err != nil || !acquired {
-		return false, err
-	}
-	r, found, err := s.findRegistrationRequest(ctx, email)
-	if err != nil {
-		return false, err
-	}
-	if !found {
-		if r.ID, err = uuid.NewRandomFromReader(readFunc(s.deps.Random)); err != nil {
-			return false, fmt.Errorf("auth: 乱数を読めない: %w", err)
+func (s *Service) sendRegistrationVerification(ctx context.Context, email string) (refusal string, err error) {
+	return s.sendLimitedMail(ctx, email, func() error {
+		r, found, err := s.findRegistrationRequest(ctx, email)
+		if err != nil {
+			return err
 		}
-	}
-	link, err := s.newEmailVerificationLink(email, r.ID, purposeRegistration)
-	if err != nil {
-		return false, err
-	}
-	r.JTI = link.jti
-	if err := s.setRecord(ctx, registrationRequestKeyPrefix+email, r, link.validity); err != nil {
-		return false, err
-	}
-	if sendErr := s.sendMail(ctx, email, link.mail(s.deps.App)); sendErr != nil {
 		if !found {
-			// 先に間隔の記録を消すと、すぐあとの要求が置いた登録の途中の記録を消すことがあるので、間隔の記録をあとに消す
-			if err := s.deleteKey(ctx, registrationRequestKeyPrefix+email); err != nil {
-				return false, errors.Join(sendErr, err)
+			if r.ID, err = uuid.NewRandomFromReader(readFunc(s.deps.Random)); err != nil {
+				return fmt.Errorf("auth: 乱数を読めない: %w", err)
 			}
 		}
-		return false, errors.Join(sendErr, s.releaseEmailVerificationSend(ctx, email))
-	}
-	return true, nil
+		link, err := s.newEmailVerificationLink(email, r.ID, purposeRegistration)
+		if err != nil {
+			return err
+		}
+		r.JTI = link.jti
+		if err := s.setRecord(ctx, registrationRequestKeyPrefix+email, r, link.validity); err != nil {
+			return err
+		}
+		err = s.sendMail(ctx, email, link.mail(s.deps.App))
+		if err != nil && !found {
+			return errors.Join(err, s.deleteKey(ctx, registrationRequestKeyPrefix+email))
+		}
+		return err
+	})
 }
 
 // classifyRegistrationLink は、目的が REGISTRATION のリンクを、次の順と条件で分類する。

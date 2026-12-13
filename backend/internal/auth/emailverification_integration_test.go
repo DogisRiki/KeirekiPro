@@ -29,6 +29,7 @@ func newEmailVerificationService(t *testing.T, now time.Time, random func([]byte
 	}
 	client := redisstore.New(redisstore.Options{Addr: testRedisAddr})
 	t.Cleanup(func() { _ = client.Close() })
+	forgetMailTotal(t, client)
 	mailer := &fakeSES{}
 	return New(Deps{
 		Pool:          testPool,
@@ -66,9 +67,9 @@ func mailedToken(t *testing.T, mailer *fakeSES, i int) string {
 // mustSend は、確認のメールを送り、送れたことを確かめる。
 func mustSend(t *testing.T, s *Service, email string, subject uuid.UUID, purpose emailVerificationPurpose) {
 	t.Helper()
-	sent, err := s.sendEmailVerification(t.Context(), email, subject, purpose)
-	if err != nil || !sent {
-		t.Fatalf("sendEmailVerification = %v, %v, want 送れた", sent, err)
+	refusal, err := s.sendEmailVerification(t.Context(), email, subject, purpose)
+	if err != nil || refusal != "" {
+		t.Fatalf("sendEmailVerification = %q, %v, want 送れた", refusal, err)
 	}
 }
 
@@ -177,7 +178,7 @@ func TestEmailVerificationToken_NewLinkReplacesOld(t *testing.T) {
 	email, subject := uniqueEmail(), uuid.New()
 
 	mustSend(t, s, email, subject, purposeRegistration)
-	if err := s.releaseEmailVerificationSend(ctx, email); err != nil {
+	if err := s.releaseMailInterval(ctx, email); err != nil {
 		t.Fatal(err)
 	}
 	mustSend(t, s, email, subject, purposeRegistration)
@@ -228,9 +229,9 @@ func TestEmailVerificationRate_60Seconds(t *testing.T) {
 	mustSend(t, s, email, first, purposeRegistration)
 	assertTTL(t, client, rateKey, 60*time.Second)
 
-	sent, err := s.sendEmailVerification(ctx, email, second, purposeAccountEmail)
-	if err != nil || sent {
-		t.Errorf("60秒のあいだの送り直し = %v, %v, want 送れない", sent, err)
+	refusal, err := s.sendEmailVerification(ctx, email, second, purposeAccountEmail)
+	if err != nil || refusal != MessageResendRateLimited {
+		t.Errorf("60秒のあいだの送り直し = %q, %v, want %q", refusal, err, MessageResendRateLimited)
 	}
 	if len(mailer.got) != 1 {
 		t.Errorf("SendEmail の呼び出し = %d 回, want 1 回", len(mailer.got))
@@ -242,7 +243,7 @@ func TestEmailVerificationRate_60Seconds(t *testing.T) {
 
 	mustSend(t, s, uniqueEmail(), second, purposeAccountEmail)
 
-	if err := s.releaseEmailVerificationSend(ctx, email); err != nil {
+	if err := s.releaseMailInterval(ctx, email); err != nil {
 		t.Fatal(err)
 	}
 	mustSend(t, s, email, second, purposeAccountEmail)
@@ -264,9 +265,9 @@ func TestEmailVerificationRate_ReleasedWhenMailFails(t *testing.T) {
 
 	sesErr := errors.New("SES に届かない")
 	mailer.err = sesErr
-	sent, err := s.sendEmailVerification(ctx, email, subject, purposeRegistration)
-	if !errors.Is(err, sesErr) || sent {
-		t.Errorf("sendEmailVerification = %v, %v, want SES の誤り", sent, err)
+	refusal, err := s.sendEmailVerification(ctx, email, subject, purposeRegistration)
+	if !errors.Is(err, sesErr) || refusal != "" {
+		t.Errorf("sendEmailVerification = %q, %v, want SES の誤り", refusal, err)
 	}
 	if keyExists(t, client, "email-verification:rate:"+email) {
 		t.Error("送れなかったのに、送り直せる間隔の記録が残った")

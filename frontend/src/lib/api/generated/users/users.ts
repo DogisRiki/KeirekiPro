@@ -546,6 +546,7 @@ export const getSendAccountEmailVerificationUrl = () => {
 
 /**
  * ログインしている利用者のアカウントの、確認がまだのメールアドレスへ確認のメールを送る。
+ * メールの送信数の上限(`POST /api/auth/register` と同じ)に達しているときは 400 を返す。
  * @summary 確認のメールの送信
  */
 export const sendAccountEmailVerification = async ( options?: Parameters<typeof protectedFetch>[1]): Promise<sendAccountEmailVerificationResponseSuccess> => {
@@ -599,6 +600,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * ログインしている利用者のアカウントの、確認がまだのメールアドレスへ確認のメールを送る。
+ * メールの送信数の上限(`POST /api/auth/register` と同じ)に達しているときは 400 を返す。
  * @summary 確認のメールの送信
  */
 export const useSendAccountEmailVerification = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
@@ -652,7 +654,9 @@ export const getSetEmailAndPasswordUrl = () => {
 }
 
 /**
- * OIDC で作ったアカウントなどに、メールアドレスとパスワードを設定する。
+ * OIDC で作ったアカウントなどに、メールアドレスとパスワードを設定し、そのメールアドレスへ確認のメールを送る。
+ * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、設定だけを保存して送らない。
+ * サービス全体の上限に達しているときは、設定を保存せずに 400 を返す。
  * @summary メールアドレスとパスワードの設定
  */
 export const setEmailAndPassword = async (setEmailAndPasswordRequest: SetEmailAndPasswordRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<setEmailAndPasswordResponseSuccess> => {
@@ -705,7 +709,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SetEmailAndPasswordMutationVariables = {data: SetEmailAndPasswordRequest}
 
     /**
- * OIDC で作ったアカウントなどに、メールアドレスとパスワードを設定する。
+ * OIDC で作ったアカウントなどに、メールアドレスとパスワードを設定し、そのメールアドレスへ確認のメールを送る。
+ * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、設定だけを保存して送らない。
+ * サービス全体の上限に達しているときは、設定を保存せずに 400 を返す。
  * @summary メールアドレスとパスワードの設定
  */
 export const useSetEmailAndPassword = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,

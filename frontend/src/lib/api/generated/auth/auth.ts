@@ -509,7 +509,10 @@ export const getRegisterUserUrl = () => {
  * メールアドレスだけで登録を受け付け、そのメールアドレスへメールを送る。答えはアカウントの有無で変えない。
  * アカウントが無ければ確認のメールを、確認の済んだアカウントがあればアカウントがすでにあることを知らせるメールを、
  * 確認がまだのアカウントがあればパスワードの再設定へ進む確認のメールを送る。
- * 同じメールアドレスへは1分に1回まで送り、1分以内の要求では送らずに 202 を返す。
+ * 同じ宛先への上限(1分に1通、1時間に5通)に達しているときは、送らずに 202 を返す。
+ * サービス全体の上限(1時間に300通)に達しているときは、アカウントの有無によらず 400 を返す。
+ * 上限は、確認のメールと、アカウントがすでにあることを知らせるメールと、パスワードの再設定のメールを合わせて数える。
+ * 宛先は、英字の大文字と小文字の違いと、`@` の前の `+` から後ろの違いを無視して数える。
  * アカウントは `POST /api/auth/register/complete` で作られる。
  * @summary 利用者の新規登録の受け付け
  */
@@ -566,7 +569,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * メールアドレスだけで登録を受け付け、そのメールアドレスへメールを送る。答えはアカウントの有無で変えない。
  * アカウントが無ければ確認のメールを、確認の済んだアカウントがあればアカウントがすでにあることを知らせるメールを、
  * 確認がまだのアカウントがあればパスワードの再設定へ進む確認のメールを送る。
- * 同じメールアドレスへは1分に1回まで送り、1分以内の要求では送らずに 202 を返す。
+ * 同じ宛先への上限(1分に1通、1時間に5通)に達しているときは、送らずに 202 を返す。
+ * サービス全体の上限(1時間に300通)に達しているときは、アカウントの有無によらず 400 を返す。
+ * 上限は、確認のメールと、アカウントがすでにあることを知らせるメールと、パスワードの再設定のメールを合わせて数える。
+ * 宛先は、英字の大文字と小文字の違いと、`@` の前の `+` から後ろの違いを無視して数える。
  * アカウントは `POST /api/auth/register/complete` で作られる。
  * @summary 利用者の新規登録の受け付け
  */
@@ -911,6 +917,7 @@ export const getResendEmailVerificationUrl = () => {
 
 /**
  * 期限の切れた確認のリンクのトークンから、確認のメールを送り直す。
+ * メールの送信数の上限(`POST /api/auth/register` と同じ)に達しているときは 400 を返す。
  * @summary 確認のメールの送り直し
  */
 export const resendEmailVerification = async (emailVerificationTokenRequest: EmailVerificationTokenRequest, options?: Parameters<typeof publicFetch>[1]): Promise<resendEmailVerificationResponseSuccess> => {
@@ -964,6 +971,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * 期限の切れた確認のリンクのトークンから、確認のメールを送り直す。
+ * メールの送信数の上限(`POST /api/auth/register` と同じ)に達しているときは 400 を返す。
  * @summary 確認のメールの送り直し
  */
 export const useResendEmailVerification = <TError = BadRequestResponse | InternalServerErrorResponse,
@@ -1008,6 +1016,7 @@ export const getResendEmailVerificationForLoginUrl = () => {
 
 /**
  * メールアドレスとパスワードを確かめ、確認がまだのアカウントへ確認のメールを送る。
+ * メールの送信数の上限(`POST /api/auth/register` と同じ)に達しているときは 400 を返す。
  * @summary ログインの画面からの確認のメールの送信
  */
 export const resendEmailVerificationForLogin = async (resendEmailVerificationForLoginRequest: ResendEmailVerificationForLoginRequest, options?: Parameters<typeof publicFetch>[1]): Promise<resendEmailVerificationForLoginResponseSuccess> => {
@@ -1061,6 +1070,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * メールアドレスとパスワードを確かめ、確認がまだのアカウントへ確認のメールを送る。
+ * メールの送信数の上限(`POST /api/auth/register` と同じ)に達しているときは 400 を返す。
  * @summary ログインの画面からの確認のメールの送信
  */
 export const useResendEmailVerificationForLogin = <TError = BadRequestResponse | InternalServerErrorResponse,
@@ -1105,6 +1115,8 @@ export const getRequestPasswordResetUrl = () => {
 
 /**
  * パスワードの再設定のリンクをメールで送る。
+ * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、送らずに 204 を返す。
+ * サービス全体の上限に達しているときは、アカウントの有無によらず 400 を返す。
  * @summary パスワードの再設定の要求
  */
 export const requestPasswordReset = async (requestPasswordResetRequest: RequestPasswordResetRequest, options?: Parameters<typeof publicFetch>[1]): Promise<requestPasswordResetResponseSuccess> => {
@@ -1158,6 +1170,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * パスワードの再設定のリンクをメールで送る。
+ * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、送らずに 204 を返す。
+ * サービス全体の上限に達しているときは、アカウントの有無によらず 400 を返す。
  * @summary パスワードの再設定の要求
  */
 export const useRequestPasswordReset = <TError = BadRequestResponse | InternalServerErrorResponse,

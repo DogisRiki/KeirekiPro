@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"time"
 )
 
@@ -36,8 +35,9 @@ type VerifyEmailResult struct {
 }
 
 // Register は、新規の登録を受け付け、メールアドレスの持ち主へメールを1通送る。アカウントはまだ作らない。
-// メールアドレスを保存できない形のときだけ、入力の誤りで断る。送るメールは、次のとおりに決める。どれも、送り直せる間隔の
-// 中なら送らない。送っても送らなくても答えは同じで、呼び出し元は、アカウントがあるかどうかを見分けられない。
+// メールアドレスを保存できない形のときだけ、入力の誤りで断る。送るメールは、次のとおりに決める。どれも、宛先ごとの
+// 送信数の上限に達していれば送らない。送っても送らなくても答えは同じで、呼び出し元は、アカウントがあるかどうかを見分けられない。
+// 全体の送信数の上限に達していれば、アカウントがあるかどうかによらず、MessageMailBusy の誤りを返す。
 //
 //  1. 確認の済んだ利用者が居れば、アカウントがすでにあることを知らせるメール
 //  2. 確認がまだの利用者が居れば、目的 PASSWORD_RESET の確認のメール
@@ -54,24 +54,11 @@ func (s *Service) Register(ctx context.Context, email string) error {
 	case !found:
 		_, err = s.sendRegistrationVerification(ctx, email)
 	case user.EmailVerified:
-		err = s.sendAccountExists(ctx, email)
+		_, err = s.sendLimitedMail(ctx, email, func() error { return s.sendMail(ctx, email, accountExistsMail(s.deps.App)) })
 	default:
 		_, err = s.sendEmailVerification(ctx, email, user.ID, purposePasswordReset)
 	}
 	return err
-}
-
-// sendAccountExists は、送り直せる間隔の記録を置き、アカウントがすでにあることを知らせるメールを email へ送る。
-// メールを送れなければ、置いた記録を消してから誤りを返す。
-func (s *Service) sendAccountExists(ctx context.Context, email string) error {
-	acquired, err := s.tryAcquireEmailVerificationSend(ctx, email)
-	if err != nil || !acquired {
-		return err
-	}
-	if sendErr := s.sendMail(ctx, email, accountExistsMail(s.deps.App)); sendErr != nil {
-		return errors.Join(sendErr, s.releaseEmailVerificationSend(ctx, email))
-	}
-	return nil
 }
 
 // CompleteRegistration は、登録の確認のリンクの値と、ユーザー名とパスワードで、新規の登録を終えてアカウントを作り、
@@ -155,6 +142,7 @@ func (s *Service) finishEmailVerification(ctx context.Context, c emailVerificati
 
 // ResendEmailVerification は、期限の切れた確認のリンク(分類が EXPIRED のリンク)と同じ宛先と目的で、
 // 確認のメールを送り直す。ほかのリンクは「このリンクでは確認のメールを送り直せません。」で断る。
+// 送信数の上限に達していれば、待つよう求める文言で断る。
 func (s *Service) ResendEmailVerification(ctx context.Context, token string) error {
 	c, ok := s.readEmailVerificationToken(token)
 	if !ok {
@@ -175,7 +163,7 @@ func (s *Service) ResendEmailVerification(ctx context.Context, token string) err
 
 // ResendEmailVerificationForLogin は、ログインの画面から確認のメールを送り直す。利用者が居て、パスワードが合い、
 // 確認が済んでいないときだけ、目的 ACCOUNT_EMAIL で送る。ほかのときは、ログインの失敗と同じ文言で断る。
-// 利用者が居ないときも、パスワードを照らすのと同じ時間をかける。
+// 利用者が居ないときも、パスワードを照らすのと同じ時間をかける。送信数の上限に達していれば、待つよう求める文言で断る。
 func (s *Service) ResendEmailVerificationForLogin(ctx context.Context, email, password string) error {
 	a, found, err := s.findAccountByEmail(ctx, email)
 	if err != nil {
@@ -191,14 +179,10 @@ func (s *Service) ResendEmailVerificationForLogin(ctx context.Context, email, pa
 	return resendResult(s.sendEmailVerification(ctx, email, a.ID, purposeAccountEmail))
 }
 
-// resendResult は、確認のメールを送り直した結果を誤りに直す。送り直せる間隔の中で送れなかったときは、
-// 「確認のメールは1分に1回まで送れます。…」の誤りにする。
-func resendResult(sent bool, err error) error {
-	if err != nil {
-		return err
+// resendResult は、確認のメールを送り直した結果を誤りに直す。宛先ごとの上限で送らなかったときは、その文言 refusal の誤りにする。
+func resendResult(refusal string, err error) error {
+	if err == nil && refusal != "" {
+		return errBusiness(refusal)
 	}
-	if !sent {
-		return errBusiness(MessageResendRateLimited)
-	}
-	return nil
+	return err
 }

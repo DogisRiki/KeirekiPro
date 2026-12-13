@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/redis/go-redis/v9"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
@@ -188,5 +190,49 @@ func TestCountUpTo(t *testing.T) {
 		if n := client.Exists(ctx, key).Val(); n != 0 {
 			t.Error("回数が0なのにキーが残った")
 		}
+	}
+}
+
+// TestCountInWindow は、CountInWindow が、直前の長さのあいだに数えた数が上限に達すると 0 を返して数えず、長さより前に数えた分と、
+// ZREM で戻した分を数に入れず、キーに長さと同じ有効な時間を付けることを確かめる。
+func TestCountInWindow(t *testing.T) {
+	client := New(Options{Addr: testAddr})
+	t.Cleanup(func() { _ = client.Close() })
+	ctx := t.Context()
+	const key = "count-in-window"
+	count := func(member string, want int64) {
+		t.Helper()
+		got, err := CountInWindow.Run(ctx, client, []string{key}, 2, time.Hour.Milliseconds(), member).Int64()
+		if err != nil || got != want {
+			t.Errorf("CountInWindow(%s) = %d, %v, want %d", member, got, err, want)
+		}
+	}
+	age := func(member string, d time.Duration) {
+		t.Helper()
+		if err := client.ZAdd(ctx, key, redis.Z{Score: float64(time.Now().Add(-d).UnixMilli()), Member: member}).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	count("a", 1)
+	if err := client.Expire(ctx, key, time.Minute).Err(); err != nil {
+		t.Fatal(err)
+	}
+	count("b", 1)
+	if ttl := client.PTTL(ctx, key).Val(); ttl > time.Hour || ttl < time.Hour-10*time.Second {
+		t.Errorf("有効な時間 = %v, want 1時間", ttl)
+	}
+	count("c", 0)
+	age("a", 59*time.Minute)
+	count("c", 0)
+	age("a", 61*time.Minute)
+	count("c", 1)
+	count("d", 0)
+	if err := client.ZRem(ctx, key, "c").Err(); err != nil {
+		t.Fatal(err)
+	}
+	count("d", 1)
+	if got := client.ZRange(ctx, key, 0, -1).Val(); !slices.Equal(got, []string{"b", "d"}) {
+		t.Errorf("数えた要素 = %v, want [b d]", got)
 	}
 }

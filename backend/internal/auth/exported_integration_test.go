@@ -153,9 +153,9 @@ func TestExported_EmailVerification(t *testing.T) {
 		}
 	}
 
-	sent, err := s.SendEmailVerification(ctx, email, subject, AccountEmail)
-	if err != nil || !sent {
-		t.Fatalf("SendEmailVerification = %v, %v, want 送れた", sent, err)
+	refusal, err := s.SendEmailVerification(ctx, email, subject, AccountEmail)
+	if err != nil || refusal != "" {
+		t.Fatalf("SendEmailVerification = %q, %v, want 送れた", refusal, err)
 	}
 	if len(mailer.got) != 1 || mailer.got[0].Destination.ToAddresses[0] != email {
 		t.Fatalf("送ったメール = %d 通, want %s への1通", len(mailer.got), email)
@@ -165,8 +165,8 @@ func TestExported_EmailVerification(t *testing.T) {
 		t.Errorf("リンクの項目 = %+v, %v, want 目的 ACCOUNT_EMAIL と利用者 %s と %s", claims, ok, subject, email)
 	}
 	again, err := s.SendEmailVerification(ctx, email, subject, PendingEmail)
-	if err != nil || again {
-		t.Errorf("間隔の中の SendEmailVerification = %v, %v, want 偽", again, err)
+	if err != nil || again != MessageResendRateLimited {
+		t.Errorf("間隔の中の SendEmailVerification = %q, %v, want %q", again, err, MessageResendRateLimited)
 	}
 
 	if _, found, err := s.findCurrentEmailVerification(ctx, subject); err != nil || !found {

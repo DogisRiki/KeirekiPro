@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -46,6 +47,8 @@ type Deps struct {
 	Now func() time.Time
 	// Random は、乱数でバイトの並びを埋める関数である。nil のとき、New は crypto/rand.Read を使う。
 	Random func([]byte) (int, error)
+	// Logger は、ログの書き手である。nil のとき、New は、どこにも書かない書き手を使う。
+	Logger *slog.Logger
 }
 
 // Service は、認証の14の操作の処理の入口である。要求をまたいで覚える値をメモリに持たず、
@@ -58,6 +61,7 @@ type Service struct {
 }
 
 // New は、部品の束から Service を作る。時刻と乱数と HTTP のクライアントを渡さなければ、本番の値を使う。
+// ログの書き手を渡さなければ、ログを書かない。
 func New(d Deps) *Service {
 	if d.HTTPClient == nil {
 		d.HTTPClient = &http.Client{Timeout: oidcHTTPTimeout}
@@ -67,6 +71,9 @@ func New(d Deps) *Service {
 	}
 	if d.Random == nil {
 		d.Random = rand.Read
+	}
+	if d.Logger == nil {
+		d.Logger = slog.New(slog.DiscardHandler)
 	}
 	return &Service{deps: d, turns: newUserTurns()}
 }

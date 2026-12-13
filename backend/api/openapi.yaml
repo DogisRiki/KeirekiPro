@@ -205,7 +205,10 @@ paths:
         メールアドレスだけで登録を受け付け、そのメールアドレスへメールを送る。答えはアカウントの有無で変えない。
         アカウントが無ければ確認のメールを、確認の済んだアカウントがあればアカウントがすでにあることを知らせるメールを、
         確認がまだのアカウントがあればパスワードの再設定へ進む確認のメールを送る。
-        同じメールアドレスへは1分に1回まで送り、1分以内の要求では送らずに 202 を返す。
+        同じ宛先への上限(1分に1通、1時間に5通)に達しているときは、送らずに 202 を返す。
+        サービス全体の上限(1時間に300通)に達しているときは、アカウントの有無によらず 400 を返す。
+        上限は、確認のメールと、アカウントがすでにあることを知らせるメールと、パスワードの再設定のメールを合わせて数える。
+        宛先は、英字の大文字と小文字の違いと、`@` の前の `+` から後ろの違いを無視して数える。
         アカウントは `POST /api/auth/register/complete` で作られる。
       security: []
       requestBody:
@@ -312,7 +315,9 @@ paths:
       tags: [auth]
       operationId: resendEmailVerification
       summary: 確認のメールの送り直し
-      description: 期限の切れた確認のリンクのトークンから、確認のメールを送り直す。
+      description: |
+        期限の切れた確認のリンクのトークンから、確認のメールを送り直す。
+        メールの送信数の上限(`POST /api/auth/register` と同じ)に達しているときは 400 を返す。
       security: []
       requestBody:
         required: true
@@ -332,7 +337,9 @@ paths:
       tags: [auth]
       operationId: resendEmailVerificationForLogin
       summary: ログインの画面からの確認のメールの送信
-      description: メールアドレスとパスワードを確かめ、確認がまだのアカウントへ確認のメールを送る。
+      description: |
+        メールアドレスとパスワードを確かめ、確認がまだのアカウントへ確認のメールを送る。
+        メールの送信数の上限(`POST /api/auth/register` と同じ)に達しているときは 400 を返す。
       security: []
       requestBody:
         required: true
@@ -352,7 +359,10 @@ paths:
       tags: [auth]
       operationId: requestPasswordReset
       summary: パスワードの再設定の要求
-      description: パスワードの再設定のリンクをメールで送る。
+      description: |
+        パスワードの再設定のリンクをメールで送る。
+        メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、送らずに 204 を返す。
+        サービス全体の上限に達しているときは、アカウントの有無によらず 400 を返す。
       security: []
       requestBody:
         required: true
@@ -576,7 +586,9 @@ paths:
       tags: [users]
       operationId: sendAccountEmailVerification
       summary: 確認のメールの送信
-      description: ログインしている利用者のアカウントの、確認がまだのメールアドレスへ確認のメールを送る。
+      description: |
+        ログインしている利用者のアカウントの、確認がまだのメールアドレスへ確認のメールを送る。
+        メールの送信数の上限(`POST /api/auth/register` と同じ)に達しているときは 400 を返す。
       parameters:
         - $ref: '#/components/parameters/XsrfTokenHeader'
         - $ref: '#/components/parameters/XsrfTokenCookie'
@@ -596,7 +608,10 @@ paths:
       tags: [users]
       operationId: setEmailAndPassword
       summary: メールアドレスとパスワードの設定
-      description: OIDC で作ったアカウントなどに、メールアドレスとパスワードを設定する。
+      description: |
+        OIDC で作ったアカウントなどに、メールアドレスとパスワードを設定し、そのメールアドレスへ確認のメールを送る。
+        メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、設定だけを保存して送らない。
+        サービス全体の上限に達しているときは、設定を保存せずに 400 を返す。
       parameters:
         - $ref: '#/components/parameters/XsrfTokenHeader'
         - $ref: '#/components/parameters/XsrfTokenCookie'

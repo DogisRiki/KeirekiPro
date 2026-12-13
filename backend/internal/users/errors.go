@@ -14,9 +14,8 @@ const (
 	MessageNowPhraseWrong     = "現在のパスワードが正しくありません。"
 	MessageNewPhraseSameAsNow = "新しいパスワードは現在のパスワードと異なる必要があります。"
 
-	// MessageNothingToVerify と MessageResendRateLimited は、SendAccountEmailVerification が返す文言である。
-	MessageNothingToVerify   = "確認が必要なメールアドレスはありません。"
-	MessageResendRateLimited = auth.MessageResendRateLimited
+	// MessageNothingToVerify は、SendAccountEmailVerification が返す文言である。
+	MessageNothingToVerify = "確認が必要なメールアドレスはありません。"
 
 	// MessageCurrentPhraseWrong は、SetEmailAndPassword が返す文言である。
 	MessageCurrentPhraseWrong = "今のパスワードが正しくありません。"
