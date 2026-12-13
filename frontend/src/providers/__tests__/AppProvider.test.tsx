@@ -1,6 +1,6 @@
 import { useTheme } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import dayjs from "dayjs";
 import { vi } from "vitest";
 
@@ -56,6 +56,25 @@ describe("AppProvider", () => {
         );
 
         expect(screen.getByText(`テーマ:${mode} / データ取得:あり`)).toBeInTheDocument();
+    });
+
+    it("ログインが終わると、取得したデータを消し、外したあとは何もしないこと", () => {
+        useUserAuthStore.setState({ user: { id: "user-1" } as User, isAuthenticated: true });
+        const { result, unmount } = renderHook(() => useQueryClient(), { wrapper: AppProvider });
+        const queryClient = result.current;
+        queryClient.setQueryData(["getResumeList"], ["前の利用者の経歴書"]);
+
+        act(() => useUserAuthStore.getState().updateUserInfo({ username: "new-name" }));
+        expect(queryClient.getQueryData(["getResumeList"])).toEqual(["前の利用者の経歴書"]);
+
+        act(() => useUserAuthStore.getState().setLogout());
+        expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+
+        unmount();
+        useUserAuthStore.setState({ user: { id: "user-1" } as User, isAuthenticated: true });
+        queryClient.setQueryData(["getResumeList"], []);
+        useUserAuthStore.getState().setLogout();
+        expect(queryClient.getQueryCache().getAll()).toHaveLength(1);
     });
 
     it("日付の表示を日本語にすること", () => {

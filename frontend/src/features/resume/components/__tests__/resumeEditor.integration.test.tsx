@@ -43,7 +43,9 @@ import { ResumeContainer, useGetResumeList, useResumeStore } from "@/features/re
 import type { ApiRequestInit, ApiResponse } from "@/lib/apiClient";
 import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { saveFile } from "@/lib/saveFile";
+import { useUserAuthStore } from "@/stores";
 import { createApiResponse, createTestQueryClient, readRequests, resetStoresAndMocks } from "@/test";
+import type { User } from "@/types";
 
 import { cloneResume, emptyTechStack, resumeSummaries } from "./resumeTestData";
 
@@ -113,6 +115,7 @@ const ResumeListDestination = () => {
 };
 
 const renderEditorWithProtectedLayout = () => {
+    useUserAuthStore.setState({ user: { id: "user-1" } as User, isAuthenticated: true });
     const queryClient = createTestQueryClient();
     const user = userEvent.setup();
     const router = createMemoryRouter(

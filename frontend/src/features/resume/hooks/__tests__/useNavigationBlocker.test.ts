@@ -80,6 +80,25 @@ describe("useNavigationBlocker", () => {
         expect(capturedShouldBlock?.(move)).toBe(false);
     });
 
+    it("保存していない変更があるときだけ、タブを閉じるのを止め、ログアウトの状態にした直後は止めないこと", () => {
+        const isLeaveBlocked = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+        const { unmount } = renderHook(() => useNavigationBlocker());
+        expect(isLeaveBlocked()).toBe(false);
+
+        act(() => useResumeStore.getState().addDirtyEntryId("career-1"));
+        expect(isLeaveBlocked()).toBe(true);
+
+        act(() => {
+            useUserAuthStore.getState().setLogout();
+            // 画面を描き直す前に、ログインの画面への移動が始まる
+            expect(isLeaveBlocked()).toBe(false);
+        });
+
+        useResumeStore.getState().addDirtyEntryId("career-1");
+        unmount();
+        expect(isLeaveBlocked()).toBe(false);
+    });
+
     it("保存していない変更が無いときは、ログアウトの前の確かめを出さないこと", () => {
         renderHook(() => useNavigationBlocker());
 

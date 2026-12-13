@@ -1,5 +1,7 @@
 import type { Resume } from "@/features/resume";
 import { BASIC_INFO_ENTRY_ID, useResumeStore } from "@/features/resume";
+import { useUserAuthStore } from "@/stores";
+import type { User } from "@/types";
 
 describe("useResumeStore", () => {
     const mockResume: Resume = {
@@ -611,6 +613,25 @@ describe("useResumeStore", () => {
                 useResumeStore.getState().updateSection(section, data as never);
                 expect(useResumeStore.getState().resume?.[section]).toEqual(data);
             }
+        });
+    });
+    it("ログインが終わると編集中の職務経歴書を消し、同じ利用者の情報が変わっただけでは消さないこと", () => {
+        useUserAuthStore.setState({ user: { id: "user-1" } as User, isAuthenticated: true });
+        useResumeStore.getState().initializeResume(mockResume);
+        useResumeStore.getState().addDirtyEntryId("career-1");
+        useResumeStore.getState().setEntryErrors("career-1", { companyName: ["誤り"] });
+
+        useUserAuthStore.getState().updateUserInfo({ username: "new-name" });
+        expect(useResumeStore.getState().resume).toEqual(mockResume);
+
+        useUserAuthStore.getState().setLogout();
+
+        expect(useResumeStore.getState()).toMatchObject({
+            resume: null,
+            activeEntryId: null,
+            isDirty: false,
+            dirtyEntryIds: new Set(),
+            errorsByEntryId: {},
         });
     });
 });

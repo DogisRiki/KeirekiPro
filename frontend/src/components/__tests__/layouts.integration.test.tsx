@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
 
@@ -92,6 +92,43 @@ describe("layouts", () => {
         expect(await screen.findByText("protected next page")).toBeInTheDocument();
         expect(useErrorMessageStore.getState().message).toBe(errorResponse.message);
         expect(await screen.findByText("navigation state consumed")).toBeInTheDocument();
+    });
+
+    it("ProtectedLayoutはログインが終わると、次の画面に移る前でも子画面と利用者の名前を外すこと", () => {
+        useUserAuthStore.getState().setLogin(testUser);
+        renderWithProviders(
+            <Routes>
+                <Route path="/protected" element={<ProtectedLayout />}>
+                    <Route index element={<div>protected page</div>} />
+                </Route>
+            </Routes>,
+            { route: "/protected" },
+        );
+        expect(screen.getByText("protected page")).toBeInTheDocument();
+
+        act(() => useUserAuthStore.getState().setLogout());
+
+        expect(screen.queryByText("protected page")).not.toBeInTheDocument();
+        expect(screen.queryByText(testUser.username)).not.toBeInTheDocument();
+    });
+
+    it("ProtectedLayoutは別の利用者に替わると、子画面の入力を引き継がないこと", async () => {
+        useUserAuthStore.getState().setLogin(testUser);
+        const { user: uiUser } = renderWithProviders(
+            <Routes>
+                <Route path="/protected" element={<ProtectedLayout />}>
+                    <Route index element={<input aria-label="入力" />} />
+                </Route>
+            </Routes>,
+            { route: "/protected" },
+        );
+        await uiUser.type(screen.getByRole("textbox", { name: "入力" }), "前の利用者の入力");
+
+        act(() => useUserAuthStore.getState().updateUserInfo({ username: "new-name" }));
+        expect(screen.getByRole("textbox", { name: "入力" })).toHaveValue("前の利用者の入力");
+
+        act(() => useUserAuthStore.getState().setLogin({ ...testUser, id: "user-2" }));
+        expect(screen.getByRole("textbox", { name: "入力" })).toHaveValue("");
     });
 
     it("PublicLayoutは子画面を表示しroute change時にエラーをクリアすること", async () => {

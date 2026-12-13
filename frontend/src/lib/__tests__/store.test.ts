@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 
+import type { SavedElsewhereHandler } from "@/lib/store";
 import { createStore, persist } from "@/lib/store";
 
 interface CounterState {
@@ -138,6 +139,40 @@ describe("persist", () => {
 
         expect(useCounterStore.getState().count).toBe(0);
         expect(useCounterStore.getState().label).toBe("start");
+    });
+
+    it("ほかのタブが保存したときに、保存した値と今の状態を渡し、このタブの変更を保存せずに当てられる", () => {
+        const onSavedElsewhere = vi.fn<SavedElsewhereHandler<CounterState>>((saved, _state, applyWithoutSaving) => {
+            applyWithoutSaving({ count: saved ? 100 : -1 });
+        });
+        const useCounterStore = persist(
+            "counter-storage",
+            createCounterStore(),
+            (state) => ({ count: state.count }),
+            onSavedElsewhere,
+        );
+        const fromOtherTab = JSON.stringify({ state: { count: 9 }, version: 0 });
+        window.localStorage.setItem("counter-storage", fromOtherTab);
+
+        window.dispatchEvent(new StorageEvent("storage", { key: "another-storage" }));
+        expect(onSavedElsewhere).not.toHaveBeenCalled();
+
+        window.dispatchEvent(new StorageEvent("storage", { key: "counter-storage" }));
+        expect(onSavedElsewhere).toHaveBeenCalledTimes(1);
+        expect(onSavedElsewhere.mock.calls[0][0]).toEqual({ count: 9 });
+        expect(onSavedElsewhere.mock.calls[0][1].count).toBe(0);
+        expect(useCounterStore.getState().count).toBe(100);
+        expect(window.localStorage.getItem("counter-storage")).toBe(fromOtherTab);
+
+        // 保存した値がすべて消えたときは key が null で届く
+        window.localStorage.clear();
+        window.dispatchEvent(new StorageEvent("storage", { key: null }));
+        expect(useCounterStore.getState().count).toBe(-1);
+        expect(window.localStorage.getItem("counter-storage")).toBeNull();
+
+        // そのあとのこのタブの変更は、これまでどおり保存する
+        useCounterStore.getState().increment();
+        expect(JSON.parse(window.localStorage.getItem("counter-storage") ?? "").state).toEqual({ count: 0 });
     });
 
     it("localStorage が使えなくても動く", () => {
