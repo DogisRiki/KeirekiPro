@@ -52,7 +52,8 @@ export const useNavigationBlocker = (): UseNavigationBlockerReturn => {
     // ブラウザのbeforeunloadイベント
     useEffect(() => {
         const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-            if (isDirty) {
+            // ログインが終わって編集中のデータを消したときは、描き直す前でも止めない
+            if (useResumeStore.getState().isDirty) {
                 event.preventDefault();
             }
         };
@@ -61,7 +62,7 @@ export const useNavigationBlocker = (): UseNavigationBlockerReturn => {
         return () => {
             window.removeEventListener("beforeunload", handleBeforeUnload);
         };
-    }, [isDirty]);
+    }, []);
 
     const handleDialogClose = useCallback(
         (confirmed: boolean) => {
