@@ -17,6 +17,12 @@ const (
 	ChallengeCookiePath = "/api/auth/2fa"
 	// challengeCookieMaxAge は、2段階の認証の途中であることを示す Cookie の有効な時間(秒)である。
 	challengeCookieMaxAge = 600
+	// oidcCookieNamePrefix は、Google か GitHub のログインを始めたブラウザの Cookie の名前の、state の前に付く部分である。
+	oidcCookieNamePrefix = "oidcLogin_"
+	// OIDCCookiePath は、Google か GitHub のログインを始めたブラウザの Cookie を送る先である。
+	OIDCCookiePath = "/api/auth/oidc/callback"
+	// oidcCookieMaxAge は、Google か GitHub のログインを始めたブラウザの Cookie の有効な時間(秒)である。
+	oidcCookieMaxAge = int(oidcSessionValidity / time.Second)
 	// expiresFormat は、Expires を書く形である。時刻は、グリニッジの時刻で書く。
 	expiresFormat = "Mon, 02 Jan 2006 15:04:05 GMT"
 )
@@ -59,6 +65,22 @@ func ChallengeCookie(value string, secure bool, now time.Time) string {
 	return cookieAttrs{
 		name: ChallengeCookieName, value: value, path: ChallengeCookiePath,
 		maxAge: challengeCookieMaxAge, expires: now.Add(challengeCookieMaxAge * time.Second),
+		secure: secure, httpOnlyLax: true,
+	}.String()
+}
+
+// OIDCCookieName は、Google か GitHub のログインを始めたブラウザの Cookie の名前を作る。名前に state を入れ、同じブラウザの
+// 2つのタブで別々に始めたログインの Cookie を別々に置く。
+func OIDCCookieName(state string) string {
+	return oidcCookieNamePrefix + state
+}
+
+// OIDCCookie は、Google か GitHub のログインを始めたブラウザに渡す Cookie の値を作る。送る先を OIDCCookiePath にし、
+// Max-Age をログインの開始の記録の有効な時間と同じ600秒にし、Expires には now の600秒あとを書く。
+func OIDCCookie(start OIDCStart, secure bool, now time.Time) string {
+	return cookieAttrs{
+		name: OIDCCookieName(start.State), value: start.BrowserValue, path: OIDCCookiePath,
+		maxAge: oidcCookieMaxAge, expires: now.Add(oidcSessionValidity),
 		secure: secure, httpOnlyLax: true,
 	}.String()
 }

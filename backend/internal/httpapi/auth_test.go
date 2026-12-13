@@ -260,7 +260,7 @@ type fakeAuth struct {
 	access    string
 	verify    auth.VerifyEmailResult
 	completed string
-	oidcURL   string
+	oidcStart auth.OIDCStart
 	callback  auth.OIDCCallbackResult
 	err       error
 }
@@ -707,15 +707,17 @@ func TestAuthHandlers_VerifyEmailNullToken(t *testing.T) {
 	}
 }
 
-func (f *fakeAuth) StartOIDC(_ context.Context, provider, redirectURI string) (string, error) {
+func (f *fakeAuth) StartOIDC(_ context.Context, provider, redirectURI string) (auth.OIDCStart, error) {
 	if err := f.record("StartOIDC(%s,%s)", provider, redirectURI); err != nil {
-		return "", err
+		return auth.OIDCStart{}, err
 	}
-	return f.oidcURL, nil
+	return f.oidcStart, nil
 }
 
-func (f *fakeAuth) HandleOIDCCallback(_ context.Context, code, state, errParam *string, redirectURI string) auth.OIDCCallbackResult {
-	_ = f.record("HandleOIDCCallback(%s,%s,%s,%s)", show(code), show(state), show(errParam), redirectURI)
+func (f *fakeAuth) HandleOIDCCallback(
+	_ context.Context, code, state, errParam *string, browserValue, redirectURI string,
+) auth.OIDCCallbackResult {
+	_ = f.record("HandleOIDCCallback(%s,%s,%s,%s,%s)", show(code), show(state), show(errParam), browserValue, redirectURI)
 	return f.callback
 }
 
@@ -787,11 +789,11 @@ func TestAuthOIDCHandlers_TextPlainForAnyAccept(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			f := &fakeAuth{oidcURL: "https://accounts.example/auth?x=1&y=2"}
+			f := &fakeAuth{oidcStart: auth.OIDCStart{URL: "https://accounts.example/auth?x=1&y=2"}}
 			w := startOIDC(newTestAuthHandlers(f, false), "google", "localhost:8080", c.accept)
-			if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" || w.Body.String() != f.oidcURL {
+			if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "text/plain; charset=utf-8" || w.Body.String() != f.oidcStart.URL {
 				t.Errorf("答え = %d %q %q、期待 = 200 %q %q", w.Code, w.Header().Get("Content-Type"), w.Body.String(),
-					"text/plain; charset=utf-8", f.oidcURL)
+					"text/plain; charset=utf-8", f.oidcStart.URL)
 			}
 			checkCalls(t, c.name, f, "StartOIDC(google,http://localhost:8080/api/auth/oidc/callback)")
 		})
@@ -829,7 +831,7 @@ func TestAuthOIDCHandlers_RedirectURIFromHost(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			f := &fakeAuth{oidcURL: "https://accounts.example/auth"}
+			f := &fakeAuth{oidcStart: auth.OIDCStart{URL: "https://accounts.example/auth"}}
 			h := newTestAuthHandlers(f, false)
 			h.apiBaseURL = c.base
 			startOIDC(h, "github", c.host, nil)
@@ -837,12 +839,12 @@ func TestAuthOIDCHandlers_RedirectURIFromHost(t *testing.T) {
 			if w.Code != http.StatusFound {
 				t.Fatalf("戻り先の答え = %d、期待 = 302", w.Code)
 			}
-			checkCalls(t, c.name, f, "StartOIDC(github,"+c.want+")", "HandleOIDCCallback(<nil>,<nil>,<nil>,"+c.want+")")
+			checkCalls(t, c.name, f, "StartOIDC(github,"+c.want+")", "HandleOIDCCallback(<nil>,<nil>,<nil>,,"+c.want+")")
 		})
 	}
 }
 
-// TestAuthRequestMiddleware_Operations は、要求の Host と Accept を context に入れる中間処理が、3つの操作のときだけ
+// TestAuthRequestMiddleware_Operations は、要求の Host と Accept と Cookie を context に入れる中間処理が、3つの操作のときだけ
 // 値を入れることを確かめる(要件1の受入基準1)。3つの操作は、Google と GitHub のログインの開始と戻り先の操作と、設定を
 // 付けない出力の操作である。設定を付けない出力は、Accept の行で形式を選ぶ。設定を付けた出力は Accept の行を見ないので、
 // 値を入れない。
@@ -851,10 +853,12 @@ func TestAuthRequestMiddleware_Operations(t *testing.T) {
 	r.Host = "compat.test"
 	r.Header.Add("Accept", "text/plain")
 	r.Header.Add("Accept", "application/json")
+	r.Header.Set("Cookie", "oidcLogin_s1=bv1")
+	all := authRequestInfo{host: "compat.test", accept: []string{"text/plain", "application/json"}, cookies: r.Cookies()}
 	for op, want := range map[string]authRequestInfo{
-		"StartOidcAuthorization":   {host: "compat.test", accept: []string{"text/plain", "application/json"}},
-		"HandleOidcCallback":       {host: "compat.test", accept: []string{"text/plain", "application/json"}},
-		"ExportResume":             {host: "compat.test", accept: []string{"text/plain", "application/json"}},
+		"StartOidcAuthorization":   all,
+		"HandleOidcCallback":       all,
+		"ExportResume":             all,
 		"ExportResumeWithSettings": {},
 		"Login":                    {},
 	} {
@@ -872,10 +876,13 @@ func TestAuthRequestMiddleware_Operations(t *testing.T) {
 	}
 }
 
-// callbackOIDC は、Host を付けた戻り先の要求を送る。
-func callbackOIDC(h *authHandlers, host string, p gen.HandleOidcCallbackParams) *httptest.ResponseRecorder {
+// callbackOIDC は、Host と Cookie を付けた戻り先の要求を送る。
+func callbackOIDC(h *authHandlers, host string, p gen.HandleOidcCallbackParams, cookies ...string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodGet, "/api/auth/oidc/callback", http.NoBody)
 	r.Host = host
+	if len(cookies) != 0 {
+		r.Header.Set("Cookie", strings.Join(cookies, "; "))
+	}
 	w := httptest.NewRecorder()
 	oidcServer(h).HandleOidcCallback(w, r, p)
 	return w
@@ -927,7 +934,7 @@ func TestAuthOIDCHandlers_CallbackFailure302NoBody(t *testing.T) {
 			h.logger = slog.New(slog.NewJSONHandler(&logs, nil))
 			code, state, denied := "c1", "s1", "access_denied"
 			w := callbackOIDC(h, "localhost:8080", gen.HandleOidcCallbackParams{Code: &code, State: &state, Error: &denied})
-			checkCalls(t, c.name, f, "HandleOIDCCallback(c1,s1,access_denied,http://localhost:8080/api/auth/oidc/callback)")
+			checkCalls(t, c.name, f, "HandleOIDCCallback(c1,s1,access_denied,,http://localhost:8080/api/auth/oidc/callback)")
 			if w.Code != http.StatusFound || w.Header().Get("Location") != c.result.Location {
 				t.Errorf("答え = %d %q、期待 = 302 %q", w.Code, w.Header().Get("Location"), c.result.Location)
 			}
@@ -944,6 +951,51 @@ func TestAuthOIDCHandlers_CallbackFailure302NoBody(t *testing.T) {
 			}
 			if c.logWants == nil && logs.Len() != 0 {
 				t.Errorf("ログ = %q、期待 = 書かない", logs.String())
+			}
+		})
+	}
+}
+
+// TestAuthOIDCHandlers_BrowserCookie は、ログインの開始の応答が、始めたブラウザの Cookie を置き、戻り先の受け口が、要求の
+// state に当たる Cookie の値だけを処理に渡して、結果によらずその Cookie だけを消すことを確かめる。state に当たる Cookie が
+// 無ければ、値を空にして渡し、Cookie を消す値を書かない。
+func TestAuthOIDCHandlers_BrowserCookie(t *testing.T) {
+	const uri = "http://localhost:8080/api/auth/oidc/callback"
+	start := auth.OIDCStart{URL: "https://accounts.example/auth", State: "s1", BrowserValue: "bv1"}
+	w := startOIDC(newTestAuthHandlers(&fakeAuth{oidcStart: start}, true), "google", "localhost:8080", nil)
+	if got, want := w.Header().Values("Set-Cookie"), []string{auth.OIDCCookie(start, true, testNow)}; !reflect.DeepEqual(got, want) {
+		t.Errorf("開始の Set-Cookie = %q、期待 = %q", got, want)
+	}
+
+	session := auth.SessionTokens{AccessToken: "a.b.c", RefreshToken: "d.e.f"}
+	tabs := []string{"oidcLogin_s1=bv1", "oidcLogin_s2=bv2"}
+	cases := []struct {
+		name, state, value string
+		session            auth.SessionTokens
+		cookies            []string
+	}{
+		{
+			name: "2つのタブの後のほうの成功", state: "s2", value: "bv2", session: session,
+			cookies: []string{
+				auth.SessionCookie("accessToken", "a.b.c", true), auth.SessionCookie("refreshToken", "d.e.f", true),
+				auth.DeleteCookie("oidcLogin_s2", "/api/auth/oidc/callback", true),
+			},
+		},
+		{
+			name: "失敗", state: "s1", value: "bv1",
+			cookies: []string{auth.DeleteCookie("oidcLogin_s1", "/api/auth/oidc/callback", true)},
+		},
+		{name: "state に当たる Cookie が無い", state: "s3; Path=/"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := &fakeAuth{callback: auth.OIDCCallbackResult{Location: "http://localhost:5174/", Session: c.session}}
+			code := "c1"
+			w := callbackOIDC(newTestAuthHandlers(f, true), "localhost:8080",
+				gen.HandleOidcCallbackParams{Code: &code, State: &c.state}, tabs...)
+			checkCalls(t, c.name, f, "HandleOIDCCallback(c1,"+c.state+",<nil>,"+c.value+","+uri+")")
+			if got := w.Header().Values("Set-Cookie"); !reflect.DeepEqual(got, c.cookies) {
+				t.Errorf("Set-Cookie = %q、期待 = %q", got, c.cookies)
 			}
 		})
 	}
@@ -1018,7 +1070,7 @@ func TestNew_PassesAuthOptions(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			f := &fakeAuth{oidcURL: "https://accounts.example/auth"}
+			f := &fakeAuth{oidcStart: auth.OIDCStart{URL: "https://accounts.example/auth"}}
 			r := httptest.NewRequest(http.MethodGet, "/api/auth/oidc/authorize?provider=google", http.NoBody)
 			r.Host = c.host
 			r.Header.Set("Accept", c.accept)

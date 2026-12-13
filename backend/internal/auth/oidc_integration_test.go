@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
@@ -35,6 +36,9 @@ const (
 	// rfc7636Verifier と rfc7636Challenge は、RFC 7636 の付録 B の例の code_verifier と、その S256 の code_challenge である。
 	rfc7636Verifier  = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 	rfc7636Challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+	// rfc7636BrowserValue は、ログインを始めたブラウザに渡す値である。「oidc-browser:」に rfc7636Verifier を足した文字列の
+	// SHA-256 の、= の無い base64url である。
+	rfc7636BrowserValue = "z8t4bBOCyjx9GJRyMC6R5UTQY7gT4z6AJyQLjgLa9L8"
 	// testCallbackURI は、開発環境の認証の受け口の戻り先の URL である。
 	testCallbackURI = "http://localhost:8080/api/auth/oidc/callback"
 )
@@ -103,8 +107,11 @@ func TestStartOIDC_URL(t *testing.T) {
 			want := c.prefix + "&response_type=code&scope=" + c.scope +
 				"&redirect_uri=http%3A%2F%2Flocalhost%3A8080%2Fapi%2Fauth%2Foidc%2Fcallback&state=" + state +
 				"&code_challenge=" + rfc7636Challenge + "&code_challenge_method=S256"
-			if got != want {
-				t.Errorf("URL =\n%s\nwant\n%s", got, want)
+			if got.URL != want {
+				t.Errorf("URL =\n%s\nwant\n%s", got.URL, want)
+			}
+			if got.State != state || got.BrowserValue != rfc7636BrowserValue {
+				t.Errorf("state と始めたブラウザの値 = %q %q, want %q %q", got.State, got.BrowserValue, state, rfc7636BrowserValue)
 			}
 		})
 	}
@@ -141,8 +148,8 @@ func TestStartOIDC_UnknownProvider400(t *testing.T) {
 			s, client := newOIDCService(t, random)
 			got, err := s.StartOIDC(t.Context(), provider, testCallbackURI)
 			wantStatusError(t, err, 400, MessageInvalidInput, "")
-			if got != "" {
-				t.Errorf("URL = %q, want 空", got)
+			if got != (OIDCStart{}) {
+				t.Errorf("結果 = %+v, want 空", got)
 			}
 			for _, key := range oidcKeys(state) {
 				if keyExists(t, client, key) {
@@ -178,14 +185,14 @@ func TestStartOIDC_Failures(t *testing.T) {
 }
 
 // wantServerError は、StartOIDC が URL を返さず、*Error ではない誤り(受け口が 500 で答える誤り)を返したことを確かめる。
-func wantServerError(t *testing.T, url string, err error) {
+func wantServerError(t *testing.T, got OIDCStart, err error) {
 	t.Helper()
 	var e *Error
 	if err == nil || errors.As(err, &e) {
 		t.Errorf("誤り = %v, want *Error ではない誤り", err)
 	}
-	if url != "" {
-		t.Errorf("URL = %q, want 空", url)
+	if got != (OIDCStart{}) {
+		t.Errorf("結果 = %+v, want 空", got)
 	}
 }
 
@@ -371,11 +378,11 @@ func putOIDCSession(t *testing.T, s *Service, provider string) string {
 	return state
 }
 
-// callback は、コードと state を付けて HandleOIDCCallback を呼ぶ。
+// callback は、コードと state と、putOIDCSession の記録に当たる、ログインを始めたブラウザの値を付けて HandleOIDCCallback を呼ぶ。
 func callback(t *testing.T, s *Service, state string) OIDCCallbackResult {
 	t.Helper()
 	code := oidcCode
-	return s.HandleOIDCCallback(t.Context(), &code, &state, nil, testCallbackURI)
+	return s.HandleOIDCCallback(t.Context(), &code, &state, nil, rfc7636BrowserValue, testCallbackURI)
 }
 
 // uniqueNumber は、GitHub の利用者の ID に使う、テストごとに違う数の文字の並びを返す。
@@ -832,7 +839,7 @@ func TestHandleOIDCCallback_Denied(t *testing.T) {
 			f.reply("/google/token", jsonReply(oidcGrantReply))
 			state := putOIDCSession(t, s, "google")
 			code := oidcCode
-			got := s.HandleOIDCCallback(t.Context(), &code, &state, &errParam, testCallbackURI)
+			got := s.HandleOIDCCallback(t.Context(), &code, &state, &errParam, rfc7636BrowserValue, testCallbackURI)
 			wantFailure(t, got, loginFailedURL(t))
 			wantKeysRemoved(t, client, state)
 			if n := len(f.received("/google/token")); n != 0 {
@@ -964,7 +971,7 @@ func TestHandleOIDCCallback_ErrorMessageEscape(t *testing.T) {
 	random, _, _ := oidcLoginRandom()
 	s, _, _, _ := newOIDCCallbackService(t, random)
 	state, code, errParam := uuid.NewString(), oidcCode, "access_denied"
-	got := s.HandleOIDCCallback(t.Context(), &code, &state, &errParam, testCallbackURI)
+	got := s.HandleOIDCCallback(t.Context(), &code, &state, &errParam, rfc7636BrowserValue, testCallbackURI)
 	want := s.deps.App.FrontendBaseURL + "/login?error=" +
 		"%E8%AA%8D%E8%A8%BC%E3%81%AB%E5%A4%B1%E6%95%97%E3%81%97%E3%81%BE%E3%81%97%E3%81%9F%E3%80%82" +
 		"%E3%81%97%E3%81%B0%E3%82%89%E3%81%8F%E6%99%82%E9%96%93%E3%82%92%E7%BD%AE%E3%81%84%E3%81%A6%E3%81%8B%E3%82%89" +
@@ -1229,7 +1236,7 @@ func TestHandleOIDCCallback_MissingState(t *testing.T) {
 			f.reply("/google/token", jsonReply(oidcGrantReply))
 			f.reply("/google/userinfo", jsonReply(googleUserInfo(uuid.NewString(), uniqueEmail())))
 			code, state := c.setup(t, s, client)
-			got := s.HandleOIDCCallback(t.Context(), code, state, nil, testCallbackURI)
+			got := s.HandleOIDCCallback(t.Context(), code, state, nil, rfc7636BrowserValue, testCallbackURI)
 			wantFailure(t, got, loginFailedURL(t))
 			if n := len(f.received("/google/token")); n != 0 {
 				t.Errorf("コードの交換 = %d 回, want 0 回", n)
@@ -1238,5 +1245,53 @@ func TestHandleOIDCCallback_MissingState(t *testing.T) {
 				wantKeysRemoved(t, client, *state)
 			}
 		})
+	}
+}
+
+// TestHandleOIDCCallback_OtherBrowser は、ログインを始めたブラウザの値が無いか違うときに、コードを交換せず、アカウントを
+// 作らず、ログインの状態の値を返さずに「認証に失敗しました。…」の失敗にし、state の3つの記録を消すことを確かめる。
+func TestHandleOIDCCallback_OtherBrowser(t *testing.T) {
+	for name, browserValue := range map[string]string{
+		"値が無い":                   "",
+		"別のログインの値":               oidcBrowserValue("another-verifier"),
+		"URL に載る code_challenge": rfc7636Challenge,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, client, _, f := newOIDCCallbackService(t, rand.Read)
+			email := uniqueEmail()
+			f.reply("/google/token", jsonReply(oidcGrantReply))
+			f.reply("/google/userinfo", jsonReply(googleUserInfo(uuid.NewString(), email)))
+			code, state := oidcCode, putOIDCSession(t, s, "google")
+			got := s.HandleOIDCCallback(t.Context(), &code, &state, nil, browserValue, testCallbackURI)
+			wantFailure(t, got, loginFailedURL(t))
+			wantKeysRemoved(t, client, state)
+			if n := len(f.received("/google/token")); n != 0 {
+				t.Errorf("コードの交換 = %d 回, want 0 回", n)
+			}
+			wantNoAccount(t, s, email)
+		})
+	}
+}
+
+// TestHandleOIDCCallback_TwoTabs は、同じブラウザの2つのタブで別々に始めたログインを、始めた順と逆の順に戻っても、
+// どちらも終えることを確かめる。
+func TestHandleOIDCCallback_TwoTabs(t *testing.T) {
+	s, _, _, f := newOIDCCallbackService(t, rand.Read)
+	f.reply("/google/token", jsonReply(oidcGrantReply))
+	f.reply("/google/userinfo", jsonReply(googleUserInfo(uuid.NewString(), uniqueEmail())))
+	starts := make([]OIDCStart, 2)
+	for i := range starts {
+		var err error
+		if starts[i], err = s.StartOIDC(t.Context(), "google", testCallbackURI); err != nil {
+			t.Fatal(err)
+		}
+	}
+	slices.Reverse(starts)
+	code := oidcCode
+	for _, start := range starts {
+		got := s.HandleOIDCCallback(t.Context(), &code, &start.State, nil, start.BrowserValue, testCallbackURI)
+		if got.Cause != nil || got.Session.AccessToken == "" {
+			t.Errorf("結果 = %q(誤り %v), want ログインの終わり", got.Location, got.Cause)
+		}
 	}
 }

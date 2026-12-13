@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -72,11 +73,16 @@ type oidcUser struct {
 // ログインを終える。state があれば、結果によらず state の3つの記録を消す。消せなければ、結果を
 // 「認証に失敗しました。…」の失敗にする。
 //
+// browserValue は、戻ってきたブラウザの Cookie の値である。StartOIDC が返した BrowserValue と同じときだけ、コードを
+// 交換する。値が無いときは空にする。
+//
 // ログインを終えれば、画面の /resume/list を移る先にし、ログインの状態の値を返す。失敗すれば、画面の /login に、
 // error の項目として文言を url.QueryEscape でエスケープして付けた URL を移る先にする。確認の済んでいない
 // アカウントのときだけ、文言の代わりに unverified_email を付ける。
-func (s *Service) HandleOIDCCallback(ctx context.Context, code, state, errParam *string, redirectURI string) OIDCCallbackResult {
-	user, cause := s.oidcCallback(ctx, code, state, errParam, redirectURI)
+func (s *Service) HandleOIDCCallback(
+	ctx context.Context, code, state, errParam *string, browserValue, redirectURI string,
+) OIDCCallbackResult {
+	user, cause := s.oidcCallback(ctx, code, state, errParam, browserValue, redirectURI)
 	if state != nil {
 		if err := s.removeOIDCSession(ctx, *state); err != nil {
 			if cause != nil {
@@ -95,8 +101,11 @@ func (s *Service) HandleOIDCCallback(ctx context.Context, code, state, errParam 
 	return OIDCCallbackResult{Location: s.deps.App.FrontendBaseURL + "/resume/list", Session: tokens}
 }
 
-// oidcCallback は、Google か GitHub の答えを確かめ、コードを交換し、利用者の情報を読み、アカウントを決める。
-func (s *Service) oidcCallback(ctx context.Context, code, state, errParam *string, redirectURI string) (oidcUser, error) {
+// oidcCallback は、Google か GitHub の答えと、ログインを始めたブラウザかを確かめ、コードを交換し、利用者の情報を読み、
+// アカウントを決める。
+func (s *Service) oidcCallback(
+	ctx context.Context, code, state, errParam *string, browserValue, redirectURI string,
+) (oidcUser, error) {
 	if errParam != nil {
 		return oidcUser{}, fmt.Errorf("auth: Google か GitHub がログインを断った(error=%q)", *errParam)
 	}
@@ -106,6 +115,9 @@ func (s *Service) oidcCallback(ctx context.Context, code, state, errParam *strin
 	provider, verifier, err := s.findOIDCSession(ctx, *state)
 	if err != nil {
 		return oidcUser{}, err
+	}
+	if subtle.ConstantTimeCompare([]byte(browserValue), []byte(oidcBrowserValue(verifier))) != 1 {
+		return oidcUser{}, errors.New("auth: ログインを始めたブラウザではない")
 	}
 	p, ok := s.oidcProvider(provider)
 	if !ok {

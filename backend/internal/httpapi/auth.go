@@ -25,8 +25,8 @@ type AuthService interface {
 	RequestPasswordReset(ctx context.Context, email string) error
 	VerifyPasswordResetToken(ctx context.Context, token string) error
 	ResetPassword(ctx context.Context, token, newPassword string) error
-	StartOIDC(ctx context.Context, provider, redirectURI string) (string, error)
-	HandleOIDCCallback(ctx context.Context, code, state, errParam *string, redirectURI string) auth.OIDCCallbackResult
+	StartOIDC(ctx context.Context, provider, redirectURI string) (auth.OIDCStart, error)
+	HandleOIDCCallback(ctx context.Context, code, state, errParam *string, browserValue, redirectURI string) auth.OIDCCallbackResult
 }
 
 var _ AuthService = (*auth.Service)(nil)
@@ -42,7 +42,8 @@ type authHandlers struct {
 	secure bool
 	// apiBaseURL は、設定 App.APIBaseURL である。空でなければ、戻り先の URL をこの値から作る。
 	apiBaseURL string
-	// now は、今の時刻を返す。Cookie twoFactorChallenge の Expires に使う。
+	// now は、今の時刻を返す。Cookie twoFactorChallenge と、Google か GitHub のログインを始めたブラウザの Cookie の
+	// Expires に使う。
 	now func() time.Time
 }
 
@@ -231,64 +232,80 @@ func (h *authHandlers) ResetPassword(ctx context.Context, req gen.ResetPasswordR
 	return authNoBody(http.StatusNoContent), nil
 }
 
-// oidcCallbackPath は、Google と GitHub から戻る先の経路である。
-const oidcCallbackPath = "/api/auth/oidc/callback"
-
 // StartOidcAuthorization は、Google か GitHub のログインを始める。200 と、引用符を付けないログインの開始の URL の
-// 本文で答える。Content-Type は Accept によらず text/plain; charset=utf-8 にする。
+// 本文と、始めたブラウザの Cookie で答える。Content-Type は Accept によらず text/plain; charset=utf-8 にする。
 func (h *authHandlers) StartOidcAuthorization(
 	ctx context.Context, req gen.StartOidcAuthorizationRequestObject,
 ) (gen.StartOidcAuthorizationResponseObject, error) {
-	u, err := h.svc.StartOIDC(ctx, req.Params.Provider, h.redirectURI(ctx))
+	start, err := h.svc.StartOIDC(ctx, req.Params.Provider, h.redirectURI(ctx))
 	if err != nil {
 		return h.fail(err)
 	}
-	return authText(u), nil
+	return authText(start.URL, auth.OIDCCookie(start, h.secure, h.now())), nil
 }
 
 // HandleOidcCallback は、Google か GitHub から戻った要求を処理する。
-// 成功なら 302 と Cookie accessToken と refreshToken で、失敗なら 302 だけで答える。失敗の元の誤りはログに書く。
+// 成功なら 302 と Cookie accessToken と refreshToken で、失敗なら 302 で答える。失敗の元の誤りはログに書く。
+// 要求に、state に当たる、始めたブラウザの Cookie があれば、結果によらず消す。Cookie が無いときは消す値も書かないので、
+// 受けた state の文字が Set-Cookie に入るのは、Cookie の名前として読めたときだけになる。
 func (h *authHandlers) HandleOidcCallback(
 	ctx context.Context, req gen.HandleOidcCallbackRequestObject,
 ) (gen.HandleOidcCallbackResponseObject, error) {
 	p := req.Params
-	res := h.svc.HandleOIDCCallback(ctx, p.Code, p.State, p.Error, h.redirectURI(ctx))
+	name := auth.OIDCCookieName(value(p.State))
+	browserValue, found := requestInfo(ctx).cookie(name)
+	res := h.svc.HandleOIDCCallback(ctx, p.Code, p.State, p.Error, browserValue, h.redirectURI(ctx))
 	if res.Cause != nil {
 		h.logger.LogAttrs(ctx, slog.LevelError, "oidc_callback_error", logging.ErrorAttr(res.Cause, nil))
 	}
-	if res.Session.AccessToken == "" {
-		return authRedirect(res.Location), nil
+	var cookies []string
+	if res.Session.AccessToken != "" {
+		cookies = h.sessionCookies(res.Session)
 	}
-	return authRedirect(res.Location, h.sessionCookies(res.Session)...), nil
+	if found {
+		cookies = append(cookies, auth.DeleteCookie(name, auth.OIDCCookiePath, h.secure))
+	}
+	return authRedirect(res.Location, cookies...), nil
 }
 
 // redirectURI は、戻り先の URL を作る。設定 App.APIBaseURL が空でなければその値に、空なら要求の http:// と Host に、
 // 経路を足す。
 func (h *authHandlers) redirectURI(ctx context.Context) string {
 	if h.apiBaseURL != "" {
-		return h.apiBaseURL + oidcCallbackPath
+		return h.apiBaseURL + auth.OIDCCookiePath
 	}
-	return "http://" + requestInfo(ctx).host + oidcCallbackPath
+	return "http://" + requestInfo(ctx).host + auth.OIDCCookiePath
 }
 
-// authRequestInfo は、要求の Host と Accept の行である。Google と GitHub の操作の受け口は Host を、設定を付けない出力の
-// 受け口は Accept の行を使う。
+// authRequestInfo は、要求の Host と Accept の行と Cookie である。Google と GitHub の操作の受け口は Host と Cookie を、
+// 設定を付けない出力の受け口は Accept の行を使う。
 type authRequestInfo struct {
-	host   string
-	accept []string
+	host    string
+	accept  []string
+	cookies []*http.Cookie
+}
+
+// cookie は、名前が name の Cookie の値を返す。無ければ偽を返す。
+func (i authRequestInfo) cookie(name string) (string, bool) {
+	for _, c := range i.cookies {
+		if c.Name == name {
+			return c.Value, true
+		}
+	}
+	return "", false
 }
 
 type authRequestKey struct{}
 
 // authRequestMiddleware は、生成したコードの中間処理である。Google と GitHub のログインの開始と戻り先の操作と、
-// 設定を付けない出力の操作のときに、要求の Host と Accept の行を context に入れる。生成した GET の要求の型は Host と
-// Accept を持たないので、この中間処理で渡す。
+// 設定を付けない出力の操作のときに、要求の Host と Accept の行と Cookie を context に入れる。生成した GET の要求の型は
+// Host と Accept を持たず、名前に state の入る Cookie を仕様書の引数に書けないので、この中間処理で渡す。
 func authRequestMiddleware(f gen.StrictHandlerFunc, operationID string) gen.StrictHandlerFunc {
 	if operationID != "StartOidcAuthorization" && operationID != "HandleOidcCallback" && operationID != "ExportResume" {
 		return f
 	}
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		info := authRequestInfo{host: r.Host, accept: r.Header.Values("Accept")}
+		info := authRequestInfo{host: r.Host, accept: r.Header.Values("Accept"), cookies: r.Cookies()}
 		return f(context.WithValue(ctx, authRequestKey{}, info), w, r, request)
 	}
 }
