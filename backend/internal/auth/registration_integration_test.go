@@ -1,416 +1,505 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
-
-// sampleBcryptHash は、bcrypt のハッシュの形をまねた値である。本物のパスワードのハッシュではない。
-const sampleBcryptHash = "$2a$10$hashhashhash"
-
-// sampleRegistration は、記録の形を確かめるための見本の記録である。
-func sampleRegistration() pendingRegistration {
-	return pendingRegistration{
-		ID:           uuid.MustParse("11111111-2222-3333-4444-555555555555"),
-		Email:        "taro@example.com",
-		PasswordHash: sampleBcryptHash,
-		Username:     "山田太郎\U0001F600",
-		CreatedAt:    time.Date(2026, 10, 29, 4, 45, 30, 123456000, time.UTC),
-	}
-}
 
 // uniqueEmail は、テストごとに違うメールアドレスを返す。
 func uniqueEmail() string {
 	return "pending-" + uuid.NewString() + "@example.com"
 }
 
-// TestRegistration_RecordShape は、記録を JSON にして置き、集合の要素に記録の ID を文字列のまま置いて、
-// どちらにも有効な時間が付くことと、置いた記録を読めることを確かめる(要件4.2)。
-func TestRegistration_RecordShape(t *testing.T) {
+// requestRegistration は、新しいメールアドレスで登録を求め、そのメールアドレスと、mailer が受けた登録のリンクの値を返す。
+func requestRegistration(t *testing.T, s *Service, mailer *fakeSES) (string, string) {
+	t.Helper()
+	email := uniqueEmail()
+	before := len(mailer.got)
+	if err := s.Register(t.Context(), email); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	return email, mailedToken(t, mailer, before)
+}
+
+// putPreviousRegistration は、前の版が置いた形の、登録の途中の記録と今のリンクの記録を置き、前の版が送ったリンクの項目を返す。
+func putPreviousRegistration(t *testing.T, s *Service, client redis.UniversalClient, email string) emailVerificationClaims {
+	t.Helper()
 	ctx := t.Context()
-	s, client := newRedisService(t)
-	r := sampleRegistration()
-	key := "pending-registration:" + r.ID.String()
-	emailKey := "pending-registration:email:" + r.Email
-	t.Cleanup(func() { _ = client.Del(ctx, key, emailKey).Err() })
+	id := uuid.New()
+	value := `{"id":"` + id.String() + `","email":"` + email + `","passwordHash":"` + javaBcryptSample + `","username":"前の名前","createdAt":"2026-10-29T04:45:30.123456Z"}`
+	if err := client.Set(ctx, "pending-registration:"+id.String(), value, 24*time.Hour).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SAdd(ctx, "pending-registration:email:"+email, id.String()).Err(); err != nil {
+		t.Fatal(err)
+	}
+	c := usableClaims(id, purposeRegistration, email)
+	if err := client.Set(ctx, "email-verification:current:"+id.String(), c.JTI, 24*time.Hour).Err(); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
 
-	if err := s.savePendingRegistration(ctx, r, registrationLifetime); err != nil {
-		t.Fatalf("savePendingRegistration: %v", err)
+// tokenOf は、項目 c のリンクの値を作る。
+func tokenOf(t *testing.T, s *Service, c emailVerificationClaims) string {
+	t.Helper()
+	token, err := s.issueEmailVerificationToken(c)
+	if err != nil {
+		t.Fatal(err)
 	}
-	want := `{"id":"11111111-2222-3333-4444-555555555555","email":"taro@example.com","passwordHash":"$2a$10$hashhashhash",` +
-		`"username":"山田太郎😀","createdAt":"2026-10-29T04:45:30.123456Z"}`
-	if got := rawValue(t, client, key); got != want {
-		t.Errorf("記録の値 = %s\nwant %s", got, want)
-	}
-	if got, want := setMembers(t, client, emailKey), []string{r.ID.String()}; !slices.Equal(got, want) {
-		t.Errorf("集合の要素 = %v, want %v", got, want)
-	}
-	assertTTL(t, client, key, 24*time.Hour)
-	assertTTL(t, client, emailKey, 24*time.Hour)
+	return token
+}
 
-	got, ok, err := s.findPendingRegistration(ctx, r.ID)
-	if err != nil || !ok {
-		t.Fatalf("findPendingRegistration = %v, %v", ok, err)
-	}
-	if got != r {
-		t.Errorf("記録 = %+v, want %+v", got, r)
-	}
-
-	// 同じ ID で置き直すと上書きする
-	r.Username = "上書き"
-	if err := s.savePendingRegistration(ctx, r, registrationLifetime); err != nil {
-		t.Fatalf("savePendingRegistration: %v", err)
-	}
-	got, _, err = s.findPendingRegistration(ctx, r.ID)
-	if err != nil || got.Username != "上書き" {
-		t.Errorf("上書きした記録の利用者の名前 = %q, %v", got.Username, err)
-	}
-	if n := len(setMembers(t, client, emailKey)); n != 1 {
-		t.Errorf("集合の要素の数 = %d, want 1", n)
+// completeRegistration は、リンクの値 token とユーザー名「山田<&>太郎」で登録を終えることを求め、結果の名前が want であることを確かめる。
+func completeRegistration(t *testing.T, s *Service, token string, want emailVerificationResult) {
+	t.Helper()
+	got, err := s.CompleteRegistration(t.Context(), CompleteRegistrationInput{Token: token, Username: "山田<&>太郎", Password: registerPhrase})
+	if err != nil || got != string(want) {
+		t.Fatalf("CompleteRegistration = %q, %v, want %q", got, err, want)
 	}
 }
 
-// TestRegistration_CreatedAt は、作った日時を、ナノ秒まで、世界標準時に直して読めることと、
-// 作った日時の無い記録では createdAt を書かないことを確かめる。
-func TestRegistration_CreatedAt(t *testing.T) {
-	ctx := t.Context()
-	s, client := newRedisService(t)
-	created := time.Date(2026, 11, 11, 16, 8, 40, 334660199, time.FixedZone("JST", 9*60*60))
-	r := pendingRegistration{ID: uuid.New(), Email: uniqueEmail(), PasswordHash: "h", Username: "u", CreatedAt: created}
-	if err := s.savePendingRegistration(ctx, r, time.Minute); err != nil {
-		t.Fatal(err)
+// wantNoAccount は、メールアドレス email の利用者が居ないことを確かめる。
+func wantNoAccount(t *testing.T, s *Service, email string) {
+	t.Helper()
+	if a, found, err := s.findAccountByEmail(t.Context(), email); err != nil || found {
+		t.Errorf("利用者 = %+v, %v, %v, want 居ない", a, found, err)
 	}
-	got, _, err := s.findPendingRegistration(ctx, r.ID)
-	if err != nil || !got.CreatedAt.Equal(created) || got.CreatedAt.Location() != time.UTC {
-		t.Errorf("読んだ作った日時 = %v, %v, want %v を世界標準時で", got.CreatedAt, err, created.UTC())
-	}
+}
 
-	noTime := pendingRegistration{ID: uuid.New(), Email: uniqueEmail(), PasswordHash: "h", Username: "u"}
-	if err := s.savePendingRegistration(ctx, noTime, time.Minute); err != nil {
-		t.Fatal(err)
+// TestRegistration_Record は、登録の途中の記録が、メールアドレスごとに1つで、ID とリンクの jti だけを持つ JSON で、
+// 24時間置かれることを確かめる。もう一度送ると、同じ ID のまま jti を書き換える。
+func TestRegistration_Record(t *testing.T) {
+	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
+	email, token := requestRegistration(t, s, mailer)
+	key := "registration-request:" + email
+	first, ok := s.readEmailVerificationToken(token)
+	if !ok {
+		t.Fatal("送ったリンクの値を読めない")
 	}
-	want := `{"id":"` + noTime.ID.String() + `","email":"` + noTime.Email + `","passwordHash":"h","username":"u"}`
-	if got := rawValue(t, client, "pending-registration:"+noTime.ID.String()); got != want {
+	if got, want := rawValue(t, client, key), `{"id":"`+first.SubjectID.String()+`","jti":"`+first.JTI+`"}`; got != want {
 		t.Errorf("記録の値 = %s, want %s", got, want)
 	}
-}
+	assertTTL(t, client, key, 24*time.Hour)
 
-// TestRegistration_FindByEmailMax5 は、メールアドレスの記録を、作った日時の新しい順に最大5件返し、
-// 有効な時間で消えた記録の ID を集合から取り除くことを確かめる(要件4.2)。
-func TestRegistration_FindByEmailMax5(t *testing.T) {
-	ctx := t.Context()
-	s, client := newRedisService(t)
-	email := uniqueEmail()
-	emailKey := "pending-registration:email:" + email
-	base := time.Date(2026, 11, 11, 0, 0, 0, 0, time.UTC)
-	regs := make([]pendingRegistration, 7)
-	for i := range regs {
-		regs[i] = pendingRegistration{ID: uuid.New(), Email: email, PasswordHash: "h" + strconv.Itoa(i), Username: "u", CreatedAt: base.Add(time.Duration(i) * time.Minute)}
-	}
-	for _, i := range []int{3, 0, 6, 1, 5, 2, 4} {
-		if err := s.savePendingRegistration(ctx, regs[i], time.Minute); err != nil {
-			t.Fatal(err)
-		}
-	}
-	other := pendingRegistration{ID: uuid.New(), Email: uniqueEmail(), PasswordHash: "h", Username: "u", CreatedAt: base.Add(time.Hour)}
-	if err := s.savePendingRegistration(ctx, other, time.Minute); err != nil {
+	releaseRate(t, client, email)
+	if err := client.Expire(t.Context(), key, time.Hour).Err(); err != nil {
 		t.Fatal(err)
 	}
-	// 有効な時間で消えた記録の ID
-	expired := uuid.NewString()
-	if err := client.SAdd(ctx, emailKey, expired).Err(); err != nil {
-		t.Fatal(err)
+	if err := s.Register(t.Context(), email); err != nil {
+		t.Fatalf("2回目の Register: %v", err)
 	}
-
-	got, err := s.findPendingRegistrationsByEmail(ctx, email, maxPendingRegistrations)
-	if err != nil {
-		t.Fatalf("findPendingRegistrationsByEmail: %v", err)
+	second, ok := s.readEmailVerificationToken(mailedToken(t, mailer, 1))
+	if !ok || second.SubjectID != first.SubjectID || second.JTI == first.JTI {
+		t.Fatalf("2回目のリンクの項目 = %+v, want ID が同じで jti が違う(1回目 %+v)", second, first)
 	}
-	want := []pendingRegistration{regs[6], regs[5], regs[4], regs[3], regs[2]}
-	if !slices.Equal(got, want) {
-		t.Errorf("記録 = %+v\nwant %+v", got, want)
-	}
-	members := setMembers(t, client, emailKey)
-	if len(members) != 7 || slices.Contains(members, expired) {
-		t.Errorf("集合の要素 = %v, want 消えた記録の ID を除いた7件", members)
-	}
-
-	all, err := s.findPendingRegistrationsByEmail(ctx, email, 10)
-	if err != nil || len(all) != 7 || all[6] != regs[0] {
-		t.Errorf("上限10の結果 = %d 件, %v", len(all), err)
-	}
-	none, err := s.findPendingRegistrationsByEmail(ctx, uniqueEmail(), maxPendingRegistrations)
-	if err != nil || none == nil || len(none) != 0 {
-		t.Errorf("記録の無いメールアドレスの結果 = %v, %v, want 空の並び", none, err)
-	}
-}
-
-// TestRegistration_FindByEmailCreatedAtMissing は、作った日時の無い記録を、最も古い記録として並べることを確かめる。
-// 作った日時の無い記録は書かないが、そうした記録を読んだときも並べられるようにする。
-func TestRegistration_FindByEmailCreatedAtMissing(t *testing.T) {
-	ctx := t.Context()
-	s, _ := newRedisService(t)
-	email := uniqueEmail()
-	noDate := pendingRegistration{ID: uuid.New(), Email: email, PasswordHash: "h", Username: "u"}
-	dated := pendingRegistration{ID: uuid.New(), Email: email, PasswordHash: "h", Username: "u", CreatedAt: time.Date(2026, 11, 11, 7, 8, 40, 0, time.UTC)}
-	for _, r := range []pendingRegistration{noDate, dated} {
-		if err := s.savePendingRegistration(ctx, r, time.Minute); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := s.findPendingRegistrationsByEmail(ctx, email, maxPendingRegistrations)
-	if err != nil || !slices.Equal(got, []pendingRegistration{dated, noDate}) {
-		t.Errorf("結果 = %+v, %v, want 作った日時のある記録、無い記録の順", got, err)
-	}
-}
-
-// TestRegistration_FindByEmailMembers は、集合の要素を UUID として読み、
-// UUID として読めない要素を誤りにすることを確かめる。
-func TestRegistration_FindByEmailMembers(t *testing.T) {
-	ctx := t.Context()
-	s, client := newRedisService(t)
-	for _, member := range []string{`zz`, `123`, uuid.NewString() + `0`, `"` + uuid.NewString()} {
-		email := uniqueEmail()
-		if err := client.SAdd(ctx, "pending-registration:email:"+email, member).Err(); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := s.findPendingRegistrationsByEmail(ctx, email, maxPendingRegistrations); err == nil {
-			t.Errorf("要素 %s で誤りにならない", member)
-		}
-	}
-	// uuid.Parse が読む形の要素は読み、記録は小文字のキーで探す。大文字、ハイフンの無い形、波括弧で囲んだ形は、
-	// backend が書かない形である
-	for _, form := range []func(string) string{
-		func(id string) string { return id },
-		strings.ToUpper,
-		func(id string) string { return strings.ReplaceAll(id, "-", "") },
-		func(id string) string { return "{" + id + "}" },
-	} {
-		r := pendingRegistration{ID: uuid.New(), Email: uniqueEmail(), PasswordHash: "h", Username: "u", CreatedAt: time.Now().UTC()}
-		if err := s.savePendingRegistration(ctx, r, time.Minute); err != nil {
-			t.Fatal(err)
-		}
-		emailKey := "pending-registration:email:" + r.Email
-		if err := client.Del(ctx, emailKey).Err(); err != nil {
-			t.Fatal(err)
-		}
-		member := form(r.ID.String())
-		if err := client.SAdd(ctx, emailKey, member).Err(); err != nil {
-			t.Fatal(err)
-		}
-		got, err := s.findPendingRegistrationsByEmail(ctx, r.Email, maxPendingRegistrations)
-		if err != nil || len(got) != 1 || got[0].ID != r.ID {
-			t.Errorf("要素 %s の結果 = %+v, %v", member, got, err)
-		}
-	}
-	// 記録の無い要素は、置かれた形のまま集合から除く
-	email := uniqueEmail()
-	if err := client.SAdd(ctx, "pending-registration:email:"+email, uuid.NewString()).Err(); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := s.findPendingRegistrationsByEmail(ctx, email, maxPendingRegistrations); err != nil || len(got) != 0 {
-		t.Errorf("記録の無い要素の結果 = %+v, %v, want 空", got, err)
-	}
-	if n := len(setMembers(t, client, "pending-registration:email:"+email)); n != 0 {
-		t.Errorf("集合の要素の数 = %d, want 0", n)
-	}
-}
-
-// TestRegistration_Extend24h は、記録とメールアドレスの集合の有効な時間を置き直し、
-// 無い記録では何もしないことを確かめる(要件4.2)。
-func TestRegistration_Extend24h(t *testing.T) {
-	ctx := t.Context()
-	s, client := newRedisService(t)
-	r := pendingRegistration{ID: uuid.New(), Email: uniqueEmail(), PasswordHash: "h", Username: "u", CreatedAt: time.Now()}
-	key := "pending-registration:" + r.ID.String()
-	emailKey := "pending-registration:email:" + r.Email
-	if err := s.savePendingRegistration(ctx, r, time.Hour); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.extendPendingRegistration(ctx, r.ID, registrationLifetime); err != nil {
-		t.Fatalf("extendPendingRegistration: %v", err)
+	if got, want := rawValue(t, client, key), `{"id":"`+second.SubjectID.String()+`","jti":"`+second.JTI+`"}`; got != want {
+		t.Errorf("2回目の記録の値 = %s, want %s", got, want)
 	}
 	assertTTL(t, client, key, 24*time.Hour)
-	assertTTL(t, client, emailKey, 24*time.Hour)
-
-	// 記録が無ければ、集合の有効な時間を変えない
-	if err := client.Del(ctx, key).Err(); err != nil {
-		t.Fatal(err)
-	}
-	if err := client.Expire(ctx, emailKey, time.Hour).Err(); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.extendPendingRegistration(ctx, r.ID, registrationLifetime); err != nil {
-		t.Fatalf("extendPendingRegistration: %v", err)
-	}
-	assertTTL(t, client, emailKey, time.Hour)
-	if keyExists(t, client, key) {
-		t.Error("無い記録が置かれた")
-	}
-	if err := s.extendPendingRegistration(ctx, r.ID, 0); err == nil {
-		t.Error("有効な時間が0で誤りにならない")
-	}
 }
 
-// TestRegistration_Delete は、記録を消し、メールアドレスの集合から記録の ID だけを除くことを確かめる。
-func TestRegistration_Delete(t *testing.T) {
-	ctx := t.Context()
-	s, client := newRedisService(t)
-	email := uniqueEmail()
-	a := pendingRegistration{ID: uuid.New(), Email: email, PasswordHash: "h", Username: "u", CreatedAt: time.Now()}
-	b := pendingRegistration{ID: uuid.New(), Email: email, PasswordHash: "h", Username: "u", CreatedAt: time.Now()}
-	for _, r := range []pendingRegistration{a, b} {
-		if err := s.savePendingRegistration(ctx, r, time.Minute); err != nil {
+// TestRegistration_UnreadableRecord は、JSON として読めない記録と ID の無い記録を、無い記録として扱い、
+// もう一度登録を求めると新しい記録に置き換えることを確かめる。
+func TestRegistration_UnreadableRecord(t *testing.T) {
+	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
+	for _, value := range []string{``, `null`, `{`, `[1]`, `{"jti":"x"}`, `{"id":"zz","jti":"x"}`, `{"id":"00000000-0000-0000-0000-000000000000","jti":"x"}`} {
+		email := uniqueEmail()
+		if err := client.Set(t.Context(), "registration-request:"+email, value, time.Minute).Err(); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := s.deletePendingRegistration(ctx, a); err != nil {
-		t.Fatalf("deletePendingRegistration: %v", err)
-	}
-	if keyExists(t, client, "pending-registration:"+a.ID.String()) {
-		t.Error("消した記録が残った")
-	}
-	if got := setMembers(t, client, "pending-registration:email:"+email); !slices.Equal(got, []string{b.ID.String()}) {
-		t.Errorf("集合の要素 = %v, want もう1つの記録の ID だけ", got)
+		if r, found, err := s.findRegistrationRequest(t.Context(), email); err != nil || found {
+			t.Errorf("値 %q の記録 = %+v, %v, %v, want 無い", value, r, found, err)
+		}
+		before := len(mailer.got)
+		if err := s.Register(t.Context(), email); err != nil {
+			t.Fatalf("Register: %v", err)
+		}
+		completeRegistration(t, s, mailedToken(t, mailer, before), resultVerified)
 	}
 }
 
-// registrationCases は、記録の値 inner を置いたときに、backend が読む記録である。
-// __ID__ は記録のキーの ID に置き換える。want が nil のときは、encoding/json で記録として読めないか、ID が無いので、
-// 無い記録として扱う。backend が書くのは最初の2つの形だけで、ほかは backend が書かない形である。
-var registrationCases = []struct {
-	name, inner string
-	want        *pendingRegistration
-}{
-	{"9桁の作った日時", `{"id":"__ID__","email":"e","passwordHash":"h","username":"u","createdAt":"2026-11-11T07:08:40.334660199Z"}`, &pendingRegistration{Email: "e", PasswordHash: "h", Username: "u", CreatedAt: time.Date(2026, 11, 11, 7, 8, 40, 334660199, time.UTC)}},
-	{"秒より細かい部分が無い", `{"id":"__ID__","createdAt":"2026-11-11T07:08:40Z"}`, &pendingRegistration{CreatedAt: time.Date(2026, 11, 11, 7, 8, 40, 0, time.UTC)}},
-	{"秒より細かい部分が1桁", `{"id":"__ID__","createdAt":"2026-11-11T07:08:40.1Z"}`, &pendingRegistration{CreatedAt: time.Date(2026, 11, 11, 7, 8, 40, 100000000, time.UTC)}},
-	{"時差の付いた日時", `{"id":"__ID__","createdAt":"2026-11-11T16:08:40+09:00"}`, &pendingRegistration{CreatedAt: time.Date(2026, 11, 11, 7, 8, 40, 0, time.UTC)}},
-	{"作った日時が null", `{"id":"__ID__","createdAt":null}`, &pendingRegistration{}},
-	{"作った日時が無い", `{"id":"__ID__"}`, &pendingRegistration{}},
-	{"パスワードのハッシュが null", `{"id":"__ID__","passwordHash":null}`, &pendingRegistration{}},
-	{"知らない項目", `{"id":"__ID__","x":1}`, &pendingRegistration{}},
-	{"小文字の t と z", `{"id":"__ID__","createdAt":"2026-11-11t07:08:40z"}`, nil},
-	{"秒の数", `{"id":"__ID__","createdAt":1762844920}`, nil},
-	{"秒の数の文字列", `{"id":"__ID__","createdAt":"1762844920"}`, nil},
-	{"作った日時が空の文字列", `{"id":"__ID__","createdAt":""}`, nil},
-	{"作った日時の前に空白", `{"id":"__ID__","createdAt":" 2026-11-11T07:08:40Z"}`, nil},
-	{"時差の無い日時", `{"id":"__ID__","createdAt":"2026-11-11T07:08:40"}`, nil},
-	{"日時でない文字列", `{"id":"__ID__","createdAt":"x"}`, nil},
-	{"作った日時が真偽", `{"id":"__ID__","createdAt":true}`, nil},
-	{"パスワードのハッシュが数", `{"id":"__ID__","passwordHash":5}`, nil},
-	{"パスワードのハッシュがオブジェクト", `{"id":"__ID__","passwordHash":{}}`, nil},
-	{"利用者の名前が真偽", `{"id":"__ID__","username":true}`, nil},
-	{"ID が無い", `{"email":"e"}`, nil},
-	{"ID が全部 0", `{"id":"00000000-0000-0000-0000-000000000000","email":"e"}`, nil},
-	{"ID が UUID でない", `{"id":"zz"}`, nil},
-	{"あとの文字", `{"id":"__ID__"}}`, nil},
-	{"値が null", `null`, nil},
-	{"並び", `[1]`, nil},
-	{"空", ``, nil},
-}
-
-// TestRegistration_ReadsRecord は、記録の JSON を encoding/json で読み、読めない記録と ID の無い記録を、
-// 無い記録として扱うことを確かめる。
-func TestRegistration_ReadsRecord(t *testing.T) {
+// TestRegistration_ClassifyLink は、登録のリンクを分類する順と条件を確かめる。どの場合も、分類は記録を変えない。
+func TestRegistration_ClassifyLink(t *testing.T) {
 	ctx := t.Context()
-	s, client := newRedisService(t)
-	for _, tt := range registrationCases {
-		t.Run(tt.name, func(t *testing.T) {
-			id := uuid.New()
-			inner := strings.ReplaceAll(tt.inner, "__ID__", id.String())
-			if err := client.Set(ctx, "pending-registration:"+id.String(), inner, time.Minute).Err(); err != nil {
-				t.Fatal(err)
-			}
-			got, ok, err := s.findPendingRegistration(ctx, id)
-			if err != nil {
-				t.Fatalf("findPendingRegistration: %v", err)
-			}
-			if tt.want == nil {
-				if ok {
-					t.Errorf("記録 = %+v, want 読めない", got)
+	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
+	latest := func(t *testing.T, email string) emailVerificationClaims {
+		if err := s.Register(ctx, email); err != nil {
+			t.Fatal(err)
+		}
+		c, ok := s.readEmailVerificationToken(mailedToken(t, mailer, len(mailer.got)-1))
+		if !ok {
+			t.Fatal("送ったリンクの値を読めない")
+		}
+		return c
+	}
+	previous := func(t *testing.T, email string) emailVerificationClaims {
+		return putPreviousRegistration(t, s, client, email)
+	}
+	account := func(t *testing.T, email string, verified bool) {
+		insertAccount(t, testAccount{email: email, verified: verified, version: -1})
+	}
+	for _, tc := range []struct {
+		name string
+		link func(t *testing.T, email string) emailVerificationClaims
+		want emailVerificationResult
+	}{
+		{"いちばん新しいリンクを使える", latest, linkUsable},
+		{"期限の1ナノ秒前のリンクを使える", func(t *testing.T, email string) emailVerificationClaims {
+			c := latest(t, email)
+			c.LinkExpiresAt = completionNow.Add(time.Nanosecond)
+			return c
+		}, linkUsable},
+		{"期限ちょうどのリンクは EXPIRED", func(t *testing.T, email string) emailVerificationClaims {
+			c := latest(t, email)
+			c.LinkExpiresAt = completionNow
+			return c
+		}, resultExpired},
+		{"前に送ったリンクは EXPIRED", func(t *testing.T, email string) emailVerificationClaims {
+			c := latest(t, email)
+			releaseRate(t, client, email)
+			latest(t, email)
+			return c
+		}, resultExpired},
+		{"途中の記録が無ければ REGISTRATION_GONE", func(_ *testing.T, email string) emailVerificationClaims {
+			return usableClaims(uuid.New(), purposeRegistration, email)
+		}, resultRegistrationGone},
+		{"途中の記録の ID が違えば REGISTRATION_GONE", func(t *testing.T, email string) emailVerificationClaims {
+			c := latest(t, email)
+			c.SubjectID = uuid.New()
+			return c
+		}, resultRegistrationGone},
+		{"途中の記録が無ければ、利用者が居ても REGISTRATION_GONE", func(t *testing.T, email string) emailVerificationClaims {
+			account(t, email, true)
+			return usableClaims(uuid.New(), purposeRegistration, email)
+		}, resultRegistrationGone},
+		{"同じメールアドレスの確認済みの利用者が居れば EMAIL_TAKEN", func(t *testing.T, email string) emailVerificationClaims {
+			c := latest(t, email)
+			account(t, email, true)
+			return c
+		}, resultEmailTaken},
+		{"同じメールアドレスの確認前の利用者が居れば EMAIL_TAKEN", func(t *testing.T, email string) emailVerificationClaims {
+			c := latest(t, email)
+			account(t, email, false)
+			return c
+		}, resultEmailTaken},
+		{"前の版のリンクを使える", previous, linkUsable},
+		{"期限ちょうどの前の版のリンクは EXPIRED", func(t *testing.T, email string) emailVerificationClaims {
+			c := previous(t, email)
+			c.LinkExpiresAt = completionNow
+			return c
+		}, resultExpired},
+		{"今のリンクでない前の版のリンクは EXPIRED", func(t *testing.T, email string) emailVerificationClaims {
+			c := previous(t, email)
+			c.JTI = uuid.NewString()
+			return c
+		}, resultExpired},
+		{"今の版で登録を求めたあとの、前の版のリンクは EXPIRED", func(t *testing.T, email string) emailVerificationClaims {
+			c := previous(t, email)
+			latest(t, email)
+			return c
+		}, resultExpired},
+		{"同じメールアドレスの利用者が居る前の版のリンクは EMAIL_TAKEN", func(t *testing.T, email string) emailVerificationClaims {
+			c := previous(t, email)
+			account(t, email, true)
+			return c
+		}, resultEmailTaken},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := tc.link(t, uniqueEmail())
+			for range 2 {
+				if got, err := s.classifyEmailVerificationLink(ctx, c); err != nil || got != tc.want {
+					t.Errorf("classifyEmailVerificationLink = %q, %v, want %q", got, err, tc.want)
 				}
-				return
-			}
-			want := *tt.want
-			want.ID = id
-			if !ok || got != want {
-				t.Errorf("記録 = %+v, %v, want %+v", got, ok, want)
 			}
 		})
 	}
-	t.Run("読めない記録は集合から除く", func(t *testing.T) {
-		id := uuid.New()
+}
+
+// TestRegistration_OpenLinkRepeatedly は、登録のリンクを何回開いても、REGISTRATION_READY を返してアカウントを作らず、
+// そのあとの送信でアカウントを1つ作って登録の完了のメールを送り、途中の記録を消すことを確かめる。
+// 登録を終えたあとに同じリンクを使うと、ALREADY_VERIFIED になる。
+func TestRegistration_OpenLinkRepeatedly(t *testing.T) {
+	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
+	email, token := requestRegistration(t, s, mailer)
+	c, _ := s.readEmailVerificationToken(token)
+	for range 3 {
+		if got, err := s.VerifyEmail(t.Context(), token); err != nil || got != (VerifyEmailResult{Result: "REGISTRATION_READY"}) {
+			t.Fatalf("VerifyEmail = %+v, %v, want REGISTRATION_READY", got, err)
+		}
+		wantNoAccount(t, s, email)
+	}
+
+	completeRegistration(t, s, token, resultVerified)
+	got := readStoredRows(t, c.SubjectID)
+	hash := got.User.Password.String
+	if !strings.HasPrefix(hash, "$2a$10$") || bcrypt.CompareHashAndPassword([]byte(hash), []byte(registerPhrase)) != nil {
+		t.Errorf("ハッシュ %q が、強さ10の $2a$ の、入力したパスワードのハッシュでない", hash)
+	}
+	now := dbWallClock(completionNow)
+	wantRows(t, c.SubjectID, storedRows{
+		Found: true,
+		User: userRow{
+			Email:           someText(email),
+			Password:        someText(hash),
+			Username:        someText("山田<&>太郎"),
+			CreatedAt:       now,
+			UpdatedAt:       now,
+			EmailVerifiedAt: now,
+		},
+		Roles:      []string{"USER"},
+		Providers:  []providerRow{},
+		HasVersion: true,
+		Version:    0,
+		VersionAt:  now.Time,
+	})
+	m := userRegisteredMail(s.deps.App, "山田<&>太郎")
+	body, err := renderMail(s.deps.MailTemplates, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mailer.got) != 2 {
+		t.Fatalf("SendEmail の呼び出し = %d 回, want 確認のメールと登録の完了のメールの2回", len(mailer.got))
+	}
+	in := mailer.got[1]
+	if !slices.Equal(in.Destination.ToAddresses, []string{email}) || deref(in.Message.Subject.Data) != m.subject || deref(in.Message.Body.Text.Data) != body {
+		t.Errorf("メール = %v %q %q, want %v %q %q", in.Destination.ToAddresses, deref(in.Message.Subject.Data), deref(in.Message.Body.Text.Data), email, m.subject, body)
+	}
+	if keyExists(t, client, "registration-request:"+email) {
+		t.Error("登録の途中の記録が残った")
+	}
+
+	completeRegistration(t, s, token, resultAlreadyVerified)
+	if got, err := s.VerifyEmail(t.Context(), token); err != nil || got != (VerifyEmailResult{Result: "ALREADY_VERIFIED"}) {
+		t.Errorf("登録のあとの VerifyEmail = %+v, %v, want ALREADY_VERIFIED", got, err)
+	}
+}
+
+// TestRegistration_CompleteRejects は、使えないリンクの送信が、アカウントを作らずに、理由の名前を返すことを確かめる。
+func TestRegistration_CompleteRejects(t *testing.T) {
+	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
+
+	t.Run("読めないリンクとほかの目的のリンクは INVALID", func(t *testing.T) {
 		email := uniqueEmail()
-		if err := client.Set(ctx, "pending-registration:"+id.String(), `{"id":"`+id.String()+`","createdAt":"x"}`, time.Minute).Err(); err != nil {
-			t.Fatal(err)
+		id := insertAccount(t, testAccount{email: email, version: -1})
+		before := readStoredRows(t, id)
+		completeRegistration(t, s, "not-a-token", resultInvalid)
+		for _, purpose := range []emailVerificationPurpose{purposeAccountEmail, purposePendingEmail, purposePasswordReset} {
+			completeRegistration(t, s, tokenOf(t, s, usableClaims(id, purpose, email)), resultInvalid)
 		}
-		if err := client.SAdd(ctx, "pending-registration:email:"+email, id.String()).Err(); err != nil {
-			t.Fatal(err)
+		wantRows(t, id, before)
+	})
+	t.Run("前に送ったリンクは EXPIRED で、新しいリンクは使える", func(t *testing.T) {
+		email, first := requestRegistration(t, s, mailer)
+		releaseRate(t, client, email)
+		if err := s.Register(t.Context(), email); err != nil {
+			t.Fatalf("2回目の Register: %v", err)
 		}
-		got, err := s.findPendingRegistrationsByEmail(ctx, email, maxPendingRegistrations)
-		if err != nil || len(got) != 0 {
-			t.Errorf("結果 = %+v, %v, want 空", got, err)
-		}
-		if n := len(setMembers(t, client, "pending-registration:email:"+email)); n != 0 {
-			t.Errorf("集合の要素の数 = %d, want 0", n)
-		}
+		second := mailedToken(t, mailer, len(mailer.got)-1)
+		completeRegistration(t, s, first, resultExpired)
+		wantNoAccount(t, s, email)
+		completeRegistration(t, s, second, resultVerified)
+	})
+	t.Run("期限の切れたリンクは EXPIRED", func(t *testing.T) {
+		email, token := requestRegistration(t, s, mailer)
+		later, _, _ := newEmailVerificationService(t, completionNow.Add(25*time.Hour), nil)
+		completeRegistration(t, later, token, resultExpired)
+		wantNoAccount(t, s, email)
+	})
+	t.Run("途中の記録が無ければ REGISTRATION_GONE", func(t *testing.T) {
+		email := uniqueEmail()
+		completeRegistration(t, s, tokenOf(t, s, usableClaims(uuid.New(), purposeRegistration, email)), resultRegistrationGone)
+		wantNoAccount(t, s, email)
+	})
+	t.Run("ほかの利用者が先にメールアドレスを使っていれば EMAIL_TAKEN で、その利用者を変えない", func(t *testing.T) {
+		email, token := requestRegistration(t, s, mailer)
+		id := insertAccount(t, testAccount{email: email, hash: hashOf(t, "Other0Pass!"), verified: true, version: -1})
+		before := readStoredRows(t, id)
+		completeRegistration(t, s, token, resultEmailTaken)
+		wantRows(t, id, before)
 	})
 }
 
-// TestRegistration_ValueForms は、JSON のオブジェクトでない記録の値を無い記録とし、誤りにしないことを確かめる。
-// 無い記録として扱うので、メールアドレスで読むと集合から除き、有効な時間は置き直さない。
-func TestRegistration_ValueForms(t *testing.T) {
-	ctx := t.Context()
-	s, client := newRedisService(t)
-	cases := []struct {
-		name, value string
-		wantOK      bool
-	}{
-		{"JSON のオブジェクトの記録", `{"id":"__ID__","email":"__EMAIL__"}`, true},
-		{"記録を JSON の文字列にしたもの", `"{\"id\":\"__ID__\",\"email\":\"__EMAIL__\"}"`, false},
-		{"値が null", `null`, false},
-		{"値が数", `5`, false},
-		{"値が JSON でない", `abc`, false},
-		{"値が閉じていない JSON", `{`, false},
+// TestRegistration_MailFailureKeepsLink は、登録の完了のメールを送れなければ、足した行をすべて取り消して誤りを返し、
+// 同じリンクでもう一度登録を終えられることを確かめる。
+func TestRegistration_MailFailureKeepsLink(t *testing.T) {
+	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
+	email, token := requestRegistration(t, s, mailer)
+	c, _ := s.readEmailVerificationToken(token)
+	mailer.err = errors.New("SES を使えない")
+	got, err := s.CompleteRegistration(t.Context(), CompleteRegistrationInput{Token: token, Username: "taro", Password: registerPhrase})
+	if !errors.Is(err, mailer.err) {
+		t.Fatalf("CompleteRegistration = %q, %v, want メールの誤り", got, err)
 	}
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			id := uuid.New()
-			email := uniqueEmail()
-			key := "pending-registration:" + id.String()
-			value := strings.NewReplacer("__ID__", id.String(), "__EMAIL__", email).Replace(tt.value)
-			if err := client.Set(ctx, key, value, time.Minute).Err(); err != nil {
-				t.Fatal(err)
+	wantRows(t, c.SubjectID, noRows)
+	wantNoAccount(t, s, email)
+	mailer.err = nil
+	completeRegistration(t, s, token, resultVerified)
+}
+
+// TestRegistration_PreviousLink は、前の版が送ったリンクでも、入力したユーザー名とパスワードで登録を終えられ、
+// 前の版の記録の中身を使わずに、その記録を消すことを確かめる。
+func TestRegistration_PreviousLink(t *testing.T) {
+	s, client, _ := newEmailVerificationService(t, completionNow, nil)
+	email := uniqueEmail()
+	c := putPreviousRegistration(t, s, client, email)
+	token := tokenOf(t, s, c)
+	for range 2 {
+		if got, err := s.VerifyEmail(t.Context(), token); err != nil || got != (VerifyEmailResult{Result: "REGISTRATION_READY"}) {
+			t.Fatalf("VerifyEmail = %+v, %v, want REGISTRATION_READY", got, err)
+		}
+	}
+	wantNoAccount(t, s, email)
+	completeRegistration(t, s, token, resultVerified)
+	rows := readStoredRows(t, c.SubjectID)
+	if rows.User.Username.String != "山田<&>太郎" || bcrypt.CompareHashAndPassword([]byte(rows.User.Password.String), []byte(registerPhrase)) != nil {
+		t.Errorf("利用者の行 = %+v, want 入力したユーザー名とパスワード", rows.User)
+	}
+	for _, key := range []string{"pending-registration:" + c.SubjectID.String(), "pending-registration:email:" + email, "email-verification:current:" + c.SubjectID.String()} {
+		if keyExists(t, client, key) {
+			t.Errorf("%s が残った", key)
+		}
+	}
+	completeRegistration(t, s, token, resultAlreadyVerified)
+}
+
+// TestRegistration_ResendFromPreviousLink は、期限の切れた前の版のリンクから送り直すと、今の版の登録のリンクが届いて、
+// そのリンクで登録を終えられることを確かめる。
+func TestRegistration_ResendFromPreviousLink(t *testing.T) {
+	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
+	email := uniqueEmail()
+	c := putPreviousRegistration(t, s, client, email)
+	c.LinkExpiresAt = completionNow
+	if err := s.ResendEmailVerification(t.Context(), tokenOf(t, s, c)); err != nil {
+		t.Fatalf("ResendEmailVerification: %v", err)
+	}
+	completeRegistration(t, s, mailedToken(t, mailer, 0), resultVerified)
+}
+
+// TestRegistration_ConcurrentComplete は、同じリンクの送信が同時に2つ届いても、アカウントを1つだけ作り、
+// 片方が VERIFIED で、もう片方が ALREADY_VERIFIED になることを確かめる。
+func TestRegistration_ConcurrentComplete(t *testing.T) {
+	s, _, _ := newEmailVerificationService(t, completionNow, nil)
+	mailer := &lockedSES{}
+	s.deps.SES = mailer
+	email := uniqueEmail()
+	if err := s.Register(t.Context(), email); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	token := mailedToken(t, &mailer.fakeSES, 0)
+	type outcome struct {
+		result string
+		err    error
+	}
+	outcomes := make(chan outcome, 2)
+	for range 2 {
+		go func() {
+			result, err := s.CompleteRegistration(t.Context(), CompleteRegistrationInput{Token: token, Username: "taro", Password: registerPhrase})
+			outcomes <- outcome{result, err}
+		}()
+	}
+	var results []string
+	for range 2 {
+		o := <-outcomes
+		if o.err != nil {
+			t.Errorf("CompleteRegistration: %v", o.err)
+		}
+		results = append(results, o.result)
+	}
+	slices.Sort(results)
+	if !slices.Equal(results, []string{"ALREADY_VERIFIED", "VERIFIED"}) {
+		t.Errorf("結果 = %v, want ALREADY_VERIFIED と VERIFIED が1つずつ", results)
+	}
+	if len(mailer.got) != 2 {
+		t.Errorf("SendEmail の呼び出し = %d 回, want 確認のメールと登録の完了のメールの2回", len(mailer.got))
+	}
+}
+
+// lockedSES は、同時に呼べる偽の SES のクライアントである。
+type lockedSES struct {
+	mu sync.Mutex
+	fakeSES
+}
+
+func (f *lockedSES) SendEmail(ctx context.Context, in *ses.SendEmailInput, opts ...func(*ses.Options)) (*ses.SendEmailOutput, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.fakeSES.SendEmail(ctx, in, opts...)
+}
+
+// TestRegistration_AlreadyCreated は、利用者を足すところで、同じリンクの別の処理が先に利用者を作っていたとき、
+// ALREADY_VERIFIED を返し、行を変えないことを確かめる。
+func TestRegistration_AlreadyCreated(t *testing.T) {
+	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
+	_, token := requestRegistration(t, s, mailer)
+	c, _ := s.readEmailVerificationToken(token)
+	for i, want := range []emailVerificationResult{resultVerified, resultAlreadyVerified} {
+		got, err := s.createRegisteredUser(t.Context(), c, "taro"+strconv.Itoa(i), javaBcryptSample)
+		if err != nil || got != want {
+			t.Errorf("%d回目の createRegisteredUser = %q, %v, want %q", i+1, got, err, want)
+		}
+	}
+	if got := readStoredRows(t, c.SubjectID).User.Username.String; got != "taro0" {
+		t.Errorf("ユーザー名 = %q, want 先に作った利用者の taro0", got)
+	}
+}
+
+// TestRegistration_EmailTakenOnCreate は、利用者を足すところで一意の制約に当たったとき、EMAIL_TAKEN を返し、行と登録の途中の
+// 記録を変えないことを確かめる。分類のあとで、ほかの利用者がメールアドレスを使い始めたときに当たる。
+func TestRegistration_EmailTakenOnCreate(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		sameID, verified bool
+		// otherEmail が真なら、足す利用者のメールアドレスを、リンクと違うものにする
+		otherEmail bool
+	}{
+		{name: "ほかの利用者が確認済みのメールアドレスに使っている", verified: true},
+		{name: "ほかの利用者が確認前のメールアドレスに使っている"},
+		{name: "同じ ID の確認前の利用者が居る", sameID: true},
+		{name: "同じ ID の確認済みの利用者のメールアドレスが違う", sameID: true, verified: true, otherEmail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, client, mailer := newEmailVerificationService(t, completionNow, nil)
+			email, token := requestRegistration(t, s, mailer)
+			c, _ := s.readEmailVerificationToken(token)
+			id, userEmail := uuid.New(), email
+			if tc.sameID {
+				id = c.SubjectID
 			}
-			got, ok, err := s.findPendingRegistration(ctx, id)
-			if ok != tt.wantOK || err != nil {
-				t.Errorf("findPendingRegistration = %+v, %v, %v, want 読める %v, 誤り無し", got, ok, err, tt.wantOK)
+			if tc.otherEmail {
+				userEmail = uniqueEmail()
 			}
-			if tt.wantOK && (got.ID != id || got.Email != email) {
-				t.Errorf("記録 = %+v, want ID %s とメールアドレス %s", got, id, email)
+			u := userRow{Email: someText(userEmail), Password: someText(javaBcryptSample), CreatedAt: oldStamp, UpdatedAt: oldStamp}
+			if tc.verified {
+				u.EmailVerifiedAt = oldStamp
 			}
-			if err := client.SAdd(ctx, "pending-registration:email:"+email, id.String()).Err(); err != nil {
-				t.Fatal(err)
+			insertStoredUser(t, id, u, []string{"USER"}, nil, 3)
+			before := readStoredRows(t, id)
+			if got, err := s.createRegisteredUser(t.Context(), c, "taro", javaBcryptSample); err != nil || got != resultEmailTaken {
+				t.Errorf("createRegisteredUser = %q, %v, want %q", got, err, resultEmailTaken)
 			}
-			found, err := s.findPendingRegistrationsByEmail(ctx, email, maxPendingRegistrations)
-			if err != nil || (len(found) == 1) != tt.wantOK {
-				t.Errorf("findPendingRegistrationsByEmail = %+v, %v, want 読める %v, 誤り無し", found, err, tt.wantOK)
+			wantRows(t, id, before)
+			if !tc.sameID {
+				wantRows(t, c.SubjectID, noRows)
 			}
-			if err := s.extendPendingRegistration(ctx, id, time.Hour); err != nil {
-				t.Errorf("extendPendingRegistration = %v, want nil", err)
+			if !keyExists(t, client, "registration-request:"+email) {
+				t.Error("登録の途中の記録が消えた")
 			}
-			if ttl := client.TTL(ctx, key).Val(); (ttl > time.Minute) != tt.wantOK {
-				t.Errorf("有効な時間 = %v, want 置き直した %v", ttl, tt.wantOK)
+			if len(mailer.got) != 1 {
+				t.Errorf("SendEmail の呼び出し = %d 回, want 確認のメールの1回", len(mailer.got))
 			}
 		})
 	}
@@ -419,19 +508,21 @@ func TestRegistration_ValueForms(t *testing.T) {
 // TestRegistration_RedisErrors は、Redis の誤りを包んで返すことを確かめる。
 func TestRegistration_RedisErrors(t *testing.T) {
 	ctx := t.Context()
+	s, _, _ := newEmailVerificationService(t, completionNow, nil)
 	closed := redisstore.New(redisstore.Options{Addr: testRedisAddr})
 	if err := closed.Close(); err != nil {
 		t.Fatal(err)
 	}
-	s := New(Deps{Redis: closed})
-	r := sampleRegistration()
+	s.deps.Redis = closed
+	email := uniqueEmail()
+	c := usableClaims(uuid.New(), purposeRegistration, email)
 	checks := map[string]error{
-		"save":   s.savePendingRegistration(ctx, r, time.Minute),
-		"delete": s.deletePendingRegistration(ctx, r),
-		"extend": s.extendPendingRegistration(ctx, r.ID, time.Minute),
+		"Register": s.Register(ctx, email),
+		"delete":   s.deleteRegistrationRequests(ctx, c),
 	}
-	_, _, checks["find"] = s.findPendingRegistration(ctx, r.ID)
-	_, checks["findByEmail"] = s.findPendingRegistrationsByEmail(ctx, r.Email, maxPendingRegistrations)
+	_, _, checks["find"] = s.findRegistrationRequest(ctx, email)
+	_, checks["classify"] = s.classifyEmailVerificationLink(ctx, c)
+	_, checks["complete"] = s.CompleteRegistration(ctx, CompleteRegistrationInput{Token: tokenOf(t, s, c), Username: "taro", Password: registerPhrase})
 	for name, err := range checks {
 		if !errors.Is(err, redis.ErrClosed) {
 			t.Errorf("%s の誤り = %v, want redis.ErrClosed を包む", name, err)

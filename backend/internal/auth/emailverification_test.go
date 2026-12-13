@@ -317,11 +317,11 @@ func TestEmailVerificationComplete_IntegrityViolationCodes(t *testing.T) {
 	}
 }
 
-// TestEmailVerificationComplete_PasswordResetLeftToCaller は、目的が PASSWORD_RESET のリンクの書き換えを、
-// 再設定の値を作る呼び出し元に任せ、書き換えずに誤りを返すことを確かめる。
-func TestEmailVerificationComplete_PasswordResetLeftToCaller(t *testing.T) {
+// TestEmailVerificationComplete_LeftToCaller は、目的が PASSWORD_RESET と REGISTRATION のリンクの書き換えを、
+// 呼び出し元に任せ、書き換えずに誤りを返すことを確かめる。
+func TestEmailVerificationComplete_LeftToCaller(t *testing.T) {
 	s := newEmailVerificationTokenService(time.Unix(javaSampleIssuedAt, 0))
-	for _, p := range []emailVerificationPurpose{purposePasswordReset, "UNKNOWN"} {
+	for _, p := range []emailVerificationPurpose{purposePasswordReset, purposeRegistration, "UNKNOWN"} {
 		c := emailVerificationClaims{JTI: javaSampleJTI, SubjectID: uuid.New(), Purpose: p, Email: "a@example.com"}
 		if got, err := s.completeEmailVerification(t.Context(), c); err == nil {
 			t.Errorf("completeEmailVerification(%s) = %q, nil, want 誤り", p, got)

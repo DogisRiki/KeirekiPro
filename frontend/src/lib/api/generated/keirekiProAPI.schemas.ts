@@ -104,7 +104,6 @@ export type EmailNotVerifiedErrorResponseKind = typeof EmailNotVerifiedErrorResp
 
 
 export const EmailNotVerifiedErrorResponseKind = {
-  PENDING_REGISTRATION: 'PENDING_REGISTRATION',
   UNVERIFIED_ACCOUNT_EMAIL: 'UNVERIFIED_ACCOUNT_EMAIL',
 } as const;
 
@@ -143,11 +142,16 @@ export interface LoginRequest {
   password: string;
 }
 
+export interface UserRegistrationRequest {
+  email: string;
+}
+
 /**
  * `password` と `confirmPassword` が違うときは、`confirmPassword` の項目の誤りとして 400。
  */
-export interface UserRegistrationRequest {
-  email: string;
+export interface CompleteUserRegistrationRequest {
+  /** 登録の確認のリンクで受け取ったトークン */
+  token: string;
   username: string;
   password: string;
   confirmPassword: string;
@@ -193,6 +197,7 @@ export type VerifyEmailResponseResult = typeof VerifyEmailResponseResult[keyof t
 
 export const VerifyEmailResponseResult = {
   VERIFIED: 'VERIFIED',
+  REGISTRATION_READY: 'REGISTRATION_READY',
   PASSWORD_RESET_READY: 'PASSWORD_RESET_READY',
   ALREADY_VERIFIED: 'ALREADY_VERIFIED',
   EXPIRED: 'EXPIRED',

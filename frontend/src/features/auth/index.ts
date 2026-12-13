@@ -1,4 +1,5 @@
 export * from "@/features/auth/hooks/useAuthorizeOidc";
+export * from "@/features/auth/hooks/useCompleteUserRegistration";
 export * from "@/features/auth/hooks/useLogin";
 export * from "@/features/auth/hooks/useRequestPasswordReset";
 export * from "@/features/auth/hooks/useResendEmailVerification";
@@ -9,6 +10,7 @@ export * from "@/features/auth/hooks/useVerifyEmail";
 export * from "@/features/auth/hooks/useVerifyPasswordResetToken";
 export * from "@/features/auth/hooks/useVerifyTwoFactor";
 
+export * from "@/features/auth/components/CompleteRegistrationForm";
 export * from "@/features/auth/components/EmailVerificationContainer";
 export * from "@/features/auth/components/EmailVerificationNotice";
 export * from "@/features/auth/components/LoginContainer";

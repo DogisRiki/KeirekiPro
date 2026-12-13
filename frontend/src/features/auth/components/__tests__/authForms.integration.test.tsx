@@ -154,12 +154,11 @@ describe("auth forms", () => {
 
         const submitButton = screen.getByRole("button", { name: "登録" });
         expect(submitButton).toBeDisabled();
+        // 入力欄はメールアドレスだけで、ユーザー名とパスワードは求めない
+        expect(screen.getAllByRole("textbox")).toHaveLength(1);
+        expect(screen.queryByLabelText(/パスワード/)).not.toBeInTheDocument();
 
         await uiUser.type(screen.getByRole("textbox", { name: /メールアドレス/ }), "new-user@example.com");
-        await uiUser.type(screen.getByRole("textbox", { name: /ユーザー名/ }), "new-user");
-        const passwordInputs = screen.getAllByLabelText(/パスワード/);
-        await uiUser.type(passwordInputs[0], "pass1234");
-        await uiUser.type(passwordInputs[1], "pass1234");
         await uiUser.click(screen.getByRole("checkbox", { name: /利用規約/ }));
         await uiUser.click(screen.getByRole("checkbox", { name: /プライバシーポリシー/ }));
         await uiUser.click(submitButton);
@@ -170,9 +169,6 @@ describe("auth forms", () => {
             method: "POST",
             body: {
                 email: "new-user@example.com",
-                username: "new-user",
-                password: "pass1234",
-                confirmPassword: "pass1234",
             },
             accept: DEFAULT_ACCEPT,
         });

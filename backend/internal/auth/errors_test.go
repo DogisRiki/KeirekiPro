@@ -47,7 +47,6 @@ func TestError_Messages(t *testing.T) {
 		{"MessageOIDCUserInfoFailed", MessageOIDCUserInfoFailed, "ユーザー情報の取得に失敗しました。しばらく時間を置いてから再度お試しください。"},
 		{"MessageOIDCFailed", MessageOIDCFailed, "認証に失敗しました。しばらく時間を置いてから再度お試しください。"},
 		// メールアドレスの確認が済んでいないときの答えの種類
-		{"KindPendingRegistration", string(KindPendingRegistration), "PENDING_REGISTRATION"},
 		{"KindUnverifiedAccountEmail", string(KindUnverifiedAccountEmail), "UNVERIFIED_ACCOUNT_EMAIL"},
 	}
 	for _, tt := range tests {
@@ -87,8 +86,8 @@ func TestError_Shapes(t *testing.T) {
 		},
 		{
 			name: "確認の済んでいないメールアドレス",
-			got:  errEmailNotVerified(KindPendingRegistration),
-			want: &Error{Status: 409, Message: "メールアドレスの確認が済んでいません。", Errors: map[string][]string{}, Kind: KindPendingRegistration},
+			got:  errEmailNotVerified(KindUnverifiedAccountEmail),
+			want: &Error{Status: 409, Message: "メールアドレスの確認が済んでいません。", Errors: map[string][]string{}, Kind: KindUnverifiedAccountEmail},
 		},
 		{
 			name: "入力の誤り",

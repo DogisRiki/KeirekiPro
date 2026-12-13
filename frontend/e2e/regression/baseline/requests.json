@@ -1746,10 +1746,7 @@
                 "body": {
                     "kind": "json",
                     "value": {
-                        "email": "user@example.com",
-                        "username": "テスト利用者",
-                        "password": "Password123!",
-                        "confirmPassword": "Password123!"
+                        "email": "user@example.com"
                     }
                 }
             }

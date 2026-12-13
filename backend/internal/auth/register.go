@@ -3,15 +3,10 @@ package auth
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
-
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
-	"golang.org/x/crypto/bcrypt"
 )
 
-// このファイルは、新規の登録と、メールアドレスの確認と、確認のメールの送り直しを扱う。
+// このファイルは、新規の登録の受け付けと仕上げと、メールアドレスの確認と、確認のメールの送り直しを扱う。
 // 確認のメールの送り直しは、期限の切れたリンクからと、ログインの画面からの2つがある。
 
 // registerBcryptCost は、登録のパスワードの bcrypt のハッシュの強さである。
@@ -24,9 +19,10 @@ const verifyEmailMaxAttempts = 2
 // resultPasswordResetReady は、目的が PASSWORD_RESET のリンクで確認を終え、再設定の値を置いたときの結果の名前である。
 const resultPasswordResetReady emailVerificationResult = "PASSWORD_RESET_READY"
 
-// RegisterInput は、新規の登録の入力である。入力の検査(ValidateRegister)を通った値を渡す。
-type RegisterInput struct {
-	Email    string
+// CompleteRegistrationInput は、新規の登録の仕上げの入力である。入力の検査(ValidateCompleteRegistration)を通った値を渡す。
+type CompleteRegistrationInput struct {
+	// Token は、登録の確認のリンクの値である。
+	Token    string
 	Username string
 	Password string
 }
@@ -39,55 +35,72 @@ type VerifyEmailResult struct {
 	PasswordResetToken string
 }
 
-// Register は、次の順で、新規の登録を受け付ける。
+// Register は、新規の登録を受け付け、メールアドレスの持ち主へメールを1通送る。アカウントはまだ作らない。
+// メールアドレスを保存できない形のときだけ、入力の誤りで断る。送るメールは、次のとおりに決める。どれも、送り直せる間隔の
+// 中なら送らない。送っても送らなくても答えは同じで、呼び出し元は、アカウントがあるかどうかを見分けられない。
 //
-//  1. メールアドレスを保存できる形か確かめ、誤りを覚えておく
-//  2. 同じメールアドレスの利用者が居れば、400 の「このメールアドレスは登録できません。」で断る
-//  3. 1 で誤りがあれば、入力の誤りで断る
-//  4. パスワードのハッシュを作り、登録の途中の記録を24時間置き、目的 REGISTRATION の確認のメールを送る。
-//     送り直せる間隔の中で送れなくても、受け付ける。メールを送れなければ、置いた記録を消してから誤りを返す
-func (s *Service) Register(ctx context.Context, in RegisterInput) error {
-	emailMessages := emailErrors(in.Email)
-	_, found, err := s.findAccountByEmail(ctx, in.Email)
+//  1. 確認の済んだ利用者が居れば、アカウントがすでにあることを知らせるメール
+//  2. 確認がまだの利用者が居れば、目的 PASSWORD_RESET の確認のメール
+//  3. 利用者が居なければ、目的 REGISTRATION の確認のメール
+func (s *Service) Register(ctx context.Context, email string) error {
+	if messages := emailErrors(email); messages != nil {
+		return errInvalidInput(map[string][]string{"email": messages})
+	}
+	user, found, err := s.findAccountByEmail(ctx, email)
 	if err != nil {
 		return err
 	}
-	if found {
-		return errBusiness(MessageEmailNotRegistrable)
+	switch {
+	case !found:
+		_, err = s.sendRegistrationVerification(ctx, email)
+	case user.EmailVerified:
+		err = s.sendAccountExists(ctx, email)
+	default:
+		_, err = s.sendEmailVerification(ctx, email, user.ID, purposePasswordReset)
 	}
-	if emailMessages != nil {
-		return errInvalidInput(map[string][]string{"email": emailMessages})
-	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), registerBcryptCost)
-	if err != nil {
-		return fmt.Errorf("auth: パスワードのハッシュを作れない: %w", err)
-	}
-	id, err := uuid.NewRandomFromReader(readFunc(s.deps.Random))
-	if err != nil {
-		return fmt.Errorf("auth: 乱数を読めない: %w", err)
-	}
-	r := pendingRegistration{
-		ID:           id,
-		Email:        in.Email,
-		PasswordHash: string(hash),
-		Username:     in.Username,
-		CreatedAt:    s.deps.Now(),
-	}
-	if err := s.savePendingRegistration(ctx, r, registrationLifetime); err != nil {
+	return err
+}
+
+// sendAccountExists は、送り直せる間隔の記録を置き、アカウントがすでにあることを知らせるメールを email へ送る。
+// メールを送れなければ、置いた記録を消してから誤りを返す。
+func (s *Service) sendAccountExists(ctx context.Context, email string) error {
+	acquired, err := s.tryAcquireEmailVerificationSend(ctx, email)
+	if err != nil || !acquired {
 		return err
 	}
-	if _, sendErr := s.sendEmailVerification(ctx, in.Email, r.ID, purposeRegistration); sendErr != nil {
-		if err := s.deletePendingRegistration(ctx, r); err != nil {
-			return errors.Join(sendErr, err)
-		}
-		return sendErr
+	if sendErr := s.sendMail(ctx, email, accountExistsMail(s.deps.App)); sendErr != nil {
+		return errors.Join(sendErr, s.releaseEmailVerificationSend(ctx, email))
 	}
 	return nil
+}
+
+// CompleteRegistration は、登録の確認のリンクの値と、ユーザー名とパスワードで、新規の登録を終えてアカウントを作り、
+// 結果の名前を返す。使えないリンクなら、アカウントを作らずに、分類の結果の名前を返す。読めないリンクと、目的が
+// REGISTRATION でないリンクは INVALID にする。リンクを使い終えるのは、アカウントを作れたときだけである。
+func (s *Service) CompleteRegistration(ctx context.Context, in CompleteRegistrationInput) (string, error) {
+	c, ok := s.readEmailVerificationToken(in.Token)
+	if !ok || c.Purpose != purposeRegistration {
+		return string(resultInvalid), nil
+	}
+	state, err := s.classifyEmailVerificationLink(ctx, c)
+	if err != nil {
+		return "", err
+	}
+	if state != linkUsable {
+		return string(state), nil
+	}
+	hash, err := HashPassword(in.Password)
+	if err != nil {
+		return "", err
+	}
+	result, err := s.createRegisteredUser(ctx, c, in.Username, hash)
+	return string(result), err
 }
 
 // VerifyEmail は、確認のリンクを使う。読めないリンクは INVALID にする。
 // リンクを分類し、使えるリンクなら今のリンクの記録を消費して、目的ごとの書き換えを行う。消費できなければ(同じリンクが
 // 同時に使われたとき)、分類からやり直す。2回とも消費できなければ INVALID にする。
+// 登録のリンクは、使えるリンクでも消費せず、REGISTRATION_READY を返す。アカウントは CompleteRegistration が作る。
 func (s *Service) VerifyEmail(ctx context.Context, token string) (VerifyEmailResult, error) {
 	c, ok := s.readEmailVerificationToken(token)
 	if !ok {
@@ -100,6 +113,9 @@ func (s *Service) VerifyEmail(ctx context.Context, token string) (VerifyEmailRes
 		}
 		if state != linkUsable {
 			return VerifyEmailResult{Result: string(state)}, nil
+		}
+		if c.Purpose == purposeRegistration {
+			return VerifyEmailResult{Result: string(resultRegistrationReady)}, nil
 		}
 		consumed, err := s.consumeCurrentEmailVerification(ctx, c.SubjectID, c.JTI)
 		if err != nil {
@@ -138,8 +154,7 @@ func (s *Service) finishEmailVerification(ctx context.Context, c emailVerificati
 }
 
 // ResendEmailVerification は、期限の切れた確認のリンク(分類が EXPIRED のリンク)と同じ宛先と目的で、
-// 確認のメールを送り直す。ほかのリンクは
-// 「このリンクでは確認のメールを送り直せません。」で断る。目的が REGISTRATION なら、登録の途中の記録を24時間に延ばす。
+// 確認のメールを送り直す。ほかのリンクは「このリンクでは確認のメールを送り直せません。」で断る。
 func (s *Service) ResendEmailVerification(ctx context.Context, token string) error {
 	c, ok := s.readEmailVerificationToken(token)
 	if !ok {
@@ -152,57 +167,33 @@ func (s *Service) ResendEmailVerification(ctx context.Context, token string) err
 	if state != resultExpired {
 		return errBusiness(MessageNotResendable)
 	}
-	if err := s.resendEmailVerification(ctx, c.Email, c.SubjectID, c.Purpose); err != nil {
-		return err
-	}
 	if c.Purpose == purposeRegistration {
-		return s.extendPendingRegistration(ctx, c.SubjectID, registrationLifetime)
+		return resendResult(s.sendRegistrationVerification(ctx, c.Email))
 	}
-	return nil
+	return resendResult(s.sendEmailVerification(ctx, c.Email, c.SubjectID, c.Purpose))
 }
 
-// ResendEmailVerificationForLogin は、ログインの画面から確認のメールを送り直す。利用者が居れば、パスワードが合い、確認が済んでいないときだけ、目的 ACCOUNT_EMAIL で送る。
-// 利用者が居なければ、新しい順に5件までの登録の途中の記録のうち、最初にパスワードが合った記録に目的 REGISTRATION で送り、
-// その記録を24時間に延ばす。送れないときは、ログインの失敗と同じ文言で断る。
+// ResendEmailVerificationForLogin は、ログインの画面から確認のメールを送り直す。利用者が居て、パスワードが合い、
+// 確認が済んでいないときだけ、目的 ACCOUNT_EMAIL で送る。ほかのときは、ログインの失敗と同じ文言で断る。
+// 利用者が居ないときも、パスワードを照らすのと同じ時間をかける。
 func (s *Service) ResendEmailVerificationForLogin(ctx context.Context, email, password string) error {
 	a, found, err := s.findAccountByEmail(ctx, email)
 	if err != nil {
 		return err
 	}
-	if found {
-		match, err := passwordMatches(password, a.PasswordHash)
-		if err != nil {
-			return err
-		}
-		if !match || a.EmailVerified {
-			return errInvalidCredentials()
-		}
-		return s.resendEmailVerification(ctx, email, a.ID, purposeAccountEmail)
-	}
-	pending, err := s.findPendingRegistrationsByEmail(ctx, email, maxPendingRegistrationsForLogin)
+	match, err := passwordMatches(password, a.PasswordHash)
 	if err != nil {
 		return err
 	}
-	for _, r := range pending {
-		match, err := passwordMatches(password, pgtype.Text{String: r.PasswordHash, Valid: true})
-		if err != nil {
-			return err
-		}
-		if !match {
-			continue
-		}
-		if err := s.resendEmailVerification(ctx, email, r.ID, purposeRegistration); err != nil {
-			return err
-		}
-		return s.extendPendingRegistration(ctx, r.ID, registrationLifetime)
+	if !found || !match || a.EmailVerified {
+		return errInvalidCredentials()
 	}
-	return errInvalidCredentials()
+	return resendResult(s.sendEmailVerification(ctx, email, a.ID, purposeAccountEmail))
 }
 
-// resendEmailVerification は、確認のメールを送り、送り直せる間隔の中で送れなければ
-// 「確認のメールは1分に1回まで送れます。…」で断る。
-func (s *Service) resendEmailVerification(ctx context.Context, email string, subjectID uuid.UUID, purpose emailVerificationPurpose) error {
-	sent, err := s.sendEmailVerification(ctx, email, subjectID, purpose)
+// resendResult は、確認のメールを送り直した結果を誤りに直す。送り直せる間隔の中で送れなかったときは、
+// 「確認のメールは1分に1回まで送れます。…」の誤りにする。
+func resendResult(sent bool, err error) error {
 	if err != nil {
 		return err
 	}

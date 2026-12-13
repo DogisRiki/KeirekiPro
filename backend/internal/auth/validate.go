@@ -70,14 +70,21 @@ func ValidateResendEmailVerificationForLogin(email, password string) *Error {
 	return ValidateLogin(email, password)
 }
 
-// ValidateRegister は、新規の登録の要求を検査する。
-// パスワードが一致しないかは、ほかの検査より先に確かめ、その文言を confirmPassword の文言の先頭に置く。
-func ValidateRegister(email, username, password, confirmPassword string) *Error {
+// ValidateRegister は、新規の登録の受け付けの要求を検査する。
+func ValidateRegister(email string) *Error {
 	f := fieldErrors{}
-	f.check("confirmPassword", password == confirmPassword, msgPhraseMismatch)
 	f.check("email", notBlank(email), msgEmailRequired)
 	f.check("email", utf16Len(email) <= emailMaxLength, msgEmailTooLong)
 	f.check("email", isEmailFormat(email), msgEmailInvalid)
+	return f.result()
+}
+
+// ValidateCompleteRegistration は、新規の登録の仕上げの要求を検査する。
+// パスワードが一致しないかは、ほかの検査より先に確かめ、その文言を confirmPassword の文言の先頭に置く。
+func ValidateCompleteRegistration(token, username, password, confirmPassword string) *Error {
+	f := fieldErrors{}
+	f.check("confirmPassword", password == confirmPassword, msgPhraseMismatch)
+	f.checkVerificationToken(token)
 	f.check("username", notBlank(username), msgUsernameRequired)
 	f.check("username", utf16Len(username) <= usernameMaxLength, msgUsernameTooLong)
 	f.check("password", notBlank(password), msgPhraseRequired)
@@ -91,9 +98,14 @@ func ValidateRegister(email, username, password, confirmPassword string) *Error 
 // ValidateEmailVerificationToken は、メールアドレスの確認と確認のメールの送り直しの要求を検査する。
 func ValidateEmailVerificationToken(token string) *Error {
 	f := fieldErrors{}
+	f.checkVerificationToken(token)
+	return f.result()
+}
+
+// checkVerificationToken は、確認のリンクの値を検査する。
+func (f fieldErrors) checkVerificationToken(token string) {
 	f.check("token", notBlank(token), msgVerifyValueRequired)
 	f.check("token", utf16Len(token) <= tokenMaxLength, msgVerifyValueTooLong)
-	return f.result()
 }
 
 // ValidateTwoFactor は、2段階認証の確認のコードの要求を検査する。

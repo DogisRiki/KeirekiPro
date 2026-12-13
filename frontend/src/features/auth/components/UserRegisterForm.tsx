@@ -1,20 +1,14 @@
 import { Box, FormControlLabel, FormGroup } from "@mui/material";
 import { useState } from "react";
 
-import { Button, Checkbox, Link, PasswordTextField, TextField } from "@/components/ui";
+import { Button, Checkbox, Link, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
 
 export interface UserRegisterFormProps {
     email: string;
-    username: string;
-    password: string;
-    confirmPassword: string;
     onEmailChange: (v: string) => void;
-    onUsernameChange: (v: string) => void;
-    onPasswordChange: (v: string) => void;
-    onConfirmPasswordChange: (v: string) => void;
     onSubmit: () => void;
     loading?: boolean;
 }
@@ -22,18 +16,7 @@ export interface UserRegisterFormProps {
 /**
  * ユーザー新規登録フォーム
  */
-export const UserRegisterForm = ({
-    email,
-    username,
-    password,
-    confirmPassword,
-    onEmailChange,
-    onUsernameChange,
-    onPasswordChange,
-    onConfirmPasswordChange,
-    onSubmit,
-    loading = false,
-}: UserRegisterFormProps) => {
+export const UserRegisterForm = ({ email, onEmailChange, onSubmit, loading = false }: UserRegisterFormProps) => {
     const [isChecked, setIsChecked] = useState({ terms: false, privacy: false });
     const { errors } = useErrorMessageStore();
 
@@ -75,49 +58,6 @@ export const UserRegisterForm = ({
                     formHelperText: { sx: { whiteSpace: "pre-line" } },
                 }}
                 sx={{ mb: 2 }}
-            />
-            <TextField
-                label="ユーザー名"
-                fullWidth
-                required
-                value={username}
-                onChange={(e) => onUsernameChange(e.target.value)}
-                error={!!errors.username?.length}
-                helperText={stringListToBulletList(errors.username)}
-                margin="normal"
-                slotProps={{
-                    inputLabel: { shrink: true },
-                    htmlInput: {
-                        maxLength: 50,
-                    },
-                    formHelperText: { sx: { whiteSpace: "pre-line" } },
-                }}
-            />
-            <PasswordTextField
-                label="パスワード"
-                fullWidth
-                required
-                value={password}
-                onChange={(e) => onPasswordChange(e.target.value)}
-                error={!!errors.password?.length}
-                helperText={stringListToBulletList(errors.password)}
-                margin="normal"
-                slotProps={{
-                    formHelperText: { sx: { whiteSpace: "pre-line" } },
-                }}
-            />
-            <PasswordTextField
-                label="パスワード（確認）"
-                fullWidth
-                required
-                value={confirmPassword}
-                onChange={(e) => onConfirmPasswordChange(e.target.value)}
-                error={!!errors.confirmPassword?.length}
-                helperText={stringListToBulletList(errors.confirmPassword)}
-                margin="normal"
-                slotProps={{
-                    formHelperText: { sx: { whiteSpace: "pre-line" } },
-                }}
             />
             <FormGroup sx={{ mt: 1 }}>
                 <FormControlLabel

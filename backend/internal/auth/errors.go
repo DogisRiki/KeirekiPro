@@ -21,7 +21,7 @@ const (
 	MessageResendRateLimited = "確認のメールは1分に1回まで送れます。少し待ってからもう一度お試しください。"
 	// MessageNotResendable は、送り直しに使えないリンクの値で送り直しを求められたときの文言である。
 	MessageNotResendable = "このリンクでは確認のメールを送り直せません。"
-	// MessageEmailNotRegistrable は、登録にすでにある利用者のメールアドレスを使ったときの文言である。
+	// MessageEmailNotRegistrable は、ログイン中の利用者が設定するメールアドレスに、すでにある利用者のメールアドレスを使ったときの文言である。
 	MessageEmailNotRegistrable = "このメールアドレスは登録できません。"
 	// MessageInvalidVerificationLink は、メールアドレスの確認のリンクが無効なときの文言である。
 	MessageInvalidVerificationLink = "確認のリンクが無効です。"
@@ -62,8 +62,6 @@ const (
 type EmailKind string
 
 const (
-	// KindPendingRegistration は、登録の途中で、メールアドレスの確認がまだのときである。
-	KindPendingRegistration EmailKind = "PENDING_REGISTRATION"
 	// KindUnverifiedAccountEmail は、アカウントはあるが、メールアドレスの確認がまだのときである。
 	KindUnverifiedAccountEmail EmailKind = "UNVERIFIED_ACCOUNT_EMAIL"
 )

@@ -3,30 +3,15 @@ package auth
 import (
 	"errors"
 	"reflect"
-	"strings"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
-	"golang.org/x/crypto/bcrypt"
 )
 
 const registerPhrase = "Passw0rd!Register"
-
-// registerOne は、新しいメールアドレスで登録を受け付け、そのメールアドレスと、置かれた登録の途中の記録を返す。
-func registerOne(t *testing.T, s *Service) (string, pendingRegistration) {
-	t.Helper()
-	email := uniqueEmail()
-	if err := s.Register(t.Context(), RegisterInput{Email: email, Username: "山田<&>太郎", Password: registerPhrase}); err != nil {
-		t.Fatalf("Register: %v", err)
-	}
-	pending, err := s.findPendingRegistrationsByEmail(t.Context(), email, maxPendingRegistrations)
-	if err != nil || len(pending) != 1 {
-		t.Fatalf("登録の途中の記録 = %+v, %v, want 1つ", pending, err)
-	}
-	return email, pending[0]
-}
 
 // releaseRate は、メールアドレス email の送り直せる間隔の記録を消し、すぐに送り直せるようにする。
 func releaseRate(t *testing.T, client redis.UniversalClient, email string) {
@@ -49,138 +34,132 @@ func wantInputError(t *testing.T, err error, message string) {
 	}
 }
 
-// wantNoPending は、メールアドレス email の登録の途中の記録が無いことを確かめる。
-func wantNoPending(t *testing.T, s *Service, email string) {
-	t.Helper()
-	pending, err := s.findPendingRegistrationsByEmail(t.Context(), email, maxPendingRegistrations)
-	if err != nil || len(pending) != 0 {
-		t.Errorf("登録の途中の記録 = %+v, %v, want 無い", pending, err)
-	}
+// registerCases は、登録を求めるメールアドレスの利用者ごとの、送るメールの違いである。
+var registerCases = []struct {
+	name string
+	// account が nil なら、利用者が居ない
+	account *testAccount
+	purpose emailVerificationPurpose
+}{
+	{name: "利用者が居ない", purpose: purposeRegistration},
+	{name: "確認の済んだ利用者が居る", account: &testAccount{verified: true, version: -1}},
+	{name: "確認がまだの利用者が居る", account: &testAccount{version: -1}, purpose: purposePasswordReset},
 }
 
-// TestRegister_ThenVerifyEmail は、登録を受け付けると、登録の途中の記録を JSON にして24時間置いて
-// 確認のメールを送り、そのリンクで確認すると利用者ができてログインできるメールアドレスになり、
-// 同じリンクの2回目は ALREADY_VERIFIED になることを確かめる(要件1.2)。
-func TestRegister_ThenVerifyEmail(t *testing.T) {
-	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
-	email, r := registerOne(t, s)
-
-	if r.Email != email || r.Username != "山田<&>太郎" || !r.CreatedAt.Equal(completionNow) {
-		t.Errorf("登録の途中の記録 = %+v", r)
-	}
-	if !strings.HasPrefix(r.PasswordHash, "$2a$10$") || bcrypt.CompareHashAndPassword([]byte(r.PasswordHash), []byte(registerPhrase)) != nil {
-		t.Errorf("ハッシュ %q が、強さ10の $2a$ のパスワードのハッシュでない", r.PasswordHash)
-	}
-	assertTTL(t, client, registrationKeyPrefix+r.ID.String(), 24*time.Hour)
-	if len(mailer.got) != 1 || mailer.got[0].Destination.ToAddresses[0] != email {
-		t.Fatalf("送ったメール = %d 通, want 登録したメールアドレスへ1通", len(mailer.got))
-	}
-	token := mailedToken(t, mailer, 0)
-	claims, ok := s.readEmailVerificationToken(token)
-	if !ok || claims.SubjectID != r.ID || claims.Purpose != purposeRegistration || claims.Email != email {
-		t.Fatalf("リンクの項目 = %+v, %v, want 登録の途中の記録 %s の REGISTRATION", claims, ok, r.ID)
-	}
-
-	got, err := s.VerifyEmail(t.Context(), token)
-	if err != nil || got != (VerifyEmailResult{Result: "VERIFIED"}) {
-		t.Fatalf("VerifyEmail = %+v, %v, want VERIFIED", got, err)
-	}
-	a, found, err := s.findAccountByEmail(t.Context(), email)
-	if err != nil || !found || a.ID != r.ID || !a.EmailVerified {
-		t.Fatalf("利用者 = %+v, %v, %v, want 確認済みの利用者 %s", a, found, err, r.ID)
-	}
-	if match, err := passwordMatches(registerPhrase, a.PasswordHash); err != nil || !match {
-		t.Errorf("登録したパスワードが合わない: %v, %v", match, err)
-	}
-	wantPending(t, s, r.ID, false)
-
-	got, err = s.VerifyEmail(t.Context(), token)
-	if err != nil || got != (VerifyEmailResult{Result: "ALREADY_VERIFIED"}) {
-		t.Errorf("2回目の VerifyEmail = %+v, %v, want ALREADY_VERIFIED", got, err)
-	}
-}
-
-// TestRegister_Rejections は、すでにある利用者のメールアドレスは、
-// メールアドレスの形が正しくなくても 400 の「このメールアドレスは登録できません。」で断り、形が正しくなければ入力の誤りで
-// 断ることと、どちらも記録を置かずメールを送らないことを確かめる。
-func TestRegister_Rejections(t *testing.T) {
-	cases := []struct {
-		name     string
-		email    string
-		existing bool
-		check    func(t *testing.T, err error)
-	}{
-		{"すでにある利用者のメールアドレス", uniqueEmail(), true, func(t *testing.T, err error) {
-			wantStatusError(t, err, 400, MessageEmailNotRegistrable, "")
-		}},
-		{"すでにある利用者の、形の正しくないメールアドレス", "dup-" + uuid.NewString() + "@example.invalidtld", true, func(t *testing.T, err error) {
-			wantStatusError(t, err, 400, MessageEmailNotRegistrable, "")
-		}},
-		{"知らないトップレベルドメイン", "new-" + uuid.NewString() + "@example.invalidtld", false, func(t *testing.T, err error) {
-			wantInputError(t, err, "メールアドレスの形式が不正です。")
-		}},
-		{"ローカルの名前", "new-" + uuid.NewString() + "@localhost", false, func(t *testing.T, err error) {
-			wantInputError(t, err, "メールアドレスの形式が不正です。")
-		}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s, _, mailer := newEmailVerificationService(t, completionNow, nil)
-			if c.existing {
-				insertAccount(t, testAccount{email: c.email, hash: hashOf(t, registerPhrase), version: -1})
+// TestRegister_MailByAccount は、登録を求めると、利用者の有無によらず誤りを返さず、アカウントを作らずに、利用者に合うメールを
+// 1通だけ送ることを確かめる。送り直せる間隔の中でもう一度求めると、同じく誤りを返さずに、メールを送らず、今のリンクを残す。
+func TestRegister_MailByAccount(t *testing.T) {
+	for _, tc := range registerCases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, client, mailer := newEmailVerificationService(t, completionNow, nil)
+			email := uniqueEmail()
+			var before storedRows
+			var id uuid.UUID
+			if tc.account != nil {
+				a := *tc.account
+				a.email, a.hash = email, hashOf(t, registerPhrase)
+				id = insertAccount(t, a)
+				before = readStoredRows(t, id)
 			}
-			err := s.Register(t.Context(), RegisterInput{Email: c.email, Username: "taro", Password: registerPhrase})
-			c.check(t, err)
-			wantNoPending(t, s, c.email)
-			if len(mailer.got) != 0 {
-				t.Errorf("送ったメール = %d 通, want 0通", len(mailer.got))
+			if err := s.Register(t.Context(), email); err != nil {
+				t.Fatalf("Register = %v, want nil", err)
+			}
+			if len(mailer.got) != 1 || !slices.Equal(mailer.got[0].Destination.ToAddresses, []string{email}) {
+				t.Fatalf("送ったメール = %d 通, want 登録を求めたメールアドレスへ1通", len(mailer.got))
+			}
+			assertTTL(t, client, "email-verification:rate:"+email, 60*time.Second)
+			if tc.account == nil {
+				wantNoAccount(t, s, email)
+			} else {
+				wantRows(t, id, before)
+				if keyExists(t, client, "registration-request:"+email) {
+					t.Error("利用者が居るのに、登録の途中の記録を置いた")
+				}
+			}
+
+			var link emailVerificationClaims
+			if tc.purpose == "" {
+				m := accountExistsMail(s.deps.App)
+				body, err := renderMail(s.deps.MailTemplates, m)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if deref(mailer.got[0].Message.Subject.Data) != m.subject || mailedBody(t, mailer, 0) != body {
+					t.Errorf("メール = %q %q, want アカウントがすでにあることを知らせるメール", deref(mailer.got[0].Message.Subject.Data), mailedBody(t, mailer, 0))
+				}
+			} else {
+				var ok bool
+				link, ok = s.readEmailVerificationToken(mailedToken(t, mailer, 0))
+				if !ok || link.Purpose != tc.purpose || link.Email != email || (tc.account != nil && link.SubjectID != id) {
+					t.Errorf("リンクの項目 = %+v, %v, want 目的 %s", link, ok, tc.purpose)
+				}
+			}
+
+			if err := s.Register(t.Context(), email); err != nil {
+				t.Fatalf("送り直せる間隔の中の Register = %v, want nil", err)
+			}
+			if len(mailer.got) != 1 {
+				t.Errorf("送ったメール = %d 通, want 1通のまま", len(mailer.got))
+			}
+			if tc.purpose != "" {
+				if got, err := s.classifyEmailVerificationLink(t.Context(), link); err != nil || got != linkUsable {
+					t.Errorf("届いているリンクの分類 = %q, %v, want %q", got, err, linkUsable)
+				}
 			}
 		})
 	}
 }
 
-// TestRegister_MailFailureRemovesPending は、確認のメールを送れなければ、置いた登録の途中の記録を消して、
-// メールの誤りを返すことを確かめる。
-func TestRegister_MailFailureRemovesPending(t *testing.T) {
-	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
-	mailErr := errors.New("SES が断った")
-	mailer.err = mailErr
-	email := uniqueEmail()
-	err := s.Register(t.Context(), RegisterInput{Email: email, Username: "taro", Password: registerPhrase})
-	if !errors.Is(err, mailErr) {
-		t.Fatalf("Register = %v, want メールの誤り", err)
-	}
-	if len(mailer.got) != 1 {
-		t.Errorf("SendEmail の呼び出し = %d 回, want 1回", len(mailer.got))
-	}
-	wantNoPending(t, s, email)
-	if keyExists(t, client, registrationEmailKeyPrefix+email) {
-		t.Error("メールアドレスごとの集合が残った")
+// TestRegister_Rejections は、保存できない形のメールアドレスを、利用者が居ても居なくても同じ入力の誤りで断り、記録を置かず、
+// メールを送らないことを確かめる。
+func TestRegister_Rejections(t *testing.T) {
+	for _, domain := range []string{"@example.invalidtld", "@localhost"} {
+		for _, existing := range []bool{false, true} {
+			s, client, mailer := newEmailVerificationService(t, completionNow, nil)
+			email := "new-" + uuid.NewString() + domain
+			if existing {
+				insertAccount(t, testAccount{email: email, hash: hashOf(t, registerPhrase), verified: true, version: -1})
+			}
+			wantInputError(t, s.Register(t.Context(), email), "メールアドレスの形式が不正です。")
+			for _, key := range []string{"registration-request:" + email, "email-verification:rate:" + email} {
+				if keyExists(t, client, key) {
+					t.Errorf("%s が置かれた", key)
+				}
+			}
+			if len(mailer.got) != 0 {
+				t.Errorf("送ったメール = %d 通, want 0通", len(mailer.got))
+			}
+		}
 	}
 }
 
-// TestRegister_RateLimitedStillAccepted は、送り直せる間隔の中で確認のメールを
-// 送れなくても、登録を受け付け、置いた登録の途中の記録を消さずに24時間残すことを確かめる。
-func TestRegister_RateLimitedStillAccepted(t *testing.T) {
-	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
-	email, first := registerOne(t, s)
-	if err := s.Register(t.Context(), RegisterInput{Email: email, Username: "taro", Password: registerPhrase}); err != nil {
-		t.Fatalf("送り直せる間隔の中の Register = %v, want nil", err)
-	}
-	pending, err := s.findPendingRegistrationsByEmail(t.Context(), email, maxPendingRegistrations)
-	if err != nil || len(pending) != 2 {
-		t.Fatalf("登録の途中の記録 = %d 個, %v, want 2個", len(pending), err)
-	}
-	second := pending[0]
-	if second.ID == first.ID {
-		second = pending[1]
-	}
-	if second.ID == first.ID || second.Username != "taro" {
-		t.Errorf("2回目の記録 = %+v, want 1回目と別の、利用者名 taro の記録", second)
-	}
-	assertTTL(t, client, registrationKeyPrefix+second.ID.String(), 24*time.Hour)
-	if len(mailer.got) != 1 {
-		t.Errorf("送ったメール = %d 通, want 1通", len(mailer.got))
+// TestRegister_MailFailure は、メールを送れなければ、利用者の有無によらずメールの誤りを返し、置いた記録を消して、
+// すぐにもう一度求められることを確かめる。
+func TestRegister_MailFailure(t *testing.T) {
+	for _, tc := range registerCases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, client, mailer := newEmailVerificationService(t, completionNow, nil)
+			email := uniqueEmail()
+			if tc.account != nil {
+				a := *tc.account
+				a.email = email
+				insertAccount(t, a)
+			}
+			mailErr := errors.New("SES が断った")
+			mailer.err = mailErr
+			if err := s.Register(t.Context(), email); !errors.Is(err, mailErr) {
+				t.Fatalf("Register = %v, want メールの誤り", err)
+			}
+			for _, key := range []string{"registration-request:" + email, "email-verification:rate:" + email} {
+				if keyExists(t, client, key) {
+					t.Errorf("%s が残った", key)
+				}
+			}
+			mailer.err = nil
+			if err := s.Register(t.Context(), email); err != nil || len(mailer.got) != 2 {
+				t.Errorf("もう一度の Register = %v, SendEmail の呼び出し %d 回, want nil と2回", err, len(mailer.got))
+			}
+		})
 	}
 }
 
@@ -252,38 +231,35 @@ func TestVerifyEmail_PasswordResetUnderOneMillisecond(t *testing.T) {
 // 確かめる(要件3.3)。
 func TestResend_OldLinkInvalid(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
-	email, r := registerOne(t, s)
-	oldToken := mailedToken(t, mailer, 0)
-	releaseRate(t, client, email)
-	if err := s.ResendEmailVerificationForLogin(t.Context(), email, registerPhrase); err != nil {
-		t.Fatalf("ResendEmailVerificationForLogin: %v", err)
+	email := uniqueEmail()
+	insertAccount(t, testAccount{email: email, hash: hashOf(t, registerPhrase), version: -1})
+	for range 2 {
+		if err := s.ResendEmailVerificationForLogin(t.Context(), email, registerPhrase); err != nil {
+			t.Fatalf("ResendEmailVerificationForLogin: %v", err)
+		}
+		releaseRate(t, client, email)
 	}
-	newToken := mailedToken(t, mailer, 1)
 
-	got, err := s.VerifyEmail(t.Context(), oldToken)
+	got, err := s.VerifyEmail(t.Context(), mailedToken(t, mailer, 0))
 	if err != nil || got != (VerifyEmailResult{Result: "EXPIRED"}) {
 		t.Errorf("前のリンクの VerifyEmail = %+v, %v, want EXPIRED", got, err)
 	}
-	if _, found, _ := s.findAccountByEmail(t.Context(), email); found {
-		t.Error("前のリンクで利用者ができた")
+	if a, _, err := s.findAccountByEmail(t.Context(), email); err != nil || a.EmailVerified {
+		t.Errorf("利用者 = %+v, %v, want 確認前のまま", a, err)
 	}
-	got, err = s.VerifyEmail(t.Context(), newToken)
+	got, err = s.VerifyEmail(t.Context(), mailedToken(t, mailer, 1))
 	if err != nil || got != (VerifyEmailResult{Result: "VERIFIED"}) {
 		t.Errorf("新しいリンクの VerifyEmail = %+v, %v, want VERIFIED", got, err)
 	}
-	wantPending(t, s, r.ID, false)
 }
 
 // TestResend_RateLimited は、送り直せる間隔の中では、リンクからの送り直しも、ログインの画面からの送り直しも、
 // 400 の MessageResendRateLimited で断り、メールを送らないことを確かめる(要件3.4)。
 func TestResend_RateLimited(t *testing.T) {
 	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
-	email, _ := registerOne(t, s)
-	token := mailedToken(t, mailer, 0)
+	_, token := requestRegistration(t, s, mailer)
 	later, _, laterMailer := newEmailVerificationService(t, completionNow.Add(25*time.Hour), nil)
-
 	wantStatusError(t, later.ResendEmailVerification(t.Context(), token), 400, MessageResendRateLimited, "")
-	wantStatusError(t, s.ResendEmailVerificationForLogin(t.Context(), email, registerPhrase), 400, MessageResendRateLimited, "")
 
 	accountEmail := uniqueEmail()
 	insertAccount(t, testAccount{email: accountEmail, hash: hashOf(t, registerPhrase), version: -1})
@@ -301,21 +277,23 @@ func TestResend_RateLimited(t *testing.T) {
 func TestResend_ExpiredLink(t *testing.T) {
 	t.Run("REGISTRATION", func(t *testing.T) {
 		s, client, mailer := newEmailVerificationService(t, completionNow, nil)
-		email, r := registerOne(t, s)
-		token := mailedToken(t, mailer, 0)
+		email, token := requestRegistration(t, s, mailer)
+		old, _ := s.readEmailVerificationToken(token)
 		releaseRate(t, client, email)
-		if err := client.Expire(t.Context(), registrationKeyPrefix+r.ID.String(), time.Hour).Err(); err != nil {
+		if err := client.Expire(t.Context(), registrationRequestKeyPrefix+email, time.Hour).Err(); err != nil {
 			t.Fatal(err)
 		}
 		later, _, laterMailer := newEmailVerificationService(t, completionNow.Add(25*time.Hour), nil)
 		if err := later.ResendEmailVerification(t.Context(), token); err != nil {
 			t.Fatalf("ResendEmailVerification: %v", err)
 		}
-		claims, ok := later.readEmailVerificationToken(mailedToken(t, laterMailer, 0))
-		if !ok || claims.SubjectID != r.ID || claims.Purpose != purposeRegistration || claims.Email != email {
+		newToken := mailedToken(t, laterMailer, 0)
+		claims, ok := later.readEmailVerificationToken(newToken)
+		if !ok || claims.SubjectID != old.SubjectID || claims.Purpose != purposeRegistration || claims.Email != email {
 			t.Errorf("送り直したリンクの項目 = %+v, %v", claims, ok)
 		}
-		assertTTL(t, client, registrationKeyPrefix+r.ID.String(), 24*time.Hour)
+		assertTTL(t, client, registrationRequestKeyPrefix+email, 24*time.Hour)
+		completeRegistration(t, later, newToken, resultVerified)
 	})
 	t.Run("ACCOUNT_EMAIL", func(t *testing.T) {
 		s, client, mailer := newEmailVerificationService(t, completionNow, nil)
@@ -332,7 +310,7 @@ func TestResend_ExpiredLink(t *testing.T) {
 		if !ok || claims.SubjectID != id || claims.Purpose != purposeAccountEmail || claims.Email != email {
 			t.Errorf("送り直したリンクの項目 = %+v, %v", claims, ok)
 		}
-		if keyExists(t, client, registrationKeyPrefix+id.String()) {
+		if keyExists(t, client, registrationRequestKeyPrefix+email) {
 			t.Error("登録の途中の記録が置かれた")
 		}
 	})
@@ -342,20 +320,15 @@ func TestResend_ExpiredLink(t *testing.T) {
 // 登録の途中の記録が無くなったリンクからは送り直さず、400 の MessageNotResendable で断ることを確かめる。
 func TestResend_NotResendable(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
-	email, r := registerOne(t, s)
-	usable := mailedToken(t, mailer, 0)
+	email, usable := requestRegistration(t, s, mailer)
 	releaseRate(t, client, email)
 
-	verifiedEmail, _ := registerOne(t, s)
-	verified := mailedToken(t, mailer, 1)
-	if got, err := s.VerifyEmail(t.Context(), verified); err != nil || got.Result != "VERIFIED" {
-		t.Fatalf("VerifyEmail = %+v, %v", got, err)
-	}
+	verifiedEmail, verified := requestRegistration(t, s, mailer)
+	completeRegistration(t, s, verified, resultVerified)
 	releaseRate(t, client, verifiedEmail)
 
-	goneEmail, gone := registerOne(t, s)
-	goneToken := mailedToken(t, mailer, 3)
-	if err := s.deletePendingRegistration(t.Context(), gone); err != nil {
+	goneEmail, goneToken := requestRegistration(t, s, mailer)
+	if err := s.deleteKey(t.Context(), registrationRequestKeyPrefix+goneEmail); err != nil {
 		t.Fatal(err)
 	}
 	releaseRate(t, client, goneEmail)
@@ -379,33 +352,33 @@ func TestResend_NotResendable(t *testing.T) {
 			t.Errorf("%s のリンクでメールを送った", c.name)
 		}
 	}
-	wantPending(t, s, r.ID, true)
+	completeRegistration(t, s, usable, resultVerified)
 }
 
-// TestResend_MailFailure は、リンクからの送り直しでメールを送れなければ、メールの誤りを返し、登録の途中の記録を
-// 延ばさないことを確かめる。
+// TestResend_MailFailure は、送り直しでメールを送れなければメールの誤りを返し、リンクからの送り直しは、同じリンクから
+// すぐにもう一度求められることを確かめる。
 func TestResend_MailFailure(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
-	email, r := registerOne(t, s)
-	token := mailedToken(t, mailer, 0)
+	email, token := requestRegistration(t, s, mailer)
 	releaseRate(t, client, email)
-	if err := client.Expire(t.Context(), registrationKeyPrefix+r.ID.String(), time.Hour).Err(); err != nil {
-		t.Fatal(err)
-	}
 	later, _, laterMailer := newEmailVerificationService(t, completionNow.Add(25*time.Hour), nil)
 	mailErr := errors.New("SES が断った")
 	laterMailer.err = mailErr
 	if err := later.ResendEmailVerification(t.Context(), token); !errors.Is(err, mailErr) {
 		t.Fatalf("ResendEmailVerification = %v, want メールの誤り", err)
 	}
-	assertTTL(t, client, registrationKeyPrefix+r.ID.String(), time.Hour)
-
 	laterMailer.err = nil
+	if err := later.ResendEmailVerification(t.Context(), token); err != nil {
+		t.Fatalf("もう一度の ResendEmailVerification = %v, want nil", err)
+	}
+	completeRegistration(t, later, mailedToken(t, laterMailer, 1), resultVerified)
+
+	accountEmail := uniqueEmail()
+	insertAccount(t, testAccount{email: accountEmail, hash: hashOf(t, registerPhrase), version: -1})
 	mailer.err = mailErr
-	if err := s.ResendEmailVerificationForLogin(t.Context(), email, registerPhrase); !errors.Is(err, mailErr) {
+	if err := s.ResendEmailVerificationForLogin(t.Context(), accountEmail, registerPhrase); !errors.Is(err, mailErr) {
 		t.Fatalf("ResendEmailVerificationForLogin = %v, want メールの誤り", err)
 	}
-	assertTTL(t, client, registrationKeyPrefix+r.ID.String(), time.Hour)
 }
 
 // TestResend_ForLoginAccount は、ログインの画面からの送り直しで、利用者が居れば、パスワードが合い、確認が済んでいない
@@ -447,57 +420,18 @@ func TestResend_ForLoginAccount(t *testing.T) {
 	}
 }
 
-// TestResend_ForLoginPendingRegistration は、ログインの画面からの送り直しで、利用者が居なければ、パスワードが合う
-// 登録の途中の記録に目的 REGISTRATION のリンクを送って記録を24時間に延ばし、合う記録が無ければ
-// 「メールアドレスまたはパスワードが正しくありません。」で断ることを確かめる。
-func TestResend_ForLoginPendingRegistration(t *testing.T) {
+// TestResend_ForLoginWithoutAccount は、ログインの画面からの送り直しで、利用者が居なければ、登録を終えていないときも、
+// 「メールアドレスまたはパスワードが正しくありません。」で断り、メールを送らないことを確かめる。
+func TestResend_ForLoginWithoutAccount(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
-	email := uniqueEmail()
-	other := pendingRegistration{ID: uuid.New(), Email: email, PasswordHash: deref(hashOf(t, "Other0Pass!")), Username: "a", CreatedAt: completionNow}
-	match := pendingRegistration{ID: uuid.New(), Email: email, PasswordHash: deref(hashOf(t, registerPhrase)), Username: "b", CreatedAt: completionNow.Add(-time.Minute)}
-	for _, r := range []pendingRegistration{match, other} {
-		if err := s.savePendingRegistration(t.Context(), r, time.Hour); err != nil {
-			t.Fatal(err)
-		}
+	requested, _ := requestRegistration(t, s, mailer)
+	releaseRate(t, client, requested)
+	previous := uniqueEmail()
+	putPreviousRegistration(t, s, client, previous)
+	for _, email := range []string{requested, previous, uniqueEmail()} {
+		wantStatusError(t, s.ResendEmailVerificationForLogin(t.Context(), email, javaSamplePhrase), 400, MessageLoginFailed, "")
 	}
-	if err := s.ResendEmailVerificationForLogin(t.Context(), email, registerPhrase); err != nil {
-		t.Fatalf("ResendEmailVerificationForLogin: %v", err)
-	}
-	claims, ok := s.readEmailVerificationToken(mailedToken(t, mailer, 0))
-	if !ok || claims.SubjectID != match.ID || claims.Purpose != purposeRegistration || claims.Email != email {
-		t.Errorf("リンクの項目 = %+v, %v, want 登録の途中の記録 %s の REGISTRATION", claims, ok, match.ID)
-	}
-	assertTTL(t, client, registrationKeyPrefix+match.ID.String(), 24*time.Hour)
-	assertTTL(t, client, registrationKeyPrefix+other.ID.String(), time.Hour)
-
-	releaseRate(t, client, email)
-	wantStatusError(t, s.ResendEmailVerificationForLogin(t.Context(), email, "Wrong0Pass!"), 400, MessageLoginFailed, "")
-	wantStatusError(t, s.ResendEmailVerificationForLogin(t.Context(), uniqueEmail(), registerPhrase), 400, MessageLoginFailed, "")
 	if len(mailer.got) != 1 {
-		t.Errorf("送ったメール = %d 通, want 1通", len(mailer.got))
-	}
-}
-
-// TestResend_ForLoginPicksNewestMatch は、登録を2回受け付けると記録が2つでき、ログインの画面からの
-// 送り直しは、新しい順に照らして最初にパスワードが合った記録だけに送ることを確かめる。
-func TestResend_ForLoginPicksNewestMatch(t *testing.T) {
-	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
-	email := uniqueEmail()
-	for _, phrase := range []string{registerPhrase, registerPhrase} {
-		if err := s.Register(t.Context(), RegisterInput{Email: email, Username: "taro", Password: phrase}); err != nil {
-			t.Fatalf("Register: %v", err)
-		}
-		releaseRate(t, client, email)
-	}
-	pending, err := s.findPendingRegistrationsByEmail(t.Context(), email, maxPendingRegistrations)
-	if err != nil || len(pending) != 2 {
-		t.Fatalf("登録の途中の記録 = %d 個, %v, want 2個", len(pending), err)
-	}
-	if err := s.ResendEmailVerificationForLogin(t.Context(), email, registerPhrase); err != nil {
-		t.Fatalf("ResendEmailVerificationForLogin: %v", err)
-	}
-	claims, _ := s.readEmailVerificationToken(mailedToken(t, mailer, 2))
-	if claims.SubjectID != pending[0].ID {
-		t.Errorf("送った相手 = %s, want 新しい順の最初 %s", claims.SubjectID, pending[0].ID)
+		t.Errorf("送ったメール = %d 通, want 登録を求めたときの1通だけ", len(mailer.got))
 	}
 }

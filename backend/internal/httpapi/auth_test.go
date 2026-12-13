@@ -52,7 +52,7 @@ func checkResponse(t *testing.T, name string, got, want wantResponse) {
 	}
 }
 
-// visitors は、認証の13の操作の応答のインタフェースのメソッドで、r を書く関数を返す。
+// visitors は、認証の14の操作の応答のインタフェースのメソッドで、r を書く関数を返す。
 func visitors(r authResponse) map[string]func(http.ResponseWriter) error {
 	return map[string]func(http.ResponseWriter) error{
 		"VerifyTwoFactorAuth":             r.VisitVerifyTwoFactorAuthResponse,
@@ -67,13 +67,14 @@ func visitors(r authResponse) map[string]func(http.ResponseWriter) error {
 		"RequestPasswordReset":            r.VisitRequestPasswordResetResponse,
 		"VerifyPasswordResetToken":        r.VisitVerifyPasswordResetTokenResponse,
 		"RegisterUser":                    r.VisitRegisterUserResponse,
+		"CompleteUserRegistration":        r.VisitCompleteUserRegistrationResponse,
 		"RefreshToken":                    r.VisitRefreshTokenResponse,
 	}
 }
 
 // TestAuthResponses_StatusBodyCookies は、認証の操作の応答の型が、状態の番号と、Set-Cookie を
 // 渡した順に2つ以上と、Location と、Content-Type と、本文を書くことを確かめる(要件1.1)。生成した応答の型は
-// Set-Cookie を1つしか書けないので、この型を使う。13の操作のどのメソッドで書いても同じ応答になる。
+// Set-Cookie を1つしか書けないので、この型を使う。14の操作のどのメソッドで書いても同じ応答になる。
 func TestAuthResponses_StatusBodyCookies(t *testing.T) {
 	access := auth.SessionCookie("accessToken", "a.b.c", false)
 	refresh := auth.SessionCookie("refreshToken", "r", false)
@@ -192,11 +193,6 @@ func TestAuthResponses_ErrorBodies(t *testing.T) {
 			want: wantResponse{status: 400, contentType: "application/json", body: `{"message":"不正なアクセスです。","errors":{}}`},
 		},
 		{
-			name: "409 の PENDING_REGISTRATION",
-			err:  &auth.Error{Status: 409, Message: auth.MessageEmailNotVerified, Errors: empty, Kind: auth.KindPendingRegistration},
-			want: wantResponse{status: 409, contentType: "application/json", body: `{"message":"メールアドレスの確認が済んでいません。","errors":{},"kind":"PENDING_REGISTRATION"}`},
-		},
-		{
 			name:   "409 の UNVERIFIED_ACCOUNT_EMAIL",
 			err:    &auth.Error{Status: 409, Message: auth.MessageEmailNotVerified, Errors: empty, Kind: auth.KindUnverifiedAccountEmail},
 			secure: true,
@@ -258,14 +254,15 @@ var errTestBoom = errors.New("データベースの誤りの代わり")
 
 // fakeAuth は、認証の処理の代わりである。呼ばれた操作と引数を calls に記録し、決めた結果と err を返す。
 type fakeAuth struct {
-	calls    []string
-	login    auth.LoginResult
-	tokens   auth.SessionTokens
-	access   string
-	verify   auth.VerifyEmailResult
-	oidcURL  string
-	callback auth.OIDCCallbackResult
-	err      error
+	calls     []string
+	login     auth.LoginResult
+	tokens    auth.SessionTokens
+	access    string
+	verify    auth.VerifyEmailResult
+	completed string
+	oidcURL   string
+	callback  auth.OIDCCallbackResult
+	err       error
 }
 
 func (f *fakeAuth) record(format string, args ...any) error {
@@ -289,8 +286,12 @@ func (f *fakeAuth) Logout(_ context.Context, refreshToken, accessToken string) e
 	return f.record("Logout(%s,%s)", refreshToken, accessToken)
 }
 
-func (f *fakeAuth) Register(_ context.Context, in auth.RegisterInput) error {
-	return f.record("Register(%s,%s,%s)", in.Email, in.Username, in.Password)
+func (f *fakeAuth) Register(_ context.Context, email string) error {
+	return f.record("Register(%s)", email)
+}
+
+func (f *fakeAuth) CompleteRegistration(_ context.Context, in auth.CompleteRegistrationInput) (string, error) {
+	return f.completed, f.record("CompleteRegistration(%s,%s,%s)", in.Token, in.Username, in.Password)
 }
 
 func (f *fakeAuth) VerifyEmail(_ context.Context, token string) (auth.VerifyEmailResult, error) {
@@ -361,10 +362,11 @@ func ptr(s string) *string { return &s }
 // sessionFake は、どの操作も成功する認証の処理の代わりを作る。ログインは2段階認証が無効な利用者の結果を返す。
 func sessionFake() *fakeAuth {
 	return &fakeAuth{
-		login:  auth.LoginResult{Session: auth.SessionTokens{AccessToken: "login.access", RefreshToken: "login-refresh"}},
-		tokens: auth.SessionTokens{AccessToken: "verified.access", RefreshToken: "verified-refresh"},
-		access: "refreshed.access",
-		verify: auth.VerifyEmailResult{Result: "VERIFIED"},
+		login:     auth.LoginResult{Session: auth.SessionTokens{AccessToken: "login.access", RefreshToken: "login-refresh"}},
+		tokens:    auth.SessionTokens{AccessToken: "verified.access", RefreshToken: "verified-refresh"},
+		access:    "refreshed.access",
+		verify:    auth.VerifyEmailResult{Result: "VERIFIED"},
+		completed: "VERIFIED",
 	}
 }
 
@@ -449,13 +451,24 @@ func authOps() []authOp {
 		{
 			name: "RegisterUser",
 			call: func(h *authHandlers, ok bool) (any, error) {
-				return h.RegisterUser(ctx, gen.RegisterUserRequestObject{Body: &gen.UserRegistrationRequest{
-					Email: pick(ok, email), Username: pick(ok, user), Password: pick(ok, valid8), ConfirmPassword: pick(ok, valid8),
+				return h.RegisterUser(ctx, gen.RegisterUserRequestObject{Body: &gen.UserRegistrationRequest{Email: pick(ok, email)}})
+			},
+			invalid: auth.ValidateRegister(""),
+			calls:   "Register(user@example.com)",
+			want:    func(bool) wantResponse { return wantResponse{status: 202} },
+		},
+		{
+			name: "CompleteUserRegistration",
+			call: func(h *authHandlers, ok bool) (any, error) {
+				return h.CompleteUserRegistration(ctx, gen.CompleteUserRegistrationRequestObject{Body: &gen.CompleteUserRegistrationRequest{
+					Token: pick(ok, "verify-1"), Username: pick(ok, user), Password: pick(ok, valid8), ConfirmPassword: pick(ok, valid8),
 				}})
 			},
-			invalid: auth.ValidateRegister("", "", "", ""),
-			calls:   "Register(user@example.com,taro,Passw0rd1)",
-			want:    func(bool) wantResponse { return wantResponse{status: 202} },
+			invalid: auth.ValidateCompleteRegistration("", "", "", ""),
+			calls:   "CompleteRegistration(verify-1,taro,Passw0rd1)",
+			want: func(bool) wantResponse {
+				return wantResponse{status: 200, contentType: "application/json", body: `{"result":"VERIFIED","passwordResetToken":null}`}
+			},
 		},
 		{
 			name: "VerifyEmail",
@@ -525,13 +538,13 @@ func authOps() []authOp {
 	}
 }
 
-// TestAuthHandlers_Operations は、11の操作の受け口が、要求の値を処理に渡し、成功したら
+// TestAuthHandlers_Operations は、12の操作の受け口が、要求の値を処理に渡し、成功したら
 // 操作ごとの状態の番号と Cookie と本文で答えることを確かめる(要件1.1、1.2)。検査を通らない要求では処理を呼ばずに
 // 入力の誤りで答え、処理の *auth.Error は Error の部品の節の形で答え、ほかの誤りはそのまま返す。
 func TestAuthHandlers_Operations(t *testing.T) {
 	ops := authOps()
-	if len(ops) != 11 {
-		t.Fatalf("操作の数 = %d, want 11", len(ops))
+	if len(ops) != 12 {
+		t.Fatalf("操作の数 = %d, want 12", len(ops))
 	}
 	denied := &auth.Error{Status: 401, Message: auth.MessageUserInfoUnavailable, Errors: map[string][]string{}, ClearSession: true}
 	for _, op := range ops {

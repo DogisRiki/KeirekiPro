@@ -3,7 +3,6 @@ package auth
 import (
 	"errors"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -423,22 +422,6 @@ func readStoredRows(t *testing.T, id uuid.UUID) storedRows {
 	return r
 }
 
-// savedRegistration は、登録の途中の記録を置いて返す。
-func savedRegistration(t *testing.T, s *Service) pendingRegistration {
-	t.Helper()
-	r := pendingRegistration{
-		ID:           uuid.New(),
-		Email:        uniqueEmail(),
-		PasswordHash: javaBcryptSample,
-		Username:     "山田<&>太郎",
-		CreatedAt:    completionNow.Add(-time.Hour),
-	}
-	if err := s.savePendingRegistration(t.Context(), r, registrationLifetime); err != nil {
-		t.Fatal(err)
-	}
-	return r
-}
-
 // usableClaims は、目的 purpose で、利用者 id とメールアドレス email を指す、期限の前のリンクの項目である。
 func usableClaims(id uuid.UUID, purpose emailVerificationPurpose, email string) emailVerificationClaims {
 	return emailVerificationClaims{
@@ -447,14 +430,6 @@ func usableClaims(id uuid.UUID, purpose emailVerificationPurpose, email string) 
 		Purpose:       purpose,
 		Email:         email,
 		LinkExpiresAt: completionNow.Add(time.Hour),
-	}
-}
-
-// wantPending は、登録の途中の記録が残っているかが want であることを確かめる。
-func wantPending(t *testing.T, s *Service, id uuid.UUID, want bool) {
-	t.Helper()
-	if _, found, err := s.findPendingRegistration(t.Context(), id); err != nil || found != want {
-		t.Errorf("登録の途中の記録 = %v, %v, want %v", found, err, want)
 	}
 }
 
@@ -473,6 +448,7 @@ var noRows = storedRows{Roles: []string{}, Providers: []providerRow{}}
 type linkSetup func(t *testing.T, id uuid.UUID, email, jti string)
 
 // TestEmailVerificationComplete_ClassifyLink は、確認のリンクを分類する順と条件を確かめる。
+// 目的が REGISTRATION のリンクは TestRegistration_ClassifyLink で確かめる。
 func TestEmailVerificationComplete_ClassifyLink(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newEmailVerificationService(t, completionNow, nil)
@@ -495,12 +471,6 @@ func TestEmailVerificationComplete_ClassifyLink(t *testing.T) {
 				email = uniqueEmail()
 			}
 			insertStoredUser(t, id, u(email), []string{"USER"}, nil, 0)
-		}
-	}
-	pending := func(t *testing.T, id uuid.UUID, email, _ string) {
-		r := pendingRegistration{ID: id, Email: email, PasswordHash: javaBcryptSample, Username: "u", CreatedAt: completionNow}
-		if err := s.savePendingRegistration(ctx, r, registrationLifetime); err != nil {
-			t.Fatal(err)
 		}
 	}
 	current := func(t *testing.T, id uuid.UUID, _, jti string) {
@@ -528,14 +498,11 @@ func TestEmailVerificationComplete_ClassifyLink(t *testing.T) {
 		want      emailVerificationResult
 	}{
 		{"確認済みで同じメールアドレスなら、期限が切れていても ALREADY_VERIFIED", purposeAccountEmail, expired, user(verified, false), resultAlreadyVerified},
-		{"確認済みで同じメールアドレスなら、今のリンクでも ALREADY_VERIFIED", purposeRegistration, live, all(user(verified, false), current, pending), resultAlreadyVerified},
+		{"確認済みで同じメールアドレスなら、今のリンクでも ALREADY_VERIFIED", purposeAccountEmail, live, all(user(verified, false), current), resultAlreadyVerified},
 		{"確認済みでもメールアドレスが違えば、今のリンクを使える", purposeAccountEmail, live, all(user(verified, true), current), linkUsable},
-		{"期限の前の今のリンクを使える", purposeRegistration, live, all(pending, current), linkUsable},
-		{"期限の1ナノ秒前の今のリンクを使える", purposeRegistration, completionNow.Add(time.Nanosecond), all(pending, current), linkUsable},
-		{"期限ちょうどの今のリンクは、途中の記録があれば EXPIRED", purposeRegistration, completionNow, all(pending, current), resultExpired},
-		{"今のリンクでない登録のリンクは、途中の記録があれば EXPIRED", purposeRegistration, live, all(pending, otherCurrent), resultExpired},
-		{"今のリンクの記録が無い登録のリンクは、途中の記録が無ければ REGISTRATION_GONE", purposeRegistration, live, nothing, resultRegistrationGone},
-		{"登録のリンクは、確認前の同じメールアドレスの利用者が居ても、途中の記録が無ければ REGISTRATION_GONE", purposeRegistration, expired, user(unverified, false), resultRegistrationGone},
+		{"期限の前の今のリンクを使える", purposeAccountEmail, live, all(user(unverified, false), current), linkUsable},
+		{"期限の1ナノ秒前の今のリンクを使える", purposeAccountEmail, completionNow.Add(time.Nanosecond), all(user(unverified, false), current), linkUsable},
+		{"期限ちょうどの今のリンクは EXPIRED", purposeAccountEmail, completionNow, all(user(unverified, false), current), resultExpired},
 		{"期限の切れたリンクは、確認前の同じメールアドレスなら EXPIRED", purposeAccountEmail, expired, all(user(unverified, false), current), resultExpired},
 		{"今のリンクでないリンクは、確認前の同じメールアドレスなら EXPIRED", purposeAccountEmail, live, all(user(unverified, false), otherCurrent), resultExpired},
 		{"メールアドレスが違えば INVALID", purposeAccountEmail, live, user(unverified, true), resultInvalid},
@@ -572,18 +539,14 @@ func TestEmailVerificationComplete_SecondUseAlreadyVerified(t *testing.T) {
 	ctx := t.Context()
 	for _, tc := range []struct {
 		purpose emailVerificationPurpose
-		setup   func(t *testing.T, s *Service) (uuid.UUID, string)
+		setup   func(t *testing.T) (uuid.UUID, string)
 	}{
-		{purposeRegistration, func(t *testing.T, s *Service) (uuid.UUID, string) {
-			r := savedRegistration(t, s)
-			return r.ID, r.Email
-		}},
-		{purposeAccountEmail, func(t *testing.T, _ *Service) (uuid.UUID, string) {
+		{purposeAccountEmail, func(t *testing.T) (uuid.UUID, string) {
 			id, email := uuid.New(), uniqueEmail()
 			insertStoredUser(t, id, userRow{Email: someText(email), Password: someText(javaBcryptSample), CreatedAt: oldStamp, UpdatedAt: oldStamp}, []string{"USER"}, nil, 0)
 			return id, email
 		}},
-		{purposePendingEmail, func(t *testing.T, _ *Service) (uuid.UUID, string) {
+		{purposePendingEmail, func(t *testing.T) (uuid.UUID, string) {
 			id, email := uuid.New(), uniqueEmail()
 			insertStoredUser(t, id, userRow{PendingEmail: someText(email), CreatedAt: oldStamp, UpdatedAt: oldStamp}, []string{"USER"}, nil, 0)
 			return id, email
@@ -591,7 +554,7 @@ func TestEmailVerificationComplete_SecondUseAlreadyVerified(t *testing.T) {
 	} {
 		t.Run(string(tc.purpose), func(t *testing.T) {
 			s, _, mailer := newEmailVerificationService(t, completionNow, nil)
-			id, email := tc.setup(t, s)
+			id, email := tc.setup(t)
 			mustSend(t, s, email, id, tc.purpose)
 			c, ok := s.readEmailVerificationToken(mailedToken(t, mailer, 0))
 			if !ok {
@@ -608,132 +571,6 @@ func TestEmailVerificationComplete_SecondUseAlreadyVerified(t *testing.T) {
 			}
 			if got, err := s.classifyEmailVerificationLink(ctx, c); err != nil || got != resultAlreadyVerified {
 				t.Errorf("2回目の分類 = %q, %v, want %q", got, err, resultAlreadyVerified)
-			}
-		})
-	}
-}
-
-// TestEmailVerificationComplete_RowsInOneTransaction は、登録の完了が、利用者と役割と世代の番号の行を
-// 1つのトランザクションで足し、登録の完了のメールをその中で送ることを確かめる
-// (要件4の受入基準2)。メールを送れなければ、足した行をすべて取り消す。
-func TestEmailVerificationComplete_RowsInOneTransaction(t *testing.T) {
-	ctx := t.Context()
-
-	t.Run("利用者と役割と世代の番号の行を足し、登録の完了のメールを送り、途中の記録を消す", func(t *testing.T) {
-		s, client, mailer := newEmailVerificationService(t, completionNow, nil)
-		r := savedRegistration(t, s)
-		if got, err := s.completeEmailVerification(ctx, usableClaims(r.ID, purposeRegistration, r.Email)); err != nil || got != resultVerified {
-			t.Fatalf("completeEmailVerification = %q, %v, want %q", got, err, resultVerified)
-		}
-		now := dbWallClock(completionNow)
-		wantRows(t, r.ID, storedRows{
-			Found: true,
-			User: userRow{
-				Email:           someText(r.Email),
-				Password:        someText(r.PasswordHash),
-				Username:        someText(r.Username),
-				CreatedAt:       now,
-				UpdatedAt:       now,
-				EmailVerifiedAt: now,
-			},
-			Roles:      []string{"USER"},
-			Providers:  []providerRow{},
-			HasVersion: true,
-			Version:    0,
-			VersionAt:  now.Time,
-		})
-		m := userRegisteredMail(s.deps.App, r.Username)
-		body, err := renderMail(s.deps.MailTemplates, m)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(mailer.got) != 1 {
-			t.Fatalf("SendEmail の呼び出し = %d 回, want 1 回", len(mailer.got))
-		}
-		in := mailer.got[0]
-		if !slices.Equal(in.Destination.ToAddresses, []string{r.Email}) || deref(in.Message.Subject.Data) != m.subject || deref(in.Message.Body.Text.Data) != body {
-			t.Errorf("メール = %v %q %q, want %v %q %q", in.Destination.ToAddresses, deref(in.Message.Subject.Data), deref(in.Message.Body.Text.Data), r.Email, m.subject, body)
-		}
-		wantPending(t, s, r.ID, false)
-		if keyExists(t, client, "pending-registration:email:"+r.Email) {
-			t.Error("メールアドレスごとの集合が残った")
-		}
-	})
-
-	t.Run("登録の完了のメールを送れなければ、足した行をすべて取り消し、途中の記録を残す", func(t *testing.T) {
-		s, _, mailer := newEmailVerificationService(t, completionNow, nil)
-		mailer.err = errors.New("SES を使えない")
-		r := savedRegistration(t, s)
-		if got, err := s.completeEmailVerification(ctx, usableClaims(r.ID, purposeRegistration, r.Email)); !errors.Is(err, mailer.err) {
-			t.Fatalf("completeEmailVerification = %q, %v, want メールの誤り", got, err)
-		}
-		if len(mailer.got) != 1 {
-			t.Errorf("SendEmail の呼び出し = %d 回, want 1 回", len(mailer.got))
-		}
-		wantRows(t, r.ID, noRows)
-		wantPending(t, s, r.ID, true)
-	})
-
-	t.Run("途中の記録が無ければ REGISTRATION_GONE で、行を足さない", func(t *testing.T) {
-		s, _, mailer := newEmailVerificationService(t, completionNow, nil)
-		id := uuid.New()
-		if got, err := s.completeEmailVerification(ctx, usableClaims(id, purposeRegistration, uniqueEmail())); err != nil || got != resultRegistrationGone {
-			t.Errorf("completeEmailVerification = %q, %v, want %q", got, err, resultRegistrationGone)
-		}
-		wantRows(t, id, noRows)
-		if len(mailer.got) != 0 {
-			t.Errorf("SendEmail の呼び出し = %d 回, want 0 回", len(mailer.got))
-		}
-	})
-}
-
-// TestEmailVerificationComplete_EmailTaken は、登録の完了が一意の制約に当たったとき、
-// トランザクションの外で利用者を読み直し、確認済みで同じメールアドレスなら
-// ALREADY_VERIFIED を、そうでなければ EMAIL_TAKEN を返し、行と登録の途中の記録を変えないことを確かめる(要件4の受入基準2)。
-func TestEmailVerificationComplete_EmailTaken(t *testing.T) {
-	ctx := t.Context()
-	for _, tc := range []struct {
-		name string
-		// sameID が真なら、登録の途中の記録と同じ ID の利用者を足す。偽なら、ほかの ID の利用者を足す
-		sameID   bool
-		verified bool
-		// otherEmail が真なら、足す利用者のメールアドレスを、登録の途中の記録と違うものにする
-		otherEmail bool
-		want       emailVerificationResult
-	}{
-		{name: "ほかの利用者が確認済みのメールアドレスに使っていれば EMAIL_TAKEN", verified: true, want: resultEmailTaken},
-		{name: "ほかの利用者が確認前のメールアドレスに使っていれば EMAIL_TAKEN", want: resultEmailTaken},
-		{name: "同じ ID の確認済みの利用者を別の版が先に作っていれば ALREADY_VERIFIED", sameID: true, verified: true, want: resultAlreadyVerified},
-		{name: "同じ ID の確認前の利用者が居れば EMAIL_TAKEN", sameID: true, want: resultEmailTaken},
-		{name: "同じ ID の確認済みの利用者のメールアドレスが違えば EMAIL_TAKEN", sameID: true, verified: true, otherEmail: true, want: resultEmailTaken},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s, _, mailer := newEmailVerificationService(t, completionNow, nil)
-			r := savedRegistration(t, s)
-			id, email := uuid.New(), r.Email
-			if tc.sameID {
-				id = r.ID
-			}
-			if tc.otherEmail {
-				email = uniqueEmail()
-			}
-			u := userRow{Email: someText(email), Password: someText(javaBcryptSample), CreatedAt: oldStamp, UpdatedAt: oldStamp}
-			if tc.verified {
-				u.EmailVerifiedAt = oldStamp
-			}
-			insertStoredUser(t, id, u, []string{"USER"}, nil, 3)
-			before := readStoredRows(t, id)
-			if got, err := s.completeEmailVerification(ctx, usableClaims(r.ID, purposeRegistration, r.Email)); err != nil || got != tc.want {
-				t.Errorf("completeEmailVerification = %q, %v, want %q", got, err, tc.want)
-			}
-			wantRows(t, id, before)
-			if !tc.sameID {
-				wantRows(t, r.ID, noRows)
-			}
-			// EMAIL_TAKEN のときは、登録の途中の記録を消さず、有効な時間が過ぎて消えるのを待つ
-			wantPending(t, s, r.ID, true)
-			if len(mailer.got) != 0 {
-				t.Errorf("SendEmail の呼び出し = %d 回, want 0 回", len(mailer.got))
 			}
 		})
 	}
@@ -911,12 +748,15 @@ func TestEmailVerificationComplete_DatabaseErrors(t *testing.T) {
 	}
 	closed.Close()
 	s.deps.Pool = closed
-	r := savedRegistration(t, s)
-	if _, err := s.classifyEmailVerificationLink(ctx, usableClaims(r.ID, purposeRegistration, r.Email)); err == nil {
-		t.Error("classifyEmailVerificationLink が誤りを返さない")
+	for _, purpose := range []emailVerificationPurpose{purposeRegistration, purposeAccountEmail} {
+		if _, err := s.classifyEmailVerificationLink(ctx, usableClaims(uuid.New(), purpose, uniqueEmail())); err == nil {
+			t.Errorf("classifyEmailVerificationLink(%s) が誤りを返さない", purpose)
+		}
+	}
+	if _, err := s.createRegisteredUser(ctx, usableClaims(uuid.New(), purposeRegistration, uniqueEmail()), "taro", javaBcryptSample); err == nil {
+		t.Error("createRegisteredUser が誤りを返さない")
 	}
 	for _, c := range []emailVerificationClaims{
-		usableClaims(r.ID, purposeRegistration, r.Email),
 		usableClaims(uuid.New(), purposeAccountEmail, uniqueEmail()),
 		usableClaims(uuid.New(), purposePendingEmail, uniqueEmail()),
 	} {
@@ -924,5 +764,4 @@ func TestEmailVerificationComplete_DatabaseErrors(t *testing.T) {
 			t.Errorf("completeEmailVerification(%s) = %q, nil, want 誤り", c.Purpose, got)
 		}
 	}
-	wantPending(t, s, r.ID, true)
 }

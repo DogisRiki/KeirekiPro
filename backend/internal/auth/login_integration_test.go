@@ -22,7 +22,6 @@ import (
 )
 
 // javaBcryptSample は、開発環境の Java 版が javaSamplePhrase から作ったハッシュである。
-// 登録の途中の記録にこのハッシュを置いてログインを求めると、409 の PENDING_REGISTRATION の答えになる。
 const (
 	javaBcryptSample = "$2a$10$7GThZnQnlSFeXeoLg46eZ.KUwPbEaMbPjxFAByKOZsyrVgR9eLY4q"
 	javaSamplePhrase = "Passw0rd!Probe"
@@ -340,30 +339,38 @@ func TestLogin_UnverifiedAccount409(t *testing.T) {
 	}
 }
 
-// TestLogin_PendingRegistration409 は、アカウントが無く、登録の途中の記録のどれかのパスワードが合えば、
-// 409 の PENDING_REGISTRATION で断り、どれも合わなければアカウントが無いときと同じ誤りにすることと、
-// アカウントがあれば登録の途中の記録を照らさないことを確かめる。
-func TestLogin_PendingRegistration409(t *testing.T) {
-	s, _, _ := newLoginService(t)
-	email := uniqueEmail()
-	for _, phrase := range []string{"Other1Phrase", javaSamplePhrase} {
-		r := sampleRegistration()
-		r.ID = uuid.New()
-		r.Email = email
-		r.PasswordHash = *hashOf(t, phrase)
-		if err := s.savePendingRegistration(t.Context(), r, time.Hour); err != nil {
-			t.Fatalf("savePendingRegistration: %v", err)
+// TestLogin_SameErrorWithoutMatch は、アカウントが無いとき、登録を終えていないとき、アカウントにパスワードが無いとき、
+// パスワードが違うときに、ログインが同じ誤りを返すことを確かめる。
+func TestLogin_SameErrorWithoutMatch(t *testing.T) {
+	s, client, _ := newEmailVerificationService(t, completionNow, nil)
+	requested := uniqueEmail()
+	if err := s.Register(t.Context(), requested); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	// 前の版の途中の記録には、javaSamplePhrase のハッシュが入っている
+	previous := uniqueEmail()
+	putPreviousRegistration(t, s, client, previous)
+	noPhrase := uniqueEmail()
+	insertAccount(t, testAccount{email: noPhrase, verified: true, version: -1})
+	other := uniqueEmail()
+	insertAccount(t, testAccount{email: other, hash: hashOf(t, "Account1Phrase"), verified: true, version: -1})
+	for _, email := range []string{uniqueEmail(), requested, previous, noPhrase, other} {
+		_, err := s.Login(t.Context(), email, javaSamplePhrase)
+		wantStatusError(t, err, 400, MessageLoginFailed, "")
+	}
+}
+
+// TestLogin_UnmatchableHash は、照らすハッシュが無いときに使うハッシュが、登録のパスワードと同じ強さで、bcrypt の形として
+// 読めることを確かめる。強さが同じなら、照らすのにかかる時間も同じになる。
+func TestLogin_UnmatchableHash(t *testing.T) {
+	if cost, err := bcrypt.Cost([]byte(unmatchableHash)); err != nil || cost != registerBcryptCost {
+		t.Errorf("強さ = %d, %v, want %d", cost, err, registerBcryptCost)
+	}
+	for _, phrase := range []string{"", javaSamplePhrase, strings.Repeat(".", 53)} {
+		if err := bcrypt.CompareHashAndPassword([]byte(unmatchableHash), []byte(phrase)); !errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+			t.Errorf("%q と照らした誤り = %v, want ErrMismatchedHashAndPassword", phrase, err)
 		}
 	}
-
-	_, err := s.Login(t.Context(), email, javaSamplePhrase)
-	wantStatusError(t, err, 409, MessageEmailNotVerified, KindPendingRegistration)
-	_, err = s.Login(t.Context(), email, "Third1Phrase")
-	wantBusinessError(t, err, MessageLoginFailed)
-
-	insertAccount(t, testAccount{email: email, hash: hashOf(t, "Account1Phrase"), verified: true, version: -1})
-	_, err = s.Login(t.Context(), email, javaSamplePhrase)
-	wantBusinessError(t, err, MessageLoginFailed)
 }
 
 // TestLogin_PasswordMatches は、パスワードとハッシュを bcrypt で照らすことと、今まで Java 版が
@@ -412,26 +419,15 @@ func TestLogin_PasswordMatches(t *testing.T) {
 }
 
 // TestLogin_HashErrors は、照らせないハッシュのときに、ログインが、業務の誤りでない誤りを返すことを確かめる。
-// アカウントのハッシュでも、登録の途中の記録のハッシュでも同じである。
 func TestLogin_HashErrors(t *testing.T) {
 	s, _, _ := newLoginService(t)
 	bad := "$2a$03$" + strings.TrimPrefix(javaBcryptSample, "$2a$10$")
 	email := uniqueEmail()
 	insertAccount(t, testAccount{email: email, hash: &bad, verified: true, version: -1})
-	pendingEmail := uniqueEmail()
-	r := sampleRegistration()
-	r.ID = uuid.New()
-	r.Email = pendingEmail
-	r.PasswordHash = bad
-	if err := s.savePendingRegistration(t.Context(), r, time.Hour); err != nil {
-		t.Fatalf("savePendingRegistration: %v", err)
-	}
-	for _, e := range []string{email, pendingEmail} {
-		_, err := s.Login(t.Context(), e, javaSamplePhrase)
-		var authErr *Error
-		if err == nil || errors.As(err, &authErr) {
-			t.Errorf("%s の Login の誤り = %v, want 業務の誤りでない誤り", e, err)
-		}
+	_, err := s.Login(t.Context(), email, javaSamplePhrase)
+	var authErr *Error
+	if err == nil || errors.As(err, &authErr) {
+		t.Errorf("Login の誤り = %v, want 業務の誤りでない誤り", err)
 	}
 }
 
@@ -608,7 +604,7 @@ func TestLogin_InfraErrors(t *testing.T) {
 	}
 	_, err = noDB.Login(t.Context(), email, javaSamplePhrase)
 	wantInfra("データベースの無い Login", err)
-	_, err = noRedis.Login(t.Context(), uniqueEmail(), javaSamplePhrase)
+	_, err = noRedis.Login(t.Context(), email, javaSamplePhrase)
 	wantInfra("Redis の無い Login", err)
 	_, err = noDB.VerifyTwoFactor(t.Context(), challenge, twoFactorTestCode)
 	wantInfra("データベースの無い VerifyTwoFactor", err)

@@ -310,13 +310,10 @@ export const operations: Operation[] = [
         run: async (page) => {
             await open(page, "/register");
             await field(page, "メールアドレス").fill(EMAIL);
-            await field(page, "ユーザー名").fill(emailPasswordUser.username);
-            await field(page, "パスワード").fill(PASSWORD);
-            await field(page, "パスワード（確認）").fill(PASSWORD);
             await page.getByRole("checkbox", { name: /利用規約/ }).check();
             await page.getByRole("checkbox", { name: /プライバシーポリシー/ }).check();
             await page.getByRole("button", { name: "登録", exact: true }).click();
-            await expectNotification(page, "確認のメールを送りました。");
+            await expectNotification(page, "メールを送りました。");
             await expectLoginPage(page);
         },
     },
