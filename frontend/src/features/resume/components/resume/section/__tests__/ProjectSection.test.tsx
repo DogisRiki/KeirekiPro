@@ -120,6 +120,20 @@ describe("ProjectSection", () => {
         expect(screen.getByText("会社名のエラー")).toBeInTheDocument();
     });
 
+    it("技術スタックにエラーがあるときは、技術スタックの一覧の上にメッセージを出すこと", () => {
+        renderSection({ errors: { techStack: ["技術スタックの数のエラー", "技術スタックの長さのエラー"] } });
+
+        const message = screen.getByText(/技術スタックの数のエラー/);
+        expect(message).toHaveTextContent("技術スタックの長さのエラー");
+        expect(message).toHaveClass("Mui-error");
+        const [firstStack] = screen.getAllByRole("button", { name: /フロントエンド/ });
+        expect(message.compareDocumentPosition(firstStack)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        // ほかの欄はエラー表示にしない
+        textFields.forEach(({ label }) => {
+            expect(screen.getByRole("textbox", { name: label })).toHaveAttribute("aria-invalid", "false");
+        });
+    });
+
     it("エラーが無いときは、どの欄もエラー表示にしないこと", () => {
         renderSection();
 

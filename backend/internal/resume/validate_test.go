@@ -2,6 +2,7 @@ package resume
 
 import (
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -423,6 +424,39 @@ func TestValidate_Project(t *testing.T) {
 		r.EndDate = v
 		return r
 	})...)
+	// 技術スタックは、使える数と長さの上限ちょうどと、1つ超えた値を、35の小分類のすべてにまたがる並びで確かめる。
+	stack := func(total, length int) projectRequest {
+		r := base
+		v := reflect.ValueOf(&r).Elem()
+		var lists []reflect.Value
+		for i := range v.NumField() {
+			if v.Field(i).Type() == reflect.TypeFor[[]*string]() {
+				lists = append(lists, v.Field(i))
+			}
+		}
+		if len(lists) != 35 {
+			t.Fatalf("技術スタックの欄の数 = %d。want 35", len(lists))
+		}
+		name := strings.Repeat("あ", length)
+		for i := range total {
+			l := lists[i%len(lists)]
+			l.Set(reflect.Append(l, reflect.ValueOf(&name)))
+		}
+		return r
+	}
+	withNull := stack(100, 1)
+	withNull.Editors = append(withNull.Editors, nil)
+	const (
+		tooMany = "技術スタックの名前は、すべての欄を合わせて100個以内で入力してください。"
+		tooLong = "技術スタックの名前は、1つ50文字以内で入力してください。"
+	)
+	cases = append(cases,
+		validateCase[projectRequest]{name: "techStack_上限ちょうど", req: stack(100, 50), want: nil},
+		validateCase[projectRequest]{name: "techStack_101個", req: stack(101, 1), want: map[string][]string{"techStack": {tooMany}}},
+		validateCase[projectRequest]{name: "techStack_値の無い名前を含む101個", req: withNull, want: map[string][]string{"techStack": {tooMany}}},
+		validateCase[projectRequest]{name: "techStack_51文字", req: stack(35, 51), want: map[string][]string{"techStack": {tooLong}}},
+		validateCase[projectRequest]{name: "techStack_101個で51文字", req: stack(101, 51), want: map[string][]string{"techStack": {tooMany, tooLong}}},
+	)
 	runValidateCases(t, validateProject, cases)
 }
 

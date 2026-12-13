@@ -237,7 +237,7 @@ func TestBuildRestored_Rules(t *testing.T) {
 	}
 }
 
-// TestBuildRestored_LaxRules は、利用者が画面で保存するときの決まりのうち、戻しが確かめない6つの決まりに当たる値を、
+// TestBuildRestored_LaxRules は、利用者が画面で保存するときの決まりのうち、戻しが確かめない4つの決まりに当たる値を、
 // buildRestored が断らないことを確かめる(要件4の受入基準5)。
 func TestBuildRestored_LaxRules(t *testing.T) {
 	cases := []struct {
@@ -254,20 +254,8 @@ func TestBuildRestored_LaxRules(t *testing.T) {
 				CompanyName: ptr("株式会社二"), StartDate: ym(2012, 1), EndDate: ym(2018, 1),
 			})
 		}},
-		{"255文字を超えるリンク", func(r *rsResume) {
-			r.Portfolios[0].Link = ptr("https://example.com/" + strings.Repeat("a", 300))
-			r.SnsPlatforms[0].Link = ptr("https://example.com/" + strings.Repeat("b", 300))
-		}},
 		{"姓と名の両方が無い経歴書", func(r *rsResume) { r.LastName, r.FirstName = nil, nil }},
 		{"工程を1つも選んでいないプロジェクト", func(r *rsResume) { r.Projects[0].Process = bkProcess{} }},
-		{"欄ごとの項目の数の上限を超える経歴書", func(r *rsResume) {
-			r.Careers = repeatEntry(r.Careers[0], careerLimit.limit+1)
-			r.Projects = repeatEntry(r.Projects[0], projectLimit.limit+1)
-			r.Certifications = repeatEntry(r.Certifications[0], certificationLimit.limit+1)
-			r.Portfolios = repeatEntry(r.Portfolios[0], portfolioLimit.limit+1)
-			r.SnsPlatforms = repeatEntry(r.SnsPlatforms[0], snsPlatformLimit.limit+1)
-			r.SelfPromotions = repeatEntry(r.SelfPromotions[0], selfPromotionLimit.limit+1)
-		}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -278,6 +266,55 @@ func TestBuildRestored_LaxRules(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestBuildRestored_Limits は、6つの欄の項目の数、リンクの長さ、技術スタックの名前の数と長さが、上限ちょうどの経歴書を
+// buildRestored が戻し、上限を1つ超える経歴書を断ることを確かめる。
+func TestBuildRestored_Limits(t *testing.T) {
+	const linkPrefix = "https://example.com/"
+	link := func(n int) *string { return ptr(linkPrefix + strings.Repeat("a", n-len(linkPrefix))) }
+	cases := []struct {
+		name  string
+		limit int
+		set   func(r *rsResume, n int)
+	}{
+		{"職歴の数", 30, func(r *rsResume, n int) { r.Careers = repeatEntry(r.Careers[0], n) }},
+		{"プロジェクトの数", 100, func(r *rsResume, n int) { r.Projects = repeatEntry(r.Projects[0], n) }},
+		{"資格の数", 50, func(r *rsResume, n int) { r.Certifications = repeatEntry(r.Certifications[0], n) }},
+		{"ポートフォリオの数", 50, func(r *rsResume, n int) { r.Portfolios = repeatEntry(r.Portfolios[0], n) }},
+		{"SNS の数", 10, func(r *rsResume, n int) { r.SnsPlatforms = repeatEntry(r.SnsPlatforms[0], n) }},
+		{"自己PR の数", 5, func(r *rsResume, n int) { r.SelfPromotions = repeatEntry(r.SelfPromotions[0], n) }},
+		{"ポートフォリオのリンクの長さ", 255, func(r *rsResume, n int) { r.Portfolios[0].Link = link(n) }},
+		{"SNS のリンクの長さ", 255, func(r *rsResume, n int) { r.SnsPlatforms[0].Link = link(n) }},
+		{"2件目のプロジェクトの技術スタックの名前の数", 100, func(r *rsResume, n int) {
+			r.Projects = repeatEntry(r.Projects[0], 2)
+			r.Projects[1].TechStack = stackOf(n, "Go")
+		}},
+		{"技術スタックの名前の長さ", 50, func(r *rsResume, n int) {
+			r.Projects[0].TechStack = stackOf(1, strings.Repeat("あ", n))
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			for n, want := range map[int]bool{c.limit: true, c.limit + 1: false} {
+				r := validRestore()
+				c.set(r, n)
+				if _, ok := buildRestored(r, restoreUser); ok != want {
+					t.Errorf("%d のときの buildRestored の ok = %v。want %v", n, ok, want)
+				}
+			}
+		})
+	}
+}
+
+// stackOf は、名前 name を、35の小分類の先頭から順に1つずつ、合わせて n 個入れた技術スタックを返す。
+func stackOf(n int, name string) TechStack {
+	var t TechStack
+	for i := range n {
+		list := techStackColumns[i%len(techStackColumns)].field(&t)
+		*list = append(*list, &name)
+	}
+	return t
 }
 
 // repeatEntry は、項目 e を n 個並べた並びを返す。

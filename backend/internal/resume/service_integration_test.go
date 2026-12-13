@@ -631,6 +631,30 @@ func stripIDs(r *Resume) {
 	sortEntries(r)
 }
 
+// TestService_CreateResumeCopyOverLimit は、技術スタックの名前の数が上限を超えるコピー元を写せず、項目 resumeId の誤りを返し、
+// 何も書かないことと、上限ちょうどのコピー元は写せることを確かめる。
+func TestService_CreateResumeCopyOverLimit(t *testing.T) {
+	svc := New(Deps{Pool: testPool})
+	for n, want := range map[int]int{techStackMaxNames: 2, techStackMaxNames + 1: 1} {
+		userID := insertTestUser(t)
+		src := fullResume(userID)
+		src.Projects[0].TechStack = stackOf(n, "Go")
+		saveResume(t, src)
+
+		_, err := svc.CreateResume(t.Context(), userID, jsonBody(t, map[string]any{"resumeName": "写し", "resumeId": src.ID.String()}))
+		if want == 2 {
+			if err != nil {
+				t.Errorf("技術スタックの名前が %d 個のコピー元を写せない: %v", n, err)
+			}
+		} else {
+			assertError(t, "上限を超えるコピー元", err, fieldError("resumeId", MessageCopySourceOverLimit))
+		}
+		if got := countUserResumes(t, userID); got != want {
+			t.Errorf("技術スタックの名前が %d 個のコピー元を写したあとの経歴書の数 = %d。want %d", n, got, want)
+		}
+	}
+}
+
 // TestService_CreateResumeCopyOtherUser は、ほかの利用者の経歴書を写せず、無い経歴書と同じ誤りを返し、何も書かないことを確かめる(要件3の受入基準1)。
 func TestService_CreateResumeCopyOtherUser(t *testing.T) {
 	owner := insertTestUser(t)

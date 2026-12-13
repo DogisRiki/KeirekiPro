@@ -15,12 +15,12 @@ import (
 //   - 文字列の欄は *string、真偽の欄は bool で読む。型の違う値は読めない。null と鍵が無いことは、値が無いことにする
 //   - 日付と年月は、要求の本文と同じく jsonDate と jsonYearMonth で読む
 //   - 6つの欄の並びの null の要素は nil の要素にする。buildRestored が、値の決まりを満たさないものとして断る
-//   - 6つの欄の並びの項目が、それぞれ restoreListMax を超える本文は読めない
+//   - 6つの欄の並びの項目は、それぞれ restoreListMax 個まで読み、残りは読まない。buildRestored が、項目の数の上限を超えるものとして断る
 //   - 書き出しの日時(exportedAt)は読まない
 //   - UTF-8 として誤ったバイトと、対になっていないサロゲートの \uXXXX の書き方は、U+FFFD に置き換えて読む
 
 // restoreListMax は、戻しの本文の6つの欄の並びのそれぞれで読む項目の数の上限である。
-// 画面で作れる項目の数の上限(最も多いプロジェクトで100件)の10倍にする。
+// 並びを途中までしか読まない経歴書を buildRestored が必ず断るように、項目の数の上限(最も多いプロジェクトで100件)より多くする。
 const restoreListMax = 1000
 
 // errRestoreList は、6つの欄の並びを読めないときの誤りである。
@@ -29,7 +29,7 @@ var errRestoreList = errors.New("resume: 戻しの本文の並びを読めませ
 // rsList は、戻しの本文の6つの欄の並びである。
 type rsList[T any] []*T
 
-// UnmarshalJSON は、並びの項目を1つずつ読む。項目の数が restoreListMax を超えたら、残りを読まずに誤りを返す。
+// UnmarshalJSON は、並びの項目を1つずつ読む。項目を restoreListMax 個読んだら、残りを読まずに終える。
 func (l *rsList[T]) UnmarshalJSON(b []byte) error {
 	*l = nil
 	dec := json.NewDecoder(bytes.NewReader(b))
@@ -44,10 +44,7 @@ func (l *rsList[T]) UnmarshalJSON(b []byte) error {
 		return errRestoreList
 	}
 	list := rsList[T]{}
-	for dec.More() {
-		if len(list) >= restoreListMax {
-			return errRestoreList
-		}
+	for len(list) < restoreListMax && dec.More() {
 		var v *T
 		if err := dec.Decode(&v); err != nil {
 			return err

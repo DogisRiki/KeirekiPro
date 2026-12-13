@@ -106,27 +106,23 @@ func TestReadRestoreFile_Rejects(t *testing.T) {
 	}
 }
 
-// TestReadRestoreFile_ListMax は、6つの欄の並びのそれぞれで、1000件の項目を読み、1001件の項目の本文を断ることを確かめる。
+// TestReadRestoreFile_ListMax は、6つの欄の並びのそれぞれで、項目を1000件まで読み、残りを読まないことを確かめる。
 func TestReadRestoreFile_ListMax(t *testing.T) {
 	t.Parallel()
 
 	for _, key := range []string{"careers", "projects", "certifications", "portfolios", "snsPlatforms", "selfPromotions"} {
 		t.Run(key, func(t *testing.T) {
 			t.Parallel()
-			body := func(n int) []byte {
-				return []byte(`{"resume":{"` + key + `":[` + strings.Repeat("{},", n-1) + `{}]}}`)
-			}
-			f, ok := readRestoreFile(body(1000))
-			if !ok {
-				t.Fatal("1000件の本文を読めない")
-			}
-			r := f.Resume
-			if n := len(r.Careers) + len(r.Projects) + len(r.Certifications) + len(r.Portfolios) +
-				len(r.SnsPlatforms) + len(r.SelfPromotions); n != 1000 {
-				t.Errorf("読んだ項目の数 = %d、期待 = 1000", n)
-			}
-			if _, ok := readRestoreFile(body(1001)); ok {
-				t.Error("1001件の本文を読んだ")
+			for n, want := range map[int]int{999: 999, 1000: 1000, 1001: 1000} {
+				f, ok := readRestoreFile([]byte(`{"resume":{"` + key + `":[` + strings.Repeat("{},", n-1) + `{}]}}`))
+				if !ok {
+					t.Fatalf("%d件の本文を読めない", n)
+				}
+				r := f.Resume
+				if got := len(r.Careers) + len(r.Projects) + len(r.Certifications) + len(r.Portfolios) +
+					len(r.SnsPlatforms) + len(r.SelfPromotions); got != want {
+					t.Errorf("%d件の本文から読んだ項目の数 = %d、期待 = %d", n, got, want)
+				}
 			}
 		})
 	}
