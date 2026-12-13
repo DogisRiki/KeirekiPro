@@ -4,7 +4,14 @@ import { useLocation, useNavigate } from "react-router";
 
 import { Button, Link, Loading } from "@/components/ui";
 import { paths } from "@/config/paths";
-import { ResetPasswordForm, useResendEmailVerification, useResetPassword, useVerifyEmail } from "@/features/auth";
+import {
+    CompleteRegistrationForm,
+    ResetPasswordForm,
+    useCompleteUserRegistration,
+    useResendEmailVerification,
+    useResetPassword,
+    useVerifyEmail,
+} from "@/features/auth";
 import type { VerifyEmailResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 const INVALID_MESSAGE = "このリンクは正しくありません。";
@@ -35,9 +42,53 @@ const PasswordResetSection = ({ passwordResetToken }: { passwordResetToken: stri
 };
 
 /**
+ * 登録の確認のリンクを開いたときに出す、ユーザー名とパスワードの入力欄
+ */
+const CompleteRegistrationSection = ({
+    token,
+    onCompleted,
+}: {
+    token: string;
+    onCompleted: (response: VerifyEmailResponse) => void;
+}) => {
+    const [username, setUsername] = useState("");
+    const [password, setPassword] = useState("");
+    const [confirmPassword, setConfirmPassword] = useState("");
+    const completeMutation = useCompleteUserRegistration();
+
+    return (
+        <>
+            <Typography variant="body1" sx={{ mb: 2 }}>
+                ユーザー名とパスワードを決めて、登録を済ませてください。
+            </Typography>
+            <CompleteRegistrationForm
+                username={username}
+                password={password}
+                confirmPassword={confirmPassword}
+                onUsernameChange={setUsername}
+                onPasswordChange={setPassword}
+                onConfirmPasswordChange={setConfirmPassword}
+                onSubmit={() =>
+                    completeMutation.mutate({ token, username, password, confirmPassword }, { onSuccess: onCompleted })
+                }
+                loading={completeMutation.isPending}
+            />
+        </>
+    );
+};
+
+/**
  * 確認のリンクの結果ごとの文とボタン
  */
-const VerificationResult = ({ response, token }: { response: VerifyEmailResponse; token: string }) => {
+const VerificationResult = ({
+    response,
+    token,
+    onRegistrationCompleted,
+}: {
+    response: VerifyEmailResponse;
+    token: string;
+    onRegistrationCompleted: (response: VerifyEmailResponse) => void;
+}) => {
     const navigate = useNavigate();
     const resendMutation = useResendEmailVerification();
 
@@ -57,6 +108,8 @@ const VerificationResult = ({ response, token }: { response: VerifyEmailResponse
                     {loginButton}
                 </>
             );
+        case "REGISTRATION_READY":
+            return <CompleteRegistrationSection token={token} onCompleted={onRegistrationCompleted} />;
         case "PASSWORD_RESET_READY":
             return response.passwordResetToken ? (
                 <PasswordResetSection passwordResetToken={response.passwordResetToken} />
@@ -117,6 +170,8 @@ export const EmailVerificationContainer = () => {
     const { hash } = useLocation();
     const [token] = useState(() => hash.replace(/^#/, ""));
     const { data, isPending, isError } = useVerifyEmail(token);
+    // 登録の仕上げを送ったあとは、リンクを開いたときの結果の代わりに、仕上げの結果を出す
+    const [registrationResponse, setRegistrationResponse] = useState<VerifyEmailResponse | null>(null);
 
     // トークンを読んだあと、ブラウザの履歴とアドレスバーにトークンを残さない
     useEffect(() => {
@@ -139,7 +194,11 @@ export const EmailVerificationContainer = () => {
 
     return (
         <Box>
-            <VerificationResult response={data} token={token} />
+            <VerificationResult
+                response={registrationResponse ?? data}
+                token={token}
+                onRegistrationCompleted={setRegistrationResponse}
+            />
         </Box>
     );
 };

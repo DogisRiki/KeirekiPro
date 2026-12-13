@@ -31,9 +31,6 @@ describe("useUserRegister", () => {
     const wrapper = createQueryWrapper();
     const payload: UserRegistrationRequest = {
         email: "test-user@example.com",
-        username: "test-user",
-        password: "pass123",
-        confirmPassword: "pass123",
     };
 
     beforeEach(() => {
@@ -48,7 +45,7 @@ describe("useUserRegister", () => {
         mockedNavigate.mockReset();
     });
 
-    it("登録が 202 で終わると確認のメールを送ったことを伝える文を出す", async () => {
+    it("登録が 202 で終わると、メールを送ったことと、メールの案内に沿って進めることを伝える文を出す", async () => {
         // publicFetchの成功レスポンスをセット(1分の制限で送らなかったときも 202 が返る)
         vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 202));
 
@@ -74,7 +71,7 @@ describe("useUserRegister", () => {
 
         // setNotificationが正しい引数で呼び出されること
         expect(useNotificationStore.getState().setNotification).toHaveBeenCalledWith(
-            "確認のメールを送りました。\nメールの中の確認のリンクを押して、登録を済ませてください。",
+            "メールを送りました。\nメールの案内に沿って進めてください。",
             "success",
         );
 

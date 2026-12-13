@@ -5,13 +5,14 @@ import (
 	"testing"
 )
 
-// 埋め込んだメールのひな形から、メールを送る操作が使う5つのファイルを読めることを確かめる。
-func TestMailTemplates_FiveFilesReadable(t *testing.T) {
+// 埋め込んだメールのひな形から、メールを送る操作が使う6つのファイルを読めることを確かめる。
+func TestMailTemplates_FilesReadable(t *testing.T) {
 	templates, err := MailTemplates()
 	if err != nil {
 		t.Fatalf("MailTemplates: %v", err)
 	}
 	for _, name := range []string{
+		"account-exists.txt",
 		"email-verification.txt",
 		"password-reset.txt",
 		"two-factor-auth.txt",

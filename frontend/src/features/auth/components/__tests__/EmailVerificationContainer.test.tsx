@@ -14,7 +14,7 @@ import { paths } from "@/config/paths";
 import { EmailVerificationContainer } from "@/features/auth";
 import type { VerifyEmailResponseResult } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
+import { useErrorMessageStore, useNotificationStore } from "@/stores";
 import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 const TOKEN = "verification-token";
@@ -33,6 +33,19 @@ const renderVerifyEmail = (route = `${paths.email.verify}#${TOKEN}`) =>
         </Routes>,
         { route },
     );
+
+/** 登録の確認のリンクの画面が出す入力欄が空であることを確かめ、ユーザー名とパスワードを入れて送る */
+const submitRegistration = async (user: ReturnType<typeof renderVerifyEmail>["user"]) => {
+    const username = await screen.findByRole("textbox", { name: /ユーザー名/ });
+    const [password, confirmPassword] = screen.getAllByLabelText(/^パスワード/);
+    expect(username).toHaveValue("");
+    expect(password).toHaveValue("");
+    expect(confirmPassword).toHaveValue("");
+    await user.type(username, "new-user");
+    await user.type(password, "new-pass123");
+    await user.type(confirmPassword, "new-pass123");
+    await user.click(screen.getByRole("button", { name: "登録" }));
+};
 
 /** 押すたびに、確認のリンクの画面を作り直す親の部品 */
 const RemountingParent = () => {
@@ -75,6 +88,71 @@ describe("EmailVerificationContainer", () => {
         await user.click(screen.getByRole("button", { name: "ログイン画面へ" }));
 
         expect(await screen.findByText("login destination")).toBeInTheDocument();
+    });
+
+    it("REGISTRATION_READY では空の入力欄を出し、ユーザー名とパスワードをリンクのトークンで送り、ログインの画面へ進むボタンを出す", async () => {
+        mockVerifyResult("REGISTRATION_READY");
+        mockVerifyResult("VERIFIED");
+
+        const { user } = renderVerifyEmail();
+        await submitRegistration(user);
+
+        expect(
+            await screen.findByText("メールアドレスの確認が済み、手続きが完了しました。ログインしてください。"),
+        ).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "登録" })).not.toBeInTheDocument();
+        expect(readRequest(publicFetch, 1)).toEqual({
+            url: "/api/auth/register/complete",
+            method: "POST",
+            body: {
+                token: TOKEN,
+                username: "new-user",
+                password: "new-pass123",
+                confirmPassword: "new-pass123",
+            },
+            accept: DEFAULT_ACCEPT,
+        });
+
+        await user.click(screen.getByRole("button", { name: "ログイン画面へ" }));
+
+        expect(await screen.findByText("login destination")).toBeInTheDocument();
+    });
+
+    it("登録を送ったときにリンクが使えなくなっていたら、その結果の文とボタンを出す", async () => {
+        mockVerifyResult("REGISTRATION_READY");
+        mockVerifyResult("EXPIRED");
+
+        const { user } = renderVerifyEmail();
+        await submitRegistration(user);
+
+        expect(
+            await screen.findByText("このリンクは使えなくなっています。確認のメールを送り直してください。"),
+        ).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "確認のメールを送り直す" })).toBeInTheDocument();
+    });
+
+    it("登録の入力の誤りは、入力欄を残したまま、欄ごとに文を出す", async () => {
+        mockVerifyResult("REGISTRATION_READY");
+        vi.mocked(publicFetch).mockImplementationOnce(() => {
+            useErrorMessageStore.setState({
+                message: "入力内容に誤りがあります。",
+                errors: {
+                    username: ["ユーザー名の誤り"],
+                    password: ["パスワードの誤り"],
+                    confirmPassword: ["確認の誤り"],
+                },
+            });
+            return Promise.reject(new Error("failed"));
+        });
+
+        const { user } = renderVerifyEmail();
+        await submitRegistration(user);
+
+        expect(await screen.findByText(/ユーザー名の誤り/)).toBeInTheDocument();
+        expect(screen.getByText(/パスワードの誤り/)).toBeInTheDocument();
+        expect(screen.getByText(/確認の誤り/)).toBeInTheDocument();
+        expect(screen.getByRole("textbox", { name: /ユーザー名/ })).toHaveValue("new-user");
+        expect(screen.getByRole("button", { name: "登録" })).toBeEnabled();
     });
 
     it("PASSWORD_RESET_READY ではパスワードの再設定の入力欄を出し、再設定のトークンで送る", async () => {

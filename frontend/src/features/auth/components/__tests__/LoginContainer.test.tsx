@@ -61,19 +61,6 @@ describe("LoginContainer", () => {
         vi.spyOn(useNotificationStore.getState(), "setNotification");
     });
 
-    it("409 の PENDING_REGISTRATION では確認がまだであることと送り直すボタンを出す", async () => {
-        vi.mocked(publicFetch).mockImplementationOnce(() =>
-            rejectWith(409, notVerifiedResponse("PENDING_REGISTRATION")),
-        );
-
-        const { user } = renderLogin();
-        await submitLogin(user);
-
-        expect(await screen.findByText(NOT_VERIFIED_MESSAGE)).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "確認のメールを送り直す" })).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "確認のメールを送る" })).not.toBeInTheDocument();
-    });
-
     it("409 の UNVERIFIED_ACCOUNT_EMAIL では確認のメールを送るボタンを出し、押すと入力欄のメールアドレスとパスワードで送る", async () => {
         vi.mocked(publicFetch)
             .mockImplementationOnce(() => rejectWith(409, notVerifiedResponse("UNVERIFIED_ACCOUNT_EMAIL")))
@@ -83,7 +70,6 @@ describe("LoginContainer", () => {
         await submitLogin(user);
 
         expect(await screen.findByText(NOT_VERIFIED_MESSAGE)).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "確認のメールを送り直す" })).not.toBeInTheDocument();
 
         await user.click(screen.getByRole("button", { name: "確認のメールを送る" }));
 
@@ -114,7 +100,6 @@ describe("LoginContainer", () => {
 
         expect(await screen.findByText("メールアドレスまたはパスワードが正しくありません。")).toBeInTheDocument();
         expect(screen.queryByText(NOT_VERIFIED_MESSAGE)).not.toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "確認のメールを送り直す" })).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "確認のメールを送る" })).not.toBeInTheDocument();
     });
 
@@ -143,13 +128,13 @@ describe("LoginContainer", () => {
     it("1分たつ前に送ったときの 400 の文を ErrorBanner が出す", async () => {
         const rateLimitedMessage = "確認のメールは1分に1回まで送れます。少し待ってからもう一度お試しください。";
         vi.mocked(publicFetch)
-            .mockImplementationOnce(() => rejectWith(409, notVerifiedResponse("PENDING_REGISTRATION")))
+            .mockImplementationOnce(() => rejectWith(409, notVerifiedResponse("UNVERIFIED_ACCOUNT_EMAIL")))
             .mockImplementationOnce(() => rejectWith(400, { message: rateLimitedMessage, errors: {} }));
 
         const { user } = renderLogin();
         await submitLogin(user);
 
-        await user.click(await screen.findByRole("button", { name: "確認のメールを送り直す" }));
+        await user.click(await screen.findByRole("button", { name: "確認のメールを送る" }));
 
         expect(await screen.findByText(rateLimitedMessage)).toBeInTheDocument();
         expect(useNotificationStore.getState().setNotification).not.toHaveBeenCalled();

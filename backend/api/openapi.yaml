@@ -132,16 +132,15 @@ paths:
         '400':
           description: |
             入力が足りない、またはメールアドレスかパスワードが違う
-            (`errors` は空。文言はアカウントの有無で変えない)
+            (`errors` は空。文言も答えるまでの時間も、アカウントの有無で変えない)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            パスワードは合っているが、メールアドレスの確認が済んでいない。
-            `kind` は、確認前の登録(アカウントがまだ無い)なら `PENDING_REGISTRATION`、
-            アカウントのメールアドレスの確認がまだなら `UNVERIFIED_ACCOUNT_EMAIL`。
+            パスワードは合っているが、アカウントのメールアドレスの確認が済んでいない。
+            `kind` は常に `UNVERIFIED_ACCOUNT_EMAIL`。
           content:
             application/json:
               schema:
@@ -201,10 +200,13 @@ paths:
     post:
       tags: [auth]
       operationId: registerUser
-      summary: 利用者の新規登録
+      summary: 利用者の新規登録の受け付け
       description: |
-        メールアドレスとパスワードで登録を受け付け、確認のメールを送る。
-        アカウントは確認のリンクを開いたとき(`POST /api/auth/email-verification/verify`)に作られる。
+        メールアドレスだけで登録を受け付け、そのメールアドレスへメールを送る。答えはアカウントの有無で変えない。
+        アカウントが無ければ確認のメールを、確認の済んだアカウントがあればアカウントがすでにあることを知らせるメールを、
+        確認がまだのアカウントがあればパスワードの再設定へ進む確認のメールを送る。
+        同じメールアドレスへは1分に1回まで送り、1分以内の要求では送らずに 202 を返す。
+        アカウントは `POST /api/auth/register/complete` で作られる。
       security: []
       requestBody:
         required: true
@@ -215,6 +217,32 @@ paths:
       responses:
         '202':
           description: 受け付けた(本文なし)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/auth/register/complete:
+    post:
+      tags: [auth]
+      operationId: completeUserRegistration
+      summary: 利用者の新規登録の仕上げ
+      description: |
+        登録の確認のリンクのトークンと、ユーザー名とパスワードを受け取り、アカウントを作る。
+        作れたときの `result` は `VERIFIED`。リンクが使えないとき(`EXPIRED` など)も 200 で返し、アカウントは作らない。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteUserRegistrationRequest'
+      responses:
+        '200':
+          description: 登録の結果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyEmailResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '500':
@@ -257,7 +285,9 @@ paths:
       tags: [auth]
       operationId: verifyEmail
       summary: メールアドレスの確認
-      description: 確認のリンクのトークンを受け取り、確認の結果を返す。結果が失敗の種類(`EXPIRED` など)でも 200 で返す。
+      description: |
+        確認のリンクのトークンを受け取り、確認の結果を返す。結果が失敗の種類(`EXPIRED` など)でも 200 で返す。
+        登録の確認のリンクではアカウントを作らずに `REGISTRATION_READY` を返す。期限の中なら何回でも呼べる。
       security: []
       requestBody:
         required: true
@@ -301,7 +331,7 @@ paths:
       tags: [auth]
       operationId: resendEmailVerificationForLogin
       summary: ログインの画面からの確認のメールの送信
-      description: メールアドレスとパスワードを確かめ、確認がまだのアカウント(または確認前の登録)へ確認のメールを送る。
+      description: メールアドレスとパスワードを確かめ、確認がまだのアカウントへ確認のメールを送る。
       security: []
       requestBody:
         required: true
@@ -1656,7 +1686,7 @@ components:
               type: string
         kind:
           type: string
-          enum: [PENDING_REGISTRATION, UNVERIFIED_ACCOUNT_EMAIL]
+          enum: [UNVERIFIED_ACCOUNT_EMAIL]
     ForbiddenResponse:
       type: object
       description: 403 の本文。`errors` を持たない。
@@ -1689,11 +1719,18 @@ components:
           type: string
     UserRegistrationRequest:
       type: object
-      description: '`password` と `confirmPassword` が違うときは、`confirmPassword` の項目の誤りとして 400。'
-      required: [email, username, password, confirmPassword]
+      required: [email]
       properties:
         email:
           type: string
+    CompleteUserRegistrationRequest:
+      type: object
+      description: '`password` と `confirmPassword` が違うときは、`confirmPassword` の項目の誤りとして 400。'
+      required: [token, username, password, confirmPassword]
+      properties:
+        token:
+          type: string
+          description: 登録の確認のリンクで受け取ったトークン
         username:
           type: string
         password:
@@ -1751,6 +1788,7 @@ components:
           type: string
           enum:
             - VERIFIED
+            - REGISTRATION_READY
             - PASSWORD_RESET_READY
             - ALREADY_VERIFIED
             - EXPIRED

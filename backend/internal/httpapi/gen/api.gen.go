@@ -22,15 +22,12 @@ import (
 
 // Defines values for EmailNotVerifiedErrorResponseKind.
 const (
-	PENDINGREGISTRATION    EmailNotVerifiedErrorResponseKind = "PENDING_REGISTRATION"
 	UNVERIFIEDACCOUNTEMAIL EmailNotVerifiedErrorResponseKind = "UNVERIFIED_ACCOUNT_EMAIL"
 )
 
 // Valid indicates whether the value is a known member of the EmailNotVerifiedErrorResponseKind enum.
 func (e EmailNotVerifiedErrorResponseKind) Valid() bool {
 	switch e {
-	case PENDINGREGISTRATION:
-		return true
 	case UNVERIFIEDACCOUNTEMAIL:
 		return true
 	default:
@@ -79,6 +76,7 @@ const (
 	INVALID            VerifyEmailResponseResult = "INVALID"
 	PASSWORDRESETREADY VerifyEmailResponseResult = "PASSWORD_RESET_READY"
 	REGISTRATIONGONE   VerifyEmailResponseResult = "REGISTRATION_GONE"
+	REGISTRATIONREADY  VerifyEmailResponseResult = "REGISTRATION_READY"
 	VERIFIED           VerifyEmailResponseResult = "VERIFIED"
 )
 
@@ -96,6 +94,8 @@ func (e VerifyEmailResponseResult) Valid() bool {
 	case PASSWORDRESETREADY:
 		return true
 	case REGISTRATIONGONE:
+		return true
+	case REGISTRATIONREADY:
 		return true
 	case VERIFIED:
 		return true
@@ -244,6 +244,16 @@ type CertificationResponse struct {
 type ChangePasswordRequest struct {
 	NewPassword string `json:"newPassword"`
 	NowPassword string `json:"nowPassword"`
+}
+
+// CompleteUserRegistrationRequest `password` と `confirmPassword` が違うときは、`confirmPassword` の項目の誤りとして 400。
+type CompleteUserRegistrationRequest struct {
+	ConfirmPassword string `json:"confirmPassword"`
+	Password        string `json:"password"`
+
+	// Token 登録の確認のリンクで受け取ったトークン
+	Token    string `json:"token"`
+	Username string `json:"username"`
 }
 
 // CreateResumeRequest defines model for CreateResumeRequest.
@@ -625,12 +635,9 @@ type UserInfoResponse struct {
 	Username             string   `json:"username"`
 }
 
-// UserRegistrationRequest `password` と `confirmPassword` が違うときは、`confirmPassword` の項目の誤りとして 400。
+// UserRegistrationRequest defines model for UserRegistrationRequest.
 type UserRegistrationRequest struct {
-	ConfirmPassword string `json:"confirmPassword"`
-	Email           string `json:"email"`
-	Password        string `json:"password"`
-	Username        string `json:"username"`
+	Email string `json:"email"`
 }
 
 // VerifyEmailResponse defines model for VerifyEmailResponse.
@@ -1130,6 +1137,9 @@ type VerifyPasswordResetTokenJSONRequestBody = RequestPasswordResetVerifyRequest
 // RegisterUserJSONRequestBody defines body for RegisterUser for application/json ContentType.
 type RegisterUserJSONRequestBody = UserRegistrationRequest
 
+// CompleteUserRegistrationJSONRequestBody defines body for CompleteUserRegistration for application/json ContentType.
+type CompleteUserRegistrationJSONRequestBody = CompleteUserRegistrationRequest
+
 // CreateResumeJSONRequestBody defines body for CreateResume for application/json ContentType.
 type CreateResumeJSONRequestBody = CreateResumeRequest
 
@@ -1222,9 +1232,12 @@ type ServerInterface interface {
 	// VerifyPasswordResetToken パスワードの再設定のトークンの確認
 	// (POST /api/auth/password/reset/verify)
 	VerifyPasswordResetToken(w http.ResponseWriter, r *http.Request)
-	// RegisterUser 利用者の新規登録
+	// RegisterUser 利用者の新規登録の受け付け
 	// (POST /api/auth/register)
 	RegisterUser(w http.ResponseWriter, r *http.Request)
+	// CompleteUserRegistration 利用者の新規登録の仕上げ
+	// (POST /api/auth/register/complete)
+	CompleteUserRegistration(w http.ResponseWriter, r *http.Request)
 	// RefreshToken アクセストークンの再発行
 	// (POST /api/auth/token/refresh)
 	RefreshToken(w http.ResponseWriter, r *http.Request, params RefreshTokenParams)
@@ -1630,6 +1643,20 @@ func (siw *ServerInterfaceWrapper) RegisterUser(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RegisterUser(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CompleteUserRegistration operation middleware
+func (siw *ServerInterfaceWrapper) CompleteUserRegistration(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CompleteUserRegistration(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3876,6 +3903,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/token/refresh", wrapper.RefreshToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/register", wrapper.RegisterUser)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/register/complete", wrapper.CompleteUserRegistration)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/2fa/verify", wrapper.VerifyTwoFactorAuth)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/email-verification/verify", wrapper.VerifyEmail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/email-verification/resend", wrapper.ResendEmailVerification)
@@ -4532,6 +4560,58 @@ type RegisterUser500JSONResponse struct {
 }
 
 func (response RegisterUser500JSONResponse) VisitRegisterUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteUserRegistrationRequestObject struct {
+	Body *CompleteUserRegistrationJSONRequestBody
+}
+
+type CompleteUserRegistrationResponseObject interface {
+	VisitCompleteUserRegistrationResponse(w http.ResponseWriter) error
+}
+
+type CompleteUserRegistration200JSONResponse VerifyEmailResponse
+
+func (response CompleteUserRegistration200JSONResponse) VisitCompleteUserRegistrationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteUserRegistration400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CompleteUserRegistration400JSONResponse) VisitCompleteUserRegistrationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteUserRegistration500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response CompleteUserRegistration500JSONResponse) VisitCompleteUserRegistrationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -7922,9 +8002,12 @@ type StrictServerInterface interface {
 	// VerifyPasswordResetToken パスワードの再設定のトークンの確認
 	// (POST /api/auth/password/reset/verify)
 	VerifyPasswordResetToken(ctx context.Context, request VerifyPasswordResetTokenRequestObject) (VerifyPasswordResetTokenResponseObject, error)
-	// RegisterUser 利用者の新規登録
+	// RegisterUser 利用者の新規登録の受け付け
 	// (POST /api/auth/register)
 	RegisterUser(ctx context.Context, request RegisterUserRequestObject) (RegisterUserResponseObject, error)
+	// CompleteUserRegistration 利用者の新規登録の仕上げ
+	// (POST /api/auth/register/complete)
+	CompleteUserRegistration(ctx context.Context, request CompleteUserRegistrationRequestObject) (CompleteUserRegistrationResponseObject, error)
 	// RefreshToken アクセストークンの再発行
 	// (POST /api/auth/token/refresh)
 	RefreshToken(ctx context.Context, request RefreshTokenRequestObject) (RefreshTokenResponseObject, error)
@@ -8432,6 +8515,37 @@ func (sh *strictHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RegisterUserResponseObject); ok {
 		if err := validResponse.VisitRegisterUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CompleteUserRegistration operation middleware
+func (sh *strictHandler) CompleteUserRegistration(w http.ResponseWriter, r *http.Request) {
+	var request CompleteUserRegistrationRequestObject
+
+	var body CompleteUserRegistrationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CompleteUserRegistration(ctx, request.(CompleteUserRegistrationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CompleteUserRegistration")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CompleteUserRegistrationResponseObject); ok {
+		if err := validResponse.VisitCompleteUserRegistrationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

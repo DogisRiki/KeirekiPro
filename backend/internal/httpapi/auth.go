@@ -17,7 +17,8 @@ type AuthService interface {
 	VerifyTwoFactor(ctx context.Context, challenge, code string) (auth.SessionTokens, error)
 	Refresh(ctx context.Context, refreshToken string) (string, error)
 	Logout(ctx context.Context, refreshToken, accessToken string) error
-	Register(ctx context.Context, in auth.RegisterInput) error
+	Register(ctx context.Context, email string) error
+	CompleteRegistration(ctx context.Context, in auth.CompleteRegistrationInput) (string, error)
 	VerifyEmail(ctx context.Context, token string) (auth.VerifyEmailResult, error)
 	ResendEmailVerification(ctx context.Context, token string) error
 	ResendEmailVerificationForLogin(ctx context.Context, email, password string) error
@@ -124,16 +125,32 @@ func (h *authHandlers) Logout(ctx context.Context, req gen.LogoutRequestObject) 
 		auth.DeleteCookie("accessToken", "/", h.secure), auth.DeleteCookie("refreshToken", "/", h.secure)), nil
 }
 
-// RegisterUser は、新規に登録する。202 で答える。
+// RegisterUser は、新規の登録を受け付ける。アカウントがあるかどうかによらず、202 で答える。
 func (h *authHandlers) RegisterUser(ctx context.Context, req gen.RegisterUserRequestObject) (gen.RegisterUserResponseObject, error) {
-	b := req.Body
-	if e := auth.ValidateRegister(b.Email, b.Username, b.Password, b.ConfirmPassword); e != nil {
+	if e := auth.ValidateRegister(req.Body.Email); e != nil {
 		return h.fail(e)
 	}
-	if err := h.svc.Register(ctx, auth.RegisterInput{Email: b.Email, Username: b.Username, Password: b.Password}); err != nil {
+	if err := h.svc.Register(ctx, req.Body.Email); err != nil {
 		return h.fail(err)
 	}
 	return authNoBody(http.StatusAccepted), nil
+}
+
+// CompleteUserRegistration は、ユーザー名とパスワードを受け取り、新規の登録を終える。200 と
+// {result, passwordResetToken} で答える。passwordResetToken はいつも null である。
+func (h *authHandlers) CompleteUserRegistration(
+	ctx context.Context, req gen.CompleteUserRegistrationRequestObject,
+) (gen.CompleteUserRegistrationResponseObject, error) {
+	b := req.Body
+	if e := auth.ValidateCompleteRegistration(b.Token, b.Username, b.Password, b.ConfirmPassword); e != nil {
+		return h.fail(e)
+	}
+	result, err := h.svc.CompleteRegistration(ctx,
+		auth.CompleteRegistrationInput{Token: b.Token, Username: b.Username, Password: b.Password})
+	if err != nil {
+		return h.fail(err)
+	}
+	return authJSON(http.StatusOK, verifyEmailBody{Result: result}), nil
 }
 
 // VerifyEmail は、メールアドレスを確かめる。200 と {result, passwordResetToken} で答える。

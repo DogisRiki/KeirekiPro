@@ -42,6 +42,20 @@ func emailVerificationMail(app config.App, link, lifetime string) mail {
 	}
 }
 
+// accountExistsMail は、登録を求められたメールアドレスに、アカウントがすでにあることを知らせるメールを作る。
+func accountExistsMail(app config.App) mail {
+	return mail{
+		template: "account-exists.txt",
+		subject:  "【" + app.ApplicationName + "】アカウント登録済みのお知らせ",
+		values: map[string]string{
+			"loginUrl":         app.FrontendBaseURL + "/login",
+			"passwordResetUrl": app.FrontendBaseURL + "/password/reset",
+			"siteName":         app.ApplicationName,
+			"siteUrl":          app.FrontendBaseURL,
+		},
+	}
+}
+
 // passwordResetMail は、パスワードの再設定のメールを作る。
 func passwordResetMail(app config.App, link string) mail {
 	return mail{

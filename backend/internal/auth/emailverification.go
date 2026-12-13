@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/config"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
@@ -23,7 +24,8 @@ import (
 // 確認のリンクの値は、HS256 の JWT で、項目は aud、jti、sub、purpose、email、lexp(リンクの期限の秒)である。
 // exp を持たないので、値を読むときは期限を確かめない。期限は、値を読んだ側が lexp で確かめる。
 // 今のリンクの記録は、キー email-verification:current:<sub> に jti を、リンクの有効な時間で置く。
-// 新しいリンクを送ると記録が上書きされるので、前のリンクは使えなくなる。
+// 新しいリンクを送ると記録が上書きされるので、前のリンクは使えなくなる。目的が REGISTRATION のリンクの記録は、
+// registration.go が、登録の途中の記録の中に置く。
 // 送り直せる間隔の制限は、キー email-verification:rate:<メールアドレス> に "1" を60秒置く。
 
 const (
@@ -169,22 +171,27 @@ func (s *Service) releaseEmailVerificationSend(ctx context.Context, email string
 	return s.deleteKey(ctx, emailVerificationRateKeyPrefix+email)
 }
 
-// sendEmailVerification は、送り直せる間隔の記録を置き、リンクの値を作り、今のリンクの記録を置いてから、
-// email へ確認のメールを送る。送り直せる間隔の中で送れないときは、何も置かずに偽を返す。送ったときは真を返す。
-// メールを送れないときは、届かなかったメールのために送り直しを待たせないよう、送り直せる間隔の記録と
-// 今のリンクの記録を消してから、誤りを返す。
-func (s *Service) sendEmailVerification(ctx context.Context, email string, subjectID uuid.UUID, purpose emailVerificationPurpose) (bool, error) {
+// emailVerificationLink は、これから送る確認のリンクである。
+type emailVerificationLink struct {
+	url      string
+	jti      string
+	validity time.Duration
+}
+
+// mail は、リンクを書いた確認のメールを作る。
+func (l emailVerificationLink) mail(app config.App) mail {
+	return emailVerificationMail(app, l.url, linkLifetimeText(l.validity))
+}
+
+// newEmailVerificationLink は、新しい jti で、目的 purpose の確認のリンクを作る。
+func (s *Service) newEmailVerificationLink(email string, subjectID uuid.UUID, purpose emailVerificationPurpose) (emailVerificationLink, error) {
 	validity, ok := purpose.linkValidity()
 	if !ok {
-		return false, fmt.Errorf("auth: 確認のリンクの目的 %q を知らない", purpose)
-	}
-	acquired, err := s.tryAcquireEmailVerificationSend(ctx, email)
-	if err != nil || !acquired {
-		return false, err
+		return emailVerificationLink{}, fmt.Errorf("auth: 確認のリンクの目的 %q を知らない", purpose)
 	}
 	jti, err := uuid.NewRandomFromReader(readFunc(s.deps.Random))
 	if err != nil {
-		return false, fmt.Errorf("auth: 乱数を読めない: %w", err)
+		return emailVerificationLink{}, fmt.Errorf("auth: 乱数を読めない: %w", err)
 	}
 	token, err := s.issueEmailVerificationToken(emailVerificationClaims{
 		JTI:           jti.String(),
@@ -194,15 +201,33 @@ func (s *Service) sendEmailVerification(ctx context.Context, email string, subje
 		LinkExpiresAt: s.deps.Now().Add(validity),
 	})
 	if err != nil {
+		return emailVerificationLink{}, err
+	}
+	// 値を # のあとに置き、ブラウザが要求にも Referer にも載せないようにする
+	return emailVerificationLink{url: s.deps.App.FrontendBaseURL + "/email/verify#" + token, jti: jti.String(), validity: validity}, nil
+}
+
+// sendEmailVerification は、送り直せる間隔の記録を置き、リンクの値を作り、今のリンクの記録を置いてから、
+// email へ確認のメールを送る。送り直せる間隔の中で送れないときは、何も置かずに偽を返す。送ったときは真を返す。
+// メールを送れないときは、届かなかったメールのために送り直しを待たせないよう、送り直せる間隔の記録と
+// 今のリンクの記録を消してから、誤りを返す。目的が REGISTRATION のメールは sendRegistrationVerification で送る。
+func (s *Service) sendEmailVerification(ctx context.Context, email string, subjectID uuid.UUID, purpose emailVerificationPurpose) (bool, error) {
+	if _, ok := purpose.linkValidity(); !ok {
+		return false, fmt.Errorf("auth: 確認のリンクの目的 %q を知らない", purpose)
+	}
+	acquired, err := s.tryAcquireEmailVerificationSend(ctx, email)
+	if err != nil || !acquired {
+		return false, err
+	}
+	link, err := s.newEmailVerificationLink(email, subjectID, purpose)
+	if err != nil {
 		return false, err
 	}
 	// 前に送ったリンクを使えなくする
-	if err := s.putCurrentEmailVerification(ctx, subjectID, jti.String(), validity); err != nil {
+	if err := s.putCurrentEmailVerification(ctx, subjectID, link.jti, link.validity); err != nil {
 		return false, err
 	}
-	// 値を # のあとに置き、ブラウザが要求にも Referer にも載せないようにする
-	link := s.deps.App.FrontendBaseURL + "/email/verify#" + token
-	if sendErr := s.sendMail(ctx, email, emailVerificationMail(s.deps.App, link, linkLifetimeText(validity))); sendErr != nil {
+	if sendErr := s.sendMail(ctx, email, link.mail(s.deps.App)); sendErr != nil {
 		if err := s.releaseEmailVerificationSend(ctx, email); err != nil {
 			return false, err
 		}
@@ -233,6 +258,8 @@ const (
 	resultInvalid          emailVerificationResult = "INVALID"
 	resultRegistrationGone emailVerificationResult = "REGISTRATION_GONE"
 	resultEmailTaken       emailVerificationResult = "EMAIL_TAKEN"
+	// resultRegistrationReady は、登録のリンクを使えて、ユーザー名とパスワードの入力を待つときの結果の名前である。
+	resultRegistrationReady emailVerificationResult = "REGISTRATION_READY"
 	// linkUsable は、リンクを使えることを表す分類である。結果の名前ではないので、応答に書かない。
 	linkUsable emailVerificationResult = "USABLE"
 )
@@ -241,10 +268,14 @@ const (
 //
 //  1. 利用者が居て、メールアドレスの確認が済み、メールアドレスがリンクと同じなら ALREADY_VERIFIED
 //  2. 期限の前で、今のリンクの記録の値の ID がリンクと同じなら linkUsable
-//  3. 目的が REGISTRATION なら、登録の途中の記録があれば EXPIRED、無ければ REGISTRATION_GONE
-//  4. 利用者が居て、目的の宛先(PENDING_EMAIL なら設定待ちのメールアドレス、ほかはメールアドレス)が
+//  3. 利用者が居て、目的の宛先(PENDING_EMAIL なら設定待ちのメールアドレス、ほかはメールアドレス)が
 //     リンクと同じなら EXPIRED、そうでなければ INVALID
+//
+// 目的が REGISTRATION のリンクは、classifyRegistrationLink の順と条件で分類する。
 func (s *Service) classifyEmailVerificationLink(ctx context.Context, c emailVerificationClaims) (emailVerificationResult, error) {
+	if c.Purpose == purposeRegistration {
+		return s.classifyRegistrationLink(ctx, c)
+	}
 	user, found, err := s.findAccountByID(ctx, c.SubjectID)
 	if err != nil {
 		return "", err
@@ -258,16 +289,6 @@ func (s *Service) classifyEmailVerificationLink(ctx context.Context, c emailVeri
 	}
 	if live {
 		return linkUsable, nil
-	}
-	if c.Purpose == purposeRegistration {
-		_, pending, err := s.findPendingRegistration(ctx, c.SubjectID)
-		if err != nil {
-			return "", err
-		}
-		if pending {
-			return resultExpired, nil
-		}
-		return resultRegistrationGone, nil
 	}
 	target := user.Email
 	if c.Purpose == purposePendingEmail {
@@ -293,11 +314,10 @@ func (s *Service) isLiveEmailVerificationLink(ctx context.Context, c emailVerifi
 }
 
 // completeEmailVerification は、今のリンクの記録を消費したあとの書き換えを、目的ごとに行う。
-// 目的が PASSWORD_RESET のリンクは、再設定の値を作る呼び出し元が扱うので、この関数は書き換えずに誤りを返す。
+// 目的が PASSWORD_RESET のリンクは再設定の値を作る呼び出し元が、REGISTRATION のリンクは CompleteRegistration が扱うので、
+// この関数は書き換えずに誤りを返す。
 func (s *Service) completeEmailVerification(ctx context.Context, c emailVerificationClaims) (emailVerificationResult, error) {
 	switch c.Purpose {
-	case purposeRegistration:
-		return s.completeRegistration(ctx, c)
 	case purposePendingEmail:
 		err := s.promotePendingEmail(ctx, c.SubjectID, c.Email)
 		if isIntegrityViolation(err) {
@@ -317,49 +337,17 @@ func (s *Service) completeEmailVerification(ctx context.Context, c emailVerifica
 	}
 }
 
-// completeRegistration は、登録の途中の記録から利用者を作る。一意の制約などに当たれば、トランザクションの外で利用者を読み直し、確認済みで同じメールアドレスなら
-// ALREADY_VERIFIED を、そうでなければ EMAIL_TAKEN を返す。この2つのときは、登録の途中の記録を消さない。
-func (s *Service) completeRegistration(ctx context.Context, c emailVerificationClaims) (emailVerificationResult, error) {
-	r, found, err := s.findPendingRegistration(ctx, c.SubjectID)
-	if err != nil {
-		return "", err
-	}
-	if !found {
-		return resultRegistrationGone, nil
-	}
-	err = s.inTransaction(ctx, func(q *sqlcgen.Queries) error {
-		return s.createVerifiedUser(ctx, q, r)
-	})
-	if isIntegrityViolation(err) {
-		user, found, err := s.findAccountByID(ctx, c.SubjectID)
-		if err != nil {
-			return "", err
-		}
-		if found && user.EmailVerified && user.Email.String == c.Email {
-			return resultAlreadyVerified, nil
-		}
-		return resultEmailTaken, nil
-	}
-	if err != nil {
-		return "", err
-	}
-	if err := s.deletePendingRegistration(ctx, r); err != nil {
-		return "", err
-	}
-	return resultVerified, nil
-}
-
-// createVerifiedUser は、確認済みのメールアドレスと役割 USER を持つ利用者を保存し、世代の番号の行を 0 で足し、
+// createVerifiedUser は、ID が userID で、確認済みのメールアドレスと役割 USER を持つ利用者を保存し、世代の番号の行を 0 で足し、
 // 登録の完了のメールを送る。メールはトランザクションの中で送るので、送れなければ足した行をすべて取り消す。
-func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, r pendingRegistration) error {
+func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, email, username, passwordHash string) error {
 	now := s.dbNow()
-	id := pgtype.UUID{Bytes: r.ID, Valid: true}
+	id := pgtype.UUID{Bytes: userID, Valid: true}
 	u := StoredUser{
 		Row: sqlcgen.UpsertUserParams{
 			ID:              id,
-			Email:           nullableText(r.Email),
-			Password:        nullableText(r.PasswordHash),
-			Username:        nullableText(r.Username),
+			Email:           nullableText(email),
+			Password:        nullableText(passwordHash),
+			Username:        nullableText(username),
 			CreatedAt:       now,
 			UpdatedAt:       now,
 			EmailVerifiedAt: now,
@@ -372,7 +360,7 @@ func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, r 
 	if err := q.InsertTokenVersion(ctx, sqlcgen.InsertTokenVersionParams{UserID: id, UpdatedAt: now}); err != nil {
 		return fmt.Errorf("auth: 世代の番号の行を足せない: %w", err)
 	}
-	return s.sendMail(ctx, r.Email, userRegisteredMail(s.deps.App, r.Username))
+	return s.sendMail(ctx, email, userRegisteredMail(s.deps.App, username))
 }
 
 // verifyAccountEmail は、利用者のメールアドレスがリンクと同じなら、確認した日時と更新日時を今の時刻にして保存する。

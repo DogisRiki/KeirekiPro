@@ -11,7 +11,7 @@ import (
 )
 
 // authResponse は、認証の操作の応答である。生成した応答の型は Set-Cookie を1つしか書けないので、
-// Set-Cookie を2つ以上書く認証の操作は、この型で答える。この型は、認証の13の操作の応答のインタフェースを満たす。
+// Set-Cookie を2つ以上書く認証の操作は、この型で答える。この型は、認証の14の操作の応答のインタフェースを満たす。
 type authResponse struct {
 	status int
 	// cookies は、Set-Cookie の値である。この順に書く。
@@ -38,6 +38,7 @@ var (
 	_ gen.RequestPasswordResetResponseObject            = authResponse{}
 	_ gen.VerifyPasswordResetTokenResponseObject        = authResponse{}
 	_ gen.RegisterUserResponseObject                    = authResponse{}
+	_ gen.CompleteUserRegistrationResponseObject        = authResponse{}
 	_ gen.RefreshTokenResponseObject                    = authResponse{}
 )
 
@@ -186,6 +187,11 @@ func (r authResponse) VisitVerifyPasswordResetTokenResponse(w http.ResponseWrite
 
 // VisitRegisterUserResponse は、応答を書く。
 func (r authResponse) VisitRegisterUserResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// VisitCompleteUserRegistrationResponse は、応答を書く。
+func (r authResponse) VisitCompleteUserRegistrationResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 
 // VisitRefreshTokenResponse は、応答を書く。
 func (r authResponse) VisitRefreshTokenResponse(w http.ResponseWriter) error { return r.write(w) }

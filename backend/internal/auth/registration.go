@@ -5,115 +5,174 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
-	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// このファイルは、登録の途中の記録を Redis に置いて読む。
-// 登録の途中の記録を、JSON にして pending-registration:<ID> に置き、
-// メールアドレスごとの集合 pending-registration:email:<メールアドレス> に、記録の ID を足す。
-// 記録は encoding/json で読み、読めない記録と、ID の無い記録は、無い記録として扱う。
+// このファイルは、登録の途中の記録を Redis に置いて読み、新規の登録の確認のメールを送る。
+//
+// 登録の途中の記録は、JSON にして registration-request:<メールアドレス> に置く。記録は1つのメールアドレスに1つだけで、
+// もう一度登録を求めると上書きする。記録には、ユーザー名とパスワードを置かない。
+//
+// 前の版が pending-registration:<ID> に置いた記録もある。前の版が送ったリンクは24時間使えるので、その記録は、
+// あるかどうかだけを調べ、登録を終えたら消す。中のユーザー名とパスワードのハッシュは使わない。
 
 const (
-	registrationKeyPrefix      = "pending-registration:"
-	registrationEmailKeyPrefix = "pending-registration:email:"
-	// registrationLifetime は、登録の途中の記録の有効な時間である。登録の確認のリンクの有効な時間と同じにする。
-	registrationLifetime = 24 * time.Hour
-	// maxPendingRegistrations は、メールアドレスで読む登録の途中の記録の数の上限である。
-	maxPendingRegistrations = 5
+	registrationRequestKeyPrefix = "registration-request:"
+	// previousRegistrationKeyPrefix と previousRegistrationEmailKeyPrefix は、前の版が使ったキーの頭である。
+	// 後ろのキーは、メールアドレスごとの、記録の ID の集合である。
+	previousRegistrationKeyPrefix      = "pending-registration:"
+	previousRegistrationEmailKeyPrefix = "pending-registration:email:"
 )
 
-// pendingRegistration は、登録の途中の記録である。
-// null の項目と無い項目は、ゼロの値で持つ。CreatedAt のゼロの値は、作った日時が無いことを表し、JSON に書かない。
-type pendingRegistration struct {
-	ID           uuid.UUID `json:"id"`
-	Email        string    `json:"email"`
-	PasswordHash string    `json:"passwordHash"`
-	Username     string    `json:"username"`
-	CreatedAt    time.Time `json:"createdAt,omitzero"`
+// registrationRequest は、登録の途中の記録である。
+type registrationRequest struct {
+	// ID は、登録を終えたときに作る利用者の ID である。リンクの値の sub に入れる。
+	ID uuid.UUID `json:"id"`
+	// JTI は、いちばん新しく送ったリンクの値の jti である。この jti のリンクだけを使える。
+	JTI string `json:"jti"`
 }
 
-// savePendingRegistration は、記録を置き、メールアドレスの集合に記録の ID を足して、
-// どちらにも有効な時間 ttl を付ける。同じ ID の記録があれば上書きする。
-func (s *Service) savePendingRegistration(ctx context.Context, r pendingRegistration, ttl time.Duration) error {
-	if err := s.setRecord(ctx, registrationKeyPrefix+r.ID.String(), r, ttl); err != nil {
-		return err
-	}
-	return s.saddText(ctx, registrationEmailKeyPrefix+r.Email, ttl, r.ID.String())
-}
-
-// findPendingRegistration は、ID の記録を読む。
-// 記録が無いとき、記録を JSON として読めないとき、記録に ID が無いときは、見つからないとする。
-// 作った日時は、世界標準時に直して持つ。
-func (s *Service) findPendingRegistration(ctx context.Context, id uuid.UUID) (pendingRegistration, bool, error) {
-	text, ok, err := s.getText(ctx, registrationKeyPrefix+id.String())
+// findRegistrationRequest は、email の登録の途中の記録を読む。記録が無いとき、JSON として読めないとき、
+// ID が無いときは、見つからないとする。
+func (s *Service) findRegistrationRequest(ctx context.Context, email string) (registrationRequest, bool, error) {
+	text, ok, err := s.getText(ctx, registrationRequestKeyPrefix+email)
 	if err != nil || !ok {
-		return pendingRegistration{}, false, err
+		return registrationRequest{}, false, err
 	}
-	var r pendingRegistration
+	var r registrationRequest
 	if json.Unmarshal([]byte(text), &r) != nil || r.ID == uuid.Nil {
-		return pendingRegistration{}, false, nil
+		return registrationRequest{}, false, nil
 	}
-	r.CreatedAt = r.CreatedAt.UTC()
 	return r, true, nil
 }
 
-// findPendingRegistrationsByEmail は、メールアドレスの集合の記録をすべて読み、作った日時の新しい順に並べて、
-// 先頭の limit 件を返す。作った日時の無い記録は、最も古い記録として並べる。
-// 記録が無い ID(有効な時間で消えた記録と、読めない記録)は、集合から取り除く。
-// 集合の要素が UUID でないときは、誤りを返す。
-func (s *Service) findPendingRegistrationsByEmail(ctx context.Context, email string, limit int) ([]pendingRegistration, error) {
-	emailKey := registrationEmailKeyPrefix + email
-	members, err := s.deps.Redis.SMembers(ctx, emailKey).Result()
+// sendRegistrationVerification は、登録の途中の記録を置き、email へ登録の確認のメールを送る。前に置いた記録があれば、
+// ID を使い回して上書きするので、前に送ったリンクは使えなくなる。送り直せる間隔の中なら、何もせずに偽を返す。
+// メールを送れないときは、届かなかったメールのために送り直しを待たせないよう、送り直せる間隔の記録を消してから、誤りを返す。
+// このとき、登録の途中の記録は、新しく置いたものなら消し、前からあったものなら残して、前のリンクから送り直せるようにする。
+func (s *Service) sendRegistrationVerification(ctx context.Context, email string) (bool, error) {
+	acquired, err := s.tryAcquireEmailVerificationSend(ctx, email)
+	if err != nil || !acquired {
+		return false, err
+	}
+	r, found, err := s.findRegistrationRequest(ctx, email)
 	if err != nil {
-		return nil, fmt.Errorf("auth: Redis の集合を読めない: %w", err)
+		return false, err
 	}
-	found := []pendingRegistration{}
-	for _, m := range members {
-		id, err := uuid.Parse(m)
-		if err != nil {
-			return nil, errors.New("auth: 登録の途中の記録の集合の要素が UUID でない")
+	if !found {
+		if r.ID, err = uuid.NewRandomFromReader(readFunc(s.deps.Random)); err != nil {
+			return false, fmt.Errorf("auth: 乱数を読めない: %w", err)
 		}
-		r, ok, err := s.findPendingRegistration(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			if err := s.sremText(ctx, emailKey, m); err != nil {
-				return nil, err
+	}
+	link, err := s.newEmailVerificationLink(email, r.ID, purposeRegistration)
+	if err != nil {
+		return false, err
+	}
+	r.JTI = link.jti
+	if err := s.setRecord(ctx, registrationRequestKeyPrefix+email, r, link.validity); err != nil {
+		return false, err
+	}
+	if sendErr := s.sendMail(ctx, email, link.mail(s.deps.App)); sendErr != nil {
+		if !found {
+			// 先に間隔の記録を消すと、すぐあとの要求が置いた登録の途中の記録を消すことがあるので、間隔の記録をあとに消す
+			if err := s.deleteKey(ctx, registrationRequestKeyPrefix+email); err != nil {
+				return false, errors.Join(sendErr, err)
 			}
-			continue
 		}
-		found = append(found, r)
+		return false, errors.Join(sendErr, s.releaseEmailVerificationSend(ctx, email))
 	}
-	slices.SortStableFunc(found, func(a, b pendingRegistration) int { return b.CreatedAt.Compare(a.CreatedAt) })
-	return found[:min(limit, len(found))], nil
+	return true, nil
 }
 
-// extendPendingRegistration は、ID の記録を読み、読めたときだけ、
-// 記録とメールアドレスの集合の有効な時間を ttl に置き直す。
-func (s *Service) extendPendingRegistration(ctx context.Context, id uuid.UUID, ttl time.Duration) error {
-	if err := checkTTL(ttl); err != nil {
-		return err
+// classifyRegistrationLink は、目的が REGISTRATION のリンクを、次の順と条件で分類する。
+//
+//  1. このリンクで登録を終えた利用者が居れば ALREADY_VERIFIED
+//  2. リンクの登録の途中の記録(前の版が置いたものも含む)が無ければ REGISTRATION_GONE
+//  3. 同じメールアドレスの利用者が居れば EMAIL_TAKEN
+//  4. 期限の前で、いちばん新しく送ったリンクなら linkUsable、そうでなければ EXPIRED
+//
+// 登録を終える処理は、利用者を作ってから記録を消す。同じリンクの処理が同時に進んでいても、終えた登録を見落として
+// REGISTRATION_GONE としないように、記録を読んでから利用者を読む。
+func (s *Service) classifyRegistrationLink(ctx context.Context, c emailVerificationClaims) (emailVerificationResult, error) {
+	exists, latest, err := s.registrationLinkState(ctx, c)
+	if err != nil {
+		return "", err
 	}
-	r, ok, err := s.findPendingRegistration(ctx, id)
-	if err != nil || !ok {
-		return err
+	user, taken, err := s.findAccountByEmail(ctx, c.Email)
+	if err != nil {
+		return "", err
 	}
-	for _, key := range []string{registrationKeyPrefix + id.String(), registrationEmailKeyPrefix + r.Email} {
-		if err := s.deps.Redis.Expire(ctx, key, ttl).Err(); err != nil {
-			return fmt.Errorf("auth: 登録の途中の記録の有効な時間を置き直せない: %w", err)
-		}
+	switch {
+	case taken && user.ID == c.SubjectID && user.EmailVerified:
+		return resultAlreadyVerified, nil
+	case !exists:
+		return resultRegistrationGone, nil
+	case taken:
+		return resultEmailTaken, nil
+	case latest:
+		return linkUsable, nil
+	default:
+		return resultExpired, nil
 	}
-	return nil
 }
 
-// deletePendingRegistration は、記録を消し、メールアドレスの集合から記録の ID を除く。
-func (s *Service) deletePendingRegistration(ctx context.Context, r pendingRegistration) error {
-	if err := s.deleteKey(ctx, registrationKeyPrefix+r.ID.String()); err != nil {
+// registrationLinkState は、リンク c の登録の途中の記録があるか(exists)と、リンクが、期限の前で、いちばん新しく送った
+// ものか(latest)を返す。前の版が送ったリンクは、今の版で登録を求めていないときだけ、いちばん新しいものになる。
+func (s *Service) registrationLinkState(ctx context.Context, c emailVerificationClaims) (exists, latest bool, err error) {
+	r, requested, err := s.findRegistrationRequest(ctx, c.Email)
+	if err != nil {
+		return false, false, err
+	}
+	if requested && r.ID == c.SubjectID {
+		return true, r.JTI == c.JTI && s.deps.Now().Before(c.LinkExpiresAt), nil
+	}
+	_, exists, err = s.getText(ctx, previousRegistrationKeyPrefix+c.SubjectID.String())
+	if err != nil || !exists || requested {
+		return exists, false, err
+	}
+	latest, err = s.isLiveEmailVerificationLink(ctx, c)
+	return true, latest, err
+}
+
+// createRegisteredUser は、リンク c のメールアドレスで利用者を作り、登録の途中の記録を消す。一意の制約などに当たれば、
+// トランザクションの外で利用者を読み直し、確認済みで同じメールアドレスなら ALREADY_VERIFIED を、そうでなければ
+// EMAIL_TAKEN を返す。この2つのときは、登録の途中の記録を消さない。
+func (s *Service) createRegisteredUser(ctx context.Context, c emailVerificationClaims, username, passwordHash string) (emailVerificationResult, error) {
+	err := s.inTransaction(ctx, func(q *sqlcgen.Queries) error {
+		return s.createVerifiedUser(ctx, q, c.SubjectID, c.Email, username, passwordHash)
+	})
+	if isIntegrityViolation(err) {
+		user, found, err := s.findAccountByID(ctx, c.SubjectID)
+		if err != nil {
+			return "", err
+		}
+		if found && user.EmailVerified && user.Email.String == c.Email {
+			return resultAlreadyVerified, nil
+		}
+		return resultEmailTaken, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if err := s.deleteRegistrationRequests(ctx, c); err != nil {
+		return "", err
+	}
+	return resultVerified, nil
+}
+
+// deleteRegistrationRequests は、登録を終えたリンク c の、登録の途中の記録と、前の版が置いた記録を消す。
+func (s *Service) deleteRegistrationRequests(ctx context.Context, c emailVerificationClaims) error {
+	id := c.SubjectID.String()
+	for _, key := range []string{registrationRequestKeyPrefix + c.Email, previousRegistrationKeyPrefix + id} {
+		if err := s.deleteKey(ctx, key); err != nil {
+			return err
+		}
+	}
+	if err := s.clearCurrentEmailVerification(ctx, c.SubjectID); err != nil {
 		return err
 	}
-	return s.sremText(ctx, registrationEmailKeyPrefix+r.Email, r.ID.String())
+	return s.sremText(ctx, previousRegistrationEmailKeyPrefix+c.Email, id)
 }

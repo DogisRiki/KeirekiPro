@@ -55,6 +55,12 @@ const verificationCases = [
         button: "ログイン画面へ",
     },
     {
+        result: "REGISTRATION_READY",
+        passwordResetToken: null,
+        message: "ユーザー名とパスワードを決めて、登録を済ませてください。",
+        button: "登録",
+    },
+    {
         result: "PASSWORD_RESET_READY",
         passwordResetToken: "reset-token",
         message: "メールアドレスの確認が済みました。続けて新しいパスワードを設定してください。",
@@ -124,45 +130,72 @@ test.describe("メールアドレスの確認", () => {
         }
     });
 
-    test.describe("ログインの画面が 409 の kind ごとに確認がまだである文とボタンを出す", () => {
-        const loginCases = [
-            {
-                kind: "PENDING_REGISTRATION",
-                message: "登録はまだ済んでいません。確認のメールの中のリンクを押して、登録を済ませてください。",
-                button: "確認のメールを送り直す",
-            },
-            {
-                kind: "UNVERIFIED_ACCOUNT_EMAIL",
-                message: "確認のメールを送り、メールの中のリンクを押して、メールアドレスの確認を済ませてください。",
-                button: "確認のメールを送る",
-            },
-        ] as const;
+    test("登録の確認のリンクの画面で、ユーザー名とパスワードを送ると、登録が終わったことを出すこと", async ({ page }) => {
+        const pageErrors: Error[] = [];
+        page.on("pageerror", (error) => pageErrors.push(error));
 
-        for (const c of loginCases) {
-            test(`${c.kind} の文とボタンを出すこと`, async ({ page }) => {
-                const pageErrors: Error[] = [];
-                page.on("pageerror", (error) => pageErrors.push(error));
-
-                await mockUnauthenticated(page);
-                await page.route("**/auth/login", (route) =>
-                    route.fulfill({
-                        status: 409,
-                        contentType: "application/json",
-                        body: JSON.stringify({ kind: c.kind }),
-                    }),
-                );
-
-                await page.goto("/login");
-                await page.getByLabel("メールアドレス", { exact: true }).fill("user@example.com");
-                await page.getByLabel("パスワード", { exact: true }).fill("Password123!");
-                await page.getByRole("button", { name: "ログイン", exact: true }).click();
-
-                await expect(page.getByText("メールアドレスの確認が済んでいません。")).toBeVisible();
-                await expect(page.getByText(c.message)).toBeVisible();
-                await expect(page.getByRole("button", { name: c.button, exact: true })).toBeVisible();
-                expect(pageErrors).toEqual([]);
+        await page.route("**/auth/email-verification/verify", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({ result: "REGISTRATION_READY", passwordResetToken: null }),
+            }),
+        );
+        const sentBodies: unknown[] = [];
+        await page.route("**/auth/register/complete", (route) => {
+            sentBodies.push(route.request().postDataJSON());
+            return route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({ result: "VERIFIED", passwordResetToken: null }),
             });
-        }
+        });
+
+        await page.goto("/email/verify#link-token");
+        await page.getByLabel("ユーザー名").fill("テスト利用者");
+        await page.getByLabel(/^パスワード(\s*\*)?$/).fill("Password123!");
+        await page.getByLabel("パスワード（確認）").fill("Password123!");
+        await page.getByRole("button", { name: "登録", exact: true }).click();
+
+        await expect(
+            page.getByText("メールアドレスの確認が済み、手続きが完了しました。ログインしてください。"),
+        ).toBeVisible();
+        await expect(page.getByRole("button", { name: "ログイン画面へ", exact: true })).toBeVisible();
+        expect(sentBodies).toEqual([
+            {
+                token: "link-token",
+                username: "テスト利用者",
+                password: "Password123!",
+                confirmPassword: "Password123!",
+            },
+        ]);
+        expect(pageErrors).toEqual([]);
+    });
+
+    test("ログインの画面が 409 の答えで、確認がまだである文とボタンを出すこと", async ({ page }) => {
+        const pageErrors: Error[] = [];
+        page.on("pageerror", (error) => pageErrors.push(error));
+
+        await mockUnauthenticated(page);
+        await page.route("**/auth/login", (route) =>
+            route.fulfill({
+                status: 409,
+                contentType: "application/json",
+                body: JSON.stringify({ kind: "UNVERIFIED_ACCOUNT_EMAIL" }),
+            }),
+        );
+
+        await page.goto("/login");
+        await page.getByLabel("メールアドレス", { exact: true }).fill("user@example.com");
+        await page.getByLabel("パスワード", { exact: true }).fill("Password123!");
+        await page.getByRole("button", { name: "ログイン", exact: true }).click();
+
+        await expect(page.getByText("メールアドレスの確認が済んでいません。")).toBeVisible();
+        await expect(
+            page.getByText("確認のメールを送り、メールの中のリンクを押して、メールアドレスの確認を済ませてください。"),
+        ).toBeVisible();
+        await expect(page.getByRole("button", { name: "確認のメールを送る", exact: true })).toBeVisible();
+        expect(pageErrors).toEqual([]);
     });
 
     test.describe("ユーザー設定の画面が emailVerified と pendingEmail に応じて確認待ちの表示とボタンを出す", () => {

@@ -23,10 +23,8 @@ export const useUserRegister = () => {
         },
         onSuccess: () => {
             clearErrors();
-            setNotification(
-                "確認のメールを送りました。\nメールの中の確認のリンクを押して、登録を済ませてください。",
-                "success",
-            );
+            // アカウントの有無でも、1分以内の要求でメールを送らなかったときでも、同じ文を出す
+            setNotification("メールを送りました。\nメールの案内に沿って進めてください。", "success");
             navigate(paths.login, { replace: true });
         },
     });

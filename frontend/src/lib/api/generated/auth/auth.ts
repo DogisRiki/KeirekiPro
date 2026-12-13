@@ -104,6 +104,7 @@ import type {
 
 import type {
   BadRequestResponse,
+  CompleteUserRegistrationRequest,
   EmailNotVerifiedErrorResponse,
   EmailVerificationTokenRequest,
   ErrorResponse,
@@ -505,9 +506,12 @@ export const getRegisterUserUrl = () => {
 }
 
 /**
- * メールアドレスとパスワードで登録を受け付け、確認のメールを送る。
- * アカウントは確認のリンクを開いたとき(`POST /api/auth/email-verification/verify`)に作られる。
- * @summary 利用者の新規登録
+ * メールアドレスだけで登録を受け付け、そのメールアドレスへメールを送る。答えはアカウントの有無で変えない。
+ * アカウントが無ければ確認のメールを、確認の済んだアカウントがあればアカウントがすでにあることを知らせるメールを、
+ * 確認がまだのアカウントがあればパスワードの再設定へ進む確認のメールを送る。
+ * 同じメールアドレスへは1分に1回まで送り、1分以内の要求では送らずに 202 を返す。
+ * アカウントは `POST /api/auth/register/complete` で作られる。
+ * @summary 利用者の新規登録の受け付け
  */
 export const registerUser = async (userRegistrationRequest: UserRegistrationRequest, options?: Parameters<typeof publicFetch>[1]): Promise<registerUserResponseSuccess> => {
 
@@ -559,9 +563,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RegisterUserMutationVariables = {data: UserRegistrationRequest}
 
     /**
- * メールアドレスとパスワードで登録を受け付け、確認のメールを送る。
- * アカウントは確認のリンクを開いたとき(`POST /api/auth/email-verification/verify`)に作られる。
- * @summary 利用者の新規登録
+ * メールアドレスだけで登録を受け付け、そのメールアドレスへメールを送る。答えはアカウントの有無で変えない。
+ * アカウントが無ければ確認のメールを、確認の済んだアカウントがあればアカウントがすでにあることを知らせるメールを、
+ * 確認がまだのアカウントがあればパスワードの再設定へ進む確認のメールを送る。
+ * 同じメールアドレスへは1分に1回まで送り、1分以内の要求では送らずに 202 を返す。
+ * アカウントは `POST /api/auth/register/complete` で作られる。
+ * @summary 利用者の新規登録の受け付け
  */
 export const useRegisterUser = <TError = BadRequestResponse | InternalServerErrorResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerUser>>, TError,RegisterUserMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
@@ -572,6 +579,105 @@ export const useRegisterUser = <TError = BadRequestResponse | InternalServerErro
         TContext
       > => {
       return useMutation(getRegisterUserMutationOptions(options), queryClient);
+    }
+    export type completeUserRegistrationResponse200 = {
+  data: VerifyEmailResponse
+  status: 200
+}
+
+export type completeUserRegistrationResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type completeUserRegistrationResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type completeUserRegistrationResponseSuccess = (completeUserRegistrationResponse200) & {
+  headers: Headers;
+};
+export type completeUserRegistrationResponseError = (completeUserRegistrationResponse400 | completeUserRegistrationResponse500) & {
+  headers: Headers;
+};
+
+export const getCompleteUserRegistrationUrl = () => {
+
+
+
+
+  return `/api/auth/register/complete`
+}
+
+/**
+ * 登録の確認のリンクのトークンと、ユーザー名とパスワードを受け取り、アカウントを作る。
+ * 作れたときの `result` は `VERIFIED`。リンクが使えないとき(`EXPIRED` など)も 200 で返し、アカウントは作らない。
+ * @summary 利用者の新規登録の仕上げ
+ */
+export const completeUserRegistration = async (completeUserRegistrationRequest: CompleteUserRegistrationRequest, options?: Parameters<typeof publicFetch>[1]): Promise<completeUserRegistrationResponseSuccess> => {
+
+  return publicFetch<completeUserRegistrationResponseSuccess>(getCompleteUserRegistrationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(completeUserRegistrationRequest)
+  }
+);}
+
+
+
+
+
+export const getCompleteUserRegistrationMutationKey = () => ['completeUserRegistration'] as const;
+
+export const getCompleteUserRegistrationMutationOptions = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeUserRegistration>>, TError,CompleteUserRegistrationMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeUserRegistration>>, TError,CompleteUserRegistrationMutationVariables, TContext> => {
+
+const mutationKey = getCompleteUserRegistrationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeUserRegistration>>, CompleteUserRegistrationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  completeUserRegistration(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteUserRegistrationMutationResult = NonNullable<Awaited<ReturnType<typeof completeUserRegistration>>>
+    export type CompleteUserRegistrationMutationBody = CompleteUserRegistrationRequest
+    export type CompleteUserRegistrationMutationError = BadRequestResponse | InternalServerErrorResponse
+    export type CompleteUserRegistrationMutationVariables = {data: CompleteUserRegistrationRequest}
+
+    /**
+ * 登録の確認のリンクのトークンと、ユーザー名とパスワードを受け取り、アカウントを作る。
+ * 作れたときの `result` は `VERIFIED`。リンクが使えないとき(`EXPIRED` など)も 200 で返し、アカウントは作らない。
+ * @summary 利用者の新規登録の仕上げ
+ */
+export const useCompleteUserRegistration = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeUserRegistration>>, TError,CompleteUserRegistrationMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeUserRegistration>>,
+        TError,
+        CompleteUserRegistrationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteUserRegistrationMutationOptions(options), queryClient);
     }
     export type verifyTwoFactorAuthResponse200 = {
   data: void
@@ -704,6 +810,7 @@ export const getVerifyEmailUrl = () => {
 
 /**
  * 確認のリンクのトークンを受け取り、確認の結果を返す。結果が失敗の種類(`EXPIRED` など)でも 200 で返す。
+ * 登録の確認のリンクではアカウントを作らずに `REGISTRATION_READY` を返す。期限の中なら何回でも呼べる。
  * @summary メールアドレスの確認
  */
 export const verifyEmail = async (emailVerificationTokenRequest: EmailVerificationTokenRequest, options?: Parameters<typeof publicFetch>[1]): Promise<verifyEmailResponseSuccess> => {
@@ -757,6 +864,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * 確認のリンクのトークンを受け取り、確認の結果を返す。結果が失敗の種類(`EXPIRED` など)でも 200 で返す。
+ * 登録の確認のリンクではアカウントを作らずに `REGISTRATION_READY` を返す。期限の中なら何回でも呼べる。
  * @summary メールアドレスの確認
  */
 export const useVerifyEmail = <TError = BadRequestResponse | InternalServerErrorResponse,
@@ -897,7 +1005,7 @@ export const getResendEmailVerificationForLoginUrl = () => {
 }
 
 /**
- * メールアドレスとパスワードを確かめ、確認がまだのアカウント(または確認前の登録)へ確認のメールを送る。
+ * メールアドレスとパスワードを確かめ、確認がまだのアカウントへ確認のメールを送る。
  * @summary ログインの画面からの確認のメールの送信
  */
 export const resendEmailVerificationForLogin = async (resendEmailVerificationForLoginRequest: ResendEmailVerificationForLoginRequest, options?: Parameters<typeof publicFetch>[1]): Promise<resendEmailVerificationForLoginResponseSuccess> => {
@@ -950,7 +1058,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ResendEmailVerificationForLoginMutationVariables = {data: ResendEmailVerificationForLoginRequest}
 
     /**
- * メールアドレスとパスワードを確かめ、確認がまだのアカウント(または確認前の登録)へ確認のメールを送る。
+ * メールアドレスとパスワードを確かめ、確認がまだのアカウントへ確認のメールを送る。
  * @summary ログインの画面からの確認のメールの送信
  */
 export const useResendEmailVerificationForLogin = <TError = BadRequestResponse | InternalServerErrorResponse,

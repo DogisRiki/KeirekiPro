@@ -16,8 +16,9 @@ import (
 // このファイルは、メールアドレスとパスワードのログイン、2段階認証の確認、ログインの状態の値の作り直し、ログアウトと、
 // それらが使うログインの状態の値とログインを続けるための値の発行を扱う。
 
-// maxPendingRegistrationsForLogin は、アカウントが無いときに照らす登録の途中の記録の数の上限である。
-const maxPendingRegistrationsForLogin = 5
+// unmatchableHash は、どのパスワードとも合わない bcrypt のハッシュである。照らすハッシュが無いときに、このハッシュと照らし、
+// ハッシュがあるときと同じ時間をかける。強さは registerBcryptCost と同じにする。
+const unmatchableHash = "$2a$10$....................................................."
 
 // knownRoles は、役割の名前を、利用者の役割を並べる順に並べたものである。
 // 役割の行は順が決まらないので、利用者の役割は、この順に並べる。
@@ -54,9 +55,9 @@ type account struct {
 	TokenVersion int64
 }
 
-// Login は、メールアドレスとパスワードでログインする。利用者が無ければ登録の途中の記録を照らし、
-// パスワードを照らし、メールアドレスの確認が済んでいるかを確かめてから、2段階認証が有効なら確認のコードを送り、
-// そうでなければログインの状態の値2つを発行する。
+// Login は、メールアドレスとパスワードでログインする。利用者が居ないときと、利用者にパスワードが無いときは、
+// パスワードが違うときと同じ誤りを、同じ時間をかけて返す。パスワードを照らし、メールアドレスの確認が済んでいるかを
+// 確かめてから、2段階認証が有効なら確認のコードを送り、そうでなければログインの状態の値2つを発行する。
 // パスワードを照らしたあとに利用者を読み直し、パスワードが変わっているか利用者が居なければ、パスワードが違うときと
 // 同じ誤りにする。パスワードを照らすには時間がかかり、その間にパスワードの変更か退会が終わることがあるためである。
 func (s *Service) Login(ctx context.Context, email, password string) (LoginResult, error) {
@@ -64,14 +65,11 @@ func (s *Service) Login(ctx context.Context, email, password string) (LoginResul
 	if err != nil {
 		return LoginResult{}, err
 	}
-	if !ok {
-		return LoginResult{}, s.rejectWithoutAccount(ctx, email, password)
-	}
 	match, err := passwordMatches(password, user.PasswordHash)
 	if err != nil {
 		return LoginResult{}, err
 	}
-	if !match {
+	if !ok || !match {
 		return LoginResult{}, errInvalidCredentials()
 	}
 	checked := user.PasswordHash
@@ -97,26 +95,6 @@ func (s *Service) Login(ctx context.Context, email, password string) (LoginResul
 		return LoginResult{}, err
 	}
 	return LoginResult{Session: session}, nil
-}
-
-// rejectWithoutAccount は、アカウントが無いときの誤りを返す。メールアドレスの登録の途中の記録を
-// 最大5件読み、どれかのパスワードが合えば 409 の PENDING_REGISTRATION、どれも合わなければ、パスワードが違うときと
-// 同じ誤りにする。
-func (s *Service) rejectWithoutAccount(ctx context.Context, email, password string) error {
-	pending, err := s.findPendingRegistrationsByEmail(ctx, email, maxPendingRegistrationsForLogin)
-	if err != nil {
-		return err
-	}
-	for _, r := range pending {
-		match, err := passwordMatches(password, pgtype.Text{String: r.PasswordHash, Valid: true})
-		if err != nil {
-			return err
-		}
-		if match {
-			return errEmailNotVerified(KindPendingRegistration)
-		}
-	}
-	return errInvalidCredentials()
 }
 
 // VerifyTwoFactor は、2段階認証の途中の記録の値 challenge と確認のコード code を照らし、合えば
@@ -296,16 +274,18 @@ func accountFromRows(rows []sqlcgen.GetUserRowsByEmailRow) (account, bool, error
 	}, true, nil
 }
 
-// passwordMatches は、パスワードとハッシュを bcrypt で照らす。ハッシュが無いか空なら、合わないとする。
+// passwordMatches は、パスワードとハッシュを bcrypt で照らす。ハッシュが無いか空なら、ハッシュがあるときと
+// 同じ時間をかけてから、合わないとする。
 // ハッシュが bcrypt の形として読めないときは、照らせない誤りを返す。
 // パスワードは、bcrypt.CompareHashAndPassword の決まりのとおり、先頭の72バイトだけを使う。
 func passwordMatches(password string, hash pgtype.Text) (bool, error) {
-	if !hash.Valid || hash.String == "" {
-		return false, nil
+	stored, exists := hash.String, hash.Valid && hash.String != ""
+	if !exists {
+		stored = unmatchableHash
 	}
-	err := bcrypt.CompareHashAndPassword([]byte(hash.String), []byte(password))
+	err := bcrypt.CompareHashAndPassword([]byte(stored), []byte(password))
 	if err == nil {
-		return true, nil
+		return exists, nil
 	}
 	if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
 		return false, nil
