@@ -391,6 +391,8 @@ type Process struct {
 // ProjectRequest プロジェクトの追加と更新の本文。追加と更新で項目は同じ。
 // 作業工程は真偽値の平らな項目で、技術スタックは分類ごとの文字列の配列の平らな項目で受け取る
 // (応答では `process` と `techStack` の入れ子になる)。技術スタックの配列は省略でき、省略すると null のまま保存される。
+// 技術スタックの名前は、すべての配列を合わせて 100 個まで、1つ 50 文字までである。超えると 400 と、
+// 項目 `techStack` の文言を返す。
 type ProjectRequest = json.RawMessage
 
 // ProjectResponse defines model for ProjectResponse.

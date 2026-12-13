@@ -41,11 +41,14 @@ const (
 	// MessagePDFTimeout は、PDF が pdfExportTimeout で作り終わらないときの文言である。
 	MessagePDFTimeout = "PDFを作成できませんでした。少し待ってからもう一度お試しください。"
 
+	// MessageCopySourceOverLimit は、コピー元の経歴書の項目の数か、プロジェクトの技術スタックの名前の数か長さが上限を超えるときの文言である。
+	MessageCopySourceOverLimit = "コピー元の職務経歴書の項目の数、または技術スタックの名前の数か長さが上限を超えているため、作成できません。"
+
 	// MessageUnsupportedBackupVersion は、戻すファイルの版が無いか 1.0 でないときの文言である。
 	MessageUnsupportedBackupVersion = "サポートされていないバックアップバージョンです。"
 
 	// MessageInvalidBackupFile は、戻すファイルに経歴書が無いときと、戻すファイルの経歴書と項目の値が値の決まりを
-	// 満たさないときの文言である。2つの文を改行でつなぐ。
+	// 満たさないときと、本文の大きさが上限を超えるとき(internal/httpapi)の文言である。2つの文を改行でつなぐ。
 	MessageInvalidBackupFile = "バックアップファイルが不正なためリストアできません。\n別のバックアップファイルでお試しください。"
 
 	// MessageCareerPeriodOverlapFormat は、職歴どうしの期間が重なるときの文言の書式である。
@@ -103,6 +106,8 @@ const (
 	MessageProjectRoleTooLong         = "役割は1000文字以内で入力してください。"
 	MessageProjectAchievementRequired = "成果は入力必須です。"
 	MessageProjectAchievementTooLong  = "成果は1000文字以内で入力してください。"
+	MessageProjectTechStackTooMany    = "技術スタックの名前は、すべての欄を合わせて100個以内で入力してください。"
+	MessageProjectTechStackTooLong    = "技術スタックの名前は、1つ50文字以内で入力してください。"
 
 	// MessageNotNull は、プロジェクトの作業の工程の真偽の欄が無いときの文言である。ほかの文言と違って句点が無く、
 	// 英字の null を含む。画面は、この文言もそのまま利用者に見せるので、変えない。

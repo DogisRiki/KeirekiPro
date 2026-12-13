@@ -31,6 +31,39 @@ func (l limitRule) check(count int) *auth.Error {
 	return nil
 }
 
+// checkTechStack は、プロジェクト1件の技術スタック t の名前の数が、35の小分類を合わせて techStackMaxNames 以下かと、
+// 名前の長さが1つも techStackNameMaxLength を超えないかを返す。同じ名前が2つの小分類にあれば2つと数え、値の無い名前も1つと数える。
+func checkTechStack(t TechStack) (countOK, lengthOK bool) {
+	count := 0
+	lengthOK = true
+	for _, c := range techStackColumns {
+		names := *c.field(&t)
+		count += len(names)
+		for _, name := range names {
+			if name != nil && auth.UTF16Len(*name) > techStackNameMaxLength {
+				lengthOK = false
+			}
+		}
+	}
+	return count <= techStackMaxNames, lengthOK
+}
+
+// withinLimits は、経歴書 r の6つの欄の項目の数と、プロジェクトごとの技術スタックの名前の数と長さが、すべて上限以下かを返す。
+// 経歴書を丸ごと入れる戻しとコピーが使う。項目を1つずつ足す操作は、limitRule の check で確かめる。
+func withinLimits(r Resume) bool {
+	if len(r.Careers) > careerLimit.limit || len(r.Projects) > projectLimit.limit ||
+		len(r.Certifications) > certificationLimit.limit || len(r.Portfolios) > portfolioLimit.limit ||
+		len(r.SnsPlatforms) > snsPlatformLimit.limit || len(r.SelfPromotions) > selfPromotionLimit.limit {
+		return false
+	}
+	for _, p := range r.Projects {
+		if countOK, lengthOK := checkTechStack(p.TechStack); !countOK || !lengthOK {
+			return false
+		}
+	}
+	return true
+}
+
 // checkResumeNameDuplicated は、同じ利用者の経歴書の名前の並び existing に、name と1文字も違わない名前があれば、
 // 400 の誤りを返す。
 func checkResumeNameDuplicated(name string, existing []string) *auth.Error {

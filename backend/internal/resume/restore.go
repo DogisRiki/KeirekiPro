@@ -67,7 +67,7 @@ func (s *Service) RestoreResume(ctx context.Context, userID uuid.UUID, body []by
 
 // buildRestored は、戻すファイルの経歴書 rr から、要求を送った利用者 userID の経歴書を作る。rr の値が、戻すときの値の決まりを
 // 1つでも満たさないか、6つの欄の並びに値の無い要素があれば、false を返す。長さは、画面で保存するときと同じく UTF-16 の単位で数える。
-// 年月の範囲、職歴の期間の重なり、リンクの長さ、欄ごとの項目の数が画面で作れる上限の内かは確かめない。
+// 6つの欄の項目の数と、技術スタックの名前の数と長さは、withinLimits で確かめる。年月の範囲と職歴の期間の重なりは確かめない。
 // 経歴書と項目には新しい ID を付け、最後に sortEntries で項目を並べる。作った日時と直した日時は付けない。rr は nil でないこと。
 func buildRestored(rr *rsResume, userID uuid.UUID) (Resume, bool) {
 	b := restoreBuilder{ok: true}
@@ -160,7 +160,7 @@ func buildRestored(rr *rsResume, userID uuid.UUID) (Resume, bool) {
 			Content: b.text(s.Content, longTextMaxLength),
 		})
 	}
-	if !b.ok {
+	if !b.ok || !withinLimits(r) {
 		return Resume{}, false
 	}
 	sortEntries(&r)
@@ -224,14 +224,11 @@ func (b *restoreBuilder) period(start, end jsonYearMonth, active bool) Period {
 	return p
 }
 
-// link は、リンクが空白だけでなく、https: で始まることを確かめる。
+// link は、リンクが空白だけでなく、長さが上限以下で、https: で始まることを確かめる。
 func (b *restoreBuilder) link(s *string) string {
-	if s == nil || !notBlank(*s) {
-		b.ok = false
-		return ""
-	}
-	if !hasHTTPSScheme(*s) {
+	link := b.text(s, linkMaxLength)
+	if !hasHTTPSScheme(link) {
 		b.ok = false
 	}
-	return *s
+	return link
 }

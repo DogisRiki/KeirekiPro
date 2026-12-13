@@ -107,7 +107,7 @@ func (s *Service) DeleteResume(ctx context.Context, userID uuid.UUID, resumeID s
 }
 
 // CreateResume は、利用者の経歴書を1件作る。要求の本文の resumeId に経歴書の ID があれば、その経歴書の日付と姓と名と6つの欄の項目を写す。
-// 確かめる順は、経歴書の数の上限、名前の重なり、コピー元の経歴書、名前の値の決まりである。
+// 確かめる順は、経歴書の数の上限、名前の重なり、コピー元の経歴書があること、コピー元の経歴書が上限の内であること、名前の値の決まりである。
 // 答えの作成と更新の日時は、データベースに書くときに丸める前の今の時刻である。
 func (s *Service) CreateResume(ctx context.Context, userID uuid.UUID, body []byte) (Resume, error) {
 	req, err := decodeBody[createResumeRequest](body)
@@ -147,6 +147,11 @@ func (s *Service) CreateResume(ctx context.Context, userID uuid.UUID, body []byt
 			}
 			if !found {
 				return errResumeNotFound()
+			}
+			f := auth.FieldErrors{}
+			f.Check("resumeId", withinLimits(src), MessageCopySourceOverLimit)
+			if e := f.Result(); e != nil {
+				return e
 			}
 			copyEntries(&r, src)
 		}
@@ -432,30 +437,35 @@ func (req projectRequest) project(id uuid.UUID) (Project, *auth.Error) {
 			Implementation: *req.Implementation, IntegrationTest: *req.IntegrationTest, SystemTest: *req.SystemTest,
 			Maintenance: *req.Maintenance,
 		},
-		TechStack: TechStack{
-			Frontend: FrontendStacks[*string]{
-				Languages: req.FrontendLanguages, Frameworks: req.FrontendFrameworks, Libraries: req.FrontendLibraries,
-				BuildTools: req.FrontendBuildTools, PackageManagers: req.FrontendPackageManagers, Linters: req.FrontendLinters,
-				Formatters: req.FrontendFormatters, TestingTools: req.FrontendTestingTools,
-			},
-			Backend: BackendStacks[*string]{
-				Languages: req.BackendLanguages, Frameworks: req.BackendFrameworks, Libraries: req.BackendLibraries,
-				BuildTools: req.BackendBuildTools, PackageManagers: req.BackendPackageManagers, Linters: req.BackendLinters,
-				Formatters: req.BackendFormatters, TestingTools: req.BackendTestingTools, OrmTools: req.OrmTools, Auth: req.Auth,
-			},
-			Infrastructure: InfrastructureStacks[*string]{
-				Clouds: req.Clouds, OperatingSystems: req.OperatingSystems, Containers: req.Containers, Databases: req.Databases,
-				WebServers: req.WebServers, CiCdTools: req.CiCdTools, IacTools: req.IacTools,
-				MonitoringTools: req.MonitoringTools, LoggingTools: req.LoggingTools,
-			},
-			Tools: ToolStacks[*string]{
-				SourceControls: req.SourceControls, ProjectManagements: req.ProjectManagements,
-				CommunicationTools: req.CommunicationTools, DocumentationTools: req.DocumentationTools,
-				APIDevelopmentTools: req.APIDevelopmentTools, DesignTools: req.DesignTools,
-				Editors: req.Editors, DevelopmentEnvironments: req.DevelopmentEnvironments,
-			},
-		},
+		TechStack: req.techStack(),
 	}, nil
+}
+
+// techStack は、要求の本文の35の小分類の並びを、技術スタックの形にまとめる。
+func (req projectRequest) techStack() TechStack {
+	return TechStack{
+		Frontend: FrontendStacks[*string]{
+			Languages: req.FrontendLanguages, Frameworks: req.FrontendFrameworks, Libraries: req.FrontendLibraries,
+			BuildTools: req.FrontendBuildTools, PackageManagers: req.FrontendPackageManagers, Linters: req.FrontendLinters,
+			Formatters: req.FrontendFormatters, TestingTools: req.FrontendTestingTools,
+		},
+		Backend: BackendStacks[*string]{
+			Languages: req.BackendLanguages, Frameworks: req.BackendFrameworks, Libraries: req.BackendLibraries,
+			BuildTools: req.BackendBuildTools, PackageManagers: req.BackendPackageManagers, Linters: req.BackendLinters,
+			Formatters: req.BackendFormatters, TestingTools: req.BackendTestingTools, OrmTools: req.OrmTools, Auth: req.Auth,
+		},
+		Infrastructure: InfrastructureStacks[*string]{
+			Clouds: req.Clouds, OperatingSystems: req.OperatingSystems, Containers: req.Containers, Databases: req.Databases,
+			WebServers: req.WebServers, CiCdTools: req.CiCdTools, IacTools: req.IacTools,
+			MonitoringTools: req.MonitoringTools, LoggingTools: req.LoggingTools,
+		},
+		Tools: ToolStacks[*string]{
+			SourceControls: req.SourceControls, ProjectManagements: req.ProjectManagements,
+			CommunicationTools: req.CommunicationTools, DocumentationTools: req.DocumentationTools,
+			APIDevelopmentTools: req.APIDevelopmentTools, DesignTools: req.DesignTools,
+			Editors: req.Editors, DevelopmentEnvironments: req.DevelopmentEnvironments,
+		},
+	}
 }
 
 // CreateProject は、利用者の経歴書にプロジェクトを1つ足し、6つの欄の項目を持つ経歴書を返す。

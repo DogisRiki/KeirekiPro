@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -111,6 +112,12 @@ func TestRestoreIntegration_Order(t *testing.T) {
 			delete(r, "resumeName")
 		})), invalid},
 		{"値の決まりを満たさないファイル", user, jsonBody(t, restoreFile(endBeforeStart)), invalid},
+		{"1001件の職歴を持つファイルは値の決まりの誤り", user, jsonBody(t, restoreFile(func(_, r map[string]any) {
+			r["careers"] = slices.Repeat(r["careers"].([]any), 1001)
+		})), invalid},
+		{"版の誤りは、1001件の職歴を持つことより先", user, jsonBody(t, restoreFile(func(f, r map[string]any) {
+			f["version"], r["careers"] = "2.0", slices.Repeat(r["careers"].([]any), 1001)
+		})), unsupported},
 		{"値の無い要素を持つ欄は値の決まりの誤り", user, jsonBody(t, restoreFile(func(_, r map[string]any) {
 			r["careers"] = []any{nil}
 		})), invalid},
@@ -170,7 +177,7 @@ func TestRestoreIntegration_Owner(t *testing.T) {
 	}
 }
 
-// TestRestoreIntegration_NoLeftover は、値の決まりを満たさない要求と、データベースの列の長さを超える値の要求のあとに、
+// TestRestoreIntegration_NoLeftover は、値の決まりを満たさない要求と、データベースが断る文字を持つ要求のあとに、
 // 経歴書と項目の行の数が変わらないことを確かめる(要件4の受入基準1)。
 func TestRestoreIntegration_NoLeftover(t *testing.T) {
 	loadBackupFixtures(t)
@@ -182,10 +189,10 @@ func TestRestoreIntegration_NoLeftover(t *testing.T) {
 		authErr bool
 	}{
 		{"値の決まりを満たさない要求", endBeforeStart, true},
-		// ポートフォリオの link の列は 255 字までで、経歴書と職歴とプロジェクトと資格の行を入れたあとに断られる
-		{"データベースの列の長さを超える値の要求", func(_, r map[string]any) {
+		// PostgreSQL は U+0000 を断るので、経歴書と職歴とプロジェクトと資格の行を入れたあとに、ポートフォリオの行で断られる
+		{"データベースが断る文字を持つ要求", func(_, r map[string]any) {
 			r["portfolios"] = []any{map[string]any{
-				"name": "作品", "overview": "説明", "link": "https://example.com/" + strings.Repeat("a", 300),
+				"name": "作品", "overview": "説明", "link": "https://example.com/\x00",
 			}}
 		}, false},
 	}
@@ -207,8 +214,8 @@ func TestRestoreIntegration_NoLeftover(t *testing.T) {
 	}
 }
 
-// TestRestoreIntegration_FullResume は、項目の数と入力欄の文字数をすべて上限まで使い、どのプロジェクトにも技術スタックの
-// マスタと同じ数の名前を入れた職務経歴書を、本文の上限の 4MB の内で戻せることを確かめる。
+// TestRestoreIntegration_FullResume は、項目の数と入力欄の文字数と、どのプロジェクトの技術スタックの名前の数と文字数も、すべて
+// 上限まで使った職務経歴書を、本文の上限の 4MB の内で戻せることを確かめる。
 func TestRestoreIntegration_FullResume(t *testing.T) {
 	svc := New(Deps{Pool: testPool})
 	user := insertTestUser(t)
@@ -222,12 +229,7 @@ func TestRestoreIntegration_FullResume(t *testing.T) {
 	}
 	const linkPrefix = "https://example.com/"
 	link := linkPrefix + strings.Repeat("a", 255-len(linkPrefix))
-	var stack TechStack
-	for _, c := range techStackColumns {
-		for range 19 {
-			*c.field(&stack) = append(*c.field(&stack), ptr("Elastic Beanstalk+"))
-		}
-	}
+	stack := stackOf(techStackMaxNames, text(techStackNameMaxLength))
 	body := jsonBody(t, restoreFile(func(_, r map[string]any) {
 		r["careers"] = list(careerLimit, map[string]any{
 			"companyName": text(companyNameMaxLength), "startDate": "2016-04", "endDate": "2020-03", "active": false,
@@ -275,10 +277,10 @@ func countAllResumeRows(t *testing.T) int {
 	return n
 }
 
-// TestRestoreIntegration_DeletedUser は、退会してすでに居ない利用者の要求のうち、版の正しいファイルと
-// 256文字のリンクを持つファイルの2つの戻しが 404 と「対象の職務経歴書データが存在しません。」になり、
-// 項目の並びに値の無い要素を持つファイルと経歴書の中身が無いファイルの2つの戻しと、版の誤りと
-// 読めない本文と値の決まりを満たさない本文が、利用者が居るときと同じ 400 になることを確かめる(要件5の受入基準3)。
+// TestRestoreIntegration_DeletedUser は、退会してすでに居ない利用者の要求のうち、版の正しいファイルの
+// 戻しが 404 と「対象の職務経歴書データが存在しません。」になり、
+// 項目の並びに値の無い要素を持つファイルと経歴書の中身が無いファイルと256文字のリンクを持つファイルの3つの戻しと、
+// 版の誤りと読めない本文と値の決まりを満たさない本文が、利用者が居るときと同じ 400 になることを確かめる(要件5の受入基準3)。
 func TestRestoreIntegration_DeletedUser(t *testing.T) {
 	loadBackupFixtures(t)
 	svc := New(Deps{Pool: testPool})
@@ -303,7 +305,7 @@ func TestRestoreIntegration_DeletedUser(t *testing.T) {
 			r["portfolios"] = []any{map[string]any{
 				"name": "作品", "overview": "説明", "link": linkPrefix + strings.Repeat("a", 256-len(linkPrefix)),
 			}}
-		})), errResumeNotFound()},
+		})), auth.ErrBusiness(MessageInvalidBackupFile)},
 		{"版の誤り", jsonBody(t, restoreFile(func(f, _ map[string]any) {
 			f["version"] = "2.0"
 		})), auth.ErrBusiness(MessageUnsupportedBackupVersion)},

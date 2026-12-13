@@ -16,7 +16,12 @@ const (
 	// longTextMaxLength は、概要、役割、成果、技術スタック、自己PR のコンテンツの上限である。
 	longTextMaxLength = 1000
 	linkMaxLength     = 255
+	// techStackNameMaxLength は、プロジェクトの技術スタックの名前1つの上限である。
+	techStackNameMaxLength = 50
 )
+
+// techStackMaxNames は、プロジェクト1件の技術スタックの名前の数の上限である。35の小分類を合わせて数える。
+const techStackMaxNames = 100
 
 // 年月と日付の年の範囲である。両端の年を含む。
 const (
@@ -99,7 +104,7 @@ func checkLink(f auth.FieldErrors, s *string) {
 // validateProject は、プロジェクトの作成と更新の要求を検査する。
 // 継続中の欄の項目の名前は、要求の本文の鍵と同じく isActive にする。
 // 作業の工程の7つの真偽の欄は、値が無いときに、欄ごとの文言でなく MessageNotNull を足す。
-// 技術スタックの欄は検査しない。
+// 技術スタックの誤りは、小分類ごとでなく、1つの項目 techStack に足す。
 func validateProject(r projectRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "companyName", r.CompanyName, companyNameMaxLength, MessageCompanyNameRequired, MessageCompanyNameTooLong)
@@ -118,6 +123,9 @@ func validateProject(r projectRequest) *auth.Error {
 	f.Check("integrationTest", r.IntegrationTest != nil, MessageNotNull)
 	f.Check("systemTest", r.SystemTest != nil, MessageNotNull)
 	f.Check("maintenance", r.Maintenance != nil, MessageNotNull)
+	countOK, lengthOK := checkTechStack(r.techStack())
+	f.Check("techStack", countOK, MessageProjectTechStackTooMany)
+	f.Check("techStack", lengthOK, MessageProjectTechStackTooLong)
 	return f.Result()
 }
 
