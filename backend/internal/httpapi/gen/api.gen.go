@@ -4315,14 +4315,24 @@ type StartOidcAuthorizationResponseObject interface {
 	VisitStartOidcAuthorizationResponse(w http.ResponseWriter) error
 }
 
-type StartOidcAuthorization200TextResponse string
+type StartOidcAuthorization200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type StartOidcAuthorization200TextResponse struct {
+	Body    string
+	Headers StartOidcAuthorization200ResponseHeaders
+}
 
 func (response StartOidcAuthorization200TextResponse) VisitStartOidcAuthorizationResponse(w http.ResponseWriter) error {
 
 	w.Header().Set("Content-Type", "text/plain")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
 	w.WriteHeader(200)
 
-	_, err := w.Write([]byte(fmt.Sprint(response)))
+	_, err := w.Write([]byte(fmt.Sprint(response.Body)))
 	return err
 }
 

@@ -1409,6 +1409,7 @@ export const getStartOidcAuthorizationUrl = (params: StartOidcAuthorizationParam
  * 開発とテストは `http://` と要求の Host に `/api/auth/oidc/callback` を足した URL。
  * 本文は URL の文字列そのもの(JSON の文字列としての引用符は付かない)。
  * Content-Type は Accept によらず `text/plain; charset=utf-8`。
+ * ログインを始めたブラウザを見分ける Cookie も発行する。
  * `provider` が無い、または知らないプロバイダーのときは 400 と
  * `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * @summary OIDC の認可の開始
@@ -1463,6 +1464,7 @@ export type StartOidcAuthorizationQueryError = InternalServerErrorResponse
  * 開発とテストは `http://` と要求の Host に `/api/auth/oidc/callback` を足した URL。
  * 本文は URL の文字列そのもの(JSON の文字列としての引用符は付かない)。
  * Content-Type は Accept によらず `text/plain; charset=utf-8`。
+ * ログインを始めたブラウザを見分ける Cookie も発行する。
  * `provider` が無い、または知らないプロバイダーのときは 400 と
  * `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * @summary OIDC の認可の開始
@@ -1483,6 +1485,7 @@ export function useStartOidcAuthorization<TData = Awaited<ReturnType<typeof star
  * 開発とテストは `http://` と要求の Host に `/api/auth/oidc/callback` を足した URL。
  * 本文は URL の文字列そのもの(JSON の文字列としての引用符は付かない)。
  * Content-Type は Accept によらず `text/plain; charset=utf-8`。
+ * ログインを始めたブラウザを見分ける Cookie も発行する。
  * `provider` が無い、または知らないプロバイダーのときは 400 と
  * `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * @summary OIDC の認可の開始
@@ -1503,6 +1506,7 @@ export function useStartOidcAuthorization<TData = Awaited<ReturnType<typeof star
  * 開発とテストは `http://` と要求の Host に `/api/auth/oidc/callback` を足した URL。
  * 本文は URL の文字列そのもの(JSON の文字列としての引用符は付かない)。
  * Content-Type は Accept によらず `text/plain; charset=utf-8`。
+ * ログインを始めたブラウザを見分ける Cookie も発行する。
  * `provider` が無い、または知らないプロバイダーのときは 400 と
  * `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * @summary OIDC の認可の開始
@@ -1517,6 +1521,7 @@ export function useStartOidcAuthorization<TData = Awaited<ReturnType<typeof star
  * 開発とテストは `http://` と要求の Host に `/api/auth/oidc/callback` を足した URL。
  * 本文は URL の文字列そのもの(JSON の文字列としての引用符は付かない)。
  * Content-Type は Accept によらず `text/plain; charset=utf-8`。
+ * ログインを始めたブラウザを見分ける Cookie も発行する。
  * `provider` が無い、または知らないプロバイダーのときは 400 と
  * `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * @summary OIDC の認可の開始
@@ -1567,6 +1572,8 @@ export const getHandleOidcCallbackUrl = (params?: HandleOidcCallbackParams,) => 
 
 /**
  * OIDC プロバイダーから戻ってきたときの処理。結果によらず、例外が起きても 302 で画面へ戻す。
+ * 認可の開始で発行した Cookie `oidcLogin_<state>` を読み、ログインを始めたブラウザのときだけログインを終える。
+ * Cookie が無いか、値が違うときは、下の「その他の失敗と例外」になる。
  * `{画面の URL}` は、本番の環境では `https://app.keirekipro.click`、開発とテストの環境では `http://localhost:5173`。
  * - 成功: `accessToken`・`refreshToken` の Cookie を発行し、`{画面の URL}/resume/list` へ。
  * - アカウントのメールアドレスの確認がまだ: `{画面の URL}/login?error=unverified_email` へ。
@@ -1623,6 +1630,8 @@ export type HandleOidcCallbackQueryError = void
 
 /**
  * OIDC プロバイダーから戻ってきたときの処理。結果によらず、例外が起きても 302 で画面へ戻す。
+ * 認可の開始で発行した Cookie `oidcLogin_<state>` を読み、ログインを始めたブラウザのときだけログインを終える。
+ * Cookie が無いか、値が違うときは、下の「その他の失敗と例外」になる。
  * `{画面の URL}` は、本番の環境では `https://app.keirekipro.click`、開発とテストの環境では `http://localhost:5173`。
  * - 成功: `accessToken`・`refreshToken` の Cookie を発行し、`{画面の URL}/resume/list` へ。
  * - アカウントのメールアドレスの確認がまだ: `{画面の URL}/login?error=unverified_email` へ。
@@ -1645,6 +1654,8 @@ export function useHandleOidcCallback<TData = Awaited<ReturnType<typeof handleOi
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * OIDC プロバイダーから戻ってきたときの処理。結果によらず、例外が起きても 302 で画面へ戻す。
+ * 認可の開始で発行した Cookie `oidcLogin_<state>` を読み、ログインを始めたブラウザのときだけログインを終える。
+ * Cookie が無いか、値が違うときは、下の「その他の失敗と例外」になる。
  * `{画面の URL}` は、本番の環境では `https://app.keirekipro.click`、開発とテストの環境では `http://localhost:5173`。
  * - 成功: `accessToken`・`refreshToken` の Cookie を発行し、`{画面の URL}/resume/list` へ。
  * - アカウントのメールアドレスの確認がまだ: `{画面の URL}/login?error=unverified_email` へ。
@@ -1667,6 +1678,8 @@ export function useHandleOidcCallback<TData = Awaited<ReturnType<typeof handleOi
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * OIDC プロバイダーから戻ってきたときの処理。結果によらず、例外が起きても 302 で画面へ戻す。
+ * 認可の開始で発行した Cookie `oidcLogin_<state>` を読み、ログインを始めたブラウザのときだけログインを終える。
+ * Cookie が無いか、値が違うときは、下の「その他の失敗と例外」になる。
  * `{画面の URL}` は、本番の環境では `https://app.keirekipro.click`、開発とテストの環境では `http://localhost:5173`。
  * - 成功: `accessToken`・`refreshToken` の Cookie を発行し、`{画面の URL}/resume/list` へ。
  * - アカウントのメールアドレスの確認がまだ: `{画面の URL}/login?error=unverified_email` へ。
@@ -1683,6 +1696,8 @@ export function useHandleOidcCallback<TData = Awaited<ReturnType<typeof handleOi
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
  * OIDC プロバイダーから戻ってきたときの処理。結果によらず、例外が起きても 302 で画面へ戻す。
+ * 認可の開始で発行した Cookie `oidcLogin_<state>` を読み、ログインを始めたブラウザのときだけログインを終える。
+ * Cookie が無いか、値が違うときは、下の「その他の失敗と例外」になる。
  * `{画面の URL}` は、本番の環境では `https://app.keirekipro.click`、開発とテストの環境では `http://localhost:5173`。
  * - 成功: `accessToken`・`refreshToken` の Cookie を発行し、`{画面の URL}/resume/list` へ。
  * - アカウントのメールアドレスの確認がまだ: `{画面の URL}/login?error=unverified_email` へ。

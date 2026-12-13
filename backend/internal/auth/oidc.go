@@ -21,7 +21,20 @@ const (
 	oidcCodeVerifierKeyPrefix = "oidc:code_verifier:"
 	// oidcSessionValidity は、ログインの開始の記録の有効な時間である。
 	oidcSessionValidity = 10 * time.Minute
+	// oidcBrowserValuePrefix は、ログインを始めたブラウザに渡す値を作るときに、code_verifier の前に付ける文字列である。
+	// URL に載せる code_challenge と違う値にする。
+	oidcBrowserValuePrefix = "oidc-browser:"
 )
+
+// OIDCStart は、Google か GitHub のログインの開始の結果である。
+type OIDCStart struct {
+	// URL は、画面が移る、Google か GitHub のログインの開始の URL である。
+	URL string
+	// State は、URL に付けた state である。
+	State string
+	// BrowserValue は、ログインを始めたブラウザだけに Cookie で渡す値である。URL に載せない。
+	BrowserValue string
+}
 
 // oidcProvider は、provider の名前に当たる Google か GitHub の設定を返す。
 // 名前の大文字と小文字を区別しない。どちらでもなければ偽を返す。
@@ -35,27 +48,27 @@ func (s *Service) oidcProvider(name string) (config.Provider, bool) {
 	return config.Provider{}, false
 }
 
-// StartOIDC は、Google か GitHub のログインの開始の URL を返す。
+// StartOIDC は、Google か GitHub のログインの開始の URL と、ログインを始めたブラウザに渡す値を返す。
 // code_verifier と state を、この順に32バイトの乱数の base64url で作り、ログインの開始の記録を10分置いてから、
 // 接続先のあとに client_id、response_type、scope、redirect_uri、state、code_challenge、code_challenge_method を
 // この順に付けた URL を作る。値は url.QueryEscape で書く(空白は「+」に、「:」と「/」は「%3A」と「%2F」になる)。
 //
 // Google と GitHub のほかの provider は、記録を置かずに 400 の「入力エラーがあります。」で断る。
-func (s *Service) StartOIDC(ctx context.Context, provider, redirectURI string) (string, error) {
+func (s *Service) StartOIDC(ctx context.Context, provider, redirectURI string) (OIDCStart, error) {
 	p, ok := s.oidcProvider(provider)
 	if !ok {
-		return "", errInvalidInput(map[string][]string{})
+		return OIDCStart{}, errInvalidInput(map[string][]string{})
 	}
 	verifier, err := randomToken(s.deps.Random)
 	if err != nil {
-		return "", err
+		return OIDCStart{}, err
 	}
 	state, err := randomToken(s.deps.Random)
 	if err != nil {
-		return "", err
+		return OIDCStart{}, err
 	}
 	if err := s.storeOIDCSession(ctx, state, provider, verifier); err != nil {
-		return "", err
+		return OIDCStart{}, err
 	}
 	query := strings.Join([]string{
 		"client_id=" + url.QueryEscape(p.ClientID),
@@ -66,7 +79,13 @@ func (s *Service) StartOIDC(ctx context.Context, provider, redirectURI string) (
 		"code_challenge=" + url.QueryEscape(codeChallenge(verifier)),
 		"code_challenge_method=S256",
 	}, "&")
-	return p.AuthURL + "?" + query, nil
+	return OIDCStart{URL: p.AuthURL + "?" + query, State: state, BrowserValue: oidcBrowserValue(verifier)}, nil
+}
+
+// oidcBrowserValue は、ログインを始めたブラウザに渡す値を code_verifier から作る。code_verifier は URL に載らないので、
+// URL を知っていても、この値は作れない。
+func oidcBrowserValue(verifier string) string {
+	return codeChallenge(oidcBrowserValuePrefix + verifier)
 }
 
 // storeOIDCSession は、provider、state、code_verifier の順で、ログインの開始の記録を10分置く。

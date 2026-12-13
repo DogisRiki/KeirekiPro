@@ -58,6 +58,22 @@ func TestChallengeCookie(t *testing.T) {
 	}
 }
 
+// TestOIDCCookie は、ログインを始めたブラウザの Cookie が、名前に state を、Path に戻り先の経路を、Max-Age に600を持ち、
+// Expires に、渡した時刻の600秒あとを書くことを確かめる。
+func TestOIDCCookie(t *testing.T) {
+	now := time.Date(2026, 12, 13, 4, 47, 26, 0, time.UTC)
+	start := OIDCStart{URL: "https://accounts.example/auth", State: "st-1_A", BrowserValue: "bv"}
+	const attrs = "oidcLogin_st-1_A=bv; Path=/api/auth/oidc/callback; Max-Age=600; Expires=Sun, 13 Dec 2026 04:57:26 GMT; "
+	for secure, want := range map[bool]string{
+		false: attrs + "HttpOnly; SameSite=Lax",
+		true:  attrs + "Secure; HttpOnly; SameSite=Lax",
+	} {
+		if got := OIDCCookie(start, secure, now); got != want {
+			t.Errorf("OIDCCookie(%v) = %q, want %q", secure, got, want)
+		}
+	}
+}
+
 // TestDeleteCookie は、Cookie を消す値が、Max-Age=0 と1970年の Expires を持ち、渡した Path を使うことを確かめる。
 func TestDeleteCookie(t *testing.T) {
 	cases := []struct {
