@@ -270,7 +270,6 @@ func TestExported_Validators(t *testing.T) {
 // TestExported_EmailInUse は、EmailInUse が、users の email の列にメールアドレスを持つ利用者が居るときだけ真を返すことを確かめる。
 func TestExported_EmailInUse(t *testing.T) {
 	ctx := t.Context()
-	s, _, _ := newEmailVerificationService(t, completionNow, nil)
 	email := uniqueEmail()
 	pending := uniqueEmail()
 	u, _ := exportedUser(email)
@@ -281,7 +280,7 @@ func TestExported_EmailInUse(t *testing.T) {
 		email string
 		want  bool
 	}{{email, true}, {pending, false}, {uniqueEmail(), false}} {
-		got, err := s.EmailInUse(ctx, c.email)
+		got, err := EmailInUse(ctx, sqlcgen.New(testPool), c.email)
 		if err != nil || got != c.want {
 			t.Errorf("EmailInUse(%q) = %v, %v, want %v", c.email, got, err, c.want)
 		}

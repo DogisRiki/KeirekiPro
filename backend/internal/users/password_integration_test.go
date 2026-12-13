@@ -1,13 +1,16 @@
 package users
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
@@ -338,6 +341,33 @@ func TestSetEmailAndPassword_SendsPendingEmailVerification(t *testing.T) {
 		}
 		e.wantVerifyResult(t, e.mailedToken(t, 0), "EXPIRED")
 	})
+}
+
+// TestSetEmailAndPassword_OneConnection は、使える DB の接続が1本だけでも、設定が最後まで終わることを確かめる。
+func TestSetEmailAndPassword_OneConnection(t *testing.T) {
+	config := testPool.Config()
+	config.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	e := newVerificationEnvWithPool(t, pool)
+	id := googleOnlyUser(t)
+	address := newAddress(t, e, id)
+	before := loadUser(t, id)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	if err := e.users.SetEmailAndPassword(ctx, SetEmailAndPasswordInput{UserID: id, Email: ptr(address), Password: changedPhrase}); err != nil {
+		t.Fatalf("SetEmailAndPassword: %v", err)
+	}
+
+	wantPhraseChanged(t, id, before, someText(address))
+	if len(e.mailer.got) != 1 {
+		t.Fatalf("メールを %d 通送った、期待 = 1 通", len(e.mailer.got))
+	}
+	e.wantLink(t, 0, linkClaims{Purpose: "PENDING_EMAIL", Email: address, Subject: id.String()})
 }
 
 func TestSetEmailAndPassword_MailFailureRollsBack(t *testing.T) {

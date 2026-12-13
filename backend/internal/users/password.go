@@ -70,6 +70,8 @@ func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, nowPassw
 //  6. メールアドレスがあれば、今の確認のリンクの記録を消し、設定待ちのメールアドレスへ目的 PENDING_EMAIL の確認のメールを送る。
 //     送り直せる間隔の中で送れなかったときも、誤りにしない
 //
+// データベースへの問い合わせは、すべてトランザクションの問い合わせで送り、DB の接続を1本だけ使う。
+//
 // 確認のメールを送れないときは、トランザクションを戻して誤りを返す。
 func (s *Service) SetEmailAndPassword(ctx context.Context, in SetEmailAndPasswordInput) error {
 	return s.deps.Auth.InTransaction(ctx, func(q *sqlcgen.Queries) error {
@@ -83,7 +85,7 @@ func (s *Service) SetEmailAndPassword(ctx context.Context, in SetEmailAndPasswor
 			for _, m := range auth.EmailErrors(*in.Email) {
 				f.Check("email", false, m)
 			}
-			inUse, err := s.deps.Auth.EmailInUse(ctx, *in.Email)
+			inUse, err := auth.EmailInUse(ctx, q, *in.Email)
 			if err != nil {
 				return err
 			}

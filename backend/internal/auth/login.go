@@ -213,7 +213,12 @@ func (s *Service) issueSession(ctx context.Context, userID uuid.UUID, roles []st
 
 // findAccountByEmail は、メールアドレスが email の利用者を読む。居なければ偽を返す。
 func (s *Service) findAccountByEmail(ctx context.Context, email string) (account, bool, error) {
-	rows, err := sqlcgen.New(s.deps.Pool).GetUserRowsByEmail(ctx, pgtype.Text{String: email, Valid: true})
+	return loadAccountByEmail(ctx, sqlcgen.New(s.deps.Pool), email)
+}
+
+// loadAccountByEmail は、問い合わせ q で、メールアドレスが email の利用者を読む。居なければ偽を返す。
+func loadAccountByEmail(ctx context.Context, q *sqlcgen.Queries, email string) (account, bool, error) {
+	rows, err := q.GetUserRowsByEmail(ctx, pgtype.Text{String: email, Valid: true})
 	if err != nil {
 		return account{}, false, fmt.Errorf("auth: 利用者を読めない: %w", err)
 	}
