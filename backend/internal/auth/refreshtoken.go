@@ -104,7 +104,7 @@ func (s *Service) removeRefreshToken(ctx context.Context, value string) error {
 // 利用者の情報を書き換える操作が動いている間は、その操作が世代の番号の行をロックすることがあるので、
 // データベースの接続を取る前に、利用者の順番を待つ。inUserTransaction の中では呼ばない。
 func (s *Service) invalidateSessions(ctx context.Context, userID uuid.UUID) error {
-	done, err := s.turns.wait(ctx, userID)
+	done, err := s.turns.Wait(ctx, userID)
 	if err != nil {
 		return err
 	}

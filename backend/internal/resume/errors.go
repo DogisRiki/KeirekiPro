@@ -38,6 +38,9 @@ const (
 	// MessageResumeNameDuplicated は、同じ利用者の中に同じ名前の経歴書があるときの文言である。
 	MessageResumeNameDuplicated = "この職務経歴書名は既に登録されています。"
 
+	// MessagePDFTimeout は、PDF が pdfExportTimeout で作り終わらないときの文言である。
+	MessagePDFTimeout = "PDFを作成できませんでした。少し待ってからもう一度お試しください。"
+
 	// MessageUnsupportedBackupVersion は、戻すファイルの版が無いか 1.0 でないときの文言である。
 	MessageUnsupportedBackupVersion = "サポートされていないバックアップバージョンです。"
 

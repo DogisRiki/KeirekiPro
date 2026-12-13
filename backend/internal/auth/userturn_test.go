@@ -22,7 +22,7 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 }
 
 // turnMembers は、利用者 id の順番を待つか動いている操作の数を返す。
-func turnMembers(turns *userTurns, id uuid.UUID) int {
+func turnMembers(turns *UserTurns, id uuid.UUID) int {
 	turns.mu.Lock()
 	defer turns.mu.Unlock()
 	if turn, ok := turns.turns[id]; ok {
@@ -34,15 +34,15 @@ func turnMembers(turns *userTurns, id uuid.UUID) int {
 // TestUserTurns_OneAtATime は、同じ利用者の2つ目の操作が、1つ目が順番を渡すまで待ち、別の利用者の操作は待たず、
 // すべて終わると利用者の順番待ちが残らないことを確かめる。
 func TestUserTurns_OneAtATime(t *testing.T) {
-	turns, id := newUserTurns(), uuid.New()
-	first, err := turns.wait(t.Context(), id)
+	turns, id := NewUserTurns(), uuid.New()
+	first, err := turns.Wait(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	got := make(chan func(), 1)
 	go func() {
-		second, err := turns.wait(t.Context(), id)
+		second, err := turns.Wait(t.Context(), id)
 		if err != nil {
 			t.Errorf("2つ目の操作の順番待ち = %v", err)
 		}
@@ -52,7 +52,7 @@ func TestUserTurns_OneAtATime(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	other, err := turns.wait(ctx, uuid.New())
+	other, err := turns.Wait(ctx, uuid.New())
 	if err != nil {
 		t.Fatalf("別の利用者の操作が待たされた: %v", err)
 	}
@@ -77,14 +77,14 @@ func TestUserTurns_OneAtATime(t *testing.T) {
 
 // TestUserTurns_Canceled は、待つ間に ctx が終わると、順番を取らずに誤りを返し、あとの操作の順番を妨げないことを確かめる。
 func TestUserTurns_Canceled(t *testing.T) {
-	turns, id := newUserTurns(), uuid.New()
-	first, err := turns.wait(t.Context(), id)
+	turns, id := NewUserTurns(), uuid.New()
+	first, err := turns.Wait(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := turns.wait(canceled, id); !errors.Is(err, context.Canceled) {
+	if _, err := turns.Wait(canceled, id); !errors.Is(err, context.Canceled) {
 		t.Errorf("打ち切られた順番待ち = %v, want context.Canceled を包む誤り", err)
 	}
 	if n := turnMembers(turns, id); n != 1 {

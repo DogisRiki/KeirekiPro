@@ -124,37 +124,92 @@ describe("useResumePdfPreview", () => {
         expect(post).toHaveBeenCalledOnce();
     });
 
-    it("連続で生成したとき、後から出したリクエストの結果だけを反映すること", async () => {
-        post.mockResolvedValueOnce(pdfResponse("pdf-1"));
-        const { result } = renderPreviewHook();
-        await openAndWait(result);
+    describe("プレビューを作っている間に、続けて設定を変えたとき", () => {
+        const lastSettings: PdfSettings = {
+            ...DEFAULT_RESUME_PDF_SETTINGS,
+            fontSizes: { ...DEFAULT_RESUME_PDF_SETTINGS.fontSizes, title: 24 },
+        };
 
-        const older = createDeferred();
-        const newer = createDeferred();
-        post.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+        /** プレビューを開き、1つ目の作り直しが終わらないうちに、設定を2回変えて作り直しを求める */
+        const changeTwiceWhileGenerating = async () => {
+            post.mockResolvedValueOnce(pdfResponse("pdf-1"));
+            const view = renderPreviewHook();
+            await openAndWait(view.result);
 
-        act(() => {
-            result.current.refresh();
+            const older = createDeferred();
+            const newer = createDeferred();
+            post.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+            act(() => {
+                view.result.current.refresh();
+            });
+            for (const settings of [changedSettings, lastSettings]) {
+                act(() => {
+                    view.result.current.updateSettings(settings);
+                });
+                act(() => {
+                    view.result.current.refresh();
+                });
+            }
+            await act(() => sleep(0));
+            return { ...view, older, newer };
+        };
+
+        it("作り終えてから最後の設定だけを求め、最後の設定の結果だけを反映すること", async () => {
+            const { result, older, newer } = await changeTwiceWhileGenerating();
+            expect(post).toHaveBeenCalledTimes(2);
+
+            await act(async () => {
+                older.resolve(pdfResponse("older"));
+                await older.promise;
+            });
+            await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+            expect(sentSettings()[2]).toEqual(lastSettings);
+            expect(result.current.previewUrl).toBe("blob:preview-1");
+
+            await act(async () => {
+                newer.resolve(pdfResponse("newer"));
+                await newer.promise;
+            });
+            await waitFor(() => expect(result.current.previewUrl).toBe("blob:preview-2"));
+            expect(createObjectURL).toHaveBeenCalledTimes(2);
+            expect(post).toHaveBeenCalledTimes(3);
+            expect(result.current.open).toBe(true);
         });
-        act(() => {
-            result.current.refresh();
-        });
-        await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
 
-        await act(async () => {
-            newer.resolve(pdfResponse("newer"));
-            await newer.promise;
-        });
-        await waitFor(() => expect(result.current.previewUrl).toBe("blob:preview-2"));
+        it("先の生成が失敗しても、プレビューを閉じずに最後の設定の結果を反映すること", async () => {
+            const { result, older, newer } = await changeTwiceWhileGenerating();
 
-        await act(async () => {
-            older.resolve(pdfResponse("older"));
-            await older.promise;
+            await act(async () => {
+                older.reject(new ApiError(400, { message: "PDFを作成できませんでした。", errors: {} }, new Headers()));
+                await sleep(0);
+            });
+            await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+            expect(result.current.open).toBe(true);
+
+            await act(async () => {
+                newer.resolve(pdfResponse("newer"));
+                await newer.promise;
+            });
+            await waitFor(() => expect(result.current.previewUrl).toBe("blob:preview-2"));
+            expect(sentSettings()[2]).toEqual(lastSettings);
         });
 
-        expect(createObjectURL).toHaveBeenCalledTimes(2);
-        expect(result.current.previewUrl).toBe("blob:preview-2");
-        expect(result.current.open).toBe(true);
+        it("閉じたときは、作っている要求を取り消し、最後の設定を求めないこと", async () => {
+            const { result, older } = await changeTwiceWhileGenerating();
+
+            act(() => {
+                result.current.close();
+            });
+            expect(post.mock.calls[1]?.[1].signal?.aborted).toBe(true);
+            await act(async () => {
+                older.resolve(pdfResponse("older"));
+                await sleep(0);
+            });
+
+            expect(post).toHaveBeenCalledTimes(2);
+            expect(result.current.open).toBe(false);
+            expect(result.current.previewUrl).toBeNull();
+        });
     });
 
     it("キャンセルされたリクエストはエラーとして扱わず、プレビューを閉じないこと", async () => {

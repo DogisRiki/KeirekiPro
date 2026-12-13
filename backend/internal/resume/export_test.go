@@ -3,9 +3,13 @@ package resume
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -23,12 +27,17 @@ type fakePDFRenderer struct {
 	Calls int
 	// HTML は、最後に Render に渡された HTML である。
 	HTML string
+	// Wait は、nil でなければ、Render が HTML を控えたあとに呼び、終わるまで待つ関数である。
+	Wait func(ctx context.Context)
 }
 
 // Render は、渡された HTML を控え、Body と Err を返す。
-func (f *fakePDFRenderer) Render(_ context.Context, html string) ([]byte, error) {
+func (f *fakePDFRenderer) Render(ctx context.Context, html string) ([]byte, error) {
 	f.Calls++
 	f.HTML = html
+	if f.Wait != nil {
+		f.Wait(ctx)
+	}
 	return f.Body, f.Err
 }
 
@@ -195,4 +204,104 @@ func TestExport_NilPDFRenderer(t *testing.T) {
 	if _, err := svc.ExportResume(ctx, uuid.New(), "読めない ID", ExportMarkdown); !errors.As(err, &e) || e.Status != http.StatusNotFound {
 		t.Fatalf("Markdown の誤りが %v。期待は 404", err)
 	}
+}
+
+// pdfTakes は、d で作り終わる PDF の出力の代わりである。ctx が先に終われば、ctx の誤りを返す。
+func pdfTakes(d time.Duration) func(ctx context.Context) (Export, error) {
+	return func(ctx context.Context) (Export, error) {
+		select {
+		case <-time.After(d):
+			return Export{Body: []byte("%PDF")}, nil
+		case <-ctx.Done():
+			return Export{}, ctx.Err()
+		}
+	}
+}
+
+// TestInPDFTurn_OneAtATimePerUser は、同じ利用者の PDF を1件ずつ作ることと、その間もほかの利用者の PDF を待たせずに作ることを確かめる。
+func TestInPDFTurn_OneAtATimePerUser(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		svc, busy, started := New(Deps{}), uuid.New(), time.Now()
+		var mu sync.Mutex
+		var finished []time.Duration
+		var wg sync.WaitGroup
+		for range 4 {
+			wg.Go(func() {
+				if _, err := svc.inPDFTurn(t.Context(), busy, pdfTakes(5*time.Second)); err != nil {
+					t.Errorf("待った PDF を作れない: %v", err)
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				finished = append(finished, time.Since(started))
+			})
+		}
+		synctest.Wait()
+		if _, err := svc.inPDFTurn(t.Context(), uuid.New(), pdfTakes(time.Second)); err != nil {
+			t.Errorf("ほかの利用者の PDF を作れない: %v", err)
+		}
+		if got := time.Since(started); got != time.Second {
+			t.Errorf("ほかの利用者の PDF が終わるまでの時間 = %v, want 1s", got)
+		}
+		wg.Wait()
+		for i, got := range finished {
+			if want := time.Duration(i+1) * 5 * time.Second; got != want {
+				t.Errorf("%d 件目が終わった時間 = %v, want %v", i+1, got, want)
+			}
+		}
+	})
+}
+
+// TestInPDFTurn_Timeout は、順番を待つ時間と作る時間を合わせて25秒で打ち切り、文言とログを残し、あとの要求の順番を妨げないことを確かめる。
+func TestInPDFTurn_Timeout(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// ahead は、同じ利用者の先の PDF が順番を持つ時間である。
+		ahead time.Duration
+		log   string
+	}{
+		{name: "順番を待って作り始めたあと", ahead: 20 * time.Second, log: context.DeadlineExceeded.Error()},
+		{name: "順番を待つ間", ahead: 30 * time.Second, log: "順番を待つ間"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var log strings.Builder
+				svc, user := New(Deps{Logger: slog.New(slog.NewTextHandler(&log, nil))}), uuid.New()
+				done, err := svc.pdfTurns.Wait(t.Context(), user)
+				if err != nil {
+					t.Fatalf("先の PDF が順番を取れない: %v", err)
+				}
+				time.AfterFunc(tc.ahead, done)
+				started := time.Now()
+				got, err := svc.inPDFTurn(t.Context(), user, pdfTakes(10*time.Second))
+				if e := authErrorOf(t, err); e.Status != http.StatusBadRequest || e.Message != "PDFを作成できませんでした。少し待ってからもう一度お試しください。" {
+					t.Errorf("答え = %d %q", e.Status, e.Message)
+				}
+				if elapsed := time.Since(started); elapsed != 25*time.Second || got.Body != nil {
+					t.Errorf("打ち切るまでの時間 = %v、本文 = %q, want 25s と空の本文", elapsed, got.Body)
+				}
+				if !strings.Contains(log.String(), "pdf_export_timeout") || !strings.Contains(log.String(), tc.log) {
+					t.Errorf("ログ = %s, want pdf_export_timeout と %q", log.String(), tc.log)
+				}
+				if _, err := svc.inPDFTurn(t.Context(), user, pdfTakes(time.Second)); err != nil {
+					t.Errorf("打ち切ったあとの PDF を作れない: %v", err)
+				}
+			})
+		})
+	}
+}
+
+// TestInPDFTurn_OtherErrors は、要求が先に終わったときと、時間切れでない失敗で、誤りをそのまま返すことを確かめる。
+func TestInPDFTurn_OtherErrors(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		svc := New(Deps{})
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		if _, err := svc.inPDFTurn(ctx, uuid.New(), pdfTakes(10*time.Second)); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("要求が先に終わったときの誤り = %v, want context.DeadlineExceeded", err)
+		}
+		broken := errors.New("Chromium が落ちた")
+		if _, err := svc.inPDFTurn(t.Context(), uuid.New(), func(context.Context) (Export, error) { return Export{}, broken }); !errors.Is(err, broken) {
+			t.Errorf("PDF の部品の誤り = %v, want %v", err, broken)
+		}
+	})
 }
