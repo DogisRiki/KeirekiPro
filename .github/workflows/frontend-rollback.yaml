@@ -13,8 +13,10 @@ permissions:
   contents: read
 
 concurrency:
+  # 本番へのデプロイを1つずつ動かす。release.yaml と同じグループと queue にする
   group: production-release
   cancel-in-progress: false
+  queue: max
 
 jobs:
   validate-source:

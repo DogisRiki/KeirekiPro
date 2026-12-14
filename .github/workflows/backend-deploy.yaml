@@ -2,6 +2,11 @@ name: Backend Deploy
 
 on:
   workflow_call:
+    inputs:
+      deploy_sha:
+        description: 'デプロイするコミットの SHA(40桁)'
+        required: true
+        type: string
     secrets:
       AWS_ACCOUNT_ID:
         required: true
@@ -26,9 +31,18 @@ jobs:
     environment: production
 
     steps:
-      - name: Checkout code
+      # 下のステップが使うスクリプトは、このワークフローと同じコミットのものを使う。
+      # デプロイするコミットには、そのスクリプトがまだ無いことがあるため
+      - name: Checkout deploy scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+
+      - name: Checkout deploy commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.deploy_sha }}
+          path: source
           persist-credentials: false
 
       - name: Configure AWS credentials
@@ -41,14 +55,36 @@ jobs:
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
       - name: Set variables
         id: vars
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: echo "ecr_repository_url=${ECR_REGISTRY}/${ECR_REPOSITORY}" >> "$GITHUB_OUTPUT"
+
+      # ECR は同じタグのイメージの上書きを断る(terraform/main.tf の IMMUTABLE)ので、
+      # 一度デプロイしたコミットは、組み立て直さずに、残っているイメージを使う(#1223)。
+      # タグが無いときも aws のコマンドは成功し、None を出す。権限や通信の失敗は、ここでジョブを失敗させる
+      - name: Look up existing image
+        id: image
+        env:
+          DEPLOY_SHA: ${{ inputs.deploy_sha }}
+        run: |
+          digest=$(aws ecr batch-get-image \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids "imageTag=go-${DEPLOY_SHA}" \
+            --query 'images[0].imageId.imageDigest' \
+            --output text)
+          if [ "$digest" = None ]; then
+            echo "go-${DEPLOY_SHA} のイメージが無いので、組み立てます。"
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go-${DEPLOY_SHA} のイメージ(${digest})を使います。"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Docker Buildx
+        if: steps.image.outputs.exists == 'false'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # GitHub のキャッシュは読みも書きもしない(#749)。書き出しに1分半ほどかかるうえ、
       # キャッシュが当たると Dockerfile.prod の apt-get upgrade が飛ばされ、
@@ -59,15 +95,16 @@ jobs:
       # 見分けられない(#954)。
       # イメージのタグは、Go 版に切り替えた出荷と同じ go-<コミットの SHA> の形のままにする。
       - name: Build and push Docker image
+        if: steps.image.outputs.exists == 'false'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: ./backend
-          file: ./docker/backend/Dockerfile.prod
+          context: ./source/backend
+          file: ./source/docker/backend/Dockerfile.prod
           push: true
           tags: |
-            ${{ steps.vars.outputs.ecr_repository_url }}:go-${{ github.sha }}
+            ${{ steps.vars.outputs.ecr_repository_url }}:go-${{ inputs.deploy_sha }}
           build-args: |
-            VERSION=${{ github.sha }}
+            VERSION=${{ inputs.deploy_sha }}
           platforms: linux/arm64
           provenance: false
 
@@ -85,8 +122,9 @@ jobs:
       - name: Update task definition with new image
         env:
           ECR_REPOSITORY_URL: ${{ steps.vars.outputs.ecr_repository_url }}
+          DEPLOY_SHA: ${{ inputs.deploy_sha }}
         run: |
-          NEW_IMAGE="${ECR_REPOSITORY_URL}:go-${GITHUB_SHA}"
+          NEW_IMAGE="${ECR_REPOSITORY_URL}:go-${DEPLOY_SHA}"
 
           # マイグレーションのコンテナとアプリのコンテナは、同じイメージで動く
           jq --arg IMAGE "$NEW_IMAGE" '.containerDefinitions[].image = $IMAGE' \
