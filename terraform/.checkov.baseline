@@ -22,13 +22,6 @@
             "file": "/modules/alb/main.tf",
             "findings": [
                 {
-                    "resource": "module.alb.aws_lb.main",
-                    "check_ids": [
-                        "CKV2_AWS_28",
-                        "CKV_AWS_131"
-                    ]
-                },
-                {
                     "resource": "module.alb.aws_lb_target_group.backend",
                     "check_ids": [
                         "CKV_AWS_378"
@@ -80,19 +73,6 @@
             ]
         },
         {
-            "file": "/modules/elasticache/main.tf",
-            "findings": [
-                {
-                    "resource": "module.elasticache.aws_elasticache_replication_group.main",
-                    "check_ids": [
-                        "CKV2_AWS_50",
-                        "CKV_AWS_191",
-                        "CKV_AWS_29"
-                    ]
-                }
-            ]
-        },
-        {
             "file": "/modules/rds/main.tf",
             "findings": [
                 {
@@ -135,18 +115,11 @@
                 {
                     "resource": "module.s3.aws_s3_bucket.storage",
                     "check_ids": [
-                        "CKV2_AWS_61",
                         "CKV2_AWS_62",
                         "CKV_AWS_144",
                         "CKV_AWS_145",
                         "CKV_AWS_18",
                         "CKV_AWS_21"
-                    ]
-                },
-                {
-                    "resource": "module.s3.aws_s3_bucket_lifecycle_configuration.alb_logs",
-                    "check_ids": [
-                        "CKV_AWS_300"
                     ]
                 }
             ]
@@ -266,22 +239,9 @@
                     ]
                 },
                 {
-                    "resource": "module.vpc.aws_subnet.public[0]",
-                    "check_ids": [
-                        "CKV_AWS_130"
-                    ]
-                },
-                {
-                    "resource": "module.vpc.aws_subnet.public[1]",
-                    "check_ids": [
-                        "CKV_AWS_130"
-                    ]
-                },
-                {
                     "resource": "module.vpc.aws_vpc.main",
                     "check_ids": [
-                        "CKV2_AWS_11",
-                        "CKV2_AWS_12"
+                        "CKV2_AWS_11"
                     ]
                 }
             ]

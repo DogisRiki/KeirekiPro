@@ -17,4 +17,10 @@ variable "app_user_password" {
   description = "Password of the RBAC user for the application"
   type        = string
   sensitive   = true
+  ephemeral   = true
+}
+
+variable "app_user_password_version" {
+  description = "Version number of the RBAC user password. Increment it to set a new password"
+  type        = number
 }
