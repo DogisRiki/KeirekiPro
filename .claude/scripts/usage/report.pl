@@ -14,12 +14,14 @@
 # gh と git は、いまの作業フォルダのリポジトリを読む。
 #
 # 終了コード: 0 集計を作った / 2 この PC に Issue N の記録が無い / 1 失敗した(理由を標準エラーに日本語の1文で残す)
-# gh の読み取りに失敗したときは、中途半端な集計を出さないように、下書きを書かずに 1 で終わる。
+# gh の読み取りが通信の失敗で失敗したら、read-retry.pl が待ってから読み直す。
+# 読み直しても gh の読み取りに失敗したときは、中途半端な集計を出さないように、下書きを書かずに 1 で終わる。
 # =====================================================================
 use strict;
 use warnings;
 use Getopt::Long qw(GetOptionsFromArray);
 use JSON::PP ();
+use File::Basename ();
 use File::Path ();
 use File::Temp ();
 use Time::Local ();
@@ -176,11 +178,12 @@ sub command {
     return $out // '';
 }
 
+# gh を読むだけに呼ぶ。通信の失敗のときは、read-retry.pl が待ってから読み直す
 sub gh {
     my (@args) = @_;
     my @what = grep { !/\A-/ } @args;
     splice @what, 3 if @what > 3;
-    return command("gh @what", 'gh', @args);
+    return command("gh @what", $^X, File::Basename::dirname(__FILE__) . '/read-retry.pl', 'gh', @args);
 }
 
 sub git {

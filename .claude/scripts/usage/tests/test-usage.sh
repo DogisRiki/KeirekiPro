@@ -24,6 +24,9 @@ cp "$HERE/fixtures/fake-gh.sh" "$TMP_ROOT/bin/gh"
 chmod +x "$TMP_ROOT/bin/gh"
 PATH="$TMP_ROOT/bin:$PATH"
 export PATH
+# 読み取りが通信の失敗で失敗したあと、読み直す前に待つ秒数を 0 にする(既定の秒数は test-read-retry.sh で確かめる)
+KP_USAGE_TEST_READ_WAIT=0
+export KP_USAGE_TEST_READ_WAIT
 
 # git が返すパス(Windows では C:/...)と同じ形で作る
 WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
@@ -315,6 +318,14 @@ pendb "2026-10-25T07:00:00Z"
 run pending
 check "集計しない印の closed_at がいまの closedAt と同じ Issue を pending が出さず、closedAt が変わるとまた出す" \
     "$RC/$OUT/$(statejson issues/106.json)" '0/{"issues":[101,102,106,107,108,112]}/{"closed_at":"2026-10-25T06:00:00Z","skip":"no-merged-pr"}'
+newgh pend-flaky
+pendb "2026-10-25T07:00:00Z"
+run pending
+want="$RC/$OUT"
+for re in '^issue list ' '^pr list '; do printf '1\t%s\twsarecv: A connection attempt failed\n' "$re"; done >"$FAKE_GH_DIR/flaky"
+run pending
+check "gh の読み取りが通信の失敗で1回ずつ失敗しても、pending が読み直して、失敗しないときと同じ答えを出す" \
+    "$RC/$OUT/$ERR/$(cut -f 1 "$FAKE_GH_DIR/flaky" | tr '\n' ',')" "$want//0,0,"
 newgh pend-fail
 pendb "2026-10-25T07:00:00Z"
 printf '%s\n' '^issue list' >"$FAKE_GH_DIR/fail"
@@ -456,6 +467,40 @@ run draft 203
 unset KP_USAGE_TEST_ISSUE_LOCK_STALE
 check "テストのための上書きで錠の古さの上限を短くすると、draft が、外れない Issue の錠を取り直して続ける" \
     "$RC/$([ -e "$STATE/locks/issue-203" ] && printf left || printf none)" "0/none"
+
+# 通信の失敗の読み直し。api・pr list・issue view のそれぞれの最初の呼び出しを、通信の失敗にする
+newgh dr-flaky
+drdb "2026-10-25T06:00:00Z"
+run draft 203
+want="$RC/$(drafttokens)"
+NETERR='read tcp 192.0.2.1:50000->192.0.2.2:443: wsarecv: A connection attempt failed'
+for re in '^api ' '^pr list ' '^issue view '; do printf '1\t%s\t%s\n' "$re" "$NETERR"; done >"$FAKE_GH_DIR/flaky"
+run draft 203
+check "gh の読み取りが通信の失敗で1回ずつ失敗しても、draft が読み直して、失敗しないときと同じ下書きを作る" \
+    "$RC/$(drafttokens)/$ERR/$(cut -f 1 "$FAKE_GH_DIR/flaky" | tr '\n' ',')" "$want//0,0,0,"
+printf '4\t^pr list \t%s\n' "$NETERR" >"$FAKE_GH_DIR/flaky"
+: >"$FAKE_GH_DIR/calls.log"
+run draft 203
+check "通信の失敗が続くと、draft が4回目の失敗で、gh の理由を1行で出して 1 で終わる" \
+    "$RC/$OUT/$ERR/$(calllines | grep -c '^pr list ')" "1//usage.sh: gh で PR の一覧を読めなかった($NETERR)。/4"
+# git fetch の最初の2回を、通信の失敗にする偽の git
+mkdir -p "$TMP_ROOT/gitflaky-bin"
+cat >"$TMP_ROOT/gitflaky-bin/git" <<EOF
+#!/usr/bin/env bash
+case " \$* " in *" fetch "*)
+    printf 'x\n' >>"$TMP_ROOT/fetches.log"
+    if [ "\$(wc -l <"$TMP_ROOT/fetches.log")" -le 2 ]; then
+        echo "fatal: unable to access 'https://github.com/o/r.git/': Could not resolve host: github.com" >&2
+        exit 128
+    fi ;;
+esac
+exec "$REALGIT" "\$@"
+EOF
+chmod +x "$TMP_ROOT/gitflaky-bin/git"
+rm -f "$FAKE_GH_DIR/flaky"
+PATH="$TMP_ROOT/gitflaky-bin:$PATH" run draft 203
+check "git fetch が通信の失敗で失敗しても、draft が読み直して下書きを作る" \
+    "$RC/$(drafttokens)/$(wc -l <"$TMP_ROOT/fetches.log" | tr -d ' ')" "$want/3"
 
 newgh dr-ghfail
 drdb "2026-10-25T06:00:00Z"
@@ -799,6 +844,12 @@ for re in '^issue list' '^pr list' '^api '; do
     check "session-context が、閉じた Issue だけを知らせ、gh が失敗したら何も知らせずに 0 で終わる(失敗させた gh の呼び出し: $re)" "$RC/$OUT/$ERR" "0//"
 done
 rm -f "$FAKE_GH_DIR/fail"
+: >"$FAKE_GH_DIR/calls.log"
+printf '1\t^issue list \twsarecv: A connection attempt failed\n' >"$FAKE_GH_DIR/flaky"
+run session-context
+check "gh の読み取りが通信の失敗で失敗しても、session-context は読み直さずに、何も知らせず 0 で終わる" \
+    "$RC/$OUT/$ERR/$(calllines | grep -c '^issue list ')" "0///1"
+rm -f "$FAKE_GH_DIR/flaky"
 # gh が10秒を超える場合。テストだけ、待つ上限を KP_USAGE_TEST_CONTEXT_TIMEOUT で2秒にする。
 # 遅い gh は、動き出したことを slow-started に残してから待つ。gh が動き出せずに失敗した場合と見分けるためである
 mkdir -p "$TMP_ROOT/slowbin"

@@ -27,6 +27,8 @@
 #   session-context
 #     会話の始めのフックが Claude の文脈に入れる、まだ出していない集計と、まだ答えていない案を知らせる文を、1行ずつ出す。
 #     gh は読むだけに使う。gh が失敗するか10秒を超えたときと、仕組みが main に入った時刻を取れないときは、何も出さずに 0 で終わる
+# GitHub からの読み取りが通信の失敗で失敗したら、session-context のほかは、5秒、10秒、20秒と待って3回まで読み直す(read-retry.pl)。
+# GitHub への書き込みはやり直さない
 # --session <ID> は、並行作業の仕組みが会話の始めに渡す、その会話の ID である。どのサブコマンドも受ける。
 # 手元の記録の置き場所は <git の共通ディレクトリ>/keirekipro-usage/ である。
 # 終了コード: 成功は 0、何もしなかったときは 2、失敗は 1(標準エラーに理由を日本語の1文で出す)
@@ -36,6 +38,8 @@ set -u
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 GITHUB="$HERE/github.pl"
+# GitHub から読むコマンドを、通信の失敗のときに読み直す部品。github.pl と report.pl は、自分の中でこの部品を使う
+RETRY="$HERE/read-retry.pl"
 CONFIG_PATH=.claude/scripts/usage/usage-config.json
 # PR の一覧の本文を、行の頭の Closes #<N> と Refs: #<N> の行だけに絞る gh の --jq の式(report.pl の PR_BODY_JQ と同じ)。
 # 本文の全部を受けると約2.7MB になり、JSON::PP で読むのに2分を超えるためである。集計が本文から読むのはこの2つの行だけである
@@ -221,7 +225,7 @@ pending_select() {
         print strftime("%Y-%m-%d", gmtime($t - 86400));
     ' "$sys") || fail "仕組みが main に入った時刻 $sys を読めなかった。"
     ensure_state
-    list=$(gh issue list --state closed --search "closed:>=$since" --limit 200 --json number,closedAt 2>"$STATE/.gh-err.$$") || {
+    list=$(perl "$RETRY" gh issue list --state closed --search "closed:>=$since" --limit 200 --json number,closedAt 2>"$STATE/.gh-err.$$") || {
         local why
         why=$(tail -n 1 "$STATE/.gh-err.$$" 2>/dev/null)
         rm -f "$STATE/.gh-err.$$"
@@ -305,7 +309,7 @@ pending_select() {
     # PR を通らずに閉じた Issue を、閉じる PR がマージされたと知らせないためである
     printf '[]\n' >"$STATE/.prs.$$"
     if ! grep -q '"check":{}' "$STATE/.sel.$$"; then
-        gh pr list --state merged --base main --search "merged:>=$since" --limit 1000 --json body --jq "$PR_BODY_JQ" >"$STATE/.prs.$$" 2>"$STATE/.gh-err.$$" || {
+        perl "$RETRY" gh pr list --state merged --base main --search "merged:>=$since" --limit 1000 --json body --jq "$PR_BODY_JQ" >"$STATE/.prs.$$" 2>"$STATE/.gh-err.$$" || {
             local why
             why=$(tail -n 1 "$STATE/.gh-err.$$" 2>/dev/null)
             rm -f "$STATE/.gh-err.$$" "$STATE/.sel.$$" "$STATE/.prs.$$"
@@ -382,7 +386,7 @@ cmd_draft() {
     lock_issue "$n"
 
     # 1. データのファイルを足したコミットを origin/main から求める。無ければ仕組みが main に入る前なので何もしない
-    checked "origin の main を取り込めなかった" git -C "$TOP" fetch -q origin main
+    checked "origin の main を取り込めなかった" perl "$RETRY" git -C "$TOP" fetch -q origin main
     sysc=$(git -C "$TOP" log origin/main --first-parent --diff-filter=A --format=%H -1 -- "$CONFIG_PATH" 2>/dev/null) ||
         fail "origin/main の履歴を読めなかった。"
     [ -n "$sysc" ] || exit 2
@@ -401,8 +405,8 @@ cmd_draft() {
 
     # 2〜3. PR と Issue を、report.pl の collect_prs と同じ gh のコマンドで読む
     checked "gh で PR の一覧を読めなかった" \
-        gh pr list --state all --base main --limit 1000 --json number,state,body,headRefName,mergedAt,mergeCommit --jq "$PR_BODY_JQ" >"$prs"
-    checked "gh で Issue $n を読めなかった" gh issue view "$n" --json state,closedAt >"$issue"
+        perl "$RETRY" gh pr list --state all --base main --limit 1000 --json number,state,body,headRefName,mergedAt,mergeCommit --jq "$PR_BODY_JQ" >"$prs"
+    checked "gh で Issue $n を読めなかった" perl "$RETRY" gh issue view "$n" --json state,closedAt >"$issue"
     # report.pl の collect_prs と同じ決まりで Issue の PR を選び、判定を「種類 タブ 閉じる PR の mergeCommit タブ closedAt」の1行で出す。
     # 空の欄は - にする(read がタブの続きを1つにまとめるため)
     decision=$(perl -MJSON::PP -e '

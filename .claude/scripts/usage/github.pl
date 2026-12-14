@@ -33,6 +33,7 @@
 # 案を1,000件ずつ置く。案が無くなったページは [] にして残す。書いたら、一覧と同じく読み直して確かめる。
 #
 # gh は、開発者の PC の gh のトークンで、いまの作業フォルダのリポジトリ({owner}/{repo})を読み書きする。
+# 読み取りが通信の失敗で失敗したら、read-retry.pl が待ってから読み直す。書き込みはやり直さない。
 # 印で見つけるコメントと、題名で見つける一覧の Issue は、リポジトリとの関係の欄(author_association)が
 # OWNER か COLLABORATOR のものに限る(trusted)。公開のリポジトリでは誰でもコメントと Issue を書けるので、
 # 印や題名だけでは、この部品が書いたものと見分けられないためである。
@@ -151,9 +152,20 @@ sub trusted {
 # gh を呼び、標準出力をそのまま返す。失敗したら、gh の標準エラーの最後の行を添えて、日本語の1文で die する
 sub gh {
     my (@args) = @_;
-    my @what = grep { !/\A-/ } @args;
+    return command(gh_what(@args), 'gh', @args);
+}
+
+# gh を読むだけに呼ぶ。通信の失敗のときに read-retry.pl が読み直すほかは、gh() と同じ。書き込む呼び出しには使わない
+sub gh_read {
+    my (@args) = @_;
+    return command(gh_what(@args), $^X, File::Basename::dirname(__FILE__) . '/read-retry.pl', 'gh', @args);
+}
+
+# 失敗の文に書く、gh の呼び出しの名前
+sub gh_what {
+    my @what = grep { !/\A-/ } @_;
     splice @what, 3 if @what > 3;
-    return command("gh @what", 'gh', @args);
+    return "gh @what";
 }
 
 # コマンドを呼び、標準出力をそのまま返す。失敗したら、「<$what> に失敗した」に
@@ -192,7 +204,7 @@ sub command {
 # gh api --paginate の出力(ページごとの JSON の配列が区切らずに続く)を、項目の並び1つにする
 sub gh_api_list {
     my ($path) = @_;
-    my $out = gh('api', '--paginate', $path);
+    my $out = gh_read('api', '--paginate', $path);
     my $json = JSON::PP->new->utf8;
     my @pages = eval { $json->incr_parse($out) };
     die "gh api $path の出力を JSON として読めなかった\n" if $@;
@@ -215,7 +227,7 @@ sub trusted_comments {
 # gh api の1つの JSON の応答を読む
 sub gh_api_one {
     my ($path) = @_;
-    my $out = gh('api', $path);
+    my $out = gh_read('api', $path);
     my $r = eval { $JSON->decode($out) };
     die "gh api $path の出力を JSON として読めなかった\n" unless defined $r;
     return $r;
