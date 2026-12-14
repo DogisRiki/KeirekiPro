@@ -23,16 +23,6 @@ output "jwt_secret_arn" {
   value       = aws_secretsmanager_secret.jwt.arn
 }
 
-output "google_oauth_secret_arn" {
-  description = "Google OAuth secret ARN"
-  value       = aws_secretsmanager_secret.google_oauth.arn
-}
-
-output "github_oauth_secret_arn" {
-  description = "GitHub OAuth secret ARN"
-  value       = aws_secretsmanager_secret.github_oauth.arn
-}
-
 output "oidc_secret_arn" {
   description = "Google and GitHub OAuth secret ARN"
   value       = aws_secretsmanager_secret.oidc.arn
@@ -64,8 +54,6 @@ output "all_secret_arns" {
     aws_secretsmanager_secret.rds.arn,
     aws_secretsmanager_secret.redis.arn,
     aws_secretsmanager_secret.jwt.arn,
-    aws_secretsmanager_secret.google_oauth.arn,
-    aws_secretsmanager_secret.github_oauth.arn,
     aws_secretsmanager_secret.oidc.arn
   ]
 }

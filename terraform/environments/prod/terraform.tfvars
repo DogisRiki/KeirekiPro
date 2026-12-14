@@ -11,8 +11,6 @@ secret_versions = {
   rds               = 1
   redis             = 2
   jwt               = 1
-  google_oauth      = 1
-  github_oauth      = 1
   oidc              = 1
   alb_origin_verify = 1
 }
