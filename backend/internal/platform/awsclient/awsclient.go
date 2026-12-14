@@ -1,4 +1,4 @@
-// Package awsclient は、S3 と SES v1 と Secrets Manager のクライアントを作る。
+// Package awsclient は、S3 と SES v1 と Secrets Manager のクライアントと、ElastiCache につなぐトークンを作る部品を作る。
 // つなぎ先の値は引数で受け取り、設定の部品を読まない。
 package awsclient
 
@@ -29,6 +29,8 @@ type Clients struct {
 	S3             *s3.Client
 	SES            *ses.Client
 	SecretsManager *secretsmanager.Client
+	// CacheTokens は、ElastiCache の IAM の認証のトークンを作る部品である。
+	CacheTokens *CacheTokenSigner
 }
 
 // devCredential は、dev と test で AWS の代わりにつなぐときの認証の値である。
@@ -67,5 +69,6 @@ func New(ctx context.Context, opts Options) (Clients, error) {
 		SecretsManager: secretsmanager.NewFromConfig(cfg, func(o *secretsmanager.Options) {
 			o.BaseEndpoint = endpoint
 		}),
+		CacheTokens: newCacheTokenSigner(cfg.Credentials, cfg.Region),
 	}, nil
 }

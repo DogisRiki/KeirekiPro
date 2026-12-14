@@ -159,3 +159,29 @@ resource "aws_iam_role_policy_attachment" "ecs_task_ses" {
   role       = aws_iam_role.ecs_task.name
   policy_arn = aws_iam_policy.ses_policy.arn
 }
+
+resource "aws_iam_policy" "elasticache_connect" {
+  name        = "${var.project_name}-elasticache-connect-policy"
+  description = "Policy for connecting to ElastiCache with IAM authentication"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ElastiCacheConnect"
+        Effect   = "Allow"
+        Action   = "elasticache:Connect"
+        Resource = [var.redis_cache_arn, var.redis_user_arn]
+      }
+    ]
+  })
+
+  tags = {
+    Name = "${var.project_name}-elasticache-connect-policy"
+  }
+}
+
+resource "aws_iam_role_policy_attachment" "ecs_task_elasticache" {
+  role       = aws_iam_role.ecs_task.name
+  policy_arn = aws_iam_policy.elasticache_connect.arn
+}

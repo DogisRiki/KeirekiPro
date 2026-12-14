@@ -8,16 +8,6 @@ output "rds_secret_id" {
   value       = aws_secretsmanager_secret.rds.id
 }
 
-output "redis_secret_arn" {
-  description = "Redis secret ARN"
-  value       = aws_secretsmanager_secret.redis.arn
-}
-
-output "redis_secret_id" {
-  description = "Redis secret ID"
-  value       = aws_secretsmanager_secret.redis.id
-}
-
 output "jwt_secret_arn" {
   description = "JWT secret ARN"
   value       = aws_secretsmanager_secret.jwt.arn
@@ -41,18 +31,10 @@ output "rds_password" {
   ephemeral   = true
 }
 
-output "redis_password" {
-  description = "Redis password"
-  value       = ephemeral.random_password.redis.result
-  sensitive   = true
-  ephemeral   = true
-}
-
 output "all_secret_arns" {
   description = "List of all secret ARNs"
   value = [
     aws_secretsmanager_secret.rds.arn,
-    aws_secretsmanager_secret.redis.arn,
     aws_secretsmanager_secret.jwt.arn,
     aws_secretsmanager_secret.oidc.arn
   ]

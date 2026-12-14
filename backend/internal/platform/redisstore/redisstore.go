@@ -3,10 +3,23 @@
 package redisstore
 
 import (
+	"context"
 	"crypto/tls"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 )
+
+// iamConnMaxLifetime は、IAM の認証でつないだ接続を使い回す最大の時間である。
+// ElastiCache は、IAM の認証でつないだ接続を、認証から12時間で切る。切れた接続で利用者の操作が失敗しないように、
+// 12時間より前に、新しい接続に替える。
+const iamConnMaxLifetime = 11 * time.Hour
+
+// TokenSource は、ElastiCache の IAM の認証で、パスワードの代わりに送るトークンを作る。
+type TokenSource interface {
+	// CacheToken は、キャッシュ cacheName に利用者 userID でつなぐためのトークンを作る。
+	CacheToken(ctx context.Context, cacheName, userID string) (string, error)
+}
 
 // Options は、Redis のつなぎ先である。
 type Options struct {
@@ -14,6 +27,10 @@ type Options struct {
 	Addr     string
 	Username string
 	Password string
+	// CacheName は、IAM の認証でつなぐ ElastiCache のキャッシュの名前である。空なら、Password でつなぐ。
+	CacheName string
+	// Tokens は、CacheName があるときに、接続を作るたびにトークンを作る部品である。
+	Tokens TokenSource
 	// Cluster は、クラスタの形でつなぐかである。本番は true、dev と test は false にする。
 	Cluster bool
 	// TLS は、TLS でつなぐかである。本番は true、dev と test は false にする。
@@ -27,6 +44,14 @@ func New(opts Options) redis.UniversalClient {
 		Username:      opts.Username,
 		Password:      opts.Password,
 		IsClusterMode: opts.Cluster,
+	}
+	if opts.CacheName != "" {
+		// トークンは15分で期限が切れるので、接続を作るたびに新しく作る
+		universal.CredentialsProviderContext = func(ctx context.Context) (string, string, error) {
+			token, err := opts.Tokens.CacheToken(ctx, opts.CacheName, opts.Username)
+			return opts.Username, token, err
+		}
+		universal.ConnMaxLifetime = iamConnMaxLifetime
 	}
 	if opts.TLS {
 		// ServerName は空にする。TLS の部品は、つなぐ先のホストの名前で証明書を確かめる。

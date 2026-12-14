@@ -136,6 +136,13 @@ func run(ctx context.Context, d deps) int {
 	logger.Info("migration_applied",
 		slog.Int("validated", len(result.Validated)), slog.Int("applied", len(result.Applied)))
 
+	// AWS のクライアントは、まとまりの spec が、機能のパッケージに渡す。本番の Redis につなぐトークンも作るので、Redis より先に作る
+	clients, err := d.newAWS(ctx, cfg.AWS)
+	if err != nil {
+		return fail(logger, "startup_failed", "AWS のクライアントを作れません", err)
+	}
+
+	cfg.Redis.Tokens = clients.CacheTokens
 	store := d.newRedis(cfg.Redis)
 	defer func() {
 		if err := store.Close(); err != nil {
@@ -144,12 +151,6 @@ func run(ctx context.Context, d deps) int {
 	}()
 	if err := store.Ping(ctx).Err(); err != nil {
 		return fail(logger, "startup_failed", "Redis につなげません", err)
-	}
-
-	// AWS のクライアントは、まとまりの spec が、機能のパッケージに渡す
-	clients, err := d.newAWS(ctx, cfg.AWS)
-	if err != nil {
-		return fail(logger, "startup_failed", "AWS のクライアントを作れません", err)
 	}
 
 	templates, err := d.mailTemplates()

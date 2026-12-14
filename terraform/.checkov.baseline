@@ -176,13 +176,6 @@
                         "CKV2_AWS_57",
                         "CKV_AWS_149"
                     ]
-                },
-                {
-                    "resource": "module.secrets_manager.aws_secretsmanager_secret.redis",
-                    "check_ids": [
-                        "CKV2_AWS_57",
-                        "CKV_AWS_149"
-                    ]
                 }
             ]
         },

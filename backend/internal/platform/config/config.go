@@ -89,10 +89,17 @@ const localstackEndpoint = "http://localstack:4566"
 
 // 秘密の値の名前である。terraform の Secrets Manager の秘密の値と同じ名前にする。
 const (
-	nameRDS   = "keirekipro/rds"
-	nameRedis = "keirekipro/redis"
-	nameJWT   = "keirekipro/jwt"
-	nameOIDC  = "keirekipro/oidc"
+	nameRDS  = "keirekipro/rds"
+	nameJWT  = "keirekipro/jwt"
+	nameOIDC = "keirekipro/oidc"
+)
+
+// 本番の Redis のつなぎ先を渡す環境変数の名前である。terraform の ECS のタスクの定義と同じ名前にする。
+const (
+	envRedisHost      = "KEIREKIPRO_REDIS_HOST"
+	envRedisPort      = "KEIREKIPRO_REDIS_PORT"
+	envRedisUsername  = "KEIREKIPRO_REDIS_USERNAME"
+	envRedisCacheName = "KEIREKIPRO_REDIS_CACHE_NAME"
 )
 
 // defaultAWSEndpoint は、KEIREKIPRO_AWS_ENDPOINT が無いときの AWS の接続先である。本番は空にし、本当の AWS につなぐ。
@@ -125,7 +132,7 @@ func Load(ctx context.Context, lookup Lookup) (Config, error) {
 	secrets := secretReader{client: clients.SecretsManager}
 
 	if env == EnvProd {
-		err = loadProdConnections(ctx, secrets, &cfg)
+		err = loadProdConnections(ctx, secrets, lookup, &cfg)
 	} else {
 		err = loadDevConnections(lookup, &cfg)
 	}
@@ -194,8 +201,8 @@ func defaultOIDC(lookup Lookup) OIDC {
 	}
 }
 
-// loadProdConnections は、本番のデータベースと Redis と JWT の値を秘密の値から読む。
-func loadProdConnections(ctx context.Context, secrets secretReader, cfg *Config) error {
+// loadProdConnections は、本番のデータベースと JWT の値を秘密の値から、Redis のつなぎ先を環境変数から読む。
+func loadProdConnections(ctx context.Context, secrets secretReader, lookup Lookup, cfg *Config) error {
 	rds, err := secrets.read(ctx, nameRDS, "host", "port", "database", "username", "password")
 	if err != nil {
 		return err
@@ -206,19 +213,8 @@ func loadProdConnections(ctx context.Context, secrets secretReader, cfg *Config)
 	}
 	cfg.Database = database.Options{Host: rds["host"], Port: rdsPort, Database: rds["database"], User: rds["username"], Password: rds["password"]}
 
-	redis, err := secrets.read(ctx, nameRedis, "redis-host", "redis-port", "redis-password", "redis-username")
-	if err != nil {
+	if cfg.Redis, err = loadProdRedis(lookup); err != nil {
 		return err
-	}
-	if _, err := parsePort(redis["redis-port"], nameRedis+" の redis-port"); err != nil {
-		return err
-	}
-	cfg.Redis = redisstore.Options{
-		Addr:     net.JoinHostPort(redis["redis-host"], redis["redis-port"]),
-		Username: redis["redis-username"],
-		Password: redis["redis-password"],
-		Cluster:  true,
-		TLS:      true,
 	}
 
 	jwt, err := secrets.read(ctx, nameJWT, "jwt-secret")
@@ -227,6 +223,27 @@ func loadProdConnections(ctx context.Context, secrets secretReader, cfg *Config)
 	}
 	cfg.JWT.Secret = jwt["jwt-secret"]
 	return nil
+}
+
+// loadProdRedis は、本番の Redis のつなぎ先を、ECS のタスクの定義(terraform/modules/ecs)が渡す環境変数から読む。
+// 本番は IAM の認証でつなぐので、パスワードを持たない。
+func loadProdRedis(lookup Lookup) (redisstore.Options, error) {
+	values := make(map[string]string)
+	for _, key := range []string{envRedisHost, envRedisPort, envRedisUsername, envRedisCacheName} {
+		if values[key] = getenv(lookup, key, ""); values[key] == "" {
+			return redisstore.Options{}, fmt.Errorf("config: 環境変数 %s の値がありません", key)
+		}
+	}
+	if _, err := parsePort(values[envRedisPort], envRedisPort); err != nil {
+		return redisstore.Options{}, err
+	}
+	return redisstore.Options{
+		Addr:      net.JoinHostPort(values[envRedisHost], values[envRedisPort]),
+		Username:  values[envRedisUsername],
+		CacheName: values[envRedisCacheName],
+		Cluster:   true,
+		TLS:       true,
+	}, nil
 }
 
 // loadDevConnections は、dev と test のデータベースと Redis と JWT の値を、DB_ と REDIS_ で始まる環境変数と JWT_SECRET から読む。

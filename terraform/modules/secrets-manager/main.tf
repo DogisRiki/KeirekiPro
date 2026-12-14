@@ -5,13 +5,6 @@ ephemeral "random_password" "rds" {
   special = false
 }
 
-# Random password for Redis (ephemeral: never stored in the state or plan files)
-# A new value is generated on every run, but it is only sent to AWS when secret_versions.redis changes
-ephemeral "random_password" "redis" {
-  length  = 32
-  special = false
-}
-
 # Random value for ALB Origin Verify header (the ALB listener rule and CloudFront have no write-only argument, so the value must stay stable across runs)
 resource "random_password" "alb_origin_verify" {
   length  = 64
@@ -30,17 +23,6 @@ resource "aws_secretsmanager_secret" "rds" {
 
   tags = {
     Name = "${var.project_name}/rds"
-  }
-}
-
-# Redis Secret
-resource "aws_secretsmanager_secret" "redis" {
-  name                    = "${var.project_name}/redis"
-  description             = "ElastiCache Redis connection information"
-  recovery_window_in_days = 7
-
-  tags = {
-    Name = "${var.project_name}/redis"
   }
 }
 

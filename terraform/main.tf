@@ -73,11 +73,9 @@ module "rds" {
 module "elasticache" {
   source = "./modules/elasticache"
 
-  project_name              = var.project_name
-  private_subnet_ids        = module.vpc.private_subnet_ids
-  security_group_id         = module.vpc.redis_security_group_id
-  app_user_password         = module.secrets_manager.redis_password
-  app_user_password_version = var.secret_versions.redis
+  project_name       = var.project_name
+  private_subnet_ids = module.vpc.private_subnet_ids
+  security_group_id  = module.vpc.redis_security_group_id
 }
 
 # RDS Secret Version (created after RDS to avoid circular dependency)
@@ -91,18 +89,6 @@ resource "aws_secretsmanager_secret_version" "rds" {
     password = module.secrets_manager.rds_password
   })
   secret_string_wo_version = var.secret_versions.rds
-}
-
-# Redis Secret Version (created after ElastiCache to avoid circular dependency)
-resource "aws_secretsmanager_secret_version" "redis" {
-  secret_id = module.secrets_manager.redis_secret_id
-  secret_string_wo = jsonencode({
-    "redis-host"     = module.elasticache.endpoint
-    "redis-port"     = tostring(module.elasticache.port)
-    "redis-password" = module.secrets_manager.redis_password
-    "redis-username" = module.elasticache.username
-  })
-  secret_string_wo_version = var.secret_versions.redis
 }
 
 # ACM Module
@@ -190,6 +176,8 @@ module "iam" {
   project_name          = var.project_name
   aws_account_id        = data.aws_caller_identity.current.account_id
   s3_storage_bucket_arn = module.s3.storage_bucket_arn
+  redis_cache_arn       = module.elasticache.cache_arn
+  redis_user_arn        = module.elasticache.user_arn
 }
 
 # ECS Module - パブリックサブネットに変更
@@ -205,6 +193,10 @@ module "ecs" {
   target_group_arn        = module.alb.target_group_arn
   log_group_name          = aws_cloudwatch_log_group.ecs.name
   ecr_repository_url      = aws_ecr_repository.backend.repository_url
+  redis_host              = module.elasticache.endpoint
+  redis_port              = module.elasticache.port
+  redis_username          = module.elasticache.username
+  redis_cache_name        = module.elasticache.cluster_id
 }
 
 # CloudWatch Module (alarms, SNS, dashboard)

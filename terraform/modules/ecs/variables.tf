@@ -42,3 +42,23 @@ variable "ecr_repository_url" {
   description = "ECR repository URL"
   type        = string
 }
+
+variable "redis_host" {
+  description = "ElastiCache Serverless endpoint address"
+  type        = string
+}
+
+variable "redis_port" {
+  description = "ElastiCache Serverless endpoint port"
+  type        = number
+}
+
+variable "redis_username" {
+  description = "ElastiCache RBAC user name for the application"
+  type        = string
+}
+
+variable "redis_cache_name" {
+  description = "ElastiCache Serverless cache name"
+  type        = string
+}

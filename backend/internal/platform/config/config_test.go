@@ -67,14 +67,25 @@ func oidcSecrets() map[string]string {
 	}
 }
 
-// prodSecrets は、本番の4つの秘密の値である。キーの名前は terraform/main.tf と同じである。
+// prodSecrets は、本番の3つの秘密の値である。キーの名前は terraform/main.tf と同じである。
 func prodSecrets() map[string]string {
 	secrets := oidcSecrets()
 	secrets["keirekipro/rds"] = `{"host":"rds.example","port":"5433","database":"keireki","username":"app","password":"rds-password-value"}`
-	secrets["keirekipro/redis"] = `{"redis-host":"redis.example","redis-port":"6380","redis-password":"redis-password-value","redis-username":"app-user",` +
-		`"spring.data.redis.cluster.nodes":"redis.example:6380","spring.data.redis.username":"app-user"}`
 	secrets["keirekipro/jwt"] = `{"jwt-secret":"jwt-secret-value"}`
 	return secrets
+}
+
+// prodEnv は、本番の ECS のタスクの定義が渡す環境変数に、Secrets Manager の代わりの接続先を足したものである。
+// KEIREKIPRO_REDIS_ で始まる名前は terraform/modules/ecs/main.tf と同じである。
+func prodEnv(endpoint string) map[string]string {
+	return map[string]string{
+		"KEIREKIPRO_ENV":              "prod",
+		"KEIREKIPRO_AWS_ENDPOINT":     endpoint,
+		"KEIREKIPRO_REDIS_HOST":       "redis.example",
+		"KEIREKIPRO_REDIS_PORT":       "6380",
+		"KEIREKIPRO_REDIS_USERNAME":   "app-user",
+		"KEIREKIPRO_REDIS_CACHE_NAME": "app-cache",
+	}
 }
 
 // envOf は、渡した組だけを持つ環境変数の読み手を作る。
@@ -85,16 +96,13 @@ func envOf(values map[string]string) Lookup {
 	}
 }
 
-// 本番では、4つの秘密の値の決まったキーを読み、本番の既定の値を持つことを確かめる。
+// 本番では、3つの秘密の値の決まったキーと、Redis のつなぎ先の環境変数を読み、本番の既定の値を持つことを確かめる。
 func TestLoad_ProdReadsSecretKeys(t *testing.T) {
 	server := fakeSecretsManager(t, prodSecrets())
-	cfg, err := Load(t.Context(), envOf(map[string]string{
-		"KEIREKIPRO_ENV":          "prod",
-		"KEIREKIPRO_AWS_ENDPOINT": server.URL,
-		// 本番では、dev と test の環境変数を読まない
-		"DB_HOST":    "ignored",
-		"JWT_SECRET": "ignored",
-	}))
+	env := prodEnv(server.URL)
+	// 本番では、dev と test の環境変数を読まない
+	env["DB_HOST"], env["REDIS_HOST"], env["JWT_SECRET"] = "ignored", "ignored", "ignored"
+	cfg, err := Load(t.Context(), envOf(env))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -106,7 +114,7 @@ func TestLoad_ProdReadsSecretKeys(t *testing.T) {
 	if cfg.Database != wantDB {
 		t.Errorf("Database = %+v, want %+v", cfg.Database, wantDB)
 	}
-	wantRedis := redisstore.Options{Addr: "redis.example:6380", Username: "app-user", Password: "redis-password-value", Cluster: true, TLS: true}
+	wantRedis := redisstore.Options{Addr: "redis.example:6380", Username: "app-user", CacheName: "app-cache", Cluster: true, TLS: true}
 	if cfg.Redis != wantRedis {
 		t.Errorf("Redis = %+v, want %+v", cfg.Redis, wantRedis)
 	}
@@ -140,7 +148,7 @@ func TestLoad_ProdReadsSecretKeys(t *testing.T) {
 
 // 足りないキーと読めない秘密の値を、値を書かずに、秘密の値の名前とキーの名前でエラーにすることを確かめる。
 func TestLoad_MissingKeyErrorHasNoValue(t *testing.T) {
-	values := []string{"rds-password-value", "redis-password-value", "jwt-secret-value", "google-secret-value", "github-secret-value", "rds.example", "not-a-port"}
+	values := []string{"rds-password-value", "jwt-secret-value", "google-secret-value", "github-secret-value", "rds.example", "not-a-port"}
 	cases := []struct {
 		name   string
 		change func(secrets map[string]string)
@@ -159,13 +167,6 @@ func TestLoad_MissingKeyErrorHasNoValue(t *testing.T) {
 				s["keirekipro/jwt"] = `{"jwt-secret":""}`
 			},
 			want: []string{"keirekipro/jwt", "jwt-secret"},
-		},
-		{
-			name: "利用者の名前が無い Redis の秘密の値",
-			change: func(s map[string]string) {
-				s["keirekipro/redis"] = `{"redis-host":"redis.example","redis-port":"6380","redis-password":"redis-password-value"}`
-			},
-			want: []string{"keirekipro/redis", "redis-username"},
 		},
 		{
 			name: "ポートが数でない",
@@ -201,7 +202,7 @@ func TestLoad_MissingKeyErrorHasNoValue(t *testing.T) {
 			secrets := prodSecrets()
 			tc.change(secrets)
 			server := fakeSecretsManager(t, secrets)
-			_, err := Load(t.Context(), envOf(map[string]string{"KEIREKIPRO_ENV": "prod", "KEIREKIPRO_AWS_ENDPOINT": server.URL}))
+			_, err := Load(t.Context(), envOf(prodEnv(server.URL)))
 			if err == nil {
 				t.Fatal("Load の誤り = nil, want 誤り")
 			}
@@ -214,6 +215,27 @@ func TestLoad_MissingKeyErrorHasNoValue(t *testing.T) {
 				if strings.Contains(err.Error(), value) {
 					t.Errorf("誤り %q に値 %q が書かれています", err, value)
 				}
+			}
+		})
+	}
+}
+
+// 本番の Redis のつなぎ先の環境変数が足りないか、ポートが数でないときに、その環境変数の名前でエラーにすることを確かめる。
+func TestLoad_ProdRejectsBadRedisEnv(t *testing.T) {
+	server := fakeSecretsManager(t, prodSecrets())
+	for _, tc := range []struct{ key, value string }{
+		{"KEIREKIPRO_REDIS_HOST", ""},
+		{"KEIREKIPRO_REDIS_PORT", ""},
+		{"KEIREKIPRO_REDIS_USERNAME", ""},
+		{"KEIREKIPRO_REDIS_CACHE_NAME", ""},
+		{"KEIREKIPRO_REDIS_PORT", "not-a-port"},
+	} {
+		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
+			env := prodEnv(server.URL)
+			env[tc.key] = tc.value
+			_, err := Load(t.Context(), envOf(env))
+			if err == nil || !strings.Contains(err.Error(), tc.key) {
+				t.Errorf("Load の誤り = %v, want %s の誤り", err, tc.key)
 			}
 		})
 	}
@@ -345,7 +367,9 @@ func TestLoad_CORSAllowedOriginsByEnv(t *testing.T) {
 	} {
 		t.Run(tc.env, func(t *testing.T) {
 			server := fakeSecretsManager(t, tc.secrets)
-			cfg, err := Load(t.Context(), envOf(map[string]string{"KEIREKIPRO_ENV": tc.env, "KEIREKIPRO_AWS_ENDPOINT": server.URL}))
+			env := prodEnv(server.URL)
+			env["KEIREKIPRO_ENV"] = tc.env
+			cfg, err := Load(t.Context(), envOf(env))
 			if err != nil {
 				t.Fatalf("Load: %v", err)
 			}
@@ -411,7 +435,8 @@ func TestLoad_DevAppOverride(t *testing.T) {
 	} {
 		t.Run(tc.env, func(t *testing.T) {
 			server := fakeSecretsManager(t, tc.secrets)
-			values := map[string]string{"KEIREKIPRO_ENV": tc.env, "KEIREKIPRO_AWS_ENDPOINT": server.URL}
+			values := prodEnv(server.URL)
+			values["KEIREKIPRO_ENV"] = tc.env
 			for k, v := range override {
 				values[k] = v
 			}
