@@ -63,46 +63,6 @@ resource "aws_secretsmanager_secret_version" "jwt" {
   secret_string_wo_version = var.secret_versions.jwt
 }
 
-# Google OAuth Secret
-resource "aws_secretsmanager_secret" "google_oauth" {
-  name                    = "${var.project_name}/oidc/google"
-  description             = "Google OAuth client credentials"
-  recovery_window_in_days = 7
-
-  tags = {
-    Name = "${var.project_name}/oidc/google"
-  }
-}
-
-resource "aws_secretsmanager_secret_version" "google_oauth" {
-  secret_id = aws_secretsmanager_secret.google_oauth.id
-  secret_string_wo = jsonencode({
-    client_id     = var.google_oauth_client_id
-    client_secret = var.google_oauth_client_secret
-  })
-  secret_string_wo_version = var.secret_versions.google_oauth
-}
-
-# GitHub OAuth Secret
-resource "aws_secretsmanager_secret" "github_oauth" {
-  name                    = "${var.project_name}/oidc/github"
-  description             = "GitHub OAuth client credentials"
-  recovery_window_in_days = 7
-
-  tags = {
-    Name = "${var.project_name}/oidc/github"
-  }
-}
-
-resource "aws_secretsmanager_secret_version" "github_oauth" {
-  secret_id = aws_secretsmanager_secret.github_oauth.id
-  secret_string_wo = jsonencode({
-    client_id     = var.github_oauth_client_id
-    client_secret = var.github_oauth_client_secret
-  })
-  secret_string_wo_version = var.secret_versions.github_oauth
-}
-
 # OIDC Secret (Google and GitHub OAuth client credentials in one secret)
 resource "aws_secretsmanager_secret" "oidc" {
   name                    = "${var.project_name}/oidc"

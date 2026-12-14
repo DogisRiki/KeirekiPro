@@ -44,8 +44,6 @@ variable "secret_versions" {
     rds               = number
     redis             = number
     jwt               = number
-    google_oauth      = number
-    github_oauth      = number
     oidc              = number
     alb_origin_verify = number
   })
