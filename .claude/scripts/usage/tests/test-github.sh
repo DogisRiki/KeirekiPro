@@ -19,6 +19,9 @@ cp "$HERE/fixtures/fake-gh.sh" "$TMP_ROOT/bin/gh"
 chmod +x "$TMP_ROOT/bin/gh"
 PATH="$TMP_ROOT/bin:$PATH"
 export PATH
+# 読み取りが通信の失敗で失敗したあと、読み直す前に待つ秒数を 0 にする(既定の秒数は test-read-retry.sh で確かめる)
+KP_USAGE_TEST_READ_WAIT=0
+export KP_USAGE_TEST_READ_WAIT
 
 # 一覧を読み直す前に待つ秒数を 0 にする(既定の10秒は「一覧を読み直す前に待つ」で確かめる)
 KP_USAGE_TEST_LIST_REREAD=0
@@ -366,6 +369,12 @@ check "標準エラーの理由の行が、失敗した gh の呼び出しと gh
 rm -f "$FAKE_GH_DIR/fail"
 run reported 99
 check "無い Issue の番号では、何も出さずに 1 で終わる" "$RC/$OUT/$(nlines "$ERR")" "1//1"
+
+printf '2\tissues/1/comments\tread tcp: wsarecv: A connection attempt failed\n' >"$FAKE_GH_DIR/flaky"
+: >"$FAKE_GH_DIR/calls.log"
+run reported 1
+check "読み取りが通信の失敗で2回失敗しても、読み直して、失敗しないときと同じ答えを出す" "$RC/$OUT/$ERR/$(ncalls)" "0/$URL/1#issuecomment-138//3"
+rm -f "$FAKE_GH_DIR/flaky"
 
 newgh broken
 printf '%s\n' '{"issues":[{"number":1,"title":"t","body":"","state":"open","locked":false,"author_association":"OWNER","comments":[{"id":1,"body":["<!-- keirekipro-usage-report:v1 issue=1 -->"],"author_association":"OWNER"},{"id":2,"body":"<!-- keirekipro-usage-report:v1 issue=1 -->","author_association":["OWNER"]}]}]}' >"$FAKE_GH_DIR/db.json"
@@ -1057,6 +1066,13 @@ rm -f "$FAKE_GH_DIR/fail"
 grep -v -e '^### 直す案$' -e '^- \[501-' "$FIND" >"$TMP_ROOT/no-proposals.md"
 run publish 501 --draft "$DRAFT" --findings "$TMP_ROOT/no-proposals.md"
 check "案の無い所見で書き直すと、前に書けなかった集計の proposals_pending を消し、案の索引を書かない" "$RC/$(statejson issues/501.json)/$(dbq 'idx_ids(1)')" "0/{}/"
+newgh publish-comment-flaky
+mkdb "$PUBDB"
+rm -rf "$STATE"
+printf '1\t^issue comment 501 \tread tcp: wsarecv: A connection attempt failed\n' >"$FAKE_GH_DIR/flaky"
+run publish 501 --draft "$DRAFT" --findings "$FIND"
+check "集計のコメントを書く呼び出しが通信の失敗で失敗したら、publish は書き込みをやり直さずに 1 で終わる" \
+    "$RC/$(nlines "$ERR")/$(calls | tr '|' '\n' | grep -c '^issue comment 501 ')" "1/1/1"
 newgh publish-index-fail
 mkdb "$PUBDB"
 rm -rf "$STATE"

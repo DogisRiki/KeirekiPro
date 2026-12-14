@@ -25,6 +25,9 @@
 #   - check_runs: {"<sha>": [{name,status,conclusion}, ...]}。無い sha は 422 で失敗する
 # - fail: 1行に1つの perl の正規表現。呼ばれた引数を空白でつないだ文字列に当たると、
 #   偽の gh は何もせずに 1 で終わる
+# - flaky: 1行に「<回数><タブ><perl の正規表現><タブ><標準エラーに出す文>」。呼ばれた引数を空白でつないだ文字列に
+#   当たる呼び出しを、その回数だけ、標準出力に途中までの応答を出してから、文を出して 1 で終わらせる。
+#   残りの回数はこのファイルに書き戻す。そのあとの呼び出しには、ふつうに答える
 #
 # 偽の gh が書くファイル
 # - calls.log: 呼ばれた引数を、1回の呼び出しにつき1行、空白でつないで書く
@@ -80,6 +83,19 @@ flock $lockfh, LOCK_EX;
             fail_with("fake-gh: forced failure ($re)") if $joined =~ /$re/;
         }
         close $f;
+    }
+    if (open my $f, '<', "$dir/flaky") {
+        my @rows = map { chomp; [split /\t/, $_, 3] } <$f>;
+        close $f;
+        my ($hit) = grep { $_->[0] > 0 && $joined =~ /$_->[1]/ } @rows;
+        if ($hit) {
+            $hit->[0]--;
+            open my $o, '>', "$dir/flaky" or unsupported("cannot write $dir/flaky: $!");
+            print {$o} join("\t", @$_), "\n" for @rows;
+            close $o;
+            print '[{"partial":';
+            fail_with($hit->[2]);
+        }
     }
 }
 

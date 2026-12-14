@@ -24,6 +24,9 @@ cp "$HERE/fixtures/fake-gh.sh" "$TMP_ROOT/bin/gh"
 chmod +x "$TMP_ROOT/bin/gh"
 PATH="$TMP_ROOT/bin:$PATH"
 export PATH
+# 読み取りが通信の失敗で失敗したあと、読み直す前に待つ秒数を 0 にする(既定の秒数は test-read-retry.sh で確かめる)
+KP_USAGE_TEST_READ_WAIT=0
+export KP_USAGE_TEST_READ_WAIT
 
 # 日付は所有者の PC の時間帯で書くので、テストは時間帯を日本の時間に決める
 TZ=JST-9
@@ -205,6 +208,12 @@ mkdb 'prs => [ pr(12, "CLOSED", "Closes #501\n", "feat/c", undef, undef), pr(10,
 rm -rf "$OUTD"
 run 501
 check "Issue を閉じる PR が無いと、集計を作らずに 1 で終わる" "$RC/$(rj 1)/$(printf '%s' "$ERR" | grep -c 'Issue #501 を閉じる PR')" "1/none/1"
+mkdb 'prs => [ pr(10, "MERGED", "Closes #501\n", "feat/a", "2026-10-20T03:00:00Z", "'"$SHA10"'") ]'
+printf '3\t^pr list \tread tcp: wsarecv: A connection attempt failed\n' >"$FAKE_GH_DIR/flaky"
+run 501
+check "gh の読み取りが通信の失敗で3回失敗しても、読み直して集計を作る" "$RC/$(rj 'J(R("prs"))')/$(cut -f 1 "$FAKE_GH_DIR/flaky")" "0/[10]/0"
+rm -f "$FAKE_GH_DIR/flaky"
+rm -rf "$OUTD"
 printf '%s\n' '^pr list' >"$FAKE_GH_DIR/fail"
 run 501
 check "gh の読み取りに失敗すると、集計を作らずに 1 で終わる" "$RC/$(rj 1)" "1/none"
