@@ -9,6 +9,7 @@
 # mainへのpushでは、検査が通ったPRだけを更新する。更新するとPRの検査が最初からやり直しに
 # なるため、検査の途中や赤のPRを更新すると、マージされないのにやり直しだけが増える(#889)。
 # 更新するPRは select-prs-to-update.sh が選ぶ(「検査が通った」の決め方はその冒頭)。
+# escape-hatch が動いている途中のPRも更新しない(#1201)。
 # mainが進んだ時点で検査が通っていなかったPRは、検査が終わったとき(workflow_run)に
 # 選び直す。この起点が無いと、検査が通ったあとも古いままで、次にmainへpushされるまで止まる。
 # workflow_run は main のワークフローとスクリプトで動き、PRのコードを実行しない。
@@ -17,6 +18,8 @@
 # PRを出したとき(opened / reopened / ready_for_review)にも、そのPRだけを更新する。
 # mainへのpushだけを起点にすると、最後のpushのあとに古いmainから作ったブランチで
 # 出したPRは、次にmainへpushされるまで out-of-date のまま止まるため。
+# この起点では、検査が終わるのを待たずに更新する。出した直後なら、やり直しになる検査は
+# 始まったばかりで、待ってから更新すると検査を最後まで2回流すことになる(#1201)。
 # mainと衝突しているPRでは GitHub が pull_request のワークフローを起動しないので、
 # PRの起点では動かない。衝突の解消は、PRを出した側(/ship-it の見届け)が受け持つ。
 # https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request

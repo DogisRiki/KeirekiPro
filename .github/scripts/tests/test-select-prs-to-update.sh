@@ -6,6 +6,7 @@
 # 終了コード・gh の呼び出しを確かめる。
 #   検査が通っていない PR は選ばれない(main を取り込まれない)
 #   検査が通っていて main より古い PR は選ばれる(main を取り込まれる)
+#   escape-hatch が動いている途中の PR は選ばれない。承認待ちの赤で終わった PR は選ばれる
 #
 # 対象の PR を決める式(TARGET_FILTER)は、update-pr-branches.yaml から読み取って使う。
 # ワークフローが渡す式そのものを確かめるためである。
@@ -70,12 +71,13 @@ STUB
 chmod +x "$WORK/bin/gh"
 : >"$WORK/unexpected.log"
 
-# 期待一覧の見本。数える検査は build と lint。gate は承認で結果が変わる検査、
-# paused は止めてある検査で、どちらも数えない。
+# 期待一覧の見本。数える検査は build と lint。escape-hatch と gate は承認で結果が変わる検査、
+# paused は止めてある検査で、どれも数えない。escape-hatch だけは、動いている途中かを見る。
 cat >"$WORK/checks.json" <<'JSON'
 {"checks": [
   {"context": "build", "mode": "always", "state": "active", "approval_gated": false},
   {"context": "lint", "mode": "conditional", "state": "active", "approval_gated": false},
+  {"context": "escape-hatch", "mode": "always", "state": "active", "approval_gated": true},
   {"context": "gate", "mode": "always", "state": "active", "approval_gated": true},
   {"context": "paused", "mode": "always", "state": "paused", "approval_gated": false}
 ]}
@@ -209,6 +211,34 @@ set_behind "$SHA_A" 3
 run
 expect "通った検査のあとに同じ名前の検査が動き直している PR は選ばれない" 0 ""
 
+# === escape-hatch が動いている途中の PR は選ばれない ================================
+for status in queued in_progress; do
+    reset_scenario
+    add_pr 11 "$SHA_A"
+    set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 "escape-hatch:${status}:-:3"
+    set_behind "$SHA_A" 3
+    run
+    expect "escape-hatch が ${status} の PR は選ばれない" 0 ""
+    expect_err "escape-hatch が ${status} の PR は、理由を出す" "#11: 検査が通っていないため、合わせません(escape-hatch は動いている途中)"
+done
+
+# 所有者の承認で動く実行と、push で動く実行は、同じコミットに同じ名前の結果を別々に作る
+reset_scenario
+add_pr 11 "$SHA_A"
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 escape-hatch:in_progress:-:3 escape-hatch:completed:success:4
+set_behind "$SHA_A" 3
+run
+expect "escape-hatch の実行が2つあり、先に作られたほうが動いている途中の PR は選ばれない" 0 ""
+
+for conclusion in success failure cancelled; do
+    reset_scenario
+    add_pr 11 "$SHA_A"
+    set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 "escape-hatch:completed:${conclusion}:3"
+    set_behind "$SHA_A" 3
+    run
+    expect "escape-hatch が ${conclusion} で終わった PR は選ばれる" 0 "11"
+done
+
 # === 検査が通った PR は選ばれる ====================================================
 reset_scenario
 add_pr 11 "$SHA_A"
@@ -302,6 +332,10 @@ set_behind "$SHA_A" 1
 run
 expect "本物の期待一覧で、承認で結果が変わる4つの検査だけが赤の PR は選ばれる" 0 "11"
 
+set_runs "$SHA_A" "${specs[@]}" escape-hatch:in_progress:-:901
+run
+expect "本物の期待一覧で、escape-hatch が動いている途中の PR は選ばれない" 0 ""
+
 mapfile -t specs < <(real_specs "backend-test")
 set_runs "$SHA_A" "${specs[@]}"
 run
@@ -353,7 +387,7 @@ run
 expect "main との比較の応答の形が違えば、選ばず失敗にする" 1 ""
 expect_err "main との比較の応答の形が違えば、調べられないと出す" "main より古いかを調べられない"
 
-for bad in '{"checks": []}' '{"checks": [{"context": "build", "state": "active"}]}' '{"checks": [{"context": "gate", "state": "active", "approval_gated": true}]}' 'not json'; do
+for bad in '{"checks": []}' '{"checks": [{"context": "build", "state": "active"}]}' '{"checks": [{"context": "gate", "state": "active", "approval_gated": true}]}' '{"checks": [{"context": "build", "state": "active", "approval_gated": false}]}' '{"checks": [{"context": "escape-hatch", "state": "active", "approval_gated": true}]}' 'not json'; do
     reset_scenario
     add_pr 11 "$SHA_A"
     set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
