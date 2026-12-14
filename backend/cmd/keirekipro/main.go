@@ -1,7 +1,8 @@
 // Command keirekipro は、backend の起動の入口である。
 //
-// 入口は、設定を読み、表の形の履歴を確かめ、データベースと Redis と AWS と PDF の部品をつなぎ、
-// HTTP の受け口を 8080 で開く。業務の処理は持たない。
+// 引数が無いとき、入口は、設定を読み、データベースと Redis と AWS と PDF の部品をつなぎ、
+// HTTP の受け口を 8080 で開く。引数が migrate のとき、入口は、データベースの管理者でつなぎ、
+// マイグレーションを適用し、アプリの利用者の権限を付けて終わる。業務の処理は持たない。
 package main
 
 import (
@@ -38,6 +39,8 @@ import (
 var version = "dev"
 
 const (
+	// migrateCommand は、マイグレーションを適用して終わる動きを選ぶ引数である。
+	migrateCommand = "migrate"
 	// serviceName は、ログの service.name に書く名前である。
 	serviceName = "keirekipro"
 	// listenAddr は、HTTP の受け口を開く場所である。コンテナの外から届くように、すべての宛先で 8080 を開く。
@@ -79,14 +82,14 @@ type deps struct {
 }
 
 func main() {
-	os.Exit(start())
+	os.Exit(start(os.Args[1:]))
 }
 
 // start は、SIGTERM と割り込みで終わる context で、本当のつなぎ方を使って入口を動かす。
-func start() int {
+func start(args []string) int {
 	ctx, stop := signalContext()
 	defer stop()
-	return run(ctx, deps{
+	return dispatch(ctx, args, deps{
 		lookup: os.LookupEnv,
 		stdout: os.Stdout,
 		listen: func() (net.Listener, error) {
@@ -107,6 +110,51 @@ func signalContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 }
 
+// dispatch は、引数 args が選ぶ動きを動かす。知らない引数のときは、何も動かさずに、理由をログに書いて1を返す。
+func dispatch(ctx context.Context, args []string, d deps) int {
+	switch {
+	case len(args) == 0:
+		return run(ctx, d)
+	case len(args) == 1 && args[0] == migrateCommand:
+		return runMigrate(ctx, d)
+	default:
+		return fail(newLogger(d.stdout, ""), "startup_failed", "引数を読めません",
+			fmt.Errorf("引数は、無しか %s の1つにしてください: %q", migrateCommand, args))
+	}
+}
+
+// runMigrate は、データベースの管理者でつなぎ、表の形の履歴を確かめ、まだ当てていないマイグレーションを版の順に当て、
+// アプリの利用者の権限を付けて0を返す。どこかが失敗したときは、理由をログに書いて1を返す。
+func runMigrate(ctx context.Context, d deps) int {
+	logger := newLogger(d.stdout, "")
+	cfg, err := config.LoadMigration(ctx, d.lookup)
+	if err != nil {
+		return fail(logger, "migration_failed", "設定を読めません", err)
+	}
+	logger = newLogger(d.stdout, string(cfg.Env))
+
+	pool, err := database.Open(ctx, cfg.Admin)
+	if err != nil {
+		return fail(logger, "migration_failed", "データベースにつなげません", err)
+	}
+	defer pool.Close()
+
+	files, err := d.migrations()
+	if err != nil {
+		return fail(logger, "migration_failed", "マイグレーションのファイルを読めません", err)
+	}
+	result, err := migrate.Run(ctx, pool, files, migrate.Apply)
+	if err != nil {
+		return fail(logger, "migration_failed", "表の形の履歴を確かめられません", err)
+	}
+	if err := migrate.GrantApp(ctx, pool, cfg.App.User, cfg.App.Password); err != nil {
+		return fail(logger, "migration_failed", "アプリの利用者の権限を付けられません", err)
+	}
+	logger.Info("migration_applied",
+		slog.Int("validated", len(result.Validated)), slog.Int("applied", len(result.Applied)))
+	return 0
+}
+
 // run は、部品をつないで HTTP の受け口を開き、ctx が終わるまで要求を受ける。
 // ctx が終わったら、新しい接続を断り、受けている要求が終わるのを待ってから、部品を閉じて0を返す。
 // 起動のどこかが失敗したときと、待つ時間を過ぎたときは、理由をログに書いて1を返す。
@@ -123,18 +171,6 @@ func run(ctx context.Context, d deps) int {
 		return fail(logger, "startup_failed", "データベースにつなげません", err)
 	}
 	defer pool.Close()
-
-	files, err := d.migrations()
-	if err != nil {
-		return fail(logger, "startup_failed", "マイグレーションのファイルを読めません", err)
-	}
-	// 表の形の履歴を確かめ、まだ当てていないマイグレーションを、履歴の続きとして版の順に当てる
-	result, err := migrate.Run(ctx, pool, files, migrate.Apply)
-	if err != nil {
-		return fail(logger, "startup_failed", "表の形の履歴を確かめられません", err)
-	}
-	logger.Info("migration_applied",
-		slog.Int("validated", len(result.Validated)), slog.Int("applied", len(result.Applied)))
 
 	// AWS のクライアントは、まとまりの spec が、機能のパッケージに渡す。本番の Redis につなぐトークンも作るので、Redis より先に作る
 	clients, err := d.newAWS(ctx, cfg.AWS)

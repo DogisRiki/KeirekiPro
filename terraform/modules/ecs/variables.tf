@@ -62,3 +62,8 @@ variable "redis_cache_name" {
   description = "ElastiCache Serverless cache name"
   type        = string
 }
+
+variable "rds_secret_arn" {
+  description = "RDS master user secret ARN injected into the migration container"
+  type        = string
+}

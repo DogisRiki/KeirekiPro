@@ -47,8 +47,10 @@ const (
 	// postgresImage と valkeyImage は、開発環境の db と redis のサービスと同じ版である。
 	postgresImage = "postgres:17.11-alpine"
 	valkeyImage   = "valkey/valkey:8.0.12-alpine"
-	// valueDB は、テストの Postgres の利用者のパスワードである。ログに書かれないことを確かめる。
+	// valueDB は、テストの Postgres の管理者のパスワードである。ログに書かれないことを確かめる。
 	valueDB = "main-test-db-value"
+	// valueApp は、テストの Postgres のアプリの利用者のパスワードである。ログに書かれないことを確かめる。
+	valueApp = "main-test-app-value"
 	// valueGoogle は、外部のログインの秘密の値である。ログに書かれないことを確かめる。
 	valueGoogle = "main-test-google-value"
 )
@@ -137,8 +139,8 @@ func endpoint(ctx context.Context, container testcontainers.Container, port stri
 	return host, p, nil
 }
 
-// newDatabase は、テストのための空のデータベースを作り、その名前を返す。
-func newDatabase(t *testing.T) string {
+// newEmptyDatabase は、テストのための空のデータベースを作り、その名前を返す。
+func newEmptyDatabase(t *testing.T) string {
 	t.Helper()
 	name := fmt.Sprintf("main_%d", databaseSeq.Add(1))
 	if _, err := adminPool.Exec(t.Context(), "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
@@ -147,7 +149,18 @@ func newDatabase(t *testing.T) string {
 	return name
 }
 
-// connect は、テストのデータベース name につなぐ。つないだ接続は、テストの終わりに閉じる。
+// newDatabase は、入口の migrate の動きで表とアプリの利用者を用意したデータベースを作り、その名前を返す。
+func newDatabase(t *testing.T) string {
+	t.Helper()
+	name := newEmptyDatabase(t)
+	h := newHarness(t, testEnv(t, name))
+	if code := h.runOnce(t, "migrate"); code != 0 {
+		t.Fatalf("データベース %s の表を用意できません(終了コード %d): %s", name, code, h.logs.String())
+	}
+	return name
+}
+
+// connect は、テストのデータベース name に、管理者でつなぐ。つないだ接続は、テストの終わりに閉じる。
 func connect(t *testing.T, name string) *pgxpool.Pool {
 	t.Helper()
 	pool, err := pgxpool.New(t.Context(), fmt.Sprintf("postgres://postgres:%s@%s/%s?sslmode=disable",
@@ -202,8 +215,8 @@ func testEnv(t *testing.T, database string) map[string]string {
 		"DB_HOST":                 dbHost,
 		"DB_PORT":                 dbPort,
 		"DB_NAME":                 database,
-		"DB_USERNAME":             "postgres",
-		"DB_PASSWORD":             valueDB,
+		"DB_PASSWORD":             valueApp,
+		"DB_ADMIN_PASSWORD":       valueDB,
 		"REDIS_HOST":              redisHost,
 		"REDIS_PORT":              redisPort,
 	}
@@ -314,11 +327,11 @@ func newHarness(t *testing.T, env map[string]string) *harness {
 	return h
 }
 
-// runOnce は、起動が失敗する入口を動かし、終了コードを返す。1分で終わらなければ失敗にする。
-func (h *harness) runOnce(t *testing.T) int {
+// runOnce は、起動が失敗する入口か、args で選んだ、すぐに終わる動きを動かし、終了コードを返す。1分で終わらなければ失敗にする。
+func (h *harness) runOnce(t *testing.T, args ...string) int {
 	t.Helper()
 	done := make(chan int, 1)
-	go func() { done <- run(t.Context(), h.deps) }()
+	go func() { done <- dispatch(t.Context(), args, h.deps) }()
 	select {
 	case code := <-done:
 		return code
@@ -335,7 +348,7 @@ func (h *harness) start(t *testing.T) (stop context.CancelFunc, done <-chan int)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	exited := make(chan int, 1)
-	go func() { exited <- run(ctx, h.deps) }()
+	go func() { exited <- dispatch(ctx, nil, h.deps) }()
 	deadline := time.Now().Add(time.Minute)
 	for {
 		select {
@@ -370,7 +383,7 @@ func assertFailed(t *testing.T, h *harness, code int, event, reason string) {
 	if !strings.Contains(message, reason) || field(record, "log.level") != "ERROR" || field(record, "service.name") != "keirekipro" {
 		t.Errorf("%s のログ = %v, want ERROR で、誤りの文に %q を含む", event, record, reason)
 	}
-	for _, secret := range []string{valueDB, valueGoogle} {
+	for _, secret := range []string{valueDB, valueApp, valueGoogle} {
 		if strings.Contains(h.logs.String(), secret) {
 			t.Errorf("ログに秘密の値を書いています: %s", h.logs.String())
 		}
@@ -391,59 +404,49 @@ func closedPort(t *testing.T) string {
 	return port
 }
 
-// 表の形の履歴が合わないときは、受け口を開かずに、終了コード1で終わることを確かめる。
-func TestRun_ExitsWithCode1OnMigrateError(t *testing.T) {
+// 入口の migrate の動きが、履歴が合わないときに、理由をログに書き、終了コード1で終わることを確かめる。
+func TestMigrate_ExitsWithCode1OnMigrateError(t *testing.T) {
 	name := newDatabase(t)
 	env := testEnv(t, name)
 	pool := connect(t, name)
-	files, err := backend.Migrations()
-	if err != nil {
-		t.Fatalf("マイグレーションのファイルを読めません: %v", err)
-	}
-	if _, err := migrate.Run(t.Context(), pool, files, migrate.Apply); err != nil {
-		t.Fatalf("V1〜V7 を適用できません: %v", err)
-	}
 	if _, err := pool.Exec(t.Context(), `UPDATE flyway_schema_history SET checksum = checksum + 1 WHERE version = '1'`); err != nil {
 		t.Fatalf("履歴を書き換えられません: %v", err)
 	}
 
 	h := newHarness(t, env)
-	assertFailed(t, h, h.runOnce(t), "startup_failed", "表の形の履歴を確かめられません")
-	if message, _ := field(h.logs.find(t, "startup_failed"), "error.message").(string); !strings.Contains(message, migrate.ErrChecksumMismatch.Error()) {
+	assertFailed(t, h, h.runOnce(t, "migrate"), "migration_failed", "表の形の履歴を確かめられません")
+	if message, _ := field(h.logs.find(t, "migration_failed"), "error.message").(string); !strings.Contains(message, migrate.ErrChecksumMismatch.Error()) {
 		t.Errorf("誤りの文 = %q, want 検査の値が合わないこと", message)
 	}
-	if h.listen.Load() {
-		t.Error("履歴が合わないのに、受け口を開きました")
-	}
 
-	t.Run("履歴が合えば、表を変えずに起動する", func(t *testing.T) {
+	t.Run("履歴が合えば、表を変えずに0で終わる", func(t *testing.T) {
 		if _, err := pool.Exec(t.Context(), `UPDATE flyway_schema_history SET checksum = checksum - 1 WHERE version = '1'`); err != nil {
 			t.Fatalf("履歴を戻せません: %v", err)
 		}
 		h := newHarness(t, env)
-		stop, done := h.start(t)
-		stop()
-		if code := <-done; code != 0 {
+		if code := h.runOnce(t, "migrate"); code != 0 {
 			t.Errorf("終了コード = %d, want 0", code)
 		}
 		assertMigrationLog(t, h, 7, 0)
 	})
 }
 
-// 入口が、表の形の履歴の部品を Apply で動かし、空のデータベースに V1〜V7 を適用してから受け口を開くことを確かめる。
-// 2回目の起動では、適用済みの履歴を確かめるだけで、何も適用しないことも確かめる。
-func TestRun_UsesApplyMode(t *testing.T) {
-	name := newDatabase(t)
+// 入口の migrate の動きが、空のデータベースに V1〜V7 を適用し、受け口を開かずに終わることを確かめる。
+// そのあとの起動が、アプリの利用者でデータベースにつなぐことも確かめる。
+func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
+	name := newEmptyDatabase(t)
 	env := testEnv(t, name)
 
 	h := newHarness(t, env)
-	stop, done := h.start(t)
-	stop()
-	if code := <-done; code != 0 {
-		t.Errorf("終了コード = %d, want 0", code)
+	if code := h.runOnce(t, "migrate"); code != 0 {
+		t.Fatalf("終了コード = %d, want 0: %s", code, h.logs.String())
 	}
 	assertMigrationLog(t, h, 0, 7)
-	rows, err := connect(t, name).Query(t.Context(), `SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank`)
+	if h.listen.Load() {
+		t.Error("migrate の動きが、受け口を開きました")
+	}
+	pool := connect(t, name)
+	rows, err := pool.Query(t.Context(), `SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank`)
 	if err != nil {
 		t.Fatalf("履歴を読めません: %v", err)
 	}
@@ -455,15 +458,69 @@ func TestRun_UsesApplyMode(t *testing.T) {
 		t.Errorf("履歴の版 = %v, want %v", versions, want)
 	}
 
-	t.Run("2回目の起動では、何も適用しない", func(t *testing.T) {
-		h := newHarness(t, env)
-		stop, done := h.start(t)
-		stop()
-		if code := <-done; code != 0 {
-			t.Errorf("終了コード = %d, want 0", code)
+	h = newHarness(t, env)
+	stop, done := h.start(t)
+	rows, err = pool.Query(t.Context(), `SELECT DISTINCT usename::text FROM pg_stat_activity
+		WHERE datname = current_database() AND pid <> pg_backend_pid()`)
+	if err != nil {
+		t.Fatalf("つないでいる利用者を読めません: %v", err)
+	}
+	users, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("つないでいる利用者を読めません: %v", err)
+	}
+	if want := []string{"keirekipro_app"}; !slices.Equal(users, want) {
+		t.Errorf("起動したアプリの利用者 = %v, want %v", users, want)
+	}
+	stop()
+	if code := <-done; code != 0 {
+		t.Errorf("終了コード = %d, want 0", code)
+	}
+	if h.logs.find(t, "migration_applied") != nil {
+		t.Error("引数の無い起動が、マイグレーションを適用しました")
+	}
+}
+
+// 入口の migrate の動きの各段階の失敗で、理由を ERROR のログに書き、秘密の値を書かずに、終了コード1で終わることを確かめる。
+func TestMigrate_LogsFailureReason(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(t *testing.T, env map[string]string, d *deps)
+		reason string
+	}{
+		{"環境の名前が誤り", func(_ *testing.T, env map[string]string, _ *deps) { env["KEIREKIPRO_ENV"] = "staging" }, "設定を読めません"},
+		{"データベースにつなげない", func(t *testing.T, env map[string]string, _ *deps) {
+			env["DB_HOST"], env["DB_PORT"] = "127.0.0.1", closedPort(t)
+		}, "データベースにつなげません"},
+		{"マイグレーションのファイルを読めない", func(_ *testing.T, _ map[string]string, d *deps) {
+			d.migrations = func() (fs.FS, error) { return nil, errors.New("壊れた部品") }
+		}, "マイグレーションのファイルを読めません: 壊れた部品"},
+		{"アプリの利用者が管理者と同じ", func(_ *testing.T, env map[string]string, _ *deps) {
+			env["DB_USERNAME"] = "postgres"
+		}, "アプリの利用者の権限を付けられません"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := testEnv(t, newEmptyDatabase(t))
+			h := newHarness(t, env)
+			tt.change(t, env, &h.deps)
+			assertFailed(t, h, h.runOnce(t, "migrate"), "migration_failed", tt.reason)
+			if h.logs.find(t, "migration_applied") != nil {
+				t.Error("失敗したのに、適用したことのログを書きました")
+			}
+		})
+	}
+}
+
+// 知らない引数のときは、何も動かさずに、終了コード1で終わることを確かめる。
+func TestDispatch_RejectsUnknownArgs(t *testing.T) {
+	for _, args := range [][]string{{"migrat"}, {"migrate", "now"}} {
+		h := newHarness(t, map[string]string{})
+		assertFailed(t, h, h.runOnce(t, args...), "startup_failed", "引数を読めません")
+		if h.listen.Load() {
+			t.Errorf("引数 %q で、受け口を開きました", args)
 		}
-		assertMigrationLog(t, h, 7, 0)
-	})
+	}
 }
 
 // assertMigrationLog は、入口が表の形の履歴のログに、確かめた版と適用した版の数を書いたことを確かめる。
@@ -508,9 +565,6 @@ func TestRun_LogsStartupFailureReason(t *testing.T) {
 		{"秘密の値が無い", func(t *testing.T, env map[string]string, _ *deps) {
 			env["KEIREKIPRO_AWS_ENDPOINT"] = fakeSecretsManager(t, map[string]string{})
 		}, "秘密の値 keirekipro/oidc を読めません"},
-		{"マイグレーションのファイルを読めない", func(_ *testing.T, _ map[string]string, d *deps) {
-			d.migrations = func() (fs.FS, error) { return nil, broken }
-		}, "マイグレーションのファイルを読めません: 壊れた部品"},
 		{"AWS のクライアントを作れない", func(_ *testing.T, _ map[string]string, d *deps) {
 			d.newAWS = func(context.Context, awsclient.Options) (awsclient.Clients, error) {
 				return awsclient.Clients{}, broken
@@ -993,13 +1047,6 @@ func TestSignalContext_SIGTERM(t *testing.T) {
 func TestRun_PassesUserHandlers(t *testing.T) {
 	name := newDatabase(t)
 	pool := connect(t, name)
-	files, err := backend.Migrations()
-	if err != nil {
-		t.Fatalf("マイグレーションのファイルを読めません: %v", err)
-	}
-	if _, err := migrate.Run(t.Context(), pool, files, migrate.Apply); err != nil {
-		t.Fatalf("V1〜V7 を適用できません: %v", err)
-	}
 	userID := uuid.New()
 	image := "/" + uuid.NewString() + ".png"
 	stamp := pgtype.Timestamp{Time: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Valid: true}
@@ -1081,13 +1128,6 @@ func TestRun_PassesUserHandlers(t *testing.T) {
 func TestRun_PassesResumeHandlers(t *testing.T) {
 	name := newDatabase(t)
 	pool := connect(t, name)
-	files, err := backend.Migrations()
-	if err != nil {
-		t.Fatalf("マイグレーションのファイルを読めません: %v", err)
-	}
-	if _, err := migrate.Run(t.Context(), pool, files, migrate.Apply); err != nil {
-		t.Fatalf("V1〜V7 を適用できません: %v", err)
-	}
 	userID := uuid.New()
 	stamp := pgtype.Timestamp{Time: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Valid: true}
 	if err := sqlcgen.New(pool).UpsertUser(t.Context(), sqlcgen.UpsertUserParams{
@@ -1136,13 +1176,6 @@ func TestRun_PassesResumeHandlers(t *testing.T) {
 func TestRun_PassesPDFEngineToResume(t *testing.T) {
 	name := newDatabase(t)
 	pool := connect(t, name)
-	files, err := backend.Migrations()
-	if err != nil {
-		t.Fatalf("マイグレーションのファイルを読めません: %v", err)
-	}
-	if _, err := migrate.Run(t.Context(), pool, files, migrate.Apply); err != nil {
-		t.Fatalf("V1〜V7 を適用できません: %v", err)
-	}
 	// 利用者1と、利用者1の6つの欄がそろった経歴書「フォントを比べる経歴書」を入れる
 	fixtures := os.DirFS(filepath.Join("..", "..", "testdata", "fixtures"))
 	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {

@@ -36,7 +36,7 @@ resource "aws_iam_policy" "ecs_secrets" {
         Sid      = "GetSecrets"
         Effect   = "Allow"
         Action   = "secretsmanager:GetSecretValue"
-        Resource = "arn:aws:secretsmanager:ap-northeast-1:${var.aws_account_id}:secret:${var.project_name}/*"
+        Resource = var.rds_secret_arn
       }
     ]
   })
@@ -84,7 +84,7 @@ resource "aws_iam_policy" "app_secrets" {
         Sid      = "GetSecrets"
         Effect   = "Allow"
         Action   = "secretsmanager:GetSecretValue"
-        Resource = "arn:aws:secretsmanager:ap-northeast-1:${var.aws_account_id}:secret:${var.project_name}/*"
+        Resource = var.app_secret_arns
       }
     ]
   })

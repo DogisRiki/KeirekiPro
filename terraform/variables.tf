@@ -67,6 +67,7 @@ variable "secret_versions" {
   description = "Version number of each secret. Increment a number to send a new value to AWS"
   type = object({
     rds               = number
+    rds_app           = number
     jwt               = number
     oidc              = number
     alb_origin_verify = number

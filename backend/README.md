@@ -24,14 +24,14 @@ backend
 |       +-- database         #   データベースへの接続
 |       |   +-- sqlcgen      #     db/queries の SQL から生成したコード
 |       +-- logging          #   ログの形
-|       +-- migrate          #   表の形の履歴の確かめと適用
+|       +-- migrate          #   表の形の履歴の確かめと適用、アプリ用の利用者の権限
 |       +-- pdf              #   PDFの組み立て(chromedp)
 |       +-- redisstore       #   Redisへの接続
 |
 +-- api/openapi.yaml         # APIの仕様書
 |
 +-- db
-|   +-- migrations           # マイグレーションのSQL(起動のときに適用する)
+|   +-- migrations           # マイグレーションのSQL(アプリの起動の前に適用する)
 |   +-- queries              # 問い合わせのSQL(sqlc の入力)
 |
 +-- assets
@@ -44,7 +44,7 @@ backend
 ## アプリケーションの起動方法
 
 1. 作業フォルダの最上位で `start-dev.sh` を動かす
-   - compose の `backend` のサービスが `go run ./cmd/keirekipro` で起動する
+   - compose の `backend` のサービスが、`go run ./cmd/keirekipro migrate` でマイグレーションを適用してから、`go run ./cmd/keirekipro` で起動する
    - 設定は `KEIREKIPRO_ENV=dev` で読む
 
 2. 起動後、以下のURLでAPIにアクセス可能：

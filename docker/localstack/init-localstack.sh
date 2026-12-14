@@ -13,12 +13,12 @@ export AWS_DEFAULT_REGION=ap-northeast-1
 # -----------------------------------------------------------------------------
 echo "Setting secrets in Secrets Manager..."
 
-# RDS接続情報
+# RDS接続情報(アプリ用の利用者)
 aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \
     secretsmanager create-secret \
-    --name "keirekipro/rds" \
-    --secret-string '{"host":"db","port":"5432","database":"keireki_pro","username":"postgres","password":"postgres"}' \
-    || echo "Secret keirekipro/rds already exists. Skipping."
+    --name "keirekipro/rds-app" \
+    --secret-string '{"host":"db","port":"5432","database":"keireki_pro","username":"keirekipro_app","password":"keirekipro_app"}' \
+    || echo "Secret keirekipro/rds-app already exists. Skipping."
 
 # JWT署名鍵
 aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \

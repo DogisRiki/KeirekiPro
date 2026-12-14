@@ -27,7 +27,7 @@ backend配下を変更するとき常に適用する。backend は Go で書き�
 
 ## DBスキーマ変更(expand-contract規約)
 
-マイグレーションは `db/migrations/V<版>__<説明>.sql` に置く。backend は、起動のときに `internal/platform/migrate` で、表の形の履歴(`flyway_schema_history`)と照らし、未適用のファイルを版の順に適用する。
+マイグレーションは `db/migrations/V<版>__<説明>.sql` に置く。`keirekipro migrate` が、アプリの起動の前に管理者の利用者で動き、`internal/platform/migrate` で、表の形の履歴(`flyway_schema_history`)と照らし、未適用のファイルを版の順に適用する。続けて、アプリ用の利用者に、すべての表の読み書きを許す。表を足すマイグレーションに、権限を付ける SQL は書かない。
 適用済みのファイルを書き換えると、検査の値が合わずに起動が止まるので、適用済みのファイルは直さず、新しい版のファイルを足す。繰り返しのマイグレーションと元に戻すマイグレーションは使えない。
 
 本番DBは1つだけでロールバックが困難なため、スキーマ変更は必ず後方互換を保つ2段階で行う:

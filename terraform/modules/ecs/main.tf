@@ -40,10 +40,57 @@ resource "aws_ecs_task_definition" "backend" {
   }
 
   container_definitions = jsonencode([
+    # Applies the migrations as the RDS master user, grants the application user, and exits before the application starts
+    {
+      name      = "${var.project_name}-backend-migrate"
+      image     = "${var.ecr_repository_url}:placeholder"
+      essential = false
+      command   = ["migrate"]
+
+      environment = [
+        {
+          name  = "TZ"
+          value = "Asia/Tokyo"
+        },
+        {
+          name  = "KEIREKIPRO_ENV"
+          value = "prod"
+        }
+      ]
+
+      secrets = [
+        {
+          name      = "KEIREKIPRO_DB_ADMIN_USERNAME"
+          valueFrom = "${var.rds_secret_arn}:username::"
+        },
+        {
+          name      = "KEIREKIPRO_DB_ADMIN_PASSWORD"
+          valueFrom = "${var.rds_secret_arn}:password::"
+        }
+      ]
+
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = var.log_group_name
+          "awslogs-region"        = var.aws_region
+          "awslogs-stream-prefix" = "ecs"
+        }
+      }
+
+      memoryReservation = 64
+    },
     {
       name      = "${var.project_name}-backend"
       image     = "${var.ecr_repository_url}:placeholder"
       essential = true
+
+      dependsOn = [
+        {
+          containerName = "${var.project_name}-backend-migrate"
+          condition     = "SUCCESS"
+        }
+      ]
 
       portMappings = [
         {

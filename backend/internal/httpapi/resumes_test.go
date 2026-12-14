@@ -1242,7 +1242,8 @@ func seedWholeBody(t *testing.T, pool *pgxpool.Pool, endpoint string) (uuid.UUID
 	return userID, resumeID.String()
 }
 
-// startResumeDB は、テストの Postgres を動かし、backend.Migrations() のマイグレーションを流して表を作る。
+// startResumeDB は、テストの Postgres を動かし、backend.Migrations() のマイグレーションを流して表を作り、
+// アプリの利用者でつないだ接続の束を返す。
 // Docker が無いときは、テストを飛ばさずに失敗させる。
 func startResumeDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -1273,20 +1274,28 @@ func startResumeDB(t *testing.T) *pgxpool.Pool {
 	if err != nil {
 		t.Fatalf("ポート %s を読めません: %v", portText, err)
 	}
-	pool, err := database.Open(ctx, database.Options{
-		Host: host, Port: port, Database: "keireki_pro", User: "postgres", Password: "postgres",
-	})
+	opts := database.Options{Host: host, Port: port, Database: "keireki_pro", User: "postgres", Password: "postgres"}
+	admin, err := database.Open(ctx, opts)
 	if err != nil {
 		t.Fatalf("Postgres につなげません: %v", err)
 	}
-	t.Cleanup(pool.Close)
+	t.Cleanup(admin.Close)
 	files, err := backend.Migrations()
 	if err != nil {
 		t.Fatalf("マイグレーションのファイルを読めません: %v", err)
 	}
-	if _, err := migrate.Run(ctx, pool, files, migrate.Apply); err != nil {
+	if _, err := migrate.Run(ctx, admin, files, migrate.Apply); err != nil {
 		t.Fatalf("マイグレーションを流せません: %v", err)
 	}
+	opts.User, opts.Password = "keirekipro_app", "keirekipro_app"
+	if err := migrate.GrantApp(ctx, admin, opts.User, opts.Password); err != nil {
+		t.Fatalf("アプリの利用者の権限を付けられません: %v", err)
+	}
+	pool, err := database.Open(ctx, opts)
+	if err != nil {
+		t.Fatalf("アプリの利用者で Postgres につなげません: %v", err)
+	}
+	t.Cleanup(pool.Close)
 	return pool
 }
 

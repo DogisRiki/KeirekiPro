@@ -4,6 +4,8 @@ package database
 
 import (
 	"context"
+	"crypto/x509"
+	_ "embed" // RDS の証明書の束を埋め込む
 	"fmt"
 	"net"
 	"net/url"
@@ -18,6 +20,12 @@ const MaxConns = 10
 // TimeZone は、接続ごとに設定する時間帯である。日時を日本の時刻で読み書きするためである。
 const TimeZone = "Asia/Tokyo"
 
+// RDSRootCAs は、東京リージョンの RDS の認証局の証明書の束(PEM)である。AWS が次の場所で配る。
+// https://truststore.pki.rds.amazonaws.com/ap-northeast-1/ap-northeast-1-bundle.pem
+//
+//go:embed rds-ap-northeast-1-bundle.pem
+var RDSRootCAs string
+
 // Options は、データベースのつなぎ先である。
 type Options struct {
 	Host     string
@@ -25,23 +33,37 @@ type Options struct {
 	Database string
 	User     string
 	Password string
+	// RootCAs は、つなぎ先の証明書を確かめるための、認証局の証明書の束(PEM)である。
+	// 空でなければ、証明書とホストの名前を確かめた TLS だけでつなぐ。
+	// 空なら、データベースが TLS を受けるときは証明書を確かめない TLS で、受けないときは TLS を使わずにつなぐ。
+	RootCAs string
 }
 
 // Open は、接続の束を作り、1回つないで確かめてから返す。
 // 誤りには、パスワードを書かない。
 func Open(ctx context.Context, opts Options) (*pgxpool.Pool, error) {
-	// sslmode は prefer にする。データベースが TLS を受けるなら TLS でつなぎ、受けなければ TLS を使わずにつなぐ。
+	sslmode := "prefer"
+	if opts.RootCAs != "" {
+		sslmode = "verify-full"
+	}
 	connURL := url.URL{
 		Scheme:   "postgres",
 		User:     url.UserPassword(opts.User, opts.Password),
 		Host:     net.JoinHostPort(opts.Host, strconv.Itoa(opts.Port)),
 		Path:     "/" + opts.Database,
-		RawQuery: "sslmode=prefer",
+		RawQuery: "sslmode=" + sslmode,
 	}
 	config, err := pgxpool.ParseConfig(connURL.String())
 	if err != nil {
 		// 接続の文字列にはパスワードが入るので、誤りの中身を返さない。
 		return nil, fmt.Errorf("database: %s:%d/%s への接続の設定を作れません", opts.Host, opts.Port, opts.Database)
+	}
+	if opts.RootCAs != "" {
+		roots := x509.NewCertPool()
+		if !roots.AppendCertsFromPEM([]byte(opts.RootCAs)) {
+			return nil, fmt.Errorf("database: %s:%d/%s の証明書を確かめるための、認証局の証明書の束を読めません", opts.Host, opts.Port, opts.Database)
+		}
+		config.ConnConfig.TLSConfig.RootCAs = roots
 	}
 	config.MaxConns = MaxConns
 	config.ConnConfig.RuntimeParams["timezone"] = TimeZone

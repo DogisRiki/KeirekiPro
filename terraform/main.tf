@@ -91,6 +91,19 @@ resource "aws_secretsmanager_secret_version" "rds" {
   secret_string_wo_version = var.secret_versions.rds
 }
 
+# RDS Application User Secret Version (the migration container creates the user with this name and password)
+resource "aws_secretsmanager_secret_version" "rds_app" {
+  secret_id = module.secrets_manager.rds_app_secret_id
+  secret_string_wo = jsonencode({
+    host     = module.rds.endpoint
+    port     = tostring(module.rds.port)
+    database = module.rds.database_name
+    username = "${var.project_name}_app"
+    password = module.secrets_manager.rds_app_password
+  })
+  secret_string_wo_version = var.secret_versions.rds_app
+}
+
 # ACM Module
 module "acm" {
   source = "./modules/acm"
@@ -174,10 +187,15 @@ module "iam" {
   source = "./modules/iam"
 
   project_name          = var.project_name
-  aws_account_id        = data.aws_caller_identity.current.account_id
   s3_storage_bucket_arn = module.s3.storage_bucket_arn
   redis_cache_arn       = module.elasticache.cache_arn
   redis_user_arn        = module.elasticache.user_arn
+  rds_secret_arn        = module.secrets_manager.rds_secret_arn
+  app_secret_arns = [
+    module.secrets_manager.rds_app_secret_arn,
+    module.secrets_manager.jwt_secret_arn,
+    module.secrets_manager.oidc_secret_arn
+  ]
 }
 
 # ECS Module - パブリックサブネットに変更
@@ -197,6 +215,7 @@ module "ecs" {
   redis_port              = module.elasticache.port
   redis_username          = module.elasticache.username
   redis_cache_name        = module.elasticache.cluster_id
+  rds_secret_arn          = module.secrets_manager.rds_secret_arn
 }
 
 # CloudWatch Module (alarms, SNS, dashboard)

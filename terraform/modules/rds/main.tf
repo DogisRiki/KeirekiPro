@@ -21,6 +21,11 @@ resource "aws_db_parameter_group" "main" {
   }
 
   parameter {
+    name  = "rds.force_ssl"
+    value = "1"
+  }
+
+  parameter {
     name  = "log_statement"
     value = "none"
   }

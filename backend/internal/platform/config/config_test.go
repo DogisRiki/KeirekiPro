@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -17,6 +18,9 @@ import (
 // gosec は、PASSWORD や TOKEN を名前に含むキーに文字列をじかに書くと秘密の値の書き込みとみなすので、名前付きの定数にする。
 const (
 	valueDevDB      = "dev-password"
+	valueDefaultApp = "keirekipro_app"
+	valueDevAdmin   = "dev-admin-password"
+	valueProdAdmin  = "admin-password-value"
 	valueDevRedis   = "dev-redis-password"
 	valueDevJWT     = "dev-jwt-secret"
 	urlGoogleAuth   = "http://fakeoidc/google/auth"
@@ -70,7 +74,7 @@ func oidcSecrets() map[string]string {
 // prodSecrets は、本番の3つの秘密の値である。キーの名前は terraform/main.tf と同じである。
 func prodSecrets() map[string]string {
 	secrets := oidcSecrets()
-	secrets["keirekipro/rds"] = `{"host":"rds.example","port":"5433","database":"keireki","username":"app","password":"rds-password-value"}`
+	secrets["keirekipro/rds-app"] = `{"host":"rds.example","port":"5433","database":"keireki","username":"app","password":"rds-password-value"}`
 	secrets["keirekipro/jwt"] = `{"jwt-secret":"jwt-secret-value"}`
 	return secrets
 }
@@ -110,7 +114,7 @@ func TestLoad_ProdReadsSecretKeys(t *testing.T) {
 	if cfg.Env != EnvProd {
 		t.Errorf("Env = %q, want prod", cfg.Env)
 	}
-	wantDB := database.Options{Host: "rds.example", Port: 5433, Database: "keireki", User: "app", Password: "rds-password-value"}
+	wantDB := database.Options{Host: "rds.example", Port: 5433, Database: "keireki", User: "app", Password: "rds-password-value", RootCAs: database.RDSRootCAs}
 	if cfg.Database != wantDB {
 		t.Errorf("Database = %+v, want %+v", cfg.Database, wantDB)
 	}
@@ -157,9 +161,9 @@ func TestLoad_MissingKeyErrorHasNoValue(t *testing.T) {
 		{
 			name: "キーが無い",
 			change: func(s map[string]string) {
-				s["keirekipro/rds"] = `{"host":"rds.example","port":"5433","database":"keireki","username":"app"}`
+				s["keirekipro/rds-app"] = `{"host":"rds.example","port":"5433","database":"keireki","username":"app"}`
 			},
-			want: []string{"keirekipro/rds", "password"},
+			want: []string{"keirekipro/rds-app", "password"},
 		},
 		{
 			name: "キーの値が空",
@@ -171,9 +175,9 @@ func TestLoad_MissingKeyErrorHasNoValue(t *testing.T) {
 		{
 			name: "ポートが数でない",
 			change: func(s map[string]string) {
-				s["keirekipro/rds"] = `{"host":"rds.example","port":"not-a-port","database":"keireki","username":"app","password":"rds-password-value"}`
+				s["keirekipro/rds-app"] = `{"host":"rds.example","port":"not-a-port","database":"keireki","username":"app","password":"rds-password-value"}`
 			},
-			want: []string{"keirekipro/rds", "port"},
+			want: []string{"keirekipro/rds-app", "port"},
 		},
 		{
 			name: "中身が JSON でない",
@@ -307,7 +311,7 @@ func TestLoad_DefaultEnvIsDev(t *testing.T) {
 			if cfg.Env != tc.wantEnv {
 				t.Errorf("Env = %q, want %q", cfg.Env, tc.wantEnv)
 			}
-			wantDB := database.Options{Host: "localhost", Port: 5432, Database: "keireki_pro", User: "postgres", Password: "postgres"}
+			wantDB := database.Options{Host: "localhost", Port: 5432, Database: "keireki_pro", User: "keirekipro_app", Password: valueDefaultApp}
 			if cfg.Database != wantDB {
 				t.Errorf("Database = %+v, want %+v", cfg.Database, wantDB)
 			}
@@ -477,5 +481,80 @@ func assertTokenValidity(t *testing.T, jwt JWT) {
 	t.Helper()
 	if jwt.AccessTokenValidity != 10*time.Minute || jwt.RefreshTokenValidity != 7*24*time.Hour {
 		t.Errorf("トークンの有効な時間 = (%v, %v), want (10m, 168h)", jwt.AccessTokenValidity, jwt.RefreshTokenValidity)
+	}
+}
+
+// 本番では、つなぎ先とアプリの利用者を秘密の値 keirekipro/rds-app から、管理者の名前とパスワードを環境変数から読み、
+// どちらも RDS の証明書を確かめる設定になることを確かめる。JWT と外部のログインの秘密の値と Redis のつなぎ先が無くても読める。
+func TestLoadMigration_Prod(t *testing.T) {
+	server := fakeSecretsManager(t, map[string]string{"keirekipro/rds-app": prodSecrets()["keirekipro/rds-app"]})
+	env := map[string]string{
+		"KEIREKIPRO_ENV":               "prod",
+		"KEIREKIPRO_AWS_ENDPOINT":      server.URL,
+		"KEIREKIPRO_DB_ADMIN_USERNAME": "owner",
+		"KEIREKIPRO_DB_ADMIN_PASSWORD": valueProdAdmin,
+	}
+	cfg, err := LoadMigration(t.Context(), envOf(env))
+	if err != nil {
+		t.Fatalf("LoadMigration: %v", err)
+	}
+	app := database.Options{Host: "rds.example", Port: 5433, Database: "keireki", User: "app", Password: "rds-password-value", RootCAs: database.RDSRootCAs}
+	admin := app
+	admin.User, admin.Password = "owner", valueProdAdmin
+	if want := (Migration{Env: EnvProd, Admin: admin, App: app}); cfg != want {
+		t.Errorf("LoadMigration = %+v, want %+v", cfg, want)
+	}
+
+	for _, key := range []string{"KEIREKIPRO_DB_ADMIN_USERNAME", "KEIREKIPRO_DB_ADMIN_PASSWORD"} {
+		t.Run(key+" が無い", func(t *testing.T) {
+			missing := maps.Clone(env)
+			delete(missing, key)
+			_, err := LoadMigration(t.Context(), envOf(missing))
+			if err == nil || !strings.Contains(err.Error(), key) || strings.Contains(err.Error(), valueProdAdmin) {
+				t.Errorf("LoadMigration の誤り = %v, want %s の値が無いことの、値を書かない誤り", err, key)
+			}
+		})
+	}
+
+	t.Run("秘密の値が無い", func(t *testing.T) {
+		broken := maps.Clone(env)
+		broken["KEIREKIPRO_AWS_ENDPOINT"] = fakeSecretsManager(t, map[string]string{}).URL
+		if _, err := LoadMigration(t.Context(), envOf(broken)); err == nil || !strings.Contains(err.Error(), "keirekipro/rds-app") {
+			t.Errorf("LoadMigration の誤り = %v, want keirekipro/rds-app を読めない誤り", err)
+		}
+	})
+}
+
+// dev と test では、管理者とアプリの利用者を環境変数から読み、無ければ別々の既定の値にすることを確かめる。
+func TestLoadMigration_Dev(t *testing.T) {
+	app := database.Options{Host: "localhost", Port: 5432, Database: "keireki_pro", User: "keirekipro_app", Password: valueDefaultApp}
+	admin := app
+	admin.User, admin.Password = "postgres", "postgres"
+	cfg, err := LoadMigration(t.Context(), envOf(nil))
+	if err != nil {
+		t.Fatalf("LoadMigration: %v", err)
+	}
+	if want := (Migration{Env: EnvDev, Admin: admin, App: app}); cfg != want {
+		t.Errorf("既定の値 = %+v, want %+v", cfg, want)
+	}
+
+	cfg, err = LoadMigration(t.Context(), envOf(map[string]string{
+		"KEIREKIPRO_ENV": "test", "DB_HOST": "db", "DB_PORT": "15432", "DB_NAME": "other", "DB_USERNAME": "dev-user",
+		"DB_PASSWORD": valueDevDB, "DB_ADMIN_USERNAME": "dev-admin", "DB_ADMIN_PASSWORD": valueDevAdmin,
+	}))
+	if err != nil {
+		t.Fatalf("LoadMigration: %v", err)
+	}
+	app = database.Options{Host: "db", Port: 15432, Database: "other", User: "dev-user", Password: valueDevDB}
+	admin = app
+	admin.User, admin.Password = "dev-admin", valueDevAdmin
+	if want := (Migration{Env: EnvTest, Admin: admin, App: app}); cfg != want {
+		t.Errorf("環境変数の値 = %+v, want %+v", cfg, want)
+	}
+
+	for key, value := range map[string]string{"KEIREKIPRO_ENV": "staging", "DB_PORT": "not-a-port"} {
+		if _, err := LoadMigration(t.Context(), envOf(map[string]string{key: value})); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s=%s の誤り = %v, want %s の誤り", key, value, err, key)
+		}
 	}
 }
