@@ -14,8 +14,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'production-release' || format('ci-pr-{0}', github.event.pull_request.number || github.run_id) }}
-  # PRは同一PRの並走をキャンセルする(mainへのpushはキャンセルしない)
+  # PRは同一PRの並走をキャンセルする。mainへのpushは、実行ごとに別のグループにして、待たせずに動かす。
+  # 1つのグループにまとめると、マージが続いたときに、待っている実行が後から来た実行に取り消される。
+  # 取り消されたコミットは検査の結果が残らず、本番にデプロイできない(#1223)。
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('push-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -182,10 +184,10 @@ jobs:
           echo "audit-weekly の直近の完了: ${latest}(10日未満のため通過)"
 
   # main への push では、frontend/ を変えていなくても毎回動かし、デプロイ用の frontend-dist を残す
-  # (ci.yaml の push は main だけで起動する)。release.yaml は、欄を空で起動すると、main への push で
-  # 成功した直近100件の実行の中から frontend-dist のある CI の実行を探す。その100件には別のワークフローの
-  # 実行も入るため、frontend/ を変えた push のときだけ残すと、2日ほどで探す範囲の外に出て出荷が止まる(#952)。
-  # 名前で直接探す形にしても、frontend-dist は90日で消えるので、frontend/ を長く変えない時期にはまた止まる。
+  # (ci.yaml の push は main だけで起動する)。release.yaml は、backend と frontend を同じコミットから
+  # デプロイするので、デプロイするコミットの CI の実行に frontend-dist が要る。frontend/ を変えた push の
+  # ときだけ残すと、ほかのコミットをデプロイできない。frontend-dist は90日で消えるので、frontend/ を長く
+  # 変えない時期には、デプロイできるコミットが無くなる(#952 #1223)。
   frontend-test:
     needs: detect-changes
     if: github.event_name == 'push' || needs.detect-changes.outputs.frontend_changed == 'true'

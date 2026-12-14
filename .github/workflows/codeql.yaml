@@ -39,7 +39,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: codeql-${{ github.ref }}
+  # main への push は、実行ごとに別のグループにする。1つのグループにまとめると、マージが続いたときに、
+  # 待っている診断が後から来た診断に取り消されるためである(#1223)。
+  group: codeql-${{ github.event_name == 'push' && github.run_id || github.ref }}
   # プルリクエストの実行は、同じプルリクエストに新しいコミットが積まれたら、古いコミットの実行を取り消す。
   # 古いコミットの実行の終わりを待つと、新しいコミットの診断が数分遅れて始まるためである。
   # 取り消された実行の結果は古いコミットに残るが、マージの判定は先頭のコミットの codeql-complete で決まる。

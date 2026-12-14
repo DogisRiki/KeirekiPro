@@ -24,6 +24,15 @@
 #
 # actionlint が $/ を知る版を出したら(rhysd/actionlint#711、rhysd/actionlint#780、
 # rhysd/actionlint#760)、guardrails.yaml の actionlint の版を上げ、この2つの指定を消す。
+#
+# actionlint 1.7.12 は、待っている実行を取り消さない concurrency の queue も知らず、
+# 「unexpected key」として指摘する。本番へのデプロイを1つずつ動かす2つのワークフローの、
+# この指摘だけを無視させる。queue の値の誤りは、test-release-gate.mjs が調べる。
+#   - release.yaml
+#   - frontend-rollback.yaml
+#
+# actionlint が queue を知る版を出したら(rhysd/actionlint#657、rhysd/actionlint#654)、
+# guardrails.yaml の actionlint の版を上げ、この指定を消す。
 paths:
   .github/workflows/*.yaml:
     ignore:
@@ -38,3 +47,9 @@ paths:
   .github/workflows/claude-auto-fix-target.yaml:
     ignore:
       - 'unknown permission scope "vulnerability-alerts"'
+  .github/workflows/release.yaml:
+    ignore:
+      - '^unexpected key "queue" for "concurrency" section\.'
+  .github/workflows/frontend-rollback.yaml:
+    ignore:
+      - '^unexpected key "queue" for "concurrency" section\.'

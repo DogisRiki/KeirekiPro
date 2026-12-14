@@ -4,17 +4,20 @@ name: Production Release
 # mainブランチへのマージだけでは本番に反映されない。デプロイ前に人間がローカルで
 # mainを起動して動作確認してから、このワークフローを起動する。
 #
-# 起動できるのは main ブランチからのみ。デプロイ対象は、main への push で
-# CI Workflow が成功したコミットに限定する。
-# この2つはAWS側のIAM信頼ポリシー(ref と environment の条件)と
+# 起動できるのは main ブランチからのみ。これはAWS側のIAM信頼ポリシー(ref と environment の条件)と
 # production environment のブランチ制限でも強制しており、ここでの検査は
 # 早い段階で分かりやすく落とすためのもの。
+#
+# デプロイ対象は、main への push で CI Workflow が成功したコミットに限定する。
+# 起動したときの main の先頭(github.sha)ではなく、resolve-source が選んだコミットをデプロイする。
+# 先頭のコミットの CI が終わっていなくても、CI が成功したコミットをデプロイできるようにするためである(#1223)。
+# backend と frontend のジョブは、同じ resolve-source の結果を受け取るので、同じコミットをデプロイする。
 
 on:
   workflow_dispatch:
     inputs:
-      source_run_id:
-        description: 'frontend-dist を含む main の CI Workflow run ID(空なら最新の成功runを自動選択)'
+      commit_sha:
+        description: 'デプロイするコミットの番号(空なら、main の検査が通ったコミットのうち一番新しいもの)'
         required: false
         type: string
         default: ''
@@ -34,13 +37,20 @@ permissions:
   contents: read
 
 concurrency:
+  # 本番へのデプロイ(Frontend Rollback を含む)を1つずつ動かす。main の CI はこのグループに入れない。
+  # 入れると、承認を待っている間に続けてマージされたときに、待っているデプロイか CI が取り消される(#1223)。
+  # queue: max は、待っている実行を100個まで取り消さない。既定では1個だけが待ち、次が来ると取り消される。
+  # https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
   group: production-release
   cancel-in-progress: false
+  queue: max
 
 jobs:
   resolve-source:
     runs-on: ubuntu-latest
     outputs:
+      deploy_sha: ${{ steps.resolve.outputs.deploy_sha }}
+      # deploy_sha のコミットの CI Workflow の実行。frontend は、この実行の frontend-dist をデプロイする
       artifact_run_id: ${{ steps.resolve.outputs.artifact_run_id }}
     steps:
       - name: Reject dispatch from non-main ref
@@ -51,97 +61,98 @@ jobs:
           echo "::error::Production Release must be dispatched from main. Dispatched ref: ${DISPATCH_REF}"
           exit 1
 
-      - name: Verify deploy commit passed CI on main
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const deploySha = context.sha;
-
-            const runs = await github.paginate(
-              github.rest.actions.listWorkflowRunsForRepo,
-              { owner, repo, event: 'push', head_sha: deploySha, per_page: 100 },
-            );
-            const ciRuns = runs.filter((run) => run.name === 'CI Workflow' && run.head_branch === 'main');
-
-            if (ciRuns.some((run) => run.conclusion === 'success')) {
-              core.info(`Deploy commit ${deploySha} passed CI Workflow on main.`);
-              return;
-            }
-            core.setFailed(
-              ciRuns.some((run) => run.status !== 'completed')
-                ? `CI Workflow for ${deploySha} has not finished yet. Wait for it to succeed.`
-                : `Commit ${deploySha} has no successful main CI Workflow run. Only verified main commits can be released.`,
-            );
-
-      - name: Resolve frontend artifact source run
+      # 承認の画面はこのジョブのあとに出るので、所有者は、Summary で中身を確かめてから承認できる
+      - name: Resolve verified deploy commit
         id: resolve
-        if: inputs.deploy_frontend
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          DEPLOY_BACKEND: ${{ inputs.deploy_backend }}
+          DEPLOY_FRONTEND: ${{ inputs.deploy_frontend }}
         with:
           script: |
             const { owner, repo } = context.repo;
+            const deployBackend = process.env.DEPLOY_BACKEND === 'true';
+            const deployFrontend = process.env.DEPLOY_FRONTEND === 'true';
 
-            const validateRun = async (runId) => {
-              const { data: run } = await github.rest.actions.getWorkflowRun({ owner, repo, run_id: runId });
-              if (
-                run.name !== 'CI Workflow' ||
-                run.event !== 'push' ||
-                run.head_branch !== 'main' ||
-                run.conclusion !== 'success'
-              ) {
-                return null;
-              }
-              const artifacts = await github.paginate(
-                github.rest.actions.listWorkflowRunArtifacts,
-                { owner, repo, run_id: runId, per_page: 100 },
-              );
-              const artifact = artifacts.find(({ name, expired }) => name === 'frontend-dist' && !expired);
-              return artifact ? run : null;
+            // main への push の CI Workflow の実行を、新しい順に返す
+            const listMainCiRuns = async (filter) => {
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: 'ci.yaml', branch: 'main', event: 'push', per_page: 100, ...filter,
+              });
+              return data.workflow_runs
+                .filter((run) => run.event === 'push' && run.head_branch === 'main')
+                .sort((a, b) => b.run_number - a.run_number);
             };
 
-            const explicit = process.env.SOURCE_RUN_ID.trim();
+            const hasFrontendDist = async (run) => {
+              const artifacts = await github.paginate(
+                github.rest.actions.listWorkflowRunArtifacts,
+                { owner, repo, run_id: run.id, per_page: 100 },
+              );
+              return artifacts.some(({ name, expired }) => name === 'frontend-dist' && !expired);
+            };
+
+            const explicit = process.env.COMMIT_SHA.trim().toLowerCase();
+            let selected = null;
+
             if (explicit !== '') {
-              const runId = Number(explicit);
-              if (!Number.isSafeInteger(runId) || runId <= 0) {
-                core.setFailed('source_run_id must be a positive workflow run ID.');
+              // ブランチやタグの名前を受け付けない
+              if (!/^[0-9a-f]{7,40}$/.test(explicit)) {
+                core.setFailed('コミットの番号は、7桁から40桁の英数字(0-9 a-f)で指定してください。');
                 return;
               }
-              const run = await validateRun(runId);
-              if (!run) {
-                core.setFailed('Specified run is not a successful main CI Workflow run with a frontend-dist artifact.');
+              let sha;
+              try {
+                ({ data: { sha } } = await github.rest.repos.getCommit({ owner, repo, ref: explicit }));
+              } catch (error) {
+                if (error.status !== 404 && error.status !== 422) throw error;
+                core.setFailed(`コミット ${explicit} が見つかりません。`);
                 return;
               }
-              core.setOutput('artifact_run_id', String(runId));
-              core.info(`Using explicitly specified run ${runId} (${run.head_sha}).`);
-              return;
+              const runs = await listMainCiRuns({ head_sha: sha });
+              selected = runs.find((run) => run.head_sha === sha && run.conclusion === 'success') ?? null;
+              if (!selected) {
+                core.setFailed(
+                  runs.some((run) => run.status !== 'completed')
+                    ? `コミット ${sha} の main の CI Workflow が終わっていません。成功してから起動し直してください。`
+                    : `コミット ${sha} には、成功した main の CI Workflow がありません。検査が通ったコミットだけをデプロイできます。`,
+                );
+                return;
+              }
+              if (deployFrontend && !(await hasFrontendDist(selected))) {
+                core.setFailed(`コミット ${sha} の frontend の成果物が残っていません。別のコミットを指定してください。`);
+                return;
+              }
+            } else {
+              for (const run of await listMainCiRuns({ status: 'success' })) {
+                if (run.conclusion === 'success' && (!deployFrontend || (await hasFrontendDist(run)))) {
+                  selected = run;
+                  break;
+                }
+              }
+              if (!selected) {
+                core.setFailed('main の CI Workflow が成功したコミットのうち、デプロイできるものが見つかりません。');
+                return;
+              }
             }
 
-            // 最新の成功した main push の CI Workflow run から frontend-dist を探す
-            // (経年でrunが増えても遅くならないよう、探索は直近100件で打ち切る)
-            const collected = [];
-            await github.paginate(
-              github.rest.actions.listWorkflowRunsForRepo,
-              { owner, repo, branch: 'main', event: 'push', status: 'success', per_page: 100 },
-              (response, done) => {
-                collected.push(...response.data);
-                if (collected.length >= 100) {
-                  done();
-                }
-                return response.data;
-              },
-            );
-            for (const candidate of collected.slice(0, 100).filter((r) => r.name === 'CI Workflow')) {
-              const run = await validateRun(candidate.id);
-              if (run) {
-                core.setOutput('artifact_run_id', String(candidate.id));
-                core.info(`Auto-selected run ${candidate.id} (${run.head_sha}).`);
-                return;
-              }
-            }
-            core.setFailed('No successful main CI Workflow run with an available frontend-dist artifact was found in the latest 100 runs.');
+            const sha = selected.head_sha;
+            const { data: { commit, html_url: url } } = await github.rest.repos.getCommit({ owner, repo, ref: sha });
+            const title = commit.message.split('\n')[0];
+            const escapeHtml = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+            const targets = [deployBackend && 'backend', deployFrontend && 'frontend'].filter(Boolean);
+
+            core.setOutput('deploy_sha', sha);
+            core.setOutput('artifact_run_id', String(selected.id));
+            core.info(`Deploy commit: ${sha} ${title} (CI run ${selected.id})`);
+            await core.summary
+              .addHeading('本番にデプロイするコミット', 2)
+              .addTable([
+                [{ data: 'コミットの番号', header: true }, { data: '題名', header: true }, { data: 'デプロイするもの', header: true }],
+                [`<a href="${url}"><code>${sha}</code></a>`, escapeHtml(title), targets.join('、') || '無し'],
+              ])
+              .write();
 
   backend-release:
     needs: resolve-source
@@ -150,6 +161,8 @@ jobs:
       id-token: write
       contents: read
     uses: $/.github/workflows/backend-deploy.yaml
+    with:
+      deploy_sha: ${{ needs.resolve-source.outputs.deploy_sha }}
     secrets:
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
 
