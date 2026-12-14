@@ -89,7 +89,7 @@ CAF_REPORT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$CAF_REPORT_DIR/lib-notice-comment.sh"
 
 CAF_KEY_HEADING_ANCHOR="claude-を動かす鍵の取り替え"
-CAF_SETUP_DOC="doc/開発フロー/基盤構築手順.md"
+CAF_KEY_DOC="doc/開発フロー/監査手順.md"
 
 usage() {
     echo "::error::claude-auto-fix-report: $1" >&2
@@ -372,8 +372,8 @@ notify_key() {
     fi
     {
         printf 'claude-auto-fix の仕組みで、Claude を動かす鍵が使えなかったため、Claude を動かせませんでした。'
-        printf '[基盤構築手順の「Claude を動かす鍵の取り替え」](%s/%s/blob/main/%s#%s)のとおりに、鍵を取り替えてください。' \
-            "$SERVER" "$REPO" "$CAF_SETUP_DOC" "$CAF_KEY_HEADING_ANCHOR"
+        printf '[監査手順の「Claude を動かす鍵の取り替え」](%s/%s/blob/main/%s#%s)のとおりに、鍵を取り替えてください。' \
+            "$SERVER" "$REPO" "$CAF_KEY_DOC" "$CAF_KEY_HEADING_ANCHOR"
         printf 'Claude が動けた実行のあとに、仕組みがこの Issue を閉じます。\n\n%s\n' "$CAF_KEY_MARKER"
     } >"$W/key"
     create_issue "$CAF_KEY_TITLE" "$W/key"
