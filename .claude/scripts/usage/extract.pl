@@ -45,11 +45,13 @@ my %TOOL_KIND = (
 );
 # turnOrigin の値のうち、意味が分かっている値と、その行を始めた者の対応。表に無い値は unknown にする。
 # coordinator は、親の会話が補助役に話しかけて動き直させた行で、その前の時間は親の会話の側で数えるので peer にする。
-# host_synthetic は、デスクトップアプリが自分で入れた行で host にする。上限のあとの再開かどうかは report.pl が見分ける
+# host_synthetic は、デスクトップアプリが自分で入れた行で host にする。上限のあとの再開かどうかは report.pl が見分ける。
+# auto_continuation は、所有者の新しい書き込みが無いまま会話が続くときに、Claude Code が自分で入れた行で host にする。
+# たとえば、所有者が、自動の許可の判定に止められたコマンドを1回だけ許可したときに入る
 my %TURN_FROM = (
     human => 'owner', peer => 'peer', coordinator => 'peer',
     task_notification => 'notice', scheduled => 'notice', sdk => 'notice',
-    host_synthetic => 'host',
+    host_synthetic => 'host', auto_continuation => 'host',
 );
 # resume-after-usage-limit.sh が会話を再開させるときの知らせの印
 use constant RESUME_MARK => '[resume-after-usage-limit]';
