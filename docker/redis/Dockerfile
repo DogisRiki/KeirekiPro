@@ -8,4 +8,4 @@
 # compose.yaml に image: を直書きせずDockerfileに置いているのは、Dependabotの
 # dockerレーンが docker/*/Dockerfile を対象にしており、直書きのままでは
 # 更新経路が存在しないため。ベースイメージを差し替えるだけで中身は追加しない。
-FROM valkey/valkey:8.0.13-alpine@sha256:86d8804cfd5a637f120c950eb0069862ece5d9d00a80e30bb00a11adc9ebd2cd
+FROM valkey/valkey:8.0.14-alpine@sha256:2709923c2c861ce9a19198b55af0c702b57652484d33ffd3e51769d12b7090ef
