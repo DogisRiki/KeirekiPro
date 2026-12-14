@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# ci-tool-version-update.sh の結合テスト(guardrails CI の escape-hatch から実行)
+# ci-tool-version-update.sh の結合テスト(guardrails CI の script-tests から実行)
 #
 # 一時のフォルダに、bare のリモートと、今の main と同じ並びのファイルを置いた
 # リポジトリを作る。bare のリモートとは、作業フォルダを持たず、push を受けるため
@@ -747,7 +747,7 @@ branch_ok() {
     for p in "$@"; do
         f="${p%%=*}"
         l="${p#*=}"
-        if ! rgit show "${b}:${f}" | grep -qxF -- "$l"; then
+        if ! grep -qxF -- "$l" < <(rgit show "${b}:${f}"); then
             fail "$n" "${b} の ${f} に「${l}」の行がありません"
             return
         fi
@@ -798,7 +798,7 @@ if want pr_two; then
     else
         branch_ok "$n" trivy ".github/workflows/container-scan.yaml=  TRIVY_VERSION: 0.61.1"
         # Trivy のブランチに Node.js の書き換えが混ざらない
-        if rgit show refs/heads/chore/ci-tool-version-update-trivy:docker/frontend/Dockerfile | grep -qF 24.23.0; then
+        if grep -qF 24.23.0 < <(rgit show refs/heads/chore/ci-tool-version-update-trivy:docker/frontend/Dockerfile); then
             fail "${n}(ブランチが分かれる)" "Trivy のブランチに Node.js の書き換えがあります"
         fi
     fi
@@ -845,7 +845,7 @@ if want pr_token; then
         fail "$n" "push の前に GH_TOKEN の GitHub App の鍵 で gh auth setup-git を呼んでいません"
     elif [ "$first" -ne 1 ]; then
         fail "$n" "gh auth setup-git が最初の gh の呼び出しではありません"
-    elif ! grep 'gh pr create' "$FAKE_LOG" | grep -qF 'GH_TOKEN=app-token'; then
+    elif ! grep -qF 'GH_TOKEN=app-token' < <(grep 'gh pr create' "$FAKE_LOG"); then
         fail "$n" "pr create に GH_TOKEN の GitHub App の鍵 が渡っていません"
     else
         pass "$n"

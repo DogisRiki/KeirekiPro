@@ -171,7 +171,7 @@ top_conj() {
         push @o, $c; print "$_\n" for @o' "$1"
 }
 # 正規化した式が、2つ目の文字列を、括弧の外の && の項として持つか
-conj_has() { top_conj "$1" | grep -qxF -- "$2"; }
+conj_has() { grep -qxF -- "$2" < <(top_conj "$1"); }
 # 正規化した式の、括弧の外の && の項が、2つ目から先の引数とちょうど同じか(順は問わない)
 conj_is() {
     local e=$1
@@ -398,7 +398,7 @@ final_bad() {
     [ -n "$(SF=$BJ patch_paths action final final.patch)" ] || { echo " パス"; return; }
     base_act "$j" final final.patch $'F\n' "${BASE_MAP[@]}" "needs.verify.outputs.final_sha256=$h"
     e=$?
-    { [ "$e" -eq 0 ] && git_calls | grep -E '(^| )apply( |$)' | grep -q 'final\.patch'; } || echo " 同じSHA-256"
+    { [ "$e" -eq 0 ] && grep -q 'final\.patch' < <(git_calls | grep -E '(^| )apply( |$)'); } || echo " 同じSHA-256"
     base_act "$j" final final.patch $'F\n' "${BASE_MAP[@]}" needs.verify.outputs.final_sha256=0000
     case "$?" in 0 | 96 | 97 | 98 | 99) echo " 違うSHA-256" ;; esac
 }
@@ -1046,7 +1046,7 @@ if want target_cooldown_push_if; then
     e=$?
     pb=$(sed -n 's/^branch=//p' "$WORK/patch/out" 2>/dev/null)
     check "cooldown-push が一時のブランチ fix/claude-auto-fix-cooldown-<種類>-<key のスラグ> に push し、その名前を出力 branch に出す(出力: ${pb:-なし})" \
-        "$(if [ "$e" -eq 0 ] && [ "$pb" = fix/claude-auto-fix-cooldown-go-module-golang-org-x-net-v0-1 ] && git_calls | grep -E '(^| )push( |$)' | grep -qF "refs/heads/$pb" && [ "$(jq -r "$JQ_NORM"' .jobs."cooldown-push".outputs.branch | norm' "$TJ")" = steps.push.outputs.branch ] && [ "$(jq -r "$JQ_NORM"' .jobs."cooldown-push".outputs.sha | norm' "$TJ")" = steps.push.outputs.sha ]; then echo true; else echo false; fi)"
+        "$(if [ "$e" -eq 0 ] && [ "$pb" = fix/claude-auto-fix-cooldown-go-module-golang-org-x-net-v0-1 ] && grep -qF "refs/heads/$pb" < <(git_calls | grep -E '(^| )push( |$)') && [ "$(jq -r "$JQ_NORM"' .jobs."cooldown-push".outputs.branch | norm' "$TJ")" = steps.push.outputs.branch ] && [ "$(jq -r "$JQ_NORM"' .jobs."cooldown-push".outputs.sha | norm' "$TJ")" = steps.push.outputs.sha ]; then echo true; else echo false; fi)"
     # GitHub は .github/workflows/ を変えるコミットを GITHUB_TOKEN で push させないので、GitHub App の鍵で push する。
     # gh auth setup-git が GH_TOKEN の鍵を git に渡したあとに、git push が同じ GH_TOKEN のもとで動くこと
     ga=$(awk -F'\t' '$1 == "gh" && $3 == "auth setup-git" && $6 == "BOT0" && !g { g = NR }
@@ -1058,7 +1058,7 @@ if want target_cooldown_push_if; then
     check "cooldown-push が final.patch を確かめて当て、一時のブランチ fix/claude-auto-fix-cooldown- に push する" \
         "$(if has "$cp" "fix/claude-auto-fix-cooldown-" && [ "$(step_with "$TJ" cooldown-push base final-sha256)" = needs.verify.outputs.final_sha256 ]; then echo true; else echo false; fi)"
     check "cooldown-push の base の手順が final.patch の SHA-256 を verify の出力と比べ、同じときだけ当て、push の手順が push する(外れ:$(final_bad cooldown-push))" \
-        "$(if [ -z "$(final_bad cooldown-push)" ] && { patch_run cooldown-push push final.patch '' inputs.kind=container inputs.key=KEY0 github.run_id=RUN0; git_calls | grep -E '(^| )push( |$)' | grep -q 'fix/claude-auto-fix-cooldown-'; }; then echo true; else echo false; fi)"
+        "$(if [ -z "$(final_bad cooldown-push)" ] && { patch_run cooldown-push push final.patch '' inputs.kind=container inputs.key=KEY0 github.run_id=RUN0; grep -q 'fix/claude-auto-fix-cooldown-' < <(git_calls | grep -E '(^| )push( |$)'); }; then echo true; else echo false; fi)"
     # 共通の手順は GitHub がこのワークフローのファイルと同じコミットから読む。GitHub App の鍵を持つこのジョブの
     # 作業のフォルダの最上位に、直す対象のコードも Claude が変えたコードも置かない
     check "cooldown-push が、自分の手順では何も checkout しない" \

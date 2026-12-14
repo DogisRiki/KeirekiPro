@@ -80,7 +80,7 @@ sanitize() {
 
 # 数(整数または小数)なら 0
 is_number() {
-    printf '%s' "$1" | grep -qE '^[0-9]+(\.[0-9]+)?$'
+    grep -qE '^[0-9]+(\.[0-9]+)?$' <<<"$1"
 }
 
 # 使い方: pct1 <百分率の数> → 小数第1位の「NN.N%」
@@ -152,7 +152,7 @@ go_module() {
     [ -f "$1" ] && v=$(tr -d '\r' <"$1" | awk '$1 == "module" { print $2; exit }')
     v="${v#\"}"
     v="${v%\"}"
-    if printf '%s' "$v" | grep -qE '^[A-Za-z0-9._~/-]+$'; then
+    if grep -qE '^[A-Za-z0-9._~/-]+$' <<<"$v"; then
         printf '%s' "$v"
     fi
 }
@@ -251,17 +251,17 @@ latest_main_artifact() {
 run_info() {
     local run_id="$1" sha="$2" created="$3" date commit link
     date=$(sanitize "${created:0:10}")
-    if ! printf '%s' "$date" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+    if ! grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' <<<"$date"; then
         date="不明"
     else
         date="${date}(UTC)"
     fi
-    if printf '%s' "$sha" | grep -qE '^[0-9a-f]{7,64}$'; then
+    if grep -qE '^[0-9a-f]{7,64}$' <<<"$sha"; then
         commit="\`${sha:0:7}\`"
     else
         commit="不明"
     fi
-    if printf '%s' "$run_id" | grep -qE '^[0-9]+$'; then
+    if grep -qE '^[0-9]+$' <<<"$run_id"; then
         link="[実行の記録](${SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run_id})"
     else
         link="実行の記録 不明"

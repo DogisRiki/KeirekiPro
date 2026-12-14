@@ -67,7 +67,7 @@ check_rc() {
 
 # 使い方: check_has <探す文字列> <対象の文字列> <説明>
 check_has() {
-    if printf '%s' "$2" | grep -qF -- "$1"; then
+    if grep -qF -- "$1" <<<"$2"; then
         pass "$3"
     else
         fail "$3"
@@ -78,7 +78,7 @@ check_has() {
 
 # 使い方: check_not_has <探す文字列> <対象の文字列> <説明>
 check_not_has() {
-    if printf '%s' "$2" | grep -qF -- "$1"; then
+    if grep -qF -- "$1" <<<"$2"; then
         fail "$3"
         echo "     含まないはず: $1"
     else
@@ -332,14 +332,14 @@ echo "== 今のリポジトリの基準値の読み取り =="
 # 値は変わりうるため、数値として読めること(読み取れずにならないこと)だけを確かめる
 for k in statements branches functions lines; do
     cell=$(row "$OUT" "$k" | cut -d'|' -f4 | sed 's/^ *//; s/ *$//')
-    if printf '%s' "$cell" | grep -qE '^[0-9]+(\.[0-9]+)?%$'; then
+    if grep -qE '^[0-9]+(\.[0-9]+)?%$' <<<"$cell"; then
         pass "今のファイルから $k の基準値を読める($cell)"
     else
         fail "今のファイルから $k の基準値を読める(実際: $cell)"
     fi
 done
 cell=$(go_row "$OUT" | cut -d'|' -f4 | sed 's/^ *//; s/ *$//')
-if printf '%s' "$cell" | grep -qE '^[0-9]+(\.[0-9]+)?%$'; then
+if grep -qE '^[0-9]+(\.[0-9]+)?%$' <<<"$cell"; then
     pass "今の .testcoverage.yml から backend の基準値を読める($cell)"
 else
     fail "今の .testcoverage.yml から backend の基準値を読める(実際: $cell)"

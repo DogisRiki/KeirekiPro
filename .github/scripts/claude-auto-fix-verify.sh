@@ -207,7 +207,7 @@ staged_paths() {
 # 使い方: path_changed <パス>。起点のコミットからそのパスが変わったなら 0
 path_changed() {
     staged_paths "$W/changed"
-    tr '\0' '\n' <"$W/changed" | grep -qxF -- "$1"
+    grep -qxF -- "$1" < <(tr '\0' '\n' <"$W/changed")
 }
 
 # 使い方: run_tool <説明> <フォルダ> <コマンド>...

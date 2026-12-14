@@ -343,7 +343,7 @@ fi
 if [ -n "$refs_text" ]; then
     # 両方にある番号は Closes として扱う
     while IFS= read -r n; do
-        if ! printf '%s\n' "${CLOSES[@]+"${CLOSES[@]}"}" | grep -qx -- "$n"; then
+        if ! grep -qx -- "$n" < <(printf '%s\n' "${CLOSES[@]+"${CLOSES[@]}"}"); then
             REFS_ONLY+=("$n")
         fi
     done <<<"$refs_text"

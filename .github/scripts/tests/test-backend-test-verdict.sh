@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# backend-test-verdict.sh の自動テスト(guardrails CI の escape-hatch から実行)
+# backend-test-verdict.sh の自動テスト(guardrails CI の script-tests から実行)
 #
 # 見分け backend_go と仕事 backend-go の結果を環境変数で渡して判定を流し、終了コードと
 # ::error の行を確かめる。

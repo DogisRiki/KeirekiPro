@@ -65,7 +65,7 @@ go_bump() {
         done
     done
     for f in $GO_DOCKERFILES; do
-        grep -q "^FROM golang:$1-" "$f" && ! grep -E '^FROM golang:' "$f" | grep -qvF "FROM golang:$1-" || return 1
+        grep -q "^FROM golang:$1-" "$f" && ! grep -qvF "FROM golang:$1-" < <(grep -E '^FROM golang:' "$f") || return 1
     done
 }
 # shellcheck disable=SC2016 # 本文の ` は Markdown の印であり、シェルの展開ではない

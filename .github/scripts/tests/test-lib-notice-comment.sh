@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# lib-notice-comment.sh の自動テスト(guardrails CI の escape-hatch から実行)
+# lib-notice-comment.sh の自動テスト(guardrails CI の script-tests から実行)
 #
 # gh をスタブし、目印つきの知らせのコメントを「同じ目印が無いときだけ」付けること
 # (要件 2.8・5.3)、目印を数える相手が知らせの作成者だけであること、メンションの

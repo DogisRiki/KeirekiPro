@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# check-ci-tool-placement.sh の自動テスト(guardrails CI の escape-hatch から実行)
+# check-ci-tool-placement.sh の自動テスト(guardrails CI の script-tests から実行)
 #
 # 一時のフォルダに、ワークフローとデータのファイル(ci-tool-versions.json)と
 # 棚卸しの対象の一覧(inventory-targets.json)を置いて検査を流し、終了コードと

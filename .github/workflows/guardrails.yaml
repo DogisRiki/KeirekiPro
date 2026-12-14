@@ -22,14 +22,18 @@ concurrency:
 env:
   PR_SIZE_LIMIT: '200'
   CLAUDE_MD_SIZE_LIMIT: '22100'
+  # ジョブ script-tests の組の数。matrix の shard の数と同じにする
+  SCRIPT_TEST_SHARDS: '4'
 
 jobs:
   escape-hatch:
     name: escape-hatch
     runs-on: ubuntu-latest
     # PR head から取得したスクリプトを実行するため、書き込み権限を持たせない。
-    # pull-requests: read は、所有者の承認(レビュー)を読むのに使う
+    # pull-requests: read は、所有者の承認(レビュー)を読むのに使う。
+    # actions: read は、同じ実行のジョブ script-tests の結果と記録を読むのに使う
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     steps:
@@ -70,9 +74,6 @@ jobs:
           git ls-files -z '*.sh' \
             | xargs -0 docker run --rm -v "$PWD:/mnt" koalaman/shellcheck:v0.11.0
 
-      - name: Test action pinning check
-        run: bash .github/scripts/tests/test-check-action-pinning.sh
-
       - name: Check action pinning
         # ワークフローが参照するアクションがコミットSHAで固定されているかを検査する。
         # actionlintはこの形式を検査しないため、独立した検査として持つ
@@ -91,127 +92,20 @@ jobs:
         # 書き場所に無い版の行は、週1回の更新で書き換えられずに古いまま残るため
         run: bash .github/scripts/check-ci-tool-placement.sh
 
-      # 版の書き場所の一覧を読むライブラリと、それを使う検査と週1回の実行の
-      # スクリプトのテスト。gh と curl は偽物に置き換え、push は一時のフォルダの
-      # 中のリモートに送るため、権限もネットワークも使わない
-      - name: Test CI tool version scripts
-        run: |
-          set -euo pipefail
-          for t in lib-ci-tool-versions check-ci-tool-placement ci-tool-version-update; do
-            bash ".github/scripts/tests/test-${t}.sh"
-          done
-
-      # 自動マージの予約と Issue クローズの判定スクリプトのテスト。
-      # これらのスクリプトは、使う側のワークフロー(auto-merge / close-linked-issues)の
-      # 中でも実行の直前に自己テストされる。ただしそちらが動くのはPRの作成後や
-      # マージ後で、テストが落ちても気づくのが遅れる。PRの時点で確かめるために
-      # ここでも流す。gh は偽物に置き換えて走るため、権限もネットワークも使わない
-      - name: Test notice comment lib
-        run: bash .github/scripts/tests/test-lib-notice-comment.sh
-
-      - name: Test reserve auto merge
-        run: bash .github/scripts/tests/test-reserve-auto-merge.sh
-
-      - name: Test close linked issues
-        run: bash .github/scripts/tests/test-close-linked-issues.sh
-
-      # main の最新に合わせる PR を選ぶスクリプト(update-pr-branches)のテスト
-      - name: Test select PRs to update
-        run: bash .github/scripts/tests/test-select-prs-to-update.sh
-
-      # ci.yaml の必須の検査 backend-test が、backend の3つの仕事の結果から合否を決める
-      # スクリプトのテスト。判定を誤ると、失敗した仕事や飛ばされた仕事を見逃したまま
-      # PR が main に入るので、PR の時点で流す。外部の道具もネットワークも使わない
-      - name: Test backend-test verdict
-        run: bash .github/scripts/tests/test-backend-test-verdict.sh
-
-      # ラベルの一覧のファイル(.github/labels.json)の検証と、その合わせ込みのスクリプトのテスト。
-      # 誤ったファイルを main に入れないために、PRの時点で流す。.github/ を変えるPRでも
-      # 承認を待たずに動くよう、承認待ちで失敗するステップより前に置く。
-      # どちらも GitHub の API を呼ばないため、権限もネットワークも使わない
-      - name: Test sync labels
-        run: bash .github/scripts/tests/test-sync-labels.sh
-
+      # ラベルの一覧のファイル(.github/labels.json)の検証。誤ったファイルを main に入れないために、
+      # PRの時点で流す。GitHub の API を呼ばないため、権限もネットワークも使わない
       - name: Check labels file
         run: bash .github/scripts/sync-labels.sh --check
 
-      # Node.js を配布元の署名を確かめてから入れるスクリプト(.github/actions/verified-node の中身)の
-      # テスト。使い捨ての鍵で署名した偽の配布物を file:// で読ませるため、ネットワークを使わない
-      - name: Test verified Node.js install
-        run: bash .github/scripts/tests/test-install-verified-node.sh
-
-      # Terraform を配布元の署名を確かめてから入れるスクリプト(.github/actions/verified-terraform の中身)の
-      # テスト。使い捨ての鍵で署名した偽の配布物を file:// で読ませるため、ネットワークを使わない
-      - name: Test verified Terraform install
-        run: bash .github/scripts/tests/test-install-verified-terraform.sh
-
-      # Trivy を配布元の署名を確かめてから入れるスクリプト(.github/actions/verified-trivy の中身)の
-      # テスト。偽の配布物を file:// で読ませ、cosign を動かす docker を偽物に置き換えるため、ネットワークを使わない
-      - name: Test verified Trivy install
-        run: bash .github/scripts/tests/test-install-verified-trivy.sh
-
-      # .github/ か .claude/ を変えた PR では、2つのフォルダの下のシェルのテストをすべて流す(#1068)。
-      # 監査や台帳などのスクリプトのテストは、そのスクリプトを使う定期の実行やマージのあとの実行の
-      # 中でしか動かず、.claude/ の下のフックとスクリプトのテストは、どのワークフローでも動かない。
-      # そのままでは、壊れたスクリプトが main に入ってから気づくので、PR の時点で流し、落ちたら
-      # この検査を赤にしてマージを止める。上のステップで流したテストも流し直す。流さないテストの
-      # 一覧を手で持つと、テストを足したときに書き漏れて、そのテストが PR で動かなくなるためである。
-      # 承認を待たずに結果が出るよう、承認待ちで失敗するステップより前に置く。
-      # pull_request_review のときも流す。流さないと、テストが落ちた PR でも、承認の操作のあとの
-      # 実行がこの検査を緑に上書きするためである
-      - name: Detect script changes
-        id: script-changes
+      # 下のジョブ script-tests が並べて流すシェルのテストの結果を待つ。テストが1本でも落ちるか、
+      # テストが動かなければ、ここで失敗する。needs で待たない理由は wait-script-tests.sh の冒頭に書いた。
+      # 承認を待たずにテストの合否が出るよう、承認待ちで失敗するステップより前に置く。
+      # 検知スクリプト check-escape-hatches.sh のテストもこの中にあるので、落ちれば下の検査は
+      # 実行されない(fail-closed)
+      - name: Wait for script tests
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          if git diff --quiet "$BASE_SHA...$HEAD_SHA" -- .github .claude; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      # テストはランナーの CPU の数だけ並べて流す。1つずつ流すと、テストの数が増えるにつれて
-      # この検査が10分を超え、ほかの必須の検査より何分も遅れて、マージを待たせるためである。
-      # テストは、それぞれ自分の一時のフォルダだけに書くので、並べても互いの結果を変えない。
-      # 出力はテストごとのファイルに書き、全部が終わってから、テストの順にまとめて表示する
-      - name: Test scripts and hooks
-        if: steps.script-changes.outputs.changed == 'true'
-        run: |
-          set -uo pipefail
-          logs=$(mktemp -d)
-          tests=()
-          while IFS= read -r -d '' t; do
-            case "${t##*/}" in
-            test-*.sh) tests+=("$t") ;;
-            esac
-          done < <(git ls-files -z -- '.github/*.sh' '.claude/*.sh')
-          # 1つのテストを流し、出力を <番号>.log に、終了コードを <番号>.rc に書く。
-          # 引数は、書く先のフォルダ、テストの番号、テストのパスの順である
-          cat >"$logs/run-one.sh" <<'EOF'
-          bash "$3" >"$1/$2.log" 2>&1 </dev/null
-          echo "$?" >"$1/$2.rc"
-          EOF
-          for i in "${!tests[@]}"; do
-            printf '%s\0%s\0' "$i" "${tests[$i]}"
-          done | xargs -0 -n 2 -P "$(nproc)" bash "$logs/run-one.sh" "$logs"
-          # 終了コードのファイルを書けなかったテストも、失敗として数える
-          failed=()
-          for i in "${!tests[@]}"; do
-            t=${tests[$i]}
-            echo "::group::$t"
-            cat "$logs/$i.log" 2>/dev/null
-            echo "::endgroup::"
-            if [ "$(cat "$logs/$i.rc" 2>/dev/null)" != 0 ]; then
-              echo "::error::$t が失敗しました"
-              failed+=("$t")
-            fi
-          done
-          if [ "${#failed[@]}" -gt 0 ]; then
-            printf '失敗したテスト: %s\n' "${failed[@]}"
-            exit 1
-          fi
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/wait-script-tests.sh "$SCRIPT_TEST_SHARDS"
 
       - name: Check owner approval
         id: approval
@@ -222,11 +116,6 @@ jobs:
           approved=$(bash .github/scripts/check-owner-approval.sh "${{ github.event.pull_request.number }}" "${{ github.event.pull_request.head.sha }}")
           echo "approved=$approved" >> "$GITHUB_OUTPUT"
 
-      # 検知スクリプトのテストを先に走らせる。テストが落ちれば検査は実行されない
-      # (fail-closed)。他の検知スクリプトと同じ構成。
-      - name: Test escape hatch check
-        run: bash .github/scripts/tests/test-check-escape-hatches.sh
-
       - name: Run escape hatch check
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -236,6 +125,41 @@ jobs:
           .github/scripts/check-escape-hatches.sh \
             "${{ github.event.pull_request.base.sha }}" \
             "${{ github.event.pull_request.head.sha }}"
+
+  # escape-hatch が結果を待つシェルのテスト。同じジョブを並べ、テストをどれか1つの組に入れて流す。
+  # 流すテストと組の分け方は run-script-tests.sh の冒頭に書いた。
+  # 必須の検査には登録しない。結果は escape-hatch がまとめて合否を決める。
+  # 組の数を変えるときは、matrix と、上の env の SCRIPT_TEST_SHARDS を一緒に変える。
+  # SCRIPT_TEST_SHARDS より大きい番号の組は失敗し、小さい番号の組が無ければ escape-hatch が失敗する。
+  # pull_request_review のときも流す。流さないと、テストが落ちた PR でも、承認の操作のあとの
+  # 実行が escape-hatch を緑に上書きするためである。
+  # 監査や台帳などのスクリプトのテストは、ほかには定期の実行やマージのあとの実行の中でしか動かず、
+  # .claude/ の下のテストは、どのワークフローでも動かない。壊れたスクリプトを main に入れないために、
+  # PR の時点で流す。gh などは偽物に置き換えて走るため、権限もネットワークも使わない
+  script-tests:
+    name: script-tests ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      # 1つの組が落ちても、ほかの組の結果を出す
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test scripts and hooks
+        env:
+          SHARD: ${{ matrix.shard }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/run-script-tests.sh "$SHARD" "$SCRIPT_TEST_SHARDS" "$BASE_SHA" "$HEAD_SHA"
 
   size-check:
     name: size-check

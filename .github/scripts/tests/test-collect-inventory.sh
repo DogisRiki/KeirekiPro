@@ -62,7 +62,7 @@ check_rc() {
 
 # 使い方: check_has <探す文字列> <対象の文字列> <説明>
 check_has() {
-    if printf '%s' "$2" | grep -qF -- "$1"; then
+    if grep -qF -- "$1" <<<"$2"; then
         pass "$3"
     else
         fail "$3"
@@ -388,7 +388,7 @@ check_rc 1 $? "最新のリリースの欄が無い記録は失敗にする(公�
 # 良し悪しの記号を付けない(食い違いのある Node.js の行と「読み取れず」の行で確かめる)
 rows="$(row_of "Node.js" '"26.1.0"' '{"deadline": "24: 2028-04-30", "eol": "24: はい", "latest_cycle": "26"}')
 $(row_of "tflint" '"v0.64.0"' 'null')"
-if printf '%s' "$rows" | grep -qE '⚠|❌|✅|✔|✖|:warning:|:x:|:white_check_mark:|要対応|古い|OK|NG'; then
+if grep -qE '⚠|❌|✅|✔|✖|:warning:|:x:|:white_check_mark:|要対応|古い|OK|NG' <<<"$rows"; then
     fail "良し悪しの記号や判定の言葉を付けない(要件1-7)"
 else
     pass "良し悪しの記号や判定の言葉を付けない(要件1-7)"
@@ -876,7 +876,7 @@ for host in eol pypi npm hub; do
         fail "curl の呼び出しが記録されている(${host}.invalid)"
     fi
 done
-if printf '%s\n' "$curl_calls" | grep -qiE 'authorization|(^| )(-H|--header|-u|--user|--oauth2-bearer|-b|--cookie)( |$)|stub-token'; then
+if grep -qiE 'authorization|(^| )(-H|--header|-u|--user|--oauth2-bearer|-b|--cookie)( |$)|stub-token' <<<"$curl_calls"; then
     fail "curl の呼び出しに認証ヘッダや認証情報を付けない(要件6-1)"
     printf '%s\n' "$curl_calls" | sed 's/^/     /'
 else

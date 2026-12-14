@@ -407,7 +407,7 @@ check_file_lacks commented.md "backend(PIT)" "Java 版(PIT)の行を書かない
 check_file_has commented.md "月初の定期実行" "全件になった理由を書く(月初の定期)"
 check_file_has commented.md "backend(gremlins)は毎回全件" "backend は毎回全件を測ることを書く"
 check_file_has commented.md "$RUN_LINK" "実行へのリンクを書く"
-if [ -f "$WORK/commented.md" ] && head -n 1 "$WORK/commented.md" | grep -q '^@owner [^|[:space:]]'; then
+if [ -f "$WORK/commented.md" ] && grep -q '^@owner [^|[:space:]]' < <(head -n 1 "$WORK/commented.md"); then
     echo "PASS: 1行目は所有者へのメンションと説明の文(表から始めない)"
 else
     echo "FAIL: 1行目は所有者へのメンションと説明の文(表から始めない)"
@@ -700,7 +700,7 @@ else
     echo "FAIL: 固定タイトルで作成する"
     FAILED=1
 fi
-if grep 'issue create' "$WORK/calls.log" | grep -q -- '--label'; then
+if grep -q -- '--label' < <(grep 'issue create' "$WORK/calls.log"); then
     echo "FAIL: mutation の台帳にはラベルを付けない"
     FAILED=1
 else

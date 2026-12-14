@@ -364,7 +364,7 @@ else
     ng "照会は標準のトークンで1回だけ行い、呼び出しは照会・予約・知らせの一覧の3回だけ"
 fi
 expect_posts "知らせが無い PR に予約が付いても、コメントを付けない" 0
-if grep "^[^${TAB}]*${TAB}api graphql " "$WORK/calls.log" | grep -q "^${RESERVE_TOKEN_VALUE}${TAB}"; then
+if grep -q "^${RESERVE_TOKEN_VALUE}${TAB}" < <(grep "^[^${TAB}]*${TAB}api graphql " "$WORK/calls.log"); then
     ng "照会に予約用のトークンを使わない"
 else
     ok "照会に予約用のトークンを使わない"
@@ -524,7 +524,7 @@ expect_post_has "failed の知らせに失敗した操作がある" "自動マ�
 expect_post_has "failed の知らせに gh のエラーの要点がある" "enablePullRequestAutoMerge"
 expect_post_has "failed の知らせにしてほしいこと(調査の依頼)がある" "Claude Code"
 expect_post_has "failed の知らせにしてほしいこと(GitHub App の秘密鍵)がある" "GitHub App の秘密鍵が使えるか"
-if grep "^[^${TAB}]*${TAB}api " "$WORK/calls.log" | grep -qv "^${QUERY_TOKEN}${TAB}"; then
+if grep -qv "^${QUERY_TOKEN}${TAB}" < <(grep "^[^${TAB}]*${TAB}api " "$WORK/calls.log"); then
     ng "知らせの照会とコメントは標準のトークンで行う"
 else
     ok "知らせの照会とコメントは標準のトークンで行う"
@@ -1210,7 +1210,7 @@ else
     echo "FAIL: 予約の呼び出しが記録されている(下の確認が空振りしていない)"
     FAILED=1
 fi
-if printf '%s\n' "$all_merges" | grep -Fvx "$EXPECTED_MERGE" | grep -q .; then
+if grep -q . < <(grep -Fvx "$EXPECTED_MERGE" <<<"$all_merges"); then
     echo "FAIL: 予約の呼び出しは、全て予約用のトークンと決まった引数で行う(--admin などを含まない)"
     printf '%s\n' "$all_merges" | grep -Fvx "$EXPECTED_MERGE" | sed 's/^/  /'
     FAILED=1
@@ -1224,7 +1224,7 @@ else
     ok "どの呼び出しにも --admin が無い"
 fi
 # 予約用のトークンを使うのは予約の操作だけ
-if grep "^${RESERVE_TOKEN_VALUE}${TAB}" "$WORK/all-calls.log" | grep -qv "^${RESERVE_TOKEN_VALUE}${TAB}pr merge "; then
+if grep -qv "^${RESERVE_TOKEN_VALUE}${TAB}pr merge " < <(grep "^${RESERVE_TOKEN_VALUE}${TAB}" "$WORK/all-calls.log"); then
     echo "FAIL: 予約用のトークンを使うのは予約の操作だけ"
     FAILED=1
 else
@@ -1233,14 +1233,13 @@ fi
 # 見直しの場面でも同じ(PR 番号だけが違う)
 sweep_merges=$(grep "^[^${TAB}]*${TAB}pr merge " "$WORK/sweep-all-calls.log")
 if [ -n "$sweep_merges" ] &&
-    ! printf '%s\n' "$sweep_merges" |
-        grep -Evq "^${RESERVE_TOKEN_VALUE}${TAB}pr merge --auto --squash --match-head-commit ${HEAD_SHA} [1-9][0-9]* --repo owner/repo\$"; then
+    ! grep -Evq "^${RESERVE_TOKEN_VALUE}${TAB}pr merge --auto --squash --match-head-commit ${HEAD_SHA} [1-9][0-9]* --repo owner/repo\$" <<<"$sweep_merges"; then
     ok "見直しの予約の呼び出しも、全て予約用のトークンと決まった引数で行う"
 else
     echo "FAIL: 見直しの予約の呼び出しも、全て予約用のトークンと決まった引数で行う"
     FAILED=1
 fi
-if grep -v "${TAB}pr merge " "$WORK/sweep-all-calls.log" | grep -qv "^${QUERY_TOKEN}${TAB}"; then
+if grep -qv "^${QUERY_TOKEN}${TAB}" < <(grep -v "${TAB}pr merge " "$WORK/sweep-all-calls.log"); then
     echo "FAIL: 見直しの一覧・照会・知らせの一覧は標準のトークンで行う"
     FAILED=1
 else
