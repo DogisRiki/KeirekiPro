@@ -524,6 +524,42 @@ check "知らせの元の仕事の識別子が英字と数字と _ と - だけ�
 check "古い版の行の origin の欄と会話の文が、抜き出した記録に残らない" \
     "$(grep -c -e SECRET -e '"origin"' -e task-notification -e '"human"' -e '"body"' "$O")" "0"
 check "permissionDecision.source が user_ で始まらない値は、user を含んでも perm が other になる" "$(kall "$O" tool perm)" "other"
+# 所有者の承認を待つコマンドの分類と、裏で動かした仕事が終わった時刻の行
+perl -MJSON::PP -e '
+    my ($file, $cwd) = @ARGV;
+    my $j = JSON::PP->new->utf8->canonical;
+    my $n = 0;
+    my $c = sub { $n++; return (sessionId => "s-appr", timestamp => sprintf("2026-10-26T00:04:%02d.000Z", $n)) };
+    my $bash = sub { my ($id, $cmd) = @_; return (
+        {$c->(), cwd => $cwd, type => "assistant", message => {id => "msg_$id", model => "claude-opus-5-5", role => "assistant", stop_reason => "tool_use", usage => {input_tokens => 1, output_tokens => 1},
+            content => [{type => "tool_use", id => $id, name => "Bash", input => {command => $cmd}}]}},
+        {$c->(), cwd => $cwd, type => "user", message => {role => "user", content => [{type => "tool_result", tool_use_id => $id, content => "SECRET-OUTPUT"}]}}) };
+    my $q = sub { my ($op, $text) = @_; return {$c->(), type => "queue-operation", operation => $op, (defined $text ? (content => $text) : ())} };
+    my $end = sub { my ($job, $st) = @_; return "<task-notification>\n<task-id>$job</task-id>\n" . (defined $st ? "<status>$st</status>\n" : "") . "<summary>SECRET-SUMMARY</summary>\n</task-notification>" };
+    my @l = (
+        $bash->("toolu_w1", "bash .claude/scripts/ship/wait-approval.sh 1190"),
+        $bash->("toolu_w2", "bash .claude/scripts/gate-work/gate-work.sh run .claude/scripts/ship/wait-approval.sh 1190"),
+        $bash->("toolu_w3", "cd \"C:/w\" && bash \"C:/w/.claude/scripts/ship/wait-approval.sh\" 1190"),
+        $bash->("toolu_w4", "cat .claude/scripts/ship/wait-approval.sh"),
+        $bash->("toolu_w5", "bash .claude/scripts/ship/wait-checks.sh 1190"),
+        $q->("enqueue", $end->("bjob00001", "completed")),
+        $q->("remove", $end->("bjob00001", "completed")),
+        $q->("enqueue", $end->("bjob00002", "killed")),
+        $q->("enqueue", $end->("bjob00003", undef)),
+        $q->("enqueue", $end->("not an id!", "completed")),
+        $q->("enqueue", "SECRET-QUEUED-TEXT " . $end->("bjob00004", "completed")),
+        $q->("dequeue", undef),
+    );
+    open my $f, ">", $file or die "$file: $!";
+    print $f $j->encode($_), "\n" for @l;
+' "$D/s-appr.jsonl" "$REPO"
+run_all
+A="$EX/s-appr.jsonl"
+check "所有者の承認を待つコマンドを動かす道具だけが、その分類の名前で抜き出される" \
+    "$(kall "$A" tool cat)" "所有者の承認の待ち,所有者の承認の待ち,所有者の承認の待ち,,"
+check "裏で動かした仕事の終わりの知らせを待ち行列に入れた行だけが、仕事の識別子と時刻を持つ job_end の行になる" \
+    "$(kall "$A" job_end job)|$(kfield "$A" job_end 1 ts)" "bjob00001,bjob00002|1792973051"
+check "待ち行列に入れた行の文が、抜き出した記録に残らない" "$(grep -c -e SECRET -e 'not an id' -e task-notification "$A")" "0"
 # データのファイルは extract.pl と同じフォルダから読む。読めないときは何も書かずに 1 で終わる
 mkdir -p "$WORK/nocfg"
 cp "$EXTRACT" "$WORK/nocfg/extract.pl"

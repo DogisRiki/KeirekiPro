@@ -34,7 +34,7 @@ use Digest::SHA ();
 
 # 抜き出し方を変えたら上げる。.pos の版の番号が違う記録の鍵は、最初から読み直す
 # 過去の行の結果が変わらない変え方(履歴が足されてから効く line_branch の読み替えなど)では上げない
-use constant EXTRACT_VERSION => 3;
+use constant EXTRACT_VERSION => 4;
 
 my $JSON = JSON::PP->new->utf8->canonical;
 
@@ -924,6 +924,8 @@ sub extract_line {
     } elsif ($type eq 'system' && ($d->{subtype} // '') eq 'api_error') {
         my $ms = num_or_undef($d->{retryInMs});
         push @rows, { k => 'retry', ts => $ts, ms => $ms } if defined $ms;
+    } elsif ($type eq 'queue-operation' && ($d->{operation} // '') eq 'enqueue') {
+        push @rows, job_end_row($d, $ts);
     }
     my $pr = $d->{prNumber};
     push @rows, { k => 'pr', ts => $ts, number => $pr + 0 } if defined $pr && !ref $pr && $pr =~ /^\d+\z/;
@@ -958,6 +960,18 @@ sub turn_row {
         $row->{raw} = $o =~ /\A[A-Za-z0-9_-]{1,40}\z/ ? $o : '';
     }
     return $row;
+}
+
+# 裏で動かした仕事が終わった時刻の行。会話が動いている間に仕事が終わると、終わりの知らせが user の行にならず、
+# 知らせを待ち行列に入れた queue-operation の行だけが残ることがあるので、その行から作る。
+# 仕事の途中の知らせ(Monitor の出来事など)は <status> を持たないので、終わりとみなさない。文は書かない
+sub job_end_row {
+    my ($d, $ts) = @_;
+    my $text = defined $d->{content} && !ref $d->{content} ? $d->{content} : '';
+    return () unless $text =~ /\A\s*<task-notification>/ && $text =~ /<status>/;
+    my ($job) = $text =~ m{<task-id>([^<]*)</task-id>};
+    return () unless defined $job && $job =~ $ID_RE;
+    return { k => 'job_end', ts => $ts, job => $job };
 }
 
 # 段階の印の行。stage_marks に載った名前だけを残し、引数からは Issue の番号と spec-review の段階の名前だけを取り出す

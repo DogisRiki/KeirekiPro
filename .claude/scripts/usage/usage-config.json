@@ -43,6 +43,7 @@
     }
   },
   "wait_categories": [
+    {"name": "所有者の承認の待ち", "kind": "shell", "pattern": "wait-approval\\.sh[\"']?[ \\t]+[0-9]", "owner": true},
     {"name": "品質チェック", "kind": "shell", "pattern": "run-check\\.sh"},
     {"name": "CI の待ち", "kind": "shell", "pattern": "gh (pr checks.*--watch|run watch)"},
     {"name": "Docker", "kind": "shell", "pattern": "docker"},

@@ -315,7 +315,7 @@ T0=1790000000
 newrepo
 commit 2026-09-01T00:00:00Z "$CFGPATH={}"
 newgh time
-mkdb 'prs => [ closes("'"$SHA"'", 1001 .. 1016) ]'
+mkdb 'prs => [ closes("'"$SHA"'", 1001 .. 1020) ]'
 newstate
 mkdir -p "$STATE/durations"
 # 受け持ち: rv <記録の鍵> <時刻> <Issue>
@@ -420,6 +420,34 @@ check "上限の印の無い会話でデスクトップアプリが入れた行�
 rv o1 0 1015; rmsg o1 100 false; rlim o1 120; rturn o1 1120 owner; rmsg o1 1150 true; rhost o1 1210; rmsg o1 1250 true
 check "上限の印のあとに応答が来てから、デスクトップアプリが入れた行は、上限のあとの再開とみなさず、その前の時間が作業時間にも待ち時間にも入らない" \
     "$(tot 1015)" "0:[190,0,0,1,1000,0]"
+# 所有者の承認を待つコマンドの、データのファイルの分類の名前
+OWNER_CAT="所有者の承認の待ち"
+# 裏で動かした仕事が終わった時刻の行: rend <記録の鍵> <時刻> <仕事>
+rend() { rec "$1" "{\"k\":\"job_end\",\"ts\":$((T0 + $2)),\"job\":\"$3\"}"; }
+# #1017: 承認を [101,5400] で待つ。途中の400秒に別の仕事の知らせが来る。承認のあと、CI を待つコマンドの知らせを300秒待つ
+rv q1 0 1017; rtool q1 50 51 tq0 shell "" other jq0 other; rmsg q1 100 false
+rtool q1 100 101 tq1 shell "$OWNER_CAT" other jq1 other; rmsg q1 110 true
+rturn q1 400 notice jq0; rmsg q1 410 true; rend q1 5400 jq1; rturn q1 5410 notice jq1; rmsg q1 5420 false
+rtool q1 5420 5421 tq2 shell "" other jq2 other; rmsg q1 5430 true; rend q1 5730 jq2; rturn q1 5730 notice jq2; rmsg q1 5740 true
+check "所有者の承認を待っていた時間が、途中で別の仕事の知らせが来ても作業時間と待ち時間に入らず、承認のあとの CI の待ちは待ち時間に入る" \
+    "$(tot 1017)" "0:[459,310,0,0,0,0]"
+# #1018: 承認を待つコマンドが、会話が動いている間に終わり、終わりの知らせが turn の行にならない
+rv r1 0 1018; rtool r1 10 11 tr1 shell "$OWNER_CAT" other jr1 other; rmsg r1 20 true
+rturn r1 500 owner; rend r1 505 jr1; rmsg r1 510 false
+rtool r1 510 511 tr2 shell "" other jr2 other; rmsg r1 520 true; rturn r1 820 notice jr2; rmsg r1 830 true
+check "承認を待つコマンドの終わりの知らせで会話が再開しなくても、終わったあとの CI の待ちが待ち時間に入る" \
+    "$(tot 1018)" "0:[349,300,0,0,0,0]"
+# #1019: #1018 と同じ会話で、承認を待つコマンドが終わった時刻が記録に無い
+rv s1 0 1019; rtool s1 10 11 ts1 shell "$OWNER_CAT" other js1 other; rmsg s1 20 true
+rturn s1 500 owner; rmsg s1 510 false
+rtool s1 510 511 ts2 shell "" other js2 other; rmsg s1 520 true; rturn s1 820 notice js2; rmsg s1 830 true
+check "承認を待つコマンドが終わった時刻が記録に無いときは、所有者が会話を再開させた時刻までを承認の待ちとみなす" \
+    "$(tot 1019)" "0:[349,300,0,0,0,0]"
+# #1020: 承認を前で600秒待つ。続けて裏で待ち、終わらないうちに別の仕事の知らせが来る
+rv t1 0 1020; rmsg t1 10 false; rtool t1 10 610 tt1 shell "$OWNER_CAT" other; rmsg t1 620 false
+rtool t1 620 621 tt2 shell "$OWNER_CAT" other jt2 other; rmsg t1 630 true; rturn t1 1000 notice jt9; rmsg t1 1010 true
+check "承認を待つコマンドを前で動かした時間と、まだ終わっていない承認の待ちの時間が、作業時間と待ち時間に入らない" \
+    "$(tot 1020)" "0:[39,0,0,0,0,0]"
 # #1016: 要約の区切りが2つある会話と、要約の無い会話。ファイルを読んだ行の f は、場所の SHA-1 の先頭の代わり
 rrd() { rec "$1" "{\"k\":\"read\",\"ts\":$((T0 + $2)),\"f\":\"$3\"}"; }
 rcp() { rec "$1" "{\"k\":\"compact\",\"ts\":$((T0 + $2))}"; }
