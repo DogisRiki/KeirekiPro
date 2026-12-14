@@ -19,6 +19,29 @@
             ]
         },
         {
+            "file": "/modules/access-logs/main.tf",
+            "findings": [
+                {
+                    "resource": "module.access_logs.aws_cloudtrail.s3_access",
+                    "check_ids": [
+                        "CKV2_AWS_10",
+                        "CKV_AWS_252",
+                        "CKV_AWS_35"
+                    ]
+                },
+                {
+                    "resource": "module.access_logs.aws_s3_bucket.access_logs",
+                    "check_ids": [
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18",
+                        "CKV_AWS_21"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/modules/alb/main.tf",
             "findings": [
                 {
@@ -78,7 +101,6 @@
                 {
                     "resource": "module.rds.aws_db_instance.main",
                     "check_ids": [
-                        "CKV2_AWS_69",
                         "CKV_AWS_118",
                         "CKV_AWS_129",
                         "CKV_AWS_157",

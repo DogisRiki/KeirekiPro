@@ -19,6 +19,35 @@ resource "aws_wafv2_web_acl" "main" {
     allow {}
   }
 
+  # 通信の記録に残さない値を、固定の文字列 REDACTED に置き換える。ルールに当たった箇所の抜き書きにも効く。
+  # Referer は、同じサイトの URL を ? から後ろも含めて持つ。BODY の抜き書きには、利用者の入力した値が入る
+  data_protection_config {
+    data_protection {
+      action = "SUBSTITUTION"
+
+      field {
+        field_type = "SINGLE_HEADER"
+        field_keys = ["authorization", "cookie", "referer", "x-xsrf-token"]
+      }
+    }
+
+    data_protection {
+      action = "SUBSTITUTION"
+
+      field {
+        field_type = "QUERY_STRING"
+      }
+    }
+
+    data_protection {
+      action = "SUBSTITUTION"
+
+      field {
+        field_type = "BODY"
+      }
+    }
+  }
+
   # Rule 0: Geo Block Non-JP
   rule {
     name     = "GeoBlockNonJP"

@@ -259,6 +259,27 @@ module "cloudfront" {
   alb_arn                              = module.alb.alb_arn
 }
 
+# Access Logs Module (records of the traffic to production, the traffic in the VPC, and the S3 file reads and writes)
+module "access_logs" {
+  source = "./modules/access-logs"
+
+  providers = {
+    aws           = aws
+    aws.us_east_1 = aws.us_east_1
+  }
+
+  project_name                = var.project_name
+  aws_region                  = var.aws_region
+  aws_account_id              = data.aws_caller_identity.current.account_id
+  waf_web_acl_arn             = module.waf.web_acl_arn
+  cloudfront_distribution_arn = module.cloudfront.distribution_arn
+  vpc_id                      = module.vpc.vpc_id
+  watched_bucket_arns = [
+    module.s3.storage_bucket_arn,
+    "arn:aws:s3:::${var.project_name}-terraform-state" # backend.tf のバケット(手動で作る)
+  ]
+}
+
 # Route 53 Module
 module "route53" {
   source = "./modules/route53"
