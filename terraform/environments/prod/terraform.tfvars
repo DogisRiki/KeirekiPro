@@ -8,7 +8,7 @@ app_domain_name = "app.keirekipro.click"
 # rds と redis は、接続先のホスト名かポートが変わったときも番号を上げる。
 secret_versions = {
   rds               = 1
-  redis             = 1
+  redis             = 2
   jwt               = 1
   google_oauth      = 1
   github_oauth      = 1

@@ -17,8 +17,3 @@ output "frontend_oac_id" {
   description = "Frontend OAC ID"
   value       = aws_cloudfront_origin_access_control.frontend.id
 }
-
-output "storage_oac_id" {
-  description = "Storage OAC ID"
-  value       = aws_cloudfront_origin_access_control.storage.id
-}

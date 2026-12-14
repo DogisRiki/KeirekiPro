@@ -7,15 +7,6 @@ resource "aws_cloudfront_origin_access_control" "frontend" {
   signing_protocol                  = "sigv4"
 }
 
-# Origin Access Control for Storage S3
-resource "aws_cloudfront_origin_access_control" "storage" {
-  name                              = "${var.project_name}-storage-oac"
-  description                       = "OAC for storage S3 bucket"
-  origin_access_control_origin_type = "s3"
-  signing_behavior                  = "always"
-  signing_protocol                  = "sigv4"
-}
-
 # VPC Origin for internal ALB
 resource "aws_cloudfront_vpc_origin" "alb" {
   vpc_origin_endpoint_config {
@@ -70,13 +61,6 @@ resource "aws_cloudfront_distribution" "main" {
     origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
   }
 
-  # S3 Storage Origin
-  origin {
-    domain_name              = var.storage_bucket_regional_domain_name
-    origin_id                = "S3-storage"
-    origin_access_control_id = aws_cloudfront_origin_access_control.storage.id
-  }
-
   # ALB API Origin
   origin {
     domain_name = var.api_domain_name
@@ -123,20 +107,9 @@ resource "aws_cloudfront_distribution" "main" {
     viewer_protocol_policy = "https-only"
     compress               = false
 
-    cache_policy_id          = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # CachingDisabled
-    origin_request_policy_id = "b689b0a8-53d0-40ab-baf2-68738e2966ac" # AllViewerExceptHostHeader
-  }
-
-  # Media behavior
-  ordered_cache_behavior {
-    path_pattern           = "/media/*"
-    allowed_methods        = ["GET", "HEAD"]
-    cached_methods         = ["GET", "HEAD"]
-    target_origin_id       = "S3-storage"
-    viewer_protocol_policy = "https-only"
-    compress               = true
-
-    cache_policy_id = "658327ea-f89d-4fab-a63d-7e88639e58f6" # CachingOptimized
+    cache_policy_id            = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad" # CachingDisabled
+    origin_request_policy_id   = "b689b0a8-53d0-40ab-baf2-68738e2966ac" # AllViewerExceptHostHeader
+    response_headers_policy_id = "67f7725c-6f97-4210-82d7-5512b31e9d03" # SecurityHeadersPolicy
   }
 
   restrictions {

@@ -11,6 +11,11 @@ resource "aws_iam_role" "scheduler" {
           Service = "scheduler.amazonaws.com"
         }
         Action = "sts:AssumeRole"
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = var.aws_account_id
+          }
+        }
       }
     ]
   })

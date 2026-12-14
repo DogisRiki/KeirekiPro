@@ -53,8 +53,9 @@ output "rds_password" {
 
 output "redis_password" {
   description = "Redis password"
-  value       = random_password.redis.result
+  value       = ephemeral.random_password.redis.result
   sensitive   = true
+  ephemeral   = true
 }
 
 output "all_secret_arns" {

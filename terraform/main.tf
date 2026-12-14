@@ -73,10 +73,11 @@ module "rds" {
 module "elasticache" {
   source = "./modules/elasticache"
 
-  project_name       = var.project_name
-  private_subnet_ids = module.vpc.private_subnet_ids
-  security_group_id  = module.vpc.redis_security_group_id
-  app_user_password  = module.secrets_manager.redis_password
+  project_name              = var.project_name
+  private_subnet_ids        = module.vpc.private_subnet_ids
+  security_group_id         = module.vpc.redis_security_group_id
+  app_user_password         = module.secrets_manager.redis_password
+  app_user_password_version = var.secret_versions.redis
 }
 
 # RDS Secret Version (created after RDS to avoid circular dependency)
@@ -241,7 +242,6 @@ module "cloudfront" {
   app_domain_name                      = var.app_domain_name
   certificate_arn                      = module.acm.cloudfront_certificate_arn
   frontend_bucket_regional_domain_name = module.s3.frontend_bucket_regional_domain_name
-  storage_bucket_regional_domain_name  = module.s3.storage_bucket_regional_domain_name
   api_domain_name                      = "api.${var.domain_name}"
   origin_verify_header_value           = module.secrets_manager.alb_origin_verify_header_value
   waf_web_acl_arn                      = module.waf.web_acl_arn
@@ -299,20 +299,6 @@ resource "aws_s3_bucket_policy" "storage" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
-      {
-        Sid    = "AllowCloudFrontOAC"
-        Effect = "Allow"
-        Principal = {
-          Service = "cloudfront.amazonaws.com"
-        }
-        Action   = "s3:GetObject"
-        Resource = "${module.s3.storage_bucket_arn}/*"
-        Condition = {
-          StringEquals = {
-            "AWS:SourceArn" = module.cloudfront.distribution_arn
-          }
-        }
-      },
       {
         Sid    = "AllowECSTaskAccess"
         Effect = "Allow"

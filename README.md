@@ -37,7 +37,6 @@ flowchart TB
     user --> r53
     user -->|HTTPS| cf
     cf -->|画面| front
-    cf -->|/media/*| storage
     cf -->|/api/*| alb
     alb -->|8080| ecs
     ecs --> rds & valkey & storage & aws & cw & ext

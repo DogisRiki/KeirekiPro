@@ -5,14 +5,11 @@ ephemeral "random_password" "rds" {
   special = false
 }
 
-# Random password for Redis (aws_elasticache_user has no write-only argument in AWS provider 5.x, so the value must stay stable across runs)
-resource "random_password" "redis" {
+# Random password for Redis (ephemeral: never stored in the state or plan files)
+# A new value is generated on every run, but it is only sent to AWS when secret_versions.redis changes
+ephemeral "random_password" "redis" {
   length  = 32
   special = false
-
-  keepers = {
-    secret_version = var.secret_versions.redis
-  }
 }
 
 # Random value for ALB Origin Verify header (the ALB listener rule and CloudFront have no write-only argument, so the value must stay stable across runs)

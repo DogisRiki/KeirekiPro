@@ -23,11 +23,6 @@ output "storage_bucket_arn" {
   value       = aws_s3_bucket.storage.arn
 }
 
-output "storage_bucket_regional_domain_name" {
-  description = "Storage bucket regional domain name"
-  value       = aws_s3_bucket.storage.bucket_regional_domain_name
-}
-
 output "alb_logs_bucket_name" {
   description = "ALB logs bucket name"
   value       = aws_s3_bucket.alb_logs.id

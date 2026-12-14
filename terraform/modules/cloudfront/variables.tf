@@ -18,11 +18,6 @@ variable "frontend_bucket_regional_domain_name" {
   type        = string
 }
 
-variable "storage_bucket_regional_domain_name" {
-  description = "Storage S3 bucket regional domain name"
-  type        = string
-}
-
 variable "api_domain_name" {
   description = "API subdomain name for ALB origin"
   type        = string

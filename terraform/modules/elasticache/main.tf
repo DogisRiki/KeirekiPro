@@ -5,10 +5,8 @@ resource "aws_elasticache_user" "app" {
   engine        = "valkey"
   access_string = "on ~* &* +@all"
 
-  authentication_mode {
-    type      = "password"
-    passwords = [var.app_user_password]
-  }
+  passwords_wo         = var.app_user_password
+  passwords_wo_version = var.app_user_password_version
 
   tags = {
     Name = "${var.project_name}-app"
