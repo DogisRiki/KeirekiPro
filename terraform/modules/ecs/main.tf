@@ -61,6 +61,22 @@ resource "aws_ecs_task_definition" "backend" {
         {
           name  = "KEIREKIPRO_ENV"
           value = "prod"
+        },
+        {
+          name  = "KEIREKIPRO_REDIS_HOST"
+          value = var.redis_host
+        },
+        {
+          name  = "KEIREKIPRO_REDIS_PORT"
+          value = tostring(var.redis_port)
+        },
+        {
+          name  = "KEIREKIPRO_REDIS_USERNAME"
+          value = var.redis_username
+        },
+        {
+          name  = "KEIREKIPRO_REDIS_CACHE_NAME"
+          value = var.redis_cache_name
         }
       ]
 

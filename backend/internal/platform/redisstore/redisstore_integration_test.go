@@ -48,6 +48,37 @@ func runTests(m *testing.M) int {
 	return m.Run()
 }
 
+// TestNew_AuthenticatesNewConnectionWithNewToken は、接続が切れたあとに作る接続で、新しく作ったトークンを送ることを確かめる。
+// テストの Valkey は IAM の認証を持たないので、利用者のパスワードを、次に作るトークンに替えて確かめる。
+func TestNew_AuthenticatesNewConnectionWithNewToken(t *testing.T) {
+	admin := New(Options{Addr: testAddr})
+	t.Cleanup(func() { _ = admin.Close() })
+	ctx := t.Context()
+	const user = "iam-user"
+	setToken := func(token string) {
+		t.Helper()
+		if err := admin.Do(ctx, "ACL", "SETUSER", user, "on", "resetpass", ">"+token, "~*", "+@all").Err(); err != nil {
+			t.Fatalf("利用者を置けません: %v", err)
+		}
+	}
+	t.Cleanup(func() { _ = admin.Do(context.WithoutCancel(ctx), "ACL", "DELUSER", user).Err() })
+
+	setToken("token-1")
+	client := New(Options{Addr: testAddr, Username: user, CacheName: "cache", Tokens: &fakeTokens{tokens: []string{"token-1", "token-2"}}})
+	t.Cleanup(func() { _ = client.Close() })
+	if err := client.Ping(ctx).Err(); err != nil {
+		t.Fatalf("1つ目のトークンでつなげません: %v", err)
+	}
+
+	setToken("token-2")
+	if killed, err := admin.Do(ctx, "CLIENT", "KILL", "USER", user).Int(); err != nil || killed != 1 {
+		t.Fatalf("切った接続の数 = (%d, %v), want (1, nil)", killed, err)
+	}
+	if got, err := client.Do(ctx, "ACL", "WHOAMI").Text(); err != nil || got != user {
+		t.Errorf("切れたあとの利用者の名前 = (%q, %v), want (%s, nil)", got, err, user)
+	}
+}
+
 // TestConsumeIfEqual は、キーに置いてある値が、渡した値と同じときだけキーを消して 1 を返し、
 // ほかは消さずに 0 を返すことを確かめる。
 func TestConsumeIfEqual(t *testing.T) {

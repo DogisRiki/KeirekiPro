@@ -20,13 +20,6 @@ aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \
     --secret-string '{"host":"db","port":"5432","database":"keireki_pro","username":"postgres","password":"postgres"}' \
     || echo "Secret keirekipro/rds already exists. Skipping."
 
-# Redis接続情報
-aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \
-    secretsmanager create-secret \
-    --name "keirekipro/redis" \
-    --secret-string '{"redis-host":"redis","redis-port":"6379","redis-password":""}' \
-    || echo "Secret keirekipro/redis already exists. Skipping."
-
 # JWT署名鍵
 aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \
     secretsmanager create-secret \

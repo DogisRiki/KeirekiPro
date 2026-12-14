@@ -5,8 +5,10 @@ resource "aws_elasticache_user" "app" {
   engine        = "valkey"
   access_string = "on ~* &* +@all"
 
-  passwords_wo         = var.app_user_password
-  passwords_wo_version = var.app_user_password_version
+  # IAM authentication requires user_id and user_name to be identical
+  authentication_mode {
+    type = "iam"
+  }
 
   tags = {
     Name = "${var.project_name}-app"

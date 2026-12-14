@@ -276,6 +276,8 @@ type harness struct {
 	listen atomic.Bool
 	// store は、入口が作った Redis のクライアントである。入口が終わったあと、閉じられたかを確かめる。
 	store redis.UniversalClient
+	// redisOptions は、入口が Redis のクライアントを作るときに渡した値である。
+	redisOptions redisstore.Options
 }
 
 // newHarness は、env の環境変数と本当の部品で入口を動かすつなぎ方を作る。受け口は 127.0.0.1 の空いたポートで開く。
@@ -301,6 +303,7 @@ func newHarness(t *testing.T, env map[string]string) *harness {
 		migrations:    backend.Migrations,
 		mailTemplates: backend.MailTemplates,
 		newRedis: func(opts redisstore.Options) redis.UniversalClient {
+			h.redisOptions = opts
 			h.store = redisstore.New(opts)
 			return h.store
 		},
@@ -550,6 +553,17 @@ func TestRun_LogsStartupFailureReason(t *testing.T) {
 		h.deps.listen = func() (net.Listener, error) { return listener, nil }
 		assertFailed(t, h, h.runOnce(t), "serve_failed", "HTTP の受け口が止まりました")
 	})
+}
+
+// 入口が、AWS の部品が持つトークンを作る部品を、Redis のクライアントに渡すことを確かめる。本番は、このトークンで Redis につなぐ。
+func TestRun_PassesCacheTokensToRedis(t *testing.T) {
+	h := newHarness(t, testEnv(t, newDatabase(t)))
+	// Redis につないだあとで起動を止める
+	h.deps.mailTemplates = func() (fs.FS, error) { return nil, errors.New("起動を止める") }
+	h.runOnce(t)
+	if signer, ok := h.redisOptions.Tokens.(*awsclient.CacheTokenSigner); !ok || signer == nil {
+		t.Errorf("Redis に渡したトークンを作る部品 = %v, want AWS の部品が持つ部品", h.redisOptions.Tokens)
+	}
 }
 
 // resources は、動いている Chromium の処理の数と、データベース name への接続の数と、Redis への接続の数を返す。
