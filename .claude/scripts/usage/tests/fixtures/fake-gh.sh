@@ -19,7 +19,9 @@
 #   - prs: [{number,state("OPEN"|"CLOSED"|"MERGED"),baseRefName,headRefName,body,
 #     mergedAt,mergeCommit,commits, ...}]。gh pr list / view の --json は、同じ名前の値を
 #     そのまま返す。baseRefName が無い PR は main に向けた PR とみなす。gh pr list の
-#     --search は merged:>=<日付> の形だけを受け、mergedAt の日付がその日より前の PR を除く
+#     --search は merged:>=<日付> の形だけを受け、mergedAt の日付がその日より前の PR を除く。
+#     commits は [{oid,parents}, ...] で、gh api の pulls/<番号>/commits が、sha と parents の形に直して返す。
+#     parents は親のコミットの数で、無いときは 1 とみなす
 #   - check_runs: {"<sha>": [{name,status,conclusion}, ...]}。無い sha は 422 で失敗する
 # - fail: 1行に1つの perl の正規表現。呼ばれた引数を空白でつないだ文字列に当たると、
 #   偽の gh は何もせずに 1 で終わる
@@ -469,6 +471,11 @@ sub cmd_api {
         } else {
             unsupported("api $method $path");
         }
+    } elsif ($method eq 'GET' && $route =~ m{\A/pulls/(\d+)/commits\z}) {
+        my $p = find_pr($1) or $not_found->();
+        paged([ map { my $c = $_;
+            { sha => $c->{oid}, parents => [ map { { sha => "$c->{oid}-parent$_" } } 1 .. $c->{parents} // 1 ] }
+        } @{ $p->{commits} || [] } ], \%q, $o);
     } elsif ($method eq 'GET' && $route =~ m{\A/commits/([^/]+)/check-runs\z}) {
         my $runs = ($db->{check_runs} || {})->{$1};
         fail_with("gh: No commit found for SHA: $1 (HTTP 422)") unless $runs;
