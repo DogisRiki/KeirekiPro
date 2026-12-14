@@ -33,9 +33,9 @@ output "github_oauth_secret_arn" {
   value       = aws_secretsmanager_secret.github_oauth.arn
 }
 
-output "alb_origin_verify_secret_arn" {
-  description = "ALB Origin Verify secret ARN"
-  value       = aws_secretsmanager_secret.alb_origin_verify.arn
+output "oidc_secret_arn" {
+  description = "Google and GitHub OAuth secret ARN"
+  value       = aws_secretsmanager_secret.oidc.arn
 }
 
 output "alb_origin_verify_header_value" {
@@ -66,6 +66,6 @@ output "all_secret_arns" {
     aws_secretsmanager_secret.jwt.arn,
     aws_secretsmanager_secret.google_oauth.arn,
     aws_secretsmanager_secret.github_oauth.arn,
-    aws_secretsmanager_secret.alb_origin_verify.arn
+    aws_secretsmanager_secret.oidc.arn
   ]
 }

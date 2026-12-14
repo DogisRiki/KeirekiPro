@@ -89,11 +89,10 @@ const localstackEndpoint = "http://localstack:4566"
 
 // 秘密の値の名前である。terraform の Secrets Manager の秘密の値と同じ名前にする。
 const (
-	nameRDS    = "keirekipro/rds"
-	nameRedis  = "keirekipro/redis"
-	nameJWT    = "keirekipro/jwt"
-	nameGoogle = "keirekipro/oidc/google"
-	nameGitHub = "keirekipro/oidc/github"
+	nameRDS   = "keirekipro/rds"
+	nameRedis = "keirekipro/redis"
+	nameJWT   = "keirekipro/jwt"
+	nameOIDC  = "keirekipro/oidc"
 )
 
 // defaultAWSEndpoint は、KEIREKIPRO_AWS_ENDPOINT が無いときの AWS の接続先である。本番は空にし、本当の AWS につなぐ。
@@ -135,10 +134,7 @@ func Load(ctx context.Context, lookup Lookup) (Config, error) {
 	}
 
 	// 外部のログインの秘密の値は、どの環境でも Secrets Manager から読む
-	if err := loadOIDCClient(ctx, secrets, nameGoogle, &cfg.OIDC.Google); err != nil {
-		return Config{}, err
-	}
-	if err := loadOIDCClient(ctx, secrets, nameGitHub, &cfg.OIDC.GitHub); err != nil {
+	if err := loadOIDCClients(ctx, secrets, &cfg.OIDC); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
@@ -277,13 +273,14 @@ func loadDevApp(lookup Lookup, app *App) {
 	}
 }
 
-func loadOIDCClient(ctx context.Context, secrets secretReader, name string, provider *Provider) error {
-	values, err := secrets.read(ctx, name, "client_id", "client_secret")
+// loadOIDCClients は、外部のログインの2つの提供元のクライアントの値を、1つの秘密の値から読む。
+func loadOIDCClients(ctx context.Context, secrets secretReader, oidc *OIDC) error {
+	values, err := secrets.read(ctx, nameOIDC, "google_client_id", "google_client_secret", "github_client_id", "github_client_secret")
 	if err != nil {
 		return err
 	}
-	provider.ClientID = values["client_id"]
-	provider.ClientSecret = values["client_secret"]
+	oidc.Google.ClientID, oidc.Google.ClientSecret = values["google_client_id"], values["google_client_secret"]
+	oidc.GitHub.ClientID, oidc.GitHub.ClientSecret = values["github_client_id"], values["github_client_secret"]
 	return nil
 }
 

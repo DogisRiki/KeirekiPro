@@ -113,11 +113,11 @@ func TestRender_A4(t *testing.T) {
 	})
 }
 
-// 同時に作る数を2までにし、3つ目は1つ目が終わるまで待つことを確かめる。
-func TestRender_ThirdWaitsForFirst(t *testing.T) {
+// 1件ずつ作り、2つ目は1つ目が終わるまで待つことを確かめる。
+func TestRender_SecondWaitsForFirst(t *testing.T) {
 	e := newTestEngine(t, Options{})
 
-	t.Run("同時に印刷するのは2つまで", func(t *testing.T) {
+	t.Run("同時に印刷するのは1つだけ", func(t *testing.T) {
 		var mu sync.Mutex
 		running, peak := 0, 0
 		// 上限の数の印刷がそろうまで、どの印刷も先へ進めない。
@@ -159,16 +159,15 @@ func TestRender_ThirdWaitsForFirst(t *testing.T) {
 
 	t.Run("枠が埋まっていれば、空くまで待つ", func(t *testing.T) {
 		e.slots <- struct{}{}
-		e.slots <- struct{}{}
-		filled := 2
+		filled := true
 		defer func() {
-			for range filled {
+			if filled {
 				<-e.slots
 			}
 		}()
 		done := make(chan error, 1)
 		go func() {
-			_, err := e.Render(context.Background(), "<p>3つ目</p>")
+			_, err := e.Render(context.Background(), "<p>2つ目</p>")
 			done <- err
 		}()
 		select {
@@ -177,7 +176,7 @@ func TestRender_ThirdWaitsForFirst(t *testing.T) {
 		case <-time.After(500 * time.Millisecond):
 		}
 		<-e.slots
-		filled--
+		filled = false
 		select {
 		case err := <-done:
 			if err != nil {
@@ -190,8 +189,7 @@ func TestRender_ThirdWaitsForFirst(t *testing.T) {
 
 	t.Run("待っているあいだに要求が終われば、誤りを返す", func(t *testing.T) {
 		e.slots <- struct{}{}
-		e.slots <- struct{}{}
-		defer func() { <-e.slots; <-e.slots }()
+		defer func() { <-e.slots }()
 		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 		defer cancel()
 		if _, err := e.Render(ctx, "<p>待つ</p>"); !errors.Is(err, context.DeadlineExceeded) {
