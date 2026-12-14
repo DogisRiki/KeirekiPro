@@ -110,8 +110,7 @@ submit_list() {
     for ((i = 0; i < ${SNAPSHOT_TRIES:-18}; i++)); do
         [ "$i" -eq 0 ] || sleep "${SNAPSHOT_SLEEP:-10}"
         headers=$(gh api --include "repos/${GITHUB_REPOSITORY}/dependency-graph/compare/${BASE}...${HEAD}" 2>/dev/null) || continue
-        if ! printf '%s\n' "$headers" | tr -d '\r' |
-            grep -iqE '^x-github-dependency-graph-snapshot-warnings:[[:space:]]*[^[:space:]]'; then
+        if ! grep -iqE '^x-github-dependency-graph-snapshot-warnings:[[:space:]]*[^[:space:]]' <<<"${headers//$'\r'/}"; then
             echo "GitHub が部品の一覧を取り込みました。"
             return 0
         fi

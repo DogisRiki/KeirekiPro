@@ -652,8 +652,8 @@ fi
 # --- 止まった Dependabot の PR の検査の動かし直し(dependabot) ---------------------------------
 # GitHub に書く呼び出しのうち、検査の動かし直しの POST のほかの呼び出しが無いことを確かめる
 only_reruns() {
-    if grep -E -- '(^| )(-X|--method)( |$)|^(issue|pr|label) ' "$FAKE_LOG" 2>/dev/null |
-        grep -vqE -- '-X POST repos/owner/repo/actions/(runs/[0-9]+/rerun-failed-jobs|jobs/[0-9]+/rerun)$'; then
+    if grep -vqE -- '-X POST repos/owner/repo/actions/(runs/[0-9]+/rerun-failed-jobs|jobs/[0-9]+/rerun)$' \
+        < <(grep -E -- '(^| )(-X|--method)( |$)|^(issue|pr|label) ' "$FAKE_LOG" 2>/dev/null); then
         ng "$1(動かし直しのほかに GitHub に書く呼び出しがありました)"
     else
         ok "$1"
@@ -767,8 +767,8 @@ if want dep_notes; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "動かし直せなかった検査の PR は ready になって起動される" "$(dispatched)" "dependabot 77,dependabot 78"
     expect_eq "動かし直しを頼んだのは、断られた1つだけ" "$(reruns)" "actions/runs/5077/rerun-failed-jobs"
-    if grep -F -- "- 動かし直しを終えた: dependabot 77。" "$GITHUB_STEP_SUMMARY" |
-        grep -Fq "GitHub が動かし直しを断ったので、動かし直さない: HTTP 403: Unable to retry this workflow run"; then
+    if grep -Fq "GitHub が動かし直しを断ったので、動かし直さない: HTTP 403: Unable to retry this workflow run" \
+        < <(grep -F -- "- 動かし直しを終えた: dependabot 77。" "$GITHUB_STEP_SUMMARY"); then
         ok "GitHub が断ったときの gh のエラーの文を、ready の PR の行に書く"
     else
         ng "GitHub が断ったときの gh のエラーの文を、ready の PR の行に書く"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# lib-ci-tool-versions.sh の自動テスト(guardrails CI の escape-hatch から実行)
+# lib-ci-tool-versions.sh の自動テスト(guardrails CI の script-tests から実行)
 #
 # 一時のフォルダに .github/workflows/ と .github/actions/ のファイルを置き、
 # civ_scan が版の行を見つけること、見つけてはいけない行を見つけないことを確かめる。

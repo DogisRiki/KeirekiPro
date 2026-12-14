@@ -71,8 +71,7 @@ while IFS= read -r entry; do
     case "$ref" in
     '$/.github/actions/'* | '$/.github/workflows/'*) continue ;;
     esac
-    if printf '%s' "$ref" |
-        grep -qE '^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._/-]+@[0-9a-fA-F]{40}[[:space:]]+#[[:space:]]*[^[:space:]]'; then
+    if grep -qE '^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._/-]+@[0-9a-fA-F]{40}[[:space:]]+#[[:space:]]*[^[:space:]]' <<<"$ref"; then
         continue
     fi
     violations+="$location: $ref"$'\n'

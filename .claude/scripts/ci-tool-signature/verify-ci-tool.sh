@@ -218,7 +218,7 @@ verify_signature() {
         unverified "${4} の署名を確かめられませんでした。"
     fi
     for fpr in $valid; do
-        if ! printf '%s\n' "$TRUSTED" | grep -qx "$fpr"; then
+        if ! grep -qx "$fpr" <<<"$TRUSTED"; then
             unverified "${4} の署名した者(${fpr})が、信頼する者の誰とも違います。"
         fi
     done

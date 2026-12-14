@@ -291,7 +291,7 @@ body() {
         civ_gt "$v" "$T" && continue
         links+="- [${v}]($(ctr_notes_url "$tool" "$v"))"$'\n'
     done <<<"$list"
-    if ! printf '%s' "$links" | grep -qF -- "- [${T}]("; then
+    if ! grep -qF -- "- [${T}](" <<<"$links"; then
         why "配布元の版の一覧に ${T} がありません"
         return 1
     fi

@@ -75,7 +75,7 @@ grep -q '^\[GNUPG:\] GOODSIG ' "$WORK/status" ||
 SIGNERS_FOUND=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $NF }' "$WORK/status")
 [ -n "$SIGNERS_FOUND" ] || fail "SHASUMS256.txt.asc の署名した者を読めませんでした。"
 for signer in $SIGNERS_FOUND; do
-    printf '%s\n' "$TRUSTED" | grep -qx "$signer" || fail "署名した者(${signer})が、信頼する署名者の一覧にありません。"
+    grep -qx "$signer" <<<"$TRUSTED" || fail "署名した者(${signer})が、信頼する署名者の一覧にありません。"
 done
 
 want=$(awk -v n="$TARBALL" '$2 == n && $1 ~ /^[0-9a-f]{64}$/ { print $1; exit }' "$WORK/SHASUMS256.txt")

@@ -280,8 +280,7 @@ rows_for() {
 }
 
 contains_id() {
-    printf '%s
-' "$2" | grep -qxF "$1"
+    grep -qxF "$1" <<<"$2"
 }
 
 created=0

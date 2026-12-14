@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# lib-ci-tool-releases.sh の自動テスト(guardrails CI の escape-hatch から実行)
+# lib-ci-tool-releases.sh の自動テスト(guardrails CI の script-tests から実行)
 #
 # PATH の先頭に偽の gh と curl を置き、URL の先頭を環境変数で差し替えて、
 # 配布元の応答を場合ごとに返す。応答の形は、実際の配布元から1回取った答えに合わせた。

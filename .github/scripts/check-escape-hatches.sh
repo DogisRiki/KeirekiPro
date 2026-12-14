@@ -185,7 +185,7 @@ go_assert+='|\b(assert|require)\.'
 go_asserts=$(removed_lines_for '^backend/.*_test\.go$' | LC_ALL=C grep -E "_test\.go: .*(${go_assert})" || true)
 asserts="$ts_asserts${ts_asserts:+${go_asserts:+$'\n'}}$go_asserts"
 if [ -n "$asserts" ]; then
-    if ! echo "$PR_BODY" | grep -q 'Test-Change-Justification:'; then
+    if ! grep -q 'Test-Change-Justification:' <<<"$PR_BODY"; then
         report "既存テストのアサーション変更・削除" "アサーションを含む行の変更・削除が検出されました。意図的な変更であれば PR 本文に「Test-Change-Justification: <理由>」を記載してください。
 ${asserts}"
     else
@@ -290,12 +290,12 @@ partial_changed() {
     [ "$before" != "$after" ]
 }
 
-if printf '%s\n' "$changed_files" | grep -qxF 'frontend/package.json' &&
+if grep -qxF 'frontend/package.json' <<<"$changed_files" &&
     partial_changed package_json_settings; then
     gate_files="${gate_files:+$gate_files
 }frontend/package.json(依存の版の欄と packageManager のほかの欄)"
 fi
-if printf '%s\n' "$changed_files" | grep -qxF 'docker/terraform/Dockerfile' &&
+if grep -qxF 'docker/terraform/Dockerfile' <<<"$changed_files" &&
     partial_changed dockerfile_without_versions; then
     gate_files="${gate_files:+$gate_files
 }docker/terraform/Dockerfile(FROM の行のイメージの版のほかの行)"
@@ -366,7 +366,7 @@ package_json_substitutes() {
     '
 }
 
-if printf '%s\n' "$changed_files" | grep -qxF 'frontend/package.json'; then
+if grep -qxF 'frontend/package.json' <<<"$changed_files"; then
     # head で読めないときは、読めないことを理由に素通りさせず、承認を求める。
     # base で読めないとき(ファイルを足す PR など)は、head の差し替えをすべて新しいものとして扱う
     if substitutes_after=$(package_json_substitutes "$HEAD_SHA" 2>/dev/null); then

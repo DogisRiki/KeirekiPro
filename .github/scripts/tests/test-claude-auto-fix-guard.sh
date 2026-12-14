@@ -107,7 +107,7 @@ expect_reject() {
         return
     fi
     for want in "$@"; do
-        if ! printf '%s\n' "$ERR" | grep -qF -- "$want"; then
+        if ! grep -qF -- "$want" <<<"$ERR"; then
             ng "$desc(標準エラーに '$want' が無い: '$ERR')"
             return
         fi
@@ -339,7 +339,7 @@ if selected codeql_count_only; then
     expect_reject "種類が codeql のとき見つけた行を出さずに件数だけを出す(0以外で終わる)" "2 件"
     leaked=""
     for secret in HIDDEN-LINE-MARK "codeql[" frontend/src/app.ts dummy.yaml; do
-        if printf '%s\n%s\n' "$ERR" "$SUMMARY" | grep -qF -- "$secret"; then
+        if grep -qF -- "$secret" <<<"$ERR"$'\n'"$SUMMARY"; then
             leaked="$leaked $secret"
         fi
     done

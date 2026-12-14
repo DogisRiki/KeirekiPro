@@ -402,7 +402,7 @@ expect_no_notice() {
 
 # 使い方: expect_mention <説明> <番号>(知らせの先頭行が所有者へのメンションで始まる)
 expect_mention() {
-    if head -n 1 "$WORK/posted/notice_$2.md" 2>/dev/null | grep -q '^@owner-name '; then
+    if grep -q '^@owner-name ' < <(head -n 1 "$WORK/posted/notice_$2.md" 2>/dev/null); then
         ok "$1"
     else
         ng "$1 (知らせの先頭行が「@owner-name 」で始まらない)"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# check-ci-tool-release-age.sh の自動テスト(guardrails CI の escape-hatch から実行)
+# check-ci-tool-release-age.sh の自動テスト(guardrails CI の script-tests から実行)
 #
 # 一時のフォルダに、分かれ目のコミットと head のブランチを持つリモートを作り、
 # head のブランチを履歴の深さ1で取った写しの中で検査を流す。PATH の先頭に偽の gh と
