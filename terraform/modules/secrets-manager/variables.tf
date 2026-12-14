@@ -46,6 +46,7 @@ variable "secret_versions" {
     jwt               = number
     google_oauth      = number
     github_oauth      = number
+    oidc              = number
     alb_origin_verify = number
   })
 }

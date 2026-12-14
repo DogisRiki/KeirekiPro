@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"math"
 	"os"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -266,7 +267,7 @@ func TestImageExtension(t *testing.T) {
 	}
 }
 
-// TestImageChecker_Concurrency は、2枚の画像の中身を読み込んでいるあいだ、3枚目が空くまで待つことと、
+// TestImageChecker_Concurrency は、1枚の画像の中身を読み込んでいるあいだ、2枚目が空くまで待つことと、
 // 待っているあいだに要求が終われば誤りを返すことと、読み込みの終わった枠を空けることを確かめる。
 func TestImageChecker_Concurrency(t *testing.T) {
 	t.Parallel()
@@ -280,10 +281,6 @@ func TestImageChecker_Concurrency(t *testing.T) {
 		}
 	}
 
-	c.slots <- struct{}{}
-	if messages, err := c.check(t.Context(), in); len(messages) > 0 || err != nil {
-		t.Fatalf("1枚を読み込んでいるあいだの2枚目: 文言 = %q 誤り = %v", messages, err)
-	}
 	c.slots <- struct{}{}
 
 	ended, end := context.WithCancel(t.Context())
@@ -310,6 +307,23 @@ func TestImageChecker_Concurrency(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("枠が空いても終わらない")
+	}
+}
+
+// TestImageChecker_ReleasesMemory は、画像の中身を読み込んだあとに、使ったメモリを OS に返すことを確かめる。
+// 返す処理は、ごみ集めを1回強制するので、強制したごみ集めの回数で見分ける。
+// ほかのテストが回数を増やさないように、並べて動かさない。
+func TestImageChecker_ReleasesMemory(t *testing.T) {
+	c := newImageChecker()
+	in := validPNG(t)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	if messages, err := c.check(t.Context(), in); len(messages) > 0 || err != nil {
+		t.Fatalf("文言 = %q 誤り = %v", messages, err)
+	}
+	runtime.ReadMemStats(&after)
+	if got := after.NumForcedGC - before.NumForcedGC; got != 1 {
+		t.Errorf("強制したごみ集めの回数 = %d、期待 = 1", got)
 	}
 }
 

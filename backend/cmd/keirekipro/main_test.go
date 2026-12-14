@@ -185,11 +185,11 @@ func fakeSecretsManager(t *testing.T, secrets map[string]string) string {
 	return server.URL
 }
 
-// oidcSecrets は、test の環境でも Secrets Manager から読む、外部のログインの2つの秘密の値である。
+// oidcSecrets は、test の環境でも Secrets Manager から読む、外部のログインの秘密の値である。
 func oidcSecrets() map[string]string {
 	return map[string]string{
-		"keirekipro/oidc/google": `{"client_id":"google-id","client_secret":"` + valueGoogle + `"}`,
-		"keirekipro/oidc/github": `{"client_id":"github-id","client_secret":"github-value"}`,
+		"keirekipro/oidc": `{"google_client_id":"google-id","google_client_secret":"` + valueGoogle + `",` +
+			`"github_client_id":"github-id","github_client_secret":"github-value"}`,
 	}
 }
 
@@ -504,7 +504,7 @@ func TestRun_LogsStartupFailureReason(t *testing.T) {
 		{"環境の名前が誤り", func(_ *testing.T, env map[string]string, _ *deps) { env["KEIREKIPRO_ENV"] = "staging" }, "設定を読めません"},
 		{"秘密の値が無い", func(t *testing.T, env map[string]string, _ *deps) {
 			env["KEIREKIPRO_AWS_ENDPOINT"] = fakeSecretsManager(t, map[string]string{})
-		}, "秘密の値 keirekipro/oidc/google を読めません"},
+		}, "秘密の値 keirekipro/oidc を読めません"},
 		{"マイグレーションのファイルを読めない", func(_ *testing.T, _ map[string]string, d *deps) {
 			d.migrations = func() (fs.FS, error) { return nil, broken }
 		}, "マイグレーションのファイルを読めません: 壊れた部品"},

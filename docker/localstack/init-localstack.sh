@@ -34,19 +34,12 @@ aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \
     --secret-string '{"jwt-secret":"vh8JBWqYFC2mJwZ4XD9pE7TKq3mN5RxS2HnUcL7VfAy"}' \
     || echo "Secret keirekipro/jwt already exists. Skipping."
 
-# OIDC Google
+# 外部のログイン(Google と GitHub)
 aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \
     secretsmanager create-secret \
-    --name "keirekipro/oidc/google" \
-    --secret-string "{\"client_id\":\"${GOOGLE_CLIENT_ID}\",\"client_secret\":\"${GOOGLE_CLIENT_SECRET}\"}" \
-    || echo "Secret keirekipro/oidc/google already exists. Skipping."
-
-# OIDC GitHub
-aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \
-    secretsmanager create-secret \
-    --name "keirekipro/oidc/github" \
-    --secret-string "{\"client_id\":\"${GITHUB_CLIENT_ID}\",\"client_secret\":\"${GITHUB_CLIENT_SECRET}\"}" \
-    || echo "Secret keirekipro/oidc/github already exists. Skipping."
+    --name "keirekipro/oidc" \
+    --secret-string "{\"google_client_id\":\"${GOOGLE_CLIENT_ID}\",\"google_client_secret\":\"${GOOGLE_CLIENT_SECRET}\",\"github_client_id\":\"${GITHUB_CLIENT_ID}\",\"github_client_secret\":\"${GITHUB_CLIENT_SECRET}\"}" \
+    || echo "Secret keirekipro/oidc already exists. Skipping."
 
 # -----------------------------------------------------------------------------
 # SES

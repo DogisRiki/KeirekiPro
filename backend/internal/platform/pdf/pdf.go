@@ -25,7 +25,9 @@ const (
 	// DefaultTimeout は、1つの PDF を作る処理を打ち切るまでの時間である。
 	DefaultTimeout = 30 * time.Second
 	// DefaultMaxConcurrent は、同時に作る PDF の数である。
-	DefaultMaxConcurrent = 2
+	// 入力欄を上限まで書いた経歴書の PDF は、1件に約300MB を使う。本番のメモリの 1GB に収めるために、1件ずつ作る。
+	// 本番の CPU は1コアの4分の1なので、2件を同時に作っても、1件ずつ作るより早く終わらない。
+	DefaultMaxConcurrent = 1
 )
 
 // ErrStart は、Chromium を起動できなかったことを表す。
@@ -36,7 +38,7 @@ var ErrStart = errors.New("pdf: Chromium を起動できません")
 type Options struct {
 	// Timeout は、1つの PDF を作る処理を打ち切るまでの時間である。既定は30秒。
 	Timeout time.Duration
-	// MaxConcurrent は、同時に作る PDF の数である。既定は2。
+	// MaxConcurrent は、同時に作る PDF の数である。既定は1。
 	MaxConcurrent int
 	// Logger は、chromedp が書く知らせを DEBUG で書く先である。nil なら書かない。
 	// chromedp は、HTML を置くたびに、使わない DOM の追跡についての知らせを誤りとして書くため、DEBUG にする。

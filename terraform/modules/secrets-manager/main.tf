@@ -103,21 +103,24 @@ resource "aws_secretsmanager_secret_version" "github_oauth" {
   secret_string_wo_version = var.secret_versions.github_oauth
 }
 
-# ALB Origin Verify Secret
-resource "aws_secretsmanager_secret" "alb_origin_verify" {
-  name                    = "${var.project_name}/alb-origin-verify"
-  description             = "ALB direct access prevention header value"
+# OIDC Secret (Google and GitHub OAuth client credentials in one secret)
+resource "aws_secretsmanager_secret" "oidc" {
+  name                    = "${var.project_name}/oidc"
+  description             = "Google and GitHub OAuth client credentials"
   recovery_window_in_days = 7
 
   tags = {
-    Name = "${var.project_name}/alb-origin-verify"
+    Name = "${var.project_name}/oidc"
   }
 }
 
-resource "aws_secretsmanager_secret_version" "alb_origin_verify" {
-  secret_id = aws_secretsmanager_secret.alb_origin_verify.id
+resource "aws_secretsmanager_secret_version" "oidc" {
+  secret_id = aws_secretsmanager_secret.oidc.id
   secret_string_wo = jsonencode({
-    headerValue = random_password.alb_origin_verify.result
+    google_client_id     = var.google_oauth_client_id
+    google_client_secret = var.google_oauth_client_secret
+    github_client_id     = var.github_oauth_client_id
+    github_client_secret = var.github_oauth_client_secret
   })
-  secret_string_wo_version = var.secret_versions.alb_origin_verify
+  secret_string_wo_version = var.secret_versions.oidc
 }

@@ -50,12 +50,7 @@ GITHUB_CLIENT_SECRET=<Githubクライアントシークレット>
 
     ```bash
     aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 secretsmanager get-secret-value \
-      --secret-id keirekipro/oidc/google
-    ```
-
-    ```bash
-    aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 secretsmanager get-secret-value \
-      --secret-id keirekipro/oidc/github
+      --secret-id keirekipro/oidc
     ```
 
 ---

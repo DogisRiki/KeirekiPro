@@ -59,15 +59,15 @@ func fakeSecretsManager(t *testing.T, secrets map[string]string) *httptest.Serve
 	return server
 }
 
-// oidcSecrets は、dev と test でも Secrets Manager から読む、外部のログインの2つの秘密の値である。
+// oidcSecrets は、dev と test でも Secrets Manager から読む、外部のログインの秘密の値である。
 func oidcSecrets() map[string]string {
 	return map[string]string{
-		"keirekipro/oidc/google": `{"client_id":"google-id","client_secret":"` + valueGoogle + `"}`,
-		"keirekipro/oidc/github": `{"client_id":"github-id","client_secret":"` + valueGitHub + `"}`,
+		"keirekipro/oidc": `{"google_client_id":"google-id","google_client_secret":"` + valueGoogle + `",` +
+			`"github_client_id":"github-id","github_client_secret":"` + valueGitHub + `"}`,
 	}
 }
 
-// prodSecrets は、本番の5つの秘密の値である。キーの名前は terraform/main.tf と同じである。
+// prodSecrets は、本番の4つの秘密の値である。キーの名前は terraform/main.tf と同じである。
 func prodSecrets() map[string]string {
 	secrets := oidcSecrets()
 	secrets["keirekipro/rds"] = `{"host":"rds.example","port":"5433","database":"keireki","username":"app","password":"rds-password-value"}`
@@ -85,7 +85,7 @@ func envOf(values map[string]string) Lookup {
 	}
 }
 
-// 本番では、5つの秘密の値の決まったキーを読み、本番の既定の値を持つことを確かめる。
+// 本番では、4つの秘密の値の決まったキーを読み、本番の既定の値を持つことを確かめる。
 func TestLoad_ProdReadsSecretKeys(t *testing.T) {
 	server := fakeSecretsManager(t, prodSecrets())
 	cfg, err := Load(t.Context(), envOf(map[string]string{
@@ -177,16 +177,23 @@ func TestLoad_MissingKeyErrorHasNoValue(t *testing.T) {
 		{
 			name: "中身が JSON でない",
 			change: func(s map[string]string) {
-				s["keirekipro/oidc/github"] = `client_secret=github-secret-value`
+				s["keirekipro/oidc"] = `github_client_secret=github-secret-value`
 			},
-			want: []string{"keirekipro/oidc/github"},
+			want: []string{"keirekipro/oidc"},
 		},
 		{
 			name: "秘密の値が無い",
 			change: func(s map[string]string) {
-				delete(s, "keirekipro/oidc/google")
+				delete(s, "keirekipro/oidc")
 			},
-			want: []string{"keirekipro/oidc/google"},
+			want: []string{"keirekipro/oidc"},
+		},
+		{
+			name: "外部のログインの片方の提供元の値が無い",
+			change: func(s map[string]string) {
+				s["keirekipro/oidc"] = `{"google_client_id":"google-id","google_client_secret":"google-secret-value","github_client_id":"github-id"}`
+			},
+			want: []string{"keirekipro/oidc", "github_client_secret"},
 		},
 	}
 	for _, tc := range cases {

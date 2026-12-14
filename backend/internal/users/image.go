@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -23,7 +24,8 @@ const (
 	// imageMaxDimension は、画像の縦と横の長さの上限である。
 	imageMaxDimension = 4096
 	// imageMaxConcurrent は、同時に中身を読み込む画像の数の上限である。
-	imageMaxConcurrent = 2
+	// 検査を通る画像には、1枚の読み込みに約400MB を使うものがある。本番のメモリの 1GB に収めるために、1枚ずつ読み込む。
+	imageMaxConcurrent = 1
 	// imageReadTimeout は、1枚の画像の中身の読み込みにかける時間の上限である。
 	imageReadTimeout = 20 * time.Second
 )
@@ -109,6 +111,9 @@ func (c imageChecker) checkContent(ctx context.Context, content []byte) (string,
 		return "", fmt.Errorf("users: 画像を読み込む順番を待つあいだに要求が終わりました: %w", ctx.Err())
 	}
 	defer func() { <-c.slots }()
+	// 読み込みに使ったメモリを、次の画像を読み込む前に OS に返す。返さないと、PDF を作る Chromium が使う分と合わせて、
+	// 本番のメモリの 1GB を超えることがある。
+	defer debug.FreeOSMemory()
 
 	limited, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
