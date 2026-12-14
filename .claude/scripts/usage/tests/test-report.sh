@@ -84,7 +84,8 @@ newgh() {
 # 偽の GitHub の db.json を書く: mkdb <perl のハッシュの中身>。
 # pr(<番号>, <状態>, <本文>, <ブランチ>, <マージの時刻>, <マージのコミット>) は main に向けた PR である。
 # iss(<番号>, <親の番号>) は Issue である。closes(<マージのコミット>, <番号>...) は、番号ごとの、Issue を閉じるマージ済みの PR である
-# withc(<PR>, [<コミット>...]) は、PR にコミットを足す。
+# withc(<PR>, [<コミット>...]) は、PR にコミットを足す。コミットの ID の先頭に「M:」を付けると、
+# 親のコミットが2つある、ほかのブランチを取り込むコミットになる。
 # runs(<コミット> => [[<検査の名前>, <結論>]...], ...) は、コミットごとの検査の結果である
 mkdb() {
     perl -MJSON::PP -e '
@@ -93,7 +94,7 @@ mkdb() {
                 mergedAt => $at, mergeCommit => defined $sha ? { oid => $sha } : undef } }
         sub iss { my ($n, $parent) = @_; return { number => $n, parent => defined $parent ? { number => $parent } : undef } }
         sub closes { my ($sha, @n) = @_; return map { pr($_, "MERGED", "Closes #$_\n", "f$_", "2026-10-30T00:00:00Z", $sha) } @n }
-        sub withc { my ($p, $c) = @_; $p->{commits} = [ map { { oid => $_ } } @$c ]; return $p }
+        sub withc { my ($p, $c) = @_; $p->{commits} = [ map { my $m = /\AM:/; { oid => s/\AM://r, parents => $m ? 2 : 1 } } @$c ]; return $p }
         sub runs { my %r = @_; return { map { my $s = $_;
             ($s => [ map { { name => $_->[0], status => "completed", conclusion => $_->[1] } } @{ $r{$s} } ]) } keys %r } }
         my $db = { '"$1"' };
@@ -715,6 +716,39 @@ check "マージせずに閉じた PR の size-check の失敗が1と数えら�
 run 2021
 check "ci_exclude_checks の検査と取り消された検査の失敗を数えない" \
     "$RC:$(rj 'J(W("ci_fix", "size_check_stops"))')" '0:[0,0]'
+
+# 検査が失敗したあとのコミットが、main を取り込むコミットか、コードを直すコミットかで、数え方が変わる。
+# #2022 は取り込むコミットだけの PR 33、#2023 は取り込むコミットのあとに1回直した PR 34、#2024 は2回直した PR 35、
+# #2025 は、失敗したのが取り込むコミットで、そのあとに1回直した PR 36 を持つ
+newrepo
+commit 2026-09-01T00:00:00Z "$CFGPATH={}"
+newgh mainmerge
+mkdb 'prs => [
+    withc(pr(33, "MERGED", "Closes #2022\n", "f33", "2026-10-30T00:00:00Z", "'"$SHA"'"), [qw(a330001 M:a330002 M:a330003)]),
+    withc(pr(34, "MERGED", "Closes #2023\n", "f34", "2026-10-30T00:00:00Z", "'"$SHA"'"), [qw(a340001 M:a340002 a340003 a340004)]),
+    withc(pr(35, "MERGED", "Closes #2024\n", "f35", "2026-10-30T00:00:00Z", "'"$SHA"'"), [qw(a350001 a350002 M:a350003 a350004)]),
+    withc(pr(36, "MERGED", "Closes #2025\n", "f36", "2026-10-30T00:00:00Z", "'"$SHA"'"), [qw(a360001 M:a360002 a360003)]) ],
+    check_runs => runs(
+        a330001 => [["test", "failure"]], a330002 => [["test", "failure"]], a330003 => [["test", "success"]],
+        a340001 => [["test", "failure"]], a340002 => [["test", "failure"]], a340003 => [["test", "success"]],
+        a340004 => [["test", "success"]],
+        a350001 => [["test", "failure"]], a350002 => [["test", "failure"]], a350003 => [["test", "cancelled"]],
+        a350004 => [["test", "success"]],
+        a360001 => [["test", "success"]], a360002 => [["test", "failure"]], a360003 => [["test", "success"]])'
+newstate
+for k in 2 3 4 5; do rv "q$k" 0 "202$k"; rm1 "q$k" 10 true; done
+run 2022
+check "検査が失敗したあとに main を取り込むコミットしか無い PR を、コードを直したと数えない" \
+    "$RC:$(rj 'J(W("ci_fix"))')" '0:[0]'
+run 2023
+check "検査が続けて失敗したあとにコードを1回直した PR を、1回と数える" \
+    "$RC:$(rj 'J(W("ci_fix"))')" '0:[1]'
+run 2024
+check "検査の失敗とコードの直しが2回ずつある PR を、2回と数える" \
+    "$RC:$(rj 'J(W("ci_fix"))')" '0:[2]'
+run 2025
+check "main を取り込んだコミットで検査が失敗し、そのあとにコードを直した PR を、1回と数える" \
+    "$RC:$(rj 'J(W("ci_fix"))')" '0:[1]'
 
 echo "== 数えられない行と、読めなかった記録"
 # 時刻は T0 からの秒数で書く。#2030 は、仕組みが main に入る前に受け持った spec ありの Issue である

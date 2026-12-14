@@ -1346,45 +1346,66 @@ sub revoked_then {
     return 0;
 }
 # Issue の PR のコミットと検査の結果から、CI の失敗のあとの直しと、200行の検査で PR が止まった回数を数える。
-# PR のコミットは、gh pr view が返す古い順に並ぶ
+# CI の失敗のあとの直しは、検査が失敗したあとに、コードを直すコミットがあったときだけ1回とする。
+# 直すまでに検査が続けて失敗しても、直した1回につき1回とする
 sub count_pr_rework {
     my ($ctx, $w) = @_;
     my $ex = $ctx->{cfg}{ci_exclude_checks};
     my %skip = map { ($_ => 1) } SIZE_CHECK, grep { defined && !ref } @{ ref $ex eq 'ARRAY' ? $ex : [] };
     my %runs;
     for my $pr (@{ $ctx->{prs} }) {
-        my $out = gh('pr', 'view', $pr->{number}, '--json', 'commits');
-        my $v = eval { $JSON->decode($out) };
-        die "PR #$pr->{number} のコミットを JSON として読めなかった\n" unless ref $v eq 'HASH';
-        my @shas = map { ref $_ eq 'HASH' ? $_->{oid} : undef } @{ ref $v->{commits} eq 'ARRAY' ? $v->{commits} : [] };
-        my $size_before = 0;
-        for my $i (0 .. $#shas) {
-            my $sha = $shas[$i];
-            die "PR #$pr->{number} のコミットの ID を読めなかった\n" unless defined $sha && !ref $sha && $sha =~ /\A[0-9a-f]{7,64}\z/;
-            my $r = $runs{$sha} //= check_runs($sha);
+        my ($size_before, $ci_failed) = (0, 0);
+        for my $c (@{ pr_commits($pr->{number}) }) {
+            if ($ci_failed && !$c->{merge}) {
+                $w->{ci_fix}++;
+                $ci_failed = 0;
+            }
+            my $r = $runs{ $c->{sha} } //= check_runs($c->{sha});
+            $ci_failed = 1 if grep { $_->{failed} && !$skip{ $_->{name} } } @$r;
             # 200行の検査は、同じ PR の直前のコミットで失敗していなかったときだけ、止まった1回とする
             my $size = grep { $_->{failed} && $_->{name} eq SIZE_CHECK } @$r;
             $w->{size_check_stops}++ if $size && !$size_before;
             $size_before = $size;
-            $w->{ci_fix}++ if $i < $#shas && grep { $_->{failed} && !$skip{ $_->{name} } } @$r;
         }
     }
     return 1;
 }
 
-# コミットの検査の結果を読み、検査ごとの名前と失敗したかを返す。取り消された検査は失敗としない
-sub check_runs {
-    my ($sha) = @_;
-    my $path = "repos/{owner}/{repo}/commits/$sha/check-runs?per_page=100";
+# PR のコミットを古い順に読み、コミットごとの ID と、ほかのブランチを取り込むコミットかを返す。
+# main を取り込むコミットは、親のコミットを2つ以上持つ。題名は取り込み方で変わるので、見分けるのに使わない
+sub pr_commits {
+    my ($n) = @_;
+    my @r;
+    for my $p (api_pages("repos/{owner}/{repo}/pulls/$n/commits?per_page=100", "PR #$n のコミット")) {
+        die "PR #$n のコミットの形が違った\n" unless ref $p eq 'ARRAY';
+        for my $c (@$p) {
+            die "PR #$n のコミットの形が違った\n" unless ref $c eq 'HASH' && ref $c->{parents} eq 'ARRAY';
+            my $sha = $c->{sha};
+            die "PR #$n のコミットの ID を読めなかった\n" unless defined $sha && !ref $sha && $sha =~ /\A[0-9a-f]{7,64}\z/;
+            push @r, { sha => $sha, merge => @{ $c->{parents} } > 1 ? 1 : 0 };
+        }
+    }
+    return \@r;
+}
+
+# gh api でページに分かれた応答を読み、ページごとの中身を返す。$what は、読めなかったときの文に書く名前である
+sub api_pages {
+    my ($path, $what) = @_;
     my $out = gh('api', '--paginate', $path);
     # --paginate の出力は、ページごとの JSON が区切らずに続く
     my $json = JSON::PP->new->utf8;
     my @pages = eval { $json->incr_parse($out) };
-    die "コミット $sha の検査の結果を JSON として読めなかった\n" if $@;
+    die "$what を JSON として読めなかった\n" if $@;
     my $rest = $json->incr_text;
-    die "コミット $sha の検査の結果を JSON として読めなかった\n" if defined $rest && $rest =~ /\S/;
+    die "$what を JSON として読めなかった\n" if defined $rest && $rest =~ /\S/;
+    return @pages;
+}
+
+# コミットの検査の結果を読み、検査ごとの名前と失敗したかを返す。取り消された検査は失敗としない
+sub check_runs {
+    my ($sha) = @_;
     my @r;
-    for my $p (@pages) {
+    for my $p (api_pages("repos/{owner}/{repo}/commits/$sha/check-runs?per_page=100", "コミット $sha の検査の結果")) {
         die "コミット $sha の検査の結果の形が違った\n" unless ref $p eq 'HASH' && ref $p->{check_runs} eq 'ARRAY';
         for my $c (@{ $p->{check_runs} }) {
             next unless ref $c eq 'HASH' && defined $c->{name} && !ref $c->{name};
