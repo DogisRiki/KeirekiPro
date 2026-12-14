@@ -252,18 +252,32 @@ sub system_time {
 # ---- 手元の記録 ------------------------------------------------------------
 
 # extract/<記録の鍵>.jsonl の行を記録の鍵ごとに、marks.jsonl と extract/desktop.jsonl の行を1つの並びに読む。
-# 読めない行は飛ばす
+# 読めない行は飛ばす。裏で動かした仕事が終わった時刻の行(job_end)は、会話が動いていた区間の端にならないので、
+# ほかの行と分けて、記録の鍵と仕事の識別子ごとに、最初の時刻だけを $ctx->{job_ends} に置く
 sub load_records {
     my ($ctx) = @_;
     my $dir = "$ctx->{state}/extract";
-    my %rec;
+    my (%rec, %job_ends);
     if (opendir(my $dh, $dir)) {
         my @keys = sort map { /\A([A-Za-z0-9_.-]+)\.jsonl\z/ && $1 ne 'desktop' ? $1 : () } readdir $dh;
         closedir $dh;
-        $rec{$_} = read_jsonl("$dir/$_.jsonl") for @keys;
+        for my $key (@keys) {
+            my @rows;
+            for my $r (@{ read_jsonl("$dir/$key.jsonl") }) {
+                if (($r->{k} // '') ne 'job_end') {
+                    push @rows, $r;
+                    next;
+                }
+                my ($job, $t) = ($r->{job}, row_ts($r));
+                next unless defined $job && !ref $job && defined $t;
+                $job_ends{$key}{$job} = $t if !defined $job_ends{$key}{$job} || $t < $job_ends{$key}{$job};
+            }
+            $rec{$key} = \@rows;
+        }
     }
     relabel_host_resumes($_) for values %rec;
     $ctx->{rec} = \%rec;
+    $ctx->{job_ends} = \%job_ends;
     $ctx->{marks} = read_jsonl("$ctx->{state}/marks.jsonl");
     $ctx->{desktop} = read_jsonl("$dir/desktop.jsonl");
     # 道具の呼び出しの識別子ごとの、道具の実行時間(ミリ秒)。同じ識別子が2行あれば後の行を使う。
@@ -633,6 +647,9 @@ sub mark_of_issue {
 sub count_times {
     my ($ctx, $lines) = @_;
     my (@ev, @limits, %main, %start);
+    my $cats = ref $ctx->{cfg}{wait_categories} eq 'ARRAY' ? $ctx->{cfg}{wait_categories} : [];
+    # 待ちの分類のうち、所有者を待つもの(データのファイルで owner が真の分類)の名前
+    my %owner_cats = map { ($_->{name} => 1) } grep { ref $_ eq 'HASH' && $_->{owner} && defined $_->{name} } @$cats;
     for my $key (sort keys %{ $ctx->{irec} }) {
         $main{$key} = !defined parent_key($key) && !$ctx->{spawned}{$key} ? 1 : 0;
         ($start{$key}) = sort { $a <=> $b } grep { defined } map { row_ts($_) } @{ $ctx->{irec}{$key} };
@@ -642,6 +659,7 @@ sub count_times {
         # 知らせの元の仕事の種類。道具の結果の行の job と job_kind で決める
         my %jobs = map { ($_->{job}, $_->{job_kind} // '') }
             grep { ($_->{k} // '') eq 'result' && defined $_->{job} && !ref $_->{job} } @all;
+        my $owner_waits = owner_waits(\@all, \%owner_cats, $ctx->{job_ends}{$key} || {});
         # Issue N に決めた行が続く間ごとに区間を作る。間にほかの Issue の行があれば、そこで切る
         my @run;
         for my $r (@all, undef) {
@@ -650,7 +668,7 @@ sub count_times {
                 next;
             }
             if (@run) {
-                my ($spans, $lim) = run_spans($ctx, \@run, \%jobs);
+                my ($spans, $lim) = run_spans($ctx, \@run, \%jobs, $owner_waits, \%owner_cats);
                 push @ev, map { [ $_->[0], 1, $_->[2], $key ], [ $_->[1], -1, $_->[2], $key ] } @$spans;
                 push @limits, @$lim;
             }
@@ -692,6 +710,30 @@ sub count_times {
     push_limit(\%tot, $cur) if $cur;
     $tot{$_} = int($tot{$_} + 0.5) for keys %tot;
     return (\%tot, \%by);
+}
+
+# 1つの会話で、所有者の承認を待つコマンドが裏で動いていた区間 [始まり, 終わり] の配列。
+# 始まりは、コマンドを裏で動かした道具の結果の時刻、終わりは、コマンドが終わった時刻(job_end の行)である。
+# 終わった時刻が記録に無いときは、そのコマンドの知らせか、裏の仕事の知らせのほかの理由で会話が再開した時刻を終わりとする。
+# 承認のあとの CI の待ちまで除かないためである。再開した行も無ければ、まだ待っているので、終わりを果ての時刻にする
+sub owner_waits {
+    my ($rows, $owner_cats, $job_ends) = @_;
+    my (%mine, @waits);
+    for my $i (0 .. $#$rows) {
+        my $r = $rows->[$i];
+        my ($k, $id, $job) = ($r->{k} // '', @$r{qw(id job)});
+        next unless defined $id && !ref $id;
+        $mine{$id} = 1 if $k eq 'tool' && defined $r->{cat} && !ref $r->{cat} && $owner_cats->{ $r->{cat} };
+        next unless $k eq 'result' && $mine{$id} && defined $job && !ref $job;
+        my $end = $job_ends->{$job};
+        if (!defined $end) {
+            my ($turn) = grep { ($_->{k} // '') eq 'turn' && (($_->{from} // '') ne 'notice' || ($_->{job} // '') eq $job) }
+                @$rows[ $i + 1 .. $#$rows ];
+            $end = $turn ? row_ts($turn) : FAR;
+        }
+        push @waits, [ row_ts($r), $end ];
+    }
+    return \@waits;
 }
 
 sub push_limit {
@@ -740,9 +782,9 @@ sub timed_rows {
 # 1つの会話の、Issue N に決めた行が続く間の行から、動いていた区間と、上限で止まった区間を作る。
 # 動いていた区間は [始まり, 終わり, think か wait] の配列で、上限で止まった区間は [始まり, 終わり] の配列である。
 # 隣り合う時点の間を、「処理の流れ」の図のとおりに、考える(think)、待ち(wait)、除く(skip)に分ける。
-# 上限で止まった区間の中の時間は、除く
+# 上限で止まった区間の中の時間と、応答の終わりのあとで所有者の承認を待つコマンドが動いていた時間($owner_waits)は、除く
 sub run_spans {
-    my ($ctx, $rows, $jobs) = @_;
+    my ($ctx, $rows, $jobs, $owner_waits, $owner_cats) = @_;
     my @t = map { row_ts($_) } @$rows;
     my $limits = limit_spans($rows, \@t);
     my %res;
@@ -784,17 +826,19 @@ sub run_spans {
         }
         my ($from, $to) = ($t[$i], $t[ $i + 1 ]);
         next unless $to > $from;
-        # 区間の中で分け方が変わる時刻: 権限の確認の終わり、再試行の終わり、上限で止まった区間の端
+        # 区間の中で分け方が変わる時刻: 権限の確認の終わり、再試行の終わり、上限で止まった区間の端、
+        # 所有者の承認を待つコマンドが動いていた区間の端
         my %cut = ($from => 1, $to => 1);
         $cut{$_} = 1 for grep { $_ > $from && $_ < $to }
-            (map { $_->{perm_end} } values %open), (defined $retry_until ? $retry_until : ()), map { @$_ } @$limits;
+            (map { $_->{perm_end} } values %open), (defined $retry_until ? $retry_until : ()), map { @$_ } @$limits, @$owner_waits;
         my @c = sort { $a <=> $b } keys %cut;
         for my $j (0 .. $#c - 1) {
             my ($p, $q) = ($c[$j], $c[ $j + 1 ]);
             my $m = ($p + $q) / 2;
             next if grep { $_->[0] <= $m && $m < $_->[1] } @$limits;
+            next if $idle && grep { $_->[0] <= $m && $m < $_->[1] } @$owner_waits;
             my $label = $idle ? idle_label($ender[$i], $jobs)
-                : %open ? call_label(\%open, $m)
+                : %open ? call_label(\%open, $m, $owner_cats)
                 : defined $retry_until && $m < $retry_until ? 'wait' : 'think';
             next if $label eq 'skip';
             if (@spans && $spans[-1][1] == $p && $spans[-1][2] eq $label) {
@@ -820,15 +864,16 @@ sub idle_label {
     return 'wait';
 }
 
-# 道具の呼び出しの途中の分け方。所有者に尋ねる道具、同期の補助役、権限の確認の分は除く。
+# 道具の呼び出しの途中の分け方。所有者に尋ねる道具、所有者を待つ分類の道具、同期の補助役、権限の確認の分は除く。
 # 同時に呼んだ道具のうち、1つでも考える道具があれば考える、待ちの分類に当たる道具だけなら待ちにする
 sub call_label {
-    my ($open, $m) = @_;
+    my ($open, $m, $owner_cats) = @_;
     my ($think, $wait);
     for my $c (values %$open) {
         my $kind = $c->{kind} // '';
         next if $kind eq 'ask' || $kind eq 'agent' || $m < $c->{perm_end};
         if (defined $c->{cat} && !ref $c->{cat} && length $c->{cat}) {
+            next if $owner_cats->{ $c->{cat} };
             $wait = 1;
         } else {
             $think = 1;
