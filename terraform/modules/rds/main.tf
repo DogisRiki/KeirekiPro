@@ -23,6 +23,8 @@ resource "aws_db_parameter_group" "main" {
   parameter {
     name  = "rds.force_ssl"
     value = "1"
+    # Same as the value RDS returns: with the default "immediate", every plan shows this parameter as changed
+    apply_method = "pending-reboot"
   }
 
   parameter {
