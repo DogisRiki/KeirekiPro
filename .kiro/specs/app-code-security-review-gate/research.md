@@ -1,0 +1,202 @@
+# 調べた記録
+
+## まとめ
+
+- **対象の機能**: `app-code-security-review-gate`
+- **調べ方の種類**: 今ある仕組みへの追加。Claude Code のフックと補助役、GitHub の必須の検査、SSH の署名の3つをつなぐので、外部の仕様も調べた
+- **設計を決めた主な事実**:
+  - 補助役の会話の記録は、Claude Code が PC の中のファイルに書く。審査が本当に動いたかは、この記録を読めば分かる
+  - 木だけを渡す `git merge-tree` で、main の取り込みだけで変わった PR と、PR の変更そのものが変わった PR を見分けられる。git の木とは、フォルダとファイルの中身の全体を1つの ID で表したものである
+  - `ssh-keygen -Y sign` と `-Y verify` は、Windows の Git Bash と GitHub のランナーのどちらにもある。新しいライブラリは要らない
+  - 利用者が打ったコマンドだけで動くフック `UserPromptExpansion` は、デスクトップのアプリの会話でも動いている
+
+## 調べたこと
+
+### 利用者が打ったコマンドだけで動くフックが使えるか
+
+- **きっかけ**: 指摘を外せるのは所有者だけなので、所有者が打った操作と Claude の操作を機械で見分ける必要がある
+- **調べた先**: https://code.claude.com/docs/en/hooks.md 、https://code.claude.com/docs/en/skills.md (2026-12-14 取得)。一時フォルダに置いた試しのスキルとフック。PC の中の会話の記録
+- **分かったこと**:
+  - `UserPromptExpansion` のフックは、利用者が打ったコマンドが展開されるときに動く。終了コード2で展開を止められる。入力には `command_name` `command_args` `expansion_type` `command_source` `session_id` が入る(手元で試した)
+  - `disable-model-invocation: true` のスキルは、Claude も予約の実行も呼べない
+  - PC の中の会話の記録に、`UserPromptExpansion` のフックが動いた行が66件ある。その会話は、どれもデスクトップのアプリの会話である
+  - Claude が Bash で `claude -p "/<コマンド>"` を打つと、人が打ったのと同じに扱われる(手元で試した)
+  - `PreToolUse` の command フックは、時間切れになると、止めずに通す。止めるには `"onFailure": "block"` を書く(v2.1.295 以上。手元は 2.1.341)
+- **設計への影響**: 所有者の判断は、`/vuln-accept` というコマンドと `UserPromptExpansion` のフックで受ける。Claude が別の会話を起こして打つ経路は、`PreToolUse` のフックで止める
+
+### 審査が本当に動いたことを、何で確かめるか
+
+- **きっかけ**: 記録を作る処理だけを動かしても、記録ができないようにする必要がある
+- **調べた先**: https://code.claude.com/docs/en/hooks.md 、https://code.claude.com/docs/en/sub-agents.md 、PC の中の補助役の会話の記録、`.claude/hooks/record-spec-review.sh`、`.claude/scripts/usage/extract.pl`
+- **分かったこと**:
+  - 補助役の会話の記録は `~/.claude/projects/<プロジェクト>/<会話の ID>/subagents/agent-<ID>.jsonl` にできる。1行目が依頼文で、そのあとに道具の呼び出しと結果が並び、最後に報告の `SubagentHandback` の呼び出しが入る
+  - 同じ場所の `agent-<ID>.meta.json` に、補助役の種類が `agentType` として入る。`extract.pl` も、このファイルを読んでいる
+  - auto mode では、`SubagentStop` のフックの `last_assistant_message` に報告が入らず、`PostToolUse` の `SubagentHandback` に入る。`PostToolUse` の `SubagentHandback` のフックが取り消された記録が、PC の中に1件あった
+  - Bash の環境変数 `CLAUDE_CODE_SESSION_ID` に、会話の ID が入っている
+- **設計への影響**: 審査の終わりにフックで記録を作る形は、報告の届く経路が2つあり、フックが取り消されることもあるので採らない。審査のあとに Claude が `vuln-review.sh finish` を動かし、`finish` が補助役の会話の記録を読んで確かめる
+
+### main を取り込んだだけの PR で、審査の記録を使い続けられるか
+
+- **きっかけ**: main が進むたびに、仕組みが PR に main を取り込む。そのたびに審査をやり直すと、PR がマージされない
+- **調べた先**: git 2.45.0 のリリースノート、https://git-scm.com/docs/git-merge-tree 。一時のリポジトリでの試し
+- **分かったこと**:
+  - `git merge-tree --write-tree --merge-base=<木>` は、git 2.45.0 から、コミットではなく木だけを渡して動く
+  - 手元の git 2.56.1 で、今の PR から main の変更を戻すと、審査したときの木と同じ ID になった。審査したときの木に main の変更を足すと、今の PR の木と同じ ID になった
+  - PR が main の変更を取り消した場合は、戻す向きの木が、審査したときの木と同じになり、見分けられない。足す向きの木は、今の PR の木と違う ID になり、見分けられる
+- **設計への影響**: 戻す向きと足す向きの両方が一致したときだけ、記録を使えるとする
+
+### 署名の道具が3つの OS と GitHub のランナーにあるか
+
+- **きっかけ**: 所有者が認めた PC の記録だけをマージに使う必要がある
+- **調べた先**: https://man.openbsd.org/ssh-keygen.1 、https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md 。手元の試し
+- **分かったこと**:
+  - Git Bash の `ssh-keygen` で、ed25519 の鍵を合い言葉なしで作り、署名と検証ができた。署名した中身を変えたとき、名前空間を変えたとき、一覧から行を消したときは、検証が終了コード255で失敗した
+  - ランナー(ubuntu-24.04)には、openssh-client 9.6p1、git 2.56.1、jq 1.7、Perl 5.38.2 が入っている
+  - Git Bash の perl には `Digest::SHA` `MIME::Base64` `JSON::PP` がある
+- **設計への影響**: 署名は `ssh-keygen` で行う。準備のスクリプトが、道具の版を先に確かめる
+
+### 記録があとから付いたときに、検査をどう緑にするか
+
+- **きっかけ**: PR にコメントを付けても、`pull_request` の検査は動かない
+- **調べた先**: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows 、https://docs.github.com/en/rest/actions/workflow-runs 、`.github/workflows/rerun-approval-gated-checks.yaml`
+- **分かったこと**: `issue_comment` のワークフローは、既定のブランチのファイルで動く。今ある `rerun-approval-gated-checks.yaml` は、失敗した実行を `rerun-failed-jobs` で動かし直して検査を緑にしている
+- **設計への影響**: 同じやり方で、記録のコメントが付いたら、`vuln-review` の失敗した実行を動かし直す。このリポジトリは公開されていて、誰でもコメントを書ける。そこで、動かし直す前に、記録が本物で PR に合うことを確かめる
+
+### 検査を足すと、どの仕組みに影響するか
+
+- **きっかけ**: 必須の検査を1つ足すと、検査の一覧を読む仕組みがすべて影響を受ける
+- **調べた先**: `.github/scripts/lib-claude-auto-fix.sh`、`claude-auto-fix-sweep.sh`、`select-prs-to-update.sh`、`check-audit-skipped-required.sh`、`check-canary-results.sh`、`guardrails.yaml`、`CLAUDE.md` の大きさ
+- **分かったこと**:
+  - `fixable_red_checks` は、承認を待つ検査と `dependency-review` を、直す対象から外している。`claude-auto-fix-sweep.sh` の `red_checks` は、承認を待つ検査のほかの赤を数えて、対象ごとの実行を起動する
+  - `select-prs-to-update.sh` は、結果の無い検査を、通っていないと数える。そのため、この仕組みを入れた時点で開いている PR には、自動では main が取り込まれない
+  - 週に1回の監査は、マージした時点の期待一覧で判定する。仕組みを入れる前にマージした PR は、違反にならない。期待一覧と ruleset の必須の検査が食い違うと、監査は赤になる
+  - `CLAUDE_MD_SIZE_LIMIT` は 22100 バイトで、ルートの `CLAUDE.md` は 21944 バイトである
+- **設計への影響**: 決まりの文は、ルートの `CLAUDE.md` に足さず、スキルとフックの文に書く。開いている PR には、導入のときに1回だけ main を取り込む
+
+### この PC の Claude と、CI の中の仕組みの PR を見分けられるか
+
+- **きっかけ**: 会話の始めに自動で審査するのは、仕組みが作った PR だけである
+- **調べた先**: `gh pr list --state all --limit 40 --json author`
+- **分かったこと**: 仕組みが作った PR の作成者は `app/dependabot` と `app/keirekipro-ci` で、`is_bot` は真である。PC の Claude が作った PR の作成者は `DogisRiki-bot` で、`is_bot` は偽である
+- **設計への影響**: `author.is_bot` で見分ける
+
+## 構成の比較
+
+| 案 | 中身 | よい点 | 困る点 | 結論 |
+|---|---|---|---|---|
+| 署名した記録をコメントに置く | PC の鍵で署名し、CI が一覧の鍵で検証する | PC ごとに認めて外せる。人の作業は準備の1回だけ | PC ごとに準備が要る | 採った |
+| 所有者が PR ごとに承認する | 審査の報告を読んで所有者が承認する | 鍵が要らない | 要件が求めない作業が PR ごとに増える | 外した |
+| 専用の GitHub App が検査の結果を書く | PC が App の鍵で結果を書く | コメントが要らない | 鍵を PC ごとに分けて外せない | 外した |
+| 記録をリポジトリのファイルにする | コミットに記録を入れる | GitHub の API を読まずに済む | 記録を足すたびに検査が全部やり直しになる。取り込みで衝突する | 外した |
+| コミットに署名を付ける | 署名したコミットだけを通す | git の機能だけで済む | 仕組みが main を取り込んだコミットに署名が無い。審査したかどうかを表せない | 外した |
+
+## 設計の決定
+
+### 決定: 審査の記録は `finish` が作り、フックでは作らない
+
+- **きっかけ**: 審査をせずに記録だけを作れないようにする
+- **比べた案**:
+  1. `SubagentStop` と `SubagentHandback` のフックが記録を作る
+  2. Claude が審査のあとに `vuln-review.sh finish <審査の番号>` を動かし、スクリプトが補助役の会話の記録を読んで確かめてから署名する
+- **選んだ案**: 2。スクリプトは、補助役の種類、依頼文、読んだファイル、モデル、報告を会話の記録から読む
+- **理由**: 1も、補助役の会話の記録を読んで確かめることに変わりは無い。1は、報告の届く経路が2つあり、フックが取り消されることもある。2は、会話の記録が書き終わったあとに動くので、結果が毎回同じになる
+- **引き換え**: 会話の記録の置き場所と形は公式の文書に無い。Claude Code の更新で変わると記録を作れなくなる。作れないときは、push とマージが止まる側に倒れる
+- **実装で確かめること**: 審査を実際に1回動かし、記録ができることを、ほかの部品を作る前に確かめる
+
+### 決定: アプリのコードだけの木の ID で比べる
+
+- **きっかけ**: 審査した変更と今の変更が同じかを、コミットの作り直しや main の取り込みのあとでも判定する
+- **比べた案**:
+  1. コミットの SHA で比べる
+  2. 差分の文字から作った値(`git patch-id` の値)で比べる
+  3. アプリのコードだけを集めた git の木の ID で比べ、main の変更の分は `git merge-tree` で足し引きする
+- **選んだ案**: 3
+- **理由**: 1は、main の取り込みと文書だけの変更で使えなくなる。2は、行の位置を捨てるので、権限の確認の行を、前後の行が同じ別の関数に移しても、同じ値になることがある。3は、ファイルの中身の全体で比べる
+- **引き換え**: git 2.45 以上が要る。main の変更と PR の変更が隣り合うと、取り込みが衝突して「合わない」になり、審査をやり直す
+
+### 決定: 分け方と判定のスクリプトは、main の中身を PC と CI の両方で使う
+
+- **きっかけ**: PC の判定と CI の判定が食い違うと、push できたのにマージできない PR ができる
+- **選んだ案**: `.github/scripts/` に2本置き、PC も `git show origin/main:<パス>` で取り出した中身を動かす
+- **理由**: 作業フォルダのブランチが古くても、PR の中でスクリプトを書き換えても、判定が変わらない
+- **引き換え**: 分け方を変えると、開いている PR の記録が合わなくなり、審査をやり直すことがある
+
+### 決定: 記録は PR のコメントに置き、本文には置かない
+
+- **理由**: `ci-tool-version-update.sh` は PR の本文を書き換える。コメントなら、ほかの仕組みの書き換えとぶつからない。PR を作った直後は記録がまだ無いので、検査は `opened` のときだけ90秒まで待つ
+
+### 決定: `vuln-review` は期待一覧で承認を待つ検査にしない
+
+- **理由**: `approval_gated` は、所有者の承認で結果が変わる検査を表す。`vuln-review` の結果は承認で変わらない。false にすると、審査を待つ PR に main が無駄に取り込まれない。claude-auto-fix の対象からは、検査の名前で外す
+
+### 決定: Dependabot の PR は、仕組みが作った PR に入れる
+
+- **きっかけ**: requirements の審査からの持ち越し(R1-1-4)
+- **理由**: Dependabot は GitHub の中の仕組みで、審査を頼む人がいない。版だけの PR は審査の対象にならないので、当たるのはまれである。指摘の直しは、Dependabot のブランチに push せず、別の PR で先に直す。ほかの人のコミットが入ったブランチを、Dependabot は更新しなくなるためである
+
+## 設計をまとめ直した結果
+
+- **1つにまとめたもの**: 自分のブランチの審査、仕組みの PR の審査、外の人の PR の審査は、どれも「最新のコミットと、main から分かれたコミット」を受け取る同じ処理にした。push の前の判定、記録を付ける前の判定、CI の判定も、同じ `vuln-review-match.sh` を使う
+- **今あるものを使ったもの**: 署名は `ssh-keygen`、比べる木は git、審査役は Claude Code の補助役、検査の動かし直しは GitHub の `rerun-failed-jobs` を使う。自前で作るのは、アプリのコードの分け方と、補助役の会話の記録の読み取りである
+- **減らしたもの**: 審査の終わりに動くフック、材料のファイルの SHA-256 の控え、記録を PR の本文にも置くこと、審査をやめるためだけのサブコマンドを外した
+
+## 危ないところと対策
+
+- 補助役の会話の記録の形が変わる。`finish` は、読めないときに記録を作らず、読めなかった欄を示す。テストは、実物の記録から中身を消して作った見本で流す
+- 変更が大きく、審査役が読み切れない。審査役が「読み切れなかった」と報告したら記録を作らない。Claude は、変更を小さい PR に分ける案を会話の相手に示す
+- Claude が、フックが読み取れる形を外れた書き方で push する。CI の検査が、マージの前に止める
+- PC の鍵が漏れる。鍵は PC ごとに分かれているので、所有者が一覧から1行を消せば使えなくなる
+
+## 参考にした資料
+
+- https://code.claude.com/docs/en/hooks.md : フックの入力と、止め方と、`onFailure`
+- https://code.claude.com/docs/en/skills.md : `disable-model-invocation`
+- https://code.claude.com/docs/en/sub-agents.md : 補助役の定義の欄
+- https://git-scm.com/docs/git-merge-tree : 木だけを渡す取り込み
+- https://man.openbsd.org/ssh-keygen.1 : `-Y sign` と `-Y verify` と、認めた鍵の一覧の形
+- https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows : `issue_comment` と `pull_request`
+- https://docs.github.com/en/rest/actions/workflow-runs : `rerun-failed-jobs`
+- https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md : ランナーに入っている道具の版
+
+## 今あるものについて確かめた文
+
+2026-12-14 に、main のコミット fd9170d8 で確かめた。
+
+### requirements.md の文
+
+- 「`/code-review` は、今のまま、PR を作る前に1回動く」: `.claude/skills/ship-it/SKILL.md` 38行付近と、spec `replace-codex-review-with-code-review` の要件の112行。重さは low で、PR を作ったあとのコミットと、`/ship-it` を通らない PR は対象にならない
+- 「部品の版に公表された脆弱性があるかと、公開から日が経っているかの検査。今ある検査が、これを受け持つ」: `.github/audit/required-checks.json` の `dependency-review` と `dependency-cooldown`。どちらも必須の検査
+- 「GitHub の main のルールで、どの検査が通らないとマージできないかを決めるのは、所有者だけである」: main の ruleset(ID 2986186)。必須の検査は21件
+- 「main に新しい変更が入るたびに、仕組みが、開いている PR のブランチに main を取り込む」: `.github/workflows/update-pr-branches.yaml` の冒頭の説明。main の最新を取り込んでいない PR は、ruleset の `strict_required_status_checks_policy: true` でマージできない
+- 「今ある自動のマージの仕組み」: `.github/workflows/auto-merge.yaml` 91行(このリポジトリのブランチから出た PR だけに予約する。外の人の PR には予約しない)と、`.github/workflows/dependabot-auto-merge.yaml`
+- 「CI の中の仕組みがこのリポジトリのブランチから出した PR」: `.github/scripts/claude-auto-fix-ship.sh` 234行、`backend-vuln-fix.sh` 93行、`frontend-vuln-fix.sh` 194行、`ci-tool-version-update.sh` 526行
+- 「検査が働くかを確かめるためにわざと問題を入れた PR」: `.github/scripts/create-canary-prs.sh`(5種)と `.github/workflows/canary.yaml`(毎月1日)。結果の照合は `canary-verify.yaml`(毎月4日)。`update-pr-branches.yaml` 119行は、ブランチの名前が `canary/` で始まる PR を外す
+- 「CI の中で Claude を動かして PR の赤を直す仕組み」: `.github/workflows/claude-auto-fix.yaml` と、spec `claude-auto-fix-unresolved-alerts`、spec `dependabot-red-pr-hourly-fix`
+- 「PR を出した人が、その PR の中でこの検査の中身を書き換えても、所有者が承認するまで、その PR はマージされない」: `.github/CODEOWNERS` の `/.github/` と `/.claude/` の行と、ruleset の CODEOWNERS の承認の必須
+- 「週に1回の監査は、検査が動かないままマージされた PR があれば知らせる」: `.github/workflows/audit-weekly.yaml` 64行(毎週月曜)と `.github/scripts/check-audit-skipped-required.sh`。期待一覧に登録した検査だけが対象になる
+- 「このリポジトリは公開されていて」: `gh repo view --json visibility` が PUBLIC を返した
+- 「`terraform/` の下のファイルのうち、本番で動くプログラムのコード。今は、利用者が開いた画面の URL を書き換えるプログラムが1つある」: `terraform/modules/cloudfront/spa-rewrite.js` 4行。`git ls-files terraform` に、このほかのプログラムのファイルは無い
+- 「Terraform の設定のファイルの中に直に書いたプログラムは、審査の対象にしない」: 今の `terraform/` の `.tf` に、直に書いたプログラムは無い(2026-12-14 に検索した)。`terraform/modules/cloudfront/main.tf` 36行は、別のファイル `spa-rewrite.js` を読み込んでいる
+
+### design.md の文
+
+- 使う既存の仕組みの節「Claude の push を、`git push [-u] origin <ブランチ>` の単独の形に限っている」: `.claude/hooks/protect-main.sh` 12〜17行、125行
+- 使う既存の仕組みの節「`gate-work.sh push` は、スクリプトの中で push する」: `.claude/scripts/gate-work/gate-work.sh` 730〜737行
+- 使う既存の仕組みの節「`agent-model.pl` は、補助役が動いたモデルの系統を、会話の記録から読む」: `.claude/scripts/spec-review/agent-model.pl` 3〜22行
+- 使う既存の仕組みの節「補助役の種類は、記録の隣の `meta.json` の `agentType` にある」: `.claude/scripts/usage/extract.pl` 1279〜1290行
+- 使う既存の仕組みの節「赤の検査を動かし直すやり方」: `.github/workflows/rerun-approval-gated-checks.yaml` 139〜192行
+- 使う既存の仕組みの節「main を取り込む仕組みは、承認を待つ検査のほかの必須の検査がすべて通った PR だけを選ぶ」: `.github/scripts/select-prs-to-update.sh` 14行と72〜96行
+- 使う既存の仕組みの節「必須の検査の一覧」: `.github/audit/required-checks.json`(`context` は21件)
+- ファイルの構成の節「`CAF_CHECK_WORKFLOWS`」と claude-auto-fix の節「今は8つ」: `.github/scripts/lib-claude-auto-fix.sh` の `CAF_CHECK_WORKFLOWS` の行、`.github/workflows/claude-auto-fix.yaml` 42〜55行
+- claude-auto-fix の節「`fixable_red_checks` は `dependency-review` と承認を待つ検査を外している」: `.github/scripts/lib-claude-auto-fix.sh` 207〜222行
+- claude-auto-fix の節「`red_checks` は、承認を待つ検査のほかの赤を数える」: `.github/scripts/claude-auto-fix-sweep.sh` 110〜121行
+- わざと問題を入れた PR の節「今の5種類」: `.github/scripts/create-canary-prs.sh` 93〜257行、`.github/scripts/check-canary-results.sh` 89〜100行と265行と288行、`.github/workflows/canary-verify.yaml` 3行と42行と102行、`doc/開発フロー/監査手順.md` 54行
+- 期待一覧の節「監査は、マージした時点の期待一覧で判定する」: `.github/scripts/check-audit-skipped-required.sh` 12〜15行。「期待一覧と ruleset が食い違うと赤になる」: 同じファイルの5〜10行
+- アプリのコードの分け方の節: `git ls-files backend frontend terraform docker/backend` の一覧。771件はどれも通常のファイルで、シンボリックリンクは無い。本番のイメージに入るものは `docker/backend/Dockerfile.prod` 21〜69行
+- アプリのコードの分け方の節の版の箇所: `backend/go.mod` の `go` `toolchain` `tool` `require`、`frontend/package.json`、`frontend/pnpm-workspace.yaml` の `overrides` と `minimumReleaseAge` の注釈、`docker/backend/Dockerfile.prod` の2つの `FROM`
+- 文書の節「必須の検査の表は21本」: `doc/開発フロー/基盤構築手順.md` 143行と170行
+- 文書の節「ルートの `CLAUDE.md` に足せるのは156バイト」: `.github/workflows/guardrails.yaml` 24行の 22100 と、`CLAUDE.md` の 21944 バイトの差
+- `ship-it` の節「手順3がコミット、手順4が push、手順5が PR の作成」: `.claude/skills/ship-it/SKILL.md` 79〜149行
+- `size-check` の文「テストのフォルダを1件ずつ並べている」: `.github/workflows/guardrails.yaml` 232〜247行
+- テストの方針の節「`.github/` か `.claude/` を変えた PR では、2つのフォルダの下の `test-*.sh` がすべて流れる」: `.github/scripts/run-script-tests.sh` 5〜7行
+- 保護の一覧の文「フックが動かすファイルの漏れを調べるテストがある」: `.claude/scripts/gate-guard/tests/test-protected-closure.sh` 1〜24行
