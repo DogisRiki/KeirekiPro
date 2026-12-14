@@ -33,6 +33,8 @@ flowchart TB
     aws[SES<br>Secrets Manager<br>ECR]
     cw[CloudWatch<br>ログと警報]
     sns[SNS<br>警報のメール]
+    ct[CloudTrail<br>ファイルの読み書きの記録]
+    logs[S3<br>通信と読み書きの記録]
 
     user --> r53
     user -->|HTTPS| cf
@@ -42,6 +44,8 @@ flowchart TB
     ecs --> rds & valkey & storage & aws & cw & ext
     cw --> sns
     sch -.-> ecs & rds
+    storage --> ct
+    cf & vpc & ct -->|記録| logs
 ```
 
 | レイヤー | サービス | 用途 |
@@ -58,6 +62,7 @@ flowchart TB
 | DNS/証明書 | Route 53, ACM | ドメイン管理、SSL/TLS証明書 |
 | シークレット管理 | Secrets Manager | 認証情報の安全な管理 |
 | 監視 | CloudWatch, SNS | ログ収集、メトリクス監視、警報のメール通知 |
+| 通信の記録 | S3, CloudTrail | WAF・CloudFront・VPCの通信の記録と、S3のファイルの読み書きの記録の保存(90日以内に消す) |
 | 起動と停止 | EventBridge Scheduler | 平日の定時にECSとRDSを起動し、停止する |
 
 ### 開発環境構成

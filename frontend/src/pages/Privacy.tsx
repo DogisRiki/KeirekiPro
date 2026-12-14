@@ -16,7 +16,7 @@ export const Privacy = () => {
                             プライバシーポリシー
                         </Typography>
                         <Typography variant="body2" color="textSecondary" gutterBottom>
-                            最終更新日: 2026年1月12日
+                            最終更新日: 2026年12月14日
                         </Typography>
                     </Box>
                     <Divider sx={{ my: 3 }} />
@@ -147,7 +147,7 @@ export const Privacy = () => {
                         <Typography component="p" gutterBottom>
                             1. アカウント情報および職務経歴書データ：アカウント削除時まで保存します。
                             <br />
-                            2. ログ情報：本サービス終了時まで保存します。
+                            2. ログ情報：記録した日から90日以内に消します。
                             <br />
                             3. ユーザーは、本サービス上でいつでも自身のアカウントおよびデータを削除することができます。
                         </Typography>
