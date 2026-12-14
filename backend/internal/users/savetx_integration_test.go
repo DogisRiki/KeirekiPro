@@ -28,16 +28,16 @@ END $$`, name, id),
 		fmt.Sprintf(`CREATE TRIGGER %s BEFORE INSERT ON user_roles FOR EACH ROW EXECUTE FUNCTION %s()`, name, name),
 	}
 	for _, stmt := range stmts {
-		if _, err := testPool.Exec(t.Context(), stmt); err != nil {
+		if _, err := adminPool.Exec(t.Context(), stmt); err != nil {
 			t.Fatalf("役割の行を足せなくする仕掛けを作れません: %v", err)
 		}
 	}
 	t.Cleanup(func() {
 		ctx := context.Background()
-		if _, err := testPool.Exec(ctx, fmt.Sprintf(`DROP TRIGGER %s ON user_roles`, name)); err != nil {
+		if _, err := adminPool.Exec(ctx, fmt.Sprintf(`DROP TRIGGER %s ON user_roles`, name)); err != nil {
 			t.Errorf("仕掛けを消せません: %v", err)
 		}
-		if _, err := testPool.Exec(ctx, fmt.Sprintf(`DROP FUNCTION %s()`, name)); err != nil {
+		if _, err := adminPool.Exec(ctx, fmt.Sprintf(`DROP FUNCTION %s()`, name)); err != nil {
 			t.Errorf("仕掛けの関数を消せません: %v", err)
 		}
 	})

@@ -16,7 +16,6 @@ env:
   ECS_CLUSTER: keirekipro-cluster
   ECS_SERVICE: keirekipro-backend-service
   ECS_TASK_DEFINITION_FAMILY: keirekipro-backend-task
-  CONTAINER_NAME: keirekipro-backend
 
 jobs:
   deploy:
@@ -89,8 +88,8 @@ jobs:
         run: |
           NEW_IMAGE="${ECR_REPOSITORY_URL}:go-${GITHUB_SHA}"
 
-          jq --arg IMAGE "$NEW_IMAGE" --arg CONTAINER "$CONTAINER_NAME" \
-            '.containerDefinitions = [.containerDefinitions[] | if .name == $CONTAINER then .image = $IMAGE else . end]' \
+          # マイグレーションのコンテナとアプリのコンテナは、同じイメージで動く
+          jq --arg IMAGE "$NEW_IMAGE" '.containerDefinitions[].image = $IMAGE' \
             task-definition.json > new-task-definition.json
 
           mv new-task-definition.json task-definition.json

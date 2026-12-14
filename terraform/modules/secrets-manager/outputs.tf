@@ -8,6 +8,16 @@ output "rds_secret_id" {
   value       = aws_secretsmanager_secret.rds.id
 }
 
+output "rds_app_secret_arn" {
+  description = "RDS application user secret ARN"
+  value       = aws_secretsmanager_secret.rds_app.arn
+}
+
+output "rds_app_secret_id" {
+  description = "RDS application user secret ID"
+  value       = aws_secretsmanager_secret.rds_app.id
+}
+
 output "jwt_secret_arn" {
   description = "JWT secret ARN"
   value       = aws_secretsmanager_secret.jwt.arn
@@ -31,10 +41,18 @@ output "rds_password" {
   ephemeral   = true
 }
 
+output "rds_app_password" {
+  description = "RDS application user password"
+  value       = ephemeral.random_password.rds_app.result
+  sensitive   = true
+  ephemeral   = true
+}
+
 output "all_secret_arns" {
   description = "List of all secret ARNs"
   value = [
     aws_secretsmanager_secret.rds.arn,
+    aws_secretsmanager_secret.rds_app.arn,
     aws_secretsmanager_secret.jwt.arn,
     aws_secretsmanager_secret.oidc.arn
   ]

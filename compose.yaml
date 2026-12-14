@@ -21,7 +21,8 @@ services:
       - 8080:8080
     tty: true
     working_dir: /app
-    command: go run ./cmd/keirekipro
+    # マイグレーションを管理者の利用者で適用してから、アプリ用の利用者でつなぐアプリを動かす
+    command: sh -c "go run ./cmd/keirekipro migrate && exec go run ./cmd/keirekipro"
     volumes:
       - ./backend:/app
       # Go のモジュールとビルドのキャッシュ(Dockerfile の GOMODCACHE と GOCACHE が /cache の下を指す)
@@ -33,7 +34,8 @@ services:
     environment:
       - KEIREKIPRO_ENV=dev
       # db と redis と localstack への接続。設定の既定の localhost では、このコンテナの中を指してしまうため、サービスの名前を書く。
-      # ポートとデータベースの名前と利用者とパスワードは、設定の既定と db と redis のサービスの値が同じなので書かない
+      # ポートとデータベースの名前と管理者の利用者とパスワードは、設定の既定と db と redis のサービスの値が同じなので書かない。
+      # アプリ用の利用者は、keirekipro migrate が、設定の既定の名前とパスワードで作る
       - DB_HOST=db
       - REDIS_HOST=redis
       - KEIREKIPRO_AWS_ENDPOINT=http://localstack:4566

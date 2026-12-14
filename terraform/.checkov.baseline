@@ -176,6 +176,13 @@
                         "CKV2_AWS_57",
                         "CKV_AWS_149"
                     ]
+                },
+                {
+                    "resource": "module.secrets_manager.aws_secretsmanager_secret.rds_app",
+                    "check_ids": [
+                        "CKV2_AWS_57",
+                        "CKV_AWS_149"
+                    ]
                 }
             ]
         },

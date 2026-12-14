@@ -70,6 +70,15 @@ type OIDC struct {
 	GitHub Provider
 }
 
+// Migration は、マイグレーションと、アプリの利用者の権限の付与に使う設定である。
+type Migration struct {
+	Env Env
+	// Admin は、表の持ち主である管理者でのつなぎ先である。
+	Admin database.Options
+	// App は、アプリの利用者でのつなぎ先である。
+	App database.Options
+}
+
 // Config は、Go 版の設定のすべてである。
 type Config struct {
 	Env      Env
@@ -88,10 +97,18 @@ const region = "ap-northeast-1"
 const localstackEndpoint = "http://localstack:4566"
 
 // 秘密の値の名前である。terraform の Secrets Manager の秘密の値と同じ名前にする。
+// 管理者の利用者名とパスワードを持つ keirekipro/rds は、アプリから読めないので、ここに書かない。
 const (
-	nameRDS  = "keirekipro/rds"
-	nameJWT  = "keirekipro/jwt"
-	nameOIDC = "keirekipro/oidc"
+	nameRDSApp = "keirekipro/rds-app"
+	nameJWT    = "keirekipro/jwt"
+	nameOIDC   = "keirekipro/oidc"
+)
+
+// 本番の管理者の利用者名とパスワードを、マイグレーションを流すコンテナだけに渡す環境変数の名前である。
+// terraform の ECS のタスクの定義と同じ名前にする。
+const (
+	envDBAdminUser  = "KEIREKIPRO_DB_ADMIN_USERNAME"
+	envDBAdminValue = "KEIREKIPRO_DB_ADMIN_PASSWORD"
 )
 
 // 本番の Redis のつなぎ先を渡す環境変数の名前である。terraform の ECS のタスクの定義と同じ名前にする。
@@ -122,14 +139,13 @@ func Load(ctx context.Context, lookup Lookup) (Config, error) {
 		App:  defaultApp(env),
 		JWT:  JWT{AccessTokenValidity: 10 * time.Minute, RefreshTokenValidity: 7 * 24 * time.Hour},
 		OIDC: defaultOIDC(lookup),
-		AWS:  awsclient.Options{Region: region, Endpoint: getenv(lookup, "KEIREKIPRO_AWS_ENDPOINT", defaultAWSEndpoint(env))},
+		AWS:  awsOptions(lookup, env),
 	}
 
-	clients, err := awsclient.New(ctx, cfg.AWS)
+	secrets, err := newSecretReader(ctx, cfg.AWS)
 	if err != nil {
-		return Config{}, fmt.Errorf("config: %w", err)
+		return Config{}, err
 	}
-	secrets := secretReader{client: clients.SecretsManager}
 
 	if env == EnvProd {
 		err = loadProdConnections(ctx, secrets, lookup, &cfg)
@@ -145,6 +161,46 @@ func Load(ctx context.Context, lookup Lookup) (Config, error) {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+// LoadMigration は、マイグレーションと、アプリの利用者の権限の付与に使う設定だけを読む。
+// 足りない値と読めない秘密の値は、値を書かずに、名前だけでエラーにする。
+func LoadMigration(ctx context.Context, lookup Lookup) (Migration, error) {
+	env, err := loadEnv(lookup)
+	if err != nil {
+		return Migration{}, err
+	}
+	if env != EnvProd {
+		app, err := loadDevDatabase(lookup)
+		if err != nil {
+			return Migration{}, err
+		}
+		admin := app
+		admin.User = getenv(lookup, "DB_ADMIN_USERNAME", "postgres")
+		admin.Password = getenv(lookup, "DB_ADMIN_PASSWORD", "postgres")
+		return Migration{Env: env, Admin: admin, App: app}, nil
+	}
+
+	values, err := requireEnv(lookup, envDBAdminUser, envDBAdminValue)
+	if err != nil {
+		return Migration{}, err
+	}
+	secrets, err := newSecretReader(ctx, awsOptions(lookup, env))
+	if err != nil {
+		return Migration{}, err
+	}
+	app, err := loadProdDatabase(ctx, secrets)
+	if err != nil {
+		return Migration{}, err
+	}
+	admin := app
+	admin.User, admin.Password = values[envDBAdminUser], values[envDBAdminValue]
+	return Migration{Env: env, Admin: admin, App: app}, nil
+}
+
+// awsOptions は、環境ごとの AWS のつなぎ先を返す。
+func awsOptions(lookup Lookup, env Env) awsclient.Options {
+	return awsclient.Options{Region: region, Endpoint: getenv(lookup, "KEIREKIPRO_AWS_ENDPOINT", defaultAWSEndpoint(env))}
 }
 
 func loadEnv(lookup Lookup) (Env, error) {
@@ -203,15 +259,10 @@ func defaultOIDC(lookup Lookup) OIDC {
 
 // loadProdConnections は、本番のデータベースと JWT の値を秘密の値から、Redis のつなぎ先を環境変数から読む。
 func loadProdConnections(ctx context.Context, secrets secretReader, lookup Lookup, cfg *Config) error {
-	rds, err := secrets.read(ctx, nameRDS, "host", "port", "database", "username", "password")
-	if err != nil {
+	var err error
+	if cfg.Database, err = loadProdDatabase(ctx, secrets); err != nil {
 		return err
 	}
-	rdsPort, err := parsePort(rds["port"], nameRDS+" の port")
-	if err != nil {
-		return err
-	}
-	cfg.Database = database.Options{Host: rds["host"], Port: rdsPort, Database: rds["database"], User: rds["username"], Password: rds["password"]}
 
 	if cfg.Redis, err = loadProdRedis(lookup); err != nil {
 		return err
@@ -225,14 +276,28 @@ func loadProdConnections(ctx context.Context, secrets secretReader, lookup Looku
 	return nil
 }
 
+// loadProdDatabase は、本番のデータベースに、アプリの利用者でつなぐためのつなぎ先を、秘密の値から読む。
+func loadProdDatabase(ctx context.Context, secrets secretReader) (database.Options, error) {
+	rds, err := secrets.read(ctx, nameRDSApp, "host", "port", "database", "username", "password")
+	if err != nil {
+		return database.Options{}, err
+	}
+	port, err := parsePort(rds["port"], nameRDSApp+" の port")
+	if err != nil {
+		return database.Options{}, err
+	}
+	return database.Options{
+		Host: rds["host"], Port: port, Database: rds["database"], User: rds["username"], Password: rds["password"],
+		RootCAs: database.RDSRootCAs,
+	}, nil
+}
+
 // loadProdRedis は、本番の Redis のつなぎ先を、ECS のタスクの定義(terraform/modules/ecs)が渡す環境変数から読む。
 // 本番は IAM の認証でつなぐので、パスワードを持たない。
 func loadProdRedis(lookup Lookup) (redisstore.Options, error) {
-	values := make(map[string]string)
-	for _, key := range []string{envRedisHost, envRedisPort, envRedisUsername, envRedisCacheName} {
-		if values[key] = getenv(lookup, key, ""); values[key] == "" {
-			return redisstore.Options{}, fmt.Errorf("config: 環境変数 %s の値がありません", key)
-		}
+	values, err := requireEnv(lookup, envRedisHost, envRedisPort, envRedisUsername, envRedisCacheName)
+	if err != nil {
+		return redisstore.Options{}, err
 	}
 	if _, err := parsePort(values[envRedisPort], envRedisPort); err != nil {
 		return redisstore.Options{}, err
@@ -249,20 +314,13 @@ func loadProdRedis(lookup Lookup) (redisstore.Options, error) {
 // loadDevConnections は、dev と test のデータベースと Redis と JWT の値を、DB_ と REDIS_ で始まる環境変数と JWT_SECRET から読む。
 // 開発環境の compose.yaml は、この名前の環境変数で接続先を渡す。
 func loadDevConnections(lookup Lookup, cfg *Config) error {
-	dbPort, err := parsePort(getenv(lookup, "DB_PORT", "5432"), "DB_PORT")
-	if err != nil {
+	var err error
+	if cfg.Database, err = loadDevDatabase(lookup); err != nil {
 		return err
 	}
 	redisPort := getenv(lookup, "REDIS_PORT", "6379")
 	if _, err := parsePort(redisPort, "REDIS_PORT"); err != nil {
 		return err
-	}
-	cfg.Database = database.Options{
-		Host:     getenv(lookup, "DB_HOST", "localhost"),
-		Port:     dbPort,
-		Database: getenv(lookup, "DB_NAME", "keireki_pro"),
-		User:     getenv(lookup, "DB_USERNAME", "postgres"),
-		Password: getenv(lookup, "DB_PASSWORD", "postgres"),
 	}
 	cfg.Redis = redisstore.Options{
 		Addr:     net.JoinHostPort(getenv(lookup, "REDIS_HOST", "localhost"), redisPort),
@@ -271,6 +329,21 @@ func loadDevConnections(lookup Lookup, cfg *Config) error {
 	cfg.JWT.Secret = getenv(lookup, "JWT_SECRET", "default-jwt-secret-for-development")
 	loadDevApp(lookup, &cfg.App)
 	return nil
+}
+
+// loadDevDatabase は、dev と test のデータベースに、アプリの利用者でつなぐためのつなぎ先を、環境変数から読む。
+func loadDevDatabase(lookup Lookup) (database.Options, error) {
+	port, err := parsePort(getenv(lookup, "DB_PORT", "5432"), "DB_PORT")
+	if err != nil {
+		return database.Options{}, err
+	}
+	return database.Options{
+		Host:     getenv(lookup, "DB_HOST", "localhost"),
+		Port:     port,
+		Database: getenv(lookup, "DB_NAME", "keireki_pro"),
+		User:     getenv(lookup, "DB_USERNAME", "keirekipro_app"),
+		Password: getenv(lookup, "DB_PASSWORD", "keirekipro_app"),
+	}, nil
 }
 
 // loadDevApp は、dev と test の画面の URL と CORS の許す送り元を、KEIREKIPRO_FRONTEND_BASE_URL と
@@ -310,6 +383,17 @@ func getenv(lookup Lookup, key, fallback string) string {
 	return fallback
 }
 
+// requireEnv は、keys の環境変数をすべて読む。無いか空の値があれば、その名前を書いた誤りを返す。
+func requireEnv(lookup Lookup, keys ...string) (map[string]string, error) {
+	values := make(map[string]string, len(keys))
+	for _, key := range keys {
+		if values[key] = getenv(lookup, key, ""); values[key] == "" {
+			return nil, fmt.Errorf("config: 環境変数 %s の値がありません", key)
+		}
+	}
+	return values, nil
+}
+
 // parsePort は、ポートの番号を読む。誤りには、値を書かずに name だけを書く。
 func parsePort(value, name string) (int, error) {
 	port, err := strconv.Atoi(value)
@@ -322,6 +406,14 @@ func parsePort(value, name string) (int, error) {
 // secretReader は、Secrets Manager の秘密の値を JSON として読む。
 type secretReader struct {
 	client *secretsmanager.Client
+}
+
+func newSecretReader(ctx context.Context, opts awsclient.Options) (secretReader, error) {
+	clients, err := awsclient.New(ctx, opts)
+	if err != nil {
+		return secretReader{}, fmt.Errorf("config: %w", err)
+	}
+	return secretReader{client: clients.SecretsManager}, nil
 }
 
 // read は、秘密の値 name を読み、keys のすべてが空でない値を持つことを確かめる。

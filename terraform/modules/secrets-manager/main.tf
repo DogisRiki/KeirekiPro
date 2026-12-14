@@ -5,6 +5,13 @@ ephemeral "random_password" "rds" {
   special = false
 }
 
+# Random password for the application database user (ephemeral: never stored in the state or plan files)
+# A new value is generated on every run, but it is only sent to AWS when secret_versions.rds_app changes
+ephemeral "random_password" "rds_app" {
+  length  = 32
+  special = false
+}
+
 # Random value for ALB Origin Verify header (the ALB listener rule and CloudFront have no write-only argument, so the value must stay stable across runs)
 resource "random_password" "alb_origin_verify" {
   length  = 64
@@ -15,14 +22,25 @@ resource "random_password" "alb_origin_verify" {
   }
 }
 
-# RDS Secret
+# RDS Secret (master user; read only by the migration container)
 resource "aws_secretsmanager_secret" "rds" {
   name                    = "${var.project_name}/rds"
-  description             = "RDS database connection information"
+  description             = "RDS master user connection information for migrations"
   recovery_window_in_days = 7
 
   tags = {
     Name = "${var.project_name}/rds"
+  }
+}
+
+# RDS Application User Secret (read by the application)
+resource "aws_secretsmanager_secret" "rds_app" {
+  name                    = "${var.project_name}/rds-app"
+  description             = "RDS application user connection information"
+  recovery_window_in_days = 7
+
+  tags = {
+    Name = "${var.project_name}/rds-app"
   }
 }
 

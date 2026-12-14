@@ -16,7 +16,7 @@
 |---|---|
 | backend | Go / net/http / make |
 | frontend | React 19 / TypeScript 7系 / Vite / Node 26 / pnpm(`package.json` の `packageManager` で版を固定) |
-| DB | PostgreSQL 17系(マイグレーションは backend が起動のときに適用する) |
+| DB | PostgreSQL 17系(マイグレーションは、アプリの起動の前に `keirekipro migrate` が管理者の利用者で適用し、アプリは表の読み書きだけができる利用者でつなぐ) |
 | キャッシュ | Redis(トークン失効管理等) |
 | オブジェクトストレージ | S3(開発環境はLocalStackでS3/SES/Secrets Managerをエミュレート。MinIOではない) |
 

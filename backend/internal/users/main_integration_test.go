@@ -38,8 +38,10 @@ const testRegion = "ap-northeast-1"
 const testBucket = "keirekipro-storage"
 
 var (
-	// testPool は、テストの Postgres への接続の束である。TestMain が、backend.Migrations() のマイグレーションで表を作ってから渡す。
+	// testPool は、テストの Postgres に、本番と同じ権限のアプリの利用者でつなぐ接続の束である。TestMain が、backend.Migrations() のマイグレーションで表を作ってから渡す。
 	testPool *pgxpool.Pool
+	// adminPool は、テストの Postgres に、表の持ち主である管理者でつなぐ接続の束である。
+	adminPool *pgxpool.Pool
 	// testRedisAddr は、テストの Valkey の「ホスト:ポート」である。
 	testRedisAddr string
 	// testAWSEndpoint は、テストの偽の AWS の URL である(例: http://localhost:32768)。
@@ -73,21 +75,32 @@ func runTests(m *testing.M) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	testPool, err = database.Open(ctx, opts)
+	adminPool, err = database.Open(ctx, opts)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Postgres につなげません: %v\n", err)
 		return 1
 	}
-	defer testPool.Close()
+	defer adminPool.Close()
 	files, err := backend.Migrations()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "マイグレーションのファイルを読めません: %v\n", err)
 		return 1
 	}
-	if _, err := migrate.Run(ctx, testPool, files, migrate.Apply); err != nil {
+	if _, err := migrate.Run(ctx, adminPool, files, migrate.Apply); err != nil {
 		fmt.Fprintf(os.Stderr, "マイグレーションを流せません: %v\n", err)
 		return 1
 	}
+	opts.User, opts.Password = "keirekipro_app", "keirekipro_app"
+	if err := migrate.GrantApp(ctx, adminPool, opts.User, opts.Password); err != nil {
+		fmt.Fprintf(os.Stderr, "アプリの利用者の権限を付けられません: %v\n", err)
+		return 1
+	}
+	testPool, err = database.Open(ctx, opts)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "アプリの利用者で Postgres につなげません: %v\n", err)
+		return 1
+	}
+	defer testPool.Close()
 
 	valkey, err := testcontainers.Run(ctx, valkeyImage,
 		testcontainers.WithExposedPorts("6379/tcp"),
@@ -110,7 +123,7 @@ func runTests(m *testing.M) int {
 	return m.Run()
 }
 
-// databaseOptions は、Postgres のコンテナのつなぎ先を、database.Open に渡す形にする。
+// databaseOptions は、Postgres のコンテナに管理者でつなぐつなぎ先を、database.Open に渡す形にする。
 func databaseOptions(ctx context.Context, pg *postgres.PostgresContainer) (database.Options, error) {
 	endpoint, err := pg.PortEndpoint(ctx, "5432/tcp", "")
 	if err != nil {

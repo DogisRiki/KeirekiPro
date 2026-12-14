@@ -137,7 +137,7 @@ flowchart LR
 | 言語 | Go 1.27 |
 | HTTP | net/http, oapi-codegen (OpenAPIの仕様書から受け口のコードを生成) |
 | データアクセス | pgx, sqlc (SQLから問い合わせのコードを生成) |
-| マイグレーション | 起動時に埋め込んだSQLを適用する自前の部品 (履歴の表 flyway_schema_history の形を引き継ぐ) |
+| マイグレーション | アプリの起動の前に埋め込んだSQLを適用する自前の部品 (履歴の表 flyway_schema_history の形を引き継ぐ) |
 | 認証 | JWT (golang-jwt), bcrypt (golang.org/x/crypto), OIDC |
 | PDF生成 | chromedp (Headless Chromium) |
 | テンプレートエンジン | html/template, text/template |
