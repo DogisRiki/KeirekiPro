@@ -104,19 +104,19 @@ delay=$(LIMIT_TEXT="$limit_text" perl -MTime::Local -e '
     $h += 12 if $ap eq "pm" && $h < 12;
     exit 0 if $h > 23 || $min > 59;
     my @lt = localtime($now);
-    my $reset;
+    # 戻る時刻の候補を、前の年・週・日のものから早い順に並べる。日付が変わる前に過ぎた時刻を、次の年・週・日の時刻と読み違えないため
+    my @candidates;
     if (defined $m) {
-        $reset = eval { timelocal(0, $min, $h, $d, $m, $lt[5] + 1900) } // exit 0;
-        $reset = eval { timelocal(0, $min, $h, $d, $m, $lt[5] + 1901) } // exit 0 if $reset < $now - 3600;
+        # その年に無い日(2月29日など)は候補に入れない
+        @candidates = map { eval { timelocal(0, $min, $h, $d, $m, $lt[5] + 1900 + $_) } // () } -1 .. 1;
     } else {
-        $reset = timelocal(0, $min, $h, $lt[3], $lt[4], $lt[5] + 1900);
-        if (defined $wd) {
-            $reset += 86400 * (($wd - $lt[6]) % 7);
-            $reset += 7 * 86400 if $reset < $now - 3600;
-        } elsif ($reset < $now - 3600) {
-            $reset += 86400;
-        }
+        my $today = timelocal(0, $min, $h, $lt[3], $lt[4], $lt[5] + 1900);
+        my @days = defined $wd ? map { ($wd - $lt[6]) % 7 + 7 * $_ } -1 .. 1 : -1 .. 1;
+        @candidates = map { $today + 86400 * $_ } @days;
     }
+    # 過ぎてから1時間以内か、これから来る候補のうち、いちばん早いもの
+    my ($reset) = grep { $_ >= $now - 3600 } @candidates;
+    exit 0 unless defined $reset;
     # 戻る時刻を過ぎたばかり(1時間以内)なら、すぐには起こさず、余白の秒だけ待つ
     my $wake = $reset + $margin;
     print $wake > $now ? $wake - $now : $margin;
