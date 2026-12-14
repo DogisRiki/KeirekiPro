@@ -7,6 +7,18 @@ resource "aws_cloudfront_origin_access_control" "frontend" {
   signing_protocol                  = "sigv4"
 }
 
+# Origin Access Control for Storage S3
+# どこからも参照しないが、ディストリビューションから外した変更が本番に適用されるまで残す。
+# 同じ適用で消すと、Terraform はディストリビューションの更新より先にこれを消そうとし、CloudFront が使用中として断るため。
+# 適用のあとに、このブロックを消して適用する。
+resource "aws_cloudfront_origin_access_control" "storage" {
+  name                              = "${var.project_name}-storage-oac"
+  description                       = "OAC for storage S3 bucket"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
 # VPC Origin for internal ALB
 resource "aws_cloudfront_vpc_origin" "alb" {
   vpc_origin_endpoint_config {
