@@ -4,7 +4,7 @@
 #
 # 実行: bash .claude/hooks/tests/test-hook-json.sh
 # 部品を読み込んだシェルに入力の JSON を渡し、extract と extract_bool が出すバイト列を確かめる。
-# あわせて、JSON を読む9本のフックが、自分で入力を読まずに部品を読み込んでいることを確かめる(#1089)。
+# あわせて、JSON を読む11本のフックが、自分で入力を読まずに部品を読み込んでいることを確かめる(#1089)。
 # 前提: bash・perl(JSON::PP)・od。
 # =====================================================================
 set -u
@@ -56,9 +56,10 @@ expect "JSON でない入力では何も出さない" 'not json' "" extract a
 expect "空の入力では何も出さない" '' "" extract a
 expect "全体が配列の入力では何も出さない" '[1]' "" extract a
 
-echo "--- 10本のフックが部品を読み込む"
+echo "--- 11本のフックが部品を読み込む"
 for h in protect-main check-verify-before-stop session-registry resume-after-usage-limit record-spec-review \
-    restore-after-compact check-spec-review-before-stop check-ship-watch-before-stop check-encoding check-owner-commands-before-stop; do
+    restore-after-compact check-spec-review-before-stop check-ship-watch-before-stop check-encoding check-owner-commands-before-stop \
+    check-repeated-request-before-stop; do
     if grep -q '^\. .*/hook-json\.sh"$' "$HOOKS/$h.sh" && ! grep -q '^extract()\|^payload=' "$HOOKS/$h.sh"; then
         pass=$((pass + 1))
         printf 'ok: %s.sh が部品を読み込み、自分では入力を読まない\n' "$h"

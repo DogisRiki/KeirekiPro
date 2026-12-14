@@ -243,6 +243,15 @@
                 "hooks": [
                     {
                         "type": "command",
+                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-repeated-request-before-stop.sh\"",
+                        "timeout": 20
+                    }
+                ]
+            },
+            {
+                "hooks": [
+                    {
+                        "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/resume-after-usage-limit.sh\"",
                         "asyncRewake": true,
                         "timeout": 691200

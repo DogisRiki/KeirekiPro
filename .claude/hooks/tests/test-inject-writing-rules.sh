@@ -20,6 +20,10 @@ RULES="$PROJECT/.kiro/settings/rules/owner-writing.md"
 UNREADABLE='[writing] 書き方の決まりのファイル .kiro/settings/rules/owner-writing.md を読めない'
 HEADER='[writing] 所有者に送る文は、次の決まりで書き、送る前に自分で読み直す。例は .kiro/settings/rules/owner-writing.md にある。'
 REST='残りの決まりは owner-writing.md を開いて読む'
+NOTICE='[writing] この入力は、所有者の文ではなく、裏の作業の通知である。前の返事に書いた所有者への依頼と手順を、もう一度書かない。
+- 所有者がすることが変わっていないとき: 裏の作業で終わったことだけを、1行か2行で書く。
+- 所有者がすることが変わったとき: 変わったあとの依頼だけを書く。
+- 所有者に決めてもらう問いの答えを待っているとき: 返事の最後に、問いをもう一度全部書く。'
 
 pass=0
 fail=0
@@ -56,11 +60,11 @@ write_one_rule() {
     printf '## 決まり\n\n### 造語を使わない\n\nClaude は、造語を使わない。\n' >"$RULES"
 }
 
-# フックが何も書かずに0で終わることを確かめる
-expect_silent() { # <フックの入力>
+# フックが、同じ依頼を書かない決まりだけを書いて0で終わることを確かめる
+expect_notice() { # <フックの入力>
     run_hook "$1"
     [ "$CODE" -eq 0 ] || die "終了コードが0でない: $CODE(入力: $1)"
-    [ -z "$OUT" ] || die "通知なのに決まりを書いた(入力: $1):
+    [ "$OUT" = "$NOTICE" ] || die "通知のときの文と違う(入力: $1):
 $OUT"
 }
 
@@ -179,13 +183,13 @@ t_over_limit() {
 
 t_notification() {
     write_one_rule
-    expect_silent '{"prompt":"<task-notification>\n<task-id>a1</task-id>\n</task-notification>"}'
-    expect_silent '{"prompt":"<agent-message from=\"a1\">\n報告\n</agent-message>"}'
-    expect_silent '{"prompt":"Another Claude session sent a message:\n<agent-message from=\"a1\">\n報告\n</agent-message>"}'
+    expect_notice '{"prompt":"<task-notification>\n<task-id>a1</task-id>\n</task-notification>"}'
+    expect_notice '{"prompt":"<agent-message from=\"a1\">\n報告\n</agent-message>"}'
+    expect_notice '{"prompt":"Another Claude session sent a message:\n<agent-message from=\"a1\">\n報告\n</agent-message>"}'
 }
 
 t_notification_without_rules_file() {
-    expect_silent '{"prompt":"<task-notification>\n</task-notification>"}'
+    expect_notice '{"prompt":"<task-notification>\n</task-notification>"}'
 }
 
 t_owner_input() {
@@ -243,8 +247,8 @@ run_test "## 決まり の節が無いとき、読めないことの1行だけ�
 echo "--- 長さ"
 run_test "9千字を超えるとき、出力が1万字を超えず、最後に残りを開くよう促す1行がある" t_over_limit
 echo "--- 通知と所有者の入力"
-run_test "通知が届いたとき、何も書かず、0で終わる" t_notification
-run_test "通知が届いたとき、決まりのファイルが無くても何も書かない" t_notification_without_rules_file
+run_test "通知が届いたとき、同じ依頼を書かない決まりだけを書き、0で終わる" t_notification
+run_test "通知が届いたとき、決まりのファイルが無くても同じ文を書く" t_notification_without_rules_file
 run_test "所有者が入力したとき、通知の文を途中に引いていても決まりを書く" t_owner_input
 run_test "入力を読めないとき、決まりを書く" t_unknown_input
 echo "--- 登録"
