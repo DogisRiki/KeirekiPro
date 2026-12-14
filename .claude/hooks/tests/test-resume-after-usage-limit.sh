@@ -127,6 +127,48 @@ t_weekly_weekday() {
 t_month_day() {
     expect_delay "$(payload StopFailure "$(limit_line weekly 'Oct 21, 10am (Asia/Tokyo)')")" $((2 * 86400 - 3 * 3600 + MARGIN))
 }
+at_time() { # <月> <日> <時> <分> <年>(この PC の時刻の帯で、その時刻の UNIX 秒を出す)
+    perl -MTime::Local -e 'my ($m, $d, $h, $min, $y) = @ARGV; print timelocal(0, $min, $h, $d, $m - 1, $y)' -- "$@"
+}
+t_just_reset_before_midnight() {
+    # 2026-12-14(月)0:05。7分前の時刻は前の日のもの
+    local NOW
+    NOW=$(at_time 12 14 0 5 2026)
+    expect_delay "$(payload StopFailure "$(limit_line session '11:58pm')")" "$MARGIN" || return 1
+    expect_delay "$(payload StopFailure "$(limit_line session '23:58')")" "$MARGIN" || return 1
+    expect_delay "$(payload StopFailure "$(limit_line weekly 'Sun 11:58pm')")" "$MARGIN" || return 1
+    expect_delay "$(payload StopFailure "$(limit_line weekly 'Dec 13, 11:58pm')")" "$MARGIN"
+}
+t_just_reset_before_new_year() {
+    # 2027-01-01(金)0:05
+    local NOW
+    NOW=$(at_time 1 1 0 5 2027)
+    expect_delay "$(payload StopFailure "$(limit_line session '11:58pm')")" "$MARGIN" || return 1
+    expect_delay "$(payload StopFailure "$(limit_line weekly 'Thu 11:58pm')")" "$MARGIN" || return 1
+    expect_delay "$(payload StopFailure "$(limit_line weekly 'Dec 31, 11:58pm')")" "$MARGIN"
+}
+t_after_midnight_over_an_hour_ago() {
+    # 0:05 から見て1時間より前の時刻は、これから来る時刻として読む
+    local NOW
+    NOW=$(at_time 12 14 0 5 2026)
+    expect_delay "$(payload StopFailure "$(limit_line session '11:04pm')")" $((23 * 3600 - 60 + MARGIN)) || return 1
+    expect_delay "$(payload StopFailure "$(limit_line weekly 'Sun 11:04pm')")" $((6 * 86400 + 23 * 3600 - 60 + MARGIN))
+}
+t_upcoming_over_new_year() {
+    # 2026-12-31(木)23:00 から見た次の日の時刻
+    local NOW
+    NOW=$(at_time 12 31 23 0 2026)
+    expect_delay "$(payload StopFailure "$(limit_line session '2am')")" $((3 * 3600 + MARGIN)) || return 1
+    expect_delay "$(payload StopFailure "$(limit_line weekly 'Fri 2am')")" $((3 * 3600 + MARGIN)) || return 1
+    expect_delay "$(payload StopFailure "$(limit_line weekly 'Jan 1, 2am')")" $((3 * 3600 + MARGIN))
+}
+t_leap_day() {
+    # 2028-02-28(月)13:00。前の年に無い 2月29日も読む
+    local NOW
+    NOW=$(at_time 2 28 13 0 2028)
+    expect_delay "$(payload StopFailure "$(limit_line weekly 'Feb 29, 10am')")" $((21 * 3600 + MARGIN)) || return 1
+    expect_delay "$(payload StopFailure "$(limit_line weekly 'Feb 30, 10am')")" ""
+}
 t_model_limits_and_apostrophe() {
     expect_delay "$(payload StopFailure "$(limit_line Opus '5:20pm')")" $((4 * 3600 + 20 * 60 + MARGIN)) || return 1
     expect_delay "$(payload StopFailure "You’ve hit your Sonnet limit · resets 5:20pm")" $((4 * 3600 + 20 * 60 + MARGIN))
@@ -362,6 +404,11 @@ run_test "12pm は正午、12am は夜中の0時" t_noon_and_midnight
 run_test "24時間の形の時刻" t_24h_clock
 run_test "曜日つきの時刻は次のその曜日" t_weekly_weekday
 run_test "月と日つきの時刻" t_month_day
+run_test "日付と週が変わる前に過ぎたばかりの時刻" t_just_reset_before_midnight
+run_test "年が変わる前に過ぎたばかりの時刻" t_just_reset_before_new_year
+run_test "日付が変わる前に過ぎて1時間よりたった時刻は次のその時刻" t_after_midnight_over_an_hour_ago
+run_test "年をまたいでこれから来る時刻" t_upcoming_over_new_year
+run_test "前の年に無い日と、どの年にも無い日" t_leap_day
 run_test "Opus と Sonnet の上限、曲がった引用符" t_model_limits_and_apostrophe
 run_test "上限の文が複数あれば最後のもの" t_last_match_wins
 run_test "rate_limit でない失敗は扱わない" t_other_error_ignored
