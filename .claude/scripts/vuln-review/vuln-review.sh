@@ -33,6 +33,9 @@
 #       attached : コメントに記録を付けた
 #       missing  : この PC に、その PR の対象の記録が無い
 #     コメントを付けられなかったときは、終了コード2で終わる。記録は PC に残るので、attach だけをやり直せる。
+#   check-push <ブランチ>
+#     Claude の push を止めるフックと gate-work.sh の push が使う判定。push してよければ終了コード0、止めるなら1で終わる。
+#     語と調べる順は、cmd_check_push の前の説明に書いた。
 #
 # 判定の2つのスクリプト(vuln-review-app-tree.pl と vuln-review-match.sh)と、所有者が認めた PC の一覧は、
 # ブランチの中のものを使わず、origin/main のものを取り出して使う。ブランチの変更で判定を弱められないようにするためである。
@@ -48,7 +51,7 @@
 #   7日より古い材料は、次の start が消す。
 #
 # 記号の意味: H は対象の最新のコミット、B0 は H と origin/main の分かれ目、D は H のアプリのコードの木である。
-# テスト: .claude/scripts/vuln-review/tests/test-vuln-review.sh
+# テスト: .claude/scripts/vuln-review/tests/test-vuln-review.sh(check-push は .claude/hooks/tests/test-check-vuln-review-before-push.sh)
 # =====================================================================
 set -uo pipefail
 export LC_ALL=C
@@ -75,7 +78,7 @@ die() {
 }
 
 usage() {
-    die "使い方: bash .claude/scripts/vuln-review/vuln-review.sh start [<ブランチ>] [--pr <番号>] [--auto] [--again] | finish <審査の番号> | show <審査の番号> | attach <PR の番号>"
+    die "使い方: bash .claude/scripts/vuln-review/vuln-review.sh start [<ブランチ>] [--pr <番号>] [--auto] [--again] | finish <審査の番号> | show <審査の番号> | attach <PR の番号> | check-push <ブランチ>"
 }
 
 # --- start で使う処理 -------------------------------------------------------------
@@ -691,27 +694,36 @@ latest_record() {
     [ -z "$best" ] || echo "$best"
 }
 
+# gh api --paginate のコメントの一覧を標準入力から読み、コメントを @comments に入れる perl の文。
+# --paginate はページごとの JSON の配列を続けて出すので、配列を順に読む。一覧の形が違えば終了コード2で終わる
+READ_COMMENTS_PERL=$(
+    cat <<'EOF'
+    my $json = JSON::PP->new->utf8;
+    my @comments;
+    my $ok = eval {
+        $json->incr_parse(do { local $/; <STDIN> });
+        while (defined(my $page = $json->incr_parse)) {
+            die "not an array\n" unless ref $page eq "ARRAY";
+            push @comments, @$page;
+        }
+        die "trailing text\n" if $json->incr_text =~ /\S/;
+        1;
+    };
+    exit 2 unless $ok;
+    for my $c (@comments) {
+        exit 2 unless ref $c eq "HASH" && defined $c->{id} && $c->{id} =~ /\A[1-9][0-9]*\z/;
+    }
+EOF
+)
+
 # 使い方: own_comment <gh の利用者> <名前空間> <行の名前> < <gh api --paginate のコメントの一覧>
 #   その利用者が書いた、その PC の審査の記録のコメントのうち、いちばん古いものの番号を出す。無ければ何も出さない。
-#   一覧の形が違えば終了コード2で終わる。--paginate はページごとの JSON の配列を続けて出すので、配列を順に読む
+#   一覧の形が違えば終了コード2で終わる
 own_comment() {
-    perl -MJSON::PP -e '
+    perl -MJSON::PP -e "$READ_COMMENTS_PERL"'
         my ($login, $namespace, $name) = @ARGV;
-        my $json = JSON::PP->new->utf8;
-        my @comments;
-        my $ok = eval {
-            $json->incr_parse(do { local $/; <STDIN> });
-            while (defined(my $page = $json->incr_parse)) {
-                die "not an array\n" unless ref $page eq "ARRAY";
-                push @comments, @$page;
-            }
-            die "trailing text\n" if $json->incr_text =~ /\S/;
-            1;
-        };
-        exit 2 unless $ok;
         my @ids;
         for my $c (@comments) {
-            exit 2 unless ref $c eq "HASH" && defined $c->{id} && $c->{id} =~ /\A[1-9][0-9]*\z/;
             next unless ref $c->{user} eq "HASH" && ($c->{user}{login} // "") eq $login;
             next unless ($c->{body} // "") =~ /^<!-- \Q$namespace\E v1 \Q$name\E /m;
             push @ids, $c->{id};
@@ -757,6 +769,131 @@ cmd_attach() {
     echo "PR #$pr のコメントに、審査の記録を${action}。検査 vuln-review の結果を待ってください。"
 }
 
+# --- check-push で使う処理 --------------------------------------------------------
+
+# 使い方: branch_prs < <gh pr list --json number,isCrossRepository の答え>
+#   このリポジトリのブランチから出た PR の番号を並べて出す。外の人のリポジトリから出た、同じ名前のブランチの PR は除く。
+#   答えの形が違えば終了コード2で終わる
+branch_prs() {
+    perl -MJSON::PP -e '
+        my $prs = eval { JSON::PP->new->utf8->decode(do { local $/; <STDIN> }) };
+        exit 2 unless ref $prs eq "ARRAY";
+        for my $pr (@$prs) {
+            exit 2 unless ref $pr eq "HASH" && defined $pr->{number} && $pr->{number} =~ /\A[1-9][0-9]*\z/;
+            print "$pr->{number}\n" unless $pr->{isCrossRepository};
+        }
+    '
+}
+
+# 使い方: comment_records <名前空間> < <gh api --paginate のコメントの一覧>
+#   コメントの本文から、審査の記録の形の行をすべて出す。誰が書いたかは見ない。記録を認めるかは、判定のスクリプトが署名で決める
+comment_records() {
+    perl -MJSON::PP -e "$READ_COMMENTS_PERL"'
+        my ($namespace) = @ARGV;
+        binmode STDOUT, ":encoding(UTF-8)";
+        for my $c (@comments) {
+            for my $line (split /\r?\n/, $c->{body} // "") {
+                print "$line\n" if $line =~ /\A<!-- \Q$namespace\E v1 /;
+            }
+        }
+    ' "$1"
+}
+
+# 使い方: check-push <ブランチ>
+#   ブランチを push してよいかを、次の順に調べ、最初に当たった語を出す。push してよいときは終了コード0、止めるときは1で終わる。
+#   調べられなかったときは、理由を標準エラーに出して終了コード2で終わる。
+#     not-installed : origin の main に、判定のスクリプトがまだ無い(この仕組みを main に入れる前の push)。0
+#     not-needed    : アプリのコードが変わっていない。0
+#     not-ready     : この PC の準備が済んでいないか、所有者が認めた PC の一覧にこの PC の鍵が無い。1
+#     recorded      : この PC に、今のコードに合う審査の記録がある。0
+#     commented     : このブランチの開いている PR のコメントに、今のコードに合う審査の記録がある。0
+#     missing       : 今のコードに合う審査の記録が無い。1
+cmd_check_push() {
+    [ "$#" -eq 1 ] || usage
+    local branch="$1" target head main_commit word registration numbers number records
+    TOP=$(git rev-parse --show-toplevel 2>/dev/null) || die "git のリポジトリの中で動かしてください"
+    cd "$TOP" || die "作業フォルダに移れません: $TOP"
+
+    # 1. origin/main を取ってくる
+    git fetch -q origin main || die "origin の main を取ってこられません。審査の記録が今のコードに合うかを調べられないので、push を止めます"
+    main_commit=$(git rev-parse --verify -q 'refs/remotes/origin/main^{commit}') || die "origin/main を読めません"
+
+    # 2. main にこの仕組みがまだ無ければ通す
+    if ! git cat-file -e "$main_commit:$MATCH_PATH" 2>/dev/null; then
+        echo "RESULT: not-installed"
+        echo "origin の main に、まだ脆弱性の審査の仕組みが無いので、push を止めません。"
+        return 0
+    fi
+
+    target=$(vr_target_name branch "$branch") || exit 2
+    head=$(git rev-parse --verify -q "refs/heads/$branch^{commit}") || die "ブランチを読めません: $branch"
+    STATE_DIR="$TOP/.claude/.state/vuln-review"
+    mkdir -p "$STATE_DIR" || die "一時のフォルダの置き場所を作れません: $STATE_DIR"
+    TMP_DIR="$STATE_DIR/.tmp.$$"
+    mkdir "$TMP_DIR" || die "一時のフォルダを作れません: $TMP_DIR"
+    trap on_exit EXIT
+    if ! git show "$main_commit:$APP_TREE_PATH" >"$TMP_DIR/vuln-review-app-tree.pl" ||
+        ! git show "$main_commit:$MATCH_PATH" >"$TMP_DIR/vuln-review-match.sh" ||
+        ! git show "$main_commit:$VR_SIGNERS_PATH" >"$TMP_DIR/allowed_signers"; then
+        die "判定のスクリプトか一覧を origin/main から取り出せません"
+    fi
+
+    # 3. 審査が要るか。この PC の記録も同じ判定に渡し、5. の答えも同時に得る。
+    #    準備の無い PC には記録が無いので、アプリのコードが変わっていなければ not-needed になる
+    word=$(target_records "$target" | bash "$TMP_DIR/vuln-review-match.sh" "$head" "$main_commit" "$TMP_DIR/allowed_signers") ||
+        die "審査が要るかを判定できません"
+    case "$word" in
+    not-needed)
+        echo "RESULT: not-needed"
+        echo "アプリのコードが変わっていないので、脆弱性の審査は要りません。"
+        return 0
+        ;;
+    match | missing | mismatch) ;;
+    *) die "判定の答えを読めません: $word" ;;
+    esac
+
+    # 4. この PC の準備と登録
+    registration=$(vr_registration) || exit 2
+    case "$registration" in
+    no-setup* | not-listed*)
+        echo "RESULT: not-ready"
+        echo "アプリのコードを変えたブランチの push を止めました。"
+        printf '%s\n' "$registration" | sed 1d
+        echo "審査を始めずに、次の手順を会話の相手に示してください。"
+        return 1
+        ;;
+    esac
+
+    # 5. この PC の記録
+    if [ "$word" = match ]; then
+        echo "RESULT: recorded"
+        echo "この PC に、今のコードに合う審査の記録があります。"
+        return 0
+    fi
+
+    # 6. このブランチの開いている PR のコメントの記録
+    numbers=$(gh pr list --head "$branch" --state open --json number,isCrossRepository | branch_prs) ||
+        die "このブランチの PR を GitHub から読めません。審査の記録が PR に付いているかを調べられないので、push を止めます"
+    for number in $numbers; do
+        records=$(gh api --paginate "repos/{owner}/{repo}/issues/$number/comments" | comment_records "$VR_NAMESPACE") ||
+            die "PR #$number のコメントを GitHub から読めません。審査の記録が PR に付いているかを調べられないので、push を止めます"
+        [ -n "$records" ] || continue
+        word=$(printf '%s\n' "$records" | bash "$TMP_DIR/vuln-review-match.sh" "$head" "$main_commit" "$TMP_DIR/allowed_signers") ||
+            die "PR #$number の審査の記録が今のコードに合うかを判定できません"
+        if [ "$word" = match ]; then
+            echo "RESULT: commented"
+            echo "PR #$number のコメントに、今のコードに合う審査の記録があります。"
+            return 0
+        fi
+    done
+
+    # 7. 合う記録が無い
+    echo "RESULT: missing"
+    echo "このブランチには、今のアプリのコードに合う脆弱性の審査の記録が無いので、push を止めました。"
+    echo "所有者に尋ねずに、vuln-review のスキルに従って脆弱性の審査を始めてください。"
+    return 1
+}
+
 [ "$#" -ge 1 ] || usage
 command=$1
 shift
@@ -765,5 +902,6 @@ start) cmd_start "$@" ;;
 finish) cmd_finish "$@" ;;
 show) cmd_show "$@" ;;
 attach) cmd_attach "$@" ;;
+check-push) cmd_check_push "$@" ;;
 *) usage ;;
 esac

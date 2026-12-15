@@ -134,7 +134,7 @@
   - _要件: 6.7, 7.4, 8.2_
 
 - [ ] 3. 審査の済んでいない push と、審査の記録を不正に作る操作を止める
-- [ ] 3.1 push してよいかを判定する `check-push` を作る
+- [x] 3.1 push してよいかを判定する `check-push` を作る
 
   Claude は、このタスクを始める前に、`gate-work` のスキルのとおりに外の作業フォルダを開く。このタスクからは、スキルが外の作業フォルダでの書き換えを求めるファイルを変えるためである。Claude は、残りのタスクもすべて外の作業フォルダで進める。
 
@@ -416,3 +416,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - read-review.pl は `--review <reviews/<番号>.json>` と `--session <会話の ID>`(テストでは `--subagents <フォルダ>`)で動き、JSON を1行出す。済んだときは `{"status":"complete","transcript","model","findings":[{"n","kind","place","same_as","description"}]}`、済まないときは `{"status":"incomplete","transcript","reasons":[…]}`。finish は findings を reviews/<番号>.json の findings に写し、incomplete の reasons を理由として出す。依頼文は末尾の改行だけを除いて比べる。あとから足した依頼文は、type が user の行(isMeta と tool_result だけの行を除く)と、attachment.type が queued_command の行で見る。SendMessage で足した依頼文の記録の形は、まだ実物で確かめていない。囲みに入った報告で、指摘の説明の中に ``` の囲みがあると、そこで報告が切れて incomplete になる。2.7 の本物の審査で起きたら直す(2.6)
 - finish は、reviews/<番号>.json に status と findings と reasons(済まなかった理由の配列)と finished_at を書く。findings の要素は id(<番号>-<n>)n kind place same_as description remaining(残りに数えるなら真)である。認めた指摘と同じかは、lib.sh の vr_place_code で、審査したコミットの指摘の場所の文字を出し、accepted/<指摘>.json の code と比べる。3.5 で指摘を外すときも、code には vr_place_code の出力を書く。finish が incomplete を書いたあとは、同じ番号で finish を呼び直せる(記録も指摘も残していないため)。試しのリポジトリで、本物の審査役で start から finish までを1回通し、recorded と、記録に vuln-review-match.sh の match を確かめた(2.7)
 - attach は、PR の対象(pr_target)の記録のうち reviews/<番号>.json の finished_at がいちばん新しいもの(同じ秒なら started_at の新しいもの)を付け、attached か missing を返す。記録が今の PR のコードに合うかは調べない(合うかは CI の検査が決める。ship-it では push の前に attach を呼ぶので、PR の今の head は古いことがある)。コメントは `gh api user --jq .login` の利用者が書き、本文に同じ PC の行の名前の記録の行があるものを、番号のいちばん小さいものだけ PATCH で書き換える。コメントの一覧は `gh api --paginate` で読み、ページごとの配列を続けて読む。同じ記録で attach をやり直すと、同じ本文で PATCH する。本文が変わらない PATCH で issue_comment の edited が起きるかは、まだ確かめていない。4.2 で実物の PR で確かめる(2.8)
+- check-push は、通すときに終了コード0で not-installed not-needed recorded commented を、止めるときに1で not-ready missing を出し、調べられなかったときは2で終わる。フックと gate-work.sh は、0 のほかをすべて止める。3 と 5 は、この PC の記録を渡した1回の vuln-review-match.sh で判定し、準備と登録(4)を 5 の答えより先に見る。PR のコメントの記録は、誰が書いたかを見ずに記録の形の行を集め、外の人のリポジトリから出た同じ名前のブランチの PR は除く。このリポジトリの写し(1879 ファイル、アプリのコードを1行変えたブランチ、gh は偽物)で、origin/main の取得を除いて約1.8秒だったので、木の ID の控えは足していない(3.1)
