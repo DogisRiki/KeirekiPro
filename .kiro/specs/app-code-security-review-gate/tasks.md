@@ -283,7 +283,7 @@
   - _要件: 6.2, 7.6_
   - _依存: 4.3_
 
-- [ ] 4.5 月に1回わざと問題を入れる PR に、審査をしていない PR の種類を足す
+- [x] 4.5 月に1回わざと問題を入れる PR に、審査をしていない PR の種類を足す
 
   Claude は、部品「create-canary-prs.sh と check-canary-results.sh」のとおりに、種類 `unreviewed-code` を2つのスクリプトに足す。Claude は、カナリアの2つのワークフローと2つのスクリプトに書いた件数の文も直す。カナリアとは、検査が赤になるかを確かめるために、月に1回わざと問題を入れて作る PR のことである。`doc/開発フロー/監査手順.md` の件数の文は、タスク5.3で直す。
   - 完了の確かめ方: コンテナで `test-check-canary-results.sh` が通る。`.github/` の下に、「5件」「5種」と書いたカナリアの件数の文が残っていない
@@ -427,3 +427,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - rerun-vuln-review.sh は、head の vuln-review の検査を `check-runs?check_name=vuln-review&filter=latest` で読み、始まりのいちばん新しいものを採る。結論が failure と cancelled のほか、時間切れの timed_out でも動かし直す(どれも検査が緑でない)。実行は、検査の check suite の ID で `actions/runs?check_suite_id=` を読み、1つに決まらなければ失敗にする。ワークフローの `issue_comment` は zizmor の dangerous-triggers に当たるので、行の終わりの注釈で理由を付けて外した。6.3 で「マージのあとにすること」の文を作るときは、design の「マージのあとの確認」の項目に加えて、同じ記録で attach をやり直したときに rerun-vuln-review が動くかの確かめも入れる(research.md の「危ないところと対策」)(4.2)
 - `test-claude-auto-fix-workflows.sh` は yq を使うので、alpine のコンテナでは `apk add` に `yq-go` を足して流す。期待一覧を読むテストは jq を使うので、jq の無いホストの Git Bash では何も出さずに終了コード1で終わる。コンテナで流す(4.3)
 - claude-auto-fix の sweep の偽の期待一覧には `vuln-review` を入れておく。入れないと、検査の名前が期待一覧に無いために数えられず、`vuln-review` を外す処理が無くてもテストが通る。`claude-auto-fix-dependabot-rerun.sh` は Dependabot の PR の赤の検査を1回動かし直すときに `vuln-review` も対象にするが、記録が無ければ赤のままで害は無いので変えていない(4.4)
+- カナリアの作る側(create-canary-prs.sh)は、git・gh・go・python3 を偽物にすれば空のフォルダの中で終わりまで動くので、test-check-canary-results.sh はそうして作られる PR のブランチと本文を確かめる。種類を足すときは、作る側の create_canary の呼び出しと、確かめる側の CANARY_TYPES と expected_check_of の3か所を直す(4.5)
