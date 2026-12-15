@@ -35,7 +35,7 @@
     - 要件9の受入基準4(認めていない PC の記録は使えない)と受入基準5(外した PC の記録は使えない)は、「認めた鍵の記録は match になる」「一覧に無い鍵の記録は missing になる」「一覧から行を消した鍵の記録は missing になる」「壊れた一覧と、同じ名前の行が2つある一覧は、終了コード2で終わる」で確かめる
   - _要件: 1.4, 1.5, 3.2, 3.4, 3.5, 3.6, 9.4, 9.5_
 
-- [ ] 2. PC で脆弱性の審査を動かし、審査の記録を作れるようにする
+- [x] 2. PC で脆弱性の審査を動かし、審査の記録を作れるようにする
 - [x] 2.1 PC の準備のスクリプトと、鍵と登録と状態の関数を作る (並行可)
 
   Claude は、部品「setup.sh と lib.sh」を作る。`lib.sh` には、登録の確認、署名、審査の状態と対象の状態の読み書き、認めた指摘の控えの読み書き、審査の記録を作って置く処理、対象ごとのロックの関数を入れる。ロックとは、同じ対象の状態を複数の会話が同時に書き換えないように、書き換えを1つずつ行わせる仕組みである。状態の置き場所と形は、design の節「PC の審査のフォルダ」のとおりにする。あわせて、Claude は、`.claude/scripts/vuln-review/tests/` に `test-setup.sh` と `test-lib.sh` を作る。どちらのテストも、`KP_VULN_REVIEW_HOME` で一時のフォルダを使い、`gh` を偽のプログラムに置き換える。
@@ -123,7 +123,7 @@
   - _要件: 3.1, 3.8, 4.2, 4.7, 4.8, 5.6, 8.1, 9.4_
   - _依存: 2.5, 2.6_
 
-- [ ] 2.8 審査の記録を PR のコメントに付ける `attach` を作る
+- [x] 2.8 審査の記録を PR のコメントに付ける `attach` を作る
 
   Claude は、部品「vuln-review.sh」のサブコマンド `attach` を作る。テストは、偽の `gh` を使い、`test-vuln-review.sh` に足す。
   - 完了の確かめ方: Git Bash で、`test-vuln-review.sh` の `attach` の場合がすべて通る。このタスクは大きなまとまりの最後のタスクなので、Claude は、`.claude/scripts/vuln-review/tests/` のすべてのテストを、`alpine:3` と `bash:3.2` のコンテナでも1回ずつ流し、すべての `.sh` を shellcheck に渡して、どちらも通ることを確かめる
@@ -415,3 +415,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - 2.4 で足した状態の欄: reviews/<番号>.json の change(分かれ目からのアプリのコードの差分を git hash-object で要約した文字。--auto の remaining の判定に使う)、targets/<対象>.json の remaining_count(指摘が続けて残った回数)。finish は、remaining を返すときに remaining_count に1を足し、記録を作ったときに0に戻し、どの結果でも running を、自分の審査の番号のときだけ空にする(同じ会話のやり直しや3時間たったあとの引き継ぎで、running が新しい審査に替わっていることがあるため)(2.4)
 - read-review.pl は `--review <reviews/<番号>.json>` と `--session <会話の ID>`(テストでは `--subagents <フォルダ>`)で動き、JSON を1行出す。済んだときは `{"status":"complete","transcript","model","findings":[{"n","kind","place","same_as","description"}]}`、済まないときは `{"status":"incomplete","transcript","reasons":[…]}`。finish は findings を reviews/<番号>.json の findings に写し、incomplete の reasons を理由として出す。依頼文は末尾の改行だけを除いて比べる。あとから足した依頼文は、type が user の行(isMeta と tool_result だけの行を除く)と、attachment.type が queued_command の行で見る。SendMessage で足した依頼文の記録の形は、まだ実物で確かめていない。囲みに入った報告で、指摘の説明の中に ``` の囲みがあると、そこで報告が切れて incomplete になる。2.7 の本物の審査で起きたら直す(2.6)
 - finish は、reviews/<番号>.json に status と findings と reasons(済まなかった理由の配列)と finished_at を書く。findings の要素は id(<番号>-<n>)n kind place same_as description remaining(残りに数えるなら真)である。認めた指摘と同じかは、lib.sh の vr_place_code で、審査したコミットの指摘の場所の文字を出し、accepted/<指摘>.json の code と比べる。3.5 で指摘を外すときも、code には vr_place_code の出力を書く。finish が incomplete を書いたあとは、同じ番号で finish を呼び直せる(記録も指摘も残していないため)。試しのリポジトリで、本物の審査役で start から finish までを1回通し、recorded と、記録に vuln-review-match.sh の match を確かめた(2.7)
+- attach は、PR の対象(pr_target)の記録のうち reviews/<番号>.json の finished_at がいちばん新しいもの(同じ秒なら started_at の新しいもの)を付け、attached か missing を返す。記録が今の PR のコードに合うかは調べない(合うかは CI の検査が決める。ship-it では push の前に attach を呼ぶので、PR の今の head は古いことがある)。コメントは `gh api user --jq .login` の利用者が書き、本文に同じ PC の行の名前の記録の行があるものを、番号のいちばん小さいものだけ PATCH で書き換える。コメントの一覧は `gh api --paginate` で読み、ページごとの配列を続けて読む。同じ記録で attach をやり直すと、同じ本文で PATCH する。本文が変わらない PATCH で issue_comment の edited が起きるかは、まだ確かめていない。4.2 で実物の PR で確かめる(2.8)

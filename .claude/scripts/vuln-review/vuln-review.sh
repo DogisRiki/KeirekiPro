@@ -27,6 +27,12 @@
 #     recorded か remaining を返したあとは、同じ審査の番号で呼んでも、記録と指摘を書き換えずに、前の結果を出す。
 #   show <審査の番号>
 #     審査の結果(残った指摘か、済まなかった理由)をもう一度出す。何も書き換えない。会話が要約されたあとに使う
+#   attach <PR の番号>
+#     この PC で、その PR の対象について最後に作った審査の記録を、PR のコメントに付ける。今の gh の利用者が書いた、
+#     同じ PC の記録のコメントがあれば書き換え、無ければ1つ足す。ほかの人のコメントは書き換えない。次のどれかを返す。
+#       attached : コメントに記録を付けた
+#       missing  : この PC に、その PR の対象の記録が無い
+#     コメントを付けられなかったときは、終了コード2で終わる。記録は PC に残るので、attach だけをやり直せる。
 #
 # 判定の2つのスクリプト(vuln-review-app-tree.pl と vuln-review-match.sh)と、所有者が認めた PC の一覧は、
 # ブランチの中のものを使わず、origin/main のものを取り出して使う。ブランチの変更で判定を弱められないようにするためである。
@@ -69,7 +75,7 @@ die() {
 }
 
 usage() {
-    die "使い方: bash .claude/scripts/vuln-review/vuln-review.sh start [<ブランチ>] [--pr <番号>] [--auto] [--again] | finish <審査の番号> | show <審査の番号>"
+    die "使い方: bash .claude/scripts/vuln-review/vuln-review.sh start [<ブランチ>] [--pr <番号>] [--auto] [--again] | finish <審査の番号> | show <審査の番号> | attach <PR の番号>"
 }
 
 # --- start で使う処理 -------------------------------------------------------------
@@ -654,6 +660,103 @@ cmd_show() {
     result_body "$file" "$status" || exit 2
 }
 
+# --- attach で使う処理 ------------------------------------------------------------
+
+# 審査の記録のコメントの1行目。2行目に記録の行を置き、ほかには何も書かない(指摘の有無も数も中身も出さない)
+RECORD_HEADER='脆弱性の審査の記録です。この行は検査が読みます。書き換えないでください。'
+RECORD_LINE_SHAPE="^<!-- $VR_NAMESPACE v1 ([a-z0-9-]+) [0-9a-f]{40,64} [0-9a-f]{40,64} [A-Za-z0-9+/=]+ -->\$"
+
+# 使い方: latest_record <対象の名前>   この PC で、その対象について最後に作った審査の記録の、審査の番号を出す。無ければ何も出さない
+latest_record() {
+    local dir file id target finished started best="" best_at=-1 best_started=-1
+    dir="$(vr_home)/records"
+    [ -d "$dir" ] || return 0
+    for file in "$dir"/*; do
+        [ -f "$file" ] || continue
+        id=${file##*/}
+        [[ "$id" =~ $VR_REVIEW_ID_SHAPE ]] || continue
+        target=$(vr_state_get "$(vr_review_file "$id")" target) || return 2
+        [ "$target" = "$1" ] || continue
+        finished=$(vr_state_get "$(vr_review_file "$id")" finished_at) || return 2
+        [[ "$finished" =~ ^[0-9]+$ ]] || finished=0
+        # 同じ秒に終わった記録は、あとに始めた審査のものを新しいとする
+        started=$(vr_state_get "$(vr_review_file "$id")" started_at) || return 2
+        [[ "$started" =~ ^[0-9]+$ ]] || started=0
+        if [ "$finished" -gt "$best_at" ] || { [ "$finished" -eq "$best_at" ] && [ "$started" -ge "$best_started" ]; }; then
+            best=$id
+            best_at=$finished
+            best_started=$started
+        fi
+    done
+    [ -z "$best" ] || echo "$best"
+}
+
+# 使い方: own_comment <gh の利用者> <名前空間> <行の名前> < <gh api --paginate のコメントの一覧>
+#   その利用者が書いた、その PC の審査の記録のコメントのうち、いちばん古いものの番号を出す。無ければ何も出さない。
+#   一覧の形が違えば終了コード2で終わる。--paginate はページごとの JSON の配列を続けて出すので、配列を順に読む
+own_comment() {
+    perl -MJSON::PP -e '
+        my ($login, $namespace, $name) = @ARGV;
+        my $json = JSON::PP->new->utf8;
+        my @comments;
+        my $ok = eval {
+            $json->incr_parse(do { local $/; <STDIN> });
+            while (defined(my $page = $json->incr_parse)) {
+                die "not an array\n" unless ref $page eq "ARRAY";
+                push @comments, @$page;
+            }
+            die "trailing text\n" if $json->incr_text =~ /\S/;
+            1;
+        };
+        exit 2 unless $ok;
+        my @ids;
+        for my $c (@comments) {
+            exit 2 unless ref $c eq "HASH" && defined $c->{id} && $c->{id} =~ /\A[1-9][0-9]*\z/;
+            next unless ref $c->{user} eq "HASH" && ($c->{user}{login} // "") eq $login;
+            next unless ($c->{body} // "") =~ /^<!-- \Q$namespace\E v1 \Q$name\E /m;
+            push @ids, $c->{id};
+        }
+        my ($first) = sort { $a <=> $b } @ids;
+        print "$first\n" if defined $first;
+    ' "$1" "$2" "$3"
+}
+
+cmd_attach() {
+    [ "$#" -eq 1 ] || usage
+    local pr="$1" target id line name login cid body action retry
+    [[ "$pr" =~ ^[1-9][0-9]*$ ]] || die "PR の番号の形が違います: $pr"
+    TOP=$(git rev-parse --show-toplevel 2>/dev/null) || die "git のリポジトリの中で動かしてください"
+    cd "$TOP" || die "作業フォルダに移れません: $TOP"
+    target=$(pr_target "$pr") || exit 2
+    id=$(latest_record "$target") || exit 2
+    if [ -z "$id" ]; then
+        echo "RESULT: missing"
+        echo "この PC に、PR #$pr の審査の記録がありません。start で審査を済ませてから、attach を呼んでください。"
+        return 0
+    fi
+    line=$(cat "$(vr_home)/records/$id") || die "審査の記録を読めません: $id"
+    [[ "$line" =~ $RECORD_LINE_SHAPE ]] || die "審査の記録の形が違います: $id"
+    name=${BASH_REMATCH[1]}
+    body="$RECORD_HEADER"$'\n'"$line"
+
+    retry="審査の記録はこの PC に残っているので、審査をやり直さずに attach だけをやり直してください"
+    login=$(gh api user --jq .login) || die "GitHub の利用者の名前を読めません。$retry"
+    [ -n "$login" ] || die "GitHub の利用者の名前が空です。$retry"
+    cid=$(gh api --paginate "repos/{owner}/{repo}/issues/$pr/comments" | own_comment "$login" "$VR_NAMESPACE" "$name") ||
+        die "PR #$pr のコメントを読めません。$retry"
+    if [ -n "$cid" ]; then
+        gh api --method PATCH "repos/{owner}/{repo}/issues/comments/$cid" -f "body=$body" >/dev/null ||
+            die "PR #$pr の審査の記録のコメントを書き換えられません。$retry"
+        action=書き換えました
+    else
+        gh api --method POST "repos/{owner}/{repo}/issues/$pr/comments" -f "body=$body" >/dev/null ||
+            die "PR #$pr に審査の記録のコメントを足せません。$retry"
+        action=足しました
+    fi
+    echo "RESULT: attached"
+    echo "PR #$pr のコメントに、審査の記録を${action}。検査 vuln-review の結果を待ってください。"
+}
+
 [ "$#" -ge 1 ] || usage
 command=$1
 shift
@@ -661,5 +764,6 @@ case "$command" in
 start) cmd_start "$@" ;;
 finish) cmd_finish "$@" ;;
 show) cmd_show "$@" ;;
+attach) cmd_attach "$@" ;;
 *) usage ;;
 esac

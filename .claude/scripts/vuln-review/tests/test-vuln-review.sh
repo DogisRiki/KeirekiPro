@@ -25,14 +25,46 @@ export LC_ALL=C
 # 呼び出し元の git のフックの中で流しても、一時のリポジトリだけを使う
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
-# 偽の gh。gh pr view <番号> … に、$WORK/gh/pr-<番号> の中身を答える
+# 偽の gh。gh pr view <番号> … に $WORK/gh/pr-<番号> の中身を、gh api user に $WORK/gh/login の中身を、
+# PR のコメントの一覧に $WORK/gh/comments-<番号> の中身を答える。コメントを書く呼び出しは、$WORK/gh/calls に「方法 場所」の行と本文を足す。
+# $WORK/gh/fail-user があれば利用者の名前を、$WORK/gh/fail-list があればコメントの一覧を、$WORK/gh/fail-write があればコメントを書く呼び出しを失敗させる
 mkdir -p "$WORK/bin" "$WORK/gh"
 cat >"$WORK/bin/gh" <<'EOF'
 #!/usr/bin/env bash
-if [ "${1:-} ${2:-}" = "pr view" ] && [ -f "$GH_DATA/pr-${3:-}" ]; then
-    cat "$GH_DATA/pr-$3"
-    exit 0
-fi
+case "${1:-} ${2:-}" in
+"pr view")
+    if [ -f "$GH_DATA/pr-${3:-}" ]; then
+        cat "$GH_DATA/pr-$3"
+        exit 0
+    fi
+    ;;
+"api user")
+    [ ! -f "$GH_DATA/fail-user" ] || exit 1
+    if [ "$*" = "api user --jq .login" ] && [ -f "$GH_DATA/login" ]; then
+        cat "$GH_DATA/login"
+        exit 0
+    fi
+    ;;
+"api --paginate")
+    case "$#:${3:-}" in
+    "3:repos/{owner}/{repo}/issues/"*/comments)
+        [ ! -f "$GH_DATA/fail-list" ] || exit 1
+        number=${3#repos/\{owner\}/\{repo\}/issues/}
+        number=${number%/comments}
+        if [ -f "$GH_DATA/comments-$number" ]; then cat "$GH_DATA/comments-$number"; else echo '[]'; fi
+        exit 0
+        ;;
+    esac
+    ;;
+"api --method")
+    if [ "$#" -eq 6 ] && [ "$5" = -f ] && [ "${6%%=*}" = body ]; then
+        [ ! -f "$GH_DATA/fail-write" ] || exit 1
+        printf '%s %s\n%s\n' "$3" "$4" "${6#body=}" >>"$GH_DATA/calls"
+        echo '{}'
+        exit 0
+    fi
+    ;;
+esac
 echo "偽の gh: 答えを用意していない呼び出し: $*" >&2
 exit 1
 EOF
@@ -605,6 +637,110 @@ if want "finish と show: 審査の番号が違えば、終了コード2で終�
     rc=0
     run_sub show 'x/../y' || rc=$?
     expect_eq "形の違う審査の番号の show" "$rc" 2
+fi
+
+# --- attach --------------------------------------------------------------------------
+RECORD_HEADER='脆弱性の審査の記録です。この行は検査が読みます。書き換えないでください。'
+echo 'kp-bot' >"$WORK/gh/login"
+# 使い方: run_attach <PR の番号>   attach を動かし、標準出力を $WORK/out、標準エラーを $WORK/err に書き、終了コードを返す
+run_attach() {
+    (cd "$WORK/work" && KP_VULN_REVIEW_HOME="$OWNER_HOME" bash "$SCRIPT" attach "$1") >"$WORK/out" 2>"$WORK/err"
+}
+# 使い方: comments_json <番号><タブ><書いた人><タブ><本文> …   GitHub のコメントの一覧の1ページの JSON を出す
+comments_json() {
+    perl -MJSON::PP -e 'print JSON::PP->new->canonical->encode([map { my ($id, $login, $body) = split /\t/, $_, 3; +{ id => $id + 0, user => { login => $login }, body => $body } } @ARGV])' "$@"
+}
+# 使い方: recorded_review <名前> <ブランチ> <a.go の中身>   ブランチで審査を済ませ、記録を作る。審査の番号を ID に入れる
+recorded_review() {
+    start_review "$1" "$2" "$3"
+    agent_report "$ID" "$(report_with "$ID" 0)"
+    expect_sub "$1: finish の答え" recorded finish "$ID"
+}
+
+if want "attach: 自分が書いた同じ PC の記録のコメントがあれば書き換え、無ければ1つ足す。ほかのコメントは書き換えない"; then
+    recorded_review "attach の1回目" att-1 $'package main\n\nfunc a() { println("att") }\n'
+    first=$ID
+    echo 'false att-1' >"$WORK/gh/pr-21"
+    rm -f "$WORK/gh/calls"
+    comments_json $'5\tsomeone\t'"$RECORD_HEADER"$'\n'"$(cat "$OWNER_HOME/records/$first")" \
+        $'6\tkp-bot\tほかのコメント' >"$WORK/gh/comments-21"
+    rc=0
+    run_attach 21 || rc=$?
+    expect_eq "自分の記録のコメントが無いときの答え" "$rc $(head -n1 "$WORK/out")" "0 RESULT: attached"
+    expect_eq "コメントを1つ足す。送るのは決めた形の2行だけ" "$(cat "$WORK/gh/calls")" \
+        "POST repos/{owner}/{repo}/issues/21/comments"$'\n'"$RECORD_HEADER"$'\n'"$(cat "$OWNER_HOME/records/$first")"
+
+    # 同じ対象で審査をやり直すと、最新の記録を付ける
+    commit backend/a.go $'package main\n\nfunc a() { println("att2") }\n'
+    expect_result "attach の2回目: start の答え" ready "$OWNER_HOME"
+    ID=$(review_id)
+    agent_report "$ID" "$(report_with "$ID" 0)"
+    expect_sub "attach の2回目: finish の答え" recorded finish "$ID"
+    second=$ID
+    # 2つの審査は同じ秒に終わることがあるので、前の審査の終わった時刻を古くして、どちらが新しいかを決める
+    review_put "$first" finished_at:=1
+    old_line=$(cat "$OWNER_HOME/records/$first")
+    # 2ページに分かれた一覧。ほかの人の同じ PC の記録、自分のほかの PC の記録、自分の同じ PC の記録が3つある
+    {
+        comments_json $'5\tsomeone\t'"$RECORD_HEADER"$'\n'"$old_line" \
+            $'7\tkp-bot\t'"$RECORD_HEADER"$'\n'"${old_line/owner-main-pc/developer-other-pc}"
+        comments_json $'12\tkp-bot\t'"$RECORD_HEADER"$'\n'"$old_line" \
+            $'9\tkp-bot\t'"$RECORD_HEADER"$'\n'"$old_line" \
+            $'15\tkp-bot\t'"$RECORD_HEADER"$'\n'"$old_line"
+    } >"$WORK/gh/comments-21"
+    rm -f "$WORK/gh/calls"
+    rc=0
+    run_attach 21 || rc=$?
+    expect_eq "自分の記録のコメントがあるときの答え" "$rc $(head -n1 "$WORK/out")" "0 RESULT: attached"
+    expect_eq "自分が書いた同じ PC のコメントのうち、いちばん古いものだけを、最新の記録に書き換える" "$(cat "$WORK/gh/calls")" \
+        "PATCH repos/{owner}/{repo}/issues/comments/9"$'\n'"$RECORD_HEADER"$'\n'"$(cat "$OWNER_HOME/records/$second")"
+    # 同じ秒に終わった記録は、あとに始めた審査のものを付ける
+    review_put "$second" finished_at:=1 started_at:=1
+    review_put "$first" started_at:=2
+    rm -f "$WORK/gh/calls"
+    rc=0
+    run_attach 21 || rc=$?
+    expect_eq "同じ秒に終わった記録が2つあるときの答え" "$rc $(head -n1 "$WORK/out")" "0 RESULT: attached"
+    expect_eq "同じ秒に終わった記録は、あとに始めた審査のものを付ける" "$(cat "$WORK/gh/calls")" \
+        "PATCH repos/{owner}/{repo}/issues/comments/9"$'\n'"$RECORD_HEADER"$'\n'"$(cat "$OWNER_HOME/records/$first")"
+    expect_eq "attach は作業フォルダを変えない" "$(git_test status --porcelain)" ""
+fi
+
+if want "attach: この PC に記録が無ければ missing を返し、コメントを書かない"; then
+    echo 'true outside-none' >"$WORK/gh/pr-22"
+    rm -f "$WORK/gh/calls"
+    rc=0
+    run_attach 22 || rc=$?
+    expect_eq "記録が無いときの答え" "$rc $(head -n1 "$WORK/out")" "0 RESULT: missing"
+    expect_out "start で審査することを示す" "start"
+    expect_eq "コメントを書かない" "$(cat "$WORK/gh/calls" 2>/dev/null)" ""
+fi
+
+if want "attach: gh が失敗すると終了コード2で終わり、PC の記録が残る"; then
+    recorded_review "attach の失敗" att-fail $'package main\n\nfunc a() { println("att-fail") }\n'
+    echo 'false att-fail' >"$WORK/gh/pr-23"
+    rm -f "$WORK/gh/calls"
+    for fail in fail-write fail-list fail-user; do
+        touch "$WORK/gh/$fail"
+        rc=0
+        run_attach 23 || rc=$?
+        rm -f "$WORK/gh/$fail"
+        expect_eq "$fail のときの終了コード" "$rc" 2
+        if grep -qF 'attach だけをやり直してください' "$WORK/err"; then ok "$fail のとき、attach だけをやり直すよう示す"; else ng "$fail のときの標準エラー: [$(cat "$WORK/err")]"; fi
+        if grep -qE "$RECORD_SHAPE" "$OWNER_HOME/records/$ID"; then ok "$fail のあとも、PC の記録が残る"; else ng "$fail のあとに PC の記録がありません"; fi
+    done
+    expect_eq "失敗したときはコメントを書かない" "$(cat "$WORK/gh/calls" 2>/dev/null)" ""
+    rc=0
+    run_attach 23 || rc=$?
+    expect_eq "gh が直ったあとに attach だけをやり直す" "$rc $(head -n1 "$WORK/out")" "0 RESULT: attached"
+fi
+
+if want "attach: PR の番号の形が違えば、終了コード2で終わる"; then
+    for bad in abc 0 '1/2'; do
+        rc=0
+        run_attach "$bad" || rc=$?
+        expect_eq "PR の番号 [$bad] の attach" "$rc" 2
+    done
 fi
 
 finish_tests
