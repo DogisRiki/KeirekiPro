@@ -133,7 +133,7 @@
     - コメントを付けられないときに記録を残すことは、「gh が失敗すると終了コード2で終わり、PC の記録が残る」で確かめる
   - _要件: 6.7, 7.4, 8.2_
 
-- [ ] 3. 審査の済んでいない push と、審査の記録を不正に作る操作を止める
+- [x] 3. 審査の済んでいない push と、審査の記録を不正に作る操作を止める
 - [x] 3.1 push してよいかを判定する `check-push` を作る
 
   Claude は、このタスクを始める前に、`gate-work` のスキルのとおりに外の作業フォルダを開く。このタスクからは、スキルが外の作業フォルダでの書き換えを求めるファイルを変えるためである。Claude は、残りのタスクもすべて外の作業フォルダで進める。
@@ -224,7 +224,7 @@
   - _依存: 2.5, 2.7_
 
 - [ ] 4. 審査の記録が合うまで PR のマージを止める検査を、CI に足す
-- [ ] 4.1 検査 `vuln-review` のスクリプトとワークフローを作る
+- [x] 4.1 検査 `vuln-review` のスクリプトとワークフローを作る
 
   Claude は、部品「vuln-review.yaml と check-vuln-review.sh」を作る。あわせて、Claude は、`test-check-vuln-review.sh` を作る。このテストは、ローカルの `origin` と偽の `gh` を使う。手元の PC には jq が無いことがあるので、Claude は、このまとまりの `.github/scripts/tests/` のテストを、`.github/CLAUDE.md` の「シェルのスクリプトのテスト」のコンテナで流す。Claude は、コンテナに入れる道具に、design の「テストの方針」の `git` `perl` `openssh-keygen` を足す。
   - 完了の確かめ方: コンテナで、`test-check-vuln-review.sh` のすべての場合が通る。ワークフローの動くきっかけ、同時実行の組、権限、checkout の形が design のとおりである
@@ -423,3 +423,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - accept-vuln-finding.sh は、accepted/<指摘>.json に id review n kind place description code accepted_at を書き、残りが0件なら reviews/<番号>.json の status を recorded にし、targets/<対象>.json の remaining_count を0に戻す。途中で失敗したら、審査と対象の状態のファイルを写しから戻す(3.5)
 - notify-vuln-review.sh は、origin/main を取ってこず、手元の origin/main の一覧で登録を見る(会話の始まりを遅らせないため)。gh pr list には、初期値の30件で見落とさないよう --limit 100 を付けた。PR の検査の一覧に vuln-review が古い赤と新しい緑の2つあると赤として知らせるので、5.1 のスキルでは、審査を始める前に PR の今の検査の状態を見る(3.6)
 - スクリプトの中に perl の本文を置くときは、`read -r -d '' <変数> <<'EOF' || true` で読み込む。`<変数>=$(cat <<'EOF' … EOF)` の形は、bash 3.2 がコマンド置換の中のヒアドキュメントでも括弧と逆引用符の対応を数えるため、閉じていない `(` を含む正規表現で構文エラーになる(guard-vuln-review.sh が bash:3.2 のコンテナで落ちた)。同じ形の accept-vuln-finding.sh、notify-vuln-review.sh、vuln-review.sh も直した。テストは、CI が GITHUB_ACTIONS=true で流すので、push のフックを終了コード2で止まると確かめる呼び出しには env -u GITHUB_ACTIONS を付ける(3.7)
+- Windows の Git Bash は、テストの中で日本語の文字のすぐあとに `$'…'` を書くと、構文の誤りにする。誤りは `if` の中の1つのコマンドだけを止め、テストは合格と出すので気づきにくい。改行や CR を入れる文字は printf で組み立てる。check-vuln-review.sh は、記録の一覧を、取り出した作業フォルダではなく、fetch した main の `git show` で読む(4.1)

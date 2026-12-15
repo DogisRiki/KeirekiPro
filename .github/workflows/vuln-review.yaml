@@ -1,0 +1,54 @@
+name: Vulnerability Review
+
+# PR のアプリのコードに合う脆弱性の審査の記録が、PR のコメントにあるまで赤にする(必須の検査 vuln-review)。
+#
+# 記録は、準備の済んだ PC の Claude Code が審査をして付ける。誰が出した PR かは見ない。
+# 判定は check-vuln-review.sh が行う。中身はスクリプトの冒頭に書いた。
+#
+# PR の中身を動かさないように、main を取り出して main のスクリプトと記録の鍵の一覧だけを使う。
+# PR の head は、スクリプトが refs/pull/<番号>/head を fetch し、git の中身として読むだけである。
+# 記録があとから付いたときは、rerun-vuln-review.yaml がこの検査を動かし直す。
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+
+permissions: {}
+
+# 組に head の SHA を入れ、古いコミットの実行の動かし直しが、新しいコミットの実行を取り消さないようにする
+concurrency:
+  group: vuln-review-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  vuln-review:
+    name: vuln-review
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    timeout-minutes: 10
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      # opened のときだけ待つ。PR を作った直後に、Claude が記録のコメントを付けるためである
+      - name: Check vulnerability review record
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          set -euo pipefail
+          if [ "$ACTION" = opened ]; then
+            bash .github/scripts/check-vuln-review.sh "$PR_NUMBER" "$HEAD_SHA" --wait 90
+          else
+            bash .github/scripts/check-vuln-review.sh "$PR_NUMBER" "$HEAD_SHA"
+          fi
