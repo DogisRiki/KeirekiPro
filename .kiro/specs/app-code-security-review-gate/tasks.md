@@ -183,7 +183,7 @@
   - _対象の部品: guard-vuln-review.sh_
   - _依存: 3.1_
 
-- [ ] 3.5 所有者が誤りの指摘を外すコマンドを作る (並行可)
+- [x] 3.5 所有者が誤りの指摘を外すコマンドを作る (並行可)
 
   Claude は、部品「vuln-accept と accept-vuln-finding.sh」のスキルとフックと、`.claude/hooks/tests/test-accept-vuln-finding.sh` を作る。テストは、フックの入力の JSON をフックに直に渡す。Claude は、`/vuln-accept` を打つ会話を動かさない。
   - 完了の確かめ方: Git Bash で、`test-accept-vuln-finding.sh` のすべての場合が通る。スキルの `disable-model-invocation` が `true` である
