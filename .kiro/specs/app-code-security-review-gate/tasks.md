@@ -98,7 +98,7 @@
   - _要件: 3.1_
   - _依存: 2.2, 2.4_
 
-- [ ] 2.6 補助役の会話の記録から、審査が済んだかと指摘を読む部品を作る
+- [x] 2.6 補助役の会話の記録から、審査が済んだかと指摘を読む部品を作る
 
   Claude は、部品「vuln-review.sh」の「審査が済んだかの確認」のとおりに、`read-review.pl` を作る。あわせて、Claude は、`.claude/scripts/vuln-review/tests/test-read-review.sh` を作る。このテストは、タスク2.5で作った補助役の会話の記録の見本と、その見本を1か所ずつ変えた記録を、`read-review.pl` に渡す。
   - 完了の確かめ方: Git Bash で、`test-read-review.sh` のすべての場合が通る
@@ -413,3 +413,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - 審査役の定義は、報告の見本を ```markdown の囲みに入れている。審査役が囲みごと報告を返すことがあるので、`read-review.pl` は囲みのある報告も読めるようにする(2.2)
 - 状態のファイルの欄の名前: reviews/<番号>.json は target session base head tree request diff_files materials started_at status findings、targets/<対象>.json は running running_since last、accepted/<指摘>.json は kind place description code accepted_at。差分の材料で折り返した行の続きは、頭に「\> 」を付ける(2.3)
 - 2.4 で足した状態の欄: reviews/<番号>.json の change(分かれ目からのアプリのコードの差分を git hash-object で要約した文字。--auto の remaining の判定に使う)、targets/<対象>.json の remaining_count(指摘が続けて残った回数)。finish は、remaining を返すときに remaining_count に1を足し、記録を作ったときに0に戻し、どの結果でも running を、自分の審査の番号のときだけ空にする(同じ会話のやり直しや3時間たったあとの引き継ぎで、running が新しい審査に替わっていることがあるため)(2.4)
+- read-review.pl は `--review <reviews/<番号>.json>` と `--session <会話の ID>`(テストでは `--subagents <フォルダ>`)で動き、JSON を1行出す。済んだときは `{"status":"complete","transcript","model","findings":[{"n","kind","place","same_as","description"}]}`、済まないときは `{"status":"incomplete","transcript","reasons":[…]}`。finish は findings を reviews/<番号>.json の findings に写し、incomplete の reasons を理由として出す。依頼文は末尾の改行だけを除いて比べる。あとから足した依頼文は、type が user の行(isMeta と tool_result だけの行を除く)と、attachment.type が queued_command の行で見る。SendMessage で足した依頼文の記録の形は、まだ実物で確かめていない。囲みに入った報告で、指摘の説明の中に ``` の囲みがあると、そこで報告が切れて incomplete になる。2.7 の本物の審査で起きたら直す(2.6)
