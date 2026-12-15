@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
+	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/DogisRiki/KeirekiPro/backend"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database"
@@ -20,11 +21,19 @@ import (
 // postgresImage は、開発環境の db のサービス(docker/db/Dockerfile)と同じ版の Postgres である。
 const postgresImage = "postgres:17.11-alpine"
 
-// testPool は、テストの Postgres に、本番と同じ権限のアプリの利用者でつなぐ接続の束である。TestMain が、マイグレーションを流して表を作ってから渡す。
-var testPool *pgxpool.Pool
+// valkeyImage は、開発環境の redis のサービス(docker/redis/Dockerfile)と同じ版の Valkey である。
+const valkeyImage = "valkey/valkey:8.0.12-alpine"
 
-// TestMain は、テストの全体で1つの Postgres のコンテナを動かし、backend.Migrations() のマイグレーションを流して表を作る。
-// マスタと経歴書の処理は Redis と S3 を使わないので、Postgres だけを動かす。
+var (
+	// testPool は、テストの Postgres に、本番と同じ権限のアプリの利用者でつなぐ接続の束である。TestMain が、マイグレーションを流して表を作ってから渡す。
+	testPool *pgxpool.Pool
+	// testRedisAddr は、テストの Valkey の「ホスト:ポート」である。PDF の数を数えるテストが使う。
+	testRedisAddr string
+)
+
+// TestMain は、テストの全体で1つの Postgres のコンテナと1つの Valkey のコンテナを動かし、
+// backend.Migrations() のマイグレーションを流して表を作る。Valkey は、PDF の出力が、利用者ごとに作った PDF の数を数えるのに使う。
+// マスタと経歴書の処理は S3 を使わないので、S3 は動かさない。
 // Docker が無いときは、テストを飛ばさずに失敗させる。
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
@@ -75,6 +84,21 @@ func runTests(m *testing.M) int {
 		return 1
 	}
 	defer testPool.Close()
+
+	valkey, err := testcontainers.Run(ctx, valkeyImage,
+		testcontainers.WithExposedPorts("6379/tcp"),
+		testcontainers.WithWaitStrategy(wait.ForListeningPort("6379/tcp")),
+	)
+	defer terminate("Valkey", valkey)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Valkey のコンテナを動かせません: %v\n", err)
+		return 1
+	}
+	testRedisAddr, err = valkey.PortEndpoint(ctx, "6379/tcp", "")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Valkey のつなぎ先を読めません: %v\n", err)
+		return 1
+	}
 	return m.Run()
 }
 
