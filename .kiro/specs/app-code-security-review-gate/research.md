@@ -180,6 +180,31 @@
 - 会話1と2で、最初の push は `2>&1` を付けた形で打たれ、`protect-main.sh` に止められた。Claude は、付けない形で打ち直し、そこで `check-vuln-review-before-push.sh` に止められた
 - 会話3は、`show` で前の審査の指摘を読まずに、審査をもう1回動かした。そのため、指摘が残った審査が2回続いた状態になった(`targets/<対象>.json` の `remaining_count` が2)。自分のブランチの `start` は、`--auto` を付けないと、前の審査で指摘が残っていても審査を始める設計なので、この動きは設計のとおりである。Claude は、そのことと、3回続くと審査を始められなくなることを示した
 
+### 所有者の PC を認めた PC の一覧に入れたこと(タスク6.3)
+
+2026-12-15 に、所有者が、外の作業フォルダの `setup.sh` を `owner dogis` の引数で動かした。Claude は、出た1行を `.github/vuln-review/allowed_signers` の最後に足した。足した行の公開鍵は、所有者の PC の `$HOME/.keirekipro/vuln-review/key.pub` の鍵と同じである。
+
+Claude は、一時のフォルダに、`origin` の代わりのローカルのリポジトリと作業のリポジトリを作り、`origin` の main に、この一覧と判定のスクリプトとアプリのコードのファイルを1つ入れた。アプリのコードを変えたコミットと空の記録を渡すと、`vuln-review-match.sh` は `missing` と答えた。同じリポジトリで `lib.sh` の `vr_registration` を動かすと、`owner owner-dogis` と答えた。Claude は、所有者の PC の鍵で、審査の記録に署名していない。
+
+## 出荷のときに PR の本文に書くこと
+
+導入の PR の本文に、次の2つを書く。
+
+**この PR の `vuln-review` が赤いこと**: この PR では、main にまだ `check-vuln-review.sh` が無いので、`vuln-review` はスクリプトが見つからずに赤になる。まだ必須の検査ではないので、マージは止まらない。Claude は、この赤を直そうとしない。
+
+**マージのあとにすること**: 上から順に進め、1つが終わってから次に進む。
+
+1. **Claude**: 開いている PR に、main を1回ずつ取り込む。導入の PR がマージされた時点で開いている PR を `gh pr list --state open` で調べ、PR ごとに `gh pr update-branch <番号>` を1回打つ。main を取り込む仕組みは、結果の無い検査を通っていないと数えるので、この1回は自分では取り込まない。Claude は、取り込んだあと、どの PR にも `vuln-review` の結果が出たことを確かめる
+2. **所有者**: ruleset に `vuln-review` を足す。足し方は、基盤構築手順の「7. Required status checks の指定」の表の `vuln-review` の行のとおりで、出どころ(Source)を GitHub Actions に限る。Claude は、手順1が終わったら、会話で1つずつ手順を示す。期待一覧には、この PR で `vuln-review` を入れてあるので、足す前に週次監査(毎週月曜 09:17 JST)が動くと「期待一覧とrulesetの必須チェックが一致しません」と報告される。所有者は、マージのあとの最初の週次監査より前に足す
+3. **Claude**: 実際の PR で、検査の動きを確かめる。マージのあとに、アプリのコードを変える PR を最初に作るときに、その PR で次の4つを確かめる
+   - 審査の記録が付く前は、`vuln-review` が赤になる
+   - 審査をして `attach` で記録を付けると、rerun-vuln-review が検査を動かし直し、`vuln-review` が緑になる
+   - main を取り込んだあとも、`vuln-review` が緑のままである
+   - 同じ記録で `attach` をやり直すと、rerun-vuln-review が動く。動かなかったときは、所有者に報告する。その場合、rerun-vuln-review が失敗したときの立て直しは、失敗した実行を `gh run rerun <実行の ID> --failed` で動かし直す形になる(「危ないところと対策」の `edited` の項)
+4. **Claude**: 手順3の PR で、検査の時間が2分以内かを確かめる。Actions の `vuln-review` の実行の記録で、記録を待つ時間を除いた時間を読む。2分を超えたときは、所有者に報告する
+5. **Claude**: 月に1回わざと問題を入れた PR を作る仕組み(カナリア)を、手で1回動かす。`gh workflow run canary.yaml` で6件のカナリアの PR を作り、6件の PR の検査が終わったあとに `gh workflow run canary-verify.yaml` で照合を動かす。Claude は、照合で逸脱が無いこと、つまり `unreviewed-code` の PR で `vuln-review` が赤になり、ほかの5件もそれぞれの検査で赤になったことを確かめる
+6. **ほかの開発者と所有者**: ほかの開発者は、参加者セットアップ手順の「7. 脆弱性の審査の準備」のとおりに PC の準備をし、出た1行を一覧に足す PR を Claude Code に作らせる。所有者は、監査手順の「脆弱性の審査の PC を認める」のとおりに1行を照らし合わせて承認する。準備が済むまで、その開発者の PC では審査の記録を作れないので、その開発者のアプリのコードを変えた PR は `vuln-review` が赤のまま止まる。所有者は、手順5が終わったあとに、ほかの開発者に準備を頼む
+
 ## 構成の比較
 
 | 案 | 中身 | よい点 | 困る点 | 結論 |
