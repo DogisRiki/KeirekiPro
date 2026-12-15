@@ -170,7 +170,7 @@
   - _対象の部品: gate-work.sh_
   - _依存: 3.1_
 
-- [ ] 3.4 審査の記録を不正に作る操作を止めるフックを作る (並行可)
+- [x] 3.4 審査の記録を不正に作る操作を止めるフックを作る (並行可)
 
   Claude は、部品「guard-vuln-review.sh」と、`.claude/hooks/tests/test-guard-vuln-review.sh` を作る。
   - 完了の確かめ方: Git Bash で、`test-guard-vuln-review.sh` のすべての場合が通る。design の部品「guard-vuln-review.sh」の「止める操作」の表の文字が入力に無ければ、フックは perl を起動しない
@@ -419,3 +419,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - check-push は、通すときに終了コード0で not-installed not-needed recorded commented を、止めるときに1で not-ready missing を出し、調べられなかったときは2で終わる。フックと gate-work.sh は、0 のほかをすべて止める。3 と 5 は、この PC の記録を渡した1回の vuln-review-match.sh で判定し、準備と登録(4)を 5 の答えより先に見る。PR のコメントの記録は、誰が書いたかを見ずに記録の形の行を集め、外の人のリポジトリから出た同じ名前のブランチの PR は除く。このリポジトリの写し(1879 ファイル、アプリのコードを1行変えたブランチ、gh は偽物)で、origin/main の取得を除いて約1.8秒だったので、木の ID の控えは足していない(3.1)
 - check-vuln-review-before-push.sh は、入力を読み切ってから GITHUB_ACTIONS を見る。読まずに終わると、入力を書く側が SIGPIPE で失敗する(テストでは終了コード141になった)。PowerShell とターミナルの道具は、tool_input のすべての文字の値から git の push を探して止め、Bash の決まった形だけを check-push に渡す。gate-work.sh push の Bash のコマンドは、git の push と読めないので、このフックは通し、gate-work.sh の中で check-push を呼ぶ(3.3)(3.2)
 - gate-work.sh の push は、外の作業フォルダの vuln-review.sh ではなく、gate-work.sh と同じ作業フォルダ(会話の作業フォルダ)の vuln-review.sh を呼ぶ。外の作業フォルダの写しを呼ぶと、外の作業フォルダでの書き換えが判定を変えられるためである。テストは、gate-work.sh の写しと偽の vuln-review.sh を並べて置いて確かめる。gate-work.sh を写して push まで動かすテスト(test-guard.sh の外の作業フォルダの流れ)は、vuln-review.sh と lib.sh も並べて写す。写さないと vuln-review.sh を見つけられず、push が止まる(3.3)
+- guard-vuln-review.sh は、3.7 で登録したあと、accept-vuln-finding.sh と vuln-review/ の lib.sh と read-review.pl を名前に含むコマンドを、テストを流す形(2>&1 と /dev/null への向け先と、head などへの | は付けてよい)、git の add diff log show status と commit -F、grep と rg(--pre を除く)と shellcheck のほかはすべて止める。cat や sed で中身を見るのも止まるので、中身は Read の道具で読む。入力の文字の速い判定は大文字と小文字を区別しないので、PC の審査のフォルダは前の . を付けた .keirekipro で見る(リポジトリの名前 KeirekiPro が作業の場所に必ず入るため)。設計の表の3つの環境変数のほかに、Windows で read-review.pl が会話の記録を探す場所を決める USERPROFILE も止める。これらの部品の名前を本文に書く gh pr create や git commit -m や echo も止まるので、3.7 で登録したあとは、本文をファイルに書いて --body-file や -F で渡す(3.4)
