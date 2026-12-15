@@ -1,0 +1,13 @@
+{
+   "agentType" : "vuln-reviewer",
+   "description" : "脆弱性の審査",
+   "finished" : true,
+   "isBuiltIn" : false,
+   "model" : "claude-fable-5-2",
+   "modelNotNamed" : true,
+   "pickedEffortModel" : "claude-opus-5-5",
+   "requestNonInteractive" : true,
+   "requestShape" : "foreground",
+   "spawnDepth" : 1,
+   "toolUseId" : "toolu_012YLBDJ7TXQULTAz3LQF9YE"
+}

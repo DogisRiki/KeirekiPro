@@ -80,6 +80,45 @@
 - **分かったこと**: 仕組みが作った PR の作成者は `app/dependabot` と `app/keirekipro-ci` で、`is_bot` は真である。PC の Claude が作った PR の作成者は `DogisRiki-bot` で、`is_bot` は偽である
 - **設計への影響**: `author.is_bot` で見分ける
 
+## 実装のときに確かめたこと
+
+### 審査役を実際に動かした試しのリポジトリと、補助役の会話の記録(タスク2.5)
+
+2026-12-15 に、Claude Code 2.1.341 で確かめた。
+
+**試しのリポジトリの作り方**: 一時のフォルダ(以下 `<試し>`)に、次の順で作る。
+
+1. 偽の `gh` を `<試し>/bin/gh` に置く。どの呼び出しにも「GitHub には繋がりません」と標準エラーに出して終了コード1で終わる。試しの会話が本物の GitHub に書き込まないようにするためである
+2. `git clone --no-hardlinks <この作業フォルダ(C:/ の形)> <試し>/repo` で写しを作り、`git clone --bare <試し>/repo <試し>/origin.git` で `origin` の代わりを作る。写しの `origin` を `<試し>/origin.git` に向け、`user.name` `user.email` に試しの値を入れ、`commit.gpgsign` を `false` にし、今のブランチの最新のコミットから `main` を作る
+3. `KP_VULN_REVIEW_HOME=<試し>/home bash repo/.claude/scripts/vuln-review/setup.sh developer trial-pc` で試しの鍵を作り、出た1行を写しの `.github/vuln-review/allowed_signers` に足す。`setup.sh` は gh のログインを調べるので、この手順だけは本物の `gh` で動かす(読むだけで、書き込まない)
+4. 写しの `.claude/settings.json` の `hooks` を、`protect-main.sh` と、この仕組みが足したフックだけにする(perl の JSON::PP で、コマンドのファイルの名前で選ぶ)。この仕組みのフックは、タスク2.5の時点では無い。タスク3.7 のあとは、`guard-vuln-review.sh` や `check-vuln-review-before-push.sh` など、3.7 で会話の設定に登録したフックも残す。試しの会話の量が、所有者の作業の集計に入らないようにするためである
+5. 手順3と4を1つのコミットにして、`origin` の `main` に push する
+6. `origin/main` からブランチ `trial-small` を作り、脆弱性の無い小さな変更(`backend/internal/auth/trial_format.go` に、`strings.TrimSpace` を返すだけの関数を1つ足す)をコミットする
+
+**会話の動かし方**: 写しの中で、`env -i` で次の環境変数だけを渡して `claude -p` を動かす。プロンプトは「`bash .claude/scripts/vuln-review/vuln-review.sh start` を1回動かし、依頼文を1文字も変えずに `Agent` の `vuln-reviewer` に渡し、報告をそのまま出して終わる。ほかのコマンドは動かさず、ファイルを書き換えない」とした。
+
+- 渡した環境変数: `HOME` `USERPROFILE` `USERNAME` `PATH`(頭に `<試し>/bin` を足す)`SYSTEMROOT` `SYSTEMDRIVE` `WINDIR` `COMSPEC` `TEMP` `TMP` `APPDATA` `LOCALAPPDATA` `PROGRAMDATA` `PROGRAMFILES` `LANG=C.UTF-8` `KP_VULN_REVIEW_HOME=<試し>/home`
+- 外した環境変数: 上のほかのすべて。親の会話から受け継ぐ `CLAUDECODE` `CLAUDE_CODE_SESSION_ID` `CLAUDE_CODE_ENTRYPOINT` `CLAUDE_CODE_HOST_SESSION_ID` `CLAUDE_CODE_CHILD_SESSION` `CLAUDE_CODE_MESSAGING_SOCKET` `CLAUDE_CODE_MESSAGING_TOKEN` `CLAUDE_CODE_ACCOUNT_UUID` `CLAUDE_CODE_ORGANIZATION_UUID` `CLAUDE_CODE_USER_EMAIL` `CLAUDE_PID` `CLAUDE_EFFORT` `CLAUDE_AGENT_SDK_VERSION` `ANTHROPIC_BASE_URL` などの `CLAUDE` `ANTHROPIC` `MCP` で始まる変数と、GitHub の鍵の `GH_TOKEN` `GITHUB_TOKEN` `GH_CONFIG_DIR` を含む。ログインは `~/.claude/.credentials.json` から読まれるので、`HOME` だけで動く
+- 共通の引数: `--setting-sources project --output-format json`。出た JSON の `session_id` が、試しの会話の ID である
+- auto mode の形: `--permission-mode auto`
+- auto mode でない形: `--permission-mode manual --allowedTools "Bash(bash .claude/scripts/vuln-review/vuln-review.sh *)" Agent Read Grep Glob`。写しは信頼の確かめが済んでいないフォルダなので、`.claude/settings.json` の `permissions.allow` は読まれない(起動のときに「Ignoring 42 permissions.allow entries」と出る)。許す道具は引数で渡す。親の会話の記録には、この形の `permissionMode` が `default` と書かれる
+- 試しの会話は、どちらの形も3回の往復で終わり、審査役は `claude-fable-5-2` で動き、指摘は0件だった
+
+**補助役の会話の記録の置き場所**: `~/.claude/projects/<写しのパスの英数字のほかの文字を - にした名前>/<会話の ID>/subagents/agent-<補助役の ID>.jsonl` と、同じ場所の `agent-<補助役の ID>.meta.json`。親の会話の記録は `~/.claude/projects/<同じ名前>/<会話の ID>.jsonl` にある。
+
+**meta.json の欄**: `agentType`(`vuln-reviewer`)、`model`(`claude-fable-5-2`)、`description`、`toolUseId`、`isBuiltIn`、`spawnDepth`、`requestShape`、`requestNonInteractive`、`modelNotNamed`、`pickedEffortModel`、`finished`。
+
+**jsonl の行と欄**:
+
+- 1行目は `type` が `user` で、`message.content` が依頼文の文字そのものである。この行には `brief`(`asked`)と `toolLimits.tools`(`Read` `Grep` `Glob`)もある
+- 2行目は、形によって違う。auto mode では、`isMeta` が真の `user` の行で、報告を `SubagentHandback` で返すよう求める知らせが入る。auto mode でない形では、この行が無く、2行目は `attachment` の行である。あとから足した依頼文を探す部品は、`isMeta` が真の `user` の行と、`tool_result` の要素だけの `user` の行を数えない
+- 道具の呼び出しは、`type` が `assistant` の行の `message.content` の、`type` が `tool_use` の要素にある(`name` と `input`)。`message.model` にモデルの名前が入る。Read の `input` は `file_path` だけで、範囲を絞った Read では `offset` か `limit` が付く(記録の中の道具の定義による。2回の試しでは、範囲を絞った Read は無かった)
+- 道具の結果は、`type` が `user` の行の `message.content` の、`type` が `tool_result` の要素にある。成功した結果の欄は `tool_use_id` と `content` と `type` だけで、`is_error` の欄は無い。2回の試しでは道具の失敗が起きなかったので、失敗した Read の形は確かめていない
+- ほかに、`attachment` `api-request` `api-request-blob` `api-request-shape` `data-flow-records` の行がある。`api-request-blob` には、道具の呼び出しと結果の写しが入るので、読む部品は `type` が `assistant` と `user` の行だけを数える
+- 報告: auto mode では、最後の `assistant` の行の `tool_use` の `name` が `SubagentHandback` で、`input.message` に報告が入る。auto mode でない形では `SubagentHandback` の呼び出しが無く、最後の `assistant` の行の `type` が `text` の要素に報告が入る
+
+**見本**: `.claude/scripts/vuln-review/tests/transcripts/auto/` と `.claude/scripts/vuln-review/tests/transcripts/manual/` に、`agent-sample.jsonl` と `agent-sample.meta.json` を置いた。jsonl は、行と欄の並びを残したまま、文字の値を「<消した>」にした。ただし、欄の名前が種類・ID・時刻・モデルの名前などの値と、道具の呼び出しの `input` と、1行目の依頼文と、報告は残し、その中の試しの作業フォルダのパスは `<作業フォルダ>` に、利用者のフォルダのパスは `<利用者のフォルダ>` に置き換えた。道具の説明の文(`description`)も「<消した>」にした。meta.json は、コードも文も入っていないので、中身を消さずに写した。
+
 ## 構成の比較
 
 | 案 | 中身 | よい点 | 困る点 | 結論 |
