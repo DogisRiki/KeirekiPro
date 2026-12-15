@@ -1966,6 +1966,11 @@ setup_flow() { # <場合の名前>
     setup_repo "$1" || return 1
     mkdir -p "$CASE_DIR/seed/.claude/scripts/gate-work" || return 1
     cp "$GATE_WORK" "$CASE_DIR/seed/.claude/scripts/gate-work/gate-work.sh" || return 1
+    # gate-work.sh の push は、同じ作業フォルダの vuln-review.sh の check-push を呼ぶ。origin の main に
+    # vuln-review-match.sh が無いので、check-push は審査の仕組みがまだ無いと答えて push を通す
+    mkdir -p "$CASE_DIR/seed/.claude/scripts/vuln-review" || return 1
+    cp "$ROOT/.claude/scripts/vuln-review/vuln-review.sh" "$ROOT/.claude/scripts/vuln-review/lib.sh" \
+        "$CASE_DIR/seed/.claude/scripts/vuln-review/" || return 1
     MAIN_C=$(advance_main .gitignore '.claude/worktrees/' README.md old) || return 1
     CONV="$CLONE/.claude/worktrees/conv"
     add_worktree "$CONV" feat/gate origin/main || return 1

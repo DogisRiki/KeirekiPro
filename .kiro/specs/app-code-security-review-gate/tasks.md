@@ -161,7 +161,7 @@
   - _対象の部品: check-vuln-review-before-push.sh_
   - _依存: 3.1_
 
-- [ ] 3.3 外の作業フォルダからの push でも、同じ判定をするようにする (並行可)
+- [x] 3.3 外の作業フォルダからの push でも、同じ判定をするようにする (並行可)
 
   Claude は、`.claude/scripts/gate-work/gate-work.sh` の `cmd_push` が、`git push` の前に、外の作業フォルダのブランチの名前で `check-push` を呼ぶようにする。テストは `.claude/scripts/gate-work/tests/test-gate-work.sh` に足す。
   - 完了の確かめ方: Git Bash で、`test-gate-work.sh` の、push の場合がすべて通る
@@ -418,3 +418,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - attach は、PR の対象(pr_target)の記録のうち reviews/<番号>.json の finished_at がいちばん新しいもの(同じ秒なら started_at の新しいもの)を付け、attached か missing を返す。記録が今の PR のコードに合うかは調べない(合うかは CI の検査が決める。ship-it では push の前に attach を呼ぶので、PR の今の head は古いことがある)。コメントは `gh api user --jq .login` の利用者が書き、本文に同じ PC の行の名前の記録の行があるものを、番号のいちばん小さいものだけ PATCH で書き換える。コメントの一覧は `gh api --paginate` で読み、ページごとの配列を続けて読む。同じ記録で attach をやり直すと、同じ本文で PATCH する。本文が変わらない PATCH で issue_comment の edited が起きるかは、まだ確かめていない。4.2 で実物の PR で確かめる(2.8)
 - check-push は、通すときに終了コード0で not-installed not-needed recorded commented を、止めるときに1で not-ready missing を出し、調べられなかったときは2で終わる。フックと gate-work.sh は、0 のほかをすべて止める。3 と 5 は、この PC の記録を渡した1回の vuln-review-match.sh で判定し、準備と登録(4)を 5 の答えより先に見る。PR のコメントの記録は、誰が書いたかを見ずに記録の形の行を集め、外の人のリポジトリから出た同じ名前のブランチの PR は除く。このリポジトリの写し(1879 ファイル、アプリのコードを1行変えたブランチ、gh は偽物)で、origin/main の取得を除いて約1.8秒だったので、木の ID の控えは足していない(3.1)
 - check-vuln-review-before-push.sh は、入力を読み切ってから GITHUB_ACTIONS を見る。読まずに終わると、入力を書く側が SIGPIPE で失敗する(テストでは終了コード141になった)。PowerShell とターミナルの道具は、tool_input のすべての文字の値から git の push を探して止め、Bash の決まった形だけを check-push に渡す。gate-work.sh push の Bash のコマンドは、git の push と読めないので、このフックは通し、gate-work.sh の中で check-push を呼ぶ(3.3)(3.2)
+- gate-work.sh の push は、外の作業フォルダの vuln-review.sh ではなく、gate-work.sh と同じ作業フォルダ(会話の作業フォルダ)の vuln-review.sh を呼ぶ。外の作業フォルダの写しを呼ぶと、外の作業フォルダでの書き換えが判定を変えられるためである。テストは、gate-work.sh の写しと偽の vuln-review.sh を並べて置いて確かめる。gate-work.sh を写して push まで動かすテスト(test-guard.sh の外の作業フォルダの流れ)は、vuln-review.sh と lib.sh も並べて写す。写さないと vuln-review.sh を見つけられず、push が止まる(3.3)
