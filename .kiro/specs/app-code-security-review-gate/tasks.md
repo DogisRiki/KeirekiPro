@@ -304,7 +304,7 @@
   - _要件: 6.1_
 
 - [ ] 5. Claude が審査を進める手順と、人がする作業の手順を書く
-- [ ] 5.1 Claude が審査を進める手順のスキルを書く (並行可)
+- [x] 5.1 Claude が審査を進める手順のスキルを書く (並行可)
 
   Claude は、部品「vuln-review」のスキルを `.claude/skills/vuln-review/SKILL.md` に書く。
   - 完了の確かめ方: スキルの文に、design の「審査の進め方」「指摘の扱い」「仕組みが作った PR を審査するとき」「書いてはいけないこと」の項目が、漏れなく書いてある。スキルの文が `.kiro/settings/rules/owner-writing.md` の決まりに合う
