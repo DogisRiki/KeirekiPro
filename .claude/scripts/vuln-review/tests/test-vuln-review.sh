@@ -77,7 +77,7 @@ commit() {
 start() {
     local home="$1"
     shift
-    (cd "$WORK/work" && KP_VULN_REVIEW_HOME="$home" CLAUDE_CODE_SESSION_ID=session-1 bash "$SCRIPT" start "$@") >"$WORK/out" 2>"$WORK/err"
+    (cd "$WORK/work" && KP_VULN_REVIEW_HOME="$home" CLAUDE_CODE_SESSION_ID="${SESSION:-session-1}" bash "$SCRIPT" start "$@") >"$WORK/out" 2>"$WORK/err"
 }
 # 使い方: expect_result <名前> <期待する語> <PC の審査のフォルダ> [start の引数…]   start の終了コードと1行目を比べる
 expect_result() {
@@ -95,6 +95,25 @@ printed_request() { sed -n '/^----- 依頼文ここから -----$/,/^----- 依頼
 review_field() { (. "$LIB" && KP_VULN_REVIEW_HOME="$OWNER_HOME" vr_state_get "$OWNER_HOME/reviews/$1.json" "$2"); }
 # 材料のフォルダの数
 material_count() { find "$STATE" -mindepth 1 -maxdepth 1 -type d ! -name '.*' 2>/dev/null | grep -c .; }
+# 使い方: target_put <対象の名前> <欄>=<文字> | <欄>:=<JSON の値> ...   targets/<対象>.json を書き換える
+target_put() {
+    local name="$1"
+    shift
+    (. "$LIB" && export KP_VULN_REVIEW_HOME="$OWNER_HOME" && vr_state_put "$(vr_target_file "$name")" "$@") || ng "テストの準備: 対象の状態を書けません"
+}
+# 使い方: target_field <対象の名前> <欄>   targets/<対象>.json の欄を出す
+target_field() { (. "$LIB" && export KP_VULN_REVIEW_HOME="$OWNER_HOME" && vr_state_get "$(vr_target_file "$1")" "$2"); }
+# 使い方: review_put <審査の番号> <欄>=<文字> ...   reviews/<審査の番号>.json を書き換える
+review_put() {
+    local id="$1"
+    shift
+    (. "$LIB" && export KP_VULN_REVIEW_HOME="$OWNER_HOME" && vr_state_put "$(vr_review_file "$id")" "$@") || ng "テストの準備: 審査の状態を書けません"
+}
+# 使い方: leave_remaining <対象の名前> <審査の番号> <回数>   finish が指摘の残りを返したあとの状態にする
+leave_remaining() {
+    review_put "$2" status=remaining
+    target_put "$1" running= "remaining_count:=$3"
+}
 
 if want "準備が無い PC と、一覧に無い PC では not-ready を返し、材料を作らない"; then
     branch not-ready
@@ -287,6 +306,95 @@ if want "7日より古い材料を消す"; then
     expect_result "古い材料があるときの答え" ready "$OWNER_HOME"
     if [ ! -e "$STATE/OLDAA" ] && [ -d "$STATE/NEWAA" ] && [ -d "$STATE/$(review_id)" ]; then ok "7日より古い材料だけを消す"; else ng "材料のフォルダ: $(ls -A "$STATE")"; fi
     expect_eq "一時のフォルダを残さない" "$(find "$STATE" -mindepth 1 -maxdepth 1 -name '.tmp.*' | grep -c .)" 0
+fi
+
+if want "指摘が3回続けて残った対象では limit を返し、--again を付けると ready を返す"; then
+    branch limit
+    commit backend/a.go $'package main\n\nfunc a() { println("limit") }\n'
+    expect_result "1回目の審査" ready "$OWNER_HOME"
+    leave_remaining branch-limit "$(review_id)" 2
+    expect_result "指摘が2回続けて残った対象の答え" ready "$OWNER_HOME"
+    leave_remaining branch-limit "$(review_id)" 3
+    before=$(material_count)
+    expect_result "指摘が3回続けて残った対象の答え" limit "$OWNER_HOME"
+    expect_eq "limit では材料を作らない" "$(material_count)" "$before"
+    expect_result "--again を付けたときの答え" ready "$OWNER_HOME" --again
+    expect_eq "--again で回数を0に戻す" "$(target_field branch-limit remaining_count)" 0
+fi
+
+if want "ほかの会話が審査中なら busy を返し、始まりから3時間たっていれば ready を返す"; then
+    branch busy
+    commit backend/a.go $'package main\n\nfunc a() { println("busy") }\n'
+    expect_result "会話1の審査" ready "$OWNER_HOME"
+    first=$(review_id)
+    before=$(material_count)
+    SESSION=session-2 expect_result "会話1が審査中に、会話2が始めたときの答え" busy "$OWNER_HOME"
+    expect_eq "busy では材料を作らない" "$(material_count)" "$before"
+    expect_eq "busy では対象の状態を変えない" "$(target_field branch-busy running)" "$first"
+    expect_result "審査中の会話が、同じ対象の審査を始め直したときの答え" ready "$OWNER_HOME"
+    target_put branch-busy "running_since:=$(($(date +%s) - 3 * 3600 - 60))"
+    SESSION=session-2 expect_result "始まりから3時間たったときの答え" ready "$OWNER_HOME"
+    expect_eq "審査中の審査を、会話2の審査に替える" "$(target_field branch-busy running) $(review_field "$(target_field branch-busy running)" session)" "$(review_id) session-2"
+fi
+
+if want "--auto では、指摘が残ったあとにアプリのコードが変わっていなければ remaining を返す"; then
+    branch remaining
+    commit backend/a.go $'package main\n\nfunc a() { println("remaining") }\n'
+    expect_result "1回目の審査" ready "$OWNER_HOME" --auto
+    leave_remaining branch-remaining "$(review_id)" 1
+    before=$(material_count)
+    expect_result "アプリのコードが変わっていないときの答え" remaining "$OWNER_HOME" --auto
+    expect_eq "remaining では材料を作らない" "$(material_count)" "$before"
+    commit README.md $'# 文書だけを直した\n'
+    expect_result "文書だけを変えたときの答え" remaining "$OWNER_HOME" --auto
+    # origin の main に、PR が変えていないファイルの変更を足し、PR のブランチに取り込む
+    (
+        cd "$WORK/work" && git checkout -q -b main-update origin/main &&
+            printf 'package main\n\nfunc b() { println("main") }\n' >backend/b.go &&
+            git add backend/b.go && git commit -q -m main-update && git push -q origin HEAD:main 2>/dev/null &&
+            git checkout -q remaining && git merge -q --no-edit origin/main 2>/dev/null
+    ) || ng "テストの準備: main を取り込めません"
+    expect_result "main を取り込んだだけのときの答え" remaining "$OWNER_HOME" --auto
+    expect_result "--auto でなければ ready を返す" ready "$OWNER_HOME"
+    leave_remaining branch-remaining "$(review_id)" 2
+    commit backend/a.go $'package main\n\nfunc a() { println("fixed") }\n'
+    expect_result "アプリのコードを変えたときの答え" ready "$OWNER_HOME" --auto
+fi
+
+if want "2つの答えが同時に当たるときは、design の順で先の答えを返す"; then
+    branch order
+    commit backend/a.go $'package main\n\nfunc a() { println("order") }\n'
+    expect_result "1回目の審査" ready "$OWNER_HOME" --auto
+    leave_remaining branch-order "$(review_id)" 3
+    expect_result "remaining と limit が当たるときは remaining" remaining "$OWNER_HOME" --auto
+    expect_result "--auto でなければ limit" limit "$OWNER_HOME"
+    expect_result "--again を付けて会話1が審査を始める" ready "$OWNER_HOME" --again
+    target_put branch-order "remaining_count:=3"
+    SESSION=session-2 expect_result "busy と limit が当たるときは busy" busy "$OWNER_HOME"
+    SESSION=session-2 expect_result "準備が無い PC と busy が当たるときは not-ready" not-ready "$WORK/none"
+    base=$(git_test merge-base HEAD origin/main)
+    tree=$(cd "$WORK/work" && perl "$ROOT/.github/scripts/vuln-review-app-tree.pl" HEAD)
+    (
+        cd "$WORK/work" && . "$LIB" && export KP_VULN_REVIEW_HOME="$OWNER_HOME" &&
+            vr_make_record RECBB owner-main-pc "$base" "$tree" >/dev/null &&
+            vr_state_put "$(vr_review_file RECBB)" target=branch-order status=recorded
+    ) || ng "テストの準備: 記録を作れません"
+    SESSION=session-2 expect_result "recorded と busy が当たるときは recorded" recorded "$OWNER_HOME"
+fi
+
+if want "材料を作れずに止まったときは、対象を審査中のままにしない"; then
+    branch release
+    commit backend/a.go $'package main\n\nfunc a() { println("release") }\n'
+    mkdir -p "$OWNER_HOME/accepted"
+    printf '{壊れた控え\n' >"$OWNER_HOME/accepted/K7Q2M-2.json"
+    rc=0
+    start "$OWNER_HOME" || rc=$?
+    expect_eq "材料を作れないときの終了コード" "$rc" 2
+    expect_eq "対象を審査中でない状態に戻す" "$(target_field branch-release running)" ""
+    last=$(target_field branch-release last)
+    expect_eq "止まった審査の状態" "$(review_field "$last" status)" incomplete
+    rm -f "$OWNER_HOME/accepted/K7Q2M-2.json"
+    SESSION=session-2 expect_result "別の会話が始めたときの答え" ready "$OWNER_HOME"
 fi
 
 finish_tests

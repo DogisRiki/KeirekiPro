@@ -7,13 +7,17 @@
 #   2行目から、Claude が次にすることを出す。調べられなかったときは、理由を標準エラーに出して終了コード2で終わる。
 #
 # サブコマンド:
-#   start [<ブランチ>] [--pr <番号>]
+#   start [<ブランチ>] [--pr <番号>] [--auto] [--again]
 #     審査の材料を作る。対象を書かなければ、今のブランチを対象にする。--pr のときは refs/pull/<番号>/head を取ってくるので、
 #     作業フォルダのブランチを変えずに、外の人の PR も審査できる。次の順に調べ、最初に当たった語を返す。
 #       not-ready  : この PC の準備が済んでいないか、所有者が認めた PC の一覧にこの PC の鍵が無い
 #       not-needed : アプリのコードが変わっていないので、審査は要らない
 #       recorded   : 今のコードに合う審査の記録が、この PC にすでにある
+#       busy       : 同じ PC の別の会話が、この対象を審査している。審査の始まりから3時間たっていれば、止まった会話の残りとみなす
+#       remaining  : --auto のときだけ返す。前の審査で指摘が残り、そのあと PR のアプリのコードの変更が変わっていない
+#       limit      : 指摘が残った審査が3回続いた。--again を付けると、回数を0に戻して審査を始める
 #       ready      : 材料ができた。審査の番号と、審査役に渡す依頼文を出す
+#     --auto は、仕組みが作った PR を審査するときに付ける。--again は、会話の相手が審査を続けるよう書いたときだけ付ける。
 #
 # 判定の2つのスクリプト(vuln-review-app-tree.pl と vuln-review-match.sh)と、所有者が認めた PC の一覧は、
 # ブランチの中のものを使わず、origin/main のものを取り出して使う。ブランチの変更で判定を弱められないようにするためである。
@@ -45,6 +49,10 @@ DIFF_MAX_LINES=1000
 DIFF_MAX_BYTES=40960
 DIFF_MAX_LINE_LENGTH=1000
 MATERIAL_KEEP_DAYS=7
+# 審査の始まりからこの秒数たっても審査中のままなら、止まった会話の残りとみなす
+RUNNING_STALE_SECONDS=$((3 * 60 * 60))
+# 指摘が残った審査がこの回数続いたら、--again が無ければ審査を始めない
+REMAINING_LIMIT=3
 
 die() {
     echo "vuln-review: $1" >&2
@@ -52,7 +60,7 @@ die() {
 }
 
 usage() {
-    die "使い方: bash .claude/scripts/vuln-review/vuln-review.sh start [<ブランチ>] [--pr <番号>]"
+    die "使い方: bash .claude/scripts/vuln-review/vuln-review.sh start [<ブランチ>] [--pr <番号>] [--auto] [--again]"
 }
 
 # --- start で使う処理 -------------------------------------------------------------
@@ -197,19 +205,102 @@ request_text() {
         "差分の中で、頭が「\\> 」の行は、1000文字を超えた行を折り返した続きです。前の行につないで読んでください。"
 }
 
-# 使い方: set_running <対象の名前> <審査の番号>   対象の状態を審査中にする。vr_with_lock の中で呼ぶ
-set_running() {
-    vr_state_put "$(vr_target_file "$1")" running="$2" "running_since:=$(date +%s)" last="$2"
+# 使い方: change_digest <変更の前の木> <変更のあとの木>
+#   PR のアプリのコードの変更を表す文字を出す。分かれ目からの差分の要約なので、PR が変えていないファイルの変更を
+#   main から取り込んだだけなら、同じ文字になる。PR が変えたファイルを main も変えていれば、違う文字になり、審査をやり直す
+change_digest() {
+    git -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv -M "$1" "$2" | git hash-object --stdin
+}
+
+# 使い方: claim <対象の名前> <審査の番号> <変更を表す文字> <--auto なら 1> <--again なら 1>
+#   vr_with_lock の中で呼ぶ。busy remaining limit のどれかに当たれば、その語を出し、状態を変えない。
+#   当たらなければ ready を出し、対象を審査中にして、審査の状態のファイルに会話の ID と変更を表す文字を書く
+claim() {
+    local target="$1" id="$2" change="$3" auto="$4" again="$5" file now running since session last last_file last_status last_change count
+    file=$(vr_target_file "$target") || return 2
+    now=$(date +%s)
+
+    # 4. 同じ PC の別の会話が審査している
+    running=$(vr_state_get "$file" running) || return 2
+    if [ -n "$running" ]; then
+        since=$(vr_state_get "$file" running_since) || return 2
+        [[ "$since" =~ ^[0-9]+$ ]] || vr_fail "対象の状態の、審査を始めた時刻を読めません: $file" || return 2
+        session=$(vr_state_get "$(vr_review_file "$running")" session) || return 2
+        if [ "$session" != "$CLAUDE_CODE_SESSION_ID" ] && [ $((now - since)) -lt "$RUNNING_STALE_SECONDS" ]; then
+            echo busy
+            return 0
+        fi
+    fi
+
+    # 5. --auto で、前の審査で指摘が残り、そのあと PR のアプリのコードの変更が変わっていない
+    if [ "$auto" = 1 ]; then
+        last=$(vr_state_get "$file" last) || return 2
+        if [ -n "$last" ]; then
+            last_file=$(vr_review_file "$last") || return 2
+            last_status=$(vr_state_get "$last_file" status) || return 2
+            last_change=$(vr_state_get "$last_file" change) || return 2
+            if [ "$last_status" = remaining ] && [ "$last_change" = "$change" ]; then
+                echo remaining
+                return 0
+            fi
+        fi
+    fi
+
+    # 6. 指摘が残った審査が続いた回数
+    count=$(vr_state_get "$file" remaining_count) || return 2
+    [ -n "$count" ] || count=0
+    [[ "$count" =~ ^[0-9]+$ ]] || vr_fail "対象の状態の、指摘が続けて残った回数を読めません: $file" || return 2
+    if [ "$again" = 1 ]; then
+        count=0
+    elif [ "$count" -ge "$REMAINING_LIMIT" ]; then
+        echo limit
+        return 0
+    fi
+
+    vr_state_put "$(vr_review_file "$id")" target="$target" session="$CLAUDE_CODE_SESSION_ID" change="$change" \
+        "started_at:=$now" status=running || return 2
+    vr_state_put "$file" running="$id" "running_since:=$now" last="$id" "remaining_count:=$count" || return 2
+    echo ready
+}
+
+# 使い方: release <対象の名前> <審査の番号>
+#   vr_with_lock の中で呼ぶ。材料を作れずに終わったとき、対象がその審査の審査中なら、審査中でない状態に戻す
+release() {
+    local file running
+    file=$(vr_target_file "$1") || return 2
+    running=$(vr_state_get "$file" running) || return 2
+    [ "$running" = "$2" ] || return 0
+    vr_state_put "$file" running= || return 2
+    vr_state_put "$(vr_review_file "$2")" status=incomplete
+}
+
+# start が終わるときの片付け。一時のフォルダを消し、審査中にしたまま材料を作れなかったときは、審査中を外す
+CLAIMED_TARGET=""
+CLAIMED_ID=""
+on_exit() {
+    [ -z "${TMP_DIR:-}" ] || rm -rf "$TMP_DIR"
+    if [ -n "$CLAIMED_ID" ]; then
+        vr_with_lock "$CLAIMED_TARGET" release "$CLAIMED_TARGET" "$CLAIMED_ID" ||
+            echo "vuln-review: 対象の審査中を外せません。3時間たつまで、ほかの会話はこの対象を審査できません: $CLAIMED_TARGET" >&2
+    fi
 }
 
 cmd_start() {
-    local branch="" pr="" target head main_commit word registration
+    local branch="" pr="" auto=0 again=0 target head main_commit word registration
     while [ "$#" -gt 0 ]; do
         case "$1" in
         --pr)
             [ "$#" -ge 2 ] || usage
             pr=$2
             shift 2
+            ;;
+        --auto)
+            auto=1
+            shift
+            ;;
+        --again)
+            again=1
+            shift
             ;;
         -*) usage ;;
         *)
@@ -261,7 +352,7 @@ cmd_start() {
 
     TMP_DIR="$STATE_DIR/.tmp.$$"
     mkdir "$TMP_DIR" || die "一時のフォルダを作れません: $TMP_DIR"
-    trap 'rm -rf "$TMP_DIR"' EXIT
+    trap on_exit EXIT
     git show "$main_commit:$APP_TREE_PATH" >"$TMP_DIR/vuln-review-app-tree.pl" &&
         git show "$main_commit:$MATCH_PATH" >"$TMP_DIR/vuln-review-match.sh" &&
         git show "$main_commit:$VR_SIGNERS_PATH" >"$TMP_DIR/allowed_signers" ||
@@ -285,13 +376,41 @@ cmd_start() {
     *) die "判定の答えを読めません: $word" ;;
     esac
 
-    # 7. 材料を作る
     [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] || die "会話の ID(CLAUDE_CODE_SESSION_ID)がありません。審査は Claude Code の会話の中で始めてください"
-    local id base before_tree tree dir request diff_files count
-    id=$(new_review_id) || exit 2
+    local id base before_tree tree change dir request diff_files count
     base=$(git merge-base "$head" "$main_commit") || die "対象と origin/main の分かれ目を求められません"
     before_tree=$(perl "$TMP_DIR/vuln-review-app-tree.pl" "$base") || die "分かれ目のアプリのコードの木を作れません"
     tree=$(perl "$TMP_DIR/vuln-review-app-tree.pl" "$head") || die "対象のアプリのコードの木を作れません"
+    change=$(change_digest "$before_tree" "$tree") || die "PR のアプリのコードの変更を読めません"
+
+    # 4. から 6. 前の審査の状態。当たらなければ、対象を審査中にする
+    id=$(new_review_id) || exit 2
+    word=$(vr_with_lock "$target" claim "$target" "$id" "$change" "$auto" "$again") || exit 2
+    case "$word" in
+    busy)
+        echo "RESULT: busy"
+        echo "この PC の別の会話が、この対象を審査しています。審査を始めずに、そのことを会話の相手に示してください。"
+        return 0
+        ;;
+    remaining)
+        echo "RESULT: remaining"
+        echo "前の審査で指摘が残り、そのあと PR のアプリのコードが変わっていません。審査をせずに、指摘が残っていることを会話の相手に1文で知らせてください。"
+        return 0
+        ;;
+    limit)
+        echo "RESULT: limit"
+        echo "指摘が残った審査が${REMAINING_LIMIT}回続きました。push をせずに止まり、残った指摘と直せなかった理由を会話の相手に示してください。"
+        echo "会話の相手が審査を続けるよう書いたときだけ、--again を付けて start を呼び直してください。"
+        return 0
+        ;;
+    ready)
+        CLAIMED_TARGET=$target
+        CLAIMED_ID=$id
+        ;;
+    *) die "前の審査の状態を判定できません: $word" ;;
+    esac
+
+    # 7. 材料を作る
     dir="$STATE_DIR/$id"
     mkdir -p "$dir/diff" || die "材料のフォルダを作れません: $dir"
     diff_files=$(git -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv -M "$before_tree" "$tree" |
@@ -303,12 +422,11 @@ cmd_start() {
     request=$(request_text "$id" "$dir" "$count")
 
     vr_state_put "$(vr_review_file "$id")" \
-        target="$target" session="$CLAUDE_CODE_SESSION_ID" base="$base" head="$head" tree="$tree" \
-        request="$request" \
+        base="$base" head="$head" tree="$tree" request="$request" \
         "diff_files:=$(printf '%s\n' "$diff_files" | perl -MJSON::PP -e 'chomp(my @f = <STDIN>); print JSON::PP->new->encode([map { "diff/$_" } @f])')" \
-        materials="$dir" "started_at:=$(date +%s)" status=running "findings:=[]" ||
+        materials="$dir" "findings:=[]" ||
         exit 2
-    vr_with_lock "$target" set_running "$target" "$id" || exit 2
+    CLAIMED_ID=""
 
     echo "RESULT: ready"
     echo "審査の番号: $id"

@@ -69,7 +69,7 @@
   - _要件: 1.6, 3.3, 4.7, 7.5, 9.1, 9.3_
   - _依存: 1.3, 2.1_
 
-- [ ] 2.4 前の審査の状態によって、審査を始めないようにする
+- [x] 2.4 前の審査の状態によって、審査を始めないようにする
 
   Claude は、`start` に、対象の状態とロックを読んで `busy` `remaining` `limit` の3つの答えを返す部分と、引数 `--auto` `--again` の扱いを足す。答えを調べる順は、design に書いた順にする。テストは `test-vuln-review.sh` に足す。
   - 完了の確かめ方: Git Bash で、`test-vuln-review.sh` の `start` の場合がすべて通る。7つの答えのうち2つが同時に当たる場合に、design の順で先の答えが返る
@@ -412,3 +412,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - Claude の Bash では git と ssh-keygen に /tmp で始まるパスを渡すと読めない(パスの書き換えを止めてあるため)。テストは、一時フォルダに cd してから相対のパスで渡す(2.1)
 - 審査役の定義は、報告の見本を ```markdown の囲みに入れている。審査役が囲みごと報告を返すことがあるので、`read-review.pl` は囲みのある報告も読めるようにする(2.2)
 - 状態のファイルの欄の名前: reviews/<番号>.json は target session base head tree request diff_files materials started_at status findings、targets/<対象>.json は running running_since last、accepted/<指摘>.json は kind place description code accepted_at。差分の材料で折り返した行の続きは、頭に「\> 」を付ける(2.3)
+- 2.4 で足した状態の欄: reviews/<番号>.json の change(分かれ目からのアプリのコードの差分を git hash-object で要約した文字。--auto の remaining の判定に使う)、targets/<対象>.json の remaining_count(指摘が続けて残った回数)。finish は、remaining を返すときに remaining_count に1を足し、記録を作ったときに0に戻し、どの結果でも running を、自分の審査の番号のときだけ空にする(同じ会話のやり直しや3時間たったあとの引き継ぎで、running が新しい審査に替わっていることがあるため)(2.4)
