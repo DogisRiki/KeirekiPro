@@ -157,7 +157,7 @@ if want "審査の記録の行を、一覧の鍵で検証できる形で作っ�
     fi
     rc=0
     KP_VULN_REVIEW_HOME="$DEVELOPER_HOME" vr_make_record ../X developer-pc-2 "$b0" "$tree" >/dev/null 2>&1 || rc=$?
-    expect_eq "審査の番号の形が違えば作らない" "$rc $(ls "$DEVELOPER_HOME/records" | tr '\n' ' ')" "2 K7Q2M "
+    expect_eq "審査の番号の形が違えば作らない" "$rc $(cd "$DEVELOPER_HOME/records" && printf "%s " *)" "2 K7Q2M "
     rc=0
     KP_VULN_REVIEW_HOME="$WORK/none" vr_make_record K7Q2N developer-pc-2 "$b0" "$tree" >/dev/null 2>&1 || rc=$?
     expect_eq "鍵が無ければ作らない" "$rc $([ -e "$WORK/none/records/K7Q2N" ] && echo ある)" "2 "
@@ -219,6 +219,21 @@ if want "認めた指摘の番号を並べて出す"; then
     expect_eq "番号の並び" "$(KP_VULN_REVIEW_HOME="$home" vr_accepted_ids | tr '\n' ' ')" "ABCDE-1 K7Q2M-1 K7Q2M-2 "
 fi
 
+if want "指摘の場所にある、そのコミットのコードの文字を出す"; then
+    (
+        cd "$WORK/work" && mkdir -p backend &&
+            printf 'line 1\nline 2\nline 3\n' >backend/c.go && git add backend/c.go && git commit -q -m code
+    ) || ng "テストの準備: コミットを作れません"
+    place_code() { (cd "$WORK/work" && vr_place_code HEAD "$1"); }
+    expect_eq "1行" "$(place_code backend/c.go:2)" "line 2"
+    expect_eq "行の範囲" "$(place_code backend/c.go:2-3)" $'line 2\nline 3'
+    for bad in backend/c.go:4 backend/c.go:2-4 backend/c.go:3-2 backend/c.go:0 backend/c.go backend/none.go:1; do
+        rc=0
+        out=$(place_code "$bad") || rc=$?
+        expect_eq "場所が $bad なら何も出さずに 1 を返す" "$rc [$out]" "1 []"
+    done
+fi
+
 if want "ロックは、対象の状態の書き換えを1つずつ行わせる"; then
     home="$WORK/lock-home"
     export KP_VULN_REVIEW_HOME="$home"
@@ -231,7 +246,7 @@ if want "ロックは、対象の状態の書き換えを1つずつ行わせる"
         sleep 0.05
         vr_state_put "$file" "count:=$((n + 1))"
     }
-    for worker in 1 2 3; do
+    for _ in 1 2 3; do
         (for _ in 1 2 3 4 5; do vr_with_lock branch-x bump || exit 1; done) &
     done
     wait

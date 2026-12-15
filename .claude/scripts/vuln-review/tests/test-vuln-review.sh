@@ -17,6 +17,9 @@ LIB="$(dirname "$TESTS_DIR")/lib.sh"
 ROOT="$(cd "$TESTS_DIR/../../../.." && pwd)"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$ROOT/.github/scripts/tests/lib-test.sh"
+# 状態のファイルを読み書きする関数を使う。PC の審査のフォルダは、関数ごとに KP_VULN_REVIEW_HOME で渡す
+# shellcheck source=.claude/scripts/vuln-review/lib.sh
+. "$LIB" || exit 1
 CASE_HOOK=show_case
 export LC_ALL=C
 # 呼び出し元の git のフックの中で流しても、一時のリポジトリだけを使う
@@ -92,22 +95,22 @@ review_id() { sed -n 's/^審査の番号: //p' "$WORK/out"; }
 # 直前の start が出した依頼文
 printed_request() { sed -n '/^----- 依頼文ここから -----$/,/^----- 依頼文ここまで -----$/p' "$WORK/out" | sed '1d;$d'; }
 # 使い方: review_field <審査の番号> <欄>   reviews/<審査の番号>.json の欄を出す
-review_field() { (. "$LIB" && KP_VULN_REVIEW_HOME="$OWNER_HOME" vr_state_get "$OWNER_HOME/reviews/$1.json" "$2"); }
+review_field() { vr_state_get "$OWNER_HOME/reviews/$1.json" "$2"; }
 # 材料のフォルダの数
 material_count() { find "$STATE" -mindepth 1 -maxdepth 1 -type d ! -name '.*' 2>/dev/null | grep -c .; }
 # 使い方: target_put <対象の名前> <欄>=<文字> | <欄>:=<JSON の値> ...   targets/<対象>.json を書き換える
 target_put() {
     local name="$1"
     shift
-    (. "$LIB" && export KP_VULN_REVIEW_HOME="$OWNER_HOME" && vr_state_put "$(vr_target_file "$name")" "$@") || ng "テストの準備: 対象の状態を書けません"
+    vr_state_put "$OWNER_HOME/targets/$name.json" "$@" || ng "テストの準備: 対象の状態を書けません"
 }
 # 使い方: target_field <対象の名前> <欄>   targets/<対象>.json の欄を出す
-target_field() { (. "$LIB" && export KP_VULN_REVIEW_HOME="$OWNER_HOME" && vr_state_get "$(vr_target_file "$1")" "$2"); }
+target_field() { vr_state_get "$OWNER_HOME/targets/$1.json" "$2"; }
 # 使い方: review_put <審査の番号> <欄>=<文字> ...   reviews/<審査の番号>.json を書き換える
 review_put() {
     local id="$1"
     shift
-    (. "$LIB" && export KP_VULN_REVIEW_HOME="$OWNER_HOME" && vr_state_put "$(vr_review_file "$id")" "$@") || ng "テストの準備: 審査の状態を書けません"
+    vr_state_put "$OWNER_HOME/reviews/$id.json" "$@" || ng "テストの準備: 審査の状態を書けません"
 }
 # 使い方: leave_remaining <対象の名前> <審査の番号> <回数>   finish が指摘の残りを返したあとの状態にする
 leave_remaining() {
@@ -142,9 +145,9 @@ if want "文書だけの変更は not-needed を、合う記録があれば reco
     base=$(git_test merge-base HEAD origin/main)
     tree=$(cd "$WORK/work" && perl "$ROOT/.github/scripts/vuln-review-app-tree.pl" HEAD)
     (
-        cd "$WORK/work" && . "$LIB" && export KP_VULN_REVIEW_HOME="$OWNER_HOME" &&
-            vr_make_record RECAA owner-main-pc "$base" "$tree" >/dev/null &&
-            vr_state_put "$(vr_review_file RECAA)" target=branch-recorded status=recorded
+        cd "$WORK/work" &&
+            KP_VULN_REVIEW_HOME="$OWNER_HOME" vr_make_record RECAA owner-main-pc "$base" "$tree" >/dev/null &&
+            vr_state_put "$OWNER_HOME/reviews/RECAA.json" target=branch-recorded status=recorded
     ) || ng "テストの準備: 記録を作れません"
     expect_result "合う記録があるブランチの答え" recorded "$OWNER_HOME"
     expect_eq "recorded では材料を作らない" "$(material_count)" "$before"
@@ -180,7 +183,7 @@ if want "材料と依頼文を作り、審査の状態を書く"; then
     expect_eq "D" "$(review_field "$id" tree)" "$(cd "$WORK/work" && perl "$ROOT/.github/scripts/vuln-review-app-tree.pl" HEAD)"
     expect_eq "差分のファイルの一覧" "$(review_field "$id" diff_files)" '["diff/001.diff"]'
     expect_eq "審査の状態" "$(review_field "$id" status)" "running"
-    expect_eq "対象の状態を審査中にする" "$( (. "$LIB" && KP_VULN_REVIEW_HOME="$OWNER_HOME" vr_state_get "$(KP_VULN_REVIEW_HOME="$OWNER_HOME" vr_target_file branch-materials)" running))" "$id"
+    expect_eq "対象の状態を審査中にする" "$(target_field branch-materials running)" "$id"
 fi
 
 if want "1000行を超える差分と、1000文字を超える行のある差分で、どの差分のファイルも1000行かつ40KB以内になる"; then
@@ -275,8 +278,9 @@ if want "材料に CLAUDE.md とシンボリックリンクと .claude の下の
     commit frontend/src/.CLAUDE/settings.json $'{"y":1}\n'
     commit backend/a.go $'package main\n\nfunc a() { println("instructions") }\n'
     link_blob=$(printf 'a.go' | git_test hash-object -w --stdin)
-    git_test update-index --add --cacheinfo "120000,$link_blob,backend/link.go" && git_test commit -q -m link ||
+    if ! git_test update-index --add --cacheinfo "120000,$link_blob,backend/link.go" || ! git_test commit -q -m link; then
         ng "テストの準備: シンボリックリンクを作れません"
+    fi
     expect_result "指示の文書を足したブランチの答え" ready "$OWNER_HOME"
     dir="$STATE/$(review_id)"
     left=""
@@ -375,9 +379,9 @@ if want "2つの答えが同時に当たるときは、design の順で先の答
     base=$(git_test merge-base HEAD origin/main)
     tree=$(cd "$WORK/work" && perl "$ROOT/.github/scripts/vuln-review-app-tree.pl" HEAD)
     (
-        cd "$WORK/work" && . "$LIB" && export KP_VULN_REVIEW_HOME="$OWNER_HOME" &&
-            vr_make_record RECBB owner-main-pc "$base" "$tree" >/dev/null &&
-            vr_state_put "$(vr_review_file RECBB)" target=branch-order status=recorded
+        cd "$WORK/work" &&
+            KP_VULN_REVIEW_HOME="$OWNER_HOME" vr_make_record RECBB owner-main-pc "$base" "$tree" >/dev/null &&
+            vr_state_put "$OWNER_HOME/reviews/RECBB.json" target=branch-order status=recorded
     ) || ng "テストの準備: 記録を作れません"
     SESSION=session-2 expect_result "recorded と busy が当たるときは recorded" recorded "$OWNER_HOME"
 fi
@@ -395,6 +399,212 @@ if want "材料を作れずに止まったときは、対象を審査中のま�
     expect_eq "止まった審査の状態" "$(review_field "$last" status)" incomplete
     rm -f "$OWNER_HOME/accepted/K7Q2M-2.json"
     SESSION=session-2 expect_result "別の会話が始めたときの答え" ready "$OWNER_HOME"
+fi
+
+# --- finish と show ----------------------------------------------------------------
+# 審査役の会話の記録は、タスク2.5で本物の審査役を動かして作った見本(transcripts/auto)の、依頼文と、材料のフォルダの場所と、
+# 報告を書き換えて作る。$CLAUDE_HOME を HOME にして finish を動かすので、本物の会話の記録(~/.claude/projects)には触れない
+CLAUDE_HOME="$WORK/claude"
+cat >"$WORK/agent.pl" <<'EOF'
+use strict;
+use warnings;
+use utf8;
+use JSON::PP;
+my ($sample, $review_file, $out) = @ARGV;
+my $json = JSON::PP->new->utf8->canonical;
+open my $r, '<:raw', $review_file or die "読めない: $review_file\n";
+my $review = $json->decode(do { local $/; <$r> });
+close $r;
+my $report = $ENV{REPORT} // '';
+utf8::decode($report);
+my $old = '<作業フォルダ>/.claude/.state/vuln-review/S4YPJ';
+open my $in, '<:raw', $sample or die "読めない: $sample\n";
+my @rows = map { $json->decode($_) } grep { /\S/ } <$in>;
+close $in;
+$rows[0]{message}{content} = $review->{request};
+for my $d (@rows) {
+    next unless ref $d->{message} eq 'HASH' && ref $d->{message}{content} eq 'ARRAY';
+    for my $e (grep { ref $_ eq 'HASH' && ($_->{type} // '') eq 'tool_use' } @{ $d->{message}{content} }) {
+        $e->{input}{file_path} =~ s/\A\Q$old\E/$review->{materials}/ if $e->{name} eq 'Read';
+        $e->{input}{message} = $report if $e->{name} eq 'SubagentHandback';
+    }
+}
+open my $o, '>:raw', $out or die "書けない: $out\n";
+print {$o} $json->encode($_), "\n" for @rows;
+close $o;
+EOF
+
+# 使い方: report_with <審査の番号> <FINDINGS> [指摘の節] [READ_ALL]   審査役の報告の形の文を作る
+report_with() {
+    printf -- '- REVIEW_ID: %s\n- READ_ALL: %s\n- FINDINGS: %s\n\n## 読んだ道筋\n- 試しの関数: 呼び出し元から戻り値まで\n%s' "$1" "${4:-yes}" "$2" "${3:-}"
+}
+# 使い方: finding_at <n> <種類> <場所> [SAME_AS]   指摘の節を作る
+finding_at() {
+    printf '\n### FINDING %s\n- KIND: %s\n- PLACE: %s\n- SAME_AS: %s\n攻撃する人が、ほかの利用者の名前を書き換えられる。\n' "$1" "$2" "$3" "${4:-none}"
+}
+# 使い方: agent_report <審査の番号> <報告の文>   審査役がその審査を終えた会話の記録を、会話 session-1 の subagents に置く
+agent_report() {
+    local dir="$CLAUDE_HOME/.claude/projects/proj-test/${SESSION:-session-1}/subagents"
+    if ! mkdir -p "$dir" ||
+        ! REPORT="$2" perl "$WORK/agent.pl" "$TESTS_DIR/transcripts/auto/agent-sample.jsonl" \
+            "$OWNER_HOME/reviews/$1.json" "$dir/agent-$1.jsonl" ||
+        ! cp "$TESTS_DIR/transcripts/auto/agent-sample.meta.json" "$dir/agent-$1.meta.json"; then
+        ng "テストの準備: 審査役の会話の記録を作れません"
+    fi
+}
+# 使い方: run_sub <finish か show> <審査の番号>   標準出力を $WORK/out、標準エラーを $WORK/err に書き、終了コードを返す
+run_sub() {
+    (cd "$WORK/work" && HOME="$CLAUDE_HOME" USERPROFILE="$CLAUDE_HOME" CLAUDE_CONFIG_DIR='' KP_VULN_REVIEW_HOME="$OWNER_HOME" \
+        CLAUDE_CODE_SESSION_ID="${SESSION:-session-1}" bash "$SCRIPT" "$1" "$2") >"$WORK/out" 2>"$WORK/err"
+}
+# 使い方: expect_sub <名前> <期待する語> <finish か show> <審査の番号>
+expect_sub() {
+    local label="$1" want_word="$2" rc=0
+    run_sub "$3" "$4" || rc=$?
+    expect_eq "$label" "$rc $(head -n1 "$WORK/out")" "0 RESULT: $want_word"
+    if [ "$rc" -ne 0 ]; then echo "    標準エラー: $(cat "$WORK/err")" >&2; fi
+}
+# 使い方: expect_out <名前> <出力に含まれる文字>
+expect_out() {
+    if grep -qF -- "$2" "$WORK/out"; then ok "$1"; else ng "$1: 出力に「$2」がありません: [$(cat "$WORK/out")]"; fi
+}
+# 使い方: start_review <名前> <ブランチ> <a.go の中身>   ブランチを作ってアプリのコードを変え、start が ready を返すことを確かめ、ID に審査の番号を入れる
+start_review() {
+    branch "$2"
+    commit backend/a.go "$3"
+    expect_result "$1: start の答え" ready "$OWNER_HOME"
+    ID=$(review_id)
+}
+RECORD_SHAPE='^<!-- keirekipro-vuln-review v1 owner-main-pc [0-9a-f]{40} [0-9a-f]{40} [A-Za-z0-9+/=]+ -->$'
+
+if want "finish: 指摘が0件なら recorded を返し、認めた PC の鍵で署名した記録を作る"; then
+    start_review "0件" fin-recorded $'package main\n\nfunc a() { println("fin") }\n'
+    agent_report "$ID" "$(report_with "$ID" 0)"
+    expect_sub "finish の答え" recorded finish "$ID"
+    record="$OWNER_HOME/records/$ID"
+    expect_eq "記録は1行" "$(grep -c . "$record" 2>/dev/null)" 1
+    if grep -Eq "$RECORD_SHAPE" "$record" 2>/dev/null; then
+        ok "記録の行は、行の名前と B0 と D と署名だけで、指摘の有無も数も中身も無い"
+    else
+        ng "記録の行の形が違います: [$(cat "$record" 2>/dev/null)]"
+    fi
+    expect_eq "審査の状態" "$(review_field "$ID" status)" recorded
+    expect_eq "対象を審査中でない状態に戻す" "$(target_field branch-fin-recorded running)" ""
+    expect_eq "続けて残った回数" "$(target_field branch-fin-recorded remaining_count)" 0
+    expect_eq "リポジトリの git の管理の中のファイルに何も書かない" "$(git_test status --porcelain)" ""
+    expect_result "できた記録に、判定のスクリプトが match と答える(start が recorded を返す)" recorded "$OWNER_HOME"
+fi
+
+if want "finish: 指摘が残れば remaining を返して回数を1増やし、直して0件になれば recorded を返して回数を0に戻す"; then
+    start_review "1回目" fin-remaining $'package main\n\nfunc a() { danger() }\n'
+    first=$ID
+    agent_report "$ID" "$(report_with "$ID" 1 "$(finding_at 1 authorization backend/a.go:3)")"
+    expect_sub "1回目の finish の答え" remaining finish "$ID"
+    expect_out "残った指摘の番号と種類と場所を出す" "- 指摘 $ID-1(種類: authorization、場所: backend/a.go:3)"
+    expect_out "残った指摘の説明を出す" "  攻撃する人が、ほかの利用者の名前を書き換えられる。"
+    expect_eq "記録を作らない" "$(ls "$OWNER_HOME/records/$ID" 2>/dev/null)" ""
+    expect_eq "1回目のあとの回数" "$(target_field branch-fin-remaining remaining_count)" 1
+    expect_eq "対象を審査中でない状態に戻す" "$(target_field branch-fin-remaining running)" ""
+    expect_eq "指摘を審査の状態に書く" "$(review_field "$ID" findings | perl -MJSON::PP -e 'print join ",", map { "$_->{id}:$_->{kind}:$_->{place}:" . ($_->{remaining} ? 1 : 0) } @{ decode_json(<STDIN>) }')" "$ID-1:authorization:backend/a.go:3:1"
+    expect_result "2回目の start の答え" ready "$OWNER_HOME"
+    ID=$(review_id)
+    agent_report "$ID" "$(report_with "$ID" 1 "$(finding_at 1 authorization backend/a.go:3)")"
+    expect_sub "2回目の finish の答え" remaining finish "$ID"
+    expect_eq "2回目のあとの回数" "$(target_field branch-fin-remaining remaining_count)" 2
+    expect_out "続けて残った回数を出す" "この対象で2回続いています"
+    commit backend/a.go $'package main\n\nfunc a() { safe() }\n'
+    expect_result "直したあとの start の答え" ready "$OWNER_HOME"
+    ID=$(review_id)
+    agent_report "$ID" "$(report_with "$ID" 0)"
+    expect_sub "直したあとの finish の答え" recorded finish "$ID"
+    expect_eq "記録ができたあとの回数" "$(target_field branch-fin-remaining remaining_count)" 0
+    expect_sub "show は、前の審査の残った指摘を出す" remaining show "$first"
+    expect_out "show が出す指摘" "- 指摘 $first-1(種類: authorization、場所: backend/a.go:3)"
+    expect_eq "show のあとも、リポジトリの git の管理の中のファイルに何も書かない" "$(git_test status --porcelain)" ""
+fi
+
+if want "finish: 審査役が動かなかったときは incomplete と理由を返し、記録を作らず、回数を増やさない"; then
+    start_review "動かない" fin-incomplete $'package main\n\nfunc a() { println("incomplete") }\n'
+    target_put branch-fin-incomplete "remaining_count:=1"
+    expect_sub "会話の記録が無いときの答え" incomplete finish "$ID"
+    expect_out "理由を出す" "審査 $ID の依頼文と同じ依頼文を受けた補助役の会話の記録がありません"
+    expect_eq "記録を作らない" "$(ls "$OWNER_HOME/records/$ID" 2>/dev/null)" ""
+    expect_eq "回数を増やさない" "$(target_field branch-fin-incomplete remaining_count)" 1
+    expect_eq "対象を審査中でない状態に戻す" "$(target_field branch-fin-incomplete running)" ""
+    expect_sub "show は、済まなかった理由を出す" incomplete show "$ID"
+    expect_out "show が出す理由" "補助役の会話の記録がありません"
+    agent_report "$ID" "$(report_with "$ID" 0 "" no)"
+    expect_sub "読み切っていない審査の答え" incomplete finish "$ID"
+    expect_out "読み切っていない理由を出す" "READ_ALL: no"
+    expect_eq "読み切っていない審査でも回数を増やさない" "$(target_field branch-fin-incomplete remaining_count)" 1
+    agent_report "$ID" "$(report_with "$ID" 0)"
+    expect_sub "incomplete のあとで審査役が終われば、同じ審査の番号で記録を作る" recorded finish "$ID"
+    expect_eq "記録ができたあとの回数" "$(target_field branch-fin-incomplete remaining_count)" 0
+fi
+
+if want "finish: 同じ審査の番号で2回目に呼んでも、記録と指摘を書き換えない"; then
+    start_review "残った審査" fin-twice $'package main\n\nfunc a() { println("twice") }\n'
+    agent_report "$ID" "$(report_with "$ID" 1 "$(finding_at 1 injection backend/a.go:3)")"
+    expect_sub "1回目の答え" remaining finish "$ID"
+    findings=$(review_field "$ID" findings)
+    agent_report "$ID" "$(report_with "$ID" 0)"
+    expect_sub "指摘が0件の記録に替えても、2回目は前の答え" remaining finish "$ID"
+    expect_out "前の結果であることを出す" "前の finish で決まっています"
+    expect_eq "記録を作らない" "$(ls "$OWNER_HOME/records/$ID" 2>/dev/null)" ""
+    expect_eq "指摘を書き換えない" "$(review_field "$ID" findings)" "$findings"
+    expect_eq "回数を増やさない" "$(target_field branch-fin-twice remaining_count)" 1
+    commit backend/a.go $'package main\n\nfunc a() { println("twice2") }\n'
+    expect_result "記録を作る審査の start" ready "$OWNER_HOME"
+    ID=$(review_id)
+    agent_report "$ID" "$(report_with "$ID" 0)"
+    expect_sub "記録を作る審査の答え" recorded finish "$ID"
+    record=$(cat "$OWNER_HOME/records/$ID")
+    agent_report "$ID" "$(report_with "$ID" 1 "$(finding_at 1 injection backend/a.go:3)")"
+    expect_sub "指摘が1件の記録に替えても、2回目は前の答え" recorded finish "$ID"
+    expect_eq "記録を書き換えない" "$(cat "$OWNER_HOME/records/$ID")" "$record"
+    expect_eq "指摘を書き換えない(0件のまま)" "$(review_field "$ID" findings)" "[]"
+    expect_eq "回数を増やさない(0回のまま)" "$(target_field branch-fin-twice remaining_count)" 0
+    # 2つの会話の finish が同時に動いても、結果を書くのはロックの中で先に入った1つだけである
+    commit backend/a.go $'package main\n\nfunc a() { println("twice3") }\n'
+    expect_result "同時に呼ぶ審査の start" ready "$OWNER_HOME"
+    ID=$(review_id)
+    agent_report "$ID" "$(report_with "$ID" 1 "$(finding_at 1 injection backend/a.go:3)")"
+    for n in 1 2; do
+        (cd "$WORK/work" && HOME="$CLAUDE_HOME" USERPROFILE="$CLAUDE_HOME" CLAUDE_CONFIG_DIR='' KP_VULN_REVIEW_HOME="$OWNER_HOME" \
+            CLAUDE_CODE_SESSION_ID=session-1 bash "$SCRIPT" finish "$ID") >"$WORK/out-$n" 2>&1 &
+    done
+    wait
+    expect_eq "同時に呼んでも、回数を1だけ増やす" "$(target_field branch-fin-twice remaining_count)" 1
+    expect_eq "同時に呼んだ2つの答え" "$(head -qn1 "$WORK/out-1" "$WORK/out-2")" $'RESULT: remaining\nRESULT: remaining'
+fi
+
+if want "finish: 認めた指摘と同じ指摘は残りに数えず、指すコードが変わっていれば残りに数える"; then
+    start_review "認めた指摘" fin-accepted $'package main\n\nfunc a() { danger() }\n'
+    mkdir -p "$OWNER_HOME/accepted"
+    printf '{"kind":"authorization","place":"backend/a.go:3","description":"誤りの指摘","code":"func a() { danger() }\\n","accepted_at":1}\n' >"$OWNER_HOME/accepted/ZZZZZ-1.json"
+    agent_report "$ID" "$(report_with "$ID" 1 "$(finding_at 1 authorization backend/a.go:3 ZZZZZ-1)")"
+    expect_sub "コードが同じなら、認めた指摘を残りに数えない" recorded finish "$ID"
+    expect_eq "認めた指摘も、残りでないことを付けて審査の状態に書く" "$(review_field "$ID" findings | perl -MJSON::PP -e 'print join ",", map { "$_->{id}:$_->{same_as}:" . ($_->{remaining} ? 1 : 0) } @{ decode_json(<STDIN>) }')" "$ID-1:ZZZZZ-1:0"
+    commit backend/b.go $'package main\n\nfunc b() { println("b") }\n'
+    expect_result "種類の違う指摘の start" ready "$OWNER_HOME"
+    ID=$(review_id)
+    agent_report "$ID" "$(report_with "$ID" 1 "$(finding_at 1 injection backend/a.go:3 ZZZZZ-1)")"
+    expect_sub "種類が違えば残りに数える" remaining finish "$ID"
+    commit backend/a.go $'package main\n\nfunc a() { danger(2) }\n'
+    expect_result "コードを変えたあとの start" ready "$OWNER_HOME"
+    ID=$(review_id)
+    agent_report "$ID" "$(report_with "$ID" 1 "$(finding_at 1 authorization backend/a.go:3 ZZZZZ-1)")"
+    expect_sub "指すコードが変わっていれば残りに数える" remaining finish "$ID"
+    rm -f "$OWNER_HOME/accepted/ZZZZZ-1.json"
+fi
+
+if want "finish と show: 審査の番号が違えば、終了コード2で終わる"; then
+    rc=0
+    run_sub finish ZZZZZ || rc=$?
+    expect_eq "無い審査の番号の finish" "$rc" 2
+    rc=0
+    run_sub show 'x/../y' || rc=$?
+    expect_eq "形の違う審査の番号の show" "$rc" 2
 fi
 
 finish_tests

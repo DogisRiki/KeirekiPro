@@ -18,6 +18,15 @@
 #       limit      : 指摘が残った審査が3回続いた。--again を付けると、回数を0に戻して審査を始める
 #       ready      : 材料ができた。審査の番号と、審査役に渡す依頼文を出す
 #     --auto は、仕組みが作った PR を審査するときに付ける。--again は、会話の相手が審査を続けるよう書いたときだけ付ける。
+#   finish <審査の番号>
+#     この会話(CLAUDE_CODE_SESSION_ID)の補助役の会話の記録を read-review.pl で読み、次のどれかを返す。
+#       recorded   : 審査が済み、残った指摘が無い。審査の記録を作った
+#       remaining  : 審査が済み、指摘が残った。残った指摘の番号、種類、場所、説明を出す
+#       incomplete : 審査が最後まで動かなかったか、結果を読み取れなかった。理由を出す。記録は作らず、指摘が続けて残った回数にも数えない
+#     どの結果でも、対象が自分の審査の番号の審査中なら、審査中でない状態に戻す。
+#     recorded か remaining を返したあとは、同じ審査の番号で呼んでも、記録と指摘を書き換えずに、前の結果を出す。
+#   show <審査の番号>
+#     審査の結果(残った指摘か、済まなかった理由)をもう一度出す。何も書き換えない。会話が要約されたあとに使う
 #
 # 判定の2つのスクリプト(vuln-review-app-tree.pl と vuln-review-match.sh)と、所有者が認めた PC の一覧は、
 # ブランチの中のものを使わず、origin/main のものを取り出して使う。ブランチの変更で判定を弱められないようにするためである。
@@ -60,7 +69,7 @@ die() {
 }
 
 usage() {
-    die "使い方: bash .claude/scripts/vuln-review/vuln-review.sh start [<ブランチ>] [--pr <番号>] [--auto] [--again]"
+    die "使い方: bash .claude/scripts/vuln-review/vuln-review.sh start [<ブランチ>] [--pr <番号>] [--auto] [--again] | finish <審査の番号> | show <審査の番号>"
 }
 
 # --- start で使う処理 -------------------------------------------------------------
@@ -353,10 +362,11 @@ cmd_start() {
     TMP_DIR="$STATE_DIR/.tmp.$$"
     mkdir "$TMP_DIR" || die "一時のフォルダを作れません: $TMP_DIR"
     trap on_exit EXIT
-    git show "$main_commit:$APP_TREE_PATH" >"$TMP_DIR/vuln-review-app-tree.pl" &&
-        git show "$main_commit:$MATCH_PATH" >"$TMP_DIR/vuln-review-match.sh" &&
-        git show "$main_commit:$VR_SIGNERS_PATH" >"$TMP_DIR/allowed_signers" ||
+    if ! git show "$main_commit:$APP_TREE_PATH" >"$TMP_DIR/vuln-review-app-tree.pl" ||
+        ! git show "$main_commit:$MATCH_PATH" >"$TMP_DIR/vuln-review-match.sh" ||
+        ! git show "$main_commit:$VR_SIGNERS_PATH" >"$TMP_DIR/allowed_signers"; then
         die "判定のスクリプトか一覧を origin/main から取り出せません"
+    fi
 
     # 2. と 3. 審査が要るかと、この PC の記録が合うか
     word=$(target_records "$target" | bash "$TMP_DIR/vuln-review-match.sh" "$head" "$main_commit" "$TMP_DIR/allowed_signers") ||
@@ -436,10 +446,220 @@ cmd_start() {
     echo "----- 依頼文ここまで -----"
 }
 
+# --- finish と show で使う処理 ----------------------------------------------------
+
+READ_REVIEW="$(dirname "$LIB")/read-review.pl"
+
+# 使い方: review_list <審査の状態のファイル> <findings か reasons>
+#   findings なら残った指摘を、reasons なら審査が済まなかった理由を、1つずつ出す
+review_list() {
+    perl -Mutf8 -MJSON::PP -e '
+        my ($file, $what) = @ARGV;
+        open my $in, "<:raw", $file or exit 2;
+        my $data = eval { JSON::PP->new->utf8->decode(do { local $/; <$in> }) };
+        exit 2 unless ref $data eq "HASH";
+        binmode STDOUT, ":encoding(UTF-8)";
+        my $list = ref $data->{$what} eq "ARRAY" ? $data->{$what} : [];
+        if ($what eq "reasons") {
+            print "- $_\n" for @$list;
+            exit 0;
+        }
+        for my $f (grep { ref $_ eq "HASH" && $_->{remaining} } @$list) {
+            print "- 指摘 $f->{id}(種類: $f->{kind}、場所: $f->{place})\n";
+            print map { "  $_\n" } split /\n/, $f->{description} // "";
+        }
+    ' "$1" "$2" || vr_fail "審査の状態のファイルを読めません: $1"
+}
+
+# 使い方: result_body <審査の状態のファイル> <状態>   審査の結果を出す。finish と show が使う
+result_body() {
+    case "$2" in
+    recorded)
+        echo "審査が済み、残った指摘はありません。この PC に審査の記録があります。"
+        ;;
+    remaining)
+        echo "審査が済み、次の指摘が残りました。"
+        review_list "$1" findings || return 2
+        ;;
+    incomplete)
+        echo "審査が最後まで動かなかったか、結果を読み取れませんでした。審査の記録は作っていません。理由:"
+        review_list "$1" reasons || return 2
+        ;;
+    running)
+        echo "審査役の結果をまだ読んでいません。審査役が終わったら finish を呼んでください。"
+        ;;
+    *)
+        vr_fail "審査の状態を読めません: $2"
+        return 2
+        ;;
+    esac
+}
+
+# 使い方: finding_accepted <コミット> <種類> <場所> <SAME_AS>
+#   指摘が、この PC で所有者が認めた指摘と同じなら 0 を返す。同じとするのは、SAME_AS が認めた指摘の番号で、
+#   種類とファイルが同じで、認めたときに控えたコードの文字が、指摘の場所に今もそのままあるときだけである。
+#   控えを読めないときは、同じとしない(指摘を残りに数える)
+finding_accepted() {
+    local LC_ALL=C file kind place code
+    [[ "$4" =~ $VR_FINDING_ID_SHAPE ]] || return 1
+    file=$(vr_accepted_file "$4") || return 1
+    [ -f "$file" ] || return 1
+    kind=$(vr_state_get "$file" kind) || return 1
+    place=$(vr_state_get "$file" place) || return 1
+    code=$(vr_state_get "$file" code) || return 1
+    [ -n "$code" ] && [ "$kind" = "$2" ] && [ "${place%:*}" = "${3%:*}" ] || return 1
+    [ "$(vr_place_code "$1" "$3")" = "$code" ]
+}
+
+# 使い方: settle <対象の名前> <審査の番号> <状態> <指摘の JSON> <理由の JSON> <一覧の行の名前>
+#   vr_with_lock の中で呼ぶ。前の finish が recorded か remaining を書いていれば、何も書き換えずに already を出す。
+#   そうでなければ、recorded なら審査の記録を作り、審査の状態と、指摘が続けて残った回数を書き、settled を出す。
+#   対象が自分の審査の番号の審査中なら、審査中でない状態に戻す
+settle() {
+    local target="$1" id="$2" status="$3" findings="$4" reasons="$5" name="$6" file target_file count running base tree
+    file=$(vr_review_file "$id") || return 2
+    target_file=$(vr_target_file "$target") || return 2
+    case "$(vr_state_get "$file" status)" in
+    recorded | remaining)
+        echo already
+        return 0
+        ;;
+    esac
+    count=$(vr_state_get "$target_file" remaining_count) || return 2
+    [ -n "$count" ] || count=0
+    [[ "$count" =~ ^[0-9]+$ ]] || vr_fail "対象の状態の、指摘が続けて残った回数を読めません: $target_file" || return 2
+    case "$status" in
+    recorded)
+        base=$(vr_state_get "$file" base) || return 2
+        tree=$(vr_state_get "$file" tree) || return 2
+        vr_make_record "$id" "$name" "$base" "$tree" >/dev/null || return 2
+        count=0
+        ;;
+    remaining) count=$((count + 1)) ;;
+    esac
+    vr_state_put "$file" status="$status" "findings:=$findings" "reasons:=$reasons" "finished_at:=$(date +%s)" || return 2
+    running=$(vr_state_get "$target_file" running) || return 2
+    if [ "$running" = "$id" ]; then
+        vr_state_put "$target_file" running= "remaining_count:=$count" || return 2
+    else
+        vr_state_put "$target_file" "remaining_count:=$count" || return 2
+    fi
+    echo settled
+}
+
+# 使い方: result_field <read-review.pl の出力> <status|reasons|lines|findings> [認めた指摘の n …]
+#   status は complete か incomplete を、reasons は理由の JSON の配列を、lines は指摘ごとに「n 種類 場所 SAME_AS」をタブで区切って出す。
+#   findings は、審査の状態に書く指摘の JSON の配列を出す。後ろに渡した n の指摘は、残りに数えない
+result_field() {
+    printf '%s' "$1" | perl -MJSON::PP -e '
+        my ($what, $id, @accepted) = @ARGV;
+        my $json = JSON::PP->new->utf8->canonical;
+        my $data = eval { $json->decode(do { local $/; <STDIN> }) };
+        exit 2 unless ref $data eq "HASH" && ($data->{status} // "") =~ /\A(?:complete|incomplete)\z/;
+        my $findings = ref $data->{findings} eq "ARRAY" ? $data->{findings} : [];
+        if ($what eq "status") { print "$data->{status}\n" }
+        elsif ($what eq "reasons") { print $json->encode(ref $data->{reasons} eq "ARRAY" ? $data->{reasons} : []) }
+        elsif ($what eq "lines") { binmode STDOUT, ":encoding(UTF-8)"; print join("\t", @{$_}{qw(n kind place same_as)}), "\n" for @$findings }
+        elsif ($what eq "findings") {
+            my %skip = map { $_ => 1 } @accepted;
+            print $json->encode([ map {
+                +{ %$_, id => "$id-$_->{n}", remaining => $skip{ $_->{n} } ? JSON::PP::false : JSON::PP::true }
+            } @$findings ]);
+        }
+    ' "$2" "${REVIEW_ID:-}" "${@:3}" || vr_fail "審査役の結果を読めません"
+}
+
+cmd_finish() {
+    [ "$#" -eq 1 ] || usage
+    local id="$1" file target status request result reasons='[]' findings='[]' accepted=() name="" left=0 head registration n kind place same_as word count
+    [[ "$id" =~ $VR_REVIEW_ID_SHAPE ]] || die "審査の番号の形が違います: $id"
+    TOP=$(git rev-parse --show-toplevel 2>/dev/null) || die "git のリポジトリの中で動かしてください"
+    cd "$TOP" || die "作業フォルダに移れません: $TOP"
+    [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] || die "会話の ID(CLAUDE_CODE_SESSION_ID)がありません。finish は審査役を動かした会話の中で呼んでください"
+    file=$(vr_review_file "$id") || exit 2
+    [ -f "$file" ] || die "この PC に、審査の番号 $id の審査がありません"
+    target=$(vr_state_get "$file" target) || exit 2
+    vr_target_file "$target" >/dev/null || exit 2
+    status=$(vr_state_get "$file" status) || exit 2
+
+    if [ "$status" != recorded ] && [ "$status" != remaining ]; then
+        request=$(vr_state_get "$file" request) || exit 2
+        if [ -z "$request" ]; then
+            status=incomplete
+            reasons='["審査の材料ができていません"]'
+        else
+            result=$(perl "$READ_REVIEW" --review "$file" --session "$CLAUDE_CODE_SESSION_ID") || die "補助役の会話の記録を調べられません"
+            REVIEW_ID=$id
+            status=$(result_field "$result" status) || exit 2
+            if [ "$status" = complete ]; then
+                head=$(vr_state_get "$file" head) || exit 2
+                while IFS=$'\t' read -r n kind place same_as; do
+                    finding_accepted "$head" "$kind" "$place" "$same_as" && accepted+=("$n")
+                done < <(result_field "$result" lines)
+                findings=$(result_field "$result" findings ${accepted[@]+"${accepted[@]}"}) || exit 2
+                left=$(printf '%s' "$findings" | perl -MJSON::PP -e 'print scalar grep { $_->{remaining} } @{ decode_json(do { local $/; <STDIN> }) }')
+                status=remaining
+                if [ "$left" -eq 0 ]; then
+                    registration=$(vr_registration) || exit 2
+                    case "$registration" in
+                    owner\ * | developer\ *)
+                        name=${registration#* }
+                        status=recorded
+                        ;;
+                    *)
+                        status=incomplete
+                        reasons=$(printf '%s\n' "$registration" | sed 1d | perl -MJSON::PP -e 'chomp(my @l = <STDIN>); print JSON::PP->new->encode(\@l)')
+                        findings='[]'
+                        ;;
+                    esac
+                fi
+            else
+                reasons=$(result_field "$result" reasons) || exit 2
+            fi
+        fi
+        word=$(vr_with_lock "$target" settle "$target" "$id" "$status" "$findings" "$reasons" "$name") || exit 2
+        [ "$word" = already ] && status=$(vr_state_get "$file" status)
+    else
+        word=already
+    fi
+
+    echo "RESULT: $status"
+    if [ "$word" = already ]; then
+        echo "この審査の番号の結果は、前の finish で決まっています。審査の記録と指摘は書き換えていません。"
+    fi
+    result_body "$file" "$status" || exit 2
+    case "$status" in
+    recorded)
+        echo "先へ進んでください。"
+        ;;
+    remaining)
+        count=$(vr_state_get "$(vr_target_file "$target")" remaining_count) || exit 2
+        echo "指摘が残った審査は、この対象で${count:-0}回続いています。${REMAINING_LIMIT}回続くと、start は審査を始めません。"
+        echo "指摘を直してコミットし、start から審査をやり直してください。直さない指摘と、誤りだと考える指摘は、push をせずに、理由を添えて会話の相手に示してください。"
+        ;;
+    incomplete)
+        echo "push をせずに、理由を会話の相手に示してください。"
+        ;;
+    esac
+}
+
+cmd_show() {
+    [ "$#" -eq 1 ] || usage
+    local file status
+    [[ "$1" =~ $VR_REVIEW_ID_SHAPE ]] || die "審査の番号の形が違います: $1"
+    file=$(vr_review_file "$1") || exit 2
+    [ -f "$file" ] || die "この PC に、審査の番号 $1 の審査がありません"
+    status=$(vr_state_get "$file" status) || exit 2
+    echo "RESULT: $status"
+    result_body "$file" "$status" || exit 2
+}
+
 [ "$#" -ge 1 ] || usage
 command=$1
 shift
 case "$command" in
 start) cmd_start "$@" ;;
+finish) cmd_finish "$@" ;;
+show) cmd_show "$@" ;;
 *) usage ;;
 esac

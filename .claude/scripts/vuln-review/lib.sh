@@ -186,6 +186,26 @@ vr_accepted_ids() {
     done | LC_ALL=C sort
 }
 
+# 使い方: vr_place_code <コミット> <場所>
+#   指摘の場所(<ファイル>:<行> か <ファイル>:<始めの行>-<終わりの行>)にある、そのコミットのコードの文字を出す。
+#   所有者が指摘を認めたときに控え、finish が、控えた文字が今もそのままあるかを比べる。
+#   場所の形が違うとき、ファイルが無いとき、行がファイルの外のときは、何も出さずに 1 を返す
+vr_place_code() {
+    local LC_ALL=C path first last
+    [[ "${2:-}" =~ ^(.+):([1-9][0-9]*)(-([1-9][0-9]*))?$ ]] || return 1
+    path=${BASH_REMATCH[1]}
+    first=${BASH_REMATCH[2]}
+    last=${BASH_REMATCH[4]:-$first}
+    [ "$last" -ge "$first" ] || return 1
+    git cat-file -e "$1:$path" 2>/dev/null || return 1
+    git cat-file blob "$1:$path" | perl -e '
+        my ($first, $last) = @ARGV;
+        my @lines = <STDIN>;
+        exit 1 if $last > @lines;
+        print @lines[$first - 1 .. $last - 1];
+    ' "$first" "$last"
+}
+
 # --- 状態の読み書き ---------------------------------------------------------------
 
 # 使い方: vr_state_get <JSON のファイル> <欄の名前>

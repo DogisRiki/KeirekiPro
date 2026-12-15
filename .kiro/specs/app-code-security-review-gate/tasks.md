@@ -109,7 +109,7 @@
   - _要件: 2.7, 3.1, 3.8_
   - _依存: 2.5_
 
-- [ ] 2.7 審査の結果を受けて審査の記録を作る `finish` と `show` を作り、審査を実際に1回通す
+- [x] 2.7 審査の結果を受けて審査の記録を作る `finish` と `show` を作り、審査を実際に1回通す
 
   Claude は、部品「vuln-review.sh」のサブコマンド `finish` と `show` を作る。審査の記録は、design の節「審査の記録」の署名の形で作る。テストは `test-vuln-review.sh` に足す。テストが済んだら、Claude は、タスク2.5の試しのリポジトリで、`start` から `finish` までを本物の審査役で1回通す。Claude は、記録ができなければ、次のタスクに進まずに原因を直す。
   - 完了の確かめ方: Git Bash で、`test-vuln-review.sh` の `finish` と `show` の場合がすべて通る。試しのリポジトリで `finish` が `recorded` を返し、できた記録に `vuln-review-match.sh` が `match` と答える
@@ -414,3 +414,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - 状態のファイルの欄の名前: reviews/<番号>.json は target session base head tree request diff_files materials started_at status findings、targets/<対象>.json は running running_since last、accepted/<指摘>.json は kind place description code accepted_at。差分の材料で折り返した行の続きは、頭に「\> 」を付ける(2.3)
 - 2.4 で足した状態の欄: reviews/<番号>.json の change(分かれ目からのアプリのコードの差分を git hash-object で要約した文字。--auto の remaining の判定に使う)、targets/<対象>.json の remaining_count(指摘が続けて残った回数)。finish は、remaining を返すときに remaining_count に1を足し、記録を作ったときに0に戻し、どの結果でも running を、自分の審査の番号のときだけ空にする(同じ会話のやり直しや3時間たったあとの引き継ぎで、running が新しい審査に替わっていることがあるため)(2.4)
 - read-review.pl は `--review <reviews/<番号>.json>` と `--session <会話の ID>`(テストでは `--subagents <フォルダ>`)で動き、JSON を1行出す。済んだときは `{"status":"complete","transcript","model","findings":[{"n","kind","place","same_as","description"}]}`、済まないときは `{"status":"incomplete","transcript","reasons":[…]}`。finish は findings を reviews/<番号>.json の findings に写し、incomplete の reasons を理由として出す。依頼文は末尾の改行だけを除いて比べる。あとから足した依頼文は、type が user の行(isMeta と tool_result だけの行を除く)と、attachment.type が queued_command の行で見る。SendMessage で足した依頼文の記録の形は、まだ実物で確かめていない。囲みに入った報告で、指摘の説明の中に ``` の囲みがあると、そこで報告が切れて incomplete になる。2.7 の本物の審査で起きたら直す(2.6)
+- finish は、reviews/<番号>.json に status と findings と reasons(済まなかった理由の配列)と finished_at を書く。findings の要素は id(<番号>-<n>)n kind place same_as description remaining(残りに数えるなら真)である。認めた指摘と同じかは、lib.sh の vr_place_code で、審査したコミットの指摘の場所の文字を出し、accepted/<指摘>.json の code と比べる。3.5 で指摘を外すときも、code には vr_place_code の出力を書く。finish が incomplete を書いたあとは、同じ番号で finish を呼び直せる(記録も指摘も残していないため)。試しのリポジトリで、本物の審査役で start から finish までを1回通し、recorded と、記録に vuln-review-match.sh の match を確かめた(2.7)
