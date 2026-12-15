@@ -53,6 +53,7 @@ on:
       - Terraform
       - Container Image Vulnerability Scan
       - CodeQL
+      - Vulnerability Review
     types: [completed]
   schedule:
     - cron: "17 * * * *"

@@ -249,7 +249,7 @@
     - 「check-vuln-review.sh が終了コード2で終わると、0でない終了コードで終わる」「5分待っても検査が終わらないときと、動かし直しに失敗したときは、0でない終了コードで終わる」
   - _要件: 6.7, 7.4_
 
-- [ ] 4.3 必須の検査の期待一覧と、検査のワークフローの名前の一覧に `vuln-review` を足す
+- [x] 4.3 必須の検査の期待一覧と、検査のワークフローの名前の一覧に `vuln-review` を足す
 
   Claude は、次の5つを直す。`required-checks.json` の一覧と、`CAF_CHECK_WORKFLOWS` の一覧と、`claude-auto-fix.yaml` の `workflow_run` の一覧は、今あるテストが互いに同じかを比べる。そのため、Claude は、この3つの一覧を1つのタスクで直す。
 
@@ -425,3 +425,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - スクリプトの中に perl の本文を置くときは、`read -r -d '' <変数> <<'EOF' || true` で読み込む。`<変数>=$(cat <<'EOF' … EOF)` の形は、bash 3.2 がコマンド置換の中のヒアドキュメントでも括弧と逆引用符の対応を数えるため、閉じていない `(` を含む正規表現で構文エラーになる(guard-vuln-review.sh が bash:3.2 のコンテナで落ちた)。同じ形の accept-vuln-finding.sh、notify-vuln-review.sh、vuln-review.sh も直した。テストは、CI が GITHUB_ACTIONS=true で流すので、push のフックを終了コード2で止まると確かめる呼び出しには env -u GITHUB_ACTIONS を付ける(3.7)
 - Windows の Git Bash は、テストの中で日本語の文字のすぐあとに `$'…'` を書くと、構文の誤りにする。誤りは `if` の中の1つのコマンドだけを止め、テストは合格と出すので気づきにくい。改行や CR を入れる文字は printf で組み立てる。check-vuln-review.sh は、記録の一覧を、取り出した作業フォルダではなく、fetch した main の `git show` で読む(4.1)
 - rerun-vuln-review.sh は、head の vuln-review の検査を `check-runs?check_name=vuln-review&filter=latest` で読み、始まりのいちばん新しいものを採る。結論が failure と cancelled のほか、時間切れの timed_out でも動かし直す(どれも検査が緑でない)。実行は、検査の check suite の ID で `actions/runs?check_suite_id=` を読み、1つに決まらなければ失敗にする。ワークフローの `issue_comment` は zizmor の dangerous-triggers に当たるので、行の終わりの注釈で理由を付けて外した。6.3 で「マージのあとにすること」の文を作るときは、design の「マージのあとの確認」の項目に加えて、同じ記録で attach をやり直したときに rerun-vuln-review が動くかの確かめも入れる(research.md の「危ないところと対策」)(4.2)
+- `test-claude-auto-fix-workflows.sh` は yq を使うので、alpine のコンテナでは `apk add` に `yq-go` を足して流す。期待一覧を読むテストは jq を使うので、jq の無いホストの Git Bash では何も出さずに終了コード1で終わる。コンテナで流す(4.3)

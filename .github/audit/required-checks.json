@@ -20,6 +20,7 @@
     { "context": "container-scan-script-tests", "mode": "conditional", "state": "active", "approval_gated": false },
     { "context": "container-scan", "mode": "conditional", "state": "active", "approval_gated": false },
     { "context": "detect-codeql-languages", "mode": "always", "state": "active", "approval_gated": false },
-    { "context": "codeql-complete", "mode": "always", "state": "active", "approval_gated": false }
+    { "context": "codeql-complete", "mode": "always", "state": "active", "approval_gated": false },
+    { "context": "vuln-review", "mode": "always", "state": "active", "approval_gated": false }
   ]
 }
