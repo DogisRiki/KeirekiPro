@@ -269,8 +269,15 @@ edit() {
     if cmp -s "$WORK/before" "$FILES/$1"; then ng "テストの準備: $1 が変わらない: $2"; fi
 }
 
-# $BASE_TREE と、今の $FILES の木を比べる。引数は確かめの名前
-expect_same() { expect_eq "$1" "$(files_tree)" "$BASE_TREE"; }
+# $BASE_TREE と、今の $FILES の木を比べる。引数は確かめの名前。
+# どちらも空のときに同じと判定しないように、木の ID の形も確かめる
+expect_same() {
+    if [[ "$BASE_TREE" =~ ^[0-9a-f]{40,}$ ]]; then
+        expect_eq "$1" "$(files_tree)" "$BASE_TREE"
+    else
+        ng "$1(比べる木の ID: [$BASE_TREE])"
+    fi
+}
 expect_changed() {
     local tree
     tree=$(files_tree)
@@ -298,9 +305,9 @@ if want version_only; then
 
     edit backend/go.mod 's/^go 1\.27\.0$/go 1.28/m; s/go1\.27\.5/go1.28.0/; s/uuid v1\.6\.0/uuid v1.7.0-rc.1/;
         s/pgx\/v5 v5\.13\.0/pgx\/v5 v5.14.0/; s/mergo v1\.0\.2/mergo v1.0.3/;
-        s/(\tgithub\.com\/Azure)/\tcel.dev\/expr v0.25.2 \/\/ indirect\n$1/'
+        s/(?=\tgithub\.com\/Azure)/\tcel.dev\/expr v0.25.2 \/\/ indirect\n/'
     expect_same "${label}: backend/go.mod"
-    edit backend/go.mod 's/^toolchain .*\n\n//m; s/^(go 1\.28\n)/$1\n/m'
+    edit backend/go.mod 's/^toolchain .*\n\n//m; s/^go 1\.28\n\K/\n/m'
     expect_same "${label}: backend/go.mod の toolchain の行を消す"
     reset_files
     edit frontend/package.json 's/\^19\.3\.1/^20.0.0/; s/8\.5\.4/~8.6.0/; s/~7\.0\.2/7.1.0/;
@@ -308,7 +315,7 @@ if want version_only; then
     expect_same "${label}: frontend/package.json"
     reset_files
     edit frontend/pnpm-workspace.yaml 's/"\^6\.15\.2"/"~6.16.0"/; s/: 11\.0\.1/: ^11.0.2/;
-        s/(  - .qs\@6\.15\.2)/  - "\@scope\/name\@1.2.3 || 1.2.4"\n$1/'
+        s/(?=  - .qs\@6\.15\.2)/  - "\@scope\/name\@1.2.3 || 1.2.4"\n/'
     expect_same "${label}: frontend/pnpm-workspace.yaml"
     edit frontend/pnpm-workspace.yaml 's/^minimumReleaseAgeExclude:\n(?:  - .*\n)+//m'
     expect_same "${label}: frontend/pnpm-workspace.yaml の minimumReleaseAgeExclude の要素をすべて消す"
@@ -324,27 +331,27 @@ if want swaps_change_tree; then
     BASE_TREE=$(files_tree)
     changed_by "${label}: go.mod の差し替え" backend/go.mod 's#google/uuid#gofrs/uuid#'
     changed_by "${label}: go.mod の部品の追加" backend/go.mod \
-        's#(\tgolang\.org/x/crypto)#\texample.invalid/pkg v1.0.0\n$1#'
+        's#(?=\tgolang\.org/x/crypto)#\texample.invalid/pkg v1.0.0\n#'
     changed_by "${label}: go.mod の replace の追加" backend/go.mod \
         's#\z#replace github.com/google/uuid => example.invalid/uuid v1.6.0\n#'
     # // indirect の注釈は require の行にだけ意味があるので、replace の行に付いていても落とさない
     changed_by "${label}: go.mod の注釈の付いた replace の追加" backend/go.mod \
         's#\z#replace (\n\tgithub.com/google/uuid => example.invalid/uuid v1.6.0 // indirect\n)\n#'
-    changed_by "${label}: go.mod の tool の追加" backend/go.mod 's#^(tool .*)#$1\ntool example.invalid/cmd#m'
+    changed_by "${label}: go.mod の tool の追加" backend/go.mod 's#^tool .*\K#\ntool example.invalid/cmd#m'
     changed_by "${label}: go.mod の exclude の版" backend/go.mod 's/v0\.60\.0/v0.61.0/'
     changed_by "${label}: package.json の差し替え" frontend/package.json 's/"react-router"/"other-router"/'
     changed_by "${label}: package.json の部品の追加" frontend/package.json \
-        's/("typescript")/"other": "1.0.0",\n        $1/'
+        's/(?="typescript")/"other": "1.0.0",\n        /'
     changed_by "${label}: package.json の npm: の値" frontend/package.json 's/"8\.5\.4"/"npm:other\@8.5.4"/'
     changed_by "${label}: package.json の github: の値" frontend/package.json 's/"8\.5\.4"/"github:other\/router"/'
     changed_by "${label}: package.json の packageManager の道具" frontend/package.json 's/"pnpm\@/"yarn\@/'
     changed_by "${label}: package.json のほかの欄" frontend/package.json 's/vite build"/vite build --debug"/'
     changed_by "${label}: package.json の依存の欄でない版" frontend/package.json 's/"0\.0\.0"/"0.0.1"/'
     changed_by "${label}: pnpm-workspace.yaml の overrides の追加" frontend/pnpm-workspace.yaml \
-        's/(  qs\@6:)/  react: 19.3.1\n$1/'
+        's/(?=  qs\@6:)/  react: 19.3.1\n/'
     changed_by "${label}: pnpm-workspace.yaml の npm: の値" frontend/pnpm-workspace.yaml \
         's/"\^6\.15\.2"/"npm:other\@6.15.2"/'
-    changed_by "${label}: pnpm-workspace.yaml の名前だけの除外" frontend/pnpm-workspace.yaml 's/(  - .qs\@)/  - other\n$1/'
+    changed_by "${label}: pnpm-workspace.yaml の名前だけの除外" frontend/pnpm-workspace.yaml 's/(?=  - .qs\@)/  - other\n/'
     changed_by "${label}: pnpm-workspace.yaml のほかの行" frontend/pnpm-workspace.yaml 's/4320/0/'
     changed_by "${label}: Dockerfile.prod のイメージ" docker/backend/Dockerfile.prod 's/golang:/other\/golang:/'
     changed_by "${label}: Dockerfile.prod のほかの行" docker/backend/Dockerfile.prod 's/go build/go build -race/'
