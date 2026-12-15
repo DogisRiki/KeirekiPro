@@ -1,0 +1,48 @@
+name: Rerun Vulnerability Review
+
+# PR に脆弱性の審査の記録のコメントが付いたときに、赤の検査 vuln-review を動かし直す。
+#
+# 検査 vuln-review は PR のコミットのイベントでしか動かないので、あとから記録が付いても、そのままでは赤のまま残る。
+# このワークフローは、記録の形の行を含むコメントで動き、rerun-vuln-review.sh を呼ぶ。
+# スクリプトは、合う記録があり、検査が失敗か取り消しのときだけ、その実行を動かし直す。合否は動かし直した検査が決める。
+# 中身はスクリプトの冒頭に書いた。
+#
+# issue_comment のワークフローは、既定のブランチのものが動く。PR の中身は git の中身として読むだけで、実行しない。
+
+on:
+  issue_comment: # zizmor: ignore[dangerous-triggers] main のスクリプトだけを動かし、PR のコードは git の中身として読むだけで実行しない。合否は動かし直した検査が決める
+    types: [created, edited]
+
+permissions: {}
+
+concurrency:
+  group: rerun-vuln-review-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  rerun-vuln-review:
+    name: rerun-vuln-review
+    # PR へのコメントで、本文に記録の形の行を含むものに限る
+    if: github.event.issue.pull_request && contains(github.event.comment.body, '<!-- keirekipro-vuln-review v1 ')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+    timeout-minutes: 15
+    steps:
+      # check-vuln-review.sh が、分かれ目と木を作るのに main の全部の履歴を使う
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Rerun vuln-review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        run: bash .github/scripts/rerun-vuln-review.sh "$PR_NUMBER"

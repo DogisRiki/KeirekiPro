@@ -195,6 +195,11 @@
 - 変更が大きく、審査役が読み切れない。審査役が「読み切れなかった」と報告したら記録を作らない。Claude は、変更を小さい PR に分ける案を会話の相手に示す
 - Claude が、フックが読み取れる形を外れた書き方で push する。CI の検査が、マージの前に止める
 - PC の鍵が漏れる。鍵は PC ごとに分かれているので、所有者が一覧から1行を消せば使えなくなる
+- 記録のコメントを同じ本文で書き換えたとき、`issue_comment` の `edited` が起きるかは分からない。Webhook と REST の資料には書かれておらず、試した人の報告も見つからなかった(2026-12-15 に調べた)。2016年の変更履歴には、変わらなかった値は `changes` に入らないとだけある。
+  前の rerun-vuln-review が成功で終わっていれば、起きなくても困らない。そのあとに head が変われば、検査が自分で動いてその記録を読む。起きた場合も、rerun-vuln-review.sh は検査が成功していれば何もしない。
+  前の rerun-vuln-review が失敗で終わったとき(記録を調べられなかった、5分待っても検査が終わらなかった、動かし直しに失敗した)は困る。design の rerun-vuln-review の「失敗したとき」と、ship-it の CI の見張りは、同じ記録で `attach` をやり直して立て直すと決めている。`edited` が起きなければ、この立て直しは効かず、PR は赤のまま止まる。
+  起きるかは、マージの前には確かめられない。design の「マージのあとの確認」で、実際の PR で同じ記録の `attach` をやり直して確かめる。効かなかったときは、失敗した rerun-vuln-review の実行を `gh run rerun <実行の ID> --failed` で動かし直す。動かし直した実行は、同じコメントのイベントで動き、PR の今の head を読み直す
+- `issue_comment` は、zizmor の規則 dangerous-triggers が v1.31.0 から指摘する。rerun-vuln-review.yaml は、main のスクリプトだけを動かし、PR のコードを git の中身として読むだけで実行しないので、行の終わりの注釈で外す。zizmor が勧める「権限のある人がラベルを付ける」形は、所有者が手を動かすことになり、要件6の受入基準7に合わない
 
 ## 参考にした資料
 
@@ -205,6 +210,9 @@
 - https://man.openbsd.org/ssh-keygen.1 : `-Y sign` と `-Y verify` と、認めた鍵の一覧の形
 - https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows : `issue_comment` と `pull_request`
 - https://docs.github.com/en/rest/actions/workflow-runs : `rerun-failed-jobs`
+- https://docs.github.com/en/webhooks/webhook-events-and-payloads#issue_comment : `issue_comment` の `edited` と `changes`
+- https://developer.github.com/changes/2016-04-18-new-webhook-actions-are-live : 変わらなかった値は `changes` に入らない
+- https://docs.zizmor.sh/audits/#dangerous-triggers : `issue_comment` を指摘する規則
 - https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md : ランナーに入っている道具の版
 
 ## 今あるものについて確かめた文
