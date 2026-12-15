@@ -223,7 +223,7 @@
   - _要件: 4.4, 5.1, 5.7, 7.1_
   - _依存: 2.5, 2.7_
 
-- [ ] 4. 審査の記録が合うまで PR のマージを止める検査を、CI に足す
+- [x] 4. 審査の記録が合うまで PR のマージを止める検査を、CI に足す
 - [x] 4.1 検査 `vuln-review` のスクリプトとワークフローを作る
 
   Claude は、部品「vuln-review.yaml と check-vuln-review.sh」を作る。あわせて、Claude は、`test-check-vuln-review.sh` を作る。このテストは、ローカルの `origin` と偽の `gh` を使う。手元の PC には jq が無いことがあるので、Claude は、このまとまりの `.github/scripts/tests/` のテストを、`.github/CLAUDE.md` の「シェルのスクリプトのテスト」のコンテナで流す。Claude は、コンテナに入れる道具に、design の「テストの方針」の `git` `perl` `openssh-keygen` を足す。
@@ -293,7 +293,7 @@
   - _要件: 10.2, 10.3_
   - _依存: 4.3_
 
-- [ ] 4.6 行数の検査の対象を直し、CI の設定の全体を確かめる
+- [x] 4.6 行数の検査の対象を直し、CI の設定の全体を確かめる
 
   Claude は、`.github/workflows/guardrails.yaml` の `size-check` が行数に数えないフォルダに、`.claude/scripts/vuln-review/tests/**` を足す。続けて、Claude は、このまとまりで変えた CI の設定の全体を、CI と同じ形で確かめる。`.github/workflows/actions.lock` は、push のあとに `Relock Actions` のワークフローが作り直すので、Claude は手で直さない。
   - 完了の確かめ方: 次の3つを満たす
