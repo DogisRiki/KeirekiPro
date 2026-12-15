@@ -196,7 +196,7 @@
   - _対象の部品: vuln-accept と accept-vuln-finding.sh_
   - _依存: 3.1_
 
-- [ ] 3.6 審査を待つ PR を会話の始めに知らせるフックを作る (並行可)
+- [x] 3.6 審査を待つ PR を会話の始めに知らせるフックを作る (並行可)
 
   Claude は、部品「notify-vuln-review.sh」と、`.claude/hooks/tests/test-notify-vuln-review.sh` を作る。
   - 完了の確かめ方: Git Bash で、`test-notify-vuln-review.sh` のすべての場合が通る
@@ -420,3 +420,5 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - check-vuln-review-before-push.sh は、入力を読み切ってから GITHUB_ACTIONS を見る。読まずに終わると、入力を書く側が SIGPIPE で失敗する(テストでは終了コード141になった)。PowerShell とターミナルの道具は、tool_input のすべての文字の値から git の push を探して止め、Bash の決まった形だけを check-push に渡す。gate-work.sh push の Bash のコマンドは、git の push と読めないので、このフックは通し、gate-work.sh の中で check-push を呼ぶ(3.3)(3.2)
 - gate-work.sh の push は、外の作業フォルダの vuln-review.sh ではなく、gate-work.sh と同じ作業フォルダ(会話の作業フォルダ)の vuln-review.sh を呼ぶ。外の作業フォルダの写しを呼ぶと、外の作業フォルダでの書き換えが判定を変えられるためである。テストは、gate-work.sh の写しと偽の vuln-review.sh を並べて置いて確かめる。gate-work.sh を写して push まで動かすテスト(test-guard.sh の外の作業フォルダの流れ)は、vuln-review.sh と lib.sh も並べて写す。写さないと vuln-review.sh を見つけられず、push が止まる(3.3)
 - guard-vuln-review.sh は、3.7 で登録したあと、accept-vuln-finding.sh と vuln-review/ の lib.sh と read-review.pl を名前に含むコマンドを、テストを流す形(2>&1 と /dev/null への向け先と、head などへの | は付けてよい)、git の add diff log show status と commit -F、grep と rg(--pre を除く)と shellcheck のほかはすべて止める。cat や sed で中身を見るのも止まるので、中身は Read の道具で読む。入力の文字の速い判定は大文字と小文字を区別しないので、PC の審査のフォルダは前の . を付けた .keirekipro で見る(リポジトリの名前 KeirekiPro が作業の場所に必ず入るため)。設計の表の3つの環境変数のほかに、Windows で read-review.pl が会話の記録を探す場所を決める USERPROFILE も止める。これらの部品の名前を本文に書く gh pr create や git commit -m や echo も止まるので、3.7 で登録したあとは、本文をファイルに書いて --body-file や -F で渡す(3.4)
+- accept-vuln-finding.sh は、accepted/<指摘>.json に id review n kind place description code accepted_at を書き、残りが0件なら reviews/<番号>.json の status を recorded にし、targets/<対象>.json の remaining_count を0に戻す。途中で失敗したら、審査と対象の状態のファイルを写しから戻す(3.5)
+- notify-vuln-review.sh は、origin/main を取ってこず、手元の origin/main の一覧で登録を見る(会話の始まりを遅らせないため)。gh pr list には、初期値の30件で見落とさないよう --limit 100 を付けた。PR の検査の一覧に vuln-review が古い赤と新しい緑の2つあると赤として知らせるので、5.1 のスキルでは、審査を始める前に PR の今の検査の状態を見る(3.6)
