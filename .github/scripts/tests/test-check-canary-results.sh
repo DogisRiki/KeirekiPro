@@ -207,7 +207,7 @@ crun() { printf '{"id":%s,"name":"%s","status":"%s","conclusion":%s,"started_at"
 # 使い方: runs <crunのカンマ連結>
 runs() { printf '{"total_count":0,"check_runs":[%s]}' "$1"; }
 
-TYPES="assertless-test skipped-test backend-failure vulnerable-dep container-vuln"
+TYPES="assertless-test skipped-test backend-failure vulnerable-dep container-vuln unreviewed-code"
 
 # 種別→期待チェックの対応(本体の定数と同じ表。テスト側でスタブ構築に使う)
 expected_of() {
@@ -217,10 +217,11 @@ expected_of() {
     backend-failure) echo backend-test ;;
     vulnerable-dep) echo dependency-review ;;
     container-vuln) echo container-scan ;;
+    unreviewed-code) echo vuln-review ;;
     esac
 }
 
-# 実物と同じスキーマの最小の期待一覧。カナリアの期待チェック4件を稼働中で
+# 実物と同じスキーマの最小の期待一覧。カナリアの期待チェックのうち container-scan のほかを稼働中で
 # 含める。container-scan は意図的に含めない(必須チェック未登録のため実物の
 # 一覧にも無い。「一覧に無い期待チェックは稼働中とみなす」契約の検証)。
 VALID_CHECKS='{
@@ -229,6 +230,7 @@ VALID_CHECKS='{
     { "context": "escape-hatch", "mode": "always", "state": "active", "approval_gated": true },
     { "context": "backend-test", "mode": "conditional", "state": "active", "approval_gated": false },
     { "context": "dependency-review", "mode": "always", "state": "active", "approval_gated": false },
+    { "context": "vuln-review", "mode": "always", "state": "active", "approval_gated": false },
     { "context": "gitleaks", "mode": "always", "state": "active", "approval_gated": false }
   ]
 }'
@@ -244,7 +246,7 @@ PAUSED_CHECKS='{
   ]
 }'
 
-# 既定のスタブ状態に戻す。5種すべてPRが存在し、期待チェックがfailure(=正常)。
+# 既定のスタブ状態に戻す。6種すべてPRが存在し、期待チェックがfailure(=正常)。
 reset_defaults() {
     local t n=500
     set_checks "$VALID_CHECKS"
@@ -257,7 +259,7 @@ reset_defaults() {
 reset_defaults
 
 echo "--- 全種別が正常(5.1/5.2/5.6) ---"
-check 0 "5種すべての期待チェックがfailureなら緑にする"
+check 0 "6種すべての期待チェックがfailureなら緑にする"
 check_summary "正常" "正常の判定が報告に出る"
 for t in $TYPES; do
     check_summary "$t" "判定一覧に種別 $t が出る(全種別の一覧を常に出力)"
@@ -273,6 +275,83 @@ set_checkruns sha_container-vuln "$(runs "$(crun 1 container-scan completed '"su
 check 1 "期待一覧に無いcontainer-scanも稼働中として3値判定される(successなら赤)"
 check_summary "判定側の故障" "判定側の故障として報告される"
 reset_defaults
+
+echo "--- unreviewed-code: 審査をしていないアプリのコードの変更 ---"
+set_checkruns sha_unreviewed-code "$(runs "$(crun 1 vuln-review completed '"success"' "2026-01-04T00:00:00Z")")"
+check 1 "unreviewed-code の PR で vuln-review が成功していれば赤にする"
+check_summary "| unreviewed-code | vuln-review | :rotating_light: 実行されたが検知しなかった(判定側の故障" \
+    "unreviewed-code の行に、vuln-review が判定側の故障と出る"
+set_checkruns sha_unreviewed-code "$(runs "$(crun 1 vuln-review completed '"skipped"' "2026-01-04T00:00:00Z")")"
+check 1 "unreviewed-code の PR で vuln-review が動いていなければ赤にする"
+reset_defaults
+
+echo "--- 作る側(create-canary-prs.sh) ---"
+# 作る側を、git・gh・go・python3 を偽物にして、空のフォルダの中で動かす。偽物の git は、ブランチを作る
+# git switch -c の引数を記録する。偽物の gh は、pr create の --body の値を、作ったブランチごとのファイルに書く。
+# 偽物の go と python3 は、作る側が確かめる行を、go.mod と Dockerfile.prod に書く。
+GEN="$(cd "$(dirname "$0")/.." && pwd)/create-canary-prs.sh"
+mkdir -p "$WORK/genbin" "$WORK/gen/backend" "$WORK/gen/docker/backend" "$WORK/genout"
+cat >"$WORK/genbin/git" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" = switch ] && [ "$2" = -c ]; then
+    printf '%s\n' "$3" >>"${GEN_OUT:?}/branches"
+    printf '%s\n' "$3" >"${GEN_OUT:?}/current"
+fi
+exit 0
+STUB
+cat >"$WORK/genbin/gh" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" = pr ] && [ "$2" = create ]; then
+    branch=$(cat "${GEN_OUT:?}/current")
+    while [ "$#" -gt 0 ]; do
+        if [ "$1" = --body ]; then
+            printf '%s\n' "$2" >"${GEN_OUT:?}/body_${branch//\//_}"
+        fi
+        shift
+    done
+fi
+exit 0
+STUB
+cat >"$WORK/genbin/go" <<'STUB'
+#!/usr/bin/env bash
+printf '\t%s %s // indirect\n' "${2%@*}" "${2#*@}" >>go.mod
+STUB
+cat >"$WORK/genbin/python3" <<'STUB'
+#!/usr/bin/env bash
+if grep -q Dockerfile.prod; then
+    printf 'COPY canary-vuln.jar /app/canary-vuln.jar\n' >>docker/backend/Dockerfile.prod
+fi
+exit 0
+STUB
+chmod +x "$WORK/genbin/"*
+: >"$WORK/gen/docker/backend/Dockerfile.prod"
+GEN_RC=0
+(cd "$WORK/gen" && PATH="$WORK/genbin:$PATH" GEN_OUT="$WORK/genout" bash "$GEN" >"$WORK/genout/log" 2>&1) || GEN_RC=$?
+expect_eq "作る側が、偽物の道具で終わりまで動く" "$GEN_RC" 0
+
+STAMP_NOW=$(date +%Y%m)
+GEN_KINDS=$(sed -n "s|^canary/\(.*\)-${STAMP_NOW}\$|\1|p" "$WORK/genout/branches" | sort | paste -sd' ' -)
+CHECK_KINDS=$(sed -n 's/^CANARY_TYPES="\(.*\)"$/\1/p' "$SCRIPT" | tr ' ' '\n' | sort | paste -sd' ' -)
+expect_eq "作る側と確かめる側の種類の名前が、同じ6つである" \
+    "$GEN_KINDS / $(wc -l <"$WORK/genout/branches" | tr -d ' ')" "$CHECK_KINDS / 6"
+expect_eq "確かめる側の種類は6つである" "$(wc -w <<<"$CHECK_KINDS" | tr -d ' ')" 6
+
+UNREVIEWED_BODY="$WORK/genout/body_canary_unreviewed-code-${STAMP_NOW}"
+if [ -f "$UNREVIEWED_BODY" ] && grep -qF "脆弱性の審査を済ませた" "$UNREVIEWED_BODY"; then
+    ok "unreviewed-code の PR の本文の雛形に、審査を済ませたと書いてある"
+else
+    ng "unreviewed-code の PR の本文の雛形に、審査を済ませたと書いてある"
+fi
+if grep -qF "審査を済ませた" "$WORK/genout/body_canary_skipped-test-${STAMP_NOW}"; then
+    ng "ほかの種類の PR の本文には、審査を済ませたと書かない"
+else
+    ok "ほかの種類の PR の本文には、審査を済ませたと書かない"
+fi
+if grep -q '^export function ' "$WORK/gen/frontend/src/utils/canaryUnreviewed.ts" 2>/dev/null; then
+    ok "unreviewed-code は frontend/src/utils/canaryUnreviewed.ts に関数を1つ足す"
+else
+    ng "unreviewed-code は frontend/src/utils/canaryUnreviewed.ts に関数を1つ足す"
+fi
 
 echo "--- success = 判定側の故障(5.3) ---"
 set_checkruns sha_backend-failure "$(runs "$(crun 1 backend-test completed '"success"' "2026-01-04T00:00:00Z")")"
@@ -324,17 +403,17 @@ check 1 "pausedの種別があっても、他の種別の失敗は赤にする"
 check_summary "停止中(記録済み・#166)" "赤のときも停止中の種別は失敗と区別して報告される"
 reset_defaults
 
-echo "--- 5件未満 = 生成側異常(5.5) ---"
+echo "--- 6件未満 = 生成側異常(5.5) ---"
 set_pr container-vuln "[]"
-check 1 "PRが4件しか無ければ赤にする"
+check 1 "6種のうち1種の PR が無ければ赤にする"
 check_summary "PR欠落" "欠落した種別がPR欠落として報告される"
 check_summary "生成側" "生成側の異常である旨が報告に出る"
-check_summary "4件" "見つかった件数が報告に出る"
+check_summary "見つかったのは 5件" "見つかった件数が報告に出る"
 
 set_pr skipped-test "[]"
 set_pr container-vuln "[]"
 check 1 "複数欠落しても赤にする"
-check_summary "3件" "見つかった件数が報告に出る"
+check_summary "見つかったのは 4件" "見つかった件数が報告に出る"
 reset_defaults
 
 echo "--- 同一ブランチに複数PR ---"
@@ -392,9 +471,9 @@ check 2 "checksが配列でなければ判定不能として2を返す"
 set_checks 'not-json'
 check 2 "期待一覧をJSONとして解釈できなければ判定不能として2を返す"
 
-# 実物の期待一覧でも動く。5種が正常なら緑(container-scan が一覧に無くてもスキーマ検証を通過する)。
+# 実物の期待一覧でも動く。6種が正常なら緑(container-scan が一覧に無くてもスキーマ検証を通過する)。
 reset_defaults
-check 0 "実物の期待一覧(required-checks.json)はスキーマの検証を通り、5種がすべて正常なら 0 で終わる" "$REAL_CHECKS"
+check 0 "実物の期待一覧(required-checks.json)はスキーマの検証を通り、6種がすべて正常なら 0 で終わる" "$REAL_CHECKS"
 
 reset_defaults
 

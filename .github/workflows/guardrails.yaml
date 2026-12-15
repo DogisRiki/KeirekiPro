@@ -243,6 +243,7 @@ jobs:
             ':(exclude).claude/hooks/tests/**'
             ':(exclude).claude/scripts/parallel/tests/**'
             ':(exclude).claude/scripts/ship/tests/**'
+            ':(exclude).claude/scripts/vuln-review/tests/**'
           )
 
           count() {

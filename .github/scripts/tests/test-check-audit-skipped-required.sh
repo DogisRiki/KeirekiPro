@@ -475,9 +475,35 @@ check 2 "checksが配列でなければ判定不能として2を返す"
 set_checks 'not-json'
 check 2 "期待一覧をJSONとして解釈できなければ判定不能として2を返す"
 
-# 実物の期待一覧はrulesetの現行21コンテキストと一致する前提(design該当節)。
-set_rules "$(rules_with frontend-test backend-test e2e-smoke escape-hatch size-check claude-md-size gitleaks dependency-gate pre-merge-check terraform-static dependency-graph-generate dependency-graph-submit dependency-review dependency-cooldown docker-smoke detect-changes detect-terraform-changes container-scan-script-tests container-scan detect-codeql-languages codeql-complete)"
+# 実物の期待一覧はrulesetの現行22コンテキストと一致する前提(design該当節)。
+set_rules "$(rules_with frontend-test backend-test e2e-smoke escape-hatch size-check claude-md-size gitleaks dependency-gate pre-merge-check terraform-static dependency-graph-generate dependency-graph-submit dependency-review dependency-cooldown docker-smoke detect-changes detect-terraform-changes container-scan-script-tests container-scan detect-codeql-languages codeql-complete vuln-review)"
 check 0 "実物の期待一覧(required-checks.json)はスキーマ検証と集合照合を通過する" "$REAL_CHECKS"
+
+# 実物の期待一覧で、vuln-review のほかの常時の必須チェックがすべて成功し、vuln-review の結果だけが無いマージ済みのPR
+REAL_OTHERS=$(jq -r '.checks[] | select(.mode == "always" and .state == "active" and .context != "vuln-review") | .context' "$REAL_CHECKS")
+real_runs="" i=0
+while IFS= read -r c; do
+    i=$((i + 1))
+    real_runs="${real_runs:+${real_runs},}$(crun "$i" "$c" completed '"success"' "2026-01-09T00:00:00Z")"
+done <<<"$REAL_OTHERS"
+set_pulls "[$(pull 701 '"2026-01-09T00:00:00Z"' sha701 mrg701)]"
+set_checkruns sha701 "$(runs "$real_runs")"
+if [ "$i" -gt 0 ] && grep -qx 'vuln-review' < <(jq -r '.checks[] | select(.mode == "always" and .state == "active") | .context' "$REAL_CHECKS"); then
+    echo "PASS: 実物の期待一覧に、常時の必須チェック vuln-review と、ほかの常時の必須チェックがある"
+else
+    echo "FAIL: 実物の期待一覧に、常時の必須チェック vuln-review が無い(ほかの常時の必須チェック: $i 件)"
+    FAILED=1
+fi
+check 1 "実物の期待一覧で、vuln-review の結果の無いマージ済みのPRを違反にする" "$REAL_CHECKS"
+check_summary "#701: vuln-review" "実物の期待一覧で、vuln-review の結果の無いマージ済みのPRを報告する"
+if grep -F -- "#701:" "$WORK/summary.md" | grep -vqF -- "#701: vuln-review"; then
+    echo "FAIL: vuln-review のほかの常時の必須チェックは違反にしない ($(grep -F -- "#701:" "$WORK/summary.md" | tr '\n' ' '))"
+    FAILED=1
+else
+    echo "PASS: vuln-review のほかの常時の必須チェックは違反にしない"
+fi
+set_checkruns sha701 "$(runs "${real_runs},$(crun 99 vuln-review completed '"success"' "2026-01-09T00:00:00Z")")"
+check 0 "実物の期待一覧で、vuln-review が成功したマージ済みのPRは違反にしない" "$REAL_CHECKS"
 
 reset_defaults
 

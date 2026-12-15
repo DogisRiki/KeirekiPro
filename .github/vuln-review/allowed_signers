@@ -1,0 +1,10 @@
+# 脆弱性の審査の記録を作ってよい PC の公開鍵の一覧
+#
+# 1台の PC を1行で書く。行の形は次のとおりである。
+#   <owner か developer>-<PC の名前> namespaces="keirekipro-vuln-review" ssh-ed25519 <公開鍵>
+#
+# - 所有者の PC は owner-、開発者の PC は developer- で始める。owner- の PC だけが、指摘を外せる
+# - PC の名前は、英小文字と数字とハイフンで、32文字までにする。同じ名前の行を2つ書かない
+# - 注釈は、行の始めに # を付けて、別の行に書く。この形でない行が1つでもあると、審査の記録の検査が失敗する
+# - PC を外すときは、その PC の行を消す。消したあとは、その PC で作った記録を使えない
+owner-dogis namespaces="keirekipro-vuln-review" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA4p6IjaqGgfGxuh9jgubH58slhEsECMpo9K9vzfVQ+u

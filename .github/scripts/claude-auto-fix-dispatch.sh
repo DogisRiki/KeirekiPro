@@ -74,7 +74,7 @@
 #
 # 起動は gh workflow run claude-auto-fix-target.yaml --ref "$CAF_RUN_BRANCH" で、専用のブランチ claude-auto-fix/run から行う。
 # 起動では、入力 kind key reason と、
-# 空でなければ pr(赤の検査を直す実行の PR の番号)と checks(種類 dependabot の、5つの検査を除いた赤の検査の
+# 空でなければ pr(赤の検査を直す実行の PR の番号)と checks(種類 dependabot の、直しても緑にならない検査を除いた赤の検査の
 # 名前か、赤の検査を直す実行の赤の検査の名前)と detail(vuln-fix の組)を渡す。
 # 入力 reason は、trigger と manual では形の名前、retry では結果のファイルの reason(空なら retry)にする。
 # 同じ入力で何度動かしても、起動される実行は増えない。起動する前に、対象ごとの実行の一覧を読み、
@@ -580,11 +580,11 @@ collect_stuck() {
             continue
         fi
         checks=$(fixable_red_checks "$REQUIRED" "$red") || {
-            err "PR #${n} の赤の検査から5つの検査を除けません"
+            err "PR #${n} の赤の検査から直しても緑にならない検査を除けません"
             continue
         }
         if [ "$(jq 'length' <<<"$checks")" -eq 0 ]; then
-            skip dependabot "$n" "赤の検査が、直しても緑にならない5つの検査だけ"
+            skip dependabot "$n" "赤の検査が、直しても緑にならない検査だけ"
             continue
         fi
         consider dependabot "$n" "$checks" "" "$reason" "$unfixed"
@@ -594,7 +594,7 @@ collect_stuck() {
 # --- 止まった Dependabot の PR の検査の動かし直し(dependabot、trigger: Audit Weekly、retry) -------------------
 # pass_dependabot <reason> <決まりの2を掛けるか>
 #   止まった PR の一覧を作り、claude-auto-fix-dependabot-rerun.sh で PR ごとに赤の検査を1回だけ動かし直すかを
-#   判定し、PR ごとの結果をまとめに1行ずつ書く。結果が ready の PR についてだけ、直しても緑にならない5つの
+#   判定し、PR ごとの結果をまとめに1行ずつ書く。結果が ready の PR についてだけ、直しても緑にならない
 #   検査を除いて consider を呼ぶ。鍵の Issue が開いていても、動かし直しとまとめの行までは行う
 pass_dependabot() {
     local reason="$1" unfixed="$2" rc=0 line n sha action notes tail names red checks
@@ -658,11 +658,11 @@ pass_dependabot() {
             red=$(jq -c --argjson n "$n" --arg sha "$sha" \
                 '[.[] | select(.number == $n and .sha == $sha) | .red[]?.name | strings] | unique' "$TMP/stuck.json")
             checks=$(fixable_red_checks "$REQUIRED" "$red") || {
-                err "PR #${n} の赤の検査から5つの検査を除けません"
+                err "PR #${n} の赤の検査から直しても緑にならない検査を除けません"
                 continue
             }
             if [ "$(jq 'length' <<<"$checks")" -eq 0 ]; then
-                skip dependabot "$n" "赤の検査が、直しても緑にならない5つの検査だけ"
+                skip dependabot "$n" "赤の検査が、直しても緑にならない検査だけ"
                 continue
             fi
             consider dependabot "$n" "$checks" "" "$reason" "$unfixed"

@@ -210,10 +210,10 @@ fixable_red_checks() {
         _caf_fail "期待一覧がありません: ${required}"
         return 1
     }
-    out=$(jq -c --argjson red "$red" '
+    out=$(jq -c --argjson red "$red" --argjson unfixable "$CAF_UNFIXABLE_CHECKS" '
         if (.checks | type) != "array" then error("期待一覧の checks が配列ではありません")
         elif ($red | type) != "array" or ($red | any(type != "string")) then error("赤の検査が文字列の配列ではありません")
-        else $red - (["dependency-review"] + [.checks[] | select(.approval_gated == true) | .context])
+        else $red - ($unfixable + [.checks[] | select(.approval_gated == true) | .context])
         end' "$required" 2>&1) || {
         _caf_fail "直しても緑にならない検査を除けません: ${out}"
         return 1
@@ -244,7 +244,10 @@ CAF_KEY_MARKER="<!-- claude-auto-fix-key -->"
 # 必須の検査を持つワークフローか、期待一覧か、必須の検査のジョブの needs を変えたら、ここも直す
 # lib の中では使わず、読み込んだスクリプトだけが使う。export するのは、shellcheck が lib だけを調べたときに未使用と見ないためである
 # CAF_CHECK_WORKFLOWS: 必須の検査を持つワークフローの名前の配列
-export CAF_CHECK_WORKFLOWS='["CI Workflow","Guardrails","Dependency Gate","Pre-merge Check","Dependency Review","Terraform","Container Image Vulnerability Scan","CodeQL"]'
+export CAF_CHECK_WORKFLOWS='["CI Workflow","Guardrails","Dependency Gate","Pre-merge Check","Dependency Review","Terraform","Container Image Vulnerability Scan","CodeQL","Vulnerability Review"]'
+# CAF_UNFIXABLE_CHECKS: 承認を待たないが、CI の中の Claude が直しても緑にならない必須の検査の名前の配列。
+#   dependency-review は脆弱性のある依存を足した PR を赤にし、vuln-review は PC の会話で審査の記録を付けるまで赤のままである
+export CAF_UNFIXABLE_CHECKS='["dependency-review","vuln-review"]'
 # CAF_RERUN_WITH_GATED: 承認を待つ検査を一緒に動かし直さないと動かし直せない必須の検査の名前の配列。
 #   ジョブを1つ動かし直すと、GitHub はそのジョブに needs で頼るジョブもすべて動かし直す。
 #   この2つの検査には、承認を待つ検査 dependency-cooldown が needs で頼っている

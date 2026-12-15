@@ -1,12 +1,12 @@
 ---
-description: verify-all→出荷の前の /code-review の審査→ブランチ確認→規約準拠commit→push→PR作成→auto-mergeの予約の確認→CI監視まで、実装完了からCIの見届けまでを一気通貫で行う。auto-mergeは仕組みが予約する。
+description: verify-all→出荷の前の /code-review の審査→ブランチ確認→規約準拠commit→脆弱性の審査→push→PR作成→auto-mergeの予約の確認→CI監視まで、実装完了からCIの見届けまでを一気通貫で行う。auto-mergeは仕組みが予約する。
 ---
 
 # ship-it
 
 ## Job
 
-実装完了後の出荷手順。verify → 出荷の前の審査 → commit → push → PR作成 → auto-mergeの予約の確認 → CI監視。
+実装完了後の出荷手順。verify → 出荷の前の審査 → commit → 脆弱性の審査 → push → PR作成 → auto-mergeの予約の確認 → CI監視。
 auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する。AIは予約の操作をせず、予約されたことを確かめる。
 人間はマージに関与しない(ゲート全通過で自動マージされる)。
 `pre-merge-check` ラベルの付いたPRでは、承認を待つところで、所有者が確かめる画面と手順を用意する(手順8)。
@@ -91,7 +91,21 @@ auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する
    3. `git commit -F <メッセージのファイル>`
    - `Refs: #<Issue番号>` を必ず入れる
 
-4. **push**: `git push -u origin <ブランチ名>` を単独のコマンドとして実行する。
+4. **push**: Claude は、push の前に、次の「push の前の脆弱性の審査」を行う。審査が済んでから、`git push -u origin <ブランチ名>` を単独のコマンドとして実行する。
+   この手順4の形で push するときは、PR を作ったあとのコミットを push するときも含めて、いつも審査を先に行う。
+
+   **push の前の脆弱性の審査**: Claude は、所有者に尋ねずに、`vuln-review` のスキルの「自分のブランチを審査する」に従って審査する。
+   Claude は、`/verify-all` と3つのスクリプトと `/code-review` の指摘への直しが終わり、直しをコミットしてから審査を始める。
+   先に審査をすると、あとの直しでコードが変わり、審査をやり直すことになるためである。
+   審査をせずに push しても、アプリのコードを変えたブランチでは、`.claude/hooks/check-vuln-review-before-push.sh` が push を止める。
+   - `start` が `not-needed` を返したときは、アプリのコードが変わっていないので、Claude は、審査をせずに push する。このときは、PR に記録を付けない
+   - `start` が `recorded` を返したときと、`finish` が `recorded` を返したときは、審査の記録がこの PC にある。
+     このブランチに開いた PR があれば、Claude は、push の前に `bash .claude/scripts/vuln-review/vuln-review.sh attach <PR番号>` を単独のコマンドとして実行してから push する。
+     push で検査 `vuln-review` が動いたときに、今のコードに合う記録が PR にもう付いているようにするためである。
+     開いた PR が無ければ、Claude は push し、手順5で PR を作った直後に記録を付ける
+   - `finish` が `incomplete` を返したときは、Claude は、`vuln-review` のスキルのとおりに進める。審査役が Fable の系統で動かなかったとき(Fable が使用量の上限に達したときなど)は、`start` からやり直し、Opus の審査役で審査し直す
+   - `start` が `not-ready` `busy` `limit` を返したとき、Opus の審査役でも `finish` が `incomplete` を返したときと、ほかの理由で `incomplete` を返したとき、指摘が残って直せないとき、`vuln-review.sh` が終了コード2で終わったときは、Claude は push をしない。
+     Claude は、`vuln-review` のスキルのとおりに、足りないことか、残った指摘と直せなかった理由か、審査が動かなかった理由を、会話の相手に示して出荷を止める
 
    commit と push は、上の形から変えない。`-q` などのオプションを足さない、`cd` や `git log` や
    `| tail` を `&&` `;` `|` でつながない、`-m` やヒアドキュメントでメッセージを渡さない。
@@ -147,6 +161,11 @@ auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する
 
    PRを作ったら、`gh pr view --json number -q .number` を単独のコマンドとして実行し、いまのブランチのPRの番号を得る。
    以降の手順の `<PR番号>` には、この番号を使う。ほかのPRの番号を使わない(並行して動くほかのセッションのPRを扱わないため)。
+
+   手順4の脆弱性の審査で審査の記録ができていたときは、Claude は、PR の番号を得た直後に、
+   `bash .claude/scripts/vuln-review/vuln-review.sh attach <PR番号>` を単独のコマンドとして実行し、PR のコメントに記録を付ける。
+   検査 `vuln-review` は、PR のコメントの記録だけを読むので、記録を付けるまで赤のままになるためである。
+   `attach` が終了コード2で終わったときは、記録は PC に残っているので、Claude は審査をやり直さずに `attach` だけをやり直す
 
 6. **auto-mergeの予約の確認**: auto-mergeは仕組みが予約する。AIは `gh pr merge` で予約の操作をしない。
    はじめに、`gh pr view <PR番号> --json mergeStateStatus --jq .mergeStateStatus` を単独のコマンドとして実行する。
@@ -234,7 +253,8 @@ auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する
 
          この項を6より先に置くのは、承認待ちのゲートの赤を、コードを直して通そうとしないためである
       6. 必須の検査に赤がある: 修正して手順4の形でpushし、1に戻る。
-         `codeql-complete` が赤のときは、下の「`codeql-complete` の赤の扱い」に従う
+         `codeql-complete` が赤のときは、下の「`codeql-complete` の赤の扱い」に従う。
+         `vuln-review` が赤のときは、下の「`vuln-review` の赤の扱い」に従う
       7. 所有者に提案して答えを待っている(ゲートの設定の変更、コンテナの脆弱性の抑制の追加など):
          状態を報告して見届けを終える
       8. 必須の検査がすべて通り、`autoMergeRequest` が `null`: 自動マージの予約が付いていない。
@@ -314,6 +334,29 @@ auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する
    - **0 以外の終了コードで終わった**: 記録のコメントを読めなかった。Claude は承認待ちに数えない。
      Claude は、記録のコメントを読めなかったことを報告に書いて、見届けを終える
 
+   **`vuln-review` の赤の扱い**: 4の6で `vuln-review` が赤のとき、PR のコメントに、PR の今のコードに合う審査の記録が無い。
+   Claude は、所有者に尋ねずに、次の順に進む。`vuln-review` の赤の文は、審査の記録が無いことと合わないことだけを示し、指摘の中身を示さない。
+   1. Claude は、`bash .claude/scripts/vuln-review/vuln-review.sh attach <PR番号>` を単独のコマンドとして実行し、記録を付け直す
+      - `attached` を返したら、Claude は手順7の2の検査の見届けに戻る。記録のコメントが書かれると、検査を動かし直すワークフロー(`rerun-vuln-review.yaml`)が `vuln-review` を動かし直す
+      - `missing` を返したら、この PC に、この PR の記録が無い。Claude は、`vuln-review` のスキルの「自分のブランチを審査する」のとおりに審査し、記録ができたら `attach` を呼んで手順7の2の検査の見届けに戻る
+   2. 1で記録を付け直したあとも `vuln-review` が赤のときは、Claude は、この PC の記録が PR の今のコードに合うかを、次の順に確かめる
+      1. Claude は、`git fetch origin` と `git merge origin/<ブランチ名>` を、それぞれ単独のコマンドとして順に実行し、手元のブランチを PR の今のコミットに合わせる。
+         `start` は手元のブランチを調べるので、サーバーで main を取り込んだあと(5の「サーバーでの取り込み」と、仕組みの `update-pr-branches.yaml`)に合わせないと、PR の今のコードに合わない記録を「合う」と判定するためである
+      2. Claude は、`bash .claude/scripts/vuln-review/vuln-review.sh start <ブランチ名>` を単独のコマンドとして実行し、返った語ごとに次のとおり進む
+         - `start` が `recorded` 以外を返したら、この PC の記録は使えない。`ready` は、記録が PR の今のコードに合わないときで、main を取り込んで、審査した分かれ目が変わったときなどに当たる。
+           Claude は、`vuln-review` のスキルの「自分のブランチを審査する」のとおりに、`start` が返した語から審査を続け、記録ができたら `attach` を呼んで手順7の2の検査の見届けに戻る
+         - `start` が `recorded` を返したら、記録は合うので、`rerun-vuln-review.yaml` が `vuln-review` を動かし直せていない。
+           前の実行が失敗したあとに同じ記録でコメントを書き直しても、本文が変わらないので、`rerun-vuln-review.yaml` がもう一度動くとは限らない。
+           そのため、Claude は、この PR の最後の失敗した実行を、次の順に探して動かし直す。
+           1. Claude は、`gh run list --workflow rerun-vuln-review.yaml --status failure --limit 20 --json databaseId,createdAt` を単独のコマンドとして実行し、新しい順に並んだ実行の `databaseId` を読む。
+              `rerun-vuln-review.yaml` はどの PR のコメントでも main で動くので、一覧には、並行して動くほかの会話の PR の実行も並ぶ
+           2. Claude は、新しい実行から順に、`gh run view <databaseId> --log` を単独のコマンドとして実行し、手順の始めに出る `env:` の欄の `PR_NUMBER:` の行が `<PR番号>` と同じかを読む。
+              Claude は、同じだった最初の実行を、この PR の最後の失敗した実行とする。ほかの PR の実行を動かし直さない
+           3. Claude は、`gh run rerun <databaseId> --failed` を単独のコマンドとして実行してその実行を動かし直し、手順7の2の検査の見届けに戻る。
+              `rerun-vuln-review.sh` は、動かし直した時点の PR の今のコミットを読み直すので、記録を付け直す前の実行を動かし直してよい
+           4. 20件の中にこの PR の失敗した実行が無いときと、動かし直した実行も失敗で終わったときは、Claude は、`vuln-review` が赤のままであることと、`attach` の結果と、読んだ実行の番号を報告に書いて見届けを終える
+   3. Claude は、`vuln-review` の赤を、検査の設定を変えて通そうとしない。CI の中の Claude に審査をさせる方法も無い
+
    **`codeql-complete` の赤の扱い**: 4の6で `codeql-complete` が赤のとき、Claude は、次の2つを単独のコマンドとして順に実行し、赤の理由を読む。
    1. `gh pr checks <PR番号> --required --json name,link` で `codeql-complete` の `link` を読み、
       URL の `/actions/runs/<実行の番号>/` から実行の番号を取る
@@ -363,6 +406,7 @@ auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する
 ## Rules
 
 - verify全PASSまでpushしない。手順7でPRが main と衝突していないときは、`gh pr update-branch` でサーバーで main を取り込み、手元で push しない
+- アプリのコードを変えたブランチは、手順4の脆弱性の審査で記録ができるまで push しない。指摘の中身も、指摘があったことも、PR の本文とコメントとコミットのメッセージに書かない(`vuln-review` のスキルの「書いてはいけないこと」)
 - 1つのPRに複数の関心事を混ぜない
 - マイグレーション・依存追加・ゲート設定変更を含む場合と、spec 無しで実装の差分が200行を超える場合は、PR本文冒頭に「人間承認が必要な変更」として明記する
 - `Refs: #<Issue番号>` は `Closes` と併記しても消さない。Issue ごとの作業の集計(`report.pl` と `usage.sh`)と `close-linked-issues.sh` が、この行で PR と Issue を結ぶため
@@ -444,8 +488,12 @@ Claude は、`mergeStateStatus` の値を報告にそのまま書かず、次の
    1. Claude は、コミットメッセージを scratchpad のファイルに Write で書き、`gate-work.sh git add <ファイル>...` と `gate-work.sh commit -F <メッセージのファイル>` を順に呼ぶ
    2. Claude は、`git fetch origin main` を単独のコマンドとして打ち、Skill の道具で `code-review` を、引数 `low origin/main...<ブランチ>` で呼ぶ。すべての変更がコミットに入っているので、`plus uncommitted changes` を付けない
    3. 指摘を直したときは、Claude は、直しを外の作業フォルダのファイルに当て、verify と3つのスクリプトを流し直し、直しをコミットする
-3. **push と PR の作成**(Steps の手順4と手順5): Claude は、`gate-work.sh push` で push する。続けて、Claude は、会話の作業フォルダから、`gh pr create` に `--head <ブランチ>` を付けて PR を作る。PR の番号は、`gh pr view <ブランチ> --json number -q .number` で得る。`--head` とブランチの名前を省くと、`gh` がどのブランチの PR かを決められないためである。
-4. **手元での取り込み**(Steps の手順7の5と、手元での push が拒まれたとき): Claude は、`gate-work.sh git fetch origin` と `gate-work.sh git merge origin/main` を順に呼ぶ。手元での push が拒まれたときは、`origin/main` の代わりに `origin/<ブランチ>` を渡す。衝突が出たら、Claude は、次の順に進める。
+3. **脆弱性の審査と push と PR の作成**(Steps の手順4と手順5): Claude は、push の前に、Steps の手順4の「push の前の脆弱性の審査」を、`vuln-review.sh start <ブランチ>` の形で行う。会話の作業フォルダはブランチを取り出していないので、ブランチの名前を渡さないと、`start` が対象を決められないためである。
+   審査が済んだら、Claude は、`gate-work.sh push` で push する。`gate-work.sh push` も、push の前に、審査の記録が今のコードに合うかを調べる。
+   続けて、Claude は、会話の作業フォルダから、`gh pr create` に `--head <ブランチ>` を付けて PR を作る。PR の番号は、`gh pr view <ブランチ> --json number -q .number` で得る。`--head` とブランチの名前を省くと、`gh` がどのブランチの PR かを決められないためである。
+   審査の記録ができていれば、Claude は、PR の番号を得た直後に `vuln-review.sh attach <PR番号>` を呼ぶ。
+   PR を作ったあとのコミットでは、Claude は、コミット、`start <ブランチ>` からの審査、`attach <PR番号>`、`gate-work.sh push` の順に進める。
+4. **手元での取り込み**(Steps の手順7の5と、手元での push が拒まれたとき): Claude は、`gate-work.sh git fetch origin` と `gate-work.sh git merge origin/main` を順に呼ぶ。手元での push が拒まれたときと、Steps の手順7の「`vuln-review` の赤の扱い」で手元のブランチを PR の今のコミットに合わせるときは、`origin/main` の代わりに `origin/<ブランチ>` を渡す。衝突が出たら、Claude は、次の順に進める。
    1. Claude は、外の作業フォルダのファイルを、絶対のパスに Edit で直し、1と同じ形で `/verify-all` を通す
    2. Claude は、`gate-work.sh git rev-parse --git-path MERGE_MSG` でマージのメッセージのファイルのパスを得る
    3. Claude は、`gate-work.sh git add <解消したファイル>...` と `gate-work.sh commit -F <得たパス>` を順に呼ぶ

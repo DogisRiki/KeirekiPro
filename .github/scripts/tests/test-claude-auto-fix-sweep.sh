@@ -14,7 +14,7 @@
 # 確かめる。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=red_check)。
-# 名前は red_check red_check_ref gated_only pending same_head three_strikes gone_pr merged_container notice_gone fails args。
+# 名前は red_check red_check_ref gated_only vuln_review_only pending same_head three_strikes gone_pr merged_container notice_gone fails args。
 # =====================================================================
 set -uo pipefail
 
@@ -47,7 +47,8 @@ cat >"$REQ" <<'EOF'
   {"context": "paused-check", "state": "paused", "approval_gated": false},
   {"context": "escape-hatch", "state": "active", "approval_gated": true},
   {"context": "dependency-cooldown", "state": "active", "approval_gated": true},
-  {"context": "dependency-review", "state": "active", "approval_gated": false}
+  {"context": "dependency-review", "state": "active", "approval_gated": false},
+  {"context": "vuln-review", "state": "active", "approval_gated": false}
 ]}
 EOF
 
@@ -365,6 +366,30 @@ if want gated_only; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "approval_gated の検査の赤と、緑になった検査では起動されない" "$(dispatched)" ""
     expect_eq "何も操作しない" "$(ops)" ""
+    safety
+fi
+
+if want vuln_review_only; then
+    reset
+    # PR 515: vuln-review だけが赤。PC の会話で審査の記録を付けるまで赤のままなので、実行を起動しない
+    add_pr 515 fix/claude-auto-fix-codeql-25 "$SHA_A" "$(pr_body codeql 25)"
+    put '.codeql["25"] = "open"'
+    checks "$SHA_A" frontend-test:completed:success vuln-review:completed:failure
+    # PR 516: vuln-review と dependency-review が赤。dependency-review の赤は今までどおり数える
+    add_pr 516 fix/claude-auto-fix-codeql-26 "$SHA_B" "$(pr_body codeql 26)"
+    put '.codeql["26"] = "open"'
+    checks "$SHA_B" frontend-test:completed:success vuln-review:completed:failure dependency-review:completed:failure
+    # PR 517: vuln-review がまだ動いていても、ほかの必須の検査が終わっていれば待たない
+    add_pr 517 fix/claude-auto-fix-codeql-27 "$SHA_C" "$(pr_body codeql 27)"
+    put '.codeql["27"] = "open"'
+    checks "$SHA_C" frontend-test:completed:failure vuln-review:in_progress:
+    run_twice
+    expect_eq "終わり方は 0" "$RC" 0
+    expect_eq "vuln-review だけが赤の PR では実行を起動せず、dependency-review の赤は今までどおり数える" \
+        "$(dispatched)" "codeql 26,codeql 27"
+    expect_eq "vuln-review を赤の検査の名前に入れない(dependency-review は入れる)" \
+        "$(input codeql 26 checks)" '["dependency-review"]'
+    expect_eq "vuln-review が動いていても、ほかの赤の検査で起動する" "$(input codeql 27 checks)" '["frontend-test"]'
     safety
 fi
 

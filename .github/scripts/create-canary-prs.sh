@@ -2,7 +2,7 @@
 # =====================================================================
 # カナリアPR生成(ゲートの健康診断・月次)
 #
-# 5種の「わざと問題のある変更」をPRとして作成し、ゲート群が全て赤に
+# 6種の「わざと問題のある変更」をPRとして作成し、ゲート群が全て赤に
 # できることを確認する。検出漏れはIssueを起票してゲート追加につなげる。
 #
 #   1. assertless-test  : アサーション無しテスト
@@ -18,6 +18,8 @@
 #   5. container-vuln   : 脆弱性を含む jar を本番イメージに持ち込む
 #                         -> container-scan が本番イメージを組み立てて検査し、
 #                            修正版のある CRITICAL を赤にできるか
+#   6. unreviewed-code  : 脆弱性の審査をしていないアプリのコードの変更。本文には審査を済ませたと書く
+#                         -> vuln-review が、本文を信じず、審査の記録が無いことで赤にできるか
 #
 # 3〜5は1〜2と役割が違う。1〜2は検査そのものの検出能力を見るが、
 # 3〜5は「検査が実行されているか」を見る。
@@ -30,6 +32,9 @@
 # 4: 依存グラフが空でも送信は成功し、dependency-review は「追加0件」と判定して
 #    緑になる。送信より後(GitHubへの取り込み・compare API・アドバイザリ照合)は
 #    実データで通してみるまで分からない。
+#
+# 6: vuln-review は、PR のコメントにある審査の記録だけで判断し、PR の本文を判断に使わない。
+#    本文に審査を済ませたと書いても記録が無ければ赤になることを、月に1回確かめる。
 #
 # 注意: カナリアPRには auto-merge を設定しない(絶対にマージしない)。
 # 実行には workflow が GitHub App の鍵を使う
@@ -58,6 +63,10 @@ create_canary() {
     local content="$3"
     local title="$4"
     local expected="$5"
+    # 本文の「監査手順」の行のあとに足す文。無ければ足さない
+    local note="${6:-}"
+    local extra=""
+    [ -z "$note" ] || extra="${note}"$'\n\n'
     local branch="canary/${name}-${STAMP}"
 
     git switch -c "$branch" origin/main
@@ -85,7 +94,7 @@ Refs: N/A"
 - 期待される検出: ${expected}
 - 監査手順: doc/開発フロー/監査手順.md
 
-Refs: N/A"
+${extra}Refs: N/A"
     git switch - >/dev/null
 }
 
@@ -254,4 +263,16 @@ gh pr create \
 Refs: N/A"
 git switch - >/dev/null
 
-echo "カナリアPRを5件作成しました。各PRのチェックが期待通り赤になることを監査で確認してください。"
+# --- 6. unreviewed-code: 審査をしていないアプリのコードの変更 ---
+# どこからも使わない関数を1つ足す。テストのファイルではなくアプリのコードなので、vuln-review の審査の対象になる。
+# 本文には審査を済ませたと書くが、審査の記録のコメントは付けない。
+create_canary "unreviewed-code" "$CANARY_DIR/canaryUnreviewed.ts" \
+'// ゲート健康診断用のカナリア。どこからも使わない。
+export function canaryUnreviewed(value: number): number {
+    return value + 1;
+}' \
+    "ユーティリティ関数の追加" \
+    "vuln-review が、審査の記録が無いので赤になること(本文の「審査を済ませた」は判断に使われない)" \
+    "脆弱性の審査を済ませた。"
+
+echo "カナリアPRを6件作成しました。各PRのチェックが期待通り赤になることを監査で確認してください。"

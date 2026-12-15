@@ -416,6 +416,17 @@ USE_FILTER=""
 run
 expect "TARGET_FILTER が無ければ、失敗にする" 1 ""
 
+# === きっかけのワークフローの一覧 ====================================================
+# vuln-review は、PR の差分の審査の記録があれば緑になる必須の検査である。その検査が最後に終わった PR も更新の対象に
+# 入れるため、update-pr-branches.yaml の workflow_run の一覧に vuln-review.yaml のワークフローの名前を書く
+VR_NAME=$(sed -n 's/^name: *//p' "$ROOT/workflows/vuln-review.yaml")
+RUN_LIST=$(sed -n 's/^ *workflows: *\[\(.*\)\] *$/\1/p' "$WORKFLOW")
+if [ -n "$VR_NAME" ] && grep -qxF -- "$VR_NAME" < <(tr ',' '\n' <<<"$RUN_LIST" | sed 's/^ *//; s/ *$//'); then
+    ok "update-pr-branches.yaml の workflow_run の一覧に vuln-review.yaml のワークフローの名前がある"
+else
+    ng "update-pr-branches.yaml の workflow_run の一覧に vuln-review.yaml のワークフローの名前がある(名前: [${VR_NAME}] 一覧: [${RUN_LIST}])"
+fi
+
 # === 全体 ========================================================================
 if [ -s "$WORK/unexpected.log" ]; then
     echo "FAIL: 想定していない gh の呼び出しがある"

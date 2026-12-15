@@ -166,13 +166,23 @@ fi
 RED_JSON='["dependency-review","escape-hatch","frontend-test","dependency-gate","pre-merge-check","dependency-cooldown","size-check","gitleaks"]'
 
 if selected fixable_real; then
-    expect_eq "dependency-review と approval_gated の5つの検査を除き、ほかの赤の検査を残す" \
+    expect_eq "直しても緑にならない検査を除き、ほかの赤の検査を残す" \
         '["frontend-test","gitleaks"]' "$(fixable_red_checks "$DIR/../audit/required-checks.json" "$RED_JSON")"
     expect_eq "期待一覧の approval_gated の検査は escape-hatch と size-check と dependency-gate と pre-merge-check と dependency-cooldown の5つ" \
         '["dependency-cooldown","dependency-gate","escape-hatch","pre-merge-check","size-check"]' \
         "$(jq -c '[.checks[] | select(.approval_gated == true) | .context] | sort' "$DIR/../audit/required-checks.json")"
     expect_eq "除く検査だけなら空の配列を出す" '[]' \
         "$(fixable_red_checks "$DIR/../audit/required-checks.json" '["dependency-review","escape-hatch"]')"
+fi
+
+if selected fixable_vuln_review; then
+    expect_eq "fixable_red_checks が vuln-review を外す" \
+        '["frontend-test"]' "$(fixable_red_checks "$DIR/../audit/required-checks.json" '["vuln-review","frontend-test"]')"
+    expect_eq "fixable_red_checks が vuln-review を外す: vuln-review だけが赤なら空の配列を出す" \
+        '[]' "$(fixable_red_checks "$DIR/../audit/required-checks.json" '["vuln-review"]')"
+    expect_eq "実物の期待一覧で、vuln-review は承認を待たない検査である(外すのは CAF_UNFIXABLE_CHECKS による)" \
+        'false' "$(jq -c '[.checks[] | select(.context == "vuln-review") | .approval_gated] | if length == 1 then .[0] else "件数: \(length)" end' \
+            "$DIR/../audit/required-checks.json")"
 fi
 
 if selected fixable_fake; then

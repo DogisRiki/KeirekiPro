@@ -26,7 +26,7 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$WORK/gitconfig"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 unset GIT_DIR GIT_WORK_TREE
 
-KNOWN_CASES="t_open_detaches_and_creates t_open_twice_same t_open_rejects_uncommitted t_open_failure_restores t_open_other_branch t_status_shows_record_and_changes t_status_shows_mismatch t_close_removes t_close_rejects_uncommitted t_close_cleans_mismatch t_open_rejects_missing_folder t_status_shows_missing_folder t_close_cleans_missing_folder t_open_rejects_broken_folder t_status_shows_broken_folder t_close_cleans_broken_empty_folder t_close_rejects_broken_folder_with_files t_close_from_other_after_origin_gone t_close_from_other_after_origin_pruned t_other_rejects_live_origin t_close_from_other_cleans_missing t_close_from_other_origin_broken t_close_from_other_rejects_broken_with_files t_status_lists_origin_gone t_takeover_moves_from_other t_takeover_own_folder t_takeover_rewrites_missing_record t_takeover_rejects_unusable t_takeover_rejects_existing_destination t_takeover_record_write_failure_restores t_takeover_detaches_branch t_takeover_rejects_uncommitted t_takeover_rejects_second_outside t_history_kept t_unreadable_record_present t_missing_record_open t_missing_record_close t_unreadable_record_without_worktree t_partial_record t_key_collision_keeps_other_record t_open_record_write_failure_restores t_close_message_on_branch t_git_runs_in_outside t_git_rejects_other_subcommands t_git_rejects_output_file t_git_fetch_only_origin t_git_merge_only_origin t_git_merge_conflict_then_commit t_commit_and_push t_push_never_forces t_commit_push_reject_main t_commit_rejects_other_forms t_run_uses_outside_folder t_run_rejects_outside t_run_rejects_symlink_outside t_shellcheck_runs_in_outside t_container_args t_container_rejects_other_options t_subcommands_need_usable_outside t_subcommands_reject_two_outsides t_open_rejects_non_branch"
+KNOWN_CASES="t_open_detaches_and_creates t_open_twice_same t_open_rejects_uncommitted t_open_failure_restores t_open_other_branch t_status_shows_record_and_changes t_status_shows_mismatch t_close_removes t_close_rejects_uncommitted t_close_cleans_mismatch t_open_rejects_missing_folder t_status_shows_missing_folder t_close_cleans_missing_folder t_open_rejects_broken_folder t_status_shows_broken_folder t_close_cleans_broken_empty_folder t_close_rejects_broken_folder_with_files t_close_from_other_after_origin_gone t_close_from_other_after_origin_pruned t_other_rejects_live_origin t_close_from_other_cleans_missing t_close_from_other_origin_broken t_close_from_other_rejects_broken_with_files t_status_lists_origin_gone t_takeover_moves_from_other t_takeover_own_folder t_takeover_rewrites_missing_record t_takeover_rejects_unusable t_takeover_rejects_existing_destination t_takeover_record_write_failure_restores t_takeover_detaches_branch t_takeover_rejects_uncommitted t_takeover_rejects_second_outside t_history_kept t_unreadable_record_present t_missing_record_open t_missing_record_close t_unreadable_record_without_worktree t_partial_record t_key_collision_keeps_other_record t_open_record_write_failure_restores t_close_message_on_branch t_git_runs_in_outside t_git_rejects_other_subcommands t_git_rejects_output_file t_git_fetch_only_origin t_git_merge_only_origin t_git_merge_conflict_then_commit t_commit_and_push t_push_stops_without_record t_push_with_record t_push_never_forces t_commit_push_reject_main t_commit_rejects_other_forms t_run_uses_outside_folder t_run_rejects_outside t_run_rejects_symlink_outside t_shellcheck_runs_in_outside t_container_args t_container_rejects_other_options t_subcommands_need_usable_outside t_subcommands_reject_two_outsides t_open_rejects_non_branch"
 if [ -n "${KP_TEST_CASE:-}" ]; then
     for c in $KP_TEST_CASE; do
         case " $KNOWN_CASES " in
@@ -1011,6 +1011,8 @@ t_commit_and_push() {
     expect_detached_at "$CLONE" "$FEAT_COMMIT" "commit のあとの会話の作業フォルダ" || return 1
     run_gw "$CLONE" push
     expect_rc 0 "push" || return 1
+    # 同じ作業フォルダの vuln-review.sh の check-push を呼び、origin の main に仕組みが無いので通る
+    expect_out_has "RESULT: not-installed" "push の前の check-push" || return 1
     [ "$(git -C "$ORIGIN" rev-parse feat/x)" = "$commit" ] || { echo "push が origin のブランチに届いていない"; return 1; }
 }
 
@@ -1065,6 +1067,73 @@ t_commit_push_reject_main() {
     expect_refused commit -F "$CASE_DIR/msg.txt" || return 1
     expect_refused push || return 1
     [ "$(git -C "$out" rev-parse HEAD)" = "$before" ] || { echo "ブランチを取り出していないのにコミットした"; return 1; }
+}
+
+# 偽の vuln-review.sh。引数と、呼ばれたときの git の最上位と、origin のブランチのコミットを calls に足し、
+# 同じフォルダの check-rc に書いた終了コードで終わる
+IFS= read -r -d '' FAKE_VR <<'SH' || true
+#!/bin/bash
+here=$(dirname "$0")
+printf '%s|%s|%s\n' "$*" "$(git rev-parse --show-toplevel)" "$(git ls-remote origin "refs/heads/$2" | cut -c1-40)" >>"$here/calls"
+echo "RESULT: fake"
+echo "偽の check-push の理由" >&2
+exit "$(cat "$here/check-rc")"
+SH
+
+# gate-work.sh の写しと偽の vuln-review.sh を、会話の作業フォルダの git が無視する場所に並べて置く。
+# 外の作業フォルダのブランチに1つコミットを足す。決める変数: FAKE_VR_DIR NEW_COMMIT
+setup_fake_check_push() { # <場合の名前>
+    setup_open "$1" || return 1
+    local base="$CLONE/.claude/worktrees/gw-copy/.claude/scripts"
+    mkdir -p "$base/gate-work" "$base/vuln-review" || return 1
+    cp "$GW" "$base/gate-work/gate-work.sh" || return 1
+    FAKE_VR_DIR="$base/vuln-review"
+    printf '%s' "$FAKE_VR" >"$FAKE_VR_DIR/vuln-review.sh"
+    printf 'new\n' >"$OUT_DIR/new.txt"
+    git -C "$OUT_DIR" add new.txt || return 1
+    git -C "$OUT_DIR" commit -q -m new || return 1
+    NEW_COMMIT=$(git -C "$OUT_DIR" rev-parse HEAD) || return 1
+}
+
+# 写しの gate-work.sh を、会話の作業フォルダを今の場所にして、相対のパスで動かす。結果の置き方は run_gw と同じ
+run_gw_copy() { # <偽の check-push の終了コード> <サブコマンド> [<引数>]...
+    printf '%s\n' "$1" >"$FAKE_VR_DIR/check-rc"
+    shift
+    G_OUT="$CASE_DIR/out.txt"
+    G_ERR="$CASE_DIR/err.txt"
+    (cd "$CLONE" && bash .claude/worktrees/gw-copy/.claude/scripts/gate-work/gate-work.sh "$@") >"$G_OUT" 2>"$G_ERR"
+    G_RC=$?
+}
+
+# 偽の check-push が、外の作業フォルダのブランチの名前で、会話の作業フォルダの中で、push の前に1回だけ呼ばれたこと
+expect_check_push_called() { # <説明>
+    local want="check-push feat/x|$TOP|$FEAT_COMMIT" got
+    got=$(cat "$FAKE_VR_DIR/calls" 2>/dev/null)
+    [ "$got" = "$want" ] && return 0
+    echo "$1: check-push の呼ばれ方が [$got] で、[$want] ではない"
+    return 1
+}
+
+t_push_stops_without_record() {
+    local rc
+    for rc in 1 2; do
+        setup_fake_check_push "push_check_$rc" || return 1
+        run_gw_copy "$rc" push
+        expect_rc "$rc" "check-push が終了コード $rc のときの push" || return 1
+        expect_reason_has "check-push が終了コード $rc で終わったので、push しませんでした" "check-push が終了コード $rc のときの push" || return 1
+        grep -qF '偽の check-push の理由' "$G_ERR" || { echo "check-push の理由を出していない"; cat "$G_ERR"; return 1; }
+        expect_check_push_called "check-push が終了コード $rc のとき" || return 1
+        [ "$(git -C "$ORIGIN" rev-parse feat/x)" = "$FEAT_COMMIT" ] ||
+            { echo "check-push が終了コード $rc なのに push した"; return 1; }
+    done
+}
+
+t_push_with_record() {
+    setup_fake_check_push push_check_ok || return 1
+    run_gw_copy 0 push
+    expect_rc 0 "check-push が終了コード0のときの push" || return 1
+    expect_check_push_called "check-push が終了コード0のとき" || return 1
+    [ "$(git -C "$ORIGIN" rev-parse feat/x)" = "$NEW_COMMIT" ] || { echo "check-push が終了コード0なのに push していない"; return 1; }
 }
 
 t_commit_rejects_other_forms() {
@@ -1328,6 +1397,8 @@ run_test "git merge は origin/main と origin/<ブランチ> だけを受け付
 run_test "git merge の衝突を直して commit で終えられ、--abort で取り消せる(要件1の1)" t_git_merge_conflict_then_commit
 run_test "commit が外の作業フォルダのブランチにコミットし、push が origin のブランチに届く(要件1の1)" t_commit_and_push
 run_test "push が強制の push をしない(要件1の1)" t_push_never_forces
+run_test "合う記録が無ければ push せず、check-push の理由を出す(要件5の1)" t_push_stops_without_record
+run_test "合う記録があれば push する(要件5の1)" t_push_with_record
 run_test "commit と push が、外の作業フォルダのブランチが main のときとブランチを取り出していないときに拒む(要件1の1)" t_commit_push_reject_main
 run_test "commit が -F とメッセージのファイルのほかの形を拒む(要件1の1)" t_commit_rejects_other_forms
 run_test "run が cwd を外の作業フォルダにしてスクリプトを動かし、終了コードをそのまま返す(要件1の2)" t_run_uses_outside_folder
