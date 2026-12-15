@@ -40,6 +40,9 @@ const (
 
 	// MessagePDFTimeout は、PDF が pdfExportTimeout で作り終わらないときの文言である。
 	MessagePDFTimeout = "PDFを作成できませんでした。少し待ってからもう一度お試しください。"
+	// MessagePDFLimited は、利用者が直前の pdfCountWindow に pdfCountLimit 件の PDF を作っていて、PDF を作らずに断るときの
+	// 文言である。画面は、少し待ってからもう一度試すよう知らせる同じ文言を見せる。
+	MessagePDFLimited = MessagePDFTimeout
 
 	// MessageCopySourceOverLimit は、コピー元の経歴書の項目の数か、プロジェクトの技術スタックの名前の数か長さが上限を超えるときの文言である。
 	MessageCopySourceOverLimit = "コピー元の職務経歴書の項目の数、または技術スタックの名前の数か長さが上限を超えているため、作成できません。"

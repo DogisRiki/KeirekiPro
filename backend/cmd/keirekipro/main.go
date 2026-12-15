@@ -219,8 +219,10 @@ func run(ctx context.Context, d deps) int {
 		return fail(logger, "startup_failed", "PDF を作る部品を起動できません", err)
 	}
 	defer engine.Close()
-	// 経歴書の処理は、PDF の出力に、起動した PDF を作る部品を使う
-	resumeService := resume.New(resume.Deps{Pool: pool, Now: time.Now, PDF: engine, Logger: logging.Named(logger, "resume")})
+	// 経歴書の処理は、PDF の出力に、起動した PDF を作る部品と、利用者ごとに作った PDF の数を数える Redis を使う
+	resumeService := resume.New(resume.Deps{
+		Pool: pool, Now: time.Now, PDF: engine, Redis: store, Logger: logging.Named(logger, "resume"),
+	})
 
 	listener, err := d.listen()
 	if err != nil {
