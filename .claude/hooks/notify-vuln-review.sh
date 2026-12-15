@@ -24,8 +24,7 @@ payload=$(cat)
 LIB="$(cd "$(dirname "$0")" && pwd)/../scripts/vuln-review/lib.sh"
 
 # gh pr list の答えから、知らせる PR の番号を「#<番号>」の形で空白でつないで出す。答えの形が違えば終了コード2で終わる
-PICK_PERL=$(
-    cat <<'EOF'
+read -r -d '' PICK_PERL <<'EOF' || true
 use strict;
 use warnings;
 use JSON::PP;
@@ -48,11 +47,9 @@ for my $pr (@$prs) {
 }
 print join(' ', @numbers);
 EOF
-)
 
 # Claude に渡す文を、SessionStart の hookSpecificOutput の JSON にして出す
-OUTPUT_PERL=$(
-    cat <<'EOF'
+read -r -d '' OUTPUT_PERL <<'EOF' || true
 use strict;
 use warnings;
 use JSON::PP;
@@ -61,7 +58,6 @@ print JSON::PP->new->canonical->encode({
     hookSpecificOutput => { hookEventName => 'SessionStart', additionalContext => $text },
 }), "\n";
 EOF
-)
 
 cwd=$(printf '%s' "$payload" | perl -MJSON::PP -e '
     my $d = eval { JSON::PP->new->decode(do { local $/; <STDIN> }) };

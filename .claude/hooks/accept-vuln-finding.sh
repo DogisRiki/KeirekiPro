@@ -19,8 +19,7 @@ set -uo pipefail
 LIB="$(cd "$(dirname "$0")" && pwd)/../scripts/vuln-review/lib.sh"
 
 # 入力の JSON から、コマンドの名前、作業フォルダ、指摘の番号(空白で分け、重なりを除く)を1行ずつ出す
-PARSE_PERL=$(
-    cat <<'EOF'
+read -r -d '' PARSE_PERL <<'EOF' || true
 use strict;
 use warnings;
 use JSON::PP;
@@ -32,11 +31,9 @@ my %seen;
 my @ids = grep { !$seen{$_}++ } split ' ', $args;
 print "$name\n$cwd\n", join(' ', @ids), "\n";
 EOF
-)
 
 # 審査の指摘の JSON と番号を受け、番号ごとに、残った指摘なら「OK<タブ>番号<タブ>場所」を、そうでなければ「NG<タブ>番号」を出す
-CHECK_PERL=$(
-    cat <<'EOF'
+read -r -d '' CHECK_PERL <<'EOF' || true
 use strict;
 use warnings;
 use JSON::PP;
@@ -54,12 +51,10 @@ for my $id (@ids) {
     }
 }
 EOF
-)
 
 # 審査の状態のファイル、控えのフォルダ、一時ファイルの名前に付ける数、日時、審査の番号と、番号とコードの文字の組を受ける。
 # 番号ごとに控えを一時ファイル(.<番号>.json.tmp.<数>)に書き、1行目に残った番号を、2行目に書き換えた指摘の JSON を出す
-WRITE_PERL=$(
-    cat <<'EOF'
+read -r -d '' WRITE_PERL <<'EOF' || true
 use strict;
 use warnings;
 use JSON::PP;
@@ -87,11 +82,9 @@ for my $f (@{ $review->{findings} }) {
 }
 print join(' ', @left), "\n", $json->encode($review->{findings}), "\n";
 EOF
-)
 
 # Claude に渡す文を、UserPromptExpansion の hookSpecificOutput の JSON にして出す
-OUTPUT_PERL=$(
-    cat <<'EOF'
+read -r -d '' OUTPUT_PERL <<'EOF' || true
 use strict;
 use warnings;
 use JSON::PP;
@@ -100,7 +93,6 @@ print JSON::PP->new->canonical->encode({
     hookSpecificOutput => { hookEventName => 'UserPromptExpansion', additionalContext => $text },
 }), "\n";
 EOF
-)
 
 # 使い方: stop <理由>   理由を標準エラーに出して、終了コード2で終わる
 stop() {

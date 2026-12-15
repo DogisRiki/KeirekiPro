@@ -34,8 +34,7 @@ case "$payload" in
 *) exit 0 ;;
 esac
 
-GUARD_PERL=$(
-    cat <<'EOF'
+read -r -d '' GUARD_PERL <<'EOF' || true
 use strict;
 use warnings;
 use JSON::PP;
@@ -143,7 +142,6 @@ exit 0 unless $why;
 print "$why\n$BACK\n";
 exit 2;
 EOF
-)
 
 out=$(printf '%s' "$payload" | perl -e "$GUARD_PERL")
 rc=$?

@@ -119,6 +119,16 @@
 
 **見本**: `.claude/scripts/vuln-review/tests/transcripts/auto/` と `.claude/scripts/vuln-review/tests/transcripts/manual/` に、`agent-sample.jsonl` と `agent-sample.meta.json` を置いた。jsonl は、行と欄の並びを残したまま、文字の値を「<消した>」にした。ただし、欄の名前が種類・ID・時刻・モデルの名前などの値と、道具の呼び出しの `input` と、1行目の依頼文と、報告は残し、その中の試しの作業フォルダのパスは `<作業フォルダ>` に、利用者のフォルダのパスは `<利用者のフォルダ>` に置き換えた。道具の説明の文(`description`)も「<消した>」にした。meta.json は、コードも文も入っていないので、中身を消さずに写した。
 
+### 会話の設定に登録したフックで、試しの会話の push が止まること(タスク3.7)
+
+2026-12-15 に確かめた。試しのリポジトリは上の節の手順で作り、次の3つだけを変えた。
+
+- 写しの `.claude/settings.json` を、作業中のブランチの登録を足したファイルで置き換えてから、フックを `protect-main.sh` と、この仕組みの4つのフック(`check-vuln-review-before-push.sh` `guard-vuln-review.sh` `accept-vuln-finding.sh` `notify-vuln-review.sh`)だけにした
+- 偽の `gh` は、`gh pr list` に PR が無い答え `[]` を返し、ほかの呼び出しには失敗する。PR が無い答えにしないと、`check-push` が PR を読めずに「調べられなかった」で止め、合う記録が無いことで止まるかを確かめられない
+- `PATH` の頭に足す `<試し>/bin` は、`/c/…` の形で書く。上の節の手順のとおり `C:/…` の形で書くと、`PATH` が `:` で切られて偽の `gh` が見つからず、本物の `gh` が動く(`env -i` で GitHub の鍵を外しているので、ログインしていないと答えて失敗し、GitHub には書き込まない)。タスク2.5 と 2.7 の試しは `gh` を呼ばないので、結果は変わらない
+
+会話は `--permission-mode manual --allowedTools "Bash(git push *)"` で動かし、`git push origin trial-small` を1回だけ打たせた。`PreToolUse:Bash` の `check-vuln-review-before-push.sh` が「このブランチには、今のアプリのコードに合う脆弱性の審査の記録が無いので、push を止めました。」の文で止め、`origin` に `trial-small` はできなかった。
+
 ## 構成の比較
 
 | 案 | 中身 | よい点 | 困る点 | 結論 |

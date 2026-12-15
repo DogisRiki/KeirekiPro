@@ -308,11 +308,11 @@ if want "フック: 入力の JSON を読めないときと、check-push が途�
     branch work hook-fail
     commit work backend/a.go "$APP_CHANGE"
     rc=0
-    printf '{"tool_name":"Bash","tool_input":{"command":"git push origin hook-fail"' | bash "$HOOK" >/dev/null 2>"$WORK/hook-err" || rc=$?
+    printf '{"tool_name":"Bash","tool_input":{"command":"git push origin hook-fail"' | env -u GITHUB_ACTIONS bash "$HOOK" >/dev/null 2>"$WORK/hook-err" || rc=$?
     expect_eq "push の文字があって JSON を読めない入力を止める" "$rc" 2
     expect_hook_err "入力を読めないことを出す" "フックの入力を読めない"
     rc=0
-    printf 'not json' | bash "$HOOK" >/dev/null 2>&1 || rc=$?
+    printf 'not json' | env -u GITHUB_ACTIONS bash "$HOOK" >/dev/null 2>&1 || rc=$?
     expect_eq "push の文字が無ければ、JSON を読めなくても通す" "$rc" 0
     url=$(git_in work remote get-url origin)
     git_in work remote set-url origin "$WORK/no-such-origin.git"

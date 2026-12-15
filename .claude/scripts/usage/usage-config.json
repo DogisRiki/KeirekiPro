@@ -70,7 +70,8 @@
   "roles": {
     "agent_types": {
       "spec-reviewer": "spec の審査役",
-      "spec-style-checker": "書き方の点検役"
+      "spec-style-checker": "書き方の点検役",
+      "vuln-reviewer": "脆弱性の審査役"
     },
     "verdict": "タスクごとの確認役",
     "next_action": "原因を調べる補助役"

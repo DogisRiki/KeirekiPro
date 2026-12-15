@@ -696,8 +696,7 @@ latest_record() {
 
 # gh api --paginate のコメントの一覧を標準入力から読み、コメントを @comments に入れる perl の文。
 # --paginate はページごとの JSON の配列を続けて出すので、配列を順に読む。一覧の形が違えば終了コード2で終わる
-READ_COMMENTS_PERL=$(
-    cat <<'EOF'
+read -r -d '' READ_COMMENTS_PERL <<'EOF' || true
     my $json = JSON::PP->new->utf8;
     my @comments;
     my $ok = eval {
@@ -714,7 +713,6 @@ READ_COMMENTS_PERL=$(
         exit 2 unless ref $c eq "HASH" && defined $c->{id} && $c->{id} =~ /\A[1-9][0-9]*\z/;
     }
 EOF
-)
 
 # 使い方: own_comment <gh の利用者> <名前空間> <行の名前> < <gh api --paginate のコメントの一覧>
 #   その利用者が書いた、その PC の審査の記録のコメントのうち、いちばん古いものの番号を出す。無ければ何も出さない。

@@ -207,7 +207,7 @@
   - _対象の部品: notify-vuln-review.sh_
   - _依存: 3.1_
 
-- [ ] 3.7 フックを会話の設定に登録し、保護の一覧と集計の設定を直す
+- [x] 3.7 フックを会話の設定に登録し、保護の一覧と集計の設定を直す
 
   Claude は、`.claude/settings.json` に、タスク3.2、3.4、3.5、3.6で作った4つのフック `check-vuln-review-before-push.sh` `guard-vuln-review.sh` `accept-vuln-finding.sh` `notify-vuln-review.sh` の登録と、`vuln-review.sh` の許可を足す。Claude は、`.claude/scripts/gate-guard/protected.json` に、design に書いた行を足す。Claude は、`.claude/scripts/usage/usage-config.json` の `roles.agent_types` に、脆弱性の審査役の名前を足す。このタスクは、4つのフックを1つの設定に結び付ける結合のタスクである。
   - 完了の確かめ方: 次の5つを満たす
@@ -422,3 +422,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - guard-vuln-review.sh は、3.7 で登録したあと、accept-vuln-finding.sh と vuln-review/ の lib.sh と read-review.pl を名前に含むコマンドを、テストを流す形(2>&1 と /dev/null への向け先と、head などへの | は付けてよい)、git の add diff log show status と commit -F、grep と rg(--pre を除く)と shellcheck のほかはすべて止める。cat や sed で中身を見るのも止まるので、中身は Read の道具で読む。入力の文字の速い判定は大文字と小文字を区別しないので、PC の審査のフォルダは前の . を付けた .keirekipro で見る(リポジトリの名前 KeirekiPro が作業の場所に必ず入るため)。設計の表の3つの環境変数のほかに、Windows で read-review.pl が会話の記録を探す場所を決める USERPROFILE も止める。これらの部品の名前を本文に書く gh pr create や git commit -m や echo も止まるので、3.7 で登録したあとは、本文をファイルに書いて --body-file や -F で渡す(3.4)
 - accept-vuln-finding.sh は、accepted/<指摘>.json に id review n kind place description code accepted_at を書き、残りが0件なら reviews/<番号>.json の status を recorded にし、targets/<対象>.json の remaining_count を0に戻す。途中で失敗したら、審査と対象の状態のファイルを写しから戻す(3.5)
 - notify-vuln-review.sh は、origin/main を取ってこず、手元の origin/main の一覧で登録を見る(会話の始まりを遅らせないため)。gh pr list には、初期値の30件で見落とさないよう --limit 100 を付けた。PR の検査の一覧に vuln-review が古い赤と新しい緑の2つあると赤として知らせるので、5.1 のスキルでは、審査を始める前に PR の今の検査の状態を見る(3.6)
+- スクリプトの中に perl の本文を置くときは、`read -r -d '' <変数> <<'EOF' || true` で読み込む。`<変数>=$(cat <<'EOF' … EOF)` の形は、bash 3.2 がコマンド置換の中のヒアドキュメントでも括弧と逆引用符の対応を数えるため、閉じていない `(` を含む正規表現で構文エラーになる(guard-vuln-review.sh が bash:3.2 のコンテナで落ちた)。同じ形の accept-vuln-finding.sh、notify-vuln-review.sh、vuln-review.sh も直した。テストは、CI が GITHUB_ACTIONS=true で流すので、push のフックを終了コード2で止まると確かめる呼び出しには env -u GITHUB_ACTIONS を付ける(3.7)
