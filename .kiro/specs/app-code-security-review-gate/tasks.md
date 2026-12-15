@@ -55,7 +55,7 @@
   - _要件: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.3_
   - _対象の部品: vuln-reviewer_
 
-- [ ] 2.3 審査の材料と依頼文を作る `start` を作る
+- [x] 2.3 審査の材料と依頼文を作る `start` を作る
 
   Claude は、部品「vuln-review.sh」のサブコマンド `start` のうち、対象を決め、`not-ready` `not-needed` `recorded` `ready` の4つの答えを返し、`ready` のときに材料のフォルダと依頼文を作る部分を作る。残りの3つの答えは、タスク2.4で足す。`start` は、判定の2つのスクリプト `vuln-review-app-tree.pl` と `vuln-review-match.sh` を `git show origin/main:<パス>` で取り出して動かす。あわせて、Claude は、`.claude/scripts/vuln-review/tests/test-vuln-review.sh` を作る。このテストは、一時のリポジトリの `origin` の main に、大きなまとまり1で作った `vuln-review-app-tree.pl` と `vuln-review-match.sh` と、試しの鍵の一覧を入れておく。
   - 完了の確かめ方: Git Bash で、`test-vuln-review.sh` の、材料と4つの答えの場合がすべて通る。1000行を超える差分と、1000文字を超える行のある差分で、どの差分のファイルも1000行かつ40KB以内になる
@@ -411,3 +411,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - テストで perl の置き換えの式を一重引用符で渡すとき、`$1` を書くと shellcheck の SC2016 で CI が落ちる。前に足す式は `(?=…)`、後ろに足す式は `\K` で書く(1.3)
 - Claude の Bash では git と ssh-keygen に /tmp で始まるパスを渡すと読めない(パスの書き換えを止めてあるため)。テストは、一時フォルダに cd してから相対のパスで渡す(2.1)
 - 審査役の定義は、報告の見本を ```markdown の囲みに入れている。審査役が囲みごと報告を返すことがあるので、`read-review.pl` は囲みのある報告も読めるようにする(2.2)
+- 状態のファイルの欄の名前: reviews/<番号>.json は target session base head tree request diff_files materials started_at status findings、targets/<対象>.json は running running_since last、accepted/<指摘>.json は kind place description code accepted_at。差分の材料で折り返した行の続きは、頭に「\> 」を付ける(2.3)
