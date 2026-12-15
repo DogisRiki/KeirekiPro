@@ -21,6 +21,7 @@ CASE_HOOK=show_case
 export LC_ALL=C
 # 呼び出し元の git のフックの中で流しても、一時のリポジトリだけを使う
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+FORCE_HEAD=
 
 NAMESPACE=keirekipro-vuln-review
 PR=7
@@ -132,6 +133,7 @@ add_check() {
 }
 
 # 使い方: run_check [引数…]   main を取り出した新しい作業フォルダで、PR の今の head を判定させる。
+#   FORCE_HEAD に値があれば、PR の head の代わりに渡す。CI の環境変数 HEAD_SHA と名前が重ならないようにした
 #   終了コードを RC に、標準出力と標準エラーを合わせて OUT に入れる
 run_check() {
     local head
@@ -139,7 +141,7 @@ run_check() {
     rm -rf "$WORK/checkout"
     (cd "$WORK" && git clone -q origin.git checkout) || ng "テストの準備: origin を取り出せない"
     RC=0
-    OUT=$(cd "$WORK/checkout" && bash "$SCRIPT" "$PR" "${HEAD_SHA:-$head}" "$@" 2>&1) || RC=$?
+    OUT=$(cd "$WORK/checkout" && bash "$SCRIPT" "$PR" "${FORCE_HEAD:-$head}" "$@" 2>&1) || RC=$?
 }
 
 # 使い方: expect_result <名前> <終了コード> <出力の1行目>   失敗のときは、続く行が審査の始め方の文だけであることも確かめる
@@ -300,9 +302,9 @@ if want messages; then
     git checkout -q pr
     run_check
     expect_result "${label}: 判定ができない" 2 "$UNABLE: vuln-review-match.sh"
-    HEAD_SHA=0123456789abcdef0123456789abcdef01234567
+    FORCE_HEAD=0123456789abcdef0123456789abcdef01234567
     run_check
-    unset HEAD_SHA
+    FORCE_HEAD=
     expect_result "${label}: head のコミットが無い" 2 "$UNABLE: git fetch"
     # 番号 8 の PR は origin に無い
     RC=0
