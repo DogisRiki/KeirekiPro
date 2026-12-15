@@ -1169,10 +1169,10 @@ func TestRun_PassesResumeHandlers(t *testing.T) {
 	}
 }
 
-// 入口が、起動した PDF を作る部品を経歴書の処理に渡すことを、ログインした利用者が、出力の前提を満たす経歴書を設定を
-// 付けた出力で PDF にする要求が、200 と application/pdf と %PDF- で始まる本文で答えられることで確かめる(要件1の
-// 受入基準3)。internal/resume と internal/httpapi のテストは PDF の部品を自分で渡すので、main.go が渡し忘れても
-// 通ってしまうためである。
+// 入口が、起動した PDF を作る部品と、PDF の数を数える Redis を経歴書の処理に渡すことを、ログインした利用者が、出力の
+// 前提を満たす経歴書を設定を付けた出力で PDF にする要求が、200 と application/pdf と %PDF- で始まる本文で答えられることで
+// 確かめる(要件1の受入基準3)。internal/resume と internal/httpapi のテストは PDF の部品と Redis を自分で渡すので、
+// main.go が渡し忘れても通ってしまうためである。
 func TestRun_PassesPDFEngineToResume(t *testing.T) {
 	name := newDatabase(t)
 	pool := connect(t, name)

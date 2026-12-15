@@ -74,6 +74,8 @@ func (s *Service) ExportResumeWithSettings(ctx context.Context, userID uuid.UUID
 
 // export は、経歴書を読み、出力の前提を確かめてから、出力を作る。PDF の部品が無いときは、データベースを読む前に誤りを返す。
 // 経歴書の ID が読めないとき、経歴書が無いとき、ほかの利用者の経歴書のときは、どれも 404 の誤りを返す。
+// PDF は、経歴書の ID を読めたら、データベースを読む前に1件数える(countPDF)。上限に達していれば、PDF を作らずに
+// MessagePDFLimited の誤りを返す。
 // PDF は、利用者の順番が来てから経歴書を読む。待つ要求に、経歴書の中身とデータベースの接続を持たせないためである。
 func (s *Service) export(ctx context.Context, userID uuid.UUID, resumeID string, format ExportFormat,
 	settings func() (pdfSettings, error), inline bool,
@@ -84,6 +86,15 @@ func (s *Service) export(ctx context.Context, userID uuid.UUID, resumeID string,
 	id, ok := parseID(resumeID)
 	if !ok {
 		return Export{}, errResumeNotFound()
+	}
+	if format == ExportPDF {
+		counted, err := s.countPDF(ctx, userID)
+		if err != nil {
+			return Export{}, err
+		}
+		if !counted {
+			return Export{}, auth.ErrBusiness(MessagePDFLimited)
+		}
 	}
 	build := func(ctx context.Context) (Export, error) {
 		r, found, err := poolStore(s.deps.Pool).findResume(ctx, userID, id)

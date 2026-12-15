@@ -206,6 +206,24 @@ func TestExport_NilPDFRenderer(t *testing.T) {
 	}
 }
 
+// TestExport_NilRedis は、PDF の数を数える Redis が nil のときに PDF を求めると、PDF を作らずに組み立ての誤りになることを確かめる。
+func TestExport_NilRedis(t *testing.T) {
+	renderer := &fakePDFRenderer{Body: []byte("%PDF")}
+	svc := New(Deps{PDF: renderer})
+	ctx := context.Background()
+	resumeID := uuid.NewString()
+
+	if _, err := svc.ExportResume(ctx, uuid.New(), resumeID, ExportPDF); !errors.Is(err, errPDFCounterMissing) {
+		t.Errorf("設定を付けない PDF の誤りが %v。期待は %v", err, errPDFCounterMissing)
+	}
+	if _, err := svc.ExportResumeWithSettings(ctx, uuid.New(), resumeID, []byte(validExportPDFBody)); !errors.Is(err, errPDFCounterMissing) {
+		t.Errorf("設定を付けた PDF の誤りが %v。期待は %v", err, errPDFCounterMissing)
+	}
+	if renderer.Calls != 0 {
+		t.Errorf("Redis が無いのに、偽の部品が %d 回呼ばれた", renderer.Calls)
+	}
+}
+
 // pdfTakes は、d で作り終わる PDF の出力の代わりである。ctx が先に終われば、ctx の誤りを返す。
 func pdfTakes(d time.Duration) func(ctx context.Context) (Export, error) {
 	return func(ctx context.Context) (Export, error) {

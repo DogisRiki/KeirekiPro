@@ -74,16 +74,19 @@ func loadExportFixtures(t *testing.T) {
 	}
 }
 
-// exportService は、偽の PDF の部品を渡した Service を返す。
-func exportService(renderer *fakePDFRenderer) *Service {
-	return New(Deps{Pool: testPool, PDF: renderer})
+// exportService は、偽の PDF の部品とテストの Valkey を渡した Service を返す。初期のデータの2人の利用者が作った PDF の数を、
+// 今とテストの終わりに消す。ほかのテストで作った PDF の数が、このテストの PDF を上限で断らないようにするためである。
+func exportService(t *testing.T, renderer *fakePDFRenderer) *Service {
+	t.Helper()
+	svc, _ := pdfLimitService(t, renderer)
+	return svc
 }
 
 // TestExportIntegration_MarkdownMatchesGolden は、経歴書5件の設定を付けない Markdown が、
 // testdata/export/markdown/ に置いた正解のファイルと1バイトも違わないことを確かめる(要件2の受入基準2)。
 func TestExportIntegration_MarkdownMatchesGolden(t *testing.T) {
 	loadExportFixtures(t)
-	svc := exportService(&fakePDFRenderer{})
+	svc := exportService(t, &fakePDFRenderer{})
 	for _, n := range []string{"601", "201", "301", "401", "701"} {
 		t.Run(n, func(t *testing.T) {
 			want, err := fs.ReadFile(os.DirFS(filepath.Join("testdata", "export", "markdown")), n+".md")
@@ -109,7 +112,7 @@ func TestExportIntegration_MarkdownMatchesGolden(t *testing.T) {
 // 出力の前提を満たすときも満たさないときも、無い経歴書と同じ誤りを返すことを確かめる(要件3の受入基準3、要件4の受入基準1)。
 func TestExportIntegration_OtherUserIsNotFound(t *testing.T) {
 	loadExportFixtures(t)
-	svc := exportService(&fakePDFRenderer{Body: []byte("%PDF")})
+	svc := exportService(t, &fakePDFRenderer{Body: []byte("%PDF")})
 	ctx := t.Context()
 
 	// 同じ経歴書を持ち主が求めると、出力できることと、出力の前提で断ることを先に確かめる。
@@ -150,7 +153,7 @@ func TestExportIntegration_OtherUserIsNotFound(t *testing.T) {
 // 断る本文の要求に本文の誤りで答えることを確かめる(要件3の受入基準4)。
 func TestExportIntegration_RejectBodyFirst(t *testing.T) {
 	loadExportFixtures(t)
-	svc := exportService(&fakePDFRenderer{Body: []byte("%PDF")})
+	svc := exportService(t, &fakePDFRenderer{Body: []byte("%PDF")})
 	for _, body := range []string{
 		`{"format":`,
 		`{"format":"pdf","disposition":"inline"}`,
@@ -181,7 +184,7 @@ func TestExportIntegration_RejectBodyFirst(t *testing.T) {
 // 退会すると利用者の行と経歴書が消えるので、退会した利用者は、データベースに居ない利用者の ID で表す。
 func TestExportIntegration_DeletedUser(t *testing.T) {
 	loadExportFixtures(t)
-	svc := exportService(&fakePDFRenderer{Body: []byte("%PDF")})
+	svc := exportService(t, &fakePDFRenderer{Body: []byte("%PDF")})
 	deleted := uuid.New()
 	for _, resumeID := range []string{exportMissingResumeID, exportReadyResumeID} {
 		_, err := svc.ExportResume(t.Context(), deleted, resumeID, ExportPDF)
@@ -232,7 +235,7 @@ func assertSnapshotHasAllSections(t *testing.T, resumeID, snapshot string) {
 // TestExportIntegration_NoWrite は、4種類の出力のあとに、経歴書の行と6つの欄の項目が変わっていないことを確かめる(要件6の受入基準1)。
 func TestExportIntegration_NoWrite(t *testing.T) {
 	loadExportFixtures(t)
-	svc := exportService(&fakePDFRenderer{Body: []byte("%PDF")})
+	svc := exportService(t, &fakePDFRenderer{Body: []byte("%PDF")})
 	ctx := t.Context()
 	before := resumeSnapshot(t, exportFullResumeID)
 	assertSnapshotHasAllSections(t, exportFullResumeID, before)
@@ -266,7 +269,7 @@ func TestExportIntegration_PDFReceivesHTML(t *testing.T) {
 		renderer := &fakePDFRenderer{Body: []byte("%PDF-設定を付けた出力")}
 		body := `{"format":"pdf","disposition":"inline","pdfSettings":{"fontFamily":"NotoSerifJP",` +
 			`"fontSizes":{"title":20.5,"date":9,"fullName":13,"sectionHeading":14.5},"tableHeaderColor":{"rgb":{"r":18,"g":52,"b":171}}}}`
-		got, err := exportService(renderer).ExportResumeWithSettings(ctx, exportUser1, exportFullResumeID, []byte(body))
+		got, err := exportService(t, renderer).ExportResumeWithSettings(ctx, exportUser1, exportFullResumeID, []byte(body))
 		if err != nil {
 			t.Fatalf("PDF を出力できません: %v", err)
 		}
@@ -290,7 +293,7 @@ func TestExportIntegration_PDFReceivesHTML(t *testing.T) {
 
 	t.Run("設定を付けない出力は既定の設定", func(t *testing.T) {
 		renderer := &fakePDFRenderer{Body: []byte("%PDF-既定の設定")}
-		got, err := exportService(renderer).ExportResume(ctx, exportUser1, exportFullResumeID, ExportPDF)
+		got, err := exportService(t, renderer).ExportResume(ctx, exportUser1, exportFullResumeID, ExportPDF)
 		if err != nil {
 			t.Fatalf("PDF を出力できません: %v", err)
 		}
@@ -322,7 +325,7 @@ func mustGetResume(t *testing.T, userID uuid.UUID, resumeID string) Resume {
 func TestExportIntegration_PDFWaitsForTurn(t *testing.T) {
 	loadExportFixtures(t)
 	rendering, finish := make(chan struct{}, 2), make(chan struct{})
-	svc := exportService(&fakePDFRenderer{Body: []byte("%PDF"), Wait: func(context.Context) {
+	svc := exportService(t, &fakePDFRenderer{Body: []byte("%PDF"), Wait: func(context.Context) {
 		rendering <- struct{}{}
 		<-finish
 	}})
