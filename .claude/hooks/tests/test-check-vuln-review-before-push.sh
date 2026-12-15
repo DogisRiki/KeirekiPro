@@ -235,4 +235,97 @@ if want "GitHub を読めないときと、引数が違うときは、終了コ�
     expect_eq "引数が2つの check-push" "$rc" 2
 fi
 
+# --- フック(check-vuln-review-before-push.sh)----------------------------------------
+
+HOOK="$ROOT/.claude/hooks/check-vuln-review-before-push.sh"
+# 使い方: run_hook <PC の審査のフォルダ> <道具の名前> <command> [<作業の場所>]
+#   フックに道具の入力の JSON を渡し、標準エラーを $WORK/hook-err に書く。終了コードを返す。作業の場所の既定は $WORK/work
+run_hook() {
+    : >"$GH_DATA/calls"
+    perl -MJSON::PP -e 'print JSON::PP->new->encode({tool_name => $ARGV[0], tool_input => {command => $ARGV[1]}, cwd => $ARGV[2]})' \
+        "$2" "$3" "${4:-$WORK/work}" |
+        env -u GITHUB_ACTIONS KP_VULN_REVIEW_HOME="$1" bash "$HOOK" >/dev/null 2>"$WORK/hook-err"
+}
+# 使い方: expect_hook <名前> <期待する終了コード> <PC の審査のフォルダ> <道具の名前> <command> [<作業の場所>]
+expect_hook() {
+    local label="$1" want_rc="$2" rc=0
+    shift 2
+    run_hook "$@" || rc=$?
+    expect_eq "$label" "$rc" "$want_rc"
+    if [ "$rc" -ne "$want_rc" ]; then echo "    標準エラー: $(cat "$WORK/hook-err")" >&2; fi
+}
+# 使い方: expect_hook_err <名前> <文字>   直前のフックの標準エラーに、その文字があるかを確かめる
+expect_hook_err() {
+    if grep -qF -- "$2" "$WORK/hook-err"; then ok "$1"; else ng "$1: 標準エラーに [$2] がありません: [$(cat "$WORK/hook-err")]"; fi
+}
+
+if want "フック: git push origin の形と、-u を付けた形を判定し、ほかの形の push と、PowerShell とターミナルの push は止めて、決まった形を案内する"; then
+    branch work hook-form
+    commit work backend/a.go "$APP_CHANGE"
+    record_line "$OWNER_HOME" RECDD work >/dev/null || ng "テストの準備: PC の記録を作れません"
+    expect_hook "git push origin <ブランチ> で、合う記録があれば通す" 0 "$OWNER_HOME" Bash "git push origin hook-form"
+    expect_hook "git push -u origin <ブランチ> で、合う記録があれば通す" 0 "$OWNER_HOME" Bash "git push -u origin hook-form"
+    branch work hook-none
+    commit work backend/a.go "$APP_CHANGE"
+    commit work backend/a.go $'package main\n\nfunc a() { println("none") }\n'
+    expect_hook "-u を付けた形でも、合う記録が無ければ止める" 2 "$OWNER_HOME" Bash "git push -u origin hook-none"
+    expect_hook "Windows の形の作業の場所でも判定する" 2 "$OWNER_HOME" Bash "git push origin hook-none" "${WORK//\//\\}\\work"
+    expect_hook_err "Windows の形の作業の場所でも、合う記録が無いことを出す" "所有者に尋ねずに"
+    for command in "git push" "git push origin" "git -C . push origin hook-form" "cd . && git push origin hook-form" \
+        "git push --force-with-lease origin hook-form" $'git status\ngit push origin hook-form' "git push origin hook-form:main"; do
+        expect_hook "決まった形でない push [$command] を止める" 2 "$OWNER_HOME" Bash "$command"
+        expect_hook_err "決まった形でない push [$command] に、決まった形を案内する" "git push -u origin <ブランチ名>"
+    done
+    expect_hook "PowerShell の git push を止める" 2 "$OWNER_HOME" PowerShell "git push origin hook-form"
+    expect_hook_err "PowerShell の push に、Bash の道具を使うよう案内する" "Bash の道具で"
+    expect_hook "ターミナルの git push を止める" 2 "$OWNER_HOME" mcp__terminal__run_in_terminal "git push -u origin hook-form"
+    expect_hook_err "ターミナルの push に、決まった形を案内する" "git push origin <ブランチ名>"
+    expect_eq "形の違う push では check-push を呼ばない" "$(gh_calls)" 0
+    expect_hook "push の文字が無いコマンドは通す" 0 "$OWNER_HOME" Bash "git status"
+    expect_hook "git の push でない push の文字は通す" 0 "$OWNER_HOME" Bash "grep -n push README.md"
+    expect_hook "gate-work.sh push は、中で check-push を呼ぶので通す" 0 "$OWNER_HOME" Bash "bash .claude/scripts/gate-work/gate-work.sh push"
+    expect_hook "PowerShell の git の push でないコマンドは通す" 0 "$OWNER_HOME" PowerShell "Push-Location backend; git status; Pop-Location"
+fi
+
+if want "フック: 合う記録が無いときは、尋ねずに審査を始めるよう書き、準備か登録が無いときは、審査を始めずに手順を示すよう書く"; then
+    branch work hook-message
+    commit work backend/a.go "$APP_CHANGE"
+    expect_hook "合う記録が無い push" 2 "$OWNER_HOME" Bash "git push origin hook-message"
+    expect_hook_err "止めたブランチを出す" "ブランチ hook-message の push を止めました"
+    expect_hook_err "尋ねずに審査を始めるよう書く" "所有者に尋ねずに、vuln-review のスキルに従って脆弱性の審査を始めてください"
+    if grep -qF 'RESULT:' "$WORK/hook-err"; then ng "check-push の RESULT の行をそのまま出しました"; else ok "check-push の RESULT の行は出さない"; fi
+    expect_hook "準備の無い PC の push" 2 "$WORK/none" Bash "git push origin hook-message"
+    expect_hook_err "準備の無い PC では、審査を始めずに手順を示すよう書く" "審査を始めずに、次の手順を会話の相手に示してください"
+    expect_hook_err "準備の手順書の場所を出す" '参加者セットアップ手順.md の節「脆弱性の審査の準備」'
+    expect_hook "一覧に無い PC の push" 2 "$STRANGER_HOME" Bash "git push origin hook-message"
+    expect_hook_err "一覧に無い PC では、認めてもらう手順書の場所を出す" '監査手順.md の節「脆弱性の審査の PC を認める」'
+    branch work hook-docs
+    commit work README.md $'# 説明だけを直した\n'
+    expect_hook "文書だけの変更の push は、準備の無い PC でも通す" 0 "$WORK/none" Bash "git push origin hook-docs"
+fi
+
+if want "フック: 入力の JSON を読めないときと、check-push が途中で失敗したときは、終了コード2で止める。GITHUB_ACTIONS が true なら通す"; then
+    branch work hook-fail
+    commit work backend/a.go "$APP_CHANGE"
+    rc=0
+    printf '{"tool_name":"Bash","tool_input":{"command":"git push origin hook-fail"' | bash "$HOOK" >/dev/null 2>"$WORK/hook-err" || rc=$?
+    expect_eq "push の文字があって JSON を読めない入力を止める" "$rc" 2
+    expect_hook_err "入力を読めないことを出す" "フックの入力を読めない"
+    rc=0
+    printf 'not json' | bash "$HOOK" >/dev/null 2>&1 || rc=$?
+    expect_eq "push の文字が無ければ、JSON を読めなくても通す" "$rc" 0
+    url=$(git_in work remote get-url origin)
+    git_in work remote set-url origin "$WORK/no-such-origin.git"
+    expect_hook "origin を取ってこられないときは止める" 2 "$OWNER_HOME" Bash "git push origin hook-fail"
+    expect_hook_err "調べられなかったことを出す" "push してよいかを調べられなかったので"
+    expect_hook_err "check-push の理由を出す" "origin の main を取ってこられません"
+    rc=0
+    perl -MJSON::PP -e 'print JSON::PP->new->encode({tool_name => "Bash", tool_input => {command => "git push origin hook-fail"}, cwd => $ARGV[0]})' "$WORK/work" |
+        GITHUB_ACTIONS=true KP_VULN_REVIEW_HOME="$OWNER_HOME" bash "$HOOK" >/dev/null 2>&1 || rc=$?
+    expect_eq "GITHUB_ACTIONS が true なら、調べられなくても通す" "$rc" 0
+    git_in work remote set-url origin "$url"
+    expect_hook "作業の場所が無ければ止める" 2 "$OWNER_HOME" Bash "git push origin hook-fail" "$WORK/no-such-folder"
+    expect_hook_err "作業の場所に移れないことを出す" "作業の場所に移れない"
+fi
+
 finish_tests

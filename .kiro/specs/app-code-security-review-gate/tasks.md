@@ -148,7 +148,7 @@
     - main にこの仕組みが無いときに push を止めないことは、「origin の main に vuln-review-match.sh が無ければ通す」で確かめる
   - _要件: 5.1, 5.3, 5.4, 9.3_
 
-- [ ] 3.2 Claude の push を止めるフックを作る (並行可)
+- [x] 3.2 Claude の push を止めるフックを作る (並行可)
 
   Claude は、部品「check-vuln-review-before-push.sh」のフックを作る。フックは、入力から push するブランチの名前を読み、`check-push` を呼び、止めるときに、理由と次にすることを出す。テストは、タスク3.1で作った `test-check-vuln-review-before-push.sh` に足す。
   - 完了の確かめ方: Git Bash で、`test-check-vuln-review-before-push.sh` のフックの場合がすべて通る
@@ -417,3 +417,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - finish は、reviews/<番号>.json に status と findings と reasons(済まなかった理由の配列)と finished_at を書く。findings の要素は id(<番号>-<n>)n kind place same_as description remaining(残りに数えるなら真)である。認めた指摘と同じかは、lib.sh の vr_place_code で、審査したコミットの指摘の場所の文字を出し、accepted/<指摘>.json の code と比べる。3.5 で指摘を外すときも、code には vr_place_code の出力を書く。finish が incomplete を書いたあとは、同じ番号で finish を呼び直せる(記録も指摘も残していないため)。試しのリポジトリで、本物の審査役で start から finish までを1回通し、recorded と、記録に vuln-review-match.sh の match を確かめた(2.7)
 - attach は、PR の対象(pr_target)の記録のうち reviews/<番号>.json の finished_at がいちばん新しいもの(同じ秒なら started_at の新しいもの)を付け、attached か missing を返す。記録が今の PR のコードに合うかは調べない(合うかは CI の検査が決める。ship-it では push の前に attach を呼ぶので、PR の今の head は古いことがある)。コメントは `gh api user --jq .login` の利用者が書き、本文に同じ PC の行の名前の記録の行があるものを、番号のいちばん小さいものだけ PATCH で書き換える。コメントの一覧は `gh api --paginate` で読み、ページごとの配列を続けて読む。同じ記録で attach をやり直すと、同じ本文で PATCH する。本文が変わらない PATCH で issue_comment の edited が起きるかは、まだ確かめていない。4.2 で実物の PR で確かめる(2.8)
 - check-push は、通すときに終了コード0で not-installed not-needed recorded commented を、止めるときに1で not-ready missing を出し、調べられなかったときは2で終わる。フックと gate-work.sh は、0 のほかをすべて止める。3 と 5 は、この PC の記録を渡した1回の vuln-review-match.sh で判定し、準備と登録(4)を 5 の答えより先に見る。PR のコメントの記録は、誰が書いたかを見ずに記録の形の行を集め、外の人のリポジトリから出た同じ名前のブランチの PR は除く。このリポジトリの写し(1879 ファイル、アプリのコードを1行変えたブランチ、gh は偽物)で、origin/main の取得を除いて約1.8秒だったので、木の ID の控えは足していない(3.1)
+- check-vuln-review-before-push.sh は、入力を読み切ってから GITHUB_ACTIONS を見る。読まずに終わると、入力を書く側が SIGPIPE で失敗する(テストでは終了コード141になった)。PowerShell とターミナルの道具は、tool_input のすべての文字の値から git の push を探して止め、Bash の決まった形だけを check-push に渡す。gate-work.sh push の Bash のコマンドは、git の push と読めないので、このフックは通し、gate-work.sh の中で check-push を呼ぶ(3.3)(3.2)
