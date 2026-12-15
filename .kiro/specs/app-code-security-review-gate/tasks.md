@@ -264,7 +264,7 @@
   - _要件: 6.1, 6.6, 10.1_
   - _依存: 4.1_
 
-- [ ] 4.4 CI の中の Claude が `vuln-review` の赤を直そうとしないようにする
+- [x] 4.4 CI の中の Claude が `vuln-review` の赤を直そうとしないようにする
 
   Claude は、部品「claude-auto-fix と update-pr-branches.yaml」のうち、タスク4.3で2つの一覧に足した `vuln-review.yaml` のワークフローの名前のほかを直す。直すファイルは、`lib-claude-auto-fix.sh`、`claude-auto-fix-sweep.sh`、`update-pr-branches.yaml` である。あわせて、Claude は、数を書いた文と注釈を、次の2つのとおりに直す。
 
@@ -426,3 +426,4 @@ Claude は、どのタスクでも、タスクの箇条書きの欄を書いた�
 - Windows の Git Bash は、テストの中で日本語の文字のすぐあとに `$'…'` を書くと、構文の誤りにする。誤りは `if` の中の1つのコマンドだけを止め、テストは合格と出すので気づきにくい。改行や CR を入れる文字は printf で組み立てる。check-vuln-review.sh は、記録の一覧を、取り出した作業フォルダではなく、fetch した main の `git show` で読む(4.1)
 - rerun-vuln-review.sh は、head の vuln-review の検査を `check-runs?check_name=vuln-review&filter=latest` で読み、始まりのいちばん新しいものを採る。結論が failure と cancelled のほか、時間切れの timed_out でも動かし直す(どれも検査が緑でない)。実行は、検査の check suite の ID で `actions/runs?check_suite_id=` を読み、1つに決まらなければ失敗にする。ワークフローの `issue_comment` は zizmor の dangerous-triggers に当たるので、行の終わりの注釈で理由を付けて外した。6.3 で「マージのあとにすること」の文を作るときは、design の「マージのあとの確認」の項目に加えて、同じ記録で attach をやり直したときに rerun-vuln-review が動くかの確かめも入れる(research.md の「危ないところと対策」)(4.2)
 - `test-claude-auto-fix-workflows.sh` は yq を使うので、alpine のコンテナでは `apk add` に `yq-go` を足して流す。期待一覧を読むテストは jq を使うので、jq の無いホストの Git Bash では何も出さずに終了コード1で終わる。コンテナで流す(4.3)
+- claude-auto-fix の sweep の偽の期待一覧には `vuln-review` を入れておく。入れないと、検査の名前が期待一覧に無いために数えられず、`vuln-review` を外す処理が無くてもテストが通る。`claude-auto-fix-dependabot-rerun.sh` は Dependabot の PR の赤の検査を1回動かし直すときに `vuln-review` も対象にするが、記録が無ければ赤のままで害は無いので変えていない(4.4)

@@ -15,7 +15,8 @@
 #      b. 期待一覧で state が active で approval_gated でない検査の、head のコミットの最新の結論を読む。
 #         どれかがまだ動いていれば何もしない。success・skipped・neutral のほかの結論を赤とする。
 #         head のコミットで動いていない検査は数えない(パスの絞り込みで動かない検査がある)。
-#         dependency-review は数える(対象ごとの実行が、直せる検査に絞り込む)
+#         dependency-review は数える(対象ごとの実行が、直せる検査に絞り込む)。vuln-review は数えない。
+#         PC の会話で審査の記録を付けるまで赤のままで、実行を起動しても緑にならないためである
 #      c. 赤の検査 X について、マージのコミットを除く最後の2つのコミットが、どちらも
 #         行 `Claude-Auto-Fix-Check: X` を持てば、3回目の赤とみなす。実行を起動せず、PR を閉じて
 #         ブランチを消し、claude-auto-fix-report.sh を notify unfixed の形で、閉じた PR の URL を付けて呼ぶ。
@@ -110,9 +111,9 @@ close_pr() {
 red_checks() {
     local sha="$1" raw
     raw=$(gh api --paginate --slurp "repos/${REPO}/commits/${sha}/check-runs?per_page=100") || return 1
-    jq -cr --slurpfile req "$REQUIRED" '
+    jq -cr --slurpfile req "$REQUIRED" --arg skip vuln-review '
         if type == "array" and all(.[]; type == "object" and (.check_runs | type) == "array") then . else error("x") end
-        | ($req[0].checks | map(select(.state == "active" and .approval_gated != true) | .context)) as $need
+        | ($req[0].checks | map(select(.state == "active" and .approval_gated != true and .context != $skip) | .context)) as $need
         | [.[].check_runs[] | select((.name | type) == "string" and (.name | IN($need[])))]
         | group_by(.name) | map(max_by([(.started_at // ""), (.id // 0)]))
         | if any(.[]; .status != "completed") then "pending"

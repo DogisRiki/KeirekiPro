@@ -324,9 +324,9 @@ if want kinds; then
     lacks "red-check: Dependabot の警告は読まない" "dependabot/alerts" "$FAKE_LOG"
 fi
 
-# --- 種類が dependabot のとき5つの検査の名前と記録を渡さない ------------------
+# --- 種類が dependabot のとき直しても緑にならない検査の名前と記録を渡さない ------------------
 if want dependabot_five; then
-    echo "dependabot_five: 種類が dependabot のとき5つの検査の名前と記録を渡さない"
+    echo "dependabot_five: 種類が dependabot のとき直しても緑にならない検査の名前と記録を渡さない"
     run_mat dependabot 42 manual 42 '["frontend-test","dependency-review","escape-hatch","dependency-gate","gate-c","gate-d"]' ""
     expect_ok "dependabot"
     expect_eq "直せる赤の検査だけが区切りに入る" "$(names)" "target|dependabot-pr|red-checks|log frontend-test"

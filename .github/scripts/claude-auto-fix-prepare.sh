@@ -29,7 +29,7 @@
 #           pr-not-open       red-check で、その番号の Claude の変更の PR が開いていない
 #           unfixed-issue     reason が trigger か retry で、状態が unfixed の知らせの Issue が開いている
 #           not-stuck         dependabot で、PR が止まった PR の一覧に無い
-#           no-fixable-check  dependabot で、直しても緑にならない5つの検査を除くと赤の検査が残らない
+#           no-fixable-check  dependabot で、直しても緑にならない検査を除くと赤の検査が残らない
 #           head-moved        dependabot で red-check でないとき、取り込んだ PR の head が、検査を読んだ head と違う
 #           merge-conflict    dependabot で red-check でないとき、PR の head を main にマージするとぶつかる
 # 知らせの Issue で止めるのは、reason が trigger か retry のときだけにする。requirements.md の要件4の4が
@@ -169,7 +169,7 @@ dependabot)
         fail "止まった PR の一覧の形が違います"
     [ -n "$entry" ] || stop skipped not-stuck
     red=$(jq -c '[.red[].name] | unique' <<<"$entry" 2>/dev/null) || fail "PR #${KEY} の赤の検査の形が違います"
-    CHECKS=$(fixable_red_checks "$REQUIRED" "$red") || fail "赤の検査から5つの検査を除けません"
+    CHECKS=$(fixable_red_checks "$REQUIRED" "$red") || fail "赤の検査から直しても緑にならない検査を除けません"
     [ "$(jq 'length' <<<"$CHECKS")" -gt 0 ] || stop skipped no-fixable-check
     if [ "$REASON" = red-check ]; then
         # red-check の起点は Claude の変更の PR の head で、直す赤の検査はその PR のものである

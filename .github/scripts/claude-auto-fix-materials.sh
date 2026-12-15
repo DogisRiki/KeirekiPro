@@ -219,7 +219,7 @@ else
         ;;
     dependabot)
         jq -e 'type == "array"' >/dev/null 2>&1 <<<"$CHECKS" || fail "赤の検査の名前が JSON の配列ではありません"
-        # dependency-review と承認待ちの4つの検査は、直しても緑にならないので、名前も記録も渡さない
+        # 直しても緑にならない検査は、名前も記録も渡さない
         CHECKS=$(fixable_red_checks "$REQUIRED" "$CHECKS") || fail "直しても緑にならない検査を除けません"
         check_names
         pull=$(api "PR #${KEY}" "repos/${REPO}/pulls/${KEY}")

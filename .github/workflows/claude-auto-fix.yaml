@@ -16,12 +16,12 @@
 # いつ動くか:
 #   workflow_run      4つのワークフローが終わったとき。dispatch ジョブを trigger で動かす。
 #                     vuln-fix の2つのワークフローは、結論が failure のときだけ動かす。
-#                     必須の検査を持つ8つのワークフロー(CAF_CHECK_WORKFLOWS)が終わったときにも動く。
+#                     必須の検査を持つ9つのワークフロー(CAF_CHECK_WORKFLOWS)が終わったときにも動く。
 #                     このきっかけでは、その実行が、このリポジトリから出された dependabot/ のブランチの、
 #                     pull_request で始まるイベントの実行のときだけ、dispatch ジョブを dependabot で動かす
 #   schedule          1時間ごと。dispatch ジョブを retry で動かし、sweep ジョブを動かす
 #   workflow_dispatch 所有者の手での起動。dispatch ジョブだけを manual で動かす
-# run-branch ジョブは、dispatch ジョブか sweep ジョブより先に動く。run-branch ジョブの if は、8つのワークフローの
+# run-branch ジョブは、dispatch ジョブか sweep ジョブより先に動く。run-branch ジョブの if は、9つのワークフローの
 # 終わりのうち Dependabot のブランチのプルリクエストの実行でないものを飛ばし、ほかのきっかけでは必ず動く。
 # run-branch ジョブが飛ばされると、needs に持つ dispatch ジョブと sweep ジョブも飛ばされる。
 # dispatch ジョブは、dependabot で動く実行だけを、同時実行の組 claude-auto-fix-dependabot で1つずつ動かす。
@@ -44,7 +44,7 @@ on:
       - Backend Vulnerability Fix
       - Audit Weekly
       - Scheduled Container Image Vulnerability Scan
-      # 必須の検査を持つ8つのワークフロー(lib-claude-auto-fix.sh の CAF_CHECK_WORKFLOWS と同じ)
+      # 必須の検査を持つ9つのワークフロー(lib-claude-auto-fix.sh の CAF_CHECK_WORKFLOWS と同じ)
       - CI Workflow
       - Guardrails
       - Dependency Gate
@@ -66,7 +66,7 @@ jobs:
   # 対象ごとの実行を起動する専用のブランチ claude-auto-fix/run を、main の最新のコミットに合わせる。
   # 秘密の値を渡さない手順でテストを流してから、GitHub App の鍵を渡した手順でスクリプトを呼ぶ。
   # このワークフローのコミットのスクリプトだけを動かし、Claude が変えたコードを動かさない。
-  # 必須の検査の8つのワークフローの終わりでは、このリポジトリから出された dependabot/ のブランチの
+  # 必須の検査の9つのワークフローの終わりでは、このリポジトリから出された dependabot/ のブランチの
   # pull_request で始まるイベントの実行のときだけ動く。ほかのきっかけでは必ず動く
   run-branch:
     if: >-

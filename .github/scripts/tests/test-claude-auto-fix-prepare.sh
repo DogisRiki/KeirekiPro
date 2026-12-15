@@ -63,7 +63,7 @@ EOF
 chmod +x "$BIN/gh"
 export PATH="$BIN:$PATH"
 
-# --- 偽の期待一覧: approval_gated が true の4つの検査と dependency-review が、直しても緑にならない5つの検査
+# --- 偽の期待一覧: approval_gated が true の4つの検査と dependency-review が、直しても緑にならない検査
 cat >"$FX/required.json" <<'EOF'
 {"checks": [
   {"context": "frontend-test", "mode": "always", "state": "active", "approval_gated": false},
@@ -360,7 +360,7 @@ if want red_check; then
     expect_eq "種類が dependabot の red-check では checks を出さない" "$(grep -c '^checks=' "$WORK/r4.out")" 0
     expect_eq "reason が red-check のときは merge_head を出さない" "$(grep -c '^merge_head=' "$WORK/r4.out")" 0
     prepare r5 dependabot 49 red-check 505
-    expect_stop "種類が dependabot の red-check でも、Dependabot の PR の赤が5つの検査のどれかだけなら skipped" r5 skipped no-fixable-check
+    expect_stop "種類が dependabot の red-check でも、Dependabot の PR の赤が直しても緑にならない検査のどれかだけなら skipped" r5 skipped no-fixable-check
 fi
 
 if want unfixed; then
@@ -438,7 +438,7 @@ if want dependabot; then
         ng "base.patch を main に当てられません"
     fi
     prepare d2 dependabot 43 trigger ""
-    expect_stop "赤の検査が5つの検査のどれかだけになった PR で skipped" d2 skipped no-fixable-check
+    expect_stop "赤の検査が直しても緑にならない検査のどれかだけになった PR で skipped" d2 skipped no-fixable-check
     prepare d3 dependabot 44 trigger ""
     expect_stop "止まった PR の一覧に無い PR で skipped" d3 skipped not-stuck
     prepare d4 dependabot 45 trigger ""

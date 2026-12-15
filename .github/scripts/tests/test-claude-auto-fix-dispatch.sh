@@ -167,7 +167,7 @@ EOF
 chmod +x "$BIN/gh"
 export PATH="$BIN:$PATH"
 
-# --- 偽の期待一覧: approval_gated が true の4つの検査と dependency-review が、直しても緑にならない5つの検査
+# --- 偽の期待一覧: approval_gated が true の4つの検査と dependency-review が、直しても緑にならない検査
 cat >"$FX/required.json" <<'EOF'
 {"checks": [
   {"context": "frontend-test", "mode": "always", "state": "active", "approval_gated": false},
@@ -632,7 +632,7 @@ if want dependabot; then
     expect_eq "frontend-test と escape-hatch が赤の PR だけが起動される" "$(dispatched)" "dependabot 63"
     expect_eq "入力 checks が frontend-test だけになる" "$(input dependabot 63 checks)" '["frontend-test"]'
     expect_eq "Dependabot の PR には入力 pr を渡さない(key が PR の番号)" "$(input dependabot 63 pr)" "(無し)"
-    if summary_has "起動しなかった: dependabot 60(赤の検査が、直しても緑にならない5つの検査だけ)"; then
+    if summary_has "起動しなかった: dependabot 60(赤の検査が、直しても緑にならない検査だけ)"; then
         ok "赤の検査が dependency-review だけの PR が外れる"
     else
         ng "赤の検査が dependency-review だけの PR が外れる"
@@ -687,7 +687,7 @@ if want dep_mode; then
     run_mode dependabot
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "ready の PR だけが起動される" "$(dispatched)" "dependabot 71"
-    expect_eq "ready の PR の入力 checks は、5つの検査を除いた赤の検査" "$(input dependabot 71 checks)" '["frontend-test"]'
+    expect_eq "ready の PR の入力 checks は、直しても緑にならない検査を除いた赤の検査" "$(input dependabot 71 checks)" '["frontend-test"]'
     expect_eq "ready の PR の入力 reason は trigger" "$(input dependabot 71 reason)" trigger
     expect_eq "ready の PR に入力 pr を渡さない" "$(input dependabot 71 pr)" "(無し)"
     expect_eq "一度も動かし直されていない PR の実行だけを動かし直す" "$(reruns)" "actions/runs/5070/rerun-failed-jobs"
@@ -735,7 +735,7 @@ if want dep_green; then
     fi
     expect_eq "承認を待つ検査のほかに赤が無い PR のまとめの行は無い" "$(summary_lines 74),$(summary_lines 76)" "0,0"
     if summary_has "- 動かし直しを終えた: dependabot 75。dependency-cooldown は承認を待つ検査なので、動かし直さない。escape-hatch は承認を待つ検査なので、動かし直さない" &&
-        summary_has "- 起動しなかった: dependabot 75(赤の検査が、直しても緑にならない5つの検査だけ)"; then
+        summary_has "- 起動しなかった: dependabot 75(赤の検査が、直しても緑にならない検査だけ)"; then
         ok "赤が承認を待つ検査だけの PR は、動かし直しを終えたと書いて起動しない"
     else
         ng "赤が承認を待つ検査だけの PR は、動かし直しを終えたと書いて起動しない"
@@ -792,7 +792,7 @@ if want dep_unfixable; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "何も起動しない" "$(dispatched)" ""
     if summary_has "- 動かし直しを終えた: dependabot 79" &&
-        summary_has "- 起動しなかった: dependabot 79(赤の検査が、直しても緑にならない5つの検査だけ)"; then
+        summary_has "- 起動しなかった: dependabot 79(赤の検査が、直しても緑にならない検査だけ)"; then
         ok "直しても緑にならない検査だけの ready の PR は、理由を書いて起動しない"
     else
         ng "直しても緑にならない検査だけの ready の PR は、理由を書いて起動しない"
@@ -1276,7 +1276,7 @@ if want manual; then
     expect_eq "4つの集め方の対象が起動され、今日の実行がある対象も起動される" "$(dispatched)" \
         "codeql 30,container CVE-2026-0001,dependabot 63,npm lodash@4.17.21"
     expect_eq "入力 reason は manual" "$(jq -rs 'map(.reason) | unique | join(",")' "$DISPATCH_LOG")" manual
-    expect_eq "Dependabot の PR の入力 checks は、5つの検査を除いた赤の検査" "$(input dependabot 63 checks)" '["frontend-test"]'
+    expect_eq "Dependabot の PR の入力 checks は、直しても緑にならない検査を除いた赤の検査" "$(input dependabot 63 checks)" '["frontend-test"]'
     expect_eq "vuln-fix の組の入力 detail は、最新の実行の成果物の組" "$(input npm lodash@4.17.21 detail | jq -c .)" "$LODASH"
     if summary_has "起動しなかった: CodeQL の警告 #31(同じ表示名の実行が、待っているか動いているか、今日すでにある)"; then
         ok "動いている実行がある表示名は、manual でも起動しない"
@@ -1336,7 +1336,7 @@ if want manual_unfixed; then
 fi
 
 if want manual_stuck; then
-    echo "[manual_stuck] manual でも5つの検査だけが赤の PR が外れる"
+    echo "[manual_stuck] manual でも直しても緑にならない検査だけが赤の PR が外れる"
     reset
     arr \
         "$(pull 60 'dependabot[bot]' 6000000000000000000000000000000000000000 open dependabot/a owner/repo '[]')" \
@@ -1345,8 +1345,8 @@ if want manual_stuck; then
     checkruns 6300000000000000000000000000000000000000 frontend-test
     pull_now 63
     run_mode manual
-    expect_eq "5つの検査のほかに赤の検査がある PR だけが起動される" "$(dispatched)" "dependabot 63"
-    if summary_has "起動しなかった: dependabot 60(赤の検査が、直しても緑にならない5つの検査だけ)"; then
+    expect_eq "直しても緑にならない検査のほかに赤の検査がある PR だけが起動される" "$(dispatched)" "dependabot 63"
+    if summary_has "起動しなかった: dependabot 60(赤の検査が、直しても緑にならない検査だけ)"; then
         ok "赤の検査が dependency-review だけの PR が外れる"
     else
         ng "赤の検査が dependency-review だけの PR が外れる"
