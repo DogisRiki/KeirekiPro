@@ -17,11 +17,16 @@ export const DEFAULT_RESUME_PDF_SETTINGS: PdfSettings = {
 
 /**
  * フォントサイズをExcelに近い0.5刻みへ補正する
+ *
+ * 10分の1の位は、値を最も短い10進数の書き方にした字の、小数点のあとの1字目で決める。
+ * 6.3 のような値は 6.2999… として持たれ、掛け算で求めると位が1つ小さくなるためである。
+ * サーバーも同じ決め方で丸める(backend/internal/resume/exportsettings.go の normalizeFontSize)。
  */
 export const normalizePdfFontSize = (value: number): number => {
     const clamped = Math.min(72, Math.max(6, value));
     const floor = Math.floor(clamped);
-    const tenths = Math.floor((clamped - floor) * 10);
+    const fraction = String(clamped).split(".")[1] ?? "";
+    const tenths = Number(fraction.charAt(0) || "0");
 
     if (tenths <= 2) {
         return floor;
