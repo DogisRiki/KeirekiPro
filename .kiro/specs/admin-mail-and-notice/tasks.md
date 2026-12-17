@@ -42,7 +42,7 @@
   - _対象の部品: Renderer_
   - _依存: 2.1_
 
-- [ ] 2.3 SES に1通を送る `Mailer` を作る (並行可)
+- [x] 2.3 SES に1通を送る `Mailer` を作る (並行可)
 
   Claude は、`backend/internal/announcement/mailer.go` に、SES の v1 の `SendEmail` で送る `Mailer` の実装を作る。実装は、文字だけの本文で送り、呼び出しごとに `RetryMaxAttempts = 1` を渡し、configuration set の名前が空のときは configuration set もタグも付けず、SES の誤りを `errors.go` の5つの種類に分ける。Claude は、テストを、SES の答えを返す `httptest` の受け口に向けたクライアントで流す。
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/ -run 'Mailer'` が通る
