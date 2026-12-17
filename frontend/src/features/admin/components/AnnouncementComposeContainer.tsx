@@ -1,3 +1,4 @@
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import {
     Alert,
     Box,
@@ -14,21 +15,28 @@ import {
 } from "@mui/material";
 import dayjs from "dayjs";
 import { useEffect, type ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 
 import { Button, Checkbox, DatePicker, DateTimePicker, Loading, Select, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
 import {
+    AudienceSelector,
     INVALID_INPUT_MESSAGE,
     PlaceholderHint,
+    draftFromCancelledAnnouncement,
     includesMail,
+    includesNotice,
+    isAudienceComplete,
     isReadyDraft,
     toAnnouncementInput,
+    toUndeliverableCountInput,
     useAnnouncementCatalog,
+    useAnnouncementDetail,
     useAnnouncementDraftStore,
     useAnnouncementTemplateOptions,
     useLoadAnnouncementTemplate,
     usePreviewAnnouncement,
+    useUndeliverableCount,
     validateDraft,
 } from "@/features/admin";
 import type { AnnouncementChannel } from "@/lib/api/generated/keirekiProAPI.schemas";
@@ -66,9 +74,13 @@ const Section = ({ title, action, children }: { title: string; action?: ReactNod
  * 送る画面
  * テンプレート、配信設定、メール、お知らせの枠に欄を出し、書きかけを announcementDraftStore に置く
  * 「確認画面へ」で、画面の中で欄を確かめてから、送る前の人数を取り、確認する画面に移る
+ * `?from=<送信の ID>` で開いたときは、取り消した予約の文を書きかけに入れる
  */
 export const AnnouncementComposeContainer = () => {
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const fromId = searchParams.get("from");
+    const source = useAnnouncementDetail(fromId);
     const catalog = useAnnouncementCatalog();
     const templateOptions = useAnnouncementTemplateOptions();
     const loadTemplate = useLoadAnnouncementTemplate();
@@ -81,12 +93,37 @@ export const AnnouncementComposeContainer = () => {
         setNoticeTitle,
         setNoticeBody,
         applyTemplate,
+        copyMailToNotice,
+        replaceDraft,
         updateDraft,
     } = useAnnouncementDraftStore();
     const { errors, setErrors, clearErrors } = useErrorMessageStore();
 
     const purposes = catalog.data?.purposes ?? [];
     const placeholders = catalog.data?.placeholders ?? [];
+    const filters = catalog.data?.filters ?? [];
+
+    // 取り消した予約を書きかけに入れたら、URL から from を消す。確認する画面から戻ったときに、入れ直さないためである
+    const sourceDetail = source.data;
+    useEffect(() => {
+        if (sourceDetail === undefined) return;
+        replaceDraft(draftFromCancelledAnnouncement(sourceDetail));
+        setSearchParams({}, { replace: true });
+    }, [sourceDetail, replaceDraft, setSearchParams]);
+
+    // 「メールだけ」で送り先の決め方を選んだら、メールを送れない人数を数える
+    const undeliverableCount = useUndeliverableCount(
+        draft.channel === "mail" && isAudienceComplete(draft, filters) && isReadyDraft(draft) && purposes.length > 0
+            ? toUndeliverableCountInput(draft, purposes[0].code)
+            : null,
+    );
+    // 送り先を替えてメールを送れない人がいなくなったら、お知らせも出すチェックを外す
+    const noUndeliverable = undeliverableCount === 0;
+    useEffect(() => {
+        if (noUndeliverable && draft.notifyUndeliverable) {
+            updateDraft({ notifyUndeliverable: false });
+        }
+    }, [noUndeliverable, draft.notifyUndeliverable, updateDraft]);
 
     // 用途が1つしか無いときは、その用途を選んだ状態にする
     const onlyPurpose = purposes.length === 1 ? purposes[0].code : null;
@@ -96,7 +133,7 @@ export const AnnouncementComposeContainer = () => {
         }
     }, [onlyPurpose, draft.purpose, updateDraft]);
 
-    if (catalog.isPending) {
+    if (catalog.isPending || (fromId !== null && source.isPending)) {
         return <Loading active variant="content" />;
     }
 
@@ -106,7 +143,10 @@ export const AnnouncementComposeContainer = () => {
 
     // 送る手段を選んでいないときは、メールとお知らせの両方の枠を出す
     const showMail = draft.channel === null || includesMail(draft.channel);
-    const showNotice = draft.channel === null || draft.channel === "notice" || draft.channel === "both";
+    const showNotice = draft.channel === null || includesNotice(draft);
+    const notifiesUndeliverable = draft.channel === "mail" && draft.notifyUndeliverable;
+    const showUndeliverableWarning =
+        draft.channel === "mail" && undeliverableCount !== undefined && undeliverableCount > 0;
 
     const handleTemplateChange = (templateId: string) => {
         if (!templateId) return;
@@ -115,7 +155,7 @@ export const AnnouncementComposeContainer = () => {
 
     const handleConfirm = () => {
         clearErrors();
-        const fieldErrors = validateDraft(draft);
+        const fieldErrors = validateDraft(draft, dayjs(), filters);
         if (Object.keys(fieldErrors).length > 0 || !isReadyDraft(draft)) {
             setErrors({ message: INVALID_INPUT_MESSAGE, errors: fieldErrors });
             return;
@@ -201,6 +241,8 @@ export const AnnouncementComposeContainer = () => {
                     <FormHelperText sx={{ whiteSpace: "pre-line" }}>{fieldError("purpose")}</FormHelperText>
                 </FormControl>
 
+                <AudienceSelector filters={filters} />
+
                 <FormControl component="fieldset" required>
                     <FormLabel component="legend" id="announcement-send-at-label">
                         配信日時
@@ -226,6 +268,23 @@ export const AnnouncementComposeContainer = () => {
                     />
                 </Box>
                 {!draft.sendNow && <Note>※サービス停止中の日時を指定した場合は、再開後に配信されます。</Note>}
+                {showUndeliverableWarning && (
+                    <Alert severity="warning" sx={{ mt: 3 }}>
+                        配信対象のうち {undeliverableCount}{" "}
+                        人は、メールアドレスが未確認か、メールが届かないアドレスのため、メールを配信できません。
+                        <FormControlLabel
+                            sx={{ display: "flex", mt: 0.5 }}
+                            control={
+                                <Checkbox
+                                    size="small"
+                                    checked={draft.notifyUndeliverable}
+                                    onChange={(e) => updateDraft({ notifyUndeliverable: e.target.checked })}
+                                />
+                            }
+                            label={`この ${undeliverableCount} 人にはお知らせで配信する`}
+                        />
+                    </Alert>
+                )}
             </Section>
 
             {showMail && (
@@ -269,8 +328,22 @@ export const AnnouncementComposeContainer = () => {
             )}
 
             {showNotice && (
-                <Section title="お知らせ">
+                <Section
+                    title="お知らせ"
+                    action={
+                        (draft.channel === "both" || notifiesUndeliverable) && (
+                            <Button variant="outlined" startIcon={<ContentCopyIcon />} onClick={copyMailToNotice}>
+                                メールの内容をコピー
+                            </Button>
+                        )
+                    }
+                >
                     {draft.channel === "notice" && <PlaceholderHint placeholders={placeholders} />}
+                    {notifiesUndeliverable && undeliverableCount !== undefined && (
+                        <Alert severity="info" sx={{ mb: 3 }}>
+                            メールを配信できない {undeliverableCount} 人にだけ表示されます。
+                        </Alert>
+                    )}
                     {draft.channel === "both" && (
                         <Alert severity="info" sx={{ mb: 3 }}>
                             配信方法が「メールとお知らせ」の場合、編集しない限り、メールと同じ件名・本文が入ります。

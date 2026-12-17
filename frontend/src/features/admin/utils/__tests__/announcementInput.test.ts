@@ -1,7 +1,14 @@
 import dayjs from "dayjs";
 
-import { initialAnnouncementDraft, toAnnouncementInput, validateDraft } from "@/features/admin";
+import {
+    initialAnnouncementDraft,
+    isAudienceComplete,
+    toAnnouncementInput,
+    toUndeliverableCountInput,
+    validateDraft,
+} from "@/features/admin";
 import type { AnnouncementDraft, ReadyAnnouncementDraft } from "@/features/admin";
+import type { AnnouncementCatalogResponseFiltersItem } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 const ready = (partial: Partial<AnnouncementDraft>): ReadyAnnouncementDraft =>
     ({
@@ -15,6 +22,17 @@ const ready = (partial: Partial<AnnouncementDraft>): ReadyAnnouncementDraft =>
     }) as ReadyAnnouncementDraft;
 
 const now = dayjs("2027-03-31T10:00:00+09:00");
+
+const filters: AnnouncementCatalogResponseFiltersItem[] = [
+    {
+        key: "resume_count",
+        label: "職務経歴書",
+        valueType: "choice",
+        choices: [{ value: "has", label: "1件以上持っている" }],
+    },
+    { key: "registered_before", label: "登録日", valueType: "date", choices: [] },
+    { key: "unverified_email", label: "メールアドレス未確認", valueType: "none", choices: [] },
+];
 
 describe("validateDraft", () => {
     it("送る手段と種別と配信先を選んでいないと、欄の名前ごとに文を返す", () => {
@@ -68,6 +86,76 @@ describe("validateDraft", () => {
             scheduledAt: ["配信日時は現在より後の日時を指定してください。"],
         });
         expect(validateDraft(ready({ sendNow: false, scheduledAt: now.add(1, "minute").format() }), now)).toEqual({});
+    });
+});
+
+describe("配信対象の確かめ", () => {
+    it("選んだ利用者は1人以上、条件はカタログにあるキーと値の種類に合う値を求める", () => {
+        const audienceErrors = (partial: Partial<AnnouncementDraft>) => validateDraft(ready(partial), now, filters);
+        expect(audienceErrors({ audienceType: "selected" })).toEqual({
+            "audience.userIds": ["配信するユーザーを1人以上選択してください。"],
+        });
+        expect(audienceErrors({ audienceType: "filter", filterKey: "" })).toEqual({
+            "audience.filter": ["絞り込み条件を選択してください。"],
+        });
+        expect(audienceErrors({ audienceType: "filter", filterKey: "resume_count", filterValue: "none" })).toEqual({
+            "audience.filter": ["絞り込み条件の値を選択してください。"],
+        });
+        for (const filterValue of ["", "2027/03/01", "2027-02-30"]) {
+            expect(audienceErrors({ audienceType: "filter", filterKey: "registered_before", filterValue })).toEqual({
+                "audience.filter": ["絞り込み条件の値は YYYY-MM-DD の形式の日付で入力してください。"],
+            });
+        }
+        expect(
+            audienceErrors({ audienceType: "filter", filterKey: "registered_before", filterValue: "2027-02-28" }),
+        ).toEqual({});
+        expect(audienceErrors({ audienceType: "filter", filterKey: "resume_count", filterValue: "has" })).toEqual({});
+        expect(audienceErrors({ audienceType: "filter", filterKey: "unverified_email" })).toEqual({});
+        expect(
+            audienceErrors({
+                audienceType: "selected",
+                selectedUsers: [{ id: "u-1", username: "山本", email: "n@example.com" }],
+            }),
+        ).toEqual({});
+    });
+
+    it("人数を数えられるのは、配信対象を選び終えたときだけ", () => {
+        expect(isAudienceComplete(initialAnnouncementDraft, filters)).toBe(false);
+        expect(isAudienceComplete(ready({ audienceType: "all" }), filters)).toBe(true);
+        expect(isAudienceComplete(ready({ audienceType: "selected" }), filters)).toBe(false);
+        expect(isAudienceComplete(ready({ audienceType: "filter", filterKey: "resume_count" }), filters)).toBe(false);
+        expect(
+            isAudienceComplete(
+                ready({ audienceType: "filter", filterKey: "resume_count", filterValue: "has" }),
+                filters,
+            ),
+        ).toBe(true);
+    });
+});
+
+describe("toUndeliverableCountInput", () => {
+    it("件名と本文に仮の文を入れ、送り先と重要な連絡だけを今の書きかけから取る", () => {
+        const draft = ready({
+            audienceType: "filter",
+            filterKey: "resume_count",
+            filterValue: "has",
+            purpose: "",
+            subject: "",
+            body: "",
+            important: true,
+            notifyUndeliverable: true,
+            sendNow: false,
+            scheduledAt: "2027-04-01T10:00:00+09:00",
+        });
+        expect(toUndeliverableCountInput(draft, "SERVICE_END")).toEqual({
+            channel: "mail",
+            purpose: "SERVICE_END",
+            audience: { type: "filter", filterKey: "resume_count", filterValue: "has" },
+            mail: { subject: "-", body: "-", important: true },
+            notifyUndeliverable: false,
+        });
+        // 種別を選んでいるときは、その種別で数える
+        expect(toUndeliverableCountInput(ready({ purpose: "OTHER" }), "SERVICE_END").purpose).toBe("OTHER");
     });
 });
 

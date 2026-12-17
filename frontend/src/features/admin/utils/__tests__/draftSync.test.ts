@@ -7,6 +7,7 @@ import {
     copyMailToNotice,
     draftFromCancelledAnnouncement,
     initialAnnouncementDraft,
+    selectAudienceType,
     selectChannel,
 } from "@/features/admin";
 import type { AnnouncementDraft } from "@/features/admin";
@@ -202,5 +203,49 @@ describe("draftSync", () => {
         draft = merge(draft, applyMailSubject(draft, "直した件名"));
         draft = merge(draft, applyMailBody(draft, "直した本文"));
         expect(draft).toMatchObject({ noticeTitle: "メールの件名", noticeBody: "直した本文" });
+    });
+
+    it("取り消した予約と同じ決め方を選ぶと利用者か条件を入れ、違う決め方や選んだあとの欄は置き換えない", () => {
+        const users = [{ id: "u-1", username: "山本 直樹", email: "naoki@example.com" }];
+        const fromSelected = merge(initialAnnouncementDraft, {
+            sourceAudience: {
+                type: "selected",
+                selectedUsers: users,
+                filterKey: "",
+                filterValue: "",
+                withdrawnSelectedCount: 0,
+            },
+        });
+        expect(selectAudienceType(fromSelected, "selected")).toEqual({
+            audienceType: "selected",
+            selectedUsers: users,
+        });
+        expect(selectAudienceType(fromSelected, "filter")).toEqual({ audienceType: "filter" });
+        expect(selectAudienceType(fromSelected, "all")).toEqual({ audienceType: "all" });
+        // もう利用者を選んでいるときは、予約の利用者で置き換えない
+        const chosen = merge(fromSelected, {
+            selectedUsers: [{ id: "u-2", username: "山口", email: "s@example.com" }],
+        });
+        expect(selectAudienceType(chosen, "selected")).toEqual({ audienceType: "selected" });
+
+        const fromFilter = merge(initialAnnouncementDraft, {
+            sourceAudience: {
+                type: "filter",
+                selectedUsers: [],
+                filterKey: "resume_count",
+                filterValue: "has",
+                withdrawnSelectedCount: 0,
+            },
+        });
+        expect(selectAudienceType(fromFilter, "filter")).toEqual({
+            audienceType: "filter",
+            filterKey: "resume_count",
+            filterValue: "has",
+        });
+        expect(selectAudienceType(merge(fromFilter, { filterKey: "other" }), "filter")).toEqual({
+            audienceType: "filter",
+        });
+        // 取り消した予約から開いていない書きかけは、決め方だけを変える
+        expect(selectAudienceType(initialAnnouncementDraft, "selected")).toEqual({ audienceType: "selected" });
     });
 });

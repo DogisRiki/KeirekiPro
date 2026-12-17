@@ -247,7 +247,7 @@
   - _要件: 2.1, 2.2, 2.3, 2.4, 2.5, 2.7, 2.8, 5.1, 5.4, 7.1, 7.2, 8.2, 12.1, 12.2_
   - _依存: 3.2, 3.3, 5.2, 7.1_
 
-- [ ] 7.3 送る画面の送り先の欄と、メールを送れない人へのお知らせの欄を作る
+- [x] 7.3 送る画面の送り先の欄と、メールを送れない人へのお知らせの欄を作る
 
   Claude は、`AudienceSelector.tsx` と `UserSearchField.tsx` と `SelectedUserTable.tsx` を作り、送る画面に配信対象の欄と、メールのみのときの「配信設定」の注意の枠とチェックと「メールの内容をコピー」を足す。Claude は、`/admin/announcements/new?from=<送信の ID>` で取り消した予約を書きかけとして開く処理を足す
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/admin/components` が通る

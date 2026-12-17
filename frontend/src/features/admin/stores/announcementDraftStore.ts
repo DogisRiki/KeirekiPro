@@ -7,9 +7,14 @@ import {
     applyTemplate,
     copyMailToNotice,
     initialAnnouncementDraft,
+    selectAudienceType,
     selectChannel,
 } from "@/features/admin";
-import type { AnnouncementChannel, AnnouncementTemplate } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type {
+    AnnouncementAudienceType,
+    AnnouncementChannel,
+    AnnouncementTemplate,
+} from "@/lib/api/generated/keirekiProAPI.schemas";
 import { createStore } from "@/lib/store";
 import { onUserSessionEnd } from "@/stores";
 
@@ -27,6 +32,8 @@ interface AnnouncementDraftState {
     applyTemplate: (template: AnnouncementTemplate) => void;
     /** 「メールの内容をコピー」 */
     copyMailToNotice: () => void;
+    /** 送り先の決め方を選ぶ。取り消した予約と同じ決め方なら、予約の利用者か条件を入れる */
+    selectAudienceType: (audienceType: AnnouncementAudienceType) => void;
     /** お知らせの欄をメールに合わせる判定に関わらない欄を書き換える */
     updateDraft: (
         partial: Partial<
@@ -66,6 +73,7 @@ export const useAnnouncementDraftStore = createStore<AnnouncementDraftState>((se
         setNoticeBody: (body) => apply(() => applyNoticeBody(body)),
         applyTemplate: (template) => apply(() => applyTemplate(template)),
         copyMailToNotice: () => apply((draft) => copyMailToNotice(draft)),
+        selectAudienceType: (audienceType) => apply((draft) => selectAudienceType(draft, audienceType)),
         updateDraft: (partial) => apply(() => partial),
         replaceDraft: (partial) => set({ draft: { ...initialAnnouncementDraft, ...partial } }),
         resetDraft: () => set({ draft: initialAnnouncementDraft }),

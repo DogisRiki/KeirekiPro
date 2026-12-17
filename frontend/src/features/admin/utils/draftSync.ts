@@ -1,5 +1,6 @@
 import type { AnnouncementDraft } from "@/features/admin";
 import type {
+    AnnouncementAudienceType,
     AnnouncementChannel,
     AnnouncementDetail,
     AnnouncementTemplate,
@@ -106,6 +107,26 @@ export const copyMailToNotice = (draft: AnnouncementDraft): Partial<Announcement
     noticeTitle: draft.subject,
     noticeBody: draft.body,
 });
+
+/**
+ * 送り先の決め方を選ぶ。取り消した予約から開いた書きかけで、予約と同じ決め方を選んだときは、
+ * 予約が選んでいた利用者か条件を入れる。管理者がもう選んだ利用者か条件は置き換えない
+ * @returns 書きかけに重ねる欄
+ */
+export const selectAudienceType = (
+    draft: AnnouncementDraft,
+    audienceType: AnnouncementAudienceType,
+): Partial<AnnouncementDraft> => {
+    const source = draft.sourceAudience;
+    if (source === null || source.type !== audienceType) return { audienceType };
+    if (audienceType === "selected" && draft.selectedUsers.length === 0) {
+        return { audienceType, selectedUsers: source.selectedUsers };
+    }
+    if (audienceType === "filter" && draft.filterKey === "") {
+        return { audienceType, filterKey: source.filterKey, filterValue: source.filterValue };
+    }
+    return { audienceType };
+};
 
 /**
  * 取り消した予約を書きかけとして開く。文と表示を終える日と重要な連絡と用途を入れ、予約のお知らせの文を入れた欄はメールに合わせない。

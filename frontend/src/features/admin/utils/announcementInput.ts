@@ -6,6 +6,7 @@ import type { AnnouncementDraft } from "@/features/admin/types/announcementDraft
 import type {
     AnnouncementAudienceInput,
     AnnouncementAudienceType,
+    AnnouncementCatalogResponseFiltersItem,
     AnnouncementChannel,
     AnnouncementInput,
 } from "@/lib/api/generated/keirekiProAPI.schemas";
@@ -32,6 +33,10 @@ export const INVALID_INPUT_MESSAGE = "入力エラーがあります。";
 const messages = {
     channelRequired: "配信方法を選択してください。",
     audienceRequired: "配信先を選択してください。",
+    userIdsRequired: "配信するユーザーを1人以上選択してください。",
+    filterRequired: "絞り込み条件を選択してください。",
+    filterValueNotDate: "絞り込み条件の値は YYYY-MM-DD の形式の日付で入力してください。",
+    filterValueNotChoice: "絞り込み条件の値を選択してください。",
     purposeRequired: "種別を選択してください。",
     subjectRequired: "件名は入力必須です。",
     subjectTooLong: "件名は100文字以内で入力してください。",
@@ -80,13 +85,67 @@ const textError = (text: string, maxLength: number, required: string, tooLong: s
 };
 
 /**
+ * 文が、実在する日の YYYY-MM-DD かどうか
+ */
+const isDateString = (value: string): boolean =>
+    /^\d{4}-\d{2}-\d{2}$/.test(value) && dayjs(value).format("YYYY-MM-DD") === value;
+
+/**
+ * 送り先の決め方の欄を確かめる。backend と同じく、選んだ利用者は1人以上、条件はカタログにあるキーと、値の種類に合う値を求める
+ * @param draft 書きかけ
+ * @param filters カタログの絞り込みの条件
+ * @returns 欄の名前と誤りの文。誤りが無いときは null
+ */
+const audienceError = (
+    draft: AnnouncementDraft,
+    filters: AnnouncementCatalogResponseFiltersItem[],
+): { field: string; message: string } | null => {
+    switch (draft.audienceType) {
+        case null:
+            return { field: "audience", message: messages.audienceRequired };
+        case "selected":
+            return draft.selectedUsers.length === 0
+                ? { field: "audience.userIds", message: messages.userIdsRequired }
+                : null;
+        case "filter": {
+            const filter = filters.find((f) => f.key === draft.filterKey);
+            if (filter === undefined) return { field: "audience.filter", message: messages.filterRequired };
+            if (filter.valueType === "date" && !isDateString(draft.filterValue)) {
+                return { field: "audience.filter", message: messages.filterValueNotDate };
+            }
+            if (filter.valueType === "choice" && !filter.choices.some((c) => c.value === draft.filterValue)) {
+                return { field: "audience.filter", message: messages.filterValueNotChoice };
+            }
+            return null;
+        }
+        default:
+            return null;
+    }
+};
+
+/**
+ * 送り先の決め方を、送る前の人数を数えられるところまで選んだかどうか
+ * @param draft 書きかけ
+ * @param filters カタログの絞り込みの条件
+ */
+export const isAudienceComplete = (
+    draft: AnnouncementDraft,
+    filters: AnnouncementCatalogResponseFiltersItem[],
+): boolean => audienceError(draft, filters) === null;
+
+/**
  * 書きかけを、画面の中で確かめる。backend と同じ欄の名前と文で返す
- * 差し込みの文字列と、条件の値は、backend の確かめに任せる
+ * 差し込みの文字列は、backend の確かめに任せる
  * @param draft 書きかけ
  * @param now 今の時刻
+ * @param filters カタログの絞り込みの条件
  * @returns 欄の名前ごとの誤りの文。誤りが無いときは空のオブジェクト
  */
-export const validateDraft = (draft: AnnouncementDraft, now: Dayjs = dayjs()): Record<string, string[]> => {
+export const validateDraft = (
+    draft: AnnouncementDraft,
+    now: Dayjs = dayjs(),
+    filters: AnnouncementCatalogResponseFiltersItem[] = [],
+): Record<string, string[]> => {
     const errors: Record<string, string[]> = {};
     const add = (field: string, message: string | null) => {
         if (message === null) return;
@@ -95,7 +154,8 @@ export const validateDraft = (draft: AnnouncementDraft, now: Dayjs = dayjs()): R
 
     if (draft.channel === null) add("channel", messages.channelRequired);
     if (draft.purpose === "") add("purpose", messages.purposeRequired);
-    if (draft.audienceType === null) add("audience", messages.audienceRequired);
+    const audience = audienceError(draft, filters);
+    if (audience !== null) add(audience.field, audience.message);
 
     if (includesMail(draft.channel)) {
         add(
@@ -181,4 +241,22 @@ export const toAnnouncementInput = (draft: ReadyAnnouncementDraft): Announcement
         : {}),
     notifyUndeliverable: draft.channel === "mail" && draft.notifyUndeliverable,
     ...(draft.sendNow || draft.scheduledAt === null ? {} : { scheduledAt: draft.scheduledAt }),
+});
+
+/**
+ * 「メールだけ」で、メールを送れない人数を数えるための入力。
+ * 人数は送り先の決め方と重要な連絡だけで決まるので、件名と本文を書く前でも数えられるよう、メールの文には仮の文を入れる
+ * @param draft 送り先の決め方を選んだ書きかけ
+ * @param fallbackPurpose 用途をまだ選んでいないときに入れる用途
+ * @returns 送る前の人数の要求
+ */
+export const toUndeliverableCountInput = (
+    draft: ReadyAnnouncementDraft,
+    fallbackPurpose: string,
+): AnnouncementInput => ({
+    channel: "mail",
+    purpose: draft.purpose === "" ? fallbackPurpose : draft.purpose,
+    audience: toAudienceInput(draft),
+    mail: { subject: "-", body: "-", important: draft.important },
+    notifyUndeliverable: false,
 });

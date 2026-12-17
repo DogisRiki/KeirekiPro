@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { Route, Routes } from "react-router";
+import { Route, Routes, useNavigate } from "react-router";
 import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
@@ -14,9 +14,15 @@ import { AnnouncementComposeContainer, useAnnouncementDraftStore } from "@/featu
 import type { AnnouncementDraft } from "@/features/admin";
 import { protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
-import { readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
 
-import { catalog, createComposeResponder, rejectWith400 } from "./composeTestData";
+import {
+    catalog,
+    createComposeResponder,
+    isUndeliverableCountRequest,
+    previewResponse,
+    rejectWith400,
+} from "./composeTestData";
 
 const renderCompose = () =>
     renderWithProviders(
@@ -26,6 +32,12 @@ const renderCompose = () =>
         </Routes>,
         { route: "/admin/announcements/new" },
     );
+
+/** 履歴を1つ戻る、確認する画面の代わり */
+const BackButton = () => {
+    const navigate = useNavigate();
+    return <button onClick={() => navigate(-1)}>戻る</button>;
+};
 
 /** 書きかけに欄を入れてから画面を開く */
 const presetDraft = (partial: Partial<AnnouncementDraft>) => {
@@ -40,6 +52,10 @@ const mailDraft: Partial<AnnouncementDraft> = {
     subject: "件名",
     body: "本文",
 };
+
+/** 「確認画面へ」で送った、送る前の人数の要求。メールを送れない人数を数える要求は除く */
+const confirmRequests = () =>
+    readRequests(protectedFetch, "POST").filter((request) => !isUndeliverableCountRequest(request.body));
 
 /** 枠の見出しから、その枠を取る */
 const section = (title: string) =>
@@ -88,7 +104,7 @@ describe("AnnouncementComposeContainer", () => {
         expect(
             within(channel.parentElement as HTMLElement).getByText("配信方法を選択してください。"),
         ).toBeInTheDocument();
-        expect(readRequests(protectedFetch, "POST")).toEqual([]);
+        expect(confirmRequests()).toEqual([]);
         expect(screen.queryByText("確認する画面")).not.toBeInTheDocument();
 
         // 配信方法を選ぶと、送る前の人数を取り、確認画面に移る
@@ -99,7 +115,7 @@ describe("AnnouncementComposeContainer", () => {
         // 前に出した誤りの文は、もう一度確かめたときに消す
         expect(useErrorMessageStore.getState().message).toBeNull();
         expect(useErrorMessageStore.getState().errors).toEqual({});
-        expect(readRequests(protectedFetch, "POST")).toEqual([
+        expect(confirmRequests()).toEqual([
             expect.objectContaining({
                 url: "/api/admin/announcements/preview",
                 body: {
@@ -156,7 +172,7 @@ describe("AnnouncementComposeContainer", () => {
         expect(within(filled).getByText("タイトルは入力必須です。")).toBeInTheDocument();
         expect(within(filled).getByText("本文は入力必須です。")).toBeInTheDocument();
         expect(within(filled).getByText("掲載終了日は入力必須です。")).toBeInTheDocument();
-        expect(readRequests(protectedFetch, "POST")).toEqual([]);
+        expect(confirmRequests()).toEqual([]);
     });
 
     it("掲載終了日は配信日より後の日を求め、入れた欄をお知らせとして送る", async () => {
@@ -175,7 +191,7 @@ describe("AnnouncementComposeContainer", () => {
             expect(await screen.findByRole("group", { name: "掲載終了日" })).toHaveTextContent("2027/03/30");
             await clickConfirm(user);
             expect(screen.getByText("掲載終了日は配信日より後の日付を指定してください。")).toBeInTheDocument();
-            expect(readRequests(protectedFetch, "POST")).toEqual([]);
+            expect(confirmRequests()).toEqual([]);
 
             // 掲載終了日の欄で次の日を選ぶと、年月日の形で書きかけに入る
             await user.click(screen.getByRole("group", { name: "掲載終了日" }));
@@ -184,7 +200,7 @@ describe("AnnouncementComposeContainer", () => {
             await clickConfirm(user);
 
             expect(await screen.findByText("確認する画面")).toBeInTheDocument();
-            expect(readRequests(protectedFetch, "POST")[0].body).toEqual({
+            expect(confirmRequests()[0].body).toEqual({
                 channel: "notice",
                 purpose: "SERVICE_END",
                 audience: { type: "all" },
@@ -207,7 +223,7 @@ describe("AnnouncementComposeContainer", () => {
         expect(within(mail).getByText("件名は100文字以内で入力してください。")).toBeInTheDocument();
         expect(within(mail).getByText("本文は入力必須です。")).toBeInTheDocument();
         expect(useErrorMessageStore.getState().message).toBe("入力エラーがあります。");
-        expect(readRequests(protectedFetch, "POST")).toEqual([]);
+        expect(confirmRequests()).toEqual([]);
 
         // 100文字なら画面の中の確かめを通り、backend の 400 の文を欄の下に出して、確認画面に移らない
         vi.mocked(protectedFetch).mockImplementation(
@@ -223,7 +239,7 @@ describe("AnnouncementComposeContainer", () => {
             await within(section("メール")).findByText("本文は10000文字以内で入力してください。"),
         ).toBeInTheDocument();
         expect(within(section("メール")).queryByText("件名は100文字以内で入力してください。")).not.toBeInTheDocument();
-        expect(readRequests(protectedFetch, "POST")).toHaveLength(1);
+        expect(confirmRequests()).toHaveLength(1);
         expect(screen.queryByText("確認する画面")).not.toBeInTheDocument();
     });
 
@@ -272,19 +288,19 @@ describe("AnnouncementComposeContainer", () => {
         await clickConfirm(user);
 
         expect(screen.getByText("配信日時は現在より後の日時を指定してください。")).toBeInTheDocument();
-        expect(readRequests(protectedFetch, "POST")).toEqual([]);
+        expect(confirmRequests()).toEqual([]);
 
         // 日時を選んでいないときも、送らずに文を出す
         useAnnouncementDraftStore.getState().updateDraft({ scheduledAt: null });
         await clickConfirm(user);
         expect(screen.getByText("配信日時を指定してください。")).toBeInTheDocument();
-        expect(readRequests(protectedFetch, "POST")).toEqual([]);
+        expect(confirmRequests()).toEqual([]);
 
         // 今より後の日時なら、その日時で予約する入力を送る
         useAnnouncementDraftStore.getState().updateDraft({ scheduledAt: "2099-01-01T10:00:00+09:00" });
         await clickConfirm(user);
         expect(await screen.findByText("確認する画面")).toBeInTheDocument();
-        expect(readRequests(protectedFetch, "POST")[0].body).toMatchObject({
+        expect(confirmRequests()[0].body).toMatchObject({
             scheduledAt: "2099-01-01T10:00:00+09:00",
         });
     });
@@ -371,5 +387,146 @@ describe("AnnouncementComposeContainer", () => {
         // 差し込みの案内に、足した項目の書き方を出す
         expect(within(section("メール")).getByText("{{テスト項目}}")).toBeInTheDocument();
         expect(within(section("メール")).getByText(/テストの項目\(未設定の場合は「なし」\)/)).toBeInTheDocument();
+    });
+
+    it("メールのみで mailUndeliverable が1以上なら注意の枠とチェックを出し、チェックでお知らせの枠と N 人の案内を出す", async () => {
+        vi.mocked(protectedFetch).mockImplementation(
+            createComposeResponder({
+                undeliverable: async () => createApiResponse({ ...previewResponse, mailUndeliverable: 160 }),
+            }) as typeof protectedFetch,
+        );
+        presetDraft({ ...mailDraft, channel: "both", important: true });
+        const { user } = renderCompose();
+
+        // メールとお知らせでは、メールを送れない人数を数えない
+        await screen.findByRole("radiogroup", { name: "配信方法" });
+        expect(readRequests(protectedFetch, "POST")).toEqual([]);
+
+        await user.click(screen.getByRole("radio", { name: "メールのみ" }));
+        const warning = await screen.findByText(
+            /配信対象のうち 160 人は、メールアドレスが未確認か、メールが届かないアドレスのため、メールを配信できません。/,
+        );
+        expect(readRequests(protectedFetch, "POST")).toEqual([
+            expect.objectContaining({
+                url: "/api/admin/announcements/preview",
+                body: {
+                    channel: "mail",
+                    purpose: "SERVICE_END",
+                    audience: { type: "all" },
+                    mail: { subject: "-", body: "-", important: true },
+                    notifyUndeliverable: false,
+                },
+            }),
+        ]);
+        // 注意の枠は配信設定の枠の中に出す
+        expect(within(section("配信設定")).getByRole("alert")).toBe(warning.closest('[role="alert"]'));
+        const checkbox = screen.getByRole("checkbox", { name: "この 160 人にはお知らせで配信する" });
+        expect(checkbox).not.toBeChecked();
+        expect(screen.queryByRole("heading", { name: "お知らせ" })).not.toBeInTheDocument();
+
+        await user.click(checkbox);
+        const notice = section("お知らせ");
+        expect(within(notice).getByText("メールを配信できない 160 人にだけ表示されます。")).toBeInTheDocument();
+        expect(within(notice).queryByText(/差し込み項目:/)).not.toBeInTheDocument();
+        // メールの内容をコピーで、メールの件名と本文をお知らせの欄に入れる
+        expect(within(notice).getByRole("textbox", { name: "タイトル" })).toHaveValue("");
+        await user.click(within(notice).getByRole("button", { name: "メールの内容をコピー" }));
+        expect(within(notice).getByRole("textbox", { name: "タイトル" })).toHaveValue("件名");
+        expect(within(notice).getByRole("textbox", { name: "本文" })).toHaveValue("本文");
+        expect(useAnnouncementDraftStore.getState().draft.notifyUndeliverable).toBe(true);
+
+        // メールを送れない人がいなくなると、注意の枠を消し、お知らせも出すチェックを外す
+        vi.mocked(protectedFetch).mockImplementation(createComposeResponder() as typeof protectedFetch);
+        await user.click(screen.getByRole("radio", { name: "ユーザーを指定" }));
+        await user.type(screen.getByRole("combobox", { name: "ユーザー" }), "山");
+        await user.click(await screen.findByRole("option", { name: /山本 直樹/ }));
+        await waitFor(() => expect(useAnnouncementDraftStore.getState().draft.notifyUndeliverable).toBe(false));
+        // 利用者を選ぶ前の、配信対象を選び終えていないあいだは数えない
+        expect(readRequests(protectedFetch, "POST").map((request) => request.body)).not.toContainEqual(
+            expect.objectContaining({ audience: { type: "selected", userIds: [] } }),
+        );
+        expect(screen.queryByText(/メールを配信できません。/)).not.toBeInTheDocument();
+        expect(screen.queryByRole("heading", { name: "お知らせ" })).not.toBeInTheDocument();
+    });
+
+    it("メールとお知らせではお知らせの枠にメールの内容をコピーを出し、お知らせのみでは出さない", async () => {
+        presetDraft({ ...mailDraft, channel: "both", subject: "メールの件名", body: "メールの本文" });
+        const { user } = renderCompose();
+
+        await screen.findByRole("heading", { name: "お知らせ" });
+        const notice = section("お知らせ");
+        await user.clear(within(notice).getByRole("textbox", { name: "タイトル" }));
+        await user.type(within(notice).getByRole("textbox", { name: "タイトル" }), "書き換えた題名");
+        await user.click(within(notice).getByRole("button", { name: "メールの内容をコピー" }));
+        expect(within(notice).getByRole("textbox", { name: "タイトル" })).toHaveValue("メールの件名");
+
+        await user.click(screen.getByRole("radio", { name: "お知らせのみ" }));
+        expect(
+            within(section("お知らせ")).queryByRole("button", { name: "メールの内容をコピー" }),
+        ).not.toBeInTheDocument();
+    });
+
+    it("from で開くと文と掲載終了日と重要なお知らせを入れ、配信方法と配信対象とチェックを選ばず、同じ配信対象を選ぶと利用者か条件を入れ、退会した利用者を外して知らせる", async () => {
+        vi.mocked(protectedFetch).mockImplementation(
+            createComposeResponder({
+                undeliverable: async () => createApiResponse({ ...previewResponse, mailUndeliverable: 5 }),
+            }) as typeof protectedFetch,
+        );
+        const { user } = renderWithProviders(
+            <Routes>
+                <Route path="/admin/announcements/new" element={<AnnouncementComposeContainer />} />
+                <Route path="/admin/announcements/confirm" element={<BackButton />} />
+            </Routes>,
+            { route: "/admin/announcements/new?from=ann-1" },
+        );
+
+        expect(await screen.findByRole("textbox", { name: "件名" })).toHaveValue("予約の件名");
+        expect(within(section("メール")).getByRole("textbox", { name: "本文" })).toHaveValue("予約の本文");
+        expect(screen.getByRole("checkbox", { name: "重要なお知らせとして配信する" })).toBeChecked();
+        expect(screen.getByRole("textbox", { name: "タイトル" })).toHaveValue("予約のタイトル");
+        expect(within(section("お知らせ")).getByRole("textbox", { name: "本文" })).toHaveValue("予約のお知らせ本文");
+        expect(screen.getByRole("group", { name: "掲載終了日" })).toHaveTextContent("2027/06/30");
+        expect(screen.getByRole("combobox", { name: "種別" })).toHaveTextContent("サービス終了のお知らせ");
+        for (const label of [
+            "メールのみ",
+            "お知らせのみ",
+            "メールとお知らせ",
+            "全ユーザー",
+            "ユーザーを指定",
+            "条件で絞り込み",
+        ]) {
+            expect(screen.getByRole("radio", { name: label })).not.toBeChecked();
+        }
+        expect(
+            readRequests(protectedFetch, "GET").filter((r) => r.url === "/api/admin/announcements/ann-1"),
+        ).toHaveLength(1);
+
+        // 予約と違う決め方では、予約の利用者を入れず、退会の知らせも出さない
+        await user.click(screen.getByRole("radio", { name: "全ユーザー" }));
+        await user.click(screen.getByRole("radio", { name: "メールのみ" }));
+        const checkbox = await screen.findByRole("checkbox", { name: "この 5 人にはお知らせで配信する" });
+        expect(checkbox).not.toBeChecked();
+        expect(screen.queryByText(/退会したユーザー/)).not.toBeInTheDocument();
+
+        // 予約と同じ決め方を選ぶと、予約の利用者を入れ、退会した人を外したことを知らせる
+        await user.click(screen.getByRole("radio", { name: "ユーザーを指定" }));
+        expect(screen.getByText("退会したユーザー 2 人を選択から外しました。")).toBeInTheDocument();
+        const table = screen.getByRole("table", { name: "選択したユーザー" });
+        expect(
+            within(table)
+                .getAllByRole("row")
+                .map((row) => row.textContent),
+        ).toEqual(["鈴木 一郎ichiro@example.com"]);
+        expect(useAnnouncementDraftStore.getState().draft.selectedUsers).toEqual([
+            { id: "u-9", username: "鈴木 一郎", email: "ichiro@example.com" },
+        ]);
+
+        // 確認する画面から履歴で戻っても、予約の文を入れ直さず、直した書きかけを残す
+        await user.clear(screen.getByRole("textbox", { name: "件名" }));
+        await user.type(screen.getByRole("textbox", { name: "件名" }), "直した件名");
+        await clickConfirm(user);
+        await user.click(await screen.findByRole("button", { name: "戻る" }));
+        expect(await screen.findByRole("textbox", { name: "件名" })).toHaveValue("直した件名");
+        expect(screen.getByRole("radio", { name: "ユーザーを指定" })).toBeChecked();
     });
 });
