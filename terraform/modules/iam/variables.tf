@@ -27,3 +27,8 @@ variable "app_secret_arns" {
   description = "ARNs of the secrets the application reads"
   type        = list(string)
 }
+
+variable "ses_events_queue_arn" {
+  description = "ARN of the SQS queue that receives SES events"
+  type        = string
+}

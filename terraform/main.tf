@@ -191,6 +191,7 @@ module "iam" {
   redis_cache_arn       = module.elasticache.cache_arn
   redis_user_arn        = module.elasticache.user_arn
   rds_secret_arn        = module.secrets_manager.rds_secret_arn
+  ses_events_queue_arn  = module.ses.ses_events_queue_arn
   app_secret_arns = [
     module.secrets_manager.rds_app_secret_arn,
     module.secrets_manager.jwt_secret_arn,

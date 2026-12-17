@@ -184,7 +184,7 @@
   - 受入基準とテストの対応: 要件4の受入基準3と要件11の受入基準3の、結果がアプリに届く経路は、Claude がタスク10.2で PR の本文に書く「マージのあとにすること」の手順に従って、所有者が本番で確かめる。
   - _要件: 4.3, 11.3_
 
-- [ ] 4.2 タスクの役割にキューを読む権限を足し、モジュールをつなぐ
+- [x] 4.2 タスクの役割にキューを読む権限を足し、モジュールをつなぐ
 
   Claude は、`terraform/modules/iam/` に変数 `ses_events_queue_arn` と、`sqs:ReceiveMessage` `sqs:DeleteMessage` `sqs:GetQueueUrl` を許す IAM のポリシーを足し、`terraform/main.tf` で ses のモジュールの出力を iam のモジュールに渡す。このタスクは、大きなまとまり4の最後のタスクである
   - 完了の確かめ方: `/verify-terraform` が成功する
