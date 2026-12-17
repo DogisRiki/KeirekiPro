@@ -11,6 +11,7 @@ import {
     TableRow,
     Typography,
 } from "@mui/material";
+import { useEffect } from "react";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router";
 
 import { NoData } from "@/components/errors";
@@ -37,8 +38,17 @@ export const NoticeListContainer = () => {
     const pageIndex = toPageIndex(searchParams.get("page"));
 
     const { data, isLoading, isSuccess } = useNoticeList(pageIndex);
+    const pageCount = isSuccess ? Math.ceil(data.total / NOTICE_PAGE_SIZE) : 0;
+    // 表示を終える日を過ぎたお知らせなどで、開いていたページが無くなったときは、最後のページに移る
+    const isPastLastPage = pageCount > 0 && pageIndex >= pageCount;
 
-    if (isLoading) {
+    useEffect(() => {
+        if (isPastLastPage) {
+            setSearchParams({ page: String(pageCount) }, { replace: true });
+        }
+    }, [isPastLastPage, pageCount, setSearchParams]);
+
+    if (isLoading || isPastLastPage) {
         return <Loading active variant="content" sx={{ minHeight: "calc(100vh - 300px)" }} />;
     }
     if (!isSuccess) {
@@ -52,7 +62,6 @@ export const NoticeListContainer = () => {
         );
     }
 
-    const pageCount = Math.ceil(data.total / NOTICE_PAGE_SIZE);
     const first = pageIndex * NOTICE_PAGE_SIZE + 1;
     const last = Math.min((pageIndex + 1) * NOTICE_PAGE_SIZE, data.total);
 

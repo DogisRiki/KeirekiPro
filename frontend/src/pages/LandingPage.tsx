@@ -17,6 +17,7 @@ import { useNavigate } from "react-router";
 import { Link } from "@/components/ui";
 import { env } from "@/config/env";
 import { paths } from "@/config/paths";
+import { PublicNoticeList } from "@/features/notice";
 
 // 描画のたびに日時を読むと描画の結果が変わりうるので、著作権の表示の年は、ページのファイルを読み込んだときに1回だけ求める
 const COPYRIGHT_YEAR = new Date().getFullYear();
@@ -266,6 +267,8 @@ export const LandingPage = () => {
             {/* Features Section */}
             <Box sx={{ py: { xs: 6, md: 10 }, bgcolor: "#fff" }}>
                 <Container maxWidth="lg">
+                    {/* 「全員」宛てのお知らせ。無いときは何も出さない */}
+                    <PublicNoticeList sx={{ mb: { xs: 6, md: 8 } }} />
                     <Typography
                         variant="h3"
                         sx={{

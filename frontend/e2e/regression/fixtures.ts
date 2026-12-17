@@ -49,9 +49,11 @@ type Handler = ApiReply | ((call: ApiCall) => ApiReply);
 /**
  * どの操作にも返す既定の答え。操作ごとの表に同じ要求があれば、表の答えを使う
  * - ログインした画面の上部の帯が送る、読んでいないお知らせの数の要求には、数は0と答える
+ * - ランディングページとログインの画面が送る、ログインしていない人に出すお知らせの要求には、お知らせは無いと答える
  */
 const defaultHandlers: Record<string, Handler> = {
     "GET /api/notices/unread-count": { status: 200, json: { count: 0 } },
+    "GET /api/public/notices": { status: 200, json: [] },
 };
 
 /**

@@ -216,7 +216,7 @@
   - _要件: 10.1_
   - _依存: 3.4_
 
-- [ ] 6. お知らせの画面を作る
+- [x] 6. お知らせの画面を作る
 - [x] 6.1 お知らせの一覧と開いた画面を作る
 
   Claude は、`frontend/src/features/notice/` に `NoticeListContainer.tsx` と `NoticeDetailContainer.tsx` と hook と `index.ts` を、`frontend/src/pages/NoticeList.tsx` と `NoticeDetail.tsx` を作り、`AppRouter.tsx` に経路を足す
@@ -224,7 +224,7 @@
   - 受入基準とテストの対応: 要件10の受入基準2は `NoticeListContainer.test.tsx` の「新しい順に20件ずつ、未読か既読と題名と送った日と用途を出す」、受入基準3は `NoticeDetailContainer.test.tsx` の「本文を描いたあとに既読の要求を1回だけ送り、一覧と数を無効にする」と一覧のテストの「一覧を出しても既読の要求を送らない」、受入基準4は「本文の URL をリンクにする」で確かめる
   - _要件: 10.2, 10.3, 10.4_
 
-- [ ] 6.2 ランディングページとログインの画面にお知らせを出す
+- [x] 6.2 ランディングページとログインの画面にお知らせを出す
 
   Claude は、`frontend/src/features/notice/components/PublicNoticeList.tsx` を作り、`LandingPage.tsx` の最初の見出しとボタンの下と、`Login.tsx` のログインの欄の上に置く。今は2つの画面を描くテストが無いので、Claude は、`frontend/src/pages/__tests__/LandingPage.test.tsx` と `Login.test.tsx` を新しく作る。Claude は、`frontend/e2e/regression/fixtures.ts` と `smoke.spec.ts` と `email-verification.spec.ts` に `GET /api/public/notices`(空の一覧)の既定の答えを足す。このタスクは、大きなまとまり6の最後のタスクである
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/notice src/pages` と `run-check.sh frontend pnpm exec playwright test --list` が通り、`/verify-frontend` が成功する

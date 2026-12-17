@@ -83,6 +83,23 @@ describe("NoticeListContainer", () => {
         expect(readRequest(protectedFetch).url).toBe("/api/notices?page=1&size=20");
     });
 
+    it("ページの数を超える番号のときは、最後のページを出す", async () => {
+        // 表示を終える日を過ぎたお知らせがあると、開いていたページが無くなることがある
+        vi.mocked(protectedFetch).mockImplementation((url: string) =>
+            Promise.resolve(
+                createApiResponse(url.includes("page=3") ? { items: [], total: noticeList.total } : noticeList),
+            ),
+        );
+
+        renderList("/notices?page=4");
+
+        expect(await screen.findByText("全 45 件中 41〜45 件を表示")).toBeInTheDocument();
+        const urls = readRequests(protectedFetch, "GET").map((request) => request.url);
+        expect(urls[0]).toBe("/api/notices?page=3&size=20");
+        expect(urls[urls.length - 1]).toBe("/api/notices?page=2&size=20");
+        expect(screen.getByRole("button", { name: "3ページ目へ" })).toHaveAttribute("aria-current", "page");
+    });
+
     it("題名を押すと、そのお知らせを開く", async () => {
         const { user } = renderList();
 
