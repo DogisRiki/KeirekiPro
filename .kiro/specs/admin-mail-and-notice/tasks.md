@@ -139,7 +139,7 @@
   - _要件: 1.4, 7.6, 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 12.1, 12.3_
   - _依存: 2.12, 2.13_
 
-- [ ] 3. 受信の設定と HTTP の受け口と起動をつなぐ
+- [x] 3. 受信の設定と HTTP の受け口と起動をつなぐ
 - [x] 3.1 ユーザー設定と登録で受信の設定を読み書きする
 
   Claude は、`backend/api/openapi.yaml` の `UserInfoResponse` と `UpdateUserInfoRequest` に `adminMailOptIn` を足し、`run-check.sh backend make generate` と `run-check.sh frontend pnpm run generate:api` で生成し直す。Claude は、`internal/users` の `update.go` と `userinfo.go` で受信の設定を読み書きし、`internal/httpapi` の `users.go` と `userresponses.go` で受け渡す。Claude は、`internal/auth` の `registration.go` の登録の途中の記録に `AdminMailOptOut` を足し、`createVerifiedUser` が記録から値を決めるようにする。記録に欄を書く処理は足さない
@@ -176,7 +176,7 @@
   - 受入基準とテストの対応: 要件7の受入基準3のうち起動のときに動くことは `main_test.go` の「起動すると Dispatcher が動き、止めるときに終わりを待つ」と「キューの名前が空の test の設定では EventConsumer を動かさずに起動と停止ができる」、要件7の受入基準8のうち自動のメールが同じ受け口で動き続けることは「Dispatcher が動いていても認証のメールの受け口が答える」で確かめる。キューの名前がある本番の設定で `EventConsumer` が動くことは、Claude がタスク10.2で PR の本文に書く「マージのあとにすること」の手順で、所有者が本物の送信を送って確かめる。
   - _要件: 7.3, 7.8_
 
-- [ ] 4. SES の結果を受け取る AWS の資源を足す
+- [x] 4. SES の結果を受け取る AWS の資源を足す
 - [x] 4.1 SES の結果の送り先と SQS とアラームを足す
 
   Claude は、`terraform/modules/ses/` の `main.tf` `variables.tf` `outputs.tf` に、design.md の「terraform/modules/ses」の節の資源と、アラームが知らせる SNS の topic の変数と、出力 `ses_events_queue_arn` を足す。Claude は、`terraform/main.tf` の `module "ses"` に `module.cloudwatch.sns_topic_arn` を渡す
@@ -193,7 +193,7 @@
   - _依存: 4.1_
 
 - [ ] 5. frontend の入口と共有の部品を作る
-- [ ] 5.1 lint の境界と、管理の画面の入口と経路を守る部品を作る
+- [x] 5.1 lint の境界と、管理の画面の入口と経路を守る部品を作る
 
   Claude は、`frontend/.oxlintrc.json` を design.md の「所有者への提案: lint の境界の設定」のとおりに書き換える。Claude は、`frontend/src/config/paths.ts` に管理の画面とお知らせの画面の経路を、`frontend/src/routes/AdminGuard.tsx` を、`frontend/src/routes/AppRouter.tsx` に `ProtectedLayout` の下で `AdminGuard` が包む `/admin` の経路を作り、`frontend/src/components/ui/MainMenu.tsx` に役割 ADMIN の利用者だけに「管理」の項目を足す。Claude は、`frontend/e2e/regression/operations.ts` と `regression.spec.ts` の行き先の数の書き方を、足した経路に合わせて直す
   - 完了の確かめ方: `run-check.sh frontend pnpm run lint` と `run-check.sh frontend pnpm exec vitest run src/routes src/components/ui/__tests__/MainMenu.test.tsx` が通る。`run-check.sh frontend pnpm exec playwright test --list` が通る

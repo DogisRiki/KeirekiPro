@@ -822,7 +822,7 @@ const expectHeading = async (page: Page, name: string): Promise<void> => {
 /** ログインした利用者として開く画面の答え */
 const signedInReplies = () => ({ "GET /api/users/me": userReply() });
 
-/** `frontend/src/config/paths.ts` の19の行き先の画面 */
+/** `frontend/src/config/paths.ts` の行き先のうち、管理の画面とお知らせの画面を除く19の行き先の画面 */
 export const screens: Screen[] = [
     {
         path: "/",

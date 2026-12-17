@@ -7,6 +7,7 @@ import { ErrorFallback, NotFound, ServerError } from "@/components/errors";
 import { ProtectedLayout, PublicLayout } from "@/components/layouts";
 import { Loading } from "@/components/ui";
 import { paths } from "@/config/paths";
+import { AdminGuard } from "@/routes/AdminGuard";
 import { ProtectedLoader, PublicLoader } from "@/routes/AppLoader";
 
 const Backup = lazy(() => import("@/pages/Backup").then((module) => ({ default: module.Backup })));
@@ -71,6 +72,7 @@ export const routes: RouteObject[] = [
             { path: paths.password.change, element: <ChangePassword /> },
             { path: paths.emailPassword.set, element: <SetEmailAndPassword /> },
             { path: paths.contact, element: <Contact /> },
+            { path: paths.admin.root, element: <AdminGuard />, children: [] },
         ],
     },
 

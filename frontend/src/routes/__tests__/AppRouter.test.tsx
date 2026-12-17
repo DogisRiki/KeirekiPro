@@ -1,15 +1,17 @@
 import { ThemeProvider } from "@mui/material";
 import { act, render, screen, within } from "@testing-library/react";
 import { Suspense } from "react";
-import { createMemoryRouter } from "react-router";
+import { createMemoryRouter, redirect } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { vi } from "vitest";
 
 import type * as ErrorsModule from "@/components/errors";
+import { paths } from "@/config/paths";
 import { lightTheme } from "@/config/theme";
 import { stubState } from "@/routes/__tests__/routeStubs";
 import { ProtectedLoader, PublicLoader } from "@/routes/AppLoader";
 import { AppRouter, routes } from "@/routes/AppRouter";
+import { useUserAuthStore } from "@/stores";
 import { resetStoresAndMocks } from "@/test";
 
 vi.mock("@/routes/AppLoader", () => ({
@@ -191,6 +193,39 @@ describe("routes", () => {
             expect(ProtectedLoader).not.toHaveBeenCalled();
         },
     );
+
+    it("ログインしていない人が /admin を開くとログインの画面に移る", async () => {
+        vi.mocked(ProtectedLoader).mockImplementation(() => {
+            throw redirect(paths.login);
+        });
+
+        renderAt("/admin");
+
+        const layout = await screen.findByTestId("layout:public");
+        expect(within(layout).getByText("page:Login")).toBeInTheDocument();
+        expect(ProtectedLoader).toHaveBeenCalledTimes(1);
+    });
+
+    it("ADMIN の無い利用者が /admin を開くと、ログインが必要な判定の下で見つからない画面を出す", async () => {
+        useUserAuthStore.getState().setLogin({
+            id: "user-1",
+            email: "user@example.com",
+            username: "test-user",
+            profileImage: null,
+            twoFactorAuthEnabled: false,
+            hasPassword: true,
+            authProviders: [],
+            roles: ["USER"],
+            emailVerified: true,
+            pendingEmail: null,
+        });
+
+        renderAt("/admin");
+
+        const layout = await screen.findByTestId("layout:protected");
+        expect(within(layout).getByText("page:NotFound")).toBeInTheDocument();
+        expect(ProtectedLoader).toHaveBeenCalledTimes(1);
+    });
 
     it("ログインが必要な判定で弾かれたときは、画面を表示しないこと", async () => {
         vi.mocked(ProtectedLoader).mockRejectedValue(new Error("unauthorized"));
