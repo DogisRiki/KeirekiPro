@@ -200,7 +200,7 @@
   - 受入基準とテストの対応: 要件1の受入基準1は `MainMenu.test.tsx` の「ADMIN の利用者にだけ「管理」を出し、/admin/announcements に移る」、受入基準2は `AdminGuard.test.tsx` の「ADMIN の無い利用者には NotFound を出し、子の画面を描かない」と `AppRouter` のテストの「ログインしていない人が /admin を開くとログインの画面に移る」で確かめる
   - _要件: 1.1, 1.2_
 
-- [ ] 5.2 本文の URL をリンクにする部品と日時を選ぶ部品を作る (並行可)
+- [x] 5.2 本文の URL をリンクにする部品と日時を選ぶ部品を作る (並行可)
 
   Claude は、`frontend/src/components/ui/LinkifiedText.tsx` と `DateTimePicker.tsx` を作り、`frontend/src/components/ui/index.ts` に足す
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/components/ui/__tests__/LinkifiedText.test.tsx src/components/ui/__tests__/DateTimePicker.test.tsx` が通る
