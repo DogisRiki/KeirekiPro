@@ -12,16 +12,19 @@ import (
 	"testing/fstest"
 )
 
-var allVersions = []string{"1", "2", "3", "4", "5", "6", "7"}
+var allVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8"}
 
-// V1〜V7 のファイルから計算した検査の値と版と説明が、Flyway が書いた値と同じであることを確かめる。
+// v8Script は、管理者の送信の表を作る V8 のファイルの名前である。
+const v8Script = "V8__create_announcement_tables.sql"
+
+// 埋め込んだファイルの始めの V1〜V7 から計算した検査の値と版と説明が、Flyway が書いた値と同じであることを確かめる。
 func TestChecksum_V1toV7(t *testing.T) {
 	migrations, err := loadMigrations(migrationFS(t))
 	if err != nil {
 		t.Fatalf("loadMigrations: %v", err)
 	}
-	if len(migrations) != len(flywayHistory) {
-		t.Fatalf("ファイルの数 = %d, want %d", len(migrations), len(flywayHistory))
+	if len(migrations) < len(flywayHistory) {
+		t.Fatalf("ファイルの数 = %d, want %d 以上", len(migrations), len(flywayHistory))
 	}
 	for i, want := range flywayHistory {
 		got := migrations[i]
@@ -98,7 +101,7 @@ func TestRun_ValidateOnly_FailedRow(t *testing.T) {
 func TestRun_ValidateOnly_UnknownVersion(t *testing.T) {
 	pool := newDatabase(t)
 	rows := append(slices.Clone(flywayHistory), historyFixture{
-		rank: 8, version: "8", description: "unknown", typ: "SQL", script: "V8__unknown.sql", checksum: int64(1), success: true,
+		rank: 8, version: "9", description: "unknown", typ: "SQL", script: "V9__unknown.sql", checksum: int64(1), success: true,
 	})
 	writeFlywayHistory(t, pool, rows)
 
@@ -133,8 +136,8 @@ func TestRun_ValidateOnly_WritesNothing(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Run: %v", err)
 		}
-		if !slices.Equal(result.Validated, allVersions[:6]) || !slices.Equal(result.Pending, []string{"7"}) || len(result.Applied) != 0 {
-			t.Errorf("Run の結果 = %+v, want Validated %v と Pending [7]", result, allVersions[:6])
+		if !slices.Equal(result.Validated, allVersions[:6]) || !slices.Equal(result.Pending, []string{"7", "8"}) || len(result.Applied) != 0 {
+			t.Errorf("Run の結果 = %+v, want Validated %v と Pending [7 8]", result, allVersions[:6])
 		}
 		if after := readHistoryRows(t, pool); !slices.Equal(after, before) {
 			t.Errorf("履歴が変わりました\nbefore: %v\nafter:  %v", before, after)
@@ -162,12 +165,13 @@ func TestRun_ValidateOnly_BaselineRow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if !slices.Equal(result.Validated, allVersions) || len(result.Pending) != 0 {
-		t.Errorf("Run の結果 = %+v, want Validated %v", result, allVersions)
+	if !slices.Equal(result.Validated, allVersions[:7]) || !slices.Equal(result.Pending, []string{"8"}) {
+		t.Errorf("Run の結果 = %+v, want Validated %v と Pending [8]", result, allVersions[:7])
 	}
 }
 
-// 空のデータベースに Apply で V1〜V7 を適用し、Flyway と同じ形の行を書くことを確かめる。
+// 空のデータベースに Apply で V1〜V8 を適用し、Flyway と同じ形の行を書くことを確かめる。
+// 始めの7行は Flyway が書いた行と比べ、8行目は V8 のファイルから計算した行と比べる。
 func TestRun_Apply_EmptyDatabase(t *testing.T) {
 	pool := newDatabase(t)
 
@@ -204,6 +208,11 @@ func TestRun_Apply_EmptyDatabase(t *testing.T) {
 	for _, row := range flywayHistory {
 		want = append(want, fmt.Sprintf("%d|%s|%s|SQL|%s|%d|postgres|t", row.rank, row.version, row.description, row.script, row.checksum))
 	}
+	v8, err := fs.ReadFile(migrationFS(t), v8Script)
+	if err != nil {
+		t.Fatalf("%s を読めません: %v", v8Script, err)
+	}
+	want = append(want, fmt.Sprintf("8|8|create announcement tables|SQL|%s|%d|postgres|t", v8Script, checksum(v8)))
 	if !slices.Equal(got, want) {
 		t.Errorf("履歴の行\n got: %v\nwant: %v", got, want)
 	}

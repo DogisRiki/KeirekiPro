@@ -326,6 +326,7 @@ func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, us
 			CreatedAt:       now,
 			UpdatedAt:       now,
 			EmailVerifiedAt: now,
+			AdminMailOptIn:  true,
 		},
 		Roles: []string{"USER"},
 	}
@@ -430,6 +431,7 @@ func loadStoredUserOr(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, not
 			UpdatedAt:            first.UUpdatedAt,
 			EmailVerifiedAt:      first.UEmailVerifiedAt,
 			PendingEmail:         first.UPendingEmail,
+			AdminMailOptIn:       first.UAdminMailOptIn,
 		},
 		Roles: acc.Roles,
 	}

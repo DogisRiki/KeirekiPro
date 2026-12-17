@@ -68,6 +68,7 @@ SELECT
     u.updated_at AS u_updated_at,
     u.email_verified_at AS u_email_verified_at,
     u.pending_email AS u_pending_email,
+    u.admin_mail_opt_in AS u_admin_mail_opt_in,
     p.id AS p_id,
     p.provider_name AS p_provider_name,
     p.provider_user_id AS p_provider_user_id,
@@ -94,6 +95,7 @@ type GetUserRowsByEmailRow struct {
 	UUpdatedAt            pgtype.Timestamp
 	UEmailVerifiedAt      pgtype.Timestamp
 	UPendingEmail         pgtype.Text
+	UAdminMailOptIn       bool
 	PID                   pgtype.UUID
 	PProviderName         pgtype.Text
 	PProviderUserID       pgtype.Text
@@ -123,6 +125,7 @@ func (q *Queries) GetUserRowsByEmail(ctx context.Context, email pgtype.Text) ([]
 			&i.UUpdatedAt,
 			&i.UEmailVerifiedAt,
 			&i.UPendingEmail,
+			&i.UAdminMailOptIn,
 			&i.PID,
 			&i.PProviderName,
 			&i.PProviderUserID,
@@ -154,6 +157,7 @@ SELECT
     u.updated_at AS u_updated_at,
     u.email_verified_at AS u_email_verified_at,
     u.pending_email AS u_pending_email,
+    u.admin_mail_opt_in AS u_admin_mail_opt_in,
     p.id AS p_id,
     p.provider_name AS p_provider_name,
     p.provider_user_id AS p_provider_user_id,
@@ -180,6 +184,7 @@ type GetUserRowsByIDRow struct {
 	UUpdatedAt            pgtype.Timestamp
 	UEmailVerifiedAt      pgtype.Timestamp
 	UPendingEmail         pgtype.Text
+	UAdminMailOptIn       bool
 	PID                   pgtype.UUID
 	PProviderName         pgtype.Text
 	PProviderUserID       pgtype.Text
@@ -216,6 +221,7 @@ func (q *Queries) GetUserRowsByID(ctx context.Context, id pgtype.UUID) ([]GetUse
 			&i.UUpdatedAt,
 			&i.UEmailVerifiedAt,
 			&i.UPendingEmail,
+			&i.UAdminMailOptIn,
 			&i.PID,
 			&i.PProviderName,
 			&i.PProviderUserID,
@@ -246,6 +252,7 @@ SELECT
     u.updated_at AS u_updated_at,
     u.email_verified_at AS u_email_verified_at,
     u.pending_email AS u_pending_email,
+    u.admin_mail_opt_in AS u_admin_mail_opt_in,
     p.id AS p_id,
     p.provider_name AS p_provider_name,
     p.provider_user_id AS p_provider_user_id,
@@ -278,6 +285,7 @@ type GetUserRowsByProviderRow struct {
 	UUpdatedAt            pgtype.Timestamp
 	UEmailVerifiedAt      pgtype.Timestamp
 	UPendingEmail         pgtype.Text
+	UAdminMailOptIn       bool
 	PID                   pgtype.UUID
 	PProviderName         string
 	PProviderUserID       string
@@ -309,6 +317,7 @@ func (q *Queries) GetUserRowsByProvider(ctx context.Context, arg GetUserRowsByPr
 			&i.UUpdatedAt,
 			&i.UEmailVerifiedAt,
 			&i.UPendingEmail,
+			&i.UAdminMailOptIn,
 			&i.PID,
 			&i.PProviderName,
 			&i.PProviderUserID,
@@ -435,9 +444,10 @@ INSERT INTO users (
     created_at,
     updated_at,
     email_verified_at,
-    pending_email
+    pending_email,
+    admin_mail_opt_in
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
 )
 ON CONFLICT (id) DO UPDATE SET
     email = EXCLUDED.email,
@@ -447,7 +457,8 @@ ON CONFLICT (id) DO UPDATE SET
     two_factor_auth_enabled = EXCLUDED.two_factor_auth_enabled,
     updated_at = EXCLUDED.updated_at,
     email_verified_at = EXCLUDED.email_verified_at,
-    pending_email = EXCLUDED.pending_email
+    pending_email = EXCLUDED.pending_email,
+    admin_mail_opt_in = EXCLUDED.admin_mail_opt_in
 `
 
 type UpsertUserParams struct {
@@ -461,6 +472,7 @@ type UpsertUserParams struct {
 	UpdatedAt            pgtype.Timestamp
 	EmailVerifiedAt      pgtype.Timestamp
 	PendingEmail         pgtype.Text
+	AdminMailOptIn       bool
 }
 
 // 利用者を作るか書き換える。作成日時は書き換えない。
@@ -477,6 +489,7 @@ func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) error {
 		arg.UpdatedAt,
 		arg.EmailVerifiedAt,
 		arg.PendingEmail,
+		arg.AdminMailOptIn,
 	)
 	return err
 }

@@ -722,6 +722,40 @@ func TestEmailVerificationComplete_PendingEmailPromoted(t *testing.T) {
 	}
 }
 
+// TestEmailVerificationComplete_KeepsAdminMailOptIn は、目的が PENDING_EMAIL のリンクでメールアドレスを変えても、
+// 利用者の行の admin_mail_opt_in(管理者からの重要な連絡でないメールを受け取るかどうか)を変えないことを確かめる。
+func TestEmailVerificationComplete_KeepsAdminMailOptIn(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := newEmailVerificationService(t, completionNow, nil)
+
+	for _, tc := range []struct {
+		name  string
+		optIn bool
+	}{
+		{"admin_mail_opt_in が偽の利用者のメールアドレスを変えても偽のまま", false},
+		{"admin_mail_opt_in が真の利用者のメールアドレスを変えても真のまま", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id, email := uuid.New(), uniqueEmail()
+			u, providers := pendingEmailUser(email)
+			insertStoredUser(t, id, u, []string{"USER"}, providers, 2)
+			if _, err := testPool.Exec(ctx, `UPDATE users SET admin_mail_opt_in = $2 WHERE id = $1::uuid`, id.String(), tc.optIn); err != nil {
+				t.Fatalf("受信の設定を書けない: %v", err)
+			}
+			if got, err := s.completeEmailVerification(ctx, usableClaims(id, purposePendingEmail, email)); err != nil || got != resultVerified {
+				t.Fatalf("completeEmailVerification = %q, %v, want %q", got, err, resultVerified)
+			}
+			var got bool
+			if err := testPool.QueryRow(ctx, `SELECT admin_mail_opt_in FROM users WHERE id = $1::uuid`, id.String()).Scan(&got); err != nil {
+				t.Fatalf("受信の設定を読めない: %v", err)
+			}
+			if got != tc.optIn {
+				t.Errorf("admin_mail_opt_in = %v, want %v", got, tc.optIn)
+			}
+		})
+	}
+}
+
 // TestEmailVerificationComplete_PendingEmailTaken は、付け替え先のメールアドレスをほかの利用者が使っていれば、
 // EMAIL_TAKEN を返し、どちらの利用者の行も変えないことを確かめる。
 func TestEmailVerificationComplete_PendingEmailTaken(t *testing.T) {

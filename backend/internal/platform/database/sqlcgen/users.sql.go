@@ -66,6 +66,9 @@ WHERE project_id IN (
 // 呼ぶ側は、1つのトランザクションの中で、このファイルに並べた順に呼ぶ。
 // 利用者の連携とロールを消す問い合わせは auth.sql にもあるが、退会の順をこのファイルだけで読めるように、ここにも置く。
 // users か resumes の行を参照する表が足されたら、その表の行を消す問い合わせを、参照される表の行を消す問い合わせより前に足す。
+// ただし、users を ON DELETE SET NULL で参照し、退会のあとも行を残す表には、行を消す問い合わせを足さない。
+// 管理者の送信の表(announcement_templates、announcements、announcement_selected_users、announcement_recipients、
+// notice_reads)がこれに当たる。users の行を消すと、これらの表の利用者の欄が NULL になり、送った記録の行が残る。
 func (q *Queries) DeleteAccountProjectTechStacks(ctx context.Context, userID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteAccountProjectTechStacks, userID)
 	return err

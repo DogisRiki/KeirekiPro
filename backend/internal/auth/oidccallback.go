@@ -574,11 +574,12 @@ func (s *Service) createOIDCUser(ctx context.Context, q *sqlcgen.Queries, provid
 	id := pgtype.UUID{Bytes: uid, Valid: true}
 	u := StoredUser{
 		Row: sqlcgen.UpsertUserParams{
-			ID:        id,
-			Email:     optionalText(info.email),
-			Username:  optionalText(info.username),
-			CreatedAt: now,
-			UpdatedAt: now,
+			ID:             id,
+			Email:          optionalText(info.email),
+			Username:       optionalText(info.username),
+			CreatedAt:      now,
+			UpdatedAt:      now,
+			AdminMailOptIn: true,
 		},
 		Providers: []sqlcgen.InsertUserAuthProviderParams{{
 			ID:             pgtype.UUID{Bytes: pid, Valid: true},

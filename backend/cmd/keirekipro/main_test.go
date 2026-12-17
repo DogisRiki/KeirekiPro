@@ -427,11 +427,11 @@ func TestMigrate_ExitsWithCode1OnMigrateError(t *testing.T) {
 		if code := h.runOnce(t, "migrate"); code != 0 {
 			t.Errorf("終了コード = %d, want 0", code)
 		}
-		assertMigrationLog(t, h, 7, 0)
+		assertMigrationLog(t, h, 8, 0)
 	})
 }
 
-// 入口の migrate の動きが、空のデータベースに V1〜V7 を適用し、受け口を開かずに終わることを確かめる。
+// 入口の migrate の動きが、空のデータベースに V1〜V8 を適用し、受け口を開かずに終わることを確かめる。
 // そのあとの起動が、アプリの利用者でデータベースにつなぐことも確かめる。
 func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	name := newEmptyDatabase(t)
@@ -441,7 +441,7 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	if code := h.runOnce(t, "migrate"); code != 0 {
 		t.Fatalf("終了コード = %d, want 0: %s", code, h.logs.String())
 	}
-	assertMigrationLog(t, h, 0, 7)
+	assertMigrationLog(t, h, 0, 8)
 	if h.listen.Load() {
 		t.Error("migrate の動きが、受け口を開きました")
 	}
@@ -454,7 +454,7 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("履歴を読めません: %v", err)
 	}
-	if want := []string{"1", "2", "3", "4", "5", "6", "7"}; !slices.Equal(versions, want) {
+	if want := []string{"1", "2", "3", "4", "5", "6", "7", "8"}; !slices.Equal(versions, want) {
 		t.Errorf("履歴の版 = %v, want %v", versions, want)
 	}
 
@@ -1051,12 +1051,13 @@ func TestRun_PassesUserHandlers(t *testing.T) {
 	image := "/" + uuid.NewString() + ".png"
 	stamp := pgtype.Timestamp{Time: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Valid: true}
 	if err := sqlcgen.New(pool).UpsertUser(t.Context(), sqlcgen.UpsertUserParams{
-		ID:           pgtype.UUID{Bytes: userID, Valid: true},
-		Email:        pgtype.Text{String: "taro@example.com", Valid: true},
-		Username:     pgtype.Text{String: "山田太郎", Valid: true},
-		ProfileImage: pgtype.Text{String: image, Valid: true},
-		CreatedAt:    stamp,
-		UpdatedAt:    stamp,
+		ID:             pgtype.UUID{Bytes: userID, Valid: true},
+		Email:          pgtype.Text{String: "taro@example.com", Valid: true},
+		Username:       pgtype.Text{String: "山田太郎", Valid: true},
+		ProfileImage:   pgtype.Text{String: image, Valid: true},
+		CreatedAt:      stamp,
+		UpdatedAt:      stamp,
+		AdminMailOptIn: true,
 	}); err != nil {
 		t.Fatalf("利用者の行を足せません: %v", err)
 	}
@@ -1131,10 +1132,11 @@ func TestRun_PassesResumeHandlers(t *testing.T) {
 	userID := uuid.New()
 	stamp := pgtype.Timestamp{Time: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Valid: true}
 	if err := sqlcgen.New(pool).UpsertUser(t.Context(), sqlcgen.UpsertUserParams{
-		ID:        pgtype.UUID{Bytes: userID, Valid: true},
-		Email:     pgtype.Text{String: "hanako@example.com", Valid: true},
-		CreatedAt: stamp,
-		UpdatedAt: stamp,
+		ID:             pgtype.UUID{Bytes: userID, Valid: true},
+		Email:          pgtype.Text{String: "hanako@example.com", Valid: true},
+		CreatedAt:      stamp,
+		UpdatedAt:      stamp,
+		AdminMailOptIn: true,
 	}); err != nil {
 		t.Fatalf("利用者の行を足せません: %v", err)
 	}
