@@ -261,7 +261,7 @@
   - 受入基準とテストの対応: 要件6の受入基準1は `AnnouncementConfirmContainer.test.tsx` の「配信するか予約するを押したときだけ送信の要求を送る」、受入基準2は「人数とメールを送れない人数と受信停止の人数を出し、予約の全員と条件では変わりうることを添える」、受入基準3は「宛先を選ぶと差し込んだあとのメールとお知らせを出す」、受入基準4は「テストメールの 204 と 400 の文を出す」、要件4の受入基準5は「メールを送れない人数を出す」、要件8の受入基準3は `TemplateSaveDialog.test.tsx` の「テンプレートから入れた文を書き換えて確定すると尋ね、上書きと新しい名前と保存しないを選べ、どれでも配信詳細に移る」と「同じ名前の 400 では閉じずに欄の下に文を出す」で確かめる
   - _要件: 4.5, 6.1, 6.2, 6.3, 6.4, 8.3_
 
-- [ ] 7.5 送った記録の一覧と宛先の表を作る
+- [x] 7.5 送った記録の一覧と宛先の表を作る
 
   Claude は、`AnnouncementListContainer.tsx` と `RecipientTable.tsx` と `frontend/src/pages/AdminAnnouncementList.tsx` を作り、`AppRouter.tsx` に経路を足す。状態の文言は「予約中」「配信中」「配信済み」「キャンセル済み」、対象外の理由の文言は「メールアドレス未確認」「メール受信停止中」「配信不可アドレス」「退会済み」にする
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/admin/components/__tests__/AnnouncementListContainer.test.tsx src/features/admin/components/__tests__/RecipientTable.test.tsx` が通る

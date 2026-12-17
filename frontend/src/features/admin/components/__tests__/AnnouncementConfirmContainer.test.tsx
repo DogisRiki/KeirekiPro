@@ -12,6 +12,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 
 import {
     ANNOUNCEMENT_CATALOG_QUERY_KEY,
+    ANNOUNCEMENT_LIST_QUERY_KEY,
     AnnouncementConfirmContainer,
     initialAnnouncementDraft,
     isReadyDraft,
@@ -255,6 +256,17 @@ describe("AnnouncementConfirmContainer", () => {
         ]);
         // テストのメールでは送信を作らない
         expect(createRequests()).toHaveLength(0);
+    });
+
+    it("送信を作ったら、送った記録の一覧を取り直す", async () => {
+        presetDraft(readyDraft);
+        const { user, queryClient } = renderConfirm();
+        queryClient.setQueryData([...ANNOUNCEMENT_LIST_QUERY_KEY, 0], { items: [], total: 0 });
+
+        await user.click(await screen.findByRole("button", { name: "配信する" }));
+
+        expect(await screen.findByText("配信詳細 ann-9")).toBeInTheDocument();
+        expect(queryClient.getQueryState([...ANNOUNCEMENT_LIST_QUERY_KEY, 0])?.isInvalidated).toBe(true);
     });
 
     it("人数を数えられなかったときは、配信するを押せない", async () => {

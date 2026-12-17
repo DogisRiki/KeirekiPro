@@ -5,8 +5,12 @@ import utc from "dayjs/plugin/utc";
 import type { AnnouncementDraft } from "@/features/admin/types/announcementDraft";
 import type { ReadyAnnouncementDraft } from "@/features/admin/utils/announcementInput";
 import type {
+    AnnouncementAdmin,
     AnnouncementCatalogResponseFiltersItem,
     AnnouncementChannel,
+    AnnouncementMailStatus,
+    AnnouncementNotSentReason,
+    AnnouncementStatus,
 } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 dayjs.extend(utc);
@@ -65,9 +69,7 @@ export const audienceSummary = (
  * @param draft 書きかけ
  */
 export const sendAtSummary = (draft: Pick<AnnouncementDraft, "sendNow" | "scheduledAt">): string =>
-    draft.sendNow || draft.scheduledAt === null
-        ? "今すぐ配信"
-        : `${dayjs(draft.scheduledAt).tz(TIME_ZONE).format("YYYY/MM/DD HH:mm")}(予約)`;
+    draft.sendNow || draft.scheduledAt === null ? "今すぐ配信" : `${formatAdminDateTime(draft.scheduledAt)}(予約)`;
 
 /**
  * テンプレートから入れた件名か本文か重要な連絡を、管理者が書き換えたかどうか
@@ -79,3 +81,46 @@ export const isTemplateEdited = (draft: AnnouncementDraft): boolean =>
     (draft.templateSnapshot.subject !== draft.subject ||
         draft.templateSnapshot.body !== draft.body ||
         draft.templateSnapshot.important !== draft.important);
+
+/** 送信の状態の名前 */
+export const STATUS_LABELS: Record<AnnouncementStatus, string> = {
+    scheduled: "予約中",
+    sending: "配信中",
+    sent: "配信済み",
+    cancelled: "キャンセル済み",
+};
+
+/** メールの結果の名前。結果待ちの3つは「確認中」にまとめる */
+export const MAIL_STATUS_LABELS: Record<AnnouncementMailStatus, string> = {
+    queued: "確認中",
+    sending: "確認中",
+    pending: "確認中",
+    delivered: "配信成功",
+    failed: "配信失敗",
+    unknown: "不明",
+    not_sent: "対象外",
+};
+
+/** メールを送らなかった理由の名前 */
+export const NOT_SENT_REASON_LABELS: Record<AnnouncementNotSentReason, string> = {
+    no_verified_email: "メールアドレス未確認",
+    opted_out: "メール受信停止中",
+    suppressed: "配信不可アドレス",
+    withdrawn: "退会済み",
+};
+
+/** 退会した利用者の名前の代わりに出す文 */
+export const WITHDRAWN_USER_LABEL = "(退会済み)";
+
+/**
+ * 送った管理者の名前。退会した管理者は「(退会済み)」にする
+ * @param admin 送った管理者
+ */
+export const adminLabel = (admin: AnnouncementAdmin): string =>
+    admin.withdrawn ? WITHDRAWN_USER_LABEL : admin.username;
+
+/**
+ * 日時を、管理の画面に出す形(YYYY/MM/DD HH:mm、日本の時刻)にする
+ * @param value ISO 8601 の日時
+ */
+export const formatAdminDateTime = (value: string): string => dayjs(value).tz(TIME_ZONE).format("YYYY/MM/DD HH:mm");

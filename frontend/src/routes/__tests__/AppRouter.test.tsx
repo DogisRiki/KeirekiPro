@@ -38,6 +38,9 @@ vi.mock("@/pages/AdminAnnouncementConfirm", async () => ({
         "AdminAnnouncementConfirm",
     ),
 }));
+vi.mock("@/pages/AdminAnnouncementList", async () => ({
+    AdminAnnouncementList: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminAnnouncementList"),
+}));
 vi.mock("@/pages/AdminAnnouncementNew", async () => ({
     AdminAnnouncementNew: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminAnnouncementNew"),
 }));
@@ -244,6 +247,8 @@ describe("routes", () => {
     });
 
     it.each([
+        ["/admin/announcements", ["ADMIN", "USER"], "AdminAnnouncementList"],
+        ["/admin/announcements", ["USER"], "NotFound"],
         ["/admin/announcements/new", ["ADMIN", "USER"], "AdminAnnouncementNew"],
         ["/admin/announcements/new", ["USER"], "NotFound"],
         ["/admin/announcements/confirm", ["ADMIN", "USER"], "AdminAnnouncementConfirm"],
