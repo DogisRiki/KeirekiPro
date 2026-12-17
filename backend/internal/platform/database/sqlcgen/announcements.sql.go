@@ -11,6 +11,165 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const cancelAnnouncement = `-- name: CancelAnnouncement :execrows
+UPDATE announcements
+SET status = 'cancelled', cancelled_at = $1, cancelled_by = $2
+WHERE id = $3 AND status = 'scheduled'
+`
+
+type CancelAnnouncementParams struct {
+	CancelledAt pgtype.Timestamp
+	CancelledBy pgtype.UUID
+	ID          pgtype.UUID
+}
+
+// 予約の状態の送信を取り消す。予約の状態でない送信と、無い送信では0件を返す。
+func (q *Queries) CancelAnnouncement(ctx context.Context, arg CancelAnnouncementParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelAnnouncement, arg.CancelledAt, arg.CancelledBy, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getAnnouncement = `-- name: GetAnnouncement :one
+SELECT id, status, channel, purpose_code, audience, filter_key, filter_value, mail_subject, mail_body, important, notice_title, notice_body, notice_display_until, notify_undeliverable, notice_skipped_expired, scheduled_at, started_at, finished_at, cancelled_at, withdrawn_at, created_by, cancelled_by, withdrawn_by, created_at
+FROM announcements
+WHERE id = $1
+`
+
+// 送信の行を1件返す。
+func (q *Queries) GetAnnouncement(ctx context.Context, id pgtype.UUID) (Announcement, error) {
+	row := q.db.QueryRow(ctx, getAnnouncement, id)
+	var i Announcement
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.Channel,
+		&i.PurposeCode,
+		&i.Audience,
+		&i.FilterKey,
+		&i.FilterValue,
+		&i.MailSubject,
+		&i.MailBody,
+		&i.Important,
+		&i.NoticeTitle,
+		&i.NoticeBody,
+		&i.NoticeDisplayUntil,
+		&i.NotifyUndeliverable,
+		&i.NoticeSkippedExpired,
+		&i.ScheduledAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.CancelledAt,
+		&i.WithdrawnAt,
+		&i.CreatedBy,
+		&i.CancelledBy,
+		&i.WithdrawnBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertAnnouncement = `-- name: InsertAnnouncement :exec
+INSERT INTO announcements (
+    id, status, channel, purpose_code, audience, filter_key, filter_value,
+    mail_subject, mail_body, important, notice_title, notice_body, notice_display_until,
+    notify_undeliverable, scheduled_at, created_by, created_at
+) VALUES (
+    $1, 'scheduled', $2, $3, $4, $5, $6,
+    $7, $8, $9, $10, $11,
+    $12, $13, $14, $15, $16
+)
+`
+
+type InsertAnnouncementParams struct {
+	ID                  pgtype.UUID
+	Channel             string
+	PurposeCode         string
+	Audience            string
+	FilterKey           pgtype.Text
+	FilterValue         pgtype.Text
+	MailSubject         pgtype.Text
+	MailBody            pgtype.Text
+	Important           pgtype.Bool
+	NoticeTitle         pgtype.Text
+	NoticeBody          pgtype.Text
+	NoticeDisplayUntil  pgtype.Date
+	NotifyUndeliverable bool
+	ScheduledAt         pgtype.Timestamp
+	CreatedBy           pgtype.UUID
+	CreatedAt           pgtype.Timestamp
+}
+
+// 予約の状態の送信の行を作る。手段や決め方で使わない列には NULL を渡す。テンプレートの ID は残さない。
+func (q *Queries) InsertAnnouncement(ctx context.Context, arg InsertAnnouncementParams) error {
+	_, err := q.db.Exec(ctx, insertAnnouncement,
+		arg.ID,
+		arg.Channel,
+		arg.PurposeCode,
+		arg.Audience,
+		arg.FilterKey,
+		arg.FilterValue,
+		arg.MailSubject,
+		arg.MailBody,
+		arg.Important,
+		arg.NoticeTitle,
+		arg.NoticeBody,
+		arg.NoticeDisplayUntil,
+		arg.NotifyUndeliverable,
+		arg.ScheduledAt,
+		arg.CreatedBy,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertAnnouncementSelectedUsers = `-- name: InsertAnnouncementSelectedUsers :exec
+INSERT INTO announcement_selected_users (id, announcement_id, user_id)
+SELECT unnest($1::uuid[]), $2::uuid, unnest($3::uuid[])
+`
+
+type InsertAnnouncementSelectedUsersParams struct {
+	Ids            []pgtype.UUID
+	AnnouncementID pgtype.UUID
+	UserIds        []pgtype.UUID
+}
+
+// 送信の送り先に選んだ利用者の行を、ids と user_ids の同じ位置の組ごとに作る。
+func (q *Queries) InsertAnnouncementSelectedUsers(ctx context.Context, arg InsertAnnouncementSelectedUsersParams) error {
+	_, err := q.db.Exec(ctx, insertAnnouncementSelectedUsers, arg.Ids, arg.AnnouncementID, arg.UserIds)
+	return err
+}
+
+const listAnnouncementSelectedUserIDs = `-- name: ListAnnouncementSelectedUserIDs :many
+SELECT user_id
+FROM announcement_selected_users
+WHERE announcement_id = $1
+ORDER BY id
+`
+
+// 送信の送り先に選んだ利用者の ID を、行の ID の順(行の ID は UUIDv7 なので選んだ順)に返す。退会した利用者は NULL である。
+func (q *Queries) ListAnnouncementSelectedUserIDs(ctx context.Context, announcementID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listAnnouncementSelectedUserIDs, announcementID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var user_id pgtype.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAudienceUsers = `-- name: ListAudienceUsers :many
 SELECT id, username, email, email_verified_at, admin_mail_opt_in
 FROM users
@@ -219,4 +378,30 @@ func (q *Queries) SearchUsers(ctx context.Context, pattern string) ([]SearchUser
 		return nil, err
 	}
 	return items, nil
+}
+
+const withdrawAnnouncementNotice = `-- name: WithdrawAnnouncementNotice :execrows
+UPDATE announcements
+SET withdrawn_at = $1, withdrawn_by = $2
+WHERE id = $3
+  AND status IN ('sending', 'sent')
+  AND notice_title IS NOT NULL
+  AND withdrawn_at IS NULL
+  AND NOT notice_skipped_expired
+`
+
+type WithdrawAnnouncementNoticeParams struct {
+	WithdrawnAt pgtype.Timestamp
+	WithdrawnBy pgtype.UUID
+	ID          pgtype.UUID
+}
+
+// 送り始めた送信のお知らせを取り下げる。お知らせを持たない送信、取り下げた送信、
+// 表示を終える日を過ぎていてお知らせを出さなかった送信、送り始めていない送信と、無い送信では0件を返す。
+func (q *Queries) WithdrawAnnouncementNotice(ctx context.Context, arg WithdrawAnnouncementNoticeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, withdrawAnnouncementNotice, arg.WithdrawnAt, arg.WithdrawnBy, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

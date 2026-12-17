@@ -41,3 +41,50 @@ WHERE username ILIKE '%' || @pattern::text || '%' ESCAPE '\'
    OR email ILIKE '%' || @pattern::text || '%' ESCAPE '\'
 ORDER BY username, id
 LIMIT 50;
+
+-- name: InsertAnnouncement :exec
+-- 予約の状態の送信の行を作る。手段や決め方で使わない列には NULL を渡す。テンプレートの ID は残さない。
+INSERT INTO announcements (
+    id, status, channel, purpose_code, audience, filter_key, filter_value,
+    mail_subject, mail_body, important, notice_title, notice_body, notice_display_until,
+    notify_undeliverable, scheduled_at, created_by, created_at
+) VALUES (
+    @id, 'scheduled', @channel, @purpose_code, @audience, sqlc.narg(filter_key), sqlc.narg(filter_value),
+    sqlc.narg(mail_subject), sqlc.narg(mail_body), sqlc.narg(important), sqlc.narg(notice_title), sqlc.narg(notice_body),
+    sqlc.narg(notice_display_until), @notify_undeliverable, @scheduled_at, @created_by, @created_at
+);
+
+-- name: InsertAnnouncementSelectedUsers :exec
+-- 送信の送り先に選んだ利用者の行を、ids と user_ids の同じ位置の組ごとに作る。
+INSERT INTO announcement_selected_users (id, announcement_id, user_id)
+SELECT unnest(@ids::uuid[]), @announcement_id::uuid, unnest(@user_ids::uuid[]);
+
+-- name: GetAnnouncement :one
+-- 送信の行を1件返す。
+SELECT *
+FROM announcements
+WHERE id = $1;
+
+-- name: ListAnnouncementSelectedUserIDs :many
+-- 送信の送り先に選んだ利用者の ID を、行の ID の順(行の ID は UUIDv7 なので選んだ順)に返す。退会した利用者は NULL である。
+SELECT user_id
+FROM announcement_selected_users
+WHERE announcement_id = $1
+ORDER BY id;
+
+-- name: CancelAnnouncement :execrows
+-- 予約の状態の送信を取り消す。予約の状態でない送信と、無い送信では0件を返す。
+UPDATE announcements
+SET status = 'cancelled', cancelled_at = @cancelled_at, cancelled_by = @cancelled_by
+WHERE id = @id AND status = 'scheduled';
+
+-- name: WithdrawAnnouncementNotice :execrows
+-- 送り始めた送信のお知らせを取り下げる。お知らせを持たない送信、取り下げた送信、
+-- 表示を終える日を過ぎていてお知らせを出さなかった送信、送り始めていない送信と、無い送信では0件を返す。
+UPDATE announcements
+SET withdrawn_at = @withdrawn_at, withdrawn_by = @withdrawn_by
+WHERE id = @id
+  AND status IN ('sending', 'sent')
+  AND notice_title IS NOT NULL
+  AND withdrawn_at IS NULL
+  AND NOT notice_skipped_expired;

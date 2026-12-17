@@ -67,7 +67,7 @@
   - _要件: 2.1, 2.2, 2.5, 2.7, 2.8, 3.1, 4.5, 5.4, 7.2, 12.3_
   - _依存: 2.2_
 
-- [ ] 2.6 送信の作成と予約の取り消しとお知らせの取り下げを作る
+- [x] 2.6 送信の作成と予約の取り消しとお知らせの取り下げを作る
 
   Claude は、`backend/internal/announcement/compose.go` に、送信の作成と取り消しと取り下げを作り、使う問い合わせを `announcements.sql` に足す。Claude は、送信を作る処理を、すぐに送るときは `Dispatcher` を起こす合図を置き、合図を置けなければその合図を捨てる形に作る。Claude は、お知らせを取り下げる処理を、`notice_skipped_expired` が真の送信を 409 で断る形に作る。
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/ -run 'Create|Cancel|Withdraw'` が通る
