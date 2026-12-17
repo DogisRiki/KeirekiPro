@@ -544,7 +544,13 @@ func TestDispatcher_Run(t *testing.T) {
 		}
 
 		stop()
-		if n := lockHolders(t); n != 0 {
+		// メールを送っている途中で止めると、Dispatcher は接続を閉じてロックを放す。PostgreSQL は、接続が閉じたことに
+		// 少し遅れて気づいてロックを放すので、最大5秒待つ。
+		n := lockHolders(t)
+		for deadline := time.Now().Add(5 * time.Second); n != 0 && time.Now().Before(deadline); n = lockHolders(t) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if n != 0 {
 			t.Errorf("止めたあとのロック = %d, want 0", n)
 		}
 	})

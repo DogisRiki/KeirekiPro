@@ -66,6 +66,59 @@ func (q *Queries) CountAnnouncementTemplates(ctx context.Context) (int64, error)
 	return count, err
 }
 
+const countUnreadUserNotices = `-- name: CountUnreadUserNotices :one
+SELECT count(*)
+FROM announcements a
+WHERE a.status IN ('sending', 'sent')
+  AND a.notice_title IS NOT NULL
+  AND a.withdrawn_at IS NULL
+  AND NOT a.notice_skipped_expired
+  AND a.notice_display_until >= $1
+  AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
+       OR EXISTS (SELECT 1 FROM announcement_recipients ar
+                  WHERE ar.announcement_id = a.id AND ar.user_id = $2 AND ar.notice_target))
+  AND NOT EXISTS (SELECT 1 FROM notice_reads nr WHERE nr.announcement_id = a.id AND nr.user_id = $2)
+`
+
+type CountUnreadUserNoticesParams struct {
+	Today  pgtype.Date
+	UserID pgtype.UUID
+}
+
+// 利用者 user_id に出すお知らせのうち、利用者が読んでいないものの数を返す。
+func (q *Queries) CountUnreadUserNotices(ctx context.Context, arg CountUnreadUserNoticesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countUnreadUserNotices, arg.Today, arg.UserID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countUserNotices = `-- name: CountUserNotices :one
+SELECT count(*)
+FROM announcements a
+WHERE a.status IN ('sending', 'sent')
+  AND a.notice_title IS NOT NULL
+  AND a.withdrawn_at IS NULL
+  AND NOT a.notice_skipped_expired
+  AND a.notice_display_until >= $1
+  AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
+       OR EXISTS (SELECT 1 FROM announcement_recipients ar
+                  WHERE ar.announcement_id = a.id AND ar.user_id = $2 AND ar.notice_target))
+`
+
+type CountUserNoticesParams struct {
+	Today  pgtype.Date
+	UserID pgtype.UUID
+}
+
+// 利用者 user_id に出すお知らせの数を返す。
+func (q *Queries) CountUserNotices(ctx context.Context, arg CountUserNoticesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countUserNotices, arg.Today, arg.UserID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteAnnouncementTemplate = `-- name: DeleteAnnouncementTemplate :execrows
 DELETE FROM announcement_templates
 WHERE id = $1
@@ -187,6 +240,68 @@ func (q *Queries) GetAnnouncementTemplate(ctx context.Context, id pgtype.UUID) (
 		&i.UpdatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getNoticeUser = `-- name: GetNoticeUser :one
+SELECT id, username, email
+FROM users
+WHERE id = $1
+`
+
+type GetNoticeUserRow struct {
+	ID       pgtype.UUID
+	Username pgtype.Text
+	Email    pgtype.Text
+}
+
+// お知らせの差し込みに使う、利用者 id の名前とメールアドレスを返す。
+func (q *Queries) GetNoticeUser(ctx context.Context, id pgtype.UUID) (GetNoticeUserRow, error) {
+	row := q.db.QueryRow(ctx, getNoticeUser, id)
+	var i GetNoticeUserRow
+	err := row.Scan(&i.ID, &i.Username, &i.Email)
+	return i, err
+}
+
+const getUserNotice = `-- name: GetUserNotice :one
+SELECT a.id, a.notice_title, a.notice_body, a.started_at, a.purpose_code
+FROM announcements a
+WHERE a.id = $1
+  AND a.status IN ('sending', 'sent')
+  AND a.notice_title IS NOT NULL
+  AND a.withdrawn_at IS NULL
+  AND NOT a.notice_skipped_expired
+  AND a.notice_display_until >= $2
+  AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
+       OR EXISTS (SELECT 1 FROM announcement_recipients ar
+                  WHERE ar.announcement_id = a.id AND ar.user_id = $3 AND ar.notice_target))
+`
+
+type GetUserNoticeParams struct {
+	ID     pgtype.UUID
+	Today  pgtype.Date
+	UserID pgtype.UUID
+}
+
+type GetUserNoticeRow struct {
+	ID          pgtype.UUID
+	NoticeTitle pgtype.Text
+	NoticeBody  pgtype.Text
+	StartedAt   pgtype.Timestamp
+	PurposeCode string
+}
+
+// 利用者 user_id に出すお知らせのうち、送信 id のものを返す。出せないお知らせと、無い送信では行を返さない。
+func (q *Queries) GetUserNotice(ctx context.Context, arg GetUserNoticeParams) (GetUserNoticeRow, error) {
+	row := q.db.QueryRow(ctx, getUserNotice, arg.ID, arg.Today, arg.UserID)
+	var i GetUserNoticeRow
+	err := row.Scan(
+		&i.ID,
+		&i.NoticeTitle,
+		&i.NoticeBody,
+		&i.StartedAt,
+		&i.PurposeCode,
 	)
 	return i, err
 }
@@ -337,6 +452,30 @@ type InsertMailSuppressionParams struct {
 // 届かないと分かったメールアドレスの SHA-256 の値を記録する。値がすでにあれば何もしない。
 func (q *Queries) InsertMailSuppression(ctx context.Context, arg InsertMailSuppressionParams) error {
 	_, err := q.db.Exec(ctx, insertMailSuppression, arg.EmailSha256, arg.Now)
+	return err
+}
+
+const insertNoticeRead = `-- name: InsertNoticeRead :exec
+INSERT INTO notice_reads (id, announcement_id, user_id, read_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (announcement_id, user_id) DO NOTHING
+`
+
+type InsertNoticeReadParams struct {
+	ID             pgtype.UUID
+	AnnouncementID pgtype.UUID
+	UserID         pgtype.UUID
+	ReadAt         pgtype.Timestamp
+}
+
+// 利用者 user_id が送信 announcement_id のお知らせを読んだ記録を残す。すでに読んだ記録があれば何もしない。
+func (q *Queries) InsertNoticeRead(ctx context.Context, arg InsertNoticeReadParams) error {
+	_, err := q.db.Exec(ctx, insertNoticeRead,
+		arg.ID,
+		arg.AnnouncementID,
+		arg.UserID,
+		arg.ReadAt,
+	)
 	return err
 }
 
@@ -556,6 +695,55 @@ func (q *Queries) ListDueAnnouncementIDs(ctx context.Context, now pgtype.Timesta
 	return items, nil
 }
 
+const listPublicNotices = `-- name: ListPublicNotices :many
+SELECT a.id, a.notice_title, a.notice_body, a.started_at, a.purpose_code
+FROM announcements a
+WHERE a.status IN ('sending', 'sent')
+  AND a.notice_title IS NOT NULL
+  AND a.withdrawn_at IS NULL
+  AND NOT a.notice_skipped_expired
+  AND a.notice_display_until >= $1
+  AND a.channel IN ('notice', 'both')
+  AND a.audience = 'all'
+ORDER BY a.started_at DESC, a.id DESC
+`
+
+type ListPublicNoticesRow struct {
+	ID          pgtype.UUID
+	NoticeTitle pgtype.Text
+	NoticeBody  pgtype.Text
+	StartedAt   pgtype.Timestamp
+	PurposeCode string
+}
+
+// ログインしていない人に出すお知らせを、送り始めた日時の新しい順に返す。
+// 利用者に出すお知らせの条件のうち、送る手段がお知らせを含み送り先の決め方が「全員」の送信だけである。
+func (q *Queries) ListPublicNotices(ctx context.Context, today pgtype.Date) ([]ListPublicNoticesRow, error) {
+	rows, err := q.db.Query(ctx, listPublicNotices, today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPublicNoticesRow
+	for rows.Next() {
+		var i ListPublicNoticesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.NoticeTitle,
+			&i.NoticeBody,
+			&i.StartedAt,
+			&i.PurposeCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSuppressedEmailHashes = `-- name: ListSuppressedEmailHashes :many
 SELECT email_sha256
 FROM mail_suppressions
@@ -634,6 +822,74 @@ func (q *Queries) ListUserIDsWithoutResumes(ctx context.Context) ([]pgtype.UUID,
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserNotices = `-- name: ListUserNotices :many
+
+SELECT a.id, a.notice_title, a.started_at, a.purpose_code,
+       EXISTS (SELECT 1 FROM notice_reads nr WHERE nr.announcement_id = a.id AND nr.user_id = $1) AS is_read
+FROM announcements a
+WHERE a.status IN ('sending', 'sent')
+  AND a.notice_title IS NOT NULL
+  AND a.withdrawn_at IS NULL
+  AND NOT a.notice_skipped_expired
+  AND a.notice_display_until >= $2
+  AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
+       OR EXISTS (SELECT 1 FROM announcement_recipients ar
+                  WHERE ar.announcement_id = a.id AND ar.user_id = $1 AND ar.notice_target))
+ORDER BY a.started_at DESC, a.id DESC
+LIMIT $4::bigint OFFSET $3::bigint
+`
+
+type ListUserNoticesParams struct {
+	UserID     pgtype.UUID
+	Today      pgtype.Date
+	PageOffset int64
+	PageSize   int64
+}
+
+type ListUserNoticesRow struct {
+	ID          pgtype.UUID
+	NoticeTitle pgtype.Text
+	StartedAt   pgtype.Timestamp
+	PurposeCode string
+	IsRead      bool
+}
+
+// 利用者 user_id に出すお知らせは、送り始めていて、お知らせを取り下げておらず、表示を終える日を過ぎずに出したもので、
+// 表示を終える日が today か today より後の送信のうち、次のどちらかのものである。
+// 送る手段がお知らせを含み送り先の決め方が「全員」の送信。または、利用者の宛先の行の notice_target が真の送信。
+// 次の4つの問い合わせは、この条件を同じに書く。
+// 利用者 user_id に出すお知らせの1ページを、送り始めた日時の新しい順に、読んだかどうかを付けて返す。
+func (q *Queries) ListUserNotices(ctx context.Context, arg ListUserNoticesParams) ([]ListUserNoticesRow, error) {
+	rows, err := q.db.Query(ctx, listUserNotices,
+		arg.UserID,
+		arg.Today,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUserNoticesRow
+	for rows.Next() {
+		var i ListUserNoticesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.NoticeTitle,
+			&i.StartedAt,
+			&i.PurposeCode,
+			&i.IsRead,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

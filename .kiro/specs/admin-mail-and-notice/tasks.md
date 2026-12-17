@@ -123,7 +123,7 @@
   - _要件: 4.3, 7.7, 11.3_
   - _依存: 2.11_
 
-- [ ] 2.13 利用者のお知らせとログインしていない人のお知らせを作る
+- [x] 2.13 利用者のお知らせとログインしていない人のお知らせを作る
 
   Claude は、`backend/internal/announcement/notice.go` に、利用者のお知らせの一覧と読んでいない数と開いた中身と既読の記録と、ログインしていない人のお知らせ(`started_at` の新しい順)を作り、使う問い合わせを `announcements.sql` に足す。Claude は、このタスクのテストで使うお知らせを、タスク2.10で作る送り始めの処理で作る。
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/ -run 'Notice'` が通る
@@ -381,6 +381,8 @@
 - 入力の誤りの欄の名前: design.md の欄の名前の一覧に名前の無い2つの誤りは、要求の `AnnouncementInput` の場所の名前で返す。お知らせだけの送信の重要の指定は `mail.important`、メールだけでないときの `notifyUndeliverable` は `notifyUndeliverable` である(タスク2.5)
 - テンプレートの一覧のページ: `Service.ListTemplates` は、page と size の範囲(0以上と1〜100)を確かめない。テンプレートの一覧の受け口を作るタスクで、HTTP の受け口が design.md の「Template」の範囲を確かめ、size を省いたときは20にする
 - 送る処理のログ: `announcement.Deps.Logger` は、渡さないと何も書かないログになる。タスク3.5で `main.go` が `Service` を組み立てるときは、HTTP の受け口と同じロガーを渡し、`Dispatcher` の ERROR のログが本番で出るようにする
+- SES の結果のキュー: `EventConsumer` は、`announcement.Deps.Queue` の SQS のクライアントでキューを読む(タスク2.12)。タスク3.5で `main.go` が `Service` を組み立てるときは、`Deps.Queue` に `clients.SQS` を渡す。渡さないと、`EventConsumer` は動かない
+- お知らせの一覧のページ: `Service.ListNotices` も、page と size の範囲を確かめない(タスク2.13)。お知らせの受け口を作るタスク3.4で、HTTP の受け口が page(0以上)と size(1〜100、省いたら20)を確かめる
 
 ## 完了条件(全タスク共通)
 

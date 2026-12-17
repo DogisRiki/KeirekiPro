@@ -248,3 +248,91 @@ WHERE id = @id AND mail_status IN ('sending', 'pending', 'unknown');
 INSERT INTO mail_suppressions (email_sha256, created_at)
 VALUES (@email_sha256, @now)
 ON CONFLICT (email_sha256) DO NOTHING;
+
+-- 利用者 user_id に出すお知らせは、送り始めていて、お知らせを取り下げておらず、表示を終える日を過ぎずに出したもので、
+-- 表示を終える日が today か today より後の送信のうち、次のどちらかのものである。
+-- 送る手段がお知らせを含み送り先の決め方が「全員」の送信。または、利用者の宛先の行の notice_target が真の送信。
+-- 次の4つの問い合わせは、この条件を同じに書く。
+
+-- name: ListUserNotices :many
+-- 利用者 user_id に出すお知らせの1ページを、送り始めた日時の新しい順に、読んだかどうかを付けて返す。
+SELECT a.id, a.notice_title, a.started_at, a.purpose_code,
+       EXISTS (SELECT 1 FROM notice_reads nr WHERE nr.announcement_id = a.id AND nr.user_id = @user_id) AS is_read
+FROM announcements a
+WHERE a.status IN ('sending', 'sent')
+  AND a.notice_title IS NOT NULL
+  AND a.withdrawn_at IS NULL
+  AND NOT a.notice_skipped_expired
+  AND a.notice_display_until >= @today
+  AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
+       OR EXISTS (SELECT 1 FROM announcement_recipients ar
+                  WHERE ar.announcement_id = a.id AND ar.user_id = @user_id AND ar.notice_target))
+ORDER BY a.started_at DESC, a.id DESC
+LIMIT @page_size::bigint OFFSET @page_offset::bigint;
+
+-- name: CountUserNotices :one
+-- 利用者 user_id に出すお知らせの数を返す。
+SELECT count(*)
+FROM announcements a
+WHERE a.status IN ('sending', 'sent')
+  AND a.notice_title IS NOT NULL
+  AND a.withdrawn_at IS NULL
+  AND NOT a.notice_skipped_expired
+  AND a.notice_display_until >= @today
+  AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
+       OR EXISTS (SELECT 1 FROM announcement_recipients ar
+                  WHERE ar.announcement_id = a.id AND ar.user_id = @user_id AND ar.notice_target));
+
+-- name: CountUnreadUserNotices :one
+-- 利用者 user_id に出すお知らせのうち、利用者が読んでいないものの数を返す。
+SELECT count(*)
+FROM announcements a
+WHERE a.status IN ('sending', 'sent')
+  AND a.notice_title IS NOT NULL
+  AND a.withdrawn_at IS NULL
+  AND NOT a.notice_skipped_expired
+  AND a.notice_display_until >= @today
+  AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
+       OR EXISTS (SELECT 1 FROM announcement_recipients ar
+                  WHERE ar.announcement_id = a.id AND ar.user_id = @user_id AND ar.notice_target))
+  AND NOT EXISTS (SELECT 1 FROM notice_reads nr WHERE nr.announcement_id = a.id AND nr.user_id = @user_id);
+
+-- name: GetUserNotice :one
+-- 利用者 user_id に出すお知らせのうち、送信 id のものを返す。出せないお知らせと、無い送信では行を返さない。
+SELECT a.id, a.notice_title, a.notice_body, a.started_at, a.purpose_code
+FROM announcements a
+WHERE a.id = @id
+  AND a.status IN ('sending', 'sent')
+  AND a.notice_title IS NOT NULL
+  AND a.withdrawn_at IS NULL
+  AND NOT a.notice_skipped_expired
+  AND a.notice_display_until >= @today
+  AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
+       OR EXISTS (SELECT 1 FROM announcement_recipients ar
+                  WHERE ar.announcement_id = a.id AND ar.user_id = @user_id AND ar.notice_target));
+
+-- name: ListPublicNotices :many
+-- ログインしていない人に出すお知らせを、送り始めた日時の新しい順に返す。
+-- 利用者に出すお知らせの条件のうち、送る手段がお知らせを含み送り先の決め方が「全員」の送信だけである。
+SELECT a.id, a.notice_title, a.notice_body, a.started_at, a.purpose_code
+FROM announcements a
+WHERE a.status IN ('sending', 'sent')
+  AND a.notice_title IS NOT NULL
+  AND a.withdrawn_at IS NULL
+  AND NOT a.notice_skipped_expired
+  AND a.notice_display_until >= @today
+  AND a.channel IN ('notice', 'both')
+  AND a.audience = 'all'
+ORDER BY a.started_at DESC, a.id DESC;
+
+-- name: InsertNoticeRead :exec
+-- 利用者 user_id が送信 announcement_id のお知らせを読んだ記録を残す。すでに読んだ記録があれば何もしない。
+INSERT INTO notice_reads (id, announcement_id, user_id, read_at)
+VALUES (@id, @announcement_id, @user_id, @read_at)
+ON CONFLICT (announcement_id, user_id) DO NOTHING;
+
+-- name: GetNoticeUser :one
+-- お知らせの差し込みに使う、利用者 id の名前とメールアドレスを返す。
+SELECT id, username, email
+FROM users
+WHERE id = @id;
