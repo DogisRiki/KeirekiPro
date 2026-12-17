@@ -169,7 +169,7 @@
   - 受入基準とテストの対応: 要件10の受入基準7は `middleware_test.go` の「/api/public の下はログイン無しで通る」と `notices_test.go` の「/api/public/notices はログイン無しで答え、既読を記録しない」、受入基準3は「GET /api/notices/{id} は既読の処理を呼ばない」、受入基準2は「GET /api/notices/{id} は見つからない誤りを 404 にする」で確かめる
   - _要件: 10.2, 10.3, 10.7_
 
-- [ ] 3.5 `Dispatcher` と `EventConsumer` を起動し、止めるときに待つ
+- [x] 3.5 `Dispatcher` と `EventConsumer` を起動し、止めるときに待つ
 
   Claude は、`backend/cmd/keirekipro/main.go` で、`announcement.Service` を `DefaultCatalog()` と SES のクライアントと SQS のクライアントと `config.Announcement` で組み立てて `httpapi.Options` に渡し、`Dispatcher` と `EventConsumer` を HTTP の受け口と同じ文脈の goroutine で起動する。Claude は、`main.go` が、止めるときに、HTTP の受け口を止めたあとに、`Dispatcher` と `EventConsumer` が終わるのを、今の待ち時間の90秒の中で待つようにする。このタスクは、大きなまとまり3の最後のタスクである
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./cmd/keirekipro/...` が通り、`/verify-backend` と `/verify-frontend` が成功する
@@ -386,6 +386,7 @@
 - 送った記録のページ: `Service.ListAnnouncements` と `Service.ListRecipients` も、page と size の範囲を確かめない(タスク2.14)。送った記録の受け口を作るタスク3.2で、HTTP の受け口が page(0以上)と size(1〜100、省いたら20)を確かめる。答えの `AnnouncementDetail` と `AnnouncementSummary` の欄は、`history.go` の同じ名前の型の欄から作る
 - 受信の設定の frontend の型: タスク3.1で `UserInfoResponse` に `adminMailOptIn` が増えたが、`User` の型と `toUser` に足すのはタスク8.1である。それまで `toUser` は `adminMailOptIn` を写さないので、`useUpdateUserInfo.test.ts` の外部認証の一覧が null の場合は、ストアに渡す値を `User` の型の値で書いた。タスク8.1で `User` に欄を足すと、この値に欄を足すよう型の検査が求める
 - ログインしていない人のお知らせの frontend の呼び出し: orval が生成した `listPublicNotices`(タスク3.4)は、ほかの操作と同じく `protectedFetch` を使う。`GET /api/public/notices` は 401 を返さないので今は困らないが、`PublicNoticeList` を作るタスクでは、ログインしていない画面で呼んでも、401 のときの画面の移動やトークンの作り直しが起きないことを確かめる
+- 起動の入口のテスト: `/api/users/me` などの答えに欄を足すタスクは、`backend/cmd/keirekipro/main_test.go` の `TestRun_PassesUserHandlers` の期待の本文も合わせる。タスク3.1 は `./cmd/keirekipro/...` を流さず、タスク3.5 で期待の本文に `adminMailOptIn` を足した
 
 ## 完了条件(全タスク共通)
 
