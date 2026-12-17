@@ -128,3 +128,59 @@ WHERE id = @id;
 -- テンプレートの行を消す。送信の行はテンプレートの ID を持たないので、送信の行は変わらない。
 DELETE FROM announcement_templates
 WHERE id = $1;
+
+-- name: TryLockDispatcher :one
+-- 送る処理の勧告ロックを、この接続で取ろうとする。ほかの接続が持っていれば偽を返す。
+-- 鍵の値は、表の形の履歴が使う 4450700001 と重ならないように選んだ。
+SELECT pg_try_advisory_lock(4450700002);
+
+-- name: UnlockDispatcher :one
+-- この接続が持つ送る処理の勧告ロックを返す。
+SELECT pg_advisory_unlock(4450700002);
+
+-- name: MarkInterruptedRecipientsUnknown :execrows
+-- 送っている途中の送信で、sending のまま残った宛先の行を unknown にする。送る処理のロックを取った直後に呼ぶ。
+-- 行を sending にするのはロックを持つ接続だけなので、ほかの接続が送っている途中の行は無い。
+UPDATE announcement_recipients
+SET mail_status = 'unknown', updated_at = @now
+WHERE mail_status = 'sending'
+  AND announcement_id IN (SELECT id FROM announcements WHERE status = 'sending');
+
+-- name: ListDueAnnouncementIDs :many
+-- 予約の日時が @now を過ぎた、予約の状態の送信の ID を、予約の日時の古い順に返す。
+SELECT id
+FROM announcements
+WHERE status = 'scheduled' AND scheduled_at <= @now
+ORDER BY scheduled_at, id;
+
+-- name: StartAnnouncement :one
+-- 予約の状態で予約の日時を過ぎた送信を、送っている途中にする。表示を終える日が @today より前なら、
+-- notice_skipped_expired を真にする。予約の取り消しも status = 'scheduled' を条件に行を変えるので、
+-- 取り消しと送り始めのどちらか一方だけが成り立つ。成り立たなかったときは行を返さない。
+UPDATE announcements
+SET status = 'sending',
+    started_at = @now,
+    notice_skipped_expired = (notice_display_until IS NOT NULL AND notice_display_until < @today::date)
+WHERE id = @id AND status = 'scheduled' AND scheduled_at <= @now
+RETURNING *;
+
+-- name: InsertAnnouncementRecipients :exec
+-- 送信の宛先の行を、並びの同じ位置の組ごとに作る。user_ids の NULL は退会した利用者である。
+-- mail_statuses と not_sent_reasons の空の文字列は NULL にする。
+INSERT INTO announcement_recipients (id, announcement_id, user_id, mail_status, not_sent_reason, notice_target, updated_at)
+SELECT unnest(@ids::uuid[]), @announcement_id::uuid, unnest(@user_ids::uuid[]),
+       NULLIF(unnest(@mail_statuses::text[]), ''), NULLIF(unnest(@not_sent_reasons::text[]), ''),
+       unnest(@notice_targets::boolean[]), @now::timestamp;
+
+-- name: FinishAnnouncement :execrows
+-- 送っている途中の送信で、queued と sending の宛先の行が無いものを、送り終えた状態にする。
+UPDATE announcements
+SET status = 'sent', finished_at = @now
+WHERE announcements.id = @id
+  AND announcements.status = 'sending'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM announcement_recipients
+      WHERE announcement_recipients.announcement_id = announcements.id
+        AND announcement_recipients.mail_status IN ('queued', 'sending')
+  );

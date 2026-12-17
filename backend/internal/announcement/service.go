@@ -4,6 +4,7 @@
 package announcement
 
 import (
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -95,6 +96,8 @@ type Deps struct {
 	Settings config.Announcement
 	// FrontendBaseURL は、メールの末尾の文に書くユーザー設定の画面の URL の元である(設定 App.FrontendBaseURL の値)。
 	FrontendBaseURL string
+	// Logger は、Dispatcher が誤りを書くログである。nil のとき、New は何も書かないログを使う。
+	Logger *slog.Logger
 }
 
 // Service は、管理者が送るメールとお知らせの処理の入口である。
@@ -105,10 +108,13 @@ type Service struct {
 	wake chan struct{}
 }
 
-// New は、部品の束から Service を作る。時刻の関数を渡さなければ、time.Now を使う。
+// New は、部品の束から Service を作る。時刻の関数を渡さなければ time.Now を、ログを渡さなければ何も書かないログを使う。
 func New(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now
+	}
+	if d.Logger == nil {
+		d.Logger = slog.New(slog.DiscardHandler)
 	}
 	return &Service{deps: d, wake: make(chan struct{}, 1)}
 }

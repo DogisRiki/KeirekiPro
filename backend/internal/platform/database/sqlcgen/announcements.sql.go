@@ -59,6 +59,33 @@ func (q *Queries) DeleteAnnouncementTemplate(ctx context.Context, id pgtype.UUID
 	return result.RowsAffected(), nil
 }
 
+const finishAnnouncement = `-- name: FinishAnnouncement :execrows
+UPDATE announcements
+SET status = 'sent', finished_at = $1
+WHERE announcements.id = $2
+  AND announcements.status = 'sending'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM announcement_recipients
+      WHERE announcement_recipients.announcement_id = announcements.id
+        AND announcement_recipients.mail_status IN ('queued', 'sending')
+  )
+`
+
+type FinishAnnouncementParams struct {
+	Now pgtype.Timestamp
+	ID  pgtype.UUID
+}
+
+// 送っている途中の送信で、queued と sending の宛先の行が無いものを、送り終えた状態にする。
+func (q *Queries) FinishAnnouncement(ctx context.Context, arg FinishAnnouncementParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishAnnouncement, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAnnouncement = `-- name: GetAnnouncement :one
 SELECT id, status, channel, purpose_code, audience, filter_key, filter_value, mail_subject, mail_body, important, notice_title, notice_body, notice_display_until, notify_undeliverable, notice_skipped_expired, scheduled_at, started_at, finished_at, cancelled_at, withdrawn_at, created_by, cancelled_by, withdrawn_by, created_at
 FROM announcements
@@ -172,6 +199,38 @@ func (q *Queries) InsertAnnouncement(ctx context.Context, arg InsertAnnouncement
 		arg.ScheduledAt,
 		arg.CreatedBy,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertAnnouncementRecipients = `-- name: InsertAnnouncementRecipients :exec
+INSERT INTO announcement_recipients (id, announcement_id, user_id, mail_status, not_sent_reason, notice_target, updated_at)
+SELECT unnest($1::uuid[]), $2::uuid, unnest($3::uuid[]),
+       NULLIF(unnest($4::text[]), ''), NULLIF(unnest($5::text[]), ''),
+       unnest($6::boolean[]), $7::timestamp
+`
+
+type InsertAnnouncementRecipientsParams struct {
+	Ids            []pgtype.UUID
+	AnnouncementID pgtype.UUID
+	UserIds        []pgtype.UUID
+	MailStatuses   []string
+	NotSentReasons []string
+	NoticeTargets  []bool
+	Now            pgtype.Timestamp
+}
+
+// 送信の宛先の行を、並びの同じ位置の組ごとに作る。user_ids の NULL は退会した利用者である。
+// mail_statuses と not_sent_reasons の空の文字列は NULL にする。
+func (q *Queries) InsertAnnouncementRecipients(ctx context.Context, arg InsertAnnouncementRecipientsParams) error {
+	_, err := q.db.Exec(ctx, insertAnnouncementRecipients,
+		arg.Ids,
+		arg.AnnouncementID,
+		arg.UserIds,
+		arg.MailStatuses,
+		arg.NotSentReasons,
+		arg.NoticeTargets,
+		arg.Now,
 	)
 	return err
 }
@@ -410,6 +469,34 @@ func (q *Queries) ListAudienceUsersByIDs(ctx context.Context, ids []pgtype.UUID)
 	return items, nil
 }
 
+const listDueAnnouncementIDs = `-- name: ListDueAnnouncementIDs :many
+SELECT id
+FROM announcements
+WHERE status = 'scheduled' AND scheduled_at <= $1
+ORDER BY scheduled_at, id
+`
+
+// 予約の日時が @now を過ぎた、予約の状態の送信の ID を、予約の日時の古い順に返す。
+func (q *Queries) ListDueAnnouncementIDs(ctx context.Context, now pgtype.Timestamp) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listDueAnnouncementIDs, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSuppressedEmailHashes = `-- name: ListSuppressedEmailHashes :many
 SELECT email_sha256
 FROM mail_suppressions
@@ -495,6 +582,23 @@ func (q *Queries) ListUserIDsWithoutResumes(ctx context.Context) ([]pgtype.UUID,
 	return items, nil
 }
 
+const markInterruptedRecipientsUnknown = `-- name: MarkInterruptedRecipientsUnknown :execrows
+UPDATE announcement_recipients
+SET mail_status = 'unknown', updated_at = $1
+WHERE mail_status = 'sending'
+  AND announcement_id IN (SELECT id FROM announcements WHERE status = 'sending')
+`
+
+// 送っている途中の送信で、sending のまま残った宛先の行を unknown にする。送る処理のロックを取った直後に呼ぶ。
+// 行を sending にするのはロックを持つ接続だけなので、ほかの接続が送っている途中の行は無い。
+func (q *Queries) MarkInterruptedRecipientsUnknown(ctx context.Context, now pgtype.Timestamp) (int64, error) {
+	result, err := q.db.Exec(ctx, markInterruptedRecipientsUnknown, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const searchUsers = `-- name: SearchUsers :many
 SELECT id, username, email, created_at
 FROM users
@@ -535,6 +639,81 @@ func (q *Queries) SearchUsers(ctx context.Context, pattern string) ([]SearchUser
 		return nil, err
 	}
 	return items, nil
+}
+
+const startAnnouncement = `-- name: StartAnnouncement :one
+UPDATE announcements
+SET status = 'sending',
+    started_at = $1,
+    notice_skipped_expired = (notice_display_until IS NOT NULL AND notice_display_until < $2::date)
+WHERE id = $3 AND status = 'scheduled' AND scheduled_at <= $1
+RETURNING id, status, channel, purpose_code, audience, filter_key, filter_value, mail_subject, mail_body, important, notice_title, notice_body, notice_display_until, notify_undeliverable, notice_skipped_expired, scheduled_at, started_at, finished_at, cancelled_at, withdrawn_at, created_by, cancelled_by, withdrawn_by, created_at
+`
+
+type StartAnnouncementParams struct {
+	Now   pgtype.Timestamp
+	Today pgtype.Date
+	ID    pgtype.UUID
+}
+
+// 予約の状態で予約の日時を過ぎた送信を、送っている途中にする。表示を終える日が @today より前なら、
+// notice_skipped_expired を真にする。予約の取り消しも status = 'scheduled' を条件に行を変えるので、
+// 取り消しと送り始めのどちらか一方だけが成り立つ。成り立たなかったときは行を返さない。
+func (q *Queries) StartAnnouncement(ctx context.Context, arg StartAnnouncementParams) (Announcement, error) {
+	row := q.db.QueryRow(ctx, startAnnouncement, arg.Now, arg.Today, arg.ID)
+	var i Announcement
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.Channel,
+		&i.PurposeCode,
+		&i.Audience,
+		&i.FilterKey,
+		&i.FilterValue,
+		&i.MailSubject,
+		&i.MailBody,
+		&i.Important,
+		&i.NoticeTitle,
+		&i.NoticeBody,
+		&i.NoticeDisplayUntil,
+		&i.NotifyUndeliverable,
+		&i.NoticeSkippedExpired,
+		&i.ScheduledAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.CancelledAt,
+		&i.WithdrawnAt,
+		&i.CreatedBy,
+		&i.CancelledBy,
+		&i.WithdrawnBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const tryLockDispatcher = `-- name: TryLockDispatcher :one
+SELECT pg_try_advisory_lock(4450700002)
+`
+
+// 送る処理の勧告ロックを、この接続で取ろうとする。ほかの接続が持っていれば偽を返す。
+// 鍵の値は、表の形の履歴が使う 4450700001 と重ならないように選んだ。
+func (q *Queries) TryLockDispatcher(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, tryLockDispatcher)
+	var pg_try_advisory_lock bool
+	err := row.Scan(&pg_try_advisory_lock)
+	return pg_try_advisory_lock, err
+}
+
+const unlockDispatcher = `-- name: UnlockDispatcher :one
+SELECT pg_advisory_unlock(4450700002)
+`
+
+// この接続が持つ送る処理の勧告ロックを返す。
+func (q *Queries) UnlockDispatcher(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, unlockDispatcher)
+	var pg_advisory_unlock bool
+	err := row.Scan(&pg_advisory_unlock)
+	return pg_advisory_unlock, err
 }
 
 const updateAnnouncementTemplate = `-- name: UpdateAnnouncementTemplate :execrows

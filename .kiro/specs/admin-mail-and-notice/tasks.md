@@ -99,7 +99,7 @@
   - _要件: 1.4, 8.1, 8.4, 12.2_
   - _依存: 2.6_
 
-- [ ] 2.10 予約の日時を過ぎた送信を送り始める `Dispatcher` の処理を作る
+- [x] 2.10 予約の日時を過ぎた送信を送り始める `Dispatcher` の処理を作る
 
   Claude は、`backend/internal/announcement/dispatcher.go` に、接続を1つ借りて `pg_try_advisory_lock(4450700002)` を持ち続ける処理と、ロックを取った直後に `sending` の宛先の行を `unknown` にする処理と、送り始めのトランザクションと、60秒ごとの繰り返しと、タスク2.1で作った `Dispatcher` を起こす合図での起動を作る。送り始めのトランザクションは、宛先の行を `unnest` の1つの `INSERT` で作り、表示を終える日を過ぎていれば `notice_skipped_expired` を真にし、メールを含まない送信を `sent` にする。
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/ -run 'Dispatcher'` が通る
@@ -380,6 +380,7 @@
 - 公開のリポジトリ: Claude は、まだ直していないセキュリティの穴を、Issue、PR、コミット、spec の本文に書かない
 - 入力の誤りの欄の名前: design.md の欄の名前の一覧に名前の無い2つの誤りは、要求の `AnnouncementInput` の場所の名前で返す。お知らせだけの送信の重要の指定は `mail.important`、メールだけでないときの `notifyUndeliverable` は `notifyUndeliverable` である(タスク2.5)
 - テンプレートの一覧のページ: `Service.ListTemplates` は、page と size の範囲(0以上と1〜100)を確かめない。テンプレートの一覧の受け口を作るタスクで、HTTP の受け口が design.md の「Template」の範囲を確かめ、size を省いたときは20にする
+- 送る処理のログ: `announcement.Deps.Logger` は、渡さないと何も書かないログになる。タスク3.5で `main.go` が `Service` を組み立てるときは、HTTP の受け口と同じロガーを渡し、`Dispatcher` の ERROR のログが本番で出るようにする
 
 ## 完了条件(全タスク共通)
 
