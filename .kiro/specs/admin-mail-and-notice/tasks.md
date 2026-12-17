@@ -75,7 +75,7 @@
   - _要件: 1.4, 3.5, 7.1, 7.4, 7.5, 8.4, 10.6, 12.3_
   - _依存: 2.4, 2.5_
 
-- [ ] 2.7 送る前の人数と見え方を作る
+- [x] 2.7 送る前の人数と見え方を作る
 
   Claude は、`backend/internal/announcement/preview.go` に、`POST /api/admin/announcements/preview` の人数と宛先の見本と、`POST /api/admin/announcements/preview/render` の差し込んだあとの形を作る
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/ -run 'Preview'` が通る

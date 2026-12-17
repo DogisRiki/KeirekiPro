@@ -65,12 +65,8 @@ func (s *Service) Create(ctx context.Context, adminID uuid.UUID, in Input) (uuid
 		var selected []uuid.UUID
 		if in.Audience.Type == AudienceSelected {
 			selected = uniqueIDs(in.Audience.UserIDs)
-			found, err := q.ListAudienceUsersByIDs(ctx, toPgUUIDs(selected))
-			if err != nil {
-				return fmt.Errorf("選んだ利用者を読めません: %w", err)
-			}
-			if len(found) != len(selected) {
-				return invalidInput(map[string][]string{"audience.userIds": {msgSelectedUserMissing}})
+			if err := checkSelectedUsers(ctx, q, selected); err != nil {
+				return err
 			}
 		}
 		if err := q.InsertAnnouncement(ctx, params); err != nil {
@@ -143,6 +139,19 @@ func (s *Service) notUpdated(ctx context.Context, q *sqlcgen.Queries, id uuid.UU
 		return fmt.Errorf("送信の行を読めません: %w", err)
 	}
 	return &Error{Status: 409, Message: conflict, Errors: map[string][]string{}}
+}
+
+// checkSelectedUsers は、重なりを除いた選んだ利用者 ids がすべて今いることを確かめる。
+// 居ない利用者がいれば、欄 audience.userIds の 400 の *Error を返す。
+func checkSelectedUsers(ctx context.Context, q *sqlcgen.Queries, ids []uuid.UUID) error {
+	found, err := q.ListAudienceUsersByIDs(ctx, toPgUUIDs(ids))
+	if err != nil {
+		return fmt.Errorf("選んだ利用者を読めません: %w", err)
+	}
+	if len(found) != len(ids) {
+		return invalidInput(map[string][]string{"audience.userIds": {msgSelectedUserMissing}})
+	}
+	return nil
 }
 
 // wakeDispatcher は、Dispatcher を起こす合図を、受け取りを待たずに置く。
