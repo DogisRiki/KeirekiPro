@@ -107,7 +107,7 @@
   - _要件: 3.4, 3.6, 4.4, 7.3, 7.4, 7.7, 12.3_
   - _依存: 2.6_
 
-- [ ] 2.11 宛先ごとに1通ずつ送る `Dispatcher` の処理を作る
+- [x] 2.11 宛先ごとに1通ずつ送る `Dispatcher` の処理を作る
 
   Claude は、`dispatcher.go` に、`queued` の行を1件ずつ取り、退会と確認済みのメールアドレスを引き直し、`sending` にしてコミットしてから `Mailer` を呼び、結果と誤りの種類で行を変え、`SendRatePerSecond` の間を空け、残りの無い送信を `sent` にする処理と、止めるときに1通を終えてからロックを返す処理を作る
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/ -run 'Dispatcher'` が通る

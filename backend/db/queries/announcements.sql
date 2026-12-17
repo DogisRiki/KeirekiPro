@@ -184,3 +184,55 @@ WHERE announcements.id = @id
       WHERE announcement_recipients.announcement_id = announcements.id
         AND announcement_recipients.mail_status IN ('queued', 'sending')
   );
+
+-- name: FinishDrainedAnnouncements :execrows
+-- 送っている途中の送信のうち、queued と sending の宛先の行が無いものを、すべて送り終えた状態にする。
+UPDATE announcements
+SET status = 'sent', finished_at = @now
+WHERE announcements.status = 'sending'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM announcement_recipients
+      WHERE announcement_recipients.announcement_id = announcements.id
+        AND announcement_recipients.mail_status IN ('queued', 'sending')
+  );
+
+-- name: NextQueuedRecipient :one
+-- 次にメールを送る queued の宛先の行を1件返す。送り始めた日時の古い送信から順に、送信の中では行の ID の順に選ぶ。
+-- 宛先の利用者の名前とメールアドレスと確認を済ませた日時を引き直す。退会した利用者の列は NULL になる。
+SELECT announcement_recipients.id, announcement_recipients.announcement_id,
+       users.id AS user_id, users.username, users.email, users.email_verified_at,
+       announcements.mail_subject, announcements.mail_body, announcements.important
+FROM announcement_recipients
+JOIN announcements ON announcements.id = announcement_recipients.announcement_id
+LEFT JOIN users ON users.id = announcement_recipients.user_id
+WHERE announcement_recipients.mail_status = 'queued'
+  AND announcements.status = 'sending'
+ORDER BY announcements.started_at, announcements.id, announcement_recipients.id
+LIMIT 1;
+
+-- name: MarkRecipientNotSent :execrows
+-- queued の宛先の行を、理由 @reason を付けて not_sent にする。
+UPDATE announcement_recipients
+SET mail_status = 'not_sent', not_sent_reason = @reason, updated_at = @now
+WHERE id = @id AND mail_status = 'queued';
+
+-- name: MarkRecipientSending :execrows
+-- queued の宛先の行を sending にする。変わった行が無ければ、その宛先に送らない。
+UPDATE announcement_recipients
+SET mail_status = 'sending', updated_at = @now
+WHERE id = @id AND mail_status = 'queued';
+
+-- name: MarkRecipientAccepted :exec
+-- SES が受け取った宛先の行に、メッセージの ID を記録する。行が sending のときだけ pending にし、先に結果が届いて
+-- delivered か failed になった行の状態は変えない。
+UPDATE announcement_recipients
+SET mail_status = CASE WHEN mail_status = 'sending' THEN 'pending' ELSE mail_status END,
+    ses_message_id = @ses_message_id, updated_at = @now
+WHERE id = @id;
+
+-- name: SetSendingRecipientStatus :execrows
+-- sending の宛先の行を @mail_status(queued、failed、unknown)にする。
+UPDATE announcement_recipients
+SET mail_status = @mail_status, updated_at = @now
+WHERE id = @id AND mail_status = 'sending';

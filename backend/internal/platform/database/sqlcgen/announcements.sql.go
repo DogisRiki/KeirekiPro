@@ -86,6 +86,27 @@ func (q *Queries) FinishAnnouncement(ctx context.Context, arg FinishAnnouncement
 	return result.RowsAffected(), nil
 }
 
+const finishDrainedAnnouncements = `-- name: FinishDrainedAnnouncements :execrows
+UPDATE announcements
+SET status = 'sent', finished_at = $1
+WHERE announcements.status = 'sending'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM announcement_recipients
+      WHERE announcement_recipients.announcement_id = announcements.id
+        AND announcement_recipients.mail_status IN ('queued', 'sending')
+  )
+`
+
+// 送っている途中の送信のうち、queued と sending の宛先の行が無いものを、すべて送り終えた状態にする。
+func (q *Queries) FinishDrainedAnnouncements(ctx context.Context, now pgtype.Timestamp) (int64, error) {
+	result, err := q.db.Exec(ctx, finishDrainedAnnouncements, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAnnouncement = `-- name: GetAnnouncement :one
 SELECT id, status, channel, purpose_code, audience, filter_key, filter_value, mail_subject, mail_body, important, notice_title, notice_body, notice_display_until, notify_undeliverable, notice_skipped_expired, scheduled_at, started_at, finished_at, cancelled_at, withdrawn_at, created_by, cancelled_by, withdrawn_by, created_at
 FROM announcements
@@ -599,6 +620,111 @@ func (q *Queries) MarkInterruptedRecipientsUnknown(ctx context.Context, now pgty
 	return result.RowsAffected(), nil
 }
 
+const markRecipientAccepted = `-- name: MarkRecipientAccepted :exec
+UPDATE announcement_recipients
+SET mail_status = CASE WHEN mail_status = 'sending' THEN 'pending' ELSE mail_status END,
+    ses_message_id = $1, updated_at = $2
+WHERE id = $3
+`
+
+type MarkRecipientAcceptedParams struct {
+	SesMessageID pgtype.Text
+	Now          pgtype.Timestamp
+	ID           pgtype.UUID
+}
+
+// SES が受け取った宛先の行に、メッセージの ID を記録する。行が sending のときだけ pending にし、先に結果が届いて
+// delivered か failed になった行の状態は変えない。
+func (q *Queries) MarkRecipientAccepted(ctx context.Context, arg MarkRecipientAcceptedParams) error {
+	_, err := q.db.Exec(ctx, markRecipientAccepted, arg.SesMessageID, arg.Now, arg.ID)
+	return err
+}
+
+const markRecipientNotSent = `-- name: MarkRecipientNotSent :execrows
+UPDATE announcement_recipients
+SET mail_status = 'not_sent', not_sent_reason = $1, updated_at = $2
+WHERE id = $3 AND mail_status = 'queued'
+`
+
+type MarkRecipientNotSentParams struct {
+	Reason pgtype.Text
+	Now    pgtype.Timestamp
+	ID     pgtype.UUID
+}
+
+// queued の宛先の行を、理由 @reason を付けて not_sent にする。
+func (q *Queries) MarkRecipientNotSent(ctx context.Context, arg MarkRecipientNotSentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markRecipientNotSent, arg.Reason, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const markRecipientSending = `-- name: MarkRecipientSending :execrows
+UPDATE announcement_recipients
+SET mail_status = 'sending', updated_at = $1
+WHERE id = $2 AND mail_status = 'queued'
+`
+
+type MarkRecipientSendingParams struct {
+	Now pgtype.Timestamp
+	ID  pgtype.UUID
+}
+
+// queued の宛先の行を sending にする。変わった行が無ければ、その宛先に送らない。
+func (q *Queries) MarkRecipientSending(ctx context.Context, arg MarkRecipientSendingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markRecipientSending, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const nextQueuedRecipient = `-- name: NextQueuedRecipient :one
+SELECT announcement_recipients.id, announcement_recipients.announcement_id,
+       users.id AS user_id, users.username, users.email, users.email_verified_at,
+       announcements.mail_subject, announcements.mail_body, announcements.important
+FROM announcement_recipients
+JOIN announcements ON announcements.id = announcement_recipients.announcement_id
+LEFT JOIN users ON users.id = announcement_recipients.user_id
+WHERE announcement_recipients.mail_status = 'queued'
+  AND announcements.status = 'sending'
+ORDER BY announcements.started_at, announcements.id, announcement_recipients.id
+LIMIT 1
+`
+
+type NextQueuedRecipientRow struct {
+	ID              pgtype.UUID
+	AnnouncementID  pgtype.UUID
+	UserID          pgtype.UUID
+	Username        pgtype.Text
+	Email           pgtype.Text
+	EmailVerifiedAt pgtype.Timestamp
+	MailSubject     pgtype.Text
+	MailBody        pgtype.Text
+	Important       pgtype.Bool
+}
+
+// 次にメールを送る queued の宛先の行を1件返す。送り始めた日時の古い送信から順に、送信の中では行の ID の順に選ぶ。
+// 宛先の利用者の名前とメールアドレスと確認を済ませた日時を引き直す。退会した利用者の列は NULL になる。
+func (q *Queries) NextQueuedRecipient(ctx context.Context) (NextQueuedRecipientRow, error) {
+	row := q.db.QueryRow(ctx, nextQueuedRecipient)
+	var i NextQueuedRecipientRow
+	err := row.Scan(
+		&i.ID,
+		&i.AnnouncementID,
+		&i.UserID,
+		&i.Username,
+		&i.Email,
+		&i.EmailVerifiedAt,
+		&i.MailSubject,
+		&i.MailBody,
+		&i.Important,
+	)
+	return i, err
+}
+
 const searchUsers = `-- name: SearchUsers :many
 SELECT id, username, email, created_at
 FROM users
@@ -639,6 +765,27 @@ func (q *Queries) SearchUsers(ctx context.Context, pattern string) ([]SearchUser
 		return nil, err
 	}
 	return items, nil
+}
+
+const setSendingRecipientStatus = `-- name: SetSendingRecipientStatus :execrows
+UPDATE announcement_recipients
+SET mail_status = $1, updated_at = $2
+WHERE id = $3 AND mail_status = 'sending'
+`
+
+type SetSendingRecipientStatusParams struct {
+	MailStatus pgtype.Text
+	Now        pgtype.Timestamp
+	ID         pgtype.UUID
+}
+
+// sending の宛先の行を @mail_status(queued、failed、unknown)にする。
+func (q *Queries) SetSendingRecipientStatus(ctx context.Context, arg SetSendingRecipientStatusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSendingRecipientStatus, arg.MailStatus, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const startAnnouncement = `-- name: StartAnnouncement :one
