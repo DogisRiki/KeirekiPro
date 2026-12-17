@@ -91,7 +91,7 @@
   - _要件: 6.4, 6.5, 6.6, 9.3, 9.4_
   - _依存: 2.5_
 
-- [ ] 2.9 テンプレートの作成と編集と削除と読み出しを作る
+- [x] 2.9 テンプレートの作成と編集と削除と読み出しを作る
 
   Claude は、`backend/internal/announcement/template.go` に、テンプレートの一覧(ページ分け)、送る画面の選択肢、作成、読み出し、編集、削除と、テンプレートの入力の確認を作り、使う問い合わせを `announcements.sql` に足す
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/ -run 'Template'` が通る
@@ -379,6 +379,7 @@
 - 入れ替えの前とあとを比べる E2E のテストの基準: この spec の画面は、ログインした画面で読んでいない数の要求を、ランディングページとログインの画面でお知らせの要求を足すので、`baseline/requests.json` の記録が変わる。Claude は、タスク10.3と11.3のほかで基準を書き換えない。作り直すときは、Claude は、作り直す前とあとの記録の違いが、足した2つの要求と、11.3では登録の要求の `adminMailOptIn` だけであることを確かめる。ほかの違いがあれば、コードを直す
 - 公開のリポジトリ: Claude は、まだ直していないセキュリティの穴を、Issue、PR、コミット、spec の本文に書かない
 - 入力の誤りの欄の名前: design.md の欄の名前の一覧に名前の無い2つの誤りは、要求の `AnnouncementInput` の場所の名前で返す。お知らせだけの送信の重要の指定は `mail.important`、メールだけでないときの `notifyUndeliverable` は `notifyUndeliverable` である(タスク2.5)
+- テンプレートの一覧のページ: `Service.ListTemplates` は、page と size の範囲(0以上と1〜100)を確かめない。テンプレートの一覧の受け口を作るタスクで、HTTP の受け口が design.md の「Template」の範囲を確かめ、size を省いたときは20にする
 
 ## 完了条件(全タスク共通)
 

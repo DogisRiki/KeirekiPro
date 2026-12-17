@@ -88,3 +88,43 @@ WHERE id = @id
   AND notice_title IS NOT NULL
   AND withdrawn_at IS NULL
   AND NOT notice_skipped_expired;
+
+-- name: ListAnnouncementTemplates :many
+-- テンプレートの一覧の1ページを、名前の順(同じ名前は無いが、念のため ID の順を足す)に返す。
+SELECT id, name, important, updated_at
+FROM announcement_templates
+ORDER BY name, id
+LIMIT @page_size::bigint OFFSET @page_offset::bigint;
+
+-- name: CountAnnouncementTemplates :one
+-- テンプレートの数を返す。
+SELECT count(*)
+FROM announcement_templates;
+
+-- name: ListAnnouncementTemplateOptions :many
+-- 送る画面の選択肢に出すテンプレートの ID と名前を、名前の順にすべて返す。
+SELECT id, name
+FROM announcement_templates
+ORDER BY name, id;
+
+-- name: InsertAnnouncementTemplate :exec
+-- テンプレートの行を作る。作った管理者を最後に直した管理者にも入れる。
+INSERT INTO announcement_templates (id, name, subject, body, important, created_by, updated_by, created_at, updated_at)
+VALUES (@id, @name, @subject, @body, @important, @admin_id, @admin_id, @now, @now);
+
+-- name: GetAnnouncementTemplate :one
+-- テンプレートの行を1件返す。
+SELECT *
+FROM announcement_templates
+WHERE id = $1;
+
+-- name: UpdateAnnouncementTemplate :execrows
+-- テンプレートの名前と件名と本文と重要な連絡かどうかを書き換え、直した管理者と日時を残す。
+UPDATE announcement_templates
+SET name = @name, subject = @subject, body = @body, important = @important, updated_by = @admin_id, updated_at = @now
+WHERE id = @id;
+
+-- name: DeleteAnnouncementTemplate :execrows
+-- テンプレートの行を消す。送信の行はテンプレートの ID を持たないので、送信の行は変わらない。
+DELETE FROM announcement_templates
+WHERE id = $1;

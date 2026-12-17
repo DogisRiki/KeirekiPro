@@ -32,6 +32,33 @@ func (q *Queries) CancelAnnouncement(ctx context.Context, arg CancelAnnouncement
 	return result.RowsAffected(), nil
 }
 
+const countAnnouncementTemplates = `-- name: CountAnnouncementTemplates :one
+SELECT count(*)
+FROM announcement_templates
+`
+
+// テンプレートの数を返す。
+func (q *Queries) CountAnnouncementTemplates(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countAnnouncementTemplates)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteAnnouncementTemplate = `-- name: DeleteAnnouncementTemplate :execrows
+DELETE FROM announcement_templates
+WHERE id = $1
+`
+
+// テンプレートの行を消す。送信の行はテンプレートの ID を持たないので、送信の行は変わらない。
+func (q *Queries) DeleteAnnouncementTemplate(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAnnouncementTemplate, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAnnouncement = `-- name: GetAnnouncement :one
 SELECT id, status, channel, purpose_code, audience, filter_key, filter_value, mail_subject, mail_body, important, notice_title, notice_body, notice_display_until, notify_undeliverable, notice_skipped_expired, scheduled_at, started_at, finished_at, cancelled_at, withdrawn_at, created_by, cancelled_by, withdrawn_by, created_at
 FROM announcements
@@ -67,6 +94,30 @@ func (q *Queries) GetAnnouncement(ctx context.Context, id pgtype.UUID) (Announce
 		&i.CancelledBy,
 		&i.WithdrawnBy,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getAnnouncementTemplate = `-- name: GetAnnouncementTemplate :one
+SELECT id, name, subject, body, important, created_by, updated_by, created_at, updated_at
+FROM announcement_templates
+WHERE id = $1
+`
+
+// テンプレートの行を1件返す。
+func (q *Queries) GetAnnouncementTemplate(ctx context.Context, id pgtype.UUID) (AnnouncementTemplate, error) {
+	row := q.db.QueryRow(ctx, getAnnouncementTemplate, id)
+	var i AnnouncementTemplate
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Subject,
+		&i.Body,
+		&i.Important,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -142,6 +193,35 @@ func (q *Queries) InsertAnnouncementSelectedUsers(ctx context.Context, arg Inser
 	return err
 }
 
+const insertAnnouncementTemplate = `-- name: InsertAnnouncementTemplate :exec
+INSERT INTO announcement_templates (id, name, subject, body, important, created_by, updated_by, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $7)
+`
+
+type InsertAnnouncementTemplateParams struct {
+	ID        pgtype.UUID
+	Name      string
+	Subject   string
+	Body      string
+	Important bool
+	AdminID   pgtype.UUID
+	Now       pgtype.Timestamp
+}
+
+// テンプレートの行を作る。作った管理者を最後に直した管理者にも入れる。
+func (q *Queries) InsertAnnouncementTemplate(ctx context.Context, arg InsertAnnouncementTemplateParams) error {
+	_, err := q.db.Exec(ctx, insertAnnouncementTemplate,
+		arg.ID,
+		arg.Name,
+		arg.Subject,
+		arg.Body,
+		arg.Important,
+		arg.AdminID,
+		arg.Now,
+	)
+	return err
+}
+
 const listAnnouncementSelectedUserIDs = `-- name: ListAnnouncementSelectedUserIDs :many
 SELECT user_id
 FROM announcement_selected_users
@@ -163,6 +243,83 @@ func (q *Queries) ListAnnouncementSelectedUserIDs(ctx context.Context, announcem
 			return nil, err
 		}
 		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAnnouncementTemplateOptions = `-- name: ListAnnouncementTemplateOptions :many
+SELECT id, name
+FROM announcement_templates
+ORDER BY name, id
+`
+
+type ListAnnouncementTemplateOptionsRow struct {
+	ID   pgtype.UUID
+	Name string
+}
+
+// 送る画面の選択肢に出すテンプレートの ID と名前を、名前の順にすべて返す。
+func (q *Queries) ListAnnouncementTemplateOptions(ctx context.Context) ([]ListAnnouncementTemplateOptionsRow, error) {
+	rows, err := q.db.Query(ctx, listAnnouncementTemplateOptions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAnnouncementTemplateOptionsRow
+	for rows.Next() {
+		var i ListAnnouncementTemplateOptionsRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAnnouncementTemplates = `-- name: ListAnnouncementTemplates :many
+SELECT id, name, important, updated_at
+FROM announcement_templates
+ORDER BY name, id
+LIMIT $2::bigint OFFSET $1::bigint
+`
+
+type ListAnnouncementTemplatesParams struct {
+	PageOffset int64
+	PageSize   int64
+}
+
+type ListAnnouncementTemplatesRow struct {
+	ID        pgtype.UUID
+	Name      string
+	Important bool
+	UpdatedAt pgtype.Timestamp
+}
+
+// テンプレートの一覧の1ページを、名前の順(同じ名前は無いが、念のため ID の順を足す)に返す。
+func (q *Queries) ListAnnouncementTemplates(ctx context.Context, arg ListAnnouncementTemplatesParams) ([]ListAnnouncementTemplatesRow, error) {
+	rows, err := q.db.Query(ctx, listAnnouncementTemplates, arg.PageOffset, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAnnouncementTemplatesRow
+	for rows.Next() {
+		var i ListAnnouncementTemplatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Important,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -378,6 +535,39 @@ func (q *Queries) SearchUsers(ctx context.Context, pattern string) ([]SearchUser
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateAnnouncementTemplate = `-- name: UpdateAnnouncementTemplate :execrows
+UPDATE announcement_templates
+SET name = $1, subject = $2, body = $3, important = $4, updated_by = $5, updated_at = $6
+WHERE id = $7
+`
+
+type UpdateAnnouncementTemplateParams struct {
+	Name      string
+	Subject   string
+	Body      string
+	Important bool
+	AdminID   pgtype.UUID
+	Now       pgtype.Timestamp
+	ID        pgtype.UUID
+}
+
+// テンプレートの名前と件名と本文と重要な連絡かどうかを書き換え、直した管理者と日時を残す。
+func (q *Queries) UpdateAnnouncementTemplate(ctx context.Context, arg UpdateAnnouncementTemplateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateAnnouncementTemplate,
+		arg.Name,
+		arg.Subject,
+		arg.Body,
+		arg.Important,
+		arg.AdminID,
+		arg.Now,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const withdrawAnnouncementNotice = `-- name: WithdrawAnnouncementNotice :execrows
