@@ -12,8 +12,9 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/authctx"
 )
 
-// AnnouncementService は、管理者のメールとお知らせの受け口が使う処理である。*announcement.Service が満たす。
-// 役割 ADMIN の確認は、ログインを求める段が経路 /api/admin の下で行い、この処理は確認をくり返さない。
+// AnnouncementService は、管理者のメールとお知らせの受け口と、利用者のお知らせの受け口が使う処理である。
+// *announcement.Service が満たす。役割 ADMIN の確認は、ログインを求める段が経路 /api/admin の下で行い、この処理は確認を
+// くり返さない。
 type AnnouncementService interface {
 	Catalog() announcement.Catalog
 	SearchUsers(ctx context.Context, query string) ([]announcement.UserSummary, error)
@@ -32,6 +33,11 @@ type AnnouncementService interface {
 	GetTemplate(ctx context.Context, id uuid.UUID) (announcement.Template, error)
 	UpdateTemplate(ctx context.Context, adminID, id uuid.UUID, in announcement.TemplateInput) error
 	DeleteTemplate(ctx context.Context, id uuid.UUID) error
+	ListNotices(ctx context.Context, userID uuid.UUID, page, size int) (announcement.NoticePage, error)
+	UnreadNoticeCount(ctx context.Context, userID uuid.UUID) (int, error)
+	GetNotice(ctx context.Context, userID, id uuid.UUID) (announcement.Notice, error)
+	MarkNoticeRead(ctx context.Context, userID, id uuid.UUID) error
+	PublicNotices(ctx context.Context) ([]announcement.Notice, error)
 }
 
 var _ AnnouncementService = (*announcement.Service)(nil)
@@ -42,7 +48,8 @@ const (
 	maxPageSize     = 100
 )
 
-// announcementHandlers は、管理者のメールとお知らせの送信の11の操作と、テンプレートの6つの操作の受け口である。
+// announcementHandlers は、管理者のメールとお知らせの送信の11の操作と、テンプレートの6つの操作と、利用者のお知らせの
+// 5つの操作の受け口である。お知らせの操作は notices.go に書く。
 type announcementHandlers struct {
 	svc AnnouncementService
 }

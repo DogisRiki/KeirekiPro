@@ -49,7 +49,7 @@ info:
 
     ## 認証
 
-    - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` 以外はすべて認証が要る。
+    - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` と `/api/public/**` 以外はすべて認証が要る。
     - `refreshToken`(有効 7 日。サーバー側の保存先は Redis)で `POST /api/auth/token/refresh` から `accessToken` を作り直す。
     - `twoFactorChallenge`(Path `/api/auth/2fa`、Max-Age 600)は二段階認証の途中だけ使う。
     - Cookie の属性は `Path=/; HttpOnly; SameSite=Lax`。本番の環境では `Secure` も付く。
@@ -79,7 +79,7 @@ info:
 
     この文書に載せていない URL のうち、backend が受け付けるのは次の1つだけである。ほかの URL には 404 を返す。
     ただし、GET・HEAD・OPTIONS のほかの要求は、先に CSRF の検査にかけるので、トークンが一致しなければ 403 を返す。
-    また、`/api/auth` と `/actuator` の下などのログインの要らない URL のほかは、先にログインの検査にかけるので、
+    また、`/api/auth` と `/api/public` と `/actuator` の下などのログインの要らない URL のほかは、先にログインの検査にかけるので、
     ログインしていない要求には 401 を返す。
     - `/healthz`: 生きているかの確認。認証不要。ALB とコンテナがこの URL を使う。backend は、データベースに `SELECT 1` を送り、
       通れば 200 と `{"status":"UP"}` を、通らなければ 503 と `{"status":"DOWN"}` を返す。
@@ -103,6 +103,10 @@ tags:
     description: 画面の入力補助のための一覧
   - name: admin
     description: 管理者がメールとお知らせを送る操作と、送った記録と、テンプレート。役割 ADMIN の利用者だけが使える。
+  - name: notices
+    description: |
+      利用者が読むお知らせ。`/api/notices` の下はログインが要る。
+      `/api/public/notices` はログイン無しで読め、「全員」宛てのお知らせだけを返す。
 security:
   - cookieAuth: []
 paths:
@@ -1971,6 +1975,121 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/notices:
+    get:
+      tags: [notices]
+      operationId: listNotices
+      summary: 自分宛てのお知らせの一覧
+      description: |
+        ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日を過ぎた
+        お知らせは返さない。題名は利用者の名前で差し込んだあとの文。一覧を読んでも、読んだ記録は残さない。
+        `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: お知らせの一覧の1ページと、お知らせの数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/notices/unread-count:
+    get:
+      tags: [notices]
+      operationId: getUnreadNoticeCount
+      summary: 読んでいないお知らせの数
+      description: ログインしている利用者に出すお知らせのうち、読んだ記録の無いものの数を返す。
+      responses:
+        '200':
+          description: 読んでいないお知らせの数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeUnreadCount'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/notices/{noticeId}:
+    parameters:
+      - $ref: '#/components/parameters/NoticeId'
+    get:
+      tags: [notices]
+      operationId: getNotice
+      summary: お知らせの中身
+      description: |
+        お知らせの題名と本文を、利用者の名前で差し込んで返す。この操作は、読んだ記録を残さない
+        (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
+        利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日を過ぎた)は 404。
+      responses:
+        '200':
+          description: お知らせの中身
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/notices/{noticeId}/read:
+    parameters:
+      - $ref: '#/components/parameters/NoticeId'
+    post:
+      tags: [notices]
+      operationId: markNoticeRead
+      summary: お知らせを読んだと記録する
+      description: |
+        ログインしている利用者がお知らせを読んだ記録を残す。すでに記録があれば何もせず、同じ答えを返す。
+        利用者に出せないお知らせは、記録を残さずに 404。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      responses:
+        '204':
+          description: 記録した
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/public/notices:
+    get:
+      tags: [notices]
+      operationId: listPublicNotices
+      summary: ログインしていない人に出すお知らせ
+      description: |
+        「全員」宛てのお知らせを、送り始めた日時の新しい順にすべて返す。ログイン無しで読める。
+        取り下げたお知らせと、表示を終える日を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
+        (`GET /api/admin/announcement-catalog` の `placeholders` の `fallback`)を入れる。読んだ記録は残さない。
+      security: []
+      responses:
+        '200':
+          description: お知らせの並び
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notice'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   securitySchemes:
     cookieAuth:
@@ -1978,7 +2097,7 @@ components:
       in: cookie
       name: accessToken
       description: |
-        HttpOnly の Cookie `accessToken` に入れた JWT。`/api/auth/**` 以外のすべての操作に要る。
+        HttpOnly の Cookie `accessToken` に入れた JWT。`/api/auth/**` と `/api/public/**` 以外のすべての操作に要る。
         無いか検証できないときは 401(本文なし)。
   parameters:
     XsrfTokenHeader:
@@ -2053,6 +2172,14 @@ components:
       in: path
       required: true
       description: テンプレートの ID(UUID)。UUID として読めない値は 400、無いテンプレートは 404 と「テンプレートが見つかりません。」を返す。
+      schema:
+        type: string
+        format: uuid
+    NoticeId:
+      name: noticeId
+      in: path
+      required: true
+      description: お知らせの ID(送信の ID。UUID)。UUID として読めない値は 400、利用者に出せないお知らせは 404 と「お知らせが見つかりません。」を返す。
       schema:
         type: string
         format: uuid
@@ -3764,3 +3891,55 @@ components:
           format: uuid
         name:
           type: string
+    NoticeSummary:
+      type: object
+      description: お知らせの一覧の1行。`title` は利用者の名前で差し込んだあとの題名。`sentAt` は送り始めた日時(`+09:00` 付きの日本時間)。
+      required: [id, title, sentAt, purpose, read]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        sentAt:
+          type: string
+          format: date-time
+        purpose:
+          $ref: '#/components/schemas/AnnouncementPurpose'
+        read:
+          type: boolean
+          description: 利用者がこのお知らせを読んだ記録があるかどうか。
+    NoticeListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NoticeSummary'
+        total:
+          type: integer
+    NoticeUnreadCount:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
+    Notice:
+      type: object
+      description: |
+        お知らせの中身。`title` と `body` は差し込んだあとの文。`sentAt` は送り始めた日時(`+09:00` 付きの日本時間)。
+      required: [id, title, body, sentAt, purpose]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        body:
+          type: string
+        sentAt:
+          type: string
+          format: date-time
+        purpose:
+          $ref: '#/components/schemas/AnnouncementPurpose'

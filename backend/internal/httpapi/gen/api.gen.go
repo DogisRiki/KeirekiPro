@@ -64,19 +64,19 @@ func (e AnnouncementCatalogResponseFiltersValueType) Valid() bool {
 
 // Defines values for AnnouncementChannel.
 const (
-	Both   AnnouncementChannel = "both"
-	Mail   AnnouncementChannel = "mail"
-	Notice AnnouncementChannel = "notice"
+	AnnouncementChannelBoth   AnnouncementChannel = "both"
+	AnnouncementChannelMail   AnnouncementChannel = "mail"
+	AnnouncementChannelNotice AnnouncementChannel = "notice"
 )
 
 // Valid indicates whether the value is a known member of the AnnouncementChannel enum.
 func (e AnnouncementChannel) Valid() bool {
 	switch e {
-	case Both:
+	case AnnouncementChannelBoth:
 		return true
-	case Mail:
+	case AnnouncementChannelMail:
 		return true
-	case Notice:
+	case AnnouncementChannelNotice:
 		return true
 	default:
 		return false
@@ -845,6 +845,37 @@ type LoginRequest struct {
 	Password string `json:"password"`
 }
 
+// Notice お知らせの中身。`title` と `body` は差し込んだあとの文。`sentAt` は送り始めた日時(`+09:00` 付きの日本時間)。
+type Notice struct {
+	Body    string              `json:"body"`
+	Id      openapi_types.UUID  `json:"id"`
+	Purpose AnnouncementPurpose `json:"purpose"`
+	SentAt  time.Time           `json:"sentAt"`
+	Title   string              `json:"title"`
+}
+
+// NoticeListResponse defines model for NoticeListResponse.
+type NoticeListResponse struct {
+	Items []NoticeSummary `json:"items"`
+	Total int             `json:"total"`
+}
+
+// NoticeSummary お知らせの一覧の1行。`title` は利用者の名前で差し込んだあとの題名。`sentAt` は送り始めた日時(`+09:00` 付きの日本時間)。
+type NoticeSummary struct {
+	Id      openapi_types.UUID  `json:"id"`
+	Purpose AnnouncementPurpose `json:"purpose"`
+
+	// Read 利用者がこのお知らせを読んだ記録があるかどうか。
+	Read   bool      `json:"read"`
+	SentAt time.Time `json:"sentAt"`
+	Title  string    `json:"title"`
+}
+
+// NoticeUnreadCount defines model for NoticeUnreadCount.
+type NoticeUnreadCount struct {
+	Count int `json:"count"`
+}
+
 // NullableStringList defines model for NullableStringList.
 type NullableStringList = []string
 
@@ -1173,6 +1204,9 @@ type CareerId = string
 // CertificationId defines model for CertificationId.
 type CertificationId = string
 
+// NoticeId defines model for NoticeId.
+type NoticeId = openapi_types.UUID
+
 // Page defines model for Page.
 type Page = int
 
@@ -1424,6 +1458,27 @@ type HandleOidcCallbackParams struct {
 type RefreshTokenParams struct {
 	// RefreshToken リフレッシュトークン(HttpOnly)。
 	RefreshToken *RefreshTokenCookie `form:"refreshToken,omitempty" json:"refreshToken,omitempty"`
+}
+
+// ListNoticesParams defines parameters for ListNotices.
+type ListNoticesParams struct {
+	// Page 0から数えたページの番号。省くと0。
+	Page *Page `form:"page,omitempty" json:"page,omitempty"`
+
+	// Size 1ページの件数(1〜100)。省くと20。
+	Size *Size `form:"size,omitempty" json:"size,omitempty"`
+}
+
+// MarkNoticeReadParams defines parameters for MarkNoticeRead.
+type MarkNoticeReadParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
 }
 
 // CreateResumeParams defines parameters for CreateResume.
@@ -1977,6 +2032,21 @@ type ServerInterface interface {
 	// ListCertificationNames 資格の名前の一覧
 	// (GET /api/certifications)
 	ListCertificationNames(w http.ResponseWriter, r *http.Request)
+	// ListNotices 自分宛てのお知らせの一覧
+	// (GET /api/notices)
+	ListNotices(w http.ResponseWriter, r *http.Request, params ListNoticesParams)
+	// GetUnreadNoticeCount 読んでいないお知らせの数
+	// (GET /api/notices/unread-count)
+	GetUnreadNoticeCount(w http.ResponseWriter, r *http.Request)
+	// GetNotice お知らせの中身
+	// (GET /api/notices/{noticeId})
+	GetNotice(w http.ResponseWriter, r *http.Request, noticeId NoticeId)
+	// MarkNoticeRead お知らせを読んだと記録する
+	// (POST /api/notices/{noticeId}/read)
+	MarkNoticeRead(w http.ResponseWriter, r *http.Request, noticeId NoticeId, params MarkNoticeReadParams)
+	// ListPublicNotices ログインしていない人に出すお知らせ
+	// (GET /api/public/notices)
+	ListPublicNotices(w http.ResponseWriter, r *http.Request)
 	// ListResumes 職務経歴書の一覧
 	// (GET /api/resumes)
 	ListResumes(w http.ResponseWriter, r *http.Request)
@@ -3239,6 +3309,171 @@ func (siw *ServerInterfaceWrapper) ListCertificationNames(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListCertificationNames(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListNotices operation middleware
+func (siw *ServerInterfaceWrapper) ListNotices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListNoticesParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "size" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "size", r.URL.Query(), &params.Size, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "size"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "size", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNotices(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetUnreadNoticeCount operation middleware
+func (siw *ServerInterfaceWrapper) GetUnreadNoticeCount(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUnreadNoticeCount(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNotice operation middleware
+func (siw *ServerInterfaceWrapper) GetNotice(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "noticeId" -------------
+	var noticeId NoticeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "noticeId", r.PathValue("noticeId"), &noticeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "noticeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNotice(w, r, noticeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MarkNoticeRead operation middleware
+func (siw *ServerInterfaceWrapper) MarkNoticeRead(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "noticeId" -------------
+	var noticeId NoticeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "noticeId", r.PathValue("noticeId"), &noticeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "noticeId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params MarkNoticeReadParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MarkNoticeRead(w, r, noticeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPublicNotices operation middleware
+func (siw *ServerInterfaceWrapper) ListPublicNotices(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPublicNotices(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5500,6 +5735,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/announcement-templates/{templateId}", wrapper.DeleteAnnouncementTemplate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/announcement-templates/{templateId}", wrapper.GetAnnouncementTemplate)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/announcement-templates/{templateId}", wrapper.UpdateAnnouncementTemplate)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/notices", wrapper.ListNotices)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/notices/unread-count", wrapper.GetUnreadNoticeCount)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/notices/{noticeId}", wrapper.GetNotice)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/notices/{noticeId}/read", wrapper.MarkNoticeRead)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/public/notices", wrapper.ListPublicNotices)
 
 	return m
 }
@@ -7839,6 +8079,344 @@ type ListCertificationNames500JSONResponse struct {
 }
 
 func (response ListCertificationNames500JSONResponse) VisitListCertificationNamesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNoticesRequestObject struct {
+	Params ListNoticesParams
+}
+
+type ListNoticesResponseObject interface {
+	VisitListNoticesResponse(w http.ResponseWriter) error
+}
+
+type ListNotices200JSONResponse NoticeListResponse
+
+func (response ListNotices200JSONResponse) VisitListNoticesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotices400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListNotices400JSONResponse) VisitListNoticesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotices401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListNotices401JSONResponse) VisitListNoticesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotices500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response ListNotices500JSONResponse) VisitListNoticesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUnreadNoticeCountRequestObject struct {
+}
+
+type GetUnreadNoticeCountResponseObject interface {
+	VisitGetUnreadNoticeCountResponse(w http.ResponseWriter) error
+}
+
+type GetUnreadNoticeCount200JSONResponse NoticeUnreadCount
+
+func (response GetUnreadNoticeCount200JSONResponse) VisitGetUnreadNoticeCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUnreadNoticeCount401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetUnreadNoticeCount401JSONResponse) VisitGetUnreadNoticeCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUnreadNoticeCount500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response GetUnreadNoticeCount500JSONResponse) VisitGetUnreadNoticeCountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNoticeRequestObject struct {
+	NoticeId NoticeId `json:"noticeId"`
+}
+
+type GetNoticeResponseObject interface {
+	VisitGetNoticeResponse(w http.ResponseWriter) error
+}
+
+type GetNotice200JSONResponse Notice
+
+func (response GetNotice200JSONResponse) VisitGetNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNotice400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetNotice400JSONResponse) VisitGetNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNotice401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetNotice401JSONResponse) VisitGetNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNotice404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetNotice404JSONResponse) VisitGetNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNotice500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response GetNotice500JSONResponse) VisitGetNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkNoticeReadRequestObject struct {
+	NoticeId NoticeId `json:"noticeId"`
+	Params   MarkNoticeReadParams
+}
+
+type MarkNoticeReadResponseObject interface {
+	VisitMarkNoticeReadResponse(w http.ResponseWriter) error
+}
+
+type MarkNoticeRead204Response struct {
+}
+
+func (response MarkNoticeRead204Response) VisitMarkNoticeReadResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type MarkNoticeRead400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response MarkNoticeRead400JSONResponse) VisitMarkNoticeReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkNoticeRead401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response MarkNoticeRead401JSONResponse) VisitMarkNoticeReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkNoticeRead403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response MarkNoticeRead403JSONResponse) VisitMarkNoticeReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkNoticeRead404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response MarkNoticeRead404JSONResponse) VisitMarkNoticeReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkNoticeRead500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response MarkNoticeRead500JSONResponse) VisitMarkNoticeReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPublicNoticesRequestObject struct {
+}
+
+type ListPublicNoticesResponseObject interface {
+	VisitListPublicNoticesResponse(w http.ResponseWriter) error
+}
+
+type ListPublicNotices200JSONResponse []Notice
+
+func (response ListPublicNotices200JSONResponse) VisitListPublicNoticesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPublicNotices500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response ListPublicNotices500JSONResponse) VisitListPublicNoticesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -11184,6 +11762,21 @@ type StrictServerInterface interface {
 	// ListCertificationNames 資格の名前の一覧
 	// (GET /api/certifications)
 	ListCertificationNames(ctx context.Context, request ListCertificationNamesRequestObject) (ListCertificationNamesResponseObject, error)
+	// ListNotices 自分宛てのお知らせの一覧
+	// (GET /api/notices)
+	ListNotices(ctx context.Context, request ListNoticesRequestObject) (ListNoticesResponseObject, error)
+	// GetUnreadNoticeCount 読んでいないお知らせの数
+	// (GET /api/notices/unread-count)
+	GetUnreadNoticeCount(ctx context.Context, request GetUnreadNoticeCountRequestObject) (GetUnreadNoticeCountResponseObject, error)
+	// GetNotice お知らせの中身
+	// (GET /api/notices/{noticeId})
+	GetNotice(ctx context.Context, request GetNoticeRequestObject) (GetNoticeResponseObject, error)
+	// MarkNoticeRead お知らせを読んだと記録する
+	// (POST /api/notices/{noticeId}/read)
+	MarkNoticeRead(ctx context.Context, request MarkNoticeReadRequestObject) (MarkNoticeReadResponseObject, error)
+	// ListPublicNotices ログインしていない人に出すお知らせ
+	// (GET /api/public/notices)
+	ListPublicNotices(ctx context.Context, request ListPublicNoticesRequestObject) (ListPublicNoticesResponseObject, error)
 	// ListResumes 職務経歴書の一覧
 	// (GET /api/resumes)
 	ListResumes(ctx context.Context, request ListResumesRequestObject) (ListResumesResponseObject, error)
@@ -12251,6 +12844,133 @@ func (sh *strictHandler) ListCertificationNames(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListCertificationNamesResponseObject); ok {
 		if err := validResponse.VisitListCertificationNamesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListNotices operation middleware
+func (sh *strictHandler) ListNotices(w http.ResponseWriter, r *http.Request, params ListNoticesParams) {
+	var request ListNoticesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListNotices(ctx, request.(ListNoticesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListNotices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListNoticesResponseObject); ok {
+		if err := validResponse.VisitListNoticesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetUnreadNoticeCount operation middleware
+func (sh *strictHandler) GetUnreadNoticeCount(w http.ResponseWriter, r *http.Request) {
+	var request GetUnreadNoticeCountRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetUnreadNoticeCount(ctx, request.(GetUnreadNoticeCountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetUnreadNoticeCount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetUnreadNoticeCountResponseObject); ok {
+		if err := validResponse.VisitGetUnreadNoticeCountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNotice operation middleware
+func (sh *strictHandler) GetNotice(w http.ResponseWriter, r *http.Request, noticeId NoticeId) {
+	var request GetNoticeRequestObject
+
+	request.NoticeId = noticeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetNotice(ctx, request.(GetNoticeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNotice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNoticeResponseObject); ok {
+		if err := validResponse.VisitGetNoticeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MarkNoticeRead operation middleware
+func (sh *strictHandler) MarkNoticeRead(w http.ResponseWriter, r *http.Request, noticeId NoticeId, params MarkNoticeReadParams) {
+	var request MarkNoticeReadRequestObject
+
+	request.NoticeId = noticeId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.MarkNoticeRead(ctx, request.(MarkNoticeReadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MarkNoticeRead")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MarkNoticeReadResponseObject); ok {
+		if err := validResponse.VisitMarkNoticeReadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPublicNotices operation middleware
+func (sh *strictHandler) ListPublicNotices(w http.ResponseWriter, r *http.Request) {
+	var request ListPublicNoticesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPublicNotices(ctx, request.(ListPublicNoticesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPublicNotices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPublicNoticesResponseObject); ok {
+		if err := validResponse.VisitListPublicNoticesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

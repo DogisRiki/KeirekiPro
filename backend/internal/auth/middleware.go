@@ -78,14 +78,15 @@ func RequireLogin() func(http.Handler) http.Handler {
 	}
 }
 
-// isPublic は、要求をログイン無しで通すかを返す。OPTIONS の要求と、/api/auth と /actuator と /swagger-ui と
-// /v3/api-docs の下の要求と、/swagger-ui.html と /healthz への要求を通す。/healthz は Go 版の生きているかの確認である。
+// isPublic は、要求をログイン無しで通すかを返す。OPTIONS の要求と、/api/auth と /api/public と /actuator と
+// /swagger-ui と /v3/api-docs の下の要求と、/swagger-ui.html と /healthz への要求を通す。/healthz は Go 版の生きているかの
+// 確認である。/api/public の下は、ログインしていない人に出すお知らせである。
 func isPublic(r *http.Request) bool {
 	if r.Method == http.MethodOptions {
 		return true
 	}
 	p := r.URL.Path
-	return under(p, "/api/auth") || under(p, "/actuator") || under(p, "/swagger-ui") || under(p, "/v3/api-docs") ||
+	return under(p, "/api/auth") || under(p, "/api/public") || under(p, "/actuator") || under(p, "/swagger-ui") || under(p, "/v3/api-docs") ||
 		p == "/swagger-ui.html" || p == "/healthz"
 }
 

@@ -48,7 +48,7 @@
  *
  * ## 認証
  *
- * - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` 以外はすべて認証が要る。
+ * - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` と `/api/public/**` 以外はすべて認証が要る。
  * - `refreshToken`(有効 7 日。サーバー側の保存先は Redis)で `POST /api/auth/token/refresh` から `accessToken` を作り直す。
  * - `twoFactorChallenge`(Path `/api/auth/2fa`、Max-Age 600)は二段階認証の途中だけ使う。
  * - Cookie の属性は `Path=/; HttpOnly; SameSite=Lax`。本番の環境では `Secure` も付く。
@@ -78,7 +78,7 @@
  *
  * この文書に載せていない URL のうち、backend が受け付けるのは次の1つだけである。ほかの URL には 404 を返す。
  * ただし、GET・HEAD・OPTIONS のほかの要求は、先に CSRF の検査にかけるので、トークンが一致しなければ 403 を返す。
- * また、`/api/auth` と `/actuator` の下などのログインの要らない URL のほかは、先にログインの検査にかけるので、
+ * また、`/api/auth` と `/api/public` と `/actuator` の下などのログインの要らない URL のほかは、先にログインの検査にかけるので、
  * ログインしていない要求には 401 を返す。
  * - `/healthz`: 生きているかの確認。認証不要。ALB とコンテナがこの URL を使う。backend は、データベースに `SELECT 1` を送り、
  *   通れば 200 と `{"status":"UP"}` を、通らなければ 503 と `{"status":"DOWN"}` を返す。

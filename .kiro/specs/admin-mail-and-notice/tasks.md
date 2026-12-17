@@ -162,7 +162,7 @@
   - _要件: 1.3, 8.1, 8.5_
   - _依存: 3.2_
 
-- [ ] 3.4 お知らせの受け口とログイン無しの経路を作る
+- [x] 3.4 お知らせの受け口とログイン無しの経路を作る
 
   Claude は、`backend/api/openapi.yaml` に tag `notices` と `/api/notices` と `/api/public/notices` の経路と型を足して生成し直し、`backend/internal/httpapi/notices.go` で `Service` を呼び、`internal/auth/middleware.go` の `isPublic` に `/api/public` を足す
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/httpapi/... ./internal/auth/ -run 'Notice|IsPublic|RequireLogin'` が通り、`run-check.sh frontend pnpm run typecheck` が通る
@@ -385,6 +385,7 @@
 - お知らせの一覧のページ: `Service.ListNotices` も、page と size の範囲を確かめない(タスク2.13)。お知らせの受け口を作るタスク3.4で、HTTP の受け口が page(0以上)と size(1〜100、省いたら20)を確かめる
 - 送った記録のページ: `Service.ListAnnouncements` と `Service.ListRecipients` も、page と size の範囲を確かめない(タスク2.14)。送った記録の受け口を作るタスク3.2で、HTTP の受け口が page(0以上)と size(1〜100、省いたら20)を確かめる。答えの `AnnouncementDetail` と `AnnouncementSummary` の欄は、`history.go` の同じ名前の型の欄から作る
 - 受信の設定の frontend の型: タスク3.1で `UserInfoResponse` に `adminMailOptIn` が増えたが、`User` の型と `toUser` に足すのはタスク8.1である。それまで `toUser` は `adminMailOptIn` を写さないので、`useUpdateUserInfo.test.ts` の外部認証の一覧が null の場合は、ストアに渡す値を `User` の型の値で書いた。タスク8.1で `User` に欄を足すと、この値に欄を足すよう型の検査が求める
+- ログインしていない人のお知らせの frontend の呼び出し: orval が生成した `listPublicNotices`(タスク3.4)は、ほかの操作と同じく `protectedFetch` を使う。`GET /api/public/notices` は 401 を返さないので今は困らないが、`PublicNoticeList` を作るタスクでは、ログインしていない画面で呼んでも、401 のときの画面の移動やトークンの作り直しが起きないことを確かめる
 
 ## 完了条件(全タスク共通)
 

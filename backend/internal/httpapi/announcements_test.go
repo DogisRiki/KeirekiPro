@@ -54,6 +54,10 @@ type fakeAnnouncements struct {
 	options   []announcement.TemplateOption
 	template  announcement.Template
 	tplInput  announcement.TemplateInput
+	notices   announcement.NoticePage
+	unread    int
+	notice    announcement.Notice
+	public    []announcement.Notice
 }
 
 func (f *fakeAnnouncements) record(op, format string, args ...any) error {
@@ -144,6 +148,26 @@ func (f *fakeAnnouncements) UpdateTemplate(
 
 func (f *fakeAnnouncements) DeleteTemplate(_ context.Context, id uuid.UUID) error {
 	return f.record("DeleteTemplate", "%s", id)
+}
+
+func (f *fakeAnnouncements) ListNotices(_ context.Context, userID uuid.UUID, page, size int) (announcement.NoticePage, error) {
+	return f.notices, f.record("ListNotices", "%s,%d,%d", userID, page, size)
+}
+
+func (f *fakeAnnouncements) UnreadNoticeCount(_ context.Context, userID uuid.UUID) (int, error) {
+	return f.unread, f.record("UnreadNoticeCount", "%s", userID)
+}
+
+func (f *fakeAnnouncements) GetNotice(_ context.Context, userID, id uuid.UUID) (announcement.Notice, error) {
+	return f.notice, f.record("GetNotice", "%s,%s", userID, id)
+}
+
+func (f *fakeAnnouncements) MarkNoticeRead(_ context.Context, userID, id uuid.UUID) error {
+	return f.record("MarkNoticeRead", "%s,%s", userID, id)
+}
+
+func (f *fakeAnnouncements) PublicNotices(_ context.Context) ([]announcement.Notice, error) {
+	return f.public, f.record("PublicNotices", "")
 }
 
 // adminServer は、役割 roles を持つ adminUserID がログインした状態で、ログインを求める段と管理者の処理 svc をつないだ
