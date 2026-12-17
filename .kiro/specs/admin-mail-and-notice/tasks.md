@@ -1,6 +1,6 @@
 # タスク
 
-- [ ] 1. 表と問い合わせと設定の土台を作る
+- [x] 1. 表と問い合わせと設定の土台を作る
 - [x] 1.1 V8 のマイグレーションと sqlc の設定を足し、利用者の行の受信の設定を読み書きできるようにする
 
   Claude は、`backend/db/migrations/V8__create_announcement_tables.sql` を design.md の「データの形」の表のとおりに書き、`backend/sqlc.yaml` の `schema` の並びの最後に足す。Claude は、次の4つを行う。
@@ -19,7 +19,7 @@
   - 受入基準とテストの対応: 要件9の受入基準1のうち、今いる利用者が受け取る設定になることは、`migrate_integration_test.go` の「V7 までで作った利用者の admin_mail_opt_in が V8 のあとに真になる」で確かめる。受信を止めた設定が auth の書き込みで消えないことは、`internal/auth` の `emailverification` の結合テストの「admin_mail_opt_in が偽の利用者のメールアドレスを変えても偽のまま」で確かめる。要件11の受入基準6と7の土台(利用者を消しても宛先の行と送信の行が残る)は、`migrate_integration_test.go` の「利用者を消すと宛先の行と送信の行の利用者の欄が NULL になり、行が残る」で確かめる
   - _要件: 9.1, 11.6, 11.7_
 
-- [ ] 1.2 送る処理と結果の受け取りの設定と SQS のクライアントを足す
+- [x] 1.2 送る処理と結果の受け取りの設定と SQS のクライアントを足す
 
   Claude は、`backend/internal/platform/config/config.go` に `Announcement`(`ConfigurationSetName` `EventsQueueName` `SendRatePerSecond` `PollInterval`)を design.md の「main.go、config、awsclient」の節の表の値で足し、`backend/go.mod` に `github.com/aws/aws-sdk-go-v2/service/sqs` を足し、`backend/internal/platform/awsclient/awsclient.go` の `Clients` に `SQS *sqs.Client` を足す。このタスクは、大きなまとまり1の最後のタスクである
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/platform/config/... ./internal/platform/awsclient/...` が通り、`/verify-backend` が成功する

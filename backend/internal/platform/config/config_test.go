@@ -384,6 +384,41 @@ func TestLoad_CORSAllowedOriginsByEnv(t *testing.T) {
 	}
 }
 
+// 本番の Announcement の既定の値を確かめる。本番は60秒ごとに予約を確かめ、毎秒2通の速さで送り、SES の結果を決まったキューから受け取る。
+func TestLoad_ProdAnnouncementDefaults(t *testing.T) {
+	server := fakeSecretsManager(t, prodSecrets())
+	cfg, err := Load(t.Context(), envOf(prodEnv(server.URL)))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := Announcement{
+		ConfigurationSetName: "keirekipro-config-set",
+		EventsQueueName:      "keirekipro-ses-events",
+		SendRatePerSecond:    2,
+		PollInterval:         60 * time.Second,
+	}
+	if cfg.Announcement != want {
+		t.Errorf("Announcement = %+v, want %+v", cfg.Announcement, want)
+	}
+}
+
+// dev と test では、configuration set とキューの名前が空で、送る速さと確かめる間隔は本番と同じであることを確かめる。
+func TestLoad_DevAnnouncementHasNoSESEvents(t *testing.T) {
+	for _, env := range []string{"dev", "test"} {
+		t.Run(env, func(t *testing.T) {
+			server := fakeSecretsManager(t, oidcSecrets())
+			cfg, err := Load(t.Context(), envOf(map[string]string{"KEIREKIPRO_ENV": env, "KEIREKIPRO_AWS_ENDPOINT": server.URL}))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			want := Announcement{SendRatePerSecond: 2, PollInterval: 60 * time.Second}
+			if cfg.Announcement != want {
+				t.Errorf("Announcement = %+v, want %+v", cfg.Announcement, want)
+			}
+		})
+	}
+}
+
 // 外部のログインの接続先の URL を KEIREKIPRO_OIDC_* で替えられ、替えない URL は既定のままであることを確かめる。
 func TestLoad_OIDCEndpointOverride(t *testing.T) {
 	server := fakeSecretsManager(t, oidcSecrets())
