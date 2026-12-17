@@ -27,7 +27,7 @@
   - _要件: 7.3_
 
 - [ ] 2. 送る機能の中心を `internal/announcement` に作る
-- [ ] 2.1 `internal/announcement` の共通の型と結合テストの道具を作る
+- [x] 2.1 `internal/announcement` の共通の型と結合テストの道具を作る
 
   Claude は、`backend/internal/announcement/service.go` に、`Service` の組み立てと、宛先の `Recipient` などの共通の型と、`Dispatcher` を起こす合図を作る。`Service` の組み立ては、`Catalog`、`Mailer`、今の時刻を返す関数、設定を受け取る。Claude は、`Dispatcher` を起こす合図を、容量1のチャネルにする。Claude は、`errors.go` にこのパッケージの誤りを、`catalog.go` に `Purpose` `Placeholder` `Filter` `Catalog` の型と `DefaultCatalog()` を、`mailer.go` に `Mailer` のインターフェースと `Message` を作る。`errors.go` の誤りには、`Mailer` の誤りの5つの種類を含める。既定の条件 `resume_count` の `Match` が使う問い合わせを `backend/db/queries/announcements.sql` に足し、`make generate` を流す。Claude は、`main_integration_test.go` に、testcontainers-go の Postgres に `backend.Migrations()` を流す `TestMain`(アプリの利用者と管理者の2つの接続の束)を、`users` の `main_integration_test.go` と同じ形で作る。Claude は、同じパッケージのテストのファイルに、時刻を決めた関数、呼ばれた宛先と件名と本文を記録し答えを決められる偽の `Mailer`、テストのための用途と差し込みの項目と3種類の条件を `DefaultCatalog()` に足した `Catalog` を作る関数、利用者を作る関数を作る。3種類の条件は、値を持たない条件、日付の値を持つ条件、選択肢の値を持つ条件である。利用者を作る関数は、確認を済ませたか、受信を止めたか、届かないと分かったメールアドレスか、職務経歴書の数、役割 ADMIN かを指定して利用者を作る。
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/...` が通り、道具の自分のテスト(「偽の Mailer が呼ばれた宛先を記録する」「利用者を作る関数が指定の状態の行を作る」「テストのための Catalog が既定の一覧に足した項目を持つ」)が通る
