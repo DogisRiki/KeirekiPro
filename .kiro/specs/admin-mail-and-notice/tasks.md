@@ -232,7 +232,7 @@
   - _要件: 5.5, 10.4, 10.7_
 
 - [ ] 7. 管理の画面を作る
-- [ ] 7.1 送る画面の書きかけと、お知らせの欄をメールに合わせる判定を作る
+- [x] 7.1 送る画面の書きかけと、お知らせの欄をメールに合わせる判定を作る
 
   Claude は、`frontend/src/features/admin/stores/announcementDraftStore.ts` を `createStore` で、`frontend/src/features/admin/utils/draftSync.ts` を作る
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/admin/stores src/features/admin/utils` が通る
