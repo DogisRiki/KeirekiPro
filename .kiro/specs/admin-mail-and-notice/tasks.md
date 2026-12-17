@@ -131,7 +131,7 @@
   - _要件: 3.6, 4.5, 5.2, 5.5, 9.2, 10.1, 10.2, 10.3, 10.5, 10.7, 12.1_
   - _依存: 2.10_
 
-- [ ] 2.14 送った記録の一覧と中身と宛先の一覧を作る
+- [x] 2.14 送った記録の一覧と中身と宛先の一覧を作る
 
   Claude は、`backend/internal/announcement/history.go` に、送信の一覧(`created_at` の新しい順)と中身(メールの数、送れたかどうか分からない数、読んだ数、進み具合)と宛先の一覧を作り、使う問い合わせを `announcements.sql` に足す。このタスクは、大きなまとまり2の最後のタスクである
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/ -run 'History'` が通り、`/verify-backend` が成功する
@@ -383,6 +383,7 @@
 - 送る処理のログ: `announcement.Deps.Logger` は、渡さないと何も書かないログになる。タスク3.5で `main.go` が `Service` を組み立てるときは、HTTP の受け口と同じロガーを渡し、`Dispatcher` の ERROR のログが本番で出るようにする
 - SES の結果のキュー: `EventConsumer` は、`announcement.Deps.Queue` の SQS のクライアントでキューを読む(タスク2.12)。タスク3.5で `main.go` が `Service` を組み立てるときは、`Deps.Queue` に `clients.SQS` を渡す。渡さないと、`EventConsumer` は動かない
 - お知らせの一覧のページ: `Service.ListNotices` も、page と size の範囲を確かめない(タスク2.13)。お知らせの受け口を作るタスク3.4で、HTTP の受け口が page(0以上)と size(1〜100、省いたら20)を確かめる
+- 送った記録のページ: `Service.ListAnnouncements` と `Service.ListRecipients` も、page と size の範囲を確かめない(タスク2.14)。送った記録の受け口を作るタスク3.2で、HTTP の受け口が page(0以上)と size(1〜100、省いたら20)を確かめる。答えの `AnnouncementDetail` と `AnnouncementSummary` の欄は、`history.go` の同じ名前の型の欄から作る
 
 ## 完了条件(全タスク共通)
 

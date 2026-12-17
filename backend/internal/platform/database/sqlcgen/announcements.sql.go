@@ -53,6 +53,58 @@ func (q *Queries) CancelAnnouncement(ctx context.Context, arg CancelAnnouncement
 	return result.RowsAffected(), nil
 }
 
+const countAnnouncementMail = `-- name: CountAnnouncementMail :one
+SELECT count(*) FILTER (WHERE mail_status = 'delivered') AS delivered,
+       count(*) FILTER (WHERE mail_status = 'failed') AS failed,
+       count(*) FILTER (WHERE mail_status IN ('queued', 'sending', 'pending')) AS pending,
+       count(*) FILTER (WHERE mail_status = 'unknown') AS unknown,
+       count(*) FILTER (WHERE mail_status = 'not_sent') AS not_sent,
+       count(*) FILTER (WHERE mail_status IN ('pending', 'delivered', 'failed', 'unknown', 'not_sent')) AS done,
+       count(*) FILTER (WHERE mail_status IN ('queued', 'sending')) AS remaining
+FROM announcement_recipients
+WHERE announcement_id = $1
+`
+
+type CountAnnouncementMailRow struct {
+	Delivered int64
+	Failed    int64
+	Pending   int64
+	Unknown   int64
+	NotSent   int64
+	Done      int64
+	Remaining int64
+}
+
+// 送信 id の宛先の行を、メールの結果ごとと、送り終えたか残りかで数える。
+func (q *Queries) CountAnnouncementMail(ctx context.Context, id pgtype.UUID) (CountAnnouncementMailRow, error) {
+	row := q.db.QueryRow(ctx, countAnnouncementMail, id)
+	var i CountAnnouncementMailRow
+	err := row.Scan(
+		&i.Delivered,
+		&i.Failed,
+		&i.Pending,
+		&i.Unknown,
+		&i.NotSent,
+		&i.Done,
+		&i.Remaining,
+	)
+	return i, err
+}
+
+const countAnnouncementRecipients = `-- name: CountAnnouncementRecipients :one
+SELECT count(*)
+FROM announcement_recipients
+WHERE announcement_id = $1
+`
+
+// 送信 id の宛先の行の数を返す。
+func (q *Queries) CountAnnouncementRecipients(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countAnnouncementRecipients, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countAnnouncementTemplates = `-- name: CountAnnouncementTemplates :one
 SELECT count(*)
 FROM announcement_templates
@@ -61,6 +113,33 @@ FROM announcement_templates
 // テンプレートの数を返す。
 func (q *Queries) CountAnnouncementTemplates(ctx context.Context) (int64, error) {
 	row := q.db.QueryRow(ctx, countAnnouncementTemplates)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countAnnouncements = `-- name: CountAnnouncements :one
+SELECT count(*)
+FROM announcements
+`
+
+// 送信の数を返す。
+func (q *Queries) CountAnnouncements(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countAnnouncements)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countNoticeReads = `-- name: CountNoticeReads :one
+SELECT count(*)
+FROM notice_reads
+WHERE announcement_id = $1
+`
+
+// 送信 id のお知らせを読んだ記録の数を返す。
+func (q *Queries) CountNoticeReads(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countNoticeReads, id)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -216,6 +295,81 @@ func (q *Queries) GetAnnouncement(ctx context.Context, id pgtype.UUID) (Announce
 		&i.CancelledBy,
 		&i.WithdrawnBy,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getAnnouncementHistory = `-- name: GetAnnouncementHistory :one
+SELECT a.id, a.status, a.channel, a.purpose_code, a.audience, a.filter_key, a.filter_value, a.mail_subject, a.mail_body, a.important, a.notice_title, a.notice_body, a.notice_display_until, a.notify_undeliverable, a.notice_skipped_expired, a.scheduled_at, a.started_at, a.finished_at, a.cancelled_at, a.withdrawn_at, a.created_by, a.cancelled_by, a.withdrawn_by, a.created_at, cu.username AS created_by_username, xu.username AS cancelled_by_username, wu.username AS withdrawn_by_username
+FROM announcements a
+LEFT JOIN users cu ON cu.id = a.created_by
+LEFT JOIN users xu ON xu.id = a.cancelled_by
+LEFT JOIN users wu ON wu.id = a.withdrawn_by
+WHERE a.id = $1
+`
+
+type GetAnnouncementHistoryRow struct {
+	ID                   pgtype.UUID
+	Status               string
+	Channel              string
+	PurposeCode          string
+	Audience             string
+	FilterKey            pgtype.Text
+	FilterValue          pgtype.Text
+	MailSubject          pgtype.Text
+	MailBody             pgtype.Text
+	Important            pgtype.Bool
+	NoticeTitle          pgtype.Text
+	NoticeBody           pgtype.Text
+	NoticeDisplayUntil   pgtype.Date
+	NotifyUndeliverable  bool
+	NoticeSkippedExpired bool
+	ScheduledAt          pgtype.Timestamp
+	StartedAt            pgtype.Timestamp
+	FinishedAt           pgtype.Timestamp
+	CancelledAt          pgtype.Timestamp
+	WithdrawnAt          pgtype.Timestamp
+	CreatedBy            pgtype.UUID
+	CancelledBy          pgtype.UUID
+	WithdrawnBy          pgtype.UUID
+	CreatedAt            pgtype.Timestamp
+	CreatedByUsername    pgtype.Text
+	CancelledByUsername  pgtype.Text
+	WithdrawnByUsername  pgtype.Text
+}
+
+// 送信 id の行と、作った管理者、取り消した管理者、取り下げた管理者の名前を返す。
+func (q *Queries) GetAnnouncementHistory(ctx context.Context, id pgtype.UUID) (GetAnnouncementHistoryRow, error) {
+	row := q.db.QueryRow(ctx, getAnnouncementHistory, id)
+	var i GetAnnouncementHistoryRow
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.Channel,
+		&i.PurposeCode,
+		&i.Audience,
+		&i.FilterKey,
+		&i.FilterValue,
+		&i.MailSubject,
+		&i.MailBody,
+		&i.Important,
+		&i.NoticeTitle,
+		&i.NoticeBody,
+		&i.NoticeDisplayUntil,
+		&i.NotifyUndeliverable,
+		&i.NoticeSkippedExpired,
+		&i.ScheduledAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.CancelledAt,
+		&i.WithdrawnAt,
+		&i.CreatedBy,
+		&i.CancelledBy,
+		&i.WithdrawnBy,
+		&i.CreatedAt,
+		&i.CreatedByUsername,
+		&i.CancelledByUsername,
+		&i.WithdrawnByUsername,
 	)
 	return i, err
 }
@@ -479,6 +633,134 @@ func (q *Queries) InsertNoticeRead(ctx context.Context, arg InsertNoticeReadPara
 	return err
 }
 
+const listAnnouncementHistory = `-- name: ListAnnouncementHistory :many
+
+SELECT a.id, a.status, a.channel, a.purpose_code, a.mail_subject, a.notice_title,
+       a.scheduled_at, a.started_at, a.created_by, cu.username AS created_by_username,
+       p.done, p.remaining
+FROM announcements a
+LEFT JOIN users cu ON cu.id = a.created_by
+CROSS JOIN LATERAL (
+    SELECT count(*) FILTER (WHERE ar.mail_status IN ('pending', 'delivered', 'failed', 'unknown', 'not_sent')) AS done,
+           count(*) FILTER (WHERE ar.mail_status IN ('queued', 'sending')) AS remaining
+    FROM announcement_recipients ar
+    WHERE ar.announcement_id = a.id
+) p
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT $2::bigint OFFSET $1::bigint
+`
+
+type ListAnnouncementHistoryParams struct {
+	PageOffset int64
+	PageSize   int64
+}
+
+type ListAnnouncementHistoryRow struct {
+	ID                pgtype.UUID
+	Status            string
+	Channel           string
+	PurposeCode       string
+	MailSubject       pgtype.Text
+	NoticeTitle       pgtype.Text
+	ScheduledAt       pgtype.Timestamp
+	StartedAt         pgtype.Timestamp
+	CreatedBy         pgtype.UUID
+	CreatedByUsername pgtype.Text
+	Done              int64
+	Remaining         int64
+}
+
+// 送った記録の問い合わせ。管理者で絞らずに、すべての送信を返す。送信と宛先の行と既読の記録を消す問い合わせは作らない。
+// メールの数は、届いたを delivered、届かなかったを failed、結果待ちを queued と sending と pending、
+// 送れたかどうか分からないを unknown、送らなかったを not_sent で数える。
+// 進み具合は、送り終えたを pending と delivered と failed と unknown と not_sent、残りを queued と sending で数える。
+// 宛先の行と既読の記録は、利用者が退会しても user_id が NULL になるだけで残るので、数は減らない。
+// 送信を、作った日時の新しい順に、page_offset 件を飛ばして page_size 件返す。作った管理者の名前と、
+// 送り終えた宛先の数と残りの数を付ける。作った管理者が退会していれば created_by が NULL である。
+func (q *Queries) ListAnnouncementHistory(ctx context.Context, arg ListAnnouncementHistoryParams) ([]ListAnnouncementHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listAnnouncementHistory, arg.PageOffset, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAnnouncementHistoryRow
+	for rows.Next() {
+		var i ListAnnouncementHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Status,
+			&i.Channel,
+			&i.PurposeCode,
+			&i.MailSubject,
+			&i.NoticeTitle,
+			&i.ScheduledAt,
+			&i.StartedAt,
+			&i.CreatedBy,
+			&i.CreatedByUsername,
+			&i.Done,
+			&i.Remaining,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAnnouncementRecipients = `-- name: ListAnnouncementRecipients :many
+SELECT ar.user_id, u.username, u.email, ar.mail_status, ar.not_sent_reason
+FROM announcement_recipients ar
+LEFT JOIN users u ON u.id = ar.user_id
+WHERE ar.announcement_id = $1
+ORDER BY ar.id
+LIMIT $3::bigint OFFSET $2::bigint
+`
+
+type ListAnnouncementRecipientsParams struct {
+	ID         pgtype.UUID
+	PageOffset int64
+	PageSize   int64
+}
+
+type ListAnnouncementRecipientsRow struct {
+	UserID        pgtype.UUID
+	Username      pgtype.Text
+	Email         pgtype.Text
+	MailStatus    pgtype.Text
+	NotSentReason pgtype.Text
+}
+
+// 送信 id の宛先を、行の ID の順に、page_offset 件を飛ばして page_size 件返す。名前とメールアドレスは、利用者の今の値である。
+// 退会した利用者は user_id が NULL である。
+func (q *Queries) ListAnnouncementRecipients(ctx context.Context, arg ListAnnouncementRecipientsParams) ([]ListAnnouncementRecipientsRow, error) {
+	rows, err := q.db.Query(ctx, listAnnouncementRecipients, arg.ID, arg.PageOffset, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAnnouncementRecipientsRow
+	for rows.Next() {
+		var i ListAnnouncementRecipientsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Username,
+			&i.Email,
+			&i.MailStatus,
+			&i.NotSentReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAnnouncementSelectedUserIDs = `-- name: ListAnnouncementSelectedUserIDs :many
 SELECT user_id
 FROM announcement_selected_users
@@ -500,6 +782,41 @@ func (q *Queries) ListAnnouncementSelectedUserIDs(ctx context.Context, announcem
 			return nil, err
 		}
 		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAnnouncementSelectedUsers = `-- name: ListAnnouncementSelectedUsers :many
+SELECT s.user_id, u.username, u.email
+FROM announcement_selected_users s
+LEFT JOIN users u ON u.id = s.user_id
+WHERE s.announcement_id = $1
+ORDER BY s.id
+`
+
+type ListAnnouncementSelectedUsersRow struct {
+	UserID   pgtype.UUID
+	Username pgtype.Text
+	Email    pgtype.Text
+}
+
+// 送信 id の送り先に選んだ利用者を、選んだ順に、今の名前とメールアドレスで返す。退会した利用者は user_id が NULL である。
+func (q *Queries) ListAnnouncementSelectedUsers(ctx context.Context, id pgtype.UUID) ([]ListAnnouncementSelectedUsersRow, error) {
+	rows, err := q.db.Query(ctx, listAnnouncementSelectedUsers, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAnnouncementSelectedUsersRow
+	for rows.Next() {
+		var i ListAnnouncementSelectedUsersRow
+		if err := rows.Scan(&i.UserID, &i.Username, &i.Email); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

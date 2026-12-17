@@ -134,7 +134,7 @@ func (s *Service) notUpdated(ctx context.Context, q *sqlcgen.Queries, id uuid.UU
 	_, err := q.GetAnnouncement(ctx, toPgUUID(id))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return &Error{Status: 404, Message: msgAnnouncementNotFound, Errors: map[string][]string{}}
+		return announcementNotFound()
 	case err != nil:
 		return fmt.Errorf("送信の行を読めません: %w", err)
 	}

@@ -336,3 +336,82 @@ ON CONFLICT (announcement_id, user_id) DO NOTHING;
 SELECT id, username, email
 FROM users
 WHERE id = @id;
+
+-- 送った記録の問い合わせ。管理者で絞らずに、すべての送信を返す。送信と宛先の行と既読の記録を消す問い合わせは作らない。
+-- メールの数は、届いたを delivered、届かなかったを failed、結果待ちを queued と sending と pending、
+-- 送れたかどうか分からないを unknown、送らなかったを not_sent で数える。
+-- 進み具合は、送り終えたを pending と delivered と failed と unknown と not_sent、残りを queued と sending で数える。
+-- 宛先の行と既読の記録は、利用者が退会しても user_id が NULL になるだけで残るので、数は減らない。
+
+-- name: ListAnnouncementHistory :many
+-- 送信を、作った日時の新しい順に、page_offset 件を飛ばして page_size 件返す。作った管理者の名前と、
+-- 送り終えた宛先の数と残りの数を付ける。作った管理者が退会していれば created_by が NULL である。
+SELECT a.id, a.status, a.channel, a.purpose_code, a.mail_subject, a.notice_title,
+       a.scheduled_at, a.started_at, a.created_by, cu.username AS created_by_username,
+       p.done, p.remaining
+FROM announcements a
+LEFT JOIN users cu ON cu.id = a.created_by
+CROSS JOIN LATERAL (
+    SELECT count(*) FILTER (WHERE ar.mail_status IN ('pending', 'delivered', 'failed', 'unknown', 'not_sent')) AS done,
+           count(*) FILTER (WHERE ar.mail_status IN ('queued', 'sending')) AS remaining
+    FROM announcement_recipients ar
+    WHERE ar.announcement_id = a.id
+) p
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT @page_size::bigint OFFSET @page_offset::bigint;
+
+-- name: CountAnnouncements :one
+-- 送信の数を返す。
+SELECT count(*)
+FROM announcements;
+
+-- name: GetAnnouncementHistory :one
+-- 送信 id の行と、作った管理者、取り消した管理者、取り下げた管理者の名前を返す。
+SELECT a.*, cu.username AS created_by_username, xu.username AS cancelled_by_username, wu.username AS withdrawn_by_username
+FROM announcements a
+LEFT JOIN users cu ON cu.id = a.created_by
+LEFT JOIN users xu ON xu.id = a.cancelled_by
+LEFT JOIN users wu ON wu.id = a.withdrawn_by
+WHERE a.id = @id;
+
+-- name: CountAnnouncementMail :one
+-- 送信 id の宛先の行を、メールの結果ごとと、送り終えたか残りかで数える。
+SELECT count(*) FILTER (WHERE mail_status = 'delivered') AS delivered,
+       count(*) FILTER (WHERE mail_status = 'failed') AS failed,
+       count(*) FILTER (WHERE mail_status IN ('queued', 'sending', 'pending')) AS pending,
+       count(*) FILTER (WHERE mail_status = 'unknown') AS unknown,
+       count(*) FILTER (WHERE mail_status = 'not_sent') AS not_sent,
+       count(*) FILTER (WHERE mail_status IN ('pending', 'delivered', 'failed', 'unknown', 'not_sent')) AS done,
+       count(*) FILTER (WHERE mail_status IN ('queued', 'sending')) AS remaining
+FROM announcement_recipients
+WHERE announcement_id = @id;
+
+-- name: CountNoticeReads :one
+-- 送信 id のお知らせを読んだ記録の数を返す。
+SELECT count(*)
+FROM notice_reads
+WHERE announcement_id = @id;
+
+-- name: ListAnnouncementSelectedUsers :many
+-- 送信 id の送り先に選んだ利用者を、選んだ順に、今の名前とメールアドレスで返す。退会した利用者は user_id が NULL である。
+SELECT s.user_id, u.username, u.email
+FROM announcement_selected_users s
+LEFT JOIN users u ON u.id = s.user_id
+WHERE s.announcement_id = @id
+ORDER BY s.id;
+
+-- name: ListAnnouncementRecipients :many
+-- 送信 id の宛先を、行の ID の順に、page_offset 件を飛ばして page_size 件返す。名前とメールアドレスは、利用者の今の値である。
+-- 退会した利用者は user_id が NULL である。
+SELECT ar.user_id, u.username, u.email, ar.mail_status, ar.not_sent_reason
+FROM announcement_recipients ar
+LEFT JOIN users u ON u.id = ar.user_id
+WHERE ar.announcement_id = @id
+ORDER BY ar.id
+LIMIT @page_size::bigint OFFSET @page_offset::bigint;
+
+-- name: CountAnnouncementRecipients :one
+-- 送信 id の宛先の行の数を返す。
+SELECT count(*)
+FROM announcement_recipients
+WHERE announcement_id = @id;
