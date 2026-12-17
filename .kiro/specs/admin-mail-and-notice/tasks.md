@@ -239,7 +239,7 @@
   - 受入基準とテストの対応: 要件2の受入基準4は `draftSync.test.ts` の「両方で touched が偽の欄だけをメールに合わせる」と「取り消した予約から開いた書きかけを合わせない」、要件8の受入基準2は「テンプレートを選ぶと置き換えて touched を偽に戻す」、要件4の受入基準5は「メールの内容をコピーでお知らせの欄に入れ、touched を変えない」で確かめる
   - _要件: 2.4, 4.5, 8.2_
 
-- [ ] 7.2 送る画面の送る手段と用途と日時と文の欄を作る
+- [x] 7.2 送る画面の送る手段と用途と日時と文の欄を作る
 
   Claude は、`frontend/src/features/admin/components/AnnouncementComposeContainer.tsx` と `PlaceholderHint.tsx` と管理の画面の hook と `frontend/src/features/admin/index.ts` と `frontend/src/pages/AdminAnnouncementNew.tsx` を作り、`AppRouter.tsx` に経路を足す。送る画面は、配信方法とテンプレートと種別と配信日時とメールとお知らせの欄を出す。配信日時の初期の値は「今すぐ配信」にする。送る画面は、サービス停止中の日時を指定すると再開後に配信されることの案内を、「日時を指定」のときだけ出す。送る画面は、お知らせの枠の差し込みの案内を、「お知らせのみ」のときだけ出す。送る画面は、「メールとお知らせ」のときは、メールに合わせることの案内を出す。送る手段を選んでいないときは、送る画面は、どちらの案内も出さない。
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/admin/components/__tests__/AnnouncementComposeContainer.test.tsx src/features/admin/components/__tests__/PlaceholderHint.test.tsx` が通る
@@ -388,6 +388,7 @@
 - ログインしていない人のお知らせの frontend の呼び出し: orval が生成した `listPublicNotices`(タスク3.4)は、ほかの操作と同じく `protectedFetch` を使う。`GET /api/public/notices` は 401 を返さないので今は困らないが、`PublicNoticeList` を作るタスクでは、ログインしていない画面で呼んでも、401 のときの画面の移動やトークンの作り直しが起きないことを確かめる
 - 起動の入口のテスト: `/api/users/me` などの答えに欄を足すタスクは、`backend/cmd/keirekipro/main_test.go` の `TestRun_PassesUserHandlers` の期待の本文も合わせる。タスク3.1 は `./cmd/keirekipro/...` を流さず、タスク3.5 で期待の本文に `adminMailOptIn` を足した
 - 上部の帯を描くテスト: 上部の帯(`ProtectedLayout`)は、読んでいないお知らせの数を取り、メニューが利用者の役割(`roles`)とパスの一覧の `paths.admin` を読む。上部の帯を描くテストと `@/components/ui` を読み込むテストは、読んでいない数の要求に答え、仮の利用者に `roles` を持たせ、`@/config/paths` を差し替えるときは `importOriginal` で元の一覧を広げる(タスク5.3)。タスク6.2で `GET /api/public/notices` を足すときも、同じく、公開の画面を描く今のテストに答えを足す
+- admin の index の並び: `frontend/src/features/admin/stores/announcementDraftStore.ts` は、初めの状態を作るときに `initialAnnouncementDraft` を index から読む。index を通した読み込みは循環になるので、Claude は、`frontend/src/features/admin/index.ts` で `utils/draftSync` を `stores/announcementDraftStore` より前に並べ、部品と hook を足すときもこの順を崩さない(タスク7.1)
 
 ## 完了条件(全タスク共通)
 

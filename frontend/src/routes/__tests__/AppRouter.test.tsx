@@ -33,6 +33,9 @@ vi.mock("@/components/errors", async (importOriginal) => {
     };
 });
 
+vi.mock("@/pages/AdminAnnouncementNew", async () => ({
+    AdminAnnouncementNew: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminAnnouncementNew"),
+}));
 vi.mock("@/pages/Backup", async () => ({
     Backup: (await import("@/routes/__tests__/routeStubs")).createStubPage("Backup"),
 }));
@@ -232,6 +235,30 @@ describe("routes", () => {
 
         const layout = await screen.findByTestId("layout:protected");
         expect(within(layout).getByText("page:NotFound")).toBeInTheDocument();
+        expect(ProtectedLoader).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        [["ADMIN", "USER"], "AdminAnnouncementNew"],
+        [["USER"], "NotFound"],
+    ] as const)("役割 %j の利用者が /admin/announcements/new を開くと %s を出す", async (roles, page) => {
+        useUserAuthStore.getState().setLogin({
+            id: "user-1",
+            email: "user@example.com",
+            username: "test-user",
+            profileImage: null,
+            twoFactorAuthEnabled: false,
+            hasPassword: true,
+            authProviders: [],
+            roles: [...roles],
+            emailVerified: true,
+            pendingEmail: null,
+        });
+
+        renderAt("/admin/announcements/new");
+
+        const layout = await screen.findByTestId("layout:protected");
+        expect(await within(layout).findByText(`page:${page}`)).toBeInTheDocument();
         expect(ProtectedLoader).toHaveBeenCalledTimes(1);
     });
 

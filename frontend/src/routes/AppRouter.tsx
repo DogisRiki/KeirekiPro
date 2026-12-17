@@ -10,6 +10,9 @@ import { paths } from "@/config/paths";
 import { AdminGuard } from "@/routes/AdminGuard";
 import { ProtectedLoader, PublicLoader } from "@/routes/AppLoader";
 
+const AdminAnnouncementNew = lazy(() =>
+    import("@/pages/AdminAnnouncementNew").then((module) => ({ default: module.AdminAnnouncementNew })),
+);
 const Backup = lazy(() => import("@/pages/Backup").then((module) => ({ default: module.Backup })));
 const ChangePassword = lazy(() =>
     import("@/pages/ChangePassword").then((module) => ({ default: module.ChangePassword })),
@@ -76,7 +79,11 @@ export const routes: RouteObject[] = [
             { path: paths.contact, element: <Contact /> },
             { path: paths.notices.list, element: <NoticeList /> },
             { path: paths.notices.detail, element: <NoticeDetail /> },
-            { path: paths.admin.root, element: <AdminGuard />, children: [] },
+            {
+                path: paths.admin.root,
+                element: <AdminGuard />,
+                children: [{ path: paths.admin.announcementNew, element: <AdminAnnouncementNew /> }],
+            },
         ],
     },
 
