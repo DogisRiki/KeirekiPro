@@ -115,7 +115,7 @@
   - _要件: 3.5, 4.1, 5.2, 5.3, 7.6, 7.7, 7.8, 9.3, 9.4, 11.3_
   - _依存: 2.10_
 
-- [ ] 2.12 SES の結果を宛先の行に当てはめる `EventConsumer` を作る
+- [x] 2.12 SES の結果を宛先の行に当てはめる `EventConsumer` を作る
 
   Claude は、`backend/internal/announcement/events.go` に、1つのメッセージを当てはめる `Apply(ctx, body)` と、SQS を待ち時間20秒・最大10件で読む繰り返しと、キューの URL を5分ごとに取り直す処理を作る。`EventConsumer` は、組み立てのときに今の時刻を返す関数を受け取り、行に書く時刻をその関数から取る。キューの名前が空のときは動かない
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/ -run 'EventConsumer|Apply'` が通る

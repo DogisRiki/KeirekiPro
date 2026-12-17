@@ -11,6 +11,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const applyRecipientEvent = `-- name: ApplyRecipientEvent :execrows
+UPDATE announcement_recipients
+SET mail_status = $1, updated_at = $2
+WHERE id = $3 AND mail_status IN ('sending', 'pending', 'unknown')
+`
+
+type ApplyRecipientEventParams struct {
+	MailStatus pgtype.Text
+	Now        pgtype.Timestamp
+	ID         pgtype.UUID
+}
+
+// SES の結果を宛先の行に当てはめ、@mail_status(delivered か failed)にする。sending と pending と unknown の行だけを変える。
+func (q *Queries) ApplyRecipientEvent(ctx context.Context, arg ApplyRecipientEventParams) (int64, error) {
+	result, err := q.db.Exec(ctx, applyRecipientEvent, arg.MailStatus, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const cancelAnnouncement = `-- name: CancelAnnouncement :execrows
 UPDATE announcements
 SET status = 'cancelled', cancelled_at = $1, cancelled_by = $2
@@ -299,6 +320,23 @@ func (q *Queries) InsertAnnouncementTemplate(ctx context.Context, arg InsertAnno
 		arg.AdminID,
 		arg.Now,
 	)
+	return err
+}
+
+const insertMailSuppression = `-- name: InsertMailSuppression :exec
+INSERT INTO mail_suppressions (email_sha256, created_at)
+VALUES ($1, $2)
+ON CONFLICT (email_sha256) DO NOTHING
+`
+
+type InsertMailSuppressionParams struct {
+	EmailSha256 []byte
+	Now         pgtype.Timestamp
+}
+
+// 届かないと分かったメールアドレスの SHA-256 の値を記録する。値がすでにあれば何もしない。
+func (q *Queries) InsertMailSuppression(ctx context.Context, arg InsertMailSuppressionParams) error {
+	_, err := q.db.Exec(ctx, insertMailSuppression, arg.EmailSha256, arg.Now)
 	return err
 }
 

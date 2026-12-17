@@ -236,3 +236,15 @@ WHERE id = @id;
 UPDATE announcement_recipients
 SET mail_status = @mail_status, updated_at = @now
 WHERE id = @id AND mail_status = 'sending';
+
+-- name: ApplyRecipientEvent :execrows
+-- SES の結果を宛先の行に当てはめ、@mail_status(delivered か failed)にする。sending と pending と unknown の行だけを変える。
+UPDATE announcement_recipients
+SET mail_status = @mail_status, updated_at = @now
+WHERE id = @id AND mail_status IN ('sending', 'pending', 'unknown');
+
+-- name: InsertMailSuppression :exec
+-- 届かないと分かったメールアドレスの SHA-256 の値を記録する。値がすでにあれば何もしない。
+INSERT INTO mail_suppressions (email_sha256, created_at)
+VALUES (@email_sha256, @now)
+ON CONFLICT (email_sha256) DO NOTHING;

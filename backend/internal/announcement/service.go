@@ -96,8 +96,10 @@ type Deps struct {
 	Settings config.Announcement
 	// FrontendBaseURL は、メールの末尾の文に書くユーザー設定の画面の URL の元である(設定 App.FrontendBaseURL の値)。
 	FrontendBaseURL string
-	// Logger は、Dispatcher が誤りを書くログである。nil のとき、New は何も書かないログを使う。
+	// Logger は、Dispatcher と EventConsumer が誤りを書くログである。nil のとき、New は何も書かないログを使う。
 	Logger *slog.Logger
+	// Queue は、SES の送った結果が届く SQS のキューを読むクライアントである。EventConsumer が使う。
+	Queue QueueClient
 }
 
 // Service は、管理者が送るメールとお知らせの処理の入口である。
