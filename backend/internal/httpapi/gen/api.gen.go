@@ -608,6 +608,9 @@ type UpdateResumeBasicRequest = json.RawMessage
 
 // UpdateUserInfoRequest multipart/form-data の部品。どれも省略できる。
 type UpdateUserInfoRequest struct {
+	// AdminMailOptIn 管理者からの重要な連絡でないメールを受け取るかどうか。`true` か `false` の文字列
+	AdminMailOptIn *bool `json:"adminMailOptIn,omitempty"`
+
 	// ProfileImage プロフィール画像(JPEG・PNG・GIF、縦横 4096 ピクセル以下、1MB 以下)
 	ProfileImage *openapi_types.File `json:"profileImage,omitempty"`
 
@@ -618,6 +621,9 @@ type UpdateUserInfoRequest struct {
 
 // UserInfoResponse defines model for UserInfoResponse.
 type UserInfoResponse struct {
+	// AdminMailOptIn 管理者からの重要な連絡でないメールを受け取るかどうか
+	AdminMailOptIn bool `json:"adminMailOptIn"`
+
 	// AuthProviders 連携している外部認証のプロバイダーの名前の一覧
 	AuthProviders *[]string `json:"authProviders"`
 

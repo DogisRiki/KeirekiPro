@@ -33,6 +33,9 @@ type registrationRequest struct {
 	ID uuid.UUID `json:"id"`
 	// JTI は、いちばん新しく送ったリンクの値の jti である。この jti のリンクだけを使える。
 	JTI string `json:"jti"`
+	// AdminMailOptOut は、管理者からの重要な連絡でないメールを止める設定で登録するかどうかである。欄の無い記録は、
+	// 受け取る設定として読む。欄を書くのは2回目の PR からで、今の版は読むだけである。
+	AdminMailOptOut bool `json:"adminMailOptOut,omitempty"`
 }
 
 // findRegistrationRequest は、email の登録の途中の記録を読む。記録が無いとき、JSON として読めないとき、
@@ -134,8 +137,16 @@ func (s *Service) registrationLinkState(ctx context.Context, c emailVerification
 // トランザクションの外で利用者を読み直し、確認済みで同じメールアドレスなら ALREADY_VERIFIED を、そうでなければ
 // EMAIL_TAKEN を返す。この2つのときは、登録の途中の記録を消さない。
 func (s *Service) createRegisteredUser(ctx context.Context, c emailVerificationClaims, username, passwordHash string) (emailVerificationResult, error) {
-	err := s.inTransaction(ctx, func(q *sqlcgen.Queries) error {
-		return s.createVerifiedUser(ctx, q, c.SubjectID, c.Email, username, passwordHash)
+	r, requested, err := s.findRegistrationRequest(ctx, c.Email)
+	if err != nil {
+		return "", err
+	}
+	// 前の版が置いた記録から登録を終えるときは、今の版の記録が無いので、受け取る設定にする。
+	if !requested || r.ID != c.SubjectID {
+		r = registrationRequest{}
+	}
+	err = s.inTransaction(ctx, func(q *sqlcgen.Queries) error {
+		return s.createVerifiedUser(ctx, q, c.SubjectID, c.Email, username, passwordHash, r)
 	})
 	if isIntegrityViolation(err) {
 		user, found, err := s.findAccountByID(ctx, c.SubjectID)

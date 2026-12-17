@@ -31,6 +31,7 @@ type userInfoBody struct {
 	Roles                []string `json:"roles"`
 	EmailVerified        bool     `json:"emailVerified"`
 	PendingEmail         *string  `json:"pendingEmail"`
+	AdminMailOptIn       bool     `json:"adminMailOptIn"`
 }
 
 // newUserInfoBody は、利用者の情報 u を答えの本文にする。
@@ -46,6 +47,7 @@ func newUserInfoBody(u users.UserInfo) userInfoBody {
 		Roles:                nonNil(u.Roles),
 		EmailVerified:        u.EmailVerified,
 		PendingEmail:         u.PendingEmail,
+		AdminMailOptIn:       u.AdminMailOptIn,
 	}
 }
 

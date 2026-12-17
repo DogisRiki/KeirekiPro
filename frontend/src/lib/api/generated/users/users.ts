@@ -339,6 +339,9 @@ if(updateUserInfoRequest.profileImage !== undefined) {
 if(updateUserInfoRequest.twoFactorAuthEnabled !== undefined) {
  formData.append(`twoFactorAuthEnabled`, updateUserInfoRequest.twoFactorAuthEnabled.toString())
  }
+if(updateUserInfoRequest.adminMailOptIn !== undefined) {
+ formData.append(`adminMailOptIn`, updateUserInfoRequest.adminMailOptIn.toString())
+ }
 
   return protectedFetch<updateUserInfoResponseSuccess>(getUpdateUserInfoUrl(),
   {

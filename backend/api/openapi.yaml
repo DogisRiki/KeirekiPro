@@ -1869,6 +1869,9 @@ components:
         twoFactorAuthEnabled:
           type: boolean
           description: '`true` か `false` の文字列'
+        adminMailOptIn:
+          type: boolean
+          description: '管理者からの重要な連絡でないメールを受け取るかどうか。`true` か `false` の文字列'
     UserInfoResponse:
       type: object
       required:
@@ -1882,6 +1885,7 @@ components:
         - roles
         - emailVerified
         - pendingEmail
+        - adminMailOptIn
       properties:
         id:
           type: string
@@ -1913,6 +1917,9 @@ components:
         pendingEmail:
           type: [string, 'null']
           description: 確認を待っている新しいメールアドレス。無ければ null。
+        adminMailOptIn:
+          type: boolean
+          description: 管理者からの重要な連絡でないメールを受け取るかどうか
     CreateResumeRequest:
       type: object
       x-go-type: json.RawMessage

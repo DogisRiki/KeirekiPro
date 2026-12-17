@@ -15,6 +15,7 @@ const response: UserInfoResponse = {
     roles: ["admin"],
     emailVerified: false,
     pendingEmail: "new@example.com",
+    adminMailOptIn: true,
 };
 
 describe("toUser", () => {

@@ -243,6 +243,8 @@ export interface UpdateUserInfoRequest {
   profileImage?: Blob | File;
   /** `true` か `false` の文字列 */
   twoFactorAuthEnabled?: boolean;
+  /** 管理者からの重要な連絡でないメールを受け取るかどうか。`true` か `false` の文字列 */
+  adminMailOptIn?: boolean;
 }
 
 export interface UserInfoResponse {
@@ -272,6 +274,8 @@ export interface UserInfoResponse {
      * @nullable
      */
   pendingEmail: string | null;
+  /** 管理者からの重要な連絡でないメールを受け取るかどうか */
+  adminMailOptIn: boolean;
 }
 
 export interface CreateResumeRequest {

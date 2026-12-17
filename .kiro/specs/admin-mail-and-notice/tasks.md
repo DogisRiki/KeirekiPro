@@ -26,7 +26,7 @@
   - 受入基準とテストの対応: 要件7の受入基準3の土台(本番は60秒ごとに動き、送る速さは毎秒2通)は、`config_test.go` の「本番の Announcement の既定の値」と「dev と test では configuration set とキューの名前が空」で確かめる
   - _要件: 7.3_
 
-- [ ] 2. 送る機能の中心を `internal/announcement` に作る
+- [x] 2. 送る機能の中心を `internal/announcement` に作る
 - [x] 2.1 `internal/announcement` の共通の型と結合テストの道具を作る
 
   Claude は、`backend/internal/announcement/service.go` に、`Service` の組み立てと、宛先の `Recipient` などの共通の型と、`Dispatcher` を起こす合図を作る。`Service` の組み立ては、`Catalog`、`Mailer`、今の時刻を返す関数、設定を受け取る。Claude は、`Dispatcher` を起こす合図を、容量1のチャネルにする。Claude は、`errors.go` にこのパッケージの誤りを、`catalog.go` に `Purpose` `Placeholder` `Filter` `Catalog` の型と `DefaultCatalog()` を、`mailer.go` に `Mailer` のインターフェースと `Message` を作る。`errors.go` の誤りには、`Mailer` の誤りの5つの種類を含める。既定の条件 `resume_count` の `Match` が使う問い合わせを `backend/db/queries/announcements.sql` に足し、`make generate` を流す。Claude は、`main_integration_test.go` に、testcontainers-go の Postgres に `backend.Migrations()` を流す `TestMain`(アプリの利用者と管理者の2つの接続の束)を、`users` の `main_integration_test.go` と同じ形で作る。Claude は、同じパッケージのテストのファイルに、時刻を決めた関数、呼ばれた宛先と件名と本文を記録し答えを決められる偽の `Mailer`、テストのための用途と差し込みの項目と3種類の条件を `DefaultCatalog()` に足した `Catalog` を作る関数、利用者を作る関数を作る。3種類の条件は、値を持たない条件、日付の値を持つ条件、選択肢の値を持つ条件である。利用者を作る関数は、確認を済ませたか、受信を止めたか、届かないと分かったメールアドレスか、職務経歴書の数、役割 ADMIN かを指定して利用者を作る。
@@ -140,7 +140,7 @@
   - _依存: 2.12, 2.13_
 
 - [ ] 3. 受信の設定と HTTP の受け口と起動をつなぐ
-- [ ] 3.1 ユーザー設定と登録で受信の設定を読み書きする
+- [x] 3.1 ユーザー設定と登録で受信の設定を読み書きする
 
   Claude は、`backend/api/openapi.yaml` の `UserInfoResponse` と `UpdateUserInfoRequest` に `adminMailOptIn` を足し、`run-check.sh backend make generate` と `run-check.sh frontend pnpm run generate:api` で生成し直す。Claude は、`internal/users` の `update.go` と `userinfo.go` で受信の設定を読み書きし、`internal/httpapi` の `users.go` と `userresponses.go` で受け渡す。Claude は、`internal/auth` の `registration.go` の登録の途中の記録に `AdminMailOptOut` を足し、`createVerifiedUser` が記録から値を決めるようにする。記録に欄を書く処理は足さない
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/users/... ./internal/auth/... ./internal/httpapi/...` が通り、`run-check.sh frontend pnpm run typecheck` が通る
@@ -384,6 +384,7 @@
 - SES の結果のキュー: `EventConsumer` は、`announcement.Deps.Queue` の SQS のクライアントでキューを読む(タスク2.12)。タスク3.5で `main.go` が `Service` を組み立てるときは、`Deps.Queue` に `clients.SQS` を渡す。渡さないと、`EventConsumer` は動かない
 - お知らせの一覧のページ: `Service.ListNotices` も、page と size の範囲を確かめない(タスク2.13)。お知らせの受け口を作るタスク3.4で、HTTP の受け口が page(0以上)と size(1〜100、省いたら20)を確かめる
 - 送った記録のページ: `Service.ListAnnouncements` と `Service.ListRecipients` も、page と size の範囲を確かめない(タスク2.14)。送った記録の受け口を作るタスク3.2で、HTTP の受け口が page(0以上)と size(1〜100、省いたら20)を確かめる。答えの `AnnouncementDetail` と `AnnouncementSummary` の欄は、`history.go` の同じ名前の型の欄から作る
+- 受信の設定の frontend の型: タスク3.1で `UserInfoResponse` に `adminMailOptIn` が増えたが、`User` の型と `toUser` に足すのはタスク8.1である。それまで `toUser` は `adminMailOptIn` を写さないので、`useUpdateUserInfo.test.ts` の外部認証の一覧が null の場合は、ストアに渡す値を `User` の型の値で書いた。タスク8.1で `User` に欄を足すと、この値に欄を足すよう型の検査が求める
 
 ## 完了条件(全タスク共通)
 

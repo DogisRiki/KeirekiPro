@@ -608,6 +608,16 @@ func TestHandleOIDCCallback_NewUser(t *testing.T) {
 			t.Errorf("要求の URL = %v, want %s を含む", urls, githubEmailsURL)
 		}
 	})
+	t.Run("外部のアカウントで作った利用者は受け取る設定になる", func(t *testing.T) {
+		random, _, uid := oidcLoginRandom()
+		s, _, _, f := newOIDCCallbackService(t, random)
+		f.reply("/google/token", jsonReply(oidcGrantReply))
+		f.reply("/google/userinfo", jsonReply(googleUserInfo(uuid.NewString(), uniqueEmail())))
+		wantLoggedIn(t, s, callback(t, s, putOIDCSession(t, s, "google")), uid, []string{"USER"}, 0)
+		if !adminMailOptInOf(t, uid) {
+			t.Error("admin_mail_opt_in = false, want true")
+		}
+	})
 	t.Run("確認済みでない Google のメールアドレスは使わない", func(t *testing.T) {
 		random, pid, uid := oidcLoginRandom()
 		s, _, mailer, f := newOIDCCallbackService(t, random)
