@@ -33,7 +33,7 @@
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/...` が通り、道具の自分のテスト(「偽の Mailer が呼ばれた宛先を記録する」「利用者を作る関数が指定の状態の行を作る」「テストのための Catalog が既定の一覧に足した項目を持つ」)が通る
   - 受入基準とテストの対応: このタスクは、確認に使う道具と共通の型を作る。受入基準は、この道具を使うタスク2.2からあとで確かめる
 
-- [ ] 2.2 差し込みの処理とメールの末尾の文を作る (並行可)
+- [x] 2.2 差し込みの処理とメールの末尾の文を作る (並行可)
 
   Claude は、`backend/internal/announcement/render.go` に `Renderer` の `Check` と `Render` と `MailFooter` を作る
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/ -run 'Render|Check|MailFooter'` が通る
