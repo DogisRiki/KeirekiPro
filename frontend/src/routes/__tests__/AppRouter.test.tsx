@@ -51,6 +51,12 @@ vi.mock("@/pages/Login", async () => ({
 vi.mock("@/pages/Maintenance", async () => ({
     Maintenance: (await import("@/routes/__tests__/routeStubs")).createStubPage("Maintenance"),
 }));
+vi.mock("@/pages/NoticeDetail", async () => ({
+    NoticeDetail: (await import("@/routes/__tests__/routeStubs")).createStubPage("NoticeDetail"),
+}));
+vi.mock("@/pages/NoticeList", async () => ({
+    NoticeList: (await import("@/routes/__tests__/routeStubs")).createStubPage("NoticeList"),
+}));
 vi.mock("@/pages/Privacy", async () => ({
     Privacy: (await import("@/routes/__tests__/routeStubs")).createStubPage("Privacy"),
 }));
@@ -108,6 +114,8 @@ const protectedPages = [
     ["/password/change", "ChangePassword"],
     ["/email-password/set", "SetEmailAndPassword"],
     ["/contact", "Contact"],
+    ["/notices", "NoticeList"],
+    ["/notices/notice-1", "NoticeDetail"],
 ] as const;
 
 const publicPages = [

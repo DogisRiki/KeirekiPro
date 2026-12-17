@@ -217,7 +217,7 @@
   - _依存: 3.4_
 
 - [ ] 6. お知らせの画面を作る
-- [ ] 6.1 お知らせの一覧と開いた画面を作る
+- [x] 6.1 お知らせの一覧と開いた画面を作る
 
   Claude は、`frontend/src/features/notice/` に `NoticeListContainer.tsx` と `NoticeDetailContainer.tsx` と hook と `index.ts` を、`frontend/src/pages/NoticeList.tsx` と `NoticeDetail.tsx` を作り、`AppRouter.tsx` に経路を足す
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/notice` が通る

@@ -18,6 +18,8 @@ const Contact = lazy(() => import("@/pages/Contact").then((module) => ({ default
 const LandingPage = lazy(() => import("@/pages/LandingPage").then((module) => ({ default: module.LandingPage })));
 const Login = lazy(() => import("@/pages/Login").then((module) => ({ default: module.Login })));
 const Maintenance = lazy(() => import("@/pages/Maintenance").then((module) => ({ default: module.Maintenance })));
+const NoticeDetail = lazy(() => import("@/pages/NoticeDetail").then((module) => ({ default: module.NoticeDetail })));
+const NoticeList = lazy(() => import("@/pages/NoticeList").then((module) => ({ default: module.NoticeList })));
 const Privacy = lazy(() => import("@/pages/Privacy").then((module) => ({ default: module.Privacy })));
 const Register = lazy(() => import("@/pages/Register").then((module) => ({ default: module.Register })));
 const RequestPasswordReset = lazy(() =>
@@ -72,6 +74,8 @@ export const routes: RouteObject[] = [
             { path: paths.password.change, element: <ChangePassword /> },
             { path: paths.emailPassword.set, element: <SetEmailAndPassword /> },
             { path: paths.contact, element: <Contact /> },
+            { path: paths.notices.list, element: <NoticeList /> },
+            { path: paths.notices.detail, element: <NoticeDetail /> },
             { path: paths.admin.root, element: <AdminGuard />, children: [] },
         ],
     },
