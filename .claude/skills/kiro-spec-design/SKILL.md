@@ -107,6 +107,15 @@ After all findings return, synthesize in main context before proceeding.
 - This step requires the full picture from discovery findings — execute in main context, not in a subagent
 - Record synthesis outcomes (generalizations found, build-vs-adopt decisions, simplifications) in `research.md`
 
+### Step 3.5: 画面案を所有者に見せる
+
+requirements が、アプリの画面を足すか、今の画面の見た目か文言を変えるときは、Claude は、design の下書きを作る前に、`.kiro/settings/rules/screen-draft.md` を読み、その「進め方」のとおりに画面案を作って所有者に送る。
+
+- Claude は、画面案を送ったら、このスキルの実行を止めて所有者の返事を待つ。所有者が画面案を了承するまで、Claude は Step 4 に進まない
+- 所有者が了承したら、Claude は、了承された画像を `.kiro/specs/{feature}/screens/` に置き、Step 4 から続ける。Step 4 の下書きでは、Claude は、画面の節にその画像を埋め込む
+- `screens/` に了承済みの画像があり、Step 1 で前の段階の直しに合わせた作り直しと決めたときに、requirements の変更が画面に当たらなければ、Claude はこの Step を飛ばす
+- requirements が画面を足しも変えもしないときは、Claude はこの Step を飛ばす
+
 ### Step 4: Generate Design Draft
 
 1. **Generate Design Draft**:
