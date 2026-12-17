@@ -18,6 +18,8 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-container-scan.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+# テストが読む UTC の今日の日付と、スクリプトが読む日付を同じにする
+wait_past_utc_midnight
 
 # 使い方: if want <場合の名前>; then ... fi
 

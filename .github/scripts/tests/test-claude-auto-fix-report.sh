@@ -20,6 +20,8 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPT="$HERE/claude-auto-fix-report.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+# テストが読む UTC の今日の日付と、スクリプトが読む日付を同じにする
+wait_past_utc_midnight
 
 expect_has() { if grep -qF -- "$3" <<<"$2"; then ok "$1"; else ng "$1(含むはずの文: [$3] 実際: [$2])"; fi; }
 expect_not_has() { if grep -qF -- "$3" <<<"$2"; then ng "$1(含まないはずの文: [$3] 実際: [$2])"; else ok "$1"; fi; }

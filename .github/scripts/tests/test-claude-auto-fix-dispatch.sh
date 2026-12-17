@@ -20,6 +20,8 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPT="$HERE/claude-auto-fix-dispatch.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+# テストが読む UTC の今日の日付と、スクリプトが読む日付を同じにする
+wait_past_utc_midnight
 
 FX="$WORK/fx"
 BIN="$WORK/bin"
