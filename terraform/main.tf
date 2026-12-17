@@ -297,7 +297,8 @@ module "route53" {
 module "ses" {
   source = "./modules/ses"
 
-  project_name = var.project_name
+  project_name        = var.project_name
+  alert_sns_topic_arn = module.cloudwatch.sns_topic_arn
 }
 
 # S3 Bucket Policies (applied after CloudFront creation to avoid circular dependency)

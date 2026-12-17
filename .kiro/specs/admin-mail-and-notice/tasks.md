@@ -177,7 +177,7 @@
   - _要件: 7.3, 7.8_
 
 - [ ] 4. SES の結果を受け取る AWS の資源を足す
-- [ ] 4.1 SES の結果の送り先と SQS とアラームを足す
+- [x] 4.1 SES の結果の送り先と SQS とアラームを足す
 
   Claude は、`terraform/modules/ses/` の `main.tf` `variables.tf` `outputs.tf` に、design.md の「terraform/modules/ses」の節の資源と、アラームが知らせる SNS の topic の変数と、出力 `ses_events_queue_arn` を足す。Claude は、`terraform/main.tf` の `module "ses"` に `module.cloudwatch.sns_topic_arn` を渡す
   - 完了の確かめ方: `run-check.sh terraform terraform fmt -check -recursive` と `run-check.sh terraform terraform validate` が通る
