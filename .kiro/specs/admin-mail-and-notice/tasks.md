@@ -83,7 +83,7 @@
   - _要件: 4.5, 6.2, 6.3, 12.3_
   - _依存: 2.4, 2.5_
 
-- [ ] 2.8 テストのメールを作る
+- [x] 2.8 テストのメールを作る
 
   Claude は、`backend/internal/announcement/testmail.go` に、ログインしている管理者の ID だけで宛先を決め、`Mailer` で送る処理を作る。
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/ -run 'TestMail'` が通る
