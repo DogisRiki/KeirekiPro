@@ -16,6 +16,8 @@
  *     (例 `2026-11-07T22:55:54.072661`。スキーマ `LocalDateTime`)。
  *     `format: date-time` ではない(RFC 3339 の時差が無いため)。
  *   - バックアップの `exportedAt` だけは、UTC の `Z` 付きの文字列(`format: date-time`)。
+ *   - 管理者の操作(`/api/admin` の下)の日時は、`+09:00` を付けた日本時間の文字列(例 `2027-03-31T10:00:00+09:00`。
+ *     `format: date-time`)。要求の日時は時差を付けて送り、backend は日本時間に直して扱う。
  * - JSON の本文が読めない(壊れた JSON、型の合わない値、`yyyy-MM` でない年月など)ときは
  *   400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * - 本文の大きさには上限がある。超えると 400 と
@@ -24,6 +26,8 @@
  *     「バックアップファイルが不正なためリストアできません。」で始まる文言である。
  *   - `PUT /api/users/me` は 2MB(2,097,152 バイト)。
  *   - プロジェクトの追加と更新は 256KB(262,144 バイト)。
+ *   - `POST /api/admin/announcements` `POST /api/admin/announcements/preview` `POST /api/admin/announcements/preview/render`
+ *     `POST /api/admin/announcements/test-mail` は 256KB(262,144 バイト)。
  *   - そのほかの経路は 64KB(65,536 バイト)。
  * - 要求は、送り始めてから 30 秒以内に本文の最後まで送る。過ぎると、サーバーが受け取りを打ち切る。
  * - 入力の検査に落ちたときは 400 と、項目名ごとの文言の一覧
@@ -31,7 +35,7 @@
  *   点区切りのパスになる。長さ・形式などの規則はこの文書に書き写していない。
  *   規則の正は backend の検査のコードで、認証は `backend/internal/auth/validate.go`、
  *   利用者は `backend/internal/users/validate.go`、職務経歴書は `backend/internal/resume/validate.go`、
- *   エクスポートの設定は `backend/internal/resume/exportbody.go` にある。
+ *   エクスポートの設定は `backend/internal/resume/exportbody.go`、管理者の送信は `backend/internal/announcement/validate.go` にある。
  *   `required` を付けた項目は、backend の検査が、値が無いときに項目ごとの文言で断る項目である。
  *   必須の項目が無いときも、空の値のときと同じく 400 と項目ごとの文言を返す。
  * - 想定外の誤りは 500 と `{"message":"予期せぬエラーが発生しました。","errors":{}}` を返す。
@@ -79,8 +83,9 @@
  *   通れば 200 と `{"status":"UP"}` を、通らなければ 503 と `{"status":"DOWN"}` を返す。
  *
  * API の説明画面は、backend でなく、開発環境の compose のサービス `api-docs` がこの文書から作る。
- * backend は、API の説明画面の URL(`/v3/api-docs` と `/swagger-ui/**` など)と、`/error` と、
- * `/api/admin/**` を受け付けない。
+ * backend は、API の説明画面の URL(`/v3/api-docs` と `/swagger-ui/**` など)と、`/error` を受け付けない。
+ * `/api/admin` の下は、この文書に載せた経路だけを受け付け、役割 ADMIN の無い利用者には 403 と
+ * `{"message":"アクセス権限がありません。"}` を返す。
  *
  * OpenAPI spec version: 1.0.0
  */

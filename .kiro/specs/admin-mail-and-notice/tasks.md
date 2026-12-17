@@ -147,7 +147,7 @@
   - 受入基準とテストの対応: 要件9の受入基準1は `update_integration_test.go` の「adminMailOptIn を送ったときだけ受信の設定を変える」、`userinfo_integration_test.go` の「利用者の情報に adminMailOptIn を返す」、`internal/auth` の `emailverification` の結合テストの「欄の無い記録で登録を終えると受け取る設定になり、adminMailOptOut が真の記録では止める設定になる」と、`oidccallback` の結合テストの「外部のアカウントで作った利用者は受け取る設定になる」で確かめる
   - _要件: 9.1_
 
-- [ ] 3.2 管理者の送信の受け口を作る
+- [x] 3.2 管理者の送信の受け口を作る
 
   Claude は、`backend/api/openapi.yaml` に tag `admin` と、`/api/admin/announcement-catalog` `/api/admin/users` `/api/admin/announcements` の下の経路と型を足し、82〜84行の「`/api/admin/**` を受け付けない」の説明を、この spec の経路に合わせて直す。Claude は、`run-check.sh backend make generate` と `run-check.sh frontend pnpm run generate:api` で生成し直し、`backend/internal/httpapi/announcements.go` と `announcementresponses.go` で `Service` を呼んで答えに詰め替え、`server.go` の `Options` と `routes` に受け口を足し、`bodylimit.go` に `/api/admin/announcements` `/api/admin/announcements/preview` `/api/admin/announcements/preview/render` `/api/admin/announcements/test-mail` の POST の上限 256KB を足す
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/httpapi/...` が通る

@@ -137,3 +137,9 @@ func (c Catalog) filter(key string) (Filter, bool) {
 	}
 	return Filter{}, false
 }
+
+// Catalog は、Service を組み立てたときに受け取った、用途、差し込みの項目、絞り込みの条件の一覧を返す。
+// HTTP の受け口は、この一覧から Value と Match を除いた形を答える。
+func (s *Service) Catalog() Catalog {
+	return s.deps.Catalog
+}

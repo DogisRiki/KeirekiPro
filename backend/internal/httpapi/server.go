@@ -29,6 +29,8 @@ type Options struct {
 	UserHandlers UserService
 	// ResumeHandlers は、マスタと経歴書の30の操作の処理である。*resume.Service を渡す。
 	ResumeHandlers ResumeService
+	// AnnouncementHandlers は、管理者のメールとお知らせの11の操作の処理である。*announcement.Service を渡す。
+	AnnouncementHandlers AnnouncementService
 	// CookieSecure は、認証の操作が書く Cookie に Secure を付けるかである。config の App.CookieSecure を渡す。
 	CookieSecure bool
 	// APIBaseURL は、Google と GitHub から戻る先の URL の基底である。config の App.APIBaseURL を渡す。
@@ -36,12 +38,13 @@ type Options struct {
 	APIBaseURL string
 }
 
-// routes は、認証の操作の受け口と利用者の操作の受け口とマスタと経歴書の操作の受け口を束ね、仕様書のすべての操作に
-// 答える。3つの受け口は同じ名前のメソッドを持たない。
+// routes は、認証の操作の受け口と利用者の操作の受け口とマスタと経歴書の操作の受け口と管理者のメールとお知らせの操作の
+// 受け口を束ね、仕様書のすべての操作に答える。4つの受け口は同じ名前のメソッドを持たない。
 type routes struct {
 	*authHandlers
 	*userHandlers
 	*resumeHandlers
+	*announcementHandlers
 }
 
 var _ gen.StrictServerInterface = routes{}
@@ -52,9 +55,10 @@ var _ gen.StrictServerInterface = routes{}
 func New(opts Options) http.Handler {
 	logger := logging.Named(opts.Logger, "httpapi")
 	handlers := routes{
-		authHandlers:   newAuthHandlers(opts.AuthHandlers, logger, opts.CookieSecure, opts.APIBaseURL, time.Now),
-		userHandlers:   newUserHandlers(opts.UserHandlers, opts.CookieSecure),
-		resumeHandlers: newResumeHandlers(opts.ResumeHandlers, opts.CookieSecure),
+		authHandlers:         newAuthHandlers(opts.AuthHandlers, logger, opts.CookieSecure, opts.APIBaseURL, time.Now),
+		userHandlers:         newUserHandlers(opts.UserHandlers, opts.CookieSecure),
+		resumeHandlers:       newResumeHandlers(opts.ResumeHandlers, opts.CookieSecure),
+		announcementHandlers: newAnnouncementHandlers(opts.AnnouncementHandlers),
 	}
 
 	mux := http.NewServeMux()

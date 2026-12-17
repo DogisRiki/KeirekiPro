@@ -17,6 +17,13 @@ var limitedRoutes = []struct {
 	{http.MethodPut, "/api/users/me", 2097152},
 	{http.MethodPost, "/api/resumes/r1/projects", 262144},
 	{http.MethodPut, "/api/resumes/r1/projects/p1", 262144},
+	// 送信の4つの経路は 256KB まで受け付ける。送信のほかの管理者の経路は、既定の 64KB のままである
+	{http.MethodPost, "/api/admin/announcements", 262144},
+	{http.MethodPost, "/api/admin/announcements/preview", 262144},
+	{http.MethodPost, "/api/admin/announcements/preview/render", 262144},
+	{http.MethodPost, "/api/admin/announcements/test-mail", 262144},
+	{http.MethodGet, "/api/admin/announcements", 65536},
+	{http.MethodPost, "/api/admin/announcements/a1/cancel", 65536},
 	{http.MethodPut, "/api/resumes/restore", 65536},
 	{http.MethodPost, "/api/users/me", 65536},
 	{http.MethodPut, "/api/users/me/email", 65536},
