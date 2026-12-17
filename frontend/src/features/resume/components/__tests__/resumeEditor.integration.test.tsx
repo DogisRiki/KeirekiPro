@@ -73,6 +73,9 @@ const defaultFetch = (url: string, options: ApiRequestInit) => {
         if (url === "/api/tech-stacks") {
             return Promise.resolve(createApiResponse(emptyTechStack));
         }
+        if (url === "/api/notices/unread-count") {
+            return Promise.resolve(createApiResponse({ count: 0 }));
+        }
         return Promise.resolve(createApiResponse(undefined));
     }
     if (options.method === "DELETE") {
@@ -115,7 +118,8 @@ const ResumeListDestination = () => {
 };
 
 const renderEditorWithProtectedLayout = () => {
-    useUserAuthStore.setState({ user: { id: "user-1" } as User, isAuthenticated: true });
+    // 上部の帯のメニューは役割を読むので、利用者の値に役割を持たせる
+    useUserAuthStore.setState({ user: { id: "user-1", roles: ["USER"] } as User, isAuthenticated: true });
     const queryClient = createTestQueryClient();
     const user = userEvent.setup();
     const router = createMemoryRouter(

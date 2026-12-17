@@ -2,7 +2,7 @@ import { AppBar, Box, Container, Toolbar, Typography } from "@mui/material";
 import { useEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 
-import { Footer, MainMenu, ScrollToTopButton, ThemeSwitch, UserMenu } from "@/components/ui";
+import { Footer, MainMenu, NoticeBell, ScrollToTopButton, ThemeSwitch, UserMenu } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { useGoogleAnalytics } from "@/hooks";
 import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
@@ -68,6 +68,7 @@ export const ProtectedLayout = () => {
                     >
                         KeirekiPro
                     </Typography>
+                    <NoticeBell />
                     <ThemeSwitch />
                     <UserMenu />
                 </Toolbar>

@@ -42,7 +42,7 @@ describe("MainMenu", () => {
 
         await user.click(screen.getByRole("button", { name: "menu" }));
         const items = screen.getAllByRole("menuitem");
-        expect(items.at(-1)).toHaveTextContent("管理");
+        expect(items[items.length - 1]).toHaveTextContent("管理");
 
         await user.click(screen.getByRole("menuitem", { name: "管理" }));
 

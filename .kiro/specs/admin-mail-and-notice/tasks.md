@@ -192,7 +192,7 @@
   - _要件: 4.3, 11.3_
   - _依存: 4.1_
 
-- [ ] 5. frontend の入口と共有の部品を作る
+- [x] 5. frontend の入口と共有の部品を作る
 - [x] 5.1 lint の境界と、管理の画面の入口と経路を守る部品を作る
 
   Claude は、`frontend/.oxlintrc.json` を design.md の「所有者への提案: lint の境界の設定」のとおりに書き換える。Claude は、`frontend/src/config/paths.ts` に管理の画面とお知らせの画面の経路を、`frontend/src/routes/AdminGuard.tsx` を、`frontend/src/routes/AppRouter.tsx` に `ProtectedLayout` の下で `AdminGuard` が包む `/admin` の経路を作り、`frontend/src/components/ui/MainMenu.tsx` に役割 ADMIN の利用者だけに「管理」の項目を足す。Claude は、`frontend/e2e/regression/operations.ts` と `regression.spec.ts` の行き先の数の書き方を、足した経路に合わせて直す
@@ -208,7 +208,7 @@
   - _要件: 2.6, 7.2, 10.4_
   - _対象の部品: LinkifiedText, DateTimePicker_
 
-- [ ] 5.3 上部の帯に読んでいないお知らせの数を出す
+- [x] 5.3 上部の帯に読んでいないお知らせの数を出す
 
   Claude は、`frontend/src/hooks/useGetUnreadNoticeCount.ts` と `frontend/src/components/ui/NoticeBell.tsx` を作り、`frontend/src/hooks/index.ts` と `frontend/src/components/ui/index.ts` に足し、`frontend/src/components/layouts/ProtectedLayout.tsx` の題名と `ThemeSwitch` の間に `NoticeBell` を置く。Claude は、`ProtectedLayout` を描く今のテストに、読んでいない数の要求の答えを足す。Claude は、`frontend/e2e/regression/fixtures.ts` と `frontend/e2e/smoke.spec.ts` と `frontend/e2e/email-verification.spec.ts` に `GET /api/notices/unread-count`(数は0)の既定の答えを足す。このタスクは、大きなまとまり5の最後のタスクである
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/components` と `run-check.sh frontend pnpm exec playwright test --list` が通り、`/verify-frontend` が成功する
@@ -387,6 +387,7 @@
 - 受信の設定の frontend の型: タスク3.1で `UserInfoResponse` に `adminMailOptIn` が増えたが、`User` の型と `toUser` に足すのはタスク8.1である。それまで `toUser` は `adminMailOptIn` を写さないので、`useUpdateUserInfo.test.ts` の外部認証の一覧が null の場合は、ストアに渡す値を `User` の型の値で書いた。タスク8.1で `User` に欄を足すと、この値に欄を足すよう型の検査が求める
 - ログインしていない人のお知らせの frontend の呼び出し: orval が生成した `listPublicNotices`(タスク3.4)は、ほかの操作と同じく `protectedFetch` を使う。`GET /api/public/notices` は 401 を返さないので今は困らないが、`PublicNoticeList` を作るタスクでは、ログインしていない画面で呼んでも、401 のときの画面の移動やトークンの作り直しが起きないことを確かめる
 - 起動の入口のテスト: `/api/users/me` などの答えに欄を足すタスクは、`backend/cmd/keirekipro/main_test.go` の `TestRun_PassesUserHandlers` の期待の本文も合わせる。タスク3.1 は `./cmd/keirekipro/...` を流さず、タスク3.5 で期待の本文に `adminMailOptIn` を足した
+- 上部の帯を描くテスト: 上部の帯(`ProtectedLayout`)は、読んでいないお知らせの数を取り、メニューが利用者の役割(`roles`)とパスの一覧の `paths.admin` を読む。上部の帯を描くテストと `@/components/ui` を読み込むテストは、読んでいない数の要求に答え、仮の利用者に `roles` を持たせ、`@/config/paths` を差し替えるときは `importOriginal` で元の一覧を広げる(タスク5.3)。タスク6.2で `GET /api/public/notices` を足すときも、同じく、公開の画面を描く今のテストに答えを足す
 
 ## 完了条件(全タスク共通)
 

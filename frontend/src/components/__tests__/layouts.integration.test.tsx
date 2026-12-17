@@ -1,11 +1,22 @@
+import { vi } from "vitest";
+
+import type * as ApiClient from "@/lib/apiClient";
+
+// ログインした画面の上部の帯は読んでいないお知らせの数を取るので、要求を送る関数だけを差し替える
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
+}));
+
 import { act, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
 
 import { ProtectedLayout, PublicLayout } from "@/components/layouts";
 import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useUserAuthStore } from "@/stores";
-import { renderWithProviders, resetStoresAndMocks } from "@/test";
+import { createApiResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
 
 const testUser: User = {
@@ -39,6 +50,12 @@ const LocationStateStatus = () => {
 describe("layouts", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
+        vi.mocked(protectedFetch).mockReset();
+        vi.mocked(protectedFetch).mockImplementation((url: string) =>
+            url === "/api/notices/unread-count"
+                ? Promise.resolve(createApiResponse({ count: 0 }))
+                : Promise.reject(new Error(`答えを決めていない要求: ${url}`)),
+        );
     });
 
     it("ProtectedLayoutは子画面を表示しroute change時にエラーをクリアすること", async () => {

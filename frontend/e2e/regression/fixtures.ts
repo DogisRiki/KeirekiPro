@@ -47,13 +47,22 @@ export type ApiFixture = (call: ApiCall) => ApiReply | undefined;
 type Handler = ApiReply | ((call: ApiCall) => ApiReply);
 
 /**
+ * どの操作にも返す既定の答え。操作ごとの表に同じ要求があれば、表の答えを使う
+ * - ログインした画面の上部の帯が送る、読んでいないお知らせの数の要求には、数は0と答える
+ */
+const defaultHandlers: Record<string, Handler> = {
+    "GET /api/notices/unread-count": { status: 200, json: { count: 0 } },
+};
+
+/**
  * 「メソッド パス」ごとの答えの表から、決めた答えを作る
- * 表に無い要求には答えを決めない。その要求を送るとテストが失敗する
+ * 表にも既定の答えにも無い要求には答えを決めない。その要求を送るとテストが失敗する
  */
 export const respond =
     (handlers: Record<string, Handler>): ApiFixture =>
     (call) => {
-        const handler = handlers[`${call.method} ${call.path}`];
+        const key = `${call.method} ${call.path}`;
+        const handler = handlers[key] ?? defaultHandlers[key];
         return typeof handler === "function" ? handler(call) : handler;
     };
 

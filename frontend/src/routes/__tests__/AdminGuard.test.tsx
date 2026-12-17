@@ -3,9 +3,8 @@ import { Route, Routes } from "react-router";
 import { vi } from "vitest";
 
 import type * as ErrorsModule from "@/components/errors";
-
-import { useUserAuthStore } from "@/stores";
 import { AdminGuard } from "@/routes/AdminGuard";
+import { useUserAuthStore } from "@/stores";
 import { renderWithProviders, resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
 

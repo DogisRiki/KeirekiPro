@@ -19,11 +19,31 @@ const mockUnauthenticated = async (page: Page): Promise<void> => {
 };
 
 /**
+ * 読んでいないお知らせの数の API(GET /notices/unread-count)に、数は0と答えさせる
+ *
+ * ログインした画面は、上部の帯に出す数を取るためにこの要求を送る。
+ * バックエンドを起動しないため、答えを決めないとこの要求は失敗し、共通のエラーの扱いが画面を移してしまう。
+ */
+const mockUnreadNoticeCount = async (page: Page): Promise<void> => {
+    await page.route("**/notices/unread-count", (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ count: 0 }),
+        }),
+    );
+};
+
+/**
  * スモークテスト: アプリが起動して主要導線が描画されること
  *
  * バックエンド無しで成立する検証に限定する。
  */
 test.describe("スモーク", () => {
+    test.beforeEach(async ({ page }) => {
+        await mockUnreadNoticeCount(page);
+    });
+
     test("ログイン画面が描画され、未捕捉エラーが発生しないこと", async ({ page }) => {
         const pageErrors: Error[] = [];
         page.on("pageerror", (error) => pageErrors.push(error));

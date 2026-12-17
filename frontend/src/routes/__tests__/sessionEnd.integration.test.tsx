@@ -103,6 +103,7 @@ describe("ログアウトしたあとの画面", () => {
                 }
                 if (!session) return json({}, 401);
                 if (path === "/users/me") return json(session);
+                if (path === "/notices/unread-count") return json({ count: 0 });
                 return path === "/resumes/resume-1" ? resume() : resumeList();
             }),
         );

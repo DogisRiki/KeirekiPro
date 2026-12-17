@@ -3,9 +3,11 @@ import { render, screen } from "@testing-library/react";
 import { LinkifiedText } from "@/components/ui";
 
 describe("LinkifiedText", () => {
-    it("http と https で始まる部分を rel=\"noopener noreferrer\" のリンクにする", () => {
+    it('http と https で始まる部分を rel="noopener noreferrer" のリンクにする', () => {
         const { container } = render(
-            <LinkifiedText text={"詳しくは https://example.com/a?b=1 を見てください。\n旧版は http://old.example.com です。"} />,
+            <LinkifiedText
+                text={"詳しくは https://example.com/a?b=1 を見てください。\n旧版は http://old.example.com です。"}
+            />,
         );
 
         const links = screen.getAllByRole("link");
@@ -17,9 +19,12 @@ describe("LinkifiedText", () => {
             expect(link).toHaveAttribute("target", "_blank");
             expect(link).toHaveAttribute("rel", "noopener noreferrer");
         }
-        expect(container).toHaveTextContent("詳しくは https://example.com/a?b=1 を見てください。 旧版は http://old.example.com です。", {
-            normalizeWhitespace: true,
-        });
+        expect(container).toHaveTextContent(
+            "詳しくは https://example.com/a?b=1 を見てください。 旧版は http://old.example.com です。",
+            {
+                normalizeWhitespace: true,
+            },
+        );
         expect(container).toHaveTextContent(/を見てください。\n旧版は/, { normalizeWhitespace: false });
         // 改行を改行のまま見せる
         expect(container.firstChild).toHaveStyle({ whiteSpace: "pre-wrap" });
@@ -47,7 +52,9 @@ describe("LinkifiedText", () => {
 
     it("HTML を文字として出す", () => {
         const { container } = render(
-            <LinkifiedText text={'<b>太字</b><img src="x" onerror="alert(1)"> https://example.com/"><script>x</script>'} />,
+            <LinkifiedText
+                text={'<b>太字</b><img src="x" onerror="alert(1)"> https://example.com/"><script>x</script>'}
+            />,
         );
 
         expect(container.querySelector("b")).toBeNull();
