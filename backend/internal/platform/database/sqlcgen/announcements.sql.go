@@ -11,6 +11,116 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const listAudienceUsers = `-- name: ListAudienceUsers :many
+SELECT id, username, email, email_verified_at, admin_mail_opt_in
+FROM users
+ORDER BY id
+`
+
+type ListAudienceUsersRow struct {
+	ID              pgtype.UUID
+	Username        pgtype.Text
+	Email           pgtype.Text
+	EmailVerifiedAt pgtype.Timestamp
+	AdminMailOptIn  bool
+}
+
+// 送り先の決め方が「全員」の送信のために、すべての利用者の、宛先の判定に使う列を ID の順に返す。
+func (q *Queries) ListAudienceUsers(ctx context.Context) ([]ListAudienceUsersRow, error) {
+	rows, err := q.db.Query(ctx, listAudienceUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAudienceUsersRow
+	for rows.Next() {
+		var i ListAudienceUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Email,
+			&i.EmailVerifiedAt,
+			&i.AdminMailOptIn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAudienceUsersByIDs = `-- name: ListAudienceUsersByIDs :many
+SELECT id, username, email, email_verified_at, admin_mail_opt_in
+FROM users
+WHERE id = ANY($1::uuid[])
+ORDER BY id
+`
+
+type ListAudienceUsersByIDsRow struct {
+	ID              pgtype.UUID
+	Username        pgtype.Text
+	Email           pgtype.Text
+	EmailVerifiedAt pgtype.Timestamp
+	AdminMailOptIn  bool
+}
+
+// ids の利用者のうち、退会していない利用者の、宛先の判定に使う列を ID の順に返す。
+func (q *Queries) ListAudienceUsersByIDs(ctx context.Context, ids []pgtype.UUID) ([]ListAudienceUsersByIDsRow, error) {
+	rows, err := q.db.Query(ctx, listAudienceUsersByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAudienceUsersByIDsRow
+	for rows.Next() {
+		var i ListAudienceUsersByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Email,
+			&i.EmailVerifiedAt,
+			&i.AdminMailOptIn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSuppressedEmailHashes = `-- name: ListSuppressedEmailHashes :many
+SELECT email_sha256
+FROM mail_suppressions
+WHERE email_sha256 = ANY($1::bytea[])
+`
+
+// hashes のうち、届かないと分かったメールアドレスの表にある SHA-256 の値を返す。
+func (q *Queries) ListSuppressedEmailHashes(ctx context.Context, hashes [][]byte) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, listSuppressedEmailHashes, hashes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var email_sha256 []byte
+		if err := rows.Scan(&email_sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, email_sha256)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserIDsWithResumes = `-- name: ListUserIDsWithResumes :many
 
 SELECT u.id
@@ -62,6 +172,48 @@ func (q *Queries) ListUserIDsWithoutResumes(ctx context.Context) ([]pgtype.UUID,
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchUsers = `-- name: SearchUsers :many
+SELECT id, username, email, created_at
+FROM users
+WHERE username ILIKE '%' || $1::text || '%' ESCAPE '\'
+   OR email ILIKE '%' || $1::text || '%' ESCAPE '\'
+ORDER BY username, id
+LIMIT 50
+`
+
+type SearchUsersRow struct {
+	ID        pgtype.UUID
+	Username  pgtype.Text
+	Email     pgtype.Text
+	CreatedAt pgtype.Timestamp
+}
+
+// 名前かメールアドレスに pattern を含む利用者を、名前の順に最大50件返す。pattern の % と _ と \ は、呼ぶ側が \ を前に付ける。
+func (q *Queries) SearchUsers(ctx context.Context, pattern string) ([]SearchUsersRow, error) {
+	rows, err := q.db.Query(ctx, searchUsers, pattern)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchUsersRow
+	for rows.Next() {
+		var i SearchUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Email,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

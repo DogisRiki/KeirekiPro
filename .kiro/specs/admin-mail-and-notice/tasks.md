@@ -51,7 +51,7 @@
   - _対象の部品: Mailer_
   - _依存: 2.1_
 
-- [ ] 2.4 送り先の決定と、メールを送るかどうかの判定と、利用者を探す処理を作る
+- [x] 2.4 送り先の決定と、メールを送るかどうかの判定と、利用者を探す処理を作る
 
   Claude は、`backend/internal/announcement/audience.go` に、送り先の決め方ごとに宛先の利用者を決め、宛先ごとにメールを送るか、送らない理由を決める処理と、`GET /api/admin/users` の利用者を探す処理を作り、使う問い合わせを `announcements.sql` に足す
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/ -run 'Audience|SearchUsers'` が通る

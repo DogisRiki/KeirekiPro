@@ -127,3 +127,13 @@ func matchResumeCount(ctx context.Context, q *sqlcgen.Queries, value string) ([]
 	}
 	return toUUIDs(ids), nil
 }
+
+// filter は、キーが key の条件を返す。一覧に無ければ ok が偽である。
+func (c Catalog) filter(key string) (Filter, bool) {
+	for _, f := range c.Filters {
+		if f.Key == key {
+			return f, true
+		}
+	}
+	return Filter{}, false
+}
