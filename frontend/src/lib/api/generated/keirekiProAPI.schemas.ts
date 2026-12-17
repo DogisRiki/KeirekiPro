@@ -28,6 +28,7 @@
  *   - プロジェクトの追加と更新は 256KB(262,144 バイト)。
  *   - `POST /api/admin/announcements` `POST /api/admin/announcements/preview` `POST /api/admin/announcements/preview/render`
  *     `POST /api/admin/announcements/test-mail` は 256KB(262,144 バイト)。
+ *   - `POST /api/admin/announcement-templates` と `PUT /api/admin/announcement-templates/{templateId}` は 256KB(262,144 バイト)。
  *   - そのほかの経路は 64KB(65,536 バイト)。
  * - 要求は、送り始めてから 30 秒以内に本文の最後まで送る。過ぎると、サーバーが受け取りを打ち切る。
  * - 入力の検査に落ちたときは 400 と、項目名ごとの文言の一覧
@@ -1138,6 +1139,55 @@ export interface AnnouncementRenderResponse {
 }
 
 /**
+ * テンプレートの作成と編集の入力。
+ */
+export interface AnnouncementTemplateInput {
+  /** テンプレートの名前(1〜50文字) */
+  name: string;
+  /** メールの件名 */
+  subject: string;
+  /** メールの本文 */
+  body: string;
+  /** 重要な連絡にするかどうか */
+  important: boolean;
+}
+
+/**
+ * テンプレート1件の中身。`updatedAt` は最後に直した日時で、作ったままなら作った日時。
+ */
+export interface AnnouncementTemplate {
+  id: string;
+  name: string;
+  subject: string;
+  body: string;
+  important: boolean;
+  updatedAt: string;
+}
+
+/**
+ * テンプレートの一覧の1行。
+ */
+export interface AnnouncementTemplateSummary {
+  id: string;
+  name: string;
+  important: boolean;
+  updatedAt: string;
+}
+
+export interface AnnouncementTemplateListResponse {
+  items: AnnouncementTemplateSummary[];
+  total: number;
+}
+
+/**
+ * 送る画面のテンプレートの欄の選択肢。
+ */
+export interface AnnouncementTemplateOption {
+  id: string;
+  name: string;
+}
+
+/**
  * 更新したあとの職務経歴書の全体
  */
 export type ResumeInfoOkResponse = ResumeInfoResponse;
@@ -1233,6 +1283,20 @@ export type ListAnnouncementsParams = {
 };
 
 export type ListAnnouncementRecipientsParams = {
+  /**
+   * 0から数えたページの番号。省くと0。
+   * @minimum 0
+   */
+  page?: PageParameter;
+  /**
+   * 1ページの件数(1〜100)。省くと20。
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: SizeParameter;
+};
+
+export type ListAnnouncementTemplatesParams = {
   /**
    * 0から数えたページの番号。省くと0。
    * @minimum 0

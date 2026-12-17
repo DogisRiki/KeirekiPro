@@ -550,6 +550,51 @@ type AnnouncementSummary struct {
 	Title  string             `json:"title"`
 }
 
+// AnnouncementTemplate テンプレート1件の中身。`updatedAt` は最後に直した日時で、作ったままなら作った日時。
+type AnnouncementTemplate struct {
+	Body      string             `json:"body"`
+	Id        openapi_types.UUID `json:"id"`
+	Important bool               `json:"important"`
+	Name      string             `json:"name"`
+	Subject   string             `json:"subject"`
+	UpdatedAt time.Time          `json:"updatedAt"`
+}
+
+// AnnouncementTemplateInput テンプレートの作成と編集の入力。
+type AnnouncementTemplateInput struct {
+	// Body メールの本文
+	Body string `json:"body"`
+
+	// Important 重要な連絡にするかどうか
+	Important bool `json:"important"`
+
+	// Name テンプレートの名前(1〜50文字)
+	Name string `json:"name"`
+
+	// Subject メールの件名
+	Subject string `json:"subject"`
+}
+
+// AnnouncementTemplateListResponse defines model for AnnouncementTemplateListResponse.
+type AnnouncementTemplateListResponse struct {
+	Items []AnnouncementTemplateSummary `json:"items"`
+	Total int                           `json:"total"`
+}
+
+// AnnouncementTemplateOption 送る画面のテンプレートの欄の選択肢。
+type AnnouncementTemplateOption struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
+// AnnouncementTemplateSummary テンプレートの一覧の1行。
+type AnnouncementTemplateSummary struct {
+	Id        openapi_types.UUID `json:"id"`
+	Important bool               `json:"important"`
+	Name      string             `json:"name"`
+	UpdatedAt time.Time          `json:"updatedAt"`
+}
+
 // AnnouncementTestMailRequest テストのメールの要求。送り先の項目は持たない。
 type AnnouncementTestMailRequest struct {
 	// Mail メールの件名と本文と、重要な連絡かどうか。件名は1〜100文字、本文は1〜10000文字。
@@ -1152,6 +1197,9 @@ type Size = int
 // SnsPlatformId defines model for SnsPlatformId.
 type SnsPlatformId = string
 
+// TemplateId defines model for TemplateId.
+type TemplateId = openapi_types.UUID
+
 // TwoFactorChallengeCookie defines model for TwoFactorChallengeCookie.
 type TwoFactorChallengeCookie = string
 
@@ -1201,6 +1249,51 @@ type ResumeInfoOk = ResumeInfoResponse
 //
 // Examples: {"errors":{"resumeName":["職務経歴書名は入力必須です。"]},"message":"入力エラーがあります。"}
 type Unauthorized = ErrorResponse
+
+// ListAnnouncementTemplatesParams defines parameters for ListAnnouncementTemplates.
+type ListAnnouncementTemplatesParams struct {
+	// Page 0から数えたページの番号。省くと0。
+	Page *Page `form:"page,omitempty" json:"page,omitempty"`
+
+	// Size 1ページの件数(1〜100)。省くと20。
+	Size *Size `form:"size,omitempty" json:"size,omitempty"`
+}
+
+// CreateAnnouncementTemplateParams defines parameters for CreateAnnouncementTemplate.
+type CreateAnnouncementTemplateParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+}
+
+// DeleteAnnouncementTemplateParams defines parameters for DeleteAnnouncementTemplate.
+type DeleteAnnouncementTemplateParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+}
+
+// UpdateAnnouncementTemplateParams defines parameters for UpdateAnnouncementTemplate.
+type UpdateAnnouncementTemplateParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+}
 
 // ListAnnouncementsParams defines parameters for ListAnnouncements.
 type ListAnnouncementsParams struct {
@@ -1681,6 +1774,12 @@ type ChangePasswordParams struct {
 	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
 }
 
+// CreateAnnouncementTemplateJSONRequestBody defines body for CreateAnnouncementTemplate for application/json ContentType.
+type CreateAnnouncementTemplateJSONRequestBody = AnnouncementTemplateInput
+
+// UpdateAnnouncementTemplateJSONRequestBody defines body for UpdateAnnouncementTemplate for application/json ContentType.
+type UpdateAnnouncementTemplateJSONRequestBody = AnnouncementTemplateInput
+
 // CreateAnnouncementJSONRequestBody defines body for CreateAnnouncement for application/json ContentType.
 type CreateAnnouncementJSONRequestBody = AnnouncementInput
 
@@ -1785,6 +1884,24 @@ type ServerInterface interface {
 	// GetAnnouncementCatalog 用途、差し込みの項目、絞り込みの条件の一覧
 	// (GET /api/admin/announcement-catalog)
 	GetAnnouncementCatalog(w http.ResponseWriter, r *http.Request)
+	// ListAnnouncementTemplates テンプレートの一覧
+	// (GET /api/admin/announcement-templates)
+	ListAnnouncementTemplates(w http.ResponseWriter, r *http.Request, params ListAnnouncementTemplatesParams)
+	// CreateAnnouncementTemplate テンプレートを作る
+	// (POST /api/admin/announcement-templates)
+	CreateAnnouncementTemplate(w http.ResponseWriter, r *http.Request, params CreateAnnouncementTemplateParams)
+	// ListAnnouncementTemplateOptions 送る画面のテンプレートの選択肢
+	// (GET /api/admin/announcement-templates/options)
+	ListAnnouncementTemplateOptions(w http.ResponseWriter, r *http.Request)
+	// DeleteAnnouncementTemplate テンプレートを消す
+	// (DELETE /api/admin/announcement-templates/{templateId})
+	DeleteAnnouncementTemplate(w http.ResponseWriter, r *http.Request, templateId TemplateId, params DeleteAnnouncementTemplateParams)
+	// GetAnnouncementTemplate テンプレートの中身
+	// (GET /api/admin/announcement-templates/{templateId})
+	GetAnnouncementTemplate(w http.ResponseWriter, r *http.Request, templateId TemplateId)
+	// UpdateAnnouncementTemplate テンプレートを直す
+	// (PUT /api/admin/announcement-templates/{templateId})
+	UpdateAnnouncementTemplate(w http.ResponseWriter, r *http.Request, templateId TemplateId, params UpdateAnnouncementTemplateParams)
 	// ListAnnouncements 送った記録の一覧
 	// (GET /api/admin/announcements)
 	ListAnnouncements(w http.ResponseWriter, r *http.Request, params ListAnnouncementsParams)
@@ -1984,6 +2101,278 @@ func (siw *ServerInterfaceWrapper) GetAnnouncementCatalog(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAnnouncementCatalog(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAnnouncementTemplates operation middleware
+func (siw *ServerInterfaceWrapper) ListAnnouncementTemplates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAnnouncementTemplatesParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "size" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "size", r.URL.Query(), &params.Size, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "size"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "size", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAnnouncementTemplates(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAnnouncementTemplate operation middleware
+func (siw *ServerInterfaceWrapper) CreateAnnouncementTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateAnnouncementTemplateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAnnouncementTemplate(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAnnouncementTemplateOptions operation middleware
+func (siw *ServerInterfaceWrapper) ListAnnouncementTemplateOptions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAnnouncementTemplateOptions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAnnouncementTemplate operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAnnouncementTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "templateId" -------------
+	var templateId TemplateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "templateId", r.PathValue("templateId"), &templateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "templateId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteAnnouncementTemplateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAnnouncementTemplate(w, r, templateId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAnnouncementTemplate operation middleware
+func (siw *ServerInterfaceWrapper) GetAnnouncementTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "templateId" -------------
+	var templateId TemplateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "templateId", r.PathValue("templateId"), &templateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "templateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAnnouncementTemplate(w, r, templateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateAnnouncementTemplate operation middleware
+func (siw *ServerInterfaceWrapper) UpdateAnnouncementTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "templateId" -------------
+	var templateId TemplateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "templateId", r.PathValue("templateId"), &templateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "templateId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateAnnouncementTemplateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateAnnouncementTemplate(w, r, templateId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5105,6 +5494,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/announcements/{announcementId}/cancel", wrapper.CancelAnnouncement)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/announcements/{announcementId}/withdraw-notice", wrapper.WithdrawAnnouncementNotice)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/announcements/{announcementId}/recipients", wrapper.ListAnnouncementRecipients)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/announcement-templates", wrapper.ListAnnouncementTemplates)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/announcement-templates", wrapper.CreateAnnouncementTemplate)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/announcement-templates/options", wrapper.ListAnnouncementTemplateOptions)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/announcement-templates/{templateId}", wrapper.DeleteAnnouncementTemplate)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/announcement-templates/{templateId}", wrapper.GetAnnouncementTemplate)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/announcement-templates/{templateId}", wrapper.UpdateAnnouncementTemplate)
 
 	return m
 }
@@ -5201,6 +5596,547 @@ type GetAnnouncementCatalog500JSONResponse struct {
 }
 
 func (response GetAnnouncementCatalog500JSONResponse) VisitGetAnnouncementCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnnouncementTemplatesRequestObject struct {
+	Params ListAnnouncementTemplatesParams
+}
+
+type ListAnnouncementTemplatesResponseObject interface {
+	VisitListAnnouncementTemplatesResponse(w http.ResponseWriter) error
+}
+
+type ListAnnouncementTemplates200JSONResponse AnnouncementTemplateListResponse
+
+func (response ListAnnouncementTemplates200JSONResponse) VisitListAnnouncementTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnnouncementTemplates400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListAnnouncementTemplates400JSONResponse) VisitListAnnouncementTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnnouncementTemplates401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListAnnouncementTemplates401JSONResponse) VisitListAnnouncementTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnnouncementTemplates403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListAnnouncementTemplates403JSONResponse) VisitListAnnouncementTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnnouncementTemplates500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response ListAnnouncementTemplates500JSONResponse) VisitListAnnouncementTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnnouncementTemplateRequestObject struct {
+	Params CreateAnnouncementTemplateParams
+	Body   *CreateAnnouncementTemplateJSONRequestBody
+}
+
+type CreateAnnouncementTemplateResponseObject interface {
+	VisitCreateAnnouncementTemplateResponse(w http.ResponseWriter) error
+}
+
+type CreateAnnouncementTemplate201JSONResponse AnnouncementTemplate
+
+func (response CreateAnnouncementTemplate201JSONResponse) VisitCreateAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnnouncementTemplate400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateAnnouncementTemplate400JSONResponse) VisitCreateAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnnouncementTemplate401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CreateAnnouncementTemplate401JSONResponse) VisitCreateAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnnouncementTemplate403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateAnnouncementTemplate403JSONResponse) VisitCreateAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAnnouncementTemplate500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response CreateAnnouncementTemplate500JSONResponse) VisitCreateAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnnouncementTemplateOptionsRequestObject struct {
+}
+
+type ListAnnouncementTemplateOptionsResponseObject interface {
+	VisitListAnnouncementTemplateOptionsResponse(w http.ResponseWriter) error
+}
+
+type ListAnnouncementTemplateOptions200JSONResponse []AnnouncementTemplateOption
+
+func (response ListAnnouncementTemplateOptions200JSONResponse) VisitListAnnouncementTemplateOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnnouncementTemplateOptions401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListAnnouncementTemplateOptions401JSONResponse) VisitListAnnouncementTemplateOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnnouncementTemplateOptions403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListAnnouncementTemplateOptions403JSONResponse) VisitListAnnouncementTemplateOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAnnouncementTemplateOptions500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response ListAnnouncementTemplateOptions500JSONResponse) VisitListAnnouncementTemplateOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnnouncementTemplateRequestObject struct {
+	TemplateId TemplateId `json:"templateId"`
+	Params     DeleteAnnouncementTemplateParams
+}
+
+type DeleteAnnouncementTemplateResponseObject interface {
+	VisitDeleteAnnouncementTemplateResponse(w http.ResponseWriter) error
+}
+
+type DeleteAnnouncementTemplate204Response struct {
+}
+
+func (response DeleteAnnouncementTemplate204Response) VisitDeleteAnnouncementTemplateResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAnnouncementTemplate400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeleteAnnouncementTemplate400JSONResponse) VisitDeleteAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnnouncementTemplate401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeleteAnnouncementTemplate401JSONResponse) VisitDeleteAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnnouncementTemplate403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteAnnouncementTemplate403JSONResponse) VisitDeleteAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnnouncementTemplate404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteAnnouncementTemplate404JSONResponse) VisitDeleteAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAnnouncementTemplate500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response DeleteAnnouncementTemplate500JSONResponse) VisitDeleteAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnnouncementTemplateRequestObject struct {
+	TemplateId TemplateId `json:"templateId"`
+}
+
+type GetAnnouncementTemplateResponseObject interface {
+	VisitGetAnnouncementTemplateResponse(w http.ResponseWriter) error
+}
+
+type GetAnnouncementTemplate200JSONResponse AnnouncementTemplate
+
+func (response GetAnnouncementTemplate200JSONResponse) VisitGetAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnnouncementTemplate400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetAnnouncementTemplate400JSONResponse) VisitGetAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnnouncementTemplate401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetAnnouncementTemplate401JSONResponse) VisitGetAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnnouncementTemplate403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetAnnouncementTemplate403JSONResponse) VisitGetAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnnouncementTemplate404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetAnnouncementTemplate404JSONResponse) VisitGetAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAnnouncementTemplate500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response GetAnnouncementTemplate500JSONResponse) VisitGetAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAnnouncementTemplateRequestObject struct {
+	TemplateId TemplateId `json:"templateId"`
+	Params     UpdateAnnouncementTemplateParams
+	Body       *UpdateAnnouncementTemplateJSONRequestBody
+}
+
+type UpdateAnnouncementTemplateResponseObject interface {
+	VisitUpdateAnnouncementTemplateResponse(w http.ResponseWriter) error
+}
+
+type UpdateAnnouncementTemplate200JSONResponse AnnouncementTemplate
+
+func (response UpdateAnnouncementTemplate200JSONResponse) VisitUpdateAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAnnouncementTemplate400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateAnnouncementTemplate400JSONResponse) VisitUpdateAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAnnouncementTemplate401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateAnnouncementTemplate401JSONResponse) VisitUpdateAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAnnouncementTemplate403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateAnnouncementTemplate403JSONResponse) VisitUpdateAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAnnouncementTemplate404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateAnnouncementTemplate404JSONResponse) VisitUpdateAnnouncementTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAnnouncementTemplate500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response UpdateAnnouncementTemplate500JSONResponse) VisitUpdateAnnouncementTemplateResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -10155,6 +11091,24 @@ type StrictServerInterface interface {
 	// GetAnnouncementCatalog 用途、差し込みの項目、絞り込みの条件の一覧
 	// (GET /api/admin/announcement-catalog)
 	GetAnnouncementCatalog(ctx context.Context, request GetAnnouncementCatalogRequestObject) (GetAnnouncementCatalogResponseObject, error)
+	// ListAnnouncementTemplates テンプレートの一覧
+	// (GET /api/admin/announcement-templates)
+	ListAnnouncementTemplates(ctx context.Context, request ListAnnouncementTemplatesRequestObject) (ListAnnouncementTemplatesResponseObject, error)
+	// CreateAnnouncementTemplate テンプレートを作る
+	// (POST /api/admin/announcement-templates)
+	CreateAnnouncementTemplate(ctx context.Context, request CreateAnnouncementTemplateRequestObject) (CreateAnnouncementTemplateResponseObject, error)
+	// ListAnnouncementTemplateOptions 送る画面のテンプレートの選択肢
+	// (GET /api/admin/announcement-templates/options)
+	ListAnnouncementTemplateOptions(ctx context.Context, request ListAnnouncementTemplateOptionsRequestObject) (ListAnnouncementTemplateOptionsResponseObject, error)
+	// DeleteAnnouncementTemplate テンプレートを消す
+	// (DELETE /api/admin/announcement-templates/{templateId})
+	DeleteAnnouncementTemplate(ctx context.Context, request DeleteAnnouncementTemplateRequestObject) (DeleteAnnouncementTemplateResponseObject, error)
+	// GetAnnouncementTemplate テンプレートの中身
+	// (GET /api/admin/announcement-templates/{templateId})
+	GetAnnouncementTemplate(ctx context.Context, request GetAnnouncementTemplateRequestObject) (GetAnnouncementTemplateResponseObject, error)
+	// UpdateAnnouncementTemplate テンプレートを直す
+	// (PUT /api/admin/announcement-templates/{templateId})
+	UpdateAnnouncementTemplate(ctx context.Context, request UpdateAnnouncementTemplateRequestObject) (UpdateAnnouncementTemplateResponseObject, error)
 	// ListAnnouncements 送った記録の一覧
 	// (GET /api/admin/announcements)
 	ListAnnouncements(ctx context.Context, request ListAnnouncementsRequestObject) (ListAnnouncementsResponseObject, error)
@@ -10396,6 +11350,176 @@ func (sh *strictHandler) GetAnnouncementCatalog(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAnnouncementCatalogResponseObject); ok {
 		if err := validResponse.VisitGetAnnouncementCatalogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAnnouncementTemplates operation middleware
+func (sh *strictHandler) ListAnnouncementTemplates(w http.ResponseWriter, r *http.Request, params ListAnnouncementTemplatesParams) {
+	var request ListAnnouncementTemplatesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAnnouncementTemplates(ctx, request.(ListAnnouncementTemplatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAnnouncementTemplates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAnnouncementTemplatesResponseObject); ok {
+		if err := validResponse.VisitListAnnouncementTemplatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAnnouncementTemplate operation middleware
+func (sh *strictHandler) CreateAnnouncementTemplate(w http.ResponseWriter, r *http.Request, params CreateAnnouncementTemplateParams) {
+	var request CreateAnnouncementTemplateRequestObject
+
+	request.Params = params
+
+	var body CreateAnnouncementTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateAnnouncementTemplate(ctx, request.(CreateAnnouncementTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAnnouncementTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAnnouncementTemplateResponseObject); ok {
+		if err := validResponse.VisitCreateAnnouncementTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAnnouncementTemplateOptions operation middleware
+func (sh *strictHandler) ListAnnouncementTemplateOptions(w http.ResponseWriter, r *http.Request) {
+	var request ListAnnouncementTemplateOptionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAnnouncementTemplateOptions(ctx, request.(ListAnnouncementTemplateOptionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAnnouncementTemplateOptions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAnnouncementTemplateOptionsResponseObject); ok {
+		if err := validResponse.VisitListAnnouncementTemplateOptionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAnnouncementTemplate operation middleware
+func (sh *strictHandler) DeleteAnnouncementTemplate(w http.ResponseWriter, r *http.Request, templateId TemplateId, params DeleteAnnouncementTemplateParams) {
+	var request DeleteAnnouncementTemplateRequestObject
+
+	request.TemplateId = templateId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAnnouncementTemplate(ctx, request.(DeleteAnnouncementTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAnnouncementTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAnnouncementTemplateResponseObject); ok {
+		if err := validResponse.VisitDeleteAnnouncementTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAnnouncementTemplate operation middleware
+func (sh *strictHandler) GetAnnouncementTemplate(w http.ResponseWriter, r *http.Request, templateId TemplateId) {
+	var request GetAnnouncementTemplateRequestObject
+
+	request.TemplateId = templateId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAnnouncementTemplate(ctx, request.(GetAnnouncementTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAnnouncementTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAnnouncementTemplateResponseObject); ok {
+		if err := validResponse.VisitGetAnnouncementTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateAnnouncementTemplate operation middleware
+func (sh *strictHandler) UpdateAnnouncementTemplate(w http.ResponseWriter, r *http.Request, templateId TemplateId, params UpdateAnnouncementTemplateParams) {
+	var request UpdateAnnouncementTemplateRequestObject
+
+	request.TemplateId = templateId
+	request.Params = params
+
+	var body UpdateAnnouncementTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateAnnouncementTemplate(ctx, request.(UpdateAnnouncementTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateAnnouncementTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateAnnouncementTemplateResponseObject); ok {
+		if err := validResponse.VisitUpdateAnnouncementTemplateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

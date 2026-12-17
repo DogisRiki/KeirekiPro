@@ -154,7 +154,7 @@
   - 受入基準とテストの対応: 要件1の受入基準3は `announcements_test.go` の「役割 ADMIN の無い利用者の、このタスクで足した各経路は 403 で、偽の Service が呼ばれない」、要件11の受入基準7は「送った記録を消す経路が無い」、要件2の受入基準5は「入力の誤りを欄の名前ごとの文で 400 にする」、要件6の受入基準5は「テストのメールの要求の知らない欄を読み捨て、Service にログインしている利用者の ID だけを渡す」で確かめる。要件7の受入基準4と要件10の受入基準6は「取り消しと取り下げの、状態が合わない誤りを 409 に、見つからない誤りを 404 にする」、要件7の受入基準2は「scheduledAt を日本の時刻に直して Service に渡し、答えの scheduledAt に +09:00 を付ける」で確かめる。要件12の受入基準1から3は「テストのための用途と差し込みの項目と条件を足した Catalog の答えに、それらの名前と説明と選択肢が出て、Value と Match を返さない」で確かめる。本文の上限は `bodylimit_test.go` の「送信の4つの経路は 256KB まで受け付ける」で確かめる
   - _要件: 1.3, 2.5, 6.5, 7.2, 7.4, 10.6, 11.7, 12.1, 12.2, 12.3_
 
-- [ ] 3.3 管理者のテンプレートの受け口を作る
+- [x] 3.3 管理者のテンプレートの受け口を作る
 
   Claude は、`backend/api/openapi.yaml` に `/api/admin/announcement-templates` の下の経路と型を足して生成し直し、`backend/internal/httpapi/announcements.go` と `announcementresponses.go` に、`Service` を呼んで答えに詰め替える処理を足し、`server.go` の `routes` に受け口を足し、`bodylimit.go` に `/api/admin/announcement-templates` の POST と PUT の上限 256KB を足す。
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/httpapi/...` が通る

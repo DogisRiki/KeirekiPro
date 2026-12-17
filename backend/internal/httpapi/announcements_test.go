@@ -27,6 +27,9 @@ var adminUserID = uuid.MustParse("3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f")
 // sampleAnnouncementID は、管理者の受け口のテストの送信の ID である。
 var sampleAnnouncementID = uuid.MustParse("9e8d7c6b-5a49-4382-8170-6f5e4d3c2b1a")
 
+// sampleTemplateID は、管理者の受け口のテストのテンプレートの ID である。
+var sampleTemplateID = uuid.MustParse("5b4a3928-1706-4f5e-8d4c-3b2a19087f6e")
+
 // testCSRF は、偽の送信の検査に通る Cookie とヘッダの値である。
 const testCSRF = "4f1c2b7e-1d2a-4c3b-9e8f-0a1b2c3d4e5f"
 
@@ -47,6 +50,10 @@ type fakeAnnouncements struct {
 	recipient announcement.RecipientPage
 	input     announcement.Input
 	testMail  announcement.TestMailInput
+	templates announcement.TemplatePage
+	options   []announcement.TemplateOption
+	template  announcement.Template
+	tplInput  announcement.TemplateInput
 }
 
 func (f *fakeAnnouncements) record(op, format string, args ...any) error {
@@ -107,6 +114,36 @@ func (f *fakeAnnouncements) ListRecipients(
 	_ context.Context, id uuid.UUID, page, size int,
 ) (announcement.RecipientPage, error) {
 	return f.recipient, f.record("ListRecipients", "%s,%d,%d", id, page, size)
+}
+
+func (f *fakeAnnouncements) ListTemplates(_ context.Context, page, size int) (announcement.TemplatePage, error) {
+	return f.templates, f.record("ListTemplates", "%d,%d", page, size)
+}
+
+func (f *fakeAnnouncements) TemplateOptions(_ context.Context) ([]announcement.TemplateOption, error) {
+	return f.options, f.record("TemplateOptions", "")
+}
+
+func (f *fakeAnnouncements) CreateTemplate(
+	_ context.Context, adminID uuid.UUID, in announcement.TemplateInput,
+) (uuid.UUID, error) {
+	f.tplInput = in
+	return sampleTemplateID, f.record("CreateTemplate", "%s", adminID)
+}
+
+func (f *fakeAnnouncements) GetTemplate(_ context.Context, id uuid.UUID) (announcement.Template, error) {
+	return f.template, f.record("GetTemplate", "%s", id)
+}
+
+func (f *fakeAnnouncements) UpdateTemplate(
+	_ context.Context, adminID, id uuid.UUID, in announcement.TemplateInput,
+) error {
+	f.tplInput = in
+	return f.record("UpdateTemplate", "%s,%s", adminID, id)
+}
+
+func (f *fakeAnnouncements) DeleteTemplate(_ context.Context, id uuid.UUID) error {
+	return f.record("DeleteTemplate", "%s", id)
 }
 
 // adminServer は、役割 roles を持つ adminUserID がログインした状態で、ログインを求める段と管理者の処理 svc をつないだ
@@ -691,6 +728,245 @@ func TestAnnouncements_NoLoginUser(t *testing.T) {
 		if err := call(); !errors.Is(err, errNoLoginUser) {
 			t.Errorf("%s の誤り = %v, want errNoLoginUser", name, err)
 		}
+	}
+	if len(svc.calls) != 0 {
+		t.Errorf("処理の呼び出し = %q, want 呼び出し無し", svc.calls)
+	}
+}
+
+// templateInputBody は、テンプレートの作成と編集の要求の本文である。
+const templateInputBody = `{"name":"終了のお知らせ","subject":"件名","body":"本文","important":true}`
+
+// templateBase は、テンプレートの経路の基である。
+const templateBase = "/api/admin/announcement-templates"
+
+// templateOperations は、テンプレートの6つの操作を、管理者が送ったときの状態の番号と処理の呼び出しとともに返す。
+func templateOperations() []adminOperation {
+	admin, id := adminUserID.String(), sampleTemplateID.String()
+	return []adminOperation{
+		{http.MethodGet, templateBase, "", http.StatusOK, []string{"ListTemplates(0,20)"}},
+		{
+			http.MethodPost, templateBase, templateInputBody, http.StatusCreated,
+			[]string{"CreateTemplate(" + admin + ")", "GetTemplate(" + id + ")"},
+		},
+		{http.MethodGet, templateBase + "/options", "", http.StatusOK, []string{"TemplateOptions()"}},
+		{http.MethodGet, templateBase + "/" + id, "", http.StatusOK, []string{"GetTemplate(" + id + ")"}},
+		{
+			http.MethodPut, templateBase + "/" + id, templateInputBody, http.StatusOK,
+			[]string{"UpdateTemplate(" + admin + "," + id + ")", "GetTemplate(" + id + ")"},
+		},
+		{http.MethodDelete, templateBase + "/" + id, "", http.StatusNoContent, []string{"DeleteTemplate(" + id + ")"}},
+	}
+}
+
+// 要件1.3: 役割 ADMIN の無い利用者のテンプレートの各経路は 403 で、偽の Service が呼ばれないことを確かめる。
+// 役割 ADMIN の利用者の要求は、同じ経路で処理に届く。
+func TestAnnouncementTemplates_NonAdminForbidden(t *testing.T) {
+	for _, op := range templateOperations() {
+		t.Run(op.method+" "+op.target, func(t *testing.T) {
+			svc := &fakeAnnouncements{}
+			rec := sendAdmin(adminServer(svc, "USER"), op.method, op.target, op.body)
+			assertAdminBody(t, rec, http.StatusForbidden, `{"message":"アクセス権限がありません。"}`)
+			if len(svc.calls) != 0 {
+				t.Errorf("処理の呼び出し = %q, want 呼び出し無し", svc.calls)
+			}
+
+			svc = &fakeAnnouncements{}
+			rec = sendAdmin(adminServer(svc, "ADMIN"), op.method, op.target, op.body)
+			if rec.Code != op.status || !slices.Equal(svc.calls, op.calls) {
+				t.Errorf("管理者の応答 = %d 呼び出し %q, want %d %q", rec.Code, svc.calls, op.status, op.calls)
+			}
+		})
+	}
+}
+
+// 要件8.1: 同じ名前と長すぎる名前を、作成と編集のどちらでも欄の名前ごとの文で 400 にし、テンプレートを読み直さないことを
+// 確かめる。要求の名前と件名と本文と重要な連絡が、そのまま Service に渡ることも確かめる。
+func TestAnnouncementTemplates_InputErrors(t *testing.T) {
+	id := sampleTemplateID.String()
+	for _, msg := range []string{"同じ名前のテンプレートが既に存在します。", "テンプレート名は50文字以内で入力してください。"} {
+		for _, tc := range []struct{ method, target, op string }{
+			{http.MethodPost, templateBase, "CreateTemplate"},
+			{http.MethodPut, templateBase + "/" + id, "UpdateTemplate"},
+		} {
+			t.Run(tc.op+" "+msg, func(t *testing.T) {
+				svc := &fakeAnnouncements{errs: map[string]error{tc.op: &announcement.Error{
+					Status: http.StatusBadRequest, Message: "入力エラーがあります。",
+					Errors: map[string][]string{"name": {msg}},
+				}}}
+				rec := sendAdmin(adminServer(svc, "ADMIN"), tc.method, tc.target, templateInputBody)
+				assertAdminBody(t, rec, http.StatusBadRequest,
+					`{"message":"入力エラーがあります。","errors":{"name":["`+msg+`"]}}`)
+				if len(svc.calls) != 1 || strings.HasPrefix(svc.calls[0], "GetTemplate") {
+					t.Errorf("呼び出し = %q, want %s だけ", svc.calls, tc.op)
+				}
+				want := announcement.TemplateInput{Name: "終了のお知らせ", Subject: "件名", Body: "本文", Important: true}
+				if svc.tplInput != want {
+					t.Errorf("入力 = %+v, want %+v", svc.tplInput, want)
+				}
+			})
+		}
+	}
+
+	t.Run("読む前に断る誤り", func(t *testing.T) {
+		for _, tc := range []struct{ method, target, body string }{
+			{http.MethodGet, templateBase + "?page=-1", ""},
+			{http.MethodGet, templateBase + "?size=0", ""},
+			{http.MethodGet, templateBase + "?size=101", ""},
+			{http.MethodGet, templateBase + "/not-a-uuid", ""},
+			{http.MethodPut, templateBase + "/not-a-uuid", templateInputBody},
+			{http.MethodDelete, templateBase + "/not-a-uuid", ""},
+			{http.MethodPost, templateBase, `{"name":`},
+			{http.MethodPut, templateBase + "/" + id, `{"name":1}`},
+		} {
+			svc := &fakeAnnouncements{}
+			rec := sendAdmin(adminServer(svc, "ADMIN"), tc.method, tc.target, tc.body)
+			if rec.Code != http.StatusBadRequest || rec.Body.String() != errorBody400 || len(svc.calls) != 0 {
+				t.Errorf("%s %s = %d %s 呼び出し %q, want 400 と呼び出し無し",
+					tc.method, tc.target, rec.Code, rec.Body.String(), svc.calls)
+			}
+		}
+	})
+
+	t.Run("範囲の端の page と size は受け付ける", func(t *testing.T) {
+		svc := &fakeAnnouncements{}
+		rec := sendAdmin(adminServer(svc, "ADMIN"), http.MethodGet, templateBase+"?page=3&size=100", "")
+		if rec.Code != http.StatusOK || !slices.Equal(svc.calls, []string{"ListTemplates(3,100)"}) {
+			t.Errorf("応答 = %d 呼び出し %q", rec.Code, svc.calls)
+		}
+		svc = &fakeAnnouncements{}
+		rec = sendAdmin(adminServer(svc, "ADMIN"), http.MethodGet, templateBase+"?page=0&size=1", "")
+		if rec.Code != http.StatusOK || !slices.Equal(svc.calls, []string{"ListTemplates(0,1)"}) {
+			t.Errorf("応答 = %d 呼び出し %q", rec.Code, svc.calls)
+		}
+	})
+}
+
+// 要件8.5: DELETE で偽の Service の削除が呼ばれ、本文の無い 204 を返すことと、見つからないテンプレートの削除と読み出しと
+// 編集は 404 にすることを確かめる。
+func TestAnnouncementTemplates_Delete(t *testing.T) {
+	id := sampleTemplateID.String()
+	svc := &fakeAnnouncements{}
+	rec := sendAdmin(adminServer(svc, "ADMIN"), http.MethodDelete, templateBase+"/"+id, "")
+	assertAdminBody(t, rec, http.StatusNoContent, "")
+	if !slices.Equal(svc.calls, []string{"DeleteTemplate(" + id + ")"}) {
+		t.Errorf("呼び出し = %q", svc.calls)
+	}
+
+	notFound := &announcement.Error{
+		Status: http.StatusNotFound, Message: "テンプレートが見つかりません。", Errors: map[string][]string{},
+	}
+	for _, tc := range []struct{ method, op, body string }{
+		{http.MethodDelete, "DeleteTemplate", ""},
+		{http.MethodGet, "GetTemplate", ""},
+		{http.MethodPut, "UpdateTemplate", templateInputBody},
+	} {
+		svc := &fakeAnnouncements{errs: map[string]error{tc.op: notFound}}
+		rec := sendAdmin(adminServer(svc, "ADMIN"), tc.method, templateBase+"/"+id, tc.body)
+		assertAdminBody(t, rec, http.StatusNotFound, `{"message":"テンプレートが見つかりません。","errors":{}}`)
+		if len(svc.calls) != 1 {
+			t.Errorf("%s の呼び出し = %q, want 1つ", tc.method, svc.calls)
+		}
+	}
+}
+
+// テンプレートの一覧と選択肢と中身を、答えの本文の形に詰め替え、日時に +09:00 を付けることを確かめる。
+func TestAnnouncementTemplates_ResponseBodies(t *testing.T) {
+	id, other := sampleTemplateID, uuid.MustParse("6c5b4a39-2817-4a6f-9e5d-4c3b2a190807")
+	updated := time.Date(2027, 3, 31, 1, 2, 3, 0, time.UTC)
+	tpl := announcement.Template{
+		ID: id, Name: "終了のお知らせ", Subject: "件名", Body: "本文", Important: true, UpdatedAt: updated,
+	}
+	tplBody := `{"id":"` + id.String() + `","name":"終了のお知らせ","subject":"件名","body":"本文","important":true,` +
+		`"updatedAt":"2027-03-31T10:02:03+09:00"}`
+
+	for _, tc := range []struct {
+		name         string
+		svc          *fakeAnnouncements
+		method, path string
+		body         string
+		status       int
+		want         string
+	}{
+		{
+			"一覧",
+			&fakeAnnouncements{templates: announcement.TemplatePage{Total: 21, Items: []announcement.TemplateSummary{
+				{ID: id, Name: "終了のお知らせ", Important: true, UpdatedAt: updated},
+				{ID: other, Name: "メンテナンス", UpdatedAt: updated.Add(time.Hour)},
+			}}},
+			http.MethodGet, templateBase, "", http.StatusOK,
+			`{"items":[{"id":"` + id.String() + `","name":"終了のお知らせ","important":true,` +
+				`"updatedAt":"2027-03-31T10:02:03+09:00"},{"id":"` + other.String() + `","name":"メンテナンス",` +
+				`"important":false,"updatedAt":"2027-03-31T11:02:03+09:00"}],"total":21}`,
+		},
+		{
+			"空の一覧", &fakeAnnouncements{}, http.MethodGet, templateBase, "", http.StatusOK,
+			`{"items":[],"total":0}`,
+		},
+		{
+			"選択肢",
+			&fakeAnnouncements{options: []announcement.TemplateOption{{ID: id, Name: "終了のお知らせ"}, {ID: other, Name: "メンテナンス"}}},
+			http.MethodGet, templateBase + "/options", "", http.StatusOK,
+			`[{"id":"` + id.String() + `","name":"終了のお知らせ"},{"id":"` + other.String() + `","name":"メンテナンス"}]`,
+		},
+		{"空の選択肢", &fakeAnnouncements{}, http.MethodGet, templateBase + "/options", "", http.StatusOK, `[]`},
+		{"中身", &fakeAnnouncements{template: tpl}, http.MethodGet, templateBase + "/" + id.String(), "", http.StatusOK, tplBody},
+		{
+			"作ったテンプレート", &fakeAnnouncements{template: tpl}, http.MethodPost, templateBase, templateInputBody,
+			http.StatusCreated, tplBody,
+		},
+		{
+			"直したテンプレート", &fakeAnnouncements{template: tpl}, http.MethodPut, templateBase + "/" + id.String(),
+			templateInputBody, http.StatusOK, tplBody,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := sendAdmin(adminServer(tc.svc, "ADMIN"), tc.method, tc.path, tc.body)
+			assertAdminBody(t, rec, tc.status, tc.want)
+		})
+	}
+}
+
+// Service が想定外の誤りを返したときは、テンプレートのどの操作も 500 で答え、作ったあとと直したあとに中身を読めない
+// ときも 500 で答えることを確かめる。
+func TestAnnouncementTemplates_UnexpectedErrors(t *testing.T) {
+	for _, op := range templateOperations() {
+		name := operationName(op)
+		t.Run(op.method+" "+name, func(t *testing.T) {
+			svc := &fakeAnnouncements{errs: map[string]error{name: errors.New("つながらない")}}
+			rec := sendAdmin(adminServer(svc, "ADMIN"), op.method, op.target, op.body)
+			assertAdminBody(t, rec, http.StatusInternalServerError, `{"message":"予期せぬエラーが発生しました。","errors":{}}`)
+			if len(svc.calls) != 1 {
+				t.Errorf("呼び出し = %q, want 1つ", svc.calls)
+			}
+		})
+	}
+
+	for _, op := range templateOperations() {
+		if op.method != http.MethodPost && op.method != http.MethodPut {
+			continue
+		}
+		svc := &fakeAnnouncements{errs: map[string]error{"GetTemplate": errors.New("つながらない")}}
+		rec := sendAdmin(adminServer(svc, "ADMIN"), op.method, op.target, op.body)
+		if rec.Code != http.StatusInternalServerError || len(svc.calls) != 2 {
+			t.Errorf("%s のあとに中身を読めない = %d 呼び出し %q, want 500", op.method, rec.Code, svc.calls)
+		}
+	}
+}
+
+// ログインした利用者の ID が context に無いときは、テンプレートの作成と編集が、処理を呼ばずに errNoLoginUser を返すことを
+// 確かめる。
+func TestAnnouncementTemplates_NoLoginUser(t *testing.T) {
+	svc := &fakeAnnouncements{}
+	h := newAnnouncementHandlers(svc)
+	ctx := context.Background()
+	body := &gen.AnnouncementTemplateInput{Name: "n", Subject: "s", Body: "b"}
+	if _, err := h.CreateAnnouncementTemplate(ctx, gen.CreateAnnouncementTemplateRequestObject{Body: body}); !errors.Is(err, errNoLoginUser) {
+		t.Errorf("作成の誤り = %v, want errNoLoginUser", err)
+	}
+	_, err := h.UpdateAnnouncementTemplate(ctx, gen.UpdateAnnouncementTemplateRequestObject{TemplateId: sampleTemplateID, Body: body})
+	if !errors.Is(err, errNoLoginUser) {
+		t.Errorf("編集の誤り = %v, want errNoLoginUser", err)
 	}
 	if len(svc.calls) != 0 {
 		t.Errorf("処理の呼び出し = %q, want 呼び出し無し", svc.calls)

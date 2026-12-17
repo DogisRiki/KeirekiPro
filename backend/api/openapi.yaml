@@ -29,6 +29,7 @@ info:
       - プロジェクトの追加と更新は 256KB(262,144 バイト)。
       - `POST /api/admin/announcements` `POST /api/admin/announcements/preview` `POST /api/admin/announcements/preview/render`
         `POST /api/admin/announcements/test-mail` は 256KB(262,144 バイト)。
+      - `POST /api/admin/announcement-templates` と `PUT /api/admin/announcement-templates/{templateId}` は 256KB(262,144 バイト)。
       - そのほかの経路は 64KB(65,536 バイト)。
     - 要求は、送り始めてから 30 秒以内に本文の最後まで送る。過ぎると、サーバーが受け取りを打ち切る。
     - 入力の検査に落ちたときは 400 と、項目名ごとの文言の一覧
@@ -101,7 +102,7 @@ tags:
   - name: masters
     description: 画面の入力補助のための一覧
   - name: admin
-    description: 管理者がメールとお知らせを送る操作と、送った記録。役割 ADMIN の利用者だけが使える。
+    description: 管理者がメールとお知らせを送る操作と、送った記録と、テンプレート。役割 ADMIN の利用者だけが使える。
 security:
   - cookieAuth: []
 paths:
@@ -1807,6 +1808,169 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcement-templates:
+    get:
+      tags: [admin]
+      operationId: listAnnouncementTemplates
+      summary: テンプレートの一覧
+      description: |
+        テンプレートを名前の順に返す。テンプレートの数に上限は無い。
+        `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
+        役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: テンプレートの一覧の1ページと、テンプレートの数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementTemplateListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [admin]
+      operationId: createAnnouncementTemplate
+      summary: テンプレートを作る
+      description: |
+        入力が決まりに外れたときは、400 と項目ごとの文言を返す。項目の名前は `name` `subject` `body` である。
+        名前は1〜50文字で、ほかのテンプレートと同じ名前のときは `errors.name` に「同じ名前のテンプレートが既に存在します。」を返す。
+        件名と本文の決まりは送信と同じで、決まりの正は `backend/internal/announcement/validate.go` にある。
+        本文の上限は 256KB。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementTemplateInput'
+      responses:
+        '201':
+          description: 作ったテンプレート
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcement-templates/options:
+    get:
+      tags: [admin]
+      operationId: listAnnouncementTemplateOptions
+      summary: 送る画面のテンプレートの選択肢
+      description: 送る画面のテンプレートの欄に出す選択肢を、名前の順にすべて返す。役割 ADMIN の無い利用者は 403。
+      responses:
+        '200':
+          description: テンプレートの選択肢の並び
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnnouncementTemplateOption'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcement-templates/{templateId}:
+    parameters:
+      - $ref: '#/components/parameters/TemplateId'
+    get:
+      tags: [admin]
+      operationId: getAnnouncementTemplate
+      summary: テンプレートの中身
+      description: テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
+      responses:
+        '200':
+          description: テンプレートの中身
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [admin]
+      operationId: updateAnnouncementTemplate
+      summary: テンプレートを直す
+      description: |
+        どの管理者が作ったテンプレートも直せる。直しても、そのテンプレートから作った送信の件名と本文は変わらない。
+        入力の決まりと 400 の文言は、テンプレートの作成と同じである。テンプレートが無いときは 404。
+        本文の上限は 256KB。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementTemplateInput'
+      responses:
+        '200':
+          description: 直したあとのテンプレート
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [admin]
+      operationId: deleteAnnouncementTemplate
+      summary: テンプレートを消す
+      description: |
+        どの管理者が作ったテンプレートも消せる。消しても、そのテンプレートから作った送信の件名と本文は変わらない。
+        テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      responses:
+        '204':
+          description: 消した
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   securitySchemes:
     cookieAuth:
@@ -1884,6 +2048,14 @@ components:
         type: integer
         minimum: 1
         maximum: 100
+    TemplateId:
+      name: templateId
+      in: path
+      required: true
+      description: テンプレートの ID(UUID)。UUID として読めない値は 400、無いテンプレートは 404 と「テンプレートが見つかりません。」を返す。
+      schema:
+        type: string
+        format: uuid
     ResumeId:
       name: resumeId
       in: path
@@ -3521,3 +3693,74 @@ components:
               type: string
             body:
               type: string
+    AnnouncementTemplateInput:
+      type: object
+      description: テンプレートの作成と編集の入力。
+      required: [name, subject, body, important]
+      properties:
+        name:
+          type: string
+          description: テンプレートの名前(1〜50文字)
+        subject:
+          type: string
+          description: メールの件名
+        body:
+          type: string
+          description: メールの本文
+        important:
+          type: boolean
+          description: 重要な連絡にするかどうか
+    AnnouncementTemplate:
+      type: object
+      description: テンプレート1件の中身。`updatedAt` は最後に直した日時で、作ったままなら作った日時。
+      required: [id, name, subject, body, important, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        subject:
+          type: string
+        body:
+          type: string
+        important:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+    AnnouncementTemplateSummary:
+      type: object
+      description: テンプレートの一覧の1行。
+      required: [id, name, important, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        important:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+    AnnouncementTemplateListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnouncementTemplateSummary'
+        total:
+          type: integer
+    AnnouncementTemplateOption:
+      type: object
+      description: 送る画面のテンプレートの欄の選択肢。
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string

@@ -29,7 +29,8 @@ type Options struct {
 	UserHandlers UserService
 	// ResumeHandlers は、マスタと経歴書の30の操作の処理である。*resume.Service を渡す。
 	ResumeHandlers ResumeService
-	// AnnouncementHandlers は、管理者のメールとお知らせの11の操作の処理である。*announcement.Service を渡す。
+	// AnnouncementHandlers は、管理者のメールとお知らせの送信の11の操作と、テンプレートの6つの操作の処理である。
+	// *announcement.Service を渡す。
 	AnnouncementHandlers AnnouncementService
 	// CookieSecure は、認証の操作が書く Cookie に Secure を付けるかである。config の App.CookieSecure を渡す。
 	CookieSecure bool

@@ -28,6 +28,7 @@
  *   - プロジェクトの追加と更新は 256KB(262,144 バイト)。
  *   - `POST /api/admin/announcements` `POST /api/admin/announcements/preview` `POST /api/admin/announcements/preview/render`
  *     `POST /api/admin/announcements/test-mail` は 256KB(262,144 バイト)。
+ *   - `POST /api/admin/announcement-templates` と `PUT /api/admin/announcement-templates/{templateId}` は 256KB(262,144 バイト)。
  *   - そのほかの経路は 64KB(65,536 バイト)。
  * - 要求は、送り始めてから 30 秒以内に本文の最後まで送る。過ぎると、サーバーが受け取りを打ち切る。
  * - 入力の検査に落ちたときは 400 と、項目名ごとの文言の一覧

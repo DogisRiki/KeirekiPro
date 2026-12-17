@@ -8,19 +8,25 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/httpapi/gen"
 )
 
-// 管理者のメールとお知らせの11の操作の答えも、認証の操作と同じ authResponse で書く。
+// 管理者のメールとお知らせの送信の11の操作と、テンプレートの6つの操作の答えも、認証の操作と同じ authResponse で書く。
 var (
-	_ gen.GetAnnouncementCatalogResponseObject     = authResponse{}
-	_ gen.SearchAdminUsersResponseObject           = authResponse{}
-	_ gen.ListAnnouncementsResponseObject          = authResponse{}
-	_ gen.CreateAnnouncementResponseObject         = authResponse{}
-	_ gen.PreviewAnnouncementResponseObject        = authResponse{}
-	_ gen.RenderAnnouncementPreviewResponseObject  = authResponse{}
-	_ gen.SendAnnouncementTestMailResponseObject   = authResponse{}
-	_ gen.GetAnnouncementResponseObject            = authResponse{}
-	_ gen.CancelAnnouncementResponseObject         = authResponse{}
-	_ gen.WithdrawAnnouncementNoticeResponseObject = authResponse{}
-	_ gen.ListAnnouncementRecipientsResponseObject = authResponse{}
+	_ gen.ListAnnouncementTemplatesResponseObject       = authResponse{}
+	_ gen.ListAnnouncementTemplateOptionsResponseObject = authResponse{}
+	_ gen.CreateAnnouncementTemplateResponseObject      = authResponse{}
+	_ gen.GetAnnouncementTemplateResponseObject         = authResponse{}
+	_ gen.UpdateAnnouncementTemplateResponseObject      = authResponse{}
+	_ gen.DeleteAnnouncementTemplateResponseObject      = authResponse{}
+	_ gen.GetAnnouncementCatalogResponseObject          = authResponse{}
+	_ gen.SearchAdminUsersResponseObject                = authResponse{}
+	_ gen.ListAnnouncementsResponseObject               = authResponse{}
+	_ gen.CreateAnnouncementResponseObject              = authResponse{}
+	_ gen.PreviewAnnouncementResponseObject             = authResponse{}
+	_ gen.RenderAnnouncementPreviewResponseObject       = authResponse{}
+	_ gen.SendAnnouncementTestMailResponseObject        = authResponse{}
+	_ gen.GetAnnouncementResponseObject                 = authResponse{}
+	_ gen.CancelAnnouncementResponseObject              = authResponse{}
+	_ gen.WithdrawAnnouncementNoticeResponseObject      = authResponse{}
+	_ gen.ListAnnouncementRecipientsResponseObject      = authResponse{}
 )
 
 // japanTime は、管理者の操作の日時を書く日本時間である。答えの日時には +09:00 を付ける。
@@ -418,5 +424,89 @@ func (r authResponse) VisitWithdrawAnnouncementNoticeResponse(w http.ResponseWri
 
 // VisitListAnnouncementRecipientsResponse は、応答を書く。
 func (r authResponse) VisitListAnnouncementRecipientsResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
+type templateBody struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Subject   string `json:"subject"`
+	Body      string `json:"body"`
+	Important bool   `json:"important"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+// newTemplateBody は、テンプレート t を答えの本文にする。
+func newTemplateBody(t announcement.Template) templateBody {
+	return templateBody{
+		ID: t.ID.String(), Name: t.Name, Subject: t.Subject, Body: t.Body, Important: t.Important,
+		UpdatedAt: japanDateTime(t.UpdatedAt),
+	}
+}
+
+type templateSummaryBody struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Important bool   `json:"important"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
+type templateListBody struct {
+	Items []templateSummaryBody `json:"items"`
+	Total int                   `json:"total"`
+}
+
+// newTemplateListBody は、テンプレートの一覧の1ページ p を答えの本文にする。
+func newTemplateListBody(p announcement.TemplatePage) templateListBody {
+	body := templateListBody{Items: make([]templateSummaryBody, len(p.Items)), Total: p.Total}
+	for i, t := range p.Items {
+		body.Items[i] = templateSummaryBody{
+			ID: t.ID.String(), Name: t.Name, Important: t.Important, UpdatedAt: japanDateTime(t.UpdatedAt),
+		}
+	}
+	return body
+}
+
+type templateOptionBody struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// newTemplateOptionsBody は、テンプレートの選択肢の並び list を答えの本文にする。
+func newTemplateOptionsBody(list []announcement.TemplateOption) []templateOptionBody {
+	body := make([]templateOptionBody, len(list))
+	for i, o := range list {
+		body[i] = templateOptionBody{ID: o.ID.String(), Name: o.Name}
+	}
+	return body
+}
+
+// VisitListAnnouncementTemplatesResponse は、応答を書く。
+func (r authResponse) VisitListAnnouncementTemplatesResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
+// VisitListAnnouncementTemplateOptionsResponse は、応答を書く。
+func (r authResponse) VisitListAnnouncementTemplateOptionsResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
+// VisitCreateAnnouncementTemplateResponse は、応答を書く。
+func (r authResponse) VisitCreateAnnouncementTemplateResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
+// VisitGetAnnouncementTemplateResponse は、応答を書く。
+func (r authResponse) VisitGetAnnouncementTemplateResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
+// VisitUpdateAnnouncementTemplateResponse は、応答を書く。
+func (r authResponse) VisitUpdateAnnouncementTemplateResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
+// VisitDeleteAnnouncementTemplateResponse は、応答を書く。
+func (r authResponse) VisitDeleteAnnouncementTemplateResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }

@@ -26,6 +26,12 @@ type AnnouncementService interface {
 	ListAnnouncements(ctx context.Context, page, size int) (announcement.AnnouncementPage, error)
 	GetAnnouncement(ctx context.Context, id uuid.UUID) (announcement.AnnouncementDetail, error)
 	ListRecipients(ctx context.Context, id uuid.UUID, page, size int) (announcement.RecipientPage, error)
+	ListTemplates(ctx context.Context, page, size int) (announcement.TemplatePage, error)
+	TemplateOptions(ctx context.Context) ([]announcement.TemplateOption, error)
+	CreateTemplate(ctx context.Context, adminID uuid.UUID, in announcement.TemplateInput) (uuid.UUID, error)
+	GetTemplate(ctx context.Context, id uuid.UUID) (announcement.Template, error)
+	UpdateTemplate(ctx context.Context, adminID, id uuid.UUID, in announcement.TemplateInput) error
+	DeleteTemplate(ctx context.Context, id uuid.UUID) error
 }
 
 var _ AnnouncementService = (*announcement.Service)(nil)
@@ -36,7 +42,7 @@ const (
 	maxPageSize     = 100
 )
 
-// announcementHandlers は、管理者のメールとお知らせの11の操作の受け口である。
+// announcementHandlers は、管理者のメールとお知らせの送信の11の操作と、テンプレートの6つの操作の受け口である。
 type announcementHandlers struct {
 	svc AnnouncementService
 }
@@ -282,4 +288,90 @@ func (h *announcementHandlers) ListAnnouncementRecipients(
 		return h.fail(err)
 	}
 	return authJSON(http.StatusOK, newRecipientListBody(list)), nil
+}
+
+// toTemplateInput は、要求のテンプレートの入力を、Service の入力に直す。
+func toTemplateInput(b gen.AnnouncementTemplateInput) announcement.TemplateInput {
+	return announcement.TemplateInput{Name: b.Name, Subject: b.Subject, Body: b.Body, Important: b.Important}
+}
+
+// template は、テンプレート id の中身を読み、status とテンプレートの中身の本文で答える。
+func (h *announcementHandlers) template(ctx context.Context, status int, id uuid.UUID) (authResponse, error) {
+	t, err := h.svc.GetTemplate(ctx, id)
+	if err != nil {
+		return h.fail(err)
+	}
+	return authJSON(status, newTemplateBody(t)), nil
+}
+
+// ListAnnouncementTemplates は、テンプレートの一覧の1ページを答える。page と size が範囲の外なら、処理を呼ばずに 400 で答える。
+func (h *announcementHandlers) ListAnnouncementTemplates(
+	ctx context.Context, request gen.ListAnnouncementTemplatesRequestObject,
+) (gen.ListAnnouncementTemplatesResponseObject, error) {
+	page, size, ok := pageParams(request.Params.Page, request.Params.Size)
+	if !ok {
+		return badRequest(), nil
+	}
+	list, err := h.svc.ListTemplates(ctx, page, size)
+	if err != nil {
+		return h.fail(err)
+	}
+	return authJSON(http.StatusOK, newTemplateListBody(list)), nil
+}
+
+// ListAnnouncementTemplateOptions は、送る画面のテンプレートの選択肢をすべて答える。
+func (h *announcementHandlers) ListAnnouncementTemplateOptions(
+	ctx context.Context, _ gen.ListAnnouncementTemplateOptionsRequestObject,
+) (gen.ListAnnouncementTemplateOptionsResponseObject, error) {
+	list, err := h.svc.TemplateOptions(ctx)
+	if err != nil {
+		return h.fail(err)
+	}
+	return authJSON(http.StatusOK, newTemplateOptionsBody(list)), nil
+}
+
+// CreateAnnouncementTemplate は、ログインしている管理者のテンプレートを作り、201 と作ったテンプレートの中身で答える。
+func (h *announcementHandlers) CreateAnnouncementTemplate(
+	ctx context.Context, request gen.CreateAnnouncementTemplateRequestObject,
+) (gen.CreateAnnouncementTemplateResponseObject, error) {
+	adminID, err := loginUser(ctx)
+	if err != nil {
+		return authResponse{}, err
+	}
+	id, err := h.svc.CreateTemplate(ctx, adminID, toTemplateInput(*request.Body))
+	if err != nil {
+		return h.fail(err)
+	}
+	return h.template(ctx, http.StatusCreated, id)
+}
+
+// GetAnnouncementTemplate は、テンプレートの中身を答える。
+func (h *announcementHandlers) GetAnnouncementTemplate(
+	ctx context.Context, request gen.GetAnnouncementTemplateRequestObject,
+) (gen.GetAnnouncementTemplateResponseObject, error) {
+	return h.template(ctx, http.StatusOK, request.TemplateId)
+}
+
+// UpdateAnnouncementTemplate は、ログインしている管理者がテンプレートを直し、直したあとのテンプレートの中身で答える。
+func (h *announcementHandlers) UpdateAnnouncementTemplate(
+	ctx context.Context, request gen.UpdateAnnouncementTemplateRequestObject,
+) (gen.UpdateAnnouncementTemplateResponseObject, error) {
+	adminID, err := loginUser(ctx)
+	if err != nil {
+		return authResponse{}, err
+	}
+	if err := h.svc.UpdateTemplate(ctx, adminID, request.TemplateId, toTemplateInput(*request.Body)); err != nil {
+		return h.fail(err)
+	}
+	return h.template(ctx, http.StatusOK, request.TemplateId)
+}
+
+// DeleteAnnouncementTemplate は、テンプレートを消し、204 で答える。
+func (h *announcementHandlers) DeleteAnnouncementTemplate(
+	ctx context.Context, request gen.DeleteAnnouncementTemplateRequestObject,
+) (gen.DeleteAnnouncementTemplateResponseObject, error) {
+	if err := h.svc.DeleteTemplate(ctx, request.TemplateId); err != nil {
+		return h.fail(err)
+	}
+	return authNoBody(http.StatusNoContent), nil
 }

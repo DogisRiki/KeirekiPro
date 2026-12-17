@@ -24,6 +24,11 @@ var limitedRoutes = []struct {
 	{http.MethodPost, "/api/admin/announcements/test-mail", 262144},
 	{http.MethodGet, "/api/admin/announcements", 65536},
 	{http.MethodPost, "/api/admin/announcements/a1/cancel", 65536},
+	// テンプレートの POST と PUT は 256KB まで受け付ける。テンプレートの削除は、既定の 64KB のままである
+	{http.MethodPost, "/api/admin/announcement-templates", 262144},
+	{http.MethodPut, "/api/admin/announcement-templates/t1", 262144},
+	{http.MethodDelete, "/api/admin/announcement-templates/t1", 65536},
+	{http.MethodPost, "/api/admin/announcement-templates/t1", 65536},
 	{http.MethodPut, "/api/resumes/restore", 65536},
 	{http.MethodPost, "/api/users/me", 65536},
 	{http.MethodPut, "/api/users/me/email", 65536},

@@ -28,6 +28,7 @@
  *   - プロジェクトの追加と更新は 256KB(262,144 バイト)。
  *   - `POST /api/admin/announcements` `POST /api/admin/announcements/preview` `POST /api/admin/announcements/preview/render`
  *     `POST /api/admin/announcements/test-mail` は 256KB(262,144 バイト)。
+ *   - `POST /api/admin/announcement-templates` と `PUT /api/admin/announcement-templates/{templateId}` は 256KB(262,144 バイト)。
  *   - そのほかの経路は 64KB(65,536 バイト)。
  * - 要求は、送り始めてから 30 秒以内に本文の最後まで送る。過ぎると、サーバーが受け取りを打ち切る。
  * - 入力の検査に落ちたときは 400 と、項目名ごとの文言の一覧
@@ -119,12 +120,17 @@ import type {
   AnnouncementRecipientListResponse,
   AnnouncementRenderRequest,
   AnnouncementRenderResponse,
+  AnnouncementTemplate,
+  AnnouncementTemplateInput,
+  AnnouncementTemplateListResponse,
+  AnnouncementTemplateOption,
   AnnouncementTestMailRequest,
   BadRequestResponse,
   ConflictResponse,
   ForbiddenResponse,
   InternalServerErrorResponse,
   ListAnnouncementRecipientsParams,
+  ListAnnouncementTemplatesParams,
   ListAnnouncementsParams,
   NotFoundResponse,
   SearchAdminUsersParams,
@@ -1643,3 +1649,799 @@ export function useListAnnouncementRecipients<TData = Awaited<ReturnType<typeof 
 
 
 
+export type listAnnouncementTemplatesResponse200 = {
+  data: AnnouncementTemplateListResponse
+  status: 200
+}
+
+export type listAnnouncementTemplatesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listAnnouncementTemplatesResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type listAnnouncementTemplatesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listAnnouncementTemplatesResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type listAnnouncementTemplatesResponseSuccess = (listAnnouncementTemplatesResponse200) & {
+  headers: Headers;
+};
+export type listAnnouncementTemplatesResponseError = (listAnnouncementTemplatesResponse400 | listAnnouncementTemplatesResponse401 | listAnnouncementTemplatesResponse403 | listAnnouncementTemplatesResponse500) & {
+  headers: Headers;
+};
+
+export const getListAnnouncementTemplatesUrl = (params?: ListAnnouncementTemplatesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/announcement-templates?${stringifiedParams}` : `/api/admin/announcement-templates`
+}
+
+/**
+ * テンプレートを名前の順に返す。テンプレートの数に上限は無い。
+ * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
+ * 役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートの一覧
+ */
+export const listAnnouncementTemplates = async (params?: ListAnnouncementTemplatesParams, options?: Parameters<typeof protectedFetch>[1]): Promise<listAnnouncementTemplatesResponseSuccess> => {
+
+  return protectedFetch<listAnnouncementTemplatesResponseSuccess>(getListAnnouncementTemplatesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAnnouncementTemplatesQueryKey = (params?: ListAnnouncementTemplatesParams,) => {
+    return [
+    `/api/admin/announcement-templates`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAnnouncementTemplatesQueryOptions = <TData = Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(params?: ListAnnouncementTemplatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAnnouncementTemplatesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAnnouncementTemplates>>> = ({ signal }) => listAnnouncementTemplates(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAnnouncementTemplatesQueryResult = NonNullable<Awaited<ReturnType<typeof listAnnouncementTemplates>>>
+export type ListAnnouncementTemplatesQueryError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+
+
+/**
+ * テンプレートを名前の順に返す。テンプレートの数に上限は無い。
+ * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
+ * 役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートの一覧
+ */
+export function useListAnnouncementTemplates<TData = Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params: undefined |  ListAnnouncementTemplatesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAnnouncementTemplates>>,
+          TError,
+          Awaited<ReturnType<typeof listAnnouncementTemplates>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * テンプレートを名前の順に返す。テンプレートの数に上限は無い。
+ * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
+ * 役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートの一覧
+ */
+export function useListAnnouncementTemplates<TData = Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params?: ListAnnouncementTemplatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAnnouncementTemplates>>,
+          TError,
+          Awaited<ReturnType<typeof listAnnouncementTemplates>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * テンプレートを名前の順に返す。テンプレートの数に上限は無い。
+ * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
+ * 役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートの一覧
+ */
+export function useListAnnouncementTemplates<TData = Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params?: ListAnnouncementTemplatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * テンプレートを名前の順に返す。テンプレートの数に上限は無い。
+ * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
+ * 役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートの一覧
+ */
+export function useListAnnouncementTemplates<TData = Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params?: ListAnnouncementTemplatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAnnouncementTemplatesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type createAnnouncementTemplateResponse201 = {
+  data: AnnouncementTemplate
+  status: 201
+}
+
+export type createAnnouncementTemplateResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type createAnnouncementTemplateResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type createAnnouncementTemplateResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type createAnnouncementTemplateResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type createAnnouncementTemplateResponseSuccess = (createAnnouncementTemplateResponse201) & {
+  headers: Headers;
+};
+export type createAnnouncementTemplateResponseError = (createAnnouncementTemplateResponse400 | createAnnouncementTemplateResponse401 | createAnnouncementTemplateResponse403 | createAnnouncementTemplateResponse500) & {
+  headers: Headers;
+};
+
+export const getCreateAnnouncementTemplateUrl = () => {
+
+
+
+
+  return `/api/admin/announcement-templates`
+}
+
+/**
+ * 入力が決まりに外れたときは、400 と項目ごとの文言を返す。項目の名前は `name` `subject` `body` である。
+ * 名前は1〜50文字で、ほかのテンプレートと同じ名前のときは `errors.name` に「同じ名前のテンプレートが既に存在します。」を返す。
+ * 件名と本文の決まりは送信と同じで、決まりの正は `backend/internal/announcement/validate.go` にある。
+ * 本文の上限は 256KB。役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートを作る
+ */
+export const createAnnouncementTemplate = async (announcementTemplateInput: AnnouncementTemplateInput, options?: Parameters<typeof protectedFetch>[1]): Promise<createAnnouncementTemplateResponseSuccess> => {
+
+  return protectedFetch<createAnnouncementTemplateResponseSuccess>(getCreateAnnouncementTemplateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(announcementTemplateInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAnnouncementTemplateMutationKey = () => ['createAnnouncementTemplate'] as const;
+
+export const getCreateAnnouncementTemplateMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAnnouncementTemplate>>, TError,CreateAnnouncementTemplateMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAnnouncementTemplate>>, TError,CreateAnnouncementTemplateMutationVariables, TContext> => {
+
+const mutationKey = getCreateAnnouncementTemplateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAnnouncementTemplate>>, CreateAnnouncementTemplateMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAnnouncementTemplate(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAnnouncementTemplateMutationResult = NonNullable<Awaited<ReturnType<typeof createAnnouncementTemplate>>>
+    export type CreateAnnouncementTemplateMutationBody = AnnouncementTemplateInput
+    export type CreateAnnouncementTemplateMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+    export type CreateAnnouncementTemplateMutationVariables = {data: AnnouncementTemplateInput}
+
+    /**
+ * 入力が決まりに外れたときは、400 と項目ごとの文言を返す。項目の名前は `name` `subject` `body` である。
+ * 名前は1〜50文字で、ほかのテンプレートと同じ名前のときは `errors.name` に「同じ名前のテンプレートが既に存在します。」を返す。
+ * 件名と本文の決まりは送信と同じで、決まりの正は `backend/internal/announcement/validate.go` にある。
+ * 本文の上限は 256KB。役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートを作る
+ */
+export const useCreateAnnouncementTemplate = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAnnouncementTemplate>>, TError,CreateAnnouncementTemplateMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createAnnouncementTemplate>>,
+        TError,
+        CreateAnnouncementTemplateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAnnouncementTemplateMutationOptions(options), queryClient);
+    }
+    export type listAnnouncementTemplateOptionsResponse200 = {
+  data: AnnouncementTemplateOption[]
+  status: 200
+}
+
+export type listAnnouncementTemplateOptionsResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type listAnnouncementTemplateOptionsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listAnnouncementTemplateOptionsResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type listAnnouncementTemplateOptionsResponseSuccess = (listAnnouncementTemplateOptionsResponse200) & {
+  headers: Headers;
+};
+export type listAnnouncementTemplateOptionsResponseError = (listAnnouncementTemplateOptionsResponse401 | listAnnouncementTemplateOptionsResponse403 | listAnnouncementTemplateOptionsResponse500) & {
+  headers: Headers;
+};
+
+export const getListAnnouncementTemplateOptionsUrl = () => {
+
+
+
+
+  return `/api/admin/announcement-templates/options`
+}
+
+/**
+ * 送る画面のテンプレートの欄に出す選択肢を、名前の順にすべて返す。役割 ADMIN の無い利用者は 403。
+ * @summary 送る画面のテンプレートの選択肢
+ */
+export const listAnnouncementTemplateOptions = async ( options?: Parameters<typeof protectedFetch>[1]): Promise<listAnnouncementTemplateOptionsResponseSuccess> => {
+
+  return protectedFetch<listAnnouncementTemplateOptionsResponseSuccess>(getListAnnouncementTemplateOptionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAnnouncementTemplateOptionsQueryKey = () => {
+    return [
+    `/api/admin/announcement-templates/options`
+    ] as const;
+    }
+
+
+export const getListAnnouncementTemplateOptionsQueryOptions = <TData = Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError = UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAnnouncementTemplateOptionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>> = ({ signal }) => listAnnouncementTemplateOptions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAnnouncementTemplateOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>>
+export type ListAnnouncementTemplateOptionsQueryError = UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+
+
+/**
+ * 送る画面のテンプレートの欄に出す選択肢を、名前の順にすべて返す。役割 ADMIN の無い利用者は 403。
+ * @summary 送る画面のテンプレートの選択肢
+ */
+export function useListAnnouncementTemplateOptions<TData = Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError = UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>,
+          TError,
+          Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 送る画面のテンプレートの欄に出す選択肢を、名前の順にすべて返す。役割 ADMIN の無い利用者は 403。
+ * @summary 送る画面のテンプレートの選択肢
+ */
+export function useListAnnouncementTemplateOptions<TData = Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError = UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>,
+          TError,
+          Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 送る画面のテンプレートの欄に出す選択肢を、名前の順にすべて返す。役割 ADMIN の無い利用者は 403。
+ * @summary 送る画面のテンプレートの選択肢
+ */
+export function useListAnnouncementTemplateOptions<TData = Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError = UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 送る画面のテンプレートの欄に出す選択肢を、名前の順にすべて返す。役割 ADMIN の無い利用者は 403。
+ * @summary 送る画面のテンプレートの選択肢
+ */
+export function useListAnnouncementTemplateOptions<TData = Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError = UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAnnouncementTemplateOptionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type getAnnouncementTemplateResponse200 = {
+  data: AnnouncementTemplate
+  status: 200
+}
+
+export type getAnnouncementTemplateResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getAnnouncementTemplateResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type getAnnouncementTemplateResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type getAnnouncementTemplateResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getAnnouncementTemplateResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type getAnnouncementTemplateResponseSuccess = (getAnnouncementTemplateResponse200) & {
+  headers: Headers;
+};
+export type getAnnouncementTemplateResponseError = (getAnnouncementTemplateResponse400 | getAnnouncementTemplateResponse401 | getAnnouncementTemplateResponse403 | getAnnouncementTemplateResponse404 | getAnnouncementTemplateResponse500) & {
+  headers: Headers;
+};
+
+export const getGetAnnouncementTemplateUrl = (templateId: string,) => {
+
+
+
+
+  return `/api/admin/announcement-templates/${templateId}`
+}
+
+/**
+ * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートの中身
+ */
+export const getAnnouncementTemplate = async (templateId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<getAnnouncementTemplateResponseSuccess> => {
+
+  return protectedFetch<getAnnouncementTemplateResponseSuccess>(getGetAnnouncementTemplateUrl(templateId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAnnouncementTemplateQueryKey = (templateId: string,) => {
+    return [
+    `/api/admin/announcement-templates/${templateId}`
+    ] as const;
+    }
+
+
+export const getGetAnnouncementTemplateQueryOptions = <TData = Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(templateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAnnouncementTemplateQueryKey(templateId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAnnouncementTemplate>>> = ({ signal }) => getAnnouncementTemplate(templateId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: templateId !== null && templateId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAnnouncementTemplateQueryResult = NonNullable<Awaited<ReturnType<typeof getAnnouncementTemplate>>>
+export type GetAnnouncementTemplateQueryError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
+
+
+/**
+ * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートの中身
+ */
+export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
+ templateId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAnnouncementTemplate>>,
+          TError,
+          Awaited<ReturnType<typeof getAnnouncementTemplate>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートの中身
+ */
+export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
+ templateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAnnouncementTemplate>>,
+          TError,
+          Awaited<ReturnType<typeof getAnnouncementTemplate>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートの中身
+ */
+export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
+ templateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートの中身
+ */
+export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
+ templateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAnnouncementTemplateQueryOptions(templateId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type updateAnnouncementTemplateResponse200 = {
+  data: AnnouncementTemplate
+  status: 200
+}
+
+export type updateAnnouncementTemplateResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateAnnouncementTemplateResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type updateAnnouncementTemplateResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateAnnouncementTemplateResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateAnnouncementTemplateResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type updateAnnouncementTemplateResponseSuccess = (updateAnnouncementTemplateResponse200) & {
+  headers: Headers;
+};
+export type updateAnnouncementTemplateResponseError = (updateAnnouncementTemplateResponse400 | updateAnnouncementTemplateResponse401 | updateAnnouncementTemplateResponse403 | updateAnnouncementTemplateResponse404 | updateAnnouncementTemplateResponse500) & {
+  headers: Headers;
+};
+
+export const getUpdateAnnouncementTemplateUrl = (templateId: string,) => {
+
+
+
+
+  return `/api/admin/announcement-templates/${templateId}`
+}
+
+/**
+ * どの管理者が作ったテンプレートも直せる。直しても、そのテンプレートから作った送信の件名と本文は変わらない。
+ * 入力の決まりと 400 の文言は、テンプレートの作成と同じである。テンプレートが無いときは 404。
+ * 本文の上限は 256KB。役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートを直す
+ */
+export const updateAnnouncementTemplate = async (templateId: string,
+    announcementTemplateInput: AnnouncementTemplateInput, options?: Parameters<typeof protectedFetch>[1]): Promise<updateAnnouncementTemplateResponseSuccess> => {
+
+  return protectedFetch<updateAnnouncementTemplateResponseSuccess>(getUpdateAnnouncementTemplateUrl(templateId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(announcementTemplateInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAnnouncementTemplateMutationKey = () => ['updateAnnouncementTemplate'] as const;
+
+export const getUpdateAnnouncementTemplateMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAnnouncementTemplate>>, TError,UpdateAnnouncementTemplateMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAnnouncementTemplate>>, TError,UpdateAnnouncementTemplateMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAnnouncementTemplateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAnnouncementTemplate>>, UpdateAnnouncementTemplateMutationVariables> = (props) => {
+          const {templateId,data} = props ?? {};
+
+          return  updateAnnouncementTemplate(templateId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAnnouncementTemplateMutationResult = NonNullable<Awaited<ReturnType<typeof updateAnnouncementTemplate>>>
+    export type UpdateAnnouncementTemplateMutationBody = AnnouncementTemplateInput
+    export type UpdateAnnouncementTemplateMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
+    export type UpdateAnnouncementTemplateMutationVariables = {templateId: string;data: AnnouncementTemplateInput}
+
+    /**
+ * どの管理者が作ったテンプレートも直せる。直しても、そのテンプレートから作った送信の件名と本文は変わらない。
+ * 入力の決まりと 400 の文言は、テンプレートの作成と同じである。テンプレートが無いときは 404。
+ * 本文の上限は 256KB。役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートを直す
+ */
+export const useUpdateAnnouncementTemplate = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAnnouncementTemplate>>, TError,UpdateAnnouncementTemplateMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAnnouncementTemplate>>,
+        TError,
+        UpdateAnnouncementTemplateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAnnouncementTemplateMutationOptions(options), queryClient);
+    }
+    export type deleteAnnouncementTemplateResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteAnnouncementTemplateResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type deleteAnnouncementTemplateResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type deleteAnnouncementTemplateResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type deleteAnnouncementTemplateResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deleteAnnouncementTemplateResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type deleteAnnouncementTemplateResponseSuccess = (deleteAnnouncementTemplateResponse204) & {
+  headers: Headers;
+};
+export type deleteAnnouncementTemplateResponseError = (deleteAnnouncementTemplateResponse400 | deleteAnnouncementTemplateResponse401 | deleteAnnouncementTemplateResponse403 | deleteAnnouncementTemplateResponse404 | deleteAnnouncementTemplateResponse500) & {
+  headers: Headers;
+};
+
+export const getDeleteAnnouncementTemplateUrl = (templateId: string,) => {
+
+
+
+
+  return `/api/admin/announcement-templates/${templateId}`
+}
+
+/**
+ * どの管理者が作ったテンプレートも消せる。消しても、そのテンプレートから作った送信の件名と本文は変わらない。
+ * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートを消す
+ */
+export const deleteAnnouncementTemplate = async (templateId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<deleteAnnouncementTemplateResponseSuccess> => {
+
+  return protectedFetch<deleteAnnouncementTemplateResponseSuccess>(getDeleteAnnouncementTemplateUrl(templateId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAnnouncementTemplateMutationKey = () => ['deleteAnnouncementTemplate'] as const;
+
+export const getDeleteAnnouncementTemplateMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAnnouncementTemplate>>, TError,DeleteAnnouncementTemplateMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAnnouncementTemplate>>, TError,DeleteAnnouncementTemplateMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAnnouncementTemplateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAnnouncementTemplate>>, DeleteAnnouncementTemplateMutationVariables> = (props) => {
+          const {templateId} = props ?? {};
+
+          return  deleteAnnouncementTemplate(templateId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAnnouncementTemplateMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAnnouncementTemplate>>>
+
+    export type DeleteAnnouncementTemplateMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
+    export type DeleteAnnouncementTemplateMutationVariables = {templateId: string}
+
+    /**
+ * どの管理者が作ったテンプレートも消せる。消しても、そのテンプレートから作った送信の件名と本文は変わらない。
+ * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
+ * @summary テンプレートを消す
+ */
+export const useDeleteAnnouncementTemplate = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAnnouncementTemplate>>, TError,DeleteAnnouncementTemplateMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAnnouncementTemplate>>,
+        TError,
+        DeleteAnnouncementTemplateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAnnouncementTemplateMutationOptions(options), queryClient);
+    }
