@@ -59,7 +59,7 @@
   - _要件: 3.2, 3.3, 3.4, 4.1, 4.2, 4.3, 4.4, 4.5, 9.2, 12.3_
   - _依存: 2.1_
 
-- [ ] 2.5 送信の入力の確認を作る
+- [x] 2.5 送信の入力の確認を作る
 
   Claude は、`backend/internal/announcement/validate.go` に、送信の入力を欄の名前ごとに確かめる処理を作る
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/announcement/ -run 'Validate'` が通る
@@ -378,6 +378,7 @@
   3. Claude は、2つ目の一時のコミットを `git revert` で戻して push し、CI のすべての検査が成功することを確かめる
 - 入れ替えの前とあとを比べる E2E のテストの基準: この spec の画面は、ログインした画面で読んでいない数の要求を、ランディングページとログインの画面でお知らせの要求を足すので、`baseline/requests.json` の記録が変わる。Claude は、タスク10.3と11.3のほかで基準を書き換えない。作り直すときは、Claude は、作り直す前とあとの記録の違いが、足した2つの要求と、11.3では登録の要求の `adminMailOptIn` だけであることを確かめる。ほかの違いがあれば、コードを直す
 - 公開のリポジトリ: Claude は、まだ直していないセキュリティの穴を、Issue、PR、コミット、spec の本文に書かない
+- 入力の誤りの欄の名前: design.md の欄の名前の一覧に名前の無い2つの誤りは、要求の `AnnouncementInput` の場所の名前で返す。お知らせだけの送信の重要の指定は `mail.important`、メールだけでないときの `notifyUndeliverable` は `notifyUndeliverable` である(タスク2.5)
 
 ## 完了条件(全タスク共通)
 
