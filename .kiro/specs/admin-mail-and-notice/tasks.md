@@ -254,7 +254,7 @@
   - 受入基準とテストの対応: 要件3の受入基準1は `AudienceSelector.test.tsx` の「開いたときに配信対象を選んでいない」と「配信対象を選ぶまで確認画面へ進めない」と「確認画面から戻ると選んだ配信方法と配信対象と利用者と条件を残す」、受入基準2は `UserSearchField.test.tsx` の「入れ終えて300ミリ秒後に探し、候補にユーザー名とメールアドレスと登録日を出し、押すと表に足す」、受入基準3は「カタログの条件を選択肢に出す」、要件4の受入基準5は `AnnouncementComposeContainer.test.tsx` の「メールのみで mailUndeliverable が1以上なら注意の枠とチェックを出し、チェックでお知らせの枠と N 人の案内を出す」、要件7の受入基準5は「from で開くと文と掲載終了日と重要なお知らせを入れ、配信方法と配信対象とチェックを選ばず、同じ配信対象を選ぶと利用者か条件を入れ、退会した利用者を外して知らせる」で確かめる。要件12の受入基準3は「テストのための日付の条件と選択肢の条件の値の欄を出し、値のない条件では欄を出さない」で確かめる
   - _要件: 2.1, 3.1, 3.2, 3.3, 4.5, 7.5, 12.3_
 
-- [ ] 7.4 確認する画面と保存のしかたを尋ねる画面を作る
+- [x] 7.4 確認する画面と保存のしかたを尋ねる画面を作る
 
   Claude は、`AnnouncementConfirmContainer.tsx` と `TemplateSaveDialog.tsx` と `frontend/src/pages/AdminAnnouncementConfirm.tsx` を作り、`AppRouter.tsx` に経路を足す
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/admin/components/__tests__/AnnouncementConfirmContainer.test.tsx src/features/admin/components/__tests__/TemplateSaveDialog.test.tsx` が通る

@@ -21,6 +21,7 @@ import { Button, Checkbox, DatePicker, DateTimePicker, Loading, Select, TextFiel
 import { paths } from "@/config/paths";
 import {
     AudienceSelector,
+    CHANNEL_OPTIONS,
     INVALID_INPUT_MESSAGE,
     PlaceholderHint,
     draftFromCancelledAnnouncement,
@@ -42,13 +43,6 @@ import {
 import type { AnnouncementChannel } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
-
-/** 送る手段の選択肢 */
-const CHANNEL_OPTIONS: { value: AnnouncementChannel; label: string }[] = [
-    { value: "mail", label: "メールのみ" },
-    { value: "notice", label: "お知らせのみ" },
-    { value: "both", label: "メールとお知らせ" },
-];
 
 /** 欄の下に出す小さい注記 */
 const Note = ({ children }: { children: ReactNode }) => (

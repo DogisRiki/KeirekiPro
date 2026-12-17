@@ -10,6 +10,9 @@ import { paths } from "@/config/paths";
 import { AdminGuard } from "@/routes/AdminGuard";
 import { ProtectedLoader, PublicLoader } from "@/routes/AppLoader";
 
+const AdminAnnouncementConfirm = lazy(() =>
+    import("@/pages/AdminAnnouncementConfirm").then((module) => ({ default: module.AdminAnnouncementConfirm })),
+);
 const AdminAnnouncementNew = lazy(() =>
     import("@/pages/AdminAnnouncementNew").then((module) => ({ default: module.AdminAnnouncementNew })),
 );
@@ -82,7 +85,10 @@ export const routes: RouteObject[] = [
             {
                 path: paths.admin.root,
                 element: <AdminGuard />,
-                children: [{ path: paths.admin.announcementNew, element: <AdminAnnouncementNew /> }],
+                children: [
+                    { path: paths.admin.announcementNew, element: <AdminAnnouncementNew /> },
+                    { path: paths.admin.announcementConfirm, element: <AdminAnnouncementConfirm /> },
+                ],
             },
         ],
     },

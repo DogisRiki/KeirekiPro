@@ -33,6 +33,11 @@ vi.mock("@/components/errors", async (importOriginal) => {
     };
 });
 
+vi.mock("@/pages/AdminAnnouncementConfirm", async () => ({
+    AdminAnnouncementConfirm: (await import("@/routes/__tests__/routeStubs")).createStubPage(
+        "AdminAnnouncementConfirm",
+    ),
+}));
 vi.mock("@/pages/AdminAnnouncementNew", async () => ({
     AdminAnnouncementNew: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminAnnouncementNew"),
 }));
@@ -239,9 +244,11 @@ describe("routes", () => {
     });
 
     it.each([
-        [["ADMIN", "USER"], "AdminAnnouncementNew"],
-        [["USER"], "NotFound"],
-    ] as const)("役割 %j の利用者が /admin/announcements/new を開くと %s を出す", async (roles, page) => {
+        ["/admin/announcements/new", ["ADMIN", "USER"], "AdminAnnouncementNew"],
+        ["/admin/announcements/new", ["USER"], "NotFound"],
+        ["/admin/announcements/confirm", ["ADMIN", "USER"], "AdminAnnouncementConfirm"],
+        ["/admin/announcements/confirm", ["USER"], "NotFound"],
+    ] as const)("%s を役割 %j の利用者が開くと %s を出す", async (path, roles, page) => {
         useUserAuthStore.getState().setLogin({
             id: "user-1",
             email: "user@example.com",
@@ -255,7 +262,7 @@ describe("routes", () => {
             pendingEmail: null,
         });
 
-        renderAt("/admin/announcements/new");
+        renderAt(path);
 
         const layout = await screen.findByTestId("layout:protected");
         expect(await within(layout).findByText(`page:${page}`)).toBeInTheDocument();
