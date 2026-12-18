@@ -1,11 +1,14 @@
-import { Alert, Box, Paper, Table, TableBody, TableCell, TableRow, Typography } from "@mui/material";
+import { Alert, Box, Typography } from "@mui/material";
 import dayjs from "dayjs";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Navigate, generatePath, useNavigate } from "react-router";
 
 import { Autocomplete, Button, Loading, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
 import {
+    AnnouncementSection as Section,
+    CountBox,
+    DetailTable,
     TemplateSaveDialog,
     audienceSummary,
     channelLabel,
@@ -45,44 +48,6 @@ const isRecipient = (value: unknown): value is AnnouncementPreviewResponseRecipi
 /** 宛先の見本の名前 */
 const recipientLabel = (recipient: AnnouncementPreviewResponseRecipientsItem) =>
     `${recipient.username}(${recipient.email})`;
-
-/** 確認する画面の枠 */
-const Section = ({ title, children }: { title: string; children: ReactNode }) => (
-    <Paper elevation={1} sx={{ p: 3, mb: 3 }}>
-        <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
-            {title}
-        </Typography>
-        {children}
-    </Paper>
-);
-
-/** 項目の名前と中身を並べた表 */
-const DetailTable = ({ label, rows }: { label: string; rows: [string, ReactNode][] }) => (
-    <Table size="small" aria-label={label}>
-        <TableBody>
-            {rows.map(([name, value]) => (
-                <TableRow key={name}>
-                    <TableCell component="th" scope="row" sx={{ width: 160, color: "text.secondary", border: 0 }}>
-                        {name}
-                    </TableCell>
-                    <TableCell sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{value}</TableCell>
-                </TableRow>
-            ))}
-        </TableBody>
-    </Table>
-);
-
-/** 人数を1つ出す箱 */
-const CountBox = ({ label, count }: { label: string; count: number }) => (
-    <Paper variant="outlined" sx={{ flex: 1, minWidth: 120, p: 2, textAlign: "center" }}>
-        <Typography variant="caption" color="text.secondary">
-            {label}
-        </Typography>
-        <Typography variant="h6" component="p">
-            {count.toLocaleString()} 人
-        </Typography>
-    </Paper>
-);
 
 /**
  * 確認する画面
@@ -181,12 +146,12 @@ export const AnnouncementConfirmContainer = () => {
                 {counts !== undefined && (
                     <>
                         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
-                            <CountBox label="対象ユーザー" count={counts.total} />
+                            <CountBox label="対象ユーザー" count={counts.total} unit=" 人" />
                             {withMail && (
                                 <>
-                                    <CountBox label="メール配信" count={counts.mailSend} />
-                                    <CountBox label="配信不可" count={counts.mailUndeliverable} />
-                                    <CountBox label="メール受信停止中" count={counts.mailOptedOut} />
+                                    <CountBox label="メール配信" count={counts.mailSend} unit=" 人" />
+                                    <CountBox label="配信不可" count={counts.mailUndeliverable} unit=" 人" />
+                                    <CountBox label="メール受信停止中" count={counts.mailOptedOut} unit=" 人" />
                                 </>
                             )}
                         </Box>

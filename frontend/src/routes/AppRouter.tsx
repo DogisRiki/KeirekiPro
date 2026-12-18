@@ -13,6 +13,9 @@ import { ProtectedLoader, PublicLoader } from "@/routes/AppLoader";
 const AdminAnnouncementConfirm = lazy(() =>
     import("@/pages/AdminAnnouncementConfirm").then((module) => ({ default: module.AdminAnnouncementConfirm })),
 );
+const AdminAnnouncementDetail = lazy(() =>
+    import("@/pages/AdminAnnouncementDetail").then((module) => ({ default: module.AdminAnnouncementDetail })),
+);
 const AdminAnnouncementList = lazy(() =>
     import("@/pages/AdminAnnouncementList").then((module) => ({ default: module.AdminAnnouncementList })),
 );
@@ -90,6 +93,7 @@ export const routes: RouteObject[] = [
                 element: <AdminGuard />,
                 children: [
                     { path: paths.admin.announcements, element: <AdminAnnouncementList /> },
+                    { path: paths.admin.announcementDetail, element: <AdminAnnouncementDetail /> },
                     { path: paths.admin.announcementNew, element: <AdminAnnouncementNew /> },
                     { path: paths.admin.announcementConfirm, element: <AdminAnnouncementConfirm /> },
                 ],
