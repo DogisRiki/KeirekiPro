@@ -30,6 +30,7 @@ const testUser: User = {
     roles: [],
     emailVerified: true,
     pendingEmail: null,
+    adminMailOptIn: true,
 };
 
 const NavigateButton = ({ to, children }: { to: string; children: ReactNode }) => {

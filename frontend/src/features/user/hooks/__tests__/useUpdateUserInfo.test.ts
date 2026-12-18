@@ -46,6 +46,7 @@ describe("useUpdateUserInfo", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(returnedUser));
 
@@ -114,6 +115,7 @@ describe("useUpdateUserInfo", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         expect(useUserAuthStore.getState().updateUserInfo).toHaveBeenCalledWith(expected);
     });

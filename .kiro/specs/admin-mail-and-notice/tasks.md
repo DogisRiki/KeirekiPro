@@ -231,7 +231,7 @@
   - 受入基準とテストの対応: 要件10の受入基準7は `PublicNoticeList.test.tsx` の「題名と送った日と本文の始めの100文字を出し、続きを読むで全体を出す」と「お知らせが無いときと取れないときは欄を出さない」と「既読の要求を送らない」と、`LandingPage.test.tsx` と `Login.test.tsx` の「お知らせの欄を置く」で確かめる。要件5の受入基準5は「答えの「ご利用者」をそのまま出す」で確かめる。足した要求で今の画面の動きが変わらないことは、基準を作り直すタスク10.3の push で動く CI の E2E のテストで確かめる
   - _要件: 5.5, 10.4, 10.7_
 
-- [ ] 7. 管理の画面を作る
+- [x] 7. 管理の画面を作る
 - [x] 7.1 送る画面の書きかけと、お知らせの欄をメールに合わせる判定を作る
 
   Claude は、`frontend/src/features/admin/stores/announcementDraftStore.ts` を `createStore` で、`frontend/src/features/admin/utils/draftSync.ts` を作る
@@ -283,8 +283,8 @@
   - 受入基準とテストの対応: 要件8の受入基準1は `TemplateEditContainer.test.tsx` の「作り、直し、名前の文字数と上限の50を出す」と「同じ名前の 400 の文を名前の欄の下に出す」と `TemplateListContainer.test.tsx` の「名前の順に20件ずつ出し、長い名前を省いてマウスを重ねると全文を出す」、受入基準5は「削除を押すと尋ね、はいのときだけ削除の要求を送る」、要件5の受入基準1は「差し込みの案内を出す」で確かめる
   - _要件: 5.1, 8.1, 8.5_
 
-- [ ] 8. ユーザー設定に受信の設定を足す
-- [ ] 8.1 ユーザー設定の画面に受信の設定の切り替えを置く
+- [x] 8. ユーザー設定に受信の設定を足す
+- [x] 8.1 ユーザー設定の画面に受信の設定の切り替えを置く
 
   Claude は、`frontend/src/features/user/components/AdminMailOptInSwitch.tsx` を作り、`frontend/src/features/user/index.ts` に足し、`SettingUserForm.tsx` の2段階認証の切り替えの下に置き、`SettingUserContainer.tsx` が値の変わったときだけ `adminMailOptIn` を送るようにし、`frontend/src/types/user.ts` と `frontend/src/utils/userUtils.ts` に `adminMailOptIn` を足す。このタスクは、大きなまとまり8の最後のタスクである
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/user src/utils` が通り、`/verify-frontend` が成功する

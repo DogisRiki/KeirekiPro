@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button, Dialog, TextField } from "@/components/ui";
 import type { SettingMessages } from "@/features/user";
 import {
+    AdminMailOptInSwitch,
     AuthProviderField,
     AuthProviderWarningMessage,
     EmailVerificationStatus,
@@ -26,6 +27,8 @@ export interface SettingUserFormProps {
     twoFactorEnabled: boolean;
     twoFactorDisabled: boolean;
     onToggleTwoFactor: (v: boolean) => void;
+    adminMailOptIn: boolean;
+    onToggleAdminMailOptIn: (v: boolean) => void;
     authProviders: AuthProvider[];
     canRemoveProvider: boolean;
     onRemoveProvider: (p: AuthProvider) => void;
@@ -49,6 +52,8 @@ export const SettingUserForm = ({
     twoFactorEnabled,
     twoFactorDisabled,
     onToggleTwoFactor,
+    adminMailOptIn,
+    onToggleAdminMailOptIn,
     authProviders,
     canRemoveProvider,
     onRemoveProvider,
@@ -129,6 +134,13 @@ export const SettingUserForm = ({
                     />
                     <FormHelperText sx={{ whiteSpace: "pre-line" }}>
                         {stringListToBulletList(errors.twoFactorAuthEnabled)}
+                    </FormHelperText>
+                </FormControl>
+
+                <FormControl fullWidth sx={{ mb: 4 }} error={!!errors.adminMailOptIn?.length}>
+                    <AdminMailOptInSwitch enabled={adminMailOptIn} onToggle={onToggleAdminMailOptIn} />
+                    <FormHelperText sx={{ whiteSpace: "pre-line" }}>
+                        {stringListToBulletList(errors.adminMailOptIn)}
                     </FormHelperText>
                 </FormControl>
 

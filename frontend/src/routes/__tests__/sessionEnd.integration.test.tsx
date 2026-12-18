@@ -25,6 +25,7 @@ const userA: User = {
     roles: ["USER"],
     emailVerified: true,
     pendingEmail: null,
+    adminMailOptIn: true,
 };
 const userB: User = { ...userA, id: "user-b", email: "b@example.com", username: "利用者B" };
 

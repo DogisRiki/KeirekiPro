@@ -256,6 +256,7 @@ describe("routes", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         });
 
         renderAt("/admin");
@@ -292,6 +293,7 @@ describe("routes", () => {
             roles: [...roles],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         });
 
         renderAt(path);
@@ -316,6 +318,7 @@ describe("routes", () => {
             roles: ["ADMIN", "USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         });
 
         renderAt(path);

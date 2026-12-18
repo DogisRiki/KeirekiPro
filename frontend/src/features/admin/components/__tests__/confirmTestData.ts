@@ -72,6 +72,7 @@ export const loginAdmin = () =>
         roles: ["ADMIN", "USER"],
         emailVerified: true,
         pendingEmail: null,
+        adminMailOptIn: true,
     });
 
 /**

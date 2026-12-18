@@ -31,9 +31,15 @@ describe("toUser", () => {
             roles: ["admin"],
             emailVerified: false,
             pendingEmail: "new@example.com",
+            adminMailOptIn: true,
         };
 
         expect(toUser(response)).toEqual(expected);
+    });
+
+    it("adminMailOptIn を詰め替える", () => {
+        expect(toUser({ ...response, adminMailOptIn: false }).adminMailOptIn).toBe(false);
+        expect(toUser({ ...response, adminMailOptIn: true }).adminMailOptIn).toBe(true);
     });
 
     it("外部認証の一覧が null のときは、空の一覧にする", () => {

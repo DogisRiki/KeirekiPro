@@ -30,6 +30,7 @@ const loginUser: User = {
     roles: ["USER"],
     emailVerified: true,
     pendingEmail: null,
+    adminMailOptIn: true,
 };
 
 const renderBell = () =>

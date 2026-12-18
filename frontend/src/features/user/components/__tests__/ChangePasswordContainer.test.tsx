@@ -21,6 +21,7 @@ const createUser = (overrides: Partial<User>): User => ({
     roles: ["USER"],
     emailVerified: true,
     pendingEmail: null,
+    adminMailOptIn: true,
     ...overrides,
 });
 

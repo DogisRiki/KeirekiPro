@@ -46,6 +46,7 @@ describe("useLogin", () => {
         roles: [],
         emailVerified: true,
         pendingEmail: null,
+        adminMailOptIn: true,
     };
 
     beforeEach(() => {

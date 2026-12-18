@@ -25,6 +25,7 @@ const userWithRoles = (roles: string[]): User => ({
     roles,
     emailVerified: true,
     pendingEmail: null,
+    adminMailOptIn: true,
 });
 
 const renderGuarded = () =>
