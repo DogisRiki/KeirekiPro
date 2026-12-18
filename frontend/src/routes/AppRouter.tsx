@@ -16,6 +16,12 @@ const AdminAnnouncementConfirm = lazy(() =>
 const AdminAnnouncementDetail = lazy(() =>
     import("@/pages/AdminAnnouncementDetail").then((module) => ({ default: module.AdminAnnouncementDetail })),
 );
+const AdminTemplateList = lazy(() =>
+    import("@/pages/AdminTemplateList").then((module) => ({ default: module.AdminTemplateList })),
+);
+const AdminTemplateEdit = lazy(() =>
+    import("@/pages/AdminTemplateEdit").then((module) => ({ default: module.AdminTemplateEdit })),
+);
 const AdminAnnouncementList = lazy(() =>
     import("@/pages/AdminAnnouncementList").then((module) => ({ default: module.AdminAnnouncementList })),
 );
@@ -96,6 +102,9 @@ export const routes: RouteObject[] = [
                     { path: paths.admin.announcementDetail, element: <AdminAnnouncementDetail /> },
                     { path: paths.admin.announcementNew, element: <AdminAnnouncementNew /> },
                     { path: paths.admin.announcementConfirm, element: <AdminAnnouncementConfirm /> },
+                    { path: paths.admin.templates, element: <AdminTemplateList /> },
+                    { path: paths.admin.templateNew, element: <AdminTemplateEdit /> },
+                    { path: paths.admin.templateEdit, element: <AdminTemplateEdit /> },
                 ],
             },
         ],

@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { announcementTemplateQueryKey } from "@/features/admin/hooks/useAnnouncementTemplate";
+import { ANNOUNCEMENT_TEMPLATE_LIST_QUERY_KEY } from "@/features/admin/hooks/useAnnouncementTemplateList";
 import { ANNOUNCEMENT_TEMPLATE_OPTIONS_QUERY_KEY } from "@/features/admin/hooks/useAnnouncementTemplateOptions";
 import { createAnnouncementTemplate, updateAnnouncementTemplate } from "@/lib/api/generated";
 import type { AnnouncementTemplateInput } from "@/lib/api/generated/keirekiProAPI.schemas";
@@ -12,7 +14,7 @@ export type SaveAnnouncementTemplateRequest = {
 };
 
 /**
- * テンプレートを上書きするか、新しいテンプレートとして保存するフック。保存したら、送る画面のテンプレートの選択肢を取り直す
+ * テンプレートを上書きするか、新しいテンプレートとして保存するフック。保存したら、テンプレートの一覧と中身と、送る画面のテンプレートの選択肢を取り直す
  * 400 は、共通の誤りの扱いが、欄の名前ごとの文を誤りの文の置き場に入れる
  */
 export const useSaveAnnouncementTemplate = () => {
@@ -25,6 +27,13 @@ export const useSaveAnnouncementTemplate = () => {
                 await updateAnnouncementTemplate(templateId, input);
             }
         },
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ANNOUNCEMENT_TEMPLATE_OPTIONS_QUERY_KEY }),
+        onSuccess: (_, { templateId }) =>
+            Promise.all([
+                queryClient.invalidateQueries({ queryKey: ANNOUNCEMENT_TEMPLATE_OPTIONS_QUERY_KEY }),
+                queryClient.invalidateQueries({ queryKey: ANNOUNCEMENT_TEMPLATE_LIST_QUERY_KEY }),
+                ...(templateId === null
+                    ? []
+                    : [queryClient.invalidateQueries({ queryKey: announcementTemplateQueryKey(templateId) })]),
+            ]),
     });
 };

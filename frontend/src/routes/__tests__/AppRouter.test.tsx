@@ -41,6 +41,22 @@ vi.mock("@/pages/AdminAnnouncementConfirm", async () => ({
 vi.mock("@/pages/AdminAnnouncementDetail", async () => ({
     AdminAnnouncementDetail: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminAnnouncementDetail"),
 }));
+vi.mock("@/pages/AdminTemplateList", async () => ({
+    AdminTemplateList: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminTemplateList"),
+}));
+vi.mock("@/pages/AdminTemplateEdit", async () => {
+    const { useParams } = await import("react-router");
+    const StubPage = (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminTemplateEdit");
+    // 新しく作る経路と直す経路を見分けるため、経路の ID も出す
+    return {
+        AdminTemplateEdit: () => (
+            <>
+                <StubPage />
+                <div>template-id:{useParams().id ?? "(なし)"}</div>
+            </>
+        ),
+    };
+});
 vi.mock("@/pages/AdminAnnouncementList", async () => ({
     AdminAnnouncementList: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminAnnouncementList"),
 }));
@@ -258,6 +274,12 @@ describe("routes", () => {
         ["/admin/announcements/new", ["USER"], "NotFound"],
         ["/admin/announcements/confirm", ["ADMIN", "USER"], "AdminAnnouncementConfirm"],
         ["/admin/announcements/confirm", ["USER"], "NotFound"],
+        ["/admin/templates", ["ADMIN", "USER"], "AdminTemplateList"],
+        ["/admin/templates", ["USER"], "NotFound"],
+        ["/admin/templates/new", ["ADMIN", "USER"], "AdminTemplateEdit"],
+        ["/admin/templates/new", ["USER"], "NotFound"],
+        ["/admin/templates/tpl-1", ["ADMIN", "USER"], "AdminTemplateEdit"],
+        ["/admin/templates/tpl-1", ["USER"], "NotFound"],
     ] as const)("%s を役割 %j の利用者が開くと %s を出す", async (path, roles, page) => {
         useUserAuthStore.getState().setLogin({
             id: "user-1",
@@ -277,6 +299,30 @@ describe("routes", () => {
         const layout = await screen.findByTestId("layout:protected");
         expect(await within(layout).findByText(`page:${page}`)).toBeInTheDocument();
         expect(ProtectedLoader).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ["/admin/templates/new", "(なし)"],
+        ["/admin/templates/tpl-1", "tpl-1"],
+    ] as const)("%s はテンプレートの ID を %s として編集の画面に渡す", async (path, templateId) => {
+        useUserAuthStore.getState().setLogin({
+            id: "user-1",
+            email: "user@example.com",
+            username: "test-user",
+            profileImage: null,
+            twoFactorAuthEnabled: false,
+            hasPassword: true,
+            authProviders: [],
+            roles: ["ADMIN", "USER"],
+            emailVerified: true,
+            pendingEmail: null,
+        });
+
+        renderAt(path);
+
+        const layout = await screen.findByTestId("layout:protected");
+        expect(await within(layout).findByText("page:AdminTemplateEdit")).toBeInTheDocument();
+        expect(within(layout).getByText(`template-id:${templateId}`)).toBeInTheDocument();
     });
 
     it("ログインが必要な判定で弾かれたときは、画面を表示しないこと", async () => {
