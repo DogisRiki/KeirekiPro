@@ -292,14 +292,14 @@
   - _要件: 9.1_
   - _依存: 3.1_
 
-- [ ] 9. 図と文書を新しい機能に合わせる
+- [x] 9. 図と文書を新しい機能に合わせる
 - [x] 9.1 README と設計図を直す
 
   Claude は、`README.md` の構成図の AWS のノード(SQS と EventBridge)と技術の表の SES の行を、`doc/設計図/ER図.md` に V8 の表と `users.admin_mail_opt_in` を、`doc/設計図/パッケージ図.md` に `internal/announcement` と依存の向きを足す。Claude は、書き終えたあとに、3つのファイルを `doc/CLAUDE.md` の「書き終えたら読み直すこと」で読み直す
   - 完了の確かめ方: 3つのファイルの図が、`V8__create_announcement_tables.sql` の表と列と、`internal/announcement` の読み込みと食い違わない
   - 受入基準とテストの対応: このタスクが確かめる受入基準は無い
 
-- [ ] 9.2 steering と backend のガイドを直す
+- [x] 9.2 steering と backend のガイドを直す
 
   Claude は、`.kiro/steering/product.md` 55行の「管理画面は存在しない」を、この spec の管理の画面に合わせて直す。Claude は、`.kiro/steering/tech.md` と `.kiro/steering/structure.md` の機能のパッケージの一覧と、`backend/CLAUDE.md` のパッケージの表に `internal/announcement` を足す
   - 完了の確かめ方: 4つのファイルで、機能のパッケージの一覧が `backend/internal/` の下のフォルダと同じになり、管理の画面が無いと書いた文が残っていない

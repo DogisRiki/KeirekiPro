@@ -10,7 +10,7 @@ backend配下を変更するとき常に適用する。backend は Go で書き�
 | `cmd/keirekipro` | 起動の入口。設定を読み、部品をつなぎ、HTTP の受け口を開く。業務の処理は書かない |
 | `internal/httpapi` | 経路の登録、まとまりの処理の束ね、共通の受け口の処理(`middleware/`)、生きているかの確認 |
 | `internal/httpapi/gen` | `api/openapi.yaml` から生成したコード。手で直さない(`make generate` で作り直す) |
-| `internal/<機能>` | 機能のまとまりごとの処理(`internal/auth` `internal/resume` `internal/users`) |
+| `internal/<機能>` | 機能のまとまりごとの処理(`internal/announcement` `internal/auth` `internal/resume` `internal/users`) |
 | `internal/platform/<部品>` | 機能によらない部品(設定、データベース、表の形の履歴、Redis、AWS、ログ、PDF) |
 | `internal/platform/database/sqlcgen` | `db/queries/*.sql` から sqlc で生成したコード。手で直さない |
 
