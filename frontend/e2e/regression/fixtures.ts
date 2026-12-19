@@ -98,6 +98,7 @@ export const emailPasswordUser = {
     roles: ["USER"],
     emailVerified: true,
     pendingEmail: null,
+    adminMailOptIn: true,
 };
 
 /** 外部の認証だけでログインし、メールアドレスとパスワードをまだ持たない利用者 */
