@@ -469,7 +469,7 @@ if (length($ENV{PART} // '')) {
         $i++;
         push @reads,
           { type => 'assistant', isSidechain => JSON::PP::true,
-            message => { role => 'assistant', model => 'claude-fable-5-2',
+            message => { role => 'assistant', model => 'claude-opus-5-5',
                 content => [ { type => 'tool_use', id => "toolu_part_$i", name => 'Read', input => { file_path => "$review->{materials}/$f" } } ] } },
           { type => 'user', isSidechain => JSON::PP::true,
             message => { role => 'user', content => [ { type => 'tool_result', tool_use_id => "toolu_part_$i", content => 'ok' } ] } };
