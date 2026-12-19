@@ -14,15 +14,22 @@
 #   1つのときだけ読む
 # --subagents: 読む subagents のフォルダを直に渡す(テストで使う)
 #
-# 探し方: subagents の agent-*.jsonl のうち、1行目の依頼文が request と同じもの(末尾の改行は比べない)を
-# 候補にする。報告のある候補が2つ以上あれば、1行目の timestamp がいちばん早いもの(同じならファイルの名前の
-# 順で先のもの)を使う。報告のある候補が無ければ、いちばん早く始まった候補を使い、報告が無いと答える。
+# 写された文: Claude Code(2.1.347 から)は、補助役を動かすときと、補助役の会話を要約したときに、本体の会話で
+# 会話の相手が打った文などを、attachment の行(attachment.type が queued_command で、attachment.forwardedIntent が
+# ある行)として補助役の会話の記録に書く。この行を「写された文」とし、依頼文とは数えない。
+#
+# 探し方: subagents の agent-*.jsonl のうち、先頭の写された文の行を飛ばした最初の行(依頼文の行)の文が
+# request と同じもの(末尾の改行は比べない)を候補にする。報告のある候補が2つ以上あれば、依頼文の行の timestamp が
+# いちばん早いもの(同じならファイルの名前の順で先のもの)を使う。報告のある候補が無ければ、いちばん早く始まった
+# 候補を使い、報告が無いと答える。候補が無ければ、記録ごとに、候補から外した理由を理由に出す。
 #
 # 済んだとする条件(すべてに当てはまるとき。design の「審査が済んだかの確認」):
 #   - 同じ名前の agent-*.meta.json の agentType が vuln-reviewer である
-#   - あとから足した依頼文が無い。1行目のほかの、type が user の行のうち、isMeta が真の行と、
-#     message.content が tool_result の要素だけの行のほかがあれば、足した依頼文とする。
-#     attachment の行のうち、attachment.type が queued_command の行も、足した依頼文とする
+#   - 審査役の会話が途中で要約されていない(subtype が compact_boundary の行と、isCompactSummary が真の行が無い)。
+#     要約されると、審査役は要約の前に読んだファイルの中身を失うためである
+#   - あとから足した依頼文が無い。依頼文の行のほかの、type が user の行のうち、isMeta が真の行と、
+#     isCompactSummary が真の行と、message.content が tool_result の要素だけの行のほかがあれば、足した依頼文とする。
+#     attachment の行のうち、attachment.type が queued_command で、写された文でない行も、足した依頼文とする
 #   - diff_files のすべてを、範囲を絞らない Read(input に offset limit pages が無い)で読み、成功している
 #   - どの Read も失敗していない(結果が無い、is_error が真、中身が <tool_use_error> で始まる、のどれでもない)
 #   - agent-model.pl が読んだモデルの系統が fable か opus である
@@ -33,8 +40,9 @@
 #
 # 出力(標準出力に JSON を1行。キーの順は固定):
 #   済んだとき  : {"status":"complete","transcript":<ファイル>,"model":<ID>,"findings":[{"n":1,"kind":…,
-#                 "place":…,"same_as":…,"description":…}, …]}
-#   済まないとき: {"status":"incomplete","transcript":<ファイルか null>,"reasons":[<理由>, …]}
+#                 "place":…,"same_as":…,"description":…}, …],"forwarded":[<写された文>, …]}
+#   済まないとき: {"status":"incomplete","transcript":<ファイルか null>,"reasons":[<理由>, …],"forwarded":[…]}
+#   forwarded は、使った会話の記録の写された文を、同じ文を1つにまとめて、記録の順に並べたもの(無ければ空の配列)
 # 終了コード: 判定できたときは0(済んだときも済まないときも)。引数の誤りと、審査の状態のファイルを
 #   読めないときは2で、標準エラーに理由を1行出す。
 # 会話の記録と審査の状態を書き換えない。前提: perl 5 と標準のモジュール(JSON::PP、File::Spec、File::Basename)。
@@ -66,10 +74,12 @@ sub emit {
     exit 0;
 }
 
+my @forwarded;    # 使った会話の記録の写された文
+
 sub incomplete {
     my ( $transcript, @reasons ) = @_;
     utf8::decode($transcript) if defined $transcript;
-    emit( { status => 'incomplete', transcript => $transcript, reasons => \@reasons } );
+    emit( { status => 'incomplete', transcript => $transcript, reasons => \@reasons, forwarded => \@forwarded } );
 }
 
 sub read_file {
@@ -200,51 +210,107 @@ sub find_report {
     return content_text( $last_assistant->{message}{content} );
 }
 
+# Claude Code が本体の会話から写した文の行か
+sub is_forwarded {
+    my ($d) = @_;
+    return 0 unless ( $d->{type} // '' ) eq 'attachment' && ref $d->{attachment} eq 'HASH';
+    my $at = $d->{attachment};
+    return ( $at->{type} // '' ) eq 'queued_command' && ref $at->{forwardedIntent} eq 'HASH';
+}
+
+# 依頼文の行の位置(先頭の写された文の行を飛ばした最初の行)
+sub request_index {
+    my ($rows) = @_;
+    my $k = 0;
+    $k++ while $k < @$rows && is_forwarded( $rows->[$k] );
+    return $k;
+}
+
+sub read_meta {
+    my ($jsonl) = @_;
+    ( my $meta_path = $jsonl ) =~ s/\.jsonl\z/.meta.json/;
+    my $text = read_file($meta_path);
+    my $meta = defined $text ? eval { JSON::PP->new->utf8->decode($text) } : undef;
+    return ref $meta eq 'HASH' ? $meta : undef;
+}
+
 my $want_request = strip_nl( $review->{request} );
-my @candidates;
+my ( @candidates, @skipped );
 opendir my $sdh, $subagents or incomplete( undef, "補助役の会話の記録のフォルダを読めません: $subagents" );
 my @files = sort grep { /\Aagent-[A-Za-z0-9_-]+\.jsonl\z/ } readdir $sdh;
 closedir $sdh;
 for my $name (@files) {
     my $path = File::Spec->catfile( $subagents, $name );
-    my $rows = load_rows($path) or next;
-    next unless @$rows;
-    my $first = $rows->[0];
-    next unless ( $first->{type} // '' ) eq 'user' && ref $first->{message} eq 'HASH';
-    my $req = content_text( $first->{message}{content} );
-    next unless defined $req && strip_nl($req) eq $want_request;
-    push @candidates, { path => $path, rows => $rows, start => ( $first->{timestamp} // '' ), report => find_report($rows) };
+    my $meta = read_meta($path);
+    my $kind = $meta && defined $meta->{agentType} && !ref $meta->{agentType} ? $meta->{agentType} : '(読めない)';
+    my $label = "$name(補助役の種類: $kind)";
+    my $rows = load_rows($path);
+    if ( !$rows ) { push @skipped, "$label: 読めません"; next }
+    my $k     = request_index($rows);
+    my $first = $rows->[$k];
+    if ( !$first ) { push @skipped, "$label: 依頼文の行がありません"; next }
+    my $req = ( $first->{type} // '' ) eq 'user' && ref $first->{message} eq 'HASH' ? content_text( $first->{message}{content} ) : undef;
+    if ( !defined $req ) {
+        push @skipped, sprintf '%s: %d 行目が依頼文の行ではありません(type: %s)', $label, $k + 1, $first->{type} // '(無い)';
+        next;
+    }
+    if ( strip_nl($req) ne $want_request ) {
+        push @skipped, sprintf '%s: %d 行目の依頼文が、審査 %s の依頼文と違います', $label, $k + 1, $review_id;
+        next;
+    }
+    push @candidates,
+      { path => $path, rows => $rows, k => $k, start => ( $first->{timestamp} // '' ), report => find_report($rows) };
 }
-incomplete( undef, "審査 $review_id の依頼文と同じ依頼文を受けた補助役の会話の記録がありません" ) unless @candidates;
+if ( !@candidates ) {
+    utf8::decode( my $shown = $subagents );
+    incomplete( undef, "審査 $review_id の依頼文と同じ依頼文を受けた補助役の会話の記録がありません",
+        "調べたフォルダ: $shown", @skipped ? @skipped : '会話の記録(agent-*.jsonl)が1つもありません' );
+}
 my @ordered = sort { $a->{start} cmp $b->{start} || $a->{path} cmp $b->{path} } @candidates;
 my @with_report = grep { defined $_->{report} && $_->{report} =~ /\S/ } @ordered;
 my $chosen = @with_report ? $with_report[0] : $ordered[0];
-my ( $path, $rows ) = @$chosen{qw(path rows)};
+my ( $path, $rows, $req_k ) = @$chosen{qw(path rows k)};
 
 my @reasons;
 
+# 写された文(同じ文は1つにまとめる)
+{
+    my %seen;
+    for my $d ( grep { is_forwarded($_) } @$rows ) {
+        my $t = content_text( $d->{attachment}{prompt} );
+        next unless defined $t && !$seen{$t}++;
+        push @forwarded, $t;
+    }
+}
+
 # 補助役の種類
-( my $meta_path = $path ) =~ s/\.jsonl\z/.meta.json/;
-my $meta_text = read_file($meta_path);
-my $meta = defined $meta_text ? eval { JSON::PP->new->utf8->decode($meta_text) } : undef;
-if ( ref $meta ne 'HASH' ) {
+my $meta = read_meta($path);
+if ( !$meta ) {
     push @reasons, '補助役の種類を読めません(meta.json が無いか、JSON として読めません)';
 }
 elsif ( ( $meta->{agentType} // '' ) ne 'vuln-reviewer' ) {
     push @reasons, '補助役の種類が vuln-reviewer ではありません: ' . ( $meta->{agentType} // '(無い)' );
 }
 
+# 会話の要約
+my $boundaries = grep { ( $_->{subtype} // '' ) eq 'compact_boundary' } @$rows;
+my $summaries  = grep { $_->{isCompactSummary} } @$rows;
+my $compacted  = $boundaries > $summaries ? $boundaries : $summaries;
+push @reasons, "審査役の会話が途中で要約されました($compacted 回)。審査役は、要約の前に読んだファイルの中身を覚えていません"
+  if $compacted;
+
 # あとから足した依頼文
 my $added = 0;
-for my $i ( 1 .. $#$rows ) {
+for my $i ( 0 .. $#$rows ) {
+    next if $i == $req_k;
     my $d    = $rows->[$i];
     my $type = $d->{type} // '';
     if ( $type eq 'attachment' ) {
-        $added++ if ref $d->{attachment} eq 'HASH' && ( $d->{attachment}{type} // '' ) eq 'queued_command';
+        $added++ if ref $d->{attachment} eq 'HASH' && ( $d->{attachment}{type} // '' ) eq 'queued_command' && !is_forwarded($d);
         next;
     }
     next unless $type eq 'user';
-    next if $d->{isMeta};
+    next if $d->{isMeta} || $d->{isCompactSummary};
     my $c = ref $d->{message} eq 'HASH' ? $d->{message}{content} : undef;
     next if ref $c eq 'ARRAY' && @$c && !grep { ref $_ ne 'HASH' || ( $_->{type} // '' ) ne 'tool_result' } @$c;
     $added++;
@@ -388,4 +454,4 @@ else {
 incomplete( $path, @reasons ) if @reasons;
 my $out_path = $path;
 utf8::decode($out_path);
-emit( { status => 'complete', transcript => $out_path, model => $model, findings => \@findings } );
+emit( { status => 'complete', transcript => $out_path, model => $model, findings => \@findings, forwarded => \@forwarded } );

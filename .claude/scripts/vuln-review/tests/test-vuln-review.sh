@@ -461,6 +461,13 @@ for my $d (@rows) {
         $e->{input}{message} = $report if $e->{name} eq 'SubagentHandback';
     }
 }
+# FORWARD があれば、Claude Code が本体の会話から写した文の行として、依頼文の前に置く
+if (defined $ENV{FORWARD}) {
+    my $forward = $ENV{FORWARD};
+    utf8::decode($forward);
+    unshift @rows, { type => 'attachment', attachment => { type => 'queued_command', prompt => $forward,
+        isMeta => JSON::PP::true, forwardedIntent => { lineage => 'x', source => 'typed' } } };
+}
 open my $o, '>:raw', $out or die "書けない: $out\n";
 print {$o} $json->encode($_), "\n" for @rows;
 close $o;
@@ -572,6 +579,25 @@ if want "finish: 審査役が動かなかったときは incomplete と理由を
     agent_report "$ID" "$(report_with "$ID" 0)"
     expect_sub "incomplete のあとで審査役が終われば、同じ審査の番号で記録を作る" recorded finish "$ID"
     expect_eq "記録ができたあとの回数" "$(target_field branch-fin-incomplete remaining_count)" 0
+fi
+
+if want "finish と show: 本体の会話から写された文がある審査は、記録を作り、写された文を全部出す"; then
+    start_review "写された文" fin-forwarded $'package main\n\nfunc a() { println("forwarded") }\n'
+    FORWARD=$'脆弱性診断は動いたん？\n2行目' agent_report "$ID" "$(report_with "$ID" 0)"
+    expect_sub "finish の答え" recorded finish "$ID"
+    expect_out "写された文があることを出す" "Claude Code が本体の会話から写した次の文が渡りました"
+    expect_out "写された文の1行目を出す" "- 脆弱性診断は動いたん？"
+    expect_out "写された文の2行目を出す" "  2行目"
+    expect_sub "show の答え" recorded show "$ID"
+    expect_out "show も写された文を出す" "- 脆弱性診断は動いたん？"
+    start_review "写された文が無い" fin-not-forwarded $'package main\n\nfunc a() { println("not forwarded") }\n'
+    agent_report "$ID" "$(report_with "$ID" 0)"
+    expect_sub "写された文が無い finish の答え" recorded finish "$ID"
+    if grep -qF "本体の会話から写した" "$WORK/out"; then
+        ng "写された文が無いのに、写された文の見出しを出した: [$(cat "$WORK/out")]"
+    else
+        ok "写された文が無ければ、写された文の見出しを出さない"
+    fi
 fi
 
 if want "finish: 同じ審査の番号で2回目に呼んでも、記録と指摘を書き換えない"; then
