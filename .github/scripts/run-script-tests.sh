@@ -33,6 +33,7 @@ ALWAYS=(
     .github/scripts/tests/test-check-action-pinning.sh
     .github/scripts/tests/test-check-ci-tool-placement.sh
     .github/scripts/tests/test-check-escape-hatches.sh
+    .github/scripts/tests/test-check-screen-files.sh
     .github/scripts/tests/test-ci-tool-version-update.sh
     .github/scripts/tests/test-close-linked-issues.sh
     .github/scripts/tests/test-install-verified-node.sh
