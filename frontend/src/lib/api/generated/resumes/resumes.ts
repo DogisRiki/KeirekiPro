@@ -468,7 +468,6 @@ export const getRestoreResumeUrl = () => {
  * - 職歴が 30 件、プロジェクトが 100 件、資格が 50 件、SNS が 10 件、ポートフォリオが 50 件、自己PR が 5 件を超えるとき
  * - ポートフォリオか SNS のリンクが 255 文字を超えるとき
  * - プロジェクト 1 件の技術スタックの名前が、すべての分類を合わせて 100 個を超えるか、名前のどれかが 50 文字を超えるとき
- * 退会してすでに居ない利用者が送ると、400 の条件に当たらなければ 404 を返す。
  * @summary バックアップからの職務経歴書の復元
  */
 export const restoreResume = async (restoreResumeRequest: RestoreResumeRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<restoreResumeResponseSuccess> => {
@@ -529,7 +528,6 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * - 職歴が 30 件、プロジェクトが 100 件、資格が 50 件、SNS が 10 件、ポートフォリオが 50 件、自己PR が 5 件を超えるとき
  * - ポートフォリオか SNS のリンクが 255 文字を超えるとき
  * - プロジェクト 1 件の技術スタックの名前が、すべての分類を合わせて 100 個を超えるか、名前のどれかが 50 文字を超えるとき
- * 退会してすでに居ない利用者が送ると、400 の条件に当たらなければ 404 を返す。
  * @summary バックアップからの職務経歴書の復元
  */
 export const useRestoreResume = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,

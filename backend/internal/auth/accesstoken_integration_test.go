@@ -227,6 +227,24 @@ func TestAccessToken_RejectsOldVersion(t *testing.T) {
 			t.Errorf("行が無い利用者の番号 %d の値の VerifyAccessToken = %v, want ErrInvalidToken", version, err)
 		}
 	}
+	// 退会した利用者は、利用者の行と世代の番号の行が両方とも無い。番号 0 の値も断る。
+	gone := insertTestUser(t, 0)
+	goneToken, err := svc.IssueAccessToken(gone, []string{"ADMIN"}, 0)
+	if err != nil {
+		t.Fatalf("IssueAccessToken: %v", err)
+	}
+	if _, err := svc.VerifyAccessToken(t.Context(), goneToken); err != nil {
+		t.Fatalf("退会の前の値を断った: %v", err)
+	}
+	if _, err := testPool.Exec(t.Context(), `DELETE FROM users WHERE id = $1::uuid`, gone.String()); err != nil {
+		t.Fatalf("利用者の行を消せない: %v", err)
+	}
+	if _, _, found := tokenVersionRow(t, gone); found {
+		t.Fatal("利用者の行を消しても、世代の番号の行が残った")
+	}
+	if _, err := svc.VerifyAccessToken(t.Context(), goneToken); !errors.Is(err, ErrInvalidToken) {
+		t.Errorf("退会したあとの値の VerifyAccessToken = %v, want ErrInvalidToken", err)
+	}
 }
 
 // TestAccessToken_BumpTokenVersion は、世代の番号を1つ上げ、updated_at を東京の時刻で書くこと、

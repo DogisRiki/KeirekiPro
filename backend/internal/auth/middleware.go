@@ -24,7 +24,7 @@ var forbiddenBody = `{"message":"` + MessageForbidden + `"}`
 //   - メソッドが OPTIONS(大文字と小文字を区別しない)か、経路が /api/auth で始まる要求では、値を読まない
 //   - Cookie が無ければ、利用者の無い要求として次に渡す
 //   - 値を受け付けないとき(ErrInvalidToken)は、Cookie を消す Set-Cookie を足し、利用者の無い要求として次に渡す
-//   - 利用者がまだ居るかは確かめない
+//   - 値の利用者がもう居なければ(退会したあと)、値を受け付けないときと同じに扱う
 //   - データベースを読めないときは、次に渡さず、誤りを持つパニックで処理を打ち切る。外側のパニックの受け止めが、
 //     誤りをログに書き、決まった本文の 500 で答える
 func Identify(svc *Service) func(http.Handler) http.Handler {

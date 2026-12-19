@@ -112,9 +112,18 @@ func (s *Service) BumpTokenVersion(ctx context.Context, q *sqlcgen.Queries, user
 	return nil
 }
 
-// tokenVersion は、利用者の今の世代の番号を読む。行が無ければ 0 を返す。
+// tokenVersion は、利用者の今の世代の番号を読む。世代の番号の行だけが無ければ 0 を返す。
+// 利用者がもう居なければ ErrInvalidToken を返す。退会すると世代の番号の行も消えるので、
+// 行が無いことを 0 と読むだけでは、退会の前に発行した番号 0 の値を受け付けてしまうためである。
 func (s *Service) tokenVersion(ctx context.Context, userID uuid.UUID) (int64, error) {
-	return loadTokenVersion(ctx, sqlcgen.New(s.deps.Pool), userID)
+	version, err := sqlcgen.New(s.deps.Pool).GetExistingUserTokenVersion(ctx, pgtype.UUID{Bytes: userID, Valid: true})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrInvalidToken
+	}
+	if err != nil {
+		return 0, fmt.Errorf("auth: 世代の番号を読めない: %w", err)
+	}
+	return version, nil
 }
 
 // loadTokenVersion は、問い合わせ q で、利用者の今の世代の番号を読む。行が無ければ 0 を返す。

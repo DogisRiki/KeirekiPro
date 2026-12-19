@@ -43,11 +43,21 @@ func TestIdentify_InvalidTokenClearsCookie(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IssueAccessToken: %v", err)
 	}
+	// 退会した利用者は、利用者の行と世代の番号の行が両方とも無い。番号 0 の値も受け付けない。
+	goneID := insertTestUser(t, 0)
+	gone, err := svc.IssueAccessToken(goneID, []string{"ADMIN"}, 0)
+	if err != nil {
+		t.Fatalf("IssueAccessToken: %v", err)
+	}
+	if _, err := testPool.Exec(t.Context(), `DELETE FROM users WHERE id = $1::uuid`, goneID.String()); err != nil {
+		t.Fatalf("利用者の行を消せない: %v", err)
+	}
 	cases := map[string]string{
 		"世代の番号が古い": old,
 		"期限切れ":     expired,
 		"値の形でない":   "not-a-jwt",
 		"空":        "",
+		"退会した利用者":  gone,
 	}
 	for name, token := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -67,30 +77,6 @@ func TestIdentify_InvalidTokenClearsCookie(t *testing.T) {
 				t.Errorf("続けた応答 = %d, Set-Cookie %q, 次に渡した %t, want 401 と Cookie の削除", status, header.Values("Set-Cookie"), q.called)
 			}
 		})
-	}
-}
-
-// TestIdentify_DoesNotCheckUserExists は、値が指す利用者がまだ居るかを確かめないことを確かめる。
-// 退会して行が消えた利用者の値も、世代の番号が合えば通る。断るのは、その先の操作ごとの処理である。
-func TestIdentify_DoesNotCheckUserExists(t *testing.T) {
-	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
-	svc := newDBTokenService(now)
-	id := insertTestUser(t, 0)
-	token, err := svc.IssueAccessToken(id, []string{"USER"}, 0)
-	if err != nil {
-		t.Fatalf("IssueAccessToken: %v", err)
-	}
-	// 利用者の行を消すと、世代の番号の行も消え、世代の番号は 0 として読まれる。
-	if _, err := testPool.Exec(t.Context(), `DELETE FROM users WHERE id = $1::uuid`, id.String()); err != nil {
-		t.Fatalf("利用者の行を消せない: %v", err)
-	}
-	var p passed
-	status, header, _ := serve(t, Identify(svc)(RequireLogin()(p.handler())), requestWithToken("/api/users/me", token))
-	if status != http.StatusTeapot || !p.called || !p.hasID || p.userID != id {
-		t.Errorf("次の処理 = %+v, 状態の番号 %d, want 利用者 %s を持つ要求として渡す", p, status, id)
-	}
-	if got := header.Values("Set-Cookie"); len(got) != 0 {
-		t.Errorf("Set-Cookie = %q, want 無し", got)
 	}
 }
 
