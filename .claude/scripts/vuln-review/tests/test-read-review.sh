@@ -159,6 +159,21 @@ $d->{timestamp} = $V if $n == 1;
 EOF
 }
 
+# 使い方: add_forwarded [ファイル]   Claude Code 2.1.353 が書く形の、本体の会話から写した文の行を、依頼文の前に2つ置き、
+#   3行目のあとに同じ2つをもう一度置く(補助役の会話が続くうちに、同じ文がもう一度写された形)
+add_forwarded() {
+    edit "${1:-agent-a1.jsonl}" <<'EOF'
+my @fw = map {
+    +{ type => "attachment", isSidechain => JSON::PP::true,
+      attachment => { type => "queued_command", prompt => $_->[0], isMeta => JSON::PP::true,
+                      forwardedIntent => { lineage => "x", source => $_->[1] } } }
+} (["At this point Claude was answered or interrupted in a way not shown here.", "unattributed"],
+   ["実際にセッションを見た結果？\n2行目", "typed"]);
+$d = [@fw, $d] if $n == 1;
+$d = [$d, @fw] if $n == 3;
+EOF
+}
+
 # read-review.pl を動かし、OUT に標準出力、RC に終了コードを入れる
 run_read() {
     OUT=$(cd "$C" && perl "$SCRIPT" --review "$ID.json" --subagents sub 2>&1)
@@ -344,6 +359,61 @@ EOF
     expect_incomplete 'あとから足した依頼文(queued_command)' 'あとから足した依頼文があります(1 件)'
 fi
 
+if want '本体の会話から写された文が依頼文の前にある記録を見つけ、済んだと答え、写された文を出す'; then
+    for m in auto manual; do
+        prepare "$m"
+        add_forwarded
+        run_read
+        expect_complete "$m"
+        expect_eq "$m: 使った会話の記録" "$(field transcript)" sub/agent-a1.jsonl
+        expect_eq "$m: 同じ文を1つにまとめる" "$(field forwarded count)" 2
+        expect_eq "$m: 1つ目の写された文" "$(field forwarded.0)" 'At this point Claude was answered or interrupted in a way not shown here.'
+        expect_eq "$m: 2つ目の写された文" "$(field forwarded.1)" $'実際にセッションを見た結果？\n2行目'
+    done
+    prepare auto
+    run_read
+    expect_eq '写された文が無ければ空の配列' "$(field forwarded count)" 0
+fi
+
+if want '審査役の会話が途中で要約された記録は、済んでいないと答え、要約の回数を出す'; then
+    prepare auto
+    edit agent-a1.jsonl <<'EOF'
+if ($n == 3) {
+    $d = [$d,
+        { type => "system", subtype => "compact_boundary", content => "Conversation compacted" },
+        { type => "user", isCompactSummary => JSON::PP::true,
+          message => { role => "user", content => "This session is being continued from a previous conversation that ran out of context." } }];
+}
+EOF
+    run_read
+    expect_incomplete '要約が1回' '審査役の会話が途中で要約されました(1 回)'
+    case "$(field reasons)" in
+    *'あとから足した依頼文'*) ng "要約の文を、あとから足した依頼文に数えた(出力: $OUT)" ;;
+    *) ok '要約の文を、あとから足した依頼文に数えない' ;;
+    esac
+fi
+
+if want '依頼文が同じ記録が無ければ、記録ごとに候補から外した理由を出す'; then
+    prepare auto
+    edit_review <<'EOF'
+$r->{request} .= "ほかの指示";
+EOF
+    run_read
+    expect_incomplete '調べたフォルダを出す' '調べたフォルダ: sub'
+    expect_incomplete '依頼文が違う記録' 'agent-a1.jsonl(補助役の種類: vuln-reviewer): 1 行目の依頼文が、審査 S4YPJ の依頼文と違います'
+    prepare manual
+    add_forwarded
+    edit agent-a1.jsonl <<'EOF'
+$d = [{ type => "attachment", attachment => { type => "skill_listing" } }, $d] if $n == 3;
+EOF
+    run_read
+    expect_incomplete '写された文のあとが依頼文でない記録' 'agent-a1.jsonl(補助役の種類: vuln-reviewer): 3 行目が依頼文の行ではありません(type: attachment)'
+    prepare auto
+    rm "$C/sub/agent-a1.jsonl"
+    run_read
+    expect_incomplete '会話の記録が無い' '会話の記録(agent-*.jsonl)が1つもありません'
+fi
+
 if want 'モデルの系統が Fable か Opus でなければ、済んでいないと答える'; then
     for model in claude-sonnet-5-5 claude-haiku-5-5 claude-opus-5-5; do
         prepare auto
@@ -411,6 +481,79 @@ if want '会話の ID から、補助役の会話の記録のフォルダを探�
     expect_incomplete '無い会話' '会話 sess-2 の補助役の会話の記録のフォルダが見つかりません'
 fi
 
+# 使い方: prepare_parts   auto の見本で、受け持ちが2つの審査を作る。受け持ち1は見本の agent-a1 のまま diff/001.diff を、
+#   受け持ち2は依頼文の終わりに1行足した agent-b2 が diff/002.diff を読んだことにする
+prepare_parts() {
+    prepare auto
+    cp "$C/sub/agent-a1.jsonl" "$C/sub/agent-b2.jsonl"
+    cp "$C/sub/agent-a1.meta.json" "$C/sub/agent-b2.meta.json"
+    edit agent-b2.jsonl <<'EOF'
+$d->{message}{content} .= "\n- 受け持ち: 2 / 2" if $n == 1;
+for my $e (elems($d)) {
+    $e->{input}{file_path} =~ s{/diff/001\.diff\z}{/diff/002.diff} if is_use($e, "Read");
+}
+EOF
+    edit_review <<'EOF'
+$r->{parts} = [ { request => $r->{request}, diff_files => ["diff/001.diff"] },
+                { request => "$r->{request}\n- 受け持ち: 2 / 2", diff_files => ["diff/002.diff"] } ];
+$r->{diff_files} = ["diff/001.diff", "diff/002.diff"];
+EOF
+}
+FINDING_2='
+### FINDING 1
+- KIND: injection
+- PLACE: backend/internal/auth/trial_query.go:7
+- SAME_AS: none
+攻撃する人が、ほかの利用者の記録を読み出せる。
+'
+
+if want '受け持ちが2つの審査は、すべての受け持ちが済めば済んだと答え、指摘をまとめて番号を振り直す'; then
+    prepare_parts
+    set_report "$(report_with S4YPJ 1 "$FINDING_1")"
+    set_report "$(report_with S4YPJ 1 "$FINDING_2")" agent-b2.jsonl
+    run_read
+    expect_complete '受け持ち2つ'
+    expect_eq '受け持ちごとの会話の記録' "$(field transcript)" $'sub/agent-a1.jsonl\nsub/agent-b2.jsonl'
+    expect_eq 'モデル' "$(field model)" claude-fable-5-2
+    expect_eq '指摘の数' "$(field findings count)" 2
+    expect_eq '受け持ち1の指摘の番号' "$(field findings.0.n)" 1
+    expect_eq '受け持ち1の指摘の場所' "$(field findings.0.place)" backend/internal/auth/trial_format.go:3-5
+    expect_eq '受け持ち2の指摘の番号を続けて振る' "$(field findings.1.n)" 2
+    expect_eq '受け持ち2の指摘の場所' "$(field findings.1.place)" backend/internal/auth/trial_query.go:7
+fi
+
+if want '受け持ちが2つの審査は、1つでも済まなければ、済んでいないと答え、受け持ちの番号を付けて理由を出す'; then
+    prepare_parts
+    rm "$C/sub/agent-b2.jsonl"
+    run_read
+    expect_incomplete '受け持ち2の会話の記録が無い' '受け持ち 2/2: 審査 S4YPJ の依頼文と同じ依頼文を受けた補助役の会話の記録がありません'
+    case "$(field reasons)" in
+    *'受け持ち 1/2'*) ng "済んだ受け持ち1の理由を出した(出力: $OUT)" ;;
+    *) ok '済んだ受け持ちの理由を出さない' ;;
+    esac
+    prepare_parts
+    edit agent-b2.jsonl <<'EOF'
+for my $e (elems($d)) {
+    $e->{input}{file_path} =~ s{/diff/002\.diff\z}{/diff/001.diff} if is_use($e, "Read");
+}
+EOF
+    run_read
+    expect_incomplete '受け持ち2が受け持つ差分のファイルを読んでいない' '受け持ち 2/2: 差分のファイルを、範囲を絞らない Read で読んでいません: diff/002.diff'
+    prepare_parts
+    set_report "$(sample_report auto | sed 's/^- READ_ALL: yes$/- READ_ALL: no/')"
+    run_read
+    expect_incomplete '受け持ち1が読み切っていない' '受け持ち 1/2: 審査役が、読むと決めたコードを読み切れていません(READ_ALL: no)'
+fi
+
+if want '受け持ちが2つの審査は、すべての受け持ちの写された文を、同じ文を1つにまとめて出す'; then
+    prepare_parts
+    add_forwarded
+    add_forwarded agent-b2.jsonl
+    run_read
+    expect_complete '写された文のある受け持ち2つ'
+    expect_eq '同じ文を1つにまとめる' "$(field forwarded count)" 2
+fi
+
 if want '引数が違えば、終了コード2で終わる'; then
     prepare auto
     OUT=$(cd "$C" && perl "$SCRIPT" --review "$ID.json" 2>&1)
@@ -419,6 +562,18 @@ if want '引数が違えば、終了コード2で終わる'; then
     expect_eq '審査の状態のファイルが無い' "$?" 2
     OUT=$(cd "$C" && perl "$SCRIPT" --review "$ID.json" --session '../x' 2>&1)
     expect_eq '会話の ID の形が違う' "$?" 2
+    prepare_parts
+    edit_review <<'EOF'
+pop @{ $r->{parts} };
+EOF
+    OUT=$(cd "$C" && perl "$SCRIPT" --review "$ID.json" --subagents sub 2>&1)
+    expect_eq '受け持ちが1つだけの parts' "$?" 2
+    prepare_parts
+    edit_review <<'EOF'
+$r->{parts}[1]{diff_files} = [];
+EOF
+    OUT=$(cd "$C" && perl "$SCRIPT" --review "$ID.json" --subagents sub 2>&1)
+    expect_eq '差分のファイルが空の受け持ち' "$?" 2
 fi
 
 finish_tests
