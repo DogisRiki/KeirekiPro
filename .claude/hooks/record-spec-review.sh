@@ -73,8 +73,8 @@ printf '%s' "$marker" | grep -qE '^-[[:space:]]*往復:.*未解決:[[:space:]]*[
 
 # レビュー役のモデルの確認。
 # agent_transcript_path が渡る経路(SubagentStop)では、記録に最後に応答したモデルが残るため、
-# agent-model.pl でその系統を読み、Fable と Opus の系統で動いたレビューの証跡だけを版によらず書く。
-# ほかの系統(Sonnet、Haiku など)で動いたレビューの証跡は書かない。版の番号はこのフックに持たない。
+# agent-model.pl でその系統を読み、Opus の系統で動いたレビューの証跡だけを版によらず書く。
+# ほかの系統(Fable、Sonnet、Haiku など)で動いたレビューの証跡は書かない。版の番号はこのフックに持たない。
 # agent-model.pl はこのフックの置き場所から探す(CLAUDE_PROJECT_DIR によらず同じリポジトリのものを呼ぶ)。
 # agent-model.pl が0でない終了コードで終わったら、判定できないものとして証跡を書かない。
 # 記録にモデルが無いとき(model= が空)は、確認を省く。
@@ -86,7 +86,7 @@ if [ -n "$agent_transcript" ] && [ -f "$agent_transcript" ]; then
     model_family=$(printf '%s\n' "$model_info" | sed -n 's/^family=//p' | head -1 | tr -d '\r')
     if [ -n "$model_id" ]; then
         case "$model_family" in
-            fable|opus) ;;
+            opus) ;;
             *) exit 0 ;;
         esac
     fi
