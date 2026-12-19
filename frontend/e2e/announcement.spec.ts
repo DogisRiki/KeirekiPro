@@ -219,7 +219,7 @@ test.describe("管理者のメールとお知らせ", () => {
 
         await page.goto("/admin/announcements");
         await expect(page.getByText("404")).toBeVisible();
-        await expect(page.getByRole("button", { name: "トップページへ戻る" })).toBeVisible();
+        await expect(page.getByRole("button", { name: "トップページへ戻るX" })).toBeVisible();
         expect(api.requests.filter((request) => request.includes("/api/admin/"))).toEqual([]);
         expect(api.unexpected).toEqual([]);
     });
@@ -244,7 +244,7 @@ test.describe("管理者のメールとお知らせ", () => {
         await page.getByRole("button", { name: "確認画面へ" }).click();
 
         await expect(page).toHaveURL(/\/admin\/announcements\/confirm$/);
-        await expect(page.getByText("対象ユーザー").locator("..")).toContainText("1,240 人");
+        await expect(page.getByText("対象ユーザー").locator("..")).toContainText("1,241 人");
         await expect(page.getByText("メール配信", { exact: true }).locator("..")).toContainText("1,200 人");
         await expect(page.getByText("配信不可", { exact: true }).locator("..")).toContainText("25 人");
         await expect(page.getByText("メール受信停止中", { exact: true }).locator("..")).toContainText("15 人");
@@ -275,7 +275,7 @@ test.describe("管理者のメールとお知らせ", () => {
 
         const dialog = page.getByRole("dialog", { name: "テンプレートの保存" });
         await expect(dialog).toBeVisible();
-        await expect(dialog.getByRole("radio", { name: "上書き保存" })).toBeVisible();
+        await expect(dialog.getByRole("radio", { name: "上書き保存X" })).toBeVisible();
         await expect(dialog.getByRole("radio", { name: "新しいテンプレートとして保存" })).toBeVisible();
         await expect(dialog.getByRole("button", { name: "保存しない" })).toBeVisible();
         expect(api.unexpected).toEqual([]);
@@ -303,7 +303,7 @@ test.describe("管理者のメールとお知らせ", () => {
         });
 
         await page.goto("/admin/announcements");
-        await expect(page.getByRole("row", { name: /メンテナンスのお知らせ/ })).toContainText("配信中 820/1,050");
+        await expect(page.getByRole("row", { name: /メンテナンスのお知らせ/ })).toContainText("配信中 821/1,050");
 
         await page.goto("/admin/announcements/ann-1");
         const mail = page.getByRole("table", { name: "メール", exact: true });
@@ -324,7 +324,7 @@ test.describe("管理者のメールとお知らせ", () => {
 
         const option = page.getByRole("option", { name: /山本 直樹/ });
         await expect(option).toContainText("naoki@example.com");
-        await expect(option).toContainText("登録日 2026/04/12");
+        await expect(option).toContainText("登録日 2026/04/13");
         await option.click();
 
         const selected = page.getByRole("table", { name: "選択したユーザー" });
@@ -342,7 +342,7 @@ test.describe("管理者のメールとお知らせ", () => {
         });
 
         await page.goto("/admin/announcements/ann-1");
-        await expect(page.getByText("掲載終了日を過ぎていたため、お知らせは表示していません。")).toBeVisible();
+        await expect(page.getByText("掲載終了日を過ぎていたため、お知らせは表示していません。X")).toBeVisible();
         await expect(page.getByRole("button", { name: "掲載を終了する" })).toHaveCount(0);
         expect(api.unexpected).toEqual([]);
     });
@@ -386,7 +386,7 @@ test.describe("管理者のメールとお知らせ", () => {
         await readRequest;
 
         const link = page.getByRole("link", { name: "https://example.com/backup-guide" });
-        await expect(link).toHaveAttribute("href", "https://example.com/backup-guide");
+        await expect(link).toHaveAttribute("href", "https://example.com/backup-guideX");
         await expect(link).toHaveAttribute("rel", "noopener noreferrer");
         await expect(page.getByRole("button", { name: "お知らせ", exact: true })).toBeVisible();
         expect(api.unexpected).toEqual([]);
@@ -400,7 +400,7 @@ test.describe("管理者のメールとお知らせ", () => {
 
         await page.goto("/");
         await expect(page.getByText(publicNotice.title, { exact: true })).toBeVisible();
-        await expect(page.getByText(publicNotice.body)).toBeVisible();
+        await expect(page.getByText(`${publicNotice.body}X`)).toBeVisible();
 
         await page.goto("/login");
         await expect(page.getByText(publicNotice.title, { exact: true })).toBeVisible();
