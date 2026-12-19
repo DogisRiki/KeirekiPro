@@ -214,6 +214,8 @@ if want "材料と依頼文を作り、審査の状態を書く"; then
     expect_eq "最新のコミット" "$(review_field "$id" head)" "$(git_test rev-parse HEAD)"
     expect_eq "D" "$(review_field "$id" tree)" "$(cd "$WORK/work" && perl "$ROOT/.github/scripts/vuln-review-app-tree.pl" HEAD)"
     expect_eq "差分のファイルの一覧" "$(review_field "$id" diff_files)" '["diff/001.diff"]'
+    expect_eq "小さい差分では受け持ちに分けない" "$(review_field "$id" parts)" ""
+    expect_eq "小さい差分では受け持ちの欄を依頼文に書かない" "$(grep -c '^- 受け持ち' <<<"$request")" 0
     expect_eq "審査の状態" "$(review_field "$id" status)" "running"
     expect_eq "対象の状態を審査中にする" "$(target_field branch-materials running)" "$id"
 fi
@@ -237,7 +239,10 @@ if want "1000行を超える差分と、1000文字を超える行のある差分
             for (@lines) { chomp; my $c = $_; print "$f: utf8\n" unless utf8::decode($c); print "$f: length ", length $c, "\n" if length $c > 1000 }
         }' ./*.diff)
     expect_eq "どの差分のファイルも上限を超えない" "$over" ""
-    joined=$(cd "$dir" && cat ./*.diff | perl -0777 -pe 's/\n\\> //g')
+    # 2つ目からの差分のファイルは、ファイルの差分の見出しか、見出しの写しで始まる
+    heads=$(cd "$dir" && for f in ./*.diff; do [ "$f" = ./001.diff ] || head -n1 "$f" | grep -Ev '^(diff --git |\\\| diff --git )'; done)
+    expect_eq "ファイルの差分の途中から始まる差分のファイルは、見出しの写しで始まる" "$heads" ""
+    joined=$(cd "$dir" && cat ./*.diff | perl -0777 -pe 's/^\\\| .*\n//mg; s/\n\\> //g')
     if grep -qxF "+a := \"$long\"" <<<"$joined" && grep -qxF "+b := \"$wide\"" <<<"$joined"; then ok "折り返した行をつなぐと元の行に戻る"; else ng "折り返した行が元の行に戻りません"; fi
     expect_eq "差分のファイルの一覧を審査の記録に控える" "$(review_field "$(review_id)" diff_files)" \
         "$(printf '%s\n' "$files" | perl -MJSON::PP -e 'chomp(my @f = <STDIN>); print JSON::PP->new->encode([map { "diff/$_" } @f])')"
@@ -453,7 +458,24 @@ my $old = '<作業フォルダ>/.claude/.state/vuln-review/S4YPJ';
 open my $in, '<:raw', $sample or die "読めない: $sample\n";
 my @rows = map { $json->decode($_) } grep { /\S/ } <$in>;
 close $in;
-$rows[0]{message}{content} = $review->{request};
+# PART があれば、その受け持ちの依頼文を受け、受け持つ差分のファイルをすべて読んだ記録にする
+my $request = $review->{request};
+my @reads;
+if (length($ENV{PART} // '')) {
+    my $part = $review->{parts}[ $ENV{PART} - 1 ] or die "受け持ち $ENV{PART} が無い\n";
+    $request = $part->{request};
+    my $i = 0;
+    for my $f (@{ $part->{diff_files} }) {
+        $i++;
+        push @reads,
+          { type => 'assistant', isSidechain => JSON::PP::true,
+            message => { role => 'assistant', model => 'claude-fable-5-2',
+                content => [ { type => 'tool_use', id => "toolu_part_$i", name => 'Read', input => { file_path => "$review->{materials}/$f" } } ] } },
+          { type => 'user', isSidechain => JSON::PP::true,
+            message => { role => 'user', content => [ { type => 'tool_result', tool_use_id => "toolu_part_$i", content => 'ok' } ] } };
+    }
+}
+$rows[0]{message}{content} = $request;
 for my $d (@rows) {
     next unless ref $d->{message} eq 'HASH' && ref $d->{message}{content} eq 'ARRAY';
     for my $e (grep { ref $_ eq 'HASH' && ($_->{type} // '') eq 'tool_use' } @{ $d->{message}{content} }) {
@@ -461,6 +483,7 @@ for my $d (@rows) {
         $e->{input}{message} = $report if $e->{name} eq 'SubagentHandback';
     }
 }
+splice @rows, 1, 0, @reads;
 # FORWARD があれば、Claude Code が本体の会話から写した文の行として、依頼文の前に置く
 if (defined $ENV{FORWARD}) {
     my $forward = $ENV{FORWARD};
@@ -481,13 +504,14 @@ report_with() {
 finding_at() {
     printf '\n### FINDING %s\n- KIND: %s\n- PLACE: %s\n- SAME_AS: %s\n攻撃する人が、ほかの利用者の名前を書き換えられる。\n' "$1" "$2" "$3" "${4:-none}"
 }
-# 使い方: agent_report <審査の番号> <報告の文>   審査役がその審査を終えた会話の記録を、会話 session-1 の subagents に置く
+# 使い方: agent_report <審査の番号> <報告の文> [受け持ちの番号]
+#   審査役がその審査(受け持ちの番号を渡したときは、その受け持ち)を終えた会話の記録を、会話 session-1 の subagents に置く
 agent_report() {
-    local dir="$CLAUDE_HOME/.claude/projects/proj-test/${SESSION:-session-1}/subagents"
+    local dir="$CLAUDE_HOME/.claude/projects/proj-test/${SESSION:-session-1}/subagents" name="agent-$1${3:+-p$3}"
     if ! mkdir -p "$dir" ||
-        ! REPORT="$2" perl "$WORK/agent.pl" "$TESTS_DIR/transcripts/auto/agent-sample.jsonl" \
-            "$OWNER_HOME/reviews/$1.json" "$dir/agent-$1.jsonl" ||
-        ! cp "$TESTS_DIR/transcripts/auto/agent-sample.meta.json" "$dir/agent-$1.meta.json"; then
+        ! REPORT="$2" PART="${3:-}" perl "$WORK/agent.pl" "$TESTS_DIR/transcripts/auto/agent-sample.jsonl" \
+            "$OWNER_HOME/reviews/$1.json" "$dir/$name.jsonl" ||
+        ! cp "$TESTS_DIR/transcripts/auto/agent-sample.meta.json" "$dir/$name.meta.json"; then
         ng "テストの準備: 審査役の会話の記録を作れません"
     fi
 }
@@ -654,6 +678,44 @@ if want "finish: 認めた指摘と同じ指摘は残りに数えず、指すコ
     agent_report "$ID" "$(report_with "$ID" 1 "$(finding_at 1 authorization backend/a.go:3 ZZZZZ-1)")"
     expect_sub "指すコードが変わっていれば残りに数える" remaining finish "$ID"
     rm -f "$OWNER_HOME/accepted/ZZZZZ-1.json"
+fi
+
+if want "差分のファイルの合計が受け持ちの上限を超えれば、受け持ちに分け、受け持ちごとの依頼文を出して控える"; then
+    branch parts-start
+    commit backend/huge.go "$(perl -e 'printf "line %05d %s\n", $_, "y" x 60 for 1 .. 3000')"
+    expect_result "大きな差分の答え" ready "$OWNER_HOME"
+    id=$(review_id)
+    # 使い方: part_field <受け持ちの番号> <request か diff_files>
+    part_field() { review_field "$id" parts | perl -CO -MJSON::PP -e 'my $p = decode_json(do { local $/; <STDIN> })->[ $ARGV[0] - 1 ]{ $ARGV[1] }; print ref $p ? JSON::PP->new->encode($p) : $p' "$1" "$2"; }
+    expect_eq "受け持ちの数" "$(review_field "$id" parts | perl -MJSON::PP -e 'print scalar @{ decode_json(do { local $/; <STDIN> }) }')" 2
+    expect_out "審査役を並べて動かすよう出す" "2個の Agent は、1回の返答の中に並べて動かしてください"
+    for k in 1 2; do
+        printed=$(sed -n "/^----- 受け持ち $k\/2 の依頼文ここから -----\$/,/^----- 受け持ち $k\/2 の依頼文ここまで -----\$/p" "$WORK/out" | sed '1d;$d')
+        expect_eq "受け持ち $k: 出した依頼文と同じ文を控える" "$(part_field "$k" request)" "$printed"
+        expect_eq "受け持ち $k: 依頼文に受け持ちの欄がある" "$(grep -c "^- 受け持ち: $k / 2\$" <<<"$printed")" 1
+        expect_eq "受け持ち $k: 依頼文に審査の番号がある" "$(grep -c "^- REVIEW_ID: $id\$" <<<"$printed")" 1
+        bytes=$(cd "$STATE/$id" && part_field "$k" diff_files | perl -MJSON::PP -e 'my $s = 0; $s += -s $_ for @{ decode_json(<STDIN>) }; print $s')
+        if [ "$bytes" -le 163840 ]; then ok "受け持ち $k: 差分のファイルの合計が上限を超えない"; else ng "受け持ち $k: 差分のファイルの合計が上限を超えます: $bytes"; fi
+    done
+    expect_eq "1つ目の受け持ちの依頼文を request に控える" "$(review_field "$id" request)" "$(part_field 1 request)"
+    expect_eq "受け持ちの差分のファイルを合わせると全体になる" \
+        "$(review_field "$id" parts | perl -MJSON::PP -e 'print JSON::PP->new->encode([ map { @{ $_->{diff_files} } } @{ decode_json(do { local $/; <STDIN> }) } ])')" \
+        "$(review_field "$id" diff_files)"
+fi
+
+if want "finish: 受け持ちに分けた審査は、すべての受け持ちが済んだときだけ済んだとし、指摘をまとめて番号を振る"; then
+    branch parts-finish
+    commit backend/huge.go "$(perl -e 'printf "line %05d %s\n", $_, "z" x 60 for 1 .. 3000')"
+    expect_result "大きな差分の答え" ready "$OWNER_HOME"
+    ID=$(review_id)
+    agent_report "$ID" "$(report_with "$ID" 1 "$(finding_at 1 injection backend/huge.go:3)")" 1
+    expect_sub "受け持ち2の審査役が動かなければ incomplete" incomplete finish "$ID"
+    expect_out "受け持ちの番号を付けて理由を出す" "受け持ち 2/2: 審査 $ID の依頼文と同じ依頼文を受けた補助役の会話の記録がありません"
+    agent_report "$ID" "$(report_with "$ID" 1 "$(finding_at 1 authorization backend/huge.go:9)")" 2
+    expect_sub "すべての受け持ちが済めば remaining" remaining finish "$ID"
+    expect_out "受け持ち1の指摘" "- 指摘 $ID-1(種類: injection、場所: backend/huge.go:3)"
+    expect_out "受け持ち2の指摘は番号を続けて振る" "- 指摘 $ID-2(種類: authorization、場所: backend/huge.go:9)"
+    expect_eq "回数を1増やす" "$(target_field branch-parts-finish remaining_count)" 1
 fi
 
 if want "finish と show: 審査の番号が違えば、終了コード2で終わる"; then
