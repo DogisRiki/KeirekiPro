@@ -333,10 +333,12 @@ func TestAnnouncements_InputErrors(t *testing.T) {
 		{http.MethodGet, "/api/admin/announcements?page=-1", ""},
 		{http.MethodGet, "/api/admin/announcements?size=0", ""},
 		{http.MethodGet, "/api/admin/announcements?size=101", ""},
+		{http.MethodGet, "/api/admin/announcements?page=2147483648", ""},
 		{http.MethodGet, "/api/admin/announcements?page=x", ""},
 		{http.MethodGet, "/api/admin/announcements/" + id + "/recipients?page=-1", ""},
 		{http.MethodGet, "/api/admin/announcements/" + id + "/recipients?size=0", ""},
 		{http.MethodGet, "/api/admin/announcements/" + id + "/recipients?size=101", ""},
+		{http.MethodGet, "/api/admin/announcements/" + id + "/recipients?page=2147483648", ""},
 		{http.MethodGet, "/api/admin/announcements/not-uuid", ""},
 		{http.MethodPost, "/api/admin/announcements", `{"channel":`},
 		{http.MethodPost, "/api/admin/announcements/test-mail", `[]`},
@@ -356,7 +358,8 @@ func TestAnnouncements_InputErrors(t *testing.T) {
 		h := adminServer(svc, "ADMIN")
 		sendAdmin(h, http.MethodGet, "/api/admin/announcements?page=0&size=1", "")
 		sendAdmin(h, http.MethodGet, "/api/admin/announcements/"+id+"/recipients?page=3&size=100", "")
-		want := []string{"ListAnnouncements(0,1)", "ListRecipients(" + id + ",3,100)"}
+		sendAdmin(h, http.MethodGet, "/api/admin/announcements?page=2147483647&size=100", "")
+		want := []string{"ListAnnouncements(0,1)", "ListRecipients(" + id + ",3,100)", "ListAnnouncements(2147483647,100)"}
 		if !slices.Equal(svc.calls, want) {
 			t.Errorf("呼び出し = %q, want %q", svc.calls, want)
 		}
@@ -837,6 +840,7 @@ func TestAnnouncementTemplates_InputErrors(t *testing.T) {
 			{http.MethodGet, templateBase + "?page=-1", ""},
 			{http.MethodGet, templateBase + "?size=0", ""},
 			{http.MethodGet, templateBase + "?size=101", ""},
+			{http.MethodGet, templateBase + "?page=2147483648", ""},
 			{http.MethodGet, templateBase + "/not-a-uuid", ""},
 			{http.MethodPut, templateBase + "/not-a-uuid", templateInputBody},
 			{http.MethodDelete, templateBase + "/not-a-uuid", ""},

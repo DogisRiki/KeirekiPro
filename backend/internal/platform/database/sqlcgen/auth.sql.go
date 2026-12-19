@@ -29,6 +29,34 @@ func (q *Queries) DeleteUserRoles(ctx context.Context, userID pgtype.UUID) error
 	return err
 }
 
+const getExistingUserTokenState = `-- name: GetExistingUserTokenState :one
+SELECT
+    COALESCE(v.token_version, 0)::bigint AS token_version,
+    ARRAY(
+        SELECT r.name::text
+        FROM user_roles ur
+            JOIN roles r ON r.id = ur.role_id
+        WHERE ur.user_id = u.id
+    )::text[] AS role_names
+FROM users u
+    LEFT JOIN user_token_versions v ON v.user_id = u.id
+WHERE u.id = $1
+`
+
+type GetExistingUserTokenStateRow struct {
+	TokenVersion int64
+	RoleNames    []string
+}
+
+// ログインの状態の値を確かめるときに読む。利用者が居なければ行を返さない。世代の番号の行だけが無いときは 0 を返す。
+// role_names は、利用者が今持つ役割の名前で、役割が無ければ空の並びである。
+func (q *Queries) GetExistingUserTokenState(ctx context.Context, id pgtype.UUID) (GetExistingUserTokenStateRow, error) {
+	row := q.db.QueryRow(ctx, getExistingUserTokenState, id)
+	var i GetExistingUserTokenStateRow
+	err := row.Scan(&i.TokenVersion, &i.RoleNames)
+	return i, err
+}
+
 const getExistingUserTokenVersion = `-- name: GetExistingUserTokenVersion :one
 SELECT COALESCE(v.token_version, 0)::bigint AS token_version
 FROM users u

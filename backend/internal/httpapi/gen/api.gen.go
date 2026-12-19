@@ -1286,7 +1286,7 @@ type Unauthorized = ErrorResponse
 
 // ListAnnouncementTemplatesParams defines parameters for ListAnnouncementTemplates.
 type ListAnnouncementTemplatesParams struct {
-	// Page 0から数えたページの番号。省くと0。
+	// Page 0から数えたページの番号。省くと0。2147483647まで。
 	Page *Page `form:"page,omitempty" json:"page,omitempty"`
 
 	// Size 1ページの件数(1〜100)。省くと20。
@@ -1331,7 +1331,7 @@ type UpdateAnnouncementTemplateParams struct {
 
 // ListAnnouncementsParams defines parameters for ListAnnouncements.
 type ListAnnouncementsParams struct {
-	// Page 0から数えたページの番号。省くと0。
+	// Page 0から数えたページの番号。省くと0。2147483647まで。
 	Page *Page `form:"page,omitempty" json:"page,omitempty"`
 
 	// Size 1ページの件数(1〜100)。省くと20。
@@ -1400,7 +1400,7 @@ type CancelAnnouncementParams struct {
 
 // ListAnnouncementRecipientsParams defines parameters for ListAnnouncementRecipients.
 type ListAnnouncementRecipientsParams struct {
-	// Page 0から数えたページの番号。省くと0。
+	// Page 0から数えたページの番号。省くと0。2147483647まで。
 	Page *Page `form:"page,omitempty" json:"page,omitempty"`
 
 	// Size 1ページの件数(1〜100)。省くと20。
@@ -1462,7 +1462,7 @@ type RefreshTokenParams struct {
 
 // ListNoticesParams defines parameters for ListNotices.
 type ListNoticesParams struct {
-	// Page 0から数えたページの番号。省くと0。
+	// Page 0から数えたページの番号。省くと0。2147483647まで。
 	Page *Page `form:"page,omitempty" json:"page,omitempty"`
 
 	// Size 1ページの件数(1〜100)。省くと20。

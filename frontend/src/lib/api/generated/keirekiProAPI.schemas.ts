@@ -1275,7 +1275,7 @@ export type InternalServerErrorResponse = ErrorResponse;
 export type XsrfTokenHeaderParameter = string;
 
 /**
- * 0から数えたページの番号。省くと0。
+ * 0から数えたページの番号。省くと0。2147483647まで。
  */
 export type PageParameter = number;
 
@@ -1302,8 +1302,9 @@ export type SearchAdminUsersParams = {
 
 export type ListAnnouncementsParams = {
   /**
-   * 0から数えたページの番号。省くと0。
+   * 0から数えたページの番号。省くと0。2147483647まで。
    * @minimum 0
+   * @maximum 2147483647
    */
   page?: PageParameter;
   /**
@@ -1316,8 +1317,9 @@ export type ListAnnouncementsParams = {
 
 export type ListAnnouncementRecipientsParams = {
   /**
-   * 0から数えたページの番号。省くと0。
+   * 0から数えたページの番号。省くと0。2147483647まで。
    * @minimum 0
+   * @maximum 2147483647
    */
   page?: PageParameter;
   /**
@@ -1330,8 +1332,9 @@ export type ListAnnouncementRecipientsParams = {
 
 export type ListAnnouncementTemplatesParams = {
   /**
-   * 0から数えたページの番号。省くと0。
+   * 0から数えたページの番号。省くと0。2147483647まで。
    * @minimum 0
+   * @maximum 2147483647
    */
   page?: PageParameter;
   /**
@@ -1344,8 +1347,9 @@ export type ListAnnouncementTemplatesParams = {
 
 export type ListNoticesParams = {
   /**
-   * 0から数えたページの番号。省くと0。
+   * 0から数えたページの番号。省くと0。2147483647まで。
    * @minimum 0
+   * @maximum 2147483647
    */
   page?: PageParameter;
   /**

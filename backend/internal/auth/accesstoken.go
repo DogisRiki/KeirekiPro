@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -68,6 +69,7 @@ func (s *Service) IssueAccessToken(userID uuid.UUID, roles []string, version int
 
 // VerifyAccessToken は、ログインの状態の値を確かめ、値が表す利用者を返す。
 // 署名の方式を HS256 に限り、exp を必須にし、時刻のずれの猶予を持たない。
+// 返す役割は、値の役割のうち、利用者が今も持つ役割である。
 // 受け付けないときは ErrInvalidToken を返す。データベースの誤りは ErrInvalidToken にせず、包んで返す。
 func (s *Service) VerifyAccessToken(ctx context.Context, token string) (Principal, error) {
 	var claims accessClaims
@@ -85,16 +87,20 @@ func (s *Service) VerifyAccessToken(ctx context.Context, token string) (Principa
 	if err != nil || claims.TokenVersion == nil {
 		return Principal{}, ErrInvalidToken
 	}
-	version, err := s.tokenVersion(ctx, userID)
+	version, current, err := s.tokenState(ctx, userID)
 	if err != nil {
 		return Principal{}, err
 	}
 	if *claims.TokenVersion != version {
 		return Principal{}, ErrInvalidToken
 	}
-	roles := claims.Roles
-	if roles == nil {
-		roles = []string{}
+	// 値の役割のうち、利用者が今も持つ役割だけを返す。役割を外しても世代の番号は上がらないので、値の役割を
+	// そのまま返すと、外した役割を、ログインを続けるための値が切れるまで使えてしまうためである。
+	roles := []string{}
+	for _, role := range claims.Roles {
+		if slices.Contains(current, role) {
+			roles = append(roles, role)
+		}
 	}
 	return Principal{UserID: userID, Roles: roles}, nil
 }
@@ -112,18 +118,18 @@ func (s *Service) BumpTokenVersion(ctx context.Context, q *sqlcgen.Queries, user
 	return nil
 }
 
-// tokenVersion は、利用者の今の世代の番号を読む。世代の番号の行だけが無ければ 0 を返す。
+// tokenState は、利用者の今の世代の番号と、今持つ役割の名前を読む。世代の番号の行だけが無ければ番号は 0 である。
 // 利用者がもう居なければ ErrInvalidToken を返す。退会すると世代の番号の行も消えるので、
 // 行が無いことを 0 と読むだけでは、退会の前に発行した番号 0 の値を受け付けてしまうためである。
-func (s *Service) tokenVersion(ctx context.Context, userID uuid.UUID) (int64, error) {
-	version, err := sqlcgen.New(s.deps.Pool).GetExistingUserTokenVersion(ctx, pgtype.UUID{Bytes: userID, Valid: true})
+func (s *Service) tokenState(ctx context.Context, userID uuid.UUID) (int64, []string, error) {
+	state, err := sqlcgen.New(s.deps.Pool).GetExistingUserTokenState(ctx, pgtype.UUID{Bytes: userID, Valid: true})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, ErrInvalidToken
+		return 0, nil, ErrInvalidToken
 	}
 	if err != nil {
-		return 0, fmt.Errorf("auth: 世代の番号を読めない: %w", err)
+		return 0, nil, fmt.Errorf("auth: 世代の番号を読めない: %w", err)
 	}
-	return version, nil
+	return state.TokenVersion, state.RoleNames, nil
 }
 
 // loadTokenVersion は、問い合わせ q で、利用者の今の世代の番号を読む。行が無ければ 0 を返す。

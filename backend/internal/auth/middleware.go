@@ -19,7 +19,7 @@ const adminRole = "ADMIN"
 // forbiddenBody は、役割の足りない要求を 403 で断るときの本文である。
 var forbiddenBody = `{"message":"` + MessageForbidden + `"}`
 
-// Identify は、Cookie accessToken のログインの状態の値を確かめ、受け付けた値の利用者と役割を context に入れて次に渡す、
+// Identify は、Cookie accessToken のログインの状態の値を確かめ、受け付けた値の利用者と、値の役割のうち利用者が今も持つ役割を context に入れて次に渡す、
 // 値を読む段の中間処理を返す。
 //   - メソッドが OPTIONS(大文字と小文字を区別しない)か、経路が /api/auth で始まる要求では、値を読まない
 //   - Cookie が無ければ、利用者の無い要求として次に渡す

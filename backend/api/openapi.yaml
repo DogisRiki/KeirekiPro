@@ -2153,10 +2153,11 @@ components:
       name: page
       in: query
       required: false
-      description: 0から数えたページの番号。省くと0。
+      description: 0から数えたページの番号。省くと0。2147483647まで。
       schema:
         type: integer
         minimum: 0
+        maximum: 2147483647
     Size:
       name: size
       in: query

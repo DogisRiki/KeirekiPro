@@ -142,6 +142,7 @@ func TestIdentify_AcceptsJavaIssuedToken(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	svc := newDBTokenService(now.Add(30 * time.Second))
 	id := insertTestUser(t, 2)
+	grantRoles(t, id, "USER", "ADMIN")
 	cases := []struct {
 		name      string
 		roles     string
@@ -162,6 +163,14 @@ func TestIdentify_AcceptsJavaIssuedToken(t *testing.T) {
 				t.Errorf("Set-Cookie = %q, want 無し", got)
 			}
 		})
+	}
+	// 利用者が今は持たない役割は、値にあっても context に入れない。
+	other := insertTestUser(t, 2)
+	grantRoles(t, other, "USER")
+	var q passed
+	serve(t, Identify(svc)(q.handler()), requestWithToken("/api/users/me", javaIssuedToken(other.String(), `["USER","ADMIN"]`, 2, now)))
+	if !q.hasID || !slices.Equal(q.roles, []string{"USER"}) {
+		t.Errorf("次の処理 = %+v, want 役割 [USER]", q)
 	}
 	// 世代の番号が違えば、Java 版が発行した形の値も断る。
 	var p passed

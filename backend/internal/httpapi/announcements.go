@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -46,6 +47,8 @@ var _ AnnouncementService = (*announcement.Service)(nil)
 const (
 	defaultPageSize = 20
 	maxPageSize     = 100
+	// maxPage は、page の上限である。page と size の積で読み飛ばす件数を求めるので、積が int64 に収まるように抑える。
+	maxPage = math.MaxInt32
 )
 
 // announcementHandlers は、管理者のメールとお知らせの送信の11の操作と、テンプレートの6つの操作と、利用者のお知らせの
@@ -83,7 +86,7 @@ func loginUser(ctx context.Context) (uuid.UUID, error) {
 }
 
 // pageParams は、問い合わせの値の page と size を、省いたときの既定の値で埋めて返す。page が0より小さいときと、
-// size が1から100の外のときは、ok が偽である。
+// size が1から100の外のときと、page が maxPage より大きいときは、ok が偽である。
 func pageParams(page, size *int) (p, s int, ok bool) {
 	p, s = 0, defaultPageSize
 	if page != nil {
@@ -92,7 +95,7 @@ func pageParams(page, size *int) (p, s int, ok bool) {
 	if size != nil {
 		s = *size
 	}
-	return p, s, p >= 0 && s >= 1 && s <= maxPageSize
+	return p, s, p >= 0 && p <= maxPage && s >= 1 && s <= maxPageSize
 }
 
 // toInput は、要求の送信の入力を、Service の入力に直す。予約の日時は日本時間に直す。

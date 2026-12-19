@@ -141,7 +141,7 @@ func TestNotices_PageParams(t *testing.T) {
 			t.Errorf("%q = %d 呼び出し %q, want 200 と %s", tc.query, rec.Code, svc.calls, tc.call)
 		}
 	}
-	for _, query := range []string{"?page=-1", "?size=0", "?size=101"} {
+	for _, query := range []string{"?page=-1", "?size=0", "?size=101", "?page=2147483648"} {
 		svc := &fakeAnnouncements{}
 		rec := sendAdmin(noticeServer(svc, true), http.MethodGet, "/api/notices"+query, "")
 		assertAdminBody(t, rec, http.StatusBadRequest, errorBody400)

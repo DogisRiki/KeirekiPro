@@ -48,6 +48,18 @@ func insertTestUser(t *testing.T, version int64) uuid.UUID {
 	return id
 }
 
+// grantRoles は、利用者に、名前が roles の役割の行を足す。
+func grantRoles(t *testing.T, id uuid.UUID, roles ...string) {
+	t.Helper()
+	for _, role := range roles {
+		if _, err := testPool.Exec(t.Context(),
+			`INSERT INTO user_roles (user_id, role_id, created_at) SELECT $1::uuid, id, now() FROM roles WHERE name = $2`,
+			id.String(), role); err != nil {
+			t.Fatalf("役割の行を足せない: %v", err)
+		}
+	}
+}
+
 // tokenVersionRow は、利用者の世代の番号の行を読む。行が無ければ found は false である。
 func tokenVersionRow(t *testing.T, id uuid.UUID) (version int64, updatedAt time.Time, found bool) {
 	t.Helper()
@@ -98,6 +110,7 @@ func TestAccessToken_HeaderAndClaims(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			id := insertTestUser(t, tc.version)
+			grantRoles(t, id, tc.roles...)
 			svc := newDBTokenService(now)
 			token, err := svc.IssueAccessToken(id, tc.roles, max(tc.version, 0))
 			if err != nil {
