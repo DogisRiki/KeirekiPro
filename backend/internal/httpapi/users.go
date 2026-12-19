@@ -23,14 +23,15 @@ const (
 	formUsername             = "username"
 	formProfileImage         = "profileImage"
 	formTwoFactorAuthEnabled = "twoFactorAuthEnabled"
+	formAdminMailOptIn       = "adminMailOptIn"
 )
 
 // errUpdateUserInfoForm は、名前と画像と2段階認証の設定の変更の要求の本文を読めないときの誤りである。
 var errUpdateUserInfoForm = errors.New("httpapi: 名前と画像と2段階認証の設定の変更の要求の本文を読めません")
 
-// readUpdateUserInfoForm は、本文の部分を順に読み、名前と画像と2段階認証の設定を返す。同じ名前の部分が2つ以上あれば、
+// readUpdateUserInfoForm は、本文の部分を順に読み、名前と画像と2段階認証の設定と受信の設定を返す。同じ名前の部分が2つ以上あれば、
 // 最初の部分を使う。ファイルの名前の無い画像の部分と、中身が0バイトの画像の部分は、画像が無いものとして扱う。
-// 本文を読めないときと、名前が UTF-8 として正しくないときと、2段階認証の設定を真偽として読めないときは、
+// 本文を読めないときと、名前が UTF-8 として正しくないときと、2段階認証の設定か受信の設定を真偽として読めないときは、
 // errUpdateUserInfoForm を返す。
 func readUpdateUserInfoForm(mr *multipart.Reader, userID uuid.UUID) (users.UpdateInput, error) {
 	in := users.UpdateInput{UserID: userID}
@@ -67,6 +68,15 @@ func readUpdateUserInfoForm(mr *multipart.Reader, userID uuid.UUID) (users.Updat
 				return users.UpdateInput{}, fmt.Errorf("%w: %w", errUpdateUserInfoForm, err)
 			}
 			in.TwoFactorAuthEnabled = &v
+		case formAdminMailOptIn:
+			if in.AdminMailOptIn != nil {
+				continue
+			}
+			v, err := strconv.ParseBool(string(content))
+			if err != nil {
+				return users.UpdateInput{}, fmt.Errorf("%w: %w", errUpdateUserInfoForm, err)
+			}
+			in.AdminMailOptIn = &v
 		case formProfileImage:
 			if in.ProfileImage != nil || p.FileName() == "" || len(content) == 0 {
 				continue

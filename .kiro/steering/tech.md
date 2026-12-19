@@ -3,7 +3,7 @@
 ## アーキテクチャ
 
 - **backend**: Go。Go で標準的な、機能のまとまりごとのパッケージ
-  (`internal/auth` / `internal/resume` / `internal/users` と、機能によらない部品の `internal/platform`)に分ける。
+  (`internal/announcement` / `internal/auth` / `internal/resume` / `internal/users` と、機能によらない部品の `internal/platform`)に分ける。
   依存の向きは golangci-lint の depguard で機械強制される
 - **frontend**: React SPA(TypeScript / Vite)。bulletproof-react型のfeature-first構成。
   境界(feature間参照の禁止等)はoxlintで機械強制される

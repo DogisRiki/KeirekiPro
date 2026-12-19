@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 
+import type * as Paths from "@/config/paths";
 import type * as ApiClient from "@/lib/apiClient";
 
 const mockNavigate = vi.hoisted(() => vi.fn());
@@ -7,13 +8,20 @@ vi.mock("react-router", () => ({
     useNavigate: () => mockNavigate,
 }));
 
-vi.mock("@/config/paths", () => ({
-    paths: {
-        resume: {
-            edit: "/resumes/:id/edit",
+// 移る先の経歴書の編集の画面のパスだけを差し替え、ほかの画面のパスは元のまま使う
+vi.mock("@/config/paths", async (importOriginal) => {
+    const original = await importOriginal<typeof Paths>();
+    return {
+        ...original,
+        paths: {
+            ...original.paths,
+            resume: {
+                ...original.paths.resume,
+                edit: "/resumes/:id/edit",
+            },
         },
-    },
-}));
+    };
+});
 
 // モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({

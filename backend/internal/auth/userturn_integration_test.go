@@ -224,7 +224,7 @@ func TestUserTurn_WaitsWithoutConnection(t *testing.T) {
 			t.Errorf("順番を待った操作 = %v", err)
 		}
 	}
-	if v, err := s.tokenVersion(ctx, busy); err != nil || v != waiting {
+	if v, _, err := s.tokenState(ctx, busy); err != nil || v != waiting {
 		t.Errorf("世代の番号 = %d, %v, want %d", v, err, waiting)
 	}
 }

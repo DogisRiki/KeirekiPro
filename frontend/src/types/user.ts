@@ -14,6 +14,8 @@ export interface User {
     emailVerified: boolean;
     /** 確認を待っている、設定待ちのメールアドレス */
     pendingEmail: string | null;
+    /** 管理者からの重要な連絡でないメールを受け取るか */
+    adminMailOptIn: boolean;
 }
 
 /**

@@ -25,6 +25,7 @@ erDiagram
         timestamp(6) updated_at "更新日時"
         timestamp email_verified_at "メールアドレスを確認した日時(NULL可)"
         varchar(255) pending_email "確認が終わっていない変更後のメールアドレス(NULL可)"
+        boolean admin_mail_opt_in "管理者からの重要な連絡でないメールを受け取るか"
     }
     user_auth_providers["user_auth_providers 外部認証連携"] {
         uuid id PK "識別子"
@@ -181,6 +182,92 @@ erDiagram
         text[] design_tools "デザイン(NULL可)"
         text[] editor "エディタ(NULL可)"
         text[] development_environment "開発環境(NULL可)"
+    }
+```
+
+## 管理者のメールとお知らせ
+
+`users` の列は、上の「ユーザーと認証」の図にある。`users` への参照は、利用者が退会すると NULL になり、送った記録の行は残る。
+`notice_reads` は、同じ送信と同じ利用者の組の行を2つ持たない。利用者が退会して `user_id` が NULL になった行は、この決まりから外れる。
+`mail_suppressions` は、メールを送らないメールアドレスの SHA-256 の値を持ち、ほかの表とつながらない。
+
+```mermaid
+erDiagram
+    direction LR
+
+    users |o--o{ announcement_templates : created_by
+    users |o--o{ announcement_templates : updated_by
+    users |o--o{ announcements : created_by
+    users |o--o{ announcements : cancelled_by
+    users |o--o{ announcements : withdrawn_by
+    announcements ||--o{ announcement_selected_users : announcement_id
+    announcements ||--o{ announcement_recipients : announcement_id
+    announcements ||--o{ notice_reads : announcement_id
+    users |o--o{ announcement_selected_users : user_id
+    users |o--o{ announcement_recipients : user_id
+    users |o--o{ notice_reads : user_id
+
+    announcement_templates["announcement_templates メールテンプレート"] {
+        uuid id PK "識別子"
+        varchar(50) name UK "テンプレート名"
+        varchar(100) subject "件名"
+        text body "本文"
+        boolean important "重要な連絡かどうか"
+        uuid created_by FK "作った管理者(NULL可)"
+        uuid updated_by FK "最後に直した管理者(NULL可)"
+        timestamp(6) created_at "作成日時"
+        timestamp(6) updated_at "更新日時"
+    }
+    announcements["announcements 管理者の送信"] {
+        uuid id PK "識別子"
+        varchar(16) status "状態(scheduled sending sent cancelled)"
+        varchar(8) channel "送る手段(mail notice both)"
+        varchar(64) purpose_code "用途の値"
+        varchar(16) audience "送り先の決め方(all selected filter)"
+        varchar(64) filter_key "絞り込みの条件の値(NULL可)"
+        text filter_value "絞り込みの条件に当てる値(NULL可)"
+        varchar(100) mail_subject "メールの件名(NULL可)"
+        text mail_body "メールの本文(NULL可)"
+        boolean important "重要な連絡かどうか(NULL可)"
+        varchar(100) notice_title "お知らせの題名(NULL可)"
+        text notice_body "お知らせの本文(NULL可)"
+        date notice_display_until "お知らせの表示を終える日(NULL可)"
+        boolean notify_undeliverable "メールを送れない人にお知らせを出すか"
+        boolean notice_skipped_expired "表示を終える日を過ぎていてお知らせを出さなかったか"
+        timestamp(6) scheduled_at "送る予定の日時"
+        timestamp(6) started_at "送り始めた日時(NULL可)"
+        timestamp(6) finished_at "送り終えた日時(NULL可)"
+        timestamp(6) cancelled_at "予約を取り消した日時(NULL可)"
+        timestamp(6) withdrawn_at "お知らせを取り下げた日時(NULL可)"
+        uuid created_by FK "送った管理者(NULL可)"
+        uuid cancelled_by FK "予約を取り消した管理者(NULL可)"
+        uuid withdrawn_by FK "お知らせを取り下げた管理者(NULL可)"
+        timestamp(6) created_at "作成日時"
+    }
+    announcement_selected_users["announcement_selected_users 送り先に選んだ利用者"] {
+        uuid id PK "識別子"
+        uuid announcement_id FK "送信の識別子"
+        uuid user_id FK "選んだ利用者(NULL可)"
+    }
+    announcement_recipients["announcement_recipients 送信の宛先"] {
+        uuid id PK "識別子"
+        uuid announcement_id FK "送信の識別子"
+        uuid user_id FK "宛先の利用者(NULL可)"
+        varchar(16) mail_status "メールの状態(NULL可)"
+        varchar(32) not_sent_reason "メールを送らなかった理由(NULL可)"
+        varchar(255) ses_message_id "SES が返したメッセージの識別子(NULL可)"
+        boolean notice_target "お知らせを出す宛先かどうか"
+        timestamp(6) updated_at "更新日時"
+    }
+    notice_reads["notice_reads お知らせを読んだ記録"] {
+        uuid id PK "識別子"
+        uuid announcement_id FK "送信の識別子"
+        uuid user_id FK "読んだ利用者(NULL可)"
+        timestamp(6) read_at "読んだ日時"
+    }
+    mail_suppressions["mail_suppressions メールを送らないメールアドレス"] {
+        bytea email_sha256 PK "小文字にしたメールアドレスの SHA-256 の値"
+        timestamp(6) created_at "作成日時"
     }
 ```
 

@@ -309,6 +309,63 @@ func TestUpdateUserInfo_Username(t *testing.T) {
 	})
 }
 
+// TestUpdateUserInfo_AdminMailOptIn は、管理者からの重要な連絡でないメールを受け取るかどうかの設定を、
+// 要求に adminMailOptIn があるときだけ変えることを確かめる(要件9.1)。
+func TestUpdateUserInfo_AdminMailOptIn(t *testing.T) {
+	s := userInfoService(t)
+
+	t.Run("adminMailOptIn を送ったときだけ受信の設定を変える", func(t *testing.T) {
+		id := insertUser(t, userRow{})
+		if err := s.UpdateUserInfo(t.Context(), UpdateInput{UserID: id, AdminMailOptIn: boolPtr(false)}); err != nil {
+			t.Fatalf("止める設定にする UpdateUserInfo: %v", err)
+		}
+		after := loadUser(t, id)
+		if after.Row.AdminMailOptIn || after.Row.UpdatedAt != dbWallClock(testNow) {
+			t.Errorf("受信の設定 = %v updated_at = %v、期待 = false %v", after.Row.AdminMailOptIn, after.Row.UpdatedAt, dbWallClock(testNow))
+		}
+
+		// 名前だけを送ると、受信の設定は止める設定のまま変わらない。
+		if err := s.UpdateUserInfo(t.Context(), UpdateInput{UserID: id, Username: strPtr("佐藤花子")}); err != nil {
+			t.Fatalf("名前だけを送る UpdateUserInfo: %v", err)
+		}
+		if got := loadUser(t, id); got.Row.AdminMailOptIn || got.Row.Username != someText("佐藤花子") {
+			t.Errorf("受信の設定 = %v 名前 = %v、期待 = false 佐藤花子", got.Row.AdminMailOptIn, got.Row.Username)
+		}
+
+		if err := s.UpdateUserInfo(t.Context(), UpdateInput{UserID: id, AdminMailOptIn: boolPtr(true)}); err != nil {
+			t.Fatalf("受け取る設定に戻す UpdateUserInfo: %v", err)
+		}
+		if got := loadUser(t, id); !got.Row.AdminMailOptIn {
+			t.Error("受信の設定 = false、期待 = true")
+		}
+
+		// 名前だけを送ると、受信の設定は受け取る設定のまま変わらない。
+		if err := s.UpdateUserInfo(t.Context(), UpdateInput{UserID: id, Username: strPtr("山田太郎")}); err != nil {
+			t.Fatalf("受け取る設定で名前だけを送る UpdateUserInfo: %v", err)
+		}
+		if got := loadUser(t, id); !got.Row.AdminMailOptIn {
+			t.Error("名前だけを送ったあとの受信の設定 = false、期待 = true")
+		}
+	})
+
+	t.Run("今と同じ受信の設定なら変えない", func(t *testing.T) {
+		id := insertUser(t, userRow{})
+		before := loadUser(t, id)
+		if err := s.UpdateUserInfo(t.Context(), UpdateInput{UserID: id, AdminMailOptIn: boolPtr(true)}); err != nil {
+			t.Fatalf("UpdateUserInfo: %v", err)
+		}
+		wantUnchanged(t, id, before)
+	})
+
+	t.Run("名前の誤りがあれば受信の設定も変えない", func(t *testing.T) {
+		id := insertUser(t, userRow{})
+		before := loadUser(t, id)
+		err := s.UpdateUserInfo(t.Context(), UpdateInput{UserID: id, Username: strPtr(" "), AdminMailOptIn: boolPtr(false)})
+		wantInputErrors(t, err, map[string][]string{"username": {MessageUsernameRequired}})
+		wantUnchanged(t, id, before)
+	})
+}
+
 func TestUpdateUserInfo_InvalidImage(t *testing.T) {
 	s := userInfoService(t)
 	id := insertUser(t, userRow{})

@@ -11,6 +11,7 @@ export * from "@/features/user/hooks/useUserState";
 export * from "@/features/user/utils/userSettingMessages";
 export * from "@/features/user/utils/userSettingRules";
 
+export * from "@/features/user/components/AdminMailOptInSwitch";
 export * from "@/features/user/components/AuthProviderField";
 export * from "@/features/user/components/AuthProviderWarningMessage";
 export * from "@/features/user/components/ChangePasswordContainer";

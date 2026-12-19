@@ -36,6 +36,9 @@ export const SettingUserContainer = () => {
     // 利用者が触ったスイッチの値。触っていないときは、サーバーから届いた最新の設定を出す
     const [twoFactorInput, setTwoFactorInput] = useState<boolean | null>(null);
     const twoFactor = twoFactorInput ?? user?.twoFactorAuthEnabled ?? false;
+    // 受信の設定のスイッチも、触っていないときはサーバーから届いた最新の設定を出す
+    const [adminMailOptInInput, setAdminMailOptInInput] = useState<boolean | null>(null);
+    const adminMailOptIn = adminMailOptInInput ?? user?.adminMailOptIn ?? true;
 
     const twoFactorDisabled = isTwoFactorDisabled(user);
     const canRemoveProvider = isProviderRemovable(user);
@@ -97,8 +100,9 @@ export const SettingUserContainer = () => {
             username: username !== user.username ? username : undefined,
             profileImage: profileImageFile ?? undefined,
             twoFactorAuthEnabled: twoFactor !== user.twoFactorAuthEnabled ? twoFactor : undefined,
+            adminMailOptIn: adminMailOptIn !== user.adminMailOptIn ? adminMailOptIn : undefined,
         });
-    }, [username, profileImageFile, twoFactor, user, updateMutation]);
+    }, [username, profileImageFile, twoFactor, adminMailOptIn, user, updateMutation]);
 
     const handleDelete = () => {
         deleteUserMutation.mutate();
@@ -118,6 +122,8 @@ export const SettingUserContainer = () => {
             twoFactorEnabled={twoFactor}
             twoFactorDisabled={twoFactorDisabled}
             onToggleTwoFactor={setTwoFactorInput}
+            adminMailOptIn={adminMailOptIn}
+            onToggleAdminMailOptIn={setAdminMailOptInInput}
             authProviders={user.authProviders}
             canRemoveProvider={canRemoveProvider}
             onRemoveProvider={(p) => removeProviderMutation.mutate(p)}

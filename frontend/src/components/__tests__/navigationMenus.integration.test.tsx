@@ -28,6 +28,7 @@ const user: User = {
     roles: [],
     emailVerified: true,
     pendingEmail: null,
+    adminMailOptIn: true,
 };
 
 describe("navigation menus", () => {

@@ -314,7 +314,8 @@ func (s *Service) completeEmailVerification(ctx context.Context, c emailVerifica
 
 // createVerifiedUser は、ID が userID で、確認済みのメールアドレスと役割 USER を持つ利用者を保存し、世代の番号の行を 0 で足し、
 // 登録の完了のメールを送る。メールはトランザクションの中で送るので、送れなければ足した行をすべて取り消す。
-func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, email, username, passwordHash string) error {
+// 管理者からの重要な連絡でないメールを受け取るかどうかは、登録の途中の記録 r の AdminMailOptOut から決める。
+func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, email, username, passwordHash string, r registrationRequest) error {
 	now := s.dbNow()
 	id := pgtype.UUID{Bytes: userID, Valid: true}
 	u := StoredUser{
@@ -326,6 +327,7 @@ func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, us
 			CreatedAt:       now,
 			UpdatedAt:       now,
 			EmailVerifiedAt: now,
+			AdminMailOptIn:  !r.AdminMailOptOut,
 		},
 		Roles: []string{"USER"},
 	}
@@ -430,6 +432,7 @@ func loadStoredUserOr(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, not
 			UpdatedAt:            first.UUpdatedAt,
 			EmailVerifiedAt:      first.UEmailVerifiedAt,
 			PendingEmail:         first.UPendingEmail,
+			AdminMailOptIn:       first.UAdminMailOptIn,
 		},
 		Roles: acc.Roles,
 	}

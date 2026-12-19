@@ -48,6 +48,18 @@ func insertTestUser(t *testing.T, version int64) uuid.UUID {
 	return id
 }
 
+// grantRoles は、利用者に、名前が roles の役割の行を足す。
+func grantRoles(t *testing.T, id uuid.UUID, roles ...string) {
+	t.Helper()
+	for _, role := range roles {
+		if _, err := testPool.Exec(t.Context(),
+			`INSERT INTO user_roles (user_id, role_id, created_at) SELECT $1::uuid, id, now() FROM roles WHERE name = $2`,
+			id.String(), role); err != nil {
+			t.Fatalf("役割の行を足せない: %v", err)
+		}
+	}
+}
+
 // tokenVersionRow は、利用者の世代の番号の行を読む。行が無ければ found は false である。
 func tokenVersionRow(t *testing.T, id uuid.UUID) (version int64, updatedAt time.Time, found bool) {
 	t.Helper()
@@ -98,6 +110,7 @@ func TestAccessToken_HeaderAndClaims(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			id := insertTestUser(t, tc.version)
+			grantRoles(t, id, tc.roles...)
 			svc := newDBTokenService(now)
 			token, err := svc.IssueAccessToken(id, tc.roles, max(tc.version, 0))
 			if err != nil {
@@ -226,6 +239,24 @@ func TestAccessToken_RejectsOldVersion(t *testing.T) {
 		if !wantOK && !errors.Is(err, ErrInvalidToken) {
 			t.Errorf("行が無い利用者の番号 %d の値の VerifyAccessToken = %v, want ErrInvalidToken", version, err)
 		}
+	}
+	// 退会した利用者は、利用者の行と世代の番号の行が両方とも無い。番号 0 の値も断る。
+	gone := insertTestUser(t, 0)
+	goneToken, err := svc.IssueAccessToken(gone, []string{"ADMIN"}, 0)
+	if err != nil {
+		t.Fatalf("IssueAccessToken: %v", err)
+	}
+	if _, err := svc.VerifyAccessToken(t.Context(), goneToken); err != nil {
+		t.Fatalf("退会の前の値を断った: %v", err)
+	}
+	if _, err := testPool.Exec(t.Context(), `DELETE FROM users WHERE id = $1::uuid`, gone.String()); err != nil {
+		t.Fatalf("利用者の行を消せない: %v", err)
+	}
+	if _, _, found := tokenVersionRow(t, gone); found {
+		t.Fatal("利用者の行を消しても、世代の番号の行が残った")
+	}
+	if _, err := svc.VerifyAccessToken(t.Context(), goneToken); !errors.Is(err, ErrInvalidToken) {
+		t.Errorf("退会したあとの値の VerifyAccessToken = %v, want ErrInvalidToken", err)
 	}
 }
 

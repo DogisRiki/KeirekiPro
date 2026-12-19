@@ -43,7 +43,7 @@ func formReader(body io.Reader) *multipart.Reader {
 
 func boolPtr(b bool) *bool { return &b }
 
-// TestReadUpdateUserInfoForm_Values は、本文の部分から、名前と画像と2段階認証の設定を取り出すことを確かめる。
+// TestReadUpdateUserInfoForm_Values は、本文の部分から、名前と画像と2段階認証の設定と受信の設定を取り出すことを確かめる。
 func TestReadUpdateUserInfoForm_Values(t *testing.T) {
 	noTypeImage := "--XB\r\nContent-Disposition: form-data; name=\"profileImage\"; filename=\"a.png\"\r\n\r\nPNG\r\n"
 	for _, tt := range []struct {
@@ -52,11 +52,11 @@ func TestReadUpdateUserInfoForm_Values(t *testing.T) {
 		want users.UpdateInput
 	}{
 		{
-			name: "3つの項目",
+			name: "4つの項目",
 			body: formBody(textField("username", "名前"), textField("twoFactorAuthEnabled", "true"),
-				fileField("profileImage", "a.png", "image/png", "PNG")),
+				fileField("profileImage", "a.png", "image/png", "PNG"), textField("adminMailOptIn", "false")),
 			want: users.UpdateInput{
-				UserID: handlerUserID, Username: ptr("名前"), TwoFactorAuthEnabled: boolPtr(true),
+				UserID: handlerUserID, Username: ptr("名前"), TwoFactorAuthEnabled: boolPtr(true), AdminMailOptIn: boolPtr(false),
 				ProfileImage: &users.ImageInput{FileName: "a.png", ContentType: "image/png", Content: []byte("PNG")},
 			},
 		},
@@ -65,9 +65,10 @@ func TestReadUpdateUserInfoForm_Values(t *testing.T) {
 			name: "同じ名前の部分は最初の部分を使う",
 			body: formBody(textField("username", "a"), textField("username", "b"),
 				textField("twoFactorAuthEnabled", "false"), textField("twoFactorAuthEnabled", "maybe"),
-				fileField("profileImage", "a.png", "image/png", "A"), fileField("profileImage", "b.png", "image/gif", "B")),
+				fileField("profileImage", "a.png", "image/png", "A"), fileField("profileImage", "b.png", "image/gif", "B"),
+				textField("adminMailOptIn", "true"), textField("adminMailOptIn", "maybe")),
 			want: users.UpdateInput{
-				UserID: handlerUserID, Username: ptr("a"), TwoFactorAuthEnabled: boolPtr(false),
+				UserID: handlerUserID, Username: ptr("a"), TwoFactorAuthEnabled: boolPtr(false), AdminMailOptIn: boolPtr(true),
 				ProfileImage: &users.ImageInput{FileName: "a.png", ContentType: "image/png", Content: []byte("A")},
 			},
 		},
@@ -105,9 +106,9 @@ func TestReadUpdateUserInfoForm_Values(t *testing.T) {
 	}
 }
 
-// TestReadUpdateUserInfoForm_TwoFactor は、twoFactorAuthEnabled を strconv.ParseBool で読むことを確かめる。
+// TestReadUpdateUserInfoForm_TwoFactor は、twoFactorAuthEnabled と adminMailOptIn を strconv.ParseBool で読むことを確かめる。
 func TestReadUpdateUserInfoForm_TwoFactor(t *testing.T) {
-	for _, tt := range []struct {
+	values := []struct {
 		value string
 		want  bool
 	}{
@@ -119,16 +120,26 @@ func TestReadUpdateUserInfoForm_TwoFactor(t *testing.T) {
 		{"F", false},
 		{"1", true},
 		{"0", false},
-	} {
-		got, err := readUpdateUserInfoForm(formReader(strings.NewReader(formBody(textField("twoFactorAuthEnabled", tt.value)))), handlerUserID)
-		if err != nil || got.TwoFactorAuthEnabled == nil || *got.TwoFactorAuthEnabled != tt.want {
-			t.Errorf("%q: 値 = %v 誤り = %v、期待 = %v", tt.value, optBool(got.TwoFactorAuthEnabled), err, tt.want)
-		}
 	}
-	for _, v := range []string{"", "on", "yes", " true", "maybe"} {
-		_, err := readUpdateUserInfoForm(formReader(strings.NewReader(formBody(textField("twoFactorAuthEnabled", v)))), handlerUserID)
-		if !errors.Is(err, errUpdateUserInfoForm) {
-			t.Errorf("%q: 誤り = %v、期待 = errUpdateUserInfoForm", v, err)
+	fields := []struct {
+		name  string
+		value func(users.UpdateInput) *bool
+	}{
+		{"twoFactorAuthEnabled", func(in users.UpdateInput) *bool { return in.TwoFactorAuthEnabled }},
+		{"adminMailOptIn", func(in users.UpdateInput) *bool { return in.AdminMailOptIn }},
+	}
+	for _, field := range fields {
+		for _, tt := range values {
+			got, err := readUpdateUserInfoForm(formReader(strings.NewReader(formBody(textField(field.name, tt.value)))), handlerUserID)
+			if v := field.value(got); err != nil || v == nil || *v != tt.want {
+				t.Errorf("%s %q: 値 = %v 誤り = %v、期待 = %v", field.name, tt.value, optBool(v), err, tt.want)
+			}
+		}
+		for _, v := range []string{"", "on", "yes", " true", "maybe"} {
+			_, err := readUpdateUserInfoForm(formReader(strings.NewReader(formBody(textField(field.name, v)))), handlerUserID)
+			if !errors.Is(err, errUpdateUserInfoForm) {
+				t.Errorf("%s %q: 誤り = %v、期待 = errUpdateUserInfoForm", field.name, v, err)
+			}
 		}
 	}
 }
@@ -189,8 +200,8 @@ func (f *fakeUsers) UpdateUserInfo(_ context.Context, in users.UpdateInput) erro
 	if in.ProfileImage != nil {
 		image = fmt.Sprintf("%q %q %q", in.ProfileImage.FileName, in.ProfileImage.ContentType, in.ProfileImage.Content)
 	}
-	return f.record("UpdateUserInfo", "%s, username=%s twoFactor=%s image=%s",
-		in.UserID, optText(in.Username), optBool(in.TwoFactorAuthEnabled), image)
+	return f.record("UpdateUserInfo", "%s, username=%s twoFactor=%s image=%s adminMailOptIn=%s",
+		in.UserID, optText(in.Username), optBool(in.TwoFactorAuthEnabled), image, optBool(in.AdminMailOptIn))
 }
 
 func (f *fakeUsers) DeleteUser(_ context.Context, userID uuid.UUID) error {
@@ -241,6 +252,7 @@ func fullInfo() users.UserInfo {
 		Roles:                []string{"ADMIN", "USER"},
 		EmailVerified:        true,
 		PendingEmail:         ptr("next@example.com"),
+		AdminMailOptIn:       true,
 	}
 }
 
@@ -248,7 +260,7 @@ func fullInfo() users.UserInfo {
 const fullInfoJSON = `{"id":"6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b","email":"user@example.com","username":"名前\u003ca\u0026b\u003e",` +
 	`"hasPassword":true,"profileImage":"http://localhost:4566/bucket/profile-image.png?X-Amz-Signature=abc\u0026X-Amz-Expires=600",` +
 	`"twoFactorAuthEnabled":true,"authProviders":["github","google"],"roles":["ADMIN","USER"],"emailVerified":true,` +
-	`"pendingEmail":"next@example.com"}`
+	`"pendingEmail":"next@example.com","adminMailOptIn":true}`
 
 // deleteSessionCookies は、accessToken と refreshToken を消す Set-Cookie である。
 func deleteSessionCookies(secure bool) []string {
@@ -289,11 +301,11 @@ func userOps() []userOp {
 			name: "UpdateUserInfo",
 			call: func(ctx context.Context, h *userHandlers) (any, error) {
 				body := formBody(textField("username", "新しい名前"), textField("twoFactorAuthEnabled", "true"),
-					fileField("profileImage", "a.PNG", "image/png", "PNG"))
+					fileField("profileImage", "a.PNG", "image/png", "PNG"), textField("adminMailOptIn", "false"))
 				return h.UpdateUserInfo(ctx, gen.UpdateUserInfoRequestObject{Body: formReader(strings.NewReader(body))})
 			},
 			calls: []string{
-				"UpdateUserInfo(" + id + `, username="新しい名前" twoFactor=true image="a.PNG" "image/png" "PNG")`,
+				"UpdateUserInfo(" + id + `, username="新しい名前" twoFactor=true image="a.PNG" "image/png" "PNG" adminMailOptIn=false)`,
 				"GetUserInfo(" + id + ")",
 			},
 			want: infoWant,
@@ -440,7 +452,7 @@ func TestUserHandlers_NullAndEmptyFields(t *testing.T) {
 			contentType: "application/json",
 			body: `{"id":"6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b","email":null,"username":null,"hasPassword":false,` +
 				`"profileImage":null,"twoFactorAuthEnabled":false,"authProviders":[],"roles":[],"emailVerified":false,` +
-				`"pendingEmail":null}`,
+				`"pendingEmail":null,"adminMailOptIn":false}`,
 		}
 		checkResponse(t, fmt.Sprintf("値の無い項目(連携 %#v)", info.AuthProviders), handled(t, resp, err), want)
 	}
@@ -454,7 +466,7 @@ func TestUserHandlers_OptionalValues(t *testing.T) {
 	resp, err := h.UpdateUserInfo(loggedIn(), gen.UpdateUserInfoRequestObject{Body: formReader(strings.NewReader(formBody()))})
 	checkResponse(t, "項目の無い変更", handled(t, resp, err), infoWant(false))
 	checkUserCalls(t, "項目の無い変更", f,
-		"UpdateUserInfo("+id+", username=nil twoFactor=nil image=nil)", "GetUserInfo("+id+")")
+		"UpdateUserInfo("+id+", username=nil twoFactor=nil image=nil adminMailOptIn=nil)", "GetUserInfo("+id+")")
 
 	f = &fakeUsers{info: fullInfo()}
 	h = newUserHandlers(f, false)

@@ -47,7 +47,7 @@ func mustConnectAs(t *testing.T, pool *pgxpool.Pool, name, password string) *pgx
 	return conn
 }
 
-// migrated は、V1〜V7 を適用したデータベースを作り、管理者の接続を返す。
+// migrated は、V1〜V8 を適用したデータベースを作り、管理者の接続を返す。
 func migrated(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := newDatabase(t)

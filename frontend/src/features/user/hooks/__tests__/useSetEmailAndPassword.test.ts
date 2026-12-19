@@ -60,6 +60,7 @@ describe("useSetEmailAndPassword", () => {
             roles: ["USER"],
             emailVerified: false,
             pendingEmail: "new@example.com",
+            adminMailOptIn: true,
         };
         vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(returnedUser));
 
@@ -112,6 +113,7 @@ describe("useSetEmailAndPassword", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(returnedUser));
 

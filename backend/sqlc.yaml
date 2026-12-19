@@ -14,6 +14,7 @@ sql:
       - db/migrations/V5__allow_nullable_portfolio_tech_stack.sql
       - db/migrations/V6__change_project_portfolio_text_columns_to_text.sql
       - db/migrations/V7__add_email_verification_columns.sql
+      - db/migrations/V8__create_announcement_tables.sql
     queries: db/queries
     gen:
       go:

@@ -87,7 +87,7 @@ func newDatabase(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// migrationFS は、backend のモジュールに埋め込んだ V1〜V7 のマイグレーションのファイルを返す。
+// migrationFS は、backend のモジュールに埋め込んだ V1〜V8 のマイグレーションのファイルを返す。
 func migrationFS(t *testing.T) fs.FS {
 	t.Helper()
 	files, err := backend.Migrations()

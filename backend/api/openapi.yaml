@@ -17,6 +17,8 @@ info:
         (例 `2026-11-07T22:55:54.072661`。スキーマ `LocalDateTime`)。
         `format: date-time` ではない(RFC 3339 の時差が無いため)。
       - バックアップの `exportedAt` だけは、UTC の `Z` 付きの文字列(`format: date-time`)。
+      - 管理者の操作(`/api/admin` の下)の日時は、`+09:00` を付けた日本時間の文字列(例 `2027-03-31T10:00:00+09:00`。
+        `format: date-time`)。要求の日時は時差を付けて送り、backend は日本時間に直して扱う。
     - JSON の本文が読めない(壊れた JSON、型の合わない値、`yyyy-MM` でない年月など)ときは
       400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
     - 本文の大きさには上限がある。超えると 400 と
@@ -25,6 +27,9 @@ info:
         「バックアップファイルが不正なためリストアできません。」で始まる文言である。
       - `PUT /api/users/me` は 2MB(2,097,152 バイト)。
       - プロジェクトの追加と更新は 256KB(262,144 バイト)。
+      - `POST /api/admin/announcements` `POST /api/admin/announcements/preview` `POST /api/admin/announcements/preview/render`
+        `POST /api/admin/announcements/test-mail` は 256KB(262,144 バイト)。
+      - `POST /api/admin/announcement-templates` と `PUT /api/admin/announcement-templates/{templateId}` は 256KB(262,144 バイト)。
       - そのほかの経路は 64KB(65,536 バイト)。
     - 要求は、送り始めてから 30 秒以内に本文の最後まで送る。過ぎると、サーバーが受け取りを打ち切る。
     - 入力の検査に落ちたときは 400 と、項目名ごとの文言の一覧
@@ -32,7 +37,7 @@ info:
       点区切りのパスになる。長さ・形式などの規則はこの文書に書き写していない。
       規則の正は backend の検査のコードで、認証は `backend/internal/auth/validate.go`、
       利用者は `backend/internal/users/validate.go`、職務経歴書は `backend/internal/resume/validate.go`、
-      エクスポートの設定は `backend/internal/resume/exportbody.go` にある。
+      エクスポートの設定は `backend/internal/resume/exportbody.go`、管理者の送信は `backend/internal/announcement/validate.go` にある。
       `required` を付けた項目は、backend の検査が、値が無いときに項目ごとの文言で断る項目である。
       必須の項目が無いときも、空の値のときと同じく 400 と項目ごとの文言を返す。
     - 想定外の誤りは 500 と `{"message":"予期せぬエラーが発生しました。","errors":{}}` を返す。
@@ -44,7 +49,7 @@ info:
 
     ## 認証
 
-    - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` 以外はすべて認証が要る。
+    - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` と `/api/public/**` 以外はすべて認証が要る。
     - `refreshToken`(有効 7 日。サーバー側の保存先は Redis)で `POST /api/auth/token/refresh` から `accessToken` を作り直す。
     - `twoFactorChallenge`(Path `/api/auth/2fa`、Max-Age 600)は二段階認証の途中だけ使う。
     - Cookie の属性は `Path=/; HttpOnly; SameSite=Lax`。本番の環境では `Secure` も付く。
@@ -74,14 +79,15 @@ info:
 
     この文書に載せていない URL のうち、backend が受け付けるのは次の1つだけである。ほかの URL には 404 を返す。
     ただし、GET・HEAD・OPTIONS のほかの要求は、先に CSRF の検査にかけるので、トークンが一致しなければ 403 を返す。
-    また、`/api/auth` と `/actuator` の下などのログインの要らない URL のほかは、先にログインの検査にかけるので、
+    また、`/api/auth` と `/api/public` と `/actuator` の下などのログインの要らない URL のほかは、先にログインの検査にかけるので、
     ログインしていない要求には 401 を返す。
     - `/healthz`: 生きているかの確認。認証不要。ALB とコンテナがこの URL を使う。backend は、データベースに `SELECT 1` を送り、
       通れば 200 と `{"status":"UP"}` を、通らなければ 503 と `{"status":"DOWN"}` を返す。
 
     API の説明画面は、backend でなく、開発環境の compose のサービス `api-docs` がこの文書から作る。
-    backend は、API の説明画面の URL(`/v3/api-docs` と `/swagger-ui/**` など)と、`/error` と、
-    `/api/admin/**` を受け付けない。
+    backend は、API の説明画面の URL(`/v3/api-docs` と `/swagger-ui/**` など)と、`/error` を受け付けない。
+    `/api/admin` の下は、この文書に載せた経路だけを受け付け、役割 ADMIN の無い利用者には 403 と
+    `{"message":"アクセス権限がありません。"}` を返す。
 servers:
   # 開発環境の backend。API の説明画面の「Try it out」は、この宛先に要求を送る
   - url: http://localhost:8080
@@ -95,6 +101,12 @@ tags:
     description: 職務経歴書とその中身、バックアップ、エクスポート
   - name: masters
     description: 画面の入力補助のための一覧
+  - name: admin
+    description: 管理者がメールとお知らせを送る操作と、送った記録と、テンプレート。役割 ADMIN の利用者だけが使える。
+  - name: notices
+    description: |
+      利用者が読むお知らせ。`/api/notices` の下はログインが要る。
+      `/api/public/notices` はログイン無しで読め、「全員」宛てのお知らせだけを返す。
 security:
   - cookieAuth: []
 paths:
@@ -748,7 +760,6 @@ paths:
         - 職歴が 30 件、プロジェクトが 100 件、資格が 50 件、SNS が 10 件、ポートフォリオが 50 件、自己PR が 5 件を超えるとき
         - ポートフォリオか SNS のリンクが 255 文字を超えるとき
         - プロジェクト 1 件の技術スタックの名前が、すべての分類を合わせて 100 個を超えるか、名前のどれかが 50 文字を超えるとき
-        退会してすでに居ない利用者が送ると、400 の条件に当たらなければ 404 を返す。
       parameters:
         - $ref: '#/components/parameters/XsrfTokenHeader'
         - $ref: '#/components/parameters/XsrfTokenCookie'
@@ -1474,6 +1485,610 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcement-catalog:
+    get:
+      tags: [admin]
+      operationId: getAnnouncementCatalog
+      summary: 用途、差し込みの項目、絞り込みの条件の一覧
+      description: |
+        送る画面の選択肢と差し込みの案内に使う一覧を返す。役割 ADMIN の無い利用者は 403。
+      responses:
+        '200':
+          description: 3つの一覧
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementCatalogResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/users:
+    get:
+      tags: [admin]
+      operationId: searchAdminUsers
+      summary: 送り先に選ぶ利用者を探す
+      description: |
+        名前かメールアドレスに `query` を含む利用者を、大文字と小文字を区別せずに探し、名前の順に最大50件返す。
+        `query` が無いか空白だけのときは、400 と項目 `query` の文言を返す。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - name: query
+          in: query
+          required: false
+          description: 探す文字
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 見つかった利用者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserSearchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcements:
+    get:
+      tags: [admin]
+      operationId: listAnnouncements
+      summary: 送った記録の一覧
+      description: |
+        すべての管理者が作った送信を、作った日時の新しい順に返す。
+        `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
+        役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 送信の一覧の1ページと、送信の数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [admin]
+      operationId: createAnnouncement
+      summary: 送信を作る(すぐに送るか予約する)
+      description: |
+        `scheduledAt` を省くと、すぐに送り始める。`scheduledAt` があれば、その日時に送る予約を作る。
+        入力が決まりに外れたときは、400 と項目ごとの文言を返す。項目の名前は `channel` `audience` `purpose`
+        `mail.subject` `mail.body` `mail.important` `notice.title` `notice.body` `notice.displayUntil` `notifyUndeliverable`
+        `scheduledAt` `audience.userIds` `audience.filter` である。決まりの正は `backend/internal/announcement/validate.go` にある。
+        本文の上限は 256KB。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementInput'
+      responses:
+        '201':
+          description: 作った送信
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcements/preview:
+    post:
+      tags: [admin]
+      operationId: previewAnnouncement
+      summary: 送る前の人数と宛先の見本
+      description: |
+        送信を作らずに、送り先の人数と、宛先のうち `recipientQuery` を名前かメールアドレスに含む者を、名前の順に最大20人返す。
+        入力が決まりに外れたときは、送信の作成と同じ 400 を返す。本文の上限は 256KB。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementPreviewRequest'
+      responses:
+        '200':
+          description: 人数と宛先の見本
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementPreviewResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcements/preview/render:
+    post:
+      tags: [admin]
+      operationId: renderAnnouncementPreview
+      summary: 宛先1人から見た見え方
+      description: |
+        宛先 `userId` に届くメールとお知らせを、差し込んだあとの形で返す。メールの本文には末尾の文を足す。
+        `userId` の利用者が送り先にいないときは、400 と項目 `userId` の文言を返す。
+        入力が決まりに外れたときは、送信の作成と同じ 400 を返す。本文の上限は 256KB。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementRenderRequest'
+      responses:
+        '200':
+          description: 差し込んだあとの形
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementRenderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcements/test-mail:
+    post:
+      tags: [admin]
+      operationId: sendAnnouncementTestMail
+      summary: 自分宛てのテストのメール
+      description: |
+        ログインしている管理者自身の確認を済ませたメールアドレスに、件名の先頭に「【テスト】」を付けたテストのメールを1通送る。
+        送り先は要求から受け取らない。要求の知らない項目は読み捨てる。
+        確認を済ませたメールアドレスが無いときと、届かないと分かっているメールアドレスのときは、400 と項目 `testMail` の文言を返す。
+        本文の上限は 256KB。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementTestMailRequest'
+      responses:
+        '204':
+          description: 送った
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcements/{announcementId}:
+    parameters:
+      - $ref: '#/components/parameters/AnnouncementId'
+    get:
+      tags: [admin]
+      operationId: getAnnouncement
+      summary: 送った記録の中身
+      description: 送信が無いときは 404。役割 ADMIN の無い利用者は 403。送った記録を消す操作は無い。
+      responses:
+        '200':
+          description: 送信の中身と数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcements/{announcementId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/AnnouncementId'
+    post:
+      tags: [admin]
+      operationId: cancelAnnouncement
+      summary: 予約の取り消し
+      description: |
+        予約の状態の送信を取り消す。どの管理者が作った予約も取り消せる。
+        送信が無いときは 404、予約の状態でないときは 409。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      responses:
+        '200':
+          description: 取り消したあとの送信
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcements/{announcementId}/withdraw-notice:
+    parameters:
+      - $ref: '#/components/parameters/AnnouncementId'
+    post:
+      tags: [admin]
+      operationId: withdrawAnnouncementNotice
+      summary: お知らせの取り下げ
+      description: |
+        送り始めた送信のお知らせを取り下げる。送信が無いときは 404。お知らせを持たないとき、送り始めていないとき、
+        取り下げたあとと、表示を終える日を過ぎていてお知らせを出さなかったときは 409。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      responses:
+        '200':
+          description: 取り下げたあとの送信
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcements/{announcementId}/recipients:
+    parameters:
+      - $ref: '#/components/parameters/AnnouncementId'
+    get:
+      tags: [admin]
+      operationId: listAnnouncementRecipients
+      summary: 送信の宛先の一覧
+      description: |
+        宛先を、宛先の行を作った順に返す。退会した宛先は、名前とメールアドレスを null にし、`withdrawn` を真にする。
+        `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
+        送信が無いときは 404。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 宛先の一覧の1ページと、宛先の数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementRecipientListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcement-templates:
+    get:
+      tags: [admin]
+      operationId: listAnnouncementTemplates
+      summary: テンプレートの一覧
+      description: |
+        テンプレートを名前の順に返す。テンプレートの数に上限は無い。
+        `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
+        役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: テンプレートの一覧の1ページと、テンプレートの数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementTemplateListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [admin]
+      operationId: createAnnouncementTemplate
+      summary: テンプレートを作る
+      description: |
+        入力が決まりに外れたときは、400 と項目ごとの文言を返す。項目の名前は `name` `subject` `body` である。
+        名前は1〜50文字で、ほかのテンプレートと同じ名前のときは `errors.name` に「同じ名前のテンプレートが既に存在します。」を返す。
+        件名と本文の決まりは送信と同じで、決まりの正は `backend/internal/announcement/validate.go` にある。
+        本文の上限は 256KB。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementTemplateInput'
+      responses:
+        '201':
+          description: 作ったテンプレート
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcement-templates/options:
+    get:
+      tags: [admin]
+      operationId: listAnnouncementTemplateOptions
+      summary: 送る画面のテンプレートの選択肢
+      description: 送る画面のテンプレートの欄に出す選択肢を、名前の順にすべて返す。役割 ADMIN の無い利用者は 403。
+      responses:
+        '200':
+          description: テンプレートの選択肢の並び
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnnouncementTemplateOption'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/announcement-templates/{templateId}:
+    parameters:
+      - $ref: '#/components/parameters/TemplateId'
+    get:
+      tags: [admin]
+      operationId: getAnnouncementTemplate
+      summary: テンプレートの中身
+      description: テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
+      responses:
+        '200':
+          description: テンプレートの中身
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [admin]
+      operationId: updateAnnouncementTemplate
+      summary: テンプレートを直す
+      description: |
+        どの管理者が作ったテンプレートも直せる。直しても、そのテンプレートから作った送信の件名と本文は変わらない。
+        入力の決まりと 400 の文言は、テンプレートの作成と同じである。テンプレートが無いときは 404。
+        本文の上限は 256KB。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementTemplateInput'
+      responses:
+        '200':
+          description: 直したあとのテンプレート
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnouncementTemplate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [admin]
+      operationId: deleteAnnouncementTemplate
+      summary: テンプレートを消す
+      description: |
+        どの管理者が作ったテンプレートも消せる。消しても、そのテンプレートから作った送信の件名と本文は変わらない。
+        テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      responses:
+        '204':
+          description: 消した
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/notices:
+    get:
+      tags: [notices]
+      operationId: listNotices
+      summary: 自分宛てのお知らせの一覧
+      description: |
+        ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日を過ぎた
+        お知らせは返さない。題名は利用者の名前で差し込んだあとの文。一覧を読んでも、読んだ記録は残さない。
+        `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: お知らせの一覧の1ページと、お知らせの数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/notices/unread-count:
+    get:
+      tags: [notices]
+      operationId: getUnreadNoticeCount
+      summary: 読んでいないお知らせの数
+      description: ログインしている利用者に出すお知らせのうち、読んだ記録の無いものの数を返す。
+      responses:
+        '200':
+          description: 読んでいないお知らせの数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeUnreadCount'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/notices/{noticeId}:
+    parameters:
+      - $ref: '#/components/parameters/NoticeId'
+    get:
+      tags: [notices]
+      operationId: getNotice
+      summary: お知らせの中身
+      description: |
+        お知らせの題名と本文を、利用者の名前で差し込んで返す。この操作は、読んだ記録を残さない
+        (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
+        利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日を過ぎた)は 404。
+      responses:
+        '200':
+          description: お知らせの中身
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/notices/{noticeId}/read:
+    parameters:
+      - $ref: '#/components/parameters/NoticeId'
+    post:
+      tags: [notices]
+      operationId: markNoticeRead
+      summary: お知らせを読んだと記録する
+      description: |
+        ログインしている利用者がお知らせを読んだ記録を残す。すでに記録があれば何もせず、同じ答えを返す。
+        利用者に出せないお知らせは、記録を残さずに 404。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      responses:
+        '204':
+          description: 記録した
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/public/notices:
+    get:
+      tags: [notices]
+      operationId: listPublicNotices
+      summary: ログインしていない人に出すお知らせ
+      description: |
+        「全員」宛てのお知らせを、送り始めた日時の新しい順にすべて返す。ログイン無しで読める。
+        取り下げたお知らせと、表示を終える日を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
+        (`GET /api/admin/announcement-catalog` の `placeholders` の `fallback`)を入れる。読んだ記録は残さない。
+      security: []
+      responses:
+        '200':
+          description: お知らせの並び
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notice'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
   securitySchemes:
     cookieAuth:
@@ -1481,7 +2096,7 @@ components:
       in: cookie
       name: accessToken
       description: |
-        HttpOnly の Cookie `accessToken` に入れた JWT。`/api/auth/**` 以外のすべての操作に要る。
+        HttpOnly の Cookie `accessToken` に入れた JWT。`/api/auth/**` と `/api/public/**` 以外のすべての操作に要る。
         無いか検証できないときは 401(本文なし)。
   parameters:
     XsrfTokenHeader:
@@ -1526,6 +2141,48 @@ components:
         無いときは 400 と「認証セッションが無効または期限切れです。もう一度最初からお試しください。」。
       schema:
         type: string
+    AnnouncementId:
+      name: announcementId
+      in: path
+      required: true
+      description: 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      required: false
+      description: 0から数えたページの番号。省くと0。2147483647まで。
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 2147483647
+    Size:
+      name: size
+      in: query
+      required: false
+      description: 1ページの件数(1〜100)。省くと20。
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+    TemplateId:
+      name: templateId
+      in: path
+      required: true
+      description: テンプレートの ID(UUID)。UUID として読めない値は 400、無いテンプレートは 404 と「テンプレートが見つかりません。」を返す。
+      schema:
+        type: string
+        format: uuid
+    NoticeId:
+      name: noticeId
+      in: path
+      required: true
+      description: お知らせの ID(送信の ID。UUID)。UUID として読めない値は 400、利用者に出せないお知らせは 404 と「お知らせが見つかりません。」を返す。
+      schema:
+        type: string
+        format: uuid
     ResumeId:
       name: resumeId
       in: path
@@ -1677,6 +2334,14 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
     NotAcceptable:
       description: '`Accept` が PDF も Markdown も含まない。`{"message":"対応していない形式が指定されました。","errors":{}}`'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: |
+        送信の状態が操作に合わない(予約の取り消しで予約の状態でない、お知らせの取り下げで取り下げられない)。
+        `message` に理由の文言が入り、`errors` は空。
       content:
         application/json:
           schema:
@@ -1869,6 +2534,9 @@ components:
         twoFactorAuthEnabled:
           type: boolean
           description: '`true` か `false` の文字列'
+        adminMailOptIn:
+          type: boolean
+          description: '管理者からの重要な連絡でないメールを受け取るかどうか。`true` か `false` の文字列'
     UserInfoResponse:
       type: object
       required:
@@ -1882,6 +2550,7 @@ components:
         - roles
         - emailVerified
         - pendingEmail
+        - adminMailOptIn
       properties:
         id:
           type: string
@@ -1913,6 +2582,9 @@ components:
         pendingEmail:
           type: [string, 'null']
           description: 確認を待っている新しいメールアドレス。無ければ null。
+        adminMailOptIn:
+          type: boolean
+          description: 管理者からの重要な連絡でないメールを受け取るかどうか
     CreateResumeRequest:
       type: object
       x-go-type: json.RawMessage
@@ -2671,3 +3343,603 @@ components:
           $ref: '#/components/schemas/InfrastructureTechStack'
         tools:
           $ref: '#/components/schemas/ToolsTechStack'
+    AnnouncementChannel:
+      type: string
+      description: 送る手段。`mail` はメールだけ、`notice` はお知らせだけ、`both` は両方。
+      enum: [mail, notice, both]
+    AnnouncementAudienceType:
+      type: string
+      description: 送り先の決め方。`all` は全員、`selected` は選んだ利用者、`filter` は条件で絞った利用者。
+      enum: [all, selected, filter]
+    AnnouncementStatus:
+      type: string
+      description: 送信の状態。`scheduled` は予約中、`sending` は送っている途中、`sent` は送り終えた、`cancelled` は取り消した。
+      enum: [scheduled, sending, sent, cancelled]
+    AnnouncementMailStatus:
+      type: string
+      description: |
+        宛先のメールの結果。`queued` と `sending` と `pending` は結果待ち、`delivered` は届いた、`failed` は届かなかった、
+        `unknown` は送れたかどうか分からない、`not_sent` は送らなかった。
+      enum: [queued, sending, pending, delivered, failed, unknown, not_sent]
+    AnnouncementNotSentReason:
+      type: string
+      description: |
+        メールを送らなかった理由。`withdrawn` は送る前に退会した、`no_verified_email` は確認を済ませたメールアドレスが無い、
+        `suppressed` は届かないと分かっているメールアドレス、`opted_out` は受信を止めている。
+      enum: [withdrawn, no_verified_email, suppressed, opted_out]
+    AnnouncementAudienceInput:
+      type: object
+      description: |
+        送り先の決め方。`selected` のときは `userIds` に1人以上を入れる。`filter` のときは `filterKey` に条件のキーを、
+        値を持つ条件では `filterValue` に値を入れる。
+      required: [type]
+      properties:
+        type:
+          $ref: '#/components/schemas/AnnouncementAudienceType'
+        userIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        filterKey:
+          type: string
+        filterValue:
+          type: string
+    AnnouncementMailInput:
+      type: object
+      description: メールの件名と本文と、重要な連絡かどうか。件名は1〜100文字、本文は1〜10000文字。
+      required: [subject, body, important]
+      properties:
+        subject:
+          type: string
+        body:
+          type: string
+        important:
+          type: boolean
+    AnnouncementNoticeInput:
+      type: object
+      description: お知らせの題名と本文と、表示を終える日。題名は1〜100文字、本文は1〜10000文字。表示を終える日は送る日より後の日。
+      required: [title, body]
+      properties:
+        title:
+          type: string
+        body:
+          type: string
+        displayUntil:
+          type: string
+          format: date
+    AnnouncementInput:
+      type: object
+      description: |
+        送信の入力。`mail` はメールを含む送信で、`notice` はお知らせを含む送信と、`notifyUndeliverable` が真の送信で入れる。
+        `notifyUndeliverable` は、「メールだけ」の送信で、メールを送れない宛先にだけお知らせを出すかどうかである。
+        `scheduledAt` は予約の日時で、今より後の、秒が0の日時を入れる。省くと、すぐに送る。
+      required: [channel, purpose, audience]
+      properties:
+        channel:
+          $ref: '#/components/schemas/AnnouncementChannel'
+        purpose:
+          type: string
+          description: 用途のコード(`GET /api/admin/announcement-catalog` の `purposes` の `code`)
+        audience:
+          $ref: '#/components/schemas/AnnouncementAudienceInput'
+        mail:
+          $ref: '#/components/schemas/AnnouncementMailInput'
+        notice:
+          $ref: '#/components/schemas/AnnouncementNoticeInput'
+        notifyUndeliverable:
+          type: boolean
+        scheduledAt:
+          type: string
+          format: date-time
+    AnnouncementPreviewRequest:
+      description: 送る前の人数と宛先の見本の要求。送信の入力に、宛先の見本を絞る `recipientQuery` を足した形。
+      allOf:
+        - $ref: '#/components/schemas/AnnouncementInput'
+        - type: object
+          properties:
+            recipientQuery:
+              type: string
+              description: 宛先の見本を、名前かメールアドレスにこの文字を含む者に絞る。大文字と小文字は区別しない。
+    AnnouncementRenderRequest:
+      description: 宛先1人から見た見え方の要求。送信の入力に、宛先の利用者の ID を足した形。
+      allOf:
+        - $ref: '#/components/schemas/AnnouncementInput'
+        - type: object
+          required: [userId]
+          properties:
+            userId:
+              type: string
+              format: uuid
+    AnnouncementTestMailRequest:
+      type: object
+      description: テストのメールの要求。送り先の項目は持たない。
+      required: [purpose, mail]
+      properties:
+        purpose:
+          type: string
+        mail:
+          $ref: '#/components/schemas/AnnouncementMailInput'
+    AnnouncementPurpose:
+      type: object
+      required: [code, label]
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+          description: 画面に出す用途の名前。一覧から消した用途は、コードを名前にする。
+    AnnouncementCatalogResponse:
+      type: object
+      description: 用途、差し込みの項目、絞り込みの条件の一覧。
+      required: [purposes, placeholders, filters]
+      properties:
+        purposes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnouncementPurpose'
+        placeholders:
+          type: array
+          items:
+            type: object
+            description: 件名と本文と題名に `{{key}}` の形で差し込める項目。
+            required: [key, label, description, fallback]
+            properties:
+              key:
+                type: string
+              label:
+                type: string
+              description:
+                type: string
+              fallback:
+                type: string
+                description: 値が空のときと、ログインしていない人に出すお知らせで入れる言葉。
+        filters:
+          type: array
+          items:
+            type: object
+            description: 送り先を絞る条件。
+            required: [key, label, valueType, choices]
+            properties:
+              key:
+                type: string
+              label:
+                type: string
+              valueType:
+                type: string
+                description: 値の種類。`none` は値を持たない、`date` は `yyyy-MM-dd` の日付、`choice` は `choices` のどれか。
+                enum: [none, date, choice]
+              choices:
+                type: array
+                description: '`valueType` が `choice` のときの選択肢。ほかの種類では空。'
+                items:
+                  type: object
+                  required: [value, label]
+                  properties:
+                    value:
+                      type: string
+                    label:
+                      type: string
+    AdminUserSearchResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, username, email, createdAt]
+            properties:
+              id:
+                type: string
+                format: uuid
+              username:
+                type: string
+              email:
+                type: string
+              createdAt:
+                type: string
+                format: date-time
+                description: 登録した日時(`+09:00` 付きの日本時間)
+    AnnouncementAdmin:
+      type: object
+      description: 送信を作った管理者、取り消した管理者、取り下げた管理者。退会した管理者は `withdrawn` が真で、`username` が空。
+      required: [username, withdrawn]
+      properties:
+        username:
+          type: string
+        withdrawn:
+          type: boolean
+    AnnouncementProgress:
+      type: object
+      description: 送り終えた宛先の数 `done` と、残りの数 `remaining`。
+      required: [done, remaining]
+      properties:
+        done:
+          type: integer
+        remaining:
+          type: integer
+    AnnouncementSummary:
+      type: object
+      description: |
+        送信の一覧の1行。`title` は、メールを含む送信ではメールの件名、お知らせだけの送信ではお知らせの題名。
+        `progress` は送っている途中の送信だけに付け、ほかの状態では null。
+      required: [id, status, scheduledAt, startedAt, title, channel, purpose, createdBy, progress]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/AnnouncementStatus'
+        scheduledAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: [string, 'null']
+          format: date-time
+        title:
+          type: string
+        channel:
+          $ref: '#/components/schemas/AnnouncementChannel'
+        purpose:
+          $ref: '#/components/schemas/AnnouncementPurpose'
+        createdBy:
+          $ref: '#/components/schemas/AnnouncementAdmin'
+        progress:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementProgress'
+            - type: 'null'
+    AnnouncementListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnouncementSummary'
+        total:
+          type: integer
+    AnnouncementDetail:
+      type: object
+      description: |
+        送信の中身と数。件名と本文と題名は差し込む前の文。日時は `+09:00` 付きの日本時間。
+        `mail` はメールを含まない送信で、`notice` はお知らせを出さない送信で null。まだ起きていない日時と管理者は null。
+      required:
+        - id
+        - status
+        - channel
+        - purpose
+        - audience
+        - mail
+        - notice
+        - notifyUndeliverable
+        - scheduledAt
+        - createdAt
+        - createdBy
+        - startedAt
+        - finishedAt
+        - cancelledAt
+        - cancelledBy
+        - noticeWithdrawnAt
+        - noticeWithdrawnBy
+        - noticeSkippedExpired
+        - mailCounts
+        - progress
+        - readCount
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/AnnouncementStatus'
+        channel:
+          $ref: '#/components/schemas/AnnouncementChannel'
+        purpose:
+          $ref: '#/components/schemas/AnnouncementPurpose'
+        audience:
+          type: object
+          description: |
+            送り先の決め方。条件で絞った送信では、条件のキーと名前と、値と値の名前を持つ(値を持たない条件では値が空)。
+            選んだ利用者の送信では、今いる利用者を選んだ順に `selectedUsers` に並べ、退会した数を `withdrawnSelectedCount` に入れる。
+          required: [type, filterKey, filterLabel, filterValue, filterValueLabel, selectedUsers, withdrawnSelectedCount]
+          properties:
+            type:
+              $ref: '#/components/schemas/AnnouncementAudienceType'
+            filterKey:
+              type: string
+            filterLabel:
+              type: string
+            filterValue:
+              type: string
+            filterValueLabel:
+              type: string
+            selectedUsers:
+              type: array
+              items:
+                type: object
+                required: [id, username, email]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  username:
+                    type: string
+                  email:
+                    type: string
+            withdrawnSelectedCount:
+              type: integer
+        mail:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementMailInput'
+            - type: 'null'
+        notice:
+          oneOf:
+            - type: object
+              required: [title, body, displayUntil]
+              properties:
+                title:
+                  type: string
+                body:
+                  type: string
+                displayUntil:
+                  type: string
+                  format: date
+            - type: 'null'
+        notifyUndeliverable:
+          type: boolean
+        scheduledAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          $ref: '#/components/schemas/AnnouncementAdmin'
+        startedAt:
+          type: [string, 'null']
+          format: date-time
+        finishedAt:
+          type: [string, 'null']
+          format: date-time
+        cancelledAt:
+          type: [string, 'null']
+          format: date-time
+        cancelledBy:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementAdmin'
+            - type: 'null'
+        noticeWithdrawnAt:
+          type: [string, 'null']
+          format: date-time
+        noticeWithdrawnBy:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementAdmin'
+            - type: 'null'
+        noticeSkippedExpired:
+          type: boolean
+          description: 送り始めたときに表示を終える日を過ぎていて、お知らせを出さなかったかどうか。
+        mailCounts:
+          type: object
+          description: |
+            メールの結果ごとの宛先の数。`pending` は結果待ち(`queued` `sending` `pending`)、`unknown` は送れたかどうか分からない数。
+          required: [delivered, failed, pending, unknown, notSent]
+          properties:
+            delivered:
+              type: integer
+            failed:
+              type: integer
+            pending:
+              type: integer
+            unknown:
+              type: integer
+            notSent:
+              type: integer
+        progress:
+          $ref: '#/components/schemas/AnnouncementProgress'
+        readCount:
+          type: integer
+          description: お知らせを読んだ記録の数。退会した利用者の記録も数える。
+    AnnouncementRecipientListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            description: |
+              宛先1人の結果。退会した宛先は `withdrawn` が真で、`username` と `email` が null。
+              `mailStatus` はお知らせだけの送信で null、`notSentReason` は送らなかった宛先のほかで null。
+            required: [username, email, withdrawn, mailStatus, notSentReason]
+            properties:
+              username:
+                type: [string, 'null']
+              email:
+                type: [string, 'null']
+              withdrawn:
+                type: boolean
+              mailStatus:
+                oneOf:
+                  - $ref: '#/components/schemas/AnnouncementMailStatus'
+                  - type: 'null'
+              notSentReason:
+                oneOf:
+                  - $ref: '#/components/schemas/AnnouncementNotSentReason'
+                  - type: 'null'
+        total:
+          type: integer
+    AnnouncementPreviewResponse:
+      type: object
+      description: |
+        送る前の人数。`total` は送り先の人数、`mailSend` はメールを送る人数、`mailUndeliverable` はメールを送れない人数、
+        `mailOptedOut` は受信を止めているためにメールを送らない人数。`mayChange` は送り始めるときに人数が変わりうるかどうか。
+        `recipients` は宛先の見本(名前の順に最大20人)。
+      required: [total, mailSend, mailUndeliverable, mailOptedOut, mayChange, recipients]
+      properties:
+        total:
+          type: integer
+        mailSend:
+          type: integer
+        mailUndeliverable:
+          type: integer
+        mailOptedOut:
+          type: integer
+        mayChange:
+          type: boolean
+        recipients:
+          type: array
+          items:
+            type: object
+            required: [userId, username, email]
+            properties:
+              userId:
+                type: string
+                format: uuid
+              username:
+                type: string
+              email:
+                type: string
+    AnnouncementRenderResponse:
+      type: object
+      description: 宛先1人に届く形。メールを含まない送信では `mail` を、お知らせを出さない送信では `notice` を書かない。
+      properties:
+        mail:
+          type: object
+          required: [subject, body]
+          properties:
+            subject:
+              type: string
+            body:
+              type: string
+              description: 末尾の文を足した本文
+        notice:
+          type: object
+          required: [title, body]
+          properties:
+            title:
+              type: string
+            body:
+              type: string
+    AnnouncementTemplateInput:
+      type: object
+      description: テンプレートの作成と編集の入力。
+      required: [name, subject, body, important]
+      properties:
+        name:
+          type: string
+          description: テンプレートの名前(1〜50文字)
+        subject:
+          type: string
+          description: メールの件名
+        body:
+          type: string
+          description: メールの本文
+        important:
+          type: boolean
+          description: 重要な連絡にするかどうか
+    AnnouncementTemplate:
+      type: object
+      description: テンプレート1件の中身。`updatedAt` は最後に直した日時で、作ったままなら作った日時。
+      required: [id, name, subject, body, important, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        subject:
+          type: string
+        body:
+          type: string
+        important:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+    AnnouncementTemplateSummary:
+      type: object
+      description: テンプレートの一覧の1行。
+      required: [id, name, important, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        important:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+    AnnouncementTemplateListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnouncementTemplateSummary'
+        total:
+          type: integer
+    AnnouncementTemplateOption:
+      type: object
+      description: 送る画面のテンプレートの欄の選択肢。
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    NoticeSummary:
+      type: object
+      description: お知らせの一覧の1行。`title` は利用者の名前で差し込んだあとの題名。`sentAt` は送り始めた日時(`+09:00` 付きの日本時間)。
+      required: [id, title, sentAt, purpose, read]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        sentAt:
+          type: string
+          format: date-time
+        purpose:
+          $ref: '#/components/schemas/AnnouncementPurpose'
+        read:
+          type: boolean
+          description: 利用者がこのお知らせを読んだ記録があるかどうか。
+    NoticeListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NoticeSummary'
+        total:
+          type: integer
+    NoticeUnreadCount:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
+    Notice:
+      type: object
+      description: |
+        お知らせの中身。`title` と `body` は差し込んだあとの文。`sentAt` は送り始めた日時(`+09:00` 付きの日本時間)。
+      required: [id, title, body, sentAt, purpose]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        body:
+          type: string
+        sentAt:
+          type: string
+          format: date-time
+        purpose:
+          $ref: '#/components/schemas/AnnouncementPurpose'

@@ -1,0 +1,46 @@
+import { screen } from "@testing-library/react";
+import { vi } from "vitest";
+
+import type * as ApiClient from "@/lib/apiClient";
+
+// モックをセット(送る関数だけを差し替える)
+vi.mock("@/lib/apiClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof ApiClient>()),
+    protectedFetch: vi.fn(),
+}));
+
+import type { Notice } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { protectedFetch } from "@/lib/apiClient";
+import { LandingPage } from "@/pages/LandingPage";
+import { createApiResponse, renderWithProviders, resetStoresAndMocks } from "@/test";
+
+const notices: Notice[] = [
+    {
+        id: "notice-1",
+        title: "【KeirekiPro】サービス終了のお知らせ",
+        body: "ご利用者 様",
+        sentAt: "2027-03-31T10:00:00+09:00",
+        purpose: { code: "SERVICE_END", label: "サービス終了のお知らせ" },
+    },
+];
+
+describe("LandingPage", () => {
+    beforeEach(() => {
+        resetStoresAndMocks([]);
+        vi.mocked(protectedFetch).mockReset();
+        vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(notices));
+    });
+
+    it("お知らせの欄を置く", async () => {
+        renderWithProviders(<LandingPage />);
+
+        const region = await screen.findByRole("region", { name: "お知らせ" });
+        expect(region).toHaveTextContent("【KeirekiPro】サービス終了のお知らせ");
+
+        // 最初の見出しとボタンの下、主な機能の上に置く
+        const login = screen.getByRole("button", { name: "ログイン" });
+        const features = screen.getByRole("heading", { name: "主な機能" });
+        expect(login.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(region.compareDocumentPosition(features) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+});

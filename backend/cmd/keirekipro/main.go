@@ -1,7 +1,7 @@
 // Command keirekipro は、backend の起動の入口である。
 //
 // 引数が無いとき、入口は、設定を読み、データベースと Redis と AWS と PDF の部品をつなぎ、
-// HTTP の受け口を 8080 で開く。引数が migrate のとき、入口は、データベースの管理者でつなぎ、
+// HTTP の受け口を 8080 で開き、管理者のメールを送る裏の処理を動かす。引数が migrate のとき、入口は、データベースの管理者でつなぎ、
 // マイグレーションを適用し、アプリの利用者の権限を付けて終わる。業務の処理は持たない。
 package main
 
@@ -16,12 +16,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 
 	"github.com/DogisRiki/KeirekiPro/backend"
+	"github.com/DogisRiki/KeirekiPro/backend/internal/announcement"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/httpapi"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/awsclient"
@@ -77,8 +79,15 @@ type deps struct {
 	newAWS func(context.Context, awsclient.Options) (awsclient.Clients, error)
 	// newPDF は、PDF を作る部品を作る。
 	newPDF func(pdf.Options) (*pdf.Engine, error)
+	// workers は、HTTP の受け口と同じ文脈で動かす裏の処理を返す。
+	workers func(*announcement.Service) []func(context.Context)
 	// shutdownTimeout は、止めるときに、受けている要求が終わるのを待つ最大の時間である。
 	shutdownTimeout time.Duration
+}
+
+// announcementWorkers は、管理者のメールを送る Dispatcher と、SES の送った結果を受け取る EventConsumer を返す。
+func announcementWorkers(s *announcement.Service) []func(context.Context) {
+	return []func(context.Context){announcement.NewDispatcher(s).Run, announcement.NewEventConsumer(s).Run}
 }
 
 func main() {
@@ -101,6 +110,7 @@ func start(args []string) int {
 		newRedis:        redisstore.New,
 		newAWS:          awsclient.New,
 		newPDF:          pdf.New,
+		workers:         announcementWorkers,
 		shutdownTimeout: shutdownTimeout,
 	})
 }
@@ -155,8 +165,8 @@ func runMigrate(ctx context.Context, d deps) int {
 	return 0
 }
 
-// run は、部品をつないで HTTP の受け口を開き、ctx が終わるまで要求を受ける。
-// ctx が終わったら、新しい接続を断り、受けている要求が終わるのを待ってから、部品を閉じて0を返す。
+// run は、部品をつないで HTTP の受け口を開き、裏の処理を動かし、ctx が終わるまで要求を受ける。
+// ctx が終わったら、新しい接続を断り、受けている要求が終わり、裏の処理が終わるのを待ってから、部品を閉じて0を返す。
 // 起動のどこかが失敗したときと、待つ時間を過ぎたときは、理由をログに書いて1を返す。
 func run(ctx context.Context, d deps) int {
 	logger := newLogger(d.stdout, "")
@@ -224,24 +234,44 @@ func run(ctx context.Context, d deps) int {
 		Pool: pool, Now: time.Now, PDF: engine, Redis: store, Logger: logging.Named(logger, "resume"),
 	})
 
+	// 管理者のメールとお知らせの処理は、送り主に認証のメールと同じアドレスを使い、SES の送った結果を SQS から読む
+	announcementService := announcement.New(announcement.Deps{
+		Pool:            pool,
+		Catalog:         announcement.DefaultCatalog(),
+		Mailer:          announcement.NewSESMailer(clients.SES, cfg.App.SESFromAddress),
+		Settings:        cfg.Announcement,
+		FrontendBaseURL: cfg.App.FrontendBaseURL,
+		Logger:          logging.Named(logger, "announcement"),
+		Queue:           clients.SQS,
+	})
+
 	listener, err := d.listen()
 	if err != nil {
 		return fail(logger, "startup_failed", "HTTP の受け口を開けません", err)
 	}
 	server := newServer(httpapi.New(httpapi.Options{
-		Logger:             logger,
-		DB:                 pool,
-		CORSAllowedOrigins: cfg.App.CORSAllowedOrigins,
-		Identify:           auth.Identify(authService),
-		Auth:               auth.RequireLogin(),
-		AuthHandlers:       authService,
-		UserHandlers:       usersService,
-		ResumeHandlers:     resumeService,
-		CookieSecure:       cfg.App.CookieSecure,
-		APIBaseURL:         cfg.App.APIBaseURL,
+		Logger:               logger,
+		DB:                   pool,
+		CORSAllowedOrigins:   cfg.App.CORSAllowedOrigins,
+		Identify:             auth.Identify(authService),
+		Auth:                 auth.RequireLogin(),
+		AuthHandlers:         authService,
+		UserHandlers:         usersService,
+		ResumeHandlers:       resumeService,
+		AnnouncementHandlers: announcementService,
+		CookieSecure:         cfg.App.CookieSecure,
+		APIBaseURL:           cfg.App.APIBaseURL,
 	}), readTimeout, logger)
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
+	// 裏の処理は ctx が終わると止まる。HTTP の受け口が先に止まったときも止まるように、ここで止める合図を置く。
+	// 止める合図は、データベースの接続を閉じるより先に送る。Dispatcher が借りた接続を返すまで、接続を閉じる処理が待つためである
+	workCtx, stopWorkers := context.WithCancel(ctx)
+	defer stopWorkers()
+	var workers sync.WaitGroup
+	for _, work := range d.workers(announcementService) {
+		workers.Go(func() { work(workCtx) })
+	}
 	logger.Info("started", slog.String("addr", listener.Addr().String()), slog.String("version", version))
 
 	select {
@@ -256,6 +286,17 @@ func run(ctx context.Context, d deps) int {
 	if err := server.Shutdown(waitCtx); err != nil {
 		err = errors.Join(err, server.Close())
 		return fail(logger, "shutdown_timeout", fmt.Sprintf("受けている要求が %s のあいだに終わりません", d.shutdownTimeout), err)
+	}
+	// 裏の処理は、HTTP の受け口と同じ待つ時間の中で待つ
+	finished := make(chan struct{})
+	go func() {
+		workers.Wait()
+		close(finished)
+	}()
+	select {
+	case <-finished:
+	case <-waitCtx.Done():
+		return fail(logger, "shutdown_timeout", fmt.Sprintf("裏の処理が %s のあいだに終わりません", d.shutdownTimeout), waitCtx.Err())
 	}
 	logger.Info("stopped")
 	return 0

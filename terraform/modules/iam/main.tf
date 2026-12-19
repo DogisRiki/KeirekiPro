@@ -160,6 +160,33 @@ resource "aws_iam_role_policy_attachment" "ecs_task_ses" {
   policy_arn = aws_iam_policy.ses_policy.arn
 }
 
+# アプリが SES の送った結果のキューを読み、当てはめた結果を消す
+resource "aws_iam_policy" "ses_events_queue" {
+  name        = "${var.project_name}-ses-events-queue-policy"
+  description = "Policy for reading SES events from the SQS queue"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "SESEventsQueueRead"
+        Effect   = "Allow"
+        Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueUrl"]
+        Resource = var.ses_events_queue_arn
+      }
+    ]
+  })
+
+  tags = {
+    Name = "${var.project_name}-ses-events-queue-policy"
+  }
+}
+
+resource "aws_iam_role_policy_attachment" "ecs_task_ses_events_queue" {
+  role       = aws_iam_role.ecs_task.name
+  policy_arn = aws_iam_policy.ses_events_queue.arn
+}
+
 resource "aws_iam_policy" "elasticache_connect" {
   name        = "${var.project_name}-elasticache-connect-policy"
   description = "Policy for connecting to ElastiCache with IAM authentication"

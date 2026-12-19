@@ -19,12 +19,12 @@ const adminRole = "ADMIN"
 // forbiddenBody は、役割の足りない要求を 403 で断るときの本文である。
 var forbiddenBody = `{"message":"` + MessageForbidden + `"}`
 
-// Identify は、Cookie accessToken のログインの状態の値を確かめ、受け付けた値の利用者と役割を context に入れて次に渡す、
+// Identify は、Cookie accessToken のログインの状態の値を確かめ、受け付けた値の利用者と、値の役割のうち利用者が今も持つ役割を context に入れて次に渡す、
 // 値を読む段の中間処理を返す。
 //   - メソッドが OPTIONS(大文字と小文字を区別しない)か、経路が /api/auth で始まる要求では、値を読まない
 //   - Cookie が無ければ、利用者の無い要求として次に渡す
 //   - 値を受け付けないとき(ErrInvalidToken)は、Cookie を消す Set-Cookie を足し、利用者の無い要求として次に渡す
-//   - 利用者がまだ居るかは確かめない
+//   - 値の利用者がもう居なければ(退会したあと)、値を受け付けないときと同じに扱う
 //   - データベースを読めないときは、次に渡さず、誤りを持つパニックで処理を打ち切る。外側のパニックの受け止めが、
 //     誤りをログに書き、決まった本文の 500 で答える
 func Identify(svc *Service) func(http.Handler) http.Handler {
@@ -78,14 +78,15 @@ func RequireLogin() func(http.Handler) http.Handler {
 	}
 }
 
-// isPublic は、要求をログイン無しで通すかを返す。OPTIONS の要求と、/api/auth と /actuator と /swagger-ui と
-// /v3/api-docs の下の要求と、/swagger-ui.html と /healthz への要求を通す。/healthz は Go 版の生きているかの確認である。
+// isPublic は、要求をログイン無しで通すかを返す。OPTIONS の要求と、/api/auth と /api/public と /actuator と
+// /swagger-ui と /v3/api-docs の下の要求と、/swagger-ui.html と /healthz への要求を通す。/healthz は Go 版の生きているかの
+// 確認である。/api/public の下は、ログインしていない人に出すお知らせである。
 func isPublic(r *http.Request) bool {
 	if r.Method == http.MethodOptions {
 		return true
 	}
 	p := r.URL.Path
-	return under(p, "/api/auth") || under(p, "/actuator") || under(p, "/swagger-ui") || under(p, "/v3/api-docs") ||
+	return under(p, "/api/auth") || under(p, "/api/public") || under(p, "/actuator") || under(p, "/swagger-ui") || under(p, "/v3/api-docs") ||
 		p == "/swagger-ui.html" || p == "/healthz"
 }
 

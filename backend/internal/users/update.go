@@ -20,7 +20,7 @@ const (
 	profileImagePrefix = "/profile/image/"
 )
 
-// UpdateInput は、名前と画像と2段階認証の設定の変更の要求である。nil の項目は、要求に無かった項目で、変えない。
+// UpdateInput は、名前と画像と2段階認証の設定と受信の設定の変更の要求である。nil の項目は、要求に無かった項目で、変えない。
 type UpdateInput struct {
 	// UserID は、ログインしている利用者の ID である。
 	UserID uuid.UUID
@@ -30,16 +30,19 @@ type UpdateInput struct {
 	ProfileImage *ImageInput
 	// TwoFactorAuthEnabled は、2段階認証を使うかどうかの新しい設定である。
 	TwoFactorAuthEnabled *bool
+	// AdminMailOptIn は、管理者からの重要な連絡でないメールを受け取るかどうかの新しい設定である。
+	AdminMailOptIn *bool
 }
 
-// UpdateUserInfo は、利用者の名前と画像と2段階認証の設定を、1つのトランザクションの中で変える。
+// UpdateUserInfo は、利用者の名前と画像と2段階認証の設定と受信の設定を、1つのトランザクションの中で変える。
 //  1. 画像があれば検査し、誤りがあれば、項目 profileImage の文言をすべて付けた 400 を返す
 //  2. 利用者を読む。居なければ、Cookie を消させる 401 の誤りを返す
 //  3. 名前があれば、前後の空白を除いて確かめ、誤りがあれば、項目 username の文言を付けた 400 を返す。
 //     今の名前と同じなら変えない
 //  4. 2段階認証の設定があれば、変えられるかを確かめ、変えられなければ、項目 twoFactorAuthEnabled の文言を付けた 400 を返す
-//  5. 画像があれば、/profile/image/<利用者の ID>.<拡張子> の名前で置き、画像の名前を置いた名前にする
-//  6. 利用者の行を書く
+//  5. 受信の設定があれば、その設定にする。今の設定と同じなら変えない
+//  6. 画像があれば、/profile/image/<利用者の ID>.<拡張子> の名前で置き、画像の名前を置いた名前にする
+//  7. 利用者の行を書く
 //
 // 画像は、名前と2段階認証の設定を確かめたあとに置く。断る要求で、今の画像を上書きしないためである(Issue #971)。
 // 利用者の行は1つのトランザクションで書く。途中で失敗したときに、役割と連携の行が消えたまま残らないためである。
@@ -93,6 +96,12 @@ func (s *Service) UpdateUserInfo(ctx context.Context, in UpdateInput) error {
 			}
 			// 設定が変わらなくても updated_at を今の時刻にする。
 			u.Row.TwoFactorAuthEnabled = enabled
+			u.Row.UpdatedAt = s.dbNow()
+		}
+
+		// 今の設定と同じなら、updated_at も変えない。
+		if in.AdminMailOptIn != nil && u.Row.AdminMailOptIn != *in.AdminMailOptIn {
+			u.Row.AdminMailOptIn = *in.AdminMailOptIn
 			u.Row.UpdatedAt = s.dbNow()
 		}
 

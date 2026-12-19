@@ -55,6 +55,7 @@ func withUser(r *http.Request, id uuid.UUID, roles ...string) *http.Request {
 
 // TestRequireLogin_PublicPathBoundaries は、公開の要求だけを、ログインを求めずに通すことを確かめる。
 // 公開の経路 /x の下には、/x と /x/ と /x/ に続く経路が当たり、/xy は当たらない。
+// /api/public の下は、ログインしていない人に出すお知らせのために、ログイン無しで通る(要件10の受入基準7)。
 func TestRequireLogin_PublicPathBoundaries(t *testing.T) {
 	cases := []struct {
 		method, path string
@@ -69,6 +70,12 @@ func TestRequireLogin_PublicPathBoundaries(t *testing.T) {
 		{http.MethodPost, "/api/auth/2fa/verify", true},
 		{http.MethodGet, "/api/authx", false},
 		{http.MethodGet, "/api/authx/login", false},
+		{http.MethodGet, "/api/public", true},
+		{http.MethodGet, "/api/public/notices", true},
+		{http.MethodPost, "/api/public/notices", true},
+		{http.MethodGet, "/api/publicx", false},
+		{http.MethodGet, "/api/publicx/notices", false},
+		{http.MethodGet, "/api/notices", false},
 		{http.MethodGet, "/api", false},
 		{http.MethodGet, "/actuator", true},
 		{http.MethodGet, "/actuator/x", true},

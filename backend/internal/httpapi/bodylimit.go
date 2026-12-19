@@ -16,6 +16,9 @@ const (
 	defaultMaxBody = 64 << 10
 	// projectMaxBody は、プロジェクトの追加と更新の上限(256KB)である。技術スタックの名前を多く選んだ本文が収まる。
 	projectMaxBody = 256 << 10
+	// announcementMaxBody は、管理者のメールとお知らせの送信、送る前の人数、届く形、テストのメール、テンプレートの作成と
+	// 編集の上限(256KB)である。件名と本文と題名を文字数の上限まで書き、選んだ利用者の ID を多く並べた本文が収まる。
+	announcementMaxBody = 256 << 10
 	// updateUserInfoMaxBody は、名前と画像と2段階認証の設定の変更の上限(2MB)である。画像の上限の 1MB に
 	// 名前と2段階認証の設定と区切りを足しても収まる。
 	updateUserInfoMaxBody = 2 << 20
@@ -35,6 +38,12 @@ var bodyLimits = []struct {
 	{http.MethodPost, "/api/resumes/restore", restoreMaxBody, resume.MessageInvalidBackupFile},
 	{http.MethodPost, "/api/resumes/*/projects", projectMaxBody, middleware.MessageBadRequest},
 	{http.MethodPut, "/api/resumes/*/projects/*", projectMaxBody, middleware.MessageBadRequest},
+	{http.MethodPost, "/api/admin/announcements", announcementMaxBody, middleware.MessageBadRequest},
+	{http.MethodPost, "/api/admin/announcements/preview", announcementMaxBody, middleware.MessageBadRequest},
+	{http.MethodPost, "/api/admin/announcements/preview/render", announcementMaxBody, middleware.MessageBadRequest},
+	{http.MethodPost, "/api/admin/announcements/test-mail", announcementMaxBody, middleware.MessageBadRequest},
+	{http.MethodPost, "/api/admin/announcement-templates", announcementMaxBody, middleware.MessageBadRequest},
+	{http.MethodPut, "/api/admin/announcement-templates/*", announcementMaxBody, middleware.MessageBadRequest},
 }
 
 // maxBody は、要求 r の本文の大きさの上限と、上限を超えたときの文言を返す。

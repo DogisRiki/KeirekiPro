@@ -45,6 +45,38 @@ const mockAuthenticated = async (
 };
 
 /**
+ * 読んでいないお知らせの数の API(GET /notices/unread-count)に、数は0と答えさせる
+ *
+ * ログインした画面は、上部の帯に出す数を取るためにこの要求を送る。
+ * バックエンドを起動しないため、答えを決めないとこの要求は失敗し、共通のエラーの扱いが画面を移してしまう。
+ */
+const mockUnreadNoticeCount = async (page: Page): Promise<void> => {
+    await page.route("**/notices/unread-count", (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ count: 0 }),
+        }),
+    );
+};
+
+/**
+ * ログインしていない人に出すお知らせの API(GET /public/notices)に、お知らせは無いと答えさせる
+ *
+ * ランディングページとログインの画面は、「全員」宛てのお知らせを取るためにこの要求を送る。
+ * バックエンドを起動しないため、答えを決めないとこの要求は失敗し、共通のエラーの扱いが画面を移してしまう。
+ */
+const mockPublicNotices = async (page: Page): Promise<void> => {
+    await page.route("**/public/notices", (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify([]),
+        }),
+    );
+};
+
+/**
  * 確認のリンクの結果ごとに、画面に出る文とボタン
  */
 const verificationCases = [
@@ -97,6 +129,11 @@ const verificationCases = [
 ] as const;
 
 test.describe("メールアドレスの確認", () => {
+    test.beforeEach(async ({ page }) => {
+        await mockUnreadNoticeCount(page);
+        await mockPublicNotices(page);
+    });
+
     test.describe("確認のリンクの画面が result ごとに決まった文とボタンを出す", () => {
         for (const c of verificationCases) {
             test(`${c.result} の文とボタンを出し、リンクのトークンを API に送ること`, async ({ page }) => {

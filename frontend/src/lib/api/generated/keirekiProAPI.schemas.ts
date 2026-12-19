@@ -16,6 +16,8 @@
  *     (例 `2026-11-07T22:55:54.072661`。スキーマ `LocalDateTime`)。
  *     `format: date-time` ではない(RFC 3339 の時差が無いため)。
  *   - バックアップの `exportedAt` だけは、UTC の `Z` 付きの文字列(`format: date-time`)。
+ *   - 管理者の操作(`/api/admin` の下)の日時は、`+09:00` を付けた日本時間の文字列(例 `2027-03-31T10:00:00+09:00`。
+ *     `format: date-time`)。要求の日時は時差を付けて送り、backend は日本時間に直して扱う。
  * - JSON の本文が読めない(壊れた JSON、型の合わない値、`yyyy-MM` でない年月など)ときは
  *   400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * - 本文の大きさには上限がある。超えると 400 と
@@ -24,6 +26,9 @@
  *     「バックアップファイルが不正なためリストアできません。」で始まる文言である。
  *   - `PUT /api/users/me` は 2MB(2,097,152 バイト)。
  *   - プロジェクトの追加と更新は 256KB(262,144 バイト)。
+ *   - `POST /api/admin/announcements` `POST /api/admin/announcements/preview` `POST /api/admin/announcements/preview/render`
+ *     `POST /api/admin/announcements/test-mail` は 256KB(262,144 バイト)。
+ *   - `POST /api/admin/announcement-templates` と `PUT /api/admin/announcement-templates/{templateId}` は 256KB(262,144 バイト)。
  *   - そのほかの経路は 64KB(65,536 バイト)。
  * - 要求は、送り始めてから 30 秒以内に本文の最後まで送る。過ぎると、サーバーが受け取りを打ち切る。
  * - 入力の検査に落ちたときは 400 と、項目名ごとの文言の一覧
@@ -31,7 +36,7 @@
  *   点区切りのパスになる。長さ・形式などの規則はこの文書に書き写していない。
  *   規則の正は backend の検査のコードで、認証は `backend/internal/auth/validate.go`、
  *   利用者は `backend/internal/users/validate.go`、職務経歴書は `backend/internal/resume/validate.go`、
- *   エクスポートの設定は `backend/internal/resume/exportbody.go` にある。
+ *   エクスポートの設定は `backend/internal/resume/exportbody.go`、管理者の送信は `backend/internal/announcement/validate.go` にある。
  *   `required` を付けた項目は、backend の検査が、値が無いときに項目ごとの文言で断る項目である。
  *   必須の項目が無いときも、空の値のときと同じく 400 と項目ごとの文言を返す。
  * - 想定外の誤りは 500 と `{"message":"予期せぬエラーが発生しました。","errors":{}}` を返す。
@@ -43,7 +48,7 @@
  *
  * ## 認証
  *
- * - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` 以外はすべて認証が要る。
+ * - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` と `/api/public/**` 以外はすべて認証が要る。
  * - `refreshToken`(有効 7 日。サーバー側の保存先は Redis)で `POST /api/auth/token/refresh` から `accessToken` を作り直す。
  * - `twoFactorChallenge`(Path `/api/auth/2fa`、Max-Age 600)は二段階認証の途中だけ使う。
  * - Cookie の属性は `Path=/; HttpOnly; SameSite=Lax`。本番の環境では `Secure` も付く。
@@ -73,14 +78,15 @@
  *
  * この文書に載せていない URL のうち、backend が受け付けるのは次の1つだけである。ほかの URL には 404 を返す。
  * ただし、GET・HEAD・OPTIONS のほかの要求は、先に CSRF の検査にかけるので、トークンが一致しなければ 403 を返す。
- * また、`/api/auth` と `/actuator` の下などのログインの要らない URL のほかは、先にログインの検査にかけるので、
+ * また、`/api/auth` と `/api/public` と `/actuator` の下などのログインの要らない URL のほかは、先にログインの検査にかけるので、
  * ログインしていない要求には 401 を返す。
  * - `/healthz`: 生きているかの確認。認証不要。ALB とコンテナがこの URL を使う。backend は、データベースに `SELECT 1` を送り、
  *   通れば 200 と `{"status":"UP"}` を、通らなければ 503 と `{"status":"DOWN"}` を返す。
  *
  * API の説明画面は、backend でなく、開発環境の compose のサービス `api-docs` がこの文書から作る。
- * backend は、API の説明画面の URL(`/v3/api-docs` と `/swagger-ui/**` など)と、`/error` と、
- * `/api/admin/**` を受け付けない。
+ * backend は、API の説明画面の URL(`/v3/api-docs` と `/swagger-ui/**` など)と、`/error` を受け付けない。
+ * `/api/admin` の下は、この文書に載せた経路だけを受け付け、役割 ADMIN の無い利用者には 403 と
+ * `{"message":"アクセス権限がありません。"}` を返す。
  *
  * OpenAPI spec version: 1.0.0
  */
@@ -243,6 +249,8 @@ export interface UpdateUserInfoRequest {
   profileImage?: Blob | File;
   /** `true` か `false` の文字列 */
   twoFactorAuthEnabled?: boolean;
+  /** 管理者からの重要な連絡でないメールを受け取るかどうか。`true` か `false` の文字列 */
+  adminMailOptIn?: boolean;
 }
 
 export interface UserInfoResponse {
@@ -272,6 +280,8 @@ export interface UserInfoResponse {
      * @nullable
      */
   pendingEmail: string | null;
+  /** 管理者からの重要な連絡でないメールを受け取るかどうか */
+  adminMailOptIn: boolean;
 }
 
 export interface CreateResumeRequest {
@@ -754,6 +764,462 @@ export interface TechStackListResponse {
 }
 
 /**
+ * 送る手段。`mail` はメールだけ、`notice` はお知らせだけ、`both` は両方。
+ */
+export type AnnouncementChannel = typeof AnnouncementChannel[keyof typeof AnnouncementChannel];
+
+
+export const AnnouncementChannel = {
+  mail: 'mail',
+  notice: 'notice',
+  both: 'both',
+} as const;
+
+/**
+ * 送り先の決め方。`all` は全員、`selected` は選んだ利用者、`filter` は条件で絞った利用者。
+ */
+export type AnnouncementAudienceType = typeof AnnouncementAudienceType[keyof typeof AnnouncementAudienceType];
+
+
+export const AnnouncementAudienceType = {
+  all: 'all',
+  selected: 'selected',
+  filter: 'filter',
+} as const;
+
+/**
+ * 送信の状態。`scheduled` は予約中、`sending` は送っている途中、`sent` は送り終えた、`cancelled` は取り消した。
+ */
+export type AnnouncementStatus = typeof AnnouncementStatus[keyof typeof AnnouncementStatus];
+
+
+export const AnnouncementStatus = {
+  scheduled: 'scheduled',
+  sending: 'sending',
+  sent: 'sent',
+  cancelled: 'cancelled',
+} as const;
+
+/**
+ * 宛先のメールの結果。`queued` と `sending` と `pending` は結果待ち、`delivered` は届いた、`failed` は届かなかった、
+ * `unknown` は送れたかどうか分からない、`not_sent` は送らなかった。
+ */
+export type AnnouncementMailStatus = typeof AnnouncementMailStatus[keyof typeof AnnouncementMailStatus];
+
+
+export const AnnouncementMailStatus = {
+  queued: 'queued',
+  sending: 'sending',
+  pending: 'pending',
+  delivered: 'delivered',
+  failed: 'failed',
+  unknown: 'unknown',
+  not_sent: 'not_sent',
+} as const;
+
+/**
+ * メールを送らなかった理由。`withdrawn` は送る前に退会した、`no_verified_email` は確認を済ませたメールアドレスが無い、
+ * `suppressed` は届かないと分かっているメールアドレス、`opted_out` は受信を止めている。
+ */
+export type AnnouncementNotSentReason = typeof AnnouncementNotSentReason[keyof typeof AnnouncementNotSentReason];
+
+
+export const AnnouncementNotSentReason = {
+  withdrawn: 'withdrawn',
+  no_verified_email: 'no_verified_email',
+  suppressed: 'suppressed',
+  opted_out: 'opted_out',
+} as const;
+
+/**
+ * 送り先の決め方。`selected` のときは `userIds` に1人以上を入れる。`filter` のときは `filterKey` に条件のキーを、
+ * 値を持つ条件では `filterValue` に値を入れる。
+ */
+export interface AnnouncementAudienceInput {
+  type: AnnouncementAudienceType;
+  userIds?: string[];
+  filterKey?: string;
+  filterValue?: string;
+}
+
+/**
+ * メールの件名と本文と、重要な連絡かどうか。件名は1〜100文字、本文は1〜10000文字。
+ */
+export interface AnnouncementMailInput {
+  subject: string;
+  body: string;
+  important: boolean;
+}
+
+/**
+ * お知らせの題名と本文と、表示を終える日。題名は1〜100文字、本文は1〜10000文字。表示を終える日は送る日より後の日。
+ */
+export interface AnnouncementNoticeInput {
+  title: string;
+  body: string;
+  displayUntil?: string;
+}
+
+/**
+ * 送信の入力。`mail` はメールを含む送信で、`notice` はお知らせを含む送信と、`notifyUndeliverable` が真の送信で入れる。
+ * `notifyUndeliverable` は、「メールだけ」の送信で、メールを送れない宛先にだけお知らせを出すかどうかである。
+ * `scheduledAt` は予約の日時で、今より後の、秒が0の日時を入れる。省くと、すぐに送る。
+ */
+export interface AnnouncementInput {
+  channel: AnnouncementChannel;
+  /** 用途のコード(`GET /api/admin/announcement-catalog` の `purposes` の `code`) */
+  purpose: string;
+  audience: AnnouncementAudienceInput;
+  mail?: AnnouncementMailInput;
+  notice?: AnnouncementNoticeInput;
+  notifyUndeliverable?: boolean;
+  scheduledAt?: string;
+}
+
+/**
+ * 送る前の人数と宛先の見本の要求。送信の入力に、宛先の見本を絞る `recipientQuery` を足した形。
+ */
+export type AnnouncementPreviewRequest = AnnouncementInput & {
+  /** 宛先の見本を、名前かメールアドレスにこの文字を含む者に絞る。大文字と小文字は区別しない。 */
+  recipientQuery?: string;
+};
+
+/**
+ * 宛先1人から見た見え方の要求。送信の入力に、宛先の利用者の ID を足した形。
+ */
+export type AnnouncementRenderRequest = AnnouncementInput & {
+  userId: string;
+};
+
+/**
+ * テストのメールの要求。送り先の項目は持たない。
+ */
+export interface AnnouncementTestMailRequest {
+  purpose: string;
+  mail: AnnouncementMailInput;
+}
+
+export interface AnnouncementPurpose {
+  code: string;
+  /** 画面に出す用途の名前。一覧から消した用途は、コードを名前にする。 */
+  label: string;
+}
+
+/**
+ * 件名と本文と題名に `{{key}}` の形で差し込める項目。
+ */
+export type AnnouncementCatalogResponsePlaceholdersItem = {
+  key: string;
+  label: string;
+  description: string;
+  /** 値が空のときと、ログインしていない人に出すお知らせで入れる言葉。 */
+  fallback: string;
+};
+
+/**
+ * 値の種類。`none` は値を持たない、`date` は `yyyy-MM-dd` の日付、`choice` は `choices` のどれか。
+ */
+export type AnnouncementCatalogResponseFiltersItemValueType = typeof AnnouncementCatalogResponseFiltersItemValueType[keyof typeof AnnouncementCatalogResponseFiltersItemValueType];
+
+
+export const AnnouncementCatalogResponseFiltersItemValueType = {
+  none: 'none',
+  date: 'date',
+  choice: 'choice',
+} as const;
+
+export type AnnouncementCatalogResponseFiltersItemChoicesItem = {
+  value: string;
+  label: string;
+};
+
+/**
+ * 送り先を絞る条件。
+ */
+export type AnnouncementCatalogResponseFiltersItem = {
+  key: string;
+  label: string;
+  /** 値の種類。`none` は値を持たない、`date` は `yyyy-MM-dd` の日付、`choice` は `choices` のどれか。 */
+  valueType: AnnouncementCatalogResponseFiltersItemValueType;
+  /** `valueType` が `choice` のときの選択肢。ほかの種類では空。 */
+  choices: AnnouncementCatalogResponseFiltersItemChoicesItem[];
+};
+
+/**
+ * 用途、差し込みの項目、絞り込みの条件の一覧。
+ */
+export interface AnnouncementCatalogResponse {
+  purposes: AnnouncementPurpose[];
+  placeholders: AnnouncementCatalogResponsePlaceholdersItem[];
+  filters: AnnouncementCatalogResponseFiltersItem[];
+}
+
+export type AdminUserSearchResponseItemsItem = {
+  id: string;
+  username: string;
+  email: string;
+  /** 登録した日時(`+09:00` 付きの日本時間) */
+  createdAt: string;
+};
+
+export interface AdminUserSearchResponse {
+  items: AdminUserSearchResponseItemsItem[];
+}
+
+/**
+ * 送信を作った管理者、取り消した管理者、取り下げた管理者。退会した管理者は `withdrawn` が真で、`username` が空。
+ */
+export interface AnnouncementAdmin {
+  username: string;
+  withdrawn: boolean;
+}
+
+/**
+ * 送り終えた宛先の数 `done` と、残りの数 `remaining`。
+ */
+export interface AnnouncementProgress {
+  done: number;
+  remaining: number;
+}
+
+/**
+ * 送信の一覧の1行。`title` は、メールを含む送信ではメールの件名、お知らせだけの送信ではお知らせの題名。
+ * `progress` は送っている途中の送信だけに付け、ほかの状態では null。
+ */
+export interface AnnouncementSummary {
+  id: string;
+  status: AnnouncementStatus;
+  scheduledAt: string;
+  /** @nullable */
+  startedAt: string | null;
+  title: string;
+  channel: AnnouncementChannel;
+  purpose: AnnouncementPurpose;
+  createdBy: AnnouncementAdmin;
+  progress: AnnouncementProgress | null;
+}
+
+export interface AnnouncementListResponse {
+  items: AnnouncementSummary[];
+  total: number;
+}
+
+export type AnnouncementDetailAudienceSelectedUsersItem = {
+  id: string;
+  username: string;
+  email: string;
+};
+
+/**
+ * 送り先の決め方。条件で絞った送信では、条件のキーと名前と、値と値の名前を持つ(値を持たない条件では値が空)。
+ * 選んだ利用者の送信では、今いる利用者を選んだ順に `selectedUsers` に並べ、退会した数を `withdrawnSelectedCount` に入れる。
+ */
+export type AnnouncementDetailAudience = {
+  type: AnnouncementAudienceType;
+  filterKey: string;
+  filterLabel: string;
+  filterValue: string;
+  filterValueLabel: string;
+  selectedUsers: AnnouncementDetailAudienceSelectedUsersItem[];
+  withdrawnSelectedCount: number;
+};
+
+export type AnnouncementDetailNotice = {
+  title: string;
+  body: string;
+  displayUntil: string;
+} | null;
+
+/**
+ * メールの結果ごとの宛先の数。`pending` は結果待ち(`queued` `sending` `pending`)、`unknown` は送れたかどうか分からない数。
+ */
+export type AnnouncementDetailMailCounts = {
+  delivered: number;
+  failed: number;
+  pending: number;
+  unknown: number;
+  notSent: number;
+};
+
+/**
+ * 送信の中身と数。件名と本文と題名は差し込む前の文。日時は `+09:00` 付きの日本時間。
+ * `mail` はメールを含まない送信で、`notice` はお知らせを出さない送信で null。まだ起きていない日時と管理者は null。
+ */
+export interface AnnouncementDetail {
+  id: string;
+  status: AnnouncementStatus;
+  channel: AnnouncementChannel;
+  purpose: AnnouncementPurpose;
+  /**
+     * 送り先の決め方。条件で絞った送信では、条件のキーと名前と、値と値の名前を持つ(値を持たない条件では値が空)。
+     * 選んだ利用者の送信では、今いる利用者を選んだ順に `selectedUsers` に並べ、退会した数を `withdrawnSelectedCount` に入れる。
+     */
+  audience: AnnouncementDetailAudience;
+  mail: AnnouncementMailInput | null;
+  notice: AnnouncementDetailNotice;
+  notifyUndeliverable: boolean;
+  scheduledAt: string;
+  createdAt: string;
+  createdBy: AnnouncementAdmin;
+  /** @nullable */
+  startedAt: string | null;
+  /** @nullable */
+  finishedAt: string | null;
+  /** @nullable */
+  cancelledAt: string | null;
+  cancelledBy: AnnouncementAdmin | null;
+  /** @nullable */
+  noticeWithdrawnAt: string | null;
+  noticeWithdrawnBy: AnnouncementAdmin | null;
+  /** 送り始めたときに表示を終える日を過ぎていて、お知らせを出さなかったかどうか。 */
+  noticeSkippedExpired: boolean;
+  /** メールの結果ごとの宛先の数。`pending` は結果待ち(`queued` `sending` `pending`)、`unknown` は送れたかどうか分からない数。 */
+  mailCounts: AnnouncementDetailMailCounts;
+  progress: AnnouncementProgress;
+  /** お知らせを読んだ記録の数。退会した利用者の記録も数える。 */
+  readCount: number;
+}
+
+/**
+ * 宛先1人の結果。退会した宛先は `withdrawn` が真で、`username` と `email` が null。
+ * `mailStatus` はお知らせだけの送信で null、`notSentReason` は送らなかった宛先のほかで null。
+ */
+export type AnnouncementRecipientListResponseItemsItem = {
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  email: string | null;
+  withdrawn: boolean;
+  mailStatus: AnnouncementMailStatus | null;
+  notSentReason: AnnouncementNotSentReason | null;
+};
+
+export interface AnnouncementRecipientListResponse {
+  items: AnnouncementRecipientListResponseItemsItem[];
+  total: number;
+}
+
+export type AnnouncementPreviewResponseRecipientsItem = {
+  userId: string;
+  username: string;
+  email: string;
+};
+
+/**
+ * 送る前の人数。`total` は送り先の人数、`mailSend` はメールを送る人数、`mailUndeliverable` はメールを送れない人数、
+ * `mailOptedOut` は受信を止めているためにメールを送らない人数。`mayChange` は送り始めるときに人数が変わりうるかどうか。
+ * `recipients` は宛先の見本(名前の順に最大20人)。
+ */
+export interface AnnouncementPreviewResponse {
+  total: number;
+  mailSend: number;
+  mailUndeliverable: number;
+  mailOptedOut: number;
+  mayChange: boolean;
+  recipients: AnnouncementPreviewResponseRecipientsItem[];
+}
+
+export type AnnouncementRenderResponseMail = {
+  subject: string;
+  /** 末尾の文を足した本文 */
+  body: string;
+};
+
+export type AnnouncementRenderResponseNotice = {
+  title: string;
+  body: string;
+};
+
+/**
+ * 宛先1人に届く形。メールを含まない送信では `mail` を、お知らせを出さない送信では `notice` を書かない。
+ */
+export interface AnnouncementRenderResponse {
+  mail?: AnnouncementRenderResponseMail;
+  notice?: AnnouncementRenderResponseNotice;
+}
+
+/**
+ * テンプレートの作成と編集の入力。
+ */
+export interface AnnouncementTemplateInput {
+  /** テンプレートの名前(1〜50文字) */
+  name: string;
+  /** メールの件名 */
+  subject: string;
+  /** メールの本文 */
+  body: string;
+  /** 重要な連絡にするかどうか */
+  important: boolean;
+}
+
+/**
+ * テンプレート1件の中身。`updatedAt` は最後に直した日時で、作ったままなら作った日時。
+ */
+export interface AnnouncementTemplate {
+  id: string;
+  name: string;
+  subject: string;
+  body: string;
+  important: boolean;
+  updatedAt: string;
+}
+
+/**
+ * テンプレートの一覧の1行。
+ */
+export interface AnnouncementTemplateSummary {
+  id: string;
+  name: string;
+  important: boolean;
+  updatedAt: string;
+}
+
+export interface AnnouncementTemplateListResponse {
+  items: AnnouncementTemplateSummary[];
+  total: number;
+}
+
+/**
+ * 送る画面のテンプレートの欄の選択肢。
+ */
+export interface AnnouncementTemplateOption {
+  id: string;
+  name: string;
+}
+
+/**
+ * お知らせの一覧の1行。`title` は利用者の名前で差し込んだあとの題名。`sentAt` は送り始めた日時(`+09:00` 付きの日本時間)。
+ */
+export interface NoticeSummary {
+  id: string;
+  title: string;
+  sentAt: string;
+  purpose: AnnouncementPurpose;
+  /** 利用者がこのお知らせを読んだ記録があるかどうか。 */
+  read: boolean;
+}
+
+export interface NoticeListResponse {
+  items: NoticeSummary[];
+  total: number;
+}
+
+export interface NoticeUnreadCount {
+  count: number;
+}
+
+/**
+ * お知らせの中身。`title` と `body` は差し込んだあとの文。`sentAt` は送り始めた日時(`+09:00` 付きの日本時間)。
+ */
+export interface Notice {
+  id: string;
+  title: string;
+  body: string;
+  sentAt: string;
+  purpose: AnnouncementPurpose;
+}
+
+/**
  * 更新したあとの職務経歴書の全体
  */
 export type ResumeInfoOkResponse = ResumeInfoResponse;
@@ -791,6 +1257,12 @@ export type NotFoundResponse = ErrorResponse;
 export type NotAcceptableResponse = ErrorResponse;
 
 /**
+ * 送信の状態が操作に合わない(予約の取り消しで予約の状態でない、お知らせの取り下げで取り下げられない)。
+ * `message` に理由の文言が入り、`errors` は空。
+ */
+export type ConflictResponse = ErrorResponse;
+
+/**
  * 想定外の誤り。`{"message":"予期せぬエラーが発生しました。","errors":{}}`
  */
 export type InternalServerErrorResponse = ErrorResponse;
@@ -802,6 +1274,16 @@ export type InternalServerErrorResponse = ErrorResponse;
  */
 export type XsrfTokenHeaderParameter = string;
 
+/**
+ * 0から数えたページの番号。省くと0。2147483647まで。
+ */
+export type PageParameter = number;
+
+/**
+ * 1ページの件数(1〜100)。省くと20。
+ */
+export type SizeParameter = number;
+
 export type StartOidcAuthorizationParams = {
   /** プロバイダーの名前(`google` か `github`。大文字小文字は区別しない) */
   provider: string;
@@ -811,5 +1293,70 @@ export type HandleOidcCallbackParams = {
   code?: string;
   state?: string;
   error?: string;
+};
+
+export type SearchAdminUsersParams = {
+  /** 探す文字 */
+  query?: string;
+};
+
+export type ListAnnouncementsParams = {
+  /**
+   * 0から数えたページの番号。省くと0。2147483647まで。
+   * @minimum 0
+   * @maximum 2147483647
+   */
+  page?: PageParameter;
+  /**
+   * 1ページの件数(1〜100)。省くと20。
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: SizeParameter;
+};
+
+export type ListAnnouncementRecipientsParams = {
+  /**
+   * 0から数えたページの番号。省くと0。2147483647まで。
+   * @minimum 0
+   * @maximum 2147483647
+   */
+  page?: PageParameter;
+  /**
+   * 1ページの件数(1〜100)。省くと20。
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: SizeParameter;
+};
+
+export type ListAnnouncementTemplatesParams = {
+  /**
+   * 0から数えたページの番号。省くと0。2147483647まで。
+   * @minimum 0
+   * @maximum 2147483647
+   */
+  page?: PageParameter;
+  /**
+   * 1ページの件数(1〜100)。省くと20。
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: SizeParameter;
+};
+
+export type ListNoticesParams = {
+  /**
+   * 0から数えたページの番号。省くと0。2147483647まで。
+   * @minimum 0
+   * @maximum 2147483647
+   */
+  page?: PageParameter;
+  /**
+   * 1ページの件数(1〜100)。省くと20。
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: SizeParameter;
 };
 
