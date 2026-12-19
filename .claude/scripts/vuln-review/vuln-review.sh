@@ -23,6 +23,7 @@
 #       recorded   : 審査が済み、残った指摘が無い。審査の記録を作った
 #       remaining  : 審査が済み、指摘が残った。残った指摘の番号、種類、場所、説明を出す
 #       incomplete : 審査が最後まで動かなかったか、結果を読み取れなかった。理由を出す。記録は作らず、指摘が続けて残った回数にも数えない
+#     どの結果でも、Claude Code が本体の会話から審査役の会話に写した文があれば、その文を全部出す。
 #     どの結果でも、対象が自分の審査の番号の審査中なら、審査中でない状態に戻す。
 #     recorded か remaining を返したあとは、同じ審査の番号で呼んでも、記録と指摘を書き換えずに、前の結果を出す。
 #   show <審査の番号>
@@ -459,8 +460,8 @@ cmd_start() {
 
 READ_REVIEW="$(dirname "$LIB")/read-review.pl"
 
-# 使い方: review_list <審査の状態のファイル> <findings か reasons>
-#   findings なら残った指摘を、reasons なら審査が済まなかった理由を、1つずつ出す
+# 使い方: review_list <審査の状態のファイル> <findings か reasons か forwarded>
+#   findings なら残った指摘を、reasons なら審査が済まなかった理由を、forwarded なら審査役に写された文を、1つずつ出す
 review_list() {
     perl -Mutf8 -MJSON::PP -e '
         my ($file, $what) = @ARGV;
@@ -471,6 +472,17 @@ review_list() {
         my $list = ref $data->{$what} eq "ARRAY" ? $data->{$what} : [];
         if ($what eq "reasons") {
             print "- $_\n" for @$list;
+            exit 0;
+        }
+        if ($what eq "forwarded") {
+            exit 0 unless @$list;
+            print "審査役には、依頼文のほかに、Claude Code が本体の会話から写した次の文が渡りました。この文を全部、会話の相手に示してください。\n";
+            for my $t (@$list) {
+                my @l = split /\n/, $t;
+                @l = ("") unless @l;
+                print "- ", shift(@l), "\n";
+                print map { "  $_\n" } @l;
+            }
             exit 0;
         }
         for my $f (grep { ref $_ eq "HASH" && $_->{remaining} } @$list) {
@@ -502,6 +514,7 @@ result_body() {
         return 2
         ;;
     esac
+    review_list "$1" forwarded || return 2
 }
 
 # 使い方: finding_accepted <コミット> <種類> <場所> <SAME_AS>
@@ -520,12 +533,12 @@ finding_accepted() {
     [ "$(vr_place_code "$1" "$3")" = "$code" ]
 }
 
-# 使い方: settle <対象の名前> <審査の番号> <状態> <指摘の JSON> <理由の JSON> <一覧の行の名前>
+# 使い方: settle <対象の名前> <審査の番号> <状態> <指摘の JSON> <理由の JSON> <一覧の行の名前> <写された文の JSON>
 #   vr_with_lock の中で呼ぶ。前の finish が recorded か remaining を書いていれば、何も書き換えずに already を出す。
 #   そうでなければ、recorded なら審査の記録を作り、審査の状態と、指摘が続けて残った回数を書き、settled を出す。
 #   対象が自分の審査の番号の審査中なら、審査中でない状態に戻す
 settle() {
-    local target="$1" id="$2" status="$3" findings="$4" reasons="$5" name="$6" file target_file count running base tree
+    local target="$1" id="$2" status="$3" findings="$4" reasons="$5" name="$6" forwarded="$7" file target_file count running base tree
     file=$(vr_review_file "$id") || return 2
     target_file=$(vr_target_file "$target") || return 2
     case "$(vr_state_get "$file" status)" in
@@ -546,7 +559,7 @@ settle() {
         ;;
     remaining) count=$((count + 1)) ;;
     esac
-    vr_state_put "$file" status="$status" "findings:=$findings" "reasons:=$reasons" "finished_at:=$(date +%s)" || return 2
+    vr_state_put "$file" status="$status" "findings:=$findings" "reasons:=$reasons" "forwarded:=$forwarded" "finished_at:=$(date +%s)" || return 2
     running=$(vr_state_get "$target_file" running) || return 2
     if [ "$running" = "$id" ]; then
         vr_state_put "$target_file" running= "remaining_count:=$count" || return 2
@@ -556,8 +569,9 @@ settle() {
     echo settled
 }
 
-# 使い方: result_field <read-review.pl の出力> <status|reasons|lines|findings> [認めた指摘の n …]
-#   status は complete か incomplete を、reasons は理由の JSON の配列を、lines は指摘ごとに「n 種類 場所 SAME_AS」をタブで区切って出す。
+# 使い方: result_field <read-review.pl の出力> <status|reasons|forwarded|lines|findings> [認めた指摘の n …]
+#   status は complete か incomplete を、reasons は理由の JSON の配列を、forwarded は審査役に写された文の JSON の配列を、
+#   lines は指摘ごとに「n 種類 場所 SAME_AS」をタブで区切って出す。
 #   findings は、審査の状態に書く指摘の JSON の配列を出す。後ろに渡した n の指摘は、残りに数えない
 result_field() {
     printf '%s' "$1" | perl -MJSON::PP -e '
@@ -568,6 +582,7 @@ result_field() {
         my $findings = ref $data->{findings} eq "ARRAY" ? $data->{findings} : [];
         if ($what eq "status") { print "$data->{status}\n" }
         elsif ($what eq "reasons") { print $json->encode(ref $data->{reasons} eq "ARRAY" ? $data->{reasons} : []) }
+        elsif ($what eq "forwarded") { print $json->encode(ref $data->{forwarded} eq "ARRAY" ? $data->{forwarded} : []) }
         elsif ($what eq "lines") { binmode STDOUT, ":encoding(UTF-8)"; print join("\t", @{$_}{qw(n kind place same_as)}), "\n" for @$findings }
         elsif ($what eq "findings") {
             my %skip = map { $_ => 1 } @accepted;
@@ -580,7 +595,7 @@ result_field() {
 
 cmd_finish() {
     [ "$#" -eq 1 ] || usage
-    local id="$1" file target status request result reasons='[]' findings='[]' accepted=() name="" left=0 head registration n kind place same_as word count
+    local id="$1" file target status request result reasons='[]' findings='[]' forwarded='[]' accepted=() name="" left=0 head registration n kind place same_as word count
     [[ "$id" =~ $VR_REVIEW_ID_SHAPE ]] || die "審査の番号の形が違います: $id"
     TOP=$(git rev-parse --show-toplevel 2>/dev/null) || die "git のリポジトリの中で動かしてください"
     cd "$TOP" || die "作業フォルダに移れません: $TOP"
@@ -600,6 +615,7 @@ cmd_finish() {
             result=$(perl "$READ_REVIEW" --review "$file" --session "$CLAUDE_CODE_SESSION_ID") || die "補助役の会話の記録を調べられません"
             REVIEW_ID=$id
             status=$(result_field "$result" status) || exit 2
+            forwarded=$(result_field "$result" forwarded) || exit 2
             if [ "$status" = complete ]; then
                 head=$(vr_state_get "$file" head) || exit 2
                 while IFS=$'\t' read -r n kind place same_as; do
@@ -626,7 +642,7 @@ cmd_finish() {
                 reasons=$(result_field "$result" reasons) || exit 2
             fi
         fi
-        word=$(vr_with_lock "$target" settle "$target" "$id" "$status" "$findings" "$reasons" "$name") || exit 2
+        word=$(vr_with_lock "$target" settle "$target" "$id" "$status" "$findings" "$reasons" "$name" "$forwarded") || exit 2
         [ "$word" = already ] && status=$(vr_state_get "$file" status)
     else
         word=already
