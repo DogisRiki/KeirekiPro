@@ -1,12 +1,14 @@
 name: Pre-merge Check
 
-# マージ前の人間確認(選択式)。
+# マージ前の人間確認。
 #
-# 人間がIssueに pre-merge-check ラベルを付けると、/ship-it が作るPRへ引き継がれる
-# (PRに直接付けてもよい)。ラベル付きPRは、リポジトリ所有者のApproveがあるまで
+# 次のどちらかに当たるPRは、リポジトリ所有者のApproveがあるまで
 # このチェックが赤になり、マージが保留される(required check に指定する)。
-# 用途: マージ前にローカルで画面を確認したい変更。確認して問題があれば
-# PRコメントで差し戻す(Issueの再起票はしない)。
+#   1. PRに pre-merge-check ラベルが付いている。人間がIssueに付けると、/ship-it が作るPRへ
+#      引き継がれる(PRに直接付けてもよい)。用途: 画面のほかにもマージ前にローカルで確認したい変更
+#   2. PRが画面のファイルを変えている(見分け方は check-screen-files.sh の冒頭に書いた)。
+#      ラベルの付け忘れで、所有者が画面を確かめないまま画面がマージされないようにする
+# 確認して問題があればPRコメントで差し戻す(Issueの再起票はしない)。
 #
 # 判定は check-owner-approval.sh が行う: 所有者アカウント名で照合し、bot・第三者の
 # Approveは無効。承認後にコミットが積まれると承認は自動で無効になり(Dismiss stale
@@ -33,14 +35,14 @@ jobs:
     name: pre-merge-check
     runs-on: ubuntu-latest
     steps:
-      # 所有者の承認を確かめる check-owner-approval.sh を読むために取得する
+      # 所有者の承認を確かめる check-owner-approval.sh と、画面のファイルを見分ける check-screen-files.sh を読むために取得する
       - name: Checkout PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
-      - name: Evaluate pre-merge-check label and owner approval
+      - name: Evaluate pre-merge-check label, screen files and owner approval
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -51,18 +53,26 @@ jobs:
           # ラベルはイベントペイロードではなくAPIから取得する(古い情報を見ない)
           has_label=$(gh api "repos/$REPO/issues/$PR_NUMBER/labels" \
             --jq '[.[].name] | contains(["pre-merge-check"])')
+          # 見分け方は check-screen-files.sh の冒頭に書いた
+          has_screen=$(bash .github/scripts/check-screen-files.sh "$PR_NUMBER")
 
-          if [ "$has_label" != "true" ]; then
-            echo "pre-merge-check ラベルなし。確認は不要のため通過します。"
+          if [ "$has_label" != "true" ] && [ "$has_screen" != "true" ]; then
+            echo "pre-merge-check ラベルが無く、画面のファイルも変えていません。確認は不要のため通過します。"
             exit 0
+          fi
+
+          if [ "$has_label" = "true" ]; then
+            reason="pre-merge-check ラベルが付いています"
+          else
+            reason="画面のファイルを変えています"
           fi
 
           # 確かめ方は check-owner-approval.sh の冒頭に書いた
           approved=$(bash .github/scripts/check-owner-approval.sh "$PR_NUMBER" "$HEAD_SHA")
           if [ "$approved" = "true" ]; then
-            echo "pre-merge-check ラベル付きPRですが、リポジトリ所有者のApprove済みのため通過します。"
+            echo "このPRは${reason}が、リポジトリ所有者のApprove済みのため通過します。"
             exit 0
           fi
 
-          echo "::error::このPRには pre-merge-check ラベルが付いています。所有者がローカルで確認してApproveするまでマージは保留されます(問題があればPRコメントで差し戻してください)。"
+          echo "::error::このPRは${reason}。所有者がローカルで画面などを確認してApproveするまでマージは保留されます(問題があればPRコメントで差し戻してください)。"
           exit 1
