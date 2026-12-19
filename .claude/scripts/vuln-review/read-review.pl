@@ -34,7 +34,7 @@
 #     attachment の行のうち、attachment.type が queued_command で、写された文でない行も、足した依頼文とする
 #   - diff_files のすべてを、範囲を絞らない Read(input に offset limit pages が無い)で読み、成功している
 #   - どの Read も失敗していない(結果が無い、is_error が真、中身が <tool_use_error> で始まる、のどれでもない)
-#   - agent-model.pl が読んだモデルの系統が fable か opus である
+#   - agent-model.pl が読んだモデルの系統が opus である
 #   - 報告の REVIEW_ID が審査の番号と同じで、READ_ALL が yes で、FINDINGS の数と指摘の数が同じで、
 #     指摘ごとの欄(KIND PLACE SAME_AS と説明)が読み取れる
 # 報告は、最後の SubagentHandback の呼び出しの input.message から読み、無ければ、最後の assistant の行の
@@ -417,8 +417,8 @@ sub check_part {
         }
         close $am;
     }
-    push @reasons, '審査役のモデルが Fable か Opus の系統ではありません: ' . ( length $model ? $model : '(読めない)' )
-      unless $family eq 'fable' || $family eq 'opus';
+    push @reasons, '審査役のモデルが Opus の系統ではありません: ' . ( length $model ? $model : '(読めない)' )
+      unless $family eq 'opus';
 
     # 報告
     my @findings;

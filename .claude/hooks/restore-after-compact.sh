@@ -13,7 +13,7 @@
 #   spec          .kiro/specs/*/spec.json のうち、issue か additional_issues に Issue の番号を含むもの。
 #                 Issue の番号が分からないときは、git merge-base origin/main HEAD からの変更と、
 #                 コミットしていない変更のうち、.kiro/specs/<feature>/ の下に触れた spec
-#   spec ごとに   phase、approvals の各段階の generated と approved、review_model、
+#   spec ごとに   phase、approvals の各段階の generated と approved、
 #                 reviews/{段階}-review.md の最後の「## サイクル<N> 往復<M>」の見出しと最終行、
 #                 reviews/{段階}-response.md に同じ「## サイクル<N> 往復<M> への対応」があるか、
 #                 tasks.md の「- [x]」と「- [ ]」の数
@@ -170,8 +170,6 @@ spec_lines=$(printf '%s\n' "$changed" | perl -MJSON::PP -e '
         }
         $matched++;
         print "- spec: $f(.kiro/specs/$f/)phase: ", flag($d->{phase}), "\n";
-        my $model = defined $d->{review_model} ? bytes($d->{review_model}) : "書かれていない";
-        print "- spec $f の審査役のモデル(review_model): $model\n";
         my $ap = ref $d->{approvals} eq "HASH" ? $d->{approvals} : {};
         for my $stage (qw(requirements design tasks)) {
             my $st = ref $ap->{$stage} eq "HASH" ? $ap->{$stage} : {};

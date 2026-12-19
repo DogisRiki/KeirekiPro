@@ -211,7 +211,7 @@ if want 'auto mode の見本と auto mode でない見本の両方を、済ん�
         run_read
         expect_complete "$m"
         expect_eq "$m: 指摘の数" "$(field findings count)" 0
-        expect_eq "$m: モデル" "$(field model)" claude-fable-5-2
+        expect_eq "$m: モデル" "$(field model)" claude-opus-5-5
         expect_eq "$m: 使った会話の記録" "$(field transcript)" sub/agent-a1.jsonl
     done
 fi
@@ -414,8 +414,8 @@ EOF
     expect_incomplete '会話の記録が無い' '会話の記録(agent-*.jsonl)が1つもありません'
 fi
 
-if want 'モデルの系統が Fable か Opus でなければ、済んでいないと答える'; then
-    for model in claude-sonnet-5-5 claude-haiku-5-5 claude-opus-5-5; do
+if want 'モデルの系統が Opus でなければ、済んでいないと答える'; then
+    for model in claude-sonnet-5-5 claude-haiku-5-5 claude-fable-5-2 claude-opus-5-5; do
         prepare auto
         edit agent-a1.jsonl "$model" <<'EOF'
 $d->{message}{model} = $V if ($d->{type} // "") eq "assistant";
@@ -423,7 +423,7 @@ EOF
         run_read
         case "$model" in
         claude-opus-*) expect_complete "$model は済んだと答える" ;;
-        *) expect_incomplete "$model" "審査役のモデルが Fable か Opus の系統ではありません: $model" ;;
+        *) expect_incomplete "$model" "審査役のモデルが Opus の系統ではありません: $model" ;;
         esac
     done
 fi
@@ -514,7 +514,7 @@ if want '受け持ちが2つの審査は、すべての受け持ちが済めば�
     run_read
     expect_complete '受け持ち2つ'
     expect_eq '受け持ちごとの会話の記録' "$(field transcript)" $'sub/agent-a1.jsonl\nsub/agent-b2.jsonl'
-    expect_eq 'モデル' "$(field model)" claude-fable-5-2
+    expect_eq 'モデル' "$(field model)" claude-opus-5-5
     expect_eq '指摘の数' "$(field findings count)" 2
     expect_eq '受け持ち1の指摘の番号' "$(field findings.0.n)" 1
     expect_eq '受け持ち1の指摘の場所' "$(field findings.0.place)" backend/internal/auth/trial_format.go:3-5

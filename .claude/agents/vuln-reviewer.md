@@ -2,7 +2,7 @@
 name: vuln-reviewer
 description: PR がアプリのコードに加えた変更の脆弱性を、渡された材料のフォルダだけを読んで審査し、決まった形で報告する。vuln-review のスキルが、vuln-review.sh start の出した依頼文をそのまま渡して起動する。自分から起動しない。
 tools: Read, Grep, Glob
-model: fable
+model: opus
 omitClaudeMd: true
 ---
 

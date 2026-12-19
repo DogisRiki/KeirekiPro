@@ -103,8 +103,7 @@ auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する
      このブランチに開いた PR があれば、Claude は、push の前に `bash .claude/scripts/vuln-review/vuln-review.sh attach <PR番号>` を単独のコマンドとして実行してから push する。
      push で検査 `vuln-review` が動いたときに、今のコードに合う記録が PR にもう付いているようにするためである。
      開いた PR が無ければ、Claude は push し、手順5で PR を作った直後に記録を付ける
-   - `finish` が `incomplete` を返したときは、Claude は、`vuln-review` のスキルのとおりに進める。審査役が Fable の系統で動かなかったとき(Fable が使用量の上限に達したときなど)は、`start` からやり直し、Opus の審査役で審査し直す
-   - `start` が `not-ready` `busy` `limit` を返したとき、Opus の審査役でも `finish` が `incomplete` を返したときと、ほかの理由で `incomplete` を返したとき、指摘が残って直せないとき、`vuln-review.sh` が終了コード2で終わったときは、Claude は push をしない。
+   - `start` が `not-ready` `busy` `limit` を返したとき、`finish` が `incomplete` を返したとき、指摘が残って直せないとき、`vuln-review.sh` が終了コード2で終わったときは、Claude は push をしない。
      Claude は、`vuln-review` のスキルのとおりに、足りないことか、残った指摘と直せなかった理由か、審査が動かなかった理由を、会話の相手に示して出荷を止める
 
    commit と push は、上の形から変えない。`-q` などのオプションを足さない、`cd` や `git log` や
