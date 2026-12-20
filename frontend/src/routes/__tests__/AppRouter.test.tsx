@@ -1,15 +1,17 @@
 import { ThemeProvider } from "@mui/material";
 import { act, render, screen, within } from "@testing-library/react";
 import { Suspense } from "react";
-import { createMemoryRouter } from "react-router";
+import { createMemoryRouter, redirect } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { vi } from "vitest";
 
 import type * as ErrorsModule from "@/components/errors";
+import { paths } from "@/config/paths";
 import { lightTheme } from "@/config/theme";
 import { stubState } from "@/routes/__tests__/routeStubs";
 import { ProtectedLoader, PublicLoader } from "@/routes/AppLoader";
 import { AppRouter, routes } from "@/routes/AppRouter";
+import { useUserAuthStore } from "@/stores";
 import { resetStoresAndMocks } from "@/test";
 
 vi.mock("@/routes/AppLoader", () => ({
@@ -31,6 +33,39 @@ vi.mock("@/components/errors", async (importOriginal) => {
     };
 });
 
+vi.mock("@/pages/AdminHome", async () => ({
+    AdminHome: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminHome"),
+}));
+vi.mock("@/pages/AdminAnnouncementConfirm", async () => ({
+    AdminAnnouncementConfirm: (await import("@/routes/__tests__/routeStubs")).createStubPage(
+        "AdminAnnouncementConfirm",
+    ),
+}));
+vi.mock("@/pages/AdminAnnouncementDetail", async () => ({
+    AdminAnnouncementDetail: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminAnnouncementDetail"),
+}));
+vi.mock("@/pages/AdminTemplateList", async () => ({
+    AdminTemplateList: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminTemplateList"),
+}));
+vi.mock("@/pages/AdminTemplateEdit", async () => {
+    const { useParams } = await import("react-router");
+    const StubPage = (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminTemplateEdit");
+    // 新しく作る経路と直す経路を見分けるため、経路の ID も出す
+    return {
+        AdminTemplateEdit: () => (
+            <>
+                <StubPage />
+                <div>template-id:{useParams().id ?? "(なし)"}</div>
+            </>
+        ),
+    };
+});
+vi.mock("@/pages/AdminAnnouncementList", async () => ({
+    AdminAnnouncementList: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminAnnouncementList"),
+}));
+vi.mock("@/pages/AdminAnnouncementNew", async () => ({
+    AdminAnnouncementNew: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminAnnouncementNew"),
+}));
 vi.mock("@/pages/Backup", async () => ({
     Backup: (await import("@/routes/__tests__/routeStubs")).createStubPage("Backup"),
 }));
@@ -48,6 +83,12 @@ vi.mock("@/pages/Login", async () => ({
 }));
 vi.mock("@/pages/Maintenance", async () => ({
     Maintenance: (await import("@/routes/__tests__/routeStubs")).createStubPage("Maintenance"),
+}));
+vi.mock("@/pages/NoticeDetail", async () => ({
+    NoticeDetail: (await import("@/routes/__tests__/routeStubs")).createStubPage("NoticeDetail"),
+}));
+vi.mock("@/pages/NoticeList", async () => ({
+    NoticeList: (await import("@/routes/__tests__/routeStubs")).createStubPage("NoticeList"),
 }));
 vi.mock("@/pages/Privacy", async () => ({
     Privacy: (await import("@/routes/__tests__/routeStubs")).createStubPage("Privacy"),
@@ -106,6 +147,8 @@ const protectedPages = [
     ["/password/change", "ChangePassword"],
     ["/email-password/set", "SetEmailAndPassword"],
     ["/contact", "Contact"],
+    ["/notices", "NoticeList"],
+    ["/notices/notice-1", "NoticeDetail"],
 ] as const;
 
 const publicPages = [
@@ -191,6 +234,104 @@ describe("routes", () => {
             expect(ProtectedLoader).not.toHaveBeenCalled();
         },
     );
+
+    it("ログインしていない人が /admin を開くとログインの画面に移る", async () => {
+        vi.mocked(ProtectedLoader).mockImplementation(() => {
+            throw redirect(paths.login);
+        });
+
+        renderAt("/admin");
+
+        const layout = await screen.findByTestId("layout:public");
+        expect(within(layout).getByText("page:Login")).toBeInTheDocument();
+        expect(ProtectedLoader).toHaveBeenCalledTimes(1);
+    });
+
+    it("ADMIN の無い利用者が /admin を開くと、ログインが必要な判定の下で見つからない画面を出す", async () => {
+        useUserAuthStore.getState().setLogin({
+            id: "user-1",
+            email: "user@example.com",
+            username: "test-user",
+            profileImage: null,
+            twoFactorAuthEnabled: false,
+            hasPassword: true,
+            authProviders: [],
+            roles: ["USER"],
+            emailVerified: true,
+            pendingEmail: null,
+            adminMailOptIn: true,
+        });
+
+        renderAt("/admin");
+
+        const layout = await screen.findByTestId("layout:protected");
+        expect(within(layout).getByText("page:NotFound")).toBeInTheDocument();
+        expect(ProtectedLoader).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ["/admin", ["ADMIN", "USER"], "AdminHome"],
+        ["/admin", ["USER"], "NotFound"],
+        ["/admin/announcements", ["ADMIN", "USER"], "AdminAnnouncementList"],
+        ["/admin/announcements", ["USER"], "NotFound"],
+        ["/admin/announcements/ann-1", ["ADMIN", "USER"], "AdminAnnouncementDetail"],
+        ["/admin/announcements/ann-1", ["USER"], "NotFound"],
+        ["/admin/announcements/new", ["ADMIN", "USER"], "AdminAnnouncementNew"],
+        ["/admin/announcements/new", ["USER"], "NotFound"],
+        ["/admin/announcements/confirm", ["ADMIN", "USER"], "AdminAnnouncementConfirm"],
+        ["/admin/announcements/confirm", ["USER"], "NotFound"],
+        ["/admin/templates", ["ADMIN", "USER"], "AdminTemplateList"],
+        ["/admin/templates", ["USER"], "NotFound"],
+        ["/admin/templates/new", ["ADMIN", "USER"], "AdminTemplateEdit"],
+        ["/admin/templates/new", ["USER"], "NotFound"],
+        ["/admin/templates/tpl-1", ["ADMIN", "USER"], "AdminTemplateEdit"],
+        ["/admin/templates/tpl-1", ["USER"], "NotFound"],
+    ] as const)("%s を役割 %j の利用者が開くと %s を出す", async (path, roles, page) => {
+        useUserAuthStore.getState().setLogin({
+            id: "user-1",
+            email: "user@example.com",
+            username: "test-user",
+            profileImage: null,
+            twoFactorAuthEnabled: false,
+            hasPassword: true,
+            authProviders: [],
+            roles: [...roles],
+            emailVerified: true,
+            pendingEmail: null,
+            adminMailOptIn: true,
+        });
+
+        renderAt(path);
+
+        const layout = await screen.findByTestId("layout:protected");
+        expect(await within(layout).findByText(`page:${page}`)).toBeInTheDocument();
+        expect(ProtectedLoader).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ["/admin/templates/new", "(なし)"],
+        ["/admin/templates/tpl-1", "tpl-1"],
+    ] as const)("%s はテンプレートの ID を %s として編集の画面に渡す", async (path, templateId) => {
+        useUserAuthStore.getState().setLogin({
+            id: "user-1",
+            email: "user@example.com",
+            username: "test-user",
+            profileImage: null,
+            twoFactorAuthEnabled: false,
+            hasPassword: true,
+            authProviders: [],
+            roles: ["ADMIN", "USER"],
+            emailVerified: true,
+            pendingEmail: null,
+            adminMailOptIn: true,
+        });
+
+        renderAt(path);
+
+        const layout = await screen.findByTestId("layout:protected");
+        expect(await within(layout).findByText("page:AdminTemplateEdit")).toBeInTheDocument();
+        expect(within(layout).getByText(`template-id:${templateId}`)).toBeInTheDocument();
+    });
 
     it("ログインが必要な判定で弾かれたときは、画面を表示しないこと", async () => {
         vi.mocked(ProtectedLoader).mockRejectedValue(new Error("unauthorized"));

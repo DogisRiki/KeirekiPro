@@ -21,6 +21,7 @@ describe("getUserState", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         expect(getUserState(user)).toBe(UserState.EMAIL_PASSWORD);
     });
@@ -37,6 +38,7 @@ describe("getUserState", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         expect(getUserState(user)).toBe(UserState.EMAIL_WITH_PROVIDER);
     });
@@ -53,6 +55,7 @@ describe("getUserState", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         expect(getUserState(user)).toBe(UserState.PROVIDER_ONLY);
     });
@@ -69,6 +72,7 @@ describe("getUserState", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         expect(getUserState(user)).toBe(UserState.EMAIL_PASSWORD_WITH_PROVIDER);
     });
@@ -86,6 +90,7 @@ describe("getUserState", () => {
             roles: ["USER"],
             emailVerified: false,
             pendingEmail: "pending@example.com",
+            adminMailOptIn: true,
         };
         expect(getUserState(user)).toBe(UserState.PASSWORD_WITH_PROVIDER);
     });
@@ -102,6 +107,7 @@ describe("getUserState", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         expect(getUserState(user)).toBe(UserState.UNKNOWN);
     });
@@ -130,6 +136,7 @@ describe("useUserState", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         act(() => {
             useUserAuthStore.getState().setLogin(user);
@@ -150,6 +157,7 @@ describe("useUserState", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         act(() => {
             useUserAuthStore.getState().setLogin(user);
@@ -170,6 +178,7 @@ describe("useUserState", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         act(() => {
             useUserAuthStore.getState().setLogin(user);
@@ -190,6 +199,7 @@ describe("useUserState", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         act(() => {
             useUserAuthStore.getState().setLogin(user);

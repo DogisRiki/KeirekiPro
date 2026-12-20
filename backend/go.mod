@@ -19,6 +19,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.1
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.52.1
 	github.com/aws/aws-sdk-go-v2/service/ses v1.44.0
+	github.com/aws/aws-sdk-go-v2/service/sqs v1.54.1
 	github.com/chromedp/cdproto v0.161.6
 	github.com/chromedp/chromedp v0.24.8
 	github.com/golang-jwt/jwt/v5 v5.4.0

@@ -113,6 +113,26 @@ afterAll(() => {
     observer.disconnect();
 });
 
+beforeEach(() => {
+    // ログインした画面の上部の帯は、読んでいないお知らせの数を取る。その要求にだけ、数は0と答える
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+            if (url.endsWith("/notices/unread-count")) {
+                return new Response(JSON.stringify({ count: 0 }), {
+                    status: 200,
+                    headers: { "Content-Type": "application/json" },
+                });
+            }
+            throw new Error(`答えを決めていない要求: ${url}`);
+        }),
+    );
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
 describe("Google Analytics の送信(送る部品を差し替えない)", () => {
     describe("測定の ID が無いとき", () => {
         it("測定の ID が無ければ何も読み込まない", async () => {

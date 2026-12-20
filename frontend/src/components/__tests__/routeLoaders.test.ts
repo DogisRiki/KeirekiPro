@@ -26,6 +26,7 @@ const user: User = {
     roles: [],
     emailVerified: true,
     pendingEmail: null,
+    adminMailOptIn: true,
 };
 
 const expectRedirectResponse = async (loaderPromise: Promise<unknown>, location: string) => {

@@ -170,6 +170,46 @@
             }
         },
         {
+            "files": ["**/src/features/admin/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features/(auth|contact|notice|resume|user)(/|$)",
+                                "message": "features/から他のfeatures/は参照できません。"
+                            },
+                            {
+                                "regex": "^(\\.\\./)+(auth|contact|notice|resume|user)(/|$)",
+                                "message": "features/から他のfeatures/は参照できません。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "files": ["**/src/features/notice/**/*.{js,jsx,ts,tsx}"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "regex": "^@/features/(admin|auth|contact|resume|user)(/|$)",
+                                "message": "features/から他のfeatures/は参照できません。"
+                            },
+                            {
+                                "regex": "^(\\.\\./)+(admin|auth|contact|resume|user)(/|$)",
+                                "message": "features/から他のfeatures/は参照できません。"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
             "files": ["**/src/features/auth/**/*.{js,jsx,ts,tsx}"],
             "rules": {
                 "no-restricted-imports": [
@@ -177,11 +217,11 @@
                     {
                         "patterns": [
                             {
-                                "regex": "^@/features/(contact|resume|user)(/|$)",
+                                "regex": "^@/features/(admin|contact|notice|resume|user)(/|$)",
                                 "message": "features/から他のfeatures/は参照できません。"
                             },
                             {
-                                "regex": "^(\\.\\./)+(contact|resume|user)(/|$)",
+                                "regex": "^(\\.\\./)+(admin|contact|notice|resume|user)(/|$)",
                                 "message": "features/から他のfeatures/は参照できません。"
                             }
                         ]
@@ -197,11 +237,11 @@
                     {
                         "patterns": [
                             {
-                                "regex": "^@/features/(auth|resume|user)(/|$)",
+                                "regex": "^@/features/(admin|auth|notice|resume|user)(/|$)",
                                 "message": "features/から他のfeatures/は参照できません。"
                             },
                             {
-                                "regex": "^(\\.\\./)+(auth|resume|user)(/|$)",
+                                "regex": "^(\\.\\./)+(admin|auth|notice|resume|user)(/|$)",
                                 "message": "features/から他のfeatures/は参照できません。"
                             }
                         ]
@@ -217,11 +257,11 @@
                     {
                         "patterns": [
                             {
-                                "regex": "^@/features/(auth|contact|user)(/|$)",
+                                "regex": "^@/features/(admin|auth|contact|notice|user)(/|$)",
                                 "message": "features/から他のfeatures/は参照できません。"
                             },
                             {
-                                "regex": "^(\\.\\./)+(auth|contact|user)(/|$)",
+                                "regex": "^(\\.\\./)+(admin|auth|contact|notice|user)(/|$)",
                                 "message": "features/から他のfeatures/は参照できません。"
                             }
                         ]
@@ -237,11 +277,11 @@
                     {
                         "patterns": [
                             {
-                                "regex": "^@/features/(auth|contact|resume)(/|$)",
+                                "regex": "^@/features/(admin|auth|contact|notice|resume)(/|$)",
                                 "message": "features/から他のfeatures/は参照できません。"
                             },
                             {
-                                "regex": "^(\\.\\./)+(auth|contact|resume)(/|$)",
+                                "regex": "^(\\.\\./)+(admin|auth|contact|notice|resume)(/|$)",
                                 "message": "features/から他のfeatures/は参照できません。"
                             }
                         ]

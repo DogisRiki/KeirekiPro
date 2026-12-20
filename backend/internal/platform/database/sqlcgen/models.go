@@ -8,6 +8,110 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// 管理者の送信
+type Announcement struct {
+	// 識別子
+	ID pgtype.UUID
+	// 状態(scheduled 予約中、sending 送っている途中、sent 送り終えた、cancelled 取り消した)
+	Status string
+	// 送る手段(mail メールだけ、notice お知らせだけ、both 両方)
+	Channel string
+	// 用途の値
+	PurposeCode string
+	// 送り先の決め方(all 全員、selected 選んだ利用者、filter 条件で絞り込む)
+	Audience string
+	// 絞り込みの条件の値。条件で絞り込むときだけ
+	FilterKey pgtype.Text
+	// 絞り込みの条件に当てる値。条件で絞り込むときだけ
+	FilterValue pgtype.Text
+	// メールの件名。メールを含むときだけ
+	MailSubject pgtype.Text
+	// メールの本文。メールを含むときだけ
+	MailBody pgtype.Text
+	// 重要な連絡かどうか。メールを含むときだけ
+	Important pgtype.Bool
+	// お知らせの題名。お知らせを出すときだけ
+	NoticeTitle pgtype.Text
+	// お知らせの本文。お知らせを出すときだけ
+	NoticeBody pgtype.Text
+	// お知らせの表示を終える日。お知らせを出すときだけ
+	NoticeDisplayUntil pgtype.Date
+	// メールを送れない人にお知らせを出すかどうか
+	NotifyUndeliverable bool
+	// 送り始めたときに表示を終える日を過ぎていて、お知らせを出さなかったかどうか
+	NoticeSkippedExpired bool
+	// 送る予定の日時
+	ScheduledAt pgtype.Timestamp
+	// 送り始めた日時
+	StartedAt pgtype.Timestamp
+	// 送り終えた日時
+	FinishedAt pgtype.Timestamp
+	// 予約を取り消した日時
+	CancelledAt pgtype.Timestamp
+	// お知らせを取り下げた日時
+	WithdrawnAt pgtype.Timestamp
+	// 送った管理者
+	CreatedBy pgtype.UUID
+	// 予約を取り消した管理者
+	CancelledBy pgtype.UUID
+	// お知らせを取り下げた管理者
+	WithdrawnBy pgtype.UUID
+	// 作成日時
+	CreatedAt pgtype.Timestamp
+}
+
+// 送信の宛先。メールアドレスは写さない
+type AnnouncementRecipient struct {
+	// 識別子。SES のメールのタグ kp_recipient_id の値
+	ID pgtype.UUID
+	// 送信の識別子
+	AnnouncementID pgtype.UUID
+	// 宛先の利用者。退会すると NULL になる
+	UserID pgtype.UUID
+	// メールの状態(queued sending pending delivered failed unknown not_sent)。お知らせだけの送信では NULL
+	MailStatus pgtype.Text
+	// メールを送らなかった理由(withdrawn no_verified_email suppressed opted_out)
+	NotSentReason pgtype.Text
+	// SES が返したメッセージの識別子
+	SesMessageID pgtype.Text
+	// お知らせを出す宛先かどうか
+	NoticeTarget bool
+	// 更新日時
+	UpdatedAt pgtype.Timestamp
+}
+
+// 送り先に選んだ利用者
+type AnnouncementSelectedUser struct {
+	// 識別子
+	ID pgtype.UUID
+	// 送信の識別子
+	AnnouncementID pgtype.UUID
+	// 選んだ利用者。退会すると NULL になる
+	UserID pgtype.UUID
+}
+
+// メールテンプレート
+type AnnouncementTemplate struct {
+	// 識別子
+	ID pgtype.UUID
+	// テンプレート名
+	Name string
+	// 件名
+	Subject string
+	// 本文
+	Body string
+	// 重要な連絡かどうか
+	Important bool
+	// 作った管理者
+	CreatedBy pgtype.UUID
+	// 最後に直した管理者
+	UpdatedBy pgtype.UUID
+	// 作成日時
+	CreatedAt pgtype.Timestamp
+	// 更新日時
+	UpdatedAt pgtype.Timestamp
+}
+
 // 職歴
 type Career struct {
 	// 識別子
@@ -42,6 +146,26 @@ type CertificationMst struct {
 	ID int32
 	// 資格名
 	Name string
+}
+
+// メールを送らないメールアドレス。メールアドレスそのものは持たない
+type MailSuppression struct {
+	// 小文字にしたメールアドレスの SHA-256 の値
+	EmailSha256 []byte
+	// 作成日時
+	CreatedAt pgtype.Timestamp
+}
+
+// お知らせを読んだ記録
+type NoticeRead struct {
+	// 識別子
+	ID pgtype.UUID
+	// 送信の識別子
+	AnnouncementID pgtype.UUID
+	// 読んだ利用者。退会すると NULL になる
+	UserID pgtype.UUID
+	// 読んだ日時
+	ReadAt pgtype.Timestamp
 }
 
 // ポートフォリオ
@@ -279,6 +403,7 @@ type User struct {
 	UpdatedAt       pgtype.Timestamp
 	EmailVerifiedAt pgtype.Timestamp
 	PendingEmail    pgtype.Text
+	AdminMailOptIn  bool
 }
 
 // 外部認証連携

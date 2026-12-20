@@ -30,7 +30,10 @@ flowchart TB
 
     sch[EventBridge Scheduler<br>平日の起動と停止]
     ext[Google と GitHub<br>外部アカウントのログイン]
-    aws[SES<br>Secrets Manager<br>ECR]
+    ses[SES<br>メールの送信]
+    aws[Secrets Manager<br>ECR]
+    eb[EventBridge<br>SES の結果を受ける規則]
+    sqs[SQS<br>SES の結果のキュー]
     cw[CloudWatch<br>ログと警報]
     sns[SNS<br>警報のメール]
     ct[CloudTrail<br>ファイルの読み書きの記録]
@@ -41,7 +44,10 @@ flowchart TB
     cf -->|画面| front
     cf -->|/api/*| alb
     alb -->|8080| ecs
-    ecs --> rds & valkey & storage & aws & cw & ext
+    ecs --> rds & valkey & storage & ses & aws & cw & ext
+    ses -->|メールの結果| eb
+    eb --> sqs
+    ecs -->|結果を読む| sqs
     cw --> sns
     sch -.-> ecs & rds
     storage --> ct
@@ -58,7 +64,8 @@ flowchart TB
 | データベース | RDS PostgreSQL | データ永続化 |
 | キャッシュ | ElastiCache for Valkey | 2FAコード・パスワードリセットトークン・OIDCセッション等の一時保存 |
 | ストレージ | S3 | プロフィール画像等の保存 |
-| メール | SES | メール認証、パスワードリセット、各種通知 |
+| メール | SES | メール認証、パスワードリセット、各種通知、管理者からのお知らせのメール |
+| メールの結果 | EventBridge, SQS | SES が送ったメールが届いたかどうかの結果を、キューに入れてアプリに渡す |
 | DNS/証明書 | Route 53, ACM | ドメイン管理、SSL/TLS証明書 |
 | シークレット管理 | Secrets Manager | 認証情報の安全な管理 |
 | 監視 | CloudWatch, SNS | ログ収集、メトリクス監視、警報のメール通知 |
@@ -146,7 +153,7 @@ flowchart LR
 | 認証 | JWT (golang-jwt), bcrypt (golang.org/x/crypto), OIDC |
 | PDF生成 | chromedp (Headless Chromium) |
 | テンプレートエンジン | html/template, text/template |
-| AWS連携 | AWS SDK for Go v2 (S3, SES, Secrets Manager) |
+| AWS連携 | AWS SDK for Go v2 (S3, SES, SQS, Secrets Manager) |
 | Redis | go-redis |
 | API仕様 | OpenAPI 3 (開発環境のSwagger UIで表示) |
 | ログ | log/slog (JSON) |

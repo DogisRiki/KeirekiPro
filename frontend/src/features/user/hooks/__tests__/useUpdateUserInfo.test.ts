@@ -46,6 +46,7 @@ describe("useUpdateUserInfo", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(returnedUser));
 
@@ -89,6 +90,7 @@ describe("useUpdateUserInfo", () => {
             roles: ["USER"],
             emailVerified: true,
             pendingEmail: null,
+            adminMailOptIn: true,
         };
         vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(returned));
 
@@ -102,6 +104,19 @@ describe("useUpdateUserInfo", () => {
         expect([...(readRequest(protectedFetch).body as FormData).entries()]).toEqual([
             ["twoFactorAuthEnabled", "true"],
         ]);
-        expect(useUserAuthStore.getState().updateUserInfo).toHaveBeenCalledWith({ ...returned, authProviders: [] });
+        const expected: User = {
+            id: "123",
+            email: "test-user@example.com",
+            username: "test-user",
+            profileImage: null,
+            twoFactorAuthEnabled: true,
+            hasPassword: true,
+            authProviders: [],
+            roles: ["USER"],
+            emailVerified: true,
+            pendingEmail: null,
+            adminMailOptIn: true,
+        };
+        expect(useUserAuthStore.getState().updateUserInfo).toHaveBeenCalledWith(expected);
     });
 });

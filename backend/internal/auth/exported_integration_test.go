@@ -84,7 +84,7 @@ func TestExported_InUserTransaction(t *testing.T) {
 	rolledBack := uuid.New()
 	err := s.InUserTransaction(ctx, rolledBack, func(q *sqlcgen.Queries) error {
 		if err := SaveUser(ctx, q, StoredUser{Row: sqlcgen.UpsertUserParams{
-			ID: pgtype.UUID{Bytes: rolledBack, Valid: true}, Email: u.Email, CreatedAt: oldStamp, UpdatedAt: oldStamp,
+			ID: pgtype.UUID{Bytes: rolledBack, Valid: true}, Email: u.Email, CreatedAt: oldStamp, UpdatedAt: oldStamp, AdminMailOptIn: true,
 		}}); err != nil {
 			return err
 		}
@@ -99,6 +99,7 @@ func TestExported_InUserTransaction(t *testing.T) {
 	if err := s.InUserTransaction(ctx, committed, func(q *sqlcgen.Queries) error {
 		return SaveUser(ctx, q, StoredUser{Row: sqlcgen.UpsertUserParams{
 			ID: pgtype.UUID{Bytes: committed, Valid: true}, Email: someText(uniqueEmail()), CreatedAt: oldStamp, UpdatedAt: oldStamp,
+			AdminMailOptIn: true,
 		}})
 	}); err != nil {
 		t.Fatalf("InUserTransaction = %v", err)

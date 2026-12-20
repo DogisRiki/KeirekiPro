@@ -7,8 +7,28 @@ import { ErrorFallback, NotFound, ServerError } from "@/components/errors";
 import { ProtectedLayout, PublicLayout } from "@/components/layouts";
 import { Loading } from "@/components/ui";
 import { paths } from "@/config/paths";
+import { AdminGuard } from "@/routes/AdminGuard";
 import { ProtectedLoader, PublicLoader } from "@/routes/AppLoader";
 
+const AdminAnnouncementConfirm = lazy(() =>
+    import("@/pages/AdminAnnouncementConfirm").then((module) => ({ default: module.AdminAnnouncementConfirm })),
+);
+const AdminAnnouncementDetail = lazy(() =>
+    import("@/pages/AdminAnnouncementDetail").then((module) => ({ default: module.AdminAnnouncementDetail })),
+);
+const AdminTemplateList = lazy(() =>
+    import("@/pages/AdminTemplateList").then((module) => ({ default: module.AdminTemplateList })),
+);
+const AdminTemplateEdit = lazy(() =>
+    import("@/pages/AdminTemplateEdit").then((module) => ({ default: module.AdminTemplateEdit })),
+);
+const AdminHome = lazy(() => import("@/pages/AdminHome").then((module) => ({ default: module.AdminHome })));
+const AdminAnnouncementList = lazy(() =>
+    import("@/pages/AdminAnnouncementList").then((module) => ({ default: module.AdminAnnouncementList })),
+);
+const AdminAnnouncementNew = lazy(() =>
+    import("@/pages/AdminAnnouncementNew").then((module) => ({ default: module.AdminAnnouncementNew })),
+);
 const Backup = lazy(() => import("@/pages/Backup").then((module) => ({ default: module.Backup })));
 const ChangePassword = lazy(() =>
     import("@/pages/ChangePassword").then((module) => ({ default: module.ChangePassword })),
@@ -17,6 +37,8 @@ const Contact = lazy(() => import("@/pages/Contact").then((module) => ({ default
 const LandingPage = lazy(() => import("@/pages/LandingPage").then((module) => ({ default: module.LandingPage })));
 const Login = lazy(() => import("@/pages/Login").then((module) => ({ default: module.Login })));
 const Maintenance = lazy(() => import("@/pages/Maintenance").then((module) => ({ default: module.Maintenance })));
+const NoticeDetail = lazy(() => import("@/pages/NoticeDetail").then((module) => ({ default: module.NoticeDetail })));
+const NoticeList = lazy(() => import("@/pages/NoticeList").then((module) => ({ default: module.NoticeList })));
 const Privacy = lazy(() => import("@/pages/Privacy").then((module) => ({ default: module.Privacy })));
 const Register = lazy(() => import("@/pages/Register").then((module) => ({ default: module.Register })));
 const RequestPasswordReset = lazy(() =>
@@ -71,6 +93,22 @@ export const routes: RouteObject[] = [
             { path: paths.password.change, element: <ChangePassword /> },
             { path: paths.emailPassword.set, element: <SetEmailAndPassword /> },
             { path: paths.contact, element: <Contact /> },
+            { path: paths.notices.list, element: <NoticeList /> },
+            { path: paths.notices.detail, element: <NoticeDetail /> },
+            {
+                path: paths.admin.root,
+                element: <AdminGuard />,
+                children: [
+                    { index: true, element: <AdminHome /> },
+                    { path: paths.admin.announcements, element: <AdminAnnouncementList /> },
+                    { path: paths.admin.announcementDetail, element: <AdminAnnouncementDetail /> },
+                    { path: paths.admin.announcementNew, element: <AdminAnnouncementNew /> },
+                    { path: paths.admin.announcementConfirm, element: <AdminAnnouncementConfirm /> },
+                    { path: paths.admin.templates, element: <AdminTemplateList /> },
+                    { path: paths.admin.templateNew, element: <AdminTemplateEdit /> },
+                    { path: paths.admin.templateEdit, element: <AdminTemplateEdit /> },
+                ],
+            },
         ],
     },
 

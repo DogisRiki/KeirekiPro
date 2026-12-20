@@ -16,13 +16,17 @@
 #       busy       : 同じ PC の別の会話が、この対象を審査している。審査の始まりから3時間たっていれば、止まった会話の残りとみなす
 #       remaining  : --auto のときだけ返す。前の審査で指摘が残り、そのあと PR のアプリのコードの変更が変わっていない
 #       limit      : 指摘が残った審査が3回続いた。--again を付けると、回数を0に戻して審査を始める
-#       ready      : 材料ができた。審査の番号と、審査役に渡す依頼文を出す
+#       ready      : 材料ができた。審査の番号と、審査役に渡す依頼文を出す。差分のファイルの合計が受け持ちの上限
+#                    (PART_MAX_BYTES)を超えるときは、差分のファイルを番号の順に受け持ちに分け、受け持ちごとの依頼文を出す。
+#                    1人の審査役の会話が、読んだ差分で上限に届いて要約されないようにするためである
 #     --auto は、仕組みが作った PR を審査するときに付ける。--again は、会話の相手が審査を続けるよう書いたときだけ付ける。
 #   finish <審査の番号>
 #     この会話(CLAUDE_CODE_SESSION_ID)の補助役の会話の記録を read-review.pl で読み、次のどれかを返す。
+#     受け持ちが2つ以上の審査では、すべての受け持ちの審査役が済んだときだけ審査が済んだとし、指摘をまとめて番号を振る。
 #       recorded   : 審査が済み、残った指摘が無い。審査の記録を作った
 #       remaining  : 審査が済み、指摘が残った。残った指摘の番号、種類、場所、説明を出す
 #       incomplete : 審査が最後まで動かなかったか、結果を読み取れなかった。理由を出す。記録は作らず、指摘が続けて残った回数にも数えない
+#     どの結果でも、Claude Code が本体の会話から審査役の会話に写した文があれば、その文を全部出す。
 #     どの結果でも、対象が自分の審査の番号の審査中なら、審査中でない状態に戻す。
 #     recorded か remaining を返したあとは、同じ審査の番号で呼んでも、記録と指摘を書き換えずに、前の結果を出す。
 #   show <審査の番号>
@@ -42,7 +46,9 @@
 #
 # 審査の材料は、作業フォルダの .claude/.state/vuln-review/<審査の番号>/ に書く(git の管理の外)。
 #   diff/001.diff からの連番 : B0 と最新のコミットの、アプリのコードの木どうしの差分。1つを1000行かつ40KBまでにする。
-#                              1000文字を超える行は折り返し、続きの行の頭に「\> 」を付ける
+#                              1000文字を超える行は折り返し、続きの行の頭に「\> 」を付ける。ファイルの差分の途中で
+#                              次の差分のファイルに移るときは、次の差分のファイルの1行目に、そのファイルの差分の見出し
+#                              (diff --git の行)の写しを、頭に「\| 」を付けて書く
 #   before/ after/           : 変更の前とあとのアプリのコードの写し。シンボリックリンク、.claude/ の下、CLAUDE.md、
 #                              CLAUDE.local.md、AGENTS.md は書き出さず、差分でだけ渡す。審査するコードの中の指示の文書を、
 #                              Claude Code が審査役に読み込ませないようにするためである。Windows と macOS のファイルの仕組みは
@@ -66,6 +72,8 @@ MATCH_PATH=.github/scripts/vuln-review-match.sh
 DIFF_MAX_LINES=1000
 DIFF_MAX_BYTES=40960
 DIFF_MAX_LINE_LENGTH=1000
+# 1人の審査役が受け持つ差分のファイルの合計の上限(バイト)。差分のファイル4つ分にする
+PART_MAX_BYTES=$((DIFF_MAX_BYTES * 4))
 MATERIAL_KEEP_DAYS=7
 # 審査の始まりからこの秒数たっても審査中のままなら、止まった会話の残りとみなす
 RUNNING_STALE_SECONDS=$((3 * 60 * 60))
@@ -137,26 +145,45 @@ split_diff() {
             push @names, $name;
             ($lines, $bytes) = (0, 0);
         }
+        # 使い方: cut_at(<文字>, <バイト数>)   UTF-8 の文字の途中で切らないように、切る位置を前へずらす
+        sub cut_at {
+            my ($s, $cut) = @_;
+            $cut-- while $cut > 1 && (ord(substr $s, $cut, 1) & 0xC0) == 0x80;
+            return $cut;
+        }
+        # 使い方: put(<行>)   今の差分のファイルに1行書く
+        sub put {
+            print {$out} "$_[0]\n" or exit 2;
+            $lines++;
+            $bytes += length($_[0]) + 1;
+        }
         binmode STDIN;
+        my $heading;    # 今のファイルの差分の見出し(diff --git の行)
         while (my $line = <STDIN>) {
             $line =~ s/\n\z//;
+            my $is_heading = $line =~ /\Adiff --git /;
+            $heading = $line if $is_heading;
             # 長い行は、UTF-8 の文字の途中で切らないように折り返す。続きの行の頭には「\> 」を付ける
             my @parts;
             my $head = "";
             while (length($head) + length($line) > $max_length) {
-                my $cut = $max_length - length $head;
-                $cut-- while $cut > 1 && (ord(substr $line, $cut, 1) & 0xC0) == 0x80;
+                my $cut = cut_at($line, $max_length - length $head);
                 push @parts, $head . substr($line, 0, $cut);
                 $line = substr $line, $cut;
                 $head = "\\> ";
             }
             push @parts, $head . $line;
-            for my $part (@parts) {
-                my $size = length($part) + 1;
-                next_file() if !$out || $lines + 1 > $max_lines || $bytes + $size > $max_bytes;
-                print {$out} "$part\n" or exit 2;
-                $lines++;
-                $bytes += $size;
+            for my $i (0 .. $#parts) {
+                my $size = length($parts[$i]) + 1;
+                if (!$out || $lines + 1 > $max_lines || $bytes + $size > $max_bytes) {
+                    next_file();
+                    # ファイルの差分の途中から始まる差分のファイルには、1行目に見出しの写しを「\| 」を付けて書く。
+                    # 受け持ちに分けたときに、審査役が、どのファイルの差分かを前の差分のファイルを読まずに分かるようにする
+                    if (defined $heading && !($i == 0 && $is_heading)) {
+                        put("\\| " . substr($heading, 0, cut_at($heading, $max_length - 3)));
+                    }
+                }
+                put($parts[$i]);
             }
         }
         next_file() unless $out;
@@ -211,16 +238,48 @@ write_accepted() {
     ' "$1" ${files[@]+"${files[@]}"}
 }
 
-# 使い方: request_text <審査の番号> <材料のフォルダ> <差分のファイルの数>   審査役に渡す依頼文を出す
+# 使い方: part_ranges <差分のフォルダ> <差分のファイルの数>
+#   差分のファイルを番号の順に受け持ちに分け、受け持ちごとに「最初の番号 最後の番号」を1行ずつ出す。
+#   1つの受け持ちの差分のファイルの合計を PART_MAX_BYTES までにする(差分のファイル1つが上限を超えることは無い)
+part_ranges() {
+    perl -e '
+        my ($dir, $count, $max) = @ARGV;
+        my ($first, $bytes) = (1, 0);
+        for my $n (1 .. $count) {
+            my $size = -s sprintf("%s/%03d.diff", $dir, $n);
+            defined $size or exit 2;
+            if ($n > $first && $bytes + $size > $max) {
+                print "$first ", $n - 1, "\n";
+                ($first, $bytes) = ($n, 0);
+            }
+            $bytes += $size;
+        }
+        print "$first $count\n";
+    ' "$1" "$2" "$PART_MAX_BYTES"
+}
+
+# 使い方: request_text <審査の番号> <材料のフォルダ> <差分のファイルの数> [<受け持ちの番号> <受け持ちの数> <最初の番号> <最後の番号>]
+#   審査役に渡す依頼文を出す。受け持ちを渡したときは、受け持ちの欄と、受け持つ差分のファイルを書く
 request_text() {
+    local files
+    files="diff/001.diff から diff/$(printf '%03d' "$3").diff までの $3 個"
     printf '%s\n' \
         "脆弱性の審査をしてください。" \
         "" \
         "- REVIEW_ID: $1" \
-        "- 材料のフォルダ: $2" \
-        "- 差分のファイル: diff/001.diff から diff/$(printf '%03d' "$3").diff までの $3 個" \
+        "- 材料のフォルダ: $2"
+    if [ "$#" -ge 7 ]; then
+        printf '%s\n' \
+            "- 受け持ち: $4 / $5" \
+            "- 受け持つ差分のファイル: diff/$(printf '%03d' "$6").diff から diff/$(printf '%03d' "$7").diff までの $(($7 - $6 + 1)) 個" \
+            "- 差分のファイルの全体: $files"
+    else
+        printf '%s\n' "- 差分のファイル: $files"
+    fi
+    printf '%s\n' \
         "" \
-        "差分の中で、頭が「\\> 」の行は、1000文字を超えた行を折り返した続きです。前の行につないで読んでください。"
+        "差分の中で、頭が「\\> 」の行は、1000文字を超えた行を折り返した続きです。前の差分の行につないで読んでください。差分のファイルの初めの差分の行にあるときは、1つ前の番号の差分のファイルの最後の行につないでください。" \
+        "差分のファイルの1行目で、頭が「\\| 」の行は、1つ前の番号の差分のファイルから続くファイルの差分の見出し(diff --git の行)の写しです。差分の行ではないので、「\\> 」の行のつなぎ先にもしません。"
 }
 
 # 使い方: change_digest <変更の前の木> <変更のあとの木>
@@ -438,29 +497,66 @@ cmd_start() {
     write_copy "$before_tree" ".claude/.state/vuln-review/$id/before" || die "変更の前のコードの写しを書けません"
     write_copy "$tree" ".claude/.state/vuln-review/$id/after" || die "変更のあとのコードの写しを書けません"
     write_accepted "$dir/accepted.md" || die "所有者が認めた指摘の控えを書けません"
-    request=$(request_text "$id" "$dir" "$count")
+    local ranges parts parts_json k first last requests=() ranges_list=()
+    ranges=$(part_ranges "$dir/diff" "$count") || die "差分のファイルを受け持ちに分けられません"
+    parts=$(printf '%s\n' "$ranges" | grep -c .)
+    if [ "$parts" -eq 1 ]; then
+        requests=("$(request_text "$id" "$dir" "$count")")
+        parts_json=""
+    else
+        k=0
+        while read -r first last; do
+            k=$((k + 1))
+            requests+=("$(request_text "$id" "$dir" "$count" "$k" "$parts" "$first" "$last")")
+            ranges_list+=("$first" "$last")
+        done <<<"$ranges"
+        # 受け持ちごとの依頼文と差分のファイルを、受け持ちの順の配列にする
+        parts_json=$(perl -MJSON::PP -e '
+            my $n = shift;
+            my @req = splice @ARGV, 0, $n;
+            utf8::decode($_) for @req;
+            my @out;
+            while (my ($first, $last) = splice @ARGV, 0, 2) {
+                push @out, { request => shift(@req), diff_files => [ map { sprintf "diff/%03d.diff", $_ } $first .. $last ] };
+            }
+            print JSON::PP->new->utf8->canonical->encode(\@out);
+        ' "$parts" "${requests[@]}" "${ranges_list[@]}") || die "受け持ちの依頼文を書けません"
+    fi
 
+    # request には1つ目の受け持ちの依頼文を、diff_files には差分のファイルの全体を書く。受け持ちが2つ以上のときは、
+    # parts に受け持ちごとの依頼文と差分のファイルを書き、read-review.pl は parts を読む
     vr_state_put "$(vr_review_file "$id")" \
-        base="$base" head="$head" tree="$tree" request="$request" \
+        base="$base" head="$head" tree="$tree" request="${requests[0]}" \
         "diff_files:=$(printf '%s\n' "$diff_files" | perl -MJSON::PP -e 'chomp(my @f = <STDIN>); print JSON::PP->new->encode([map { "diff/$_" } @f])')" \
+        ${parts_json:+"parts:=$parts_json"} \
         materials="$dir" "findings:=[]" ||
         exit 2
     CLAIMED_ID=""
 
     echo "RESULT: ready"
     echo "審査の番号: $id"
-    echo "次の依頼文を1文字も変えずに、Agent の vuln-reviewer に渡してください。審査役が終わったら finish $id を呼んでください。"
-    echo "----- 依頼文ここから -----"
-    printf '%s\n' "$request"
-    echo "----- 依頼文ここまで -----"
+    if [ "$parts" -eq 1 ]; then
+        echo "次の依頼文を1文字も変えずに、Agent の vuln-reviewer に渡してください。審査役が終わったら finish $id を呼んでください。"
+        echo "----- 依頼文ここから -----"
+        printf '%s\n' "${requests[0]}"
+        echo "----- 依頼文ここまで -----"
+        return 0
+    fi
+    echo "差分が大きいので、審査を${parts}人の審査役に分けます。次の${parts}個の依頼文を、それぞれ1文字も変えずに、1つずつ別の Agent の vuln-reviewer に渡してください。"
+    echo "${parts}個の Agent は、1回の返答の中に並べて動かしてください。すべての審査役が終わったら finish $id を呼んでください。"
+    for ((k = 1; k <= parts; k++)); do
+        echo "----- 受け持ち $k/$parts の依頼文ここから -----"
+        printf '%s\n' "${requests[$((k - 1))]}"
+        echo "----- 受け持ち $k/$parts の依頼文ここまで -----"
+    done
 }
 
 # --- finish と show で使う処理 ----------------------------------------------------
 
 READ_REVIEW="$(dirname "$LIB")/read-review.pl"
 
-# 使い方: review_list <審査の状態のファイル> <findings か reasons>
-#   findings なら残った指摘を、reasons なら審査が済まなかった理由を、1つずつ出す
+# 使い方: review_list <審査の状態のファイル> <findings か reasons か forwarded>
+#   findings なら残った指摘を、reasons なら審査が済まなかった理由を、forwarded なら審査役に写された文を、1つずつ出す
 review_list() {
     perl -Mutf8 -MJSON::PP -e '
         my ($file, $what) = @ARGV;
@@ -471,6 +567,17 @@ review_list() {
         my $list = ref $data->{$what} eq "ARRAY" ? $data->{$what} : [];
         if ($what eq "reasons") {
             print "- $_\n" for @$list;
+            exit 0;
+        }
+        if ($what eq "forwarded") {
+            exit 0 unless @$list;
+            print "審査役には、依頼文のほかに、Claude Code が本体の会話から写した次の文が渡りました。この文を全部、会話の相手に示してください。\n";
+            for my $t (@$list) {
+                my @l = split /\n/, $t;
+                @l = ("") unless @l;
+                print "- ", shift(@l), "\n";
+                print map { "  $_\n" } @l;
+            }
             exit 0;
         }
         for my $f (grep { ref $_ eq "HASH" && $_->{remaining} } @$list) {
@@ -502,6 +609,7 @@ result_body() {
         return 2
         ;;
     esac
+    review_list "$1" forwarded || return 2
 }
 
 # 使い方: finding_accepted <コミット> <種類> <場所> <SAME_AS>
@@ -520,12 +628,12 @@ finding_accepted() {
     [ "$(vr_place_code "$1" "$3")" = "$code" ]
 }
 
-# 使い方: settle <対象の名前> <審査の番号> <状態> <指摘の JSON> <理由の JSON> <一覧の行の名前>
+# 使い方: settle <対象の名前> <審査の番号> <状態> <指摘の JSON> <理由の JSON> <一覧の行の名前> <写された文の JSON>
 #   vr_with_lock の中で呼ぶ。前の finish が recorded か remaining を書いていれば、何も書き換えずに already を出す。
 #   そうでなければ、recorded なら審査の記録を作り、審査の状態と、指摘が続けて残った回数を書き、settled を出す。
 #   対象が自分の審査の番号の審査中なら、審査中でない状態に戻す
 settle() {
-    local target="$1" id="$2" status="$3" findings="$4" reasons="$5" name="$6" file target_file count running base tree
+    local target="$1" id="$2" status="$3" findings="$4" reasons="$5" name="$6" forwarded="$7" file target_file count running base tree
     file=$(vr_review_file "$id") || return 2
     target_file=$(vr_target_file "$target") || return 2
     case "$(vr_state_get "$file" status)" in
@@ -546,7 +654,7 @@ settle() {
         ;;
     remaining) count=$((count + 1)) ;;
     esac
-    vr_state_put "$file" status="$status" "findings:=$findings" "reasons:=$reasons" "finished_at:=$(date +%s)" || return 2
+    vr_state_put "$file" status="$status" "findings:=$findings" "reasons:=$reasons" "forwarded:=$forwarded" "finished_at:=$(date +%s)" || return 2
     running=$(vr_state_get "$target_file" running) || return 2
     if [ "$running" = "$id" ]; then
         vr_state_put "$target_file" running= "remaining_count:=$count" || return 2
@@ -556,8 +664,9 @@ settle() {
     echo settled
 }
 
-# 使い方: result_field <read-review.pl の出力> <status|reasons|lines|findings> [認めた指摘の n …]
-#   status は complete か incomplete を、reasons は理由の JSON の配列を、lines は指摘ごとに「n 種類 場所 SAME_AS」をタブで区切って出す。
+# 使い方: result_field <read-review.pl の出力> <status|reasons|forwarded|lines|findings> [認めた指摘の n …]
+#   status は complete か incomplete を、reasons は理由の JSON の配列を、forwarded は審査役に写された文の JSON の配列を、
+#   lines は指摘ごとに「n 種類 場所 SAME_AS」をタブで区切って出す。
 #   findings は、審査の状態に書く指摘の JSON の配列を出す。後ろに渡した n の指摘は、残りに数えない
 result_field() {
     printf '%s' "$1" | perl -MJSON::PP -e '
@@ -568,6 +677,7 @@ result_field() {
         my $findings = ref $data->{findings} eq "ARRAY" ? $data->{findings} : [];
         if ($what eq "status") { print "$data->{status}\n" }
         elsif ($what eq "reasons") { print $json->encode(ref $data->{reasons} eq "ARRAY" ? $data->{reasons} : []) }
+        elsif ($what eq "forwarded") { print $json->encode(ref $data->{forwarded} eq "ARRAY" ? $data->{forwarded} : []) }
         elsif ($what eq "lines") { binmode STDOUT, ":encoding(UTF-8)"; print join("\t", @{$_}{qw(n kind place same_as)}), "\n" for @$findings }
         elsif ($what eq "findings") {
             my %skip = map { $_ => 1 } @accepted;
@@ -580,7 +690,7 @@ result_field() {
 
 cmd_finish() {
     [ "$#" -eq 1 ] || usage
-    local id="$1" file target status request result reasons='[]' findings='[]' accepted=() name="" left=0 head registration n kind place same_as word count
+    local id="$1" file target status request result reasons='[]' findings='[]' forwarded='[]' accepted=() name="" left=0 head registration n kind place same_as word count
     [[ "$id" =~ $VR_REVIEW_ID_SHAPE ]] || die "審査の番号の形が違います: $id"
     TOP=$(git rev-parse --show-toplevel 2>/dev/null) || die "git のリポジトリの中で動かしてください"
     cd "$TOP" || die "作業フォルダに移れません: $TOP"
@@ -600,6 +710,7 @@ cmd_finish() {
             result=$(perl "$READ_REVIEW" --review "$file" --session "$CLAUDE_CODE_SESSION_ID") || die "補助役の会話の記録を調べられません"
             REVIEW_ID=$id
             status=$(result_field "$result" status) || exit 2
+            forwarded=$(result_field "$result" forwarded) || exit 2
             if [ "$status" = complete ]; then
                 head=$(vr_state_get "$file" head) || exit 2
                 while IFS=$'\t' read -r n kind place same_as; do
@@ -626,7 +737,7 @@ cmd_finish() {
                 reasons=$(result_field "$result" reasons) || exit 2
             fi
         fi
-        word=$(vr_with_lock "$target" settle "$target" "$id" "$status" "$findings" "$reasons" "$name") || exit 2
+        word=$(vr_with_lock "$target" settle "$target" "$id" "$status" "$findings" "$reasons" "$name" "$forwarded") || exit 2
         [ "$word" = already ] && status=$(vr_state_get "$file" status)
     else
         word=already

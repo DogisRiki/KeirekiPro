@@ -26,4 +26,5 @@ export const toUser = (data: UserInfoResponse): User => ({
     roles: data.roles,
     emailVerified: data.emailVerified,
     pendingEmail: data.pendingEmail,
+    adminMailOptIn: data.adminMailOptIn,
 });

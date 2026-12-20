@@ -80,7 +80,8 @@ func describeUserInfo(u UserInfo) string {
 		" authProviders=" + sliceText(u.AuthProviders) +
 		" roles=" + sliceText(u.Roles) +
 		" emailVerified=" + boolText(u.EmailVerified) +
-		" pendingEmail=" + text(u.PendingEmail)
+		" pendingEmail=" + text(u.PendingEmail) +
+		" adminMailOptIn=" + boolText(u.AdminMailOptIn)
 }
 
 func boolText(b bool) string {
@@ -137,6 +138,7 @@ func TestGetUserInfo_Fields(t *testing.T) {
 				Roles:                []string{"USER"},
 				EmailVerified:        true,
 				PendingEmail:         &pending,
+				AdminMailOptIn:       true,
 			}
 		}},
 		{"メールアドレスもパスワードも名前も画像も無い", func(t *testing.T) (uuid.UUID, UserInfo) {
@@ -146,31 +148,47 @@ func TestGetUserInfo_Fields(t *testing.T) {
 				u.Row.ProfileImage = pgtype.Text{}
 			})
 			return id, UserInfo{
-				ID:            id,
-				AuthProviders: []string{"github"},
-				Roles:         []string{"USER"},
+				ID:             id,
+				AuthProviders:  []string{"github"},
+				Roles:          []string{"USER"},
+				AdminMailOptIn: true,
 			}
 		}},
 		{"メールアドレスの確認が済んでいない", func(t *testing.T) (uuid.UUID, UserInfo) {
 			id := insertUser(t, userRow{Email: someText("a@example.com"), Password: someText("hash")})
 			return id, UserInfo{
-				ID:            id,
-				Email:         strPtr(id.String() + "-a@example.com"),
-				Username:      strPtr("山田太郎"),
-				HasPassword:   true,
-				ProfileImage:  &imageURL,
-				AuthProviders: []string{},
-				Roles:         []string{"USER"},
+				ID:             id,
+				Email:          strPtr(id.String() + "-a@example.com"),
+				Username:       strPtr("山田太郎"),
+				HasPassword:    true,
+				ProfileImage:   &imageURL,
+				AuthProviders:  []string{},
+				Roles:          []string{"USER"},
+				AdminMailOptIn: true,
 			}
 		}},
 		{"確認の日時はあるがメールアドレスが無い", func(t *testing.T) (uuid.UUID, UserInfo) {
 			id := insertUser(t, userRow{EmailVerifiedAt: oldStamp}, "google")
 			return id, UserInfo{
-				ID:            id,
-				Username:      strPtr("山田太郎"),
-				ProfileImage:  &imageURL,
-				AuthProviders: []string{"google"},
-				Roles:         []string{"USER"},
+				ID:             id,
+				Username:       strPtr("山田太郎"),
+				ProfileImage:   &imageURL,
+				AuthProviders:  []string{"google"},
+				Roles:          []string{"USER"},
+				AdminMailOptIn: true,
+			}
+		}},
+		{"利用者の情報に adminMailOptIn を返す", func(t *testing.T) (uuid.UUID, UserInfo) {
+			// ほかの場合は受け取る設定の利用者なので、ここでは止める設定の利用者を読む。
+			id := insertUser(t, userRow{}, "google")
+			changeUser(t, id, func(u *auth.StoredUser) { u.Row.AdminMailOptIn = false })
+			return id, UserInfo{
+				ID:             id,
+				Username:       strPtr("山田太郎"),
+				ProfileImage:   &imageURL,
+				AuthProviders:  []string{"google"},
+				Roles:          []string{"USER"},
+				AdminMailOptIn: false,
 			}
 		}},
 	}

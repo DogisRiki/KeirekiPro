@@ -34,6 +34,7 @@ const baseUser: User = {
     roles: [],
     emailVerified: true,
     pendingEmail: null,
+    adminMailOptIn: true,
 };
 
 const messages = {
@@ -174,6 +175,8 @@ describe("user forms", () => {
                 twoFactorEnabled={false}
                 twoFactorDisabled={false}
                 onToggleTwoFactor={vi.fn()}
+                adminMailOptIn={true}
+                onToggleAdminMailOptIn={vi.fn()}
                 authProviders={[]}
                 canRemoveProvider={false}
                 onRemoveProvider={vi.fn()}

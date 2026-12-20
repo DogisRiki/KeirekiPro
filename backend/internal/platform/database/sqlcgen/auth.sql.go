@@ -29,6 +29,34 @@ func (q *Queries) DeleteUserRoles(ctx context.Context, userID pgtype.UUID) error
 	return err
 }
 
+const getExistingUserTokenState = `-- name: GetExistingUserTokenState :one
+SELECT
+    COALESCE(v.token_version, 0)::bigint AS token_version,
+    ARRAY(
+        SELECT r.name::text
+        FROM user_roles ur
+            JOIN roles r ON r.id = ur.role_id
+        WHERE ur.user_id = u.id
+    )::text[] AS role_names
+FROM users u
+    LEFT JOIN user_token_versions v ON v.user_id = u.id
+WHERE u.id = $1
+`
+
+type GetExistingUserTokenStateRow struct {
+	TokenVersion int64
+	RoleNames    []string
+}
+
+// ログインの状態の値を確かめるときに読む。利用者が居なければ行を返さない。世代の番号の行だけが無いときは 0 を返す。
+// role_names は、利用者が今持つ役割の名前で、役割が無ければ空の並びである。
+func (q *Queries) GetExistingUserTokenState(ctx context.Context, id pgtype.UUID) (GetExistingUserTokenStateRow, error) {
+	row := q.db.QueryRow(ctx, getExistingUserTokenState, id)
+	var i GetExistingUserTokenStateRow
+	err := row.Scan(&i.TokenVersion, &i.RoleNames)
+	return i, err
+}
+
 const getExistingUserTokenVersion = `-- name: GetExistingUserTokenVersion :one
 SELECT COALESCE(v.token_version, 0)::bigint AS token_version
 FROM users u
@@ -68,6 +96,7 @@ SELECT
     u.updated_at AS u_updated_at,
     u.email_verified_at AS u_email_verified_at,
     u.pending_email AS u_pending_email,
+    u.admin_mail_opt_in AS u_admin_mail_opt_in,
     p.id AS p_id,
     p.provider_name AS p_provider_name,
     p.provider_user_id AS p_provider_user_id,
@@ -94,6 +123,7 @@ type GetUserRowsByEmailRow struct {
 	UUpdatedAt            pgtype.Timestamp
 	UEmailVerifiedAt      pgtype.Timestamp
 	UPendingEmail         pgtype.Text
+	UAdminMailOptIn       bool
 	PID                   pgtype.UUID
 	PProviderName         pgtype.Text
 	PProviderUserID       pgtype.Text
@@ -123,6 +153,7 @@ func (q *Queries) GetUserRowsByEmail(ctx context.Context, email pgtype.Text) ([]
 			&i.UUpdatedAt,
 			&i.UEmailVerifiedAt,
 			&i.UPendingEmail,
+			&i.UAdminMailOptIn,
 			&i.PID,
 			&i.PProviderName,
 			&i.PProviderUserID,
@@ -154,6 +185,7 @@ SELECT
     u.updated_at AS u_updated_at,
     u.email_verified_at AS u_email_verified_at,
     u.pending_email AS u_pending_email,
+    u.admin_mail_opt_in AS u_admin_mail_opt_in,
     p.id AS p_id,
     p.provider_name AS p_provider_name,
     p.provider_user_id AS p_provider_user_id,
@@ -180,6 +212,7 @@ type GetUserRowsByIDRow struct {
 	UUpdatedAt            pgtype.Timestamp
 	UEmailVerifiedAt      pgtype.Timestamp
 	UPendingEmail         pgtype.Text
+	UAdminMailOptIn       bool
 	PID                   pgtype.UUID
 	PProviderName         pgtype.Text
 	PProviderUserID       pgtype.Text
@@ -216,6 +249,7 @@ func (q *Queries) GetUserRowsByID(ctx context.Context, id pgtype.UUID) ([]GetUse
 			&i.UUpdatedAt,
 			&i.UEmailVerifiedAt,
 			&i.UPendingEmail,
+			&i.UAdminMailOptIn,
 			&i.PID,
 			&i.PProviderName,
 			&i.PProviderUserID,
@@ -246,6 +280,7 @@ SELECT
     u.updated_at AS u_updated_at,
     u.email_verified_at AS u_email_verified_at,
     u.pending_email AS u_pending_email,
+    u.admin_mail_opt_in AS u_admin_mail_opt_in,
     p.id AS p_id,
     p.provider_name AS p_provider_name,
     p.provider_user_id AS p_provider_user_id,
@@ -278,6 +313,7 @@ type GetUserRowsByProviderRow struct {
 	UUpdatedAt            pgtype.Timestamp
 	UEmailVerifiedAt      pgtype.Timestamp
 	UPendingEmail         pgtype.Text
+	UAdminMailOptIn       bool
 	PID                   pgtype.UUID
 	PProviderName         string
 	PProviderUserID       string
@@ -309,6 +345,7 @@ func (q *Queries) GetUserRowsByProvider(ctx context.Context, arg GetUserRowsByPr
 			&i.UUpdatedAt,
 			&i.UEmailVerifiedAt,
 			&i.UPendingEmail,
+			&i.UAdminMailOptIn,
 			&i.PID,
 			&i.PProviderName,
 			&i.PProviderUserID,
@@ -435,9 +472,10 @@ INSERT INTO users (
     created_at,
     updated_at,
     email_verified_at,
-    pending_email
+    pending_email,
+    admin_mail_opt_in
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
 )
 ON CONFLICT (id) DO UPDATE SET
     email = EXCLUDED.email,
@@ -447,7 +485,8 @@ ON CONFLICT (id) DO UPDATE SET
     two_factor_auth_enabled = EXCLUDED.two_factor_auth_enabled,
     updated_at = EXCLUDED.updated_at,
     email_verified_at = EXCLUDED.email_verified_at,
-    pending_email = EXCLUDED.pending_email
+    pending_email = EXCLUDED.pending_email,
+    admin_mail_opt_in = EXCLUDED.admin_mail_opt_in
 `
 
 type UpsertUserParams struct {
@@ -461,6 +500,7 @@ type UpsertUserParams struct {
 	UpdatedAt            pgtype.Timestamp
 	EmailVerifiedAt      pgtype.Timestamp
 	PendingEmail         pgtype.Text
+	AdminMailOptIn       bool
 }
 
 // 利用者を作るか書き換える。作成日時は書き換えない。
@@ -477,6 +517,7 @@ func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) error {
 		arg.UpdatedAt,
 		arg.EmailVerifiedAt,
 		arg.PendingEmail,
+		arg.AdminMailOptIn,
 	)
 	return err
 }

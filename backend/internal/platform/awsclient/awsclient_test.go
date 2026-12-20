@@ -12,6 +12,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
 	"github.com/aws/aws-sdk-go-v2/service/ses"
 	sestypes "github.com/aws/aws-sdk-go-v2/service/ses/types"
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
 )
 
 // request は、AWS の代わりのサーバが受けた要求の1件である。
@@ -22,7 +23,7 @@ type request struct {
 	action string
 }
 
-// fakeAWS は、受けた要求を記録し、S3 と SES と Secrets Manager の最小の応答を返すサーバである。
+// fakeAWS は、受けた要求を記録し、S3 と SES と Secrets Manager と SQS の最小の応答を返すサーバである。
 func fakeAWS(t *testing.T) (*httptest.Server, func() []request) {
 	t.Helper()
 	var mu sync.Mutex
@@ -38,6 +39,9 @@ func fakeAWS(t *testing.T) (*httptest.Server, func() []request) {
 		case r.Header.Get("X-Amz-Target") == "secretsmanager.GetSecretValue":
 			w.Header().Set("Content-Type", "application/x-amz-json-1.1")
 			_, _ = w.Write([]byte(`{"Name":"keirekipro/jwt","SecretString":"{}"}`))
+		case r.Header.Get("X-Amz-Target") == "AmazonSQS.GetQueueUrl":
+			w.Header().Set("Content-Type", "application/x-amz-json-1.0")
+			_, _ = w.Write([]byte(`{"QueueUrl":"http://localhost/000000000000/keirekipro-ses-events"}`))
 		case r.PostForm.Get("Action") == "SendEmail":
 			w.Header().Set("Content-Type", "text/xml")
 			_, _ = w.Write([]byte(`<SendEmailResponse xmlns="http://ses.amazonaws.com/doc/2010-12-01/"><SendEmailResult><MessageId>m-1</MessageId></SendEmailResult></SendEmailResponse>`))
@@ -53,7 +57,7 @@ func fakeAWS(t *testing.T) (*httptest.Server, func() []request) {
 	}
 }
 
-// dev と test では、3つのクライアントが KEIREKIPRO_AWS_ENDPOINT の先につなぎ、S3 がパスの形を使うことを確かめる。
+// dev と test では、4つのクライアントが KEIREKIPRO_AWS_ENDPOINT の先につなぎ、S3 がパスの形を使うことを確かめる。
 func TestNew_DevUsesPathStyleEndpoint(t *testing.T) {
 	server, requests := fakeAWS(t)
 	clients, err := New(t.Context(), Options{Region: "ap-northeast-1", Endpoint: server.URL})
@@ -88,11 +92,17 @@ func TestNew_DevUsesPathStyleEndpoint(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Secrets Manager の GetSecretValue: %v", err)
 	}
+	if _, err := clients.SQS.GetQueueUrl(t.Context(), &sqs.GetQueueUrlInput{
+		QueueName: aws.String("keirekipro-ses-events"),
+	}); err != nil {
+		t.Fatalf("SQS の GetQueueUrl: %v", err)
+	}
 
 	want := []request{
 		{method: http.MethodPut, path: "/keirekipro-storage/profile/image/a.png"},
 		{method: http.MethodPost, path: "/", action: "SendEmail"},
 		{method: http.MethodPost, path: "/", target: "secretsmanager.GetSecretValue"},
+		{method: http.MethodPost, path: "/", target: "AmazonSQS.GetQueueUrl"},
 	}
 	got := requests()
 	if len(got) != len(want) {
@@ -123,6 +133,9 @@ func TestNew_ProdUsesDefaultEndpoint(t *testing.T) {
 	}
 	if endpoint := clients.SecretsManager.Options().BaseEndpoint; endpoint != nil {
 		t.Errorf("Secrets Manager の接続先 = %q, want nil", *endpoint)
+	}
+	if endpoint := clients.SQS.Options().BaseEndpoint; endpoint != nil {
+		t.Errorf("SQS の接続先 = %q, want nil", *endpoint)
 	}
 }
 

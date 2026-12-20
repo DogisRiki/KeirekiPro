@@ -15,7 +15,7 @@ import (
 // profileImageURLLifetime は、利用者の情報の画像の署名付きの URL を使える時間である。600秒にする。
 const profileImageURLLifetime = 10 * time.Minute
 
-// UserInfo は、利用者の情報の応答の10の項目を、応答の本文と同じ順で持つ利用者の情報である。
+// UserInfo は、利用者の情報の応答の11の項目を、応答の本文と同じ順で持つ利用者の情報である。
 // 無い値は nil にする。応答の本文では null になる。
 type UserInfo struct {
 	// ID は、利用者の ID である。
@@ -38,6 +38,8 @@ type UserInfo struct {
 	EmailVerified bool
 	// PendingEmail は、設定待ちのメールアドレスである。
 	PendingEmail *string
+	// AdminMailOptIn は、管理者からの重要な連絡でないメールを受け取るかどうかである。
+	AdminMailOptIn bool
 }
 
 // GetUserInfo は、利用者 userID の情報を返す。
@@ -80,6 +82,7 @@ func (s *Service) GetUserInfo(ctx context.Context, userID uuid.UUID) (UserInfo, 
 		Roles:                roles,
 		EmailVerified:        emailVerified(u),
 		PendingEmail:         textPointer(u.Row.PendingEmail),
+		AdminMailOptIn:       u.Row.AdminMailOptIn,
 	}, nil
 }
 

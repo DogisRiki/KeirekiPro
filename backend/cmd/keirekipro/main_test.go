@@ -34,6 +34,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/DogisRiki/KeirekiPro/backend"
+	"github.com/DogisRiki/KeirekiPro/backend/internal/announcement"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/awsclient"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/config"
@@ -322,6 +323,7 @@ func newHarness(t *testing.T, env map[string]string) *harness {
 		},
 		newAWS:          awsclient.New,
 		newPDF:          pdf.New,
+		workers:         announcementWorkers,
 		shutdownTimeout: 30 * time.Second,
 	}
 	return h
@@ -427,11 +429,11 @@ func TestMigrate_ExitsWithCode1OnMigrateError(t *testing.T) {
 		if code := h.runOnce(t, "migrate"); code != 0 {
 			t.Errorf("終了コード = %d, want 0", code)
 		}
-		assertMigrationLog(t, h, 7, 0)
+		assertMigrationLog(t, h, 8, 0)
 	})
 }
 
-// 入口の migrate の動きが、空のデータベースに V1〜V7 を適用し、受け口を開かずに終わることを確かめる。
+// 入口の migrate の動きが、空のデータベースに V1〜V8 を適用し、受け口を開かずに終わることを確かめる。
 // そのあとの起動が、アプリの利用者でデータベースにつなぐことも確かめる。
 func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	name := newEmptyDatabase(t)
@@ -441,7 +443,7 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	if code := h.runOnce(t, "migrate"); code != 0 {
 		t.Fatalf("終了コード = %d, want 0: %s", code, h.logs.String())
 	}
-	assertMigrationLog(t, h, 0, 7)
+	assertMigrationLog(t, h, 0, 8)
 	if h.listen.Load() {
 		t.Error("migrate の動きが、受け口を開きました")
 	}
@@ -454,7 +456,7 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("履歴を読めません: %v", err)
 	}
-	if want := []string{"1", "2", "3", "4", "5", "6", "7"}; !slices.Equal(versions, want) {
+	if want := []string{"1", "2", "3", "4", "5", "6", "7", "8"}; !slices.Equal(versions, want) {
 		t.Errorf("履歴の版 = %v, want %v", versions, want)
 	}
 
@@ -1051,12 +1053,13 @@ func TestRun_PassesUserHandlers(t *testing.T) {
 	image := "/" + uuid.NewString() + ".png"
 	stamp := pgtype.Timestamp{Time: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Valid: true}
 	if err := sqlcgen.New(pool).UpsertUser(t.Context(), sqlcgen.UpsertUserParams{
-		ID:           pgtype.UUID{Bytes: userID, Valid: true},
-		Email:        pgtype.Text{String: "taro@example.com", Valid: true},
-		Username:     pgtype.Text{String: "山田太郎", Valid: true},
-		ProfileImage: pgtype.Text{String: image, Valid: true},
-		CreatedAt:    stamp,
-		UpdatedAt:    stamp,
+		ID:             pgtype.UUID{Bytes: userID, Valid: true},
+		Email:          pgtype.Text{String: "taro@example.com", Valid: true},
+		Username:       pgtype.Text{String: "山田太郎", Valid: true},
+		ProfileImage:   pgtype.Text{String: image, Valid: true},
+		CreatedAt:      stamp,
+		UpdatedAt:      stamp,
+		AdminMailOptIn: true,
 	}); err != nil {
 		t.Fatalf("利用者の行を足せません: %v", err)
 	}
@@ -1114,7 +1117,7 @@ func TestRun_PassesUserHandlers(t *testing.T) {
 			rest := strings.Replace(string(body), `"profileImage":`+string(image), `"profileImage":"URL"`, 1)
 			want := `{"id":"` + userID.String() + `","email":"taro@example.com","username":"山田太郎","hasPassword":false,` +
 				`"profileImage":"URL","twoFactorAuthEnabled":false,"authProviders":[],"roles":[],"emailVerified":false,` +
-				`"pendingEmail":null}`
+				`"pendingEmail":null,"adminMailOptIn":true}`
 			if res.StatusCode != http.StatusOK || rest != want {
 				t.Errorf("利用者の情報 = %d %s, want 200 %s", res.StatusCode, rest, want)
 			}
@@ -1131,10 +1134,11 @@ func TestRun_PassesResumeHandlers(t *testing.T) {
 	userID := uuid.New()
 	stamp := pgtype.Timestamp{Time: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Valid: true}
 	if err := sqlcgen.New(pool).UpsertUser(t.Context(), sqlcgen.UpsertUserParams{
-		ID:        pgtype.UUID{Bytes: userID, Valid: true},
-		Email:     pgtype.Text{String: "hanako@example.com", Valid: true},
-		CreatedAt: stamp,
-		UpdatedAt: stamp,
+		ID:             pgtype.UUID{Bytes: userID, Valid: true},
+		Email:          pgtype.Text{String: "hanako@example.com", Valid: true},
+		CreatedAt:      stamp,
+		UpdatedAt:      stamp,
+		AdminMailOptIn: true,
 	}); err != nil {
 		t.Fatalf("利用者の行を足せません: %v", err)
 	}
@@ -1233,5 +1237,138 @@ func TestRun_PassesPDFEngineToResume(t *testing.T) {
 		head := got[:min(len(got), 200)]
 		t.Errorf("設定を付けた PDF の出力 = %d %q %q, want 200 application/pdf と %%PDF- で始まる本文",
 			res.StatusCode, res.Header.Get("Content-Type"), head)
+	}
+}
+
+// dispatcherLocks は、データベース name で、送る処理の勧告ロックの数を返す。Dispatcher は、動いているあいだロックを持つ。
+func dispatcherLocks(t *testing.T, name string) int {
+	t.Helper()
+	var n int
+	if err := adminPool.QueryRow(t.Context(), `SELECT count(*) FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+		WHERE l.locktype = 'advisory' AND l.granted AND d.datname = $1`, name).Scan(&n); err != nil {
+		t.Fatalf("勧告ロックの数を読めません: %v", err)
+	}
+	return n
+}
+
+// waitDispatcher は、入口が起動した Dispatcher が、送る処理の勧告ロックを取るまで、10秒まで待つ。
+func waitDispatcher(t *testing.T, h *harness, name string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for dispatcherLocks(t, name) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("起動から10秒たっても、Dispatcher が送る処理のロックを取りません: %s", h.logs.String())
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// 入口が、起動すると Dispatcher を動かし、止めるときに、HTTP の受け口を止めたあと、裏の処理が終わるのを待つことを確かめる
+// (要件7の受入基準3)。待つ時間を過ぎても裏の処理が終わらなければ、1で終わることも確かめる。
+func TestRun_StartsDispatcherAndWaitsOnShutdown(t *testing.T) {
+	name := newDatabase(t)
+	h := newHarness(t, testEnv(t, name))
+	var finished atomic.Bool
+	h.deps.workers = func(s *announcement.Service) []func(context.Context) {
+		// 止める合図のあと1秒かけて終わる裏の処理を足し、入口がその終わりを待つかを確かめる
+		return append(announcementWorkers(s), func(ctx context.Context) {
+			<-ctx.Done()
+			time.Sleep(time.Second)
+			finished.Store(true)
+		})
+	}
+	stop, done := h.start(t)
+	waitDispatcher(t, h, name)
+	stop()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Errorf("終了コード = %d, want 0: %s", code, h.logs.String())
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("止め始めてから30秒たっても、入口が終わりません")
+	}
+	if !finished.Load() {
+		t.Error("入口が、裏の処理が終わるのを待たずに終わりました")
+	}
+	if n := dispatcherLocks(t, name); n != 0 {
+		t.Errorf("入口が終わったあとの送る処理のロック = %d, want 0", n)
+	}
+	assertReleased(t, h, name)
+
+	t.Run("待つ時間を過ぎても裏の処理が終わらなければ、1で終わる", func(t *testing.T) {
+		h := newHarness(t, testEnv(t, newDatabase(t)))
+		h.deps.shutdownTimeout = 2 * time.Second
+		release := make(chan struct{})
+		t.Cleanup(func() { close(release) })
+		h.deps.workers = func(s *announcement.Service) []func(context.Context) {
+			return append(announcementWorkers(s), func(context.Context) { <-release })
+		}
+		stop, done := h.start(t)
+		began := time.Now()
+		stop()
+		select {
+		case code := <-done:
+			assertFailed(t, h, code, "shutdown_timeout", "裏の処理が 2s のあいだに終わりません")
+			if elapsed := time.Since(began); elapsed < 2*time.Second || elapsed > 15*time.Second {
+				t.Errorf("止めるまでの時間 = %s, want 2秒ほど", elapsed)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatal("待つ時間を過ぎても、入口が終わりません")
+		}
+	})
+}
+
+// 入口が、キューの名前が空の test の設定では、EventConsumer にキューを読ませずに、起動と停止ができることを確かめる
+// (要件7の受入基準3)。テストの AWS の接続先は SQS に答えないので、キューを読みに行くと ERROR のログが出る。
+func TestRun_StartsWithoutEventsQueue(t *testing.T) {
+	name := newDatabase(t)
+	h := newHarness(t, testEnv(t, name))
+	stop, done := h.start(t)
+	waitDispatcher(t, h, name)
+	stop()
+	if code := <-done; code != 0 {
+		t.Errorf("終了コード = %d, want 0: %s", code, h.logs.String())
+	}
+	for _, record := range h.logs.records(t) {
+		if event, _ := record["message"].(string); strings.HasPrefix(event, "announcement_events_") ||
+			field(record, "log.level") == "ERROR" {
+			t.Errorf("キューの名前が空なのに、キューを読むか誤りのログを書きました: %v", record)
+		}
+	}
+}
+
+// 入口が、Dispatcher が動いているあいだも、認証のメールの受け口と、組み立てたお知らせの処理を受け口に答えさせることを
+// 確かめる(要件7の受入基準8)。internal/httpapi のテストは httpapi.New に自分で AnnouncementHandlers を渡すので、
+// main.go が渡し忘れても通ってしまうためである。
+func TestRun_AuthMailWhileDispatcherRuns(t *testing.T) {
+	name := newDatabase(t)
+	h := newHarness(t, testEnv(t, name))
+	stop, done := h.start(t)
+	defer func() {
+		stop()
+		<-done
+	}()
+	waitDispatcher(t, h, name)
+
+	res, err := httpClient.Post("http://"+h.addr+"/api/auth/password/reset/request", "application/json",
+		strings.NewReader(`{"email":"nobody@example.com"}`))
+	if err != nil {
+		t.Fatalf("パスワードの再設定の要求を送れません: %v", err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusNoContent {
+		t.Errorf("パスワードの再設定の要求 = %d %s, want 204", res.StatusCode, body)
+	}
+
+	res, err = httpClient.Get("http://" + h.addr + "/api/public/notices")
+	if err != nil {
+		t.Fatalf("ログイン無しのお知らせの要求を送れません: %v", err)
+	}
+	body, _ = io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) != "[]" {
+		t.Errorf("ログイン無しのお知らせ = %d %s, want 200 []", res.StatusCode, body)
 	}
 }

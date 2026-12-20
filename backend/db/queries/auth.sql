@@ -18,6 +18,7 @@ SELECT
     u.updated_at AS u_updated_at,
     u.email_verified_at AS u_email_verified_at,
     u.pending_email AS u_pending_email,
+    u.admin_mail_opt_in AS u_admin_mail_opt_in,
     p.id AS p_id,
     p.provider_name AS p_provider_name,
     p.provider_user_id AS p_provider_user_id,
@@ -44,6 +45,7 @@ SELECT
     u.updated_at AS u_updated_at,
     u.email_verified_at AS u_email_verified_at,
     u.pending_email AS u_pending_email,
+    u.admin_mail_opt_in AS u_admin_mail_opt_in,
     p.id AS p_id,
     p.provider_name AS p_provider_name,
     p.provider_user_id AS p_provider_user_id,
@@ -72,6 +74,7 @@ SELECT
     u.updated_at AS u_updated_at,
     u.email_verified_at AS u_email_verified_at,
     u.pending_email AS u_pending_email,
+    u.admin_mail_opt_in AS u_admin_mail_opt_in,
     p.id AS p_id,
     p.provider_name AS p_provider_name,
     p.provider_user_id AS p_provider_user_id,
@@ -105,9 +108,10 @@ INSERT INTO users (
     created_at,
     updated_at,
     email_verified_at,
-    pending_email
+    pending_email,
+    admin_mail_opt_in
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
 )
 ON CONFLICT (id) DO UPDATE SET
     email = EXCLUDED.email,
@@ -117,7 +121,8 @@ ON CONFLICT (id) DO UPDATE SET
     two_factor_auth_enabled = EXCLUDED.two_factor_auth_enabled,
     updated_at = EXCLUDED.updated_at,
     email_verified_at = EXCLUDED.email_verified_at,
-    pending_email = EXCLUDED.pending_email;
+    pending_email = EXCLUDED.pending_email,
+    admin_mail_opt_in = EXCLUDED.admin_mail_opt_in;
 
 -- name: DeleteUserAuthProviders :exec
 DELETE FROM user_auth_providers WHERE user_id = $1;
@@ -152,6 +157,21 @@ SELECT token_version FROM user_token_versions WHERE user_id = $1;
 -- 利用者が居なければ行を返さない。世代の番号の行だけが無いときは 0 を返す。
 -- name: GetExistingUserTokenVersion :one
 SELECT COALESCE(v.token_version, 0)::bigint AS token_version
+FROM users u
+    LEFT JOIN user_token_versions v ON v.user_id = u.id
+WHERE u.id = $1;
+
+-- ログインの状態の値を確かめるときに読む。利用者が居なければ行を返さない。世代の番号の行だけが無いときは 0 を返す。
+-- role_names は、利用者が今持つ役割の名前で、役割が無ければ空の並びである。
+-- name: GetExistingUserTokenState :one
+SELECT
+    COALESCE(v.token_version, 0)::bigint AS token_version,
+    ARRAY(
+        SELECT r.name::text
+        FROM user_roles ur
+            JOIN roles r ON r.id = ur.role_id
+        WHERE ur.user_id = u.id
+    )::text[] AS role_names
 FROM users u
     LEFT JOIN user_token_versions v ON v.user_id = u.id
 WHERE u.id = $1;

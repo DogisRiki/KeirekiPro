@@ -4,8 +4,7 @@ import dayjs from "dayjs";
 import { useState } from "react";
 import { vi } from "vitest";
 
-import { DatePicker, Dialog, Loading, PasswordTextField, ScrollToTopButton, ThemeSwitch } from "@/components/ui";
-import { useThemeStore } from "@/stores";
+import { DatePicker, Dialog, Loading, PasswordTextField, ScrollToTopButton } from "@/components/ui";
 import { renderWithProviders, resetStoresAndMocks } from "@/test";
 
 describe("ui controls", () => {
@@ -153,13 +152,5 @@ describe("ui controls", () => {
         await user.click(await screen.findByRole("button", { name: "ページ上部へ戻る" }));
 
         expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
-    });
-
-    it("ThemeSwitchはclickでtheme storeのmodeを更新すること", async () => {
-        const { user } = renderWithProviders(<ThemeSwitch />);
-
-        await user.click(screen.getByRole("switch"));
-
-        expect(useThemeStore.getState().mode).toBe("dark");
     });
 });

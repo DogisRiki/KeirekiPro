@@ -31,6 +31,7 @@ describe("useRemoveAuthProvider", () => {
         roles: ["USER"],
         emailVerified: true,
         pendingEmail: null,
+        adminMailOptIn: true,
     };
 
     beforeEach(() => {

@@ -25,6 +25,7 @@ const userA: User = {
     roles: ["USER"],
     emailVerified: true,
     pendingEmail: null,
+    adminMailOptIn: true,
 };
 const userB: User = { ...userA, id: "user-b", email: "b@example.com", username: "利用者B" };
 
@@ -101,8 +102,11 @@ describe("ログアウトしたあとの画面", () => {
                     session = userB;
                     return json(null);
                 }
+                // ログインの画面が出す「全員」宛てのお知らせは、ログインしていなくても取れる
+                if (path === "/public/notices") return json([]);
                 if (!session) return json({}, 401);
                 if (path === "/users/me") return json(session);
+                if (path === "/notices/unread-count") return json({ count: 0 });
                 return path === "/resumes/resume-1" ? resume() : resumeList();
             }),
         );
@@ -127,8 +131,8 @@ describe("ログアウトしたあとの画面", () => {
         expect(useResumeStore.getState().isDirty).toBe(false);
         expect(useResumeStore.getState().activeEntryId).toBeNull();
         expect(window.localStorage.getItem("auth-storage")).not.toContain(userA.id);
-        // 消したデータを、ログアウトしたあとに取り直さない
-        expect(calls.slice(calls.indexOf("POST /auth/logout") + 1)).toEqual(["GET /users/me"]);
+        // 消したデータを、ログアウトしたあとに取り直さない。ログインの画面は「全員」宛てのお知らせだけを取る
+        expect(calls.slice(calls.indexOf("POST /auth/logout") + 1)).toEqual(["GET /users/me", "GET /public/notices"]);
 
         // 次の利用者の一覧が届くまで、前の利用者の一覧を出さない
         let deliver!: () => void;

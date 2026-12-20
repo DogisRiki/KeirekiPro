@@ -79,15 +79,30 @@ type Migration struct {
 	App database.Options
 }
 
+// Announcement は、管理者が送るメールとお知らせを送る処理と、SES の送った結果を受け取る処理の設定である。
+type Announcement struct {
+	// ConfigurationSetName は、送るメールに付ける SES の configuration set の名前である。
+	// 空なら付けない(dev と test)。
+	ConfigurationSetName string
+	// EventsQueueName は、SES の送った結果が届く SQS のキューの名前である。
+	// 空なら結果を受け取らない(dev と test)。
+	EventsQueueName string
+	// SendRatePerSecond は、1秒に送るメールの数の上限である。
+	SendRatePerSecond int
+	// PollInterval は、予約の日時を過ぎた送信を確かめる間隔である。
+	PollInterval time.Duration
+}
+
 // Config は、Go 版の設定のすべてである。
 type Config struct {
-	Env      Env
-	App      App
-	JWT      JWT
-	OIDC     OIDC
-	Database database.Options
-	Redis    redisstore.Options
-	AWS      awsclient.Options
+	Env          Env
+	App          App
+	JWT          JWT
+	OIDC         OIDC
+	Database     database.Options
+	Redis        redisstore.Options
+	AWS          awsclient.Options
+	Announcement Announcement
 }
 
 // region は、AWS のリージョンである。
@@ -135,11 +150,12 @@ func Load(ctx context.Context, lookup Lookup) (Config, error) {
 		return Config{}, err
 	}
 	cfg := Config{
-		Env:  env,
-		App:  defaultApp(env),
-		JWT:  JWT{AccessTokenValidity: 10 * time.Minute, RefreshTokenValidity: 7 * 24 * time.Hour},
-		OIDC: defaultOIDC(lookup),
-		AWS:  awsOptions(lookup, env),
+		Env:          env,
+		App:          defaultApp(env),
+		JWT:          JWT{AccessTokenValidity: 10 * time.Minute, RefreshTokenValidity: 7 * 24 * time.Hour},
+		OIDC:         defaultOIDC(lookup),
+		AWS:          awsOptions(lookup, env),
+		Announcement: defaultAnnouncement(env),
 	}
 
 	secrets, err := newSecretReader(ctx, cfg.AWS)
@@ -236,6 +252,17 @@ func defaultApp(env Env) App {
 		app.SESFromAddress = "info@keirekipro.click"
 	}
 	return app
+}
+
+// defaultAnnouncement は、環境ごとの送る処理の既定の値を返す。test は dev と同じにする。
+// dev と test には SES の configuration set と結果のキューが無いので、名前を空にする。
+func defaultAnnouncement(env Env) Announcement {
+	announcement := Announcement{SendRatePerSecond: 2, PollInterval: 60 * time.Second}
+	if env == EnvProd {
+		announcement.ConfigurationSetName = "keirekipro-config-set"
+		announcement.EventsQueueName = "keirekipro-ses-events"
+	}
+	return announcement
 }
 
 // defaultOIDC は、外部のログインの2つの提供元の接続先の URL と scope の既定の値を返す。

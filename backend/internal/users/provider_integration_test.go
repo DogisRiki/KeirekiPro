@@ -65,6 +65,7 @@ func insertUser(t *testing.T, row userRow, providers ...string) uuid.UUID {
 		UpdatedAt:       oldStamp,
 		EmailVerifiedAt: row.EmailVerifiedAt,
 		PendingEmail:    row.PendingEmail,
+		AdminMailOptIn:  true,
 	}); err != nil {
 		t.Fatalf("利用者の行を足せません: %v", err)
 	}
