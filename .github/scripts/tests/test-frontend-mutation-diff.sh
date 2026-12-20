@@ -4,6 +4,7 @@
 #
 # 一時の git のリポジトリを作り、サブコマンドの出力を確かめる。
 # 除外の一覧の確かめでは、frontend/stryker.config.json の mutate を読む。
+# lib-frontend-mutation-diff.sh を読み込み、一覧を書く関数と結果を確かめる関数も確かめる。
 #
 # コンテナで流すコマンド(作業フォルダの最上位で打つ):
 #   docker run --rm -v "$(pwd -W):/w:ro" alpine:3 sh -c 'apk add --no-cache bash jq coreutils git >/dev/null 2>&1 && mkdir -p /t/frontend && cp -r /w/.github /t/ && cp /w/frontend/stryker.config.json /t/frontend/ && chmod -R a-x /t/.github/scripts && bash /t/.github/scripts/tests/test-frontend-mutation-diff.sh'
@@ -15,10 +16,13 @@ set -uo pipefail
 
 TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$(cd "$TESTS_DIR/.." && pwd)/frontend-mutation-diff.sh"
+LIB="$(cd "$TESTS_DIR/.." && pwd)/lib-frontend-mutation-diff.sh"
 STRYKER_CONFIG="$(cd "$TESTS_DIR/../../.." && pwd)/frontend/stryker.config.json"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
 CASE_HOOK=show_case
+# shellcheck source=.github/scripts/lib-frontend-mutation-diff.sh
+. "$LIB"
 
 # --- 一時の git のリポジトリ ---------------------------------------------------
 REPO=""
@@ -303,6 +307,232 @@ if want "config: ほかの値を元のまま写し、incremental を書かない
     for key in testRunner coverageAnalysis ignoreStatic tsconfigFile thresholds tempDirName cleanTempDir; do
         expect_eq "$key を写す" "$(jq -c --arg k "$key" '.[$k]' "$OUT" 2>/dev/null)" "$(jq -c --arg k "$key" '.[$k]' "$STRYKER_CONFIG")"
     done
+fi
+
+# --- 一覧を書く関数と、結果を確かめる関数(lib-frontend-mutation-diff.sh) ---------
+
+SHA40=0123456789abcdef0123456789abcdef01234567
+
+# 使い方: survivors_result <出力> <survivors の JSON の配列>。survivors だけを決めた result.json を書く
+survivors_result() {
+    jq -n --arg sha "$SHA40" --argjson s "$2" '{
+        schema_version: 1, pr: 1234, head_sha: $sha, measured_sha: $sha, status: "measured",
+        counts: {measured: ($s | length), detected: 0, survived: ($s | length), excluded: 0, ignored: 0},
+        survivors_omitted: 0, survivors: $s
+    }' >"$1"
+}
+
+# 使い方: valid_result <出力>。データの形に合う result.json を書く
+valid_result() {
+    jq -n --arg sha "$SHA40" '{
+        schema_version: 1, pr: 1234, head_sha: $sha, measured_sha: $sha, status: "measured",
+        counts: {measured: 5, detected: 3, survived: 2, excluded: 1, ignored: 40},
+        survivors_omitted: 0,
+        survivors: [
+            {file: "src/features/x/y.ts", line: 10, end_line: 12, mutator: "ConditionalExpression",
+             status: "Survived", original: "a > b", replacement: "true"},
+            {file: "src/lib/[id]/(group)/@a+b-c_d.v2.tsx", line: 3, end_line: 3, mutator: "StringLiteral",
+             status: "NoCoverage", original: "\"x\"", replacement: "\"\""}
+        ]
+    }' >"$1"
+}
+
+# 使い方: validate_with <jq の式>。正しい result.json を式で書き換えて fmd_validate_result に渡し、
+# 「rc=<終了コード>」の1行と、標準エラーを出す
+validate_with() {
+    local err rc
+    valid_result "$WORK/v-base.json"
+    jq "$1" "$WORK/v-base.json" >"$WORK/v.json"
+    err=$(fmd_validate_result "$WORK/v.json" 1234 "$SHA40" 2>&1 >/dev/null)
+    rc=$?
+    printf 'rc=%s\n%s' "$rc" "$err"
+}
+
+# 使い方: expect_rejected <名前> <jq の式> <理由の一部>。書き換えた result.json が、その理由で落ちることを確かめる
+expect_rejected() {
+    local got
+    got=$(validate_with "$2")
+    if [[ $got == rc=1* && $got == *"$3"* ]]; then ok "$1"; else ng "$1(理由: [$3] 実際: [$got])"; fi
+}
+
+if want "markdown: 変異ごとに見出しとコードを書く"; then
+    valid_result "$WORK/md1.json"
+    expected=$(cat <<'EOF'
+### 1. frontend/src/features/x/y.ts:10
+
+- 書き換えの種類: ConditionalExpression
+- 生き残り方: テストがすべて通った
+
+書き換える前のコード:
+
+```
+a > b
+```
+
+書き換えたあとのコード:
+
+```
+true
+```
+
+### 2. frontend/src/lib/[id]/(group)/@a+b-c_d.v2.tsx:3
+
+- 書き換えの種類: StringLiteral
+- 生き残り方: この行を通るテストが無い
+
+書き換える前のコード:
+
+```
+"x"
+```
+
+書き換えたあとのコード:
+
+```
+""
+```
+EOF
+)
+    expect_eq "2件の一覧" "$(fmd_survivor_markdown "$WORK/md1.json")" "$expected"
+    survivors_result "$WORK/md1-empty.json" '[]'
+    expect_eq "生き残った変異が無ければ何も書かない" "$(fmd_survivor_markdown "$WORK/md1-empty.json")" ""
+fi
+
+if want "markdown: バッククォートを含むコードのフェンスを長くする"; then
+    survivors_result "$WORK/md2.json" '[{"file":"src/a.ts","line":1,"end_line":2,"mutator":"StringLiteral","status":"Survived","original":"md(`x`)\n```ts\ny\n```","replacement":"````"}]'
+    out=$(fmd_survivor_markdown "$WORK/md2.json")
+    expected_before=$(printf '%s\n' '````' 'md(`x`)' '```ts' 'y' '```' '````')
+    expected_after=$(printf '%s\n' '`````' '````' '`````')
+    before=$(awk '/^書き換える前のコード:$/{f=1;next} /^書き換えたあとのコード:$/{f=0} f && NF' <<<"$out")
+    after=$(awk '/^書き換えたあとのコード:$/{f=1;next} f && NF' <<<"$out")
+    expect_eq "3つ続くバッククォートを含むコードは4つのフェンス" "$before" "$expected_before"
+    expect_eq "4つ続くバッククォートのコードは5つのフェンス" "$after" "$expected_after"
+    survivors_result "$WORK/md2b.json" '[{"file":"src/a.ts","line":1,"end_line":1,"mutator":"StringLiteral","status":"Survived","original":"`a`","replacement":"``"}]'
+    expect_eq "1つか2つ続くバッククォートのコードは3つのフェンス" \
+        "$(fmd_survivor_markdown "$WORK/md2b.json" | grep -c '^```$')" 4
+fi
+
+if want "markdown: 生き残り方を書き分ける"; then
+    survivors_result "$WORK/md3.json" '[
+        {"file":"src/a.ts","line":1,"end_line":1,"mutator":"BooleanLiteral","status":"NoCoverage","original":"true","replacement":"false"},
+        {"file":"src/a.ts","line":2,"end_line":2,"mutator":"BooleanLiteral","status":"Survived","original":"true","replacement":"false"}]'
+    expect_eq "生き残り方の行" "$(fmd_survivor_markdown "$WORK/md3.json" | grep '^- 生き残り方: ')" \
+        "$(printf '%s\n' '- 生き残り方: この行を通るテストが無い' '- 生き残り方: テストがすべて通った')"
+fi
+
+if want "markdown: 20行で切ったコードを、省いた行の1行も含めてフェンスの中に書く"; then
+    code=$(seq -f 'line%g' 1 20; echo '(以下 5 行を省いた)')
+    survivors_result "$WORK/md4.json" "$(jq -n --arg c "$code" '[{file:"src/a.ts",line:1,end_line:25,mutator:"BlockStatement",status:"Survived",original:$c,replacement:"{}"}]')"
+    before=$(awk '/^書き換える前のコード:$/{f=1;next} /^書き換えたあとのコード:$/{f=0} f && NF' <<<"$(fmd_survivor_markdown "$WORK/md4.json")")
+    expect_eq "省いた行がフェンスの中にある" "$before" "$(printf '%s\n' '```' "$code" '```')"
+fi
+
+if want "validate: データの形に合う result.json を通す"; then
+    expect_eq "測った結果" "$(validate_with '.')" "rc=0"
+    expect_eq "測る行が無い結果" \
+        "$(validate_with '.status = "no-lines" | .counts = {measured: 0, detected: 0, survived: 0, excluded: 0, ignored: 0} | .survivors = []')" "rc=0"
+    expect_eq "失敗した結果" \
+        "$(validate_with '.status = "failed" | .failure_reason = "x" | .counts = {measured: 0, detected: 0, survived: 0, excluded: 0, ignored: 0} | .survivors = []')" "rc=0"
+    expect_eq "5000件の一覧と書かなかった1件" \
+        "$(validate_with '.survivors = [range(5000) as $i | .survivors[0]] | .survivors_omitted = 1 | .counts.survived = 5001 | .counts.measured = 5004')" "rc=0"
+    expect_eq "4000文字の日本語のコード" \
+        "$(validate_with '.survivors[0].original = ([range(4000)] | map("あ") | join("")) | .survivors[0].replacement = ([range(4000)] | map("い") | join(""))')" "rc=0"
+fi
+
+if want "validate: schema_version の決まりに外れた result.json を落とす"; then
+    expect_rejected "schema_version が2" '.schema_version = 2' "schema_version が1でない"
+    expect_rejected "schema_version が無い" 'del(.schema_version)' "schema_version が1でない"
+    expect_rejected "オブジェクトでない" '[.]' "オブジェクトでない"
+    # 書き込みが途中で止まった result.json と、値を2つ続けた result.json を通さない
+    valid_result "$WORK/v-one.json"
+    : >"$WORK/v-empty.json"
+    printf ' \n\t\n' >"$WORK/v-space.json"
+    cat "$WORK/v-one.json" "$WORK/v-one.json" >"$WORK/v-two.json"
+    for kind in empty space two; do
+        if fmd_validate_result "$WORK/v-$kind.json" 1234 "$SHA40" 2>"$WORK/v-$kind.err"; then
+            ng "1つの値でない result.json($kind)(通した)"
+        elif grep -q 'result.json が1つの JSON の値でない' "$WORK/v-$kind.err"; then
+            ok "1つの値でない result.json($kind)"
+        else
+            ng "1つの値でない result.json($kind)(理由: [$(cat "$WORK/v-$kind.err")])"
+        fi
+    done
+    printf '%s\n' '{"schema_version":' >"$WORK/v-broken.json"
+    if fmd_validate_result "$WORK/v-broken.json" 1234 "$SHA40" 2>"$WORK/v-broken.err"; then
+        ng "JSON として読めない(通した)"
+    elif grep -q 'result.json を読めません' "$WORK/v-broken.err"; then
+        ok "JSON として読めない"
+    else
+        ng "JSON として読めない(理由: [$(cat "$WORK/v-broken.err")])"
+    fi
+fi
+
+if want "validate: pr と head_sha の決まりに外れた result.json を落とす"; then
+    expect_rejected "pr が違う" '.pr = 1235' "pr が 1234 でない"
+    expect_rejected "pr が文字列" '.pr = "1234"' "pr が 1234 でない"
+    expect_rejected "head_sha が違う" '.head_sha = "fedcba9876543210fedcba9876543210fedcba98"' "head_sha が $SHA40 でない"
+    expect_rejected "head_sha が無い" 'del(.head_sha)' "head_sha が $SHA40 でない"
+fi
+
+if want "validate: status の決まりに外れた result.json を落とす"; then
+    expect_rejected "知らない値" '.status = "passed"' "status が measured no-lines failed のどれでもない"
+    expect_rejected "値の一部" '.status = "measure"' "status が measured no-lines failed のどれでもない"
+    expect_rejected "無い" 'del(.status)' "status が measured no-lines failed のどれでもない"
+fi
+
+if want "validate: counts の決まりに外れた result.json を落とす"; then
+    expect_rejected "負の数" '.counts.excluded = -1' "counts の値が0以上の整数でない"
+    expect_rejected "小数" '.counts.ignored = 1.5' "counts の値が0以上の整数でない"
+    expect_rejected "文字列" '.counts.detected = "3"' "counts の値が0以上の整数でない"
+    expect_rejected "値が無い" 'del(.counts.ignored)' "counts の値が0以上の整数でない"
+    expect_rejected "counts が無い" 'del(.counts)' "counts の値が0以上の整数でない"
+    expect_rejected "measured が和でない" '.counts.measured = 6' "counts の measured が detected と survived の和でない"
+fi
+
+if want "validate: survivors_omitted と survivors の数の決まりに外れた result.json を落とす"; then
+    expect_rejected "survivors_omitted が負の数" '.survivors_omitted = -1' "survivors_omitted が0以上の整数でない"
+    expect_rejected "survivors_omitted が無い" 'del(.survivors_omitted)' "survivors_omitted が0以上の整数でない"
+    expect_rejected "和が survived と違う" '.survivors_omitted = 1' "survivors の数と survivors_omitted の和が counts の survived と同じでない"
+    expect_rejected "一覧が survived より少ない" '.survivors = [.survivors[0]]' "survivors の数と survivors_omitted の和が counts の survived と同じでない"
+    expect_rejected "survivors が配列でない" '.survivors = {}' "survivors が配列でない"
+    expect_rejected "5001件の一覧" \
+        '.survivors = [range(5001) as $i | .survivors[0]] | .counts.survived = 5001 | .counts.measured = 5004' "survivors が5000件を超える"
+fi
+
+if want "validate: file の決まりに外れた result.json を落とす"; then
+    expect_rejected "js のファイル" '.survivors[1].file = "src/a.js"' "survivors の 2 件目の file の形が違う"
+    expect_rejected "frontend/ から始まる" '.survivors[0].file = "frontend/src/a.ts"' "survivors の 1 件目の file の形が違う"
+    expect_rejected "空白を含む" '.survivors[0].file = "src/a b.ts"' "survivors の 1 件目の file の形が違う"
+    expect_rejected "改行のあとに続く" '.survivors[0].file = "src/a.ts\n## x"' "survivors の 1 件目の file の形が違う"
+    expect_rejected "改行で終わる" '.survivors[0].file = "src/a.ts\n"' "survivors の 1 件目の file の形が違う"
+    expect_rejected "数" '.survivors[0].file = 1' "survivors の 1 件目の file の形が違う"
+fi
+
+if want "validate: line と end_line の決まりに外れた result.json を落とす"; then
+    expect_rejected "line が0" '.survivors[0].line = 0' "survivors の 1 件目の line と end_line"
+    expect_rejected "end_line が小数" '.survivors[0].end_line = 12.5' "survivors の 1 件目の line と end_line"
+    expect_rejected "line が文字列" '.survivors[0].line = "10"' "survivors の 1 件目の line と end_line"
+    expect_rejected "line が end_line より大きい" '.survivors[1].line = 4' "survivors の 2 件目の line と end_line"
+fi
+
+if want "validate: mutator の決まりに外れた result.json を落とす"; then
+    expect_rejected "空白を含む" '.survivors[0].mutator = "Conditional Expression"' "survivors の 1 件目の mutator の形が違う"
+    expect_rejected "65文字" '.survivors[0].mutator = ([range(65)] | map("a") | join(""))' "survivors の 1 件目の mutator の形が違う"
+    expect_rejected "空" '.survivors[0].mutator = ""' "survivors の 1 件目の mutator の形が違う"
+    expect_rejected "改行のあとに続く" '.survivors[0].mutator = "Foo\nbar"' "survivors の 1 件目の mutator の形が違う"
+    expect_eq "64文字は通す" "$(validate_with '.survivors[0].mutator = ([range(64)] | map("a") | join(""))')" "rc=0"
+fi
+
+if want "validate: survivors の status の決まりに外れた result.json を落とす"; then
+    expect_rejected "Killed" '.survivors[0].status = "Killed"' "survivors の 1 件目の status が Survived と NoCoverage のどちらでもない"
+    expect_rejected "値の一部" '.survivors[1].status = "Coverage"' "survivors の 2 件目の status が Survived と NoCoverage のどちらでもない"
+    expect_rejected "無い" 'del(.survivors[0].status)' "survivors の 1 件目の status が Survived と NoCoverage のどちらでもない"
+fi
+
+if want "validate: original と replacement の決まりに外れた result.json を落とす"; then
+    expect_rejected "original が4001文字" '.survivors[0].original = ([range(4001)] | map("あ") | join(""))' "survivors の 1 件目の original か replacement が4000文字以下の文字列でない"
+    expect_rejected "replacement が4001文字" '.survivors[1].replacement = ([range(4001)] | map("a") | join(""))' "survivors の 2 件目の original か replacement が4000文字以下の文字列でない"
+    expect_rejected "replacement が無い" 'del(.survivors[0].replacement)' "survivors の 1 件目の original か replacement が4000文字以下の文字列でない"
 fi
 
 # --- 入口 -----------------------------------------------------------------------

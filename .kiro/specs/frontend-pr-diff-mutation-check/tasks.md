@@ -24,7 +24,7 @@
   - _対象の部品: stryker-changed-lines-ignorer.mjs_
 
 - [ ] 2. 結果を数え、生き残った変異の一覧と要約を書く
-- [ ] 2.1 一覧を書く関数と、結果を確かめる関数を作る
+- [x] 2.1 一覧を書く関数と、結果を確かめる関数を作る
 
   Claude は、`lib-frontend-mutation-diff.sh` を作り、関数 `fmd_survivor_markdown` と `fmd_validate_result` を書く。Claude は、2つの関数を確かめる場合を、テスト `test-frontend-mutation-diff.sh` に足す。
   - 完了の確かめ方: テスト `test-frontend-mutation-diff.sh` の、名前が `markdown:` か `validate:` で始まる場合がすべて通る
