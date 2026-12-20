@@ -21,5 +21,4 @@ export * from "@/components/ui/ScrollToTopButton";
 export * from "@/components/ui/Select";
 export * from "@/components/ui/Switch";
 export * from "@/components/ui/TextField";
-export * from "@/components/ui/ThemeSwitch";
 export * from "@/components/ui/UserMenu";
