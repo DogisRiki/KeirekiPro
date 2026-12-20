@@ -91,7 +91,7 @@
   - _要件: 5.1_
 
 - [ ] 6. Issue のワークフローをつなぎ、スクリプトのテストを CI で流す
-- [ ] 6.1 テストを足す作業の Issue のワークフローを作る
+- [x] 6.1 テストを足す作業の Issue のワークフローを作る
 
   Claude は、`frontend-mutation-issue.yaml` を、design.md の部品「frontend-mutation-issue.yaml」のとおりに作る。Claude は、`workflow_run` の行に、design.md に書いた zizmor の注釈を付ける。
   - 完了の確かめ方: actionlint と zizmor と `check-action-pinning.sh` が、手元で指摘無しに終わる。ジョブ `file` が、テスト `test-frontend-mutation-issue.sh` を流してから `survivors` を呼ぶ
