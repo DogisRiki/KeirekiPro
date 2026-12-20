@@ -69,7 +69,7 @@
   - _対象の部品: frontend-mutation-issue.sh_
   - _依存: 2.1_
 
-- [ ] 5.2 Issue を作るかどうかを判定する
+- [x] 5.2 Issue を作るかどうかを判定する
 
   Claude は、サブコマンド `survivors` の、design.md の部品「frontend-mutation-issue.sh」に書いた手順1から5を書く。手順1から5は、PR がマージされたか、同じ PR の Issue がすでにあるか、最新の検査の実行が成功で終わったか、成果物が確認に通るか、生き残った変異があるかを順に確かめ、Issue を作るかどうかを決める手順である。
   - 完了の確かめ方: テスト `test-frontend-mutation-issue.sh` の、下に挙げた `survivors:` の場合がすべて通る

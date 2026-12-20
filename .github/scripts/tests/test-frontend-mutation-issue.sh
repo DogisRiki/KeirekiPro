@@ -3,6 +3,7 @@
 # frontend-mutation-issue.sh(変異テストの結果から Issue を作るスクリプト)の自動テスト
 #
 # gh を偽物に替える。偽の gh は、場合ごとに $FAKE_DIR/api に置いた JSON を API の答えとして返し、
+# --paginate が無い呼び出しには続けて書いたページの最初のページだけを返し、
 # $FAKE_DIR/artifacts に置いたフォルダを成果物として取り出し、呼ばれた引数を $FAKE_DIR/gh.log に記録する。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
 #
@@ -53,7 +54,11 @@ if [ "$1" = api ]; then
     done
     f="$FAKE_DIR/api/$(printf '%s' "$path" | tr '/?&=' '____')"
     [ -f "$f" ] || exit 1
-    cat "$f"
+    # --paginate が無ければ、続けて書いたページのうち、最初のページだけを返す
+    case " $* " in
+    *" --paginate "*) cat "$f" ;;
+    *) jq -c -n input "$f" ;;
+    esac
     exit
 fi
 exit 1
@@ -198,6 +203,194 @@ if want "resolve-run: 成果物を取り出せなければ1で終わる"; then
     expect_eq "pr が番号でなければ PR を読まない" "$(grep -c "pulls/" "$FAKE_DIR/gh.log")" 0
 fi
 
+# --- survivors -------------------------------------------------------------------
+
+PR_NUM=42
+ISSUES_PATH="repos/$REPO_NAME/issues?labels=mutation-survivors&state=all"
+RUNS_PATH="repos/$REPO_NAME/actions/workflows/frontend-mutation-diff.yaml/runs?head_sha=$SHA_A&event=pull_request"
+MARK_42='<!-- frontend-mutation-diff-issue: pr=42 -->'
+
+# 使い方: result_json [<survived>] [<status>]。PR 42 の最後のコミット SHA_A を測った result.json を書く。
+# 生き残った変異は src/a.ts の3行目から数えて <survived> 件(既定は1件)
+result_json() {
+    local n=${1:-1} status=${2:-measured}
+    jq -n -c --argjson n "$n" --arg status "$status" --arg head "$SHA_A" --arg measured "$SHA_B" '{
+        schema_version: 1, pr: 42, head_sha: $head, measured_sha: $measured, status: $status,
+        counts: {measured: ($n + 2), detected: 2, survived: $n, excluded: 0, ignored: 5},
+        survivors_omitted: 0,
+        survivors: [range($n) | {file: "src/a.ts", line: (. + 3), end_line: (. + 3), mutator: "ConditionalExpression",
+                                  status: "Survived", original: "a > b", replacement: "true"}]
+    }'
+}
+
+# 使い方: survivors_fake。Issue を作る条件をすべて満たす答えを置く。場合ごとに、1つだけを置き換えて確かめる
+survivors_fake() {
+    reset_fake
+    api_resp "repos/$REPO_NAME/pulls/$PR_NUM" \
+        "{\"number\":42,\"merged_at\":\"2026-12-20T00:00:00Z\",\"head\":{\"sha\":\"$SHA_A\"}}"
+    api_resp "$ISSUES_PATH" '[]'
+    api_resp "$RUNS_PATH" "{\"total_count\":1,\"workflow_runs\":[
+        {\"id\":700,\"run_attempt\":1,\"status\":\"completed\",\"conclusion\":\"success\",\"run_started_at\":\"2026-12-19T10:00:00Z\",\"html_url\":\"https://github.com/$REPO_NAME/actions/runs/700\"}]}"
+    artifact frontend-mutation-diff-result-1 "$(result_json)"
+    api_resp "repos/$REPO_NAME/pulls/$PR_NUM/files" '[{"filename":"frontend/src/a.ts"},{"filename":"README.md"}]'
+}
+
+# 使い方: expect_no_issue <名前>。Issue を作っていないことを確かめる
+expect_no_issue() {
+    expect_eq "$1: Issue を作らない" "$(grep -c '^issue ' "$FAKE_DIR/gh.log")" 0
+}
+
+if want "survivors: 条件をすべて満たせば Issue を作る段に進む"; then
+    survivors_fake
+    run_issue survivors 42
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "Issue を作る段に進む" "$OUT" "PR 42 で生き残った変異の Issue を作ります"
+fi
+
+if want "survivors: マージされていない PR では作らない"; then
+    survivors_fake
+    api_resp "repos/$REPO_NAME/pulls/$PR_NUM" "{\"number\":42,\"merged_at\":null,\"head\":{\"sha\":\"$SHA_A\"}}"
+    run_issue survivors 42
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "理由" "$OUT" "PR 42 はマージされていないので、Issue を作りません"
+    expect_no_issue "マージされていない PR"
+    expect_eq "Issue の一覧を読まない" "$(grep -c 'issues?' "$FAKE_DIR/gh.log")" 0
+fi
+
+if want "survivors: HTML のコメントのある Issue があれば作らない"; then
+    survivors_fake
+    # 閉じた Issue と、2つめのページにある Issue も探す。ページは --paginate で続けて返る
+    jq -n -c --arg mark "$MARK_42" '[{number: 5, state: "open", user: {login: "github-actions[bot]"}, body: "<!-- frontend-mutation-diff-issue: pr=421 -->"}],
+        [{number: 6, state: "closed", user: {login: "github-actions[bot]"}, body: ($mark + "\n本文")}]' >"$WORK/issues.json"
+    api_resp "$ISSUES_PATH" "$(cat "$WORK/issues.json")"
+    run_issue survivors 42
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "理由" "$OUT" "PR 42 の Issue はすでにあるので、Issue を作りません"
+    expect_no_issue "Issue がある"
+    if grep -qx -- "api $ISSUES_PATH --paginate" "$FAKE_DIR/gh.log"; then
+        ok "閉じた Issue も含めて、すべてのページを読む"
+    else
+        ng "閉じた Issue も含めて、すべてのページを読む(記録: [$(cat "$FAKE_DIR/gh.log")])"
+    fi
+fi
+
+if want "survivors: github-actions[bot] でない利用者が書いた HTML のコメントでは止まらない"; then
+    survivors_fake
+    jq -n -c --arg mark "$MARK_42" '[{number: 7, state: "open", user: {login: "someone"}, body: $mark},
+        {number: 8, state: "open", user: {login: "github-actions[bot]"}, body: "<!-- frontend-mutation-diff-issue: pr=421 -->"},
+        {number: 9, state: "open", user: {login: "github-actions[bot]"}, body: null}]' >"$WORK/issues.json"
+    api_resp "$ISSUES_PATH" "$(cat "$WORK/issues.json")"
+    run_issue survivors 42
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "Issue を作る段に進む" "$OUT" "PR 42 で生き残った変異の Issue を作ります"
+fi
+
+if want "survivors: run_started_at で最新の実行を選ぶ"; then
+    survivors_fake
+    # 番号の大きい実行より、あとに始まった実行を選ぶ。最新の実行は、2つめのページにある2回目の試行
+    api_resp "$RUNS_PATH" "{\"total_count\":3,\"workflow_runs\":[
+        {\"id\":900,\"run_attempt\":1,\"status\":\"completed\",\"conclusion\":\"success\",\"run_started_at\":\"2026-12-19T09:00:00Z\",\"html_url\":\"u900\"},
+        {\"id\":850,\"run_attempt\":1,\"status\":\"completed\",\"conclusion\":\"success\",\"run_started_at\":\"2026-12-19T10:00:00Z\",\"html_url\":\"u850\"}]}
+        {\"total_count\":3,\"workflow_runs\":[
+        {\"id\":800,\"run_attempt\":2,\"status\":\"completed\",\"conclusion\":\"success\",\"run_started_at\":\"2026-12-19T11:00:00Z\",\"html_url\":\"u800\"}]}"
+    artifact frontend-mutation-diff-result-2 "$(result_json)"
+    run_issue survivors 42
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "Issue を作る段に進む" "$OUT" "PR 42 で生き残った変異の Issue を作ります"
+    expect_eq "最新の実行の、その試行の成果物を取り出す" \
+        "$(grep '^run download' "$FAKE_DIR/gh.log" | cut -d' ' -f3-7)" "800 -R $REPO_NAME -n frontend-mutation-diff-result-2"
+fi
+
+if want "survivors: 最新の実行が成功でなければ、前の実行が成功でも作らない"; then
+    survivors_fake
+    for conclusion in failure cancelled; do
+        api_resp "$RUNS_PATH" "{\"total_count\":2,\"workflow_runs\":[
+            {\"id\":701,\"run_attempt\":1,\"status\":\"completed\",\"conclusion\":\"$conclusion\",\"run_started_at\":\"2026-12-19T11:00:00Z\",\"html_url\":\"u701\"},
+            {\"id\":700,\"run_attempt\":1,\"status\":\"completed\",\"conclusion\":\"success\",\"run_started_at\":\"2026-12-19T10:00:00Z\",\"html_url\":\"u700\"}]}"
+        run_issue survivors 42
+        expect_eq "$conclusion: 終了コードが0" "$RC" 0
+        expect_eq "$conclusion: 理由" "$OUT" "PR 42 の最後のコミットの最新の検査の実行が成功で終わっていないので、Issue を作りません"
+    done
+    expect_no_issue "最新の実行が成功でない"
+    expect_eq "成果物を取り出さない" "$(grep -c '^run download' "$FAKE_DIR/gh.log")" 0
+fi
+
+if want "survivors: 終わっていない実行では作らない"; then
+    survivors_fake
+    api_resp "$RUNS_PATH" "{\"total_count\":2,\"workflow_runs\":[
+        {\"id\":701,\"run_attempt\":1,\"status\":\"in_progress\",\"conclusion\":null,\"run_started_at\":\"2026-12-19T11:00:00Z\",\"html_url\":\"u701\"},
+        {\"id\":700,\"run_attempt\":1,\"status\":\"completed\",\"conclusion\":\"success\",\"run_started_at\":\"2026-12-19T10:00:00Z\",\"html_url\":\"u700\"}]}"
+    run_issue survivors 42
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "理由" "$OUT" "PR 42 の最後のコミットの最新の検査の実行が終わっていないので、Issue を作りません。実行が終わったときに、もう一度判定します"
+    expect_no_issue "終わっていない実行"
+    api_resp "$RUNS_PATH" '{"total_count":0,"workflow_runs":[]}'
+    run_issue survivors 42
+    expect_eq "実行が無くても終了コードが0" "$RC" 0
+    expect_eq "実行が無いときの理由" "$OUT" "PR 42 の最後のコミット($SHA_A)の検査の実行が無いので、Issue を作りません"
+fi
+
+if want "survivors: 生き残った変異が0なら作らない"; then
+    survivors_fake
+    artifact frontend-mutation-diff-result-1 "$(result_json 0)"
+    run_issue survivors 42
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "理由" "$OUT" "PR 42 で生き残った変異は無いので、Issue を作りません"
+    expect_no_issue "生き残った変異が0"
+fi
+
+if want "survivors: no-lines なら作らない"; then
+    survivors_fake
+    artifact frontend-mutation-diff-result-1 "$(result_json 0 no-lines)"
+    run_issue survivors 42
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "理由" "$OUT" "PR 42 には測る行が無かったので、Issue を作りません"
+    expect_no_issue "no-lines"
+fi
+
+if want "survivors: 確認に通らない成果物で1で終わる"; then
+    survivors_fake
+    # 別の PR の結果
+    artifact frontend-mutation-diff-result-1 "$(result_json | jq -c '.pr = 43')"
+    run_issue survivors 42
+    expect_eq "別の PR の結果で終了コードが1" "$RC" 1
+    if grep -q 'pr が 42 でない' "$WORK/stderr" && grep -q '^frontend-mutation-issue.sh: 実行 700 の成果物が確認に通りません$' "$WORK/stderr"; then
+        ok "別の PR の結果で理由を書く"
+    else
+        ng "別の PR の結果で理由を書く(標準エラー: [$(cat "$WORK/stderr")])"
+    fi
+    # 見出しに改行を挟んだファイルの名前
+    artifact frontend-mutation-diff-result-1 "$(result_json | jq -c '.survivors[0].file = "src/a.ts\n### 2. x.ts"')"
+    run_issue survivors 42
+    expect_eq "file の形が違えば終了コードが1" "$RC" 1
+    expect_no_issue "確認に通らない成果物"
+fi
+
+if want "survivors: PR で変えていないファイルの変異で1で終わる"; then
+    survivors_fake
+    artifact frontend-mutation-diff-result-1 "$(result_json 2 | jq -c '.survivors[1].file = "src/b.ts"')"
+    # 2つめのページに src/c.ts があっても、src/b.ts は無い
+    api_resp "repos/$REPO_NAME/pulls/$PR_NUM/files" '[{"filename":"frontend/src/a.ts"}] [{"filename":"frontend/src/c.ts"},{"filename":"src/b.ts"}]'
+    run_issue survivors 42
+    expect_eq "終了コードが1" "$RC" 1
+    expect_eq "理由" "$(cat "$WORK/stderr")" "frontend-mutation-issue.sh: 実行 700 の成果物に、PR 42 で変えていないファイルの変異があります: src/b.ts"
+    expect_no_issue "変えていないファイル"
+    # 2つめのページにあるファイルの変異は通す
+    api_resp "repos/$REPO_NAME/pulls/$PR_NUM/files" '[{"filename":"frontend/src/a.ts"}] [{"filename":"frontend/src/b.ts"}]'
+    run_issue survivors 42
+    expect_eq "2つめのページのファイルなら終了コードが0" "$RC" 0
+    expect_eq "2つめのページのファイルなら Issue を作る段に進む" "$OUT" "PR 42 で生き残った変異の Issue を作ります"
+fi
+
+if want "survivors: API の失敗で1で終わる"; then
+    survivors_fake
+    rm "$FAKE_DIR/api/$(printf '%s' "$RUNS_PATH" | tr '/?&=' '____')"
+    run_issue survivors 42
+    expect_eq "終了コードが1" "$RC" 1
+    expect_eq "理由" "$(cat "$WORK/stderr")" "frontend-mutation-issue.sh: PR 42 の検査の実行を読めません"
+    expect_no_issue "API の失敗"
+fi
+
 # --- gh の打ち切り ----------------------------------------------------------------
 
 if want "gh が返らなければ打ち切って1で終わる"; then
@@ -225,6 +418,10 @@ if want "引数の誤りで終了コード2を返す"; then
     expect_eq "resolve-push の引数が無い" "$RC" 2
     run_issue resolve-run 0x1
     expect_eq "resolve-run の番号が数でない" "$RC" 2
+    run_issue survivors 0
+    expect_eq "survivors の PR の番号が1以上の数でない" "$RC" 2
+    run_issue survivors
+    expect_eq "survivors の引数が無い" "$RC" 2
     OUT=$(GITHUB_REPOSITORY='' bash "$SCRIPT" resolve-push "$SHA_A" 2>/dev/null)
     expect_eq "GITHUB_REPOSITORY が無い" "$?" 2
     expect_eq "引数の誤りでは gh を呼ばない" "$(wc -l <"$FAKE_DIR/gh.log" | tr -d ' ')" 0

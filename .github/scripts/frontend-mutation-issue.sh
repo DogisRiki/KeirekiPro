@@ -15,8 +15,11 @@
 #     検査のワークフローの pull_request の実行が成功で終わったときだけ、その実行の成果物の
 #     result.json の pr を読み、PR の head.sha が実行の head_sha と同じときだけ番号を書く。
 #     どれかに当たらなければ、何も書かずに0で終わる。
+#   survivors <pr>
+#     マージされた PR の、最後のコミットの最新の検査の結果に生き残った変異があり、その PR の Issue が
+#     まだ無いときだけ、テストを足す作業の Issue を作る。作らないときは、理由を標準出力に書いて0で終わる。
 #
-# 終了コード: 0 = 終えた(番号を書いたか、書かなかった)、1 = API の呼び出しか成果物の読み取りに失敗した、
+# 終了コード: 0 = 終えた(番号を書いたか、書かなかった)、1 = API の呼び出しか、成果物の読み取りか確認に失敗した、
 #             2 = 使い方の誤り
 #
 # gh と jq と timeout が要る。環境変数 GITHUB_REPOSITORY(owner/name)と GH_TOKEN が要る。
@@ -36,6 +39,7 @@ usage() {
 使い方:
   frontend-mutation-issue.sh resolve-push <sha>
   frontend-mutation-issue.sh resolve-run <run_id>
+  frontend-mutation-issue.sh survivors <pr>
 EOF
     exit 2
 }
@@ -100,6 +104,78 @@ cmd_resolve_run() {
     echo "$pr"
 }
 
+# 終えた理由を標準出力に書いて0で終わる
+done_with() {
+    echo "$*"
+    exit 0
+}
+
+# PR <pr> の Issue の本文の1行目に書く HTML のコメント
+issue_marker() {
+    printf '<!-- frontend-mutation-diff-issue: pr=%s -->' "$1"
+}
+
+cmd_survivors() {
+    [ "$#" -eq 1 ] || usage
+    local pr=$1 pull head_sha issues runs run id attempt files outside
+    [[ $pr =~ ^[1-9][0-9]*$ ]] || usage
+    require_repo
+
+    # 1. マージされた PR か
+    pull=$(gh_call api "repos/$GITHUB_REPOSITORY/pulls/$pr") || fail "PR $pr を読めません"
+    jq -e '.merged_at != null' <<<"$pull" >/dev/null || done_with "PR $pr はマージされていないので、Issue を作りません"
+    head_sha=$(jq -r '.head.sha' <<<"$pull")
+    [[ $head_sha =~ ^[0-9a-f]{40}$ ]] || fail "PR $pr の head.sha が読めません"
+
+    # 2. 同じ PR の Issue が、github-actions[bot] の作った Issue にすでにあるか。閉じた Issue も探す。
+    #    --paginate はページごとの配列を続けて書くので、-s でまとめる
+    issues=$(gh_call api "repos/$GITHUB_REPOSITORY/issues?labels=mutation-survivors&state=all" --paginate) \
+        || fail "ラベル mutation-survivors の Issue を読めません"
+    if jq -e -s --arg mark "$(issue_marker "$pr")" '
+        add // [] | any(.[]; .user.login == "github-actions[bot]" and ((.body // "") | contains($mark)))
+    ' <<<"$issues" >/dev/null; then
+        done_with "PR $pr の Issue はすでにあるので、Issue を作りません"
+    fi
+
+    # 3. PR の最後のコミットの、最新の検査の実行が成功で終わったか
+    runs=$(gh_call api "repos/$GITHUB_REPOSITORY/actions/workflows/frontend-mutation-diff.yaml/runs?head_sha=$head_sha&event=pull_request" --paginate) \
+        || fail "PR $pr の検査の実行を読めません"
+    run=$(jq -c -s '[.[].workflow_runs[]] | sort_by(.run_started_at) | last // empty' <<<"$runs") \
+        || fail "PR $pr の検査の実行の一覧を読めません"
+    [ -n "$run" ] || done_with "PR $pr の最後のコミット($head_sha)の検査の実行が無いので、Issue を作りません"
+    jq -e '.status == "completed"' <<<"$run" >/dev/null \
+        || done_with "PR $pr の最後のコミットの最新の検査の実行が終わっていないので、Issue を作りません。実行が終わったときに、もう一度判定します"
+    jq -e '.conclusion == "success"' <<<"$run" >/dev/null \
+        || done_with "PR $pr の最後のコミットの最新の検査の実行が成功で終わっていないので、Issue を作りません"
+    id=$(jq -r '.id' <<<"$run")
+    attempt=$(jq -r '.run_attempt' <<<"$run")
+    [[ $id =~ ^[1-9][0-9]*$ && $attempt =~ ^[1-9][0-9]*$ ]] || fail "PR $pr の検査の実行の番号が読めません"
+
+    # 4. 成果物が確認に通り、生き残った変異のファイルが PR で変えたファイルに入るか
+    FMD_TMP=$(mktemp -d) || fail "一時のフォルダを作れません"
+    trap 'rm -rf "$FMD_TMP"' EXIT
+    gh_call run download "$id" -R "$GITHUB_REPOSITORY" -n "frontend-mutation-diff-result-$attempt" -D "$FMD_TMP" \
+        || fail "実行 $id の成果物 frontend-mutation-diff-result-$attempt を取り出せません"
+    RESULT=$FMD_TMP/result.json
+    fmd_validate_result "$RESULT" "$pr" "$head_sha" || fail "実行 $id の成果物が確認に通りません"
+    files=$(gh_call api "repos/$GITHUB_REPOSITORY/pulls/$pr/files" --paginate) || fail "PR $pr の変えたファイルを読めません"
+    outside=$(jq -r -s --slurpfile r "$RESULT" '
+        [.[][].filename] as $changed
+        | [$r[0].survivors[].file | select(("frontend/" + .) as $f | any($changed[]; . == $f) | not)]
+        | unique | join(" ")
+    ' <<<"$files") || fail "PR $pr の変えたファイルの一覧を読めません"
+    [ -z "$outside" ] || fail "実行 $id の成果物に、PR $pr で変えていないファイルの変異があります: $outside"
+
+    # 5. 生き残った変異があるか
+    if jq -e '.status == "no-lines"' "$RESULT" >/dev/null; then
+        done_with "PR $pr には測る行が無かったので、Issue を作りません"
+    fi
+    if jq -e '.counts.survived == 0' "$RESULT" >/dev/null; then
+        done_with "PR $pr で生き残った変異は無いので、Issue を作りません"
+    fi
+    echo "PR $pr で生き残った変異の Issue を作ります"
+}
+
 main() {
     [ "$#" -ge 1 ] || usage
     local sub=$1
@@ -107,6 +183,7 @@ main() {
     case $sub in
     resolve-push) cmd_resolve_push "$@" ;;
     resolve-run) cmd_resolve_run "$@" ;;
+    survivors) cmd_survivors "$@" ;;
     *) usage ;;
     esac
 }
