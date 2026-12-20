@@ -60,7 +60,7 @@
   - _要件: 1.1, 1.4, 1.5, 1.6, 2.1, 2.3, 2.4, 2.5, 5.4_
 
 - [ ] 5. 2種類の Issue を作るスクリプトを作る
-- [ ] 5.1 PR の番号を求めるサブコマンドを作る (並行可)
+- [x] 5.1 PR の番号を求めるサブコマンドを作る (並行可)
 
   Claude は、Issue のスクリプト `frontend-mutation-issue.sh` を作り、`lib-frontend-mutation-diff.sh` を読み込む入口と、サブコマンド `resolve-push` と `resolve-run` を書く。スクリプトは、`gh` の呼び出しを1回ごとに60秒で打ち切る。Claude は、テスト `test-frontend-mutation-issue.sh` を作り、`gh` を偽物に差し替える。偽の `gh` は、場合ごとに用意した JSON と成果物を返し、呼ばれた引数を記録する。Issue を作るかどうかの判定と、2種類の Issue を作る処理を確かめるタスク5.2から5.4の場合も、この偽の `gh` を使う。Claude は、このテストをコンテナで流すコマンドを、テストのファイルの冒頭に書く。そのコマンドは、`.github/CLAUDE.md` の「シェルのスクリプトのテスト」のコマンドの `apk add` に `tzdata` を足した形にする。alpine には時間帯の情報が無く、提案する作業の Issue を作るタスク5.4で `TZ=Asia/Tokyo` を指定しても、エラーも警告も出さずに UTC の時刻で日が求められるためである。
   - 完了の確かめ方: テスト `test-frontend-mutation-issue.sh` の、名前が `resolve-push:` か `resolve-run:` で始まる場合がすべて通る
