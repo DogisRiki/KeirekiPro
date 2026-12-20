@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { Route, Routes, useNavigate } from "react-router";
+import { Link, Route, Routes, useLocation, useNavigate } from "react-router";
 import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
@@ -528,5 +528,67 @@ describe("AnnouncementComposeContainer", () => {
         await user.click(await screen.findByRole("button", { name: "戻る" }));
         expect(await screen.findByRole("textbox", { name: "件名" })).toHaveValue("直した件名");
         expect(screen.getByRole("radio", { name: "ユーザーを指定" })).toBeChecked();
+    });
+
+    it("入力にエラーがあると、いちばん上のエラーの欄まで画面を移す", async () => {
+        const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+        presetDraft({ ...mailDraft, channel: null, body: "" });
+        const { user } = renderCompose();
+        await screen.findByRole("radiogroup", { name: "配信方法" });
+        // 配信方法の欄の見出しが、エラーのときに Mui-error のクラスが付く最初の要素になる
+        const channelLabel = document.getElementById("announcement-channel-label") as HTMLElement;
+        channelLabel.getBoundingClientRect = () => ({ top: 700 }) as DOMRect;
+
+        await clickConfirm(user);
+
+        expect(screen.getByText("配信方法を選択してください。")).toBeInTheDocument();
+        expect(scrollTo).toHaveBeenCalledTimes(1);
+        expect(scrollTo).toHaveBeenCalledWith({ top: 620, behavior: "smooth" });
+        scrollTo.mockRestore();
+    });
+});
+
+describe("AnnouncementComposeContainer の確認の画面への移り方", () => {
+    beforeEach(() => {
+        resetStoresAndMocks([]);
+        useAnnouncementDraftStore.getState().resetDraft();
+        vi.mocked(protectedFetch).mockReset();
+        vi.mocked(protectedFetch).mockImplementation(createComposeResponder() as typeof protectedFetch);
+    });
+
+    /** 受け取った location.state を出す、確認する画面の代わり */
+    const ConfirmStub = () => <div>確認する画面 {JSON.stringify(useLocation().state)}</div>;
+
+    it.each([
+        {
+            title: "URL で直接開いたときは、直接開いたことを確認の画面に渡す",
+            route: "/admin/announcements/new",
+            direct: true,
+        },
+        {
+            title: "アプリの中で移ってきたときは、直接開いていないことを確認の画面に渡す",
+            route: "/admin",
+            direct: false,
+        },
+    ])("$title", async ({ route, direct }) => {
+        presetDraft(mailDraft);
+        const { user } = renderWithProviders(
+            <Routes>
+                <Route path="/admin" element={<Link to="/admin/announcements/new">新規配信へ</Link>} />
+                <Route path="/admin/announcements/new" element={<AnnouncementComposeContainer />} />
+                <Route path="/admin/announcements/confirm" element={<ConfirmStub />} />
+            </Routes>,
+            { route },
+        );
+        if (!direct) {
+            await user.click(await screen.findByRole("link", { name: "新規配信へ" }));
+        }
+
+        await screen.findByRole("radiogroup", { name: "配信方法" });
+        await user.click(screen.getByRole("button", { name: "確認画面へ" }));
+
+        expect(
+            await screen.findByText(`確認する画面 ${JSON.stringify({ composeOpenedDirectly: direct })}`),
+        ).toBeInTheDocument();
     });
 });

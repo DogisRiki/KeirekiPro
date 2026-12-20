@@ -14,8 +14,8 @@ import {
     Typography,
 } from "@mui/material";
 import dayjs from "dayjs";
-import { useEffect, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { Button, Checkbox, DatePicker, DateTimePicker, Loading, Select, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
@@ -40,6 +40,7 @@ import {
     useUndeliverableCount,
     validateDraft,
 } from "@/features/admin";
+import { useScrollToFirstError } from "@/hooks";
 import type { AnnouncementChannel } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
@@ -72,6 +73,7 @@ const Section = ({ title, action, children }: { title: string; action?: ReactNod
  */
 export const AnnouncementComposeContainer = () => {
     const navigate = useNavigate();
+    const { key } = useLocation();
     const [searchParams, setSearchParams] = useSearchParams();
     const fromId = searchParams.get("from");
     const source = useAnnouncementDetail(fromId);
@@ -92,6 +94,8 @@ export const AnnouncementComposeContainer = () => {
         updateDraft,
     } = useAnnouncementDraftStore();
     const { errors, setErrors, clearErrors } = useErrorMessageStore();
+    const formRef = useRef<HTMLDivElement>(null);
+    useScrollToFirstError(formRef, errors);
 
     const purposes = catalog.data?.purposes ?? [];
     const placeholders = catalog.data?.placeholders ?? [];
@@ -155,12 +159,14 @@ export const AnnouncementComposeContainer = () => {
             return;
         }
         preview.mutate(toAnnouncementInput(draft), {
-            onSuccess: () => navigate(paths.admin.announcementConfirm),
+            // 確認の画面に、この画面を URL で直接開いたか(履歴にアプリの前の画面が無いか)を渡す
+            onSuccess: () =>
+                navigate(paths.admin.announcementConfirm, { state: { composeOpenedDirectly: key === "default" } }),
         });
     };
 
     return (
-        <Box>
+        <Box ref={formRef}>
             <Section title="テンプレート">
                 <FormControl fullWidth>
                     <InputLabel id="announcement-template-label" shrink>

@@ -1,7 +1,7 @@
 import { Alert, Box, Typography } from "@mui/material";
 import dayjs from "dayjs";
 import { useState } from "react";
-import { Navigate, generatePath, useNavigate } from "react-router";
+import { Navigate, generatePath, useLocation, useNavigate } from "react-router";
 
 import { Autocomplete, Button, Loading, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
@@ -27,7 +27,8 @@ import {
     useSendAnnouncementTestMail,
 } from "@/features/admin";
 import type { DraftTemplateSnapshot } from "@/features/admin";
-import { useDebouncedValue } from "@/hooks";
+import { useDebouncedValue, useGoBack } from "@/hooks";
+import type { GoBackState } from "@/hooks";
 import type { AnnouncementPreviewResponseRecipientsItem } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { useErrorMessageStore, useUserAuthStore } from "@/stores";
 
@@ -56,6 +57,14 @@ const recipientLabel = (recipient: AnnouncementPreviewResponseRecipientsItem) =>
  */
 export const AnnouncementConfirmContainer = () => {
     const navigate = useNavigate();
+    const backToCompose = useGoBack(paths.admin.announcementNew);
+    // 送る画面を URL で直接開いたときは、送る画面の前にアプリの画面が無い
+    const { state } = useLocation();
+    const composeOpenedDirectly =
+        typeof state === "object" &&
+        state !== null &&
+        "composeOpenedDirectly" in state &&
+        state.composeOpenedDirectly === true;
     const { draft, resetDraft } = useAnnouncementDraftStore();
     const { errors, clearErrors } = useErrorMessageStore();
     const adminEmail = useUserAuthStore((state) => state.user?.email ?? null);
@@ -104,9 +113,16 @@ export const AnnouncementConfirmContainer = () => {
         .filter(([field]) => field !== "testMail")
         .flatMap(([, messages]) => messages);
 
-    /** 送った記録の中身の画面に移り、書きかけを空にする */
+    /**
+     * 送った記録の中身の画面に移り、書きかけを空にする
+     * 確認の画面は履歴から外し、中身の画面の戻るでは、空になった送る画面も飛ばして、その前の画面に戻る
+     */
     const finish = (announcementId: string) => {
-        navigate(generatePath(paths.admin.announcementDetail, { id: announcementId }));
+        const backState: GoBackState | undefined = composeOpenedDirectly ? undefined : { backSteps: 2 };
+        navigate(generatePath(paths.admin.announcementDetail, { id: announcementId }), {
+            replace: true,
+            state: backState,
+        });
         resetDraft();
     };
 
@@ -265,7 +281,7 @@ export const AnnouncementConfirmContainer = () => {
             )}
 
             <Box sx={{ display: "flex", justifyContent: "center", gap: 2 }}>
-                <Button variant="outlined" onClick={() => navigate(paths.admin.announcementNew)} sx={{ width: 160 }}>
+                <Button variant="outlined" onClick={backToCompose} sx={{ width: 160 }}>
                     戻る
                 </Button>
                 <Button

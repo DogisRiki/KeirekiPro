@@ -1,4 +1,5 @@
 export * from "@/components/ui/Autocomplete";
+export * from "@/components/ui/BackButton";
 export * from "@/components/ui/BrandIcon";
 export * from "@/components/ui/Button";
 export * from "@/components/ui/Checkbox";

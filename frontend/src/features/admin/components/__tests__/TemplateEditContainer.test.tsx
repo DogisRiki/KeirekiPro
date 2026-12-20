@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { Route, Routes } from "react-router";
+import { Link, Route, Routes, useNavigate } from "react-router";
 import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
@@ -32,6 +32,40 @@ const renderEdit = (route: string) =>
             <Route path="/admin/templates/:id" element={<TemplateEditContainer />} />
         </Routes>,
         { route },
+    );
+
+/** 履歴を1つ戻るボタン。ブラウザの戻るの代わり */
+const HistoryBack = () => {
+    const navigate = useNavigate();
+    return <button onClick={() => navigate(-1)}>履歴を戻る</button>;
+};
+
+/** 管理の画面から一覧を開き、一覧から編集の画面へ移れるようにして描く */
+const renderFromList = () =>
+    renderWithProviders(
+        <Routes>
+            <Route
+                path="/admin"
+                element={
+                    <>
+                        <div>管理の画面</div>
+                        <Link to="/admin/templates">一覧へ</Link>
+                    </>
+                }
+            />
+            <Route
+                path="/admin/templates"
+                element={
+                    <>
+                        <div>テンプレートの一覧の画面</div>
+                        <Link to={`/admin/templates/${template.id}`}>編集へ</Link>
+                        <HistoryBack />
+                    </>
+                }
+            />
+            <Route path="/admin/templates/:id" element={<TemplateEditContainer />} />
+        </Routes>,
+        { route: "/admin" },
     );
 
 type Handler = () => Promise<unknown>;
@@ -308,5 +342,42 @@ describe("TemplateEditContainer", () => {
         const hint = await screen.findByRole("alert");
         expect(within(hint).getByText("{{ユーザー名}}")).toBeInTheDocument();
         expect(hint).toHaveTextContent("ご利用者");
+    });
+
+    it("一覧から開いたときは、保存したあとに履歴を1つ戻って一覧に移る", async () => {
+        const { user } = renderFromList();
+        await user.click(screen.getByRole("link", { name: "一覧へ" }));
+        await user.click(screen.getByRole("link", { name: "編集へ" }));
+        await screen.findByText("テンプレートの編集");
+
+        await user.click(screen.getByRole("button", { name: "保存" }));
+        expect(await screen.findByText("テンプレートの一覧の画面")).toBeInTheDocument();
+
+        // 一覧で履歴を戻ると、編集の画面ではなく、一覧の前の画面に戻る
+        await user.click(screen.getByRole("button", { name: "履歴を戻る" }));
+        expect(await screen.findByText("管理の画面")).toBeInTheDocument();
+    });
+
+    it("保存の 400 で欄に文を出すと、いちばん上のエラーの欄まで画面を移す", async () => {
+        const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+        respond({
+            save: () =>
+                rejectWith(400, {
+                    message: "入力内容に誤りがあります。",
+                    errors: { subject: ["件名は入力必須です。"], body: ["本文は入力必須です。"] },
+                }),
+        });
+        const { user } = renderEdit(`/admin/templates/${template.id}`);
+        await screen.findByText("テンプレートの編集");
+        const subject = screen.getByRole("textbox", { name: "件名" }).closest(".MuiFormControl-root") as HTMLElement;
+        subject.getBoundingClientRect = () => ({ top: 600 }) as DOMRect;
+        const label = subject.querySelector("label") as HTMLElement;
+        label.getBoundingClientRect = () => ({ top: 600 }) as DOMRect;
+
+        await user.click(screen.getByRole("button", { name: "保存" }));
+
+        expect(await screen.findByText("件名は入力必須です。")).toBeInTheDocument();
+        expect(scrollTo).toHaveBeenCalledWith({ top: 520, behavior: "smooth" });
+        scrollTo.mockRestore();
     });
 });

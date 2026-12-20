@@ -27,7 +27,7 @@ const renderMenu = () =>
             <MainMenu />
             <Routes>
                 <Route path="/" element={<div>top</div>} />
-                <Route path={paths.admin.announcements} element={<div>admin destination</div>} />
+                <Route path={paths.admin.root} element={<div>admin destination</div>} />
             </Routes>
         </>,
     );
@@ -37,7 +37,7 @@ describe("MainMenu", () => {
         resetStoresAndMocks([]);
     });
 
-    it("ADMIN の利用者にだけ「管理」を出し、/admin/announcements に移る", async () => {
+    it("ADMIN の利用者にだけ「管理」を出し、管理の画面(/admin)に移る", async () => {
         useUserAuthStore.getState().setLogin(userWithRoles(["USER", "ADMIN"]));
         const { user } = renderMenu();
 
@@ -47,7 +47,7 @@ describe("MainMenu", () => {
 
         await user.click(screen.getByRole("menuitem", { name: "管理" }));
 
-        expect(paths.admin.announcements).toBe("/admin/announcements");
+        expect(paths.admin.root).toBe("/admin");
         expect(screen.getByText("admin destination")).toBeInTheDocument();
     });
 

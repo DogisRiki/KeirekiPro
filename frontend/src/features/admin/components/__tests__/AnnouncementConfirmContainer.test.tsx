@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { Route, Routes, useParams } from "react-router";
+import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
@@ -10,6 +10,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
     protectedFetch: vi.fn(),
 }));
 
+import { BackButton } from "@/components/ui";
 import {
     ANNOUNCEMENT_CATALOG_QUERY_KEY,
     ANNOUNCEMENT_LIST_QUERY_KEY,
@@ -36,6 +37,9 @@ import {
 /** 送った記録の中身の画面の代わり */
 const DetailStub = () => <div>配信詳細 {useParams().id}</div>;
 
+/** 配信詳細の画面が受け取った location.state を出す */
+const DetailStateView = () => <div>配信詳細の state {JSON.stringify(useLocation().state)}</div>;
+
 const renderConfirm = () =>
     renderWithProviders(
         <Routes>
@@ -44,6 +48,55 @@ const renderConfirm = () =>
             <Route path="/admin/announcements/:id" element={<DetailStub />} />
         </Routes>,
         { route: "/admin/announcements/confirm" },
+    );
+
+/** 履歴を1つ戻るボタン。ブラウザの戻るの代わり */
+const HistoryBack = () => {
+    const navigate = useNavigate();
+    return <button onClick={() => navigate(-1)}>履歴を戻る</button>;
+};
+
+/**
+ * 配信履歴の画面から新規配信の画面を開き、確認の画面へ移れるようにして描く
+ * composeOpenedDirectly を真にすると、新規配信の画面を URL で直接開いた形にする
+ */
+const renderFromCompose = (composeOpenedDirectly = false) =>
+    renderWithProviders(
+        <Routes>
+            <Route
+                path="/admin/announcements"
+                element={
+                    <>
+                        <div>配信履歴の画面</div>
+                        <Link to="/admin/announcements/new">新規配信へ</Link>
+                    </>
+                }
+            />
+            <Route
+                path="/admin/announcements/new"
+                element={
+                    <>
+                        <div>新規配信の画面</div>
+                        <Link to="/admin/announcements/confirm" state={{ composeOpenedDirectly }}>
+                            確認画面へ
+                        </Link>
+                        <HistoryBack />
+                    </>
+                }
+            />
+            <Route path="/admin/announcements/confirm" element={<AnnouncementConfirmContainer />} />
+            <Route
+                path="/admin/announcements/:id"
+                element={
+                    <>
+                        <DetailStub />
+                        <DetailStateView />
+                        <BackButton fallbackPath="/admin" />
+                    </>
+                }
+            />
+        </Routes>,
+        { route: composeOpenedDirectly ? "/admin/announcements/new" : "/admin/announcements" },
     );
 
 /** 書きかけに欄を入れる */
@@ -357,5 +410,43 @@ describe("AnnouncementConfirmContainer", () => {
 
         resolvePreview(createApiResponse(confirmPreview));
         expect(await screen.findByRole("button", { name: "配信する" })).toBeInTheDocument();
+    });
+
+    it("新規配信の画面から来たときは、戻るで履歴を1つ戻り、配信したあとの配信詳細から戻ると確認の画面と新規配信の画面を飛ばす", async () => {
+        presetDraft(readyDraft);
+        const { user } = renderFromCompose();
+
+        await user.click(await screen.findByRole("link", { name: "新規配信へ" }));
+        // 新規配信の画面から確認の画面に移り、戻るを押す
+        await user.click(await screen.findByRole("link", { name: "確認画面へ" }));
+        await user.click(await screen.findByRole("button", { name: "戻る" }));
+        expect(await screen.findByText("新規配信の画面")).toBeInTheDocument();
+
+        // 新規配信の画面で履歴を戻ると、確認の画面ではなく、その前の画面に戻る
+        await user.click(screen.getByRole("button", { name: "履歴を戻る" }));
+        expect(await screen.findByText("配信履歴の画面")).toBeInTheDocument();
+
+        // もう一度確認の画面へ移って配信し、配信詳細で戻るを押すと、新規配信の画面の前の配信履歴の画面に戻る
+        await user.click(screen.getByRole("link", { name: "新規配信へ" }));
+        await user.click(await screen.findByRole("link", { name: "確認画面へ" }));
+        await user.click(await screen.findByRole("button", { name: "配信する" }));
+        expect(await screen.findByText("配信詳細 ann-9")).toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "戻る" }));
+        expect(await screen.findByText("配信履歴の画面")).toBeInTheDocument();
+    });
+
+    it("新規配信の画面を URL で直接開いたときは、配信詳細の戻るで新規配信の画面に戻る", async () => {
+        presetDraft(readyDraft);
+        const { user } = renderFromCompose(true);
+
+        await user.click(await screen.findByRole("link", { name: "確認画面へ" }));
+        await user.click(await screen.findByRole("button", { name: "配信する" }));
+        expect(await screen.findByText("配信詳細 ann-9")).toBeInTheDocument();
+
+        // 新規配信の画面の前にアプリの画面が無いので、アプリの外に出ないよう、戻る数を渡さない
+        expect(screen.getByText("配信詳細の state null")).toBeInTheDocument();
+        // 新規配信の画面の前にアプリの画面が無いので、履歴を1つだけ戻る
+        await user.click(screen.getByRole("button", { name: "戻る" }));
+        expect(await screen.findByText("新規配信の画面")).toBeInTheDocument();
     });
 });
