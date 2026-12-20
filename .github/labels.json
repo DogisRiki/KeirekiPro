@@ -115,6 +115,12 @@
       "color": "d93f0b"
     },
     {
+      "name": "mutation-survivors",
+      "group": "other",
+      "description": "変異テストで生き残った変異にテストを足す作業",
+      "color": "fbca04"
+    },
+    {
       "name": "dependencies",
       "group": "other",
       "description": "Pull requests that update a dependency file",

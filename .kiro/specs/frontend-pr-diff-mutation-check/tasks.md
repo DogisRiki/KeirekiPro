@@ -121,7 +121,7 @@
   - _要件: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 5.2, 5.3, 5.4, 5.5_
   - _対象の部品: スキル frontend-mutation-diff_
 
-- [ ] 8. ラベル mutation-survivors を足す
+- [x] 8. ラベル mutation-survivors を足す
 
   Claude は、はじめに、会話の作業フォルダで `git status --porcelain` に出るファイルをすべてコミットする。このコミットには、まだ追跡されていない spec のファイル(`spec.json` `requirements.md` `design.md` と `reviews/` の記録など)も、監査の記録として入れる。`gate-work.sh open` は、コミットしていない変更や追跡されていないファイルがあると止まるためである。Claude は、`git status --porcelain` の出力が空になったことを確かめてから、gate-work のスキルの手順で外の作業フォルダを開き、`.github/labels.json` にラベル `mutation-survivors` を足す。Claude は、欄を design.md の部品「ラベル mutation-survivors」のとおりにする。design.md に色の決めが無いので、Claude は、色を、ほかのラベルと重ならない `fbca04` にする。Claude は、このタスクのあとの作業を、外の作業フォルダで続ける。Claude は、タスクの行の `- [ ]` を `- [x]` に書き換えるときも、外の作業フォルダの側の tasks.md を書き換える。
   - 完了の確かめ方: 外の作業フォルダの `labels.json` に `mutation-survivors` が1件だけある。テスト `test-sync-labels.sh` を `gate-work.sh container` で流し、テスト `test-check-issue-labels.sh` を `gate-work.sh run` で流して、どちらも通る
