@@ -263,6 +263,48 @@ if want "lines: 引用符で囲まれたパスで失敗する"; then
     fi
 fi
 
+# --- config --------------------------------------------------------------------
+
+# 使い方: run_config <元の設定> <変えた行の JSON> <Ignorer のパス>。$RC と $OUT に結果を入れる
+run_config() {
+    OUT="$WORK/config-out/stryker.config.json"
+    rm -rf "$WORK/config-out"
+    bash "$SCRIPT" config "$1" "$2" "$3" "$OUT" >"$WORK/stdout" 2>"$WORK/stderr"
+    RC=$?
+}
+
+if want "config: 4つの値だけを差し替える"; then
+    mkdir -p "$WORK/cfg/plugin"
+    printf '%s\n' '{"src/b.ts":[[1,2]],"src/a/x.tsx":[[3,3]]}' >"$WORK/cfg/changed-lines.json"
+    printf '%s\n' 'export const strykerPlugins = [];' >"$WORK/cfg/plugin/ignorer.mjs"
+    # Ignorer のパスを相対で渡し、設定には絶対パスで入ることを確かめる
+    RC=$(cd "$WORK/cfg" && run_config "$STRYKER_CONFIG" "$WORK/cfg/changed-lines.json" plugin/ignorer.mjs && echo "$RC")
+    OUT="$WORK/config-out/stryker.config.json"
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "mutate は変えたファイルと元の除外" "$(jq -c .mutate "$OUT" 2>/dev/null)" \
+        "$(jq -c '["src/a/x.tsx","src/b.ts"] + [.mutate[] | select(startswith("!"))]' "$STRYKER_CONFIG")"
+    expect_eq "plugins は元の一覧と Ignorer の絶対パス" "$(jq -c .plugins "$OUT" 2>/dev/null)" \
+        "$(jq -c --arg p "$WORK/cfg/plugin/ignorer.mjs" '.plugins + [$p]' "$STRYKER_CONFIG")"
+    expect_eq "ignorers" "$(jq -c .ignorers "$OUT" 2>/dev/null)" '["kp-changed-lines"]'
+    expect_eq "reporters" "$(jq -c .reporters "$OUT" 2>/dev/null)" '["clear-text","json"]'
+fi
+
+if want "config: ほかの値を元のまま写し、incremental を書かない"; then
+    mkdir -p "$WORK/cfg2"
+    printf '%s\n' '{"src/b.ts":[[1,2]]}' >"$WORK/cfg2/changed-lines.json"
+    printf '%s\n' 'export const strykerPlugins = [];' >"$WORK/cfg2/ignorer.mjs"
+    jq '. + {incremental: true, incrementalFile: "reports/stryker-incremental.json"}' "$STRYKER_CONFIG" >"$WORK/cfg2/base.json"
+    run_config "$WORK/cfg2/base.json" "$WORK/cfg2/changed-lines.json" "$WORK/cfg2/ignorer.mjs"
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "差し替えない値が元のまま" \
+        "$(jq -cS 'del(.mutate, .plugins, .ignorers, .reporters)' "$OUT" 2>/dev/null)" \
+        "$(jq -cS 'del(.mutate, .plugins, .ignorers, .reporters, .incremental)' "$WORK/cfg2/base.json")"
+    expect_eq "incremental を書かない" "$(jq 'has("incremental")' "$OUT" 2>/dev/null)" false
+    for key in testRunner coverageAnalysis ignoreStatic tsconfigFile thresholds tempDirName cleanTempDir; do
+        expect_eq "$key を写す" "$(jq -c --arg k "$key" '.[$k]' "$OUT" 2>/dev/null)" "$(jq -c --arg k "$key" '.[$k]' "$STRYKER_CONFIG")"
+    done
+fi
+
 # --- 入口 -----------------------------------------------------------------------
 
 if want "引数の誤りで終了コード2を返す"; then
@@ -274,6 +316,8 @@ if want "引数の誤りで終了コード2を返す"; then
     expect_eq "lines の引数が足りない" "$?" 2
     bash "$SCRIPT" lines a b c d >/dev/null 2>&1
     expect_eq "lines の引数が多い" "$?" 2
+    bash "$SCRIPT" config a b c >/dev/null 2>&1
+    expect_eq "config の引数が足りない" "$?" 2
 fi
 
 finish_tests

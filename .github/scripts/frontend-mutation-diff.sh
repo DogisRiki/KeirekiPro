@@ -10,8 +10,12 @@
 #     足した行と書き換えた行を集め、消しただけの行は集めない。-M を付けるので、
 #     名前だけを変えたファイルの行は入らない。
 #     対象は frontend/stryker.config.json の mutate と同じファイル(下の FMD_MUTATE_GLOBS)。
+#   config <base-config> <changed-lines> <ignorer> <out>
+#     <base-config>(frontend/stryker.config.json)を写し、mutate plugins ignorers reporters の
+#     4つだけを差し替えた検査の設定を <out> に書く。mutate は変えた行のファイルの一覧に元の除外を足したもの、
+#     plugins は元の一覧に <ignorer> の絶対パスを足したもの。incremental は書かない。
 #
-# 終了コード: 0 = 書けた / 1 = 失敗(git の失敗、引用符で囲まれたパス) / 2 = 引数の誤り
+# 終了コード: 0 = 書けた / 1 = 失敗(git の失敗、引用符で囲まれたパス、読めない入力) / 2 = 引数の誤り
 #
 # GitHub の API は呼ばない。渡されたコミットとファイルだけを読み書きする。
 # =====================================================================
@@ -39,6 +43,7 @@ usage() {
     cat >&2 <<'EOF'
 使い方:
   frontend-mutation-diff.sh lines <base> <head> <out>
+  frontend-mutation-diff.sh config <base-config> <changed-lines> <ignorer> <out>
 EOF
     exit 2
 }
@@ -139,12 +144,37 @@ cmd_lines() {
     ' "$tmp/ranges" >"$out"
 }
 
+cmd_config() {
+    [ "$#" -eq 4 ] || usage
+    local base=$1 lines=$2 ignorer=$3 out=$4 ignorer_abs
+    if [ ! -f "$ignorer" ]; then
+        echo "frontend-mutation-diff.sh: Ignorer のファイルがありません: $ignorer" >&2
+        exit 1
+    fi
+    ignorer_abs="$(cd "$(dirname "$ignorer")" && pwd)/$(basename "$ignorer")"
+    mkdir -p "$(dirname "$out")"
+    # mutate: 変えた行のファイルの一覧に、元の mutate の ! で始まる除外を足す
+    # plugins: 元の一覧に Ignorer の絶対パスを足す。ignorers と reporters は決めた値にする。
+    # ほかの値は元のまま写す。incremental は書かない(前回の結果を使わずに、変えた行を毎回測る)
+    jq --slurpfile lines "$lines" --arg ignorer "$ignorer_abs" '
+        .mutate = (($lines[0] | keys) + [.mutate[] | select(startswith("!"))])
+        | .plugins = ((.plugins // []) + [$ignorer])
+        | .ignorers = ["kp-changed-lines"]
+        | .reporters = ["clear-text", "json"]
+        | del(.incremental)
+    ' "$base" >"$out" || {
+        echo "frontend-mutation-diff.sh: 設定を作れません。元の設定か変えた行の JSON を読めません($base $lines)" >&2
+        exit 1
+    }
+}
+
 main() {
     [ "$#" -ge 1 ] || usage
     local sub=$1
     shift
     case $sub in
     lines) cmd_lines "$@" ;;
+    config) cmd_config "$@" ;;
     *) usage ;;
     esac
 }
