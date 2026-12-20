@@ -113,7 +113,7 @@
   - 受入基準とテストの対応: 要件1の受入基準1(テストのファイルと API の定義から作ったファイルを測らない)のうち、`frontend/stryker.config.json` の `mutate` だけを変えた PR で除外の一覧の食い違いを見つけることは、場合「lines: 除外の一覧が stryker.config.json の mutate と同じ」が CI で流れることで確かめる。一覧に足したことは、場合 `workflow` で確かめる
   - _要件: 1.1_
 
-- [ ] 7. Claude が2種類の Issue を進めるスキルを書き、`frontend/CLAUDE.md` と `tech.md` に PR ごとの検査のことを1文ずつ書き足す (並行可)
+- [x] 7. Claude が2種類の Issue を進めるスキルを書き、`frontend/CLAUDE.md` と `tech.md` に PR ごとの検査のことを1文ずつ書き足す (並行可)
 
   Claude は、スキル `.claude/skills/frontend-mutation-diff/SKILL.md` を、design.md の部品「スキル frontend-mutation-diff」のとおりに書く。Claude は、スキルの説明の文に、ラベル `mutation-survivors` の Issue と提案する作業の Issue に着手するときに必ず使うことを書く。Claude は、テストを足す作業の Issue の節に、行の番号と書き換える前のコードだけでは書き換える場所が1つに決まらない変異の扱いを書く。そのような変異では、Claude は、成果物の `mutation.json` の、その変異の `location` を読んで場所を決める。Claude は、`frontend/CLAUDE.md` の変異テストの箇条と、`.kiro/steering/tech.md` のミューテーションの行に、design.md の「ファイルの構成」に書いた1文ずつを足す。
   - 完了の確かめ方: SKILL.md に、テストを足す作業の Issue の節と、提案する作業の Issue の節がある。確認役が、下に挙げた受入基準ごとに、対応する手順の文を SKILL.md の中に見つけられる。`frontend/CLAUDE.md` と `tech.md` の差分が、それぞれ1文の追加だけである
