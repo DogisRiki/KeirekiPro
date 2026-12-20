@@ -115,9 +115,85 @@ issue_marker() {
     printf '<!-- frontend-mutation-diff-issue: pr=%s -->' "$1"
 }
 
+# GitHub の Issue とコメントの本文の文字の数の上限
+BODY_LIMIT=65536
+
+# 使い方: survivors_parts <本文の頭のファイル> <一覧のファイル>
+# 本文の頭に一覧を変異ごとに足し、上限を超える変異から先を、コメントの本文に分ける。
+# 本文とコメントの本文を、JSON の文字列の配列で標準出力に書く。
+# 一覧は、フェンスの外の見出し「### <番号>. 」の行で変異ごとに区切る。数えるのは jq の文字の数である
+survivors_parts() {
+    jq -R -s -c --rawfile head "$1" --argjson limit "$BODY_LIMIT" '
+        # 一覧を変異ごとの文字列に分ける。フェンスの中の見出しの形の行では区切らない
+        def entries:
+            split("\n") | (if .[-1] == "" then .[:-1] else . end)
+            | reduce .[] as $l ({fence: null, list: [], cur: null};
+                (if .fence == null and ($l | test("\\A### [0-9]+\\. ")) then
+                    (if .cur != null then .list += [.cur] else . end) | .cur = ""
+                 else . end)
+                | .cur = ((.cur // "") + $l + "\n")
+                | if ($l | test("\\A\u0060{3,}\\z")) then
+                    (if .fence == null then .fence = $l elif .fence == $l then .fence = null else . end)
+                  else . end)
+            | if .cur != null then .list + [.cur] else .list end;
+        reduce entries[] as $e ([$head];
+            if ((.[-1] + $e) | length) <= $limit then .[-1] += $e
+            else . + ["生き残った変異の一覧の続きです。\n\n" + $e] end)
+    ' "$2"
+}
+
+# 使い方: create_survivors_issue <pr> <実行の URL> <head_sha>
+# RESULT の result.json から、テストを足す作業の Issue を作る
+create_survivors_issue() {
+    local pr=$1 run_url=$2 head_sha=$3 measured omitted counts parts n i url
+    measured=$(jq -r '.measured_sha' "$RESULT")
+    [[ $measured =~ ^[0-9a-f]{40}$ ]] || fail "成果物の measured_sha が40桁の16進数ではありません"
+    omitted=$(jq -r '.survivors_omitted' "$RESULT")
+    counts=$(jq -r '.counts | "測った変異: \(.measured)、テストが気づいた変異: \(.detected)、生き残った変異: \(.survived)、測った数に入れない変異(CompileError と RuntimeError): \(.excluded)"' "$RESULT")
+    {
+        issue_marker "$pr"
+        echo
+        echo "## やりたいこと"
+        echo
+        echo "PR #$pr で、変えた行の変異テストで生き残った変異に、テストを足す。スキル \`frontend-mutation-diff\` の手順で進める。"
+        echo
+        echo "## どうなれば解決か"
+        echo
+        echo "生き残った変異ごとに、テストを足したか、テストを足さなかった種類と理由が、PR の本文か、この Issue のコメントに書かれている。"
+        echo
+        echo "## 測った結果"
+        echo
+        echo "- 実行: $run_url"
+        echo "- PR の最後のコミット: \`$head_sha\`"
+        echo "- 測ったマージのコミット: \`$measured\`"
+        echo "- $counts"
+        echo
+        echo "## 生き残った変異"
+        echo
+        if [ "$omitted" -gt 0 ]; then
+            echo "成果物の result.json に書かなかった $omitted 件は、この一覧にありません。成果物の mutation.json にあります。"
+            echo
+        fi
+    } >"$FMD_TMP/head.md"
+    fmd_survivor_markdown "$RESULT" >"$FMD_TMP/list.md" || fail "生き残った変異の一覧を書けません"
+    parts=$FMD_TMP/parts.json
+    survivors_parts "$FMD_TMP/head.md" "$FMD_TMP/list.md" >"$parts" || fail "Issue の本文を分けられません"
+    jq -j '.[0]' "$parts" >"$FMD_TMP/body.md"
+    url=$(gh_call issue create -R "$GITHUB_REPOSITORY" --title "変異テストで生き残った変異にテストを足す: PR #$pr" \
+        --label mutation-survivors --body-file "$FMD_TMP/body.md") || fail "PR $pr の Issue を作れません"
+    url=$(tail -n 1 <<<"$url")
+    n=$(jq 'length' "$parts")
+    for ((i = 1; i < n; i++)); do
+        jq -j ".[$i]" "$parts" >"$FMD_TMP/comment.md"
+        gh_call issue comment "$url" -R "$GITHUB_REPOSITORY" --body-file "$FMD_TMP/comment.md" \
+            || fail "Issue $url に、生き残った変異の一覧の続き($i 件目のコメント)を書けません"
+    done
+    echo "PR $pr の Issue を作りました: $url"
+}
+
 cmd_survivors() {
     [ "$#" -eq 1 ] || usage
-    local pr=$1 pull head_sha issues runs run id attempt files outside
+    local pr=$1 pull head_sha issues found runs run id attempt files outside
     [[ $pr =~ ^[1-9][0-9]*$ ]] || usage
     require_repo
 
@@ -131,11 +207,16 @@ cmd_survivors() {
     #    --paginate はページごとの配列を続けて書くので、-s でまとめる
     issues=$(gh_call api "repos/$GITHUB_REPOSITORY/issues?labels=mutation-survivors&state=all" --paginate) \
         || fail "ラベル mutation-survivors の Issue を読めません"
-    if jq -e -s --arg mark "$(issue_marker "$pr")" '
+    #    jq -e は、見つかれば0、見つからなければ1で終わる。一覧を読めないときに Issue を重ねて作らないよう、ほかの終了コードでは止める
+    found=0
+    jq -e -s --arg mark "$(issue_marker "$pr")" '
         add // [] | any(.[]; .user.login == "github-actions[bot]" and ((.body // "") | contains($mark)))
-    ' <<<"$issues" >/dev/null; then
-        done_with "PR $pr の Issue はすでにあるので、Issue を作りません"
-    fi
+    ' <<<"$issues" >/dev/null 2>&1 || found=$?
+    case $found in
+    0) done_with "PR $pr の Issue はすでにあるので、Issue を作りません" ;;
+    1) ;;
+    *) fail "ラベル mutation-survivors の Issue の一覧を読めません" ;;
+    esac
 
     # 3. PR の最後のコミットの、最新の検査の実行が成功で終わったか
     runs=$(gh_call api "repos/$GITHUB_REPOSITORY/actions/workflows/frontend-mutation-diff.yaml/runs?head_sha=$head_sha&event=pull_request" --paginate) \
@@ -173,7 +254,9 @@ cmd_survivors() {
     if jq -e '.counts.survived == 0' "$RESULT" >/dev/null; then
         done_with "PR $pr で生き残った変異は無いので、Issue を作りません"
     fi
-    echo "PR $pr で生き残った変異の Issue を作ります"
+
+    # 6. テストを足す作業の Issue を作る
+    create_survivors_issue "$pr" "$(jq -r '.html_url' <<<"$run")" "$head_sha"
 }
 
 main() {

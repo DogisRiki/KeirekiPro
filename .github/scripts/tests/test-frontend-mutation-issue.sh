@@ -5,6 +5,7 @@
 # gh を偽物に替える。偽の gh は、場合ごとに $FAKE_DIR/api に置いた JSON を API の答えとして返し、
 # --paginate が無い呼び出しには続けて書いたページの最初のページだけを返し、
 # $FAKE_DIR/artifacts に置いたフォルダを成果物として取り出し、呼ばれた引数を $FAKE_DIR/gh.log に記録する。
+# 偽の gh は、Issue を作る呼び出しとコメントの呼び出しの本文を、$FAKE_DIR に写す。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
 #
 # コンテナで流すコマンド(作業フォルダの最上位で打つ):
@@ -17,9 +18,12 @@ set -uo pipefail
 
 TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$(cd "$TESTS_DIR/.." && pwd)/frontend-mutation-issue.sh"
+LIB="$(cd "$TESTS_DIR/.." && pwd)/lib-frontend-mutation-diff.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$TESTS_DIR/lib-test.sh"
 CASE_HOOK=show_case
+# shellcheck source=.github/scripts/lib-frontend-mutation-diff.sh
+. "$LIB"
 
 REPO_NAME=owner/repo
 SHA_A=0123456789abcdef0123456789abcdef01234567
@@ -44,6 +48,31 @@ if [ "$1" = run ] && [ "$2" = download ]; then
     done
     [ -n "$name" ] && [ -d "$FAKE_DIR/artifacts/$name" ] || exit 1
     mkdir -p "$dir" && cp -R "$FAKE_DIR/artifacts/$name/." "$dir/"
+    exit
+fi
+if [ "$1" = issue ]; then
+    sub=$2 body=""
+    shift 2
+    while [ "$#" -gt 0 ]; do
+        case $1 in
+        --body-file) body=$2; shift 2 ;;
+        *) shift ;;
+        esac
+    done
+    [ -n "$body" ] && [ -f "$body" ] || exit 1
+    case $sub in
+    create)
+        [ -z "${FAKE_CREATE_FAIL:-}" ] || exit 1
+        cp "$body" "$FAKE_DIR/issue-create.md"
+        echo "https://github.com/owner/repo/issues/77"
+        ;;
+    comment)
+        [ -z "${FAKE_COMMENT_FAIL:-}" ] || exit 1
+        n=$(find "$FAKE_DIR" -maxdepth 1 -name 'comment-*.md' | wc -l)
+        cp "$body" "$FAKE_DIR/comment-$((n + 1)).md"
+        ;;
+    *) exit 1 ;;
+    esac
     exit
 fi
 if [ "$1" = api ]; then
@@ -240,11 +269,11 @@ expect_no_issue() {
     expect_eq "$1: Issue を作らない" "$(grep -c '^issue ' "$FAKE_DIR/gh.log")" 0
 }
 
-if want "survivors: 条件をすべて満たせば Issue を作る段に進む"; then
+if want "survivors: 条件をすべて満たせば Issue を作る"; then
     survivors_fake
     run_issue survivors 42
     expect_eq "終了コードが0" "$RC" 0
-    expect_eq "Issue を作る段に進む" "$OUT" "PR 42 で生き残った変異の Issue を作ります"
+    expect_eq "Issue を作る" "$OUT" "PR 42 の Issue を作りました: https://github.com/$REPO_NAME/issues/77"
 fi
 
 if want "survivors: マージされていない PR では作らない"; then
@@ -274,6 +303,15 @@ if want "survivors: HTML のコメントのある Issue があれば作らない
     fi
 fi
 
+if want "survivors: Issue の一覧が読めなければ1で終わる"; then
+    survivors_fake
+    api_resp "$ISSUES_PATH" '<html>oops</html>'
+    run_issue survivors 42
+    expect_eq "終了コードが1" "$RC" 1
+    expect_eq "理由" "$(cat "$WORK/stderr")" "frontend-mutation-issue.sh: ラベル mutation-survivors の Issue の一覧を読めません"
+    expect_no_issue "Issue の一覧が読めない"
+fi
+
 if want "survivors: github-actions[bot] でない利用者が書いた HTML のコメントでは止まらない"; then
     survivors_fake
     jq -n -c --arg mark "$MARK_42" '[{number: 7, state: "open", user: {login: "someone"}, body: $mark},
@@ -282,7 +320,7 @@ if want "survivors: github-actions[bot] でない利用者が書いた HTML の�
     api_resp "$ISSUES_PATH" "$(cat "$WORK/issues.json")"
     run_issue survivors 42
     expect_eq "終了コードが0" "$RC" 0
-    expect_eq "Issue を作る段に進む" "$OUT" "PR 42 で生き残った変異の Issue を作ります"
+    expect_eq "Issue を作る" "$OUT" "PR 42 の Issue を作りました: https://github.com/$REPO_NAME/issues/77"
 fi
 
 if want "survivors: run_started_at で最新の実行を選ぶ"; then
@@ -296,7 +334,7 @@ if want "survivors: run_started_at で最新の実行を選ぶ"; then
     artifact frontend-mutation-diff-result-2 "$(result_json)"
     run_issue survivors 42
     expect_eq "終了コードが0" "$RC" 0
-    expect_eq "Issue を作る段に進む" "$OUT" "PR 42 で生き残った変異の Issue を作ります"
+    expect_eq "Issue を作る" "$OUT" "PR 42 の Issue を作りました: https://github.com/$REPO_NAME/issues/77"
     expect_eq "最新の実行の、その試行の成果物を取り出す" \
         "$(grep '^run download' "$FAKE_DIR/gh.log" | cut -d' ' -f3-7)" "800 -R $REPO_NAME -n frontend-mutation-diff-result-2"
 fi
@@ -379,7 +417,7 @@ if want "survivors: PR で変えていないファイルの変異で1で終わ�
     api_resp "repos/$REPO_NAME/pulls/$PR_NUM/files" '[{"filename":"frontend/src/a.ts"}] [{"filename":"frontend/src/b.ts"}]'
     run_issue survivors 42
     expect_eq "2つめのページのファイルなら終了コードが0" "$RC" 0
-    expect_eq "2つめのページのファイルなら Issue を作る段に進む" "$OUT" "PR 42 で生き残った変異の Issue を作ります"
+    expect_eq "2つめのページのファイルなら Issue を作る" "$OUT" "PR 42 の Issue を作りました: https://github.com/$REPO_NAME/issues/77"
 fi
 
 if want "survivors: API の失敗で1で終わる"; then
@@ -389,6 +427,139 @@ if want "survivors: API の失敗で1で終わる"; then
     expect_eq "終了コードが1" "$RC" 1
     expect_eq "理由" "$(cat "$WORK/stderr")" "frontend-mutation-issue.sh: PR 42 の検査の実行を読めません"
     expect_no_issue "API の失敗"
+fi
+
+# 使い方: chars <ファイル>。ファイルの文字の数を書く
+chars() { jq -R -s 'length' "$1"; }
+
+if want "survivors: 題名とラベルと4つの節で Issue を作る"; then
+    survivors_fake
+    artifact frontend-mutation-diff-result-1 "$(result_json 2)"
+    run_issue survivors 42
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "作った Issue を書く" "$OUT" "PR 42 の Issue を作りました: https://github.com/$REPO_NAME/issues/77"
+    expect_eq "Issue を1つ作る" "$(grep -c '^issue create ' "$FAKE_DIR/gh.log")" 1
+    if grep -q "^issue create -R $REPO_NAME --title 変異テストで生き残った変異にテストを足す: PR #42 --label mutation-survivors --body-file " "$FAKE_DIR/gh.log"; then
+        ok "題名とラベル"
+    else
+        ng "題名とラベル(記録: [$(cat "$FAKE_DIR/gh.log")])"
+    fi
+    expect_eq "コメントを書かない" "$(grep -c '^issue comment ' "$FAKE_DIR/gh.log")" 0
+    BODY="$FAKE_DIR/issue-create.md"
+    expect_eq "節の順" "$(grep '^## ' "$BODY" | tr '\n' '|')" "## やりたいこと|## どうなれば解決か|## 測った結果|## 生き残った変異|"
+    if grep -q 'PR #42 で' "$BODY" && grep -qF 'frontend-mutation-diff' "$BODY"; then
+        ok "PR の番号とスキルの名前を書く"
+    else
+        ng "PR の番号とスキルの名前を書く"
+    fi
+    for want_line in "- 実行: https://github.com/$REPO_NAME/actions/runs/700" \
+        "- 測った変異: 4、テストが気づいた変異: 2、生き残った変異: 2、測った数に入れない変異(CompileError と RuntimeError): 0"; do
+        if grep -qxF -- "$want_line" "$BODY"; then ok "測った結果: $want_line"; else ng "測った結果: $want_line"; fi
+    done
+    if grep -q "^- PR の最後のコミット: .$SHA_A.\$" "$BODY" && grep -q "^- 測ったマージのコミット: .$SHA_B.\$" "$BODY"; then
+        ok "測った結果のコミット"
+    else
+        ng "測った結果のコミット"
+    fi
+    # 一覧は fmd_survivor_markdown の出力と同じ
+    fmd_survivor_markdown "$FAKE_DIR/artifacts/frontend-mutation-diff-result-1/result.json" >"$WORK/list.md"
+    sed -n '/^## 生き残った変異$/,$p' "$BODY" | tail -n +3 >"$WORK/body-list.md"
+    if cmp -s "$WORK/list.md" "$WORK/body-list.md"; then
+        ok "一覧が fmd_survivor_markdown の出力と同じ"
+    else
+        ng "一覧が fmd_survivor_markdown の出力と同じ($(diff "$WORK/list.md" "$WORK/body-list.md" | head -5))"
+    fi
+fi
+
+if want "survivors: 本文の1行目に HTML のコメントを書く"; then
+    survivors_fake
+    run_issue survivors 42
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "1行目" "$(head -n 1 "$FAKE_DIR/issue-create.md")" "$MARK_42"
+fi
+
+if want "survivors: 書かなかった変異の件数を書く"; then
+    survivors_fake
+    artifact frontend-mutation-diff-result-1 "$(result_json 1 | jq -c '.survivors_omitted = 3 | .counts.survived = 4 | .counts.measured = 6')"
+    run_issue survivors 42
+    expect_eq "終了コードが0" "$RC" 0
+    if grep -qxF "成果物の result.json に書かなかった 3 件は、この一覧にありません。成果物の mutation.json にあります。" "$FAKE_DIR/issue-create.md"; then
+        ok "書かなかった件数と、mutation.json にあること"
+    else
+        ng "書かなかった件数と、mutation.json にあること"
+    fi
+    survivors_fake
+    run_issue survivors 42
+    expect_eq "書かなかった変異が無ければ書かない" "$(grep -c 'mutation.json にあります' "$FAKE_DIR/issue-create.md")" 0
+fi
+
+if want "survivors: 65536文字を超える本文を変異ごとに分けてコメントに書く"; then
+    survivors_fake
+    # 1件が約8千文字の変異を20件。書き換える前のコードの頭に、フェンスの中の見出しの形の行を入れる。
+    # フェンスの中で区切ると、見出しの形の行から始まるコメントができる
+    jq -n -c --argjson base "$(result_json 20)" '
+        $base | .survivors |= map(. + {original: ("x\n### 99. fake\n" + ("あ" * 3900)), replacement: ("い" * 3990)})
+    ' >"$WORK/big.json"
+    artifact frontend-mutation-diff-result-1 "$(cat "$WORK/big.json")"
+    run_issue survivors 42
+    expect_eq "終了コードが0" "$RC" 0
+    ncomment=$(grep -c '^issue comment ' "$FAKE_DIR/gh.log")
+    if [ "$ncomment" -ge 1 ]; then ok "コメントに分ける($ncomment 件)"; else ng "コメントに分ける"; fi
+    if grep -q "^issue comment https://github.com/$REPO_NAME/issues/77 -R $REPO_NAME --body-file " "$FAKE_DIR/gh.log"; then
+        ok "作った Issue にコメントする"
+    else
+        ng "作った Issue にコメントする(記録: [$(cat "$FAKE_DIR/gh.log")])"
+    fi
+    over=0
+    for f in "$FAKE_DIR"/issue-create.md "$FAKE_DIR"/comment-*.md; do
+        [ "$(chars "$f")" -le 65536 ] || over=1
+    done
+    expect_eq "どの本文も65536文字以下" "$over" 0
+    # 本文の一覧とコメントの一覧をつなぐと、fmd_survivor_markdown の出力と同じ
+    fmd_survivor_markdown "$WORK/big.json" >"$WORK/list.md"
+    {
+        sed -n '/^## 生き残った変異$/,$p' "$FAKE_DIR/issue-create.md" | tail -n +3
+        for ((k = 1; k <= ncomment; k++)); do tail -n +3 "$FAKE_DIR/comment-$k.md"; done
+    } >"$WORK/joined.md"
+    if cmp -s "$WORK/list.md" "$WORK/joined.md"; then
+        ok "つなぐと一覧と同じ"
+    else
+        ng "つなぐと一覧と同じ"
+    fi
+    # コメントは、続きであることを書いたあと、変異の見出しから始まる
+    bad=0
+    for ((k = 1; k <= ncomment; k++)); do
+        [ "$(sed -n 1p "$FAKE_DIR/comment-$k.md")" = "生き残った変異の一覧の続きです。" ] || bad=1
+        grep -qE '^### [0-9]+\. frontend/src/a\.ts:[0-9]+$' <(sed -n 3p "$FAKE_DIR/comment-$k.md") || bad=1
+    done
+    expect_eq "コメントは変異の見出しから始まる" "$bad" 0
+fi
+
+if want "survivors: コメントに失敗したら1で終わる"; then
+    survivors_fake
+    artifact frontend-mutation-diff-result-1 "$(jq -n -c --argjson base "$(result_json 20)" '$base | .survivors |= map(. + {original: ("あ" * 3990), replacement: ("い" * 3990)})')"
+    OUT=$(FAKE_COMMENT_FAIL=1 bash "$SCRIPT" survivors 42 2>"$WORK/stderr")
+    RC=$?
+    expect_eq "終了コードが1" "$RC" 1
+    expect_eq "Issue は1つ作る" "$(grep -c '^issue create ' "$FAKE_DIR/gh.log")" 1
+    expect_eq "理由" "$(cat "$WORK/stderr")" "frontend-mutation-issue.sh: Issue https://github.com/$REPO_NAME/issues/77 に、生き残った変異の一覧の続き(1 件目のコメント)を書けません"
+fi
+
+if want "survivors: Issue を作れなければ1で終わる"; then
+    survivors_fake
+    OUT=$(FAKE_CREATE_FAIL=1 bash "$SCRIPT" survivors 42 2>"$WORK/stderr")
+    RC=$?
+    expect_eq "終了コードが1" "$RC" 1
+    expect_eq "理由" "$(cat "$WORK/stderr")" "frontend-mutation-issue.sh: PR 42 の Issue を作れません"
+fi
+
+if want "survivors: measured_sha の形が違えば1で終わる"; then
+    survivors_fake
+    artifact frontend-mutation-diff-result-1 "$(result_json | jq -c '.measured_sha = "abc @someone"')"
+    run_issue survivors 42
+    expect_eq "終了コードが1" "$RC" 1
+    expect_eq "理由" "$(cat "$WORK/stderr")" "frontend-mutation-issue.sh: 成果物の measured_sha が40桁の16進数ではありません"
+    expect_no_issue "measured_sha の形が違う"
 fi
 
 # --- gh の打ち切り ----------------------------------------------------------------

@@ -76,7 +76,7 @@
   - 受入基準とテストの対応: 要件3の受入基準2(最後のコミットを測った結果だけを使う)は、場合「survivors: run_started_at で最新の実行を選ぶ」で確かめる。要件3の受入基準3(1つの PR に Issue は1つ)は、場合「survivors: HTML のコメントのある Issue があれば作らない」と「survivors: github-actions[bot] でない利用者が書いた HTML のコメントでは止まらない」で確かめる。要件3の受入基準4(生き残った変異が無い PR と、マージされずに閉じた PR では残らない)は、場合「survivors: マージされていない PR では作らない」「survivors: 生き残った変異が0なら作らない」「survivors: no-lines なら作らない」で確かめる。要件3の受入基準5(最後のコミットの検査が測り終えられなかった PR では残らない)は、場合「survivors: 最新の実行が成功でなければ、前の実行が成功でも作らない」と「survivors: 終わっていない実行では作らない」で確かめる。design.md の「安全」の節の確認は、場合「survivors: 確認に通らない成果物で1で終わる」と「survivors: PR で変えていないファイルの変異で1で終わる」で確かめる
   - _要件: 3.2, 3.3, 3.4, 3.5_
 
-- [ ] 5.3 テストを足す作業の Issue を作る
+- [x] 5.3 テストを足す作業の Issue を作る
 
   Claude は、`survivors` の手順6を書き、`survivors` が design.md のデータの形の「テストを足す作業の Issue の本文」のとおりに Issue を作るようにする。
   - 完了の確かめ方: テスト `test-frontend-mutation-issue.sh` の、下に挙げた `survivors:` の場合がすべて通る
