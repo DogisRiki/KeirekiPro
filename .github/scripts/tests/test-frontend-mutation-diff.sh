@@ -535,6 +535,216 @@ if want "validate: original と replacement の決まりに外れた result.json
     expect_rejected "replacement が無い" 'del(.survivors[0].replacement)' "survivors の 1 件目の original か replacement が4000文字以下の文字列でない"
 fi
 
+# --- report --------------------------------------------------------------------
+
+SHA40B=89abcdef0123456789abcdef0123456789abcdef
+REP="$WORK/rep"
+mkdir -p "$REP"
+
+# 使い方: run_report [<名前>=<値>...]。決まった値の環境変数に、引数の代入を上書きして report を動かす。
+# $RC と $RESULT(result.json のパス)に結果を入れる
+run_report() {
+    rm -rf "$WORK/rep-out"
+    env FMD_LINES="$REP/lines.json" FMD_MUTATION="$REP/mutation.json" FMD_OUT="$WORK/rep-out" \
+        FMD_PR=1234 FMD_HEAD_SHA="$SHA40" FMD_MEASURED_SHA="$SHA40B" FMD_LINES_OUTCOME=success \
+        FMD_SETUP_OUTCOME=success FMD_CONFIG_OUTCOME=success FMD_STRYKER_EXIT=0 "$@" \
+        bash "$SCRIPT" report >"$WORK/stdout" 2>"$WORK/stderr"
+    RC=$?
+    RESULT="$WORK/rep-out/result.json"
+}
+
+# 使い方: set_lines <変えた行の JSON>
+set_lines() { printf '%s\n' "$1" >"$REP/lines.json"; }
+
+# 使い方: make_mutation <jq の式>。式は m(ファイル; 始めの行; 終わりの行; 状態) で変異を並べた配列の中身を書く。
+# どのファイルの source も「const v<行> = 1;」の40行で、変異は始めの行の1列目から終わりの行の6列目の前までを書き換える
+make_mutation() {
+    jq -n --arg src "$(seq -f 'const v%g = 1;' 1 40)" '
+        def m($f; $l; $e; $s): {file: $f, mutatorName: "BooleanLiteral", replacement: "false", status: $s,
+            location: {start: {line: $l, column: 1}, end: {line: $e, column: 6}}};
+        ['"$1"'] | to_entries | map(.value + {id: (.key | tostring)})
+        | group_by(.file)
+        | map({key: .[0].file, value: {language: "typescript", source: $src, mutants: map(del(.file))}})
+        | {schemaVersion: "1", thresholds: {high: 80, low: 60}, files: from_entries}
+    ' >"$REP/mutation.json"
+}
+
+# 使い方: result_of <jq の式>。result.json を式で読む
+result_of() { jq -c "$1" "$RESULT" 2>/dev/null || echo "読めない"; }
+
+# 使い方: expect_valid <名前>。result.json が fmd_validate_result に通ることを確かめる
+expect_valid() {
+    local err
+    if err=$(fmd_validate_result "$RESULT" 1234 "$SHA40" 2>&1); then ok "$1"; else ng "$1($err)"; fi
+}
+
+# 使い方: expect_failed <名前> <理由>。report が終了コード0で、理由の文を持つ failed の result.json を書いたことを確かめる
+expect_failed() {
+    expect_eq "$1: 終了コードが0" "$RC" 0
+    expect_eq "$1: status" "$(result_of .status)" '"failed"'
+    expect_eq "$1: 理由" "$(result_of .failure_reason)" "\"$2\""
+    expect_valid "$1: 確かめに通る"
+}
+
+if want "report: 状態ごとに数える"; then
+    set_lines '{"src/a.ts":[[1,10]]}'
+    make_mutation 'm("src/a.ts";1;1;"Killed"), m("src/a.ts";2;2;"Killed"), m("src/a.ts";3;3;"Timeout"),
+        m("src/a.ts";4;4;"Survived"), m("src/a.ts";5;5;"NoCoverage"), m("src/a.ts";6;6;"NoCoverage"),
+        m("src/a.ts";7;7;"CompileError"), m("src/a.ts";8;8;"RuntimeError"),
+        m("src/a.ts";9;9;"Ignored"), m("src/a.ts";15;15;"Ignored"), m("src/a.ts";30;32;"Ignored")'
+    run_report
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "status" "$(result_of .status)" '"measured"'
+    expect_eq "数" "$(result_of '.counts | to_entries | map("\(.key)=\(.value)") | join(" ")')" \
+        '"measured=6 detected=3 survived=3 excluded=2 ignored=3"'
+    expect_eq "生き残った変異の数" "$(result_of '[.survivors_omitted, (.survivors | length)]')" '[0,3]'
+    expect_valid "確かめに通る"
+fi
+
+if want "report: 生き残った変異があっても measured にする"; then
+    set_lines '{"src/a.ts":[[1,10]],"src/b.ts":[[20,30]]}'
+    make_mutation 'm("src/b.ts";25;25;"Survived"), m("src/a.ts";5;5;"NoCoverage"), m("src/a.ts";2;2;"Survived"),
+        m("src/a.ts";8;12;"Survived"), m("src/b.ts";21;21;"Killed")'
+    run_report
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "status" "$(result_of .status)" '"measured"'
+    expect_eq "理由を書かない" "$(result_of 'has("failure_reason")')" false
+    expect_eq "PR とコミット" "$(result_of '[.schema_version, .pr, .head_sha, .measured_sha]')" \
+        "[1,1234,\"$SHA40\",\"$SHA40B\"]"
+    expect_eq "ファイルの名前と行の順の一覧" \
+        "$(result_of '[.survivors[] | "\(.file):\(.line)-\(.end_line) \(.status) \(.mutator) [\(.original)] [\(.replacement)]"]')" \
+        "$(jq -cn '["src/a.ts:2-2 Survived BooleanLiteral [const] [false]",
+            "src/a.ts:5-5 NoCoverage BooleanLiteral [const] [false]",
+            "src/a.ts:8-12 Survived BooleanLiteral [const v8 = 1;\nconst v9 = 1;\nconst v10 = 1;\nconst v11 = 1;\nconst] [false]",
+            "src/b.ts:25-25 Survived BooleanLiteral [const] [false]"]')"
+    expect_valid "確かめに通る"
+    if cmp -s "$REP/mutation.json" "$WORK/rep-out/mutation.json"; then ok "mutation.json を写す"; else ng "mutation.json を写す"; fi
+fi
+
+if want "report: 変えた行を求めるステップの失敗で failed にする"; then
+    rm -f "$REP/lines.json" "$REP/mutation.json"
+    run_report FMD_LINES_OUTCOME=failure FMD_SETUP_OUTCOME=skipped FMD_CONFIG_OUTCOME=skipped FMD_STRYKER_EXIT=
+    expect_failed "変えた行を求めるステップの失敗" "変えた行を求めるステップが失敗した(failure)"
+    expect_eq "数は0" "$(result_of '[.counts[]] | add')" 0
+fi
+
+if want "report: 準備の失敗で failed にする"; then
+    set_lines '{"src/a.ts":[[1,10]]}'
+    rm -f "$REP/mutation.json"
+    run_report FMD_SETUP_OUTCOME=failure FMD_CONFIG_OUTCOME=skipped FMD_STRYKER_EXIT=
+    expect_failed "準備の失敗" "準備のステップが失敗した(failure)"
+fi
+
+if want "report: 設定の失敗で failed にする"; then
+    set_lines '{"src/a.ts":[[1,10]]}'
+    rm -f "$REP/mutation.json"
+    run_report FMD_CONFIG_OUTCOME=failure FMD_STRYKER_EXIT=
+    expect_failed "設定の失敗" "設定を作るステップが失敗した(failure)"
+fi
+
+if want "report: 終了コード124で時間の上限の理由を書く"; then
+    set_lines '{"src/a.ts":[[1,10]]}'
+    make_mutation 'm("src/a.ts";1;1;"Survived")'
+    run_report FMD_STRYKER_EXIT=124
+    expect_failed "時間の上限" "時間の上限(105分)に達した"
+    expect_eq "生き残った変異を書かない" "$(result_of '[.counts.survived, (.survivors | length)]')" '[0,0]'
+fi
+
+if want "report: 0でない終了コードで理由を書く"; then
+    set_lines '{"src/a.ts":[[1,10]]}'
+    make_mutation 'm("src/a.ts";1;1;"Survived")'
+    run_report FMD_STRYKER_EXIT=1
+    expect_failed "終了コード1" "Stryker がエラーで止まった(終了コード 1)"
+    run_report FMD_STRYKER_EXIT=
+    expect_failed "終了コードが無い" "Stryker がエラーで止まった(終了コード 不明)"
+fi
+
+if want "report: mutation.json が無ければ failed にする"; then
+    set_lines '{"src/a.ts":[[1,10]]}'
+    rm -f "$REP/mutation.json"
+    run_report
+    expect_failed "mutation.json が無い" "mutation.json が無いか読めない"
+    printf '%s\n' '{"files":' >"$REP/mutation.json"
+    run_report
+    expect_failed "mutation.json を読めない" "mutation.json が無いか読めない"
+fi
+
+if want "report: Pending の変異で failed にする"; then
+    set_lines '{"src/a.ts":[[1,10]]}'
+    make_mutation 'm("src/a.ts";1;1;"Killed"), m("src/a.ts";2;2;"Pending")'
+    run_report
+    expect_failed "Pending" "測り終えていない変異(Pending)がある"
+fi
+
+if want "report: 変えた行に重ならない変異で failed にする"; then
+    set_lines '{"src/a.ts":[[3,5],[10,10]]}'
+    make_mutation 'm("src/a.ts";1;3;"Killed"), m("src/a.ts";5;9;"Survived"), m("src/a.ts";9;11;"Killed"),
+        m("src/a.ts";7;7;"Ignored"), m("src/a.ts";6;9;"Killed")'
+    run_report
+    expect_failed "重ならない変異" "変えた行に重ならない変異がある(frontend/src/a.ts:6)"
+    make_mutation 'm("src/a.ts";1;3;"Killed"), m("src/a.ts";5;9;"Survived"), m("src/a.ts";9;11;"Killed"), m("src/a.ts";7;7;"Ignored")'
+    run_report
+    expect_eq "端の行で重なる変異と Ignored の変異だけなら measured" "$(result_of .status)" '"measured"'
+fi
+
+if want "report: 変えた行の一覧に無いファイルで failed にする"; then
+    set_lines '{"src/a.ts":[[1,10]]}'
+    make_mutation 'm("src/a.ts";1;1;"Killed"), m("src/c.ts";1;1;"Ignored")'
+    run_report
+    expect_failed "一覧に無いファイル" "変えた行の一覧に無いファイルが mutation.json にある(frontend/src/c.ts)"
+fi
+
+if want "report: 変えた行が無ければ no-lines にする"; then
+    set_lines '{}'
+    rm -f "$REP/mutation.json"
+    run_report FMD_SETUP_OUTCOME=skipped FMD_CONFIG_OUTCOME=skipped FMD_STRYKER_EXIT=
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "status" "$(result_of .status)" '"no-lines"'
+    expect_eq "理由を書かない" "$(result_of 'has("failure_reason")')" false
+    expect_eq "数は0で一覧は空" "$(result_of '[([.counts[]] | add), .survivors_omitted, (.survivors | length)]')" '[0,0,0]'
+    expect_valid "確かめに通る"
+fi
+
+if want "report: 20行を超えるコードを切る"; then
+    set_lines '{"src/a.ts":[[1,40]]}'
+    make_mutation '(m("src/a.ts";1;25;"Survived") | .replacement = ([range(1; 23)] | map("r\(.)") | join("\n"))),
+        (m("src/a.ts";2;21;"Survived") | .replacement = ([range(1; 21)] | map("r\(.)") | join("\n")))'
+    run_report
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "25行のコードを20行と省いた行に切る" "$(result_of '.survivors[0].original')" \
+        "$(jq -cn '[range(1; 20) | "const v\(.) = 1;"] + ["const v20 = 1;", "(以下 5 行を省いた)"] | join("\n")')"
+    expect_eq "22行の書き換えを20行と省いた行に切る" "$(result_of '.survivors[0].replacement')" \
+        "$(jq -cn '[range(1; 21) | "r\(.)"] + ["(以下 2 行を省いた)"] | join("\n")')"
+    expect_eq "20行の書き換えは切らない" "$(result_of '.survivors[1].replacement')" \
+        "$(jq -cn '[range(1; 21) | "r\(.)"] | join("\n")')"
+    expect_valid "確かめに通る"
+fi
+
+if want "report: 3900文字を超えるコードを切って validate に通る"; then
+    set_lines '{"src/a.ts":[[1,40]]}'
+    make_mutation '(m("src/a.ts";1;1;"Survived") | .replacement = ([range(5000)] | map("あ") | join(""))),
+        (m("src/a.ts";2;2;"Survived") | .replacement = ([range(20)] | map([range(300)] | map("x") | join("")) | join("\n"))),
+        (m("src/a.ts";3;3;"Survived") | .replacement = ([range(3900)] | map("y") | join("")))'
+    run_report
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "5000文字を3900文字と省いた行に切る" "$(result_of '.survivors[0].replacement')" \
+        "$(jq -cn '([range(3900)] | map("あ") | join("")) + "\n(以下 1100 文字を省いた)"')"
+    expect_eq "20行で6019文字のコードを3900文字と省いた行に切る" "$(result_of '.survivors[1].replacement | split("\n") | last')" \
+        '"(以下 2119 文字を省いた)"'
+    expect_eq "3900文字は切らない" "$(result_of '.survivors[2].replacement | length')" 3900
+    expect_valid "確かめに通る"
+fi
+
+if want "report: 5001件の生き残った変異を5000件にして validate に通る"; then
+    set_lines '{"src/a.ts":[[1,40]]}'
+    make_mutation '(range(5001) as $i | m("src/a.ts"; ($i % 40) + 1; ($i % 40) + 1; "Survived"))'
+    run_report
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "数と一覧の件数" "$(result_of '[.counts.survived, (.survivors | length), .survivors_omitted]')" '[5001,5000,1]'
+    expect_eq "最後の行の1件を書かない" "$(result_of '[.survivors[] | select(.line == 40)] | length')" 124
+    expect_valid "確かめに通る"
+fi
+
 # --- 入口 -----------------------------------------------------------------------
 
 if want "引数の誤りで終了コード2を返す"; then
@@ -548,6 +758,16 @@ if want "引数の誤りで終了コード2を返す"; then
     expect_eq "lines の引数が多い" "$?" 2
     bash "$SCRIPT" config a b c >/dev/null 2>&1
     expect_eq "config の引数が足りない" "$?" 2
+    run_report FMD_OUT=
+    expect_eq "report の環境変数が無い" "$RC" 2
+    expect_eq "report の環境変数が無いときの理由" "$(cat "$WORK/stderr")" "frontend-mutation-diff.sh: report には環境変数 FMD_OUT が要ります"
+    run_report FMD_PR=abc
+    expect_eq "report の PR の番号が数でない" "$RC" 2
+    expect_eq "report の PR の番号が数でないときの理由" "$(cat "$WORK/stderr")" "frontend-mutation-diff.sh: FMD_PR が PR の番号ではありません: abc"
+    env FMD_LINES=a FMD_MUTATION=b FMD_OUT="$WORK/x" FMD_PR=1 FMD_HEAD_SHA=c FMD_MEASURED_SHA=d \
+        FMD_LINES_OUTCOME=success FMD_SETUP_OUTCOME=success FMD_CONFIG_OUTCOME=success \
+        bash "$SCRIPT" report extra >/dev/null 2>&1
+    expect_eq "report に引数がある" "$?" 2
 fi
 
 finish_tests

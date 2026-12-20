@@ -31,7 +31,7 @@
   - 受入基準とテストの対応: 要件2の受入基準2(生き残った変異ごとに、ファイルの名前と行の番号と、書き換える前と後のコードを表示する)は、場合「markdown: 変異ごとに見出しとコードを書く」「markdown: バッククォートを含むコードのフェンスを長くする」「markdown: 生き残り方を書き分ける」「markdown: 20行で切ったコードを、省いた行の1行も含めてフェンスの中に書く」で確かめる。要件3の受入基準1(Issue に生き残った変異の一覧が載る)のうち、Issue に載せる前に成果物を確かめることは、場合「validate: データの形に合う result.json を通す」と、design.md の「fmd_validate_result が確かめる決まり」の10の決まりごとに1つずつ足す「validate: <決まり>に外れた result.json を落とす」で確かめる
   - _要件: 2.2, 3.1_
 
-- [ ] 2.2 結果を数えて result.json を書く
+- [x] 2.2 結果を数えて result.json を書く
 
   Claude は、検査のスクリプトが `lib-frontend-mutation-diff.sh` を読み込むようにする。Claude は、検査のスクリプトに、サブコマンド `report` のうち、`status` を design.md の10の判断で決め、`mutation.json` を数えて `result.json` を書く部分を足す。`report` は、`mutation.json` があれば、出力のフォルダに写す。テストは、場合ごとに偽の `mutation.json` を jq で作る。
   - 完了の確かめ方: テスト `test-frontend-mutation-diff.sh` の、名前が `report:` で始まる場合がすべて通る
