@@ -1,9 +1,17 @@
 import { Paper, Table, TableBody, TableCell, TableRow, Typography } from "@mui/material";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, type Ref } from "react";
 
 /** 送信の画面の枠 */
-export const AnnouncementSection = ({ title, children }: { title?: string; children: ReactNode }) => (
-    <Paper elevation={1} sx={{ p: 3, mb: 3 }}>
+export const AnnouncementSection = ({
+    title,
+    children,
+    ref,
+}: {
+    title?: string;
+    children: ReactNode;
+    ref?: Ref<HTMLDivElement>;
+}) => (
+    <Paper ref={ref} elevation={1} sx={{ p: 3, mb: 3 }}>
         {title !== undefined && (
             <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
                 {title}

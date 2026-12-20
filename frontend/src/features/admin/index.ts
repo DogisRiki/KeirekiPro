@@ -38,3 +38,4 @@ export * from "@/features/admin/components/AnnouncementConfirmContainer";
 export * from "@/features/admin/components/AnnouncementDetailContainer";
 export * from "@/features/admin/components/TemplateListContainer";
 export * from "@/features/admin/components/TemplateEditContainer";
+export * from "@/features/admin/components/AdminMenuContainer";

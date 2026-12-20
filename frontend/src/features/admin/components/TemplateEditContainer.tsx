@@ -1,6 +1,6 @@
 import { Box, FormControlLabel, Typography } from "@mui/material";
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useRef, useState } from "react";
+import { useParams } from "react-router";
 
 import { Button, Checkbox, Dialog, Loading, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
@@ -12,6 +12,7 @@ import {
     useDeleteAnnouncementTemplate,
     useSaveAnnouncementTemplate,
 } from "@/features/admin";
+import { useGoBack, useScrollToFirstError } from "@/hooks";
 import type {
     AnnouncementCatalogResponsePlaceholdersItem,
     AnnouncementTemplateInput,
@@ -38,12 +39,14 @@ type TemplateFormProps = {
  * テンプレートの欄と、保存と削除のボタン
  */
 const TemplateForm = ({ templateId, initial, placeholders }: TemplateFormProps) => {
-    const navigate = useNavigate();
+    const goBackToList = useGoBack(paths.admin.templates);
+    const formRef = useRef<HTMLDivElement>(null);
     const [input, setInput] = useState<AnnouncementTemplateInput>(initial);
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const save = useSaveAnnouncementTemplate();
     const remove = useDeleteAnnouncementTemplate();
     const { errors, clearErrors } = useErrorMessageStore();
+    useScrollToFirstError(formRef, errors);
     const setNotification = useNotificationStore((state) => state.setNotification);
     const busy = save.isPending || remove.isPending;
 
@@ -60,7 +63,7 @@ const TemplateForm = ({ templateId, initial, placeholders }: TemplateFormProps) 
             {
                 onSuccess: () => {
                     setNotification("テンプレートを保存しました。", "success");
-                    navigate(paths.admin.templates);
+                    goBackToList();
                 },
             },
         );
@@ -72,13 +75,16 @@ const TemplateForm = ({ templateId, initial, placeholders }: TemplateFormProps) 
         remove.mutate(templateId, {
             onSuccess: () => {
                 setNotification("テンプレートを削除しました。", "success");
-                navigate(paths.admin.templates);
+                goBackToList();
             },
         });
     };
 
     return (
-        <AnnouncementSection title={templateId === null ? "テンプレートの新規作成" : "テンプレートの編集"}>
+        <AnnouncementSection
+            ref={formRef}
+            title={templateId === null ? "テンプレートの新規作成" : "テンプレートの編集"}
+        >
             <TextField
                 label="テンプレート名"
                 fullWidth

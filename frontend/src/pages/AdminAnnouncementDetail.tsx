@@ -1,6 +1,7 @@
 import { Box } from "@mui/material";
 
-import { Headline } from "@/components/ui";
+import { BackButton, Headline } from "@/components/ui";
+import { paths } from "@/config/paths";
 import { AnnouncementDetailContainer } from "@/features/admin";
 
 /**
@@ -9,6 +10,7 @@ import { AnnouncementDetailContainer } from "@/features/admin";
 export const AdminAnnouncementDetail = () => {
     return (
         <Box sx={{ maxWidth: 1200, mx: "auto", py: 4 }}>
+            <BackButton fallbackPath={paths.admin.root} />
             <Headline text="配信詳細" />
             <Box sx={{ mt: 4 }}>
                 <AnnouncementDetailContainer />

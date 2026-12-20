@@ -19,7 +19,7 @@ const menuItems = [
 ];
 
 /** 役割 ADMIN の利用者にだけ、項目の最後に出す項目 */
-const adminMenuItem = { label: "管理", icon: <AdminPanelSettingsIcon />, path: paths.admin.announcements };
+const adminMenuItem = { label: "管理", icon: <AdminPanelSettingsIcon />, path: paths.admin.root };
 
 /**
  * メインメニュー

@@ -22,6 +22,7 @@ const AdminTemplateList = lazy(() =>
 const AdminTemplateEdit = lazy(() =>
     import("@/pages/AdminTemplateEdit").then((module) => ({ default: module.AdminTemplateEdit })),
 );
+const AdminHome = lazy(() => import("@/pages/AdminHome").then((module) => ({ default: module.AdminHome })));
 const AdminAnnouncementList = lazy(() =>
     import("@/pages/AdminAnnouncementList").then((module) => ({ default: module.AdminAnnouncementList })),
 );
@@ -98,6 +99,7 @@ export const routes: RouteObject[] = [
                 path: paths.admin.root,
                 element: <AdminGuard />,
                 children: [
+                    { index: true, element: <AdminHome /> },
                     { path: paths.admin.announcements, element: <AdminAnnouncementList /> },
                     { path: paths.admin.announcementDetail, element: <AdminAnnouncementDetail /> },
                     { path: paths.admin.announcementNew, element: <AdminAnnouncementNew /> },
