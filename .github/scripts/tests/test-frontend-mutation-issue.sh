@@ -562,6 +562,111 @@ if want "survivors: measured_sha の形が違えば1で終わる"; then
     expect_no_issue "measured_sha の形が違う"
 fi
 
+# --- trial -----------------------------------------------------------------------
+
+TRIAL_ISSUES_PATH="repos/$REPO_NAME/issues?state=all&per_page=100"
+COMMITS_PATH="repos/$REPO_NAME/commits?path=.github/workflows/frontend-mutation-diff.yaml&sha=main&per_page=100"
+TRIAL_MARK='<!-- frontend-mutation-trial-issue -->'
+
+# 使い方: trial_fake。Issue が無く、検査のワークフローのコミットが2ページにある main
+# 最も古いコミットは、UTC では 2026-12-20 で、日本の時刻では 2026-12-21 になる
+trial_fake() {
+    reset_fake
+    api_resp "$TRIAL_ISSUES_PATH" '[{"number":1,"user":{"login":"someone"},"body":null}]'
+    api_resp "$COMMITS_PATH" '[{"sha":"c3","commit":{"committer":{"date":"2027-01-10T03:00:00Z"}}},{"sha":"c2","commit":{"committer":{"date":"2026-12-25T00:00:00Z"}}}]
+[{"sha":"c1","commit":{"committer":{"date":"2026-12-20T16:30:00Z"}}}]'
+}
+
+if want "trial: 題名とラベルと本文の節で Issue を作る"; then
+    trial_fake
+    run_issue trial
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "作った Issue を書く" "$OUT" "提案する作業の Issue を作りました: https://github.com/$REPO_NAME/issues/77"
+    expect_eq "Issue を1つ作る" "$(grep -c '^issue create ' "$FAKE_DIR/gh.log")" 1
+    if grep -q "^issue create -R $REPO_NAME --title frontend の PR ごとの変異テストを4週間試した結果を提案する --label kind/enhancement --label area/dev-platform --body-file " "$FAKE_DIR/gh.log"; then
+        ok "題名とラベル"
+    else
+        ng "題名とラベル(記録: [$(cat "$FAKE_DIR/gh.log")])"
+    fi
+    BODY="$FAKE_DIR/issue-create.md"
+    expect_eq "1行目" "$(head -n 1 "$BODY")" "$TRIAL_MARK"
+    expect_eq "節の順" "$(grep '^## ' "$BODY" | tr '\n' '|')" "## やりたいこと|## どうなれば解決か|## マージのあとに確かめること|"
+    if grep -qF 'frontend-mutation-diff' <(sed -n '/^## やりたいこと$/,/^## どうなれば解決か$/p' "$BODY"); then
+        ok "スキルの名前を書く"
+    else
+        ng "スキルの名前を書く"
+    fi
+    expect_eq "マージのあとに確かめる3つの項目" "$(sed -n '/^## マージのあとに確かめること$/,$p' "$BODY" | grep -cE '^[123]\. ')" 3
+fi
+
+if want "trial: 最も古いコミットの日と28日後の日を日本の時刻で求める"; then
+    trial_fake
+    run_issue trial
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "検査が main に入った日" "$(grep '^- 検査が main に入った日: ' "$FAKE_DIR/issue-create.md")" "- 検査が main に入った日: 2026-12-21"
+    expect_eq "4週間後の日" "$(grep '^- 4週間後の日: ' "$FAKE_DIR/issue-create.md")" "- 4週間後の日: 2027-01-18"
+    if grep -q "^api $COMMITS_PATH --paginate\$" "$FAKE_DIR/gh.log"; then
+        ok "コミットの一覧をすべてのページで読む"
+    else
+        ng "コミットの一覧をすべてのページで読む(記録: [$(cat "$FAKE_DIR/gh.log")])"
+    fi
+fi
+
+if want "trial: HTML のコメントのある Issue があれば作らない"; then
+    trial_fake
+    api_resp "$TRIAL_ISSUES_PATH" "[{\"number\":1,\"state\":\"open\",\"user\":{\"login\":\"someone\"},\"body\":null}]
+[{\"number\":5,\"state\":\"open\",\"user\":{\"login\":\"github-actions[bot]\"},\"body\":\"$TRIAL_MARK\\n\\n本文\"}]"
+    run_issue trial
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "理由" "$OUT" "提案する作業の Issue はすでにあるので、Issue を作りません"
+    expect_no_issue "HTML のコメントのある Issue がある"
+    trial_fake
+    api_resp "$TRIAL_ISSUES_PATH" "[{\"number\":5,\"state\":\"open\",\"user\":{\"login\":\"someone\"},\"body\":\"$TRIAL_MARK\"}]"
+    run_issue trial
+    expect_eq "github-actions[bot] でない利用者の HTML のコメントでは止まらない" "$(grep -c '^issue create ' "$FAKE_DIR/gh.log")" 1
+fi
+
+if want "trial: 閉じた Issue も探す"; then
+    trial_fake
+    api_resp "$TRIAL_ISSUES_PATH" "[]
+[{\"number\":5,\"state\":\"closed\",\"user\":{\"login\":\"github-actions[bot]\"},\"body\":\"$TRIAL_MARK\"}]"
+    run_issue trial
+    expect_eq "終了コードが0" "$RC" 0
+    expect_no_issue "閉じた Issue がある"
+    if grep -q "^api $TRIAL_ISSUES_PATH --paginate\$" "$FAKE_DIR/gh.log"; then
+        ok "閉じた Issue を含めて、すべてのページで読む"
+    else
+        ng "閉じた Issue を含めて、すべてのページで読む(記録: [$(cat "$FAKE_DIR/gh.log")])"
+    fi
+fi
+
+if want "trial: 読めないときは1で終わる"; then
+    trial_fake
+    api_resp "$COMMITS_PATH" '[]'
+    run_issue trial
+    expect_eq "コミットが無い: 終了コードが1" "$RC" 1
+    expect_eq "コミットが無い: 理由" "$(cat "$WORK/stderr")" "frontend-mutation-issue.sh: main に検査のワークフローのコミットがありません"
+    expect_no_issue "コミットが無い"
+    trial_fake
+    api_resp "$COMMITS_PATH" '[{"sha":"c1","commit":{"committer":{"date":"yesterday"}}}]'
+    run_issue trial
+    expect_eq "日時の形が違う: 終了コードが1" "$RC" 1
+    expect_no_issue "日時の形が違う"
+    trial_fake
+    rm "$FAKE_DIR/api/$(printf '%s' "$COMMITS_PATH" | tr '/?&=' '____')"
+    run_issue trial
+    expect_eq "コミットの一覧を読めない: 終了コードが1" "$RC" 1
+    expect_no_issue "コミットの一覧を読めない"
+    trial_fake
+    api_resp "$TRIAL_ISSUES_PATH" '<html>oops</html>'
+    run_issue trial
+    expect_eq "Issue の一覧を読めない: 終了コードが1" "$RC" 1
+    expect_no_issue "Issue の一覧を読めない"
+    trial_fake
+    OUT=$(FAKE_CREATE_FAIL=1 bash "$SCRIPT" trial 2>"$WORK/stderr")
+    expect_eq "Issue を作れない: 終了コードが1" "$?" 1
+fi
+
 # --- gh の打ち切り ----------------------------------------------------------------
 
 if want "gh が返らなければ打ち切って1で終わる"; then
@@ -593,6 +698,13 @@ if want "引数の誤りで終了コード2を返す"; then
     expect_eq "survivors の PR の番号が1以上の数でない" "$RC" 2
     run_issue survivors
     expect_eq "survivors の引数が無い" "$RC" 2
+    run_issue trial extra
+    expect_eq "trial に引数がある" "$RC" 2
+    if grep -qxF "  frontend-mutation-issue.sh trial" "$WORK/stderr"; then
+        ok "使い方に trial を書く"
+    else
+        ng "使い方に trial を書く(標準エラー: [$(cat "$WORK/stderr")])"
+    fi
     OUT=$(GITHUB_REPOSITORY='' bash "$SCRIPT" resolve-push "$SHA_A" 2>/dev/null)
     expect_eq "GITHUB_REPOSITORY が無い" "$?" 2
     expect_eq "引数の誤りでは gh を呼ばない" "$(wc -l <"$FAKE_DIR/gh.log" | tr -d ' ')" 0

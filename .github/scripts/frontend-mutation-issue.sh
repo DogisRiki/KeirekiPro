@@ -18,6 +18,9 @@
 #   survivors <pr>
 #     マージされた PR の、最後のコミットの最新の検査の結果に生き残った変異があり、その PR の Issue が
 #     まだ無いときだけ、テストを足す作業の Issue を作る。作らないときは、理由を標準出力に書いて0で終わる。
+#   trial
+#     github-actions[bot] が作った提案する作業の Issue が、閉じたものも含めてまだ無いときだけ、検査のワークフローが
+#     main に入った日(日本の時刻)と、その28日後の日を書いた、提案する作業の Issue を作る。あれば、理由を書いて0で終わる。
 #
 # 終了コード: 0 = 終えた(番号を書いたか、書かなかった)、1 = API の呼び出しか、成果物の読み取りか確認に失敗した、
 #             2 = 使い方の誤り
@@ -40,6 +43,7 @@ usage() {
   frontend-mutation-issue.sh resolve-push <sha>
   frontend-mutation-issue.sh resolve-run <run_id>
   frontend-mutation-issue.sh survivors <pr>
+  frontend-mutation-issue.sh trial
 EOF
     exit 2
 }
@@ -259,6 +263,64 @@ cmd_survivors() {
     create_survivors_issue "$pr" "$(jq -r '.html_url' <<<"$run")" "$head_sha"
 }
 
+cmd_trial() {
+    [ "$#" -eq 0 ] || usage
+    require_repo
+    local mark='<!-- frontend-mutation-trial-issue -->' issues found commits first start end body url
+    # 1. github-actions[bot] が作った、閉じた Issue も含めて、HTML のコメントのある Issue を探す
+    issues=$(gh_call api "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" --paginate) \
+        || fail "Issue の一覧を読めません"
+    found=0
+    jq -e -s --arg mark "$mark" '
+        add // [] | any(.[]; .user.login == "github-actions[bot]" and ((.body // "") | contains($mark)))
+    ' <<<"$issues" >/dev/null 2>&1 || found=$?
+    case $found in
+    0) done_with "提案する作業の Issue はすでにあるので、Issue を作りません" ;;
+    1) ;;
+    *) fail "Issue の一覧を読めません" ;;
+    esac
+
+    # 2. 検査のワークフローの最も古いコミットの日を、日本の時刻で求め、その28日後の日を求める
+    commits=$(gh_call api "repos/$GITHUB_REPOSITORY/commits?path=$WORKFLOW_PATH&sha=main&per_page=100" --paginate) \
+        || fail "検査のワークフローのコミットの一覧を読めません"
+    first=$(jq -r -s '[.[][].commit.committer.date] | min // empty' <<<"$commits" 2>/dev/null) \
+        || fail "検査のワークフローのコミットの一覧を読めません"
+    [ -n "$first" ] || fail "main に検査のワークフローのコミットがありません"
+    [[ $first =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] \
+        || fail "検査のワークフローのコミットの日時が読めません: $first"
+    start=$(TZ=Asia/Tokyo date -d "$first" +%F) || fail "検査のワークフローのコミットの日時が読めません: $first"
+    end=$(TZ=UTC date -d "$start +28 days" +%F) || fail "4週間後の日を求められません"
+
+    # 3. 提案する作業の Issue を作る
+    FMD_TMP=$(mktemp -d) || fail "一時のフォルダを作れません"
+    trap 'rm -rf "$FMD_TMP"' EXIT
+    body=$FMD_TMP/body.md
+    {
+        echo "$mark"
+        echo
+        echo "- 検査が main に入った日: $start"
+        echo "- 4週間後の日: $end"
+        echo
+        echo "## やりたいこと"
+        echo
+        echo "検査が main に入った日から4週間後の日までの4週間の数を調べ、生き残った変異の割合の下限の案と、frontend の PR ごとの変異テストの検査を必須の検査にするかどうかの案を、理由を添えて所有者に提案する。スキル \`frontend-mutation-diff\` の手順で進める。"
+        echo
+        echo "## どうなれば解決か"
+        echo
+        echo "調べた数と2つの案が、理由を添えてこの Issue のコメントに書かれ、所有者が答えている。"
+        echo
+        echo "## マージのあとに確かめること"
+        echo
+        echo "1. この提案する作業の Issue が作られること"
+        echo "2. 検査を足した PR のマージの push で、Issue のワークフロー \`frontend-mutation-issue.yaml\` が動き、成功で終わること"
+        echo "3. マージのあとの frontend の PR で、検査の実行が終わったときに、Issue のワークフロー \`frontend-mutation-issue.yaml\` が \`workflow_run\` で動き、成功で終わること"
+    } >"$body"
+    url=$(gh_call issue create -R "$GITHUB_REPOSITORY" --title "frontend の PR ごとの変異テストを4週間試した結果を提案する" \
+        --label kind/enhancement --label area/dev-platform --body-file "$body") || fail "提案する作業の Issue を作れません"
+    url=$(tail -n 1 <<<"$url")
+    echo "提案する作業の Issue を作りました: $url"
+}
+
 main() {
     [ "$#" -ge 1 ] || usage
     local sub=$1
@@ -267,6 +329,7 @@ main() {
     resolve-push) cmd_resolve_push "$@" ;;
     resolve-run) cmd_resolve_run "$@" ;;
     survivors) cmd_survivors "$@" ;;
+    trial) cmd_trial "$@" ;;
     *) usage ;;
     esac
 }
