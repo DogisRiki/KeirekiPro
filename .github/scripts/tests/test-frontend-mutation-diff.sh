@@ -399,15 +399,17 @@ EOF
 fi
 
 if want "markdown: バッククォートを含むコードのフェンスを長くする"; then
-    survivors_result "$WORK/md2.json" '[{"file":"src/a.ts","line":1,"end_line":2,"mutator":"StringLiteral","status":"Survived","original":"md(`x`)\n```ts\ny\n```","replacement":"````"}]'
+    survivors_result "$WORK/md2.json" '[{"file":"src/a.ts","line":1,"end_line":2,"mutator":"StringLiteral","status":"Survived","original":"md(\u0060x\u0060)\n\u0060\u0060\u0060ts\ny\n\u0060\u0060\u0060","replacement":"\u0060\u0060\u0060\u0060"}]'
     out=$(fmd_survivor_markdown "$WORK/md2.json")
-    expected_before=$(printf '%s\n' '````' 'md(`x`)' '```ts' 'y' '```' '````')
+    # バッククォートで囲んだ部分を一重引用符の中に書くと shellcheck が式と読むので、8進数で作る
+    bt=$(printf '\140')
+    expected_before=$(printf '%s\n' '````' "md(${bt}x${bt})" '```ts' 'y' '```' '````')
     expected_after=$(printf '%s\n' '`````' '````' '`````')
     before=$(awk '/^書き換える前のコード:$/{f=1;next} /^書き換えたあとのコード:$/{f=0} f && NF' <<<"$out")
     after=$(awk '/^書き換えたあとのコード:$/{f=1;next} f && NF' <<<"$out")
     expect_eq "3つ続くバッククォートを含むコードは4つのフェンス" "$before" "$expected_before"
     expect_eq "4つ続くバッククォートのコードは5つのフェンス" "$after" "$expected_after"
-    survivors_result "$WORK/md2b.json" '[{"file":"src/a.ts","line":1,"end_line":1,"mutator":"StringLiteral","status":"Survived","original":"`a`","replacement":"``"}]'
+    survivors_result "$WORK/md2b.json" '[{"file":"src/a.ts","line":1,"end_line":1,"mutator":"StringLiteral","status":"Survived","original":"\u0060a\u0060","replacement":"\u0060\u0060"}]'
     expect_eq "1つか2つ続くバッククォートのコードは3つのフェンス" \
         "$(fmd_survivor_markdown "$WORK/md2b.json" | grep -c '^```$')" 4
 fi
@@ -434,7 +436,7 @@ if want "validate: データの形に合う result.json を通す"; then
     expect_eq "失敗した結果" \
         "$(validate_with '.status = "failed" | .failure_reason = "x" | .counts = {measured: 0, detected: 0, survived: 0, excluded: 0, ignored: 0} | .survivors = []')" "rc=0"
     expect_eq "5000件の一覧と書かなかった1件" \
-        "$(validate_with '.survivors = [range(5000) as $i | .survivors[0]] | .survivors_omitted = 1 | .counts.survived = 5001 | .counts.measured = 5004')" "rc=0"
+        "$(validate_with '.survivors = [limit(5000; .survivors[0] | repeat(.))] | .survivors_omitted = 1 | .counts.survived = 5001 | .counts.measured = 5004')" "rc=0"
     expect_eq "4000文字の日本語のコード" \
         "$(validate_with '.survivors[0].original = ([range(4000)] | map("あ") | join("")) | .survivors[0].replacement = ([range(4000)] | map("い") | join(""))')" "rc=0"
 fi
@@ -496,7 +498,7 @@ if want "validate: survivors_omitted と survivors の数の決まりに外れ�
     expect_rejected "一覧が survived より少ない" '.survivors = [.survivors[0]]' "survivors の数と survivors_omitted の和が counts の survived と同じでない"
     expect_rejected "survivors が配列でない" '.survivors = {}' "survivors が配列でない"
     expect_rejected "5001件の一覧" \
-        '.survivors = [range(5001) as $i | .survivors[0]] | .counts.survived = 5001 | .counts.measured = 5004' "survivors が5000件を超える"
+        '.survivors = [limit(5001; .survivors[0] | repeat(.))] | .counts.survived = 5001 | .counts.measured = 5004' "survivors が5000件を超える"
 fi
 
 if want "validate: file の決まりに外れた result.json を落とす"; then
@@ -737,12 +739,92 @@ fi
 
 if want "report: 5001件の生き残った変異を5000件にして validate に通る"; then
     set_lines '{"src/a.ts":[[1,40]]}'
-    make_mutation '(range(5001) as $i | m("src/a.ts"; ($i % 40) + 1; ($i % 40) + 1; "Survived"))'
+    make_mutation '(range(5001) | m("src/a.ts"; (. % 40) + 1; (. % 40) + 1; "Survived"))'
     run_report
     expect_eq "終了コードが0" "$RC" 0
     expect_eq "数と一覧の件数" "$(result_of '[.counts.survived, (.survivors | length), .survivors_omitted]')" '[5001,5000,1]'
     expect_eq "最後の行の1件を書かない" "$(result_of '[.survivors[] | select(.line == 40)] | length')" 124
     expect_valid "確かめに通る"
+fi
+
+
+# --- 要約(summary.md) ----------------------------------------------------------
+
+SUMMARY="$WORK/rep-out/summary.md"
+
+# 使い方: summary_has <名前> <行>。summary.md に、その行がそのままあることを確かめる
+summary_has() {
+    if grep -qxF -- "$2" "$SUMMARY" 2>/dev/null; then ok "$1"; else ng "$1(行: [$2] 要約: [$(head -c 600 "$SUMMARY" 2>/dev/null)])"; fi
+}
+
+if want "summary: 数の表を書く"; then
+    set_lines '{"src/a.ts":[[1,10]]}'
+    make_mutation 'm("src/a.ts";1;1;"Killed"), m("src/a.ts";2;2;"Timeout"), m("src/a.ts";3;3;"Survived"),
+        m("src/a.ts";4;4;"CompileError"), m("src/a.ts";5;5;"Ignored"), m("src/a.ts";6;6;"RuntimeError")'
+    run_report
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "1行目は見出し" "$(head -n 1 "$SUMMARY" 2>/dev/null)" "## Frontend Mutation Diff"
+    summary_has "状態の1文" "PR の変えた行に重なる変異を測りました(測ったコミット: $SHA40B)。生き残った変異があっても、この検査は失敗にしません。"
+    expect_eq "数の表" "$(grep '^|' "$SUMMARY" 2>/dev/null)" "$(printf '%s\n' '| 数えたもの | 数 |' '|---|---:|' \
+        '| 測った変異 | 3 |' '| テストが気づいた変異 | 2 |' '| 生き残った変異 | 1 |' \
+        '| 測った数に入れない変異(CompileError と RuntimeError) | 2 |')"
+fi
+
+if want "summary: 生き残った変異の一覧を書く"; then
+    set_lines '{"src/a.ts":[[1,10]],"src/b.ts":[[20,30]]}'
+    make_mutation 'm("src/b.ts";25;25;"Survived"), m("src/a.ts";5;5;"NoCoverage"), m("src/a.ts";3;4;"Survived")'
+    run_report
+    expect_eq "終了コードが0" "$RC" 0
+    summary_has "一覧の見出し" "### 生き残った変異"
+    expect_eq "見出しのあとに一覧の関数の出力をそのまま書く" \
+        "$(awk 'f; /^### 生き残った変異$/{f=1}' "$SUMMARY" 2>/dev/null)" "$(printf '\n%s' "$(fmd_survivor_markdown "$RESULT")")"
+    if [ ! -s "$SUMMARY" ] || grep -q '件目までです\|mutation.json にあります' "$SUMMARY"; then ng "切っていないときに残りの件数を書かない"; else ok "切っていないときに残りの件数を書かない"; fi
+fi
+
+if want "summary: 900000バイトを超える一覧を切り、残りの件数と続きの場所を書く"; then
+    set_lines '{"src/a.ts":[[1,40]]}'
+    make_mutation '(range(300) | m("src/a.ts"; (. % 40) + 1; (. % 40) + 1; "Survived")
+        | .replacement = "### 1. fake\n" + ([range(3880)] | map("x") | join("")))'
+    run_report
+    expect_eq "終了コードが0" "$RC" 0
+    bytes=$(wc -c <"$SUMMARY")
+    if [ "$bytes" -le 900000 ]; then ok "900000バイト以下($bytes)"; else ng "900000バイト以下(実際: $bytes)"; fi
+    written=$(grep -c '^### [0-9]*\. frontend/' "$SUMMARY")
+    if [ "$written" -gt 0 ] && [ "$written" -lt 300 ]; then ok "一覧を途中で切る($written 件)"; else ng "一覧を途中で切る(実際: $written 件)"; fi
+    summary_has "残りの件数と続きの場所" "要約の大きさの上限のため、一覧は $written 件目までです。残りの $((300 - written)) 件は、成果物の result.json の survivors にあります。"
+    expect_eq "変異の途中で切らない(フェンスの行が書いた件数の4倍)" "$(grep -c '^````*$' "$SUMMARY")" $((written * 4))
+    # 1件の大きさは約4000バイトなので、切ったあとの余りは1件分より小さい
+    if [ "$bytes" -gt $((900000 - 4200 - 2000)) ]; then ok "上限の近くまで書く"; else ng "上限の近くまで書く(実際: $bytes)"; fi
+fi
+
+if want "summary: 書かなかった変異の件数と mutation.json を書く"; then
+    set_lines '{"src/a.ts":[[1,40]]}'
+    make_mutation '(range(5001) | m("src/a.ts"; (. % 40) + 1; (. % 40) + 1; "Survived"))'
+    run_report
+    expect_eq "終了コードが0" "$RC" 0
+    summary_has "書かなかった件数と mutation.json" "result.json には、生き残った変異のうち 5000 件だけを書きました。書かなかった 1 件は、成果物の mutation.json にあります。"
+    set_lines '{"src/a.ts":[[1,10]]}'
+    make_mutation 'm("src/a.ts";1;1;"Survived")'
+    run_report
+    if [ ! -s "$SUMMARY" ] || grep -q 'mutation.json にあります' "$SUMMARY"; then ng "書かなかった変異が無ければ書かない"; else ok "書かなかった変異が無ければ書かない"; fi
+fi
+
+if want "summary: no-lines で測る行が無いことを書く"; then
+    set_lines '{}'
+    rm -f "$REP/mutation.json"
+    run_report FMD_SETUP_OUTCOME=skipped FMD_CONFIG_OUTCOME=skipped FMD_STRYKER_EXIT=
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "見出しと測る行が無いこと" "$(cat "$SUMMARY" 2>/dev/null)" "$(printf '%s\n' '## Frontend Mutation Diff' '' \
+        '測る行がありません。この PR は、変異テストの対象のファイル(frontend/src の .ts と .tsx。テストと生成したファイルを除く)の行を足しも書き換えもしていません。')"
+fi
+
+if want "summary: failed で理由を書く"; then
+    set_lines '{"src/a.ts":[[1,10]]}'
+    make_mutation 'm("src/a.ts";1;1;"Survived")'
+    run_report FMD_STRYKER_EXIT=124
+    expect_eq "終了コードが0" "$RC" 0
+    expect_eq "見出しと理由" "$(cat "$SUMMARY" 2>/dev/null)" "$(printf '%s\n' '## Frontend Mutation Diff' '' \
+        '測り終えられませんでした。理由: 時間の上限(105分)に達した')"
 fi
 
 # --- 入口 -----------------------------------------------------------------------

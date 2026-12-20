@@ -23,7 +23,7 @@
   - _要件: 1.1, 1.3_
   - _対象の部品: stryker-changed-lines-ignorer.mjs_
 
-- [ ] 2. 結果を数え、生き残った変異の一覧と要約を書く
+- [x] 2. 結果を数え、生き残った変異の一覧と要約を書く
 - [x] 2.1 一覧を書く関数と、結果を確かめる関数を作る
 
   Claude は、`lib-frontend-mutation-diff.sh` を作り、関数 `fmd_survivor_markdown` と `fmd_validate_result` を書く。Claude は、2つの関数を確かめる場合を、テスト `test-frontend-mutation-diff.sh` に足す。
@@ -38,7 +38,7 @@
   - 受入基準とテストの対応: 要件2の受入基準1(測った数と、気づいた数と、生き残った数)は、場合「report: 状態ごとに数える」で確かめる。この場合は、`Killed` と `Timeout` を気づいた数に、`Survived` と `NoCoverage` を生き残った数に数え、`CompileError` と `RuntimeError` と `Ignored` を測った数に入れないことを確かめる。要件2の受入基準3(生き残った変異があっても成功で終わる)は、場合「report: 生き残った変異があっても measured にする」で確かめる。要件2の受入基準4(測り終えられなかったときだけ失敗で終わり、理由を表示する)は、場合「report: 変えた行を求めるステップの失敗で failed にする」「report: 準備の失敗で failed にする」「report: 設定の失敗で failed にする」「report: 終了コード124で時間の上限の理由を書く」「report: 0でない終了コードで理由を書く」「report: mutation.json が無ければ failed にする」「report: Pending の変異で failed にする」「report: 変えた行に重ならない変異で failed にする」「report: 変えた行の一覧に無いファイルで failed にする」で確かめる。要件1の受入基準4(測る行が無いときは成功で終わる)は、場合「report: 変えた行が無ければ no-lines にする」で確かめる。要件3の受入基準1(Issue に生き残った変異の一覧が載る)のうち、Issue のスクリプトが成果物を確認に通せることは、場合「report: 20行を超えるコードを切る」「report: 3900文字を超えるコードを切って validate に通る」「report: 5001件の生き残った変異を5000件にして validate に通る」で確かめる
   - _要件: 1.4, 2.1, 2.3, 2.4, 3.1_
 
-- [ ] 2.3 要約を書く
+- [x] 2.3 要約を書く
 
   Claude は、`report` に、`summary.md` を design.md のデータの形の「要約」のとおりに書く部分を足す。
   - 完了の確かめ方: テスト `test-frontend-mutation-diff.sh` の、名前が `summary:` で始まる場合がすべて通る
@@ -133,6 +133,8 @@
 - シェルのテストの流し方: 途中のタスクでは、Claude は、足した場合を `KP_TEST_CASE` で名前を選んで、テストのファイルの冒頭に書いたコンテナのコマンドで流す。冒頭にコマンドを書いていないテストは、`.github/CLAUDE.md` の「シェルのスクリプトのテスト」のコマンドで流す。大きなまとまりのサブタスクがすべて終わったとき、Claude は、最後に終わったサブタスクの中で、そのまとまりで足したテストの全部の場合を、`.github/CLAUDE.md` の GitHub Actions の環境変数を入れた形でも流し、shellcheck を `.github/CLAUDE.md` のコマンドで流す。`(並行可)` の付いたサブタスクのあるまとまりでは、番号の最後のサブタスクが最後に終わるとは限らない。GitHub Actions の環境変数を入れた形には、テストのファイルの冒頭のコマンドが足した `apk add` の道具と、ファイルの写しを同じく足す
 - 新しいファイルの検査: `check-action-pinning.sh` と `.github/CLAUDE.md` の shellcheck のコマンドは、`git ls-files` で検査するファイルを集める。kiro-impl はタスクの確認のあとにコミットするので、Claude は、新しく作ったファイルを先に `git add` してから、この2つを流す。Claude は、足したファイルの名前が `git ls-files` の出力にあることを確かめる
 - 手元の結合の確認の結果: 検査のサブコマンドと Stryker を本物の frontend で通して動かすタスク3で、Claude がここに書く
+- 列の数え方(タスク2.2の審査で分かったこと): `report` は、`original` を jq の文字列の切り出しで作り、コードポイントの位置で数える。Babel と Stryker の列は UTF-16 のコード単位で数えるので、同じ行の変異の前に絵文字など BMP の外の文字があると、切り出しが1文字ずれる。タスク3で、本物の mutation.json の列が1始まりで end を含まないことと合わせて確かめる
+- shellcheck の SC2016: テストの一重引用符の中に、バッククォートで囲んだ文字と jq の `$` の変数を書くと、info の警告になる。JSON は `\u0060` で書き、jq は `limit` と `repeat` や `.` で書いて、変数を使わない
 - 出荷のときの確認: Claude は、すべてのタスクの行の `- [ ]` を `- [x]` に書き換え、`/kiro-validate-impl` が GO を返したあとに出荷する。Claude は、`/ship-it` の「外の作業フォルダで作業しているときの手順」で PR を出す。PR の本文には、`Spec: .kiro/specs/frontend-pr-diff-mutation-check` と、上の手元の結合の確認の結果と、下の「マージのあとの確認」で確かめる項目1と項目2を書く。項目1は、提案する作業の Issue が作られることで、項目2は、この spec の PR のマージの push で Issue のワークフローが動き、成功で終わることである。PR を出したあと、Claude は、design.md の「テストの方針」の「マージの前に CI で動かす確認」のとおりに、一時のコミットで検査を確かめる。
   - 一時のコミットの前に、Claude は、PR で動いた Relock Actions の実行が終わるのを待ち、Relock Actions が足したコミットを `gate-work.sh git fetch origin` と `gate-work.sh git merge origin/<ブランチ>` で外の作業フォルダに取り込む。この PR はワークフローを足すので、Relock Actions が `actions.lock` を作り直してコミットする。Claude がこのコミットを取り込まないと、一時のコミットの push が拒まれる。Claude は、取り込んだコミットの差分を読み、足したワークフローのほかの記録が変わっていないことを確かめる(`.github/CLAUDE.md` の「lockfile を作り直す」)
   - 一時のコミットで変えるファイルは、`frontend/src/lib/` か `frontend/src/utils/` の下の、テストのある `.ts` のファイル1つにする。画面のファイルを変えると、画面のファイルの検査が所有者の画面確認を求めるためである。変える行は、変異の起きる式のある行にし、design.md のとおり、動きと lint の結果が変わらない書き方に変える

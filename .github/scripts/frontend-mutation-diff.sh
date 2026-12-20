@@ -18,7 +18,7 @@
 #     環境変数 FMD_LINES(変えた行の JSON)FMD_MUTATION(Stryker の mutation.json)FMD_OUT(書く先のフォルダ)
 #     FMD_PR FMD_HEAD_SHA FMD_MEASURED_SHA と、ステップの結果 FMD_LINES_OUTCOME FMD_SETUP_OUTCOME
 #     FMD_CONFIG_OUTCOME(success など)、Stryker の終了コード FMD_STRYKER_EXIT を読み、
-#     $FMD_OUT/result.json を書く。mutation.json があれば $FMD_OUT/ に写す。
+#     $FMD_OUT/result.json と $FMD_OUT/summary.md(ジョブの要約に足す Markdown)を書く。mutation.json があれば $FMD_OUT/ に写す。
 #     status は design.md の10の判断を上から順に当てはめて決める(measured / no-lines / failed)。
 #     failed でも、書けたら終了コード0で終わる。合否はワークフローが status を見て決める。
 #
@@ -292,6 +292,79 @@ cmd_report() {
         echo "frontend-mutation-diff.sh: result.json を書けません" >&2
         exit 1
     }
+
+    fmd_write_summary "$FMD_OUT/result.json" "$FMD_OUT/summary.md" || {
+        echo "frontend-mutation-diff.sh: summary.md を書けません" >&2
+        exit 1
+    }
+}
+
+# 要約の上限のバイト数。GitHub のジョブの要約は1つの手順で1024KiBまでなので、余裕を残す
+FMD_SUMMARY_LIMIT=900000
+
+# 使い方: fmd_write_summary <result.json> <summary.md>
+# 見出し、状態の1文、数の表、生き残った変異の一覧の順に書く。上限を超えるときは、超える前の変異で一覧を切る
+fmd_write_summary() {
+    local result=$1 out=$2 status survivors omitted list written head_bytes tail_reserve=2000
+    status=$(jq -r .status "$result") || return 1
+    {
+        echo "## Frontend Mutation Diff"
+        echo
+        case $status in
+        measured)
+            echo "PR の変えた行に重なる変異を測りました(測ったコミット: $(jq -r .measured_sha "$result"))。生き残った変異があっても、この検査は失敗にしません。"
+            echo
+            jq -r '.counts | "| 数えたもの | 数 |\n|---|---:|\n"
+                + "| 測った変異 | \(.measured) |\n"
+                + "| テストが気づいた変異 | \(.detected) |\n"
+                + "| 生き残った変異 | \(.survived) |\n"
+                + "| 測った数に入れない変異(CompileError と RuntimeError) | \(.excluded) |"' "$result"
+            ;;
+        no-lines)
+            echo "測る行がありません。この PR は、変異テストの対象のファイル(frontend/src の .ts と .tsx。テストと生成したファイルを除く)の行を足しも書き換えもしていません。"
+            ;;
+        *)
+            echo "測り終えられませんでした。理由: $(jq -r '.failure_reason // "不明"' "$result")"
+            ;;
+        esac
+    } >"$out" || return 1
+    [ "$status" = measured ] || return 0
+    survivors=$(jq '.survivors | length' "$result") || return 1
+    omitted=$(jq '.survivors_omitted' "$result") || return 1
+    [ "$survivors" -gt 0 ] || return 0
+
+    list=$(mktemp) || return 1
+    fmd_survivor_markdown "$result" >"$list" || { rm -f "$list"; return 1; }
+    head_bytes=$(wc -c <"$out")
+    {
+        echo
+        echo "### 生き残った変異"
+        echo
+    } >>"$out"
+    # 一覧を、変異の見出しの行で区切って、上限を超える前の変異までを書く。
+    # フェンスの中の行は見出しとして数えない。フェンスは中身に続くバッククォートより長いので、中身の行がフェンスを閉じることはない
+    written=$(LC_ALL=C awk -v limit=$((FMD_SUMMARY_LIMIT - head_bytes - tail_reserve)) -v out="$out" '
+        function flush() {
+            if (entry == "") return
+            if (stop || used + length(entry) > limit) { stop = 1; return }
+            printf "%s", entry >> out
+            used += length(entry); count++
+        }
+        fence == "" && /^### [0-9]+\. / { flush(); entry = "" }
+        { entry = entry $0 "\n" }
+        /^```+$/ { if (fence == "") fence = $0; else if ($0 == fence) fence = "" }
+        END { flush(); print count + 0 }
+    ' "$list") || { rm -f "$list"; return 1; }
+    rm -f "$list"
+    {
+        if [ "$written" -lt "$survivors" ]; then
+            echo "要約の大きさの上限のため、一覧は $written 件目までです。残りの $((survivors - written)) 件は、成果物の result.json の survivors にあります。"
+            echo
+        fi
+        if [ "$omitted" -gt 0 ]; then
+            echo "result.json には、生き残った変異のうち $survivors 件だけを書きました。書かなかった $omitted 件は、成果物の mutation.json にあります。"
+        fi
+    } >>"$out"
 }
 
 main() {
