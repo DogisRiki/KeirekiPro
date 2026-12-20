@@ -98,7 +98,7 @@
   - 受入基準とテストの対応: 要件3の受入基準1から5(生き残った変異のある PR が main に入ったら、テストを足す作業を Issue に残す)は、PR の番号を求めるタスク5.1と、Issue を作るかどうかを判定するタスク5.2と、テストを足す作業の Issue を作るタスク5.3のテストで確かめる。ワークフローが main への push で動いて成功することは、節「## 実装のメモ」の「マージのあとの確認」で確かめる。ワークフローが `workflow_run` で動いて成功することは、スキル `frontend-mutation-diff` の提案する作業の Issue の節で、Claude が提案の前に確かめる
   - _要件: 3.1, 3.2, 3.3, 3.4, 3.5_
 
-- [ ] 6.2 提案する作業の Issue のワークフローを作る (並行可)
+- [x] 6.2 提案する作業の Issue のワークフローを作る (並行可)
 
   Claude は、`frontend-mutation-trial-issue.yaml` を、design.md の部品「frontend-mutation-trial-issue.yaml」のとおりに作る。
   - 完了の確かめ方: actionlint と zizmor と `check-action-pinning.sh` が、手元で指摘無しに終わる。ジョブが、テスト `test-frontend-mutation-issue.sh` を流してから `trial` を呼ぶ
