@@ -6,7 +6,7 @@ import type { AuthProvider, User } from "@/types";
  * @param provider 外部認証の名前
  * @returns 画面が扱う名前なら true
  */
-const isAuthProvider = (provider: string): provider is AuthProvider => provider === "github" || provider === "google";
+const isAuthProvider = (provider: string): provider is AuthProvider => provider === "google" || provider === "github";
 
 /**
  * API が返した利用者の情報を、ストアに置く利用者の情報に直す
