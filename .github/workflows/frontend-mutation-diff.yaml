@@ -1,0 +1,116 @@
+name: Frontend Mutation Diff
+
+# frontend のコードを変えた PR ごとに、PR で変えた行に重なる変異だけを Stryker で測る(#1231)。
+# 変えたファイルだけを変異の対象にし、変えた行に重ならない構文木のノードを
+# Ignorer(.github/scripts/stryker-changed-lines-ignorer.mjs)で外す。
+# 変えた行の求め方、数え方、合否の判断は .github/scripts/frontend-mutation-diff.sh が持つ。
+# 結果はジョブの要約に書き、result.json と mutation.json を成果物に残す。
+# 生き残った変異があっても成功で終わり、測り終えられなかったときだけ失敗で終わる。
+# 試す期間のあいだは必須の検査に入れない(.github/audit/required-checks.json に登録しない)。
+# マージされた PR の結果から Issue を作るのは frontend-mutation-issue のワークフローである。
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'frontend/**'
+
+permissions:
+  contents: read
+
+# 新しい push が来たら、同じ PR の前の実行を取り消し、その時点の変えた行を測り直す
+concurrency:
+  group: frontend-mutation-diff-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-mutation-diff:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    # Stryker は105分で止めるので、そのあとの手順を含めてもこの上限には届かない
+    timeout-minutes: 120
+    steps:
+      # PR のマージのコミットを取り出す。HEAD^1 は base のブランチの先頭のコミットになる
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Find changed lines
+        id: lines
+        run: |
+          mkdir -p "${RUNNER_TEMP}/fmd/out"
+          bash .github/scripts/frontend-mutation-diff.sh lines HEAD^1 HEAD "${RUNNER_TEMP}/fmd/changed-lines.json"
+          echo "files=$(jq 'length' "${RUNNER_TEMP}/fmd/changed-lines.json")" >>"$GITHUB_OUTPUT"
+
+      # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
+      - name: Setup frontend
+        id: setup
+        if: steps.lines.outputs.files != '0'
+        uses: $/.github/actions/frontend-setup
+
+      - name: Make Stryker config
+        id: config
+        if: steps.lines.outputs.files != '0'
+        run: |
+          bash .github/scripts/frontend-mutation-diff.sh config frontend/stryker.config.json \
+            "${RUNNER_TEMP}/fmd/changed-lines.json" \
+            "${GITHUB_WORKSPACE}/.github/scripts/stryker-changed-lines-ignorer.mjs" \
+            "${RUNNER_TEMP}/fmd/stryker.config.json"
+
+      # Stryker の終了コードを出力 exit に書き、このステップは成功で終える。合否は report が決める
+      - name: Run Stryker
+        id: stryker
+        if: steps.lines.outputs.files != '0'
+        working-directory: frontend
+        env:
+          KP_CHANGED_LINES_FILE: ${{ runner.temp }}/fmd/changed-lines.json
+        run: |
+          code=0
+          timeout 105m pnpm exec stryker run "${RUNNER_TEMP}/fmd/stryker.config.json" || code=$?
+          echo "exit=${code}" >>"$GITHUB_OUTPUT"
+
+      # 取り消された実行では動かさない(always() は取り消された実行でも動く)
+      - name: Report
+        id: report
+        if: ${{ !cancelled() }}
+        env:
+          FMD_LINES: ${{ runner.temp }}/fmd/changed-lines.json
+          FMD_MUTATION: ${{ github.workspace }}/frontend/reports/mutation/mutation.json
+          FMD_OUT: ${{ runner.temp }}/fmd/out
+          FMD_PR: ${{ github.event.pull_request.number }}
+          FMD_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FMD_MEASURED_SHA: ${{ github.sha }}
+          FMD_LINES_OUTCOME: ${{ steps.lines.outcome }}
+          FMD_SETUP_OUTCOME: ${{ steps.setup.outcome }}
+          FMD_CONFIG_OUTCOME: ${{ steps.config.outcome }}
+          FMD_STRYKER_EXIT: ${{ steps.stryker.outputs.exit }}
+        run: |
+          mkdir -p "$FMD_OUT"
+          bash .github/scripts/frontend-mutation-diff.sh report
+          cat "${FMD_OUT}/summary.md" >>"$GITHUB_STEP_SUMMARY"
+          echo "status=$(jq -r '.status' "${FMD_OUT}/result.json")" >>"$GITHUB_OUTPUT"
+
+      - name: Upload result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-mutation-diff-result-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fmd/out/
+          retention-days: 90
+
+      # 測り終えられなかったとき(failed)と、結果を確かめられなかったとき(空)だけ失敗で終える。
+      # 生き残った変異があっても失敗にしない(生き残った変異の割合の下限は、まだ決まっていない)
+      - name: Fail if not measured
+        if: ${{ !cancelled() }}
+        env:
+          STATUS: ${{ steps.report.outputs.status }}
+        run: |
+          if [ "$STATUS" = failed ] || [ -z "$STATUS" ]; then
+            echo "::error::変えた行の変異を測り終えられませんでした(status: ${STATUS:-不明})。理由はジョブの要約にあります。"
+            exit 1
+          fi
+          echo "status: ${STATUS}"

@@ -52,7 +52,7 @@
   - 受入基準とテストの対応: 要件1の受入基準1(変えた行の変異を測る)と受入基準3(変えた行を一部に含む複数行の式の変異を測る)は、本物の Stryker と Ignorer を組み合わせて動かすこの確認で確かめる
   - _要件: 1.1, 1.3_
 
-- [ ] 4. PR ごとの検査のワークフローを作る
+- [x] 4. PR ごとの検査のワークフローを作る
 
   Claude は、`frontend-mutation-diff.yaml` を、design.md の部品「frontend-mutation-diff.yaml」の手順1から8のとおりに作る。手順6で `report` に渡す環境変数のうち、`FMD_LINES` は `$RUNNER_TEMP/fmd/changed-lines.json`、`FMD_MUTATION` は Stryker の既定の出力の `$GITHUB_WORKSPACE/frontend/reports/mutation/mutation.json`、`FMD_OUT` は `$RUNNER_TEMP/fmd/out` にする。Claude は、`actions.lock` を手で書き換えない。push のあとに、Relock Actions が `actions.lock` を作り直す。
   - 完了の確かめ方: actionlint(`guardrails.yaml` の「Lint workflows (actionlint)」と同じコマンド)と、zizmor(`.github/CLAUDE.md` の「zizmor の指摘を直す」のコマンド)と、`check-action-pinning.sh` が、手元で指摘無しに終わる
