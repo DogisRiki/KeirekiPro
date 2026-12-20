@@ -1,6 +1,6 @@
 # タスク
 
-- [ ] 1. 変えた行を求め、Stryker の設定を作る
+- [x] 1. 変えた行を求め、Stryker の設定を作る
 - [x] 1.1 変えた行を求めるサブコマンドを作る
 
   Claude は、検査のスクリプト `frontend-mutation-diff.sh` を作り、サブコマンド `lines` と、引数の誤りで終了コード2を返す入口を書く。Claude は、テスト `test-frontend-mutation-diff.sh` を `lib-test.sh` の形で作り、一時の git のリポジトリで `lines` を確かめる場合を足す。Claude は、このテストをコンテナで流すコマンドを、テストのファイルの冒頭に書く。そのコマンドは、`.github/CLAUDE.md` の「シェルのスクリプトのテスト」のコマンドの `apk add` に `git` を足し、`/w/frontend/stryker.config.json` を `/t/frontend/` に写す形にする。テストが一時の git のリポジトリを作り、`frontend/stryker.config.json` の `mutate` を読むためである。
@@ -15,7 +15,7 @@
   - 受入基準とテストの対応: 要件1の受入基準1(変えた行の変異を測る)のうち、変えたファイルだけを Stryker の変異の対象にし、Ignorer を設定に入れることは、場合「config: 4つの値だけを差し替える」で確かめる。ほかの値を元のまま写すことは、場合「config: ほかの値を元のまま写し、incremental を書かない」で確かめる
   - _要件: 1.1_
 
-- [ ] 1.3 変えた行に重ならないノードを外す Ignorer を作る (並行可)
+- [x] 1.3 変えた行に重ならないノードを外す Ignorer を作る (並行可)
 
   Claude は、Stryker の Ignorer のプラグイン `stryker-changed-lines-ignorer.mjs` を作る。Claude は、テスト `test-stryker-changed-lines-ignorer.sh` を作り、node でプラグインを読み込んで、偽のノードを渡す場合を足す。Claude は、このテストをコンテナで流すコマンドを、テストのファイルの冒頭に書く。そのコマンドは、`.github/CLAUDE.md` の「シェルのスクリプトのテスト」のコマンドの `apk add` に `nodejs` を足した形にする。Claude は、`.github/CLAUDE.md` を変えない。node が無いときは、テストは飛ばさずに失敗で終わる。
   - 完了の確かめ方: テスト `test-stryker-changed-lines-ignorer.sh` の場合がすべて通る。`apk add` に `nodejs` を足さないコンテナで流すと、テストが失敗で終わる
