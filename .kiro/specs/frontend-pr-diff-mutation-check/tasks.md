@@ -45,7 +45,7 @@
   - 受入基準とテストの対応: 要件2の受入基準1(3つの数を表示する)は、場合「summary: 数の表を書く」で確かめる。要件2の受入基準2(生き残った変異の一覧を表示する)は、場合「summary: 生き残った変異の一覧を書く」「summary: 900000バイトを超える一覧を切り、残りの件数と続きの場所を書く」「summary: 書かなかった変異の件数と mutation.json を書く」で確かめる。要件1の受入基準4(測る行が無いことを表示する)は、場合「summary: no-lines で測る行が無いことを書く」で確かめる。要件2の受入基準4(測り終えられなかった理由を表示する)は、場合「summary: failed で理由を書く」で確かめる
   - _要件: 1.4, 2.1, 2.2, 2.4_
 
-- [ ] 3. 検査のサブコマンドと Stryker を、本物の frontend で通して動かす
+- [x] 3. 検査のサブコマンドと Stryker を、本物の frontend で通して動かす
 
   Claude は、design.md の「テストの方針」の「手元の結合の確認」の手順で、`lines` と `config` と Stryker と `report` を、本物の frontend で順に動かす。Claude は、変えた行を求めて Stryker の設定を作るタスク1と、結果を数えて一覧と要約を書くタスク2の変更をコミットしたあとにこの確認を動かし、`git archive HEAD` で、HEAD のコミットの中身を作業フォルダの外に写す。Claude は、コンテナの中で動かす手順を作業フォルダの外のシェルのスクリプトに書き、Bash の `run_in_background` で動かす。依存を入れて Stryker を動かすと、かかる時間が2分を超えるためである。Claude は、確かめた結果を、この tasks.md の節「## 実装のメモ」に書く。
   - 完了の確かめ方: 写しの `mutation.json` で、`Ignored` でない変異の行が、すべて変えた行に重なる。変えた行を一部に含む複数行の式の変異が、`Ignored` でない。`result.json` が `fmd_validate_result` に通り、`status` が `measured` になり、測った数が1以上である。節「## 実装のメモ」に、測った数と、複数行の式の変異の行と、使ったイメージのダイジェストが書いてある
@@ -132,7 +132,11 @@
 
 - シェルのテストの流し方: 途中のタスクでは、Claude は、足した場合を `KP_TEST_CASE` で名前を選んで、テストのファイルの冒頭に書いたコンテナのコマンドで流す。冒頭にコマンドを書いていないテストは、`.github/CLAUDE.md` の「シェルのスクリプトのテスト」のコマンドで流す。大きなまとまりのサブタスクがすべて終わったとき、Claude は、最後に終わったサブタスクの中で、そのまとまりで足したテストの全部の場合を、`.github/CLAUDE.md` の GitHub Actions の環境変数を入れた形でも流し、shellcheck を `.github/CLAUDE.md` のコマンドで流す。`(並行可)` の付いたサブタスクのあるまとまりでは、番号の最後のサブタスクが最後に終わるとは限らない。GitHub Actions の環境変数を入れた形には、テストのファイルの冒頭のコマンドが足した `apk add` の道具と、ファイルの写しを同じく足す
 - 新しいファイルの検査: `check-action-pinning.sh` と `.github/CLAUDE.md` の shellcheck のコマンドは、`git ls-files` で検査するファイルを集める。kiro-impl はタスクの確認のあとにコミットするので、Claude は、新しく作ったファイルを先に `git add` してから、この2つを流す。Claude は、足したファイルの名前が `git ls-files` の出力にあることを確かめる
-- 手元の結合の確認の結果: 検査のサブコマンドと Stryker を本物の frontend で通して動かすタスク3で、Claude がここに書く
+- 手元の結合の確認の結果(タスク3、2026-12-20、コミット 8f9f3c51 の写し): イメージは `node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214`、pnpm は `packageManager` の 11.29.0、Stryker は 10.1.1 である。`frontend/src/features/admin/utils/announcementInput.ts` の108行(107〜109行の三項演算子の2行目)の、オブジェクトの欄の順だけを入れ替えた。
+  - 結果: Stryker は1つのファイルに237の変異を作り、233を `Ignored`、4を `Killed` にした(Stryker の実行は45秒)。`result.json` は `fmd_validate_result` に通り、`status` は `measured`、測った数は4、気づいた数は4、生き残った数は0だった
+  - `Ignored` でない変異の行: 102〜124行の `BlockStatement`、106〜109行の `ConditionalExpression`(`case "selected":`)、108行の `ObjectLiteral` と `StringLiteral` である。すべて108行に重なる。108行に重なる変異で `Ignored` のものは無かった。102〜124行と106〜109行の2つが、変えた行を一部に含む複数行の変異である(どちらも文の変異で、design.md のとおり式か文かによらず測る。107〜109行の三項演算子を丸ごと置き換える変異は、Stryker が作らない)
+  - 列の数え方: 108行の `StringLiteral` は 63〜81 で、行の63文字目から80文字目が `"audience.userIds"` だった。`ObjectLiteral` は 19〜83 で、`{` が19文字目、`}` が82文字目だった。本物の mutation.json の列は、1始まりで end を含まない
+  - 先に試した91行(90〜91行のアロー関数の2行目)の変更では、測った数は14、生き残った数は2だった。90〜91行の `ArrowFunction` の変異は `Ignored` だったが、理由は Ignorer ではなく `ignoreStatic` の「Static mutant」だった。複数行の式の確かめに使えないので、108行の変更で確かめ直した
 - 列の数え方(タスク2.2の審査で分かったこと): `report` は、`original` を jq の文字列の切り出しで作り、コードポイントの位置で数える。Babel と Stryker の列は UTF-16 のコード単位で数えるので、同じ行の変異の前に絵文字など BMP の外の文字があると、切り出しが1文字ずれる。タスク3で、本物の mutation.json の列が1始まりで end を含まないことと合わせて確かめる
 - shellcheck の SC2016: テストの一重引用符の中に、バッククォートで囲んだ文字と jq の `$` の変数を書くと、info の警告になる。JSON は `\u0060` で書き、jq は `limit` と `repeat` や `.` で書いて、変数を使わない
 - 出荷のときの確認: Claude は、すべてのタスクの行の `- [ ]` を `- [x]` に書き換え、`/kiro-validate-impl` が GO を返したあとに出荷する。Claude は、`/ship-it` の「外の作業フォルダで作業しているときの手順」で PR を出す。PR の本文には、`Spec: .kiro/specs/frontend-pr-diff-mutation-check` と、上の手元の結合の確認の結果と、下の「マージのあとの確認」で確かめる項目1と項目2を書く。項目1は、提案する作業の Issue が作られることで、項目2は、この spec の PR のマージの push で Issue のワークフローが動き、成功で終わることである。PR を出したあと、Claude は、design.md の「テストの方針」の「マージの前に CI で動かす確認」のとおりに、一時のコミットで検査を確かめる。
