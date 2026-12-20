@@ -90,7 +90,7 @@
   - 受入基準とテストの対応: 要件5の受入基準1(検査が main に入ったときに Issue が残り、入った日と4週間後の日が載る)は、場合「trial: HTML のコメントのある Issue があれば作らない」「trial: 閉じた Issue も探す」「trial: 最も古いコミットの日と28日後の日を日本の時刻で求める」「trial: 題名とラベルと本文の節で Issue を作る」で確かめる。日を求める場合には、UTC では前の日になる時刻のコミットを入れる
   - _要件: 5.1_
 
-- [ ] 6. Issue のワークフローをつなぎ、スクリプトのテストを CI で流す
+- [x] 6. Issue のワークフローをつなぎ、スクリプトのテストを CI で流す
 - [x] 6.1 テストを足す作業の Issue のワークフローを作る
 
   Claude は、`frontend-mutation-issue.yaml` を、design.md の部品「frontend-mutation-issue.yaml」のとおりに作る。Claude は、`workflow_run` の行に、design.md に書いた zizmor の注釈を付ける。
@@ -106,7 +106,7 @@
   - _要件: 5.1_
   - _対象の部品: frontend-mutation-trial-issue.yaml_
 
-- [ ] 6.3 新しい3つのテストを、いつも流すテストの一覧に足す
+- [x] 6.3 新しい3つのテストを、いつも流すテストの一覧に足す
 
   Claude は、`run-script-tests.sh` の配列 `ALWAYS` に、`test-frontend-mutation-diff.sh` と `test-frontend-mutation-issue.sh` と `test-stryker-changed-lines-ignorer.sh` を、名前の順の位置に足す。
   - 完了の確かめ方: テスト `test-run-script-tests.sh` の場合 `workflow` が通る。この場合は、`ALWAYS` の一覧のファイルがすべてあることを確かめる
