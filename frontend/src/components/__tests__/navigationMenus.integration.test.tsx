@@ -13,7 +13,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 import { MainMenu, UserMenu } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
-import { useLeaveGuardStore, useUserAuthStore } from "@/stores";
+import { useLeaveGuardStore, useThemeStore, useUserAuthStore } from "@/stores";
 import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
 
@@ -85,6 +85,23 @@ describe("navigation menus", () => {
             accept: DEFAULT_ACCEPT,
         });
         expect(useUserAuthStore.getState().isAuthenticated).toBe(false);
+    });
+
+    it("UserMenuはダークモードの項目でテーマを切り替え、メニューを開いたままにすること", async () => {
+        useUserAuthStore.getState().setLogin(user);
+
+        const { user: uiUser } = renderWithProviders(<UserMenu />);
+
+        await uiUser.click(screen.getByText("test-user"));
+        const darkMode = screen.getByRole("menuitemcheckbox", { name: /ダークモード/ });
+        expect(darkMode).not.toBeChecked();
+
+        await uiUser.click(darkMode);
+        expect(useThemeStore.getState().mode).toBe("dark");
+        expect(screen.getByRole("menuitemcheckbox", { name: /ダークモード/ })).toBeChecked();
+
+        await uiUser.click(screen.getByRole("menuitemcheckbox", { name: /ダークモード/ }));
+        expect(useThemeStore.getState().mode).toBe("light");
     });
 
     it("UserMenuは保存していない変更があるとき、確かめで離れないほうを選ぶとログアウトしないこと", async () => {

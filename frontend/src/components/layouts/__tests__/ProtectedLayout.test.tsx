@@ -53,10 +53,11 @@ describe("ProtectedLayout", () => {
         const bell = await within(banner).findByRole("button", { name: "お知らせ(未読 5 件)" });
         expect(readRequest(protectedFetch).url).toBe("/api/notices/unread-count");
 
-        // 題名と ThemeSwitch の間に置く
+        // 題名とユーザーメニューの間に置き、テーマの切り替えのスイッチは帯に出さない
         const title = within(banner).getByText("KeirekiPro");
-        const themeSwitch = within(banner).getByRole("switch");
+        const userMenu = within(banner).getByText("test-user");
         expect(title.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(bell.compareDocumentPosition(themeSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(bell.compareDocumentPosition(userMenu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(within(banner).queryByRole("switch")).not.toBeInTheDocument();
     });
 });
