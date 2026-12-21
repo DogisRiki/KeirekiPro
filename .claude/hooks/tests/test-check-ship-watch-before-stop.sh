@@ -150,7 +150,7 @@ t_pending_blocks_once() {
     expect_err "bash .claude/scripts/ship/wait-checks.sh 42 を Bash の run_in_background で"
     expect_err "escape-hatch"
     expect_err "同じ状態では1回だけ止めます"
-    expect_err "問いをもう一度全部書いてください"
+    expect_err "答えを待っている問いが何についての問いかを1行で書いてください"
     run_hook p-1
     expect_rc 0 "同じ返答の中で同じ状態の2回目"
     run_hook p-2
