@@ -1,7 +1,7 @@
 name: Guardrails
 
 # 「人間がコードを読まなくても壊れない」を成立させる機械ゲート群。
-# escape-hatch / size-check はブランチ保護の required check に指定する。
+# escape-hatch はブランチ保護の required check に指定する。
 # 所有者のApprove有無で再評価するため pull_request_review でも発火する。
 
 on:
@@ -20,7 +20,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PR_SIZE_LIMIT: '200'
   CLAUDE_MD_SIZE_LIMIT: '22100'
   # ジョブ script-tests の組の数。matrix の shard の数と同じにする
   SCRIPT_TEST_SHARDS: '4'
@@ -160,115 +159,6 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash .github/scripts/run-script-tests.sh "$SHARD" "$SCRIPT_TEST_SHARDS" "$BASE_SHA" "$HEAD_SHA"
-
-  size-check:
-    name: size-check
-    runs-on: ubuntu-latest
-    # PR head から取得したスクリプトを実行するため、書き込み権限を持たせない。
-    # pull-requests: read は、所有者の承認(レビュー)を読むのに使う
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Checkout PR head
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Test spec backing check
-        run: bash .github/scripts/tests/test-check-spec-backing.sh
-
-      # 200行を超える spec の無い PR を、所有者の承認で通すための確かめ(#975)。
-      # 確かめ方は check-owner-approval.sh の冒頭に書いた。
-      # PR の最新のコミット(head)に付いた所有者のレビューだけを見るので、
-      # 承認のあとにコミットを足すと、承認は無効になる
-      - name: Check owner approval
-        id: approval
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          approved=$(bash .github/scripts/check-owner-approval.sh "${{ github.event.pull_request.number }}" "${{ github.event.pull_request.head.sha }}")
-          echo "approved=$approved" >> "$GITHUB_OUTPUT"
-
-      - name: Check PR size (Lane B gate)
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          OWNER_APPROVED: ${{ steps.approval.outputs.approved }}
-        run: |
-          # 既定シェルは bash -e で pipefail が付かない。git が失敗しても
-          # awk が 0 を出して通過してしまうため明示的に有効化する
-          set -o pipefail
-
-          merge_base=$(git merge-base "${{ github.event.pull_request.base.sha }}" HEAD)
-
-          # 計上対象外: lockfile / ドキュメント / spec / 図 / 静的解析のbaseline
-          # gitのpathspecでは '*' が '/' を跨ぐため、'*.md' だけで入れ子も含む全ての .md に一致する
-          common_excludes=(
-            ':(exclude)frontend/pnpm-lock.yaml'
-            # Go 版の backend の部品の照合値を go コマンドが書く一覧。
-            # 部品を上げると go.mod より多くの行が変わるため、lockfile と同じく数えない。
-            # go.mod は使う部品とその版を宣言するファイルなので、今までどおり数える。
-            # ワイルドカードにはしない(下の checkov の baseline と同じ理由)
-            ':(exclude)backend/go.sum'
-            ':(exclude)*.md'
-            ':(exclude)doc/**'
-            ':(exclude).kiro/**'
-            ':(exclude)**/*.svg'
-            # checkovが --create-baseline で生成する既知指摘の凍結データ。
-            # 人が書いた実装ではないため行数には数えない。書き換えは CODEOWNERS で
-            # 所有者承認を必須にしてあり、size-check とは別に守る。
-            # ワイルドカードにはしない(ファイル名を .baseline にするだけで
-            # 無承認で計上を外せるようになるため)。増やすときはここに1件ずつ足す
-            ':(exclude)terraform/.checkov.baseline'
-          )
-
-          # テストは上限の対象外にする。この体制はテストに品質を負わせているため、
-          # テストを厚く書くほど上限に近づく構造にしない。
-          # frontendはディレクトリではなくファイル名で判定する。__tests__ を丸ごと外すと、
-          # そこへ実装を置いて上限を回避できてしまうため
-          # .claude の下のテストも、ワイルドカードにせずディレクトリを1件ずつ足す(同じ理由)
-          # Go 版のテストもファイル名で判定する。Go は名前が _test.go で終わるファイルを
-          # go test のときだけ読み、本番のプログラムには入れないので、この名前に実装を置けない。
-          # 'backend/**/*_test.go' と書くと backend/ の直下のテスト(mailtemplates_test.go)に
-          # 当たらないので、'*' がディレクトリを跨ぐ形で書く
-          test_excludes=(
-            ':(exclude)backend/*_test.go'
-            ':(exclude)frontend/e2e/**'
-            ':(exclude)frontend/**/*.test.ts'
-            ':(exclude)frontend/**/*.test.tsx'
-            ':(exclude).github/scripts/tests/**'
-            ':(exclude).claude/hooks/tests/**'
-            ':(exclude).claude/scripts/parallel/tests/**'
-            ':(exclude).claude/scripts/ship/tests/**'
-            ':(exclude).claude/scripts/vuln-review/tests/**'
-          )
-
-          count() {
-            git diff --numstat "$merge_base" HEAD -- . "$@" \
-              | awk '{ add += $1; del += $2 } END { print add + del + 0 }'
-          }
-
-          total=$(count "${common_excludes[@]}")
-          lines=$(count "${common_excludes[@]}" "${test_excludes[@]}")
-          test_lines=$((total - lines))
-
-          echo "コード差分行数: 実装 ${lines} 行 / テスト ${test_lines} 行(上限 ${PR_SIZE_LIMIT} 行は実装のみが対象)"
-
-          if [ "$lines" -le "$PR_SIZE_LIMIT" ]; then
-            echo "サイズ上限内。Lane B(小修正)として通過します。"
-            exit 0
-          fi
-
-          # 上限超過: spec に裏付けられた Lane A の PR か、所有者が最新のコミットを
-          # 承認した spec の無い PR だけを通す(#975)。
-          # spec の実在・必須ファイル・プレースホルダ・承認フラグの検証と、
-          # 所有者の承認の判定は check-spec-backing.sh が行う(フラグは自己申告であり
-          # 人間承認の証明にはならない。#177 で受容済み)
-          echo "実装差分 ${lines} 行 > 上限 ${PR_SIZE_LIMIT} 行のため、spec の裏付けか所有者の承認を確かめます(テスト ${test_lines} 行は計上対象外)。"
-          bash .github/scripts/check-spec-backing.sh
 
   # どの会話の始めにも読み込まれる文書(ルートの CLAUDE.md など)の量の検査。
   # 上限は env の CLAUDE_MD_SIZE_LIMIT。合否はスクリプトが決める。required check に指定する

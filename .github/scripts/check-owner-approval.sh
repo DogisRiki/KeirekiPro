@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # =====================================================================
 # 所有者が PR の今の head を承認したかを確かめる
-# (dependency-gate.yaml、dependency-review.yaml、guardrails.yaml の escape-hatch と
-#  size-check、pre-merge-check.yaml から実行)
+# (dependency-gate.yaml、dependency-review.yaml、guardrails.yaml の escape-hatch、
+#  pre-merge-check.yaml から実行)
 #
 # 判定: PR のレビューの一覧を読み、次の3つにすべて当てはまるレビューのうち、
 #   submitted_at が最も新しいものの state を、所有者の判定とする。
