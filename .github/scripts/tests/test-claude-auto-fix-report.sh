@@ -698,7 +698,11 @@ expect_job() {
 if want job-results; then
     new_case job-results
     expect_job "prepare で止まる" '{"prepare":"failure","edit":"skipped","verify":"skipped","ship":"skipped"}' unavailable prepare-failure
-    expect_job "edit で止まる" '{"prepare":"success","edit":"failure","verify":"skipped"}' unavailable edit-failure
+    expect_job "regenerate で止まる" '{"prepare":"success","regenerate":"failure","edit":"skipped","verify":"skipped"}' unfixed regenerate-failure
+    expect_job "regenerate が取り消される" '{"prepare":"success","regenerate":"cancelled"}' unfixed regenerate-cancelled
+    expect_job "prepare と regenerate で止まれば prepare で決める" '{"regenerate":"failure","prepare":"failure"}' unavailable prepare-failure
+    expect_job "regenerate と edit で止まれば regenerate で決める" '{"edit":"failure","regenerate":"failure"}' unfixed regenerate-failure
+    expect_job "edit で止まる" '{"prepare":"success","regenerate":"success","edit":"failure","verify":"skipped"}' unavailable edit-failure
     expect_job "edit が取り消される" '{"prepare":"success","edit":"cancelled"}' unavailable edit-cancelled
     expect_job "verify で止まる" '{"prepare":"success","edit":"success","verify":"failure","ship":"skipped"}' unfixed verify-failure
     expect_job "verify-image で止まる" '{"prepare":"success","edit":"success","verify":"success","verify-image":"failure"}' unfixed verify-image-failure
