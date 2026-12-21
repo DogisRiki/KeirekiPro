@@ -345,7 +345,7 @@ func TestLogin_UnverifiedAccount409(t *testing.T) {
 func TestLogin_SameErrorWithoutMatch(t *testing.T) {
 	s, client, _ := newEmailVerificationService(t, completionNow, nil)
 	requested := uniqueEmail()
-	if err := s.Register(t.Context(), requested); err != nil {
+	if err := s.Register(t.Context(), requested, nil); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	// 前の版の途中の記録には、javaSamplePhrase のハッシュが入っている

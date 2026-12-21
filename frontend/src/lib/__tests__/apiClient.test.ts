@@ -580,8 +580,9 @@ describe("apiClient", () => {
             await expect(publicFetch("/api/auth/login", { method: "POST", body: "{}" })).rejects.toBeInstanceOf(
                 ApiError,
             );
-            expect(replace).toHaveBeenCalledWith(paths.top);
-            expect(useUserAuthStore.getState().isAuthenticated).toBe(false);
+            expect(useNotificationStore.getState().message).toBe(toastMessage.forbidden);
+            expect(replace).not.toHaveBeenCalled();
+            expect(useUserAuthStore.getState().isAuthenticated).toBe(true);
         });
 
         it("本文を読む途中で切れたときも、状態の番号が 0 の ApiError を投げる", async () => {

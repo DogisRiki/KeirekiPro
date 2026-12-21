@@ -232,7 +232,7 @@
             ]
         ]
     },
-    "403 で最初の画面に移る": {
+    "403 で今の画面に残り、通知を出す": {
         "requests": [
             {
                 "method": "GET",
@@ -269,30 +269,6 @@
                 "body": {
                     "kind": "none"
                 }
-            },
-            {
-                "method": "GET",
-                "path": "/api/users/me",
-                "query": "",
-                "contentType": null,
-                "cookie": "XSRF-TOKEN=regression-xsrf-token",
-                "xsrfToken": "regression-xsrf-token",
-                "accept": "application/json, text/plain, */*",
-                "body": {
-                    "kind": "none"
-                }
-            },
-            {
-                "method": "GET",
-                "path": "/api/public/notices",
-                "query": "",
-                "contentType": null,
-                "cookie": "XSRF-TOKEN=regression-xsrf-token",
-                "xsrfToken": "regression-xsrf-token",
-                "accept": "application/json, text/plain, */*",
-                "body": {
-                    "kind": "none"
-                }
             }
         ],
         "analytics": [
@@ -319,17 +295,6 @@
                 {
                     "page_path": "/resume/list",
                     "page_location": "https://app.keirekipro.click/resume/list"
-                }
-            ],
-            [
-                "js"
-            ],
-            [
-                "config",
-                "G-493GBYR993",
-                {
-                    "send_page_view": false,
-                    "page_location": "https://app.keirekipro.click/"
                 }
             ]
         ]
@@ -2022,7 +1987,8 @@
                 "body": {
                     "kind": "json",
                     "value": {
-                        "email": "user@example.com"
+                        "email": "user@example.com",
+                        "adminMailOptIn": true
                     }
                 }
             },

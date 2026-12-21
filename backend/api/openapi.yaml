@@ -2425,6 +2425,9 @@ components:
       properties:
         email:
           type: string
+        adminMailOptIn:
+          type: boolean
+          description: 管理者からの重要な連絡でないメールを受け取るかどうか。省いたときは受け取る設定で登録する
     CompleteUserRegistrationRequest:
       type: object
       description: '`password` と `confirmPassword` が違うときは、`confirmPassword` の項目の誤りとして 400。'
