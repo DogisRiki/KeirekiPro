@@ -1174,7 +1174,9 @@ type UserInfoResponse struct {
 
 // UserRegistrationRequest defines model for UserRegistrationRequest.
 type UserRegistrationRequest struct {
-	Email string `json:"email"`
+	// AdminMailOptIn 管理者からの重要な連絡でないメールを受け取るかどうか。省いたときは受け取る設定で登録する
+	AdminMailOptIn *bool  `json:"adminMailOptIn,omitempty"`
+	Email          string `json:"email"`
 }
 
 // VerifyEmailResponse defines model for VerifyEmailResponse.

@@ -34,7 +34,7 @@ type registrationRequest struct {
 	// JTI は、いちばん新しく送ったリンクの値の jti である。この jti のリンクだけを使える。
 	JTI string `json:"jti"`
 	// AdminMailOptOut は、管理者からの重要な連絡でないメールを止める設定で登録するかどうかである。欄の無い記録は、
-	// 受け取る設定として読む。欄を書くのは2回目の PR からで、今の版は読むだけである。
+	// 受け取る設定として読む。登録を求めた要求で受け取らないと選んだときだけ、欄に真を書く。
 	AdminMailOptOut bool `json:"adminMailOptOut,omitempty"`
 }
 
@@ -56,7 +56,8 @@ func (s *Service) findRegistrationRequest(ctx context.Context, email string) (re
 // ID を使い回して上書きするので、前に送ったリンクは使えなくなる。送信数の上限は sendLimitedMail が守る。宛先ごとの上限で
 // 送らないときは、何も置かずに、送り直しを求めた利用者に見せる文言を返す。メールを送れないときは、誤りを返す。
 // このとき、登録の途中の記録は、新しく置いたものなら消し、前からあったものなら残して、前のリンクから送り直せるようにする。
-func (s *Service) sendRegistrationVerification(ctx context.Context, email string) (refusal string, err error) {
+// adminMailOptOut が nil でなければ、記録の AdminMailOptOut をその値にする。nil なら、前からあった記録の値を残す。
+func (s *Service) sendRegistrationVerification(ctx context.Context, email string, adminMailOptOut *bool) (refusal string, err error) {
 	return s.sendLimitedMail(ctx, email, func() error {
 		r, found, err := s.findRegistrationRequest(ctx, email)
 		if err != nil {
@@ -72,6 +73,9 @@ func (s *Service) sendRegistrationVerification(ctx context.Context, email string
 			return err
 		}
 		r.JTI = link.jti
+		if adminMailOptOut != nil {
+			r.AdminMailOptOut = *adminMailOptOut
+		}
 		if err := s.setRecord(ctx, registrationRequestKeyPrefix+email, r, link.validity); err != nil {
 			return err
 		}

@@ -331,7 +331,7 @@
   - _依存: 10.2_
 
 - [ ] 11. 2回目の PR で、新規登録の画面に受信の設定のチェックを足す
-- [ ] 11.1 登録の要求の受信の設定を、登録の途中の記録に書く
+- [x] 11.1 登録の要求の受信の設定を、登録の途中の記録に書く
 
   Claude は、`backend/api/openapi.yaml` の `UserRegistrationRequest` に任意の `adminMailOptIn` を足して生成し直し、`internal/auth` の登録の受け付けで、`adminMailOptIn` が偽のときだけ記録に `adminMailOptOut: true` を書く
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/auth/... ./internal/httpapi/...` が通る

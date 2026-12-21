@@ -61,7 +61,7 @@ func TestRegister_MailByAccount(t *testing.T) {
 				id = insertAccount(t, a)
 				before = readStoredRows(t, id)
 			}
-			if err := s.Register(t.Context(), email); err != nil {
+			if err := s.Register(t.Context(), email, nil); err != nil {
 				t.Fatalf("Register = %v, want nil", err)
 			}
 			if len(mailer.got) != 1 || !slices.Equal(mailer.got[0].Destination.ToAddresses, []string{email}) {
@@ -95,7 +95,7 @@ func TestRegister_MailByAccount(t *testing.T) {
 				}
 			}
 
-			if err := s.Register(t.Context(), email); err != nil {
+			if err := s.Register(t.Context(), email, nil); err != nil {
 				t.Fatalf("送り直せる間隔の中の Register = %v, want nil", err)
 			}
 			if len(mailer.got) != 1 {
@@ -120,7 +120,7 @@ func TestRegister_Rejections(t *testing.T) {
 			if existing {
 				insertAccount(t, testAccount{email: email, hash: hashOf(t, registerPhrase), verified: true, version: -1})
 			}
-			wantInputError(t, s.Register(t.Context(), email), "メールアドレスの形式が不正です。")
+			wantInputError(t, s.Register(t.Context(), email, nil), "メールアドレスの形式が不正です。")
 			for _, key := range []string{"registration-request:" + email, "email-verification:rate:" + email} {
 				if keyExists(t, client, key) {
 					t.Errorf("%s が置かれた", key)
@@ -147,7 +147,7 @@ func TestRegister_MailFailure(t *testing.T) {
 			}
 			mailErr := errors.New("SES が断った")
 			mailer.err = mailErr
-			if err := s.Register(t.Context(), email); !errors.Is(err, mailErr) {
+			if err := s.Register(t.Context(), email, nil); !errors.Is(err, mailErr) {
 				t.Fatalf("Register = %v, want メールの誤り", err)
 			}
 			for _, key := range []string{"registration-request:" + email, "email-verification:rate:" + email} {
@@ -156,7 +156,7 @@ func TestRegister_MailFailure(t *testing.T) {
 				}
 			}
 			mailer.err = nil
-			if err := s.Register(t.Context(), email); err != nil || len(mailer.got) != 2 {
+			if err := s.Register(t.Context(), email, nil); err != nil || len(mailer.got) != 2 {
 				t.Errorf("もう一度の Register = %v, SendEmail の呼び出し %d 回, want nil と2回", err, len(mailer.got))
 			}
 		})

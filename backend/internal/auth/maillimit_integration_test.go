@@ -62,8 +62,8 @@ func TestMailLimit_AddressHourly(t *testing.T) {
 	key := addressCountKey + registered
 
 	for i, send := range []func() error{
-		func() error { return s.Register(ctx, registered) },
-		func() error { return s.Register(ctx, unknown) },
+		func() error { return s.Register(ctx, registered, nil) },
+		func() error { return s.Register(ctx, unknown, nil) },
 		func() error { return s.RequestPasswordReset(ctx, registered) },
 		func() error { return s.RequestPasswordReset(ctx, unverified) },
 		func() error { return s.ResendEmailVerificationForLogin(ctx, unverified, registerPhrase) },
@@ -72,7 +72,7 @@ func TestMailLimit_AddressHourly(t *testing.T) {
 		if err := send(); err != nil || len(mailer.got) != i+1 {
 			t.Fatalf("%d 通目 = %v, 送ったメール = %d 通, want nil と %d 通", i+1, err, len(mailer.got), i+1)
 		}
-		if err := s.Register(ctx, unknown); err != nil || len(mailer.got) != i+1 {
+		if err := s.Register(ctx, unknown, nil); err != nil || len(mailer.got) != i+1 {
 			t.Fatalf("1分のあいだの登録 = %v, 送ったメール = %d 通, want nil と %d 通", err, len(mailer.got), i+1)
 		}
 		releaseRate(t, client, registered)
@@ -82,7 +82,7 @@ func TestMailLimit_AddressHourly(t *testing.T) {
 	assertTTL(t, client, key, time.Hour)
 
 	for _, email := range []string{registered, unverified, unknown} {
-		if err := s.Register(ctx, email); err != nil {
+		if err := s.Register(ctx, email, nil); err != nil {
 			t.Errorf("上限に達したあとの Register = %v, want nil", err)
 		}
 		if err := s.RequestPasswordReset(ctx, email); err != nil {
@@ -122,7 +122,7 @@ func TestMailLimit_Total(t *testing.T) {
 			}
 			forgetMailTotal(t, client)
 			fillMailCount(t, client, totalCountKey, 299, 0)
-			if err := s.Register(ctx, email); err != nil {
+			if err := s.Register(ctx, email, nil); err != nil {
 				t.Fatalf("300通目の Register = %v, want nil", err)
 			}
 			if log.Len() != 0 {
@@ -132,7 +132,7 @@ func TestMailLimit_Total(t *testing.T) {
 
 			// 1回目は、宛先の1分の上限にも達している
 			for range 2 {
-				wantStatusError(t, s.Register(ctx, email), 400, MessageMailBusy, "")
+				wantStatusError(t, s.Register(ctx, email, nil), 400, MessageMailBusy, "")
 				wantStatusError(t, s.RequestPasswordReset(ctx, email), 400, MessageMailBusy, "")
 				releaseRate(t, client, email)
 			}
@@ -153,7 +153,7 @@ func TestMailLimit_Total(t *testing.T) {
 				t.Fatal(err)
 			}
 			fillMailCount(t, client, totalCountKey, 300, time.Hour+time.Minute)
-			if err := s.Register(ctx, email); err != nil || len(mailer.got) != before+1 {
+			if err := s.Register(ctx, email, nil); err != nil || len(mailer.got) != before+1 {
 				t.Errorf("1時間が過ぎたあとの Register = %v, 送ったメール = %d 通, want nil と %d 通", err, len(mailer.got), before+1)
 			}
 		})
@@ -183,7 +183,7 @@ func TestMailLimit_MailFailure(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email := uniqueEmail()
 	mailer.err = errors.New("SES が断った")
-	if err := s.Register(t.Context(), email); !errors.Is(err, mailer.err) {
+	if err := s.Register(t.Context(), email, nil); !errors.Is(err, mailer.err) {
 		t.Fatalf("Register = %v, want メールの誤り", err)
 	}
 	for _, key := range []string{totalCountKey, addressCountKey + email, "email-verification:rate:" + email} {

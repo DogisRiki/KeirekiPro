@@ -42,7 +42,10 @@ type VerifyEmailResult struct {
 //  1. 確認の済んだ利用者が居れば、アカウントがすでにあることを知らせるメール
 //  2. 確認がまだの利用者が居れば、目的 PASSWORD_RESET の確認のメール
 //  3. 利用者が居なければ、目的 REGISTRATION の確認のメール
-func (s *Service) Register(ctx context.Context, email string) error {
+//
+// adminMailOptIn は、管理者からの重要な連絡でないメールを受け取るかどうかである。3のときだけ使い、偽なら、登録の途中の記録に
+// 止める設定を書く。nil か真なら、受け取る設定の記録にする。もう一度登録を求めたときも、その要求の値で記録を書き直す。
+func (s *Service) Register(ctx context.Context, email string, adminMailOptIn *bool) error {
 	if messages := emailErrors(email); messages != nil {
 		return errInvalidInput(map[string][]string{"email": messages})
 	}
@@ -52,7 +55,8 @@ func (s *Service) Register(ctx context.Context, email string) error {
 	}
 	switch {
 	case !found:
-		_, err = s.sendRegistrationVerification(ctx, email)
+		optOut := adminMailOptIn != nil && !*adminMailOptIn
+		_, err = s.sendRegistrationVerification(ctx, email, &optOut)
 	case user.EmailVerified:
 		_, err = s.sendLimitedMail(ctx, email, func() error { return s.sendMail(ctx, email, accountExistsMail(s.deps.App)) })
 	default:
@@ -156,7 +160,7 @@ func (s *Service) ResendEmailVerification(ctx context.Context, token string) err
 		return errBusiness(MessageNotResendable)
 	}
 	if c.Purpose == purposeRegistration {
-		return resendResult(s.sendRegistrationVerification(ctx, c.Email))
+		return resendResult(s.sendRegistrationVerification(ctx, c.Email, nil))
 	}
 	return resendResult(s.sendEmailVerification(ctx, c.Email, c.SubjectID, c.Purpose))
 }
