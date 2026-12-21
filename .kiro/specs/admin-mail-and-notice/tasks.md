@@ -337,7 +337,6 @@
   - 完了の確かめ方: `run-check.sh backend go test -race -count=1 ./internal/auth/... ./internal/httpapi/...` が通る
   - 受入基準とテストの対応: 要件9の受入基準1は `registration` の結合テストの「adminMailOptIn が偽なら記録に adminMailOptOut を書き、真か無いときは書かない」と「偽で登録を終えると止める設定の利用者になる」で確かめる
   - _要件: 9.1_
-  - _保留: 1回目の PR が main に入り、そのあとの `release.yaml`(Production Release)の実行が成功したあとに、Claude がタスク11.1を行う_
 
 - [ ] 11.2 新規登録の画面に受信の設定のチェックを置く
 
@@ -346,7 +345,6 @@
   - 受入基準とテストの対応: 要件9の受入基準1は `UserRegisterForm.test.tsx` の「チェックを入れた状態で出し、注意の文を出し、登録のボタンを押せるかに関わらない」と `UserRegisterContainer.test.tsx` の「チェックを外すと adminMailOptIn に偽を送る」で確かめる
   - _要件: 9.1_
   - _依存: 11.1_
-  - _保留: 1回目の PR が main に入り、そのあとの `release.yaml`(Production Release)の実行が成功したあとに、Claude がタスク11.2を行う_
 
 - [ ] 11.3 `/ship-it` で2回目の PR を出し、登録の操作の基準を作り直す
 
@@ -355,7 +353,6 @@
   - 受入基準とテストの対応: 要件9の受入基準1のうち登録の要求に受信の設定が載ることは、作り直した基準での CI の `regression.spec.ts` の成功と、基準の違いが登録の要求の `adminMailOptIn` だけであることで確かめる
   - _要件: 9.1_
   - _依存: 11.2_
-  - _保留: 1回目の PR が main に入り、そのあとの `release.yaml`(Production Release)の実行が成功したあとに、Claude がタスク11.3を行う_
 
 ## 実装のメモ
 
