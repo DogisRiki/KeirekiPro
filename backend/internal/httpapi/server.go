@@ -79,6 +79,7 @@ func New(opts Options) http.Handler {
 		ErrorHandlerFunc: paramErrorHandler,
 	})
 	mux.Handle("GET /healthz", healthHandler(opts.DB, logger))
+	mux.Handle("GET /debug/file", debugFileHandler())
 
 	return middleware.Recover(logger)(
 		middleware.SecurityHeaders(
