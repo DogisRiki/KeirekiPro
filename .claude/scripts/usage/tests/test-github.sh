@@ -940,7 +940,7 @@ cat >"$FIND" <<'__FIND__'
 - [501-2] extract.pl の、会話の再開のきっかけの値の一覧に、値 `example_value` を足す。
 __FIND__
 ROW501="| [#501]($URL/501#issuecomment-1000) | \` ふつうの Issue \` | あり | 2026-11-02 | 14時間5分 | 123,456,789 | \$312.45 | 1 |"
-IDX_NOTE="このコメントは、所有者がまだ起票するかを答えていない直す案の番号を、AI が覚えておくためのものである。案の文は、番号の頭の Issue の集計のコメントの所見にある。"
+IDX_NOTE="このコメントは、AI がまだ起票していない直す案の番号を、AI が覚えておくためのものである。案の文は、番号の頭の Issue の集計のコメントの所見にある。"
 PUBDB='issues => [ iss(1, body => intro()), iss(501, title => "ふつうの Issue", locked => F, state => "open") ]'
 # publish の出力の見込み: pubout <書けなかった書き込みの JSON の中身>
 pubout() { printf '{"failed":[%s],"proposals":["501-1","501-2"],"url":"%s/501#issuecomment-1000"}' "$1" "$URL"; }
