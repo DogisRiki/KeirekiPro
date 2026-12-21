@@ -211,9 +211,10 @@ export const getUserInfo = async ( options?: Parameters<typeof protectedFetch>[1
 
 
 export const getGetUserInfoQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/users/me`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getUserInfo>>, UnauthorizedResponse | InternalServerErrorResponse>;
     }
 
 
@@ -232,7 +233,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUserInfo>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUserInfo>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserInfo>>, TError> }
 }
 
 export type GetUserInfoQueryResult = NonNullable<Awaited<ReturnType<typeof getUserInfo>>>
@@ -249,7 +250,7 @@ export function useGetUserInfo<TData = Awaited<ReturnType<typeof getUserInfo>>, 
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserInfo>>, TError> }
 /** @summary 利用者の情報の取得 */
 export function useGetUserInfo<TData = Awaited<ReturnType<typeof getUserInfo>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserInfo>>, TError, TData>> & Pick<
@@ -260,21 +261,21 @@ export function useGetUserInfo<TData = Awaited<ReturnType<typeof getUserInfo>>, 
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserInfo>>, TError> }
 /** @summary 利用者の情報の取得 */
 export function useGetUserInfo<TData = Awaited<ReturnType<typeof getUserInfo>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserInfo>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserInfo>>, TError> }
 /** @summary 利用者の情報の取得 */
 export function useGetUserInfo<TData = Awaited<ReturnType<typeof getUserInfo>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUserInfo>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserInfo>>, TError> } {
 
   const queryOptions = getGetUserInfoQueryOptions(options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUserInfo>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
