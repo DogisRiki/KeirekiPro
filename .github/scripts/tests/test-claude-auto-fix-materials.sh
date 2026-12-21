@@ -433,6 +433,7 @@ if want prompt; then
     has "lockfile を書かない" "lockfile" "$PROMPT"
     has "go.sum を書かない" "go.sum" "$PROMPT"
     has "digest を書かない" "@sha256:" "$PROMPT"
+    has "orval で作り直したフォルダを書かない" "\`frontend/src/lib/api/generated/\` の下のファイルを書かない" "$PROMPT"
     has "直せないときは何も変えない" "何も変えずに終え" "$PROMPT"
 fi
 

@@ -8,25 +8,28 @@
 # 前のジョブが結果(outcome)を出して止まったときは、あとのジョブを飛ばして report ジョブに進む。
 #
 # ジョブの順番(専用のブランチの実行のとき。ほかのブランチの実行は ref-check ジョブだけが動く):
-#   prepare → edit → verify → verify-image(種類が container のとき)
+#   prepare → regenerate → edit → verify → verify-image(種類が container のとき)
 #     → cooldown-push → cooldown-graph → cooldown-judge(verify の出力 cooldown が true のとき)
 #     → ship → report → cleanup
 #
 # ジョブの間で受け渡す差分は、成果物で渡す。ジョブごとにランナーが違い、$RUNNER_TEMP を共有しないためである。
 #   base-patch    prepare が書いた起点の差分(claude-auto-fix-base.patch)。空のこともある
+#   generated-patch regenerate が orval で作り直した API の呼び出しのコードの差分(claude-auto-fix-generated.patch)。
+#                 空のこともある
 #   claude-patch  edit が書いた Claude の変更(claude-auto-fix-claude.patch)
 #   final-patch   verify の apply が書いた最後の差分(claude-auto-fix-final.patch)
 #   trivy-results 種類が container のとき、prepare が main から作ったイメージを Trivy で調べた結果
 #   go-list       cooldown-graph が書いた、一時のブランチのコミットの Go の部品の一覧
 #   outcome       report が書いた結果のファイル。cleanup はこれだけを残す
-# 各ジョブは、受け取った差分の SHA-256 を prepare と verify の出力と比べ、違えば止まる。
+# 各ジョブは、受け取った差分の SHA-256 を prepare と regenerate と verify の出力と比べ、違えば止まる。
 # 起点のコードの作り直し(target/ の checkout、base.patch の確かめと当て、final.patch の確かめと当て)は、
-# edit verify verify-image cooldown-push ship が共通の手順 .github/actions/claude-auto-fix-base で行う。
+# regenerate edit verify verify-image cooldown-push ship が共通の手順 .github/actions/claude-auto-fix-base で行う。
 #
 # 秘密の値:
 #   CLAUDE_CODE_OAUTH_TOKEN は edit の run_claude の手順にだけ、GitHub App の秘密鍵は ship と cooldown-push の
 #   app_token の手順にだけ渡す。app_token の手順が作る期限の短い鍵は、ship の手順と push の手順にだけ渡す。
-#   Claude の変更を当てたコードを動かすか調べるジョブ(verify、verify-image、cooldown-graph)と Claude を動かす手順には、
+#   部品のコードを動かすジョブ(regenerate)と、Claude の変更を当てたコードを動かすか調べるジョブ
+#   (verify、verify-image、cooldown-graph)と、Claude を動かす手順には、
 #   GITHUB_TOKEN を渡さない。checkout は、すべて persist-credentials: false にする。
 #   cooldown-push は、一時のブランチを GitHub App の鍵で push する。GitHub は、.github/workflows/ のファイルを変えるコミットを
 #   GITHUB_TOKEN で push させないためである(cooldown-push は Claude を動かさず、Claude の変更を当てたコードも動かさない)。
@@ -185,9 +188,68 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # 起点のコードで、API の呼び出しのコード(frontend/src/lib/api/generated/)を orval で作り直し、差分を成果物 generated-patch に出す。
+  # orval の版を上げた Dependabot の PR では、作り直さないと CI の frontend-test が赤になり、Claude はコマンドを
+  # 動かせないので作り直せないためである(#1272)。版を上げた部品のコードを動かすので、秘密の値を持たず、
+  # 権限は checkout に要る contents: read だけにする
+  regenerate:
+    needs: [prepare]
+    if: needs.prepare.outputs.outcome == '' && github.ref == 'refs/heads/claude-auto-fix/run'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.make.outputs.sha256 }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 起点のコードを、edit ジョブと同じく作る(.github/actions/claude-auto-fix-base)。base.patch は index にも当て、
+      # コミットしない。作り直したコードの差分は index との差にするので、edit ジョブの作業のフォルダにそのまま当たる
+      - name: Rebuild base
+        id: base
+        uses: $/.github/actions/claude-auto-fix-base
+        with:
+          reason: ${{ inputs.reason }}
+          base-sha: ${{ needs.prepare.outputs.base_sha }}
+          main-sha: ${{ needs.prepare.outputs.main_sha }}
+          base-sha256: ${{ needs.prepare.outputs.base_sha256 }}
+
+      # 版は frontend の準備の共通の手順(.github/actions/frontend-setup)と同じにする
+      - name: Install verified Node.js
+        id: tools_node
+        uses: $/.github/actions/verified-node
+        with:
+          node-version: '26.15.1'
+
+      - name: Set up pnpm
+        id: tools_pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: target/frontend/package.json
+
+      - name: Test regenerate script
+        run: bash .github/scripts/tests/test-claude-auto-fix-regenerate.sh
+
+      - name: Regenerate API client
+        id: make
+        run: bash .github/scripts/claude-auto-fix-regenerate.sh make "$RUNNER_TEMP/claude-auto-fix-generated.patch" >>"$GITHUB_OUTPUT"
+
+      - name: Upload generated patch
+        id: upload_generated
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generated-patch
+          path: ${{ runner.temp }}/claude-auto-fix-generated.patch
+          if-no-files-found: error
+          retention-days: 1
+
   # 材料を集め、Claude に target/ のファイルを直させる
   edit:
-    needs: [prepare]
+    needs: [prepare, regenerate]
     if: needs.prepare.outputs.outcome == '' && github.ref == 'refs/heads/claude-auto-fix/run'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -218,6 +280,24 @@ jobs:
           base-sha: ${{ needs.prepare.outputs.base_sha }}
           main-sha: ${{ needs.prepare.outputs.main_sha }}
           base-sha256: ${{ needs.prepare.outputs.base_sha256 }}
+
+      - name: Download generated patch
+        id: download_generated
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: generated-patch
+          path: ${{ runner.temp }}
+
+      - name: Test regenerate script
+        run: bash .github/scripts/tests/test-claude-auto-fix-regenerate.sh
+
+      # regenerate ジョブが作り直したコードを、index ではなく作業のフォルダに当てる。Claude は作り直したコードを読んで
+      # 呼び出し側を直せ、Claude が何も変えなくても、作り直したコードが Claude の変更として verify ジョブに渡る
+      - name: Apply generated patch
+        id: apply_generated
+        env:
+          GENERATED_SHA256: ${{ needs.regenerate.outputs.sha256 }}
+        run: bash .github/scripts/claude-auto-fix-regenerate.sh apply "$RUNNER_TEMP/claude-auto-fix-generated.patch" "$GENERATED_SHA256"
 
       - name: Download Trivy results
         id: download_trivy
@@ -854,7 +934,7 @@ jobs:
 
   # 結果のファイルを書いて上げ、所有者に Issue で知らせる。前のジョブがどう終わっても動く
   report:
-    needs: [prepare, edit, verify, verify-image, cooldown-push, cooldown-graph, cooldown-judge, ship]
+    needs: [prepare, regenerate, edit, verify, verify-image, cooldown-push, cooldown-graph, cooldown-judge, ship]
     if: always() && github.ref == 'refs/heads/claude-auto-fix/run'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -888,7 +968,7 @@ jobs:
       - name: Record outcome
         id: record
         env:
-          JOB_RESULTS: '{"prepare":"${{ needs.prepare.result }}","edit":"${{ needs.edit.result }}","verify":"${{ needs.verify.result }}","verify-image":"${{ needs.verify-image.result }}","cooldown-push":"${{ needs.cooldown-push.result }}","cooldown-graph":"${{ needs.cooldown-graph.result }}","cooldown-judge":"${{ needs.cooldown-judge.result }}","ship":"${{ needs.ship.result }}"}'
+          JOB_RESULTS: '{"prepare":"${{ needs.prepare.result }}","regenerate":"${{ needs.regenerate.result }}","edit":"${{ needs.edit.result }}","verify":"${{ needs.verify.result }}","verify-image":"${{ needs.verify-image.result }}","cooldown-push":"${{ needs.cooldown-push.result }}","cooldown-graph":"${{ needs.cooldown-graph.result }}","cooldown-judge":"${{ needs.cooldown-judge.result }}","ship":"${{ needs.ship.result }}"}'
           OUTCOME: ${{ needs.ship.outputs.outcome || (needs.cooldown-judge.result == 'success' && needs.cooldown-judge.outputs.result == 'blocked' && 'blocked') || (needs.verify.outputs.outcome != 'ok' && needs.verify.outputs.outcome) || (needs.edit.outputs.outcome != 'ok' && needs.edit.outputs.outcome) || needs.prepare.outputs.outcome }}
           CAF_HEAD_SHA: ${{ needs.prepare.outputs.base_sha }}
         run: |
