@@ -118,7 +118,7 @@ auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する
 5. **PR作成**: `gh pr create` で作成する。CI の上で検査を確かめる一時のコミットをあとで足す PR は、下の「PR に一時のコミットを足して CI で検査を確かめるとき」のとおり、下書きで作る。PR本文に必ず含めるもの:
    - `Refs: #<Issue番号>`
    - `Closes #<Issue番号>`(下の「Issue の無い急ぎの修正」のほかは必須。マージ時にGitHubがIssueを自動で閉じる。GitHubが閉じなかったときは仕組みが閉じる)
-   - Lane A(spec駆動)の場合: `Spec: .kiro/specs/<feature>`(size-checkがこの行で判定する)
+   - Lane A(spec駆動)の場合: `Spec: .kiro/specs/<feature>`
    - テストのアサーションを意図的に変更した場合: `Test-Change-Justification: <理由>`。
      本文を書く前に、変えた・消したアサーションの行(テストのファイルを消した場合も含む)があるかを差分で確かめ、あれば `gh pr create` の時点の本文に書く。
      あとから `gh pr edit` で足すと、所有者の承認のあとに pull_request の検査をやり直しても、やり直しは PR を作ったときの本文を読むので、escape-hatch がまた落ちる。
@@ -241,8 +241,7 @@ auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する
          読み直しの間に main が進み、仕組みがブランチを合わせて検査がやり直されたときに当たる
       5. 所有者の承認を待っている: `reviewDecision` が `REVIEW_REQUIRED` のとき(CODEOWNERS の承認待ちを含む)、
          または承認待ちのゲートの検査が赤のとき。承認待ちのゲートの検査は、`.github/audit/required-checks.json` で
-         `approval_gated: true` の検査(今は `escape-hatch` `size-check` `dependency-gate` `pre-merge-check` `dependency-cooldown`)である。
-         spec 無しのPRの `size-check` の赤は、所有者が最新のコミットを承認すると緑になる(#975)。
+         `approval_gated: true` の検査(今は `escape-hatch` `dependency-gate` `pre-merge-check` `dependency-cooldown`)である。
          `dependency-cooldown` の赤は、下の「`dependency-cooldown` の赤の見分け」で記録のコメントがあると分かったときだけ、
          承認待ちのゲートの赤に数える。
          この項に当たるのは、承認待ちのゲートのほかに必須の検査の赤が無いときに限る。
@@ -456,7 +455,7 @@ GitHub は下書きの PR をマージしない(https://docs.github.com/en/pull-
 - verify全PASSまでpushしない。手順7でPRが main と衝突していないときは、`gh pr update-branch` でサーバーで main を取り込み、手元で push しない
 - アプリのコードを変えたブランチは、手順4の脆弱性の審査で記録ができるまで push しない。指摘の中身も、指摘があったことも、PR の本文とコメントとコミットのメッセージに書かない(`vuln-review` のスキルの「書いてはいけないこと」)
 - 1つのPRに複数の関心事を混ぜない
-- マイグレーション・依存追加・ゲート設定変更を含む場合と、spec 無しで実装の差分が200行を超える場合は、PR本文冒頭に「人間承認が必要な変更」として明記する
+- マイグレーション・依存追加・ゲート設定変更を含む場合は、PR本文冒頭に「人間承認が必要な変更」として明記する
 - `Refs: #<Issue番号>` は `Closes` と併記しても消さない。Issue ごとの作業の集計(`report.pl` と `usage.sh`)と `close-linked-issues.sh` が、この行で PR と Issue を結ぶため
 
 ## Report
