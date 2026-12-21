@@ -56,8 +56,7 @@ func (s *Service) findRegistrationRequest(ctx context.Context, email string) (re
 // ID を使い回して上書きするので、前に送ったリンクは使えなくなる。送信数の上限は sendLimitedMail が守る。宛先ごとの上限で
 // 送らないときは、何も置かずに、送り直しを求めた利用者に見せる文言を返す。メールを送れないときは、誤りを返す。
 // このとき、登録の途中の記録は、新しく置いたものなら消し、前からあったものなら残して、前のリンクから送り直せるようにする。
-// adminMailOptOut が nil なら、前からあった記録の値を残す。nil でなければ、新しく置く記録の AdminMailOptOut をその値にする。
-// 前からあった記録は、adminMailOptOut が偽のときだけ、AdminMailOptOut を偽にする。
+// adminMailOptOut が nil でなければ、記録の AdminMailOptOut をその値にする。nil なら、前からあった記録の値を残す。
 func (s *Service) sendRegistrationVerification(ctx context.Context, email string, adminMailOptOut *bool) (refusal string, err error) {
 	return s.sendLimitedMail(ctx, email, func() error {
 		r, found, err := s.findRegistrationRequest(ctx, email)
@@ -74,14 +73,8 @@ func (s *Service) sendRegistrationVerification(ctx context.Context, email string
 			return err
 		}
 		r.JTI = link.jti
-		switch {
-		case adminMailOptOut == nil:
-		case !found:
+		if adminMailOptOut != nil {
 			r.AdminMailOptOut = *adminMailOptOut
-		default:
-			// 登録の要求は、ログインせずに誰でも送れる。前からあった記録を止める設定に書き換えられると、本人が受け取ると
-			// 選んだのに、ほかの人の要求で止める設定の利用者になる。そのため、前からあった記録は、受け取る設定にだけ変える。
-			r.AdminMailOptOut = r.AdminMailOptOut && *adminMailOptOut
 		}
 		if err := s.setRecord(ctx, registrationRequestKeyPrefix+email, r, link.validity); err != nil {
 			return err
