@@ -1453,9 +1453,10 @@ export const startOidcAuthorization = async (params: StartOidcAuthorizationParam
 
 
 export const getStartOidcAuthorizationQueryKey = (params?: StartOidcAuthorizationParams,) => {
-    return [
+    const queryKey = [
     `/api/auth/oidc/authorize`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof startOidcAuthorization>>, InternalServerErrorResponse>;
     }
 
 
@@ -1474,7 +1475,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof startOidcAuthorization>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof startOidcAuthorization>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof startOidcAuthorization>>, TError> }
 }
 
 export type StartOidcAuthorizationQueryResult = NonNullable<Awaited<ReturnType<typeof startOidcAuthorization>>>
@@ -1501,7 +1502,7 @@ export function useStartOidcAuthorization<TData = Awaited<ReturnType<typeof star
         > , 'initialData'
       >, request?: SecondParameter<typeof publicFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof startOidcAuthorization>>, TError> }
 /**
  * OIDC プロバイダーの認可 URL(state と PKCE の code_challenge を含む)を作って返す。
  * 画面はこの URL へ移動する。コールバック先は、本番は `https://app.keirekipro.click/api/auth/oidc/callback`、
@@ -1522,7 +1523,7 @@ export function useStartOidcAuthorization<TData = Awaited<ReturnType<typeof star
         > , 'initialData'
       >, request?: SecondParameter<typeof publicFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof startOidcAuthorization>>, TError> }
 /**
  * OIDC プロバイダーの認可 URL(state と PKCE の code_challenge を含む)を作って返す。
  * 画面はこの URL へ移動する。コールバック先は、本番は `https://app.keirekipro.click/api/auth/oidc/callback`、
@@ -1537,7 +1538,7 @@ export function useStartOidcAuthorization<TData = Awaited<ReturnType<typeof star
 export function useStartOidcAuthorization<TData = Awaited<ReturnType<typeof startOidcAuthorization>>, TError = InternalServerErrorResponse>(
  params: StartOidcAuthorizationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof startOidcAuthorization>>, TError, TData>>, request?: SecondParameter<typeof publicFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof startOidcAuthorization>>, TError> }
 /**
  * OIDC プロバイダーの認可 URL(state と PKCE の code_challenge を含む)を作って返す。
  * 画面はこの URL へ移動する。コールバック先は、本番は `https://app.keirekipro.click/api/auth/oidc/callback`、
@@ -1552,11 +1553,11 @@ export function useStartOidcAuthorization<TData = Awaited<ReturnType<typeof star
 export function useStartOidcAuthorization<TData = Awaited<ReturnType<typeof startOidcAuthorization>>, TError = InternalServerErrorResponse>(
  params: StartOidcAuthorizationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof startOidcAuthorization>>, TError, TData>>, request?: SecondParameter<typeof publicFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof startOidcAuthorization>>, TError> } {
 
   const queryOptions = getStartOidcAuthorizationQueryOptions(params,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof startOidcAuthorization>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1623,9 +1624,10 @@ export const handleOidcCallback = async (params?: HandleOidcCallbackParams, opti
 
 
 export const getHandleOidcCallbackQueryKey = (params?: HandleOidcCallbackParams,) => {
-    return [
+    const queryKey = [
     `/api/auth/oidc/callback`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof handleOidcCallback>>, void>;
     }
 
 
@@ -1644,7 +1646,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof handleOidcCallback>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof handleOidcCallback>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof handleOidcCallback>>, TError> }
 }
 
 export type HandleOidcCallbackQueryResult = NonNullable<Awaited<ReturnType<typeof handleOidcCallback>>>
@@ -1674,7 +1676,7 @@ export function useHandleOidcCallback<TData = Awaited<ReturnType<typeof handleOi
         > , 'initialData'
       >, request?: SecondParameter<typeof publicFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof handleOidcCallback>>, TError> }
 /**
  * OIDC プロバイダーから戻ってきたときの処理。結果によらず、例外が起きても 302 で画面へ戻す。
  * 認可の開始で発行した Cookie `oidcLogin_<state>` を読み、ログインを始めたブラウザのときだけログインを終える。
@@ -1698,7 +1700,7 @@ export function useHandleOidcCallback<TData = Awaited<ReturnType<typeof handleOi
         > , 'initialData'
       >, request?: SecondParameter<typeof publicFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof handleOidcCallback>>, TError> }
 /**
  * OIDC プロバイダーから戻ってきたときの処理。結果によらず、例外が起きても 302 で画面へ戻す。
  * 認可の開始で発行した Cookie `oidcLogin_<state>` を読み、ログインを始めたブラウザのときだけログインを終える。
@@ -1716,7 +1718,7 @@ export function useHandleOidcCallback<TData = Awaited<ReturnType<typeof handleOi
 export function useHandleOidcCallback<TData = Awaited<ReturnType<typeof handleOidcCallback>>, TError = void>(
  params?: HandleOidcCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof handleOidcCallback>>, TError, TData>>, request?: SecondParameter<typeof publicFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof handleOidcCallback>>, TError> }
 /**
  * OIDC プロバイダーから戻ってきたときの処理。結果によらず、例外が起きても 302 で画面へ戻す。
  * 認可の開始で発行した Cookie `oidcLogin_<state>` を読み、ログインを始めたブラウザのときだけログインを終える。
@@ -1734,11 +1736,11 @@ export function useHandleOidcCallback<TData = Awaited<ReturnType<typeof handleOi
 export function useHandleOidcCallback<TData = Awaited<ReturnType<typeof handleOidcCallback>>, TError = void>(
  params?: HandleOidcCallbackParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof handleOidcCallback>>, TError, TData>>, request?: SecondParameter<typeof publicFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof handleOidcCallback>>, TError> } {
 
   const queryOptions = getHandleOidcCallbackQueryOptions(params,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof handleOidcCallback>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

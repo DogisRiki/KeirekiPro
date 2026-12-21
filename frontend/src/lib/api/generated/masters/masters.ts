@@ -185,9 +185,10 @@ export const listCertificationNames = async ( options?: Parameters<typeof protec
 
 
 export const getListCertificationNamesQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/certifications`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listCertificationNames>>, UnauthorizedResponse | InternalServerErrorResponse>;
     }
 
 
@@ -206,7 +207,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCertificationNames>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCertificationNames>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCertificationNames>>, TError> }
 }
 
 export type ListCertificationNamesQueryResult = NonNullable<Awaited<ReturnType<typeof listCertificationNames>>>
@@ -226,7 +227,7 @@ export function useListCertificationNames<TData = Awaited<ReturnType<typeof list
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCertificationNames>>, TError> }
 /**
  * 画面の入力補助のための資格の名前の一覧。
  * @summary 資格の名前の一覧
@@ -240,7 +241,7 @@ export function useListCertificationNames<TData = Awaited<ReturnType<typeof list
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCertificationNames>>, TError> }
 /**
  * 画面の入力補助のための資格の名前の一覧。
  * @summary 資格の名前の一覧
@@ -248,7 +249,7 @@ export function useListCertificationNames<TData = Awaited<ReturnType<typeof list
 export function useListCertificationNames<TData = Awaited<ReturnType<typeof listCertificationNames>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCertificationNames>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCertificationNames>>, TError> }
 /**
  * 画面の入力補助のための資格の名前の一覧。
  * @summary 資格の名前の一覧
@@ -256,11 +257,11 @@ export function useListCertificationNames<TData = Awaited<ReturnType<typeof list
 export function useListCertificationNames<TData = Awaited<ReturnType<typeof listCertificationNames>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listCertificationNames>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCertificationNames>>, TError> } {
 
   const queryOptions = getListCertificationNamesQueryOptions(options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listCertificationNames>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -320,9 +321,10 @@ export const listSnsPlatformNames = async ( options?: Parameters<typeof protecte
 
 
 export const getListSnsPlatformNamesQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/sns-platforms`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listSnsPlatformNames>>, UnauthorizedResponse | InternalServerErrorResponse>;
     }
 
 
@@ -341,7 +343,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSnsPlatformNames>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSnsPlatformNames>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listSnsPlatformNames>>, TError> }
 }
 
 export type ListSnsPlatformNamesQueryResult = NonNullable<Awaited<ReturnType<typeof listSnsPlatformNames>>>
@@ -361,7 +363,7 @@ export function useListSnsPlatformNames<TData = Awaited<ReturnType<typeof listSn
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listSnsPlatformNames>>, TError> }
 /**
  * 画面の入力補助のための SNS の名前の一覧。
  * @summary SNS の名前の一覧
@@ -375,7 +377,7 @@ export function useListSnsPlatformNames<TData = Awaited<ReturnType<typeof listSn
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listSnsPlatformNames>>, TError> }
 /**
  * 画面の入力補助のための SNS の名前の一覧。
  * @summary SNS の名前の一覧
@@ -383,7 +385,7 @@ export function useListSnsPlatformNames<TData = Awaited<ReturnType<typeof listSn
 export function useListSnsPlatformNames<TData = Awaited<ReturnType<typeof listSnsPlatformNames>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSnsPlatformNames>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listSnsPlatformNames>>, TError> }
 /**
  * 画面の入力補助のための SNS の名前の一覧。
  * @summary SNS の名前の一覧
@@ -391,11 +393,11 @@ export function useListSnsPlatformNames<TData = Awaited<ReturnType<typeof listSn
 export function useListSnsPlatformNames<TData = Awaited<ReturnType<typeof listSnsPlatformNames>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSnsPlatformNames>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listSnsPlatformNames>>, TError> } {
 
   const queryOptions = getListSnsPlatformNamesQueryOptions(options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listSnsPlatformNames>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -455,9 +457,10 @@ export const listTechStacks = async ( options?: Parameters<typeof protectedFetch
 
 
 export const getListTechStacksQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/tech-stacks`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listTechStacks>>, UnauthorizedResponse | InternalServerErrorResponse>;
     }
 
 
@@ -476,7 +479,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTechStacks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTechStacks>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTechStacks>>, TError> }
 }
 
 export type ListTechStacksQueryResult = NonNullable<Awaited<ReturnType<typeof listTechStacks>>>
@@ -496,7 +499,7 @@ export function useListTechStacks<TData = Awaited<ReturnType<typeof listTechStac
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTechStacks>>, TError> }
 /**
  * 画面の入力補助のための技術スタックの名前の一覧(分類ごと)。
  * @summary 技術スタックの一覧
@@ -510,7 +513,7 @@ export function useListTechStacks<TData = Awaited<ReturnType<typeof listTechStac
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTechStacks>>, TError> }
 /**
  * 画面の入力補助のための技術スタックの名前の一覧(分類ごと)。
  * @summary 技術スタックの一覧
@@ -518,7 +521,7 @@ export function useListTechStacks<TData = Awaited<ReturnType<typeof listTechStac
 export function useListTechStacks<TData = Awaited<ReturnType<typeof listTechStacks>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTechStacks>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTechStacks>>, TError> }
 /**
  * 画面の入力補助のための技術スタックの名前の一覧(分類ごと)。
  * @summary 技術スタックの一覧
@@ -526,11 +529,11 @@ export function useListTechStacks<TData = Awaited<ReturnType<typeof listTechStac
 export function useListTechStacks<TData = Awaited<ReturnType<typeof listTechStacks>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listTechStacks>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTechStacks>>, TError> } {
 
   const queryOptions = getListTechStacksQueryOptions(options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listTechStacks>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

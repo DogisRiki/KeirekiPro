@@ -223,9 +223,10 @@ export const listResumes = async ( options?: Parameters<typeof protectedFetch>[1
 
 
 export const getListResumesQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/resumes`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listResumes>>, UnauthorizedResponse | InternalServerErrorResponse>;
     }
 
 
@@ -244,7 +245,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listResumes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listResumes>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listResumes>>, TError> }
 }
 
 export type ListResumesQueryResult = NonNullable<Awaited<ReturnType<typeof listResumes>>>
@@ -261,7 +262,7 @@ export function useListResumes<TData = Awaited<ReturnType<typeof listResumes>>, 
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listResumes>>, TError> }
 /** @summary 職務経歴書の一覧 */
 export function useListResumes<TData = Awaited<ReturnType<typeof listResumes>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listResumes>>, TError, TData>> & Pick<
@@ -272,21 +273,21 @@ export function useListResumes<TData = Awaited<ReturnType<typeof listResumes>>, 
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listResumes>>, TError> }
 /** @summary 職務経歴書の一覧 */
 export function useListResumes<TData = Awaited<ReturnType<typeof listResumes>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listResumes>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listResumes>>, TError> }
 /** @summary 職務経歴書の一覧 */
 export function useListResumes<TData = Awaited<ReturnType<typeof listResumes>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listResumes>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listResumes>>, TError> } {
 
   const queryOptions = getListResumesQueryOptions(options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listResumes>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -594,9 +595,10 @@ export const getResume = async (resumeId: string, options?: Parameters<typeof pr
 
 
 export const getGetResumeQueryKey = (resumeId: string,) => {
-    return [
+    const queryKey = [
     `/api/resumes/${resumeId}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getResume>>, UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>;
     }
 
 
@@ -615,7 +617,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: resumeId !== null && resumeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getResume>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: resumeId !== null && resumeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getResume>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResume>>, TError> }
 }
 
 export type GetResumeQueryResult = NonNullable<Awaited<ReturnType<typeof getResume>>>
@@ -632,7 +634,7 @@ export function useGetResume<TData = Awaited<ReturnType<typeof getResume>>, TErr
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResume>>, TError> }
 /** @summary 職務経歴書の取得 */
 export function useGetResume<TData = Awaited<ReturnType<typeof getResume>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getResume>>, TError, TData>> & Pick<
@@ -643,21 +645,21 @@ export function useGetResume<TData = Awaited<ReturnType<typeof getResume>>, TErr
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResume>>, TError> }
 /** @summary 職務経歴書の取得 */
 export function useGetResume<TData = Awaited<ReturnType<typeof getResume>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getResume>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResume>>, TError> }
 /** @summary 職務経歴書の取得 */
 export function useGetResume<TData = Awaited<ReturnType<typeof getResume>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getResume>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResume>>, TError> } {
 
   const queryOptions = getGetResumeQueryOptions(resumeId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResume>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -934,9 +936,10 @@ export const backupResume = async (resumeId: string, options?: Parameters<typeof
 
 
 export const getBackupResumeQueryKey = (resumeId: string,) => {
-    return [
+    const queryKey = [
     `/api/resumes/${resumeId}/backup`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof backupResume>>, UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>;
     }
 
 
@@ -955,7 +958,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: resumeId !== null && resumeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof backupResume>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: resumeId !== null && resumeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof backupResume>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof backupResume>>, TError> }
 }
 
 export type BackupResumeQueryResult = NonNullable<Awaited<ReturnType<typeof backupResume>>>
@@ -975,7 +978,7 @@ export function useBackupResume<TData = Awaited<ReturnType<typeof backupResume>>
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof backupResume>>, TError> }
 /**
  * 職務経歴書を JSON のファイルとしてダウンロードさせる。ファイル名は `<職務経歴書名を整えたもの>_backup.json`(名前が使えなければ `resume_backup.json`)。
  * @summary 職務経歴書のバックアップ
@@ -989,7 +992,7 @@ export function useBackupResume<TData = Awaited<ReturnType<typeof backupResume>>
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof backupResume>>, TError> }
 /**
  * 職務経歴書を JSON のファイルとしてダウンロードさせる。ファイル名は `<職務経歴書名を整えたもの>_backup.json`(名前が使えなければ `resume_backup.json`)。
  * @summary 職務経歴書のバックアップ
@@ -997,7 +1000,7 @@ export function useBackupResume<TData = Awaited<ReturnType<typeof backupResume>>
 export function useBackupResume<TData = Awaited<ReturnType<typeof backupResume>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof backupResume>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof backupResume>>, TError> }
 /**
  * 職務経歴書を JSON のファイルとしてダウンロードさせる。ファイル名は `<職務経歴書名を整えたもの>_backup.json`(名前が使えなければ `resume_backup.json`)。
  * @summary 職務経歴書のバックアップ
@@ -1005,11 +1008,11 @@ export function useBackupResume<TData = Awaited<ReturnType<typeof backupResume>>
 export function useBackupResume<TData = Awaited<ReturnType<typeof backupResume>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof backupResume>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof backupResume>>, TError> } {
 
   const queryOptions = getBackupResumeQueryOptions(resumeId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof backupResume>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1104,9 +1107,10 @@ export const exportResume = async (resumeId: string, options?: Parameters<typeof
 
 
 export const getExportResumeQueryKey = (resumeId: string,) => {
-    return [
+    const queryKey = [
     `/api/resumes/${resumeId}/export`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof exportResume>>, BadRequestResponse | UnauthorizedResponse | NotFoundResponse | NotAcceptableResponse | InternalServerErrorResponse>;
     }
 
 
@@ -1125,7 +1129,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: resumeId !== null && resumeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof exportResume>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: resumeId !== null && resumeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof exportResume>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof exportResume>>, TError> }
 }
 
 export type ExportResumeQueryResult = NonNullable<Awaited<ReturnType<typeof exportResume>>>
@@ -1160,7 +1164,7 @@ export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof exportResume>>, TError> }
 /**
  * 形式は要求の `Accept` ヘッダーで決める。`Accept` の値を `,` で分け、それぞれをメディアタイプとして読む
  * (パラメーターと `q` の値は形式の選びに使わない)。
@@ -1189,7 +1193,7 @@ export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof exportResume>>, TError> }
 /**
  * 形式は要求の `Accept` ヘッダーで決める。`Accept` の値を `,` で分け、それぞれをメディアタイプとして読む
  * (パラメーターと `q` の値は形式の選びに使わない)。
@@ -1212,7 +1216,7 @@ export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>
 export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | NotAcceptableResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportResume>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof exportResume>>, TError> }
 /**
  * 形式は要求の `Accept` ヘッダーで決める。`Accept` の値を `,` で分け、それぞれをメディアタイプとして読む
  * (パラメーターと `q` の値は形式の選びに使わない)。
@@ -1235,11 +1239,11 @@ export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>
 export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | NotAcceptableResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportResume>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof exportResume>>, TError> } {
 
   const queryOptions = getExportResumeQueryOptions(resumeId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof exportResume>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
