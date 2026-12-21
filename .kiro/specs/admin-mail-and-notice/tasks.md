@@ -346,7 +346,7 @@
   - _要件: 9.1_
   - _依存: 11.1_
 
-- [ ] 11.3 `/ship-it` で2回目の PR を出し、登録の操作の基準を作り直す
+- [x] 11.3 `/ship-it` で2回目の PR を出し、登録の操作の基準を作り直す
 
   Claude は、`/ship-it` で2回目の PR を出す。登録の要求の本文が変わるので、CI の入れ替えの前とあとを比べる E2E のテストは失敗する。この失敗は見込みどおりなので、Claude は、この失敗を同じ失敗の回数に数えない。Claude は、CI の成果物の記録から `baseline/requests.json` の登録の操作の基準を作り直して push する。このタスクは、大きなまとまり11の最後のタスクである
   - 完了の確かめ方: `/verify-backend` と `/verify-frontend` が成功し、基準を作り直した push の CI のすべての検査が成功する。PR の本文に `Spec: .kiro/specs/admin-mail-and-notice` と `Refs: #444` と `Closes #444` がある
