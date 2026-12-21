@@ -338,7 +338,7 @@
   - 受入基準とテストの対応: 要件9の受入基準1は `registration` の結合テストの「adminMailOptIn が偽なら記録に adminMailOptOut を書き、真か無いときは書かない」と「偽で登録を終えると止める設定の利用者になる」で確かめる
   - _要件: 9.1_
 
-- [ ] 11.2 新規登録の画面に受信の設定のチェックを置く
+- [x] 11.2 新規登録の画面に受信の設定のチェックを置く
 
   Claude は、`UserRegisterForm.tsx` のプライバシーポリシーのチェックの下に、チェックを入れた状態の「運営からのお知らせメールを受け取る」と注意の文を置き、`UserRegisterContainer.tsx` が `adminMailOptIn` を送るようにする
   - 完了の確かめ方: `run-check.sh frontend pnpm exec vitest run src/features/auth` が通る
