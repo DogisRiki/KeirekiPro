@@ -2,7 +2,7 @@ import { toastMessage } from "@/config/messages";
 import { paths } from "@/config/paths";
 import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { isAbortError, isApiError } from "@/lib/apiClient";
-import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
+import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
 /**
  * メンテナンスの画面に移る答えの状態の番号
@@ -55,10 +55,9 @@ export const handleApiError = async (error: unknown): Promise<void> => {
         return;
     }
 
-    // 403(許されていない)
+    // 403(許されていない)。ログインは切れていないので、ログアウトせず今の画面に残り、通知で理由を出す
     if (error.status === 403) {
-        useUserAuthStore.getState().setLogout();
-        window.location.replace(paths.top);
+        useNotificationStore.getState().setNotification(toastMessage.forbidden, "error");
         return;
     }
 
