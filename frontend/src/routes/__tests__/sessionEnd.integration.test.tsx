@@ -66,7 +66,7 @@ const resumeOf = (resumeName: string) => ({
     selfPromotions: [],
 });
 
-describe("ログアウトしたあとの画面", () => {
+describe("ログアウトしたあとの画面", { timeout: TEST_TIMEOUT }, () => {
     /** Cookie の代わりに、backend から見たログイン中の利用者を覚える */
     let session: User | null;
     /** 職務経歴書の一覧の答え。待たせるときは差し替える */
@@ -127,74 +127,63 @@ describe("ログアウトしたあとの画面", () => {
         vi.unstubAllEnvs();
     });
 
-    it(
-        "前の利用者のデータを残さず、続けてログインした利用者のデータだけを出す",
-        async () => {
-            const { user, router } = renderApp(paths.resume.list);
-            expect(await screen.findByText("利用者Aの経歴書")).toBeInTheDocument();
-            useResumeStore.setState({ isDirty: true, activeEntryId: "career-1" });
+    it("前の利用者のデータを残さず、続けてログインした利用者のデータだけを出す", async () => {
+        const { user, router } = renderApp(paths.resume.list);
+        expect(await screen.findByText("利用者Aの経歴書")).toBeInTheDocument();
+        useResumeStore.setState({ isDirty: true, activeEntryId: "career-1" });
 
-            await logout(user);
+        await logout(user);
 
-            const email = await findLoginEmail();
-            expect(router.state.location.pathname).toBe(paths.login);
-            expect(screen.queryByText(/利用者A/)).not.toBeInTheDocument();
-            expect(useResumeStore.getState().isDirty).toBe(false);
-            expect(useResumeStore.getState().activeEntryId).toBeNull();
-            expect(window.localStorage.getItem("auth-storage")).not.toContain(userA.id);
-            // 消したデータを、ログアウトしたあとに取り直さない。ログインの画面は「全員」宛てのお知らせだけを取る
-            expect(calls.slice(calls.indexOf("POST /auth/logout") + 1)).toEqual([
-                "GET /users/me",
-                "GET /public/notices",
-            ]);
+        const email = await findLoginEmail();
+        expect(router.state.location.pathname).toBe(paths.login);
+        expect(screen.queryByText(/利用者A/)).not.toBeInTheDocument();
+        expect(useResumeStore.getState().isDirty).toBe(false);
+        expect(useResumeStore.getState().activeEntryId).toBeNull();
+        expect(window.localStorage.getItem("auth-storage")).not.toContain(userA.id);
+        // 消したデータを、ログアウトしたあとに取り直さない。ログインの画面は「全員」宛てのお知らせだけを取る
+        expect(calls.slice(calls.indexOf("POST /auth/logout") + 1)).toEqual(["GET /users/me", "GET /public/notices"]);
 
-            // 次の利用者の一覧が届くまで、前の利用者の一覧を出さない
-            let deliver!: () => void;
-            resumeList = () =>
-                new Promise((resolve) => {
-                    deliver = () => resolve(json(resumeListOf("利用者Bの経歴書")));
-                });
-            await user.type(email, userB.email ?? "");
-            await user.type(screen.getByLabelText("パスワード", { selector: "input" }), "password");
-            await user.click(screen.getByRole("button", { name: "ログイン" }));
-            await waitFor(() => expect(deliver).toBeDefined());
-            expect(await screen.findByText(userB.username)).toBeInTheDocument();
-            expect(screen.queryByText(/利用者A/)).not.toBeInTheDocument();
-
-            act(() => deliver());
-            expect(await screen.findByText("利用者Bの経歴書")).toBeInTheDocument();
-        },
-        TEST_TIMEOUT,
-    );
-
-    it(
-        "ログアウトの前に送った要求の答えが、次の利用者のログインのあとに届いても、画面に出さない",
-        async () => {
-            let deliverLate!: (response: Response) => void;
-            resume = () =>
-                new Promise((resolve) => {
-                    deliverLate = resolve;
-                });
-            const { user } = renderApp("/resume/resume-1");
-            await waitFor(() => expect(deliverLate).toBeDefined());
-
-            await logout(user);
-            const email = await findLoginEmail();
-            resumeList = () => json(resumeListOf("利用者Bの経歴書"));
-            await user.type(email, userB.email ?? "");
-            await user.type(screen.getByLabelText("パスワード", { selector: "input" }), "password");
-            await user.click(screen.getByRole("button", { name: "ログイン" }));
-            expect(await screen.findByText("利用者Bの経歴書")).toBeInTheDocument();
-
-            await act(async () => {
-                deliverLate(json(resumeOf("利用者Aの経歴書")));
-                await new Promise((done) => setTimeout(done, 20));
+        // 次の利用者の一覧が届くまで、前の利用者の一覧を出さない
+        let deliver!: () => void;
+        resumeList = () =>
+            new Promise((resolve) => {
+                deliver = () => resolve(json(resumeListOf("利用者Bの経歴書")));
             });
+        await user.type(email, userB.email ?? "");
+        await user.type(screen.getByLabelText("パスワード", { selector: "input" }), "password");
+        await user.click(screen.getByRole("button", { name: "ログイン" }));
+        await waitFor(() => expect(deliver).toBeDefined());
+        expect(await screen.findByText(userB.username)).toBeInTheDocument();
+        expect(screen.queryByText(/利用者A/)).not.toBeInTheDocument();
 
-            expect(useResumeStore.getState().resume).toBeNull();
-            expect(screen.queryByText(/利用者A/)).not.toBeInTheDocument();
-            expect(screen.getByText("利用者Bの経歴書")).toBeInTheDocument();
-        },
-        TEST_TIMEOUT,
-    );
+        act(() => deliver());
+        expect(await screen.findByText("利用者Bの経歴書")).toBeInTheDocument();
+    });
+
+    it("ログアウトの前に送った要求の答えが、次の利用者のログインのあとに届いても、画面に出さない", async () => {
+        let deliverLate!: (response: Response) => void;
+        resume = () =>
+            new Promise((resolve) => {
+                deliverLate = resolve;
+            });
+        const { user } = renderApp("/resume/resume-1");
+        await waitFor(() => expect(deliverLate).toBeDefined());
+
+        await logout(user);
+        const email = await findLoginEmail();
+        resumeList = () => json(resumeListOf("利用者Bの経歴書"));
+        await user.type(email, userB.email ?? "");
+        await user.type(screen.getByLabelText("パスワード", { selector: "input" }), "password");
+        await user.click(screen.getByRole("button", { name: "ログイン" }));
+        expect(await screen.findByText("利用者Bの経歴書")).toBeInTheDocument();
+
+        await act(async () => {
+            deliverLate(json(resumeOf("利用者Aの経歴書")));
+            await new Promise((done) => setTimeout(done, 20));
+        });
+
+        expect(useResumeStore.getState().resume).toBeNull();
+        expect(screen.queryByText(/利用者A/)).not.toBeInTheDocument();
+        expect(screen.getByText("利用者Bの経歴書")).toBeInTheDocument();
+    });
 });
