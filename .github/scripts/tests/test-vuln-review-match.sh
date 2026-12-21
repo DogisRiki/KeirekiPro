@@ -364,6 +364,50 @@ if want failure_exit_2; then
     PATH="$WORK/bin:$PATH" expect_failure "git が 2.45 より古いと終了コード2で終わる" '2.45' HEAD main "$WORK/signers"
 fi
 
+# --- CI の記録 -------------------------------------------------------------------
+
+# 使い方: expect_ci <名前> <期待する答え> <CI の記録のファイルの中身> [記録の行…]   CI の記録のファイルを4つ目の引数に渡して判定させる
+expect_ci() {
+    local label="$1" want_answer="$2" got rc=0
+    printf '%s' "$3" >"$WORK/ci-records"
+    shift 3
+    got=$(printf '%s\n' "$@" | bash "$SCRIPT" HEAD main "$WORK/signers" "$WORK/ci-records" 2>"$WORK/stderr") || rc=$?
+    expect_eq "$label" "$rc $got" "0 $want_answer"
+}
+
+if want ci_record; then
+    label="CI の記録のファイルの行は、署名が無くても、コードに合えば match になる"
+    start_pr
+    add_check
+    save 'PR の変更'
+    ci="$(git merge-base HEAD main) $(perl "$APP_TREE" HEAD)"
+    expect_ci "$label" match "$ci"$'\n'
+    expect_ci "${label}: 改行で終わらない行も読む" match "$ci"
+    expect_ci "${label}: CRLF" match "$ci"$'\r\n'
+    expect_ci "${label}: 空のファイルは missing" missing ""
+    expect_ci "${label}: 形の違う行は読み飛ばす" missing "$ci 余り"$'\n'"<!-- $ci -->"$'\n'
+    expect "${label}: ファイルを渡さなければ CI の記録は無い" missing
+    # 署名した記録が合わなくても、CI の記録が合えば match になる
+    stale=$(review owner-pc owner)
+    edit backend/internal/limit.go 's/10/99/'
+    save '審査のあとの変更'
+    expect_ci "${label}: 古い署名の記録と合う CI の記録" match "$(git merge-base HEAD main) $(perl "$APP_TREE" HEAD)" "$stale"
+    expect_ci "${label}: 古い CI の記録は mismatch" mismatch "$ci"
+    # 文書だけの変更は、CI の記録が無くても not-needed のまま
+    start_pr
+    edit docs/guide.md 's/\z/追記\n/'
+    save '文書の変更'
+    expect_ci "${label}: 文書だけの変更" not-needed ""
+    # 読めないファイルを渡すと終了コード2で終わる
+    rc=0
+    got=$(bash "$SCRIPT" HEAD main "$WORK/signers" "$WORK/no-such-file" </dev/null 2>"$WORK/stderr") || rc=$?
+    if [ "$rc" -eq 2 ] && [ -z "$got" ] && grep -qF 'CI の記録のファイルを読めません' "$WORK/stderr"; then
+        ok "${label}: 読めないファイルは終了コード2"
+    else
+        ng "${label}: 読めないファイル(終了コード: $rc 標準出力: [$got])"
+    fi
+fi
+
 if want repo_list; then
     start_pr
     add_check

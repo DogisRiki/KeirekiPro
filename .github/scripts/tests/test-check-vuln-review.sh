@@ -25,7 +25,7 @@ FORCE_HEAD=
 
 NAMESPACE=keirekipro-vuln-review
 PR=7
-GUIDE="::error::この変更には脆弱性の審査が要ります。準備の済んだ PC の Claude Code の会話で『PR ${PR} の脆弱性を審査して』と頼んでください"
+GUIDE="::error::この変更には脆弱性の審査が要ります。この検査が終わると、ワークフロー Vulnerability Review CI が審査します。指摘があったときは、非公開のリポジトリ KeirekiPro-vuln-findings の prs/${PR}.md に書きます"
 
 # --- 偽の gh と sleep -------------------------------------------------------------
 
@@ -83,6 +83,19 @@ comments() {
             print JSON::PP->new->canonical->encode([{ id => $id++, user => { login => "someone" }, body => $body }]);
         }
     ' "$@" >"$WORK/pages"
+}
+
+# 使い方: comments_by <login> <type> <本文>…   comments と同じく、書いた人の名前と種類を指定して書く
+comments_by() {
+    local login="$1" type="$2"
+    shift 2
+    perl -MJSON::PP -e '
+        my ($login, $type, @bodies) = @ARGV;
+        my $id = 200;
+        for my $body (@bodies) {
+            print JSON::PP->new->canonical->encode([{ id => $id++, user => { login => $login, type => $type }, body => $body }]);
+        }
+    ' "$login" "$type" "$@" >"$WORK/pages"
 }
 
 # --- リポジトリ -------------------------------------------------------------------
@@ -229,6 +242,34 @@ if want match_then_change; then
     expect_result "$label: 記録のあとの変更" 1 "$MISMATCH"
 fi
 
+# --- CI の記録 ---------------------------------------------------------------------
+
+if want ci_record; then
+    label="CI の App が書いた CI の記録だけを認める"
+    start_pr
+    add_check
+    ci_line=$(cd "$WORK/dev" && echo "<!-- $NAMESPACE v1 ci $(git merge-base HEAD main) $(perl "$APP_TREE" HEAD) -->")
+    comments_by "keirekipro-ci[bot]" Bot "$(printf "審査しました\r\n%s" "$ci_line")"
+    run_check
+    expect_result "$label" 0 "$MATCH"
+    # 同じ行を、ほかの人や、名前だけ同じ User が書いても認めない
+    for who in "someone User" "keirekipro-ci User" "keirekipro-ci[bot] User" "github-actions[bot] Bot"; do
+        comments_by "${who% *}" "${who#* }" "$ci_line"
+        run_check
+        expect_result "${label}: ほかの人が書いた CI の記録: $who" 1 "$MISSING"
+    done
+    # 記録のあとにアプリのコードが変わると合わない
+    comments_by "keirekipro-ci[bot]" Bot "$ci_line"
+    perl -0777 -i -pe "s/render\\(user\\)/render(user, id)/" backend/internal/user.go
+    save "記録のあとの変更"
+    run_check
+    expect_result "${label}: 記録のあとの変更" 1 "$MISMATCH"
+    # 行の形が違えば読まない
+    comments_by "keirekipro-ci[bot]" Bot "$ci_line 余り" "<!-- $NAMESPACE v1 ci $ROOT -->"
+    run_check
+    expect_result "${label}: 形の違う行" 1 "$MISSING"
+fi
+
 # --- opened のときの待ち ----------------------------------------------------------
 
 if want wait_opened; then
@@ -310,7 +351,7 @@ if want messages; then
     RC=0
     OUT=$(cd "$WORK/checkout" && bash "$SCRIPT" 8 "$(cd "$WORK/dev" && git rev-parse HEAD)" 2>&1) || RC=$?
     expect_eq "${label}: PR の head を取ってこられない" "$RC $OUT" \
-        "2 $UNABLE: git fetch"$'\n'"${GUIDE/PR 7/PR 8}"
+        "2 $UNABLE: git fetch"$'\n'"${GUIDE/prs\/7.md/prs\/8.md}"
 fi
 
 if want read_failure; then
