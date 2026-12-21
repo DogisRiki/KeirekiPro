@@ -797,7 +797,7 @@ ctxlines() {
         if (/\A\[usage\] Issue #([0-9]+) を閉じる PR がマージされ、/) { push @o, "issue$1" }
         elsif (/\A\[usage\] Issue #([0-9]+) の集計は GitHub に出したが、/) { push @o, "write$1" }
         elsif ($_ eq "[usage] 会話の相手: 所有者") { push @o, "owner" }
-        elsif (/\A\[usage\] まだ答えていない直す案がある: (.*?)。/) { push @o, map { /\A([0-9]+-[0-9]+)（Issue #[0-9]+）\z/ ? $1 : "bad" } split /、/, $1 }
+        elsif (/\A\[usage\] まだ起票していない直す案がある: (.*?)。/) { push @o, map { /\A([0-9]+-[0-9]+)（Issue #[0-9]+）\z/ ? $1 : "bad" } split /、/, $1 }
         elsif (/\A\[usage\] この PC で Claude と話す人が所有者かどうかが、まだ決まっていない/) { push @o, "undecided" }
         else { push @o, "unknown-line" }
         END { print join(",", @o) }'
@@ -883,7 +883,7 @@ run owner yes
 run session-context
 check "関係の欄の違う案の索引のコメントの案を知らせない" "$RC/$(ctxlines)" "0/owner,501-1"
 check "owner が真の PC で、案の行が、usage-report のスキルの手順を指す" \
-    "$(printf '%s\n' "$OUT" | grep '^\[usage\] まだ答えていない直す案がある: ' | grep -c "usage-report のスキルの『案を尋ねるとき』")" "1"
+    "$(printf '%s\n' "$OUT" | grep '^\[usage\] まだ起票していない直す案がある: ' | grep -c "usage-report のスキルの『案を起票するとき』")" "1"
 run owner no
 : >"$FAKE_GH_DIR/calls.log"
 run session-context
@@ -1011,7 +1011,7 @@ hasnear() { if grep -E -A"$3" -- "$2" "$1" | grep -qE -- "$4"; then printf yes; 
 SK="$ROOT/.claude/skills"
 UR="$SK/usage-report/SKILL.md"
 check "usage-report の SKILL.md に、4つの時点の見出しと、usage.sh の draft・publish・proposals・proposal・owner を呼ぶ行と、所見の決まりの見出しがある" \
-    "$(hasline "$UR" '^### マージを見届けたとき$')$(hasline "$UR" '^### 次の会話で出すとき$')$(hasline "$UR" '^### 案を尋ねるとき$')$(hasline "$UR" '^### 所有者かを尋ねるとき$') $(hasline "$UR" 'usage\.sh draft <N>')$(hasline "$UR" 'usage\.sh publish <N>')$(hasline "$UR" 'usage\.sh proposals')$(hasline "$UR" 'usage\.sh proposal <')$(hasline "$UR" 'usage\.sh owner (yes|no)') $(hasline "$UR" '^## 所見の決まり$')" \
+    "$(hasline "$UR" '^### マージを見届けたとき$')$(hasline "$UR" '^### 次の会話で出すとき$')$(hasline "$UR" '^### 案を起票するとき$')$(hasline "$UR" '^### 所有者かを尋ねるとき$') $(hasline "$UR" 'usage\.sh draft <N>')$(hasline "$UR" 'usage\.sh publish <N>')$(hasline "$UR" 'usage\.sh proposals')$(hasline "$UR" 'usage\.sh proposal <')$(hasline "$UR" 'usage\.sh owner (yes|no)') $(hasline "$UR" '^## 所見の決まり$')" \
     "yesyesyesyes yesyesyesyesyes yes"
 check "ship-it の SKILL.md の MERGED の行が usage-report の手順を指し、同じ失敗の3回目の箇所が mark same-failure を呼ぶ" \
     "$(hasline "$SK/ship-it/SKILL.md" 'MERGED.*usage-report のスキル.*マージを見届けたとき')$(hasnear "$SK/ship-it/SKILL.md" '同じ失敗が3回続いたとき' 2 'usage\.sh mark same-failure')" "yesyes"
