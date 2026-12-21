@@ -1,5 +1,6 @@
 // Package logging は、ログを、Elastic Common Schema(ECS)の形の JSON で1行ずつ書く。
 // ECS は、ログの項目の名前の決まりである。点を含む名前(log.level など)は、入れ子のオブジェクトで書く。
+// 1行のログは、改行を含まない JSON のオブジェクトである。
 package logging
 
 import (
