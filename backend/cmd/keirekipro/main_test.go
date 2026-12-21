@@ -514,13 +514,123 @@ func TestMigrate_LogsFailureReason(t *testing.T) {
 	}
 }
 
-// 知らない引数のときは、何も動かさずに、終了コード1で終わることを確かめる。
+// 知らない引数のときは、何も動かさずに、引数の値をログに書かずに、終了コード1で終わることを確かめる。
 func TestDispatch_RejectsUnknownArgs(t *testing.T) {
-	for _, args := range [][]string{{"migrat"}, {"migrate", "now"}} {
+	const email = "unknown-args@example.com"
+	for _, args := range [][]string{{"migrat"}, {"migrate", "now"}, {"grant-admin"}, {"grant-admin", email, "extra"}, {email}} {
 		h := newHarness(t, map[string]string{})
 		assertFailed(t, h, h.runOnce(t, args...), "startup_failed", "引数を読めません")
 		if h.listen.Load() {
 			t.Errorf("引数 %q で、受け口を開きました", args)
+		}
+		if strings.Contains(h.logs.String(), email) {
+			t.Errorf("引数 %q で、メールアドレスをログに書きました: %s", args, h.logs.String())
+		}
+	}
+}
+
+// insertUser は、データベース name に、メールアドレスが email で役割 USER の利用者を足し、その ID を返す。
+func insertUser(t *testing.T, pool *pgxpool.Pool, email string, twoFactor bool) string {
+	t.Helper()
+	var id string
+	if err := pool.QueryRow(t.Context(),
+		`INSERT INTO users (id, email, two_factor_auth_enabled, created_at, updated_at)
+		 VALUES (gen_random_uuid(), $1, $2, now(), now()) RETURNING id::text`, email, twoFactor).Scan(&id); err != nil {
+		t.Fatalf("利用者を足せません: %v", err)
+	}
+	if _, err := pool.Exec(t.Context(),
+		`INSERT INTO user_roles (user_id, role_id, created_at) SELECT $1::uuid, id, now() FROM roles WHERE name = 'USER'`, id); err != nil {
+		t.Fatalf("役割を足せません: %v", err)
+	}
+	return id
+}
+
+// userRoles は、利用者 id の役割の名前を、名前の順に返す。
+func userRoles(t *testing.T, pool *pgxpool.Pool, id string) []string {
+	t.Helper()
+	rows, err := pool.Query(t.Context(),
+		`SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = $1::uuid ORDER BY r.name`, id)
+	if err != nil {
+		t.Fatalf("役割を読めません: %v", err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("役割を読めません: %v", err)
+	}
+	return names
+}
+
+// 入口の grant-admin の動きが、アプリの利用者でつなぎ、利用者に ADMIN を付け、受け口を開かずに0で終わることを確かめる。
+// もう一度動かしても、二重に付けずに0で終わり、どちらのログにもメールアドレスを書かないことも確かめる。
+func TestGrantAdmin_GrantsAdminRole(t *testing.T) {
+	const email = "first-admin@example.com"
+	name := newDatabase(t)
+	env := testEnv(t, name)
+	// 管理者のパスワードが無くても動くことを確かめるため、管理者のパスワードを外す
+	delete(env, "DB_ADMIN_PASSWORD")
+	pool := connect(t, name)
+	id := insertUser(t, pool, email, true)
+
+	for i, wantGranted := range []bool{true, false} {
+		h := newHarness(t, env)
+		if code := h.runOnce(t, "grant-admin", email); code != 0 {
+			t.Fatalf("%d回目の終了コード = %d, want 0: %s", i+1, code, h.logs.String())
+		}
+		record := h.logs.find(t, "admin_granted")
+		if field(record, "user.id") != id || field(record, "granted") != wantGranted || field(record, "service.environment") != "test" {
+			t.Errorf("%d回目のログ = %v, want 利用者 %s と granted=%v", i+1, record, id, wantGranted)
+		}
+		if strings.Contains(h.logs.String(), email) {
+			t.Errorf("%d回目に、メールアドレスをログに書きました: %s", i+1, h.logs.String())
+		}
+		if h.listen.Load() {
+			t.Errorf("%d回目に、受け口を開きました", i+1)
+		}
+		if roles, want := userRoles(t, pool, id), []string{"ADMIN", "USER"}; !slices.Equal(roles, want) {
+			t.Errorf("%d回目のあとの役割 = %v, want %v", i+1, roles, want)
+		}
+	}
+}
+
+// 入口の grant-admin の動きの各段階の失敗で、役割を付けずに、理由を ERROR のログに書き、メールアドレスと秘密の値を書かずに、
+// 終了コード1で終わることを確かめる。
+func TestGrantAdmin_LogsFailureReason(t *testing.T) {
+	const registered, twoFactorOff = "registered@example.com", "two-factor-off@example.com"
+	name := newDatabase(t)
+	pool := connect(t, name)
+	registeredID := insertUser(t, pool, registered, true)
+	offID := insertUser(t, pool, twoFactorOff, false)
+
+	tests := []struct {
+		name   string
+		email  string
+		change func(t *testing.T, env map[string]string)
+		reason string
+	}{
+		{"環境の名前が誤り", registered, func(_ *testing.T, env map[string]string) { env["KEIREKIPRO_ENV"] = "staging" }, "設定を読めません"},
+		{"データベースにつなげない", registered, func(t *testing.T, env map[string]string) {
+			env["DB_HOST"], env["DB_PORT"] = "127.0.0.1", closedPort(t)
+		}, "データベースにつなげません"},
+		{"登録されていない", "missing@example.com", func(*testing.T, map[string]string) {}, "管理者の役割を付けられません: " + auth.ErrGrantAdminUserNotFound.Error()},
+		{"2段階認証が無効", twoFactorOff, func(*testing.T, map[string]string) {}, "管理者の役割を付けられません: " + auth.ErrGrantAdminNeedsTwoFactor.Error()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := testEnv(t, name)
+			tt.change(t, env)
+			h := newHarness(t, env)
+			assertFailed(t, h, h.runOnce(t, "grant-admin", tt.email), "grant_admin_failed", tt.reason)
+			if strings.Contains(h.logs.String(), tt.email) {
+				t.Errorf("メールアドレスをログに書きました: %s", h.logs.String())
+			}
+			if h.logs.find(t, "admin_granted") != nil {
+				t.Error("失敗したのに、付けたことのログを書きました")
+			}
+		})
+	}
+	for id, want := range map[string][]string{registeredID: {"USER"}, offID: {"USER"}} {
+		if roles := userRoles(t, pool, id); !slices.Equal(roles, want) {
+			t.Errorf("失敗したあとの役割 = %v, want %v", roles, want)
 		}
 	}
 }
