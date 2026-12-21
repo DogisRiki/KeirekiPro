@@ -2,7 +2,8 @@
 //
 // 引数が無いとき、入口は、設定を読み、データベースと Redis と AWS と PDF の部品をつなぎ、
 // HTTP の受け口を 8080 で開き、管理者のメールを送る裏の処理を動かす。引数が migrate のとき、入口は、データベースの管理者でつなぎ、
-// マイグレーションを適用し、アプリの利用者の権限を付けて終わる。業務の処理は持たない。
+// マイグレーションを適用し、アプリの利用者の権限を付けて終わる。引数が grant-admin とメールアドレスのとき、入口は、
+// アプリの利用者でつなぎ、そのメールアドレスの利用者に役割 ADMIN を付けて終わる。業務の処理は持たない。
 package main
 
 import (
@@ -43,6 +44,8 @@ var version = "dev"
 const (
 	// migrateCommand は、マイグレーションを適用して終わる動きを選ぶ引数である。
 	migrateCommand = "migrate"
+	// grantAdminCommand は、メールアドレスを1つ受け取り、その利用者に役割 ADMIN を付けて終わる動きを選ぶ引数である。
+	grantAdminCommand = "grant-admin"
 	// serviceName は、ログの service.name に書く名前である。
 	serviceName = "keirekipro"
 	// listenAddr は、HTTP の受け口を開く場所である。コンテナの外から届くように、すべての宛先で 8080 を開く。
@@ -121,16 +124,45 @@ func signalContext() (context.Context, context.CancelFunc) {
 }
 
 // dispatch は、引数 args が選ぶ動きを動かす。知らない引数のときは、何も動かさずに、理由をログに書いて1を返す。
+// 引数にはメールアドレスが入ることがあるので、知らない引数の値はログに書かない。
 func dispatch(ctx context.Context, args []string, d deps) int {
 	switch {
 	case len(args) == 0:
 		return run(ctx, d)
 	case len(args) == 1 && args[0] == migrateCommand:
 		return runMigrate(ctx, d)
+	case len(args) == 2 && args[0] == grantAdminCommand:
+		return runGrantAdmin(ctx, d, args[1])
 	default:
 		return fail(newLogger(d.stdout, ""), "startup_failed", "引数を読めません",
-			fmt.Errorf("引数は、無しか %s の1つにしてください: %q", migrateCommand, args))
+			fmt.Errorf("引数は、無しか、%s の1つか、%s とメールアドレスの2つにしてください(渡された引数は%d個)",
+				migrateCommand, grantAdminCommand, len(args)))
 	}
+}
+
+// runGrantAdmin は、アプリの利用者でデータベースにつなぎ、メールアドレスが email の利用者に役割 ADMIN を付けて0を返す。
+// すでに ADMIN を持つ利用者のときも、何も変えずに0を返す。利用者が居ないとき、利用者の2段階認証が無効なとき、
+// どこかが失敗したときは、役割を付けずに、理由をログに書いて1を返す。メールアドレスはログに書かない。
+func runGrantAdmin(ctx context.Context, d deps, email string) int {
+	logger := newLogger(d.stdout, "")
+	env, db, err := config.LoadDatabase(ctx, d.lookup)
+	if err != nil {
+		return fail(logger, "grant_admin_failed", "設定を読めません", err)
+	}
+	logger = newLogger(d.stdout, string(env))
+
+	pool, err := database.Open(ctx, db)
+	if err != nil {
+		return fail(logger, "grant_admin_failed", "データベースにつなげません", err)
+	}
+	defer pool.Close()
+
+	result, err := auth.GrantAdmin(ctx, pool, email)
+	if err != nil {
+		return fail(logger, "grant_admin_failed", "管理者の役割を付けられません", err)
+	}
+	logger.Info("admin_granted", slog.String("user.id", result.UserID.String()), slog.Bool("granted", result.Granted))
+	return 0
 }
 
 // runMigrate は、データベースの管理者でつなぎ、表の形の履歴を確かめ、まだ当てていないマイグレーションを版の順に当て、

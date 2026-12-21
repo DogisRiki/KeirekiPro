@@ -7,6 +7,7 @@ import { UserRegisterForm, useUserRegister } from "@/features/auth";
  */
 export const UserRegisterContainer = () => {
     const [email, setEmail] = useState("");
+    const [adminMailOptIn, setAdminMailOptIn] = useState(true);
 
     const registerMutation = useUserRegister();
 
@@ -14,7 +15,9 @@ export const UserRegisterContainer = () => {
         <UserRegisterForm
             email={email}
             onEmailChange={setEmail}
-            onSubmit={() => registerMutation.mutate({ email })}
+            adminMailOptIn={adminMailOptIn}
+            onAdminMailOptInChange={setAdminMailOptIn}
+            onSubmit={() => registerMutation.mutate({ email, adminMailOptIn })}
             loading={registerMutation.isPending}
         />
     );
