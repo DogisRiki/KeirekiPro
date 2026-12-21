@@ -629,7 +629,32 @@ if want target_skip_to_report; then
         "$(yes_if has "$(jq -r "$JQ_NORM"' .jobs.edit.outputs.outcome | norm' "$TJ")" "steps.run_claude.outputs.outcome")"
     check "regenerate は prepare が結果を出さなかったときだけ動く" "$(yes_if conj_has "$(job_if "$TJ" regenerate)" "needs.prepare.outputs.outcome==''")"
     check "edit は prepare が結果を出さなかったときだけ動く" "$(yes_if conj_has "$(job_if "$TJ" edit)" "needs.prepare.outputs.outcome==''")"
-    check "verify は edit が ok を出したときだけ動く" "$(yes_if conj_has "$(job_if "$TJ" verify)" "needs.edit.outputs.outcome=='ok'")"
+    # verify は、edit が ok を出したときと、Dependabot の PR(red-check でないとき)で Claude が何も変えなかったときに動く。
+    # 1行は「edit の outcome、edit の reason、種類、reason、期待」で、- は空を表す
+    vi=$(jq -r '.jobs.verify.if // ""' "$TJ")
+    bad=""
+    while read -r eo er k r want; do
+        [ -n "$eo" ] || continue
+        got=$(subst_expr "\${{ $vi }}" "needs.edit.outputs.outcome=${eo#-}" "needs.edit.outputs.reason=${er#-}" \
+            "inputs.kind=$k" "inputs.reason=$r" "github.ref=refs/heads/claude-auto-fix/run") || got="式を読めない"
+        [ "$got" = "$want" ] || bad="$bad $eo,$er,$k,$r=>${got:-空}"
+    done <<'EOF'
+ok changed npm trigger true
+ok changed dependabot red-check true
+unfixed no-change dependabot trigger true
+unfixed no-change dependabot manual true
+unfixed no-change dependabot retry true
+unfixed no-change dependabot red-check false
+unfixed no-change npm trigger false
+unfixed no-change go-module trigger false
+unfixed max-turns dependabot trigger false
+unfixed secret-in-diff dependabot trigger false
+unavailable timeout dependabot trigger false
+key auth-failed dependabot trigger false
+- - dependabot trigger false
+EOF
+    check "verify は edit が ok のときと、red-check でない種類 dependabot で Claude の変更が空のときだけ動く(外れ:${bad:- なし})" \
+        "$([ -z "$bad" ] && echo true || echo false)"
     i=$(job_if "$TJ" verify-image)
     check "verify-image は種類が container で verify が ok を出したときだけ動く" \
         "$(if conj_has "$i" "inputs.kind=='container'" && conj_has "$i" "needs.verify.outputs.outcome=='ok'"; then echo true; else echo false; fi)"
@@ -873,6 +898,17 @@ if want target_verify_order; then
     check "confirm は check が ok を出したときだけ動く" "$([ "$(step_if "$TJ" verify confirm)" = "steps.check.outputs.outcome=='ok'" ] && echo true || echo false)"
     check "alert は種類が codeql のときだけ動く" "$([ "$(step_if "$TJ" verify alert)" = "inputs.kind=='codeql'" ] && echo true || echo false)"
     check "apply は if を持たず、いつも動く" "$([ "$(step_idx "$TJ" verify apply)" -ge 0 ] && [ -z "$(step_if "$TJ" verify apply)" ] && echo true || echo false)"
+    check "Claude の変更の成果物は、edit が ok を出したときだけ取り出す" \
+        "$(if [ "$(step_if "$TJ" verify claude_patch)" = "needs.edit.outputs.outcome=='ok'" ] && [ "$(step_with "$TJ" verify claude_patch name)" = claude-patch ]; then echo true; else echo false; fi)"
+    ed=$(stub_tree empty_claude_patch)
+    echo stale >"$ed/rt/claude-auto-fix-claude.patch"
+    run_step verify empty_claude_patch "$ed" >/dev/null 2>&1
+    e=$?
+    check "edit が ok を出さなかったときは、空の Claude の変更を apply より前に置く" \
+        "$(if [ "$(step_if "$TJ" verify empty_claude_patch)" = "needs.edit.outputs.outcome!='ok'" ] && [ "$e" -eq 0 ] &&
+            [ -f "$ed/rt/claude-auto-fix-claude.patch" ] && [ ! -s "$ed/rt/claude-auto-fix-claude.patch" ] &&
+            [ "$(step_idx "$TJ" verify empty_claude_patch)" -lt "$(step_idx "$TJ" verify apply)" ] &&
+            [ "$(step_idx "$TJ" verify claude_patch)" -lt "$(step_idx "$TJ" verify apply)" ]; then echo true; else echo false; fi)"
     check "apply check confirm の手順が claude-auto-fix-verify.sh のそれぞれの形を呼ぶ" \
         "$(if has "$(step_text "$TJ" verify apply)" "claude-auto-fix-verify.sh apply" && has "$(step_text "$TJ" verify check)" "claude-auto-fix-verify.sh check" && has "$(step_text "$TJ" verify confirm)" "claude-auto-fix-verify.sh confirm"; then echo true; else echo false; fi)"
 fi

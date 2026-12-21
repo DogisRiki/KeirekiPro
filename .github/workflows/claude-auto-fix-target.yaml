@@ -349,10 +349,12 @@ jobs:
           retention-days: 1
 
   # Claude の変更を当て、派生のファイルを作り直し、変えた領域の品質チェックと、対象が消えたかを確かめる。
-  # 秘密の値を持たず、依存のキャッシュを保存しない。GITHUB_TOKEN は、Claude の変更を当てる前の alert の手順にだけ渡す
+  # 秘密の値を持たず、依存のキャッシュを保存しない。GITHUB_TOKEN は、Claude の変更を当てる前の alert の手順にだけ渡す。
+  # Dependabot の PR(red-check でないとき)は、Claude が何も変えなかったときも、空の変更で動く。
+  # PR が上げた道具の版で、派生のファイル(生成したコードなど)を作り直すだけで直ることがあるためである
   verify:
     needs: [prepare, edit]
-    if: needs.edit.outputs.outcome == 'ok' && github.ref == 'refs/heads/claude-auto-fix/run'
+    if: (needs.edit.outputs.outcome == 'ok' || (inputs.kind == 'dependabot' && inputs.reason != 'red-check' && needs.edit.outputs.reason == 'no-change')) && github.ref == 'refs/heads/claude-auto-fix/run'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -396,10 +398,18 @@ jobs:
           commit: 'true'
 
       - name: Download Claude patch
+        id: claude_patch
+        if: needs.edit.outputs.outcome == 'ok'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: claude-patch
           path: ${{ runner.temp }}
+
+      # Claude が何も変えなかったときは、edit が成果物を上げないので、空の変更を置く
+      - name: Use empty Claude patch
+        id: empty_claude_patch
+        if: needs.edit.outputs.outcome != 'ok'
+        run: ': >"$RUNNER_TEMP/claude-auto-fix-claude.patch"'
 
       # 派生のファイルの作り直しに要る道具を入れる。版は frontend の準備の共通の手順(.github/actions/frontend-setup)と同じにする
       - name: Install verified Node.js
