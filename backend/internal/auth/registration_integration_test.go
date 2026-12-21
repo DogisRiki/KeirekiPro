@@ -143,24 +143,26 @@ func TestRegistration_AdminMailOptOut(t *testing.T) {
 		}
 	})
 
-	t.Run("もう一度登録を求めると、その要求の adminMailOptIn で記録を書き直す", func(t *testing.T) {
-		email := uniqueEmail()
-		key := "registration-request:" + email
-		for i, tc := range []struct {
-			optIn    *bool
-			wantsOut bool
+	t.Run("もう一度登録を求めると、記録を受け取る設定にだけ変え、止める設定には変えない", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			steps []*bool
+			want  []bool
 		}{
-			{optIn(false), true},
-			{optIn(true), false},
-			{optIn(false), true},
-			{nil, false},
+			{"偽のあとに偽、真、偽、無い", []*bool{optIn(false), optIn(false), optIn(true), optIn(false), nil}, []bool{true, true, false, false, false}},
+			{"偽のあとに無い", []*bool{optIn(false), nil}, []bool{true, false}},
+			{"真のあとに偽", []*bool{optIn(true), optIn(false)}, []bool{false, false}},
 		} {
-			releaseRate(t, client, email)
-			if err := s.Register(t.Context(), email, tc.optIn); err != nil {
-				t.Fatalf("%d回目の Register: %v", i+1, err)
-			}
-			if got := strings.Contains(rawValue(t, client, key), `"adminMailOptOut":true`); got != tc.wantsOut {
-				t.Errorf("%d回目の記録に adminMailOptOut があるか = %v, want %v", i+1, got, tc.wantsOut)
+			email := uniqueEmail()
+			key := "registration-request:" + email
+			for i, v := range tc.steps {
+				releaseRate(t, client, email)
+				if err := s.Register(t.Context(), email, v); err != nil {
+					t.Fatalf("%s: %d回目の Register: %v", tc.name, i+1, err)
+				}
+				if got := strings.Contains(rawValue(t, client, key), `"adminMailOptOut":true`); got != tc.want[i] {
+					t.Errorf("%s: %d回目の記録に adminMailOptOut があるか = %v, want %v", tc.name, i+1, got, tc.want[i])
+				}
 			}
 		}
 	})

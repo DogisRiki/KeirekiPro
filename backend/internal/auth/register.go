@@ -44,7 +44,8 @@ type VerifyEmailResult struct {
 //  3. 利用者が居なければ、目的 REGISTRATION の確認のメール
 //
 // adminMailOptIn は、管理者からの重要な連絡でないメールを受け取るかどうかである。3のときだけ使い、偽なら、登録の途中の記録に
-// 止める設定を書く。nil か真なら、受け取る設定の記録にする。もう一度登録を求めたときも、その要求の値で記録を書き直す。
+// 止める設定を書く。nil か真なら、受け取る設定の記録にする。もう一度登録を求めたときは、記録を受け取る設定にだけ変え、
+// 止める設定には変えない(sendRegistrationVerification)。
 func (s *Service) Register(ctx context.Context, email string, adminMailOptIn *bool) error {
 	if messages := emailErrors(email); messages != nil {
 		return errInvalidInput(map[string][]string{"email": messages})
