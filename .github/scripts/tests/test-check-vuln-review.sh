@@ -4,7 +4,7 @@
 #
 # 一時の origin に main と PR の head(refs/pull/<番号>/head)を作り、main を取り出した作業フォルダでスクリプトを動かす。
 # gh と sleep は偽物に替える。偽の gh は、$WORK/pages の中身を PR のコメントの一覧として出す。
-# 偽の sleep は待たずに回数を数え、$WORK/later があれば、決まった回数目にその中身を $WORK/pages に写す。
+# 偽の sleep は待たずに回数を数える。スクリプトが待たないことを確かめるためである。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。空ならすべてを流す。
 # =====================================================================
@@ -25,7 +25,7 @@ FORCE_HEAD=
 
 NAMESPACE=keirekipro-vuln-review
 PR=7
-GUIDE="::error::この変更には脆弱性の審査が要ります。この検査が終わると、ワークフロー Vulnerability Review CI が審査します。指摘があったときは、非公開のリポジトリ KeirekiPro-vuln-findings の prs/${PR}.md に書きます"
+GUIDE="::error::この変更には脆弱性の審査が要ります。審査が済んでいないか、審査で指摘がありました。指摘は、非公開のリポジトリ KeirekiPro-vuln-findings の prs/${PR}.md にあります。この検査で審査できなかったときは、所有者がワークフロー Vulnerability Review CI を PR の番号で動かすと審査します"
 
 # --- 偽の gh と sleep -------------------------------------------------------------
 
@@ -45,10 +45,6 @@ cat >"$WORK/bin/sleep" <<'EOF'
 #!/usr/bin/env bash
 n=$(($(cat "$FAKE_DIR/sleeps" 2>/dev/null || echo 0) + 1))
 echo "$n" >"$FAKE_DIR/sleeps"
-printf '%s\n' "$*" >>"$FAKE_DIR/sleep.log"
-if [ -e "$FAKE_DIR/later" ] && [ "$n" -eq "$(cat "$FAKE_DIR/later_at")" ]; then
-    cp "$FAKE_DIR/later" "$FAKE_DIR/pages"
-fi
 EOF
 chmod +x "$WORK/bin/gh" "$WORK/bin/sleep"
 export FAKE_DIR="$WORK"
@@ -134,7 +130,7 @@ start_pr() {
     git checkout -q -B main "$ROOT"
     git push -q -f origin main
     git checkout -q -B pr
-    rm -f "$WORK/gh.log" "$WORK/gh_fail" "$WORK/sleeps" "$WORK/sleep.log" "$WORK/later" "$WORK/later_at"
+    rm -f "$WORK/gh.log" "$WORK/gh_fail" "$WORK/sleeps"
     comments
     echo '{"body":""}' >"$WORK/pr.json"
 }
@@ -154,7 +150,7 @@ run_check() {
     rm -rf "$WORK/checkout"
     (cd "$WORK" && git clone -q origin.git checkout) || ng "テストの準備: origin を取り出せない"
     RC=0
-    OUT=$(cd "$WORK/checkout" && bash "$SCRIPT" "$PR" "${FORCE_HEAD:-$head}" "$@" 2>&1) || RC=$?
+    OUT=$(cd "$WORK/checkout" && bash "$SCRIPT" "$PR" "${FORCE_HEAD:-$head}" 2>&1) || RC=$?
 }
 
 # 使い方: expect_result <名前> <終了コード> <出力の1行目>   失敗のときは、続く行が審査の始め方の文だけであることも確かめる
@@ -270,51 +266,20 @@ if want ci_record; then
     expect_result "${label}: 形の違う行" 1 "$MISSING"
 fi
 
-# --- opened のときの待ち ----------------------------------------------------------
+# --- 待たない -------------------------------------------------------------------
 
-if want wait_opened; then
-    label="opened のときは、90秒の間にあとから付いた記録を読んで成功する"
-    start_pr
-    add_check
-    comments "$(review owner-pc owner)"
-    cp "$WORK/pages" "$WORK/later"
-    comments
-    echo 3 >"$WORK/later_at"
-    run_check --wait 90
-    expect_result "$label" 0 "$MATCH"
-    expect_eq "${label}: 10秒ずつ待つ" "$(sort -u "$WORK/sleep.log")" "10"
-    expect_eq "${label}: 記録が付いたところで待つのをやめる" "$(cat "$WORK/sleeps")" "3"
-
-    # 90秒たっても付かなければ赤になる
-    start_pr
-    add_check
-    run_check --wait 90
-    expect_result "${label}: 90秒たっても付かないとき" 1 "$MISSING"
-    expect_eq "${label}: 90秒たっても付かないとき、待つのは9回" "$(cat "$WORK/sleeps")" "9"
-
-    # 合わない記録も、付け直されるのを待つ。はじめは1つ前のコミットの記録だけがある
-    stale=$(review owner-pc owner)
-    perl -0777 -i -pe 's/render\(user\)/render(user, id)/' backend/internal/user.go
-    save '記録のあとの変更'
-    comments "$(review owner-pc owner)"
-    cp "$WORK/pages" "$WORK/later"
-    echo 2 >"$WORK/later_at"
-    comments "$stale"
-    rm -f "$WORK/sleeps"
-    run_check --wait 90
-    expect_result "${label}: はじめは合わない記録だけがあるとき" 0 "$MATCH"
-    expect_eq "${label}: はじめは合わない記録だけがあるとき、待つのは2回" "$(cat "$WORK/sleeps")" "2"
-
-    # --wait を付けなければ待たない
+if want no_wait; then
+    label="記録が無くても、読み直して待たずに終わる"
     start_pr
     add_check
     run_check
-    expect_result "${label}: --wait を付けないとき" 1 "$MISSING"
+    expect_result "$label" 1 "$MISSING"
     if [ -e "$WORK/sleeps" ]; then
-        ng "${label}: --wait を付けないのに待った"
+        ng "${label}: 待った"
     else
-        ok "${label}: --wait を付けなければ待たない"
+        ok "${label}: 待たない"
     fi
+    expect_eq "${label}: コメントの一覧を1回だけ読む" "$(grep -c 'issues/7/comments' "$WORK/gh.log")" "1"
 fi
 
 # --- 赤のときの文 -----------------------------------------------------------------
@@ -359,20 +324,8 @@ if want read_failure; then
     start_pr
     add_check
     touch "$WORK/gh_fail"
-    run_check --wait 90
+    run_check
     expect_result "$label" 2 "$UNABLE: gh api"
-    if [ -e "$WORK/sleeps" ]; then
-        ng "${label}: 読み取りに失敗したのに待った"
-    else
-        ok "${label}: 読み取りに失敗したら待たない"
-    fi
-    # 待っている間の読み取りの失敗も、終了コード2で終わる
-    echo 2 >"$WORK/later_at"
-    printf 'broken' >"$WORK/later"
-    rm -f "$WORK/gh_fail"
-    comments
-    run_check --wait 90
-    expect_result "${label}: 待っている間の読み取りの失敗" 2 "$UNABLE: gh api"
     rm -f "$WORK/gh_fail"
     for broken in '{"message":"Not Found"}' '[{"id":1,"body":"a"}] 余り' '[{"id":1,"body":{"x":1}}]' '[1]'; do
         printf '%s' "$broken" >"$WORK/pages"
@@ -389,7 +342,7 @@ if want arguments; then
     add_check
     for args in '' "$PR" "x1 0123456789abcdef0123456789abcdef01234567" "$PR ABC" \
         "$PR 0123456789abcdef0123456789abcdef01234567 --wait" "$PR 0123456789abcdef0123456789abcdef01234567 --wait x" \
-        "$PR 0123456789abcdef0123456789abcdef01234567 --other 1"; do
+        "$PR 0123456789abcdef0123456789abcdef01234567 --other 1" "$PR 0123456789abcdef0123456789abcdef01234567 --wait 90"; do
         RC=0
         # shellcheck disable=SC2086 # 引数を空白で分けて渡す
         OUT=$(bash "$SCRIPT" $args 2>&1) || RC=$?
@@ -409,19 +362,22 @@ fi
 # --- ワークフロー -----------------------------------------------------------------
 
 if want workflow; then
-    label="ワークフローは、main を取り出して main のスクリプトだけを動かす"
+    label="ワークフローは、main を取り出して main のスクリプトだけを動かし、審査のあとに記録で合否を決める"
     if perl -0777 -ne '
         my @want = (
             qr/^name: Vulnerability Review$/m,
             qr/^on:\n  pull_request:\n    types: \[opened, synchronize, reopened\]\n    branches: \[main\]\n\n/m,
             qr/^permissions: \{\}$/m,
-            qr/^  group: vuln-review-\$\{\{ github\.event\.pull_request\.number \}\}-\$\{\{ github\.event\.pull_request\.head\.sha \}\}\n  cancel-in-progress: true$/m,
+            qr/^  group: vuln-review-\$\{\{ github\.event\.pull_request\.number \}\}\n  cancel-in-progress: true$/m,
             qr/^  vuln-review:\n    name: vuln-review\n/m,
-            qr/^    permissions:\n      contents: read\n      pull-requests: read\n    timeout-minutes: 10\n/m,
+            qr/^    permissions:\n      contents: read\n      pull-requests: read\n    timeout-minutes: 300\n/m,
             qr/^          ref: main\n          fetch-depth: 0\n          persist-credentials: false\n/m,
-            qr/bash \.github\/scripts\/check-vuln-review\.sh "\$PR_NUMBER" "\$HEAD_SHA" --wait 90\n/,
-            qr/bash \.github\/scripts\/check-vuln-review\.sh "\$PR_NUMBER" "\$HEAD_SHA"\n/,
-            qr/if \[ "\$ACTION" = opened \]; then/,
+            qr/^        run: bash \.github\/scripts\/vuln-review-ci\.sh check "\$PR_NUMBER" "\$HEAD_SHA"$/m,
+            qr/^        run: bash \.github\/scripts\/vuln-review-ci\.sh allow$/m,
+            qr/^        run: bash \.github\/scripts\/vuln-review-ci\.sh prepare "\$PR_NUMBER" "\$HEAD_SHA"$/m,
+            qr/^        run: bash \.github\/scripts\/vuln-review-ci\.sh run$/m,
+            qr/^        run: bash \.github\/scripts\/vuln-review-ci\.sh publish "\$PR_NUMBER"$/m,
+            qr/^        if: \$\{\{ !cancelled\(\) && steps\.check\.outputs\.need == \x27true\x27 \}\}\n(?:          .*\n|        env:\n)*        run: bash \.github\/scripts\/check-vuln-review\.sh "\$PR_NUMBER" "\$HEAD_SHA"\n?\z/m,
         );
         my @missing;
         for my $re (@want) { push @missing, "$re" unless $_ =~ $re }
@@ -430,10 +386,20 @@ if want workflow; then
         push @missing, "checkout が1つでない: $checkouts" unless $checkouts == 1;
         my @refs = /^\s+ref: (.*)$/mg;
         push @missing, "main のほかを取り出している: @refs" unless "@refs" eq "main";
-        # 動かすコマンドは、取り出した main の check-vuln-review.sh だけである
-        my @runs = /^\s+(bash \S+)/mg;
+        # 動かすコマンドは、取り出した main のスクリプトだけである
+        my @runs = /^\s+run: (.*)$/mg;
         push @missing, "ほかのコマンドを動かしている: @runs"
-            if grep { $_ ne "bash .github/scripts/check-vuln-review.sh" } @runs;
+            if grep { !m{\Abash \.github/scripts/(?:vuln-review-ci|check-vuln-review)\.sh } } @runs;
+        # 書くためのトークンは、Claude を動かす手順よりあとで作る
+        my $claude = index $_, "name: Review with Claude";
+        my $write = index $_, "permission-contents: write";
+        my $comment = index $_, "permission-pull-requests: write";
+        push @missing, "書くためのトークンを Claude より先に作っている"
+            unless $claude > 0 && $write > $claude && $comment > $claude;
+        # Claude の手順には、Claude の鍵のほかの秘密の値とトークンを渡さない
+        my ($step) = /(- name: Review with Claude\n.*?)(?=\n      - name: |\z)/s;
+        my @secrets = ($step // "") =~ /\$\{\{ ([^}]*) \}\}/g;
+        push @missing, "Claude の手順に渡す値が違う: @secrets" unless "@secrets" eq "secrets.CLAUDE_CODE_OAUTH_TOKEN";
         if (@missing) { print "$_\n" for @missing; exit 1 }
     ' "$WORKFLOW" >"$WORK/workflow.out" 2>&1; then
         ok "$label"

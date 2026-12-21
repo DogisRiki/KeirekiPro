@@ -1,13 +1,19 @@
 name: Vulnerability Review
 
-# PR のアプリのコードに合う脆弱性の審査の記録が、PR のコメントにあるまで赤にする(必須の検査 vuln-review)。
+# PR のアプリのコードの変更の脆弱性を、この検査の中で CI の Claude が審査する(必須の検査 vuln-review)。
 #
-# 記録は、準備の済んだ PC の Claude Code が審査をして付ける。誰が出した PR かは見ない。
-# 判定は check-vuln-review.sh が行う。中身はスクリプトの冒頭に書いた。
+# アプリのコードを変えていない PR と、合う審査の記録がすでにある PR は、審査せずに緑にする。
+# 審査して指摘が無ければ、keirekipro-ci の App が PR に CI の記録のコメントを付け、検査は緑になる。
+# 指摘があったときと審査が済まなかったときは、検査は赤になる。指摘の中身は、非公開のリポジトリ
+# KeirekiPro-vuln-findings の prs/<PR の番号>.md にだけ書き、PR、ログ、Summary に出さない。
 #
-# PR の中身を動かさないように、main を取り出して main のスクリプトと記録の鍵の一覧だけを使う。
-# PR の head は、スクリプトが refs/pull/<番号>/head を fetch し、git の中身として読むだけである。
-# 記録があとから付いたときは、rerun-vuln-review.yaml がこの検査を動かし直す。
+# カナリアの PR、fork の PR、秘密の値が渡らない検査(Dependabot が動かした検査)は審査せず、赤にする。
+# 所有者が Vulnerability Review CI(vuln-review-ci.yaml)を PR の番号で動かすと審査し、この検査を動かし直す。
+#
+# PR の中身を動かさないように、main を取り出して main のスクリプトだけを使う。PR の head は、スクリプトが
+# refs/pull/<番号>/head を fetch し、git の中身として読み、Claude に読ませるだけである。
+# Claude には Read と Grep と Glob だけを渡し、GitHub のトークンを渡さない。書くための App のトークンは、
+# Claude を動かしたあとに作る。中身はスクリプト .github/scripts/vuln-review-ci.sh の冒頭に書いた。
 
 on:
   pull_request:
@@ -16,9 +22,9 @@ on:
 
 permissions: {}
 
-# 組に head の SHA を入れ、古いコミットの実行の動かし直しが、新しいコミットの実行を取り消さないようにする
+# PR ごとに1つにし、新しいコミットが来たら古いコミットの審査をやめる。古いコミットの審査に Claude の利用料を使わないためである
 concurrency:
-  group: vuln-review-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  group: vuln-review-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -28,8 +34,9 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    timeout-minutes: 10
+    timeout-minutes: 300
     steps:
+      # 分かれ目と木を作るのに main の全部の履歴を使う
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,18 +44,99 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # opened のときだけ待つ。PR を作った直後に、Claude が記録のコメントを付けるためである
-      - name: Check vulnerability review record
+      - name: Check record
+        id: check
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          ACTION: ${{ github.event.action }}
-        run: |
-          set -euo pipefail
-          if [ "$ACTION" = opened ]; then
-            bash .github/scripts/check-vuln-review.sh "$PR_NUMBER" "$HEAD_SHA" --wait 90
-          else
-            bash .github/scripts/check-vuln-review.sh "$PR_NUMBER" "$HEAD_SHA"
-          fi
+        run: bash .github/scripts/vuln-review-ci.sh check "$PR_NUMBER" "$HEAD_SHA"
+
+      # 秘密の値そのものは渡さず、すべてあるかだけを渡す
+      - name: Decide whether to review
+        id: allow
+        if: steps.check.outputs.need == 'true'
+        env:
+          HAS_KEYS: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' && secrets.CI_APP_CLIENT_ID != '' && secrets.CI_APP_PRIVATE_KEY != '' }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: bash .github/scripts/vuln-review-ci.sh allow
+
+      # 非公開のリポジトリの状態を読むだけのトークン
+      - name: Create read token
+        id: read_token
+        if: steps.allow.outputs.review == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: KeirekiPro-vuln-findings
+          permission-contents: read
+
+      - name: Prepare materials
+        id: prepare
+        if: steps.allow.outputs.review == 'true'
+        env:
+          FINDINGS_TOKEN: ${{ steps.read_token.outputs.token }}
+          FINDINGS_REPO: ${{ github.repository_owner }}/KeirekiPro-vuln-findings
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ steps.check.outputs.head }}
+        run: bash .github/scripts/vuln-review-ci.sh prepare "$PR_NUMBER" "$HEAD_SHA"
+
+      - name: Install Claude Code CLI
+        if: steps.prepare.outputs.action == 'review'
+        uses: $/.github/actions/verified-claude
+        with:
+          claude-version: '2.1.323'
+
+      # Claude に渡す秘密の値は、Claude の鍵だけにする
+      - name: Review with Claude
+        id: run
+        if: steps.prepare.outputs.action == 'review'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: bash .github/scripts/vuln-review-ci.sh run
+
+      # 書くためのトークンは、Claude を動かしたあとに作る。非公開のリポジトリに書くものと、PR にコメントを書くものに分ける
+      - name: Create findings token
+        id: findings_token
+        if: steps.run.outputs.publish == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: KeirekiPro-vuln-findings
+          permission-contents: write
+
+      - name: Create comment token
+        id: comment_token
+        if: steps.run.outputs.publish == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      - name: Publish result
+        if: steps.run.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ steps.comment_token.outputs.token }}
+          FINDINGS_TOKEN: ${{ steps.findings_token.outputs.token }}
+          FINDINGS_REPO: ${{ github.repository_owner }}/KeirekiPro-vuln-findings
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: bash .github/scripts/vuln-review-ci.sh publish "$PR_NUMBER"
+
+      # 合否は、PR のコメントに合う記録があるかで決める。指摘が無ければ、上の手順が記録を付けている
+      - name: Check record after review
+        if: ${{ !cancelled() && steps.check.outputs.need == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ steps.check.outputs.head }}
+        run: bash .github/scripts/check-vuln-review.sh "$PR_NUMBER" "$HEAD_SHA"

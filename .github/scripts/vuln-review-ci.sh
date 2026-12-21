@@ -1,32 +1,32 @@
 #!/usr/bin/env bash
 # =====================================================================
-# PR の脆弱性の審査を、CI の中の Claude で行う(ワークフロー vuln-review-ci.yaml)
+# PR の脆弱性の審査を、CI の中の Claude で行う
 #
 # 使い方: bash vuln-review-ci.sh <サブコマンド> [引数…]
 #   main を取り出した作業フォルダの最上位で動かす。PR のコードは git の中身として読むだけで、実行しない。
+#   呼ぶのは、PR ごとに動く検査 vuln-review(vuln-review.yaml)と、所有者が PR の番号を渡して動かす
+#   vuln-review-ci.yaml である。
 #
 # サブコマンド(ワークフローの手順の順):
-#   select
-#     審査する PR の番号を選び、GITHUB_OUTPUT に prs=<番号の JSON の配列> を書く。
-#     環境変数: GH_TOKEN GITHUB_REPOSITORY EVENT_NAME RUN_HEAD_SHA(workflow_run のとき) DISPATCH_PR(workflow_dispatch のとき)
-#     - workflow_dispatch: DISPATCH_PR の PR を、作者によらず選ぶ。所有者が決めて動かすためである
-#     - workflow_run: head が RUN_HEAD_SHA の開いた PR のうち、下の決まりに当たるものを選ぶ
-#     - schedule: 開いた PR のうち、下の決まりに当たるものをすべて選ぶ。審査が要るかは check が決める
-#     決まり: 作者がこのリポジトリの所有者か共同作業者(author_association が OWNER MEMBER COLLABORATOR)か、
-#       作者が dependabot[bot] か keirekipro-ci[bot] で、このリポジトリのブランチから出した PR であること。
-#       ブランチの名前が canary/ で始まる PR と、canary のラベルの付いた PR は選ばない(赤を確かめるカナリアのため)。
-#       外の人の PR を選ばないのは、審査で Claude の利用料が減るためと、PR の中の文で審査役を欺く道があるためである。
-#       外の人の PR は、所有者が workflow_dispatch で審査させる
-#   check <PR の番号>
-#     PR の今の head を読み、check-vuln-review.sh で、合う記録があるかを調べる。
+#   check <PR の番号> [<head のコミット>]
+#     check-vuln-review.sh で、head に合う記録があるかを調べる。head を渡さなければ、PR の今の head を GitHub から読む。
 #     GITHUB_OUTPUT に head=<コミット> と need=<true|false> を書く。調べられなければ終了コード1で終わる
+#   allow
+#     検査 vuln-review の中で、この PR をいま審査してよいかを決め、GITHUB_OUTPUT に review=<true|false> を書く。
+#     環境変数: HAS_KEYS(審査に使う秘密の値がすべてあれば true) HEAD_REPO BASE_REPO HEAD_REF LABELS(ラベルの名前の JSON の配列)
+#     審査しない PR:
+#       - ブランチの名前が canary/ で始まるか、canary のラベルの付いた PR(赤を確かめるカナリアのため)
+#       - ほかのリポジトリのブランチから出した PR(fork の PR)
+#       - 秘密の値が使えない PR。fork の PR と、Dependabot が動かした検査には、Actions の秘密の値が渡らない
+#     審査しない PR は、所有者が vuln-review-ci.yaml を PR の番号で動かして審査させる
 #   prepare <PR の番号> <head のコミット>
 #     非公開のリポジトリの PR の状態を読み、審査するかを決め、審査するなら材料を作る。
-#     GITHUB_OUTPUT に action=<review|skip> と reason=<語> を書く。
+#     GITHUB_OUTPUT に action=<review|skip> と reason=<語> を書く。審査しない理由はログに出さない。
+#     理由から、前の審査に指摘があったことが分かるためである。
 #     環境変数: FINDINGS_TOKEN(非公開のリポジトリを読むトークン) FINDINGS_REPO RUNNER_TEMP AGAIN(true なら回数で止めない)
 #     審査しない場合(reason):
 #       remaining : 前の審査で指摘が残り、そのあと PR のアプリのコードの変更が変わっていない
-#       recorded  : 同じ head を CI で審査して記録を付けた。検査が動き直すのを待つ
+#       recorded  : 同じ head を CI で審査して記録を付けた。記録は検査の判定が読む
 #       limit     : 指摘が残った審査が3回続いた
 #       stuck     : 同じ変更の審査が3回続けて済まなかった
 #   run
@@ -88,82 +88,23 @@ check_pr_number() {
     [[ "${1:-}" =~ ^[1-9][0-9]*$ ]] || die "PR の番号の形が違います: ${1:-}"
 }
 
-# --- select --------------------------------------------------------------------
-
-cmd_select() {
-    local pulls prs
-    [ -n "${GITHUB_REPOSITORY:-}" ] || die "GITHUB_REPOSITORY がありません"
-    case "${EVENT_NAME:-}" in
-    workflow_dispatch)
-        check_pr_number "${DISPATCH_PR:-}"
-        pulls=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$DISPATCH_PR" 2>/dev/null) || die "PR #$DISPATCH_PR を読めません"
-        ;;
-    workflow_run | schedule)
-        pulls=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" 2>/dev/null) ||
-            die "開いた PR の一覧を読めません"
-        ;;
-    *) die "選び方の分からないイベントです: ${EVENT_NAME:-}" ;;
-    esac
-    prs=$(printf '%s' "$pulls" | perl -MJSON::PP -e '
-        my ($event, $sha, $repo) = @ARGV;
-        my $json = JSON::PP->new->utf8;
-        my @pulls;
-        my $ok = eval {
-            $json->incr_parse(do { local $/; <STDIN> });
-            while (defined(my $page = $json->incr_parse)) {
-                push @pulls, ref $page eq "ARRAY" ? @$page : $page;
-            }
-            1;
-        };
-        exit 2 unless $ok;
-        my %trusted_association = map { $_ => 1 } qw(OWNER MEMBER COLLABORATOR);
-        my %trusted_bot = map { $_ => 1 } ("dependabot[bot]", "keirekipro-ci[bot]");
-        my @out;
-        for my $p (@pulls) {
-            exit 2 unless ref $p eq "HASH" && defined $p->{number} && $p->{number} =~ /\A[1-9][0-9]*\z/;
-            if ($event eq "workflow_dispatch") {
-                exit 3 unless ($p->{state} // "") eq "open";
-                push @out, $p->{number} + 0;
-                next;
-            }
-            next unless ($p->{state} // "") eq "open";
-            my $head = ref $p->{head} eq "HASH" ? $p->{head} : {};
-            next if $event eq "workflow_run" && ($head->{sha} // "") ne $sha;
-            my $user = ref $p->{user} eq "HASH" ? $p->{user} : {};
-            my $head_repo = ref $head->{repo} eq "HASH" ? ($head->{repo}{full_name} // "") : "";
-            my $trusted = $trusted_association{ $p->{author_association} // "" }
-                || ($trusted_bot{ $user->{login} // "" } && ($user->{type} // "") eq "Bot" && $head_repo eq $repo);
-            next unless $trusted;
-            next if ($head->{ref} // "") =~ m{\Acanary/};
-            next if grep { ref $_ eq "HASH" && ($_->{name} // "") eq "canary" } @{ $p->{labels} || [] };
-            push @out, $p->{number} + 0;
-        }
-        print JSON::PP->new->canonical->encode([sort { $a <=> $b } @out]);
-    ' "$EVENT_NAME" "${RUN_HEAD_SHA:-}" "$GITHUB_REPOSITORY")
-    case "$?" in
-    0) ;;
-    3) die "PR #$DISPATCH_PR は開いていません" ;;
-    *) die "PR の一覧の形が違います" ;;
-    esac
-    echo "審査の候補の PR: $prs"
-    output "prs=$prs"
-}
-
 # --- check ---------------------------------------------------------------------
 
 cmd_check() {
-    local pr="${1:-}" head rc=0
+    local pr="${1:-}" head="${2:-}" rc=0
     check_pr_number "$pr"
-    [ -n "${GITHUB_REPOSITORY:-}" ] || die "GITHUB_REPOSITORY がありません"
-    head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" 2>/dev/null | perl -MJSON::PP -e '
-        my $p = eval { JSON::PP->new->utf8->decode(do { local $/; <STDIN> }) };
-        exit 2 unless ref $p eq "HASH" && ref $p->{head} eq "HASH";
-        print $p->{head}{sha} // "" if ($p->{state} // "") eq "open";
-    ') || die "PR #$pr を読めません"
     if [ -z "$head" ]; then
-        echo "PR #$pr は開いていないので、審査しません"
-        output "need=false"
-        return 0
+        [ -n "${GITHUB_REPOSITORY:-}" ] || die "GITHUB_REPOSITORY がありません"
+        head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" 2>/dev/null | perl -MJSON::PP -e '
+            my $p = eval { JSON::PP->new->utf8->decode(do { local $/; <STDIN> }) };
+            exit 2 unless ref $p eq "HASH" && ref $p->{head} eq "HASH";
+            print $p->{head}{sha} // "" if ($p->{state} // "") eq "open";
+        ') || die "PR #$pr を読めません"
+        if [ -z "$head" ]; then
+            echo "PR #$pr は開いていないので、審査しません"
+            output "need=false"
+            return 0
+        fi
     fi
     [[ "$head" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || die "PR #$pr の head の形が違います"
     # 判定の文は ::error:: の形で出るので、この手順のログに出さない
@@ -179,6 +120,32 @@ cmd_check() {
         ;;
     *) die "PR #$pr の審査の記録を調べられません" ;;
     esac
+}
+
+# --- allow ---------------------------------------------------------------------
+
+cmd_allow() {
+    local reason="" labeled=0
+    [ -n "${BASE_REPO:-}" ] || die "BASE_REPO がありません"
+    perl -MJSON::PP -e '
+        my $labels = eval { JSON::PP->new->utf8->decode($ARGV[0]) };
+        exit 2 unless ref $labels eq "ARRAY";
+        exit((grep { defined $_ && !ref $_ && $_ eq "canary" } @$labels) ? 0 : 1);
+    ' "${LABELS:-[]}" || labeled=$?
+    [ "$labeled" -le 1 ] || die "ラベルの一覧の形が違います"
+    if [[ "${HEAD_REF:-}" == canary/* ]] || [ "$labeled" -eq 0 ]; then
+        reason="カナリアの PR は、赤になることを確かめるために審査しません"
+    elif [ "${HEAD_REPO:-}" != "$BASE_REPO" ]; then
+        reason="ほかのリポジトリのブランチから出した PR は、この検査では審査しません"
+    elif [ "${HAS_KEYS:-}" != true ]; then
+        reason="この検査には審査に使う秘密の値が渡っていないので、審査できません"
+    fi
+    if [ -n "$reason" ]; then
+        echo "$reason"
+        output "review=false"
+        return 0
+    fi
+    output "review=true"
 }
 
 # --- prepare -------------------------------------------------------------------
@@ -391,7 +358,7 @@ cmd_prepare() {
             reason=stuck
         fi
         if [ -n "$reason" ]; then
-            echo "PR #$pr: 審査しません($reason)"
+            echo "PR #$pr: 審査しません。前の審査の結果は、非公開のリポジトリの prs/$pr.md にあります"
             output "action=skip" "reason=$reason"
             return 0
         fi
@@ -641,7 +608,7 @@ cmd_run() {
     rm -rf "${WORK:?}/home" "${WORK:?}/config"
 
     if [ "$(state_field "$WORK/outcome.json" status)" = unavailable ]; then
-        echo "Claude を使えなかったので、結果を書きません。次の見直しで審査し直します"
+        echo "Claude を使えなかったので、結果を書きません。検査を動かし直すと審査し直します"
         output "publish=false"
         return 0
     fi
@@ -750,10 +717,10 @@ cmd_publish() {
 }
 
 case "${1:-}" in
-select) cmd_select ;;
-check) cmd_check "${2:-}" ;;
+check) cmd_check "${2:-}" "${3:-}" ;;
+allow) cmd_allow ;;
 prepare) cmd_prepare "${2:-}" "${3:-}" ;;
 run) cmd_run ;;
 publish) cmd_publish "${2:-}" ;;
-*) die "使い方: bash vuln-review-ci.sh select | check <PR> | prepare <PR> <head> | run | publish <PR>" ;;
+*) die "使い方: bash vuln-review-ci.sh check <PR> [<head>] | allow | prepare <PR> <head> | run | publish <PR>" ;;
 esac

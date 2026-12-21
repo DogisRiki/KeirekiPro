@@ -14,7 +14,7 @@ set -uo pipefail
 TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 SCRIPTS_DIR="$(dirname "$TESTS_DIR")"
 SCRIPT="$SCRIPTS_DIR/rerun-vuln-review.sh"
-WORKFLOW="$(cd "$TESTS_DIR/../.." && pwd)/workflows/rerun-vuln-review.yaml"
+WORKFLOW="$(cd "$TESTS_DIR/../.." && pwd)/workflows/vuln-review-ci.yaml"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$TESTS_DIR/lib-test.sh"
 CASE_HOOK=show_case
@@ -321,26 +321,29 @@ fi
 # --- ワークフロー -----------------------------------------------------------------
 
 if want workflow; then
-    label="ワークフローの動くきっかけ、ジョブの条件、同時実行の組、権限が design のとおりである"
+    label="ワークフローは手で動かすときだけ動き、検査を動かし直す権限を審査のジョブに持たせない"
     if perl -0777 -ne '
         my @want = (
-            qr/^on:\n  issue_comment:(?: # zizmor: ignore\[dangerous-triggers\] \S[^\n]*)?\n    types: \[created, edited\]\n\n/m,
+            qr/^name: Vulnerability Review CI$/m,
+            qr/^on:\n  workflow_dispatch:\n    inputs:\n      pr:\n/m,
             qr/^permissions: \{\}$/m,
-            qr/^concurrency:\n  group: rerun-vuln-review-\$\{\{ github\.event\.issue\.number \}\}\n  cancel-in-progress: true$/m,
-            qr/^    if: github\.event\.issue\.pull_request && contains\(github\.event\.comment\.body, \x27<!-- keirekipro-vuln-review v1 \x27\)$/m,
-            qr/^    permissions:\n      actions: write\n      checks: read\n      contents: read\n      pull-requests: read\n    timeout-minutes: 15\n/m,
-            qr/^          ref: main\n          fetch-depth: 0\n          persist-credentials: false\n/m,
+            qr/^  review:\n    name: review\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n      pull-requests: read\n    timeout-minutes: 300\n/m,
+            qr/^  rerun:\n    name: rerun\n    needs: review\n    runs-on: ubuntu-latest\n    permissions:\n      actions: write\n      checks: read\n      contents: read\n      pull-requests: read\n    timeout-minutes: 15\n/m,
             qr/^        run: bash \.github\/scripts\/rerun-vuln-review\.sh "\$PR_NUMBER"$/m,
         );
         my @missing;
         for my $re (@want) { push @missing, "$re" unless $_ =~ $re }
-        my $checkouts = () = /uses: actions\/checkout@/g;
-        push @missing, "checkout が1つでない: $checkouts" unless $checkouts == 1;
+        # 動くきっかけは workflow_dispatch だけである
+        my ($on) = /^on:\n((?:  .*\n|\n)*?)(?=^\S)/m;
+        my @events = ($on // "") =~ /^  (\w+):/mg;
+        push @missing, "動くきっかけが workflow_dispatch のほかにある: @events" unless "@events" eq "workflow_dispatch";
+        # 取り出すのは main だけである
         my @refs = /^\s+ref: (.*)$/mg;
-        push @missing, "main のほかを取り出している: @refs" unless "@refs" eq "main";
-        my @runs = /^\s+(?:run: )?(bash \S+)/mg;
+        push @missing, "main のほかを取り出している: @refs" if !@refs || grep { $_ ne "main" } @refs;
+        # 動かすコマンドは、取り出した main のスクリプトだけである
+        my @runs = /^\s+run: (.*)$/mg;
         push @missing, "ほかのコマンドを動かしている: @runs"
-            if grep { $_ ne "bash .github/scripts/rerun-vuln-review.sh" } @runs;
+            if grep { !m{\Abash \.github/scripts/(?:vuln-review-ci|rerun-vuln-review)\.sh } } @runs;
         if (@missing) { print "$_\n" for @missing; exit 1 }
     ' "$WORKFLOW" >"$WORK/workflow.out" 2>&1; then
         ok "$label"

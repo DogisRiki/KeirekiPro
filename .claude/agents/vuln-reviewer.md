@@ -1,6 +1,6 @@
 ---
 name: vuln-reviewer
-description: PR がアプリのコードに加えた変更の脆弱性を、渡された材料のフォルダだけを読んで審査し、決まった形で報告する。vuln-review のスキルが、vuln-review.sh start の出した依頼文をそのまま渡して起動する。自分から起動しない。
+description: PR がアプリのコードに加えた変更の脆弱性を、渡された材料のフォルダだけを読んで審査し、決まった形で報告する。CI の検査 vuln-review と、ワークフロー Vulnerability Review CI が、.github/scripts/vuln-review-ci.sh の作った依頼文を渡して起動する。自分から起動しない。
 tools: Read, Grep, Glob
 model: opus
 omitClaudeMd: true
@@ -27,7 +27,7 @@ omitClaudeMd: true
 | `diff/001.diff` からの連番 | 変更の前とあとの、アプリのコードの差分 |
 | `before/` | 変更の前のアプリのコードの写し |
 | `after/` | 変更のあとのアプリのコードの写し |
-| `accepted.md` | この PC で所有者が認めた指摘の番号、種類、場所、説明 |
+| `accepted.md` | 所有者が認めた指摘の番号、種類、場所、説明 |
 
 1行目が `\| ` で始まる差分のファイルは、前の番号の差分のファイルから続くファイルの差分です。その行は、そのファイルの差分の見出し(`diff --git` の行)の写しで、差分の行ではありません。
 
