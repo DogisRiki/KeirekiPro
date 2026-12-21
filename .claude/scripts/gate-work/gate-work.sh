@@ -40,9 +40,7 @@
 #                       merge は origin/main と origin/<外の作業フォルダのブランチ> だけを、fetch は origin だけを受け付ける。
 #                       出力をファイルに書く指定と、fetch の ref の書き先の指定は拒む
 #   commit -F <ファイル> コミットする。main と、ブランチを取り出していないときは拒む
-#   push                origin の同じ名前のブランチに push する。強制の push はしない。拒むときは commit と同じ。
-#                       push の前に .claude/scripts/vuln-review/vuln-review.sh check-push <ブランチ> を呼び、
-#                       終了コードが0でなければ push せずに、その終了コードを返す
+#   push                origin の同じ名前のブランチに push する。強制の push はしない。拒むときは commit と同じ
 #   run <スクリプト> [<引数>]...
 #                       今の場所を外の作業フォルダにして、外の作業フォルダの中の .sh のスクリプトを動かす
 #   引数の無い shellcheck verify-all と同じ shellcheck のコマンドを動かす
@@ -64,10 +62,6 @@ set -u
 
 PROG=".claude/scripts/gate-work/gate-work.sh"
 REC_DIR_NAME="keirekipro-gate-work"
-# push の前に呼ぶ、脆弱性の審査の記録を調べるスクリプト。このスクリプトと同じ作業フォルダのものを使う。
-# 呼ぶ側は相対のパスでこのスクリプトを呼ぶので、今の場所が変わる前に絶対のパスにする。
-# フォルダが無ければ、呼んだときに失敗し、push しない
-VR_SCRIPT="$(cd "$(dirname "$0")/../vuln-review" 2>/dev/null && pwd)/vuln-review.sh"
 TAB=$(printf '\t')
 
 die() { # <理由> [<終了コード>]
@@ -737,12 +731,6 @@ cmd_push() {
     [ $# = 0 ] || usage
     select_outside
     require_feature_branch push
-    # push を止めるフック(.claude/hooks/check-vuln-review-before-push.sh)には、このスクリプトの中の push が見えないので、
-    # 同じ判定をここで呼ぶ。判定は会話の作業フォルダの中で動かす。終了コードが0でなければ push しない
-    local rc=0
-    bash "$VR_SCRIPT" check-push "$OUTSIDE_BRANCH" || rc=$?
-    [ "$rc" = 0 ] ||
-        die "脆弱性の審査の記録を調べる check-push が終了コード $rc で終わったので、push しませんでした。理由は上のとおりです。" "$rc"
     # refs/heads/ を付けて渡す。名前が + で始まるブランチを、git が強制の push の指定と読まないようにするためである
     git -C "$OUTSIDE" push -u origin "refs/heads/$OUTSIDE_BRANCH"
     finish $? "git push"

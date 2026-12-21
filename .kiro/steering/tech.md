@@ -121,10 +121,11 @@ Claude は、壊して確かめるときに、次のとおりにする。
    レーンのまとめPRから外した個別のPR)、増えた指摘はそのPRの terraform-static が赤で示す。
    tflint は ghcr.io にあり Dependabot の既定の待ち期間(公開から3日)が効かないため、
    GitHub のリリースの公開から72時間経つまで自動マージを予約しない(`dependabot-auto-merge.yaml`)
-7. **アプリのコードの脆弱性の審査は、PC で動かし、記録を CI が確かめる**: アプリのコードを
-   変えた PR は、会話の Claude Code が補助役の審査役(`vuln-reviewer`)に、変更が関わる API の
-   処理の全体を読ませて審査し、所有者が認めた PC の鍵で署名した記録を PR のコメントに付ける。
-   必須の検査 `vuln-review` は、記録の署名を `.github/vuln-review/allowed_signers` で確かめ、
-   記録が PR の今のアプリのコード(`vuln-review-app-tree.pl` が作る木)に合うときだけ通す。
-   CI の中では審査を動かさない。審査をせずに push しようとすると、フックが止める。
-   手順は `vuln-review` のスキル、PC の準備は参加者セットアップ手順、PC を認める手順は監査手順にある
+7. **アプリのコードの脆弱性の審査は、必須の検査の中で CI の Claude が行う**: アプリのコードを
+   変えた PR では、必須の検査 `vuln-review` の中で、CI の Claude が審査役(`vuln-reviewer`)の
+   指示で、変更が関わる API の処理の全体を読んで審査し、指摘が無ければ通し、あれば赤にする。
+   PR のコードは git の中身として読むだけで動かさず、Claude には読む道具だけを渡し、GitHub の
+   トークンを渡さない。指摘の中身は、非公開のリポジトリ `KeirekiPro-vuln-findings` にだけ書く。
+   審査の要否と結果の照合は、PR の今のアプリのコード(`vuln-review-app-tree.pl` が作る木)で決める。
+   秘密の値が渡らないほかのリポジトリのブランチの PR と Dependabot の PR は、検査の中では審査せず
+   赤にし、所有者がワークフロー Vulnerability Review CI を PR の番号で動かして審査する

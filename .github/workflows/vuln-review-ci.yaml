@@ -1,25 +1,18 @@
 name: Vulnerability Review CI
 
-# PR のアプリのコードの変更の脆弱性を、CI の中の Claude が審査する。開発者の PC が動いていなくても審査が進む。
+# 検査 vuln-review(vuln-review.yaml)が審査しなかった PR を、所有者が PR の番号を渡して CI の Claude に審査させる。
 #
-# 検査 vuln-review(vuln-review.yaml)が赤で終わったときと、1時間ごとの見直しと、所有者が手で動かしたときに動く。
-# 審査するのは、所有者と共同作業者の PR と、このリポジトリのブランチから出た Dependabot と keirekipro-ci の PR である。
-# 外の人の PR は、所有者が workflow_dispatch で PR の番号を渡したときだけ審査する。
-#
-# 指摘が無ければ、keirekipro-ci の App が PR に CI の記録のコメントを付ける。コメントで rerun-vuln-review.yaml が
-# 検査を動かし直し、検査が緑になる。指摘があったときと審査が済まなかったときは、非公開のリポジトリ
-# KeirekiPro-vuln-findings の prs/<PR の番号>.md に書く。指摘の中身は、PR、ログ、Summary に出さない。
+# 使う場面は、検査が審査しない PR(fork の PR、Dependabot の PR、カナリアの PR)と、
+# 指摘が残った審査か済まなかった審査が続いて、検査が審査をやめた PR である(again で回数を戻す)。
+# 審査は検査 vuln-review と同じスクリプトで行う。指摘が無ければ、keirekipro-ci の App が PR に CI の記録の
+# コメントを付け、ジョブ rerun が赤の検査 vuln-review を動かし直す。指摘があったときと審査が済まなかったときは、
+# 非公開のリポジトリ KeirekiPro-vuln-findings の prs/<PR の番号>.md に書く。指摘の中身は、PR、ログ、Summary に出さない。
 #
 # main のスクリプトだけを動かす。PR のコードは git の中身として読み、Claude に読ませるだけで、実行しない。
 # Claude には Read と Grep と Glob だけを渡し、GitHub のトークンを渡さない。App のトークンは Claude を動かしたあとに作る。
 # 中身はスクリプト .github/scripts/vuln-review-ci.sh の冒頭に書いた。
 
 on:
-  workflow_run: # zizmor: ignore[dangerous-triggers] main のスクリプトだけを動かし、PR のコードは git の中身として読むだけで実行しない
-    workflows: [Vulnerability Review]
-    types: [completed]
-  schedule:
-    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       pr:
@@ -27,55 +20,21 @@ on:
         required: true
         type: number
       again:
-        description: 指摘が残った審査が続いて止まった PR も審査する
+        description: 指摘が残った審査か済まなかった審査が続いて止まった PR も審査する
         required: false
         type: boolean
         default: false
 
 permissions: {}
 
+concurrency:
+  group: vuln-review-ci-${{ inputs.pr }}
+  cancel-in-progress: false
+
 jobs:
-  select:
-    name: select
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    timeout-minutes: 5
-    outputs:
-      prs: ${{ steps.select.outputs.prs }}
-    steps:
-      - name: Checkout main
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main
-          persist-credentials: false
-
-      - name: Select pull requests
-        id: select
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          DISPATCH_PR: ${{ inputs.pr }}
-        run: bash .github/scripts/vuln-review-ci.sh select
-
   review:
-    name: review (#${{ matrix.pr }})
-    needs: select
-    if: needs.select.outputs.prs != '[]'
+    name: review
     runs-on: ubuntu-latest
-    # Claude の利用料を一度に使わないよう、審査は1つずつ行う。待っている審査は、あとから来た審査に替わることがある。
-    # 替わって審査されなかった PR は、1時間ごとの見直しが拾う
-    concurrency:
-      group: vuln-review-ci-review
-      cancel-in-progress: false
-    strategy:
-      max-parallel: 1
-      fail-fast: false
-      matrix:
-        pr: ${{ fromJSON(needs.select.outputs.prs) }}
     permissions:
       contents: read
       pull-requests: read
@@ -94,7 +53,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ matrix.pr }}
+          PR_NUMBER: ${{ inputs.pr }}
         run: bash .github/scripts/vuln-review-ci.sh check "$PR_NUMBER"
 
       # 非公開のリポジトリの状態を読むだけのトークン
@@ -115,7 +74,7 @@ jobs:
         env:
           FINDINGS_TOKEN: ${{ steps.read_token.outputs.token }}
           FINDINGS_REPO: ${{ github.repository_owner }}/KeirekiPro-vuln-findings
-          PR_NUMBER: ${{ matrix.pr }}
+          PR_NUMBER: ${{ inputs.pr }}
           HEAD_SHA: ${{ steps.check.outputs.head }}
           AGAIN: ${{ inputs.again == true && 'true' || 'false' }}
         run: bash .github/scripts/vuln-review-ci.sh prepare "$PR_NUMBER" "$HEAD_SHA"
@@ -161,5 +120,32 @@ jobs:
           GH_TOKEN: ${{ steps.comment_token.outputs.token }}
           FINDINGS_TOKEN: ${{ steps.findings_token.outputs.token }}
           FINDINGS_REPO: ${{ github.repository_owner }}/KeirekiPro-vuln-findings
-          PR_NUMBER: ${{ matrix.pr }}
+          PR_NUMBER: ${{ inputs.pr }}
         run: bash .github/scripts/vuln-review-ci.sh publish "$PR_NUMBER"
+
+  # 検査を動かし直す権限は、Claude を動かすジョブに持たせず、このジョブだけに持たせる
+  rerun:
+    name: rerun
+    needs: review
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+    timeout-minutes: 15
+    steps:
+      # check-vuln-review.sh が、分かれ目と木を作るのに main の全部の履歴を使う
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Rerun vuln-review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr }}
+        run: bash .github/scripts/rerun-vuln-review.sh "$PR_NUMBER"

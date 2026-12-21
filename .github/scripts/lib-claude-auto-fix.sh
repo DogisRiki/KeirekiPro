@@ -246,7 +246,7 @@ CAF_KEY_MARKER="<!-- claude-auto-fix-key -->"
 # CAF_CHECK_WORKFLOWS: 必須の検査を持つワークフローの名前の配列
 export CAF_CHECK_WORKFLOWS='["CI Workflow","Guardrails","Dependency Gate","Pre-merge Check","Dependency Review","Terraform","Container Image Vulnerability Scan","CodeQL","Vulnerability Review"]'
 # CAF_UNFIXABLE_CHECKS: 承認を待たないが、CI の中の Claude が直しても緑にならない必須の検査の名前の配列。
-#   dependency-review は脆弱性のある依存を足した PR を赤にし、vuln-review は PC の会話で審査の記録を付けるまで赤のままである
+#   dependency-review は脆弱性のある依存を足した PR を赤にし、vuln-review は CI の審査で指摘があったか審査が済まなかった PR を赤にし、指摘は非公開のリポジトリにだけあるので、自動の修正では直さない
 export CAF_UNFIXABLE_CHECKS='["dependency-review","vuln-review"]'
 # CAF_RERUN_WITH_GATED: 承認を待つ検査を一緒に動かし直さないと動かし直せない必須の検査の名前の配列。
 #   ジョブを1つ動かし直すと、GitHub はそのジョブに needs で頼るジョブもすべて動かし直す。

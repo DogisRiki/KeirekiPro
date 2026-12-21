@@ -4,7 +4,7 @@
 #
 # 一時の origin に main と PR の head(refs/pull/<番号>/head)を作り、main を取り出した作業フォルダでスクリプトを動かす。
 # gh と claude は偽物に替える。
-#   偽の gh: $WORK/pulls を PR の一覧、$WORK/pr.json を PR、$WORK/pages を PR のコメントとして出す。
+#   偽の gh: $WORK/pr.json を PR、$WORK/pages を PR のコメントとして出す。
 #     非公開のリポジトリの prs/<番号>.md は $WORK/remote.md に置き、無ければ HTTP 404 で失敗する。
 #     PUT は $WORK/remote.md を書き換え、POST のコメントは keirekipro-ci[bot] のコメントとして $WORK/pages に足す。
 #   偽の claude: $WORK/claude_mode の場合の名前に合わせて、stream-json の出力を作る。
@@ -21,7 +21,7 @@ APP_TREE="$(dirname "$TESTS_DIR")/vuln-review-app-tree.pl"
 CASE_HOOK=show_case
 
 export LC_ALL=C
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE AGAIN GH_TOKEN FINDINGS_TOKEN CLAUDE_CODE_OAUTH_TOKEN
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE AGAIN GH_TOKEN FINDINGS_TOKEN CLAUDE_CODE_OAUTH_TOKEN HAS_KEYS HEAD_REPO BASE_REPO HEAD_REF LABELS
 NAMESPACE=keirekipro-vuln-review
 PR=7
 
@@ -68,7 +68,6 @@ case "$*" in
         echo '{}'
         ;;
     *issues/*/comments*) cat "$FAKE_DIR/pages" ;;
-    *"pulls?state=open"*) cat "$FAKE_DIR/pulls" ;;
     *pulls/*) cat "$FAKE_DIR/pr.json" ;;
     *) exit 1 ;;
 esac
@@ -221,44 +220,27 @@ state() {
 }
 mkdir -p "$WORK/rt"
 
-# --- select -------------------------------------------------------------------------
+# --- allow --------------------------------------------------------------------------
 
-if want select; then
-    perl -MJSON::PP -e '
-        my $repo = { full_name => "o/r" };
-        my $fork = { full_name => "x/r" };
-        my @p = (
-            { number => 1, state => "open", author_association => "OWNER", user => { login => "a", type => "User" }, head => { sha => "s1", ref => "feat/a", repo => $repo } },
-            { number => 2, state => "open", author_association => "CONTRIBUTOR", user => { login => "dependabot[bot]", type => "Bot" }, head => { sha => "s2", ref => "dependabot/x", repo => $repo } },
-            { number => 3, state => "open", author_association => "CONTRIBUTOR", user => { login => "keirekipro-ci[bot]", type => "Bot" }, head => { sha => "s3", ref => "fix/x", repo => $repo } },
-            { number => 4, state => "open", author_association => "CONTRIBUTOR", user => { login => "stranger", type => "User" }, head => { sha => "s4", ref => "main", repo => $fork } },
-            { number => 5, state => "open", author_association => "CONTRIBUTOR", user => { login => "dependabot[bot]", type => "Bot" }, head => { sha => "s5", ref => "x", repo => $fork } },
-            { number => 6, state => "open", author_association => "CONTRIBUTOR", user => { login => "keirekipro-ci[bot]", type => "User" }, head => { sha => "s6", ref => "x", repo => $repo } },
-            { number => 8, state => "open", author_association => "COLLABORATOR", user => { login => "b", type => "User" }, head => { sha => "s8", ref => "canary/x", repo => $repo } },
-            { number => 9, state => "open", author_association => "MEMBER", user => { login => "c", type => "User" }, head => { sha => "s9", ref => "y", repo => $repo }, labels => [{ name => "canary" }] },
-            { number => 10, state => "open", author_association => "COLLABORATOR", user => { login => "d", type => "User" }, head => { sha => "s1", ref => "z", repo => $repo } },
-        );
-        print JSON::PP->new->encode([@p[0..4]]), JSON::PP->new->encode([@p[5..8]]);
-    ' >"$WORK/pulls"
-    EVENT_NAME=schedule ci select
-    expect_eq "見直しは、所有者・共同作業者・このリポジトリのブランチの Dependabot と keirekipro-ci の PR を選ぶ" "$RC $(out prs)" "0 [1,2,3,10]"
-    EVENT_NAME=workflow_run RUN_HEAD_SHA=s1 ci select
-    expect_eq "検査の失敗では、その head の PR だけを選ぶ" "$RC $(out prs)" "0 [1,10]"
-    EVENT_NAME=workflow_run RUN_HEAD_SHA=s4 ci select
-    expect_eq "外の人の PR は、検査が失敗しても選ばない" "$RC $(out prs)" "0 []"
-    printf '{"number":4,"state":"open","author_association":"CONTRIBUTOR","user":{"login":"stranger"}}' >"$WORK/pr.json"
-    EVENT_NAME=workflow_dispatch DISPATCH_PR=4 ci select
-    expect_eq "手で動かしたときは、外の人の PR も選ぶ" "$RC $(out prs)" "0 [4]"
-    printf '{"number":4,"state":"closed"}' >"$WORK/pr.json"
-    EVENT_NAME=workflow_dispatch DISPATCH_PR=4 ci select
-    expect_eq "手で動かしても、閉じた PR は失敗で終わる" "$RC" "1"
-    EVENT_NAME=workflow_dispatch DISPATCH_PR=abc ci select
-    expect_eq "番号の形が違えば失敗で終わる" "$RC" "1"
-    EVENT_NAME=push ci select
-    expect_eq "知らないイベントは失敗で終わる" "$RC" "1"
-    echo 'not json' >"$WORK/pulls"
-    EVENT_NAME=schedule ci select
-    expect_eq "一覧の形が違えば失敗で終わる" "$RC" "1"
+# 使い方: allow_case <名前> <期待する review> <HAS_KEYS> <HEAD_REPO> <HEAD_REF> <LABELS>
+allow_case() {
+    HAS_KEYS="$3" HEAD_REPO="$4" BASE_REPO=o/r HEAD_REF="$5" LABELS="$6" ci allow
+    expect_eq "$1" "$RC $(out review)" "0 $2"
+}
+
+if want allow; then
+    allow_case "このリポジトリのブランチの PR で、秘密の値があれば審査する" true true o/r feat/a '[]'
+    allow_case "ラベルがあっても、canary でなければ審査する" true true o/r feat/a '["dependencies","canary-x"]'
+    allow_case "canary/ のブランチの PR は審査しない" false true o/r canary/unreviewed-code '[]'
+    allow_case "canary のラベルの PR は審査しない" false true o/r feat/a '["canary"]'
+    allow_case "fork の PR は、秘密の値があっても審査しない" false true x/r main '[]'
+    allow_case "秘密の値が無ければ審査しない(Dependabot の PR)" false false o/r dependabot/npm/x '[]'
+    allow_case "秘密の値の欄が空なら審査しない" false '' o/r feat/a '[]'
+    if grep -q '::error::' "$WORK/stdout" "$WORK/stderr"; then ng "審査しないことを失敗の文で出さない"; else ok "審査しないことを失敗の文で出さない"; fi
+    HAS_KEYS=true HEAD_REPO=o/r BASE_REPO=o/r HEAD_REF=feat/a LABELS='not json' ci allow
+    expect_eq "ラベルの一覧の形が違えば失敗で終わる" "$RC" "1"
+    HAS_KEYS=true HEAD_REPO=o/r HEAD_REF=feat/a LABELS='[]' ci allow
+    expect_eq "BASE_REPO が無ければ失敗で終わる" "$RC" "1"
 fi
 
 # --- check --------------------------------------------------------------------------
@@ -276,6 +258,12 @@ if want check; then
     printf '{"state":"closed","head":{"sha":"%s"}}' "$HEAD_SHA" >"$WORK/pr.json"
     ci check "$PR"
     expect_eq "閉じた PR は審査しない" "$RC $(out need)" "0 false"
+    rm -f "$WORK/gh.log"
+    ci check "$PR" "$HEAD_SHA"
+    expect_eq "head を渡せば、PR の状態を読まずにその head を調べる" "$RC $(out need) $(out head)" "0 true $HEAD_SHA"
+    if grep -q "pulls/" "$WORK/gh.log"; then ng "head を渡せば PR を読まない"; else ok "head を渡せば PR を読まない"; fi
+    ci check "$PR" abc
+    expect_eq "渡した head の形が違えば失敗で終わる" "$RC" "1"
     echo 'broken' >"$WORK/pr.json"
     ci check "$PR"
     expect_eq "PR を読めなければ失敗で終わる" "$RC" "1"
@@ -363,6 +351,7 @@ if want remaining; then
     ci check "$PR"
     FINDINGS_TOKEN=read-token ci prepare "$PR" "$(out head)"
     expect_eq "変更が同じなら審査し直さない" "$RC $(out action) $(out reason)" "0 skip remaining"
+    if grep -q -e remaining -e "指摘" "$WORK/stdout" "$WORK/stderr"; then ng "審査しない理由をログに出さない"; else ok "審査しない理由をログに出さない"; fi
 
     git commit -q --allow-empty -m '空のコミット' && git push -q -f origin "HEAD:refs/pull/$PR/head"
     HEAD_SHA=$(git rev-parse HEAD)
@@ -444,6 +433,7 @@ if want unavailable; then
         FINDINGS_TOKEN=read-token ci prepare "$PR" "$(out head)"
         CLAUDE_CODE_OAUTH_TOKEN=claude-key ci run
         expect_eq "$mode: 結果を書かない" "$RC $(out publish)" "0 false"
+        if grep -q "検査を動かし直すと審査し直します" "$WORK/stdout"; then ok "$mode: 動かし直し方を伝える"; else ng "$mode: 動かし直し方を伝える"; fi
     done
     start_pr
     change_app 'user := findW(id)'
