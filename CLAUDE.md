@@ -50,7 +50,7 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 - 本番デプロイ(release.yaml)・`terraform apply` は起動しない(人間の専権)
 - DependabotのPRをcloseしない。とくにdockerレーンは、closeするとそのタグの更新が恒久的にブロックされ、復旧経路が限られる(Dependabot側の照合キーにdigestが含まれないため)。`@dependabot recreate` / `rebase` を自分の判断で打たない(クールダウン中はPRがcloseされる)。赤で止まっているPRの扱いは `doc/開発フロー/監査手順.md` に従う
 - 同一の失敗が3回続いたら停止して人間に報告する(修正の無限ループを作らない)。止まる前に `bash .claude/scripts/usage/usage.sh mark same-failure` を1回呼ぶ(このコマンドが失敗しても、停止と報告を続ける)
-- 依頼範囲外の問題を見つけたら報告のみ行う(勝手に直さない)
+- 依頼範囲外の問題を見つけたら、直さずに、所有者に尋ねずに起票する(`.claude/skills/file-issue/SKILL.md` の「Claude が見つけた問題を起票するとき」)。どの作業の途中でも同じ決まりで起票する。まだ直していないセキュリティの穴だけは、起票せずにチャットに書く
 - `/loop` などの定期実行ループの中からはcommit/pushしない(出荷は明示的な `/ship-it` でのみ行う)
 
 ## Git規約

@@ -19,13 +19,13 @@
 #     一覧の行と案の索引を足し直して 2 で終わる。集計のコメントを書けたら、一覧か案の索引に書けなくても 0 で終わり、
 #     {"failed":[書けなかった書き込み],"owner":"yes|no|unknown","proposals":[案の ID],"url":<集計のコメントの URL>} の1行を出す
 #   proposals
-#     まだ答えていない案を、github.pl proposals-open の JSON の1行で出す
+#     まだ起票していない案を、github.pl proposals-open の JSON の1行で出す
 #   proposal <案の ID> filed|declined
 #     案を、案の索引と issues/<N>.json の proposals_pending から外す
 #   owner yes|no
 #     state.json の owner を真か偽にする
 #   session-context
-#     会話の始めのフックが Claude の文脈に入れる、まだ出していない集計と、まだ答えていない案を知らせる文を、1行ずつ出す。
+#     会話の始めのフックが Claude の文脈に入れる、まだ出していない集計と、まだ起票していない案を知らせる文を、1行ずつ出す。
 #     gh は読むだけに使う。gh が失敗するか10秒を超えたときと、仕組みが main に入った時刻を取れないときは、何も出さずに 0 で終わる
 # GitHub からの読み取りが通信の失敗で失敗したら、session-context のほかは、5秒、10秒、20秒と待って3回まで読み直す(read-retry.pl)。
 # GitHub への書き込みはやり直さない
@@ -756,8 +756,8 @@ context_body() {
         my @open = grep { ref $_ eq "HASH" && defined $_->{id} && defined $_->{issue} } @$props;
         if ($owner eq "yes") {
             print "[usage] 会話の相手: 所有者\n";
-            print "[usage] まだ答えていない直す案がある: ", join("、", map { "$_->{id}（Issue #$_->{issue}）" } @open),
-                "。usage-report のスキルの『案を尋ねるとき』の手順で、案ごとに起票するかを尋ねる。\n" if @open;
+            print "[usage] まだ起票していない直す案がある: ", join("、", map { "$_->{id}（Issue #$_->{issue}）" } @open),
+                "。usage-report のスキルの『案を起票するとき』の手順で、所有者に尋ねずに案ごとに起票する。\n" if @open;
         } elsif ($owner eq "unknown" && @open) {
             print "[usage] この PC で Claude と話す人が所有者かどうかが、まだ決まっていない。usage-report のスキルの『所有者かを尋ねるとき』の手順で尋ねる。\n";
         }

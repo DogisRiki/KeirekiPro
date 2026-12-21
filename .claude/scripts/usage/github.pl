@@ -1,6 +1,6 @@
 #!/usr/bin/env perl
 # =====================================================================
-# github.pl: GitHub に集計のコメントと、蓄積の一覧と、まだ答えていない直す案の索引を書く部品
+# github.pl: GitHub に集計のコメントと、蓄積の一覧と、まだ起票していない直す案の索引を書く部品
 #
 # 呼び出し方:
 #   perl github.pl reported <N>
@@ -87,7 +87,7 @@ use constant USD_PARTIAL => '(価格が分からないモデルを除く)';
 
 # 案の索引のコメントの1行目の印。あとに page=<k> と空白と案の JSON が続く。2行目は、コメントの用途を示す文である
 use constant PROPOSALS_MARK => '<!-- keirekipro-usage-proposals:v1';
-use constant PROPOSALS_NOTE => "このコメントは、所有者がまだ起票するかを答えていない直す案の番号を、AI が覚えておくためのものである。案の文は、番号の頭の Issue の集計のコメントの所見にある。\n";
+use constant PROPOSALS_NOTE => "このコメントは、AI がまだ起票していない直す案の番号を、AI が覚えておくためのものである。案の文は、番号の頭の Issue の集計のコメントの所見にある。\n";
 
 # 案の索引の1つのコメントに置く案の数と、コメントの文字の数の上限
 use constant PROPOSALS_PER_PAGE => 1000;
