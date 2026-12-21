@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -286,8 +287,16 @@ func (f *fakeAuth) Logout(_ context.Context, refreshToken, accessToken string) e
 	return f.record("Logout(%s,%s)", refreshToken, accessToken)
 }
 
-func (f *fakeAuth) Register(_ context.Context, email string) error {
-	return f.record("Register(%s)", email)
+func (f *fakeAuth) Register(_ context.Context, email string, adminMailOptIn *bool) error {
+	return f.record("Register(%s,%s)", email, optInText(adminMailOptIn))
+}
+
+// optInText は、受信の設定 p を、省いたときは「省略」、そのほかは true か false の文字にする。
+func optInText(p *bool) string {
+	if p == nil {
+		return "省略"
+	}
+	return strconv.FormatBool(*p)
 }
 
 func (f *fakeAuth) CompleteRegistration(_ context.Context, in auth.CompleteRegistrationInput) (string, error) {
@@ -454,7 +463,7 @@ func authOps() []authOp {
 				return h.RegisterUser(ctx, gen.RegisterUserRequestObject{Body: &gen.UserRegistrationRequest{Email: pick(ok, email)}})
 			},
 			invalid: auth.ValidateRegister(""),
-			calls:   "Register(user@example.com)",
+			calls:   "Register(user@example.com,省略)",
 			want:    func(bool) wantResponse { return wantResponse{status: 202} },
 		},
 		{
@@ -593,6 +602,22 @@ func TestAuthHandlers_MissingValues(t *testing.T) {
 	})
 	checkCalls(t, "値の無い要求", f,
 		"VerifyTwoFactor(,123456)", "Refresh()", "Logout(,)", "Logout(,access-1)", "VerifyPasswordResetToken()", "ResetPassword(,Passw0rd1)")
+}
+
+// TestAuthHandlers_RegisterAdminMailOptIn は、新規の登録の受け口が、本文の adminMailOptIn を、省いたときは nil のまま、
+// 真と偽はその値のまま、登録の処理に渡すことを確かめる(要件9.1)。
+func TestAuthHandlers_RegisterAdminMailOptIn(t *testing.T) {
+	ctx := context.Background()
+	f := sessionFake()
+	h := newTestAuthHandlers(f, false)
+	for _, optIn := range []*bool{nil, new(true), new(false)} {
+		body := &gen.UserRegistrationRequest{Email: "user@example.com", AdminMailOptIn: optIn}
+		if _, err := h.RegisterUser(ctx, gen.RegisterUserRequestObject{Body: body}); err != nil {
+			t.Fatalf("RegisterUser(%s): %v", optInText(optIn), err)
+		}
+	}
+	checkCalls(t, "受信の設定を変えた要求", f,
+		"Register(user@example.com,省略)", "Register(user@example.com,true)", "Register(user@example.com,false)")
 }
 
 // TestAuthHandlers_LoginNoBody は、ログインの受け口が、2段階認証が無効なら

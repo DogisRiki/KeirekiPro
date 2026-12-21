@@ -17,7 +17,7 @@ type AuthService interface {
 	VerifyTwoFactor(ctx context.Context, challenge, code string) (auth.SessionTokens, error)
 	Refresh(ctx context.Context, refreshToken string) (string, error)
 	Logout(ctx context.Context, refreshToken, accessToken string) error
-	Register(ctx context.Context, email string) error
+	Register(ctx context.Context, email string, adminMailOptIn *bool) error
 	CompleteRegistration(ctx context.Context, in auth.CompleteRegistrationInput) (string, error)
 	VerifyEmail(ctx context.Context, token string) (auth.VerifyEmailResult, error)
 	ResendEmailVerification(ctx context.Context, token string) error
@@ -131,7 +131,7 @@ func (h *authHandlers) RegisterUser(ctx context.Context, req gen.RegisterUserReq
 	if e := auth.ValidateRegister(req.Body.Email); e != nil {
 		return h.fail(e)
 	}
-	if err := h.svc.Register(ctx, req.Body.Email); err != nil {
+	if err := h.svc.Register(ctx, req.Body.Email, req.Body.AdminMailOptIn); err != nil {
 		return h.fail(err)
 	}
 	return authNoBody(http.StatusAccepted), nil

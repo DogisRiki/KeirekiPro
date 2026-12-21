@@ -170,6 +170,7 @@ describe("auth forms", () => {
             method: "POST",
             body: {
                 email: "new-user@example.com",
+                adminMailOptIn: true,
             },
             accept: DEFAULT_ACCEPT,
         });
