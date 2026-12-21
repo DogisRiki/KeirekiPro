@@ -12,7 +12,8 @@
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=ok)。
 # 名前は ok areas plain cooldown-base cooldown-rename npm-wait npm-exclude npm-go npm-unreadable
-# pnpm-mature pnpm-fail pnpm-skip go-tidy go-tidy-fail go-stdlib go-bump-fail digest digest-fail
+# pnpm-mature pnpm-fail pnpm-skip go-tidy go-tidy-fail codegen-base codegen-inputs codegen-fail codegen-none
+# empty-none go-stdlib go-bump-fail digest digest-fail
 # guard guard-derived noapply filters globs usage
 # check-areas check-all check-fail check-none check-restore check-codeql check-usage
 # confirm-npm confirm-nolock confirm-stdlib confirm-module confirm-codeql confirm-other。
@@ -92,10 +93,18 @@ fake_mode() {
 EOF
 export FAKE_MODE
 
-# --- 偽の make: 今のフォルダ・引数・KEIREKIPRO_REPO_ROOT を残し、make-<1つ目の引数> の名前で動き方を選ぶ
+# --- 偽の make: 今のフォルダ・引数・KEIREKIPRO_REPO_ROOT を残し、make-<1つ目の引数> の名前で動き方を選ぶ。
+# generate のときは GOTOOLCHAIN を CAP/make-generate.env に残し、CAP/mode-make-generate が write なら、
+# 今のフォルダの internal/httpapi/gen/api.gen.go に1行足す
 cat >"$BIN/make" <<'EOF'
 #!/usr/bin/env bash
 printf '%s|%s|%s\n' "$PWD" "$*" "${KEIREKIPRO_REPO_ROOT:-}" >>"$CAP/make.calls"
+if [ "$1" = generate ]; then
+    printf '%s\n' "${GOTOOLCHAIN:-}" >>"$CAP/make-generate.env"
+    if [ "$(cat "$CAP/mode-make-generate" 2>/dev/null)" = write ]; then
+        mkdir -p internal/httpapi/gen && echo "// regenerated" >>internal/httpapi/gen/api.gen.go
+    fi
+fi
 . "$FAKE_MODE"
 fake_mode "make-$1"
 EOF
@@ -273,6 +282,7 @@ if want ok; then
     final_has "ok: Claude の変更が final.patch に入る" "+export const b = 2;"
     expect_eq "ok: pnpm を呼ばない" "$(calls pnpm)" ""
     expect_eq "ok: go を呼ばない" "$(calls go)" ""
+    expect_eq "ok: 生成の入力を変えないときは make generate を呼ばない" "$(calls make)" ""
     expect_eq "ok: vuln-fix を呼ばない" "$(calls fvf)$(calls bvf)" ""
 fi
 
@@ -413,6 +423,69 @@ if want go-tidy-fail; then
     claude_change "printf '\nrequire example.com/m v1.2.3\n' >>backend/go.mod"
     run_apply go-module 'example.com/m@v1.2.3' '{"module":"example.com/m","version":"v1.2.3"}'
     expect_outcome go-tidy-fail unfixed
+fi
+
+if want codegen-base; then
+    echo "[codegen-base] base.patch が go.mod を変え、Claude の変更が空のとき、make generate で作り直したコードを final.patch に入れる"
+    new_case codegen-base
+    (cd "$T" && printf '\ntool example.com/oapi-codegen\n' >>backend/go.mod && git diff --binary >"$CAF_BASE_PATCH" &&
+        git add -A && git commit -q -m dependabot) || ng "codegen-base: base.patch を作れません"
+    BASE=$(git -C "$T" rev-parse HEAD)
+    : >"$CAF_CLAUDE_PATCH"
+    echo write >"$CAP/mode-make-generate"
+    run_apply dependabot 12 '{}'
+    expect_ok codegen-base '["backend_go"]' true
+    expect_eq "codegen-base: make generate を backend で呼ぶ" "$(calls make)" "$T/backend|generate|"
+    expect_eq "codegen-base: make generate に GOTOOLCHAIN=auto を渡す" "$(cat "$CAP/make-generate.env" 2>/dev/null)" auto
+    final_has "codegen-base: 作り直したコードが final.patch に入る" "+// regenerated"
+    expect_eq "codegen-base: 起点からの go.mod の変更が無いので go mod tidy を呼ばない" "$(calls go)" ""
+fi
+
+if want codegen-inputs; then
+    echo "[codegen-inputs] Claude の変更が生成の入力を変えたとき、make generate を呼ぶ"
+    n=0
+    for change in "printf '\nrequire example.com/m v1.2.3\n' >>backend/go.mod" \
+        "mkdir -p backend/api && echo 'openapi: 3.0.0' >backend/api/openapi.yaml" \
+        "mkdir -p backend/db/queries && echo 'SELECT 1;' >backend/db/queries/q.sql" \
+        "mkdir -p backend/db/migrations && echo 'CREATE TABLE t (id int);' >backend/db/migrations/V1__t.sql"; do
+        n=$((n + 1))
+        new_case "codegen-inputs-$n"
+        echo write >"$CAP/mode-make-generate"
+        claude_change "$change"
+        run_apply dependabot 12 '{}'
+        expect_eq "codegen-inputs: [$change] の終わり方" "$(cat "$CAP/rc")" 0
+        expect_eq "codegen-inputs: [$change] で make generate を呼ぶ" "$(calls make)" "$T/backend|generate|"
+        final_has "codegen-inputs: [$change] で作り直したコードが final.patch に入る" "+// regenerated"
+    done
+fi
+
+if want codegen-fail; then
+    echo "[codegen-fail] make generate が失敗すれば unfixed になる"
+    new_case codegen-fail
+    echo fail >"$CAP/mode-make-generate"
+    claude_change "mkdir -p backend/api && echo 'openapi: 3.0.0' >backend/api/openapi.yaml"
+    run_apply dependabot 12 '{}'
+    expect_outcome codegen-fail unfixed
+fi
+
+if want codegen-none; then
+    echo "[codegen-none] 生成の入力に似た、生成の入力でないパスだけを変えたとき、make generate を呼ばない"
+    new_case codegen-none
+    claude_change "echo 'example.com/x v1.0.0 h1:x=' >>backend/go.sum; mkdir -p backend/db docs/api backend/apidoc
+        echo 'SELECT 1;' >backend/db/seed.sql; echo note >docs/api/openapi.yaml; echo note >backend/apidoc/a.txt"
+    run_apply dependabot 12 '{}'
+    expect_eq "codegen-none: 終わり方" "$(cat "$CAP/rc")" 0
+    expect_eq "codegen-none: make generate を呼ばない" "$(calls make)" ""
+fi
+
+if want empty-none; then
+    echo "[empty-none] Claude の変更が空で、作り直しても何も変わらなければ unfixed になる"
+    new_case empty-none
+    : >"$CAF_CLAUDE_PATCH"
+    run_apply dependabot 12 '{}'
+    expect_outcome empty-none unfixed
+    expect_eq "empty-none: 作り直しの道具を呼ばない" "$(calls make)$(calls go)$(calls pnpm)" ""
+    expect_eq "empty-none: 作業のフォルダは起点のコミットのまま" "$(git -C "$T" rev-parse HEAD)" "$BASE"
 fi
 
 if want go-stdlib; then
