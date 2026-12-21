@@ -20,9 +20,6 @@ on:
     types: [completed]
   schedule:
     - cron: '17 * * * *'
-  # 一時: CI で確かめるためのきっかけ。確かめたら外す
-  push:
-    branches: [feat/unattended-bot-pr-vuln-review]
   workflow_dispatch:
     inputs:
       pr:
@@ -52,16 +49,16 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
+          ref: main
           persist-credentials: false
 
       - name: Select pull requests
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name == 'push' && 'workflow_dispatch' || github.event_name }}
+          EVENT_NAME: ${{ github.event_name }}
           RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          DISPATCH_PR: ${{ github.event_name == 'push' && '1301' || inputs.pr }}
+          DISPATCH_PR: ${{ inputs.pr }}
         run: bash .github/scripts/vuln-review-ci.sh select
 
   review:
@@ -88,7 +85,7 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
+          ref: main
           fetch-depth: 0
           persist-credentials: false
 
