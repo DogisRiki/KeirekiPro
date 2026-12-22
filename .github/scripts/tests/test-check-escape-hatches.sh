@@ -262,6 +262,7 @@ pkg_url_version_up() { sed -i 's#react-19.0.0.tgz#react-19.1.0.tgz#' frontend/pa
 gomod_append() { printf '%b' "$1" >>backend/go.mod; }
 gomod_edit() { sed -i "$1" backend/go.mod; }
 gomod_delete() { git rm -q backend/go.mod; }
+gomod_symlink() { mv backend/go.mod backend/other.mod && ln -s other.mod backend/go.mod; }
 
 echo "--- 対象外の変更 ---"
 seed
@@ -943,6 +944,10 @@ run_check 0 "差し替え先を変えずに、1行の形を括弧で囲んだ形
 seed
 gomod_delete
 run_check 1 "go.mod を消す変更は承認を求める"
+
+seed
+gomod_symlink
+run_check 1 "go.mod を、ほかのファイルを指すシンボリックリンクに変える変更は承認を求める"
 
 echo "--- 変更ファイルの一覧が取れない場合 ---"
 seed

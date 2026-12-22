@@ -366,7 +366,10 @@ package_json_substitutes() {
 # 字句の分け方は Go の golang.org/x/mod/modfile に合わせてある。"" で囲んだ名前も、
 # 行の途中の // からあとの注釈も、Go と同じに読む。
 # replace の行のうち、決まりの形に当たらないものは、書いた字句をそのまま出し、承認を求める
+# go.mod がふつうのファイルでなくシンボリックリンクのときは、git show が中身でなくリンク先のパスを返すので、
+# 読めないものとして扱う
 go_mod_substitutes() {
+    [[ "$(git ls-tree "$1" -- backend/go.mod)" == 100* ]] || return 1
     show_at "$1" backend/go.mod | jq -Rrs '
         def tokens:
             [match("//.*|\"(\\\\.|[^\"\\\\])*\"|`[^`]*`|[(),\\[\\]{}]|((?!//)[^ \t\r(),\\[\\]{}])+"; "g").string
