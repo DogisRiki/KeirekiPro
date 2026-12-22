@@ -306,7 +306,7 @@ if want main_snapshot; then
     cp "$REPO/$DATA" "$ROOT/$DATA"
     cp "$REPO/$INV" "$ROOT/$INV"
     check
-    expect_errors "この spec が main に入った時点と同じ並びのワークフローとデータのファイルで通る" 0
+    expect_errors "いまのリポジトリのワークフローとデータのファイルで通る" 0
 fi
 
 finish_tests

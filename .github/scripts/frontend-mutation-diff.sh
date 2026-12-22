@@ -19,7 +19,7 @@
 #     FMD_PR FMD_HEAD_SHA FMD_MEASURED_SHA と、ステップの結果 FMD_LINES_OUTCOME FMD_SETUP_OUTCOME
 #     FMD_CONFIG_OUTCOME(success など)、Stryker の終了コード FMD_STRYKER_EXIT を読み、
 #     $FMD_OUT/result.json と $FMD_OUT/summary.md(ジョブの要約に足す Markdown)を書く。mutation.json があれば $FMD_OUT/ に写す。
-#     status は design.md の10の判断を上から順に当てはめて決める(measured / no-lines / failed)。
+#     status は cmd_report に書いた判断を上から順に当てはめて決める(measured / no-lines / failed)。
 #     failed でも、書けたら終了コード0で終わる。合否はワークフローが status を見て決める。
 #
 # 終了コード: 0 = 書けた / 1 = 失敗(git の失敗、引用符で囲まれたパス、読めない入力) / 2 = 引数の誤り
@@ -202,7 +202,7 @@ cmd_report() {
         fi
     fi
 
-    # status を、design.md の10の判断を上から順に当てはめて決める
+    # status を、次の10の判断を上から順に当てはめて決める
     if [ "$FMD_LINES_OUTCOME" != success ]; then
         status=failed reason="変えた行を求めるステップが失敗した($FMD_LINES_OUTCOME)"
     elif ! jq -e 'type == "object"' "$FMD_LINES" >/dev/null 2>&1; then

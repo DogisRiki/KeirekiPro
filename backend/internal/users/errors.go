@@ -3,8 +3,8 @@ package users
 import "github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 
 // 利用者の操作の文言である。文言は変えない。画面は、この文言をそのまま利用者に見せるためである。
-// 認証の spec がすでに公開している文言は、同じ定数を指す。
-// パスワードの文言の名前は、認証の spec と同じく Password でなく Phrase にする。gosec の G101 が、名前に Password を含む文字列の定数を、
+// 認証のパッケージがすでに公開している文言は、同じ定数を指す。
+// パスワードの文言の名前は、認証のパッケージと同じく Password でなく Phrase にする。gosec の G101 が、名前に Password を含む文字列の定数を、
 // 書き込まれた秘密の値と見なすためである。
 const (
 	// MessageInvalidAccess は、7つの操作が、利用者が居ないときに返す 401 の文言である。

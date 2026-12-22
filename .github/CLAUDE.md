@@ -10,7 +10,7 @@
 - `rm -rf` は、`.claude/settings.json` の deny に当たって毎回止まる。
   `&&` でつないだコマンドの一部に当たっても止まる(https://code.claude.com/docs/en/permissions.md の Compound commands)
 - push は `git push -u origin <branch>` の形だけで打つ。`-q` などを前に足すと許可の決まりに当たらず、自動モードの判定に回って止まることがある
-- `.claude/hooks/protect-main.sh` は、Bash のコマンドの文字列の中に git の commit や push の形の文字列があると、ヒアドキュメントの中身でも止める。その文字列を含むファイルは Write で書く
+- `.claude/hooks/protect-main.sh` は、Bash と PowerShell のコマンドの文字列の中に git の commit や push の形の文字列があると、ヒアドキュメントの中身でも止める。その文字列を含むファイルは Write で書く
 
 ## lockfile を作り直す
 

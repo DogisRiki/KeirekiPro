@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の prepare ジョブで、対象を読み直し、作業の起点のコードを作るスクリプト
-# (design.md の claude-auto-fix-prepare.sh の節)
-#
+# claude-auto-fix の prepare ジョブで、対象を読み直し、作業の起点のコードを作るスクリプト#
 # 使い方: claude-auto-fix-prepare.sh <kind> <key> <reason> <pr>
 #   kind   npm go-stdlib go-module codeql container dependabot
 #   reason trigger manual retry red-check
@@ -32,10 +30,9 @@
 #           no-fixable-check  dependabot で、直しても緑にならない検査を除くと赤の検査が残らない
 #           head-moved        dependabot で red-check でないとき、取り込んだ PR の head が、検査を読んだ head と違う
 #           merge-conflict    dependabot で red-check でないとき、PR の head を main にマージするとぶつかる
-# 知らせの Issue で止めるのは、reason が trigger か retry のときだけにする。requirements.md の要件4の4が
-# 止めるのは要件1の1から4の4つのきっかけだけで、要件2の4の red-check は入らないためである。
+# 知らせの Issue で止めるのは、reason が trigger か retry のときだけにする。
 # red-check も止めると、所有者が手で動かして作った PR が赤になったときに、Claude がその赤を直せない。
-#   gone    target-gone       対象が消えた(design.md の「対象が消えたかの見分け方」の表)
+#   gone    target-gone       対象が消えた(見分け方は lib-claude-auto-fix.sh の target_gone)
 #           gone-on-main      container で、main から作ったイメージに脆弱性の ID が無い。
 #                             report ジョブが、ラベル container-vuln の Issue にコメントを書く
 # 止めないときは、次の行を書く。

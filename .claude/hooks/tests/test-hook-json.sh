@@ -56,9 +56,9 @@ expect "JSON でない入力では何も出さない" 'not json' "" extract a
 expect "空の入力では何も出さない" '' "" extract a
 expect "全体が配列の入力では何も出さない" '[1]' "" extract a
 
-echo "--- 11本のフックが部品を読み込む"
-for h in protect-main check-verify-before-stop session-registry resume-after-usage-limit record-spec-review \
-    restore-after-compact check-spec-review-before-stop check-ship-watch-before-stop check-encoding check-owner-commands-before-stop \
+echo "--- 9本のフックが部品を読み込む"
+for h in protect-main check-verify-before-stop session-registry resume-after-usage-limit \
+    restore-after-compact check-ship-watch-before-stop check-encoding check-owner-commands-before-stop \
     check-repeated-request-before-stop; do
     if grep -q '^\. .*/hook-json\.sh"$' "$HOOKS/$h.sh" && ! grep -q '^extract()\|^payload=' "$HOOKS/$h.sh"; then
         pass=$((pass + 1))

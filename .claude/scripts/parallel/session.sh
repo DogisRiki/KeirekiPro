@@ -7,7 +7,7 @@
 #       Issue #N に着手してよいかを調べ、標準出力に JSON を1行出す(終了コード0)。
 #         folder_conflict  いまの作業フォルダの、ほかの作業中のセッションの記録(session_id started_at last_seen)
 #         leftovers        Issue #N の作りかけ(folder is_self gate_work_origin kinds branch active_session)。
-#                          kinds は started spec changes branch の順。started は、ほかの作業中のセッションの着手の記録
+#                          kinds は started changes branch の順。started は、ほかの作業中のセッションの着手の記録
 #                          (予約か claim)。session_id が空でなく自分と違い、sessions/ にその記録があって作業フォルダが
 #                          無くなっておらず、folder が開かれている作業フォルダで handed_over_from に無いもの。
 #                          started の要素の active_session は、その記録のセッション。
@@ -22,9 +22,8 @@
 #       最初に prune を行う(prune の標準出力は捨て、消せなかった名前などの標準エラーはそのまま出す)。
 #       Issueの記録の branch が空でなければ、錠を取る前に、そのブランチから作った PR がマージ済みかを
 #       gh pr list --head <branch> --state merged で問い合わせる。マージ済みの PR が1つ以上あれば、
-#       そのブランチを使い終えたものとして扱い、leftovers の started branch changes と branch_only に出さない
-#       (spec の作りかけは、これまでどおり出す)。gh が無いとき、問い合わせに失敗したとき、答えが数でないときは、
-#       マージ済みでないものとして扱う。
+#       そのブランチを使い終えたものとして扱い、leftovers の started branch changes と branch_only に出さない。
+#       gh が無いとき、問い合わせに失敗したとき、答えが数でないときは、マージ済みでないものとして扱う。
 #       folder_conflict leftovers branch_only がすべて空なら、Issue #N の着手の予約を issues/<N>.json に書く。
 #         記録が無ければ、いまの作業フォルダとこのセッションのIDと空の branch で作る
 #         記録がいまの作業フォルダとこのセッションのものなら(同じセッションの打ち直し)、updated_at だけを書き直す
@@ -63,42 +62,6 @@
 #       前の作業フォルダがほかの作業フォルダなら handed_over_from に足す。この書き直しは記録の錠の中で行い、
 #       記録の持ち主は確かめない(所有者が引き継ぐと答えたあとに呼ばれるため)。
 #       標準出力に、写したファイル(--from がいまの作業フォルダのときは作りかけ)の一覧と、いまのブランチを出す。
-#   check-spec <feature> --issue <N> [--session <ID>]
-#       ほかの作業中のセッションが spec <feature>(英小文字・数字・ハイフンだけの名前。違えば終了コード64)を
-#       直しているかを調べ、標準出力に {"conflicts":[...]} の JSON を1行出す(終了コード0)。--issue が無いか数でなければ
-#       終了コード64。要素は、直しているほかの作業中のセッションごとに1つで、folder session_id started_at last_seen
-#       issue(issues/ の記録を session_id で引き、無ければ folder で引く。どちらも無ければ null)reason(changes か starting)を持ち、
-#       started_at の古い順に並ぶ。refs/remotes/origin/main が無ければ、
-#       「[parallel] 調べられない: origin/main が手元に無い」を標準エラーに出して終了コード69で終わる。
-#       記録の錠の中で、いまの作業フォルダでない作業フォルダ(ディレクトリがあり bare でないもの)のうち、
-#       作業中のセッション(このセッションのIDの記録を除く)があるもの W を1つずつ調べる。
-#       W が外の作業フォルダのときは、それを開いた会話の作業フォルダのセッションを W のセッションとする。
-#       いまの作業フォルダから開いた外の作業フォルダは調べない。
-#         W の .kiro/specs/<feature> が W の中身にも HEAD の木にも無ければ、W の HEAD を S とする
-#         それ以外は、W の git のディレクトリに置いた一時的な索引で、W の HEAD に spec のディレクトリだけを載せた
-#           一時的なコミット S を作る(W の索引と中身は変えない。S はどのブランチにも載せない)
-#         origin/main と S の分かれ目 M から S までに変わった spec のファイルごとに、W の変更が origin/main に
-#           中身として入っているかを、変更のかたまり(git diff -U0 の、M のファイルの行の範囲と足した行)を M の行の位置で
-#           比べて判定する。差分は M→S と M→origin/main を、作り方のオプションを固定し GIT_DIFF_OPTS を外して取る。
-#           W のかたまりごとに、重なるか接する main のかたまりを集め、集めたものが無い、W が置き換えた M の行が
-#           集めた main のかたまりの範囲に無い、W が足した行が集めた main のかたまりの足した行の中に同じ順で現れない、
-#           のどれかに当たれば入っていない。バイナリのファイル(NUL を含む)は S と origin/main の blob が同じときだけ
-#           入っている。無いファイルは0行の中身として扱う。入っていないファイルが1つでもあれば、直している
-#         spec の予約 specs/<feature>.json(feature folder session_id issue updated_at)の folder が W で、session_id が
-#           W の作業中のセッションのIDで、updated_at から600秒たっていなければ、予約で直している(reason は starting)。
-#           updated_at が負でない整数でない予約は無視する。変更でも予約でも直しているときは、reason は changes
-#       直している W の作業中のセッションを、すべて要素にする。開いた会話の作業フォルダと外の作業フォルダの両方で
-#       同じセッションが当たったら、reason が changes のもの、どちらも同じなら外の作業フォルダのものを1つだけ残す。
-#       要素が1つも無ければ、錠の中で
-#       specs/<feature>.json に feature folder(いまの作業フォルダ)session_id(このセッションのID)
-#       issue(--issue の値)updated_at(いまの UNIX 秒)を書く(要素があれば書かない)。
-#       調べの git のコマンドが失敗したときと、差分のかたまりの本文に前後の行(空白で始まる行)があるときは、
-#       JSON を出さずに、どの作業フォルダで何が起きたか(前後の行のときはファイルの名前)を
-#       「[parallel] 調べられない:」で始まる文で標準エラーに出し、一時的な索引を消して、終了コード69で終わる。
-#       予約を書けないときも、JSON を出さずに、予約のファイルの名前を「[parallel] 調べられない:」で始まる文で
-#       標準エラーに出し、終了コード69で終わる。
-#   spec-names
-#       すべての作業フォルダの .kiro/specs/ のディレクトリ名を、重ならないように1行ずつ出す。
 #   folder-kind
 #       いまの作業フォルダが本体のフォルダなら main、worktree なら worktree を標準出力に1行出す(終了コード0)。
 #       git のディレクトリと git の共通ディレクトリが同じなら本体のフォルダとする。
@@ -113,12 +76,9 @@
 #       いまの作業フォルダが本体のフォルダのとき、写せないファイルがあったとき(全部を試してから)、
 #       記録を書けないときは、理由を「[parallel]」で始まる文で標準エラーに出し、終了コード69で終わる。
 #   prune
-#       作業フォルダが無くなった記録と、古くなった spec の予約と、残った枠と、作業フォルダごとのボリュームと DB を片付け、
+#       作業フォルダが無くなった記録と、残った枠と、作業フォルダごとのボリュームと DB を片付け、
 #       片付けたことを標準出力に出す。所有者が手で打っても使える。
 #         最初に git worktree prune を打ち、ディレクトリが消えた worktree を git の記録から外す
-#         spec の予約 specs/<feature>.json のうち、updated_at から600秒たったものと、updated_at が負でない整数でないもの
-#           (欄が無いもの、読めない JSON も含む壊れた記録)を、記録の錠の中で消す(600秒たっていない予約は残す)。
-#           15秒待っても錠を取れなければ、消さずに理由を標準エラーに出す(次の片付けがもう一度消しにいく)
 #         枠は、lib.sh の取り戻しの条件に当たるものを取り戻す(kp_slot_reclaim)
 #         sessions/ と issues/ の記録から、folder が無くなったもの(lib.sh の kp_folder_gone)を探し、
 #           無くなった作業フォルダの鍵(セッションの記録の folder_key か、folder から求めた鍵)ごとに、
@@ -143,13 +103,9 @@
 # check-start は、記録の錠(記録の置き場所の records.lock。lib.sh の _kp_lock で取る)の中で調べと予約を行い、
 # 錠を返してから JSON を出す。15秒待っても錠を取れないときと、予約を書けないときは、JSON を出さずに終了コード69で終わる。
 # claim と takeover も、Issueの記録を同じ錠の中で読み書きし、15秒待っても錠を取れなければ記録を書かずに終了コード69で終わる。
-# check-spec も、同じ錠の中で調べと spec の予約を行い、錠を返してから JSON を出す。15秒待っても錠を取れないときと、
-# 予約を書けないときは、JSON を出さずに終了コード69で終わる。
 #
 # 終了コード: 0(成功)、1(claim がほかのセッションの記録を断った、takeover が引き継げなかった)、64(呼び方の誤り)、
 #             69(git のリポジトリの外、設定の値の誤り、記録を書けない、記録の錠を取れない、
-#             check-spec の origin/main が手元に無い、check-spec の調べの git のコマンドが失敗した、
-#             check-spec の差分のかたまりに前後の行が入った、
 #             entered-worktree を本体のフォルダで呼んだ、entered-worktree が写せないファイルがあった)。
 # 前提: bash・perl(JSON::PP)・git。jq には依存しない。
 # =====================================================================
@@ -211,7 +167,7 @@ _kp_ss_gone_sessions() { # <記録の置き場所>
     return 0
 }
 
-# 記録の読み方と、作業中のセッションの見分け(check-start と check-spec の perl が使う共通の処理)。
+# 記録の読み方と、作業中のセッションの見分け(check-start の perl が使う処理)。
 # perl -MJSON::PP -e "$_KP_SS_PL_ACTIVE" -e '<本体>' の形で、本体の前に置く。
 # 本体は、our の $KP_IC(core.ignorecase の値)・$KP_ME_ID(norm したいまの作業フォルダ)・
 # $KP_ME_KEY(いまの作業フォルダの鍵)を決めてから使う。
@@ -293,19 +249,6 @@ _KP_SS_PL_ACTIVE='
     # started_at の古い順(同じなら session_id の順)
     sub by_start { (str($a->{started_at}) || 0) <=> (str($b->{started_at}) || 0) or str($a->{session_id}) cmp str($b->{session_id}) }
 '
-
-# 開かれている作業フォルダ(フォルダがあるもの)の最上位を1行ずつ出す
-_kp_ss_worktree_paths() {
-    local line path
-    git worktree list --porcelain 2>/dev/null | while IFS= read -r line; do
-        case "$line" in
-            'worktree '*)
-                path=${line#worktree }
-                [ -d "$path" ] && printf '%s\n' "$path"
-                ;;
-        esac
-    done
-}
 
 # 作業フォルダのパスの鍵(lib.sh の kp_folder_key と同じ求め方)
 _kp_ss_key_of() {
@@ -473,46 +416,7 @@ _kp_ss_tidy_record() { # <S|I> <ファイル> <folder> <branch> <session_id>
     return 0
 }
 
-# spec の予約 specs/<feature>.json のうち、updated_at から600秒たったものと、updated_at が負でない整数でないもの
-# (欄が無いもの、読めない JSON も含む壊れた記録)を消し、消したことを標準出力に出す。
-# 負でない整数の決まりは check-spec と同じ(check-spec は600秒たっていない予約だけを数える)。
-# check-spec が予約を書き直すのと重ならないよう、記録の錠の中で読んで消す。15秒待っても錠を取れなければ、
-# 消さずに理由を標準エラーに出す(次の片付けがもう一度消しにいく)
-_kp_ss_prune_spec_reservations() { # <記録の置き場所>
-    local state="$1"
-    [ -d "$state/specs" ] || return 0
-    if ! _kp_lock "$state/records.lock"; then
-        printf '[parallel] 片付けを飛ばした: spec の予約(記録の錠 %s を15秒待っても取れない。次の片付けがもう一度消しにいく)\n' \
-            "$state/records.lock" >&2
-        return 0
-    fi
-    _KP_SS_LOCK="$state/records.lock"
-    perl -MJSON::PP -e '
-        use strict; use warnings;
-        my ($dir) = @ARGV;
-        my $json = JSON::PP->new->utf8;
-        opendir my $dh, $dir or exit 0;
-        for my $name (sort grep { /\.json\z/ && -f "$dir/$_" } readdir $dh) {
-            my $file = "$dir/$name";
-            my $at;
-            if (open my $fh, "<:raw", $file) {
-                local $/; my $text = <$fh>; close $fh;
-                my $d = eval { $json->decode($text) };
-                $at = $d->{updated_at} if ref $d eq "HASH";
-            }
-            next if defined $at && !ref $at && $at =~ /\A[0-9]+\z/ && time() - $at < 600;
-            if (unlink $file) {
-                print "[parallel] 片付け: spec の予約 $name を消した\n";
-            } else {
-                print STDERR "[parallel] 消せなかった名前: spec の予約 $name($!)。次の片付けがもう一度消しにいく\n";
-            }
-        }
-    ' -- "$state/specs"
-    _kp_ss_unlock
-    return 0
-}
-
-# 作業フォルダが無くなった記録と、古くなった spec の予約と、残った枠と、作業フォルダごとのボリュームと DB を片付ける。
+# 作業フォルダが無くなった記録と、残った枠と、作業フォルダごとのボリュームと DB を片付ける。
 # 片付けたことを標準出力に出す(check-start から呼ぶときは捨てる)。
 kp_session_prune() {
     [ $# -eq 0 ] || _kp_ss_usage "prune は引数を取らない"
@@ -524,9 +428,6 @@ kp_session_prune() {
 
     # ディレクトリが消えた worktree を git の記録から外す(そのブランチを開けるようにする)
     git worktree prune 2>/dev/null
-
-    # 古くなった spec の予約と壊れた spec の予約を消す(作業フォルダの一覧によらない)
-    _kp_ss_prune_spec_reservations "$state"
 
     # 残っている作業フォルダと鍵。一覧を取れなかったとき(いまの作業フォルダが一覧に無いときも)は、
     # 残っている作業フォルダの記録まで消さないよう、何もせずに終わる
@@ -695,12 +596,6 @@ kp_session_check_start() {
             return undef if $?;
             return $out // "";
         }
-        sub issue_matches {
-            my ($v) = @_;
-            return 0 unless defined $v && !ref $v;
-            (my $s = $v) =~ s/\A#//;
-            return $s =~ /\A0*([0-9]+)\z/ && $1 == $n;
-        }
 
         my $me_id = $KP_ME_ID;
 
@@ -769,21 +664,6 @@ kp_session_check_start() {
             next if $own && $sfid eq $me_id;
             my (%kind);
             $kind{started} = 1 if defined $started_fid && length $started_fid && $fid eq $started_fid;
-            my @names;
-            if (opendir my $sd, "$w->{path}/.kiro/specs") {
-                @names = sort grep { !/\A\.\.?\z/ && -d "$w->{path}/.kiro/specs/$_" } readdir $sd;
-                closedir $sd;
-            }
-            for my $name (@names) {
-                my $d = load("$w->{path}/.kiro/specs/$name/spec.json") or next;
-                my $hit = issue_matches($d->{issue});
-                if (!$hit && ref $d->{additional_issues} eq "ARRAY") {
-                    $hit = grep { issue_matches($_) } @{ $d->{additional_issues} };
-                }
-                next unless $hit;
-                my $st = git_out("-C", $w->{path}, "status", "--porcelain", "--", ".kiro/specs/$name");
-                $kind{spec} = 1 if defined $st && length $st;
-            }
             if (length $iss_branch && defined $w->{branch} && $w->{branch} eq $iss_branch) {
                 $kind{branch} = 1;
                 my $st = git_out("-C", $w->{path}, "status", "--porcelain");
@@ -796,7 +676,7 @@ kp_session_check_start() {
                 folder => $w->{path},
                 is_self => ($fid eq $me_id ? JSON::PP::true : JSON::PP::false),
                 gate_work_origin => $w->{origin},
-                kinds => [ grep { $kind{$_} } qw(started spec changes branch) ],
+                kinds => [ grep { $kind{$_} } qw(started changes branch) ],
                 branch => $w->{branch},
                 active_session => ($active ? brief($active) : undef),
             };
@@ -1072,7 +952,7 @@ _kp_ss_takeover_other() { # <N> <Issueの記録> <いまの作業フォルダ> <
             "次の手: いまの作業フォルダのブランチに前の作業フォルダの HEAD(前の土台 ${prev_head})を取り込んでから、もう一度 /start を打つ"
     fi
 
-    # 5. 前の HEAD を土台にした差分で、コミットしていない変更と spec を写す
+    # 5. 前の HEAD を土台にした差分で、コミットしていない変更と git の管理外のファイルを写す
     names=$(git diff --no-renames --name-only "$prev_head" "$snap" 2>/dev/null)
     if [ -n "$names" ]; then
         patch="$(git rev-parse --path-format=absolute --git-dir)/kp-takeover-patch.$$"
@@ -1224,413 +1104,6 @@ kp_session_takeover() {
     fi
 }
 
-# check-spec の一時的な索引のパス(作っている間だけ入れる)。失敗したときに消す
-_KP_SS_SPEC_IDX=
-
-# check-spec の一時的な索引を消す(作っていなければ何もしない)
-_kp_ss_spec_rm_index() {
-    [ -z "$_KP_SS_SPEC_IDX" ] || rm -f "$_KP_SS_SPEC_IDX"
-    _KP_SS_SPEC_IDX=
-}
-
-# check-spec の調べの git が失敗したときに、一時的な索引を消し、錠を返して終了コード69で終わる
-_kp_ss_spec_fail() { # <作業フォルダ> <何が失敗したか> <git の文>
-    _kp_ss_spec_rm_index
-    _kp_ss_die69 "[parallel] 調べられない: 作業フォルダ $1 で、$2 に失敗した: $(_kp_ss_one_line "$3")"
-}
-
-# check-spec の判定(手順4の3と4)。perl -e "$_KP_SS_PL_SPEC_JUDGE" -- <いまの作業フォルダ> <M> <S> <origin/main> <spec のディレクトリ>
-# の形で呼ぶ。M から S までに変わった spec のファイルごとに、W の変更が origin/main に中身として入っているかを、
-# 変更のかたまりを M の行の位置で比べて判定する。
-#   かたまり: M のファイルの行の間の位置で [始まり, 終わり) と、足した行の並び。行を足しただけのかたまりは始まりと終わりが同じ
-#   W のかたまりごとに、重なるか接する(始まりと終わりの位置を含む)main のかたまりを集める。集めたものが無い、
-#   W が置き換えた M の行のどれかが集めた main のかたまりの範囲に無い、W が足した行が集めた main のかたまりの足した行の中に
-#   同じ順で現れない(続いていなくてよい)、のどれかに当たれば、W の変更は入っていない
-#   ファイルの中身(M・S・origin/main のどれか)に NUL があるか、git がバイナリとみなしたときは、S と origin/main の
-#   blob が同じ(どちらにも無いときを含む)ときだけ入っている。無いファイルは0行の中身として扱う
-# 終了コード: 0(どのファイルも入っている。直していない)、1(入っていないファイルがある。直している)、
-#   2(git のコマンドが失敗した。標準出力に「何が失敗したか \x1f git の文」)、
-#   3(差分のかたまりの本文に前後の行(空白で始まる行)か読めない行がある。標準出力にファイルの名前)、
-#   4(perl の処理が止まった。標準出力に理由)
-# 差分の作り方のオプションは固定し、GIT_DIFF_OPTS は外す(-U0 より優先され、差分に前後の行が入るため)
-# shellcheck disable=SC2016 # perl のコードなので、$ を展開しない
-_KP_SS_PL_SPEC_JUDGE='
-    use strict; use warnings;
-    use File::Temp ();
-    use POSIX ();
-    my ($top, $m, $s, $mn, $dir) = @ARGV;
-    delete $ENV{GIT_DIFF_OPTS};
-    $SIG{__DIE__} = sub { print "perl: @_"; exit 4 };
-
-    sub git_fail { my ($what, $msg) = @_; print $what, "\x1f", $msg; exit 2 }
-
-    # git を打ち、標準出力を返す(<標準入力> が undef でなければ、それを標準入力に渡す)。失敗したら git_fail
-    sub git_out {
-        my ($what, $in, @args) = @_;
-        my $err = File::Temp->new;
-        my $inf;
-        if (defined $in) {
-            $inf = File::Temp->new;
-            binmode $inf;
-            print {$inf} $in;
-            $inf->flush;
-        }
-        my $pid = open(my $fh, "-|");
-        git_fail($what, "git を起動できない: $!") unless defined $pid;
-        if (!$pid) {
-            open(STDERR, ">&", $err) or POSIX::_exit(127);
-            if (defined $inf) { open(STDIN, "<", $inf->filename) or POSIX::_exit(127) }
-            exec("git", "--literal-pathspecs", "-C", $top, @args) or POSIX::_exit(127);
-        }
-        binmode $fh;
-        my $out = do { local $/; <$fh> } // "";
-        close $fh;
-        if ($?) {
-            my $code = $? >> 8;
-            seek($err, 0, 0);
-            my $msg = do { local $/; <$err> } // "";
-            git_fail($what, length $msg ? $msg : "git の終了コード $code");
-        }
-        return $out;
-    }
-
-    # <コミット> の spec のディレクトリの blob の表(パス => オブジェクト)。無いファイルは表に入らない
-    sub tree_blobs {
-        my ($rev) = @_;
-        my %b;
-        for my $e (split /\0/, git_out("spec のファイルの一覧を読むこと", undef,
-                "ls-tree", "-r", "-z", "--full-tree", $rev, "--", $dir)) {
-            $b{$2} = $1 if $e =~ /\A\d+ blob ([0-9a-f]+)\t(.*)\z/s;
-        }
-        return \%b;
-    }
-
-    # 中身に NUL の文字がある blob の表
-    sub nul_blobs {
-        my @oids = @_;
-        my %nul;
-        return \%nul unless @oids;
-        my $what = "spec のファイルの中身を読むこと";
-        my $out = git_out($what, join("", map { "$_\n" } @oids), "cat-file", "--batch");
-        my $pos = 0;
-        for my $oid (@oids) {
-            my $nl = index($out, "\n", $pos);
-            my $head = $nl < 0 ? substr($out, $pos) : substr($out, $pos, $nl - $pos);
-            git_fail($what, "cat-file の出力を読めない: $head") unless $nl >= 0 && $head =~ /\A\Q$oid\E \S+ (\d+)\z/;
-            $nul{$oid} = 1 if index(substr($out, $nl + 1, $1), "\0") >= 0;
-            $pos = $nl + 1 + $1 + 1;
-        }
-        return \%nul;
-    }
-
-    # M から <コミット> までの <パス> の変更のかたまり: [始まり, 終わり, [足した行...]]。
-    # git がバイナリとみなしたら undef。かたまりの本文に前後の行か読めない行があれば、ファイルの名前を出して終了コード3
-    sub hunks {
-        my ($rev, $path) = @_;
-        my $out = git_out("spec のファイルの差分を取ること", undef, "diff", "-U0", "--diff-algorithm=myers",
-            "--indent-heuristic", "--inter-hunk-context=0", "--no-renames", "--no-color", "--no-ext-diff",
-            "--no-textconv", $m, $rev, "--", $path);
-        my $bad = sub { print $path; exit 3 };
-        my (@h, $cur, $del, $add, $prev);
-        for my $line (split /\n/, $out) {
-            if ($line =~ /\A\@\@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? \@\@/) {
-                $bad->() if $cur && ($del || $add);
-                my $len = $2 // 1;
-                my $start = $len ? $1 - 1 : $1;
-                $cur = [ $start, $start + $len, [] ];
-                ($del, $add, $prev) = ($len, $3 // 1, "");
-                push @h, $cur;
-            } elsif (!$cur) {
-                return undef if $line =~ /\ABinary files /;
-            } elsif ($line =~ /\A-/) {
-                ($del, $prev) = ($del - 1, "-");
-            } elsif ($line =~ /\A\+(.*)\z/s) {
-                push @{ $cur->[2] }, $1;
-                ($add, $prev) = ($add - 1, "+");
-            } elsif ($line =~ /\A\\/) {
-                # 終わりに改行の無い行は、改行のある行と別の中身として比べる
-                $cur->[2][-1] .= "\n" if $prev eq "+";
-            } else {
-                # 前後の行(空白で始まる行)と読めない行
-                $bad->();
-            }
-        }
-        $bad->() if $cur && ($del || $add);
-        return \@h;
-    }
-
-    # W のかたまりが、どれも main のかたまりに入っているか
-    sub contained {
-        my ($wh, $mh) = @_;
-        for my $h (@$wh) {
-            # M の行の位置で重なるか接する main のかたまり
-            my @near = grep { $h->[0] <= $_->[1] && $_->[0] <= $h->[1] } @$mh;
-            return 0 unless @near;
-            # W が置き換えた M の行は、どれも集めた main のかたまりの範囲に入っていなければならない(位置だけで比べる)
-            for my $i ($h->[0] .. $h->[1] - 1) {
-                return 0 unless grep { $_->[0] <= $i && $i < $_->[1] } @near;
-            }
-            # W が足した行は、集めた main のかたまりが足した行の中に、同じ順で現れなければならない
-            my @plus = map { @{ $_->[2] } } @near;
-            my $k = 0;
-            for my $line (@{ $h->[2] }) {
-                $k++ while $k < @plus && $plus[$k] ne $line;
-                return 0 if $k >= @plus;
-                $k++;
-            }
-        }
-        return 1;
-    }
-
-    my @files = grep { length } split /\0/, git_out("spec の差分を取ること", undef,
-        "diff", "--name-only", "-z", "--no-renames", "--no-color", $m, $s, "--", $dir);
-    exit 0 unless @files;
-    my @trees = map { tree_blobs($_) } ($m, $s, $mn);
-    my %want;
-    for my $p (@files) {
-        defined $_->{$p} and $want{ $_->{$p} } = 1 for @trees;
-    }
-    my $nul = nul_blobs(sort keys %want);
-    for my $path (@files) {
-        my ($om, $os, $on) = map { $_->{$path} } @trees;
-        my $binary = grep { defined $_ && $nul->{$_} } ($om, $os, $on);
-        my ($wh, $mh);
-        if (!$binary) {
-            $wh = hunks($s, $path);
-            $mh = hunks($mn, $path);
-            $binary = !($wh && $mh);
-        }
-        if ($binary) {
-            exit 1 if ($os // "") ne ($on // "");
-            next;
-        }
-        exit 1 unless contained($wh, $mh);
-    }
-    exit 0;
-'
-
-# 作業フォルダ W が spec <feature> を直しているか(main にまだ入っていない変更を持つか)を判定する。
-# 直していれば終了コード0、直していなければ1。W の索引と中身は変えず、一時的なコミット S はどのブランチにも載せない。
-# git のコマンドが失敗したときと、差分のかたまりの本文に前後の行があるときは、一時的な索引を消し、
-# 錠を返して終了コード69で終わる
-_kp_ss_spec_changed() { # <作業フォルダ W> <feature> <origin/main のコミット> <いまの作業フォルダ>
-    local w="$1" main="$3" me="$4" dir=".kiro/specs/$2"
-    local head out tree snap base wgit judged rc
-    head=$(git -C "$w" rev-parse --verify HEAD 2>&1) || _kp_ss_spec_fail "$w" "HEAD を読むこと" "$head"
-
-    if [ ! -e "$w/$dir" ] && ! git -C "$w" cat-file -e "$head:$dir" 2>/dev/null; then
-        # 1. spec のディレクトリが、W の中身にも HEAD の木にも無ければ、W の HEAD を S とする
-        #    (W が spec のディレクトリを消してコミットしていれば、分かれ目から S までの差分に出る)
-        snap=$head
-    else
-        # 2. W の git のディレクトリに置いた一時的な索引に W の HEAD を読み込み、spec のディレクトリだけを載せて、
-        #    一時的なコミット S を作る
-        wgit=$(git -C "$w" rev-parse --path-format=absolute --git-dir 2>&1) \
-            || _kp_ss_spec_fail "$w" "git のディレクトリを読むこと" "$wgit"
-        _KP_SS_SPEC_IDX="${wgit//\\//}/kp-check-spec-index.$$"
-        rm -f "$_KP_SS_SPEC_IDX"
-        out=$(GIT_INDEX_FILE="$_KP_SS_SPEC_IDX" git -C "$w" read-tree "$head" 2>&1) \
-            || _kp_ss_spec_fail "$w" "一時的な索引に HEAD を読み込むこと" "$out"
-        out=$(GIT_INDEX_FILE="$_KP_SS_SPEC_IDX" git -C "$w" add -A -- "$dir" 2>&1) \
-            || _kp_ss_spec_fail "$w" "一時的な索引に spec のディレクトリを載せること" "$out"
-        tree=$(GIT_INDEX_FILE="$_KP_SS_SPEC_IDX" git -C "$w" write-tree 2>&1) \
-            || _kp_ss_spec_fail "$w" "一時的な索引の木を作ること" "$tree"
-        # S はどのブランチにも載せない一時的なコミットなので、作者は固定の名前にする
-        snap=$(GIT_AUTHOR_NAME=keirekipro-parallel GIT_AUTHOR_EMAIL=keirekipro-parallel@localhost \
-            GIT_COMMITTER_NAME=keirekipro-parallel GIT_COMMITTER_EMAIL=keirekipro-parallel@localhost \
-            git -C "$w" commit-tree --no-gpg-sign -p "$head" -m "keirekipro-parallel check-spec $2" "$tree" 2>&1) \
-            || _kp_ss_spec_fail "$w" "spec の中身を一時的なコミットにまとめること" "$snap"
-    fi
-
-    # 3. S と origin/main の分かれ目のコミット M を求める
-    base=$(git -C "$me" merge-base "$main" "$snap" 2>&1) \
-        || _kp_ss_spec_fail "$w" "origin/main との分かれ目を求めること" "$base"
-    # 3 と 4. M から S までに変わった spec のファイルごとに、W の変更が origin/main に中身として入っているかを、
-    #    変更のかたまりを M の行の位置で比べて判定する(_KP_SS_PL_SPEC_JUDGE)
-    judged=$(perl -e "$_KP_SS_PL_SPEC_JUDGE" -- "$me" "$base" "$snap" "$main" "$dir" 2>&1)
-    rc=$?
-    case "$rc" in
-        0 | 1) ;;
-        2) _kp_ss_spec_fail "$w" "${judged%%$'\x1f'*}" "${judged#*$'\x1f'}" ;;
-        3)
-            _kp_ss_spec_rm_index
-            _kp_ss_die69 "[parallel] 調べられない: 作業フォルダ $w の spec のファイル $judged の差分のかたまりに、前後の行(空白で始まる行)か読めない行が入っていて、変更のかたまりを比べられない"
-            ;;
-        *) _kp_ss_spec_fail "$w" "spec の変更のかたまりを比べること" "$judged" ;;
-    esac
-
-    # 5. 一時的な索引を消す
-    _kp_ss_spec_rm_index
-    [ "$rc" = 1 ]
-}
-
-kp_session_check_spec() {
-    local feature="" have_feature=0 n="" session="" state sid me key ic main gone_sessions wl cand w by_rsv els out rsv
-    local -a found=()
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            --issue)
-                [ $# -ge 2 ] || _kp_ss_usage "--issue の値が無い"
-                n=$(_kp_ss_issue_number "$2") || exit $?
-                shift 2
-                ;;
-            --session)
-                [ $# -ge 2 ] || _kp_ss_usage "--session の値が無い"
-                session=$2
-                shift 2
-                ;;
-            -*) _kp_ss_usage "知らないオプション $1" ;;
-            *)
-                [ "$have_feature" = 0 ] || _kp_ss_usage "引数が多い: $1"
-                feature=$1
-                have_feature=1
-                shift
-                ;;
-        esac
-    done
-    [ -n "$feature" ] && [ -n "$n" ] || _kp_ss_usage "check-spec <feature> --issue <N> [--session <ID>]"
-    # 名前は英小文字・数字・ハイフンだけ(ロケールによらないよう、文字を並べて比べる)
-    case "$feature" in
-        *[!abcdefghijklmnopqrstuvwxyz0123456789-]*)
-            _kp_ss_usage "spec の名前 '$feature' に、英小文字・数字・ハイフンのほかの文字が含まれる"
-            ;;
-    esac
-
-    state=$(kp_state_dir) || exit $?
-    sid=$(kp_session_id "${session:-${KP_SESSION_ID:-}}") || exit $?
-    me=$(kp_folder) || exit $?
-    key=$(kp_folder_key) || exit $?
-    ic=$(git config --get core.ignorecase 2>/dev/null)
-
-    # 1. origin/main を読む
-    main=$(git rev-parse --verify -q 'refs/remotes/origin/main^{commit}') \
-        || _kp_die69 "[parallel] 調べられない: origin/main が手元に無い"
-
-    # 2. ここから JSON を作り終えるまで、記録の錠の中で調べる
-    _kp_ss_lock "$state"
-
-    # 作業フォルダが無くなったセッションの記録(prune が消し終えるまで残す記録)は作業中に数えない
-    gone_sessions=$(_kp_ss_gone_sessions "$state") \
-        || _kp_ss_die69 "[parallel] 調べられない: 作業フォルダの一覧から、無くなったセッションの記録を見分けられない"
-    wl=$(git worktree list --porcelain 2>&1) \
-        || _kp_ss_die69 "[parallel] 調べられない: 作業フォルダの一覧(git worktree list)を取れない: $(_kp_ss_one_line "$wl")"
-
-    # 3. いまの作業フォルダでない作業フォルダ(ディレクトリがあり bare でないもの)のうち、作業中のセッション
-    #    (このセッションのIDの記録を除く)があるものを、
-    #    「作業フォルダ \x1f 予約で直しているときの要素の JSON の配列(予約に当たらなければ -) \x1f 要素の JSON の配列」
-    #    の行で出す。要素は、その作業フォルダの作業中のセッションごとに1つ。
-    # 5. spec の予約 specs/<feature>.json の folder がその作業フォルダで、session_id がその作業フォルダの作業中の
-    #    セッションのIDで、updated_at から600秒たっていなければ、予約で直している(reason は starting)
-    cand=$(perl -MJSON::PP -e "$_KP_SS_PL_ACTIVE" -e '
-        use strict; use warnings;
-        my ($state, $sid, $me, $me_key, $ic, $gone_list, $wl, $feature) = @ARGV;
-        utf8::decode($_) for ($state, $sid, $me, $wl);
-        ($KP_IC, $KP_ME_KEY) = ($ic, $me_key);
-        $KP_ME_ID = norm($me);
-
-        my (@worktrees, $cur);
-        for my $line (split /\r?\n/, $wl) {
-            if ($line =~ /\Aworktree (.+)\z/) {
-                $cur = { path => $1 };
-                push @worktrees, $cur;
-            } elsif ($cur && $line =~ m{\Abranch refs/heads/(.+)\z}) {
-                $cur->{branch} = $1;
-            } elsif ($cur && $line eq "bare") {
-                $cur->{bare} = 1;
-            }
-        }
-        my @sessions = load_sessions($state, $gone_list);
-        my $ix = active_index(load_dir("$state/issues"));
-        my $enc = JSON::PP->new->utf8->canonical;
-
-        # 600秒以内の spec の予約(無いとき、壊れているとき、session_id が空のとき、updated_at が負でない整数でないとき、
-        # 古いときは undef)
-        my $rsv = load("$state/specs/$feature.json");
-        if ($rsv) {
-            my $at = $rsv->{updated_at};
-            $rsv = undef unless length str($rsv->{session_id})
-                && defined $at && $at =~ /\A[0-9]+\z/ && time() - $at < 600;
-        }
-
-        for my $w (grep { !$_->{bare} && -d $_->{path} } @worktrees) {
-            my $fid = norm($w->{path});
-            # その worktree のセッションの作業フォルダ(外の作業フォルダなら、開いた会話の作業フォルダ)
-            my $sfid = norm(gate_origin($w->{path}, $w->{branch}) // $w->{path});
-            next if $sfid eq $KP_ME_ID;
-            my @active = sort by_start
-                grep { in_folder($_, $sfid) && str($_->{session_id}) ne $sid && is_active($_, $ix) } @sessions;
-            next unless @active;
-            my $starting = $rsv && norm(str($rsv->{folder})) eq $fid
-                && grep { str($_->{session_id}) eq str($rsv->{session_id}) } @active;
-            my @els = map { +{
-                folder => $w->{path},
-                session_id => $_->{session_id},
-                started_at => $_->{started_at},
-                last_seen => $_->{last_seen},
-                issue => issue_of($_, $ix),
-                reason => "changes",
-            } } @active;
-            my $by_rsv = $starting ? $enc->encode([ map { +{ %$_, reason => "starting" } } @els ]) : "-";
-            my $path = $w->{path};
-            utf8::encode($path);
-            print $path, "\x1f", $by_rsv, "\x1f", $enc->encode(\@els), "\n";
-        }
-    ' -- "$state" "$sid" "$me" "$key" "$ic" "$gone_sessions" "$wl" "$feature") \
-        || _kp_ss_die69 "[parallel] 調べられない: セッションの記録と作業フォルダの一覧を読めない"
-
-    # 4. 作業中のセッションがある作業フォルダ W ごとに、W が spec を直しているかを判定する。
-    #    4(変更)と5(予約)の両方に当たるときは、reason を changes にする。
-    # 6. 直している W の作業中のセッションを、すべて要素にする
-    while IFS=$'\x1f' read -r -u 3 w by_rsv els; do
-        [ -n "$w" ] || continue
-        if _kp_ss_spec_changed "$w" "$feature" "$main" "$me"; then
-            found+=("$els")
-        elif [ "$by_rsv" != - ]; then
-            found+=("$by_rsv")
-        fi
-    done 3<<<"$cand"
-
-    # 要素を started_at の古い順に並べる。開いた会話の作業フォルダと外の作業フォルダの両方で同じセッションが当たったら、
-    # reason が changes のもの、どちらも同じなら外の作業フォルダ(開いた会話の作業フォルダの下にあり、パスが長い)のものを残す
-    out=$(perl -MJSON::PP -e "$_KP_SS_PL_ACTIVE" -e '
-        use strict; use warnings;
-        my $json = JSON::PP->new->utf8->canonical;
-        my %by_sid;
-        for my $e (sort {
-            ($a->{reason} eq "changes") <=> ($b->{reason} eq "changes")
-                or length $a->{folder} <=> length $b->{folder}
-        } map { @{ $json->decode($_) } } @ARGV) {
-            $by_sid{ str($e->{session_id}) } = $e;
-        }
-        print $json->encode({ conflicts => [ sort by_start values %by_sid ] }), "\n";
-    ' -- "${found[@]}") || _kp_ss_die69 "[parallel] 調べられない: 調べの結果を JSON にできない"
-
-    # 7. 要素が1つも無ければ、錠の中で spec の予約を書く(要素があれば書かない)
-    if [ "${#found[@]}" = 0 ]; then
-        rsv="$state/specs/$feature.json"
-        { mkdir -p "$state/specs" 2>/dev/null \
-            && kp_json_write "$rsv" feature="$feature" folder="$me" session_id="$sid" issue:="$n" \
-                updated_at:="$(date +%s)"; } \
-            || _kp_ss_die69 "[parallel] 調べられない: spec $feature の予約を $rsv に書けない"
-    fi
-
-    # 8. 錠を返してから JSON を出す
-    _kp_ss_unlock
-    printf '%s\n' "$out"
-}
-
-kp_session_spec_names() {
-    [ $# -eq 0 ] || _kp_ss_usage "spec-names は引数を取らない"
-    kp_state_dir >/dev/null || exit $?
-    local w d
-    _kp_ss_worktree_paths | while IFS= read -r w; do
-        for d in "$w"/.kiro/specs/*/; do
-            [ -d "$d" ] || continue
-            basename "$d"
-        done
-    done | LC_ALL=C sort -u
-}
-
 kp_session_folder_kind() {
     local gd common
     [ $# -eq 0 ] || _kp_ss_usage "folder-kind は引数を取らない"
@@ -1712,13 +1185,11 @@ kp_session_main() {
         check-start) kp_session_check_start "$@" ;;
         claim) kp_session_claim "$@" ;;
         end) kp_session_end "$@" ;;
-        spec-names) kp_session_spec_names "$@" ;;
         prune) kp_session_prune "$@" ;;
         takeover) kp_session_takeover "$@" ;;
-        check-spec) kp_session_check_spec "$@" ;;
         folder-kind) kp_session_folder_kind "$@" ;;
         entered-worktree) kp_session_entered_worktree "$@" ;;
-        *) _kp_ss_usage "サブコマンドは check-start / claim / end / takeover / check-spec / spec-names / folder-kind / entered-worktree / prune のどれか" ;;
+        *) _kp_ss_usage "サブコマンドは check-start / claim / end / takeover / folder-kind / entered-worktree / prune のどれか" ;;
     esac
 }
 

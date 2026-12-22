@@ -98,7 +98,7 @@ func migrationFS(t *testing.T) fs.FS {
 }
 
 // flywayHistory は、開発環境のデータベースで Flyway が書いた flyway_schema_history の行である。
-// 検査の値は、research.md の「Flyway の検査の値」に書いた7つの値である。
+// 検査の値は、Flyway が書いた7つの値をそのまま写したもので、このリポジトリのコードで計算した値ではない。
 var flywayHistory = []historyFixture{
 	{rank: 1, version: "1", description: "create tables", typ: "SQL", script: "V1__create_tables.sql", checksum: int64(307357257), success: true},
 	{rank: 2, version: "2", description: "insert mst data", typ: "SQL", script: "V2__insert_mst_data.sql", checksum: int64(-1507682078), success: true},

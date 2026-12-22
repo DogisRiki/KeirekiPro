@@ -191,7 +191,7 @@ MAIN=$(git -C "$MAIN_DIR" rev-parse --show-toplevel)
 WT=$(git -C "$WT_DIR" rev-parse --show-toplevel)
 STATE="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)/keirekipro-parallel"
 
-# 期待値の計算(design.md の規則どおりに求める)
+# 期待値の計算(lib.sh の関数を呼ばず、別に求める)
 fkey() {
     local f
     f=$(git -C "$1" rev-parse --show-toplevel)

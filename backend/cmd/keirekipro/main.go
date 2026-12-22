@@ -214,7 +214,7 @@ func run(ctx context.Context, d deps) int {
 	}
 	defer pool.Close()
 
-	// AWS のクライアントは、まとまりの spec が、機能のパッケージに渡す。本番の Redis につなぐトークンも作るので、Redis より先に作る
+	// AWS のクライアントは、機能のパッケージに渡す。本番の Redis につなぐトークンも作るので、Redis より先に作る
 	clients, err := d.newAWS(ctx, cfg.AWS)
 	if err != nil {
 		return fail(logger, "startup_failed", "AWS のクライアントを作れません", err)

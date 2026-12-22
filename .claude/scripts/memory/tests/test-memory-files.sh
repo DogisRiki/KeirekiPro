@@ -339,6 +339,26 @@ case_origins_found() {
 addcase origins_found
 
 # shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
+case_origins_mention_only() {
+    p="$MEMDIR/a.md"
+    f="$(logdir "$REPO")/s1.jsonl"
+    # 名前は出るが書き込みでない行(読んだ行と、読んだ結果と、名前を書いた文)は、書き込みとして数えない
+    logline "$f" "$REPO" 2026-10-20T10:00:00Z use t0 Read "$p"
+    logline "$f" "$REPO" 2026-10-20T10:00:10Z result t0 "$p" text
+    logline "$f" "$REPO" 2026-10-20T10:01:00Z dev 'a.md に "type":"tool_use" と "name":"Write" と書いてある'
+    logline "$f" "$REPO" 2026-10-20T10:02:00Z dev '覚えて'
+    logline "$f" "$REPO" 2026-10-20T10:03:00Z use t1 Write "$p"
+    logline "$f" "$REPO" 2026-10-20T10:03:10Z result t1 "$p" create
+    # b.md は、読んだだけで書き込みが無い
+    logline "$f" "$REPO" 2026-10-20T10:04:00Z use t2 Read "$MEMDIR/b.md"
+    out=$(perl "$PL" origins a.md b.md)
+    check "名前が出るだけの行を書き込みとして数えず、最も早い書き込みまでの開発者の文を返す" \
+        "$?|$(printf '%s' "$out" | pj 'join "|", map { my $o = $_; join ",", $o->{name}, $o->{found} ? $o->{written_on} : $o->{reason}, map { $_->{at} } @{ $o->{utterances} // [] } } @{ $d->{origins} }')" \
+        "0|a.md,2026-10-20,2026-10-20T10:01:00Z,2026-10-20T10:02:00Z|b.md,no-write"
+}
+addcase origins_mention_only
+
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_origins_windows_path() {
     # Git Bash の HOME は /c/… の形で、記録の file_path は C:\… の形である
     # 一時のディレクトリは Git Bash では /tmp/… の形で返るので、C:/… の形から /c/… の形を作る

@@ -197,7 +197,7 @@ MAIN=$(git -C "$MAIN_DIR" rev-parse --show-toplevel)
 WT=$(git -C "$WT_DIR" rev-parse --show-toplevel)
 STATE="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)/keirekipro-parallel"
 
-# 期待値の計算(design.md の規則どおりに求める)
+# 期待値の計算(lib.sh の関数を呼ばず、別に求める)
 fkey() {
     local f
     f=$(git -C "$1" rev-parse --show-toplevel)
@@ -835,7 +835,7 @@ t_trap_release() {
 }
 
 # =====================================================================
-# backend の領域(backend-go-replacement の要件6.3)
+# backend の領域
 # =====================================================================
 t_backend_area() {
     local line
@@ -927,7 +927,7 @@ echo "--- そのセッションの作業フォルダを検査する(要件2.1)"
 run_test "worktree で呼ぶとその最上位で -p keirekipro run --rm --no-deps と枠のラベルが渡る" t_worktree_run
 run_test "領域が frontend backend terraform のどれでもなければ終了コード69になる" t_unknown_area
 
-echo "--- backend の領域(backend-go-replacement の要件6.3)"
+echo "--- backend の領域"
 run_test "backend の領域で make check を動かす" t_backend_area
 run_test "backend の make check が通ったときだけ記録を書く" t_backend_gate_record
 run_test "backend に /repo を差し込まない" t_backend_no_extra_mount

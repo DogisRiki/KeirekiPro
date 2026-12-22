@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の sweep ジョブで、1時間ごとに、Claude の変更の PR と知らせの Issue の後始末をするスクリプト
-# (design.md の claude-auto-fix-sweep.sh の節)
-#
+# claude-auto-fix の sweep ジョブで、1時間ごとに、Claude の変更の PR と知らせの Issue の後始末をするスクリプト#
 # 使い方: claude-auto-fix-sweep.sh(引数なし)
 #   環境変数 GITHUB_REPOSITORY(owner/name)・GITHUB_REPOSITORY_OWNER・GH_TOKEN(sweep ジョブの GITHUB_TOKEN)が要る。
 #   期待一覧は CAF_REQUIRED_CHECKS で替えられる(既定は .github/audit/required-checks.json)。

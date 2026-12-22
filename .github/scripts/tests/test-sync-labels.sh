@@ -787,7 +787,7 @@ all_gh_calls_time_limited() {
 }
 expect "gh の呼び出しをすべて60秒で打ち切る" all_gh_calls_time_limited
 
-# --- リポジトリの labels.json で、今の GitHub のラベルを合わせる(design の「移行」)-----------------
+# --- リポジトリの labels.json で、今の GitHub のラベルを合わせる -----------------
 # 今の GitHub: 最初からある9個(bug など)と、そのほかのラベル(6個は色が大文字)
 cat >"$WORK/defaults.json" <<'JSON'
 [

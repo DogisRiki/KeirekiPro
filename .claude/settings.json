@@ -119,7 +119,7 @@
                     {
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/usage-hook.sh\"",
-                        "timeout": 10
+                        "timeout": 30
                     }
                 ]
             }
@@ -146,13 +146,18 @@
         ],
         "PreToolUse": [
             {
-                "matcher": "Bash",
+                "matcher": "Bash|PowerShell",
                 "hooks": [
                     {
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/protect-main.sh\"",
                         "timeout": 15
-                    },
+                    }
+                ]
+            },
+            {
+                "matcher": "Bash",
+                "hooks": [
                     {
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-issue-labels.sh\"",
@@ -169,16 +174,6 @@
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-encoding.sh\"",
                         "timeout": 15
-                    }
-                ]
-            },
-            {
-                "matcher": "SubagentHandback",
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/record-spec-review.sh\"",
-                        "timeout": 20
                     }
                 ]
             },
@@ -209,15 +204,6 @@
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-verify-before-stop.sh\"",
                         "timeout": 20
-                    }
-                ]
-            },
-            {
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-spec-review-before-stop.sh\"",
-                        "timeout": 30
                     }
                 ]
             },
@@ -302,28 +288,7 @@
                 ]
             }
         ],
-        "UserPromptExpansion": [
-            {
-                "matcher": "kiro-spec-design|kiro-spec-tasks|kiro-impl",
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/notify-spec-review.sh\"",
-                        "timeout": 20
-                    }
-                ]
-            }
-        ],
         "UserPromptSubmit": [
-            {
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/notify-spec-review.sh\"",
-                        "timeout": 20
-                    }
-                ]
-            },
             {
                 "hooks": [
                     {
@@ -353,16 +318,6 @@
             }
         ],
         "SubagentStop": [
-            {
-                "matcher": "spec-reviewer",
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/record-spec-review.sh\"",
-                        "timeout": 20
-                    }
-                ]
-            },
             {
                 "hooks": [
                     {

@@ -444,7 +444,7 @@ t_ignored_files_not_counted() {
 }
 
 # ---------------------------------------------------------------------
-# backend の領域の記録(backend-go-replacement の要件6.3)
+# backend の領域の記録
 
 t_backend_files_use_backend_record() {
     # git が追っていない新しいフォルダの中の Go のファイルも、backend の領域のファイルとして見分ける
@@ -465,7 +465,7 @@ t_backend_files_use_backend_record() {
 }
 
 # ---------------------------------------------------------------------
-# 外の作業フォルダ(gate-config-change-without-hand-placing の要件1.2)
+# 外の作業フォルダ
 
 t_outside_change_blocks() {
     # 会話の作業フォルダには変更が無い
@@ -548,10 +548,10 @@ run_test "検査のあとにファイルを領域の外へ移すと止める" t_
 run_test "コマンドの1つでも、いまの中身で通っていなければ止める" t_one_command_on_old_content_blocks
 run_test "git が除外するファイルが増えても、検査済みのままにする" t_ignored_files_not_counted
 
-echo "--- backend の領域の記録(backend-go-replacement の要件6.3)"
+echo "--- backend の領域の記録"
 run_test "backend の変更に backend の記録を求める" t_backend_files_use_backend_record
 
-echo "--- 外の作業フォルダ(gate-config-change-without-hand-placing の要件1.2)"
+echo "--- 外の作業フォルダ"
 run_test "外の作業フォルダにコミットしていない変更があると止める" t_outside_change_blocks
 run_test "外の作業フォルダの記録を同じ決まりで調べる" t_outside_uses_outside_record
 run_test "会話の作業フォルダと外の作業フォルダの両方の領域を、分けて挙げる" t_both_folders_listed
