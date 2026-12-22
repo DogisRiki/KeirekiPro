@@ -436,8 +436,6 @@ sub with_lock_dir {
         Time::HiRes::sleep(0.2);
     }
     push @LOCKS, { dir => $dir, touched => Time::HiRes::time(), pid => $$ };
-    # 止められたときも錠を残さない(残った錠は、古いとみなす時間のあとにほかの呼び出しが取り直す)。
-    # 子は、親から受け継いだ錠を外さない
     my $stop = sub { rmdir $_->{dir} for grep { $_->{pid} == $$ } @LOCKS; exit 1 };
     local $SIG{INT}  = $stop;
     local $SIG{TERM} = $stop;
@@ -449,7 +447,6 @@ sub with_lock_dir {
     return $rc;
 }
 
-# 錠を持って読んでいる間、錠の時刻を直す間隔ごとに、錠のディレクトリの時刻を今の時刻に直す
 # 大きな記録を読むのに古いとみなす時間より長くかかっても、ほかの呼び出しが錠を取り直さないようにするため。
 # 親は子の終わりを待つ間に時刻を直せないので、親から受け継いだ全体の錠の時刻は、子が直す
 sub keep_lock {
@@ -663,7 +660,6 @@ sub read_record {
     }
     my $size = -s $path;
     $size = 0 unless defined $size;
-    # ファイルが小さくなったか、抜き出し方の版が古ければ、抜き出した記録を消して最初から読み直す
     if (!$pos || $size < $pos->{size} || $pos->{offset} > $size
         || !defined $pos->{version} || $pos->{version} ne EXTRACT_VERSION) {
         $pos = { offset => 0, size => 0, skipped => 0 };

@@ -364,7 +364,6 @@ t_fail_other_events() {
     [ "$bad" -eq 0 ]
 }
 
-# かかった秒数を G_SECS に置く
 run_guard_slow_git() { # <見張りのプログラム> <時間の上限の秒数。空なら既定のまま> <イベント> <JSON>
     local start
     G_OUT="$CASE_DIR/out.txt"

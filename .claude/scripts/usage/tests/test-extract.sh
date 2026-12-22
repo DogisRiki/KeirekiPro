@@ -1035,7 +1035,7 @@ done
 nrun() { HOME="$NHOME" USERPROFILE="$NHOME" LOCALAPPDATA="$NLOCAL" perl "$EXTRACT" --state "$NSTATE" --all "$@" --repo "$REPO"; }
 nsum() { cat "$NX/nw1.pos" "$NX/nw1.jsonl" "$NX/nw2.pos" "$NX/nw2.jsonl" "$NX/desktop.jsonl" | cksum; }
 nrun --skip-locked
-# nw1 は続きの行がある記録、nw2 は会話の記録のファイルが消えた記録。どちらにも、書き直す対象の unknown の行を置く
+# 新しい版の記録では unknown の行も書き直さないことを確認するために、今の版の記録なら書き直す $UH の行を置く
 for k in nw1 nw2; do
     perl -MJSON::PP -i -0pe '$_ = do { my $d = decode_json($_); $d->{version} += 1; encode_json($d) }' "$NX/$k.pos"
     addline "$NX/$k.jsonl" "$UH"

@@ -394,8 +394,7 @@ sub time_left {
     return $left > 1 ? $left : 1;
 }
 
-# フックの時間の上限が来ると、Claude Code は点検の結果を待たないので、その前に自分で終わる。
-# $current は [イベント, フックの入力, 共通の git のフォルダ] を返すコード
+# フックの時間の上限が来ると、Claude Code は点検の結果を待たないので、その前に自分で終わる
 sub start_time_limit {
     my ($current) = @_;
     # git_out は標準エラーを捨てている間があるので、止めた理由を書く先を控えておく
