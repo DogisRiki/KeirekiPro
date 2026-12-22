@@ -47,14 +47,6 @@
       "previous_names": ["documentation"]
     },
     {
-      "name": "retrospective",
-      "group": "kind",
-      "description": "ゲートすり抜けの振り返り(月次監査の棚卸し対象)",
-      "color": "0e8a16",
-      "area_required": false,
-      "selection_rule": "振り返りの手順(`/retrospective`)で起票する Issue にだけ付ける"
-    },
-    {
       "name": "area/app",
       "group": "area",
       "description": "利用者が使う画面・API・データベースの中身",
