@@ -14,8 +14,8 @@
 #     最新版とサポート期限の取得。curl と gh は PATH の先頭の偽物に置き換える
 #     (応答の値の変換、複数の系列、タグの選び方、取得の失敗の「取得できず」と
 #     表の下の理由、curl の呼び出しに認証ヘッダが無いこと)
-#   - 実行の全体。スクリプトを仮のリポジトリに写して実行し、振り返りのIssueの
-#     件数、台帳のIssueの探し方と作成、コメントの本文の形(先頭行のメンション)、
+#   - 実行の全体。スクリプトを仮のリポジトリに写して実行し、台帳のIssueの
+#     探し方と作成、コメントの本文の形(先頭行のメンション)、
 #     終了コード(書けたら 0、書けない・設定や環境変数の不足は 2)を確かめる
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
 #
@@ -973,11 +973,9 @@ chmod +x "$WORK/mainbin/gh"
 
 # 応答の名前
 R_LEDGER_LIST="gh_repos_owner_repo_issues_state_all_per_page_100"
-R_RETRO_LABEL="gh_repos_owner_repo_labels_retrospective"
-R_RETRO_LIST="gh_repos_owner_repo_issues_labels_retrospective_state_all_per_page_100"
 
 # 呼び出しの記録と写した本文を空にし、台帳のIssue(#7)がある状態にする。
-# 外部の取得元と振り返りのIssueの応答は置かない(置かなければ 404)
+# 外部の取得元の応答は置かない(置かなければ 404)
 reset_main() {
     reset_stub
     rm -f "$WORK/posted/"*
@@ -1034,15 +1032,12 @@ line_before() {
 # 台帳の操作と読み取り以外の gh の呼び出しの回数(要件6-3)
 other_gh_calls() {
     grep '^gh ' "$WORK/calls.log" |
-        grep -cvE '^gh (api (repos/[^ ]+/releases/latest|repos/owner/repo/labels/retrospective|--paginate repos/owner/repo/issues\?[^ ]+|-X POST repos/owner/repo/issues/[0-9]+/assignees -f assignees\[\]=owner)|issue create --repo owner/repo |issue comment [0-9]+ --repo owner/repo )'
+        grep -cvE '^gh (api (repos/[^ ]+/releases/latest|--paginate repos/owner/repo/issues\?[^ ]+|-X POST repos/owner/repo/issues/[0-9]+/assignees -f assignees\[\]=owner)|issue create --repo owner/repo |issue comment [0-9]+ --repo owner/repo )'
 }
 
-# --- 台帳があり、振り返りのラベルがあり、PR が混ざる ---
+# --- 台帳がある ---
 reset_main
 ok_externals
-resp "$R_RETRO_LABEL" 200 '{"name":"retrospective"}'
-resp "$R_RETRO_LIST" 200 '[{"number":1,"state":"open"},{"number":2,"state":"closed"},{"number":3,"state":"open","pull_request":{}}]
-[{"number":4,"state":"closed"},{"number":5,"state":"open","pull_request":{}},{"number":6,"state":"open"}]'
 run_main "$WORK/main-targets.json"
 check_rc 0 "$MAIN_EXIT" "台帳にコメントを書けたら終了コード 0(要件2-8)"
 check_eq "1" "$(gh_calls '^gh issue comment 7 ')" "既存の台帳のIssue(#7)に1回コメントする(要件2-2)"
@@ -1064,54 +1059,17 @@ check_eq "| Node.js | ${NODE_ROW_USED} | 26.10.0 | 24: 2028-04-30<br>22: 2027-04
     "$(sed -n 5p "$COMMENT" 2>/dev/null)" "表の行は設定ファイルの対象の順"
 check_eq "4" "$(grep -c '^|' "$COMMENT" 2>/dev/null)" "表は見出しの2行と対象ごとの1行"
 check_eq "0" "$(grep -c '^取得できなかった欄の理由:' "$COMMENT" 2>/dev/null)" "全て取得できたときは理由の見出しを出さない"
-check_has "振り返りのIssue: 全4件(未完了2件)" "$(cat "$COMMENT" 2>/dev/null)" \
-    "振り返りのIssueの件数は PR を除き、ページをまたいで全件と未完了を数える(要件1-6)"
 check_has "$RUN_URL" "$(cat "$COMMENT" 2>/dev/null)" "コメントに実行へのリンクを載せる"
 table_end=$(grep -n '^|' "$COMMENT" 2>/dev/null | tail -n 1 | cut -d: -f1)
-retro_at=$(line_of "振り返りのIssue:" "$COMMENT")
 link_at=$(line_of "$RUN_URL" "$COMMENT")
-if [ "${table_end:-0}" -gt 0 ] && [ "$retro_at" -gt "$((table_end + 1))" ] && [ "$link_at" -gt "$retro_at" ]; then
-    pass "表の下に空行を置いてから振り返りの件数、その後に実行へのリンクを置く"
+if [ "${table_end:-0}" -gt 0 ] && [ "$link_at" -eq "$((table_end + 2))" ]; then
+    pass "表の下に1行だけ空けて、実行へのリンクを置く"
 else
-    fail "表の下に空行を置いてから振り返りの件数、その後に実行へのリンクを置く(表の終わり ${table_end:-なし} / 振り返り ${retro_at} / リンク ${link_at})"
+    fail "表の下に1行だけ空けて、実行へのリンクを置く(表の終わり ${table_end:-なし} / リンク ${link_at})"
 fi
-check_eq "" "$(line_before "$retro_at" "$COMMENT")" "表と振り返りの件数の間に空行を置く"
-check_eq "" "$(line_before "$link_at" "$COMMENT")" "振り返りの件数と実行へのリンクの間に空行を置く(1つの段落にしない)"
+check_eq "" "$(line_before "$link_at" "$COMMENT")" "表と実行へのリンクの間に空行を置く"
 check_eq "0" "$(other_gh_calls)" "gh の呼び出しは読み取りと台帳の操作だけ(要件6-3)"
 check_eq "0" "$(grep '^curl ' "$WORK/calls.log" | grep -c 'stub-token')" "実行の全体でも curl に認証情報を渡さない(要件6-1)"
-
-# --- 振り返りのラベルが無い ---
-reset_main
-ok_externals
-run_main "$WORK/main-targets.json"
-check_rc 0 "$MAIN_EXIT" "振り返りのラベルが無くても終了コード 0"
-check_has "振り返りのIssue: 0件(retrospective ラベルが存在しない)" "$(cat "$WORK/posted/comment.txt" 2>/dev/null)" \
-    "振り返りのラベルが無いときは0件とし、ラベルが無いことを書く(要件1-6)"
-check_eq "0" "$(gh_calls 'labels=retrospective')" "ラベルが無いときは Issue の一覧を問い合わせない"
-
-# --- 振り返りの件数を取れない(ラベルの確認と一覧の失敗) ---
-reset_main
-ok_externals
-resp "$R_RETRO_LABEL" 500 '{"message":"Server Error"}'
-run_main "$WORK/main-targets.json"
-check_rc 0 "$MAIN_EXIT" "振り返りのラベルを確かめられなくても終了コード 0"
-check_has "振り返りのIssue: 取得できず(HTTP 500)" "$(cat "$WORK/posted/comment.txt" 2>/dev/null)" \
-    "振り返りのラベルを確かめられないときは「取得できず」と理由を書く(0件にしない)"
-reset_main
-ok_externals
-resp "$R_RETRO_LABEL" 200 '{"name":"retrospective"}'
-resp "$R_RETRO_LIST" 502 '{"message":"Bad Gateway"}'
-run_main "$WORK/main-targets.json"
-check_rc 0 "$MAIN_EXIT" "振り返りのIssueの一覧を取れなくても終了コード 0"
-check_has "振り返りのIssue: 取得できず(HTTP 502)" "$(cat "$WORK/posted/comment.txt" 2>/dev/null)" \
-    "振り返りのIssueの一覧を取れないときは「取得できず」と理由を書く"
-reset_main
-ok_externals
-resp "$R_RETRO_LABEL" 200 '{"name":"retrospective"}'
-resp "$R_RETRO_LIST" 200 '{"message":"not a list"}'
-run_main "$WORK/main-targets.json"
-check_has "振り返りのIssue: 取得できず(形式が想定と違う" "$(cat "$WORK/posted/comment.txt" 2>/dev/null)" \
-    "振り返りのIssueの一覧が配列でないときは「取得できず」と理由を書く"
 
 # --- 台帳のIssueが無い ---
 reset_main
@@ -1138,14 +1096,13 @@ check_eq "1" "$(gh_calls '^gh issue comment 7 ')" "外部の取得元が全て�
 check_has "| Node.js | ${NODE_ROW_USED} | 取得できず | 24: 取得できず<br>22: 取得できず | 24: 取得できず<br>22: 取得できず | 取得できず |" \
     "$(cat "$COMMENT" 2>/dev/null)" "取得できなかった欄は「取得できず」で届ける(要件2-5)"
 reasons_at=$(line_of "取得できなかった欄の理由:" "$COMMENT")
-retro_at=$(line_of "振り返りのIssue:" "$COMMENT")
 link_at=$(line_of "$RUN_URL" "$COMMENT")
-if [ "$reasons_at" -gt 4 ] && [ "$retro_at" -gt "$reasons_at" ] && [ "$link_at" -gt "$retro_at" ]; then
-    pass "表の下に、取得できなかった欄の理由、振り返りの件数、実行へのリンクの順に置く"
+if [ "$reasons_at" -gt 4 ] && [ "$link_at" -gt "$reasons_at" ]; then
+    pass "表の下に、取得できなかった欄の理由、実行へのリンクの順に置く"
 else
-    fail "表の下に、取得できなかった欄の理由、振り返りの件数、実行へのリンクの順に置く(理由 ${reasons_at} / 振り返り ${retro_at} / リンク ${link_at})"
+    fail "表の下に、取得できなかった欄の理由、実行へのリンクの順に置く(理由 ${reasons_at} / リンク ${link_at})"
 fi
-check_eq "" "$(line_before "$retro_at" "$COMMENT")" "理由の箇条書きと振り返りの件数の間に空行を置く(箇条書きに続けない)"
+check_eq "" "$(line_before "$link_at" "$COMMENT")" "理由の箇条書きと実行へのリンクの間に空行を置く(箇条書きに続けない)"
 check_has "- tflint の最新のリリース: HTTP 404" "$(cat "$COMMENT" 2>/dev/null)" "取得できなかった理由をコメントに載せる"
 
 # --- 台帳に書けない ---
