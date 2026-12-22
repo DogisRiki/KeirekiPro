@@ -26,10 +26,13 @@
 #   skipped claude-pr-open    同じ key の Claude の変更の PR が開いている(red-check のほか)
 #           pr-not-open       red-check で、その番号の Claude の変更の PR が開いていない
 #           unfixed-issue     reason が trigger か retry で、状態が unfixed の知らせの Issue が開いている
+#                             (dependabot では、lib-claude-auto-fix.sh の dependabot_retry が retry のときは止めない)
 #           not-stuck         dependabot で、PR が止まった PR の一覧に無い
 #           no-fixable-check  dependabot で、直しても緑にならない検査を除くと赤の検査が残らない
 #           head-moved        dependabot で red-check でないとき、取り込んだ PR の head が、検査を読んだ head と違う
 #           merge-conflict    dependabot で red-check でないとき、PR の head を main にマージするとぶつかる
+#           already-on-main   dependabot で red-check でないとき、PR の変更がすべて main に入っている。
+#                             直すものが無いので Claude を動かさない。PR は update-pr-branches.yaml が main に合わせ直す
 # 知らせの Issue で止めるのは、reason が trigger か retry のときだけにする。
 # red-check も止めると、所有者が手で動かして作った PR が赤になったときに、Claude がその赤を直せない。
 #   gone    target-gone       対象が消えた(見分け方は lib-claude-auto-fix.sh の target_gone)
@@ -136,7 +139,10 @@ if [ "$REASON" = trigger ] || [ "$REASON" = retry ]; then
             ($issues[0] | pages | map(select(.number == $n))[0:1]) + pages' <<<"$comments" 2>/dev/null) ||
             fail "Issue #${n} のコメントの形が違います"
         state=$(issue_state "$KIND" "$KEY" <<<"$list") || fail "Issue #${n} の状態を読めません"
-        [ "$state" != unfixed ] || stop skipped unfixed-issue
+        [ "$state" = unfixed ] || continue
+        [ "$KIND" = dependabot ] || stop skipped unfixed-issue
+        retry=$(dependabot_retry "$KEY" <<<"$list") || fail "PR #${KEY} をもう一度直しに行くかを決められません"
+        [ "$retry" = retry ] || stop skipped unfixed-issue
     done <<<"$numbers"
 fi
 
@@ -213,6 +219,7 @@ if [ -n "$MERGE_HEAD" ]; then
     esac
     tree=$(head -n 1 <<<"$merged")
     git diff --binary --no-ext-diff --no-color "$MAIN_SHA" "$tree" >"$PATCH" || fail "base.patch を書けません"
+    [ -s "$PATCH" ] || stop skipped already-on-main
 fi
 [ -n "$BASE_SHA" ] || BASE_SHA="$MAIN_SHA"
 SUM=$(sha256sum "$PATCH" | cut -d' ' -f1)

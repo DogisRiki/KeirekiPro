@@ -12,7 +12,7 @@
 # claude_pr vuln_branch unfixed_issue container_unfixed unavailable same_day trigger_source manual manual_vuln
 # manual_unfixed manual_stuck retry_unavailable retry_today retry_cancelled retry_origin key_open key_open_none key_closed
 # key_closed_late recollect_filters fails dep_mode dep_green dep_notes dep_unfixable dep_key_open dep_error dep_merged
-# dep_weekly dep_retry dep_manual dep_retry_key dep_weekly_key。
+# dep_weekly dep_retry dep_unfixed_retry dep_manual dep_retry_key dep_weekly_key。
 # =====================================================================
 set -uo pipefail
 
@@ -119,6 +119,12 @@ case "$ep" in
     f="wfruns-${s%%&*}.json"
     [ -f "$FX/$f" ] || printf '{"workflow_runs":[]}' >"$FX/$f"
     ;;
+*/pulls/[0-9]*/files*)
+    # PR が変えるファイル: FX/files-<番号>.json
+    n="${ep##*/pulls/}"
+    f="files-${n%%/*}.json"
+    ;;
+*/compare/*) f=compare.json ;;
 */pulls/[0-9]*)
     # 1つの PR: FX/pull-<番号>.json
     n="${ep##*/pulls/}"
@@ -195,7 +201,7 @@ CW="Scheduled Container Image Vulnerability Scan"
 # 場合ごとに、偽の GitHub を空にする
 reset() {
     rm -f "$FX"/*.jsonl "$FX"/run-*.json "$FX"/comments-*.json "$FX"/checkruns-*.json "$FX"/outcome-*.json \
-        "$FX"/jobs-*.json "$FX"/wfruns-*.json "$FX"/pull-*.json "$FX"/refuse-* \
+        "$FX"/jobs-*.json "$FX"/wfruns-*.json "$FX"/pull-*.json "$FX"/refuse-* "$FX"/files-*.json "$FX/compare.json" \
         "$FAKE_LOG" "$DISPATCH_LOG" "$GITHUB_STEP_SUMMARY"
     export CAF_REQUIRED_CHECKS="$FX/required.json"
     for f in pulls pulls-all pulls-closed issues-caf issues-caf-closed issues-cv codeql-alerts refs dependabot-alerts; do
@@ -1028,6 +1034,64 @@ if want dep_retry; then
     expect_eq "閉じた鍵の Issue を読めなくても、一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" \
         "actions/runs/5090/rerun-failed-jobs"
     expect_eq "閉じた鍵の Issue を読めなかったときは 1 で終わる" "$RC" 1
+fi
+
+if want dep_unfixed_retry; then
+    echo "[dep_unfixed_retry] 直せなかったあとに main が直った Dependabot の PR を、もう一度起動する"
+    # 知らせの Issue の目印に、直せなかったときの main のコミットを書く: unfixed_at <main のコミット> <直せなかった回数>
+    unfixed_at() {
+        local mark="<!-- claude-auto-fix-issue key=dependabot:92 kind=unfixed run=1 main=$1 -->" i notes=()
+        third_unfixed
+        arr "$(issue 707 "$BOT" "知らせ" "$mark")" >"$FX/issues-caf.json"
+        for ((i = 1; i < $2; i++)); do notes+=("$(comment "$BOT" "$mark" "2026-11-1${i}T00:00:00Z")"); done
+        if [ "${#notes[@]}" -gt 0 ]; then arr "${notes[@]}" >"$FX/comments-707.json"; fi
+        printf '[{"filename":"backend/go.mod"},{"filename":"backend/go.sum"}]' >"$FX/files-92.json"
+    }
+    MAIN_AT=1234567890123456789012345678901234567890
+    for mode in retry trigger; do
+        reset
+        two_stuck
+        unfixed_at "$MAIN_AT" 1
+        printf '{"files":[{"filename":".github/scripts/claude-auto-fix-regenerate.sh"}]}' >"$FX/compare.json"
+        if [ "$mode" = retry ]; then run_mode retry; else run_dispatch "$AW" 950; fi
+        expect_eq "${mode}: 終わり方は 0" "$RC" 0
+        expect_eq "${mode}: 直せなかったあとに main で仕組みが直った PR を起動する" "$(dispatched)" "dependabot 91,dependabot 92"
+        expect_eq "${mode}: 入力 reason は ${mode}" "$(input dependabot 92 reason)" "$mode"
+    done
+    : >"$DISPATCH_LOG"
+    run_dispatch "$AW" 950
+    expect_eq "同じ日のうちは、もう一度起動しない" "$(count)" 0
+
+    reset
+    two_stuck
+    unfixed_at "$MAIN_AT" 1
+    printf '{"files":[{"filename":"doc/a.md"}]}' >"$FX/compare.json"
+    run_mode retry
+    expect_eq "main の関わるファイルが変わっていない PR は起動しない" "$(dispatched)" "dependabot 91"
+    if summary_has "起動しなかった: dependabot 92(直せなかったことを知らせる Issue が開いていて、そのあと main の関わるファイルが変わっていない)"; then
+        ok "main の関わるファイルが変わっていないことを GITHUB_STEP_SUMMARY に書く"
+    else
+        ng "main の関わるファイルが変わっていないことを GITHUB_STEP_SUMMARY に書く"
+    fi
+
+    reset
+    two_stuck
+    unfixed_at "$MAIN_AT" 3
+    printf '{"files":[{"filename":"backend/a.go"}]}' >"$FX/compare.json"
+    run_mode retry
+    expect_eq "直せなかった回数が3回の PR は起動しない" "$(dispatched)" "dependabot 91"
+    if summary_has "起動しなかった: dependabot 92(直せなかったことを知らせる Issue が開いていて、直せなかった回数が上限の3回に達した)"; then
+        ok "回数が上限に達したことを GITHUB_STEP_SUMMARY に書く"
+    else
+        ng "回数が上限に達したことを GITHUB_STEP_SUMMARY に書く"
+    fi
+
+    reset
+    two_stuck
+    unfixed_at "$MAIN_AT" 1
+    run_mode retry
+    expect_eq "main の変化を読めない PR は起動せず、ほかの PR は起動する" "$(dispatched)" "dependabot 91"
+    expect_eq "main の変化を読めなければ、失敗で終わる" "$([ "$RC" != 0 ] && echo yes)" yes
 fi
 
 if want dep_manual; then

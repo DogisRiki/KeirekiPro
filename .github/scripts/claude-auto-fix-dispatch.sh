@@ -55,6 +55,9 @@
 #      赤の検査を直す実行(入力 pr を持つ実行)を動かし直すときは、この決まりを掛けない
 #   2. github-actions[bot] が起票した、同じ key の目印を本文に持つ開いている知らせの Issue の状態が
 #      unfixed なら起動しない(要件4の4)。状態が unavailable なら起動する(要件6の2)。
+#      種類 dependabot では、状態が unfixed でも、直せなかったあとに main の関わるファイルが変わり、
+#      直せなかった回数が上限に達していなければ起動する(lib-claude-auto-fix.sh の dependabot_retry)。
+#      止まった原因が main で直ったあとに、所有者の手を待たずに直しに行くためである
 #      この決まりは、trigger と、retry で集め直した対象と、鍵を確かめる1つを4つの集め方から選ぶときに掛ける
 #   3. 同じ表示名の対象ごとの実行が、終わっていないか、UTC の今日に作られていれば起動しない
 #      (manual では、終わっていない実行だけを見る)
@@ -214,9 +217,11 @@ skip() {
 }
 
 # unfixed_issue <種類> <key>
-#   状態が unfixed の知らせの Issue が開いていれば yes、無ければ no を出す。読めなければ1を返す
+#   状態が unfixed の知らせの Issue が開いていて、起動しないときは yes、起動してよいときは no を出す。
+#   種類 dependabot では、yes の代わりに、起動しない理由(dependabot_retry の unchanged・limit・unknown)を出す。
+#   読めなければ1を返す
 unfixed_issue() {
-    local kind="$1" key="$2" numbers n comments list state
+    local kind="$1" key="$2" numbers n comments list state retry
     numbers=$(jq -r --arg bot "$CAF_BOT_LOGIN" --arg mark "claude-auto-fix-issue key=${kind}:${key} " "$_CAF_JQ_PAGES"'
         pages
         | .[] | select((has("pull_request") | not) and (.user.login? // "") == $bot
@@ -230,10 +235,15 @@ unfixed_issue() {
         list=$(jq -c --argjson n "$n" --slurpfile issues "$TMP/issues-caf.json" "$_CAF_JQ_PAGES"'
             ($issues[0] | pages | map(select(.number == $n))[0:1]) + pages' <<<"$comments" 2>/dev/null) || return 1
         state=$(issue_state "$kind" "$key" <<<"$list") || return 1
-        if [ "$state" = unfixed ]; then
+        [ "$state" = unfixed ] || continue
+        if [ "$kind" = dependabot ]; then
+            retry=$(dependabot_retry "$key" <<<"$list") || return 1
+            [ "$retry" != retry ] || continue
+            echo "$retry"
+        else
             echo yes
-            return 0
         fi
+        return 0
     done <<<"$numbers"
     echo no
 }
@@ -313,10 +323,21 @@ consider() {
             err "${label}: 直せなかったことを知らせる Issue を読めません"
             return 0
         }
-        if [ "$st" = yes ]; then
+        case "$st" in
+        no) ;;
+        unchanged)
+            skip "$kind" "$key" "直せなかったことを知らせる Issue が開いていて、そのあと main の関わるファイルが変わっていない"
+            return 0
+            ;;
+        limit)
+            skip "$kind" "$key" "直せなかったことを知らせる Issue が開いていて、直せなかった回数が上限の${CAF_UNFIXED_LIMIT}回に達した"
+            return 0
+            ;;
+        *)
             skip "$kind" "$key" "直せなかったことを知らせる Issue が開いている"
             return 0
-        fi
+            ;;
+        esac
     fi
     if grep -Fxq -- "$name" "$TMP/active.txt" || { [ "$MODE" != manual ] && grep -Fxq -- "$name" "$TMP/today.txt"; }; then
         skip "$kind" "$key" "同じ表示名の実行が、待っているか動いているか、今日すでにある"

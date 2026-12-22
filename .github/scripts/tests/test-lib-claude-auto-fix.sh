@@ -153,6 +153,78 @@ if selected issue_state_latest; then
         "$(latest_marker issue key=npm:lodash@4.17.21 <"$WORK/items.json")"
 fi
 
+if selected dependabot_retry; then
+    # 直せなかったことを知らせる Issue の本文とコメントから、main が直ったあとにもう一度直しに行くかを決める。
+    # gh は、PR が変えるファイル(FILES)と main の変化(CHANGED)を返す関数に替える
+    # shellcheck disable=SC2317,SC2329  # dependabot_retry が名前で呼ぶ
+    gh() {
+        printf '%s\n' "$*" >>"$WORK/retry.calls"
+        case "$*" in
+        *"${FAIL_ON:-none-of-calls}"*) return 1 ;;
+        "api --paginate --slurp repos/o/r/pulls/55/files?per_page=100")
+            jq -nc --arg f "$FILES" '[[$f | split(" ")[] | {filename: .}]]'
+            ;;
+        "api repos/o/r/compare/${MAIN_1}...main" | "api repos/o/r/compare/${MAIN_2}...main")
+            jq -nc --arg f "$CHANGED" '{files: [$f | split(" ")[] | select(. != "") | {filename: .}]}'
+            ;;
+        *) return 1 ;;
+        esac
+    }
+    MAIN_1=1111111111111111111111111111111111111111
+    MAIN_2=2222222222222222222222222222222222222222
+    # 使い方: unfixed_items <目印の main の欄(- なら欄なし)>...  古い順に、目印を1つずつ書いた一覧を出す
+    unfixed_items() {
+        local m day=10 out='[]' line
+        for m in "$@"; do
+            line="key=dependabot:55 kind=unfixed run=$day"
+            [ "$m" = - ] || line="$line main=$m"
+            out=$(jq -c --arg b "<!-- claude-auto-fix-issue $line -->" --arg d "$day" \
+                '. + [{user: {login: "github-actions[bot]"}, created_at: "2026-11-\($d)T00:00:00Z", body: $b}]' <<<"$out")
+            day=$((day + 1))
+        done
+        printf '%s' "$out"
+    }
+    retry_of() { GITHUB_REPOSITORY=o/r dependabot_retry 55 2>"$WORK/err"; }
+    FILES="backend/go.mod backend/go.sum"
+
+    # 2026-12-21 の PR 1269 の場面: 作り直しのスクリプトを直した変更が main に入った
+    for CHANGED in .github/scripts/claude-auto-fix-regenerate.sh .github/scripts/lib-claude-auto-fix.sh \
+        .github/claude-auto-fix/prompt.md .github/workflows/claude-auto-fix-target.yaml .github/actions/claude-auto-fix-base/action.yaml; do
+        expect_eq "main で仕組みのファイル ${CHANGED} が変わったら retry" retry "$(unfixed_items "$MAIN_1" | retry_of)"
+    done
+    CHANGED="README.md backend/internal/user/service.go"
+    expect_eq "main で、PR が変えるファイルと最上位のフォルダが同じファイルが変わったら retry" retry "$(unfixed_items "$MAIN_1" | retry_of)"
+    for CHANGED in "" "frontend/src/App.tsx README.md" ".github/scripts/usage.sh" "backend-tool/x" "doc/.github/scripts/claude-auto-fix-x.sh"; do
+        expect_eq "main の変化が [${CHANGED}] だけなら unchanged" unchanged "$(unfixed_items "$MAIN_1" | retry_of)"
+    done
+    CHANGED=$(seq -f 'doc/%g.md' 299 | tr '\n' ' ' | sed 's/ $//')
+    expect_eq "main の変化が299件で関わるファイルが無ければ unchanged" unchanged "$(unfixed_items "$MAIN_1" | retry_of)"
+    CHANGED="$CHANGED doc/300.md"
+    expect_eq "main の変化が一覧の上限の300件なら retry" retry "$(unfixed_items "$MAIN_1" | retry_of)"
+
+    CHANGED=backend/x.go
+    : >"$WORK/retry.calls"
+    expect_eq "直せなかった回数が2回なら retry" retry "$(unfixed_items "$MAIN_1" "$MAIN_2" | retry_of)"
+    expect_eq "最も新しい目印の main から比べる" 1 "$(grep -c "compare/${MAIN_2}" "$WORK/retry.calls")"
+    expect_eq "古い目印の main からは比べない" 0 "$(grep -c "compare/${MAIN_1}" "$WORK/retry.calls")"
+    expect_eq "直せなかった回数が3回なら limit" limit "$(unfixed_items - "$MAIN_1" "$MAIN_2" | retry_of)"
+    expect_eq "目印に main の欄が無ければ unknown" unknown "$(unfixed_items - | retry_of)"
+    expect_eq "最も新しい目印に main の欄が無ければ unknown" unknown "$(unfixed_items "$MAIN_1" - | retry_of)"
+    expect_eq "目印の main の欄がコミットの形でなければ unknown" unknown "$(unfixed_items main | retry_of)"
+    expect_eq "ほかの利用者が書いた目印を読まず、数えない" retry \
+        "$(unfixed_items "$MAIN_1" |
+            jq -c '. + [range(3) as $i | .[0] | .user.login = "someone" | .created_at = "2026-11-20T00:00:00Z"]' | retry_of)"
+
+    unfixed_items "$MAIN_1" >"$WORK/unfixed.json"
+    export GITHUB_REPOSITORY=o/r
+    FAIL_ON=/files expect_rc1 "PR が変えるファイルを読めなければ失敗する" dependabot_retry 55 <"$WORK/unfixed.json"
+    FAIL_ON=/compare/ expect_rc1 "main の変化を読めなければ失敗する" dependabot_retry 55 <"$WORK/unfixed.json"
+    expect_rc1 "PR の番号の形が違えば失敗する" dependabot_retry '55;x' <"$WORK/unfixed.json"
+    expect_rc1 "一覧が JSON でなければ失敗する" dependabot_retry 55 <<<'not json'
+    unset GITHUB_REPOSITORY
+    unset -f gh
+fi
+
 if selected issue_state_other_user; then
     # ほかの利用者だけが目印を書いた
     jq '[.[] | select(.user.login != "github-actions[bot]")]' "$WORK/items.json" >"$WORK/user-only.json"

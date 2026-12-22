@@ -7,6 +7,10 @@
 #   検査が通っていない PR は選ばれない(main を取り込まれない)
 #   検査が通っていて main より古い PR は選ばれる(main を取り込まれる)
 #   escape-hatch が動いている途中の PR は選ばれない。承認待ちの赤で終わった PR は選ばれる
+#   検査が赤でも、変更がすべて main に入った Dependabot の PR は選ばれる
+#
+# 変更が main に入ったかは git で比べるので、一時フォルダに本物の git のリポジトリを作り、
+# PR のコミットを refs/pull/<番号>/head に置いて確かめる。
 #
 # 対象の PR を決める式(TARGET_FILTER)は、update-pr-branches.yaml から読み取って使う。
 # ワークフローが渡す式そのものを確かめるためである。
@@ -83,6 +87,10 @@ cat >"$WORK/checks.json" <<'JSON'
 ]}
 JSON
 
+# スクリプトを動かすフォルダ。ほかの PR では git を使わないことを確かめるため、ふだんは git のリポジトリでない所で動かす
+RUN_DIR="$WORK/no-git"
+mkdir -p "$RUN_DIR"
+
 # --- 場面の材料 -------------------------------------------------------------------
 reset_scenario() {
     rm -f "$WORK"/stub/*
@@ -123,10 +131,10 @@ run() {
     jq -c '[.]' "$WORK/prs.json" >"$WORK/stub/pulls.json" || exit 1
     [ -z "${NO_PULLS:-}" ] || rm -f "$WORK/stub/pulls.json"
     [ -z "${PULLS_FILE:-}" ] || cp "$PULLS_FILE" "$WORK/stub/pulls.json"
-    PATH="$WORK/bin:$PATH" STUB_DIR="$WORK/stub" STUB_CALLS="$WORK/calls.log" \
+    (cd "$RUN_DIR" && PATH="$WORK/bin:$PATH" STUB_DIR="$WORK/stub" STUB_CALLS="$WORK/calls.log" \
         STUB_UNEXPECTED="$WORK/unexpected.log" GH_TOKEN="${TOKEN-read-token}" REPO="owner/repo" \
         TARGET_FILTER="$USE_FILTER" HEAD_SHA="$HEAD_FILTER" REQUIRED_CHECKS_FILE="$CHECKS_FILE" \
-        bash "$SCRIPT" >"$WORK/out.txt" 2>"$WORK/err.txt"
+        bash "$SCRIPT") >"$WORK/out.txt" 2>"$WORK/err.txt"
     RC=$?
     OUT=$(tr '\n' ' ' <"$WORK/out.txt" | sed 's/ $//')
 }
@@ -276,6 +284,119 @@ set_behind "$SHA_A" 0
 run
 expect "検査が通っていても main の最新を含む PR は選ばれない" 0 ""
 expect_err "main の最新を含む PR は、最新だと出す" "#11: すでに最新です"
+
+# === 変更がすべて main に入った Dependabot の PR は、検査が赤でも選ばれる ================
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.test
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+G="$WORK/git"
+mkdir -p "$G"
+git init -q --bare "$G/origin.git"
+git -C "$G/origin.git" symbolic-ref HEAD refs/heads/main
+git init -q -b main "$G/seed"
+git -C "$G/seed" remote add origin "$G/origin.git"
+# 使い方: commit_file <ファイル> <中身>
+commit_file() {
+    printf '%s\n' "$2" >"$G/seed/$1"
+    git -C "$G/seed" add "$1"
+    git -C "$G/seed" commit -q -m "$1"
+}
+commit_file go.mod 'v1'
+commit_file gen.go 'v1'
+git -C "$G/seed" branch base
+# PR のコミットを作り、SHA を出す。使い方: pr_commit <番号> <ファイル> <中身>
+pr_commit() {
+    git -C "$G/seed" checkout -q --detach base
+    commit_file "$2" "$3"
+    git -C "$G/seed" push -q origin "HEAD:refs/pull/$1/head"
+    git -C "$G/seed" rev-parse HEAD
+}
+SAME=$(pr_commit 31 go.mod v2)
+MORE=$(pr_commit 32 other.txt new)
+CLASH=$(pr_commit 33 go.mod v3)
+# main に、PR 31 の版上げと、赤の原因だった生成したコードの作り直しを一緒に入れる(2026-12-21 の PR 1269 の場面)
+git -C "$G/seed" checkout -q main
+commit_file go.mod v2
+commit_file gen.go v2
+git -C "$G/seed" push -q origin main
+# ワークフローの checkout と同じ、main の最新のコミットだけを持つ clone で動かす
+fresh_clone() {
+    CLONES=$((${CLONES:-0} + 1))
+    RUN_DIR="$G/clone-$CLONES"
+    git clone -q --depth 1 "file://$G/origin.git" "$RUN_DIR"
+}
+DEPENDABOT='.user = {login: "dependabot[bot]"}'
+# 検査が赤で main より古い PR を1件だけ置く。使い方: one_red <番号> <コミット> [<jq で上書きする欄>]
+one_red() {
+    reset_scenario
+    fresh_clone
+    add_pr "$1" "$2" "${3-$DEPENDABOT}"
+    set_runs "$2" build:completed:failure:1 lint:completed:success:2
+    set_behind "$2" 2
+}
+
+one_red 31 "$SAME"
+run
+expect "変更がすべて main に入った Dependabot の PR は、検査が赤でも選ばれる" 0 "31"
+expect_err "変更がすべて main に入った PR は、選んだ理由を出す" "#31: 変更がすべて main に入っていて main より古いため、検査が赤でも合わせます(build)"
+
+one_red 31 "$SAME" '.user = {login: "someone"}'
+run
+expect "Dependabot のほかの利用者の PR は、変更がすべて main に入っていても、検査が赤なら選ばれない" 0 ""
+
+one_red 32 "$MORE"
+run
+expect "変更が main に入っていない Dependabot の PR は、検査が赤なら選ばれない" 0 ""
+expect_err "変更が main に入っていない PR は、通っていない検査の名前を出す" "#32: 検査が通っていないため、合わせません(build)"
+
+one_red 33 "$CLASH"
+run
+expect "main とぶつかる Dependabot の PR は、検査が赤なら選ばれない" 0 ""
+
+one_red 31 "$SAME"
+set_runs "$SAME" build:completed:failure:1 lint:in_progress:-:2
+run
+expect "検査の途中の Dependabot の PR は、変更がすべて main に入っていても選ばれない" 0 ""
+expect_no_call "検査の途中の Dependabot の PR は、main より古いかを調べない" "compare"
+
+one_red 31 "$SAME"
+set_runs "$SAME" build:completed:failure:1
+run
+expect "検査の結果がまだ1つ出ていない Dependabot の PR は選ばれない" 0 ""
+
+one_red 31 "$SAME"
+set_runs "$SAME" build:completed:failure:1 lint:completed:success:2 escape-hatch:in_progress:-:3
+run
+expect "escape-hatch が動いている途中の Dependabot の PR は、変更がすべて main に入っていても選ばれない" 0 ""
+
+one_red 31 "$SAME"
+set_behind "$SAME" 0
+run
+expect "main の最新を含む Dependabot の PR は、検査が赤なら選ばれない(合わせ直しを繰り返さない)" 0 ""
+
+one_red 32 "$SAME"
+run
+expect "検査を読んだあとに新しいコミットが積まれた PR は選ばれない" 0 ""
+
+# 赤の PR が2件あるとき。main の取り込みを1回で済ませ、PR をそれぞれ比べる
+one_red 32 "$MORE"
+add_pr 31 "$SAME" "$DEPENDABOT"
+set_runs "$SAME" build:completed:failure:1 lint:completed:success:2
+set_behind "$SAME" 2
+add_pr 34 "$SHA_A"
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
+set_behind "$SHA_A" 1
+run
+expect "変更が main に入った PR と、検査が通った PR だけが選ばれる" 0 "31 34"
+
+# PR のコミットを取り込めないとき
+one_red 39 "$SAME"
+add_pr 34 "$SHA_A"
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
+set_behind "$SHA_A" 1
+run
+expect "PR のコミットを取り込めなければ、選ばず、ほかの PR を選んでから失敗にする" 1 "34"
+expect_err "PR のコミットを取り込めなければ、その番号を出す" "#39 を判定できませんでした"
+RUN_DIR="$WORK/no-git"
 
 # === 複数の PR ===================================================================
 reset_scenario

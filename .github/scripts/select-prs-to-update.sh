@@ -8,6 +8,10 @@
 #   3. 最新のコミットで、数える検査がすべて通っている
 #   4. escape-hatch が動いている途中でない
 #   5. main より古い
+# 3 を満たさない PR でも、次をすべて満たせば番号を出す。
+#   - Dependabot の PR で、1、2、4、5 を満たす
+#   - 数える検査がすべて終わっている(赤でもよい)
+#   - main を取り込むと、中身が main と同じになる(PR の変更が、別の PR ですべて main に入っている)
 #
 # 数える検査: 期待一覧(.github/audit/required-checks.json)のうち、state が active で
 #   approval_gated が false の検査。同じ名前の結果が複数あるときは、最後に作られたものを読む。
@@ -18,6 +22,10 @@
 #   マージされないので、やり直しが無駄になる(#889)。検査が通ってから取り込めば、やり直しは
 #   マージの直前の1回で済む。「main の最新を取り込んだ状態で検査を通った PR だけがマージ
 #   される」決まりは、ブランチ保護が守る。
+#
+# なぜ中身が main と同じになる Dependabot の PR は、検査が赤でも選ぶか:
+#   赤の原因は、PR の変更を直して main に入れた別の PR で、もう直っている。main を取り込めば検査が通ってマージされ、
+#   PR が閉じる。取り込まないと、直すものが残っていない PR が赤のまま残り、所有者が手で片付けることになる(#1286)。
 #
 # なぜ承認で結果が変わる検査(approval_gated)を数えないか:
 #   所有者の承認を待つ PR では、承認までこれらの検査が赤のままになる。承認のあとに取り込むと
@@ -34,7 +42,8 @@
 # 選ばれなかった PR は古いまま残りマージされないので、誤って取り込まれることはない。
 #
 # テスト: .github/scripts/tests/test-select-prs-to-update.sh
-# 使い方: select-prs-to-update.sh
+# 使い方: select-prs-to-update.sh(main を checkout したフォルダで動かす。中身を比べる PR があるときだけ、
+#   git fetch で main の履歴と PR のコミットを取り込む)
 #   環境変数(必須): GH_TOKEN / REPO(<所有者>/<名前>。TARGET_FILTER の式も読む)/
 #                   TARGET_FILTER(PR 1件に当てる jq の式)
 #   環境変数(任意): HEAD_SHA(このコミットが最新の PR だけを見る)
@@ -76,7 +85,7 @@ required=$(jq -c --arg wait "$WAIT_CHECK" '.checks
 # --paginate には --slurp を併用する(ページ単位で jq が適用され判定を誤るため)。
 pulls=$(gh api "repos/${REPO}/pulls?state=open&base=main&per_page=100" --paginate --slurp) || die "開いている PR の一覧を取れませんでした。"
 candidates=$(jq -er "if type == \"array\" then . else error(\"一覧が配列でない\") end
-    | [.[][] | ${TARGET_FILTER} | select(env.HEAD_SHA == \"\" or .head.sha == env.HEAD_SHA) | \"\(.number) \(.head.sha)\"] | join(\"\n\")" <<<"$pulls") ||
+    | [.[][] | ${TARGET_FILTER} | select(env.HEAD_SHA == \"\" or .head.sha == env.HEAD_SHA) | \"\(.number) \(.head.sha) \(.user.login? // \"-\")\"] | join(\"\n\")" <<<"$pulls") ||
     die "開いている PR の一覧の応答の形が想定と違います。"
 
 failed=0
@@ -85,24 +94,56 @@ undecidable() {
     failed=$((failed + 1))
 }
 
+# main を取り込むと、PR の中身が main と同じになるかを調べる。使い方: same_as_main <番号> <コミット>
+# yes か no を出す。調べられなければ1を返す
+MAIN_FETCHED=""
+fetch_main() {
+    [ -z "$MAIN_FETCHED" ] || return 0
+    local shallow opts=()
+    shallow=$(git rev-parse --is-shallow-repository) || return 1
+    # 履歴の浅い clone では、main と PR の共通の祖先が無く、マージを作れない
+    [ "$shallow" = false ] || opts+=(--unshallow)
+    git fetch --quiet --no-tags "${opts[@]}" origin "+refs/heads/main:refs/remotes/origin/main" </dev/null >&2 || return 1
+    MAIN_FETCHED=1
+}
+same_as_main() {
+    local n="$1" sha="$2" merged main_tree rc=0
+    git fetch --quiet --no-tags origin "+refs/pull/${n}/head:refs/remotes/origin/update-pr-${n}" </dev/null >&2 || return 1
+    # 検査を読んだあとに新しいコミットが積まれたときは、そのコミットの検査が終わったときに選び直す
+    [ "$(git rev-parse "refs/remotes/origin/update-pr-${n}")" = "$sha" ] || {
+        echo no
+        return 0
+    }
+    main_tree=$(git rev-parse "refs/remotes/origin/main^{tree}") || return 1
+    merged=$(git merge-tree --write-tree --no-messages refs/remotes/origin/main "$sha") || rc=$?
+    # 1 は衝突を表す
+    [ "$rc" -le 1 ] || return 1
+    if [ "$rc" -eq 0 ] && [ "$merged" = "$main_tree" ]; then echo yes; else echo no; fi
+}
+
 # 一覧は fd 3 から読み、gh には標準入力を渡さない。
-while read -r n sha <&3; do
+while read -r n sha author <&3; do
     [ -n "$n" ] || continue
     if ! runs=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" --paginate --slurp </dev/null); then
         undecidable "$n" "検査の結果を取れない"
         continue
     fi
-    # 通っていない検査の名前を「、」でつないで出す。応答が空のときは jq が何も出さず、
-    # 「通っていない検査が無い」と読めてしまうため、-e で失敗にする。
-    if ! pending=$(jq -er --argjson required "$required" --arg wait "$WAIT_CHECK" '[.[].check_runs[]] as $runs
-        | ($required | map(. as $c | ($runs | map(select(.name == $c)) | max_by(.id)) as $r
-            | select($r == null or $r.status != "completed" or ($r.conclusion | IN("success", "skipped", "neutral") | not))))
-            + (if any($runs[]; .name == $wait and .status != "completed") then ["\($wait) は動いている途中"] else [] end)
-        | join("、")' <<<"$runs"); then
+    # 検査がすべて終わったか(true か false)と、通っていない検査の名前を「、」でつないだものを、タブで区切って出す。
+    # 応答が空のときは jq が何も出さず、「通っていない検査が無い」と読めてしまうため、-e で失敗にする。
+    if ! state=$(jq -er --argjson required "$required" --arg wait "$WAIT_CHECK" '[.[].check_runs[]] as $runs
+        | ($required | map(. as $c | {name: $c, run: ($runs | map(select(.name == $c)) | max_by(.id))})) as $need
+        | any($runs[]; .name == $wait and .status != "completed") as $waiting
+        | (($waiting | not) and all($need[]; .run != null and .run.status == "completed")) as $done
+        | ($need | map(select(.run == null or .run.status != "completed" or (.run.conclusion | IN("success", "skipped", "neutral") | not)) | .name))
+            + (if $waiting then ["\($wait) は動いている途中"] else [] end)
+        | "\($done)\t\(join("、"))"' <<<"$runs"); then
         undecidable "$n" "検査の結果の応答の形が想定と違う"
         continue
     fi
-    if [ -n "$pending" ]; then
+    done_all="${state%%$'\t'*}"
+    pending="${state#*$'\t'}"
+    # Dependabot の PR で検査がすべて終わっていれば、赤でも、中身が main と同じになるかを先へ進んで調べる
+    if [ -n "$pending" ] && { [ "$author" != "dependabot[bot]" ] || [ "$done_all" != true ]; }; then
         log "#${n}: 検査が通っていないため、合わせません(${pending})"
         continue
     fi
@@ -113,6 +154,19 @@ while read -r n sha <&3; do
     fi
     if [ "$behind" -eq 0 ]; then
         log "#${n}: すでに最新です"
+        continue
+    fi
+    if [ -n "$pending" ]; then
+        if ! fetch_main || ! same=$(same_as_main "$n" "$sha"); then
+            undecidable "$n" "中身が main と同じになるかを調べられない"
+            continue
+        fi
+        if [ "$same" != yes ]; then
+            log "#${n}: 検査が通っていないため、合わせません(${pending})"
+            continue
+        fi
+        log "#${n}: 変更がすべて main に入っていて main より古いため、検査が赤でも合わせます(${pending})"
+        echo "$n"
         continue
     fi
     log "#${n}: 検査が通っていて main より古いため、合わせます"
