@@ -1,7 +1,7 @@
 {
   "prices": {
     "source": "https://platform.claude.com/docs/en/about-claude/pricing",
-    "checked_on": "2026-12-22",
+    "checked_on": "2026-12-23",
     "unit": "USD per 1,000,000 tokens",
     "geo_us_multiplier": 1.1,
     "web_search_per_1000": 10,
@@ -33,6 +33,7 @@
       "claude-opus-4-5": {"in": 5, "cw5": 6.25, "cw1h": 10, "cr": 0.5, "out": 25},
       "claude-opus-4-1": {"in": 15, "cw5": 18.75, "cw1h": 30, "cr": 1.5, "out": 75},
       "claude-opus-4": {"in": 15, "cw5": 18.75, "cw1h": 30, "cr": 1.5, "out": 75},
+      "claude-sonnet-5-6": {"in": 2, "cw5": 2.5, "cw1h": 4, "cr": 0.1, "out": 10},
       "claude-sonnet-5-5": {"in": 2, "cw5": 2.5, "cw1h": 4, "cr": 0.1, "out": 10},
       "claude-sonnet-5": {"in": 2, "cw5": 2.5, "cw1h": 4, "cr": 0.2, "out": 10},
       "claude-sonnet-4-6": {"in": 3, "cw5": 3.75, "cw1h": 6, "cr": 0.3, "out": 15},
