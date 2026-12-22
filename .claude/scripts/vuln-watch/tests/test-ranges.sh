@@ -417,13 +417,44 @@ ms() {
 case_aliases() {
     check "aliases.json が JSON として読め、決めた部品の鍵を持つ" \
         "$(pj 'join " ", $d->{version}, sort keys %{ $d->{aliases} }' <"$ALIASES")" \
-        "1 aws:elasticache aws:rds ci:node ci:trivy go:golang.org/x/net image:debian image:docker image:ghcr.io/terraform-linters/tflint image:golang image:hashicorp/terraform image:localstack/localstack image:node image:postgres image:valkey/valkey runtime:go"
+        "1 aws:elasticache aws:rds ci:node ci:trivy go:golang.org/x/net image:chromedp/headless-shell image:debian image:docker image:ghcr.io/terraform-linters/tflint image:golang image:hashicorp/terraform image:localstack/localstack image:node image:postgres image:valkey/valkey runtime:go"
     check "aliases.json が JSON として読め、決めた部品の鍵を持つ(名前は小文字で空白を持たない <vendor>:<product> の形)" \
         "$(pj 'my @bad = grep { my $l = $d->{aliases}{$_}; ref $l ne "ARRAY" || !@$l || grep { !/\A[^:\sA-Z]+:[^:\sA-Z]+\z/ } @$l } sort keys %{ $d->{aliases} }; join " ", @bad' <"$ALIASES")" \
         ""
     check "aliases.json が JSON として読め、決めた部品の鍵を持つ(同じものを指す部品の鍵は同じ名前を持つ)" \
         "$(pj 'my $a = $d->{aliases}; join " ", map { join(",", @{ $a->{$_->[0]} }) eq join(",", @{ $a->{$_->[1]} }) ? 1 : 0 } (["image:golang", "runtime:go"], ["image:postgres", "aws:rds"], ["image:valkey/valkey", "aws:elasticache"], ["image:node", "ci:node"])' <"$ALIASES")" \
         "1 1 1 1"
+}
+
+# 本番のイメージ chromedp/headless-shell の中身は Chrome なので、Chrome の CVE をこのイメージに結び付ける。
+# 範囲は、実際の記録(CVE-2026-2441 と CVE-2025-13223)の2通りの書き方で確かめる
+case_chrome() {
+    newcase
+    cat >"$CASE/lookup.json" <<'EOF'
+{
+  "CVE-2026-2441": {"looked_up": true, "advisories": [], "products": [
+    {"from": "cna", "vendor": "Google", "product": "Chrome", "versions": [
+      {"version": "145.0.7632.75", "lessThan": "145.0.7632.75", "status": "affected", "versionType": "custom"}]}]},
+  "CVE-2025-13223": {"looked_up": true, "advisories": [], "products": [
+    {"from": "cna", "vendor": "Google", "product": "Chrome", "versions": [
+      {"version": "0", "lessThan": "142.0.7444.175", "status": "affected", "versionType": "custom"}]}]},
+  "CVE-2026-1005": {"looked_up": true, "products": [], "advisories": []},
+  "CVE-2026-1006": {"looked_up": true, "products": [], "advisories": []}
+}
+EOF
+    printf '%s' '{"CVE-2026-1005": [["Google", "Chromium V8"]], "CVE-2026-1006": [["Google", "Pixel"]]}' >"$CASE/kev.json"
+    local v want
+    for v in 145.0.7632.74:true:false 145.0.7632.75:false:false 142.0.7444.174:true:true 157.0.8103.27:false:false; do
+        want=${v#*:}
+        v=${v%%:*}
+        printf '{"components": {"image:chromedp/headless-shell": {"versions": ["%s"], "files": ["docker/backend/Dockerfile.prod"], "partial": false}}}' "$v" >"$CASE/inventory.json"
+        run_match "$CASE/lookup.json" "$CASE/inventory.json" "$CASE/kev.json"
+        check "Chrome の CVE が image:chromedp/headless-shell に合い、直った版より古い版だけが範囲に入る($v)" \
+            "$(ms CVE-2026-2441) $(ms CVE-2025-13223)" \
+            "image:chromedp/headless-shell|${want%%:*}|cna|- image:chromedp/headless-shell|${want#*:}|cna|-"
+    done
+    check "KEV の Google の Chromium V8 が image:chromedp/headless-shell に合い、Google のほかの製品は合わない" \
+        "$(ms CVE-2026-1005);$(ms CVE-2026-1006)" "image:chromedp/headless-shell|null|-|no_range;"
 }
 
 case_match() {
@@ -889,7 +920,7 @@ issue list --state open --label container-vuln --json number,title --limit 200"
         "CVE-2026-7001: CVE-2026-7002: CVE-2026-7005: JVNDB-2026-000001:;false;"
 }
 
-CASES='compare forms uncomparable partial lookup token limit failures deadline aliases match sources undecided notlooked fixed nvd nvdwait refs'
+CASES='compare forms uncomparable partial lookup token limit failures deadline aliases chrome match sources undecided notlooked fixed nvd nvdwait refs'
 
 # ---------------------------------------------------------------------
 # 選んだ場合を流す

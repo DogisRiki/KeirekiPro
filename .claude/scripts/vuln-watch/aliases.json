@@ -10,6 +10,7 @@
     "aws:elasticache": ["lfprojects:valkey", "valkey-io:valkey"],
     "image:node": ["nodejs:node", "nodejs:nodejs", "nodejs:node.js"],
     "ci:node": ["nodejs:node", "nodejs:nodejs", "nodejs:node.js"],
+    "image:chromedp/headless-shell": ["google:chrome", "google:chromium", "google:chromium_v8"],
     "image:docker": ["moby:moby", "docker:moby", "docker:docker"],
     "image:debian": ["debian:debian_linux"],
     "image:hashicorp/terraform": ["hashicorp:terraform"],
