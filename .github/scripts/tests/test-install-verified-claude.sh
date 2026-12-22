@@ -133,9 +133,7 @@ expect_fail() {
     fi
 }
 
-selected() { [ -z "$CASE" ] || [ "$CASE" = "$1" ]; }
-
-if selected good; then
+if want good; then
     build good
     run good
     if [ "$RC" -eq 0 ] && [ "$(cat "$WORK/good/github_path")" = "$WORK/good/install/${VERSION}" ] &&
@@ -146,7 +144,7 @@ if selected good; then
     fi
 fi
 
-if selected wrong_key; then
+if want wrong_key; then
     # 鍵の置き場の鍵が別の者の鍵に差し替えられ、その者が manifest.json に署名した
     build wrong_key
     echo "FPR $OTHER_FPR" >"$WORK/wrong_key/root/keys/claude-code.asc"
@@ -155,7 +153,7 @@ if selected wrong_key; then
     expect_fail wrong_key "指紋の違う鍵では PATH に足さずに失敗する" "公開鍵の指紋が、配布元の鍵の指紋(${CLAUDE_FPR})と違います"
 fi
 
-if selected bad_sig; then
+if want bad_sig; then
     # 署名したあとに manifest.json の SHA-256 が書き換えられた
     build bad_sig
     rel="$WORK/bad_sig/root/claude-code-releases/${VERSION}"
@@ -166,7 +164,7 @@ if selected bad_sig; then
     expect_fail bad_sig "合わない署名では PATH に足さずに失敗する" "manifest.json の署名が正しくありません"
 fi
 
-if selected bad_sha; then
+if want bad_sha; then
     # 署名したあとに実行ファイルが差し替えられた
     build bad_sha
     echo extra >>"$WORK/bad_sha/root/claude-code-releases/${VERSION}/linux-x64/claude"
@@ -174,14 +172,14 @@ if selected bad_sha; then
     expect_fail bad_sha "合わない SHA-256 では PATH に足さずに失敗する" "linux-x64/claude の SHA-256 が、署名された manifest.json の値と違います"
 fi
 
-if selected other_version; then
+if want other_version; then
     # 配布元の鍵で署名された別の版の manifest.json が、入れる版の場所に置かれた
     build other_version 2.1.300
     run other_version
     expect_fail other_version "署名された manifest.json の版が違えば失敗する" "署名された manifest.json の版(2.1.300)が、入れる版(${VERSION})と違います"
 fi
 
-if selected bad_version; then
+if want bad_version; then
     build bad_version
     run bad_version "2.1.323;rm"
     expect_fail bad_version "版の形が違えば失敗する" "版の形が違います"

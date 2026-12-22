@@ -16,18 +16,10 @@ DIR="$(cd "$(dirname "$0")/.." && pwd)"
 LIB="$DIR/lib-claude-auto-fix.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
-CASES_RUN=0
 
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
 . "$LIB" || { echo "NG: $LIB を読み込めませんでした"; exit 1; }
 
-selected() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        CASES_RUN=$((CASES_RUN + 1))
-        return 0
-    fi
-    return 1
-}
 # 使い方: expect_eq <説明> <期待する値> <実際の値>
 expect_eq() {
     if [ "$2" = "$3" ]; then ok "$1"; else ng "$1(期待: $2 / 実際: $3)"; fi
@@ -41,7 +33,7 @@ expect_rc1() {
     if [ "$rc" -eq 1 ] && [ -z "$out" ] && [ -s "$WORK/err" ]; then ok "$desc"; else ng "$desc(終了コード $rc、出力 '$out')"; fi
 }
 
-if selected keys_and_names; then
+if want keys_and_names; then
     # データの形の節の「対象の種類と識別子とブランチ名」の表の6種類
     while IFS='|' read -r kind group want_key want_branch; do
         key=$(target_key "$kind" "$group")
@@ -62,7 +54,7 @@ EOF
         "claude-auto-fix dependabot 877 pr#912@0123456789ab" "$(jq -r .run_name <<<"$names")"
 fi
 
-if selected vuln_fix_branch_compat; then
+if want vuln_fix_branch_compat; then
     # 今の2つのスクリプトのブランチ名の作り方を読み出す
     fe_line=$(grep -m1 'branch="chore/frontend-vuln-fix-' "$DIR/frontend-vuln-fix.sh" | sed -E 's/^[[:space:]]+//')
     be_slug=$(grep -m1 '^slug() {' "$DIR/backend-vuln-fix.sh")
@@ -97,7 +89,7 @@ EOF
     fi
 fi
 
-if selected key_errors; then
+if want key_errors; then
     expect_rc1 "知らない種類では失敗する" target_key pypi '{"name":"x","version":"1"}'
     expect_rc1 "npm の組に版が無ければ失敗する" target_key npm '{"name":"lodash"}'
     expect_rc1 "codeql の番号が数でなければ失敗する" target_key codeql '{"number":"1;rm"}'
@@ -109,7 +101,7 @@ if selected key_errors; then
     expect_rc1 "head の SHA が40桁の16進数でなければ表示名を作らない" target_names dependabot 877 912 abc
 fi
 
-if selected marker_write; then
+if want marker_write; then
     expect_eq "知らせの Issue の目印を書く" \
         "<!-- claude-auto-fix-issue key=npm:lodash@4.17.21 kind=unfixed -->" \
         "$(marker_line issue key=npm:lodash@4.17.21 kind=unfixed)"
@@ -138,7 +130,7 @@ cat >"$WORK/items.json" <<'EOF'
 ]
 EOF
 
-if selected issue_state_latest; then
+if want issue_state_latest; then
     expect_eq "github-actions[bot] が書いた最も新しい目印から Issue の状態を読む" \
         unfixed "$(issue_state npm lodash@4.17.21 <"$WORK/items.json")"
     expect_eq "別の対象の目印は読まない" unavailable "$(issue_state npm other@1.0.0 <"$WORK/items.json")"
@@ -153,7 +145,7 @@ if selected issue_state_latest; then
         "$(latest_marker issue key=npm:lodash@4.17.21 <"$WORK/items.json")"
 fi
 
-if selected issue_state_other_user; then
+if want issue_state_other_user; then
     # ほかの利用者だけが目印を書いた
     jq '[.[] | select(.user.login != "github-actions[bot]")]' "$WORK/items.json" >"$WORK/user-only.json"
     expect_eq "ほかの利用者が書いた目印を読まない" "" "$(issue_state npm lodash@4.17.21 <"$WORK/user-only.json")"
@@ -165,7 +157,7 @@ fi
 
 RED_JSON='["dependency-review","escape-hatch","frontend-test","dependency-gate","pre-merge-check","dependency-cooldown","gitleaks"]'
 
-if selected fixable_real; then
+if want fixable_real; then
     expect_eq "直しても緑にならない検査を除き、ほかの赤の検査を残す" \
         '["frontend-test","gitleaks"]' "$(fixable_red_checks "$DIR/../audit/required-checks.json" "$RED_JSON")"
     expect_eq "期待一覧の approval_gated の検査は escape-hatch と dependency-gate と pre-merge-check と dependency-cooldown の4つ" \
@@ -175,7 +167,7 @@ if selected fixable_real; then
         "$(fixable_red_checks "$DIR/../audit/required-checks.json" '["dependency-review","escape-hatch"]')"
 fi
 
-if selected fixable_vuln_review; then
+if want fixable_vuln_review; then
     expect_eq "fixable_red_checks が vuln-review を外す" \
         '["frontend-test"]' "$(fixable_red_checks "$DIR/../audit/required-checks.json" '["vuln-review","frontend-test"]')"
     expect_eq "fixable_red_checks が vuln-review を外す: vuln-review だけが赤なら空の配列を出す" \
@@ -185,7 +177,7 @@ if selected fixable_vuln_review; then
             "$DIR/../audit/required-checks.json")"
 fi
 
-if selected fixable_fake; then
+if want fixable_fake; then
     # 期待一覧に approval_gated の検査を1つ足す。関数を書き換えずに、足した検査も除くことを確かめる
     jq '.checks += [{"context": "extra-gated-check", "mode": "always", "state": "active", "approval_gated": true}]' \
         "$DIR/../audit/required-checks.json" >"$WORK/fake-required.json"
@@ -267,7 +259,7 @@ prs_field() { claude_prs | jq -c "$1"; }
 # 使い方: pr_number <種類> <key>  (claude_pr の出力から PR の番号を出す)
 pr_number() { claude_pr "$1" "$2" | jq -r .number; }
 
-if selected claude_pr_match; then
+if want claude_pr_match; then
     # ブランチ名とラベルと同じリポジトリのブランチがそろった PR だけを Claude の変更の PR とみなす
     reset_fx
     fx "$PULLS_PATH" "[[$(pull 1 fix/claude-auto-fix-codeql-42 owner/repo '["claude-auto-fix"]'),$(pull 2 feature/other owner/repo '["claude-auto-fix"]')],[$(pull 3 fix/claude-auto-fix-dependabot-pr-7 owner/repo '["dependencies","claude-auto-fix"]')]]"
@@ -284,7 +276,7 @@ if selected claude_pr_match; then
     if grep -qF "api --paginate --slurp $PULLS_PATH" "$STUB_CALLS"; then ok "開いている PR を全ページ読む"; else ng "開いている PR を全ページ読む($(cat "$STUB_CALLS"))"; fi
 fi
 
-if selected claude_pr_reject; then
+if want claude_pr_reject; then
     # fork のブランチの PR とラベルの無い PR を Claude の変更の PR とみなさない
     reset_fx
     fx "$PULLS_PATH" "[[$(pull 4 fix/claude-auto-fix-codeql-42 someone/repo '["claude-auto-fix"]'),$(pull 5 fix/claude-auto-fix-codeql-42 '' '["claude-auto-fix"]'),$(pull 6 fix/claude-auto-fix-codeql-42 owner/repo '[]'),$(pull 7 fix/claude-auto-fix-codeql-42 owner/repo '["other"]')]]"
@@ -305,7 +297,7 @@ if selected claude_pr_reject; then
     ) || FAILED=1
 fi
 
-if selected target_gone_each; then
+if want target_gone_each; then
     # 6種類ごとに、消えたときに消えたと答え、残っているときに残っていると答える
     reset_fx
     alert() {
@@ -409,7 +401,7 @@ outcome() {
 }
 RUNS_PATH="repos/owner/repo/actions/workflows/claude-auto-fix-target.yaml/runs"
 
-if selected recent_outcomes; then
+if want recent_outcomes; then
     # 直近4日の結果のファイルを読み、取り消されて結果のファイルが無い実行を unavailable と数える
     reset_fx
     fx "$RUNS_PATH" "[{\"workflow_runs\": [$(wrun 101 'claude-auto-fix npm lodash@4.17.21' completed success "$(ago 48)"),$(wrun 102 'claude-auto-fix codeql 42' completed cancelled "$(ago 24)"),$(wrun 103 'claude-auto-fix codeql 43' completed success "$(ago 120)")]},
@@ -458,7 +450,7 @@ if selected recent_outcomes; then
     expect_rc1 "実行の一覧を読めなければ失敗する" recent_outcomes
 fi
 
-if selected recent_outcomes_run_branch; then
+if want recent_outcomes_run_branch; then
     # 実行のブランチが main の実行は、結果のファイルがあっても読まない。main で手で起動された実行は、
     # 仕組みが起動した実行ではなく、ref-check ジョブで止まるためである。ほかのワークフローの実行も読まない
     reset_fx
@@ -478,7 +470,7 @@ if selected recent_outcomes_run_branch; then
 fi
 
 # --- 鍵の取り替えを求める Issue(key_issues) -------------------------------------------------
-if selected key_issues; then
+if want key_issues; then
     KEY_PAGES=$(jq -nc --arg t "$CAF_KEY_TITLE" --arg m "$CAF_KEY_MARKER" '[[
         {number: 1, user: {login: "github-actions[bot]"}, title: $t, body: "本文 \($m)", closed_at: "2026-11-20T10:00:00Z"},
         {number: 2, user: {login: "someone"}, title: $t, body: "本文 \($m)", closed_at: "2026-11-20T10:00:00Z"},
@@ -529,7 +521,7 @@ needed_for() {
     cooldown_needed "$FAKE_VERSIONS" "$WORK/paths.txt"
 }
 
-if selected cooldown_needed_files; then
+if want cooldown_needed_files; then
     for p in frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml \
         backend/go.mod backend/go.sum \
         docker/backend/Dockerfile.prod docker/sample/app.dockerfile \
@@ -566,7 +558,7 @@ fi
 
 # Go の版を書くファイルの場合ごとに、cooldown_needed が go_release_is_target と同じ答えになる。
 # go_release_is_target は、このテストが lib-go-release.sh を読み込んで直接呼ぶ
-if selected cooldown_needed_go_parity; then
+if want cooldown_needed_go_parity; then
     # shellcheck source=.github/scripts/lib-go-release.sh
     . "$DIR/lib-go-release.sh"
     for p in go.mod tools/go.mod backend/go.mod Dockerfile docker/backend/Dockerfile \
@@ -579,7 +571,7 @@ if selected cooldown_needed_go_parity; then
     done
 fi
 
-if selected cooldown_outcome; then
+if want cooldown_outcome; then
     while read -r dep go ci want; do
         expect_eq "cooldown_outcome: (${dep},${go},${ci}) は ${want}" "$want" "$(cooldown_outcome "$dep" "$go" "$ci")"
     done <<'EOF'
@@ -604,7 +596,7 @@ EOF
     expect_rc1 "cooldown_outcome: 引数が3つでなければ失敗する" cooldown_outcome 0 0
 fi
 
-if selected rerun_constants; then
+if want rerun_constants; then
     # 3つの定数が文字列の JSON の配列と、値が文字列の配列のオブジェクトである。
     # 値がワークフローのファイルと期待一覧に合うかは、test-claude-auto-fix-workflows.sh が確かめる
     for v in CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED; do
@@ -616,8 +608,4 @@ if selected rerun_constants; then
             and all(.[]; type == "array" and length > 0 and all(.[]; type == "string"))' <<<"${CAF_RERUN_NEEDS:-}" 2>/dev/null || echo false)"
 fi
 
-if [ "$CASES_RUN" -eq 0 ]; then
-    echo "NG: 場合 ${CASE} はありません"
-    exit 1
-fi
 finish_tests
