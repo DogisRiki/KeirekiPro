@@ -40,10 +40,13 @@ use constant FAR => 9e18;
 use constant STAGES        => [ map { Encode::decode('UTF-8', $_) } qw(着手の判断 実装 出荷とレビュー対応) ];
 use constant OTHER_STAGE   => Encode::decode('UTF-8', 'その他');
 use constant IMPL_STAGE    => Encode::decode('UTF-8', '実装');
+use constant SHIP_STAGE    => Encode::decode('UTF-8', '出荷とレビュー対応');
 use constant ROLE_MAIN     => Encode::decode('UTF-8', '本体の会話');
 use constant ROLE_SPAWNED  => Encode::decode('UTF-8', '別に起こしたセッション');
 use constant ROLE_SUB      => Encode::decode('UTF-8', '補助役');
 use constant UNKNOWN_MODEL => Encode::decode('UTF-8', '不明');
+# 出荷の前の審査のスキルの名前
+use constant REVIEW_SKILL  => 'code-review';
 # 往復と手戻りで別に数える検査の名前
 use constant SIZE_CHECK    => 'size-check';
 # 検査の結果の conclusion のうち、失敗とするもの
@@ -850,11 +853,14 @@ sub is_limit_turn {
 
 # 会話ごとに、段階が変わる時刻と段階の名前の組 [時刻, 名前] を、時刻の順に並べる。
 # 本体の会話と別に起こしたセッションは、段階の印と、受け持ちの claim で段階を変える。
-# 補助役は、起動した時刻の親の会話の段階を通して使う
+# 出荷の前の審査(code-review の印)か PR を作った行(pr_create)の、早いほうの時刻からあとは、どの会話でも出荷の段階のままにする。
+# 審査のあとにやり直す品質チェックも、別の会話で進めた出荷の続きも、出荷の作業だからである。
+# 補助役は、起動した時刻の親の会話の段階を使い、出荷が始まったあとは、ほかの会話と同じく出荷の段階にする
 sub stage_lines {
     my ($ctx) = @_;
     my $irec = $ctx->{irec};
     my %lines;
+    my ($ship) = sort { $a <=> $b } grep { defined } map { row_ts($_) } grep { starts_shipping($ctx, $_) } map { @$_ } values %$irec;
     for my $key (sort grep { !defined parent_key($_) } keys %$irec) {
         my @l;
         my @rows = timed_rows($irec->{$key});
@@ -876,14 +882,22 @@ sub stage_lines {
                 push @l, [ $t, IMPL_STAGE ];
             }
         }
+        @l = ((grep { $_->[0] < $ship } @l), [ $ship, SHIP_STAGE ]) if defined $ship;
         $lines{$key} = \@l;
     }
     for my $key (sort grep { defined parent_key($_) } keys %$irec) {
         my ($first) = sort { $a <=> $b } grep { defined } map { row_ts($_) } @{ $irec->{$key} };
         next unless defined $first;
-        $lines{$key} = [ [ -FAR, stage_at($lines{ parent_key($key) }, $first) // OTHER_STAGE ] ];
+        $lines{$key} = [ [ -FAR, stage_at($lines{ parent_key($key) }, $first) // OTHER_STAGE ], defined $ship ? [ $ship, SHIP_STAGE ] : () ];
     }
     return \%lines;
+}
+
+# 出荷が始まったことを表す行か。出荷の前の審査を始めた印と、PR を作った行が当たる
+sub starts_shipping {
+    my ($ctx, $r) = @_;
+    my $k = $r->{k} // '';
+    return $k eq 'pr_create' || ($k eq 'stage' && ($r->{name} // '') eq REVIEW_SKILL && defined stage_of_mark($ctx, $r));
 }
 
 # 段階を決めるのに使う段階の印。使わない印なら undef を返す。

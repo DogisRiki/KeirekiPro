@@ -15,7 +15,7 @@
 # pnpm-mature pnpm-fail pnpm-skip go-tidy go-tidy-fail codegen-base codegen-inputs codegen-fail codegen-none
 # empty-none go-stdlib go-bump-fail digest digest-fail
 # guard guard-derived noapply filters globs usage
-# check-areas check-all check-fail check-none check-restore check-codeql check-usage
+# check-areas check-nongo check-all check-fail check-none check-restore check-codeql check-usage
 # confirm-npm confirm-nolock confirm-stdlib confirm-module confirm-codeql confirm-other。
 # =====================================================================
 set -uo pipefail
@@ -606,6 +606,12 @@ if want globs; then
     expect_eq "globs: backend/assets/mail/a.html は backend_go" "$(areas_of "$G/go" backend/assets/mail/a.html)" '["backend_go"]'
     expect_eq "globs: backend/main.go は backend_go" "$(areas_of "$G/go" backend/main.go)" '["backend_go"]'
     expect_eq "globs: backend/a/b/c.go は backend_go" "$(areas_of "$G/go" backend/a/b/c.go)" '["backend_go"]'
+    for p in backend/internal/resume/templates/resume.html.tmpl backend/internal/platform/database/ca.pem \
+        backend/internal/auth/testdata/mail/app.json backend/internal/users/testdata/images/README.md backend/cmd/keirekipro/a.txt; do
+        expect_eq "globs: ${p} は backend_go(#1335)" "$(areas_of "$G/go" "$p")" '["backend_go"]'
+    done
+    expect_eq "globs: backend/CLAUDE.md はどれにも当たらない" "$(areas_of "$G/go" backend/CLAUDE.md)" '[]'
+    expect_eq "globs: backend/internalx/a.txt はどれにも当たらない" "$(areas_of "$G/go" backend/internalx/a.txt)" '[]'
     expect_eq "globs: backend/.golangci.yml は backend_go" "$(areas_of "$G/go" backend/.golangci.yml)" '["backend_go"]'
     expect_eq "globs: backend/main.gox はどれにも当たらない" "$(areas_of "$G/go" backend/main.gox)" '[]'
     expect_eq "globs: go.mod が無くても Go 版のファイルに当たれば backend_go にする(ci.yaml と同じ)" "$(areas_of "$G/nogo" backend/main.go)" '["backend_go"]'
@@ -669,6 +675,18 @@ if want check-areas; then
     else
         ng "check-areas: 品質チェックの出力が標準エラーに無い"
     fi
+fi
+
+if want check-nongo; then
+    echo "[check-nongo] backend/internal/ の下の、Go のコードではないファイルだけを変えたときも、backend の品質チェックを流す(#1335)"
+    new_case check-nongo
+    claude_change "mkdir -p backend/internal/a/templates; echo x >backend/internal/a/templates/a.tmpl"
+    run_apply dependabot 12 '{}'
+    expect_ok check-nongo '["backend_go"]' false
+    run_mode check dependabot 12 '{}'
+    expect_mode "check-nongo: 通れば ok" ok
+    expect_eq "check-nongo: backend_go の品質チェック" "$(calls make)" \
+        "$(printf '%s|check|\n%s|mutation-diff BASE=origin/main|' "$T/backend" "$T/backend")"
 fi
 
 # 使い方: all_areas_case <場合の名前>。3つの領域を変える Claude の変更で apply まで動かす

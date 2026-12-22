@@ -104,6 +104,8 @@ CAF_AREA_FILTERS=(
     "frontend frontend/**"
     "frontend backend/api/openapi.yaml"
     "backend_go backend/**/*.go"
+    "backend_go backend/cmd/**"
+    "backend_go backend/internal/**"
     "backend_go backend/go.mod"
     "backend_go backend/go.sum"
     "backend_go backend/Makefile"
