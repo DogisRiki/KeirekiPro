@@ -742,7 +742,7 @@ check "読んだ行の f は、場所の SHA-1 の先頭16文字である" \
 check "ファイルの場所が抜き出した記録に残らない" "$(grep -ci secret "$RD")" "0"
 
 printf '== 出荷の始まり(審査と PR の作成)\n'
-# 審査は Skill の道具と所有者が打つコマンドの2つの形。p1 から p5 は PR を作り、n1 から n6 は作らない。
+# 審査は Skill の道具と所有者が打つコマンドの2つの形。p1 から p8 は PR を作り、n1 から n8 は作らない。
 # b1 は、1つのコマンドで Issue を受け持ち、PR も作る
 perl -MJSON::PP -e '
     my ($file, $cwd) = @ARGV;
@@ -765,12 +765,17 @@ perl -MJSON::PP -e '
         $bash->("p3", "url=\$(gh pr create --fill); echo \"\$url\""),
         $bash->("p4", "gh pr create --title x --body \"\$(cat <<\x27EOF\x27\nSECRET-BODY\nEOF\n)\""),
         $bash->("p5", "git log --oneline -1\ngh  pr  create \\\n  --fill"),
+        $bash->("p6", "url=\"\$(gh pr create --fill)\"; echo \"\$url\""),
+        $bash->("p7", "gh pr create --title x --body \"\$(cat <<\x27EOF\x27\nSECRET it\x27s :) \"gh pr create --dry-run\" \"--help\"\nEOF\n)\""),
+        $bash->("p8", "echo \"a \$( b\"; gh pr create --fill"),
         $bash->("n1", "gh pr create --fill", 1),
         $bash->("n2", "grep -rn \"gh pr create\" .claude; echo gh pr create"),
         $bash->("n3", "cat >SECRET.md <<\x27EOF\x27\ngh pr create --fill\nEOF"),
         $bash->("n4", "gh pr create --help"),
         $bash->("n5", "gh pr create --fill --dry-run"),
         $bash->("n6", "gh pr view 1; gh issue create --title x"),
+        $bash->("n7", "git commit -m \"\$(cat <<\x27EOF\x27\ngh pr create --fill\nEOF\n)\""),
+        $bash->("n8", "echo \"\$(gh pr create --help)\""),
         $bash->("b1", "bash .claude/scripts/parallel/session.sh claim 42 && gh pr create --fill"),
     );
     open my $f, ">", $file or die "$file: $!";
@@ -780,9 +785,9 @@ run_all
 PRX="$EX/s-pr.jsonl"
 check "出荷の手順書を Bash で読んでも段階の印を書かず、審査を始めると、Skill の道具でもコマンドでも段階の印を書く" \
     "$(kall "$PRX" stage name)|$(kall "$PRX" stage via)" "code-review,code-review|undef,undef"
-# 呼び出しの時刻で、どの呼び出しから書いたかを見分ける。道具の行は m1 m2 s1 p1 から p5 n1 から n6 b1 の順に並ぶ
+# 呼び出しの時刻で、どの呼び出しから書いたかを見分ける。道具の行は m1 m2 s1 p1 から p8 n1 から n8 b1 の順に並ぶ
 check "成功した gh pr create の呼び出しだけを、呼び出しの時刻で PR を作った行にする" \
-    "$(kall "$PRX" pr_create ts)" "$(kall "$PRX" tool ts | cut -d, -f4-8,15)"
+    "$(kall "$PRX" pr_create ts)" "$(kall "$PRX" tool ts | cut -d, -f4-11,20)"
 check "1つのコマンドで Issue を受け持って PR も作ると、受け持ちの行も書く" "$(kall "$PRX" recv issue)" "42"
 check "PR を作ったコマンドの文が抜き出した記録に残らない" "$(grep -c SECRET "$PRX")" "0"
 

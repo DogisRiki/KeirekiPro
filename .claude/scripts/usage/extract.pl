@@ -1028,11 +1028,11 @@ sub bash_read_paths {
 
 # Bash のコマンドの文字列を、区切り(改行 && || ; | & 括弧)ごとのコマンドに分け、コマンドごとの単語の配列にして返す。
 # 引用符をくくりとして読む。コマンドの名前の前の変数の代入と then などの語、リダイレクトの後ろの単語、
-# ヒアドキュメントの本文は、単語に入れない
+# ヒアドキュメントの本文は、単語に入れない。二重引用符の中の $( ) は単語の一部とし、その中身の文字列を @$inner に足す
 sub bash_commands {
-    my ($cmd) = @_;
+    my ($cmd, $inner) = @_;
+    $inner //= [];
     my (@words, @cmds, @heredoc);
-    my $word = qr/((?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^ \t\n;&|<>()'"\\])+)/s;
     my $flush = sub {
         my @w = splice @words;
         shift @w while @w && $w[0] =~ /\A(?:then|do|else|time|!|\{|[A-Za-z_][A-Za-z0-9_]*=.*)\z/s;
@@ -1049,12 +1049,10 @@ sub bash_commands {
         } elsif ($cmd =~ /\G<<-?[ \t]*(['"]?)([A-Za-z0-9_]+)\1/gc) {
             push @heredoc, $2;
         } elsif ($cmd =~ /\G(?:<<<|[0-9]*(?:>>?|<|&>>?|>&))[ \t]*/gc) {
-            $cmd =~ /\G$word/gc;
+            bash_word(\$cmd, $inner);
         } elsif ($cmd =~ /\G(?:&&|\|\||;;?|\||&|\(|\))/gc) {
             $flush->();
-        } elsif ($cmd =~ /\G$word/gc) {
-            my $w = $1;
-            $w =~ s/'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)/defined $1 ? $1 : defined $2 ? $2 =~ s{\\(.)}{$1}gsr : $3/gse;
+        } elsif (defined(my $w = bash_word(\$cmd, $inner))) {
             push @words, $w;
         } else {
             $cmd =~ /\G./gcs;
@@ -1062,6 +1060,68 @@ sub bash_commands {
     }
     $flush->();
     return @cmds;
+}
+
+# $$s の今の位置から単語を1つ読み、引用符を外して返す。単語が無ければ、位置を変えずに undef を返す
+sub bash_word {
+    my ($s, $inner) = @_;
+    my $w;
+    while (1) {
+        if ($$s =~ /\G([^ \t\n;&|<>()'"\\]+)/gc || $$s =~ /\G'([^']*)'/gc || $$s =~ /\G\\(.)/gcs) {
+            $w .= $1;
+            next;
+        }
+        my $p = pos($$s) // 0;
+        last unless $$s =~ /\G"/gc;
+        my @in;
+        if (skip_dquote($s, \@in)) {
+            push @$inner, @in;
+            $w .= substr($$s, $p + 1, pos($$s) - $p - 2) =~ s/\\(.)/$1/gsr;
+            next;
+        }
+        # $( ) の終わりが見つからないときは、$( ) を見ずに、次の引用符までを読む
+        pos($$s) = $p;
+        last unless $$s =~ /\G"((?:[^"\\]|\\.)*)"/gcs;
+        $w .= $1 =~ s/\\(.)/$1/gsr;
+    }
+    return $w;
+}
+
+# 二重引用符の中の位置から、閉じる引用符の直後まで進み、中の $( ) の中身を @$inner に足す。閉じていなければ 0 を返す
+sub skip_dquote {
+    my ($s, $inner) = @_;
+    while (1) {
+        next if $$s =~ /\G(?:[^"\\\$]+|\\.|\$(?!\())/gcs;
+        return 1 if $$s =~ /\G"/gc;
+        return 0 unless $$s =~ /\G\$\(/gc;
+        my $p = pos $$s;
+        return 0 unless skip_paren($s);
+        push @$inner, substr($$s, $p, pos($$s) - $p - 1);
+    }
+}
+
+# 括弧の中の位置から、閉じる括弧の直後まで進む。引用符、コメント、ヒアドキュメントの本文の中の括弧は数えない。
+# 閉じていなければ 0 を返す
+sub skip_paren {
+    my ($s) = @_;
+    my @heredoc;
+    while (1) {
+        if ($$s =~ /\G\n/gc) {
+            for my $end (splice @heredoc) {
+                $$s =~ /\G.*?^[ \t]*\Q$end\E[ \t]*$/gcms or return 0;
+            }
+        } elsif ($$s =~ /\G<<-?[ \t]*(['"]?)([A-Za-z0-9_]+)\1/gc) {
+            push @heredoc, $2;
+        } elsif ($$s =~ /\G"/gc) {
+            skip_dquote($s, []) or return 0;
+        } elsif ($$s =~ /\G\(/gc) {
+            skip_paren($s) or return 0;
+        } elsif ($$s =~ /\G\)/gc) {
+            return 1;
+        } else {
+            $$s =~ /\G(?:(?<=[ \t\n;(])#[^\n]*|'[^']*'|\\.|[^ \t\n;()'"\\<]+|[ \t;<])/gcs or return 0;
+        }
+    }
 }
 
 # 受け持ちの出来事(recv)と、PR を作った出来事(pr_create)の配列。結果が失敗でないときだけ、結果を読んだときに書く
@@ -1079,8 +1139,16 @@ sub shell_events {
         push @ev, { k => 'recv', how => $how, issue => $n + 0, branch => $branch };
     }
     # 文字列の全部を単語に分けるのは遅いので、当たりうるコマンドだけを分ける
-    push @ev, { k => 'pr_create' } if $cmd =~ /\bgh[ \t]+pr[ \t]+create\b/ && grep { is_pr_create($_) } bash_commands($cmd);
+    push @ev, { k => 'pr_create' } if $cmd =~ /\bgh[ \t]+pr[ \t]+create\b/ && has_pr_create($cmd);
     return \@ev;
+}
+
+# コマンドの文字列が PR を作るか。二重引用符の中の $( ) の中身も見る
+sub has_pr_create {
+    my ($cmd) = @_;
+    my @inner;
+    return 1 if grep { is_pr_create($_) } bash_commands($cmd, \@inner);
+    return scalar grep { has_pr_create($_) } @inner;
 }
 
 # 単語に分けたコマンドが、PR を作る gh pr create か。使い方を出すだけの形と、作らずに試す形は当てない
