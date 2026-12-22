@@ -869,14 +869,13 @@ sub is_limit_turn {
 # 本体の会話と別に起こしたセッションは、段階の印と、受け持ちの claim で段階を変える。
 # 出荷の前の審査(code-review の印)か PR を作った行(pr_create)の、早いほうの時刻からあとは、どの会話でも出荷の段階のままにする。
 # 審査のあとにやり直す品質チェックも、別の会話で進めた出荷の続きも、出荷の作業だからである。
-# 補助役は、起動した時刻の親の会話の段階を通して使う
+# 補助役は、起動した時刻の親の会話の段階を使い、出荷が始まったあとは、ほかの会話と同じく出荷の段階にする
 sub stage_lines {
     my ($ctx) = @_;
     my $irec = $ctx->{irec};
     my %lines;
-    my @main = sort grep { !defined parent_key($_) } keys %$irec;
-    my ($ship) = sort { $a <=> $b } grep { defined } map { row_ts($_) } grep { starts_shipping($ctx, $_) } map { @{ $irec->{$_} } } @main;
-    for my $key (@main) {
+    my ($ship) = sort { $a <=> $b } grep { defined } map { row_ts($_) } grep { starts_shipping($ctx, $_) } map { @$_ } values %$irec;
+    for my $key (sort grep { !defined parent_key($_) } keys %$irec) {
         my @l;
         my @rows = timed_rows($irec->{$key});
         my %edited = map { ($_->{name} // '') => 1 } grep { ($_->{k} // '') eq 'skill_edit' } @rows;
@@ -903,7 +902,7 @@ sub stage_lines {
     for my $key (sort grep { defined parent_key($_) } keys %$irec) {
         my ($first) = sort { $a <=> $b } grep { defined } map { row_ts($_) } @{ $irec->{$key} };
         next unless defined $first;
-        $lines{$key} = [ [ -FAR, stage_at($lines{ parent_key($key) }, $first) // OTHER_STAGE ] ];
+        $lines{$key} = [ [ -FAR, stage_at($lines{ parent_key($key) }, $first) // OTHER_STAGE ], defined $ship ? [ $ship, SHIP_STAGE ] : () ];
     }
     return \%lines;
 }

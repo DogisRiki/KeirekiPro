@@ -843,7 +843,8 @@ sub extract_line {
                 my $in = ref $b->{input} eq 'HASH' ? $b->{input} : {};
                 push @rows, read_rows($ts, $d->{cwd}, $name, $in);
                 if ($name eq 'Skill') {
-                    push @rows, stage_row($ts, $in->{skill}, $in->{args});
+                    # 審査の印は、あとの分をすべて出荷の段階にするので、審査が動いたと分かる結果を読んだときに書く(tool_call の ev)
+                    push @rows, stage_row($ts, $in->{skill}, $in->{args}) unless is_review($in->{skill});
                 } elsif ($name eq 'Read' && defined(my $sk = skill_of_path($in->{file_path}))) {
                     # スキルの手順の本文を読んだ時点も段階の印にする。Skill の道具を使わずに手順を進めることがあるため
                     push @rows, stage_row($ts, $sk, '', 'read');
@@ -1035,7 +1036,7 @@ sub bash_commands {
     my (@words, @cmds, @heredoc);
     my $flush = sub {
         my @w = splice @words;
-        shift @w while @w && $w[0] =~ /\A(?:then|do|else|time|!|\{|[A-Za-z_][A-Za-z0-9_]*=.*)\z/s;
+        shift @w while @w && $w[0] =~ /\A(?:if|elif|while|until|then|do|else|time|!|\{|[A-Za-z_][A-Za-z0-9_]*=.*)\z/s;
         push @cmds, \@w if @w;
     };
     pos($cmd) = 0;
@@ -1178,7 +1179,16 @@ sub result_rows {
             perm => $perm, bg => $call->{bg} } if $call;
         push @rows, { k => 'result', ts => $ts, id => $id, err => $b->{is_error} ? JSON::PP::true : JSON::PP::false,
             job => $job, job_kind => $job_kind };
-        next if !$call || $b->{is_error};
+        next unless $call;
+        if ($b->{is_error}) {
+            # PR を作ったあとに、同じコマンドの後ろの処理が失敗することがある。gh が出した PR の URL の行があれば、PR はできている。
+            # 結果の文は、この行を探すためだけに読み、書かない
+            my @pr = grep { $_->{k} eq 'pr_create' } @{ $call->{ev} };
+            my $text = @pr ? tool_result_text($b->{content}) : '';
+            push @rows, map { +{ %$_, ts => $call->{ts} } } @pr
+                if $text =~ m{^https://\S+/pull/[0-9]+[ \t\r]*$}m && $text !~ /already exists:/;
+            next;
+        }
         push @rows, map { +{ %$_, ts => $call->{ts} } } @{ $call->{ev} };
         # 別に起こしたセッションの識別子は、結果の文から探すためだけに読み、ほかは書かない
         if ($call->{spawn}) {
@@ -1188,6 +1198,12 @@ sub result_rows {
         }
     }
     return @rows;
+}
+
+# 出荷の前の審査のスキルの名前か
+sub is_review {
+    my ($name) = @_;
+    return defined $name && !ref $name && $name =~ m{\A/?code-review\z} ? 1 : 0;
 }
 
 # 道具の呼び出しの、時刻と、道具の種類と、待ちの分類の名前と、裏で動かしたかどうか
@@ -1203,7 +1219,8 @@ sub tool_call {
     my $bg = $in->{run_in_background};
     $bg = JSON::PP::is_bool($bg) ? ($bg ? 1 : 0) : (defined $bg && !ref $bg && $bg eq 'true');
     return { ts => $ts, id => $id, kind => $kind, cat => wait_category($kind, $cmd),
-        bg => $bg ? JSON::PP::true : JSON::PP::false, ev => shell_events($cmd),
+        bg => $bg ? JSON::PP::true : JSON::PP::false,
+        ev => $name eq 'Skill' && is_review($in->{skill}) ? [ stage_row($ts, $in->{skill}, $in->{args}) ] : shell_events($cmd),
         spawn => $name eq 'mcp__ccd_session__start_session' };
 }
 
