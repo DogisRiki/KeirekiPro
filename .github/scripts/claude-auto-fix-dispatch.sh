@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の dispatch ジョブで、対象を集めて絞り、対象ごとの実行を起動するスクリプト
-# (design.md の claude-auto-fix-dispatch.sh の節)
-#
+# claude-auto-fix の dispatch ジョブで、対象を集めて絞り、対象ごとの実行を起動するスクリプト#
 # 使い方: claude-auto-fix-dispatch.sh <trigger|manual|retry|dependabot>
 #   trigger  きっかけのワークフローの終わりで、そのワークフローに合う集め方で対象を集める
 #            Audit Weekly では、止まった Dependabot の PR を、dependabot と同じく赤の検査を1回だけ動かし直して

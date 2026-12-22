@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の verify ジョブで、Claude の変更を確かめるスクリプト
-# (design.md の claude-auto-fix-verify.sh の節)
-#
+# claude-auto-fix の verify ジョブで、Claude の変更を確かめるスクリプト#
 # 使い方: claude-auto-fix-verify.sh <apply|check|confirm> <kind> <key> <detail> <起点のコミット>
 #   起点のコミットは、verify ジョブが作業のフォルダに作り直した起点のコードのコミットである。
 #   verify ジョブは、apply、check、confirm の順に、同じ作業のフォルダで呼ぶ。
@@ -19,7 +17,7 @@
 #        pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts --ignore-pnpmfile を動かす。
 #        --ignore-pnpmfile は、Claude が書いた .pnpmfile.cjs を apply の中で動かさず、apply の出力を書き換えさせないため
 #        エラーの文に ERR_PNPM_NO_MATURE_MATCHING_VERSION があれば(公開から72時間経っていない版で
-#        止まった。research.md の pnpm のエラーの文の確認)blocked にし、ほかの失敗は unfixed にする
+#        止まったときに pnpm が出す文)blocked にし、ほかの失敗は unfixed にする
 #      - Go の部品: backend/go.mod が変わったとき、go mod tidy を動かす
 #      - backend の生成したコード: base.patch か、Claude の変更とここまでの作り直しが、生成の入力
 #        (CAF_CODEGEN_INPUTS。道具の版を書く backend/go.mod、仕様書、SQL とその設定)を変えたとき、

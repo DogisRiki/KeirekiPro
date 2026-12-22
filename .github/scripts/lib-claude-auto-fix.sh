@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # =====================================================================
 # claude-auto-fix の仕組みのスクリプトが source して使う共通の関数
-# (design.md の lib-claude-auto-fix.sh の節。読み込むと関数を定義するだけで、何も動かさない)
+# (読み込むと関数を定義するだけで、何も動かさない)
 #
 # 関数:
 #   target_key <種類> <組の JSON>
@@ -432,7 +432,7 @@ _caf_gomod_version() {
 
 # target_gone <種類> <key> [<期待一覧のファイル>]
 #   対象が消えたかを、消えていれば true、残っていれば false で出す(期待一覧は dependabot で使う)。
-#   見分け方は design.md のデータの形の節の「対象が消えたかの見分け方」の表のとおり:
+#   見分け方は、種類ごとに次のとおり:
 #     npm                     組(部品の名前と修正版)の Dependabot の警告が1つも開いていない
 #     go-stdlib と go-module  main の go.mod の toolchain か部品の版が、組の修正版以上である
 #     codeql                  警告の状態が open でない

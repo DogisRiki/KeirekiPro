@@ -22,7 +22,7 @@
 # テスト: .github/scripts/tests/test-record-cooldown-exception.sh
 # 使い方:
 #   record-cooldown-exception.sh post <PR番号> <head_sha> <記録のファイル>
-#     記録のファイルは、design のデータの形の節の記録の JSON。pr と head は引数と同じであること。
+#     記録のファイルは、check-dependency-cooldown.sh が書く記録の JSON。形は post の中の確かめが決める。pr と head は引数と同じであること。
 #     同じ head の記録のコメントが無ければ書く。
 #     終了コード 0 = 書けた、または既にあった / 1 = 書けなかった(引数の誤りを含む)
 #   record-cooldown-exception.sh exists <PR番号>

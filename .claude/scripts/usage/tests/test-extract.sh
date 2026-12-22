@@ -584,10 +584,10 @@ perl -MJSON::PP -e '
     my @l = (
         $u->("<command-message>start</command-message>\n<command-name>/start</command-name>\n<command-args>#42 SECRET-ARGS</command-args>"),
         $u->("<command-message>model</command-message>\n<command-name>/model</command-name>\n<command-args>opus</command-args>"),
-        $u->([{type => "text", text => "<command-name>/kiro-spec-design</command-name>\n            <command-message>kiro-spec-design</command-message>\n            <command-args>feat-x SECRET-ARGS</command-args>"}]),
+        $u->([{type => "text", text => "<command-name>/verify-frontend</command-name>\n            <command-message>verify-frontend</command-message>\n            <command-args>feat-x SECRET-ARGS</command-args>"}]),
         $u->("SECRET-USER-TEXT <command-name>/ship</command-name>"),
-        $call->("toolu_s1", "Skill", {skill => "spec-review", args => "feat-x design changed SECRET-ARGS"}),
-        $res->("toolu_s1", "Launching skill: spec-review"),
+        $call->("toolu_s1", "Skill", {skill => "ship-it", args => "feat-x SECRET-ARGS"}),
+        $res->("toolu_s1", "Launching skill: ship-it"),
         $call->("toolu_s2", "Skill", {skill => "verify-backend"}),
         $res->("toolu_s2", "Launching skill: verify-backend"),
         $call->("toolu_s3", "Skill", {skill => "verify-"}),
@@ -606,7 +606,7 @@ perl -MJSON::PP -e '
     print $f $j->encode($_), "\n" for @l;
 ' "$D/s-ev.jsonl" "$REPO"
 # 作り物の補助役の記録: mkagent <ファイル> <報告の返し方> <meta.json の中身か none>
-# 返し方は text(最後の assistant の行の文)か handback(SubagentHandback)か handback-then-text(報告のあとに文が続く)
+# 返し方は text(最後の assistant の行の文)か handback(SubagentHandback)
 mkagent() {
     mkdir -p "$(dirname "$1")"
     [ "$3" = none ] || printf '%s\n' "$3" >"${1%.jsonl}.meta.json"
@@ -617,76 +617,60 @@ mkagent() {
         my $c = sub { $n++; return (cwd => $cwd, sessionId => "s-ev", isSidechain => JSON::PP::true, timestamp => sprintf("2026-10-26T00:04:%02d.000Z", $n)) };
         my $say = sub { my ($id, @b) = @_; return {$c->(), type => "assistant", message => {id => $id, model => "claude-opus-5-5", role => "assistant",
             stop_reason => "end_turn", usage => {input_tokens => 1, output_tokens => 1}, content => [@b]}} };
-        my $report = "SECRET-REPORT-TEXT\n## Review Verdict\n- VERDICT: REJECTED\n- NEXT_ACTION: RETRY_TASK\n";
+        my $report = "SECRET-REPORT-TEXT\n";
         my @l = (
-            {$c->(), type => "user", message => {role => "user", content => "- FEATURE: feat-x\n- STAGE: design\n- CYCLE: 1\n- ROUND: 2\n- REVIEW_FILE: SECRET-FILE\nSECRET-PROMPT"}},
-            $say->("msg_a1", {type => "text", text => "SECRET-DRAFT\n- VERDICT: APPROVED\n"}),
+            {$c->(), type => "user", message => {role => "user", content => "SECRET-PROMPT"}},
+            $say->("msg_a1", {type => "text", text => "SECRET-DRAFT\n"}),
         );
         if ($how eq "text") {
             push @l, $say->("msg_a2", {type => "text", text => $report});
         } else {
-            push @l, $say->("msg_a2", {type => "tool_use", id => "toolu_h1", name => "SubagentHandback", input => {message => $how eq "handback" ? $report : "- VERDICT: APPROVED\n"}}),
+            push @l, $say->("msg_a2", {type => "tool_use", id => "toolu_h1", name => "SubagentHandback", input => {message => $report}}),
                 {$c->(), type => "user", message => {role => "user", content => [{type => "tool_result", tool_use_id => "toolu_h1", content => "SECRET-RESULT"}]}};
-            push @l, $say->("msg_a3", {type => "text", text => "SECRET-AFTER-TEXT"}) if $how eq "handback-then-text";
         }
         open my $f, ">", $file or die "$file: $!";
         print $f $j->encode($_), "\n" for @l;
     ' "$1" "$REPO" "$2"
 }
 AG="$D/s-ev/subagents"
-mkagent "$AG/agent-atext1.jsonl" text '{"agentType":"spec-reviewer","description":"SECRET-DESC","model":"opus","toolUseId":"toolu_x"}'
+mkagent "$AG/agent-atext1.jsonl" text '{"agentType":"acceptance-reviewer","description":"SECRET-DESC","model":"opus","toolUseId":"toolu_x"}'
 mkagent "$AG/agent-ahand1.jsonl" handback '{"agentType":"general-purpose","description":"SECRET-DESC"}'
-mkagent "$AG/agent-alate1.jsonl" handback-then-text '{"agentType":"SECRET TYPE","model":"SECRET MODEL"}'
+mkagent "$AG/agent-abadname1.jsonl" handback '{"agentType":"SECRET TYPE","model":"SECRET MODEL"}'
 mkagent "$AG/agent-anometa.jsonl" text none
 # このリポジトリでない会話の補助役の記録は読まない
 mkagent "$PROJ/proj-b/s-other/subagents/agent-aother.jsonl" text none
 run_all
 check "補助役の記録を読んでも 0 で終わる" "$?" "0"
 E="$EX/s-ev.jsonl"
-check "stage_marks に載ったスキルの名前だけが段階の印になる" "$(kall "$E" stage name)" "start,kiro-spec-design,spec-review,verify-backend"
-check "段階の印の引数からは Issue の番号と spec-review の段階の名前だけを取り出す" \
-    "$(kall "$E" stage issue)|$(kall "$E" stage spec_stage)" "42,null,null,null|null,null,design,null"
+check "stage_marks に載ったスキルの名前だけが段階の印になる" "$(kall "$E" stage name)" "start,verify-frontend,ship-it,verify-backend"
+check "段階の印の引数からは Issue の番号だけを取り出す" \
+    "$(kall "$E" stage issue)|$(grep -c feat-x "$E")" "42,null,null,null|0"
 check "session.sh claim 42 --branch feat/x と /start #42 から、受け持ちの出来事が抜き出される" \
     "$(kall "$E" recv how)|$(kall "$E" recv issue)|$(kall "$E" recv branch)" \
     "claim,takeover|42,44|feat/x,feat/y"
 check "失敗した結果の呼び出しからは出来事が抜き出されない" "$(kcount "$E" recv)/$(kcount "$E" spawn)" "2/1"
 check "start_session の結果から local_<uuid> が抜き出される" "$(kall "$E" spawn child)" "local_f6786648-d7d9-44d1-841b-cf76b75c4a8f"
 check "出来事の行の時刻は呼び出しの時刻" "$(kall "$E" recv ts | cut -d, -f1)" "$(kall "$E" tool ts | cut -d, -f5)"
-check "本体の会話の meta の行は補助役の欄を持たない" "$(kall "$E" meta agent_id)|$(kall "$E" meta agent_type)|$(kall "$E" meta stage)" "null|null|null"
+check "本体の会話の meta の行は補助役の欄を持たない" "$(kall "$E" meta agent_id)|$(kall "$E" meta agent_type)" "null|null"
 AT="$EX/s-ev.agent-atext1.jsonl"
 AH="$EX/s-ev.agent-ahand1.jsonl"
 check "補助役の記録の鍵は、本体の会話の記録の鍵と補助役の記録の名前" "$(kall "$AT" meta session)|$(kall "$AT" meta agent_id)" "s-ev.agent-atext1|atext1"
 check "補助役の meta の行に agentType とモデルが入る" "$(kall "$AT" meta agent_type)|$(kall "$AT" meta model)|$(kall "$AH" meta agent_type)|$(kall "$AH" meta model)" \
-    "spec-reviewer|opus|general-purpose|null"
-check "確認役の - VERDICT: REJECTED と NEXT_ACTION: の行と、審査役の STAGE: design CYCLE: 1 ROUND: 2 が、最後の assistant の行の文で返した記録と SubagentHandback で返した記録の両方から抜き出される" \
-    "$(kall "$AT" verdict value)|$(kall "$AT" verdict next_action)|$(kall "$AT" meta stage)|$(kall "$AT" meta cycle)|$(kall "$AT" meta round)/$(kall "$AH" verdict value)|$(kall "$AH" verdict next_action)|$(kall "$AH" meta stage)|$(kall "$AH" meta cycle)|$(kall "$AH" meta round)" \
-    "REJECTED|true|design|1|2/REJECTED|true|design|1|2"
-check "報告のあとに判定の行の無い文が続けば、判定の行を書かない" "$(kcount "$EX/s-ev.agent-alate1.jsonl" verdict)" "0"
-check "名前の形でない agentType とモデルは null になる" "$(kall "$EX/s-ev.agent-alate1.jsonl" meta agent_type)|$(kall "$EX/s-ev.agent-alate1.jsonl" meta model)" "null|null"
+    "acceptance-reviewer|opus|general-purpose|null"
+check "名前の形でない agentType とモデルは null になる" "$(kall "$EX/s-ev.agent-abadname1.jsonl" meta agent_type)|$(kall "$EX/s-ev.agent-abadname1.jsonl" meta model)" "null|null"
 check "meta.json の無い補助役の記録も読み、agentType とモデルを null にする" \
-    "$(kall "$EX/s-ev.agent-anometa.jsonl" meta agent_type)|$(kall "$EX/s-ev.agent-anometa.jsonl" verdict value)" "null|REJECTED"
+    "$(kall "$EX/s-ev.agent-anometa.jsonl" meta agent_type)|$(kall "$EX/s-ev.agent-anometa.jsonl" meta model)|$(kcount "$EX/s-ev.agent-anometa.jsonl" msg)" "null|null|2"
 check "このリポジトリでない会話の補助役の記録を読まない" "$(find "$EX" -name '*aother*' | wc -l | tr -d ' ')" "0"
 check "会話の文とコマンドと依頼文と報告の文が、抜き出した記録に残らない" "$(cat "$E" "$EX"/s-ev.agent-*.jsonl | grep -c -e SECRET -e Launching -e session_id)" "0"
-# 補助役が動いている間に読むと、途中の文を報告として読む。集計は最後の verdict の行を使う
-# splitread <ファイル> <1回目に読む行の数>: 先頭の行だけを読ませてから、全部を読ませる
-splitread() {
-    cp "$1" "$WORK/split.full"
-    head -n "$2" "$WORK/split.full" >"$1"
-    run_all
-    cp "$WORK/split.full" "$1"
-    run_all
-}
-mkagent "$AG/agent-asplit.jsonl" text none
-splitread "$AG/agent-asplit.jsonl" 2
-check "途中の文の判定のあとに報告を読むと、報告の判定の行を最後に書く" \
-    "$(kall "$EX/s-ev.agent-asplit.jsonl" verdict value)|$(kall "$EX/s-ev.agent-asplit.jsonl" verdict ts)" \
-    "APPROVED,REJECTED|$(kall "$EX/s-ev.agent-asplit.jsonl" msg ts)"
-mkagent "$AG/agent-alsplit.jsonl" handback-then-text none
-splitread "$AG/agent-alsplit.jsonl" 4
-check "途中の判定のあとに判定の行の無い報告を読むと、value が null の行で前の判定を打ち消す" \
-    "$(kall "$EX/s-ev.agent-alsplit.jsonl" verdict value)|$(kall "$EX/s-ev.agent-alsplit.jsonl" verdict next_action)" "APPROVED,null|false,false"
+# 補助役が動いている間に途中まで読み、終わってから続きを読む
+cp "$AG/agent-atext1.jsonl" "$WORK/split.full"
+head -n 2 "$WORK/split.full" >"$AG/agent-asplit.jsonl"
 run_all
-check "続きの無い記録をもう一度読んでも、判定の行を書き足さない" "$(kcount "$EX/s-ev.agent-alsplit.jsonl" verdict)" "2"
+cp "$WORK/split.full" "$AG/agent-asplit.jsonl"
+run_all
+run_all
+check "補助役の記録を途中まで読み、続きを読み、続きの無いまま読み直しても、応答の行を1回ずつ書く" \
+    "$(kcount "$EX/s-ev.agent-asplit.jsonl" msg)/$(kcount "$EX/s-ev.agent-asplit.jsonl" meta)" "2/1"
 # データのファイルに stage_marks が無いときも、データのファイルを読めないときと同じに扱う
 mkdir -p "$WORK/nomarks"
 cp "$EXTRACT" "$WORK/nomarks/extract.pl"
@@ -695,7 +679,7 @@ perl -MJSON::PP -e 'local $/; my $d = decode_json(<STDIN>); delete $d->{stage_ma
 perl "$WORK/nomarks/extract.pl" --state "$WORK/nomarksstate" --all --skip-locked --repo "$REPO" 2>/dev/null
 check "データのファイルに stage_marks が無いときは 1 で終わり、抜き出した記録を作らない" "$?/$( [ -e "$WORK/nomarksstate/extract/s-ev.jsonl" ] && echo yes || echo no)" "1/no"
 
-printf '== 手順の本文を読んだ印と審査役を起動した印と要約の区切り\n'
+printf '== 手順の本文を読んだ印と要約の区切り\n'
 perl -MJSON::PP -e '
     my ($file, $cwd) = @ARGV;
     my $j = JSON::PP->new->utf8->canonical;
@@ -705,22 +689,21 @@ perl -MJSON::PP -e '
         message => {id => "msg_$id", model => "claude-opus-5-5", role => "assistant", stop_reason => "tool_use", usage => {input_tokens => 1, output_tokens => 1},
             content => [{type => "tool_use", id => $id, name => $name, input => $input}]}} };
     my @l = (
-        $call->("k1", "Read", {file_path => "C:\\work\\repo\\.claude\\skills\\kiro-spec-design\\SKILL.md"}),
+        $call->("k1", "Read", {file_path => "C:\\work\\repo\\.claude\\skills\\ship-it\\SKILL.md"}),
         $call->("k2", "Read", {file_path => "/work/repo/.claude/skills/simplify/SKILL.md"}),
-        $call->("k3", "Read", {file_path => "/work/repo/.claude/skills/spec-review/README.md"}),
-        $call->("k4", "Agent", {subagent_type => "spec-style-checker", prompt => "- FEATURE: x\n- STAGE: design\nSECRET-PROMPT"}),
-        $call->("k5", "Agent", {subagent_type => "general-purpose", prompt => "- STAGE: tasks\nSECRET-PROMPT"}),
+        $call->("k3", "Read", {file_path => "/work/repo/.claude/skills/start/README.md"}),
+        $call->("k4", "Agent", {subagent_type => "acceptance-reviewer", prompt => "SECRET-PROMPT"}),
         {$c->(), type => "system", subtype => "compact_boundary", content => "SECRET-SUMMARY"},
-        $call->("k6", "Edit", {file_path => "/work/repo/.claude/skills/start/SKILL.md", old_string => "SECRET-OLD", new_string => "SECRET-NEW"}),
-        $call->("k7", "Write", {file_path => "/work/repo/.claude/skills/simplify/SKILL.md", content => "SECRET-CONTENT"}),
+        $call->("k5", "Edit", {file_path => "/work/repo/.claude/skills/start/SKILL.md", old_string => "SECRET-OLD", new_string => "SECRET-NEW"}),
+        $call->("k6", "Write", {file_path => "/work/repo/.claude/skills/simplify/SKILL.md", content => "SECRET-CONTENT"}),
     );
     open my $f, ">", $file or die "$file: $!";
     print $f $j->encode($_), "\n" for @l;
 ' "$D/s-sk.jsonl" "$REPO"
 run_all
 SK="$EX/s-sk.jsonl"
-check "stage_marks に載ったスキルの SKILL.md を読んだ行と、審査役か点検役を起動した行だけが、via を付けた段階の印になる" \
-    "$(kall "$SK" stage name)|$(kall "$SK" stage via)|$(kall "$SK" stage spec_stage)" "kiro-spec-design,spec-review|read,agent|null,design"
+check "stage_marks に載ったスキルの SKILL.md を読んだ行だけが、via を付けた段階の印になる" \
+    "$(kall "$SK" stage name)|$(kall "$SK" stage via)" "ship-it|read"
 check "stage_marks に載ったスキルの SKILL.md を書き換えた行だけが skill_edit の行になり、要約の区切りが compact の行になる" \
     "$(kall "$SK" skill_edit name)|$(kcount "$SK" compact)" "start|1"
 check "依頼文と書き換えた文と要約の文が、抜き出した記録に残らない" "$(grep -c SECRET "$SK")" "0"

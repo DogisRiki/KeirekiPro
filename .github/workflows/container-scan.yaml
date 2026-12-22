@@ -80,7 +80,7 @@ jobs:
           # 検査を弱める変更(--severity で絞る、--ignore-unfixed を足す、
           # judge を report に変える、テストの起動を消す)が、検査を一度も
           # 走らせないままマージできる。ゲートを変える変更はゲートを通す。
-          # design.md の対象一覧に対する追加(2026-08-20、DogisRiki が承認)。
+          # 2026-08-20 に DogisRiki が承認した。
           filters: |
             run:
               - 'docker/backend/Dockerfile.prod'
