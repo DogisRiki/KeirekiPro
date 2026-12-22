@@ -409,7 +409,6 @@ sub changed_comments {
     return map { { %$_, path => u($new), generated => $generated, lines => \@lines, added => $added } } grep { !$_->{same} } @now;
 }
 
-# 審査役に見せる1件
 sub render {
     my ($c) = @_;
     my $n     = $c->{number};
