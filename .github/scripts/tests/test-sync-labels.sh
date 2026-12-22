@@ -181,12 +181,12 @@ cat >"$WORK/base.json" <<'JSON'
       "previous_names": ["bug"]
     },
     {
-      "name": "retrospective",
+      "name": "sample-kind",
       "group": "kind",
-      "description": "ゲートすり抜けの振り返り",
+      "description": "場所のラベルが要らない種類の見本",
       "color": "0e8a16",
       "area_required": false,
-      "selection_rule": "振り返りの手順で起票する Issue にだけ付ける"
+      "selection_rule": "見本の決まり"
     },
     {
       "name": "area/app",
@@ -419,7 +419,7 @@ check_invalid "種類でないラベルに area_required がある" "labels[2](\
 
 mutate '.labels[1].selection_rule = ""' &&
     run --check --file "$WORK/case.json"
-check_invalid "selection_rule が空" "labels[1](\"retrospective\"): selection_rule が空でない文字列ではありません"
+check_invalid "selection_rule が空" "labels[1](\"sample-kind\"): selection_rule が空でない文字列ではありません"
 
 mutate '.labels[1].selection_rule = " \t"' &&
     run --check --file "$WORK/case.json"
@@ -595,14 +595,14 @@ expect "作ったラベルが GitHub の一覧に入る" \
     state_is 'any(.[]; .name == "area/app" and .color == "f9d0c4") and length == 4'
 expect "作ったラベルを標準出力と実行の要約に書く" reported "作りました: area/app"
 
-github_labels '(.[] | select(.name == "retrospective") | .description) = "古い説明"
+github_labels '(.[] | select(.name == "sample-kind") | .description) = "古い説明"
                | (.[] | select(.name == "blocked") | .color) = "000000"' &&
     run_sync --file "$WORK/base.json"
-expect_writes "説明か色が違うラベルを直す" 0 "PATCH $API/retrospective
+expect_writes "説明か色が違うラベルを直す" 0 "PATCH $API/sample-kind
 PATCH $API/blocked"
 # shellcheck disable=SC2016 # $ は jq の変数で、シェルで展開しない
 expect "説明を直す本文が、ファイルの説明と色である" \
-    body_is PATCH "$API/retrospective" '. == ($f[0].labels[1] | {description, color})'
+    body_is PATCH "$API/sample-kind" '. == ($f[0].labels[1] | {description, color})'
 # shellcheck disable=SC2016 # $ は jq の変数で、シェルで展開しない
 expect "色を直す本文が、ファイルの説明と色である" \
     body_is PATCH "$API/blocked" '. == ($f[0].labels[3] | {description, color})'
@@ -628,7 +628,7 @@ github_labels ". + [$QUESTION_ON_GITHUB, {name: \"手で足したラベル\", de
 expect_writes "ファイルに無いラベルに DELETE を呼ぶ" 0 "DELETE $API/question
 DELETE $API/%E6%89%8B%E3%81%A7%E8%B6%B3%E3%81%97%E3%81%9F%E3%83%A9%E3%83%99%E3%83%AB"
 expect "ファイルに無いラベルを消す" \
-    state_is '(map(.name) | sort) == ["area/app", "blocked", "kind/bug", "retrospective"]'
+    state_is '(map(.name) | sort) == ["area/app", "blocked", "kind/bug", "sample-kind"]'
 expect "消したラベルを標準出力と実行の要約に書く" reported "消しました: 手で足したラベル"
 
 # --- 符号化 -------------------------------------------------------------------------
@@ -693,7 +693,7 @@ expect "名前の変更に失敗したときは前の名前のラベルが GitHu
 
 # --- 順番と、2回目の実行 ---------------------------------------------------------------
 github_labels "map(if .name == \"kind/bug\" then $BUG_ON_GITHUB else . end)
-               | map(select(.name != \"retrospective\"))
+               | map(select(.name != \"sample-kind\"))
                | (.[] | select(.name == \"blocked\") | .color) = \"000000\"
                | . + [$QUESTION_ON_GITHUB]" &&
     run_sync --file "$WORK/base.json"
@@ -705,11 +705,11 @@ expect "送る欄が name・description・color だけである" sent_fields_onl
 # shellcheck disable=SC2016 # $ は jq の変数で、シェルで展開しない
 expect "area_required と selection_rule を送らない" \
     body_is POST "$API" '. == ($f[0].labels[1] | {name, description, color}) and (has("area_required") | not) and (has("selection_rule") | not)'
-for line in "名前を変えました: bug を kind/bug に" "作りました: retrospective" "直しました: blocked" "消しました: question"; do
+for line in "名前を変えました: bug を kind/bug に" "作りました: sample-kind" "直しました: blocked" "消しました: question"; do
     expect "「${line}」を標準出力と実行の要約に1件ずつ書く" reported "$line"
 done
 expect "合わせ込んだあとの GitHub の一覧がファイルのとおりになる" \
-    state_is "(map(.name) | sort) == ([\"area/app\", \"blocked\", \"kind/bug\", \"retrospective\"])"
+    state_is "(map(.name) | sort) == ([\"area/app\", \"blocked\", \"kind/bug\", \"sample-kind\"])"
 
 run_sync --file "$WORK/base.json"
 expect_writes "2回目の実行は何も書き込まない" 0 ""
@@ -776,7 +776,7 @@ STUB
 chmod +x "$WORK/tbin/timeout"
 : >"$WORK/timeout.log"
 github_labels "map(if .name == \"kind/bug\" then $BUG_ON_GITHUB else . end)
-               | map(select(.name != \"retrospective\")) | . + [$QUESTION_ON_GITHUB]" &&
+               | map(select(.name != \"sample-kind\")) | . + [$QUESTION_ON_GITHUB]" &&
     SYNC_EXTRA_BIN="$WORK/tbin" run_sync --file "$WORK/base.json"
 # GET・名前の変更・作成・削除の4回の gh の呼び出しが、どれも timeout -k 10 60 を通っている
 all_gh_calls_time_limited() {
@@ -810,10 +810,9 @@ jq -s '.[0] + [.[1].labels[] | select(.group == "other")
                           then (.color | ascii_upcase) else .color end)}]' \
     "$WORK/defaults.json" "$REPO_LABELS" >"$STATE"
 run_sync --file "$REPO_LABELS"
-expect_writes "リポジトリの labels.json で今の GitHub のラベルを合わせる(名前の変更3つ、作成7つ、削除6つ)" 0 "PATCH $API/bug
+expect_writes "リポジトリの labels.json で今の GitHub のラベルを合わせる(名前の変更3つ、作成6つ、削除6つ)" 0 "PATCH $API/bug
 PATCH $API/enhancement
 PATCH $API/documentation
-POST $API
 POST $API
 POST $API
 POST $API
@@ -826,9 +825,9 @@ DELETE $API/help%20wanted
 DELETE $API/invalid
 DELETE $API/question
 DELETE $API/wontfix"
-expect "リポジトリの labels.json で作るラベルが、種類と場所の7つである" \
+expect "リポジトリの labels.json で作るラベルが、種類と場所の6つである" \
     test "$(awk '$1 == "POST" { sub(/^[^ ]+ [^ ]+ /, ""); print }' "$WRITES" | jq -r .name | tr '\n' ' ')" \
-    = "kind/feature kind/cleanup kind/dependency retrospective area/app area/infra area/dev-platform "
+    = "kind/feature kind/cleanup kind/dependency area/app area/infra area/dev-platform "
 # shellcheck disable=SC2016 # $ は jq の変数で、シェルで展開しない
 expect "リポジトリの labels.json で合わせたあとの GitHub の一覧がファイルのとおりになる" \
     jq -e -n --slurpfile s "$STATE" --slurpfile f "$REPO_LABELS" \

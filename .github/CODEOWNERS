@@ -62,9 +62,7 @@
 /frontend/.editorconfig                         @DogisRiki
 /frontend/**/.editorconfig                      @DogisRiki
 
-# frontend の未使用のコードの報告(knip)と変異テスト(stryker)の設定
-/frontend/knip.*                                @DogisRiki
-/frontend/.knip.*                               @DogisRiki
+# frontend の変異テスト(stryker)の設定
 /frontend/stryker.conf*                         @DogisRiki
 /frontend/.stryker.conf*                        @DogisRiki
 
