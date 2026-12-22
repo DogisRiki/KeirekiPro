@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
 # 止まった Dependabot の PR ごとに、head のコミットの赤の必須の検査を、まだ一度も動かし直されていなければ
-# 1回だけ動かし直すかを判定するスクリプト(design.md の claude-auto-fix-dependabot-rerun.sh の節)
+# 1回だけ動かし直すかを判定するスクリプト
 #
 # 使い方: claude-auto-fix-dependabot-rerun.sh <期待一覧のパス> <止まった PR の一覧のパス>
 #   止まった PR の一覧は、check-audit-dependabot-stuck.sh が STUCK_JSON_OUT に書いた形
@@ -22,7 +22,7 @@
 # notes には、動かし直した検査の名前と、動かし直さなかった検査の名前とその理由と、GitHub が断ったときの
 # gh のエラーの文を入れる。進み具合と警告は標準エラーに出す。
 #
-# PR ごとに、次の順で判定する(design.md の手順の1から7)。
+# PR ごとに、次の順で判定する。
 #   1. 赤の検査から、期待一覧の承認を待つ検査(approval_gated が true)を名前で除き、動かし直す検査を決める。
 #      dependency-review は除かない。dependency-cooldown は承認を待つ検査なので除く
 #   2. 期待一覧に載る名前の検査の記録のどれかか、名前が CAF_CHECK_WORKFLOWS に載るこのリポジトリの実行の

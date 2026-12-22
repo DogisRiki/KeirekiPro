@@ -3,8 +3,8 @@
 # 集計の入口のコマンド
 #
 # 使い方: bash .claude/scripts/usage/usage.sh <サブコマンド> [引数] [--session <ID>]
-#   mark <spec-fix|same-failure|switch-to-spec|spec-review-end> [--stage <段階>] [--issue <N>]
-#     往復と手戻りの印と、spec の審査が終わった印(spec-review-end)を marks.jsonl に1行足す。標準出力には何も出さない
+#   mark same-failure [--issue <N>]
+#     往復と手戻りの印を marks.jsonl に1行足す。標準出力には何も出さない
 #   pending
 #     まだ出していない Issue と、一覧か案の索引への書き込みが残った Issue の番号を
 #     {"issues":[<番号>, ...]} の1行で出す
@@ -164,18 +164,11 @@ edit_issue() {
 }
 
 cmd_mark() {
-    local kind=${1-} stage='' issue='' branch
-    case "$kind" in
-    spec-fix | same-failure | switch-to-spec | spec-review-end) shift ;;
-    *) fail "mark の種類を spec-fix・same-failure・switch-to-spec・spec-review-end のどれかにする。" ;;
-    esac
+    local kind=${1-} issue='' branch
+    [ "$kind" = same-failure ] || fail "mark の種類を same-failure にする。"
+    shift
     while [ $# -gt 0 ]; do
         case "$1" in
-        --stage)
-            [ $# -ge 2 ] && [ -n "$2" ] || fail "--stage のあとに段階の名前が無い。"
-            stage=$2
-            shift 2
-            ;;
         --issue)
             [ $# -ge 2 ] || fail "--issue のあとに Issue の番号が無い。"
             # report.pl の issue_no と同じく、0で始まらない10桁までの数だけを受ける
@@ -191,14 +184,13 @@ cmd_mark() {
         branch=$(cd "$TOP" && bash "$HERE/../gate-work/gate-work.sh" git rev-parse --abbrev-ref HEAD 2>/dev/null) || branch=
     ensure_state
     perl -MJSON::PP -e '
-        my ($f, $session, $kind, $stage, $issue, $branch) = @ARGV;
+        my ($f, $session, $kind, $issue, $branch) = @ARGV;
         my $row = { ts => time, session => length $session ? $session : undef, kind => $kind,
-            stage => length $stage ? $stage : undef, issue => length $issue ? $issue + 0 : undef,
-            branch => length $branch ? $branch : undef };
+            issue => length $issue ? $issue + 0 : undef, branch => length $branch ? $branch : undef };
         open(my $fh, ">>:raw", $f) or exit 1;
         my $ok = print $fh JSON::PP->new->canonical->encode($row), "\n";
         close($fh) && $ok or exit 1;
-    ' "$STATE/marks.jsonl" "$SESSION" "$kind" "$stage" "$issue" "$branch" || fail "$STATE/marks.jsonl に印を書けなかった。"
+    ' "$STATE/marks.jsonl" "$SESSION" "$kind" "$issue" "$branch" || fail "$STATE/marks.jsonl に印を書けなかった。"
 }
 
 cmd_pending() {

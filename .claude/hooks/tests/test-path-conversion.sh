@@ -64,13 +64,13 @@ fi
 # git は Windows では MSYS でないプログラムなので、受け取った引数をそのまま表示させれば書き換えが起きたかが分かる。
 # いまのシェルの MSYS_NO_PATHCONV で通ってしまわないよう、MSYS_NO_PATHCONV は外す。
 CASE2="場合2: settings.json の値で、git に引数が書いたとおりの文字で届く"
-want2=" '/kiro-spec-quick' '--title=/kiro-spec-quick' '/a:/b' '/foo:/bar'"
+want2=" '/start' '--title=/start' '/a:/b' '/foo:/bar'"
 if [ -n "$excl" ]; then
     got2=$(env -u MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL="$excl" \
-        git rev-parse --sq-quote /kiro-spec-quick --title=/kiro-spec-quick /a:/b /foo:/bar 2>&1)
+        git rev-parse --sq-quote /start --title=/start /a:/b /foo:/bar 2>&1)
 else
     got2=$(env -u MSYS_NO_PATHCONV -u MSYS2_ARG_CONV_EXCL \
-        git rev-parse --sq-quote /kiro-spec-quick --title=/kiro-spec-quick /a:/b /foo:/bar 2>&1)
+        git rev-parse --sq-quote /start --title=/start /a:/b /foo:/bar 2>&1)
 fi
 if [ "$got2" = "$want2" ]; then
     ok "$CASE2"
@@ -83,8 +83,8 @@ fi
 CASE3="場合3: 変数を外すと git に書き換わった文字が届く"
 case "$(uname -s)" in
     MINGW* | MSYS*)
-        got3=$(env -u MSYS2_ARG_CONV_EXCL -u MSYS_NO_PATHCONV git rev-parse --sq-quote /kiro-spec-quick 2>&1)
-        if [ "$got3" != " '/kiro-spec-quick'" ]; then
+        got3=$(env -u MSYS2_ARG_CONV_EXCL -u MSYS_NO_PATHCONV git rev-parse --sq-quote /start 2>&1)
+        if [ "$got3" != " '/start'" ]; then
             ok "$CASE3"
         else
             ng "$CASE3" "変数を外しても書き換わらなかった: [$got3]"

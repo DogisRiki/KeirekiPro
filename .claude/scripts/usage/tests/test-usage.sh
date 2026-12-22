@@ -79,6 +79,7 @@ newgh() {
 # cl(<番号>, <閉じた時刻>) は閉じた Issue、op(<番号>) は開いた Issue である。どちらも、<欄> => <値> を続けて欄を替えられる。
 # list(<コメント>...) は一覧の Issue(番号 1)、cm(<id>, <本文>) はコメント、idx(<ID>...) は案の索引のコメントの本文、
 # props(<番号>, <行>...) は直す案を持つ集計のコメントの本文、rep(<番号>) は数字の行を1つ持つ集計のコメントの本文である。
+# rep の数字の行は、spec を作っていたころに出した集計の形(spec と impl_spec_back の欄がある形)である。
 # pr(<番号>, <state>, <本文>, <mergedAt>, <mergeCommit の oid>) は main に向けた PR である
 mkdb() {
     perl -MJSON::PP -e '
@@ -204,14 +205,14 @@ calllines() { if [ -f "$FAKE_GH_DIR/calls.log" ]; then cat "$FAKE_GH_DIR/calls.l
 nlines() { if [ -n "$1" ]; then printf '%s\n' "$1" | wc -l | tr -d ' '; else printf 0; fi; }
 # 標準エラーが usage.sh の日本語の1行かどうか
 errline() { if [ "$(nlines "$ERR")" = 1 ] && printf '%s' "$ERR" | grep -q '^usage\.sh: .*。$'; then printf 'one'; else printf 'bad:%s' "$ERR"; fi; }
-# marks.jsonl の行の数と、最後の行の会話・種類・段階・Issue・ブランチ・時刻(いまの UNIX 秒の整数なら now)
+# marks.jsonl の行の数と、最後の行の会話・種類・Issue・ブランチ・時刻(いまの UNIX 秒の整数なら now)
 lastmark() {
     perl -MJSON::PP -e '
         my @l = <STDIN>;
         my $m = JSON::PP->new->decode($l[-1]);
         my $ts = $l[-1] =~ /"ts":([0-9]+)[,}]/ ? $1 : undef;
         my $issue = $l[-1] =~ /"issue":(null|[0-9]+)[,}]/ ? $1 : "not-a-number";
-        print scalar(@l), "/", join("/", map { defined $m->{$_} ? $m->{$_} : "null" } qw(session kind stage)), "/$issue/",
+        print scalar(@l), "/", join("/", map { defined $m->{$_} ? $m->{$_} : "null" } qw(session kind)), "/$issue/",
             (defined $m->{branch} ? $m->{branch} : "null"), "/", (defined $ts && abs($ts - time) < 600 ? "now" : "ts=" . ($m->{ts} // "null"));
     ' <"$STATE/marks.jsonl"
 }
@@ -223,25 +224,27 @@ check "bash -n が通る" "$?" "0"
 echo "== 往復と手戻りの印"
 newrepo mark config
 newgh mark
-run mark spec-fix --stage design --issue 12 --session S1
-check "mark が marks.jsonl に、時刻と会話と種類と段階と Issue とブランチの1行を足し、ほかの種類を受けない(種類と段階と Issue)" \
-    "$RC/$OUT/$(lastmark)" "0//1/S1/spec-fix/design/12/feat/usage-test/now"
+run mark same-failure --issue 12 --session S1
+check "mark が marks.jsonl に、時刻と会話と種類と Issue とブランチの1行を足し、ほかの種類を受けない(種類と Issue)" \
+    "$RC/$OUT/$(lastmark)" "0//1/S1/same-failure/12/feat/usage-test/now"
 run mark same-failure
-check "mark が marks.jsonl に、時刻と会話と種類と段階と Issue とブランチの1行を足し、ほかの種類を受けない(段階と Issue と会話の無い印)" \
-    "$RC/$(lastmark)" "0/2/null/same-failure/null/null/feat/usage-test/now"
-run mark review-done --issue 12
-check "mark が marks.jsonl に、時刻と会話と種類と段階と Issue とブランチの1行を足し、ほかの種類を受けない(ほかの種類)" \
-    "$RC/$(errline)/$(lastmark)" "1/one/2/null/same-failure/null/null/feat/usage-test/now"
-run mark spec-fix --issue abc
-check "mark が、Issue の番号でない --issue を受けない" "$RC/$(errline)/$(lastmark)" "1/one/2/null/same-failure/null/null/feat/usage-test/now"
-run mark spec-fix --issue 12345678901
-check "mark が、11桁の --issue を受けない" "$RC/$(errline)/$(lastmark)" "1/one/2/null/same-failure/null/null/feat/usage-test/now"
+check "mark が marks.jsonl に、時刻と会話と種類と Issue とブランチの1行を足し、ほかの種類を受けない(Issue と会話の無い印)" \
+    "$RC/$(lastmark)" "0/2/null/same-failure/null/feat/usage-test/now"
+for k in review-done spec-fix switch-to-spec spec-review-end; do
+    run mark "$k" --issue 12
+    check "mark が marks.jsonl に、時刻と会話と種類と Issue とブランチの1行を足し、ほかの種類を受けない(ほかの種類 $k)" \
+        "$RC/$(errline)/$(lastmark)" "1/one/2/null/same-failure/null/feat/usage-test/now"
+done
+run mark same-failure --stage design --issue 12
+check "mark が、--stage を受けない" "$RC/$(errline)/$(lastmark)" "1/one/2/null/same-failure/null/feat/usage-test/now"
+run mark same-failure --issue abc
+check "mark が、Issue の番号でない --issue を受けない" "$RC/$(errline)/$(lastmark)" "1/one/2/null/same-failure/null/feat/usage-test/now"
+run mark same-failure --issue 12345678901
+check "mark が、11桁の --issue を受けない" "$RC/$(errline)/$(lastmark)" "1/one/2/null/same-failure/null/feat/usage-test/now"
 gitq worktree add -q "$WORK/mark-wt" -b feat/wt
-runin "$WORK/mark-wt" mark switch-to-spec --issue 7 --session S2
+runin "$WORK/mark-wt" mark same-failure --issue 7 --session S2
 check "worktree の作業フォルダから呼んだ mark が、git の共通ディレクトリの下の記録の置き場所に、その worktree のブランチで書く" \
-    "$RC/$(lastmark)/$([ -e "$WORK/mark-wt/.git/keirekipro-usage" ] && printf wt || printf none)" "0/3/S2/switch-to-spec/null/7/feat/wt/now/none"
-run mark spec-review-end --stage requirements --session S3
-check "mark が spec の審査が終わった印を受ける" "$RC/$(lastmark)" "0/4/S3/spec-review-end/requirements/null/feat/usage-test/now"
+    "$RC/$(lastmark)/$([ -e "$WORK/mark-wt/.git/keirekipro-usage" ] && printf wt || printf none)" "0/3/S2/same-failure/7/feat/wt/now/none"
 # 外の作業フォルダを開いた会話の作業フォルダは、ブランチを取り出していない
 gitq worktree add -q --detach "$WORK/mark-gate"
 run_gate=$(cd "$WORK/mark-gate" && { pwd -W 2>/dev/null || pwd; })
@@ -249,13 +252,13 @@ gitq worktree add -q "$run_gate/.claude/worktrees/gate-work-chore-gate" -b chore
 mkdir -p "$REPO/.git/keirekipro-gate-work"
 printf '{"branch":"chore/gate","folder":"%s/.claude/worktrees/gate-work-chore-gate","origin_folder":"%s","created_at":"2026-10-26T00:00:00Z"}\n' \
     "$run_gate" "$run_gate" >"$REPO/.git/keirekipro-gate-work/chore-gate.json"
-runin "$WORK/mark-gate" mark same-failure --session S4
+runin "$WORK/mark-gate" mark same-failure --session S3
 check "外の作業フォルダを開いた作業フォルダから呼んだ mark が、外の作業フォルダのブランチで書く" \
-    "$RC/$(lastmark)" "0/5/S4/same-failure/null/null/chore/gate/now"
+    "$RC/$(lastmark)" "0/4/S3/same-failure/null/chore/gate/now"
 rm -rf "$REPO/.git/keirekipro-gate-work"
-runin "$WORK/mark-gate" mark same-failure --session S5
+runin "$WORK/mark-gate" mark same-failure --session S4
 check "外の作業フォルダもブランチも無い作業フォルダから呼んだ mark が、ブランチ無しで書く" \
-    "$RC/$ERR/$(lastmark)" "0//6/S5/same-failure/null/null/null/now"
+    "$RC/$ERR/$(lastmark)" "0//5/S4/same-failure/null/null/now"
 check "mark が gh を呼ばない" "$(calls)" ""
 
 echo "== まだ出していない Issue"
@@ -288,9 +291,9 @@ pendb() {
 }
 pendb "2026-10-25T06:00:00Z"
 for n in 101 102 103 105 106 109 111 113 114; do recv "$n"; done
-xrow s2 '{"issue":104,"k":"stage","name":"ship","spec_stage":null,"ts":1761300000}'
+xrow s2 '{"issue":104,"k":"stage","name":"ship","ts":1761300000}'
 xrow s2 '{"k":"branch","name":"feat/104","ts":1761300001}'
-xrow s3 '{"issue":112,"k":"stage","name":"start","spec_stage":null,"ts":1761300002}'
+xrow s3 '{"issue":112,"k":"stage","name":"start","ts":1761300002}'
 issuejson 106 '{"closed_at":"2026-10-25T06:00:00Z","skip":"no-merged-pr"}'
 issuejson 107 '{"list_pending":true,"report_url":"https://github.com/owner/repo/issues/107#issuecomment-1","reported_at":"2026-10-25T02:10:00Z"}'
 issuejson 108 '{"proposals_pending":["108-1"],"report_url":"https://github.com/owner/repo/issues/108#issuecomment-2","reported_at":"2026-10-25T03:10:00Z"}'
@@ -550,7 +553,7 @@ run draft 203
 check "draft が、一覧の過去の行と比べた compare.json の要約を出す" \
     "$RC/$(printf '%s' "$OUT" | perl -MJSON::PP -e 'local $/; my $c = JSON::PP->new->decode(<STDIN>)->{compare}; my $t = $c->{values}[1];
         print join("/", $c->{past_rows}, scalar @{ $c->{values} }, map { $t->{$_} // "null" } qw(value_text median_text ratio rows))')" \
-    "0/1/4/12/24/0.5/1"
+    "0/1/3/12/24/0.5/1"
 check "draft が、作業のブランチの名前と会話の文を下書きの要約に出さない" "$(printf '%s' "$OUT" | grep -cE 'feat/pr305|"hi"' | tr -d ' ')" "0"
 
 draftrepo dw-rep
@@ -666,8 +669,9 @@ check "publish が一覧に1行を足し、その行の値が、同じ Issue の
         my @c = map { s/\A\s+|\s+\z//gr } split /\|/, $row // "";
         open my $m, "<", $ARGV[0] or exit 1; my $md = <$m>;
         my %v = map { /\A\| (.+?) \| (.+?) \|\z/ ? ($1 => $2) : () } split /\n/, $md;
-        my ($end, $spec) = $md =~ /^\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| ([0-9]{4}-[0-9]{2}-[0-9]{2}) \| (\S+) \| #/m;
-        my @want = ($spec, $end, map { $v{$_} } "AIの作業時間", "トークン数", "使用料");
+        my ($end) = $md =~ /^\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| ([0-9]{4}-[0-9]{2}-[0-9]{2}) \| #/m;
+        # 一覧の spec の列は、過去の行のために残っている。いまの集計から作る行は、いつも「無し」である
+        my @want = ("無し", $end, map { $v{$_} } "AIの作業時間", "トークン数", "使用料");
         my $same = !grep { !defined $want[$_] || !defined $c[$_ + 3] || $want[$_] ne $c[$_ + 3] } 0 .. $#want;
         print $same ? "same/$c[6]" : "row=[" . join("|", map { $_ // "" } @c) . "] md=[" . join("|", map { $_ // "" } @want) . "]"' "$STATE/drafts/203/report.md")" \
     "1/same/1,203"
@@ -1041,10 +1045,6 @@ check "usage-report の SKILL.md に、4つの時点の見出しと、usage.sh �
     "yesyesyesyes yesyesyesyesyes yes"
 check "ship-it の SKILL.md の MERGED の行が usage-report の手順を指し、同じ失敗の3回目の箇所が mark same-failure を呼ぶ" \
     "$(hasline "$SK/ship-it/SKILL.md" 'MERGED.*usage-report のスキル.*マージを見届けたとき')$(hasnear "$SK/ship-it/SKILL.md" '同じ失敗が3回続いたとき' 2 'usage\.sh mark same-failure')" "yesyes"
-check "spec-review の SKILL.md が changed のときに mark spec-fix を呼ぶ" \
-    "$(hasline "$SK/spec-review/SKILL.md" 'changed.*usage\.sh mark spec-fix --stage')" "yes"
-check "spec-review の SKILL.md の所有者への報告の箇所が mark spec-review-end を呼ぶ" \
-    "$(hasnear "$SK/spec-review/SKILL.md" '^### Step 7: 所有者への報告$' 2 'usage\.sh mark spec-review-end --stage <STAGE> --session <ID>')" "yes"
 check "CLAUDE.md に mark same-failure の行と usage-report の行がある" \
     "$(hasline "$ROOT/CLAUDE.md" '同一の失敗が3回.*usage\.sh mark same-failure')$(hasline "$ROOT/CLAUDE.md" 'usage-report.*スキルに従う')" "yesyes"
 

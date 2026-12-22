@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
 # claude-auto-fix の run-branch ジョブで、対象ごとの実行を起動する専用のブランチを、main の最新のコミットに
-# 合わせるスクリプト(design.md の claude-auto-fix-run-branch.sh の節)
+# 合わせるスクリプト
 #
 # 専用のブランチの名前は、lib-claude-auto-fix.sh の CAF_RUN_BRANCH から読む。
 # 1. gh api repos/<owner>/<repo>/git/ref/heads/main で、main の最新のコミットの SHA を読む

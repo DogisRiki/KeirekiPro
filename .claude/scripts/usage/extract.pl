@@ -63,7 +63,7 @@ my $LOCAL_RE = qr/(?<![A-Za-z0-9_])(local_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 my %READ_CMDS = map { $_ => 1 } qw(cat head tail sed nl less more);
 
 # データのファイルの wait_categories(待ちの分類)と stage_marks(段階の印の名前)。run_all が読む
-my ($WAIT_CATS, $STAGE_MARKS, $REVIEW_AGENTS);
+my ($WAIT_CATS, $STAGE_MARKS);
 # 外の作業フォルダを開いた履歴(gate_records の値)。run_all と hook_event が読む
 my $GATE = [];
 
@@ -155,7 +155,7 @@ sub hook_event {
         print STDERR "extract.pl: $ev のフックの入力に、読める形の会話の記録の場所が無い\n";
         return;
     }
-    ($WAIT_CATS, $STAGE_MARKS, $REVIEW_AGENTS) = load_config();
+    ($WAIT_CATS, $STAGE_MARKS) = load_config();
     if (!$WAIT_CATS) {
         print STDERR "extract.pl: データのファイル usage-config.json の wait_categories か stage_marks を読めない\n";
         return;
@@ -269,7 +269,7 @@ sub git_common_dir {
 sub run_all {
     my ($o) = @_;
     # 待ちの分類と段階の印の名前が分からないまま抜き出すと、分類と印の無い行が残るので、何も書かずに終わる
-    ($WAIT_CATS, $STAGE_MARKS, $REVIEW_AGENTS) = load_config();
+    ($WAIT_CATS, $STAGE_MARKS) = load_config();
     if (!$WAIT_CATS) {
         print STDERR "extract.pl: データのファイル usage-config.json の wait_categories か stage_marks を読めない\n";
         return 1;
@@ -638,8 +638,6 @@ sub read_record {
     # calls は、この呼び出しで読んだ道具の呼び出しのうち、結果をまだ読んでいないもの
     # 結果が届いたときに呼び出しが calls に無ければ、読み始めた位置より前の行から探す
     @$st{qw(calls path start)} = ({}, $path, $pos->{offset});
-    # 補助役の記録では、報告の候補(最後の assistant の行の文か SubagentHandback の input.message)を覚える
-    @$st{qw(sub report)} = ($key =~ /\.agent-/ ? 1 : 0, undef);
     while (my $line = <$in>) {
         keep_lock();
         # 改行の無い最後の行は書きかけなので、次の呼び出しで読む
@@ -656,23 +654,6 @@ sub read_record {
             my $enc = $JSON->encode($row);
             next if $st->{rows}{$enc}++;
             print $out $enc, "\n" or return write_failed($exf);
-        }
-    }
-    # 報告は、この呼び出しで読んだ行のうち、会話の記録で後にあるほうの候補とする
-    # 補助役が動いている間に読むと、途中の文を報告として読む。そのため、読むたびに、その時点の報告の判定を
-    # verdict の行として書き足し、集計は最後の verdict の行を使う。前に判定を書いた記録で、
-    # 今の候補に判定の行が無ければ、value が null の行を書いて前の判定を打ち消す
-    # 文は、判定の行を探すためだけに読み、書かない
-    if (defined $st->{report}) {
-        my ($text, $rts) = @{ $st->{report} };
-        my $row = verdict_row($text, $rts);
-        $row ||= { k => 'verdict', ts => $rts, value => undef, next_action => JSON::PP::false }
-            if grep { index($_, '"k":"verdict"') >= 0 } keys %{ $st->{rows} };
-        if ($row) {
-            my $enc = $JSON->encode($row);
-            if (!$st->{rows}{$enc}++) {
-                print $out $enc, "\n" or return write_failed($exf);
-            }
         }
     }
     close $in;
@@ -855,14 +836,7 @@ sub extract_line {
         # 道具の行は、結果の行を読んだときに書く。所有者が権限の確認に答えたかは、結果の行にあるため
         if (ref $m->{content} eq 'ARRAY') {
             for my $b (@{ $m->{content} }) {
-                next unless ref $b eq 'HASH';
-                my $bt = $b->{type} // '';
-                if ($bt eq 'text' && defined $b->{text} && !ref $b->{text}) {
-                    # 補助役の報告の候補。会話の記録で後にあるほうを報告とする
-                    $st->{report} = [$b->{text}, $ts] if $st->{sub};
-                    next;
-                }
-                next unless $bt eq 'tool_use';
+                next unless ref $b eq 'HASH' && ($b->{type} // '') eq 'tool_use';
                 my $call = tool_call($b, $ts);
                 $st->{calls}{$call->{id}} = $call if $call;
                 my $name = $b->{name} // '';
@@ -876,14 +850,6 @@ sub extract_line {
                 } elsif (($name eq 'Edit' || $name eq 'Write') && defined(my $ek = skill_of_path($in->{file_path}))) {
                     # 手順の本文を書き換えた印。同じ会話でその本文を読んだ印を、report.pl が段階の印に数えない
                     push @rows, { k => 'skill_edit', ts => $ts, name => $ek } if is_stage_mark($ek);
-                } elsif ($name eq 'Agent' && defined $in->{subagent_type} && !ref $in->{subagent_type}
-                    && $REVIEW_AGENTS->{ $in->{subagent_type} }) {
-                    # spec の審査役か書き方の点検役を起動した時点も審査の段階の印にする。審査の段階は依頼文の STAGE で決める
-                    my $p = defined $in->{prompt} && !ref $in->{prompt} ? $in->{prompt} : '';
-                    my $stage = $p =~ /^[ \t]*(?:[-*][ \t]*)?STAGE:[ \t]*([A-Za-z_-]{1,40})[ \t]*\r?$/m ? $1 : '';
-                    push @rows, stage_row($ts, 'spec-review', $stage, 'agent');
-                } elsif ($name eq 'SubagentHandback' && $st->{sub} && defined $in->{message} && !ref $in->{message}) {
-                    $st->{report} = [$in->{message}, $ts];
                 }
             }
         }
@@ -976,8 +942,8 @@ sub job_end_row {
     return { k => 'job_end', ts => $ts, job => $job };
 }
 
-# 段階の印の行。stage_marks に載った名前だけを残し、引数からは Issue の番号と spec-review の段階の名前だけを取り出す
-# $via は、手順の本文を読んだ印なら read、審査役を起動した印なら agent。コマンドと Skill の道具の印には付けない
+# 段階の印の行。stage_marks に載った名前だけを残し、引数からは Issue の番号だけを取り出す
+# $via は、手順の本文を読んだ印なら read。コマンドと Skill の道具の印には付けない
 sub stage_row {
     my ($ts, $name, $args, $via) = @_;
     return () unless defined $name && !ref $name;
@@ -985,8 +951,7 @@ sub stage_row {
     return () unless length $name && is_stage_mark($name);
     $args = '' unless defined $args && !ref $args;
     my $issue = $args =~ /#(\d{1,9})(?!\d)/ ? $1 + 0 : undef;
-    my $spec_stage = $name eq 'spec-review' && $args =~ /(?<![A-Za-z0-9_-])(requirements|design|tasks)(?![A-Za-z0-9_-])/ ? $1 : undef;
-    my $row = { k => 'stage', ts => $ts, name => $name, issue => $issue, spec_stage => $spec_stage };
+    my $row = { k => 'stage', ts => $ts, name => $name, issue => $issue };
     $row->{via} = $via if defined $via;
     return $row;
 }
@@ -1194,17 +1159,7 @@ sub tool_result_text {
     return join "\n", map { $_->{text} } grep { ref $_ eq 'HASH' && defined $_->{text} && !ref $_->{text} } @$c;
 }
 
-# 補助役の報告から、確認役の判定の行の値と、原因を調べる補助役の NEXT_ACTION の行があるかを読む
-# 判定の行も NEXT_ACTION の行も無ければ undef
-sub verdict_row {
-    my ($report, $ts) = @_;
-    my $value = $report =~ /^[ \t]*-[ \t]*VERDICT:[ \t]*(APPROVED|REJECTED)(?![A-Za-z_])/m ? $1 : undef;
-    my $next = $report =~ /^[ \t]*(?:-[ \t]*)?NEXT_ACTION:/m;
-    return undef unless defined $value || $next;
-    return { k => 'verdict', ts => $ts, value => $value, next_action => $next ? JSON::PP::true : JSON::PP::false };
-}
-
-# データのファイルは、この部品と同じディレクトリに置く(design の「ファイルの構成」)
+# データのファイルは、この部品と同じディレクトリに置く
 # 返す値: 待ちの分類の配列と、段階の印の名前の表(名前の最後の * は、その前までが同じ名前のどれにも当たる)
 sub load_config {
     my $f = File::Spec->catfile(File::Basename::dirname(File::Spec->rel2abs(__FILE__)), 'usage-config.json');
@@ -1231,9 +1186,7 @@ sub load_config {
             $marks{exact}{$k} = 1;
         }
     }
-    # spec の審査役と書き方の点検役の種類(roles.agent_types の名前)。無ければ空にする
-    my $roles = ref $d->{roles} eq 'HASH' && ref $d->{roles}{agent_types} eq 'HASH' ? $d->{roles}{agent_types} : {};
-    return (\@cats, \%marks, { map { ($_ => 1) } keys %$roles });
+    return (\@cats, \%marks);
 }
 
 # 名前が stage_marks に載っているか
@@ -1272,10 +1225,10 @@ sub meta_line {
     my ($key, $path) = @_;
     my $meta = {
         k => 'meta', session => $key, agent_id => undef, agent_type => undef, model => undef,
-        stage => undef, cycle => undef, round => undef, cwd_is_repo => JSON::PP::true,
+        cwd_is_repo => JSON::PP::true,
     };
     return $meta unless $key =~ /\.agent-([A-Za-z0-9_-]+)\z/;
-    # 補助役の記録: agent-<id>.meta.json の agentType とモデルと、最初の user の行である依頼文の欄の値
+    # 補助役の記録: agent-<id>.meta.json の agentType とモデル
     $meta->{agent_id} = $1;
     (my $mf = $path) =~ s/\.jsonl\z/.meta.json/;
     if (open(my $fh, '<:raw', $mf)) {
@@ -1287,30 +1240,7 @@ sub meta_line {
             $meta->{model} = name_or_undef($d->{model});
         }
     }
-    my $prompt = first_prompt($path);
-    if ($prompt =~ /^[ \t]*(?:[-*][ \t]*)?STAGE:[ \t]*([A-Za-z_-]{1,40})[ \t]*\r?$/m) {
-        $meta->{stage} = $1;
-    }
-    for my $f (qw(CYCLE ROUND)) {
-        $meta->{ lc $f } = $1 + 0 if $prompt =~ /^[ \t]*(?:[-*][ \t]*)?$f:[ \t]*(\d{1,6})[ \t]*\r?$/m;
-    }
     return $meta;
-}
-
-# 補助役の会話の記録の最初の user の行の文。依頼文の欄を探すためだけに使う
-sub first_prompt {
-    my ($path) = @_;
-    open(my $fh, '<:raw', $path) or return '';
-    while (my $line = <$fh>) {
-        last unless $line =~ /\n\z/;
-        next unless index($line, '"user"') >= 0;
-        my $d = eval { $JSON->decode($line) };
-        next unless ref $d eq 'HASH' && ($d->{type} // '') eq 'user';
-        close $fh;
-        return message_text($d->{message});
-    }
-    close $fh;
-    return '';
 }
 
 # 補助役の種類とモデルの名前。会話の文が入らないように、名前の形の値だけを残す
@@ -1319,7 +1249,7 @@ sub name_or_undef {
     return defined $v && !ref $v && $v =~ /\A[A-Za-z0-9_.:\[\]-]{1,64}\z/ ? $v : undef;
 }
 
-# テストのための上書き。環境変数 $name が秒の数なら、その値を使う。無ければ design の値 $default を使う
+# テストのための上書き。環境変数 $name が秒の数なら、その値を使う。無ければ既定の値 $default を使う
 sub test_secs {
     my ($name, $default) = @_;
     my $v = $ENV{$name};

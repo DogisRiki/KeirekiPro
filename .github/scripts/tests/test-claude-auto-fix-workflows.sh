@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の2つのワークフローの組み立てを確かめる自動テスト
-# (design.md の「テストの方針」の test-claude-auto-fix-workflows.sh の項)
-#
+# claude-auto-fix の2つのワークフローの組み立てを確かめる自動テスト#
 # 対象ごとのワークフロー claude-auto-fix-target.yaml と、振り分けのワークフロー claude-auto-fix.yaml と、
 # 対象ごとのワークフローが呼ぶ起点の作り直しの共通の手順(.github/actions/claude-auto-fix-base/action.yml)を
 # yq で JSON に直して読み、ジョブごとの権限、秘密の値を渡すジョブと手順、ジョブの順番と if、

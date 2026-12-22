@@ -43,7 +43,7 @@
       "description": "人が読む文書(README と `doc/` の下の文書)だけを変える",
       "color": "0075ca",
       "area_required": true,
-      "selection_rule": "README と `doc/` の下の文書だけを変える Issue に付ける。コードや仕組みの変更に合わせて文書も直す Issue と、CLAUDE.md・スキル・steering・spec のように Claude が読んで動きを決める文書を変える Issue には付けない",
+      "selection_rule": "README と `doc/` の下の文書だけを変える Issue に付ける。コードや仕組みの変更に合わせて文書も直す Issue と、CLAUDE.md・スキル・steering のように Claude が読んで動きを決める文書を変える Issue には付けない",
       "previous_names": ["documentation"]
     },
     {

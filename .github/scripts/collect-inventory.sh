@@ -128,7 +128,7 @@
 # テスト: .github/scripts/tests/test-collect-inventory.sh
 # =====================================================================
 
-# 設定ファイルの形(design.md の inventory-targets.json の型)。
+# 設定ファイル inventory-targets.json の形。
 # jq の and は左が偽なら右を評価しないため、型を先に確かめてから中を見る。
 _INV_JQ_VALIDATE='
 def nonempty_str: type == "string" and length > 0;

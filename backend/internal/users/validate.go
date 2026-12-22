@@ -2,7 +2,7 @@ package users
 
 import "github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 
-// 要求の検査の値である。認証の spec の値と同じだが、認証のパッケージは公開していないので、ここに写す。
+// 要求の検査の値である。認証のパッケージの値と同じだが、公開されていないので、ここに写す。
 const (
 	// phraseMinLength は、パスワードの UTF-16 で数えた長さの下限である。
 	phraseMinLength = 8
@@ -13,7 +13,7 @@ const (
 )
 
 // ValidateChangePassword は、パスワードの変更の要求を検査する。
-// 1つの項目の文言は、認証の spec と同じく、入力必須、長さの下限、バイト数の上限、形の順に並べる。
+// 1つの項目の文言は、認証のパッケージと同じく、入力必須、長さの下限、バイト数の上限、形の順に並べる。
 func ValidateChangePassword(nowPassword, newPassword string) *auth.Error {
 	f := auth.FieldErrors{}
 	f.Check("nowPassword", auth.NotBlank(nowPassword), MessageNowPhraseRequired)
@@ -26,7 +26,7 @@ func ValidateChangePassword(nowPassword, newPassword string) *auth.Error {
 //     空の文字列は形の誤りにしない。空の誤りは SetEmailAndPassword が項目 email に足す
 //   - confirmPassword が nil なら、一致を検査しない。確認のパスワードは、送らなくてもよい項目である
 //
-// 一致の文言を最初に足すのは、認証の spec の ValidateRegister と同じ順にするためである。
+// 一致の文言を最初に足すのは、認証のパッケージの ValidateRegister と同じ順にするためである。
 func ValidateSetEmailAndPassword(email *string, password string, confirmPassword *string) *auth.Error {
 	f := auth.FieldErrors{}
 	if confirmPassword != nil {
