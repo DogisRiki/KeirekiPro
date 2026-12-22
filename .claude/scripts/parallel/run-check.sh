@@ -12,9 +12,10 @@
 #             69(検査の環境を用意できなかった)、75(待ちの上限に達した)。
 # backend では、コマンドが終わったあとに、dind の中の名前のない Docker イメージを消す
 # (消せなくても終了コードは変えない)。
-# 最後の品質チェック(frontend の pnpm run coverage、backend の make check、
-# terraform の checkov で始まるコマンド)が0で終わったときだけ、作業フォルダの
-# .claude/.state/gate-run-<領域>.txt に UNIX 秒を書く。
+# コンテナのイメージは、Dockerfile と Dockerfile が写すファイルの中身ごとに別の名前にし、
+# 同じ中身のイメージが無いときだけ、動かす前に組み立てる(kp_image_ready)。
+# 領域を検査済みとするために通すコマンド(lib.sh の kp_area_checks)が0で終わったときは、
+# 検査を始めたときの領域の中身の値とコミットを、作業フォルダの .claude/.state/gate-run-<領域>-<コマンド>.txt に書く。
 #
 # 待ちの上限と取り直しの間隔(秒)は、環境変数 KP_WAIT_LIMIT_SECONDS(既定1800)と
 # KP_WAIT_INTERVAL_SECONDS(既定5)で変えられる。
@@ -88,6 +89,87 @@ _kp_rc_fail69() {
     exit 69
 }
 
+# Dockerfile と、Dockerfile がイメージに写すファイルを、作業フォルダからの相対のパスで1行に1つずつ出す。
+# 写すファイルを読み取れない書き方(ADD、フォルダ、ワイルドカード、変数、JSON の形、ビルドのときだけ読み込む --mount)があれば、
+# 古いイメージで検査しないように、標準エラーに理由を出して終了コード1
+kp_image_inputs() { # <作業フォルダ> <領域>
+    perl -e '
+        my ($folder, $file) = @ARGV;
+        open my $fh, "<:raw", "$folder/$file" or die "$file を読めない\n";
+        my @files = ($file);
+        my $inst = "";
+        while (my $line = <$fh>) {
+            $line =~ s/\r?\n\z//;
+            next if $line =~ /\A\s*(?:#|\z)/;
+            $inst .= $line;
+            next if $inst =~ s/\\\s*\z/ /;
+            my ($name, $rest) = $inst =~ /\A\s*(\S+)\s*(.*?)\s*\z/;
+            $inst = "";
+            my $bad = sub { die "$file の $name が写すファイルを読み取れない: $name $rest\n" };
+            $bad->() if uc $name eq "ADD";
+            if (uc $name eq "RUN") {
+                for my $mount ($rest =~ /--mount=(\S+)/g) {
+                    $bad->() unless $mount =~ /\bfrom=/ || $mount =~ /\btype=(?:cache|secret|ssh|tmpfs)\b/;
+                }
+            }
+            next unless uc $name eq "COPY";
+            my ($from, @args) = (0);
+            for my $arg (split " ", $rest) {
+                if (!@args && $arg =~ /\A--/) { $from = 1 if $arg =~ /\A--from=/ } else { push @args, $arg }
+            }
+            next if $from;
+            pop @args;
+            $bad->() unless @args;
+            for my $src (@args) {
+                $bad->() if $src =~ /[^A-Za-z0-9._\/-]/ || !-f "$folder/$src";
+                push @files, $src;
+            }
+        }
+        print map { "$_\n" } @files;
+    ' -- "$1" "docker/$2/Dockerfile"
+}
+
+# 領域のイメージの名前を出す。Dockerfile か、写すファイルの中身が変わると、名前も変わる。
+# 求められなければ、標準エラーに理由を出して終了コード1
+kp_image_ref() { # <作業フォルダ> <領域>
+    local files hashes hash
+    files=$(kp_image_inputs "$1" "$2") || return 1
+    hashes=$(cd "$1" && printf '%s\n' "$files" | git hash-object --no-filters --stdin-paths) || return 1
+    hash=$(printf '%s\n%s\n' "$files" "$hashes" | git hash-object --stdin) || return 1
+    printf 'keirekipro-%s:kp-%s\n' "$2" "${hash:0:12}"
+}
+
+# どの作業フォルダでも使わなくなった、領域の品質チェックのイメージを消す。
+# 消せなくても検査の合否は変わらず、次に組み立てたときにまた消すので、何も出さない
+kp_image_prune() { # <領域>
+    local live folder _ ref keep=' '
+    live=$(kp_live_folders 2>/dev/null) || return 0
+    while IFS=$'\t' read -r folder _; do
+        keep+="$(kp_image_ref "$folder" "$1" 2>/dev/null) "
+    done <<<"$live"
+    while IFS= read -r ref; do
+        case "$ref" in "keirekipro-$1:kp-"*) ;; *) continue ;; esac
+        case "$keep" in *" $ref "*) continue ;; esac
+        docker image rm "$ref" >/dev/null 2>&1
+    done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' "keirekipro-$1" 2>/dev/null)
+    return 0
+}
+
+# 領域のイメージを用意する: いまの作業フォルダの最上位で呼ぶ。
+# compose.yaml が読む環境変数 KP_IMAGE_<領域> に名前を入れ、同じ名前のイメージが無ければ組み立てる。
+# 1つの名前を使い回すと、中身の違う Dockerfile を持つ別の作業フォルダのイメージと取り違えるので、名前を分ける。
+kp_image_ready() { # <領域>
+    local ref out var
+    ref=$(kp_image_ref . "$1" 2>&1) || _kp_rc_fail69 "イメージの名前を求められない: $ref"
+    var="KP_IMAGE_$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"
+    export "$var=$ref"
+    docker image inspect "$ref" >/dev/null 2>&1 && return 0
+    printf '[parallel] Dockerfile か、Dockerfile が写すファイルに合うイメージが無いので、組み立てる: %s\n' "$ref"
+    out=$(docker compose -p keirekipro -f compose.yaml build "$1" 2>&1) \
+        || _kp_rc_fail69 "イメージ $ref を組み立てられない: $(printf '%s\n' "$out" | tail -n 40)"
+    kp_image_prune "$1"
+}
+
 # 枠の持ち主の一覧を、順番待ちの知らせの形で出す
 _kp_rc_print_holders() { # <設定の数>
     local n="$1" now k folder issue kind started label
@@ -118,23 +200,11 @@ _kp_rc_release() {
     fi
 }
 
-# 最後の品質チェックかどうか
-_kp_rc_is_final() { # <領域> <コマンド>...
-    local area="$1"
-    shift
-    case "$area:$*" in
-        "frontend:pnpm run coverage" | "frontend:pnpm run coverage "*) return 0 ;;
-        "backend:make check" | "backend:make check "*) return 0 ;;
-        "terraform:checkov" | "terraform:checkov "*) return 0 ;;
-    esac
-    return 1
-}
-
 kp_run_check_main() {
     set -u
     local wait=0 area service folder key n out rc main limit interval waited_from k
     local -a args
-    local pre script
+    local pre script record='' content='' commit=''
 
     if [ "${1:-}" = --wait ]; then
         wait=1
@@ -209,6 +279,7 @@ kp_run_check_main() {
     fi
     out=$(docker compose -p keirekipro -f compose.yaml config -q 2>&1) \
         || _kp_rc_fail69 "compose の読み込みに失敗した: $out"
+    kp_image_ready "$area"
     args=()
     pre=
     case "$area" in
@@ -221,9 +292,16 @@ kp_run_check_main() {
             ;;
         terraform)
             args=(-v "kp-tf-plugins-$k:/tf-plugin-cache" -e "TF_PLUGIN_CACHE_DIR=/tf-plugin-cache")
-            pre="[ -d .terraform ] || terraform init -backend=false -input=false || exit $KP_PRE_FAIL_CODE"
+            # init したときの lock の写しと、いまの lock が違えば、init し直す
+            pre="cmp -s .terraform.lock.hcl .terraform/.kp-lock || { terraform init -backend=false -input=false && cp .terraform.lock.hcl .terraform/.kp-lock; } || exit $KP_PRE_FAIL_CODE"
             ;;
     esac
+    # 検査の途中で直したファイルを検査済みとしないように、検査を始める前の中身の値とコミットを控える
+    if kp_area_checks "$area" | grep -qxF -- "$*"; then
+        record=$(kp_area_record "$area" "$*")
+        content=$(kp_area_fingerprint "$folder" "$area") || content=''
+        commit=$(git -C "$folder" rev-parse --verify -q HEAD) || commit=''
+    fi
     # shellcheck disable=SC2016 # コンテナの中の sh が展開する
     script="${pre:+$pre; }"'exec "$@"'
     docker compose -p keirekipro -f compose.yaml run --rm --no-deps -T \
@@ -247,9 +325,13 @@ kp_run_check_main() {
         rc=69
     fi
 
-    # 6. 最後の品質チェックが0で終わったときだけ記録を書く
-    if [ "$rc" = 0 ] && _kp_rc_is_final "$area" "$@"; then
-        mkdir -p "$folder/.claude/.state" && date +%s >"$folder/.claude/.state/gate-run-$area.txt"
+    # 6. 領域を検査済みとするために通すコマンドが0で終わったときだけ記録を書く
+    if [ "$rc" = 0 ] && [ -n "$record" ]; then
+        if [ -n "$content" ]; then
+            mkdir -p "$folder/.claude/.state" && printf '%s\n%s\n' "$content" "$commit" >"$folder/$record"
+        else
+            printf '[parallel] %s のファイルの中身の値を求められないので、検査が通った記録を書かない\n' "$area"
+        fi
     fi
     exit "$rc"
 }

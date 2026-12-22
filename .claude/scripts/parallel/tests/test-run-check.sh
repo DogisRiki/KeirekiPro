@@ -18,12 +18,17 @@
 #                    --entrypoint sh 以降(-c '<前にすること>; exec "$@"' -- <コマンド>)を本当に動かす
 #   FAKE_RUN_HOLD    指定すると、そのファイルができるまで品質チェックのコンテナが終わらない
 #   FAKE_VOLUMES     ボリュームの有無を表すフォルダ(volume inspect/create/rm)
+#   FAKE_IMAGES      イメージの名前を1行に1つずつ書いたファイル(image inspect/ls/rm と compose build)
+#   FAKE_BUILD_RC    compose build の終了コード(既定0)
+#   FAKE_RUN_EDIT    指定すると、品質チェックのコンテナが動いている間に、そのファイルに1行を足す
 #   FAKE_DOCKER_PS   docker ps(枠の取り戻しの確かめ)の出力にするファイル
 # 前提: bash・perl(JSON::PP)・git。ホストの Git Bash から流す。本物の docker には触れない。
 # =====================================================================
 set -u
 
 RUN_CHECK="$(cd "$(dirname "$0")/.." && pwd)/run-check.sh"
+LIB="$(cd "$(dirname "$0")/.." && pwd)/lib.sh"
+REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 # git が返すパス(Windows では C:/...)と同じ形で比べられるようにする
@@ -45,6 +50,14 @@ case "$1" in
             inspect) [ -f "$FAKE_VOLUMES/$3" ]; exit $? ;;
             create) : >"$FAKE_VOLUMES/$3"; printf '%s\n' "$3"; exit 0 ;;
             rm) rm -f "$FAKE_VOLUMES/$3"; exit 0 ;;
+        esac
+        exit 0
+        ;;
+    image)
+        case "$2" in
+            inspect) grep -qxF -- "$3" "$FAKE_IMAGES"; exit $? ;;
+            ls) grep -- "^${*: -1}:" "$FAKE_IMAGES"; exit 0 ;;
+            rm) grep -vxF -- "$3" "$FAKE_IMAGES" >"$FAKE_IMAGES.new"; mv "$FAKE_IMAGES.new" "$FAKE_IMAGES"; exit 0 ;;
         esac
         exit 0
         ;;
@@ -90,6 +103,15 @@ case "$sub" in
         echo "Total reclaimed space: 0B"
         exit 0
         ;;
+    build)
+        if [ "${FAKE_BUILD_RC:-0}" != 0 ]; then
+            echo "fake: イメージを組み立てられない" >&2
+            exit "$FAKE_BUILD_RC"
+        fi
+        var="KP_IMAGE_$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"
+        printf '%s\n' "${!var}" >>"$FAKE_IMAGES"
+        exit 0
+        ;;
     run) ;;
     *) exit 0 ;;
 esac
@@ -97,6 +119,7 @@ case " $* " in
     *" --entrypoint chown "*) exit "${FAKE_CHOWN_RC:-0}" ;;
 esac
 printf '%s\n' "$@" >"$FAKE_LAST_RUN"
+[ -z "${FAKE_RUN_EDIT:-}" ] || echo edited >>"$FAKE_RUN_EDIT"
 if [ -n "${FAKE_RUN_HOLD:-}" ]; then
     echo $$ >"$FAKE_RUN_HOLD.pid"
     while [ ! -f "$FAKE_RUN_HOLD" ]; do sleep 0.1; done
@@ -148,6 +171,7 @@ export FAKE_DIND_PS="$WORK/dind-ps.out"
 export FAKE_LAST_RUN="$WORK/last-run.args"
 export FAKE_TOOL_LOG="$WORK/tool.log"
 export FAKE_VOLUMES="$WORK/volumes"
+export FAKE_IMAGES="$WORK/images.txt"
 
 # --- 一時的なリポジトリと worktree
 MAIN_DIR="$WORK/RepoMain"
@@ -156,6 +180,12 @@ git init -q "$MAIN_DIR"
 git -C "$MAIN_DIR" checkout -q -B main
 mkdir -p "$MAIN_DIR/frontend" "$MAIN_DIR/backend" "$MAIN_DIR/terraform"
 echo 'services: {}' >"$MAIN_DIR/compose.yaml"
+for area in frontend backend terraform; do
+    mkdir -p "$MAIN_DIR/docker/$area"
+    printf 'FROM base:1\nCOPY docker/%s/copied.txt /tmp/copied.txt\n' "$area" >"$MAIN_DIR/docker/$area/Dockerfile"
+    echo seed >"$MAIN_DIR/docker/$area/copied.txt"
+done
+printf '.claude/\n' >"$MAIN_DIR/.gitignore"
 echo 'lockfileVersion: 9.0' >"$MAIN_DIR/frontend/pnpm-lock.yaml"
 echo '{"name":"x"}' >"$MAIN_DIR/frontend/package.json"
 echo seed >"$MAIN_DIR/backend/seed.txt"
@@ -178,6 +208,21 @@ fkey() {
 }
 lock_hash() { cat "$1/frontend/pnpm-lock.yaml" "$1/frontend/package.json" | git hash-object --stdin; }
 now() { date +%s; }
+# 領域のいまの中身の値、領域が検査済みか、領域のイメージの名前(lib.sh と run-check.sh の関数で求める)
+content_of() { bash -c '. "$1" && kp_area_fingerprint "$2" "$3"' _ "$LIB" "$1" "$2"; } # <作業フォルダ> <領域>
+verified() { bash -c '. "$1" && kp_area_verified "$2" "$3"' _ "$LIB" "$1" "$2"; }      # <作業フォルダ> <領域>
+image_of() { bash -c '. "$1" && kp_image_ref "$2" "$3"' _ "$RUN_CHECK" "$1" "$2"; }    # <作業フォルダ> <領域>
+# 品質チェックが通った記録のファイルの名前
+records() { (cd "$1/.claude/.state" 2>/dev/null && ls) || true; } # <作業フォルダ>
+expect_record() { # <作業フォルダ> <記録のファイルの名前> <中身の値>
+    [ -f "$1/.claude/.state/$2" ] || die "記録 $2 が無い: $(records "$1")"
+    local want
+    want="$3"$'\n'"$(git -C "$1" rev-parse HEAD)"
+    [ "$(cat "$1/.claude/.state/$2")" = "$want" ] || die "記録 $2 の値が違う: $(cat "$1/.claude/.state/$2") / 期待 $want"
+}
+expect_no_record() { # <作業フォルダ> <あったときの文>
+    [ -z "$(records "$1")" ] || die "$2: $(records "$1")"
+}
 
 # 記録の下書き(lib.sh の書き込みに頼らずに置く)
 put_owner() { # <k> <folder> <folder_key> <kind> <started_at>
@@ -202,6 +247,8 @@ rc() {
 # 品質チェックのコンテナを作った行(chown のコンテナを除く)
 run_lines() { grep -v -- '--entrypoint chown' "$FAKE_DOCKER_LOG" | grep -E '\| ?compose .* run ' || true; }
 chown_lines() { grep -- '--entrypoint chown' "$FAKE_DOCKER_LOG" || true; }
+# イメージを組み立てた行
+build_lines() { grep -E '\| ?compose .* build ' "$FAKE_DOCKER_LOG" || true; }
 # 最後の品質チェックのコンテナの引数で、<印> の次の引数
 arg_after() { awk -v m="$1" 'f { print; exit } $0 == m { f = 1 }' "$FAKE_LAST_RUN"; }
 
@@ -212,7 +259,11 @@ reset_state() {
     : >"$FAKE_TOOL_LOG"
     git -C "$MAIN_DIR" config --unset keirekipro.parallelSlots 2>/dev/null
     unset FAKE_CONFIG_RC FAKE_UP_RC FAKE_CHOWN_RC FAKE_RUN_RC FAKE_EXEC_DIR FAKE_RUN_HOLD FAKE_PNPM_RC FAKE_MAKE_RC
-    unset FAKE_DAEMON_DOWN FAKE_TF_INIT_RC FAKE_PRUNE_RC
+    unset FAKE_DAEMON_DOWN FAKE_TF_INIT_RC FAKE_PRUNE_RC FAKE_BUILD_RC FAKE_RUN_EDIT
+    # 作業フォルダを最初のコミットの中身に戻し、その中身に合うイメージがある状態から始める
+    git -C "$WT_DIR" reset -q --hard
+    git -C "$WT_DIR" clean -q -fdx
+    printf '%s\n' "$SEED_IMAGES" >"$FAKE_IMAGES"
     unset KP_WAIT_LIMIT_SECONDS KP_WAIT_INTERVAL_SECONDS KP_SESSION_ID
     echo dind-id >"$FAKE_DIND_PS"
 }
@@ -221,6 +272,8 @@ die() {
     printf '%s\n' "$*"
     exit 1
 }
+
+SEED_IMAGES=$(for area in frontend backend terraform; do image_of "$MAIN_DIR" "$area"; done)
 
 pass=0
 fail=0
@@ -285,7 +338,7 @@ t_config_fail() {
         *) die "理由と compose のエラーの文が無い: $OUT" ;;
     esac
     [ -z "$(run_lines)" ] || die "読み込みに失敗したのにコンテナを作った: $(run_lines)"
-    [ ! -e "$WT_DIR/.claude/.state/gate-run-frontend.txt" ] || die "記録を書いた"
+    expect_no_record "$WT_DIR" "記録を書いた"
     [ ! -d "$STATE/slots/1" ] || die "枠を返していない"
 }
 
@@ -298,7 +351,7 @@ t_daemon_down() {
         *) die "理由と docker のエラーの文が無い: $OUT" ;;
     esac
     [ -z "$(run_lines)" ] || die "Docker につながらないのにコンテナを作ろうとした: $(run_lines)"
-    [ ! -e "$WT_DIR/.claude/.state/gate-run-terraform.txt" ] || die "記録を書いた"
+    expect_no_record "$WT_DIR" "記録を書いた"
     [ ! -d "$STATE/slots/1" ] || die "枠を返していない"
 }
 
@@ -323,7 +376,7 @@ t_dind_up() {
     [ "$RC" = 69 ] || die "起こせないのに 期待 69 / 実際 $RC: $OUT"
     case "$OUT" in *"[parallel] 検査できない: "*dind*) ;; *) die "理由の文が無い: $OUT" ;; esac
     [ -z "$(run_lines)" ] || die "dind を起こせないのにコンテナを作った"
-    [ ! -e "$WT_DIR/.claude/.state/gate-run-backend.txt" ] || die "記録を書いた"
+    expect_no_record "$WT_DIR" "記録を書いた"
 }
 
 t_dind_running() {
@@ -348,32 +401,169 @@ t_chown_fail() {
 # そのセッションの品質チェックだけを数える(要件2.5)
 # =====================================================================
 t_gate_record_frontend() {
-    local f="$WT_DIR/.claude/.state/gate-run-frontend.txt" t0 v
-    rc "$WT_DIR" frontend pnpm run lint
-    [ "$RC" = 0 ] || die "lint: 終了コード $RC"
-    [ ! -e "$f" ] || die "最後の品質チェックでないのに記録を書いた"
+    local content cmd
+    content=$(content_of "$WT_DIR" frontend)
+    case "$content" in '' | *[!0-9a-f]*) die "中身の値を求められない: '$content'" ;; esac
     export FAKE_RUN_RC=1
     rc "$WT_DIR" frontend pnpm run coverage
     [ "$RC" = 1 ] || die "coverage の失敗: 期待 1 / 実際 $RC"
-    [ ! -e "$f" ] || die "coverage が失敗したのに記録を書いた"
+    expect_no_record "$WT_DIR" "coverage が失敗したのに記録を書いた"
     export FAKE_RUN_RC=0
-    t0=$(now)
-    rc "$WT_DIR" frontend pnpm run coverage
-    [ "$RC" = 0 ] || die "coverage: 終了コード $RC"
-    [ -f "$f" ] || die "coverage が0で終わったのに worktree に記録が無い"
-    v=$(tr -d '\r\n' <"$f")
-    case "$v" in '' | *[!0-9]*) die "記録が UNIX 秒でない: '$v'" ;; esac
-    [ "$v" -ge "$t0" ] && [ "$v" -le "$(now)" ] || die "記録の時刻が違う: $v"
-    [ ! -e "$MAIN_DIR/.claude/.state/gate-run-frontend.txt" ] || die "本体フォルダに記録を書いた"
+    rc "$WT_DIR" frontend pnpm run coverage src/a.test.ts
+    [ "$RC" = 0 ] || die "一部だけの coverage: 終了コード $RC"
+    expect_no_record "$WT_DIR" "領域の一部だけを検査するコマンドで記録を書いた"
+    for cmd in format lint typecheck coverage; do
+        if verified "$WT_DIR" frontend; then die "$cmd を動かす前に検査済みになった"; fi
+        rc "$WT_DIR" frontend pnpm run "$cmd"
+        [ "$RC" = 0 ] || die "$cmd: 終了コード $RC: $OUT"
+        expect_record "$WT_DIR" "gate-run-frontend-pnpm-run-$cmd.txt" "$content"
+    done
+    verified "$WT_DIR" frontend || die "4つのコマンドが通ったのに検査済みにならない"
+    expect_no_record "$MAIN_DIR" "本体フォルダに記録を書いた"
 }
 
 t_gate_record_terraform() {
+    rc "$WT_DIR" terraform tflint --chdir=modules
+    expect_no_record "$WT_DIR" "領域の一部だけを検査するコマンドで記録を書いた"
+    rc "$WT_DIR" terraform terraform fmt -check -recursive
+    rc "$WT_DIR" terraform terraform validate
     rc "$WT_DIR" terraform tflint --recursive
-    [ ! -e "$WT_DIR/.claude/.state/gate-run-terraform.txt" ] || die "tflint で記録を書いた"
+    if verified "$WT_DIR" terraform; then die "checkov を動かしていないのに検査済みになった"; fi
     rc "$WT_DIR" terraform checkov -d .
     [ "$RC" = 0 ] || die "checkov: 終了コード $RC"
-    [ -f "$WT_DIR/.claude/.state/gate-run-terraform.txt" ] || die "checkov のあとに記録が無い"
-    [ ! -d "$MAIN_DIR/.claude/.state" ] || die "本体フォルダに記録を書いた"
+    verified "$WT_DIR" terraform || die "4つのコマンドが通ったのに検査済みにならない: $(records "$WT_DIR")"
+    expect_no_record "$MAIN_DIR" "本体フォルダに記録を書いた"
+}
+
+# 検査の途中で直したファイルを、検査済みにしない(#1315)
+t_edit_during_check() {
+    local before
+    before=$(content_of "$WT_DIR" backend)
+    export FAKE_RUN_EDIT="$WT_DIR/backend/seed.txt"
+    rc "$WT_DIR" backend make check
+    [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
+    [ "$before" != "$(content_of "$WT_DIR" backend)" ] || die "検査の途中でファイルが変わっていない"
+    expect_record "$WT_DIR" gate-run-backend-make-check.txt "$before"
+    if verified "$WT_DIR" backend; then die "検査の途中で直したのに検査済みになった"; fi
+}
+
+# =====================================================================
+# イメージを、Dockerfile と写すファイルの中身に合わせる(#1315)
+# =====================================================================
+t_image_rebuild_on_change() {
+    local area file ref
+    for area in frontend backend terraform; do
+        for file in Dockerfile copied.txt; do
+            reset_state
+            rc "$WT_DIR" "$area" true
+            [ "$RC" = 0 ] || die "$area: 終了コード $RC: $OUT"
+            [ -z "$(build_lines)" ] || die "$area: 変わっていないのに組み立てた: $(build_lines)"
+            : >"$FAKE_DOCKER_LOG"
+            echo '# changed' >>"$WT_DIR/docker/$area/$file"
+            ref=$(image_of "$WT_DIR" "$area")
+            rc "$WT_DIR" "$area" true
+            [ "$RC" = 0 ] || die "$area の $file: 終了コード $RC: $OUT"
+            [ "$(build_lines)" = "$WT|compose -p keirekipro -f compose.yaml build $area" ] \
+                || die "$area の $file が変わったのに、1回だけ組み立てていない: $(build_lines)"
+            awk '/ build / { b = 1 } / run / && !b { bad = 1 } END { exit bad }' "$FAKE_DOCKER_LOG" \
+                || die "組み立てる前に動かした: $(cat "$FAKE_DOCKER_LOG")"
+            grep -qxF -- "$ref" "$FAKE_IMAGES" || die "求めた名前 $ref で組み立てていない: $(cat "$FAKE_IMAGES")"
+            case "$OUT" in *"組み立てる: $ref"*) ;; *) die "組み立てる知らせが無い: $OUT" ;; esac
+            # 2回目と、元の中身のままの本体フォルダでは、あるイメージを使う
+            rc "$WT_DIR" "$area" true
+            rc "$MAIN_DIR" "$area" true
+            [ "$(build_lines | grep -c .)" = 1 ] || die "$area: 合うイメージがあるのに組み立て直した: $(build_lines)"
+        done
+    done
+}
+
+t_image_name_passed_to_run() {
+    local want
+    want=$(image_of "$WT_DIR" terraform)
+    mkdir -p "$WORK/exec"
+    export FAKE_EXEC_DIR="$WORK/exec"
+    echo 'lock 1' >"$WORK/exec/.terraform.lock.hcl"
+    # shellcheck disable=SC2016 # 動かすコンテナの中の sh が展開する
+    rc "$WT_DIR" terraform sh -c 'printf "IMAGE=%s\n" "$KP_IMAGE_TERRAFORM"'
+    [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
+    case "$OUT" in *"IMAGE=$want"*) ;; *) die "中身に合うイメージの名前 $want を渡していない: $OUT" ;; esac
+}
+
+t_image_build_fail() {
+    export FAKE_BUILD_RC=1
+    echo '# changed' >>"$WT_DIR/docker/terraform/Dockerfile"
+    rc "$WT_DIR" terraform checkov -d .
+    [ "$RC" = 69 ] || die "期待 69 / 実際 $RC: $OUT"
+    case "$OUT" in
+        *"[parallel] 検査できない: イメージ "*"を組み立てられない: fake: イメージを組み立てられない"*) ;;
+        *) die "理由の文が無い: $OUT" ;;
+    esac
+    [ -z "$(run_lines)" ] || die "組み立てられないのにコンテナを作った"
+    expect_no_record "$WT_DIR" "記録を書いた"
+    [ ! -d "$STATE/slots/1" ] || die "枠を返していない"
+}
+
+t_image_unreadable_dockerfile() {
+    local line
+    # shellcheck disable=SC2016 # Dockerfile の変数の書き方のまま渡す
+    for line in 'ADD docker/backend/copied.txt /tmp/' 'COPY docker/backend /tmp/' 'COPY docker/backend/*.txt /tmp/' \
+        'COPY ["docker/backend/copied.txt", "/tmp/"]' 'COPY $SRC /tmp/' 'copy --chown=a:b docker/backend/none.txt /tmp/' \
+        'RUN --mount=type=bind,source=docker,target=/d true'; do
+        printf 'FROM base:1\n%s\n' "$line" >"$WT_DIR/docker/backend/Dockerfile"
+        rc "$WT_DIR" backend make check
+        [ "$RC" = 69 ] || die "$line: 期待 69 / 実際 $RC: $OUT"
+        case "$OUT" in
+            *"[parallel] 検査できない: イメージの名前を求められない: "*"写すファイルを読み取れない"*) ;;
+            *) die "$line: 理由の文が無い: $OUT" ;;
+        esac
+        [ -z "$(run_lines)$(build_lines)" ] || die "$line: 名前を求められないのに docker を動かした"
+    done
+}
+
+t_image_inputs() {
+    local out
+    cat >"$WT_DIR/docker/backend/Dockerfile" <<'EOF'
+# COPY no.txt /a
+FROM x AS y
+COPY --from=y /a /b
+COPY --chown=a:b docker/backend/copied.txt \
+    # 途中のコメント
+    backend/seed.txt \
+    /tmp/
+RUN --mount=type=cache,target=/c echo \
+    COPY none.txt
+EOF
+    out=$(bash -c '. "$1" && kp_image_inputs "$2" backend' _ "$RUN_CHECK" "$WT_DIR" 2>&1)
+    [ "$out" = "$(printf 'docker/backend/Dockerfile\ndocker/backend/copied.txt\nbackend/seed.txt')" ] \
+        || die "写すファイルの読み取りが違う: $out"
+}
+
+t_image_prune() {
+    local ref wt_ref
+    echo '# changed' >>"$WT_DIR/docker/terraform/Dockerfile"
+    wt_ref=$(image_of "$WT_DIR" terraform)
+    printf '%s\n' keirekipro-terraform:kp-000000000000 keirekipro-terraform:latest keirekipro-backend:kp-000000000000 >>"$FAKE_IMAGES"
+    rc "$WT_DIR" terraform true
+    [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
+    if grep -qxF keirekipro-terraform:kp-000000000000 "$FAKE_IMAGES"; then
+        die "使わなくなったイメージを残した: $(cat "$FAKE_IMAGES")"
+    fi
+    for ref in "$wt_ref" "$(image_of "$MAIN_DIR" terraform)" keirekipro-terraform:latest keirekipro-backend:kp-000000000000; do
+        grep -qxF -- "$ref" "$FAKE_IMAGES" || die "消してはいけない $ref を消した: $(cat "$FAKE_IMAGES")"
+    done
+}
+
+# 実物の Dockerfile と compose.yaml が、上の仕組みに合っていること
+t_image_real_files() {
+    local area upper out line
+    for area in frontend backend terraform; do
+        upper=$(printf '%s' "$area" | tr '[:lower:]' '[:upper:]')
+        out=$(image_of "$REPO" "$area" 2>&1) || die "実物の $area の Dockerfile を読み取れない: $out"
+        case "$out" in "keirekipro-$area:kp-"????????????) ;; *) die "名前の形が違う: $out" ;; esac
+        line="    image: \${KP_IMAGE_$upper:-\${COMPOSE_PROJECT_NAME}-$area}"
+        grep -A 1 -xF -- "$line" "$REPO/compose.yaml" | grep -qxF '    pull_policy: never' \
+            || die "compose.yaml の $area が、run-check.sh の渡すイメージの名前を使っていない"
+    done
 }
 
 # =====================================================================
@@ -479,7 +669,7 @@ t_wait_limit() {
     [ "$(printf '%s\n' "$OUT" | grep -c '^\[parallel\] 順番待ち: 設定の数 1 の枠を、#481(')" -ge 2 ] \
         || die "最初と上限のときに待っていた枠の持ち主を出していない: $OUT"
     [ -z "$(run_lines)" ] || die "コンテナを作った"
-    [ ! -e "$MAIN_DIR/.claude/.state/gate-run-frontend.txt" ] || die "記録を書いた"
+    expect_no_record "$MAIN_DIR" "記録を書いた"
 }
 
 # =====================================================================
@@ -527,6 +717,8 @@ t_node_modules_check() {
     git -C "$WT_DIR" checkout -q -- frontend/pnpm-lock.yaml
     grep -q '^pnpm install --frozen-lockfile --store-dir /pnpm-store$' "$FAKE_TOOL_LOG" \
         || die "lock が変わったのに install していない: $(cat "$FAKE_TOOL_LOG")"
+    # ここまでの記録を消し、失敗したときに記録を1つも書かないことを見る
+    rm -r "$WT_DIR/.claude/.state"
     # install が失敗したら、コマンドを動かさず69(合格にしない)
     rm -f "$exec_dir/node_modules/.kp-lock-hash"
     export FAKE_PNPM_RC=1
@@ -536,7 +728,7 @@ t_node_modules_check() {
     [ "$(cat "$FAKE_TOOL_LOG")" = "pnpm install --frozen-lockfile --store-dir /pnpm-store" ] \
         || die "install が失敗したのにコマンドを動かした: $(cat "$FAKE_TOOL_LOG")"
     [ ! -e "$exec_dir/node_modules/.kp-lock-hash" ] || die "install が失敗したのに印を書いた"
-    [ ! -e "$WT_DIR/.claude/.state/gate-run-frontend.txt" ] || die "記録を書いた"
+    expect_no_record "$WT_DIR" "install が失敗したのに記録を書いた"
 }
 
 t_backend_empty_prelude() {
@@ -555,6 +747,7 @@ t_terraform_init() {
     local exec_dir="$WORK/exec"
     mkdir -p "$exec_dir"
     export FAKE_EXEC_DIR="$exec_dir"
+    echo 'lock 1' >"$exec_dir/.terraform.lock.hcl"
     rc "$WT_DIR" terraform terraform validate
     [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
     [ "$(cat "$FAKE_TOOL_LOG")" = "$(printf 'terraform init -backend=false -input=false\nterraform validate')" ] \
@@ -563,7 +756,16 @@ t_terraform_init() {
     grep -qx -- "TF_PLUGIN_CACHE_DIR=/tf-plugin-cache" "$FAKE_LAST_RUN" || die "TF_PLUGIN_CACHE_DIR が無い"
     : >"$FAKE_TOOL_LOG"
     rc "$WT_DIR" terraform terraform validate
-    [ "$(cat "$FAKE_TOOL_LOG")" = "terraform validate" ] || die ".terraform があるのに init した: $(cat "$FAKE_TOOL_LOG")"
+    [ "$(cat "$FAKE_TOOL_LOG")" = "terraform validate" ] || die "init したあとに lock が変わっていないのに init した: $(cat "$FAKE_TOOL_LOG")"
+    # lock が変わったら init し直し、その次は init しない(#1315)
+    echo 'lock 2' >"$exec_dir/.terraform.lock.hcl"
+    : >"$FAKE_TOOL_LOG"
+    rc "$WT_DIR" terraform terraform validate
+    rc "$WT_DIR" terraform terraform validate
+    [ "$(cat "$FAKE_TOOL_LOG")" = "$(printf 'terraform init -backend=false -input=false\nterraform validate\nterraform validate')" ] \
+        || die "lock が変わったあとに1回だけ init していない: $(cat "$FAKE_TOOL_LOG")"
+    # ここまでの記録を消し、失敗したときに記録を1つも書かないことを見る
+    rm -r "$WT_DIR/.claude/.state"
     # init が失敗したら、コマンドを動かさず69(合格にしない)
     rm -r "$exec_dir/.terraform"
     export FAKE_TF_INIT_RC=1
@@ -573,7 +775,7 @@ t_terraform_init() {
     case "$OUT" in *"[parallel] 検査できない: コンテナの中の準備(terraform init)に失敗した"*) ;; *) die "理由の文が無い: $OUT" ;; esac
     [ "$(cat "$FAKE_TOOL_LOG")" = "terraform init -backend=false -input=false" ] \
         || die "init が失敗したのにコマンドを動かした: $(cat "$FAKE_TOOL_LOG")"
-    [ ! -e "$WT_DIR/.claude/.state/gate-run-terraform.txt" ] || die "記録を書いた"
+    expect_no_record "$WT_DIR" "init が失敗したのに記録を書いた"
 }
 
 t_command_exit_code_as_is() {
@@ -635,7 +837,7 @@ t_trap_release() {
     wait "$pid"
     : >"$WORK/hold"
     [ ! -d "$STATE/slots/1" ] || die "止められたのに枠を返していない"
-    [ ! -e "$WT_DIR/.claude/.state/gate-run-frontend.txt" ] || die "止められたのに記録を書いた"
+    expect_no_record "$WT_DIR" "止められたのに記録を書いた"
 }
 
 # =====================================================================
@@ -655,24 +857,19 @@ t_backend_area() {
 }
 
 t_backend_gate_record() {
-    local f="$WT_DIR/.claude/.state/gate-run-backend.txt" t0 v
     rc "$WT_DIR" backend make lint
     [ "$RC" = 0 ] || die "lint: 終了コード $RC"
-    [ ! -e "$f" ] || die "make lint で記録を書いた"
+    expect_no_record "$WT_DIR" "make lint で記録を書いた"
     export FAKE_RUN_RC=2
     rc "$WT_DIR" backend make check
     [ "$RC" = 2 ] || die "make check の失敗: 期待 2 / 実際 $RC"
-    [ ! -e "$f" ] || die "make check が失敗したのに記録を書いた"
+    expect_no_record "$WT_DIR" "make check が失敗したのに記録を書いた"
     export FAKE_RUN_RC=0
-    t0=$(now)
     rc "$WT_DIR" backend make check
     [ "$RC" = 0 ] || die "make check: 終了コード $RC"
-    [ -f "$f" ] || die "make check が0で終わったのに worktree に記録が無い"
-    v=$(tr -d '\r\n' <"$f")
-    case "$v" in '' | *[!0-9]*) die "記録が UNIX 秒でない: '$v'" ;; esac
-    [ "$v" -ge "$t0" ] && [ "$v" -le "$(now)" ] || die "記録の時刻が違う: $v"
-    [ ! -e "$WT_DIR/.claude/.state/gate-run-backend-go.txt" ] || die "backend-go の記録を書いた"
-    [ ! -d "$MAIN_DIR/.claude/.state" ] || die "本体フォルダに記録を書いた"
+    expect_record "$WT_DIR" gate-run-backend-make-check.txt "$(content_of "$WT_DIR" backend)"
+    [ "$(records "$WT_DIR")" = gate-run-backend-make-check.txt ] || die "ほかの記録を書いた: $(records "$WT_DIR")"
+    expect_no_record "$MAIN_DIR" "本体フォルダに記録を書いた"
 }
 
 t_backend_no_extra_mount() {
@@ -705,7 +902,7 @@ t_backend_prune_fail() {
     rc "$WT_DIR" backend make check
     [ "$RC" = 0 ] || die "消せなかっただけで終了コードを変えた: $RC"
     case "$OUT" in *"[parallel] dind の中の名前のないイメージを消せなかった: fake: dind につながらない"*) ;; *) die "消せなかった理由の文が無い: $OUT" ;; esac
-    [ -f "$WT_DIR/.claude/.state/gate-run-backend.txt" ] || die "消せなかっただけで記録を書かなかった"
+    expect_record "$WT_DIR" gate-run-backend-make-check.txt "$(content_of "$WT_DIR" backend)"
 }
 
 t_no_prune_other_area() {
@@ -755,8 +952,18 @@ run_test "backend で dind が動いていれば起こさない" t_dind_running
 run_test "pnpm のストアのボリュームの持ち主を変えられなければ終了コード69でボリュームを残さない" t_chown_fail
 
 echo "--- そのセッションの品質チェックだけを数える(要件2.5)"
-run_test "coverage が0で終わったときだけ worktree の gate-run-frontend.txt を書き、本体フォルダには書かない" t_gate_record_frontend
-run_test "terraform は checkov が0で終わったときだけ記録を書く" t_gate_record_terraform
+run_test "frontend は4つのコマンドのそれぞれが0で終わったときに中身の値を worktree に書き、本体フォルダには書かない" t_gate_record_frontend
+run_test "terraform は4つのコマンドがすべて通ったときだけ検査済みになる" t_gate_record_terraform
+run_test "検査の途中でファイルを直すと、検査が通っても検査済みにならない" t_edit_during_check
+
+echo "--- イメージを、Dockerfile と写すファイルの中身に合わせる(#1315)"
+run_test "Dockerfile か写すファイルが変わったときだけ、動かす前に組み立てる" t_image_rebuild_on_change
+run_test "動かすときに、中身に合うイメージの名前を渡す" t_image_name_passed_to_run
+run_test "組み立てられなければ終了コード69で、コンテナを作らず記録を書かず枠を返す" t_image_build_fail
+run_test "写すファイルを読み取れない Dockerfile では終了コード69になる" t_image_unreadable_dockerfile
+run_test "複数行の COPY を読み取り、ほかの段から写すものとコメントを除く" t_image_inputs
+run_test "使わなくなったイメージだけを消し、ほかの作業フォルダのものと latest を残す" t_image_prune
+run_test "実物の Dockerfile を読み取れ、実物の compose.yaml が渡した名前を使う" t_image_real_files
 
 echo "--- 結果を上書きしない(要件2.6)"
 run_test "作業フォルダごとの node_modules のボリューム名が鍵で分かれる" t_nm_volume_per_folder
@@ -776,7 +983,7 @@ echo "--- コンテナの中の準備と sh -c の形"
 run_test "pnpm のストアのボリュームが無ければ作り、枠のラベルを付けた root のコンテナで持ち主を変える" t_store_volume_chown
 run_test "node_modules の印が lock と違えば pnpm install してから動かし、install が失敗すれば終了コード69になる" t_node_modules_check
 run_test "コマンドの前にすることが空の backend でも sh -c の区切りが壊れず、終了コードをそのまま返す" t_backend_empty_prelude
-run_test "terraform は .terraform が無ければ init してから動かし、init が失敗すれば終了コード69になる" t_terraform_init
+run_test "terraform は .terraform が無いか lock が変わっていれば init してから動かし、init が失敗すれば終了コード69になる" t_terraform_init
 run_test "コマンド自身の終了コードは69でもそのまま返し、準備の失敗と取り違えない" t_command_exit_code_as_is
 run_test "読み込んだだけでは本体の処理を動かさない" t_source_only
 run_test "frontend の準備の関数を読み込んで呼ぶと、載せるボリュームと前にすることが返る" t_prepare_for_ui

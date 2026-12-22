@@ -14,17 +14,8 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/claude-auto-fix-guard.sh"
 . "$(dirname "$0")/lib-test.sh"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-CASES_RUN=0
 
 GO_DIR="backend/internal/sample"
-
-selected() {
-    if [ -z "$CASE" ] || [ "$CASE" = "$1" ]; then
-        CASES_RUN=$((CASES_RUN + 1))
-        return 0
-    fi
-    return 1
-}
 
 # base のコミットを作り、BASE に SHA を入れる。今のフォルダはリポジトリの最上位になる
 seed() {
@@ -125,7 +116,7 @@ expect_pass() {
 }
 
 # --- ゲートの設定のファイルの変更(要件3の1) ---
-if selected gate_github; then
+if want gate_github; then
     seed
     echo "name: changed" >.github/workflows/dummy.yaml
     commit_head
@@ -133,7 +124,7 @@ if selected gate_github; then
     expect_reject ".github/ のファイルの変更で0以外になる" ".github/workflows/dummy.yaml"
 fi
 
-if selected gate_backend_config; then
+if want gate_backend_config; then
     seed
     echo "linters: {}" >>backend/.golangci.yml
     commit_head
@@ -142,7 +133,7 @@ if selected gate_backend_config; then
 fi
 
 # --- 検査を弱める変更(要件3の2) ---
-if selected codeql_annotation; then
+if want codeql_annotation; then
     seed
     echo "export const z = 1; // codeql[js/xss] 誤検知" >>frontend/src/app.ts
     commit_head
@@ -151,7 +142,7 @@ if selected codeql_annotation; then
 fi
 
 # 設計が挙げた、検査から外す注釈のほかの5つ。どれも足した行にあれば0以外になる
-if selected other_annotations; then
+if want other_annotations; then
     for token in 'lgtm[js/xss]' 'istanbul ignore next' 'v8 ignore next' 'c8 ignore next' \
         'nosemgrep'; do
         seed
@@ -163,7 +154,7 @@ if selected other_annotations; then
 fi
 
 # 空白と日本語を含むパスでも、足した行を見落とさない
-if selected annotation_unusual_path; then
+if want annotation_unusual_path; then
     seed
     echo "export const z = 1; // nosemgrep" >>"frontend/src/some dir/日本語.ts"
     commit_head
@@ -172,7 +163,7 @@ if selected annotation_unusual_path; then
 fi
 
 # .gitattributes で差分を出さない指定を足しても、足した行を見落とさない
-if selected annotation_hidden_by_attributes; then
+if want annotation_hidden_by_attributes; then
     seed
     echo "*.ts -diff" >.gitattributes
     echo "export const z = 1; // codeql[js/xss]" >>frontend/src/app.ts
@@ -182,7 +173,7 @@ if selected annotation_hidden_by_attributes; then
 fi
 
 # 注釈の言葉を消す変更は、検査を弱めない
-if selected annotation_removed_ok; then
+if want annotation_removed_ok; then
     seed
     echo "export const z = 1; // nosemgrep" >>frontend/src/app.ts
     git add -A
@@ -194,7 +185,7 @@ if selected annotation_removed_ok; then
     expect_pass "注釈の行を消す変更では0になる"
 fi
 
-if selected container_suppressions; then
+if want container_suppressions; then
     seed
     echo '{"suppressions": [{"id": "CVE-2026-0001"}]}' >.github/container-scan-suppressions.json
     commit_head
@@ -203,7 +194,7 @@ if selected container_suppressions; then
         "コンテナの脆弱性の抑制の変更" ".github/container-scan-suppressions.json"
 fi
 
-if selected ignore_files; then
+if want ignore_files; then
     seed
     echo "dist/" >>.gitignore
     commit_head
@@ -227,7 +218,7 @@ if selected ignore_files; then
 fi
 
 # 名前の途中に ignore があるだけのファイルは、ふつうのファイルとして扱う
-if selected ignore_in_middle_ok; then
+if want ignore_in_middle_ok; then
     seed
     echo "export const ignored = 1;" >frontend/src/ignoreList.ts
     commit_head
@@ -236,7 +227,7 @@ if selected ignore_in_middle_ok; then
 fi
 
 # _test.go のアサーションの行の削除。4つの形のどれも0以外になる
-if selected go_assert_removed; then
+if want go_assert_removed; then
     for token in 'require.NotZero' 'assert.Equal' 't.Errorf' 't.Fatalf'; do
         seed
         grep -vF "$token" "$GO_DIR/sample_test.go" >"$WORK/tmp.go"
@@ -250,7 +241,7 @@ fi
 
 # ファイルの名前を変える変更でも、元のファイルで消した行を見落とさない。
 # git diff は既定で名前の変更を見分け、新しい名前だけを一覧に出すので、ガードはそれを止めて読む
-if selected go_assert_removed_by_rename; then
+if want go_assert_removed_by_rename; then
     seed
     git mv "$GO_DIR/sample_test.go" "$GO_DIR/renamed_test.go"
     grep -vF 'require.NotZero' "$GO_DIR/renamed_test.go" >"$WORK/tmp.go"
@@ -276,7 +267,7 @@ if selected go_assert_removed_by_rename; then
 fi
 
 # _test.go でも、アサーションを足す変更と、アサーションでない行を消す変更は、検査を弱めない
-if selected go_assert_ok; then
+if want go_assert_ok; then
     seed
     sed -i 's#^}$#    require.Equal(t, 3, Add(1, 2))\n}#' "$GO_DIR/sample_test.go"
     commit_head
@@ -292,7 +283,7 @@ if selected go_assert_ok; then
 fi
 
 # _test.go でないファイルの require. の行の削除は、テストのアサーションの削除ではない
-if selected go_non_test_ok; then
+if want go_non_test_ok; then
     seed
     echo '// require.X の説明' >>"$GO_DIR/sample.go"
     git add -A
@@ -306,7 +297,7 @@ if selected go_non_test_ok; then
 fi
 
 # check-escape-hatches.sh が見つける形も、ガードが0以外で終わる理由になる
-if selected escape_hatch_detected; then
+if want escape_hatch_detected; then
     seed
     sed -i 's#^    got := Add(1, 2)$#    t.Skip("あとで")\n    got := Add(1, 2)#' "$GO_DIR/sample_test.go"
     commit_head
@@ -314,7 +305,7 @@ if selected escape_hatch_detected; then
     expect_reject "check-escape-hatches.sh が見つける t.Skip の追加で0以外になる" "t.Skip"
 fi
 
-if selected plain; then
+if want plain; then
     seed
     echo "export const x = 2;" >frontend/src/app.ts
     sed -i 's#return a + b#return b + a#' "$GO_DIR/sample.go"
@@ -330,7 +321,7 @@ if selected plain; then
 fi
 
 # 種類が codeql のときは、見つけた行もファイルの名前も出さず、件数だけを出す(要件5)
-if selected codeql_count_only; then
+if want codeql_count_only; then
     seed
     echo "export const z = 1; // codeql[js/sql-injection] HIDDEN-LINE-MARK" >>frontend/src/app.ts
     echo "name: changed" >.github/workflows/dummy.yaml
@@ -351,7 +342,7 @@ if selected codeql_count_only; then
 fi
 
 # 種類が codeql でないときも、check-escape-hatches.sh に GITHUB_STEP_SUMMARY を書かせない
-if selected summary_untouched; then
+if want summary_untouched; then
     seed
     echo "name: changed" >.github/workflows/dummy.yaml
     commit_head
@@ -364,7 +355,7 @@ if selected summary_untouched; then
 fi
 
 # --- 呼び出し方の誤り ---
-if selected bad_usage; then
+if want bad_usage; then
     seed
     echo "export const x = 2;" >frontend/src/app.ts
     commit_head
@@ -384,7 +375,7 @@ if selected bad_usage; then
     expect_reject "コミットを読めなければ失敗する"
 fi
 
-if [ "$CASES_RUN" -eq 0 ]; then
+if [ "$RAN" -eq 0 ]; then
     echo "NG: KP_TEST_CASE='$CASE' に当たる場合がありません"
     exit 1
 fi
