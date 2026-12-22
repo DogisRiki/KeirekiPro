@@ -23,8 +23,16 @@
 # この起点では、検査が終わるのを待たずに更新する。出した直後なら、やり直しになる検査は
 # 始まったばかりで、待ってから更新すると検査を最後まで2回流すことになる。
 # mainと衝突しているPRでは GitHub が pull_request のワークフローを起動しないので、
-# PRの起点では動かない。衝突の解消は、PRを出した側(/ship-it の見届け)が受け持つ。
+# PRの起点では動かない。衝突の解消は、PRを出した側(/ship-it の見届けか、Dependabot)が受け持つ。
 # https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request
+#
+# Dependabot は、自分のPRに別のコミットが足されると、衝突しても自分で作り直さなくなる。
+# コミットのメッセージに [dependabot skip] があれば、足されたコミットを上書きして作り直す。
+# https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/manage-your-dependency-security/managing-pull-requests-for-dependency-updates
+# そのため、DependabotのPRには、メッセージを指定できる merges の API で main を取り込む。
+# update-branch の API は、メッセージを指定できない。
+# dockerのPRは除く。Dependabot が作り直すときにPRを閉じることがあり、閉じるとそのイメージの
+# 更新が届かなくなる(dependabot-auto-merge.yaml の冒頭)。同じ条件を relock-actions.yaml も使う。
 #
 # 同時実行の組は、pushの実行と、PRの起点の実行と、検査が終わったときの実行で分ける。同じ組では待てる実行が1つだけで、
 # 新しい実行が待ちに入るとそれまで待っていた実行が取り消されるため、PRの起点の実行が
@@ -122,13 +130,24 @@ jobs:
 
           failed=0
 
-          # update-branch を呼び、応答の文面で、最新化した・すでに最新・衝突・想定外の失敗を分ける。
-          # 想定外の失敗は数えておき、最後にジョブを赤にする。
+          # main を取り込み、応答で、最新化した・すでに最新・衝突・想定外の失敗を分ける。
+          # 想定外の失敗は数えておき、最後にジョブを赤にする。使い方: update_branch <PRのJSON>
           update_branch() {
-            local n="$1"
-            local out
+            local n author ref out
+            local on_conflict="解決が要ります。"
+            n=$(jq -er '.number' <<<"$1")
+            author=$(jq -r '.user.login // ""' <<<"$1")
+            ref=$(jq -er '.head.ref' <<<"$1")
 
-            if out=$(gh api -X PUT "repos/${REPO}/pulls/${n}/update-branch" 2>&1); then
+            if [ "$author" = "dependabot[bot]" ] && [[ "$ref" != dependabot/docker/* ]]; then
+              on_conflict="Dependabot が作り直さないときは、解決が要ります。"
+              if out=$(gh api -X POST "repos/${REPO}/merges" -f base="$ref" -f head=main \
+                -f commit_message="Merge branch 'main' into ${ref} [dependabot skip]" 2>&1); then
+                # 取り込むものが無いと、本文の無い応答(204)が返る
+                if [ -n "$out" ]; then echo "最新化しました: #${n}"; else echo "すでに最新です: #${n}"; fi
+                return 0
+              fi
+            elif out=$(gh api -X PUT "repos/${REPO}/pulls/${n}/update-branch" 2>&1); then
               echo "最新化しました: #${n}"
               return 0
             fi
@@ -138,7 +157,7 @@ jobs:
                 echo "すでに最新です: #${n}"
                 ;;
               *conflict*)
-                echo "::warning::#${n} は衝突しているため最新化できません。解決が要ります。"
+                echo "::warning::#${n} は衝突しているため最新化できません。${on_conflict}"
                 ;;
               *)
                 echo "::warning::#${n} の最新化に失敗しました: ${out}"
@@ -154,7 +173,12 @@ jobs:
             numbers=$(GH_TOKEN="$READ_TOKEN" TARGET_FILTER="$TARGET_FILTER" bash .github/scripts/select-prs-to-update.sh) || failed=$((failed + 1))
 
             for n in $numbers; do
-              update_branch "$n"
+              if ! pr=$(gh api "repos/${REPO}/pulls/${n}"); then
+                echo "::warning::#${n} の最新化に失敗しました: PRを読めません"
+                failed=$((failed + 1))
+                continue
+              fi
+              update_branch "$pr"
             done
           else
             # イベントの中身ではなく、実行の時点のラベルと下書きの状態で判定するため、PRを取り直す。
@@ -174,7 +198,7 @@ jobs:
             if [ "$behind_by" -eq 0 ]; then
               echo "すでに最新です: #${n}"
             else
-              update_branch "$n"
+              update_branch "$pr"
             fi
           fi
 
