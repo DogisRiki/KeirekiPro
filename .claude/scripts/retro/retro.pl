@@ -492,7 +492,6 @@ sub is_due {
         && (covered_until() // 0) >= epoch($c->{mergedAt}) + WINDOW * DAY;
 }
 
-# 後の期間に所有者の文が無ければ、数だけを残し、効いたとも効かなかったともしない
 sub evaluate {
     my ($c) = @_;
     my $m = epoch($c->{mergedAt});
