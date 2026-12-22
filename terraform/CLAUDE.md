@@ -31,10 +31,10 @@ terraform配下・CI/CD(`.github/workflows/`)に関わる変更のとき常に�
   使い終わったら人間が `aws logout` する
 - 開発者の IAM ユーザーは AWS を読むことしかできない。そのため、AWS を変える操作を人間に頼むときは、Claude は、`aws login` だけでなく、管理者権限のロール `keirekipro-admin-role` への切り替えまでを、次の順で案内する。
   AWS を読むだけの操作では、Claude は今までどおり `aws login` だけを案内する。手順の詳しい中身は `doc/インフラ設計/手順書/手動作業手順.md` の「1.2.3 AWSを変えるときに切り替える」にある
-  1. 人間が `aws login` でログインする
-  2. `~/.aws/config` に `keirekipro-admin` のプロファイルがまだ無ければ、人間が手動作業手順の 1.2.3 のとおりに足す
-  3. 人間が `aws sts get-caller-identity --profile keirekipro-admin` を打ち、認証アプリの6桁のコードを入れる。表示された `Arn` が `assumed-role/keirekipro-admin-role/` を含めば、切り替えができている
-  4. 人間が、AWS を変えるコマンドに `--profile keirekipro-admin` を付けて打つ。コンソールで変えるときは、右上のアカウント名のメニューの「ロールの切り替え」で `keirekipro-admin-role` に切り替える
+  1. `~/.aws/config` に `keirekipro-admin` のプロファイルがまだ無ければ、人間が手動作業手順の 1.2.3 のとおりに足す
+  2. 人間が `aws login && aws sts get-caller-identity --profile keirekipro-admin` を打つ。ブラウザで「新しいセッションにサインイン」を押し、パスワードとパスキーでログインする。
+     ロールは、多要素認証から60秒を過ぎた切り替えを断る。そのため、ログイン済みのユーザーを選ばず、2つのコマンドを続けて打つ。表示された `Arn` が `assumed-role/keirekipro-admin-role/` を含めば、切り替えができている
+  3. 人間が、AWS を変えるコマンドに `--profile keirekipro-admin` を付けて打つ。コンソールで変えるときは、右上のアカウント名のメニューの「ロールの切り替え」で `keirekipro-admin-role` に切り替える
 
 ## 完了前コマンド(この順で直列実行)
 
