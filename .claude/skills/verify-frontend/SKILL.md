@@ -42,7 +42,7 @@ bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage
 
 「見かけの合格」を作る次の行為を**絶対に行わない**(escape-hatch CIも機械検知する):
 
-- テストへの `.skip` / `.only` / `xit` / `xdescribe` の追加
+- テストへの `.skip` / `.only` / `.skipIf` / `.runIf` / `.todo` / `.fails` / `.fixme` / `xit` / `xdescribe` と、`{ skip: true }` のような設定の値の追加
 - 既存テストのアサーション削除・弱体化(意図的な変更はPR本文に `Test-Change-Justification:` を記載)
 - `@ts-ignore` / `@ts-expect-error` と、lint の検査を外すコメントの注釈の追加(注釈の名前は `frontend/CLAUDE.md`)
 - カバレッジの閾値と lint の決まりを書いた設定のファイルの変更(CODEOWNERS保護対象。ファイルの一覧は `frontend/CLAUDE.md` の「品質チェックの設定のファイル」)
