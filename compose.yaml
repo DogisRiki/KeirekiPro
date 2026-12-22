@@ -14,6 +14,10 @@ services:
   # backend の開発サーバ。ホストの 8080 で開く
   backend:
     container_name: backend
+    # 品質チェックでは、run-check.sh が、Dockerfile と Dockerfile が写すファイルの中身ごとに違う名前を入れる。
+    # ほかでは今までと同じ名前になる。手元だけのイメージなので、Docker Hub に探しに行かせない
+    image: ${KP_IMAGE_BACKEND:-${COMPOSE_PROJECT_NAME}-backend}
+    pull_policy: never
     build:
       context: .
       dockerfile: docker/backend/Dockerfile
@@ -72,6 +76,8 @@ services:
 
   frontend:
     container_name: react
+    image: ${KP_IMAGE_FRONTEND:-${COMPOSE_PROJECT_NAME}-frontend}
+    pull_policy: never
     build:
       context: .
       dockerfile: docker/frontend/Dockerfile
@@ -100,6 +106,8 @@ services:
 
   terraform:
     container_name: terraform
+    image: ${KP_IMAGE_TERRAFORM:-${COMPOSE_PROJECT_NAME}-terraform}
+    pull_policy: never
     build:
       context: .
       dockerfile: docker/terraform/Dockerfile

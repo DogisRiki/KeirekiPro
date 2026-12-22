@@ -22,10 +22,11 @@ bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage
 - `pnpm run coverage` は、単体テストを全部流してカバレッジを測る。Claude は、全部のテストを流す `pnpm test` を、別に流さない。別に流すと、同じテストが2回流れる
 
 - `run-check.sh` は、いまの作業フォルダ(worktree のセッションでは worktree の最上位)を読み込んだ1回きりのコンテナで、コマンドを動かす。Claude は、起動したままの常駐コンテナの中で品質チェックを動かさない
+- コンテナのイメージは、`docker/frontend/Dockerfile` と、Dockerfile が写すファイルの中身に合うものを使う。無ければ、`run-check.sh` がコマンドの前に組み立てる
 - format失敗時は `pnpm run format:fix`、lint失敗時は `pnpm run lint:fix` で自動修正を先に試す。自動修正も `bash .claude/scripts/parallel/run-check.sh frontend pnpm run format:fix` のように `run-check.sh` で呼ぶ
 - 単発のテストや検査(単体テストのコマンドにファイルを渡す `pnpm test <ファイル>` など)も、`bash .claude/scripts/parallel/run-check.sh frontend pnpm test <ファイル>` のように `run-check.sh` で打つ
 - 単体テストのコマンド(`pnpm test` と `pnpm run coverage`)は、テストを流すときに型を検査しない。型の誤りは `pnpm run typecheck`(CIの `pnpm run build` と同じ型検査)で検出する
-- `pnpm run coverage` が終了コード0で終わったときだけ、`run-check.sh` が作業フォルダの `.claude/.state/gate-run-frontend.txt` に品質チェックが通った時刻を書く
+- 4つのコマンドのそれぞれが終了コード0で終わったときに、`run-check.sh` は、検査を始めたときの `frontend/` の中身の値とコミットを、作業フォルダの `.claude/.state/gate-run-frontend-<コマンド>.txt` に書く。4つの記録がすべていまの中身の値と同じときだけ、`frontend/` は検査済みになる。検査の途中か検査のあとにファイルを直すか、消すか、名前を変えたときは、Claude は、最初のコマンドからやり直す
 
 ## 順番待ちと検査できないとき
 
