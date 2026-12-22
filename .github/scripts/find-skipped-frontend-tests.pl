@@ -6,7 +6,8 @@
 #   1. it.skip や test.describe.only のように、テストの関数につないで書く形。
 #      it.skip.each のようにほかの書き方とつないだ形、it["skip"] の形、
 #      const later = it.skip のように別の名前に入れる形、ctx.skip() のようにテストの中で呼ぶ形も含む
-#   2. it("題名", { skip: true }, ...) のように、テストの設定の値で書く形
+#   2. it("題名", { skip: true }, ...) のように、テストの設定の値で書く形。
+#      設定の値を変数に入れてからテストに渡す形も含む
 #   3. ({ skip }) => のように、テストに渡される値から取り出す形と、const { skip } = it や
 #      const { skip } = ctx の形
 #   4. Playwright の test.fail と testInfo.fail。テストが失敗しても合格になるので、Vitest の fails と同じに扱う
@@ -63,7 +64,9 @@ my @CHAINS = (
 # テストの題名。文字列のほかに、title("x") や ok ? "a" : "b" のような式も書ける
 my $TITLE = qr{(?:[^()\[\]{},;"'`/]++|$COMMENT|/|$STRING|$PARENS|$BRACKETS|$BRACES)++};
 my $CALL = qr/(?<callee>[\w\$.]+|[)`])\s*(?:$TYPE_ARGS\s*)?\($TITLE,$GAP/;
-my $OPTION_CALL = qr/$CALL(?<options>$BRACES)(?=$GAP(?:(?:as|satisfies)\s+[\w.]+(?:$TYPE_ARGS)?$GAP)?,)/;
+# 題名の次に書いた設定の値。変数や、条件で値を選ぶ式も書ける。題名の次がテストの中身の関数のときは一致しない
+my $FUNCTION = qr/(?:async\b\s*)?(?:function\b|(?:$PARENS|[\w\$]+)\s*(?::[^={]*)?=>)/;
+my $OPTION_CALL = qr/$CALL(?!$FUNCTION)(?<options>$TITLE)(?=,)/;
 # テストに渡される値を、(ctx) => のように1つの名前で受ける形
 my $CONTEXT_CALL = qr/$CALL(?:$BRACES$GAP,$GAP)?(?:async\s*)?(?:function\s*\w*\s*)?\(?\s*(?<context>[A-Za-z_\$][\w\$]*)\s*(?::[^()=]*)?(?:\)|=>)/;
 
@@ -71,10 +74,10 @@ my $CONTEXT_CALL = qr/$CALL(?:$BRACES$GAP,$GAP)?(?:async\s*)?(?:function\s*\w*\s
 my $CALLBACK = qr/(?:,|\b(?:before|after|around)(?:Each|All)\s*\()\s*(?:async\s*)?(?:function\s*\w*\s*)?\(\s*(?<params>$BRACES)(?=[^()]*\)\s*(?:=>|\{))/;
 my $UNPACK = qr/(?<params>$BRACES)(?=\s*=\s*$TEST(?![\w\$]))/;
 
-# 設定の値を変数に入れてからテストに渡す形も見つけるために、テストだけを書くファイルでは、
-# { skip: true } と { skip: !x } をどこに書いても見つける
-my $TEST_FILE = qr{\.(?:test|spec)\.[^/]+\z|(?:\A|/)__tests__/|\Afrontend/(?:src/test|e2e)/|\Afrontend/vitest-setup\.};
-my $LITERAL_OPTION = qr/[{,]\s*["']?($OPTION)["']?\s*:\s*(?:true\b|!)/;
+# ファイルごとの、コメントを空白に変えたコードと、足された行にある名前の位置を記録する関数
+my (%code, %mark, %report);
+# テストに設定の値として渡している変数の名前。ファイルごとに分ける
+my %options;
 
 for my $file (@files) {
     my %added = added_lines($file) or next;
@@ -90,6 +93,8 @@ for my $file (@files) {
     };
 
     my $code = blank_comments($source);
+    ($code{$file}, $mark{$file}) = ($code, $mark);
+    $report{$file} = sub { print "$file: $lines[$_ - 1]\n" for sort { $a <=> $b } keys %found };
     for my $chain (@CHAINS) {
         while ($code =~ /$chain/g) {
             $mark->(defined $-[1] ? $-[1] : $-[2]);
@@ -103,6 +108,7 @@ for my $file (@files) {
         pos($code) = $start;
         next unless is_test($callee);
         $mark->($start + $_) for option_offsets($options);
+        $options{$file}{$_} = 1 for option_variables($options);
     }
     for my $pattern ($CALLBACK, $UNPACK) {
         while ($code =~ /$pattern/g) {
@@ -130,14 +136,33 @@ for my $file (@files) {
             }
         }
     }
-    if ($file =~ $TEST_FILE) {
-        while ($code =~ /$LITERAL_OPTION/g) {
-            $mark->($-[1]);
-            pos($code) = $+[1];
-        }
-    }
-    print "$file: $lines[$_ - 1]\n" for sort { $a <=> $b } keys %found;
 }
+
+# テストに渡している変数の中身を調べる。テストに渡していない { skip: true } は、テストが確かめる値や
+# 部品に渡す値で、テストを飛ばさないので見ない。
+# 中身がほかの変数を広げているとき({ ...base })は、その変数も調べる
+my @queue = map { my $file = $_; map { [$file, $_] } sort keys %{ $options{$file} } } sort keys %options;
+my %seen;
+while (my $next = shift @queue) {
+    my ($file, $name) = @$next;
+    next if $seen{$file}{$name}++;
+    my $code = $code{$file};
+    while ($code =~ /(?<![\w\$.])(?:const|let|var)\s+\Q$name\E\s*(?::[^=;]*)?=\s*(?!$FUNCTION)(?<options>$TITLE)/g) {
+        my $value = $+{options};
+        my $start = $+[0] - length $value;
+        $mark{$file}->($start + $_) for option_offsets($value);
+        push @queue, map { [$file, $_] } option_variables($value);
+    }
+    # options.skip = isCI のように、あとから値を入れる形
+    while ($code =~ /(?<![\w\$.])\Q$name\E\s*\.\s*($OPTION)\s*=(?![=>])(?!\s*(?:false|undefined)\b)/g) {
+        $mark{$file}->($-[1]);
+    }
+    # ほかのファイルから読み込んだ変数は、同じ PR で変えたファイルが書き出した同じ名前の変数を調べる
+    next unless $code =~ /\bimport\b[^;]*?[{,]\s*(?:type\s+)?(?:(?<original>[\w\$]+)\s+as\s+)?\Q$name\E\s*[,}]/;
+    my $original = $+{original} // $name;
+    push @queue, map { [$_, $original] } grep { $code{$_} =~ /\bexport\s+(?:const|let|var)\s+\Q$original\E(?![\w\$])/ } sort keys %code;
+}
+$report{$_}->() for grep { $report{$_} } @files;
 
 # 呼んでいる関数が、テストの関数か、it.each(...) のようにテストの関数を返す呼び出しか
 sub is_test {
@@ -173,21 +198,54 @@ sub blank_comments {
     return $text;
 }
 
-# 設定の値のうち、テストを飛ばす名前の位置を返す。{ skip: false } のように飛ばさない値は返さない。
+# 設定の値の式の中の { ... } を、始まりの位置と一緒に返す。文字列とコメントの中は見ない
+sub objects {
+    my ($options) = @_;
+    my @objects;
+    while ($options =~ /$STRING|$COMMENT|(?<object>$BRACES)/g) {
+        push @objects, [$-[0], $+{object}] if defined $+{object};
+    }
+    return @objects;
+}
+
+# 設定の値の式のうち、テストを飛ばす名前の位置を返す。{ skip: false } のように飛ばさない値は返さない。
 # { meta: { skip: 1 } } のように、設定の値の中の値にある同じ名前は、テストを飛ばさないので見ない
 sub option_offsets {
     my ($options) = @_;
-    my $inner = substr($options, 1, -1);
+    my @offsets;
+    for my $object (objects($options)) {
+        my ($start, $braces) = @$object;
+        my $inner = blank_nested(substr($braces, 1, -1));
+        while ($inner =~ /(?:\A|,)\s*(?:\[\s*)?["'`]?($OPTION)["'`]?(?:\s*\])?\s*(?=[:,]|\z)(?!:\s*(?:false|undefined)\s*(?:,|\z))/g) {
+            push @offsets, $start + 1 + $-[1];
+            pos($inner) = $+[1];
+        }
+    }
+    return @offsets;
+}
+
+# 設定の値の式に出てくる変数の名前を返す。{ ... } の中では、...base のように広げる変数だけを返す
+sub option_variables {
+    my ($options) = @_;
+    my @names;
+    for my $object (objects($options)) {
+        my ($start, $braces) = @$object;
+        push @names, blank_nested(substr($braces, 1, -1)) =~ /\.\.\.\s*([A-Za-z_\$][\w\$]*)/g;
+        substr($options, $start, length $braces) = ' ' x length $braces;
+    }
+    $options =~ s/$STRING|$COMMENT/ /g;
+    push @names, $options =~ /(?<![\w\$.])([A-Za-z_\$][\w\$]*)/g;
+    return @names;
+}
+
+# コメントと、中の値の { ... } [ ... ] ( ... ) を同じ長さの空白に変える
+sub blank_nested {
+    my ($inner) = @_;
     my $blank = sub { my ($s) = @_; $s =~ tr/\n/ /c; return $s };
     $inner =~ s/($STRING)|($COMMENT)/defined $1 ? $1 : $blank->($2)/ge;
     # ["skip"]: のように、角括弧で書いた名前は残す
     $inner =~ s/($BRACES|$BRACKETS|$PARENS)/my $s = $1; $s =~ m{\A\[\s*["'`]$OPTION["'`]\s*\]\z} ? $s : $blank->($s)/ge;
-    my @offsets;
-    while ($inner =~ /(?:\A|,)\s*(?:\[\s*)?["'`]?($OPTION)["'`]?(?:\s*\])?\s*(?=[:,]|\z)(?!:\s*(?:false|undefined)\s*(?:,|\z))/g) {
-        push @offsets, 1 + $-[1];
-        pos($inner) = $+[1];
-    }
-    return @offsets;
+    return $inner;
 }
 
 sub git {

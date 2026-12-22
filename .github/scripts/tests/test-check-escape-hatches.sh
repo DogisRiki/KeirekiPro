@@ -380,8 +380,19 @@ ${1}`("x", () => {});'
     'it(isCI ? "a" : "b", { skip: isCI }, () => {});'
     'it("x", { skip: isCI } as const, () => {});'
     'it("x", { ["skip"]: isCI }, () => {});'
-    'const options = { retry: 1, skip: true };'
-    'const options = { skip: !isLocal };'
+    'it("x", isCI ? { skip: true } : {}, () => {});'
+    'const options = { retry: 1, skip: true };
+it("x", options, () => {});'
+    'const options = { skip: isCI };
+it("x", options, () => {});'
+    'const base = { skip: isCI };
+const options: TestOptions = { ...base, retry: 1 };
+describe("x", options, () => {});'
+    'const options = isCI ? { skip: true } : {};
+it("x", { ...options, retry: 1 }, () => {});'
+    'const options: TestOptions = { retry: 1 };
+options.skip = isCI;
+it("x", options, () => {});'
     # コメントの近くの書き方を、コメントと取り違えて見落とさない
     'open("https://example.com"); it.skip("x", () => {});'
     '/* 理由 */ it.skip("x", () => {});'
@@ -425,6 +436,11 @@ NOT_SKIPPING=(
     'function skip() { return 1; }'
     'const { data, only } = useItems();'
     'const contest = latest.only;'
+    'it("x", () => { expect(toQuery("a")).toEqual({ skip: true, limit: 10 }); });'
+    'const props = { skip: true, only: true, todo: true };
+it("x", { retry: 1 }, () => { render(props); });'
+    'const options = { skip: false };
+it("x", options, () => {});'
     'it("x", (ctx) => { const { task } = ctx; const { only } = props; use(task, only); });'
     'it("x", { timeout: 1000 /* skip: true にしない */, tags: ["only"] }, () => {});'
     'it("x", { timeout: 1000, // { skip } は使わない
@@ -448,6 +464,12 @@ run_check 1 "テストのほかのファイルに書いた飛ばす書き方も�
 seed
 add_line 'export const option = { skip: true };' frontend/src/app.ts
 run_check 0 "アプリのコードの skip という名前の値は通す"
+
+seed
+add_line 'export const slow = { skip: isCI };' frontend/src/test/options.ts
+printf 'import { retry, slow as options } from "./test/options";\nit("x", options, () => {});\n' >frontend/src/a.test.ts
+run_check 1 "ほかのファイルから読み込んでテストに渡した設定の値を見つける"
+check_summary "frontend/src/test/options.ts: export const slow = { skip: isCI };" "設定の値を書いた行が報告される"
 
 seed
 add_line 'test.skip("x", () => {});' frontend/e2e/a.spec.mts
