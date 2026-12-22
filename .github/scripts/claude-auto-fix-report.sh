@@ -66,6 +66,9 @@
 #   GITHUB_REPOSITORY        <owner>/<repo>。必須
 #   GITHUB_SERVER_URL        既定は https://github.com
 #   GITHUB_RUN_ID            この実行の ID。必須
+#   GITHUB_SHA               notify の形で、この実行を起動したときの main のコミットの SHA(専用のブランチは、起動の前に
+#                            main に合わせてある)。種類 dependabot の unfixed の目印の欄 main に書く。
+#                            もう一度直しに行くかを決める dependabot_retry が読む
 #   RUNNER_TEMP              record の形で必須。結果のファイルを置く
 #   GITHUB_STEP_SUMMARY      record の形で、あれば1行を書く
 #   CAF_HEAD_SHA             record の形で、起点のコミット(40桁の16進)。無ければ結果のファイルに null を書く
@@ -277,7 +280,12 @@ close_key_issues() {
 # 直せなかったことを知らせる文を書く。使い方: unfixed_text <ファイル>
 unfixed_text() {
     {
-        printf 'claude-auto-fix の仕組みで、Claude が、%sを直せませんでした。所有者が手で仕組みを動かすと、もう一度 Claude を動かせます。\n' "$(subject md)"
+        printf 'claude-auto-fix の仕組みで、Claude が、%sを直せませんでした。' "$(subject md)"
+        if [ "$KIND" = dependabot ]; then
+            printf 'この仕組みのファイルか、PR が変えるファイルと最上位のフォルダが同じファイルが main で変わると、仕組みが次の日からもう一度 Claude を動かします。直せなかった回数が%s回に達したあとは、所有者が手で仕組みを動かしたときだけ、Claude を動かします。\n' "$CAF_UNFIXED_LIMIT"
+        else
+            printf '所有者が手で仕組みを動かすと、もう一度 Claude を動かせます。\n'
+        fi
         if [ "$KIND" != codeql ] && [ -n "$CAUSE" ]; then
             printf '\n止まった理由の種類: \140%s\140\n' "$CAUSE"
         fi
@@ -324,6 +332,7 @@ notice_body() {
 
 notify_unfixed() {
     local n list marker title
+    local -a fields
     unfixed_text "$W/text"
     if [ "$KIND" = container ]; then
         n=$(container_issue)
@@ -332,7 +341,11 @@ notify_unfixed() {
         return 0
     fi
 
-    marker=$(marker_line issue "key=${KIND}:${KEY}" kind=unfixed "run=${RUN_ID}") || fail "目印を作れません"
+    fields=("key=${KIND}:${KEY}" kind=unfixed "run=${RUN_ID}")
+    if [ "$KIND" = dependabot ] && [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+        fields+=("main=${GITHUB_SHA}")
+    fi
+    marker=$(marker_line issue "${fields[@]}") || fail "目印を作れません"
     notice_body "$W/text" "$marker" "$W/body"
 
     n=$(notice_numbers "$ISSUES" | head -n 1)

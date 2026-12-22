@@ -32,7 +32,7 @@ labels_json() {
     {"name": "kind/bug", "group": "kind", "description": "今ある機能が本来の動きをしていないので、本来の動きに直す", "color": "d73a4a", "area_required": $1, "previous_names": ["bug"]},
     {"name": "kind/feature", "group": "kind", "description": "利用者や所有者が、今はできないことをできるようになる", "color": "0e8a16", "area_required": true},
     {"name": "kind/documentation", "group": "kind", "description": "人が読む文書だけを変える", "color": "0075ca", "area_required": true, "selection_rule": "README と doc/ の下の文書だけを変える Issue に付ける"},$2
-    {"name": "retrospective", "group": "kind", "description": "ゲートすり抜けの振り返り", "color": "0e8a16", "area_required": false, "selection_rule": "振り返りの手順で起票する Issue にだけ付ける"},
+    {"name": "sample-kind", "group": "kind", "description": "場所のラベルが要らない種類の見本", "color": "0e8a16", "area_required": false, "selection_rule": "見本の決まりに当たる Issue にだけ付ける"},
     {"name": "area/app", "group": "area", "description": "利用者が使う画面・API・データベースの中身", "color": "f9d0c4"},
     {"name": "area/infra", "group": "area", "description": "アプリを動かす本番の AWS の環境", "color": "fef2c0"},
     {"name": "blocked", "group": "other", "description": "上流や外部要因で着手できない", "color": "b60205"}
@@ -168,7 +168,7 @@ check "$T" 2 "$M" 'gh issue create --title t --body b --label "kind/bug, kind/fe
 
 T='--label の重ね書きの2つを止める'
 check "$T" 2 "$M" 'gh issue create --title t --body b --label kind/bug --label kind/feature --label area/app' '種類のラベルが 2 個'
-check "$T" 2 "$M" 'gh issue create --title t --body b -l kind/bug -l retrospective'
+check "$T" 2 "$M" 'gh issue create --title t --body b -l kind/bug -l sample-kind'
 
 T='area_required が true の種類で場所のラベル無しを止める'
 check "$T" 2 "$M" 'gh issue create --title t --body b --label kind/bug' '種類のラベル kind/bug は場所のラベルが要りますが、場所のラベルが付いていません'
@@ -208,7 +208,7 @@ check "$T" 0 "$M" "gh issue create --title t --label kind/bug --label area/app -
 gh issue create の話をする行
 EOF
 )\""
-check "$T" 0 "$M" 'gh issue create --title a --body b --label kind/bug --label area/app && gh issue create --title c --body d --label retrospective'
+check "$T" 0 "$M" 'gh issue create --title a --body b --label kind/bug --label area/app && gh issue create --title c --body d --label sample-kind'
 
 T='場所のラベル2つを付けた起票を通す'
 check "$T" 0 "$M" 'gh issue create --title t --body b --label kind/feature --label area/app --label area/infra'
@@ -227,7 +227,7 @@ check "$T" 0 "$M" "url=\$(gh issue create --title t --body b --label kind/bug --
 check "$T" 0 "$M" "url=\"\$(gh issue create --title t --body b --label kind/bug --label area/app)\""
 
 T='area_required が false の種類だけの起票を通す'
-check "$T" 0 "$M" 'gh issue create --title t --body b --label retrospective'
+check "$T" 0 "$M" 'gh issue create --title t --body b --label sample-kind'
 
 T='-R でほかのリポジトリへの起票を通す'
 check "$T" 0 "$M" 'gh issue create -R other/repo --title t --body b'
@@ -316,7 +316,7 @@ check "$T" 0 "$M" "bash <<'EOF'
 cat <<'INNER' >b.md
 gh issue create --title 本文の中の例
 INNER
-gh issue create --title t --body-file b.md --label retrospective
+gh issue create --title t --body-file b.md --label sample-kind
 EOF"
 
 T='sh -s <<EOF の本文のラベル無しの起票を止める'
@@ -334,7 +334,7 @@ T='cat <<EOF の本文の gh issue create の行では止めない'
 check "$T" 0 "$M" "cat <<EOF >b.md
 gh issue create --title 本文の中の例
 EOF"
-check "$T" 0 "$M" "gh issue create --title t --label retrospective --body \"\$(cat <<'EOF'
+check "$T" 0 "$M" "gh issue create --title t --label sample-kind --body \"\$(cat <<'EOF'
 gh issue create --title 本文の中の例
 EOF
 )\""
@@ -387,8 +387,8 @@ check "$T" 2 "$M" 'gh issue create --title t --body b' \
     'kind/feature: 利用者や所有者が、今はできないことをできるようになる(場所のラベル: 要る)' \
     'kind/documentation: 人が読む文書だけを変える(場所のラベル: 要る)' \
     '選ぶときの決まり: README と doc/ の下の文書だけを変える Issue に付ける' \
-    'retrospective: ゲートすり抜けの振り返り(場所のラベル: 要らない)' \
-    '選ぶときの決まり: 振り返りの手順で起票する Issue にだけ付ける' \
+    'sample-kind: 場所のラベルが要らない種類の見本(場所のラベル: 要らない)' \
+    '選ぶときの決まり: 見本の決まりに当たる Issue にだけ付ける' \
     'area/app: 利用者が使う画面・API・データベースの中身' \
     'area/infra: アプリを動かす本番の AWS の環境' \
     '.claude/skills/file-issue/SKILL.md の「ラベルの選び方」'

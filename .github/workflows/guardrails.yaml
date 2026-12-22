@@ -240,38 +240,3 @@ jobs:
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ github.token }}
-
-  quality-reports:
-    name: quality-reports (non-blocking)
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-    # PR head の依存とコードを動かすため、書き込み権限を持たせない
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout PR head
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-
-      # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
-      - name: Setup frontend
-        uses: $/.github/actions/frontend-setup
-
-      - name: Dead code report (knip)
-        continue-on-error: true
-        working-directory: frontend
-        run: |
-          echo "### :wastebasket: 未使用コードレポート (knip)" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          pnpm exec knip --no-exit-code >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Duplication report (jscpd)
-        continue-on-error: true
-        run: |
-          echo "### :clipboard: コード重複レポート (jscpd)" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          npx --yes jscpd frontend/src --min-lines 10 --reporters console 2>&1 | tail -30 >> "$GITHUB_STEP_SUMMARY" || true
-          echo '```' >> "$GITHUB_STEP_SUMMARY"

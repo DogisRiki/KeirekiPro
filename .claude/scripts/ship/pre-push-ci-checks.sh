@@ -61,6 +61,10 @@ mkdir -p "$TMP/out"
 # 仮のコミットとして作る(作業フォルダのリポジトリの ref と index は変えない)。
 REPO="$TMP/repo"
 git init -q "$REPO" || fail_setup "一時のリポジトリを作れない"
+# Windows の git は、この設定が無いと260文字を超えるパスを開けない。フォルダのパスが超えるときは、
+# 警告だけを出して中のファイルを読み飛ばすので、秘密の値があっても「通った」になる。
+# 作業フォルダのリポジトリの設定は一時のリポジトリに効かないので、ここで入れる。Windows のほかでは何も変わらない
+git -C "$REPO" config core.longpaths true || fail_setup "一時のリポジトリに長いパスの設定を入れられない"
 git -C "$REPO" fetch -q --no-tags "$TOP" HEAD || fail_setup "HEAD までの履歴を取り出せない"
 git -C "$REPO" cat-file -e "${BASE}^{commit}" 2>/dev/null ||
     fail_setup "基準のコミット $BASE が HEAD の履歴に無い(--base で HEAD の祖先を渡す)"
