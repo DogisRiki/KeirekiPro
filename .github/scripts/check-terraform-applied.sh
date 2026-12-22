@@ -123,7 +123,7 @@ fi
     echo "### することの順番"
     echo
     echo "1. [Terraform Apply](${web}/actions/workflows/terraform-apply.yaml) を開き、Run workflow を、Branch に \`main\` を選んで動かします。"
-    echo "2. 実行の画面の下に出る「本番との差分」を読み、正しければ承認します。「本番との差分はありません」と出たときは、承認は要りません。"
+    echo "2. Claude のチャットに「Terraform Apply を動かした」と書きます。Claude が差分を読み、承認してよいかを書くので、そのとおりに承認か却下を押します。「本番との差分はありません」と出たときは、承認は要りません。"
     echo "3. Terraform Apply が緑で終わったら、[Production Release](${web}/actions/workflows/release.yaml) をもう一度動かします。"
     echo
     echo "PR の「マージのあとにすること」が Production Release を先に動かす順番になっているときは、Terraform Apply を動かさないでください。Production Release の Run workflow の「Terraform Apply より先に出す理由」の欄に理由を書いて、もう一度動かします。"
