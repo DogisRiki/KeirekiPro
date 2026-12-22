@@ -41,18 +41,7 @@ backend
 +-- testdata/fixtures        # テストで使い回すデータ
 ```
 
-## アプリケーションの起動方法
-
-1. 作業フォルダの最上位で `start-dev.sh` を動かす
-   - compose の `backend` のサービスが、`go run ./cmd/keirekipro migrate` でマイグレーションを適用してから、`go run ./cmd/keirekipro` で起動する
-   - 設定は `KEIREKIPRO_ENV=dev` で読む
-
-2. 起動後、以下のURLでAPIにアクセス可能：
-   - API: `http://localhost:8080/api/`
-   - 生きているかの確認: `http://localhost:8080/healthz`
-   - APIの説明画面(Swagger UI): `http://localhost:8082/`
-
-### テストの実行
+## テストの実行
 
 作業フォルダの最上位から、`run-check.sh` の領域 `backend` で動かす。
 

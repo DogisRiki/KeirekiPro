@@ -74,7 +74,7 @@ flowchart TB
 
 ### 開発環境構成
 
-Docker Composeで8コンテナを起動し、DevContainerで開発を行います。
+Docker Composeで8コンテナを起動します。
 
 | コンテナ | 用途 |
 |---------|------|

@@ -95,7 +95,7 @@ Claude は、壊して確かめるときに、次のとおりにする。
 
 すべてDocker Compose(`compose.yaml`)のコンテナ内で実行する。
 サービス: `backend` / `api-docs`(APIの説明画面)/ `frontend` / `terraform` / `db`(PostgreSQL)/ `redis` /
-`localstack` / `dind`(testcontainers-go用のDockerデーモン)。起動は `./start-dev.sh`。
+`localstack` / `dind`(testcontainers-go用のDockerデーモン)。起動は `bash start-dev.sh`。
 
 品質ゲートのコマンドは `/verify-frontend` `/verify-backend` `/verify-terraform` の
 各スキルの「Steps」が正。
