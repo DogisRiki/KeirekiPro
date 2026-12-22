@@ -20,6 +20,9 @@
 #       開いている Claude の変更の PR の一覧を JSON の配列で出す
 #   claude_pr <種類> <key>
 #       同じ key の開いている Claude の変更の PR を JSON で出す。無ければ空を出す
+#   dependabot_retry <Dependabot の PR の番号>  < 本文とコメントの一覧の JSON
+#       直せなかったことを知らせる Issue が開いている Dependabot の PR に、もう一度 Claude を動かすかを
+#       retry(動かす)・unchanged・limit・unknown(動かさない)のどれかで出す
 #   recent_outcomes
 #       直近4日の対象ごとの実行の結果のファイルを JSON の配列で出す
 #   key_issues [<閉じた日時の下限>]  < Issue の一覧の JSON
@@ -331,6 +334,62 @@ claude_pr() {
     branch=$(jq -r .branch <<<"$names")
     prs=$(claude_prs) || return 1
     jq -c --arg b "$branch" 'map(select(.branch == $b)) | first // empty' <<<"$prs"
+}
+
+# 同じ Dependabot の PR を直せなかった回数の上限。この回数に達したら、main が変わっても自動では動かさない
+CAF_UNFIXED_LIMIT=3
+
+# dependabot_retry <Dependabot の PR の番号>  < 本文とコメントの一覧の JSON(状態が unfixed の知らせの Issue)
+#   retry      最後に直せなかった実行の時点の main から、今の main までに、関わるファイルが変わった
+#   unchanged  関わるファイルが変わっていない
+#   limit      直せなかった回数が CAF_UNFIXED_LIMIT に達した
+#   unknown    知らせの目印に、main のコミットの SHA(欄 main)が無い
+#   関わるファイルは、この仕組みのファイルと、PR が変えるファイルと最上位のフォルダが同じファイルである。
+#   main の変化を問わずに動かすと、直せない PR に毎日 Claude を動かし続けるためである。
+#   GitHub が返す、変わったファイルの一覧は300件までなので、300件あれば関わるファイルが変わったとみなす
+dependabot_retry() {
+    local n="$1" repo list count latest main tops raw out
+    [[ "$n" =~ ^[1-9][0-9]*$ ]] || {
+        _caf_fail "Dependabot の PR の番号の形が違います"
+        return 1
+    }
+    repo=$(_caf_repo) || return 1
+    list=$(cat)
+    latest=$(latest_marker issue "key=dependabot:${n}" kind=unfixed <<<"$list") || return 1
+    main=$(jq -r '.main // empty' <<<"${latest:-null}") || return 1
+    if ! [[ "$main" =~ ^[0-9a-f]{40}$ ]]; then
+        echo unknown
+        return 0
+    fi
+    count=$(jq --arg bot "$CAF_BOT_LOGIN" --arg mark "<!-- claude-auto-fix-issue key=dependabot:${n} kind=unfixed " '
+        [.[] | select((.user.login? // "") == $bot and (.body | type) == "string" and (.body | contains($mark)))] | length' \
+        <<<"$list") || return 1
+    if [ "$count" -ge "$CAF_UNFIXED_LIMIT" ]; then
+        echo limit
+        return 0
+    fi
+    raw=$(gh api --paginate --slurp "repos/${repo}/pulls/${n}/files?per_page=100") || {
+        _caf_fail "PR #${n} が変えるファイルを読めません"
+        return 1
+    }
+    tops=$(jq -ce "$_CAF_JQ_PAGES"'pages | map(.filename | split("/")[0]) | unique' <<<"$raw" 2>/dev/null) || {
+        _caf_fail "PR #${n} が変えるファイルの一覧の形が違います"
+        return 1
+    }
+    raw=$(gh api "repos/${repo}/compare/${main}...main") || {
+        _caf_fail "main の変化を読めません"
+        return 1
+    }
+    out=$(jq -r --argjson tops "$tops" '
+        .files | if type == "array" then . else error("x") end
+        | if length >= 300 or any(.[].filename;
+                test("^\\.github/(claude-auto-fix/|scripts/(lib-)?claude-auto-fix|(workflows|actions)/claude-auto-fix)")
+                or (split("/")[0] | IN($tops[])))
+          then "retry" else "unchanged" end' <<<"$raw" 2>/dev/null) || {
+        _caf_fail "main の変化の形が違います"
+        return 1
+    }
+    printf '%s\n' "$out"
 }
 
 # _caf_outcome_from_run <実行の JSON>

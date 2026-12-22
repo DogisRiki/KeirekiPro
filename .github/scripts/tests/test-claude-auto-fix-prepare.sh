@@ -9,7 +9,7 @@
 # Dependabot の PR の head は、bare のリポジトリの refs/pull/<番号>/head に置く。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=dependabot)。
-# 名前は args claude_pr red_check unfixed gone container dependabot main_base readonly。
+# 名前は args claude_pr red_check unfixed gone container dependabot dependabot_retry main_base readonly。
 # =====================================================================
 set -uo pipefail
 
@@ -47,6 +47,8 @@ case "$ep" in
 */issues\?labels=claude-auto-fix\&*) f=issues-caf.json ;;
 */issues\?labels=container-vuln\&*) f=issues-cv.json ;;
 */pulls\?*) f=pulls.json ;;
+*/pulls/*/files*) n="${ep#*/pulls/}"; f="files-${n%%/*}.json" ;;
+*/compare/*) f=compare.json ;;
 */pulls/*) f="pull-${ep##*/}.json" ;;
 */commits/*/check-runs*) s="${ep#*/commits/}"; f="checkruns-${s%%/*}.json" ;;
 *) exit 1 ;;
@@ -110,6 +112,9 @@ H42=$(pr_head 42 deps.txt 'version = 2.0.0')
 H43=$(pr_head 43 deps.txt 'version = 2.1.0')
 H44=$(pr_head 44 deps.txt 'version = 2.2.0')
 H46=$(pr_head 46 shared.txt 'pr-change')
+# PR 51 の変更は、main が進んだときに、同じ中身で main に入る
+H51=$(pr_head 51 shared.txt 'main-change')
+H52=$(pr_head 52 deps.txt 'version = 2.9.0')
 # PR 47 の refs/pull/47/head は、API が返す head(H47_API)と違うコミットにする
 pr_head 47 deps.txt 'version = 2.7.0' >/dev/null
 # PR 48 は、red-check で確かめる。refs/pull/48/head は main とぶつかり、API が返す head とも違う
@@ -450,6 +455,59 @@ if want dependabot; then
     FAIL_EP="commits/$H42" prepare d7 dependabot 42 trigger ""
     expect_eq "検査の結果を読めなければ 0 以外" "$([ "$(rc d7)" != 0 ] && echo yes)" yes
     expect_eq "検査の結果を読めなければ outcome を出さない" "$(out d7 outcome)" ""
+fi
+
+if want dependabot_retry; then
+    echo "[dependabot_retry] main が直ったあとの Dependabot の PR"
+    # この場合だけで使う PR 51 と PR 52 を一覧に足す
+    cp "$FX/pulls.json" "$FX/pulls.keep"
+    cp "$FX/issues-caf.json" "$FX/issues-caf.keep"
+    for n in 51 52; do
+        if [ "$n" = 51 ]; then h="$H51"; else h="$H52"; fi
+        pull "$n" 'dependabot[bot]' "$h" open false "dependabot/x-$n" owner/repo '[]' >"$FX/pull-$n.json"
+        jq -c --slurpfile p "$FX/pull-$n.json" '. + $p' "$FX/pulls.json" >"$FX/pulls.tmp" && mv "$FX/pulls.tmp" "$FX/pulls.json"
+        checkruns "$h" frontend-test
+    done
+    # 2026-12-21 の PR 1266 の場面: 版上げが別の PR で main に入り、直すものが残っていない
+    prepare r1 dependabot 51 trigger ""
+    expect_stop "変更がすべて main に入った PR では Claude を動かさない" r1 skipped already-on-main
+
+    # 知らせの Issue を置く: unfixed_52 <目印に足す欄>
+    unfixed_52() {
+        jq -c --arg b "<!-- claude-auto-fix-issue key=dependabot:52 kind=unfixed run=1$1 -->" --arg bot "$BOT" \
+            '. + [{number: 26, user: {login: $bot}, title: "t26", body: $b, created_at: "2026-11-10T00:00:00Z"}]' \
+            "$FX/issues-caf.keep" >"$FX/issues-caf.json"
+    }
+    MARK=" main=$BASE_SHA"
+    printf '[]' >"$FX/comments-26.json"
+    printf '[{"filename":"backend/go.mod"}]' >"$FX/files-52.json"
+    unfixed_52 "$MARK"
+    # 2026-12-21 の PR 1269 の場面: 直せなかったあとに、main で仕組みが直った
+    printf '{"files":[{"filename":".github/scripts/claude-auto-fix-regenerate.sh"}]}' >"$FX/compare.json"
+    for r in trigger retry; do
+        prepare "r2-$r" dependabot 52 "$r" ""
+        expect_go "reason が ${r} で、直せなかったあとに main の関わるファイルが変わっていれば止めない" "r2-$r"
+    done
+    printf '{"files":[{"filename":"doc/a.md"}]}' >"$FX/compare.json"
+    prepare r3 dependabot 52 retry ""
+    expect_stop "main の関わるファイルが変わっていなければ skipped" r3 skipped unfixed-issue
+    prepare r4 dependabot 52 manual ""
+    expect_go "reason が manual なら main の変化によらず止めない" r4
+    printf '{"files":[{"filename":"backend/a.go"}]}' >"$FX/compare.json"
+    printf '[%s,%s]' "$(comment "$BOT" "<!-- claude-auto-fix-issue key=dependabot:52 kind=unfixed run=2$MARK -->" 15)" \
+        "$(comment "$BOT" "<!-- claude-auto-fix-issue key=dependabot:52 kind=unfixed run=3$MARK -->" 16)" >"$FX/comments-26.json"
+    prepare r5 dependabot 52 retry ""
+    expect_stop "直せなかった回数が上限に達していれば skipped" r5 skipped unfixed-issue
+    printf '[]' >"$FX/comments-26.json"
+    unfixed_52 ""
+    prepare r6 dependabot 52 retry ""
+    expect_stop "目印に main のコミットが無ければ skipped" r6 skipped unfixed-issue
+    unfixed_52 "$MARK"
+    FAIL_EP=/compare/ prepare r7 dependabot 52 retry ""
+    expect_eq "main の変化を読めなければ 0 以外" "$([ "$(rc r7)" != 0 ] && echo yes)" yes
+    expect_eq "main の変化を読めなければ outcome を出さない" "$(out r7 outcome)" ""
+    mv "$FX/pulls.keep" "$FX/pulls.json"
+    mv "$FX/issues-caf.keep" "$FX/issues-caf.json"
 fi
 
 if want main_base; then
