@@ -21,6 +21,7 @@
 #        道具が読まないファイルの注釈は何も外さないので見ない
 #      - frontend/package.json の依存の版の欄を、npm の公開の場所にある同じ名前の部品の版の
 #        ほかを指す書き方(npm: で別の名前を指す書き方、github: や file: などの指定、URL)に変える変更
+#      - backend/go.mod の、部品を別の部品か手元のフォルダに差し替える replace を足すか、差し替え先を変える変更
 #
 # 差分の読み方について:
 #   ファイル名は `git diff -z --name-only` でNUL区切りの生のパスとして取得し、
@@ -370,20 +371,61 @@ package_json_substitutes() {
     '
 }
 
-if grep -qxF 'frontend/package.json' <<<"$changed_files"; then
+# backend/go.mod の replace のうち、部品を別の部品か手元のフォルダに差し替えるものを、1行に1つずつ出す。
+# 差し替え先の版を出さないのは、差し替え先を変えずに版だけを上げる変更を、承認なしで通すためである。
+# 差し替え先が同じ名前の部品のときは、版を選ぶだけなので出さない。
+# 差し替える部品の版を出すのは、版を変えると、差し替えの効いていなかった版が差し替わるためである。
+# 字句の分け方は Go の golang.org/x/mod/modfile に合わせてある。
+# 決まった形に当たらない replace の行も、見落とさないように、そのまま出す。
+# シンボリックリンクを読めないものとして扱うのは、git show が中身でなくリンク先のパスを返すためである。
+go_mod_substitutes() {
+    [[ "$(git ls-tree "$1" -- backend/go.mod)" == 100* ]] || return 1
+    show_at "$1" backend/go.mod | jq -Rrs '
+        def tokens:
+            [match("//.*|\"(\\\\.|[^\"\\\\])*\"|`[^`]*`|[(),\\[\\]{}]|((?!//)[^ \t\r(),\\[\\]{}])+"; "g").string
+             | select(startswith("//") | not)];
+        def unquote: if test("^\"[^\"\\\\]*\"$") then .[1:-1] else . end;
+        reduce (split("\n")[] | tokens | select(length > 0)) as $t ({block: null, rows: []};
+            if .block != null then
+                if $t[0] == ")" then .block = null
+                elif .block == ["replace"] then .rows += [$t]
+                else . end
+            elif $t[-1] == "(" then .block = $t[:-1]
+            elif $t[0] == "replace" then .rows += [$t[1:]]
+            else . end)
+        | .rows[]
+        | . as $row
+        | (if .[1] == "=>" then 1 else 2 end) as $arrow
+        | (length - $arrow) as $rest
+        | if .[$arrow] == "=>" and ($rest == 2 or $rest == 3) then
+            (.[0] | unquote) as $from
+            | (.[$arrow + 1] | unquote) as $to
+            | select($rest == 2 or $from != $to)
+            | [$from, (if $arrow == 2 then .[1] | unquote else "" end), $to]
+          else $row end
+        | @json
+    '
+}
+
+# 使い方: add_new_substitutes <ファイル> <差し替えを取り出す関数>
+# base に無く head にある差し替えを、承認を求める変更に足す
+add_new_substitutes() {
+    local file="$1" extract="$2" heading="$1 の依存を別の部品に差し替える書き方" before after
+    grep -qxF "$file" <<<"$changed_files" || return 0
     # head で読めないときは、読めないことを理由に素通りさせず、承認を求める。
     # base で読めないとき(ファイルを足す PR など)は、head の差し替えをすべて新しいものとして扱う
-    if substitutes_after=$(package_json_substitutes "$HEAD_SHA" 2>/dev/null); then
-        substitutes_before=$(package_json_substitutes "$MERGE_BASE" 2>/dev/null) || substitutes_before=""
-        new_substitutes=$(LC_ALL=C comm -13 \
-            <(printf '%s\n' "$substitutes_before" | LC_ALL=C sort -u) \
-            <(printf '%s\n' "$substitutes_after" | LC_ALL=C sort -u) | grep . || true)
-        add_approval_item "frontend/package.json の依存を別の部品に差し替える書き方" "$new_substitutes"
-    else
-        add_approval_item "frontend/package.json の依存を別の部品に差し替える書き方" \
-            "frontend/package.json の依存の版の欄を読めませんでした"
+    if ! after=$("$extract" "$HEAD_SHA" 2>/dev/null); then
+        add_approval_item "$heading" "$file の依存の書き方を読めませんでした"
+        return 0
     fi
-fi
+    before=$("$extract" "$MERGE_BASE" 2>/dev/null) || before=""
+    add_approval_item "$heading" "$(LC_ALL=C comm -13 \
+        <(printf '%s\n' "$before" | LC_ALL=C sort -u) \
+        <(printf '%s\n' "$after" | LC_ALL=C sort -u) | grep . || true)"
+}
+
+add_new_substitutes frontend/package.json package_json_substitutes
+add_new_substitutes backend/go.mod go_mod_substitutes
 
 if [ -n "$approval_items" ]; then
     if [ "$OWNER_APPROVED" != "true" ]; then

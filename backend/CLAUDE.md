@@ -24,6 +24,7 @@ backend配下を変更するとき常に適用する。backend は Go で書き�
 
 依存の版は `go.mod` に書き、`go.sum` に検査の値を残す。道具(oapi-codegen、sqlc、go-test-coverage、Gremlins、govulncheck)も `go.mod` の `tool` に書き、`go tool <道具>` で動かす。
 `go.mod` と `go.sum` の版の変更は人間の承認の対象外で、公開の時刻の検査と脆弱性の検査が代わりに止める。
+`go.mod` に、部品を別の部品か手元のフォルダに差し替える `replace` を足すか、差し替え先を変えるときは、所有者の承認が要る。`escape-hatch` が、承認されるまで赤にする。
 
 ## DBスキーマ変更(expand-contract規約)
 
