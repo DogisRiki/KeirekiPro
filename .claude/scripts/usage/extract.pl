@@ -34,7 +34,7 @@ use Digest::SHA ();
 
 # 抜き出し方を変えたら上げる。.pos の版の番号が違う記録の鍵は、最初から読み直す
 # 過去の行の結果が変わらない変え方(履歴が足されてから効く line_branch の読み替えなど)では上げない
-use constant EXTRACT_VERSION => 4;
+use constant EXTRACT_VERSION => 5;
 
 my $JSON = JSON::PP->new->utf8->canonical;
 
@@ -843,7 +843,8 @@ sub extract_line {
                 my $in = ref $b->{input} eq 'HASH' ? $b->{input} : {};
                 push @rows, read_rows($ts, $d->{cwd}, $name, $in);
                 if ($name eq 'Skill') {
-                    push @rows, stage_row($ts, $in->{skill}, $in->{args});
+                    # 審査の印は、あとの分をすべて出荷の段階にするので、審査が動いたと分かる結果を読んだときに書く(tool_call の ev)
+                    push @rows, stage_row($ts, $in->{skill}, $in->{args}) unless is_review($in->{skill});
                 } elsif ($name eq 'Read' && defined(my $sk = skill_of_path($in->{file_path}))) {
                     # スキルの手順の本文を読んだ時点も段階の印にする。Skill の道具を使わずに手順を進めることがあるため
                     push @rows, stage_row($ts, $sk, '', 'read');
@@ -1004,20 +1005,15 @@ sub abs_path_of {
 }
 
 # Bash のコマンドの文字列から、ファイルを読むコマンド(%READ_CMDS)の引数のファイルの場所を、絶対の場所にして返す。
-# 区切り(改行 && || ; | & 括弧)ごとに単語に分け、引用符をくくりとして読み、cd の行き先を追う。
-# リダイレクトの後ろの単語、ヒアドキュメントの本文、sed のスクリプト、head と tail の -n -c の値は場所にしない
+# cd の行き先を追う。sed のスクリプト、head と tail の -n -c の値は場所にしない
 sub bash_read_paths {
     my ($cmd, $cwd) = @_;
-    my ($dir, @words, @paths, @heredoc) = ($cwd);
-    my $word = qr/((?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^ \t\n;&|<>()'"\\])+)/s;
-    my $flush = sub {
-        my @w = splice @words;
-        shift @w while @w && $w[0] =~ /\A(?:then|do|else|time|!|\{|[A-Za-z_][A-Za-z0-9_]*=.*)\z/s;
-        my ($c, @a) = @w;
-        return unless defined $c;
-        if ($c eq 'cd') { $dir = @a == 1 ? abs_path_of($dir, $a[0]) : undef; return }
-        return unless $READ_CMDS{$c};
-        return if $c eq 'sed' && grep { /\A-[A-Za-z]*i|\A--in-place/ } @a;
+    my ($dir, @paths) = ($cwd);
+    for my $w (bash_commands($cmd)) {
+        my ($c, @a) = @$w;
+        if ($c eq 'cd') { $dir = @a == 1 ? abs_path_of($dir, $a[0]) : undef; next }
+        next unless $READ_CMDS{$c};
+        next if $c eq 'sed' && grep { /\A-[A-Za-z]*i|\A--in-place/ } @a;
         my $script = $c eq 'sed' && !grep { /\A-[ef]\z|\A--(?:expression|file)/ } @a;
         while (defined(my $w = shift @a)) {
             if ($w =~ /\A-./) {
@@ -1027,6 +1023,21 @@ sub bash_read_paths {
             if ($script) { $script = 0; next }
             push @paths, abs_path_of($dir, $w);
         }
+    }
+    return @paths;
+}
+
+# Bash のコマンドの文字列を、区切り(改行 && || ; | & 括弧)ごとのコマンドに分け、コマンドごとの単語の配列にして返す。
+# 引用符をくくりとして読む。コマンドの名前の前の変数の代入と then などの語、リダイレクトの後ろの単語、
+# ヒアドキュメントの本文は、単語に入れない。二重引用符の中の $( ) は単語の一部とし、その中身の文字列を @$inner に足す
+sub bash_commands {
+    my ($cmd, $inner) = @_;
+    $inner //= [];
+    my (@words, @cmds, @heredoc);
+    my $flush = sub {
+        my @w = splice @words;
+        shift @w while @w && $w[0] =~ /\A(?:if|elif|while|until|then|do|else|time|!|\{|[A-Za-z_][A-Za-z0-9_]*=.*)\z/s;
+        push @cmds, \@w if @w;
     };
     pos($cmd) = 0;
     while (pos($cmd) < length $cmd) {
@@ -1039,35 +1050,113 @@ sub bash_read_paths {
         } elsif ($cmd =~ /\G<<-?[ \t]*(['"]?)([A-Za-z0-9_]+)\1/gc) {
             push @heredoc, $2;
         } elsif ($cmd =~ /\G(?:<<<|[0-9]*(?:>>?|<|&>>?|>&))[ \t]*/gc) {
-            $cmd =~ /\G$word/gc;
+            bash_word(\$cmd, $inner);
         } elsif ($cmd =~ /\G(?:&&|\|\||;;?|\||&|\(|\))/gc) {
             $flush->();
-        } elsif ($cmd =~ /\G$word/gc) {
-            my $w = $1;
-            $w =~ s/'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)/defined $1 ? $1 : defined $2 ? $2 =~ s{\\(.)}{$1}gsr : $3/gse;
+        } elsif (defined(my $w = bash_word(\$cmd, $inner))) {
             push @words, $w;
         } else {
             $cmd =~ /\G./gcs;
         }
     }
     $flush->();
-    return @paths;
+    return @cmds;
 }
 
-# 受け持ちの出来事。結果が失敗でないときだけ、結果を読んだときに書く
+# $$s の今の位置から単語を1つ読み、引用符を外して返す。単語が無ければ、位置を変えずに undef を返す
+sub bash_word {
+    my ($s, $inner) = @_;
+    my $w;
+    while (1) {
+        if ($$s =~ /\G([^ \t\n;&|<>()'"\\]+)/gc || $$s =~ /\G'([^']*)'/gc || $$s =~ /\G\\(.)/gcs) {
+            $w .= $1;
+            next;
+        }
+        my $p = pos($$s) // 0;
+        last unless $$s =~ /\G"/gc;
+        my @in;
+        if (skip_dquote($s, \@in)) {
+            push @$inner, @in;
+            $w .= substr($$s, $p + 1, pos($$s) - $p - 2) =~ s/\\(.)/$1/gsr;
+            next;
+        }
+        # $( ) の終わりが見つからないときは、$( ) を見ずに、次の引用符までを読む
+        pos($$s) = $p;
+        last unless $$s =~ /\G"((?:[^"\\]|\\.)*)"/gcs;
+        $w .= $1 =~ s/\\(.)/$1/gsr;
+    }
+    return $w;
+}
+
+# 二重引用符の中の位置から、閉じる引用符の直後まで進み、中の $( ) の中身を @$inner に足す。閉じていなければ 0 を返す
+sub skip_dquote {
+    my ($s, $inner) = @_;
+    while (1) {
+        next if $$s =~ /\G(?:[^"\\\$]+|\\.|\$(?!\())/gcs;
+        return 1 if $$s =~ /\G"/gc;
+        return 0 unless $$s =~ /\G\$\(/gc;
+        my $p = pos $$s;
+        return 0 unless skip_paren($s);
+        push @$inner, substr($$s, $p, pos($$s) - $p - 1);
+    }
+}
+
+# 括弧の中の位置から、閉じる括弧の直後まで進む。引用符、コメント、ヒアドキュメントの本文の中の括弧は数えない。
+# 閉じていなければ 0 を返す
+sub skip_paren {
+    my ($s) = @_;
+    my @heredoc;
+    while (1) {
+        if ($$s =~ /\G\n/gc) {
+            for my $end (splice @heredoc) {
+                $$s =~ /\G.*?^[ \t]*\Q$end\E[ \t]*$/gcms or return 0;
+            }
+        } elsif ($$s =~ /\G<<-?[ \t]*(['"]?)([A-Za-z0-9_]+)\1/gc) {
+            push @heredoc, $2;
+        } elsif ($$s =~ /\G"/gc) {
+            skip_dquote($s, []) or return 0;
+        } elsif ($$s =~ /\G\(/gc) {
+            skip_paren($s) or return 0;
+        } elsif ($$s =~ /\G\)/gc) {
+            return 1;
+        } else {
+            $$s =~ /\G(?:(?<=[ \t\n;(])#[^\n]*|'[^']*'|\\.|[^ \t\n;()'"\\<]+|[ \t;<])/gcs or return 0;
+        }
+    }
+}
+
+# 受け持ちの出来事(recv)と、PR を作った出来事(pr_create)の配列。結果が失敗でないときだけ、結果を読んだときに書く
 # コマンドの文字列は、出来事の形を見るためだけに読み、書かない
-sub shell_event {
+sub shell_events {
     my ($cmd) = @_;
-    return undef unless defined $cmd;
+    return [] unless defined $cmd;
+    my @ev;
     if ($cmd =~ /session\.sh[ \t]+(check-start|claim|takeover)[ \t]+#?(\d{1,9})(?![\w-])([^\n;&|]*)/) {
         my ($how, $n, $rest) = ($1, $2, $3);
         my $branch;
         if ($rest =~ /--branch(?:[ \t]+|=)(["']?)([A-Za-z0-9._\/-]{1,200})\1(?![^ \t])/) {
             $branch = $2;
         }
-        return { k => 'recv', how => $how, issue => $n + 0, branch => $branch };
+        push @ev, { k => 'recv', how => $how, issue => $n + 0, branch => $branch };
     }
-    return undef;
+    # 文字列の全部を単語に分けるのは遅いので、当たりうるコマンドだけを分ける
+    push @ev, { k => 'pr_create' } if $cmd =~ /\bgh[ \t]+pr[ \t]+create\b/ && has_pr_create($cmd);
+    return \@ev;
+}
+
+# コマンドの文字列が PR を作るか。二重引用符の中の $( ) の中身も見る
+sub has_pr_create {
+    my ($cmd) = @_;
+    my @inner;
+    return 1 if grep { is_pr_create($_) } bash_commands($cmd, \@inner);
+    return scalar grep { has_pr_create($_) } @inner;
+}
+
+# 単語に分けたコマンドが、PR を作る gh pr create か。使い方を出すだけの形と、作らずに試す形は当てない
+sub is_pr_create {
+    my ($w) = @_;
+    return 0 unless @$w >= 3 && join(' ', @$w[0 .. 2]) eq 'gh pr create';
+    return !grep { /\A(?:-h|--help|--dry-run)\z/ } @$w[3 .. $#$w];
 }
 
 # 道具の結果の行から、道具の行と結果の行を作る
@@ -1090,8 +1179,17 @@ sub result_rows {
             perm => $perm, bg => $call->{bg} } if $call;
         push @rows, { k => 'result', ts => $ts, id => $id, err => $b->{is_error} ? JSON::PP::true : JSON::PP::false,
             job => $job, job_kind => $job_kind };
-        next if !$call || $b->{is_error};
-        push @rows, { %{ $call->{ev} }, ts => $call->{ts} } if $call->{ev};
+        next unless $call;
+        if ($b->{is_error}) {
+            # PR を作ったあとに、同じコマンドの後ろの処理が失敗することがある。gh が出した PR の URL の行があれば、PR はできている。
+            # 結果の文は、この行を探すためだけに読み、書かない
+            my @pr = grep { $_->{k} eq 'pr_create' } @{ $call->{ev} };
+            my $text = @pr ? tool_result_text($b->{content}) : '';
+            push @rows, map { +{ %$_, ts => $call->{ts} } } @pr
+                if $text =~ m{^https://\S+/pull/[0-9]+[ \t\r]*$}m && $text !~ /already exists:/;
+            next;
+        }
+        push @rows, map { +{ %$_, ts => $call->{ts} } } @{ $call->{ev} };
         # 別に起こしたセッションの識別子は、結果の文から探すためだけに読み、ほかは書かない
         if ($call->{spawn}) {
             my %child;
@@ -1100,6 +1198,12 @@ sub result_rows {
         }
     }
     return @rows;
+}
+
+# 出荷の前の審査のスキルの名前か
+sub is_review {
+    my ($name) = @_;
+    return defined $name && !ref $name && $name =~ m{\A/?code-review\z} ? 1 : 0;
 }
 
 # 道具の呼び出しの、時刻と、道具の種類と、待ちの分類の名前と、裏で動かしたかどうか
@@ -1115,7 +1219,8 @@ sub tool_call {
     my $bg = $in->{run_in_background};
     $bg = JSON::PP::is_bool($bg) ? ($bg ? 1 : 0) : (defined $bg && !ref $bg && $bg eq 'true');
     return { ts => $ts, id => $id, kind => $kind, cat => wait_category($kind, $cmd),
-        bg => $bg ? JSON::PP::true : JSON::PP::false, ev => shell_event($cmd),
+        bg => $bg ? JSON::PP::true : JSON::PP::false,
+        ev => $name eq 'Skill' && is_review($in->{skill}) ? [ stage_row($ts, $in->{skill}, $in->{args}) ] : shell_events($cmd),
         spawn => $name eq 'mcp__ccd_session__start_session' };
 }
 
