@@ -171,6 +171,32 @@ out=$(run --out "$OUT")
 check "引用符の対を読み違えやすい行のコメントも出る" "$(found "$out")" \
     "Makefile:1 x.html:2 x.pl:1 x.pl:2 x.tsx:1 x.tsx:2 x.tsx:4 x.tsx:5 x.yaml:1 x.yaml:3"
 
+newcase tight
+cat >"$R/x.tsx" <<'EOF'
+const a = <p>it's</p>; //1 空白の無い行末
+switch (x) { case 1://2 コロンのすぐあと
+}
+const b = <p>it's</p>;/*4 囲み*/
+const c = <a href='x'>https://example.com/c</a>;
+EOF
+cat >"$R/x.pl" <<'EOF'
+if ($x) { f() }# 1
+$x = "a"#2
+my $n = $#a;
+my $m = $#{$b};
+EOF
+printf 'a = 1#1\nb = [1]#2\n' >"$R/x.toml"
+cat >"$R/x.sh" <<'EOF'
+(# 1
+true) &# 2
+echo $# ${#a}
+EOF
+printf '<script>\n  foo();//2\n</script>\n<img src="//example.com/b">\n' >"$R/x.html"
+printf 'a { b: url(//example.com/c) } // 1\n@d: 1;//2\n' >"$R/x.scss"
+out=$(run --out "$OUT")
+check "記号とくっついたコメントも出る" "$(found "$out")" \
+    "x.html:2 x.pl:1 x.pl:2 x.scss:1 x.scss:2 x.sh:1 x.sh:2 x.toml:1 x.toml:2 x.tsx:1 x.tsx:2 x.tsx:4"
+
 newcase crlf
 printf 'const a = 1; // 前から\r\nconst b = 1;\r\n' >"$R/crlf.ts"
 git -C "$R" add -A

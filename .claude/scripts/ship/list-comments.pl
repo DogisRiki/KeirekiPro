@@ -41,7 +41,8 @@ sub kind_of {
     return 'js'     if $name =~ /\.[cm]?[jt]sx?\z/;
     return 'go'     if $name =~ /\.(?:go|mod|work|proto)\z/;
     return 'json'   if $name =~ /\.json[c5]?\z/;
-    return 'css'    if $name =~ /\.(?:css|scss|less)\z/;
+    return 'css'    if $name =~ /\.css\z/;
+    return 'scss'   if $name =~ /\.(?:scss|less)\z/;
     return 'hcl'    if $name =~ /\.(?:tf|tfvars|hcl)\z/;
     return 'sql'    if $name =~ /\.sql\z/;
     return 'markup' if $name =~ /\.(?:html?|xml|svg|rdf|tmpl|vue)\z/ || $text =~ /\A\x{FEFF}?\s*<(?:\?xml|!DOCTYPE)/i;
@@ -82,8 +83,8 @@ sub scan_c {
         next if $s =~ /\G\s+/gc;
         my $at = pos $s;
         if ($s =~ m{\G//}gc) {
-            # JSX の文に書いた URL の // をコメントにしない
-            next if $js && $at > 0 && substr($s, $at - 1, 1) eq ':' && $s =~ /\G\S/;
+            # 引用符の外に書いた URL の // をコメントにしない
+            next if ($js || $kind eq 'scss') && substr($s, $at < 8 ? 0 : $at - 8, $at < 8 ? $at : 8) =~ /(?:\b(?:https?|wss?|ftp|file):|\burl\()\z/;
             if ($kind eq 'css') { next }
             $s =~ /\G[^\n]*/gc;
             push @out, [ $at, pos($s), 0 ];
@@ -160,7 +161,7 @@ sub scan_sh {
             push @heredoc, $end if substr($s, pos $s) =~ /\n[ \t]*\Q$end\E(?:\n|\z)/;
             next;
         }
-        if (($at == 0 || substr($s, $at - 1, 1) =~ /[\s;)]/) && $s =~ /\G#[^\n]*/gc) { push @out, [ $at, pos($s), 0 ]; next }
+        if (($at == 0 || substr($s, $at - 1, 1) =~ /[\s;()&|]/) && $s =~ /\G#[^\n]*/gc) { push @out, [ $at, pos($s), 0 ]; next }
         if ($s =~ /\G\(/gc) { $state[-1]{depth}++; next }
         if ($s =~ /\G\)/gc) {
             if ($state[-1]{depth} > 0) { $state[-1]{depth}-- }
@@ -176,12 +177,18 @@ sub scan_sh {
 # 閉じていない引用符と、文字か / のすぐあとの引用符(don't や s/'//)は、引用符でない文字として読む
 sub hash_in_line {
     my ($line, $kind) = @_;
-    my $before = $kind eq 'yaml' ? qr/[ \t]/ : qr/[ \t;)]/;
+    # 空白のすぐあとでない # は、シェルでは区切りの記号のあとだけ、Perl や TOML ではほとんどの記号のあとでコメントになる
+    my $mark =
+          $kind eq 'yaml' ? qr/(?<=[ \t])#/
+        : $kind eq 'sh'   ? qr/(?<=[ \t;()&|])#/
+        : $kind eq 'hash' ? qr/(?<=[ \t;)\]\}"',>`])#|(?<=\/)#(?!\/)|(?<=\w)#/
+        :                   qr/(?<=[ \t;)\]\}"',>`])#|(?<=\/)#(?!\/)|(?<=\w)#(?=\s)/;
     pos($line) = 0;
     while (pos($line) < length $line) {
         my $at = pos $line;
         next if $line =~ /\G(?:\\.|(?<![\w\/])(?:'[^']*'|"(?:\\.|[^"\\])*")|[^#\\'"]+)/gc;
-        return $at if $line =~ /\G#/gc && ($at == 0 || substr($line, $at - 1, 1) =~ $before);
+        return $at if $at == 0 && $line =~ /\G#/;
+        return $at if $line =~ /\G$mark/;
         $line =~ /\G./gc if pos($line) == $at;
     }
     return undef;
@@ -242,7 +249,7 @@ sub scan_line_starts {
     my ($s, $kind) = @_;
     my $re =
           $kind eq 'json'  ? undef
-        : $kind eq 'css'   ? undef
+        : $kind =~ /css\z/ ? undef
         : $kind eq 'other' ? qr{(?:#(?!!/)|//|--[ \t]|;|<!--)[^\n]*|/\*.*?(?:\*/|\z)}s
         :                    qr{(?://|--[ \t]+[^\s"\$]|<!--)[^\n]*|/\*(?=[\s*]).*?(?:\*/|\n)}s;
     return unless $re;
@@ -255,7 +262,7 @@ sub scan_line_starts {
 sub mid_line_comments {
     my ($s) = @_;
     my @out;
-    while ($s =~ m{(?<=[\s;,()\{\}>])(//[ \t][^\n]*|/\*[ \t*].*?\*/)}gs) { push @out, [ $-[1], $+[1], 1 ] }
+    while ($s =~ m{((?<![:/"'=(])//[^\n]*|(?<=:)//(?=[ \t])[^\n]*|/\*(?!["'`]).*?\*/)}gs) { push @out, [ $-[1], $+[1], 1 ] }
     return @out;
 }
 
@@ -265,7 +272,7 @@ sub comments_of {
     my ($path, $s) = @_;
     my $kind = kind_of($path, $s) // return;
     my @raw =
-          $kind =~ /\A(?:js|go|json|css|hcl)\z/        ? scan_c($s, $kind)
+          $kind =~ /\A(?:js|go|json|s?css|hcl)\z/        ? scan_c($s, $kind)
         : $kind =~ /\A(?:sh|perl|yaml|hash)\z/         ? scan_hash($s, $kind)
         : $kind eq 'sql'                               ? scan_sql($s)
         : $kind eq 'markup'                            ? scan_markup($s)
