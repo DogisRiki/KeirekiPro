@@ -211,7 +211,7 @@ sub read_config {
 sub collect_prs {
     my ($ctx) = @_;
     my $n = $ctx->{n};
-    my $out = gh('pr', 'list', '--state', 'all', '--base', 'main', '--limit', '1000',
+    my $out = gh('pr', 'list', '--state', 'all', '--base', 'main', '--limit', '100000',
         '--json', 'number,state,body,headRefName,mergedAt,mergeCommit', '--jq', PR_BODY_JQ);
     my $list = eval { $JSON->decode($out) };
     die "gh pr list の出力を JSON として読めなかった\n" unless ref $list eq 'ARRAY';

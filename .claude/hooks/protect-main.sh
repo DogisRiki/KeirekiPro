@@ -1,6 +1,6 @@
 #!/bin/bash
 # =====================================================================
-# PreToolUse(Bash) hook: mainブランチ保護と、commit / push の書き方の固定
+# PreToolUse(Bash と PowerShell) hook: mainブランチ保護と、commit / push の書き方の固定
 #
 # mainブランチ上での git commit / git push、および強制pushを
 # 実行前にブロックする(exit 2 = ブロック)。
@@ -19,6 +19,10 @@
 # ことがある(2026-09-28 と 09-29 に `git push -q -u origin` で発生)。
 # 他のコマンドと && などでつないだ場合も、全体が判定に回る。
 #
+# PowerShell の道具で打ったコマンドも、同じ決まりで判定する。PowerShell だけの書き方
+# (git.exe、& "C:\...\git.exe"、行末の ` での行の継ぎ足し、$x = git ...、
+# pwsh -Command "..." など)は、判定の前に Bash の書き方に直す。
+#
 # 前提: bash と perl(JSON::PP)。jqには依存しない。
 # Windowsでは Git for Windows(Git Bash同梱)がこれらを提供する。macOS/Linuxは標準。
 # =====================================================================
@@ -31,6 +35,30 @@ command=$(extract tool_input command)
 [ -z "$command" ] && exit 0
 # 下の判定はどれも commit か push の語に当たるときだけ止める。どちらの語も無いコマンドは、perl を起動せずに通す(#1089)
 case "$command" in *commit* | *push*) ;; *) exit 0 ;; esac
+
+# 通す形かどうかは、打たれたとおりのコマンド($typed)で見る。下で直したあとの形だけが合うコマンドを通さないためである
+typed=$command
+if [ "$(extract tool_name)" = PowerShell ]; then
+    command=$(printf '%s' "$command" | perl -e '
+        local $/; my $c = <STDIN>;
+        $c =~ s/\r\n/\n/g;
+        # 行末の ` は、次の行に続けることを表す
+        $c =~ s/`\n/ /g;
+        # 文字列をコマンドとして動かすものは、文字列の前までを区切りに替え、文字列の中身を見る
+        $c =~ s/\b(?:pwsh|powershell)(?:\.exe)?\s+(?:-(?!c(?:om\w*)?\s)\w+\s+(?:[^-\s"\x27{]\S*\s+)?)*(?:-c(?:om\w*)?\s+["\x27{]?|["\x27])\s*/;/gi;
+        $c =~ s/\bcmd(?:\.exe)?\s+(?:\/\w+\s+)*\/[ck]\s*["\x27]?\s*/;/gi;
+        $c =~ s/\b(?:iex|Invoke-Expression)\s+(?:-Command\s+)?\(?\s*["\x27]\s*/;/gi;
+        # git の書き方(大文字、.exe、フォルダの付いた名前、& か . で動かす形)を git にそろえる
+        my $head = qr/(?<![^\s;|&({=])/;
+        my $bare = qr/(?:[^\s"\x27;|&(){}=]*[\\\/])?git(?:\.exe)?/i;
+        my $quoted = qr/"(?:[^"\n]*[\\\/])?git(?:\.exe)?"|\x27(?:[^\x27\n]*[\\\/])?git(?:\.exe)?\x27/i;
+        $c =~ s/$head(?:(?<!&)&|\.)\s*(?:$quoted|$bare)(?=\s)/;git/g;
+        $c =~ s/$head$bare(?=\s)/git/g;
+        # 結果を変数に入れる形は、代入の前までを区切りに替える
+        $c =~ s/\$[\w:]+\s*\+?=\s*(?=git\s)/;/g;
+        print $c;
+    ')
+fi
 
 # git と、commit / push の間に置ける git の全体の指定を読み飛ばす共通パターン(perl の正規表現)。
 # 引数を別の語で取る指定(-C -c --git-dir --work-tree --namespace --attr-source --config-env)は
@@ -114,13 +142,13 @@ fi
 # 引用符の中の文字列(grep "git push" など)は対象にしない。
 # コマンドの文字を見るだけなので、安全境界ではない(別のプログラムの中から
 # 起動する push などは見逃す)。目的は、形のずれによる事故を止めること。
-verdict=$(printf '%s' "$command" | perl -e '
+verdict=$(printf '%s' "$command" | TYPED="$typed" perl -e '
     local $/; my $c = <STDIN>;
     my $git = qr/$ENV{GIT_RE}(?:commit|push)\b/;
     my $sep = qr/\A|&&|\|\||[;|\n(`{]|\$\(|\b(?:ba|z)?sh\s+-c\s+["\x27]/;
     my $pre = qr/(?:(?:do|then|else|elif|if|while|until|!|command|builtin|exec|env|time|nice|nohup|xargs)\s+(?:-\S+\s+)*)*/;
     exit 0 unless $c =~ /(?:$sep)\s*$pre(?:\w+=\S*\s+)*$git/;
-    my $t = $c; $t =~ s/\A\s+//; $t =~ s/\s+\z//;
+    my $t = $ENV{TYPED}; $t =~ s/\A\s+//; $t =~ s/\s+\z//;
     exit 0 if $t =~ /\Agit commit -F (?:"[^"\n]+"|\x27[^\x27\n]+\x27|[^\s"\x27;&|`\$()<>]+)\z/;
     exit 0 if $t =~ /\Agit push (?:-u )?origin [A-Za-z0-9._\/-]+\z/;
     print "ng";

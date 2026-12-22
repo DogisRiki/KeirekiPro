@@ -299,7 +299,7 @@ issuejson 110 '{"list_pending":true,"report_url":"https://github.com/owner/repo/
 issuejson 111 '{"closed_at":"2026-10-25T05:00:00Z","list_pending":true,"report_url":"https://github.com/owner/repo/issues/111#issuecomment-5","reported_at":"2026-10-26T00:00:00Z","skip":"system-pr"}'
 run pending --session S1
 check "pending が、仕組みが入ったあとに閉じた Issue のうち出していないものを出し、gh issue list と、マージされた PR を読む gh pr list を1回ずつ呼ぶ" \
-    "$RC/$OUT/$(calls)" '0/{"issues":[101,102,107,108,112]}/issue list --state closed --search closed:>=2026-10-23 --limit 200 --json number,closedAt|pr list --state merged --base main --search merged:>=2026-10-23 --limit 1000 --json body --jq '"$JQ"'|'
+    "$RC/$OUT/$(calls)" '0/{"issues":[101,102,107,108,112]}/issue list --state closed --limit 100000 --json number,closedAt|pr list --state merged --base main --search merged:>=2026-10-23 --limit 1000 --json body --jq '"$JQ"'|'
 check "閉じる PR がマージされていない Issue を、pending が出さず、集計しない印 no-merged-pr を書く" \
     "$(statejson issues/113.json)/$(statejson issues/114.json)" \
     '{"closed_at":"2026-10-25T09:00:00Z","skip":"no-merged-pr"}/{"closed_at":"2026-10-25T10:00:00Z","skip":"no-merged-pr"}'
@@ -357,7 +357,7 @@ issuejson 133 '{"list_pending":true,"report_url":"https://github.com/owner/repo/
 issuejson 134 '{"closed_at":"2026-10-25T02:00:00Z","skip":"no-merged-pr"}'
 run pending
 check "閉じる PR を確かめる Issue が無いと、pending が gh pr list を呼ばない" "$RC/$OUT/$(calls)" \
-    '0/{"issues":[133]}/issue list --state closed --search closed:>=2026-10-23 --limit 200 --json number,closedAt|'
+    '0/{"issues":[133]}/issue list --state closed --limit 100000 --json number,closedAt|'
 
 newrepo noconf
 newgh noconf
@@ -406,7 +406,7 @@ for n in 201 206 207; do recv "$n"; done
 run draft 202 --session S1
 check "閉じる PR がデータのファイルを足したコミットより前にマージされた Issue に、draft が before-system の印を書いて 2 で終わり、集計のコメントを探してから、PR と Issue を report.pl と同じ gh のコマンドで読む" \
     "$RC/$(statejson issues/202.json)/$(calls)" \
-    '2/{"closed_at":"2026-10-25T02:00:00Z","skip":"before-system"}/api --paginate repos/{owner}/{repo}/issues/202/comments|pr list --state all --base main --limit 1000 --json number,state,body,headRefName,mergedAt,mergeCommit --jq '"$JQ"'|issue view 202 --json state,closedAt|'
+    '2/{"closed_at":"2026-10-25T02:00:00Z","skip":"before-system"}/api --paginate repos/{owner}/{repo}/issues/202/comments|pr list --state all --base main --limit 100000 --json number,state,body,headRefName,mergedAt,mergeCommit --jq '"$JQ"'|issue view 202 --json state,closedAt|'
 run draft 203
 check "閉じる PR がデータのファイルを足したコミットより後にマージされた Issue には、draft が集計しない印を書かない" \
     "$RC/$(statejson issues/203.json)" "0/none"
@@ -850,7 +850,7 @@ run session-context
 check "gh の読み取りが通信の失敗で失敗しても、session-context は読み直さずに、何も知らせず 0 で終わる" \
     "$RC/$OUT/$ERR/$(calllines | grep -c '^issue list ')" "0///1"
 rm -f "$FAKE_GH_DIR/flaky"
-# gh が10秒を超える場合。テストだけ、待つ上限を KP_USAGE_TEST_CONTEXT_TIMEOUT で2秒にする。
+# gh が25秒を超える場合。テストだけ、待つ上限を KP_USAGE_TEST_CONTEXT_TIMEOUT で2秒にする。
 # 遅い gh は、動き出したことを slow-started に残してから待つ。gh が動き出せずに失敗した場合と見分けるためである
 mkdir -p "$TMP_ROOT/slowbin"
 printf '#!/usr/bin/env bash\n: >"%s/slow-started"\nsleep 30\nexec "%s/bin/gh" "$@"\n' "$TMP_ROOT" "$TMP_ROOT" >"$TMP_ROOT/slowbin/gh"
@@ -860,6 +860,29 @@ PATH="$TMP_ROOT/slowbin:$PATH" KP_USAGE_TEST_CONTEXT_TIMEOUT=2 run session-conte
 t1=$(date +%s)
 check "gh が待つ上限を超えると、session-context が何も出さずに 0 で終わる" \
     "$RC/$OUT/$ERR/$([ -e "$TMP_ROOT/slow-started" ] && printf started)/$([ $((t1 - t0)) -lt 15 ] && printf fast || printf slow)" "0///started/fast"
+
+newrepo ctx-many config
+newgh ctx-many
+# 閉じた Issue が1,200件あり、集計をまだ出していない Issue は、番号のいちばん小さい1001と、途中の1500と、いちばん大きい2200である。
+# 番号のいちばん小さい Issue は、gh issue list が新しい順に出すと最後になる
+mkdb "issues => [ list(), map { cl(\$_, '2026-10-25T01:00:00Z') } 1001 .. 2200 ],
+    prs => [ map { pr(\$_ + 3000, 'MERGED', \"Closes #\$_\", '2026-10-25T01:00:00Z', undef) } 1001, 1500, 2200 ]"
+for n in 1001 1500 2200; do recv "$n"; done
+run owner yes
+run session-context
+check "閉じた Issue が1,200件あっても、集計をまだ出していない Issue を、session-context がすべて知らせる" "$RC/$(ctxlines)" "0/issue1001,issue1500,issue2200,owner"
+run pending
+check "閉じた Issue が1,200件あっても、集計をまだ出していない Issue を、pending がすべて出す" "$RC/$OUT" '0/{"issues":[1001,1500,2200]}'
+check "session-context が、先に動かした読み取りの一時ファイルを残さない" "$(find "$STATE" -maxdepth 1 \( -name '.ctx-*' -o -name '.recv.*' \) | wc -l | tr -d ' ')" "0"
+
+newrepo ctx-unused config
+newgh ctx-unused
+# 閉じる PR を確かめる Issue が無いので、マージされた PR の一覧は使わない
+mkdb "issues => [ list(), cl(101, '2026-10-25T01:00:00Z') ]"
+run owner yes
+printf '%s\n' '^pr list' >"$FAKE_GH_DIR/fail"
+run session-context
+check "マージされた PR の一覧を使わないときは、その読み取りが失敗しても、session-context が知らせを出す" "$RC/$(ctxlines)" "0/owner"
 
 newrepo ctx-noconf
 newgh ctx-noconf
@@ -997,9 +1020,12 @@ hookregs() {
         print join(" ", @got), " allow=$allow bad=", $bad // 0;
     ' "$1"
 }
-check "settings.json に、Stop・SubagentStop・SessionEnd・PostToolUse(matcher *)の async の登録と、SessionStart の timeout 10 の登録と、Bash(bash .claude/scripts/usage/usage.sh *) の許可がある" \
+check "settings.json に、Stop・SubagentStop・SessionEnd・PostToolUse(matcher *)の async の登録と、SessionStart の timeout 30 の登録と、Bash(bash .claude/scripts/usage/usage.sh *) の許可がある" \
     "$(hookregs "$ROOT/.claude/settings.json")" \
-    "PostToolUse/*/async SessionEnd/-/async SessionStart/-/timeout10 Stop/-/async SubagentStop/-/async allow=1 bad=0"
+    "PostToolUse/*/async SessionEnd/-/async SessionStart/-/timeout30 Stop/-/async SubagentStop/-/async allow=1 bad=0"
+# 待つ上限がフックの timeout 以上だと、知らせが届く前に Claude Code がフックを止めるので、上限のほうが短いことを確かめる
+check "session-context の待つ上限が、settings.json の SessionStart の timeout 30 より短い" \
+    "$(perl -ne 'print $1 < 30 ? "short" : "long:$1" if /^    local sys limit=(\d+)$/' "$ROOT/.claude/scripts/usage/usage.sh")" "short"
 # usage-hook.sh を書いた行の数も数え、フックのコマンドのほかに usage-hook.sh を呼ぶ書き方が無いことを確かめる
 check "settings.json の完成版の、足したフックのコマンドが、どれも bash \"\${CLAUDE_PROJECT_DIR}/.claude/hooks/usage-hook.sh\" である" \
     "$(hookregs "$ROOT/.claude/settings.json" | sed 's/.* bad=//')/$(grep -c 'usage-hook' "$ROOT/.claude/settings.json")" "0/5"
