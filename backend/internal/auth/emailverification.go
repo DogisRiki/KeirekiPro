@@ -188,19 +188,24 @@ func (s *Service) newEmailVerificationLink(email string, subjectID uuid.UUID, pu
 // 目的が REGISTRATION のメールは sendRegistrationVerification で送る。
 func (s *Service) sendEmailVerification(ctx context.Context, email string, subjectID uuid.UUID, purpose emailVerificationPurpose) (refusal string, err error) {
 	return s.sendLimitedMail(ctx, email, func() error {
-		link, err := s.newEmailVerificationLink(email, subjectID, purpose)
-		if err != nil {
-			return err
-		}
-		// 前に送ったリンクを使えなくする
-		if err := s.putCurrentEmailVerification(ctx, subjectID, link.jti, link.validity); err != nil {
-			return err
-		}
-		if err := s.sendMail(ctx, email, link.mail(s.deps.App)); err != nil {
-			return errors.Join(err, s.clearCurrentEmailVerification(ctx, subjectID))
-		}
-		return nil
+		return s.sendCountedEmailVerification(ctx, email, subjectID, purpose)
 	})
+}
+
+// sendCountedEmailVerification は、送信数に数え終えた確認のメールを送る。送り方は sendEmailVerification のとおりである。
+func (s *Service) sendCountedEmailVerification(ctx context.Context, email string, subjectID uuid.UUID, purpose emailVerificationPurpose) error {
+	link, err := s.newEmailVerificationLink(email, subjectID, purpose)
+	if err != nil {
+		return err
+	}
+	// 前に送ったリンクを使えなくする
+	if err := s.putCurrentEmailVerification(ctx, subjectID, link.jti, link.validity); err != nil {
+		return err
+	}
+	if err := s.sendMail(ctx, email, link.mail(s.deps.App)); err != nil {
+		return errors.Join(err, s.clearCurrentEmailVerification(ctx, subjectID))
+	}
+	return nil
 }
 
 // linkLifetimeText は、リンクの有効な時間を、分の端数が無ければ「24時間」のように時間で、あれば「10分」のように分で書く。
