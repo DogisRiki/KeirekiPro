@@ -1,11 +1,15 @@
 package auth
 
 import (
+	"bytes"
+	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/crypto/bcrypt"
@@ -221,6 +225,7 @@ func TestPasswordReset_ThenLogin(t *testing.T) {
 	if err := s.RequestPasswordReset(ctx, email); err != nil {
 		t.Fatalf("RequestPasswordReset: %v", err)
 	}
+	s.Wait()
 	if len(mailer.got) != 1 {
 		t.Fatalf("メールの送り出し = %d 回, want 1 回", len(mailer.got))
 	}
@@ -362,6 +367,7 @@ func TestPasswordReset_RequestSame204(t *testing.T) {
 		if err := s.RequestPasswordReset(ctx, uniqueEmail()); err != nil {
 			t.Fatalf("RequestPasswordReset = %v, want nil", err)
 		}
+		s.Wait()
 		if len(mailer.got) != 0 {
 			t.Errorf("メールの送り出し = %d 回, want 0 回", len(mailer.got))
 		}
@@ -376,6 +382,7 @@ func TestPasswordReset_RequestSame204(t *testing.T) {
 				t.Fatalf("RequestPasswordReset = %v, want nil", err)
 			}
 		}
+		s.Wait()
 		if len(mailer.got) != 1 {
 			t.Fatalf("メールの送り出し = %d 回, want 1 回(2回目は送り直せる間隔の中)", len(mailer.got))
 		}
@@ -484,17 +491,112 @@ func TestPasswordReset_BrokenRecord(t *testing.T) {
 	}
 }
 
-// TestPasswordReset_MailFailure は、確認済みの利用者への再設定のメールを送れないとき、誤りを返すことを確かめる。
-func TestPasswordReset_MailFailure(t *testing.T) {
-	ctx := t.Context()
-	s, _, mailer := newLoginService(t)
-	email := uniqueEmail()
-	insertAccount(t, testAccount{email: email, hash: hashOf(t, "Mail-Phrase-1"), verified: true, version: 0})
-	mailer.err = errors.New("SES が断った")
-	if err := s.RequestPasswordReset(ctx, email); err == nil {
-		t.Fatal("RequestPasswordReset が誤りを返さない")
+// TestPasswordReset_AnswersBeforeReadingAccount は、再設定の申し込みが、アカウントを読めるようになるのを待たずに戻り、
+// 要求の ctx が終わったあとでも、確認済みのアカウントには再設定のメールを、確認の済んでいないアカウントには確認のメールを
+// 送ることを確かめる。
+func TestPasswordReset_AnswersBeforeReadingAccount(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		verified bool
+		subject  string
+	}{
+		{name: "確認済みのアカウント", verified: true, subject: passwordResetMail(devApp(t), "").subject},
+		{name: "確認の済んでいないアカウント", verified: false, subject: emailVerificationMail(devApp(t), "", "").subject},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, client, mailer := newLoginService(t)
+			email := uniqueEmail()
+			insertAccount(t, testAccount{email: email, hash: hashOf(t, "Lock-Phrase-1"), verified: tc.verified, version: -1})
+			lock, err := testPool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = lock.Rollback(context.WithoutCancel(t.Context())) }()
+			if _, err := lock.Exec(t.Context(), "LOCK TABLE users IN ACCESS EXCLUSIVE MODE"); err != nil {
+				t.Fatal(err)
+			}
+
+			// 戻る前にアカウントを読む作りなら、10秒で読み込みが打ち切られて誤りになる
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			if err := s.RequestPasswordReset(ctx, email); err != nil {
+				t.Fatalf("アカウントを読めないあいだの RequestPasswordReset = %v, want nil", err)
+			}
+			wantMailCount(t, client, totalCountKey, 1)
+			cancel()
+			if err := lock.Rollback(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			s.Wait()
+			if len(mailer.got) != 1 {
+				t.Fatalf("メールの送り出し = %d 回, want 1 回", len(mailer.got))
+			}
+			if got := deref(mailer.got[0].Message.Subject.Data); got != tc.subject {
+				t.Errorf("件名 = %q, want %q", got, tc.subject)
+			}
+			if got := strings.Join(mailer.got[0].Destination.ToAddresses, ","); got != email {
+				t.Errorf("宛先 = %q, want %q", got, email)
+			}
+		})
 	}
-	if len(mailer.got) != 1 {
-		t.Errorf("メールの送り出し = %d 回, want 1 回", len(mailer.got))
+}
+
+// sesFunc は、関数をメールの送り先にする。
+type sesFunc func(ctx context.Context) error
+
+func (f sesFunc) SendEmail(ctx context.Context, _ *ses.SendEmailInput, _ ...func(*ses.Options)) (*ses.SendEmailOutput, error) {
+	return nil, f(ctx)
+}
+
+// TestPasswordReset_MailFailure は、戻ったあとの処理が失敗しても、申し込みは誤りを返さず、メールアドレスを含まない
+// ERROR のログを書くことを確かめる。誤りを返して終わった処理では、数えた1通を戻し、すぐに申し込み直せることも確かめる。
+func TestPasswordReset_MailFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		send     sesFunc
+		logged   string
+		uncounts bool
+	}{
+		{name: "SES が断る", send: func(context.Context) error { return errors.New("SES が断った") }, logged: "SES が断った", uncounts: true},
+		{name: "SES が答えない", send: func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}, logged: context.DeadlineExceeded.Error(), uncounts: true},
+		{name: "パニック", send: func(context.Context) error { panic("送れない") }, logged: `panic: 送れない","stack_trace":"goroutine`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, client, mailer := newLoginService(t)
+			s.passwordResetMailTimeout = 2 * time.Second
+			var log bytes.Buffer
+			s.deps.Logger = slog.New(slog.NewJSONHandler(&log, nil))
+			email := uniqueEmail()
+			insertAccount(t, testAccount{email: email, hash: hashOf(t, "Mail-Phrase-1"), verified: true, version: 0})
+
+			s.deps.SES = tc.send
+			if err := s.RequestPasswordReset(t.Context(), email); err != nil {
+				t.Fatalf("RequestPasswordReset = %v, want nil", err)
+			}
+			s.Wait()
+			if got := log.String(); !strings.Contains(got, `"level":"ERROR","msg":"password_reset_mail_failed"`) ||
+				!strings.Contains(got, tc.logged) || strings.Contains(got, email) {
+				t.Errorf("ログ = %s, want メールアドレスを含まず %q を含む password_reset_mail_failed", got, tc.logged)
+			}
+			if !tc.uncounts {
+				return
+			}
+			for _, key := range []string{totalCountKey, addressCountKey + email, "email-verification:rate:" + email} {
+				if keyExists(t, client, key) {
+					t.Errorf("%s が残った", key)
+				}
+			}
+			s.deps.SES = mailer
+			if err := s.RequestPasswordReset(t.Context(), email); err != nil {
+				t.Fatalf("申し込み直した RequestPasswordReset = %v, want nil", err)
+			}
+			s.Wait()
+			if len(mailer.got) != 1 {
+				t.Errorf("申し込み直したあとのメールの送り出し = %d 回, want 1 回", len(mailer.got))
+			}
+		})
 	}
 }

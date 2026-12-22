@@ -56,26 +56,46 @@ func mailLimitAddress(email string) string {
 //
 // 送ったときは、空の refusal を返す。
 func (s *Service) sendLimitedMail(ctx context.Context, email string, send func() error) (refusal string, err error) {
-	address, member := mailLimitAddress(email), uuid.NewString()
-	ok, err := s.countInWindow(ctx, mailTotalCountKey, member, mailTotalLimit, mailCountWindow)
+	c, refusal, err := s.countMail(ctx, email)
+	if err != nil || refusal != "" {
+		return refusal, err
+	}
+	return "", s.sendCountedMail(ctx, c, send)
+}
+
+// countedMail は、送信数に数えた1通である。address はそろえた宛先、member は数えた名前である。
+type countedMail struct {
+	address, member string
+}
+
+// countMail は、email 宛てのメールを、全体と宛先ごとの送信数に1通数える。上限に達しているときの動きは sendLimitedMail のとおりで、
+// そのときは数えない。
+func (s *Service) countMail(ctx context.Context, email string) (c countedMail, refusal string, err error) {
+	c = countedMail{address: mailLimitAddress(email), member: uuid.NewString()}
+	ok, err := s.countInWindow(ctx, mailTotalCountKey, c.member, mailTotalLimit, mailCountWindow)
 	if err != nil {
-		return "", err
+		return countedMail{}, "", err
 	}
 	if !ok {
 		s.deps.Logger.LogAttrs(ctx, slog.LevelWarn, "mail_total_limit_reached", slog.Int("limit", mailTotalLimit))
-		return "", errBusiness(MessageMailBusy)
+		return countedMail{}, "", errBusiness(MessageMailBusy)
 	}
-	refusal, err = s.acquireMailAddress(ctx, address, member)
+	refusal, err = s.acquireMailAddress(ctx, c.address, c.member)
 	if err != nil || refusal != "" {
-		return refusal, errors.Join(err, s.uncountInWindow(ctx, mailTotalCountKey, member))
+		return countedMail{}, refusal, errors.Join(err, s.uncountInWindow(ctx, mailTotalCountKey, c.member))
 	}
+	return c, "", nil
+}
+
+// sendCountedMail は、countMail で数えた1通 c を send で送る。send が誤りを返せば、数えた1通を戻してから、その誤りを返す。
+func (s *Service) sendCountedMail(ctx context.Context, c countedMail, send func() error) error {
 	if err := send(); err != nil {
-		return "", errors.Join(err,
-			s.uncountInWindow(ctx, mailTotalCountKey, member),
-			s.uncountInWindow(ctx, mailAddressCountKeyPrefix+address, member),
-			s.releaseMailInterval(ctx, address))
+		return errors.Join(err,
+			s.uncountInWindow(ctx, mailTotalCountKey, c.member),
+			s.uncountInWindow(ctx, mailAddressCountKeyPrefix+c.address, c.member),
+			s.releaseMailInterval(ctx, c.address))
 	}
-	return "", nil
+	return nil
 }
 
 // acquireMailAddress は、そろえた宛先 address へ送る1通を、member の名前で数える。上限に達していれば、数えずに、
