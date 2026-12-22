@@ -7,8 +7,8 @@ terraform配下・CI/CD(`.github/workflows/`)に関わる変更のとき常に�
 | パス | 内容 |
 |---|---|
 | `modules/` | 再利用モジュール(VPC / ALB / ECS / RDS / CloudFront / WAF / SES 等) |
-| `environments/` | 環境ごとのルートモジュール(本番のみ) |
-| `keirekipro/` | アプリ固有の構成 |
+| `main.tf` などの直下の `.tf` | ルートモジュール。`modules/` のモジュールを組み合わせる |
+| `environments/` | 環境ごとの変数の値(本番の `prod/terraform.tfvars` のみ) |
 
 ## 安全不変条件(絶対に守る)
 
@@ -16,7 +16,7 @@ terraform配下・CI/CD(`.github/workflows/`)に関わる変更のとき常に�
 - **PRで動くワークフローはAWSに接続しない**。PRで動く `terraform-plan.yaml` は静的検査だけを行い、
   AWSの権限も本番の秘密も持たない。本番の状態との差分(plan)は、人間が起動した
   `terraform-apply.yaml` が、本番の資源を変えられないロールで作り、所有者が承認したときだけ適用する。
-  差分は、所有者の代わりに Claude が読み、承認してよいかをチャットに書く(`/ship-it` の「所有者が動かす Terraform Apply と Production Release を見届けるとき」)。PRのジョブにAWSの認証や本番の秘密を足さない
+  差分は、所有者の代わりに Claude が読み、承認してよいかをチャットに書く(手順は `.claude/skills/ship-it/terraform-and-release.md`)。PRのジョブにAWSの認証や本番の秘密を足さない
 - デプロイゲートを弱めない: release.yaml の手動トリガー構造、ブランチ保護のrequired checks、
   CI内の検証ステップを削除・緩和しない
 - CIのbypass(`--no-verify`、requiredチェックのskip条件追加等)を仕込まない

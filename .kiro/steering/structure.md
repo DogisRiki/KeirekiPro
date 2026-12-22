@@ -28,13 +28,13 @@
 
 | 場所 | 役割 | 例 |
 |---|---|---|
-| `features/{feature}/` | 機能単位の縦割り(`api/ components/ hooks/ stores/ types/ utils/ constants/`) | `features/resume/` |
+| `features/{feature}/` | 機能単位の縦割り(`components/ hooks/ stores/ types/ utils/ constants/` のうち、要るもの) | `features/resume/` |
 | `features/{feature}/index.ts` | featureの唯一の公開面(バレル) | 外部はここからのみimportできる |
 | `components/{ui,layouts,errors}/` | feature非依存の共有UI | `ui/Button.tsx` |
 | `pages/` | 薄いルーティングページ(featureのContainerを組むだけ) | `ResumeList.tsx` |
 | `routes/` `providers/` | ルーター定義とプロバイダ合成 | `AppRouter.tsx`, `AppProvider.tsx` |
 | `stores/` | アプリ全域の状態の置き場。`lib/store.ts` の `createStore` で作る | `userAuthStore.ts` |
-| `lib/` | 外部ライブラリの設定 | `protectedApiClient.ts`, `queryConfig.ts` |
+| `lib/` | 外部ライブラリの設定 | `apiClient.ts`, `queryConfig.ts` |
 | `config/` | パス・環境変数・テーマ・メッセージ | `paths.ts` |
 | `test/` | 共有テストユーティリティ | `testUtils.tsx` |
 
@@ -49,8 +49,8 @@
 
 - コンポーネントはPascalCase `.tsx`。Container/Presentationalを
   サフィックスで分ける(`LoginContainer.tsx` + `LoginForm.tsx`)
-- フックは `use〜` camelCase。API関数は動詞始まりcamelCaseで関数名 = ファイル名
-  (`createCareer.ts`)。ストアは `〜Store.ts`、ユーティリティは `〜Utils.ts`
+- フックは `use〜` camelCaseで、フック名 = ファイル名(`useCreateCareer.ts`)。API の関数は orval が
+  `src/lib/api/generated/` に作るので、名前を付けない。ストアは `〜Store.ts`、ユーティリティは `〜Utils.ts`
 - コンポーネントのサブフォルダはkebab-case可(`components/resume-list/`)
 - テストは `{対象}.test.ts(x)`。複数ユニットにまたがるものは `{トピック}.integration.test.tsx`
 - 共有フォルダとfeatureは必ず `index.ts` のバレルを持つ

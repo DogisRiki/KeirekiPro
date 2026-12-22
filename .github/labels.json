@@ -103,7 +103,7 @@
     {
       "name": "migration",
       "group": "other",
-      "description": "DBマイグレーション変更あり。承認前にローカルDBで適用・巻き戻しを確認すること",
+      "description": "DBマイグレーション変更あり。承認前にローカルDBで適用を確認すること",
       "color": "d93f0b"
     },
     {

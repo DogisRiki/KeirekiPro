@@ -44,7 +44,7 @@ Claude は、次の3つのどれかの場面で、変えるファイルに会話
    - `gate-work.sh container [-e <名前>=<値>]... [--platform <値>] <イメージ> <コマンド>`: 外の作業フォルダを読むだけの形で `/w` につないだコンテナで、コマンドを動かす
    - `gate-work.sh status [<ブランチ>]`: 外の作業フォルダの場所と、コミットしていない変更と、記録の食い違いを出す。Claude は、外の作業フォルダの場所が分からなくなったときに、これを呼ぶ
    - `gate-work.sh takeover <ブランチ>`: 別の会話の作業フォルダから開いた外の作業フォルダを、コミットしていない変更ごと、いまの会話の作業フォルダの下に移し、移したあとの絶対のパスを出す。Claude は、`/start` で途中の作業を引き継ぐときは、これを直に呼ばない。`/start` が呼ぶ `session.sh takeover` が、これを呼ぶためである。移すときは、会話の作業フォルダを、`gate-work.sh open` と同じく detached HEAD にする。引き継いだ作業の量が、会話の作業フォルダで取り出していたブランチの作業として集計されないようにするためである。会話の作業フォルダがブランチを取り出していてコミットしていない変更があるときと、別のブランチの外の作業フォルダがあるときは、何も動かさずに理由を出して止まる。開いた会話がまだ作業しているかは確かめないので、Claude は、`/start` を通らずに呼ぶときは、その会話をやめたかを先に所有者に尋ねる
-5. Claude は、下の「今の決まりが求める確認の動かし方」のとおりに確認を済ませ、`/ship-it` の「外の作業フォルダで作業しているときの手順」の節のとおりに PR を作る。
+5. Claude は、下の「今の決まりが求める確認の動かし方」のとおりに確認を済ませ、`.claude/skills/ship-it/outside-worktree.md` のとおりに PR を作る。
 6. Claude は、PR が main に入ったあとに `gate-work.sh close` を呼ぶ。`gate-work.sh close` は、外の作業フォルダを外し、会話の作業フォルダを detached HEAD のまま残す。
 
 Claude は、会話の作業フォルダを消す前に、必ず `gate-work.sh close` を呼ぶ。外の作業フォルダは会話の作業フォルダの中にあるので、先に会話の作業フォルダを消すと、外の作業フォルダのコミットしていない変更も消えるためである。
@@ -86,7 +86,7 @@ Claude は、会話の作業フォルダを消す前に、必ず `gate-work.sh c
 Claude は、PR を作る前に、今の決まりが求める確認を、書き換えたファイルで済ませる。書き換えたファイルは外の作業フォルダにあるので、Claude は、確認を次のとおりに動かす。
 
 - verify-all の検査: `/verify-all` の「外の作業フォルダがあるときの動かし方」のとおりに、`gate-work.sh run` と `gate-work.sh shellcheck` で動かす。
-- `/ship-it` の push の前の3つのスクリプトと、検査と承認を待つスクリプト: `/ship-it` の「外の作業フォルダで作業しているときの手順」のとおりに、`gate-work.sh run` で動かす。
+- `/ship-it` の push の前の3つのスクリプトと、検査と承認を待つスクリプト: `.claude/skills/ship-it/outside-worktree.md` のとおりに、`gate-work.sh run` で動かす。
 - `.claude/hooks/tests/` と `.claude/scripts/*/tests/` のテスト: `gate-work.sh run <テストのパス>` で動かす。たとえば、`gate-work.sh run .claude/hooks/tests/test-work-folder.sh` を呼ぶ。
 - `.github/CLAUDE.md` の「シェルのスクリプトのテスト」と「期待一覧を変えるとき」のテストと、「CI で動くスクリプトを手元で確かめる」の「ランナーの CPU」の確認: `.github/CLAUDE.md` のコンテナのコマンドの `-e` と `--platform` の指定と、`sh -c` の中身を、`gate-work.sh container` に渡して動かす。`docker run --rm -v "$(pwd -W):/w:ro"` と `sh -c` は、`gate-work.sh container` が自分で付けるので渡さない。PR を出す前に流す、GitHub Actions の環境変数を入れた形も、`-e` を渡して同じく動かす。たとえば、環境変数を入れない形は、次のとおりになる。
 

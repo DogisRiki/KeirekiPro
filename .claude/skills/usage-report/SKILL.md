@@ -88,9 +88,9 @@ Claude は、会話の相手に、このリポジトリの所有者かどうか�
    - Claude は、料金表にあるほかのモデルのうち、ページに載っているモデルの価格をページと突き合わせ、違う値をページの値に直す。Claude は、直したモデルと種類と、直す前と後の値を覚える。ページに載っていないモデルの価格を、Claude は変えない。
    - Claude は、`prices.checked_on` を読んだ日にする。ページの場所が `prices.source` と違えば、Claude は、`prices.source` を読んだ場所にする。
 7. Claude は、`gate-work.sh run .claude/scripts/usage/tests/test-report.sh` を呼ぶ。価格を直したために既存の場合の期待の値が外れたら、Claude は、期待の値を新しい価格で求め直した値に直し、直したことを PR の本文の `Test-Change-Justification` に書く。
-8. Claude は、`/ship-it` の「外の作業フォルダで作業しているときの手順」の1から3のとおりに、verify と push の前の3つの検査を通し、コミットし、審査を受け、push する。メッセージは `.commit_template` に従い、prefix を `chore` に、`Refs:` を `N/A` にする。
+8. Claude は、`.claude/skills/ship-it/outside-worktree.md` の1から3のとおりに、verify と push の前の3つの検査を通し、コミットし、審査を受け、push する。メッセージは `.commit_template` に従い、prefix を `chore` に、`Refs:` を `N/A` にする。
 9. Claude は、PR の本文を下の見本の形で scratchpad のファイルに書き、`gh pr create --base main --head <ブランチ> --title "chore: 作業の集計の料金表に <モデルの名前> の価格を足す" --body-file <本文のファイル>` を実行する。本文に `Closes` を書かない。
-10. Claude は、`/ship-it` の手順6(自動マージの予約の確認)と手順7(CI の見届け)を、「外の作業フォルダで作業しているときの手順」の4と5の形で行う。手順7の所有者の承認待ちでは、Claude は、`wait-approval.sh` を裏で動かし、承認を待っていることを会話の相手に書く。CI が赤になったら、Claude は、外の作業フォルダで直して push する。同じ失敗が3回続いたら、Claude は、止めて報告する。
+10. Claude は、`/ship-it` の手順6(自動マージの予約の確認)と手順7(CI の見届け)を、`.claude/skills/ship-it/outside-worktree.md` の4と5の形で行う。手順7の所有者の承認待ちでは、Claude は、`wait-approval.sh` を裏で動かし、承認を待っていることを会話の相手に書く。CI が赤になったら、Claude は、外の作業フォルダで直して push する。同じ失敗が3回続いたら、Claude は、止めて報告する。
 11. PR がマージされたか、所有者が PR を閉じたら、Claude は、`gate-work.sh close <ブランチ>` と `git branch -D <ブランチ>` を順に打つ。所有者が閉じた PR を、Claude は作り直さない。次の集計でそのモデルの価格がまだ分からなければ、Claude は、その集計のときに、この手順に従って PR をもう一度作る。
 12. Claude は、PR の URL と、価格を足したモデルと、価格が見つからなかったモデルと、突き合わせても足す価格が無かったモデルの名前を、会話の相手に書く。
 

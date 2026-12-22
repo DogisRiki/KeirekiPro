@@ -8,9 +8,9 @@ Terraformコードの開発・静的解析を行うためのdevcontainer環境�
 
 | ツール | バージョン | 用途 |
 |--------|------------|------|
-| Terraform | 1.14.3 | IaC 実行 |
-| tflint | 0.60.0 | Terraform リンター |
-| checkov | 最新 | セキュリティスキャナー |
+| Terraform | `docker/terraform/Dockerfile` に書いた版 | IaC 実行 |
+| tflint | `docker/terraform/Dockerfile` に書いた版 | Terraform リンター |
+| checkov | `docker/terraform/requirements.txt` に書いた版 | セキュリティスキャナー |
 
 ## セットアップ
 
