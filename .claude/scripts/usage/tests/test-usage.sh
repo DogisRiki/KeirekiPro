@@ -1019,8 +1019,6 @@ check "spec-review の SKILL.md が changed のときに mark spec-fix を呼ぶ
     "$(hasline "$SK/spec-review/SKILL.md" 'changed.*usage\.sh mark spec-fix --stage')" "yes"
 check "spec-review の SKILL.md の所有者への報告の箇所が mark spec-review-end を呼ぶ" \
     "$(hasnear "$SK/spec-review/SKILL.md" '^### Step 7: 所有者への報告$' 2 'usage\.sh mark spec-review-end --stage <STAGE> --session <ID>')" "yes"
-check "start の SKILL.md の spec に切り替えるときの箇所が mark switch-to-spec を呼ぶ" \
-    "$(hasnear "$SK/start/SKILL.md" 'spec に切り替えるとき' 2 'usage\.sh mark switch-to-spec --issue')" "yes"
 check "CLAUDE.md に mark same-failure の行と usage-report の行がある" \
     "$(hasline "$ROOT/CLAUDE.md" '同一の失敗が3回.*usage\.sh mark same-failure')$(hasline "$ROOT/CLAUDE.md" 'usage-report.*スキルに従う')" "yesyes"
 

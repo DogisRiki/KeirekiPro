@@ -9,7 +9,7 @@
 - アーキテクチャ境界違反(backend のパッケージの依存の向きの逆流、frontend の feature間import。依存の向きの検査とlintで検出できない設計逸脱を含む)
 - DBスキーマの後方非互換変更(expand-contract規約違反。`backend/CLAUDE.md` 参照)
 - ゴールハックの兆候(テストskip・アサーション削除・カバレッジ/lint除外の追加・閾値緩和)
-- spec(`.kiro/specs/`)や参照Issueとの明確な不一致
+- 参照Issueの本文(「どうなれば解決か」「決めた方式」「やらないこと」)との明確な不一致
 
 ## Nit(軽微)の扱い
 
