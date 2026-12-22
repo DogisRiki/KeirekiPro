@@ -42,7 +42,7 @@ git diff --name-only origin/main...HEAD
    cd "$(git rev-parse --show-toplevel)" && git ls-files -z --cached --others --exclude-standard -- '*.sh' | perl -0 -ne 'chomp; print "$_\0" if -f' | xargs -0 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/mnt" koalaman/shellcheck:v0.11.0
    ```
 
-   - 終了コードが0なら通った、0でなければ通らなかったとする。CI の escape-hatch の shellcheck(`.github/workflows/guardrails.yaml` の「Lint shell scripts (shellcheck)」)と同じく、info と style の警告も通らなかったとする
+   - 終了コードが0なら通った、0でなければ通らなかったとする。CI のジョブ `shellcheck`(`.github/workflows/guardrails.yaml` の「Lint shell scripts (shellcheck)」)と同じく、info と style の警告も通らなかったとする
    - 変えたファイルだけでなく、すべての `.sh` のファイルを渡すのは、CI と同じ判定にするためである。変えたファイルだけを渡すと、shellcheck が `. "$LIB"` で読み込む先のファイルをたどらず、CI だけが警告を出す
    - `--others --exclude-standard` は、まだコミットしていない新しい `.sh` のファイルを検査に入れる。verify-all はコミットの前に動くので、入れないと新しいファイルの誤りを見落とす。`perl` は、作業フォルダから消したファイルを渡さないために使う。消したファイルを渡すと、shellcheck がファイルを読めずに失敗する
    - shellcheck のイメージの版は、`guardrails.yaml` の版と同じにする。`guardrails.yaml` の版を変えるときは、このコマンドの版も同じ変更で変える。版が違うと、手元と CI とで、どの書き方を誤りとするかが変わる

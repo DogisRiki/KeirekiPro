@@ -28,6 +28,8 @@ jobs:
     # x86_64 の機械で arm64 の CPU をまねて作ると、組み立てが
     # 十数分かかる(#749)。container-scan も同じ機械で同じ Dockerfile から作っている。
     runs-on: ubuntu-24.04-arm
+    # 今までの最長は23分。イメージの組み立てと、ECS の入れ替わりの待ち(最長20分)を合わせても止めない長さにする
+    timeout-minutes: 60
     environment: production
 
     steps:

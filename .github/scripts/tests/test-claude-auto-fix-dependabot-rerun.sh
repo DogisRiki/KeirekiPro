@@ -476,6 +476,23 @@ if want needs_failed; then
     check_lines
 fi
 
+# backend-mutation-diff だけが赤のときも backend-test と一緒に動かし直す
+if want needs_mutation_failed; then
+    echo "== needs_mutation_failed"
+    reset
+    stuck 1 "$SHA1" backend-test
+    checkrun "$SHA1" backend-test completed failure 2026-12-01T00:00:00Z 1 100 1003
+    pull 1 "$SHA1"
+    run 100 "$SHA1" completed 1
+    job 100 1002 backend-go success
+    job 100 1004 backend-mutation-diff failure
+    job 100 1003 backend-test failure
+    run_rerun
+    expect_eq "backend-mutation-diff と backend-test の赤では rerun を返す" "$(field 1 .action)" rerun
+    expect_eq "rerun-failed-jobs を呼ぶ" "$(writes)" "actions/runs/100/rerun-failed-jobs"
+    check_lines
+fi
+
 # frontend-test の timed_out と backend-go と backend-test の failure を2回の呼び出しで動かし直す
 if want two_calls_needs; then
     echo "== two_calls_needs"

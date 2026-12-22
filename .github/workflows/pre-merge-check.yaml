@@ -34,6 +34,7 @@ jobs:
   pre-merge-check:
     name: pre-merge-check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # 所有者の承認を確かめる check-owner-approval.sh と、画面のファイルを見分ける check-screen-files.sh を読むために取得する
       - name: Checkout PR head

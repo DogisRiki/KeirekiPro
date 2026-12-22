@@ -20,7 +20,7 @@
 #   成果物の最上位)。
 #   gh api --paginate で一覧を全ページ取り、期限切れでなく
 #   workflow_run.head_branch が main のものを created_at の新しい順に並べ、
-#   先頭の1つだけを使う(mutation-report.yaml の前回の Stryker の結果の探し方と同じ)。
+#   先頭の1つだけを使う。
 #   その成果物にカバレッジのファイルが無ければ、古い成果物は探さない。
 #
 # 基準値(ファイルは読むだけで変えない):

@@ -50,6 +50,8 @@ jobs:
       group: rerun-approval-gated-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
+    # 下の wait_limit_minutes(90分)より長くし、待ちの打ち切りのエラーの文を必ず出せるようにする
+    timeout-minutes: 100
     steps:
       - name: Rerun failed approval-gated jobs
         env:
@@ -111,15 +113,16 @@ jobs:
           # 承認をきっかけに動いた実行(イベントが pull_request_review の実行)の検査だけを待つ。
           # 待ち終えたら、最新のコミットを head_sha に、待った側の検査の一覧を targets に入れる。
           #
-          # 対象ジョブは時間の上限を書いておらず、GitHub のジョブの上限の6時間まで動くことがある
-          # (escape-hatch が、自分のジョブの中のテストだけで10分を超えていたことがある。#1092)。
-          # 待つ長さを10分で打ち切ると、承認の前の失敗が残って PR がマージされないため、
-          # このジョブ自身の上限(6時間)の手前の350分まで待つ。
+          # 待つ長さは、対象ジョブが終わるまでの最も長い時間より長くする。短いと、承認の前の失敗が
+          # 残って PR がマージされない(escape-hatch が10分を超えていたことがある。#1092)。
+          # 最も長いのは dependency-cooldown で、先に動く2つのジョブの上限を合わせて60分である
+          # (dependency-review.yaml の generate 15分、submit 15分、cooldown 30分)。
+          # ランナーの空きを待つ時間の分を足して、90分まで待つ。
           # 1回の問い合わせは API を2回以上呼び、GITHUB_TOKEN の上限はリポジトリごとに
           # 1時間に1000回で、ほかのワークフローと分け合う
           # (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)。
           # そのため、最初の10分は10秒ごとに、そのあとは60秒ごとに問い合わせる。
-          wait_limit_minutes=350
+          wait_limit_minutes=90
           head_sha=""
           targets="[]"
           pause() {

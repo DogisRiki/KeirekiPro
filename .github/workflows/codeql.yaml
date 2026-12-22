@@ -53,6 +53,7 @@ concurrency:
 jobs:
   detect-codeql-languages:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.detect.outputs.matrix }}
     steps:
@@ -71,6 +72,7 @@ jobs:
   analyze:
     needs: detect-codeql-languages
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # 権限を足さない。このジョブは PR のコードを動かすため、書き込みの権限を持たせない。
     strategy:
       # 1つの言語の失敗で、ほかの言語の診断を止めない。
@@ -121,6 +123,7 @@ jobs:
   upload:
     needs: [detect-codeql-languages, analyze]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # このジョブは PR のコードを取り出さず、動かさない。結果を送る権限はこのジョブだけが持つ。
     permissions:
       contents: read
@@ -154,6 +157,7 @@ jobs:
     # 前のジョブが失敗しても skipped で終わらず、必ず赤か緑の結論を残す。
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       security-events: read
