@@ -12,6 +12,9 @@ name: Production Release
 # 起動したときの main の先頭(github.sha)ではなく、resolve-source が選んだコミットをデプロイする。
 # 先頭のコミットの CI が終わっていなくても、CI が成功したコミットをデプロイできるようにするためである(#1223)。
 # backend と frontend のジョブは、同じ resolve-source の結果を受け取るので、同じコミットをデプロイする。
+#
+# resolve-source は、本番に出すコミットの terraform の変更が本番に適用済みかも調べ、適用していない変更があれば止まる。
+# アプリが、本番にまだ無い AWS の部品に頼ったまま本番に出ることを防ぐためである(#1295)。
 
 on:
   workflow_dispatch:
@@ -31,6 +34,11 @@ on:
         required: false
         type: boolean
         default: true
+      terraform_apply_skip_reason:
+        description: 'Terraform Apply より先に出す理由(ふだんは空のまま。誰でも読める画面に出る)'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   actions: read
@@ -48,6 +56,11 @@ concurrency:
 jobs:
   resolve-source:
     runs-on: ubuntu-latest
+    # pull-requests: read は、本番に出る PR の本文を読むのに使う
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     outputs:
       deploy_sha: ${{ steps.resolve.outputs.deploy_sha }}
       # deploy_sha のコミットの CI Workflow の実行。frontend は、この実行の frontend-dist をデプロイする
@@ -154,6 +167,30 @@ jobs:
               ])
               .write();
 
+      # 下の2つのステップが、コミットの間の変更を調べるので、全部の履歴を取り出す
+      - name: Checkout main with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check terraform changes are applied
+        id: terraform
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ steps.resolve.outputs.deploy_sha }}
+          SKIP_REASON: ${{ inputs.terraform_apply_skip_reason }}
+        run: bash .github/scripts/check-terraform-applied.sh "$DEPLOY_SHA"
+
+      # 適用していない terraform の変更で止まるときも出す。Terraform Apply と Production Release の順番が、
+      # この一覧に書かれているためである
+      - name: List owner work of released pull requests
+        if: ${{ !cancelled() && (steps.terraform.outcome == 'success' || steps.terraform.outcome == 'failure') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ steps.resolve.outputs.deploy_sha }}
+        run: bash .github/scripts/list-owner-work.sh "$DEPLOY_SHA"
+
   backend-release:
     needs: resolve-source
     if: inputs.deploy_backend
@@ -184,3 +221,20 @@ jobs:
       artifact_run_id: ${{ needs.resolve-source.outputs.artifact_run_id }}
     secrets:
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+
+  # backend と frontend の両方を本番に出し終えたコミットの番号を、ジョブの名前に残す。
+  # 次の Production Release の list-owner-work.sh が、この名前から、前回本番に出したコミットを読む。
+  # 名前を変えるときは、list-owner-work.sh も一緒に変える
+  record-release:
+    name: 本番に出したコミット ${{ needs.resolve-source.outputs.deploy_sha }}
+    needs:
+      - resolve-source
+      - backend-release
+      - frontend-release
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Record released commit
+        env:
+          DEPLOY_SHA: ${{ needs.resolve-source.outputs.deploy_sha }}
+        run: echo "backend と frontend のコミット ${DEPLOY_SHA} を本番に出しました。"
