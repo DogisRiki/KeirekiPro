@@ -55,7 +55,7 @@ if [ "$(extract tool_name)" = PowerShell ]; then
         $c =~ s/$head(?:(?<!&)&|\.)\s*(?:$quoted|$bare)(?=\s)/;git/g;
         $c =~ s/$head$bare(?=\s)/git/g;
         # 結果を変数に入れる形は、代入の前までを区切りに替える
-        $c =~ s/\$[\w:]+\s*\+?=\s*(?=git\s)/;/g;
+        $c =~ s/\$[\w:.\[\]]+\s*\+?=\s*(?=git\s)/;/g;
         print $c;
     ')
 fi

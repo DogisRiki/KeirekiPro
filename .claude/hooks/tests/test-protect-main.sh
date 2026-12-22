@@ -209,6 +209,8 @@ expect_msg feature 'git add a; git commit -F msg.txt' "$FORM_MSG"
 expect_msg feature 'Set-Location C:\repo; git push -u origin fix/sample' "$FORM_MSG"
 expect_msg feature "if (\$ok) {git push -u origin fix/sample}" "$FORM_MSG"
 expect_msg feature "\$null = & git push -u origin fix/sample" "$FORM_MSG"
+expect_msg feature "\$r.out = git push -q origin fix/sample" "$FORM_MSG"
+expect_msg feature "\$r[0] = git push -q origin fix/sample" "$FORM_MSG"
 expect_msg feature 'git push -u origin fix/sample 2>&1 | Select-Object -Last 2' "$FORM_MSG"
 
 echo "--- PowerShell: 巻き込まない形"
