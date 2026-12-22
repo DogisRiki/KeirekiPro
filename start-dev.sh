@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # ローカル動作確認用。
 # 止まっているコンテナを起動し、backend / frontend を起動して、それぞれ応答を返すまで待機する。
+# 起動: リポジトリの最上位のフォルダで、次のコマンドを打つ
+#   Windows 11 の PowerShell 7: bash start-dev.sh
+#   Mac のターミナル: bash start-dev.sh
+#   Linux のターミナル: bash start-dev.sh
+# Windows では、doc/開発フロー/参加者セットアップ手順.md の「1-1」を先に済ませておく
 # 確認URL: http://localhost:5173
 # backend: http://localhost:8080
 # API の説明画面: http://localhost:8082(仕様書 backend/api/openapi.yaml から作る)
