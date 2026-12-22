@@ -151,6 +151,8 @@ export interface LoginRequest {
 
 export interface UserRegistrationRequest {
   email: string;
+  /** 管理者からの重要な連絡でないメールを受け取るかどうか。省いたときは受け取る設定で登録する */
+  adminMailOptIn?: boolean;
 }
 
 /**

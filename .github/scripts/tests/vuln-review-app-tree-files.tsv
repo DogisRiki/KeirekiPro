@@ -267,7 +267,6 @@ other	.github/scripts/check-escape-hatches.sh
 other	.github/scripts/check-go-release-age.sh
 other	.github/scripts/check-owner-approval.sh
 other	.github/scripts/check-release-age.sh
-other	.github/scripts/check-spec-backing.sh
 other	.github/scripts/ci-tool-version-update.sh
 other	.github/scripts/claude-auto-fix-dependabot-rerun.sh
 other	.github/scripts/claude-auto-fix-dispatch.sh
@@ -333,7 +332,6 @@ other	.github/scripts/tests/test-check-escape-hatches.sh
 other	.github/scripts/tests/test-check-go-release-age.sh
 other	.github/scripts/tests/test-check-owner-approval.sh
 other	.github/scripts/tests/test-check-release-age.sh
-other	.github/scripts/tests/test-check-spec-backing.sh
 other	.github/scripts/tests/test-ci-tool-version-update.sh
 other	.github/scripts/tests/test-claude-auto-fix-dependabot-rerun.sh
 other	.github/scripts/tests/test-claude-auto-fix-dispatch.sh

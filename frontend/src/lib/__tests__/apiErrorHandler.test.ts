@@ -90,12 +90,16 @@ describe("handleApiError", () => {
         expect(error.data).toBe(blob);
     });
 
-    it("403 のときは、ログアウトの状態にし、最初の画面に移る", async () => {
+    it("403 のときは、ログインしたまま今の画面に残り、受け付けられなかったことを知らせる通知を出す", async () => {
         await handleApiError(apiError(403, errorResponse));
 
-        expect(useUserAuthStore.getState().isAuthenticated).toBe(false);
-        expect(useUserAuthStore.getState().user).toBeNull();
-        expect(replace).toHaveBeenCalledWith(paths.top);
+        const state = useNotificationStore.getState();
+        expect(state.isShow).toBe(true);
+        expect(state.message).toBe(toastMessage.forbidden);
+        expect(state.type).toBe("error");
+        expect(useUserAuthStore.getState().isAuthenticated).toBe(true);
+        expect(useUserAuthStore.getState().user).toEqual({ id: "user-1" });
+        expect(replace).not.toHaveBeenCalled();
         expect(assign).not.toHaveBeenCalled();
     });
 

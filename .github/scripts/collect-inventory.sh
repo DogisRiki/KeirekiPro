@@ -33,8 +33,6 @@
 #     取得できなかった欄の理由:(あれば)
 #     - ...
 #     (空行)
-#     振り返りのIssue: ...
-#     (空行)
 #     実行の記録: <実行へのリンク>
 #
 # 表の形(要件2-1):
@@ -120,15 +118,13 @@
 #     全ての対象の表を出し、取得できなかった欄があれば、空行に続けて
 #     「取得できなかった欄の理由:」と1件1行の箇条書きを出す。
 #     0 = 出した / 1 = 設定ファイルや記録を扱えなかった
-#   inv_retrospective_line
-#     振り返りのIssueの件数を1行で出す。取得の失敗も1行に書く。常に 0
 #   inv_main <targets.json>
 #     表を台帳のIssueにコメントする。戻り値は上の終了コードと同じ(0 / 2)
 #
 # テスト: .github/scripts/tests/test-collect-inventory.sh
 # =====================================================================
 
-# 設定ファイルの形(design.md の inventory-targets.json の型)。
+# 設定ファイル inventory-targets.json の形。
 # jq の and は左が偽なら右を評価しないため、型を先に確かめてから中を見る。
 _INV_JQ_VALIDATE='
 def nonempty_str: type == "string" and length > 0;
@@ -602,7 +598,7 @@ inv_build_table() {
 }
 
 # ---------------------------------------------------------------------
-# 振り返りのIssueの件数と、台帳へのコメント
+# 台帳へのコメント
 # ---------------------------------------------------------------------
 
 _INV_LEDGER_TITLE='棚卸し台帳: 版とサポート期限'
@@ -611,59 +607,12 @@ _INV_LEDGER_INITIAL_BODY='月1回、audit-inventory.yaml がコメントで表�
 _INV_COMMENT_LEAD='棚卸しの結果です。値の良し悪しは判定していません。'
 _INV_WORK=""
 
-# inv_retrospective_line
-# 振り返り(retrospective ラベル)のIssueの件数を1行で出す(要件1-6)。
-#   ラベルがある  振り返りのIssue: 全N件(未完了M件)  PR は数えない
-#   ラベルが無い  振り返りのIssue: 0件(retrospective ラベルが存在しない)
-#   取得の失敗    振り返りのIssue: 取得できず(理由)
-# ラベルの有無は labels/retrospective の応答が 404 かで見分ける。Issue の一覧は
-# ラベルが無くても空で返るため、一覧だけでは「ラベルが無い」と「0件」を区別できない。
-# gh api は 400 以上の応答で、標準エラーに「gh: <メッセージ> (HTTP <状態コード>)」を出す
-#   https://github.com/cli/cli/blob/trunk/pkg/cmd/api/api.go
-# 取得の失敗は表の欄と同じく事実として書き、実行を失敗にしない。常に 0
-inv_retrospective_line() {
-    local repo="${GITHUB_REPOSITORY:-}" prefix='振り返りのIssue: ' out rc=0 err errfile counts
-    errfile=$(mktemp) || {
-        printf '%s取得できず(一時ファイルを作れない)\n' "$prefix"
-        return 0
-    }
-    gh api "repos/${repo}/labels/retrospective" >/dev/null 2>"$errfile" || rc=$?
-    err=$(grep -oE 'HTTP [0-9]+' "$errfile" | tail -n 1 || true)
-    if [ "$rc" -ne 0 ]; then
-        rm -f "$errfile"
-        if [ "$err" = "HTTP 404" ]; then
-            printf '%s0件(retrospective ラベルが存在しない)\n' "$prefix"
-        else
-            printf '%s取得できず(%s)\n' "$prefix" "${err:-gh api の失敗(終了コード ${rc})}"
-        fi
-        return 0
-    fi
-    # Issues API は PR も返すため pull_request を持つ要素を除く。--paginate(--slurp なし)は
-    # ページごとの配列を続けて出すので、jq -s で束ねる
-    out=$(gh api --paginate "repos/${repo}/issues?labels=retrospective&state=all&per_page=100" 2>"$errfile") || rc=$?
-    err=$(grep -oE 'HTTP [0-9]+' "$errfile" | tail -n 1 || true)
-    rm -f "$errfile"
-    if [ "$rc" -ne 0 ]; then
-        printf '%s取得できず(%s)\n' "$prefix" "${err:-gh api の失敗(終了コード ${rc})}"
-        return 0
-    fi
-    if ! counts=$(jq -s -r -e '
-        if length > 0 and all(.[]; type == "array") then
-            [.[][] | select(type == "object" and .pull_request == null)]
-            | "全\(length)件(未完了\(map(select(.state == "open")) | length)件)"
-        else error("配列でない") end' <<<"$out" 2>/dev/null); then
-        printf '%s取得できず(形式が想定と違う(Issue の一覧が配列でない))\n' "$prefix"
-        return 0
-    fi
-    printf '%s%s\n' "$prefix" "$counts"
-}
-
 # inv_main <targets.json>
 # 表を組み立て、棚卸しの台帳のIssueにコメントする。戻り値は 0 / 2(ファイルの頭の
 # 終了コードを参照)。台帳に触る前に、引数・環境変数・設定ファイル・表を確かめる
 # (足りないまま gh を呼ばない)。
 inv_main() {
-    local targets self_dir root v table retro number
+    local targets self_dir root v table number
     if [ "$#" -ne 1 ]; then
         echo "::error::引数は1個必要です: <targets.json のパス>" >&2
         return 2
@@ -691,7 +640,6 @@ inv_main() {
         echo "::error::表を組み立てられませんでした(設定ファイルか記録を扱えない)" >&2
         return 2
     fi
-    retro=$(inv_retrospective_line)
 
     if ! _INV_WORK=$(mktemp -d) || [ -z "$_INV_WORK" ]; then
         echo "::error::一時ディレクトリを作れませんでした" >&2
@@ -702,7 +650,6 @@ inv_main() {
     if ! {
         printf '%s\n\n' "$_INV_COMMENT_LEAD"
         printf '%s\n\n' "$table"
-        printf '%s\n\n' "$retro"
         printf '実行の記録: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
     } >"${_INV_WORK}/comment.md" \
         || ! printf '%s\n' "$_INV_LEDGER_INITIAL_BODY" >"${_INV_WORK}/initial.md"; then

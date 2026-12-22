@@ -9,10 +9,8 @@
     {"path": ".claude/scripts/usage/github.pl", "reason": "usage.sh が動かす"},
     {"path": ".claude/scripts/usage/read-retry.pl", "reason": "usage.sh と github.pl が動かす"},
     {"path": ".claude/scripts/usage/usage-config.json", "reason": "extract.pl が読む"},
-    {"path": ".claude/scripts/spec-review/agent-model.pl", "reason": "record-spec-review.sh が動かす"},
     {"path": ".claude/scripts/gate-guard/", "reason": "見張りのプログラムと保護の一覧と起動の部品の雛形"},
     {"path": ".claude/scripts/gate-work/", "reason": "見張りが中身を確かめずに通すプログラム"},
-    {"path": ".claude/scripts/vuln-review/", "reason": "脆弱性の審査の記録を作るプログラムと、フックが読み込む部品"},
     {"path": ".claude/agents/vuln-reviewer.md", "reason": "脆弱性の審査役の定義。書き換えると審査を弱められる"},
     {"path": ".github/labels.json", "reason": "check-issue-labels.sh が止めるか通すかの決まりとして読む"},
     {"path": ".github/audit/required-checks.json", "reason": "check-ship-watch-before-stop.sh が止めるか通すかの決まりとして読む"}

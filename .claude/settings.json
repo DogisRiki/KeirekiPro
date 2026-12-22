@@ -65,8 +65,7 @@
             "Bash(gh run watch *)",
             "Bash(bash .claude/scripts/usage/usage.sh *)",
             "Bash(perl .claude/scripts/memory/memory-files.pl *)",
-            "Bash(bash .claude/scripts/gate-work/gate-work.sh *)",
-            "Bash(bash .claude/scripts/vuln-review/vuln-review.sh *)"
+            "Bash(bash .claude/scripts/gate-work/gate-work.sh *)"
         ],
         "deny": [
             "Workflow",
@@ -120,17 +119,7 @@
                     {
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/usage-hook.sh\"",
-                        "timeout": 10
-                    }
-                ]
-            },
-            {
-                "matcher": "startup|clear",
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/notify-vuln-review.sh\"",
-                        "timeout": 20
+                        "timeout": 30
                     }
                 ]
             }
@@ -157,39 +146,22 @@
         ],
         "PreToolUse": [
             {
-                "matcher": "Bash",
+                "matcher": "Bash|PowerShell",
                 "hooks": [
                     {
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/protect-main.sh\"",
                         "timeout": 15
-                    },
+                    }
+                ]
+            },
+            {
+                "matcher": "Bash",
+                "hooks": [
                     {
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-issue-labels.sh\"",
                         "timeout": 15
-                    }
-                ]
-            },
-            {
-                "matcher": "Bash|PowerShell|mcp__terminal__run_in_terminal",
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-vuln-review-before-push.sh\"",
-                        "timeout": 120,
-                        "onFailure": "block"
-                    }
-                ]
-            },
-            {
-                "matcher": "Bash|PowerShell|Edit|Write|NotebookEdit|SendMessage|CronCreate|ScheduleWakeup|RemoteTrigger|mcp__terminal__.*|mcp__ccd_session.*|mcp__scheduled-tasks__.*",
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-vuln-review.sh\"",
-                        "timeout": 15,
-                        "onFailure": "block"
                     }
                 ]
             }
@@ -202,16 +174,6 @@
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-encoding.sh\"",
                         "timeout": 15
-                    }
-                ]
-            },
-            {
-                "matcher": "SubagentHandback",
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/record-spec-review.sh\"",
-                        "timeout": 20
                     }
                 ]
             },
@@ -242,15 +204,6 @@
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-verify-before-stop.sh\"",
                         "timeout": 20
-                    }
-                ]
-            },
-            {
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-spec-review-before-stop.sh\"",
-                        "timeout": 30
                     }
                 ]
             },
@@ -335,38 +288,7 @@
                 ]
             }
         ],
-        "UserPromptExpansion": [
-            {
-                "matcher": "kiro-spec-design|kiro-spec-tasks|kiro-impl",
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/notify-spec-review.sh\"",
-                        "timeout": 20
-                    }
-                ]
-            },
-            {
-                "matcher": "vuln-accept",
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/accept-vuln-finding.sh\"",
-                        "timeout": 60
-                    }
-                ]
-            }
-        ],
         "UserPromptSubmit": [
-            {
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/notify-spec-review.sh\"",
-                        "timeout": 20
-                    }
-                ]
-            },
             {
                 "hooks": [
                     {
@@ -396,16 +318,6 @@
             }
         ],
         "SubagentStop": [
-            {
-                "matcher": "spec-reviewer",
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/record-spec-review.sh\"",
-                        "timeout": 20
-                    }
-                ]
-            },
             {
                 "hooks": [
                     {

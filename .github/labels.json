@@ -43,16 +43,8 @@
       "description": "人が読む文書(README と `doc/` の下の文書)だけを変える",
       "color": "0075ca",
       "area_required": true,
-      "selection_rule": "README と `doc/` の下の文書だけを変える Issue に付ける。コードや仕組みの変更に合わせて文書も直す Issue と、CLAUDE.md・スキル・steering・spec のように Claude が読んで動きを決める文書を変える Issue には付けない",
+      "selection_rule": "README と `doc/` の下の文書だけを変える Issue に付ける。コードや仕組みの変更に合わせて文書も直す Issue と、CLAUDE.md・スキル・steering のように Claude が読んで動きを決める文書を変える Issue には付けない",
       "previous_names": ["documentation"]
-    },
-    {
-      "name": "retrospective",
-      "group": "kind",
-      "description": "ゲートすり抜けの振り返り(月次監査の棚卸し対象)",
-      "color": "0e8a16",
-      "area_required": false,
-      "selection_rule": "振り返りの手順(`/retrospective`)で起票する Issue にだけ付ける"
     },
     {
       "name": "area/app",

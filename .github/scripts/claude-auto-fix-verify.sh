@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の verify ジョブで、Claude の変更を確かめるスクリプト
-# (design.md の claude-auto-fix-verify.sh の節)
-#
+# claude-auto-fix の verify ジョブで、Claude の変更を確かめるスクリプト#
 # 使い方: claude-auto-fix-verify.sh <apply|check|confirm> <kind> <key> <detail> <起点のコミット>
 #   起点のコミットは、verify ジョブが作業のフォルダに作り直した起点のコードのコミットである。
 #   verify ジョブは、apply、check、confirm の順に、同じ作業のフォルダで呼ぶ。
 #
 # apply の形:
-#   1. 作業のフォルダ(起点のコミットのまま)に Claude の変更 claude.patch を当てる
+#   1. 作業のフォルダ(起点のコミットのまま)に Claude の変更 claude.patch を当てる。
+#      claude.patch が空のとき(Dependabot の PR で Claude が何も変えなかったとき)は当てずに進む
 #   2. 派生のファイルを次の順で作り直す。派生のファイルとは、Claude が直接書かず、
 #      Claude が変えたファイルからコマンドで作り直すファイルである
 #      - npm の公開日時の判定: 種類が npm のとき、修正版の公開日時を npm のレジストリから読み、
@@ -18,8 +17,12 @@
 #        pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts --ignore-pnpmfile を動かす。
 #        --ignore-pnpmfile は、Claude が書いた .pnpmfile.cjs を apply の中で動かさず、apply の出力を書き換えさせないため
 #        エラーの文に ERR_PNPM_NO_MATURE_MATCHING_VERSION があれば(公開から72時間経っていない版で
-#        止まった。research.md の pnpm のエラーの文の確認)blocked にし、ほかの失敗は unfixed にする
+#        止まったときに pnpm が出す文)blocked にし、ほかの失敗は unfixed にする
 #      - Go の部品: backend/go.mod が変わったとき、go mod tidy を動かす
+#      - backend の生成したコード: base.patch か、Claude の変更とここまでの作り直しが、生成の入力
+#        (CAF_CODEGEN_INPUTS。道具の版を書く backend/go.mod、仕様書、SQL とその設定)を変えたとき、
+#        backend で make generate を動かす。失敗すれば unfixed にする。
+#        Dependabot の PR が生成の道具の版を上げたときは、Claude が何も変えなくても作り直す
 #      - Go の標準ライブラリ: 種類が go-stdlib のとき、backend-vuln-fix.sh go_bump <key の版> を動かす
 #      - Dockerfile の digest: 名前が Dockerfile で始まるファイルで、Claude の変更と作り直しが
 #        足した FROM の行のイメージが、タグがあり digest が無いとき、backend-vuln-fix.sh digest で
@@ -115,6 +118,10 @@ CAF_AREA_FILTERS=(
     "backend_go docker/backend/**"
     "dockerfile docker/**/Dockerfile*"
 )
+
+# backend の make generate が読む入力のパスの形(拡張正規表現)。backend/Makefile の generate が読む、
+# 道具の版(go.mod の tool)、仕様書と oapi-codegen の設定(api/)、sqlc の設定と SQL(db/queries と db/migrations)である
+CAF_CODEGEN_INPUTS='^backend/(go\.mod|sqlc\.yaml|api/.+|db/(queries|migrations)/.+)$'
 
 # 使い方: caf_glob_regex <glob>
 # paths-filter(picomatch、dot: true)の glob を、パス全体に当てる拡張正規表現にする。
@@ -257,6 +264,16 @@ go_step() {
     run_tool "go mod tidy" "$TARGET/backend" env GOTOOLCHAIN=auto go mod tidy || stop unfixed "go mod tidy が失敗しました"
 }
 
+# base.patch が変えたパスと、起点のコミットから今までに変わったパスのどれかが生成の入力なら、make generate を動かす。
+# 種類が dependabot の起点のコミットは base.patch を当てたコミットなので、base.patch が変えたパスも読む
+codegen_step() {
+    staged_paths "$W/changed"
+    base_patch_paths "$W/codegen-paths"
+    tr '\0' '\n' <"$W/changed" >>"$W/codegen-paths" || fail "変えたパスの一覧を作れません"
+    grep -qE -- "$CAF_CODEGEN_INPUTS" "$W/codegen-paths" || return 0
+    run_tool "make generate" "$TARGET/backend" env GOTOOLCHAIN=auto make generate || stop unfixed "make generate が失敗しました"
+}
+
 stdlib_step() {
     [ "$KIND" = go-stdlib ] || return 0
     run_tool "go_bump" "$TARGET" bash "$BVF" go_bump "$KEY" || stop unfixed "Go の版を ${KEY} に上げられませんでした"
@@ -336,14 +353,19 @@ apply_mode() {
     rm -f -- "$FINAL_PATCH"
     make_work
 
-    git -C "$TARGET" apply --index --binary --whitespace=nowarn "$CLAUDE_PATCH" 2>&3 ||
-        stop unfixed "Claude の変更を起点のコードに当てられませんでした"
+    if [ -s "$CLAUDE_PATCH" ]; then
+        git -C "$TARGET" apply --index --binary --whitespace=nowarn "$CLAUDE_PATCH" 2>&3 ||
+            stop unfixed "Claude の変更を起点のコードに当てられませんでした"
+    else
+        say "Claude の変更は空です。派生のファイルだけを作り直します"
+    fi
 
     if [ "$KIND" = npm ]; then
         npm_step
     fi
     pnpm_step
     go_step
+    codegen_step
     stdlib_step
     digest_step
 

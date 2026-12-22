@@ -1,6 +1,6 @@
 #!/usr/bin/env perl
 # =====================================================================
-# github.pl: GitHub に集計のコメントと、蓄積の一覧と、まだ答えていない直す案の索引を書く部品
+# github.pl: GitHub に集計のコメントと、蓄積の一覧と、まだ起票していない直す案の索引を書く部品
 #
 # 呼び出し方:
 #   perl github.pl reported <N>
@@ -63,7 +63,8 @@ use constant DATA_MARK => '<!-- keirekipro-usage-data:v1';
 # 一覧の続きのコメントの1行目の印。あとに page=<k> が続く
 use constant LIST_PAGE_MARK => '<!-- keirekipro-usage-list:v1';
 
-# 一覧の Issue の題名と、作るときの本文(行の無い一覧)
+# 一覧の Issue の題名と、作るときの本文(行の無い一覧)。
+# 「spec」と「実装中に spec へ戻った回数」の列は、spec を作っていたころの行を失わずに読むために残してある
 use constant LIST_TITLE => 'AIの作業の集計の一覧';
 use constant LIST_HEAD => <<'END';
 | Issue | 題名 | spec | 終了日 | AIの作業時間 | トークン数 | 使用料 | 実装中に spec へ戻った回数 |
@@ -87,7 +88,7 @@ use constant USD_PARTIAL => '(価格が分からないモデルを除く)';
 
 # 案の索引のコメントの1行目の印。あとに page=<k> と空白と案の JSON が続く。2行目は、コメントの用途を示す文である
 use constant PROPOSALS_MARK => '<!-- keirekipro-usage-proposals:v1';
-use constant PROPOSALS_NOTE => "このコメントは、所有者がまだ起票するかを答えていない直す案の番号を、AI が覚えておくためのものである。案の文は、番号の頭の Issue の集計のコメントの所見にある。\n";
+use constant PROPOSALS_NOTE => "このコメントは、AI がまだ起票していない直す案の番号を、AI が覚えておくためのものである。案の文は、番号の頭の Issue の集計のコメントの所見にある。\n";
 
 # 案の索引の1つのコメントに置く案の数と、コメントの文字の数の上限
 use constant PROPOSALS_PER_PAGE => 1000;
@@ -409,7 +410,8 @@ sub clear_pending {
 # issue / url(集計のコメント)/ spec(真偽)/ end_date / work_sec / tokens / usd / impl_spec_back /
 # usd_partial(真偽。価格が分からないモデルがあるとき真)/ title(短い題名の文字の列。題名の無い行は null)。
 # work_sec から impl_spec_back は null(数えられない)を取る。list-add が受けた行に title の欄が無ければ、
-# check_row は確かめたあとの行にも title の欄を作らない
+# check_row は確かめたあとの行にも title の欄を作らない。
+# spec と impl_spec_back は、spec を作っていたころの行を読むために残してある。いまの集計から作る行は、spec を偽、impl_spec_back を 0 にする
 
 # 題名の欄に置く字の数の上限と、上限より長い題名のあとに付ける字(…)
 use constant TITLE_MAX => 20;
@@ -561,21 +563,25 @@ sub check_row {
     return \%c;
 }
 
-# 集計の JSON(report.json の形)と集計のコメントの URL から、行のハッシュを作る
+# 集計の JSON(report.json の形)と集計のコメントの URL から、行のハッシュを作る。
+# spec を作っていたころに出した集計の JSON は、spec と rework の impl_spec_back を持つ。その集計のコメントからも
+# 一覧の行を足し直せるように、2つの欄の読み取りを残してある。2つとも無い、いまの集計は、spec 無しで、戻った回数を 0 とする
 sub row_from_report {
     my ($d, $url, $n) = @_;
     die "Issue $n の集計の JSON がオブジェクトでない\n" unless ref $d eq 'HASH' && ref $d->{totals} eq 'HASH';
     my $issue = issue_number($d->{issue});
     die "Issue $n の集計の JSON の issue が $n でない\n" unless defined $issue && $issue == $n;
     my $t = $d->{totals};
-    my $b = ref $d->{rework} eq 'HASH' ? $d->{rework}{impl_spec_back} : undef;
-    my $back;
-    if (ref $b eq 'HASH') {
+    my $w = ref $d->{rework} eq 'HASH' ? $d->{rework} : undef;
+    my ($spec, $b, $back) = ($d->{spec}, $w ? $w->{impl_spec_back} : undef);
+    if ($w && !exists $d->{spec} && !exists $w->{impl_spec_back}) {
+        ($spec, $back) = (JSON::PP::false, 0);
+    } elsif (ref $b eq 'HASH') {
         my @v = map { $b->{$_} } qw(requirements design tasks);
         if (!grep { !nonneg($_, 1) } @v) { $back = 0; $back += $_ for @v }
     }
     my $unknown = $t->{usd_unknown_models};
-    return check_row({ issue => $n, url => $url, spec => $d->{spec}, end_date => $d->{end_date},
+    return check_row({ issue => $n, url => $url, spec => $spec, end_date => $d->{end_date},
         work_sec => $t->{work_sec}, tokens => $t->{tokens}, usd => $t->{usd}, impl_spec_back => $back,
         usd_partial => ref $unknown eq 'ARRAY' && @$unknown ? JSON::PP::true : JSON::PP::false });
 }
@@ -847,12 +853,11 @@ sub cmd_list_ensure {
 }
 
 # ---- 集計のコメントの形の確かめ -------------------------------------------
-# github.pl は、集計のコメントに、design の「データの形」の節の形の値だけを置く。形に無い値があれば、何も書かずに die する
+# github.pl は、集計のコメントに、report.pl が作る report.json と report.md の形の値だけを置く。形に無い値があれば、何も書かずに die する
 
 # 段階ごとの表の段階の名前
 sub stage_names {
-    return ('着手の判断', '要件', '要件の審査', '設計', '設計の審査', 'タスク', 'タスクの審査', '実装',
-        '実装中の spec の直し', '出荷とレビュー対応', 'その他', '合計');
+    return ('着手の判断', '実装', '出荷とレビュー対応', 'その他', '合計');
 }
 
 # 全体の合計の表の7行の項目の名前と、値の形の名前
@@ -864,11 +869,9 @@ sub total_items {
 
 # 往復と手戻りの表の項目の名前
 sub rework_items {
-    return ('spec の審査役との往復', '承認の前に、所有者が spec の直しを求めた', 'spec を作る途中で、前の段階に戻って直した',
-        '実装の途中で、spec に戻って直した', '実装したコードに、タスクごとの確認役が問題を見つけ、コードを直した',
-        'PR を出したあと、CI の自動チェックが失敗し、コードを直した',
+    return ('PR を出したあと、CI の自動チェックが失敗し、コードを直した',
         '同じ失敗を3回続けて直せず、AI が作業を止めて所有者に報告した', '実装の途中で、Issue を分けた',
-        'spec 無しで始め、実装の途中で spec に切り替えた', '200行の検査で PR が止まった');
+        '200行の検査で PR が止まった');
 }
 
 # 注記の文。<MODELS> はモデルの ID を「、」で区切ったもの、<N> は回数に替わる
@@ -942,19 +945,12 @@ sub report_schema {
     my $bool = sub { JSON::PP::is_bool($_[0]) };
     my $bool0 = sub { !defined $_[0] || JSON::PP::is_bool($_[0]) };
     my $date = sub { defined $_[0] && !ref $_[0] && $_[0] =~ /\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/ };
-    my $spec_stage = sub { in_set(bytes_of($_[0]), qw(requirements design tasks)) };
-    my $tri = { requirements => $int, design => $int, tasks => $int };
-    my $tri0 = sub { !defined $_[0] || fits($_[0], $tri) };
-    my $back = [ { from => $spec_stage, to => $spec_stage } ];
     # 往復と手戻りの行。数えられない行の名前は、この行の名前のどれかである
-    my $rework = { spec_review_rounds => $tri0, owner_fix => $tri0, spec_back => sub { !defined $_[0] || fits($_[0], $back) },
-        impl_spec_back => $tri0, task_rejected => $int0, ci_fix => $int0, same_failure => $int0,
-        split => $bool0, switch_to_spec => $int0, size_check_stops => $int0 };
+    my $rework = { ci_fix => $int0, same_failure => $int0, split => $bool0, size_check_stops => $int0 };
     return {
         v => sub { nonneg($_[0], 1) && $_[0] == 1 },
         issue => sub { nonneg($_[0], 1) && $_[0] == $n },
         prs => [ sub { defined issue_number($_[0]) } ],
-        spec => $bool,
         start_date => $date,
         end_date => $date,
         totals => { work_sec => $num0, wait_sec => $num0, concurrent_sec => $num0, tokens => $int0, usd => $num0,
@@ -1011,8 +1007,7 @@ sub check_report_md {
         usd => qr/\A(?:\$(?:0|[1-9][0-9]{0,2}(?:,[0-9]{3})*)\.[0-9]{2}(?:\Q$p\E)?|\Q$u\E)\z/,
         count => qr/\A(?:$count|\Q$u\E)\z/,
     );
-    my $stg = qr/(?:要件|設計|タスク)/;
-    my $rework = qr/\A(?:$count|要件 $count、設計 $count、タスク $count|[1-9][0-9]*\(${stg}から${stg}へ [1-9][0-9]*(?:、${stg}から${stg}へ [1-9][0-9]*)*\)|有|無し|\Q$u\E)\z/;
+    my $rework = qr/\A(?:$count|有|無し|\Q$u\E)\z/;
     my @b = split /\n\n/, $md, -1;
     my $bad = sub { die "report.md の$_[0]が、集計のコメントの形でない\n" };
     my $table = sub {
@@ -1022,8 +1017,8 @@ sub check_report_md {
         return @l[ 2 .. $#l ];
     };
     $bad->('見出し') unless @b >= 12 && $b[0] eq '## AIの作業の集計';
-    my @r = $table->($b[1], '| 開始日 | 終了日 | spec | PR |', '最初の表');
-    $bad->('最初の表') unless @r == 1 && $r[0] =~ /\A\| $date \| $date \| (?:あり|無し) \| #[1-9][0-9]*(?:、#[1-9][0-9]*)* \|\z/;
+    my @r = $table->($b[1], '| 開始日 | 終了日 | PR |', '最初の表');
+    $bad->('最初の表') unless @r == 1 && $r[0] =~ /\A\| $date \| $date \| #[1-9][0-9]*(?:、#[1-9][0-9]*)* \|\z/;
     $bad->('全体の合計の見出し') unless $b[2] eq '### 全体の合計';
     @r = $table->($b[3], '| 項目 | 値 |', '全体の合計の表');
     my @t = total_items();

@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の report ジョブで、対象ごとの実行の結果を残し、所有者に Issue で知らせるスクリプト
-# (design.md の claude-auto-fix-report.sh の節)
-#
+# claude-auto-fix の report ジョブで、対象ごとの実行の結果を残し、所有者に Issue で知らせるスクリプト#
 # 使い方: claude-auto-fix-report.sh <record|notify> <outcome> <kind> <key> <reason> <pr> <checks> <detail> <理由の種類> <PR の URL>
 #   outcome     実行の結果。pr unfixed unavailable key blocked gone skipped のどれか。
 #               record の形では空でもよい(JOB_RESULTS で決める)
@@ -19,11 +17,12 @@
 #   GITHUB_STEP_SUMMARY があれば1行を書く。種類が codeql の行には、警告の番号と結果だけを書く。
 #   Issue の API を呼ばない。
 #   outcome が空のとき(ジョブが結果を出さずに止まったとき)は、JOB_RESULTS で failure か cancelled の
-#   ジョブのうち、次の順で最も前のジョブから結果を決める(design.md の claude-auto-fix-target.yaml の
-#   「失敗したとき」の表)。理由の種類が空なら、<ジョブの名前>-<failure|cancelled> にする。
+#   ジョブのうち、次の順で最も前のジョブから結果を決める。
+#   理由の種類が空なら、<ジョブの名前>-<failure|cancelled> にする。
 #   名前が cooldown- で始まるジョブのときは、理由の種類が空でなくても <ジョブの名前>-<failure|cancelled> にする。
 #   理由の種類には、その前に通った edit の理由(changed)が入っていて、72時間の検査が判定できなかったことを表さないためである。
-#     prepare edit → unavailable / verify verify-image → unfixed /
+#     prepare → unavailable / regenerate(orval で API の呼び出しのコードを作り直せなかった)→ unfixed /
+#     edit → unavailable / verify verify-image → unfixed /
 #     cooldown-push cooldown-graph cooldown-judge → unavailable / ship → unavailable /
 #     そのほかのジョブ → unavailable
 #   止まったジョブも無いときは、結果を unavailable、理由の種類を no-outcome にする。結果のファイルが
@@ -67,6 +66,9 @@
 #   GITHUB_REPOSITORY        <owner>/<repo>。必須
 #   GITHUB_SERVER_URL        既定は https://github.com
 #   GITHUB_RUN_ID            この実行の ID。必須
+#   GITHUB_SHA               notify の形で、この実行を起動したときの main のコミットの SHA(専用のブランチは、起動の前に
+#                            main に合わせてある)。種類 dependabot の unfixed の目印の欄 main に書く。
+#                            もう一度直しに行くかを決める dependabot_retry が読む
 #   RUNNER_TEMP              record の形で必須。結果のファイルを置く
 #   GITHUB_STEP_SUMMARY      record の形で、あれば1行を書く
 #   CAF_HEAD_SHA             record の形で、起点のコミット(40桁の16進)。無ければ結果のファイルに null を書く
@@ -144,12 +146,12 @@ target_urls() {
 # 止まったジョブが無ければ何も書かない
 job_outcome() {
     jq -r '
-        ["prepare", "edit", "verify", "verify-image", "cooldown-push", "cooldown-graph",
-         "cooldown-judge", "ship"] as $order
+        ["prepare", "regenerate", "edit", "verify", "verify-image", "cooldown-push",
+         "cooldown-graph", "cooldown-judge", "ship"] as $order
         | [to_entries[] | select(.value == "failure" or .value == "cancelled")
             | . as $e | . + {i: (($order | indices($e.key))[0] // 999)}]
         | sort_by(.i, .key) | first // empty
-        | (if .key == "verify" or .key == "verify-image" then "unfixed" else "unavailable" end) + " "
+        | (if .key == "regenerate" or .key == "verify" or .key == "verify-image" then "unfixed" else "unavailable" end) + " "
             + (if .key | test("^[a-z0-9]+(-[a-z0-9]+)*$") then .key else "job" end) + "-" + .value' <<<"$JOBS"
 }
 
@@ -278,7 +280,12 @@ close_key_issues() {
 # 直せなかったことを知らせる文を書く。使い方: unfixed_text <ファイル>
 unfixed_text() {
     {
-        printf 'claude-auto-fix の仕組みで、Claude が、%sを直せませんでした。所有者が手で仕組みを動かすと、もう一度 Claude を動かせます。\n' "$(subject md)"
+        printf 'claude-auto-fix の仕組みで、Claude が、%sを直せませんでした。' "$(subject md)"
+        if [ "$KIND" = dependabot ]; then
+            printf 'この仕組みのファイルか、PR が変えるファイルと最上位のフォルダが同じファイルが main で変わると、仕組みが次の日からもう一度 Claude を動かします。直せなかった回数が%s回に達したあとは、所有者が手で仕組みを動かしたときだけ、Claude を動かします。\n' "$CAF_UNFIXED_LIMIT"
+        else
+            printf '所有者が手で仕組みを動かすと、もう一度 Claude を動かせます。\n'
+        fi
         if [ "$KIND" != codeql ] && [ -n "$CAUSE" ]; then
             printf '\n止まった理由の種類: \140%s\140\n' "$CAUSE"
         fi
@@ -325,6 +332,7 @@ notice_body() {
 
 notify_unfixed() {
     local n list marker title
+    local -a fields
     unfixed_text "$W/text"
     if [ "$KIND" = container ]; then
         n=$(container_issue)
@@ -333,7 +341,11 @@ notify_unfixed() {
         return 0
     fi
 
-    marker=$(marker_line issue "key=${KIND}:${KEY}" kind=unfixed "run=${RUN_ID}") || fail "目印を作れません"
+    fields=("key=${KIND}:${KEY}" kind=unfixed "run=${RUN_ID}")
+    if [ "$KIND" = dependabot ] && [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+        fields+=("main=${GITHUB_SHA}")
+    fi
+    marker=$(marker_line issue "${fields[@]}") || fail "目印を作れません"
     notice_body "$W/text" "$marker" "$W/body"
 
     n=$(notice_numbers "$ISSUES" | head -n 1)

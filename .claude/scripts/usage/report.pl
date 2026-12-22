@@ -5,7 +5,7 @@
 # 呼び出し方:
 #   perl report.pl --state <記録の置き場所> --config <データのファイル> --issue <N> --out <下書きのディレクトリ>
 #                  [--list <一覧の行のファイル>]
-#     手元の記録(extract/ marks.jsonl durations/)と、gh で読む PR と、git で読む main の spec.json から
+#     手元の記録(extract/ marks.jsonl durations/)と、gh で読む PR と、git で読む、仕組みが main に入った時刻から
 #     Issue N の集計を作り、<下書きのディレクトリ> に report.json と report.md と compare.json と unknown.json と
 #     created_at を書く。
 #     --list は、github.pl list-read の出力を過去の行として受ける。
@@ -34,31 +34,16 @@ use constant CONFIG_PATH => '.claude/scripts/usage/usage-config.json';
 # PR の一覧の本文を、行の頭の Closes #<N> と Refs: #<N> の行だけに絞る gh の --jq の式(usage.sh の PR_BODY_JQ と同じ)。
 # 本文の全部を受けると約2.7MB になり、JSON::PP で読むのに2分を超えるためである。集計が本文から読むのはこの2つの行だけである
 use constant PR_BODY_JQ => 'map(.body = ([(.body // "") | scan("(?m)^(?:Closes|Refs:) #[0-9]+")] | join("\n")))';
-# spec のフォルダの、リポジトリの最上位からの場所
-use constant SPECS_DIR => '.kiro/specs';
 # 開始と終了の時刻が無いときの、果ての時刻
 use constant FAR => 9e18;
 # 段階と役割の名前。データのファイルから読んだ名前と比べるので、文字の列にしておく
-use constant SPEC_STAGES => [ map { Encode::decode('UTF-8', $_) }
-        qw(着手の判断 要件 要件の審査 設計 設計の審査 タスク タスクの審査 実装), '実装中の spec の直し', '出荷とレビュー対応' ];
-use constant NOSPEC_STAGES => [ map { Encode::decode('UTF-8', $_) } qw(着手の判断 実装 出荷とレビュー対応) ];
-use constant SPEC_MAKING => { map { (Encode::decode('UTF-8', $_), 1) } qw(要件 要件の審査 設計 設計の審査 タスク タスクの審査) };
-use constant OTHER_STAGE    => Encode::decode('UTF-8', 'その他');
-use constant IMPL_STAGE     => Encode::decode('UTF-8', '実装');
-use constant SPEC_FIX_STAGE => Encode::decode('UTF-8', '実装中の spec の直し');
-# spec の段階の名前(依頼文の STAGE の名前)ごとの、その段階の本文を作る段階の名前
-use constant MAKING_OF => { map { my ($k, $v) = split /=/; ($k, Encode::decode('UTF-8', $v)) } qw(requirements=要件 design=設計 tasks=タスク) };
-use constant ROLE_MAIN      => Encode::decode('UTF-8', '本体の会話');
-use constant ROLE_SPAWNED   => Encode::decode('UTF-8', '別に起こしたセッション');
-use constant ROLE_SUB       => Encode::decode('UTF-8', '補助役');
-use constant UNKNOWN_MODEL  => Encode::decode('UTF-8', '不明');
-# spec の3つの段階の名前(spec.json と依頼文の STAGE の名前)と、spec の審査役の agent_type
-use constant SPEC_STEPS    => [qw(requirements design tasks)];
-use constant REVIEWER_TYPE => 'spec-reviewer';
-# 読めない会話があったときに数えられないとする往復と手戻りの5行(uncountable に入れる順)
-use constant NULL_ROWS     => [qw(spec_review_rounds owner_fix task_rejected same_failure switch_to_spec)];
-# 新しい Issue のための spec の更新で承認を取り消したときの、revoked_for の「Issue #<N>」に続く文字
-use constant UPDATE_FOR    => Encode::decode('UTF-8', ' のための更新');
+use constant STAGES        => [ map { Encode::decode('UTF-8', $_) } qw(着手の判断 実装 出荷とレビュー対応) ];
+use constant OTHER_STAGE   => Encode::decode('UTF-8', 'その他');
+use constant IMPL_STAGE    => Encode::decode('UTF-8', '実装');
+use constant ROLE_MAIN     => Encode::decode('UTF-8', '本体の会話');
+use constant ROLE_SPAWNED  => Encode::decode('UTF-8', '別に起こしたセッション');
+use constant ROLE_SUB      => Encode::decode('UTF-8', '補助役');
+use constant UNKNOWN_MODEL => Encode::decode('UTF-8', '不明');
 # 往復と手戻りで別に数える検査の名前
 use constant SIZE_CHECK    => 'size-check';
 # 検査の結果の conclusion のうち、失敗とするもの
@@ -110,11 +95,10 @@ sub build {
         v          => 1,
         issue      => $n,
         prs        => [ map { $_->{number} } @{ $ctx->{prs} } ],
-        spec       => $ctx->{spec}{has} ? JSON::PP::true : JSON::PP::false,
         start_date => local_date($ctx->{start_ts}),
         end_date   => local_date($ctx->{end_ts}),
         totals     => $totals,
-        stages     => stage_rows($ctx, $by_stage),
+        stages     => stage_rows($by_stage),
         models     => $models,
         rework     => $rework,
         uncountable     => $uncountable,
@@ -139,7 +123,6 @@ sub prepare {
     $ctx->{system_ts} = system_time();
     load_records($ctx);
     assign_rows($ctx);
-    $ctx->{spec} = spec_info($ctx);
     return $ctx;
 }
 
@@ -207,11 +190,12 @@ sub read_config {
 # ---- Issue の PR と終了日 ---------------------------------------------------
 
 # 本文の行頭に Closes #N か Refs: #N がある、main に向けた、マージ済みかマージせずに閉じた PR を集める。
-# Closes の PR のうちマージ済みで最も遅くマージされたものの時刻を、終了の時刻とする
+# Closes の PR のうちマージ済みで最も遅くマージされたものの時刻を、終了の時刻とする。
+# gh の呼び出しは、usage.sh の draft が集計の対象かを確かめる呼び出しと同じ形にする
 sub collect_prs {
     my ($ctx) = @_;
     my $n = $ctx->{n};
-    my $out = gh('pr', 'list', '--state', 'all', '--base', 'main', '--limit', '1000',
+    my $out = gh('pr', 'list', '--state', 'all', '--base', 'main', '--limit', '100000',
         '--json', 'number,state,body,headRefName,mergedAt,mergeCommit', '--jq', PR_BODY_JQ);
     my $list = eval { $JSON->decode($out) };
     die "gh pr list の出力を JSON として読めなかった\n" unless ref $list eq 'ARRAY';
@@ -228,16 +212,13 @@ sub collect_prs {
         if ($st eq 'MERGED') {
             $pr->{merged_ts} = iso_epoch($p->{mergedAt});
             die "PR #$pr->{number} のマージの時刻を読めなかった\n" unless defined $pr->{merged_ts};
-            $pr->{merge_commit} = ref $p->{mergeCommit} eq 'HASH' ? $p->{mergeCommit}{oid} : undef;
             $last = $pr if $closes && (!$last || $pr->{merged_ts} > $last->{merged_ts});
         }
         push @prs, $pr;
     }
     die "Issue #$n を閉じる PR(本文の行頭に Closes #$n があるマージ済みの PR)が無い\n" unless $last;
-    die "PR #$last->{number} のマージのコミットを読めなかった\n" unless defined $last->{merge_commit} && $last->{merge_commit} =~ /\A[0-9a-f]{7,64}\z/;
     $ctx->{prs} = \@prs;
     $ctx->{end_ts} = $last->{merged_ts};
-    $ctx->{end_commit} = $last->{merge_commit};
     return 1;
 }
 
@@ -595,50 +576,6 @@ sub issue_no {
     return defined $v && !ref $v && $v =~ /\A[1-9][0-9]{0,9}\z/ ? $v + 0 : undef;
 }
 
-sub same_issue {
-    my ($v, $n) = @_;
-    return defined $v && !ref $v && $v =~ /\A[0-9]+\z/ && $v == $n ? 1 : 0;
-}
-
-# ---- spec の有無 -----------------------------------------------------------
-
-# 終了の時刻の main(Issue を閉じる PR のマージのコミット)の spec.json のうち、Issue の番号を
-# issue か additional_issues に持つものを探す。無ければ spec 無しの Issue である。
-# ただし、spec への切り替えの印(switch-to-spec)がある Issue は spec ありとする
-sub spec_info {
-    my ($ctx) = @_;
-    my $n = $ctx->{n};
-    my $c = $ctx->{end_commit};
-    my @paths = sort grep { m{\A\Q${\ SPECS_DIR}\E/[^/]+/spec\.json\z} }
-        split /\n/, git("main の spec の一覧を読むこと", 'ls-tree', '-r', '--full-tree', '--name-only', $c, '--', SPECS_DIR);
-    my %info = (has => 0);
-    if (@paths) {
-        my $out = git("main の spec.json を読むこと", 'show', map { "$c:$_" } @paths);
-        my $json = JSON::PP->new->utf8;
-        my @docs = eval { $json->incr_parse($out) };
-        die "main の spec.json を JSON として読めなかった\n" if $@ || @docs != @paths;
-        for my $i (0 .. $#paths) {
-            my $d = $docs[$i];
-            next unless ref $d eq 'HASH';
-            my @issues = ($d->{issue}, ref $d->{additional_issues} eq 'ARRAY' ? @{ $d->{additional_issues} } : ());
-            next unless grep { same_issue($_, $n) } @issues;
-            ($info{feature} = $paths[$i]) =~ s{\A\Q${\ SPECS_DIR}\E/([^/]+)/spec\.json\z}{$1};
-            @info{qw(has json)} = (1, $d);
-            last;
-        }
-    }
-    $info{switched} = scalar grep { ($_->{kind} // '') eq 'switch-to-spec' && mark_of_issue($ctx, $_) } @{ $ctx->{marks} };
-    $info{has} = 1 if $info{switched};
-    return \%info;
-}
-
-# 印が Issue N のものか。印の Issue の番号が N か、印のブランチが Issue のブランチのとき
-sub mark_of_issue {
-    my ($ctx, $m) = @_;
-    return 1 if same_issue($m->{issue}, $ctx->{n});
-    return defined $m->{branch} && !ref $m->{branch} && $ctx->{branches}{ $m->{branch} } ? 1 : 0;
-}
-
 # ---- 作業時間 --------------------------------------------------------------
 
 # Issue N の作業時間、待ち時間、同時に動いた時間、上限で止まった回数と時間(秒)を数える。
@@ -784,7 +721,7 @@ sub timed_rows {
 
 # 1つの会話の、Issue N に決めた行が続く間の行から、動いていた区間と、上限で止まった区間を作る。
 # 動いていた区間は [始まり, 終わり, think か wait] の配列で、上限で止まった区間は [始まり, 終わり] の配列である。
-# 隣り合う時点の間を、「処理の流れ」の図のとおりに、考える(think)、待ち(wait)、除く(skip)に分ける。
+# 隣り合う時点の間を、考える(think)、待ち(wait)、除く(skip)に分ける。
 # 上限で止まった区間の中の時間と、応答の終わりのあとで所有者の承認を待つコマンドが動いていた時間($owner_waits)は、除く
 sub run_spans {
     my ($ctx, $rows, $jobs, $owner_waits, $owner_cats) = @_;
@@ -885,7 +822,7 @@ sub call_label {
     return $think ? 'think' : $wait ? 'wait' : 'skip';
 }
 
-# 1つの会話の上限で止まった区間を、「処理の流れ」の3つの決まりで作る
+# 1つの会話の上限で止まった区間を、次の決まりで作る
 # - 上限の印の区間は、印の時刻から次の行の時刻まで。印のあとに行が無ければ作らない。
 #   印の直前の行が turn の from が limit の行なら、区間の始まりをその行の時刻にする
 # - turn の from が limit の行の区間は、その行の直前の時点から、その行の時刻まで
@@ -926,50 +863,11 @@ sub is_limit_turn {
 # ---- 段階とトークン数 ------------------------------------------------------
 
 # 会話ごとに、段階が変わる時刻と段階の名前の組 [時刻, 名前] を、時刻の順に並べる。
-# 本体の会話と別に起こしたセッションは、段階の印と、spec 無しの Issue の claim で段階を変える。
-# spec の審査役と書き方の点検役は、依頼文の STAGE の段階、ほかの補助役は、起動した時刻の親の会話の段階を通して使う。
-# Issue に kiro-impl の段階の印が現れたあとの、spec を作る段階は、実装中の spec の直しにする。
-# 実装中の spec の直しの途中で spec の審査が終わった印があれば、印の時刻からを、spec を直し始める前の段階に戻す
+# 本体の会話と別に起こしたセッションは、段階の印と、受け持ちの claim で段階を変える。
+# 補助役は、起動した時刻の親の会話の段階を通して使う
 sub stage_lines {
     my ($ctx) = @_;
     my $irec = $ctx->{irec};
-    my $claim_impl = !$ctx->{spec}{json} || $ctx->{spec}{switched};
-    my $impl;
-    for my $rows (values %$irec) {
-        # kiro-impl の手順の本文を書き換えた会話では、その本文を読んだ印を数えない
-        my $ed = grep { ($_->{k} // '') eq 'skill_edit' && ($_->{name} // '') eq 'kiro-impl' } @$rows;
-        for my $r (@$rows) {
-            next unless ($r->{k} // '') eq 'stage' && ($r->{name} // '') eq 'kiro-impl';
-            next if $ed && ($r->{via} // '') eq 'read';
-            my $t = row_ts($r);
-            $impl = $t if defined $t && (!defined $impl || $t < $impl);
-        }
-    }
-    my $fix = sub {
-        my ($name, $t) = @_;
-        return defined $name && SPEC_MAKING->{$name} && defined $impl && $t > $impl ? SPEC_FIX_STAGE : $name;
-    };
-    # spec の審査が終わった印の時刻を、印の会話ごとに集める。会話の ID の無い印は、どの会話にも当てる
-    my (%ends, @ends_any);
-    if (defined $impl) {
-        for my $m (@{ $ctx->{marks} || [] }) {
-            next unless ($m->{kind} // '') eq 'spec-review-end' && mark_in_issue($ctx, $m);
-            my $s = $m->{session};
-            if (defined $s && !ref $s && length $s) {
-                push @{ $ends{$s} }, row_ts($m);
-            } else {
-                push @ends_any, row_ts($m);
-            }
-        }
-    }
-    # spec を作る途中の審査が終わった印を、印の会話ごとに、時刻と審査した段階の組で集める
-    my (%rends, @rends_any);
-    for my $m (@{ $ctx->{marks} || [] }) {
-        next unless ($m->{kind} // '') eq 'spec-review-end' && defined $m->{stage} && !ref $m->{stage} && mark_in_issue($ctx, $m);
-        my $s = $m->{session};
-        push @{ defined $s && !ref $s && length $s ? ($rends{$s} //= []) : \@rends_any }, [ row_ts($m), $m->{stage} ];
-    }
-    my $review = $ctx->{cfg}{stage_marks}{'spec-review'};
     my %lines;
     for my $key (sort grep { !defined parent_key($_) } keys %$irec) {
         my @l;
@@ -977,117 +875,51 @@ sub stage_lines {
         my %edited = map { ($_->{name} // '') => 1 } grep { ($_->{k} // '') eq 'skill_edit' } @rows;
         # %seen は会話で印が現れたスキル、$before は要約の区切りの時点の %seen の写し(区切りのあと所有者が話すまで持つ)
         my (%seen, $before);
-        for my $i (0 .. $#rows) {
-            my $r = $rows[$i];
+        for my $r (@rows) {
             my ($k, $t) = ($r->{k} // '', row_ts($r));
             if ($k eq 'compact') {
                 $before = { %seen };
             } elsif ($k eq 'turn' && ($r->{from} // '') eq 'owner') {
                 undef $before;
             } elsif ($k eq 'stage') {
-                my $mark = read_mark($r, \%edited, $before, \@rows, $i);
+                my $mark = read_mark($r, \%edited, $before);
                 $seen{ $r->{name} // '' } = 1;
-                push @l, [ $t, $fix->(stage_of_mark($ctx, $mark), $t) // OTHER_STAGE ] if $mark;
-            } elsif ($k eq 'recv' && $claim_impl && ($r->{how} // '') eq 'claim') {
+                my $name = $mark ? stage_of_mark($ctx, $mark) : undef;
+                push @l, [ $t, $name ] if defined $name;
+            } elsif ($k eq 'recv' && ($r->{how} // '') eq 'claim') {
                 push @l, [ $t, IMPL_STAGE ];
             }
         }
-        back_after_review(\@l, $_, $impl) for sort { $a <=> $b } @{ $ends{$key} || [] }, @ends_any;
-        back_to_making(\@l, @$_, $review) for sort { $a->[0] <=> $b->[0] } @{ $rends{$key} || [] }, @rends_any;
         $lines{$key} = \@l;
     }
-    my $types = $ctx->{cfg}{roles}{agent_types} || {};
     for my $key (sort grep { defined parent_key($_) } keys %$irec) {
-        my ($meta) = grep { ($_->{k} // '') eq 'meta' } @{ $irec->{$key} };
         my ($first) = sort { $a <=> $b } grep { defined } map { row_ts($_) } @{ $irec->{$key} };
         next unless defined $first;
-        my ($type, $st) = $meta ? @$meta{qw(agent_type stage)} : ();
-        my $name;
-        if (defined $type && !ref $type && exists $types->{$type} && defined $st && !ref $st && ref $review eq 'HASH') {
-            $name = $fix->($review->{$st}, $first);
-        } else {
-            $name = stage_at($lines{ parent_key($key) }, $first);
-        }
-        $lines{$key} = [ [ -FAR, $name // OTHER_STAGE ] ];
+        $lines{$key} = [ [ -FAR, stage_at($lines{ parent_key($key) }, $first) // OTHER_STAGE ] ];
     }
     return \%lines;
 }
 
-# spec の審査が終わった印の時刻 $t で、その時点の段階が実装中の spec の直しなら、段階の並び $l に、spec を直し始める前の段階を足す。
-# 直し始める前の段階は、kiro-impl の段階の印の時刻 $impl 以後で $t 以前の、実装中の spec の直しでない最も後の段階とし、無ければ実装とする
-sub back_after_review {
-    my ($l, $t, $impl) = @_;
-    my $now = stage_at($l, $t);
-    return unless defined $now && $now eq SPEC_FIX_STAGE;
-    my $back;
-    my $at = 0;
-    for my $i (0 .. $#$l) {
-        last if $l->[$i][0] > $t;
-        $at = $i + 1;
-        $back = $l->[$i][1] if $l->[$i][0] >= $impl && $l->[$i][1] ne SPEC_FIX_STAGE;
-    }
-    splice @$l, $at, 0, [ $t, $back // IMPL_STAGE ];
-}
-
-# spec の段階 $st の審査が終わった印の時刻 $t で、その時点の段階が $st の審査で、審査を始める前の段階が $st の本文を作る段階でないなら、
-# 段階の並び $l に、審査を始める前の段階を足す。後ろの段階を作る途中で前の段階を審査し直したあと、後ろの段階の作業に戻った時間を、
-# 前の段階の審査に数えないためである。審査を始める前の段階は、$t 以前で、どの審査の段階でもない最も後の段階とする
-sub back_to_making {
-    my ($l, $t, $st, $review) = @_;
-    return unless defined $t && ref $review eq 'HASH' && defined $review->{$st} && defined MAKING_OF->{$st};
-    my $now = stage_at($l, $t);
-    return unless defined $now && $now eq $review->{$st};
-    my %is_review = map { ($_ => 1) } grep { defined } values %$review;
-    my ($back, $at) = (undef, 0);
-    for my $i (0 .. $#$l) {
-        last if $l->[$i][0] > $t;
-        $at = $i + 1;
-        $back = $l->[$i][1] unless $is_review{ $l->[$i][1] };
-    }
-    return unless defined $back && $back ne MAKING_OF->{$st};
-    splice @$l, $at, 0, [ $t, $back ];
-}
-
 # 段階を決めるのに使う段階の印。使わない印なら undef を返す。
 # 手順の本文を読んだ印(via が read)は、同じ会話でその本文を書き換えたとき(%$edited)と、
-# 要約の区切りのあと所有者が話すまでに、区切りより前に印が現れたスキルの本文を読み直したとき(%$before)は使わない。
-# 段階の名前の無い spec-review の印は、あとに続く段階の印のうち最初の、段階の名前のある spec-review の印の段階にする。
-# その前に別のスキルの印が来るか、続く印が無ければ使わない
+# 要約の区切りのあと所有者が話すまでに、区切りより前に印が現れたスキルの本文を読み直したとき(%$before)は使わない
 sub read_mark {
-    my ($r, $edited, $before, $rows, $i) = @_;
+    my ($r, $edited, $before) = @_;
     my $name = $r->{name} // '';
-    if (($r->{via} // '') eq 'read') {
-        return undef if $edited->{$name} || ($before && $before->{$name});
-    }
-    return $r unless $name eq 'spec-review' && !defined $r->{spec_stage};
-    for my $n (grep { ($_->{k} // '') eq 'stage' } @$rows[ $i + 1 .. $#$rows ]) {
-        return undef unless ($n->{name} // '') eq 'spec-review';
-        return { %$r, spec_stage => $n->{spec_stage} } if defined $n->{spec_stage};
-    }
-    return undef;
+    return undef if ($r->{via} // '') eq 'read' && ($edited->{$name} || ($before && $before->{$name}));
+    return $r;
 }
 
 # 段階の印の段階の名前。stage_marks の名前と同じ名前か、* で終わる名前の頭に当たる名前を使う。
-# spec-review は、引数の段階の名前で決める。どの段階にも当たらなければ undef
+# stage_marks に段階の名前が無い(null の)名前は、その他にする。
+# stage_marks に無い名前は undef にする。手元の記録に残る、前の版の stage_marks にあったスキルの印を無視するためである
 sub stage_of_mark {
     my ($ctx, $r) = @_;
     my $marks = $ctx->{cfg}{stage_marks} || {};
     my $name = $r->{name} // '';
-    my $v;
-    if (exists $marks->{$name}) {
-        $v = $marks->{$name};
-    } else {
-        for my $m (sort keys %$marks) {
-            next unless $m =~ /\A(.+)\*\z/;
-            my $head = $1;
-            if (index($name, $head) == 0 && length $name > length $head) {
-                $v = $marks->{$m};
-                last;
-            }
-        }
-    }
-    $v = defined $r->{spec_stage} && !ref $r->{spec_stage} ? $v->{ $r->{spec_stage} } : undef if ref $v eq 'HASH';
-    return defined $v && !ref $v ? $v : undef;
+    my ($m) = exists $marks->{$name} ? $name
+        : grep { /\A(.+)\*\z/ && index($name, $1) == 0 && length $name > length $1 } sort keys %$marks;
+    return defined $m ? $marks->{$m} // OTHER_STAGE : undef;
 }
 
 # 段階が変わる時刻の並び $l のうち、時刻 $t 以前で最も後の段階の名前。無ければ undef
@@ -1200,19 +1032,15 @@ sub price_of {
     return $id =~ /\A(.+)-[0-9]{8}\z/ && ref $models->{$1} eq 'HASH' ? $models->{$1} : undef;
 }
 
-# 会話の役割の名前。補助役は、roles の agent_types、最後の verdict の行の VERDICT と NEXT_ACTION、
-# agent_type の値の順で決める
+# 会話の役割の名前。補助役は、roles の agent_types、agent_type の値の順で決める
 sub role_of {
     my ($ctx, $key) = @_;
     return $ctx->{role}{$key} //= do {
         my $roles = $ctx->{cfg}{roles} || {};
         my $type = meta_of($ctx, $key)->{agent_type};
         $type = undef if ref $type;
-        my ($v) = reverse grep { ($_->{k} // '') eq 'verdict' } timed_rows($ctx->{irec}{$key} || []);
         !defined parent_key($key) ? ($ctx->{spawned}{$key} ? ROLE_SPAWNED : ROLE_MAIN)
             : defined $type && defined $roles->{agent_types}{$type} ? $roles->{agent_types}{$type}
-            : $v && defined $v->{value} && defined $roles->{verdict} ? $roles->{verdict}
-            : $v && $v->{next_action} && defined $roles->{next_action} ? $roles->{next_action}
             : $type // ROLE_SUB;
     };
 }
@@ -1224,10 +1052,10 @@ sub meta_of {
     return $m || {};
 }
 
-# 段階ごとの行を、Issue の段階の並びで作る。並びに無い段階の名前の時間とトークン数は、その他に入れる
+# 段階ごとの行を、段階の並びで作る。並びに無い段階の名前の時間とトークン数は、その他に入れる
 sub stage_rows {
-    my ($ctx, $by) = @_;
-    my @names = (@{ $ctx->{spec}{has} ? SPEC_STAGES : NOSPEC_STAGES }, OTHER_STAGE);
+    my ($by) = @_;
+    my @names = (@{ +STAGES }, OTHER_STAGE);
     my %row = map { ($_ => { work_sec => 0, wait_sec => 0, concurrent_sec => 0, tokens => 0, usd => 0 }) } @names;
     for my $name (sort keys %$by) {
         my $dst = $row{$name} || $row{ OTHER_STAGE() };
@@ -1256,66 +1084,16 @@ sub is_num {
 
 # ---- 往復と手戻り ----------------------------------------------------------
 
-# 印と、main の spec.json の approval_history と、補助役の報告と、Issue の分割から、往復と手戻りの行を数える。
-# spec 無しの Issue では、spec に関わる5行を 0 にする
+# 印と、PR のコミットと検査の結果と、Issue の分割から、往復と手戻りの行を数える。
+# marks.jsonl に残る前の版の種類の印は、same-failure でないので数えない
 sub count_rework {
     my ($ctx) = @_;
-    my %zero = map { ($_ => 0) } @{ +SPEC_STEPS };
     my %w = (
-        spec_review_rounds => {%zero}, owner_fix => {%zero}, spec_back => [], impl_spec_back => {%zero},
-        task_rejected => 0, same_failure => 0, switch_to_spec => 0,
+        same_failure => scalar(grep { ($_->{kind} // '') eq 'same-failure' && mark_in_issue($ctx, $_) } @{ $ctx->{marks} }),
         ci_fix => 0, size_check_stops => 0,
         split => $ctx->{split} ? JSON::PP::true : JSON::PP::false,
     );
-    my @marks = grep { mark_in_issue($ctx, $_) } @{ $ctx->{marks} };
-    my %kind;
-    push @{ $kind{ $_->{kind} // '' } }, $_ for @marks;
-    $w{same_failure} = @{ $kind{'same-failure'} || [] };
     count_pr_rework($ctx, \%w);
-    my @subs = sort grep { defined parent_key($_) } keys %{ $ctx->{irec} };
-    # 補助役の報告の判定は、最後の verdict の行で決まる
-    for my $key (@subs) {
-        my ($v) = reverse grep { ($_->{k} // '') eq 'verdict' } timed_rows($ctx->{irec}{$key});
-        $w{task_rejected}++ if $v && defined $v->{value} && !ref $v->{value} && $v->{value} eq 'REJECTED';
-    }
-    return \%w unless $ctx->{spec}{has};
-    my %pairs;
-    for my $key (@subs) {
-        my $m = meta_of($ctx, $key);
-        my ($type, $st) = @$m{qw(agent_type stage)};
-        next unless defined $type && !ref $type && $type eq REVIEWER_TYPE && defined $st && !ref $st && exists $zero{$st};
-        # CYCLE と ROUND が無い依頼文の会話は、会話ごとに1回とする
-        $pairs{$st}{ is_num($m->{cycle}) && is_num($m->{round}) ? "$m->{cycle}/$m->{round}" : $key } = 1;
-    }
-    $w{spec_review_rounds}{$_} = scalar keys %{ $pairs{$_} || {} } for keys %zero;
-    my $json = $ctx->{spec}{json} || {};
-    my $hist = [ grep { ref $_ eq 'HASH' && defined $_->{stage} && !ref $_->{stage} && exists $zero{ $_->{stage} } }
-            @{ ref $json->{approval_history} eq 'ARRAY' ? $json->{approval_history} : [] } ];
-    for my $m (@{ $kind{'spec-fix'} || [] }) {
-        my $st = $m->{stage};
-        next unless defined $st && !ref $st && exists $zero{$st};
-        $w{owner_fix}{$st}++ unless revoked_then($json, $hist, $st, row_ts($m));
-    }
-    $w{switch_to_spec} = @{ $kind{'switch-to-spec'} || [] };
-    # Issue #<N> のための更新でない取り消しを、取り消した時刻ごとにまとめる
-    my %rank = map { (SPEC_STEPS->[$_] => $_) } 0 .. $#{ +SPEC_STEPS };
-    my ($from, $to) = ($ctx->{start_ts}, $ctx->{end_ts} // FAR);
-    my %grp;
-    for my $e (@$hist) {
-        my $r = iso_epoch($e->{revoked_at});
-        next unless defined $r && defined $from && $from <= $r && $r <= $to;
-        my $for = $e->{revoked_for};
-        next if defined $for && !ref $for && $for =~ /\AIssue #[0-9]+\Q${\ UPDATE_FOR}\E\z/;
-        $grp{$r}{ $e->{stage} } = 1;
-    }
-    for my $r (sort { $a <=> $b } keys %grp) {
-        my @st = sort { $rank{$a} <=> $rank{$b} } keys %{ $grp{$r} };
-        if ($grp{$r}{tasks}) {
-            $w{impl_spec_back}{ $st[0] }++;
-        } else {
-            push @{ $w{spec_back} }, { from => SPEC_STEPS->[ $rank{ $st[-1] } + 1 ], to => $st[0] };
-        }
-    }
     return \%w;
 }
 
@@ -1332,22 +1110,6 @@ sub mark_in_issue {
     return defined $x && $x == $ctx->{n} ? 1 : 0;
 }
 
-# 段階 $st が、時刻 $t に承認を取り消された状態にあるか。取り消された状態とは、approval_history にその段階の要素があり、
-# revoked_at が $t より前で、その段階の次の承認が $t より後にある(まだ承認されていない)状態である
-sub revoked_then {
-    my ($json, $hist, $st, $t) = @_;
-    my @mine = grep { $_->{stage} eq $st } @$hist;
-    my @approved = grep { defined } map { iso_epoch($_->{approved_at}) } @mine;
-    my $cur = ref $json->{approvals} eq 'HASH' && ref $json->{approvals}{$st} eq 'HASH' ? $json->{approvals}{$st}{approved_at} : undef;
-    push @approved, grep { defined } iso_epoch($cur);
-    for my $e (@mine) {
-        my $r = iso_epoch($e->{revoked_at});
-        next unless defined $r && $r < $t;
-        my ($next) = sort { $a <=> $b } grep { $_ > $r } @approved;
-        return 1 if !defined $next || $next > $t;
-    }
-    return 0;
-}
 # Issue の PR のコミットと検査の結果から、CI の失敗のあとの直しと、200行の検査で PR が止まった回数を数える。
 # CI の失敗のあとの直しは、検査が失敗したあとに、コードを直すコミットがあったときだけ1回とする。
 # 直すまでに検査が続けて失敗しても、直した1回につき1回とする
@@ -1421,28 +1183,18 @@ sub check_runs {
 
 # ---- 数えられない行と、読めなかった記録 --------------------------------------
 
-# 往復と手戻りの行のうち、数えられない行の値を null にし、null にした行の名前を NULL_ROWS の順に返す。
+# 往復と手戻りの行のうち、数えられない行の値を null にし、null にした行の名前を返す。
 # あわせて、会話の記録の一部を読めなかったかを返す。
-# 仕組みが main に入る前に受け持った Issue か、印の残らない本体の会話がある Issue では、印から数える3行を数えられない。
-# 読めない会話があれば、その会話から数える5行を数えられない。spec 無しの Issue では、spec に関わる行を 0 のままにする
+# 仕組みが main に入る前に受け持った Issue か、印の残らない本体の会話がある Issue か、読めない会話がある Issue では、
+# 印から数える same_failure を数えられない
 sub uncountable_rows {
     my ($ctx, $w) = @_;
-    my %null;
     my $sys = $ctx->{system_ts};
-    # 注記に使うので、2つのときのどちらに当たるかを置いておく
+    # 注記に使うので、はじめの2つのときのどちらに当たるかを置いておく
     $ctx->{before_system} = !defined $sys || $ctx->{start_ts} < $sys ? 1 : 0;
     $ctx->{unmarked} = unmarked($ctx);
-    if ($ctx->{before_system} || $ctx->{unmarked}) {
-        $null{$_} = 1 for qw(owner_fix same_failure switch_to_spec);
-    }
     my $partial = partial_records($ctx);
-    if ($partial) {
-        $null{$_} = 1 for @{ +NULL_ROWS };
-    }
-    if (!$ctx->{spec}{has}) {
-        delete @null{qw(spec_review_rounds owner_fix switch_to_spec)};
-    }
-    my @names = grep { $null{$_} } @{ +NULL_ROWS };
+    my @names = $ctx->{before_system} || $ctx->{unmarked} || $partial ? ('same_failure') : ();
     $w->{$_} = undef for @names;
     return (\@names, $partial);
 }
@@ -1457,7 +1209,11 @@ sub unmarked {
     return 0;
 }
 
-# 会話の記録の一部を読めなかったか。design の「読めない会話を見つける」の4つの条件のどれかに当たれば真
+# 会話の記録の一部を読めなかったか。次の4つの条件のどれかに当たれば真
+# - 道具の実行時間の記録か印に出てくるセッションの、会話の記録が無い
+# - 会話の記録に、読めずに飛ばした行がある
+# - 補助役の起動があるのに、その補助役の会話の記録が無い
+# - 別に起こしたセッションの出来事があるのに、その会話を結び付けられない
 sub partial_records {
     my ($ctx) = @_;
     my ($rec, $irec) = @$ctx{qw(rec irec)};
@@ -1537,7 +1293,7 @@ sub read_list {
         die "一覧の行のファイル $f に、番号と終了日を持たない行がある\n"
             unless ref $r eq 'HASH' && defined $r->{issue} && !ref $r->{issue} && $r->{issue} =~ /\A[1-9][0-9]*\z/
             && defined $r->{end_date} && !ref $r->{end_date} && $r->{end_date} =~ /\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/;
-        for my $k (qw(work_sec tokens usd impl_spec_back)) {
+        for my $k (qw(work_sec tokens usd)) {
             my $v = $r->{$k};
             die "一覧の行のファイル $f の Issue $r->{issue} の行の $k が数でない\n"
                 if defined $v && (ref $v || !Scalar::Util::looks_like_number($v) || $v < 0);
@@ -1553,14 +1309,10 @@ sub compare {
     my ($n, $end) = ($r->{issue}, $r->{end_date});
     my @past = grep { $_->{end_date} lt $end || ($_->{end_date} eq $end && $_->{issue} < $n) } @$list;
     my $t = $r->{totals};
-    my $isb = $r->{rework}{impl_spec_back};
-    my $back;
-    if (ref $isb eq 'HASH') { $back = 0; $back += $isb->{$_} // 0 for @{ +SPEC_STEPS } }
     my @values = (
-        [ 'AIの作業時間',               'work_sec',       $t->{work_sec}, \&hm ],
-        [ 'トークン数',                 'tokens',         $t->{tokens},   sub { commas(int($_[0] + 0.5)) } ],
-        [ '使用料',                     'usd',            $t->{usd},      \&usd_text ],
-        [ '実装中に spec へ戻った回数', 'impl_spec_back', $back,          sub { $_[0] == int($_[0]) ? "$_[0]" : sprintf('%.1f', $_[0]) } ],
+        [ 'AIの作業時間', 'work_sec', $t->{work_sec}, \&hm ],
+        [ 'トークン数',   'tokens',   $t->{tokens},   sub { commas(int($_[0] + 0.5)) } ],
+        [ '使用料',       'usd',      $t->{usd},      \&usd_text ],
     );
     my $none = ja('数えられない');
     return {
@@ -1591,8 +1343,8 @@ sub unknown_raws {
 
 # ---- 集計のコメントの本文 ----------------------------------------------------
 
-# 集計のコメントの本文(見出し「## AIの作業の集計」から「### 注記」まで)を、design の「集計のコメント」の見本の形で作る。
-# 文字の列で返す。注記のうち、仕組みが入る前に受け持ったときと、印の残らない会話があったときは、$ctx の印で決める
+# 集計のコメントの本文(見出し「## AIの作業の集計」から「### 注記」まで)を作り、文字の列で返す。
+# github.pl は、この形のとおりの本文だけを受けるので、形を変えるときは github.pl の検査も直す。注記のうち、仕組みが入る前に受け持ったときと、印の残らない会話があったときは、$ctx の印で決める
 sub report_md {
     my ($r, $ctx) = @_;
     my $t = $r->{totals};
@@ -1601,9 +1353,8 @@ sub report_md {
     my $sep = ja('、');
     my @out = (
         ja('## AIの作業の集計'), '',
-        table([ ja('開始日'), ja('終了日'), 'spec', 'PR' ],
-            [ $r->{start_date} // '', $r->{end_date} // '', ja($r->{spec} ? 'あり' : '無し'),
-                join($sep, map {"#$_"} sort { $a <=> $b } @{ $r->{prs} }) ]),
+        table([ ja('開始日'), ja('終了日'), 'PR' ],
+            [ $r->{start_date} // '', $r->{end_date} // '', join($sep, map {"#$_"} sort { $a <=> $b } @{ $r->{prs} }) ]),
         '', ja('### 全体の合計'), '',
         table([ ja('項目'), ja('値') ],
             [ ja('AIの作業時間'), hm($t->{work_sec}) ],
@@ -1645,42 +1396,20 @@ sub report_md {
     return join("\n", @out) . "\n";
 }
 
-# 往復と手戻りの表の行。spec 無しの Issue では、spec に関わる5行を書かない
+# 往復と手戻りの表の行
 sub rework_md {
     my ($r) = @_;
     my $w = $r->{rework};
-    my %step = (requirements => ja('要件'), design => ja('設計'), tasks => ja('タスク'));
-    my $sep = ja('、');
-    my $steps = sub {
-        my ($v) = @_;
-        return join($sep, map {"$step{$_} $v->{$_}"} @{ +SPEC_STEPS });
-    };
-    my $back = sub {
-        my ($v) = @_;
-        return 0 unless @$v;
-        my (@pairs, %n);
-        for my $e (@$v) {
-            my $p = $step{ $e->{from} } . ja('から') . $step{ $e->{to} } . ja('へ');
-            push @pairs, $p unless $n{$p}++;
-        }
-        return scalar(@$v) . ja('(') . join($sep, map {"$_ $n{$_}"} @pairs) . ja(')');
-    };
     my $count = sub { return $_[0] };
     my @lines = (
-        [ 1, 'spec の審査役との往復',                                            'spec_review_rounds', $steps ],
-        [ 1, '承認の前に、所有者が spec の直しを求めた',                         'owner_fix',          $steps ],
-        [ 1, 'spec を作る途中で、前の段階に戻って直した',                        'spec_back',          $back ],
-        [ 1, '実装の途中で、spec に戻って直した',                                'impl_spec_back',     $steps ],
-        [ 0, '実装したコードに、タスクごとの確認役が問題を見つけ、コードを直した', 'task_rejected',      $count ],
-        [ 0, 'PR を出したあと、CI の自動チェックが失敗し、コードを直した',       'ci_fix',             $count ],
-        [ 0, '同じ失敗を3回続けて直せず、AI が作業を止めて所有者に報告した',     'same_failure',       $count ],
-        [ 0, '実装の途中で、Issue を分けた',                                     'split',              sub { ja($_[0] ? '有' : '無し') } ],
-        [ 1, 'spec 無しで始め、実装の途中で spec に切り替えた',                  'switch_to_spec',     $count ],
-        [ 0, '200行の検査で PR が止まった',                                      'size_check_stops',   $count ],
+        [ 'PR を出したあと、CI の自動チェックが失敗し、コードを直した',   'ci_fix',           $count ],
+        [ '同じ失敗を3回続けて直せず、AI が作業を止めて所有者に報告した', 'same_failure',     $count ],
+        [ '実装の途中で、Issue を分けた',                                 'split',            sub { ja($_[0] ? '有' : '無し') } ],
+        [ '200行の検査で PR が止まった',                                  'size_check_stops', $count ],
     );
     return map {
-        my ($spec_only, $label, $key, $fmt) = @$_;
-        $spec_only && !$r->{spec} ? () : [ ja($label), defined $w->{$key} ? $fmt->($w->{$key}) : ja('数えられない') ];
+        my ($label, $key, $fmt) = @$_;
+        [ ja($label), defined $w->{$key} ? $fmt->($w->{$key}) : ja('数えられない') ];
     } @lines;
 }
 

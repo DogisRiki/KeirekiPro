@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の2つのワークフローの組み立てを確かめる自動テスト
-# (design.md の「テストの方針」の test-claude-auto-fix-workflows.sh の項)
-#
+# claude-auto-fix の2つのワークフローの組み立てを確かめる自動テスト#
 # 対象ごとのワークフロー claude-auto-fix-target.yaml と、振り分けのワークフロー claude-auto-fix.yaml と、
 # 対象ごとのワークフローが呼ぶ起点の作り直しの共通の手順(.github/actions/claude-auto-fix-base/action.yml)を
 # yq で JSON に直して読み、ジョブごとの権限、秘密の値を渡すジョブと手順、ジョブの順番と if、
@@ -475,8 +473,8 @@ scan_run() {
     run_step verify-image scan_check "$sd" "inputs.key=CVE-2099-0001" "runner.temp=$sd/rt" "github.workspace=$sd" >/dev/null 2>&1
 }
 
-TARGET_JOBS='["prepare","edit","verify","verify-image","cooldown-push","cooldown-graph","cooldown-judge","ship","report","cleanup"]'
-RESULT_JOBS=(prepare edit verify verify-image cooldown-push cooldown-graph cooldown-judge ship)
+TARGET_JOBS='["prepare","regenerate","edit","verify","verify-image","cooldown-push","cooldown-graph","cooldown-judge","ship","report","cleanup"]'
+RESULT_JOBS=(prepare regenerate edit verify verify-image cooldown-push cooldown-graph cooldown-judge ship)
 # 専用のブランチの実行だけで動くジョブの if が、括弧の外の && の項として持つ条件(正規化した形)
 RUN_REF="github.ref=='refs/heads/claude-auto-fix/run'"
 
@@ -514,6 +512,7 @@ if want target_permissions; then
         "$(jq '[.jobs // {} | to_entries[] | select((.value.permissions | type) != "object")] | length == 0' "$TJ")"
     check "prepare の権限" "$(yes_if perm_is "$TJ" prepare \
         '{"contents":"read","issues":"read","pull-requests":"read","checks":"read","security-events":"read","vulnerability-alerts":"read"}')"
+    check "regenerate の権限" "$(yes_if perm_is "$TJ" regenerate '{"contents":"read"}')"
     check "edit の権限" "$(yes_if perm_is "$TJ" edit \
         '{"contents":"read","security-events":"read","actions":"read","pull-requests":"read","issues":"read","vulnerability-alerts":"read"}')"
     check "edit に書き込みの権限が無い" \
@@ -564,6 +563,9 @@ if want target_secrets; then
     n_mt=$(token_count "$mt")
     check "edit ジョブでは GITHUB_TOKEN を materials の手順にだけ渡す(ジョブ $n_ed、手順 $n_mt)" \
         "$([ "$n_mt" -gt 0 ] && [ "$n_ed" = "$n_mt" ] && echo true || echo false)"
+    n_rg=$(token_count "$(job_text "$TJ" regenerate)")
+    check "regenerate に GITHUB_TOKEN と秘密の値を渡さない(GITHUB_TOKEN $n_rg)" \
+        "$([ "$n_rg" = 0 ] && ! has "$(job_text "$TJ" regenerate)" "secrets" && echo true || echo false)"
     n_vi=$(token_count "$(job_text "$TJ" verify-image)")
     n_sj=$(token_count "$(job_text "$TJ" ship)")
     n_cj=$(token_count "$(job_text "$TJ" cooldown-push)")
@@ -572,8 +574,8 @@ if want target_secrets; then
         "$([ "$n_vi" = 0 ] && [ "$n_sj" = 0 ] && [ "$n_cj" = 0 ] && [ "$n_cg" = 0 ] && echo true || echo false)"
     check "ワークフローとジョブの env に秘密の値とトークンが無い" \
         "$(jq '[.env, (.jobs // {} | .[] | .env)] | tojson | test("secrets|github\\.token") | not' "$TJ")"
-    check "prepare edit verify verify-image ship の checkout が persist-credentials: false である" \
-        "$(jq '[.jobs | (.prepare, .edit, .verify, ."verify-image", .ship) | .steps[]?
+    check "prepare regenerate edit verify verify-image ship の checkout が persist-credentials: false である" \
+        "$(jq '[.jobs | (.prepare, .regenerate, .edit, .verify, ."verify-image", .ship) | .steps[]?
             | select((.uses // "") | startswith("actions/checkout@"))] as $c
             | ($c | length) > 0 and all($c[]; (.with["persist-credentials"] | tostring) == "false")' "$TJ")"
     # cooldown-push の checkout は、共通の手順の中にだけある(target_base_action が確かめる)
@@ -584,9 +586,10 @@ if want target_secrets; then
 fi
 
 if want target_order; then
-    check "ジョブは ref-check と、prepare から cleanup までの11である" \
+    check "ジョブは ref-check と、prepare から cleanup までの12である" \
         "$(jq --argjson j "$TARGET_JOBS" '(.jobs // {} | keys | sort) == ($j + ["ref-check"] | sort)' "$TJ")"
-    check "edit は prepare のあと" "$(yes_if needs_has "$TJ" edit prepare)"
+    check "regenerate は prepare のあと" "$(yes_if needs_has "$TJ" regenerate prepare)"
+    check "edit は prepare と regenerate のあと" "$(yes_if needs_has "$TJ" edit prepare regenerate)"
     check "verify は edit のあと" "$(yes_if needs_has "$TJ" verify prepare edit)"
     check "verify-image は verify のあと" "$(yes_if needs_has "$TJ" verify-image prepare verify)"
     check "cooldown-push は verify と verify-image のあと" "$(yes_if needs_has "$TJ" cooldown-push prepare verify verify-image)"
@@ -622,8 +625,34 @@ if want target_skip_to_report; then
         "$(yes_if has "$(jq -r "$JQ_NORM"' .jobs.prepare.outputs.outcome | norm' "$TJ")" "steps.prepare.outputs.outcome")"
     check "edit の outcome は run_claude の手順の出力である" \
         "$(yes_if has "$(jq -r "$JQ_NORM"' .jobs.edit.outputs.outcome | norm' "$TJ")" "steps.run_claude.outputs.outcome")"
+    check "regenerate は prepare が結果を出さなかったときだけ動く" "$(yes_if conj_has "$(job_if "$TJ" regenerate)" "needs.prepare.outputs.outcome==''")"
     check "edit は prepare が結果を出さなかったときだけ動く" "$(yes_if conj_has "$(job_if "$TJ" edit)" "needs.prepare.outputs.outcome==''")"
-    check "verify は edit が ok を出したときだけ動く" "$(yes_if conj_has "$(job_if "$TJ" verify)" "needs.edit.outputs.outcome=='ok'")"
+    # verify は、edit が ok を出したときと、Dependabot の PR(red-check でないとき)で Claude が何も変えなかったときに動く。
+    # 1行は「edit の outcome、edit の reason、種類、reason、期待」で、- は空を表す
+    vi=$(jq -r '.jobs.verify.if // ""' "$TJ")
+    bad=""
+    while read -r eo er k r want; do
+        [ -n "$eo" ] || continue
+        got=$(subst_expr "\${{ $vi }}" "needs.edit.outputs.outcome=${eo#-}" "needs.edit.outputs.reason=${er#-}" \
+            "inputs.kind=$k" "inputs.reason=$r" "github.ref=refs/heads/claude-auto-fix/run") || got="式を読めない"
+        [ "$got" = "$want" ] || bad="$bad $eo,$er,$k,$r=>${got:-空}"
+    done <<'EOF'
+ok changed npm trigger true
+ok changed dependabot red-check true
+unfixed no-change dependabot trigger true
+unfixed no-change dependabot manual true
+unfixed no-change dependabot retry true
+unfixed no-change dependabot red-check false
+unfixed no-change npm trigger false
+unfixed no-change go-module trigger false
+unfixed max-turns dependabot trigger false
+unfixed secret-in-diff dependabot trigger false
+unavailable timeout dependabot trigger false
+key auth-failed dependabot trigger false
+- - dependabot trigger false
+EOF
+    check "verify は edit が ok のときと、red-check でない種類 dependabot で Claude の変更が空のときだけ動く(外れ:${bad:- なし})" \
+        "$([ -z "$bad" ] && echo true || echo false)"
     i=$(job_if "$TJ" verify-image)
     check "verify-image は種類が container で verify が ok を出したときだけ動く" \
         "$(if conj_has "$i" "inputs.kind=='container'" && conj_has "$i" "needs.verify.outputs.outcome=='ok'"; then echo true; else echo false; fi)"
@@ -635,18 +664,18 @@ if want target_skip_to_report; then
     check "ship は、cooldown が要らないか cooldown-judge ジョブが通ったときだけ動く" \
         "$(yes_if conj_has_or "$(job_if "$TJ" ship)" "needs.verify.outputs.cooldown!='true'" "needs.cooldown-judge.result=='success'")"
     bad=""
-    for j in edit verify verify-image; do
+    for j in regenerate edit verify verify-image; do
         case "$(job_if "$TJ" "$j")" in *"()"*) bad="$bad $j" ;; esac
     done
-    check "edit verify verify-image の if は状態の関数を使わず、前のジョブがすべて通ったときだけ動く(外れ:${bad:- なし})" \
+    check "regenerate edit verify verify-image の if は状態の関数を使わず、前のジョブがすべて通ったときだけ動く(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
     bad=""
-    for j in edit verify verify-image ship; do job_if_ok "$(job_if "$TJ" "$j")" || bad="$bad $j"; done
-    check "edit verify verify-image ship の if が always() と failure() を使わず、括弧の外に || が無く、cancelled() を !cancelled() の && の項としてだけ使う(外れ:${bad:- なし})" \
+    for j in regenerate edit verify verify-image ship; do job_if_ok "$(job_if "$TJ" "$j")" || bad="$bad $j"; done
+    check "regenerate edit verify verify-image ship の if が always() と failure() を使わず、括弧の外に || が無く、cancelled() を !cancelled() の && の項としてだけ使う(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
     check "report の if が always() と github.ref == 'refs/heads/claude-auto-fix/run' を && でつないだ形である(if: $(job_if "$TJ" report))" \
         "$(yes_if conj_is "$(job_if "$TJ" report)" "always()" "$RUN_REF")"
-    check "report は prepare edit verify verify-image ship のあと" "$(yes_if needs_has "$TJ" report prepare edit verify verify-image ship)"
+    check "report は prepare regenerate edit verify verify-image ship のあと" "$(yes_if needs_has "$TJ" report prepare regenerate edit verify verify-image ship)"
 fi
 
 if want target_base; then
@@ -669,7 +698,7 @@ if want target_base; then
     check "共通の手順の rebuild の手順が、入力 commit と final に決めていない値を受けると失敗する(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
     # jb は「ジョブ:base のあとに動く手順の id:渡す入力 commit:渡す入力 final」
-    for jb in edit:materials:false:none verify:apply:true:none verify-image:scan_check:false:apply cooldown-push:push:false:apply ship:ship:true:download; do
+    for jb in regenerate:make:false:none edit:materials:false:none verify:apply:true:none verify-image:scan_check:false:apply cooldown-push:push:false:apply ship:ship:true:download; do
         IFS=: read -r j s cm fn <<<"$jb"
         bi=$(step_idx "$TJ" "$j" base)
         si=$(step_idx "$TJ" "$j" "$s")
@@ -753,6 +782,41 @@ if want target_tests_first; then
         "$([ -z "$miss" ] && echo true || echo false)"
 fi
 
+if want target_regenerate; then
+    # regenerate ジョブが orval で作り直したコードの差分を成果物 generated-patch で edit ジョブに渡し、
+    # edit ジョブが SHA-256 を確かめてから、Claude を動かす前に作業のフォルダに当てる(#1272)
+    GP='/claude-auto-fix-generated.patch'
+    mk=$(step_text "$TJ" regenerate make)
+    check "regenerate の make の手順が、claude-auto-fix-regenerate.sh make で RUNNER_TEMP の下に差分を書き、出力を GITHUB_OUTPUT に書く" \
+        "$(if has "$mk" "claude-auto-fix-regenerate.sh make \\\"\$RUNNER_TEMP$GP\\\"" && has "$mk" ">>\\\"\$GITHUB_OUTPUT\\\""; then echo true; else echo false; fi)"
+    check "regenerate の出力 sha256 は make の手順の出力である" \
+        "$([ "$(jq -r "$JQ_NORM"' .jobs.regenerate.outputs.sha256 | norm' "$TJ")" = steps.make.outputs.sha256 ] && echo true || echo false)"
+    ug=$(step_text "$TJ" regenerate upload_generated)
+    check "regenerate の upload_generated の手順が、make の手順のあとに、成果物 generated-patch として差分を上げる" \
+        "$(if [ "$(step_idx "$TJ" regenerate upload_generated)" -gt "$(step_idx "$TJ" regenerate make)" ] &&
+            jq -e --arg p "$GP" '(.uses | startswith("actions/upload-artifact@")) and .with.name == "generated-patch"
+                and (.with.path | gsub("\\s"; "")) == ("${{runner.temp}}" + $p) and .with["if-no-files-found"] == "error"' <<<"${ug:-{\}}" >/dev/null; then echo true; else echo false; fi)"
+    check "regenerate は make の手順の前に Node.js と pnpm を入れ、Node.js の版は verify の作り直しの道具と同じである" \
+        "$(if [ "$(step_idx "$TJ" regenerate tools_node)" -ge 0 ] && [ "$(step_idx "$TJ" regenerate tools_pnpm)" -ge 0 ] &&
+            [ "$(step_idx "$TJ" regenerate tools_node)" -lt "$(step_idx "$TJ" regenerate make)" ] &&
+            [ "$(step_idx "$TJ" regenerate tools_pnpm)" -lt "$(step_idx "$TJ" regenerate make)" ] &&
+            [ -n "$(step_with "$TJ" regenerate tools_node node-version)" ] &&
+            [ "$(step_with "$TJ" regenerate tools_node node-version)" = "$(step_with "$TJ" verify rebuild_tools_node node-version)" ]; then echo true; else echo false; fi)"
+    dg=$(step_text "$TJ" edit download_generated)
+    check "edit の download_generated の手順が、成果物 generated-patch を RUNNER_TEMP に取り出す" \
+        "$(if jq -e '(.uses | startswith("actions/download-artifact@")) and .with.name == "generated-patch"
+                and (.with.path | gsub("\\s"; "")) == "${{runner.temp}}"' <<<"${dg:-{\}}" >/dev/null; then echo true; else echo false; fi)"
+    ag=$(step_text "$TJ" edit apply_generated)
+    check "edit の apply_generated の手順が、claude-auto-fix-regenerate.sh apply に差分と regenerate の出力 sha256 を渡す" \
+        "$(if has "$ag" "claude-auto-fix-regenerate.sh apply \\\"\$RUNNER_TEMP$GP\\\" \\\"\$GENERATED_SHA256\\\"" &&
+            [ "$(step_env "$TJ" edit apply_generated GENERATED_SHA256)" = needs.regenerate.outputs.sha256 ] &&
+            jq -e '(.env | keys) == ["GENERATED_SHA256"]' <<<"${ag:-{\}}" >/dev/null; then echo true; else echo false; fi)"
+    ord=""
+    for s in base download_generated apply_generated materials run_claude; do ord="$ord $(step_idx "$TJ" edit "$s")"; done
+    check "edit は base、download_generated、apply_generated、materials、run_claude の順に動く(順: $ord)" \
+        "$(awk '{ for (i = 1; i <= NF; i++) { if ($i < 0 || (i > 1 && $i <= $(i - 1))) bad = 1 } } END { exit bad }' <<<"$ord" && echo true || echo false)"
+fi
+
 if want target_prepare_trivy; then
     pj=$(job_text "$TJ" prepare)
     check "prepare の prepare の手順が claude-auto-fix-prepare.sh を呼ぶ" "$(yes_if has "$(step_text "$TJ" prepare prepare)" "claude-auto-fix-prepare.sh")"
@@ -832,6 +896,17 @@ if want target_verify_order; then
     check "confirm は check が ok を出したときだけ動く" "$([ "$(step_if "$TJ" verify confirm)" = "steps.check.outputs.outcome=='ok'" ] && echo true || echo false)"
     check "alert は種類が codeql のときだけ動く" "$([ "$(step_if "$TJ" verify alert)" = "inputs.kind=='codeql'" ] && echo true || echo false)"
     check "apply は if を持たず、いつも動く" "$([ "$(step_idx "$TJ" verify apply)" -ge 0 ] && [ -z "$(step_if "$TJ" verify apply)" ] && echo true || echo false)"
+    check "Claude の変更の成果物は、edit が ok を出したときだけ取り出す" \
+        "$(if [ "$(step_if "$TJ" verify claude_patch)" = "needs.edit.outputs.outcome=='ok'" ] && [ "$(step_with "$TJ" verify claude_patch name)" = claude-patch ]; then echo true; else echo false; fi)"
+    ed=$(stub_tree empty_claude_patch)
+    echo stale >"$ed/rt/claude-auto-fix-claude.patch"
+    run_step verify empty_claude_patch "$ed" >/dev/null 2>&1
+    e=$?
+    check "edit が ok を出さなかったときは、空の Claude の変更を apply より前に置く" \
+        "$(if [ "$(step_if "$TJ" verify empty_claude_patch)" = "needs.edit.outputs.outcome!='ok'" ] && [ "$e" -eq 0 ] &&
+            [ -f "$ed/rt/claude-auto-fix-claude.patch" ] && [ ! -s "$ed/rt/claude-auto-fix-claude.patch" ] &&
+            [ "$(step_idx "$TJ" verify empty_claude_patch)" -lt "$(step_idx "$TJ" verify apply)" ] &&
+            [ "$(step_idx "$TJ" verify claude_patch)" -lt "$(step_idx "$TJ" verify apply)" ]; then echo true; else echo false; fi)"
     check "apply check confirm の手順が claude-auto-fix-verify.sh のそれぞれの形を呼ぶ" \
         "$(if has "$(step_text "$TJ" verify apply)" "claude-auto-fix-verify.sh apply" && has "$(step_text "$TJ" verify check)" "claude-auto-fix-verify.sh check" && has "$(step_text "$TJ" verify confirm)" "claude-auto-fix-verify.sh confirm"; then echo true; else echo false; fi)"
 fi
@@ -1031,9 +1106,9 @@ if want target_cleanup; then
 fi
 
 if want target_timeouts; then
-    check "打ち切りは prepare 45、edit 40、verify 120、verify-image 60、ship 15、report 15、cleanup 10 分である" \
-        "$(jq '[.jobs | (.prepare, .edit, .verify, ."verify-image", .ship, .report, .cleanup) | ."timeout-minutes" | tostring]
-            == ["45","40","120","60","15","15","10"]' "$TJ")"
+    check "打ち切りは prepare 45、regenerate 20、edit 40、verify 120、verify-image 60、ship 15、report 15、cleanup 10 分である" \
+        "$(jq '[.jobs | (.prepare, .regenerate, .edit, .verify, ."verify-image", .ship, .report, .cleanup) | ."timeout-minutes" | tostring]
+            == ["45","20","40","120","60","15","15","10"]' "$TJ")"
 fi
 
 if want target_cooldown_push_if; then

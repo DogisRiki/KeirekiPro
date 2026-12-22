@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の prepare ジョブで、対象を読み直し、作業の起点のコードを作るスクリプト
-# (design.md の claude-auto-fix-prepare.sh の節)
-#
+# claude-auto-fix の prepare ジョブで、対象を読み直し、作業の起点のコードを作るスクリプト#
 # 使い方: claude-auto-fix-prepare.sh <kind> <key> <reason> <pr>
 #   kind   npm go-stdlib go-module codeql container dependabot
 #   reason trigger manual retry red-check
@@ -28,14 +26,16 @@
 #   skipped claude-pr-open    同じ key の Claude の変更の PR が開いている(red-check のほか)
 #           pr-not-open       red-check で、その番号の Claude の変更の PR が開いていない
 #           unfixed-issue     reason が trigger か retry で、状態が unfixed の知らせの Issue が開いている
+#                             (dependabot では、lib-claude-auto-fix.sh の dependabot_retry が retry のときは止めない)
 #           not-stuck         dependabot で、PR が止まった PR の一覧に無い
 #           no-fixable-check  dependabot で、直しても緑にならない検査を除くと赤の検査が残らない
 #           head-moved        dependabot で red-check でないとき、取り込んだ PR の head が、検査を読んだ head と違う
 #           merge-conflict    dependabot で red-check でないとき、PR の head を main にマージするとぶつかる
-# 知らせの Issue で止めるのは、reason が trigger か retry のときだけにする。requirements.md の要件4の4が
-# 止めるのは要件1の1から4の4つのきっかけだけで、要件2の4の red-check は入らないためである。
+#           already-on-main   dependabot で red-check でないとき、PR の変更がすべて main に入っている。
+#                             直すものが無いので Claude を動かさない。PR は update-pr-branches.yaml が main に合わせ直す
+# 知らせの Issue で止めるのは、reason が trigger か retry のときだけにする。
 # red-check も止めると、所有者が手で動かして作った PR が赤になったときに、Claude がその赤を直せない。
-#   gone    target-gone       対象が消えた(design.md の「対象が消えたかの見分け方」の表)
+#   gone    target-gone       対象が消えた(見分け方は lib-claude-auto-fix.sh の target_gone)
 #           gone-on-main      container で、main から作ったイメージに脆弱性の ID が無い。
 #                             report ジョブが、ラベル container-vuln の Issue にコメントを書く
 # 止めないときは、次の行を書く。
@@ -139,7 +139,10 @@ if [ "$REASON" = trigger ] || [ "$REASON" = retry ]; then
             ($issues[0] | pages | map(select(.number == $n))[0:1]) + pages' <<<"$comments" 2>/dev/null) ||
             fail "Issue #${n} のコメントの形が違います"
         state=$(issue_state "$KIND" "$KEY" <<<"$list") || fail "Issue #${n} の状態を読めません"
-        [ "$state" != unfixed ] || stop skipped unfixed-issue
+        [ "$state" = unfixed ] || continue
+        [ "$KIND" = dependabot ] || stop skipped unfixed-issue
+        retry=$(dependabot_retry "$KEY" <<<"$list") || fail "PR #${KEY} をもう一度直しに行くかを決められません"
+        [ "$retry" = retry ] || stop skipped unfixed-issue
     done <<<"$numbers"
 fi
 
@@ -216,6 +219,7 @@ if [ -n "$MERGE_HEAD" ]; then
     esac
     tree=$(head -n 1 <<<"$merged")
     git diff --binary --no-ext-diff --no-color "$MAIN_SHA" "$tree" >"$PATCH" || fail "base.patch を書けません"
+    [ -s "$PATCH" ] || stop skipped already-on-main
 fi
 [ -n "$BASE_SHA" ] || BASE_SHA="$MAIN_SHA"
 SUM=$(sha256sum "$PATCH" | cut -d' ' -f1)

@@ -92,6 +92,5 @@ E2Eスモーク(`e2e/smoke.spec.ts`)はCIで実行される。
 | ビルドと単体テストとカバレッジ(Vite と Vitest) | `vite.config.*` `vitest.config.*` `vitest.workspace.*` |
 | E2E のテスト(Playwright) | `playwright.config.*` |
 | 変異テスト(Stryker) | `stryker.conf*`(今の設定のファイル `stryker.config.json` も当たる) |
-| 使っていないファイルと部品の検査(knip) | `knip.*` |
 
 `package.json` は、依存の版と `packageManager` のほかの欄(コマンドの定義など)がゲート設定ファイルに当たる。

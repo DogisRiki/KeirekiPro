@@ -79,7 +79,7 @@ WT=$(git -C "$WT_DIR" rev-parse --show-toplevel)
 STATE="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)/keirekipro-parallel"
 ORIG_IGNORECASE=$(git -C "$MAIN_DIR" config --get core.ignorecase || true)
 
-# 期待値の計算(lib.sh とは別に、design.md の規則どおりに求める)
+# 期待値の計算(lib.sh の関数を呼ばず、別に求める)
 fid() {
     local f
     f=$(git -C "$1" rev-parse --show-toplevel)

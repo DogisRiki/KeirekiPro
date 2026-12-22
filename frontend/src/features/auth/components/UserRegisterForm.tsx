@@ -1,4 +1,4 @@
-import { Box, FormControlLabel, FormGroup } from "@mui/material";
+import { Box, FormControlLabel, FormGroup, Typography } from "@mui/material";
 import { useState } from "react";
 
 import { Button, Checkbox, Link, TextField } from "@/components/ui";
@@ -9,14 +9,25 @@ import { stringListToBulletList } from "@/utils";
 export interface UserRegisterFormProps {
     email: string;
     onEmailChange: (v: string) => void;
+    adminMailOptIn: boolean;
+    onAdminMailOptInChange: (v: boolean) => void;
     onSubmit: () => void;
     loading?: boolean;
 }
 
 /**
  * ユーザー新規登録フォーム
+ *
+ * 運営からのお知らせメールを受け取るかどうかのチェックは、登録のボタンを押せるかどうかに関わらない
  */
-export const UserRegisterForm = ({ email, onEmailChange, onSubmit, loading = false }: UserRegisterFormProps) => {
+export const UserRegisterForm = ({
+    email,
+    onEmailChange,
+    adminMailOptIn,
+    onAdminMailOptInChange,
+    onSubmit,
+    loading = false,
+}: UserRegisterFormProps) => {
     const [isChecked, setIsChecked] = useState({ terms: false, privacy: false });
     const { errors } = useErrorMessageStore();
 
@@ -92,6 +103,23 @@ export const UserRegisterForm = ({ email, onEmailChange, onSubmit, loading = fal
                         </Box>
                     }
                 />
+                <FormControlLabel
+                    control={
+                        <Checkbox
+                            name="adminMailOptIn"
+                            checked={adminMailOptIn}
+                            onChange={(e) => onAdminMailOptInChange(e.target.checked)}
+                        />
+                    }
+                    label={
+                        <Box component="span" sx={{ typography: "body2" }}>
+                            運営からのお知らせメールを受け取る
+                        </Box>
+                    }
+                />
+                <Typography variant="caption" color="text.secondary" sx={{ display: "block", pl: 4 }}>
+                    ※サービス終了などの重要なお知らせは、この設定にかかわらず送信されます。設定はユーザー設定からいつでも変更できます。
+                </Typography>
             </FormGroup>
             <Box
                 sx={{

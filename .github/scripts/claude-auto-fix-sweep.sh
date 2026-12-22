@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の sweep ジョブで、1時間ごとに、Claude の変更の PR と知らせの Issue の後始末をするスクリプト
-# (design.md の claude-auto-fix-sweep.sh の節)
-#
+# claude-auto-fix の sweep ジョブで、1時間ごとに、Claude の変更の PR と知らせの Issue の後始末をするスクリプト#
 # 使い方: claude-auto-fix-sweep.sh(引数なし)
 #   環境変数 GITHUB_REPOSITORY(owner/name)・GITHUB_REPOSITORY_OWNER・GH_TOKEN(sweep ジョブの GITHUB_TOKEN)が要る。
 #   期待一覧は CAF_REQUIRED_CHECKS で替えられる(既定は .github/audit/required-checks.json)。
@@ -16,7 +14,7 @@
 #         どれかがまだ動いていれば何もしない。success・skipped・neutral のほかの結論を赤とする。
 #         head のコミットで動いていない検査は数えない(パスの絞り込みで動かない検査がある)。
 #         dependency-review は数える(対象ごとの実行が、直せる検査に絞り込む)。vuln-review は数えない。
-#         PC の会話で審査の記録を付けるまで赤のままで、実行を起動しても緑にならないためである
+#         審査で指摘があったか審査が済まなかった PR を赤にし、指摘は非公開のリポジトリにだけあるので、実行を起動しても緑にならないためである
 #      c. 赤の検査 X について、マージのコミットを除く最後の2つのコミットが、どちらも
 #         行 `Claude-Auto-Fix-Check: X` を持てば、3回目の赤とみなす。実行を起動せず、PR を閉じて
 #         ブランチを消し、claude-auto-fix-report.sh を notify unfixed の形で、閉じた PR の URL を付けて呼ぶ。

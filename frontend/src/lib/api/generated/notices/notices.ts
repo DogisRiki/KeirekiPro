@@ -207,9 +207,10 @@ export const listNotices = async (params?: ListNoticesParams, options?: Paramete
 
 
 export const getListNoticesQueryKey = (params?: ListNoticesParams,) => {
-    return [
+    const queryKey = [
     `/api/notices`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listNotices>>, BadRequestResponse | UnauthorizedResponse | InternalServerErrorResponse>;
     }
 
 
@@ -228,7 +229,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listNotices>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listNotices>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNotices>>, TError> }
 }
 
 export type ListNoticesQueryResult = NonNullable<Awaited<ReturnType<typeof listNotices>>>
@@ -250,7 +251,7 @@ export function useListNotices<TData = Awaited<ReturnType<typeof listNotices>>, 
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNotices>>, TError> }
 /**
  * ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日を過ぎた
  * お知らせは返さない。題名は利用者の名前で差し込んだあとの文。一覧を読んでも、読んだ記録は残さない。
@@ -266,7 +267,7 @@ export function useListNotices<TData = Awaited<ReturnType<typeof listNotices>>, 
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNotices>>, TError> }
 /**
  * ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日を過ぎた
  * お知らせは返さない。題名は利用者の名前で差し込んだあとの文。一覧を読んでも、読んだ記録は残さない。
@@ -276,7 +277,7 @@ export function useListNotices<TData = Awaited<ReturnType<typeof listNotices>>, 
 export function useListNotices<TData = Awaited<ReturnType<typeof listNotices>>, TError = BadRequestResponse | UnauthorizedResponse | InternalServerErrorResponse>(
  params?: ListNoticesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNotices>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNotices>>, TError> }
 /**
  * ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日を過ぎた
  * お知らせは返さない。題名は利用者の名前で差し込んだあとの文。一覧を読んでも、読んだ記録は残さない。
@@ -286,11 +287,11 @@ export function useListNotices<TData = Awaited<ReturnType<typeof listNotices>>, 
 export function useListNotices<TData = Awaited<ReturnType<typeof listNotices>>, TError = BadRequestResponse | UnauthorizedResponse | InternalServerErrorResponse>(
  params?: ListNoticesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNotices>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNotices>>, TError> } {
 
   const queryOptions = getListNoticesQueryOptions(params,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNotices>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -350,9 +351,10 @@ export const getUnreadNoticeCount = async ( options?: Parameters<typeof protecte
 
 
 export const getGetUnreadNoticeCountQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/notices/unread-count`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getUnreadNoticeCount>>, UnauthorizedResponse | InternalServerErrorResponse>;
     }
 
 
@@ -371,7 +373,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUnreadNoticeCount>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUnreadNoticeCount>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUnreadNoticeCount>>, TError> }
 }
 
 export type GetUnreadNoticeCountQueryResult = NonNullable<Awaited<ReturnType<typeof getUnreadNoticeCount>>>
@@ -391,7 +393,7 @@ export function useGetUnreadNoticeCount<TData = Awaited<ReturnType<typeof getUnr
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUnreadNoticeCount>>, TError> }
 /**
  * ログインしている利用者に出すお知らせのうち、読んだ記録の無いものの数を返す。
  * @summary 読んでいないお知らせの数
@@ -405,7 +407,7 @@ export function useGetUnreadNoticeCount<TData = Awaited<ReturnType<typeof getUnr
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUnreadNoticeCount>>, TError> }
 /**
  * ログインしている利用者に出すお知らせのうち、読んだ記録の無いものの数を返す。
  * @summary 読んでいないお知らせの数
@@ -413,7 +415,7 @@ export function useGetUnreadNoticeCount<TData = Awaited<ReturnType<typeof getUnr
 export function useGetUnreadNoticeCount<TData = Awaited<ReturnType<typeof getUnreadNoticeCount>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUnreadNoticeCount>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUnreadNoticeCount>>, TError> }
 /**
  * ログインしている利用者に出すお知らせのうち、読んだ記録の無いものの数を返す。
  * @summary 読んでいないお知らせの数
@@ -421,11 +423,11 @@ export function useGetUnreadNoticeCount<TData = Awaited<ReturnType<typeof getUnr
 export function useGetUnreadNoticeCount<TData = Awaited<ReturnType<typeof getUnreadNoticeCount>>, TError = UnauthorizedResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUnreadNoticeCount>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUnreadNoticeCount>>, TError> } {
 
   const queryOptions = getGetUnreadNoticeCountQueryOptions(options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getUnreadNoticeCount>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -497,9 +499,10 @@ export const getNotice = async (noticeId: string, options?: Parameters<typeof pr
 
 
 export const getGetNoticeQueryKey = (noticeId: string,) => {
-    return [
+    const queryKey = [
     `/api/notices/${noticeId}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getNotice>>, BadRequestResponse | UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>;
     }
 
 
@@ -518,7 +521,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: noticeId !== null && noticeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getNotice>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: noticeId !== null && noticeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getNotice>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNotice>>, TError> }
 }
 
 export type GetNoticeQueryResult = NonNullable<Awaited<ReturnType<typeof getNotice>>>
@@ -540,7 +543,7 @@ export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TErr
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNotice>>, TError> }
 /**
  * お知らせの題名と本文を、利用者の名前で差し込んで返す。この操作は、読んだ記録を残さない
  * (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
@@ -556,7 +559,7 @@ export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TErr
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNotice>>, TError> }
 /**
  * お知らせの題名と本文を、利用者の名前で差し込んで返す。この操作は、読んだ記録を残さない
  * (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
@@ -566,7 +569,7 @@ export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TErr
 export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  noticeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotice>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNotice>>, TError> }
 /**
  * お知らせの題名と本文を、利用者の名前で差し込んで返す。この操作は、読んだ記録を残さない
  * (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
@@ -576,11 +579,11 @@ export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TErr
 export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  noticeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotice>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNotice>>, TError> } {
 
   const queryOptions = getGetNoticeQueryOptions(noticeId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getNotice>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -751,9 +754,10 @@ export const listPublicNotices = async ( options?: Parameters<typeof protectedFe
 
 
 export const getListPublicNoticesQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/public/notices`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listPublicNotices>>, InternalServerErrorResponse>;
     }
 
 
@@ -772,7 +776,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPublicNotices>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPublicNotices>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPublicNotices>>, TError> }
 }
 
 export type ListPublicNoticesQueryResult = NonNullable<Awaited<ReturnType<typeof listPublicNotices>>>
@@ -794,7 +798,7 @@ export function useListPublicNotices<TData = Awaited<ReturnType<typeof listPubli
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPublicNotices>>, TError> }
 /**
  * 「全員」宛てのお知らせを、送り始めた日時の新しい順にすべて返す。ログイン無しで読める。
  * 取り下げたお知らせと、表示を終える日を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
@@ -810,7 +814,7 @@ export function useListPublicNotices<TData = Awaited<ReturnType<typeof listPubli
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPublicNotices>>, TError> }
 /**
  * 「全員」宛てのお知らせを、送り始めた日時の新しい順にすべて返す。ログイン無しで読める。
  * 取り下げたお知らせと、表示を終える日を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
@@ -820,7 +824,7 @@ export function useListPublicNotices<TData = Awaited<ReturnType<typeof listPubli
 export function useListPublicNotices<TData = Awaited<ReturnType<typeof listPublicNotices>>, TError = InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPublicNotices>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPublicNotices>>, TError> }
 /**
  * 「全員」宛てのお知らせを、送り始めた日時の新しい順にすべて返す。ログイン無しで読める。
  * 取り下げたお知らせと、表示を終える日を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
@@ -830,11 +834,11 @@ export function useListPublicNotices<TData = Awaited<ReturnType<typeof listPubli
 export function useListPublicNotices<TData = Awaited<ReturnType<typeof listPublicNotices>>, TError = InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPublicNotices>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPublicNotices>>, TError> } {
 
   const queryOptions = getListPublicNoticesQueryOptions(options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPublicNotices>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

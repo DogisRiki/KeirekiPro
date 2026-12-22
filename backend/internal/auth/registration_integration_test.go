@@ -28,7 +28,7 @@ func requestRegistration(t *testing.T, s *Service, mailer *fakeSES) (string, str
 	t.Helper()
 	email := uniqueEmail()
 	before := len(mailer.got)
-	if err := s.Register(t.Context(), email); err != nil {
+	if err := s.Register(t.Context(), email, nil); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	return email, mailedToken(t, mailer, before)
@@ -99,7 +99,7 @@ func TestRegistration_Record(t *testing.T) {
 	if err := client.Expire(t.Context(), key, time.Hour).Err(); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Register(t.Context(), email); err != nil {
+	if err := s.Register(t.Context(), email, nil); err != nil {
 		t.Fatalf("2回目の Register: %v", err)
 	}
 	second, ok := s.readEmailVerificationToken(mailedToken(t, mailer, 1))
@@ -110,6 +110,98 @@ func TestRegistration_Record(t *testing.T) {
 		t.Errorf("2回目の記録の値 = %s, want %s", got, want)
 	}
 	assertTTL(t, client, key, 24*time.Hour)
+}
+
+// TestRegistration_AdminMailOptOut は、登録を求めた要求の adminMailOptIn が偽のときだけ、登録の途中の記録に
+// adminMailOptOut を書き、その記録で登録を終えた利用者が、重要な連絡でないメールを止める設定になることを確かめる(要件9.1)。
+func TestRegistration_AdminMailOptOut(t *testing.T) {
+	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
+	optIn := func(v bool) *bool { return &v }
+
+	t.Run("adminMailOptIn が偽なら記録に adminMailOptOut を書き、真か無いときは書かない", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			optIn  *bool
+			suffix string
+		}{
+			{"無い", nil, `}`},
+			{"真", optIn(true), `}`},
+			{"偽", optIn(false), `,"adminMailOptOut":true}`},
+		} {
+			email := uniqueEmail()
+			if err := s.Register(t.Context(), email, tc.optIn); err != nil {
+				t.Fatalf("%s: Register: %v", tc.name, err)
+			}
+			c, ok := s.readEmailVerificationToken(mailedToken(t, mailer, len(mailer.got)-1))
+			if !ok {
+				t.Fatalf("%s: 送ったリンクの値を読めない", tc.name)
+			}
+			want := `{"id":"` + c.SubjectID.String() + `","jti":"` + c.JTI + `"` + tc.suffix
+			if got := rawValue(t, client, "registration-request:"+email); got != want {
+				t.Errorf("%s: 記録の値 = %s, want %s", tc.name, got, want)
+			}
+		}
+	})
+
+	t.Run("もう一度登録を求めると、その要求の adminMailOptIn で記録を書き直す", func(t *testing.T) {
+		email := uniqueEmail()
+		key := "registration-request:" + email
+		for i, tc := range []struct {
+			optIn    *bool
+			wantsOut bool
+		}{
+			{optIn(false), true},
+			{optIn(true), false},
+			{optIn(false), true},
+			{nil, false},
+		} {
+			releaseRate(t, client, email)
+			if err := s.Register(t.Context(), email, tc.optIn); err != nil {
+				t.Fatalf("%d回目の Register: %v", i+1, err)
+			}
+			if got := strings.Contains(rawValue(t, client, key), `"adminMailOptOut":true`); got != tc.wantsOut {
+				t.Errorf("%d回目の記録に adminMailOptOut があるか = %v, want %v", i+1, got, tc.wantsOut)
+			}
+		}
+	})
+
+	t.Run("期限の切れたリンクから送り直しても、記録の adminMailOptOut を残す", func(t *testing.T) {
+		email := uniqueEmail()
+		if err := s.Register(t.Context(), email, optIn(false)); err != nil {
+			t.Fatalf("Register: %v", err)
+		}
+		token := mailedToken(t, mailer, len(mailer.got)-1)
+		later, _, _ := newEmailVerificationService(t, completionNow.Add(25*time.Hour), nil)
+		releaseRate(t, client, email)
+		if err := later.ResendEmailVerification(t.Context(), token); err != nil {
+			t.Fatalf("ResendEmailVerification: %v", err)
+		}
+		if got := rawValue(t, client, "registration-request:"+email); !strings.Contains(got, `"adminMailOptOut":true`) {
+			t.Errorf("送り直したあとの記録の値 = %s, want adminMailOptOut が真", got)
+		}
+	})
+
+	t.Run("偽で登録を終えると止める設定の利用者になる", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			optIn *bool
+			want  bool
+		}{
+			{"偽", optIn(false), false},
+			{"真", optIn(true), true},
+			{"無い", nil, true},
+		} {
+			if err := s.Register(t.Context(), uniqueEmail(), tc.optIn); err != nil {
+				t.Fatalf("%s: Register: %v", tc.name, err)
+			}
+			token := mailedToken(t, mailer, len(mailer.got)-1)
+			completeRegistration(t, s, token, resultVerified)
+			c, _ := s.readEmailVerificationToken(token)
+			if got := adminMailOptInOf(t, c.SubjectID); got != tc.want {
+				t.Errorf("%s: admin_mail_opt_in = %v, want %v", tc.name, got, tc.want)
+			}
+		}
+	})
 }
 
 // TestRegistration_UnreadableRecord は、JSON として読めない記録と ID の無い記録を、無い記録として扱い、
@@ -125,7 +217,7 @@ func TestRegistration_UnreadableRecord(t *testing.T) {
 			t.Errorf("値 %q の記録 = %+v, %v, %v, want 無い", value, r, found, err)
 		}
 		before := len(mailer.got)
-		if err := s.Register(t.Context(), email); err != nil {
+		if err := s.Register(t.Context(), email, nil); err != nil {
 			t.Fatalf("Register: %v", err)
 		}
 		completeRegistration(t, s, mailedToken(t, mailer, before), resultVerified)
@@ -137,7 +229,7 @@ func TestRegistration_ClassifyLink(t *testing.T) {
 	ctx := t.Context()
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	latest := func(t *testing.T, email string) emailVerificationClaims {
-		if err := s.Register(ctx, email); err != nil {
+		if err := s.Register(ctx, email, nil); err != nil {
 			t.Fatal(err)
 		}
 		c, ok := s.readEmailVerificationToken(mailedToken(t, mailer, len(mailer.got)-1))
@@ -305,7 +397,7 @@ func TestRegistration_CompleteRejects(t *testing.T) {
 	t.Run("前に送ったリンクは EXPIRED で、新しいリンクは使える", func(t *testing.T) {
 		email, first := requestRegistration(t, s, mailer)
 		releaseRate(t, client, email)
-		if err := s.Register(t.Context(), email); err != nil {
+		if err := s.Register(t.Context(), email, nil); err != nil {
 			t.Fatalf("2回目の Register: %v", err)
 		}
 		second := mailedToken(t, mailer, len(mailer.got)-1)
@@ -396,7 +488,7 @@ func TestRegistration_ConcurrentComplete(t *testing.T) {
 	mailer := &lockedSES{}
 	s.deps.SES = mailer
 	email := uniqueEmail()
-	if err := s.Register(t.Context(), email); err != nil {
+	if err := s.Register(t.Context(), email, nil); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	token := mailedToken(t, &mailer.fakeSES, 0)
@@ -517,7 +609,7 @@ func TestRegistration_RedisErrors(t *testing.T) {
 	email := uniqueEmail()
 	c := usableClaims(uuid.New(), purposeRegistration, email)
 	checks := map[string]error{
-		"Register": s.Register(ctx, email),
+		"Register": s.Register(ctx, email, nil),
 		"delete":   s.deleteRegistrationRequests(ctx, c),
 	}
 	_, _, checks["find"] = s.findRegistrationRequest(ctx, email)

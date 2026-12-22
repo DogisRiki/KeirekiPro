@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の edit ジョブで、Claude に渡す材料を集めるスクリプト
-# (design.md の claude-auto-fix-materials.sh の節)
-#
+# claude-auto-fix の edit ジョブで、Claude に渡す材料を集めるスクリプト#
 # 使い方: claude-auto-fix-materials.sh <kind> <key> <reason> <pr> <checks> <detail>
 #   kind   npm go-stdlib go-module codeql container dependabot
 #   reason trigger manual retry red-check

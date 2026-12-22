@@ -1,0 +1,151 @@
+name: Vulnerability Review CI
+
+# 検査 vuln-review(vuln-review.yaml)が審査しなかった PR を、所有者が PR の番号を渡して CI の Claude に審査させる。
+#
+# 使う場面は、検査が審査しない PR(fork の PR、Dependabot の PR、カナリアの PR)と、
+# 指摘が残った審査か済まなかった審査が続いて、検査が審査をやめた PR である(again で回数を戻す)。
+# 審査は検査 vuln-review と同じスクリプトで行う。指摘が無ければ、keirekipro-ci の App が PR に CI の記録の
+# コメントを付け、ジョブ rerun が赤の検査 vuln-review を動かし直す。指摘があったときと審査が済まなかったときは、
+# 非公開のリポジトリ KeirekiPro-vuln-findings の prs/<PR の番号>.md に書く。指摘の中身は、PR、ログ、Summary に出さない。
+#
+# main のスクリプトだけを動かす。PR のコードは git の中身として読み、Claude に読ませるだけで、実行しない。
+# Claude には Read と Grep と Glob だけを渡し、GitHub のトークンを渡さない。App のトークンは Claude を動かしたあとに作る。
+# 中身はスクリプト .github/scripts/vuln-review-ci.sh の冒頭に書いた。
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 審査する PR の番号
+        required: true
+        type: number
+      again:
+        description: 指摘が残った審査か済まなかった審査が続いて止まった PR も審査する
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: vuln-review-ci-${{ inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    name: review
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    timeout-minutes: 300
+    steps:
+      # 分かれ目と木を作るのに main の全部の履歴を使う
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check record
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr }}
+        run: bash .github/scripts/vuln-review-ci.sh check "$PR_NUMBER"
+
+      # 非公開のリポジトリの状態を読むだけのトークン
+      - name: Create read token
+        id: read_token
+        if: steps.check.outputs.need == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: KeirekiPro-vuln-findings
+          permission-contents: read
+
+      - name: Prepare materials
+        id: prepare
+        if: steps.check.outputs.need == 'true'
+        env:
+          FINDINGS_TOKEN: ${{ steps.read_token.outputs.token }}
+          FINDINGS_REPO: ${{ github.repository_owner }}/KeirekiPro-vuln-findings
+          PR_NUMBER: ${{ inputs.pr }}
+          HEAD_SHA: ${{ steps.check.outputs.head }}
+          AGAIN: ${{ inputs.again == true && 'true' || 'false' }}
+        run: bash .github/scripts/vuln-review-ci.sh prepare "$PR_NUMBER" "$HEAD_SHA"
+
+      - name: Install Claude Code CLI
+        if: steps.prepare.outputs.action == 'review'
+        uses: $/.github/actions/verified-claude
+        with:
+          claude-version: '2.1.323'
+
+      # Claude に渡す秘密の値は、Claude の鍵だけにする
+      - name: Review with Claude
+        id: run
+        if: steps.prepare.outputs.action == 'review'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: bash .github/scripts/vuln-review-ci.sh run
+
+      # 書くためのトークンは、Claude を動かしたあとに作る。非公開のリポジトリに書くものと、PR にコメントを書くものに分ける
+      - name: Create findings token
+        id: findings_token
+        if: steps.run.outputs.publish == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: KeirekiPro-vuln-findings
+          permission-contents: write
+
+      - name: Create comment token
+        id: comment_token
+        if: steps.run.outputs.publish == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      - name: Publish result
+        if: steps.run.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ steps.comment_token.outputs.token }}
+          FINDINGS_TOKEN: ${{ steps.findings_token.outputs.token }}
+          FINDINGS_REPO: ${{ github.repository_owner }}/KeirekiPro-vuln-findings
+          PR_NUMBER: ${{ inputs.pr }}
+        run: bash .github/scripts/vuln-review-ci.sh publish "$PR_NUMBER"
+
+  # 検査を動かし直す権限は、Claude を動かすジョブに持たせず、このジョブだけに持たせる
+  rerun:
+    name: rerun
+    needs: review
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+    timeout-minutes: 15
+    steps:
+      # check-vuln-review.sh が、分かれ目と木を作るのに main の全部の履歴を使う
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Rerun vuln-review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr }}
+        run: bash .github/scripts/rerun-vuln-review.sh "$PR_NUMBER"

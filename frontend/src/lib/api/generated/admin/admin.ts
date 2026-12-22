@@ -234,9 +234,10 @@ export const getAnnouncementCatalog = async ( options?: Parameters<typeof protec
 
 
 export const getGetAnnouncementCatalogQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/admin/announcement-catalog`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getAnnouncementCatalog>>, UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>;
     }
 
 
@@ -255,7 +256,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementCatalog>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementCatalog>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncementCatalog>>, TError> }
 }
 
 export type GetAnnouncementCatalogQueryResult = NonNullable<Awaited<ReturnType<typeof getAnnouncementCatalog>>>
@@ -275,7 +276,7 @@ export function useGetAnnouncementCatalog<TData = Awaited<ReturnType<typeof getA
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncementCatalog>>, TError> }
 /**
  * 送る画面の選択肢と差し込みの案内に使う一覧を返す。役割 ADMIN の無い利用者は 403。
  * @summary 用途、差し込みの項目、絞り込みの条件の一覧
@@ -289,7 +290,7 @@ export function useGetAnnouncementCatalog<TData = Awaited<ReturnType<typeof getA
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncementCatalog>>, TError> }
 /**
  * 送る画面の選択肢と差し込みの案内に使う一覧を返す。役割 ADMIN の無い利用者は 403。
  * @summary 用途、差し込みの項目、絞り込みの条件の一覧
@@ -297,7 +298,7 @@ export function useGetAnnouncementCatalog<TData = Awaited<ReturnType<typeof getA
 export function useGetAnnouncementCatalog<TData = Awaited<ReturnType<typeof getAnnouncementCatalog>>, TError = UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementCatalog>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncementCatalog>>, TError> }
 /**
  * 送る画面の選択肢と差し込みの案内に使う一覧を返す。役割 ADMIN の無い利用者は 403。
  * @summary 用途、差し込みの項目、絞り込みの条件の一覧
@@ -305,11 +306,11 @@ export function useGetAnnouncementCatalog<TData = Awaited<ReturnType<typeof getA
 export function useGetAnnouncementCatalog<TData = Awaited<ReturnType<typeof getAnnouncementCatalog>>, TError = UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementCatalog>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncementCatalog>>, TError> } {
 
   const queryOptions = getGetAnnouncementCatalogQueryOptions(options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncementCatalog>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -387,9 +388,10 @@ export const searchAdminUsers = async (params?: SearchAdminUsersParams, options?
 
 
 export const getSearchAdminUsersQueryKey = (params?: SearchAdminUsersParams,) => {
-    return [
+    const queryKey = [
     `/api/admin/users`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof searchAdminUsers>>, BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>;
     }
 
 
@@ -408,7 +410,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchAdminUsers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchAdminUsers>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAdminUsers>>, TError> }
 }
 
 export type SearchAdminUsersQueryResult = NonNullable<Awaited<ReturnType<typeof searchAdminUsers>>>
@@ -429,7 +431,7 @@ export function useSearchAdminUsers<TData = Awaited<ReturnType<typeof searchAdmi
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAdminUsers>>, TError> }
 /**
  * 名前かメールアドレスに `query` を含む利用者を、大文字と小文字を区別せずに探し、名前の順に最大50件返す。
  * `query` が無いか空白だけのときは、400 と項目 `query` の文言を返す。役割 ADMIN の無い利用者は 403。
@@ -444,7 +446,7 @@ export function useSearchAdminUsers<TData = Awaited<ReturnType<typeof searchAdmi
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAdminUsers>>, TError> }
 /**
  * 名前かメールアドレスに `query` を含む利用者を、大文字と小文字を区別せずに探し、名前の順に最大50件返す。
  * `query` が無いか空白だけのときは、400 と項目 `query` の文言を返す。役割 ADMIN の無い利用者は 403。
@@ -453,7 +455,7 @@ export function useSearchAdminUsers<TData = Awaited<ReturnType<typeof searchAdmi
 export function useSearchAdminUsers<TData = Awaited<ReturnType<typeof searchAdminUsers>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
  params?: SearchAdminUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchAdminUsers>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAdminUsers>>, TError> }
 /**
  * 名前かメールアドレスに `query` を含む利用者を、大文字と小文字を区別せずに探し、名前の順に最大50件返す。
  * `query` が無いか空白だけのときは、400 と項目 `query` の文言を返す。役割 ADMIN の無い利用者は 403。
@@ -462,11 +464,11 @@ export function useSearchAdminUsers<TData = Awaited<ReturnType<typeof searchAdmi
 export function useSearchAdminUsers<TData = Awaited<ReturnType<typeof searchAdminUsers>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
  params?: SearchAdminUsersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchAdminUsers>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAdminUsers>>, TError> } {
 
   const queryOptions = getSearchAdminUsersQueryOptions(params,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAdminUsers>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -545,9 +547,10 @@ export const listAnnouncements = async (params?: ListAnnouncementsParams, option
 
 
 export const getListAnnouncementsQueryKey = (params?: ListAnnouncementsParams,) => {
-    return [
+    const queryKey = [
     `/api/admin/announcements`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAnnouncements>>, BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>;
     }
 
 
@@ -566,7 +569,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAnnouncements>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAnnouncements>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncements>>, TError> }
 }
 
 export type ListAnnouncementsQueryResult = NonNullable<Awaited<ReturnType<typeof listAnnouncements>>>
@@ -588,7 +591,7 @@ export function useListAnnouncements<TData = Awaited<ReturnType<typeof listAnnou
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncements>>, TError> }
 /**
  * すべての管理者が作った送信を、作った日時の新しい順に返す。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
@@ -604,7 +607,7 @@ export function useListAnnouncements<TData = Awaited<ReturnType<typeof listAnnou
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncements>>, TError> }
 /**
  * すべての管理者が作った送信を、作った日時の新しい順に返す。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
@@ -614,7 +617,7 @@ export function useListAnnouncements<TData = Awaited<ReturnType<typeof listAnnou
 export function useListAnnouncements<TData = Awaited<ReturnType<typeof listAnnouncements>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
  params?: ListAnnouncementsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncements>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncements>>, TError> }
 /**
  * すべての管理者が作った送信を、作った日時の新しい順に返す。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
@@ -624,11 +627,11 @@ export function useListAnnouncements<TData = Awaited<ReturnType<typeof listAnnou
 export function useListAnnouncements<TData = Awaited<ReturnType<typeof listAnnouncements>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
  params?: ListAnnouncementsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncements>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncements>>, TError> } {
 
   const queryOptions = getListAnnouncementsQueryOptions(params,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncements>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1151,9 +1154,10 @@ export const getAnnouncement = async (announcementId: string, options?: Paramete
 
 
 export const getGetAnnouncementQueryKey = (announcementId: string,) => {
-    return [
+    const queryKey = [
     `/api/admin/announcements/${announcementId}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getAnnouncement>>, BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>;
     }
 
 
@@ -1172,7 +1176,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: announcementId !== null && announcementId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnnouncement>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: announcementId !== null && announcementId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnnouncement>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncement>>, TError> }
 }
 
 export type GetAnnouncementQueryResult = NonNullable<Awaited<ReturnType<typeof getAnnouncement>>>
@@ -1192,7 +1196,7 @@ export function useGetAnnouncement<TData = Awaited<ReturnType<typeof getAnnounce
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncement>>, TError> }
 /**
  * 送信が無いときは 404。役割 ADMIN の無い利用者は 403。送った記録を消す操作は無い。
  * @summary 送った記録の中身
@@ -1206,7 +1210,7 @@ export function useGetAnnouncement<TData = Awaited<ReturnType<typeof getAnnounce
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncement>>, TError> }
 /**
  * 送信が無いときは 404。役割 ADMIN の無い利用者は 403。送った記録を消す操作は無い。
  * @summary 送った記録の中身
@@ -1214,7 +1218,7 @@ export function useGetAnnouncement<TData = Awaited<ReturnType<typeof getAnnounce
 export function useGetAnnouncement<TData = Awaited<ReturnType<typeof getAnnouncement>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  announcementId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncement>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncement>>, TError> }
 /**
  * 送信が無いときは 404。役割 ADMIN の無い利用者は 403。送った記録を消す操作は無い。
  * @summary 送った記録の中身
@@ -1222,11 +1226,11 @@ export function useGetAnnouncement<TData = Awaited<ReturnType<typeof getAnnounce
 export function useGetAnnouncement<TData = Awaited<ReturnType<typeof getAnnouncement>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  announcementId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncement>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncement>>, TError> } {
 
   const queryOptions = getGetAnnouncementQueryOptions(announcementId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncement>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1551,9 +1555,10 @@ export const listAnnouncementRecipients = async (announcementId: string,
 
 export const getListAnnouncementRecipientsQueryKey = (announcementId: string,
     params?: ListAnnouncementRecipientsParams,) => {
-    return [
+    const queryKey = [
     `/api/admin/announcements/${announcementId}/recipients`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAnnouncementRecipients>>, BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>;
     }
 
 
@@ -1573,7 +1578,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: announcementId !== null && announcementId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: announcementId !== null && announcementId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError> }
 }
 
 export type ListAnnouncementRecipientsQueryResult = NonNullable<Awaited<ReturnType<typeof listAnnouncementRecipients>>>
@@ -1596,7 +1601,7 @@ export function useListAnnouncementRecipients<TData = Awaited<ReturnType<typeof 
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError> }
 /**
  * 宛先を、宛先の行を作った順に返す。退会した宛先は、名前とメールアドレスを null にし、`withdrawn` を真にする。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
@@ -1613,7 +1618,7 @@ export function useListAnnouncementRecipients<TData = Awaited<ReturnType<typeof 
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError> }
 /**
  * 宛先を、宛先の行を作った順に返す。退会した宛先は、名前とメールアドレスを null にし、`withdrawn` を真にする。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
@@ -1624,7 +1629,7 @@ export function useListAnnouncementRecipients<TData = Awaited<ReturnType<typeof 
  announcementId: string,
     params?: ListAnnouncementRecipientsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError> }
 /**
  * 宛先を、宛先の行を作った順に返す。退会した宛先は、名前とメールアドレスを null にし、`withdrawn` を真にする。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
@@ -1635,11 +1640,11 @@ export function useListAnnouncementRecipients<TData = Awaited<ReturnType<typeof 
  announcementId: string,
     params?: ListAnnouncementRecipientsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError> } {
 
   const queryOptions = getListAnnouncementRecipientsQueryOptions(announcementId,params,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1718,9 +1723,10 @@ export const listAnnouncementTemplates = async (params?: ListAnnouncementTemplat
 
 
 export const getListAnnouncementTemplatesQueryKey = (params?: ListAnnouncementTemplatesParams,) => {
-    return [
+    const queryKey = [
     `/api/admin/announcement-templates`, ...(params ? [params] : [])
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAnnouncementTemplates>>, BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>;
     }
 
 
@@ -1739,7 +1745,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError> }
 }
 
 export type ListAnnouncementTemplatesQueryResult = NonNullable<Awaited<ReturnType<typeof listAnnouncementTemplates>>>
@@ -1761,7 +1767,7 @@ export function useListAnnouncementTemplates<TData = Awaited<ReturnType<typeof l
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError> }
 /**
  * テンプレートを名前の順に返す。テンプレートの数に上限は無い。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
@@ -1777,7 +1783,7 @@ export function useListAnnouncementTemplates<TData = Awaited<ReturnType<typeof l
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError> }
 /**
  * テンプレートを名前の順に返す。テンプレートの数に上限は無い。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
@@ -1787,7 +1793,7 @@ export function useListAnnouncementTemplates<TData = Awaited<ReturnType<typeof l
 export function useListAnnouncementTemplates<TData = Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
  params?: ListAnnouncementTemplatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError> }
 /**
  * テンプレートを名前の順に返す。テンプレートの数に上限は無い。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
@@ -1797,11 +1803,11 @@ export function useListAnnouncementTemplates<TData = Awaited<ReturnType<typeof l
 export function useListAnnouncementTemplates<TData = Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
  params?: ListAnnouncementTemplatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError> } {
 
   const queryOptions = getListAnnouncementTemplatesQueryOptions(params,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementTemplates>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1979,9 +1985,10 @@ export const listAnnouncementTemplateOptions = async ( options?: Parameters<type
 
 
 export const getListAnnouncementTemplateOptionsQueryKey = () => {
-    return [
+    const queryKey = [
     `/api/admin/announcement-templates/options`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>;
     }
 
 
@@ -2000,7 +2007,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError> }
 }
 
 export type ListAnnouncementTemplateOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>>
@@ -2020,7 +2027,7 @@ export function useListAnnouncementTemplateOptions<TData = Awaited<ReturnType<ty
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError> }
 /**
  * 送る画面のテンプレートの欄に出す選択肢を、名前の順にすべて返す。役割 ADMIN の無い利用者は 403。
  * @summary 送る画面のテンプレートの選択肢
@@ -2034,7 +2041,7 @@ export function useListAnnouncementTemplateOptions<TData = Awaited<ReturnType<ty
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError> }
 /**
  * 送る画面のテンプレートの欄に出す選択肢を、名前の順にすべて返す。役割 ADMIN の無い利用者は 403。
  * @summary 送る画面のテンプレートの選択肢
@@ -2042,7 +2049,7 @@ export function useListAnnouncementTemplateOptions<TData = Awaited<ReturnType<ty
 export function useListAnnouncementTemplateOptions<TData = Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError = UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError> }
 /**
  * 送る画面のテンプレートの欄に出す選択肢を、名前の順にすべて返す。役割 ADMIN の無い利用者は 403。
  * @summary 送る画面のテンプレートの選択肢
@@ -2050,11 +2057,11 @@ export function useListAnnouncementTemplateOptions<TData = Awaited<ReturnType<ty
 export function useListAnnouncementTemplateOptions<TData = Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError = UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError> } {
 
   const queryOptions = getListAnnouncementTemplateOptionsQueryOptions(options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAnnouncementTemplateOptions>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -2129,9 +2136,10 @@ export const getAnnouncementTemplate = async (templateId: string, options?: Para
 
 
 export const getGetAnnouncementTemplateQueryKey = (templateId: string,) => {
-    return [
+    const queryKey = [
     `/api/admin/announcement-templates/${templateId}`
     ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getAnnouncementTemplate>>, BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>;
     }
 
 
@@ -2150,7 +2158,7 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 
 
-   return  { queryKey, queryFn, enabled: templateId !== null && templateId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: templateId !== null && templateId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError> }
 }
 
 export type GetAnnouncementTemplateQueryResult = NonNullable<Awaited<ReturnType<typeof getAnnouncementTemplate>>>
@@ -2170,7 +2178,7 @@ export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof get
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError> }
 /**
  * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary テンプレートの中身
@@ -2184,7 +2192,7 @@ export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof get
         > , 'initialData'
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError> }
 /**
  * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary テンプレートの中身
@@ -2192,7 +2200,7 @@ export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof get
 export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  templateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError> }
 /**
  * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary テンプレートの中身
@@ -2200,11 +2208,11 @@ export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof get
 export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  templateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError> } {
 
   const queryOptions = getGetAnnouncementTemplateQueryOptions(templateId,options)
 
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

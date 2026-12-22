@@ -2,16 +2,20 @@
 # =====================================================================
 # 脆弱性の審査が要るかと、審査の記録が今のコードに合うかを判定する
 #
-# 使い方: bash vuln-review-match.sh <H のコミット> <main のコミット> <allowed_signers のファイル> < <記録の行の並び>
+# 使い方: bash vuln-review-match.sh <H のコミット> <main のコミット> <allowed_signers のファイル> [<CI の記録のファイル>] < <記録の行の並び>
 #   リポジトリの中で動かす。GitHub は読まない。標準出力に、次の語のどれか1つを出し、終了コード0で終わる。
 #     not-needed : アプリのコードが変わっていない
 #     match      : 合う記録がある
-#     missing    : 一覧の鍵で署名を検証できる記録が1つも無い
-#     mismatch   : 検証できる記録はあるが、今のコードに合わない
+#     missing    : 一覧の鍵で署名を検証できる記録も、CI の記録も1つも無い
+#     mismatch   : 検証できる記録か CI の記録はあるが、今のコードに合わない
 #   判定できないときは、理由を標準エラーに出して終了コード2で終わる。標準出力には何も出さない。
 #
 # 記録の行の形: <!-- keirekipro-vuln-review v1 <PC の行の名前> <B0 のコミット> <D の木> <署名> -->
 #   署名は、ssh-keygen -Y sign が出す BEGIN と END の行の間の文字を、1行につないだものである。この形でない行は読み飛ばす。
+#
+# CI の記録のファイル: 1行に「<B0 のコミット> <D の木>」を書いたファイル。CI の審査(vuln-review.yaml と vuln-review-ci.yaml)が付けた記録である。
+#   署名を確かめないので、呼ぶ側が、CI の GitHub App が書いたコメントの記録だけを書く。この形でない行は読み飛ばす。
+#   渡さなければ、CI の記録は無いものとして判定する。
 #
 # 記号の意味
 #   H  : PR の最新のコミット
@@ -117,7 +121,12 @@ fits() {
 
 # --- 本体 ------------------------------------------------------------------------
 
-[ "$#" -eq 3 ] || die "使い方: bash vuln-review-match.sh <H のコミット> <main のコミット> <allowed_signers のファイル>"
+[ "$#" -eq 3 ] || [ "$#" -eq 4 ] ||
+    die "使い方: bash vuln-review-match.sh <H のコミット> <main のコミット> <allowed_signers のファイル> [<CI の記録のファイル>]"
+CI_RECORDS="${4:-}"
+if [ -n "$CI_RECORDS" ]; then
+    [ -f "$CI_RECORDS" ] && [ -r "$CI_RECORDS" ] || die "CI の記録のファイルを読めません: $CI_RECORDS"
+fi
 command -v ssh-keygen >/dev/null || die "ssh-keygen がありません"
 check_git_version
 WORK=$(mktemp -d) || die "一時フォルダを作れません"
@@ -153,4 +162,17 @@ while IFS= read -r line || [ -n "$line" ]; do
         break
     fi
 done <"$WORK/records"
+
+if [ "$answer" != match ] && [ -n "$CI_RECORDS" ]; then
+    CI_RECORD='^([0-9a-f]{40,64}) ([0-9a-f]{40,64})$'
+    while IFS= read -r line || [ -n "$line" ]; do
+        line=${line%$'\r'}
+        [[ "$line" =~ $CI_RECORD ]] || continue
+        answer=mismatch
+        if fits "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"; then
+            answer=match
+            break
+        fi
+    done <"$CI_RECORDS"
+fi
 echo "$answer"

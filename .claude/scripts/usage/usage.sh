@@ -3,8 +3,8 @@
 # 集計の入口のコマンド
 #
 # 使い方: bash .claude/scripts/usage/usage.sh <サブコマンド> [引数] [--session <ID>]
-#   mark <spec-fix|same-failure|switch-to-spec|spec-review-end> [--stage <段階>] [--issue <N>]
-#     往復と手戻りの印と、spec の審査が終わった印(spec-review-end)を marks.jsonl に1行足す。標準出力には何も出さない
+#   mark same-failure [--issue <N>]
+#     往復と手戻りの印を marks.jsonl に1行足す。標準出力には何も出さない
 #   pending
 #     まだ出していない Issue と、一覧か案の索引への書き込みが残った Issue の番号を
 #     {"issues":[<番号>, ...]} の1行で出す
@@ -19,14 +19,14 @@
 #     一覧の行と案の索引を足し直して 2 で終わる。集計のコメントを書けたら、一覧か案の索引に書けなくても 0 で終わり、
 #     {"failed":[書けなかった書き込み],"owner":"yes|no|unknown","proposals":[案の ID],"url":<集計のコメントの URL>} の1行を出す
 #   proposals
-#     まだ答えていない案を、github.pl proposals-open の JSON の1行で出す
+#     まだ起票していない案を、github.pl proposals-open の JSON の1行で出す
 #   proposal <案の ID> filed|declined
 #     案を、案の索引と issues/<N>.json の proposals_pending から外す
 #   owner yes|no
 #     state.json の owner を真か偽にする
 #   session-context
-#     会話の始めのフックが Claude の文脈に入れる、まだ出していない集計と、まだ答えていない案を知らせる文を、1行ずつ出す。
-#     gh は読むだけに使う。gh が失敗するか10秒を超えたときと、仕組みが main に入った時刻を取れないときは、何も出さずに 0 で終わる
+#     会話の始めのフックが Claude の文脈に入れる、まだ出していない集計と、まだ起票していない案を知らせる文を、1行ずつ出す。
+#     gh は読むだけに使う。gh が失敗するか25秒を超えたときと、仕組みが main に入った時刻を取れないときは、何も出さずに 0 で終わる
 # GitHub からの読み取りが通信の失敗で失敗したら、session-context のほかは、5秒、10秒、20秒と待って3回まで読み直す(read-retry.pl)。
 # GitHub への書き込みはやり直さない
 # --session <ID> は、並行作業の仕組みが会話の始めに渡す、その会話の ID である。どのサブコマンドも受ける。
@@ -164,18 +164,11 @@ edit_issue() {
 }
 
 cmd_mark() {
-    local kind=${1-} stage='' issue='' branch
-    case "$kind" in
-    spec-fix | same-failure | switch-to-spec | spec-review-end) shift ;;
-    *) fail "mark の種類を spec-fix・same-failure・switch-to-spec・spec-review-end のどれかにする。" ;;
-    esac
+    local kind=${1-} issue='' branch
+    [ "$kind" = same-failure ] || fail "mark の種類を same-failure にする。"
+    shift
     while [ $# -gt 0 ]; do
         case "$1" in
-        --stage)
-            [ $# -ge 2 ] && [ -n "$2" ] || fail "--stage のあとに段階の名前が無い。"
-            stage=$2
-            shift 2
-            ;;
         --issue)
             [ $# -ge 2 ] || fail "--issue のあとに Issue の番号が無い。"
             # report.pl の issue_no と同じく、0で始まらない10桁までの数だけを受ける
@@ -191,14 +184,13 @@ cmd_mark() {
         branch=$(cd "$TOP" && bash "$HERE/../gate-work/gate-work.sh" git rev-parse --abbrev-ref HEAD 2>/dev/null) || branch=
     ensure_state
     perl -MJSON::PP -e '
-        my ($f, $session, $kind, $stage, $issue, $branch) = @ARGV;
+        my ($f, $session, $kind, $issue, $branch) = @ARGV;
         my $row = { ts => time, session => length $session ? $session : undef, kind => $kind,
-            stage => length $stage ? $stage : undef, issue => length $issue ? $issue + 0 : undef,
-            branch => length $branch ? $branch : undef };
+            issue => length $issue ? $issue + 0 : undef, branch => length $branch ? $branch : undef };
         open(my $fh, ">>:raw", $f) or exit 1;
         my $ok = print $fh JSON::PP->new->canonical->encode($row), "\n";
         close($fh) && $ok or exit 1;
-    ' "$STATE/marks.jsonl" "$SESSION" "$kind" "$stage" "$issue" "$branch" || fail "$STATE/marks.jsonl に印を書けなかった。"
+    ' "$STATE/marks.jsonl" "$SESSION" "$kind" "$issue" "$branch" || fail "$STATE/marks.jsonl に印を書けなかった。"
 }
 
 cmd_pending() {
@@ -212,28 +204,77 @@ cmd_pending() {
     pending_select "$sys" pending
 }
 
-# まだ出していない Issue と、一覧か案の索引への書き込みが残った Issue を、{"issues":[...]} の1行で出す: pending_select <仕組みが main に入った時刻> pending|context
-# context のときは、ほかの Issue のうち、出してから7日の間(list_checked_until がいまより後)の Issue を recent に足す。
-# 出していない Issue は、閉じる PR がマージされた Issue だけを出し、閉じる PR が無い Issue には集計しない印を書く
-pending_select() {
-    local sys=$1 mode=$2 since list
-    # GitHub の検索がどの時間帯で日付を読んでも落とさないように、協定世界時の日付の前の日から探す
-    since=$(perl -MTime::Local=timegm -MPOSIX=strftime -e '
+# 仕組みが main に入った時刻の、協定世界時の日付の前の日を出す: search_since <仕組みが main に入った時刻>
+# GitHub の検索がどの時間帯で日付を読んでも落とさないように、前の日から探す
+search_since() {
+    perl -MTime::Local=timegm -MPOSIX=strftime -e '
         my ($y, $mo, $d, $h, $mi, $s, $z, $sg, $oh, $om) = $ARGV[0] =~ /\A(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(Z|([+-])(\d\d):(\d\d))\z/ or exit 1;
         my $t = timegm($s, $mi, $h, $d, $mo - 1, $y);
         $t -= ($sg eq "+" ? 1 : -1) * ($oh * 3600 + $om * 60) if $z ne "Z";
         print strftime("%Y-%m-%d", gmtime($t - 86400));
-    ' "$sys") || fail "仕組みが main に入った時刻 $sys を読めなかった。"
+    ' "$1" || fail "仕組みが main に入った時刻 $1 を読めなかった。"
+}
+
+# 指定した日からあとにマージされた PR の本文を、JSON の配列で出す: merged_prs <日付>
+merged_prs() {
+    perl "$RETRY" gh pr list --state merged --base main --search "merged:>=$1" --limit 1000 --json body --jq "$PR_BODY_JQ"
+}
+
+# 手元の集計の記録から、受け持ちの出来事がある Issue の番号を、1行に1つずつ出す。
+# report.pl の recv_issue と同じく、recv の行と、Issue の番号がある start の段階の印を数える
+recv_issues() {
+    perl -MJSON::PP -e '
+        my $dir = "$ARGV[0]/extract";
+        my $J = JSON::PP->new->utf8;
+        # glob はパスの空白で区切るので、extract.pl と report.pl と同じく opendir で読む
+        my (@files, %recv);
+        if (opendir(my $dh, $dir)) {
+            @files = grep { /\.jsonl\z/ } readdir $dh;
+            closedir $dh;
+        }
+        for my $f (@files) {
+            open(my $fh, "<:raw", "$dir/$f") or next;
+            while (my $l = <$fh>) {
+                next if index($l, "\"recv\"") < 0 && index($l, "\"start\"") < 0;
+                my $r = eval { $J->decode($l) };
+                next unless ref $r eq "HASH";
+                my $k = $r->{k} // "";
+                next unless $k eq "recv" || ($k eq "stage" && ($r->{name} // "") eq "start");
+                next unless defined $r->{issue} && !ref $r->{issue} && $r->{issue} =~ /\A[1-9][0-9]{0,9}\z/;
+                $recv{ $r->{issue} + 0 } = 1;
+            }
+            close $fh;
+        }
+        print map({ "$_\n" } sort { $a <=> $b } keys %recv) or exit 1;
+        close(STDOUT) or exit 1;
+    ' "$STATE"
+}
+
+# まだ出していない Issue と、一覧か案の索引への書き込みが残った Issue を、{"issues":[...]} の1行で出す: pending_select <仕組みが main に入った時刻> pending|context
+# context のときは、ほかの Issue のうち、出してから7日の間(list_checked_until がいまより後)の Issue を recent に足す。
+# 出していない Issue は、閉じる PR がマージされた Issue だけを出し、閉じる PR が無い Issue には集計しない印を書く
+pending_select() {
+    local sys=$1 mode=$2 since list recv_pid
+    since=$(search_since "$sys") || exit 1
     ensure_state
-    list=$(perl "$RETRY" gh issue list --state closed --search "closed:>=$since" --limit 200 --json number,closedAt 2>"$STATE/.gh-err.$$") || {
+    # 記録が増えるほど時間がかかるので、GitHub から読む間に、受け持ちの出来事がある Issue を探しておく
+    recv_issues >"$STATE/.recv.$$" 2>/dev/null &
+    recv_pid=$!
+    # --search を付けると、GitHub の検索は1000件までしか返さないので、閉じた Issue を全部読み、閉じた時刻は下の perl で絞る
+    list=$(perl "$RETRY" gh issue list --state closed --limit 100000 --json number,closedAt 2>"$STATE/.gh-err.$$") || {
         local why
         why=$(tail -n 1 "$STATE/.gh-err.$$" 2>/dev/null)
-        rm -f "$STATE/.gh-err.$$"
+        wait "$recv_pid"
+        rm -f "$STATE/.gh-err.$$" "$STATE/.recv.$$"
         fail "閉じた Issue を gh issue list で読めなかった(${why:-理由の出力なし})。"
     }
     rm -f "$STATE/.gh-err.$$"
+    wait "$recv_pid" || {
+        rm -f "$STATE/.recv.$$"
+        fail "受け持ちの出来事がある Issue を、集計の記録から探せなかった。"
+    }
     printf '%s' "$list" | perl -MJSON::PP -MTime::Local=timegm -e '
-        my ($state, $sys, $mode) = @ARGV;
+        my ($state, $sys, $mode, $recvf) = @ARGV;
         my $J = JSON::PP->new->utf8->canonical;
         sub epoch {
             my ($v) = @_;
@@ -254,27 +295,8 @@ pending_select() {
         my $issues = eval { $J->decode(do { local $/; <STDIN> }) };
         die "gh issue list の出力を JSON の配列として読めなかった\n" unless ref $issues eq "ARRAY";
         my $from = epoch($sys);
-        # 受け持ちの出来事がある Issue。report.pl の recv_issue と同じく、recv の行と、Issue の番号がある start の段階の印を数える
-        # glob はパスの空白で区切るので、extract.pl と report.pl と同じく opendir で読む
-        my %recv;
-        my @files;
-        if (opendir(my $dh, "$state/extract")) {
-            @files = map { "$state/extract/$_" } sort grep { /\.jsonl\z/ } readdir $dh;
-            closedir $dh;
-        }
-        for my $f (@files) {
-            open(my $fh, "<:raw", $f) or next;
-            while (my $l = <$fh>) {
-                next if index($l, "\"recv\"") < 0 && index($l, "\"start\"") < 0;
-                my $r = eval { $J->decode($l) };
-                next unless ref $r eq "HASH";
-                my $k = $r->{k} // "";
-                next unless $k eq "recv" || ($k eq "stage" && ($r->{name} // "") eq "start");
-                next unless defined $r->{issue} && !ref $r->{issue} && $r->{issue} =~ /\A[1-9][0-9]{0,9}\z/;
-                $recv{ $r->{issue} + 0 } = 1;
-            }
-            close $fh;
-        }
+        open(my $rh, "<", $recvf) or die "受け持ちの出来事がある Issue の番号を読めなかった\n";
+        my %recv = map { /\A([0-9]+)\n\z/ ? ($1 => 1) : () } <$rh>;
         my (%out, %recent, %check);
         for my $i (@$issues) {
             next unless ref $i eq "HASH" && defined $i->{number} && !ref $i->{number} && $i->{number} =~ /\A[1-9][0-9]{0,9}\z/;
@@ -298,18 +320,23 @@ pending_select() {
         my $o = { issues => [ map { $_ + 0 } sort { $a <=> $b } keys %out ], check => \%check };
         $o->{recent} = [ map { $_ + 0 } sort { $a <=> $b } keys %recent ] if $mode eq "context";
         print $J->encode($o), "\n";
-    ' "$STATE" "$sys" "$mode" >"$STATE/.sel.$$" 2>"$STATE/.perl-err.$$" || {
+    ' "$STATE" "$sys" "$mode" "$STATE/.recv.$$" >"$STATE/.sel.$$" 2>"$STATE/.perl-err.$$" || {
         local why
         why=$(tail -n 1 "$STATE/.perl-err.$$" 2>/dev/null)
-        rm -f "$STATE/.perl-err.$$" "$STATE/.sel.$$"
+        rm -f "$STATE/.perl-err.$$" "$STATE/.sel.$$" "$STATE/.recv.$$"
         fail "まだ出していない Issue を決められなかった(${why:-理由の出力なし})。"
     }
-    rm -f "$STATE/.perl-err.$$"
+    rm -f "$STATE/.perl-err.$$" "$STATE/.recv.$$"
     # 受け持ちの出来事で選んだ Issue があるときだけ、仕組みが入った日の前の日からマージされた PR を読む。
     # PR を通らずに閉じた Issue を、閉じる PR がマージされたと知らせないためである
     printf '[]\n' >"$STATE/.prs.$$"
+    # context のときは、context_body が先に動かした読み取り(prs_pid)が書き終えるのを待って使う
     if ! grep -q '"check":{}' "$STATE/.sel.$$"; then
-        perl "$RETRY" gh pr list --state merged --base main --search "merged:>=$since" --limit 1000 --json body --jq "$PR_BODY_JQ" >"$STATE/.prs.$$" 2>"$STATE/.gh-err.$$" || {
+        if [ "$mode" = context ]; then
+            wait "$prs_pid" && cat "$STATE/.ctx-prs.$$" >"$STATE/.prs.$$"
+        else
+            merged_prs "$since" >"$STATE/.prs.$$" 2>"$STATE/.gh-err.$$"
+        fi || {
             local why
             why=$(tail -n 1 "$STATE/.gh-err.$$" 2>/dev/null)
             rm -f "$STATE/.gh-err.$$" "$STATE/.sel.$$" "$STATE/.prs.$$"
@@ -405,7 +432,7 @@ cmd_draft() {
 
     # 2〜3. PR と Issue を、report.pl の collect_prs と同じ gh のコマンドで読む
     checked "gh で PR の一覧を読めなかった" \
-        perl "$RETRY" gh pr list --state all --base main --limit 1000 --json number,state,body,headRefName,mergedAt,mergeCommit --jq "$PR_BODY_JQ" >"$prs"
+        perl "$RETRY" gh pr list --state all --base main --limit 100000 --json number,state,body,headRefName,mergedAt,mergeCommit --jq "$PR_BODY_JQ" >"$prs"
     checked "gh で Issue $n を読めなかった" perl "$RETRY" gh issue view "$n" --json state,closedAt >"$issue"
     # report.pl の collect_prs と同じ決まりで Issue の PR を選び、判定を「種類 タブ 閉じる PR の mergeCommit タブ closedAt」の1行で出す。
     # 空の欄は - にする(read がタブの続きを1つにまとめるため)
@@ -650,11 +677,12 @@ cmd_publish() {
     printf '%s\n' "$result"
 }
 
-# 会話の始めのフックが文脈に入れる文の行を出す。gh が失敗するか待つ上限(10秒)を超えたら、何も出さずに 0 で終わる。
+# 会話の始めのフックが文脈に入れる文の行を出す。gh が失敗するか待つ上限(25秒)を超えたら、何も出さずに 0 で終わる。
+# 待つ上限は、.claude/settings.json の SessionStart の usage-hook.sh の timeout(30秒)より短くする。
 # 本体を別のプロセスのグループで動かし、上限を超えたら、本体が呼んだ gh ごと止める。テストだけが KP_USAGE_TEST_CONTEXT_TIMEOUT で上限を短くする
 cmd_session_context() {
     [ $# -eq 0 ] || fail "session-context は引数を受けない。"
-    local sys limit=10
+    local sys limit=25
     # 仕組みが main に入った時刻を取れないときは、gh を呼ばずに終わる
     sys=$(system_time 2>/dev/null) || return 0
     [ -n "$sys" ] || return 0
@@ -679,6 +707,8 @@ cmd_session_context() {
             kill "KILL", -$pid, $pid;
             exit 0;
         }
+        # 本体が終わりを待たなかった読み取りが残っていれば止める
+        kill "KILL", -$pid;
         print $out;
     ' "$limit" env KP_USAGE_CONTEXT_BODY=1 bash "$HERE/usage.sh" session-context
 }
@@ -695,9 +725,32 @@ owner_state() {
     ' "$STATE/state.json"
 }
 
-# session-context の本体。失敗したら 1 で終わり、cmd_session_context が何も出さない
+# list_checked_until がいまより後の Issue の記録が、1つでもあるかを返す(0 = ある)
+has_recent_issue() {
+    perl -MJSON::PP -MPOSIX=strftime -e '
+        my $dir = "$ARGV[0]/issues";
+        my $now = strftime("%Y-%m-%dT%H:%M:%SZ", gmtime);
+        opendir(my $dh, $dir) or exit 1;
+        for my $f (grep { /\A[0-9]+\.json\z/ } readdir $dh) {
+            open(my $fh, "<:raw", "$dir/$f") or next;
+            local $/;
+            my $t = <$fh> // "";
+            next if index($t, "\"list_checked_until\"") < 0;
+            my $d = eval { JSON::PP->new->utf8->decode($t) };
+            my $u = ref $d eq "HASH" ? $d->{list_checked_until} : undef;
+            next unless defined $u && !ref $u;
+            # 協定世界時の Z の形でなければ、読む側に倒す
+            exit 0 if $u !~ /\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\z/ || $u gt $now;
+        }
+        exit 1;
+    ' "$STATE"
+}
+
+# session-context の本体。失敗したら 1 で終わり、cmd_session_context が何も出さない。
+# 記録と閉じた Issue が増えても上限に届かないように、GitHub からの読み取りと手元の記録の読み取りを同時に動かし、使うときにだけ終わりを待つ。
+# 使わなかった読み取りの失敗は、知らせを止めない
 context_body() {
-    local sys owner
+    local sys owner since rows props prs_pid rows_pid="" props_pid=""
     sys=$(system_time) || exit 1
     [ -n "$sys" ] || exit 0
     ensure_state
@@ -705,19 +758,39 @@ context_body() {
     find "$STATE" -maxdepth 1 -name '.ctx-*' -mmin +10 -exec rm -f {} + 2>/dev/null
     # 止められた本体の pending_select と、止められた draft と publish が残した一時ファイルも消す。
     # draft は会話の記録を抜き出す間も一時ファイルを持つので、使い終えたとみなすまでを長めの60分にする
-    find "$STATE" -maxdepth 1 \( -name '.sel.*' -o -name '.prs.*' -o -name '.perl-err.*' -o -name '.gh-err.*' \
+    find "$STATE" -maxdepth 1 \( -name '.sel.*' -o -name '.recv.*' -o -name '.prs.*' -o -name '.perl-err.*' -o -name '.gh-err.*' \
         -o -name '.err.*' -o -name '.draft-*' \) -mmin +60 -exec rm -f {} + 2>/dev/null
-    trap 'rm -f "$STATE/.ctx-sel.$$" "$STATE/.ctx-rows.$$" "$STATE/.ctx-props.$$"' EXIT
-    pending_select "$sys" context >"$STATE/.ctx-sel.$$" || exit 1
-    printf '[]\n' >"$STATE/.ctx-rows.$$"
-    printf '[]\n' >"$STATE/.ctx-props.$$"
+    trap 'rm -f "$STATE/.ctx-sel.$$" "$STATE/.ctx-none.$$" "$STATE/.ctx-prs.$$" "$STATE/.ctx-rows.$$" "$STATE/.ctx-props.$$"' EXIT
+    # 読まなかった一覧と案の代わりに渡す、空の配列
+    rows="$STATE/.ctx-none.$$"
+    props="$rows"
+    printf '[]\n' >"$rows"
+    since=$(search_since "$sys") || exit 1
+    merged_prs "$since" >"$STATE/.ctx-prs.$$" 2>/dev/null &
+    prs_pid=$!
     # 出してから7日の間の Issue があるときだけ、一覧の行を読む
-    if ! grep -q '"recent":\[\]' "$STATE/.ctx-sel.$$"; then
-        github list-read >"$STATE/.ctx-rows.$$" || exit 1
+    if has_recent_issue; then
+        github list-read >"$STATE/.ctx-rows.$$" 2>/dev/null &
+        rows_pid=$!
     fi
     owner=$(owner_state)
     if [ "$owner" != no ]; then
-        github proposals-open >"$STATE/.ctx-props.$$" || exit 1
+        github proposals-open >"$STATE/.ctx-props.$$" 2>/dev/null &
+        props_pid=$!
+    fi
+    pending_select "$sys" context >"$STATE/.ctx-sel.$$" || exit 1
+    if ! grep -q '"recent":\[\]' "$STATE/.ctx-sel.$$"; then
+        rows="$STATE/.ctx-rows.$$"
+        if [ -n "$rows_pid" ]; then
+            wait "$rows_pid" || exit 1
+        else
+            # 調べたあとに、ほかの会話が集計を出した
+            github list-read >"$rows" || exit 1
+        fi
+    fi
+    if [ -n "$props_pid" ]; then
+        props="$STATE/.ctx-props.$$"
+        wait "$props_pid" || exit 1
     fi
     perl -MJSON::PP -e '
         my ($state, $self, $rowsf, $owner, $propsf) = @ARGV;
@@ -756,12 +829,12 @@ context_body() {
         my @open = grep { ref $_ eq "HASH" && defined $_->{id} && defined $_->{issue} } @$props;
         if ($owner eq "yes") {
             print "[usage] 会話の相手: 所有者\n";
-            print "[usage] まだ答えていない直す案がある: ", join("、", map { "$_->{id}（Issue #$_->{issue}）" } @open),
-                "。usage-report のスキルの『案を尋ねるとき』の手順で、案ごとに起票するかを尋ねる。\n" if @open;
+            print "[usage] まだ起票していない直す案がある: ", join("、", map { "$_->{id}（Issue #$_->{issue}）" } @open),
+                "。usage-report のスキルの『案を起票するとき』の手順で、所有者に尋ねずに案ごとに起票する。\n" if @open;
         } elsif ($owner eq "unknown" && @open) {
             print "[usage] この PC で Claude と話す人が所有者かどうかが、まだ決まっていない。usage-report のスキルの『所有者かを尋ねるとき』の手順で尋ねる。\n";
         }
-    ' "$STATE" "$STATE/.ctx-sel.$$" "$STATE/.ctx-rows.$$" "$owner" "$STATE/.ctx-props.$$" || exit 1
+    ' "$STATE" "$STATE/.ctx-sel.$$" "$rows" "$owner" "$props" || exit 1
 }
 
 cmd_proposals() {

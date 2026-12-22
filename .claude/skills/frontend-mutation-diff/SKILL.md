@@ -4,7 +4,7 @@ description: frontend の PR ごとの変異テスト(検査「Frontend Mutation
 
 # frontend-mutation-diff
 
-frontend の PR ごとの変異テストは、PR で変えた行に重なる変異だけを測る。検査のワークフローは `.github/workflows/frontend-mutation-diff.yaml`、Issue を作るのは `.github/workflows/frontend-mutation-issue.yaml` と `.github/workflows/frontend-mutation-trial-issue.yaml` である。仕様は `.kiro/specs/frontend-pr-diff-mutation-check/` にある。
+frontend の PR ごとの変異テストは、PR で変えた行に重なる変異だけを測る。検査のワークフローは `.github/workflows/frontend-mutation-diff.yaml`、Issue を作るのは `.github/workflows/frontend-mutation-issue.yaml` と `.github/workflows/frontend-mutation-trial-issue.yaml` である。動きの説明は、それぞれのワークフローと、ワークフローが呼ぶスクリプトの冒頭にある。
 
 このスキルは、次の2種類の Issue の進め方を決める。着手の入口は、ほかの Issue と同じく `/start` である。
 

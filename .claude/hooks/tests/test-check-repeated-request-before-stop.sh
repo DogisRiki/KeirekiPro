@@ -48,6 +48,7 @@ row() { # <種類> <文>
             owner_old => sub { $user->() },
             notice => sub { $user->(origin => $notice) },
             notice_old => sub { $user->() },
+            handback => sub { $user->(isMeta => JSON::PP::true, origin => { kind => "peer" }) },
             summary => sub { $user->(isCompactSummary => JSON::PP::true) },
             stop_hook => sub { $user->(isMeta => JSON::PP::true, rowSource => "hook") },
             claude => sub { $said->() },
@@ -175,6 +176,16 @@ row notice_old '<agent-message from="a1">
 </agent-message>'
 expect "補助役の報告への返事でも止める" 2 "$AGAIN"
 
+HANDBACK='Another Claude session sent a message:
+<agent-message from="a1">
+[Subagent hand-back] 報告
+</agent-message>'
+new_log
+row owner 'しました'
+row claude "$FIRST"
+row handback "$HANDBACK"
+expect "補助役が仕事を返した報告(isMeta の行)への返事でも止める" 2 "$AGAIN"
+
 echo "--- 通す返事"
 after_request
 expect "終わったことだけの1行の返事を通す" 0 '作業の集計が終わりました。お願いは上のままです。'
@@ -236,22 +247,119 @@ row helper "$FIRST"
 row notice "$NOTICE"
 expect "補助役の会話の文とは比べない" 0 "$AGAIN"
 
-echo "--- 所有者に決めてもらう問い"
+echo "--- 答えを待っている問い"
 QUESTION='## 決めてほしいこと
 
 design を直してよいかを決めてください。直すと、審査をもう一度行います。'
 after_request "$QUESTION"
-expect "「決めて」の見出しの問いの繰り返しを通す" 0 "品質チェックが終わりました。
+expect "通知への返事に、「決めて」の見出しの同じ問いがあれば止める" 2 "品質チェックが終わりました。
 
 $QUESTION"
 
-PLAN='## 判断: spec を作らずに実装する
+PLAN='## 判断: 実装する
 
 ## してほしいこと
 
 上の判断を読み、よければ「進めて」と返事をしてください。返事を受けるまで、実装を始めません。'
 after_request "$PLAN"
-expect "着手の判断の返事の繰り返しを通す" 0 "$PLAN"
+expect "通知への返事に、着手の判断への同じ返事の求めがあれば止める" 2 "$PLAN"
+
+# Issue 1281 の着手の会話で、同じ2つの問いが3回出たときの返事を縮めたもの
+QUESTIONS='## 判断: 実装する
+
+AIは、作業ブランチを最新の main から作りました。
+
+## 問い
+1. Claude が起票したあとに、所有者の画面に何を出すか
+   - 決まること: 起票のたびに、所有者の画面に出る中身
+   - 推奨: Issueの番号と題名のほかに、着手のときに打つ 「/start #<番号>」 のコマンドを1つだけ出します。
+2. 作業の途中で、まだ直していないセキュリティの穴を Claude が見つけたときに起票するか
+   - 決まること: 穴を見つけたときに、Claude が起票するのか、チャットにだけ書くのか
+   - 推奨: Claude は起票せず、今と同じくチャットにだけ書きます。
+
+「全部推奨で」のように、まとめて答えてもかまいません。
+
+## してほしいこと
+上の2つの問いに答えてください。AIは、答えをIssue 1281 の本文の「決めた方式」に書き足してから実装を始めます。'
+REPEAT='Issue 696 の項目に1つチェックを付けました。PR #1271 の実行の記録で確かめました。
+
+## 問い
+1. Claude が起票したあとに、所有者の画面に何を出すか
+   - 決まること: 起票のたびに、所有者の画面に出る中身
+   - 推奨: Issueの番号と題名のほかに、着手のときに打つ 「/start #<番号>」 のコマンドを1つだけ出します。
+2. 作業の途中で、まだ直していないセキュリティの穴を Claude が見つけたときに起票するか
+   - 決まること: 穴を見つけたときに、Claude が起票するのか、チャットにだけ書くのか
+   - 推奨: Claude は起票せず、今と同じくチャットにだけ書きます。
+
+上の2つの問いに答えてください。AIは、答えをIssue 1281 の本文の「決めた方式」に書き足してから実装を始めます。'
+POINTER='Issue 696 の項目に1つチェックを付けました。PR #1271 の実行の記録で確かめました。
+
+Issue 1281 の2つの問いへの答えを、上の返事で待っています。1つは起票のあとに画面に出す中身、もう1つはセキュリティの穴を起票するかです。'
+
+new_log
+row owner '/start #1281'
+row claude "$QUESTIONS"
+row notice "$NOTICE"
+expect "補助役の終わりの通知への返事に、同じ2つの問いがあれば止める" 2 "$REPEAT"
+expect "通知への返事で、問いが何についての問いかを1行で書いたものは通す" 0 "$POINTER"
+expect "問いの1つだけを全文でもう一度書いても止める" 2 'Issue 696 の点検が終わりました。
+
+## 問い
+1. Claude が起票したあとに、所有者の画面に何を出すか
+   - 決まること: 起票のたびに、所有者の画面に出る中身
+   - 推奨: Issueの番号と題名のほかに、着手のときに打つ 「/start #<番号>」 のコマンドを1つだけ出します。'
+expect "前の問いと違う新しい問いは通す" 0 'Issue 696 の点検で、別のことを決める必要が出ました。
+
+## 問い
+1. Claude が Issue 696 の項目を消してよいか
+   - 決まること: 確かめる機会が来ない項目を、一覧に残すかどうか
+   - 推奨: 消さずに残します。
+
+「全部推奨で」のように、まとめて答えてもかまいません。
+
+## してほしいこと
+上の問いに答えてください。AIは、答えをIssue 1281 の本文の「決めた方式」に書き足してから実装を始めます。'
+
+new_log
+row owner '/start #1281'
+row claude "$QUESTIONS"
+row handback "$HANDBACK"
+expect "補助役が仕事を返した報告への返事に、同じ2つの問いがあれば止める" 2 "$REPEAT"
+
+new_log
+row owner '/start #1281'
+row claude "$QUESTIONS"
+row owner 'kihyou'
+expect "所有者が別のことを頼んだあとの返事に、同じ2つの問いがあれば止める" 2 "Issue を1件起票しました。
+
+$REPEAT"
+expect "所有者が別のことを頼んだあとの返事で、問いが何についての問いかを1行で書いたものは通す" 0 "Issue を1件起票しました。
+
+$POINTER"
+
+new_log
+row owner '/start #1281'
+row claude "$QUESTIONS"
+row owner 'kihyou'
+row stop_hook "Stop hook feedback:
+[command hook 6]: $TAG この返事に、前の返事で所有者に出した問いと同じ問いがある。"
+expect "同じ返答で1回止めたあとは、問いを全文で書いても通す" 0 "$REPEAT"
+
+new_log
+row owner '/start #1281'
+row claude '調べています。'
+row claude "$QUESTIONS"
+row owner '全部推奨'
+row claude 'Issue の本文に書き足しました。'
+row owner 'まだ?'
+expect "所有者の入力の直前の返事より前の問いとは比べない" 0 "$REPEAT"
+
+new_log
+row owner '/start #1281'
+row claude "$QUESTIONS"
+row owner 'kihyou'
+row queued_owner '問いをもう一度見せて'
+expect "返答の途中で所有者の入力が届いたときは、問いを全文で書いても通す" 0 "$REPEAT"
 
 echo "--- 記録を読めないとき"
 run_hook "$AGAIN" "$TMP_ROOT/none.jsonl"

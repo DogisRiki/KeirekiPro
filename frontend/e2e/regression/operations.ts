@@ -448,17 +448,16 @@ export const operations: Operation[] = [
         },
     },
     {
-        name: "403 で最初の画面に移る",
+        name: "403 で今の画面に残り、通知を出す",
         fixture: () =>
             respond({
-                // 最初の画面に移ったあとの確認には、ログインしていない答えを返す
-                "GET /api/users/me": inOrder(userReply(), unauthorized),
+                "GET /api/users/me": userReply(),
                 "GET /api/resumes": { status: 403, json: { message: "Forbidden" } },
             }),
         run: async (page) => {
             await open(page, "/resume/list");
-            await expect(page.getByRole("button", { name: "無料で始める", exact: true })).toBeVisible();
-            await expect(page).toHaveURL(`${APP_ORIGIN}/`);
+            await expectNotification(page, "操作を受け付けられませんでした。ページを再読み込みして、もう一度お試しください。");
+            await expect(page).toHaveURL(`${APP_ORIGIN}/resume/list`);
         },
     },
     {

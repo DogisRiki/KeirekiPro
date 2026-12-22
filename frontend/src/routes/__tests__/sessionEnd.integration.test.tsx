@@ -29,6 +29,13 @@ const userA: User = {
 };
 const userB: User = { ...userA, id: "user-b", email: "b@example.com", username: "利用者B" };
 
+/**
+ * ログインの画面は、初めて出すときにファイルを読み込む。テストの全体を流して重いときは、読み込みが既定の待ち時間の1秒を超えるので、長く待つ
+ */
+const LOGIN_SCREEN_TIMEOUT = 5000;
+/** テストの1件の待ち時間。ログインの画面を待つ時間に、ほかの操作の時間を足す */
+const TEST_TIMEOUT = 15000;
+
 const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -59,7 +66,7 @@ const resumeOf = (resumeName: string) => ({
     selfPromotions: [],
 });
 
-describe("ログアウトしたあとの画面", () => {
+describe("ログアウトしたあとの画面", { timeout: TEST_TIMEOUT }, () => {
     /** Cookie の代わりに、backend から見たログイン中の利用者を覚える */
     let session: User | null;
     /** 職務経歴書の一覧の答え。待たせるときは差し替える */
@@ -82,6 +89,8 @@ describe("ログアウトしたあとの画面", () => {
         await user.click(await screen.findByText(userA.username));
         await user.click(await screen.findByRole("menuitem", { name: /ログアウト/ }));
     };
+
+    const findLoginEmail = () => screen.findByLabelText(/メールアドレス/, {}, { timeout: LOGIN_SCREEN_TIMEOUT });
 
     beforeEach(() => {
         resetStoresAndMocks([]);
@@ -125,7 +134,7 @@ describe("ログアウトしたあとの画面", () => {
 
         await logout(user);
 
-        const email = await screen.findByLabelText(/メールアドレス/);
+        const email = await findLoginEmail();
         expect(router.state.location.pathname).toBe(paths.login);
         expect(screen.queryByText(/利用者A/)).not.toBeInTheDocument();
         expect(useResumeStore.getState().isDirty).toBe(false);
@@ -161,7 +170,7 @@ describe("ログアウトしたあとの画面", () => {
         await waitFor(() => expect(deliverLate).toBeDefined());
 
         await logout(user);
-        const email = await screen.findByLabelText(/メールアドレス/);
+        const email = await findLoginEmail();
         resumeList = () => json(resumeListOf("利用者Bの経歴書"));
         await user.type(email, userB.email ?? "");
         await user.type(screen.getByLabelText("パスワード", { selector: "input" }), "password");

@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # =====================================================================
 # claude-auto-fix の仕組みのスクリプトが source して使う共通の関数
-# (design.md の lib-claude-auto-fix.sh の節。読み込むと関数を定義するだけで、何も動かさない)
+# (読み込むと関数を定義するだけで、何も動かさない)
 #
 # 関数:
 #   target_key <種類> <組の JSON>
@@ -20,6 +20,9 @@
 #       開いている Claude の変更の PR の一覧を JSON の配列で出す
 #   claude_pr <種類> <key>
 #       同じ key の開いている Claude の変更の PR を JSON で出す。無ければ空を出す
+#   dependabot_retry <Dependabot の PR の番号>  < 本文とコメントの一覧の JSON
+#       直せなかったことを知らせる Issue が開いている Dependabot の PR に、もう一度 Claude を動かすかを
+#       retry(動かす)・unchanged・limit・unknown(動かさない)のどれかで出す
 #   recent_outcomes
 #       直近4日の対象ごとの実行の結果のファイルを JSON の配列で出す
 #   key_issues [<閉じた日時の下限>]  < Issue の一覧の JSON
@@ -246,7 +249,7 @@ CAF_KEY_MARKER="<!-- claude-auto-fix-key -->"
 # CAF_CHECK_WORKFLOWS: 必須の検査を持つワークフローの名前の配列
 export CAF_CHECK_WORKFLOWS='["CI Workflow","Guardrails","Dependency Gate","Pre-merge Check","Dependency Review","Terraform","Container Image Vulnerability Scan","CodeQL","Vulnerability Review"]'
 # CAF_UNFIXABLE_CHECKS: 承認を待たないが、CI の中の Claude が直しても緑にならない必須の検査の名前の配列。
-#   dependency-review は脆弱性のある依存を足した PR を赤にし、vuln-review は PC の会話で審査の記録を付けるまで赤のままである
+#   dependency-review は脆弱性のある依存を足した PR を赤にし、vuln-review は CI の審査で指摘があったか審査が済まなかった PR を赤にし、指摘は非公開のリポジトリにだけあるので、自動の修正では直さない
 export CAF_UNFIXABLE_CHECKS='["dependency-review","vuln-review"]'
 # CAF_RERUN_WITH_GATED: 承認を待つ検査を一緒に動かし直さないと動かし直せない必須の検査の名前の配列。
 #   ジョブを1つ動かし直すと、GitHub はそのジョブに needs で頼るジョブもすべて動かし直す。
@@ -331,6 +334,62 @@ claude_pr() {
     branch=$(jq -r .branch <<<"$names")
     prs=$(claude_prs) || return 1
     jq -c --arg b "$branch" 'map(select(.branch == $b)) | first // empty' <<<"$prs"
+}
+
+# 同じ Dependabot の PR を直せなかった回数の上限。この回数に達したら、main が変わっても自動では動かさない
+CAF_UNFIXED_LIMIT=3
+
+# dependabot_retry <Dependabot の PR の番号>  < 本文とコメントの一覧の JSON(状態が unfixed の知らせの Issue)
+#   retry      最後に直せなかった実行の時点の main から、今の main までに、関わるファイルが変わった
+#   unchanged  関わるファイルが変わっていない
+#   limit      直せなかった回数が CAF_UNFIXED_LIMIT に達した
+#   unknown    知らせの目印に、main のコミットの SHA(欄 main)が無い
+#   関わるファイルは、この仕組みのファイルと、PR が変えるファイルと最上位のフォルダが同じファイルである。
+#   main の変化を問わずに動かすと、直せない PR に毎日 Claude を動かし続けるためである。
+#   GitHub が返す、変わったファイルの一覧は300件までなので、300件あれば関わるファイルが変わったとみなす
+dependabot_retry() {
+    local n="$1" repo list count latest main tops raw out
+    [[ "$n" =~ ^[1-9][0-9]*$ ]] || {
+        _caf_fail "Dependabot の PR の番号の形が違います"
+        return 1
+    }
+    repo=$(_caf_repo) || return 1
+    list=$(cat)
+    latest=$(latest_marker issue "key=dependabot:${n}" kind=unfixed <<<"$list") || return 1
+    main=$(jq -r '.main // empty' <<<"${latest:-null}") || return 1
+    if ! [[ "$main" =~ ^[0-9a-f]{40}$ ]]; then
+        echo unknown
+        return 0
+    fi
+    count=$(jq --arg bot "$CAF_BOT_LOGIN" --arg mark "<!-- claude-auto-fix-issue key=dependabot:${n} kind=unfixed " '
+        [.[] | select((.user.login? // "") == $bot and (.body | type) == "string" and (.body | contains($mark)))] | length' \
+        <<<"$list") || return 1
+    if [ "$count" -ge "$CAF_UNFIXED_LIMIT" ]; then
+        echo limit
+        return 0
+    fi
+    raw=$(gh api --paginate --slurp "repos/${repo}/pulls/${n}/files?per_page=100") || {
+        _caf_fail "PR #${n} が変えるファイルを読めません"
+        return 1
+    }
+    tops=$(jq -ce "$_CAF_JQ_PAGES"'pages | map(.filename | split("/")[0]) | unique' <<<"$raw" 2>/dev/null) || {
+        _caf_fail "PR #${n} が変えるファイルの一覧の形が違います"
+        return 1
+    }
+    raw=$(gh api "repos/${repo}/compare/${main}...main") || {
+        _caf_fail "main の変化を読めません"
+        return 1
+    }
+    out=$(jq -r --argjson tops "$tops" '
+        .files | if type == "array" then . else error("x") end
+        | if length >= 300 or any(.[].filename;
+                test("^\\.github/(claude-auto-fix/|scripts/(lib-)?claude-auto-fix|(workflows|actions)/claude-auto-fix)")
+                or (split("/")[0] | IN($tops[])))
+          then "retry" else "unchanged" end' <<<"$raw" 2>/dev/null) || {
+        _caf_fail "main の変化の形が違います"
+        return 1
+    }
+    printf '%s\n' "$out"
 }
 
 # _caf_outcome_from_run <実行の JSON>
@@ -432,7 +491,7 @@ _caf_gomod_version() {
 
 # target_gone <種類> <key> [<期待一覧のファイル>]
 #   対象が消えたかを、消えていれば true、残っていれば false で出す(期待一覧は dependabot で使う)。
-#   見分け方は design.md のデータの形の節の「対象が消えたかの見分け方」の表のとおり:
+#   見分け方は、種類ごとに次のとおり:
 #     npm                     組(部品の名前と修正版)の Dependabot の警告が1つも開いていない
 #     go-stdlib と go-module  main の go.mod の toolchain か部品の版が、組の修正版以上である
 #     codeql                  警告の状態が open でない

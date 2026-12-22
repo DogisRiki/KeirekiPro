@@ -224,7 +224,7 @@ thread_of() {
 run_report() {
     OUT=$(cd "$WORK" && PATH="$BIN:$PATH" GH_TOKEN=t GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o \
         GITHUB_SERVER_URL="$SERVER" GITHUB_RUN_ID="${RUN_ID-4242}" RUNNER_TEMP="$CAP/rt" \
-        GITHUB_STEP_SUMMARY="$CAP/summary" EDIT_OUTCOME="${EDIT-}" CAF_HEAD_SHA="${HEAD_ARG-}" \
+        GITHUB_STEP_SUMMARY="$CAP/summary" EDIT_OUTCOME="${EDIT-}" CAF_HEAD_SHA="${HEAD_ARG-}" GITHUB_SHA="${SHA_ARG-}" \
         JOB_RESULTS="${JOBS-}" \
         bash "$SCRIPT" "$@" 2>"$CAP/err")
     RC=$?
@@ -315,6 +315,20 @@ if want dependabot; then
     expect_eq "種類が dependabot の知らせの Issue を1つ起票する" "$(created_count)" 1
     expect_has "種類が dependabot の知らせの Issue に Dependabot の PR の URL を書く" "$(issue_field 100 body)" "- $BASE_URL/pull/55"
     expect_eq "種類が dependabot の知らせの Issue の題名" "$(issue_field 100 title)" "Claude が直せなかった Dependabot の PR #55 の赤の検査"
+    expect_has "起動したときの main のコミットが分からなければ、目印に欄 main を書かない" "$(issue_field 100 body)" \
+        "<!-- claude-auto-fix-issue key=dependabot:55 kind=unfixed run=4242 -->"
+    MAIN_AT=1234567890123456789012345678901234567890
+    SHA_ARG="$MAIN_AT" run_report notify unfixed dependabot 56 trigger "" '["build"]' "" check-failed ""
+    expect_has "種類が dependabot の目印に、起動したときの main のコミットを書く" "$(issue_field 101 body)" \
+        "<!-- claude-auto-fix-issue key=dependabot:56 kind=unfixed run=4242 main=${MAIN_AT} -->"
+    expect_has "種類が dependabot の知らせに、main が変わるともう一度動くことを書く" "$(issue_field 101 body)" "仕組みが次の日からもう一度 Claude を動かします"
+    expect_has "種類が dependabot の知らせに、回数の上限を書く" "$(issue_field 101 body)" "直せなかった回数が3回に達したあとは"
+    expect_eq "欄 main のある目印を、状態 unfixed として読む" "$(thread_of 101 | issue_state dependabot 56)" unfixed
+    RUN_ID=4243 SHA_ARG="$MAIN_AT" run_report notify unfixed dependabot 56 trigger "" '["build"]' "" check-failed ""
+    expect_eq "もう一度直せなかったときは、新しい Issue を起票しない" "$(created_count)" 2
+    expect_eq "もう一度直せなかったときは、同じ Issue にコメントで目印を足す" "$(comment_count 101)" 1
+    SHA_ARG="$MAIN_AT" run_report notify unfixed npm left@1.2.3 trigger "" "" "$NPM_DETAIL" guard ""
+    expect_has "種類が dependabot でなければ、目印に欄 main を書かない" "$(issue_field 102 body)" "key=npm:left@1.2.3 kind=unfixed run=4242 -->"
     expect_safe
 fi
 
@@ -698,7 +712,11 @@ expect_job() {
 if want job-results; then
     new_case job-results
     expect_job "prepare で止まる" '{"prepare":"failure","edit":"skipped","verify":"skipped","ship":"skipped"}' unavailable prepare-failure
-    expect_job "edit で止まる" '{"prepare":"success","edit":"failure","verify":"skipped"}' unavailable edit-failure
+    expect_job "regenerate で止まる" '{"prepare":"success","regenerate":"failure","edit":"skipped","verify":"skipped"}' unfixed regenerate-failure
+    expect_job "regenerate が取り消される" '{"prepare":"success","regenerate":"cancelled"}' unfixed regenerate-cancelled
+    expect_job "prepare と regenerate で止まれば prepare で決める" '{"regenerate":"failure","prepare":"failure"}' unavailable prepare-failure
+    expect_job "regenerate と edit で止まれば regenerate で決める" '{"edit":"failure","regenerate":"failure"}' unfixed regenerate-failure
+    expect_job "edit で止まる" '{"prepare":"success","regenerate":"success","edit":"failure","verify":"skipped"}' unavailable edit-failure
     expect_job "edit が取り消される" '{"prepare":"success","edit":"cancelled"}' unavailable edit-cancelled
     expect_job "verify で止まる" '{"prepare":"success","edit":"success","verify":"failure","ship":"skipped"}' unfixed verify-failure
     expect_job "verify-image で止まる" '{"prepare":"success","edit":"success","verify":"success","verify-image":"failure"}' unfixed verify-image-failure

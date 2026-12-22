@@ -3,6 +3,7 @@
 // GitHub APIをモックして実行する。APIに渡すクエリも検証する。
 // 選んだコミットが backend と frontend の両方に渡ることと、デプロイと main の検査が
 // 互いを取り消さない concurrency の設定も検査する(#1223)。
+// terraform の適用もれを調べるステップが、デプロイの前に動き、無効化されていないことも検査する(#1295)。
 // 実行方法: node .github/scripts/tests/test-release-gate.mjs
 
 import { readFileSync } from 'node:fs';
@@ -201,7 +202,25 @@ check('デプロイするコミットを取り出す', code(stepBlock('Checkout 
 check('イメージを、取り出したコミットから組み立てる', build.includes('context: ./source/backend') && build.includes('file: ./source/docker/backend/Dockerfile.prod'));
 check('backend-deploy.yaml が、起動したときの main の先頭をデプロイに使わない', !/github\.sha|GITHUB_SHA/.test(code(backend)));
 
-// 5. デプロイと main の検査が、互いを取り消さない
+// 5. terraform の適用もれを、デプロイの前に調べる
+const sourceJob = keyBlock('  resolve-source:');
+const terraformStep = code(stepBlock('Check terraform changes are applied', sourceJob ?? []));
+check('適用もれを調べるステップが、デプロイするコミットを渡してスクリプトを動かす',
+    terraformStep.includes('DEPLOY_SHA: ${{ steps.resolve.outputs.deploy_sha }}')
+    && terraformStep.includes('run: bash .github/scripts/check-terraform-applied.sh "$DEPLOY_SHA"'), terraformStep);
+check('適用もれを調べるステップが、if と continue-on-error で無効化されていない', !/^\s+(if|continue-on-error):/m.test(terraformStep));
+check('適用もれを調べるジョブが continue-on-error で無効化されていない', !/^ {4}continue-on-error:/m.test(code(sourceJob)));
+check('止めずに進む理由を、入力欄から環境変数で渡す', terraformStep.includes('SKIP_REASON: ${{ inputs.terraform_apply_skip_reason }}'));
+check('適用もれを調べる前に、全部の履歴を取り出す', code(stepBlock('Checkout main with full history', sourceJob ?? [])).includes('fetch-depth: 0'));
+check('frontend は、適用もれで止まったときにデプロイしない', frontendJob.includes("needs.resolve-source.result == 'success'"));
+const listStep = code(stepBlock('List owner work of released pull requests', sourceJob ?? []));
+check('所有者の作業の一覧を、適用もれで止まるときも出す',
+    listStep.includes("steps.terraform.outcome == 'failure'") && listStep.includes('run: bash .github/scripts/list-owner-work.sh "$DEPLOY_SHA"'), listStep);
+const recordJob = code(keyBlock('  record-release:'));
+check('本番に出したコミットの記録は、backend と frontend の両方が終わったあとに残す',
+    ['resolve-source', 'backend-release', 'frontend-release'].every((job) => recordJob.includes(`      - ${job}`)) && !/^\s+if:/m.test(recordJob), recordJob);
+
+// 6. デプロイと main の検査が、互いを取り消さない
 const concurrencyOf = (name) => code(keyBlock('concurrency:', readWorkflow(name)));
 for (const name of ['release.yaml', 'frontend-rollback.yaml']) {
     const block = concurrencyOf(name);
