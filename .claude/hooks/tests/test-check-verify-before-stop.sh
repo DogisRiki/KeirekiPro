@@ -7,14 +7,15 @@
 #   KP_TEST_CASE に空白で区切って書いた関数の名前の場合だけを流す。知らない名前があれば何も流さずに失敗する
 # 一時的な git のリポジトリ(本体)と worktree を作り、フックに Claude Code の Stop フックの入力(JSON)を渡して、
 # 終了コード(0 は通す、2 は止める)と標準エラーを確かめる。
-# 品質チェックが通った記録 .claude/.state/gate-run-<領域>.txt は、run-check.sh と同じく作業フォルダの最上位に置く。
+# 品質チェックが通った記録 .claude/.state/gate-run-<領域>-<コマンド>.txt は、run-check.sh と同じく作業フォルダの最上位に置く。
 # 本物のリポジトリの記録(.claude/.state と .git/keirekipro-parallel)には触れない。
-# 前提: bash・perl(JSON::PP)・git・GNU touch(-d @<UNIX 秒>)。ホストの Git Bash から流す。
+# 前提: bash・perl(JSON::PP)・git。ホストの Git Bash から流す。
 # =====================================================================
 set -u
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/check-verify-before-stop.sh"
+LIB="$(cd "$(dirname "$0")/../../scripts/parallel" && pwd)/lib.sh"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 # git が返すパス(Windows では C:/...)と同じ形で比べられるようにする
@@ -29,10 +30,11 @@ git init -q "$MAIN_DIR"
 git -C "$MAIN_DIR" checkout -q -B main
 for area in frontend backend terraform; do
     mkdir -p "$MAIN_DIR/$area/src"
-    echo seed >"$MAIN_DIR/$area/src/a.txt"
+    echo "seed $area" >"$MAIN_DIR/$area/src/a.txt"
+    echo "keep $area" >"$MAIN_DIR/$area/src/keep.txt"
 done
 echo seed >"$MAIN_DIR/README.md"
-printf '.claude/.state/\n.claude/worktrees/\n' >"$MAIN_DIR/.gitignore"
+printf '.claude/.state/\n.claude/worktrees/\nfrontend/coverage/\n' >"$MAIN_DIR/.gitignore"
 git -C "$MAIN_DIR" add -A
 git -C "$MAIN_DIR" "${GITC[@]}" commit -q -m seed
 SEED=$(git -C "$MAIN_DIR" rev-parse HEAD)
@@ -43,9 +45,6 @@ WT=$(git -C "$WT_DIR" rev-parse --show-toplevel)
 # worktree の会話から開いた外の作業フォルダ(gate-work.sh が作る場所)と、その記録
 OUT="$WT/.claude/worktrees/gate-work-feat-out"
 REC_DIR="$(git -C "$MAIN" rev-parse --path-format=absolute --git-common-dir)/keirekipro-gate-work"
-
-# 変更の時刻と記録の時刻の基準(いまより十分前にして、いまの時刻と比べても食い違わないようにする)
-T0=$(($(date +%s) - 100000))
 
 pass=0
 fail=0
@@ -115,17 +114,22 @@ call_hook() { # <CLAUDE_PROJECT_DIR> <cwd> [<追加のキー> <値>]...
     ERR=$(cat "$WORK/stderr.txt")
 }
 
-# ファイルを書き換え、更新時刻を決めた時刻にする
-change() { # <作業フォルダ> <パス> <UNIX 秒>
+# ファイルを書き換える。書き足すたびに中身が変わる
+change() { # <作業フォルダ> <パス>
     mkdir -p "$(dirname "$1/$2")"
-    echo "changed $3" >>"$1/$2"
-    touch -d "@$3" "$1/$2"
+    echo changed >>"$1/$2"
 }
 
-# 品質チェックが通った記録を書く(run-check.sh の手順6と同じ場所と形)
-stamp() { # <作業フォルダ> <領域> <中身>
+# 領域のコマンドのすべてが、いまの中身で通った記録を書く(run-check.sh の手順6と同じ場所と形)
+stamp() { # <作業フォルダ> <領域>
     mkdir -p "$1/.claude/.state"
-    printf '%s\n' "$3" >"$1/.claude/.state/gate-run-$2.txt"
+    bash -c '
+        . "$1"
+        content=$(kp_area_fingerprint "$2" "$3") || exit 1
+        kp_area_checks "$3" | while IFS= read -r cmd; do
+            printf "%s\n" "$content" >"$2/$(kp_area_record "$3" "$cmd")"
+        done
+    ' _ "$LIB" "$1" "$2" || die "記録を書けない: $2"
 }
 
 # worktree の会話から外の作業フォルダを開いた状態(gate-work.sh open のあとと同じ worktree と記録)を作る
@@ -195,33 +199,33 @@ expect_err_has() { # <止める理由に出るはずの文字列>
 # 作業フォルダの決め方(要件2.5)
 
 t_worktree_uses_worktree_changes_and_record() {
-    # worktree の変更より worktree の記録が新しい。本体フォルダには記録が無く、本体フォルダの変更は記録より新しい
-    change "$WT" frontend/src/a.txt $((T0 + 10))
-    stamp "$WT" frontend $((T0 + 20))
-    change "$MAIN" backend/src/a.txt $((T0 + 30))
+    # worktree の変更は worktree の記録で検査済み。本体フォルダの変更には記録が無い
+    change "$WT" frontend/src/a.txt
+    stamp "$WT" frontend
+    change "$MAIN" backend/src/a.txt
     call_hook "$MAIN" "$WT"
     expect_pass
-    # worktree の記録が無ければ、本体フォルダの記録がいくら新しくても止める
-    rm -f "$WT/.claude/.state/gate-run-frontend.txt"
-    stamp "$MAIN" frontend $((T0 + 99999))
-    stamp "$MAIN" backend $((T0 + 99999))
+    # worktree の記録が無ければ、本体フォルダに同じ中身の記録があっても止める
+    rm -f "$WT"/.claude/.state/gate-run-frontend-*.txt
+    change "$MAIN" frontend/src/a.txt
+    stamp "$MAIN" frontend
+    stamp "$MAIN" backend
     call_hook "$MAIN" "$WT"
     expect_block frontend
     expect_not_in_err backend
 }
 
-t_main_record_newer_but_worktree_change_newer_blocks() {
-    stamp "$MAIN" frontend $((T0 + 99999))
-    stamp "$WT" frontend $((T0 + 10))
-    change "$WT" frontend/src/a.txt $((T0 + 20))
+t_change_after_check_blocks() {
+    stamp "$WT" frontend
+    change "$WT" frontend/src/a.txt
     call_hook "$MAIN" "$WT"
     expect_block frontend
 }
 
 t_main_changes_not_counted_from_worktree() {
     # 本体フォルダにだけ記録の無い変更がある。worktree はきれい
-    change "$MAIN" frontend/src/a.txt $((T0 + 10))
-    change "$MAIN" terraform/src/a.txt $((T0 + 10))
+    change "$MAIN" frontend/src/a.txt
+    change "$MAIN" terraform/src/a.txt
     call_hook "$MAIN" "$WT"
     expect_pass
     # 同じ状態でも、cwd が本体フォルダなら本体フォルダの変更で止める
@@ -230,19 +234,19 @@ t_main_changes_not_counted_from_worktree() {
 }
 
 t_main_folder_cwd_uses_main_record() {
-    change "$MAIN" backend/src/a.txt $((T0 + 10))
-    stamp "$MAIN" backend $((T0 + 20))
-    # worktree の記録は古い。本体フォルダのセッションは本体フォルダの記録を見る
-    stamp "$WT" backend $((T0 + 1))
+    # worktree の記録は変更の前の中身。本体フォルダのセッションは本体フォルダの記録を見る
+    stamp "$WT" backend
+    change "$MAIN" backend/src/a.txt
+    stamp "$MAIN" backend
     call_hook "$MAIN" "$MAIN"
     expect_pass
 }
 
 t_ignores_claude_project_dir_when_cwd_given() {
     # CLAUDE_PROJECT_DIR は本体フォルダ(セッションを始めた場所)のまま、cwd が worktree に移った
-    change "$MAIN" frontend/src/a.txt $((T0 + 10))
-    change "$WT" frontend/src/a.txt $((T0 + 10))
-    stamp "$WT" frontend $((T0 + 20))
+    change "$MAIN" frontend/src/a.txt
+    change "$WT" frontend/src/a.txt
+    stamp "$WT" frontend
     call_hook "$MAIN" "$WT"
     expect_pass
     # 逆に、CLAUDE_PROJECT_DIR が worktree でも cwd が本体フォルダなら本体フォルダを見る
@@ -251,14 +255,14 @@ t_ignores_claude_project_dir_when_cwd_given() {
 }
 
 t_subdir_and_backslash_cwd() {
-    change "$WT" frontend/src/a.txt $((T0 + 20))
-    stamp "$WT" frontend $((T0 + 10))
-    # 下のディレクトリでも最上位の変更と記録を見る(git status のパスは最上位からの相対)
+    stamp "$WT" frontend
+    change "$WT" frontend/src/a.txt
+    # 下のディレクトリでも最上位の変更と記録を見る
     call_hook "$MAIN" "$WT/frontend/src"
     expect_block frontend
     call_hook "$MAIN" "${WT//\//\\}\\backend"
     expect_block frontend
-    stamp "$WT" frontend $((T0 + 30))
+    stamp "$WT" frontend
     call_hook "$MAIN" "$WT/frontend/src"
     expect_pass
     call_hook "$MAIN" "${WT//\//\\}\\backend"
@@ -266,8 +270,8 @@ t_subdir_and_backslash_cwd() {
 }
 
 t_no_cwd_uses_claude_project_dir() {
-    change "$WT" frontend/src/a.txt $((T0 + 20))
-    stamp "$WT" frontend $((T0 + 10))
+    stamp "$WT" frontend
+    change "$WT" frontend/src/a.txt
     # cwd が無いときは CLAUDE_PROJECT_DIR を使う
     call_hook "$WT" ""
     expect_block frontend
@@ -280,7 +284,7 @@ t_no_cwd_uses_claude_project_dir() {
 
 t_cwd_unresolved_falls_back_to_project_dir() {
     # Claude が作業フォルダの外へ cd したまま終えても、CLAUDE_PROJECT_DIR の作業フォルダの変更で止める
-    change "$MAIN" frontend/src/a.txt $((T0 + 20))
+    change "$MAIN" frontend/src/a.txt
     # git のリポジトリの外
     call_hook "$MAIN" "$OUTSIDE_DIR"
     expect_block frontend
@@ -290,14 +294,14 @@ t_cwd_unresolved_falls_back_to_project_dir() {
     # CLAUDE_PROJECT_DIR が下のディレクトリでも最上位を見る
     call_hook "$MAIN/frontend/src" "$OUTSIDE_DIR"
     expect_block frontend
-    # CLAUDE_PROJECT_DIR の作業フォルダの記録が新しければ通す
-    stamp "$MAIN" frontend $((T0 + 30))
+    # CLAUDE_PROJECT_DIR の作業フォルダの記録がいまの中身と同じなら通す
+    stamp "$MAIN" frontend
     call_hook "$MAIN" "$OUTSIDE_DIR"
     expect_pass
 }
 
 t_no_folder_passes() {
-    change "$MAIN" frontend/src/a.txt $((T0 + 20))
+    change "$MAIN" frontend/src/a.txt
     # cwd も CLAUDE_PROJECT_DIR も無い
     call_hook "" ""
     expect_pass
@@ -318,7 +322,7 @@ t_no_folder_passes() {
 # 今までの動きを変えていないこと
 
 t_stop_hook_active_passes() {
-    change "$WT" frontend/src/a.txt $((T0 + 20))
+    change "$WT" frontend/src/a.txt
     call_hook "$MAIN" "$WT" stop_hook_active JSON_TRUE
     expect_pass
     call_hook "$MAIN" "$WT" stop_hook_active JSON_FALSE
@@ -330,41 +334,111 @@ t_each_area_and_clean() {
     call_hook "$MAIN" "$WT"
     expect_pass
     # 3つの領域の外の変更では止めない
-    change "$WT" README.md $((T0 + 20))
+    change "$WT" README.md
     call_hook "$MAIN" "$WT"
     expect_pass
     # 記録の無い領域だけを挙げる
-    change "$WT" backend/src/a.txt $((T0 + 20))
-    change "$WT" terraform/src/new.txt $((T0 + 20))
-    stamp "$WT" backend $((T0 + 30))
+    change "$WT" backend/src/a.txt
+    change "$WT" terraform/src/new.txt
+    stamp "$WT" backend
     call_hook "$MAIN" "$WT"
     expect_block terraform
     expect_not_in_err backend frontend
 }
 
 t_bad_record_blocks() {
-    change "$WT" backend/src/a.txt $((T0 + 20))
-    stamp "$WT" backend "2026-10-05 12:00"
-    call_hook "$MAIN" "$WT"
-    expect_block backend
-    stamp "$WT" backend ""
-    call_hook "$MAIN" "$WT"
-    expect_block backend
+    local f="$WT/.claude/.state/gate-run-backend-make-check.txt" bad
+    change "$WT" backend/src/a.txt
+    stamp "$WT" backend
+    [ -f "$f" ] || die "記録の場所が違う: $(ls "$WT/.claude/.state")"
+    # 更新時刻で比べていたころの記録(UNIX 秒)と、空の記録では、検査済みとしない
+    for bad in "$(($(date +%s) + 1000))" ""; do
+        printf '%s\n' "$bad" >"$f"
+        call_hook "$MAIN" "$WT"
+        expect_block backend
+    done
 }
 
 t_japanese_and_renamed_paths() {
-    stamp "$WT" frontend $((T0 + 10))
-    change "$WT" "frontend/src/日本語 ファイル.txt" $((T0 + 20))
+    stamp "$WT" frontend
+    change "$WT" "frontend/src/日本語 ファイル.txt"
     call_hook "$MAIN" "$WT"
     expect_block frontend
-    reset_folders
-    # リネームの新しいパスの時刻で判定し、旧パスは読み飛ばす
-    stamp "$WT" backend $((T0 + 10))
-    git -C "$WT" mv backend/src/a.txt backend/src/b.txt
-    touch -d "@$((T0 + 20))" "$WT/backend/src/b.txt"
+    stamp "$WT" frontend
     call_hook "$MAIN" "$WT"
-    expect_block backend
-    stamp "$WT" backend $((T0 + 30))
+    expect_pass
+    reset_folders
+    # 名前を変えたあとに検査が通れば、検査済みとする
+    git -C "$WT" mv backend/src/a.txt backend/src/b.txt
+    stamp "$WT" backend
+    call_hook "$MAIN" "$WT"
+    expect_pass
+}
+
+# ---------------------------------------------------------------------
+# 検査していない中身を検査済みと扱わないこと(#1315)
+
+t_deleted_after_check_blocks() {
+    change "$WT" frontend/src/a.txt
+    change "$WT" backend/src/new.txt
+    stamp "$WT" frontend
+    stamp "$WT" backend
+    call_hook "$MAIN" "$WT"
+    expect_pass
+    # git が追っているファイルを消す
+    rm "$WT/frontend/src/keep.txt"
+    call_hook "$MAIN" "$WT"
+    expect_areas frontend
+    # git が追っていないファイルを消す(ほかの変更が残っている)
+    change "$WT" backend/src/a.txt
+    stamp "$WT" backend
+    rm "$WT/backend/src/new.txt"
+    call_hook "$MAIN" "$WT"
+    expect_areas "frontend, backend"
+}
+
+t_renamed_after_check_blocks() {
+    # 名前を変えても中身と更新時刻は変わらない。git に伝えたときと伝えないときの両方を確かめる
+    stamp "$WT" frontend
+    mv "$WT/frontend/src/keep.txt" "$WT/frontend/src/moved.txt"
+    call_hook "$MAIN" "$WT"
+    expect_areas frontend
+    git -C "$WT" add -A
+    call_hook "$MAIN" "$WT"
+    expect_areas frontend
+}
+
+t_moved_out_of_area_blocks() {
+    # 領域の外へ移したファイルは、移す前の領域で消えたファイルとして数える
+    stamp "$WT" frontend
+    git -C "$WT" mv frontend/src/keep.txt keep.txt
+    call_hook "$MAIN" "$WT"
+    expect_areas frontend
+}
+
+t_one_command_on_old_content_blocks() {
+    # 途中でファイルを直し、あとのコマンドだけが新しい中身で通った
+    local f="$WT/.claude/.state/gate-run-frontend-pnpm-run-lint.txt"
+    change "$WT" frontend/src/a.txt
+    stamp "$WT" frontend
+    cp "$f" "$WORK/lint-old.txt" || die "記録の場所が違う: $(ls "$WT/.claude/.state")"
+    change "$WT" frontend/src/a.txt
+    stamp "$WT" frontend
+    call_hook "$MAIN" "$WT"
+    expect_pass
+    cp "$WORK/lint-old.txt" "$f"
+    call_hook "$MAIN" "$WT"
+    expect_areas frontend
+    rm "$f"
+    call_hook "$MAIN" "$WT"
+    expect_areas frontend
+}
+
+t_ignored_files_not_counted() {
+    # 検査が作る、git が除外するファイルでは、未検査に戻さない
+    change "$WT" frontend/src/a.txt
+    stamp "$WT" frontend
+    change "$WT" frontend/coverage/index.html
     call_hook "$MAIN" "$WT"
     expect_pass
 }
@@ -374,29 +448,18 @@ t_japanese_and_renamed_paths() {
 
 t_backend_files_use_backend_record() {
     # git が追っていない新しいフォルダの中の Go のファイルも、backend の領域のファイルとして見分ける
-    change "$WT" backend/internal/foo/foo.go $((T0 + 20))
-    stamp "$WT" backend $((T0 + 10))
+    stamp "$WT" backend
+    change "$WT" backend/internal/foo/foo.go
     call_hook "$MAIN" "$WT"
     expect_areas backend
-    # backend の記録が新しければ、backend/ と docker/backend/ の下のどのファイルが変わっても止めない
-    change "$WT" docker/backend/Dockerfile $((T0 + 20))
-    change "$WT" backend/db/migrations/V8__add.sql $((T0 + 20))
-    change "$WT" backend/db/queries/users.sql $((T0 + 20))
-    change "$WT" backend/assets/mail/user-deleted.txt $((T0 + 20))
-    change "$WT" backend/testdata/fixtures/resume.json $((T0 + 20))
-    stamp "$WT" backend $((T0 + 30))
+    # いまの中身の backend の記録があれば、backend/ と docker/backend/ の下のどのファイルが変わっていても止めない
+    change "$WT" docker/backend/Dockerfile
+    change "$WT" backend/db/migrations/V8__add.sql
+    stamp "$WT" backend
     call_hook "$MAIN" "$WT"
     expect_pass
-    # backend の記録より新しい docker/backend/ の下のファイルがあれば止める
-    change "$WT" docker/backend/Dockerfile.prod $((T0 + 40))
-    call_hook "$MAIN" "$WT"
-    expect_areas backend
-}
-
-t_old_go_record_not_used() {
-    # 移行のあいだの Go 版の記録 gate-run-backend-go.txt が新しくても、backend の記録の代わりにしない
-    change "$WT" backend/internal/foo/foo.go $((T0 + 20))
-    stamp "$WT" backend-go $((T0 + 30))
+    # 検査のあとに docker/backend/ の下のファイルが変われば止める
+    change "$WT" docker/backend/Dockerfile.prod
     call_hook "$MAIN" "$WT"
     expect_areas backend
 }
@@ -409,7 +472,7 @@ t_outside_change_blocks() {
     open_outside
     call_hook "$MAIN" "$WT"
     expect_pass
-    change "$OUT" frontend/src/a.txt $((T0 + 20))
+    change "$OUT" frontend/src/a.txt
     call_hook "$MAIN" "$WT"
     expect_outside_areas frontend
     expect_areas ""
@@ -418,33 +481,32 @@ t_outside_change_blocks() {
 
 t_outside_uses_outside_record() {
     open_outside
-    change "$OUT" backend/src/a.txt $((T0 + 20))
-    # 会話の作業フォルダの記録は、外の作業フォルダの変更の記録にならない
-    stamp "$WT" backend $((T0 + 30))
+    # 会話の作業フォルダの記録は、同じ中身でも、外の作業フォルダの変更の記録にならない
+    change "$OUT" backend/src/a.txt
+    change "$WT" backend/src/a.txt
+    stamp "$WT" backend
     call_hook "$MAIN" "$WT"
     expect_outside_areas backend
-    stamp "$OUT" backend $((T0 + 30))
+    expect_areas ""
+    stamp "$OUT" backend
     call_hook "$MAIN" "$WT"
     expect_pass
-    stamp "$OUT" backend $((T0 + 10))
-    call_hook "$MAIN" "$WT"
-    expect_outside_areas backend
-    stamp "$OUT" backend "2026-12-01 00:00:00"
+    change "$OUT" backend/src/a.txt
     call_hook "$MAIN" "$WT"
     expect_outside_areas backend
 }
 
 t_both_folders_listed() {
     open_outside
-    change "$WT" backend/src/a.txt $((T0 + 20))
-    change "$WT" frontend/src/a.txt $((T0 + 20))
-    stamp "$WT" frontend $((T0 + 30))
-    change "$OUT" terraform/src/a.txt $((T0 + 20))
+    change "$WT" backend/src/a.txt
+    change "$WT" frontend/src/a.txt
+    stamp "$WT" frontend
+    change "$OUT" terraform/src/a.txt
     call_hook "$MAIN" "$WT"
     expect_areas backend
     expect_outside_areas terraform
     # 会話の作業フォルダの変更だけが残るときは、外の作業フォルダの文を出さない
-    stamp "$OUT" terraform $((T0 + 30))
+    stamp "$OUT" terraform
     call_hook "$MAIN" "$WT"
     expect_areas backend
     expect_outside_areas ""
@@ -464,7 +526,6 @@ done
 
 echo "--- 作業フォルダの決め方(要件2.5)"
 run_test "cwd が worktree のとき worktree の変更と記録を見る" t_worktree_uses_worktree_changes_and_record
-run_test "本体フォルダの記録が新しくても worktree の変更が新しければ止める" t_main_record_newer_but_worktree_change_newer_blocks
 run_test "cwd が worktree のとき本体フォルダの変更を数えない" t_main_changes_not_counted_from_worktree
 run_test "cwd が本体フォルダのとき本体フォルダの記録を見る" t_main_folder_cwd_uses_main_record
 run_test "cwd があれば CLAUDE_PROJECT_DIR を使わない" t_ignores_claude_project_dir_when_cwd_given
@@ -476,16 +537,23 @@ run_test "cwd からも CLAUDE_PROJECT_DIR からも決まらないときだけ�
 echo "--- 今までの動き"
 run_test "stop_hook_active が真なら通す" t_stop_hook_active_passes
 run_test "変更のある領域のうち記録の無い領域だけで止める" t_each_area_and_clean
-run_test "記録が UNIX 秒で読めなければ止める" t_bad_record_blocks
-run_test "日本語のファイル名とリネームの新しいパスで判定する" t_japanese_and_renamed_paths
+run_test "検査のあとに書き換えたファイルがあれば止める" t_change_after_check_blocks
+run_test "記録が中身の値でなければ止める" t_bad_record_blocks
+run_test "日本語の名前のファイルと名前を変えたファイルも、検査が通れば通す" t_japanese_and_renamed_paths
+
+echo "--- 検査していない中身を検査済みと扱わない(#1315)"
+run_test "検査のあとにファイルを消すと止める" t_deleted_after_check_blocks
+run_test "検査のあとにファイルの名前を変えると止める" t_renamed_after_check_blocks
+run_test "検査のあとにファイルを領域の外へ移すと止める" t_moved_out_of_area_blocks
+run_test "コマンドの1つでも、いまの中身で通っていなければ止める" t_one_command_on_old_content_blocks
+run_test "git が除外するファイルが増えても、検査済みのままにする" t_ignored_files_not_counted
 
 echo "--- backend の領域の記録(backend-go-replacement の要件6.3)"
 run_test "backend の変更に backend の記録を求める" t_backend_files_use_backend_record
-run_test "移行のあいだの Go 版の記録を backend の記録の代わりにしない" t_old_go_record_not_used
 
 echo "--- 外の作業フォルダ(gate-config-change-without-hand-placing の要件1.2)"
 run_test "外の作業フォルダにコミットしていない変更があると止める" t_outside_change_blocks
-run_test "外の作業フォルダの gate-run-<領域>.txt を同じ決まりで調べる" t_outside_uses_outside_record
+run_test "外の作業フォルダの記録を同じ決まりで調べる" t_outside_uses_outside_record
 run_test "会話の作業フォルダと外の作業フォルダの両方の領域を、分けて挙げる" t_both_folders_listed
 
 echo

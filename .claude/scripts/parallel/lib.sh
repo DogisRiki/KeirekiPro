@@ -1,6 +1,6 @@
 #!/bin/bash
 # =====================================================================
-# 並行作業の記録の場所と枠の数え方をまとめた関数群(lib.sh)
+# 並行作業の記録の場所と枠の数え方と、品質チェックが通った記録の決まりをまとめた関数群(lib.sh)
 #
 # 読み込み方: スクリプトは `. "$(dirname "$0")/lib.sh"`、
 #             フックは `. "$(dirname "$0")/../scripts/parallel/lib.sh"`。
@@ -8,6 +8,8 @@
 #   slots/<k>/owner.json   枠の持ち主(folder folder_key kind command started_at session_id)
 #   sessions/<id>.json     セッションの記録(session-registry.sh が書く)
 #   issues/<N>.json        Issueの記録(session.sh が書く)
+# 品質チェックが通った記録は、作業フォルダの .claude/.state/gate-run-<領域>-<コマンド>.txt に置く
+# (run-check.sh が書き、check-verify-before-stop.sh が読む)。
 # この関数群は、コンテナを作らず、所有者に何も出さない(失敗の理由だけを標準エラーに出す)。
 # git のリポジトリの外で呼ばれたときと、設定の値が正しくないときは、終了コード69で終わる。
 #
@@ -26,6 +28,71 @@ KP_CHECK_STALE_SECONDS=120
 _kp_die69() {
     printf '%s\n' "$*" >&2
     exit 69
+}
+
+# --- 品質チェックが通った記録
+# 記録には、検査を始めたときの領域の中身の値を書く。更新時刻で比べると、検査の途中で直したファイルと、
+# 検査のあとに消したファイルと名前を変えたファイルを、検査済みと取り違えるためである。
+# コマンドごとに分けて書くのは、途中でファイルを直すと、前に動かしたコマンドが古い中身だけを
+# 検査したままになるためである。
+
+# 領域のファイルがある場所を、空白で区切って出す。知らない領域なら終了コード1
+kp_area_paths() { # <領域>
+    case "$1" in
+        frontend | terraform) printf '%s\n' "$1" ;;
+        backend) printf 'backend docker/backend\n' ;;
+        *) return 1 ;;
+    esac
+}
+
+# 領域を検査済みとするために通すコマンドを、1行に1つずつ出す。
+# /verify-frontend /verify-backend /verify-terraform のコマンドと同じにする
+kp_area_checks() { # <領域>
+    case "$1" in
+        frontend) printf 'pnpm run %s\n' format lint typecheck coverage ;;
+        backend) printf 'make check\n' ;;
+        terraform) printf '%s\n' 'terraform fmt -check -recursive' 'terraform validate' 'tflint --recursive' 'checkov -d .' ;;
+        *) return 1 ;;
+    esac
+}
+
+# コマンドの記録の場所(作業フォルダからの相対のパス)を出す
+kp_area_record() { # <領域> <コマンド>
+    printf '.claude/.state/gate-run-%s-%s.txt\n' "$1" "${2//[^A-Za-z0-9]/-}"
+}
+
+# 領域にいまあるファイル(git が除外するものを除く)の名前と中身から求めた、1つの値を出す。
+# 名前と中身のどれかが変わると、値も変わる。求められなければ終了コード1
+kp_area_fingerprint() ( # <作業フォルダ> <領域>
+    cd "$1" || exit 1
+    IFS=' ' read -r -a paths <<<"$(kp_area_paths "$2")"
+    [ "${#paths[@]}" -gt 0 ] || exit 1
+    files='' count=0 listed=0 hashes=''
+    # 一覧の終わりの印に、ファイルの名前にならない // を足す。印が無ければ、git が途中で失敗している
+    while IFS= read -r -d '' p; do
+        if [ "$p" = // ]; then
+            listed=1
+        elif [ -f "$p" ]; then
+            files+="$p"$'\n'
+            count=$((count + 1))
+        fi
+    done < <(git ls-files -z --cached --others --exclude-standard -- "${paths[@]}" 2>/dev/null && printf '//\0')
+    [ "$listed" = 1 ] || exit 1
+    if [ "$count" -gt 0 ]; then
+        hashes=$(printf '%s' "$files" | git hash-object --no-filters --stdin-paths 2>/dev/null) || exit 1
+    fi
+    printf '%s\n%s\n' "$files" "$hashes" | git hash-object --stdin
+)
+
+# 領域のいまの中身が、領域のコマンドのすべてに通っているか。1つでも通っていないか、値を求められなければ終了コード1
+kp_area_verified() { # <作業フォルダ> <領域>
+    local now cmd recorded
+    now=$(kp_area_fingerprint "$1" "$2") || return 1
+    while IFS= read -r cmd; do
+        recorded=''
+        IFS= read -r recorded 2>/dev/null <"$1/$(kp_area_record "$2" "$cmd")"
+        [ "$recorded" = "$now" ] || return 1
+    done < <(kp_area_checks "$2")
 }
 
 # 記録の置き場所(どの作業フォルダから呼んでも同じ)
