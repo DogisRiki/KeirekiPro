@@ -375,4 +375,8 @@ if want bad_usage; then
     expect_reject "コミットを読めなければ失敗する"
 fi
 
+if [ "$RAN" -eq 0 ]; then
+    echo "NG: KP_TEST_CASE='$CASE' に当たる場合がありません"
+    exit 1
+fi
 finish_tests

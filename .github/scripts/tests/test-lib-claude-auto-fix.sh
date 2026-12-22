@@ -608,4 +608,8 @@ if want rerun_constants; then
             and all(.[]; type == "array" and length > 0 and all(.[]; type == "string"))' <<<"${CAF_RERUN_NEEDS:-}" 2>/dev/null || echo false)"
 fi
 
+if [ "$RAN" -eq 0 ]; then
+    echo "NG: KP_TEST_CASE='$CASE' に当たる場合がありません"
+    exit 1
+fi
 finish_tests
