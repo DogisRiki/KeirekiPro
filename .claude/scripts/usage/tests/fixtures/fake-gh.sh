@@ -262,7 +262,6 @@ sub json_fields {
 
 sub limit_of { my $l = one($_[0], 'limit'); return defined $l ? $l : 30 }
 
-# ---- gh issue ------------------------------------------------------------
 sub cmd_issue {
     my ($sub, @rest) = @_;
     $sub //= '';
@@ -345,7 +344,6 @@ sub cmd_issue {
     }
 }
 
-# ---- gh pr ---------------------------------------------------------------
 sub cmd_pr {
     my ($sub, @rest) = @_;
     $sub //= '';
@@ -355,7 +353,6 @@ sub cmd_pr {
             '-R' => 'repo', '--repo' => 'repo', '--jq' => 'jq' }, {});
         my $state = one($o, 'state') // 'open';
         unsupported("--state $state") unless $state =~ /\A(open|merged|all)\z/;
-        # --jq は、集計が本文を絞るのに使う式(usage.sh と report.pl の PR_BODY_JQ)だけを受ける
         my $jq = one($o, 'jq');
         unsupported("--jq $jq") if defined $jq && $jq ne PR_BODY_JQ;
         my ($base, $head) = (one($o, 'base'), one($o, 'head'));
@@ -386,7 +383,6 @@ sub cmd_pr {
     }
 }
 
-# ---- gh api --------------------------------------------------------------
 sub field_value {
     my ($v, $typed) = @_;
     return read_file(substr $v, 1) if $typed && $v =~ /\A@/;

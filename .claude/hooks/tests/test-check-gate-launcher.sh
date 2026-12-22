@@ -117,14 +117,11 @@ expect_block() { # <理由に出るはずの文> <説明> [<コマンドの cd �
     esac
 }
 
-# ---------------------------------------------------------------------
-
 t_installed_passes() {
     setup installed
     install_launcher install
     call_hook "$CLONE"
     expect_pass "起動の部品が置かれ、登録されている"
-    # worktree の会話も、同じ clone として通す
     git -C "$CLONE" worktree add -q "$WORK/installed/wt" -b feat/x
     call_hook "$WORK/installed/wt"
     expect_pass "worktree の会話"
@@ -171,7 +168,6 @@ t_unregistered_blocks() {
     install_launcher remove-clone "$CLONE"
     call_hook "$CLONE"
     expect_block "この clone が登録されていません" "登録を消した"
-    # ほかの clone の登録は、この clone の登録にならない
     git init -q "$CLONE-2"
     install_launcher add-clone "$CLONE-2"
     call_hook "$CLONE"
@@ -193,7 +189,6 @@ t_command_works_from_worktree() {
     wt=$(git -C "$WORK/worktree/wt" rev-parse --show-toplevel)
     call_hook "$wt"
     expect_block "起動の部品が置かれていません" "本体のフォルダが古い worktree の会話" "$wt"
-    # 理由に書いたコマンドを打つと、依頼が通るようになる
     run_told_command
     call_hook "$wt"
     expect_pass "理由に書いたコマンドを打ったあと"
@@ -242,9 +237,6 @@ t_settings_calls_hook() {
     ' -- "$ROOT/.claude/settings.json" || die "settings.json の項目が決まりと違う"
 }
 
-# ---------------------------------------------------------------------
-
-# 知らない名前を選んだら、何も流さずに失敗する
 for want in ${KP_TEST_CASE:-}; do
     case "$want" in
         t_*) declare -F "$want" >/dev/null && continue ;;

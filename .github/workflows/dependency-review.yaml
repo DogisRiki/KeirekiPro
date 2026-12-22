@@ -133,7 +133,7 @@ jobs:
       # 既存の依存に対しては赤にならない。
       #
       # fail-on-scopes に development を含めるのは、既定の runtime だけだと
-      # 開発依存の推移的パッケージを見逃すため(#130 で解消した7件がそれに当たる)。
+      # 開発依存の推移的パッケージを見逃すため。
       # comment-summary-in-pr は pull-requests: write を要求する。
       # retry-on-snapshot-warnings は、同一ワークフロー化しても
       # スナップショットの取り込み自体は非同期であることに対する保険

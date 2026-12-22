@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の2つのワークフローの組み立てを確かめる自動テスト#
+# claude-auto-fix の2つのワークフローの組み立てを確かめる自動テスト
+#
 # 対象ごとのワークフロー claude-auto-fix-target.yaml と、振り分けのワークフロー claude-auto-fix.yaml と、
 # 対象ごとのワークフローが呼ぶ起点の作り直しの共通の手順(.github/actions/claude-auto-fix-base/action.yml)を
 # yq で JSON に直して読み、ジョブごとの権限、秘密の値を渡すジョブと手順、ジョブの順番と if、
-# 手順の順番と if、環境変数の渡し方、きっかけが設計のとおりであることを確かめる。
+# 手順の順番と if、環境変数の渡し方、きっかけを、このファイルに書いた期待と比べる。
 # このテストは振り分けのワークフローの dispatch ジョブでも流れ、0以外で終われば対象ごとの実行を起動しない。
 #
 # 環境変数:
@@ -59,7 +60,7 @@
 #   振り分けのワークフロー: dispatch_on dispatch_permissions dispatch_secrets dispatch_conditions dispatch_steps
 #     dispatch_run_branch
 #   lib-claude-auto-fix.sh の定数: const_check_workflows const_rerun_with_gated const_rerun_needs
-#   cooldown のジョブ(cooldown-push と cooldown-graph と cooldown-judge)がそろってから通る場合(タスク 6.3): target_order target_base target_job_results
+#   cooldown のジョブ(cooldown-push と cooldown-graph と cooldown-judge)がそろってから通る場合: target_order target_base target_job_results
 #     target_cooldown_push_if target_cooldown_graph target_cooldown_pnpm target_cooldown_judge
 #     target_cooldown_signature target_cooldown_signature_fail
 # =====================================================================
@@ -115,13 +116,9 @@ job_text() { jq -c --arg j "$2" '.jobs[$j] // empty' "$1"; }
 step_text() { jq -c --arg j "$2" --arg s "$3" 'first(.jobs[$j].steps[]? | select(.id == $s)) // empty' "$1"; }
 # 手順の番号(無ければ -1)
 step_idx() { jq -r --arg j "$2" --arg s "$3" '[.jobs[$j].steps[]?.id] | index($s) // -1' "$1"; }
-# 手順の if を正規化して出す
 step_if() { jq -r --arg j "$2" --arg s "$3" "$JQ_NORM"' first(.jobs[$j].steps[]? | select(.id == $s)) // {} | .if | norm' "$1"; }
-# ジョブの if を正規化して出す
 job_if() { jq -r --arg j "$2" "$JQ_NORM"' .jobs[$j].if | norm' "$1"; }
-# 手順の env の値を正規化して出す
 step_env() { jq -r --arg j "$2" --arg s "$3" --arg e "$4" "$JQ_NORM"' first(.jobs[$j].steps[]? | select(.id == $s)) // {} | .env[$e] | norm' "$1"; }
-# 手順の with の値を正規化して出す
 step_with() { jq -r --arg j "$2" --arg s "$3" --arg w "$4" "$JQ_NORM"' first(.jobs[$j].steps[]? | select(.id == $s)) // {} | .with[$w] | norm' "$1"; }
 # ジョブの needs が、引数の名前をすべて含むか
 needs_has() {
@@ -130,7 +127,6 @@ needs_has() {
     jq -e --arg j "$j" --args '(.jobs[$j].needs // []) | (if type == "string" then [.] else . end) as $n
         | all($ARGS.positional[]; . as $x | $n | index($x) != null)' "$@" <"$f" >/dev/null 2>&1
 }
-# ジョブの権限が、渡した JSON と同じか
 perm_is() { jq -e --arg j "$2" --argjson p "$3" '.jobs[$j].permissions == $p' "$1" >/dev/null 2>&1; }
 # 使い方: app_token_is <手順の JSON> <権限の JSON>
 # 手順が GitHub App の鍵を作る手順で、渡す入力が、このリポジトリの App の2つの値と、この権限だけのとき 0 で終わる
@@ -142,11 +138,9 @@ app_token_is() {
 }
 # 文字列の中の、正規表現に一致するすべての部分を1行ずつ出す。grep -o は実装によって1行の中の2つ目からの一致を出さないため perl で数える
 all_of() { perl -e 'print "$&\n" while $ARGV[0] =~ /$ARGV[1]/g' "$1" "$2"; }
-# 文字列の中の、決まった文字列の数
 count_of() { perl -e '$c = () = $ARGV[0] =~ /\Q$ARGV[1]\E/g; print $c' "$1" "$2"; }
 # 括弧の中を除いた式に、|| が無いか
 no_top_or() { perl -e '$_ = $ARGV[0]; 1 while s/\([^()]*\)//g; exit(/\|\|/ ? 1 : 0)' "$1"; }
-# 1つ目の文字列が、2つ目の文字列を含むか
 has() { grep -qF -- "$2" <<<"$1"; }
 # 文字列が空でない1行だけか
 one_line() { [ -n "$1" ] && [ "$(printf '%s\n' "$1" | wc -l)" -eq 1 ]; }
@@ -478,14 +472,10 @@ RESULT_JOBS=(prepare regenerate edit verify verify-image cooldown-push cooldown-
 # 専用のブランチの実行だけで動くジョブの if が、括弧の外の && の項として持つ条件(正規化した形)
 RUN_REF="github.ref=='refs/heads/claude-auto-fix/run'"
 
-# ---------------------------------------------------------------------
-# 対象ごとのワークフロー
-# ---------------------------------------------------------------------
-
 if want target_on; then
     check "きっかけは workflow_dispatch だけである" "$(jq '(.on | keys) == ["workflow_dispatch"]' "$TJ")"
     # head は、reason が red-check のときに、後始末のスクリプトが PR の head の SHA の先頭12文字を渡す入力である。
-    # 表示名の末尾の @<head の SHA の先頭12文字> は、入力からしか作れないため、設計の6つの入力に足した
+    # 表示名の末尾の @<head の SHA の先頭12文字> は、入力からしか作れない
     check "入力は kind key reason pr checks detail head の7つである" \
         "$(jq '(.on.workflow_dispatch.inputs // {} | keys) == ["checks","detail","head","key","kind","pr","reason"]' "$TJ")"
     check "入力 head は省いてよく、既定は空である" \
@@ -784,7 +774,7 @@ fi
 
 if want target_regenerate; then
     # regenerate ジョブが orval で作り直したコードの差分を成果物 generated-patch で edit ジョブに渡し、
-    # edit ジョブが SHA-256 を確かめてから、Claude を動かす前に作業のフォルダに当てる(#1272)
+    # edit ジョブが SHA-256 を確かめてから、Claude を動かす前に作業のフォルダに当てる
     GP='/claude-auto-fix-generated.patch'
     mk=$(step_text "$TJ" regenerate make)
     check "regenerate の make の手順が、claude-auto-fix-regenerate.sh make で RUNNER_TEMP の下に差分を書き、出力を GITHUB_OUTPUT に書く" \
@@ -1371,10 +1361,6 @@ if want target_cache; then
         '(st(""; "github/codeql-action/init@") | length) > 0 and all(st(""; "github/codeql-action/init@")[]; .with // {} | has("dependency-caching") | not)'
 fi
 
-# ---------------------------------------------------------------------
-# 振り分けのワークフロー
-# ---------------------------------------------------------------------
-
 DISPATCH_WATCH='["Audit Weekly","Backend Vulnerability Fix","Frontend Transitive Vulnerability Fix","Scheduled Container Image Vulnerability Scan"]'
 
 if want dispatch_on; then
@@ -1608,7 +1594,7 @@ fi
 if want dispatch_run_branch; then
     check "dispatch ジョブと sweep ジョブが needs: [run-branch] を持つ" \
         "$(if needs_has "$DJ" dispatch run-branch && needs_has "$DJ" sweep run-branch; then echo true; else echo false; fi)"
-    # run-branch ジョブの if は設計の式と同じである(どのきっかけで動くかは dispatch_conditions で確かめる)。
+    # run-branch ジョブがどのきっかけで動くかは dispatch_conditions で確かめる。
     # テストの手順にも、ジョブの env にも、秘密の値とトークンを渡さない
     rb_if="github.event_name != 'workflow_run' ||
       contains(fromJSON('[\"Frontend Transitive Vulnerability Fix\",\"Backend Vulnerability Fix\",\"Audit Weekly\",\"Scheduled Container Image Vulnerability Scan\"]'), github.event.workflow_run.name) ||
@@ -1640,11 +1626,9 @@ if want dispatch_run_branch; then
         "$([ -z "$bad" ] && echo true || echo false)"
 fi
 
-# ---------------------------------------------------------------------
 # lib-claude-auto-fix.sh の定数 CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED CAF_RERUN_NEEDS
 # ワークフローのファイルと期待一覧から同じ値を作り直し、定数と比べる。必須の検査を持つワークフローか、
 # 期待一覧か、必須の検査のジョブの needs が変わったのに定数を直し忘れると、ここで失敗する
-# ---------------------------------------------------------------------
 
 # ワークフローのフォルダのすべてのワークフローを、{file, name, on, jobs} の JSON の配列にして AJ に書く
 AJ="$WORK/all-workflows.json"

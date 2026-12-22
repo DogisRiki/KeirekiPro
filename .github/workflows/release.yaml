@@ -10,11 +10,11 @@ name: Production Release
 #
 # デプロイ対象は、main への push で CI Workflow が成功したコミットに限定する。
 # 起動したときの main の先頭(github.sha)ではなく、resolve-source が選んだコミットをデプロイする。
-# 先頭のコミットの CI が終わっていなくても、CI が成功したコミットをデプロイできるようにするためである(#1223)。
+# 先頭のコミットの CI が終わっていなくても、CI が成功したコミットをデプロイできるようにするためである。
 # backend と frontend のジョブは、同じ resolve-source の結果を受け取るので、同じコミットをデプロイする。
 #
 # resolve-source は、本番に出すコミットの terraform の変更が本番に適用済みかも調べ、適用していない変更があれば止まる。
-# アプリが、本番にまだ無い AWS の部品に頼ったまま本番に出ることを防ぐためである(#1295)。
+# アプリが、本番にまだ無い AWS の部品に頼ったまま本番に出ることを防ぐためである。
 
 on:
   workflow_dispatch:
@@ -46,7 +46,7 @@ permissions:
 
 concurrency:
   # 本番へのデプロイ(Frontend Rollback を含む)を1つずつ動かす。main の CI はこのグループに入れない。
-  # 入れると、承認を待っている間に続けてマージされたときに、待っているデプロイか CI が取り消される(#1223)。
+  # 入れると、承認を待っている間に続けてマージされたときに、待っているデプロイか CI が取り消される。
   # queue: max は、待っている実行を100個まで取り消さない。既定では1個だけが待ち、次が来ると取り消される。
   # https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
   group: production-release

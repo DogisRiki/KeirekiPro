@@ -26,9 +26,9 @@ jobs:
   deploy:
     # ECS は arm64 の CPU で動くため、イメージも arm64 の CPU の機械で作る。
     # x86_64 の機械で arm64 の CPU をまねて作ると、組み立てが
-    # 十数分かかる(#749)。container-scan も同じ機械で同じ Dockerfile から作っている。
+    # 十数分かかる。container-scan も同じ機械で同じ Dockerfile から作っている。
     runs-on: ubuntu-24.04-arm
-    # 今までの最長は23分。イメージの組み立てと、ECS の入れ替わりの待ち(最長20分)を合わせても止めない長さにする
+    # 最長で23分かかる。イメージの組み立てと、ECS の入れ替わりの待ち(最長20分)を合わせても止めない長さにする
     timeout-minutes: 60
     environment: production
 
@@ -64,7 +64,7 @@ jobs:
         run: echo "ecr_repository_url=${ECR_REGISTRY}/${ECR_REPOSITORY}" >> "$GITHUB_OUTPUT"
 
       # ECR は同じタグのイメージの上書きを断る(terraform/main.tf の IMMUTABLE)ので、
-      # 一度デプロイしたコミットは、組み立て直さずに、残っているイメージを使う(#1223)。
+      # 一度デプロイしたコミットは、組み立て直さずに、残っているイメージを使う。
       # タグが無いときも aws のコマンドは成功し、None を出す。権限や通信の失敗は、ここでジョブを失敗させる
       - name: Look up existing image
         id: image
@@ -88,14 +88,14 @@ jobs:
         if: steps.image.outputs.exists == 'false'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # GitHub のキャッシュは読みも書きもしない(#749)。書き出しに1分半ほどかかるうえ、
+      # GitHub のキャッシュは読みも書きもしない。書き出しに1分半ほどかかるうえ、
       # キャッシュが当たると Dockerfile.prod の apt-get upgrade が飛ばされ、
-      # ビルドのたびに OS の部品の修正版を取り込む意図(#453)が崩れるため。
+      # ビルドのたびに OS の部品の修正版を取り込む意図が崩れるため。
       # 組み立ての引数 VERSION には、イメージのタグと同じコミットの SHA を渡す。
       # Dockerfile.prod は、VERSION をログの service.version に書く版にする。
       # 渡さないと、ログの版の欄が dev になり、本番のログがどのコミットのものかを
-      # 見分けられない(#954)。
-      # イメージのタグは、Go 版に切り替えた出荷と同じ go-<コミットの SHA> の形のままにする。
+      # 見分けられない。
+      # イメージのタグは、go-<コミットの SHA> の形のままにする。
       - name: Build and push Docker image
         if: steps.image.outputs.exists == 'false'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -171,7 +171,7 @@ jobs:
 
       # 新しい版への入れ替えが完了するまで待つ。ECS が元の版に戻したときと、
       # 制限の時間のうちに完了しないときは、失敗で終わる。
-      # 確かめ方と理由は、スクリプトの先頭に書いてある(#1067 #1221)。
+      # 確かめ方と理由は、スクリプトの先頭に書いてある。
       - name: Wait for deployment to complete
         env:
           NEW_TASK_DEFINITION: ${{ steps.register-task-def.outputs.task_definition_arn }}

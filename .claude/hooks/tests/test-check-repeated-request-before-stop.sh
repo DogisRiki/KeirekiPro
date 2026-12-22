@@ -264,7 +264,7 @@ PLAN='## 判断: 実装する
 after_request "$PLAN"
 expect "通知への返事に、着手の判断への同じ返事の求めがあれば止める" 2 "$PLAN"
 
-# Issue 1281 の着手の会話で、同じ2つの問いが3回出たときの返事を縮めたもの
+# 着手の会話で、同じ2つの問いが3回出たときの返事を縮めたもの
 QUESTIONS='## 判断: 実装する
 
 AIは、作業ブランチを最新の main から作りました。
@@ -371,7 +371,6 @@ new_log
 expect "記録が空なら通す" 0 "$AGAIN"
 
 echo "--- 登録"
-# settings.json の Stop に、このフックを timeout 20 で呼ぶ項目が1つだけあるかを確かめる
 count=$(perl -MJSON::PP -e '
     open my $fh, "<:raw", $ARGV[0] or die; local $/;
     my $s = JSON::PP->new->utf8->decode(<$fh>);

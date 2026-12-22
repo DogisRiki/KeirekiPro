@@ -51,8 +51,6 @@ expect_out() {
 
 W=.github/workflows/a.yaml
 
-# --- civ_scan ----------------------------------------------------------------
-
 if want scan_name_value; then
     new_root
     cat >"$ROOT/$W" <<'YAML'
@@ -283,8 +281,6 @@ YAML
         "$W|4|nginx|1.27.0"
 fi
 
-# --- データのファイルを読む関数 ----------------------------------------------
-
 # 使い方: call <関数> [<引数>...]。ライブラリを読み込んで関数を呼び、標準出力を
 # $WORK/out.txt に、終了コードを $RC に入れる
 call() {
@@ -492,7 +488,6 @@ if want data_missing; then
     expect_rc "データのファイルに無い道具では 2 になる" 2
 fi
 
-# 本物のデータのファイルと docker/ の Dockerfile から、開発環境の版を読めること
 if want dev_from_repo; then
     REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
     for t in node terraform; do

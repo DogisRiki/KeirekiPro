@@ -44,7 +44,6 @@ pj() {
     ' "$1"
 }
 
-# ファイルのバイトの列の SHA-256 を出す
 sha() { perl -MDigest::SHA=sha256_hex -e 'open my $f, "<:raw", $ARGV[0] or die; local $/; print sha256_hex(<$f>)' "$1"; }
 
 # 場合ごとの一時のディレクトリを作り、偽の git のリポジトリ REPO と、偽のホーム、偽のメモリのディレクトリ MEMDIR を用意する。
@@ -67,10 +66,6 @@ memfile() { mkdir -p "$MEMDIR" && printf '%s' "$2" >"$MEMDIR/$1"; }
 
 CASES=''
 addcase() { CASES="$CASES $1"; }
-
-# ---------------------------------------------------------------------
-# list
-# ---------------------------------------------------------------------
 
 # shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_list_order() {
@@ -132,10 +127,6 @@ case_worktree() {
 }
 addcase worktree
 
-# ---------------------------------------------------------------------
-# show
-# ---------------------------------------------------------------------
-
 # shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_show_basic() {
     memfile 'あ.md' "$(printf '一行目\r\n二行目')"
@@ -169,10 +160,6 @@ case_show_too_many() {
     check "show は名前を5つ以上渡すと 2 で終わり、何も出さない" "$rc|[$out]|$four" "2|[]|4"
 }
 addcase show_too_many
-
-# ---------------------------------------------------------------------
-# prune-index と delete
-# ---------------------------------------------------------------------
 
 # shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_prune_index() {
@@ -276,10 +263,6 @@ case_show_then_delete() {
 }
 addcase show_then_delete
 
-# ---------------------------------------------------------------------
-# origins
-# ---------------------------------------------------------------------
-
 # 場所 <cwd> で動いた会話の記録のディレクトリを出す: logdir <cwd>
 logdir() { printf '%s/.claude/projects/%s' "$HOME" "$(encname "$1")"; }
 
@@ -329,7 +312,6 @@ case_origins_found() {
     logline "$f" "$w" 2026-10-20T10:04:00Z use t1 Write "$p"
     logline "$f" "$w" 2026-10-20T10:05:00Z result t1 "$p" create
     logline "$f" "$w" 2026-10-20T10:06:00Z dev 'あとの文'
-    # それよりあとの会話の書き込みは選ばない
     logline "$(logdir "$REPO")/s2.jsonl" "$REPO" 2026-10-21T10:00:00Z use t2 Edit "$p"
     out=$(perl "$PL" origins a.md)
     check "最も早い書き込みが Write なら、その会話の、書き込みまでの開発者の文だけを返す" \
@@ -349,7 +331,6 @@ case_origins_mention_only() {
     logline "$f" "$REPO" 2026-10-20T10:02:00Z dev '覚えて'
     logline "$f" "$REPO" 2026-10-20T10:03:00Z use t1 Write "$p"
     logline "$f" "$REPO" 2026-10-20T10:03:10Z result t1 "$p" create
-    # b.md は、読んだだけで書き込みが無い
     logline "$f" "$REPO" 2026-10-20T10:04:00Z use t2 Read "$MEMDIR/b.md"
     out=$(perl "$PL" origins a.md b.md)
     check "名前が出るだけの行を書き込みとして数えず、最も早い書き込みまでの開発者の文を返す" \
@@ -441,10 +422,6 @@ case_origins_invalid() {
 }
 addcase origins_invalid
 
-# ---------------------------------------------------------------------
-# 前の点検のファイルを消したあとの、残った前の点検の予定
-# ---------------------------------------------------------------------
-
 # 偽のホームの下のファイルを、場所と SHA-256 の組で名前の順に1行ずつ出す
 homefiles() {
     perl -MFile::Find -MDigest::SHA=sha256_hex -e '
@@ -478,10 +455,6 @@ case_old_schedule_after_removal() {
         "nonzero|same"
 }
 addcase old_schedule_after_removal
-
-# ---------------------------------------------------------------------
-# 選んだ場合を流す
-# ---------------------------------------------------------------------
 
 selected=$CASES
 if [ -n "${KP_TEST_CASE:-}" ]; then

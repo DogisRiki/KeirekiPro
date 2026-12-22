@@ -9,7 +9,7 @@ name: Relock Actions
 # - コミットすると、PR の検査とこのワークフローがもう一度動く。2回目は lockfile が変わらないので、そこで終わる。
 #   GITHUB_TOKEN で作ったコミットは後続のワークフローを起動しないので、GitHub App の鍵を使う
 # - PR の head が relock のあとに進んでいたら、コミットは失敗する(expectedHeadOid)。進んだ head の実行が作り直す
-# - 合否は、必須の検査 escape-hatch の「Check workflow lockfile」が決める。PR には所有者の承認も今までどおり要る
+# - 合否は、必須の検査 escape-hatch の「Check workflow lockfile」が決める。PR には所有者の承認も要る
 # - このワークフローは、アクションを1つも使わない。GitHub は、lockfile の記録と違う版のアクションを使うワークフローを起動しない。
 #   ここでアクションを使うと、Dependabot がその版を上げた PR で、lockfile を作り直すこのワークフロー自身が起動できなくなる。
 #   GitHub App の鍵も、アクションを使わずにシェルで作る

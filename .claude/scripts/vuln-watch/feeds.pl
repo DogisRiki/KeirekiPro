@@ -26,7 +26,7 @@ my @FEEDS_SOURCES = (
 );
 
 my $FEEDS_BUDGET = 40;            # 2回の curl の呼び出しを合わせて打ち切る秒数
-my $FEEDS_WINDOW = 7 * 24 * 3600; # 直近7日
+my $FEEDS_WINDOW = 7 * 24 * 3600;
 my $FEEDS_JST = 9 * 3600;         # IPA の日付を読む時間帯(UTC+9)
 my $FEEDS_ARTICLES = 20;          # 2回目の curl の呼び出しで取る記事のページの数の上限
 my $FEEDS_ARTICLE_CHARS = 2500;   # 記事の本文を持つ文字数の上限

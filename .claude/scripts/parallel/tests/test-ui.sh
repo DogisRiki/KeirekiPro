@@ -29,7 +29,6 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 # git が返すパス(Windows では C:/...)と同じ形で比べられるようにする
 WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 
-# --- 偽物の docker と curl
 mkdir -p "$WORK/bin" "$WORK/volumes" "$WORK/containers" "$WORK/services"
 cat >"$WORK/bin/docker" <<'EOF'
 #!/bin/bash
@@ -174,7 +173,6 @@ export FAKE_TCP_LOG="$WORK/tcp.log"
 export FAKE_TCP_OK="$WORK/tcp.ok"
 export FAKE_TCP_NG="$WORK/tcp.ng"
 
-# --- 一時的なリポジトリと worktree
 MAIN_DIR="$WORK/RepoMain"
 WT_DIR="$WORK/RepoWT"
 git init -q "$MAIN_DIR"
@@ -294,9 +292,6 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# =====================================================================
-# 画面にそのセッションの変更が出る(要件2.2)
-# =====================================================================
 t_start_args() {
     local be fe script s
     slots 2
@@ -347,12 +342,10 @@ t_start_args() {
         *"pnpm install --frozen-lockfile --store-dir /pnpm-store"*"; exec pnpm run dev") ;;
         *) die "所有者が開く frontend のコンテナの中で pnpm run dev を動かしていない: '$script'" ;;
     esac
-    # 画面確認の frontend に TCP でつながってから、所有者が開く frontend を起動して確かめる
     [ "$(tr '\n' ' ' <"$FAKE_TCP_LOG")" = "15175 25175 " ] || die "TCP の確かめの順が違う: $(cat "$FAKE_TCP_LOG")"
     awk '/--name kp-ui-2-frontend -p/ { f = 1 } /--name kp-ui-2-frontend-owner/ && f { ok = 1 } END { exit !ok }' "$FAKE_DOCKER_LOG" \
         || die "画面確認の frontend より先に所有者が開く frontend を起動した: $(cat "$FAKE_DOCKER_LOG")"
     printf '%s\n' "$OUT" | grep -qxF '[parallel] 所有者が開く URL: http://localhost:25175' || die "所有者が開く URL が無い: $OUT"
-    # 起動したあとも枠を持ち続け、持ち主は --session のセッションになる
     [ "$(owner_get 2 kind)" = ui ] || die "枠2の種類が ui でない: $(cat "$STATE/slots/2/owner.json")"
     [ "$(owner_get 2 folder_key)" = "$KW" ] || die "枠2の持ち主が worktree でない"
     [ "$(owner_get 2 session_id)" = s-wt ] || die "--session の値が枠の持ち主に渡っていない: $(cat "$STATE/slots/2/owner.json")"
@@ -386,7 +379,6 @@ t_shared_services_up() {
     [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
     grep -qxF "$WT|compose -p keirekipro --project-directory $MAIN -f $MAIN/compose.yaml up -d redis localstack" "$FAKE_DOCKER_LOG" \
         || die "止まっている共有のサービスだけを本体フォルダで起こしていない: $(grep ' up ' "$FAKE_DOCKER_LOG")"
-    # 起こせなければ69で、枠を取らずコンテナを作らない
     reset_state
     rm -f "$FAKE_SERVICES/db"
     export FAKE_UP_RC=1
@@ -397,7 +389,7 @@ t_shared_services_up() {
     [ ! -d "$STATE/slots/1" ] || die "枠を取った"
 }
 
-# 画面確認の開発サーバは dind を使わないので、dind を確かめも起こしもしない(要件16.1)
+# 画面確認の開発サーバは dind を使わないので、dind を確かめも起こしもしない
 t_no_dind() {
     rm -f "$FAKE_SERVICES"/*
     ui "$WT_DIR" start
@@ -430,9 +422,6 @@ t_leftover_removed() {
     [ "$(owner_get 2 folder_key)" = "$KM" ] || die "ほかの作業フォルダの枠を書き換えた"
 }
 
-# =====================================================================
-# ほかのセッションの開発サーバを止めない(要件1.5)
-# =====================================================================
 t_stop_own_only() {
     slots 3
     put_owner 1 "$WT" "$KW" ui "$(now)" s-wt
@@ -458,14 +447,10 @@ t_stop_own_only() {
     [ ! -d "$STATE/slots/1" ] || die "ui の枠を返していない"
     [ -d "$STATE/slots/2" ] || die "ほかの作業フォルダの枠を返した"
     [ -d "$STATE/slots/3" ] || die "品質チェックの枠を返した"
-    # 何も動いていなくても0で終わる
     ui_direct "$WT_DIR" stop
     [ "$RC" = 0 ] || die "2回目: 終了コード $RC: $OUT"
 }
 
-# =====================================================================
-# 検査できないときは合格にしない(要件2.4)
-# =====================================================================
 t_health_limit() {
     local n
     slots 2
@@ -487,7 +472,6 @@ t_health_limit() {
     [ -f "$FAKE_CONTAINERS/kp-ui-2-backend" ] || die "ほかの作業フォルダの開発サーバを消した"
     [ ! -d "$STATE/slots/1" ] || die "枠を返していない"
     [ -d "$STATE/slots/2" ] || die "ほかの作業フォルダの枠を返した"
-    # frontend に TCP でつながらないときも同じ
     reset_state
     rm -f "$FAKE_TCP_OK"
     export KP_UI_FRONTEND_TRIES=2 KP_UI_FRONTEND_INTERVAL_SECONDS=0
@@ -497,7 +481,6 @@ t_health_limit() {
     grep -qxF "$WT|logs --tail 50 kp-ui-1-frontend" "$FAKE_DOCKER_LOG" || die "frontend: ログの末尾を出していない"
     [ -z "$(ls "$FAKE_CONTAINERS")" ] || die "frontend: 自分のコンテナを消していない: $(ls "$FAKE_CONTAINERS")"
     [ ! -d "$STATE/slots/1" ] || die "frontend: 枠を返していない"
-    # 所有者が開く frontend に TCP でつながらないときも同じ
     reset_state
     echo 25174 >"$FAKE_TCP_NG"
     export KP_UI_FRONTEND_TRIES=2 KP_UI_FRONTEND_INTERVAL_SECONDS=0
@@ -519,7 +502,6 @@ t_run_fail() {
     [ ! -f "$FAKE_CONTAINERS/kp-ui-1-backend" ] || die "起動した backend を消していない"
     [ ! -d "$STATE/slots/1" ] || die "枠を返していない"
     [ ! -s "$FAKE_CURL_LOG" ] || die "起動しなかったのに健康を確かめた"
-    # 所有者が開く frontend を起動できないときも69で、起動したコンテナを消す
     reset_state
     export FAKE_RUN_FAIL_NAME=kp-ui-1-frontend-owner
     ui "$WT_DIR" start
@@ -527,7 +509,6 @@ t_run_fail() {
     case "$OUT" in *"[parallel] 検査できない: 所有者が開く frontend の開発サーバを起動できない"*) ;; *) die "所有者: 理由の文が無い: $OUT" ;; esac
     [ -z "$(ls "$FAKE_CONTAINERS")" ] || die "所有者: 起動したコンテナを消していない: $(ls "$FAKE_CONTAINERS")"
     [ ! -d "$STATE/slots/1" ] || die "所有者: 枠を返していない"
-    # .vite のボリュームの持ち主を変えられないときも69
     reset_state
     : >"$FAKE_VOLUMES/kp-pnpm-store-1"
     export FAKE_CHOWN_RC=1
@@ -537,7 +518,6 @@ t_run_fail() {
     [ ! -e "$FAKE_VOLUMES/kp-vite-owner-1" ] || die ".vite: 持ち主を変えられなかったボリュームを残した"
     [ -z "$(ls "$FAKE_CONTAINERS")" ] || die ".vite: 起動したコンテナを消していない: $(ls "$FAKE_CONTAINERS")"
     [ ! -d "$STATE/slots/1" ] || die ".vite: 枠を返していない"
-    # DB を確かめられないときも、コンテナを作らずに69
     reset_state
     export FAKE_PSQL_RC=1
     ui "$WT_DIR" start
@@ -547,9 +527,6 @@ t_run_fail() {
     [ ! -d "$STATE/slots/1" ] || die "DB: 枠を返していない"
 }
 
-# =====================================================================
-# 待つ、待ちを示す、待ちの上限で合格にしない(要件3.2・3.3・3.5)
-# =====================================================================
 t_full_no_wait() {
     local want
     put_issue 481 "$MAIN" feat/main-ui
@@ -584,9 +561,6 @@ t_wait_limit() {
     case "$OUT" in *"画面確認の URL"*) die "URL を出した" ;; esac
 }
 
-# =====================================================================
-# frontend の TCP の確かめ
-# =====================================================================
 t_tcp_check() {
     local pid port i out
     # 本物の小さな TCP の待ち受け(空いているポートを OS に選ばせ、番号をファイルに書く)

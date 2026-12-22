@@ -17,7 +17,7 @@
 #      タグの版。digest だけの変更は見ない。開発環境の版だけを変える PR は .github/ を
 #      変えないので、CODEOWNERS では所有者の承認が要らない。この検知が承認を求める)
 #
-# 判定対象から外したもの(#182 で機械の関門に置き換えた):
+# 判定対象から外したもの:
 #   - frontend/package.json / frontend/pnpm-lock.yaml
 #
 #   これらは依存のバージョン宣言であり、次の2つが承認の代わりを務める。
@@ -28,15 +28,15 @@
 #   pnpm-workspace.yaml は overrides と供給網対策の設定そのものを含む。
 #
 # なぜ中身を解析しないのか:
-#   frontend では以前、package.json の dependencies / devDependencies のキー集合だけを
-#   比較しており、次の3つが素通りしていた。
-#     - バージョン更新(意図的に通していた)
+#   frontend で package.json の dependencies / devDependencies のキー集合だけを
+#   比較すると、次の3つが素通りする。
+#     - バージョン更新
 #     - 推移的依存の変化(pnpm-lock.yaml にしか現れない)
 #     - overrides による差し替え(pnpm-workspace.yaml。npm alias 構文を使えば
 #       任意の依存を別のパッケージに置き換えられる)
 #   2026-03-31 の axios 改ざんは、悪意あるコードが推移的依存として入った事例であり、
-#   キー集合の比較では検知できない。このため取りこぼしの生じない「変更されたかどうか」の
-#   判定に変えた。
+#   キー集合の比較では検知できない。このため取りこぼしの生じない「変更されたかどうか」で
+#   判定する。
 #
 # テスト: .github/scripts/tests/test-check-dependency-additions.sh
 # 環境変数: OWNER_APPROVED が "true" ならリポジトリ所有者のApprove済み
@@ -52,7 +52,6 @@ MERGE_BASE=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
 
 detected=""
 
-# --- 変更されたこと自体を検知する対象 ---
 # 変更されたファイルの名前の一覧を、1行に1つずつ取る。
 #   --no-renames: 名前を変えて移したファイルを、消したファイルと足したファイルの2つとして出す。
 #     これが無いと、移したあとの名前だけが出て、対象のファイルを対象の外の名前に移す変更
@@ -78,8 +77,7 @@ if [ -n "$changed_go_config" ]; then
     detected+="[変更された backend の Go 版の品質チェックとコード生成の設定]"$'\n'"$changed_go_config"$'\n'
 fi
 
-# --- 開発環境の Node.js と Terraform の版(FROM の行のタグの版を比べる) ---
-# 書き場所は head のデータのファイルの dev から読み、分かれ目のデータのファイルは読まない。
+# 開発環境の Node.js と Terraform の版の書き場所は head のデータのファイルの dev から読み、分かれ目のデータのファイルは読まない。
 # データのファイルを足す PR では、分かれ目にデータのファイルが無いためである。
 # head にデータのファイルが無ければ、この検知をしない。データのファイルを消す PR は
 # .github/ を変えるので、CODEOWNERS が所有者の承認を求める

@@ -4,7 +4,7 @@
 #
 # Claude が Bash で打つコマンドの中に Issue を作るコマンドがあれば、
 # ラベルの一覧のファイル(.github/labels.json)と照らし、ラベルが足りなければ
-# 実行前に止めて(exit 2)理由を返す(#500)。ラベルを選ぶことと、
+# 実行前に止めて(exit 2)理由を返す。ラベルを選ぶことと、
 # コマンドを書き換えることはしない。
 #
 # Issue を作るコマンド(&& || ; | & 改行でつないだものと、sh -c '...' / bash -c '...'
@@ -57,8 +57,6 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
     my $cwd = $d->{cwd};
     $cwd = undef if ref $cwd;
 
-    # ---- コマンドを読む ----
-
     # 見つけた Issue を作るコマンド: { type => "issue", args => [...] } か { type => "api" }
     my @found;
 
@@ -72,7 +70,6 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
         qw(-X --method -f --raw-field -F --field -H --header --input -q --jq -t --template
            --hostname --cache -p --preview);
 
-    # gh api の引数から、Issue を作る呼び出しかどうかを決める
     sub api_creates {
         my @a = @_;
         my ($method, $body, @pos) = (undef, 0);
@@ -248,8 +245,6 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
     scan($cmd, 0);
     exit 0 unless @found;
 
-    # ---- このリポジトリとラベルの一覧のファイル ----
-
     sub git_out {
         my $fh;
         open($fh, "-|", "git", @_) or return undef;
@@ -334,8 +329,6 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
         my $v = shift;
         return (defined $v && !ref $v) ? $v : "";
     }
-
-    # ---- 止める ----
 
     sub stop {
         my ($reason, $extra) = @_;

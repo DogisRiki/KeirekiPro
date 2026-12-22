@@ -170,7 +170,6 @@ kp_image_ready() { # <領域>
     kp_image_prune "$1"
 }
 
-# 枠の持ち主の一覧を、順番待ちの知らせの形で出す
 _kp_rc_print_holders() { # <設定の数>
     local n="$1" now k folder issue kind started label
     now=$(date +%s)
@@ -218,13 +217,12 @@ kp_run_check_main() {
     esac
     [ $# -ge 1 ] || _kp_rc_fail69 "コマンドが無い(使い方: run-check.sh [--wait] <領域> <コマンド>...)"
 
-    # 1. いまの作業フォルダの最上位へ移る
     folder=$(kp_folder 2>&1) || _kp_rc_fail69 "$folder"
     cd "$folder" || _kp_rc_fail69 "作業フォルダ $folder に移れない"
     key=$(kp_folder_key 2>&1) || _kp_rc_fail69 "$key"
     n=$(kp_slots 2>&1) || _kp_rc_fail69 "$n"
 
-    # 2. backend は Testcontainers が使う本体のプロジェクトの dind が動いているかを確かめ、止まっていれば起こす
+    # backend は Testcontainers が使う本体のプロジェクトの dind が動いているかを確かめ、止まっていれば起こす
     if [ "$area" = backend ]; then
         out=$(docker compose -p keirekipro ps --status running -q dind 2>&1) \
             || _kp_rc_fail69 "dind が動いているかを確かめられない: $out"
@@ -235,7 +233,6 @@ kp_run_check_main() {
         fi
     fi
 
-    # 3. 枠を取る
     limit=$(_kp_rc_seconds "${KP_WAIT_LIMIT_SECONDS:-}" 1800)
     interval=$(_kp_rc_seconds "${KP_WAIT_INTERVAL_SECONDS:-}" 5)
     waited_from=$(date +%s)
@@ -270,8 +267,7 @@ kp_run_check_main() {
     trap 'exit 143' TERM
     trap 'exit 129' HUP
 
-    # 4. Docker につながることと compose の読み込みを確かめてから、枠のラベルを付けた1回きりのコンテナで動かす
-    #    (config -q は Docker が動いていなくても通るので、つながるかは別に確かめる)
+    # config -q は Docker が動いていなくても通るので、つながるかは別に確かめる
     if ! out=$(docker version --format '{{.Server.Version}}' 2>&1); then
         # 空の行(サーバーの版の欄)を除き、エラーの文を1行にする
         out=$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tr '\n' ' ')
@@ -309,7 +305,6 @@ kp_run_check_main() {
         ${args[@]+"${args[@]}"} --entrypoint sh "$service" -c "$script" -- "$@"
     rc=$?
 
-    # 5. 枠を返し、コマンドの終了コードを返す
     _kp_rc_release
     # backend は、コマンドの成否によらず、テストが dind の中に残した名前のないイメージを消す。
     # 消せなくてもコマンドの終了コードは変えない(品質チェックの合否は変えない)
@@ -325,7 +320,6 @@ kp_run_check_main() {
         rc=69
     fi
 
-    # 6. 領域を検査済みとするために通すコマンドが0で終わったときだけ記録を書く
     if [ "$rc" = 0 ] && [ -n "$record" ]; then
         if [ -n "$content" ]; then
             mkdir -p "$folder/.claude/.state" && printf '%s\n%s\n' "$content" "$commit" >"$folder/$record"

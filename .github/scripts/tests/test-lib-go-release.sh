@@ -66,7 +66,6 @@ export FAKE_MAP FAKE_LOG
 # shellcheck source=.github/scripts/lib-go-release.sh
 . "$LIB"
 
-# 使い方: reset。偽の curl の応答と記録を空にする
 reset() {
     : >"$FAKE_MAP"
     : >"$FAKE_LOG"
@@ -82,7 +81,6 @@ dl() {
     printf '%s\t%s\t%s\n' "https://go.test/dl/go$1.$2.tar.gz" "$3" "$f" >>"$FAKE_MAP"
 }
 
-# --- Go の版を読むファイル ------------------------------------------------------
 if want is_target; then
     got=""
     for p in go.mod backend/go.mod Dockerfile docker/backend/Dockerfile Dockerfile.dev x/app.Dockerfile x/app.dockerfile \
@@ -93,7 +91,6 @@ if want is_target; then
         " go.mod:y backend/go.mod:y Dockerfile:y docker/backend/Dockerfile:y Dockerfile.dev:y x/app.Dockerfile:y x/app.dockerfile:y go.sum:n backend/go.mod.bak:n Dockerfile-old:n README.md:n docker/Dockerfiles/x:n" "$got"
 fi
 
-# --- go.mod の版 ----------------------------------------------------------------
 if want gomod_versions; then
     got=$(printf 'module x\r\n\r\ngo 1.27 // 2つの数\r\n\r\ntoolchain go1.27.4\r\n' | go_release_versions_of go.mod)
     same "go.mod の go の行の2つの数を .0 で読み、toolchain の行の go を外す(CRLF とコメントを除く)" $'1.27.0\n1.27.4' "$got"
@@ -103,7 +100,6 @@ if want gomod_versions; then
     same "版を読めない go の行と toolchain の行は、頭に ? を付けて書き方を出す" $'?go 1\n?toolchain default' "$got"
 fi
 
-# --- Dockerfile の版 ------------------------------------------------------------
 if want dockerfile_versions; then
     got=$(printf '%s\r\n' \
         'FROM golang:1.27.4-trixie@sha256:b54b0c5a92c98f60fcbfa81eac2a40fc19e7b3fa7719bccae10ff6111d22524a AS build' \
@@ -119,7 +115,6 @@ if want dockerfile_versions; then
     same "版の決まらない golang のイメージは、頭に ? を付けて書き方を出す" $'?golang\n?golang:1.27-trixie\n?golang@sha256:aa\n?golang:latest' "$got"
 fi
 
-# --- HTTP の日時 ----------------------------------------------------------------
 if want http_epoch; then
     same "HTTP の日時を秒にする" 1794329328 "$(go_release_http_epoch 'Tue, 10 Nov 2026 16:48:48 GMT')"
     same "1桁の日を読む" 1790812800 "$(go_release_http_epoch 'Thu, 1 Oct 2026 00:00:00 GMT')"
@@ -130,7 +125,6 @@ if want http_epoch; then
     same "形の違う日時は 1 を返す" "" "$bad"
 fi
 
-# --- 公開日時 -------------------------------------------------------------------
 if want published_newer; then
     reset
     dl 1.27.4 linux-amd64 200 'Tue, 10 Nov 2026 16:48:48 GMT'

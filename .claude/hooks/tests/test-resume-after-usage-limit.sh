@@ -42,7 +42,6 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# フックの入力の JSON を作る
 payload() { # <hook_event_name> <last_assistant_message> [<追加のキー> <値>]...
     perl -MJSON::PP -e '
         my ($event, $msg, @rest) = @ARGV;
@@ -102,7 +101,6 @@ limit_line() { # <種類> <時刻>
     printf "You've hit your %s limit · resets %s" "$1" "$2"
 }
 
-# --- 上限の時刻の読み方(StopFailure)
 t_session_time_today() {
     expect_delay "$(payload StopFailure "$(limit_line session '5:20pm (Asia/Tokyo)')")" $((4 * 3600 + 20 * 60 + MARGIN))
 }
@@ -189,7 +187,6 @@ t_other_event_ignored() {
     expect_delay "$(payload SessionEnd "$(limit_line session '5:20pm')")" ""
 }
 
-# --- Stop: 最後の返答の中の上限の文
 t_stop_tool_result() {
     add_row prompt "テストを流して"
     add_row assistant "流します"
@@ -243,7 +240,6 @@ t_stop_backslash_path() {
     expect_delay "$(payload Stop "上限で止まりました" transcript_path "${TRANSCRIPT//\//\\}")" $((4 * 3600 + 20 * 60 + MARGIN))
 }
 
-# --- Stop: 猶予の知らせのまま返答を終えた(戻る時刻が分からない)
 t_grace_note_probes() {
     add_row prompt "テストを流して"
     add_row tool "ok"
@@ -282,7 +278,6 @@ t_grace_note_stopfailure_ignored() {
     expect_delay "$(payload StopFailure "API Error: 429 rate limited")" ""
 }
 
-# --- 待ってから起こすか(待つ時間を数秒に縮めて流す)
 # いまより少し前に戻った上限の文(待つ秒は余白の秒になる)
 recent_limit() {
     limit_line session "$(perl -e '

@@ -24,11 +24,11 @@ TITLE="メトリクス台帳: mutationスコア"
 HEADING="## 記録(Java 版の削除後)"
 NEW_HEADER="| 実行日(UTC) | 測定方式 | backend(gremlins) | frontend(Stryker) | 実行 |"
 NEW_SEPARATOR="|---|---|---|---|---|"
-# Java 版を消す前の、Go 版の列のある見出しと、6列の表の頭
+# Go 版の列のある見出しと、6列の表の頭
 GO_HEADING="## 記録(Go 版つき)"
 GO_HEADER="| 実行日(UTC) | 測定方式 | backend(PIT) | backend Go 版(gremlins) | frontend(Stryker) | 実行 |"
 GO_SEPARATOR="|---|---|---|---|---|---|"
-# Go 版の列ができる前の見出しと、5列の表の頭
+# 測定方式つきの見出しと、5列の表の頭
 MODE_HEADING="## 記録(測定方式つき)"
 MODE_HEADER="| 実行日(UTC) | 測定方式 | backend(PIT) | frontend(Stryker) | 実行 |"
 # reset の gremlins の報告(KILLED 17、LIVED 3、NOT COVERED 2、TIMED OUT 1、NOT VIABLE 1)の欄
@@ -36,7 +36,7 @@ GO="85.0%(17/20)、変異のカバー 90.9%(20/22)"
 
 mkdir -p "$WORK/bin"
 
-# --- gh のスタブ ---------------------------------------------------------------
+# gh のスタブ
 #   api --paginate repos/…/issues?…  → $STUB_ISSUES を返す(STUB_LIST_FAIL で失敗)
 #   api repos/…/issues/<N> --jq <式> → $STUB_ISSUE に式を適用する(STUB_GET_FAIL で失敗)
 #   api -X POST …/assignees          → 所有者が付いた Issue を返す
@@ -91,7 +91,6 @@ esac
 STUB
 chmod +x "$WORK/bin/gh"
 
-# --- 入力の組み立て ---------------------------------------------------------------
 # 使い方: stryker <status をカンマ区切りで並べたもの>(2ファイルに分けて置く)
 stryker() {
     jq -n --arg s "$1" '
@@ -126,14 +125,14 @@ gremlins() {
 issues() { printf '%s' "$1" >"$WORK/issues.json"; }
 issue_body() { jq -n --arg b "$1" '{number: 7, body: $b}' >"$WORK/issue.json"; }
 
-# 測定方式の列が無かったころの台帳(4列の表だけ)
+# 測定方式の列が無い台帳(4列の表だけ)
 LEDGER_BODY="説明
 
 | 実行日(UTC) | backend(PIT) | frontend(Stryker) | 実行 |
 |---|---|---|---|
 | 2026-01-03 | 70.0%(7/10) | 取得できず | [実行](https://github.com/owner/repo/actions/runs/1) |"
 
-# Go 版の列ができる前の台帳(4列の表と、測定方式つきの5列の表)。古い4列の表の行(2025-12-27)は
+# 4列の表と、測定方式つきの5列の表を持つ台帳。古い4列の表の行(2025-12-27)は
 # 全件の比較に使わない。2026-01-03 は全件、2026-01-08 は差分(値を大きく変えてあり、比較に使うと差が変わる)
 LEDGER_WITH_MODE="説明
 
@@ -148,7 +147,7 @@ ${MODE_HEADER}
 | 2026-01-03 | 全件(月初の定期) | 68.0%(68/100) | 82.5%(33/40) | [実行](https://github.com/owner/repo/actions/runs/2) |
 | 2026-01-08 | 差分 | 99.0%(99/100) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/3) |"
 
-# Java 版を消す前の、Go 版の列のある6列の表を持つ台帳。5列の表の全件の行(2026-01-03)より後に、
+# Go 版の列のある6列の表を持つ台帳。5列の表の全件の行(2026-01-03)より後に、
 # 6列の表の全件の行(2026-01-04)と差分の行(2026-01-05)がある。6列の表の PIT の列(68.0%)は
 # Go 版の列(80.0%)と値を変えてあり、PIT の列を backend の前回として読むと差が変わる
 LEDGER_WITH_GO="${LEDGER_WITH_MODE}
@@ -160,7 +159,7 @@ ${GO_SEPARATOR}
 | 2026-01-04 | 全件(手動) | 68.0%(68/100) | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 82.5%(33/40) | [実行](https://github.com/owner/repo/actions/runs/4) |
 | 2026-01-05 | 差分 | 99.0%(99/100) | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/5) |"
 
-# Java 版を消したあとの5列の表を持つ台帳。6列の表の全件の行(2026-01-04)より後に、
+# HEADING の5列の表を持つ台帳。6列の表の全件の行(2026-01-04)より後に、
 # 5列の表の全件の行(2026-01-07)と差分の行(2026-01-09)がある
 LEDGER_WITH_NEW="${LEDGER_WITH_GO}
 
@@ -171,7 +170,7 @@ ${NEW_SEPARATOR}
 | 2026-01-07 | 全件(手動) | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 82.5%(33/40) | [実行](https://github.com/owner/repo/actions/runs/6) |
 | 2026-01-09 | 差分 | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/7) |"
 
-# Java 版を消したあとの表に差分の行しか無い台帳
+# HEADING の表に差分の行しか無い台帳
 LEDGER_NEW_INCREMENTAL_ONLY="説明
 
 | 実行日(UTC) | backend(PIT) | frontend(Stryker) | 実行 |

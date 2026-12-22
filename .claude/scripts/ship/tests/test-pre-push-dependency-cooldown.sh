@@ -65,7 +65,6 @@ newcase() {
 run() { (cd "$R" && bash "$SCRIPT" "$@" 2>&1); }
 T=$'\t'
 
-# --- 増えた部品が無い -------------------------------------------------------------
 newcase none
 git -C "$R" checkout -q -- backend/go.mod
 out=$(run --base "$BASE")
@@ -73,7 +72,6 @@ check "増えた部品が無いと通る" "$?" 0
 has "増えた部品が無いと書く" "$out" "通った(増えた部品が無い)"
 check "増えた部品が無いと docker を呼ばない" "$([ -f "$STUB/calls" ] && echo called || echo none)" none
 
-# --- 72時間経っていない版がある(まだ commit していない変更) -----------------------------
 newcase young
 printf 'gomod\tgithub.com/example/x\t1.0.0\tyoung\t1769630395\t\n' >"$STUB/result"
 out=$(run --base "$BASE")
@@ -83,7 +81,6 @@ has "入れられる時刻を書く" "$out" "入れられるのは 2026-01-31 19
 check "増えた部品だけを判定に渡す" "$(cat "$STUB/added")" "gomod${T}github.com/example/x${T}1.0.0"
 hasnt "判定の時刻を渡さなければ空で渡す" "$(cat "$STUB/calls")" "NOW_EPOCH=1"
 
-# --- --now-epoch を判定に渡す(commit した変更) ---------------------------------------
 newcase now
 git -C "$R" commit -q -am add-x
 printf 'gomod\tgithub.com/example/x\t1.0.0\told\t1769630395\t\n' >"$STUB/result"
@@ -92,28 +89,24 @@ check "古い版だけなら通る" "$?" 0
 has "判定の時刻を書く" "$out" "判定に使う時刻: 2026-01-29 12:00 UTC"
 has "判定の時刻をコンテナに渡す" "$(cat "$STUB/calls")" "NOW_EPOCH=1769688000"
 
-# --- 公開時刻を読めない版がある ----------------------------------------------------
 newcase unknown
 printf 'gomod\tgithub.com/example/x\t1.0.0\tunknown\t\tGo のモジュールの索引を読めない: HTTP 429\n' >"$STUB/result"
 out=$(run --base "$BASE")
 check "公開時刻を読めないと調べられなかったとする" "$?" 2
 has "読めなかった理由を書く" "$out" "Go のモジュールの索引を読めない: HTTP 429"
 
-# --- 止まった版と読めない版の両方がある -------------------------------------------------
 newcase both
 printf 'npm\ta\t1.0.0\tyoung\t1769630395\t\nnpm\tb\t1.0.0\tunknown\t\tregistry が HTTP 503 を返した\n' >"$STUB/result"
 out=$(run --base "$BASE")
 check "止まった版があれば読めない版があっても止まったとする" "$?" 1
 has "読めない版も書く" "$out" "npm b@1.0.0: registry が HTTP 503 を返した"
 
-# --- コンテナが動かない ------------------------------------------------------------
 newcase fail
 touch "$STUB/fail"
 out=$(run --base "$BASE")
 check "コンテナが動かないと調べられなかったとする" "$?" 2
 has "コンテナの出力を書く" "$out" "コンテナに道具を入れられない"
 
-# --- 使い方の誤り ------------------------------------------------------------------
 newcase usage
 out=$(run --bogus)
 check "知らない引数は使い方の誤り" "$?" 3

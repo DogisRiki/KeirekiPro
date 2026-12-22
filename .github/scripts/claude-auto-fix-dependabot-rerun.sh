@@ -90,7 +90,6 @@ emit() {
 }
 # notes の配列に文を足す: add_note <notes の JSON の配列> <文>
 add_note() { jq -c --arg s "$2" '. + [$s]' <<<"$1"; }
-# gh のエラーの文を1行にまとめる
 err_text() { tr '\n' ' ' <"$TMP/err" | sed 's/[[:space:]]*$//'; }
 
 # 検査の記録の details_url から、実行の ID とジョブの ID を読む jq の関数
@@ -104,12 +103,10 @@ judge_pr() {
     sha=$(jq -r '.sha' <<<"$pr")
     echo "PR #${number}(head ${sha})を調べます" >&2
 
-    # 1. 動かし直す検査を決める
     todo=$(jq -c --argjson gated "$GATED" '[.red[].name] | unique | map(select(IN($gated[]) | not))' <<<"$pr")
     notes=$(jq -c --argjson gated "$GATED" \
         '[.red[].name] | unique | map(select(IN($gated[])) | "\(.) は承認を待つ検査なので、動かし直さない")' <<<"$pr")
 
-    # 2. 動いている検査を探す
     if ! gh api --paginate --slurp "repos/${REPO}/commits/${sha}/check-runs?filter=all&per_page=100" >"$TMP/runs" 2>"$TMP/err" ||
         ! runs=$(jq -ce 'if type == "array" and all(.[]; (.check_runs | type) == "array") then [.[].check_runs[]] else error end' \
             "$TMP/runs" 2>/dev/null); then
@@ -139,7 +136,7 @@ judge_pr() {
         return 0
     fi
 
-    # 3 と 4. 一度動かし直された検査と、承認を待つ検査を一緒に動かし直さないと動かし直せない検査を除く
+    # 一度動かし直された検査と、承認を待つ検査を一緒に動かし直さないと動かし直せない検査を除く
     remaining='[]'
     while IFS= read -r name; do
         [ -n "$name" ] || continue
@@ -164,13 +161,11 @@ judge_pr() {
         fi
     done < <(jq -r '.[]' <<<"$todo")
 
-    # 7. 動かし直す検査が残っていなければ ready にする
     if [ "$remaining" = '[]' ]; then
         emit "$number" "$sha" ready "$notes"
         return 0
     fi
 
-    # 5. 頼む直前に、PR の head のコミットを読み直す
     if ! gh api "repos/${REPO}/pulls/${number}" >"$TMP/pull" 2>"$TMP/err" ||
         ! head=$(jq -re '.head.sha | strings' "$TMP/pull" 2>/dev/null); then
         warn "PR #${number} を読めません: $(err_text)"
@@ -189,7 +184,6 @@ judge_pr() {
         fi
     done < <(jq -r 'map(.run) | unique | .[]' <<<"$remaining")
 
-    # 7. 1つでも動かし直しを頼んだら rerun、ほかの呼び出しが先に動かし直していれば wait、そうでなければ ready にする
     if [ "$requested" -eq 1 ]; then
         emit "$number" "$sha" rerun "$notes"
     elif [ "$waiting" -eq 1 ]; then
@@ -225,7 +219,7 @@ rerun_run() {
         notes=$(add_note "$notes" "実行 ${run_id} のジョブを読めない: $(err_text)")
         return 1
     fi
-    # 頼み方を決める。ジョブの名前は、言語ごとに分かれるジョブの「analyze (go)」のような後ろの括弧を除いた名前でも照らす
+    # ジョブの名前は、言語ごとに分かれるジョブの「analyze (go)」のような後ろの括弧を除いた名前でも照らす
     target=$(jq -c --argjson names "$names" --argjson needs "$CAF_RERUN_NEEDS" '
         def base: sub(" \\(.*\\)$"; "");
         def fc: .conclusion == "failure" or .conclusion == "cancelled";
@@ -260,7 +254,6 @@ rerun_run() {
         notes=$(add_note "$notes" "${label} を動かし直すよう頼んだ。頼んだこと: ${what}")
         return 0
     fi
-    # 6. 動かし直しの API が失敗したら、実行を読み直す
     reason=$(err_text)
     if gh api "repos/${REPO}/actions/runs/${run_id}" >"$TMP/run" 2>/dev/null &&
         jq -e --argjson a "$attempt" '.status != "completed" or (.run_attempt // 0) > $a' "$TMP/run" >/dev/null 2>&1; then

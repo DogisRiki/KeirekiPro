@@ -20,8 +20,7 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-go-release-age.sh"
 . "$(dirname "$0")/lib-test.sh"
 N=0
 
-# --- 偽の gh と curl --------------------------------------------------------
-# どちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
+# 偽の gh と curl はどちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
 # 呼ばれた取り先を FAKE_LOG に1行ずつ書く。gh の取り先は「gh <API のパス>」、
 # curl の取り先は「curl <URL>」と書く。
 # gh は、行の無い取り先に 404 を返す。curl は、行の無い取り先につながらなかったとする。
@@ -116,7 +115,6 @@ release() {
     dl "$1" linux-arm64 200 "${3:-$2}"
 }
 
-# --- リモートの作り方 -------------------------------------------------------
 # 作業のリポジトリ $G/work の main に分かれ目のコミットを作り、head のブランチで
 # PR の変更をコミットする。両方を $G/remote.git に push し、head のブランチを
 # 履歴の深さ1で $G/head に取る。検査は $G/head の中で流す。
@@ -247,8 +245,6 @@ bump() {
     put docker/backend/Dockerfile "$(printf 'FROM golang:%s-trixie@%s\nRUN go version' "$1" "$D1")"
 }
 
-# --- Go の版を変えない PR ----------------------------------------------------
-
 if want no_change; then
     new_repo
     base_commit
@@ -303,8 +299,6 @@ if want same_unreadable; then
     expect "分かれ目と同じ、版を読めない書き方は止めない" 0 out "$NOCHANGE" lines-log 1
 fi
 
-# --- 公開から72時間経った版 --------------------------------------------------
-
 if want old; then
     new_repo
     base_commit
@@ -324,7 +318,6 @@ if want go_line_dedup; then
     new_repo
     base_commit
     branch_head
-    # go の行と toolchain の行が同じ版のときは、1つの版として1回だけ問い合わせる
     put backend/go.mod "$(printf 'module example.test/x\n\ngo 1.27.5\n\ntoolchain go1.27.5')"
     finish
     release 1.27.5 "$OLD"
@@ -345,8 +338,6 @@ if want edge; then
     expect "公開からちょうど72時間経った版を通す" 0 \
         out "| 1.27.5 | backend/go.mod、docker/backend/Dockerfile | 2026-11-11T00:00:00Z | 2026-11-14T00:00:00Z | 通しました |"
 fi
-
-# --- 止める版 ----------------------------------------------------------------
 
 if want edge_young; then
     new_repo
@@ -374,7 +365,7 @@ if want young_arm; then
         out "| 1.27.5 | backend/go.mod、docker/backend/Dockerfile | 2026-11-12T00:00:00Z | 2026-11-15T00:00:00Z | 止めました(公開から72時間経っていません) |" \
         summary "| 1.27.5 | backend/go.mod、docker/backend/Dockerfile | 2026-11-12T00:00:00Z | 2026-11-15T00:00:00Z | 止めました(公開から72時間経っていません) |" \
         has-out "::error::Go の版 1.27.5 を止めました"
-    # 通る日時を過ぎてから流し直すと、同じ版で通る(2026-11-15T00:00:00Z)
+    # 2026-11-15T00:00:00Z
     run 1794787200
     expect "通る日時を過ぎてから流し直すと、同じ版で通る" 0 \
         out "| 1.27.5 | backend/go.mod、docker/backend/Dockerfile | 2026-11-12T00:00:00Z | 2026-11-15T00:00:00Z | 通しました |"
@@ -474,8 +465,6 @@ if want broken_and_young; then
         has-out "公開から72時間経っていません" \
         has-out "::error::Go の版 1.27.6 を止めました: 公開日時を取れませんでした"
 fi
-
-# --- 分かれ目のコミットと引数 ------------------------------------------------
 
 if want compare_fail; then
     new_repo

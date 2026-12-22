@@ -17,8 +17,7 @@ LIB="$(cd "$(dirname "$0")/.." && pwd)/lib-ci-tool-releases.sh"
 . "$(dirname "$0")/lib-test.sh"
 N=0
 
-# --- 偽の gh と curl --------------------------------------------------------
-# どちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
+# 偽の gh と curl。どちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
 # 呼ばれた取り先を FAKE_LOG に1行ずつ書く。行の無い取り先には 404 を返す。
 
 mkdir -p "$WORK/bin"
@@ -74,7 +73,6 @@ export CTR_NODE_DIST_URL="https://node.test/dist"
 export CTR_HASHICORP_API="https://hc.test"
 export FAKE_MAP FAKE_LOG
 
-# 使い方: reset_fx。偽の応答と記録を空にする
 reset_fx() {
     N=$((N + 1))
     FAKE_MAP="$WORK/map$N.tsv"
@@ -157,8 +155,6 @@ TRIVY1="repos/aquasecurity/trivy/releases?per_page=100&page=1"
 TRIVY2="repos/aquasecurity/trivy/releases?per_page=100&page=2"
 TRIVY3="repos/aquasecurity/trivy/releases?per_page=100&page=3"
 TFLIST="https://hc.test/v1/releases/terraform?limit=20"
-
-# --- ctr_list ----------------------------------------------------------------
 
 if want list_no_prerelease; then
     reset_fx
@@ -278,8 +274,6 @@ if want list_other_major; then
     expect_out "メジャー版の違う版を出さない(Node.js)" "24.23.0|2026-10-28T10:00:00Z"
 fi
 
-# --- ctr_notes_url -----------------------------------------------------------
-
 if want notes_url; then
     call ctr_notes_url node 24.22.2
     expect_out "道具ごとの変更点の文書の URL を出す(Node.js)" "https://github.com/nodejs/node/releases/tag/v24.22.2"
@@ -288,8 +282,6 @@ if want notes_url; then
     call ctr_notes_url terraform v1.17.1
     expect_out "道具ごとの変更点の文書の URL を出す(Terraform)" "https://github.com/hashicorp/terraform/releases/tag/v1.17.1"
 fi
-
-# --- 取れなかったとき -------------------------------------------------------
 
 if want fetch_fail; then
     reset_fx
@@ -375,8 +367,6 @@ if want list_tf_field; then
     expect_err "Terraform の一覧の要素に timestamp_created が無ければ、その欄の名前を出して 1 で終わる" 1 \
         "terraform 1.16.0: ${TFLIST} から timestamp_created を取れませんでした(応答に欄がありません)"
 fi
-
-# --- ctr_image / ctr_age_ok / ctr_pass_at / ci_tool_age_check ------------------
 
 export CTR_DOCKER_HUB="https://hub.test"
 D1="sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c"

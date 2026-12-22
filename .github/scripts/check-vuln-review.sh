@@ -87,7 +87,7 @@ read -r -d '' RECORDS_PERL <<'EOF' || true
     close $ci or exit 2;
 EOF
 
-# PR の head と main を取ってくる。main の記録の一覧は、取ってきた main のものを使う
+# main の記録の一覧は、取ってきた main のものを使う
 git fetch --no-tags --quiet origin \
     "+refs/pull/${PR}/head:refs/vuln-review/head" "+refs/heads/main:refs/vuln-review/main" \
     >/dev/null 2>&1 || unable "git fetch"

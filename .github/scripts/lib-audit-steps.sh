@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # =====================================================================
 # 週次監査(audit-weekly.yaml)とカナリア照合(canary-verify.yaml)の
-# Judge・Notify・Conclude の各ステップが source して使う共通の関数(#1088)
+# Judge・Notify・Conclude の各ステップが source して使う共通の関数
 #
 # 関数を定義するだけで、シェルの設定(set -e など)は呼び出し側のステップが決める。
 # 2つのワークフローで違うもの(自己テストの一覧、本判定の検査、文に出す名前、
@@ -24,7 +24,6 @@ audit_judge_begin() {
     fi
 }
 
-# 報告を Job Summary と報告ファイルの両方へ追記する
 audit_emit() {
     printf '%s\n' "$1" >>"$GITHUB_STEP_SUMMARY"
     if ! printf '%s\n' "$1" >>"$AUDIT_REPORT"; then

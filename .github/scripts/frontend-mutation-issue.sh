@@ -53,7 +53,6 @@ fail() {
     exit 1
 }
 
-# gh を、1回ごとに時間の上限を付けて呼ぶ
 gh_call() {
     timeout -k 10 "$GH_TIMEOUT" gh "$@"
 }
@@ -108,7 +107,6 @@ cmd_resolve_run() {
     echo "$pr"
 }
 
-# 終えた理由を標準出力に書いて0で終わる
 done_with() {
     echo "$*"
     exit 0
@@ -201,17 +199,15 @@ cmd_survivors() {
     [[ $pr =~ ^[1-9][0-9]*$ ]] || usage
     require_repo
 
-    # 1. マージされた PR か
     pull=$(gh_call api "repos/$GITHUB_REPOSITORY/pulls/$pr") || fail "PR $pr を読めません"
     jq -e '.merged_at != null' <<<"$pull" >/dev/null || done_with "PR $pr はマージされていないので、Issue を作りません"
     head_sha=$(jq -r '.head.sha' <<<"$pull")
     [[ $head_sha =~ ^[0-9a-f]{40}$ ]] || fail "PR $pr の head.sha が読めません"
 
-    # 2. 同じ PR の Issue が、github-actions[bot] の作った Issue にすでにあるか。閉じた Issue も探す。
-    #    --paginate はページごとの配列を続けて書くので、-s でまとめる
+    # --paginate はページごとの配列を続けて書くので、-s でまとめる
     issues=$(gh_call api "repos/$GITHUB_REPOSITORY/issues?labels=mutation-survivors&state=all" --paginate) \
         || fail "ラベル mutation-survivors の Issue を読めません"
-    #    jq -e は、見つかれば0、見つからなければ1で終わる。一覧を読めないときに Issue を重ねて作らないよう、ほかの終了コードでは止める
+    # jq -e は、見つかれば0、見つからなければ1で終わる。一覧を読めないときに Issue を重ねて作らないよう、ほかの終了コードでは止める
     found=0
     jq -e -s --arg mark "$(issue_marker "$pr")" '
         add // [] | any(.[]; .user.login == "github-actions[bot]" and ((.body // "") | contains($mark)))
@@ -222,7 +218,6 @@ cmd_survivors() {
     *) fail "ラベル mutation-survivors の Issue の一覧を読めません" ;;
     esac
 
-    # 3. PR の最後のコミットの、最新の検査の実行が成功で終わったか
     runs=$(gh_call api "repos/$GITHUB_REPOSITORY/actions/workflows/frontend-mutation-diff.yaml/runs?head_sha=$head_sha&event=pull_request" --paginate) \
         || fail "PR $pr の検査の実行を読めません"
     run=$(jq -c -s '[.[].workflow_runs[]] | sort_by(.run_started_at) | last // empty' <<<"$runs") \
@@ -236,7 +231,6 @@ cmd_survivors() {
     attempt=$(jq -r '.run_attempt' <<<"$run")
     [[ $id =~ ^[1-9][0-9]*$ && $attempt =~ ^[1-9][0-9]*$ ]] || fail "PR $pr の検査の実行の番号が読めません"
 
-    # 4. 成果物が確認に通り、生き残った変異のファイルが PR で変えたファイルに入るか
     FMD_TMP=$(mktemp -d) || fail "一時のフォルダを作れません"
     trap 'rm -rf "$FMD_TMP"' EXIT
     gh_call run download "$id" -R "$GITHUB_REPOSITORY" -n "frontend-mutation-diff-result-$attempt" -D "$FMD_TMP" \
@@ -251,7 +245,6 @@ cmd_survivors() {
     ' <<<"$files") || fail "PR $pr の変えたファイルの一覧を読めません"
     [ -z "$outside" ] || fail "実行 $id の成果物に、PR $pr で変えていないファイルの変異があります: $outside"
 
-    # 5. 生き残った変異があるか
     if jq -e '.status == "no-lines"' "$RESULT" >/dev/null; then
         done_with "PR $pr には測る行が無かったので、Issue を作りません"
     fi
@@ -259,7 +252,6 @@ cmd_survivors() {
         done_with "PR $pr で生き残った変異は無いので、Issue を作りません"
     fi
 
-    # 6. テストを足す作業の Issue を作る
     create_survivors_issue "$pr" "$(jq -r '.html_url' <<<"$run")" "$head_sha"
 }
 
@@ -267,7 +259,6 @@ cmd_trial() {
     [ "$#" -eq 0 ] || usage
     require_repo
     local mark='<!-- frontend-mutation-trial-issue -->' issues found commits first start end body url
-    # 1. github-actions[bot] が作った、閉じた Issue も含めて、HTML のコメントのある Issue を探す
     issues=$(gh_call api "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" --paginate) \
         || fail "Issue の一覧を読めません"
     found=0
@@ -280,7 +271,6 @@ cmd_trial() {
     *) fail "Issue の一覧を読めません" ;;
     esac
 
-    # 2. 検査のワークフローの最も古いコミットの日を、日本の時刻で求め、その28日後の日を求める
     commits=$(gh_call api "repos/$GITHUB_REPOSITORY/commits?path=$WORKFLOW_PATH&sha=main&per_page=100" --paginate) \
         || fail "検査のワークフローのコミットの一覧を読めません"
     first=$(jq -r -s '[.[][].commit.committer.date] | min // empty' <<<"$commits" 2>/dev/null) \
@@ -291,7 +281,6 @@ cmd_trial() {
     start=$(TZ=Asia/Tokyo date -d "$first" +%F) || fail "検査のワークフローのコミットの日時が読めません: $first"
     end=$(TZ=UTC date -d "$start +28 days" +%F) || fail "4週間後の日を求められません"
 
-    # 3. 提案する作業の Issue を作る
     FMD_TMP=$(mktemp -d) || fail "一時のフォルダを作れません"
     trap 'rm -rf "$FMD_TMP"' EXIT
     body=$FMD_TMP/body.md

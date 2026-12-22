@@ -79,8 +79,6 @@ expect() { # <期待する出力> <説明>
     [ "$OUT" = "$1" ] || die "$2: 期待 '$1' / 実際 '$OUT'"
 }
 
-# ---------------------------------------------------------------------
-
 t_prints_own_folder() {
     # gate-work.sh が書いた本物の記録で確かめる
     setup own
@@ -155,9 +153,6 @@ t_case_of_path() {
     expect "" "core.ignorecase が偽"
 }
 
-# ---------------------------------------------------------------------
-
-# 知らない名前を選んだら、何も流さずに失敗する
 for want in ${KP_TEST_CASE:-}; do
     case "$want" in
         t_*) declare -F "$want" >/dev/null && continue ;;

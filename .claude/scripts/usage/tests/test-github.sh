@@ -154,7 +154,7 @@ sub tt_has3 {
     return join " ", tt_has({ %r }), tt_has({ %r, title => undef }), tt_has({ %r, title => TA() x 20 . ELL() });
 }
 sub R8 { my ($n, $date, $cell) = @_; return "| [#$n]($URLB/$n#issuecomment-" . (5000 + $n) . ") | $cell | 無し | $date | 1時間20分 | 3,456,789 | \$8.90 | 0 |" }
-# 一覧を8列で書くテストで使うもの。R7(<番号>, <終了日>) は、題名の列の無い7列の一覧の行(#659 より前の形)である。
+# 一覧を8列で書くテストで使うもの。R7(<番号>, <終了日>) は、題名の列の無い7列の一覧の行である。
 # LONG256() は、4バイトの字だけでできた256文字の、拡張書記素クラスタで20字の題名である。1字目は親指の絵文字に
 # 肌の色の絵文字を236個重ねたもの、ほかは親指の絵文字1つずつである。
 # long_row() は、値の桁が最も多い行に LONG256() の題名を持たせた一覧の行のバイトの数と、短い題名が題名と同じか(same)を返す。
@@ -311,9 +311,7 @@ calls() { if [ -f "$FAKE_GH_DIR/calls.log" ]; then sed -e 's/--body-file [^ ]*/-
 # 偽の gh の呼び出しのうち、GitHub に書いたものだけを | でつなぐ
 writes() { calls | tr '|' '\n' | grep -E '^(issue (edit|comment|create|close|lock)|api -X)' | tr '\n' '|'; }
 statejson() { if [ -f "$STATE/$1" ]; then cat "$STATE/$1"; else printf 'none'; fi; }
-# 偽の gh が呼ばれた回数
 ncalls() { if [ -f "$FAKE_GH_DIR/calls.log" ]; then wc -l <"$FAKE_GH_DIR/calls.log" | tr -d ' '; else printf 0; fi; }
-# 標準エラーの行の数
 nlines() { if [ -n "$1" ]; then printf '%s\n' "$1" | wc -l | tr -d ' '; else printf 0; fi; }
 
 URL="https://github.com/owner/repo/issues"
@@ -669,7 +667,6 @@ retitle() {
         print $o JSON::PP->new->canonical->encode($db);
     ' "$1" "$2" || ng "偽の GitHub の題名を替えられない"
 }
-# 題名を持つ、一覧の Issue 1 のほかの Issue
 TITLED='iss(10, title => "題名10", locked => F), iss(11, title => "題名11", locked => F), iss(12, title => "題名12", locked => F), iss(13, title => "題名13", locked => F)'
 newgh title-keep
 mkdb "issues => [ iss(1, body => intro()), $TITLED ]"
@@ -800,7 +797,6 @@ check "一覧を書けなかったときは、1 で終わり、足す行の Issu
 
 echo "== list-ensure"
 newgh ensure
-# 「list-ensure」の偽の GitHub の、一覧の Issue 1 のほかの Issue
 ENSURE='iss(501, title => "ふつうの Issue", locked => F, comments => [ cm(2001, report_body(501, D_NEW()), "NONE"), cm(2002, report_body(501, D_NEW(), D_OLD()), "CONTRIBUTOR"), cm(2003, "ふつうのコメント"), cm(2004, report_body(501, D_OLD(), D_NEW())) ]), iss(502, title => "ふつうの Issue", locked => F)'
 mkdb "issues => [ iss(1, body => intro()), $ENSURE ]"
 rm -rf "$STATE"

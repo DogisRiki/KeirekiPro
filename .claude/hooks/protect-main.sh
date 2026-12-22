@@ -16,7 +16,7 @@
 # この形は .claude/settings.json の許可ルール(Bash(git commit *) /
 # Bash(git push -u origin *) / Bash(git push origin *))にそのまま当たる。
 # 形がずれると許可ルールに当たらず、auto mode の判定に回って止められる
-# ことがある(2026-09-28 と 09-29 に `git push -q -u origin` で発生)。
+# ことがある(`git push -q -u origin` など)。
 # 他のコマンドと && などでつないだ場合も、全体が判定に回る。
 #
 # PowerShell の道具で打ったコマンドも、同じ決まりで判定する。PowerShell だけの書き方
@@ -33,7 +33,7 @@ set -u
 
 command=$(extract tool_input command)
 [ -z "$command" ] && exit 0
-# 下の判定はどれも commit か push の語に当たるときだけ止める。どちらの語も無いコマンドは、perl を起動せずに通す(#1089)
+# 下の判定はどれも commit か push の語に当たるときだけ止める。どちらの語も無いコマンドは、perl を起動せずに通す
 case "$command" in *commit* | *push*) ;; *) exit 0 ;; esac
 
 # 通す形かどうかは、打たれたとおりのコマンド($typed)で見る。下で直したあとの形だけが合うコマンドを通さないためである
@@ -81,13 +81,11 @@ matches() {
     ' -- "$1"
 }
 
-# 強制pushは常にブロック
 if matches '{GIT}push\b.*(?:\s--force(?:\s|$)|--force-with-lease|\s-f(?:\s|$))'; then
     echo "強制push(--force / -f)はブロックされています。履歴の書き換えが必要な場合は人間に相談してください。" >&2
     exit 2
 fi
 
-# git commit / git push はカレントブランチを確認
 if matches '(?:^|\s|&&|;){GIT}(?:commit|push)\b'; then
     # -C <path> が指定されていればそのリポジトリのブランチを見る。
     # -C を2つ以上並べたときは、git と同じく、相対の場所を前の場所につなげる。

@@ -29,8 +29,6 @@ REPO_NAME=owner/repo
 SHA_A=0123456789abcdef0123456789abcdef01234567
 SHA_B=89abcdef0123456789abcdef0123456789abcdef
 
-# --- 偽の gh ---------------------------------------------------------------------
-
 mkdir -p "$WORK/bin"
 cat >"$WORK/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -122,8 +120,6 @@ pass_run() {
         "{\"id\":$1,\"path\":\".github/workflows/frontend-mutation-diff.yaml\",\"event\":\"pull_request\",\"status\":\"completed\",\"conclusion\":\"success\",\"head_sha\":\"$2\",\"run_attempt\":${3:-1}}"
 }
 
-# --- resolve-push ----------------------------------------------------------------
-
 if want "resolve-push: マージのコミットから PR を選ぶ"; then
     reset_fake
     api_resp "repos/$REPO_NAME/commits/$SHA_A/pulls" "[
@@ -157,8 +153,6 @@ if want "resolve-push: API の失敗で1で終わる"; then
     expect_eq "何も書かない" "$OUT" ""
     expect_eq "理由" "$(cat "$WORK/stderr")" "frontend-mutation-issue.sh: コミット $SHA_A の PR を読めません"
 fi
-
-# --- resolve-run -----------------------------------------------------------------
 
 if want "resolve-run: 成果物の PR の番号を書く"; then
     reset_fake
@@ -231,8 +225,6 @@ if want "resolve-run: 成果物を取り出せなければ1で終わる"; then
     expect_eq "pr が番号でない理由" "$(cat "$WORK/stderr")" "frontend-mutation-issue.sh: 実行 500 の result.json の pr が PR の番号ではありません"
     expect_eq "pr が番号でなければ PR を読まない" "$(grep -c "pulls/" "$FAKE_DIR/gh.log")" 0
 fi
-
-# --- survivors -------------------------------------------------------------------
 
 PR_NUM=42
 ISSUES_PATH="repos/$REPO_NAME/issues?labels=mutation-survivors&state=all"
@@ -388,7 +380,6 @@ fi
 
 if want "survivors: 確認に通らない成果物で1で終わる"; then
     survivors_fake
-    # 別の PR の結果
     artifact frontend-mutation-diff-result-1 "$(result_json | jq -c '.pr = 43')"
     run_issue survivors 42
     expect_eq "別の PR の結果で終了コードが1" "$RC" 1
@@ -461,7 +452,6 @@ if want "survivors: 題名とラベルと4つの節で Issue を作る"; then
     else
         ng "測った結果のコミット"
     fi
-    # 一覧は fmd_survivor_markdown の出力と同じ
     fmd_survivor_markdown "$FAKE_DIR/artifacts/frontend-mutation-diff-result-1/result.json" >"$WORK/list.md"
     sed -n '/^## 生き残った変異$/,$p' "$BODY" | tail -n +3 >"$WORK/body-list.md"
     if cmp -s "$WORK/list.md" "$WORK/body-list.md"; then
@@ -526,7 +516,6 @@ if want "survivors: 65536文字を超える本文を変異ごとに分けてコ�
     else
         ng "つなぐと一覧と同じ"
     fi
-    # コメントは、続きであることを書いたあと、変異の見出しから始まる
     bad=0
     for ((k = 1; k <= ncomment; k++)); do
         [ "$(sed -n 1p "$FAKE_DIR/comment-$k.md")" = "生き残った変異の一覧の続きです。" ] || bad=1
@@ -561,8 +550,6 @@ if want "survivors: measured_sha の形が違えば1で終わる"; then
     expect_eq "理由" "$(cat "$WORK/stderr")" "frontend-mutation-issue.sh: 成果物の measured_sha が40桁の16進数ではありません"
     expect_no_issue "measured_sha の形が違う"
 fi
-
-# --- trial -----------------------------------------------------------------------
 
 TRIAL_ISSUES_PATH="repos/$REPO_NAME/issues?state=all&per_page=100"
 COMMITS_PATH="repos/$REPO_NAME/commits?path=.github/workflows/frontend-mutation-diff.yaml&sha=main&per_page=100"
@@ -667,8 +654,6 @@ if want "trial: 読めないときは1で終わる"; then
     expect_eq "Issue を作れない: 終了コードが1" "$?" 1
 fi
 
-# --- gh の打ち切り ----------------------------------------------------------------
-
 if want "gh が返らなければ打ち切って1で終わる"; then
     reset_fake
     api_resp "repos/$REPO_NAME/commits/$SHA_A/pulls" "[]"
@@ -679,8 +664,6 @@ if want "gh が返らなければ打ち切って1で終わる"; then
     expect_eq "何も書かない" "$OUT" ""
     if [ $(($(date +%s) - start)) -lt 20 ]; then ok "待ち続けない"; else ng "待ち続けない"; fi
 fi
-
-# --- 入口 ------------------------------------------------------------------------
 
 if want "引数の誤りで終了コード2を返す"; then
     reset_fake

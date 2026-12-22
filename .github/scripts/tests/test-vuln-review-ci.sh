@@ -25,8 +25,6 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE AGAIN GH_TOKEN FINDINGS_TOKEN CLAUDE_
 NAMESPACE=keirekipro-vuln-review
 PR=7
 
-# --- 偽の gh と claude -------------------------------------------------------------
-
 mkdir -p "$WORK/bin"
 cat >"$WORK/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -119,8 +117,6 @@ EOF
 chmod +x "$WORK/bin/gh" "$WORK/bin/claude"
 export FAKE_DIR="$WORK"
 export PATH="$WORK/bin:$PATH"
-
-# --- リポジトリ -------------------------------------------------------------------
 
 cd "$WORK" || exit 1
 git init -q --bare -b main origin.git || exit 1
@@ -220,8 +216,6 @@ state() {
 }
 mkdir -p "$WORK/rt"
 
-# --- allow --------------------------------------------------------------------------
-
 # 使い方: allow_case <名前> <期待する review> <HAS_KEYS> <HEAD_REPO> <HEAD_REF> <LABELS>
 allow_case() {
     HAS_KEYS="$3" HEAD_REPO="$4" BASE_REPO=o/r HEAD_REF="$5" LABELS="$6" ci allow
@@ -242,8 +236,6 @@ if want allow; then
     HAS_KEYS=true HEAD_REPO=o/r HEAD_REF=feat/a LABELS='[]' ci allow
     expect_eq "BASE_REPO が無ければ失敗で終わる" "$RC" "1"
 fi
-
-# --- check --------------------------------------------------------------------------
 
 if want check; then
     start_pr
@@ -268,8 +260,6 @@ if want check; then
     ci check "$PR"
     expect_eq "PR を読めなければ失敗で終わる" "$RC" "1"
 fi
-
-# --- 指摘が無い審査 -----------------------------------------------------------------
 
 if want recorded; then
     start_pr
@@ -325,14 +315,11 @@ if want recorded; then
     ci check "$PR"
     expect_eq "App が付けた記録で、検査が合う記録を見つける" "$RC $(out need)" "0 false"
 
-    # 記録のコメントがあれば、書き換える
     change_app 'user := findSafer(id)'
     review_round
     expect_eq "コードが変わればもう一度審査し、記録のコメントを書き換える" "$(grep -c '^comment-token api --method PATCH repos/o/r/issues/comments/900' "$WORK/gh.log")" "1"
     expect_eq "2回目に書くときは前の sha を渡す" "$(cat "$WORK/put_sha_arg")" "sha1"
 fi
-
-# --- 指摘がある審査 -----------------------------------------------------------------
 
 if want remaining; then
     start_pr
@@ -374,8 +361,6 @@ if want remaining; then
     AGAIN=true review_round
     expect_eq "AGAIN で審査して指摘が無ければ、数を0にする" "$(state status) $(state remaining_count)" "recorded 0"
 fi
-
-# --- 審査が済まない場合 -------------------------------------------------------------
 
 # 使い方: incomplete_case <名前> <偽の claude の場合> <報告の理由の一部>
 incomplete_case() {
@@ -422,8 +407,6 @@ if want report_forms; then
     done
 fi
 
-# --- Claude を使えない場合 ----------------------------------------------------------
-
 if want unavailable; then
     for mode in timeout usage; do
         start_pr
@@ -446,8 +429,6 @@ if want unavailable; then
     ci run
     expect_eq "鍵が無ければ失敗で終わる" "$RC" "1"
 fi
-
-# --- 書けない場合 -------------------------------------------------------------------
 
 if want failures; then
     start_pr

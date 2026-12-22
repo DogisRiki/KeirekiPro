@@ -1,7 +1,7 @@
 name: Frontend Mutation Issue
 
 # frontend の PR ごとの変異テスト(frontend-mutation-diff のワークフロー)で生き残った変異のある PR が
-# main に入ったら、テストを足す作業の Issue を作る(#1231)。
+# main に入ったら、テストを足す作業の Issue を作る。
 #
 # 2つのときに動く。
 #   - main への push: PR のマージで main に入ったとき
@@ -27,7 +27,6 @@ permissions:
 
 jobs:
   resolve:
-    # workflow_run では、pull_request で動いた検査の実行だけを扱う
     if: github.event_name == 'push' || github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -70,7 +69,6 @@ jobs:
       pull-requests: read
       issues: write
     timeout-minutes: 15
-    # 同じ PR の判定を重ねない。前の実行を取り消さずに待つ
     concurrency:
       group: frontend-mutation-issue-pr-${{ needs.resolve.outputs.pr }}
       cancel-in-progress: false

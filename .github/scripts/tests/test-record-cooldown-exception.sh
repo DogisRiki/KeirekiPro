@@ -23,8 +23,7 @@ HEAD2="89abcdef0123456789abcdef0123456789abcdef"
 
 mkdir -p "$WORK/bin"
 
-# --- gh のスタブ -------------------------------------------------------------
-# 呼び出しの種類:
+# gh のスタブが応える呼び出しの種類:
 #   list  api --paginate repos/…/issues/<N>/comments          → $STUB_COMMENTS を1ページで返す
 #   post  api -X POST repos/…/issues/<N>/comments -F body=@…  → 本文を github-actions[bot] の
 #                                                              コメントとして $STUB_COMMENTS に足す
@@ -63,8 +62,7 @@ exit 0
 STUB
 chmod +x "$WORK/bin/gh"
 
-# --- 入力の組み立て ---------------------------------------------------------
-# 使い方: record <PR番号> <head> [部品の名前]。データの形の節の記録の JSON を $WORK/record.json に書く
+# 使い方: record <PR番号> <head> [部品の名前]。記録の JSON を $WORK/record.json に書く
 record() {
     jq -n --argjson pr "$1" --arg head "$2" --arg name "${3:-axios}" '{
         schema: 1, pr: $pr, head: $head, recorded_at: "2026-11-02T01:02:03Z",
@@ -140,8 +138,6 @@ decoded() {
     body_line '^<!-- cooldown-exception-data data=' |
         sed 's/^<!-- cooldown-exception-data data=\([A-Za-z0-9+/=]*\) -->$/\1/' | base64 -d
 }
-
-# --- 場合 ------------------------------------------------------------------------
 
 if want post_contents; then
     reset

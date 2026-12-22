@@ -27,7 +27,6 @@ NOW=1768003200
 
 mkdir -p "$WORK/bin"
 
-# --- gh のスタブ ---------------------------------------------------------------
 # 呼び出しの引数を $STUB_CALLS に記録し、URLに応じてcannedな応答を返す。
 # ruleset は $STUB_RULES、自ワークフローの実行一覧は $STUB_WFRUNS、
 # PR一覧は $STUB_PULLS、check-runs はURL中のSHAごとに $STUB_DIR/checkruns_<sha>.json。
@@ -95,7 +94,6 @@ chmod +x "$WORK/bin/gh"
 # 現在のrunのID。テスト側から変更できる(既定 9999)。
 RUN_ID=9999
 
-# --- jq のラッパ -----------------------------------------------------------------
 # STUB_JQ_FAIL が設定されているときだけ、違反の列挙(.violations | join)を
 # 行う呼び出しを異常終了させる。本体でガードしていないコマンドが想定外に
 # 失敗した状況の再現。それ以外の呼び出しは本物の jq に渡す。
@@ -204,7 +202,6 @@ check_no_calls() {
     fi
 }
 
-# --- テストデータの組み立て ------------------------------------------------------
 set_checks() { printf '%s' "$1" >"$WORK/checks.json"; }
 set_rules() { printf '%s' "$1" >"$WORK/rules.json"; }
 set_wfruns() { printf '%s' "$1" >"$WORK/wfruns.json"; }
@@ -247,7 +244,6 @@ VALID_CHECKS='{
   ]
 }'
 
-# 既定のスタブ状態に戻す。
 # 実行一覧: 現在のrun(id 9999, 2026-01-10)+前回run(id 100, 2026-01-08)。
 # 前回runのcreated_at(2026-01-08T00:00:00Z)がスキップ検知の下限になる。
 reset_defaults() {
@@ -475,7 +471,7 @@ check 2 "checksが配列でなければ判定不能として2を返す"
 set_checks 'not-json'
 check 2 "期待一覧をJSONとして解釈できなければ判定不能として2を返す"
 
-# 実物の期待一覧はrulesetの現行21コンテキストと一致する前提(design該当節)。
+# 実物の期待一覧はrulesetの21コンテキストと一致する前提。
 set_rules "$(rules_with frontend-test backend-test e2e-smoke escape-hatch claude-md-size gitleaks dependency-gate pre-merge-check terraform-static dependency-graph-generate dependency-graph-submit dependency-review dependency-cooldown docker-smoke detect-changes detect-terraform-changes container-scan-script-tests container-scan detect-codeql-languages codeql-complete vuln-review)"
 check 0 "実物の期待一覧(required-checks.json)はスキーマ検証と集合照合を通過する" "$REAL_CHECKS"
 
@@ -561,7 +557,7 @@ check_invocation 2 "GITHUB_RUN_ID が無ければ判定不能として2を返す
 check_no_calls "repos/" "GITHUB_RUN_ID が無ければAPIへ問い合わせない"
 
 # NOW_EPOCH は7日窓の下限の算術展開に入る。英字は未定義変数、先頭0は8進数と
-# して扱われ、変更前は終了コード1で止まっていた(010 のように別の値として
+# して扱われ、終了コード1で止まる(010 のように別の値として
 # 黙って通るものもある)。前回runの無い実行一覧にして、算術展開まで到達する
 # 状態で確かめる。検査はAPIへの問い合わせより前に行うため、問い合わせが
 # 無いことで入力検査が止めたこと(算術展開の失敗で止まったのではないこと)を
@@ -607,7 +603,6 @@ check_summary "#501: gitleaks" "対照では違反のPR番号とチェック名�
 reset_defaults
 mkdir -p "$WORK/summary_dir"
 RUN_SUMMARY="$WORK/summary_dir" check 2 "関数の中でガードしていないコマンドが失敗しても判定不能として2を返す"
-# 対照: 書き込める報告先なら同じ入力で逸脱なし(0)になる。
 check 0 "同じ入力で報告先に書き込めれば逸脱なしとして0を返す(対照)"
 
 finish_tests

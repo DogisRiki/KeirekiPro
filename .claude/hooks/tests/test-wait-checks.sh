@@ -138,7 +138,7 @@ t_red_counts_as_result() {
 }
 
 t_merged_while_check_stays_pending() {
-    # マージのあとも GitHub に「実行中」のまま残る検査があっても、マージで終わる(Issue #960 の PR #958 の場面)
+    # マージのあとも GitHub に「実行中」のまま残る検査があっても、マージで終わる
     set_state 1 OPEN
     set_state 3 MERGED
     set_checks 1 size-check=pass size-check=pending

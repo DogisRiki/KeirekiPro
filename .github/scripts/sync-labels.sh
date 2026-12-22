@@ -75,7 +75,6 @@ usage_error() {
     exit 64
 }
 
-# --- 引数の読み取り -------------------------------------------------------------------
 CHECK=0
 FILE=".github/labels.json"
 FILE_SET=0
@@ -99,7 +98,6 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-# --- ファイルの検証 -------------------------------------------------------------------
 invalid() {
     echo "${FILE}: $1" >&2
     exit 2
@@ -185,7 +183,6 @@ if [ "$CHECK" -eq 1 ]; then
     exit 0
 fi
 
-# --- GitHub のラベルの合わせ込み -----------------------------------------------------------
 setup_error() {
     echo "呼び出しの誤り: $1。GitHub のラベルを1つも変えずに終わります。" >&2
     exit 64
@@ -243,7 +240,6 @@ if [ -n "$SUMMARY_FILE" ]; then
     printf '## ラベルの合わせ込み(%s)\n\n' "$REPO" >>"$SUMMARY_FILE"
 fi
 
-# --- GitHub のラベルを全部読む ---------------------------------------------------------------
 # gh api --paginate は、ページごとの配列を続けて出すので、-s で読んでつなぐ。
 rc=0
 gh_call api --paginate "repos/${REPO}/labels?per_page=100" </dev/null >"$TMP/remote.raw" 2>"$TMP/err.txt" || rc=$?
@@ -262,7 +258,6 @@ if ! jq -s "$NORMALIZE" "$TMP/remote.raw" >"$TMP/remote.json" 2>"$TMP/err.txt"; 
     cannot_read "$(tr '\n' ' ' <"$TMP/err.txt")"
 fi
 
-# --- 書き込みを決める --------------------------------------------------------------------
 # 最初に読んだ GitHub のラベルだけで、書き込みを順に決める。1行に1つ、JSON で出す。
 #   op: rename(名前の変更)・conflict(前の名前と新しい名前の食い違い)・create・update・delete
 # shellcheck disable=SC2016 # $ は jq の変数で、シェルで展開しない
@@ -302,7 +297,6 @@ if ! jq -n -c --arg repo "$REPO" --slurpfile file "$FILE" --slurpfile remote "$T
     cannot_read "書き込みを決められません: $(tr '\n' ' ' <"$TMP/err.txt")"
 fi
 
-# --- 書き込む ---------------------------------------------------------------------------
 # 1件ずつ書き込み、失敗しても残りを続ける。使い方: write <書き込みの JSON>
 write() {
     local method path rc=0

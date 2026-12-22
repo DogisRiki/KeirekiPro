@@ -123,7 +123,6 @@ setup() {
     # gh api --paginate --slurp は「ページの配列」を返す。
     # ページ1つの中にIssueの配列が入るので2段包む。
     printf '[[%s]]' "$1" >"$API_FIXTURE"
-    # 担当者の追加の応答は、既定では所有者が付いた Issue を返す
     printf '{"number":100,"assignees":[{"login":"owner"}]}' >"$ASSIGN_FIXTURE"
     printf '## 判定項目\n\nREPORT-MARKER-7f3a: PR #342 が滞留している\n' >"$REPORT"
     : >"$CALLS"
@@ -205,15 +204,12 @@ UND='{"number":20,"title":"週次監査: 判定不能"}'
 
 # 起票では --assignee を渡さない(assignee= が空)。担当者は起票の後に
 # REST で追加する。--assignee は担当者を解決できないと起票そのものを
-# 失敗させうるため(2.2 で変更)
+# 失敗させうるため
 CREATE_W_DEV="issue create title=${W_DEV} label=audit assignee="
 CREATE_W_UND="issue create title=${W_UND} label=audit assignee="
 CREATE_C_DEV="issue create title=${C_DEV} label=audit assignee="
 CREATE_C_UND="issue create title=${C_UND} label=audit assignee="
 
-# ---------------------------------------------------------------------
-# 1. 状態遷移表: 結果「逸脱なし」(要件 2.4, 3.4)
-# ---------------------------------------------------------------------
 setup ""
 run weekly none "$REPORT"
 check_exit 0 "逸脱なし・既存なし: 正常終了する"
@@ -239,9 +235,6 @@ issue close 10
 issue comment 20
 issue close 20" "逸脱なし・両方あり: 両方に解消を追記して閉じる"
 
-# ---------------------------------------------------------------------
-# 2. 状態遷移表: 結果「逸脱あり」(要件 2.1, 2.2, 3.4)
-# ---------------------------------------------------------------------
 setup ""
 run weekly deviation "$REPORT"
 check_exit 0 "逸脱あり・既存なし: 正常終了する"
@@ -266,10 +259,7 @@ check_calls "issue comment 10
 issue comment 20
 issue close 20" "逸脱あり・両方あり: 逸脱に追記し、判定不能を閉じる"
 
-# ---------------------------------------------------------------------
-# 3. 状態遷移表: 結果「判定不能」(要件 3.1, 3.2)
-#    逸脱の有無が確定しないので、逸脱のIssueには一切触らない
-# ---------------------------------------------------------------------
+# 判定不能では逸脱の有無が確定しないので、逸脱のIssueには一切触らない
 setup ""
 run weekly undecidable "$REPORT"
 check_exit 0 "判定不能・既存なし: 正常終了する"
@@ -290,10 +280,6 @@ run weekly undecidable "$REPORT"
 check_exit 0 "判定不能・両方あり: 正常終了する"
 check_calls "issue comment 20" "判定不能・両方あり: 判定不能にだけ追記し、逸脱のIssueには触らない"
 
-# ---------------------------------------------------------------------
-# 4. 種類ごとのタイトル(要件 6.3)
-#    カナリア照合は自分のタイトルだけを扱い、週次監査のIssueには触らない
-# ---------------------------------------------------------------------
 setup "${DEV}, ${UND}"
 run canary deviation "$REPORT"
 check_exit 0 "カナリア・逸脱あり: 正常終了する"
@@ -319,9 +305,6 @@ run weekly none "$REPORT"
 check_exit 0 "週次・逸脱なし・カナリアのIssueのみ: 正常終了する"
 check_calls "" "週次の実行はカナリアのIssueに触らない"
 
-# ---------------------------------------------------------------------
-# 5. PR とタイトルが一致しないIssueには触らない(要件 6.3)
-# ---------------------------------------------------------------------
 PR_ITEM='{"number":99,"title":"週次監査: 逸脱あり","pull_request":{"url":"x"}}'
 LOOSE='{"number":50,"title":"週次監査: 逸脱あり (手動で追記)"}'
 PREFIXED='{"number":51,"title":"再: 週次監査: 逸脱あり"}'
@@ -335,9 +318,6 @@ run weekly deviation "$REPORT"
 check_exit 0 "PRと不一致タイトルのみ・逸脱あり: 正常終了する"
 check_calls "$CREATE_W_DEV" "PRと不一致タイトルは既存のIssueと見なさず起票する"
 
-# ---------------------------------------------------------------------
-# 6. 同じタイトルが複数開いていれば、警告して全部を対象にする
-# ---------------------------------------------------------------------
 DEV_B='{"number":11,"title":"週次監査: 逸脱あり"}'
 setup "${DEV}, ${DEV_B}"
 run weekly none "$REPORT"
@@ -366,9 +346,6 @@ else
     pass "重複が無ければ警告を出さない"
 fi
 
-# ---------------------------------------------------------------------
-# 7. 検索の呼び出しと、ラベルを作らないこと
-# ---------------------------------------------------------------------
 setup ""
 run weekly deviation "$REPORT"
 if grep -q '^label ' "$CALLS"; then
@@ -385,7 +362,6 @@ else
     echo "     実際: $(tr '\n' '|' <"$CALLS")"
 fi
 
-# 2ページ目にあるIssueも対象にする
 printf '[[%s],[%s]]' "$UND" "$DEV" >"$API_FIXTURE"
 : >"$CALLS"
 run weekly none "$REPORT"
@@ -395,9 +371,6 @@ issue close 10
 issue comment 20
 issue close 20" "複数ページ: 2ページ目のIssueも対象にする"
 
-# ---------------------------------------------------------------------
-# 8. 本文(要件 2.3, 2.5, 3.3)
-# ---------------------------------------------------------------------
 # 監査手順書(main の doc/開発フロー/監査手順.md)へのリンク。日本語のパスは
 # パーセントエンコードする
 DOC_URL="https://github.com/owner/repo/blob/main/doc/%E9%96%8B%E7%99%BA%E3%83%95%E3%83%AD%E3%83%BC/%E7%9B%A3%E6%9F%BB%E6%89%8B%E9%A0%86.md"
@@ -434,7 +407,6 @@ check_first_line() {
     esac
 }
 
-# 8-1. 起票の本文(種類 × 結果)
 for kind in weekly canary; do
     for result in deviation undecidable; do
         case "$kind" in
@@ -467,13 +439,12 @@ for kind in weekly canary; do
     done
 done
 
-# 承認待ちの一覧は報告の一部なので、報告全体が本文に入れば一覧も入る(要件 2.5)
+# 承認待ちの一覧は報告の一部なので、報告全体が本文に入れば一覧も入る
 setup ""
 printf '## 所有者の承認待ち\n\n- PR #346 APPROVAL-PENDING-MARKER\n' >"$REPORT"
 run weekly deviation "$REPORT"
 check_body_has "$CREATE_W_DEV" "APPROVAL-PENDING-MARKER" "起票の本文に承認待ちの一覧が入る"
 
-# 8-2. 追記の本文(起票と同じ構成。メンションも付ける)
 setup "$DEV"
 run weekly deviation "$REPORT"
 check_first_line "issue comment 10" "@owner " "逸脱の追記: 1行目の先頭で所有者にメンションする"
@@ -496,7 +467,6 @@ run canary undecidable "$REPORT"
 check_body_has "issue comment 31" "$C_RERUN" "判定不能の追記(カナリア): カナリアの再実行の方法が入る"
 check_body_lacks "issue comment 31" "$W_RERUN" "判定不能の追記(カナリア): 週次の再実行の方法は入らない"
 
-# 8-3. 解消の追記
 for fixture in "$DEV" "$UND"; do
     setup "$fixture"
     run weekly none "$REPORT"
@@ -508,9 +478,7 @@ for fixture in "$DEV" "$UND"; do
     check_body_lacks "issue comment ${n}" "@owner" "解消の追記(#${n}): 所有者へのメンションは付けない"
 done
 
-# ---------------------------------------------------------------------
-# 8-4. 報告の切り詰め(60,000文字。バイト数ではなく文字数で数える)
-# ---------------------------------------------------------------------
+# 報告の切り詰めは60,000文字。バイト数ではなく文字数で数える
 TRUNC_NOTE="Job Summary"
 
 # 使い方: repeat <回数> <文字>
@@ -592,7 +560,6 @@ else
 fi
 check_body_has "$CREATE_W_DEV" "$TRUNC_NOTE" "多バイト60,001文字の報告: Job Summary を見るよう案内する"
 
-# 追記でも同じく切り詰める
 setup "$UND"
 make_report q 60000
 run weekly undecidable "$REPORT"
@@ -601,11 +568,8 @@ check_body_lacks "issue comment 20" "qZ" "追記・60,001文字の報告: 切り
 check_body_has "issue comment 20" "$TRUNC_NOTE" "追記・60,001文字の報告: Job Summary を見るよう案内する"
 check_body_has "issue comment 20" "$W_RERUN" "追記・60,001文字の報告: 再実行の方法は残る"
 
-# ---------------------------------------------------------------------
-# 8-5. 担当者の割り当て(要件 2.1, 3.1)
-#   起票の後に REST で所有者を追加し、応答の assignees を読み戻す。
-#   付いていなくても通知は起票とメンションで届いているので、警告だけで exit 0
-# ---------------------------------------------------------------------
+# 起票の後に REST で所有者を追加し、応答の assignees を読み戻す。
+# 付いていなくても通知は起票とメンションで届いているので、警告だけで exit 0
 ASSIGN_CALL="api -X POST repos/owner/repo/issues/100/assignees -f assignees[]=owner"
 
 # 使い方: check_output_has <文字列> <説明> / check_output_lacks <文字列> <説明>
@@ -706,9 +670,6 @@ else
     pass "起票が失敗したら担当者の追加を呼ばない"
 fi
 
-# ---------------------------------------------------------------------
-# 9. gh の失敗(要件 3.5)
-# ---------------------------------------------------------------------
 setup "$DEV"
 GH_FAIL_ON=api run weekly none "$REPORT"
 check_exit 1 "検索が失敗したら exit 1"
@@ -732,7 +693,6 @@ setup "$DEV"
 GH_FAIL_ON="issue close" run weekly none "$REPORT"
 check_exit 1 "クローズが失敗したら exit 1"
 
-# gh の終了コードが1以外でも契約どおり1に揃える
 setup "$DEV"
 GH_FAIL_ON="issue close" GH_FAIL_CODE=4 run weekly none "$REPORT"
 check_exit 1 "gh が1以外の終了コードで失敗しても exit 1"
@@ -743,9 +703,6 @@ GH_FAIL_ON="issue comment" run weekly none "$REPORT"
 check_exit 1 "解消の追記が失敗したら exit 1"
 check_calls "issue comment 10" "解消の追記が失敗したら閉じない"
 
-# ---------------------------------------------------------------------
-# 10. 引数・環境変数の不正(gh を一度も呼ばない)
-# ---------------------------------------------------------------------
 setup "$DEV"
 run daily none "$REPORT"
 check_exit 1 "未知の kind は exit 1"
@@ -796,10 +753,8 @@ for v in GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_SERVER_URL GI
     set_env
 done
 
-# ---------------------------------------------------------------------
-# 11. 種類 ci-tool-update(週1回の CI の道具の版の更新の失敗の知らせ)
-#     結果は none と undecidable だけを使う
-# ---------------------------------------------------------------------
+# 種類 ci-tool-update(週1回の CI の道具の版の更新の失敗の知らせ)の
+# 結果は none と undecidable だけを使う
 T_UND="CI の道具の版の更新: 判定不能"
 CREATE_T_UND="issue create title=${T_UND} label=audit assignee="
 T_UND_ISSUE='{"number":40,"title":"CI の道具の版の更新: 判定不能"}'
@@ -870,5 +825,4 @@ run ci-tool-update deviation "$REPORT"
 check_exit 1 "ci-tool-update の deviation は exit 1"
 check_no_gh "ci-tool-update の deviation では gh を呼ばない"
 
-# ---------------------------------------------------------------------
 finish_tests

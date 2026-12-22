@@ -39,7 +39,7 @@
 #
 # 期待一覧に存在しない期待チェックは「稼働中」とみなして3値判定する。
 # 期待一覧は必須チェックの写しであり、container-scan は必須チェック未登録
-# (Issue #221 の解消待ち)のため一覧に無いのが正常。一覧へ足すと週次の
+# のため一覧に無いのが正常。一覧へ足すと週次の
 # 集合照合が毎週赤になるため、データ側でなくこの契約で吸収する。
 #
 # なぜ「最新の結論」で判定するのか:
@@ -121,14 +121,12 @@ report_undecidable() {
     exit 2
 }
 
-# --- 引数の検証 -----------------------------------------------------------------
 # 対象年月はブランチ名に入る。6桁でも月が 01〜12 でなければ(202613 等)
 # 存在しないブランチを探して全種別がPR欠落(逸脱)に化けるため、先に弾く。
 if ! [[ "$TARGET_MONTH" =~ ^[0-9]{4}(0[1-9]|1[0-2])$ ]]; then
     report_undecidable "対象年月の書式が不正です(YYYYMM を期待): ${TARGET_MONTH}"
 fi
 
-# --- 期待一覧のスキーマ検証 ------------------------------------------------------
 # 判定の基準となるデータが壊れていたら、照合に進まず判定不能で止める。
 # スキーマは required-checks.json の定義(週次の検査スクリプトと同一)。
 if [ ! -f "$CHECKS_FILE" ]; then
@@ -162,7 +160,6 @@ fi
 paused_map=$(jq -c '[.checks[] | select(.state == "paused")
     | {key: .context, value: .issue}] | from_entries' "$CHECKS_FILE")
 
-# --- 種別ごとの照合(5.1-5.4/5.8) ------------------------------------------------
 rows=""
 fail_report=""
 found_count=0
@@ -205,7 +202,7 @@ for type in $CANARY_TYPES; do
     sha=$(jq -r '.sha' <<<"$pr_info")
 
     # 期待チェックが停止中と記録されていれば、結論を見ずに「停止中」とする。
-    # 判定は承認された記録で決まり、失敗とは区別する(5.8)。
+    # 判定は承認された記録で決まり、失敗とは区別する。
     paused_issue=$(jq -r --arg c "$expected" '.[$c] // empty' <<<"$paused_map")
     if [ -n "$paused_issue" ]; then
         rows="${rows}| ${type} | ${expected} | :pause_button: 停止中(記録済み・#${paused_issue}) |"$'\n'
@@ -213,7 +210,6 @@ for type in $CANARY_TYPES; do
         continue
     fi
 
-    # headコミットのcheck-runsから、期待チェックの最新の結論を取り出す。
     runs_json=""
     if ! runs_json=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" 2>/dev/null); then
         report_undecidable "PR #${number} のcheck-runs APIへの問い合わせに失敗しました。"
@@ -252,7 +248,6 @@ for type in $CANARY_TYPES; do
     esac
 done
 
-# --- 報告(5.5/5.6) -------------------------------------------------------------
 # 判定一覧は結果にかかわらず常に出力する。
 {
     if [ -n "$fail_report" ]; then

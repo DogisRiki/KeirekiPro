@@ -27,8 +27,6 @@ git config user.email test@example.invalid
 git config core.autocrlf false
 git config commit.gpgsign false
 
-# --- 共通の処理 ------------------------------------------------------------------
-
 NAMESPACE=keirekipro-vuln-review
 for key in owner developer stranger; do
     ssh-keygen -q -t ed25519 -N '' -C '' -f "$WORK/$key" || exit 1
@@ -132,8 +130,6 @@ ROOT=$(git rev-parse HEAD)
 # PR の変更: 権限の確認を showUser に足す
 add_check() { edit backend/internal/user.go 's/func showUser.*\n\K/\tcheck(id)\n/'; }
 
-# --- 審査が要るか ----------------------------------------------------------------
-
 if want doc_only; then
     start_pr
     edit docs/guide.md 's/\z/追記\n/'
@@ -158,8 +154,6 @@ if want delete_and_revert; then
     git revert --no-edit HEAD >/dev/null
     expect "${label}: 取り消し" missing
 fi
-
-# --- 記録を作った PC -------------------------------------------------------------
 
 if want known_key; then
     label="認めた鍵の記録は match になる"
@@ -204,8 +198,6 @@ if want removed_key; then
     expect "一覧から行を消した鍵の記録は missing になる: 注釈だけの一覧" missing "$own"
 fi
 
-# --- 審査のあとの変更 ------------------------------------------------------------
-
 if want app_changed_after_review; then
     start_pr
     add_check
@@ -242,8 +234,6 @@ if want docs_changed_after_review; then
     save '文書とテストの変更'
     expect "審査のあとに文書だけを変えると match になる" match "$own"
 fi
-
-# --- main の取り込み --------------------------------------------------------------
 
 if want main_merged; then
     label="main を取り込んだだけなら match になる"
@@ -320,8 +310,6 @@ if want newer_base; then
         "$(record owner-pc owner 1111111111111111111111111111111111111111 "$tree")"
 fi
 
-# --- 判定できないとき ------------------------------------------------------------
-
 if want broken_list; then
     label="壊れた一覧と、同じ名前の行が2つある一覧は、終了コード2で終わる"
     start_pr
@@ -364,8 +352,6 @@ if want failure_exit_2; then
     PATH="$WORK/bin:$PATH" expect_failure "git が 2.45 より古いと終了コード2で終わる" '2.45' HEAD main "$WORK/signers"
 fi
 
-# --- CI の記録 -------------------------------------------------------------------
-
 # 使い方: expect_ci <名前> <期待する答え> <CI の記録のファイルの中身> [記録の行…]   CI の記録のファイルを4つ目の引数に渡して判定させる
 expect_ci() {
     local label="$1" want_answer="$2" got rc=0
@@ -393,12 +379,10 @@ if want ci_record; then
     save '審査のあとの変更'
     expect_ci "${label}: 古い署名の記録と合う CI の記録" match "$(git merge-base HEAD main) $(perl "$APP_TREE" HEAD)" "$stale"
     expect_ci "${label}: 古い CI の記録は mismatch" mismatch "$ci"
-    # 文書だけの変更は、CI の記録が無くても not-needed のまま
     start_pr
     edit docs/guide.md 's/\z/追記\n/'
     save '文書の変更'
     expect_ci "${label}: 文書だけの変更" not-needed ""
-    # 読めないファイルを渡すと終了コード2で終わる
     rc=0
     got=$(bash "$SCRIPT" HEAD main "$WORK/signers" "$WORK/no-such-file" </dev/null 2>"$WORK/stderr") || rc=$?
     if [ "$rc" -eq 2 ] && [ -z "$got" ] && grep -qF 'CI の記録のファイルを読めません' "$WORK/stderr"; then

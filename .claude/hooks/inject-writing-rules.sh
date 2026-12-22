@@ -58,7 +58,6 @@ perl -CSD -Mutf8 -e '
     my @lines = map { s/\r?\n\z//r } <$fh>;
     close $fh;
 
-    # 「## 決まり」の節の行だけを取り出す
     my ($in, $found, @section) = (0, 0);
     for (@lines) {
         if (/^## /) {
@@ -69,7 +68,6 @@ perl -CSD -Mutf8 -e '
     }
     exit 1 unless $found;
 
-    # 見出しごとに、直後の段落の1文目を取り出す
     my @rules;
     for (my $i = 0; $i < @section; $i++) {
         next unless $section[$i] =~ /^### (.+)$/;

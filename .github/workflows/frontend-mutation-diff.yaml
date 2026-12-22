@@ -1,6 +1,6 @@
 name: Frontend Mutation Diff
 
-# frontend のコードを変えた PR ごとに、PR で変えた行に重なる変異だけを Stryker で測る(#1231)。
+# frontend のコードを変えた PR ごとに、PR で変えた行に重なる変異だけを Stryker で測る。
 # 変えたファイルだけを変異の対象にし、変えた行に重ならない構文木のノードを
 # Ignorer(.github/scripts/stryker-changed-lines-ignorer.mjs)で外す。
 # 変えた行の求め方、数え方、合否の判断は .github/scripts/frontend-mutation-diff.sh が持つ。
@@ -19,7 +19,6 @@ on:
 permissions:
   contents: read
 
-# 新しい push が来たら、同じ PR の前の実行を取り消し、その時点の変えた行を測り直す
 concurrency:
   group: frontend-mutation-diff-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -46,7 +45,6 @@ jobs:
           bash .github/scripts/frontend-mutation-diff.sh lines HEAD^1 HEAD "${RUNNER_TEMP}/fmd/changed-lines.json"
           echo "files=$(jq 'length' "${RUNNER_TEMP}/fmd/changed-lines.json")" >>"$GITHUB_OUTPUT"
 
-      # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
       - name: Setup frontend
         id: setup
         if: steps.lines.outputs.files != '0'

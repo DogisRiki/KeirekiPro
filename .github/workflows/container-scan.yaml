@@ -10,17 +10,16 @@ name: Container Image Vulnerability Scan
 # 脆弱性の合否ロジックはワークフロー側に置かない。
 #
 # 採用する外部部品について:
-#   2026-03-19、aquasecurity/trivy-action の77タグ中76タグと
-#   aquasecurity/setup-trivy の全7タグが情報窃取マルウェアへ force-push された
+#   aquasecurity/trivy-action の77タグ中76タグと aquasecurity/setup-trivy の
+#   全7タグが情報窃取マルウェアへ force-push されたことがある
 #   (GHSA-69fq-xp46-6x23 / CVE-2026-33634、Critical)。
 #   出典: https://github.com/advisories/GHSA-69fq-xp46-6x23
-#   露出期間は 2026-03-19 ~17:43 〜 ~21:44 の約4時間。
 #
 #   Trivy 本体は、setup-trivy を使わず、.github/actions/verified-trivy で入れる。
 #   GitHub のリリースの tarball を、aquasecurity/trivy のリリースのワークフローが
 #   env.TRIVY_VERSION のタグで署名したことを cosign で確かめてから PATH に足す。
 #   setup-trivy は、同じリリースの checksums.txt と照らすだけで、リリースそのものが
-#   偽物のときに見分けられない(#700)。
+#   偽物のときに見分けられない。
 
 on:
   pull_request:
@@ -43,7 +42,7 @@ env:
   TRIVY_VERSION: '0.77.0'
 
 jobs:
-  # 既存の必須チェック名 detect-changes (ci.yaml:22) と衝突させないため、
+  # 既存の必須チェック名 detect-changes (ci.yaml) と衝突させないため、
   # このワークフロー専用の名前にする。
   detect-container-scan-changes:
     runs-on: ubuntu-latest
@@ -51,7 +50,7 @@ jobs:
     # README で pull-requests: read を要求している。public リポジトリでは
     # 無くても通るが、フィルタのステップに continue-on-error を付けている
     # 関係で、権限不足になっても赤にならず「判定不能」に倒れる。そうなると
-    # 要件 1.8(対象外の変更ではスキップ)が静かに効かなくなり、全PRで
+    # 対象外の変更でのスキップが静かに効かなくなり、全PRで
     # 30分枠の arm64 ビルドが回る状態へ移行する。明示して曖昧さを消す。
     # ジョブレベルの permissions はワークフローレベルを上書きするため、
     # contents: read も併記する。
@@ -71,8 +70,8 @@ jobs:
 
       - name: Run paths-filter
         id: filter
-        # 判定できなかった場合はジョブを失敗させず、検査を実行する側に倒す
-        # (要件 1.9)。倒し先は次のステップで決める。
+        # 判定できなかった場合はジョブを失敗させず、検査を実行する側に倒す。
+        # 倒し先は次のステップで決める。
         continue-on-error: true
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
@@ -80,7 +79,6 @@ jobs:
           # 検査を弱める変更(--severity で絞る、--ignore-unfixed を足す、
           # judge を report に変える、テストの起動を消す)が、検査を一度も
           # 走らせないままマージできる。ゲートを変える変更はゲートを通す。
-          # 2026-08-20 に DogisRiki が承認した。
           filters: |
             run:
               - 'docker/backend/Dockerfile.prod'
@@ -107,7 +105,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 1. 変更範囲を判定できなかった場合は、失敗させず true に倒す(要件 1.9)。
+          # 1. 変更範囲を判定できなかった場合は、失敗させず true に倒す。
           if [ "$FILTER_OUTCOME" != "success" ]; then
             echo "::warning::変更範囲を判定できませんでした。両方の検査を実行します。"
             {
@@ -148,12 +146,12 @@ jobs:
   container-scan:
     needs: detect-container-scan-changes
     # always() は使わない。キャンセルされた run でジョブが走ると、必須チェックに
-    # 失敗が残ってマージがブロックされる(dependency-review.yaml:106 と同じ理由)。
+    # 失敗が残ってマージがブロックされる(dependency-review.yaml と同じ理由)。
     # 先行ジョブが成功していないときは、判定結果を信用せず実行する側に倒す。
     if: ${{ !cancelled() && (needs.detect-container-scan-changes.result != 'success' || needs.detect-container-scan-changes.outputs.run == 'true') }}
     runs-on: ubuntu-24.04-arm
     # 既定の360分は、配布元が応答しなくなったときに6時間握り続けることを意味する。
-    # auto-merge の待ち時間に直結するため明示する(要件 1.10)。
+    # auto-merge の待ち時間に直結するため明示する。
     # 内訳は、ベースイメージ(Chromium の入った土台)の pull、go build、tar 書き出し、
     # 脆弱性DBの取得、スキャン。30分に収まる見込みである。
     timeout-minutes: 30
@@ -256,7 +254,7 @@ jobs:
             exit 1
           fi
 
-      # 赤で終わった場合も所要時間を残す(要件 1.12)。cancelled のときは出さない。
+      # 赤で終わった場合も所要時間を残す。cancelled のときは出さない。
       - name: Report elapsed time
         if: ${{ !cancelled() }}
         run: |

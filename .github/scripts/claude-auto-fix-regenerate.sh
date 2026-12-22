@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
 # claude-auto-fix で、Claude に直させる前に、API の呼び出しのコード
-# (frontend/src/lib/api/generated/)を orval で作り直すスクリプト(#1272)
+# (frontend/src/lib/api/generated/)を orval で作り直すスクリプト
 #
 # 使い方:
 #   claude-auto-fix-regenerate.sh make <差分の出力先>

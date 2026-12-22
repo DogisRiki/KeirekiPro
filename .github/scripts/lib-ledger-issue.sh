@@ -62,7 +62,6 @@ _ledger_require() {
     return 0
 }
 
-# 使い方: _ledger_valid_number <番号>
 _ledger_valid_number() {
     if [[ "${1:-}" =~ ^[1-9][0-9]*$ ]]; then
         return 0
@@ -71,7 +70,6 @@ _ledger_valid_number() {
     return 1
 }
 
-# 使い方: _ledger_readable_file <パス>
 _ledger_readable_file() {
     if [ -n "${1:-}" ] && [ -f "$1" ] && [ -r "$1" ]; then
         return 0

@@ -103,7 +103,6 @@ go_header() {
     printf '%s\n' "$1" | grep -E '^backend:' | head -n 1
 }
 
-# ---------------------------------------------------------------------
 # 偽物の gh
 #   gh api [--paginate] repos/<repo>/actions/artifacts?name=<name>&per_page=100
 #     $FAKE/api/<name>/page1.json を出す。--paginate があれば page2.json も続けて出す
@@ -112,7 +111,6 @@ go_header() {
 #   gh run download <run_id> ... -n <name> -D <dir>
 #     $FAKE/runs/<run_id>/<name>/ の中身を <dir> に写す。無ければ失敗する
 #   呼び出しは $FAKE/calls.log に1行ずつ残す
-# ---------------------------------------------------------------------
 mkdir -p "$WORK/bin"
 cat >"$WORK/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -254,7 +252,6 @@ SHA_C=ccccccc333333333333333333333333333333333
 SHA_D=ddddddd444444444444444444444444444444444
 SHA_E=eeeeeee555555555555555555555555555555555
 
-# =====================================================================
 echo "== 成果物の選び方と値の計算 =="
 new_case select
 mkdir -p "$FAKE/api/frontend-test-results"
@@ -322,12 +319,10 @@ check_eq "2" "$(printf '%s\n' "$OUT" | grep -c '^| statements |')" "statements �
 check_eq "2" "$(printf '%s\n' "$OUT" | grep -c '^| 種別 |')" "表は frontend と backend の2つだけ"
 check_not_has "取得できず" "$OUT" "全て読めたときは取得できずが無い"
 check_eq "" "$(printf '%s' "$OUT" | head -n 1 | grep -E '^\|')" "1行目を表から始めない"
-# 判定をしない(要件3-8)
 for w in "未達" "下回" "達成" "OK" "NG" "✅" "❌" "⚠"; do
     check_not_has "$w" "$OUT" "良し悪しの言葉や記号を付けない($w)"
 done
 
-# =====================================================================
 echo "== 今のリポジトリの基準値の読み取り =="
 # 値は変わりうるため、数値として読めること(読み取れずにならないこと)だけを確かめる
 for k in statements branches functions lines; do
@@ -376,7 +371,6 @@ run_script
 check_eq "| statements | 取得できず | 77% |" "$(go_row "$OUT")" "threshold: の中の total: を backend の基準値にする"
 
 
-# =====================================================================
 echo "== 基準値を読めないとき =="
 new_case unreadable
 # lines を変数にし、type 宣言の number だけが残る形にする
@@ -397,12 +391,10 @@ done
 check_eq "| statements | 取得できず | 読み取れず |" "$(go_row "$OUT")" "ファイルが無いと backend の基準値は読み取れず"
 
 new_case go_no_threshold
-# total: が数でない(threshold: の中に数の total: が無い)
 sed -E -i 's/^([[:space:]]+total:[[:space:]]*)[0-9.]+/\1high/' "$FAKE/root/backend/.testcoverage.yml"
 run_script
 check_eq "| statements | 取得できず | 読み取れず |" "$(go_row "$OUT")" "total: が数でないと backend の基準値は読み取れず"
 
-# =====================================================================
 echo "== 90日以内に main の成果物が無いとき =="
 new_case none
 mkdir -p "$FAKE/api/frontend-test-results"
@@ -423,7 +415,6 @@ check_not_has "run download" "$(cat "$FAKE/calls.log")" "成果物が無いと�
 check_has "| lines | 取得できず | " "$(row "$OUT" lines)" "値の欄は取得できず"
 check_not_has "読み取れず" "$(row "$OUT" lines)" "取得できずでも基準値は並べる"
 
-# =====================================================================
 echo "== 成果物にカバレッジのファイルが無いとき =="
 new_case missing
 mkdir -p "$FAKE/api/frontend-test-results"
@@ -450,7 +441,6 @@ check_not_has "run download 551" "$(cat "$FAKE/calls.log")" "backend の古い�
 check_has "https://github.example/o/r/actions/runs/552" "$(go_header "$OUT")" "ファイルが無いときも backend の実行へのリンクを添える"
 check_has "| statements | 取得できず | " "$(go_row "$OUT")" "backend の値の欄は取得できず"
 
-# =====================================================================
 echo "== 値の一部を読めないとき =="
 new_case partial
 mkdir -p "$FAKE/api/frontend-test-results"
@@ -472,7 +462,6 @@ run_script
 check_rc 0 "$RC" "JSON として読めなくても終了コード 0"
 check_has "| lines | 取得できず | " "$(row "$OUT" lines)" "JSON として読めないと取得できず"
 
-# =====================================================================
 echo "== 一覧・取得の失敗 =="
 new_case apifail
 : >"$FAKE/api-fail"
@@ -491,7 +480,6 @@ check_rc 0 "$RC" "取得に失敗しても終了コード 0"
 check_has "frontend: 取得できず(成果物をダウンロードできない)" "$OUT" "取得の失敗を併記する"
 check_has "https://github.example/o/r/actions/runs/801" "$OUT" "取得の失敗でも実行へのリンクを添える"
 
-# =====================================================================
 echo "== backend の coverage.out から文の割合を出す =="
 # 使い方: go_case <名前> <coverage.out の内容>
 # backend の成果物だけを置いた場合を作る(設定のファイルを変えるときは、run_script の前に変える)
@@ -553,7 +541,6 @@ run_script
 # a(動いた)と gen(動かず)を数え、b と c は数えない。exclude: の外の paths: は使わない
 check_eq "| statements | 50.0% |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" ".testcoverage.yml の数えないパスを読む"
 
-# 取得できずの場合
 go_case go_badmode "$(go_profile 'mode: unknown' 'internal/a/a.go:1.1,2.2 1 1')"
 run_script
 check_rc 0 "$RC" "backend の計り方の行が違っても終了コード 0"
@@ -606,7 +593,6 @@ run_script
 check_rc 0 "$RC" ".testcoverage.yml が無くても終了コード 0"
 check_eq "| statements | 取得できず | 読み取れず |" "$(go_row "$OUT")" ".testcoverage.yml が無いと値も基準値も読めない"
 
-# =====================================================================
 echo "== 表に入れる値の検査 =="
 new_case inject
 mkdir -p "$FAKE/api/frontend-test-results"
@@ -621,7 +607,6 @@ check_has "コミット 不明" "$OUT" "コミットの形でない値は不明�
 # 表の行以外に | が無い(値の中の | で表が崩れない)
 check_eq "" "$(printf '%s\n' "$OUT" | grep -F '|' | grep -vE '^\| ' | grep -vE '^\|---')" "表の行の外に | を出さない"
 
-# =====================================================================
 echo "== 引数と環境変数、出力先 =="
 new_case args
 PATH="$WORK/bin:$PATH" GH_TOKEN=dummy GITHUB_REPOSITORY=o/r COVERAGE_REPO_ROOT="$FAKE/root" \

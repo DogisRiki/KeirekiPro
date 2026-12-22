@@ -18,7 +18,6 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 # git が返すパス(Windows では C:/...)と同じ形で比べられるようにする
 WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 
-# --- 偽物の docker
 mkdir -p "$WORK/bin"
 # FAKE_DB_RUNNING を設定すると、db が動いているときの答え(コンテナのID)を返し、
 #   DB があるかの問いには、FAKE_DB_ABSENT に挙げた名前のほかは「ある」(1)と答える。
@@ -95,7 +94,6 @@ chmod +x "$WORK/bin/gh"
 export PATH="$TMP_ROOT/bin:$PATH"
 export FAKE_DOCKER_LOG="$WORK/docker.log"
 
-# --- 一時的なリポジトリ(本体と worktree 2つ)
 MAIN_DIR="$WORK/RepoMain"
 WT_DIR="$WORK/RepoWT"
 WT2_DIR="$WORK/RepoWT2"
@@ -182,7 +180,6 @@ open_gate() { # <会話の作業フォルダ> <ブランチ>
 reset_state() {
     local d b
     rm -rf "$STATE"
-    # 外の作業フォルダを外す
     for d in "$MAIN_DIR" "$WT_DIR" "$WT2_DIR"; do
         for b in "$d"/.claude/worktrees/*; do
             [ -d "$b" ] && git -C "$MAIN_DIR" worktree remove --force --force "$b" 2>/dev/null
@@ -191,10 +188,8 @@ reset_state() {
     done
     rm -rf "$GATE_STATE"
     git -C "$MAIN_DIR" config --unset keirekipro.parallelSlots 2>/dev/null
-    # takeover のテストで足したリモートを外す
     git -C "$MAIN_DIR" remote remove origin 2>/dev/null
     rm -rf "$ORIGIN_DIR"
-    # prune のテストで作った worktree を外す
     git -C "$MAIN_DIR" worktree remove --force "$WT3_DIR" 2>/dev/null
     rm -rf "$WT3_DIR"
     git -C "$MAIN_DIR" worktree prune
@@ -253,9 +248,6 @@ check_start() { # <フォルダ> <引数>...
     printf '%s' "$out"
 }
 
-# =====================================================================
-# check-start: 同じ作業フォルダの別のセッション(要件5.1・5.2)
-# =====================================================================
 # shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_folder_conflict() {
     local out
@@ -269,7 +261,6 @@ t_folder_conflict() {
     [ "$(pj "$out" '$d->{folder_conflict}[0]{session_id}')" = s-old ] || die "s-old が出ない: $out"
     [ "$(pj "$out" '$d->{folder_conflict}[0]{started_at}')" = 100 ] || die "started_at が違う: $out"
     [ "$(pj "$out" '$d->{folder_conflict}[0]{last_seen}')" = 105 ] || die "last_seen が違う: $out"
-    # 別の作業フォルダのセッションは出ない
     out=$(check_start "$WT_DIR" check-start 42 --session s-wt) || die "$out"
     [ "$(pj "$out" '$d->{folder_conflict}')" = '[]' ] || die "worktree で folder_conflict が空でない: $out"
 }
@@ -281,11 +272,9 @@ t_folder_conflict_without_session() {
     put_session s-new "$MAIN" "$(fkey "$MAIN_DIR")" 200
     # 同じ作業フォルダにIssueの記録があるので、どちらも作業中
     put_issue 77 "$MAIN" main s-old
-    # --session が無いときは、いまの作業フォルダのいちばん古い記録を自分とみなして除く
     out=$(check_start "$MAIN_DIR" check-start 42) || die "$out"
     [ "$(pj "$out" 'join ",", map { $_->{session_id} } @{$d->{folder_conflict}}')" = s-new ] \
         || die "--session が無いときの folder_conflict が s-new だけでない: $out"
-    # 環境変数 KP_SESSION_ID でも渡せる
     out=$(KP_SESSION_ID=s-new check_start "$MAIN_DIR" check-start 42) || die "$out"
     [ "$(pj "$out" 'join ",", map { $_->{session_id} } @{$d->{folder_conflict}}')" = s-old ] \
         || die "KP_SESSION_ID=s-new のときの folder_conflict が s-old だけでない: $out"
@@ -328,15 +317,11 @@ t_end_rejects_path() {
     [ -f "$STATE/keep.json" ] || die "記録の置き場所の外のファイルを消した"
 }
 
-# =====================================================================
-# check-start: Issueの作りかけ(要件4.1・4.2)
-# =====================================================================
 # shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_leftover_other_worktree() {
     local out
     put_issue 42 "" feat/wt ""
     put_memo "$WT_DIR"
-    # その作業フォルダのセッションの記録が無いとき: active_session は null
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" 'scalar @{$d->{leftovers}}')" = 1 ] || die "leftovers の数が1でない: $out"
     [ "$(pj "$out" '$d->{leftovers}[0]{folder}')" = "$WT" ] || die "folder が worktree でない: $out"
@@ -344,7 +329,6 @@ t_leftover_other_worktree() {
     [ "$(pj "$out" 'join ",", @{$d->{leftovers}[0]{kinds}}')" = changes,branch ] || die "kinds が changes,branch でない: $out"
     [ "$(pj "$out" '$d->{leftovers}[0]{branch}')" = feat/wt ] || die "branch が feat/wt でない: $out"
     [ "$(pj "$out" '$d->{leftovers}[0]{active_session}')" = null ] || die "記録が無いのに active_session が null でない: $out"
-    # その作業フォルダに作業中のセッションの記録があるとき: active_session にその記録が出る
     put_session s-wt "$WT" "$(fkey "$WT_DIR")" 300
     put_issue 77 "$WT" feat/wt s-wt
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
@@ -376,10 +360,8 @@ t_leftover_own_claim_excluded() {
     put_memo "$MAIN_DIR"
     put_session s-me "$MAIN" "$(fkey "$MAIN_DIR")" 100
     ss "$MAIN_DIR" claim 42 --branch main --session s-me || die "claim の終了コード $?"
-    # Issueの記録の folder がいまの作業フォルダで session_id が自分なら、自分の作りかけとして除く
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "自分の作りかけが leftovers に出た: $out"
-    # 別のセッションから見ると、作りかけとして出る
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-other) || die "$out"
     [ "$(pj "$out" '$d->{leftovers}[0]{is_self}')" = true ] || die "別のセッションから見て is_self の作りかけが出ない: $out"
     # s-me の記録は着手の記録なので started も付く
@@ -396,11 +378,9 @@ t_leftover_issue_branch() {
     [ "$(pj "$out" 'join ",", @{$d->{leftovers}[0]{kinds}}')" = branch ] || die "kinds が branch でない: $out"
     [ "$(pj "$out" '$d->{leftovers}[0]{branch}')" = feat/wt ] || die "branch が違う: $out"
     [ "$(pj "$out" '$d->{branch_only}')" = '[]' ] || die "開かれているブランチが branch_only に出た: $out"
-    # コミットしていない変更があれば changes も付く
     echo change >"$WT_DIR/work.txt"
     out=$(check_start "$MAIN_DIR" check-start 43 --session s-me) || die "$out"
     [ "$(pj "$out" 'join ",", @{$d->{leftovers}[0]{kinds}}')" = changes,branch ] || die "kinds が changes,branch でない: $out"
-    # ほかのIssueの番号では出ない
     out=$(check_start "$MAIN_DIR" check-start 44 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "ほかのIssueの番号で leftovers が出た: $out"
 }
@@ -437,9 +417,6 @@ t_branch_only() {
     [ "$(pj "$out" '$d->{branch_only}')" = '[]' ] || die "どこにも無いブランチが branch_only に出た: $out"
 }
 
-# =====================================================================
-# check-start: PR がマージ済みのブランチ(#1043)
-# =====================================================================
 # shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_branch_only_merged() {
     local out
@@ -452,7 +429,6 @@ t_branch_only_merged() {
     # 作りかけが無くなったので、着手の予約が、空のブランチで書かれる
     [ "$(pj "$(cat "$STATE/issues/42.json")" '$d->{branch}')" = "" ] || die "予約のブランチが空でない: $(cat "$STATE/issues/42.json")"
     [ "$(pj "$(cat "$STATE/issues/42.json")" '$d->{session_id}')" = s-me ] || die "予約のセッションが s-me でない: $(cat "$STATE/issues/42.json")"
-    # リモートだけに残ったブランチも同じ
     put_issue 42 "" feat/extra ""
     git -C "$MAIN_DIR" branch -q -D feat/extra
     git -C "$MAIN_DIR" update-ref refs/remotes/origin/feat/extra "$SEED_SHA"
@@ -473,7 +449,6 @@ t_leftover_branch_merged() {
     export FAKE_GH_MERGED=feat/wt
     out=$(check_start "$MAIN_DIR" check-start 43 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "マージ済みのブランチが leftovers に出た: $out"
-    # 別の worktree のコミットしていない変更には触れない
     [ -f "$WT_DIR/work.txt" ] || die "別の worktree の変更が消えた"
 }
 
@@ -482,20 +457,14 @@ t_branch_only_merged_unknown() {
     local out
     git -C "$MAIN_DIR" branch -q feat/extra "$SEED_SHA"
     put_issue 42 "" feat/extra ""
-    # GitHub につながらないときは、マージ済みでないものとして扱う
     out=$(FAKE_GH_FAIL=1 check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{branch_only}')" = '[{"branch":"feat/extra","where":"local"}]' ] || die "問い合わせに失敗したのに branch_only が空: $out"
-    # 答えが数でないときも同じ
     out=$(FAKE_GH_OUT=oops check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{branch_only}')" = '[{"branch":"feat/extra","where":"local"}]' ] || die "答えが数でないのに branch_only が空: $out"
-    # 別のブランチの PR がマージ済みでも、記録のブランチは出る
     out=$(FAKE_GH_MERGED=feat/other check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{branch_only}')" = '[{"branch":"feat/extra","where":"local"}]' ] || die "別のブランチのマージで branch_only が空: $out"
 }
 
-# =====================================================================
-# check-start: 作業中のセッションの数(要件3.6)
-# =====================================================================
 # shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_capacity() {
     local out
@@ -512,7 +481,6 @@ t_capacity() {
     git -C "$MAIN_DIR" config keirekipro.parallelSlots 2
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{capacity}{limit}')" = 2 ] || die "設定の数が limit に出ない: $out"
-    # 同じ folder のIssueの記録があれば、session_id が違っても作業中とみなす
     put_issue 52 "$WT2" feat/wt2 ""
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" 'join ",", map { $_->{issue} } @{$d->{capacity}{active}}')" = 50,52 ] \
@@ -530,7 +498,6 @@ t_capacity_only_responding() {
     put_issue 52 "$WT2" feat/wt2 s-wt2
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{capacity}{active}')" = '[]' ] || die "返答していないセッションが active に出た: $out"
-    # 返答を始めたセッションだけが出る
     put_session s-wt "$WT" "$(fkey "$WT_DIR")" 200 true
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" 'join ",", map { $_->{issue} } @{$d->{capacity}{active}}')" = 50 ] \
@@ -540,7 +507,7 @@ t_capacity_only_responding() {
 # shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_conflict_and_leftover_ignore_responding() {
     local out
-    # 返答を終えたセッションも、同じ作業フォルダの確認と作りかけの確認では作業中に数える(#520 のやらないこと)
+    # 返答を終えたセッションも、同じ作業フォルダの確認と作りかけの確認では作業中に数える
     put_session s-old "$MAIN" "$(fkey "$MAIN_DIR")" 100 false
     put_issue 77 "$MAIN" main s-old
     put_session s-me "$MAIN" "$(fkey "$MAIN_DIR")" 200
@@ -555,9 +522,6 @@ t_conflict_and_leftover_ignore_responding() {
     [ "$(pj "$out" '$d->{capacity}{active}')" = '[]' ] || die "返答していないセッションが active に出た: $out"
 }
 
-# =====================================================================
-# claim
-# =====================================================================
 # shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_claim() {
     local f got before rc
@@ -575,7 +539,6 @@ t_claim() {
     got=$(pj "$(cat "$f")" 'join "|", $d->{issue}, $d->{folder}, $d->{branch}, $d->{session_id}, @{$d->{handed_over_from}}')
     [ "$got" = "42|$MAIN|main|s-new|$WT2" ] || die "書き直した記録が違う: $(cat "$f")"
     [ "$(pj "$(cat "$f")" '$d->{updated_at}')" != 1 ] || die "updated_at が書き直されていない"
-    # ほかの作業フォルダとセッションの記録なら、書き直さずに終了コード1で断る
     put_issue 42 "$WT2" feat/old s-old "[\"$WT2\"]"
     before=$(cat "$f")
     ss "$MAIN_DIR" claim 42 --branch main --session s-new >/dev/null 2>&1
@@ -598,9 +561,6 @@ t_claim_usage() {
     [ ! -d "$STATE/issues" ] || [ -z "$(ls "$STATE/issues")" ] || die "誤った呼び方で記録を書いた"
 }
 
-# =====================================================================
-# prune(要件4.5)と docker
-# =====================================================================
 t_prune_callable() {
     local before rc
     put_session s-x "$WT" "$(fkey "$WT_DIR")" 100
@@ -639,7 +599,6 @@ t_prune_branch_kept() {
     [ ! -f "$STATE/sessions/s-3.json" ] || die "消えた作業フォルダのセッションの記録が残っている"
     [ "$(pj "$out" '$d->{branch_only}')" = '[{"branch":"feat/extra","where":"local"}]' ] || die "branch_only にブランチが出ない: $out"
     [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "消えた作業フォルダが leftovers に出た: $out"
-    # リモートにだけ残っているときも残す
     git -C "$MAIN_DIR" update-ref refs/remotes/origin/feat/extra "$SEED_SHA"
     git -C "$MAIN_DIR" branch -q -D feat/extra
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
@@ -664,7 +623,6 @@ t_prune_branch_gone() {
     [ "$(pj "$out" '$d->{branch_only}')" = '[]' ] || die "消したブランチが branch_only に出た: $out"
     [ "$(pj "$(cat "$STATE/issues/42.json")" 'join "|", $d->{issue}, $d->{folder}, $d->{branch}, $d->{session_id}')" = "42|$MAIN||s-me" ] \
         || die "check-start のあとの記録がこのセッションの予約でない: $(cat "$STATE/issues/42.json")"
-    # 作業フォルダとブランチが一度に無くなったときも消す
     put_issue 43 "$WORK/RepoGone" feat/none s-gone
     ss "$MAIN_DIR" prune >/dev/null || die "prune の終了コード $?"
     [ ! -f "$STATE/issues/43.json" ] || die "作業フォルダもブランチも無い issues/43.json が残っている"
@@ -752,14 +710,10 @@ t_prune_volume_failures_reported() {
         ss "$MAIN_DIR" prune 2>"$TMP_ROOT/err.txt") \
         || die "prune の終了コード $?"
     err=$(cat "$TMP_ROOT/err.txt")
-    # 使用中で消せなかったボリュームは、名前つきで標準エラーに出す
     printf '%s' "$err" | grep -q "kp-nm-$k1 を消せない: .*volume is in use" || die "使用中のボリュームを標準エラーに出さない: $err"
-    # 無い DB は失敗として出さない
     ! printf '%s' "$err" | grep -q "kp_$k1" || die "無い DB を失敗として出した: $err"
-    # 消せたものが無いので、「消した」は出さない
     ! printf '%s' "$out" | grep -q "ボリュームと DB を消した" || die "消せなかったのに消したと出した: $out"
     ! grep -q "DROP DATABASE" "$FAKE_DOCKER_LOG" || die "無い DB に DROP DATABASE を打った"
-    # 無いボリュームは失敗として出さず、消せた DB だけを出す
     put_session s-gone "$WORK/RepoGone" "$k1" 100
     out=$(FAKE_DB_RUNNING=1 FAKE_VOLUME_MISSING="kp-nm-$k1" ss "$MAIN_DIR" prune 2>"$TMP_ROOT/err.txt") \
         || die "prune の終了コード $?"
@@ -768,7 +722,6 @@ t_prune_volume_failures_reported() {
     printf '%s' "$out" | grep -qx "\[parallel\] 片付け: 作業フォルダごとのボリュームと DB を消した: kp_$k1" \
         || die "無いボリュームを消したものとして出した: $out"
     [ ! -f "$STATE/sessions/s-gone.json" ] || die "無いボリュームを消し終えたとみなさず、記録を残した"
-    # 一部が消せたときは、消せたものだけを出す
     put_session s-gone "$WORK/RepoGone" "$k1" 100
     out=$(FAKE_DB_RUNNING=1 FAKE_VOLUME_INUSE="kp-nm-$k1" ss "$MAIN_DIR" prune 2>/dev/null) || die "prune の終了コード $?"
     printf '%s' "$out" | grep -qx "\[parallel\] 片付け: 作業フォルダごとのボリュームと DB を消した: kp_$k1" \
@@ -794,7 +747,6 @@ t_prune_slots() {
     [ ! -d "$STATE/slots/1" ] || die "古い check の枠が取り戻されていない"
     [ ! -d "$STATE/slots/2" ] || die "消えた作業フォルダの ui の枠が取り戻されていない"
     [ -d "$STATE/slots/3" ] || die "始めたばかりの check の枠を取り戻した"
-    # ui のコンテナを消してから、そのボリュームを消す
     awk -v a="rm -f kp-ui-2-backend" -v b="volume rm kp-nm-$k_gone" \
         '$0 == a && !ra { ra = NR } $0 == b && !rb { rb = NR } END { exit !(ra && rb && ra < rb) }' "$FAKE_DOCKER_LOG" \
         || die "ui のコンテナを消してからボリュームを消していない: $(cat "$FAKE_DOCKER_LOG")"
@@ -827,13 +779,11 @@ t_prune_quiet_in_check_start() {
     put_session s-gone "$WORK/RepoGone" "$(fkey_path "$WORK/RepoGone")" 100
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
     [ ! -f "$STATE/sessions/s-gone.json" ] || die "check-start が最初に prune を行っていない"
-    # 手で打った prune は、片付けたことを標準出力に出す
     put_session s-gone "$WORK/RepoGone" "$(fkey_path "$WORK/RepoGone")" 100
     out=$(ss "$MAIN_DIR" prune) || die "prune の終了コード $?"
     printf '%s' "$out" | grep -q '^\[parallel\] 片付け' || die "prune が片付けたことを出さない: $out"
 }
 
-# 消し終えていない作業フォルダの記録を残し、次の prune がもう一度消しにいく(要件3.6・4.5)
 t_prune_retry_after_docker_back() {
     local k1 s_before i_before err line
     k1=$(fkey_path "$WORK/RepoGone")
@@ -854,7 +804,6 @@ t_prune_retry_after_docker_back() {
     printf '%s' "$err" | grep -q "kp_$k1" || die "標準エラーに消せなかった DB の名前が出ない: $err"
     printf '%s' "$err" | grep -q "次の片付け.*もう一度消しにいく" || die "次の片付けがもう一度消しにいくことを出さない: $err"
     ! printf '%s' "$err" | grep -q "手で消す" || die "手で消すことを求める文が残っている: $err"
-    # Docker が戻ってから打ち直すと、同じ鍵のボリュームと DB を消して記録が片付く
     : >"$FAKE_DOCKER_LOG"
     FAKE_DB_RUNNING=1 ss "$MAIN_DIR" prune >/dev/null || die "打ち直した prune の終了コード $?"
     for line in "volume rm kp-nm-$k1" \
@@ -891,7 +840,6 @@ t_prune_branch_only_while_kept() {
     [ "$(pj "$out" "\$d->{leftovers}")" = '[]' ] || die "消えた作業フォルダが leftovers に出た: $out"
 }
 
-# 無くなった作業フォルダの鍵の枠を書く
 put_gone_slots() { # <鍵> <始めた時刻>
     mkdir -p "$STATE/slots/1" "$STATE/slots/2" "$STATE/slots/3"
     # 無くなった作業フォルダの、始めたばかりの check の枠(lib.sh の取り戻しの条件には当たらない)
@@ -920,7 +868,6 @@ t_prune_frees_slots_while_kept() {
     [ ! -d "$STATE/slots/1" ] || die "無くなった作業フォルダの check の枠を取り戻していない"
     [ ! -d "$STATE/slots/2" ] || die "無くなった作業フォルダの ui の枠を取り戻していない"
     [ -d "$STATE/slots/3" ] || die "残っている作業フォルダの枠を取り戻した"
-    # コンテナを消してから、ボリュームを消す
     awk -v a="rm -f kp-check-gone" -v b="volume rm kp-nm-$k_gone" \
         '$0 == a && !ra { ra = NR } $0 == b && !rb { rb = NR } END { exit !(ra && rb && ra < rb) }' "$FAKE_DOCKER_LOG" \
         || die "ラベルのコンテナを消してからボリュームを消していない: $(cat "$FAKE_DOCKER_LOG")"
@@ -936,7 +883,6 @@ t_prune_unreachable_keeps_slots() {
     [ -d "$STATE/slots/1" ] || die "Docker につながらない(コンテナを消せない)のに check の枠を取り戻した"
     [ -d "$STATE/slots/2" ] || die "Docker につながらない(コンテナを消せない)のに ui の枠を取り戻した"
     [ -d "$STATE/slots/3" ] || die "Docker につながらない(コンテナを消せない)のに残っている作業フォルダの枠を取り戻した"
-    # Docker にはつながるが、docker rm -f でコンテナを消せないときも取り戻さない
     rm -rf "$STATE/slots"
     put_gone_slots "$k_gone" "$(date +%s)"
     FAKE_RM_FAIL=1 FAKE_FOLDER_CONTAINER=kp-check-gone FAKE_UI_CONTAINER=kp-ui-2-backend \
@@ -969,9 +915,6 @@ t_no_docker_in_check_start() {
     [ ! -s "$FAKE_DOCKER_LOG" ] || die "docker が呼ばれた: $(cat "$FAKE_DOCKER_LOG")"
 }
 
-# =====================================================================
-# 記録の錠
-# =====================================================================
 LOCK="$STATE/records.lock"
 
 # sleep を待たずに終える偽物(錠を待つ150回の試しを、待ち時間なしで流す)
@@ -1002,7 +945,6 @@ t_lock_stale_broken() {
     perl -e 'my $t = time - 120; utime $t, $t, $ARGV[0] or die "utime: $!\n"' "$LOCK" || die "錠の時刻を古くできない"
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "古い錠があると check-start が成り立たない: $out"
     [ ! -e "$LOCK" ] || die "check-start が錠を返していない"
-    # 錠が無いときも、終わったあとに錠を残さない
     out=$(check_start "$WT_DIR" check-start 42 --session s-me) || die "$out"
     [ ! -e "$LOCK" ] || die "check-start が錠を返していない(錠が無かったとき)"
 }
@@ -1025,9 +967,6 @@ EOF
     [ ! -e "$LOCK" ] || die "調べが失敗したときに錠を残した"
 }
 
-# =====================================================================
-# check-start の着手の予約
-# =====================================================================
 # Issueの記録の updated_at を書き換える(打ち直しで updated_at が変わることを確かめるため)
 # shellcheck disable=SC2016 # perl のコードなので、$ を展開しない
 set_updated_at() { # <N> <UNIX 秒>
@@ -1104,7 +1043,6 @@ t_reserve_same_session_rerun() {
     [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "同じセッションの打ち直しで leftovers が出た: $out"
     [ "$(issue_fields 42)" = "$before" ] || die "打ち直しで updated_at のほかの欄が変わった: $(cat "$STATE/issues/42.json")"
     [ "$(pj "$(cat "$STATE/issues/42.json")" '$d->{updated_at}')" != 7 ] || die "打ち直しで updated_at が書き直されていない"
-    # claim でブランチを書いたあとの打ち直しでも、ブランチを空にしない
     ss "$WT_DIR" claim 42 --branch feat/wt --session s-me || die "claim の終了コード $?"
     before=$(issue_fields 42)
     out=$(check_start "$WT_DIR" check-start 42 --session s-me) || die "$out"
@@ -1185,9 +1123,6 @@ t_reserve_concurrent() {
     done
 }
 
-# =====================================================================
-# takeover(要件1.1・1.2・4.3〜4.6)
-# =====================================================================
 # 作業フォルダのいまのブランチ(detached なら空)
 cur_branch() { git -C "$1" symbolic-ref -q --short HEAD; }
 # 作業フォルダのコミットしていない変更と git の管理外のファイル
@@ -1219,19 +1154,15 @@ t_takeover_copies_from_other_worktree() {
     before=$(wt_status "$WT_DIR")
     head=$(git -C "$WT_DIR" rev-parse HEAD)
     out=$(ss "$WT2_DIR" takeover 42 --from "$WT" --session s-me) || die "takeover の終了コード $?: $out"
-    # ブランチと、コミットしていない memo.txt と変更が写る
     [ "$(cur_branch "$WT2_DIR")" = feat/wt ] || die "いまの作業フォルダが feat/wt に切り替わっていない: $(cur_branch "$WT2_DIR")"
     [ "$(git -C "$WT2_DIR" rev-parse HEAD)" = "$head" ] || die "いまの作業フォルダの HEAD が前の作業フォルダの HEAD でない"
     for f in notes/memo.txt seed.txt bin.dat wt-commit.txt; do
         cmp -s "$WT_DIR/$f" "$WT2_DIR/$f" || die "$f が写っていない"
     done
-    # 前の作業フォルダの中身と索引は消えない
     [ "$(wt_status "$WT_DIR")" = "$before" ] || die "前の作業フォルダの変更が変わった: $(wt_status "$WT_DIR")"
     [ "$(cat "$WT_DIR/seed.txt")" = "$(printf 'seed\nwt-change')" ] || die "前の作業フォルダの seed.txt が変わった"
     [ -f "$WT_DIR/notes/memo.txt" ] || die "前の作業フォルダの memo.txt が消えた"
-    # Issueの記録が、いまの作業フォルダとセッションに書き直され、前の作業フォルダが handed_over_from に入る
     [ "$(issue_fields 42)" = "42|$WT2|feat/wt|s-me|$WT" ] || die "Issueの記録が違う: $(cat "$STATE/issues/42.json")"
-    # 写したファイルの一覧といまのブランチを出す
     for f in notes/memo.txt seed.txt bin.dat; do
         printf '%s' "$out" | grep -qF "$f" || die "写したファイルの一覧に $f が無い: $out"
     done
@@ -1252,7 +1183,6 @@ t_takeover_releases_branch() {
 
 t_takeover_keeps_newer_main() {
     local new_main
-    # 新しい main: seed.txt を直し、newmain.txt を足す
     printf 'seed-new\n' >"$MAIN_DIR/seed.txt"
     echo newmain >"$MAIN_DIR/newmain.txt"
     git -C "$MAIN_DIR" add -A
@@ -1272,7 +1202,6 @@ t_takeover_keeps_newer_main() {
     # 前の作業フォルダはIssueのブランチを開いていないので、ブランチも中身もそのまま
     [ "$(cur_branch "$WT2_DIR")" = feat/wt2 ] || die "前の作業フォルダのブランチが変わった"
     [ -f "$WT2_DIR/notes/memo.txt" ] || die "前の作業フォルダの memo.txt が消えた"
-    # Issueの記録が無ければ作る(branch は空)
     [ "$(issue_fields 42)" = "42|$WT||s-me|$WT2" ] || die "作ったIssueの記録が違う: $(cat "$STATE/issues/42.json")"
 }
 
@@ -1292,7 +1221,6 @@ make_gate_leftover() {
 t_gate_leftover() {
     local out
     make_gate_leftover
-    # 別の会話から見ると、外の作業フォルダだけが、開いた会話の作業フォルダとセッションを添えて出る
     out=$(check_start "$WT2_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" 'join ",", map { $_->{folder} } @{$d->{leftovers}}')" = "$GATE" ] || die "外の作業フォルダだけが出ていない: $out"
     [ "$(pj "$out" '$d->{leftovers}[0]{gate_work_origin}')" = "$WT" ] || die "gate_work_origin が開いた会話の作業フォルダでない: $out"
@@ -1304,10 +1232,8 @@ t_gate_leftover() {
     out=$(check_start "$WT_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" 'join ",", map { $_->{folder} } @{$d->{leftovers}}')" = "$GATE" ] || die "同じ作業フォルダの新しい会話で、外の作業フォルダだけが出ていない: $out"
     [ "$(pj "$out" '$d->{leftovers}[0]{gate_work_origin}')" = "$WT" ] || die "同じ作業フォルダの gate_work_origin が違う: $out"
-    # 開いた会話自身には出ない
     out=$(check_start "$WT_DIR" check-start 42 --session s-wt) || die "$out"
     [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "開いた会話自身に外の作業フォルダが出た: $out"
-    # 開いた会話をやめたあと: active_session は null
     ss "$MAIN_DIR" end s-wt || die "end の終了コード $?"
     out=$(check_start "$WT2_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" 'join ",", @{$d->{leftovers}[0]{kinds}}')" = changes,branch ] || die "end のあとの kinds が違う: $out"
@@ -1330,7 +1256,6 @@ t_takeover_gate() {
     head=$(git -C "$GATE" rev-parse HEAD)
     put_session s-me "$WT2" "$(fkey "$WT2_DIR")" 200
     new="$WT2/.claude/worktrees/gate-work-feat-wt"
-    # いまの作業フォルダに変更があるときは、何も動かさずに理由を出す
     echo mine >"$WT2_DIR/mine.txt"
     out=$(ss "$WT2_DIR" takeover 42 --from "$GATE" --session s-me 2>&1) && die "変更があるのに引き継いだ: $out"
     printf '%s' "$out" | grep -qF mine.txt || die "引き継げない理由に変更が出ない: $out"
@@ -1339,27 +1264,22 @@ t_takeover_gate() {
     rm -f "$WT2_DIR/mine.txt"
     me_head=$(git -C "$WT2_DIR" rev-parse HEAD)
     out=$(ss "$WT2_DIR" takeover 42 --from "$GATE" --session s-me) || die "takeover の終了コード $?: $out"
-    # 外の作業フォルダが、コミットしていない変更ごと、いまの作業フォルダの中に移る
     [ ! -e "$GATE" ] || die "前の場所に外の作業フォルダが残った"
     [ "$(cat "$new/seed.txt")" = "$(printf 'seed\ngate-change')" ] || die "コミットしていない変更が移っていない"
     [ -f "$new/notes/memo.txt" ] || die "git の管理外のファイルが移っていない"
     [ "$(cur_branch "$new")" = feat/wt ] || die "外の作業フォルダのブランチが違う: $(cur_branch "$new")"
     [ "$(git -C "$new" rev-parse HEAD)" = "$head" ] || die "外の作業フォルダの HEAD が動いた"
-    # いまの作業フォルダはブランチを手放し、コミットとファイルは変わらない
     [ -z "$(cur_branch "$WT2_DIR")" ] || die "いまの作業フォルダがブランチを手放していない: $(cur_branch "$WT2_DIR")"
     [ "$(git -C "$WT2_DIR" rev-parse HEAD)" = "$me_head" ] || die "いまの作業フォルダの HEAD が動いた"
     [ -z "$(wt_status "$WT2_DIR")" ] || die "いまの作業フォルダに変更ができた: $(wt_status "$WT2_DIR")"
     # 開いた会話の作業フォルダには作りかけが残らないので、handed_over_from に足さない
     [ "$(issue_fields 42)" = "42|$WT2|feat/wt|s-me|" ] || die "Issueの記録が違う: $(cat "$STATE/issues/42.json")"
-    # 場所とブランチと、コミットしていない変更の一覧を出す
     printf '%s\n' "$out" | grep -qxF "[parallel] 外の作業フォルダ: $new" || die "外の作業フォルダの場所が出ない: $out"
     printf '%s\n' "$out" | grep -qxF "[parallel] 外の作業フォルダのブランチ: feat/wt" || die "外の作業フォルダのブランチが出ない: $out"
     printf '%s' "$out" | grep -qF seed.txt || die "コミットしていない変更の一覧に seed.txt が無い: $out"
     printf '%s' "$out" | grep -qF notes/memo.txt || die "コミットしていない変更の一覧に memo.txt が無い: $out"
-    # 引き継いだ会話には、もう作りかけとして出ない
     out=$(check_start "$WT2_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "引き継いだあとに作りかけが出た: $out"
-    # 打ち直しても同じ結果になる
     ss "$WT2_DIR" takeover 42 --from "$new" --session s-me >/dev/null || die "打ち直しの終了コード $?"
     [ "$(issue_fields 42)" = "42|$WT2|feat/wt|s-me|" ] || die "打ち直しで記録が変わった: $(cat "$STATE/issues/42.json")"
 }
@@ -1403,7 +1323,6 @@ t_takeover_not_ancestor() {
     [ "$(cur_branch "$WT2_DIR")" = feat/wt2 ] || die "前の作業フォルダのブランチが変わった"
     [ -f "$WT2_DIR/notes/memo.txt" ] || die "前の作業フォルダの memo.txt が消えた"
     [ ! -f "$STATE/issues/42.json" ] || die "止まったのにIssueの記録を書いた"
-    # 次の手: いまの作業フォルダのブランチに前の HEAD を取り込んでから、もう一度 /start を打つ
     printf '%s' "$err" | grep -q "含まれていない" || die "土台が含まれていないことを出さない: $err"
     printf '%s' "$err" | grep -q "取り込んでから" || die "次の手(取り込む)を出さない: $err"
     printf '%s' "$err" | grep -qF "/start" || die "次の手(/start)を出さない: $err"
@@ -1446,7 +1365,6 @@ t_takeover_branch_remote() {
     git -C "$MAIN_DIR" remote add origin "$ORIGIN_DIR"
     ! git -C "$MAIN_DIR" show-ref --quiet feat/extra || die "前提: ローカルに feat/extra の記録がある"
     put_issue 42 "" feat/extra ""
-    # いまの作業フォルダがきれいでなければ、何もせずに終了コード1
     echo dirty >"$WT2_DIR/dirty.txt"
     ss "$WT2_DIR" takeover 42 --branch feat/extra --session s-me >/dev/null 2>&1
     rc=$?
@@ -1454,13 +1372,11 @@ t_takeover_branch_remote() {
     [ "$(cur_branch "$WT2_DIR")" = feat/wt2 ] || die "きれいでないのに切り替えた"
     ! git -C "$MAIN_DIR" show-ref --verify --quiet refs/heads/feat/extra || die "きれいでないのにブランチを作った"
     rm -f "$WT2_DIR/dirty.txt"
-    # リモートから取得して切り替える
     ss "$WT2_DIR" takeover 42 --branch feat/extra --session s-me >/dev/null || die "takeover の終了コード $?"
     [ "$(cur_branch "$WT2_DIR")" = feat/extra ] || die "feat/extra に切り替わっていない: $(cur_branch "$WT2_DIR")"
     [ "$(git -C "$WT2_DIR" rev-parse HEAD)" = "$remote_sha" ] || die "リモートのブランチのコミットでない"
     [ "$(git -C "$WT2_DIR" rev-parse --abbrev-ref 'feat/extra@{upstream}')" = origin/feat/extra ] || die "リモートのブランチを追っていない"
     [ "$(issue_fields 42)" = "42|$WT2|feat/extra|s-me|" ] || die "Issueの記録が違う: $(cat "$STATE/issues/42.json")"
-    # ローカルにあるブランチには、そのまま切り替える
     git -C "$MAIN_DIR" branch -q feat/extra2 "$SEED_SHA"
     put_issue 43 "" feat/extra2 ""
     ss "$MAIN_DIR" takeover 43 --branch feat/extra2 --session s-x >/dev/null || die "ローカルのブランチの takeover の終了コード $?"
@@ -1476,7 +1392,6 @@ t_takeover_then_check_start() {
     out=$(check_start "$WT2_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "引き継いだあとに前の worktree か自分の作りかけが出た: $out"
     [ "$(pj "$out" '$d->{branch_only}')" = '[]' ] || die "引き継いだブランチが branch_only に出た: $out"
-    # さらに別のセッションから見ると、引き継いだセッションの作業フォルダだけが出る
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-x) || die "$out"
     [ "$(pj "$out" 'join ",", map { $_->{folder} } @{$d->{leftovers}}')" = "$WT2" ] || die "引き継いだ作業フォルダだけが出ていない: $out"
     [ "$(pj "$out" '$d->{leftovers}[0]{active_session}{session_id}')" = s-me ] || die "引き継いだセッションが active_session に出ない: $out"
@@ -1570,9 +1485,6 @@ t_takeover_usage() {
     [ "$(issue_fields 42)" = "42|$WT|feat/wt|s-wt|" ] || die "誤った呼び方でIssueの記録を書き直した"
 }
 
-# =====================================================================
-# claim の断りと、claim と takeover の錠
-# =====================================================================
 # claim を呼び、終了コードを CLAIM_RC に、標準エラーを CLAIM_ERR に入れる
 claim_rc() { # <フォルダ> <引数>...
     ss "$1" claim "${@:2}" >/dev/null 2>"$WORK/claim-err.txt"
@@ -1593,13 +1505,11 @@ t_claim_refuses_other_reservation() {
     case "$CLAIM_ERR" in "$want"*) ;; *) die "標準エラーの文が違う: $CLAIM_ERR" ;; esac
     [ "$(cat "$STATE/issues/42.json")" = "$before" ] || die "ほかのセッションの予約を書き換えた: $(cat "$STATE/issues/42.json")"
     [ ! -e "$LOCK" ] || die "断ったあとに錠を残した"
-    # 記録の session_id が空でも、folder がほかの作業フォルダなら断る
     put_issue 42 "$WT" feat/wt ""
     before=$(cat "$STATE/issues/42.json")
     claim_rc "$WT2_DIR" 42 --branch feat/wt2 --session s-me
     [ "$CLAIM_RC" = 1 ] || die "session_id が空でほかの作業フォルダの記録への claim の終了コードが1でない: $CLAIM_RC"
     [ "$(cat "$STATE/issues/42.json")" = "$before" ] || die "session_id が空の、ほかの作業フォルダの記録を書き換えた"
-    # 同じ作業フォルダでも、記録の session_id が空でなくこのセッションのIDと違えば断る
     put_issue 42 "$WT2" "" s-wt
     before=$(cat "$STATE/issues/42.json")
     claim_rc "$WT2_DIR" 42 --branch feat/wt2 --session s-me
@@ -1611,18 +1521,15 @@ t_claim_refuses_other_reservation() {
 t_claim_writes_own_or_free_record() {
     local upper
     put_session s-me "$WT" "$(fkey "$WT_DIR")" 100
-    # 自分の予約があれば branch を書く
     check_start "$WT_DIR" check-start 42 --session s-me >/dev/null || die "check-start が成り立たない"
     [ "$(issue_fields 42)" = "42|$WT||s-me|" ] || die "前提: 自分の予約が無い: $(cat "$STATE/issues/42.json")"
     claim_rc "$WT_DIR" 42 --branch feat/wt --session s-me
     [ "$CLAIM_RC" = 0 ] || die "自分の予約への claim の終了コードが0でない: $CLAIM_RC: $CLAIM_ERR"
     [ "$(issue_fields 42)" = "42|$WT|feat/wt|s-me|" ] || die "自分の予約に branch を書いていない: $(cat "$STATE/issues/42.json")"
     [ ! -e "$LOCK" ] || die "claim のあとに錠を残した"
-    # 記録が無ければ作る
     claim_rc "$WT_DIR" 43 --branch feat/wt --session s-me
     [ "$CLAIM_RC" = 0 ] || die "記録の無い claim の終了コードが0でない: $CLAIM_RC: $CLAIM_ERR"
     [ "$(issue_fields 43)" = "43|$WT|feat/wt|s-me|" ] || die "記録の無い claim の記録が違う: $(cat "$STATE/issues/43.json")"
-    # folder と session_id が空の記録(prune が残した記録)は書き直す
     put_issue 44 "" feat/old ""
     claim_rc "$WT_DIR" 44 --branch feat/wt --session s-me
     [ "$CLAIM_RC" = 0 ] || die "prune が残した記録への claim の終了コードが0でない: $CLAIM_RC: $CLAIM_ERR"
@@ -1663,7 +1570,6 @@ t_end_then_check_start_takes_reservation() {
     out=$(check_start "$WT2_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "end のあとも leftovers が空でない: $out"
     [ "$(issue_fields 42)" = "42|$WT2||s-me|" ] || die "予約がこのセッションのものに書き換わっていない: $(cat "$STATE/issues/42.json")"
-    # そのあとで先のセッションが claim しても、記録を奪わない
     before=$(cat "$STATE/issues/42.json")
     claim_rc "$WT_DIR" 42 --branch feat/wt --session s-wt
     [ "$CLAIM_RC" = 1 ] || die "やめたセッションの claim の終了コードが1でない: $CLAIM_RC: $CLAIM_ERR"
@@ -1673,13 +1579,11 @@ t_end_then_check_start_takes_reservation() {
 t_claim_lock_held_refused() {
     local before
     mkdir -p "$LOCK"
-    # 記録が無いときも、錠を取れなければ作らない
     PATH="$TMP_ROOT/fastsleep:$PATH" claim_rc "$WT_DIR" 42 --branch feat/wt --session s-me
     [ "$CLAIM_RC" = 69 ] || die "錠がほかに持たれたままなのに claim の終了コードが69でない: $CLAIM_RC: $CLAIM_ERR"
     case "$CLAIM_ERR" in *'[parallel]'*records.lock*) ;; *) die "標準エラーに [parallel] で始まる錠の理由が無い: $CLAIM_ERR" ;; esac
     [ ! -f "$STATE/issues/42.json" ] || die "錠を取れないのに記録を書いた: $(cat "$STATE/issues/42.json")"
     [ -d "$LOCK" ] || die "ほかのセッションの錠を消した"
-    # 自分の予約があっても、錠を取れなければ書き換えない
     put_issue 42 "$WT" "" s-me
     before=$(cat "$STATE/issues/42.json")
     PATH="$TMP_ROOT/fastsleep:$PATH" claim_rc "$WT_DIR" 42 --branch feat/wt --session s-me
@@ -1693,7 +1597,6 @@ t_takeover_lock() {
     put_session s-old "$WT" "$(fkey "$WT_DIR")" 100
     put_issue 42 "$WT" feat/wt s-old
     before=$(cat "$STATE/issues/42.json")
-    # 錠がほかに持たれたままなら、記録を書かずに終了コード69で終わり、その錠を消さない
     mkdir -p "$LOCK"
     out=$(PATH="$TMP_ROOT/fastsleep:$PATH" ss "$WT_DIR" takeover 42 --from "$WT" --session s-new 2>"$WORK/err.txt")
     rc=$?
@@ -1702,7 +1605,6 @@ t_takeover_lock() {
     [ "$(cat "$STATE/issues/42.json")" = "$before" ] || die "錠を取れないのに記録を書き換えた: $(cat "$STATE/issues/42.json")"
     [ -d "$LOCK" ] || die "ほかのセッションの錠を消した"
     rmdir "$LOCK"
-    # 錠の中で記録を読めなければ、終了コード69で終わり、錠を残さない
     real_perl=$(command -v perl)
     mkdir -p "$TMP_ROOT/handedfail"
     # handed_over_from を求める perl(_kp_ss_handed_json)だけが失敗する perl
@@ -1717,7 +1619,7 @@ EOF
     [ "$rc" = 69 ] || die "記録を読めないのに takeover の終了コードが69でない: $rc"
     [ ! -e "$LOCK" ] || die "記録を読めなかったときに錠を残した"
     [ "$(cat "$STATE/issues/42.json")" = "$before" ] || die "記録を読めないのに書き換えた"
-    # 引き継げたあとは錠を残さない。takeover は記録の持ち主を確かめずに書き直す
+    # takeover は記録の持ち主を確かめずに書き直す
     ss "$WT_DIR" takeover 42 --from "$WT" --session s-new >/dev/null || die "takeover の終了コード $?"
     [ "$(issue_fields 42)" = "42|$WT|feat/wt|s-new|" ] || die "Issueの記録が書き直されていない: $(cat "$STATE/issues/42.json")"
     [ ! -e "$LOCK" ] || die "引き継いだあとに錠を残した"
@@ -1812,9 +1714,6 @@ run_test "end で予約したセッションの記録を消したあとの check
 run_test "錠がほかに持たれたままなら claim は終了コード69で終わり、記録を書かず、その錠を消さない" t_claim_lock_held_refused
 run_test "takeover は錠の中で記録を書き直し、錠を取れなければ終了コード69で終わり、どの経路でも自分の錠を残さない" t_takeover_lock
 
-# =====================================================================
-# folder-kind と entered-worktree: 本体のフォルダで開いた会話が worktree に移る(Issue #817)
-# =====================================================================
 # 写すテストで置いたファイルを、本体と worktree から消す(git clean は無視されるファイルを消さないため)
 clear_include_files() {
     local d
@@ -1823,7 +1722,6 @@ clear_include_files() {
     done
 }
 
-# 本体に .gitignore と .worktreeinclude と写す元のファイルを置く
 put_include_files() {
     clear_include_files
     printf 'secret.json\nsub/\nother.txt\n' >"$MAIN_DIR/.gitignore"
@@ -1882,7 +1780,6 @@ t_entered_worktree_copies_and_moves_record() {
     out=$(cat "$STATE/sessions/s-other.json")
     [ "$(pj "$out" '$d->{folder}')" = "$MAIN" ] || die "ほかのセッションの記録を書き直した: $out"
     [ ! -d "$LOCK" ] || die "記録の錠を残した"
-    # 2回目は写すものが無い
     put_include_files
     ss "$WT_DIR" entered-worktree --session s-me >/dev/null 2>&1
     out=$(ss "$WT_DIR" entered-worktree --session s-me 2>&1)
@@ -1916,7 +1813,6 @@ t_entered_worktree_without_session() {
     [ "$out" = '写したファイルは無い' ] || die ".worktreeinclude が無いのに写したファイルは無いと出ない: $out"
     grep -q '^\[parallel\] セッションのIDが渡されなかった' "$WORK/err.txt" || die "標準エラーに書き直さなかったことが無い: $(cat "$WORK/err.txt")"
     [ "$(pj "$(cat "$STATE/sessions/s-me.json")" '$d->{folder}')" = "$MAIN" ] || die "セッションのIDが無いのに記録を書き直した"
-    # 環境変数 KP_SESSION_ID でも渡せる
     out=$(cd "$WT_DIR" && KP_SESSION_ID=s-me bash "$SESSION" entered-worktree 2>"$WORK/err.txt")
     rc=$?
     [ "$rc" = 0 ] || die "KP_SESSION_ID で渡したときに終了コードが0でない: $rc: $(cat "$WORK/err.txt")"

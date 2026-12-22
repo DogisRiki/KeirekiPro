@@ -33,9 +33,6 @@ my $LOCK_STALE_SECONDS = 10;
 my $LOCK_WAIT_SECONDS  = 15;
 my %EVENTS = map { $_ => 1 } qw(PreToolUse UserPromptSubmit ConfigChange);
 
-# ---------------------------------------------------------------------
-# OS とパス
-
 sub guard_os { return defined $ENV{KP_GUARD_OS} && $ENV{KP_GUARD_OS} ne '' ? $ENV{KP_GUARD_OS} : $^O }
 sub is_windows { return guard_os() =~ /\A(?:MSWin32|msys|cygwin)\z/ ? 1 : 0 }
 sub folds_case { return is_windows() || guard_os() eq 'darwin' ? 1 : 0 }
@@ -86,9 +83,6 @@ sub path_within {
     my $prefix = $b eq '/' || $b =~ m{\A[a-z]:/\z}i ? $b : "$b/";
     return index($a, $prefix) == 0 ? 1 : 0;
 }
-
-# ---------------------------------------------------------------------
-# git と JSON
 
 # git を子のプロセスで呼ぶ。(成功したか, 標準出力, 終了コード) を返す。git の標準エラーは捨てる
 sub git_out {
@@ -156,9 +150,6 @@ sub read_file {
     close $fh;
     return $s;
 }
-
-# ---------------------------------------------------------------------
-# 保護の一覧と、worktree と、会話の場所
 
 # 保護の一覧を、手元の refs/remotes/origin/main のコミットから読む
 sub load_list {
@@ -292,9 +283,6 @@ sub is_outside_folder {
     return 0;
 }
 
-# ---------------------------------------------------------------------
-# 見張りの記録
-
 sub _write_atomic {
     my ($path, $content) = @_;
     my $tmp = "$path.tmp.$$";
@@ -338,9 +326,6 @@ sub write_records {
         _write_atomic("$dir/read-only-tools.txt", join('', map { "$_\n" } @{ $ctx->{list}{read_only_tools} }));
     });
 }
-
-# ---------------------------------------------------------------------
-# 止めるか通すか
 
 my $RECOVERY = <<'TEXT';
 戻し方:
@@ -389,9 +374,6 @@ sub on_failure {
     return 2;
 }
 
-# ---------------------------------------------------------------------
-# 場所の点検
-
 sub protected_paths {
     my ($ctx) = @_;
     return map { $_->{path} } @{ $ctx->{list}{protected} };
@@ -421,7 +403,6 @@ sub session_file {
     return record_dir($ctx) . "/sessions/$name.json";
 }
 
-# コミットとして読める値か
 sub is_commit {
     my ($ctx, $c) = @_;
     return 0 unless defined $c && !ref $c && $c =~ /\A[0-9a-f]{40}(?:[0-9a-f]{24})?\z/;
@@ -580,9 +561,6 @@ sub check_places {
     return \@results;
 }
 
-# ---------------------------------------------------------------------
-# Bash と PowerShell のコマンドを読む
-#
 # コマンドを字句に分け(lex_bash, lex_ps)、; && || | & と改行と括弧で組み立て(parse_cmds)、
 # 場所(cwd)を cd と pushd と popd と丸括弧のサブシェルで追いながら、各コマンドの書き先を点検する(eval_items)
 
@@ -695,7 +673,6 @@ sub _bash_dq {
     }
 }
 
-# Bash の1つの字句を読む
 sub _bash_word {
     my ($r) = @_;
     my $w = _new_word();
@@ -723,7 +700,6 @@ sub _bash_word {
     return $w;
 }
 
-# Bash のリダイレクトを読む
 sub _bash_redir {
     my ($r, $fd, $op, $pending) = @_;
     my $t = { redir => $op, fd => $fd };
@@ -837,7 +813,6 @@ sub _ps_dq {
     }
 }
 
-# PowerShell の1つの字句を読む
 sub _ps_word {
     my ($r) = @_;
     my $w = _new_word();
@@ -1019,14 +994,10 @@ sub _parse_list {
     return \@items;
 }
 
-# ---------------------------------------------------------------------
-# コマンドの書き先の点検
-
 my %CD_NAMES = (
     bash => { map { $_ => 1 } qw(cd pushd popd) },
     ps   => { map { $_ => 1 } qw(cd chdir sl set-location pushd push-location popd pop-location) },
 );
-# 読むだけのコマンド(設計の一覧と、PowerShell の同じ働きのコマンド)
 my %READ_ONLY = map { $_ => 1 } qw(cat head tail grep rg ls stat wc diff cmp sha256sum sort cut tr pwd echo find sed
     get-content get-childitem write-output get-location sort-object compare-object);
 my %STATE_BUILTINS = map { $_ => 1 } qw(export declare local readonly typeset unset);
@@ -1892,9 +1863,6 @@ sub copy_like {
     if ($MOVE_NAMES{$name}) { check_word($S, $_) for @srcs }
 }
 
-# ---------------------------------------------------------------------
-# git の決まり
-#
 # git のコマンドは、読むだけのコマンドの一覧の決まりを当てはめず、ここの決まりだけで止めるか通すかを決める。
 # git_judge は、コマンドを次のどれかに分ける
 #   {pass => 1}                          作業ツリーの保護のパスを変えない
@@ -2446,8 +2414,7 @@ sub _git_names {
     return [ grep { $_ ne '' } split /[\0\n]/, $out ];
 }
 
-# ---------------------------------------------------------------------
-# 取り込みの見込み。cherry-pick と revert と stash apply と rebase は、git の merge-ort で取り込み、
+# cherry-pick と revert と stash apply と rebase は、git の merge-ort で取り込み、
 # ファイルの名前の変更を見つけると、コミットに書かれたパスとは別のパスに変更を当てる。
 # そのため、git merge-tree で git と同じ取り込みをして、変わるパスを見る
 
@@ -3496,9 +3463,6 @@ sub unapproved_message {
     }
     return $s . $PLACE_RECOVERY;
 }
-
-# ---------------------------------------------------------------------
-# 書き換えの点検
 
 # 書き先のパスを入力の欄に持つ道具と、その欄の名前
 my %FILE_TOOLS = (Edit => 'file_path', Write => 'file_path', MultiEdit => 'file_path', NotebookEdit => 'notebook_path');

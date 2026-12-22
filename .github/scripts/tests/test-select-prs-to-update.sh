@@ -91,7 +91,6 @@ JSON
 RUN_DIR="$WORK/no-git"
 mkdir -p "$RUN_DIR"
 
-# --- 場面の材料 -------------------------------------------------------------------
 reset_scenario() {
     rm -f "$WORK"/stub/*
     echo '[]' >"$WORK/prs.json"
@@ -139,7 +138,6 @@ run() {
     OUT=$(tr '\n' ' ' <"$WORK/out.txt" | sed 's/ $//')
 }
 
-# --- 確かめ方 ---------------------------------------------------------------------
 ok() { echo "PASS: $1"; }
 ng() {
     echo "FAIL: $1"
@@ -162,17 +160,14 @@ expect() {
     fi
 }
 
-# 標準エラーに文字列が出ているか
 expect_err() {
     if grep -qF -- "$2" "$WORK/err.txt"; then ok "$1"; else ng "$1 (標準エラーに '$2' が無い)"; fi
 }
 
-# gh の呼び出しに、文字列を含む行が無いか
 expect_no_call() {
     if grep -qF -- "$2" "$WORK/calls.log"; then ng "$1 ('$2' を含む呼び出しがある)"; else ok "$1"; fi
 }
 
-# === 検査が通っていない PR は選ばれない ============================================
 reset_scenario
 add_pr 11 "$SHA_A"
 set_runs "$SHA_A" build:completed:success:1 lint:in_progress:-:2
@@ -219,7 +214,6 @@ set_behind "$SHA_A" 3
 run
 expect "通った検査のあとに同じ名前の検査が動き直している PR は選ばれない" 0 ""
 
-# === escape-hatch が動いている途中の PR は選ばれない ================================
 for status in queued in_progress; do
     reset_scenario
     add_pr 11 "$SHA_A"
@@ -247,7 +241,6 @@ for conclusion in success failure cancelled; do
     expect "escape-hatch が ${conclusion} で終わった PR は選ばれる" 0 "11"
 done
 
-# === 検査が通った PR は選ばれる ====================================================
 reset_scenario
 add_pr 11 "$SHA_A"
 set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
@@ -285,7 +278,6 @@ run
 expect "検査が通っていても main の最新を含む PR は選ばれない" 0 ""
 expect_err "main の最新を含む PR は、最新だと出す" "#11: すでに最新です"
 
-# === 変更がすべて main に入った Dependabot の PR は、検査が赤でも選ばれる ================
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.test
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 G="$WORK/git"
@@ -313,7 +305,7 @@ pr_commit() {
 SAME=$(pr_commit 31 go.mod v2)
 MORE=$(pr_commit 32 other.txt new)
 CLASH=$(pr_commit 33 go.mod v3)
-# main に、PR 31 の版上げと、赤の原因だった生成したコードの作り直しを一緒に入れる(2026-12-21 の PR 1269 の場面)
+# main に、PR 31 の版上げと、赤の原因だった生成したコードの作り直しを一緒に入れる
 git -C "$G/seed" checkout -q main
 commit_file go.mod v2
 commit_file gen.go v2
@@ -388,7 +380,6 @@ set_behind "$SHA_A" 1
 run
 expect "変更が main に入った PR と、検査が通った PR だけが選ばれる" 0 "31 34"
 
-# PR のコミットを取り込めないとき
 one_red 39 "$SAME"
 add_pr 34 "$SHA_A"
 set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
@@ -398,7 +389,6 @@ expect "PR のコミットを取り込めなければ、選ばず、ほかの PR
 expect_err "PR のコミットを取り込めなければ、その番号を出す" "#39 を判定できませんでした"
 RUN_DIR="$WORK/no-git"
 
-# === 複数の PR ===================================================================
 reset_scenario
 add_pr 11 "$SHA_A"
 add_pr 12 "$SHA_B"
@@ -421,7 +411,6 @@ HEAD_FILTER="dddddddddddddddddddddddddddddddddddddddd"
 run
 expect "HEAD_SHA が最新のコミットの PR が無ければ、何も選ばない" 0 ""
 
-# === 対象の PR でないものは選ばれない =============================================
 reset_scenario
 add_pr 21 "$SHA_A" '.draft = true'
 add_pr 22 "$SHA_A" '.head.repo.full_name = "someone/repo"'
@@ -437,7 +426,6 @@ reset_scenario
 run
 expect "開いている PR が無ければ、何も選ばない" 0 ""
 
-# === 本物の期待一覧 ===============================================================
 # 数える検査の名前を期待一覧から取り、すべて通った結果を作る
 real_specs() {
     jq -r --arg skip "$1" '.checks | to_entries[]
@@ -463,7 +451,6 @@ run
 expect "本物の期待一覧で、backend-test の結果が出ていない PR は選ばれない" 0 ""
 expect_err "本物の期待一覧で、通っていない検査の名前を出す" "(backend-test)"
 
-# === 判定できないとき =============================================================
 reset_scenario
 add_pr 11 "$SHA_A"
 NO_PULLS=1 run
@@ -537,7 +524,6 @@ USE_FILTER=""
 run
 expect "TARGET_FILTER が無ければ、失敗にする" 1 ""
 
-# === きっかけのワークフローの一覧 ====================================================
 # vuln-review は、PR の差分の審査の記録があれば緑になる必須の検査である。その検査が最後に終わった PR も更新の対象に
 # 入れるため、update-pr-branches.yaml の workflow_run の一覧に vuln-review.yaml のワークフローの名前を書く
 VR_NAME=$(sed -n 's/^name: *//p' "$ROOT/workflows/vuln-review.yaml")
@@ -548,7 +534,6 @@ else
     ng "update-pr-branches.yaml の workflow_run の一覧に vuln-review.yaml のワークフローの名前がある(名前: [${VR_NAME}] 一覧: [${RUN_LIST}])"
 fi
 
-# === 全体 ========================================================================
 if [ -s "$WORK/unexpected.log" ]; then
     echo "FAIL: 想定していない gh の呼び出しがある"
     sed 's/^/  /' "$WORK/unexpected.log"

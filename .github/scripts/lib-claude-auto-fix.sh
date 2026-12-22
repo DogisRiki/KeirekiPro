@@ -58,7 +58,6 @@ if ! declare -F go_release_is_target >/dev/null 2>&1; then
         echo "lib-claude-auto-fix: lib-go-release.sh を読み込めませんでした" >&2
 fi
 
-# 依存の版を宣言する5つのファイル
 CAF_COOLDOWN_DEP_FILES=(
     frontend/package.json
     frontend/pnpm-lock.yaml
@@ -224,10 +223,8 @@ fixable_red_checks() {
     printf '%s\n' "$out"
 }
 
-# ---------------------------------------------------------------------
-# GitHub を読む関数(読むだけで、GitHub の中身を変えない)
+# ここから下の GitHub を読む関数は、読むだけで、GitHub の中身を変えない。
 # どれも環境変数 GITHUB_REPOSITORY(owner/name)のリポジトリを読む。
-# ---------------------------------------------------------------------
 
 CAF_LABEL="claude-auto-fix"
 CAF_BRANCH_PREFIX="fix/claude-auto-fix-"
@@ -288,7 +285,7 @@ _CAF_JQ_PAGES='def pages: if type == "array" and all(type == "array") then add /
 # 対象ごとの実行の一覧の1件が、このリポジトリの専用のブランチ CAF_RUN_BRANCH で、claude-auto-fix-target.yaml を
 # 手で起動した実行かを見る jq の定義。使い方: own_run($repo)。fork の PR は、claude-auto-fix-target.yaml に
 # pull_request のきっかけを足すと、同じワークフローの一覧に実行を残せる。その実行は、好きな表示名と結果のファイルを
-# 持てるので、数えると、利用者が対象と入力を選べてしまう(要件1の6)。この仕組みは対象ごとの実行を
+# 持てるので、数えると、利用者が対象と入力を選べてしまう。この仕組みは対象ごとの実行を
 # gh workflow run --ref "$CAF_RUN_BRANCH" で起動する。専用のブランチのほかで起動された実行は、ref-check ジョブで
 # 止まり、結果のファイルを書かないので、数えない
 # (引数は jq の式で受ける。呼ぶ側で $repo を渡す)

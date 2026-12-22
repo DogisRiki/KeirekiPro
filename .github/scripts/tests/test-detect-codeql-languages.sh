@@ -31,7 +31,6 @@ new_repo() {
     git -C "$REPO" init -q
 }
 
-# ファイルを置き、git に追跡させる
 add_file() {
     mkdir -p "$(dirname "$REPO/$1")"
     printf 'x\n' >"$REPO/$1"
@@ -106,7 +105,6 @@ check_github_output() {
     fi
 }
 
-# 流す場合ごとに、場合の名前を出す
 start_case() { echo "--- $1 ---"; }
 CASE_HOOK=start_case
 

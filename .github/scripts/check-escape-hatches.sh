@@ -14,7 +14,7 @@
 #      Go 版のコード生成の設定を含む。frontend/package.json と docker/terraform/Dockerfile は、
 #      依存の版のほかの欄や行が変わったときだけ赤にする。この2つは CODEOWNERS には載せない)
 #   7. 検査から一部を外す注釈の追加と、依存を別の部品に差し替える書き方への変更
-#      (リポジトリ所有者のApproveが無ければ赤。#856)
+#      (リポジトリ所有者のApproveが無ければ赤)
 #      - checkov と tflint の注釈(terraform/ の下)、gitleaks の注釈(すべてのファイル)、
 #        書式の検査を外す注釈(oxfmt-ignore と prettier-ignore。frontend/src/ の下)。
 #        道具が読まないファイルの注釈は何も外さないので見ない
@@ -127,13 +127,11 @@ removed_lines_for() {
 
 changed_files=$(printf '%s\n' ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"})
 
-# --- 2. テストの skip/only 追加(TS/JS) ---
 found=$(added_lines_for '^frontend/.*\.(ts|tsx|js|jsx)$' | grep -E '\.(skip|only)\s*\(|\b(xit|xdescribe|xtest)\s*\(' || true)
 if [ -n "$found" ]; then
     report "テストの skip/only 追加" "$found"
 fi
 
-# --- 2c. Go のテストの飛ばしの追加 ---
 # t.Skip / t.SkipNow / t.Skipf を見つける。受け手の名前は t に限らない(tb や b、
 # テストの外の助けの関数から呼ぶ形もある)ため、.Skip の呼び出しの形で見る。
 # _test.go に限らないのは、Docker が無いときに飛ばす助けの関数を、テストの外の
@@ -143,13 +141,11 @@ if [ -n "$found" ]; then
     report "Go のテストの飛ばしの追加" "$found"
 fi
 
-# --- 3. TypeScript 型チェック抑止の追加 ---
 found=$(added_lines_for '^frontend/.*\.(ts|tsx)$' | grep -E '@ts-ignore|@ts-expect-error|@ts-nocheck' || true)
 if [ -n "$found" ]; then
     report "TypeScript 型チェック抑止の追加" "$found"
 fi
 
-# --- 4. lint の検査を外す注釈の追加 ---
 # oxlint は、自分の名前の oxlint-disable の注釈と、ESLint と同じ名前の eslint-disable の注釈の
 # 両方を読み、その箇所の検査を外す。-line と -next-line の形も、同じ文字で見つかる
 found=$(added_lines_for '^frontend/src/.*\.(ts|tsx|js|jsx)$' | grep -E '(oxlint|eslint)-disable' || true)
@@ -158,7 +154,6 @@ if [ -n "$found" ]; then
 例外が必要な場合はコードの注釈ではなく frontend/.oxlintrc.json(所有者承認必須)へ理由付きで定義してください。"
 fi
 
-# --- 4b. Go の検査の外しとカバレッジの除外の追加 ---
 # //nolint は golangci-lint の検査を外す。// coverage-ignore は go-test-coverage の
 # カバレッジの計算からその関数やブロックを外す。どちらも、コメントの後ろの空白の有無を問わずに見る
 found=$(added_lines_for '^backend/.*\.go$' | grep -E '//[[:space:]]*(nolint|coverage-ignore)' || true)
@@ -167,8 +162,6 @@ if [ -n "$found" ]; then
 例外が必要な場合はコードのコメントではなく backend/.golangci.yml か backend/.testcoverage.yml(所有者承認必須)へ理由付きで定義してください。"
 fi
 
-# --- 5. 既存テストのアサーション変更・削除 ---
-# frontend は .test. と .spec. の両方を見る
 ts_asserts=$(removed_lines_for '^frontend/.*\.(test|spec)\.(ts|tsx)$' | grep -E '\bexpect\s*\(' || true)
 # backend の Go のテストは、期待する値との比べを if の条件に書き、合わないときに t.Errorf などで
 # 失敗させる。そのため、次の3つの行を見る。
@@ -193,8 +186,7 @@ ${asserts}"
     fi
 fi
 
-# --- 6. ゲート隣接ファイルの変更(所有者Approveが必要) ---
-# 品質チェックが何を調べるかを決めるファイルを、ここに漏れなく並べる(#826)。
+# 品質チェックが何を調べるかを決めるファイルを、ここに漏れなく並べる。
 # .github/CODEOWNERS とルートの CLAUDE.md の「人間の承認が必要な変更」にも、同じファイルを並べてある。
 #
 # 設定のファイルは、今は無い別の名前でも置ける。道具は、決まった名前の順に探して最初に
@@ -309,8 +301,8 @@ $gate_files"
     fi
 fi
 
-# --- 7. 検査から一部を外す注釈と、依存を別の部品に差し替える書き方(所有者Approveが必要) ---
-# どちらも、品質チェックの設定のファイルを変えずに、検査の対象を変えられる書き方である(#856)。
+# 検査から一部を外す注釈と、依存を別の部品に差し替える書き方は、
+# どちらも、品質チェックの設定のファイルを変えずに、検査の対象を変えられる書き方である。
 # 注釈は足した行だけを見る。注釈を消す変更は検査を厳しくするので、承認を求めない
 approval_items=""
 add_approval_item() { # <見出し> <見つけた行>

@@ -54,7 +54,6 @@ get() {
     curl -fsSL --retry 2 --max-time 600 -o "$2" "$1" || fail "取れませんでした: $1"
 }
 
-# 1. 公開鍵の指紋
 get "$KEY_URL" "$WORK/key.asc"
 gpg --batch --quiet --import "$WORK/key.asc" >/dev/null 2>&1 || fail "公開鍵を取り込めませんでした: ${KEY_URL}"
 KEYS=$(gpg --batch --with-colons --list-keys 2>/dev/null |
@@ -62,7 +61,6 @@ KEYS=$(gpg --batch --with-colons --list-keys 2>/dev/null |
 [ "$KEYS" = "$CLAUDE_KEY_FPR" ] ||
     fail "公開鍵の指紋が、配布元の鍵の指紋(${CLAUDE_KEY_FPR})と違います: $(printf '%s' "$KEYS" | tr '\n' ' ')"
 
-# 2. manifest.json の署名
 get "${DIST}/manifest.json" "$WORK/manifest.json"
 get "${DIST}/manifest.json.sig" "$WORK/manifest.json.sig"
 gpg --batch --status-file "$WORK/status" --verify "$WORK/manifest.json.sig" "$WORK/manifest.json" >/dev/null 2>&1 ||
@@ -75,18 +73,15 @@ for signer in $SIGNERS_FOUND; do
     [ "$signer" = "$CLAUDE_KEY_FPR" ] || fail "manifest.json の署名した者(${signer})が、配布元の鍵ではありません。"
 done
 
-# 3. 署名された manifest.json の版と SHA-256
 got_version=$(jq -r '.version | strings' "$WORK/manifest.json" 2>/dev/null) || got_version=""
 [ "$got_version" = "$VERSION" ] || fail "署名された manifest.json の版(${got_version})が、入れる版(${VERSION})と違います。"
 want=$(jq -r --arg p "$PLATFORM" '.platforms[$p].checksum | strings' "$WORK/manifest.json" 2>/dev/null) || want=""
 [[ "$want" =~ ^[0-9a-f]{64}$ ]] || fail "署名された manifest.json に、${PLATFORM} の SHA-256 がありません。"
 
-# 4. 実行ファイルの SHA-256
 get "${DIST}/${PLATFORM}/claude" "$WORK/claude"
 got=$(sha256sum "$WORK/claude" | awk '{ print $1 }')
 [ "$got" = "$want" ] || fail "${PLATFORM}/claude の SHA-256 が、署名された manifest.json の値と違います。"
 
-# 5. 置いて PATH に足す
 rm -rf "$DEST"
 mkdir -p "$DEST"
 mv "$WORK/claude" "$DEST/claude"

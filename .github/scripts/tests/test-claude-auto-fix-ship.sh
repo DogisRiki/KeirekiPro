@@ -140,13 +140,11 @@ pr_title() { cat "$CAP/pr-title" 2>/dev/null; }
 pr_body() { cat "$CAP/pr-body" 2>/dev/null; }
 commit_msg() { git --git-dir="$ORIGIN" log -1 --format=%B "$1"; }
 
-# push も PR の作成もしていないこと
 expect_no_push() {
     expect_eq "$1: origin のブランチは main だけのまま" "$(remote_branches)" "refs/heads/main "
     expect_not_has "$1: gh pr create を呼ばない" "$(calls)" "pr create"
 }
 
-# どの場合でも、してはいけない操作が無いこと
 expect_safe() {
     local c
     c=$(calls)
@@ -162,7 +160,6 @@ expect_safe() {
     expect_eq "target の作業のフォルダを変えない" "$(git -C "$R" status --porcelain)" ""
 }
 
-# --- 変更を作る関数
 edit_app() { echo "export const y = 2; // ${MARK}" >>frontend/src/app.ts; }
 edit_workflow() { echo "# ${MARK}" >>.github/workflows/ci.yaml; }
 edit_suppress() { printf '// nosemgrep\nfunc Sub(a, b int) int { return a - b }\n' >>backend/internal/sample/sample.go; }
@@ -181,7 +178,6 @@ STDLIB_DETAIL='{"version":"1.25.4","osv":["GO-2026-4001","GO-2026-4002"]}'
 MODULE_DETAIL='{"module":"golang.org/x/net","version":"0.40.0","osv":["GO-2026-4100"]}'
 CV_ISSUES='[[{"number":30,"title":"コンテナ脆弱性: CVE-2026-1111","user":{"login":"github-actions[bot]"},"html_url":"https://github.com/o/r/issues/30"},{"number":12,"title":"コンテナ脆弱性: CVE-2026-1111","user":{"login":"someone"},"html_url":"https://github.com/o/r/issues/12"}]]'
 
-# =====================================================================
 if want sha; then
     new_case sha
     make_final edit_app

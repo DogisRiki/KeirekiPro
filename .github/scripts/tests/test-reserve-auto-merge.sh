@@ -34,8 +34,7 @@ TAB=$(printf '\t')
 
 mkdir -p "$WORK/bin"
 
-# --- gh の偽物 -------------------------------------------------------------------
-# 呼び出しを $STUB_CALLS に「GH_TOKEN の値<タブ>引数」で1行ずつ記録する
+# gh の偽物。呼び出しを $STUB_CALLS に「GH_TOKEN の値<タブ>引数」で1行ずつ記録する
 # (引数の中の改行は空白にする。GraphQL の照会文が複数行のため)。
 #   PR の照会(GraphQL): $STUB_PR の中身(STUB_FAIL_QUERY で失敗)
 #   予約の操作: STUB_MERGE_MODE が ok なら成功、fail なら失敗
@@ -147,7 +146,6 @@ chmod +x "$WORK/bin/gh"
 : >"$WORK/all-calls.log"
 : >"$WORK/sweep-all-calls.log"
 
-# --- 場面の材料 -------------------------------------------------------------------
 # 各場面の前に呼び、PR の状態と偽物の振る舞いを既定に戻す。
 # 既定は「対象の PR で、予約が無い」(bot が作った main 向けの開いた PR)。
 reset_scenario() {
@@ -236,7 +234,6 @@ run() {
     POSTS=$(grep -c "^[^${TAB}]*${TAB}api -X POST " "$WORK/calls.log")
 }
 
-# --- 確かめ方 ---------------------------------------------------------------------
 ok() { echo "PASS: $1"; }
 ng() {
     echo "FAIL: $1"
@@ -300,7 +297,6 @@ expect_posts() {
     fi
 }
 
-# 直前の実行で付いたコメントの本文に、文字列がそのまま含まれている
 expect_post_has() {
     local name="$1" want="$2"
     if grep -Fq -- "$want" "$WORK/last-post.md"; then
@@ -312,7 +308,6 @@ expect_post_has() {
     fi
 }
 
-# 直前の実行で付いたコメントの先頭行が、所有者へのメンションで始まっている
 expect_post_mentions_owner() {
     local name="$1"
     case "$(head -n 1 "$WORK/last-post.md")" in
@@ -332,7 +327,6 @@ expect_reserved_call() {
     fi
 }
 
-# gh を1度も呼んでいない
 expect_no_calls() {
     local name="$1"
     if [ -s "$WORK/calls.log" ]; then
@@ -342,10 +336,6 @@ expect_no_calls() {
     fi
 }
 
-# =====================================================================
-# 対象の PR で予約が無ければ、照会したときの head に限って squash で予約する
-# (3.5, 3.7, 6.1, 6.3)
-# =====================================================================
 reset_scenario
 run
 expect_result "bot が作った対象の PR に予約が無ければ reserved" reserved
@@ -369,7 +359,6 @@ if grep -q "^${RESERVE_TOKEN_VALUE}${TAB}" < <(grep "^[^${TAB}]*${TAB}api graphq
 else
     ok "照会に予約用のトークンを使わない"
 fi
-# 照会は読み取りだけで、判定に要る項目を含む
 query_line=$(grep "${TAB}api graphql " "$WORK/calls.log")
 query_ok=1
 for field in state isDraft baseRefName author isCrossRepository headRefName headRefOid labels \
@@ -409,9 +398,6 @@ run
 expect_result "pre-merge-check ラベルが付いていても予約する(6.4)" reserved
 expect_reserved_call "pre-merge-check ラベルが付いた PR への予約も同じ引数とトークンで行う"
 
-# =====================================================================
-# 対象外の PR には予約しない(3.4, 3.6, 4.5)
-# =====================================================================
 check_skipped() {
     local name="$1"
     run
@@ -456,7 +442,6 @@ reset_scenario
 P_LABELS='["documentation","canary"]'
 check_skipped "ラベル canary が付いた PR"
 
-# 対象外の条件に似ているだけの PR は対象のまま
 reset_scenario
 P_HEADREF="feat/canary/report"
 run
@@ -468,9 +453,6 @@ P_LABELS='["canary-review"]'
 run
 expect_result "ブランチ名とラベルが canary で始まるだけ(canary/ でも canary でもない)なら予約する" reserved
 
-# =====================================================================
-# 予約済みなら触らない(3.8)
-# =====================================================================
 reset_scenario
 P_ARMED='{"enabledAt":"2026-10-01T00:00:00Z"}'
 run
@@ -478,9 +460,6 @@ expect_result "予約済みなら already(失敗として扱わない)" already
 expect_merges "予約済みなら予約の呼び出しが無い" 0
 expect_posts "知らせが無い PR が予約済みでも、コメントを付けない" 0
 
-# =====================================================================
-# 外れた理由を問わず予約する(4.1)
-# =====================================================================
 reset_scenario
 P_TIMELINE='[{"__typename":"PullRequestCommit"},{"__typename":"AutoMergeDisabledEvent","reasonCode":"manually_disabled"}]'
 run
@@ -493,10 +472,6 @@ run
 expect_result "ルール違反(repository_rule_violation)で外れたあとでも予約する" reserved
 expect_reserved_call "ルール違反で外れたあとの予約も同じ引数とトークンで行う"
 
-# =====================================================================
-# 予約の操作が失敗したとき
-# =====================================================================
-# 照会の後に新しいコミットが積まれていたら、何もしない
 reset_scenario
 MERGE_MODE="fail"
 CURRENT_HEAD="$NEW_SHA"
@@ -510,7 +485,6 @@ else
 fi
 expect_posts "head-moved では知らせない(5.1)" 0
 
-# head が変わっていなければ、failed の知らせを1回付けて終了コード 0(5.1, 5.2)
 reset_scenario
 MERGE_MODE="fail"
 run
@@ -609,7 +583,6 @@ check_bad_view "空(0バイト)" empty
 check_bad_view "改行だけ" newline
 check_bad_view "JSON 2件" double
 
-# 2度目の実行(1度目の知らせが一覧にある)では、知らせを増やさない(5.3)
 reset_scenario
 MERGE_MODE="fail"
 run
@@ -618,7 +591,7 @@ run
 expect_result "failed の知らせが既にあっても failed" failed
 expect_posts "同じコミットの failed の知らせを増やさない" 0
 
-# 目印はコミットごと。別のコミットの知らせしか無ければ、いまのコミットの知らせを付ける
+# 目印はコミットごと
 reset_scenario
 MERGE_MODE="fail"
 add_comment "$BOT" "2026-10-01T00:00:00Z" "前のコミットの知らせ $(marker failed "$NEW_SHA")"
@@ -626,7 +599,6 @@ run
 expect_result "別のコミットの failed の知らせしか無ければ failed" failed
 expect_posts "別のコミットの failed の知らせしか無ければ、知らせを付ける" 1
 
-# 知らせを付けられないときは終了コード 1
 reset_scenario
 MERGE_MODE="fail"
 POST_MODE="fail"
@@ -640,9 +612,6 @@ run
 expect_error "failed の知らせの前にコメントの一覧を読めなければ終了コード 1"
 expect_posts "コメントの一覧を読めなければ知らせを付けない" 0
 
-# =====================================================================
-# 同じコミットで3回を超えて外れたら、付け直しを止めて知らせる(4.3, 4.4, 5.3)
-# =====================================================================
 COMMIT='{"__typename":"PullRequestCommit"}'
 OFF='{"__typename":"AutoMergeDisabledEvent","reasonCode":"repository_rule_violation"}'
 OFF_MANUAL='{"__typename":"AutoMergeDisabledEvent","reasonCode":"manually_disabled"}'
@@ -669,14 +638,13 @@ expect_post_has "stopped の知らせに付け直しを止めたことがある"
 expect_post_has "stopped の知らせにしてほしいこと(PR の状態を確かめる)がある" "PR の状態"
 expect_post_has "stopped の知らせに新しいコミットで再開することがある" "新しいコミット"
 
-# 2度目の実行(定期の見直しなど)でも付け直さず、知らせも増やさない
 add_posted_comment "2026-10-01T00:00:00Z"
 run
 expect_result "stopped の知らせが既にあっても stopped" stopped
 expect_merges "2度目の実行でも予約の呼び出しが無い" 0
 expect_posts "同じコミットの stopped の知らせを増やさない" 0
 
-# 最後のコミットより前の外れは数えない。新しいコミットが積まれると 0 に戻る(4.4)
+# 最後のコミットより前の外れは数えない。新しいコミットが積まれると 0 に戻る
 reset_scenario
 P_TIMELINE="[${COMMIT},${OFF},${OFF},${OFF},${OFF},${OFF},${COMMIT}]"
 run
@@ -694,7 +662,6 @@ run
 expect_result "最後のコミットより前に1回、後に4回なら stopped" stopped
 expect_merges "最後のコミットより後の4回で stopped なら予約の呼び出しが無い" 0
 
-# 予約済みなら、外れた回数が多くても触らず、止めた知らせも付けない
 reset_scenario
 P_ARMED='{"enabledAt":"2026-10-01T00:00:00Z"}'
 P_TIMELINE="[${COMMIT},${OFF},${OFF},${OFF},${OFF}]"
@@ -702,7 +669,6 @@ run
 expect_result "4回外れていても、いま予約済みなら already" already
 expect_posts "いま予約済みなら stopped の知らせを付けない" 0
 
-# 対象外の PR は、外れた回数が多くても知らせない
 reset_scenario
 P_DRAFT="true"
 P_TIMELINE="[${COMMIT},${OFF},${OFF},${OFF},${OFF}]"
@@ -717,12 +683,8 @@ run
 expect_error "stopped の知らせを付けられなければ終了コード 1"
 expect_merges "stopped の知らせを付けられないときも予約の呼び出しが無い" 0
 
-# =====================================================================
-# 知らせを出した PR に予約が付いたら、resolved を1回付ける(5.4)
-# =====================================================================
 ARMED_NOW='{"enabledAt":"2026-10-01T03:00:00Z"}'
 
-# 最新が failed で、予約できた
 reset_scenario
 add_comment "$BOT" "2026-10-01T00:00:00Z" "予約を付けられませんでした $(marker failed)"
 run
@@ -737,7 +699,6 @@ else
     ok "resolved のコメントにメンションが無い"
 fi
 
-# 2度目の実行(予約済み。resolved が一覧にある)では増やさない
 add_posted_comment "2026-10-01T01:00:00Z"
 P_ARMED="$ARMED_NOW"
 run
@@ -755,7 +716,6 @@ expect_merges "stopped の知らせのあとに予約が付いていても予約
 expect_posts "stopped の知らせのあとに予約が付いていたら resolved を1回付ける" 1
 expect_post_has "already のときの resolved にも目印がある" "$(marker resolved)"
 
-# 最新が failed で、予約が付いていた
 reset_scenario
 P_ARMED="$ARMED_NOW"
 add_comment "$BOT" "2026-10-01T00:00:00Z" "予約を付けられませんでした $(marker failed)"
@@ -771,7 +731,7 @@ expect_result "前のコミットの stopped の知らせのあとに予約で�
 expect_posts "前のコミットの stopped の知らせのあとに予約できたら resolved を1回付ける" 1
 expect_post_has "resolved の目印の head は、予約したコミットである" "$(marker resolved)"
 
-# 最新が resolved なら付けない(一覧の並びではなく作成日時で新旧を比べる)
+# 一覧の並びではなく作成日時で新旧を比べる
 reset_scenario
 add_comment "$BOT" "2026-10-01T02:00:00Z" "予約が付きました $(marker resolved "$NEW_SHA")"
 add_comment "$BOT" "2026-10-01T00:00:00Z" "予約を付けられませんでした $(marker failed "$NEW_SHA")"
@@ -784,7 +744,6 @@ run
 expect_result "最新の知らせが resolved の PR が予約済みなら already" already
 expect_posts "最新の知らせが resolved なら、予約済みでも resolved を付けない" 0
 
-# resolved のあとに、新しい知らせが出ていたら未解消
 reset_scenario
 add_comment "$BOT" "2026-10-01T00:00:00Z" "予約を付けられませんでした $(marker failed "$NEW_SHA")"
 add_comment "$BOT" "2026-10-01T01:00:00Z" "予約が付きました $(marker resolved "$NEW_SHA")"
@@ -793,14 +752,12 @@ run
 expect_result "resolved のあとに failed の知らせが出た PR に予約できたら reserved" reserved
 expect_posts "resolved のあとに failed の知らせが出ていたら resolved を付ける" 1
 
-# 知らせの作成者でない人が書いた目印は、知らせとして数えない
 reset_scenario
 add_comment "someone-else" "2026-10-01T00:00:00Z" "$(marker failed)"
 run
 expect_result "他人が目印を書いた PR に予約できたら reserved" reserved
 expect_posts "他人が書いた目印では resolved を付けない" 0
 
-# resolved を付けられない・未解消かを読めないときは終了コード 1
 reset_scenario
 add_comment "$BOT" "2026-10-01T00:00:00Z" "予約を付けられませんでした $(marker failed)"
 POST_MODE="fail"
@@ -814,9 +771,6 @@ run
 expect_error "予約済みの PR の知らせを読めなければ終了コード 1"
 expect_posts "知らせを読めなければコメントを付けない" 0
 
-# =====================================================================
-# 照会できない・応答の形が違うときは、何も書き込まずに終了コード 1
-# =====================================================================
 reset_scenario
 FAIL_QUERY=1
 run
@@ -907,10 +861,7 @@ write_pr
 RAW_PR_FILE="$WORK/raw-double.txt"
 check_bad_shape "照会の応答が JSON 2件"
 
-# =====================================================================
-# 見直し(--sweep): 開いている PR を一覧し、1件ずつ同じ判定を行う(4.2)
-# =====================================================================
-# 場面の作り方: reset_sweep のあと、P_* で PR の状態を決めて sweep_pr <番号> で
+# 見直し(--sweep)の場面の作り方: reset_sweep のあと、P_* で PR の状態を決めて sweep_pr <番号> で
 # 一覧に足す(足すたびに P_* は既定に戻る)。run_sweep で実行する。
 reset_sweep() {
     reset_scenario
@@ -996,7 +947,6 @@ expect_only_list_call() {
     fi
 }
 
-# 一覧の中の対象の PR だけに予約する。対象外と予約済みには触らない
 reset_sweep
 sweep_pr 11
 P_DRAFT="true"
@@ -1029,7 +979,6 @@ else
     ng "一覧の全ての PR を1件ずつ照会する(一覧の段階で対象外を除かない)"
 fi
 
-# 1件の照会が失敗しても残りを処理し、終了コード 1
 reset_sweep
 sweep_pr 11
 sweep_pr 12 query-fail
@@ -1045,7 +994,6 @@ else
     ng "失敗した PR の番号を標準エラーに出す"
 fi
 
-# 1件が時間の上限を超えたら打ち切り、残りを処理し、終了コード 1
 reset_sweep
 sweep_pr 11
 sweep_pr 12 hang
@@ -1057,7 +1005,6 @@ pr=12 result=timeout
 pr=16 result=reserved"
 expect_sweep_merges "時間切れの PR の前後の PR(11 と 16)には予約する" 11 16
 
-# 一覧を取れないときは、何もせず終了コード 1
 reset_sweep
 sweep_pr 11
 SWEEP_LIST_MODE="fail"
@@ -1147,13 +1094,11 @@ else
     ng "一覧が上限に達していなければ ::warning:: を出さない"
 fi
 
-# 一覧が空なら、何もせず終了コード 0
 reset_sweep
 run_sweep
 expect_sweep "一覧が空なら終了コード 0 で、標準出力に何も出さない" 0 ""
 expect_only_list_call "一覧が空なら、一覧のほかの呼び出しが無い"
 
-# 時間の上限の指定が正の整数でなければ、gh を呼ばずに終了コード 1
 reset_sweep
 sweep_pr 11
 SWEEP_TIMEOUT="soon"
@@ -1161,9 +1106,6 @@ run_sweep
 expect_error "時間の上限の指定が正の整数でなければ終了コード 1"
 expect_no_calls "時間の上限の指定が正の整数でなければ gh を呼ばない"
 
-# =====================================================================
-# 使い方の誤り(gh を1度も呼ばない)
-# =====================================================================
 check_invocation() {
     local name="$1" omit="$2" repo="$3"
     shift 3
@@ -1200,9 +1142,6 @@ check_invocation "知らない指定(--all)" "" owner/repo --all
 check_invocation "--sweep で GH_TOKEN が無い" GH_TOKEN owner/repo --sweep
 check_invocation "--sweep で RESERVE_TOKEN が無い" RESERVE_TOKEN owner/repo --sweep
 
-# =====================================================================
-# 全ての場面を通して: 迂回の指定を使わず、決まった呼び出しのほかを行わない
-# =====================================================================
 all_merges=$(grep "^[^${TAB}]*${TAB}pr merge " "$WORK/all-calls.log")
 if [ -n "$all_merges" ]; then
     ok "予約の呼び出しが記録されている(下の確認が空振りしていない)"
@@ -1223,14 +1162,12 @@ if grep -q -- '--admin' "$WORK/all-calls.log"; then
 else
     ok "どの呼び出しにも --admin が無い"
 fi
-# 予約用のトークンを使うのは予約の操作だけ
 if grep -qv "^${RESERVE_TOKEN_VALUE}${TAB}pr merge " < <(grep "^${RESERVE_TOKEN_VALUE}${TAB}" "$WORK/all-calls.log"); then
     echo "FAIL: 予約用のトークンを使うのは予約の操作だけ"
     FAILED=1
 else
     ok "予約用のトークンを使うのは予約の操作だけ"
 fi
-# 見直しの場面でも同じ(PR 番号だけが違う)
 sweep_merges=$(grep "^[^${TAB}]*${TAB}pr merge " "$WORK/sweep-all-calls.log")
 if [ -n "$sweep_merges" ] &&
     ! grep -Evq "^${RESERVE_TOKEN_VALUE}${TAB}pr merge --auto --squash --match-head-commit ${HEAD_SHA} [1-9][0-9]* --repo owner/repo\$" <<<"$sweep_merges"; then

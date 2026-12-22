@@ -11,11 +11,9 @@
 #   終了コード 1 = 照会できない、応答の形が想定と違う、記録または知らせを付けられない、使い方の誤り
 #
 # gh の偽物は実APIの形のJSONをそのまま返し、応答の解釈は本体に任せる
-# (応答の形は 2026-10-01 に実物の GraphQL で確かめたもの。存在しない番号と PR の番号は、
-#  どちらも errors に NOT_FOUND を持つ応答と終了コード 1 になる。Issue の親の番号は
-#  2026-10-02 に #472 で確かめたもの。親が無ければ parent は null になる。親のリポジトリ
-#  (parent.repository.nameWithOwner)は、同じ日に #472 の repository { nameWithOwner } で欄の形を確かめた。
-#  子の一覧(subIssues)は 2026-11-15 に #864 と #877 で確かめたもの。子があれば
+# (応答の形は実物の GraphQL で確かめたもの。存在しない番号と PR の番号は、
+#  どちらも errors に NOT_FOUND を持つ応答と終了コード 1 になる。
+#  親が無ければ parent は null になる。子の一覧(subIssues)は、子があれば
 #  {"totalCount":2,"nodes":[{"number":869,"state":"CLOSED","repository":{"nameWithOwner":"<所有者>/<リポジトリ>"}}, ...]}、
 #  子が無ければ {"totalCount":0,"nodes":[]} で返る)。
 #  偽物の子の一覧は、family で置く子に 9000 からの番号を付ける(テストのほかの番号と重ならない番号)。
@@ -31,8 +29,7 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/close-linked-issues.sh"
 
 mkdir -p "$WORK/bin"
 
-# --- gh の偽物 -------------------------------------------------------------------
-# 呼び出しを $STUB_CALLS に1行ずつ記録する。
+# gh の偽物。呼び出しを $STUB_CALLS に1行ずつ記録する。
 #   照会(GraphQL)は「graphql pr <番号>」「graphql issue <番号>」の形で記録する。
 #   コメントの一覧の読み取り(REST)は「list comments <番号>」の形で記録する。
 #   それ以外(書き込み)は引数をそのまま記録する(コメントの本文のファイル名は除く)。
@@ -52,7 +49,7 @@ mkdir -p "$WORK/bin"
 #                     成功したら $STUB_ISSUES/<番号>.json の state を CLOSED にし、その Issue にこのリポジトリの親があれば、
 #                     親の応答の子の一覧(subIssues.nodes)で、閉じた Issue の行を CLOSED にする。行が無ければ、
 #                     family で置いた子(9000 からの番号)のうち最初の OPEN の行を CLOSED にする。
-#                     STUB_LAG が空でなければ、親の応答を変えない(閉じた直後に GitHub が古い一覧を返す #877 の場面)
+#                     STUB_LAG が空でなければ、親の応答を変えない(閉じた直後に GitHub が古い一覧を返す場面)
 #   Issue へのコメント: 本文を $STUB_POSTED/comment_<番号>.md に保存(STUB_FAIL_COMMENT の番号なら失敗)
 #   コメントの一覧: $STUB_COMMENTS/<番号>.json があればその中身、無ければ [](STUB_FAIL_LIST の番号なら失敗)。
 #                   実物の REST の形(.user.login が github-actions[bot]、.created_at、.body)で置く
@@ -168,7 +165,7 @@ case "$*" in
         exit 1
     fi
     # 実物と同じく、閉じた Issue のその後の照会は CLOSED を返し、親の子の一覧でもその子が閉じる。
-    # STUB_LAG が空でなければ、親の子の一覧は閉じる前のまま返す(閉じた直後の古い一覧。#877)
+    # STUB_LAG が空でなければ、親の子の一覧は閉じる前のまま返す(閉じた直後の古い一覧)
     issue_file="${STUB_ISSUES:?}/$3.json"
     if [ -f "$issue_file" ]; then
         parent=$(jq -r '.data.repository.issue.parent
@@ -211,7 +208,6 @@ chmod +x "$WORK/bin/gh"
 : >"$WORK/all-calls.log"
 : >"$WORK/all-out.log"
 
-# --- 応答の材料 -------------------------------------------------------------------
 MERGED_AT="2026-09-30T08:00:00Z"
 BEFORE_MERGE="2026-09-30T07:59:59Z"
 AFTER_MERGE="2026-09-30T08:00:30Z"
@@ -328,7 +324,6 @@ run() {
     QUERIED_PRS=$(sed -n 's/^graphql pr //p' "$WORK/calls.log" | tr '\n' ' ' | sed 's/ $//')
 }
 
-# --- 確かめ方 ---------------------------------------------------------------------
 ok() { echo "PASS: $1"; }
 ng() {
     echo "FAIL: $1"
@@ -417,9 +412,6 @@ expect_err() {
     fi
 }
 
-# =====================================================================
-# 本文の読み取り(1.1, 1.5)
-# =====================================================================
 reset_scenario
 BODY=$(printf '%s\n' \
     '## 概要' \
@@ -479,7 +471,6 @@ run
 check "範囲の上限ちょうどの番号は照会する(存在しなければ not-an-issue)" 0 "issue=2147483647 result=not-an-issue" ""
 expect_queried "範囲の上限ちょうどの番号を照会する" "2147483647"
 
-# 本文をシェルのコマンドとして評価しない
 reset_scenario
 # shellcheck disable=SC2016 # 展開させない文字列をそのまま本文に入れる
 pr_json true "$MERGED_AT" main "$(printf '%s\n' '$(touch "$PWNED")' '`touch "$PWNED"`' '"; touch "$PWNED"; #' 'Closes #41')"
@@ -492,9 +483,6 @@ else
     ok "本文をシェルのコマンドとして評価しない"
 fi
 
-# =====================================================================
-# 開いている Issue を閉じて記録する(1.2, 1.3)
-# =====================================================================
 reset_scenario
 issue 21 OPEN
 run
@@ -510,9 +498,6 @@ else
     ng "PR を1回照会する"
 fi
 
-# =====================================================================
-# 閉じている Issue には書き込まない(1.4)
-# =====================================================================
 reset_scenario
 issue 21 CLOSED "$AFTER_MERGE"
 run
@@ -528,9 +513,6 @@ issue 21 CLOSED
 run
 check "閉じている Issue(閉じた記録が読めない)にも書き込まない" 0 "issue=21 result=untouched" ""
 
-# =====================================================================
-# Issue の照会で子の数と親の番号を読む(9.5, 9.6)
-# =====================================================================
 reset_scenario
 issue 21 OPEN
 run
@@ -557,9 +539,6 @@ check "親を持つ Refs だけの開いた Issue も、今と同じく閉じず
     "issue=8 result=refs-only-noticed" "api POST comments 8"
 expect_queried "Refs だけの Issue の親は照会しない" "8"
 
-# =====================================================================
-# 子がすべて閉じた親を閉じる(9.5, 9.6)
-# =====================================================================
 # 使い方: parent_record <最後に閉じた子の番号> [<PR番号>](親に付ける記録の文面)
 parent_record() {
     printf 'この Issue から分けた Issue がすべて閉じたため閉じました(最後に閉じたのは #%s、PR #%s のマージによる)。' "$1" "${2:-7}"
@@ -575,7 +554,6 @@ expect_record() {
     fi
 }
 
-# 最後の子を閉じると、親の子がすべて閉じる
 reset_scenario
 issue 21 OPEN
 family 21 30 0 0
@@ -587,12 +565,11 @@ check "最後の子の Closes の PR がマージされると、親を閉じて�
 expect_record "親の記録に、最後に閉じた子と PR の番号が書いてある" 30 "$(parent_record 21)"
 expect_queried "親は子を閉じた後に照会する" "21 30"
 
-# 同じ実行をもう一度しても(定期の見直しで同じ PR に再び当たっても)、何も書き込まない
+# 定期の見直しで同じ PR に再び当たっても、何も書き込まない
 run
 check "同じ PR をもう一度処理しても、閉じた子にも閉じた親にも書き込まない" 0 "issue=21 result=untouched" ""
 expect_queried "もう一度の処理でも、閉じていた子の親を照会する(閉じていれば何もしない)" "21 30"
 
-# 子が残っている親
 reset_scenario
 issue 21 OPEN
 family 21 30 0 0
@@ -602,7 +579,6 @@ run
 check "閉じていない子が残っている親は閉じず、親に書き込まない(9.5)" 0 "issue=21 result=closed" "$(closing 21)"
 expect_queried "子が残っている親も、子を閉じた後に照会して確かめる" "21 30"
 
-# 親がすでに閉じている(子がすべて閉じても何もしない)
 reset_scenario
 issue 21 OPEN
 family 21 30 0 0
@@ -611,7 +587,6 @@ family 30 - 1 0
 run
 check "親がすでに閉じていれば、子がすべて閉じても親に何もしない" 0 "issue=21 result=closed" "$(closing 21)"
 
-# 開き直された親(マージ以後に閉じた記録があり、いまは開いている)
 reopened_parent_case() {
     reset_scenario
     issue 21 OPEN
@@ -633,7 +608,6 @@ run
 check "マージより前の閉じた記録しか無い開いた親は、子がすべて閉じたら閉じる" 0 \
     "$(printf 'issue=21 result=closed\nissue=30 result=parent-closed')" "$(closing 21 30)"
 
-# 子・親・親の親の3段
 reset_scenario
 issue 21 OPEN
 family 21 30 0 0
@@ -659,7 +633,6 @@ run
 check "親を閉じても、親の親に閉じていない子が残っていれば親の親は閉じない" 0 \
     "$(printf 'issue=21 result=closed\nissue=30 result=parent-closed')" "$(closing 21 30)"
 
-# GitHub が先に閉じていた子(untouched)
 reset_scenario
 issue 21 CLOSED "$AFTER_MERGE"
 family 21 30 0 0
@@ -670,7 +643,6 @@ check "GitHub が先に閉じていた子(untouched)でも、子がすべて閉�
     "$(printf 'issue=21 result=untouched\nissue=30 result=parent-closed')" "$(closing 30)"
 expect_record "先に閉じていた子でも、親の記録にその子と PR の番号が書いてある" 30 "$(parent_record 21)"
 
-# 子の数が0件と返る親(閉じた子の数と等しくても、子が1件以上でなければ閉じない)
 reset_scenario
 issue 21 CLOSED "$AFTER_MERGE"
 family 21 30 0 0
@@ -680,7 +652,6 @@ run
 check "子の数が0件と返る親は、閉じた子の数と等しくても閉じない" 0 "issue=21 result=untouched" ""
 expect_queried "子の数が0件と返る親も照会して確かめる" "21 30"
 
-# 開き直された子(untouched だが開いている)の親は確かめない
 reset_scenario
 issue 21 OPEN "$AFTER_MERGE"
 family 21 30 0 0
@@ -690,7 +661,6 @@ run
 check "開き直された子の親には何もしない" 0 "issue=21 result=untouched" ""
 expect_queried "開き直された子の親は照会しない" "21"
 
-# 同じ親を持つ子が2つ
 reset_scenario
 pr_json true "$MERGED_AT" main "$(printf 'Closes #21\nCloses #22\n')"
 issue 21 OPEN
@@ -706,7 +676,6 @@ check "同じ親を持つ子をどちらも閉じたら、親を1回だけ閉じ
 expect_record "同じ親を持つ子が複数なら、親の記録には並びの最後の子を書く" 30 "$(parent_record 22)"
 expect_queried "同じ親は1回だけ照会する" "21 22 30"
 
-# 子を閉じられなかった(close-failed)・記録を付けられなかったときは、親を判定しない
 reset_scenario
 issue 21 OPEN
 family 21 30 0 0
@@ -728,7 +697,6 @@ run
 check "子の記録を付けられなかったら、親は照会も書き込みもしない(終了コード 1)" 1 "" "$(closing 21)"
 expect_queried "子の記録を付けられなかったら、親を照会しない" "21"
 
-# Refs だけの Issue は、閉じていても親を判定する対象にしない
 reset_scenario
 pr_json true "$MERGED_AT" main "$(printf 'Closes #21\nRefs: #8\n')"
 issue 21 OPEN
@@ -741,7 +709,7 @@ check "閉じている Refs だけの Issue の親は、子がすべて閉じて
     "$(printf 'issue=21 result=closed\nissue=8 result=untouched')" "$(closing 21)"
 expect_queried "閉じている Refs だけの Issue の親は照会しない" "21 8"
 
-# 親は8段までたどる(子 #21 の上に、#31 から #39 の9段の親)
+# 子 #21 の上に、#31 から #39 の9段の親
 reset_scenario
 issue 21 OPEN
 family 21 31 0 0
@@ -756,7 +724,6 @@ check "親は8段までたどり、9段目の親は閉じない" 0 \
 expect_queried "9段目の親は照会しない" "21 31 32 33 34 35 36 37 38"
 expect_err "たどる段の上限に達したことを標準エラーに出す" "親を8段たどりました"
 
-# 親が別のリポジトリにあるときは、その親を扱わない(このリポジトリの同じ番号の Issue・PR に触れない)
 # 使い方: keep_stub <番号>(実行の前の偽物の Issue の応答を残す)
 keep_stub() { cp "$WORK/issues/$1.json" "$WORK/before_$1.json"; }
 # 使い方: expect_untouched_stub <説明> <番号>
@@ -814,8 +781,6 @@ run
 check "親のリポジトリの名前は大文字小文字を区別せずに比べ、このリポジトリなら親を閉じる" 0 \
     "$(printf 'issue=21 result=closed\nissue=30 result=parent-closed')" "$(closing 21 30)"
 
-# 親を照会できない・応答の形が違う・閉じられない: 子の結果は出し、親に知らせを1回だけ付ける(9.6)
-# 知らせを付けられたら parent-close-failed を出して終了コード 0、付けられなければ終了コード 1。
 PARENT_CLOSE_FAILED_MARKER='<!-- issue-close-notice pr=7 kind=parent-close-failed -->'
 # 子がすべて閉じたと確かめられたとき(閉じる操作の失敗)の文面
 PARENT_ALL_CLOSED_TEXT='この Issue から分けた Issue はすべて閉じましたが、この Issue を自動で閉じられませんでした。'
@@ -877,7 +842,6 @@ expect_notice "親を閉じられないときの知らせに、起きたこと�
 expect_no_notice "親を閉じられないときの知らせは、確かめられなかったとは書かない" 30 '確かめられなかった'
 expect_mention "親を閉じられないときの知らせは所有者へのメンションで始まる" 30
 
-# 親を閉じられなければ、その親より上はたどらない(親の親は照会も書き込みもしない)
 reset_scenario
 issue 21 OPEN
 family 21 30 0 0
@@ -906,7 +870,6 @@ check "2度目の実行では、親を閉じられなくても知らせを増や
     "$(printf 'issue=21 result=untouched\nissue=30 result=parent-close-failed')" \
     "issue close 30 --repo owner/repo"
 
-# 閉じた親の親を閉じられないときは、親の親に知らせる(最後に閉じた子として親の番号を書く)
 reset_scenario
 issue 21 OPEN
 family 21 30 0 0
@@ -922,7 +885,6 @@ check "親の親を閉じられなければ、親の親に知らせを付けて 
 expect_notice "親の親への知らせには、最後に閉じた子として親の番号が書いてある" 40 \
     "$PARENT_ALL_CLOSED_TEXT" '#30' "$PARENT_CLOSE_FAILED_MARKER"
 
-# 知らせを付けられない: parent-close-failed と出さず終了コード 1
 parent_notice_fails() {
     run
     check "$1" 1 "issue=21 result=closed" "$2"
@@ -956,7 +918,6 @@ FAIL_LIST=30
 parent_notice_fails "親を閉じられず、親のコメントの一覧を読めなければ知らせを付けず終了コード 1" \
     "$(printf '%s\nissue close 30 --repo owner/repo' "$(closing 21)")"
 
-# 他人が同じ目印を書いていても、親への知らせは抑えられない
 reset_scenario
 issue 21 OPEN
 family 21 30 0 0
@@ -983,7 +944,6 @@ check "親の記録を付けられなくても、閉じた親の親は判定し�
     "$(printf 'issue=21 result=closed\nissue=40 result=parent-closed')" "$(closing 21 30 40)"
 expect_err "親の記録を付けられないことを標準エラーに出す" "親の Issue #30 に記録のコメントを付けられません"
 
-# 子の応答の親の欄が想定と違えば、どの Issue にも書き込まない
 bad_parent_field() {
     reset_scenario
     issue 21 OPEN
@@ -1003,7 +963,6 @@ bad_parent_field "Issue の応答の親のリポジトリに nameWithOwner が�
 bad_parent_field "Issue の応答の親のリポジトリの名前が文字列でなければ、何も書き込まず終了コード 1" \
     '.data.repository.issue.parent = {number: 30, repository: {nameWithOwner: 1}}'
 
-# 親の親の欄の形が想定と違うときは、閉じた子の親の照会の失敗として親に知らせる
 reset_scenario
 issue 21 OPEN
 family 21 30 0 0
@@ -1031,9 +990,7 @@ check "親の子の件数と子の一覧の数が違えば、親を閉じずに�
     "$(printf '%s\napi POST comments 30' "$(closing 21)")"
 expect_err "子の件数と一覧の数が違うことを、応答の形の違いとして標準エラーに出す" "親の Issue #30 の応答の形が想定と違います"
 
-# =====================================================================
-# 閉じた直後に GitHub が古い子の一覧を返しても、親を閉じる(#877)
-# =====================================================================
+# 閉じた直後に GitHub が古い子の一覧を返しても、親を閉じる。
 # 子 #21 → 親 #30 → #40 → #50 の4段。どの親の子の一覧も、直前に閉じた子を開いたまま返す
 reset_scenario
 issue 21 OPEN
@@ -1055,7 +1012,6 @@ check "閉じた直後の子の一覧で子が開いたままでも、この実�
 expect_record "4段目の親の記録には、最後に閉じた子として3段目の親の番号が書いてある" 50 "$(parent_record 40)"
 expect_queried "子から順に、4段目の親まで照会する" "21 30 40 50"
 
-# GitHub が先に閉じた子(untouched)が、親の子の一覧でまだ開いている
 reset_scenario
 issue 21 CLOSED "$AFTER_MERGE"
 family 21 30 0 0
@@ -1066,7 +1022,6 @@ run
 check "GitHub が先に閉じた子が親の子の一覧でまだ開いていても、照会で閉じていれば閉じたと数えて親を閉じる(#877)" 0 \
     "$(printf 'issue=21 result=untouched\nissue=30 result=parent-closed')" "$(closing 30)"
 
-# 別のリポジトリの、同じ番号の子
 reset_scenario
 issue 21 OPEN
 family 21 30 0 0
@@ -1079,9 +1034,7 @@ check "別のリポジトリの子が開いていれば、この実行で閉じ�
     "issue=21 result=closed" "$(closing 21)"
 expect_queried "別のリポジトリの子がある親も照会して確かめる" "21 30"
 
-# =====================================================================
-# 閉じている親より上の親も確かめる(定期の見直しで上の親を閉じる。#877)
-# =====================================================================
+# 閉じている親より上の親も確かめる(定期の見直しで上の親を閉じる)
 reset_scenario
 issue 21 CLOSED "$AFTER_MERGE"
 family 21 30 0 0
@@ -1135,7 +1088,7 @@ expect_queried "閉じている親の、別のリポジトリの親の番号で�
 expect_untouched_stub "閉じている親の親と同じ番号の、このリポジトリの Issue に触れない" 40
 expect_err "閉じている親の親が別のリポジトリにあることを標準エラーに出す" "親の Issue #30 の親は別のリポジトリにあります"
 
-# 閉じている親も、たどる段に数える(子 #21 の上に、閉じた #31 から #38 の8段と、開いた #39)
+# 子 #21 の上に、閉じた #31 から #38 の8段と、開いた #39
 reset_scenario
 issue 21 CLOSED "$AFTER_MERGE"
 family 21 31 0 0
@@ -1153,9 +1106,6 @@ check "閉じている親も段に数え、9段目の親は閉じない" 0 "issu
 expect_queried "閉じている親をたどっても、9段目の親は照会しない" "21 31 32 33 34 35 36 37 38"
 expect_err "閉じている親をたどって段の上限に達したことを標準エラーに出す" "親を8段たどりました"
 
-# =====================================================================
-# 複数の Issue(1.5)、存在しない番号・PR を指す番号
-# =====================================================================
 reset_scenario
 pr_json true "$MERGED_AT" main "$(printf 'Closes #24\nCloses #22, closes #23\nCloses #21\nCloses #25\n')"
 issue 21 OPEN
@@ -1173,9 +1123,6 @@ pr_json true "$MERGED_AT" main "Closes #23"
 run
 check "番号が存在しない、または PR を指しているときは何も書き込まず not-an-issue" 0 "issue=23 result=not-an-issue" ""
 
-# =====================================================================
-# マージされていない PR、base が main 以外の PR(1.7)
-# =====================================================================
 reset_scenario
 pr_json false null main "Closes #21"
 issue 21 OPEN
@@ -1190,9 +1137,6 @@ run
 check "base が main 以外の PR では何もしない" 0 "" ""
 expect_queried "base が main 以外の PR では Issue を照会しない" ""
 
-# =====================================================================
-# マージの後に閉じられ、開き直された Issue には触らない(2.6)
-# =====================================================================
 reset_scenario
 issue 21 OPEN "$AFTER_MERGE"
 run
@@ -1213,9 +1157,6 @@ issue 21 OPEN "2026-09-01T00:00:00Z" "$BEFORE_MERGE"
 run
 check "マージより前の閉じた記録しか無い開いた Issue は閉じる" 0 "issue=21 result=closed" "$(closing 21)"
 
-# =====================================================================
-# 照会できない・応答の形が違う: 何も書き込まずに終了コード 1
-# =====================================================================
 reset_scenario
 issue 21 OPEN
 PR_MODE="fail"
@@ -1275,7 +1216,6 @@ odd_pr "PR の応答に JSON が2つ並んでいれば(どちらもマージさ�
 odd_pr "PR の応答に JSON が2つ並んでいれば(どちらもマージ済み)終了コード 1" \
     "${PR_DOC_MERGED}\n${PR_DOC_MERGED}\n"
 
-# Issue を1つでも照会できなければ、ほかの Issue にも書き込まない
 reset_scenario
 pr_json true "$MERGED_AT" main "$(printf 'Closes #21\nCloses #22\n')"
 issue 21 OPEN
@@ -1316,9 +1256,6 @@ issue 21 OPEN
 run
 check "Issue の照会が成功したのに応答が空(0バイト)なら終了コード 1" 1 "" ""
 
-# =====================================================================
-# 閉じる操作の失敗: 知らせを1回付けて終了コード 0(2.1, 2.3, 2.8)
-# =====================================================================
 CLOSE_FAILED_MARKER='<!-- issue-close-notice pr=7 kind=close-failed -->'
 REFS_ONLY_MARKER='<!-- issue-close-notice pr=7 kind=refs-only -->'
 
@@ -1344,7 +1281,6 @@ check "2度目の実行では close-failed の知らせを増やさない(終了
     "$(printf 'issue=21 result=close-failed\nissue=22 result=untouched')" \
     "issue close 21 --repo owner/repo"
 
-# 他人が同じ目印を書いていても、知らせは抑えられない
 reset_scenario
 issue 21 OPEN
 FAIL_CLOSE=21
@@ -1355,7 +1291,6 @@ check "他人が書いた同じ目印のコメントがあっても close-failed
     "issue=21 result=close-failed" \
     "$(printf 'issue close 21 --repo owner/repo\napi POST comments 21')"
 
-# 知らせを付けられない: 終了コード 1
 reset_scenario
 pr_json true "$MERGED_AT" main "$(printf 'Closes #21\nCloses #22\n')"
 issue 21 OPEN
@@ -1375,9 +1310,6 @@ FAIL_LIST=21
 run
 check "コメントの一覧を読めなければ close-failed の知らせを付けず終了コード 1" 1 "" "issue close 21 --repo owner/repo"
 
-# =====================================================================
-# Refs だけの Issue: 閉じずに知らせを1回付ける(2.2, 2.3, 2.8)
-# =====================================================================
 reset_scenario
 pr_json true "$MERGED_AT" main "$(printf 'Closes #21\nRefs: #8\nRefs: #21\n')"
 issue 21 OPEN
@@ -1391,7 +1323,6 @@ expect_notice "refs-only の知らせに PR 番号・Issue 番号・起きたこ
 expect_mention "refs-only の知らせは所有者へのメンションで始まる" 8
 expect_no_notice "refs-only の知らせに close-failed の目印を付けない" 8 'kind=close-failed'
 
-# 2度目の実行(1度目の知らせが一覧にある)
 keep_notice 8
 issue 21 CLOSED "$AFTER_MERGE"
 run
@@ -1421,7 +1352,6 @@ refs_marker_case "別の PR(#77)の refs-only の知らせがあっても、こ�
 refs_marker_case "同じ PR の close-failed の知らせがあっても、refs-only の知らせを付ける" 'github-actions[bot]' \
     "$CLOSE_FAILED_MARKER"
 
-# いま閉じている・マージの後に閉じた記録がある Refs だけの Issue には、どの操作もしない(Invariants)
 refs_untouched_case() {
     local name="$1"
     shift
@@ -1441,7 +1371,6 @@ pr_json true "$MERGED_AT" main "Refs: #23"
 run
 check "Refs だけの番号が存在しない、または PR を指しているときは何も書き込まず not-an-issue" 0 "issue=23 result=not-an-issue" ""
 
-# 知らせを付けられない・確かめられない: 終了コード 1
 reset_scenario
 pr_json true "$MERGED_AT" main "$(printf 'Refs: #8\nRefs: #9\n')"
 issue 8 OPEN
@@ -1474,9 +1403,6 @@ printf '%s\n' '{"data":{"repository":{"issue":{"state":"OPEN","subIssues":{"tota
 run
 check "Refs だけの Issue の応答の形が想定と違えば、何も書き込まず終了コード 1" 1 "" ""
 
-# =====================================================================
-# 記録を付けられない: 終了コード 1
-# =====================================================================
 reset_scenario
 pr_json true "$MERGED_AT" main "$(printf 'Closes #21\nCloses #22\n')"
 issue 21 OPEN
@@ -1487,9 +1413,6 @@ check "記録のコメントを付けられなければ終了コード 1(closed 
     "issue=22 result=closed" "$(closing 21 22)"
 expect_err "記録を付けられない理由を標準エラーに出す" "Issue #21 に記録のコメントを付けられません"
 
-# =====================================================================
-# 見直しの入口 --sweep(2.4, 2.5, 2.7)
-# =====================================================================
 # 現在時刻を固定する。一覧の検索条件は、その8日前の日付(2026-09-23)になる。
 NOW=$(jq -n '"2026-10-01T12:00:00Z" | fromdateiso8601')
 DAY=86400
@@ -1532,7 +1455,6 @@ expect_calls() {
     fi
 }
 
-# --- 対象の期間(2.7)---------------------------------------------------------------
 # 境界の前後を1件ずつ。一覧は古い順に並べずに置く(本体がマージの古い順に処理する)。
 reset_scenario
 sweep_pr 106 299 "Closes #206"
@@ -1558,7 +1480,6 @@ else
     ng "一覧は1回だけ取り、検索は現在時刻の8日前の日付で粗く絞る"
 fi
 
-# --- マージのイベントの処理が動かなかった PR(2.4, 2.5)--------------------------------
 reset_scenario
 sweep_pr 110 $((2 * 3600)) "$(printf 'Closes #21\nRefs: #8\n')"
 sweep_pr 111 $((3 * 3600)) "$(printf 'Closes #22\nRefs: #9\n')"
@@ -1586,7 +1507,6 @@ sweep
 check "次の見直しでは、何も書き込まない(記録も知らせも増やさない)" 0 \
     "$(printf 'pr=111 issue=22 result=untouched\npr=111 issue=9 result=untouched\npr=110 issue=21 result=untouched\npr=110 issue=8 result=untouched')" ""
 
-# 見直しでも、マージの後に閉じられ開き直された Issue には触らない(2.6)
 reset_scenario
 sweep_pr 112 3600 "$(printf 'Closes #21\nRefs: #8\n')"
 issue 21 OPEN "$(ago 1800)"
@@ -1595,7 +1515,6 @@ sweep
 check "見直しでも、マージの後に閉じられ開き直された Issue には閉じも知らせもしない" 0 \
     "$(printf 'pr=112 issue=21 result=untouched\npr=112 issue=8 result=untouched')" ""
 
-# 見直しでも、閉じる操作が失敗したら知らせて終了コード 0(2.4 の括弧書き)
 reset_scenario
 sweep_pr 113 3600 "Closes #21"
 issue 21 OPEN
@@ -1606,7 +1525,6 @@ check "見直しで閉じる操作が失敗したら close-failed の知らせ�
 expect_notice "見直しで付けた close-failed の知らせに、その PR の番号と目印がある" 21 \
     'PR #113' '<!-- issue-close-notice pr=113 kind=close-failed -->'
 
-# 見直しでも、子がすべて閉じた親を閉じる。次の見直しでは何も書き込まない(9.6)
 reset_scenario
 sweep_pr 150 3600 "Closes #21"
 issue 21 OPEN
@@ -1620,7 +1538,6 @@ expect_record "見直しで閉じた親の記録に、その PR の番号が書�
 sweep
 check "次の見直しでは、閉じた子にも閉じた親にも書き込まない" 0 "pr=150 issue=21 result=untouched" ""
 
-# 一覧に base が main でない PR が混ざっても、PR ごとの処理が何もしない(判定は PR ごとの経路に任せる)
 reset_scenario
 sweep_pr 114 3600 "Closes #21" develop
 issue 21 OPEN
@@ -1628,7 +1545,6 @@ sweep
 check "一覧に main 向けでない PR があっても何もしない(終了コード 0)" 0 "" ""
 expect_queried_prs "main 向けかどうかは PR ごとの照会で確かめる" "114"
 
-# NOW_EPOCH を渡さなければ、実際の現在時刻で期間を判定する
 reset_scenario
 SAVED_NOW="$NOW"
 NOW=$(date -u +%s)
@@ -1641,7 +1557,6 @@ run --sweep
 check "NOW_EPOCH が無ければ実際の現在時刻で判定する(1時間前のマージは処理し、1分前は処理しない)" 0 \
     "pr=115 issue=21 result=closed" "$(closing 21)"
 
-# --- 1件の失敗でも残りを続ける ---------------------------------------------------------
 reset_scenario
 sweep_pr 120 $((3 * 3600)) "Closes #21"
 sweep_pr 121 $((2 * 3600)) "Closes #22"
@@ -1685,7 +1600,6 @@ sweep
 check "1件の PR の途中で失敗しても、済んだ分の結果を出し、残りの PR を処理して終了コード 1" 1 \
     "$(printf 'pr=120 issue=22 result=closed\npr=122 issue=23 result=closed')" "$(closing 21 22 23)"
 
-# 1件ごとの時間の上限(時間切れはその PR の失敗として数え、残りを続ける)
 reset_scenario
 sweep_pr 130 $((2 * 3600)) "Closes #21"
 sweep_pr 131 3600 "Closes #22"
@@ -1705,7 +1619,6 @@ else
     ng "時間切れの PR を、応答を待ち続けずに打ち切る (${ELAPSED}秒かかった)"
 fi
 
-# --- 一覧が空・一覧を取れない・応答の形が違う --------------------------------------------
 reset_scenario
 issue 21 OPEN
 sweep
@@ -1759,9 +1672,6 @@ sweep
 check "一覧が上限の200件でも、期間の外の PR は処理しない(終了コード 0)" 0 "" ""
 expect_err "一覧が上限に達したことを標準エラーに出す" "一覧が上限の200件に達しました"
 
-# =====================================================================
-# 使い方の誤り
-# =====================================================================
 check_invocation() {
     local name="$1" omit="$2"
     shift 2
@@ -1800,9 +1710,6 @@ check_invocation "知らない形の引数(--all)は終了コード 1" "" --all
 NOW_EPOCH="yesterday" check_invocation "NOW_EPOCH が数字でなければ --sweep は終了コード 1" "" --sweep
 SWEEP_PR_TIMEOUT="0" check_invocation "SWEEP_PR_TIMEOUT が 1 以上の整数でなければ --sweep は終了コード 1" "" --sweep
 
-# =====================================================================
-# 全ての場面を通して: 書き込みは Issue のクローズ・記録のコメント・知らせのコメントだけ(6.5)
-# =====================================================================
 other_writes=$(grep -Ev '^(graphql|list comments|pr list) ' "$WORK/all-calls.log" |
     grep -Ev '^issue close [1-9][0-9]* --repo owner/repo$|^issue comment [1-9][0-9]* --repo owner/repo --body-file$|^api POST comments [1-9][0-9]*$' || true)
 if [ -z "$other_writes" ]; then

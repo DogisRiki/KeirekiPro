@@ -27,7 +27,6 @@ BASE=https://dist.example.invalid
 CLAUDE_FPR=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
 OTHER_FPR=0123456789ABCDEF0123456789ABCDEF01234567
 
-# 偽の curl と gpg
 mkdir -p "$WORK/bin"
 cat >"$WORK/bin/curl" <<'EOF'
 #!/usr/bin/env bash

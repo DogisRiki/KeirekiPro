@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の verify ジョブで、Claude の変更を確かめるスクリプト#
+# claude-auto-fix の verify ジョブで、Claude の変更を確かめるスクリプト
+#
 # 使い方: claude-auto-fix-verify.sh <apply|check|confirm> <kind> <key> <detail> <起点のコミット>
 #   起点のコミットは、verify ジョブが作業のフォルダに作り直した起点のコードのコミットである。
 #   verify ジョブは、apply、check、confirm の順に、同じ作業のフォルダで呼ぶ。

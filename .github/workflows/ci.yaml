@@ -16,7 +16,7 @@ permissions:
 concurrency:
   # PRは同一PRの並走をキャンセルする。mainへのpushは、実行ごとに別のグループにして、待たせずに動かす。
   # 1つのグループにまとめると、マージが続いたときに、待っている実行が後から来た実行に取り消される。
-  # 取り消されたコミットは検査の結果が残らず、本番にデプロイできない(#1223)。
+  # 取り消されたコミットは検査の結果が残らず、本番にデプロイできない。
   group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('push-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -70,7 +70,7 @@ jobs:
             # (backend/db/)、Go 版が埋め込むメールのひな形とフォント(backend/assets/)、
             # テストが読むファイル(backend/testdata/)、開発と本番のイメージ(docker/backend/)を含める。
             # 含めないと、そのファイルだけを変えた PR で backend-go が動かず、生成したコードの
-            # 食い違いやテストの失敗を見落とすためである(#835)。
+            # 食い違いやテストの失敗を見落とすためである。
             backend_go:
               - 'backend/**/*.go'
               - 'backend/go.mod'
@@ -110,12 +110,12 @@ jobs:
       #
       # pull_request 限定の理由: ci.yaml はmainへのpushでも起動するが、push実行で
       # このステップが落ちると frontend-test がスキップされ、デプロイ用artifactの
-      # 保存が欠落する(マージ後経路の破壊。#326と同型の事故)。要件もPRのCIに限定している。
+      # 保存が欠落する(マージ後経路の破壊)。
       #
       # 「成功」ではなく「完了」(結論を問わない)を見る理由: 死活確認が知りたいのは
       # 監査が動いているかであり、監査の結果ではない。成功だけを数えると、逸脱を
-      # 見つけた監査が赤で終わるたびに全PRが止まり、逸脱を直すPRまでマージできなくなる
-      # (#347 の行き詰まり)。逸脱と判定不能は監査側が通知Issueで知らせる。
+      # 見つけた監査が赤で終わるたびに全PRが止まり、逸脱を直すPRまでマージできなくなる。
+      # 逸脱と判定不能は監査側が通知Issueで知らせる。
       # 残余リスク: 「完了」にはキャンセルや通知の失敗で終わった実行も含まれるため、
       # 判定が行われたかどうかはここでは分からない。判定の有無は判定不能のIssueで見る。
       #
@@ -137,7 +137,7 @@ jobs:
           # 取得の失敗を「完了ゼロ」と混同しない(API障害を「導入直後」と誤読しない)。
           # ただし 404(ワークフロー未登録)だけは導入前の正常な状態として通過させる。
           # audit-weekly.yaml を追加するPR自身のCIがこのステップを含むため、404 を
-          # 判定不能扱いにすると導入PRが構造的にマージできなくなる(2026-09-06 実測)。
+          # 判定不能扱いにすると導入PRが構造的にマージできなくなる。
           # gh api はHTTPエラーでも応答ボディをstdoutへ出すので、失敗時はボディで判別する。
           runs_json=""
           if ! runs_json=$(gh api \
@@ -188,7 +188,7 @@ jobs:
   # (ci.yaml の push は main だけで起動する)。release.yaml は、backend と frontend を同じコミットから
   # デプロイするので、デプロイするコミットの CI の実行に frontend-dist が要る。frontend/ を変えた push の
   # ときだけ残すと、ほかのコミットをデプロイできない。frontend-dist は90日で消えるので、frontend/ を長く
-  # 変えない時期には、デプロイできるコミットが無くなる(#952 #1223)。
+  # 変えない時期には、デプロイできるコミットが無くなる。
   frontend-test:
     needs: detect-changes
     if: github.event_name == 'push' || needs.detect-changes.outputs.frontend_changed == 'true'
@@ -204,7 +204,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
       - name: Setup frontend
         uses: $/.github/actions/frontend-setup
 
@@ -224,7 +223,7 @@ jobs:
       - name: Run lint
         run: pnpm run lint
 
-      # coverage は単体テストを全部流してカバレッジを測る。pnpm test を別に流すと同じテストが2回流れる(#746)
+      # coverage は単体テストを全部流してカバレッジを測る。pnpm test を別に流すと同じテストが2回流れる
       - name: Run tests with coverage
         run: pnpm run coverage
 
@@ -267,7 +266,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
       - name: Setup frontend
         uses: $/.github/actions/frontend-setup
 
@@ -288,7 +286,7 @@ jobs:
           path: frontend/playwright-report/
           retention-days: 7
 
-  # backend の品質チェックは、2つの仕事を同時に動かす(#1316)。backend-go は make check を、
+  # backend の品質チェックは、2つの仕事を同時に動かす。backend-go は make check を、
   # backend-mutation-diff は、PR で変えた箇所の変異テストを動かす。どちらも、detect-changes の
   # 見分け backend_go が当たったときだけ動く。必須の検査 backend-test は、2つの仕事の結果を
   # backend-test-verdict.sh で判定する。動くはずの仕事が success でないとき、
@@ -368,7 +366,7 @@ jobs:
           persist-credentials: false
 
       # backend-go と同じ鍵のキャッシュを使う。main への push ではこの仕事が動かないので、
-      # main のキャッシュは今までどおり backend-go が作る
+      # main のキャッシュは backend-go が作る
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -490,8 +488,8 @@ jobs:
             fi
           done < <(jq -r '.[]' <<<"$DOCKERFILES")
 
-      # 組み立てるだけでは、本番イメージだけにある欠けは本番で起動するまで分からない(#953)。
-      # 証明書の束が無かったときは、Go 版が本番で起動に失敗した(#951)。
+      # 組み立てるだけでは、本番イメージだけにある欠けは本番で起動するまで分からない。
+      # 証明書の束が無いと、Go 版は本番で起動に失敗する。
       #
       # Go 版を本番の設定で起動し、ダミーの資格情報で本物の Secrets Manager に HTTPS でつながせる。
       # AWS が「資格情報が正しくない」と答えたら、プログラムが動き、証明書を確かめて AWS とやり取りできたことになる。

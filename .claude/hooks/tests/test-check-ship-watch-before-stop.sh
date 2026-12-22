@@ -99,7 +99,6 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# PR の JSON を fixture に書く
 set_pr() { # <state> <mergeStateStatus> <reviewDecision> <自動マージの予約 yes|no> [<本文>] [<head>] [<headRefName>]
     perl -MJSON::PP -e '
         my ($state, $mss, $rd, $am, $body, $sha, $head) = @ARGV;
@@ -418,7 +417,6 @@ t_outside_expected_list_not_used() {
     expect_rc 2 "会話の作業フォルダの期待一覧で承認待ちのゲートの検査だけが赤"
 }
 
-# 知らない名前を選んだら、何も流さずに失敗する
 for want in ${KP_TEST_CASE:-}; do
     case "$want" in
         t_*) declare -F "$want" >/dev/null && continue ;;

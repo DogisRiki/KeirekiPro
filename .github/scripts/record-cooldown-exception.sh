@@ -45,7 +45,6 @@ PREFIX="cooldown-exception-record"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-# 使い方: post <PR番号> <head_sha> <記録のファイル>
 post() {
     local pr="$1" head="$2" file="$3" table data
     # head は目印に入るので、SHA の形だけを受け付ける
@@ -99,7 +98,6 @@ post() {
     fi
 }
 
-# 使い方: exists <PR番号>
 exists() {
     local kind
     if ! kind=$(notice_last_kind "$1" "$PREFIX"); then

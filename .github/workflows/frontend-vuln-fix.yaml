@@ -32,7 +32,6 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: frontend/package.json
-      # Node.js は配布元の署名を確かめてから入れる(.github/actions/verified-node)
       - uses: $/.github/actions/verified-node
         with:
           node-version: '26.15.1'

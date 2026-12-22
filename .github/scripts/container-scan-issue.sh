@@ -14,7 +14,7 @@
 #     Issueの ID が blocking に無いが detected にある -> 状況を追記する(閉じない)
 #     Issueの ID が detected にも無い                -> 解消を記録して閉じる
 #
-#   2行目と3行目の追記は、状態が前回の記録から変わったときだけ行う(#820)。
+#   2行目と3行目の追記は、状態が前回の記録から変わったときだけ行う。
 #   状態とは、どちらの行に当たるかと、検出された箇所ごとの深刻度と
 #   修正版の有無の組である。検査は毎日と、リリースのあとと、main への
 #   マージのあとに動く。変わらない状態を毎回追記すると、同じ内容の
@@ -36,7 +36,7 @@
 #   その ID は blocking から外れるが脆弱性はイメージに残っている。
 #   ここで閉じると、CLAUDE.md により人間はIssueを閉じない運用のため、
 #   誤クローズが人間の目に触れないまま追跡が消える。
-#   要件 2.4 の条件は「脆弱性が検出されなくなる」であり、detected からの消失。
+#   閉じる条件は「脆弱性が検出されなくなる」であり、detected からの消失。
 #
 # なぜ識別子だけをキーにするか:
 #   対象イメージはデプロイのたびに変わる(backend-deploy.yaml が
@@ -140,7 +140,6 @@ done <<DUP
 ${dup}
 DUP
 
-# 使い方: numbers_for <id>
 numbers_for() {
     printf '%s' "$open_issues" | jq -r --arg id "$1" '.[] | select(.id == $id) | .number'
 }
@@ -201,7 +200,6 @@ comment_if_changed() {
     commented=$((commented + 1))
 }
 
-# Issue の本文を組み立てる。
 # 書式中のバッククォートは Markdown のコード表記で、展開させたくない。
 # 関数全体に効かせるため、ここで1度だけ抑止する。
 # shellcheck disable=SC2016
@@ -288,7 +286,6 @@ commented=0
 unchanged=0
 closed=0
 
-# --- blocking にあるもの ---------------------------------------------
 while IFS= read -r id; do
     [ -n "$id" ] || continue
     numbers=$(numbers_for "$id")
@@ -302,7 +299,6 @@ while IFS= read -r id; do
         created=$((created + 1))
         continue
     fi
-    # 同じ識別子のIssueが複数あればすべてを対象にする
     while IFS= read -r number; do
         [ -n "$number" ] || continue
         comment_if_changed "$number" "$id" recheck "$BLOCKING_JSON" "追記"
@@ -313,7 +309,6 @@ done <<BLOCKING
 ${blocking_ids}
 BLOCKING
 
-# --- オープンIssueのうち blocking に無いもの --------------------------
 # 識別子ではなく (識別子, 番号) の組で回す。同じ識別子のIssueが
 # 複数あるとき、1件だけ選ぶと残りが永久に閉じられないため。
 # 番号を先に置く。番号は空白を含まないが、タイトル由来の id は

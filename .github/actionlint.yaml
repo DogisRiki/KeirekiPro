@@ -6,7 +6,7 @@
 #   - dependency-review.yaml の cooldown ジョブ
 #   - claude-auto-fix.yaml の dispatch ジョブと sweep ジョブ
 #   - claude-auto-fix-target.yaml の prepare ジョブと edit ジョブと cooldown-judge ジョブ
-# ほかのファイルの指摘と、3つのワークフローのほかの種類の指摘は、今と同じく
+# ほかのファイルの指摘と、3つのワークフローのほかの種類の指摘は、
 # guardrails を赤にする。
 #
 # actionlint がこの権限を知る版を出したら(rhysd/actionlint#713、rhysd/actionlint#666)、

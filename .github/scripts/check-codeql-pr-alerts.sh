@@ -7,13 +7,13 @@
 #                main にすでにある警告とする
 #   PR の一覧:   ref=refs/pull/<PR の番号>/merge
 #   PR の一覧の警告のうち、次の4つにすべて当てはまる警告を、マージを止める警告として数える。
-#     1. main にすでにある警告ではない(要件3.2)
-#     2. rule.security_severity_level が critical / high / medium のどれか(要件3.1、3.3)。
+#     1. main にすでにある警告ではない
+#     2. rule.security_severity_level が critical / high / medium のどれか。
 #        security_severity_level の無い警告は数えない
 #     3. 所有者が却下した警告ではない。所有者が却下した警告とは、state が dismissed で、
 #        dismissed_by.login が所有者の警告である。この条件を most_recent_instance.state
-#        より先に見る(要件4.2)
-#     4. state が dismissed である。または、most_recent_instance.state が open である(要件4.3)
+#        より先に見る
+#     4. state が dismissed である。または、most_recent_instance.state が open である
 #
 # 終了コード:
 #   0 = マージを止める警告が0件
@@ -30,7 +30,7 @@
 # なぜ ruleset の code_scanning 規則を使わないのか:
 #   GitHub の文書は、この規則が却下した人を区別するとは書いていない。Claude の
 #   アカウントは警告を却下できるので、規則に任せると、Claude が却下した警告で
-#   マージが止まらないおそれがある(要件4.3)。
+#   マージが止まらないおそれがある。
 #
 # 所有者の読み方:
 #   .github/CODEOWNERS の、最後の /.github/ の行の、@ で始まるアカウントの名前を所有者とする。

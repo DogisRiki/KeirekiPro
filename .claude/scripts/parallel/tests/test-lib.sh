@@ -16,7 +16,6 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 # git が返すパス(Windows では C:/...)と同じ形で比べられるようにする
 WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 
-# --- 偽物の docker
 mkdir -p "$WORK/bin"
 cat >"$WORK/bin/docker" <<'EOF'
 #!/bin/bash
@@ -170,9 +169,6 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# =====================================================================
-# 設定の数
-# =====================================================================
 t_slots_default() {
     local got
     got=$(inside "$MAIN_DIR" 'kp_slots') || die "終了コード $?"
@@ -218,9 +214,6 @@ t_same_state_and_config() {
     [ "$a" = "$WT" ] || die "worktree の作業フォルダが違う: '$a'"
 }
 
-# =====================================================================
-# 作業フォルダと鍵
-# =====================================================================
 t_ignorecase_false() {
     local id key lower
     git -C "$MAIN_DIR" config core.ignorecase false
@@ -229,12 +222,10 @@ t_ignorecase_false() {
     case "$id" in *RepoMain*) ;; *) die "大文字が残っていない: '$id'" ;; esac
     key=$(inside "$MAIN_DIR" 'kp_folder_key')
     [ "$key" = "$(printf '%s' "$MAIN" | git hash-object --stdin | cut -c1-12)" ] || die "鍵が違う: '$key'"
-    # 大文字と小文字だけが違う作業フォルダの枠は、自分の枠とみなさない
     lower=$(printf '%s' "$MAIN" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')
     put_owner 1 "$lower" "$(printf '%s' "$lower" | git hash-object --stdin | cut -c1-12)" check "$(now)" s-x
     inside "$MAIN_DIR" 'kp_slot_release 1' >/dev/null 2>&1
     [ -d "$STATE/slots/1" ] || die "false なのに大文字と小文字が違う作業フォルダの枠を返した"
-    # true にすると、小文字にして同じものとみなす
     git -C "$MAIN_DIR" config core.ignorecase true
     id=$(inside "$MAIN_DIR" 'kp_folder_id')
     [ "$id" = "$lower" ] || die "true なのに小文字になっていない: '$id'"
@@ -274,9 +265,6 @@ t_msys_no_pathconv() {
     [ "$got" = 1 ] || die "MSYS_NO_PATHCONV が '$got'"
 }
 
-# =====================================================================
-# セッションのID
-# =====================================================================
 t_session_id() {
     local got
     got=$(inside "$MAIN_DIR" 'kp_session_id')
@@ -292,9 +280,6 @@ t_session_id() {
     [ "$got" = given-id ] || die "渡した値: 期待 given-id / 実際 '$got'"
 }
 
-# =====================================================================
-# 枠
-# =====================================================================
 t_full_cannot_acquire() {
     local a b c rc lines
     slots 2
@@ -472,9 +457,6 @@ t_keep_ui_list_unavailable() {
     grep -q '"session_id":"s-alive"' "$STATE/slots/1/owner.json" || die "持ち主が書き換わった"
 }
 
-# =====================================================================
-# 作業フォルダが無くなったかの判定(session.sh の prune と同じ判定)
-# =====================================================================
 t_live_folders() {
     local got want
     make_gone GoneList rmdir || die "消した作業フォルダを作れない"
@@ -493,13 +475,11 @@ t_folder_gone() {
     [ "$(rc_of "kp_folder_gone '$GONE' ''")" = 0 ] || die "鍵が空の記録で無くなったとみなさない"
     make_gone GoneRemoved remove || die "remove: 作れない"
     [ "$(rc_of "kp_folder_gone '$GONE' '$GONE_KEY'")" = 0 ] || die "git worktree remove で消した worktree を無くなったとみなさない"
-    # 作業フォルダか鍵のどちらかが当たれば残っている
     [ "$(rc_of "kp_folder_gone '$WT' 000000000000")" = 1 ] || die "作業フォルダが当たるのに無くなったとみなした"
     [ "$(rc_of "kp_folder_gone '$WORK/elsewhere' '$(fkey "$WT_DIR")'")" = 1 ] || die "鍵が当たるのに無くなったとみなした"
     [ "$(rc_of "kp_folder_gone '' '$(fkey "$MAIN_DIR")'")" = 1 ] || die "作業フォルダが空で鍵が当たるのに無くなったとみなした"
     [ "$(rc_of "kp_folder_gone '$MAIN' ''")" = 1 ] || die "本体フォルダを無くなったとみなした"
     [ "$(rc_of "kp_folder_gone '' ''")" = 1 ] || die "作業フォルダも鍵も空の記録を無くなったとみなした"
-    # 大文字と小文字は core.ignorecase のとおりに比べる
     lower=$(printf '%s' "$WT" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')
     git -C "$MAIN_DIR" config core.ignorecase true
     [ "$(rc_of "kp_folder_gone '$lower' 000000000000")" = 1 ] || die "true なのに小文字の作業フォルダを無くなったとみなした"

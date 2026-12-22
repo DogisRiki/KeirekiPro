@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の prepare ジョブで、対象を読み直し、作業の起点のコードを作るスクリプト#
+# claude-auto-fix の prepare ジョブで、対象を読み直し、作業の起点のコードを作るスクリプト
+#
 # 使い方: claude-auto-fix-prepare.sh <kind> <key> <reason> <pr>
 #   kind   npm go-stdlib go-module codeql container dependabot
 #   reason trigger manual retry red-check
@@ -106,11 +107,9 @@ rm -f -- "$PATCH"
 TMP=$(mktemp -d "$RUNNER_TEMP/claude-auto-fix-prepare.XXXXXX") || fail "一時のフォルダを作れません"
 trap 'rm -rf -- "$TMP"' EXIT
 
-# --- 同じ key の Claude の変更の PR -----------------------------------------------
 pr_json=$(claude_pr "$KIND" "$KEY") || fail "Claude の変更の PR を読めません"
 BASE_SHA=""
 if [ "$REASON" = red-check ]; then
-    # red-check は、赤の検査を直す PR が開いていることを求める
     [ -n "$pr_json" ] && [ "$(jq -r .number <<<"$pr_json")" = "$PR" ] || stop skipped pr-not-open
     BASE_SHA=$(jq -r .head_sha <<<"$pr_json")
     is_sha "$BASE_SHA" || fail "PR #${PR} の head の SHA の形が違います"
@@ -118,7 +117,6 @@ else
     [ -z "$pr_json" ] || stop skipped claude-pr-open
 fi
 
-# --- 直せなかったことの知らせ ---------------------------------------------------------
 # 知らせの Issue は、github-actions[bot] が起票し、本文に同じ key の目印を持つ、開いている Issue である。
 # 状態は、本文とコメントの github-actions[bot] が書いた目印のうち最も新しいもので決まる
 if [ "$REASON" = trigger ] || [ "$REASON" = retry ]; then
@@ -146,7 +144,6 @@ if [ "$REASON" = trigger ] || [ "$REASON" = retry ]; then
     done <<<"$numbers"
 fi
 
-# --- 対象が消えたか -------------------------------------------------------------------
 gone=$(target_gone "$KIND" "$KEY" "$REQUIRED") || fail "対象が消えたかを読めません"
 case "$gone" in
 true) stop gone target-gone ;;
@@ -154,7 +151,6 @@ false) ;;
 *) fail "対象が消えたかの判定が true でも false でもありません" ;;
 esac
 
-# --- 種類ごとの読み直し ---------------------------------------------------------------
 CHECKS=""
 MERGE_HEAD=""
 case "$KIND" in
@@ -199,7 +195,6 @@ container)
     ;;
 esac
 
-# --- 起点のコード ---------------------------------------------------------------------
 git fetch --no-tags --quiet origin "+refs/heads/main:refs/remotes/origin/main" || fail "main を取り込めません"
 MAIN_SHA=$(git rev-parse --verify --quiet "refs/remotes/origin/main^{commit}") || fail "main のコミットを読めません"
 : >"$PATCH" || fail "base.patch を書けません"

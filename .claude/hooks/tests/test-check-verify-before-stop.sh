@@ -21,7 +21,6 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 # git が返すパス(Windows では C:/...)と同じ形で比べられるようにする
 WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 
-# --- 一時的なリポジトリ(本体と worktree)
 MAIN_DIR="$WORK/RepoMain"
 WT_DIR="$WORK/RepoWT"
 OUTSIDE_DIR="$WORK/outside"
@@ -196,9 +195,6 @@ expect_err_has() { # <止める理由に出るはずの文字列>
     esac
 }
 
-# ---------------------------------------------------------------------
-# 作業フォルダの決め方(要件2.5)
-
 t_worktree_uses_worktree_changes_and_record() {
     # worktree の変更は worktree の記録で検査済み。本体フォルダの変更には記録が無い
     change "$WT" frontend/src/a.txt
@@ -258,7 +254,6 @@ t_ignores_claude_project_dir_when_cwd_given() {
 t_subdir_and_backslash_cwd() {
     stamp "$WT" frontend
     change "$WT" frontend/src/a.txt
-    # 下のディレクトリでも最上位の変更と記録を見る
     call_hook "$MAIN" "$WT/frontend/src"
     expect_block frontend
     call_hook "$MAIN" "${WT//\//\\}\\backend"
@@ -273,7 +268,6 @@ t_subdir_and_backslash_cwd() {
 t_no_cwd_uses_claude_project_dir() {
     stamp "$WT" frontend
     change "$WT" frontend/src/a.txt
-    # cwd が無いときは CLAUDE_PROJECT_DIR を使う
     call_hook "$WT" ""
     expect_block frontend
     call_hook "$MAIN" ""
@@ -286,16 +280,13 @@ t_no_cwd_uses_claude_project_dir() {
 t_cwd_unresolved_falls_back_to_project_dir() {
     # Claude が作業フォルダの外へ cd したまま終えても、CLAUDE_PROJECT_DIR の作業フォルダの変更で止める
     change "$MAIN" frontend/src/a.txt
-    # git のリポジトリの外
     call_hook "$MAIN" "$OUTSIDE_DIR"
     expect_block frontend
-    # 無いディレクトリ
     call_hook "$MAIN" "$WORK/no-such-dir"
     expect_block frontend
     # CLAUDE_PROJECT_DIR が下のディレクトリでも最上位を見る
     call_hook "$MAIN/frontend/src" "$OUTSIDE_DIR"
     expect_block frontend
-    # CLAUDE_PROJECT_DIR の作業フォルダの記録がいまの中身と同じなら通す
     stamp "$MAIN" frontend
     call_hook "$MAIN" "$OUTSIDE_DIR"
     expect_pass
@@ -303,24 +294,17 @@ t_cwd_unresolved_falls_back_to_project_dir() {
 
 t_no_folder_passes() {
     change "$MAIN" frontend/src/a.txt
-    # cwd も CLAUDE_PROJECT_DIR も無い
     call_hook "" ""
     expect_pass
-    # cwd がリポジトリの外で、CLAUDE_PROJECT_DIR が無い
     call_hook "" "$OUTSIDE_DIR"
     expect_pass
-    # cwd が無いディレクトリで、CLAUDE_PROJECT_DIR もリポジトリの外
     call_hook "$OUTSIDE_DIR" "$WORK/no-such-dir"
     expect_pass
-    # cwd が無く、CLAUDE_PROJECT_DIR がリポジトリの外または無いディレクトリ
     call_hook "$OUTSIDE_DIR" ""
     expect_pass
     call_hook "$WORK/no-such-dir" ""
     expect_pass
 }
-
-# ---------------------------------------------------------------------
-# 今までの動きを変えていないこと
 
 t_stop_hook_active_passes() {
     change "$WT" frontend/src/a.txt
@@ -331,14 +315,12 @@ t_stop_hook_active_passes() {
 }
 
 t_each_area_and_clean() {
-    # 変更が無ければ通す
     call_hook "$MAIN" "$WT"
     expect_pass
     # 3つの領域の外の変更では止めない
     change "$WT" README.md
     call_hook "$MAIN" "$WT"
     expect_pass
-    # 記録の無い領域だけを挙げる
     change "$WT" backend/src/a.txt
     change "$WT" terraform/src/new.txt
     stamp "$WT" backend
@@ -352,7 +334,7 @@ t_bad_record_blocks() {
     change "$WT" backend/src/a.txt
     stamp "$WT" backend
     [ -f "$f" ] || die "記録の場所が違う: $(ls "$WT/.claude/.state")"
-    # 更新時刻で比べていたころの記録(UNIX 秒)と、空の記録では、検査済みとしない
+    # UNIX 秒の記録と、空の記録では、検査済みとしない
     for bad in "$(($(date +%s) + 1000))" ""; do
         printf '%s\n' "$bad" >"$f"
         call_hook "$MAIN" "$WT"
@@ -369,15 +351,11 @@ t_japanese_and_renamed_paths() {
     call_hook "$MAIN" "$WT"
     expect_pass
     reset_folders
-    # 名前を変えたあとに検査が通れば、検査済みとする
     git -C "$WT" mv backend/src/a.txt backend/src/b.txt
     stamp "$WT" backend
     call_hook "$MAIN" "$WT"
     expect_pass
 }
-
-# ---------------------------------------------------------------------
-# 検査していない中身を検査済みと扱わないこと(#1315)
 
 t_deleted_after_check_blocks() {
     change "$WT" frontend/src/a.txt
@@ -408,14 +386,12 @@ t_only_change_deleted_after_check_blocks() {
     [ -z "$(git -C "$WT" status --porcelain)" ] || die "変更が残っている"
     call_hook "$MAIN" "$WT"
     expect_areas terraform
-    # 消したあとの中身で検査が通れば通す
     stamp "$WT" terraform
     call_hook "$MAIN" "$WT"
     expect_pass
 }
 
 t_clean_after_commit_or_merge_passes() {
-    # 検査した中身をそのままコミットしても、検査済みのままにする
     change "$WT" frontend/src/a.txt
     stamp "$WT" frontend
     git -C "$WT" "${GITC[@]}" commit -q -am checked
@@ -474,9 +450,6 @@ t_ignored_files_not_counted() {
     expect_pass
 }
 
-# ---------------------------------------------------------------------
-# backend の領域の記録
-
 t_backend_files_use_backend_record() {
     # git が追っていない新しいフォルダの中の Go のファイルも、backend の領域のファイルとして見分ける
     stamp "$WT" backend
@@ -492,23 +465,19 @@ t_backend_files_use_backend_record() {
     stamp "$WT" backend
     call_hook "$MAIN" "$WT"
     expect_pass
-    # 検査のあとに docker/backend/ の下のファイルが変われば止める
     change "$WT" docker/backend/Dockerfile.prod
     call_hook "$MAIN" "$WT"
     expect_areas backend
 }
 
 t_old_go_record_not_used() {
-    # 移行のあいだの Go 版の記録 gate-run-backend-go.txt がいまの中身と同じでも、backend の記録の代わりにしない
+    # 別の名前の記録 gate-run-backend-go.txt がいまの中身と同じでも、backend の記録の代わりにしない
     change "$WT" backend/internal/foo/foo.go
     stamp "$WT" backend
     mv "$WT/.claude/.state/gate-run-backend-make-check.txt" "$WT/.claude/.state/gate-run-backend-go.txt" || die "記録の名前を変えられない"
     call_hook "$MAIN" "$WT"
     expect_areas backend
 }
-
-# ---------------------------------------------------------------------
-# 外の作業フォルダ
 
 t_outside_change_blocks() {
     # 会話の作業フォルダには変更が無い
@@ -556,9 +525,6 @@ t_both_folders_listed() {
     expect_not_in_err "gate-work.sh"
 }
 
-# ---------------------------------------------------------------------
-
-# 知らない名前を選んだら、何も流さずに失敗する
 for want in ${KP_TEST_CASE:-}; do
     case "$want" in
         t_*) declare -F "$want" >/dev/null && continue ;;

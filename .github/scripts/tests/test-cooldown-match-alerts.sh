@@ -3,8 +3,7 @@
 # cooldown-match-alerts.sh の自動テスト(dependency-review CI から実行)
 #
 # gh をスタブし、版ごとの判定(eligible と理由の種類)と終了コードを検証する。
-# スタブが返す警告は、Dependabot の警告の API の実際の答え(2026-11-02 に
-# このリポジトリの警告 #214 を1件取得)の欄の並びをもとにしてある。
+# スタブが返す警告は、Dependabot の警告の API の実際の答えの欄の並びをもとにしてある。
 #
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
@@ -17,7 +16,7 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/cooldown-match-alerts.sh"
 
 mkdir -p "$WORK/bin" "$WORK/alerts"
 
-# --- gh のスタブ ---------------------------------------------------------------
+# gh のスタブ。
 # 問い合わせの package= の値(URL の符号のまま)を名前にしたファイルを、
 # --paginate --slurp の形(ページの配列)で返す。ファイル名の末尾が .fail のものが
 # あれば失敗を返す。ファイルが無い部品は、警告が0件のページを返す。
@@ -99,8 +98,6 @@ expect_rc() {
     fi
 }
 
-# --- 場合 ------------------------------------------------------------------------
-
 if want high_eligible; then
     reset
     # 別の部品の警告と別の ecosystem の警告がページに混ざっても、照合で外れる
@@ -135,7 +132,6 @@ if want two_alerts; then
         '.[0].eligible == true and .[0].reason == "eligible"
          and ([.[0].alerts[].number] | sort) == [301,302]
          and ([.[0].alerts[].severity] | sort) == ["critical","high"]'
-    # 最初の修正版が違う2つの警告。どちらの最初の修正版も入る
     reset
     page lodash \
         "$(alert 303 npm lodash high runtime 2.0.1)" \
@@ -144,7 +140,6 @@ if want two_alerts; then
     expect "high と critical の警告が2つあれば、どちらの最初の修正版も eligible になる" \
         'all(.[]; .eligible == true and .reason == "eligible")
          and [.[0].alerts[].number] == [303] and [.[1].alerts[].number] == [304]'
-    # 条件を満たす警告と満たさない警告が並ぶ部品。満たす警告だけが返る
     reset
     page axios \
         "$(alert 305 npm axios medium runtime 1.2.3)" \

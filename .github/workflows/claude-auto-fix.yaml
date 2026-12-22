@@ -1,4 +1,5 @@
-# 対象を見つけて、対象ごとの実行(claude-auto-fix-target.yaml)を起こすワークフロー#
+# 対象を見つけて、対象ごとの実行(claude-auto-fix-target.yaml)を起こすワークフロー
+#
 # run-branch ジョブは claude-auto-fix-run-branch.sh を呼び、対象ごとの実行を起動する専用のブランチ
 # claude-auto-fix/run を main の最新のコミットに合わせる。dispatch ジョブは claude-auto-fix-dispatch.sh を呼び、
 # sweep ジョブは claude-auto-fix-sweep.sh を呼ぶ。dispatch ジョブと sweep ジョブは、run-branch ジョブが通ったあとにだけ動く。
@@ -61,7 +62,6 @@ permissions:
   contents: read
 
 jobs:
-  # 対象ごとの実行を起動する専用のブランチ claude-auto-fix/run を、main の最新のコミットに合わせる。
   # 秘密の値を渡さない手順でテストを流してから、GitHub App の鍵を渡した手順でスクリプトを呼ぶ。
   # このワークフローのコミットのスクリプトだけを動かし、Claude が変えたコードを動かさない。
   # 必須の検査の9つのワークフローの終わりでは、このリポジトリから出された dependabot/ のブランチの
@@ -100,7 +100,6 @@ jobs:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
         run: bash .github/scripts/claude-auto-fix-run-branch.sh
 
-  # 対象を集めて絞り、対象ごとの実行を起動する
   dispatch:
     needs: [run-branch]
     if: >-
@@ -127,7 +126,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # 対象ごとのワークフローとこのワークフローの権限と秘密の値の渡し方を確かめる
       - name: Test workflows
         run: bash .github/scripts/tests/test-claude-auto-fix-workflows.sh
 

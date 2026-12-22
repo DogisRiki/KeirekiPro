@@ -1,7 +1,7 @@
 name: Frontend Mutation Trial Issue
 
 # frontend の PR ごとの変異テストの検査(frontend-mutation-diff のワークフロー)が main に入ったときに、
-# 4週間試した結果を Claude が提案する作業の Issue を作る(#1231)。
+# 4週間試した結果を Claude が提案する作業の Issue を作る。
 # Issue を作るかどうかと、検査が main に入った日と4週間後の日は、
 # .github/scripts/frontend-mutation-issue.sh trial が決め、このワークフローは決めない。
 # スクリプトは、閉じた Issue も含めて、提案する作業の Issue が1つあれば作らない。
@@ -16,7 +16,6 @@ on:
 permissions:
   contents: read
 
-# 前の実行を取り消さずに待つ
 concurrency:
   group: frontend-mutation-trial-issue
   cancel-in-progress: false

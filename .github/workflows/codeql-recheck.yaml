@@ -11,7 +11,7 @@ name: CodeQL Recheck
 # 10分ごとに動かす仕組み:
 #   GitHub の定期実行(schedule)は、混んでいるときに遅れ、取りやめられることもある。
 #   https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
-#   このリポジトリでは、10分ごとの定期実行が3時間から10時間おきにしか動かなかった(Issue #783)。
+#   このリポジトリでは、10分ごとの定期実行が3時間から10時間おきにしか動かないことがある。
 #   そのため、このワークフローは、CodeQL のワークフローが赤で終わったとき(workflow_run)に動き始める。
 #   ほかのワークフローが終わったことでの起動は、定期実行の混雑では遅れない。
 #   動いた実行は、赤か動いている途中の codeql-complete を持つ PR が残っていれば、

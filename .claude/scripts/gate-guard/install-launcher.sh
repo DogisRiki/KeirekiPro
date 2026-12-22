@@ -42,12 +42,10 @@ usage() {
     die "使い方: bash .claude/scripts/gate-guard/install-launcher.sh install | add-clone <本体のフォルダ> | remove-clone <本体のフォルダ> | uninstall"
 }
 
-# 書き込めないときの理由。管理者の権限で動かすよう書いて終わる
 die_permission() { # <書けなかったもの>
     die "$1 に書き込めませんでした。管理者の権限で動かしてください。Windows では Git Bash を管理者として実行し、macOS と Linux では sudo を付けて動かします。"
 }
 
-# OS ごとの管理者の設定のフォルダを出す
 default_admin_dir() {
     case "$(uname -s)" in
         MINGW* | MSYS* | CYGWIN*) printf '%s\n' "C:/Program Files/ClaudeCode" ;;
@@ -128,7 +126,6 @@ write_file() { # <ファイル> <権限>
     mv -f "$tmp" "$file" 2>/dev/null || { rm -f "$tmp"; die_permission "$file"; }
 }
 
-# clones.txt を、<除く行> を除き <足す行> を足した中身にする
 update_clones() { # <足す行 または 空> <除く共通の git のフォルダ> <除く本体のフォルダ>
     local add="$1" kept
     mkdir -p "$PART_DIR" 2>/dev/null || die_permission "$PART_DIR"
@@ -168,7 +165,6 @@ cmd_install() {
     local entry common dir template launch settings
     entry=$(clone_entry .) || die "今の場所が git の clone ではありません。clone のフォルダで動かしてください。"
     common=${entry%%"$TAB"*}
-    # 2つのファイルは、作業ツリーではなく、手元の refs/remotes/origin/main から読む
     # Windows の Git Bash は「refs/remotes/origin/main:<パス>」の引数を、パスの並びとして書き換えてしまう。開発者のシェルには
     # Claude Code の会話と違ってこれを止める設定が無いので、ここで止める。スクリプト全体では止めない。
     # 全体で止めると、add-clone と remove-clone に渡された /c/... の形のパスを git が読めなくなる

@@ -7,10 +7,10 @@
 #   - そのデプロイが完了した(rolloutState が COMPLETED)。前の版のデプロイも残っていない
 #   - 動いているタスクの数が、求める数と同じである
 # 渡したタスク定義のデプロイが失敗したときと、ECS が元の版に戻したとき(サービスの
-# deployment_circuit_breaker の rollback)は、分かった時点で 1 で終わる(#1067)。
+# deployment_circuit_breaker の rollback)は、分かった時点で 1 で終わる。
 # 制限の時間のうちに3つがそろわないときも、1 で終わる。
 #
-# なぜ aws ecs wait services-stable を使わないか(#1221):
+# なぜ aws ecs wait services-stable を使わないか:
 #   このコマンドは、タスクの数がそろうと待つのを終え、rolloutState を見ない。rolloutState は、タスクの数が
 #   そろったあとに COMPLETED になることがあるので、直後に1回だけ読むと、新しい版が動いていても失敗と読み違える。
 #   また、10分で打ち切るので、それより遅れて完了した入れ替えも失敗になる。

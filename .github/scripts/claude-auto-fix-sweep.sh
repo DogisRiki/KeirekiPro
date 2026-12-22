@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の sweep ジョブで、1時間ごとに、Claude の変更の PR と知らせの Issue の後始末をするスクリプト#
+# claude-auto-fix の sweep ジョブで、1時間ごとに、Claude の変更の PR と知らせの Issue の後始末をするスクリプト
+#
 # 使い方: claude-auto-fix-sweep.sh(引数なし)
 #   環境変数 GITHUB_REPOSITORY(owner/name)・GITHUB_REPOSITORY_OWNER・GH_TOKEN(sweep ジョブの GITHUB_TOKEN)が要る。
 #   期待一覧は CAF_REQUIRED_CHECKS で替えられる(既定は .github/audit/required-checks.json)。
@@ -72,7 +73,6 @@ jq -e '(.checks | type) == "array"' "$REQUIRED" >/dev/null 2>&1 || usage "期待
 TMP=$(mktemp -d) || usage "一時のフォルダを作れません"
 trap 'rm -rf -- "$TMP"' EXIT
 
-# コメントの文(決まった文だけで書く)
 printf '%s\n' "この PR が直そうとした対象は、すでに消えています。そのため、claude-auto-fix の仕組みがこの PR を閉じ、ブランチを消しました。" \
     >"$TMP/gone-pr.txt" || usage "一時のファイルを書けません"
 printf '%s\n' "この Issue で知らせた対象は、すでに消えています。そのため、claude-auto-fix の仕組みがこの Issue を閉じました。" \
@@ -149,7 +149,6 @@ sweep_pr() {
         return 1
     }
 
-    # a. 対象が消えた PR を閉じる
     case "$(target_gone "$kind" "$key" "$REQUIRED")" in
     true)
         notice_post "$n" "$GONE_MARK" "$TMP/gone-pr.txt" no || {
@@ -167,7 +166,6 @@ sweep_pr() {
         ;;
     esac
 
-    # b. 赤の検査を読む
     red=$(red_checks "$sha") || {
         err "PR #${n} の検査の結果を読めないか、形が違います"
         return 1
@@ -180,7 +178,6 @@ sweep_pr() {
         return 0
     fi
 
-    # c. 3回続いた赤
     raw=$(gh api --paginate --slurp "repos/${REPO}/pulls/${n}/commits?per_page=100") || {
         err "PR #${n} のコミットの一覧を読めません"
         return 1
@@ -213,7 +210,6 @@ sweep_pr() {
         return 0
     fi
 
-    # d. 同じ head のコミットについての実行が無ければ、起動する
     head_date=$(jq -r .head_date <<<"$commits")
     cutoff=$(jq -nr --arg d "$head_date" '($d | fromdateiso8601) - 3600 | todateiso8601' 2>/dev/null) || {
         err "PR #${n} の head のコミットの日時を読めません"
@@ -246,9 +242,6 @@ sweep_pr() {
     note "PR #${n} の赤の検査を直す実行を起動しました"
 }
 
-# ---------------------------------------------------------------------
-# 1. 開いている Claude の変更の PR
-# ---------------------------------------------------------------------
 if PRS=$(claude_prs); then
     count=$(jq 'length' <<<"$PRS")
     for ((i = 0; i < count; i++)); do
@@ -258,9 +251,7 @@ else
     err "開いている Claude の変更の PR の一覧を読めません"
 fi
 
-# ---------------------------------------------------------------------
-# 2. 直近7日にマージされた、種類が container の Claude の変更の PR
-# ---------------------------------------------------------------------
+# 直近7日にマージされた、種類が container の Claude の変更の PR
 SINCE=$(jq -nr 'now - 604800 | todate')
 merged='[]'
 merged_ok=1
@@ -323,9 +314,6 @@ if [ "$merged_ok" = 1 ]; then
     done
 fi
 
-# ---------------------------------------------------------------------
-# 3. 開いている知らせの Issue
-# ---------------------------------------------------------------------
 sweep_issue() {
     local issue="$1" n raw thread latest state k kind key
     n=$(jq -r .number <<<"$issue")

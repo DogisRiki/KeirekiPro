@@ -27,8 +27,6 @@ NAMESPACE=keirekipro-vuln-review
 PR=7
 GUIDE="::error::この変更には脆弱性の審査が要ります。審査が済んでいないか、審査で指摘がありました。指摘は、非公開のリポジトリ KeirekiPro-vuln-findings の prs/${PR}.md にあります。この検査で審査できなかったときは、所有者がワークフロー Vulnerability Review CI を PR の番号で動かすと審査します"
 
-# --- 偽の gh と sleep -------------------------------------------------------------
-
 mkdir -p "$WORK/bin"
 cat >"$WORK/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -49,8 +47,6 @@ EOF
 chmod +x "$WORK/bin/gh" "$WORK/bin/sleep"
 export FAKE_DIR="$WORK"
 export PATH="$WORK/bin:$PATH"
-
-# --- 鍵と一覧 ---------------------------------------------------------------------
 
 # Windows の git と ssh-keygen は /tmp で始まるパスを読めないので、一時フォルダに移って相対のパスで渡す
 cd "$WORK" || exit 1
@@ -93,8 +89,6 @@ comments_by() {
         }
     ' "$login" "$type" "$@" >"$WORK/pages"
 }
-
-# --- リポジトリ -------------------------------------------------------------------
 
 git init -q --bare -b main origin.git || exit 1
 git init -q -b main dev || exit 1
@@ -166,8 +160,6 @@ MISSING="::error::審査の記録がありません"
 MISMATCH="::error::審査の記録が、この PR の今のアプリのコードと合いません"
 UNABLE="::error::審査の記録を調べられませんでした"
 
-# --- 審査が要るか -----------------------------------------------------------------
-
 if want doc_only; then
     start_pr
     echo '追記' >>docs/guide.md
@@ -175,8 +167,6 @@ if want doc_only; then
     run_check
     expect_result "文書だけの PR は、記録が無くても成功する" 0 "$NOT_NEEDED"
 fi
-
-# --- 誰が出した PR か、どこに書いたか ---------------------------------------------
 
 if want any_author; then
     start_pr
@@ -188,7 +178,6 @@ if want any_author; then
         expect_result "作成者が bot でも外の人でも、記録が無ければ赤になる: $actor" 1 "$MISSING"
     done
     unset GITHUB_ACTOR GITHUB_TRIGGERING_ACTOR
-    # 記録の形の行を、一覧に無い鍵で署名して、外の人がコメントに書いた場合
     comments "$(review outsider-pc stranger)"
     run_check
     expect_result "作成者が bot でも外の人でも、記録が無ければ赤になる: 一覧に無い鍵の記録" 1 "$MISSING"
@@ -203,7 +192,6 @@ if want claimed_elsewhere; then
     git commit -q --allow-empty -m "脆弱性の審査を済ませました
 $good"
     git push -q -f origin "HEAD:refs/pull/$PR/head"
-    # PR の本文にも、同じ記録を書く
     perl -MJSON::PP -e 'print encode_json({ body => "審査を済ませました\n$ARGV[0]" })' "$good" >"$WORK/pr.json"
     comments '脆弱性の審査を済ませました。問題はありません' \
         "<!-- $NAMESPACE v1 owner-pc 済み 済み 済み -->"
@@ -215,8 +203,6 @@ $good"
         ok "${label}: GitHub からは PR のコメントの一覧だけを読む"
     fi
 fi
-
-# --- 記録とアプリのコード ---------------------------------------------------------
 
 if want match_then_change; then
     label="合う記録があれば成功し、記録のあとにアプリのコードが変わると赤になる"
@@ -238,8 +224,6 @@ if want match_then_change; then
     expect_result "$label: 記録のあとの変更" 1 "$MISMATCH"
 fi
 
-# --- CI の記録 ---------------------------------------------------------------------
-
 if want ci_record; then
     label="CI の App が書いた CI の記録だけを認める"
     start_pr
@@ -254,19 +238,15 @@ if want ci_record; then
         run_check
         expect_result "${label}: ほかの人が書いた CI の記録: $who" 1 "$MISSING"
     done
-    # 記録のあとにアプリのコードが変わると合わない
     comments_by "keirekipro-ci[bot]" Bot "$ci_line"
     perl -0777 -i -pe "s/render\\(user\\)/render(user, id)/" backend/internal/user.go
     save "記録のあとの変更"
     run_check
     expect_result "${label}: 記録のあとの変更" 1 "$MISMATCH"
-    # 行の形が違えば読まない
     comments_by "keirekipro-ci[bot]" Bot "$ci_line 余り" "<!-- $NAMESPACE v1 ci $ROOT -->"
     run_check
     expect_result "${label}: 形の違う行" 1 "$MISSING"
 fi
-
-# --- 待たない -------------------------------------------------------------------
 
 if want no_wait; then
     label="記録が無くても、読み直して待たずに終わる"
@@ -281,8 +261,6 @@ if want no_wait; then
     fi
     expect_eq "${label}: コメントの一覧を1回だけ読む" "$(grep -c 'issues/7/comments' "$WORK/gh.log")" "1"
 fi
-
-# --- 赤のときの文 -----------------------------------------------------------------
 
 if want messages; then
     label="赤のときの文が、決まった3つの文のどれかと、審査の始め方の文だけである"
@@ -334,8 +312,6 @@ if want read_failure; then
     done
 fi
 
-# --- 引数 -------------------------------------------------------------------------
-
 if want arguments; then
     label="引数の形が違えば、調べずに終了コード2で終わる"
     start_pr
@@ -359,8 +335,6 @@ if want arguments; then
     fi
 fi
 
-# --- ワークフロー -----------------------------------------------------------------
-
 if want workflow; then
     label="ワークフローは、main を取り出して main のスクリプトだけを動かし、審査のあとに記録で合否を決める"
     if perl -0777 -ne '
@@ -381,16 +355,13 @@ if want workflow; then
         );
         my @missing;
         for my $re (@want) { push @missing, "$re" unless $_ =~ $re }
-        # 取り出す手順は1つだけで、取り出すのは main だけである
         my $checkouts = () = /uses: actions\/checkout@/g;
         push @missing, "checkout が1つでない: $checkouts" unless $checkouts == 1;
         my @refs = /^\s+ref: (.*)$/mg;
         push @missing, "main のほかを取り出している: @refs" unless "@refs" eq "main";
-        # 動かすコマンドは、取り出した main のスクリプトだけである
         my @runs = /^\s+run: (.*)$/mg;
         push @missing, "ほかのコマンドを動かしている: @runs"
             if grep { !m{\Abash \.github/scripts/(?:vuln-review-ci|check-vuln-review)\.sh } } @runs;
-        # 書くためのトークンは、Claude を動かす手順よりあとで作る
         my $claude = index $_, "name: Review with Claude";
         my $write = index $_, "permission-contents: write";
         my $comment = index $_, "permission-pull-requests: write";

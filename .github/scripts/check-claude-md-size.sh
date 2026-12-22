@@ -38,7 +38,6 @@ set -Eeuo pipefail
 # -E で関数・コマンド置換の中の失敗にも適用する。
 trap 'exit 2' ERR
 
-# Summary があれば書き、無ければ捨てる
 to_summary() {
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
         cat >>"$GITHUB_STEP_SUMMARY"
@@ -47,7 +46,7 @@ to_summary() {
     fi
 }
 
-# 判定不能の報告と終了。引数の各行を ::error:: の行として出す
+# 引数の各行を ::error:: の行として出す
 undecidable() {
     local line
     {
@@ -135,7 +134,6 @@ sub readable_doc {
     return $real;
 }
 
-# 前書きに paths: の行を持つか
 sub has_paths_frontmatter {
     my ($text) = @_;
     return 0 unless $text =~ /\A---[ \t]*\r?\n/;
@@ -216,7 +214,6 @@ sub imports_of {
     return @found;
 }
 
-# 読み込みの道を解き、実体の道を返す
 sub resolve_import {
     my ($raw, $importer_real) = @_;
     my $from = rel($importer_real);
@@ -252,7 +249,6 @@ sub resolve_import {
     return $real;
 }
 
-# --- 会話の始めに読み込まれる文書を集める ----------------------------------
 my @start;
 my $claude_md = "$root/CLAUDE.md";
 fail("ルートの CLAUDE.md が無いか読めません。") unless -f $claude_md && -r $claude_md;
@@ -279,7 +275,7 @@ if (-d $rules_dir) {
     }
 }
 
-# --- 読み込みを辿る(幅優先で、最も浅い段で1回だけ数える) -----------------
+# 読み込みを幅優先で辿り、同じ文書は最も浅い段で1回だけ数える
 my @queue = map { [$_, 0] } @start;
 my %seen;
 my $count = 0;

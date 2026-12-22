@@ -28,7 +28,6 @@ claude_exists() {
     git ls-remote --exit-code --heads origin "$b" >/dev/null || return 1
     echo "::notice::Claude の変更のブランチ ${b} があるので作りません。"
 }
-# --- Go の仕事(go_run)----------------------------------------------------
 # golang のイメージの版を上げる Dockerfile(開発環境と本番の backend のイメージ)
 GO_DOCKERFILES="docker/backend/Dockerfile docker/backend/Dockerfile.prod"
 # govulncheck の JSON(整形した JSON の並び)から、呼ばれる箇所のある脆弱性(trace[0] に function のある finding)を、

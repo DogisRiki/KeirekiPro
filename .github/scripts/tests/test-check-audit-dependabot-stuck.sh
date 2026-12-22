@@ -26,7 +26,6 @@ REAL_CHECKS="$(cd "$(dirname "$0")/../.." && pwd)/audit/required-checks.json"
 
 mkdir -p "$WORK/bin"
 
-# --- gh のスタブ ---------------------------------------------------------------
 # 呼び出しの引数を $STUB_CALLS に記録し、URLに応じてcannedな応答を返す。
 # PR一覧は $STUB_PULLS、check-runs はURL中のSHAごとに $STUB_DIR/checkruns_<sha>.json。
 # PRのコメントの一覧は $STUB_DIR/comments_<PR番号>.json(無ければ空の一覧)。
@@ -70,7 +69,6 @@ esac
 STUB
 chmod +x "$WORK/bin/gh"
 
-# --- jq のラッパ -----------------------------------------------------------------
 # STUB_JQ_FAIL が設定されているときだけ、滞留の列挙(select(.gated | not))を
 # 行う呼び出しを異常終了させる。本体でガードしていないコマンドが想定外に
 # 失敗した状況の再現。それ以外の呼び出しは本物の jq に渡す。
@@ -93,7 +91,7 @@ chmod +x "$WORK/bin/jq"
 
 # 使い方: run <期待一覧パス> [pulls失敗] [check-runs失敗] [jq失敗]
 # 変数 STUCK_OUT にパスがあるときだけ、本体に環境変数 STUCK_JSON_OUT としてそのパスを渡す。
-# 無いときは、STUCK_JSON_OUT を消してから本体を起動し、書き出しの無い今の動きを確かめる
+# 無いときは、STUCK_JSON_OUT を消してから本体を起動し、書き出しの無い動きを確かめる
 run() {
     : >"$WORK/calls.log"
     : >"$WORK/summary.md"
@@ -186,7 +184,6 @@ check_no_calls() {
     fi
 }
 
-# --- テストデータの組み立て ------------------------------------------------------
 set_checks() { printf '%s' "$1" >"$WORK/checks.json"; }
 set_pulls() { printf '%s' "$1" >"$WORK/pulls.json"; }
 set_checkruns() { printf '%s' "$2" >"$WORK/checkruns_$1.json"; }
@@ -229,7 +226,6 @@ record_comment() {
         "記録の表"$'\n'"<!-- cooldown-exception-data data=e30= -->"$'\n'"<!-- cooldown-exception-record kind=exception head=$3 -->"
 }
 
-# 場合ごとに、期待一覧と PR の一覧とコメントを初めの状態に戻す
 reset_all() {
     set_checks "$VALID_CHECKS"
     set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
@@ -238,14 +234,12 @@ reset_all() {
     STUB_FAIL_COMMENTS=""
 }
 
-# 流す場合ごとに、場合の名前を出し、偽の応答と記録を始めの状態に戻す
 start_case() {
     echo "--- $1 ---"
     reset_all
 }
 CASE_HOOK=start_case
 
-# open PRゼロ・対象外PR
 if want none; then
     set_pulls "[]"
     check 0 "openのPRが無ければ緑にする"
@@ -260,7 +254,6 @@ if want none; then
 
 fi
 
-# 全緑・実行中
 if want green; then
     set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
     set_checkruns sha101 "$(runs "$(crun 1 backend-test completed '"success"' "2026-01-01T00:00:00Z"),$(crun 2 gitleaks completed '"success"' "2026-01-01T00:00:00Z")")"
@@ -275,7 +268,6 @@ if want green; then
 
 fi
 
-# 滞留(非approval_gatedのfailure)
 if want stuck_failure; then
     set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed '"failure"' "2026-01-01T00:00:00Z")")"
     check 1 "非approval_gatedのfailureが1件あれば赤にする"
@@ -295,7 +287,6 @@ if want stuck_failure; then
 
 fi
 
-# 滞留(failure以外の滞留結論)
 if want stuck_other; then
     set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
     set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed '"cancelled"' "2026-01-01T00:00:00Z")")"
@@ -318,7 +309,6 @@ if want stuck_other; then
 
 fi
 
-# 承認待ちのみ(approval_gatedのfailure)
 if want waiting_only; then
     set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
     set_checkruns sha101 "$(runs "$(crun 1 dependency-gate completed '"failure"' "2026-01-01T00:00:00Z"),$(crun 2 gitleaks completed '"success"' "2026-01-01T00:00:00Z")")"
@@ -328,7 +318,6 @@ if want waiting_only; then
 
 fi
 
-# 同一contextの複数check-run(最新優先)
 if want latest; then
     set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed '"failure"' "2026-01-01T00:00:00Z"),$(crun 2 gitleaks completed '"success"' "2026-01-02T00:00:00Z")")"
     check 0 "古いfailure+新しいsuccessは緑にする(最新の結論で判定)"
@@ -338,14 +327,12 @@ if want latest; then
 
 fi
 
-# 期待一覧に載らないcontext
 if want unlisted; then
     set_checkruns sha101 "$(runs "$(crun 1 container-scan completed '"failure"' "2026-01-01T00:00:00Z")")"
     check 0 "期待一覧に載らないcontextのfailureは判定に使わない"
 
 fi
 
-# 期待一覧のスキーマ検証
 if want schema; then
     set_pulls "[]"
     set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"active"}]}'
@@ -378,7 +365,6 @@ if want schema; then
 
 fi
 
-# 判定不能(API失敗・想定外の応答)
 if want undecidable; then
     set_pulls "[]"
     check 2 "PR一覧APIへの問い合わせに失敗したら判定不能として2を返す(fail closed)" "$WORK/checks.json" "yes"
@@ -400,7 +386,6 @@ if want undecidable; then
 
 fi
 
-# 入力の欠落
 if want input; then
     set_checks "$VALID_CHECKS"
     set_pulls "[]"
@@ -421,7 +406,6 @@ if want input; then
 
 fi
 
-# 想定外の失敗
 if want unexpected; then
     set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
     set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed '"failure"' "2026-01-01T00:00:00Z")")"
@@ -439,7 +423,6 @@ if want unexpected; then
 
 fi
 
-# dependency-cooldown の赤の見分け(記録のコメントの有無)
 STUCK_HEADING="必須チェックが通らないまま止まっているDependabot PRがあります"
 if want cooldown; then
     set_checkruns sha101 "$(runs "$(crun 1 dependency-cooldown completed '"failure"' "2026-01-01T00:00:00Z")")"
@@ -449,7 +432,6 @@ if want cooldown; then
     check_lacks "$STUCK_HEADING" "記録のコメントがある dependency-cooldown の赤は滞留として報告しない"
     check_calls "repos/owner/repo/issues/101/comments" "dependency-cooldown が赤なら PR のコメントの一覧を読む"
 
-    # 記録のコメントが前の head のものでも、承認を待つ PR である
     set_comments 101 "$(record_comment 1 "$BOT" shaold)"
     check 0 "記録のコメントが前の head のものでも、dependency-cooldown の赤は承認待ちに数える"
 
@@ -467,7 +449,6 @@ if want cooldown; then
     set_comments 101 "$(record_comment 1 "someone" sha101),$(comment 2 "$BOT" "2026-01-01T00:00:00Z" "<!-- auto-merge-notice kind=reserved head=sha101 -->")"
     check 1 "github-actions[bot] 以外が書いた記録のコメントや、ほかの知らせしか無ければ滞留に数える"
 
-    # 記録のコメントが無くても、同じ PR の escape-hatch の赤は承認待ちのまま
     set_checkruns sha101 "$(runs "$(crun 1 dependency-cooldown completed '"failure"' "2026-01-01T00:00:00Z"),$(crun 2 escape-hatch completed '"failure"' "2026-01-01T00:00:00Z")")"
     rm -f "$WORK/comments_101.json"
     check 1 "記録のコメントが無い PR で dependency-cooldown と escape-hatch が赤なら終了コード 1 になる"
@@ -492,7 +473,6 @@ if want cooldown; then
     check_no_calls "comments" "dependency-cooldown が緑なら PR のコメントの一覧を読まない"
 fi
 
-# 止まった PR の一覧の書き出し(STUCK_JSON_OUT)
 # 使い方: check_json <説明> <期待する JSON>。書き出したファイルを、キーを並べ替えて比べる
 check_json() {
     local want got
@@ -537,7 +517,6 @@ if want json_out; then
     check_summary "#101: gitleaks (failure)" "STUCK_JSON_OUT があっても、止まった PR が報告に出る"
     cp "$WORK/summary.md" "$WORK/summary-with-out.md"
 
-    # 承認待ちの赤だけの PR は書かれない
     set_pulls "[$(pull 102 "$DEPENDABOT" sha102),$(pull 103 "$DEPENDABOT" sha103)]"
     rm -f "$STUCK_OUT"
     check 0 "止まった PR が無ければ、STUCK_JSON_OUT があっても終了コード 0 になる"
@@ -557,25 +536,21 @@ if want json_out; then
     check_json "記録のコメントがある dependency-cooldown の赤だけの PR は書かれない" '[]'
     rm -f "$WORK/comments_101.json"
 
-    # PR が無いときは空の配列を書く
     set_pulls "[]"
     rm -f "$STUCK_OUT"
     check 0 "open の PR が無ければ、STUCK_JSON_OUT があっても終了コード 0 になる"
     check_json "open の PR が無ければ空の配列が書かれる" '[]'
 
-    # 判定できないときは書かない
     set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
     set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed '"failure"' "2026-01-01T00:00:00Z")")"
     rm -f "$STUCK_OUT"
     check 2 "check-runs を読めなければ、STUCK_JSON_OUT があっても終了コード 2 になる" "$WORK/checks.json" "" "yes"
     check_no_file "判定できないときは STUCK_JSON_OUT のファイルを書かない"
 
-    # 書き出しに失敗したら、止まった PR の有無を報告せずに判定不能にする
     STUCK_OUT="$WORK/no-such-dir/stuck.json"
     check 2 "STUCK_JSON_OUT のファイルを書けなければ終了コード 2 になる"
     check_lacks "$STUCK_HEADING" "STUCK_JSON_OUT のファイルを書けなければ、止まった PR を報告しない"
 
-    # STUCK_JSON_OUT が無いときは、今と同じに動く
     unset STUCK_OUT
     set_pulls "[$(pull 101 "$DEPENDABOT" sha101),$(pull 102 "$DEPENDABOT" sha102),$(pull 103 "$DEPENDABOT" sha103),$(pull 104 "$DEPENDABOT" sha104)]"
     set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed '"failure"' "2026-01-01T00:00:00Z"),$(crun 2 dependency-gate completed '"failure"' "2026-01-01T00:00:00Z"),$(crun 3 backend-test completed '"success"' "2026-01-01T00:00:00Z"),$(crun 4 container-scan completed '"failure"' "2026-01-01T00:00:00Z")")"

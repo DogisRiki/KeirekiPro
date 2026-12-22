@@ -107,7 +107,6 @@ ci_ver() {
     printf '%s\n' "$vals"
 }
 
-# 使い方: plan <道具>
 plan() {
     local tool="$1" data C dline D="" hub="" suffix="" list v pub V="" vpub="" vdig="" vipub=""
     local T tpub idig="-" ipub="-" img rc cv dv want out err="$ERRF"
@@ -116,10 +115,9 @@ plan() {
         return 1
     fi
 
-    # --- 今の CI の版 C ---
     C=$(ci_ver "$tool") || return 1
 
-    # --- 今の開発環境の版 D。メジャー版は C と同じでなければならない ---
+    # 今の開発環境の版 D のメジャー版は C と同じでなければならない
     if [ -n "$(_civ_dev "$data" "$tool")" ]; then
         if ! dline=$(civ_dev_from . "$tool" 2>"$err"); then
             why "開発環境の版を読めませんでした($(head -n 1 "$err"))"
@@ -144,7 +142,7 @@ plan() {
         fi
     fi
 
-    # --- 上げる先の版 V。一覧は新しい順に並ぶ ---
+    # 一覧は新しい順に並ぶ
     if ! list=$(ctr_list "$tool" "$C" 2>"$err"); then
         why "版の一覧を取れませんでした($(head -n 1 "$err"))"
         return 1
@@ -179,7 +177,7 @@ plan() {
         break
     done <<<"$list"
 
-    # --- 書き換え先の版 T。C と D と V のうち最も新しい版にし、どちらの版も下げない ---
+    # 書き換え先の版 T は、C と D と V のうち最も新しい版にし、どちらの版も下げない
     T="$C"
     if [ -n "$D" ] && civ_gt "$D" "$T"; then T="$D"; fi
     if [ -n "$V" ] && civ_gt "$V" "$T"; then T="$V"; fi
@@ -187,7 +185,7 @@ plan() {
         return 0
     fi
 
-    # --- T のイメージのタグ。開発環境の行が変わるかどうかによらず、72時間経っているかを確かめる ---
+    # T のイメージのタグは、開発環境の行が変わるかどうかによらず、72時間経っているかを確かめる
     if [ -n "$hub" ]; then
         if [ "$T" = "$V" ]; then
             idig="$vdig"
@@ -209,7 +207,6 @@ plan() {
         fi
     fi
 
-    # --- 変える場所が、公開からの時間の検査を通るか ---
     cv=-
     dv=-
     want=-
@@ -279,7 +276,7 @@ body() {
         return 1
     fi
 
-    # --- 変更点: C と D の古いほうより新しく、T 以下の正式な版ごとに1行 ---
+    # 変更点は、C と D の古いほうより新しく、T 以下の正式な版ごとに1行
     low="$C"
     if [ -n "$dev" ] && civ_gt "$C" "$D"; then low="$D"; fi
     if ! list=$(ctr_list "$tool" "$low" 2>"$err"); then
@@ -459,7 +456,6 @@ update() {
     fi
 }
 
-# 使い方: run
 run() {
     local tool line T C D tpub idig ipub text branch prs n failed=0 e
     # 失敗の出力を受けるファイル。スクリプトの終わりに ERRF と一緒に消す
@@ -529,7 +525,6 @@ run() {
             failed=1
         fi
     done
-    # すべての道具を終えてから、1つでも失敗があれば 1 で終わる
     return "$failed"
 }
 

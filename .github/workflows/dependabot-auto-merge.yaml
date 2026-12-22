@@ -7,18 +7,18 @@ name: Dependabot Auto Merge
 # .github/ を変更する github-actions レーンは CODEOWNERS により所有者の承認まで、
 # ゲート設定に触れるPRは dependency-gate により承認まで、それぞれ止まったままになる。
 #
-# 導入の主目的は docker レーンの滞留防止。digest固定運用では、PRをcloseすると
+# 主目的は docker レーンの滞留防止。digest固定運用では、PRをcloseすると
 # 同じタグの更新が恒久的にブロックされ、開いたままのPRも定期ジョブでは更新されない。
 # つまり滞留がそのままイメージの更新停止を意味する。
 # https://github.com/dependabot/dependabot-core/issues/9024
 # https://github.com/dependabot/dependabot-core/issues/7387
 #
-# 予約の前に check-release-age.sh で判定し、reserve のときだけ予約する(#415)。
+# 予約の前に check-release-age.sh で判定し、reserve のときだけ予約する。
 # tflint(ghcr.io)の更新には Dependabot の既定の待ち期間が効かないため、
 # GitHub のリリースの公開から72時間経つまで予約を保留する。Go のモジュール(gomod)の
 # 更新は、公開の時刻の検査と同じ基準で、Go のモジュールの索引(index.golang.org)に
 # 取り込まれてから72時間経つまで予約を保留する。それ以外の更新は判定が reserve を返し、
-# 今までどおり予約される。判定の基準は判定スクリプト側が持つ。
+# 予約される。判定の基準は判定スクリプト側が持つ。
 #
 #   auto-merge  PR のイベントで判定し、reserve なら予約する。reserve 以外
 #               (wait・notify・判定できない・自己テストの失敗)なら付いている予約を外す
@@ -43,7 +43,7 @@ on:
   schedule:
     # 毎日 01:37 UTC(10:37 JST)。公開から72時間経った tflint と Go のモジュールの更新PRを予約する
     - cron: '37 1 * * *'
-  # 手動の見直し。導入直後の動作確認と、判定できなかったPRの流し直しに使う
+  # 手動の見直し。動作確認と、判定できなかったPRの流し直しに使う
   workflow_dispatch:
 
 # Dependabot発のイベントでは GITHUB_TOKEN が既定で読み取り専用になるが、

@@ -23,7 +23,6 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-release-age.sh"
 
 mkdir -p "$WORK/bin"
 
-# --- gh の偽物 -------------------------------------------------------------------
 # 呼び出しの引数を $STUB_CALLS に1行ずつ記録する。
 #   PR のファイル一覧: $STUB_FILES の中身(STUB_FAIL_FILES で失敗)
 #   リリース: STUB_RELEASE_MODE(ok / 404 / 500 / invalid / missing / null)
@@ -98,8 +97,7 @@ esac
 STUB
 chmod +x "$WORK/bin/gh"
 
-# --- GitHub の API 以外に問い合わせる道具の偽物 -------------------------------------
-# 呼ばれたら $STUB_FORBIDDEN に記録して失敗する。
+# GitHub の API 以外に問い合わせる道具の偽物。呼ばれたら $STUB_FORBIDDEN に記録して失敗する。
 for tool in wget docker skopeo crane regctl oras; do
     cat >"$WORK/bin/$tool" <<STUB
 #!/usr/bin/env bash
@@ -145,7 +143,6 @@ esac
 STUB
 chmod +x "$WORK/bin/curl"
 
-# --- 差分の材料 -------------------------------------------------------------------
 # 今のリポジトリの docker/terraform/Dockerfile の1行目と同じ書き方
 OLD_DIGEST="cef181224b4a9cea521d8f785d50957ea3215b449e2d97e7793f222e2808d188"
 NEW_DIGEST="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -187,7 +184,6 @@ iso_to_epoch() {
 PUBLISHED="2026-09-20T00:00:00Z"
 PUB_EPOCH=$(iso_to_epoch "$PUBLISHED") || exit 1
 
-# --- 実行の準備 -------------------------------------------------------------------
 # 各場面の前に呼び、偽物の振る舞いを既定に戻す
 reset_scenario() {
     files_json "README.md" "$(printf '@@ -1 +1 @@\n-a\n+b\n')" >"$WORK/files.json"
@@ -225,7 +221,6 @@ run() {
     POSTED=$(find "$WORK/posted" -type f | wc -l | tr -d ' ')
 }
 
-# --- 確かめ方 ---------------------------------------------------------------------
 ok() { echo "PASS: $1"; }
 ng() {
     echo "FAIL: $1"
@@ -254,7 +249,6 @@ expect_decision() {
     ok "$name"
 }
 
-# 判定できなかったときは終了コード 2 で、判定の行を出さない
 expect_undecided() {
     local name="$1"
     if [ "$RC" -ne 2 ]; then
@@ -299,9 +293,6 @@ expect_no_release_call() {
     fi
 }
 
-# =====================================================================
-# tflint 以外の更新は、今までどおり予約する
-# =====================================================================
 reset_scenario
 files_json \
     "frontend/package.json" "$(printf '@@ -10 +10 @@\n-    "vite": "7.1.0",\n+    "vite": "7.1.1",\n')" \
@@ -338,9 +329,6 @@ else
     ng "標準出力は decision= と reason= の2行だけ"
 fi
 
-# =====================================================================
-# 版が変わった: GitHub のリリースの published_at から72時間を数える
-# =====================================================================
 reset_scenario
 tflint_patch "$OLD_LINE" "$NEW_LINE" | { p=$(cat); files_json "docker/terraform/Dockerfile" "$p"; } >"$WORK/files.json"
 NOW=$((PUB_EPOCH + 259200))
@@ -362,7 +350,6 @@ NOW=$((PUB_EPOCH + 3600))
 run
 expect_decision "公開から1時間なら wait(リリースの created_at が古くても使わない)" wait "72時間"
 
-# ファイルの一覧が2ページに分かれ、tflint が2ページ目にあっても読む
 reset_scenario
 {
     files_json "README.md" "$(printf '@@ -1 +1 @@\n-a\n+b\n')"
@@ -372,9 +359,6 @@ NOW=$((PUB_EPOCH + 3600))
 run
 expect_decision "2ページ目にある tflint の更新も見つける" wait "72時間"
 
-# =====================================================================
-# 版が同じで中身だけが変わった: 予約せず、所有者に知らせる
-# =====================================================================
 reset_scenario
 tflint_patch "$OLD_LINE" "$SAME_TAG_NEW_DIGEST_LINE" | { p=$(cat); files_json "docker/terraform/Dockerfile" "$p"; } >"$WORK/files.json"
 run
@@ -403,7 +387,6 @@ if [ "$POSTED" -ge 1 ]; then
     fi
 fi
 
-# 自分(GITHUB_TOKEN で付けたコメントの作成者)が書いた同じ目印のコメントがあれば重ねない
 printf '[{"id":1,"user":{"login":"someone"},"body":"別の話"}]\n[{"id":2,"user":{"login":"github-actions[bot]"},"body":"@owner-name\\n前回の知らせ\\n<!-- release-age: digest-only -->"}]\n' >"$WORK/comments.json"
 run
 expect_decision "同じ目印のコメントがあっても判定は notify" notify "中身だけの更新"
@@ -414,18 +397,15 @@ else
     ng "GITHUB_TOKEN では読めないトークンの利用者を問い合わせない"
 fi
 
-# 別の利用者が同じ目印を書いていても、知らせは止めない
 printf '[{"id":5,"user":{"login":"someone"},"body":"<!-- release-age: digest-only -->"},{"id":6,"body":"<!-- release-age: digest-only -->"}]\n' >"$WORK/comments.json"
 run
 expect_decision "別の利用者の目印があっても判定は notify" notify "中身だけの更新"
 expect_posted "別の利用者(と書いた人の分からないコメント)が同じ目印を書いていてもコメントする" 1
 
-# 別の理由の目印しか無ければコメントする
 printf '[{"id":3,"user":{"login":"github-actions[bot]"},"body":"<!-- release-age: unavailable -->"}]\n' >"$WORK/comments.json"
 run
 expect_posted "自分の目印でも別の理由のものしか無ければコメントする" 1
 
-# NOTICE_AUTHOR を渡すと、その名前の利用者が書いた目印だけを数える
 printf '[{"id":7,"user":{"login":"other[bot]"},"body":"<!-- release-age: digest-only -->"}]\n' >"$WORK/comments.json"
 NOTICE_AUTHOR_VALUE="other[bot]"
 run
@@ -436,9 +416,6 @@ run
 expect_posted "NOTICE_AUTHOR を渡すと、既定の利用者の目印は数えない" 1
 NOTICE_AUTHOR_VALUE=""
 
-# =====================================================================
-# 公開日時を取れない: 予約せず、所有者に知らせる
-# =====================================================================
 for mode in 404 500 invalid missing null; do
     reset_scenario
     tflint_patch "$OLD_LINE" "$NEW_LINE" | { p=$(cat); files_json "docker/terraform/Dockerfile" "$p"; } >"$WORK/files.json"
@@ -465,9 +442,6 @@ run
 expect_decision "公開日時を取れない目印が既にあっても判定は notify" notify "公開日時を取れない"
 expect_posted "公開日時を取れない目印が既にあればコメントを重ねない" 0
 
-# =====================================================================
-# 判定できない: 終了コード 2 で、予約してよいという判定を出さない
-# =====================================================================
 reset_scenario
 tflint_patch "$OLD_LINE" "FROM ghcr.io/terraform-linters/tflint:v0.61.0 AS tflint" |
     { p=$(cat); files_json "docker/terraform/Dockerfile" "$p"; } >"$WORK/files.json"
@@ -488,7 +462,6 @@ run
 expect_undecided "タグに使えない文字があれば判定できない"
 expect_no_release_call "タグを読み取れないときはリリースを問い合わせない"
 
-# 読める行の組がそろっていても、読めない行が別にあれば予約に倒さない
 reset_scenario
 files_json "docker/terraform/Dockerfile" \
     "$(printf '@@ -1,3 +1,4 @@\n-%s\n+%s\n+COPY --from=ghcr.io/terraform-linters/tflint:v0.61.0 /usr/local/bin/tflint /usr/local/bin/\n %s\n \n' "$OLD_LINE" "$NEW_LINE" "$TF_OLD")" >"$WORK/files.json"
@@ -536,7 +509,6 @@ printf 'not json\n' >"$WORK/files.json"
 run
 expect_undecided "PR のファイル一覧が JSON でなければ判定できない"
 
-# 知らせを確実に届けられないときも、判定できなかったことにする
 reset_scenario
 tflint_patch "$OLD_LINE" "$SAME_TAG_NEW_DIGEST_LINE" | { p=$(cat); files_json "docker/terraform/Dockerfile" "$p"; } >"$WORK/files.json"
 FAIL_POST=1
@@ -550,9 +522,6 @@ run
 expect_undecided "既存のコメントを読めなければ判定できない"
 expect_posted "既存のコメントを読めなければコメントしない" 0
 
-# =====================================================================
-# Go のモジュール(gomod)の更新: 索引に取り込まれてから72時間を数える
-# =====================================================================
 # Dependabot の gomod の更新の差分(require のブロックの1行を入れ替える)
 gomod_patch() {
     printf '@@ -5,7 +5,7 @@ go 1.25.0\n require (\n \tgithub.com/labstack/echo/v4 v4.13.4\n-\tgithub.com/jackc/pgx/v5 v5.7.5\n+\tgithub.com/jackc/pgx/v5 %s\n \tgolang.org/x/text v0.28.0 // indirect\n )\n' "$1"
@@ -610,7 +579,6 @@ run
 expect_decision "索引の読んだ範囲に無い gomod の版は、73時間より前に取り込まれたとして通す" reserve "すべて公開から72時間経った"
 
 # 版の先頭の v と、モジュールの名前の大文字と小文字は lib-gomod-index.sh が照らす。
-# 大文字と小文字だけが違う名前の新しい記録では待たない
 reset_scenario
 files_json "backend/go.mod" "$(gomod_patch v5.7.6)" >"$WORK/files.json"
 gomod_index github.com/Jackc/pgx/v5 v5.7.6 3600
@@ -621,7 +589,6 @@ run
 expect_decision "大文字と小文字まで同じ名前の記録で待つ" wait "github.com/jackc/pgx/v5@v5.7.6"
 expect_decision "大文字と小文字まで同じ名前の記録から72時間で予約する" wait "$(epoch_iso "$((NOW - 3600 + 259200))") 以降"
 
-# 2つの go.mod の更新は、新しい方の取り込みの時刻で待つ
 reset_scenario
 files_json "backend/go.mod" "$(gomod_patch v5.7.6)" \
     "tools/go.mod" "$(printf '@@ -3,3 +3,3 @@\n require (\n-\tgolang.org/x/tools v0.36.0\n+\tgolang.org/x/tools v0.37.0\n )\n')" >"$WORK/files.json"
@@ -631,7 +598,6 @@ expect_decision "複数の go.mod の新しい組をすべて理由に書く" wa
 expect_decision "複数の go.mod では、いちばん新しい取り込みから72時間で予約する" wait "$(epoch_iso "$((NOW - 3600 + 259200))") 以降"
 expect_gomod_calls "複数の go.mod でも索引は1度だけ読む" 1
 
-# replace の行は置き換え先の組を照らす。手元のフォルダへの置き換えは照らさない
 reset_scenario
 files_json "backend/go.mod" "$(printf '@@ -20,0 +20,2 @@\n+replace github.com/a/b => github.com/c/d v1.2.3\n+replace github.com/e/f v1.0.0 => ../local/f\n')" >"$WORK/files.json"
 gomod_index github.com/c/d v1.2.3 60
@@ -655,7 +621,6 @@ else
     ok "照らす組が無ければ、Go のモジュールの判定の理由を並べない"
 fi
 
-# 引用符で囲んだモジュールの名前は、引用符を外して照らす
 reset_scenario
 files_json "backend/go.mod" "$(printf '@@ -5,3 +5,4 @@\n require (\n \tgithub.com/labstack/echo/v4 v4.13.4\n+\t"example.com/quoted" v1.0.0\n+\t%sexample.com/raw%s v2.0.0\n )\n' "\`" "\`")" >"$WORK/files.json"
 gomod_index example.com/quoted v1.0.0 3600 example.com/raw v2.0.0 3600
@@ -669,21 +634,18 @@ run
 expect_decision "ignore の行だけの更新は、索引を読まずに通す" reserve "tflint の更新ではない"
 expect_gomod_calls "ignore の行だけの更新では索引を読まない" 0
 
-# 行の末尾の注釈(// indirect)を外して組を読む
 reset_scenario
 files_json "backend/go.mod" "$(printf '@@ -5,3 +5,3 @@\n require (\n-\tgolang.org/x/text v0.28.0 // indirect\n+\tgolang.org/x/text v0.29.0 // indirect\n )\n')" >"$WORK/files.json"
 gomod_index golang.org/x/text v0.29.0 3600
 run
 expect_decision "行の末尾に // indirect がある版も照らす" wait "golang.org/x/text@v0.29.0"
 
-# exclude のブロックが閉じたあとの行は照らす
 reset_scenario
 files_json "backend/go.mod" "$(printf '@@ -8,4 +8,5 @@\n exclude (\n \tgithub.com/z/z v1.0.0\n )\n+require github.com/n/n v1.1.0\n')" >"$WORK/files.json"
 gomod_index github.com/n/n v1.1.0 3600
 run
 expect_decision "exclude のブロックが閉じたあとの require の行は照らす" wait "github.com/n/n@v1.1.0"
 
-# 差分のまとまり(@@ の行)が替わったら、前のまとまりのブロックの中かを持ち越さない
 reset_scenario
 files_json "backend/go.mod" "$(printf '@@ -8,2 +8,2 @@\n exclude (\n \tgithub.com/z/z v1.0.0\n@@ -20,3 +20,3 @@\n-\tgithub.com/n/n v1.0.0\n+\tgithub.com/n/n v1.1.0\n )\n')" >"$WORK/files.json"
 gomod_index github.com/n/n v1.1.0 3600
@@ -732,13 +694,11 @@ GOMOD_FAIL=1
 run
 expect_decision "tflint を待つ更新と索引を読めない更新が同じPRにあれば知らせる" notify "公開の時刻を取れない(Go のモジュールの索引"
 
-# tflint だけの更新では索引を読まない
 reset_scenario
 files_json "docker/terraform/Dockerfile" "$(tflint_patch "$OLD_LINE" "$NEW_LINE")" >"$WORK/files.json"
 run
 expect_gomod_calls "tflint だけの更新では索引を読まない" 0
 
-# go.mod を読めないときは判定できない
 reset_scenario
 files_json "backend/go.mod" "-" >"$WORK/files.json"
 run
@@ -757,9 +717,6 @@ expect_undecided "go.mod の足された行に版が読み取れなければ判�
 expect_gomod_calls "読み取れない行があれば索引を読まない" 0
 expect_posted "go.mod を読めないときはコメントしない" 0
 
-# =====================================================================
-# 使い方の誤り
-# =====================================================================
 check_invocation() {
     local name="$1" omit="$2"
     shift 2
@@ -784,9 +741,7 @@ check_invocation "GITHUB_REPOSITORY が無ければ判定できない" GITHUB_RE
 check_invocation "GITHUB_REPOSITORY_OWNER が無ければ判定できない" GITHUB_REPOSITORY_OWNER 7
 check_invocation "GH_TOKEN が無ければ判定できない" GH_TOKEN 7
 
-# =====================================================================
 # 公開日時は GitHub のリリースと Go のモジュールの索引だけから取る(全ての場面を通して)
-# =====================================================================
 if [ -s "$WORK/forbidden.log" ]; then
     echo "FAIL: GitHub の API と Go のモジュールの索引のほかに問い合わせていない"
     sed 's/^/  /' "$WORK/forbidden.log"

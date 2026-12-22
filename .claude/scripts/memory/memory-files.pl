@@ -85,15 +85,12 @@ sub usage {
     return 2;
 }
 
-# 結果を JSON の1行で標準出力に出し、0 を返す
 sub emit {
     my ($data) = @_;
     binmode STDOUT;
     print $JSON->encode($data), "\n";
     return 0;
 }
-
-# ---- 場所 ----------------------------------------------------------------
 
 # 今の作業フォルダを含むリポジトリの git の共通ディレクトリを返す。worktree の中からも、本体と同じ場所を返す
 sub git_common_dir {
@@ -109,7 +106,6 @@ sub git_common_dir {
     return $out;
 }
 
-# 本体の作業フォルダを、git の共通ディレクトリの親のフォルダとして返す
 sub main_worktree { return dirname(git_common_dir()); }
 
 # 本体の作業フォルダの場所の英数字でない文字を1文字ずつ - に替えた名前を返す。Claude Code がプロジェクトのディレクトリの名前を作る決まりである
@@ -128,8 +124,6 @@ sub memory_dir {
     $home =~ s{/+\z}{};
     return "$home/.claude/projects/" . project_name(main_worktree()) . '/memory';
 }
-
-# ---- メモリ --------------------------------------------------------------
 
 # 名前がメモリファイルの名前の決まりに合うかを返す。名前はバイトの列で受ける
 sub valid_name {
@@ -181,8 +175,6 @@ sub index_links {
     }
     return @names;
 }
-
-# ---- サブコマンド ----------------------------------------------------------
 
 sub cmd_list {
     return usage() if @_;
@@ -385,8 +377,6 @@ sub cmd_delete {
     emit({ results => \@results });
     return $failed ? 1 : 0;
 }
-
-# ---- 会話の記録 ------------------------------------------------------------
 
 # 場所の形をそろえる。C:\ と C:/ と /c/ の形を c:/ の形にし、区切りを / にそろえ、大文字と小文字をそろえる
 sub norm {

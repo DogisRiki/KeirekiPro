@@ -13,7 +13,7 @@
 #
 # なぜ必要か:
 #   Issue が閉じるかどうかは、GitHub が PR 本文の `Closes` を紐づけるかどうかに任されている。
-#   紐づかなかったとき(#450 のマージ後も #448 が開いたままだった)に、気づく手段が無い。
+#   紐づかなかったときに、気づく手段が無い。
 #   GitHub の紐づけの成否に依らず、本文に書かれた Issue を閉じる。
 #   `Refs:` だけの Issue は、続きの作業が残っていることがあるため閉じない。ただし `Closes` の
 #   書き忘れとは見分けられないので、開いたままであることを所有者に知らせる。
@@ -37,13 +37,12 @@
 #   子がすべて閉じたかは、親の子の一覧(subIssues)の1件ずつの状態で判定する。
 #   この実行で閉じた Issue と、照会の時点で閉じていた Issue(この実行で閉じた親を含む)は、
 #   一覧の状態が開いたままでも閉じたものとして数える。GitHub は、Issue を閉じた直後の照会に、
-#   閉じる前の子の状態と子の数を返すことがある(PR #876 のマージで、閉じた直後の #870 を
-#   親の #864 の閉じた子に数えず、#864 と #832 が開いたまま残った。#877)。
+#   閉じる前の子の状態と子の数を返すことがある。
 #   親が別のリポジトリにある                             → 何もしない(照会も書き込みも知らせもせず、上もたどらない。
 #                                                           このリポジトリの同じ番号の Issue・PR に触れないため)
 #   親がいま閉じている                                   → 親には書き込まず、その親の親について同じ判定を行う。
 #                                                           マージのときに閉じられなかった上の親を、
-#                                                           定期の見直しで閉じるため(#877)
+#                                                           定期の見直しで閉じるため
 #   親が開いていて、PR のマージ日時以降に閉じた記録がある → 何もしない(開き直された親)
 #   親が開いていて、子が1件以上あり、子がすべて閉じている → 閉じて記録する(parent-closed)。
 #                                                           閉じた親の親についても同じ判定を行う
@@ -149,7 +148,6 @@ REPO_NAME="${REPO#*/}"
 TMP=$(mktemp -d) || fail "作業用のディレクトリを作れません"
 trap 'rm -rf "$TMP"' EXIT
 
-# --- 定期の見直し(--sweep)----------------------------------------------------------
 if [ "$PR" = "--sweep" ]; then
     SWEEP_MAX_AGE=$((7 * 24 * 60 * 60)) # マージからこの秒数を超えた PR は見直さない
     SWEEP_MIN_AGE=$((5 * 60))           # マージからこの秒数に満たない PR は見直さない
@@ -282,7 +280,6 @@ graphql() {
     gh api graphql -F "number=$1" -f "owner=${REPO_OWNER}" -f "name=${REPO_NAME}" -f "query=$2" >"$3" 2>"$4"
 }
 
-# --- PR の照会 --------------------------------------------------------------------
 if ! graphql "$PR" "$PR_QUERY" "$TMP/pr.json" "$TMP/pr.err"; then
     cat "$TMP/pr.err" >&2
     fail "PR #${PR} を照会できません"
@@ -321,7 +318,6 @@ if [ "$BASE" != "main" ]; then
     exit 0
 fi
 
-# --- 本文の読み取り ----------------------------------------------------------------
 # 使い方: parse_numbers <closes|refs>
 # 本文から、語に続く `#<番号>` を小さい順に、重複なく、1行に1つずつ出す。
 # 語の前と番号の後ろに英数字が続くもの(encloses、#13abc)は拾わない。
@@ -362,7 +358,6 @@ numbers_for_log() {
 echo "PR #${PR} の Closes の Issue: $(numbers_for_log "${CLOSES[@]+"${CLOSES[@]}"}")" >&2
 echo "PR #${PR} の Refs だけの Issue: $(numbers_for_log "${REFS_ONLY[@]+"${REFS_ONLY[@]}"}")" >&2
 
-# --- 知らせ ------------------------------------------------------------------------
 CLOSE_FAILED_MARKER="<!-- issue-close-notice pr=${PR} kind=close-failed -->"
 REFS_ONLY_MARKER="<!-- issue-close-notice pr=${PR} kind=refs-only -->"
 PARENT_CLOSE_FAILED_MARKER="<!-- issue-close-notice pr=${PR} kind=parent-close-failed -->"
@@ -387,7 +382,6 @@ notice_exists() {
     return 1
 }
 
-# --- Issue の判定(書き込む前に、すべて照会する)--------------------------------------
 # NUMBERS に Closes の Issue、Refs だけの Issue の順で番号を、KINDS に同じ並びで closes / refs を入れる。
 # 結果は DECISIONS に、同じ並びで close / notice / untouched / not-an-issue を入れる。
 # 照会の時点の状態(OPEN / CLOSED、照会しなければ -)を STATES に、親の番号(無ければ -、別のリポジトリなら other-repo)を PARENTS に入れる。
@@ -480,7 +474,6 @@ for n in "${NUMBERS[@]+"${NUMBERS[@]}"}"; do
     [ "$state" != "CLOSED" ] || KNOWN_CLOSED+=("$n")
 done
 
-# --- クローズ・記録・知らせ ----------------------------------------------------------
 # 1件が失敗しても残りの Issue を続け、失敗が1件でもあれば終了コード 1 で終える。
 # 親を判定する対象(closed になった Closes の Issue と、照会の時点で閉じていた Closes の Issue)の
 # 並びの位置を CLOSED_CHILDREN に入れる。
@@ -554,7 +547,6 @@ for n in "${NUMBERS[@]+"${NUMBERS[@]}"}"; do
     esac
 done
 
-# --- 親の Issue を閉じる(書き込みの後に動く)----------------------------------------
 # 親を閉じた Issue の親を、さらにたどる段の数の上限
 MAX_PARENT_DEPTH=8
 # 判定する親の番号を、最初に現れた順に PARENT_ORDER に、記録に書く子の番号(並びの最後の子)を LAST_CHILD に入れる。

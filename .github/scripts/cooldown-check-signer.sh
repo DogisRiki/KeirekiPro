@@ -26,7 +26,7 @@
 # なぜ証明書を2か所から読むのか:
 #   bundle の版 0.3 は verificationMaterial.certificate に、版 0.2 は
 #   verificationMaterial.x509CertificateChain.certificates[0] に証明書を置く。
-#   2026-11-02 に取った sigstore@3.0.0 と 3.1.0 の来歴は版 0.2 だった。
+#   sigstore@3.0.0 と 3.1.0 の来歴は版 0.2 である。
 #
 # なぜ3つの欄が同じでも gh attestation verify を通すのか:
 #   証明書の欄は bundle に書かれた値であり、bundle が tgz の中身と合っていて、
@@ -77,8 +77,6 @@ fetch() {
     done
     echo "$code"
 }
-
-# --- npm ----------------------------------------------------------------------------
 
 # 使い方: npm_provenance <版> <bundle を書くファイル>
 # 戻り値 0 = SLSA の来歴がある / 1 = 無い(404 か、SLSA の来歴が無い) / 2 = 読めなかった
@@ -148,7 +146,6 @@ check_npm() {
         answer different "来歴の証明書の、OIDC の発行元か、元のリポジトリの ID か、組み立ての設定が、前の版 ${PREV}($(head -n 3 "$TMP/prev.signer" | paste -sd ' ' -))と新しい版 ${NEW}($(head -n 3 "$TMP/new.signer" | paste -sd ' ' -))で違います。"
     fi
 
-    # 新しい版の来歴を、tgz の中身と照らして検証する
     code=$(fetch "${NPM}/${NAME//\//%2f}" "$TMP/doc.json" 60)
     [ "$code" = 200 ] || answer unknown "部品の文書を registry から読めませんでした(HTTP ${code})。"
     tarball=$(jq -r --arg v "$NEW" '.versions[$v].dist.tarball // empty' "$TMP/doc.json" 2>/dev/null) || tarball=""

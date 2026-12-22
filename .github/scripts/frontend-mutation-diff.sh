@@ -164,9 +164,7 @@ cmd_config() {
     fi
     ignorer_abs="$(cd "$(dirname "$ignorer")" && pwd)/$(basename "$ignorer")"
     mkdir -p "$(dirname "$out")"
-    # mutate: 変えた行のファイルの一覧に、元の mutate の ! で始まる除外を足す
-    # plugins: 元の一覧に Ignorer の絶対パスを足す。ignorers と reporters は決めた値にする。
-    # ほかの値は元のまま写す。incremental は書かない(前回の結果を使わずに、変えた行を毎回測る)
+    # incremental は書かない(前回の結果を使わずに、変えた行を毎回測る)
     jq --slurpfile lines "$lines" --arg ignorer "$ignorer_abs" '
         .mutate = (($lines[0] | keys) + [.mutate[] | select(startswith("!"))])
         | .plugins = ((.plugins // []) + [$ignorer])

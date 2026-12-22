@@ -87,14 +87,11 @@ m_self_action() { add_step '$/.github/actions/setup'; }
 m_workspace_action() { add_step "./.github/actions/setup"; }
 m_subdir_action() { add_step "github/codeql-action/init@caa296126883cff596d87d8935842f9db880ef25 # v3.28.0"; }
 m_uppercase_sha() { add_step "actions/cache@CAA296126883CFF596D87D8935842F9DB880EF25 # v5.1.0"; }
-# composite action 側にタグ参照が入る経路
 m_composite_action_tag() {
     mkdir -p .github/actions/setup
     printf 'runs:\n  using: composite\n  steps:\n    - uses: actions/cache@v5\n' >.github/actions/setup/action.yml
 }
-# 検査対象外のファイルに書かれたタグ参照で誤検知しない
 m_unrelated_file() { printf 'uses: actions/cache@v5\n' >notes.md; }
-# 深い階層とインデントでも読み取れる
 m_deep_indent() { printf '        - uses: actions/cache@v5\n' >>.github/workflows/base.yaml; }
 
 check 0 "すべてSHA固定" m_none

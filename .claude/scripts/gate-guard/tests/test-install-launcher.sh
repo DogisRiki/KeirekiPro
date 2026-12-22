@@ -63,9 +63,6 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# ---------------------------------------------------------------------
-# テストの共通の準備の処理
-
 # 場合ごとのフォルダに、bare の origin と、そこから作った clone を作る。
 # 2つ目の引数に notemplate を渡すと、origin の main に雛形を置かない。
 # 決める変数: CASE_DIR ORIGIN CLONE CLONE_GIT KP_GATE_LAUNCHER_DIR LDIR MDIR
@@ -114,7 +111,6 @@ expect_rc() { # <終了コード> <説明>
     return 1
 }
 
-# clones.txt のうち、<共通の git のフォルダ> の行の数を出す
 count_clone_lines() { # <共通の git のフォルダ>
     if [ ! -f "$LDIR/clones.txt" ]; then
         echo 0
@@ -132,9 +128,6 @@ expect_clone_lines() { # <共通の git のフォルダ> <行の数> <説明>
     cat "$LDIR/clones.txt" 2>/dev/null
     return 1
 }
-
-# ---------------------------------------------------------------------
-# 場合
 
 t_install_twice() {
     setup_case install_twice || return 1
@@ -154,7 +147,6 @@ t_install_twice() {
 
 t_two_clones_remove_one() {
     setup_case two_clones || return 1
-    # 2つ目の clone は、日本語と空白を含むフォルダに置く
     local clone_b="$CASE_DIR/山田 b" clone_b_git wt
     git clone -q "$ORIGIN" "$clone_b" || return 1
     clone_b_git=$(git -C "$clone_b" rev-parse --path-format=absolute --git-common-dir) || return 1
@@ -180,7 +172,6 @@ t_two_clones_remove_one() {
     expect_rc 0 "remove-clone" || return 1
     expect_clone_lines "$CLONE_GIT" 0 "remove-clone で消した clone" || return 1
     expect_clone_lines "$clone_b_git" 1 "remove-clone で消していない clone" || return 1
-    # 消えた clone のフォルダも、本体のフォルダの名前で消せる
     rm -rf "$clone_b"
     run_install "$CASE_DIR" remove-clone "$clone_b"
     expect_rc 0 "フォルダが無い clone の remove-clone" || return 1
@@ -200,7 +191,6 @@ t_shell_path_form() {
     run_install "$CASE_DIR" add-clone "$shell_path"
     expect_rc 0 "シェルの形のパスの add-clone" || return 1
     expect_clone_lines "$CLONE_GIT" 1 "シェルの形のパスの add-clone" || return 1
-    # フォルダが消えたあとも、シェルの形のパスで消せる
     rm -rf "$CLONE"
     run_install "$CASE_DIR" remove-clone "$shell_path"
     expect_rc 0 "フォルダが無い clone のシェルの形のパスの remove-clone" || return 1

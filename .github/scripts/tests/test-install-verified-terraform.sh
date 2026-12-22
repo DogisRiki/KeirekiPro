@@ -77,7 +77,6 @@ expect_fail() {
     fi
 }
 
-# 1. 信頼する鍵の署名で、ハッシュも合う
 build good
 run good
 if [ "$RC" -eq 0 ] && [ "$(cat "$WORK/good/github_path")" = "$WORK/good/install/${VERSION}" ] &&
@@ -87,14 +86,13 @@ else
     ng "確かめられたら、展開した置き場を GITHUB_PATH に足す (exit=${RC} / 標準エラー: $(cat "$WORK/good/err"))"
 fi
 
-# 2. zip が、署名したあとに差し替えられた
+# zip が、署名したあとに差し替えられた
 build swapped
 echo extra >>"$WORK/swapped/pkg/terraform"
 pack swapped
 run swapped
 expect_fail swapped "zip のハッシュが署名された値と違えば失敗する" "のハッシュが、署名された ${SUMS} の値と違います"
 
-# 3. 署名したあとに SHA256SUMS が書き換えられた
 build tampered
 echo extra >>"$WORK/tampered/pkg/terraform"
 pack tampered
@@ -102,33 +100,30 @@ pack tampered
 run tampered
 expect_fail tampered "署名したあとに SHA256SUMS が書き換えられたら失敗する" "${SUMS} の署名が正しくありません"
 
-# 4. 公開鍵の置き場の鍵が、一覧に無い者の鍵に差し替えられ、その者が署名した
+# 公開鍵の置き場の鍵が、一覧に無い者の鍵に差し替えられ、その者が署名した
 build otherkey
 sign otherkey "$OTHER_FPR"
 gpg --batch --armor --export "$OTHER_FPR" >"$WORK/otherkey/key.asc"
 run otherkey
 expect_fail otherkey "一覧に無い者の署名は失敗する" "が、信頼する署名者の一覧にありません"
 
-# 5. 一覧に無い者が署名し、その者の鍵は取り込まれない
+# 一覧に無い者が署名し、その者の鍵は取り込まれない
 build unknownsigner
 sign unknownsigner "$OTHER_FPR"
 run unknownsigner
 expect_fail unknownsigner "取り込んでいない鍵の署名は失敗する" "${SUMS} の署名が正しくありません"
 
-# 6. 署名が無い
 build unsigned
 rm -f "$WORK/unsigned/dist/${VERSION}/${SUMS}.sig"
 run unsigned
 expect_fail unsigned "署名が無ければ失敗する" "取れませんでした"
 
-# 7. 署名された SHA256SUMS に zip の行が無い
 build noline
 echo "0000000000000000000000000000000000000000000000000000000000000000  other.zip" >"$WORK/noline/dist/${VERSION}/${SUMS}"
 sign noline "$TRUSTED_FPR"
 run noline
 expect_fail noline "zip の行が無ければ失敗する" "のハッシュがありません"
 
-# 8. zip の中に terraform が無い
 build nobinary
 mv "$WORK/nobinary/pkg/terraform" "$WORK/nobinary/pkg/other"
 pack nobinary
@@ -137,13 +132,11 @@ sign nobinary "$TRUSTED_FPR"
 run nobinary
 expect_fail nobinary "zip の中に terraform が無ければ失敗する" "の中に terraform がありません"
 
-# 9. 公開鍵を取れない
 build nokey
 rm -f "$WORK/nokey/key.asc"
 run nokey
 expect_fail nokey "公開鍵を取れなければ失敗する" "取れませんでした"
 
-# 10. 信頼する署名者の一覧が壊れている
 build badlist
 echo '{"terraform":{"fingerprints":[]}}' >"$WORK/badlist/signers.json"
 run badlist
@@ -153,7 +146,6 @@ printf '{"terraform":{"fingerprints":["%s","../x"]}}\n' "$TRUSTED_FPR" >"$WORK/b
 run badfpr
 expect_fail badfpr "指紋の形が違えば失敗する" "信頼する署名者の指紋を読めませんでした"
 
-# 11. 版の形が違う
 build badver
 run badver "1.2.3;rm"
 expect_fail badver "版の形が違えば失敗する" "版の形が違います"

@@ -76,7 +76,6 @@ ensure_state() {
     mkdir -p "$STATE/issues" || fail "手元の記録の置き場所 $STATE を作れなかった。"
 }
 
-# github.pl を作業フォルダの最上位で呼ぶ
 github() { (cd "$TOP" && perl "$GITHUB" "$@"); }
 
 # 仕組みが main に入った時刻(データのファイルを足したコミットの時刻)を出す。origin/main かそのコミットが無ければ何も出さない
@@ -768,7 +767,6 @@ context_body() {
     since=$(search_since "$sys") || exit 1
     merged_prs "$since" >"$STATE/.ctx-prs.$$" 2>/dev/null &
     prs_pid=$!
-    # 出してから7日の間の Issue があるときだけ、一覧の行を読む
     if has_recent_issue; then
         github list-read >"$STATE/.ctx-rows.$$" 2>/dev/null &
         rows_pid=$!

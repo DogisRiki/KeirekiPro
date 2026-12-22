@@ -2,8 +2,8 @@
 // ステップの属性(条件・無効化フラグ)を検査し、デプロイするコミットを選ぶスクリプトを抽出して
 // GitHub APIをモックして実行する。APIに渡すクエリも検証する。
 // 選んだコミットが backend と frontend の両方に渡ることと、デプロイと main の検査が
-// 互いを取り消さない concurrency の設定も検査する(#1223)。
-// terraform の適用もれを調べるステップが、デプロイの前に動き、無効化されていないことも検査する(#1295)。
+// 互いを取り消さない concurrency の設定も検査する。
+// terraform の適用もれを調べるステップが、デプロイの前に動き、無効化されていないことも検査する。
 // 実行方法: node .github/scripts/tests/test-release-gate.mjs
 
 import { readFileSync } from 'node:fs';
@@ -40,7 +40,6 @@ const keyBlock = (key, source = lines) => blockAt(source, source.findIndex((line
 // コメントの行を除いた本文
 const code = (block) => (block ?? []).filter((line) => !line.trim().startsWith('#')).join('\n');
 
-// 1. main以外のrefを拒否するステップ
 const guard = stepBlock(GUARD_STEP);
 check('拒否ステップが存在する', guard !== null);
 if (guard) {
@@ -50,7 +49,6 @@ if (guard) {
     check('拒否ステップが continue-on-error で無効化されていない', !block.includes('continue-on-error'));
 }
 
-// 2. CI が成功したコミットを選ぶステップ
 const resolve = stepBlock(RESOLVE_STEP);
 check('コミットを選ぶステップが存在する', resolve !== null);
 if (resolve) {
@@ -59,7 +57,7 @@ if (resolve) {
     check('コミットを選ぶステップが if で無効化されていない', !/^\s+if:/m.test(block));
 }
 
-// 3. コミットを選ぶスクリプト(YAMLのブロックスカラーから本文を取り出す)
+// YAMLのブロックスカラーから本文を取り出す
 const extractScript = () => {
     if (!resolve) return null;
     const scriptIndex = resolve.findIndex((line) => line.trim() === 'script: |');
@@ -175,7 +173,7 @@ if (script) {
     const broken = await runResolve({ runs: all, commit: OLD, commitError: 500 });
     check('コミットを読めないときは、見つからないと扱わずに失敗する', broken.thrown?.status === 500 && broken.outputs.deploy_sha === undefined);
 
-    // APIに渡すクエリの検証。workflow_id と event と branch を外すと、別の検査や PR の成功でゲートが通過する
+    // workflow_id と event と branch を外すと、別の検査や PR の成功でゲートが通過する
     for (const [label, input] of [['指定が無いとき', { runs: all }], ['指定したとき', { runs: all, commit: OLD }]]) {
         const { queries } = await runResolve(input);
         const query = queries[0];
@@ -190,7 +188,6 @@ if (script) {
     check('題名の記号を、表示を崩さない形に直す', shown.summary.includes('&lt;b&gt;中&lt;/b&gt; &amp; 変更'), shown.summary);
 }
 
-// 4. 選んだコミットが、backend と frontend の両方に渡る
 const backendJob = code(keyBlock('  backend-release:'));
 const frontendJob = code(keyBlock('  frontend-release:'));
 check('backend に、選んだコミットを渡す', backendJob.includes('deploy_sha: ${{ needs.resolve-source.outputs.deploy_sha }}') && backendJob.includes('needs: resolve-source'));
@@ -202,7 +199,6 @@ check('デプロイするコミットを取り出す', code(stepBlock('Checkout 
 check('イメージを、取り出したコミットから組み立てる', build.includes('context: ./source/backend') && build.includes('file: ./source/docker/backend/Dockerfile.prod'));
 check('backend-deploy.yaml が、起動したときの main の先頭をデプロイに使わない', !/github\.sha|GITHUB_SHA/.test(code(backend)));
 
-// 5. terraform の適用もれを、デプロイの前に調べる
 const sourceJob = keyBlock('  resolve-source:');
 const terraformStep = code(stepBlock('Check terraform changes are applied', sourceJob ?? []));
 check('適用もれを調べるステップが、デプロイするコミットを渡してスクリプトを動かす',
@@ -220,7 +216,6 @@ const recordJob = code(keyBlock('  record-release:'));
 check('本番に出したコミットの記録は、backend と frontend の両方が終わったあとに残す',
     ['resolve-source', 'backend-release', 'frontend-release'].every((job) => recordJob.includes(`      - ${job}`)) && !/^\s+if:/m.test(recordJob), recordJob);
 
-// 6. デプロイと main の検査が、互いを取り消さない
 const concurrencyOf = (name) => code(keyBlock('concurrency:', readWorkflow(name)));
 for (const name of ['release.yaml', 'frontend-rollback.yaml']) {
     const block = concurrencyOf(name);

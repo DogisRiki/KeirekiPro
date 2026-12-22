@@ -69,8 +69,7 @@ jobs:
         run: node .github/scripts/tests/test-release-gate.mjs
 
       - name: Check action pinning
-        # ワークフローが参照するアクションがコミットSHAで固定されているかを検査する。
-        # actionlintはこの形式を検査しないため、独立した検査として持つ
+        # actionlintはアクションがコミットSHAで固定されているかを検査しないため、独立した検査として持つ
         run: bash .github/scripts/check-action-pinning.sh
 
       - name: Check workflow lockfile
@@ -129,7 +128,7 @@ jobs:
   # 必須の検査には登録しない。結果は escape-hatch がまとめて合否を決める。
   # 組の数を変えるときは、matrix と、上の env の SCRIPT_TEST_SHARDS を一緒に変える。
   # SCRIPT_TEST_SHARDS より大きい番号の組は失敗し、小さい番号の組が無ければ escape-hatch が失敗する。
-  # レビューで動いた実行では流さない。同じコミットの pull_request の実行の結果を、escape-hatch が読む(#1316)。
+  # レビューで動いた実行では流さない。同じコミットの pull_request の実行の結果を、escape-hatch が読む。
   # 監査や台帳などのスクリプトのテストは、ほかには定期の実行やマージのあとの実行の中でしか動かず、
   # .claude/ の下のテストは、どのワークフローでも動かない。壊れたスクリプトを main に入れないために、
   # PR の時点で流す。gh などは偽物に置き換えて走るため、権限もネットワークも使わない
@@ -141,7 +140,6 @@ jobs:
     permissions:
       contents: read
     strategy:
-      # 1つの組が落ちても、ほかの組の結果を出す
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
@@ -162,7 +160,7 @@ jobs:
 
   # ゲートの実体であるシェルのスクリプトの検査。actionlint が shellcheck をかけるのは
   # ワークフローの inline run: だけで、.sh のファイルは対象外のため、別に検査する。
-  # 1分ほどかかるので、escape-hatch のほかの検査と並べて動かす(#1316)。
+  # 1分ほどかかるので、escape-hatch のほかの検査と並べて動かす。
   # 必須の検査には登録しない。結果は escape-hatch が読んで合否を決める。
   # レビューで動いた実行では流さない(script-tests と同じ)
   shellcheck:

@@ -28,8 +28,6 @@ PR=7
 H=1111111111111111111111111111111111111111
 H2=2222222222222222222222222222222222222222
 
-# --- 偽の gh と sleep と check-vuln-review.sh --------------------------------------
-
 mkdir -p "$WORK/bin" "$WORK/fake" "$WORK/real"
 cat >"$WORK/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -104,7 +102,6 @@ run_rerun() {
     OUT=$(bash "$dir/rerun-vuln-review.sh" "$@" 2>&1) || RC=$?
 }
 
-# 動かし直しを呼んだ回数を出す
 reruns() { grep -c -- '-X POST .*rerun-failed-jobs' "$WORK/gh.log" 2>/dev/null || true; }
 sleeps() { wc -l <"$WORK/sleep.log" 2>/dev/null | tr -d ' ' || true; }
 
@@ -115,8 +112,6 @@ expect_run() {
     expect_eq "$1" "$got_rc $(reruns)" "$2 $3"
     if [ "$got_rc $(reruns)" != "$2 $3" ]; then echo "    出力: $OUT" >&2; fi
 }
-
-# --- 動かし直すか -----------------------------------------------------------------
 
 if want rerun_on_red; then
     label="合う記録が付き、検査が失敗か取り消しなら、rerun-failed-jobs を1回呼ぶ"
@@ -161,8 +156,6 @@ if want wait_until_done; then
     expect_run "${label}: 待ったあとに成功していたとき" 0 0
 fi
 
-# --- 動かし直さないとき -----------------------------------------------------------
-
 if want fake_record; then
     label="にせの記録では動かし直さず、成功で終わる"
     reset_fakes
@@ -175,7 +168,6 @@ if want fake_record; then
         ok "${label}: 検査の結果を読まない"
     fi
 
-    # 本物の check-vuln-review.sh で判定させる
     cd "$WORK" || exit 1
     for key in owner stranger; do
         ssh-keygen -q -t ed25519 -N '' -C '' -f "$key" || exit 1
@@ -235,13 +227,11 @@ if want head_changed; then
     run_rerun
     expect_run "${label}: 待っている間" 0 0
 
-    # 動かし直す直前に変わったとき
     reset_fakes
     seq_of pr "$(pr_json open "$H")" "$(pr_json open "$H")" "$(pr_json open "$H2")"
     run_rerun
     expect_run "${label}: 動かし直す直前" 0 0
 
-    # PR が閉じたとき
     reset_fakes
     seq_of pr "$(pr_json open "$H")" "$(pr_json closed "$H")"
     run_rerun
@@ -256,8 +246,6 @@ if want head_changed; then
         ok "${label}: 閉じた PR の記録は調べない"
     fi
 fi
-
-# --- 失敗で終わるとき -------------------------------------------------------------
 
 if want check_unable; then
     label="check-vuln-review.sh が終了コード2で終わると、0でない終了コードで終わる"
@@ -280,7 +268,6 @@ if want timeout_or_rerun_fail; then
     run_rerun
     expect_run "${label}: 動かし直しに失敗した" nonzero 1
 
-    # GitHub の読み取りに失敗したときと、実行を1つに決められないときも失敗にする
     reset_fakes
     touch "$WORK/pr_fail"
     run_rerun
@@ -301,8 +288,6 @@ if want timeout_or_rerun_fail; then
     expect_run "${label}: 検査に check suite が無い" nonzero 0
 fi
 
-# --- 引数 -------------------------------------------------------------------------
-
 if want arguments; then
     label="引数の形が違えば、GitHub を読まずに失敗で終わる"
     for args in '' 'x' '0' "$PR 8"; do
@@ -318,8 +303,6 @@ if want arguments; then
     done
 fi
 
-# --- ワークフロー -----------------------------------------------------------------
-
 if want workflow; then
     label="ワークフローは手で動かすときだけ動き、検査を動かし直す権限を審査のジョブに持たせない"
     if perl -0777 -ne '
@@ -333,14 +316,11 @@ if want workflow; then
         );
         my @missing;
         for my $re (@want) { push @missing, "$re" unless $_ =~ $re }
-        # 動くきっかけは workflow_dispatch だけである
         my ($on) = /^on:\n((?:  .*\n|\n)*?)(?=^\S)/m;
         my @events = ($on // "") =~ /^  (\w+):/mg;
         push @missing, "動くきっかけが workflow_dispatch のほかにある: @events" unless "@events" eq "workflow_dispatch";
-        # 取り出すのは main だけである
         my @refs = /^\s+ref: (.*)$/mg;
         push @missing, "main のほかを取り出している: @refs" if !@refs || grep { $_ ne "main" } @refs;
-        # 動かすコマンドは、取り出した main のスクリプトだけである
         my @runs = /^\s+run: (.*)$/mg;
         push @missing, "ほかのコマンドを動かしている: @runs"
             if grep { !m{\Abash \.github/scripts/(?:vuln-review-ci|rerun-vuln-review)\.sh } } @runs;

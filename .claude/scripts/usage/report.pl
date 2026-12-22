@@ -126,8 +126,6 @@ sub prepare {
     return $ctx;
 }
 
-# ---- 外のコマンド ----------------------------------------------------------
-
 # コマンドを呼び、標準出力をそのまま返す。失敗したら、「<$what> に失敗した」に
 # コマンドの標準エラーの最後の行を添えて die する。コマンドの標準エラーは、そのままは出さない
 sub command {
@@ -174,8 +172,6 @@ sub git {
     return command($what, 'git', @args);
 }
 
-# ---- データのファイル -------------------------------------------------------
-
 sub read_config {
     my ($f) = @_;
     open(my $fh, '<:raw', $f) or die "データのファイル $f を読めなかった($!)\n";
@@ -186,8 +182,6 @@ sub read_config {
     die "データのファイル $f を JSON として読めなかった\n" unless ref $d eq 'HASH';
     return $d;
 }
-
-# ---- Issue の PR と終了日 ---------------------------------------------------
 
 # 本文の行頭に Closes #N か Refs: #N がある、main に向けた、マージ済みかマージせずに閉じた PR を集める。
 # Closes の PR のうちマージ済みで最も遅くマージされたものの時刻を、終了の時刻とする。
@@ -232,8 +226,6 @@ sub system_time {
     die "仕組みが main に入ったコミットの時刻を読めなかった\n" unless defined $t;
     return $t;
 }
-
-# ---- 手元の記録 ------------------------------------------------------------
 
 # extract/<記録の鍵>.jsonl の行を記録の鍵ごとに、marks.jsonl と extract/desktop.jsonl の行を1つの並びに読む。
 # 読めない行は飛ばす。裏で動かした仕事が終わった時刻の行(job_end)は、会話が動いていた区間の端にならないので、
@@ -322,8 +314,6 @@ sub relabel_host_resumes {
     }
     return 1;
 }
-
-# ---- 受け持ちの区切りと、行の Issue -----------------------------------------
 
 # 1行ごとに Issue を決め、Issue N に決めた行を記録の鍵ごとに $ctx->{irec} に置く。meta の行は、
 # Issue N に決めた行がある記録の鍵にだけ添える。あわせて、Issue N のブランチ($ctx->{branches})、
@@ -575,8 +565,6 @@ sub issue_no {
     my ($v) = @_;
     return defined $v && !ref $v && $v =~ /\A[1-9][0-9]{0,9}\z/ ? $v + 0 : undef;
 }
-
-# ---- 作業時間 --------------------------------------------------------------
 
 # Issue N の作業時間、待ち時間、同時に動いた時間、上限で止まった回数と時間(秒)を数える。
 # 会話ごとの動いていた区間を重ね、1つ以上の会話が動いていた時間を作業時間、2つ以上の会話が動いていた時間を
@@ -860,8 +848,6 @@ sub is_limit_turn {
     return ($r->{k} // '') eq 'turn' && ($r->{from} // '') eq 'limit' ? 1 : 0;
 }
 
-# ---- 段階とトークン数 ------------------------------------------------------
-
 # 会話ごとに、段階が変わる時刻と段階の名前の組 [時刻, 名前] を、時刻の順に並べる。
 # 本体の会話と別に起こしたセッションは、段階の印と、受け持ちの claim で段階を変える。
 # 補助役は、起動した時刻の親の会話の段階を通して使う
@@ -1082,8 +1068,6 @@ sub is_num {
     return defined $v && !ref $v && $v =~ /\A[0-9]+(?:\.[0-9]+)?\z/ ? 1 : 0;
 }
 
-# ---- 往復と手戻り ----------------------------------------------------------
-
 # 印と、PR のコミットと検査の結果と、Issue の分割から、往復と手戻りの行を数える。
 # marks.jsonl に残る前の版の種類の印は、same-failure でないので数えない
 sub count_rework {
@@ -1181,8 +1165,6 @@ sub check_runs {
     return \@r;
 }
 
-# ---- 数えられない行と、読めなかった記録 --------------------------------------
-
 # 往復と手戻りの行のうち、数えられない行の値を null にし、null にした行の名前を返す。
 # あわせて、会話の記録の一部を読めなかったかを返す。
 # 仕組みが main に入る前に受け持った Issue か、印の残らない本体の会話がある Issue か、読めない会話がある Issue では、
@@ -1217,7 +1199,6 @@ sub unmarked {
 sub partial_records {
     my ($ctx) = @_;
     my ($rec, $irec) = @$ctx{qw(rec irec)};
-    # durations/ か marks.jsonl にセッションの ID があるのに、extract/ にその記録が無い。
     # durations/ のファイルは、Issue の開始の時刻より後に書かれたものだけを見る
     for my $s (sort keys %{ $ctx->{dur_sessions} }) {
         return 1 if !$rec->{$s} && $ctx->{dur_sessions}{$s} >= $ctx->{start_ts};
@@ -1227,10 +1208,9 @@ sub partial_records {
         return 1 if defined $s && !ref $s && $s ne '' && !$rec->{$s} && mark_in_issue($ctx, $m);
     }
     for my $key (sort keys %$irec) {
-        # .pos の飛ばした行の数が1以上
         my ($pos) = @{ read_jsonl("$ctx->{state}/extract/$key.pos") };
         return 1 if $pos && is_num($pos->{skipped}) && $pos->{skipped} > 0;
-        # 補助役の起動があるのに、その補助役の記録が無い。結果の無い呼び出しと、失敗した呼び出しは見ない
+        # 結果の無い呼び出しと、失敗した呼び出しは見ない
         my %res = map { ($_->{id} => $_) } grep { ($_->{k} // '') eq 'result' && defined $_->{id} && !ref $_->{id} } @{ $rec->{$key} };
         my $root = parent_key($key) // $key;
         for my $t (grep { ($_->{k} // '') eq 'tool' && ($_->{kind} // '') eq 'agent' } @{ $irec->{$key} }) {
@@ -1276,8 +1256,6 @@ sub unlinked_spawn {
     }
     return 0;
 }
-
-# ---- 過去との比べと、見分けられなかった値 ------------------------------------
 
 # --list のファイル(github.pl list-read の出力の形)を読み、一覧の行の配列を返す。--list が無ければ空の配列を返す
 sub read_list {
@@ -1340,8 +1318,6 @@ sub unknown_raws {
         for grep { ($_->{k} // '') eq 'turn' && ($_->{from} // '') eq 'unknown' } map { @$_ } values %{ $ctx->{irec} };
     return \%c;
 }
-
-# ---- 集計のコメントの本文 ----------------------------------------------------
 
 # 集計のコメントの本文(見出し「## AIの作業の集計」から「### 注記」まで)を作り、文字の列で返す。
 # github.pl は、この形のとおりの本文だけを受けるので、形を変えるときは github.pl の検査も直す。注記のうち、仕組みが入る前に受け持ったときと、印の残らない会話があったときは、$ctx の印で決める
@@ -1447,8 +1423,6 @@ sub ja {
     return Encode::decode('UTF-8', $s);
 }
 
-# ---- 時刻と日付 ------------------------------------------------------------
-
 # ISO 8601 の時刻(Z か +09:00 の形の時差を持つもの)を UNIX 秒にする。読めなければ undef
 sub iso_epoch {
     my ($s) = @_;
@@ -1467,8 +1441,6 @@ sub local_date {
     return undef unless defined $t;
     return POSIX::strftime('%Y-%m-%d', localtime(int $t));
 }
-
-# ---- 書き出し --------------------------------------------------------------
 
 # 一時ファイルに書いてから名前を替えて置き換える。ディレクトリが無ければ作る
 sub write_file {
