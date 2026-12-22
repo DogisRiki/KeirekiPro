@@ -221,6 +221,13 @@ expect 0 main 'Get-Content .git\COMMIT_EDITMSG; Get-Content docs\push.md'
 expect 0 feature 'gh pr create --title x --body "git push"'
 expect 0 main 'pwsh -NoProfile -File scripts\push.ps1'
 
+echo "--- 長いコマンド(Linux で1つの環境変数に入る 128KB より長い)でも形のずれで止める"
+LONG=$(printf '%*s' 200000 '' | tr ' ' a)
+for TOOL in Bash PowerShell; do
+    expect_msg feature "echo $LONG
+git push -q origin fix/sample" "$FORM_MSG"
+done
+
 echo "--- settings.json の登録"
 SETTINGS="$(cd "$(dirname "$0")/../.." && pwd)/settings.json"
 if perl -MJSON::PP -0777 -ne '

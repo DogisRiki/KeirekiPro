@@ -142,13 +142,14 @@ fi
 # 引用符の中の文字列(grep "git push" など)は対象にしない。
 # コマンドの文字を見るだけなので、安全境界ではない(別のプログラムの中から
 # 起動する push などは見逃す)。目的は、形のずれによる事故を止めること。
-verdict=$(printf '%s' "$command" | TYPED="$typed" perl -e '
-    local $/; my $c = <STDIN>;
+# 打たれたとおりのコマンドと直したコマンドは、NUL で区切って標準入力で渡す。長いコマンドを環境変数で渡すと、Linux で perl が起動しない。
+verdict=$(printf '%s\0%s' "$typed" "$command" | perl -e '
+    local $/; my ($t, $c) = split /\0/, scalar(<STDIN>), 2;
     my $git = qr/$ENV{GIT_RE}(?:commit|push)\b/;
     my $sep = qr/\A|&&|\|\||[;|\n(`{]|\$\(|\b(?:ba|z)?sh\s+-c\s+["\x27]/;
     my $pre = qr/(?:(?:do|then|else|elif|if|while|until|!|command|builtin|exec|env|time|nice|nohup|xargs)\s+(?:-\S+\s+)*)*/;
     exit 0 unless $c =~ /(?:$sep)\s*$pre(?:\w+=\S*\s+)*$git/;
-    my $t = $ENV{TYPED}; $t =~ s/\A\s+//; $t =~ s/\s+\z//;
+    $t =~ s/\A\s+//; $t =~ s/\s+\z//;
     exit 0 if $t =~ /\Agit commit -F (?:"[^"\n]+"|\x27[^\x27\n]+\x27|[^\s"\x27;&|`\$()<>]+)\z/;
     exit 0 if $t =~ /\Agit push (?:-u )?origin [A-Za-z0-9._\/-]+\z/;
     print "ng";
