@@ -326,6 +326,9 @@ sub _ranges_cve_segments {
     my ($lo) = _ranges_lower($e->{version});
     my ($hi) = $has_lt ? _ranges_upper($e->{lessThan}, 0) : _ranges_upper($e->{lessThanOrEqual}, 1);
     return undef unless $lo && $hi;
+    # Google Chrome の CVE の記録の多くは、直った版を version と lessThan の両方に書く。文字どおりに読むと、
+    # 入る版が1つも無い範囲になり、古い版を影響なしと決めてしまうので、lessThan より前のすべての版と読む
+    $lo = { lo => undef } if $has_lt && ($status // q{}) eq q{affected} && $lo->{lo} && $hi->{hi} && !_ranges_cmp($lo->{lo}, $hi->{hi});
     my @changes;
     for my $c (@{ ref $e->{changes} eq 'ARRAY' ? $e->{changes} : [] }) {
         return undef unless ref $c eq 'HASH';

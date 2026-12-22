@@ -520,8 +520,15 @@ sub cmd_origins {
     # %first は名前ごとの最も早い書き込み、%type_of は道具の呼び出しの ID ごとの結果の toolUseResult.type である
     my (%first, %type_of);
     for my $file (@valid ? transcript_files($main) : ()) {
-        # 書き込みの行と、その結果の行は、どちらも行の中にメモリファイルの名前を持つ
-        each_line($file, $top, sub { my ($line) = @_; grep { index($line, $_) >= 0 } @valid }, sub {
+        # 書き込みの行と、その結果の行は、どちらも行の中にメモリファイルの名前を持つ。名前を持つ行には、読んだだけの行や大きな出力の行が
+        # 多いので、書き込みの道具の呼び出しの行と、書き込みが update だったと書いた結果の行だけを JSON として読む。
+        # 結果の行は、下で update かどうかだけを見る
+        each_line($file, $top, sub {
+            my ($line) = @_;
+            return 0 unless grep { index($line, $_) >= 0 } @valid;
+            return 1 if index($line, '"type":"tool_use"') >= 0 && $line =~ /"name":"(?:Write|Edit|MultiEdit)"/;
+            return index($line, '"toolUseResult"') >= 0 && index($line, '"type":"update"') >= 0;
+        }, sub {
             my ($j) = @_;
             my $content = ref $j->{message} eq 'HASH' ? $j->{message}{content} : undef;
             return unless ref $content eq 'ARRAY';

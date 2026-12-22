@@ -119,7 +119,7 @@
                     {
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/usage-hook.sh\"",
-                        "timeout": 10
+                        "timeout": 30
                     }
                 ]
             }
@@ -146,13 +146,18 @@
         ],
         "PreToolUse": [
             {
-                "matcher": "Bash",
+                "matcher": "Bash|PowerShell",
                 "hooks": [
                     {
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/protect-main.sh\"",
                         "timeout": 15
-                    },
+                    }
+                ]
+            },
+            {
+                "matcher": "Bash",
+                "hooks": [
                     {
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-issue-labels.sh\"",
