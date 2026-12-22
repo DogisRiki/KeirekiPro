@@ -193,7 +193,7 @@ func (h *authHandlers) ResendEmailVerificationForLogin(
 	return authNoBody(http.StatusNoContent), nil
 }
 
-// RequestPasswordReset は、パスワードの再設定のメールを送る。204 で答える。
+// RequestPasswordReset は、パスワードの再設定を受け付ける。メールを送り終えるのを待たずに、204 で答える。
 func (h *authHandlers) RequestPasswordReset(
 	ctx context.Context, req gen.RequestPasswordResetRequestObject,
 ) (gen.RequestPasswordResetResponseObject, error) {
