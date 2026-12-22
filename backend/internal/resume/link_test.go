@@ -16,6 +16,7 @@ func checkLinkCases(t *testing.T, name string, fn func(string) bool, cases []lin
 	}
 }
 
+// TestIsHTTPSLink は、入力の検査が、スキームが https でホスト名のある URL だけを通すことを確かめる。
 func TestIsHTTPSLink(t *testing.T) {
 	checkLinkCases(t, "isHTTPSLink", isHTTPSLink, []linkCase{
 		{input: "", want: true},
@@ -77,6 +78,8 @@ func TestIsHTTPSLink(t *testing.T) {
 	})
 }
 
+// TestHasHTTPSScheme は、戻しの検査が、英字の大文字と小文字を区別せずに https: で始まるリンクを通し、
+// 前に付いた url: を除いてから確かめることを確かめる。
 func TestHasHTTPSScheme(t *testing.T) {
 	checkLinkCases(t, "hasHTTPSScheme", hasHTTPSScheme, []linkCase{
 		{input: "https://example.com", want: true},

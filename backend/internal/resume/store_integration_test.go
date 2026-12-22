@@ -132,6 +132,8 @@ func assertResume(t *testing.T, got, want Resume) {
 	}
 }
 
+// TestStore_RoundTrip は、経歴書と6つの欄の項目を書いて読み直すと同じ値になることと、前の版が書いた行と同じ表と値の形で
+// 書くことを確かめる。
 func TestStore_RoundTrip(t *testing.T) {
 	userID := insertTestUser(t)
 	r := fullResume(userID)
@@ -632,6 +634,8 @@ func TestStore_TechStackColumns(t *testing.T) {
 	assertResume(t, mustFind(t, userID, r.ID), sorted(r))
 }
 
+// TestStoreIntegration_UserExists は、利用者が居るかの問い合わせが、居る利用者に true を、
+// 退会して行が消えた利用者と、もとから居ない ID に false を返すことを確かめる。
 func TestStoreIntegration_UserExists(t *testing.T) {
 	ctx := t.Context()
 	s := testStore()

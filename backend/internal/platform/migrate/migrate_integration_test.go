@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// Flyway が開発環境のデータベースに書いた V1〜V7 の履歴と同じ行を、testcontainers-go の Postgres に作り、
+// Go 版が ValidateOnly で同じ履歴を引き継ぎ、V8 を未適用の版として返すことを確かめる。
 func TestValidateOnly_FlywayWrittenHistory(t *testing.T) {
 	pool := newDatabase(t)
 	writeFlywayHistory(t, pool, flywayHistory)
@@ -25,6 +27,9 @@ func TestValidateOnly_FlywayWrittenHistory(t *testing.T) {
 	}
 }
 
+// 空のデータベースに、backend のモジュールに埋め込んだ V1〜V8 を Apply で適用し、ValidateOnly で同じ履歴を確かめられることを確かめる。
+// 続けて、V9 を足したファイルで Apply を動かし、履歴の続きとして V9 だけを適用することを確かめる。
+// Flyway が書いた V1〜V7 の履歴の続きとしては、V8 と V9 の2つを適用することを確かめる。
 func TestApply_EmptyDBThenValidate(t *testing.T) {
 	pool := newDatabase(t)
 
@@ -130,6 +135,7 @@ func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated,
 	}
 }
 
+// V8 が、今いる利用者を管理者からの重要な連絡でないメールを受け取る設定にすることを確かめる。
 func TestApply_V8OptsInExistingUsers(t *testing.T) {
 	t.Run("V7 までで作った利用者の admin_mail_opt_in が V8 のあとに真になる", func(t *testing.T) {
 		pool := newDatabase(t)
@@ -154,6 +160,7 @@ func TestApply_V8OptsInExistingUsers(t *testing.T) {
 	})
 }
 
+// V8 の表が、利用者を消しても送った記録の行を残し、利用者の欄だけを NULL にすることを確かめる。
 func TestApply_V8KeepsRowsOfDeletedUsers(t *testing.T) {
 	t.Run("利用者を消すと宛先の行と送信の行の利用者の欄が NULL になり、行が残る", func(t *testing.T) {
 		pool := newDatabase(t)

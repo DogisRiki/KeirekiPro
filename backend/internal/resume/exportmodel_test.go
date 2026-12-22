@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+// TestExportModel_Formats は、出力のモデルの日付と期間の書き方と、作業の工程の並びと、技術スタックの並びと、
+// 値の無い欄の扱いが、期待の値と同じになることを確かめる。
 func TestExportModel_Formats(t *testing.T) {
 	ym := func(y int, m time.Month) YearMonth { return YearMonth{Year: y, Month: m} }
 	active := func(y int, m time.Month) Period { return Period{StartDate: ym(y, m), Active: true} }

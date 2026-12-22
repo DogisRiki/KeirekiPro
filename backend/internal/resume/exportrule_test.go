@@ -36,6 +36,8 @@ func ruleError(lead string, missing ...string) string {
 	return lead + "\n- " + strings.Join(missing, "\n- ")
 }
 
+// TestExportRule_EachMissing は、8つの足りないもののそれぞれと、すべてが足りないときに、
+// 表の文言が表の順に並ぶことを確かめる。
 func TestExportRule_EachMissing(t *testing.T) {
 	blank := " \t　"
 	cases := []struct {
@@ -94,6 +96,8 @@ func TestExportRule_EachMissing(t *testing.T) {
 	}
 }
 
+// TestExportRule_LeadingSentence は、出力の前提を満たさない経歴書の誤りの文言が、inline では PDF のプレビューの文で、
+// attachment と設定を付けない出力では出力できない文で始まり、足りないものごとに改行と「- 」と文言が続くことを確かめる。前提を満たす経歴書には誤りを返さないことも確かめる。
 func TestExportRule_LeadingSentence(t *testing.T) {
 	noCareers := exportReadyResume()
 	noCareers.Careers = nil

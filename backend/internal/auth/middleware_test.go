@@ -122,6 +122,8 @@ func TestRequireLogin_NoUser401(t *testing.T) {
 	}
 }
 
+// TestRequireLogin_AdminForbidden は、/api/admin の下の要求を、役割 ADMIN の無い利用者なら、
+// 決まった本文と Content-Type の 403 で断ることを確かめる。
 func TestRequireLogin_AdminForbidden(t *testing.T) {
 	id := uuid.MustParse(testUserID)
 	cases := []struct {
@@ -203,6 +205,7 @@ func TestIdentify_SkipsAuthPathsAndOptions(t *testing.T) {
 	}
 }
 
+// TestIdentify_NoCookie は、Cookie accessToken が無ければ、利用者の無い要求として次に渡し、Cookie を消さないことを確かめる。
 func TestIdentify_NoCookie(t *testing.T) {
 	svc := newTokenService(time.Date(2026, 11, 11, 4, 0, 0, 0, time.UTC))
 	var p passed

@@ -154,6 +154,7 @@ func newTestS3(t *testing.T) *s3.Client {
 	return clients.S3
 }
 
+// TestIntegrationSetup は、TestMain が、利用者の処理の結合テストの土台を用意してあることを確かめる。
 func TestIntegrationSetup(t *testing.T) {
 	t.Run("退会で消す表と認証の表がある", func(t *testing.T) {
 		for _, table := range []string{

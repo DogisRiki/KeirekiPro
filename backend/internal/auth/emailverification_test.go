@@ -167,6 +167,7 @@ func samplePayload(drop string, extra ...string) string {
 	return "{" + strings.Join(out, ",") + "}"
 }
 
+// TestEmailVerificationToken_ReadRejects は、署名か項目が合わない値を読まないことを確かめる。
 func TestEmailVerificationToken_ReadRejects(t *testing.T) {
 	now := time.Unix(javaSampleIssuedAt+60, 0)
 	svc := newEmailVerificationTokenService(now)
@@ -248,6 +249,8 @@ func TestEmailVerificationToken_ReadAccepts(t *testing.T) {
 	}
 }
 
+// TestEmailVerificationToken_PurposeValidity は、目的ごとのリンクの有効な時間が、パスワードの再設定では10分、
+// ほかの目的では24時間であり、知らない目的を知らないとすることを確かめる。
 func TestEmailVerificationToken_PurposeValidity(t *testing.T) {
 	cases := []struct {
 		purpose emailVerificationPurpose
@@ -267,6 +270,8 @@ func TestEmailVerificationToken_PurposeValidity(t *testing.T) {
 	}
 }
 
+// TestEmailVerificationToken_LifetimeText は、リンクの有効な時間の文が、分の端数が無ければ時間で、
+// あれば分で書かれることを確かめる。秒の端数は切り捨てる。
 func TestEmailVerificationToken_LifetimeText(t *testing.T) {
 	cases := []struct {
 		d    time.Duration
@@ -302,6 +307,8 @@ func TestEmailVerificationComplete_IntegrityViolationCodes(t *testing.T) {
 	}
 }
 
+// TestEmailVerificationComplete_LeftToCaller は、目的が PASSWORD_RESET と REGISTRATION のリンクの書き換えを、
+// 呼び出し元に任せ、書き換えずに誤りを返すことを確かめる。
 func TestEmailVerificationComplete_LeftToCaller(t *testing.T) {
 	s := newEmailVerificationTokenService(time.Unix(javaSampleIssuedAt, 0))
 	for _, p := range []emailVerificationPurpose{purposePasswordReset, purposeRegistration, "UNKNOWN"} {

@@ -27,6 +27,8 @@ func rolesOf(t *testing.T, id uuid.UUID) []string {
 	return names
 }
 
+// 2段階認証が有効な利用者に ADMIN を付け、同じメールアドレスでもう一度呼ぶと、二重に付けずに成功することを確かめる。
+// 付けたあとは、その利用者が管理者としてログインできることも確かめる。
 func TestGrantAdmin_GrantsOnceToTwoFactorUser(t *testing.T) {
 	email := "grant-" + uuid.NewString() + "@example.com"
 	id := insertAccount(t, testAccount{email: email, hash: hashOf(t, javaSamplePhrase), twoFactor: true, verified: true, roles: []string{"USER"}, version: 0})
@@ -58,6 +60,7 @@ func TestGrantAdmin_GrantsOnceToTwoFactorUser(t *testing.T) {
 	}
 }
 
+// すでに ADMIN を持つ利用者は、2段階認証の有無を見ずに、何も変えずに成功することを確かめる。
 func TestGrantAdmin_AlreadyAdminIsUnchanged(t *testing.T) {
 	email := "admin-" + uuid.NewString() + "@example.com"
 	id := insertAccount(t, testAccount{email: email, roles: []string{"ADMIN"}, version: -1})
@@ -74,6 +77,7 @@ func TestGrantAdmin_AlreadyAdminIsUnchanged(t *testing.T) {
 	}
 }
 
+// 管理者にできない利用者では、決まった誤りを返し、役割を変えず、誤りの文にメールアドレスを書かないことを確かめる。
 func TestGrantAdmin_RefusesWithoutChange(t *testing.T) {
 	twoFactorOff := "off-" + uuid.NewString() + "@example.com"
 	offID := insertAccount(t, testAccount{email: twoFactorOff, hash: hashOf(t, javaSamplePhrase), verified: true, roles: []string{"USER"}, version: -1})
@@ -107,6 +111,7 @@ func TestGrantAdmin_RefusesWithoutChange(t *testing.T) {
 	}
 }
 
+// データベースを使えないときは、誤りを返し、役割を付けたことにしないことを確かめる。
 func TestGrantAdmin_DatabaseError(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

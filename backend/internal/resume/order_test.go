@@ -65,6 +65,8 @@ var (
 	tieHigh = uuid.MustParse("80000000-0000-4000-8000-000000000001")
 )
 
+// TestSortEntries_Periods は、職歴とプロジェクトを、継続中の期間を先に、開始の年月の新しい順に並べ、
+// 継続中でない期間を終了の年月の新しい順に、終了の年月が同じなら開始の年月の新しい順に並べ、期間が同じなら ID の順に並べることを確かめる。
 func TestSortEntries_Periods(t *testing.T) {
 	periods := []struct {
 		id     uuid.UUID
@@ -90,6 +92,7 @@ func TestSortEntries_Periods(t *testing.T) {
 		func(r *Resume, e []Project) { r.Projects = e }, func(r Resume) []Project { return r.Projects }, func(e Project) uuid.UUID { return e.ID })
 }
 
+// TestSortEntries_Certifications は、資格を、取得の年月の新しい順に並べ、取得の年月が同じなら ID の順に並べることを確かめる。
 func TestSortEntries_Certifications(t *testing.T) {
 	want := []Certification{
 		{ID: orderID(1), Date: YearMonth{Year: 2022, Month: 4}},
@@ -106,6 +109,8 @@ func TestSortEntries_Certifications(t *testing.T) {
 // nameOrder は、名前を Go の日本語の並べ方(golang.org/x/text/collate)で並べた順である。
 var nameOrder = []string{"1番", "abc", "ABC", "github", "GitHub", "Zenn", "ｱｲｳ", "あいう", "アイウ", "漢字"}
 
+// TestSortEntries_Names は、ポートフォリオと SNS を名前の、自己PR を題の、日本語の並べ方の順に並べ、
+// 名前か題が同じなら ID の順に並べることを確かめる。
 func TestSortEntries_Names(t *testing.T) {
 	var portfolios []Portfolio
 	var sns []SnsPlatform
@@ -129,6 +134,8 @@ func TestSortEntries_Names(t *testing.T) {
 		func(e SelfPromotion) uuid.UUID { return e.ID })
 }
 
+// TestOrder_EndDateMissing は、継続中でない職歴とプロジェクトに終了の年月が無いとき、
+// 終了の年月が無い項目を後ろに並べ、2つとも無ければ開始の年月の新しい順に並べることを確かめる。
 func TestOrder_EndDateMissing(t *testing.T) {
 	idA := uuid.MustParse("00000000-0000-4000-8000-00000000000a")
 	idB := uuid.MustParse("00000000-0000-4000-8000-00000000000b")

@@ -49,6 +49,8 @@ func noticeOperations() []adminOperation {
 	}
 }
 
+// /api/public/notices は、ログインしていない人にも答え、読んだ記録の処理を呼ばないことを確かめる。
+// /api/notices の下は、ログインしていない人には 401 で、処理を呼ばない。
 func TestNotices_PublicWithoutLogin(t *testing.T) {
 	sent := time.Date(2027, 3, 31, 1, 2, 3, 0, time.UTC)
 	svc := &fakeAnnouncements{public: []announcement.Notice{{
@@ -71,6 +73,7 @@ func TestNotices_PublicWithoutLogin(t *testing.T) {
 	}
 }
 
+// ログインしている利用者のお知らせの各操作は、その利用者の ID で処理を1つだけ呼び、決まった状態の番号で答えることを確かめる。
 func TestNotices_Operations(t *testing.T) {
 	for _, op := range noticeOperations() {
 		svc := &fakeAnnouncements{}
@@ -99,6 +102,7 @@ func TestNotices_GetDoesNotMarkRead(t *testing.T) {
 	}
 }
 
+// 利用者に出せないお知らせは、中身を読む操作も読んだ記録の操作も 404 で答えることを確かめる。
 func TestNotices_NotFound(t *testing.T) {
 	notFound := &announcement.Error{Status: http.StatusNotFound, Message: "お知らせが見つかりません。"}
 	id := sampleNoticeID.String()
@@ -115,6 +119,7 @@ func TestNotices_NotFound(t *testing.T) {
 	}
 }
 
+// お知らせの一覧は page と size を省くと0と20で処理を呼び、範囲の外なら処理を呼ばずに 400 で答えることを確かめる。
 func TestNotices_PageParams(t *testing.T) {
 	user := noticeUserID.String()
 	for _, tc := range []struct {
@@ -141,6 +146,7 @@ func TestNotices_PageParams(t *testing.T) {
 	}
 }
 
+// お知らせの一覧と読んでいない数と中身を、答えの本文の形に詰め替え、日時に +09:00 を付けることを確かめる。
 func TestNotices_ResponseBodies(t *testing.T) {
 	id, other := sampleNoticeID, uuid.MustParse("3b2a1908-7f6e-4d4c-8b3a-29180f7e6d5c")
 	sent := time.Date(2027, 3, 31, 1, 2, 3, 0, time.UTC)
@@ -182,6 +188,7 @@ func TestNotices_ResponseBodies(t *testing.T) {
 	}
 }
 
+// Service が想定外の誤りを返したときは、お知らせのどの操作も 500 で答えることを確かめる。
 func TestNotices_UnexpectedErrors(t *testing.T) {
 	ops := append(noticeOperations(), adminOperation{http.MethodGet, "/api/public/notices", "", http.StatusOK, []string{"PublicNotices()"}})
 	for _, op := range ops {
@@ -197,6 +204,8 @@ func TestNotices_UnexpectedErrors(t *testing.T) {
 	}
 }
 
+// ログインした利用者の ID が context に無いときは、ログインの要るお知らせの操作が、処理を呼ばずに errNoLoginUser を
+// 返すことを確かめる。
 func TestNotices_NoLoginUser(t *testing.T) {
 	svc := &fakeAnnouncements{}
 	h := newAnnouncementHandlers(svc)

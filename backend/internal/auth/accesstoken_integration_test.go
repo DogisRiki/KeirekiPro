@@ -87,6 +87,8 @@ func decodeSegment(t *testing.T, segment string) []byte {
 	return b
 }
 
+// TestAccessToken_HeaderAndClaims は、発行した値のヘッダと項目の形を確かめる。
+// 形は、Java 版が発行した値と同じである。そのため、Java 版が発行した値も読める。
 func TestAccessToken_HeaderAndClaims(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 700_000_000, time.UTC)
 	cases := []struct {
@@ -188,6 +190,8 @@ func TestAccessToken_ExpiresIn10Minutes(t *testing.T) {
 	}
 }
 
+// TestAccessToken_RejectsOldVersion は、世代の番号を上げたあと、上げる前に発行した値を断り、
+// 上げたあとに発行した値を受け付けることを確かめる。
 func TestAccessToken_RejectsOldVersion(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	svc := newDBTokenService(now)
@@ -250,6 +254,8 @@ func TestAccessToken_RejectsOldVersion(t *testing.T) {
 	}
 }
 
+// TestAccessToken_BumpTokenVersion は、世代の番号を1つ上げ、updated_at を東京の時刻で書くこと、
+// 行が無ければ何もしないこと、トランザクションの中でも呼べることを確かめる。
 func TestAccessToken_BumpTokenVersion(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 123_456_000, time.UTC)
 	svc := newDBTokenService(now)

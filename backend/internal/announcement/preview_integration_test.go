@@ -48,6 +48,7 @@ func countUsers(t *testing.T, where string) int {
 	return n
 }
 
+// 送る前の人数と宛先の見本を確かめる。
 func TestPreview(t *testing.T) {
 	ctx := context.Background()
 
@@ -238,6 +239,7 @@ func TestPreview(t *testing.T) {
 	})
 }
 
+// 宛先1人に届く形を確かめる。
 func TestPreviewRender(t *testing.T) {
 	ctx := context.Background()
 

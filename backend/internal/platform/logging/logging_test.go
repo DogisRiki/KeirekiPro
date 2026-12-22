@@ -57,6 +57,7 @@ func testService() Service {
 	return Service{Name: "keirekipro", Environment: "prod", Version: "abc123"}
 }
 
+// 点を含む項目の名前が、ECS の形の入れ子のオブジェクトになることを確かめる。
 func TestHandler_ECSFieldNames(t *testing.T) {
 	var buf bytes.Buffer
 	logger := Named(New(&buf, Options{Service: testService()}), "auth")
@@ -187,6 +188,7 @@ func TestHandler_ECSFieldNames(t *testing.T) {
 	})
 }
 
+// 誤りを、ECS の error.type と error.message と error.stack_trace で書くことを確かめる。
 func TestHandler_ErrorFields(t *testing.T) {
 	var buf bytes.Buffer
 	logger := New(&buf, Options{Service: testService()})

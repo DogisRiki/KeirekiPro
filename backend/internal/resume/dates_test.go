@@ -220,6 +220,7 @@ func checkDateTests(t *testing.T, tests []dateTest, read func(string) dateResult
 	}
 }
 
+// TestDates は、年月と日付の書き方の答えが表と同じになることを確かめる。
 func TestDates(t *testing.T) {
 	t.Run("年月", func(t *testing.T) {
 		checkDateTests(t, yearMonthTests, func(input string) dateResult {

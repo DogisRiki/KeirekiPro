@@ -144,6 +144,7 @@ func TestErrors_Constructors(t *testing.T) {
 	}
 }
 
+// TestErrors_BackupMessages は、戻しの2つの文言の字が、want の文字列と同じことを確かめる。
 func TestErrors_BackupMessages(t *testing.T) {
 	tests := []struct {
 		name string

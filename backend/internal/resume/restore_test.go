@@ -252,6 +252,8 @@ func TestBuildRestored_LaxRules(t *testing.T) {
 	}
 }
 
+// TestBuildRestored_Limits は、6つの欄の項目の数、リンクの長さ、技術スタックの名前の数と長さが、上限ちょうどの経歴書を
+// buildRestored が戻し、上限を1つ超える経歴書を断ることを確かめる。
 func TestBuildRestored_Limits(t *testing.T) {
 	const linkPrefix = "https://example.com/"
 	link := func(n int) *string { return ptr(linkPrefix + strings.Repeat("a", n-len(linkPrefix))) }
@@ -308,6 +310,8 @@ func repeatEntry[E any](e *E, n int) []*E {
 	return out
 }
 
+// TestBuildRestored_Defaults は、ファイルの中に無い欄と値を、buildRestored が補うことを確かめる。
+// 本文は readRestoreFile で読み、読んだ経歴書を buildRestored に渡す。
 func TestBuildRestored_Defaults(t *testing.T) {
 	restore := func(t *testing.T, resume string) Resume {
 		t.Helper()
@@ -371,6 +375,8 @@ func TestBuildRestored_Defaults(t *testing.T) {
 	})
 }
 
+// TestBuildRestored_SortsEntries は、buildRestored が、6つの欄の項目を、経歴書を読み出すときと同じ sortEntries の順に並べることを
+// 確かめる。
 func TestBuildRestored_SortsEntries(t *testing.T) {
 	r := validRestore()
 	career := func(name string, start, end jsonYearMonth) *rsCareer {

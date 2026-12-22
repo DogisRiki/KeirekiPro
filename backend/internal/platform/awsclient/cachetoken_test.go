@@ -32,6 +32,7 @@ func TestCacheToken(t *testing.T) {
 	}
 }
 
+// AWS の認証を読めないときに、その誤りを返すことを確かめる。
 func TestCacheToken_CredentialsError(t *testing.T) {
 	broken := errors.New("認証を読めない")
 	signer := newCacheTokenSigner(aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {

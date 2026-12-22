@@ -143,6 +143,9 @@ func wantStatusError(t *testing.T, err error, status int, message string, kind E
 	}
 }
 
+// TestLogin_Success は、2段階認証の無い利用者が、$2a の形のハッシュのパスワードでログインすると、
+// 役割 USER を持つログインの状態の値と、今の世代の番号のログインを続けるための値が発行され、
+// メールが送られないことを確かめる。
 func TestLogin_Success(t *testing.T) {
 	s, _, mailer := newLoginService(t)
 	email := uniqueEmail()
@@ -171,6 +174,9 @@ func TestLogin_Success(t *testing.T) {
 	wantSession(t, s, res.Session, id2, []string{}, 0)
 }
 
+// TestVerifyTwoFactor_Success は、2段階認証が有効な利用者のログインが、ログインの状態の値を発行せずに
+// 確認のコードのメールを送って途中の記録の値を返し、そのコードの確認が通ると、途中の記録と確認のコードを消して
+// ログインの状態の値2つを発行することを確かめる。値の役割は USER、ADMIN の順に並ぶ。
 func TestVerifyTwoFactor_Success(t *testing.T) {
 	s, client, mailer := newLoginService(t)
 	email := uniqueEmail()
@@ -208,6 +214,8 @@ func TestVerifyTwoFactor_Success(t *testing.T) {
 	wantBusinessError(t, err, MessageInvalidTwoFactorSession)
 }
 
+// TestVerifyTwoFactor_Rejects は、途中の記録の値が空のときと、確認のコードが違うときに断ることと、
+// 利用者が居ないときは、途中の記録と確認のコードを消してから MessageUserInfoUnavailable で断ることを確かめる。
 func TestVerifyTwoFactor_Rejects(t *testing.T) {
 	s, client, _ := newLoginService(t)
 
@@ -231,6 +239,9 @@ func TestVerifyTwoFactor_Rejects(t *testing.T) {
 	}
 }
 
+// TestLogin_NoAccountAndWrongPasswordSameError は、アカウントが無いときと、パスワードが違うときと、
+// パスワードを持たない利用者のときに、同じ誤りで断ることと、確認の済んでいない利用者でも、パスワードが違えば
+// 同じ誤りになることを確かめる。
 func TestLogin_NoAccountAndWrongPasswordSameError(t *testing.T) {
 	s, _, _ := newLoginService(t)
 	verified := uniqueEmail()
@@ -258,6 +269,10 @@ func TestLogin_NoAccountAndWrongPasswordSameError(t *testing.T) {
 	}
 }
 
+// TestLogin_RejectsInvalidAccount は、保存された利用者の行を読むときの確かめに反する利用者を、
+// パスワードを照らす前に 400 で断り、ログインの状態の値と確認のコードを発行しないことを確かめる。
+// 2段階認証が無効な管理者と、2段階認証が有効でパスワードの無い利用者は、ログインで断る。2段階認証の確認の
+// あいだに、2段階認証が無効になった管理者と、メールアドレスが無くなった利用者は、確認で断る。
 func TestLogin_RejectsInvalidAccount(t *testing.T) {
 	s, _, mailer := newLoginService(t)
 	adminEmail := uniqueEmail()
@@ -303,6 +318,8 @@ func TestLogin_RejectsInvalidAccount(t *testing.T) {
 	}
 }
 
+// TestLogin_UnverifiedAccount409 は、メールアドレスの確認が済んでいない利用者は、パスワードが合えば、
+// 2段階認証が有効でも確認のコードを送らずに、409 の UNVERIFIED_ACCOUNT_EMAIL で断ることを確かめる。
 func TestLogin_UnverifiedAccount409(t *testing.T) {
 	s, client, mailer := newLoginService(t)
 	email := uniqueEmail()
@@ -315,6 +332,8 @@ func TestLogin_UnverifiedAccount409(t *testing.T) {
 	}
 }
 
+// TestLogin_SameErrorWithoutMatch は、アカウントが無いとき、登録を終えていないとき、アカウントにパスワードが無いとき、
+// パスワードが違うときに、ログインが同じ誤りを返すことを確かめる。
 func TestLogin_SameErrorWithoutMatch(t *testing.T) {
 	s, client, _ := newEmailVerificationService(t, completionNow, nil)
 	requested := uniqueEmail()
@@ -346,6 +365,8 @@ func TestLogin_UnmatchableHash(t *testing.T) {
 	}
 }
 
+// TestLogin_PasswordMatches は、パスワードとハッシュを bcrypt で照らすことと、Java 版が
+// 作ったハッシュも照らせることと、bcrypt の形として読めないハッシュでは照らせない誤りを返すことを確かめる。
 func TestLogin_PasswordMatches(t *testing.T) {
 	body := strings.TrimPrefix(javaBcryptSample, "$2a$10$")
 	long72 := strings.Repeat("a", 72)
@@ -389,6 +410,7 @@ func TestLogin_PasswordMatches(t *testing.T) {
 	}
 }
 
+// TestLogin_HashErrors は、照らせないハッシュのときに、ログインが、業務の誤りでない誤りを返すことを確かめる。
 func TestLogin_HashErrors(t *testing.T) {
 	s, _, _ := newLoginService(t)
 	bad := "$2a$03$" + strings.TrimPrefix(javaBcryptSample, "$2a$10$")
@@ -401,6 +423,8 @@ func TestLogin_HashErrors(t *testing.T) {
 	}
 }
 
+// TestRefresh_Success は、ログインを続けるための値から、値に結び付いた利用者と役割の、
+// 今の世代の番号のログインの状態の値が作られることを確かめる。
 func TestRefresh_Success(t *testing.T) {
 	s, _, _ := newLoginService(t)
 	email := uniqueEmail()
@@ -416,6 +440,8 @@ func TestRefresh_Success(t *testing.T) {
 	wantSession(t, s, SessionTokens{AccessToken: access, RefreshToken: res.Session.RefreshToken}, id, []string{"USER"}, 5)
 }
 
+// TestRefresh_RejectsOldVersion は、ログインを続けるための値の世代の番号が、今の世代の番号と違うときは、
+// 値を消してから 401 で断ることと、値が空か見つからないときも 401 で断ることを確かめる。
 func TestRefresh_RejectsOldVersion(t *testing.T) {
 	s, client, _ := newLoginService(t)
 	email := uniqueEmail()
@@ -443,6 +469,8 @@ func TestRefresh_RejectsOldVersion(t *testing.T) {
 	}
 }
 
+// TestLogout_Success は、ログアウトで、ログインを続けるための値が消え、世代の番号が上がって、
+// ログインの状態の値が使えなくなることを確かめる。
 func TestLogout_Success(t *testing.T) {
 	s, client, _ := newLoginService(t)
 	email := uniqueEmail()
@@ -466,6 +494,8 @@ func TestLogout_Success(t *testing.T) {
 	}
 }
 
+// TestLogout_InvalidatesAllSessions は、1つの端末のログアウトで、同じ利用者のほかの端末の
+// ログインを続けるための値とログインの状態の値も使えなくなることを確かめる。
 func TestLogout_InvalidatesAllSessions(t *testing.T) {
 	s, client, _ := newLoginService(t)
 	email := uniqueEmail()
@@ -493,6 +523,8 @@ func TestLogout_InvalidatesAllSessions(t *testing.T) {
 	}
 }
 
+// TestLogout_IdentifiesUser は、ログインを続けるための値が無いか見つからないときは、ログインの状態の値から
+// 利用者を特定することと、どちらからも特定できなければ、何も変えずに終えることを確かめる。
 func TestLogout_IdentifiesUser(t *testing.T) {
 	s, client, _ := newLoginService(t)
 	cases := []struct {
@@ -529,6 +561,7 @@ func TestLogout_IdentifiesUser(t *testing.T) {
 	}
 }
 
+// TestLogin_InfraErrors は、データベースか Redis を使えないときに、4つの操作が、業務の誤りでない誤りを返すことを確かめる。
 func TestLogin_InfraErrors(t *testing.T) {
 	s, _, _ := newLoginService(t)
 	email := uniqueEmail()

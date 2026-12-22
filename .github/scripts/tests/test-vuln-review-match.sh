@@ -99,7 +99,6 @@ main_commit() {
     git checkout -q pr
 }
 
-# main を PR のブランチに取り込む
 merge_main() { git merge -q --no-edit main >/dev/null || ng "テストの準備: main を取り込めない"; }
 
 mkdir -p backend/internal docs

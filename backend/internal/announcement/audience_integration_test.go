@@ -57,6 +57,7 @@ func assertIncludes(t *testing.T, label string, ids []uuid.UUID, in, out []testU
 	}
 }
 
+// Audience が、宛先ごとにメールを送るか、送らない理由を決め、お知らせを出す相手を決めることを確かめる。
 func TestAudience_Classify(t *testing.T) {
 	ok := makeUser(t, userSpec{Username: "送る"})
 	unverified := makeUser(t, userSpec{Username: "未確認", Unverified: true})
@@ -123,6 +124,7 @@ func TestAudience_Classify(t *testing.T) {
 	})
 }
 
+// 選んだ利用者が退会していたら、メールを送らず withdrawn にし、お知らせも出さないことを確かめる。
 func TestAudience_SelectedWithdrawn(t *testing.T) {
 	t.Run("選んだ利用者が退会していたら withdrawn にし、お知らせの宛先にしない", func(t *testing.T) {
 		alive := makeUser(t, userSpec{Username: "残った利用者"})
@@ -144,6 +146,7 @@ func TestAudience_SelectedWithdrawn(t *testing.T) {
 	})
 }
 
+// 送り先の決め方「条件で絞った利用者」で、条件が宛先を絞ることを確かめる。
 func TestAudience_Filter(t *testing.T) {
 	t.Run("resume_count の has と none で宛先が絞られる", func(t *testing.T) {
 		with := makeUser(t, userSpec{Username: "経歴書あり", Resumes: 2})
@@ -170,6 +173,7 @@ func TestAudience_Filter(t *testing.T) {
 	})
 }
 
+// 管理者が送り先の利用者を名前かメールアドレスで探せることを確かめる。
 func TestSearchUsers(t *testing.T) {
 	svc := New(Deps{Pool: testPool, Catalog: testCatalog()})
 

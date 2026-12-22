@@ -16,6 +16,7 @@ var allVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8"}
 
 const v8Script = "V8__create_announcement_tables.sql"
 
+// 埋め込んだファイルの始めの V1〜V7 から計算した検査の値と版と説明が、Flyway が書いた値と同じであることを確かめる。
 func TestChecksum_V1toV7(t *testing.T) {
 	migrations, err := loadMigrations(migrationFS(t))
 	if err != nil {
@@ -35,6 +36,7 @@ func TestChecksum_V1toV7(t *testing.T) {
 	}
 }
 
+// 検査の値が、先頭の BOM と、改行の文字(LF、CRLF、CR)を数えないことを確かめる。
 func TestChecksum_IgnoresBOMAndLineBreaks(t *testing.T) {
 	want := checksum([]byte("CREATE TABLE a (id int);SELECT 1;"))
 	for _, content := range []string{
@@ -48,6 +50,7 @@ func TestChecksum_IgnoresBOMAndLineBreaks(t *testing.T) {
 	}
 }
 
+// ファイルの名前から、版と説明を取り出せることと、形の違う名前を断ることを確かめる。
 func TestDescription_FromFileName(t *testing.T) {
 	for _, tc := range []struct{ name, version, description string }{
 		{"V1__create_tables.sql", "1", "create tables"},
@@ -67,6 +70,7 @@ func TestDescription_FromFileName(t *testing.T) {
 	}
 }
 
+// 適用済みの版の検査の値が合わないとき、ValidateOnly が誤りを返すことを確かめる。
 func TestRun_ValidateOnly_ChecksumMismatch(t *testing.T) {
 	pool := newDatabase(t)
 	rows := slices.Clone(flywayHistory)
@@ -79,6 +83,7 @@ func TestRun_ValidateOnly_ChecksumMismatch(t *testing.T) {
 	}
 }
 
+// 履歴に success = false の行があるとき、ValidateOnly が誤りを返すことを確かめる。
 func TestRun_ValidateOnly_FailedRow(t *testing.T) {
 	pool := newDatabase(t)
 	rows := slices.Clone(flywayHistory)
@@ -91,6 +96,7 @@ func TestRun_ValidateOnly_FailedRow(t *testing.T) {
 	}
 }
 
+// 履歴にファイルに無い版の行があるとき、ValidateOnly が誤りを返すことを確かめる。
 func TestRun_ValidateOnly_UnknownVersion(t *testing.T) {
 	pool := newDatabase(t)
 	rows := append(slices.Clone(flywayHistory), historyFixture{
@@ -104,6 +110,7 @@ func TestRun_ValidateOnly_UnknownVersion(t *testing.T) {
 	}
 }
 
+// ValidateOnly が、未適用の版を報告するだけで、データベースに何も書かないことを確かめる。
 func TestRun_ValidateOnly_WritesNothing(t *testing.T) {
 	t.Run("履歴の表が無いとき", func(t *testing.T) {
 		pool := newDatabase(t)
@@ -213,6 +220,7 @@ func TestRun_Apply_EmptyDatabase(t *testing.T) {
 	}
 }
 
+// 同時に動かした複数の Apply が、pg_advisory_lock で1つずつ動き、同じファイルを2回適用しないことを確かめる。
 func TestRun_Apply_Concurrent(t *testing.T) {
 	pool := newDatabase(t)
 	files := migrationFS(t)
@@ -244,6 +252,7 @@ func TestRun_Apply_Concurrent(t *testing.T) {
 	}
 }
 
+// 動かし方とファイルと履歴の行が扱えない形のとき、Run が何も書かずに誤りを返すことを確かめる。
 func TestRun_RejectsInvalidInput(t *testing.T) {
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -286,6 +295,7 @@ func TestRun_RejectsInvalidInput(t *testing.T) {
 	}
 }
 
+// 適用に失敗したファイルの変更と履歴の行が、どちらも残らないことを確かめる。
 func TestRun_Apply_BrokenFileWritesNoRow(t *testing.T) {
 	pool := newDatabase(t)
 	files := fstest.MapFS{

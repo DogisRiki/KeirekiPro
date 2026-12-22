@@ -54,6 +54,7 @@ var idPathTests = []struct {
 	{"1b4e28ba2-fa1-11d2-883f-0016d3cca427", ""},
 }
 
+// TestParseID は、経路の値を parseID が uuid.Parse で読み、小文字の形の ID にすることを確かめる。
 func TestParseID(t *testing.T) {
 	for _, tt := range idPathTests {
 		got := ""

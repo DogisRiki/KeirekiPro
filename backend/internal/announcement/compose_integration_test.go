@@ -73,6 +73,7 @@ func assertStatusError(t *testing.T, label string, err error, status int) {
 	}
 }
 
+// 送信を作る処理を確かめる。
 func TestCreate(t *testing.T) {
 	ctx := context.Background()
 
@@ -247,6 +248,7 @@ func TestCreate(t *testing.T) {
 	})
 }
 
+// 予約を取り消す処理を確かめる。
 func TestCancel(t *testing.T) {
 	ctx := context.Background()
 
@@ -316,6 +318,7 @@ func TestCancel(t *testing.T) {
 	})
 }
 
+// お知らせを取り下げる処理を確かめる。
 func TestWithdrawNotice(t *testing.T) {
 	ctx := context.Background()
 

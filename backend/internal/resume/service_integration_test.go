@@ -46,6 +46,7 @@ func queryNames(t *testing.T, sql string, args ...any) []string {
 	return append(make([]string, 0, len(names)), names...)
 }
 
+// TestService_MastersListNames は、資格と SNS のマスタの名前を、表に入っている並びのまま返すことを確かめる。
 func TestService_MastersListNames(t *testing.T) {
 	svc := New(Deps{Pool: testPool})
 	for _, c := range []struct {
@@ -137,6 +138,9 @@ func techStackKeys(m *TechStackMaster) map[[2]string]*[]string {
 	}
 }
 
+// TestService_MastersTechStacks は、技術スタックのマスタの名前を、大分類と小分類の組ごとに答えの小分類に振り分け、
+// 対応の無い小分類と大分類の行を捨てることを確かめる。
+// 35の組のそれぞれと、対応の無い2つの組に、テストの名前を1つずつ足してから読む。足した行は、テストの終わりに消す。
 func TestService_MastersTechStacks(t *testing.T) {
 	keys := techStackKeys(&TechStackMaster{})
 	if len(keys) != 35 {
@@ -255,6 +259,7 @@ func assertResumeNotFound(t *testing.T, err error) {
 
 var unreadableIDs = []string{"", "abc", "00000000-0000-0000-0000-00000000000g", "00000000-0000-0000-0000-0000000000001"}
 
+// TestService_ListResumes は、利用者の経歴書だけを作成の日時の順に返し、項目を読まないことを確かめる。
 func TestService_ListResumes(t *testing.T) {
 	userID := insertTestUser(t)
 	svc := New(Deps{Pool: testPool})
@@ -300,6 +305,7 @@ func TestService_ListResumes(t *testing.T) {
 	}
 }
 
+// TestService_ListResumesDeletedUser は、退会してすでに居ない利用者の経歴書の一覧が、誤りでなく空の並びになることを確かめる。
 func TestService_ListResumesDeletedUser(t *testing.T) {
 	got, err := New(Deps{Pool: testPool}).ListResumes(t.Context(), uuid.New())
 	if err != nil {
@@ -310,6 +316,8 @@ func TestService_ListResumesDeletedUser(t *testing.T) {
 	}
 }
 
+// TestService_GetResume は、利用者の経歴書1件を6つの欄の項目と一緒に sortEntries の順で返し、
+// 無い経歴書と読めない ID に無い経歴書の誤りを返すことを確かめる。
 func TestService_GetResume(t *testing.T) {
 	userID := insertTestUser(t)
 	r := fullResume(userID)
@@ -329,6 +337,7 @@ func TestService_GetResume(t *testing.T) {
 	}
 }
 
+// TestService_GetResumeOtherUser は、ほかの利用者の経歴書を返さず、無い経歴書と同じ誤りを返し、経歴書の行が残ることを確かめる。
 func TestService_GetResumeOtherUser(t *testing.T) {
 	owner := insertTestUser(t)
 	r := fullResume(owner)
@@ -341,6 +350,8 @@ func TestService_GetResumeOtherUser(t *testing.T) {
 	}
 }
 
+// TestService_DeleteResume は、利用者の経歴書を6つの欄の項目と技術スタックの行と一緒に消し、
+// 無い経歴書と読めない ID に無い経歴書の誤りを返すことを確かめる。
 func TestService_DeleteResume(t *testing.T) {
 	userID := insertTestUser(t)
 	r := fullResume(userID)
@@ -365,6 +376,7 @@ func TestService_DeleteResume(t *testing.T) {
 	assertResumeNotFound(t, svc.DeleteResume(t.Context(), userID, r.ID.String()))
 }
 
+// TestService_DeleteResumeOtherUser は、ほかの利用者の経歴書を消さず、無い経歴書と同じ誤りを返すことを確かめる。
 func TestService_DeleteResumeOtherUser(t *testing.T) {
 	owner := insertTestUser(t)
 	r := fullResume(owner)
@@ -427,6 +439,8 @@ func emptyResume(userID uuid.UUID, name string) Resume {
 	}
 }
 
+// TestService_CreateResume は、写さない作成が、名前と日本の今日の日付と空の項目の経歴書を作ることと、本文と入力欄と名前の決まりの
+// 誤りを返して何も書かないことを確かめる。
 func TestService_CreateResume(t *testing.T) {
 	userID := insertTestUser(t)
 	now := japanTime(2026, time.November, 14, 10, 23, 45, 0)
@@ -601,6 +615,8 @@ func stripIDs(r *Resume) {
 	sortEntries(r)
 }
 
+// TestService_CreateResumeCopyOverLimit は、技術スタックの名前の数が上限を超えるコピー元を写せず、項目 resumeId の誤りを返し、
+// 何も書かないことと、上限ちょうどのコピー元は写せることを確かめる。
 func TestService_CreateResumeCopyOverLimit(t *testing.T) {
 	svc := New(Deps{Pool: testPool})
 	for n, want := range map[int]int{techStackMaxNames: 2, techStackMaxNames + 1: 1} {
@@ -623,6 +639,7 @@ func TestService_CreateResumeCopyOverLimit(t *testing.T) {
 	}
 }
 
+// TestService_CreateResumeCopyOtherUser は、ほかの利用者の経歴書を写せず、無い経歴書と同じ誤りを返し、何も書かないことを確かめる。
 func TestService_CreateResumeCopyOtherUser(t *testing.T) {
 	owner := insertTestUser(t)
 	src := fullResume(owner)
@@ -640,6 +657,7 @@ func TestService_CreateResumeCopyOtherUser(t *testing.T) {
 	}
 }
 
+// TestService_CreateResumeDeletedUser は、退会してすでに居ない利用者の経歴書の作成が、無い経歴書と同じ誤りを返し、行を残さないことを確かめる。
 func TestService_CreateResumeDeletedUser(t *testing.T) {
 	userID := uuid.New()
 	svc := New(Deps{Pool: testPool})
@@ -655,6 +673,8 @@ func TestService_CreateResumeDeletedUser(t *testing.T) {
 	}
 }
 
+// TestService_CreateResumeJapanTime は、日本の時間帯でない時刻を返す Now を渡しても、作成と更新の日時を日本の時刻で書き、
+// 経歴書の日付を日本の日付で書くことを確かめる。
 func TestService_CreateResumeJapanTime(t *testing.T) {
 	userID := insertTestUser(t)
 	now := time.Date(2026, time.November, 14, 15, 30, 0, 0, time.UTC)
@@ -754,6 +774,7 @@ func TestService_UpdateResumeBasic(t *testing.T) {
 	}
 }
 
+// TestService_UpdateResumeBasicOtherUser は、ほかの利用者の経歴書の基本の情報を書き換えず、無い経歴書と同じ誤りを返すことを確かめる。
 func TestService_UpdateResumeBasicOtherUser(t *testing.T) {
 	owner := insertTestUser(t)
 	r := fullResume(owner)
@@ -1032,6 +1053,7 @@ func TestService_CareerOverlap(t *testing.T) {
 	assertResume(t, mustFind(t, userID, r.ID), sorted(r))
 }
 
+// TestService_CareerOtherUser は、ほかの利用者の経歴書の職歴を足しも書き換えも消しもせず、無い経歴書と同じ誤りを返すことを確かめる。
 func TestService_CareerOtherUser(t *testing.T) {
 	owner := insertTestUser(t)
 	r := fullResume(owner)
@@ -1050,6 +1072,7 @@ func TestService_CareerOtherUser(t *testing.T) {
 	assertResume(t, mustFind(t, owner, r.ID), sorted(r))
 }
 
+// TestService_CareerOfOtherResume は、経路の経歴書と別の経歴書の職歴を書き換えも消しもせず、無い職歴と同じ誤りを返すことを確かめる。
 func TestService_CareerOfOtherResume(t *testing.T) {
 	userID := insertTestUser(t)
 	r1, r2 := fullResume(userID), fullResume(userID)
@@ -1067,6 +1090,8 @@ func TestService_CareerOfOtherResume(t *testing.T) {
 	assertResume(t, mustFind(t, userID, r2.ID), sorted(r2))
 }
 
+// TestService_CareerCreateOtherUserAtLimit は、ほかの利用者の上限に達した経歴書への職歴の追加に、上限の誤りではなく無い経歴書の誤りを返し、
+// 持ち主の追加には上限の誤りを返すことを確かめる。
 func TestService_CareerCreateOtherUserAtLimit(t *testing.T) {
 	owner := insertTestUser(t)
 	r := emptyResume(owner, "経歴書")
@@ -1287,6 +1312,7 @@ func TestService_ProjectErrors(t *testing.T) {
 	assertResume(t, mustFind(t, userID, r.ID), sorted(r))
 }
 
+// TestService_ProjectOtherUser は、ほかの利用者の経歴書のプロジェクトを足しも書き換えも消しもせず、無い経歴書と同じ誤りを返すことを確かめる。
 func TestService_ProjectOtherUser(t *testing.T) {
 	owner := insertTestUser(t)
 	r := fullResume(owner)
@@ -1305,6 +1331,7 @@ func TestService_ProjectOtherUser(t *testing.T) {
 	assertResume(t, mustFind(t, owner, r.ID), sorted(r))
 }
 
+// TestService_ProjectOfOtherResume は、経路の経歴書と別の経歴書のプロジェクトを書き換えも消しもせず、無いプロジェクトと同じ誤りを返すことを確かめる。
 func TestService_ProjectOfOtherResume(t *testing.T) {
 	userID := insertTestUser(t)
 	r1, r2 := fullResume(userID), fullResume(userID)
@@ -1322,6 +1349,8 @@ func TestService_ProjectOfOtherResume(t *testing.T) {
 	assertResume(t, mustFind(t, userID, r2.ID), sorted(r2))
 }
 
+// TestService_ProjectCreateOtherUserAtLimit は、ほかの利用者の上限に達した経歴書へのプロジェクトの追加に、上限の誤りではなく無い経歴書の誤りを返し、
+// 持ち主の追加には上限の誤りを返すことを確かめる。
 func TestService_ProjectCreateOtherUserAtLimit(t *testing.T) {
 	owner := insertTestUser(t)
 	r := emptyResume(owner, "経歴書")
@@ -1715,76 +1744,100 @@ func entryUnreadableItemID[E any](t *testing.T, sec entrySection[E]) {
 	assertResume(t, mustFind(t, userID, r.ID), sorted(r))
 }
 
+// TestService_CertificationCreateUpdateDelete は、資格の追加と更新と削除を確かめる。
 func TestService_CertificationCreateUpdateDelete(t *testing.T) {
 	entryCreateUpdateDelete(t, certificationSection)
 }
 
+// TestService_CertificationErrors は、資格の変更の誤りの順を確かめる。
 func TestService_CertificationErrors(t *testing.T) { entryErrors(t, certificationSection) }
 
+// TestService_CertificationOtherUser は、ほかの利用者の経歴書の資格を変えないことを確かめる。
 func TestService_CertificationOtherUser(t *testing.T) { entryOtherUser(t, certificationSection) }
 
+// TestService_CertificationOfOtherResume は、別の経歴書の資格を変えないことを確かめる。
 func TestService_CertificationOfOtherResume(t *testing.T) {
 	entryOfOtherResume(t, certificationSection)
 }
 
+// TestService_CertificationCreateOtherUserAtLimit は、ほかの利用者の上限に達した経歴書への資格の追加を確かめる。
 func TestService_CertificationCreateOtherUserAtLimit(t *testing.T) {
 	entryCreateOtherUserAtLimit(t, certificationSection)
 }
 
+// TestService_CertificationUnreadableItemID は、資格の ID が読めない更新と削除を確かめる。
 func TestService_CertificationUnreadableItemID(t *testing.T) {
 	entryUnreadableItemID(t, certificationSection)
 }
 
+// TestService_PortfolioCreateUpdateDelete は、ポートフォリオの追加と更新と削除を確かめる。
 func TestService_PortfolioCreateUpdateDelete(t *testing.T) {
 	entryCreateUpdateDelete(t, portfolioSection)
 }
 
+// TestService_PortfolioErrors は、ポートフォリオの変更の誤りの順を確かめる。
 func TestService_PortfolioErrors(t *testing.T) { entryErrors(t, portfolioSection) }
 
+// TestService_PortfolioOtherUser は、ほかの利用者の経歴書のポートフォリオを変えないことを確かめる。
 func TestService_PortfolioOtherUser(t *testing.T) { entryOtherUser(t, portfolioSection) }
 
+// TestService_PortfolioOfOtherResume は、別の経歴書のポートフォリオを変えないことを確かめる。
 func TestService_PortfolioOfOtherResume(t *testing.T) { entryOfOtherResume(t, portfolioSection) }
 
+// TestService_PortfolioCreateOtherUserAtLimit は、ほかの利用者の上限に達した経歴書へのポートフォリオの追加を確かめる。
 func TestService_PortfolioCreateOtherUserAtLimit(t *testing.T) {
 	entryCreateOtherUserAtLimit(t, portfolioSection)
 }
 
+// TestService_PortfolioUnreadableItemID は、ポートフォリオの ID が読めない更新と削除を確かめる。
 func TestService_PortfolioUnreadableItemID(t *testing.T) { entryUnreadableItemID(t, portfolioSection) }
 
+// TestService_SnsPlatformCreateUpdateDelete は、SNS の追加と更新と削除を確かめる。
 func TestService_SnsPlatformCreateUpdateDelete(t *testing.T) {
 	entryCreateUpdateDelete(t, snsPlatformSection)
 }
 
+// TestService_SnsPlatformErrors は、SNS の変更の誤りの順を確かめる。
 func TestService_SnsPlatformErrors(t *testing.T) { entryErrors(t, snsPlatformSection) }
 
+// TestService_SnsPlatformOtherUser は、ほかの利用者の経歴書の SNS を変えないことを確かめる。
 func TestService_SnsPlatformOtherUser(t *testing.T) { entryOtherUser(t, snsPlatformSection) }
 
+// TestService_SnsPlatformOfOtherResume は、別の経歴書の SNS を変えないことを確かめる。
 func TestService_SnsPlatformOfOtherResume(t *testing.T) { entryOfOtherResume(t, snsPlatformSection) }
 
+// TestService_SnsPlatformCreateOtherUserAtLimit は、ほかの利用者の上限に達した経歴書への SNS の追加を確かめる。
 func TestService_SnsPlatformCreateOtherUserAtLimit(t *testing.T) {
 	entryCreateOtherUserAtLimit(t, snsPlatformSection)
 }
 
+// TestService_SnsPlatformUnreadableItemID は、SNS の ID が読めない更新と削除を確かめる。
 func TestService_SnsPlatformUnreadableItemID(t *testing.T) {
 	entryUnreadableItemID(t, snsPlatformSection)
 }
 
+// TestService_SelfPromotionCreateUpdateDelete は、自己PR の追加と更新と削除を確かめる。
 func TestService_SelfPromotionCreateUpdateDelete(t *testing.T) {
 	entryCreateUpdateDelete(t, selfPromotionSection)
 }
 
+// TestService_SelfPromotionErrors は、自己PR の変更の誤りの順を確かめる。
 func TestService_SelfPromotionErrors(t *testing.T) { entryErrors(t, selfPromotionSection) }
 
+// TestService_SelfPromotionOtherUser は、ほかの利用者の経歴書の自己PR を変えないことを確かめる。
 func TestService_SelfPromotionOtherUser(t *testing.T) { entryOtherUser(t, selfPromotionSection) }
 
+// TestService_SelfPromotionOfOtherResume は、別の経歴書の自己PR を変えないことを確かめる。
 func TestService_SelfPromotionOfOtherResume(t *testing.T) {
 	entryOfOtherResume(t, selfPromotionSection)
 }
 
+// TestService_SelfPromotionCreateOtherUserAtLimit は、ほかの利用者の上限に達した経歴書への自己PR の追加を確かめる。
 func TestService_SelfPromotionCreateOtherUserAtLimit(t *testing.T) {
 	entryCreateOtherUserAtLimit(t, selfPromotionSection)
 }
 
+// TestService_SelfPromotionUnreadableItemID は、自己PR の ID が読めない更新と削除を確かめる。
 func TestService_SelfPromotionUnreadableItemID(t *testing.T) {
 	entryUnreadableItemID(t, selfPromotionSection)
 }

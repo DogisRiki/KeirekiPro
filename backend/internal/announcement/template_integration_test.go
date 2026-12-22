@@ -42,6 +42,7 @@ func templateAuthors(t *testing.T, id uuid.UUID) (createdBy, updatedBy uuid.UUID
 	return createdBy, updatedBy
 }
 
+// テンプレートの作成、編集、削除、読み出しを確かめる。
 func TestTemplate(t *testing.T) {
 	ctx := context.Background()
 

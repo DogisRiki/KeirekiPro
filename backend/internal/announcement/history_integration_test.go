@@ -126,6 +126,7 @@ func summaryOf(t *testing.T, items []AnnouncementSummary, id uuid.UUID) Announce
 	return items[i]
 }
 
+// 送った記録の一覧と中身と宛先の一覧を確かめる。
 func TestHistory(t *testing.T) {
 	ctx := context.Background()
 

@@ -49,6 +49,7 @@ func field(record map[string]any, path string) any {
 	return current
 }
 
+// 誤りの本文が、{message, errors} と {message} の形であることを確かめる。
 func TestWriteError_Body(t *testing.T) {
 	rec := httptest.NewRecorder()
 	middleware.WriteError(rec, http.StatusBadRequest, middleware.MessageBadRequest)
@@ -65,6 +66,7 @@ func TestWriteError_Body(t *testing.T) {
 	}
 }
 
+// パニックを受け止めて 500 と決まった本文を返し、スタックを ERROR のログに書くことを確かめる。
 func TestRecover_PanicReturns500(t *testing.T) {
 	logs, logger := newLogger()
 	handler := middleware.Recover(logger)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -87,6 +89,7 @@ func TestRecover_PanicReturns500(t *testing.T) {
 	}
 }
 
+// 応答を書き始めたあとのパニックでは、本文を書き足さずにログだけを書くことを確かめる。
 func TestRecover_AfterWriteLogsOnly(t *testing.T) {
 	for name, write := range map[string]func(http.ResponseWriter){
 		"ヘッダを書いたあと": func(w http.ResponseWriter) { w.WriteHeader(http.StatusAccepted) },
@@ -110,6 +113,7 @@ func TestRecover_AfterWriteLogsOnly(t *testing.T) {
 	}
 }
 
+// net/http が応答を打ち切るためのパニックは、受け止めずに投げ直すことを確かめる。
 func TestRecover_RethrowsAbortHandler(t *testing.T) {
 	logs, logger := newLogger()
 	handler := middleware.Recover(logger)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -148,6 +152,7 @@ func requestLogged(t *testing.T, mux *http.ServeMux, method, path string) (*http
 	return nil, nil
 }
 
+// 要求のログに、メソッドと経路の型と、実際に返したステータスを書くことを確かめる。
 func TestRequestLog_MethodRouteStatus(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/resumes/{resumeId}", func(w http.ResponseWriter, _ *http.Request) {
@@ -182,6 +187,7 @@ func TestRequestLog_MethodRouteStatus(t *testing.T) {
 	}
 }
 
+// RequestLog の外で RecordRoute を使っても、経路の登録の表にそのまま渡すことを確かめる。
 func TestRecordRoute_WithoutRequestLog(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/body", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
@@ -192,6 +198,7 @@ func TestRecordRoute_WithoutRequestLog(t *testing.T) {
 	}
 }
 
+// 応答の書き手を包んでも、http.ResponseController で元の書き手の機能を使えることを確かめる。
 func TestWrappers_Unwrap(t *testing.T) {
 	_, logger := newLogger()
 	handler := middleware.Recover(logger)(middleware.RequestLog(logger)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

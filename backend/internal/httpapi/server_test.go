@@ -94,6 +94,7 @@ func assertBody(t *testing.T, rec *httptest.ResponseRecorder, status int, conten
 	}
 }
 
+// 要求のログに経路の型とステータスを書き、Cookie と要求の本文を書かないことを確かめる。
 func TestRequestLog_RouteAndStatus(t *testing.T) {
 	for _, tc := range []struct {
 		method, path, route, body string
@@ -125,6 +126,8 @@ func TestRequestLog_RouteAndStatus(t *testing.T) {
 	}
 }
 
+// 本文を読まない操作と、JSON のあとに余分な文字の続く本文でも、New が組み立てた受け口が、上限を超える本文に
+// 400 と {message, errors} を返すことを確かめる。
 func TestOversizedBodyReturns400MessageErrors(t *testing.T) {
 	for name, tc := range map[string]struct{ path, body string }{
 		"本文を読まない操作":     {"/api/auth/logout", strings.Repeat("x", 65537)},
@@ -137,6 +140,7 @@ func TestOversizedBodyReturns400MessageErrors(t *testing.T) {
 	}
 }
 
+// 本文を JSON として読めない要求に、400 と {message, errors} を返すことを確かめる。
 func TestBadJSONReturns400MessageErrors(t *testing.T) {
 	for name, body := range map[string]string{
 		"JSON の構文の誤り": `{"email":`,
@@ -163,6 +167,7 @@ func (panicking) GetResume(context.Context, uuid.UUID, string) (resume.Resume, e
 	return resume.Resume{}, errors.New("データベースにつなげません")
 }
 
+// パニックと想定外の誤りに、500 と決まった本文を返し、スタックをログに書くことを確かめる。
 func TestPanicReturns500Body(t *testing.T) {
 	handler, logs := server(panicking{}, nil)
 	rec := send(handler, http.MethodGet, "/api/resumes", "")
@@ -197,6 +202,7 @@ func TestPanicReturns500Body(t *testing.T) {
 	})
 }
 
+// 仕様書に無い経路に 404 を返し、本番でも API の説明画面を開けないことを確かめる。
 func TestUnknownRouteReturns404(t *testing.T) {
 	for _, path := range []string{"/swagger-ui/index.html", "/v3/api-docs", "/api/unknown", "/"} {
 		t.Run(path, func(t *testing.T) {
@@ -265,6 +271,7 @@ func authServer(t *testing.T, change func(*httpapi.Options)) (http.Handler, *byt
 	return httpapi.New(opts), logs
 }
 
+// ログインの要る操作に、ログインの状態を持たない要求が届いたら、処理を呼ぶ前に、401 と空の本文で断ることを確かめる。
 func TestNew_RequireLogin(t *testing.T) {
 	handler, _ := authServer(t, nil)
 	for _, tc := range []struct{ method, path string }{
@@ -279,6 +286,8 @@ func TestNew_RequireLogin(t *testing.T) {
 	}
 }
 
+// 値を読む段が偽の送信の検査より前に動き、偽の送信の検査で断った要求でも、受け付けないログインの状態の
+// Cookie accessToken を消すことを確かめる。
 func TestNew_IdentifyBeforeCSRF(t *testing.T) {
 	handler, _ := authServer(t, nil)
 	req := httptest.NewRequest(http.MethodPost, "/api/resumes", strings.NewReader("{}"))
@@ -295,6 +304,7 @@ func TestNew_IdentifyBeforeCSRF(t *testing.T) {
 	}
 }
 
+// 問い合わせの値の形の誤りに、400 と入力の誤りの本文を返し、想定外の誤りとしてログに書かないことを確かめる。
 func TestNew_AuthQueryError400(t *testing.T) {
 	handler, logs := authServer(t, nil)
 	for _, path := range []string{
@@ -328,6 +338,7 @@ func assertSecurityHeaders(t *testing.T, name string, rec *httptest.ResponseReco
 	}
 }
 
+// 偽の送信の検査の 403、CORS の処理の 403、パニックの 500、生きているかの確認の応答にも、安全のヘッダが付くことを確かめる。
 func TestNew_SecurityHeadersOnAllResponses(t *testing.T) {
 	handler, _ := authServer(t, func(o *httpapi.Options) {
 		o.Identify = loginAs
@@ -517,6 +528,7 @@ func userOperations() []userOperation {
 	}
 }
 
+// 利用者の7つの操作が利用者の受け口に届き、認証の操作は認証の受け口のままであることを確かめる。
 func TestNew_UserOperations(t *testing.T) {
 	for _, op := range userOperations() {
 		t.Run(op.name, func(t *testing.T) {
@@ -553,6 +565,8 @@ func TestNew_UserOperations(t *testing.T) {
 	})
 }
 
+// 名前と画像と2段階認証の設定の変更の操作に multipart でない本文が届いたら、New が組み立てた受け口が、
+// 利用者の処理を呼ばずに 400 と入力の誤りの本文で答えることを確かめる。
 func TestNew_UpdateUserInfoNonMultipart400(t *testing.T) {
 	svc := &wiredUsers{}
 	rec := send(userServer(t, svc), http.MethodPut, "/api/users/me", `{"username":"山田太郎"}`)

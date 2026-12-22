@@ -124,6 +124,7 @@ func terminate(name string, c testcontainers.Container) {
 	}
 }
 
+// TestIntegrationSetup は、TestMain が、マスタと経歴書の処理の結合テストの土台を用意してあることを確かめる。
 func TestIntegrationSetup(t *testing.T) {
 	t.Run("経歴書の表とマスタの表がある", func(t *testing.T) {
 		for _, table := range []string{

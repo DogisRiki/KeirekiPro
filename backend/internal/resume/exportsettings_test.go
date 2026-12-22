@@ -45,6 +45,7 @@ func checkSettingsError(t *testing.T, name string, err error, want string) {
 	}
 }
 
+// TestExportSettings_Defaults は、設定を付けない出力の既定の設定が、want の値と同じであることを確かめる。
 func TestExportSettings_Defaults(t *testing.T) {
 	want := pdfSettings{
 		FontFamily:             "Noto Sans JP",
@@ -59,6 +60,8 @@ func TestExportSettings_Defaults(t *testing.T) {
 	}
 }
 
+// TestExportSettings_RoundSizes は、4つの文字の大きさを、10分の1の位が2以下なら整数の部分、7以下なら 0.5 を足した値、
+// それより大きければ1を足した値に丸め、6 と 72 を直せる値にし、その外の値を誤りにすることを確かめる。
 func TestExportSettings_RoundSizes(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -96,6 +99,7 @@ func TestExportSettings_RoundSizes(t *testing.T) {
 	}
 }
 
+// TestExportSettings_FontFamily は、本文のフォントの値を CSS のフォントの名前にし、ほかの値を誤りにすることを確かめる。
 func TestExportSettings_FontFamily(t *testing.T) {
 	cases := []struct {
 		font, want, err string
@@ -121,6 +125,8 @@ func TestExportSettings_FontFamily(t *testing.T) {
 	}
 }
 
+// TestExportSettings_NormalizeColor は、大文字の16進数と、赤と緑と青の値の色を、小文字の #rrggbb にし、
+// その形にできない色を誤りにすることを確かめる。
 func TestExportSettings_NormalizeColor(t *testing.T) {
 	hex := func(s string) *exportColorInput { return &exportColorInput{Hex: &s} }
 	rgb := func(r, g, b int) *exportColorInput {

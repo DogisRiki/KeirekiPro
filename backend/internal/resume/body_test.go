@@ -301,6 +301,7 @@ var bodyTests = []struct {
 	{"resume-key-duplicate", endpointCreateResume, `{"resumeName":"前","resumeName":"後"}`, `{"resumeName":"後"}`},
 }
 
+// TestDecodeBody は、表の本文を decodeBody で読んだ答えが表の答えと同じになることを確かめる。
 func TestDecodeBody(t *testing.T) {
 	for _, tt := range bodyTests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -371,6 +372,8 @@ func utf8Body(format string, b []byte) []byte {
 	return append(append([]byte(before), b...), after...)
 }
 
+// TestDecodeBody_InvalidUTF8 は、職歴の会社名とプロジェクトの技術スタックに、表のバイトの並びを入れた本文を、
+// decodeBody が、表の文字列に置き換えて読むことを確かめる。
 func TestDecodeBody_InvalidUTF8(t *testing.T) {
 	careerTail := `","startDate":"2020-01","endDate":null,"isActive":true}`
 	forms := []struct {
@@ -459,6 +462,7 @@ var resumeIDTests = []struct {
 	{resumeIDAbsent, resumeIDNoCopy},
 }
 
+// TestDecodeBody_ResumeID は、経歴書の作成の resumeId の書き方ごとに、decodeBody が読んだ写す元の ID が表と同じになることを確かめる。
 func TestDecodeBody_ResumeID(t *testing.T) {
 	for _, tt := range resumeIDTests {
 		body := `{"resumeName":"写し"}`
@@ -484,6 +488,8 @@ func TestDecodeBody_ResumeID(t *testing.T) {
 	}
 }
 
+// TestDecodeBody_WholeBody は、本文の全体が null のときに、すべての欄の値が無いことにし、本文の全体が並び、文字列、数、
+// 真偽のときと、JSON として誤っているときに、errUnreadableBody を包んだ誤りを返すことを確かめる。
 func TestDecodeBody_WholeBody(t *testing.T) {
 	got, err := decodeBody[careerRequest]([]byte("null"))
 	if err != nil {
@@ -503,6 +509,7 @@ func TestDecodeBody_WholeBody(t *testing.T) {
 	}
 }
 
+// TestDecodeBody_LoneSurrogate は、対になっていないサロゲートの \uXXXX の書き方を、U+FFFD に置き換えて読むことを確かめる。
 func TestDecodeBody_LoneSurrogate(t *testing.T) {
 	tests := map[string]string{
 		`{"companyName":"前\ud800後"}`:      "前�後",
@@ -522,6 +529,8 @@ func TestDecodeBody_LoneSurrogate(t *testing.T) {
 	}
 }
 
+// TestDecodeBody_RequestKeys は、8つの要求の型が、画面が送る名前の鍵をそれぞれの欄に読むことを確かめる。
+// 画面が送る書き方で、すべての鍵に値を入れた本文を読み、欄ごとの値を確かめる。
 func TestDecodeBody_RequestKeys(t *testing.T) {
 	tech := map[string]any{}
 	techBody := ""

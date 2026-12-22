@@ -266,6 +266,8 @@ func TestImageExtension(t *testing.T) {
 	}
 }
 
+// TestImageChecker_Concurrency は、1枚の画像の中身を読み込んでいるあいだ、2枚目が空くまで待つことと、
+// 待っているあいだに要求が終われば誤りを返すことと、読み込みの終わった枠を空けることを確かめる。
 func TestImageChecker_Concurrency(t *testing.T) {
 	t.Parallel()
 
@@ -323,6 +325,8 @@ func TestImageChecker_ReleasesMemory(t *testing.T) {
 	}
 }
 
+// TestImageChecker_Stops は、中身の読み込みが時間の上限を超えたら中身の誤りの文言を返し、要求が終わったら
+// 文言の代わりに誤りを返すことを確かめる。
 func TestImageChecker_Stops(t *testing.T) {
 	t.Parallel()
 

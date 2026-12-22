@@ -142,7 +142,6 @@ count_of() { perl -e '$c = () = $ARGV[0] =~ /\Q$ARGV[1]\E/g; print $c' "$1" "$2"
 # 括弧の中を除いた式に、|| が無いか
 no_top_or() { perl -e '$_ = $ARGV[0]; 1 while s/\([^()]*\)//g; exit(/\|\|/ ? 1 : 0)' "$1"; }
 has() { grep -qF -- "$2" <<<"$1"; }
-# 文字列が空でない1行だけか
 one_line() { [ -n "$1" ] && [ "$(printf '%s\n' "$1" | wc -l)" -eq 1 ]; }
 yes_if() { if "$@"; then echo true; else echo false; fi; }
 
@@ -247,7 +246,6 @@ trivy_lines() {
             print cl($o), "\t", cl($in), "\n";
         }'
 }
-# Trivy が結果を書くファイルのパスを、1行ずつ出す
 trivy_outputs() { trivy_lines "$1" | cut -f1; }
 
 # 文字列の中の ${{ 式 }} を、引数の「式=値」の対応で置き換えて出す。式は空白を除いて比べる。

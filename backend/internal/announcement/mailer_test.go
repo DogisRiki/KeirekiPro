@@ -85,6 +85,7 @@ var testMessage = Message{
 	Tags:                 []Tag{{Name: "kp_announcement_id", Value: "a-1"}, {Name: "kp_recipient_id", Value: "r-1"}},
 }
 
+// SESMailer が、文字だけの本文で1回だけ SES を呼び、SES の誤りを5つの種類に分けることを確かめる。
 func TestSESMailer(t *testing.T) {
 	t.Run("本文を Text だけで送る", func(t *testing.T) {
 		m, f := newTestSESMailer(t, sesOK)

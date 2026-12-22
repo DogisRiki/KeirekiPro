@@ -71,6 +71,8 @@ func TestSecurityHeaders_OnAllStatuses(t *testing.T) {
 	}
 }
 
+// TestSecurityHeaders_HandlerOverrideKept は、次の処理がヘッダを上書きしたときに、上書きした値が残ることを確かめる。
+// 上書きしなかったヘッダは、中間処理の値のまま残る。
 func TestSecurityHeaders_HandlerOverrideKept(t *testing.T) {
 	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "max-age=60")

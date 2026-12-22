@@ -245,6 +245,8 @@ func operationName(op adminOperation) string {
 	return strings.SplitN(op.calls[0], "(", 2)[0]
 }
 
+// 役割 ADMIN の無い利用者の、お知らせの管理の各経路は 403 で、偽の Service が呼ばれないことを確かめる。
+// 役割 ADMIN の利用者の要求は、同じ経路で処理に届く。
 func TestAnnouncements_NonAdminForbidden(t *testing.T) {
 	for _, op := range adminOperations() {
 		t.Run(op.method+" "+op.target, func(t *testing.T) {
@@ -264,6 +266,7 @@ func TestAnnouncements_NonAdminForbidden(t *testing.T) {
 	}
 }
 
+// 送った記録を消す経路が無く、DELETE と書き換えの要求は 405 で、Service が呼ばれないことを確かめる。
 func TestAnnouncements_NoDeleteRoute(t *testing.T) {
 	target := "/api/admin/announcements/" + sampleAnnouncementID.String()
 	for _, tc := range []struct{ method, target string }{
@@ -280,6 +283,7 @@ func TestAnnouncements_NoDeleteRoute(t *testing.T) {
 	}
 }
 
+// 入力の誤りを欄の名前ごとの文で 400 にすることを、Service が返した誤りと、受け口が読む前に断る誤りで確かめる。
 func TestAnnouncements_InputErrors(t *testing.T) {
 	fieldErr := &announcement.Error{
 		Status: http.StatusBadRequest, Message: "入力エラーがあります。",
@@ -349,6 +353,7 @@ func TestAnnouncements_InputErrors(t *testing.T) {
 	})
 }
 
+// テストのメールの要求の知らない欄を読み捨て、Service にログインしている利用者の ID だけを渡すことを確かめる。
 func TestAnnouncements_TestMailIgnoresUnknownFields(t *testing.T) {
 	svc := &fakeAnnouncements{}
 	body := `{"purpose":"service_end","mail":{"subject":"件名","body":"本文","important":true},` +
@@ -368,6 +373,8 @@ func TestAnnouncements_TestMailIgnoresUnknownFields(t *testing.T) {
 	}
 }
 
+// 取り消しと取り下げの、状態が合わない誤りを 409 に、見つからない誤りを 404 にすることを確かめる。
+// 誤りのときは、送信の中身を読まない。
 func TestAnnouncements_CancelWithdrawErrors(t *testing.T) {
 	id := sampleAnnouncementID.String()
 	for _, op := range []struct{ name, target string }{
@@ -408,6 +415,7 @@ func TestAnnouncements_CancelWithdrawErrors(t *testing.T) {
 	})
 }
 
+// scheduledAt を日本の時刻に直して Service に渡し、答えの scheduledAt に +09:00 を付けることを確かめる。
 func TestAnnouncements_ScheduledAtJapanTime(t *testing.T) {
 	svc := &fakeAnnouncements{detail: announcement.AnnouncementDetail{
 		ScheduledAt: time.Date(2027, 3, 31, 1, 0, 0, 0, time.UTC),
@@ -436,6 +444,8 @@ func TestAnnouncements_ScheduledAtJapanTime(t *testing.T) {
 	}
 }
 
+// テストのための用途と差し込みの項目と条件を足した Catalog の答えに、それらの名前と説明と選択肢が出て、
+// Value と Match を返さないことを確かめる。
 func TestAnnouncements_CatalogWithTestEntries(t *testing.T) {
 	c := announcement.DefaultCatalog()
 	c.Purposes = append(c.Purposes, announcement.Purpose{Code: "test_purpose", Label: "テストの用途"})
@@ -471,6 +481,8 @@ func defaultFiltersJSON(t *testing.T, c announcement.Catalog) string {
 	return strings.Join(parts, ",")
 }
 
+// 送信の入力のすべての欄を Service の入力に写し、送る前の人数には宛先の見本を絞る文字を、届く形には宛先の ID を渡すことを
+// 確かめる。
 func TestAnnouncements_InputMapping(t *testing.T) {
 	userA, userB := uuid.New(), uuid.New()
 	body := `{"channel":"both","purpose":"service_end",` +
@@ -524,6 +536,7 @@ func TestAnnouncements_InputMapping(t *testing.T) {
 	})
 }
 
+// 一覧、中身、宛先、人数、届く形、利用者を探した結果の答えの本文を、値のある場合と無い場合で確かめる。
 func TestAnnouncements_ResponseBodies(t *testing.T) {
 	id := sampleAnnouncementID.String()
 	userID := uuid.MustParse("11111111-2222-4333-8444-555555555555")
@@ -671,6 +684,7 @@ func TestAnnouncements_ResponseBodies(t *testing.T) {
 	})
 }
 
+// Service が想定外の誤りを返したときは、どの操作も 500 と想定外の誤りの本文で答え、作ったあとの中身を読まないことを確かめる。
 func TestAnnouncements_UnexpectedErrors(t *testing.T) {
 	for _, op := range adminOperations() {
 		name := operationName(op)
@@ -696,6 +710,8 @@ func TestAnnouncements_UnexpectedErrors(t *testing.T) {
 	})
 }
 
+// ログインした利用者の ID が context に無いときは、作成、テストのメール、取り消し、取り下げが、処理を呼ばずに
+// errNoLoginUser を返すことを確かめる。
 func TestAnnouncements_NoLoginUser(t *testing.T) {
 	svc := &fakeAnnouncements{}
 	h := newAnnouncementHandlers(svc)
@@ -753,6 +769,8 @@ func templateOperations() []adminOperation {
 	}
 }
 
+// 役割 ADMIN の無い利用者のテンプレートの各経路は 403 で、偽の Service が呼ばれないことを確かめる。
+// 役割 ADMIN の利用者の要求は、同じ経路で処理に届く。
 func TestAnnouncementTemplates_NonAdminForbidden(t *testing.T) {
 	for _, op := range templateOperations() {
 		t.Run(op.method+" "+op.target, func(t *testing.T) {
@@ -772,6 +790,8 @@ func TestAnnouncementTemplates_NonAdminForbidden(t *testing.T) {
 	}
 }
 
+// 同じ名前と長すぎる名前を、作成と編集のどちらでも欄の名前ごとの文で 400 にし、テンプレートを読み直さないことを
+// 確かめる。要求の名前と件名と本文と重要な連絡が、そのまま Service に渡ることも確かめる。
 func TestAnnouncementTemplates_InputErrors(t *testing.T) {
 	id := sampleTemplateID.String()
 	for _, msg := range []string{"同じ名前のテンプレートが既に存在します。", "テンプレート名は50文字以内で入力してください。"} {
@@ -833,6 +853,8 @@ func TestAnnouncementTemplates_InputErrors(t *testing.T) {
 	})
 }
 
+// DELETE で偽の Service の削除が呼ばれ、本文の無い 204 を返すことと、見つからないテンプレートの削除と読み出しと
+// 編集は 404 にすることを確かめる。
 func TestAnnouncementTemplates_Delete(t *testing.T) {
 	id := sampleTemplateID.String()
 	svc := &fakeAnnouncements{}
@@ -859,6 +881,7 @@ func TestAnnouncementTemplates_Delete(t *testing.T) {
 	}
 }
 
+// テンプレートの一覧と選択肢と中身を、答えの本文の形に詰め替え、日時に +09:00 を付けることを確かめる。
 func TestAnnouncementTemplates_ResponseBodies(t *testing.T) {
 	id, other := sampleTemplateID, uuid.MustParse("6c5b4a39-2817-4a6f-9e5d-4c3b2a190807")
 	updated := time.Date(2027, 3, 31, 1, 2, 3, 0, time.UTC)
@@ -915,6 +938,8 @@ func TestAnnouncementTemplates_ResponseBodies(t *testing.T) {
 	}
 }
 
+// Service が想定外の誤りを返したときは、テンプレートのどの操作も 500 で答え、作ったあとと直したあとに中身を読めない
+// ときも 500 で答えることを確かめる。
 func TestAnnouncementTemplates_UnexpectedErrors(t *testing.T) {
 	for _, op := range templateOperations() {
 		name := operationName(op)
@@ -940,6 +965,8 @@ func TestAnnouncementTemplates_UnexpectedErrors(t *testing.T) {
 	}
 }
 
+// ログインした利用者の ID が context に無いときは、テンプレートの作成と編集が、処理を呼ばずに errNoLoginUser を返すことを
+// 確かめる。
 func TestAnnouncementTemplates_NoLoginUser(t *testing.T) {
 	svc := &fakeAnnouncements{}
 	h := newAnnouncementHandlers(svc)

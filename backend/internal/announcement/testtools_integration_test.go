@@ -174,6 +174,7 @@ func makeUser(t *testing.T, spec userSpec) testUser {
 	return u
 }
 
+// 時刻を決めた関数が、何度呼んでも決めた時刻を返すことを確かめる。
 func TestTestTools_FixedNow(t *testing.T) {
 	now := fixedNow(testNow)
 	for range 2 {
@@ -183,6 +184,7 @@ func TestTestTools_FixedNow(t *testing.T) {
 	}
 }
 
+// 偽の Mailer が呼ばれた宛先と件名と本文を記録し、決めた答えを返すことを確かめる。
 func TestTestTools_FakeMailer(t *testing.T) {
 	t.Run("偽の Mailer が呼ばれた宛先を記録する", func(t *testing.T) {
 		mailer := &fakeMailer{}
@@ -215,6 +217,7 @@ func TestTestTools_FakeMailer(t *testing.T) {
 	})
 }
 
+// テストのための Catalog が、既定の一覧に、テストのための用途と差し込みの項目と3種類の条件を足して持つことを確かめる。
 func TestTestTools_Catalog(t *testing.T) {
 	t.Run("テストのための Catalog が既定の一覧に足した項目を持つ", func(t *testing.T) {
 		def, c := DefaultCatalog(), testCatalog()
@@ -253,6 +256,7 @@ func TestTestTools_Catalog(t *testing.T) {
 	})
 }
 
+// 利用者を作る関数が、指定の状態の行を作ることを確かめる。
 func TestTestTools_MakeUser(t *testing.T) {
 	t.Run("利用者を作る関数が指定の状態の行を作る", func(t *testing.T) {
 		created := time.Date(2026, 11, 2, 4, 5, 6, 0, time.UTC)

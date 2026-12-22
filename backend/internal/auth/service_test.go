@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+// TestNew_FillsDefaults は、時刻と乱数と HTTP のクライアントを渡さないとき、New が本番の値を入れ、
+// HTTP のクライアントの打ち切りを10秒にすることを確かめる。ログの書き手を渡さなければ、ログを書かない。
 func TestNew_FillsDefaults(t *testing.T) {
 	s := New(Deps{})
 	if s.deps.HTTPClient == nil || s.deps.HTTPClient.Timeout != 10*time.Second {
@@ -26,6 +28,7 @@ func TestNew_FillsDefaults(t *testing.T) {
 	}
 }
 
+// TestNew_KeepsGivenDeps は、渡した時刻と乱数と HTTP のクライアントとログの書き手を、New が置き換えないことを確かめる。
 func TestNew_KeepsGivenDeps(t *testing.T) {
 	fixed := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	client := &http.Client{Timeout: time.Second}

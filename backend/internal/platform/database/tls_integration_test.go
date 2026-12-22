@@ -125,6 +125,7 @@ func startTLSPostgres(t *testing.T, ca authority) Options {
 	return opts
 }
 
+// 認証局の証明書を渡すと、その認証局がホストの名前に出した証明書を持つデータベースにだけ、TLS でつなぐことを確かめる。
 func TestOpen_VerifiesServerCertificate(t *testing.T) {
 	ca := newAuthority(t)
 	opts := startTLSPostgres(t, ca)
@@ -198,6 +199,7 @@ func addressOf(t *testing.T, host string) string {
 	return addresses[0].Unmap().String()
 }
 
+// 埋め込んだ RDS の証明書の束が、東京リージョンの3つの認証局の、自分で署名した証明書だけを持つことを確かめる。
 func TestRDSRootCAs_TokyoRootsOnly(t *testing.T) {
 	var certificates [][]byte
 	for rest := []byte(RDSRootCAs); ; {

@@ -62,6 +62,7 @@ func code(err error) string {
 	return ""
 }
 
+// 履歴の表を除くすべての表で、アプリの利用者が持つ権限が、読み書きの4つだけであることを確かめる。
 func TestGrantApp_OnlyReadsAndWrites(t *testing.T) {
 	pool := migrated(t)
 	grantApp(t, pool, "app_only_rw", "first-password")
@@ -109,6 +110,8 @@ func TestGrantApp_OnlyReadsAndWrites(t *testing.T) {
 	}
 }
 
+// マイグレーションで表を足したあとに GrantApp をもう一度呼ぶと、足した表の読み書きと、番号を振る列の行の追加ができることを確かめる。
+// 前からある表の行が残ることと、前のパスワードではつなげなくなることも確かめる。
 func TestGrantApp_AgainCoversNewTablesAndPassword(t *testing.T) {
 	pool := migrated(t)
 	grantApp(t, pool, "app_again", "first-password")
@@ -141,6 +144,7 @@ func TestGrantApp_AgainCoversNewTablesAndPassword(t *testing.T) {
 	}
 }
 
+// アプリの利用者の名前が管理者と同じときは、管理者のパスワードを変えずに断ることを確かめる。
 func TestGrantApp_RejectsAdminName(t *testing.T) {
 	pool := newDatabase(t)
 	admin := pool.Config().ConnConfig
@@ -162,6 +166,7 @@ func TestGrantApp_FailureLeavesNoUser(t *testing.T) {
 	}
 }
 
+// データベースが保存するパスワードの検証子が、平文を含まず、PostgreSQL の既定と同じ SCRAM-SHA-256 の形であることを確かめる。
 func TestScramVerifier_IsStoredAsIs(t *testing.T) {
 	pool := migrated(t)
 	grantApp(t, pool, "app_verifier", "first-password")

@@ -2,6 +2,7 @@ package auth
 
 import "testing"
 
+// TestMailLimitAddress は、送信数を数えるときに、同じ相手に届く書き方の違いだけの宛先を同じ形にし、ほかの違いは残すことを確かめる。
 func TestMailLimitAddress(t *testing.T) {
 	for _, tc := range []struct {
 		name, email, want string

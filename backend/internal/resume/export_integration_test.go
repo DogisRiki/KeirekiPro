@@ -80,6 +80,8 @@ func exportService(t *testing.T, renderer *fakePDFRenderer) *Service {
 	return svc
 }
 
+// TestExportIntegration_MarkdownMatchesGolden は、経歴書5件の設定を付けない Markdown が、
+// testdata/export/markdown/ に置いた正解のファイルと1バイトも違わないことを確かめる。
 func TestExportIntegration_MarkdownMatchesGolden(t *testing.T) {
 	loadExportFixtures(t)
 	svc := exportService(t, &fakePDFRenderer{})
@@ -104,6 +106,8 @@ func TestExportIntegration_MarkdownMatchesGolden(t *testing.T) {
 	}
 }
 
+// TestExportIntegration_OtherUserIsNotFound は、無い経歴書に 404 と MessageResumeNotFound の文言で答え、ほかの利用者の経歴書に、
+// 出力の前提を満たすときも満たさないときも、無い経歴書と同じ誤りを返すことを確かめる。
 func TestExportIntegration_OtherUserIsNotFound(t *testing.T) {
 	loadExportFixtures(t)
 	svc := exportService(t, &fakePDFRenderer{Body: []byte("%PDF")})
@@ -143,6 +147,8 @@ func TestExportIntegration_OtherUserIsNotFound(t *testing.T) {
 	}
 }
 
+// TestExportIntegration_RejectBodyFirst は、無い経歴書と、ほかの利用者の経歴書と、出力の前提を満たさない経歴書でも、
+// 断る本文の要求に本文の誤りで答えることを確かめる。
 func TestExportIntegration_RejectBodyFirst(t *testing.T) {
 	loadExportFixtures(t)
 	svc := exportService(t, &fakePDFRenderer{Body: []byte("%PDF")})
@@ -222,6 +228,7 @@ func assertSnapshotHasAllSections(t *testing.T, resumeID, snapshot string) {
 	}
 }
 
+// TestExportIntegration_NoWrite は、4種類の出力のあとに、経歴書の行と6つの欄の項目が変わっていないことを確かめる。
 func TestExportIntegration_NoWrite(t *testing.T) {
 	loadExportFixtures(t)
 	svc := exportService(t, &fakePDFRenderer{Body: []byte("%PDF")})
@@ -248,6 +255,8 @@ func TestExportIntegration_NoWrite(t *testing.T) {
 	}
 }
 
+// TestExportIntegration_PDFReceivesHTML は、PDF を求めると、偽の部品に、設定の値を入れた HTML が渡り、
+// 偽の部品が返したバイトが出力の本文になることを確かめる。
 func TestExportIntegration_PDFReceivesHTML(t *testing.T) {
 	loadExportFixtures(t)
 	ctx := t.Context()
@@ -306,6 +315,8 @@ func mustGetResume(t *testing.T, userID uuid.UUID, resumeID string) Resume {
 	return r
 }
 
+// TestExportIntegration_PDFWaitsForTurn は、PDF を作っている間、同じ利用者の2つ目の PDF が部品に渡らずに待ち、
+// 同じ利用者の Markdown は待たずに出ることを確かめる。
 func TestExportIntegration_PDFWaitsForTurn(t *testing.T) {
 	loadExportFixtures(t)
 	rendering, finish := make(chan struct{}, 2), make(chan struct{})

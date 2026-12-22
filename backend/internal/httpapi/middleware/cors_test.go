@@ -79,6 +79,8 @@ func assertCORSRejected(t *testing.T, rec *httptest.ResponseRecorder, passed boo
 	})
 }
 
+// 許す送り元のプリフライトに、200 と4つのヘッダで答え、Access-Control-Expose-Headers と Access-Control-Max-Age を付けず、後ろの処理に渡さないことを確かめる。
+// Access-Control-Allow-Headers は、求められたヘッダの値をそのまま返す。
 func TestCORS_PreflightAllowed(t *testing.T) {
 	for _, origin := range devOrigins {
 		t.Run(origin, func(t *testing.T) {
@@ -101,6 +103,7 @@ func TestCORS_PreflightAllowed(t *testing.T) {
 	}
 }
 
+// Access-Control-Request-Headers の無いプリフライトに、Access-Control-Allow-Headers を付けないことを確かめる。
 func TestCORS_PreflightWithoutRequestHeaders(t *testing.T) {
 	rec, passed := serveCORS(t, devOrigins, preflight(originAPIDocs, http.MethodPost, ""))
 	if passed || rec.Code != http.StatusOK {
@@ -112,6 +115,7 @@ func TestCORS_PreflightWithoutRequestHeaders(t *testing.T) {
 	})
 }
 
+// 許す6つのメソッドのほかのメソッドのプリフライトに、403 で答えることを確かめる。
 func TestCORS_PreflightMethodNotAllowed(t *testing.T) {
 	for _, method := range []string{http.MethodTrace, http.MethodHead, "post"} {
 		t.Run(method, func(t *testing.T) {
@@ -121,6 +125,7 @@ func TestCORS_PreflightMethodNotAllowed(t *testing.T) {
 	}
 }
 
+// 許さない送り元からの要求に、プリフライトかどうかによらず、403 で答えることを確かめる。
 func TestCORS_OriginNotAllowed(t *testing.T) {
 	t.Run("プリフライト", func(t *testing.T) {
 		rec, passed := serveCORS(t, devOrigins, preflight(originEvil, http.MethodPost, ""))
@@ -140,6 +145,7 @@ func TestCORS_OriginNotAllowed(t *testing.T) {
 	})
 }
 
+// プリフライトでない要求に、3つのヘッダを付けて後ろの処理に渡すことを確かめる。
 func TestCORS_ActualRequestHeaders(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "http://localhost:8081/api/resumes", nil)
 	req.Header.Set("Origin", originAPIDocs)
@@ -156,6 +162,8 @@ func TestCORS_ActualRequestHeaders(t *testing.T) {
 	})
 }
 
+// 許す送り元からのプリフライトでない HEAD に 403 で答え、
+// GET には Access-Control-Allow-Origin を付けて後ろの処理に渡すことを確かめる。
 func TestCORS_ActualRequestMethod(t *testing.T) {
 	t.Run("HEAD", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodHead, "http://localhost:8081/healthz", nil)
@@ -174,6 +182,7 @@ func TestCORS_ActualRequestMethod(t *testing.T) {
 	})
 }
 
+// Origin の無い要求と、Origin が要求の宛先と同じ送り元の要求に、Vary だけを付けて後ろの処理に渡すことを確かめる。
 func TestCORS_NoOriginOnlyVary(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

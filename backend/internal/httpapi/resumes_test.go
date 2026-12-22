@@ -628,6 +628,12 @@ func checkResumeCalls(t *testing.T, name string, f *fakeResumes, want ...string)
 	}
 }
 
+// TestResumeHandlers_SuccessResponses は、経歴書の受け口の30の操作が、受け口の節の表のとおりの状態の番号と本文で答える
+// ことを確かめる。マスタは 200 と名前の並びか4つの大分類、一覧は 200 と id と名前と日時の並び、
+// 作成と項目の作成は 201 と経歴書、取得と更新は 200 と経歴書、削除は 204 と空の本文で答える。受け口は、ログインした
+// 利用者の ID と、経路の値と、本文を読まずにそのまま処理に渡す。処理が *auth.Error を返せば、authErrorResponse の
+// 形で答え、ほかの誤りは、生成したコードの誤りの処理に渡す。ログインした利用者の ID が
+// context に無いときは、処理を呼ばずに errNoLoginUser を返す。
 func TestResumeHandlers_SuccessResponses(t *testing.T) {
 	ops := resumeOps()
 	if len(ops) != 30 {
@@ -665,6 +671,7 @@ func TestResumeHandlers_SuccessResponses(t *testing.T) {
 	}
 }
 
+// TestResumeHandlers_EmptyLists は、マスタの名前と一覧が空のときに、null でなく空の並びで答えることを確かめる。
 func TestResumeHandlers_EmptyLists(t *testing.T) {
 	for _, op := range resumeOps()[:4] {
 		if op.name == "ListTechStacks" {
@@ -814,6 +821,8 @@ func TestResumeHandlers_DateTimeFormat(t *testing.T) {
 	}
 }
 
+// TestResumeHandlers_UnreadableItemID は、項目の ID が UUID として読めない項目の更新と削除の要求で、受け口が ID を読まずに
+// 文字のまま処理に渡し、処理が返した無い項目の誤りを、無い項目と同じ 404 と欄ごとの文言で答えることを確かめる。
 func TestResumeHandlers_UnreadableItemID(t *testing.T) {
 	user := handlerUserID.String()
 	for _, it := range itemOps() {
@@ -838,6 +847,8 @@ func TestResumeHandlers_UnreadableItemID(t *testing.T) {
 	}
 }
 
+// TestResumeResponses_AllOperationsWrite は、経歴書の30の操作の応答のインタフェースのどのメソッドで書いても、状態の番号と、
+// Content-Type と、本文を書くことを確かめる。
 func TestResumeResponses_AllOperationsWrite(t *testing.T) {
 	r := authJSON(http.StatusCreated, map[string]string{"a": "<&>"})
 	want := wantResponse{status: http.StatusCreated, contentType: "application/json", body: `{"a":"\u003c\u0026\u003e"}`}
@@ -993,6 +1004,8 @@ func resumeRoutes() []resumeRoute {
 	return routes
 }
 
+// TestResumeRoutes_Wired は、New に ResumeHandlers を渡すと、仕様書の経路への30の操作の要求が経歴書の受け口に届き、
+// 受け口の答えで答えることを確かめる。
 func TestResumeRoutes_Wired(t *testing.T) {
 	wants := map[string]wantResponse{}
 	for _, op := range resumeOps() {
@@ -1276,6 +1289,10 @@ type exportAcceptCase struct {
 	want   resume.ExportFormat
 }
 
+// TestExportHandlers_AcceptSelectsFormat は、設定を付けない出力の受け口が、Accept の行を型の並びとして読み、型が
+// application/pdf の値があれば PDF、無くて型が text/markdown の値があれば Markdown を選んで処理を呼ぶことを確かめる。どちらも無いときと、Accept の行を読めないときは、経歴書を読まずに 406 と
+// 「対応していない形式が指定されました。」で答える。型は大文字と小文字を区別せずに比べ、型の
+// 字の並びの一部や引数の値に書いた型では選ばない。Accept の行が2つある要求では、行をすべて読む。
 func TestExportHandlers_AcceptSelectsFormat(t *testing.T) {
 	cases := []exportAcceptCase{
 		{"画面の Markdown", []string{screenMarkdownAccept}, resume.ExportMarkdown},
@@ -1325,6 +1342,8 @@ func TestExportHandlers_AcceptSelectsFormat(t *testing.T) {
 	}
 }
 
+// TestExportHandlers_SuccessHeaders は、出力の2つの受け口が、処理が返した出力を、状態の番号 200 と、出力の
+// Content-Type と、出し方とファイル名から作った Content-Disposition と、出力の本文で答えることを確かめる。
 func TestExportHandlers_SuccessHeaders(t *testing.T) {
 	ops := map[string]func(ctx context.Context, h *resumeHandlers) (any, error){
 		"ExportResume": func(ctx context.Context, h *resumeHandlers) (any, error) {
@@ -1444,6 +1463,8 @@ func TestBackupHandlers_BackupResponse(t *testing.T) {
 	}
 }
 
+// TestBackupHandlers_RestoreResponse は、戻しの受け口が、処理が戻した経歴書を、状態の番号 201 と、application/json と、
+// ほかの経歴書の操作と同じ経歴書の答えの本文で答えることを確かめる。
 func TestBackupHandlers_RestoreResponse(t *testing.T) {
 	f := newFakeResumes()
 	f.resume = fullResume()

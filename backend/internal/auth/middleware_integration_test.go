@@ -131,6 +131,8 @@ func javaIssuedToken(sub string, roles string, version int64, iat time.Time) str
 	return header + "." + payload + "." + enc.EncodeToString(mac.Sum(nil))
 }
 
+// TestIdentify_AcceptsJavaIssuedToken は、Java 版が発行した形の値を持つ要求を、利用者と役割を context に入れて
+// 次の処理に渡すことを確かめる。Java 版が発行した値を持つ利用者を、ログインしたままにするためである。
 func TestIdentify_AcceptsJavaIssuedToken(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	svc := newDBTokenService(now.Add(30 * time.Second))

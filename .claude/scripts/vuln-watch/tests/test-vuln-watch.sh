@@ -163,7 +163,6 @@ vw() {
     shift
     (cd "${VW_IN:-$CASE/repo}" && perl "$VW" "$cmd" "$@" >"$CASE/$cmd.out" 2>"$CASE/$cmd.err"; echo $? >"$CASE/$cmd.rc")
 }
-# show.md があれば yes、無ければ no を出す
 has_show() { if [ -e "$(run_dir)/show.md" ]; then echo yes; else echo no; fi; }
 # show.md に「脆弱性の名前 <鍵>」が書かれていない項目の鍵を、鍵の順に出す
 missing_names() {

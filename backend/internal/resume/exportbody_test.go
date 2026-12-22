@@ -107,6 +107,8 @@ func checkExportBody(t *testing.T, body string, want exportBodyWant) {
 	}
 }
 
+// TestExportBody_RejectRules は、断る条件と、文言を付ける欄の名前と、1つの欄の2つの文言を、入力必須の文言を先に並べることを
+// 確かめる。断る条件は、入力必須、選べる値、PDF の設定の要否、数の範囲、色の書き方である。
 func TestExportBody_RejectRules(t *testing.T) {
 	const okPDF = "pdf attachment NotoSansJP 16 10.5 9.5 12 hex=b4c7e7 rgb=nil"
 	cases := []struct {
@@ -286,6 +288,7 @@ func exportBodyJSONReadCases(t *testing.T) []exportBodyJSONReadCase {
 	}
 }
 
+// TestExportBody_JSONReadRules は、設定を付けた出力の本文を、encoding/json の決まりで読むことを確かめる。
 func TestExportBody_JSONReadRules(t *testing.T) {
 	for _, c := range exportBodyJSONReadCases(t) {
 		t.Run(c.name, func(t *testing.T) {

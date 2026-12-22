@@ -389,6 +389,7 @@ func closedPort(t *testing.T) string {
 	return port
 }
 
+// 入口の migrate の動きが、履歴が合わないときに、理由をログに書き、終了コード1で終わることを確かめる。
 func TestMigrate_ExitsWithCode1OnMigrateError(t *testing.T) {
 	name := newDatabase(t)
 	env := testEnv(t, name)
@@ -415,6 +416,8 @@ func TestMigrate_ExitsWithCode1OnMigrateError(t *testing.T) {
 	})
 }
 
+// 入口の migrate の動きが、空のデータベースに V1〜V8 を適用し、受け口を開かずに終わることを確かめる。
+// そのあとの起動が、アプリの利用者でデータベースにつなぐことも確かめる。
 func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	name := newEmptyDatabase(t)
 	env := testEnv(t, name)
@@ -463,6 +466,7 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	}
 }
 
+// 入口の migrate の動きの各段階の失敗で、理由を ERROR のログに書き、秘密の値を書かずに、終了コード1で終わることを確かめる。
 func TestMigrate_LogsFailureReason(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -493,6 +497,7 @@ func TestMigrate_LogsFailureReason(t *testing.T) {
 	}
 }
 
+// 知らない引数のときは、何も動かさずに、引数の値をログに書かずに、終了コード1で終わることを確かめる。
 func TestDispatch_RejectsUnknownArgs(t *testing.T) {
 	const email = "unknown-args@example.com"
 	for _, args := range [][]string{{"migrat"}, {"migrate", "now"}, {"grant-admin"}, {"grant-admin", email, "extra"}, {email}} {
@@ -536,6 +541,8 @@ func userRoles(t *testing.T, pool *pgxpool.Pool, id string) []string {
 	return names
 }
 
+// 入口の grant-admin の動きが、アプリの利用者でつなぎ、利用者に ADMIN を付け、受け口を開かずに0で終わることを確かめる。
+// もう一度動かしても、二重に付けずに0で終わり、どちらのログにもメールアドレスを書かないことも確かめる。
 func TestGrantAdmin_GrantsAdminRole(t *testing.T) {
 	const email = "first-admin@example.com"
 	name := newDatabase(t)
@@ -566,6 +573,8 @@ func TestGrantAdmin_GrantsAdminRole(t *testing.T) {
 	}
 }
 
+// 入口の grant-admin の動きの各段階の失敗で、役割を付けずに、理由を ERROR のログに書き、メールアドレスと秘密の値を書かずに、
+// 終了コード1で終わることを確かめる。
 func TestGrantAdmin_LogsFailureReason(t *testing.T) {
 	const registered, twoFactorOff = "registered@example.com", "two-factor-off@example.com"
 	name := newDatabase(t)
@@ -615,6 +624,7 @@ func assertMigrationLog(t *testing.T, h *harness, validated, applied int) {
 	}
 }
 
+// データベースか Redis につなげないときは、受け口を開かずに、終了コード1で終わることを確かめる。
 func TestRun_ExitsWithCode1OnDBUnreachable(t *testing.T) {
 	env := testEnv(t, newDatabase(t))
 	env["DB_HOST"], env["DB_PORT"] = "127.0.0.1", closedPort(t)
@@ -635,6 +645,7 @@ func TestRun_ExitsWithCode1OnDBUnreachable(t *testing.T) {
 	})
 }
 
+// 起動の各段階の失敗で、理由を ERROR のログに書き、秘密の値を書かずに、終了コード1で終わることを確かめる。
 func TestRun_LogsStartupFailureReason(t *testing.T) {
 	broken := errors.New("壊れた部品")
 	tests := []struct {
@@ -845,6 +856,7 @@ func serveWith(t *testing.T, read time.Duration, handler http.HandlerFunc) strin
 	return listener.Addr().String()
 }
 
+// 本文を決めた時間の内に送り終えない要求の受け取りを打ち切り、接続を閉じることを確かめる。
 func TestNewServer_StopsSlowBody(t *testing.T) {
 	readErr := make(chan error, 1)
 	addr := serveWith(t, time.Second, func(w http.ResponseWriter, r *http.Request) {
@@ -870,6 +882,7 @@ func TestNewServer_StopsSlowBody(t *testing.T) {
 	}
 }
 
+// 本文を読み終えたあとと、本文の無い要求では、受け取りの時間の上限を過ぎても処理を続け、答えを返すことを確かめる。
 func TestNewServer_KeepsLongProcessing(t *testing.T) {
 	addr := serveWith(t, 500*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
 		if _, err := io.Copy(io.Discard, r.Body); err != nil {
@@ -899,6 +912,7 @@ func TestNewServer_KeepsLongProcessing(t *testing.T) {
 	}
 }
 
+// 受け口が、次の要求を待つ接続を、受け取りの時間の上限を過ぎても閉じないことを確かめる。
 func TestNewServer_KeepsIdleConnection(t *testing.T) {
 	addr := serveWith(t, 500*time.Millisecond, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
@@ -924,6 +938,7 @@ func TestNewServer_KeepsIdleConnection(t *testing.T) {
 	}
 }
 
+// SIGTERM の代わりに context を終わらせると、新しい接続を断り、受けている要求が終わるのを待ってから0で終わることを確かめる。
 func TestRun_GracefulShutdownWaits(t *testing.T) {
 	name := newDatabase(t)
 	h := newHarness(t, testEnv(t, name))
@@ -988,6 +1003,7 @@ func TestRun_GracefulShutdownWaits(t *testing.T) {
 	})
 }
 
+// 入口が、HTTP の受け口の共通の中間処理と、認証のまとまりと、データベースをつないだ受け口を開くことを確かめる。
 func TestRun_MiddlewareOrder(t *testing.T) {
 	h := newHarness(t, testEnv(t, newDatabase(t)))
 	stop, done := h.start(t)
@@ -1102,6 +1118,7 @@ func TestRun_MiddlewareOrder(t *testing.T) {
 	}
 }
 
+// signalContext が、SIGTERM を受けたら終わる context を返すことを確かめる。
 func TestSignalContext_SIGTERM(t *testing.T) {
 	ctx, stop := signalContext()
 	defer stop()
@@ -1334,6 +1351,7 @@ func waitDispatcher(t *testing.T, h *harness, name string) {
 	}
 }
 
+// 入口が、起動すると Dispatcher を動かし、止めるときに、HTTP の受け口を止めたあと、裏の処理が終わるのを待つことを確かめる。待つ時間を過ぎても裏の処理が終わらなければ、1で終わることも確かめる。
 func TestRun_StartsDispatcherAndWaitsOnShutdown(t *testing.T) {
 	name := newDatabase(t)
 	h := newHarness(t, testEnv(t, name))

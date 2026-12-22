@@ -128,6 +128,8 @@ func TestAuthResponses_StatusBodyCookies(t *testing.T) {
 	}
 }
 
+// TestAuthResponses_ContentDisposition は、出力の2つの操作の応答が、Content-Disposition の欄の値を Content-Disposition の
+// ヘッダに書き、状態の番号と Content-Type と本文も書くことを確かめる。欄が空の応答は、このヘッダを書かない。
 func TestAuthResponses_ContentDisposition(t *testing.T) {
 	const disposition = `attachment; filename="____.pdf"; filename*=UTF-8''%E8%81%B7%E5%8B%99.pdf`
 	r := authResponse{status: http.StatusOK, contentType: "application/pdf", contentDisposition: disposition, body: []byte("%PDF-1.7")}
@@ -158,6 +160,10 @@ func TestAuthResponses_ContentDisposition(t *testing.T) {
 	}
 }
 
+// TestAuthResponses_ErrorBodies は、*auth.Error を、画面が読む状態の番号と本文と Cookie に
+// 変えることを確かめる。本文は {message, errors} か、409 のときだけ {message, errors, kind} の順で書き、
+// json.Marshal のとおりに書く。操作の相手の利用者が居ない 401 だけ、accessToken と refreshToken を消す Cookie を
+// この順に書く。*auth.Error でない誤りは変えない。
 func TestAuthResponses_ErrorBodies(t *testing.T) {
 	empty := map[string][]string{}
 	cases := []struct {
@@ -528,6 +534,9 @@ func authOps() []authOp {
 	}
 }
 
+// TestAuthHandlers_Operations は、12の操作の受け口が、要求の値を処理に渡し、成功したら
+// 操作ごとの状態の番号と Cookie と本文で答えることを確かめる。検査を通らない要求では処理を呼ばずに
+// 入力の誤りで答え、処理の *auth.Error は Error の部品の節の形で答え、ほかの誤りはそのまま返す。
 func TestAuthHandlers_Operations(t *testing.T) {
 	ops := authOps()
 	if len(ops) != 12 {
@@ -581,6 +590,8 @@ func TestAuthHandlers_MissingValues(t *testing.T) {
 		"VerifyTwoFactor(,123456)", "Refresh()", "Logout(,)", "Logout(,access-1)", "VerifyPasswordResetToken()", "ResetPassword(,Passw0rd1)")
 }
 
+// TestAuthHandlers_RegisterAdminMailOptIn は、新規の登録の受け口が、本文の adminMailOptIn を、省いたときは nil のまま、
+// 真と偽はその値のまま、登録の処理に渡すことを確かめる。
 func TestAuthHandlers_RegisterAdminMailOptIn(t *testing.T) {
 	ctx := context.Background()
 	f := sessionFake()
@@ -617,6 +628,9 @@ func TestAuthHandlers_LoginNoBody(t *testing.T) {
 	}
 }
 
+// TestAuthHandlers_VerifyTwoFactorCookieOrder は、2段階認証の受け口が、
+// Cookie twoFactorChallenge の値を処理に渡し、200 と、accessToken、refreshToken、twoFactorChallenge を消す Cookie を
+// この順に書くことを確かめる。
 func TestAuthHandlers_VerifyTwoFactorCookieOrder(t *testing.T) {
 	for _, secure := range []bool{false, true} {
 		f := &fakeAuth{tokens: auth.SessionTokens{AccessToken: "x.y.z", RefreshToken: "r-2"}}
@@ -671,6 +685,8 @@ func TestAuthHandlers_VerifyTwoFactorNoChallenge400(t *testing.T) {
 	}
 }
 
+// TestAuthHandlers_VerifyEmailNullToken は、メールアドレスの確認の受け口が、
+// 再設定の値が無い結果では passwordResetToken を null と書き、ある結果では値を書くことを確かめる。
 func TestAuthHandlers_VerifyEmailNullToken(t *testing.T) {
 	cases := []struct {
 		result auth.VerifyEmailResult
@@ -785,6 +801,8 @@ func TestAuthOIDCHandlers_TextPlainForAnyAccept(t *testing.T) {
 	}
 }
 
+// TestAuthOIDCHandlers_StartError は、ログインの開始の処理の誤りを答えることを確かめる。知らない provider は 400 と
+// 誤りの本文で答え、ほかの誤りは生成したコードの誤りの処理に渡して 500 にする。
 func TestAuthOIDCHandlers_StartError(t *testing.T) {
 	w := startOIDC(newTestAuthHandlers(auth.New(auth.Deps{}), false), "nope", "localhost:8080", []string{"foo"})
 	if w.Code != http.StatusBadRequest || w.Body.String() != `{"message":"入力エラーがあります。","errors":{}}` {
@@ -798,6 +816,8 @@ func TestAuthOIDCHandlers_StartError(t *testing.T) {
 	}
 }
 
+// TestAuthOIDCHandlers_RedirectURIFromHost は、戻り先の URL を、要求の Host をそのまま使って作り、本番では設定
+// App.APIBaseURL から作ることを確かめる。
 func TestAuthOIDCHandlers_RedirectURIFromHost(t *testing.T) {
 	const path = "/api/auth/oidc/callback"
 	cases := []struct {
@@ -865,6 +885,9 @@ func callbackOIDC(h *authHandlers, host string, p gen.HandleOidcCallbackParams, 
 	return w
 }
 
+// TestAuthOIDCHandlers_CallbackFailure302NoBody は、戻り先の要求に、
+// 成功なら 302 と Cookie accessToken と refreshToken で、失敗なら 302 だけで、どちらも本文を書かずに答えることを
+// 確かめる。失敗の元の誤りはログに書く。
 func TestAuthOIDCHandlers_CallbackFailure302NoBody(t *testing.T) {
 	const front = "http://localhost:5174"
 	session := auth.SessionTokens{AccessToken: "a.b.c", RefreshToken: "d.e.f"}
@@ -930,6 +953,9 @@ func TestAuthOIDCHandlers_CallbackFailure302NoBody(t *testing.T) {
 	}
 }
 
+// TestAuthOIDCHandlers_BrowserCookie は、ログインの開始の応答が、始めたブラウザの Cookie を置き、戻り先の受け口が、要求の
+// state に当たる Cookie の値だけを処理に渡して、結果によらずその Cookie だけを消すことを確かめる。state に当たる Cookie が
+// 無ければ、値を空にして渡し、Cookie を消す値を書かない。
 func TestAuthOIDCHandlers_BrowserCookie(t *testing.T) {
 	const uri = "http://localhost:8080/api/auth/oidc/callback"
 	start := auth.OIDCStart{URL: "https://accounts.example/auth", State: "s1", BrowserValue: "bv1"}
@@ -975,6 +1001,8 @@ func TestAuthOIDCHandlers_BrowserCookie(t *testing.T) {
 // ログインの状態を読む段とログインを求める段の代わりに使う。
 func passThrough(next http.Handler) http.Handler { return next }
 
+// TestNew_PassesAuthOptions は、New が、Cookie の Secure と本番の戻り先の URL の基底を認証の受け口に渡し、
+// 要求の Host と Accept を context に入れる中間処理を生成したコードに渡すことを確かめる。
 func TestNew_PassesAuthOptions(t *testing.T) {
 	newServer := func(f *fakeAuth, secure bool, base string) http.Handler {
 		return New(Options{

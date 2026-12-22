@@ -9,6 +9,8 @@ import (
 	"text/template"
 )
 
+// TestRenderMarkdown_Escapes は、Markdown に出すすべての値で、利用者が書いた < > & " ' を、
+// &lt; &gt; &amp; &quot; &#39; に書き換えることを確かめる。
 func TestRenderMarkdown_Escapes(t *testing.T) {
 	const raw = `<a&b>"c'`
 	const escaped = `&lt;a&amp;b&gt;&quot;c&#39;`
@@ -116,6 +118,7 @@ func TestRenderMarkdown_Layout(t *testing.T) {
 	})
 }
 
+// TestExecuteExportTemplate_Error は、ひな形に値を入れられないとき、誤りを返すことを確かめる。
 func TestExecuteExportTemplate_Error(t *testing.T) {
 	tmpl := template.Must(template.New("broken").Parse("{{.Missing}}"))
 	b, err := executeExportTemplate(tmpl, exportModel{})
@@ -141,6 +144,8 @@ func cssRuleBody(t *testing.T, html, selector string) string {
 	return body[:strings.Index(body, "}")]
 }
 
+// TestRenderPDFHTML_SettingsAndCSS は、利用者が選んだフォントと4つの文字の大きさと表の見出しの色が HTML の CSS に入ることと、
+// Chromium で PDF にしたときの見た目を整える7つの CSS が HTML に入ることを確かめる。
 func TestRenderPDFHTML_SettingsAndCSS(t *testing.T) {
 	s := pdfSettings{
 		FontFamily: "Noto Serif JP", TitleFontSize: 17.5, DateFontSize: 9, FullNameFontSize: 12.5,

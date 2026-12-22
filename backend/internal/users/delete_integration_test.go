@@ -245,6 +245,8 @@ func legacyImage(id uuid.UUID) string {
 	return "/profile/image/legacy-" + id.String() + ".png"
 }
 
+// TestDeleteUser_RemovesRowsImagesAndTokens は、退会で、11の表の行と、5つの画像の名前と、
+// ログインを続けるための値が消え、ほかの利用者の行と画像は残ることを確かめる。
 func TestDeleteUser_RemovesRowsImagesAndTokens(t *testing.T) {
 	env := newDeleteEnv(t, newTestS3(t))
 	id := verifiedUser(t)
@@ -288,6 +290,8 @@ func TestDeleteUser_RemovesRowsImagesAndTokens(t *testing.T) {
 	}
 }
 
+// TestDeleteUser_NoDuplicateKeyDelete は、消す画像の名前が、4つの拡張子の名前と今の画像の名前の順で、
+// 同じ名前を2回消さないことを確かめる。
 func TestDeleteUser_NoDuplicateKeyDelete(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -325,6 +329,8 @@ func TestDeleteUser_NoDuplicateKeyDelete(t *testing.T) {
 	}
 }
 
+// TestDeleteUser_InvalidatesSessions は、退会のあと、どの端末のログインの状態の値も、ログインを続けるための値も
+// 使えなくなることを確かめる。
 func TestDeleteUser_InvalidatesSessions(t *testing.T) {
 	env := newDeleteEnv(t, newTestS3(t))
 	id := verifiedUser(t)
@@ -376,6 +382,8 @@ func TestDeleteUser_BumpInTransactionDoesNotBlock(t *testing.T) {
 	wantAccountRows(t, accountRows{user: id}, 0)
 }
 
+// TestDeleteUser_MailOnlyWhenVerified は、退会の完了のメールを、メールアドレスの確認が済んだ利用者にだけ、
+// そのメールアドレスへ送ることを確かめる。
 func TestDeleteUser_MailOnlyWhenVerified(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -502,6 +510,7 @@ func TestDeleteUser_ImageDeleteFails(t *testing.T) {
 	}
 }
 
+// TestDeleteUser_UserGone は、すでに居ない利用者の退会を、Cookie を消させる 401 で断り、画像を消さず、メールを送らないことを確かめる。
 func TestDeleteUser_UserGone(t *testing.T) {
 	fake := &fakeS3{}
 	env := newDeleteEnv(t, fake)

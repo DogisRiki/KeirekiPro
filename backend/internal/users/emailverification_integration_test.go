@@ -277,6 +277,8 @@ func TestSendAccountEmailVerification_RateLimited(t *testing.T) {
 	e.wantVerifyResult(t, e.mailedToken(t, 0), "VERIFIED")
 }
 
+// TestSendAccountEmailVerification_SendLimits は、同じ宛先への1時間の上限と全体の上限に達していると、それぞれの文言の 400 で
+// 断り、メールを送らないことを確かめる。
 func TestSendAccountEmailVerification_SendLimits(t *testing.T) {
 	e := newVerificationEnv(t)
 	id := insertUser(t, userRow{Email: someText("a@example.com")})
@@ -316,6 +318,7 @@ func TestSendAccountEmailVerification_ReplacesPreviousLink(t *testing.T) {
 	e.wantVerifyResult(t, second, "VERIFIED")
 }
 
+// TestSendAccountEmailVerification_SendFails は、SES が誤りを返すと、送り直せる間隔の 400 にせず、その誤りを返すことを確かめる。
 func TestSendAccountEmailVerification_SendFails(t *testing.T) {
 	e := newVerificationEnv(t)
 	sesErr := errors.New("SES が断った")

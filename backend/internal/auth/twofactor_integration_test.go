@@ -72,6 +72,8 @@ func wantBusinessError(t *testing.T, err error, message string) {
 	}
 }
 
+// TestTwoFactor_TTL10Minutes は、確認のコードと途中の記録が、10分の有効な時間で置かれることと、
+// 確認のコードが6桁の数字の文字列で置かれ、同じコードがメールで送られることを確かめる。
 func TestTwoFactor_TTL10Minutes(t *testing.T) {
 	random, wantToken := twoFactorRandom()
 	s, client, mailer := newTwoFactorService(t, random)
@@ -106,6 +108,8 @@ func TestTwoFactor_TTL10Minutes(t *testing.T) {
 	}
 }
 
+// TestTwoFactor_ChallengeIsJSON は、途中の記録が {"userId":"…","attempts":n} の JSON で置かれ、
+// 誤ったコードのあとに回数を1つ増やして置き直すことを確かめる。
 func TestTwoFactor_ChallengeIsJSON(t *testing.T) {
 	ctx := t.Context()
 	random, _ := twoFactorRandom()
@@ -127,6 +131,8 @@ func TestTwoFactor_ChallengeIsJSON(t *testing.T) {
 	}
 }
 
+// TestTwoFactor_WrongCodeKeepsTTL は、誤ったコードを受けたとき、途中の記録を残りの有効な時間のまま置き直し、
+// 有効な時間が無い途中の記録は10分にして置き直し、確認のコードの有効な時間は変えないことを確かめる。
 func TestTwoFactor_WrongCodeKeepsTTL(t *testing.T) {
 	ctx := t.Context()
 	random, _ := twoFactorRandom()
@@ -166,6 +172,8 @@ func TestTwoFactor_WrongCodeKeepsTTL(t *testing.T) {
 	}
 }
 
+// TestTwoFactor_FifthWrongCodeDeletes は、4回目までの誤ったコードでは途中の記録と確認のコードを残し、
+// 5回目の誤ったコードで両方を消して上限の文言で断り、そのあとは正しいコードでも断ることを確かめる。
 func TestTwoFactor_FifthWrongCodeDeletes(t *testing.T) {
 	ctx := t.Context()
 	random, _ := twoFactorRandom()
@@ -197,6 +205,9 @@ func TestTwoFactor_FifthWrongCodeDeletes(t *testing.T) {
 	wantBusinessError(t, err, MessageInvalidTwoFactorSession)
 }
 
+// TestTwoFactor_Check は、正しいコードで利用者の ID を返して両方の値を消すことと、
+// 途中の記録の値が空白だけか、途中の記録が無いか、確認のコードが無いか、確認のコードが違うかの順に照らして
+// 断ることを確かめる。
 func TestTwoFactor_Check(t *testing.T) {
 	ctx := t.Context()
 	t.Run("正しいコード", func(t *testing.T) {
@@ -311,6 +322,7 @@ func TestTwoFactor_UnreadableValues(t *testing.T) {
 	}
 }
 
+// TestTwoFactor_Errors は、乱数と SES と Redis の誤りを返すことを確かめる。
 func TestTwoFactor_Errors(t *testing.T) {
 	ctx := t.Context()
 	t.Run("確認のコードの乱数", func(t *testing.T) {

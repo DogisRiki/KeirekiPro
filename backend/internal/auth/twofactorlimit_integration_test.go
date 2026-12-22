@@ -94,6 +94,9 @@ func TestTwoFactorLimit_ConcurrentAttempts(t *testing.T) {
 	wantBusinessError(t, err, MessageInvalidTwoFactorSession)
 }
 
+// TestTwoFactorLimit_AccountLocked は、アカウントの誤りが合わせて20回に達すると、20回目の確認と、先に始めていた
+// 別のログインの正しいコードと、正しいパスワードのログインを、上限の文言で断り、メールを送らないことを確かめる。
+// パスワードが違うログインの文言と、ほかの利用者のログインは変わらない。
 func TestTwoFactorLimit_AccountLocked(t *testing.T) {
 	ctx := t.Context()
 	s, client, mailer := newLoginService(t)
@@ -130,6 +133,8 @@ func TestTwoFactorLimit_AccountLocked(t *testing.T) {
 	}
 }
 
+// TestTwoFactorLimit_WindowFromFirstFailure は、アカウントごとの回数の有効な時間が、最初の誤りから24時間で、
+// あとの誤りでは延びず、終わるとログインできることを確かめる。
 func TestTwoFactorLimit_WindowFromFirstFailure(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -155,6 +160,7 @@ func TestTwoFactorLimit_WindowFromFirstFailure(t *testing.T) {
 	}
 }
 
+// TestTwoFactorLimit_SuccessKeepsCount は、ログインに成功しても、アカウントごとの回数が減らず、増えもしないことを確かめる。
 func TestTwoFactorLimit_SuccessKeepsCount(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -179,6 +185,8 @@ func TestTwoFactorLimit_SuccessKeepsCount(t *testing.T) {
 	}
 }
 
+// TestTwoFactorLimit_PasswordChangeResets は、上限に達したアカウントが、パスワードの再設定のあとに、
+// 新しいパスワードで再びログインでき、回数を0から数え直すことを確かめる。
 func TestTwoFactorLimit_PasswordChangeResets(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -207,6 +215,8 @@ func TestTwoFactorLimit_PasswordChangeResets(t *testing.T) {
 	}
 }
 
+// TestTwoFactorLimit_CodeSingleUse は、同じ確認のコードが、2つのログインに同時に届いても、終えられるログインは
+// 1回だけで、残りを誤りの回数に数えないことを確かめる。
 func TestTwoFactorLimit_CodeSingleUse(t *testing.T) {
 	s, client, _ := newLoginService(t)
 	u := insertTwoFactorUser(t)
@@ -228,6 +238,8 @@ func TestTwoFactorLimit_CodeSingleUse(t *testing.T) {
 	}
 }
 
+// TestTwoFactorLimit_BrokenCount は、アカウントごとの回数を読めないときに、確認とログインを通さず、
+// 業務の誤りでない誤りを返すことを確かめる。
 func TestTwoFactorLimit_BrokenCount(t *testing.T) {
 	ctx := t.Context()
 	s, client, mailer := newLoginService(t)

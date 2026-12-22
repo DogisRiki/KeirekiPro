@@ -47,6 +47,7 @@ func assertFields(t *testing.T, got map[string][]string, want ...string) {
 	}
 }
 
+// 送信の入力を、欄の名前ごとに確かめることを確かめる。
 func TestValidateInput(t *testing.T) {
 	t.Run("決まりを満たす入力を受け付ける", func(t *testing.T) {
 		mailOnly := validInput()

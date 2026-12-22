@@ -120,6 +120,9 @@ type backupOrderView struct {
 	SelfPromotions []string
 }
 
+// TestBackupIntegration_EntryOrder は、経歴書 805 の書き出しの項目が、6つの欄のそれぞれで、
+// GetResume が返す順に並ぶことを確かめる。
+// 経歴書 805 は、どの欄の項目も、データベースに入れた順と読み出すときの順が違う。
 func TestBackupIntegration_EntryOrder(t *testing.T) {
 	loadBackupFixtures(t)
 	got, err := New(Deps{Pool: testPool}).BackupResume(t.Context(), exportUser1, backupEntryOrderResumeID)
@@ -207,6 +210,8 @@ func TestBackupIntegration_EntryOrder(t *testing.T) {
 	}
 }
 
+// TestBackupIntegration_OtherUserIsNotFound は、無い経歴書と、ID の形でない値と、ほかの利用者の経歴書の書き出しが、
+// どれも無い経歴書の誤りになることを確かめる。
 func TestBackupIntegration_OtherUserIsNotFound(t *testing.T) {
 	loadBackupFixtures(t)
 	svc := New(Deps{Pool: testPool})

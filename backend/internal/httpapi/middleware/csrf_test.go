@@ -66,6 +66,7 @@ func assertNewCookie(t *testing.T, rec *httptest.ResponseRecorder) {
 	}
 }
 
+// Cookie とヘッダが一致しない要求に、403 と本文を返し、いつも新しいトークンの Cookie を付けることを確かめる。
 func TestCSRF_MismatchReturns403WithNewCookie(t *testing.T) {
 	t.Run("Cookie が無ければ新しい Cookie を付けて 403", func(t *testing.T) {
 		rec, passed := serve(t, withToken(httptest.NewRequest(http.MethodPost, "/api/resumes", nil), "", sampleCSRF))
@@ -120,6 +121,7 @@ func TestCSRF_MismatchReturns403WithNewCookie(t *testing.T) {
 	}
 }
 
+// GET と HEAD と OPTIONS を、トークンが無くても通すことを確かめる。
 func TestCSRF_GetPasses(t *testing.T) {
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		t.Run(method+" はトークンが無くても通し、Cookie を付ける", func(t *testing.T) {
@@ -157,6 +159,7 @@ func TestCSRF_GetPasses(t *testing.T) {
 	})
 }
 
+// 偽の送信の検査が、ログインの状態の検査より前に動くことを、HTTP の受け口の全体で確かめる。
 func TestCSRF_RunsBeforeAuth(t *testing.T) {
 	authCalled := 0
 	handler := httpapi.New(httpapi.Options{

@@ -179,6 +179,7 @@ func waitStarted(t *testing.T, label string, id uuid.UUID) {
 	t.Fatalf("%s が10秒のあいだに送り始められません", label)
 }
 
+// 予約の日時を過ぎた送信を送り始める処理を確かめる。
 func TestDispatcher_Start(t *testing.T) {
 	t.Run("予約の日時の1分前では送り始めず、過ぎたら送り始める", func(t *testing.T) {
 		id := createAnnouncement(t, scheduledInput())
@@ -347,6 +348,7 @@ func TestDispatcher_Start(t *testing.T) {
 	})
 }
 
+// 予約の取り消しと送り始めが、同じ送信でどちらか一方だけ成り立つことを確かめる。
 func TestDispatcher_CancelRace(t *testing.T) {
 	t.Run("予約の取り消しと送り始めが同時に起きても、どちらか一方だけが成り立つ", func(t *testing.T) {
 		cancelled := createAnnouncement(t, scheduledInput())
@@ -407,6 +409,7 @@ func TestDispatcher_CancelRace(t *testing.T) {
 	})
 }
 
+// 送る処理の勧告ロックを確かめる。
 func TestDispatcher_Lock(t *testing.T) {
 	sendingRow := func(t *testing.T) (announcementID, rowID uuid.UUID) {
 		t.Helper()
@@ -481,6 +484,7 @@ func TestDispatcher_Lock(t *testing.T) {
 	})
 }
 
+// 送る処理の繰り返しと、起こす合図と、止めたときのロックの返し方を確かめる。
 func TestDispatcher_Run(t *testing.T) {
 	startRun := func(t *testing.T, svc *Service) func() {
 		t.Helper()
@@ -602,6 +606,7 @@ func answerFor(answers map[uuid.UUID][]error) func(Message) (string, error) {
 	}
 }
 
+// 宛先ごとに1通ずつ送る処理を確かめる。
 func TestDispatcher_Send(t *testing.T) {
 	const frontendURL = "https://front.example"
 
@@ -949,6 +954,7 @@ func TestDispatcher_Send(t *testing.T) {
 	})
 }
 
+// ロックを引き継いだときと、2つの Dispatcher を同時に動かしたときに、同じ宛先に2回送らないことを確かめる。
 func TestDispatcher_SendOnce(t *testing.T) {
 	makeUsers := func(t *testing.T, n int) []testUser {
 		t.Helper()
@@ -1038,6 +1044,7 @@ WHERE locktype = 'advisory' AND granted AND classid = ($1::bigint >> 32)::oid AN
 	})
 }
 
+// 送っている途中の止め方と、送っているあいだの送り始めを確かめる。
 func TestDispatcher_RunWhileSending(t *testing.T) {
 	t.Run("止める合図を受けても、送っている1通の行を変えてからロックを返す", func(t *testing.T) {
 		users := []testUser{makeUser(t, userSpec{Username: "止める利用者"}), makeUser(t, userSpec{Username: "止める利用者"})}

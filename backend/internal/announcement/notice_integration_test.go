@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// noticeYear は、お知らせのテストが今日とする日の年である。noticeWindowFor が下位テストごとに1年ずつ進めるので、
+// noticeYear は、お知らせのテストが今日とする日の年である。nextNoticeWindow が下位テストごとに1年ずつ進めるので、
 // 前の下位テストとほかのテストのお知らせは、表示を終える日を過ぎて、下位テストの結果に混ざらない。
 var noticeYear = 2030
 
@@ -157,6 +157,7 @@ func assertNoticeNotFound(t *testing.T, err error) {
 	}
 }
 
+// 利用者のお知らせとログインしていない人のお知らせを、それぞれ正しく選んで返すことを確かめる。
 func TestNotice(t *testing.T) {
 	ctx := context.Background()
 

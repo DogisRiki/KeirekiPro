@@ -19,6 +19,7 @@ func testMailInput() TestMailInput {
 	}
 }
 
+// テストのメールを確かめる。
 func TestTestMail(t *testing.T) {
 	ctx := context.Background()
 

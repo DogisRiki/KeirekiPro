@@ -73,6 +73,7 @@ func TestAccessToken_RejectsExpired(t *testing.T) {
 	})
 }
 
+// TestAccessToken_RejectsBadSignature は、違う鍵で署名した値と、署名のあとに書き換えた値を断ることを確かめる。
 func TestAccessToken_RejectsBadSignature(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 0, 0, 0, time.UTC)
 	svc := newTokenService(now)

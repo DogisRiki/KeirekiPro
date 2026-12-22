@@ -43,6 +43,8 @@ var registerCases = []struct {
 	{name: "確認がまだの利用者が居る", account: &testAccount{version: -1}, purpose: purposePasswordReset},
 }
 
+// TestRegister_MailByAccount は、登録を求めると、利用者の有無によらず誤りを返さず、アカウントを作らずに、利用者に合うメールを
+// 1通だけ送ることを確かめる。送り直せる間隔の中でもう一度求めると、同じく誤りを返さずに、メールを送らず、今のリンクを残す。
 func TestRegister_MailByAccount(t *testing.T) {
 	for _, tc := range registerCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -105,6 +107,8 @@ func TestRegister_MailByAccount(t *testing.T) {
 	}
 }
 
+// TestRegister_Rejections は、保存できない形のメールアドレスを、利用者が居ても居なくても同じ入力の誤りで断り、記録を置かず、
+// メールを送らないことを確かめる。
 func TestRegister_Rejections(t *testing.T) {
 	for _, domain := range []string{"@example.invalidtld", "@localhost"} {
 		for _, existing := range []bool{false, true} {
@@ -126,6 +130,8 @@ func TestRegister_Rejections(t *testing.T) {
 	}
 }
 
+// TestRegister_MailFailure は、メールを送れなければ、利用者の有無によらずメールの誤りを返し、置いた記録を消して、
+// すぐにもう一度求められることを確かめる。
 func TestRegister_MailFailure(t *testing.T) {
 	for _, tc := range registerCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -154,6 +160,7 @@ func TestRegister_MailFailure(t *testing.T) {
 	}
 }
 
+// TestVerifyEmail_InvalidToken は、読めないリンクの値は、誤りでなく INVALID になることを確かめる。
 func TestVerifyEmail_InvalidToken(t *testing.T) {
 	s, _, _ := newEmailVerificationService(t, completionNow, nil)
 	for _, token := range []string{"", "not-a-token", "a.b.c"} {
@@ -164,6 +171,8 @@ func TestVerifyEmail_InvalidToken(t *testing.T) {
 	}
 }
 
+// TestVerifyEmail_PasswordResetReady は、目的が PASSWORD_RESET のリンクを使うと、メールアドレスを確認済みにし、
+// リンクの残りの時間だけ再設定の値を置き、結果 PASSWORD_RESET_READY と再設定の値を返すことを確かめる。
 func TestVerifyEmail_PasswordResetReady(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email := uniqueEmail()
@@ -215,6 +224,8 @@ func TestVerifyEmail_PasswordResetUnderOneMillisecond(t *testing.T) {
 	}
 }
 
+// TestResend_OldLinkInvalid は、送り直すと、前のリンクは EXPIRED になって使えず、新しいリンクで確認できることを
+// 確かめる。
 func TestResend_OldLinkInvalid(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email := uniqueEmail()
@@ -239,6 +250,8 @@ func TestResend_OldLinkInvalid(t *testing.T) {
 	}
 }
 
+// TestResend_RateLimited は、送り直せる間隔の中では、リンクからの送り直しも、ログインの画面からの送り直しも、
+// 400 の MessageResendRateLimited で断り、メールを送らないことを確かめる。
 func TestResend_RateLimited(t *testing.T) {
 	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
 	_, token := requestRegistration(t, s, mailer)
@@ -256,6 +269,8 @@ func TestResend_RateLimited(t *testing.T) {
 	}
 }
 
+// TestResend_ExpiredLink は、期限の切れたリンクから送り直すと、リンクと同じ宛先と目的で送り、目的が REGISTRATION なら
+// 登録の途中の記録を24時間に延ばし、ほかの目的なら延ばさないことを確かめる。
 func TestResend_ExpiredLink(t *testing.T) {
 	t.Run("REGISTRATION", func(t *testing.T) {
 		s, client, mailer := newEmailVerificationService(t, completionNow, nil)
@@ -298,6 +313,8 @@ func TestResend_ExpiredLink(t *testing.T) {
 	})
 }
 
+// TestResend_NotResendable は、読めないリンクと、期限の切れていない今のリンクと、確認の済んだリンクと、
+// 登録の途中の記録が無くなったリンクからは送り直さず、400 の MessageNotResendable で断ることを確かめる。
 func TestResend_NotResendable(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email, usable := requestRegistration(t, s, mailer)
@@ -335,6 +352,8 @@ func TestResend_NotResendable(t *testing.T) {
 	completeRegistration(t, s, usable, resultVerified)
 }
 
+// TestResend_MailFailure は、送り直しでメールを送れなければメールの誤りを返し、リンクからの送り直しは、同じリンクから
+// すぐにもう一度求められることを確かめる。
 func TestResend_MailFailure(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email, token := requestRegistration(t, s, mailer)
@@ -359,6 +378,9 @@ func TestResend_MailFailure(t *testing.T) {
 	}
 }
 
+// TestResend_ForLoginAccount は、ログインの画面からの送り直しで、利用者が居れば、パスワードが合い、確認が済んでいない
+// ときだけ、目的 ACCOUNT_EMAIL のリンクを送り、ほかは「メールアドレスまたはパスワードが正しくありません。」で断ることを
+// 確かめる。
 func TestResend_ForLoginAccount(t *testing.T) {
 	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
 
@@ -395,6 +417,8 @@ func TestResend_ForLoginAccount(t *testing.T) {
 	}
 }
 
+// TestResend_ForLoginWithoutAccount は、ログインの画面からの送り直しで、利用者が居なければ、登録を終えていないときも、
+// 「メールアドレスまたはパスワードが正しくありません。」で断り、メールを送らないことを確かめる。
 func TestResend_ForLoginWithoutAccount(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	requested, _ := requestRegistration(t, s, mailer)

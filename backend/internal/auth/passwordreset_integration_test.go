@@ -41,6 +41,8 @@ func TestPasswordResetToken_TTL10Minutes(t *testing.T) {
 	}
 }
 
+// TestPasswordResetToken_ValueIsUserID は、再設定の値の記録が、
+// キー password-reset:<値> に、利用者の ID を文字列のまま置いたものであることを確かめる。
 func TestPasswordResetToken_ValueIsUserID(t *testing.T) {
 	ctx := t.Context()
 	s, client := newRedisService(t)
@@ -131,6 +133,7 @@ func TestPasswordResetToken_ValueIsUserID(t *testing.T) {
 	}
 }
 
+// TestPasswordResetToken_Errors は、有効な時間が0以下のときと、Redis を使えないときに、誤りを返すことを確かめる。
 func TestPasswordResetToken_Errors(t *testing.T) {
 	ctx := t.Context()
 	t.Run("有効な時間が0以下", func(t *testing.T) {
@@ -205,6 +208,9 @@ func wantClearSessionError(t *testing.T, err error, message string) {
 	}
 }
 
+// TestPasswordReset_ThenLogin は、確認済みの利用者がパスワードの再設定を申し込むと、10分有効な再設定の値を置いて
+// 再設定のリンクのメールを利用者のメールアドレスに送り、そのリンクの値で再設定すると、新しいパスワードでログインでき、
+// 古いパスワードではログインできなくなることを確かめる。
 func TestPasswordReset_ThenLogin(t *testing.T) {
 	ctx := t.Context()
 	s, client, mailer := newLoginService(t)
@@ -247,6 +253,9 @@ func TestPasswordReset_ThenLogin(t *testing.T) {
 	wantStatusError(t, err, 400, MessageLoginFailed, "")
 }
 
+// TestPasswordReset_KeepsOtherColumns は、再設定が、
+// パスワードのハッシュと更新日時だけを書き換え、確認した日時と設定待ちのメールアドレスと役割と連携の行を残し、
+// 同じトランザクションで世代の番号を1つ上げることを確かめる。
 func TestPasswordReset_KeepsOtherColumns(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newEmailVerificationService(t, completionNow, nil)
@@ -274,6 +283,8 @@ func TestPasswordReset_KeepsOtherColumns(t *testing.T) {
 	wantRows(t, id, want)
 }
 
+// TestPasswordReset_TokenSingleUse は、再設定の値を1回使うと記録が消え、同じ値での確かめと再設定を、
+// 置いていない値と同じく 400 の「リセットリンクが無効または期限切れです。…」で断ることを確かめる。
 func TestPasswordReset_TokenSingleUse(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -299,6 +310,8 @@ func TestPasswordReset_TokenSingleUse(t *testing.T) {
 	}
 }
 
+// TestPasswordReset_InvalidatesAllSessions は、再設定が、利用者のどの端末のログインの状態も使えなくすることを確かめる。
+// 世代の番号を1つ上げ、ログインを続けるための値の記録と利用者ごとの集合を消す。
 func TestPasswordReset_InvalidatesAllSessions(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -338,6 +351,9 @@ func TestPasswordReset_InvalidatesAllSessions(t *testing.T) {
 	}
 }
 
+// TestPasswordReset_RequestSame204 は、再設定の申し込みが、アカウントが無いメールアドレスでも、確認の済んでいない
+// アカウントでも、送り直せる間隔の中でも、誤りを返さず同じに答えることを確かめる。確認の済んでいないアカウントには、
+// 再設定のメールの代わりに、目的が PASSWORD_RESET の確認のメールを、申し込んだメールアドレスに送る。
 func TestPasswordReset_RequestSame204(t *testing.T) {
 	ctx := t.Context()
 
@@ -376,6 +392,9 @@ func TestPasswordReset_RequestSame204(t *testing.T) {
 	})
 }
 
+// TestPasswordReset_UserGoneClearSession は、再設定の値は有効だが値が指す利用者が居ないとき、
+// Cookie を消させる 401 の「不正なアクセスです。」で断り、値の記録を残すことを確かめる。
+// 値の確かめは、記録があれば通す。
 func TestPasswordReset_UserGoneClearSession(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -392,6 +411,8 @@ func TestPasswordReset_UserGoneClearSession(t *testing.T) {
 	}
 }
 
+// TestPasswordReset_StoredUserRejected は、値が指す利用者が、保存された利用者の行を読むときの確かめに反するとき
+// (2段階認証が無効な管理者)、400 で断り、パスワードと値の記録を変えないことを確かめる。
 func TestPasswordReset_StoredUserRejected(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -413,6 +434,9 @@ func TestPasswordReset_StoredUserRejected(t *testing.T) {
 	}
 }
 
+// TestPasswordReset_RollsBackWhenSessionsRemain は、ログインを続けるための値を消せないとき、
+// パスワードの書き換えと世代の番号の繰り上げを取り消して誤りを返すことを確かめる。再設定の値の記録は、
+// 消したままになる。
 func TestPasswordReset_RollsBackWhenSessionsRemain(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -440,6 +464,8 @@ func TestPasswordReset_RollsBackWhenSessionsRemain(t *testing.T) {
 	}
 }
 
+// TestPasswordReset_BrokenRecord は、再設定の値の記録が UUID でないとき、
+// 確かめと再設定が、答えの決まった *Error でない誤りを返すことを確かめる。その誤りは 500 の答えになる。
 func TestPasswordReset_BrokenRecord(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -458,6 +484,7 @@ func TestPasswordReset_BrokenRecord(t *testing.T) {
 	}
 }
 
+// TestPasswordReset_MailFailure は、確認済みの利用者への再設定のメールを送れないとき、誤りを返すことを確かめる。
 func TestPasswordReset_MailFailure(t *testing.T) {
 	ctx := t.Context()
 	s, _, mailer := newLoginService(t)

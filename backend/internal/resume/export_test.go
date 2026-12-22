@@ -95,6 +95,7 @@ func TestExport_RejectBodyFirst(t *testing.T) {
 	})
 }
 
+// TestExport_ResultFields は、出力の結果が、PDF と Markdown の Content-Type とファイル名と出し方を持つことを確かめる。
 func TestExport_ResultFields(t *testing.T) {
 	settings := func() (pdfSettings, error) {
 		s := defaultPDFSettings()
@@ -200,6 +201,7 @@ func TestExport_NilPDFRenderer(t *testing.T) {
 	}
 }
 
+// TestExport_NilRedis は、PDF の数を数える Redis が nil のときに PDF を求めると、PDF を作らずに組み立ての誤りになることを確かめる。
 func TestExport_NilRedis(t *testing.T) {
 	renderer := &fakePDFRenderer{Body: []byte("%PDF")}
 	svc := New(Deps{PDF: renderer})
@@ -228,6 +230,7 @@ func pdfTakes(d time.Duration) func(ctx context.Context) (Export, error) {
 	}
 }
 
+// TestInPDFTurn_OneAtATimePerUser は、同じ利用者の PDF を1件ずつ作ることと、その間もほかの利用者の PDF を待たせずに作ることを確かめる。
 func TestInPDFTurn_OneAtATimePerUser(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		svc, busy, started := New(Deps{}), uuid.New(), time.Now()
@@ -260,6 +263,7 @@ func TestInPDFTurn_OneAtATimePerUser(t *testing.T) {
 	})
 }
 
+// TestInPDFTurn_Timeout は、順番を待つ時間と作る時間を合わせて25秒で打ち切り、文言とログを残し、あとの要求の順番を妨げないことを確かめる。
 func TestInPDFTurn_Timeout(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -298,6 +302,7 @@ func TestInPDFTurn_Timeout(t *testing.T) {
 	}
 }
 
+// TestInPDFTurn_OtherErrors は、要求が先に終わったときと、時間切れでない失敗で、誤りをそのまま返すことを確かめる。
 func TestInPDFTurn_OtherErrors(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		svc := New(Deps{})

@@ -68,6 +68,9 @@ func mustSend(t *testing.T, s *Service, email string, subject uuid.UUID, purpose
 	}
 }
 
+// TestEmailVerificationToken_SendMail は、正解のメールと同じ鍵と時刻と乱数と宛先で確認のメールを
+// 送ると、リンクの値のほかは正解のメールと同じメールを送り、リンクの値は正解のリンクの値と同じ項目として読め、
+// 今のリンクの記録と送り直せる間隔の記録を、文字列のまま置くことを確かめる。
 func TestEmailVerificationToken_SendMail(t *testing.T) {
 	jti := uuid.MustParse(javaSampleJTI)
 	s, client, mailer := newEmailVerificationService(t, time.Unix(javaSampleIssuedAt, 250_000_000), fixedRandom(jti[:]))
@@ -116,6 +119,8 @@ func TestEmailVerificationToken_SendMail(t *testing.T) {
 	assertTTL(t, client, rateKey, 60*time.Second)
 }
 
+// TestEmailVerificationToken_TTLByPurpose は、目的ごとに、リンクの値の lexp と今のリンクの記録の有効な時間と
+// メールに書くリンクの有効な時間が、パスワードの再設定では10分、ほかの目的では24時間になることを確かめる。
 func TestEmailVerificationToken_TTLByPurpose(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 700_000_000, time.UTC)
 	cases := []struct {
@@ -159,6 +164,9 @@ func TestEmailVerificationToken_TTLByPurpose(t *testing.T) {
 	}
 }
 
+// TestEmailVerificationToken_NewLinkReplacesOld は、新しいリンクを送ると、今のリンクの記録が新しいリンクの jti に
+// 置き換わり、前のリンクの jti では消し込めなくなることを確かめる。
+// また、消し込みは同じ jti で1回だけ成り立ち、記録を消すと読めなくなることを確かめる。
 func TestEmailVerificationToken_NewLinkReplacesOld(t *testing.T) {
 	ctx := t.Context()
 	s, _, mailer := newEmailVerificationService(t, time.Now(), nil)
@@ -205,6 +213,8 @@ func TestEmailVerificationToken_NewLinkReplacesOld(t *testing.T) {
 	}
 }
 
+// TestEmailVerificationRate_60Seconds は、同じメールアドレスへは60秒のあいだ送り直せず、そのあいだは何も置かずに
+// 送れないと返し、ほかのメールアドレスへは送れることを確かめる。
 func TestEmailVerificationRate_60Seconds(t *testing.T) {
 	ctx := t.Context()
 	s, client, mailer := newEmailVerificationService(t, time.Now(), nil)
@@ -237,6 +247,8 @@ func TestEmailVerificationRate_60Seconds(t *testing.T) {
 	}
 }
 
+// TestEmailVerificationRate_ReleasedWhenMailFails は、メールを送れないとき、送り直せる間隔の記録と今のリンクの記録を
+// 消して誤りを返し、すぐに送り直せることを確かめる。前に送ったリンクも使えなくなる。
 func TestEmailVerificationRate_ReleasedWhenMailFails(t *testing.T) {
 	ctx := t.Context()
 	s, client, mailer := newEmailVerificationService(t, time.Now(), nil)
@@ -505,6 +517,8 @@ func TestEmailVerificationComplete_ClassifyLink(t *testing.T) {
 	})
 }
 
+// TestEmailVerificationComplete_SecondUseAlreadyVerified は、送った確認のリンクを1回使うと書き換えが済み、
+// 同じリンクを2回目に分類すると ALREADY_VERIFIED になることを、目的ごとに確かめる。
 func TestEmailVerificationComplete_SecondUseAlreadyVerified(t *testing.T) {
 	ctx := t.Context()
 	for _, tc := range []struct {
@@ -560,6 +574,8 @@ func accountEmailUser(email string) (userRow, []providerRow) {
 	}}
 }
 
+// TestEmailVerificationComplete_AccountEmailVerified は、目的が ACCOUNT_EMAIL のリンクで、
+// 確認した日時と更新日時だけを今の時刻に書き換え、ほかの列と役割と連携の行を残すことを確かめる。
 func TestEmailVerificationComplete_AccountEmailVerified(t *testing.T) {
 	ctx := t.Context()
 	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
@@ -633,6 +649,8 @@ func pendingEmailUser(pending string) (userRow, []providerRow) {
 	}}
 }
 
+// TestEmailVerificationComplete_PendingEmailPromoted は、目的が PENDING_EMAIL のリンクで、
+// 設定待ちのメールアドレスをメールアドレスに移して確認済みにし、設定待ちを空にすることを確かめる。
 func TestEmailVerificationComplete_PendingEmailPromoted(t *testing.T) {
 	ctx := t.Context()
 	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
@@ -684,6 +702,8 @@ func TestEmailVerificationComplete_PendingEmailPromoted(t *testing.T) {
 	}
 }
 
+// TestEmailVerificationComplete_KeepsAdminMailOptIn は、目的が PENDING_EMAIL のリンクでメールアドレスを変えても、
+// 利用者の行の admin_mail_opt_in(管理者からの重要な連絡でないメールを受け取るかどうか)を変えないことを確かめる。
 func TestEmailVerificationComplete_KeepsAdminMailOptIn(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newEmailVerificationService(t, completionNow, nil)
@@ -725,6 +745,8 @@ func adminMailOptInOf(t *testing.T, id uuid.UUID) bool {
 	return got
 }
 
+// TestEmailVerificationComplete_RegistrationAdminMailOptIn は、メールアドレスで登録を終えるときに、管理者からの重要な連絡で
+// ないメールを受け取るかどうかを、登録の途中の記録の adminMailOptOut から決めることを確かめる。
 func TestEmailVerificationComplete_RegistrationAdminMailOptIn(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 
@@ -767,6 +789,8 @@ func TestEmailVerificationComplete_RegistrationAdminMailOptIn(t *testing.T) {
 	})
 }
 
+// TestEmailVerificationComplete_PendingEmailTaken は、付け替え先のメールアドレスをほかの利用者が使っていれば、
+// EMAIL_TAKEN を返し、どちらの利用者の行も変えないことを確かめる。
 func TestEmailVerificationComplete_PendingEmailTaken(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newEmailVerificationService(t, completionNow, nil)
@@ -782,6 +806,7 @@ func TestEmailVerificationComplete_PendingEmailTaken(t *testing.T) {
 	wantRows(t, other, otherBefore)
 }
 
+// TestEmailVerificationComplete_DatabaseErrors は、データベースを使えないとき、分類と書き換えが誤りを返すことを確かめる。
 func TestEmailVerificationComplete_DatabaseErrors(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newEmailVerificationService(t, completionNow, nil)

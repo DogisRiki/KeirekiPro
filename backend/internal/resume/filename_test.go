@@ -44,6 +44,7 @@ var sanitizeFileNameTests = []struct {
 	{name: "絵文字の256字の名前", in: strings.Repeat("😀", 256), want: strings.Repeat("😀", 255)},
 }
 
+// TestSanitizeFileName は、経歴書の名前から、表のとおりのファイル名を作ることを確かめる。
 func TestSanitizeFileName(t *testing.T) {
 	for _, tt := range sanitizeFileNameTests {
 		t.Run(tt.name, func(t *testing.T) {

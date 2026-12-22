@@ -160,6 +160,7 @@ func TestValidate_NotBlank(t *testing.T) {
 	}
 }
 
+// TestValidate_EmailFormat は、メールアドレスの形の判定を確かめる。
 func TestValidate_EmailFormat(t *testing.T) {
 	c63 := strings.Repeat("c", 63)
 	tests := []struct {

@@ -141,6 +141,8 @@ func TestRestoreIntegration_Order(t *testing.T) {
 	}
 }
 
+// TestRestoreIntegration_Owner は、戻した経歴書が要求を送った利用者の経歴書になり、ほかの利用者からは無い経歴書になることと、
+// データベースに入れた経歴書と答えの経歴書が同じことを確かめる。
 func TestRestoreIntegration_Owner(t *testing.T) {
 	loadBackupFixtures(t)
 	now := japanTime(2026, time.November, 24, 12, 34, 56, 789_000)
@@ -173,6 +175,8 @@ func TestRestoreIntegration_Owner(t *testing.T) {
 	}
 }
 
+// TestRestoreIntegration_NoLeftover は、値の決まりを満たさない要求と、データベースが断る文字を持つ要求のあとに、
+// 経歴書と項目の行の数が変わらないことを確かめる。
 func TestRestoreIntegration_NoLeftover(t *testing.T) {
 	loadBackupFixtures(t)
 	svc := New(Deps{Pool: testPool})
@@ -270,6 +274,10 @@ func countAllResumeRows(t *testing.T) int {
 	return n
 }
 
+// TestRestoreIntegration_DeletedUser は、退会してすでに居ない利用者の要求のうち、版の正しいファイルの
+// 戻しが 404 と「対象の職務経歴書データが存在しません。」になり、
+// 項目の並びに値の無い要素を持つファイルと経歴書の中身が無いファイルと256文字のリンクを持つファイルの3つの戻しと、
+// 版の誤りと読めない本文と値の決まりを満たさない本文が、利用者が居るときと同じ 400 になることを確かめる。
 func TestRestoreIntegration_DeletedUser(t *testing.T) {
 	loadBackupFixtures(t)
 	svc := New(Deps{Pool: testPool})

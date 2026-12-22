@@ -10,6 +10,7 @@ import (
 // API が受け付ける操作の数。仕様書 api/openapi.yaml に、すべての操作を書く。
 const operationCount = 73
 
+// 仕様書から生成した受け口が、API のすべての操作を持つことを確かめる。
 func TestGeneratedOperationsCount(t *testing.T) {
 	got := reflect.TypeFor[gen.StrictServerInterface]().NumMethod()
 	if got != operationCount {

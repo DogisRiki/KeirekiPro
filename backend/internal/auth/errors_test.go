@@ -51,6 +51,8 @@ func TestError_Messages(t *testing.T) {
 	}
 }
 
+// TestError_LoginFailureMessageIsSingle は、アカウントが無いときとパスワードが違うときに、
+// ログインの操作が返す誤りが、状態の番号も文言も同じ1つの形であることを確かめる。
 func TestError_LoginFailureMessageIsSingle(t *testing.T) {
 	noAccount := errInvalidCredentials()
 	wrongPassword := errInvalidCredentials()
@@ -63,6 +65,7 @@ func TestError_LoginFailureMessageIsSingle(t *testing.T) {
 	}
 }
 
+// TestError_Shapes は、5つの答えの形を、Error の項目で表せることを確かめる。
 func TestError_Shapes(t *testing.T) {
 	tests := []struct {
 		name string

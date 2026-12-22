@@ -86,6 +86,8 @@ func TestRefreshToken_TTL7Days(t *testing.T) {
 	}
 }
 
+// TestRefreshToken_HashFields は、ハッシュの項目の値と集合の要素が文字列のまま置かれ、
+// 世代の番号が "3" のような10進の文字列で置かれることと、置いたハッシュを読めることを確かめる。
 func TestRefreshToken_HashFields(t *testing.T) {
 	random, want := uniqueRandom()
 	s, client := newRefreshService(t, refreshValidity, random)
@@ -163,6 +165,8 @@ func TestRefreshToken_HashFields(t *testing.T) {
 	})
 }
 
+// TestRefreshToken_FindNotFound は、ハッシュが無いときと、3つの項目のどれかが無いときに「無い」を返すことと、
+// 利用者の ID と世代の番号を読めないときに誤りを返すことを確かめる。
 func TestRefreshToken_FindNotFound(t *testing.T) {
 	s, client := newRefreshService(t, refreshValidity, nil)
 	ok := map[string]string{"userId": "0d104c04-67c2-4e4b-bb33-55373dfbb980", "roles": "USER", "tokenVersion": "0"}
@@ -216,6 +220,7 @@ func TestRefreshToken_FindNotFound(t *testing.T) {
 	}
 }
 
+// TestRefreshToken_Remove は、ハッシュを消し、利用者の集合からその値だけを除くことを確かめる。
 func TestRefreshToken_Remove(t *testing.T) {
 	s, client := newRefreshService(t, refreshValidity, nil)
 	userID := uuid.New()
@@ -264,6 +269,9 @@ func TestRefreshToken_Remove(t *testing.T) {
 	})
 }
 
+// TestInvalidateSessions_RemovesAllTokens は、ログインの状態の世代の番号を
+// 1つ上げ、利用者が持つログインを続けるための値をすべて消し、利用者の集合も消すことを確かめる。
+// ほかの利用者の値は残る。
 func TestInvalidateSessions_RemovesAllTokens(t *testing.T) {
 	s, client := newRefreshService(t, refreshValidity, nil)
 	ctx := t.Context()
@@ -310,6 +318,8 @@ func TestInvalidateSessions_RemovesAllTokens(t *testing.T) {
 	})
 }
 
+// TestRefreshToken_Errors は、Redis とデータベースと乱数の誤りを、包んで返すことを確かめる。
+// データベースの誤りのとき、invalidateSessions は、値を消さない。
 func TestRefreshToken_Errors(t *testing.T) {
 	ctx := t.Context()
 	t.Run("乱数", func(t *testing.T) {

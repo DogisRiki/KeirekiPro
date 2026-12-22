@@ -373,6 +373,7 @@ func TestSetEmailAndPassword_SendsPendingEmailVerification(t *testing.T) {
 	})
 }
 
+// TestSetEmailAndPassword_OneConnection は、使える DB の接続が1本だけでも、設定が最後まで終わることを確かめる。
 func TestSetEmailAndPassword_OneConnection(t *testing.T) {
 	config := testPool.Config()
 	config.MaxConns = 1
