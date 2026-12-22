@@ -66,7 +66,9 @@ func TestMailLimit_AddressHourly(t *testing.T) {
 		func() error { return s.ResendEmailVerificationForLogin(ctx, unverified, registerPhrase) },
 	} {
 		// 1分の上限は、宛先の書き方が違っても、合わせて数える
-		if err := send(); err != nil || len(mailer.got) != i+1 {
+		err := send()
+		s.Wait()
+		if err != nil || len(mailer.got) != i+1 {
 			t.Fatalf("%d 通目 = %v, 送ったメール = %d 通, want nil と %d 通", i+1, err, len(mailer.got), i+1)
 		}
 		if err := s.Register(ctx, unknown, nil); err != nil || len(mailer.got) != i+1 {
@@ -86,6 +88,7 @@ func TestMailLimit_AddressHourly(t *testing.T) {
 			t.Errorf("上限に達したあとの RequestPasswordReset = %v, want nil", err)
 		}
 	}
+	s.Wait()
 	wantStatusError(t, s.ResendEmailVerificationForLogin(ctx, unverified, registerPhrase), 400, MessageMailAddressLimited, "")
 	if len(mailer.got) != 5 {
 		t.Errorf("送ったメール = %d 通, want 5通", len(mailer.got))
@@ -136,6 +139,7 @@ func TestMailLimit_Total(t *testing.T) {
 			if tc.account != nil && !tc.account.verified {
 				wantStatusError(t, s.ResendEmailVerificationForLogin(ctx, email, registerPhrase), 400, MessageMailBusy, "")
 			}
+			s.Wait()
 			if len(mailer.got) != before {
 				t.Errorf("送ったメール = %d 通, want %d 通のまま", len(mailer.got), before)
 			}
@@ -167,6 +171,7 @@ func TestMailLimit_CountsResetWithoutAccount(t *testing.T) {
 			t.Fatalf("RequestPasswordReset = %v, want nil", err)
 		}
 	}
+	s.Wait()
 	wantMailCount(t, client, totalCountKey, 1)
 	wantMailCount(t, client, addressCountKey+email, 1)
 	assertTTL(t, client, "email-verification:rate:"+email, time.Minute)

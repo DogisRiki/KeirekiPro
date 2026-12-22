@@ -1121,7 +1121,7 @@ export const getRequestPasswordResetUrl = () => {
 }
 
 /**
- * パスワードの再設定のリンクをメールで送る。
+ * パスワードの再設定のリンクをメールで送る。メールを送り終えるのを待たずに 204 を返すので、送れなかったことは応答に現れない。
  * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、送らずに 204 を返す。
  * サービス全体の上限に達しているときは、アカウントの有無によらず 400 を返す。
  * @summary パスワードの再設定の要求
@@ -1176,7 +1176,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RequestPasswordResetMutationVariables = {data: RequestPasswordResetRequest}
 
     /**
- * パスワードの再設定のリンクをメールで送る。
+ * パスワードの再設定のリンクをメールで送る。メールを送り終えるのを待たずに 204 を返すので、送れなかったことは応答に現れない。
  * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、送らずに 204 を返す。
  * サービス全体の上限に達しているときは、アカウントの有無によらず 400 を返す。
  * @summary パスワードの再設定の要求
