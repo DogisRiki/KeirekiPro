@@ -364,6 +364,93 @@ t_fail_other_events() {
     [ "$bad" -eq 0 ]
 }
 
+run_guard_slow_git() { # <見張りのプログラム> <時間の上限の秒数。空なら既定のまま> <イベント> <JSON>
+    local start
+    G_OUT="$CASE_DIR/out.txt"
+    G_ERR="$CASE_DIR/err.txt"
+    mkdir -p "$TMP_ROOT/slowbin"
+    printf '#!/bin/bash\nexec sleep 20\n' >"$TMP_ROOT/slowbin/git"
+    chmod +x "$TMP_ROOT/slowbin/git"
+    start=$(date +%s)
+    printf '%s' "$4" | PATH="$TMP_ROOT/slowbin:$PATH" perl -e '
+        my ($guard, $limit) = splice @ARGV, 0, 2;
+        require $guard;
+        $main::TIME_LIMIT = $limit if $limit ne "";
+        exit main(@ARGV);
+    ' "$1" "$2" --event "$3" --clone "$CLONE_GIT" >"$G_OUT" 2>"$G_ERR"
+    G_RC=$?
+    G_SECS=$(( $(date +%s) - start ))
+}
+
+expect_fast() { # <説明>
+    [ "$G_SECS" -lt 10 ] || { echo "$1: 終わるまでに ${G_SECS}秒かかった"; return 1; }
+}
+
+t_time_limit() {
+    local bad=0 edit
+    setup_repo time-limit || return 1
+    edit=$(hook_input "$CLONE" Edit file_path "$CLONE/README.md" old_string a new_string b)
+    run_guard_slow_git "$GUARD" 2 PreToolUse "$edit"
+    expect_rc 2 "時間のうちに終わらない Edit" || bad=1
+    expect_fast "時間のうちに終わらない Edit" || bad=1
+    expect_err_has "点検が時間のうちに終わらなかった" "止めた理由" || bad=1
+    run_guard_slow_git "$GUARD" 2 PreToolUse "$(hook_input "$CLONE" Bash command 'git fetch origin')"
+    expect_rc 0 "時間のうちに終わらないときの git fetch origin" || bad=1
+    run_guard_slow_git "$GUARD" 2 UserPromptSubmit "$(event_input UserPromptSubmit "$CLONE" prompt x)"
+    expect_rc 0 "UserPromptSubmit は止めない" || bad=1
+    grep -q '"additionalContext":.*点検が時間のうちに終わらなかった' "$G_OUT" || { echo "UserPromptSubmit で知らせていない"; cat "$G_OUT"; bad=1; }
+    run_guard_slow_git "$GUARD" 2 ConfigChange "$(event_input ConfigChange "$CLONE" source project_settings)"
+    expect_rc 2 "時間のうちに終わらない ConfigChange" || bad=1
+
+    # 見張りのプログラムは、隣の input.json の時刻を、起動のプログラムが動き始めた時刻とみなす
+    mkdir -p "$CASE_DIR/launch" || return 1
+    cp "$GUARD" "$CASE_DIR/launch/guard.pl" || return 1
+    printf '%s' "$edit" >"$CASE_DIR/launch/input.json"
+    perl -e 'utime time - 60, time - 60, $ARGV[0] or die' "$CASE_DIR/launch/input.json" || return 1
+    run_guard_slow_git "$CASE_DIR/launch/guard.pl" "" PreToolUse "$edit"
+    expect_rc 2 "動き始めるまでに時間を使ったとき" || bad=1
+    expect_fast "動き始めるまでに時間を使ったとき" || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_time_limit_cleans_up() {
+    local rec left
+    setup_repo time-clean || return 1
+    rec="$CLONE_GIT/keirekipro-gate-guard"
+    G_OUT="$CASE_DIR/out.txt"
+    G_ERR="$CASE_DIR/err.txt"
+    hook_input "$CLONE" Edit file_path "$CLONE/README.md" | perl -e '
+        require shift @ARGV;
+        $main::TIME_LIMIT = 3;
+        no warnings "redefine";
+        *main::write_records = sub {
+            my $dir = record_dir($_[0]);
+            mkdir $_ for $dir, "$dir/places", "$dir/am.$$";
+            for my $f ("$dir/index.$$", "$dir/places/x.json.tmp.$$", "$dir/am.$$/0001") { open my $fh, ">", $f or die "$f: $!"; close $fh }
+            with_lock($dir, sub { sleep 20 });
+        };
+        exit main(@ARGV);
+    ' "$GUARD" --event PreToolUse --clone "$CLONE_GIT" >"$G_OUT" 2>"$G_ERR"
+    G_RC=$?
+    expect_rc 2 "錠を持っている途中で時間の上限が来たとき" || return 1
+    expect_err_has "点検が時間のうちに終わらなかった" "止めた理由" || return 1
+    [ -d "$rec/places" ] || { echo "記録のフォルダが無い"; return 1; }
+    left=$(find "$rec" -mindepth 1 ! -name places)
+    [ -z "$left" ] || { echo "残ったもの: $left"; return 1; }
+}
+
+t_time_limit_below_hook_timeout() {
+    perl -MJSON::PP -e '
+        require $ARGV[0];
+        local $/;
+        open my $fh, "<", $ARGV[1] or die "$ARGV[1]: $!\n";
+        my $hooks = JSON::PP->new->utf8->decode(<$fh>)->{hooks};
+        for my $h (map { @{ $_->{hooks} } } map { @$_ } values %$hooks) {
+            die "見張りの上限 $main::TIME_LIMIT 秒が、フックの上限 $h->{timeout} 秒の半分より長い\n" if $main::TIME_LIMIT > $h->{timeout} / 2;
+        }
+    ' "$GUARD" "$ROOT/.claude/scripts/gate-guard/launcher/keirekipro-gate-guard.json"
+}
+
 record_has() { # <記録の種類 places|sessions|cache> <文字>
     grep -qF -- "$2" "$CLONE_GIT/keirekipro-gate-guard/$1"/*.json 2>/dev/null
 }
@@ -2041,6 +2128,9 @@ run_test "失敗したとき: 保護の一覧を読めないときは止め、�
 run_test "失敗したとき: git fetch origin だけのコマンドは通し、ほかと JSON として読めない入力は止める(要件2の1)" t_fail_fetch_origin_passes
 run_test "失敗したとき: 場所の点検の途中で git のコマンドが失敗したときも止め、git fetch origin だけのコマンドは通す(要件2の1)" t_fail_place_check_denies
 run_test "失敗したとき: UserPromptSubmit は止めずに知らせ、ConfigChange は local_settings のほかを止める(要件2の1)" t_fail_other_events
+run_test "時間の上限: 点検が時間のうちに終わらないと自分で止め、UserPromptSubmit は知らせ、git fetch origin だけのコマンドは通す" t_time_limit
+run_test "時間の上限: 途中で止めても、記録の錠と書きかけのファイルを残さない" t_time_limit_cleans_up
+run_test "時間の上限: 見張りのプログラムの上限が、フックの時間の上限の半分までである" t_time_limit_below_hook_timeout
 run_test "場所の点検: もとになった main のコミットと同じ組は通る(要件2の1)" t_place_base_same_passes
 run_test "場所の点検: より新しい main のコミットの組は通り、記録の base が進む(要件2の1)" t_place_newer_main_passes
 run_test "場所の点検: main に入っていない組は止まり、理由に場所と違ったパスと基準と戻し方が出る(要件2の1)" t_place_unmerged_denied

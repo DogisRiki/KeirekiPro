@@ -8,7 +8,8 @@
 #
 # このプログラムは、ファイルの書き換えも git の操作もしない。書くのは、共通の git のフォルダの下の
 # keirekipro-gate-guard/(見張りの記録)だけである。
-# 失敗したときは、ツール呼び出しを通さずに止める。ただし git fetch origin だけのコマンドは通す。
+# 失敗したときと、点検が時間のうちに終わらないときは、ツール呼び出しを通さずに止める。
+# ただし git fetch origin だけのコマンドは通す。
 #
 # テストは .claude/scripts/gate-guard/tests/test-guard.sh。テストはこのファイルを require して、
 # 中の関数を直に呼ぶ(require されたときは main を動かさない)。
@@ -31,6 +32,11 @@ my $RECORD_DIR  = 'keirekipro-gate-guard';
 my $GATE_WORK_DIR = 'keirekipro-gate-work';
 my $LOCK_STALE_SECONDS = 10;
 my $LOCK_WAIT_SECONDS  = 15;
+# 点検にかけてよい時間(秒)。起動のプログラムがフックの入力を控えたときから数える。
+# フックの時間の上限(keirekipro-gate-guard.json の timeout の30秒)が来る前に自分で止められるように、
+# 起動のプログラムが動き始めるまでの時間と、終わるまでの時間を残してある。テストだけが短くする
+our $TIME_LIMIT = 15;
+my $HELD_LOCK;
 my %EVENTS = map { $_ => 1 } qw(PreToolUse UserPromptSubmit ConfigChange);
 
 sub guard_os { return defined $ENV{KP_GUARD_OS} && $ENV{KP_GUARD_OS} ne '' ? $ENV{KP_GUARD_OS} : $^O }
@@ -307,9 +313,11 @@ sub with_lock {
         }
         select(undef, undef, undef, 0.05);
     }
+    $HELD_LOCK = $lock;
     my $ok = eval { $code->(); 1 };
     my $err = $@;
     rmdir $lock;
+    $HELD_LOCK = undef;
     die $err unless $ok;
 }
 
@@ -351,10 +359,11 @@ sub user_prompt_context {
 
 # 失敗したとき: PreToolUse と ConfigChange は止める。UserPromptSubmit は止めずに知らせる。git fetch origin だけのコマンドは通す
 sub on_failure {
-    my ($event, $input, $err) = @_;
+    my ($event, $input, $err, $recovery) = @_;
     $err = "わからない失敗\n" unless defined $err && $err ne '';
     $err .= "\n" unless $err =~ /\n\z/;
-    my $msg = "見張りのプログラムが点検できなかったので止めました。理由: $err$RECOVERY";
+    $recovery = $RECOVERY unless defined $recovery;
+    my $msg = "見張りのプログラムが点検できなかったので止めました。理由: $err$recovery";
     $event = '' unless defined $event;
     if ($event eq 'PreToolUse') {
         return 0 if is_fetch_origin_only($input);
@@ -372,6 +381,55 @@ sub on_failure {
     }
     print STDERR $msg;
     return 2;
+}
+
+# input.json は、起動のプログラムが、取り出したこのファイルの隣に控えたフックの入力である。
+# 残りが無くても1秒は残す。フックの入力を読めば、git fetch origin だけのコマンドを通せるため
+sub time_left {
+    my $dir = (File::Spec->splitpath(File::Spec->rel2abs(__FILE__)))[1];
+    my $from = (Time::HiRes::stat("$dir/input.json"))[9];
+    my $used = defined $from ? Time::HiRes::time() - $from : 0;
+    $used = 0 if $used < 0;
+    my $left = $TIME_LIMIT - $used;
+    return $left > 1 ? $left : 1;
+}
+
+# フックの時間の上限が来ると、Claude Code は点検の結果を待たないので、その前に自分で終わる
+sub start_time_limit {
+    my ($current) = @_;
+    # git_out は標準エラーを捨てている間があるので、止めた理由を書く先を控えておく
+    open my $err_out, '>&', \*STDERR or die "標準エラーを控えられない: $!\n";
+    $SIG{ALRM} = sub {
+        my ($event, $input, $clone) = $current->();
+        open STDERR, '>&', $err_out;
+        rmdir $HELD_LOCK if defined $HELD_LOCK;
+        remove_temps("$clone/$RECORD_DIR") if defined $clone;
+        my $rc = on_failure($event, $input, "PC の動きが遅く、点検が時間のうちに終わらなかった。\n",
+            "戻し方: 少し待ってから、同じ操作をもう一度行う\n");
+        STDOUT->flush;
+        # 呼び出し元の eval に受け止められないように、ここで終える
+        POSIX::_exit($rc);
+    };
+    Time::HiRes::alarm(time_left());
+}
+
+# 点検の途中で作る一時的なファイルとフォルダの名前は、どれもプロセスの番号で終わる
+sub remove_temps {
+    my ($dir) = @_;
+    for my $d ($dir, map { "$dir/$_" } qw(places sessions cache)) {
+        opendir my $dh, $d or next;
+        for my $p (map { "$d/$_" } grep { /\.$$\z/ } readdir $dh) {
+            if (-d $p) {
+                opendir my $sub, $p or next;
+                unlink map { "$p/$_" } grep { $_ ne '.' && $_ ne '..' } readdir $sub;
+                closedir $sub;
+                rmdir $p;
+            } else {
+                unlink $p;
+            }
+        }
+        closedir $dh;
+    }
 }
 
 sub protected_paths {
@@ -3672,6 +3730,7 @@ sub main {
     my ($opt, $input, $ctx);
     my $ok = eval {
         $opt = parse_args(@argv);
+        start_time_limit(sub { return ($opt->{event}, $input, $opt->{clone}) });
         die "--event が無いか、知らないイベントである\n" unless defined $opt->{event} && $EVENTS{ $opt->{event} };
         binmode STDIN;
         my $raw = do { local $/; <STDIN> };
@@ -3685,9 +3744,15 @@ sub main {
         write_records($ctx);
         1;
     };
-    return on_failure($opt ? $opt->{event} : undef, $input, $@) unless $ok;
+    my $err = $@;
+    unless ($ok) {
+        Time::HiRes::alarm(0);
+        return on_failure($opt ? $opt->{event} : undef, $input, $err);
+    }
     my $rc = eval { decide($ctx, $opt->{event}, $input) };
-    return on_failure($opt->{event}, $input, $@) unless defined $rc;
+    $err = $@;
+    Time::HiRes::alarm(0);
+    return on_failure($opt->{event}, $input, $err) unless defined $rc;
     return $rc;
 }
 
