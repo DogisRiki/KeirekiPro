@@ -11,7 +11,7 @@
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=new-pr)。
 # 名前は sha guard-github guard-suppress dependabot dependabot-head dependabot-head-bad new-pr codeql no-claude-text red-check red-skip
-# stale-branch open-pr pr-fail push-fail container go urls file-names usage。
+# test-change test-change-codeql test-add red-test-change red-test-label-fail stale-branch open-pr pr-fail push-fail container go urls file-names usage。
 # どの場合でも、終わりに、gh pr merge と auto-merge の予約と main への push と PR を閉じる操作と、
 # 警告を却下する API と @dependabot を含む呼び出しが無いことを確かめる。
 # =====================================================================
@@ -65,6 +65,8 @@ if [ "$1" = api ]; then
     for a in "$@"; do
         case "$a" in
         repos/o/r/pulls\?state=open*) cat "$CAP/open-pulls.json" 2>/dev/null || echo '[]'; exit 0 ;;
+        repos/o/r/issues/*/labels) [ ! -e "$CAP/label-fail" ] || exit 1; echo '[]'; exit 0 ;;
+        repos/o/r/pulls/*/requested_reviewers) [ ! -e "$CAP/reviewer-fail" ] || exit 1; echo '{}'; exit 0 ;;
         repos/o/r/issues\?labels=container-vuln*) cat "$CAP/issues-cv.json"; exit 0 ;;
         esac
     done
@@ -86,6 +88,8 @@ new_case() {
     git -C "$R" checkout -q -b main
     mkdir -p "$R/backend/internal/sample" "$R/frontend/src" "$R/.github/workflows" "$R/docs"
     printf 'package sample\n\nfunc Add(a, b int) int { return a + b }\n' >"$R/backend/internal/sample/sample.go"
+    # 期待の値の行に assert. などの文字が無い、表の形のテスト(ガードでは見つけられない形)
+    printf 'package sample\n\nvar cases = []struct{ in, want int }{\n\t{1, 2},\n}\n' >"$R/backend/internal/sample/sample_test.go"
     echo "export const x = 1;" >"$R/frontend/src/app.ts"
     printf 'name: ci\non: push\njobs: {}\n' >"$R/.github/workflows/ci.yaml"
     echo "# docs" >"$R/docs/readme.md"
@@ -163,6 +167,8 @@ edit_app() { echo "export const y = 2; // ${MARK}" >>frontend/src/app.ts; }
 edit_workflow() { echo "# ${MARK}" >>.github/workflows/ci.yaml; }
 edit_suppress() { printf '// nosemgrep\nfunc Sub(a, b int) int { return a - b }\n' >>backend/internal/sample/sample.go; }
 bump_workflow() { sed -i 's/jobs: {}/jobs: {} # bumped/' .github/workflows/ci.yaml; }
+edit_expected() { sed -i 's/{1, 2},/{1, 3},/' backend/internal/sample/sample_test.go; }
+add_test() { printf 'package sample\n\nvar more = 1\n' >backend/internal/sample/more_test.go; }
 pr_head_change() { echo "export const z = 3;" >>frontend/src/app.ts; }
 edit_names() {
     echo "a" >"docs/plain-name_1.md"
@@ -359,6 +365,7 @@ if want red-check; then
         "Claude-Auto-Fix-Key: npm left@1.2.3|Claude-Auto-Fix-Check: ci / test|Claude-Auto-Fix-Check: lint|"
     expect_eq "題名は決まった文" "$(printf '%s\n' "$msg" | head -n 1)" "fix: claude-auto-fix の PR #77 の赤の検査を直す"
     expect_not_has "新しい PR を作らない" "$(calls)" "pr create"
+    expect_not_has "テストを変えていなければ pre-merge-check ラベルを付けない" "$(calls)" "pre-merge-check"
     expect_safe
 fi
 
@@ -378,6 +385,89 @@ if want red-skip; then
     expect_eq "ブランチの head が起点と違えば0で終わる" "$RC" 0
     expect_eq "ブランチの head が起点と違えば skipped になる" "$OUT" "outcome=skipped"
     expect_eq "ブランチの head を変えない" "$(remote_ref "$b")" "$moved"
+    expect_safe
+fi
+
+if want test-change; then
+    new_case test-change
+    make_final edit_expected
+    run_ship go-module golang.org/x/net@0.40.0 trigger "" "" "$MODULE_DETAIL"
+    b=$(branch_of go-module golang.org/x/net@0.40.0)
+    expect_eq "もとからあるテストの期待の値だけを変えても0で終わる" "$RC" 0
+    expect_eq "もとからあるテストを変えた PR は、作成と同時に pre-merge-check ラベルを付ける" \
+        "$(tr '\n' ' ' <"$CAP/pr-args")" "--base main --head $b --label claude-auto-fix --label pre-merge-check "
+    expect_has "本文に、所有者が承認するまでマージされないと書く" "$(pr_body)" "所有者が承認するまでマージされません"
+    expect_has "所有者にレビューを頼む" "$(calls)" "repos/o/r/pulls/99/requested_reviewers -f reviewers[]=o"
+    expect_safe
+
+    new_case test-change-reviewer-fail
+    touch "$CAP/reviewer-fail"
+    make_final edit_expected
+    run_ship go-module golang.org/x/net@0.40.0 trigger "" "" "$MODULE_DETAIL"
+    expect_eq "レビューを頼めなくても0で終わる" "$RC" 0
+    expect_has "レビューを頼めなくても pre-merge-check ラベルは付いている" "$(cat "$CAP/pr-args")" "pre-merge-check"
+    expect_has "レビューを頼めなければ警告を出す" "$ERR" "::warning::"
+    expect_safe
+
+    # shellcheck disable=SC2016
+    is_test() { bash -c '. "$1" && is_test_path "$2"' _ "$SCRIPT" "$1" && echo yes || echo no; }
+    for p in backend/testdata/fixtures/a.json backend/internal/a/testdata/b.txt frontend/src/a/__tests__/data.ts \
+        frontend/src/a.test.tsx frontend/src/test/testUtils.tsx frontend/e2e/regression/baseline/screenshots/a.png \
+        frontend/e2e/smoke.spec.ts frontend/vitest-setup.ts; do
+        expect_eq "合格かどうかを決めるファイルに数える: $p" "$(is_test "$p")" yes
+    done
+    for p in backend/internal/announcement/testmail.go frontend/src/latest.ts backend/go.mod frontend/package.json; do
+        expect_eq "合格かどうかを決めるファイルに数えない: $p" "$(is_test "$p")" no
+    done
+fi
+
+if want test-change-codeql; then
+    new_case test-change-codeql
+    make_final edit_expected
+    run_ship codeql 7 trigger "" "" ""
+    expect_has "codeql でも pre-merge-check ラベルを付ける" "$(cat "$CAP/pr-args")" "pre-merge-check"
+    expect_not_has "codeql ではテストのファイルの名前を本文に書かない" "$(pr_body)" "sample_test.go"
+    expect_not_has "codeql ではテストのファイルの名前を標準エラーに書かない" "$ERR" "sample_test.go"
+    expect_safe
+fi
+
+if want test-add; then
+    new_case test-add
+    make_final add_test
+    run_ship go-module golang.org/x/net@0.40.0 trigger "" "" "$MODULE_DETAIL"
+    expect_eq "テストを足すだけでも0で終わる" "$RC" 0
+    expect_not_has "テストを足すだけなら pre-merge-check ラベルを付けない" "$(cat "$CAP/pr-args")" "pre-merge-check"
+    expect_not_has "テストを足すだけなら所有者にレビューを頼まない" "$(calls)" "requested_reviewers"
+    expect_not_has "テストを足すだけなら本文に承認のことを書かない" "$(pr_body)" "所有者が承認するまで"
+    expect_safe
+fi
+
+if want red-test-change; then
+    new_case red-test-change
+    b=$(branch_of npm left@1.2.3)
+    base_commit pr_head_change
+    git -C "$R" push -q origin "HEAD:refs/heads/$b"
+    make_final edit_expected
+    run_ship npm left@1.2.3 red-check 77 '["lint"]' "$NPM_DETAIL"
+    expect_eq "red-check でテストを変えても0で終わる" "$RC" 0
+    expect_has "red-check でテストを変えたら、今ある PR に pre-merge-check ラベルを付ける" "$(calls)" \
+        "repos/o/r/issues/77/labels -f labels[]=pre-merge-check"
+    expect_has "red-check でも所有者にレビューを頼む" "$(calls)" "repos/o/r/pulls/77/requested_reviewers"
+    expect_eq "red-check でテストを変えても push する" "$(git --git-dir="$ORIGIN" rev-parse "$(remote_ref "$b")^@")" "$BASE"
+    expect_safe
+fi
+
+if want red-test-label-fail; then
+    new_case red-test-label-fail
+    b=$(branch_of npm left@1.2.3)
+    base_commit pr_head_change
+    git -C "$R" push -q origin "HEAD:refs/heads/$b"
+    touch "$CAP/label-fail"
+    make_final edit_expected
+    run_ship npm left@1.2.3 red-check 77 '["lint"]' "$NPM_DETAIL"
+    expect_eq "red-check でラベルを付けられなければ0以外で終わる" "$RC" 1
+    expect_eq "red-check でラベルを付けられなければ push しない" "$(remote_ref "$b")" "$BASE"
+    expect_not_has "red-check でラベルを付けられなければ outcome=pr を書かない" "$OUT" "outcome=pr"
     expect_safe
 fi
 

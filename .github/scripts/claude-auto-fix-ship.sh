@@ -20,6 +20,11 @@
 #      force を付けずに push する。違えば push せず、outcome=skipped を書く
 #      そのほかのとき: 同じブランチの開いている PR が無いことを確かめ、手順2の木を main_sha の子にした
 #      1つのコミットを作って push し、gh pr create --base main --label claude-auto-fix で PR を作る
+#   4. 起点のコミットにあったテストのファイル(is_test_path)を final.patch が変えるか消すときは、PR に
+#      ラベル pre-merge-check も付け、所有者にレビューを頼む。必須の検査 pre-merge-check が、所有者が承認するまで
+#      マージを止める。テストの期待の値だけを変える行には assert. などの文字が無く、ガードで見つけられないためである。
+#      テストのファイルを足すだけのときは付けない。新しい PR では PR の作成と同時に、red-check では push の前に付ける。
+#      ラベルを付けられなければ0以外で終わる(red-check では push しない)。レビューを頼めないときは、警告を出して続ける
 #   標準出力: outcome=pr と pr_url=<URL> の2行か、outcome=<unfixed|skipped> の1行を書く。
 #   push か PR の作成に失敗したときは0以外で終わる。
 #
@@ -52,6 +57,7 @@ CAF_SHIP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 CAF_SHIP_BOT_NAME="claude-auto-fix-bot"
 CAF_SHIP_BOT_EMAIL="claude-auto-fix-bot@users.noreply.github.com"
+CAF_SHIP_HOLD_LABEL="pre-merge-check"
 
 usage() {
     echo "::error::claude-auto-fix-ship: $1" >&2
@@ -141,6 +147,34 @@ file_rows() {
     done <"$W/paths"
 }
 
+# 合格かどうかを決めるファイル(テスト、テストのデータ、見本の画像)なら0を返す。使い方: is_test_path <パス>
+is_test_path() {
+    case "$1" in
+    *_test.go | */testdata/* | *.test.* | *.spec.* | */__tests__/* | */__snapshots__/*) return 0 ;;
+    frontend/src/test/* | frontend/e2e/* | frontend/vitest-setup.ts) return 0 ;;
+    esac
+    return 1
+}
+
+# 起点のコミットにあったテストのファイルを変えたか消したなら、TEST_CHANGED を true にする
+find_test_change() {
+    local path
+    TEST_CHANGED=false
+    git -C "$TARGET" diff --name-only --no-renames --diff-filter=a -z "$BASE" "$G" >"$W/existing-paths" ||
+        fail "もとからあるファイルの変更を読めません"
+    while IFS= read -r -d '' path; do
+        if is_test_path "$path"; then
+            TEST_CHANGED=true
+        fi
+    done <"$W/existing-paths"
+}
+
+# 所有者にレビューを頼む。頼めなくても、ラベルがマージを止めるので続ける。使い方: ask_owner <PR の番号>
+ask_owner() {
+    gh api -X POST "repos/${REPO}/pulls/$1/requested_reviewers" -f "reviewers[]=${REPO%%/*}" >/dev/null ||
+        echo "::warning::claude-auto-fix-ship: PR #$1 のレビューを所有者に頼めません" >&2
+}
+
 write_message() {
     local s
     s=$(subject plain)
@@ -180,6 +214,9 @@ write_body() {
         if [ "$KIND" = dependabot ]; then
             echo "Dependabot の PR の版上げも、この PR の1つのコミットに入っています。Dependabot の PR は閉じずに残します。"
         fi
+        if [ "$TEST_CHANGED" = true ]; then
+            echo "もとからあるテストを変えたので、所有者が承認するまでマージされません。テストの変更が正しいかを確かめてください。"
+        fi
         echo "$marker"
         if [ "$KIND" = dependabot ] && [ -n "$MERGE_HEAD" ]; then
             marker_line dependabot-head "sha=${MERGE_HEAD}" || fail "Dependabot の PR の head の目印を作れません"
@@ -217,12 +254,19 @@ red_check() {
         fail "PR のブランチ ${BRANCH} の head を読めません"
     [ "$head" = "$BASE" ] || stop skipped "PR のブランチの head が起点のコミットと違います"
     gh auth setup-git >&2 || fail "push の準備ができません"
+    if [ "$TEST_CHANGED" = true ]; then
+        gh api -X POST "repos/${REPO}/issues/${PR}/labels" -f "labels[]=${CAF_SHIP_HOLD_LABEL}" >/dev/null ||
+            fail "PR #${PR} にラベル ${CAF_SHIP_HOLD_LABEL} を付けられません"
+    fi
     push_ref "$G" "$BRANCH"
+    [ "$TEST_CHANGED" != true ] || ask_owner "$PR"
     printf 'outcome=pr\npr_url=%s/%s/pull/%s\n' "$SERVER" "$REPO" "$PR"
 }
 
 new_pr() {
     local open commit url
+    local -a labels=(--label "$CAF_LABEL")
+    [ "$TEST_CHANGED" != true ] || labels+=(--label "$CAF_SHIP_HOLD_LABEL")
     open=$(gh api "repos/${REPO}/pulls?state=open&head=${REPO%%/*}:${BRANCH}&per_page=100") ||
         fail "開いている PR を読めません"
     jq -e 'type == "array" and length == 0' >/dev/null 2>&1 <<<"$open" ||
@@ -232,9 +276,10 @@ new_pr() {
     gh auth setup-git >&2 || fail "push の準備ができません"
     push_ref "$commit" "$BRANCH" --force
     url=$(gh pr create --base main --head "$BRANCH" --title "$(title)" --body "$(cat "$W/body")" \
-        --label "$CAF_LABEL" </dev/null) || fail "PR を作れません"
+        "${labels[@]}" </dev/null) || fail "PR を作れません"
     url=$(printf '%s\n' "$url" | tail -n 1)
     [[ "$url" =~ ^"${SERVER}/${REPO}"/pull/[1-9][0-9]*$ ]] || fail "gh pr create が PR の URL を返しません"
+    [ "$TEST_CHANGED" != true ] || ask_owner "${url##*/}"
     printf 'outcome=pr\npr_url=%s\n' "$url"
 }
 
@@ -308,6 +353,7 @@ main() {
     (cd "$TARGET" && CAF_KIND="$KIND" bash "$CAF_SHIP_DIR/claude-auto-fix-guard.sh" "$BASE" "$G") >&2 ||
         stop unfixed "push の前のガードを通りませんでした"
     git -C "$TARGET" diff --name-only --no-renames -z "$BASE" "$G" >"$W/paths" || fail "変えたファイルを読めません"
+    find_test_change
 
     if [ "$REASON" = red-check ]; then
         red_check
