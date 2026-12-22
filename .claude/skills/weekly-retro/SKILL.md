@@ -44,7 +44,7 @@ Claude は、作業フォルダが worktree であることを `bash .claude/scr
 
 ### 手順3 検査と CI の不具合を起票する
 
-Claude は、`<S>/scenes.jsonl` の場面を読み、検査か CI が誤って落ちた、または見逃したと分かる不具合を拾い、コードを読んで確かめる。確かめられた不具合を、影響の大きい順に3件まで、file-issue のスキルの「Claude が見つけた問題を起票するとき」のとおりに起票する。4件目からは、次の回に回す。Claude は、起票の前に本文を `retro.pl check-text --scenes <S> --file <本文>` で確かめる。
+Claude は、`<S>/scenes.jsonl` の場面を読み、検査か CI が誤って落ちた、または見逃したと分かる不具合を拾い、コードを読んで確かめる。確かめられた不具合を、影響の大きい順に3件まで、file-issue のスキルの「Claude が見つけた問題を起票するとき」のとおりに起票する。4件目からは、次の回に回す。Claude は、起票の前に題名と本文を `retro.pl check-text --scenes <S> --file <題名と本文を書いたファイル>` で確かめる。
 
 ### 手順4 数を記録に残す
 
@@ -94,7 +94,7 @@ Claude は、種類ごとの数と、出した PR と、起票した Issue と�
    - 変更の PR: `<ファイル>` の進め方が、`<新しい進め方>` になっている。PR の本文に、原因の場所の引用と、やり直して比べた結果がある
    - 戻す PR: `<ファイル>` の進め方が、`#<番号>` の前の文に戻っている。PR の本文に、変える前と後の数がある
 2. Claude は、`session.sh claim` でブランチを記録し、`/ship-it` で出荷する。`gh pr create` には、いつも `--label pre-merge-check` を付ける。Claude が自分の進め方を変えた PR を、所有者が承認するまでマージさせないためである
-3. Claude は、`gh pr create` の前に、本文の全部を `retro.pl check-text` で確かめる
+3. Claude は、`gh pr create` の前に、題名と本文の全部とコミットの文を `retro.pl check-text` で確かめる
 4. 所有者の承認を待つだけになったら、Claude は、次の手順へ進む
 
 ## 登録

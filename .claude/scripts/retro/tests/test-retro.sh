@@ -119,6 +119,11 @@ old_change() {
     : >"$S/scenes.jsonl"
 }
 
+# 書いた記録を、GitHub から読める記録として返す
+record_back() {
+    perl -MJSON::PP -e 'local $/; print JSON::PP->new->utf8->encode([{author_association=>"OWNER",body=>do{my $b=<STDIN>; utf8::decode($b); $b}}])' <"$GH/body" >"$GH/comments"
+}
+
 # 変更の PR の本文を作る材料: plan <今の結果2つ> <新しい結果2つ> <rule_exists>
 plan() {
     pcid
@@ -210,7 +215,7 @@ case_publish_effective() {
     has "記録に、起票した番号が入る" "$(cat "$GH/body")" "#8、#9"
     has "記録の Issue をロックする" "$(cat "$GH/log")" "issue lock 77"
     old=$(cat "$GH/log")
-    perl -MJSON::PP -e 'local $/; print JSON::PP->new->utf8->encode([{author_association=>"OWNER",body=>do{my $b=<STDIN>; utf8::decode($b); $b}}])' <"$GH/body" >"$GH/comments"
+    record_back
     check "判定した変更は、もう判定の対象に出ない" "$(retro status | pj '"@{$d->{due}}|@{$d->{to_revert}}"')" "|"
     retro publish --scenes "$S" >/dev/null
     check "同じ期間の記録を2回書かない" "$?|$(cat "$GH/log")" "2|$old"
@@ -227,6 +232,24 @@ case_publish_recover() {
     check "作りかけの記録の Issue を、2つ目を作らずに閉じてロックして使う" "$(cut -d' ' -f1-3 "$GH/log" | tr '\n' ',')" "issue close 61,issue lock 61,issue comment 61,"
 }
 addcase publish_recover
+
+# shellcheck disable=SC2016
+case_publish_count() {
+    newcase count
+    old_change 5 4
+    i=0
+    while [ $i -lt 10 ]; do mark "c$i" "2026-12-1${i}T00:00:00Z" '[]'; i=$((i + 1)); done
+    retro publish --scenes "$S" >/dev/null
+    has "所有者の文が倍に増えて割合だけが減った変更は、戻す" "$(cat "$GH/body")" "| 5 | 4 | 50.0 と 20.0 | 3割以上減っていないので戻す |"
+    newcase nodata
+    old_change 5 0
+    perl -ni -e 'print unless /"id":"a/' "$(state)/marks.jsonl"
+    retro publish --scenes "$S" >/dev/null
+    has "変えた後に所有者の文が無くても、前後の数を記録に残す" "$(cat "$GH/body")" "| 5 | 0 | 50.0 と - | 変えた後の28日に所有者の文が無いので、判定できない |"
+    record_back
+    check "判定できない変更は、戻す対象にも、確かめている途中の変更にも出ない" "$(retro status | pj '"@{$d->{to_revert}}|@{$d->{due}}|@{$d->{watching}}"')" "||"
+}
+addcase publish_count
 
 # shellcheck disable=SC2016
 case_revert() {

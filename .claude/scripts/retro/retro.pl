@@ -43,7 +43,7 @@ use constant DAY => 86400;
 # 変える前と後を比べる日数、この仕組みを消す提案をするまでの日数
 use constant WINDOW => 28;
 use constant REMOVE_AFTER => 56;
-# 効いたとみなす、後の割合の上限(前の割合に対する倍率)
+# 効いたとみなす、後の数の上限(前の数に対する倍率)
 use constant EFFECTIVE => 0.7;
 use constant MAX_ISSUES => 3;
 # 会話の文とみなす、同じ並びの文字の数。所有者の文は短いので、Claude の返事より短い並びで見つける
@@ -504,7 +504,7 @@ sub is_due {
         && (covered_until() // 0) >= epoch($c->{mergedAt}) + WINDOW * DAY;
 }
 
-# 変更の前後28日ずつの数を比べる。後の期間に所有者の文が無ければ、判定できないので undef を返す
+# 変更の前後28日ずつの数を比べる。後の期間に所有者の文が無ければ、数だけを残し、効いたとも効かなかったともしない
 sub evaluate {
     my ($c) = @_;
     my $m = epoch($c->{mergedAt});
@@ -513,14 +513,16 @@ sub evaluate {
         unless is_covered($from, $to);
     my $kind = $c->{change}{kind};
     my ($b, $a) = (tally($from, $m), tally($m, $to));
-    return undef unless $a->{scenes};
     my ($bn, $an) = ($b->{counts}{$kind} // 0, $a->{counts}{$kind} // 0);
-    my ($br, $ar) = (rate($bn, $b->{scenes}) // 0, rate($an, $a->{scenes}));
+    my $judged = $a->{scenes} > 0;
     return {
-        pr => $c->{number}, kind => $kind, effective => $bn && $ar <= $br * EFFECTIVE ? JSON::PP::true : JSON::PP::false,
+        pr => $c->{number}, kind => $kind, effective => $judged && $bn && $an <= $bn * EFFECTIVE ? JSON::PP::true : JSON::PP::false,
+        judged => $judged ? JSON::PP::true : JSON::PP::false,
         before => { n => $bn, scenes => $b->{scenes} }, after => { n => $an, scenes => $a->{scenes} },
     };
 }
+
+sub needs_revert { my ($e) = @_; return $e->{judged} && !$e->{effective} }
 
 sub needs_removal {
     my (@records) = @_;
@@ -538,7 +540,7 @@ sub cmd_status {
     return out_json({
         due => [ map { $_->{number} } grep { is_due($h, $_) } @c ],
         watching => [ map { { pr => $_->{number}, kind => $_->{change}{kind}, merged_at => $_->{mergedAt} } } @watch ],
-        to_revert => [ sort { $a <=> $b } grep { !$h->{judged}{$_}{effective} && !$h->{reverts}{$_} } keys %{ $h->{judged} } ],
+        to_revert => [ sort { $a <=> $b } grep { needs_revert($h->{judged}{$_}) && !$h->{reverts}{$_} } keys %{ $h->{judged} } ],
         open_changes => [ map { $_->{number} } grep { $_->{state} eq 'OPEN' } @c ],
         propose_removal => needs_removal(@{ $h->{records} }),
         covered_until => defined covered_until() ? iso(covered_until()) : undef,
@@ -559,7 +561,7 @@ sub cmd_publish {
     my $t = tally($from, $to);
     my $h = history();
     refuse('この期間の記録は、すでに GitHub に書いてある') if grep { epoch($_->{until}) >= $to } @{ $h->{records} };
-    my @ev = grep { defined } map { evaluate($_) } grep { is_due($h, $_) } @{ $h->{changes} };
+    my @ev = map { evaluate($_) } grep { is_due($h, $_) } @{ $h->{changes} };
     my $rec = { pc => pc_id(), at => iso(now()), %$t, evaluations => \@ev, issues => [ map { $_ + 0 } @issues ] };
     my $body = RECORD_MARK . $TEXT_JSON->encode($rec) . " -->\n## " . substr($t->{since}, 0, 10) . ' から ' . substr($t->{until}, 0, 10)
         . " の振り返り\n\n所有者の文は $t->{scenes}件だった。\n\n"
@@ -570,7 +572,7 @@ sub cmd_publish {
             my $k = kind_by_id($_->{kind});
             "| #$_->{pr} | " . ($k ? $k->{name} : $_->{kind}) . " | $_->{before}{n} | $_->{after}{n} | "
                 . per_100(@{ $_->{before} }{qw(n scenes)}) . ' と ' . per_100(@{ $_->{after} }{qw(n scenes)}) . ' | '
-                . ($_->{effective} ? '効いた' : '3割以上減っていないので戻す') . " |\n"
+                . ($_->{effective} ? '効いた' : $_->{judged} ? '3割以上減っていないので戻す' : '変えた後の28日に所有者の文が無いので、判定できない') . " |\n"
         } @ev) if @ev;
     $body .= "\n起票した検査と CI の不具合: " . join('、', map { "#$_" } @issues) . "\n" if @issues;
     my $n = record_issue(1);
@@ -702,7 +704,7 @@ sub cmd_change_body {
 
     my $body = CHANGE_MARK . $TEXT_JSON->encode({ pc => pc_id(), kind => $kind->{id}, before => { n => $n, scenes => $t->{scenes}, since => $t->{since}, until => $t->{until} } }) . " -->\n"
         . "## 減らすつまずき\n\n$p->{trouble}\n\n- 種類: $kind->{name}\n- 変える前の28日の数: ${n}件(所有者の文 $t->{scenes}件のうち)\n"
-        . "- マージから28日たったあとの振り返りが、同じ数え方で数え直す。所有者の文100件あたりの数が3割以上減っていなければ、この変更を戻す PR を出す\n\n"
+        . "- マージから28日たったあとの振り返りが、同じ数え方で数え直す。数が3割以上減っていなければ、この変更を戻す PR を出す\n\n"
         . "## 原因の場所\n\n"
         . join('', map { my $q = $_->{quote}; $q =~ s/^/> /gm; "`$_->{file}` の次の文\n\n$q\n\n" } @{ $p->{cause} })
         . '- 同じ趣旨の決まりが前からあったか: ' . ($p->{rule_exists} ? 'あった。文を足さずに直した' : '無かった') . "\n\n"
@@ -719,7 +721,7 @@ sub cmd_revert_body {
     need($o, qw(pr out));
     my $h = history();
     my $e = $h->{judged}{ $o->{pr} } or die "PR #$o->{pr} の判定が記録に無い\n";
-    refuse("PR #$o->{pr} は効いたと判定されている") if $e->{effective};
+    refuse("PR #$o->{pr} は、戻すと判定されていない") unless needs_revert($e);
     refuse("PR #$o->{pr} を戻す PR #$h->{reverts}{$o->{pr}} がすでにある") if $h->{reverts}{ $o->{pr} };
     my $k = kind_by_id($e->{kind});
     write_file($o->{out}, encode('UTF-8', REVERT_MARK . $TEXT_JSON->encode({ pr => $o->{pr} + 0 }) . " -->\n"
