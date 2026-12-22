@@ -99,8 +99,6 @@ sub need {
 
 sub out_json { print $TEXT_JSON->encode($_[0]), "\n"; return 0 }
 
-# ---------------------------------------------------------------- 時刻とファイル
-
 sub now { return defined $ENV{KP_RETRO_TEST_NOW} ? epoch($ENV{KP_RETRO_TEST_NOW}) : time }
 
 sub epoch {
@@ -190,9 +188,6 @@ sub kind_by_id {
     return $k;
 }
 
-# ---------------------------------------------------------------- 会話の記録を読む
-
-# このリポジトリの会話の記録のうち、期間の始めよりあとに書かれたファイル
 sub transcript_files {
     my ($since) = @_;
     my $main = common_dir();
@@ -236,7 +231,6 @@ sub owner_text {
     return $t;
 }
 
-# 1つのファイルから、場面と、プログラムが見分ける出来事を抜き出す
 sub scan_file {
     my ($path, $since, $until, $emit) = @_;
     open(my $h, '<:raw', $path) or die "$path を読めない($!)\n";
@@ -270,7 +264,7 @@ sub scan_file {
     close $h;
 }
 
-# 期間の中の行を、ファイルを分けて同時に読み、時刻の順に並べて返す。会話の分岐で写された同じ行は1つにする
+# 会話の分岐で写された同じ行は1つにする
 sub scan {
     my ($since, $until) = @_;
     my @files = transcript_files($since);
@@ -329,8 +323,6 @@ sub cmd_collect {
     return out_json({ since => iso($since), until => iso($until), scenes => $n, events => \%auto, read => \@read });
 }
 
-# ---------------------------------------------------------------- 手元の記録
-
 sub covered { return @{ read_rows(state_dir() . '/runs.jsonl') } }
 
 sub covered_until {
@@ -338,7 +330,6 @@ sub covered_until {
     return $last;
 }
 
-# 期間のすべてを数え終えているか
 sub is_covered {
     my ($from, $to) = @_;
     for my $r (sort { $a->{since} cmp $b->{since} } covered()) {
@@ -414,8 +405,6 @@ sub cmd_count {
 
 sub rate { my ($n, $scenes) = @_; return $scenes ? 100 * $n / $scenes : undef }
 
-# ---------------------------------------------------------------- GitHub の記録
-
 sub gh_read { return command($^X, "$HERE/../usage/read-retry.pl", 'gh', @_) }
 
 # 本文まで含む長い一覧を JSON::PP で読むと何分もかかるので、多い一覧は $jq で要る行と欄だけにして受け取る
@@ -472,7 +461,6 @@ sub marked {
     return ref $d eq 'HASH' ? $d : undef;
 }
 
-# この PC の振り返りが書いた記録と、進め方を変えた PR と、戻した PR
 sub history {
     my $pc = pc_id();
     my $n = record_issue(0);
@@ -504,7 +492,7 @@ sub is_due {
         && (covered_until() // 0) >= epoch($c->{mergedAt}) + WINDOW * DAY;
 }
 
-# 変更の前後28日ずつの数を比べる。後の期間に所有者の文が無ければ、数だけを残し、効いたとも効かなかったともしない
+# 後の期間に所有者の文が無ければ、数だけを残し、効いたとも効かなかったともしない
 sub evaluate {
     my ($c) = @_;
     my $m = epoch($c->{mergedAt});
@@ -584,8 +572,6 @@ sub cmd_publish {
     });
 }
 
-# ---------------------------------------------------------------- GitHub に出す文を確かめる
-
 sub squeeze { my ($s) = @_; $s =~ s/[\s>|`*#]+//g; return $s }
 
 # 会話の文と同じ並びの文字を返す。origin/main の文書と .claude/ にもある並びは、会話に出ていても公開されているので除く
@@ -634,9 +620,6 @@ sub cmd_check_text {
     return out_json({ ok => JSON::PP::true });
 }
 
-# ---------------------------------------------------------------- PR の本文の節
-
-# origin/main のファイルに、引用した文がそのまま入っているかを確かめる
 sub check_quote {
     my ($c) = @_;
     die "cause には file と quote が要る\n" unless ref $c eq 'HASH' && length($c->{file} // '') && length($c->{quote} // '');
@@ -646,7 +629,6 @@ sub check_quote {
     return 1;
 }
 
-# 作業のブランチが md のファイルに足した行と消した行の数
 sub md_lines {
     my $base = git_line('merge-base', 'origin/main', 'HEAD');
     my ($add, $del) = (0, 0);

@@ -42,7 +42,6 @@ pj() {
 retro() { perl "$PL" "$@" 2>"$CASE/err"; }
 err() { cat "$CASE/err"; }
 
-# 偽の gh は、読む呼び出しに $GH の中のファイルを返し、書く呼び出しの引数と本文を $GH/log に残す
 newcase() {
     CASE="$WORK/$1"
     REPO="$CASE/repo"
