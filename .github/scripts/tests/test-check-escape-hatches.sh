@@ -96,6 +96,7 @@ seed() {
         echo '    "devDependencies": { "eslint": "^9.39.4" }'
         echo '}'
     } >frontend/package.json
+    printf 'module example.com/app\n\ngo 1.27.0\n\nrequire (\n\texample.com/lib v1.0.0\n\texample.com/util v1.0.0 // indirect\n)\n' >backend/go.mod
     mkdir -p docker/terraform
     {
         echo 'FROM ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc AS tflint'
@@ -256,6 +257,11 @@ pkg_alias_version_up() { sed -i 's#npm:preact-compat@3.0.0#npm:preact-compat@3.1
 pkg_alias_rename() { sed -i 's#npm:preact-compat@3.0.0#npm:other-compat@3.0.0#' frontend/package.json; }
 pkg_alias_back_to_plain() { sed -i 's#"npm:preact-compat@3.0.0"#"^19.0.0"#' frontend/package.json; }
 pkg_url_version_up() { sed -i 's#react-19.0.0.tgz#react-19.1.0.tgz#' frontend/package.json; }
+
+gomod_append() { printf '%b' "$1" >>backend/go.mod; }
+gomod_edit() { sed -i "$1" backend/go.mod; }
+gomod_delete() { git rm -q backend/go.mod; }
+gomod_symlink() { mv backend/go.mod backend/other.mod && ln -s other.mod backend/go.mod; }
 
 echo "--- 対象外の変更 ---"
 seed
@@ -866,6 +872,78 @@ pkg_set_react "https://example.com/react-19.0.0.tgz"
 commit_as_base
 pkg_url_version_up
 run_check 1 "URL の指定は版の部分だけを変えても所有者の承認が無ければ失敗する"
+
+echo "--- 7c. backend/go.mod の replace ---"
+for c in \
+    '1|replace example.com/lib => example.com/evil v1.0.0\n' \
+    '1|replace example.com/lib v1.0.0 => example.com/evil v1.0.0\n' \
+    '1|replace example.com/lib => ../lib\n' \
+    '1|replace example.com/lib => /opt/lib // memo\n' \
+    '1|replace "example.com/lib" => "../my lib"\n' \
+    '1|\t replace\texample.com/lib\t=>\t../lib\r\n' \
+    '1|replace (\n\texample.com/lib => example.com/evil v1.0.0\n)\n' \
+    '1|replace(\n\texample.com/lib v1.0.0 => ../lib\n)\n' \
+    '1|replace ( // memo\n\n\t// memo\n\texample.com/util => example.com/util v1.1.0\n\texample.com/lib => ../lib\n) // memo\n' \
+    '1|replace example.com/lib example.com/evil v1.0.0\n' \
+    '0|replace example.com/lib => example.com/lib v1.1.0\n' \
+    '0|replace (\n\texample.com/lib v1.0.0 => example.com/lib v1.1.0\n)\n' \
+    '0|// replace example.com/lib => example.com/evil v1.0.0\n' \
+    '0|exclude (\n\texample.com/lib v0.9.0 // replace example.com/lib => ../lib\n)\n' \
+    '0|require example.com/replace v1.0.0\n'; do
+    want=${c%%|*}
+    text=${c#*|}
+    seed
+    gomod_append "$text"
+    run_check "$want" "go.mod に「$text」を足す変更は exit $want"
+done
+
+seed
+gomod_append 'replace example.com/lib => example.com/evil v1.0.0\n'
+run_check 1 "replace を足す変更は所有者の承認が無ければ失敗する"
+check_summary "backend/go.mod の依存を別の部品に差し替える書き方" "go.mod の差し替えの見出しが報告される"
+check_summary '["example.com/lib","","example.com/evil"]' "差し替えた部品と、差し替えた先の名前が報告される"
+
+seed
+gomod_append 'replace (\n\texample.com/lib => ../lib\n)\n'
+approve
+run_check 0 "replace を足す変更は所有者の承認があれば通る"
+
+seed
+gomod_edit 's#lib v1.0.0#lib v1.1.0#'
+run_check 0 "go.mod の依存の版だけを上げる変更は承認なしで通る"
+
+for form in \
+    'replace example.com/lib v1.0.0 => example.com/fork v1.0.0\n' \
+    'replace (\n\texample.com/lib v1.0.0 => example.com/fork v1.0.0\n)\n'; do
+    for c in \
+        '1|s#example.com/fork v#example.com/evil v#|差し替え先を別の部品に変える変更' \
+        '1|s#example.com/fork v1.0.0#../lib#|差し替え先を手元のフォルダに変える変更' \
+        '1|s#lib v1.0.0 =>#lib =>#|差し替える部品の版を外す変更' \
+        '0|s#fork v1.0.0#fork v1.1.0#|差し替え先の版だけを上げる変更' \
+        '0|s#util v1.0.0#util v1.1.0#|replace があるときに、ほかの依存の版を上げる変更' \
+        '0|/=>/d|replace を消す変更'; do
+        IFS='|' read -r want edit name <<<"$c"
+        seed
+        gomod_append "$form"
+        commit_as_base
+        gomod_edit "$edit"
+        run_check "$want" "「$form」がある go.mod で、${name}は exit $want"
+    done
+done
+
+seed
+gomod_append 'replace example.com/lib => example.com/fork v1.0.0\n'
+commit_as_base
+gomod_edit 's#^replace \(.*\)#replace (\n\t\1\n)#'
+run_check 0 "差し替え先を変えずに、1行の形を括弧で囲んだ形に書き直す変更は承認なしで通る"
+
+seed
+gomod_delete
+run_check 1 "go.mod を消す変更は承認を求める"
+
+seed
+gomod_symlink
+run_check 1 "go.mod を、ほかのファイルを指すシンボリックリンクに変える変更は承認を求める"
 
 echo "--- 変更ファイルの一覧が取れない場合 ---"
 seed
