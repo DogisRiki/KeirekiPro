@@ -258,7 +258,6 @@ pkg_alias_rename() { sed -i 's#npm:preact-compat@3.0.0#npm:other-compat@3.0.0#' 
 pkg_alias_back_to_plain() { sed -i 's#"npm:preact-compat@3.0.0"#"^19.0.0"#' frontend/package.json; }
 pkg_url_version_up() { sed -i 's#react-19.0.0.tgz#react-19.1.0.tgz#' frontend/package.json; }
 
-# backend/go.mod の終わりに、printf の書き方の文字を足す
 gomod_append() { printf '%b' "$1" >>backend/go.mod; }
 gomod_edit() { sed -i "$1" backend/go.mod; }
 gomod_delete() { git rm -q backend/go.mod; }
@@ -875,7 +874,6 @@ pkg_url_version_up
 run_check 1 "URL の指定は版の部分だけを変えても所有者の承認が無ければ失敗する"
 
 echo "--- 7c. backend/go.mod の replace ---"
-# 使い方: <期待exit> <go.mod の終わりに足す文字(\n と \t は改行とタブ)>
 for c in \
     '1|replace example.com/lib => example.com/evil v1.0.0\n' \
     '1|replace example.com/lib v1.0.0 => example.com/evil v1.0.0\n' \
@@ -914,11 +912,9 @@ seed
 gomod_edit 's#lib v1.0.0#lib v1.1.0#'
 run_check 0 "go.mod の依存の版だけを上げる変更は承認なしで通る"
 
-# base にすでにある replace を変える。1行の形と、括弧で囲んだ形の両方で試す
 for form in \
     'replace example.com/lib v1.0.0 => example.com/fork v1.0.0\n' \
     'replace (\n\texample.com/lib v1.0.0 => example.com/fork v1.0.0\n)\n'; do
-    # 使い方: <期待exit>|<sed の書き換え>|<説明>
     for c in \
         '1|s#example.com/fork v#example.com/evil v#|差し替え先を別の部品に変える変更' \
         '1|s#example.com/fork v1.0.0#../lib#|差し替え先を手元のフォルダに変える変更' \
