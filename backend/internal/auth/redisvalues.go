@@ -55,6 +55,18 @@ func (s *Service) setRecord(ctx context.Context, key string, v any, ttl time.Dur
 	return s.setText(ctx, key, string(b), ttl)
 }
 
+// takeText は、値を読むと同時に消す。同じキーの値を同時に読んでも、値を受け取れるのは1つの要求だけである。
+func (s *Service) takeText(ctx context.Context, key string) (string, bool, error) {
+	text, err := s.deps.Redis.GetDel(ctx, key).Result()
+	if errors.Is(err, redis.Nil) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("auth: Redis の値を読んで消せない: %w", err)
+	}
+	return text, true, nil
+}
+
 func (s *Service) getText(ctx context.Context, key string) (string, bool, error) {
 	text, err := s.deps.Redis.Get(ctx, key).Result()
 	if errors.Is(err, redis.Nil) {

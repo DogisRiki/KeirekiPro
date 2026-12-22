@@ -27,6 +27,7 @@ const baseUser: User = {
     emailVerified: true,
     pendingEmail: null,
     adminMailOptIn: true,
+    passkeys: [],
 };
 
 const isUserInfoRequest = (url: string, method: string | undefined) => url === "/api/users/me" && method === "GET";

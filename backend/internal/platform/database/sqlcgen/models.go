@@ -422,6 +422,36 @@ type UserAuthProvider struct {
 	UpdatedAt pgtype.Timestamp
 }
 
+// パスキー
+type UserPasskey struct {
+	// 識別子
+	ID pgtype.UUID
+	// ユーザーID
+	UserID pgtype.UUID
+	// 認証器が決めたパスキーのID
+	CredentialID []byte
+	// 公開鍵(COSE の形)
+	PublicKey []byte
+	// 署名の方式(COSE の番号)
+	Algorithm int32
+	// 認証器が数えた署名の回数
+	SignCount int64
+	// 認証器とのつなぎ方
+	Transports []string
+	// 認証器の種類のID
+	Aaguid []byte
+	// ほかの端末と同期できるパスキーかどうか
+	BackupEligible bool
+	// ほかの端末と同期されているかどうか
+	BackupState bool
+	// パスキー名
+	Name string
+	// 登録日時
+	CreatedAt pgtype.Timestamp
+	// 最終利用日時
+	LastUsedAt pgtype.Timestamp
+}
+
 // ユーザー-ロール紐付け
 type UserRole struct {
 	// ユーザーID

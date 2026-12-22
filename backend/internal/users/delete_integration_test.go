@@ -63,12 +63,12 @@ func newDeleteEnv(t *testing.T, store S3Client) deleteEnv {
 	}
 }
 
-// accountRows は、退会で消す11の表に足した、1人の利用者の行の ID である。
+// accountRows は、退会で消す12の表に足した、1人の利用者の行の ID である。
 type accountRows struct {
 	user, resume, project, career, certification, portfolio, snsPlatform, selfPromotion uuid.UUID
 }
 
-// accountTables は、退会で消す11の表と、accountRows の ID で行を数える問い合わせである。
+// accountTables は、退会で消す12の表と、accountRows の ID で行を数える問い合わせである。
 var accountTables = []struct {
 	name  string
 	query string
@@ -84,6 +84,7 @@ var accountTables = []struct {
 	{"resumes", "SELECT count(*) FROM resumes WHERE id = $1::uuid", func(a accountRows) uuid.UUID { return a.resume }},
 	{"user_auth_providers", "SELECT count(*) FROM user_auth_providers WHERE user_id = $1::uuid", func(a accountRows) uuid.UUID { return a.user }},
 	{"user_roles", "SELECT count(*) FROM user_roles WHERE user_id = $1::uuid", func(a accountRows) uuid.UUID { return a.user }},
+	{"user_passkeys", "SELECT count(*) FROM user_passkeys WHERE user_id = $1::uuid", func(a accountRows) uuid.UUID { return a.user }},
 	{"users", "SELECT count(*) FROM users WHERE id = $1::uuid", func(a accountRows) uuid.UUID { return a.user }},
 }
 
@@ -131,6 +132,11 @@ func insertAccountRows(t *testing.T, user uuid.UUID) accountRows {
 		{
 			"INSERT INTO self_promotions (id, resume_id, title, content) VALUES ($1::uuid, $2::uuid, '題', '本文')",
 			[]any{a.selfPromotion.String(), a.resume.String()},
+		},
+		{
+			"INSERT INTO user_passkeys (id, user_id, credential_id, public_key, algorithm, sign_count, transports, aaguid, backup_eligible, backup_state, name, created_at) " +
+				"VALUES (gen_random_uuid(), $1::uuid, decode(replace($1::text, '-', ''), 'hex'), '\\x00', -7, 0, '{}', '\\x00', FALSE, FALSE, 'Mac の Safari', TIMESTAMP '2026-01-02 03:04:05')",
+			[]any{user.String()},
 		},
 	}
 	for _, s := range statements {
@@ -245,7 +251,7 @@ func legacyImage(id uuid.UUID) string {
 	return "/profile/image/legacy-" + id.String() + ".png"
 }
 
-// TestDeleteUser_RemovesRowsImagesAndTokens は、退会で、11の表の行と、5つの画像の名前と、
+// TestDeleteUser_RemovesRowsImagesAndTokens は、退会で、12の表の行と、5つの画像の名前と、
 // ログインを続けるための値が消え、ほかの利用者の行と画像は残ることを確かめる。
 func TestDeleteUser_RemovesRowsImagesAndTokens(t *testing.T) {
 	env := newDeleteEnv(t, newTestS3(t))

@@ -19,6 +19,7 @@ const userWithRoles = (roles: string[]): User => ({
     emailVerified: true,
     pendingEmail: null,
     adminMailOptIn: true,
+    passkeys: [],
 });
 
 const renderMenu = () =>

@@ -431,8 +431,8 @@ func (f *wiredUsers) SendAccountEmailVerification(_ context.Context, userID uuid
 	return nil
 }
 
-func (f *wiredUsers) SetEmailAndPassword(_ context.Context, in users.SetEmailAndPasswordInput) error {
-	f.record("SetEmailAndPassword", in.UserID)
+func (f *wiredUsers) SetEmail(_ context.Context, userID uuid.UUID, reauthentication, email string) error {
+	f.record("SetEmail:"+reauthentication+":"+email, userID)
 	return nil
 }
 
@@ -509,10 +509,9 @@ func userOperations() []userOperation {
 			[]string{"SendAccountEmailVerification(" + id + ")"},
 		},
 		{
-			"SetEmailAndPassword", jsonOp(http.MethodPost, "/api/users/me/email-password",
-				`{"email":"taro@example.com","password":"Passw0rd!","confirmPassword":"Passw0rd!"}`),
+			"SetEmail", jsonOp(http.MethodPost, "/api/users/me/email", `{"email":"taro@example.com"}`),
 			http.StatusOK,
-			[]string{"SetEmailAndPassword(" + id + ")", "GetUserInfo(" + id + ")"},
+			[]string{"SetEmail::taro@example.com(" + id + ")", "GetUserInfo(" + id + ")"},
 		},
 		{
 			"ChangePassword", jsonOp(http.MethodPatch, "/api/users/me/password",

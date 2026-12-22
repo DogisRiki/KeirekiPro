@@ -412,11 +412,11 @@ func TestMigrate_ExitsWithCode1OnMigrateError(t *testing.T) {
 		if code := h.runOnce(t, "migrate"); code != 0 {
 			t.Errorf("終了コード = %d, want 0", code)
 		}
-		assertMigrationLog(t, h, 8, 0)
+		assertMigrationLog(t, h, 9, 0)
 	})
 }
 
-// 入口の migrate の動きが、空のデータベースに V1〜V8 を適用し、受け口を開かずに終わることを確かめる。
+// 入口の migrate の動きが、空のデータベースに V1〜V9 を適用し、受け口を開かずに終わることを確かめる。
 // そのあとの起動が、アプリの利用者でデータベースにつなぐことも確かめる。
 func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	name := newEmptyDatabase(t)
@@ -426,7 +426,7 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	if code := h.runOnce(t, "migrate"); code != 0 {
 		t.Fatalf("終了コード = %d, want 0: %s", code, h.logs.String())
 	}
-	assertMigrationLog(t, h, 0, 8)
+	assertMigrationLog(t, h, 0, 9)
 	if h.listen.Load() {
 		t.Error("migrate の動きが、受け口を開きました")
 	}
@@ -439,7 +439,7 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("履歴を読めません: %v", err)
 	}
-	if want := []string{"1", "2", "3", "4", "5", "6", "7", "8"}; !slices.Equal(versions, want) {
+	if want := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}; !slices.Equal(versions, want) {
 		t.Errorf("履歴の版 = %v, want %v", versions, want)
 	}
 
@@ -500,7 +500,15 @@ func TestMigrate_LogsFailureReason(t *testing.T) {
 // 知らない引数のときは、何も動かさずに、引数の値をログに書かずに、終了コード1で終わることを確かめる。
 func TestDispatch_RejectsUnknownArgs(t *testing.T) {
 	const email = "unknown-args@example.com"
-	for _, args := range [][]string{{"migrat"}, {"migrate", "now"}, {"grant-admin"}, {"grant-admin", email, "extra"}, {email}} {
+	for _, args := range [][]string{
+		{"migrat"},
+		{"migrate", "now"},
+		{"grant-admin"},
+		{"grant-admin", email, "extra"},
+		{"revoke-admin"},
+		{"revoke-admin", email, "extra"},
+		{email},
+	} {
 		h := newHarness(t, map[string]string{})
 		assertFailed(t, h, h.runOnce(t, args...), "startup_failed", "引数を読めません")
 		if h.listen.Load() {
@@ -512,13 +520,21 @@ func TestDispatch_RejectsUnknownArgs(t *testing.T) {
 	}
 }
 
-func insertUser(t *testing.T, pool *pgxpool.Pool, email string, twoFactor bool) string {
+func insertUser(t *testing.T, pool *pgxpool.Pool, email string, passkey bool) string {
 	t.Helper()
 	var id string
 	if err := pool.QueryRow(t.Context(),
 		`INSERT INTO users (id, email, two_factor_auth_enabled, created_at, updated_at)
-		 VALUES (gen_random_uuid(), $1, $2, now(), now()) RETURNING id::text`, email, twoFactor).Scan(&id); err != nil {
+		 VALUES (gen_random_uuid(), $1, false, now(), now()) RETURNING id::text`, email).Scan(&id); err != nil {
 		t.Fatalf("利用者を足せません: %v", err)
+	}
+	if passkey {
+		credential := uuid.New()
+		if _, err := pool.Exec(t.Context(), `INSERT INTO user_passkeys (id, user_id, credential_id, public_key, algorithm, sign_count,
+			aaguid, backup_eligible, backup_state, name, created_at)
+			VALUES (gen_random_uuid(), $1::uuid, $2, '\x00', -7, 0, $2, false, false, 'Windows の Chrome', now())`, id, credential[:]); err != nil {
+			t.Fatalf("パスキーを足せません: %v", err)
+		}
 	}
 	if _, err := pool.Exec(t.Context(),
 		`INSERT INTO user_roles (user_id, role_id, created_at) SELECT $1::uuid, id, now() FROM roles WHERE name = 'USER'`, id); err != nil {
@@ -576,11 +592,11 @@ func TestGrantAdmin_GrantsAdminRole(t *testing.T) {
 // 入口の grant-admin の動きの各段階の失敗で、役割を付けずに、理由を ERROR のログに書き、メールアドレスと秘密の値を書かずに、
 // 終了コード1で終わることを確かめる。
 func TestGrantAdmin_LogsFailureReason(t *testing.T) {
-	const registered, twoFactorOff = "registered@example.com", "two-factor-off@example.com"
+	const registered, noPasskey = "registered@example.com", "no-passkey@example.com"
 	name := newDatabase(t)
 	pool := connect(t, name)
 	registeredID := insertUser(t, pool, registered, true)
-	offID := insertUser(t, pool, twoFactorOff, false)
+	noPasskeyID := insertUser(t, pool, noPasskey, false)
 
 	tests := []struct {
 		name   string
@@ -593,7 +609,7 @@ func TestGrantAdmin_LogsFailureReason(t *testing.T) {
 			env["DB_HOST"], env["DB_PORT"] = "127.0.0.1", closedPort(t)
 		}, "データベースにつなげません"},
 		{"登録されていない", "missing@example.com", func(*testing.T, map[string]string) {}, "管理者の役割を付けられません: " + auth.ErrGrantAdminUserNotFound.Error()},
-		{"2段階認証が無効", twoFactorOff, func(*testing.T, map[string]string) {}, "管理者の役割を付けられません: " + auth.ErrGrantAdminNeedsTwoFactor.Error()},
+		{"パスキーが無い", noPasskey, func(*testing.T, map[string]string) {}, "管理者の役割を付けられません: " + auth.ErrGrantAdminNeedsPasskey.Error()},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -609,10 +625,80 @@ func TestGrantAdmin_LogsFailureReason(t *testing.T) {
 			}
 		})
 	}
-	for id, want := range map[string][]string{registeredID: {"USER"}, offID: {"USER"}} {
+	for id, want := range map[string][]string{registeredID: {"USER"}, noPasskeyID: {"USER"}} {
 		if roles := userRoles(t, pool, id); !slices.Equal(roles, want) {
 			t.Errorf("失敗したあとの役割 = %v, want %v", roles, want)
 		}
+	}
+}
+
+// 入口の revoke-admin の動きが、管理者の役割とパスキーを外し、受け口を開かずに0で終わることを確かめる。
+// もう一度動かしても0で終わり、どちらのログにもメールアドレスを書かないことも確かめる。
+func TestRevokeAdmin_RemovesAdminRoleAndPasskeys(t *testing.T) {
+	const email = "lost-admin@example.com"
+	name := newDatabase(t)
+	env := testEnv(t, name)
+	// 管理者のパスワードが無くても動くことを確かめるため、管理者のパスワードを外す
+	delete(env, "DB_ADMIN_PASSWORD")
+	pool := connect(t, name)
+	id := insertUser(t, pool, email, true)
+	if code := newHarness(t, env).runOnce(t, "grant-admin", email); code != 0 {
+		t.Fatalf("管理者の役割を付ける終了コード = %d, want 0", code)
+	}
+
+	for i, wantRevoked := range []bool{true, false} {
+		h := newHarness(t, env)
+		if code := h.runOnce(t, "revoke-admin", email); code != 0 {
+			t.Fatalf("%d回目の終了コード = %d, want 0: %s", i+1, code, h.logs.String())
+		}
+		record := h.logs.find(t, "admin_revoked")
+		if field(record, "user.id") != id || field(record, "revoked") != wantRevoked {
+			t.Errorf("%d回目のログ = %v, want 利用者 %s と revoked=%v", i+1, record, id, wantRevoked)
+		}
+		if strings.Contains(h.logs.String(), email) {
+			t.Errorf("%d回目に、メールアドレスをログに書きました: %s", i+1, h.logs.String())
+		}
+		if h.listen.Load() {
+			t.Errorf("%d回目に、受け口を開きました", i+1)
+		}
+		if roles, want := userRoles(t, pool, id), []string{"USER"}; !slices.Equal(roles, want) {
+			t.Errorf("%d回目のあとの役割 = %v, want %v", i+1, roles, want)
+		}
+		var passkeys int
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM user_passkeys WHERE user_id = $1::uuid`, id).Scan(&passkeys); err != nil {
+			t.Fatalf("パスキーを数えられません: %v", err)
+		}
+		if passkeys != 0 {
+			t.Errorf("%d回目のあとのパスキーの数 = %d, want 0", i+1, passkeys)
+		}
+	}
+}
+
+// 入口の revoke-admin の動きの各段階の失敗で、理由を ERROR のログに書き、メールアドレスを書かずに、終了コード1で終わる
+// ことを確かめる。
+func TestRevokeAdmin_LogsFailureReason(t *testing.T) {
+	const missing = "missing@example.com"
+	name := newDatabase(t)
+	for _, tt := range []struct {
+		name   string
+		change func(t *testing.T, env map[string]string)
+		reason string
+	}{
+		{"環境の名前が誤り", func(_ *testing.T, env map[string]string) { env["KEIREKIPRO_ENV"] = "staging" }, "設定を読めません"},
+		{"データベースにつなげない", func(t *testing.T, env map[string]string) {
+			env["DB_HOST"], env["DB_PORT"] = "127.0.0.1", closedPort(t)
+		}, "データベースにつなげません"},
+		{"登録されていない", func(*testing.T, map[string]string) {}, "管理者の役割を外せません: " + auth.ErrGrantAdminUserNotFound.Error()},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			env := testEnv(t, name)
+			tt.change(t, env)
+			h := newHarness(t, env)
+			assertFailed(t, h, h.runOnce(t, "revoke-admin", missing), "revoke_admin_failed", tt.reason)
+			if strings.Contains(h.logs.String(), missing) {
+				t.Errorf("メールアドレスをログに書きました: %s", h.logs.String())
+			}
+		})
 	}
 }
 
@@ -1206,7 +1292,7 @@ func TestRun_PassesUserHandlers(t *testing.T) {
 			rest := strings.Replace(string(body), `"profileImage":`+string(image), `"profileImage":"URL"`, 1)
 			want := `{"id":"` + userID.String() + `","email":"taro@example.com","username":"山田太郎","hasPassword":false,` +
 				`"profileImage":"URL","twoFactorAuthEnabled":false,"authProviders":[],"roles":[],"emailVerified":false,` +
-				`"pendingEmail":null,"adminMailOptIn":true}`
+				`"pendingEmail":null,"adminMailOptIn":true,"passkeys":[]}`
 			if res.StatusCode != http.StatusOK || rest != want {
 				t.Errorf("利用者の情報 = %d %s, want 200 %s", res.StatusCode, rest, want)
 			}

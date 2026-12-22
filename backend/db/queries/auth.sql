@@ -23,7 +23,8 @@ SELECT
     p.created_at AS p_created_at,
     p.updated_at AS p_updated_at,
     r.name AS r_name,
-    COALESCE(v.token_version, 0)::bigint AS v_token_version
+    COALESCE(v.token_version, 0)::bigint AS v_token_version,
+    EXISTS (SELECT 1 FROM user_passkeys k WHERE k.user_id = u.id) AS u_has_passkey
 FROM users u
     LEFT JOIN user_auth_providers p ON p.user_id = u.id
     LEFT JOIN user_roles ur ON ur.user_id = u.id
@@ -50,7 +51,8 @@ SELECT
     p.created_at AS p_created_at,
     p.updated_at AS p_updated_at,
     r.name AS r_name,
-    COALESCE(v.token_version, 0)::bigint AS v_token_version
+    COALESCE(v.token_version, 0)::bigint AS v_token_version,
+    EXISTS (SELECT 1 FROM user_passkeys k WHERE k.user_id = u.id) AS u_has_passkey
 FROM users u
     LEFT JOIN user_auth_providers p ON p.user_id = u.id
     LEFT JOIN user_roles ur ON ur.user_id = u.id
@@ -79,7 +81,8 @@ SELECT
     p.created_at AS p_created_at,
     p.updated_at AS p_updated_at,
     r.name AS r_name,
-    COALESCE(v.token_version, 0)::bigint AS v_token_version
+    COALESCE(v.token_version, 0)::bigint AS v_token_version,
+    EXISTS (SELECT 1 FROM user_passkeys k WHERE k.user_id = u.id) AS u_has_passkey
 FROM users u
     INNER JOIN user_auth_providers p ON u.id = p.user_id
     LEFT JOIN user_roles ur ON ur.user_id = u.id
@@ -152,13 +155,6 @@ ON CONFLICT (user_id, role_id) DO NOTHING;
 -- name: GetTokenVersion :one
 SELECT token_version FROM user_token_versions WHERE user_id = $1;
 
--- 利用者が居なければ行を返さない。世代の番号の行だけが無いときは 0 を返す。
--- name: GetExistingUserTokenVersion :one
-SELECT COALESCE(v.token_version, 0)::bigint AS token_version
-FROM users u
-    LEFT JOIN user_token_versions v ON v.user_id = u.id
-WHERE u.id = $1;
-
 -- ログインの状態の値を確かめるときに読む。利用者が居なければ行を返さない。世代の番号の行だけが無いときは 0 を返す。
 -- role_names は、利用者が今持つ役割の名前で、役割が無ければ空の並びである。
 -- name: GetExistingUserTokenState :one
@@ -169,7 +165,8 @@ SELECT
         FROM user_roles ur
             JOIN roles r ON r.id = ur.role_id
         WHERE ur.user_id = u.id
-    )::text[] AS role_names
+    )::text[] AS role_names,
+    EXISTS (SELECT 1 FROM user_passkeys k WHERE k.user_id = u.id) AS has_passkey
 FROM users u
     LEFT JOIN user_token_versions v ON v.user_id = u.id
 WHERE u.id = $1;

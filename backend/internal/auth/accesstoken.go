@@ -118,6 +118,8 @@ func (s *Service) BumpTokenVersion(ctx context.Context, q *sqlcgen.Queries, user
 // tokenState は、利用者の今の世代の番号と、今持つ役割の名前を読む。世代の番号の行だけが無ければ番号は 0 である。
 // 利用者がもう居なければ ErrInvalidToken を返す。退会すると世代の番号の行も消えるので、
 // 行が無いことを 0 と読むだけでは、退会の前に発行した番号 0 の値を受け付けてしまうためである。
+// パスキーをまだ登録していない管理者にも ErrInvalidToken を返す。管理者の登録を必須にする前に発行した値と、
+// ログイン中に管理者にした利用者の値で、登録せずに使い続けられないようにするためである。
 func (s *Service) tokenState(ctx context.Context, userID uuid.UUID) (int64, []string, error) {
 	state, err := sqlcgen.New(s.deps.Pool).GetExistingUserTokenState(ctx, pgtype.UUID{Bytes: userID, Valid: true})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -125,6 +127,9 @@ func (s *Service) tokenState(ctx context.Context, userID uuid.UUID) (int64, []st
 	}
 	if err != nil {
 		return 0, nil, fmt.Errorf("auth: 世代の番号を読めない: %w", err)
+	}
+	if needsAdminPasskey(state.RoleNames, state.HasPasskey) {
+		return 0, nil, ErrInvalidToken
 	}
 	return state.TokenVersion, state.RoleNames, nil
 }

@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { Button, Checkbox, Link, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
+import { ConsentCheckboxes, isConsentGiven, NO_CONSENT } from "@/features/auth";
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
 
@@ -26,16 +27,8 @@ export const UserRegisterForm = ({
     onSubmit,
     loading = false,
 }: UserRegisterFormProps) => {
-    const [isChecked, setIsChecked] = useState({ terms: false, privacy: false });
+    const [consent, setConsent] = useState(NO_CONSENT);
     const { errors } = useErrorMessageStore();
-
-    const handleCheck = (event: React.ChangeEvent<HTMLInputElement>) => {
-        const { name, checked } = event.target;
-        setIsChecked((prev) => ({
-            ...prev,
-            [name]: checked,
-        }));
-    };
 
     const buttonStyle = {
         width: "240px",
@@ -69,38 +62,7 @@ export const UserRegisterForm = ({
                 sx={{ mb: 2 }}
             />
             <FormGroup sx={{ mt: 1 }}>
-                <FormControlLabel
-                    control={<Checkbox name="terms" required checked={isChecked.terms} onChange={handleCheck} />}
-                    label={
-                        <Box component="span" sx={{ typography: "body2" }}>
-                            <Link
-                                to={paths.terms}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                sx={{ typography: "body2" }}
-                            >
-                                利用規約
-                            </Link>
-                            に同意します。
-                        </Box>
-                    }
-                />
-                <FormControlLabel
-                    control={<Checkbox name="privacy" required checked={isChecked.privacy} onChange={handleCheck} />}
-                    label={
-                        <Box component="span" sx={{ typography: "body2" }}>
-                            <Link
-                                to={paths.privacy}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                sx={{ typography: "body2" }}
-                            >
-                                プライバシーポリシー
-                            </Link>
-                            に同意します。
-                        </Box>
-                    }
-                />
+                <ConsentCheckboxes consent={consent} onChange={setConsent} />
                 <FormControlLabel
                     control={
                         <Checkbox
@@ -127,11 +89,7 @@ export const UserRegisterForm = ({
                     mt: 2,
                 }}
             >
-                <Button
-                    type="submit"
-                    sx={{ ...buttonStyle, mb: 2 }}
-                    disabled={!(isChecked.terms && isChecked.privacy) || loading}
-                >
+                <Button type="submit" sx={{ ...buttonStyle, mb: 2 }} disabled={!isConsentGiven(consent) || loading}>
                     登録
                 </Button>
                 <Link to={paths.login} variant="body2">

@@ -3,7 +3,8 @@
 // 引数が無いとき、入口は、設定を読み、データベースと Redis と AWS と PDF の部品をつなぎ、
 // HTTP の受け口を 8080 で開き、管理者のメールを送る裏の処理を動かす。引数が migrate のとき、入口は、データベースの管理者でつなぎ、
 // マイグレーションを適用し、アプリの利用者の権限を付けて終わる。引数が grant-admin とメールアドレスのとき、入口は、
-// アプリの利用者でつなぎ、そのメールアドレスの利用者に役割 ADMIN を付けて終わる。業務の処理は持たない。
+// アプリの利用者でつなぎ、そのメールアドレスの利用者に役割 ADMIN を付けて終わる。引数が revoke-admin とメールアドレスのとき、
+// 入口は、その利用者から役割 ADMIN とパスキーを外して終わる。業務の処理は持たない。
 package main
 
 import (
@@ -21,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/DogisRiki/KeirekiPro/backend"
@@ -42,8 +44,9 @@ import (
 var version = "dev"
 
 const (
-	migrateCommand    = "migrate"
-	grantAdminCommand = "grant-admin"
+	migrateCommand     = "migrate"
+	grantAdminCommand  = "grant-admin"
+	revokeAdminCommand = "revoke-admin"
 	// serviceName は、ログの service.name に書く名前である。
 	serviceName = "keirekipro"
 	// listenAddr は、HTTP の受け口を開く場所である。コンテナの外から届くように、すべての宛先で 8080 を開く。
@@ -119,36 +122,58 @@ func dispatch(ctx context.Context, args []string, d deps) int {
 		return runMigrate(ctx, d)
 	case len(args) == 2 && args[0] == grantAdminCommand:
 		return runGrantAdmin(ctx, d, args[1])
+	case len(args) == 2 && args[0] == revokeAdminCommand:
+		return runRevokeAdmin(ctx, d, args[1])
 	default:
 		return fail(newLogger(d.stdout, ""), "startup_failed", "引数を読めません",
-			fmt.Errorf("引数は、無しか、%s の1つか、%s とメールアドレスの2つにしてください(渡された引数は%d個)",
-				migrateCommand, grantAdminCommand, len(args)))
+			fmt.Errorf("引数は、無しか、%s の1つか、%s か %s とメールアドレスの2つにしてください(渡された引数は%d個)",
+				migrateCommand, grantAdminCommand, revokeAdminCommand, len(args)))
 	}
 }
 
 // runGrantAdmin は、アプリの利用者でデータベースにつなぎ、メールアドレスが email の利用者に役割 ADMIN を付けて0を返す。
-// すでに ADMIN を持つ利用者のときも、何も変えずに0を返す。利用者が居ないとき、利用者の2段階認証が無効なとき、
+// すでに ADMIN を持つ利用者のときも、何も変えずに0を返す。利用者が居ないとき、利用者がパスキーを登録していないとき、
 // どこかが失敗したときは、役割を付けずに、理由をログに書いて1を返す。メールアドレスはログに書かない。
 func runGrantAdmin(ctx context.Context, d deps, email string) int {
+	return runWithPool(ctx, d, "grant_admin_failed", func(pool *pgxpool.Pool, logger *slog.Logger) int {
+		result, err := auth.GrantAdmin(ctx, pool, email)
+		if err != nil {
+			return fail(logger, "grant_admin_failed", "管理者の役割を付けられません", err)
+		}
+		logger.Info("admin_granted", slog.String("user.id", result.UserID.String()), slog.Bool("granted", result.Granted))
+		return 0
+	})
+}
+
+// runRevokeAdmin は、アプリの利用者でデータベースにつなぎ、メールアドレスが email の利用者から役割 ADMIN とパスキーを外して
+// 0を返す。ADMIN を持たない利用者のときも、何も変えずに0を返す。利用者が居ないときと、どこかが失敗したときは、
+// 何も変えずに、理由をログに書いて1を返す。メールアドレスはログに書かない。
+func runRevokeAdmin(ctx context.Context, d deps, email string) int {
+	return runWithPool(ctx, d, "revoke_admin_failed", func(pool *pgxpool.Pool, logger *slog.Logger) int {
+		result, err := auth.RevokeAdmin(ctx, pool, email)
+		if err != nil {
+			return fail(logger, "revoke_admin_failed", "管理者の役割を外せません", err)
+		}
+		logger.Info("admin_revoked", slog.String("user.id", result.UserID.String()), slog.Bool("revoked", result.Revoked))
+		return 0
+	})
+}
+
+// runWithPool は、アプリの利用者でデータベースにつないで f を動かす。つなぐまでの失敗は、名前が failure のログに書いて1を返す。
+func runWithPool(ctx context.Context, d deps, failure string, f func(*pgxpool.Pool, *slog.Logger) int) int {
 	logger := newLogger(d.stdout, "")
 	env, db, err := config.LoadDatabase(ctx, d.lookup)
 	if err != nil {
-		return fail(logger, "grant_admin_failed", "設定を読めません", err)
+		return fail(logger, failure, "設定を読めません", err)
 	}
 	logger = newLogger(d.stdout, string(env))
 
 	pool, err := database.Open(ctx, db)
 	if err != nil {
-		return fail(logger, "grant_admin_failed", "データベースにつなげません", err)
+		return fail(logger, failure, "データベースにつなげません", err)
 	}
 	defer pool.Close()
-
-	result, err := auth.GrantAdmin(ctx, pool, email)
-	if err != nil {
-		return fail(logger, "grant_admin_failed", "管理者の役割を付けられません", err)
-	}
-	logger.Info("admin_granted", slog.String("user.id", result.UserID.String()), slog.Bool("granted", result.Granted))
-	return 0
+	return f(pool, logger)
 }
 
 // runMigrate は、データベースの管理者でつなぎ、表の形の履歴を確かめ、まだ当てていないマイグレーションを版の順に当て、

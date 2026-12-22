@@ -123,7 +123,7 @@ func terminate(name string, c testcontainers.Container) {
 
 // TestMain_CreatesAuthTables は、TestMain が、認証の操作が読み書きする表を作ってあることを確かめる。
 func TestMain_CreatesAuthTables(t *testing.T) {
-	for _, table := range []string{"users", "roles", "user_roles", "user_auth_providers", "user_token_versions"} {
+	for _, table := range []string{"users", "roles", "user_roles", "user_auth_providers", "user_token_versions", "user_passkeys"} {
 		var exists bool
 		if err := testPool.QueryRow(t.Context(), "SELECT to_regclass($1) IS NOT NULL", "public."+table).Scan(&exists); err != nil {
 			t.Fatalf("表 %s を調べられません: %v", table, err)

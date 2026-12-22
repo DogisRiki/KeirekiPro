@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -205,9 +206,8 @@ func (f *fakeUsers) SendAccountEmailVerification(_ context.Context, userID uuid.
 	return f.record("SendAccountEmailVerification", "%s", userID)
 }
 
-func (f *fakeUsers) SetEmailAndPassword(_ context.Context, in users.SetEmailAndPasswordInput) error {
-	return f.record("SetEmailAndPassword", "%s, email=%s password=%q current=%s",
-		in.UserID, optText(in.Email), in.Password, optText(in.CurrentPassword))
+func (f *fakeUsers) SetEmail(_ context.Context, userID uuid.UUID, reauthentication, email string) error {
+	return f.record("SetEmail", "%s, %q, %q", userID, reauthentication, email)
 }
 
 func (f *fakeUsers) ChangePassword(_ context.Context, userID uuid.UUID, nowPassword, newPassword string) error {
@@ -234,6 +234,8 @@ func optBool(p *bool) string {
 
 // 名前の < > & は、json.Marshal のとおり \u003c \u003e \u0026 と書く。
 func fullInfo() users.UserInfo {
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	used := created.Add(24*time.Hour + 120*time.Millisecond)
 	return users.UserInfo{
 		ID:                   handlerUserID,
 		Email:                ptr("user@example.com"),
@@ -246,6 +248,10 @@ func fullInfo() users.UserInfo {
 		EmailVerified:        true,
 		PendingEmail:         ptr("next@example.com"),
 		AdminMailOptIn:       true,
+		Passkeys: []users.Passkey{
+			{ID: handlerUserID, Name: "Windows の Chrome", CreatedAt: created, LastUsedAt: &used},
+			{ID: handlerUserID, Name: "Mac の Safari", CreatedAt: created},
+		},
 	}
 }
 
@@ -253,7 +259,9 @@ func fullInfo() users.UserInfo {
 const fullInfoJSON = `{"id":"6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b","email":"user@example.com","username":"名前\u003ca\u0026b\u003e",` +
 	`"hasPassword":true,"profileImage":"http://localhost:4566/bucket/profile-image.png?X-Amz-Signature=abc\u0026X-Amz-Expires=600",` +
 	`"twoFactorAuthEnabled":true,"authProviders":["github","google"],"roles":["ADMIN","USER"],"emailVerified":true,` +
-	`"pendingEmail":"next@example.com","adminMailOptIn":true}`
+	`"pendingEmail":"next@example.com","adminMailOptIn":true,"passkeys":[` +
+	`{"createdAt":"2026-01-02T03:04:05","id":"6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b","lastUsedAt":"2026-01-03T03:04:05.12","name":"Windows の Chrome"},` +
+	`{"createdAt":"2026-01-02T03:04:05","id":"6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b","lastUsedAt":null,"name":"Mac の Safari"}]}`
 
 func deleteSessionCookies(secure bool) []string {
 	attrs := "; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax"
@@ -269,6 +277,15 @@ type userOp struct {
 	call  func(ctx context.Context, h *userHandlers) (any, error)
 	calls []string
 	want  func(secure bool) wantResponse
+}
+
+// usedReauthentication は、メールアドレスを設定したあとに利用者の情報を読めなかったときの答えに付く Cookie を返す。
+// 本人の確かめ直しの値は1回で使い終わるので、設定が済んでいれば、答えが誤りでも消す。
+func usedReauthentication(op userOp, call string, secure bool) []string {
+	if op.name != "SetEmail" || opName(call) != "GetUserInfo" {
+		return nil
+	}
+	return []string{auth.DeleteCookie("reauthentication", "/api/users/me", secure)}
 }
 
 func infoWant(bool) wantResponse {
@@ -320,19 +337,22 @@ func userOps() []userOp {
 			want:  noContentWant,
 		},
 		{
-			name: "SetEmailAndPassword",
+			name: "SetEmail",
 			call: func(ctx context.Context, h *userHandlers) (any, error) {
-				body := gen.SetEmailAndPasswordJSONRequestBody{
-					Email: ptr("next@example.com"), Password: "Passw0rd!", ConfirmPassword: ptr("Passw0rd!"),
-					CurrentPassword: ptr("Old-Passw0rd!"),
-				}
-				return h.SetEmailAndPassword(ctx, gen.SetEmailAndPasswordRequestObject{Body: &body})
+				return h.SetEmail(ctx, gen.SetEmailRequestObject{
+					Params: gen.SetEmailParams{Reauthentication: ptr("reauth-1")},
+					Body:   &gen.SetEmailJSONRequestBody{Email: "next@example.com"},
+				})
 			},
 			calls: []string{
-				"SetEmailAndPassword(" + id + `, email="next@example.com" password="Passw0rd!" current="Old-Passw0rd!")`,
+				"SetEmail(" + id + `, "reauth-1", "next@example.com")`,
 				"GetUserInfo(" + id + ")",
 			},
-			want: infoWant,
+			want: func(secure bool) wantResponse {
+				w := infoWant(secure)
+				w.cookies = []string{auth.DeleteCookie("reauthentication", "/api/users/me", secure)}
+				return w
+			},
 		},
 		{
 			name: "ChangePassword",
@@ -360,7 +380,7 @@ func opName(call string) string {
 }
 
 // TestUserHandlers_SuccessResponses は、利用者の7つの受け口が、操作ごとの状態の番号と本文と Cookie で答える
-// ことを確かめる。名前と画像と2段階認証の設定の変更と、メールアドレスとパスワードの設定は、
+// ことを確かめる。名前と画像と2段階認証の設定の変更と、メールアドレスの設定は、
 // 変えたあとに利用者の情報を読んで答える。処理が *auth.Error を返せば authErrorResponse の形で答え、
 // 続く処理を呼ばない。ほかの誤りは、生成したコードの誤りの処理に渡す。
 func TestUserHandlers_SuccessResponses(t *testing.T) {
@@ -381,7 +401,9 @@ func TestUserHandlers_SuccessResponses(t *testing.T) {
 				f = &fakeUsers{info: fullInfo(), errs: map[string]error{opName(call): business}}
 				resp, err = op.call(loggedIn(), newUserHandlers(f, secure))
 				label := fmt.Sprintf("%s の %s の *auth.Error", name, opName(call))
-				checkResponse(t, label, handled(t, resp, err), errorWant(t, business, secure))
+				want := errorWant(t, business, secure)
+				want.cookies = append(want.cookies, usedReauthentication(op, call, secure)...)
+				checkResponse(t, label, handled(t, resp, err), want)
 				checkUserCalls(t, label, f, op.calls[:i+1]...)
 
 				f = &fakeUsers{info: fullInfo(), errs: map[string]error{opName(call): fmt.Errorf("包む: %w", errTestBoom)}}
@@ -417,7 +439,7 @@ func TestUserHandlers_UserGoneClearsCookies(t *testing.T) {
 				resp, err := op.call(loggedIn(), newUserHandlers(f, secure))
 				want := wantResponse{
 					status:      http.StatusUnauthorized,
-					cookies:     deleteSessionCookies(secure),
+					cookies:     append(deleteSessionCookies(secure), usedReauthentication(op, call, secure)...),
 					contentType: "application/json",
 					body:        `{"message":"不正なアクセスです。","errors":{}}`,
 				}
@@ -441,7 +463,7 @@ func TestUserHandlers_NullAndEmptyFields(t *testing.T) {
 			contentType: "application/json",
 			body: `{"id":"6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b","email":null,"username":null,"hasPassword":false,` +
 				`"profileImage":null,"twoFactorAuthEnabled":false,"authProviders":[],"roles":[],"emailVerified":false,` +
-				`"pendingEmail":null,"adminMailOptIn":false}`,
+				`"pendingEmail":null,"adminMailOptIn":false,"passkeys":[]}`,
 		}
 		checkResponse(t, fmt.Sprintf("値の無い項目(連携 %#v)", info.AuthProviders), handled(t, resp, err), want)
 	}
@@ -459,11 +481,11 @@ func TestUserHandlers_OptionalValues(t *testing.T) {
 
 	f = &fakeUsers{info: fullInfo()}
 	h = newUserHandlers(f, false)
-	body := gen.SetEmailAndPasswordJSONRequestBody{Password: "Passw0rd!"}
-	setResp, err := h.SetEmailAndPassword(loggedIn(), gen.SetEmailAndPasswordRequestObject{Body: &body})
-	checkResponse(t, "パスワードだけの設定", handled(t, setResp, err), infoWant(false))
-	checkUserCalls(t, "パスワードだけの設定", f,
-		"SetEmailAndPassword("+id+`, email=nil password="Passw0rd!" current=nil)`, "GetUserInfo("+id+")")
+	body := gen.SetEmailJSONRequestBody{Email: "next@example.com"}
+	if _, err := h.SetEmail(loggedIn(), gen.SetEmailRequestObject{Body: &body}); err != nil {
+		t.Errorf("Cookie の無い設定 = %v", err)
+	}
+	checkUserCalls(t, "Cookie の無い設定", f, "SetEmail("+id+`, "", "next@example.com")`, "GetUserInfo("+id+")")
 }
 
 // TestUserHandlers_UpdateUserInfoBadForm は、名前と画像と2段階認証の設定の変更で本文を読めないときに、受け口が処理を
@@ -490,15 +512,6 @@ func TestUserHandlers_ValidationErrors(t *testing.T) {
 		t.Errorf("パスワードの変更の検査の誤りの状態の番号 = %d, want 400", got.status)
 	}
 	checkResponse(t, "パスワードの変更の検査の誤り", got, errorWant(t, users.ValidateChangePassword(" ", "short"), false))
-
-	set := gen.SetEmailAndPasswordJSONRequestBody{Email: ptr("not-an-address"), Password: "", ConfirmPassword: ptr("x")}
-	setResp, err := h.SetEmailAndPassword(loggedIn(), gen.SetEmailAndPasswordRequestObject{Body: &set})
-	got = handled(t, setResp, err)
-	if got.status != http.StatusBadRequest {
-		t.Errorf("メールアドレスとパスワードの設定の検査の誤りの状態の番号 = %d, want 400", got.status)
-	}
-	want := errorWant(t, users.ValidateSetEmailAndPassword(set.Email, set.Password, set.ConfirmPassword), false)
-	checkResponse(t, "メールアドレスとパスワードの設定の検査の誤り", got, want)
 	checkUserCalls(t, "検査の誤り", f)
 }
 
@@ -537,7 +550,7 @@ func TestUserResponses_AllOperationsWrite(t *testing.T) {
 		"UpdateUserInfo":               r.VisitUpdateUserInfoResponse,
 		"DeleteUser":                   r.VisitDeleteUserResponse,
 		"SendAccountEmailVerification": r.VisitSendAccountEmailVerificationResponse,
-		"SetEmailAndPassword":          r.VisitSetEmailAndPasswordResponse,
+		"SetEmail":                     r.VisitSetEmailResponse,
 		"ChangePassword":               r.VisitChangePasswordResponse,
 		"RemoveAuthProvider":           r.VisitRemoveAuthProviderResponse,
 	} {

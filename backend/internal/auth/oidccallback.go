@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -34,6 +35,9 @@ var (
 	errOIDCUserInfo       = errors.New("auth: Google か GitHub から利用者の情報を読めない")
 	errOIDCUnverified     = errors.New("auth: 確認の済んでいないアカウントには連携をつながない")
 	errOIDCAccountChanged = errors.New("auth: ログインの途中でアカウントが変わった")
+	errOIDCAdmin          = errors.New("auth: 管理者は Google か GitHub でログインできない")
+	// errOIDCOtherAccount は、確かめ直しで、利用者につないでいないアカウントでログインしたことを表す。
+	errOIDCOtherAccount = errors.New("auth: 連携していないアカウントで確かめ直そうとした")
 )
 
 // OIDCCallbackResult は、Google か GitHub から戻ったあとの処理の結果である。
@@ -42,6 +46,8 @@ type OIDCCallbackResult struct {
 	Location string
 	// Session は、ログインが終わったときだけ値が入る。
 	Session SessionTokens
+	// Reauthentication は、本人の確かめ直しが終わったときだけ、Cookie の reauthentication に入れる値が入る。
+	Reauthentication string
 	// Cause は、失敗したときの元の誤りである。認証の受け口がログに書く。
 	Cause error
 }
@@ -70,9 +76,20 @@ type oidcUser struct {
 // ログインを終えれば、画面の /resume/list を移る先にし、ログインの状態の値を返す。失敗すれば、画面の /login に、
 // error の項目として文言を url.QueryEscape でエスケープして付けた URL を移る先にする。確認の済んでいない
 // アカウントのときだけ、文言の代わりに unverified_email を付ける。
+//
+// StartOIDCReauthentication が始めた確かめ直しなら、ログインはせず、画面の /user に戻す。
 func (s *Service) HandleOIDCCallback(
 	ctx context.Context, code, state, errParam *string, browserValue, redirectURI string,
 ) OIDCCallbackResult {
+	if state != nil {
+		r, ok, err := s.findOIDCReauthentication(ctx, *state)
+		if err != nil {
+			return s.oidcFailure(err)
+		}
+		if ok {
+			return s.handleOIDCReauthentication(ctx, r, code, state, errParam, browserValue, redirectURI)
+		}
+	}
 	user, cause := s.oidcCallback(ctx, code, state, errParam, browserValue, redirectURI)
 	if state != nil {
 		if err := s.removeOIDCSession(ctx, *state); err != nil {
@@ -92,36 +109,67 @@ func (s *Service) HandleOIDCCallback(
 	return OIDCCallbackResult{Location: s.deps.App.FrontendBaseURL + "/resume/list", Session: tokens}
 }
 
+// handleOIDCReauthentication は、連携先での確かめ直しから戻ったあとの処理を行う。state の記録は、結果によらず消す。
+// 画面には、続ける操作か failed を、/user の reauthentication の項目で渡す。
+func (s *Service) handleOIDCReauthentication(
+	ctx context.Context, r oidcReauthentication, code, state, errParam *string, browserValue, redirectURI string,
+) OIDCCallbackResult {
+	provider, info, cause := s.fetchOIDCCallbackUser(ctx, code, state, errParam, browserValue, redirectURI)
+	var value string
+	if cause == nil {
+		value, cause = s.finishOIDCReauthentication(ctx, r, provider, info)
+	}
+	if err := s.removeOIDCSession(ctx, *state); err != nil {
+		cause = errors.Join(err, cause)
+	}
+	location := s.deps.App.FrontendBaseURL + "/user?reauthentication="
+	if cause != nil {
+		return OIDCCallbackResult{Location: location + "failed", Cause: cause}
+	}
+	return OIDCCallbackResult{Location: location + string(r.Purpose), Reauthentication: value}
+}
+
 func (s *Service) oidcCallback(
 	ctx context.Context, code, state, errParam *string, browserValue, redirectURI string,
 ) (oidcUser, error) {
-	if errParam != nil {
-		return oidcUser{}, fmt.Errorf("auth: Google か GitHub がログインを断った(error=%q)", *errParam)
-	}
-	if code == nil || state == nil {
-		return oidcUser{}, errors.New("auth: code か state が無い")
-	}
-	provider, verifier, err := s.findOIDCSession(ctx, *state)
+	provider, info, err := s.fetchOIDCCallbackUser(ctx, code, state, errParam, browserValue, redirectURI)
 	if err != nil {
 		return oidcUser{}, err
 	}
+	return s.oidcLogin(ctx, provider, info)
+}
+
+// fetchOIDCCallbackUser は、戻ってきた値を確かめ、コードを交換して、連携先の小文字の名前と利用者の情報を返す。
+func (s *Service) fetchOIDCCallbackUser(
+	ctx context.Context, code, state, errParam *string, browserValue, redirectURI string,
+) (string, oidcUserInfo, error) {
+	if errParam != nil {
+		return "", oidcUserInfo{}, fmt.Errorf("auth: Google か GitHub がログインを断った(error=%q)", *errParam)
+	}
+	if code == nil || state == nil {
+		return "", oidcUserInfo{}, errors.New("auth: code か state が無い")
+	}
+	provider, verifier, err := s.findOIDCSession(ctx, *state)
+	if err != nil {
+		return "", oidcUserInfo{}, err
+	}
 	if subtle.ConstantTimeCompare([]byte(browserValue), []byte(oidcBrowserValue(verifier))) != 1 {
-		return oidcUser{}, errors.New("auth: ログインを始めたブラウザではない")
+		return "", oidcUserInfo{}, errors.New("auth: ログインを始めたブラウザではない")
 	}
 	p, ok := s.oidcProvider(provider)
 	if !ok {
-		return oidcUser{}, fmt.Errorf("auth: 対象の外の provider %q の記録", provider)
+		return "", oidcUserInfo{}, fmt.Errorf("auth: 対象の外の provider %q の記録", provider)
 	}
 	name := strings.ToLower(provider)
 	accessToken, err := s.exchangeOIDCCode(ctx, p, *code, verifier, redirectURI)
 	if err != nil {
-		return oidcUser{}, err
+		return "", oidcUserInfo{}, err
 	}
 	info, err := s.fetchOIDCUserInfo(ctx, name, p, accessToken)
 	if err != nil {
-		return oidcUser{}, fmt.Errorf("%w: %w", errOIDCUserInfo, err)
+		return "", oidcUserInfo{}, fmt.Errorf("%w: %w", errOIDCUserInfo, err)
 	}
-	return s.oidcLogin(ctx, name, info)
+	return name, info, nil
 }
 
 func (s *Service) oidcFailure(cause error) OIDCCallbackResult {
@@ -131,6 +179,8 @@ func (s *Service) oidcFailure(cause error) OIDCCallbackResult {
 		location += "unverified_email"
 	case errors.Is(cause, errOIDCUserInfo):
 		location += url.QueryEscape(MessageOIDCUserInfoFailed)
+	case errors.Is(cause, errOIDCAdmin):
+		location += url.QueryEscape(MessageAdminNeedsWebAuthnLogin)
 	default:
 		location += url.QueryEscape(MessageOIDCFailed)
 	}
@@ -160,7 +210,9 @@ func (s *Service) findOIDCSession(ctx context.Context, state string) (provider, 
 }
 
 func (s *Service) removeOIDCSession(ctx context.Context, state string) error {
-	for _, key := range []string{oidcStateKeyPrefix + state, oidcProviderKeyPrefix + state, oidcCodeVerifierKeyPrefix + state} {
+	for _, key := range []string{
+		oidcStateKeyPrefix + state, oidcProviderKeyPrefix + state, oidcCodeVerifierKeyPrefix + state, oidcReauthenticationKeyPrefix + state,
+	} {
 		if err := s.deleteKey(ctx, key); err != nil {
 			return err
 		}
@@ -402,6 +454,10 @@ func (s *Service) linkOIDCAccount(ctx context.Context, q *sqlcgen.Queries, id uu
 	}
 	if !found || u.Row.ID.Bytes != id {
 		return oidcUser{}, errOIDCAccountChanged
+	}
+	// 連携をつなぐ前に断り、断ったログインで連携が増えないようにする。
+	if slices.Contains(u.Roles, adminRole) {
+		return oidcUser{}, errOIDCAdmin
 	}
 	if err := s.linkOIDCProvider(&u, provider, info, now); err != nil {
 		return oidcUser{}, err

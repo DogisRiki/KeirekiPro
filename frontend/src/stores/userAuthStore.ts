@@ -37,6 +37,12 @@ export const useUserAuthStore = persist(
     },
 );
 
+// passkeys の欄が無い版が localStorage に保存した利用者を読んだときに、パスキーの一覧を読む画面が落ちないようにする
+const { user: savedUser } = useUserAuthStore.getState();
+if (savedUser && !Array.isArray(savedUser.passkeys)) {
+    useUserAuthStore.getState().updateUserInfo({ passkeys: [] });
+}
+
 /**
  * ログインが終わったとき(ログアウト、退会、期限切れなど)と、利用者が別の利用者に替わったときに、関数を動かす。
  * 利用者のデータを持つところは、ここに渡す関数で自分のデータを消す

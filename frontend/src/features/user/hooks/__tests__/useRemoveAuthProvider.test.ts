@@ -30,6 +30,7 @@ describe("useRemoveAuthProvider", () => {
         emailVerified: true,
         pendingEmail: null,
         adminMailOptIn: true,
+        passkeys: [],
     };
 
     beforeEach(() => {

@@ -7,13 +7,13 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/users"
 )
 
-// 利用者の7つの操作の答えも、認証の操作と同じ authResponse で書く。退会は Set-Cookie を2つ書くためである。
+// 利用者の操作の答えも、認証の操作と同じ authResponse で書く。退会は Set-Cookie を2つ書くためである。
 var (
 	_ gen.GetUserInfoResponseObject                  = authResponse{}
 	_ gen.UpdateUserInfoResponseObject               = authResponse{}
 	_ gen.DeleteUserResponseObject                   = authResponse{}
 	_ gen.SendAccountEmailVerificationResponseObject = authResponse{}
-	_ gen.SetEmailAndPasswordResponseObject          = authResponse{}
+	_ gen.SetEmailResponseObject                     = authResponse{}
 	_ gen.ChangePasswordResponseObject               = authResponse{}
 	_ gen.RemoveAuthProviderResponseObject           = authResponse{}
 )
@@ -31,9 +31,20 @@ type userInfoBody struct {
 	EmailVerified        bool     `json:"emailVerified"`
 	PendingEmail         *string  `json:"pendingEmail"`
 	AdminMailOptIn       bool     `json:"adminMailOptIn"`
+
+	Passkeys []gen.PasskeyResponse `json:"passkeys"`
 }
 
 func newUserInfoBody(u users.UserInfo) userInfoBody {
+	passkeys := make([]gen.PasskeyResponse, 0, len(u.Passkeys))
+	for _, p := range u.Passkeys {
+		body := gen.PasskeyResponse{Id: p.ID, Name: p.Name, CreatedAt: localDateTime(p.CreatedAt)}
+		if p.LastUsedAt != nil {
+			used := localDateTime(*p.LastUsedAt)
+			body.LastUsedAt = &used
+		}
+		passkeys = append(passkeys, body)
+	}
 	return userInfoBody{
 		ID:                   u.ID.String(),
 		Email:                u.Email,
@@ -46,6 +57,7 @@ func newUserInfoBody(u users.UserInfo) userInfoBody {
 		EmailVerified:        u.EmailVerified,
 		PendingEmail:         u.PendingEmail,
 		AdminMailOptIn:       u.AdminMailOptIn,
+		Passkeys:             passkeys,
 	}
 }
 
@@ -71,10 +83,8 @@ func (r authResponse) VisitSendAccountEmailVerificationResponse(w http.ResponseW
 	return r.write(w)
 }
 
-// VisitSetEmailAndPasswordResponse は、応答を書く。
-func (r authResponse) VisitSetEmailAndPasswordResponse(w http.ResponseWriter) error {
-	return r.write(w)
-}
+// VisitSetEmailResponse は、応答を書く。
+func (r authResponse) VisitSetEmailResponse(w http.ResponseWriter) error { return r.write(w) }
 
 // VisitChangePasswordResponse は、応答を書く。
 func (r authResponse) VisitChangePasswordResponse(w http.ResponseWriter) error { return r.write(w) }

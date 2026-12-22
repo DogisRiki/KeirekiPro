@@ -244,7 +244,7 @@ func TestPasswordReset_ThenLogin(t *testing.T) {
 	if err := s.VerifyPasswordResetToken(ctx, token); err != nil {
 		t.Fatalf("VerifyPasswordResetToken: %v", err)
 	}
-	if err := s.ResetPassword(ctx, token, newPhrase); err != nil {
+	if _, err := s.ResetPassword(ctx, token, newPhrase); err != nil {
 		t.Fatalf("ResetPassword: %v", err)
 	}
 	wantResetHash(t, storedPasswordHash(t, id), newPhrase)
@@ -275,11 +275,12 @@ func TestPasswordReset_KeepsOtherColumns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := s.ResetPassword(ctx, token, "Kept-Columns-3"); err != nil {
+	password := "Kept-" + uuid.NewString()
+	if _, err := s.ResetPassword(ctx, token, password); err != nil {
 		t.Fatalf("ResetPassword: %v", err)
 	}
 	got := readStoredRows(t, id)
-	wantResetHash(t, got.User.Password.String, "Kept-Columns-3")
+	wantResetHash(t, got.User.Password.String, password)
 	now := dbWallClock(completionNow)
 	want.User.Password = got.User.Password
 	want.User.UpdatedAt = now
@@ -298,7 +299,7 @@ func TestPasswordReset_TokenSingleUse(t *testing.T) {
 	if err := s.storePasswordResetToken(ctx, token, id, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ResetPassword(ctx, token, "First-Phrase-2"); err != nil {
+	if _, err := s.ResetPassword(ctx, token, "First-Phrase-2"); err != nil {
 		t.Fatalf("1回目の ResetPassword: %v", err)
 	}
 	if keyExists(t, client, passwordResetKeyPrefix+token) {
@@ -308,7 +309,8 @@ func TestPasswordReset_TokenSingleUse(t *testing.T) {
 
 	for _, tok := range []string{token, "never-" + uuid.NewString(), ""} {
 		wantStatusError(t, s.VerifyPasswordResetToken(ctx, tok), 400, MessageInvalidResetLink, "")
-		wantStatusError(t, s.ResetPassword(ctx, tok, "Second-Phrase-3"), 400, MessageInvalidResetLink, "")
+		_, err := s.ResetPassword(ctx, tok, "Second-Phrase-3")
+		wantStatusError(t, err, 400, MessageInvalidResetLink, "")
 	}
 	if got := storedPasswordHash(t, id); got != firstHash {
 		t.Errorf("断った再設定でハッシュが変わった: %q, want %q", got, firstHash)
@@ -335,7 +337,7 @@ func TestPasswordReset_InvalidatesAllSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := s.ResetPassword(ctx, token, "Device-Phrase-2"); err != nil {
+	if _, err := s.ResetPassword(ctx, token, "Device-Phrase-2"); err != nil {
 		t.Fatalf("ResetPassword: %v", err)
 	}
 	if v, _, found := tokenVersionRow(t, id); !found || v != 5 {
@@ -412,7 +414,8 @@ func TestPasswordReset_UserGoneClearSession(t *testing.T) {
 	if err := s.VerifyPasswordResetToken(ctx, token); err != nil {
 		t.Errorf("VerifyPasswordResetToken = %v, want nil", err)
 	}
-	wantClearSessionError(t, s.ResetPassword(ctx, token, "Gone-Phrase-1"), MessageInvalidAccess)
+	_, err := s.ResetPassword(ctx, token, "Gone-Phrase-1")
+	wantClearSessionError(t, err, MessageInvalidAccess)
 	if !keyExists(t, client, passwordResetKeyPrefix+token) {
 		t.Error("断った再設定で値の記録が消えた")
 	}
@@ -430,7 +433,7 @@ func TestPasswordReset_StoredUserRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	var e *Error
-	if err := s.ResetPassword(ctx, token, "Admin-Phrase-2"); !errors.As(err, &e) || e.Status != 400 {
+	if _, err := s.ResetPassword(ctx, token, "Admin-Phrase-2"); !errors.As(err, &e) || e.Status != 400 {
 		t.Fatalf("ResetPassword = %v, want 400 の *Error", err)
 	}
 	if got := storedPasswordHash(t, id); got != before {
@@ -457,7 +460,7 @@ func TestPasswordReset_RollsBackWhenSessionsRemain(t *testing.T) {
 	if err := s.storePasswordResetToken(ctx, token, id, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ResetPassword(ctx, token, "Rollback-2"); err == nil {
+	if _, err := s.ResetPassword(ctx, token, "Rollback-2"); err == nil {
 		t.Fatal("ResetPassword が誤りを返さない")
 	}
 	if got := storedPasswordHash(t, id); got != before {
@@ -481,9 +484,10 @@ func TestPasswordReset_BrokenRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	var e *Error
+	_, resetErr := s.ResetPassword(ctx, token, "Broken-"+uuid.NewString())
 	for name, err := range map[string]error{
 		"VerifyPasswordResetToken": s.VerifyPasswordResetToken(ctx, token),
-		"ResetPassword":            s.ResetPassword(ctx, token, "Broken-Phrase-1"),
+		"ResetPassword":            resetErr,
 	} {
 		if !errors.Is(err, errPasswordResetUserID) || errors.As(err, &e) {
 			t.Errorf("%s = %v, want 500 になる誤り", name, err)

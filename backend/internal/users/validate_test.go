@@ -44,16 +44,6 @@ func checkValidateCases(t *testing.T, tests []validateCase) {
 	}
 }
 
-// 前の部分は64文字にし、後ろの部分は63文字までのラベルを「.」でつなぐ。後ろの部分は253文字を超えない。
-func emailOf(n int) string {
-	domain := strings.Repeat("c", 63) + "." + strings.Repeat("c", 63) + "."
-	return strings.Repeat("a", 64) + "@" + domain + strings.Repeat("d", n-65-len(domain))
-}
-
-func ptr(s string) *string {
-	return &s
-}
-
 func TestValidate_ChangePasswordBoundaries(t *testing.T) {
 	checkValidateCases(t, []validateCase{
 		{"正しい値", ValidateChangePassword("x", validPhrase), nil},
@@ -83,51 +73,11 @@ func TestValidate_ChangePasswordBoundaries(t *testing.T) {
 	})
 }
 
-func TestValidate_SetEmailAndPasswordBoundaries(t *testing.T) {
-	checkValidateCases(t, []validateCase{
-		{"正しい値", ValidateSetEmailAndPassword(ptr("user@example.com"), validPhrase, ptr(validPhrase)), nil},
-		{"メールアドレスが null", ValidateSetEmailAndPassword(nil, validPhrase, ptr(validPhrase)), nil},
-		{"メールアドレスが空の文字列", ValidateSetEmailAndPassword(ptr(""), validPhrase, ptr(validPhrase)), nil},
-		{"メールアドレスが255文字", ValidateSetEmailAndPassword(ptr(emailOf(255)), validPhrase, ptr(validPhrase)), nil},
-		{"メールアドレスが256文字", ValidateSetEmailAndPassword(ptr(emailOf(256)), validPhrase, ptr(validPhrase)), fieldMessages{"email": {MessageEmailTooLong}}},
-		{"メールアドレスの形でない", ValidateSetEmailAndPassword(ptr("bad"), validPhrase, ptr(validPhrase)), fieldMessages{"email": {MessageEmailInvalid}}},
-		{"メールアドレスが256文字で形でない", ValidateSetEmailAndPassword(ptr(strings.Repeat("b", 256)), validPhrase, ptr(validPhrase)), fieldMessages{"email": {MessageEmailTooLong, MessageEmailInvalid}}},
-		{"パスワードが空", ValidateSetEmailAndPassword(nil, "", ptr("")), fieldMessages{
-			"password": {MessagePhraseRequired, MessagePhraseLength, MessagePhrasePattern},
-		}},
-		{"パスワードが空白だけ", ValidateSetEmailAndPassword(nil, "        ", ptr("        ")), fieldMessages{
-			"password": {MessagePhraseRequired, MessagePhrasePattern},
-		}},
-		{"パスワードが7文字", ValidateSetEmailAndPassword(nil, "Abcdef1", ptr("Abcdef1")), fieldMessages{"password": {MessagePhraseLength}}},
-		{"パスワードが8文字", ValidateSetEmailAndPassword(nil, "Abcdef12", ptr("Abcdef12")), nil},
-		{"パスワードが72バイト", ValidateSetEmailAndPassword(nil, "Ab1"+strings.Repeat("a", 69), ptr("Ab1"+strings.Repeat("a", 69))), nil},
-		{"パスワードが73バイト", ValidateSetEmailAndPassword(nil, "Ab1"+strings.Repeat("a", 70), ptr("Ab1"+strings.Repeat("a", 70))), fieldMessages{"password": {MessagePhraseLength}}},
-		{"パスワードが全角で72バイト", ValidateSetEmailAndPassword(nil, "Ab1"+strings.Repeat("あ", 23), ptr("Ab1"+strings.Repeat("あ", 23))), nil},
-		{"パスワードが全角で73バイト", ValidateSetEmailAndPassword(nil, "Ab1a"+strings.Repeat("あ", 23), ptr("Ab1a"+strings.Repeat("あ", 23))), fieldMessages{"password": {MessagePhraseLength}}},
-		{"パスワードに数字が無い", ValidateSetEmailAndPassword(nil, "Abcdefgh", ptr("Abcdefgh")), fieldMessages{"password": {MessagePhrasePattern}}},
-		{"確認が一致しない", ValidateSetEmailAndPassword(nil, validPhrase, ptr(validPhrase+"x")), fieldMessages{"confirmPassword": {MessagePhraseMismatch}}},
-		{"確認が空の文字列", ValidateSetEmailAndPassword(nil, validPhrase, ptr("")), fieldMessages{"confirmPassword": {MessagePhraseMismatch}}},
-		{"確認が null", ValidateSetEmailAndPassword(nil, validPhrase, nil), nil},
-		{"すべての項目が誤り", ValidateSetEmailAndPassword(ptr("bad"), "a", ptr("b")), fieldMessages{
-			"email":           {MessageEmailInvalid},
-			"password":        {MessagePhraseLength, MessagePhrasePattern},
-			"confirmPassword": {MessagePhraseMismatch},
-		}},
-	})
-}
-
-// changePasswordBody と setEmailAndPasswordBody は、生成した要求の型(internal/httpapi/gen の ChangePasswordRequest と
-// SetEmailAndPasswordRequest)と同じ項目の型と JSON の名前を持つ。機能のパッケージは internal/httpapi を読めないので、ここに写す。
-// 項目を省いた本文を読むと、文字列の項目は空の文字列に、ポインタの項目は nil になる。
+// changePasswordBody は、生成した要求の型(internal/httpapi/gen の ChangePasswordRequest)と同じ項目の型と JSON の名前を持つ。
+// 機能のパッケージは internal/httpapi を読めないので、ここに写す。項目を省いた本文を読むと、文字列の項目は空の文字列になる。
 type changePasswordBody struct {
 	NewPassword string `json:"newPassword"`
 	NowPassword string `json:"nowPassword"`
-}
-
-type setEmailAndPasswordBody struct {
-	ConfirmPassword *string `json:"confirmPassword,omitempty"`
-	Email           *string `json:"email,omitempty"`
-	Password        string  `json:"password"`
 }
 
 func TestValidate_MissingFields(t *testing.T) {
@@ -145,11 +95,6 @@ func TestValidate_MissingFields(t *testing.T) {
 	var changeNew changePasswordBody
 	decode(t, `{"nowPassword":"x"}`, &changeNew)
 
-	var set setEmailAndPasswordBody
-	decode(t, `{}`, &set)
-	var setNoConfirm setEmailAndPasswordBody
-	decode(t, `{"email":"user@example.com","password":"`+validPhrase+`"}`, &setNoConfirm)
-
 	checkValidateCases(t, []validateCase{
 		{"パスワードの変更: 2つとも省く", ValidateChangePassword(change.NowPassword, change.NewPassword), fieldMessages{
 			"nowPassword": {MessageNowPhraseRequired},
@@ -165,15 +110,5 @@ func TestValidate_MissingFields(t *testing.T) {
 		{"パスワードの変更: newPassword を省く", ValidateChangePassword(changeNew.NowPassword, changeNew.NewPassword), fieldMessages{
 			"newPassword": {MessageNewPhraseRequired, MessageNewPhraseLength, MessageNewPhrasePattern},
 		}},
-		{"設定: すべて省く", ValidateSetEmailAndPassword(set.Email, set.Password, set.ConfirmPassword), fieldMessages{
-			"password": {MessagePhraseRequired, MessagePhraseLength, MessagePhrasePattern},
-		}},
-		{"設定: password を空の文字列にし、ほかを省く", ValidateSetEmailAndPassword(nil, "", nil), fieldMessages{
-			"password": {MessagePhraseRequired, MessagePhraseLength, MessagePhrasePattern},
-		}},
-		{"設定: confirmPassword を省く", ValidateSetEmailAndPassword(setNoConfirm.Email, setNoConfirm.Password, setNoConfirm.ConfirmPassword), nil},
 	})
-	if set.Email != nil || set.ConfirmPassword != nil || set.Password != "" {
-		t.Errorf("省いた本文の読み方 = %+v、期待 = ポインタは nil、文字列は空", set)
-	}
 }

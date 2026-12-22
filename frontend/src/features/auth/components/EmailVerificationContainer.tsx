@@ -1,18 +1,22 @@
-import { Box, Typography } from "@mui/material";
+import { Alert, Box, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { generatePath, Navigate, useLocation, useNavigate } from "react-router";
 
 import { Button, Link, Loading } from "@/components/ui";
+import { passkeyMessage } from "@/config/messages";
 import { paths } from "@/config/paths";
 import {
     CompleteRegistrationForm,
     ResetPasswordForm,
+    SocialButtons,
+    useAuthorizeOidc,
     useCompleteUserRegistration,
     useResendEmailVerification,
     useResetPassword,
     useVerifyEmail,
 } from "@/features/auth";
 import type { VerifyEmailResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import { isPasskeySupported, PasskeyCeremonyError } from "@/lib/webauthn";
 
 const INVALID_MESSAGE = "このリンクは正しくありません。";
 
@@ -46,37 +50,74 @@ const CompleteRegistrationSection = ({
     onCompleted: (response: VerifyEmailResponse) => void;
 }) => {
     const [username, setUsername] = useState("");
-    const [password, setPassword] = useState("");
-    const [confirmPassword, setConfirmPassword] = useState("");
+    const [ceremonyFailed, setCeremonyFailed] = useState(false);
     const completeMutation = useCompleteUserRegistration();
+    const oidcMutation = useAuthorizeOidc();
+
+    const socialButtons = (
+        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+            <SocialButtons
+                action="登録"
+                onSelect={(provider) => oidcMutation.mutate(provider)}
+                disabled={oidcMutation.isPending || completeMutation.isPending}
+            />
+        </Box>
+    );
+
+    if (!isPasskeySupported()) {
+        return (
+            <>
+                <Alert severity="warning" sx={{ textAlign: "left", mb: 3 }}>
+                    {passkeyMessage.unsupported}
+                    対応している端末でこのリンクを開くか、GoogleまたはGitHubのアカウントで登録してください。
+                </Alert>
+                {socialButtons}
+            </>
+        );
+    }
 
     return (
         <>
             <Typography variant="body1" sx={{ mb: 2 }}>
-                ユーザー名とパスワードを決めて、登録を済ませてください。
+                ユーザー名を決めて、パスキーを登録してください。パスキーを登録すると、指紋認証や顔認証、端末のPINでログインできます。
             </Typography>
             <CompleteRegistrationForm
                 username={username}
-                password={password}
-                confirmPassword={confirmPassword}
                 onUsernameChange={setUsername}
-                onPasswordChange={setPassword}
-                onConfirmPasswordChange={setConfirmPassword}
                 onSubmit={() =>
-                    completeMutation.mutate({ token, username, password, confirmPassword }, { onSuccess: onCompleted })
+                    completeMutation.mutate(
+                        { token, username },
+                        {
+                            onSuccess: onCompleted,
+                            onError: (error) => {
+                                if (error instanceof PasskeyCeremonyError) setCeremonyFailed(true);
+                            },
+                        },
+                    )
                 }
                 loading={completeMutation.isPending}
             />
+            {ceremonyFailed && (
+                <>
+                    <Typography variant="body2" sx={{ mt: 4, mb: 2 }}>
+                        パスキーを登録できない場合は、GoogleまたはGitHubのアカウントで登録できます。
+                    </Typography>
+                    {socialButtons}
+                </>
+            )}
         </>
     );
 };
 
 const VerificationResult = ({
     response,
+    registered,
     token,
     onRegistrationCompleted,
 }: {
     response: VerifyEmailResponse;
+    /** response が、リンクを開いたときの結果でなく、登録の仕上げの結果なら true */
+    registered: boolean;
     token: string;
     onRegistrationCompleted: (response: VerifyEmailResponse) => void;
 }) => {
@@ -94,7 +135,9 @@ const VerificationResult = ({
             return (
                 <>
                     <Typography variant="body1">
-                        メールアドレスの確認が済み、手続きが完了しました。ログインしてください。
+                        {registered
+                            ? "登録が完了しました。パスキーでログインしてください。"
+                            : "メールアドレスの確認が済み、手続きが完了しました。ログインしてください。"}
                     </Typography>
                     {loginButton}
                 </>
@@ -104,6 +147,15 @@ const VerificationResult = ({
         case "PASSWORD_RESET_READY":
             return response.passwordResetToken ? (
                 <PasswordResetSection passwordResetToken={response.passwordResetToken} />
+            ) : (
+                <Typography variant="body1">{INVALID_MESSAGE}</Typography>
+            );
+        case "PASSKEY_ENROLLMENT_READY":
+            return response.passkeyRegistrationToken ? (
+                <Navigate
+                    to={generatePath(paths.passkey.reset, { token: response.passkeyRegistrationToken })}
+                    replace
+                />
             ) : (
                 <Typography variant="body1">{INVALID_MESSAGE}</Typography>
             );
@@ -186,6 +238,7 @@ export const EmailVerificationContainer = () => {
         <Box>
             <VerificationResult
                 response={registrationResponse ?? data}
+                registered={registrationResponse !== null}
                 token={token}
                 onRegistrationCompleted={setRegistrationResponse}
             />

@@ -195,7 +195,7 @@ func TestMailLimit_MailFailure(t *testing.T) {
 	}
 }
 
-// TestMailLimit_OtherMails は、2段階認証の確認のコードと、登録の完了と、退会の完了のメールを、上限に達していても送り、
+// TestMailLimit_OtherMails は、2段階認証の確認のコードと、登録の完了と、パスキーの登録と、退会の完了のメールを、上限に達していても送り、
 // 数えないことを確かめる。
 func TestMailLimit_OtherMails(t *testing.T) {
 	ctx := t.Context()
@@ -207,16 +207,20 @@ func TestMailLimit_OtherMails(t *testing.T) {
 	fillMailCount(t, client, addressCountKey+email, 5, 0)
 	fillMailCount(t, client, addressCountKey+registering, 4, 0)
 
-	for i, send := range []func() error{
-		func() error { _, err := s.Login(ctx, email, registerPhrase); return err },
-		func() error {
-			_, err := s.CompleteRegistration(ctx, CompleteRegistrationInput{Token: token, Username: "taro", Password: registerPhrase})
+	for _, tc := range []struct {
+		name string
+		send func() error
+		want int
+	}{
+		{"確認のコード", func() error { _, err := s.Login(ctx, email, registerPhrase); return err }, 2},
+		{"登録の完了とパスキーの登録", func() error {
+			_, err := s.CompleteRegistration(ctx, registrationInput(t, s, token, "taro"))
 			return err
-		},
-		func() error { return s.SendUserDeletedMail(ctx, email, pgtype.Text{String: "taro", Valid: true}) },
+		}, 4},
+		{"退会の完了", func() error { return s.SendUserDeletedMail(ctx, email, pgtype.Text{String: "taro", Valid: true}) }, 5},
 	} {
-		if err := send(); err != nil || len(mailer.got) != i+2 {
-			t.Errorf("%d つ目のメール = %v, 送ったメール = %d 通, want nil と %d 通", i+1, err, len(mailer.got), i+2)
+		if err := tc.send(); err != nil || len(mailer.got) != tc.want {
+			t.Errorf("%s = %v, 送ったメール = %d 通, want nil と %d 通", tc.name, err, len(mailer.got), tc.want)
 		}
 	}
 	wantMailCount(t, client, totalCountKey, 300)

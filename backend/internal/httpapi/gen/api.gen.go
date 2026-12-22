@@ -194,6 +194,21 @@ func (e ForbiddenResponseMessage) Valid() bool {
 	}
 }
 
+// Defines values for PasskeyCredentialDescriptorType.
+const (
+	PublicKey PasskeyCredentialDescriptorType = "public-key"
+)
+
+// Valid indicates whether the value is a known member of the PasskeyCredentialDescriptorType enum.
+func (e PasskeyCredentialDescriptorType) Valid() bool {
+	switch e {
+	case PublicKey:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PdfSettingsFontFamily.
 const (
 	NotoSansJP  PdfSettingsFontFamily = "NotoSansJP"
@@ -212,20 +227,39 @@ func (e PdfSettingsFontFamily) Valid() bool {
 	}
 }
 
-// Defines values for VerifyEmailResponseResult.
+// Defines values for StartOidcReauthenticationRequestPurpose.
 const (
-	ALREADYVERIFIED    VerifyEmailResponseResult = "ALREADY_VERIFIED"
-	EMAILTAKEN         VerifyEmailResponseResult = "EMAIL_TAKEN"
-	EXPIRED            VerifyEmailResponseResult = "EXPIRED"
-	INVALID            VerifyEmailResponseResult = "INVALID"
-	PASSWORDRESETREADY VerifyEmailResponseResult = "PASSWORD_RESET_READY"
-	REGISTRATIONGONE   VerifyEmailResponseResult = "REGISTRATION_GONE"
-	REGISTRATIONREADY  VerifyEmailResponseResult = "REGISTRATION_READY"
-	VERIFIED           VerifyEmailResponseResult = "VERIFIED"
+	Email   StartOidcReauthenticationRequestPurpose = "email"
+	Passkey StartOidcReauthenticationRequestPurpose = "passkey"
 )
 
-// Valid indicates whether the value is a known member of the VerifyEmailResponseResult enum.
-func (e VerifyEmailResponseResult) Valid() bool {
+// Valid indicates whether the value is a known member of the StartOidcReauthenticationRequestPurpose enum.
+func (e StartOidcReauthenticationRequestPurpose) Valid() bool {
+	switch e {
+	case Email:
+		return true
+	case Passkey:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VerifyEmailResult.
+const (
+	ALREADYVERIFIED        VerifyEmailResult = "ALREADY_VERIFIED"
+	EMAILTAKEN             VerifyEmailResult = "EMAIL_TAKEN"
+	EXPIRED                VerifyEmailResult = "EXPIRED"
+	INVALID                VerifyEmailResult = "INVALID"
+	PASSKEYENROLLMENTREADY VerifyEmailResult = "PASSKEY_ENROLLMENT_READY"
+	PASSWORDRESETREADY     VerifyEmailResult = "PASSWORD_RESET_READY"
+	REGISTRATIONGONE       VerifyEmailResult = "REGISTRATION_GONE"
+	REGISTRATIONREADY      VerifyEmailResult = "REGISTRATION_READY"
+	VERIFIED               VerifyEmailResult = "VERIFIED"
+)
+
+// Valid indicates whether the value is a known member of the VerifyEmailResult enum.
+func (e VerifyEmailResult) Valid() bool {
 	switch e {
 	case ALREADYVERIFIED:
 		return true
@@ -234,6 +268,8 @@ func (e VerifyEmailResponseResult) Valid() bool {
 	case EXPIRED:
 		return true
 	case INVALID:
+		return true
+	case PASSKEYENROLLMENTREADY:
 		return true
 	case PASSWORDRESETREADY:
 		return true
@@ -744,10 +780,17 @@ type ChangePasswordRequest struct {
 	NowPassword string `json:"nowPassword"`
 }
 
-// CompleteUserRegistrationRequest `password` と `confirmPassword` が違うときは、`confirmPassword` の項目の誤りとして 400。
+// CompletePasskeyEnrollmentRequest defines model for CompletePasskeyEnrollmentRequest.
+type CompletePasskeyEnrollmentRequest struct {
+	// Credential ブラウザが作ったパスキー。バイト列は base64url の文字列にする。
+	Credential PasskeyRegistrationCredential `json:"credential"`
+	Token      string                        `json:"token"`
+}
+
+// CompleteUserRegistrationRequest defines model for CompleteUserRegistrationRequest.
 type CompleteUserRegistrationRequest struct {
-	ConfirmPassword string `json:"confirmPassword"`
-	Password        string `json:"password"`
+	// Credential ブラウザが作ったパスキー。バイト列は base64url の文字列にする。
+	Credential PasskeyRegistrationCredential `json:"credential"`
 
 	// Token 登録の確認のリンクで受け取ったトークン
 	Token    string `json:"token"`
@@ -879,6 +922,60 @@ type NoticeUnreadCount struct {
 // NullableStringList defines model for NullableStringList.
 type NullableStringList = []string
 
+// PasskeyAuthenticationCredential ブラウザがパスキーで作った署名。バイト列は base64url の文字列にする。
+type PasskeyAuthenticationCredential = json.RawMessage
+
+// PasskeyCreationOptions WebAuthn の `PublicKeyCredentialCreationOptions` を JSON で表したもの。`challenge` と `user.id` と
+// `excludeCredentials` の `id` は base64url。
+type PasskeyCreationOptions = json.RawMessage
+
+// PasskeyCredentialDescriptor defines model for PasskeyCredentialDescriptor.
+type PasskeyCredentialDescriptor struct {
+	// Id パスキーの ID(base64url)
+	Id         string                          `json:"id"`
+	Transports *[]string                       `json:"transports,omitempty"`
+	Type       PasskeyCredentialDescriptorType `json:"type"`
+}
+
+// PasskeyCredentialDescriptorType defines model for PasskeyCredentialDescriptor.Type.
+type PasskeyCredentialDescriptorType string
+
+// PasskeyEnrollmentTokenRequest defines model for PasskeyEnrollmentTokenRequest.
+type PasskeyEnrollmentTokenRequest struct {
+	Token string `json:"token"`
+}
+
+// PasskeyRegistrationCredential ブラウザが作ったパスキー。バイト列は base64url の文字列にする。
+type PasskeyRegistrationCredential = json.RawMessage
+
+// PasskeyRegistrationTokenResponse defines model for PasskeyRegistrationTokenResponse.
+type PasskeyRegistrationTokenResponse struct {
+	// PasskeyRegistrationToken パスキーの登録に使うトークン(有効 10 分)。`POST /api/auth/passkey/enrollment/options` に渡す。
+	// 登録を案内しない利用者では null。
+	PasskeyRegistrationToken *string `json:"passkeyRegistrationToken"`
+}
+
+// PasskeyRequestOptions WebAuthn の `PublicKeyCredentialRequestOptions` を JSON で表したもの。`challenge` と `allowCredentials` の `id` は base64url。
+type PasskeyRequestOptions = json.RawMessage
+
+// PasskeyResponse defines model for PasskeyResponse.
+type PasskeyResponse struct {
+	// CreatedAt 時差を付けない日本時間の日時の文字列(`yyyy-MM-ddTHH:mm:ss` に秒の小数部を続けたもの)。
+	// 秒は 0 でも書く。秒の小数部は末尾の 0 を落として書き、0 なら書かないので、桁数は値によって変わる
+	// (例 `2026-11-07T22:55:54.072661`)。
+	//
+	//
+	// Examples: 2026-11-07T22:55:54.072661
+	CreatedAt LocalDateTime      `json:"createdAt"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// LastUsedAt 最後に使った日時(`LocalDateTime` と同じ書き方)。まだ使っていなければ null。
+	LastUsedAt *string `json:"lastUsedAt"`
+
+	// Name 登録したときの端末とブラウザから付けた名前(例 `Windows の Chrome`)
+	Name string `json:"name"`
+}
+
 // PdfSettings PDF の見た目の設定。`format` が `pdf` のときに要る。
 type PdfSettings struct {
 	FontFamily PdfSettingsFontFamily `json:"fontFamily"`
@@ -947,6 +1044,16 @@ type ProjectResponse struct {
 	// TechStack 技術スタック(分類ごと)。職務経歴書の応答では、各分類のすべての項目を書き、値は配列か null。
 	// バックアップでは、空か null の配列は項目ごと書かない。
 	TechStack TechStack `json:"techStack"`
+}
+
+// ReauthenticateWithPasswordRequest defines model for ReauthenticateWithPasswordRequest.
+type ReauthenticateWithPasswordRequest struct {
+	Password string `json:"password"`
+}
+
+// RequestPasskeyEnrollmentRequest defines model for RequestPasskeyEnrollmentRequest.
+type RequestPasskeyEnrollmentRequest struct {
+	Email string `json:"email"`
 }
 
 // RequestPasswordResetRequest defines model for RequestPasswordResetRequest.
@@ -1067,12 +1174,9 @@ type SelfPromotionResponse struct {
 	Title   string             `json:"title"`
 }
 
-// SetEmailAndPasswordRequest `password` と `confirmPassword` が違うときは、`confirmPassword` の項目の誤りとして 400(どちらかが null なら比べない)。
-type SetEmailAndPasswordRequest struct {
-	ConfirmPassword *string `json:"confirmPassword"`
-	CurrentPassword *string `json:"currentPassword"`
-	Email           *string `json:"email"`
-	Password        string  `json:"password"`
+// SetEmailRequest defines model for SetEmailRequest.
+type SetEmailRequest struct {
+	Email string `json:"email"`
 }
 
 // SnsPlatformListResponse defines model for SnsPlatformListResponse.
@@ -1088,6 +1192,36 @@ type SnsPlatformResponse struct {
 	Id   openapi_types.UUID `json:"id"`
 	Link string             `json:"link"`
 	Name string             `json:"name"`
+}
+
+// StartOidcReauthenticationRequest defines model for StartOidcReauthenticationRequest.
+type StartOidcReauthenticationRequest struct {
+	// Provider プロバイダーの名前(`google` か `github`)
+	Provider string `json:"provider"`
+
+	// Purpose 確かめ直したあとにすること。戻り先の URL に入る。
+	Purpose StartOidcReauthenticationRequestPurpose `json:"purpose"`
+}
+
+// StartOidcReauthenticationRequestPurpose 確かめ直したあとにすること。戻り先の URL に入る。
+type StartOidcReauthenticationRequestPurpose string
+
+// StartOidcReauthenticationResponse defines model for StartOidcReauthenticationResponse.
+type StartOidcReauthenticationResponse struct {
+	AuthorizationUrl string `json:"authorizationUrl"`
+}
+
+// StartRegistrationPasskeyRequest defines model for StartRegistrationPasskeyRequest.
+type StartRegistrationPasskeyRequest struct {
+	// Token 登録の確認のリンクで受け取ったトークン
+	Token    string `json:"token"`
+	Username string `json:"username"`
+}
+
+// StartRegistrationPasskeyResponse defines model for StartRegistrationPasskeyResponse.
+type StartRegistrationPasskeyResponse struct {
+	PublicKey *json.RawMessage  `json:"publicKey"`
+	Result    VerifyEmailResult `json:"result"`
 }
 
 // TableHeaderColor 表の見出しの色。`hex` と `rgb` のちょうど一方を指定する(両方か、どちらも無いときは 400、
@@ -1162,6 +1296,9 @@ type UserInfoResponse struct {
 	HasPassword   bool               `json:"hasPassword"`
 	Id            openapi_types.UUID `json:"id"`
 
+	// Passkeys 登録しているパスキー。登録した順に並べる
+	Passkeys []PasskeyResponse `json:"passkeys"`
+
 	// PendingEmail 確認を待っている新しいメールアドレス。無ければ null。
 	PendingEmail *string `json:"pendingEmail"`
 
@@ -1181,13 +1318,16 @@ type UserRegistrationRequest struct {
 
 // VerifyEmailResponse defines model for VerifyEmailResponse.
 type VerifyEmailResponse struct {
+	// PasskeyRegistrationToken `result` が `PASSKEY_ENROLLMENT_READY` のときのパスキーの登録用のトークン。それ以外は null。
+	PasskeyRegistrationToken *string `json:"passkeyRegistrationToken"`
+
 	// PasswordResetToken `result` が `PASSWORD_RESET_READY` のときのパスワードの再設定のトークン。それ以外は null。
-	PasswordResetToken *string                   `json:"passwordResetToken"`
-	Result             VerifyEmailResponseResult `json:"result"`
+	PasswordResetToken *string           `json:"passwordResetToken"`
+	Result             VerifyEmailResult `json:"result"`
 }
 
-// VerifyEmailResponseResult defines model for VerifyEmailResponse.Result.
-type VerifyEmailResponseResult string
+// VerifyEmailResult defines model for VerifyEmailResult.
+type VerifyEmailResult string
 
 // YearMonth 年月(`yyyy-MM`)。
 //
@@ -1212,11 +1352,17 @@ type NoticeId = openapi_types.UUID
 // Page defines model for Page.
 type Page = int
 
+// PasskeyCeremonyCookie defines model for PasskeyCeremonyCookie.
+type PasskeyCeremonyCookie = string
+
 // PortfolioId defines model for PortfolioId.
 type PortfolioId = string
 
 // ProjectId defines model for ProjectId.
 type ProjectId = string
+
+// ReauthenticationCookie defines model for ReauthenticationCookie.
+type ReauthenticationCookie = string
 
 // RefreshTokenCookie defines model for RefreshTokenCookie.
 type RefreshTokenCookie = string
@@ -1454,6 +1600,24 @@ type HandleOidcCallbackParams struct {
 	Code  *string `form:"code,omitempty" json:"code,omitempty"`
 	State *string `form:"state,omitempty" json:"state,omitempty"`
 	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
+// CompletePasskeyEnrollmentParams defines parameters for CompletePasskeyEnrollment.
+type CompletePasskeyEnrollmentParams struct {
+	// PasskeyCeremony パスキーの作成か署名を始めたブラウザを見分ける値(HttpOnly、Path `/api`、有効 5 分)。1回の始まりにつき1回だけ使える。
+	PasskeyCeremony *PasskeyCeremonyCookie `form:"passkeyCeremony,omitempty" json:"passkeyCeremony,omitempty"`
+}
+
+// LoginWithPasskeyParams defines parameters for LoginWithPasskey.
+type LoginWithPasskeyParams struct {
+	// PasskeyCeremony パスキーの作成か署名を始めたブラウザを見分ける値(HttpOnly、Path `/api`、有効 5 分)。1回の始まりにつき1回だけ使える。
+	PasskeyCeremony *PasskeyCeremonyCookie `form:"passkeyCeremony,omitempty" json:"passkeyCeremony,omitempty"`
+}
+
+// CompleteUserRegistrationParams defines parameters for CompleteUserRegistration.
+type CompleteUserRegistrationParams struct {
+	// PasskeyCeremony パスキーの作成か署名を始めたブラウザを見分ける値(HttpOnly、Path `/api`、有効 5 分)。1回の始まりにつき1回だけ使える。
+	PasskeyCeremony *PasskeyCeremonyCookie `form:"passkeyCeremony,omitempty" json:"passkeyCeremony,omitempty"`
 }
 
 // RefreshTokenParams defines parameters for RefreshToken.
@@ -1795,8 +1959,8 @@ type RemoveAuthProviderParams struct {
 	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
 }
 
-// SetEmailAndPasswordParams defines parameters for SetEmailAndPassword.
-type SetEmailAndPasswordParams struct {
+// SetEmailParams defines parameters for SetEmail.
+type SetEmailParams struct {
 	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
 	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
 	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
@@ -1805,6 +1969,10 @@ type SetEmailAndPasswordParams struct {
 	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
 	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
 	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+
+	// Reauthentication 本人を確かめ直したことを表す値(HttpOnly、Path `/api/users/me`、有効 10 分)。
+	// パスキーの追加か削除、またはメールアドレスの設定が済むと使えなくなる。
+	Reauthentication *ReauthenticationCookie `form:"reauthentication,omitempty" json:"reauthentication,omitempty"`
 }
 
 // SendAccountEmailVerificationParams defines parameters for SendAccountEmailVerification.
@@ -1819,8 +1987,125 @@ type SendAccountEmailVerificationParams struct {
 	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
 }
 
+// RegisterPasskeyParams defines parameters for RegisterPasskey.
+type RegisterPasskeyParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+
+	// Reauthentication 本人を確かめ直したことを表す値(HttpOnly、Path `/api/users/me`、有効 10 分)。
+	// パスキーの追加か削除、またはメールアドレスの設定が済むと使えなくなる。
+	Reauthentication *ReauthenticationCookie `form:"reauthentication,omitempty" json:"reauthentication,omitempty"`
+
+	// PasskeyCeremony パスキーの作成か署名を始めたブラウザを見分ける値(HttpOnly、Path `/api`、有効 5 分)。1回の始まりにつき1回だけ使える。
+	PasskeyCeremony *PasskeyCeremonyCookie `form:"passkeyCeremony,omitempty" json:"passkeyCeremony,omitempty"`
+}
+
+// StartPasskeyRegistrationParams defines parameters for StartPasskeyRegistration.
+type StartPasskeyRegistrationParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+
+	// Reauthentication 本人を確かめ直したことを表す値(HttpOnly、Path `/api/users/me`、有効 10 分)。
+	// パスキーの追加か削除、またはメールアドレスの設定が済むと使えなくなる。
+	Reauthentication *ReauthenticationCookie `form:"reauthentication,omitempty" json:"reauthentication,omitempty"`
+}
+
+// DeletePasskeyParams defines parameters for DeletePasskey.
+type DeletePasskeyParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+
+	// Reauthentication 本人を確かめ直したことを表す値(HttpOnly、Path `/api/users/me`、有効 10 分)。
+	// パスキーの追加か削除、またはメールアドレスの設定が済むと使えなくなる。
+	Reauthentication *ReauthenticationCookie `form:"reauthentication,omitempty" json:"reauthentication,omitempty"`
+}
+
 // ChangePasswordParams defines parameters for ChangePassword.
 type ChangePasswordParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+}
+
+// ReauthenticateWithTwoFactorCodeParams defines parameters for ReauthenticateWithTwoFactorCode.
+type ReauthenticateWithTwoFactorCodeParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+
+	// ReauthenticationChallenge 本人の確かめ直しの 202 で発行した値(HttpOnly)。
+	ReauthenticationChallenge *string `form:"reauthenticationChallenge,omitempty" json:"reauthenticationChallenge,omitempty"`
+}
+
+// StartOidcReauthenticationParams defines parameters for StartOidcReauthentication.
+type StartOidcReauthenticationParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+}
+
+// ReauthenticateWithPasskeyParams defines parameters for ReauthenticateWithPasskey.
+type ReauthenticateWithPasskeyParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+
+	// PasskeyCeremony パスキーの作成か署名を始めたブラウザを見分ける値(HttpOnly、Path `/api`、有効 5 分)。1回の始まりにつき1回だけ使える。
+	PasskeyCeremony *PasskeyCeremonyCookie `form:"passkeyCeremony,omitempty" json:"passkeyCeremony,omitempty"`
+}
+
+// StartPasskeyReauthenticationParams defines parameters for StartPasskeyReauthentication.
+type StartPasskeyReauthenticationParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+}
+
+// ReauthenticateWithPasswordParams defines parameters for ReauthenticateWithPassword.
+type ReauthenticateWithPasswordParams struct {
 	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
 	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
 	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
@@ -1864,6 +2149,21 @@ type VerifyEmailJSONRequestBody = EmailVerificationTokenRequest
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
+// CompletePasskeyEnrollmentJSONRequestBody defines body for CompletePasskeyEnrollment for application/json ContentType.
+type CompletePasskeyEnrollmentJSONRequestBody = CompletePasskeyEnrollmentRequest
+
+// StartPasskeyEnrollmentJSONRequestBody defines body for StartPasskeyEnrollment for application/json ContentType.
+type StartPasskeyEnrollmentJSONRequestBody = PasskeyEnrollmentTokenRequest
+
+// RequestPasskeyEnrollmentJSONRequestBody defines body for RequestPasskeyEnrollment for application/json ContentType.
+type RequestPasskeyEnrollmentJSONRequestBody = RequestPasskeyEnrollmentRequest
+
+// VerifyPasskeyEnrollmentJSONRequestBody defines body for VerifyPasskeyEnrollment for application/json ContentType.
+type VerifyPasskeyEnrollmentJSONRequestBody = PasskeyEnrollmentTokenRequest
+
+// LoginWithPasskeyJSONRequestBody defines body for LoginWithPasskey for application/json ContentType.
+type LoginWithPasskeyJSONRequestBody = PasskeyAuthenticationCredential
+
 // ResetPasswordJSONRequestBody defines body for ResetPassword for application/json ContentType.
 type ResetPasswordJSONRequestBody = ResetPasswordRequest
 
@@ -1878,6 +2178,9 @@ type RegisterUserJSONRequestBody = UserRegistrationRequest
 
 // CompleteUserRegistrationJSONRequestBody defines body for CompleteUserRegistration for application/json ContentType.
 type CompleteUserRegistrationJSONRequestBody = CompleteUserRegistrationRequest
+
+// StartRegistrationPasskeyJSONRequestBody defines body for StartRegistrationPasskey for application/json ContentType.
+type StartRegistrationPasskeyJSONRequestBody = StartRegistrationPasskeyRequest
 
 // CreateResumeJSONRequestBody defines body for CreateResume for application/json ContentType.
 type CreateResumeJSONRequestBody = CreateResumeRequest
@@ -1930,11 +2233,26 @@ type UpdateSnsPlatformJSONRequestBody = SnsPlatformRequest
 // UpdateUserInfoMultipartRequestBody defines body for UpdateUserInfo for multipart/form-data ContentType.
 type UpdateUserInfoMultipartRequestBody = UpdateUserInfoRequest
 
-// SetEmailAndPasswordJSONRequestBody defines body for SetEmailAndPassword for application/json ContentType.
-type SetEmailAndPasswordJSONRequestBody = SetEmailAndPasswordRequest
+// SetEmailJSONRequestBody defines body for SetEmail for application/json ContentType.
+type SetEmailJSONRequestBody = SetEmailRequest
+
+// RegisterPasskeyJSONRequestBody defines body for RegisterPasskey for application/json ContentType.
+type RegisterPasskeyJSONRequestBody = PasskeyRegistrationCredential
 
 // ChangePasswordJSONRequestBody defines body for ChangePassword for application/json ContentType.
 type ChangePasswordJSONRequestBody = ChangePasswordRequest
+
+// ReauthenticateWithTwoFactorCodeJSONRequestBody defines body for ReauthenticateWithTwoFactorCode for application/json ContentType.
+type ReauthenticateWithTwoFactorCodeJSONRequestBody = TwoFactorAuthRequest
+
+// StartOidcReauthenticationJSONRequestBody defines body for StartOidcReauthentication for application/json ContentType.
+type StartOidcReauthenticationJSONRequestBody = StartOidcReauthenticationRequest
+
+// ReauthenticateWithPasskeyJSONRequestBody defines body for ReauthenticateWithPasskey for application/json ContentType.
+type ReauthenticateWithPasskeyJSONRequestBody = PasskeyAuthenticationCredential
+
+// ReauthenticateWithPasswordJSONRequestBody defines body for ReauthenticateWithPassword for application/json ContentType.
+type ReauthenticateWithPasswordJSONRequestBody = ReauthenticateWithPasswordRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -2013,6 +2331,24 @@ type ServerInterface interface {
 	// HandleOidcCallback OIDC のコールバック
 	// (GET /api/auth/oidc/callback)
 	HandleOidcCallback(w http.ResponseWriter, r *http.Request, params HandleOidcCallbackParams)
+	// CompletePasskeyEnrollment 登録用のトークンでのパスキーの登録
+	// (POST /api/auth/passkey/enrollment/complete)
+	CompletePasskeyEnrollment(w http.ResponseWriter, r *http.Request, params CompletePasskeyEnrollmentParams)
+	// StartPasskeyEnrollment 登録用のトークンでのパスキーの作成の始まり
+	// (POST /api/auth/passkey/enrollment/options)
+	StartPasskeyEnrollment(w http.ResponseWriter, r *http.Request)
+	// RequestPasskeyEnrollment パスキーの再登録の申し込み
+	// (POST /api/auth/passkey/enrollment/request)
+	RequestPasskeyEnrollment(w http.ResponseWriter, r *http.Request)
+	// VerifyPasskeyEnrollment パスキーの登録用のトークンの確認
+	// (POST /api/auth/passkey/enrollment/verify)
+	VerifyPasskeyEnrollment(w http.ResponseWriter, r *http.Request)
+	// LoginWithPasskey パスキーでのログイン
+	// (POST /api/auth/passkey/login)
+	LoginWithPasskey(w http.ResponseWriter, r *http.Request, params LoginWithPasskeyParams)
+	// StartPasskeyLogin パスキーでのログインの始まり
+	// (POST /api/auth/passkey/login/options)
+	StartPasskeyLogin(w http.ResponseWriter, r *http.Request)
 	// ResetPassword パスワードの再設定
 	// (POST /api/auth/password/reset)
 	ResetPassword(w http.ResponseWriter, r *http.Request)
@@ -2027,7 +2363,10 @@ type ServerInterface interface {
 	RegisterUser(w http.ResponseWriter, r *http.Request)
 	// CompleteUserRegistration 利用者の新規登録の仕上げ
 	// (POST /api/auth/register/complete)
-	CompleteUserRegistration(w http.ResponseWriter, r *http.Request)
+	CompleteUserRegistration(w http.ResponseWriter, r *http.Request, params CompleteUserRegistrationParams)
+	// StartRegistrationPasskey 新規登録の最初のパスキーの作成の始まり
+	// (POST /api/auth/register/options)
+	StartRegistrationPasskey(w http.ResponseWriter, r *http.Request)
 	// RefreshToken アクセストークンの再発行
 	// (POST /api/auth/token/refresh)
 	RefreshToken(w http.ResponseWriter, r *http.Request, params RefreshTokenParams)
@@ -2148,15 +2487,39 @@ type ServerInterface interface {
 	// RemoveAuthProvider 外部認証の連携の解除
 	// (DELETE /api/users/me/auth-provider/{provider})
 	RemoveAuthProvider(w http.ResponseWriter, r *http.Request, provider string, params RemoveAuthProviderParams)
-	// SetEmailAndPassword メールアドレスとパスワードの設定
-	// (POST /api/users/me/email-password)
-	SetEmailAndPassword(w http.ResponseWriter, r *http.Request, params SetEmailAndPasswordParams)
+	// SetEmail メールアドレスの設定
+	// (POST /api/users/me/email)
+	SetEmail(w http.ResponseWriter, r *http.Request, params SetEmailParams)
 	// SendAccountEmailVerification 確認のメールの送信
 	// (POST /api/users/me/email-verification)
 	SendAccountEmailVerification(w http.ResponseWriter, r *http.Request, params SendAccountEmailVerificationParams)
+	// RegisterPasskey パスキーの追加
+	// (POST /api/users/me/passkeys)
+	RegisterPasskey(w http.ResponseWriter, r *http.Request, params RegisterPasskeyParams)
+	// StartPasskeyRegistration パスキーの追加の始まり
+	// (POST /api/users/me/passkeys/options)
+	StartPasskeyRegistration(w http.ResponseWriter, r *http.Request, params StartPasskeyRegistrationParams)
+	// DeletePasskey パスキーの削除
+	// (DELETE /api/users/me/passkeys/{passkeyId})
+	DeletePasskey(w http.ResponseWriter, r *http.Request, passkeyId openapi_types.UUID, params DeletePasskeyParams)
 	// ChangePassword パスワードの変更
 	// (PATCH /api/users/me/password)
 	ChangePassword(w http.ResponseWriter, r *http.Request, params ChangePasswordParams)
+	// ReauthenticateWithTwoFactorCode パスワードのあとの認証コードの確認
+	// (POST /api/users/me/reauthentication/2fa)
+	ReauthenticateWithTwoFactorCode(w http.ResponseWriter, r *http.Request, params ReauthenticateWithTwoFactorCodeParams)
+	// StartOidcReauthentication Google か GitHub での本人の確かめ直しの始まり
+	// (POST /api/users/me/reauthentication/oidc)
+	StartOidcReauthentication(w http.ResponseWriter, r *http.Request, params StartOidcReauthenticationParams)
+	// ReauthenticateWithPasskey パスキーでの本人の確かめ直し
+	// (POST /api/users/me/reauthentication/passkey)
+	ReauthenticateWithPasskey(w http.ResponseWriter, r *http.Request, params ReauthenticateWithPasskeyParams)
+	// StartPasskeyReauthentication パスキーでの本人の確かめ直しの始まり
+	// (POST /api/users/me/reauthentication/passkey/options)
+	StartPasskeyReauthentication(w http.ResponseWriter, r *http.Request, params StartPasskeyReauthenticationParams)
+	// ReauthenticateWithPassword パスワードでの本人の確かめ直し
+	// (POST /api/users/me/reauthentication/password)
+	ReauthenticateWithPassword(w http.ResponseWriter, r *http.Request, params ReauthenticateWithPasswordParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -3201,6 +3564,132 @@ func (siw *ServerInterfaceWrapper) HandleOidcCallback(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// CompletePasskeyEnrollment operation middleware
+func (siw *ServerInterfaceWrapper) CompletePasskeyEnrollment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CompletePasskeyEnrollmentParams
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("passkeyCeremony"); err == nil {
+			var value PasskeyCeremonyCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "passkeyCeremony", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "passkeyCeremony", Err: err})
+				return
+			}
+			params.PasskeyCeremony = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CompletePasskeyEnrollment(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartPasskeyEnrollment operation middleware
+func (siw *ServerInterfaceWrapper) StartPasskeyEnrollment(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartPasskeyEnrollment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestPasskeyEnrollment operation middleware
+func (siw *ServerInterfaceWrapper) RequestPasskeyEnrollment(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestPasskeyEnrollment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerifyPasskeyEnrollment operation middleware
+func (siw *ServerInterfaceWrapper) VerifyPasskeyEnrollment(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerifyPasskeyEnrollment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LoginWithPasskey operation middleware
+func (siw *ServerInterfaceWrapper) LoginWithPasskey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params LoginWithPasskeyParams
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("passkeyCeremony"); err == nil {
+			var value PasskeyCeremonyCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "passkeyCeremony", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "passkeyCeremony", Err: err})
+				return
+			}
+			params.PasskeyCeremony = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LoginWithPasskey(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartPasskeyLogin operation middleware
+func (siw *ServerInterfaceWrapper) StartPasskeyLogin(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartPasskeyLogin(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ResetPassword operation middleware
 func (siw *ServerInterfaceWrapper) ResetPassword(w http.ResponseWriter, r *http.Request) {
 
@@ -3260,8 +3749,43 @@ func (siw *ServerInterfaceWrapper) RegisterUser(w http.ResponseWriter, r *http.R
 // CompleteUserRegistration operation middleware
 func (siw *ServerInterfaceWrapper) CompleteUserRegistration(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CompleteUserRegistrationParams
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("passkeyCeremony"); err == nil {
+			var value PasskeyCeremonyCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "passkeyCeremony", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "passkeyCeremony", Err: err})
+				return
+			}
+			params.PasskeyCeremony = &value
+
+		}
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CompleteUserRegistration(w, r)
+		siw.Handler.CompleteUserRegistration(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartRegistrationPasskey operation middleware
+func (siw *ServerInterfaceWrapper) StartRegistrationPasskey(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartRegistrationPasskey(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5381,14 +5905,14 @@ func (siw *ServerInterfaceWrapper) RemoveAuthProvider(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
-// SetEmailAndPassword operation middleware
-func (siw *ServerInterfaceWrapper) SetEmailAndPassword(w http.ResponseWriter, r *http.Request) {
+// SetEmail operation middleware
+func (siw *ServerInterfaceWrapper) SetEmail(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
 
 	// Parameter object where we will unmarshal all parameters from the context
-	var params SetEmailAndPasswordParams
+	var params SetEmailParams
 
 	headers := r.Header
 
@@ -5426,8 +5950,23 @@ func (siw *ServerInterfaceWrapper) SetEmailAndPassword(w http.ResponseWriter, r 
 		}
 	}
 
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("reauthentication"); err == nil {
+			var value ReauthenticationCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "reauthentication", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reauthentication", Err: err})
+				return
+			}
+			params.Reauthentication = &value
+
+		}
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetEmailAndPassword(w, r, params)
+		siw.Handler.SetEmail(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5493,6 +6032,243 @@ func (siw *ServerInterfaceWrapper) SendAccountEmailVerification(w http.ResponseW
 	handler.ServeHTTP(w, r)
 }
 
+// RegisterPasskey operation middleware
+func (siw *ServerInterfaceWrapper) RegisterPasskey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RegisterPasskeyParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("reauthentication"); err == nil {
+			var value ReauthenticationCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "reauthentication", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reauthentication", Err: err})
+				return
+			}
+			params.Reauthentication = &value
+
+		}
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("passkeyCeremony"); err == nil {
+			var value PasskeyCeremonyCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "passkeyCeremony", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "passkeyCeremony", Err: err})
+				return
+			}
+			params.PasskeyCeremony = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegisterPasskey(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartPasskeyRegistration operation middleware
+func (siw *ServerInterfaceWrapper) StartPasskeyRegistration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartPasskeyRegistrationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("reauthentication"); err == nil {
+			var value ReauthenticationCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "reauthentication", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reauthentication", Err: err})
+				return
+			}
+			params.Reauthentication = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartPasskeyRegistration(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeletePasskey operation middleware
+func (siw *ServerInterfaceWrapper) DeletePasskey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "passkeyId" -------------
+	var passkeyId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "passkeyId", r.PathValue("passkeyId"), &passkeyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "passkeyId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeletePasskeyParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("reauthentication"); err == nil {
+			var value ReauthenticationCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "reauthentication", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reauthentication", Err: err})
+				return
+			}
+			params.Reauthentication = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePasskey(w, r, passkeyId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ChangePassword operation middleware
 func (siw *ServerInterfaceWrapper) ChangePassword(w http.ResponseWriter, r *http.Request) {
 
@@ -5540,6 +6316,316 @@ func (siw *ServerInterfaceWrapper) ChangePassword(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangePassword(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReauthenticateWithTwoFactorCode operation middleware
+func (siw *ServerInterfaceWrapper) ReauthenticateWithTwoFactorCode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReauthenticateWithTwoFactorCodeParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("reauthenticationChallenge"); err == nil {
+			var value string
+			err = runtime.BindStyledParameterWithOptions("simple", "reauthenticationChallenge", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reauthenticationChallenge", Err: err})
+				return
+			}
+			params.ReauthenticationChallenge = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReauthenticateWithTwoFactorCode(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartOidcReauthentication operation middleware
+func (siw *ServerInterfaceWrapper) StartOidcReauthentication(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartOidcReauthenticationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartOidcReauthentication(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReauthenticateWithPasskey operation middleware
+func (siw *ServerInterfaceWrapper) ReauthenticateWithPasskey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReauthenticateWithPasskeyParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("passkeyCeremony"); err == nil {
+			var value PasskeyCeremonyCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "passkeyCeremony", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "passkeyCeremony", Err: err})
+				return
+			}
+			params.PasskeyCeremony = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReauthenticateWithPasskey(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartPasskeyReauthentication operation middleware
+func (siw *ServerInterfaceWrapper) StartPasskeyReauthentication(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartPasskeyReauthenticationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartPasskeyReauthentication(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReauthenticateWithPassword operation middleware
+func (siw *ServerInterfaceWrapper) ReauthenticateWithPassword(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReauthenticateWithPasswordParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReauthenticateWithPassword(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5673,6 +6759,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/token/refresh", wrapper.RefreshToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/register", wrapper.RegisterUser)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/register/options", wrapper.StartRegistrationPasskey)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/register/complete", wrapper.CompleteUserRegistration)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/2fa/verify", wrapper.VerifyTwoFactorAuth)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/email-verification/verify", wrapper.VerifyEmail)
@@ -5681,13 +6768,27 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/password/reset/request", wrapper.RequestPasswordReset)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/password/reset/verify", wrapper.VerifyPasswordResetToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/password/reset", wrapper.ResetPassword)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/passkey/login/options", wrapper.StartPasskeyLogin)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/passkey/login", wrapper.LoginWithPasskey)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/passkey/enrollment/request", wrapper.RequestPasskeyEnrollment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/passkey/enrollment/verify", wrapper.VerifyPasskeyEnrollment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/passkey/enrollment/options", wrapper.StartPasskeyEnrollment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/passkey/enrollment/complete", wrapper.CompletePasskeyEnrollment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/auth/oidc/authorize", wrapper.StartOidcAuthorization)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/auth/oidc/callback", wrapper.HandleOidcCallback)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/users/me", wrapper.DeleteUser)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/users/me", wrapper.GetUserInfo)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/users/me", wrapper.UpdateUserInfo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/users/me/email-verification", wrapper.SendAccountEmailVerification)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/users/me/email-password", wrapper.SetEmailAndPassword)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/users/me/email", wrapper.SetEmail)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/users/me/passkeys/options", wrapper.StartPasskeyRegistration)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/users/me/passkeys", wrapper.RegisterPasskey)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/users/me/passkeys/{passkeyId}", wrapper.DeletePasskey)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/users/me/reauthentication/passkey/options", wrapper.StartPasskeyReauthentication)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/users/me/reauthentication/passkey", wrapper.ReauthenticateWithPasskey)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/users/me/reauthentication/password", wrapper.ReauthenticateWithPassword)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/users/me/reauthentication/2fa", wrapper.ReauthenticateWithTwoFactorCode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/users/me/reauthentication/oidc", wrapper.StartOidcReauthentication)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/users/me/password", wrapper.ChangePassword)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/users/me/auth-provider/{provider}", wrapper.RemoveAuthProvider)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/resumes", wrapper.ListResumes)
@@ -7570,6 +8671,36 @@ func (response VerifyTwoFactorAuth200Response) VisitVerifyTwoFactorAuthResponse(
 	return nil
 }
 
+type VerifyTwoFactorAuth202ResponseHeaders struct {
+	SetCookie *string
+}
+
+type VerifyTwoFactorAuth202JSONResponse struct {
+	Body    PasskeyRegistrationTokenResponse
+	Headers VerifyTwoFactorAuth202ResponseHeaders
+}
+
+func (response VerifyTwoFactorAuth202JSONResponse) VisitVerifyTwoFactorAuthResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type VerifyTwoFactorAuth400JSONResponse struct{ BadRequestJSONResponse }
 
 func (response VerifyTwoFactorAuth400JSONResponse) VisitVerifyTwoFactorAuthResponse(w http.ResponseWriter) error {
@@ -7977,6 +9108,341 @@ func (response HandleOidcCallback302Response) VisitHandleOidcCallbackResponse(w 
 	return nil
 }
 
+type CompletePasskeyEnrollmentRequestObject struct {
+	Params CompletePasskeyEnrollmentParams
+	Body   *CompletePasskeyEnrollmentJSONRequestBody
+}
+
+type CompletePasskeyEnrollmentResponseObject interface {
+	VisitCompletePasskeyEnrollmentResponse(w http.ResponseWriter) error
+}
+
+type CompletePasskeyEnrollment204ResponseHeaders struct {
+	SetCookie *string
+}
+
+type CompletePasskeyEnrollment204Response struct {
+	Headers CompletePasskeyEnrollment204ResponseHeaders
+}
+
+func (response CompletePasskeyEnrollment204Response) VisitCompletePasskeyEnrollmentResponse(w http.ResponseWriter) error {
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type CompletePasskeyEnrollment400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CompletePasskeyEnrollment400JSONResponse) VisitCompletePasskeyEnrollmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompletePasskeyEnrollment500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response CompletePasskeyEnrollment500JSONResponse) VisitCompletePasskeyEnrollmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyEnrollmentRequestObject struct {
+	Body *StartPasskeyEnrollmentJSONRequestBody
+}
+
+type StartPasskeyEnrollmentResponseObject interface {
+	VisitStartPasskeyEnrollmentResponse(w http.ResponseWriter) error
+}
+
+type StartPasskeyEnrollment200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type StartPasskeyEnrollment200JSONResponse struct {
+	Body    PasskeyCreationOptions
+	Headers StartPasskeyEnrollment200ResponseHeaders
+}
+
+func (response StartPasskeyEnrollment200JSONResponse) VisitStartPasskeyEnrollmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyEnrollment400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response StartPasskeyEnrollment400JSONResponse) VisitStartPasskeyEnrollmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyEnrollment500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response StartPasskeyEnrollment500JSONResponse) VisitStartPasskeyEnrollmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestPasskeyEnrollmentRequestObject struct {
+	Body *RequestPasskeyEnrollmentJSONRequestBody
+}
+
+type RequestPasskeyEnrollmentResponseObject interface {
+	VisitRequestPasskeyEnrollmentResponse(w http.ResponseWriter) error
+}
+
+type RequestPasskeyEnrollment204Response struct {
+}
+
+func (response RequestPasskeyEnrollment204Response) VisitRequestPasskeyEnrollmentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RequestPasskeyEnrollment400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RequestPasskeyEnrollment400JSONResponse) VisitRequestPasskeyEnrollmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestPasskeyEnrollment500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response RequestPasskeyEnrollment500JSONResponse) VisitRequestPasskeyEnrollmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyPasskeyEnrollmentRequestObject struct {
+	Body *VerifyPasskeyEnrollmentJSONRequestBody
+}
+
+type VerifyPasskeyEnrollmentResponseObject interface {
+	VisitVerifyPasskeyEnrollmentResponse(w http.ResponseWriter) error
+}
+
+type VerifyPasskeyEnrollment204Response struct {
+}
+
+func (response VerifyPasskeyEnrollment204Response) VisitVerifyPasskeyEnrollmentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type VerifyPasskeyEnrollment400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response VerifyPasskeyEnrollment400JSONResponse) VisitVerifyPasskeyEnrollmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyPasskeyEnrollment500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response VerifyPasskeyEnrollment500JSONResponse) VisitVerifyPasskeyEnrollmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LoginWithPasskeyRequestObject struct {
+	Params LoginWithPasskeyParams
+	Body   *LoginWithPasskeyJSONRequestBody
+}
+
+type LoginWithPasskeyResponseObject interface {
+	VisitLoginWithPasskeyResponse(w http.ResponseWriter) error
+}
+
+type LoginWithPasskey200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type LoginWithPasskey200Response struct {
+	Headers LoginWithPasskey200ResponseHeaders
+}
+
+func (response LoginWithPasskey200Response) VisitLoginWithPasskeyResponse(w http.ResponseWriter) error {
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(200)
+	return nil
+}
+
+type LoginWithPasskey400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response LoginWithPasskey400JSONResponse) VisitLoginWithPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LoginWithPasskey500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response LoginWithPasskey500JSONResponse) VisitLoginWithPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyLoginRequestObject struct {
+}
+
+type StartPasskeyLoginResponseObject interface {
+	VisitStartPasskeyLoginResponse(w http.ResponseWriter) error
+}
+
+type StartPasskeyLogin200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type StartPasskeyLogin200JSONResponse struct {
+	Body    PasskeyRequestOptions
+	Headers StartPasskeyLogin200ResponseHeaders
+}
+
+func (response StartPasskeyLogin200JSONResponse) VisitStartPasskeyLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyLogin500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response StartPasskeyLogin500JSONResponse) VisitStartPasskeyLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResetPasswordRequestObject struct {
 	Body *ResetPasswordJSONRequestBody
 }
@@ -7985,12 +9451,18 @@ type ResetPasswordResponseObject interface {
 	VisitResetPasswordResponse(w http.ResponseWriter) error
 }
 
-type ResetPassword204Response struct {
-}
+type ResetPassword200JSONResponse PasskeyRegistrationTokenResponse
 
-func (response ResetPassword204Response) VisitResetPasswordResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
+func (response ResetPassword200JSONResponse) VisitResetPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type ResetPassword400JSONResponse struct{ BadRequestJSONResponse }
@@ -8185,7 +9657,8 @@ func (response RegisterUser500JSONResponse) VisitRegisterUserResponse(w http.Res
 }
 
 type CompleteUserRegistrationRequestObject struct {
-	Body *CompleteUserRegistrationJSONRequestBody
+	Params CompleteUserRegistrationParams
+	Body   *CompleteUserRegistrationJSONRequestBody
 }
 
 type CompleteUserRegistrationResponseObject interface {
@@ -8225,6 +9698,74 @@ type CompleteUserRegistration500JSONResponse struct {
 }
 
 func (response CompleteUserRegistration500JSONResponse) VisitCompleteUserRegistrationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartRegistrationPasskeyRequestObject struct {
+	Body *StartRegistrationPasskeyJSONRequestBody
+}
+
+type StartRegistrationPasskeyResponseObject interface {
+	VisitStartRegistrationPasskeyResponse(w http.ResponseWriter) error
+}
+
+type StartRegistrationPasskey200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type StartRegistrationPasskey200JSONResponse struct {
+	Body    StartRegistrationPasskeyResponse
+	Headers StartRegistrationPasskey200ResponseHeaders
+}
+
+func (response StartRegistrationPasskey200JSONResponse) VisitStartRegistrationPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartRegistrationPasskey400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response StartRegistrationPasskey400JSONResponse) VisitStartRegistrationPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartRegistrationPasskey500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response StartRegistrationPasskey500JSONResponse) VisitStartRegistrationPasskeyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
@@ -12102,18 +13643,18 @@ func (response RemoveAuthProvider500JSONResponse) VisitRemoveAuthProviderRespons
 	return err
 }
 
-type SetEmailAndPasswordRequestObject struct {
-	Params SetEmailAndPasswordParams
-	Body   *SetEmailAndPasswordJSONRequestBody
+type SetEmailRequestObject struct {
+	Params SetEmailParams
+	Body   *SetEmailJSONRequestBody
 }
 
-type SetEmailAndPasswordResponseObject interface {
-	VisitSetEmailAndPasswordResponse(w http.ResponseWriter) error
+type SetEmailResponseObject interface {
+	VisitSetEmailResponse(w http.ResponseWriter) error
 }
 
-type SetEmailAndPassword200JSONResponse UserInfoResponse
+type SetEmail200JSONResponse UserInfoResponse
 
-func (response SetEmailAndPassword200JSONResponse) VisitSetEmailAndPasswordResponse(w http.ResponseWriter) error {
+func (response SetEmail200JSONResponse) VisitSetEmailResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -12125,9 +13666,9 @@ func (response SetEmailAndPassword200JSONResponse) VisitSetEmailAndPasswordRespo
 	return err
 }
 
-type SetEmailAndPassword400JSONResponse struct{ BadRequestJSONResponse }
+type SetEmail400JSONResponse struct{ BadRequestJSONResponse }
 
-func (response SetEmailAndPassword400JSONResponse) VisitSetEmailAndPasswordResponse(w http.ResponseWriter) error {
+func (response SetEmail400JSONResponse) VisitSetEmailResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
@@ -12139,9 +13680,9 @@ func (response SetEmailAndPassword400JSONResponse) VisitSetEmailAndPasswordRespo
 	return err
 }
 
-type SetEmailAndPassword401JSONResponse struct{ UnauthorizedJSONResponse }
+type SetEmail401JSONResponse struct{ UnauthorizedJSONResponse }
 
-func (response SetEmailAndPassword401JSONResponse) VisitSetEmailAndPasswordResponse(w http.ResponseWriter) error {
+func (response SetEmail401JSONResponse) VisitSetEmailResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -12162,9 +13703,9 @@ func (response SetEmailAndPassword401JSONResponse) VisitSetEmailAndPasswordRespo
 	return err
 }
 
-type SetEmailAndPassword403JSONResponse struct{ ForbiddenJSONResponse }
+type SetEmail403JSONResponse struct{ ForbiddenJSONResponse }
 
-func (response SetEmailAndPassword403JSONResponse) VisitSetEmailAndPasswordResponse(w http.ResponseWriter) error {
+func (response SetEmail403JSONResponse) VisitSetEmailResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -12185,11 +13726,11 @@ func (response SetEmailAndPassword403JSONResponse) VisitSetEmailAndPasswordRespo
 	return err
 }
 
-type SetEmailAndPassword500JSONResponse struct {
+type SetEmail500JSONResponse struct {
 	InternalServerErrorJSONResponse
 }
 
-func (response SetEmailAndPassword500JSONResponse) VisitSetEmailAndPasswordResponse(w http.ResponseWriter) error {
+func (response SetEmail500JSONResponse) VisitSetEmailResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
@@ -12282,6 +13823,334 @@ type SendAccountEmailVerification500JSONResponse struct {
 }
 
 func (response SendAccountEmailVerification500JSONResponse) VisitSendAccountEmailVerificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterPasskeyRequestObject struct {
+	Params RegisterPasskeyParams
+	Body   *RegisterPasskeyJSONRequestBody
+}
+
+type RegisterPasskeyResponseObject interface {
+	VisitRegisterPasskeyResponse(w http.ResponseWriter) error
+}
+
+type RegisterPasskey204ResponseHeaders struct {
+	SetCookie *string
+}
+
+type RegisterPasskey204Response struct {
+	Headers RegisterPasskey204ResponseHeaders
+}
+
+func (response RegisterPasskey204Response) VisitRegisterPasskeyResponse(w http.ResponseWriter) error {
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type RegisterPasskey400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RegisterPasskey400JSONResponse) VisitRegisterPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterPasskey401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RegisterPasskey401JSONResponse) VisitRegisterPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterPasskey403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RegisterPasskey403JSONResponse) VisitRegisterPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterPasskey500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response RegisterPasskey500JSONResponse) VisitRegisterPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyRegistrationRequestObject struct {
+	Params StartPasskeyRegistrationParams
+}
+
+type StartPasskeyRegistrationResponseObject interface {
+	VisitStartPasskeyRegistrationResponse(w http.ResponseWriter) error
+}
+
+type StartPasskeyRegistration200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type StartPasskeyRegistration200JSONResponse struct {
+	Body    PasskeyCreationOptions
+	Headers StartPasskeyRegistration200ResponseHeaders
+}
+
+func (response StartPasskeyRegistration200JSONResponse) VisitStartPasskeyRegistrationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyRegistration400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response StartPasskeyRegistration400JSONResponse) VisitStartPasskeyRegistrationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyRegistration401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response StartPasskeyRegistration401JSONResponse) VisitStartPasskeyRegistrationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyRegistration403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response StartPasskeyRegistration403JSONResponse) VisitStartPasskeyRegistrationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyRegistration500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response StartPasskeyRegistration500JSONResponse) VisitStartPasskeyRegistrationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePasskeyRequestObject struct {
+	PasskeyId openapi_types.UUID `json:"passkeyId"`
+	Params    DeletePasskeyParams
+}
+
+type DeletePasskeyResponseObject interface {
+	VisitDeletePasskeyResponse(w http.ResponseWriter) error
+}
+
+type DeletePasskey204ResponseHeaders struct {
+	SetCookie *string
+}
+
+type DeletePasskey204Response struct {
+	Headers DeletePasskey204ResponseHeaders
+}
+
+func (response DeletePasskey204Response) VisitDeletePasskeyResponse(w http.ResponseWriter) error {
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeletePasskey400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DeletePasskey400JSONResponse) VisitDeletePasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePasskey401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DeletePasskey401JSONResponse) VisitDeletePasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePasskey403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeletePasskey403JSONResponse) VisitDeletePasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePasskey500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response DeletePasskey500JSONResponse) VisitDeletePasskeyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
@@ -12386,6 +14255,578 @@ func (response ChangePassword500JSONResponse) VisitChangePasswordResponse(w http
 	return err
 }
 
+type ReauthenticateWithTwoFactorCodeRequestObject struct {
+	Params ReauthenticateWithTwoFactorCodeParams
+	Body   *ReauthenticateWithTwoFactorCodeJSONRequestBody
+}
+
+type ReauthenticateWithTwoFactorCodeResponseObject interface {
+	VisitReauthenticateWithTwoFactorCodeResponse(w http.ResponseWriter) error
+}
+
+type ReauthenticateWithTwoFactorCode204ResponseHeaders struct {
+	SetCookie *string
+}
+
+type ReauthenticateWithTwoFactorCode204Response struct {
+	Headers ReauthenticateWithTwoFactorCode204ResponseHeaders
+}
+
+func (response ReauthenticateWithTwoFactorCode204Response) VisitReauthenticateWithTwoFactorCodeResponse(w http.ResponseWriter) error {
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReauthenticateWithTwoFactorCode400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ReauthenticateWithTwoFactorCode400JSONResponse) VisitReauthenticateWithTwoFactorCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReauthenticateWithTwoFactorCode401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ReauthenticateWithTwoFactorCode401JSONResponse) VisitReauthenticateWithTwoFactorCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReauthenticateWithTwoFactorCode403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ReauthenticateWithTwoFactorCode403JSONResponse) VisitReauthenticateWithTwoFactorCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReauthenticateWithTwoFactorCode500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response ReauthenticateWithTwoFactorCode500JSONResponse) VisitReauthenticateWithTwoFactorCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOidcReauthenticationRequestObject struct {
+	Params StartOidcReauthenticationParams
+	Body   *StartOidcReauthenticationJSONRequestBody
+}
+
+type StartOidcReauthenticationResponseObject interface {
+	VisitStartOidcReauthenticationResponse(w http.ResponseWriter) error
+}
+
+type StartOidcReauthentication200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type StartOidcReauthentication200JSONResponse struct {
+	Body    StartOidcReauthenticationResponse
+	Headers StartOidcReauthentication200ResponseHeaders
+}
+
+func (response StartOidcReauthentication200JSONResponse) VisitStartOidcReauthenticationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOidcReauthentication400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response StartOidcReauthentication400JSONResponse) VisitStartOidcReauthenticationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOidcReauthentication401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response StartOidcReauthentication401JSONResponse) VisitStartOidcReauthenticationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOidcReauthentication403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response StartOidcReauthentication403JSONResponse) VisitStartOidcReauthenticationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOidcReauthentication500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response StartOidcReauthentication500JSONResponse) VisitStartOidcReauthenticationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReauthenticateWithPasskeyRequestObject struct {
+	Params ReauthenticateWithPasskeyParams
+	Body   *ReauthenticateWithPasskeyJSONRequestBody
+}
+
+type ReauthenticateWithPasskeyResponseObject interface {
+	VisitReauthenticateWithPasskeyResponse(w http.ResponseWriter) error
+}
+
+type ReauthenticateWithPasskey204ResponseHeaders struct {
+	SetCookie *string
+}
+
+type ReauthenticateWithPasskey204Response struct {
+	Headers ReauthenticateWithPasskey204ResponseHeaders
+}
+
+func (response ReauthenticateWithPasskey204Response) VisitReauthenticateWithPasskeyResponse(w http.ResponseWriter) error {
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReauthenticateWithPasskey400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ReauthenticateWithPasskey400JSONResponse) VisitReauthenticateWithPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReauthenticateWithPasskey401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ReauthenticateWithPasskey401JSONResponse) VisitReauthenticateWithPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReauthenticateWithPasskey403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ReauthenticateWithPasskey403JSONResponse) VisitReauthenticateWithPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReauthenticateWithPasskey500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response ReauthenticateWithPasskey500JSONResponse) VisitReauthenticateWithPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyReauthenticationRequestObject struct {
+	Params StartPasskeyReauthenticationParams
+}
+
+type StartPasskeyReauthenticationResponseObject interface {
+	VisitStartPasskeyReauthenticationResponse(w http.ResponseWriter) error
+}
+
+type StartPasskeyReauthentication200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type StartPasskeyReauthentication200JSONResponse struct {
+	Body    PasskeyRequestOptions
+	Headers StartPasskeyReauthentication200ResponseHeaders
+}
+
+func (response StartPasskeyReauthentication200JSONResponse) VisitStartPasskeyReauthenticationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyReauthentication400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response StartPasskeyReauthentication400JSONResponse) VisitStartPasskeyReauthenticationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyReauthentication401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response StartPasskeyReauthentication401JSONResponse) VisitStartPasskeyReauthenticationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyReauthentication403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response StartPasskeyReauthentication403JSONResponse) VisitStartPasskeyReauthenticationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPasskeyReauthentication500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response StartPasskeyReauthentication500JSONResponse) VisitStartPasskeyReauthenticationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReauthenticateWithPasswordRequestObject struct {
+	Params ReauthenticateWithPasswordParams
+	Body   *ReauthenticateWithPasswordJSONRequestBody
+}
+
+type ReauthenticateWithPasswordResponseObject interface {
+	VisitReauthenticateWithPasswordResponse(w http.ResponseWriter) error
+}
+
+type ReauthenticateWithPassword202ResponseHeaders struct {
+	SetCookie *string
+}
+
+type ReauthenticateWithPassword202Response struct {
+	Headers ReauthenticateWithPassword202ResponseHeaders
+}
+
+func (response ReauthenticateWithPassword202Response) VisitReauthenticateWithPasswordResponse(w http.ResponseWriter) error {
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(202)
+	return nil
+}
+
+type ReauthenticateWithPassword204ResponseHeaders struct {
+	SetCookie *string
+}
+
+type ReauthenticateWithPassword204Response struct {
+	Headers ReauthenticateWithPassword204ResponseHeaders
+}
+
+func (response ReauthenticateWithPassword204Response) VisitReauthenticateWithPasswordResponse(w http.ResponseWriter) error {
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReauthenticateWithPassword400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ReauthenticateWithPassword400JSONResponse) VisitReauthenticateWithPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReauthenticateWithPassword401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ReauthenticateWithPassword401JSONResponse) VisitReauthenticateWithPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReauthenticateWithPassword403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ReauthenticateWithPassword403JSONResponse) VisitReauthenticateWithPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReauthenticateWithPassword500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response ReauthenticateWithPassword500JSONResponse) VisitReauthenticateWithPasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetAnnouncementCatalog 用途、差し込みの項目、絞り込みの条件の一覧
@@ -12463,6 +14904,24 @@ type StrictServerInterface interface {
 	// HandleOidcCallback OIDC のコールバック
 	// (GET /api/auth/oidc/callback)
 	HandleOidcCallback(ctx context.Context, request HandleOidcCallbackRequestObject) (HandleOidcCallbackResponseObject, error)
+	// CompletePasskeyEnrollment 登録用のトークンでのパスキーの登録
+	// (POST /api/auth/passkey/enrollment/complete)
+	CompletePasskeyEnrollment(ctx context.Context, request CompletePasskeyEnrollmentRequestObject) (CompletePasskeyEnrollmentResponseObject, error)
+	// StartPasskeyEnrollment 登録用のトークンでのパスキーの作成の始まり
+	// (POST /api/auth/passkey/enrollment/options)
+	StartPasskeyEnrollment(ctx context.Context, request StartPasskeyEnrollmentRequestObject) (StartPasskeyEnrollmentResponseObject, error)
+	// RequestPasskeyEnrollment パスキーの再登録の申し込み
+	// (POST /api/auth/passkey/enrollment/request)
+	RequestPasskeyEnrollment(ctx context.Context, request RequestPasskeyEnrollmentRequestObject) (RequestPasskeyEnrollmentResponseObject, error)
+	// VerifyPasskeyEnrollment パスキーの登録用のトークンの確認
+	// (POST /api/auth/passkey/enrollment/verify)
+	VerifyPasskeyEnrollment(ctx context.Context, request VerifyPasskeyEnrollmentRequestObject) (VerifyPasskeyEnrollmentResponseObject, error)
+	// LoginWithPasskey パスキーでのログイン
+	// (POST /api/auth/passkey/login)
+	LoginWithPasskey(ctx context.Context, request LoginWithPasskeyRequestObject) (LoginWithPasskeyResponseObject, error)
+	// StartPasskeyLogin パスキーでのログインの始まり
+	// (POST /api/auth/passkey/login/options)
+	StartPasskeyLogin(ctx context.Context, request StartPasskeyLoginRequestObject) (StartPasskeyLoginResponseObject, error)
 	// ResetPassword パスワードの再設定
 	// (POST /api/auth/password/reset)
 	ResetPassword(ctx context.Context, request ResetPasswordRequestObject) (ResetPasswordResponseObject, error)
@@ -12478,6 +14937,9 @@ type StrictServerInterface interface {
 	// CompleteUserRegistration 利用者の新規登録の仕上げ
 	// (POST /api/auth/register/complete)
 	CompleteUserRegistration(ctx context.Context, request CompleteUserRegistrationRequestObject) (CompleteUserRegistrationResponseObject, error)
+	// StartRegistrationPasskey 新規登録の最初のパスキーの作成の始まり
+	// (POST /api/auth/register/options)
+	StartRegistrationPasskey(ctx context.Context, request StartRegistrationPasskeyRequestObject) (StartRegistrationPasskeyResponseObject, error)
 	// RefreshToken アクセストークンの再発行
 	// (POST /api/auth/token/refresh)
 	RefreshToken(ctx context.Context, request RefreshTokenRequestObject) (RefreshTokenResponseObject, error)
@@ -12598,15 +15060,39 @@ type StrictServerInterface interface {
 	// RemoveAuthProvider 外部認証の連携の解除
 	// (DELETE /api/users/me/auth-provider/{provider})
 	RemoveAuthProvider(ctx context.Context, request RemoveAuthProviderRequestObject) (RemoveAuthProviderResponseObject, error)
-	// SetEmailAndPassword メールアドレスとパスワードの設定
-	// (POST /api/users/me/email-password)
-	SetEmailAndPassword(ctx context.Context, request SetEmailAndPasswordRequestObject) (SetEmailAndPasswordResponseObject, error)
+	// SetEmail メールアドレスの設定
+	// (POST /api/users/me/email)
+	SetEmail(ctx context.Context, request SetEmailRequestObject) (SetEmailResponseObject, error)
 	// SendAccountEmailVerification 確認のメールの送信
 	// (POST /api/users/me/email-verification)
 	SendAccountEmailVerification(ctx context.Context, request SendAccountEmailVerificationRequestObject) (SendAccountEmailVerificationResponseObject, error)
+	// RegisterPasskey パスキーの追加
+	// (POST /api/users/me/passkeys)
+	RegisterPasskey(ctx context.Context, request RegisterPasskeyRequestObject) (RegisterPasskeyResponseObject, error)
+	// StartPasskeyRegistration パスキーの追加の始まり
+	// (POST /api/users/me/passkeys/options)
+	StartPasskeyRegistration(ctx context.Context, request StartPasskeyRegistrationRequestObject) (StartPasskeyRegistrationResponseObject, error)
+	// DeletePasskey パスキーの削除
+	// (DELETE /api/users/me/passkeys/{passkeyId})
+	DeletePasskey(ctx context.Context, request DeletePasskeyRequestObject) (DeletePasskeyResponseObject, error)
 	// ChangePassword パスワードの変更
 	// (PATCH /api/users/me/password)
 	ChangePassword(ctx context.Context, request ChangePasswordRequestObject) (ChangePasswordResponseObject, error)
+	// ReauthenticateWithTwoFactorCode パスワードのあとの認証コードの確認
+	// (POST /api/users/me/reauthentication/2fa)
+	ReauthenticateWithTwoFactorCode(ctx context.Context, request ReauthenticateWithTwoFactorCodeRequestObject) (ReauthenticateWithTwoFactorCodeResponseObject, error)
+	// StartOidcReauthentication Google か GitHub での本人の確かめ直しの始まり
+	// (POST /api/users/me/reauthentication/oidc)
+	StartOidcReauthentication(ctx context.Context, request StartOidcReauthenticationRequestObject) (StartOidcReauthenticationResponseObject, error)
+	// ReauthenticateWithPasskey パスキーでの本人の確かめ直し
+	// (POST /api/users/me/reauthentication/passkey)
+	ReauthenticateWithPasskey(ctx context.Context, request ReauthenticateWithPasskeyRequestObject) (ReauthenticateWithPasskeyResponseObject, error)
+	// StartPasskeyReauthentication パスキーでの本人の確かめ直しの始まり
+	// (POST /api/users/me/reauthentication/passkey/options)
+	StartPasskeyReauthentication(ctx context.Context, request StartPasskeyReauthenticationRequestObject) (StartPasskeyReauthenticationResponseObject, error)
+	// ReauthenticateWithPassword パスワードでの本人の確かめ直し
+	// (POST /api/users/me/reauthentication/password)
+	ReauthenticateWithPassword(ctx context.Context, request ReauthenticateWithPasswordRequestObject) (ReauthenticateWithPasswordResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -13371,6 +15857,189 @@ func (sh *strictHandler) HandleOidcCallback(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// CompletePasskeyEnrollment operation middleware
+func (sh *strictHandler) CompletePasskeyEnrollment(w http.ResponseWriter, r *http.Request, params CompletePasskeyEnrollmentParams) {
+	var request CompletePasskeyEnrollmentRequestObject
+
+	request.Params = params
+
+	var body CompletePasskeyEnrollmentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CompletePasskeyEnrollment(ctx, request.(CompletePasskeyEnrollmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CompletePasskeyEnrollment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CompletePasskeyEnrollmentResponseObject); ok {
+		if err := validResponse.VisitCompletePasskeyEnrollmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartPasskeyEnrollment operation middleware
+func (sh *strictHandler) StartPasskeyEnrollment(w http.ResponseWriter, r *http.Request) {
+	var request StartPasskeyEnrollmentRequestObject
+
+	var body StartPasskeyEnrollmentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartPasskeyEnrollment(ctx, request.(StartPasskeyEnrollmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartPasskeyEnrollment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartPasskeyEnrollmentResponseObject); ok {
+		if err := validResponse.VisitStartPasskeyEnrollmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RequestPasskeyEnrollment operation middleware
+func (sh *strictHandler) RequestPasskeyEnrollment(w http.ResponseWriter, r *http.Request) {
+	var request RequestPasskeyEnrollmentRequestObject
+
+	var body RequestPasskeyEnrollmentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RequestPasskeyEnrollment(ctx, request.(RequestPasskeyEnrollmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RequestPasskeyEnrollment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RequestPasskeyEnrollmentResponseObject); ok {
+		if err := validResponse.VisitRequestPasskeyEnrollmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerifyPasskeyEnrollment operation middleware
+func (sh *strictHandler) VerifyPasskeyEnrollment(w http.ResponseWriter, r *http.Request) {
+	var request VerifyPasskeyEnrollmentRequestObject
+
+	var body VerifyPasskeyEnrollmentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.VerifyPasskeyEnrollment(ctx, request.(VerifyPasskeyEnrollmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerifyPasskeyEnrollment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerifyPasskeyEnrollmentResponseObject); ok {
+		if err := validResponse.VisitVerifyPasskeyEnrollmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LoginWithPasskey operation middleware
+func (sh *strictHandler) LoginWithPasskey(w http.ResponseWriter, r *http.Request, params LoginWithPasskeyParams) {
+	var request LoginWithPasskeyRequestObject
+
+	request.Params = params
+
+	var body LoginWithPasskeyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LoginWithPasskey(ctx, request.(LoginWithPasskeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LoginWithPasskey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LoginWithPasskeyResponseObject); ok {
+		if err := validResponse.VisitLoginWithPasskeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartPasskeyLogin operation middleware
+func (sh *strictHandler) StartPasskeyLogin(w http.ResponseWriter, r *http.Request) {
+	var request StartPasskeyLoginRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartPasskeyLogin(ctx, request.(StartPasskeyLoginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartPasskeyLogin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartPasskeyLoginResponseObject); ok {
+		if err := validResponse.VisitStartPasskeyLoginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ResetPassword operation middleware
 func (sh *strictHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	var request ResetPasswordRequestObject
@@ -13496,8 +16165,10 @@ func (sh *strictHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 }
 
 // CompleteUserRegistration operation middleware
-func (sh *strictHandler) CompleteUserRegistration(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) CompleteUserRegistration(w http.ResponseWriter, r *http.Request, params CompleteUserRegistrationParams) {
 	var request CompleteUserRegistrationRequestObject
+
+	request.Params = params
 
 	var body CompleteUserRegistrationJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -13519,6 +16190,37 @@ func (sh *strictHandler) CompleteUserRegistration(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CompleteUserRegistrationResponseObject); ok {
 		if err := validResponse.VisitCompleteUserRegistrationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartRegistrationPasskey operation middleware
+func (sh *strictHandler) StartRegistrationPasskey(w http.ResponseWriter, r *http.Request) {
+	var request StartRegistrationPasskeyRequestObject
+
+	var body StartRegistrationPasskeyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartRegistrationPasskey(ctx, request.(StartRegistrationPasskeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartRegistrationPasskey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartRegistrationPasskeyResponseObject); ok {
+		if err := validResponse.VisitStartRegistrationPasskeyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -14706,13 +17408,13 @@ func (sh *strictHandler) RemoveAuthProvider(w http.ResponseWriter, r *http.Reque
 	}
 }
 
-// SetEmailAndPassword operation middleware
-func (sh *strictHandler) SetEmailAndPassword(w http.ResponseWriter, r *http.Request, params SetEmailAndPasswordParams) {
-	var request SetEmailAndPasswordRequestObject
+// SetEmail operation middleware
+func (sh *strictHandler) SetEmail(w http.ResponseWriter, r *http.Request, params SetEmailParams) {
+	var request SetEmailRequestObject
 
 	request.Params = params
 
-	var body SetEmailAndPasswordJSONRequestBody
+	var body SetEmailJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
 		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
 		return
@@ -14720,18 +17422,18 @@ func (sh *strictHandler) SetEmailAndPassword(w http.ResponseWriter, r *http.Requ
 	request.Body = &body
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.SetEmailAndPassword(ctx, request.(SetEmailAndPasswordRequestObject))
+		return sh.ssi.SetEmail(ctx, request.(SetEmailRequestObject))
 	}
 	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "SetEmailAndPassword")
+		handler = middleware(handler, "SetEmail")
 	}
 
 	response, err := handler(r.Context(), w, r, request)
 
 	if err != nil {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(SetEmailAndPasswordResponseObject); ok {
-		if err := validResponse.VisitSetEmailAndPasswordResponse(w); err != nil {
+	} else if validResponse, ok := response.(SetEmailResponseObject); ok {
+		if err := validResponse.VisitSetEmailResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -14765,6 +17467,92 @@ func (sh *strictHandler) SendAccountEmailVerification(w http.ResponseWriter, r *
 	}
 }
 
+// RegisterPasskey operation middleware
+func (sh *strictHandler) RegisterPasskey(w http.ResponseWriter, r *http.Request, params RegisterPasskeyParams) {
+	var request RegisterPasskeyRequestObject
+
+	request.Params = params
+
+	var body RegisterPasskeyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegisterPasskey(ctx, request.(RegisterPasskeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegisterPasskey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegisterPasskeyResponseObject); ok {
+		if err := validResponse.VisitRegisterPasskeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartPasskeyRegistration operation middleware
+func (sh *strictHandler) StartPasskeyRegistration(w http.ResponseWriter, r *http.Request, params StartPasskeyRegistrationParams) {
+	var request StartPasskeyRegistrationRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartPasskeyRegistration(ctx, request.(StartPasskeyRegistrationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartPasskeyRegistration")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartPasskeyRegistrationResponseObject); ok {
+		if err := validResponse.VisitStartPasskeyRegistrationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeletePasskey operation middleware
+func (sh *strictHandler) DeletePasskey(w http.ResponseWriter, r *http.Request, passkeyId openapi_types.UUID, params DeletePasskeyParams) {
+	var request DeletePasskeyRequestObject
+
+	request.PasskeyId = passkeyId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeletePasskey(ctx, request.(DeletePasskeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeletePasskey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeletePasskeyResponseObject); ok {
+		if err := validResponse.VisitDeletePasskeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ChangePassword operation middleware
 func (sh *strictHandler) ChangePassword(w http.ResponseWriter, r *http.Request, params ChangePasswordParams) {
 	var request ChangePasswordRequestObject
@@ -14791,6 +17579,164 @@ func (sh *strictHandler) ChangePassword(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangePasswordResponseObject); ok {
 		if err := validResponse.VisitChangePasswordResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReauthenticateWithTwoFactorCode operation middleware
+func (sh *strictHandler) ReauthenticateWithTwoFactorCode(w http.ResponseWriter, r *http.Request, params ReauthenticateWithTwoFactorCodeParams) {
+	var request ReauthenticateWithTwoFactorCodeRequestObject
+
+	request.Params = params
+
+	var body ReauthenticateWithTwoFactorCodeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReauthenticateWithTwoFactorCode(ctx, request.(ReauthenticateWithTwoFactorCodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReauthenticateWithTwoFactorCode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReauthenticateWithTwoFactorCodeResponseObject); ok {
+		if err := validResponse.VisitReauthenticateWithTwoFactorCodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartOidcReauthentication operation middleware
+func (sh *strictHandler) StartOidcReauthentication(w http.ResponseWriter, r *http.Request, params StartOidcReauthenticationParams) {
+	var request StartOidcReauthenticationRequestObject
+
+	request.Params = params
+
+	var body StartOidcReauthenticationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartOidcReauthentication(ctx, request.(StartOidcReauthenticationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartOidcReauthentication")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartOidcReauthenticationResponseObject); ok {
+		if err := validResponse.VisitStartOidcReauthenticationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReauthenticateWithPasskey operation middleware
+func (sh *strictHandler) ReauthenticateWithPasskey(w http.ResponseWriter, r *http.Request, params ReauthenticateWithPasskeyParams) {
+	var request ReauthenticateWithPasskeyRequestObject
+
+	request.Params = params
+
+	var body ReauthenticateWithPasskeyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReauthenticateWithPasskey(ctx, request.(ReauthenticateWithPasskeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReauthenticateWithPasskey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReauthenticateWithPasskeyResponseObject); ok {
+		if err := validResponse.VisitReauthenticateWithPasskeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartPasskeyReauthentication operation middleware
+func (sh *strictHandler) StartPasskeyReauthentication(w http.ResponseWriter, r *http.Request, params StartPasskeyReauthenticationParams) {
+	var request StartPasskeyReauthenticationRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartPasskeyReauthentication(ctx, request.(StartPasskeyReauthenticationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartPasskeyReauthentication")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartPasskeyReauthenticationResponseObject); ok {
+		if err := validResponse.VisitStartPasskeyReauthenticationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReauthenticateWithPassword operation middleware
+func (sh *strictHandler) ReauthenticateWithPassword(w http.ResponseWriter, r *http.Request, params ReauthenticateWithPasswordParams) {
+	var request ReauthenticateWithPasswordRequestObject
+
+	request.Params = params
+
+	var body ReauthenticateWithPasswordJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReauthenticateWithPassword(ctx, request.(ReauthenticateWithPasswordRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReauthenticateWithPassword")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReauthenticateWithPasswordResponseObject); ok {
+		if err := validResponse.VisitReauthenticateWithPasswordResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

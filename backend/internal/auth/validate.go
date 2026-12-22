@@ -18,10 +18,8 @@ const (
 	msgUsernameRequired      = "ユーザー名は入力必須です。"
 	msgUsernameTooLong       = "ユーザー名は50文字以内で入力してください。"
 	msgPhraseRequired        = "パスワードは入力必須です。"
-	msgPhraseLength          = "パスワードは8文字以上で、半角72文字以内で入力してください。全角の文字は1文字を半角3文字分として数えます。"
-	msgPhrasePattern         = "パスワードには英小文字、英大文字、数字をそれぞれ1文字以上含める必要があります。"
-	msgConfirmRequired       = "パスワード(確認)は入力必須です。"
-	msgPhraseMismatch        = "パスワードとパスワード(確認)が一致していません。"
+	msgPhraseWrong           = "パスワードが正しくありません。"
+	msgPhraseLocked          = "パスワードの誤りが上限に達しました。24時間たってからもう一度お試しください。"
 	msgNewPhraseRequired     = "新しいパスワードは入力必須です。"
 	msgNewPhraseLength       = "新しいパスワードは8文字以上で、半角72文字以内で入力してください。全角の文字は1文字を半角3文字分として数えます。"
 	msgNewPhrasePattern      = "新しいパスワードには英小文字、英大文字、数字をそれぞれ1文字以上含める必要があります。"
@@ -76,19 +74,19 @@ func ValidateRegister(email string) *Error {
 	return f.result()
 }
 
-// ValidateCompleteRegistration は、新規の登録の仕上げの要求を検査する。
-// パスワードが一致しないかは、ほかの検査より先に確かめ、その文言を confirmPassword の文言の先頭に置く。
-func ValidateCompleteRegistration(token, username, password, confirmPassword string) *Error {
+// ValidateCompleteRegistration は、新規の登録のパスキーの作成の始まりと、登録の仕上げの要求を検査する。
+func ValidateCompleteRegistration(token, username string) *Error {
 	f := fieldErrors{}
-	f.check("confirmPassword", password == confirmPassword, msgPhraseMismatch)
 	f.checkVerificationToken(token)
 	f.check("username", notBlank(username), msgUsernameRequired)
 	f.check("username", utf16Len(username) <= usernameMaxLength, msgUsernameTooLong)
+	return f.result()
+}
+
+// ValidateReauthenticationPassword は、パスワードでの確かめ直しの要求を検査する。
+func ValidateReauthenticationPassword(password string) *Error {
+	f := fieldErrors{}
 	f.check("password", notBlank(password), msgPhraseRequired)
-	f.check("password", utf16Len(password) >= passwordMinLength, msgPhraseLength)
-	f.check("password", len(password) <= passwordMaxUTF8Bytes, msgPhraseLength)
-	f.check("password", passwordPatternOK(password), msgPhrasePattern)
-	f.check("confirmPassword", notBlank(confirmPassword), msgConfirmRequired)
 	return f.result()
 }
 

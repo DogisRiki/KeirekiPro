@@ -62,8 +62,8 @@ func TestUsers_KeepEarlierChange(t *testing.T) {
 		{"パスワードの変更", verifiedUser, func(ctx context.Context, id uuid.UUID) error {
 			return env.users.ChangePassword(ctx, id, deleteTestPassword, changedPhrase)
 		}, false},
-		{"メールアドレスとパスワードの設定", phraseOnlyUser, func(ctx context.Context, id uuid.UUID) error {
-			return env.users.SetEmailAndPassword(ctx, SetEmailAndPasswordInput{UserID: id, Password: changedPhrase, CurrentPassword: ptr(deleteTestPassword)})
+		{"メールアドレスの設定", googleOnlyUser, func(ctx context.Context, id uuid.UUID) error {
+			return env.users.SetEmail(ctx, id, reauthenticated(t, env.redis, id, "full"), uuid.NewString()+"@example.com")
 		}, false},
 		{"連携の解除", verifiedUser, func(ctx context.Context, id uuid.UUID) error {
 			return env.users.RemoveAuthProvider(ctx, id, "google")
@@ -89,6 +89,7 @@ func TestUsers_KeepEarlierChange(t *testing.T) {
 		}
 		t.Run(op.name+"/先の退会", func(t *testing.T) {
 			id := op.user(t)
+			env.mailer.got = nil
 			remove := []string{
 				`DELETE FROM user_auth_providers WHERE user_id = $1::uuid`,
 				`DELETE FROM user_roles WHERE user_id = $1::uuid`,

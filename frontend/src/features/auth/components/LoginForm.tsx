@@ -1,9 +1,8 @@
-import { Box } from "@mui/material";
+import { Box, Link as MuiLink } from "@mui/material";
 
-import { BrandIcon, Button, Link, PasswordTextField, TextField } from "@/components/ui";
+import { Button, Link, PasswordTextField, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { useErrorMessageStore } from "@/stores";
-import type { AuthProvider } from "@/types";
 import { stringListToBulletList } from "@/utils";
 
 export interface LoginFormProps {
@@ -12,7 +11,7 @@ export interface LoginFormProps {
     onEmailChange: (v: string) => void;
     onPasswordChange: (v: string) => void;
     onSubmit: () => void;
-    onOidcLogin: (provider: AuthProvider) => void;
+    onUseOtherMethods: () => void;
     loading?: boolean;
 }
 
@@ -22,10 +21,9 @@ export const LoginForm = ({
     onEmailChange,
     onPasswordChange,
     onSubmit,
-    onOidcLogin,
+    onUseOtherMethods,
     loading = false,
 }: LoginFormProps) => {
-    const buttonStyle = { width: "240px" };
     const { errors } = useErrorMessageStore();
 
     return (
@@ -76,25 +74,12 @@ export const LoginForm = ({
                 <Link to={paths.password.resetRequest} variant="caption" sx={{ alignSelf: "flex-start", mb: 2 }}>
                     パスワードをお忘れですか？
                 </Link>
-                <Button type="submit" sx={{ ...buttonStyle, mb: 2 }} disabled={loading}>
+                <Button type="submit" sx={{ width: "240px", mb: 2 }} disabled={loading}>
                     ログイン
                 </Button>
-                <Button
-                    variant="outlined"
-                    startIcon={<BrandIcon brand="google" />}
-                    sx={{ ...buttonStyle, mb: 2 }}
-                    onClick={() => onOidcLogin("google")}
-                >
-                    Googleでログイン
-                </Button>
-                <Button
-                    variant="outlined"
-                    startIcon={<BrandIcon brand="github" />}
-                    sx={{ ...buttonStyle, mb: 2 }}
-                    onClick={() => onOidcLogin("github")}
-                >
-                    Githubでログイン
-                </Button>
+                <MuiLink component="button" type="button" variant="body2" sx={{ mb: 1.5 }} onClick={onUseOtherMethods}>
+                    ほかの方法でログイン
+                </MuiLink>
                 <Link to={paths.register} variant="body2">
                     新規登録はこちら
                 </Link>

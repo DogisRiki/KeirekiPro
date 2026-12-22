@@ -51,6 +51,8 @@
  * - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` と `/api/public/**` 以外はすべて認証が要る。
  * - `refreshToken`(有効 7 日。サーバー側の保存先は Redis)で `POST /api/auth/token/refresh` から `accessToken` を作り直す。
  * - `twoFactorChallenge`(Path `/api/auth/2fa`、Max-Age 600)は二段階認証の途中だけ使う。
+ * - `passkeyCeremony`(Path `/api`、Max-Age 300)は、パスキーの作成と署名の途中だけ使う。
+ * - `reauthentication`(Path `/api/users/me`、Max-Age 600)は、本人を確かめ直したあとの、パスキーの追加と削除とメールアドレスの設定に使う。
  * - Cookie の属性は `Path=/; HttpOnly; SameSite=Lax`。本番の環境では `Secure` も付く。
  *   `accessToken` と `refreshToken` に `Max-Age` は付かない(ブラウザーを閉じるまで)。
  * - 消すときは同じ名前で値を空にし、`Max-Age=0` と `Expires=Thu, 01 Jan 1970 00:00:00 GMT` を付ける。
@@ -114,7 +116,15 @@ import type {
   ChangePasswordRequest,
   ForbiddenResponse,
   InternalServerErrorResponse,
-  SetEmailAndPasswordRequest,
+  PasskeyAuthenticationCredential,
+  PasskeyCreationOptions,
+  PasskeyRegistrationCredential,
+  PasskeyRequestOptions,
+  ReauthenticateWithPasswordRequest,
+  SetEmailRequest,
+  StartOidcReauthenticationRequest,
+  StartOidcReauthenticationResponse,
+  TwoFactorAuthRequest,
   UnauthorizedResponse,
   UpdateUserInfoRequest,
   UserInfoResponse
@@ -624,60 +634,61 @@ export const useSendAccountEmailVerification = <TError = BadRequestResponse | Un
       > => {
       return useMutation(getSendAccountEmailVerificationMutationOptions(options), queryClient);
     }
-    export type setEmailAndPasswordResponse200 = {
+    export type setEmailResponse200 = {
   data: UserInfoResponse
   status: 200
 }
 
-export type setEmailAndPasswordResponse400 = {
+export type setEmailResponse400 = {
   data: BadRequestResponse
   status: 400
 }
 
-export type setEmailAndPasswordResponse401 = {
+export type setEmailResponse401 = {
   data: UnauthorizedResponse
   status: 401
 }
 
-export type setEmailAndPasswordResponse403 = {
+export type setEmailResponse403 = {
   data: ForbiddenResponse
   status: 403
 }
 
-export type setEmailAndPasswordResponse500 = {
+export type setEmailResponse500 = {
   data: InternalServerErrorResponse
   status: 500
 }
 
-export type setEmailAndPasswordResponseSuccess = (setEmailAndPasswordResponse200) & {
+export type setEmailResponseSuccess = (setEmailResponse200) & {
   headers: Headers;
 };
-export type setEmailAndPasswordResponseError = (setEmailAndPasswordResponse400 | setEmailAndPasswordResponse401 | setEmailAndPasswordResponse403 | setEmailAndPasswordResponse500) & {
+export type setEmailResponseError = (setEmailResponse400 | setEmailResponse401 | setEmailResponse403 | setEmailResponse500) & {
   headers: Headers;
 };
 
-export const getSetEmailAndPasswordUrl = () => {
+export const getSetEmailUrl = () => {
 
 
 
 
-  return `/api/users/me/email-password`
+  return `/api/users/me/email`
 }
 
 /**
- * OIDC で作ったアカウントなどに、メールアドレスとパスワードを設定し、そのメールアドレスへ確認のメールを送る。
+ * メールアドレスの無いアカウントに、メールアドレスを設定し、そのメールアドレスへ確認のメールを送る。
+ * 先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
  * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、設定だけを保存して送らない。
  * サービス全体の上限に達しているときは、設定を保存せずに 400 を返す。
- * @summary メールアドレスとパスワードの設定
+ * @summary メールアドレスの設定
  */
-export const setEmailAndPassword = async (setEmailAndPasswordRequest: SetEmailAndPasswordRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<setEmailAndPasswordResponseSuccess> => {
+export const setEmail = async (setEmailRequest: SetEmailRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<setEmailResponseSuccess> => {
 
-  return protectedFetch<setEmailAndPasswordResponseSuccess>(getSetEmailAndPasswordUrl(),
+  return protectedFetch<setEmailResponseSuccess>(getSetEmailUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(setEmailAndPasswordRequest)
+    body: JSON.stringify(setEmailRequest)
   }
 );}
 
@@ -685,13 +696,13 @@ export const setEmailAndPassword = async (setEmailAndPasswordRequest: SetEmailAn
 
 
 
-export const getSetEmailAndPasswordMutationKey = () => ['setEmailAndPassword'] as const;
+export const getSetEmailMutationKey = () => ['setEmail'] as const;
 
-export const getSetEmailAndPasswordMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setEmailAndPassword>>, TError,SetEmailAndPasswordMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof setEmailAndPassword>>, TError,SetEmailAndPasswordMutationVariables, TContext> => {
+export const getSetEmailMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setEmail>>, TError,SetEmailMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setEmail>>, TError,SetEmailMutationVariables, TContext> => {
 
-const mutationKey = getSetEmailAndPasswordMutationKey();
+const mutationKey = getSetEmailMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -701,10 +712,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setEmailAndPassword>>, SetEmailAndPasswordMutationVariables> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setEmail>>, SetEmailMutationVariables> = (props) => {
           const {data} = props ?? {};
 
-          return  setEmailAndPassword(data,requestOptions)
+          return  setEmail(data,requestOptions)
         }
 
 
@@ -714,26 +725,900 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type SetEmailAndPasswordMutationResult = NonNullable<Awaited<ReturnType<typeof setEmailAndPassword>>>
-    export type SetEmailAndPasswordMutationBody = SetEmailAndPasswordRequest
-    export type SetEmailAndPasswordMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
-    export type SetEmailAndPasswordMutationVariables = {data: SetEmailAndPasswordRequest}
+    export type SetEmailMutationResult = NonNullable<Awaited<ReturnType<typeof setEmail>>>
+    export type SetEmailMutationBody = SetEmailRequest
+    export type SetEmailMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+    export type SetEmailMutationVariables = {data: SetEmailRequest}
 
     /**
- * OIDC で作ったアカウントなどに、メールアドレスとパスワードを設定し、そのメールアドレスへ確認のメールを送る。
+ * メールアドレスの無いアカウントに、メールアドレスを設定し、そのメールアドレスへ確認のメールを送る。
+ * 先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
  * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、設定だけを保存して送らない。
  * サービス全体の上限に達しているときは、設定を保存せずに 400 を返す。
- * @summary メールアドレスとパスワードの設定
+ * @summary メールアドレスの設定
  */
-export const useSetEmailAndPassword = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setEmailAndPassword>>, TError,SetEmailAndPasswordMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+export const useSetEmail = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setEmail>>, TError,SetEmailMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof setEmailAndPassword>>,
+        Awaited<ReturnType<typeof setEmail>>,
         TError,
-        SetEmailAndPasswordMutationVariables,
+        SetEmailMutationVariables,
         TContext
       > => {
-      return useMutation(getSetEmailAndPasswordMutationOptions(options), queryClient);
+      return useMutation(getSetEmailMutationOptions(options), queryClient);
+    }
+    export type startPasskeyRegistrationResponse200 = {
+  data: PasskeyCreationOptions
+  status: 200
+}
+
+export type startPasskeyRegistrationResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type startPasskeyRegistrationResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type startPasskeyRegistrationResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type startPasskeyRegistrationResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type startPasskeyRegistrationResponseSuccess = (startPasskeyRegistrationResponse200) & {
+  headers: Headers;
+};
+export type startPasskeyRegistrationResponseError = (startPasskeyRegistrationResponse400 | startPasskeyRegistrationResponse401 | startPasskeyRegistrationResponse403 | startPasskeyRegistrationResponse500) & {
+  headers: Headers;
+};
+
+export const getStartPasskeyRegistrationUrl = () => {
+
+
+
+
+  return `/api/users/me/passkeys/options`
+}
+
+/**
+ * ブラウザがパスキーを作るときに使う値を返す。先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
+ * パスキーがすでに10個あるときは 400。
+ * @summary パスキーの追加の始まり
+ */
+export const startPasskeyRegistration = async ( options?: Parameters<typeof protectedFetch>[1]): Promise<startPasskeyRegistrationResponseSuccess> => {
+
+  return protectedFetch<startPasskeyRegistrationResponseSuccess>(getStartPasskeyRegistrationUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getStartPasskeyRegistrationMutationKey = () => ['startPasskeyRegistration'] as const;
+
+export const getStartPasskeyRegistrationMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPasskeyRegistration>>, TError,void, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startPasskeyRegistration>>, TError,void, TContext> => {
+
+const mutationKey = getStartPasskeyRegistrationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startPasskeyRegistration>>, void> = () => {
+
+
+          return  startPasskeyRegistration(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartPasskeyRegistrationMutationResult = NonNullable<Awaited<ReturnType<typeof startPasskeyRegistration>>>
+
+    export type StartPasskeyRegistrationMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+
+
+    /**
+ * ブラウザがパスキーを作るときに使う値を返す。先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
+ * パスキーがすでに10個あるときは 400。
+ * @summary パスキーの追加の始まり
+ */
+export const useStartPasskeyRegistration = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPasskeyRegistration>>, TError,void, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startPasskeyRegistration>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getStartPasskeyRegistrationMutationOptions(options), queryClient);
+    }
+    export type registerPasskeyResponse204 = {
+  data: void
+  status: 204
+}
+
+export type registerPasskeyResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type registerPasskeyResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type registerPasskeyResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type registerPasskeyResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type registerPasskeyResponseSuccess = (registerPasskeyResponse204) & {
+  headers: Headers;
+};
+export type registerPasskeyResponseError = (registerPasskeyResponse400 | registerPasskeyResponse401 | registerPasskeyResponse403 | registerPasskeyResponse500) & {
+  headers: Headers;
+};
+
+export const getRegisterPasskeyUrl = () => {
+
+
+
+
+  return `/api/users/me/passkeys`
+}
+
+/**
+ * 作ったパスキーを登録し、登録したことをメールで送る。メールを送れなければ、登録しない。
+ * パスワードがあれば消し、ほかの端末のログインの状態を使えなくする。このとき、このブラウザには新しいログインの Cookie を発行する。
+ * 先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
+ * @summary パスキーの追加
+ */
+export const registerPasskey = async (passkeyRegistrationCredential: PasskeyRegistrationCredential, options?: Parameters<typeof protectedFetch>[1]): Promise<registerPasskeyResponseSuccess> => {
+
+  return protectedFetch<registerPasskeyResponseSuccess>(getRegisterPasskeyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(passkeyRegistrationCredential)
+  }
+);}
+
+
+
+
+
+export const getRegisterPasskeyMutationKey = () => ['registerPasskey'] as const;
+
+export const getRegisterPasskeyMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerPasskey>>, TError,RegisterPasskeyMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof registerPasskey>>, TError,RegisterPasskeyMutationVariables, TContext> => {
+
+const mutationKey = getRegisterPasskeyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registerPasskey>>, RegisterPasskeyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  registerPasskey(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegisterPasskeyMutationResult = NonNullable<Awaited<ReturnType<typeof registerPasskey>>>
+    export type RegisterPasskeyMutationBody = PasskeyRegistrationCredential
+    export type RegisterPasskeyMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+    export type RegisterPasskeyMutationVariables = {data: PasskeyRegistrationCredential}
+
+    /**
+ * 作ったパスキーを登録し、登録したことをメールで送る。メールを送れなければ、登録しない。
+ * パスワードがあれば消し、ほかの端末のログインの状態を使えなくする。このとき、このブラウザには新しいログインの Cookie を発行する。
+ * 先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
+ * @summary パスキーの追加
+ */
+export const useRegisterPasskey = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerPasskey>>, TError,RegisterPasskeyMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof registerPasskey>>,
+        TError,
+        RegisterPasskeyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegisterPasskeyMutationOptions(options), queryClient);
+    }
+    export type deletePasskeyResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deletePasskeyResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type deletePasskeyResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type deletePasskeyResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type deletePasskeyResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type deletePasskeyResponseSuccess = (deletePasskeyResponse204) & {
+  headers: Headers;
+};
+export type deletePasskeyResponseError = (deletePasskeyResponse400 | deletePasskeyResponse401 | deletePasskeyResponse403 | deletePasskeyResponse500) & {
+  headers: Headers;
+};
+
+export const getDeletePasskeyUrl = (passkeyId: string,) => {
+
+
+
+
+  return `/api/users/me/passkeys/${passkeyId}`
+}
+
+/**
+ * パスキーを消し、ほかの端末のログインの状態を使えなくし、消したことをメールで送る。このブラウザには新しいログインの Cookie を発行する。
+ * 最後のパスキーは、管理者のときと、外部認証の連携が無いときは、消さずに 400 を返す。
+ * 先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
+ * @summary パスキーの削除
+ */
+export const deletePasskey = async (passkeyId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<deletePasskeyResponseSuccess> => {
+
+  return protectedFetch<deletePasskeyResponseSuccess>(getDeletePasskeyUrl(passkeyId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePasskeyMutationKey = () => ['deletePasskey'] as const;
+
+export const getDeletePasskeyMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePasskey>>, TError,DeletePasskeyMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePasskey>>, TError,DeletePasskeyMutationVariables, TContext> => {
+
+const mutationKey = getDeletePasskeyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePasskey>>, DeletePasskeyMutationVariables> = (props) => {
+          const {passkeyId} = props ?? {};
+
+          return  deletePasskey(passkeyId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePasskeyMutationResult = NonNullable<Awaited<ReturnType<typeof deletePasskey>>>
+
+    export type DeletePasskeyMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+    export type DeletePasskeyMutationVariables = {passkeyId: string}
+
+    /**
+ * パスキーを消し、ほかの端末のログインの状態を使えなくし、消したことをメールで送る。このブラウザには新しいログインの Cookie を発行する。
+ * 最後のパスキーは、管理者のときと、外部認証の連携が無いときは、消さずに 400 を返す。
+ * 先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
+ * @summary パスキーの削除
+ */
+export const useDeletePasskey = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePasskey>>, TError,DeletePasskeyMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePasskey>>,
+        TError,
+        DeletePasskeyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePasskeyMutationOptions(options), queryClient);
+    }
+    export type startPasskeyReauthenticationResponse200 = {
+  data: PasskeyRequestOptions
+  status: 200
+}
+
+export type startPasskeyReauthenticationResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type startPasskeyReauthenticationResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type startPasskeyReauthenticationResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type startPasskeyReauthenticationResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type startPasskeyReauthenticationResponseSuccess = (startPasskeyReauthenticationResponse200) & {
+  headers: Headers;
+};
+export type startPasskeyReauthenticationResponseError = (startPasskeyReauthenticationResponse400 | startPasskeyReauthenticationResponse401 | startPasskeyReauthenticationResponse403 | startPasskeyReauthenticationResponse500) & {
+  headers: Headers;
+};
+
+export const getStartPasskeyReauthenticationUrl = () => {
+
+
+
+
+  return `/api/users/me/reauthentication/passkey/options`
+}
+
+/**
+ * ブラウザがパスキーで署名するときに使う値を返す。パスキーを持たない利用者には 400 を返す。
+ * @summary パスキーでの本人の確かめ直しの始まり
+ */
+export const startPasskeyReauthentication = async ( options?: Parameters<typeof protectedFetch>[1]): Promise<startPasskeyReauthenticationResponseSuccess> => {
+
+  return protectedFetch<startPasskeyReauthenticationResponseSuccess>(getStartPasskeyReauthenticationUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getStartPasskeyReauthenticationMutationKey = () => ['startPasskeyReauthentication'] as const;
+
+export const getStartPasskeyReauthenticationMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPasskeyReauthentication>>, TError,void, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startPasskeyReauthentication>>, TError,void, TContext> => {
+
+const mutationKey = getStartPasskeyReauthenticationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startPasskeyReauthentication>>, void> = () => {
+
+
+          return  startPasskeyReauthentication(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartPasskeyReauthenticationMutationResult = NonNullable<Awaited<ReturnType<typeof startPasskeyReauthentication>>>
+
+    export type StartPasskeyReauthenticationMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+
+
+    /**
+ * ブラウザがパスキーで署名するときに使う値を返す。パスキーを持たない利用者には 400 を返す。
+ * @summary パスキーでの本人の確かめ直しの始まり
+ */
+export const useStartPasskeyReauthentication = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPasskeyReauthentication>>, TError,void, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startPasskeyReauthentication>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getStartPasskeyReauthenticationMutationOptions(options), queryClient);
+    }
+    export type reauthenticateWithPasskeyResponse204 = {
+  data: void
+  status: 204
+}
+
+export type reauthenticateWithPasskeyResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type reauthenticateWithPasskeyResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type reauthenticateWithPasskeyResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type reauthenticateWithPasskeyResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type reauthenticateWithPasskeyResponseSuccess = (reauthenticateWithPasskeyResponse204) & {
+  headers: Headers;
+};
+export type reauthenticateWithPasskeyResponseError = (reauthenticateWithPasskeyResponse400 | reauthenticateWithPasskeyResponse401 | reauthenticateWithPasskeyResponse403 | reauthenticateWithPasskeyResponse500) & {
+  headers: Headers;
+};
+
+export const getReauthenticateWithPasskeyUrl = () => {
+
+
+
+
+  return `/api/users/me/reauthentication/passkey`
+}
+
+/**
+ * @summary パスキーでの本人の確かめ直し
+ */
+export const reauthenticateWithPasskey = async (passkeyAuthenticationCredential: PasskeyAuthenticationCredential, options?: Parameters<typeof protectedFetch>[1]): Promise<reauthenticateWithPasskeyResponseSuccess> => {
+
+  return protectedFetch<reauthenticateWithPasskeyResponseSuccess>(getReauthenticateWithPasskeyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(passkeyAuthenticationCredential)
+  }
+);}
+
+
+
+
+
+export const getReauthenticateWithPasskeyMutationKey = () => ['reauthenticateWithPasskey'] as const;
+
+export const getReauthenticateWithPasskeyMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reauthenticateWithPasskey>>, TError,ReauthenticateWithPasskeyMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reauthenticateWithPasskey>>, TError,ReauthenticateWithPasskeyMutationVariables, TContext> => {
+
+const mutationKey = getReauthenticateWithPasskeyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reauthenticateWithPasskey>>, ReauthenticateWithPasskeyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  reauthenticateWithPasskey(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReauthenticateWithPasskeyMutationResult = NonNullable<Awaited<ReturnType<typeof reauthenticateWithPasskey>>>
+    export type ReauthenticateWithPasskeyMutationBody = PasskeyAuthenticationCredential
+    export type ReauthenticateWithPasskeyMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+    export type ReauthenticateWithPasskeyMutationVariables = {data: PasskeyAuthenticationCredential}
+
+    /** @summary パスキーでの本人の確かめ直し */
+export const useReauthenticateWithPasskey = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reauthenticateWithPasskey>>, TError,ReauthenticateWithPasskeyMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reauthenticateWithPasskey>>,
+        TError,
+        ReauthenticateWithPasskeyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReauthenticateWithPasskeyMutationOptions(options), queryClient);
+    }
+    export type reauthenticateWithPasswordResponse202 = {
+  data: void
+  status: 202
+}
+
+export type reauthenticateWithPasswordResponse204 = {
+  data: void
+  status: 204
+}
+
+export type reauthenticateWithPasswordResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type reauthenticateWithPasswordResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type reauthenticateWithPasswordResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type reauthenticateWithPasswordResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type reauthenticateWithPasswordResponseSuccess = (reauthenticateWithPasswordResponse202 | reauthenticateWithPasswordResponse204) & {
+  headers: Headers;
+};
+export type reauthenticateWithPasswordResponseError = (reauthenticateWithPasswordResponse400 | reauthenticateWithPasswordResponse401 | reauthenticateWithPasswordResponse403 | reauthenticateWithPasswordResponse500) & {
+  headers: Headers;
+};
+
+export const getReauthenticateWithPasswordUrl = () => {
+
+
+
+
+  return `/api/users/me/reauthentication/password`
+}
+
+/**
+ * パスワードを持つ利用者だけが使える。パスワードが違うときは、項目 `password` の誤りとして 400 を返す。
+ * 24時間に20回誤ると、正しいパスワードでも 400 を返す。
+ * 二段階認証が有効なら、認証コードをメールで送って 202 を返す(続きは `POST /api/users/me/reauthentication/2fa`)。
+ * @summary パスワードでの本人の確かめ直し
+ */
+export const reauthenticateWithPassword = async (reauthenticateWithPasswordRequest: ReauthenticateWithPasswordRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<reauthenticateWithPasswordResponseSuccess> => {
+
+  return protectedFetch<reauthenticateWithPasswordResponseSuccess>(getReauthenticateWithPasswordUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reauthenticateWithPasswordRequest)
+  }
+);}
+
+
+
+
+
+export const getReauthenticateWithPasswordMutationKey = () => ['reauthenticateWithPassword'] as const;
+
+export const getReauthenticateWithPasswordMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reauthenticateWithPassword>>, TError,ReauthenticateWithPasswordMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reauthenticateWithPassword>>, TError,ReauthenticateWithPasswordMutationVariables, TContext> => {
+
+const mutationKey = getReauthenticateWithPasswordMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reauthenticateWithPassword>>, ReauthenticateWithPasswordMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  reauthenticateWithPassword(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReauthenticateWithPasswordMutationResult = NonNullable<Awaited<ReturnType<typeof reauthenticateWithPassword>>>
+    export type ReauthenticateWithPasswordMutationBody = ReauthenticateWithPasswordRequest
+    export type ReauthenticateWithPasswordMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+    export type ReauthenticateWithPasswordMutationVariables = {data: ReauthenticateWithPasswordRequest}
+
+    /**
+ * パスワードを持つ利用者だけが使える。パスワードが違うときは、項目 `password` の誤りとして 400 を返す。
+ * 24時間に20回誤ると、正しいパスワードでも 400 を返す。
+ * 二段階認証が有効なら、認証コードをメールで送って 202 を返す(続きは `POST /api/users/me/reauthentication/2fa`)。
+ * @summary パスワードでの本人の確かめ直し
+ */
+export const useReauthenticateWithPassword = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reauthenticateWithPassword>>, TError,ReauthenticateWithPasswordMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reauthenticateWithPassword>>,
+        TError,
+        ReauthenticateWithPasswordMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReauthenticateWithPasswordMutationOptions(options), queryClient);
+    }
+    export type reauthenticateWithTwoFactorCodeResponse204 = {
+  data: void
+  status: 204
+}
+
+export type reauthenticateWithTwoFactorCodeResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type reauthenticateWithTwoFactorCodeResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type reauthenticateWithTwoFactorCodeResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type reauthenticateWithTwoFactorCodeResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type reauthenticateWithTwoFactorCodeResponseSuccess = (reauthenticateWithTwoFactorCodeResponse204) & {
+  headers: Headers;
+};
+export type reauthenticateWithTwoFactorCodeResponseError = (reauthenticateWithTwoFactorCodeResponse400 | reauthenticateWithTwoFactorCodeResponse401 | reauthenticateWithTwoFactorCodeResponse403 | reauthenticateWithTwoFactorCodeResponse500) & {
+  headers: Headers;
+};
+
+export const getReauthenticateWithTwoFactorCodeUrl = () => {
+
+
+
+
+  return `/api/users/me/reauthentication/2fa`
+}
+
+/**
+ * @summary パスワードのあとの認証コードの確認
+ */
+export const reauthenticateWithTwoFactorCode = async (twoFactorAuthRequest: TwoFactorAuthRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<reauthenticateWithTwoFactorCodeResponseSuccess> => {
+
+  return protectedFetch<reauthenticateWithTwoFactorCodeResponseSuccess>(getReauthenticateWithTwoFactorCodeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(twoFactorAuthRequest)
+  }
+);}
+
+
+
+
+
+export const getReauthenticateWithTwoFactorCodeMutationKey = () => ['reauthenticateWithTwoFactorCode'] as const;
+
+export const getReauthenticateWithTwoFactorCodeMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reauthenticateWithTwoFactorCode>>, TError,ReauthenticateWithTwoFactorCodeMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reauthenticateWithTwoFactorCode>>, TError,ReauthenticateWithTwoFactorCodeMutationVariables, TContext> => {
+
+const mutationKey = getReauthenticateWithTwoFactorCodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reauthenticateWithTwoFactorCode>>, ReauthenticateWithTwoFactorCodeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  reauthenticateWithTwoFactorCode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReauthenticateWithTwoFactorCodeMutationResult = NonNullable<Awaited<ReturnType<typeof reauthenticateWithTwoFactorCode>>>
+    export type ReauthenticateWithTwoFactorCodeMutationBody = TwoFactorAuthRequest
+    export type ReauthenticateWithTwoFactorCodeMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+    export type ReauthenticateWithTwoFactorCodeMutationVariables = {data: TwoFactorAuthRequest}
+
+    /** @summary パスワードのあとの認証コードの確認 */
+export const useReauthenticateWithTwoFactorCode = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reauthenticateWithTwoFactorCode>>, TError,ReauthenticateWithTwoFactorCodeMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reauthenticateWithTwoFactorCode>>,
+        TError,
+        ReauthenticateWithTwoFactorCodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReauthenticateWithTwoFactorCodeMutationOptions(options), queryClient);
+    }
+    export type startOidcReauthenticationResponse200 = {
+  data: StartOidcReauthenticationResponse
+  status: 200
+}
+
+export type startOidcReauthenticationResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type startOidcReauthenticationResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type startOidcReauthenticationResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type startOidcReauthenticationResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type startOidcReauthenticationResponseSuccess = (startOidcReauthenticationResponse200) & {
+  headers: Headers;
+};
+export type startOidcReauthenticationResponseError = (startOidcReauthenticationResponse400 | startOidcReauthenticationResponse401 | startOidcReauthenticationResponse403 | startOidcReauthenticationResponse500) & {
+  headers: Headers;
+};
+
+export const getStartOidcReauthenticationUrl = () => {
+
+
+
+
+  return `/api/users/me/reauthentication/oidc`
+}
+
+/**
+ * 連携している提供元の認可 URL を返す。画面はこの URL へ移動する。戻り先は `GET /api/auth/oidc/callback` で、
+ * 連携しているアカウントと同じなら Cookie `reauthentication` を発行し、`{画面の URL}/user?reauthentication=<purpose>` へ戻す。
+ * 違うアカウントのときと失敗したときは、`{画面の URL}/user?reauthentication=failed` へ戻す。
+ * パスキーかパスワードを持つ利用者と、連携していない提供元には 400 を返す。
+ * @summary Google か GitHub での本人の確かめ直しの始まり
+ */
+export const startOidcReauthentication = async (startOidcReauthenticationRequest: StartOidcReauthenticationRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<startOidcReauthenticationResponseSuccess> => {
+
+  return protectedFetch<startOidcReauthenticationResponseSuccess>(getStartOidcReauthenticationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(startOidcReauthenticationRequest)
+  }
+);}
+
+
+
+
+
+export const getStartOidcReauthenticationMutationKey = () => ['startOidcReauthentication'] as const;
+
+export const getStartOidcReauthenticationMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startOidcReauthentication>>, TError,StartOidcReauthenticationMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startOidcReauthentication>>, TError,StartOidcReauthenticationMutationVariables, TContext> => {
+
+const mutationKey = getStartOidcReauthenticationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startOidcReauthentication>>, StartOidcReauthenticationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startOidcReauthentication(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartOidcReauthenticationMutationResult = NonNullable<Awaited<ReturnType<typeof startOidcReauthentication>>>
+    export type StartOidcReauthenticationMutationBody = StartOidcReauthenticationRequest
+    export type StartOidcReauthenticationMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+    export type StartOidcReauthenticationMutationVariables = {data: StartOidcReauthenticationRequest}
+
+    /**
+ * 連携している提供元の認可 URL を返す。画面はこの URL へ移動する。戻り先は `GET /api/auth/oidc/callback` で、
+ * 連携しているアカウントと同じなら Cookie `reauthentication` を発行し、`{画面の URL}/user?reauthentication=<purpose>` へ戻す。
+ * 違うアカウントのときと失敗したときは、`{画面の URL}/user?reauthentication=failed` へ戻す。
+ * パスキーかパスワードを持つ利用者と、連携していない提供元には 400 を返す。
+ * @summary Google か GitHub での本人の確かめ直しの始まり
+ */
+export const useStartOidcReauthentication = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startOidcReauthentication>>, TError,StartOidcReauthenticationMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startOidcReauthentication>>,
+        TError,
+        StartOidcReauthenticationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartOidcReauthenticationMutationOptions(options), queryClient);
     }
     export type changePasswordResponse204 = {
   data: void

@@ -16,6 +16,7 @@ const response: UserInfoResponse = {
     emailVerified: false,
     pendingEmail: "new@example.com",
     adminMailOptIn: true,
+    passkeys: [],
 };
 
 describe("toUser", () => {
@@ -32,6 +33,7 @@ describe("toUser", () => {
             emailVerified: false,
             pendingEmail: "new@example.com",
             adminMailOptIn: true,
+            passkeys: [],
         };
 
         expect(toUser(response)).toEqual(expected);
@@ -44,6 +46,16 @@ describe("toUser", () => {
 
     it("外部認証の一覧が null のときは、空の一覧にする", () => {
         expect(toUser({ ...response, authProviders: null }).authProviders).toEqual([]);
+    });
+
+    it("パスキーの一覧を写し、一覧の無い答えのときは空の一覧にする", () => {
+        const passkeys = [
+            { id: "passkey-1", name: "Windows Hello", createdAt: "2026-12-01T09:00:00Z", lastUsedAt: null },
+        ];
+        expect(toUser({ ...response, passkeys }).passkeys).toEqual(passkeys);
+
+        const { passkeys: _, ...oldResponse } = response;
+        expect(toUser(oldResponse as UserInfoResponse).passkeys).toEqual([]);
     });
 
     it("外部認証の一覧から、画面が扱わない名前を外す", () => {

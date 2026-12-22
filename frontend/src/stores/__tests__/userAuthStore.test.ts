@@ -49,6 +49,7 @@ describe("useUserAuthStore", () => {
         emailVerified: true,
         pendingEmail: null,
         adminMailOptIn: true,
+        passkeys: [],
     };
 
     beforeEach(() => {
@@ -186,6 +187,19 @@ describe("useUserAuthStore", () => {
                 renderedStates.push(useReopenedStore((state) => state.isAuthenticated));
             });
             expect(renderedStates[0]).toBe(true);
+        });
+
+        it("パスキーの一覧が無い形で保存した利用者には、空の一覧を足す", async () => {
+            const { passkeys: _, ...savedUser } = mockUser;
+            saved.set(
+                "auth-storage",
+                JSON.stringify({ state: { user: savedUser, isAuthenticated: true }, version: 0 }),
+            );
+
+            const useReopenedStore = await reopenUserAuthStore();
+
+            expect(useReopenedStore.getState().user).toEqual({ ...mockUser, passkeys: [] });
+            expect(useReopenedStore.getState().isAuthenticated).toBe(true);
         });
 
         it.each([

@@ -9,12 +9,11 @@ func TestErrors_Messages(t *testing.T) {
 		got  string
 		want string
 	}{
-		// 7つの操作の、利用者が居ないときの 401
+		// 利用者が居ないときの 401
 		{"MessageInvalidAccess", MessageInvalidAccess, "不正なアクセスです。"},
 		{"MessageNowPhraseWrong", MessageNowPhraseWrong, "現在のパスワードが正しくありません。"},
 		{"MessageNewPhraseSameAsNow", MessageNewPhraseSameAsNow, "新しいパスワードは現在のパスワードと異なる必要があります。"},
 		{"MessageNothingToVerify", MessageNothingToVerify, "確認が必要なメールアドレスはありません。"},
-		{"MessageCurrentPhraseWrong", MessageCurrentPhraseWrong, "今のパスワードが正しくありません。"},
 		{"MessageImageTypeNotAllowed", MessageImageTypeNotAllowed, "許可されていない画像形式です。"},
 		{"MessageImageExtensionNotAllowed", MessageImageExtensionNotAllowed, "許可されていないファイル形式です。jpg, jpeg, png, gifのみ許可されています。"},
 		{"MessageImageTooLarge", MessageImageTooLarge, "プロフィール画像のサイズは1MB以下である必要があります。"},
@@ -25,18 +24,12 @@ func TestErrors_Messages(t *testing.T) {
 		{"MessageAdminTwoFactorRequired", MessageAdminTwoFactorRequired, "管理者の場合は二段階認証を無効にできません。"},
 		{"MessageTwoFactorPrerequisiteMissing", MessageTwoFactorPrerequisiteMissing, "メールアドレスとパスワードが未設定の場合は二段階認証を有効にできません。"},
 		{"MessageProviderRemoveFailed", MessageProviderRemoveFailed, "連携の解除に失敗しました。"},
-		{"MessageProviderLastOne", MessageProviderLastOne, "メールアドレスとパスワードが設定済みでないと、連携を解除できません。"},
+		{"MessageProviderLastOne", MessageProviderLastOne, "確認済みのメールアドレスと、パスキーかパスワードがないと、連携を解除できません。"},
 		{"MessageEmailAlreadySet", MessageEmailAlreadySet, "メールアドレスが既に設定されているため設定できません。"},
 		{"MessageNowPhraseRequired", MessageNowPhraseRequired, "現在のパスワードは入力必須です。"},
 		{"MessageNewPhraseRequired", MessageNewPhraseRequired, "新しいパスワードは入力必須です。"},
 		{"MessageNewPhraseLength", MessageNewPhraseLength, "新しいパスワードは8文字以上で、半角72文字以内で入力してください。全角の文字は1文字を半角3文字分として数えます。"},
 		{"MessageNewPhrasePattern", MessageNewPhrasePattern, "新しいパスワードには英小文字、英大文字、数字をそれぞれ1文字以上含める必要があります。"},
-		{"MessageEmailInvalid", MessageEmailInvalid, "メールアドレスの形式が無効です。"},
-		{"MessageEmailTooLong", MessageEmailTooLong, "メールアドレスは255文字以内で入力してください。"},
-		{"MessagePhraseRequired", MessagePhraseRequired, "パスワードは入力必須です。"},
-		{"MessagePhraseLength", MessagePhraseLength, "パスワードは8文字以上で、半角72文字以内で入力してください。全角の文字は1文字を半角3文字分として数えます。"},
-		{"MessagePhrasePattern", MessagePhrasePattern, "パスワードには英小文字、英大文字、数字をそれぞれ1文字以上含める必要があります。"},
-		{"MessagePhraseMismatch", MessagePhraseMismatch, "パスワードとパスワード(確認)が一致していません。"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -62,9 +62,9 @@ flowchart TB
 | コンピューティング | ECS Fargate | バックエンドAPIコンテナ実行 |
 | コンテナイメージ | ECR | バックエンドAPIのイメージの保管 |
 | データベース | RDS PostgreSQL | データ永続化 |
-| キャッシュ | ElastiCache for Valkey | 2FAコード・パスワードリセットトークン・OIDCセッション等の一時保存 |
+| キャッシュ | ElastiCache for Valkey | 2FAコード・パスワードリセットトークン・パスキーのやり取り・OIDCセッション等の一時保存 |
 | ストレージ | S3 | プロフィール画像等の保存 |
-| メール | SES | メール認証、パスワードリセット、各種通知、管理者からのお知らせのメール |
+| メール | SES | メール認証、パスワードリセット、パスキーの再登録、各種通知、管理者からのお知らせのメール |
 | メールの結果 | EventBridge, SQS | SES が送ったメールが届いたかどうかの結果を、キューに入れてアプリに渡す |
 | DNS/証明書 | Route 53, ACM | ドメイン管理、SSL/TLS証明書 |
 | シークレット管理 | Secrets Manager | 認証情報の安全な管理 |
@@ -150,7 +150,7 @@ flowchart LR
 | HTTP | net/http, oapi-codegen (OpenAPIの仕様書から受け口のコードを生成) |
 | データアクセス | pgx, sqlc (SQLから問い合わせのコードを生成) |
 | マイグレーション | アプリの起動の前に埋め込んだSQLを適用する自前の部品 (履歴の表 flyway_schema_history の形を引き継ぐ) |
-| 認証 | JWT (golang-jwt), bcrypt (golang.org/x/crypto), OIDC |
+| 認証 | JWT (golang-jwt), パスキー (go-webauthn), bcrypt (golang.org/x/crypto), OIDC |
 | PDF生成 | chromedp (Headless Chromium) |
 | テンプレートエンジン | html/template, text/template |
 | AWS連携 | AWS SDK for Go v2 (S3, SES, SQS, Secrets Manager) |

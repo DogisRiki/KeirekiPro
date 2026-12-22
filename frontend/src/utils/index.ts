@@ -3,4 +3,5 @@ export * from "@/utils/businessHours";
 export * from "@/utils/dateUtils";
 export * from "@/utils/httpUtils";
 export * from "@/utils/objectUtils";
+export * from "@/utils/passkeyUtils";
 export * from "@/utils/userUtils";

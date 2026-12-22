@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/crypto/bcrypt"
 
@@ -28,11 +28,18 @@ type SessionTokens struct {
 	RefreshToken string
 }
 
-// LoginResult は、ログインの結果である。2段階認証が有効な利用者なら、TwoFactorChallenge に
-// 途中の記録の値が入り、Session は空である。そうでなければ、TwoFactorChallenge は空で、Session に値が入る。
+// LoginResult は、パスワードのログインの結果である。TwoFactorChallenge と PasskeyRegistrationToken と Session の
+// どれか1つだけに値が入る。
 type LoginResult struct {
+	// TwoFactorChallenge は、続けて確認のコードが要るときの、途中の記録の値である。
 	TwoFactorChallenge string
-	Session            SessionTokens
+	// PasskeyRegistrationToken は、パスキーをまだ登録していない管理者が、登録に使うトークンである。
+	// 登録を終えるまで、ログインの状態の値を発行しない。
+	PasskeyRegistrationToken string
+	Session                  SessionTokens
+	// Reauthentication は、Session と一緒に Cookie の reauthentication に入れる値である。
+	// ログインのすぐあとにパスキーを登録するときに、パスワードをもう一度尋ねないために使う。
+	Reauthentication string
 }
 
 // account は、利用者の行のうち、ログインと2段階認証の確認が使う項目である。
@@ -42,6 +49,7 @@ type account struct {
 	// PasswordHash は、パスワードのハッシュである。Google か GitHub のログインだけの利用者は Valid が偽である。
 	PasswordHash     pgtype.Text
 	TwoFactorEnabled bool
+	HasPasskey       bool
 	// EmailVerified は、メールアドレスと確認した日時の両方があるときに真である。
 	EmailVerified bool
 	// PendingEmail は、確認を待っている設定待ちのメールアドレスである。無ければ Valid が偽である。
@@ -95,38 +103,58 @@ func (s *Service) Login(ctx context.Context, email, password string) (LoginResul
 		}
 		return LoginResult{TwoFactorChallenge: challenge}, nil
 	}
+	return s.finishPasswordLogin(ctx, user)
+}
+
+// finishPasswordLogin は、パスワードと、要るなら確認のコードを照らし終えた利用者のログインを終える。
+func (s *Service) finishPasswordLogin(ctx context.Context, user account) (LoginResult, error) {
+	if needsAdminPasskey(user.Roles, user.HasPasskey) {
+		token, err := s.issuePasskeyEnrollment(ctx, user.ID, user.TokenVersion, enrollmentAdmin)
+		return LoginResult{PasskeyRegistrationToken: token}, err
+	}
 	session, err := s.issueSession(ctx, user.ID, user.Roles, user.TokenVersion)
 	if err != nil {
 		return LoginResult{}, err
 	}
-	return LoginResult{Session: session}, nil
+	reauth, err := s.issueReauthentication(ctx, user.ID, user.TokenVersion, scopeLogin)
+	if err != nil {
+		return LoginResult{}, err
+	}
+	return LoginResult{Session: session, Reauthentication: reauth}, nil
+}
+
+// needsAdminPasskey は、管理者がパスキーをまだ登録していないかを返す。登録するまで、ログインの状態を持たせない。
+func needsAdminPasskey(roles []string, hasPasskey bool) bool {
+	return !hasPasskey && slices.Contains(roles, adminRole)
 }
 
 // VerifyTwoFactor は、2段階認証の途中の記録の値 challenge と確認のコード code を照らし、合えば
-// ログインの状態の値2つを発行する。途中の記録と確認のコードを消してから利用者を読み、
+// ログインの状態の値2つを発行する。パスキーをまだ登録していない管理者には、代わりに登録用のトークンを返す。
+// 途中の記録と確認のコードを消してから利用者を読み、
 // 利用者が居なければ MessageUserInfoUnavailable で断る。途中の記録を作ったあとにパスワードが変わっていれば、
 // MessageInvalidTwoFactorSession で断る。Cookie が無いときも、受け口は空の challenge を渡す。
-func (s *Service) VerifyTwoFactor(ctx context.Context, challenge, code string) (SessionTokens, error) {
+func (s *Service) VerifyTwoFactor(ctx context.Context, challenge, code string) (LoginResult, error) {
 	userID, err := s.checkTwoFactor(ctx, challenge, code)
 	if err != nil {
-		return SessionTokens{}, err
+		return LoginResult{}, err
 	}
 	user, ok, err := s.findAccountByID(ctx, userID)
 	if err != nil {
-		return SessionTokens{}, err
+		return LoginResult{}, err
 	}
 	if !ok {
-		return SessionTokens{}, errBusiness(MessageUserInfoUnavailable)
+		return LoginResult{}, errBusiness(MessageUserInfoUnavailable)
 	}
-	if !s.twoFactorPasswordUnchanged(challenge, user.PasswordHash.String) {
-		return SessionTokens{}, errBusiness(MessageInvalidTwoFactorSession)
+	if !user.PasswordHash.Valid || !s.twoFactorPasswordUnchanged(challenge, user.PasswordHash.String) {
+		return LoginResult{}, errBusiness(MessageInvalidTwoFactorSession)
 	}
-	return s.issueSession(ctx, user.ID, user.Roles, user.TokenVersion)
+	return s.finishPasswordLogin(ctx, user)
 }
 
 // Refresh は、ログインを続けるための値から、新しいログインの状態の値を作る。
-// 値が無いか見つからないときは 401 で断り、利用者が居ないときと、値の世代の番号が今の世代の番号と違うときは、
-// 値を消してから 401 で断る。空の値は、Cookie が無いときと同じに扱う。
+// 値が無いか見つからないときは 401 で断る。利用者が居ないときと、値の世代の番号が今の世代の番号と違うときと、
+// 利用者がパスキーをまだ登録していない管理者のときは、値を消してから 401 で断る。
+// 空の値は、Cookie が無いときと同じに扱う。
 // 新しいログインの状態の値には、ログインを続けるための値の世代の番号を使う。番号を照らしたあとにログインの状態を
 // すべて使えなくしたときに、新しい値も使えないようにするためである。
 func (s *Service) Refresh(ctx context.Context, refreshToken string) (string, error) {
@@ -140,10 +168,10 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (string, err
 	if !ok {
 		return "", errUnauthenticated()
 	}
-	version, err := sqlcgen.New(s.deps.Pool).GetExistingUserTokenVersion(ctx, pgtype.UUID{Bytes: info.UserID, Valid: true})
-	gone := errors.Is(err, pgx.ErrNoRows)
+	version, _, err := s.tokenState(ctx, info.UserID)
+	gone := errors.Is(err, ErrInvalidToken)
 	if err != nil && !gone {
-		return "", fmt.Errorf("auth: 利用者の世代の番号を読めない: %w", err)
+		return "", err
 	}
 	if gone || info.TokenVersion != version {
 		if err := s.removeRefreshToken(ctx, refreshToken); err != nil {
@@ -259,7 +287,7 @@ func accountFromRows(rows []sqlcgen.GetUserRowsByEmailRow) (account, bool, error
 	if first.UTwoFactorAuthEnabled && (!first.UEmail.Valid || !first.UPassword.Valid) {
 		return account{}, false, errBusiness(MessageTwoFactorPrerequisiteMissing)
 	}
-	if names["ADMIN"] && !first.UTwoFactorAuthEnabled {
+	if names[adminRole] && !first.UTwoFactorAuthEnabled && !first.UHasPasskey {
 		return account{}, false, errBusiness(MessageAdminNeedsTwoFactor)
 	}
 	return account{
@@ -267,6 +295,7 @@ func accountFromRows(rows []sqlcgen.GetUserRowsByEmailRow) (account, bool, error
 		Email:            first.UEmail,
 		PasswordHash:     first.UPassword,
 		TwoFactorEnabled: first.UTwoFactorAuthEnabled,
+		HasPasskey:       first.UHasPasskey,
 		EmailVerified:    first.UEmail.Valid && first.UEmailVerifiedAt.Valid,
 		PendingEmail:     first.UPendingEmail,
 		Roles:            roles,

@@ -29,6 +29,7 @@ const user: User = {
     emailVerified: true,
     pendingEmail: null,
     adminMailOptIn: true,
+    passkeys: [],
 };
 
 describe("navigation menus", () => {
@@ -85,6 +86,19 @@ describe("navigation menus", () => {
             accept: DEFAULT_ACCEPT,
         });
         expect(useUserAuthStore.getState().isAuthenticated).toBe(false);
+    });
+
+    it.each([
+        [true, 1],
+        [false, 0],
+    ])("UserMenuはパスワードを持つか(%s)に合わせて、パスワード変更の項目を%d個出すこと", async (hasPassword, count) => {
+        useUserAuthStore.getState().setLogin({ ...user, hasPassword });
+
+        const { user: uiUser } = renderWithProviders(<UserMenu />);
+        await uiUser.click(screen.getByText("test-user"));
+
+        expect(screen.getByRole("menuitem", { name: /ユーザー設定/ })).toBeInTheDocument();
+        expect(screen.queryAllByRole("menuitem", { name: /パスワード/ })).toHaveLength(count);
     });
 
     it("UserMenuはダークモードの項目でテーマを切り替え、メニューを開いたままにすること", async () => {

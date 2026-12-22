@@ -5,6 +5,11 @@ export const formatDate = (date: string): string => {
     return dayjs(date).format("YYYY/MM");
 };
 
+export const formatDateWithDay = (date: string): string => {
+    if (!date) return "";
+    return dayjs(date).format("YYYY/MM/DD");
+};
+
 export const formatDateTimeJa = (date: string): string => {
     if (!date) return "";
 

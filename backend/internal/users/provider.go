@@ -22,8 +22,8 @@ func (s *Service) dbNow() pgtype.Timestamp {
 // RemoveAuthProvider は、利用者 userID の、提供元 provider との連携を解除する。
 //   - 利用者が居なければ、Cookie を消させる 401 の誤りを返す
 //   - provider を小文字にした名前の連携が無ければ、項目 authProviders に「連携の解除に失敗しました。」を付けた 400 を返す
-//   - 確認の済んだメールアドレスかパスワードが無く、連携が1つだけなら、項目 authProviders に
-//     「メールアドレスとパスワードが設定済みでないと、連携を解除できません。」を付けた 400 を返す
+//   - 確認の済んだメールアドレスが無いか、パスワードもパスキーも無く、連携が1つだけなら、項目 authProviders に
+//     MessageProviderLastOne を付けた 400 を返す。ログインする方法が無くなるためである
 //
 // どちらでもなければ、連携を除き、updated_at を今の時刻にした利用者の行を書く。
 func (s *Service) RemoveAuthProvider(ctx context.Context, userID uuid.UUID, provider string) error {
@@ -42,7 +42,7 @@ func (s *Service) RemoveAuthProvider(ctx context.Context, userID uuid.UUID, prov
 		switch {
 		case index < 0:
 			f.Check("authProviders", false, MessageProviderRemoveFailed)
-		case (!emailVerified(u) || !u.Row.Password.Valid) && len(u.Providers) == 1:
+		case (!emailVerified(u) || (!u.Row.Password.Valid && !u.HasPasskey)) && len(u.Providers) == 1:
 			f.Check("authProviders", false, MessageProviderLastOne)
 		}
 		if e := f.Result(); e != nil {

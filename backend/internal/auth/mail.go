@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"strings"
 	"text/template"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ses"
@@ -14,7 +15,10 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/config"
 )
 
-const mailCharset = "UTF-8"
+const (
+	mailCharset    = "UTF-8"
+	mailTimeFormat = "2006/01/02 15:04"
+)
 
 type mail struct {
 	template string
@@ -81,6 +85,48 @@ func userRegisteredMail(app config.App, username string) mail {
 			"username": username,
 			"siteName": app.SiteName,
 			"siteUrl":  app.SiteURL,
+		},
+	}
+}
+
+func passkeyEnrollmentMail(app config.App, link string) mail {
+	return mail{
+		template: "passkey-enrollment.txt",
+		subject:  "【" + app.ApplicationName + "】パスキー再登録のご案内",
+		values: map[string]string{
+			"enrollmentLink": link,
+			"siteName":       app.ApplicationName,
+			"siteUrl":        app.FrontendBaseURL,
+		},
+	}
+}
+
+// at は、日本の時刻の見た目の値である。
+func passkeyRegisteredMail(app config.App, username, passkey string, at time.Time) mail {
+	return mail{
+		template: "passkey-registered.txt",
+		subject:  "【" + app.SiteName + "】パスキー登録のお知らせ",
+		values: map[string]string{
+			"username":     username,
+			"passkeyName":  passkey,
+			"registeredAt": at.Format(mailTimeFormat),
+			"siteName":     app.SiteName,
+			"siteUrl":      app.SiteURL,
+		},
+	}
+}
+
+// at は、日本の時刻の見た目の値である。
+func passkeyDeletedMail(app config.App, username, passkey string, at time.Time) mail {
+	return mail{
+		template: "passkey-deleted.txt",
+		subject:  "【" + app.SiteName + "】パスキー削除のお知らせ",
+		values: map[string]string{
+			"username":    username,
+			"passkeyName": passkey,
+			"deletedAt":   at.Format(mailTimeFormat),
+			"siteName":    app.SiteName,
+			"siteUrl":     app.SiteURL,
 		},
 	}
 }

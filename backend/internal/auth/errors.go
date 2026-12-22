@@ -61,6 +61,31 @@ const (
 	// MessageOIDCFailed は、Google か GitHub のログインがそのほかの理由で失敗したときに、
 	// 失敗の画面に渡す文言である。
 	MessageOIDCFailed = "認証に失敗しました。しばらく時間を置いてから再度お試しください。"
+
+	// MessageWebAuthnLoginFailed は、パスキーのログインに失敗したときの文言である。
+	MessageWebAuthnLoginFailed = "パスキーでログインできませんでした。もう一度お試しください。"
+	// MessageWebAuthnRegistrationFailed は、ブラウザが作ったパスキーの確かめに通らないときの文言である。
+	MessageWebAuthnRegistrationFailed = "パスキーを登録できませんでした。もう一度お試しください。"
+	// MessageWebAuthnLimit は、登録できるパスキーの数の上限に達しているときの文言である。
+	MessageWebAuthnLimit = "登録できるパスキーは10個までです。"
+	// MessageWebAuthnNotFound は、消すパスキーが利用者のものでないか、もう無いときの文言である。
+	MessageWebAuthnNotFound = "パスキーが見つかりません。画面を読み込み直してください。"
+	// MessageLastWebAuthn は、消すとログインする方法が無くなるときの文言である。
+	MessageLastWebAuthn = "ほかのログイン方法がないため、最後のパスキーは削除できません。"
+	// MessageAdminLastWebAuthn は、管理者が最後のパスキーを消そうとしたときの文言である。
+	MessageAdminLastWebAuthn = "管理者は、最後のパスキーを削除できません。"
+	// MessageInvalidEnrollmentLink は、パスキーの登録用のトークンが無いか期限が切れているときの文言である。
+	MessageInvalidEnrollmentLink = "再登録リンクが無効または期限切れです。もう一度最初からお試しください。"
+	// MessageAdminNeedsWebAuthnLogin は、管理者が Google か GitHub でログインしようとしたときの文言である。
+	MessageAdminNeedsWebAuthnLogin = "管理者は、パスキーでログインしてください。"
+	// MessageReauthenticationRequired は、本人を確かめ直していないときの文言である。
+	MessageReauthenticationRequired = "もう一度本人確認をしてください。"
+	// MessageReauthenticationFailed は、パスキーでの確かめ直しに失敗したときの文言である。
+	MessageReauthenticationFailed = "本人確認ができませんでした。もう一度お試しください。"
+	// MessageReauthenticationUnavailable は、利用者が使えない方法で本人を確かめ直そうとしたときの文言である。
+	MessageReauthenticationUnavailable = "この方法では本人確認ができません。"
+	// MessageReauthenticationLocked は、確かめ直しの確認のコードの誤りが上限に達しているときの文言である。
+	MessageReauthenticationLocked = "確認コードの誤りが上限に達しました。24時間たってからもう一度お試しください。"
 )
 
 // EmailKind は、確認の済んでいないメールアドレスの種類である。
@@ -79,6 +104,7 @@ const (
 //   - 確認の済んでいないメールアドレスのとき: Status 409、Message、空の Errors、Kind
 //   - 入力の誤りのとき: Status 400、MessageInvalidInput、項目ごとの文言の Errors
 //   - ログインを続けるための値が無いか無効なとき: Status 401、MessageUnauthenticated、空の Errors
+//   - 本人を確かめ直していないとき: Status 403、MessageReauthenticationRequired、空の Errors
 //   - 操作の相手の利用者が居ないとき: Status 401、Message、空の Errors、ClearSession が真
 type Error struct {
 	// Status は、HTTP の状態の番号である。
@@ -118,6 +144,10 @@ func errInvalidInput(fields map[string][]string) *Error {
 
 func errUnauthenticated() *Error {
 	return &Error{Status: 401, Message: MessageUnauthenticated, Errors: map[string][]string{}}
+}
+
+func errReauthenticationRequired() *Error {
+	return &Error{Status: 403, Message: MessageReauthenticationRequired, Errors: map[string][]string{}}
 }
 
 func errCredentialsNotFound(message string) *Error {

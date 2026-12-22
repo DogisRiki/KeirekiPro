@@ -200,7 +200,7 @@ func TestTwoFactorLimit_PasswordChangeResets(t *testing.T) {
 	if err := s.storePasswordResetToken(ctx, reset, u.id, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ResetPassword(ctx, reset, newPhrase); err != nil {
+	if _, err := s.ResetPassword(ctx, reset, newPhrase); err != nil {
 		t.Fatalf("ResetPassword: %v", err)
 	}
 
