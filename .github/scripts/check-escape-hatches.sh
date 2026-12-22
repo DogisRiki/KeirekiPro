@@ -3,7 +3,8 @@
 # 逃げ道封鎖チェック(guardrails CI から実行)
 #
 # 「見かけの合格」を作る変更を機械的に拒否する。
-#   2. テストの skip/only 追加と、Go のテストの t.Skip / t.SkipNow / t.Skipf 追加
+#   2. frontend のテストを飛ばす書き方(skip only skipIf runIf todo fails fixme など)の追加と、
+#      Go のテストの t.Skip / t.SkipNow / t.Skipf 追加
 #   3. @ts-ignore / @ts-expect-error / @ts-nocheck の追加
 #   4. lint の検査を外す注釈(oxlint-disable と eslint-disable)の追加と、Go の //nolint と
 #      // coverage-ignore の追加
@@ -127,7 +128,19 @@ removed_lines_for() {
 
 changed_files=$(printf '%s\n' ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"})
 
-found=$(added_lines_for '^frontend/.*\.(ts|tsx|js|jsx)$' | grep -E '\.(skip|only)\s*\(|\b(xit|xdescribe|xtest)\s*\(' || true)
+# 書き方の一覧と見つけ方は find-skipped-frontend-tests.pl の冒頭に書いた。
+# 拡張子は、Vitest と Playwright がテストとして読めるものをすべて並べる。
+# スクリプトが失敗したときに「見つからなかった」と取り違えないように、ここで止める
+frontend_code=()
+for f in ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"}; do
+    [[ "$f" =~ ^frontend/.*\.[cm]?[jt]sx?$ ]] || continue
+    frontend_code+=("$f")
+done
+if ! found=$(perl "$(dirname "$0")/find-skipped-frontend-tests.pl" "$MERGE_BASE" "$HEAD_SHA" \
+    ${frontend_code[@]+"${frontend_code[@]}"}); then
+    echo "::error::find-skipped-frontend-tests.pl が失敗しました。検査が素通りするのを防ぐため停止します。"
+    exit 1
+fi
 if [ -n "$found" ]; then
     report "テストの skip/only 追加" "$found"
 fi

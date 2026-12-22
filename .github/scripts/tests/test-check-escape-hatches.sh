@@ -282,6 +282,205 @@ seed
 add_xit
 run_check 1 "xit の追加を検知する"
 
+# 使い方: add_cases <番号を付ける名前> <中身>...
+# 中身を1つずつ別のファイルに書く。テストのたびに一時のリポジトリを作り直すと長くかかるので、
+# 1つの変更にまとめて入れ、どのファイルが報告されたかで1つずつ確かめる
+add_cases() {
+    local prefix="$1" i=0 body
+    shift
+    mkdir -p frontend/src/cases
+    for body in "$@"; do
+        i=$((i + 1))
+        printf '%s\n' "$body" >"frontend/src/cases/$prefix-$i.test.ts"
+    done
+}
+# 使い方: check_cases <found か none> <番号を付ける名前> <中身>...
+check_cases() {
+    local want="$1" prefix="$2" i=0 body got
+    shift 2
+    for body in "$@"; do
+        i=$((i + 1))
+        got=none
+        grep -qF "frontend/src/cases/$prefix-$i.test.ts: " "$WORK/summary.md" && got=found
+        if [ "$got" = "$want" ]; then
+            pass "$prefix-$i: ${body//$'\n'/ }"
+        else
+            fail "$prefix-$i: ${body//$'\n'/ }" "expected $want, got $got"
+        fi
+    done
+}
+
+# テストの中身なので、${ と ` をシェルに展開させない
+# shellcheck disable=SC2016
+SKIPPING=(
+    # 関数につなぐ形
+    'it.skip("x", () => {});'
+    'test.only("x", () => {});'
+    'describe.skipIf(isCI)("x", () => {});'
+    'it.runIf(isCI)("x", () => {});'
+    'it.todo("x");'
+    'it.fails("x", () => {});'
+    'test.fixme("x", async () => {});'
+    'test.describe.only("x", () => {});'
+    'test.describe.serial.only("x", () => {});'
+    'suite.skip("x", () => {});'
+    # Playwright の、失敗しても合格になる書き方
+    'test.fail("x", async () => {});'
+    'test.fail.only("x", async () => {});'
+    'test("x", async ({}, testInfo) => { testInfo.fail(); });'
+    'test("x", async () => { test.info().fail(); });'
+    # ほかの書き方とつなぐ形
+    'it.skip.each([1, 2])("x %s", () => {});'
+    'it.only.for([1, 2])("x %s", () => {});'
+    'it.skip.each`a
+${1}`("x", () => {});'
+    'it.concurrent.skip("x", () => {});'
+    'it.skip.concurrent("x", () => {});'
+    'describe.todo.each([1])("x");'
+    'it.skipIf(isCI).each([1])("x %s", () => {});'
+    'authTest.skip.each([1])("x %s", () => {});'
+    'it
+    .skip
+    .each([1])("x %s", () => {});'
+    'it.skip<Context>("x", () => {});'
+    'it["skip"]("x", () => {});'
+    # 別の名前に入れる形と、取り出す形
+    'const later = it.skip;'
+    '(isCI ? it.skip : it)("x", () => {});'
+    'const { skip } = it;'
+    'const { only: focus } = test;'
+    'it("x", (ctx) => { const { skip } = ctx; skip(); });'
+    'it("x", { retry: 1 }, async (context: TestContext) => { const { task, skip: stop } = context; stop(); });'
+    'it("x", (ctx) => { ctx.skip(); });'
+    'it("x", ({ skip }) => { skip(); });'
+    'it("x", async ({ task, skip: stop }) => { stop(); });'
+    'beforeEach(({ skip }) => { skip(); });'
+    # 設定の値
+    'it("x", { skip: true }, () => {});'
+    'it("x", { only: true }, () => {});'
+    'it("x", { todo: true }, () => {});'
+    'it("x", { fails: true }, () => {});'
+    'it("x", { skip: isCI }, () => {});'
+    'it("x", { skip }, () => {});'
+    'it("x", { "skip": isCI }, () => {});'
+    'it("x", { timeout: 1000, tags: ["a"], skip: process.env.CI === "1" }, () => {});'
+    'it(
+    "x",
+    {
+        timeout: 1000,
+        skip: isCI,
+    },
+    () => {},
+);'
+    'describe("x", { skip: isCI }, () => {});'
+    'it.each([[1, "a"]])("x %s", { skip: isCI }, () => {});'
+    'it(`x ${name}`, { skip: isCI }, () => {});'
+    'authTest("x", { skip: isCI }, () => {});'
+    'it(title("a, b"), { skip: isCI }, () => {});'
+    'it(isCI ? "a" : "b", { skip: isCI }, () => {});'
+    'it("x", { skip: isCI } as const, () => {});'
+    'it("x", { ["skip"]: isCI }, () => {});'
+    'const options = { retry: 1, skip: true };'
+    'const options = { skip: !isLocal };'
+    # コメントの近くの書き方を、コメントと取り違えて見落とさない
+    'open("https://example.com"); it.skip("x", () => {});'
+    '/* 理由 */ it.skip("x", () => {});'
+    '/*
+理由
+*/ it.skip("x", () => {});'
+    'it.skip("x", () => {}); // あとで直す'
+    "it('x', {
+    timeout: 1000, // don't wait
+    skip: isCI,
+}, () => {});"
+    'it("x", { /* 理由 */ skip: isCI }, () => {});'
+    'xdescribe("x", () => {});'
+)
+# shellcheck disable=SC2016
+NOT_SKIPPING=(
+    'it("x", () => { expect(1).toBe(1); });'
+    'it.each([1, 2])("x %s", () => {});'
+    'it.concurrent("x", () => {});'
+    'test.describe("x", () => {});'
+    'test.describe.configure({ mode: "parallel" });'
+    'it("x", { timeout: 1000, retry: 2 }, () => {});'
+    'it("x", { skip: false, only: undefined }, () => {});'
+    'it("x", { meta: { skip: 1 }, tags: ["skip"] }, () => {});'
+    'it.each(["skip", "only"])("x %s", () => {});'
+    'it("skip と only の表示を確かめる", () => {});'
+    '// it.skip は使わない'
+    '/** it.skip("x") と test.only を使わない */'
+    '/**
+ * it.skip と test.only を使わない
+ */'
+    'const a = 1; // it.skip は使わない'
+    'request.fail();'
+    'const failed = result.fails;'
+    'const list = props.only.map((x) => x);'
+    'const width = theme.breakpoints.only("md");'
+    'const add = (todo: Todo) => save({ todo });'
+    'const page = { skip: 10, only: "name", todo: items };'
+    'api.get("/items", { skip: offset }, config);'
+    'const value = isCI ? skip : true;'
+    'function skip() { return 1; }'
+    'const { data, only } = useItems();'
+    'const contest = latest.only;'
+    'it("x", (ctx) => { const { task } = ctx; const { only } = props; use(task, only); });'
+    'it("x", { timeout: 1000 /* skip: true にしない */, tags: ["only"] }, () => {});'
+    'it("x", { timeout: 1000, // { skip } は使わない
+}, () => {});'
+    'skipLink.click();'
+)
+seed
+add_cases skipping "${SKIPPING[@]}"
+run_check 1 "テストを飛ばす書き方を見つける"
+check_cases found skipping "${SKIPPING[@]}"
+
+seed
+add_cases plain "${NOT_SKIPPING[@]}"
+run_check 0 "テストを飛ばさない書き方は通す"
+check_cases none plain "${NOT_SKIPPING[@]}"
+
+seed
+add_line 'export const slowTest = it.skip;' frontend/src/test/slow.ts
+run_check 1 "テストのほかのファイルに書いた飛ばす書き方も見つける"
+
+seed
+add_line 'export const option = { skip: true };' frontend/src/app.ts
+run_check 0 "アプリのコードの skip という名前の値は通す"
+
+seed
+add_line 'test.skip("x", () => {});' frontend/e2e/a.spec.mts
+run_check 1 "拡張子が mts のテストでも見つける"
+
+seed
+printf 'it(\n    "x",\n    {\n        timeout: 1000,\n    },\n    () => {},\n);\n' >frontend/src/options.test.ts
+commit_as_base
+sed -i 's/^        timeout: 1000,$/&\n        skip: isCI,/' frontend/src/options.test.ts
+run_check 1 "今あるテストの何行にも分けた設定に飛ばす値だけを足す変更を見つける"
+check_summary "frontend/src/options.test.ts:         skip: isCI," "足した行が報告される"
+
+seed
+printf 'it.skip("x", () => {\n    run(1);\n});\n' >frontend/src/skipped.test.ts
+commit_as_base
+sed -i 's/run(1)/run(2)/' frontend/src/skipped.test.ts
+run_check 0 "前から飛ばしてあるテストの、ほかの行だけを変える変更は通す"
+
+seed
+printf 'it.skip("x", () => {});\n' >frontend/src/skipped.test.ts
+commit_as_base
+git rm -q frontend/src/skipped.test.ts
+run_check 0 "飛ばしてあるテストのファイルを消す変更は通す"
+
+seed
+touch_unrelated
+printf '#!/usr/bin/env bash\nexit 2\n' >"$WORK/bin/perl"
+chmod +x "$WORK/bin/perl"
+mv "$WORK/bin/git" "$WORK/git.stub"
+run_check_broken_git 1 "飛ばす書き方を見つけるスクリプトが失敗したら素通りせず落とす"
+mv "$WORK/git.stub" "$WORK/bin/git"
+rm "$WORK/bin/perl"
+
 echo "--- 3. TypeScript 型チェック抑止 ---"
 seed
 add_ts_ignore
