@@ -1,0 +1,20 @@
+{
+  "kinds": [
+    {"id": "interrupted", "name": "所有者が作業を途中で止めた", "group": "やり直し", "by": "program"},
+    {"id": "hook-sent-back", "name": "返答の終わりのフックが返事を差し戻した", "group": "やり直し", "by": "program"},
+    {"id": "misread-request", "name": "依頼の取り違え", "group": "やり直し", "by": "read",
+     "definition": "所有者が、Claude が依頼か言葉の意味を違って受け取ったことを指摘しているか、「そうではなく」のように依頼を言い直している"},
+    {"id": "redo-asked", "name": "作ったもののやり直し", "group": "やり直し", "by": "read",
+     "definition": "所有者が、Claude が作ったもの(コード、文書、画面、Issue など)が違うか足りないとして、直すか作り直すよう求めている。Claude の返事の文の書き方だけへの指摘は入れない"},
+    {"id": "unchecked", "name": "確かめずに進めた", "group": "やり直し", "by": "read",
+     "definition": "所有者が、Claude が先に確かめるべきことを確かめずに答えたか進めたことを指摘しているか、Claude の答えの誤りを指摘している"},
+    {"id": "needless-question", "name": "尋ねなくてよいことで止まった", "group": "待たされた", "by": "read",
+     "definition": "直前の Claude の返事が、決まりか普通の判断で答えの決まることを尋ねるか、進めてよいかの了承だけを求めて止まっていて、所有者が「はい」「進めて」のようにそのまま認めている"},
+    {"id": "progress-asked", "name": "進み具合を尋ねられた", "group": "待たされた", "by": "read",
+     "definition": "所有者が、作業の進み具合か、止まっている理由か、遅い理由を尋ねているか、早くするよう求めている"},
+    {"id": "hard-to-read", "name": "文がわかりにくいという指摘", "group": "同じ指摘", "by": "read",
+     "definition": "所有者が、Claude の返事か文書の文が、わかりにくい、長い、読めないと指摘しているか、言葉の意味を尋ね直している"},
+    {"id": "said-before", "name": "前にも言われたことの指摘", "group": "同じ指摘", "by": "read",
+     "definition": "所有者が、前にも同じことを言ったか、決めたことや決まりが守られていないと指摘している"}
+  ]
+}
