@@ -78,7 +78,7 @@
 /backend/api/oapi-codegen.yaml                  @DogisRiki
 /backend/sqlc.yaml                              @DogisRiki
 
-# DBマイグレーション(人間ゲート: 承認前にローカルDBで適用・巻き戻しを確認する)
+# DBマイグレーション(人間ゲート: 承認前にローカルDBで適用を確認する)
 /backend/db/migrations/                         @DogisRiki
 
 # checkovの既知指摘の凍結データ(抑止リスト)

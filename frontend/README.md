@@ -44,13 +44,11 @@ src
 ```
 src/features/{feature-name}
 |
-+-- api         # 機能固有のAPIリクエストとAPI Hooks
-|
-+-- assets      # 機能固有の静的ファイル
-|
 +-- components  # 機能固有のコンポーネント
 |
-+-- hooks       # 機能固有のHooks
++-- constants   # 機能固有の定数
+|
++-- hooks       # 機能固有のHooks(APIを呼ぶHooksも含む)
 |
 +-- stores      # 機能固有の状態管理
 |
