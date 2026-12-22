@@ -103,8 +103,8 @@ Claude は、種類ごとの数と、出した PR と、起票した Issue と�
 
 1. Claude は、`list_scheduled_tasks` で、`keirekipro-weekly-retro` がすでにあるかを見る。あれば、登録済みであることと次に動く時刻を書いて終える
 2. Claude は、会話の作業フォルダが本体のフォルダでも worktree でも、`create_scheduled_task` を次の中身で呼ぶ
-   - `taskId`: `keirekipro-weekly-retro`、`title`: `KeirekiPro の週1回の振り返り`、`description`: `前の週の会話の記録を読み、開発の進め方を振り返る`
-   - `cronExpression`: `0 9 * * 1`
+   - `taskId`: `keirekipro-weekly-retro`、`title`: `KeirekiPro Weekly Retro`、`description`: `前の週の会話の記録を読み、開発の進め方を振り返る`
+   - `cronExpression`: `0 10 * * 1`
    - `prompt`: 次の文
 
      ```text
@@ -116,7 +116,7 @@ Claude は、種類ごとの数と、出した PR と、起票した Issue と�
      どれかが失敗したら、先へ進まず、何が失敗したかを書いて終えます。
      ```
 
-3. Claude は、ツールの出力に「saved in Auto mode」とあるかを見る。無ければ、許可を尋ねる画面で止まる設定なので、アプリの「Scheduled」でこのタスクを開き、権限の設定を Auto に変えて保存するよう、開発者に頼む
+3. Claude は、ツールの出力に「saved in Auto mode」とあるかを見る。無ければ、振り返りが許可を尋ねる画面で止まるので、Claude は、`doc/開発フロー/参加者セットアップ手順.md` の「権限を自動に変える」の手順を返事に全部写し、その操作を開発者に頼む。`update_scheduled_task` では権限の設定を変えられないためである
 4. Claude は、`list_scheduled_tasks` で次に動く時刻を確かめ、開発者に次のことを書く
-   - 毎週月曜の朝9時ごろに動くこと
+   - 毎週月曜の朝10時ごろに動くこと
    - その時刻に PC が眠っているかアプリが閉じていたときは、次にアプリを開いたあとに1回動くこと。7日より遅れた回は動かないこと
