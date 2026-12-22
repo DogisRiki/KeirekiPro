@@ -28,9 +28,11 @@ jobs:
   escape-hatch:
     name: escape-hatch
     runs-on: ubuntu-latest
+    # wait-script-tests.sh が結果を待つ上限の20分より長くする
+    timeout-minutes: 30
     # PR head から取得したスクリプトを実行するため、書き込み権限を持たせない。
     # pull-requests: read は、所有者の承認(レビュー)を読むのに使う。
-    # actions: read は、同じ実行のジョブ script-tests の結果と記録を読むのに使う
+    # actions: read は、ジョブ script-tests と shellcheck の結果と記録を読むのに使う
     permissions:
       actions: read
       contents: read
@@ -66,13 +68,6 @@ jobs:
       - name: Test release deploy gate
         run: node .github/scripts/tests/test-release-gate.mjs
 
-      - name: Lint shell scripts (shellcheck)
-        # ゲートの実体であるスクリプトを検査する。actionlintがshellcheckをかけるのは
-        # ワークフローの inline run: のみで、これらのファイルは対象外のため
-        run: |
-          git ls-files -z '*.sh' \
-            | xargs -0 docker run --rm -v "$PWD:/mnt" koalaman/shellcheck:v0.11.0
-
       - name: Check action pinning
         # ワークフローが参照するアクションがコミットSHAで固定されているかを検査する。
         # actionlintはこの形式を検査しないため、独立した検査として持つ
@@ -96,15 +91,19 @@ jobs:
       - name: Check labels file
         run: bash .github/scripts/sync-labels.sh --check
 
-      # 下のジョブ script-tests が並べて流すシェルのテストの結果を待つ。テストが1本でも落ちるか、
-      # テストが動かなければ、ここで失敗する。needs で待たない理由は wait-script-tests.sh の冒頭に書いた。
+      # 下のジョブ script-tests が並べて流すシェルのテストと、ジョブ shellcheck の結果を待つ。
+      # どれか1つでも落ちるか、動かなければ、ここで失敗する。
+      # レビューで動いた実行では、2つのジョブを流さず、同じコミットの pull_request の実行の結果を読む。
+      # 落ちた PR は、承認の操作のあとの実行でも緑にならない。
+      # needs で待たない理由と、読む実行の選び方は wait-script-tests.sh の冒頭に書いた。
       # 承認を待たずにテストの合否が出るよう、承認待ちで失敗するステップより前に置く。
       # 検知スクリプト check-escape-hatches.sh のテストもこの中にあるので、落ちれば下の検査は
       # 実行されない(fail-closed)
-      - name: Wait for script tests
+      - name: Wait for script tests and shellcheck
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/wait-script-tests.sh "$SCRIPT_TEST_SHARDS"
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/wait-script-tests.sh "$SCRIPT_TEST_SHARDS" shellcheck
 
       - name: Check owner approval
         id: approval
@@ -130,14 +129,15 @@ jobs:
   # 必須の検査には登録しない。結果は escape-hatch がまとめて合否を決める。
   # 組の数を変えるときは、matrix と、上の env の SCRIPT_TEST_SHARDS を一緒に変える。
   # SCRIPT_TEST_SHARDS より大きい番号の組は失敗し、小さい番号の組が無ければ escape-hatch が失敗する。
-  # pull_request_review のときも流す。流さないと、テストが落ちた PR でも、承認の操作のあとの
-  # 実行が escape-hatch を緑に上書きするためである。
+  # レビューで動いた実行では流さない。同じコミットの pull_request の実行の結果を、escape-hatch が読む(#1316)。
   # 監査や台帳などのスクリプトのテストは、ほかには定期の実行やマージのあとの実行の中でしか動かず、
   # .claude/ の下のテストは、どのワークフローでも動かない。壊れたスクリプトを main に入れないために、
   # PR の時点で流す。gh などは偽物に置き換えて走るため、権限もネットワークも使わない
   script-tests:
     name: script-tests ${{ matrix.shard }}
     runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 15
     permissions:
       contents: read
     strategy:
@@ -159,6 +159,30 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash .github/scripts/run-script-tests.sh "$SHARD" "$SCRIPT_TEST_SHARDS" "$BASE_SHA" "$HEAD_SHA"
+
+  # ゲートの実体であるシェルのスクリプトの検査。actionlint が shellcheck をかけるのは
+  # ワークフローの inline run: だけで、.sh のファイルは対象外のため、別に検査する。
+  # 1分ほどかかるので、escape-hatch のほかの検査と並べて動かす(#1316)。
+  # 必須の検査には登録しない。結果は escape-hatch が読んで合否を決める。
+  # レビューで動いた実行では流さない(script-tests と同じ)
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Lint shell scripts (shellcheck)
+        run: |
+          git ls-files -z '*.sh' \
+            | xargs -0 docker run --rm -v "$PWD:/mnt" koalaman/shellcheck:v0.11.0
 
   # どの会話の始めにも読み込まれる文書(ルートの CLAUDE.md など)の量の検査。
   # 上限は env の CLAUDE_MD_SIZE_LIMIT。合否はスクリプトが決める。required check に指定する
@@ -187,6 +211,7 @@ jobs:
   migration-label:
     name: migration-label
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: github.event_name == 'pull_request'
     # pull-requests: write は、PR にラベルを付けるのに使う
     permissions:
@@ -222,6 +247,7 @@ jobs:
   gitleaks:
     name: gitleaks
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: github.event_name == 'pull_request'
     # pull-requests: write は、PR のコミットの一覧を読み、見つけた秘密の情報の場所を
     # PR のコメントに書くのに使う

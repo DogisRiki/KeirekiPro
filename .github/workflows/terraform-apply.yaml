@@ -35,6 +35,7 @@ jobs:
   # (権限は doc/インフラ設計/手順書/手動作業手順.md の 4.3)。
   terraform-diff:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # 承認者を登録しない環境。main だけが使える
     environment: terraform-plan
     permissions:
@@ -160,6 +161,9 @@ jobs:
     needs: terraform-diff
     if: needs.terraform-diff.outputs.has_changes == 'true'
     runs-on: ubuntu-latest
+    # AWS の一時の認証は1時間で切れるので、適用が1時間を超えて続くことは無い。その前後の手順の分を足した長さにする。
+    # 適用の途中で止めると、状態の鍵のファイルが残る。承認を待つ時間は、この長さに入らない
+    timeout-minutes: 90
     # production environment を経由させることで、Settings に登録した承認者の
     # 承認が済むまでジョブが開始しない。開始前に止まるため、AWS の認証情報は
     # まだ発行されていない。本番の秘密も、承認が通ったこのジョブにだけ渡る。

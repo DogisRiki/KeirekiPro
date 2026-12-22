@@ -379,6 +379,17 @@ if want needs_log; then
         lacks "backend-go が ${c}: backend-go の記録を読まない" "--job 202" "$FAKE_LOG"
     done
 
+    # backend-go は通り、backend-mutation-diff だけが落ちた PR では、落ちた側の記録だけを渡す
+    runs_with_go success
+    jq '.[0].check_runs += [{id: 203, name: "backend-mutation-diff", started_at: "2026-11-20T00:00:00Z", conclusion: "failure"}]' \
+        "$FX/checkruns.json" >"$WORK/checkruns.mutation" && cp "$WORK/checkruns.mutation" "$FX/checkruns.json"
+    echo MUTATION-LOG-MARK >"$FX/log-203.txt"
+    run_mat dependabot 42 trigger 42 '["backend-test"]' ""
+    expect_ok "backend-mutation-diff だけが失敗"
+    expect_eq "backend-mutation-diff だけが失敗: 区切りの名前" "$(names)" \
+        "target|dependabot-pr|red-checks|log backend-test|log backend-mutation-diff"
+    has "backend-mutation-diff だけが失敗: 変異テストの記録" MUTATION-LOG-MARK "$MAT"
+
     runs_with_go ""
     run_mat dependabot 42 trigger 42 '["backend-test"]' ""
     expect_ok "backend-go の実行が無い"

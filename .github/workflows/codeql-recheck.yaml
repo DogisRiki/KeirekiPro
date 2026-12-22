@@ -53,6 +53,8 @@ jobs:
     # CodeQL のワークフローが緑で終わったときは、赤の codeql-complete は増えていないので動かない。
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
+    # 動かし直しの前に10分待つので、その分を含めた長さにする
+    timeout-minutes: 30
     # 実行が重なって、同じ実行を2回動かし直そうとするのを避ける。
     # 前の実行が終わるまで、あとから起動された実行は待つ。待つ実行は1つだけ残り、
     # それより前に待っていた実行は取り消される。

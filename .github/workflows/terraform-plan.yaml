@@ -14,6 +14,7 @@ jobs:
   # ジョブ単位のスキップは成功として報告されるため、ci.yaml と同じ方式にする。
   detect-terraform-changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     outputs:
@@ -45,6 +46,7 @@ jobs:
     needs: detect-terraform-changes
     if: needs.detect-terraform-changes.outputs.terraform_changed == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
 

@@ -2,8 +2,8 @@
 # =====================================================================
 # backend-test の判定(ci.yaml のまとめの仕事 backend-test から実行)
 #
-# 判定: 見分け backend_go と、仕事 backend-go の結果を、環境変数で受け取る。
-#   次のどれかに当たれば、::error::<理由> を出して exit 1(赤)。どれにも当たらなければ
+# 判定: 仕事 backend-go と backend-mutation-diff のそれぞれについて、動くはずかどうかの見分けと、
+#   仕事の結果を、環境変数で受け取る。仕事のどちらかが次のどれかに当たれば、::error::<理由> を出して exit 1(赤)。どれにも当たらなければ
 #   exit 0(緑)。
 #     1. 見分けが当たったのに、仕事が飛ばされた(skipped)
 #     2. 見分けが当たったのに、仕事の結果が success でない
@@ -13,17 +13,20 @@
 #   仕事の見分けが当たらないまま緑になってしまうためである。
 #
 # なぜ判定するか:
-#   必須の検査は backend-test で、backend の品質チェックは別の仕事 backend-go で動く。
-#   backend-go が失敗するか飛ばされたまま backend-test が緑になると、検査を通っていない
-#   変更が main に入る。3 は、見分けが当たらないときは ci.yaml の if で backend-go が
-#   飛ばされるはずなので、動いて失敗したときは、ci.yaml の条件の誤りとして止める。
+#   必須の検査は backend-test で、backend の品質チェックは別の仕事 backend-go(make check)と
+#   backend-mutation-diff(PR で変えた箇所の変異テスト)で動く。どちらかが失敗するか飛ばされたまま
+#   backend-test が緑になると、検査を通っていない変更が main に入る。
+#   3 は、見分けが当たらないときは ci.yaml の if で仕事が飛ばされるはずなので、動いて失敗したときは、ci.yaml の条件の誤りとして止める。
 #
 # 外部には問い合わせない。
 # テスト: .github/scripts/tests/test-backend-test-verdict.sh
 # 使い方: 次の環境変数を渡して backend-test-verdict.sh を呼ぶ
-#   BACKEND_GO: 見分けの値(true か false)
-#   GO_RESULT: 仕事の結果
+#   BACKEND_GO: backend-go の見分けの値(true か false)
+#   GO_RESULT: backend-go の結果
 #     (needs.backend-go.result の値。success、failure、cancelled、skipped のどれか)
+#   BACKEND_MUTATION: backend-mutation-diff の見分けの値(true か false。
+#     backend_go が当たった PR のときだけ true)
+#   MUTATION_RESULT: backend-mutation-diff の結果(値の種類は GO_RESULT と同じ)
 # =====================================================================
 set -uo pipefail
 
@@ -61,13 +64,14 @@ judge() {
             esac
             ;;
         *)
-            echo "::error::見分け ${flag_name} の値が true でも false でもありません(値: ${flag:-空})。見分けを出す仕事 detect-changes の結果を確かめてください"
+            echo "::error::見分け ${flag_name} の値が true でも false でもありません(値: ${flag:-空})。見分けのもとを出す仕事 detect-changes の結果を確かめてください"
             bad_input=1
             ;;
     esac
 }
 
 judge backend-go backend_go "${BACKEND_GO:-}" "${GO_RESULT:-}"
+judge backend-mutation-diff backend_mutation "${BACKEND_MUTATION:-}" "${MUTATION_RESULT:-}"
 
 if [ "$bad_input" = 1 ]; then
     echo "backend-test の判定: 見分けの値を読めないため、判定できませんでした。"

@@ -6,12 +6,12 @@
 #       gremlins(backend。make mutation-full)の mutation-report.json から
 #       スコアを計算し、固定タイトルのIssue「メトリクス台帳: mutationスコア」の
 #       本文の表に、測定方式と合わせて1行追記する。Issueが無ければ作成する。
-#       全件を測り直した回は、直前の全件の回との差とカバレッジを台帳のIssueに
-#       コメントし、所有者にメンションする。前回の結果を使った回(差分)は
+#       毎月最初の定期の回と手動の回は、前にコメントした回との差とカバレッジを台帳のIssueに
+#       コメントし、所有者にメンションする。ほかの週の定期の回は
 #       追記だけで、コメントしない。
 #
 # 終了コード:
-#   0 = 追記した(全件の回はコメントも済んだ。スコアを取得できなかった側は
+#   0 = 追記した(コメントする回はコメントも済んだ。スコアを取得できなかった側は
 #       「取得できず」として記録する)
 #   2 = 台帳に書けなかった・コメントできなかった(引数・環境変数の不足、APIの失敗)
 #   スコアやカバレッジの良し悪しは判定しない。しきい値とも比べない。
@@ -33,17 +33,18 @@
 #   止まった週と記録を忘れた週の区別が付かない。
 #   実例: frontend の Stryker は導入以来一度もレポートを出していなかった(#372)。
 #
-# なぜ測定方式を行ごとに残し、全件の回どうしで比べるのか:
-#   frontend の Stryker は、前回の結果を使える回は変更のあった部分だけを測り直す
-#   (差分)。差分の回のスコアは測り方が違うため、全件の回と並べて比べると
-#   差が測り方の違いを含んでしまう。比べる相手は、測定方式を持つ表の中の直前の
-#   全件の行に限る。backend の gremlins は毎回全件を測る。
+# なぜ測定方式を行ごとに残し、コメントした回どうしで比べるのか:
+#   差は、所有者が月に1回読むコメントに載せる。前の週の行と比べると、差は1週間の分だけになり、
+#   その前の3週間の変化がどのコメントにも載らない。そのため、比べる相手は、前にコメントした回の行に限り、
+#   ほかの週の行(full-weekly)は飛ばす。
+#   2026-12 までは、frontend が前回の結果を使い回して一部だけを測った回があり、その行の測定方式は
+#   「差分」である。測り方が違うので、比較に使わない(#1316 で、毎回すべてを測るようにした)。
 #   4列の古い表は測定方式を持たないため、比較に使わない。書き換えもしない。
 #
 # 台帳の本文:
 #   見出し「## 記録(Java 版の削除後)」の下の5列の表に追記する。本文にこの見出しが
 #   無ければ(Java 版を消す前の台帳)、末尾に見出しと表の頭を1回だけ足す。
-#   Java 版を消す前の2つの表も、測定方式を持つので、直前の全件の行を探すときに読む。
+#   Java 版を消す前の2つの表も、測定方式を持つので、比べる行を探すときに読む。
 #   見出し「## 記録(Go 版つき)」の下の6列の表は、backend の Go 版(gremlins)の列を
 #   backend の前回として読み、Java 版(PIT)の列は読まない。
 #   見出し「## 記録(測定方式つき)」の下の5列の表の行には gremlins の記録が無いので、
@@ -52,11 +53,9 @@
 #   表の頭と欄の数が合わない行を崩すためである。
 #
 # 測定方式(環境変数 MUTATION_MODE。mutation-report.yaml が決める):
-#   full-scheduled    全件(月初の定期)
-#   full-manual       全件(手動)
-#   full-no-previous  全件(前回の結果なし)。前回の Stryker の結果が見つからない・
-#                     取得に失敗した・frontend の job が出力を残さなかった回
-#   incremental       差分
+#   full-scheduled    全件(月初の定期)。コメントする
+#   full-manual       全件(手動)。コメントする
+#   full-weekly       全件(毎週の定期)。月初のほかの週の定期実行。コメントしない
 #
 # スコアの定義(各ツールの表示と同じ):
 #   frontend = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage)
@@ -74,8 +73,8 @@
 # 使い方: record-mutation-metrics.sh <mutation.json のパス> <gremlins の mutation-report.json のパス>
 #   ファイルが無い場合もパスは渡す(「取得できず」として記録する)
 #   環境変数 GH_TOKEN(必須) / GITHUB_REPOSITORY(必須) / GITHUB_REPOSITORY_OWNER(必須)
-#   GITHUB_RUN_ID(必須) / MUTATION_MODE(必須。上の4値)
-#   COVERAGE_FILE(任意。全件の回にコメントへ入れるカバレッジの Markdown。
+#   GITHUB_RUN_ID(必須) / MUTATION_MODE(必須。上の3値)
+#   COVERAGE_FILE(任意。コメントに入れるカバレッジの Markdown。
 #   collect-coverage.sh の出力。無い・空なら「取得できず」)
 #   GITHUB_SERVER_URL(任意) / GITHUB_OUTPUT(任意。上の出力の書き先) /
 #   NOW_EPOCH(テスト用の時刻固定)
@@ -94,25 +93,22 @@ for v in GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_RUN_ID MUTATI
     fi
 done
 
+WEEKLY_LABEL="全件(毎週の定期)"
 case "$MUTATION_MODE" in
 full-scheduled)
     MODE_LABEL="全件(月初の定期)"
-    FULL_REASON="月初の定期実行のため、frontend(Stryker)も前回の結果を使わずに全件を測り直しました。"
+    COMMENT_REASON="月初の定期実行のため、コメントします。"
     ;;
 full-manual)
     MODE_LABEL="全件(手動)"
-    FULL_REASON="手動の実行で全件を指定したため、frontend(Stryker)も前回の結果を使わずに全件を測り直しました。"
+    COMMENT_REASON="手動の実行のため、コメントします。"
     ;;
-full-no-previous)
-    MODE_LABEL="全件(前回の結果なし)"
-    FULL_REASON="frontend(Stryker)の差分の測定に使う前回の結果が無かった(見つからない、または取得に失敗した)ため、全件を測り直しました。"
-    ;;
-incremental)
-    MODE_LABEL="差分"
-    FULL_REASON=""
+full-weekly)
+    MODE_LABEL="$WEEKLY_LABEL"
+    COMMENT_REASON=""
     ;;
 *)
-    echo "::error::MUTATION_MODE は full-scheduled / full-manual / full-no-previous / incremental のいずれかで指定してください: ${MUTATION_MODE}"
+    echo "::error::MUTATION_MODE は full-scheduled / full-manual / full-weekly のいずれかで指定してください: ${MUTATION_MODE}"
     exit 2
     ;;
 esac
@@ -131,7 +127,7 @@ UNAVAILABLE="取得できず"
 HEADING="## 記録(Java 版の削除後)"
 TABLE_HEADER="| 実行日(UTC) | 測定方式 | backend(gremlins) | frontend(Stryker) | 実行 |"
 TABLE_SEPARATOR="|---|---|---|---|---|"
-# Java 版を消す前の2つの見出し。この下の表は、直前の全件の行を探すときだけ読む
+# Java 版を消す前の2つの見出し。この下の表は、比べる行を探すときだけ読む
 GO_HEADING="## 記録(Go 版つき)"
 MODE_HEADING="## 記録(測定方式つき)"
 
@@ -223,7 +219,7 @@ echo "追記する行: ${row}"
 {
     echo "mutation testing のスコアの記録。\`mutation-report.yaml\` が実行のたびに1行追記する(#334)。"
     echo "人が編集しない。スコアの定義と測定方式は \`.github/scripts/record-mutation-metrics.sh\` の冒頭を参照する。"
-    echo "全件を測り直した回は、直前の全件の回との差をこのIssueにコメントする。"
+    echo "毎月最初の定期の回と手動の回は、前にコメントした回との差をこのIssueにコメントする。"
     echo ""
     echo "$HEADING"
     echo ""
@@ -235,7 +231,7 @@ if ! number=$(ledger_find_or_create "$TITLE" "${WORKDIR}/initial.md" ""); then
     exit 2
 fi
 
-# --- 本文の読み取り(見出しの有無と、直前の全件の行) ------------------------------
+# --- 本文の読み取り(見出しの有無と、比べる行) ------------------------------
 if ! body=$(gh api "repos/${REPO}/issues/${number}" --jq '.body // ""' 2>/dev/null); then
     echo "::error::台帳のIssue #${number} の本文を取得できませんでした。"
     exit 2
@@ -269,7 +265,8 @@ while IFS= read -r line || [ -n "$line" ]; do
         continue
         ;;
     esac
-    if [ "$section" = now ] && [[ "$line" =~ $row5_re ]] && [[ "${BASH_REMATCH[2]}" == 全件* ]]; then
+    if [ "$section" = now ] && [[ "$line" =~ $row5_re ]] && [[ "${BASH_REMATCH[2]}" == 全件* ]] &&
+        [ "${BASH_REMATCH[2]}" != "$WEEKLY_LABEL" ]; then
         prev_date="${BASH_REMATCH[1]}"
         prev_backend="${BASH_REMATCH[3]}"
         prev_frontend="${BASH_REMATCH[4]}"
@@ -313,16 +310,16 @@ if [ -n "${GITHUB_OUTPUT:-}" ]; then
     echo "missing=${missing:-none}" >>"$GITHUB_OUTPUT"
 fi
 
-# --- 全件の回のコメント ------------------------------------------------------------
-if [ "$MUTATION_MODE" = "incremental" ]; then
-    echo "差分の回のため、コメントしません。"
+# --- コメント ------------------------------------------------------------
+if [ "$MUTATION_MODE" = "full-weekly" ]; then
+    echo "月初のほかの週の定期実行のため、コメントしません。"
     exit 0
 fi
 
 if [ -n "$prev_date" ]; then
-    prev_heading="前回の全件(${prev_date})"
+    prev_heading="前回(${prev_date})"
 else
-    prev_heading="前回の全件"
+    prev_heading="前回"
     prev_backend="記録なし"
     prev_frontend="記録なし"
 fi
@@ -338,15 +335,15 @@ fi
 # 1行目は説明の文にする(ledger_comment が1行目の頭にメンションを付けるため、
 # 表から始めると表として表示されない)。
 {
-    echo "mutation スコアの全件の測定を記録しました(${today}、${MODE_LABEL})。直前の全件の回と比べた差は次のとおりです。"
+    echo "mutation スコアの全件の測定を記録しました(${today}、${MODE_LABEL})。前にコメントした回と比べた差は次のとおりです。"
     echo ""
     echo "| | 今回 | ${prev_heading} | 差 |"
     echo "|---|---|---|---|"
     echo "| backend(gremlins) | ${backend} | ${prev_backend} | $(format_diff "$backend" "$prev_backend") |"
     echo "| frontend(Stryker) | ${frontend} | ${prev_frontend} | $(format_diff "$frontend" "$prev_frontend") |"
     echo ""
-    echo "全件になった理由: ${FULL_REASON}backend(gremlins)は毎回全件を測ります。"
-    echo "差は、台帳の「${HEADING#\#\# }」と「${GO_HEADING#\#\# }」と「${MODE_HEADING#\#\# }」の表の直前の全件の行との比較です。差分の回と、測定方式の列ができる前の行は比べません。backend は、test efficacy(gremlins の Test efficacy)で比べます。「${GO_HEADING#\#\# }」の表の行は Go 版の列と比べ、Java 版(PIT)の列は使いません。"
+    echo "${COMMENT_REASON}frontend(Stryker)と backend(gremlins)は、どちらも毎週、全件を測ります。"
+    echo "差は、台帳の「${HEADING#\#\# }」と「${GO_HEADING#\#\# }」と「${MODE_HEADING#\#\# }」の表にある、前にコメントした回の行との比較です。月初のほかの週の回と、差分の回と、測定方式の列ができる前の行は比べません。backend は、test efficacy(gremlins の Test efficacy)で比べます。「${GO_HEADING#\#\# }」の表の行は Go 版の列と比べ、Java 版(PIT)の列は使いません。"
     echo ""
     echo "### カバレッジ"
     echo ""

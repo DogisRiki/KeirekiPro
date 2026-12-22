@@ -98,8 +98,8 @@ api() {
 }
 
 # 結論を読むジョブの記録も渡す必須の検査の名前の配列。
-#   backend-test はテストを動かさず、backend-go の結果を読んで合否を出すので、backend-test の記録には
-#   「backend-go の結果が success ではありません」の1行しか無く、落ちたテストの名前と理由が無い。
+#   backend-test はテストを動かさず、backend-go と backend-mutation-diff の結果を読んで合否を出すので、
+#   backend-test の記録には「backend-go の結果が success ではありません」の1行しか無く、落ちたテストの名前と理由が無い。
 #   Claude が赤の原因を知れるよう、この配列の検査が赤のときは、lib の CAF_RERUN_NEEDS がその検査に挙げるジョブのうち、
 #   失敗で終わったジョブの記録も渡す。codeql-complete の analyze の記録を渡すかは決めていないので、入れない
 LOG_NEEDS_CHECKS='["backend-test"]'
