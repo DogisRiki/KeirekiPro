@@ -34,7 +34,7 @@ use Digest::SHA ();
 
 # 抜き出し方を変えたら上げる。.pos の版の番号が違う記録の鍵は、最初から読み直す
 # 過去の行の結果が変わらない変え方(履歴が足されてから効く line_branch の読み替えなど)では上げない
-use constant EXTRACT_VERSION => 4;
+use constant EXTRACT_VERSION => 5;
 
 my $JSON = JSON::PP->new->utf8->canonical;
 
@@ -1004,20 +1004,15 @@ sub abs_path_of {
 }
 
 # Bash のコマンドの文字列から、ファイルを読むコマンド(%READ_CMDS)の引数のファイルの場所を、絶対の場所にして返す。
-# 区切り(改行 && || ; | & 括弧)ごとに単語に分け、引用符をくくりとして読み、cd の行き先を追う。
-# リダイレクトの後ろの単語、ヒアドキュメントの本文、sed のスクリプト、head と tail の -n -c の値は場所にしない
+# cd の行き先を追う。sed のスクリプト、head と tail の -n -c の値は場所にしない
 sub bash_read_paths {
     my ($cmd, $cwd) = @_;
-    my ($dir, @words, @paths, @heredoc) = ($cwd);
-    my $word = qr/((?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^ \t\n;&|<>()'"\\])+)/s;
-    my $flush = sub {
-        my @w = splice @words;
-        shift @w while @w && $w[0] =~ /\A(?:then|do|else|time|!|\{|[A-Za-z_][A-Za-z0-9_]*=.*)\z/s;
-        my ($c, @a) = @w;
-        return unless defined $c;
-        if ($c eq 'cd') { $dir = @a == 1 ? abs_path_of($dir, $a[0]) : undef; return }
-        return unless $READ_CMDS{$c};
-        return if $c eq 'sed' && grep { /\A-[A-Za-z]*i|\A--in-place/ } @a;
+    my ($dir, @paths) = ($cwd);
+    for my $w (bash_commands($cmd)) {
+        my ($c, @a) = @$w;
+        if ($c eq 'cd') { $dir = @a == 1 ? abs_path_of($dir, $a[0]) : undef; next }
+        next unless $READ_CMDS{$c};
+        next if $c eq 'sed' && grep { /\A-[A-Za-z]*i|\A--in-place/ } @a;
         my $script = $c eq 'sed' && !grep { /\A-[ef]\z|\A--(?:expression|file)/ } @a;
         while (defined(my $w = shift @a)) {
             if ($w =~ /\A-./) {
@@ -1027,6 +1022,21 @@ sub bash_read_paths {
             if ($script) { $script = 0; next }
             push @paths, abs_path_of($dir, $w);
         }
+    }
+    return @paths;
+}
+
+# Bash のコマンドの文字列を、区切り(改行 && || ; | & 括弧)ごとのコマンドに分け、コマンドごとの単語の配列にして返す。
+# 引用符をくくりとして読む。コマンドの名前の前の変数の代入と then などの語、リダイレクトの後ろの単語、
+# ヒアドキュメントの本文は、単語に入れない
+sub bash_commands {
+    my ($cmd) = @_;
+    my (@words, @cmds, @heredoc);
+    my $word = qr/((?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^ \t\n;&|<>()'"\\])+)/s;
+    my $flush = sub {
+        my @w = splice @words;
+        shift @w while @w && $w[0] =~ /\A(?:then|do|else|time|!|\{|[A-Za-z_][A-Za-z0-9_]*=.*)\z/s;
+        push @cmds, \@w if @w;
     };
     pos($cmd) = 0;
     while (pos($cmd) < length $cmd) {
@@ -1051,23 +1061,33 @@ sub bash_read_paths {
         }
     }
     $flush->();
-    return @paths;
+    return @cmds;
 }
 
-# 受け持ちの出来事。結果が失敗でないときだけ、結果を読んだときに書く
+# 受け持ちの出来事(recv)と、PR を作った出来事(pr_create)の配列。結果が失敗でないときだけ、結果を読んだときに書く
 # コマンドの文字列は、出来事の形を見るためだけに読み、書かない
-sub shell_event {
+sub shell_events {
     my ($cmd) = @_;
-    return undef unless defined $cmd;
+    return [] unless defined $cmd;
+    my @ev;
     if ($cmd =~ /session\.sh[ \t]+(check-start|claim|takeover)[ \t]+#?(\d{1,9})(?![\w-])([^\n;&|]*)/) {
         my ($how, $n, $rest) = ($1, $2, $3);
         my $branch;
         if ($rest =~ /--branch(?:[ \t]+|=)(["']?)([A-Za-z0-9._\/-]{1,200})\1(?![^ \t])/) {
             $branch = $2;
         }
-        return { k => 'recv', how => $how, issue => $n + 0, branch => $branch };
+        push @ev, { k => 'recv', how => $how, issue => $n + 0, branch => $branch };
     }
-    return undef;
+    # 文字列の全部を単語に分けるのは遅いので、当たりうるコマンドだけを分ける
+    push @ev, { k => 'pr_create' } if $cmd =~ /\bgh[ \t]+pr[ \t]+create\b/ && grep { is_pr_create($_) } bash_commands($cmd);
+    return \@ev;
+}
+
+# 単語に分けたコマンドが、PR を作る gh pr create か。使い方を出すだけの形と、作らずに試す形は当てない
+sub is_pr_create {
+    my ($w) = @_;
+    return 0 unless @$w >= 3 && join(' ', @$w[0 .. 2]) eq 'gh pr create';
+    return !grep { /\A(?:-h|--help|--dry-run)\z/ } @$w[3 .. $#$w];
 }
 
 # 道具の結果の行から、道具の行と結果の行を作る
@@ -1091,7 +1111,7 @@ sub result_rows {
         push @rows, { k => 'result', ts => $ts, id => $id, err => $b->{is_error} ? JSON::PP::true : JSON::PP::false,
             job => $job, job_kind => $job_kind };
         next if !$call || $b->{is_error};
-        push @rows, { %{ $call->{ev} }, ts => $call->{ts} } if $call->{ev};
+        push @rows, map { +{ %$_, ts => $call->{ts} } } @{ $call->{ev} };
         # 別に起こしたセッションの識別子は、結果の文から探すためだけに読み、ほかは書かない
         if ($call->{spawn}) {
             my %child;
@@ -1115,7 +1135,7 @@ sub tool_call {
     my $bg = $in->{run_in_background};
     $bg = JSON::PP::is_bool($bg) ? ($bg ? 1 : 0) : (defined $bg && !ref $bg && $bg eq 'true');
     return { ts => $ts, id => $id, kind => $kind, cat => wait_category($kind, $cmd),
-        bg => $bg ? JSON::PP::true : JSON::PP::false, ev => shell_event($cmd),
+        bg => $bg ? JSON::PP::true : JSON::PP::false, ev => shell_events($cmd),
         spawn => $name eq 'mcp__ccd_session__start_session' };
 }
 
