@@ -78,6 +78,10 @@ const loadApp = async (measurementId: string) => {
 
 type LoadedApp = Awaited<ReturnType<typeof loadApp>>;
 
+// 画面のファイルは、初めて読み込むときに時間がかかる。PC が重いと、読み込みがテストの制限の時間を超えて失敗するので、
+// テストを始める前に1度読み込んでおく
+await loadApp("");
+
 const openApp = ({ AppProvider, routes }: LoadedApp, path: string) => {
     const router = createMemoryRouter(routes as RouteObject[], { initialEntries: [path] });
     const Wrapper = ({ children }: { children: ReactNode }) => <AppProvider>{children}</AppProvider>;

@@ -10,8 +10,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/httpapi/middleware"
 )
 
-// authResponse は、認証の操作の応答である。生成した応答の型は Set-Cookie を1つしか書けないので、
-// Set-Cookie を2つ以上書く認証の操作は、この型で答える。この型は、認証の操作の応答のインタフェースを満たす。
+// 生成した応答の型は Set-Cookie を1つしか書けないので、Set-Cookie を2つ以上書く認証の操作は、この型で答える。
 type authResponse struct {
 	status int
 	// cookies は、Set-Cookie の値である。この順に書く。
@@ -62,7 +61,6 @@ func authRedirect(location string, cookies ...string) authResponse {
 	return authResponse{status: http.StatusFound, cookies: cookies, location: location}
 }
 
-// 2つのトークンは、値が無いときも null として書く。
 type verifyEmailBody struct {
 	Result                   string  `json:"result"`
 	PasswordResetToken       *string `json:"passwordResetToken"`

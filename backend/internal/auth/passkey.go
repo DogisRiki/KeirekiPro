@@ -74,7 +74,6 @@ type PasskeyOptions struct {
 	Ceremony string
 }
 
-// passkeyUser は、go-webauthn に渡す利用者である。
 type passkeyUser struct {
 	id uuid.UUID
 	// name は、端末のパスキーの一覧に出る名前である。
@@ -118,7 +117,7 @@ func (s *Service) webAuthn() (*wa.WebAuthn, error) {
 	return w, nil
 }
 
-// beginPasskeyCreation は、パスキーの作成を始める。u.credentials に入れたパスキーを持つ端末は、作成を断る。
+// u.credentials に入れたパスキーを持つ端末は、作成を断る。
 func (s *Service) beginPasskeyCreation(ctx context.Context, kind passkeyCeremonyKind, u passkeyUser, binding string) (PasskeyOptions, error) {
 	w, err := s.webAuthn()
 	if err != nil {
@@ -144,8 +143,6 @@ func (s *Service) beginPasskeyCreation(ctx context.Context, kind passkeyCeremony
 	return s.storePasskeyCeremony(ctx, passkeyCeremony{Kind: kind, UserID: u.id, Binding: binding, Session: *session}, creation.Response)
 }
 
-// finishPasskeyCreation は、ブラウザが作ったパスキー credential を確かめる。
-// 記録が無いときと、確かめに通らないときは、どちらも MessageWebAuthnRegistrationFailed で断る。
 func (s *Service) finishPasskeyCreation(
 	ctx context.Context, ceremony string, kind passkeyCeremonyKind, u passkeyUser, binding string, credential []byte, userAgent string,
 ) (newPasskey, error) {
@@ -212,7 +209,6 @@ func (s *Service) storePasskeyCeremony(ctx context.Context, c passkeyCeremony, p
 	return PasskeyOptions{PublicKey: options, Ceremony: value}, nil
 }
 
-// takePasskeyCeremony は、始まりの記録を読むと同時に消す。使い道が kind と違う記録は、見つからないとする。
 func (s *Service) takePasskeyCeremony(ctx context.Context, value string, kind passkeyCeremonyKind) (passkeyCeremony, bool, error) {
 	if value == "" {
 		return passkeyCeremony{}, false, nil
@@ -287,7 +283,7 @@ func credentialsOf(rows []sqlcgen.UserPasskey) []wa.Credential {
 	return credentials
 }
 
-// recordPasskeyUse は、使ったパスキー used の署名の回数と最終利用日時を書く。確かめている間に消されたパスキーなら偽を返す。
+// 確かめている間に消されたパスキーなら偽を返す。
 //
 // 署名の回数が増えていないと、同じパスキーの写しが別の端末にある疑いがある。ただし、回数を数えない端末や同期の遅れでも
 // 起きるので、断らずに警告のログだけを残す。
@@ -378,7 +374,6 @@ func (s *Service) LoginWithPasskey(ctx context.Context, ceremony string, credent
 	return s.issueSession(ctx, user.ID, user.Roles, user.TokenVersion)
 }
 
-// findPasskeyAccount は、パスキーに残した利用者の ID のバイト列から、利用者とパスキーを読む。
 func (s *Service) findPasskeyAccount(ctx context.Context, userHandle []byte) (account, []sqlcgen.UserPasskey, bool, error) {
 	id, err := uuid.FromBytes(userHandle)
 	if err != nil {
@@ -395,7 +390,7 @@ func (s *Service) findPasskeyAccount(ctx context.Context, userHandle []byte) (ac
 	return user, rows, true, nil
 }
 
-// passkeyUserName は、端末のパスキーの一覧に出す名前を選ぶ。メールアドレスもユーザー名も無い利用者には、サイトの名前を使う。
+// 端末のパスキーの一覧に出す名前を返す。
 func (s *Service) passkeyUserName(email, username pgtype.Text) string {
 	for _, v := range []pgtype.Text{email, username} {
 		if v.Valid && notBlank(v.String) {

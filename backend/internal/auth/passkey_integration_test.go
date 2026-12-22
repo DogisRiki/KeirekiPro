@@ -19,7 +19,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// insertPasskeyAccount は、確認済みで、パスワードを持たず、パスキーを1つ持つ利用者を足す。
 func insertPasskeyAccount(t *testing.T, s *Service, roles ...string) (uuid.UUID, *softKey) {
 	t.Helper()
 	id := insertAccount(t, testAccount{email: uniqueEmail(), verified: true, roles: roles, version: 3})

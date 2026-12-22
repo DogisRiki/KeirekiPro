@@ -2,11 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { addAuthenticator, CHALLENGE, creationOptions, readClientData, requestOptions } from "./passkeys";
 
-/**
- * パスキーでのログインと、ログインの前後のパスキーの登録を、ブラウザの本物の処理を通して確かめる
- *
- * スモークテストと同じく、バックエンドを起動せず、page.route で API の答えを作る。
- */
+/** スモークテストと同じく、バックエンドを起動せずに、ブラウザの本物の処理を通して確かめる */
 
 type Reply = { status?: number; json?: unknown };
 
@@ -98,7 +94,6 @@ test.describe("パスキー", () => {
         });
         await page.goto("/login");
         await expect(page.getByLabel("メールアドレス", { exact: true })).toHaveCount(0);
-        // 登録済みのパスキーを、画面の外で認証器に作っておく
         const registeredId = await page.evaluate(async (rpId) => {
             const created = (await navigator.credentials.create({
                 publicKey: {
@@ -178,7 +173,6 @@ test.describe("パスキー", () => {
         await expect(page).toHaveURL(/\/passkey\/register$/);
         await expect(page.getByText("管理者は、パスキーの登録が必要です。")).toBeVisible();
         await expect(page.getByRole("button", { name: "あとで登録する", exact: true })).toHaveCount(0);
-        // 登録しないままほかの画面を開いても、ログイン画面に戻される
         await page.goto("/resume/list");
         await expect(page).toHaveURL(/\/login$/);
 

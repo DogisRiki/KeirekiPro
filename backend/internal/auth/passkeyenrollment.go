@@ -15,7 +15,6 @@ import (
 )
 
 // このファイルは、ログインしていない利用者が、登録用のトークンでパスキーを登録する処理を扱う。
-// トークンの記録は、キー passkey-enrollment:<トークン> に JSON で10分置く。
 // 記録には世代の番号を入れるので、パスワードの再設定やパスキーの登録でログインの状態を無効にすると、前のトークンも使えなくなる。
 
 const (
@@ -53,11 +52,7 @@ func (s *Service) issuePasskeyEnrollment(ctx context.Context, userID uuid.UUID, 
 	return token, nil
 }
 
-// checkPasskeyEnrollment は、トークンの記録と利用者を読み、今も登録に使えるかを確かめる。使えなければ
-// MessageInvalidEnrollmentLink で断る。
-//
 // 管理者は、メールのリンクやパスワードの再設定からは登録できない。管理者のメールを読める人に、管理者の権限を渡さないためである。
-// 管理者の登録用のトークンも、パスキーを登録したあとは使えない。
 func (s *Service) checkPasskeyEnrollment(ctx context.Context, q *sqlcgen.Queries, token string) (passkeyEnrollment, StoredUser, error) {
 	invalid := errBusiness(MessageInvalidEnrollmentLink)
 	text, ok, err := s.getText(ctx, passkeyEnrollmentKeyPrefix+token)
@@ -89,7 +84,6 @@ func (s *Service) RequestPasskeyEnrollment(ctx context.Context, email string) er
 	return s.requestMail(ctx, email, "passkey_enrollment_mail_failed", s.sendPasskeyEnrollment)
 }
 
-// sendPasskeyEnrollment は、確認済みの一般の利用者に、登録のリンクのメールを送る。ほかの利用者には何も送らない。
 func (s *Service) sendPasskeyEnrollment(ctx context.Context, email string) error {
 	a, found, err := s.findAccountByEmail(ctx, email)
 	if err != nil || !found || !a.EmailVerified {
@@ -153,10 +147,14 @@ func (s *Service) CompletePasskeyEnrollment(ctx context.Context, token, ceremony
 		if err != nil {
 			return err
 		}
-		if err := q.DeleteUserPasskeys(ctx, u.Row.ID); err != nil {
-			return wrapPasskeyDelete(err)
+		deleted, err := deleteAllPasskeys(ctx, q, e.UserID)
+		if err != nil {
+			return err
 		}
 		if err := s.addPasskey(ctx, q, &u, p); err != nil {
+			return err
+		}
+		if err := s.sendPasskeyDeletedMail(ctx, u.Row, deleted, s.dbNow()); err != nil {
 			return err
 		}
 		version, err = s.endSessions(ctx, q, e.UserID)
@@ -174,7 +172,6 @@ func (s *Service) CompletePasskeyEnrollment(ctx context.Context, token, ceremony
 	return s.issueSession(ctx, e.UserID, u.Roles, version)
 }
 
-// addPasskey は、パスキーの行を足し、パスワードを消して、登録したことをメールで知らせる。
 // パスワードを残すと、盗まれたパスワードでログインされるので、パスキーと一緒に持たせない。
 // 2段階認証はパスワードのログインのための設定なので、一緒に無効にする。
 func (s *Service) addPasskey(ctx context.Context, q *sqlcgen.Queries, u *StoredUser, p newPasskey) error {
@@ -191,7 +188,6 @@ func (s *Service) addPasskey(ctx context.Context, q *sqlcgen.Queries, u *StoredU
 	return s.sendPasskeyRegisteredMail(ctx, u.Row, p.name, now)
 }
 
-// endSessions は、世代の番号を上げ、ログインを続けるための値をすべて消して、上げたあとの番号を返す。
 func (s *Service) endSessions(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) (int64, error) {
 	if err := s.BumpTokenVersion(ctx, q, userID); err != nil {
 		return 0, err

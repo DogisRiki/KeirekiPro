@@ -5,7 +5,7 @@ import { Button } from "@/components/ui";
 
 export interface PasskeyRegistrationActionsProps {
     onRegister: () => void;
-    /** 登録しないで進むボタン。無いときは登録のボタンだけを出す */
+    /** 登録しないで進むボタン */
     secondary?: { label: string; onClick: () => void };
     loading?: boolean;
 }

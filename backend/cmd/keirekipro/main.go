@@ -22,7 +22,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/DogisRiki/KeirekiPro/backend"
@@ -135,45 +134,60 @@ func dispatch(ctx context.Context, args []string, d deps) int {
 // すでに ADMIN を持つ利用者のときも、何も変えずに0を返す。利用者が居ないとき、利用者がパスキーを登録していないとき、
 // どこかが失敗したときは、役割を付けずに、理由をログに書いて1を返す。メールアドレスはログに書かない。
 func runGrantAdmin(ctx context.Context, d deps, email string) int {
-	return runWithPool(ctx, d, "grant_admin_failed", func(pool *pgxpool.Pool, logger *slog.Logger) int {
-		result, err := auth.GrantAdmin(ctx, pool, email)
-		if err != nil {
-			return fail(logger, "grant_admin_failed", "管理者の役割を付けられません", err)
-		}
-		logger.Info("admin_granted", slog.String("user.id", result.UserID.String()), slog.Bool("granted", result.Granted))
-		return 0
-	})
-}
-
-// runRevokeAdmin は、アプリの利用者でデータベースにつなぎ、メールアドレスが email の利用者から役割 ADMIN とパスキーを外して
-// 0を返す。ADMIN を持たない利用者のときも、何も変えずに0を返す。利用者が居ないときと、どこかが失敗したときは、
-// 何も変えずに、理由をログに書いて1を返す。メールアドレスはログに書かない。
-func runRevokeAdmin(ctx context.Context, d deps, email string) int {
-	return runWithPool(ctx, d, "revoke_admin_failed", func(pool *pgxpool.Pool, logger *slog.Logger) int {
-		result, err := auth.RevokeAdmin(ctx, pool, email)
-		if err != nil {
-			return fail(logger, "revoke_admin_failed", "管理者の役割を外せません", err)
-		}
-		logger.Info("admin_revoked", slog.String("user.id", result.UserID.String()), slog.Bool("revoked", result.Revoked))
-		return 0
-	})
-}
-
-// runWithPool は、アプリの利用者でデータベースにつないで f を動かす。つなぐまでの失敗は、名前が failure のログに書いて1を返す。
-func runWithPool(ctx context.Context, d deps, failure string, f func(*pgxpool.Pool, *slog.Logger) int) int {
 	logger := newLogger(d.stdout, "")
 	env, db, err := config.LoadDatabase(ctx, d.lookup)
 	if err != nil {
-		return fail(logger, failure, "設定を読めません", err)
+		return fail(logger, "grant_admin_failed", "設定を読めません", err)
 	}
 	logger = newLogger(d.stdout, string(env))
 
 	pool, err := database.Open(ctx, db)
 	if err != nil {
+		return fail(logger, "grant_admin_failed", "データベースにつなげません", err)
+	}
+	defer pool.Close()
+
+	result, err := auth.GrantAdmin(ctx, pool, email)
+	if err != nil {
+		return fail(logger, "grant_admin_failed", "管理者の役割を付けられません", err)
+	}
+	logger.Info("admin_granted", slog.String("user.id", result.UserID.String()), slog.Bool("granted", result.Granted))
+	return 0
+}
+
+// runRevokeAdmin は、アプリの利用者でデータベースにつなぎ、メールアドレスが email の利用者から役割 ADMIN とパスキーを外し、
+// パスキーを消したことを本人にメールで知らせて0を返す。ADMIN を持たない利用者のときも、何も変えずに0を返す。
+// 利用者が居ないときと、どこかが失敗したときは、何も変えずに、理由をログに書いて1を返す。メールアドレスはログに書かない。
+func runRevokeAdmin(ctx context.Context, d deps, email string) int {
+	const failure = "revoke_admin_failed"
+	logger := newLogger(d.stdout, "")
+	cfg, err := config.Load(ctx, d.lookup)
+	if err != nil {
+		return fail(logger, failure, "設定を読めません", err)
+	}
+	logger = newLogger(d.stdout, string(cfg.Env))
+
+	pool, err := database.Open(ctx, cfg.Database)
+	if err != nil {
 		return fail(logger, failure, "データベースにつなげません", err)
 	}
 	defer pool.Close()
-	return f(pool, logger)
+	clients, err := d.newAWS(ctx, cfg.AWS)
+	if err != nil {
+		return fail(logger, failure, "AWS のクライアントを作れません", err)
+	}
+	templates, err := d.mailTemplates()
+	if err != nil {
+		return fail(logger, failure, "メールのひな形のファイルを読めません", err)
+	}
+
+	service := auth.New(auth.Deps{Pool: pool, SES: clients.SES, App: cfg.App, MailTemplates: templates})
+	result, err := service.RevokeAdmin(ctx, email)
+	if err != nil {
+		return fail(logger, failure, "管理者の役割を外せません", err)
+	}
+	logger.Info("admin_revoked", slog.String("user.id", result.UserID.String()), slog.Bool("revoked", result.Revoked))
+	return 0
 }
 
 // runMigrate は、データベースの管理者でつなぎ、表の形の履歴を確かめ、まだ当てていないマイグレーションを版の順に当て、

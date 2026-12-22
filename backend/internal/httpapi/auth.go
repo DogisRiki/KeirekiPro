@@ -307,8 +307,8 @@ func (h *authHandlers) redirectURI(ctx context.Context) string {
 	return "http://" + requestInfo(ctx).host + auth.OIDCCookiePath
 }
 
-// authRequestInfo は、要求の Host と Accept の行と Cookie と User-Agent である。Google と GitHub の操作の受け口は Host と Cookie を、
-// 設定を付けない出力の受け口は Accept の行を、パスキーを登録する受け口は、パスキーの名前を付けるために User-Agent を使う。
+// Google と GitHub の操作の受け口は Host と Cookie を、設定を付けない出力の受け口は Accept の行を、
+// パスキーを登録する受け口は、パスキーの名前を付けるために User-Agent を使う。
 type authRequestInfo struct {
 	host      string
 	accept    []string
@@ -327,9 +327,8 @@ func (i authRequestInfo) cookie(name string) (string, bool) {
 
 type authRequestKey struct{}
 
-// authRequestMiddleware は、生成したコードの中間処理である。要る操作のときだけ、要求の Host と Accept の行と Cookie と
-// User-Agent を context に入れる。生成した要求の型は Host と Accept と User-Agent を持たず、名前に state の入る Cookie を
-// 仕様書の引数に書けないので、この中間処理で渡す。
+// 生成した要求の型は Host と Accept と User-Agent を持たず、名前に state の入る Cookie を仕様書の引数に書けないので、
+// この中間処理で渡す。
 func authRequestMiddleware(f gen.StrictHandlerFunc, operationID string) gen.StrictHandlerFunc {
 	switch operationID {
 	case "StartOidcAuthorization", "HandleOidcCallback", "StartOidcReauthentication", "ExportResume",

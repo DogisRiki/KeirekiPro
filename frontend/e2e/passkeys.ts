@@ -50,7 +50,7 @@ export const addAuthenticator = async (page: Page): Promise<void> => {
     });
 };
 
-/** clientDataJSON から、ブラウザが署名の対象にしたチャレンジと画面の宛先を読む */
+/** clientDataJSON の中身は、ブラウザが署名の対象にした値である */
 export const readClientData = (clientDataJSON: string): { type: string; challenge: string; origin: string } =>
     JSON.parse(Buffer.from(clientDataJSON, "base64url").toString("utf8")) as {
         type: string;

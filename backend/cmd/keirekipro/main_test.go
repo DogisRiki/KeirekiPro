@@ -632,8 +632,30 @@ func TestGrantAdmin_LogsFailureReason(t *testing.T) {
 	}
 }
 
-// 入口の revoke-admin の動きが、管理者の役割とパスキーを外し、受け口を開かずに0で終わることを確かめる。
-// もう一度動かしても0で終わり、どちらのログにもメールアドレスを書かないことも確かめる。
+func fakeSES(t *testing.T) (string, func() []url.Values) {
+	t.Helper()
+	var mu sync.Mutex
+	var got []url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			t.Errorf("SES への要求を読めません: %v", err)
+		}
+		mu.Lock()
+		got = append(got, r.PostForm)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/xml")
+		_, _ = w.Write([]byte(`<SendEmailResponse><SendEmailResult><MessageId>id</MessageId></SendEmailResult></SendEmailResponse>`))
+	}))
+	t.Cleanup(server.Close)
+	return server.URL, func() []url.Values {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(got)
+	}
+}
+
+// 入口の revoke-admin の動きが、管理者の役割とパスキーを外し、消したパスキーを本人にメールで知らせ、受け口を開かずに
+// 0で終わることを確かめる。もう一度動かしても、メールを送らずに0で終わり、どちらのログにもメールアドレスを書かないことも確かめる。
 func TestRevokeAdmin_RemovesAdminRoleAndPasskeys(t *testing.T) {
 	const email = "lost-admin@example.com"
 	name := newDatabase(t)
@@ -645,9 +667,17 @@ func TestRevokeAdmin_RemovesAdminRoleAndPasskeys(t *testing.T) {
 	if code := newHarness(t, env).runOnce(t, "grant-admin", email); code != 0 {
 		t.Fatalf("管理者の役割を付ける終了コード = %d, want 0", code)
 	}
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET email_verified_at = now() WHERE id = $1::uuid`, id); err != nil {
+		t.Fatalf("メールアドレスを確認済みにできません: %v", err)
+	}
+	endpoint, sent := fakeSES(t)
 
 	for i, wantRevoked := range []bool{true, false} {
 		h := newHarness(t, env)
+		h.deps.newAWS = func(ctx context.Context, opts awsclient.Options) (awsclient.Clients, error) {
+			opts.Endpoint = endpoint
+			return awsclient.New(ctx, opts)
+		}
 		if code := h.runOnce(t, "revoke-admin", email); code != 0 {
 			t.Fatalf("%d回目の終了コード = %d, want 0: %s", i+1, code, h.logs.String())
 		}
@@ -671,6 +701,16 @@ func TestRevokeAdmin_RemovesAdminRoleAndPasskeys(t *testing.T) {
 		if passkeys != 0 {
 			t.Errorf("%d回目のあとのパスキーの数 = %d, want 0", i+1, passkeys)
 		}
+		mails := sent()
+		if len(mails) != 1 {
+			t.Fatalf("%d回目のあとのメールの送り出し = %d 回, want 1回目に送った1回", i+1, len(mails))
+		}
+		if to, subject := mails[0].Get("Destination.ToAddresses.member.1"), mails[0].Get("Message.Subject.Data"); to != email || !strings.Contains(subject, "パスキー削除") {
+			t.Errorf("メール = 宛先 %q 件名 %q, want %s 宛てのパスキー削除のお知らせ", to, subject, email)
+		}
+		if from := mails[0].Get("Source"); from != "no-reply@keirekipro.click" {
+			t.Errorf("メールの送り主 = %q, want no-reply@keirekipro.click", from)
+		}
 	}
 }
 
@@ -679,21 +719,30 @@ func TestRevokeAdmin_RemovesAdminRoleAndPasskeys(t *testing.T) {
 func TestRevokeAdmin_LogsFailureReason(t *testing.T) {
 	const missing = "missing@example.com"
 	name := newDatabase(t)
+	broken := errors.New("壊れた部品")
 	for _, tt := range []struct {
 		name   string
-		change func(t *testing.T, env map[string]string)
+		change func(t *testing.T, env map[string]string, d *deps)
 		reason string
 	}{
-		{"環境の名前が誤り", func(_ *testing.T, env map[string]string) { env["KEIREKIPRO_ENV"] = "staging" }, "設定を読めません"},
-		{"データベースにつなげない", func(t *testing.T, env map[string]string) {
+		{"環境の名前が誤り", func(_ *testing.T, env map[string]string, _ *deps) { env["KEIREKIPRO_ENV"] = "staging" }, "設定を読めません"},
+		{"データベースにつなげない", func(t *testing.T, env map[string]string, _ *deps) {
 			env["DB_HOST"], env["DB_PORT"] = "127.0.0.1", closedPort(t)
 		}, "データベースにつなげません"},
-		{"登録されていない", func(*testing.T, map[string]string) {}, "管理者の役割を外せません: " + auth.ErrGrantAdminUserNotFound.Error()},
+		{"AWS のクライアントを作れない", func(_ *testing.T, _ map[string]string, d *deps) {
+			d.newAWS = func(context.Context, awsclient.Options) (awsclient.Clients, error) {
+				return awsclient.Clients{}, broken
+			}
+		}, "AWS のクライアントを作れません: 壊れた部品"},
+		{"メールのひな形のファイルを読めない", func(_ *testing.T, _ map[string]string, d *deps) {
+			d.mailTemplates = func() (fs.FS, error) { return nil, broken }
+		}, "メールのひな形のファイルを読めません: 壊れた部品"},
+		{"登録されていない", func(*testing.T, map[string]string, *deps) {}, "管理者の役割を外せません: " + auth.ErrGrantAdminUserNotFound.Error()},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			env := testEnv(t, name)
-			tt.change(t, env)
 			h := newHarness(t, env)
+			tt.change(t, env, &h.deps)
 			assertFailed(t, h, h.runOnce(t, "revoke-admin", missing), "revoke_admin_failed", tt.reason)
 			if strings.Contains(h.logs.String(), missing) {
 				t.Errorf("メールアドレスをログに書きました: %s", h.logs.String())

@@ -7,9 +7,7 @@ import { SetEmailForm, useSetEmail } from "@/features/user";
 import { useUserAuthStore } from "@/stores";
 import { isReauthenticationRequired } from "@/utils";
 
-/**
- * 本人確認は、この画面へ移る前にユーザー設定で済ませる。期限が切れていたら、ユーザー設定に戻す
- */
+/** 本人確認は、この画面へ移る前にユーザー設定で済ませる */
 export const SetEmailContainer = () => {
     const [email, setEmail] = useState("");
     const { user } = useUserAuthStore();

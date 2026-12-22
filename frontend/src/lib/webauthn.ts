@@ -6,10 +6,7 @@ import type {
     PasskeyRequestOptions,
 } from "@/lib/api/generated/keirekiProAPI.schemas";
 
-/**
- * ブラウザでのパスキーの作成か署名が終わらなかったときに投げる誤り。
- * 利用者の取り消しと時間切れと端末の失敗は、ブラウザが同じ NotAllowedError で知らせるので見分けられない
- */
+/** 利用者の取り消しと時間切れと端末の失敗は、ブラウザが同じ NotAllowedError で知らせるので見分けられない */
 export class PasskeyCeremonyError extends Error {
     readonly cause: unknown;
 

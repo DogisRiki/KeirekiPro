@@ -16,7 +16,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// startRegistration は、パスキーの追加を始めて新しいパスキーを作り、始まりの記録の値と応答を返す。
 func startRegistration(t *testing.T, s *Service, id uuid.UUID, reauth string) (string, []byte) {
 	t.Helper()
 	options, err := s.StartPasskeyRegistration(t.Context(), id, reauth)

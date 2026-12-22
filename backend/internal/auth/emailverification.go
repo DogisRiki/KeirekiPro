@@ -305,9 +305,7 @@ func (s *Service) completeEmailVerification(ctx context.Context, c emailVerifica
 	}
 }
 
-// createVerifiedUser は、ID が userID で、確認済みのメールアドレスと役割 USER とパスキー p を持つ利用者を保存し、
-// 世代の番号の行を 0 で足し、登録の完了と、パスキーを登録したことのメールを送る。メールはトランザクションの中で送るので、送れなければ足した行をすべて取り消す。
-// 管理者からの重要な連絡でないメールを受け取るかどうかは、登録の途中の記録 r の AdminMailOptOut から決める。
+// メールはトランザクションの中で送るので、送れなければ足した行をすべて取り消す。
 func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, email, username string, p newPasskey, r registrationRequest) error {
 	now := s.dbNow()
 	id := pgtype.UUID{Bytes: userID, Valid: true}

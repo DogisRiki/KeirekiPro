@@ -36,8 +36,7 @@ var (
 	errOIDCUnverified     = errors.New("auth: 確認の済んでいないアカウントには連携をつながない")
 	errOIDCAccountChanged = errors.New("auth: ログインの途中でアカウントが変わった")
 	errOIDCAdmin          = errors.New("auth: 管理者は Google か GitHub でログインできない")
-	// errOIDCOtherAccount は、確かめ直しで、利用者につないでいないアカウントでログインしたことを表す。
-	errOIDCOtherAccount = errors.New("auth: 連携していないアカウントで確かめ直そうとした")
+	errOIDCOtherAccount   = errors.New("auth: 連携していないアカウントで確かめ直そうとした")
 )
 
 // OIDCCallbackResult は、Google か GitHub から戻ったあとの処理の結果である。
@@ -109,8 +108,6 @@ func (s *Service) HandleOIDCCallback(
 	return OIDCCallbackResult{Location: s.deps.App.FrontendBaseURL + "/resume/list", Session: tokens}
 }
 
-// handleOIDCReauthentication は、連携先での確かめ直しから戻ったあとの処理を行う。state の記録は、結果によらず消す。
-// 画面には、続ける操作か failed を、/user の reauthentication の項目で渡す。
 func (s *Service) handleOIDCReauthentication(
 	ctx context.Context, r oidcReauthentication, code, state, errParam *string, browserValue, redirectURI string,
 ) OIDCCallbackResult {
@@ -139,7 +136,7 @@ func (s *Service) oidcCallback(
 	return s.oidcLogin(ctx, provider, info)
 }
 
-// fetchOIDCCallbackUser は、戻ってきた値を確かめ、コードを交換して、連携先の小文字の名前と利用者の情報を返す。
+// 戻り値の文字列は、連携先の小文字の名前である。
 func (s *Service) fetchOIDCCallbackUser(
 	ctx context.Context, code, state, errParam *string, browserValue, redirectURI string,
 ) (string, oidcUserInfo, error) {

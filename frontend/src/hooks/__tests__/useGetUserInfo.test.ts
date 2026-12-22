@@ -42,14 +42,14 @@ describe("useGetUserInfo", () => {
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
     });
 
-    it("成功時はAPIが呼び出され、データが返され、画面が出している誤りを消さないこと", async () => {
+    it("成功時はエラーストアをクリアし、APIが呼び出され、データが返されること", async () => {
         vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(mockUser));
 
         const { result } = renderHook(() => useGetUserInfo(), { wrapper });
 
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-        expect(useErrorMessageStore.getState().clearErrors).not.toHaveBeenCalled();
+        expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(1);
 
         expect(readRequest(protectedFetch)).toEqual({
             url: "/api/users/me",

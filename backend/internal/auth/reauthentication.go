@@ -15,11 +15,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// このファイルは、ログイン中の利用者が本人かを確かめ直す処理を扱う。ログインの状態を盗んだ人が、自分のパスキーを足したり、
-// 自分のメールアドレスを設定したりして、アカウントを乗っ取ることを防ぐ。
-// 確かめ直した記録は、キー reauthentication:<値> に JSON で10分置き、値を Cookie に入れる。
-// 記録には世代の番号を入れるので、ほかの端末を含めてログインの状態を無効にすると、記録も使えなくなる。
-
 const (
 	// ReauthenticationCookieName は、本人を確かめ直した記録の値を入れる Cookie の名前である。
 	ReauthenticationCookieName = "reauthentication"
@@ -39,7 +34,6 @@ const (
 	reauthenticationFailuresLifetime = 24 * time.Hour
 )
 
-// reauthenticationScope は、確かめ直した記録で何ができるかである。
 type reauthenticationScope string
 
 const (
@@ -75,8 +69,6 @@ func (s *Service) issueReauthentication(ctx context.Context, userID uuid.UUID, v
 	return value, nil
 }
 
-// checkReauthentication は、value が userID の今の世代の番号で作られ、scopes のどれかの記録かを確かめる。
-// そうでなければ 403 で断る。
 func (s *Service) checkReauthentication(ctx context.Context, q *sqlcgen.Queries, value string, userID uuid.UUID, scopes ...reauthenticationScope) error {
 	if value == "" {
 		return errReauthenticationRequired()
@@ -301,7 +293,7 @@ func hasProvider(u StoredUser, name string) bool {
 	})
 }
 
-// findOIDCReauthentication は、state の記録が確かめ直しのものかを調べる。ログインの記録なら偽を返す。
+// ログインの記録なら偽を返す。
 func (s *Service) findOIDCReauthentication(ctx context.Context, state string) (oidcReauthentication, bool, error) {
 	text, ok, err := s.getText(ctx, oidcReauthenticationKeyPrefix+state)
 	if err != nil || !ok {
@@ -315,7 +307,6 @@ func (s *Service) findOIDCReauthentication(ctx context.Context, state string) (o
 	return r, true, nil
 }
 
-// finishOIDCReauthentication は、連携先でログインしたアカウントが、利用者につないだアカウントと同じかを確かめ、
 // Cookie の reauthentication に入れる値を返す。
 func (s *Service) finishOIDCReauthentication(ctx context.Context, r oidcReauthentication, provider string, info oidcUserInfo) (string, error) {
 	q := sqlcgen.New(s.deps.Pool)

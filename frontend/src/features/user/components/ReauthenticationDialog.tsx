@@ -189,9 +189,7 @@ export interface ReauthenticationDialogProps extends StepProps {
     purpose: ReauthenticationPurpose;
 }
 
-/**
- * 本人確認の方法は backend と同じ順で選ぶ。パスキー、パスワード、連携先のアカウントの順に、持っているものを使う
- */
+/** 本人確認の方法は backend と同じ順で選ぶ */
 export const ReauthenticationDialog = ({ user, purpose, onClose, onVerified }: ReauthenticationDialogProps) => {
     const [codeSent, setCodeSent] = useState(false);
 

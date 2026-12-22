@@ -101,15 +101,13 @@ func (q *Queries) InsertUserPasskey(ctx context.Context, arg InsertUserPasskeyPa
 }
 
 const listUserPasskeys = `-- name: ListUserPasskeys :many
-
 SELECT id, user_id, credential_id, public_key, algorithm, sign_count, transports, aaguid, backup_eligible, backup_state, name, created_at, last_used_at
 FROM user_passkeys
 WHERE user_id = $1
 ORDER BY created_at, id
 `
 
-// 時刻は、呼ぶ側が渡す。
-// 登録した順に返す。同じ時刻に登録したものの順を毎回同じにするため、id も並べる条件に足す。
+// 同じ時刻に登録したものの順を毎回同じにするため、id も並べる条件に足す。
 func (q *Queries) ListUserPasskeys(ctx context.Context, userID pgtype.UUID) ([]UserPasskey, error) {
 	rows, err := q.db.Query(ctx, listUserPasskeys, userID)
 	if err != nil {

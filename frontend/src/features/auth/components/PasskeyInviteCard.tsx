@@ -6,9 +6,6 @@ export interface PasskeyInviteCardProps {
     loading?: boolean;
 }
 
-/**
- * パスワードを使っている利用者にパスキーの登録を勧める案内。登録しないで進める
- */
 export const PasskeyInviteCard = ({ onRegister, onSkip, loading }: PasskeyInviteCardProps) => (
     <AuthCard
         title="パスキーの登録"

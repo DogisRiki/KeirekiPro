@@ -142,7 +142,6 @@ func (k *softKey) credential(t *testing.T, response map[string]any) []byte {
 	})
 }
 
-// verifiedPasskey は、利用者 id のために作り、確かめ終えたパスキーを返す。
 func verifiedPasskey(t *testing.T, s *Service, id uuid.UUID, k *softKey) newPasskey {
 	t.Helper()
 	u := passkeyUser{id: id, name: "taro"}
@@ -157,7 +156,6 @@ func verifiedPasskey(t *testing.T, s *Service, id uuid.UUID, k *softKey) newPass
 	return p
 }
 
-// addSoftKey は、利用者 id にパスキーの行を足す。パスワードは変えない。
 func addSoftKey(t *testing.T, s *Service, id uuid.UUID) *softKey {
 	t.Helper()
 	k := newSoftKey(t)
@@ -177,7 +175,7 @@ func passkeysOf(t *testing.T, id uuid.UUID) []sqlcgen.UserPasskey {
 	return rows
 }
 
-// registrationInput は、登録のリンクで作成を始めてパスキーを作り、登録の仕上げに渡す値を返す。使えないリンクなら、パスキーを作らない。
+// 使えないリンクなら、パスキーを作らない。
 func registrationInput(t *testing.T, s *Service, token, username string) CompleteRegistrationInput {
 	t.Helper()
 	options, _, err := s.StartRegistrationPasskey(t.Context(), token, username)
@@ -191,7 +189,7 @@ func registrationInput(t *testing.T, s *Service, token, username string) Complet
 	return in
 }
 
-// insertPasskeyRow は、利用者 id にパスキーの行を足す。端末の応答を使わないので、足したパスキーではログインできない。
+// 端末の応答を使わないので、足したパスキーではログインできない。
 func insertPasskeyRow(t *testing.T, id uuid.UUID) {
 	t.Helper()
 	credentialID := uuid.New()

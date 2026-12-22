@@ -8,9 +8,7 @@ import { createPasskey, PasskeyCeremonyError } from "@/lib/webauthn";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
 import type { User } from "@/types";
 
-/**
- * ログイン中の利用者のパスキーを登録する。登録するとパスワードが消えるので、利用者の情報も取り直す
- */
+/** 登録するとパスワードが消えるので、利用者の情報も取り直す */
 export const useRegisterPasskey = () => {
     const { updateUserInfo } = useUserAuthStore();
     const { setNotification } = useNotificationStore();

@@ -104,7 +104,6 @@ func (h *authHandlers) CompletePasskeyEnrollment(
 	return authNoBody(http.StatusNoContent, h.withSession(s, h.usedCeremony())...), nil
 }
 
-// withSession は、ログインの状態の値 s があるときだけ、cookies の前にログインの状態の Cookie を足す。
 func (h *authHandlers) withSession(s auth.SessionTokens, cookies ...string) []string {
 	if s.AccessToken == "" {
 		return cookies
@@ -247,13 +246,11 @@ func (h *authHandlers) StartOidcReauthentication(
 		auth.OIDCCookie(start, h.secure, h.now())), nil
 }
 
-// publicKey は、値が無いときも null として書く。
 type registrationPasskeyBody struct {
 	Result    string          `json:"result"`
 	PublicKey json.RawMessage `json:"publicKey"`
 }
 
-// passkeyRegistrationToken は、値が無いときも null として書く。
 type passkeyTokenBody struct {
 	PasskeyRegistrationToken *string `json:"passkeyRegistrationToken"`
 }

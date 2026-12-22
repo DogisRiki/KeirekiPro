@@ -102,10 +102,6 @@ func (s *Service) logMailFailure(ctx context.Context, name string, err error, st
 	s.deps.Logger.LogAttrs(ctx, slog.LevelError, name, logging.ErrorAttr(err, stack))
 }
 
-// sendPasswordReset は、確認済みのアカウントなら、再設定の値を10分置き、再設定のリンクのメールを利用者のメールアドレスに送る。
-// パスワードの無いアカウントなら、代わりにパスキーの登録のリンクのメールを送る。
-// 確認の済んでいないアカウントなら、代わりに目的 PASSWORD_RESET の確認のメールを、申し込んだメールアドレスに送る。
-// アカウントが無ければ、何も送らない。
 func (s *Service) sendPasswordReset(ctx context.Context, email string) error {
 	a, found, err := s.findAccountByEmail(ctx, email)
 	if err != nil || !found {

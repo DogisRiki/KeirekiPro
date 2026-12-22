@@ -157,7 +157,6 @@ func newAddress(t *testing.T, e verificationEnv, id uuid.UUID) string {
 	return address
 }
 
-// reauthenticated は、id の利用者が本人を確かめ直した記録を足し、その値を返す。
 func reauthenticated(t *testing.T, client redis.UniversalClient, id uuid.UUID, scope string) string {
 	t.Helper()
 	value := uuid.NewString()

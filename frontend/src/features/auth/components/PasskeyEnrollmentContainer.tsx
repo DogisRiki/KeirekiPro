@@ -12,9 +12,6 @@ import {
 } from "@/features/auth";
 import { isPasskeySupported } from "@/lib/webauthn";
 
-/**
- * 再登録のメールのリンクから開く画面
- */
 export const PasskeyEnrollmentContainer = () => {
     const { token = "" } = useParams<{ token: string }>();
     const { isPending, error } = useVerifyPasskeyEnrollment(token);

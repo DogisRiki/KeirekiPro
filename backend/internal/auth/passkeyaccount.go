@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,9 +14,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// このファイルは、ログイン中の利用者のパスキーの追加と削除を扱う。どちらも、先に本人を確かめ直していなければ断る。
-
-// checkPasskeyRegistration は、利用者が本人を確かめ直していて、上限までパスキーを持っていないかを確かめる。
 func (s *Service) checkPasskeyRegistration(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, reauth string) (StoredUser, []sqlcgen.UserPasskey, error) {
 	u, err := loadStoredUserOr(ctx, q, userID, errCredentialsNotFound(MessageInvalidAccess))
 	if err != nil {
@@ -131,7 +129,7 @@ func (s *Service) DeletePasskey(ctx context.Context, userID uuid.UUID, reauth st
 		if err != nil {
 			return wrapPasskeyDelete(err)
 		}
-		if err := s.sendPasskeyDeletedMail(ctx, u.Row, name, s.dbNow()); err != nil {
+		if err := s.sendPasskeyDeletedMail(ctx, u.Row, []string{name}, s.dbNow()); err != nil {
 			return err
 		}
 		roles = u.Roles
@@ -150,7 +148,21 @@ func wrapPasskeyDelete(err error) error {
 	return fmt.Errorf("auth: パスキーの行を消せない: %w", err)
 }
 
-// 通知は、確認の済んだメールアドレスがある利用者にだけ送る。
+func deleteAllPasskeys(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]string, error) {
+	rows, err := loadPasskeys(ctx, q, userID)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(rows))
+	for i, r := range rows {
+		names[i] = r.Name
+	}
+	if err := q.DeleteUserPasskeys(ctx, pgtype.UUID{Bytes: userID, Valid: true}); err != nil {
+		return nil, wrapPasskeyDelete(err)
+	}
+	return names, nil
+}
+
 func (s *Service) sendPasskeyRegisteredMail(ctx context.Context, u sqlcgen.UpsertUserParams, name string, at pgtype.Timestamp) error {
 	if !u.Email.Valid || !u.EmailVerifiedAt.Valid {
 		return nil
@@ -158,14 +170,13 @@ func (s *Service) sendPasskeyRegisteredMail(ctx context.Context, u sqlcgen.Upser
 	return s.sendMail(ctx, u.Email.String, passkeyRegisteredMail(s.deps.App, mailUserName(u.Username), name, at.Time))
 }
 
-func (s *Service) sendPasskeyDeletedMail(ctx context.Context, u sqlcgen.UpsertUserParams, name string, at pgtype.Timestamp) error {
-	if !u.Email.Valid || !u.EmailVerifiedAt.Valid {
+func (s *Service) sendPasskeyDeletedMail(ctx context.Context, u sqlcgen.UpsertUserParams, names []string, at pgtype.Timestamp) error {
+	if len(names) == 0 || !u.Email.Valid || !u.EmailVerifiedAt.Valid {
 		return nil
 	}
-	return s.sendMail(ctx, u.Email.String, passkeyDeletedMail(s.deps.App, mailUserName(u.Username), name, at.Time))
+	return s.sendMail(ctx, u.Email.String, passkeyDeletedMail(s.deps.App, mailUserName(u.Username), strings.Join(names, "、"), at.Time))
 }
 
-// mailUserName は、メールの宛名を選ぶ。ユーザー名をまだ付けていない利用者には「ユーザー」と書く。
 func mailUserName(username pgtype.Text) string {
 	if username.Valid && notBlank(username.String) {
 		return username.String

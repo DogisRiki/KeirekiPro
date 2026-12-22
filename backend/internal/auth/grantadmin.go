@@ -30,6 +30,7 @@ type GrantAdminResult struct {
 }
 
 // GrantAdmin は、メールアドレスが email の利用者に、役割 ADMIN を付ける。メールアドレスは、ログインと同じく、そのまま照らす。
+// 役割を付けたら、それまでのログインの状態をすべて使えなくする。Google と GitHub でログインした状態のまま、管理者の操作をさせないためである。
 //   - すでに ADMIN を持つ利用者なら、何も変えずに Granted を偽で返す
 //   - 利用者が居ないときは ErrGrantAdminUserNotFound を、パスキーが無いときは ErrGrantAdminNeedsPasskey を返し、何も変えない
 //
@@ -56,6 +57,11 @@ func GrantAdmin(ctx context.Context, pool *pgxpool.Pool, email string) (GrantAdm
 	}
 	if err := q.InsertUserRole(ctx, sqlcgen.InsertUserRoleParams{UserID: id, RoleName: adminRole}); err != nil {
 		return GrantAdminResult{}, fmt.Errorf("auth: 役割を付けられない: %w", err)
+	}
+	if err := q.IncrementTokenVersion(ctx, sqlcgen.IncrementTokenVersionParams{
+		UserID: id, UpdatedAt: pgtype.Timestamp{Time: time.Now().In(japanZone), Valid: true},
+	}); err != nil {
+		return GrantAdminResult{}, fmt.Errorf("auth: ログインの状態を使えなくできない: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return GrantAdminResult{}, fmt.Errorf("auth: トランザクションを確定できない: %w", err)
@@ -104,45 +110,47 @@ type RevokeAdminResult struct {
 // RevokeAdmin は、メールアドレスが email の利用者から、役割 ADMIN とパスキーをすべて外し、ログインの状態をすべて使えなくする。
 // パスキーをすべて失った管理者は、画面からもメールからも登録し直せない。この処理で一般の利用者に戻してから、本人が
 // メールのリンクで登録し直し、GrantAdmin で役割を付け直す。利用者が居ないときは ErrGrantAdminUserNotFound を返す。
+// 消したパスキーは、本人にメールで知らせる。メールを送れないときは、何も変えずに誤りを返す。
 // GrantAdmin と同じく、返す誤りにメールアドレスを書かない。
-func RevokeAdmin(ctx context.Context, pool *pgxpool.Pool, email string) (RevokeAdminResult, error) {
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return RevokeAdminResult{}, fmt.Errorf("auth: トランザクションを始められない: %w", err)
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	q := sqlcgen.New(tx)
-	rows, err := lockUserByEmail(ctx, q, email)
+func (s *Service) RevokeAdmin(ctx context.Context, email string) (RevokeAdminResult, error) {
+	var result RevokeAdminResult
+	err := s.inTransaction(ctx, func(q *sqlcgen.Queries) error {
+		rows, err := lockUserByEmail(ctx, q, email)
+		if err != nil {
+			return err
+		}
+		id := rows[0].UID
+		result.UserID = id.Bytes
+		if !hasAdminRole(rows) {
+			return nil
+		}
+		result.Revoked = true
+		if err := q.DeleteUserRoles(ctx, id); err != nil {
+			return fmt.Errorf("auth: 役割を外せない: %w", err)
+		}
+		for _, r := range rows {
+			if !r.RName.Valid || r.RName.String == adminRole {
+				continue
+			}
+			if err := q.InsertUserRole(ctx, sqlcgen.InsertUserRoleParams{UserID: id, RoleName: r.RName.String}); err != nil {
+				return fmt.Errorf("auth: 残す役割を付け直せない: %w", err)
+			}
+		}
+		deleted, err := deleteAllPasskeys(ctx, q, id.Bytes)
+		if err != nil {
+			return err
+		}
+		if err := s.BumpTokenVersion(ctx, q, id.Bytes); err != nil {
+			return err
+		}
+		u, err := loadStoredUserOr(ctx, q, id.Bytes, ErrGrantAdminUserNotFound)
+		if err != nil {
+			return err
+		}
+		return s.sendPasskeyDeletedMail(ctx, u.Row, deleted, s.dbNow())
+	})
 	if err != nil {
 		return RevokeAdminResult{}, err
 	}
-	id := rows[0].UID
-	result := RevokeAdminResult{UserID: id.Bytes}
-	if !hasAdminRole(rows) {
-		return result, nil
-	}
-	if err := q.DeleteUserRoles(ctx, id); err != nil {
-		return RevokeAdminResult{}, fmt.Errorf("auth: 役割を外せない: %w", err)
-	}
-	for _, r := range rows {
-		if !r.RName.Valid || r.RName.String == adminRole {
-			continue
-		}
-		if err := q.InsertUserRole(ctx, sqlcgen.InsertUserRoleParams{UserID: id, RoleName: r.RName.String}); err != nil {
-			return RevokeAdminResult{}, fmt.Errorf("auth: 残す役割を付け直せない: %w", err)
-		}
-	}
-	if err := q.DeleteUserPasskeys(ctx, id); err != nil {
-		return RevokeAdminResult{}, fmt.Errorf("auth: パスキーを消せない: %w", err)
-	}
-	if err := q.IncrementTokenVersion(ctx, sqlcgen.IncrementTokenVersionParams{
-		UserID: id, UpdatedAt: pgtype.Timestamp{Time: time.Now().In(japanZone), Valid: true},
-	}); err != nil {
-		return RevokeAdminResult{}, fmt.Errorf("auth: ログインの状態を使えなくできない: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return RevokeAdminResult{}, fmt.Errorf("auth: トランザクションを確定できない: %w", err)
-	}
-	result.Revoked = true
 	return result, nil
 }

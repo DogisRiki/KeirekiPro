@@ -21,12 +21,11 @@ func mustReauthenticate(t *testing.T, s *Service, id uuid.UUID, version int64, s
 	return value
 }
 
-// providerUserRow は、確認済みのメールアドレスを持ち、パスワードの無い利用者の行の値を返す。
 func providerUserRow(email string) userRow {
 	return userRow{Email: someText(email), Username: someText("taro"), CreatedAt: oldStamp, UpdatedAt: oldStamp, EmailVerifiedAt: oldStamp}
 }
 
-// insertGoogleUser は、パスワードもパスキーも無く、Google のアカウント sub だけでログインする、世代の番号が3の利用者を足す。
+// 足す利用者の世代の番号は3である。
 func insertGoogleUser(t *testing.T, sub string, roles ...string) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
@@ -186,7 +185,6 @@ func TestReauthenticateWithPassword(t *testing.T) {
 	_, err = s.ReauthenticateWithPassword(ctx, id, javaSamplePhrase)
 	wantPasswordError(t, err, msgPhraseLocked)
 
-	// パスワードを変えると、0から数え直す
 	execSQL(t, `UPDATE users SET password = $2 WHERE id = $1::uuid`, id.String(), hashOf(t, "Changed-Phrase-2"))
 	if got, err := s.ReauthenticateWithPassword(ctx, id, "Changed-Phrase-2"); err != nil || got.Reauthentication == "" {
 		t.Errorf("変えたあとの ReauthenticateWithPassword = %+v, %v, want 確かめ直した記録", got, err)
@@ -376,7 +374,6 @@ func TestStartOIDCReauthentication_Refuses(t *testing.T) {
 	wantClearSessionError(t, err, MessageInvalidAccess)
 }
 
-// TestHandleOIDCCallback_ReauthenticationReadError は、確かめ直しの記録を読めないときに、ログインとして続けないことを確かめる。
 // TestHandleOIDCCallback_ReauthenticationReadError は、確かめ直しの記録を読めないときに、ログインとして続けないことを確かめる。
 func TestHandleOIDCCallback_ReauthenticationReadError(t *testing.T) {
 	random, _, _ := oidcLoginRandom()

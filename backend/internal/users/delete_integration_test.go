@@ -63,12 +63,10 @@ func newDeleteEnv(t *testing.T, store S3Client) deleteEnv {
 	}
 }
 
-// accountRows は、退会で消す12の表に足した、1人の利用者の行の ID である。
 type accountRows struct {
 	user, resume, project, career, certification, portfolio, snsPlatform, selfPromotion uuid.UUID
 }
 
-// accountTables は、退会で消す12の表と、accountRows の ID で行を数える問い合わせである。
 var accountTables = []struct {
 	name  string
 	query string

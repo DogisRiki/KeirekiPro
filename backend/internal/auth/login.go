@@ -123,7 +123,6 @@ func (s *Service) finishPasswordLogin(ctx context.Context, user account) (LoginR
 	return LoginResult{Session: session, Reauthentication: reauth}, nil
 }
 
-// needsAdminPasskey は、管理者がパスキーをまだ登録していないかを返す。登録するまで、ログインの状態を持たせない。
 func needsAdminPasskey(roles []string, hasPasskey bool) bool {
 	return !hasPasskey && slices.Contains(roles, adminRole)
 }

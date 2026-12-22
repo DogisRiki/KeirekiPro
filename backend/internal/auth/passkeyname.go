@@ -30,7 +30,6 @@ var (
 	}
 )
 
-// passkeyName は、登録に使った端末とブラウザから、「Windows の Chrome」の形のパスキーの名前を作る。
 // User-Agent は利用者が自由に送れる値なので、そのまま名前に入れず、決まった語だけを使う。
 func passkeyName(userAgent string) string {
 	device, browser := firstName(userAgent, passkeyDevices), firstName(userAgent, passkeyBrowsers)

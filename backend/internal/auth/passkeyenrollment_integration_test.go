@@ -19,7 +19,6 @@ func mustEnroll(t *testing.T, s *Service, id uuid.UUID, version int64, kind pass
 	return token
 }
 
-// enroll は、登録用のトークンで新しいパスキー k を作って登録する。
 func enroll(t *testing.T, s *Service, token string, k *softKey) (SessionTokens, error) {
 	t.Helper()
 	options, err := s.StartPasskeyEnrollment(t.Context(), token)
@@ -61,6 +60,7 @@ func TestPasskeyRecovery(t *testing.T) {
 	id := insertAccount(t, testAccount{email: email, verified: true, roles: []string{"USER"}, version: 3})
 	lost := addSoftKey(t, s, id)
 	insertPasskeyRow(t, id)
+	lostRows := passkeysOf(t, id)
 	other := mustSession(t, s, id, 3)
 
 	if err := s.RequestPasskeyEnrollment(ctx, email); err != nil {
@@ -93,7 +93,17 @@ func TestPasskeyRecovery(t *testing.T) {
 		t.Fatalf("新しいパスキーのログイン: %v", err)
 	}
 	wantSession(t, s, got, id, []string{"USER"}, 4)
-	wantMailTo(t, mailer, 1, email, "パスキー")
+	if len(mailer.got) != 3 {
+		t.Fatalf("メールの送り出し = %d 回, want リンクと登録と削除の3回", len(mailer.got))
+	}
+	for i, want := range []string{"パスキー登録", "パスキー削除"} {
+		if in := mailer.got[i+1]; in.Destination.ToAddresses[0] != email || !strings.Contains(deref(in.Message.Subject.Data), want) {
+			t.Errorf("%d通目 = 宛先 %v 件名 %q, want %s 宛ての %s を含む件名", i+2, in.Destination.ToAddresses, deref(in.Message.Subject.Data), email, want)
+		}
+	}
+	if body, want := deref(mailer.got[2].Message.Body.Text.Data), lostRows[0].Name+"、"+lostRows[1].Name; !strings.Contains(body, want) {
+		t.Errorf("削除のお知らせ = %q, want 消したパスキー %q を含む本文", body, want)
+	}
 	if keyExists(t, client, "passkey-enrollment:"+token) {
 		t.Error("使ったトークンの記録が残った")
 	}
@@ -292,7 +302,7 @@ func TestAdminMustRegisterPasskey(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newLoginService(t)
 	email := uniqueEmail()
-	id := insertAccount(t, testAccount{email: email, hash: hashOf(t, javaSamplePhrase), twoFactor: true, verified: true, roles: []string{"ADMIN"}, version: 3})
+	id := insertAccount(t, testAccount{email: email, hash: hashOf(t, javaSamplePhrase), twoFactor: true, verified: true, roles: []string{"ADMIN", "USER"}, version: 3})
 	login, err := s.Login(ctx, email, javaSamplePhrase)
 	if err != nil {
 		t.Fatal(err)
@@ -309,7 +319,7 @@ func TestAdminMustRegisterPasskey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompletePasskeyEnrollment: %v", err)
 	}
-	wantSession(t, s, tokens, id, []string{"ADMIN"}, 4)
+	wantSession(t, s, tokens, id, []string{"USER", "ADMIN"}, 4)
 	if _, err := passkeyLogin(t, s, k); err != nil {
 		t.Errorf("登録したパスキーのログイン = %v, want nil", err)
 	}

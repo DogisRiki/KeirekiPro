@@ -86,8 +86,6 @@ func (s *Service) StartRegistrationPasskey(ctx context.Context, token, username 
 	return options, string(resultRegistrationReady), err
 }
 
-// classifyCompletionLink は、新規の登録の仕上げに使うリンクを読んで分類する。読めないリンクと、目的が REGISTRATION でない
-// リンクは INVALID にする。
 func (s *Service) classifyCompletionLink(ctx context.Context, token string) (emailVerificationClaims, emailVerificationResult, error) {
 	c, ok := s.readEmailVerificationToken(token)
 	if !ok || c.Purpose != purposeRegistration {
@@ -152,10 +150,8 @@ func (s *Service) VerifyEmail(ctx context.Context, token string) (VerifyEmailRes
 	return VerifyEmailResult{Result: string(resultInvalid)}, nil
 }
 
-// finishEmailVerification は、今のリンクの記録を消費したあとの書き換えを行う。目的が PASSWORD_RESET なら、
-// メールアドレスを確認済みにし、確認のリンクの期限までを有効な時間にして再設定の値を置く。
+// 今のリンクの記録を消費したあとに呼ぶ。再設定の値の有効な時間は、確認のリンクの期限までにする。
 // 有効な時間は、ミリ秒に切り捨てる。1ミリ秒より短いときは、置かずに誤りを返す(storePasswordResetToken が0以下を断る)。
-// 利用者にパスワードが無ければ、再設定する代わりに、パスキーの登録用のトークンを置く。
 func (s *Service) finishEmailVerification(ctx context.Context, c emailVerificationClaims) (VerifyEmailResult, error) {
 	if c.Purpose != purposePasswordReset {
 		result, err := s.completeEmailVerification(ctx, c)
