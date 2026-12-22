@@ -56,6 +56,7 @@ concurrency:
 jobs:
   resolve-source:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # pull-requests: read は、本番に出る PR の本文を読むのに使う
     permissions:
       actions: read
@@ -232,6 +233,7 @@ jobs:
       - backend-release
       - frontend-release
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions: {}
     steps:
       - name: Record released commit

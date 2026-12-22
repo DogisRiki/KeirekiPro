@@ -46,6 +46,7 @@ jobs:
   generate:
     name: dependency-graph-generate
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -79,6 +80,7 @@ jobs:
     name: dependency-graph-submit
     needs: generate
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # フォークPRでは GITHUB_TOKEN がrun全体で読み取り専用になり送信できないため、
     # 同一リポジトリのPRに限定する。スキップされたジョブは Success として報告され
     # required status check を満たすので、フォークPRが赤で止まることはない。
@@ -113,6 +115,8 @@ jobs:
     name: dependency-review
     needs: [generate, submit]
     runs-on: ubuntu-latest
+    # 依存グラフの取り込みを最長10分待つので、その分を含めた長さにする
+    timeout-minutes: 30
     # submit がスキップ(フォークPR)でも走らせる。if を明示しない限り、
     # スキップされたジョブに依存するジョブもスキップされるため。
     # generate は成功を明示的に要求する。generate が失敗すると submit は

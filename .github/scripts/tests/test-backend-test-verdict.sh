@@ -2,7 +2,7 @@
 # =====================================================================
 # backend-test-verdict.sh の自動テスト(guardrails CI の script-tests から実行)
 #
-# 見分け backend_go と仕事 backend-go の結果を環境変数で渡して判定を流し、終了コードと
+# 仕事 backend-go と backend-mutation-diff の見分けと結果を環境変数で渡して判定を流し、終了コードと
 # ::error の行を確かめる。
 #
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
@@ -16,9 +16,10 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/backend-test-verdict.sh"
 OUT=""
 RC=0
 
-# 使い方: verdict <go の見分け> <go の結果>
+# 使い方: verdict <go の見分け> <go の結果> [<変異テストの見分け> <変異テストの結果>]
+# 変異テストを省くと、見分けが当たらずに飛ばされた形(main への push)を渡す
 verdict() {
-    OUT=$(BACKEND_GO="$1" GO_RESULT="$2" bash "$SCRIPT" 2>&1)
+    OUT=$(BACKEND_GO="$1" GO_RESULT="$2" BACKEND_MUTATION="${3-false}" MUTATION_RESULT="${4-skipped}" bash "$SCRIPT" 2>&1)
     RC=$?
 }
 
@@ -81,10 +82,32 @@ if want not_hit; then
         "::error::見分け backend_go が当たらないのに、仕事 backend-go が動いて success ではない結果になりました(結果: failure)。"
 fi
 
+if want mutation; then
+    verdict true success true success
+    expect "2つの仕事がどちらも success なら成功する" 0 0
+    for r in failure cancelled ""; do
+        verdict true success true "$r"
+        expect "backend-mutation-diff だけが「${r}」なら失敗する" 1 1 \
+            "::error::見分け backend_mutation が当たったのに、仕事 backend-mutation-diff の結果が success ではありません(結果: ${r:-空})。"
+    done
+    verdict true success true skipped
+    expect "見分けが当たったのに backend-mutation-diff が skipped なら失敗する" 1 1 \
+        "::error::見分け backend_mutation が当たったのに、仕事 backend-mutation-diff が飛ばされました。"
+    verdict true failure true success
+    expect "backend-go だけが failure でも失敗する" 1 1 "仕事 backend-go の結果が success ではありません"
+    verdict true failure true failure
+    expect "どちらも failure なら2件の問題を出す" 1 2 "backend-test の判定: 2 件の問題があります。"
+    verdict true success false skipped
+    expect "main への push で backend-mutation-diff が飛ばされたなら成功する" 0 0
+    verdict true success "" success
+    expect "変異テストの見分けの値が空なら終了コード 2 で失敗する" 2 1 \
+        "::error::見分け backend_mutation の値が true でも false でもありません(値: 空)。"
+fi
+
 if want no_flag; then
     OUT=$(bash "$SCRIPT" 2>&1)
     RC=$?
-    expect "backend_go の値を渡さなければ、終了コード 2 で失敗する" 2 1 \
+    expect "見分けの値を渡さなければ、終了コード 2 で失敗する" 2 2 \
         "::error::見分け backend_go の値が true でも false でもありません(値: 空)。"
 fi
 

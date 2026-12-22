@@ -258,7 +258,7 @@ export CAF_RERUN_WITH_GATED='["dependency-graph-generate","dependency-graph-subm
 # CAF_RERUN_NEEDS: 必須の検査の名前ごとに、その検査のジョブが needs と if: always() で頼って結論を読む、
 #   期待一覧に無いジョブの名前の配列を持つオブジェクト。analyze は言語ごとに分かれるので、
 #   最新の回のジョブの一覧では、名前が「analyze (」で始まる
-export CAF_RERUN_NEEDS='{"backend-test":["backend-go"],"codeql-complete":["analyze","upload"]}'
+export CAF_RERUN_NEEDS='{"backend-test":["backend-go","backend-mutation-diff"],"codeql-complete":["analyze","upload"]}'
 
 # key_issues [<閉じた日時の下限>]  < Issue の一覧の JSON(gh api --paginate --slurp の応答)
 #   github-actions[bot] が起票した鍵の Issue(題名が CAF_KEY_TITLE で、本文に CAF_KEY_MARKER を持つ Issue)の

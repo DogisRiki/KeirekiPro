@@ -3,8 +3,8 @@
 # record-mutation-metrics.sh の自動テスト(mutation-report CI から実行)
 #
 # gh をスタブし、スコアの計算・測定方式の記録・台帳のIssueの作成と追記・
-# 全件の回の差とコメント・測れなかった側の出力・失敗時の終了コードを検証する。
-#   0 = 追記した(全件の回はコメントも済んだ) / 2 = 台帳に書けなかった
+# コメントする回の差とコメント・測れなかった側の出力・失敗時の終了コードを検証する。
+#   0 = 追記した(コメントする回はコメントも済んだ) / 2 = 台帳に書けなかった
 #
 # gh のスタブは実APIの形のJSONを返し、--jq の指定は実 jq で評価する。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
@@ -15,7 +15,7 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/record-mutation-metrics.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
-# KP_TEST_CASE に場合の名前(append mode full nocompare coverage incremental score unavailable missing create fail args gremlins)を
+# KP_TEST_CASE に場合の名前(append mode full nocompare coverage weekly score unavailable missing create fail args gremlins)を
 # 入れると、その場合だけを流す。空なら全部を流す
 
 # 2026-01-10T00:00:00Z
@@ -190,7 +190,7 @@ reset() {
     issues "[{\"number\": 3, \"title\": \"別のIssue\"}, {\"number\": 7, \"title\": \"${TITLE}\"}]"
     issue_body "$LEDGER_BODY"
     rm -f "$WORK/coverage.md"
-    MODE="incremental"
+    MODE="full-weekly"
     COVERAGE=""
     unset STUB_LIST_FAIL STUB_GET_FAIL STUB_CREATE_FAIL STUB_EDIT_FAIL STUB_COMMENT_FAIL
 }
@@ -295,7 +295,7 @@ check_last_line() {
     fi
 }
 
-ROW_DATE="| 2026-01-10 | 差分 |"
+ROW_DATE="| 2026-01-10 | 全件(毎週の定期) |"
 RUN_LINK="[実行](https://github.com/owner/repo/actions/runs/99)"
 
 if want append; then
@@ -329,7 +329,7 @@ else
     echo "FAIL: 見出しの下に表の頭を置く"
     FAILED=1
 fi
-check_last_line edited.md "| 2026-01-10 | 差分 | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は新しい表の末尾に入る"
+check_last_line edited.md "| 2026-01-10 | 全件(毎週の定期) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は新しい表の末尾に入る"
 
 reset
 issue_body "$LEDGER_WITH_MODE"
@@ -346,7 +346,7 @@ else
     echo "FAIL: Java 版を消したあとの表は測定方式つきの表より後ろに置く"
     FAILED=1
 fi
-check_last_line edited.md "| 2026-01-10 | 差分 | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は Java 版を消したあとの表の末尾に入る"
+check_last_line edited.md "| 2026-01-10 | 全件(毎週の定期) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は Java 版を消したあとの表の末尾に入る"
 
 reset
 issue_body "$LEDGER_WITH_GO"
@@ -363,7 +363,7 @@ else
     echo "FAIL: Java 版を消したあとの表は6列の表より後ろに置く"
     FAILED=1
 fi
-check_last_line edited.md "| 2026-01-10 | 差分 | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は6列の表ではなく、Java 版を消したあとの表の末尾に入る"
+check_last_line edited.md "| 2026-01-10 | 全件(毎週の定期) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は6列の表ではなく、Java 版を消したあとの表の末尾に入る"
 
 reset
 issue_body "$LEDGER_WITH_NEW"
@@ -371,7 +371,7 @@ check 0 "新しい見出しがある本文に追記して0を返す"
 check_prefix edited.md "$LEDGER_WITH_NEW" "既存の本文は変わらない"
 check_count edited.md "$HEADING" 1 "見出しを重ねて足さない"
 check_count edited.md "$NEW_HEADER" 1 "表の頭を重ねて足さない"
-check_last_line edited.md "| 2026-01-10 | 差分 | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "新しい表の末尾に1行足す"
+check_last_line edited.md "| 2026-01-10 | 全件(毎週の定期) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "新しい表の末尾に1行足す"
 if [ "$(grep -c '^| 20' "$WORK/edited.md")" -eq 8 ]; then
     echo "PASS: 新しい表への追記も1行だけ"
 else
@@ -389,8 +389,7 @@ check_mode() {
 }
 check_mode full-scheduled "全件(月初の定期)"
 check_mode full-manual "全件(手動)"
-check_mode full-no-previous "全件(前回の結果なし)"
-check_mode incremental "差分"
+check_mode full-weekly "全件(毎週の定期)"
 
 fi
 if want full; then
@@ -400,12 +399,12 @@ issue_body "$LEDGER_WITH_NEW"
 MODE="full-scheduled"
 check 0 "全件の回は記録とコメントをして0を返す"
 check_file_has commented-number "7" "台帳のIssueにコメントする"
-check_file_has commented.md "前回の全件(2026-01-07)" "比較する前回は直前の全件の行(差分の行と古い表の行は使わない)"
+check_file_has commented.md "前回(2026-01-07)" "比較する前回は直前の全件の行(差分の行と古い表の行は使わない)"
 check_file_has commented.md "| backend(gremlins) | ${GO} | 80.0%(16/20)、変異のカバー 100.0%(20/20) | +5.0ポイント |" "backend の差は test efficacy で比べる(符号つき、小数第1位)"
 check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "frontend の差は下がれば負の符号(判定はしない)"
 check_file_lacks commented.md "backend(PIT)" "Java 版(PIT)の行を書かない"
-check_file_has commented.md "月初の定期実行" "全件になった理由を書く(月初の定期)"
-check_file_has commented.md "backend(gremlins)は毎回全件" "backend は毎回全件を測ることを書く"
+check_file_has commented.md "月初の定期実行のため、コメントします。" "コメントした理由を書く(月初の定期)"
+check_file_has commented.md "どちらも毎週、全件を測ります" "毎週全件を測ることを書く"
 check_file_has commented.md "$RUN_LINK" "実行へのリンクを書く"
 if [ -f "$WORK/commented.md" ] && grep -q '^@owner [^|[:space:]]' < <(head -n 1 "$WORK/commented.md"); then
     echo "PASS: 1行目は所有者へのメンションと説明の文(表から始めない)"
@@ -430,13 +429,15 @@ reset
 issue_body "$LEDGER_WITH_NEW"
 MODE="full-manual"
 check 0 "手動の全件もコメントして0を返す"
-check_file_has commented.md "手動の実行で全件" "全件になった理由を書く(手動)"
+check_file_has commented.md "手動の実行のため、コメントします。" "コメントした理由を書く(手動)"
 
 reset
-issue_body "$LEDGER_WITH_NEW"
-MODE="full-no-previous"
-check 0 "前回の結果なしの全件もコメントして0を返す"
-check_file_has commented.md "前回の結果が無かった" "全件になった理由を書く(前回の結果なし)"
+issue_body "${LEDGER_WITH_NEW}
+| 2026-01-09 | 全件(毎週の定期) | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/8) |"
+MODE="full-scheduled"
+check 0 "月初の回のあとに、毎週の回の行がある台帳"
+check_file_has commented.md "前回(2026-01-07)" "毎週の回の行は飛ばし、前にコメントした回の行と比べる"
+check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "差も前にコメントした回の行から出す"
 
 reset
 issue_body "$LEDGER_WITH_NEW"
@@ -451,7 +452,7 @@ reset
 issue_body "$LEDGER_WITH_GO"
 MODE="full-scheduled"
 check 0 "Java 版を消したあとの表が無く、6列の表に全件の行がある台帳の全件の回"
-check_file_has commented.md "前回の全件(2026-01-04)" "6列の表の全件の行も直前の全件の行として読む"
+check_file_has commented.md "前回(2026-01-04)" "6列の表の全件の行も直前の全件の行として読む"
 check_file_has commented.md "| backend(gremlins) | ${GO} | 80.0%(16/20)、変異のカバー 100.0%(20/20) | +5.0ポイント |" "6列の表の行は Go 版の列を backend の前回として読む(PIT の列は読まない)"
 check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "6列の表の行と frontend の差を出す"
 
@@ -465,14 +466,14 @@ ${NEW_SEPARATOR}
 | 2026-01-09 | 差分 | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/7) |"
 MODE="full-manual"
 check 0 "Java 版を消したあとの表に差分の行しか無く、6列の表に全件の行がある台帳の全件の回"
-check_file_has commented.md "前回の全件(2026-01-04)" "Java 版を消したあとの表の差分の行は使わず、6列の表の全件の行と比べる"
+check_file_has commented.md "前回(2026-01-04)" "Java 版を消したあとの表の差分の行は使わず、6列の表の全件の行と比べる"
 check_file_has commented.md "| backend(gremlins) | ${GO} | 80.0%(16/20)、変異のカバー 100.0%(20/20) | +5.0ポイント |" "6列の表の Go 版の列と比べる"
 
 reset
 issue_body "$LEDGER_WITH_MODE"
 MODE="full-scheduled"
 check 0 "Go 版の列ができる前の5列の表だけの台帳の全件の回"
-check_file_has commented.md "前回の全件(2026-01-03)" "測定方式つきの表の全件の行も直前の全件の行として読む"
+check_file_has commented.md "前回(2026-01-03)" "測定方式つきの表の全件の行も直前の全件の行として読む"
 check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "測定方式つきの表の行には gremlins の記録が無い(PIT の列は読まない)"
 check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "測定方式つきの表の行と frontend の差を出す"
 
@@ -486,7 +487,7 @@ ${GO_SEPARATOR}
 | 2026-01-09 | 差分 | 99.0%(99/100) | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/5) |"
 MODE="full-manual"
 check 0 "6列の表に差分の行しか無く、5列の表に全件の行がある台帳の全件の回"
-check_file_has commented.md "前回の全件(2026-01-03)" "6列の表の差分の行は使わず、測定方式つきの表の全件の行と比べる"
+check_file_has commented.md "前回(2026-01-03)" "6列の表の差分の行は使わず、測定方式つきの表の全件の行と比べる"
 check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "差分の行の Go 版は比べない"
 
 fi
@@ -509,7 +510,7 @@ reset
 issue_body "$(printf '%s\n%s' "$LEDGER_WITH_NEW" "| 2026-01-09 | 全件(手動) | 取得できず、変異のカバー 0.0%(0/4) | 75.0%(3/4) | [実行](https://github.com/owner/repo/actions/runs/8) |")"
 MODE="full-scheduled"
 check 0 "直前の全件の行の一部が取得できずの全件の回"
-check_file_has commented.md "前回の全件(2026-01-09)" "直前の全件の行は最後のもの"
+check_file_has commented.md "前回(2026-01-09)" "直前の全件の行は最後のもの"
 check_file_has commented.md "| backend(gremlins) | ${GO} | 取得できず、変異のカバー 0.0%(0/4) | 比較対象なし |" "前回の test efficacy が取得できずなら backend は比較対象なし"
 check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 75.0%(3/4) | +5.0ポイント |" "もう片方は差を出す"
 
@@ -554,20 +555,20 @@ check 0 "カバレッジのファイルが空の全件の回"
 check_file_has commented.md "カバレッジ: 取得できず" "空のファイルは取得できず"
 
 fi
-if want incremental; then
-echo "--- 差分の回 ---"
+if want weekly; then
+echo "--- 月初のほかの週の定期の回 ---"
 reset
 issue_body "$LEDGER_WITH_NEW"
-MODE="incremental"
+MODE="full-weekly"
 printf 'カバレッジ\n' >"$WORK/coverage.md"
 COVERAGE="$WORK/coverage.md"
-check 0 "差分の回は記録だけして0を返す"
-check_no_file commented.md "差分の回はコメントしない"
+check 0 "毎週の回は記録だけして0を返す"
+check_no_file commented.md "毎週の回はコメントしない"
 if grep -q 'issue comment\|assignees' "$WORK/calls.log"; then
-    echo "FAIL: 差分の回はコメントも担当者の割り当ても呼ばない"
+    echo "FAIL: 毎週の回はコメントも担当者の割り当ても呼ばない"
     FAILED=1
 else
-    echo "PASS: 差分の回はコメントも担当者の割り当ても呼ばない"
+    echo "PASS: 毎週の回はコメントも担当者の割り当ても呼ばない"
 fi
 
 fi
@@ -766,14 +767,15 @@ check_args() {
         FAILED=1
     fi
 }
-check_args "引数が足りなければ2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" "$WORK/mutation.json"
-check_args "GH_TOKEN が無ければ2を返す" env -u GH_TOKEN GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 MUTATION_MODE=incremental bash "$SCRIPT" a b
-check_args "GITHUB_RUN_ID が無ければ2を返す" env -u GITHUB_RUN_ID GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" a b
-check_args "GITHUB_REPOSITORY_OWNER が無ければ2を返す" env -u GITHUB_REPOSITORY_OWNER GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" a b
+check_args "引数が足りなければ2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full-weekly bash "$SCRIPT" "$WORK/mutation.json"
+check_args "GH_TOKEN が無ければ2を返す" env -u GH_TOKEN GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 MUTATION_MODE=full-weekly bash "$SCRIPT" a b
+check_args "GITHUB_RUN_ID が無ければ2を返す" env -u GITHUB_RUN_ID GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GH_TOKEN=x MUTATION_MODE=full-weekly bash "$SCRIPT" a b
+check_args "GITHUB_REPOSITORY_OWNER が無ければ2を返す" env -u GITHUB_REPOSITORY_OWNER GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full-weekly bash "$SCRIPT" a b
 check_args "MUTATION_MODE が無ければ2を返す" env -u MUTATION_MODE GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x bash "$SCRIPT" a b
-check_args "MUTATION_MODE が4値以外なら2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full bash "$SCRIPT" a b
-check_args "MUTATION_MODE の大文字違いも2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=Incremental bash "$SCRIPT" a b
-check_args "NOW_EPOCH の形が不正なら2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental NOW_EPOCH=abc bash "$SCRIPT" a b
+check_args "MUTATION_MODE が3値以外なら2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full bash "$SCRIPT" a b
+check_args "MUTATION_MODE の大文字違いも2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=Full-weekly bash "$SCRIPT" a b
+check_args "使わなくなった値も2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" a b
+check_args "NOW_EPOCH の形が不正なら2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full-weekly NOW_EPOCH=abc bash "$SCRIPT" a b
 if [ -s "$WORK/calls.log" ]; then
     echo "FAIL: 引数・環境変数の不足では gh を呼ばない"
     FAILED=1
