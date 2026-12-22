@@ -11,6 +11,11 @@ import { routes } from "@/routes/AppRouter";
 import { useUserAuthStore } from "@/stores";
 import { resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
+// 画面のファイルは、初めて出すときに読み込まれる。PC が重いと、読み込みがテストの待ち時間を超えて失敗するので、
+// テストを始める前に読み込んでおく
+import "@/pages/Login";
+import "@/pages/Resume";
+import "@/pages/ResumeList";
 
 const API_URL = "http://localhost:8080/api";
 
@@ -30,7 +35,7 @@ const userA: User = {
 const userB: User = { ...userA, id: "user-b", email: "b@example.com", username: "利用者B" };
 
 /**
- * ログインの画面は、初めて出すときにファイルを読み込む。テストの全体を流して重いときは、読み込みが既定の待ち時間の1秒を超えるので、長く待つ
+ * テストの全体を流して重いときは、ログインの画面が出るまでに既定の待ち時間の1秒を超えることがあるので、長く待つ
  */
 const LOGIN_SCREEN_TIMEOUT = 5000;
 /** テストの1件の待ち時間。ログインの画面を待つ時間に、ほかの操作の時間を足す */
