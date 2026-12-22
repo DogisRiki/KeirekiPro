@@ -100,6 +100,29 @@ r=$(new_repo no_docker)
 out=$(cd "$r" && PATH="$TMP_RAW/fakebin:$PATH" bash "$SCRIPT" --base HEAD 2>&1); rc=$?
 check "gitleaks を動かせないときは調べられなかった" 2 "$rc" "gitleaks(秘密の値): 調べられなかった" "$out"
 
+# 8. フォルダの場所を含めたパスが260文字を超えるファイルも調べる
+# PC の git の設定に core.longpaths があると、スクリプトが自分で設定しているかを確かめられないので、
+# PC の設定を読まない形でスクリプトを動かす
+run_without_pc_config() {
+    (cd "$1" && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 bash "$SCRIPT" --base HEAD 2>&1)
+}
+# フォルダのパスは260文字に収まり、ファイルのパスだけが超える形。git がファイルを開けずに失敗していた
+long_file="$(printf 'a%.0s' {1..100})/$(printf 'b%.0s' {1..40})/$(printf 'c%.0s' {1..100}).txt"
+r=$(new_repo long_path_clean)
+mkdir -p "$(dirname "$r/$long_file")"
+echo "plain text" >"$r/$long_file"
+out=$(run_without_pc_config "$r"); rc=$?
+check "パスの長いファイルがあっても最後まで動く" 0 "$rc" "gitleaks(秘密の値): 通った" "$out"
+check "パスの長いファイルを仮のコミットに入れる" 0 "$rc" "まだ commit していない変更 = 仮のコミット" "$out"
+
+# フォルダのパスも260文字を超える形。git がフォルダを読み飛ばし、秘密の値があっても「通った」と出していた
+long_dir="$(printf 'a%.0s' {1..100})/$(printf 'b%.0s' {1..100})/$(printf 'c%.0s' {1..60})"
+r=$(new_repo long_path_secret)
+mkdir -p "$r/$long_dir"
+printf 'token = "%s"\n' "$SECRET" >"$r/$long_dir/draft.txt"
+out=$(run_without_pc_config "$r"); rc=$?
+check "パスの長いファイルの、まだ commit していない秘密の値で止まる" 1 "$rc" "$long_dir/draft.txt:1 規則 github-pat" "$out"
+
 echo ""
 echo "PASS: $pass / FAIL: $fail"
 [ "$fail" -eq 0 ]
