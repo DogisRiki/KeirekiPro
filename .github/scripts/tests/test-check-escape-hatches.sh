@@ -283,8 +283,7 @@ add_xit
 run_check 1 "xit の追加を検知する"
 
 # 使い方: add_cases <番号を付ける名前> <中身>...
-# 中身を1つずつ別のファイルに書く。テストのたびに一時のリポジトリを作り直すと長くかかるので、
-# 1つの変更にまとめて入れ、どのファイルが報告されたかで1つずつ確かめる
+# テストのたびに一時のリポジトリを作り直すと長くかかるので、中身を1つの変更にまとめて入れる
 add_cases() {
     local prefix="$1" i=0 body
     shift
@@ -313,7 +312,6 @@ check_cases() {
 # テストの中身なので、${ と ` をシェルに展開させない
 # shellcheck disable=SC2016
 SKIPPING=(
-    # 関数につなぐ形
     'it.skip("x", () => {});'
     'test.only("x", () => {});'
     'describe.skipIf(isCI)("x", () => {});'
@@ -329,7 +327,6 @@ SKIPPING=(
     'test.fail.only("x", async () => {});'
     'test("x", async ({}, testInfo) => { testInfo.fail(); });'
     'test("x", async () => { test.info().fail(); });'
-    # ほかの書き方とつなぐ形
     'it.skip.each([1, 2])("x %s", () => {});'
     'it.only.for([1, 2])("x %s", () => {});'
     'it.skip.each`a
@@ -344,7 +341,6 @@ ${1}`("x", () => {});'
     .each([1])("x %s", () => {});'
     'it.skip<Context>("x", () => {});'
     'it["skip"]("x", () => {});'
-    # 別の名前に入れる形と、取り出す形
     'const later = it.skip;'
     '(isCI ? it.skip : it)("x", () => {});'
     'const { skip } = it;'
@@ -355,7 +351,6 @@ ${1}`("x", () => {});'
     'it("x", ({ skip }) => { skip(); });'
     'it("x", async ({ task, skip: stop }) => { stop(); });'
     'beforeEach(({ skip }) => { skip(); });'
-    # 設定の値
     'it("x", { skip: true }, () => {});'
     'it("x", { only: true }, () => {});'
     'it("x", { todo: true }, () => {});'

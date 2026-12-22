@@ -128,9 +128,7 @@ removed_lines_for() {
 
 changed_files=$(printf '%s\n' ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"})
 
-# 書き方の一覧と見つけ方は find-skipped-frontend-tests.pl の冒頭に書いた。
-# 拡張子は、Vitest と Playwright がテストとして読めるものをすべて並べる。
-# スクリプトが失敗したときに「見つからなかった」と取り違えないように、ここで止める
+# 拡張子は、Vitest と Playwright がテストとして読めるものをすべて並べる
 frontend_code=()
 for f in ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"}; do
     [[ "$f" =~ ^frontend/.*\.[cm]?[jt]sx?$ ]] || continue

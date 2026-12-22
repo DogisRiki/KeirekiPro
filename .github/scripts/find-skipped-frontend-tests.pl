@@ -26,9 +26,8 @@ my ($base, $head, @files) = @ARGV;
 defined $head or fail('引数は、比べる元のコミット、調べるコミット、ファイルの順です');
 
 my $NAME = qr/skip|only|skipIf|runIf|todo|fails|fixme/;
-# 設定の値に書ける名前。Playwright の設定には、テストを飛ばす値が無い
+# Playwright の設定の値ではテストを飛ばせないので、Vitest の名前だけを並べる
 my $OPTION = qr/skip|only|todo|fails/;
-# テストの関数の名前のあとに続けて書ける名前
 my $CHAINED = qr/$NAME|each|for|concurrent|sequential|shuffle|extend|describe|fail/;
 
 my $STRING = qr/"(?:[^"\\\n]|\\.)*+"|'(?:[^'\\\n]|\\.)*+'|`(?:[^`\\]|\\.)*+`/s;
@@ -74,10 +73,8 @@ my $CONTEXT_CALL = qr/$CALL(?:$BRACES$GAP,$GAP)?(?:async\s*)?(?:function\s*\w*\s
 my $CALLBACK = qr/(?:,|\b(?:before|after|around)(?:Each|All)\s*\()\s*(?:async\s*)?(?:function\s*\w*\s*)?\(\s*(?<params>$BRACES)(?=[^()]*\)\s*(?:=>|\{))/;
 my $UNPACK = qr/(?<params>$BRACES)(?=\s*=\s*$TEST(?![\w\$]))/;
 
-# ファイルごとの、コメントを空白に変えたコードと、足された行にある名前の位置を記録する関数
 my (%code, %mark, %report);
-# テストに設定の値として渡している変数の名前。ファイルごとに分ける
-my %options;
+my %option_names;
 
 for my $file (@files) {
     my %added = added_lines($file) or next;
@@ -85,7 +82,6 @@ for my $file (@files) {
     $source =~ s/\r$//mg;
     my @lines = split /\n/, $source, -1;
     my %found;
-    # $offset は、ファイルの始めからの、名前の位置
     my $mark = sub {
         my ($offset) = @_;
         my $line = 1 + (substr($source, 0, $offset) =~ tr/\n//);
@@ -108,7 +104,7 @@ for my $file (@files) {
         pos($code) = $start;
         next unless is_test($callee);
         $mark->($start + $_) for option_offsets($options);
-        $options{$file}{$_} = 1 for option_variables($options);
+        $option_names{$file}{$_} = 1 for option_variables($options);
     }
     for my $pattern ($CALLBACK, $UNPACK) {
         while ($code =~ /$pattern/g) {
@@ -138,10 +134,8 @@ for my $file (@files) {
     }
 }
 
-# テストに渡している変数の中身を調べる。テストに渡していない { skip: true } は、テストが確かめる値や
-# 部品に渡す値で、テストを飛ばさないので見ない。
-# 中身がほかの変数を広げているとき({ ...base })は、その変数も調べる
-my @queue = map { my $file = $_; map { [$file, $_] } sort keys %{ $options{$file} } } sort keys %options;
+# テストに渡していない { skip: true } は、テストが確かめる値や部品に渡す値で、テストを飛ばさないので見ない
+my @queue = map { my $file = $_; map { [$file, $_] } sort keys %{ $option_names{$file} } } sort keys %option_names;
 my %seen;
 while (my $next = shift @queue) {
     my ($file, $name) = @$next;
@@ -157,7 +151,7 @@ while (my $next = shift @queue) {
     while ($code =~ /(?<![\w\$.])\Q$name\E\s*\.\s*($OPTION)\s*=(?![=>])(?!\s*(?:false|undefined)\b)/g) {
         $mark{$file}->($-[1]);
     }
-    # ほかのファイルから読み込んだ変数は、同じ PR で変えたファイルが書き出した同じ名前の変数を調べる
+    # 読み込む先が PR で変えていないファイルのときは、足された行が無いので調べない
     next unless $code =~ /\bimport\b[^;]*?[{,]\s*(?:type\s+)?(?:(?<original>[\w\$]+)\s+as\s+)?\Q$name\E\s*[,}]/;
     my $original = $+{original} // $name;
     push @queue, map { [$_, $original] } grep { $code{$_} =~ /\bexport\s+(?:const|let|var)\s+\Q$original\E(?![\w\$])/ } sort keys %code;
@@ -170,7 +164,6 @@ sub is_test {
     return $callee =~ /[)`]\z/ || $callee =~ /(?:\A|\.)(?:it|test|describe|suite|bench)\b|(?:It|Test)\z/;
 }
 
-# 足された行の番号を、調べるコミットの側の番号で返す
 sub added_lines {
     my ($file) = @_;
     my $diff = git('diff', '--text', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-color',
@@ -183,8 +176,8 @@ sub added_lines {
     return %added;
 }
 
-# コメントの中の it.skip などを見つけないように、コメントを同じ長さの空白に変える。
-# コードを隠さないために、次の3つだけを変える。文字列の中の // や /* から後ろを、
+# 長さを変えないのは、見つけた位置から行の番号を数えるためである。
+# 次の3つだけを変える。文字列の中の // や /* から後ろを、
 # コメントと取り違えて消すと、そこに書いた飛ばす書き方を見落とすためである。
 #   - // で始まる行
 #   - /* か * で始まり、閉じたあとにコードの無い行
@@ -198,7 +191,6 @@ sub blank_comments {
     return $text;
 }
 
-# 設定の値の式の中の { ... } を、始まりの位置と一緒に返す。文字列とコメントの中は見ない
 sub objects {
     my ($options) = @_;
     my @objects;
@@ -208,7 +200,6 @@ sub objects {
     return @objects;
 }
 
-# 設定の値の式のうち、テストを飛ばす名前の位置を返す。{ skip: false } のように飛ばさない値は返さない。
 # { meta: { skip: 1 } } のように、設定の値の中の値にある同じ名前は、テストを飛ばさないので見ない
 sub option_offsets {
     my ($options) = @_;
@@ -224,7 +215,7 @@ sub option_offsets {
     return @offsets;
 }
 
-# 設定の値の式に出てくる変数の名前を返す。{ ... } の中では、...base のように広げる変数だけを返す
+# { ... } の中の名前は設定の項目の名前なので、...base のように広げる変数だけを返す
 sub option_variables {
     my ($options) = @_;
     my @names;
@@ -238,7 +229,6 @@ sub option_variables {
     return @names;
 }
 
-# コメントと、中の値の { ... } [ ... ] ( ... ) を同じ長さの空白に変える
 sub blank_nested {
     my ($inner) = @_;
     my $blank = sub { my ($s) = @_; $s =~ tr/\n/ /c; return $s };
