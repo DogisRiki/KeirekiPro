@@ -565,7 +565,10 @@ Claude は、次の2つのどちらかのときに、この節の手順で見届
 
 1. Terraform Apply の見届けの1と同じ形で、`terraform-apply.yaml` を `release.yaml` に替えて動かす。手順書で Production Release が Terraform Apply のあとの作業なら、Terraform Apply が成功したあとに動かし始め、`<時刻>` を、成功した Terraform Apply の実行の `createdAt` にする。
    PR の `mergedAt` にすると、Terraform Apply より前の Production Release を拾うためである。Production Release が先の作業で、Terraform Apply があとの作業なら、Terraform Apply の `<時刻>` を、同じように Production Release の実行の `createdAt` にする
-2. 「承認を待っている」で呼び戻されたら、`bash .claude/scripts/ship/wait-run.sh done <実行の番号>` を `run_in_background` で動かし、終わりを待っていることを1行で書く
+2. 「承認を待っている」で呼び戻されたら、`bash .claude/scripts/ship/wait-run.sh done <実行の番号>` を `run_in_background` で動かし、次の2つを書く。
+   Production Release の承認は、backend と frontend の両方を出すときは2回要る。`done` は2回目の承認待ちを知らせないので、先に書いておかないと、frontend が古いまま止まるためである
+   - 押す場所: 実行の画面へのリンクと、Review deployments をクリックし、`production` にチェックを入れて、Approve and deploy をクリックすること
+   - backend が本番に出たあとに Review deployments がもう一度出るので、同じように押すこと
 3. 「終わった。結果: success」なら、本番に出たことを書く。手順書に次の作業があれば、続けて、次に押す場所を書く
 4. 結果が success でなければ、Terraform Apply の見届けの6と同じ形で原因を調べる。
    「先に Terraform Apply を動かしてください」で止まっていたら、所有者に Terraform Apply を動かすよう頼み、Terraform Apply の見届けを始める
