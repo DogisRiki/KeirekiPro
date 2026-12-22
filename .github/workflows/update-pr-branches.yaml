@@ -130,8 +130,7 @@ jobs:
 
           failed=0
 
-          # main を取り込み、応答で、最新化した・すでに最新・衝突・想定外の失敗を分ける。
-          # 想定外の失敗は数えておき、最後にジョブを赤にする。使い方: update_branch <PRのJSON>
+          # 使い方: update_branch <PRのJSON>
           update_branch() {
             local n author ref out
             local on_conflict="解決が要ります。"

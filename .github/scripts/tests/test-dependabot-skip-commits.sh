@@ -61,17 +61,14 @@ cat >"$WORK/bin/curl" <<'STUB'
 echo '{"id": 1, "token": "t"}'
 STUB
 chmod +x "$WORK/bin/"*
-# 更新する PR を選ぶスクリプトの代わり。選ばれた番号を環境変数で渡す
 cat >"$RUN/.github/scripts/select-prs-to-update.sh" <<'STUB'
 printf "%s\n" "$SELECTED"
 STUB
 
-# 使い方: set_pull <番号> <作成者> <ブランチ>
 set_pull() {
     jq -n --argjson n "$1" --arg a "$2" --arg r "$3" '{number: $n, draft: false, labels: [], user: {login: $a},
         head: {ref: $r, sha: "abc", repo: {full_name: "owner/repo"}}}' >"$WORK/stub/pull-$1.json"
 }
-# 使い方: set_reply <終了コード> <応答>
 set_reply() {
     printf '%s' "$2" >"$WORK/stub/reply"
     echo "$1" >"$WORK/stub/reply-rc"
@@ -82,14 +79,12 @@ reset_stub() {
     : >"$WORK/stub/writes.log"
     set_reply 0 '{"sha": "abc"}'
 }
-# 使い方: run_update <きっかけ> <番号...>
 run_update() {
     OUT=$(cd "$RUN" && PATH="$WORK/bin:$PATH" STUB="$WORK/stub" GH_TOKEN=t READ_TOKEN=r REPO=owner/repo \
         EVENT_NAME="$1" HEAD_SHA="" PR_NUMBER="${2%% *}" SELECTED="$2" bash "$WORK/update.sh" 2>&1)
     RC=$?
     WRITES=$(cat "$WORK/stub/writes.log")
 }
-# 使い方: run_relock <作成者> <ブランチ>
 run_relock() {
     OUT=$(PATH="$WORK/bin:$PATH" STUB="$WORK/stub" APP_CLIENT_ID=id APP_PRIVATE_KEY=key AUTHOR="$1" BRANCH="$2" \
         HEAD_SHA=abc LOCKFILE=bG9jaw== GITHUB_REPOSITORY=owner/repo GITHUB_API_URL=https://api.example.test \
