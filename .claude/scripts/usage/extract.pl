@@ -433,6 +433,8 @@ sub with_lock_dir {
             print STDERR "extract.pl: 錠が外れるのを待つ上限を超えた: $dir\n";
             return 1;
         }
+        # 全体の錠を持ったまま記録の鍵の錠を待つ間も、全体の錠をほかの呼び出しに取り直させない
+        keep_lock();
         Time::HiRes::sleep(0.2);
     }
     push @LOCKS, { dir => $dir, touched => Time::HiRes::time(), pid => $$ };
