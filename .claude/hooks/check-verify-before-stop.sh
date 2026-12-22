@@ -5,6 +5,9 @@
 # 未コミットの変更がある領域(frontend/backend/terraform)について、
 # いまの中身が品質ゲートのコマンドのすべてに通っていなければ、
 # 停止をブロックして注意喚起する(exit 2)。
+# 未コミットの変更が無い領域でも、検査を始めたときからコミットが変わらないまま中身だけが変わっていれば、
+# 同じようにブロックする(検査のあとに、ただ1つの変更だった新しいファイルを消したときなど)。
+# 検査のあとにコミットか取り込みをして、未コミットの変更が無い領域は、調べない。
 # 領域の場所と、通すコマンドと、中身の比べ方は、
 # .claude/scripts/parallel/lib.sh の「品質チェックが通った記録」の関数が決める。
 # 変更は git status --untracked-files=all --no-renames で見つける
@@ -63,8 +66,12 @@ pending_areas_of() { # <作業フォルダ>
         IFS=' ' read -r -a paths <<<"$(kp_area_paths "$area")"
         # 変更を調べられないときは、変更があるものとして記録を確かめる
         changes=$(git -C "$1" status --porcelain --untracked-files=all --no-renames -- "${paths[@]}" 2>/dev/null) || changes=unknown
-        [ -n "$changes" ] || continue
-        kp_area_verified "$1" "$area" || pending+="${pending:+, }$area"
+        if [ -n "$changes" ]; then
+            kp_area_verified "$1" "$area" && continue
+        else
+            kp_area_moved_since_check "$1" "$area" || continue
+        fi
+        pending+="${pending:+, }$area"
     done
     printf '%s' "$pending"
 }

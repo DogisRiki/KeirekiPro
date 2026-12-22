@@ -15,7 +15,7 @@
 # コンテナのイメージは、Dockerfile と Dockerfile が写すファイルの中身ごとに別の名前にし、
 # 同じ中身のイメージが無いときだけ、動かす前に組み立てる(kp_image_ready)。
 # 領域を検査済みとするために通すコマンド(lib.sh の kp_area_checks)が0で終わったときは、
-# 検査を始めたときの領域の中身の値を、作業フォルダの .claude/.state/gate-run-<領域>-<コマンド>.txt に書く。
+# 検査を始めたときの領域の中身の値とコミットを、作業フォルダの .claude/.state/gate-run-<領域>-<コマンド>.txt に書く。
 #
 # 待ちの上限と取り直しの間隔(秒)は、環境変数 KP_WAIT_LIMIT_SECONDS(既定1800)と
 # KP_WAIT_INTERVAL_SECONDS(既定5)で変えられる。
@@ -204,7 +204,7 @@ kp_run_check_main() {
     set -u
     local wait=0 area service folder key n out rc main limit interval waited_from k
     local -a args
-    local pre script record='' content=''
+    local pre script record='' content='' commit=''
 
     if [ "${1:-}" = --wait ]; then
         wait=1
@@ -296,10 +296,11 @@ kp_run_check_main() {
             pre="cmp -s .terraform.lock.hcl .terraform/.kp-lock || { terraform init -backend=false -input=false && cp .terraform.lock.hcl .terraform/.kp-lock; } || exit $KP_PRE_FAIL_CODE"
             ;;
     esac
-    # 検査の途中で直したファイルを検査済みとしないように、検査を始める前の中身の値を控える
+    # 検査の途中で直したファイルを検査済みとしないように、検査を始める前の中身の値とコミットを控える
     if kp_area_checks "$area" | grep -qxF -- "$*"; then
         record=$(kp_area_record "$area" "$*")
         content=$(kp_area_fingerprint "$folder" "$area") || content=''
+        commit=$(git -C "$folder" rev-parse --verify -q HEAD) || commit=''
     fi
     # shellcheck disable=SC2016 # コンテナの中の sh が展開する
     script="${pre:+$pre; }"'exec "$@"'
@@ -327,7 +328,7 @@ kp_run_check_main() {
     # 6. 領域を検査済みとするために通すコマンドが0で終わったときだけ記録を書く
     if [ "$rc" = 0 ] && [ -n "$record" ]; then
         if [ -n "$content" ]; then
-            mkdir -p "$folder/.claude/.state" && printf '%s\n' "$content" >"$folder/$record"
+            mkdir -p "$folder/.claude/.state" && printf '%s\n%s\n' "$content" "$commit" >"$folder/$record"
         else
             printf '[parallel] %s のファイルの中身の値を求められないので、検査が通った記録を書かない\n' "$area"
         fi

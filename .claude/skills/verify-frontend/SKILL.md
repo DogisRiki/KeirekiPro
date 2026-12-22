@@ -26,7 +26,7 @@ bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage
 - format失敗時は `pnpm run format:fix`、lint失敗時は `pnpm run lint:fix` で自動修正を先に試す。自動修正も `bash .claude/scripts/parallel/run-check.sh frontend pnpm run format:fix` のように `run-check.sh` で呼ぶ
 - 単発のテストや検査(単体テストのコマンドにファイルを渡す `pnpm test <ファイル>` など)も、`bash .claude/scripts/parallel/run-check.sh frontend pnpm test <ファイル>` のように `run-check.sh` で打つ
 - 単体テストのコマンド(`pnpm test` と `pnpm run coverage`)は、テストを流すときに型を検査しない。型の誤りは `pnpm run typecheck`(CIの `pnpm run build` と同じ型検査)で検出する
-- 4つのコマンドのそれぞれが終了コード0で終わったときに、`run-check.sh` は、検査を始めたときの `frontend/` の中身の値を、作業フォルダの `.claude/.state/gate-run-frontend-<コマンド>.txt` に書く。4つの記録がすべていまの中身の値と同じときだけ、`frontend/` は検査済みになる。検査の途中か検査のあとにファイルを直すか、消すか、名前を変えたときは、Claude は、最初のコマンドからやり直す
+- 4つのコマンドのそれぞれが終了コード0で終わったときに、`run-check.sh` は、検査を始めたときの `frontend/` の中身の値とコミットを、作業フォルダの `.claude/.state/gate-run-frontend-<コマンド>.txt` に書く。4つの記録がすべていまの中身の値と同じときだけ、`frontend/` は検査済みになる。検査の途中か検査のあとにファイルを直すか、消すか、名前を変えたときは、Claude は、最初のコマンドからやり直す
 
 ## 順番待ちと検査できないとき
 

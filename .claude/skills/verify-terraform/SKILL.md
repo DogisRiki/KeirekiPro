@@ -24,7 +24,7 @@ bash .claude/scripts/parallel/run-check.sh terraform checkov -d .
 - 作業フォルダの `terraform/.terraform` が無いか、前に init したときから `terraform/.terraform.lock.hcl` が変わっていれば、`run-check.sh` が、コマンドの前に `terraform init -backend=false -input=false` を動かす
 - fmtで差分が出たら `-check` を外して(`bash .claude/scripts/parallel/run-check.sh terraform terraform fmt -recursive`)整形し、最初からやり直す
 - 単発の検査(`tflint --chdir=<ディレクトリ>` など)も、`bash .claude/scripts/parallel/run-check.sh terraform tflint --chdir=<ディレクトリ>` のように `run-check.sh` で打つ
-- 4つのコマンドのそれぞれが終了コード0で終わったときに、`run-check.sh` は、検査を始めたときの `terraform/` の中身の値を、作業フォルダの `.claude/.state/gate-run-terraform-<コマンド>.txt` に書く。4つの記録がすべていまの中身の値と同じときだけ、`terraform/` は検査済みになる。検査の途中か検査のあとにファイルを直すか、消すか、名前を変えたときは、Claude は、最初のコマンドからやり直す
+- 4つのコマンドのそれぞれが終了コード0で終わったときに、`run-check.sh` は、検査を始めたときの `terraform/` の中身の値とコミットを、作業フォルダの `.claude/.state/gate-run-terraform-<コマンド>.txt` に書く。4つの記録がすべていまの中身の値と同じときだけ、`terraform/` は検査済みになる。検査の途中か検査のあとにファイルを直すか、消すか、名前を変えたときは、Claude は、最初のコマンドからやり直す
 - CI環境では `bash .claude/scripts/parallel/run-check.sh terraform` を外し、`terraform/` でネイティブ実行する
 
 ## 順番待ちと検査できないとき

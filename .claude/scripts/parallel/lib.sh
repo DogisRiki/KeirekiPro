@@ -31,7 +31,7 @@ _kp_die69() {
 }
 
 # --- 品質チェックが通った記録
-# 記録には、検査を始めたときの領域の中身の値を書く。更新時刻で比べると、検査の途中で直したファイルと、
+# 記録の1行目には、検査を始めたときの領域の中身の値を、2行目には、そのときのコミットを書く。更新時刻で比べると、検査の途中で直したファイルと、
 # 検査のあとに消したファイルと名前を変えたファイルを、検査済みと取り違えるためである。
 # コマンドごとに分けて書くのは、途中でファイルを直すと、前に動かしたコマンドが古い中身だけを
 # 検査したままになるためである。
@@ -93,6 +93,22 @@ kp_area_verified() { # <作業フォルダ> <領域>
         IFS= read -r recorded 2>/dev/null <"$1/$(kp_area_record "$2" "$cmd")"
         [ "$recorded" = "$now" ] || return 1
     done < <(kp_area_checks "$2")
+}
+
+# 検査を始めたときからコミットが変わらないまま、領域の中身だけが変わっているか。
+# 検査した変更を消すと、コミットしていない変更が無くなり、変更の有無だけでは気づけないので、記録と比べる。
+# コミットが変わっていれば、main の取り込みやブランチの切り替えで中身が変わったことがあるので、終了コード1にする
+kp_area_moved_since_check() { # <作業フォルダ> <領域>
+    local head now='' cmd content commit
+    head=$(git -C "$1" rev-parse --verify -q HEAD) || return 1
+    while IFS= read -r cmd; do
+        content='' commit=''
+        { IFS= read -r content && IFS= read -r commit; } 2>/dev/null <"$1/$(kp_area_record "$2" "$cmd")"
+        [ "$commit" = "$head" ] || continue
+        [ -n "$now" ] || now=$(kp_area_fingerprint "$1" "$2") || return 0
+        [ "$content" = "$now" ] || return 0
+    done < <(kp_area_checks "$2")
+    return 1
 }
 
 # 記録の置き場所(どの作業フォルダから呼んでも同じ)

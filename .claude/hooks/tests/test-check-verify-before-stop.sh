@@ -126,8 +126,9 @@ stamp() { # <作業フォルダ> <領域>
     bash -c '
         . "$1"
         content=$(kp_area_fingerprint "$2" "$3") || exit 1
+        commit=$(git -C "$2" rev-parse HEAD) || exit 1
         kp_area_checks "$3" | while IFS= read -r cmd; do
-            printf "%s\n" "$content" >"$2/$(kp_area_record "$3" "$cmd")"
+            printf "%s\n%s\n" "$content" "$commit" >"$2/$(kp_area_record "$3" "$cmd")"
         done
     ' _ "$LIB" "$1" "$2" || die "記録を書けない: $2"
 }
@@ -397,6 +398,36 @@ t_deleted_after_check_blocks() {
     expect_areas "frontend, backend"
 }
 
+t_only_change_deleted_after_check_blocks() {
+    # ただ1つの変更だった新しいファイルを消すと、コミットしていない変更が無くなる
+    change "$WT" terraform/src/new.txt
+    stamp "$WT" terraform
+    call_hook "$MAIN" "$WT"
+    expect_pass
+    rm "$WT/terraform/src/new.txt"
+    [ -z "$(git -C "$WT" status --porcelain)" ] || die "変更が残っている"
+    call_hook "$MAIN" "$WT"
+    expect_areas terraform
+    # 消したあとの中身で検査が通れば通す
+    stamp "$WT" terraform
+    call_hook "$MAIN" "$WT"
+    expect_pass
+}
+
+t_clean_after_commit_or_merge_passes() {
+    # 検査した中身をそのままコミットしても、検査済みのままにする
+    change "$WT" frontend/src/a.txt
+    stamp "$WT" frontend
+    git -C "$WT" "${GITC[@]}" commit -q -am checked
+    call_hook "$MAIN" "$WT"
+    expect_pass
+    # コミットが進んで領域の中身が変わったとき(main の取り込みなど)は、変更が無ければ止めない
+    change "$WT" frontend/src/keep.txt
+    git -C "$WT" "${GITC[@]}" commit -q -am merged
+    call_hook "$MAIN" "$WT"
+    expect_pass
+}
+
 t_renamed_after_check_blocks() {
     # 名前を変えても中身と更新時刻は変わらない。git に伝えたときと伝えないときの両方を確かめる
     stamp "$WT" frontend
@@ -455,11 +486,23 @@ t_backend_files_use_backend_record() {
     # いまの中身の backend の記録があれば、backend/ と docker/backend/ の下のどのファイルが変わっていても止めない
     change "$WT" docker/backend/Dockerfile
     change "$WT" backend/db/migrations/V8__add.sql
+    change "$WT" backend/db/queries/users.sql
+    change "$WT" backend/assets/mail/user-deleted.txt
+    change "$WT" backend/testdata/fixtures/resume.json
     stamp "$WT" backend
     call_hook "$MAIN" "$WT"
     expect_pass
     # 検査のあとに docker/backend/ の下のファイルが変われば止める
     change "$WT" docker/backend/Dockerfile.prod
+    call_hook "$MAIN" "$WT"
+    expect_areas backend
+}
+
+t_old_go_record_not_used() {
+    # 移行のあいだの Go 版の記録 gate-run-backend-go.txt がいまの中身と同じでも、backend の記録の代わりにしない
+    change "$WT" backend/internal/foo/foo.go
+    stamp "$WT" backend
+    mv "$WT/.claude/.state/gate-run-backend-make-check.txt" "$WT/.claude/.state/gate-run-backend-go.txt" || die "記録の名前を変えられない"
     call_hook "$MAIN" "$WT"
     expect_areas backend
 }
@@ -543,6 +586,8 @@ run_test "日本語の名前のファイルと名前を変えたファイルも�
 
 echo "--- 検査していない中身を検査済みと扱わない(#1315)"
 run_test "検査のあとにファイルを消すと止める" t_deleted_after_check_blocks
+run_test "検査のあとに、ただ1つの変更だった新しいファイルを消すと止める" t_only_change_deleted_after_check_blocks
+run_test "検査のあとにコミットか取り込みをして変更が無ければ通す" t_clean_after_commit_or_merge_passes
 run_test "検査のあとにファイルの名前を変えると止める" t_renamed_after_check_blocks
 run_test "検査のあとにファイルを領域の外へ移すと止める" t_moved_out_of_area_blocks
 run_test "コマンドの1つでも、いまの中身で通っていなければ止める" t_one_command_on_old_content_blocks
@@ -550,6 +595,7 @@ run_test "git が除外するファイルが増えても、検査済みのまま
 
 echo "--- backend の領域の記録"
 run_test "backend の変更に backend の記録を求める" t_backend_files_use_backend_record
+run_test "移行のあいだの Go 版の記録を backend の記録の代わりにしない" t_old_go_record_not_used
 
 echo "--- 外の作業フォルダ"
 run_test "外の作業フォルダにコミットしていない変更があると止める" t_outside_change_blocks

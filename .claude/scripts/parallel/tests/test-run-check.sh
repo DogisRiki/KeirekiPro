@@ -216,7 +216,9 @@ image_of() { bash -c '. "$1" && kp_image_ref "$2" "$3"' _ "$RUN_CHECK" "$1" "$2"
 records() { (cd "$1/.claude/.state" 2>/dev/null && ls) || true; } # <作業フォルダ>
 expect_record() { # <作業フォルダ> <記録のファイルの名前> <中身の値>
     [ -f "$1/.claude/.state/$2" ] || die "記録 $2 が無い: $(records "$1")"
-    [ "$(cat "$1/.claude/.state/$2")" = "$3" ] || die "記録 $2 の値が違う: $(cat "$1/.claude/.state/$2") / 期待 $3"
+    local want
+    want="$3"$'\n'"$(git -C "$1" rev-parse HEAD)"
+    [ "$(cat "$1/.claude/.state/$2")" = "$want" ] || die "記録 $2 の値が違う: $(cat "$1/.claude/.state/$2") / 期待 $want"
 }
 expect_no_record() { # <作業フォルダ> <あったときの文>
     [ -z "$(records "$1")" ] || die "$2: $(records "$1")"
@@ -715,6 +717,8 @@ t_node_modules_check() {
     git -C "$WT_DIR" checkout -q -- frontend/pnpm-lock.yaml
     grep -q '^pnpm install --frozen-lockfile --store-dir /pnpm-store$' "$FAKE_TOOL_LOG" \
         || die "lock が変わったのに install していない: $(cat "$FAKE_TOOL_LOG")"
+    # ここまでの記録を消し、失敗したときに記録を1つも書かないことを見る
+    rm -r "$WT_DIR/.claude/.state"
     # install が失敗したら、コマンドを動かさず69(合格にしない)
     rm -f "$exec_dir/node_modules/.kp-lock-hash"
     export FAKE_PNPM_RC=1
@@ -724,7 +728,7 @@ t_node_modules_check() {
     [ "$(cat "$FAKE_TOOL_LOG")" = "pnpm install --frozen-lockfile --store-dir /pnpm-store" ] \
         || die "install が失敗したのにコマンドを動かした: $(cat "$FAKE_TOOL_LOG")"
     [ ! -e "$exec_dir/node_modules/.kp-lock-hash" ] || die "install が失敗したのに印を書いた"
-    case "$(records "$WT_DIR")" in *coverage*) die "install が失敗したのに coverage の記録を書いた" ;; esac
+    expect_no_record "$WT_DIR" "install が失敗したのに記録を書いた"
 }
 
 t_backend_empty_prelude() {
@@ -760,6 +764,8 @@ t_terraform_init() {
     rc "$WT_DIR" terraform terraform validate
     [ "$(cat "$FAKE_TOOL_LOG")" = "$(printf 'terraform init -backend=false -input=false\nterraform validate\nterraform validate')" ] \
         || die "lock が変わったあとに1回だけ init していない: $(cat "$FAKE_TOOL_LOG")"
+    # ここまでの記録を消し、失敗したときに記録を1つも書かないことを見る
+    rm -r "$WT_DIR/.claude/.state"
     # init が失敗したら、コマンドを動かさず69(合格にしない)
     rm -r "$exec_dir/.terraform"
     export FAKE_TF_INIT_RC=1
@@ -769,7 +775,7 @@ t_terraform_init() {
     case "$OUT" in *"[parallel] 検査できない: コンテナの中の準備(terraform init)に失敗した"*) ;; *) die "理由の文が無い: $OUT" ;; esac
     [ "$(cat "$FAKE_TOOL_LOG")" = "terraform init -backend=false -input=false" ] \
         || die "init が失敗したのにコマンドを動かした: $(cat "$FAKE_TOOL_LOG")"
-    case "$(records "$WT_DIR")" in *checkov*) die "init が失敗したのに checkov の記録を書いた" ;; esac
+    expect_no_record "$WT_DIR" "init が失敗したのに記録を書いた"
 }
 
 t_command_exit_code_as_is() {
