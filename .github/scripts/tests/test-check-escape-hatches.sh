@@ -596,9 +596,6 @@ for p in \
     frontend/oxfmt.config.mts \
     frontend/.prettierignore \
     frontend/.editorconfig \
-    frontend/knip.json \
-    frontend/.knip.jsonc \
-    frontend/knip.config.ts \
     frontend/stryker.config.json \
     frontend/stryker.conf.mjs \
     terraform/.checkov.yaml \
@@ -634,7 +631,6 @@ approve
 run_check 0 "tsconfig.app.json の変更は所有者の承認があれば通る"
 
 for p in \
-    frontend/src/knip.json \
     frontend/src/stryker.config.json \
     frontend/src/vite.config.ts \
     doc/tsconfig.json \

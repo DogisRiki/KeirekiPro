@@ -226,8 +226,7 @@ gate_patterns=(
     'frontend/(.*/)?oxfmt\.config\.m?ts$'
     'frontend/\.prettierignore$'
     '(frontend/(.*/)?)?\.editorconfig$'
-    # frontend の未使用のコードの報告(knip)と変異テスト(stryker)の設定
-    'frontend/\.?knip\.[^/]+$'
+    # frontend の変異テスト(stryker)の設定
     'frontend/\.?stryker\.conf[^/]*$'
     # frontend の API の型と関数を作る道具(orval)の設定。作り直しの検査が、作ったファイルを比べる
     'frontend/orval\.config\.[^/]+$'
@@ -254,7 +253,7 @@ show_at() {
 }
 
 # frontend/package.json: CI は scripts の欄のコマンド(pnpm run format / lint / coverage / build)で
-# 品質チェックを動かす。knip は package.json の欄の設定も読む。
+# 品質チェックを動かす。
 # 依存の版の欄(dependencies など)と packageManager を除いた残りを比べる
 package_json_settings() {
     show_at "$1" frontend/package.json |
