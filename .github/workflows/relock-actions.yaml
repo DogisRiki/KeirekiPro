@@ -13,6 +13,8 @@ name: Relock Actions
 # - このワークフローは、アクションを1つも使わない。GitHub は、lockfile の記録と違う版のアクションを使うワークフローを起動しない。
 #   ここでアクションを使うと、Dependabot がその版を上げた PR で、lockfile を作り直すこのワークフロー自身が起動できなくなる。
 #   GitHub App の鍵も、アクションを使わずにシェルで作る
+# - docker のほかの Dependabot の PR では、メッセージに [dependabot skip] を入れる。入れないと、
+#   Dependabot は、PR が main と衝突しても自分で作り直さなくなる(条件と理由は update-pr-branches.yaml の冒頭)
 # - Dependabot 発のイベントでは、GitHub App の鍵を Dependabot secrets から読む(dependabot-auto-merge.yaml と同じ)
 
 on:
@@ -69,6 +71,7 @@ jobs:
         env:
           APP_CLIENT_ID: ${{ secrets.CI_APP_CLIENT_ID }}
           APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           LOCKFILE: ${{ needs.relock.outputs.lockfile }}
@@ -90,12 +93,17 @@ jobs:
           export GH_TOKEN
           trap 'gh api --method DELETE /installation/token || true' EXIT
 
+          export HEADLINE="chore: ワークフローの変更に合わせて actions.lock を作り直す"
+          if [ "$AUTHOR" = "dependabot[bot]" ] && [[ "$BRANCH" != dependabot/docker/* ]]; then
+            HEADLINE+=" [dependabot skip]"
+          fi
+
           jq -n '{
             query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { url } } }",
             variables: { input: {
               branch: { repositoryNameWithOwner: env.GITHUB_REPOSITORY, branchName: env.BRANCH },
               expectedHeadOid: env.HEAD_SHA,
-              message: { headline: "chore: ワークフローの変更に合わせて actions.lock を作り直す" },
+              message: { headline: env.HEADLINE },
               fileChanges: { additions: [{ path: ".github/workflows/actions.lock", contents: env.LOCKFILE }] }
             } }
           }' | gh api graphql --input - --jq '.data.createCommitOnBranch.commit.url'
