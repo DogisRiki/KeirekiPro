@@ -17,39 +17,29 @@ func TestError_Messages(t *testing.T) {
 		got  string
 		want string
 	}{
-		// 多くの API が共通に使う答えの文言
 		{"MessageInvalidInput", MessageInvalidInput, "入力エラーがあります。"},
 		{"MessageUnauthenticated", MessageUnauthenticated, "認証に失敗しました。"},
 		{"MessageEmailNotVerified", MessageEmailNotVerified, "メールアドレスの確認が済んでいません。"},
 		{"MessageUnexpected", MessageUnexpected, "予期せぬエラーが発生しました。"},
-		// 権限の無い要求を断る答えの文言
 		{"MessageForbidden", MessageForbidden, "アクセス権限がありません。"},
-		// ログインと、ログインの画面からの確認のメールの送り直し
 		{"MessageLoginFailed", MessageLoginFailed, "メールアドレスまたはパスワードが正しくありません。"},
-		// 確認のメールの送り直し
 		{"MessageResendRateLimited", MessageResendRateLimited, "確認のメールは1分に1回まで送れます。少し待ってからもう一度お試しください。"},
 		{"MessageMailAddressLimited", MessageMailAddressLimited, "同じ宛先には1時間に5通までメールを送れます。少し待ってからもう一度お試しください。"},
 		{"MessageMailBusy", MessageMailBusy, "ただいま混み合っています。時間を置いてからもう一度お試しください。"},
 		{"MessageNotResendable", MessageNotResendable, "このリンクでは確認のメールを送り直せません。"},
-		// 確認のリンクを開く操作
 		{"MessageInvalidVerificationLink", MessageInvalidVerificationLink, "確認のリンクが無効です。"},
-		// パスワードの再設定の値の確かめと、パスワードの再設定
 		{"MessageInvalidResetLink", MessageInvalidResetLink, "リセットリンクが無効または期限切れです。もう一度最初からお試しください。"},
 		{"MessageInvalidAccess", MessageInvalidAccess, "不正なアクセスです。"},
-		// 2段階認証の確認
 		{"MessageInvalidTwoFactorSession", MessageInvalidTwoFactorSession, "認証セッションが無効または期限切れです。もう一度最初からお試しください。"},
 		{"MessageInvalidTwoFactorCode", MessageInvalidTwoFactorCode, "認証コードが無効または期限切れです。もう一度最初からお試しください。"},
 		{"MessageTwoFactorAttemptsExceeded", MessageTwoFactorAttemptsExceeded, "試行回数の上限に達しました。もう一度最初からお試しください。"},
 		{"MessageTwoFactorLocked", MessageTwoFactorLocked, "確認コードの誤りが上限に達したため、ログインできません。24時間たってからログインするか、パスワードを再設定してください。"},
 		{"MessageUserInfoUnavailable", MessageUserInfoUnavailable, "ユーザー情報の取得に失敗しました。"},
-		// 保存された利用者の行を読むときの確かめ
 		{"MessageTwoFactorPrerequisiteMissing", MessageTwoFactorPrerequisiteMissing, "メールアドレスとパスワードが未設定の場合は二段階認証を有効にできません。"},
 		{"MessageAdminNeedsTwoFactor", MessageAdminNeedsTwoFactor, "管理者の場合は二段階認証が必須です。"},
-		// Google と GitHub のログイン
 		{"MessageOIDCUnverifiedAccount", MessageOIDCUnverifiedAccount, "メールアドレスの確認が済んでいないアカウントには外部連携を結び付けられません。"},
 		{"MessageOIDCUserInfoFailed", MessageOIDCUserInfoFailed, "ユーザー情報の取得に失敗しました。しばらく時間を置いてから再度お試しください。"},
 		{"MessageOIDCFailed", MessageOIDCFailed, "認証に失敗しました。しばらく時間を置いてから再度お試しください。"},
-		// メールアドレスの確認が済んでいないときの答えの種類
 		{"KindUnverifiedAccountEmail", string(KindUnverifiedAccountEmail), "UNVERIFIED_ACCOUNT_EMAIL"},
 	}
 	for _, tt := range tests {
@@ -61,8 +51,6 @@ func TestError_Messages(t *testing.T) {
 	}
 }
 
-// TestError_LoginFailureMessageIsSingle は、アカウントが無いときとパスワードが違うときに、
-// ログインの操作が返す誤りが、状態の番号も文言も同じ1つの形であることを確かめる。
 func TestError_LoginFailureMessageIsSingle(t *testing.T) {
 	noAccount := errInvalidCredentials()
 	wrongPassword := errInvalidCredentials()
@@ -75,7 +63,6 @@ func TestError_LoginFailureMessageIsSingle(t *testing.T) {
 	}
 }
 
-// TestError_Shapes は、設計の Error の節の5つの答えの形を、Error の項目で表せることを確かめる。
 func TestError_Shapes(t *testing.T) {
 	tests := []struct {
 		name string
@@ -117,8 +104,7 @@ func TestError_Shapes(t *testing.T) {
 	}
 }
 
-// TestError_UnwrapsWithErrorsAs は、包まれた *Error を errors.As で取り出せることと、
-// Error() が文言を返すことを確かめる。認証の受け口は、この取り出し方で本文を書く。
+// 認証の受け口は、この取り出し方で本文を書く。
 func TestError_UnwrapsWithErrorsAs(t *testing.T) {
 	wrapped := fmt.Errorf("ログイン: %w", errInvalidCredentials())
 	var e *Error

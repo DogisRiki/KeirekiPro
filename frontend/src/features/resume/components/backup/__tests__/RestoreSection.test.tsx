@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -22,7 +21,7 @@ const createJsonFile = (name = "backup.json") =>
 const createTextFile = () => new File(["not json"], "memo.txt", { type: "text/plain" });
 
 /**
- * ドロップ領域にファイルを落とす(ファイル選択と同じ判定を通る)
+ * ファイル選択と同じ判定を通る
  */
 const selectFiles = (files: File[]) => {
     const items = files.map((file) => ({ kind: "file", type: file.type, getAsFile: () => file }));
@@ -159,7 +158,7 @@ describe("RestoreSection", () => {
         const hiddenFileInput = () => screen.getByDisplayValue("");
 
         /**
-         * ファイルを欄の上へドラッグする。ドラッグの間、ブラウザはファイルの種類だけを渡し、名前を渡さない
+         * ドラッグの間、ブラウザはファイルの種類だけを渡し、名前を渡さない
          */
         const dragOverDropZone = (types: string[]) => {
             const items = types.map((type) => ({ kind: "file", type }));
@@ -174,7 +173,6 @@ describe("RestoreSection", () => {
 
             expect(openDialog).toHaveBeenCalledTimes(1);
             expect(openDialog.mock.contexts[0]).toBe(hiddenFileInput());
-            // 選ぶ画面には、JSON のファイルを出す
             expect(hiddenFileInput()).toHaveAttribute("accept", "application/json,.json");
         });
 
@@ -209,7 +207,6 @@ describe("RestoreSection", () => {
 
             expect(openDialog).toHaveBeenCalledTimes(1);
 
-            // スペースでも開く
             await user.keyboard(" ");
 
             expect(openDialog).toHaveBeenCalledTimes(2);
@@ -237,7 +234,6 @@ describe("RestoreSection", () => {
         it("2つ以上のファイルを受け付けない", async () => {
             renderWithProviders(<RestoreSection />);
 
-            // 選ぶ画面では、ファイルを1つしか選べない
             expect(hiddenFileInput()).not.toHaveAttribute("multiple");
 
             // 2つのファイルを落としたときは「複数のファイルを選んだときは、どれも選択中にしないこと」で確かめている。ここでは3つ落とす

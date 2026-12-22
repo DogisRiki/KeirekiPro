@@ -12,7 +12,6 @@ import (
 // userKey は、context に利用者を入れるときのキーの型である。ほかのパッケージのキーと重ならないように、外に出さない型にする。
 type userKey struct{}
 
-// user は、context に入れる、ログインした利用者である。
 type user struct {
 	id    uuid.UUID
 	roles []string

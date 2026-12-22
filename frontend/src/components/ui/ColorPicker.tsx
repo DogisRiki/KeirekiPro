@@ -20,7 +20,6 @@ const HUE_STEP = 18;
 /** 矢印のキーで、四角が動く濃さと明るさの幅 */
 const SATURATION_STEP = 5;
 
-/** 矢印のキーごとの動く向き。矢印のほかのキーは受け付けない */
 const ARROW_KEYS = new Map<string, Position>([
     ["ArrowLeft", { left: -1, top: 0 }],
     ["ArrowRight", { left: 1, top: 0 }],
@@ -38,7 +37,7 @@ const normalizeHex = (hex: string) => {
 
 const sameHex = (first: string, second: string) => normalizeHex(first) === normalizeHex(second);
 
-/** 色の値を、色合いと濃さと明るさに直す。丸めずに持ち、色の値に戻したときにずれないようにする */
+/** 丸めずに持ち、色の値に戻したときにずれないようにする */
 const hexToHsv = (hex: string): Hsv => {
     const digits = normalizeHex(hex);
     const r = parseInt(digits.slice(0, 2), 16);
@@ -81,7 +80,6 @@ const hsvToHex = ({ h, s, v }: Hsv) => {
         .join("")}`;
 };
 
-/** 色合いと濃さと明るさを、CSS の hsl() の文字列に直す */
 const hsvToHslString = ({ h, s, v }: Hsv) => {
     const lightness = ((200 - s) * v) / 100;
     const saturation =
@@ -90,21 +88,18 @@ const hsvToHslString = ({ h, s, v }: Hsv) => {
 };
 
 interface ColorAreaProps {
-    /** 読み上げの名前と値 */
     "aria-label": string;
     "aria-valuenow": number;
     "aria-valuetext"?: string;
     "aria-valuemin"?: number;
     "aria-valuemax"?: number;
-    /** つまみの位置と色 */
     knob: Position & { color: string; zIndex: number };
-    /** 押した位置となぞった位置を受け取る関数 */
     onMove: (position: Position) => void;
     /** 矢印のキーの向きを受け取る関数 */
     onKey: (direction: Position) => void;
 }
 
-/** 欄の中の、押した位置となぞった位置を求める。欄の外の位置は端に収める */
+/** 欄の外の位置は端に収める */
 const positionIn = (element: HTMLElement, event: { clientX: number; clientY: number }): Position => {
     const rect = element.getBoundingClientRect();
     return {
@@ -114,7 +109,6 @@ const positionIn = (element: HTMLElement, event: { clientX: number; clientY: num
 };
 
 /**
- * 押した位置となぞった位置と、矢印のキーを受け取る欄。四角と帯で使う。
  * マウスと指とペンの操作を Pointer Events で受け、主のボタンだけを受け付ける。
  * なぞっている間は、欄の外の要素に届いた動きも追う
  */
@@ -203,7 +197,6 @@ const ColorArea = ({ knob, onMove, onKey, "aria-valuenow": valueNow, ...aria }: 
                 style={{
                     top: `${knob.top * 100}%`,
                     left: `${knob.left * 100}%`,
-                    // 欄に移ったときは、つまみを少し大きくする
                     transform: focused ? "translate(-50%, -50%) scale(1.1)" : "translate(-50%, -50%)",
                 }}
             >
@@ -228,14 +221,12 @@ interface PickerState {
     prop: string;
     /** 最後に知らせたか、外から受け取った色 */
     color: string;
-    /** 選んでいる色合いと濃さと明るさ */
     hsv: Hsv;
     /** 外から別の色を受け取った回数 */
     received: number;
 }
 
 /**
- * 色を選ぶ欄。色の濃さと明るさを選ぶ四角と、色合いを選ぶ帯で、色を選ばせる。
  * 選んだ色が変わったときだけ onChange を呼ぶ。知らせた色が color で戻ってきても、選んでいる色合いを保つ
  */
 export const ColorPicker = ({ color, onChange }: ColorPickerProps) => {

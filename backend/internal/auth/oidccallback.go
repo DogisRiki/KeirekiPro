@@ -20,14 +20,9 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// このファイルは、Google か GitHub から戻ったあとに、コードを交換し、利用者の情報を読み、アカウントを決めてログインを
-// 終え、画面に移る先を作る。
-
 const (
-	// githubUserEmailsURL は、GitHub の利用者のメールアドレスの一覧を読む URL である。
 	githubUserEmailsURL = "https://api.github.com/user/emails"
-	// githubAPIVersion は、GitHub の API に送る X-GitHub-Api-Version のヘッダの値である。
-	githubAPIVersion = "2022-11-28"
+	githubAPIVersion    = "2022-11-28"
 	// oidcResponseLimit は、Google と GitHub の応答の本文を読む上限のバイト数である。応答はどれも数 KB なので、
 	// 1 MiB を超える応答は読み切らずに失敗にする。
 	oidcResponseLimit = 1 << 20
@@ -36,11 +31,8 @@ const (
 )
 
 var (
-	// errOIDCUserInfo は、Google か GitHub から利用者の情報を読めなかったことを表す。
-	errOIDCUserInfo = errors.New("auth: Google か GitHub から利用者の情報を読めない")
-	// errOIDCUnverified は、確認の済んでいない同じメールアドレスのアカウントがあり、つながなかったことを表す。
-	errOIDCUnverified = errors.New("auth: 確認の済んでいないアカウントには連携をつながない")
-	// errOIDCAccountChanged は、アカウントを探してから書き換えるまでの間に、探した結果が変わったことを表す。
+	errOIDCUserInfo       = errors.New("auth: Google か GitHub から利用者の情報を読めない")
+	errOIDCUnverified     = errors.New("auth: 確認の済んでいないアカウントには連携をつながない")
 	errOIDCAccountChanged = errors.New("auth: ログインの途中でアカウントが変わった")
 )
 
@@ -54,14 +46,13 @@ type OIDCCallbackResult struct {
 	Cause error
 }
 
-// oidcUserInfo は、Google か GitHub の利用者の情報のうち、ログインに使う項目である。nil は、値が無いことを表す。
+// nil は、値が無いことを表す。
 type oidcUserInfo struct {
 	providerUserID *string
 	email          *string
 	username       *string
 }
 
-// oidcUser は、Google か GitHub でログインする利用者である。
 type oidcUser struct {
 	id    uuid.UUID
 	roles []string
@@ -101,8 +92,6 @@ func (s *Service) HandleOIDCCallback(
 	return OIDCCallbackResult{Location: s.deps.App.FrontendBaseURL + "/resume/list", Session: tokens}
 }
 
-// oidcCallback は、Google か GitHub の答えと、ログインを始めたブラウザかを確かめ、コードを交換し、利用者の情報を読み、
-// アカウントを決める。
 func (s *Service) oidcCallback(
 	ctx context.Context, code, state, errParam *string, browserValue, redirectURI string,
 ) (oidcUser, error) {
@@ -135,7 +124,6 @@ func (s *Service) oidcCallback(
 	return s.oidcLogin(ctx, name, info)
 }
 
-// oidcFailure は、失敗の元の誤り cause に当たる、画面の /login の移る先を作る。
 func (s *Service) oidcFailure(cause error) OIDCCallbackResult {
 	location := s.deps.App.FrontendBaseURL + "/login?error="
 	switch {
@@ -149,9 +137,6 @@ func (s *Service) oidcFailure(cause error) OIDCCallbackResult {
 	return OIDCCallbackResult{Location: location, Cause: cause}
 }
 
-// findOIDCSession は、oidc:state:<state> のキーが
-// あるかを確かめてから、provider と code_verifier の記録を読む。キーが無いときと、どちらかの記録が無いときは、
-// 誤りを返す。
 func (s *Service) findOIDCSession(ctx context.Context, state string) (provider, verifier string, err error) {
 	n, err := s.deps.Redis.Exists(ctx, oidcStateKeyPrefix+state).Result()
 	if err != nil {
@@ -174,7 +159,6 @@ func (s *Service) findOIDCSession(ctx context.Context, state string) (provider, 
 	return provider, verifier, nil
 }
 
-// removeOIDCSession は、state の記録と provider の記録と code_verifier の記録を、この順に1つずつ消す。
 func (s *Service) removeOIDCSession(ctx context.Context, state string) error {
 	for _, key := range []string{oidcStateKeyPrefix + state, oidcProviderKeyPrefix + state, oidcCodeVerifierKeyPrefix + state} {
 		if err := s.deleteKey(ctx, key); err != nil {
@@ -184,13 +168,12 @@ func (s *Service) removeOIDCSession(ctx context.Context, state string) error {
 	return nil
 }
 
-// oidcTokenResponse は、コードの交換の応答のうち、ログインに使う項目である。
 type oidcTokenResponse struct {
 	AccessToken string `json:"access_token"`
 	Error       string `json:"error"`
 }
 
-// oidcGoogleUser は、Google の利用者の情報のうち、ログインに使う項目である。nil は、項目が無いか null を表す。
+// nil は、項目が無いか null を表す。
 type oidcGoogleUser struct {
 	Sub           *string `json:"sub"`
 	Email         *string `json:"email"`
@@ -198,13 +181,12 @@ type oidcGoogleUser struct {
 	Name          *string `json:"name"`
 }
 
-// oidcGitHubUser は、GitHub の利用者の情報のうち、ログインに使う項目である。nil は、項目が無いか null を表す。
+// nil は、項目が無いか null を表す。
 type oidcGitHubUser struct {
 	ID    *int64  `json:"id"`
 	Login *string `json:"login"`
 }
 
-// oidcGitHubEmail は、GitHub のメールアドレスの一覧の要素である。
 type oidcGitHubEmail struct {
 	Email    *string `json:"email"`
 	Primary  bool    `json:"primary"`
@@ -246,7 +228,6 @@ func (s *Service) exchangeOIDCCode(ctx context.Context, p config.Provider, code,
 	return tok.AccessToken, nil
 }
 
-// fetchOIDCUserInfo は、Google か GitHub の利用者の情報を読む。
 func (s *Service) fetchOIDCUserInfo(ctx context.Context, provider string, p config.Provider, accessToken string) (oidcUserInfo, error) {
 	req, err := s.oidcGet(ctx, p.UserInfoURL, provider, accessToken)
 	if err != nil {
@@ -329,8 +310,6 @@ func (s *Service) githubPrimaryEmail(ctx context.Context, accessToken string) (*
 	return nil, nil
 }
 
-// oidcGet は、アクセストークンを付けた GET の要求を作る。GitHub なら、GitHub の API の種類と版を指す2つのヘッダを
-// 付ける。
 func (s *Service) oidcGet(ctx context.Context, target, provider, accessToken string) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
@@ -368,7 +347,6 @@ func (s *Service) oidcDo(req *http.Request, jsonOnly bool) ([]byte, error) {
 	return body, nil
 }
 
-// jsonMediaType は、Content-Type が application/json か application/*+json かを返す。
 func jsonMediaType(contentType string) bool {
 	mediaType, _, err := mime.ParseMediaType(contentType)
 	if err != nil {
@@ -416,8 +394,6 @@ func (s *Service) oidcLogin(ctx context.Context, provider string, info oidcUserI
 	return oidcUser{}, errOIDCAccountChanged
 }
 
-// linkOIDCAccount は、アカウントを探し直し、利用者 id のままなら、連携をつないで保存する。
-// 見つからないか、別の利用者なら、errOIDCAccountChanged を返す。
 func (s *Service) linkOIDCAccount(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, provider string, info oidcUserInfo) (oidcUser, error) {
 	now := s.dbNow()
 	u, found, err := s.findOIDCAccount(ctx, q, provider, info, now)
@@ -489,7 +465,6 @@ func (s *Service) findOIDCAccount(ctx context.Context, q *sqlcgen.Queries, provi
 	return u, true, nil
 }
 
-// containsUUID は、ids に id があるかを返す。
 func containsUUID(ids []uuid.UUID, id uuid.UUID) bool {
 	for _, v := range ids {
 		if v == id {
@@ -527,8 +502,6 @@ func applyReturnedEmail(ctx context.Context, q *sqlcgen.Queries, u *StoredUser, 
 	return nil
 }
 
-// linkOIDCProvider は、名前の大文字と小文字を区別せずに同じ provider の
-// 連携が無ければ、連携を足して更新日時を今の時刻にする。
 func (s *Service) linkOIDCProvider(u *StoredUser, provider string, info oidcUserInfo, now pgtype.Timestamp) error {
 	for _, p := range u.Providers {
 		if strings.ToLower(p.ProviderName) == provider {

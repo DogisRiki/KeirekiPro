@@ -3,7 +3,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -63,7 +62,6 @@ describe("PublicNoticeList", () => {
         // ログインしていない画面で呼ぶので、401 でもトークンを取り直さない
         expect(vi.mocked(protectedFetch).mock.calls[0]?.[1]).toMatchObject({ skipAuthRefresh: true });
 
-        // 答えの順のまま、1件ずつ出す
         const items = within(region).getAllByRole("listitem");
         expect(items).toHaveLength(2);
         expect(within(items[0]!).getByText("【KeirekiPro】サービス終了のお知らせ")).toBeInTheDocument();
@@ -71,7 +69,6 @@ describe("PublicNoticeList", () => {
         expect(items[0]).toHaveTextContent(preview);
         expect(within(items[0]!).queryByRole("link")).not.toBeInTheDocument();
 
-        // 短い本文は、続きを読むを出さずに全体を出す
         expect(items[1]).toHaveTextContent("メンテナンスのお知らせ(2027/03/15)3月15日の夜に止めます。");
         expect(within(items[1]!).queryByRole("button", { name: "続きを読む" })).not.toBeInTheDocument();
 

@@ -22,9 +22,7 @@ describe("useDebouncedCallback", () => {
         act(() => {
             result.current("1回目");
         });
-        // 待つ間に描き直して、渡す関数を替える
         rerender({ callback: latest });
-        // 描き直しても同じ関数を返す
         expect(result.current).toBe(debounced);
         act(() => {
             result.current("2回目");
@@ -84,7 +82,6 @@ describe("useDebouncedCallback", () => {
         });
         expect(callback).not.toHaveBeenCalled();
 
-        // 取り消したあとに呼べば、また動く
         act(() => {
             result.current();
             vi.advanceTimersByTime(500);

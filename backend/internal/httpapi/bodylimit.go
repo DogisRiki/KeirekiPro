@@ -46,7 +46,6 @@ var bodyLimits = []struct {
 	{http.MethodPut, "/api/admin/announcement-templates/*", announcementMaxBody, middleware.MessageBadRequest},
 }
 
-// maxBody は、要求 r の本文の大きさの上限と、上限を超えたときの文言を返す。
 func maxBody(r *http.Request) (limit int64, message string) {
 	for _, l := range bodyLimits {
 		// 書き方の正しい pattern だけを並べているので、path.Match は誤りを返さない

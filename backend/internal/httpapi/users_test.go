@@ -20,30 +20,25 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/users"
 )
 
-// textField は、ファイルの名前の無い部分である。
 func textField(name, value string) string {
 	return "--XB\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n"
 }
 
-// fileField は、ファイルの名前と Content-Type を持つ部分である。
 func fileField(name, fileName, contentType, value string) string {
 	return "--XB\r\nContent-Disposition: form-data; name=\"" + name + "\"; filename=\"" + fileName + "\"\r\nContent-Type: " +
 		contentType + "\r\n\r\n" + value + "\r\n"
 }
 
-// formBody は、部分を並べて閉じの区切りを付けた本文を返す。
 func formBody(parts ...string) string {
 	return strings.Join(parts, "") + "--XB--\r\n"
 }
 
-// formReader は、本文を読む multipart の読み手を返す。
 func formReader(body io.Reader) *multipart.Reader {
 	return multipart.NewReader(body, "XB")
 }
 
 func boolPtr(b bool) *bool { return &b }
 
-// TestReadUpdateUserInfoForm_Values は、本文の部分から、名前と画像と2段階認証の設定と受信の設定を取り出すことを確かめる。
 func TestReadUpdateUserInfoForm_Values(t *testing.T) {
 	noTypeImage := "--XB\r\nContent-Disposition: form-data; name=\"profileImage\"; filename=\"a.png\"\r\n\r\nPNG\r\n"
 	for _, tt := range []struct {
@@ -106,7 +101,6 @@ func TestReadUpdateUserInfoForm_Values(t *testing.T) {
 	}
 }
 
-// TestReadUpdateUserInfoForm_TwoFactor は、twoFactorAuthEnabled と adminMailOptIn を strconv.ParseBool で読むことを確かめる。
 func TestReadUpdateUserInfoForm_TwoFactor(t *testing.T) {
 	values := []struct {
 		value string
@@ -148,7 +142,6 @@ type failingReader struct{}
 
 func (failingReader) Read([]byte) (int, error) { return 0, errors.New("切れた") }
 
-// TestReadUpdateUserInfoForm_Errors は、読めない本文と、UTF-8 として正しくない名前で、errUpdateUserInfoForm を返すことを確かめる。
 func TestReadUpdateUserInfoForm_Errors(t *testing.T) {
 	for _, tt := range []struct {
 		name string
@@ -167,16 +160,13 @@ func TestReadUpdateUserInfoForm_Errors(t *testing.T) {
 	}
 }
 
-// handlerUserID は、受け口のテストでログインしている利用者の ID である。
 var handlerUserID = uuid.MustParse("6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b")
 
-// loggedIn は、handlerUserID の利用者がログインしている context を返す。
 func loggedIn() context.Context {
 	return authctx.With(context.Background(), handlerUserID, []string{"USER"})
 }
 
-// fakeUsers は、利用者の処理の代わりである。呼ばれた操作と引数を calls に記録し、errs に操作の名前で決めた誤りを返す。
-// GetUserInfo は、誤りが無ければ info を返す。
+// 呼ばれた操作と引数を calls に記録し、errs に操作の名前で決めた誤りを返す。GetUserInfo は、誤りが無ければ info を返す。
 type fakeUsers struct {
 	calls []string
 	info  users.UserInfo
@@ -239,7 +229,7 @@ func optBool(p *bool) string {
 	return strconv.FormatBool(*p)
 }
 
-// fullInfo は、すべての項目に値がある利用者の情報である。名前の < > & は、json.Marshal のとおり \u003c \u003e \u0026 と書く。
+// 名前の < > & は、json.Marshal のとおり \u003c \u003e \u0026 と書く。
 func fullInfo() users.UserInfo {
 	return users.UserInfo{
 		ID:                   handlerUserID,
@@ -262,7 +252,6 @@ const fullInfoJSON = `{"id":"6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b","email":"user
 	`"twoFactorAuthEnabled":true,"authProviders":["github","google"],"roles":["ADMIN","USER"],"emailVerified":true,` +
 	`"pendingEmail":"next@example.com","adminMailOptIn":true}`
 
-// deleteSessionCookies は、accessToken と refreshToken を消す Set-Cookie である。
 func deleteSessionCookies(secure bool) []string {
 	attrs := "; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax"
 	if secure {
@@ -271,8 +260,7 @@ func deleteSessionCookies(secure bool) []string {
 	return []string{"accessToken=" + attrs, "refreshToken=" + attrs}
 }
 
-// userOp は、利用者の受け口の1つの操作である。call は、検査を通る値で受け口を呼ぶ。calls は、処理がすべて成功するときの
-// 処理の呼び出しで、want は、そのときの応答である。
+// call は、検査を通る値で受け口を呼ぶ。calls は、処理がすべて成功するときの処理の呼び出しで、want は、そのときの応答である。
 type userOp struct {
 	name  string
 	call  func(ctx context.Context, h *userHandlers) (any, error)
@@ -363,16 +351,11 @@ func userOps() []userOp {
 	}
 }
 
-// opName は、処理の呼び出しの記録から、処理の名前を取り出す。
 func opName(call string) string {
 	name, _, _ := strings.Cut(call, "(")
 	return name
 }
 
-// TestUserHandlers_SuccessResponses は、利用者の7つの受け口が、操作ごとの状態の番号と本文と Cookie で答える
-// ことを確かめる(要件1の受入基準1と2)。名前と画像と2段階認証の設定の変更と、メールアドレスとパスワードの設定は、
-// 変えたあとに利用者の情報を読んで答える。処理が *auth.Error を返せば authErrorResponse の形で答え、
-// 続く処理を呼ばない。ほかの誤りは、生成したコードの誤りの処理に渡す。
 func TestUserHandlers_SuccessResponses(t *testing.T) {
 	ops := userOps()
 	if len(ops) != 7 {
@@ -404,8 +387,6 @@ func TestUserHandlers_SuccessResponses(t *testing.T) {
 	}
 }
 
-// TestUserHandlers_DeleteUserClearsCookies は、退会が、204 と、本文を書かずに、
-// accessToken と refreshToken をこの順に消す2つの Set-Cookie で答えることを確かめる(要件1の受入基準1と2)。
 func TestUserHandlers_DeleteUserClearsCookies(t *testing.T) {
 	for _, secure := range []bool{false, true} {
 		f := &fakeUsers{}
@@ -416,9 +397,6 @@ func TestUserHandlers_DeleteUserClearsCookies(t *testing.T) {
 	}
 }
 
-// TestUserHandlers_UserGoneClearsCookies は、すでに居ない利用者の要求に、7つの受け口が、401 と
-// 「不正なアクセスです。」の本文と、accessToken と refreshToken を消す2つの Set-Cookie で答えることを確かめる
-// (要件1の受入基準6)。変えたあとに利用者の情報を読む2つの操作は、読むときに居なくなった場合も同じに答える。
 func TestUserHandlers_UserGoneClearsCookies(t *testing.T) {
 	gone := auth.ErrCredentialsNotFound(users.MessageInvalidAccess)
 	for _, op := range userOps() {
@@ -439,7 +417,6 @@ func TestUserHandlers_UserGoneClearsCookies(t *testing.T) {
 	}
 }
 
-// TestUserHandlers_NullAndEmptyFields は、値の無い項目を null で、連携と役割が無いときを空の並びで書くことを確かめる。
 func TestUserHandlers_NullAndEmptyFields(t *testing.T) {
 	for _, info := range []users.UserInfo{
 		{ID: handlerUserID},
@@ -458,7 +435,6 @@ func TestUserHandlers_NullAndEmptyFields(t *testing.T) {
 	}
 }
 
-// TestUserHandlers_OptionalValues は、本文の任意の項目が無い要求で、受け口が nil を処理に渡すことを確かめる。
 func TestUserHandlers_OptionalValues(t *testing.T) {
 	id := handlerUserID.String()
 	f := &fakeUsers{info: fullInfo()}
@@ -477,8 +453,6 @@ func TestUserHandlers_OptionalValues(t *testing.T) {
 		"SetEmailAndPassword("+id+`, email=nil password="Passw0rd!" current=nil)`, "GetUserInfo("+id+")")
 }
 
-// TestUserHandlers_UpdateUserInfoBadForm は、名前と画像と2段階認証の設定の変更で本文を読めないときに、受け口が処理を
-// 呼ばずに 400 と「入力エラーがあります。」で答えることを確かめる。
 func TestUserHandlers_UpdateUserInfoBadForm(t *testing.T) {
 	f := &fakeUsers{info: fullInfo()}
 	body := formBody(textField("twoFactorAuthEnabled", "maybe"))
@@ -490,8 +464,7 @@ func TestUserHandlers_UpdateUserInfoBadForm(t *testing.T) {
 	checkUserCalls(t, "読めない本文", f)
 }
 
-// TestUserHandlers_ValidationErrors は、パスワードの変更と、メールアドレスとパスワードの設定が、要求を検査し、誤りが
-// あれば処理を呼ばずに 400 と入力の誤りの本文で答えることを確かめる。検査の中身は users のテストが確かめる。
+// 検査の中身は users のテストが確かめる。
 func TestUserHandlers_ValidationErrors(t *testing.T) {
 	f := &fakeUsers{}
 	h := newUserHandlers(f, false)
@@ -514,8 +487,8 @@ func TestUserHandlers_ValidationErrors(t *testing.T) {
 	checkUserCalls(t, "検査の誤り", f)
 }
 
-// TestUserHandlers_MissingContext は、ログインした利用者の ID が context に無いときに、受け口が処理を呼ばずに誤りを
-// 返すことを確かめる。認可の中間処理が組み立ての誤りで抜けたときにだけ起きるので、生成したコードの誤りの処理が 500 にする。
+// ログインした利用者の ID が context に無いのは、認可の中間処理が組み立ての誤りで抜けたときだけなので、
+// 生成したコードの誤りの処理が 500 にする。
 func TestUserHandlers_MissingContext(t *testing.T) {
 	for _, op := range userOps() {
 		f := &fakeUsers{}
@@ -527,7 +500,6 @@ func TestUserHandlers_MissingContext(t *testing.T) {
 	}
 }
 
-// checkUserCalls は、利用者の処理が want の順に呼ばれたことを確かめる。
 func checkUserCalls(t *testing.T, name string, f *fakeUsers, want ...string) {
 	t.Helper()
 	if len(f.calls) == 0 && len(want) == 0 {
@@ -538,8 +510,6 @@ func checkUserCalls(t *testing.T, name string, f *fakeUsers, want ...string) {
 	}
 }
 
-// TestUserResponses_AllOperationsWrite は、利用者の7つの操作の応答のインタフェースのどのメソッドで書いても、状態の番号と、
-// 渡した順の2つの Set-Cookie と、Content-Type と、本文を書くことを確かめる。
 func TestUserResponses_AllOperationsWrite(t *testing.T) {
 	r := authJSON(http.StatusOK, map[string]string{"a": "<&>"}, "c1=1", "c2=2")
 	want := wantResponse{

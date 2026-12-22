@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// Service の Catalog が、組み立てたときに受け取った一覧の用途、差し込みの項目、絞り込みの条件を、並びを変えずに返すことを
-// 確かめる。HTTP の受け口は、この一覧を答えに詰め替える。
 func TestService_Catalog(t *testing.T) {
 	want := testCatalog()
 	got := New(Deps{Catalog: want}).Catalog()

@@ -6,9 +6,6 @@ import { expect, test, type Page } from "@playwright/test";
  * スモークテストと同じく、バックエンドを起動せず、page.route で API の応答を作る。
  */
 
-/**
- * 認証チェックAPI(GET /users/me)に未認証(401)を返させる
- */
 const mockUnauthenticated = async (page: Page): Promise<void> => {
     await page.route("**/users/me", (route) =>
         route.fulfill({
@@ -19,9 +16,6 @@ const mockUnauthenticated = async (page: Page): Promise<void> => {
     );
 };
 
-/**
- * 認証チェックAPI(GET /users/me)に、ログイン済みの利用者を返させる
- */
 const mockAuthenticated = async (
     page: Page,
     user: { email: string | null; emailVerified: boolean; pendingEmail: string | null; authProviders?: string[] },
@@ -45,8 +39,6 @@ const mockAuthenticated = async (
 };
 
 /**
- * 読んでいないお知らせの数の API(GET /notices/unread-count)に、数は0と答えさせる
- *
  * ログインした画面は、上部の帯に出す数を取るためにこの要求を送る。
  * バックエンドを起動しないため、答えを決めないとこの要求は失敗し、共通のエラーの扱いが画面を移してしまう。
  */
@@ -61,8 +53,6 @@ const mockUnreadNoticeCount = async (page: Page): Promise<void> => {
 };
 
 /**
- * ログインしていない人に出すお知らせの API(GET /public/notices)に、お知らせは無いと答えさせる
- *
  * ランディングページとログインの画面は、「全員」宛てのお知らせを取るためにこの要求を送る。
  * バックエンドを起動しないため、答えを決めないとこの要求は失敗し、共通のエラーの扱いが画面を移してしまう。
  */
@@ -76,9 +66,6 @@ const mockPublicNotices = async (page: Page): Promise<void> => {
     );
 };
 
-/**
- * 確認のリンクの結果ごとに、画面に出る文とボタン
- */
 const verificationCases = [
     {
         result: "VERIFIED",

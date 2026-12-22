@@ -32,8 +32,6 @@ const (
 	sampleResumeID = "0b8f3c9e-6a1d-4f2e-9c7b-5d4e3f2a1b0c"
 )
 
-// server は、loginUserID がログインした状態で、マスタと経歴書の処理 resumes をつなぎ、ログを logs に書く HTTP の受け口を
-// 作る。
 func server(resumes httpapi.ResumeService, db httpapi.HealthDB) (http.Handler, *bytes.Buffer) {
 	logs := &bytes.Buffer{}
 	logger := logging.New(logs, logging.Options{Service: logging.Service{Name: "keirekipro"}})
@@ -46,7 +44,6 @@ func server(resumes httpapi.ResumeService, db httpapi.HealthDB) (http.Handler, *
 	}), logs
 }
 
-// send は、偽の送信の検査に通る Cookie とヘッダを付けて、要求を1つ送る。
 func send(handler http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -57,7 +54,6 @@ func send(handler http.Handler, method, path, body string) *httptest.ResponseRec
 	return rec
 }
 
-// logLines は、書かれたログを1行ずつ JSON として読む。
 func logLines(t *testing.T, logs *bytes.Buffer) []map[string]any {
 	t.Helper()
 	var lines []map[string]any
@@ -74,7 +70,6 @@ func logLines(t *testing.T, logs *bytes.Buffer) []map[string]any {
 	return lines
 }
 
-// requestLog は、要求のログの行の http と event の項目を返す。
 func requestLog(t *testing.T, logs *bytes.Buffer) map[string]any {
 	t.Helper()
 	for _, line := range logLines(t, logs) {
@@ -99,7 +94,6 @@ func assertBody(t *testing.T, rec *httptest.ResponseRecorder, status int, conten
 	}
 }
 
-// 要求のログに経路の型とステータスを書き、Cookie と要求の本文を書かないことを確かめる。
 func TestRequestLog_RouteAndStatus(t *testing.T) {
 	for _, tc := range []struct {
 		method, path, route, body string
@@ -131,8 +125,6 @@ func TestRequestLog_RouteAndStatus(t *testing.T) {
 	}
 }
 
-// 本文を読まない操作と、JSON のあとに余分な文字の続く本文でも、New が組み立てた受け口が、上限を超える本文に
-// 400 と {message, errors} を返すことを確かめる。
 func TestOversizedBodyReturns400MessageErrors(t *testing.T) {
 	for name, tc := range map[string]struct{ path, body string }{
 		"本文を読まない操作":     {"/api/auth/logout", strings.Repeat("x", 65537)},
@@ -145,7 +137,6 @@ func TestOversizedBodyReturns400MessageErrors(t *testing.T) {
 	}
 }
 
-// 本文を JSON として読めない要求に、400 と {message, errors} を返すことを確かめる。
 func TestBadJSONReturns400MessageErrors(t *testing.T) {
 	for name, body := range map[string]string{
 		"JSON の構文の誤り": `{"email":`,
@@ -160,8 +151,6 @@ func TestBadJSONReturns400MessageErrors(t *testing.T) {
 	}
 }
 
-// panicking は、経歴書の一覧の読み取りでパニックを起こし、経歴書の読み取りで誤りを返す、マスタと経歴書の処理である。
-// ほかの処理は持たない。
 type panicking struct {
 	httpapi.ResumeService
 }
@@ -174,7 +163,6 @@ func (panicking) GetResume(context.Context, uuid.UUID, string) (resume.Resume, e
 	return resume.Resume{}, errors.New("データベースにつなげません")
 }
 
-// パニックと想定外の誤りに、500 と決まった本文を返し、スタックをログに書くことを確かめる。
 func TestPanicReturns500Body(t *testing.T) {
 	handler, logs := server(panicking{}, nil)
 	rec := send(handler, http.MethodGet, "/api/resumes", "")
@@ -209,7 +197,6 @@ func TestPanicReturns500Body(t *testing.T) {
 	})
 }
 
-// 仕様書に無い経路に 404 を返し、本番でも API の説明画面を開けないことを確かめる。
 func TestUnknownRouteReturns404(t *testing.T) {
 	for _, path := range []string{"/swagger-ui/index.html", "/v3/api-docs", "/api/unknown", "/"} {
 		t.Run(path, func(t *testing.T) {
@@ -226,7 +213,6 @@ func TestUnknownRouteReturns404(t *testing.T) {
 	}
 }
 
-// CORS の処理が、偽の送信の検査より前に動くことを確かめる。
 // 偽の送信の検査は OPTIONS の要求を検査しないので、プリフライトでは順を見分けられない。
 // そのため、許す送り元からのヘッダ X-XSRF-TOKEN の無い POST に、偽の送信の検査が返す 403 の応答に
 // Access-Control-Allow-Origin が付くことで、CORS の処理が先に動いたことを確かめる。
@@ -254,11 +240,9 @@ func TestCORS_RunsBeforeCSRF(t *testing.T) {
 	}
 }
 
-// jwtKey は、テストのログインの状態の値に署名する鍵である。
 func jwtKey() string { return strings.Repeat("k", 64) }
 
-// authServer は、認証のまとまりをつないだ HTTP の受け口を作る。データベースは、つながらない宛先にする。
-// change は、つなぐ前に Options を替える。
+// データベースは、つながらない宛先にする。change は、つなぐ前に Options を替える。
 func authServer(t *testing.T, change func(*httpapi.Options)) (http.Handler, *bytes.Buffer) {
 	t.Helper()
 	pool, err := pgxpool.New(t.Context(), "postgres://keirekipro@127.0.0.1:1/keirekipro?connect_timeout=2")
@@ -281,7 +265,6 @@ func authServer(t *testing.T, change func(*httpapi.Options)) (http.Handler, *byt
 	return httpapi.New(opts), logs
 }
 
-// ログインの要る操作に、ログインの状態を持たない要求が届いたら、処理を呼ぶ前に、401 と空の本文で断ることを確かめる。
 func TestNew_RequireLogin(t *testing.T) {
 	handler, _ := authServer(t, nil)
 	for _, tc := range []struct{ method, path string }{
@@ -296,8 +279,6 @@ func TestNew_RequireLogin(t *testing.T) {
 	}
 }
 
-// 値を読む段が偽の送信の検査より前に動き、偽の送信の検査で断った要求でも、受け付けないログインの状態の
-// Cookie accessToken を消すことを確かめる。
 func TestNew_IdentifyBeforeCSRF(t *testing.T) {
 	handler, _ := authServer(t, nil)
 	req := httptest.NewRequest(http.MethodPost, "/api/resumes", strings.NewReader("{}"))
@@ -314,7 +295,6 @@ func TestNew_IdentifyBeforeCSRF(t *testing.T) {
 	}
 }
 
-// 問い合わせの値の形の誤りに、400 と入力の誤りの本文を返し、想定外の誤りとしてログに書かないことを確かめる。
 func TestNew_AuthQueryError400(t *testing.T) {
 	handler, logs := authServer(t, nil)
 	for _, path := range []string{
@@ -330,7 +310,6 @@ func TestNew_AuthQueryError400(t *testing.T) {
 	}
 }
 
-// securityHeaders は、どの応答にも付ける6つの安全のヘッダである。
 var securityHeaders = map[string]string{
 	"Cache-Control":          "no-cache, no-store, max-age=0, must-revalidate",
 	"Pragma":                 "no-cache",
@@ -349,7 +328,6 @@ func assertSecurityHeaders(t *testing.T, name string, rec *httptest.ResponseReco
 	}
 }
 
-// 偽の送信の検査の 403、CORS の処理の 403、パニックの 500、生きているかの確認の応答にも、安全のヘッダが付くことを確かめる。
 func TestNew_SecurityHeadersOnAllResponses(t *testing.T) {
 	handler, _ := authServer(t, func(o *httpapi.Options) {
 		o.Identify = loginAs
@@ -386,7 +364,7 @@ func TestNew_SecurityHeadersOnAllResponses(t *testing.T) {
 }
 
 // 値を読む段がデータベースを読めずにパニックを起こしても、パニックの受け止めが外にあるので、500 と
-// 決まった本文と安全のヘッダで答えることを確かめる。
+// 決まった本文と安全のヘッダで答える。
 func TestNew_RecoverOutsideIdentify(t *testing.T) {
 	handler, logs := authServer(t, nil)
 	now := time.Now()
@@ -412,10 +390,8 @@ func TestNew_RecoverOutsideIdentify(t *testing.T) {
 	}
 }
 
-// loginUserID は、利用者の受け口のテストで、ログインした利用者として context に入れる ID である。
 var loginUserID = uuid.MustParse("6a0d2c4e-8b1f-4e3a-9d5c-7f2b1a0e3c4d")
 
-// wiredUsers は、受け口から呼ばれた利用者の処理の名前と利用者の ID を、呼ばれた順に記録する。
 type wiredUsers struct {
 	calls []string
 }
@@ -459,14 +435,13 @@ func (f *wiredUsers) RemoveAuthProvider(_ context.Context, userID uuid.UUID, pro
 	return nil
 }
 
-// loginAs は、要求の context に、ログインした利用者として loginUserID を入れる段である。auth.Identify の代わりに使う。
+// auth.Identify の代わりに使う。
 func loginAs(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		next.ServeHTTP(w, r.WithContext(authctx.With(r.Context(), loginUserID, []string{"USER"})))
 	})
 }
 
-// userServer は、認証のまとまりと、利用者の処理 svc をつないだ HTTP の受け口を、loginUserID がログインした状態で作る。
 func userServer(t *testing.T, svc *wiredUsers) http.Handler {
 	t.Helper()
 	handler, _ := authServer(t, func(o *httpapi.Options) {
@@ -476,11 +451,8 @@ func userServer(t *testing.T, svc *wiredUsers) http.Handler {
 	return handler
 }
 
-// multipartBoundary は、名前と画像と2段階認証の設定の変更の要求の本文の区切りである。
 const multipartBoundary = "keirekipro-test-boundary"
 
-// sendUpdateUserInfo は、偽の送信の検査に通る Cookie とヘッダを付けて、username だけを入れた multipart の本文で
-// PUT /api/users/me を送る。
 func sendUpdateUserInfo(handler http.Handler) *httptest.ResponseRecorder {
 	body := "--" + multipartBoundary + "\r\n" +
 		"Content-Disposition: form-data; name=\"username\"\r\n\r\n" +
@@ -495,7 +467,6 @@ func sendUpdateUserInfo(handler http.Handler) *httptest.ResponseRecorder {
 	return rec
 }
 
-// userOperation は、利用者の7つの操作のうちの1つの要求と、利用者の受け口が答えたときの状態の番号と処理の呼び出しである。
 type userOperation struct {
 	name   string
 	send   func(http.Handler) *httptest.ResponseRecorder
@@ -503,7 +474,6 @@ type userOperation struct {
 	calls  []string
 }
 
-// userOperations は、利用者の7つの操作を、利用者の受け口が答えたときの状態の番号と処理の呼び出しとともに返す。
 func userOperations() []userOperation {
 	id := loginUserID.String()
 	jsonOp := func(method, path, body string) func(http.Handler) *httptest.ResponseRecorder {
@@ -547,7 +517,6 @@ func userOperations() []userOperation {
 	}
 }
 
-// 利用者の7つの操作が利用者の受け口に届き、認証の操作は認証の受け口のままであることを確かめる。
 func TestNew_UserOperations(t *testing.T) {
 	for _, op := range userOperations() {
 		t.Run(op.name, func(t *testing.T) {
@@ -584,8 +553,6 @@ func TestNew_UserOperations(t *testing.T) {
 	})
 }
 
-// 名前と画像と2段階認証の設定の変更の操作に multipart でない本文が届いたら、New が組み立てた受け口が、
-// 利用者の処理を呼ばずに 400 と入力の誤りの本文で答えることを確かめる。
 func TestNew_UpdateUserInfoNonMultipart400(t *testing.T) {
 	svc := &wiredUsers{}
 	rec := send(userServer(t, svc), http.MethodPut, "/api/users/me", `{"username":"山田太郎"}`)

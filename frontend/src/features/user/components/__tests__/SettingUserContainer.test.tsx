@@ -35,7 +35,6 @@ const isUserInfoRequest = (url: string, method: string | undefined) => url === "
 let serverUser: User = baseUser;
 const queuedResponses: ApiResponse<unknown>[] = [];
 
-// 利用者の情報の取得を除いた、保存で送った要求の中身
 const sentBodies = () =>
     vi
         .mocked(protectedFetch)
@@ -77,7 +76,6 @@ describe("SettingUserContainer の受信の設定", () => {
         await waitFor(() => expect(sentBodies()).toHaveLength(1));
         expect(sentBodies()[0]).toEqual([["username", "updated-user"]]);
 
-        // 切ってから保存したときは送り、保存の答えをストアに写す
         await user.click(optIn);
         await user.click(screen.getByRole("button", { name: "保存" }));
         await waitFor(() => expect(sentBodies()).toHaveLength(2));

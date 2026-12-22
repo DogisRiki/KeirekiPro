@@ -13,9 +13,6 @@ const DEFAULT_ACCEPT = "application/json, text/plain, */*";
 
 type FetchCall = { url: string; init: RequestInit };
 
-/**
- * ブラウザの fetch の代わりに、受け取った要求を記録して、決めた答えを順に返す
- */
 const stubFetch = (responses: Array<Response | Error>) => {
     const calls: FetchCall[] = [];
     const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -33,9 +30,6 @@ const stubFetch = (responses: Array<Response | Error>) => {
 const jsonResponse = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-/**
- * ブラウザの fetch の代わりに、受け取った要求を記録して、宛先ごとに決めた答えを返す
- */
 const routeFetch = (route: (url: string, count: number) => Response | Promise<Response>) => {
     const calls: FetchCall[] = [];
     const counts = new Map<string, number>();
@@ -52,9 +46,6 @@ const routeFetch = (route: (url: string, count: number) => Response | Promise<Re
     return calls;
 };
 
-/**
- * 外から終わらせられる Promise を作る
- */
 const deferred = <T>() => {
     let resolve!: (value: T) => void;
     const promise = new Promise<T>((done) => {
@@ -432,7 +423,6 @@ describe("apiClient", () => {
             });
             expect(useUserAuthStore.getState().isAuthenticated).toBe(false);
             expect(replace).toHaveBeenCalledWith(paths.login);
-            // 元の要求と待っていた要求は、取り消しとして失敗し、エラーの文を出さない
             expect(isAbortError(firstError)).toBe(true);
             expect(isAbortError(waitingError)).toBe(true);
             expect(useErrorMessageStore.getState().message).toBeNull();

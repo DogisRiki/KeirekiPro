@@ -1,8 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
 /**
- * E2Eスモークテスト設定
- *
  * 本番デプロイ前の最低限の起動確認をCIで行う。
  * ビルド済み成果物を vite preview で配信し、バックエンド無しで検証できる範囲に限定する。
  */

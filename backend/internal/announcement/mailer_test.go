@@ -18,14 +18,12 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ses"
 )
 
-// sesAnswer は、偽の SES の受け口が返す答えである。
 type sesAnswer struct {
 	status int
 	body   string
 	delay  time.Duration
 }
 
-// fakeSES は、SES の SendEmail の要求を記録し、決めた答えを返す httptest の受け口である。
 type fakeSES struct {
 	mu       sync.Mutex
 	requests []url.Values
@@ -57,18 +55,15 @@ func (f *fakeSES) Requests() []url.Values {
 	return append([]url.Values(nil), f.requests...)
 }
 
-// sesOK は、SES が m-1 のメッセージの ID でメールを受け取った答えである。
 var sesOK = sesAnswer{status: http.StatusOK, body: `<SendEmailResponse xmlns="http://ses.amazonaws.com/doc/2010-12-01/">` +
 	`<SendEmailResult><MessageId>m-1</MessageId></SendEmailResult>` +
 	`<ResponseMetadata><RequestId>r-1</RequestId></ResponseMetadata></SendEmailResponse>`}
 
-// sesError は、SES が誤りの符号 code と文 message で断った答えである。
 func sesError(status int, code, message string) sesAnswer {
 	return sesAnswer{status: status, body: fmt.Sprintf(`<ErrorResponse xmlns="http://ses.amazonaws.com/doc/2010-12-01/">`+
 		`<Error><Type>Sender</Type><Code>%s</Code><Message>%s</Message></Error><RequestId>r-1</RequestId></ErrorResponse>`, code, message)}
 }
 
-// newTestSESMailer は、偽の SES の受け口に向けた SES のクライアントで、送り主を from@example.com にした SESMailer を作る。
 // クライアントは、SDK の既定の送り直しの設定のままにする。
 func newTestSESMailer(t *testing.T, answer sesAnswer) (*SESMailer, *fakeSES) {
 	t.Helper()
@@ -90,7 +85,6 @@ var testMessage = Message{
 	Tags:                 []Tag{{Name: "kp_announcement_id", Value: "a-1"}, {Name: "kp_recipient_id", Value: "r-1"}},
 }
 
-// SESMailer が、文字だけの本文で1回だけ SES を呼び、SES の誤りを5つの種類に分けることを確かめる。
 func TestSESMailer(t *testing.T) {
 	t.Run("本文を Text だけで送る", func(t *testing.T) {
 		m, f := newTestSESMailer(t, sesOK)

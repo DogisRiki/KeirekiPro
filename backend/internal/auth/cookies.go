@@ -20,8 +20,7 @@ const (
 	// oidcCookieNamePrefix は、Google か GitHub のログインを始めたブラウザの Cookie の名前の、state の前に付く部分である。
 	oidcCookieNamePrefix = "oidcLogin_"
 	// OIDCCookiePath は、Google か GitHub のログインを始めたブラウザの Cookie を送る先である。
-	OIDCCookiePath = "/api/auth/oidc/callback"
-	// oidcCookieMaxAge は、Google か GitHub のログインを始めたブラウザの Cookie の有効な時間(秒)である。
+	OIDCCookiePath   = "/api/auth/oidc/callback"
 	oidcCookieMaxAge = int(oidcSessionValidity / time.Second)
 	// expiresFormat は、Expires を書く形である。時刻は、グリニッジの時刻で書く。
 	expiresFormat = "Mon, 02 Jan 2006 15:04:05 GMT"

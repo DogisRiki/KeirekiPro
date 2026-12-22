@@ -53,7 +53,6 @@ var (
 )
 
 const (
-	// historyTable は、Flyway が表の形の履歴を記録する表である。
 	historyTable = "flyway_schema_history"
 
 	// lockKey は、pg_advisory_lock の鍵の番号である。同時に起動した複数の部品が、1つずつ動くようにする。
@@ -96,7 +95,6 @@ var fileNamePattern = regexp.MustCompile(`^V(\d+(?:[._]\d+)*)__(.+)\.sql$`)
 // utf8BOM は、UTF-8 で書かれたことを示すために、ファイルの先頭に置かれることがある3バイトである。
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 
-// migration は、1つのマイグレーションのファイルである。
 type migration struct {
 	version     []uint64
 	versionText string
@@ -174,7 +172,6 @@ func Run(ctx context.Context, pool *pgxpool.Pool, files fs.FS, mode Mode) (resul
 	return result, nil
 }
 
-// loadMigrations は、files の最上位のファイルを読み、版の順に並べる。
 func loadMigrations(files fs.FS) ([]migration, error) {
 	entries, err := fs.ReadDir(files, ".")
 	if err != nil {
@@ -253,7 +250,6 @@ func versionKey(version []uint64) string {
 	return strings.Join(parts, ".")
 }
 
-// compareVersions は、版を数の並びとして比べる。
 func compareVersions(a, b []uint64) int {
 	for i := range max(len(a), len(b)) {
 		var x, y uint64
@@ -294,7 +290,6 @@ func checksum(content []byte) int64 {
 	return sum
 }
 
-// readHistory は、履歴の行を installed_rank の順に読む。
 func readHistory(ctx context.Context, conn *pgxpool.Conn) ([]historyRow, error) {
 	rows, err := conn.Query(ctx, selectHistory)
 	if err != nil {

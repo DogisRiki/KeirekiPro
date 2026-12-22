@@ -30,9 +30,6 @@ type AsyncHookResult<TStatus extends "isSuccess" | "isError"> = {
 
 /**
  * 差し替えた protectedFetch か publicFetch が返す、成功の答えを作る
- * @param data 答えの本文
- * @param status 状態の番号
- * @returns 作った関数の戻り値と同じ形の答え
  */
 export const createApiResponse = <T,>(data: T, status = 200): ApiResponse<T> => ({
     data,
@@ -43,7 +40,6 @@ export const createApiResponse = <T,>(data: T, status = 200): ApiResponse<T> => 
 /**
  * 差し替えた protectedFetch か publicFetch に渡った要求を読む。
  * Accept は、apiClient と同じく、指定の accept、ヘッダ Accept、既定の値の順に決めた値を返す
- * @param fetchMock 差し替えた protectedFetch か publicFetch
  * @param index 何回目の呼び出しか(0 から数える)
  * @returns 宛先、方法、本文(JSON の文字列は読んだ値)、Accept
  */
@@ -64,8 +60,6 @@ export const readRequest = (fetchMock: (url: string, options: ApiRequestInit) =>
 
 /**
  * 差し替えた protectedFetch か publicFetch に渡った要求のうち、指定の方法のものを、呼ばれた順にすべて読む
- * @param fetchMock 差し替えた protectedFetch か publicFetch
- * @param method 読む要求の方法(GET、POST、PUT、DELETE など)
  * @returns 宛先、方法、本文(JSON の文字列は読んだ値)、Accept の一覧
  */
 export const readRequests = (fetchMock: (url: string, options: ApiRequestInit) => unknown, method: string) =>
@@ -75,9 +69,7 @@ export const readRequests = (fetchMock: (url: string, options: ApiRequestInit) =
         .filter((request) => request.method === method);
 
 /**
- * React Queryのテスト用ラッパーを生成する
- * ※ retryを無効化し、テスト中の自動リトライでタイムアウトしないようにする
- * @returns QueryClientProviderを子要素でラップするReactコンポーネント
+ * retryを無効化し、テスト中の自動リトライでタイムアウトしないようにする
  */
 export const createQueryWrapper = () => {
     const queryClient = new QueryClient({
@@ -150,13 +142,10 @@ export async function waitForHookError(result: AsyncHookResult<"isError">) {
  * - spyOnの戻り値（.mockReset()を持つオブジェクト）
  */
 export const resetStoresAndMocks = (mocks: MockItem[]) => {
-    // すべてのモック・スパイの呼び出し履歴をクリア
     vi.clearAllMocks();
 
-    // すべてのスパイを元の実装に戻す（前のテストで設定されたスパイを削除）
     vi.restoreAllMocks();
 
-    // 状態の置き場をクリア（action を呼ばずに setState で部分更新）
     useErrorMessageStore.setState({ message: null, errors: {} });
     useNotificationStore.setState({ message: null, type: undefined, isShow: false });
     useUserAuthStore.setState({ user: null, isAuthenticated: false });
@@ -164,12 +153,9 @@ export const resetStoresAndMocks = (mocks: MockItem[]) => {
     useResumeStore.getState().clearResume();
 
     mocks.forEach((m: MockItem) => {
-        // 関数型でmockResetプロパティを持たない場合は直接実行
         if (typeof m === "function" && !(m as { mockReset?: () => void }).mockReset) {
             m();
-        }
-        // mockResetを持つオブジェクトの場合はmockReset()を呼ぶ
-        else if ((m as { mockReset?: () => void }).mockReset) {
+        } else if ((m as { mockReset?: () => void }).mockReset) {
             (m as { mockReset: () => void }).mockReset();
         }
     });
@@ -179,7 +165,6 @@ export const resetStoresAndMocks = (mocks: MockItem[]) => {
  * GitHub と Google の記号の要素を、出てくる順に取る
  * 記号は飾りで、役割も名前も持たないので、Testing Library の役割や文字の探し方では取れない。
  * そのため、要素を順にたどり、svg で描いた記号も img で出した記号も取る
- * @param root 探す範囲の要素
  */
 export const getBrandIcons = (root: Element) => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
@@ -195,7 +180,6 @@ export const getBrandIcons = (root: Element) => {
 
 /**
  * 記号の幅と高さを、要素に直接書いた見た目の値か属性から読む。数だけの値には px を付ける
- * @param icon 記号の要素
  */
 export const getIconSize = (icon: HTMLElement | SVGElement) => {
     const read = (name: "width" | "height") => {

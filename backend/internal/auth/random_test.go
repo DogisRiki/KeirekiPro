@@ -7,14 +7,11 @@ import (
 	"testing"
 )
 
-// fixedRandom は、決めたバイトの並びを先頭から順に返す乱数の関数を作る。
 func fixedRandom(b []byte) func([]byte) (int, error) {
 	r := bytes.NewReader(b)
 	return r.Read
 }
 
-// TestRandomToken_32BytesBase64URL は、32バイトの乱数を、
-// = の無い base64url の43文字にすることを確かめる。
 func TestRandomToken_32BytesBase64URL(t *testing.T) {
 	got, err := randomToken(fixedRandom(bytes.Repeat([]byte{0xff}, 32)))
 	if err != nil {
@@ -27,7 +24,6 @@ func TestRandomToken_32BytesBase64URL(t *testing.T) {
 	}
 }
 
-// TestRandomToken_ReadsExactly32Bytes は、乱数を32バイトだけ読むことを確かめる。
 func TestRandomToken_ReadsExactly32Bytes(t *testing.T) {
 	src := append(bytes.Repeat([]byte{0x00}, 32), 0xff)
 	r := bytes.NewReader(src)
@@ -43,15 +39,12 @@ func TestRandomToken_ReadsExactly32Bytes(t *testing.T) {
 	}
 }
 
-// TestRandomToken_ReadError は、乱数を読めないときに誤りを返すことを確かめる。
 func TestRandomToken_ReadError(t *testing.T) {
 	if _, err := randomToken(fixedRandom(make([]byte, 31))); err == nil {
 		t.Fatal("乱数が31バイトしか無いのに、randomToken が誤りを返さない")
 	}
 }
 
-// TestRandomCode_SixDigitsZeroPadded は、確認のコードを、
-// 先頭を0で埋めた6桁にすることを確かめる。
 func TestRandomCode_SixDigitsZeroPadded(t *testing.T) {
 	got, err := randomCode(fixedRandom([]byte{0x00, 0x00, 0x00, 0x05}))
 	if err != nil {
@@ -79,7 +72,6 @@ func TestRandomCode_RejectsBiasedValues(t *testing.T) {
 	}
 }
 
-// TestRandomCode_ReadError は、乱数を読めないときに誤りを返すことを確かめる。
 func TestRandomCode_ReadError(t *testing.T) {
 	failing := func([]byte) (int, error) { return 0, errors.New("読めない") }
 	if _, err := randomCode(failing); err == nil {

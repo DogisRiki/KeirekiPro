@@ -13,13 +13,10 @@ export const APP_ORIGIN = "https://app.keirekipro.click";
 /** 組み立てたあとの画面を配る、手元の vite preview の宛先(playwright.config.ts の webServer が動かす) */
 export const PREVIEW_ORIGIN = "http://localhost:4173";
 
-/** Cookie `XSRF-TOKEN` に入れておく決めた値 */
 export const XSRF_TOKEN = "regression-xsrf-token";
 
-/** Google の測定の仕組みを読み込む宛先 */
 export const GOOGLE_TAG_ORIGIN = "https://www.googletagmanager.com";
 
-/** backend の代わりに返す答え */
 export type ApiReply = {
     status: number;
     /** JSON の本文。指定したときは Content-Type を application/json にする */
@@ -30,7 +27,6 @@ export type ApiReply = {
     headers?: Record<string, string>;
 };
 
-/** 画面が送った `/api/` で始まる要求 */
 export type ApiCall = {
     method: string;
     /** `/api/` から始まるパス */
@@ -74,19 +70,14 @@ export const inOrder = (...replies: ApiReply[]): ((call: ApiCall) => ApiReply) =
     return () => replies[Math.min(count++, replies.length - 1)];
 };
 
-/** 本文の無い 200 の答え */
 export const ok: ApiReply = { status: 200, body: "" };
 
-/** 本文の無い 204 の答え */
 export const noContent: ApiReply = { status: 204, body: "" };
 
-/** ログインしていないことを示す 401 の答え */
 export const unauthorized: ApiReply = { status: 401, json: { message: "Unauthorized" } };
 
-/** ログインしていない利用者として、ログインの確認の要求(GET /api/users/me)に 401 を返す */
 export const unauthenticated: ApiFixture = respond({ "GET /api/users/me": unauthorized });
 
-/** メールアドレスとパスワードでログインする利用者 */
 export const emailPasswordUser = {
     id: "11111111-1111-1111-1111-111111111111",
     email: "user@example.com",
@@ -101,7 +92,6 @@ export const emailPasswordUser = {
     adminMailOptIn: true,
 };
 
-/** 外部の認証だけでログインし、メールアドレスとパスワードをまだ持たない利用者 */
 export const providerOnlyUser = {
     ...emailPasswordUser,
     email: null,
@@ -110,16 +100,12 @@ export const providerOnlyUser = {
     emailVerified: false,
 };
 
-/** ログインの確認の要求(GET /api/users/me)に、ログインした利用者を返す答え */
 export const userReply = (user: object = emailPasswordUser): ApiReply => ({ status: 200, json: user });
 
-/** 経歴書の一覧の答えと、経歴書の中身の答えに入れる経歴書の ID */
 export const RESUME_ID = "22222222-2222-2222-2222-222222222222";
 
-/** 経歴書の一覧の答えに入れる経歴書の名前 */
 export const RESUME_NAME = "比べるテストの経歴書";
 
-/** 経歴書の一覧の答え */
 export const resumeListReply: ApiReply = {
     status: 200,
     json: {
@@ -134,13 +120,10 @@ export const resumeListReply: ApiReply = {
     },
 };
 
-/** 経歴書が1つも無い一覧の答え */
 export const emptyResumeListReply: ApiReply = { status: 200, json: { resumes: [] } };
 
-/** 経歴書の中身に入れる職歴の会社の名前 */
 export const COMPANY_NAME = "比べるテストの会社";
 
-/** 経歴書の中身。職歴を1つ持ち、ほかの区分は空にする */
 export const resumeDetail = {
     id: RESUME_ID,
     resumeName: RESUME_NAME,
@@ -165,11 +148,9 @@ export const resumeDetail = {
     selfPromotions: [],
 };
 
-/** 経歴書の中身を返す答え */
 export const resumeReply = (resume: object = resumeDetail): ApiReply => ({ status: 200, json: resume });
 
 /**
- * ファイルを返す答え
  * 名前を渡したときは、backend と同じく、ヘッダ Content-Disposition に UTF-8 の名前を付ける
  */
 export const fileReply = (contentType: string, body: string, fileName?: string): ApiReply => ({

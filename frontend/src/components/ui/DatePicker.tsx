@@ -6,7 +6,6 @@ type DatePickerSlotProps = NonNullable<DatePickerProps["slotProps"]>;
 type DatePickerTextFieldSlotProps = Exclude<DatePickerSlotProps["textField"], (...args: never[]) => unknown>;
 
 /**
- * DatePicker
  * - キーボード入力（打鍵/貼り付け）を無効化
  * - フィールドのどこをクリックしてもpickerを開く
  */
@@ -44,7 +43,6 @@ export const DatePicker = (props: DatePickerProps) => {
                 textField: {
                     ...textField,
 
-                    // どこを触っても開く
                     onClick: (e: React.MouseEvent<HTMLDivElement>) => {
                         textField?.onClick?.(e);
                         handleOpen();
@@ -62,7 +60,6 @@ export const DatePicker = (props: DatePickerProps) => {
                         e.preventDefault();
                     },
 
-                    // 貼り付け抑止
                     onPaste: (e: React.ClipboardEvent<HTMLDivElement>) => {
                         textField?.onPaste?.(e);
                         e.preventDefault();

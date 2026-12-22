@@ -10,8 +10,6 @@ export const RESUME_NOT_FOUND_MESSAGE = "対象の職務経歴書データが存
 export type ResumeNotFoundHandler = (errorResponse?: ErrorResponse) => void | Promise<void>;
 
 /**
- * 404 の答えの本文を読む
- * @param error 要求の失敗
  * @returns 404 なら答えの本文(本文が無ければ undefined)、404 でなければ null
  */
 const readNotFoundBody = (error: unknown): ErrorResponse | undefined | null => {

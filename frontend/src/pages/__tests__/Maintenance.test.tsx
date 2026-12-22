@@ -12,13 +12,11 @@ const OUTAGE_MESSAGE =
 const CLOSED_TITLE = "メンテナンス中";
 const CLOSED_MESSAGE = "現在サービスは停止中です。平日 8:00〜20:00 に再度アクセスしてください。";
 
-/** 今の画面のパスを表示する */
 const LocationDisplay = () => {
     const { pathname } = useLocation();
     return <div data-testid="location">{pathname}</div>;
 };
 
-/** メンテ画面を /maintenance で表示する */
 const renderMaintenance = () =>
     renderWithProviders(
         <>
@@ -96,7 +94,6 @@ describe("Maintenance", () => {
 
         renderMaintenance();
 
-        // 10分たっても、メンテ画面のままである
         act(() => {
             vi.advanceTimersByTime(10 * 60 * 1000);
         });

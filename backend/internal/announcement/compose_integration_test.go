@@ -13,12 +13,10 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// composeService は、テストの Postgres とテストのカタログと、今の時刻を testNow に固定した Service を返す。
 func composeService() *Service {
 	return New(Deps{Pool: testPool, Catalog: testCatalog(), Now: fixedNow(testNow)})
 }
 
-// scheduledInput は、testNow の1日後の日本時間 13:00 に予約する、送る手段が両方で送り先が全員の入力を返す。
 func scheduledInput() Input {
 	at := time.Date(2026, 12, 2, 13, 0, 0, 0, japanZone)
 	return Input{
@@ -34,7 +32,6 @@ func scheduledInput() Input {
 	}
 }
 
-// getAnnouncement は、送信の行を読む。
 func getAnnouncement(t *testing.T, id uuid.UUID) sqlcgen.Announcement {
 	t.Helper()
 	row, err := sqlcgen.New(testPool).GetAnnouncement(context.Background(), pgtype.UUID{Bytes: id, Valid: true})
@@ -44,7 +41,6 @@ func getAnnouncement(t *testing.T, id uuid.UUID) sqlcgen.Announcement {
 	return row
 }
 
-// selectedUserIDs は、送信の送り先に選んだ利用者の ID を、作った順に読む。
 func selectedUserIDs(t *testing.T, id uuid.UUID) []uuid.UUID {
 	t.Helper()
 	ids, err := sqlcgen.New(testPool).ListAnnouncementSelectedUserIDs(context.Background(), pgtype.UUID{Bytes: id, Valid: true})
@@ -54,7 +50,7 @@ func selectedUserIDs(t *testing.T, id uuid.UUID) []uuid.UUID {
 	return toUUIDs(ids)
 }
 
-// setAnnouncement は、送信の行の状態と notice_skipped_expired を書き換える。Dispatcher の代わりに、送り始めた送信を作るために使う。
+// Dispatcher の代わりに、送り始めた送信を作るために使う。
 func setAnnouncement(t *testing.T, id uuid.UUID, status string, skippedExpired bool) {
 	t.Helper()
 	if _, err := testPool.Exec(context.Background(),
@@ -69,7 +65,6 @@ func jstTime(ts pgtype.Timestamp) time.Time {
 	return time.Date(v.Year(), v.Month(), v.Day(), v.Hour(), v.Minute(), v.Second(), v.Nanosecond(), japanZone)
 }
 
-// assertStatusError は、err が状態の番号 status の *Error であることを確かめる。
 func assertStatusError(t *testing.T, label string, err error, status int) {
 	t.Helper()
 	var e *Error
@@ -78,7 +73,6 @@ func assertStatusError(t *testing.T, label string, err error, status int) {
 	}
 }
 
-// 送信を作る処理を確かめる。
 func TestCreate(t *testing.T) {
 	ctx := context.Background()
 
@@ -253,7 +247,6 @@ func TestCreate(t *testing.T) {
 	})
 }
 
-// 予約を取り消す処理を確かめる。
 func TestCancel(t *testing.T) {
 	ctx := context.Background()
 
@@ -323,7 +316,6 @@ func TestCancel(t *testing.T) {
 	})
 }
 
-// お知らせを取り下げる処理を確かめる。
 func TestWithdrawNotice(t *testing.T) {
 	ctx := context.Background()
 

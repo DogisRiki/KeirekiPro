@@ -2,7 +2,6 @@ import { toAnalyticsLocation, toAnalyticsPath } from "@/utils";
 
 type GtagWindow = Window & { dataLayer?: unknown[] };
 
-/** Google の測定の仕組み(gtag.js)の読み込み先 */
 const GTAG_SCRIPT_URL = "https://www.googletagmanager.com/gtag/js";
 
 let initialized = false;
@@ -22,7 +21,6 @@ const toArgumentsLike = (args: unknown[]): ArrayLike<unknown> =>
         },
     ) as ArrayLike<unknown>;
 
-/** gtag の1回の呼び出しを window.dataLayer に積む */
 const gtag = (...args: unknown[]) => {
     const w = window as GtagWindow;
     w.dataLayer = w.dataLayer ?? [];
@@ -30,7 +28,6 @@ const gtag = (...args: unknown[]) => {
 };
 
 /**
- * 測定の ID があるときだけ、Google の測定の仕組みを読み込んで初期化する。2回目からは何もしない。
  * 画面の表示は trackPageView で送るので、初期化のときには送らない
  */
 export const initAnalytics = (measurementId: string) => {
@@ -50,8 +47,7 @@ export const initAnalytics = (measurementId: string) => {
 };
 
 /**
- * 画面の表示を送る。送るのはページのパスだけで、問い合わせの文字列と # のあとは送らない
- * @param pathname ページのパス(問い合わせの文字列と # のあとを含まない)
+ * 送るのはページのパスだけで、問い合わせの文字列と # のあとは送らない
  */
 export const trackPageView = (pathname: string) => {
     const pagePath = toAnalyticsPath(pathname);

@@ -8,9 +8,6 @@ export interface TwoFactorSwitchProps {
     onToggle: (next: boolean) => void;
 }
 
-/**
- * 二段階認証ON/OFFスイッチ
- */
 export const TwoFactorSwitch = ({ enabled, disabled = false, onToggle }: TwoFactorSwitchProps) => (
     <FormControlLabel
         control={

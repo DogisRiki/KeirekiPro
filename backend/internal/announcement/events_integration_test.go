@@ -16,12 +16,10 @@ import (
 // eventAt は、SES の結果を当てはめるテストの今の時刻である。
 var eventAt = time.Date(2026, 12, 2, 14, 0, 0, 0, japanZone)
 
-// eventConsumer は、時刻 at を返す関数で、テストの Postgres を使う EventConsumer を作る。
 func eventConsumer(at time.Time) *EventConsumer {
 	return NewEventConsumer(New(Deps{Pool: testPool, Catalog: testCatalog(), Now: fixedNow(at)}))
 }
 
-// eventRows は、宛先の行を statuses の数だけ作り、i 件目の行のメールの状態を statuses[i] にして、行の ID を返す。
 func eventRows(t *testing.T, statuses ...MailStatus) []uuid.UUID {
 	t.Helper()
 	users := make([]testUser, len(statuses))
@@ -41,8 +39,6 @@ func eventRows(t *testing.T, statuses ...MailStatus) []uuid.UUID {
 	return ids
 }
 
-// sesEventBody は、宛先の行 rowID に送った destination 宛てのメールの、SES の eventType の結果を入れた
-// EventBridge のイベントの本文を返す。bounceType が空でなければ、bounce の欄を付ける。
 func sesEventBody(t *testing.T, eventType string, rowID uuid.UUID, destination, bounceType string) []byte {
 	t.Helper()
 	detail := map[string]any{
@@ -71,7 +67,6 @@ func sesEventBody(t *testing.T, eventType string, rowID uuid.UUID, destination, 
 	return b
 }
 
-// rowUpdatedAt は、宛先の行 rowID の更新日時を返す。
 func rowUpdatedAt(t *testing.T, rowID uuid.UUID) time.Time {
 	t.Helper()
 	var ts pgtype.Timestamp
@@ -81,7 +76,6 @@ func rowUpdatedAt(t *testing.T, rowID uuid.UUID) time.Time {
 	return jstTime(ts)
 }
 
-// suppressions は、メールアドレス email を小文字にした SHA-256 の値の、mail_suppressions の行の数と作成日時を返す。
 func suppressions(t *testing.T, email string) (int, time.Time) {
 	t.Helper()
 	h := sha256.Sum256([]byte(strings.ToLower(email)))
@@ -97,7 +91,6 @@ func suppressions(t *testing.T, email string) (int, time.Time) {
 	return n, jstTime(created)
 }
 
-// assertApplied は、宛先の行 rowID のメールの状態が want で、更新日時が eventAt であることを確かめる。
 func assertApplied(t *testing.T, label string, rowID uuid.UUID, want MailStatus) {
 	t.Helper()
 	if status, _, _ := mailRow(t, rowID); status != string(want) {
@@ -123,14 +116,12 @@ func TestEventConsumer_Apply(t *testing.T) {
 		if n, created := suppressions(t, permanent); n != 1 || !created.Equal(eventAt) {
 			t.Errorf("Permanent の Bounce のメールアドレスの記録 = %d 件 %v, want 小文字にした値が1件と %v", n, created, eventAt)
 		}
-		// 同じメッセージを2回受け取っても、記録は増えず、誤りにならない。
 		if err := eventConsumer(eventAt.Add(time.Hour)).Apply(t.Context(), body); err != nil {
 			t.Fatalf("2回目の Apply: %v", err)
 		}
 		if n, created := suppressions(t, permanent); n != 1 || !created.Equal(eventAt) {
 			t.Errorf("2回目のあとの記録 = %d 件 %v, want 1回目の1件のまま", n, created)
 		}
-		// Transient の Bounce は failed にするが、メールアドレスを記録しない。
 		if err := c.Apply(t.Context(), sesEventBody(t, "Bounce", rows[1], transient, "Transient")); err != nil {
 			t.Fatalf("Transient の Apply: %v", err)
 		}

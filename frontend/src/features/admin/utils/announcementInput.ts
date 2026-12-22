@@ -14,13 +14,11 @@ import type {
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-/** 送る日を決める時間帯 */
 const TIME_ZONE = "Asia/Tokyo";
 
 /** 件名と題名の上限の文字数 */
 export const SUBJECT_MAX_LENGTH = 100;
 
-/** 本文の上限の文字数 */
 export const BODY_MAX_LENGTH = 10000;
 
 /** 画面の中の確かめで誤りがあったときの、全体の文。backend の入力の誤りと同じ文にする */
@@ -50,21 +48,15 @@ const messages = {
     scheduledAtNotFuture: "配信日時は現在より後の日時を指定してください。",
 } as const;
 
-/** 送る手段と送り先の決め方を選んだ書きかけ */
 export type ReadyAnnouncementDraft = AnnouncementDraft & {
     channel: AnnouncementChannel;
     audienceType: AnnouncementAudienceType;
 };
 
-/**
- * 書きかけがメールを含むかどうか
- * @param channel 送る手段
- */
 export const includesMail = (channel: AnnouncementChannel | null): boolean => channel === "mail" || channel === "both";
 
 /**
- * 書きかけがお知らせを含むかどうか。「メールだけ」で、メールを送れない人にお知らせも出すときも含む
- * @param draft 書きかけ
+ * 「メールだけ」で、メールを送れない人にお知らせも出すときも含む
  */
 export const includesNotice = (draft: Pick<AnnouncementDraft, "channel" | "notifyUndeliverable">): boolean =>
     draft.channel === "notice" || draft.channel === "both" || (draft.channel === "mail" && draft.notifyUndeliverable);
@@ -75,7 +67,7 @@ export const includesNotice = (draft: Pick<AnnouncementDraft, "channel" | "notif
 const countCharacters = (text: string): number => Array.from(text).length;
 
 /**
- * 欄の文が空でなく、上限の文字数以内かを確かめる。空白だけの文は空として扱う
+ * 空白だけの文は空として扱う
  * @returns 誤りの文。誤りが無いときは null
  */
 const textError = (text: string, maxLength: number, required: string, tooLong: string): string | null => {
@@ -91,9 +83,7 @@ const isDateString = (value: string): boolean =>
     /^\d{4}-\d{2}-\d{2}$/.test(value) && dayjs(value).format("YYYY-MM-DD") === value;
 
 /**
- * 送り先の決め方の欄を確かめる。backend と同じく、選んだ利用者は1人以上、条件はカタログにあるキーと、値の種類に合う値を求める
- * @param draft 書きかけ
- * @param filters カタログの絞り込みの条件
+ * backend と同じく、選んだ利用者は1人以上、条件はカタログにあるキーと、値の種類に合う値を求める
  * @returns 欄の名前と誤りの文。誤りが無いときは null
  */
 const audienceError = (
@@ -125,8 +115,6 @@ const audienceError = (
 
 /**
  * 送り先の決め方を、送る前の人数を数えられるところまで選んだかどうか
- * @param draft 書きかけ
- * @param filters カタログの絞り込みの条件
  */
 export const isAudienceComplete = (
     draft: AnnouncementDraft,
@@ -134,11 +122,8 @@ export const isAudienceComplete = (
 ): boolean => audienceError(draft, filters) === null;
 
 /**
- * 書きかけを、画面の中で確かめる。backend と同じ欄の名前と文で返す
+ * backend と同じ欄の名前と文で返す
  * 差し込みの文字列は、backend の確かめに任せる
- * @param draft 書きかけ
- * @param now 今の時刻
- * @param filters カタログの絞り込みの条件
  * @returns 欄の名前ごとの誤りの文。誤りが無いときは空のオブジェクト
  */
 export const validateDraft = (
@@ -193,16 +178,9 @@ export const validateDraft = (
     return errors;
 };
 
-/**
- * 書きかけが、送る手段と送り先の決め方を選んでいるかどうか
- * @param draft 書きかけ
- */
 export const isReadyDraft = (draft: AnnouncementDraft): draft is ReadyAnnouncementDraft =>
     draft.channel !== null && draft.audienceType !== null;
 
-/**
- * 書きかけの送り先の決め方を、送信の入力の形にする
- */
 const toAudienceInput = (draft: ReadyAnnouncementDraft): AnnouncementAudienceInput => {
     switch (draft.audienceType) {
         case "selected":
@@ -219,9 +197,7 @@ const toAudienceInput = (draft: ReadyAnnouncementDraft): AnnouncementAudienceInp
 };
 
 /**
- * 書きかけを、送信の入力の形にする。送る手段に含まない欄は送らない
- * @param draft 送る手段と送り先の決め方を選んだ書きかけ
- * @returns 送信の入力
+ * 送る手段に含まない欄は送らない
  */
 export const toAnnouncementInput = (draft: ReadyAnnouncementDraft): AnnouncementInput => ({
     channel: draft.channel,
@@ -246,9 +222,7 @@ export const toAnnouncementInput = (draft: ReadyAnnouncementDraft): Announcement
 /**
  * 「メールだけ」で、メールを送れない人数を数えるための入力。
  * 人数は送り先の決め方と重要な連絡だけで決まるので、件名と本文を書く前でも数えられるよう、メールの文には仮の文を入れる
- * @param draft 送り先の決め方を選んだ書きかけ
  * @param fallbackPurpose 用途をまだ選んでいないときに入れる用途
- * @returns 送る前の人数の要求
  */
 export const toUndeliverableCountInput = (
     draft: ReadyAnnouncementDraft,

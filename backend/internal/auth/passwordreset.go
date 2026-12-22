@@ -23,18 +23,14 @@ const (
 	passwordResetTokenValidity = 10 * time.Minute
 )
 
-// errPasswordResetUserID は、再設定の値の記録が UUID の文字列でないことを表す。
 // この誤りは、想定外の誤りとして 500 で答える。
 var errPasswordResetUserID = errors.New("auth: パスワードの再設定の値の記録が UUID でない")
 
-// storePasswordResetToken は、再設定の値 token に、利用者の ID を ttl のあいだ置く。
 // ttl が0以下のときは、記録を置かずに誤りを返す。
 func (s *Service) storePasswordResetToken(ctx context.Context, token string, userID uuid.UUID, ttl time.Duration) error {
 	return s.setText(ctx, passwordResetKeyPrefix+token, userID.String(), ttl)
 }
 
-// findPasswordResetUserID は、再設定の値 token の利用者の ID を返す。記録が無いときは、偽を返す。
-// 記録が UUID でないときは、errPasswordResetUserID を返す。
 func (s *Service) findPasswordResetUserID(ctx context.Context, token string) (uuid.UUID, bool, error) {
 	text, ok, err := s.getText(ctx, passwordResetKeyPrefix+token)
 	if err != nil || !ok {
@@ -47,12 +43,10 @@ func (s *Service) findPasswordResetUserID(ctx context.Context, token string) (uu
 	return userID, true, nil
 }
 
-// removePasswordResetToken は、再設定の値 token の記録を消す。記録が無くても誤りにしない。
 func (s *Service) removePasswordResetToken(ctx context.Context, token string) error {
 	return s.deleteKey(ctx, passwordResetKeyPrefix+token)
 }
 
-// passwordResetBcryptCost は、再設定する新しいパスワードのハッシュの強さである。
 // 強さは、登録のときと同じ10にする。
 const passwordResetBcryptCost = 10
 

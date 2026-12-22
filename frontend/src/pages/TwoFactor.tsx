@@ -5,9 +5,6 @@ import { Button } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { TwoFactorContainer } from "@/features/auth";
 
-/**
- * 2段階認証画面
- */
 export const TwoFactor = () => {
     return (
         <>

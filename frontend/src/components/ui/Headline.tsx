@@ -4,9 +4,6 @@ interface HeadlineProps {
     text: string;
 }
 
-/**
- * 見出し
- */
 export const Headline = ({ text }: HeadlineProps) => {
     return (
         <Box sx={{ textAlign: "center" }}>

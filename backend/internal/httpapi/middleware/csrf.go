@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// 画面が使う Cookie とヘッダの名前である。名前は要件9の受入基準1で今と同じにする。
+// 画面が使う Cookie とヘッダの名前である。
 const (
 	csrfCookieName = "XSRF-TOKEN"
 	csrfHeaderName = "X-XSRF-TOKEN"
@@ -21,7 +21,7 @@ const (
 //   - 検査を通った要求と、検査しない要求で、Cookie が無いか空なら、新しいトークンの Cookie を付けて先へ渡す
 //
 // /api/auth の下を検査しないのは、画面がログインに使う通信の部品が、トークンをヘッダに写さないためである。
-// 検査すると、今の画面からログインできなくなる(要件9の受入基準1)。
+// 検査すると、画面からログインできなくなる。
 func CSRF(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodOptions {
@@ -53,7 +53,6 @@ func setTokenCookie(w http.ResponseWriter) {
 	w.Header().Add("Set-Cookie", csrfCookieName+"="+rand.Text()+"; Path=/")
 }
 
-// requiresCSRFCheck は、偽の送信の検査をする要求かを返す。
 func requiresCSRFCheck(r *http.Request) bool {
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
@@ -62,7 +61,6 @@ func requiresCSRFCheck(r *http.Request) bool {
 	return !underPath(r.URL.Path, "/api/auth")
 }
 
-// underPath は、path が prefix そのものか、prefix の下の経路かを返す。
 func underPath(path, prefix string) bool {
 	return path == prefix || strings.HasPrefix(path, prefix+"/")
 }

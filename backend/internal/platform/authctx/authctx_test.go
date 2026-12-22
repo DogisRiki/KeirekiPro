@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// With で入れた利用者の ID と役割を、UserID と Roles で取り出せることを確かめる。
 func TestWithAndUserID(t *testing.T) {
 	userID := uuid.MustParse("3f2504e0-4f89-11d3-9a0c-0305e82c3301")
 	roles := []string{"USER", "ADMIN"}
@@ -27,7 +26,6 @@ func TestWithAndUserID(t *testing.T) {
 	}
 }
 
-// 利用者を入れていない context では、UserID が false を返し、Roles が空を返すことを確かめる。
 func TestUserID_MissingReturnsFalse(t *testing.T) {
 	ctx := context.Background()
 

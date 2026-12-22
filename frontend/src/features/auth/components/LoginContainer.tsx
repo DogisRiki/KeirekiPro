@@ -15,18 +15,10 @@ import type { ApiError } from "@/lib/apiClient";
 const UNVERIFIED_EMAIL_MESSAGE =
     "このメールアドレスのアカウントがすでにあります。先にメールアドレスとパスワードでログインし、メールアドレスの確認を済ませてください。";
 
-/**
- * ログインの失敗が、メールアドレスの確認がまだであることの 409 かを調べる
- * @param error ログインの失敗
- * @returns メールアドレスの確認がまだなら true
- */
 const isEmailNotVerified = (error: ApiError | null): boolean =>
     error?.status === 409 &&
     (error.data as { kind?: unknown } | undefined)?.kind === EmailNotVerifiedErrorResponseKind.UNVERIFIED_ACCOUNT_EMAIL;
 
-/**
- * ログインコンテナ
- */
 export const LoginContainer = () => {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");

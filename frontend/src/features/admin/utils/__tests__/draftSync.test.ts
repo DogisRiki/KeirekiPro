@@ -13,7 +13,6 @@ import {
 import type { AnnouncementDraft } from "@/features/admin";
 import type { AnnouncementDetail, AnnouncementTemplate } from "@/lib/api/generated/keirekiProAPI.schemas";
 
-/** 書きかけに部分を重ねる */
 const merge = (draft: AnnouncementDraft, partial: Partial<AnnouncementDraft>): AnnouncementDraft => ({
     ...draft,
     ...partial,
@@ -62,7 +61,6 @@ const cancelled: AnnouncementDetail = {
 
 describe("draftSync", () => {
     it("両方で touched が偽の欄だけをメールに合わせる", () => {
-        // 両方を選ぶと、書いてあるメールの文をお知らせの欄に入れる
         let draft = merge(initialAnnouncementDraft, { subject: "件名1", body: "本文1" });
         draft = merge(draft, selectChannel(draft, "both"));
         expect(draft).toMatchObject({ channel: "both", noticeTitle: "件名1", noticeBody: "本文1" });
@@ -71,7 +69,6 @@ describe("draftSync", () => {
         draft = merge(draft, applyMailBody(draft, "本文2"));
         expect(draft).toMatchObject({ subject: "件名2", body: "本文2", noticeTitle: "件名2", noticeBody: "本文2" });
 
-        // 自分で書いた題名の欄は、そのあとメールに合わせない。本文の欄は合わせ続ける
         draft = merge(draft, applyNoticeTitle("自分で書いた題名"));
         expect(draft).toMatchObject({
             noticeTitle: "自分で書いた題名",
@@ -82,12 +79,10 @@ describe("draftSync", () => {
         draft = merge(draft, applyMailBody(draft, "本文3"));
         expect(draft).toMatchObject({ subject: "件名3", noticeTitle: "自分で書いた題名", noticeBody: "本文3" });
 
-        // 自分で書いた本文の欄も、そのあとメールに合わせない
         draft = merge(draft, applyNoticeBody("自分で書いた本文"));
         draft = merge(draft, applyMailBody(draft, "本文4"));
         expect(draft).toMatchObject({ body: "本文4", noticeBody: "自分で書いた本文", noticeBodyTouched: true });
 
-        // 両方でないときは、どの欄もメールに合わせない
         for (const channel of [null, "mail", "notice"] as const) {
             let other = merge(initialAnnouncementDraft, { channel, noticeTitle: "題名", noticeBody: "本文" });
             other = merge(other, applyMailSubject(other, "件名"));
@@ -99,7 +94,6 @@ describe("draftSync", () => {
     it("取り消した予約から開いた書きかけを合わせない", () => {
         let draft = merge(initialAnnouncementDraft, draftFromCancelledAnnouncement(cancelled));
 
-        // 文と表示を終える日と重要な連絡と用途を入れ、送る手段と送り先の決め方とチェックは選ばない
         expect(draft).toMatchObject({
             channel: null,
             audienceType: null,
@@ -144,7 +138,6 @@ describe("draftSync", () => {
         mailOnly = merge(mailOnly, selectChannel(mailOnly, "both"));
         expect(mailOnly).toMatchObject({ noticeTitle: "メールの件名", noticeBody: "メールの本文" });
 
-        // メールを含まない予約では、メールの欄を空にし、重要な連絡にしない
         const noticeOnly = draftFromCancelledAnnouncement({ ...cancelled, channel: "notice", mail: null });
         expect(noticeOnly).toMatchObject({ subject: "", body: "", important: false, noticeTitle: "お知らせの題名" });
     });
@@ -174,7 +167,6 @@ describe("draftSync", () => {
             noticeBodyTouched: false,
         });
 
-        // 両方では、置き換えたあとの欄をふたたびメールに合わせる
         draft = merge(draft, selectChannel(draft, "both"));
         draft = merge(draft, applyMailSubject(draft, "直した件名"));
         expect(draft).toMatchObject({ noticeTitle: "直した件名", noticeBody: template.body });
@@ -222,7 +214,6 @@ describe("draftSync", () => {
         });
         expect(selectAudienceType(fromSelected, "filter")).toEqual({ audienceType: "filter" });
         expect(selectAudienceType(fromSelected, "all")).toEqual({ audienceType: "all" });
-        // もう利用者を選んでいるときは、予約の利用者で置き換えない
         const chosen = merge(fromSelected, {
             selectedUsers: [{ id: "u-2", username: "山口", email: "s@example.com" }],
         });

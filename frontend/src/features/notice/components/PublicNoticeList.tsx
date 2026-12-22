@@ -5,7 +5,6 @@ import { LinkifiedText } from "@/components/ui";
 import { formatNoticeDate, usePublicNotices } from "@/features/notice";
 import type { Notice } from "@/lib/api/generated/keirekiProAPI.schemas";
 
-/** 続きを読む前に出す本文の文字数 */
 const PREVIEW_LENGTH = 100;
 
 /**
@@ -16,9 +15,6 @@ const toPreview = (body: string): string | null => {
     return characters.length > PREVIEW_LENGTH ? `${characters.slice(0, PREVIEW_LENGTH).join("")}…` : null;
 };
 
-/**
- * お知らせ1件。長い本文は始めだけを出し、続きを読むで全体を出す
- */
 const PublicNoticeItem = ({ notice }: { notice: Notice }) => {
     const [expanded, setExpanded] = useState(false);
     const preview = toPreview(notice.body);
@@ -48,13 +44,10 @@ const PublicNoticeItem = ({ notice }: { notice: Notice }) => {
 };
 
 type PublicNoticeListProps = {
-    /** 欄の外側の余白など */
     sx?: SxProps<Theme>;
 };
 
 /**
- * ログインしていない人に出すお知らせの欄
- * - 「全員」宛てのお知らせを、題名、送った日、本文の始めの100文字で出す
  * - お知らせが無いときと、取れなかったときは、欄を出さない
  * - 読んだ記録は残さない
  */

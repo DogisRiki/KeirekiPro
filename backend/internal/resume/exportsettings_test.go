@@ -9,7 +9,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// settingsInput は、テストの PDF の設定の値を作る。フォントは NotoSansJP、色は16進数の d9d9d9 にし、タイトル、日付、氏名、見出しの文字の大きさに、10進数の字の title、date、fullName、sectionHeading を入れる。
 func settingsInput(t *testing.T, title, date, fullName, sectionHeading string) exportPDFSettingsInput {
 	t.Helper()
 	font, hex := "NotoSansJP", "d9d9d9"
@@ -25,7 +24,6 @@ func settingsInput(t *testing.T, title, date, fullName, sectionHeading string) e
 	}
 }
 
-// num は、10進数の字 s を float64 にする。
 func num(t *testing.T, s string) *float64 {
 	t.Helper()
 	f, err := strconv.ParseFloat(s, 64)
@@ -35,7 +33,6 @@ func num(t *testing.T, s string) *float64 {
 	return &f
 }
 
-// checkSettingsError は、直し方の誤り err が、文言 want の業務の 400 の誤りであることを確かめる。
 func checkSettingsError(t *testing.T, name string, err error, want string) {
 	t.Helper()
 	var got *auth.Error
@@ -48,7 +45,6 @@ func checkSettingsError(t *testing.T, name string, err error, want string) {
 	}
 }
 
-// TestExportSettings_Defaults は、設定を付けない出力の既定の設定が、want の値と同じであることを確かめる(要件2の受入基準1)。
 func TestExportSettings_Defaults(t *testing.T) {
 	want := pdfSettings{
 		FontFamily:             "Noto Sans JP",
@@ -63,8 +59,6 @@ func TestExportSettings_Defaults(t *testing.T) {
 	}
 }
 
-// TestExportSettings_RoundSizes は、4つの文字の大きさを、10分の1の位が2以下なら整数の部分、7以下なら 0.5 を足した値、
-// それより大きければ1を足した値に丸め、6 と 72 を直せる値にし、その外の値を誤りにすることを確かめる(要件1の受入基準1)。
 func TestExportSettings_RoundSizes(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -102,7 +96,6 @@ func TestExportSettings_RoundSizes(t *testing.T) {
 	}
 }
 
-// TestExportSettings_FontFamily は、本文のフォントの値を CSS のフォントの名前にし、ほかの値を誤りにすることを確かめる(要件1の受入基準1)。
 func TestExportSettings_FontFamily(t *testing.T) {
 	cases := []struct {
 		font, want, err string
@@ -128,8 +121,6 @@ func TestExportSettings_FontFamily(t *testing.T) {
 	}
 }
 
-// TestExportSettings_NormalizeColor は、大文字の16進数と、赤と緑と青の値の色を、小文字の #rrggbb にし、
-// その形にできない色を誤りにすることを確かめる(要件1の受入基準1)。
 func TestExportSettings_NormalizeColor(t *testing.T) {
 	hex := func(s string) *exportColorInput { return &exportColorInput{Hex: &s} }
 	rgb := func(r, g, b int) *exportColorInput {

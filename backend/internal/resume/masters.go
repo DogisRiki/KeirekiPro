@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// techStackCategory は、技術スタックのマスタの大分類と小分類の組である。tech_stack_category_mst の main_category と sub_category の値である。
+// tech_stack_category_mst の main_category と sub_category の値である。
 type techStackCategory struct {
 	main, sub string
 }
@@ -87,7 +87,6 @@ func (s store) listTechStacks(ctx context.Context) (TechStackMaster, error) {
 	return m, nil
 }
 
-// nonNil は、nil の並びを空の並びにする。
 func nonNil(s []string) []string {
 	if s == nil {
 		return []string{}

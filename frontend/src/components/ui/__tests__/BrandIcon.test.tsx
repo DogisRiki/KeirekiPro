@@ -8,7 +8,6 @@ import { type Brand, BrandIcon, type BrandIconProps } from "@/components/ui/Bran
 import { darkTheme, lightTheme } from "@/config/theme";
 import { getBrandIcons, getIconSize, renderWithProviders } from "@/test";
 
-/** 画面の色の設定を決めて記号を出し、出した要素を返す */
 const renderIcon = (props: BrandIconProps, mode: "light" | "dark" = "light") => {
     const { container } = renderWithProviders(
         <ThemeProvider theme={mode === "light" ? lightTheme : darkTheme}>

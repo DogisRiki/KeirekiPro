@@ -6,9 +6,6 @@ interface NoDataProps extends Omit<TypographyProps, "children"> {
     message: string;
 }
 
-/**
- * データがないときに表示する
- */
 export const NoData = ({ message, sx, ...props }: NoDataProps) => {
     const defaultSx: SxProps<Theme> = {
         textAlign: "center",

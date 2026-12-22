@@ -15,7 +15,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 )
 
-// request は、AWS の代わりのサーバが受けた要求の1件である。
 type request struct {
 	method string
 	path   string
@@ -23,7 +22,6 @@ type request struct {
 	action string
 }
 
-// fakeAWS は、受けた要求を記録し、S3 と SES と Secrets Manager と SQS の最小の応答を返すサーバである。
 func fakeAWS(t *testing.T) (*httptest.Server, func() []request) {
 	t.Helper()
 	var mu sync.Mutex
@@ -57,7 +55,6 @@ func fakeAWS(t *testing.T) (*httptest.Server, func() []request) {
 	}
 }
 
-// dev と test では、4つのクライアントが KEIREKIPRO_AWS_ENDPOINT の先につなぎ、S3 がパスの形を使うことを確かめる。
 func TestNew_DevUsesPathStyleEndpoint(t *testing.T) {
 	server, requests := fakeAWS(t)
 	clients, err := New(t.Context(), Options{Region: "ap-northeast-1", Endpoint: server.URL})
@@ -115,7 +112,6 @@ func TestNew_DevUsesPathStyleEndpoint(t *testing.T) {
 	}
 }
 
-// 本番では、接続先を替えず、S3 がパスの形を使わないことを確かめる。
 func TestNew_ProdUsesDefaultEndpoint(t *testing.T) {
 	clients, err := New(t.Context(), Options{Region: "ap-northeast-1"})
 	if err != nil {
@@ -139,7 +135,6 @@ func TestNew_ProdUsesDefaultEndpoint(t *testing.T) {
 	}
 }
 
-// リージョンが空なら、クライアントを作らずに誤りを返すことを確かめる。
 func TestNew_RejectsEmptyRegion(t *testing.T) {
 	_, err := New(t.Context(), Options{})
 	if err == nil || !strings.Contains(err.Error(), "リージョン") {

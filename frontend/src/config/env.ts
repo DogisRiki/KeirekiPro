@@ -1,6 +1,3 @@
-/**
- * 環境変数
- */
 const createEnv = () => {
     const env = {
         APP_NAME: import.meta.env.VITE_APP_NAME,
@@ -10,7 +7,6 @@ const createEnv = () => {
         GA_MEASUREMENT_ID: import.meta.env.VITE_GA_MEASUREMENT_ID,
     };
 
-    // 必須変数のチェック
     if (!env.API_URL) {
         throw new Error("API_URL is required but not provided.");
     }

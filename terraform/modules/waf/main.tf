@@ -48,7 +48,6 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # Rule 0: Geo Block Non-JP
   rule {
     name     = "GeoBlockNonJP"
     priority = 0
@@ -74,7 +73,6 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # Rule 1: Rate Limit Auth
   rule {
     name     = "RateLimitAuth"
     priority = 1
@@ -111,7 +109,6 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # Rule 2: Rate Limit API
   rule {
     name     = "RateLimitAPI"
     priority = 2
@@ -148,7 +145,6 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # Rule 3: AWS Managed Rules - Common Rule Set
   rule {
     name     = "AWS-AWSManagedRulesCommonRuleSet"
     priority = 3
@@ -185,7 +181,6 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # Rule 4: AWS Managed Rules - Known Bad Inputs
   rule {
     name     = "AWS-AWSManagedRulesKnownBadInputsRuleSet"
     priority = 4
@@ -208,7 +203,6 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # Rule 5: AWS Managed Rules - SQL Injection
   rule {
     name     = "AWS-AWSManagedRulesSQLiRuleSet"
     priority = 5

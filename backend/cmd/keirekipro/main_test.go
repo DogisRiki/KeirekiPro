@@ -57,20 +57,15 @@ const (
 )
 
 var (
-	// adminPool は、テストごとのデータベースを作るための接続である。
-	adminPool *pgxpool.Pool
-	// dbHost と dbPort は、テストの Postgres のつなぎ先である。
-	dbHost, dbPort string
-	// redisHost と redisPort は、テストの Valkey のつなぎ先である。
+	adminPool            *pgxpool.Pool
+	dbHost, dbPort       string
 	redisHost, redisPort string
 	// httpClient は、テストが受け口に要求を送るクライアントである。テストは受け口を開いてから入口に渡すので、
 	// 入口が要求を受け始める前でも接続はできる。期限を付けて、応答を待ち続けないようにする。
-	httpClient = &http.Client{Timeout: 5 * time.Second}
-	// databaseSeq は、テストごとのデータベースの名前に付ける番号である。
+	httpClient  = &http.Client{Timeout: 5 * time.Second}
 	databaseSeq atomic.Int64
 )
 
-// TestMain は、テストの全体で1つの Postgres と1つの Valkey のコンテナを動かす。
 // Docker が無いときは、テストを飛ばさずに失敗させる。
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
@@ -127,7 +122,6 @@ func terminate(container testcontainers.Container, name string) {
 	}
 }
 
-// endpoint は、コンテナのポートのつなぎ先を、ホストとポートに分けて返す。
 func endpoint(ctx context.Context, container testcontainers.Container, port string) (string, string, error) {
 	hostPort, err := container.PortEndpoint(ctx, port, "")
 	if err != nil {
@@ -140,7 +134,6 @@ func endpoint(ctx context.Context, container testcontainers.Container, port stri
 	return host, p, nil
 }
 
-// newEmptyDatabase は、テストのための空のデータベースを作り、その名前を返す。
 func newEmptyDatabase(t *testing.T) string {
 	t.Helper()
 	name := fmt.Sprintf("main_%d", databaseSeq.Add(1))
@@ -150,7 +143,6 @@ func newEmptyDatabase(t *testing.T) string {
 	return name
 }
 
-// newDatabase は、入口の migrate の動きで表とアプリの利用者を用意したデータベースを作り、その名前を返す。
 func newDatabase(t *testing.T) string {
 	t.Helper()
 	name := newEmptyDatabase(t)
@@ -161,7 +153,6 @@ func newDatabase(t *testing.T) string {
 	return name
 }
 
-// connect は、テストのデータベース name に、管理者でつなぐ。つないだ接続は、テストの終わりに閉じる。
 func connect(t *testing.T, name string) *pgxpool.Pool {
 	t.Helper()
 	pool, err := pgxpool.New(t.Context(), fmt.Sprintf("postgres://postgres:%s@%s/%s?sslmode=disable",
@@ -173,7 +164,6 @@ func connect(t *testing.T, name string) *pgxpool.Pool {
 	return pool
 }
 
-// fakeSecretsManager は、Secrets Manager の GetSecretValue に、secrets の値で答えるサーバである。
 func fakeSecretsManager(t *testing.T, secrets map[string]string) string {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -207,7 +197,6 @@ func oidcSecrets() map[string]string {
 	}
 }
 
-// testEnv は、テストの Postgres と Valkey と偽の Secrets Manager につなぐ環境変数である。
 func testEnv(t *testing.T, database string) map[string]string {
 	t.Helper()
 	return map[string]string{
@@ -241,7 +230,6 @@ func (b *logBuffer) String() string {
 	return b.buf.String()
 }
 
-// records は、書かれたログを1行ずつ JSON として読む。
 func (b *logBuffer) records(t *testing.T) []map[string]any {
 	t.Helper()
 	var lines []map[string]any
@@ -258,7 +246,6 @@ func (b *logBuffer) records(t *testing.T) []map[string]any {
 	return lines
 }
 
-// find は、message が event のログの行を返す。無ければ nil を返す。
 func (b *logBuffer) find(t *testing.T, event string) map[string]any {
 	t.Helper()
 	for _, record := range b.records(t) {
@@ -282,7 +269,6 @@ func field(record map[string]any, path string) any {
 	return current
 }
 
-// harness は、テストが入口に渡すつなぎ方と、ログと、受け口の宛先である。
 type harness struct {
 	deps   deps
 	logs   *logBuffer
@@ -294,7 +280,6 @@ type harness struct {
 	redisOptions redisstore.Options
 }
 
-// newHarness は、env の環境変数と本当の部品で入口を動かすつなぎ方を作る。受け口は 127.0.0.1 の空いたポートで開く。
 func newHarness(t *testing.T, env map[string]string) *harness {
 	t.Helper()
 	h := &harness{logs: &logBuffer{}}
@@ -371,7 +356,6 @@ func (h *harness) start(t *testing.T) (stop context.CancelFunc, done <-chan int)
 	}
 }
 
-// assertFailed は、入口が1で終わり、event のログに reason を含む誤りを ERROR で書いたことを確かめる。
 func assertFailed(t *testing.T, h *harness, code int, event, reason string) {
 	t.Helper()
 	if code != 1 {
@@ -392,7 +376,6 @@ func assertFailed(t *testing.T, h *harness, code int, event, reason string) {
 	}
 }
 
-// closedPort は、何も待ち受けていない 127.0.0.1 のポートを返す。
 func closedPort(t *testing.T) string {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -406,7 +389,6 @@ func closedPort(t *testing.T) string {
 	return port
 }
 
-// 入口の migrate の動きが、履歴が合わないときに、理由をログに書き、終了コード1で終わることを確かめる。
 func TestMigrate_ExitsWithCode1OnMigrateError(t *testing.T) {
 	name := newDatabase(t)
 	env := testEnv(t, name)
@@ -433,8 +415,6 @@ func TestMigrate_ExitsWithCode1OnMigrateError(t *testing.T) {
 	})
 }
 
-// 入口の migrate の動きが、空のデータベースに V1〜V8 を適用し、受け口を開かずに終わることを確かめる。
-// そのあとの起動が、アプリの利用者でデータベースにつなぐことも確かめる。
 func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	name := newEmptyDatabase(t)
 	env := testEnv(t, name)
@@ -483,7 +463,6 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	}
 }
 
-// 入口の migrate の動きの各段階の失敗で、理由を ERROR のログに書き、秘密の値を書かずに、終了コード1で終わることを確かめる。
 func TestMigrate_LogsFailureReason(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -514,7 +493,6 @@ func TestMigrate_LogsFailureReason(t *testing.T) {
 	}
 }
 
-// 知らない引数のときは、何も動かさずに、引数の値をログに書かずに、終了コード1で終わることを確かめる。
 func TestDispatch_RejectsUnknownArgs(t *testing.T) {
 	const email = "unknown-args@example.com"
 	for _, args := range [][]string{{"migrat"}, {"migrate", "now"}, {"grant-admin"}, {"grant-admin", email, "extra"}, {email}} {
@@ -529,7 +507,6 @@ func TestDispatch_RejectsUnknownArgs(t *testing.T) {
 	}
 }
 
-// insertUser は、データベース name に、メールアドレスが email で役割 USER の利用者を足し、その ID を返す。
 func insertUser(t *testing.T, pool *pgxpool.Pool, email string, twoFactor bool) string {
 	t.Helper()
 	var id string
@@ -545,7 +522,6 @@ func insertUser(t *testing.T, pool *pgxpool.Pool, email string, twoFactor bool) 
 	return id
 }
 
-// userRoles は、利用者 id の役割の名前を、名前の順に返す。
 func userRoles(t *testing.T, pool *pgxpool.Pool, id string) []string {
 	t.Helper()
 	rows, err := pool.Query(t.Context(),
@@ -560,8 +536,6 @@ func userRoles(t *testing.T, pool *pgxpool.Pool, id string) []string {
 	return names
 }
 
-// 入口の grant-admin の動きが、アプリの利用者でつなぎ、利用者に ADMIN を付け、受け口を開かずに0で終わることを確かめる。
-// もう一度動かしても、二重に付けずに0で終わり、どちらのログにもメールアドレスを書かないことも確かめる。
 func TestGrantAdmin_GrantsAdminRole(t *testing.T) {
 	const email = "first-admin@example.com"
 	name := newDatabase(t)
@@ -592,8 +566,6 @@ func TestGrantAdmin_GrantsAdminRole(t *testing.T) {
 	}
 }
 
-// 入口の grant-admin の動きの各段階の失敗で、役割を付けずに、理由を ERROR のログに書き、メールアドレスと秘密の値を書かずに、
-// 終了コード1で終わることを確かめる。
 func TestGrantAdmin_LogsFailureReason(t *testing.T) {
 	const registered, twoFactorOff = "registered@example.com", "two-factor-off@example.com"
 	name := newDatabase(t)
@@ -635,7 +607,6 @@ func TestGrantAdmin_LogsFailureReason(t *testing.T) {
 	}
 }
 
-// assertMigrationLog は、入口が表の形の履歴のログに、確かめた版と適用した版の数を書いたことを確かめる。
 func assertMigrationLog(t *testing.T, h *harness, validated, applied int) {
 	t.Helper()
 	record := h.logs.find(t, "migration_applied")
@@ -644,7 +615,6 @@ func assertMigrationLog(t *testing.T, h *harness, validated, applied int) {
 	}
 }
 
-// データベースか Redis につなげないときは、受け口を開かずに、終了コード1で終わることを確かめる。
 func TestRun_ExitsWithCode1OnDBUnreachable(t *testing.T) {
 	env := testEnv(t, newDatabase(t))
 	env["DB_HOST"], env["DB_PORT"] = "127.0.0.1", closedPort(t)
@@ -665,7 +635,6 @@ func TestRun_ExitsWithCode1OnDBUnreachable(t *testing.T) {
 	})
 }
 
-// 起動の各段階の失敗で、理由を ERROR のログに書き、秘密の値を書かずに、終了コード1で終わることを確かめる。
 func TestRun_LogsStartupFailureReason(t *testing.T) {
 	broken := errors.New("壊れた部品")
 	tests := []struct {
@@ -863,7 +832,6 @@ func slowRequest(t *testing.T, addr string) (net.Conn, func() (int, error)) {
 	}
 }
 
-// serveWith は、newServer の受け口を開き、つなぎ先を返す。
 func serveWith(t *testing.T, read time.Duration, handler http.HandlerFunc) string {
 	t.Helper()
 	var lc net.ListenConfig
@@ -877,7 +845,6 @@ func serveWith(t *testing.T, read time.Duration, handler http.HandlerFunc) strin
 	return listener.Addr().String()
 }
 
-// 本文を決めた時間の内に送り終えない要求の受け取りを打ち切り、接続を閉じることを確かめる。
 func TestNewServer_StopsSlowBody(t *testing.T) {
 	readErr := make(chan error, 1)
 	addr := serveWith(t, time.Second, func(w http.ResponseWriter, r *http.Request) {
@@ -903,7 +870,6 @@ func TestNewServer_StopsSlowBody(t *testing.T) {
 	}
 }
 
-// 本文を読み終えたあとと、本文の無い要求では、受け取りの時間の上限を過ぎても処理を続け、答えを返すことを確かめる。
 func TestNewServer_KeepsLongProcessing(t *testing.T) {
 	addr := serveWith(t, 500*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
 		if _, err := io.Copy(io.Discard, r.Body); err != nil {
@@ -933,7 +899,6 @@ func TestNewServer_KeepsLongProcessing(t *testing.T) {
 	}
 }
 
-// 受け口が、次の要求を待つ接続を、受け取りの時間の上限を過ぎても閉じないことを確かめる。
 func TestNewServer_KeepsIdleConnection(t *testing.T) {
 	addr := serveWith(t, 500*time.Millisecond, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
@@ -959,7 +924,6 @@ func TestNewServer_KeepsIdleConnection(t *testing.T) {
 	}
 }
 
-// SIGTERM の代わりに context を終わらせると、新しい接続を断り、受けている要求が終わるのを待ってから0で終わることを確かめる。
 func TestRun_GracefulShutdownWaits(t *testing.T) {
 	name := newDatabase(t)
 	h := newHarness(t, testEnv(t, name))
@@ -1024,7 +988,6 @@ func TestRun_GracefulShutdownWaits(t *testing.T) {
 	})
 }
 
-// 入口が、HTTP の受け口の共通の中間処理と、認証のまとまりと、データベースをつないだ受け口を開くことを確かめる。
 func TestRun_MiddlewareOrder(t *testing.T) {
 	h := newHarness(t, testEnv(t, newDatabase(t)))
 	stop, done := h.start(t)
@@ -1139,7 +1102,6 @@ func TestRun_MiddlewareOrder(t *testing.T) {
 	}
 }
 
-// signalContext が、SIGTERM を受けたら終わる context を返すことを確かめる。
 func TestSignalContext_SIGTERM(t *testing.T) {
 	ctx, stop := signalContext()
 	defer stop()
@@ -1285,7 +1247,7 @@ func TestRun_PassesResumeHandlers(t *testing.T) {
 
 // 入口が、起動した PDF を作る部品と、PDF の数を数える Redis を経歴書の処理に渡すことを、ログインした利用者が、出力の
 // 前提を満たす経歴書を設定を付けた出力で PDF にする要求が、200 と application/pdf と %PDF- で始まる本文で答えられることで
-// 確かめる(要件1の受入基準3)。internal/resume と internal/httpapi のテストは PDF の部品と Redis を自分で渡すので、
+// 確かめる。internal/resume と internal/httpapi のテストは PDF の部品と Redis を自分で渡すので、
 // main.go が渡し忘れても通ってしまうためである。
 func TestRun_PassesPDFEngineToResume(t *testing.T) {
 	name := newDatabase(t)
@@ -1350,7 +1312,7 @@ func TestRun_PassesPDFEngineToResume(t *testing.T) {
 	}
 }
 
-// dispatcherLocks は、データベース name で、送る処理の勧告ロックの数を返す。Dispatcher は、動いているあいだロックを持つ。
+// Dispatcher は、動いているあいだロックを持つ。
 func dispatcherLocks(t *testing.T, name string) int {
 	t.Helper()
 	var n int
@@ -1361,7 +1323,6 @@ func dispatcherLocks(t *testing.T, name string) int {
 	return n
 }
 
-// waitDispatcher は、入口が起動した Dispatcher が、送る処理の勧告ロックを取るまで、10秒まで待つ。
 func waitDispatcher(t *testing.T, h *harness, name string) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -1373,8 +1334,6 @@ func waitDispatcher(t *testing.T, h *harness, name string) {
 	}
 }
 
-// 入口が、起動すると Dispatcher を動かし、止めるときに、HTTP の受け口を止めたあと、裏の処理が終わるのを待つことを確かめる
-// (要件7の受入基準3)。待つ時間を過ぎても裏の処理が終わらなければ、1で終わることも確かめる。
 func TestRun_StartsDispatcherAndWaitsOnShutdown(t *testing.T) {
 	name := newDatabase(t)
 	h := newHarness(t, testEnv(t, name))
@@ -1429,8 +1388,7 @@ func TestRun_StartsDispatcherAndWaitsOnShutdown(t *testing.T) {
 	})
 }
 
-// 入口が、キューの名前が空の test の設定では、EventConsumer にキューを読ませずに、起動と停止ができることを確かめる
-// (要件7の受入基準3)。テストの AWS の接続先は SQS に答えないので、キューを読みに行くと ERROR のログが出る。
+// テストの AWS の接続先は SQS に答えないので、キューを読みに行くと ERROR のログが出る。
 func TestRun_StartsWithoutEventsQueue(t *testing.T) {
 	name := newDatabase(t)
 	h := newHarness(t, testEnv(t, name))
@@ -1449,7 +1407,7 @@ func TestRun_StartsWithoutEventsQueue(t *testing.T) {
 }
 
 // 入口が、Dispatcher が動いているあいだも、認証のメールの受け口と、組み立てたお知らせの処理を受け口に答えさせることを
-// 確かめる(要件7の受入基準8)。internal/httpapi のテストは httpapi.New に自分で AnnouncementHandlers を渡すので、
+// 確かめる。internal/httpapi のテストは httpapi.New に自分で AnnouncementHandlers を渡すので、
 // main.go が渡し忘れても通ってしまうためである。
 func TestRun_AuthMailWhileDispatcherRuns(t *testing.T) {
 	name := newDatabase(t)

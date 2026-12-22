@@ -6,17 +6,11 @@ import { useErrorMessageStore } from "@/stores";
 import type { User } from "@/types";
 import { toUser } from "@/utils";
 
-/**
- * ユーザー情報取得API
- */
 export const getUserInfo = async (): Promise<User> => {
     const response = await requestUserInfo();
     return toUser(response.data);
 };
 
-/**
- * ユーザー情報取得フック
- */
 export const useGetUserInfo = (): UseQueryResult<User, unknown> => {
     const { clearErrors } = useErrorMessageStore();
 

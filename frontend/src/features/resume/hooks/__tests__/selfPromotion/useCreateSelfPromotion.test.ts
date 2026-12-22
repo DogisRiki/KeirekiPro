@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -68,7 +67,6 @@ describe("useCreateSelfPromotion", () => {
     });
 
     it("成功時はエントリエラーをクリアし、selfPromotionsをマージしてストア更新・activeEntryId更新・dirty解除・通知が実行されること", async () => {
-        // store準備
         useResumeStore.getState().setResume(localResume);
         useResumeStore.getState().setActiveSection("selfPromotion");
         useResumeStore.getState().setActiveEntryId(tempId);
@@ -125,7 +123,7 @@ describe("useCreateSelfPromotion", () => {
         // - server selfPromotionsをベースに、dirtyなself-promotion-1はローカルデータで上書き
         const expectedSelfPromotions = [
             localResume.selfPromotions.find((s) => s.id === localOnlyTempId)!,
-            localResume.selfPromotions.find((s) => s.id === "self-promotion-1")!, // dirtyなのでローカルが優先
+            localResume.selfPromotions.find((s) => s.id === "self-promotion-1")!,
             serverResume.selfPromotions.find((s) => s.id === "self-promotion-2")!,
         ];
 
@@ -208,7 +206,6 @@ describe("useCreateSelfPromotion", () => {
         });
         await waitFor(() => expect(protectedFetch).toHaveBeenCalled());
 
-        // 保存が終わる前に文字を打つ
         act(() => {
             useResumeStore.getState().updateEntry("selfPromotions", tempId, { title: "保存中に打った文字" });
         });

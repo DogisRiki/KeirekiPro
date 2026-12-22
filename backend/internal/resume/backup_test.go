@@ -7,12 +7,9 @@ import (
 	"time"
 )
 
-// backupNow は、書き出しのテストの今の時刻である。日本の時刻で渡し、世界標準時で書かれることを確かめる。
+// 日本の時刻で渡し、世界標準時で書かれることを確かめる。
 var backupNow = time.Date(2026, 11, 24, 10, 2, 3, 456_000_000, time.FixedZone("JST", 9*60*60))
 
-// TestBackup_OmittedFields は、バックアップのファイルが、前の版のファイルと同じ欄の名前と並びで書かれ、
-// 値の無い欄を書かないことを確かめる(要件3の受入基準1)。書かない欄は、無い姓と名、無い終わりの年月、項目の無い欄、
-// 値の無い技術の分類の並び、無いポートフォリオの技術である。版は 1.0 と書き、書き出した日時は世界標準時で書く。
 func TestBackup_OmittedFields(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -95,8 +92,6 @@ func TestBackup_OmittedFields(t *testing.T) {
 	}
 }
 
-// TestBackup_ExportedAtFraction は、書き出した日時を、世界標準時の time.RFC3339Nano の形で書くことを確かめる。
-// 秒の小数は、0 なら書かず、0 でなければ末尾の 0 を除いて書く(要件3の受入基準1)。
 func TestBackup_ExportedAtFraction(t *testing.T) {
 	cases := []struct {
 		nanos int
@@ -133,8 +128,6 @@ func TestBackup_ExportedAtFraction(t *testing.T) {
 	}
 }
 
-// TestBackup_DateOutOfRange は、日付か年月の年が 1 から 9999 の外にあれば errBackupDate を返し、
-// 1 と 9999 の年は4桁で書くことを確かめる。
 func TestBackup_DateOutOfRange(t *testing.T) {
 	base := func() Resume {
 		return Resume{
@@ -206,8 +199,6 @@ func TestBackup_DateOutOfRange(t *testing.T) {
 	})
 }
 
-// TestBackup_FileName は、結果のファイル名が、経歴書の名前を sanitizeFileName で直した名前に _backup.json を付けた名前になり、
-// Content-Type が application/json で、出し方が attachment になることを確かめる(要件3の受入基準4)。
 func TestBackup_FileName(t *testing.T) {
 	cases := []struct {
 		name, resumeName, want string

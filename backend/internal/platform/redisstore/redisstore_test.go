@@ -10,7 +10,6 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// fakeTokens は、呼ぶたびに tokens の次のトークンを返す。トークンが無くなったら誤りを返す。
 type fakeTokens struct {
 	tokens []string
 	// calls は、受けた「キャッシュの名前/利用者の ID」である。
@@ -27,7 +26,6 @@ func (f *fakeTokens) CacheToken(_ context.Context, cacheName, userID string) (st
 	return token, nil
 }
 
-// 本番の形では、クラスタの形と TLS と IAM の認証のトークンでつなぐクライアントを作ることを確かめる。
 func TestNew_ProdUsesClusterAndTLS(t *testing.T) {
 	tokens := &fakeTokens{tokens: []string{"token-1"}}
 	client := New(Options{Addr: "cache.example.com:6379", Username: "app", CacheName: "cache", Tokens: tokens, Cluster: true, TLS: true})
@@ -60,7 +58,6 @@ func TestNew_ProdUsesClusterAndTLS(t *testing.T) {
 	}
 }
 
-// dev と test の形では、1台の形で、TLS を使わずにつなぐクライアントを作ることを確かめる。
 func TestNew_DevUsesSingleNode(t *testing.T) {
 	client := New(Options{Addr: "redis:6379", Password: "pw"})
 	t.Cleanup(func() { _ = client.Close() })

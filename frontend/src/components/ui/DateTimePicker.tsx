@@ -11,21 +11,17 @@ dayjs.extend(timezone);
 const TIME_ZONE = "Asia/Tokyo";
 
 type DateTimePickerProps = {
-    /** 欄の名前 */
     label: string;
     /** 選んでいる日時(ISO 8601)。選んでいないときは null */
     value: string | null;
     /** 選んだ日時を、日本時間の時差を付けた ISO 8601 の文字列で渡す */
     onChange: (value: string | null) => void;
-    /** 欄を誤りの見た目にする */
     error?: boolean;
-    /** 欄の下に出す文 */
     helperText?: string;
     disabled?: boolean;
 };
 
 /**
- * 日本時間の日付と時刻を分の単位で選ぶ部品
  * - 時刻は1分おきに選ばせる。秒は選ばせず、0 秒にそろえる
  * - 欄の文字を直接書き換えさせず、欄のどこを押しても選ぶ画面を開く
  */
@@ -61,13 +57,11 @@ export const DateTimePicker = ({ label, value, onChange, error, helperText, disa
             onOpen={handleOpen}
             onClose={() => setOpen(false)}
             slotProps={{
-                // 欄の文字を直接書き換えさせない。日時は選ぶ画面で選ばせる
                 field: { readOnly: true },
                 textField: {
                     error,
                     helperText,
                     onClick: handleOpen,
-                    // キーボードでは、Enter と Space で選ぶ画面を開く
                     onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
                         if (e.key !== "Enter" && e.key !== " ") return;
                         e.preventDefault();

@@ -1,4 +1,4 @@
-# Go 版の backend の静的な検査と書式の検査の設定(golangci-lint v2)。
+# backend の静的な検査と書式の検査の設定(golangci-lint v2)。
 # make lint と make fmt と make fmt-check が、このファイルを --config で名前を指定して読む。
 version: "2"
 

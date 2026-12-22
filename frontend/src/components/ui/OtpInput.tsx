@@ -1,7 +1,6 @@
 import { Box, TextField } from "@mui/material";
 import { type ChangeEvent, type KeyboardEvent, useRef, useState } from "react";
 
-/** 入力欄の読み上げの名前 */
 const INPUT_LABEL = "verification input";
 
 /** 枠を並べる行の幅。枠の幅は、行の幅から間隔を除いた幅を桁数で等しく分けた値になる */
@@ -14,11 +13,9 @@ const GAP = { xs: 8, sm: 16 };
 const CARET_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
 
 export interface OtpInputProps {
-    /** 入力した番号 */
     value: string;
     /** 番号が変わったときに、空白を除いた番号を受け取る関数 */
     onChange: (value: string) => void;
-    /** 番号の桁数 */
     length?: number;
 }
 
@@ -82,7 +79,6 @@ export const OtpInput = ({ value, onChange, length = 6 }: OtpInputProps) => {
                     borderRadius: 1,
                     fontSize: { xs: "1.25rem", sm: "1.5rem" },
                     color: "text.primary",
-                    // 入力が済んだ枠と入力の位置の枠は塗り、まだ入力していない枠は塗らない
                     backgroundColor: character || selected ? theme.palette.background.paper : "transparent",
                 })}
             >
@@ -101,7 +97,6 @@ export const OtpInput = ({ value, onChange, length = 6 }: OtpInputProps) => {
             onClick={() => inputRef.current?.focus()}
             variant="standard"
             slotProps={{
-                // 枠は、入力欄のすぐあとに同じ親の下に並べる
                 input: { disableUnderline: true, endAdornment: frames },
                 htmlInput: {
                     "aria-label": INPUT_LABEL,

@@ -3,9 +3,6 @@ import { Box } from "@mui/material";
 import { Headline } from "@/components/ui";
 import { BackupContainer } from "@/features/resume";
 
-/**
- * バックアップ画面
- */
 export const Backup = () => {
     return (
         <Box sx={{ maxWidth: 600, mx: "auto", py: 4 }}>

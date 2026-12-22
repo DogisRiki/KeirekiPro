@@ -12,9 +12,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// 境界の値に使う文字列である。
 const (
-	// halfSpace は、半角の空白である。
 	halfSpace = " "
 	// fullSpace は、全角の空白(U+3000)である。unicode.IsSpace は空白とみなす。
 	fullSpace = "　"
@@ -22,14 +20,13 @@ const (
 	emoji = "😀"
 )
 
-// validateCase は、検査の1つの入力と、項目ごとに期待する文言である。want が nil なら、誤りが無いことを期待する。
+// want が nil なら、誤りが無いことを期待する。
 type validateCase[T any] struct {
 	name string
 	req  T
 	want map[string][]string
 }
 
-// lengthCases は、上限 limit の文字列の欄の、長さの境界の値を返す。
 // UTF-16 の単位で数えることを確かめるため、絵文字を含む値で、上限ちょうどの値と上限の1つ上の値を作る。
 // 26個の絵文字は、文字の数では上限50に収まるが、UTF-16 の単位では52になる。
 func lengthCases(limit int) (ok, tooLong []string) {
@@ -48,12 +45,10 @@ func lengthCases(limit int) (ok, tooLong []string) {
 	return ok, tooLong
 }
 
-// blankCases は、入力が要る文言で断る値(空、半角の空白だけ、全角の空白だけ、タブと改行だけ)を返す。
 func blankCases() []string {
 	return []string{"", halfSpace, strings.Repeat(halfSpace, 3), fullSpace, strings.Repeat(fullSpace, 2), "\t\n", halfSpace + fullSpace}
 }
 
-// stringFieldCases は、文字列の欄 field の境界の値の入力を作る。
 // set は、正しい要求 base の写しに、欄の値を入れた要求を返す。
 func stringFieldCases[T any](field string, limit int, required, tooLongMsg string, set func(*string) T) []validateCase[T] {
 	cases := []validateCase[T]{
@@ -80,7 +75,7 @@ func stringFieldCases[T any](field string, limit int, required, tooLongMsg strin
 	return cases
 }
 
-// yearMonthFieldCases は、年月の欄 field の、年の境界の値の入力を作る。required が空なら、値が無くてもよい欄である。
+// required が空なら、値が無くてもよい欄である。
 func yearMonthFieldCases[T any](field, required, invalid string, set func(jsonYearMonth) T) []validateCase[T] {
 	none := map[string][]string(nil)
 	if required != "" {
@@ -100,7 +95,6 @@ func yearMonthFieldCases[T any](field, required, invalid string, set func(jsonYe
 	}
 }
 
-// checkValidate は、検査の答え got が、項目ごとの文言 want と合うかを確かめる。
 // 1つの欄の文言の並びは決めていないので、並びを除いて比べる。
 func checkValidate(t *testing.T, name string, got *auth.Error, want map[string][]string) {
 	t.Helper()
@@ -130,7 +124,6 @@ func checkValidate(t *testing.T, name string, got *auth.Error, want map[string][
 	}
 }
 
-// runValidateCases は、すべての入力を検査の関数 fn で確かめる。
 func runValidateCases[T any](t *testing.T, fn func(T) *auth.Error, cases []validateCase[T]) {
 	t.Helper()
 	for _, c := range cases {
@@ -285,7 +278,7 @@ func TestValidate_Certification(t *testing.T) {
 	runValidateCases(t, validateCertification, cases)
 }
 
-// optionalTextCases は、入力が要らない文字列の欄 field の境界の値の入力を作る。値が無い値と空白だけの値は誤りにしない。
+// 値が無い値と空白だけの値は誤りにしない。
 func optionalTextCases[T any](field string, limit int, tooLongMsg string, set func(*string) T) []validateCase[T] {
 	cases := []validateCase[T]{
 		{name: field + "_値なし", req: set(nil), want: nil},
@@ -305,7 +298,7 @@ func optionalTextCases[T any](field string, limit int, tooLongMsg string, set fu
 	return cases
 }
 
-// linkFieldCases は、リンクの欄の入力を作る。ポートフォリオと SNS のリンクの欄は、同じ checkLink で確かめるので、同じ答えを期待する。
+// ポートフォリオと SNS のリンクの欄は、同じ checkLink で確かめるので、同じ答えを期待する。
 // https の URL かの判定の細かな値は TestIsHTTPSLink が確かめるので、ここでは、3つの検査の文言の組み合わせと、
 // 絵文字を含む値の長さの上限とその1つ上を確かめる。
 func linkFieldCases[T any](t *testing.T, set func(*string) T) []validateCase[T] {
@@ -374,7 +367,6 @@ func TestValidate_Project(t *testing.T) {
 			},
 		},
 	}
-	// 作業の工程の真偽の欄と継続中の欄は、1つずつ値を無くす。
 	flags := []struct {
 		field   string
 		message string

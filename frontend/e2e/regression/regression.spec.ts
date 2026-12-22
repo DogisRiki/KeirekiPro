@@ -59,7 +59,6 @@ type Baseline = Record<string, RecordedOperation>;
 
 const BASELINE_PATH = fileURLToPath(new URL("./baseline/requests.json", import.meta.url));
 
-/** 基準のファイルを読む。無いときは null を返す */
 const loadBaseline = (): Baseline | null =>
     existsSync(BASELINE_PATH) ? (JSON.parse(readFileSync(BASELINE_PATH, "utf8")) as Baseline) : null;
 
@@ -153,7 +152,6 @@ const parseMultipart = (buffer: Buffer, boundary: string): MultipartPart[] => {
     return parts;
 };
 
-/** 要求の本文を、本文の種類ごとの形で記録する */
 const recordBody = (request: Request, contentType: string | null): RecordedBody => {
     const buffer = request.postDataBuffer();
     if (!buffer || buffer.length === 0) return { kind: "none" };
@@ -172,7 +170,6 @@ const recordBody = (request: Request, contentType: string | null): RecordedBody 
     return { kind: "text", value: text };
 };
 
-/** ブラウザが送り出した形のまま、要求を1つ記録する */
 const recordRequest = async (request: Request): Promise<RecordedRequest> => {
     const headers = await request.allHeaders();
     const url = new URL(request.url());
@@ -194,7 +191,6 @@ const recordRequest = async (request: Request): Promise<RecordedRequest> => {
     };
 };
 
-/** 組み立てたあとの画面を配る手元の vite preview から、同じパスの答えを取って返す */
 const fulfillFromPreview = async (route: Route, request: APIRequestContext): Promise<void> => {
     const url = new URL(route.request().url());
     const response = await request.get(`${PREVIEW_ORIGIN}${url.pathname}${url.search}`, {
@@ -209,9 +205,7 @@ const fulfillFromPreview = async (route: Route, request: APIRequestContext): Pro
 };
 
 type Recorder = {
-    /** 操作が終わったあとに、記録した要求と Google Analytics の情報を返す */
     finish: (page: Page) => Promise<RecordedOperation>;
-    /** 決めた答えの無い `/api/` の要求 */
     unhandledApiCalls: string[];
     /** 画面の宛先と Google の測定の仕組みのほかへの要求 */
     unexpectedRequests: string[];
@@ -292,7 +286,6 @@ const startRecording = async (
 
     const finish = async (page: Page): Promise<RecordedOperation> => {
         await Promise.all(pending);
-        // 今の画面から Node.js の側に渡した情報が、すべて届くまで待つ
         await page.evaluate(async (flush) => {
             const wait = (window as unknown as Record<string, unknown>)[flush] as (() => Promise<unknown>) | undefined;
             await wait?.();
@@ -353,7 +346,6 @@ test.describe("比べる E2E のテスト", () => {
     }
 });
 
-/** 写真を撮る幅。パソコンの幅とスマートフォンの幅 */
 const SCREEN_VIEWPORTS = [
     { width: 1280, height: 800 },
     { width: 390, height: 844 },

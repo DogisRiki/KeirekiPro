@@ -45,14 +45,12 @@ import type { AnnouncementChannel } from "@/lib/api/generated/keirekiProAPI.sche
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
 
-/** 欄の下に出す小さい注記 */
 const Note = ({ children }: { children: ReactNode }) => (
     <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5, ml: 1.75 }}>
         {children}
     </Typography>
 );
 
-/** 送る画面の枠 */
 const Section = ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => (
     <Paper elevation={1} sx={{ p: 3, mb: 3 }}>
         <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 2 }}>
@@ -66,9 +64,6 @@ const Section = ({ title, action, children }: { title: string; action?: ReactNod
 );
 
 /**
- * 送る画面
- * テンプレート、配信設定、メール、お知らせの枠に欄を出し、書きかけを announcementDraftStore に置く
- * 「確認画面へ」で、画面の中で欄を確かめてから、送る前の人数を取り、確認する画面に移る
  * `?from=<送信の ID>` で開いたときは、取り消した予約の文を書きかけに入れる
  */
 export const AnnouncementComposeContainer = () => {
@@ -109,7 +104,6 @@ export const AnnouncementComposeContainer = () => {
         setSearchParams({}, { replace: true });
     }, [sourceDetail, replaceDraft, setSearchParams]);
 
-    // 「メールだけ」で送り先の決め方を選んだら、メールを送れない人数を数える
     const undeliverableCount = useUndeliverableCount(
         draft.channel === "mail" && isAudienceComplete(draft, filters) && isReadyDraft(draft) && purposes.length > 0
             ? toUndeliverableCountInput(draft, purposes[0].code)
@@ -123,7 +117,6 @@ export const AnnouncementComposeContainer = () => {
         }
     }, [noUndeliverable, draft.notifyUndeliverable, updateDraft]);
 
-    // 用途が1つしか無いときは、その用途を選んだ状態にする
     const onlyPurpose = purposes.length === 1 ? purposes[0].code : null;
     useEffect(() => {
         if (onlyPurpose !== null && draft.purpose === "") {
@@ -135,11 +128,9 @@ export const AnnouncementComposeContainer = () => {
         return <Loading active variant="content" />;
     }
 
-    /** 欄の誤りの文 */
     const fieldError = (field: string) => stringListToBulletList(errors[field]);
     const hasError = (field: string) => !!errors[field]?.length;
 
-    // 送る手段を選んでいないときは、メールとお知らせの両方の枠を出す
     const showMail = draft.channel === null || includesMail(draft.channel);
     const showNotice = draft.channel === null || includesNotice(draft);
     const notifiesUndeliverable = draft.channel === "mail" && draft.notifyUndeliverable;

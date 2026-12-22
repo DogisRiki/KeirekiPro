@@ -5,17 +5,11 @@ import { BrandIcon } from "@/components/ui";
 import type { AuthProvider } from "@/types";
 
 export interface AuthProviderFieldProps {
-    // 連携済みプロバイダー
     connected: AuthProvider[];
-    // 連携解除可能フラグ
     canRemoveProvider: boolean;
-    // 連携解除ハンドラ
     onRemove: (provider: AuthProvider) => void;
 }
 
-/**
- * 外部連携アイコン表示
- */
 export const AuthProviderField = ({ connected, canRemoveProvider, onRemove }: AuthProviderFieldProps) => {
     const providerIcon: Record<AuthProvider, React.JSX.Element> = {
         google: <BrandIcon brand="google" size={24} />,
@@ -36,10 +30,8 @@ export const AuthProviderField = ({ connected, canRemoveProvider, onRemove }: Au
                             opacity: isConnected ? 1 : 0.4,
                         }}
                     >
-                        {/* アイコン */}
                         {providerIcon[p]}
 
-                        {/* ステータス表示 */}
                         <Typography sx={{ flex: 1, fontSize: 14 }}>
                             {isConnected ? (
                                 <>

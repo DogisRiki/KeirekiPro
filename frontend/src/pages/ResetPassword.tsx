@@ -2,9 +2,6 @@ import { Typography } from "@mui/material";
 
 import { ResetPasswordContainer } from "@/features/auth";
 
-/**
- * パスワード再設定画面
- */
 export const ResetPassword = () => {
     return (
         <>

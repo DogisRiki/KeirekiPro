@@ -4,7 +4,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -17,7 +16,6 @@ import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMoc
 
 import { summary } from "./historyTestData";
 
-/** 送った記録の中身の画面の代わり */
 const DetailStub = () => <div>配信詳細 {useParams().id}</div>;
 
 const renderList = (route = "/admin/announcements") =>
@@ -31,7 +29,6 @@ const renderList = (route = "/admin/announcements") =>
         { route },
     );
 
-/** ページの番号ごとに一覧を返す */
 const respondPages = (pages: Record<number, AnnouncementListResponse>) => {
     vi.mocked(protectedFetch).mockImplementation((async (url: string) => {
         const page = Number(new URL(url, "http://localhost").searchParams.get("page"));

@@ -13,7 +13,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/authctx"
 )
 
-// passed は、次の処理に要求が届いたかと、届いた要求の利用者を覚える、次の処理の代わりである。
 type passed struct {
 	called bool
 	userID uuid.UUID
@@ -30,7 +29,6 @@ func (p *passed) handler() http.Handler {
 	})
 }
 
-// serve は、handler に要求を1つ渡し、応答の状態の番号とヘッダと本文を返す。
 func serve(t *testing.T, handler http.Handler, r *http.Request) (int, http.Header, string) {
 	t.Helper()
 	rec := httptest.NewRecorder()
@@ -48,14 +46,12 @@ func serve(t *testing.T, handler http.Handler, r *http.Request) (int, http.Heade
 	return res.StatusCode, res.Header, string(body)
 }
 
-// withUser は、要求の context に、ログインした利用者を入れる。
 func withUser(r *http.Request, id uuid.UUID, roles ...string) *http.Request {
 	return r.WithContext(authctx.With(r.Context(), id, roles))
 }
 
-// TestRequireLogin_PublicPathBoundaries は、公開の要求だけを、ログインを求めずに通すことを確かめる。
 // 公開の経路 /x の下には、/x と /x/ と /x/ に続く経路が当たり、/xy は当たらない。
-// /api/public の下は、ログインしていない人に出すお知らせのために、ログイン無しで通る(要件10の受入基準7)。
+// /api/public の下は、ログインしていない人に出すお知らせのために、ログイン無しで通る。
 func TestRequireLogin_PublicPathBoundaries(t *testing.T) {
 	cases := []struct {
 		method, path string
@@ -110,8 +106,7 @@ func TestRequireLogin_PublicPathBoundaries(t *testing.T) {
 	}
 }
 
-// TestRequireLogin_NoUser401 は、ログインの要る要求に利用者が居なければ、
-// 本文の無い 401 で断ることを確かめる。/api/admin/ の下も、ログインしていなければ 403 でなく 401 である。
+// /api/admin/ の下も、ログインしていなければ 403 でなく 401 である。
 func TestRequireLogin_NoUser401(t *testing.T) {
 	for _, path := range []string{"/api/users/me", "/api/resumes", "/api/admin/users", "/no/such/path"} {
 		t.Run(path, func(t *testing.T) {
@@ -127,8 +122,6 @@ func TestRequireLogin_NoUser401(t *testing.T) {
 	}
 }
 
-// TestRequireLogin_AdminForbidden は、/api/admin の下の要求を、役割 ADMIN の無い利用者なら、
-// 決まった本文と Content-Type の 403 で断ることを確かめる。
 func TestRequireLogin_AdminForbidden(t *testing.T) {
 	id := uuid.MustParse(testUserID)
 	cases := []struct {
@@ -169,7 +162,6 @@ func TestRequireLogin_AdminForbidden(t *testing.T) {
 	}
 }
 
-// TestRequireLogin_PassesAuthctxUser は、ログインした利用者の要求を、利用者を context に持たせたまま次の処理に渡すことを確かめる。
 // ほかのまとまりの処理は、この利用者を authctx で読む。
 func TestRequireLogin_PassesAuthctxUser(t *testing.T) {
 	id := uuid.MustParse(testUserID)
@@ -185,8 +177,6 @@ func TestRequireLogin_PassesAuthctxUser(t *testing.T) {
 	}
 }
 
-// TestIdentify_SkipsAuthPathsAndOptions は、メソッドが OPTIONS の要求と、
-// 経路が /api/auth で始まる要求では、Cookie を読まずに次に渡すことを確かめる。
 // 経路は文字列の前方一致で比べるので、/api/authx も読まない。メソッドは大文字と小文字を区別しない。
 func TestIdentify_SkipsAuthPathsAndOptions(t *testing.T) {
 	svc := newTokenService(time.Date(2026, 11, 11, 4, 0, 0, 0, time.UTC))
@@ -213,7 +203,6 @@ func TestIdentify_SkipsAuthPathsAndOptions(t *testing.T) {
 	}
 }
 
-// TestIdentify_NoCookie は、Cookie accessToken が無ければ、利用者の無い要求として次に渡し、Cookie を消さないことを確かめる。
 func TestIdentify_NoCookie(t *testing.T) {
 	svc := newTokenService(time.Date(2026, 11, 11, 4, 0, 0, 0, time.UTC))
 	var p passed

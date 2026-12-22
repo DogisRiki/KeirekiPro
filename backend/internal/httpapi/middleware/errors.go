@@ -17,7 +17,6 @@ const (
 	MessageForbidden = "アクセス権限がありません。"
 )
 
-// errorBody は、誤りの答えの {message, errors} の形である。
 type errorBody struct {
 	Message string              `json:"message"`
 	Errors  map[string][]string `json:"errors"`
@@ -30,7 +29,6 @@ func WriteError(w http.ResponseWriter, status int, message string) {
 	write(w, status, "application/json", body)
 }
 
-// messageBody は、errors を持たない {message} の形である。
 type messageBody struct {
 	Message string `json:"message"`
 }
@@ -42,7 +40,6 @@ func WriteMessage(w http.ResponseWriter, status int, message string) {
 	write(w, status, "application/json", body)
 }
 
-// write は、Content-Type と status を付けて本文を書く。
 func write(w http.ResponseWriter, status int, contentType string, body []byte) {
 	w.Header().Set("Content-Type", contentType)
 	w.WriteHeader(status)

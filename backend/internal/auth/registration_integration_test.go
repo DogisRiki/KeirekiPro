@@ -18,7 +18,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// uniqueEmail は、テストごとに違うメールアドレスを返す。
 func uniqueEmail() string {
 	return "pending-" + uuid.NewString() + "@example.com"
 }
@@ -53,7 +52,6 @@ func putPreviousRegistration(t *testing.T, s *Service, client redis.UniversalCli
 	return c
 }
 
-// tokenOf は、項目 c のリンクの値を作る。
 func tokenOf(t *testing.T, s *Service, c emailVerificationClaims) string {
 	t.Helper()
 	token, err := s.issueEmailVerificationToken(c)
@@ -63,7 +61,6 @@ func tokenOf(t *testing.T, s *Service, c emailVerificationClaims) string {
 	return token
 }
 
-// completeRegistration は、リンクの値 token とユーザー名「山田<&>太郎」で登録を終えることを求め、結果の名前が want であることを確かめる。
 func completeRegistration(t *testing.T, s *Service, token string, want emailVerificationResult) {
 	t.Helper()
 	got, err := s.CompleteRegistration(t.Context(), CompleteRegistrationInput{Token: token, Username: "山田<&>太郎", Password: registerPhrase})
@@ -72,7 +69,6 @@ func completeRegistration(t *testing.T, s *Service, token string, want emailVeri
 	}
 }
 
-// wantNoAccount は、メールアドレス email の利用者が居ないことを確かめる。
 func wantNoAccount(t *testing.T, s *Service, email string) {
 	t.Helper()
 	if a, found, err := s.findAccountByEmail(t.Context(), email); err != nil || found {
@@ -80,8 +76,6 @@ func wantNoAccount(t *testing.T, s *Service, email string) {
 	}
 }
 
-// TestRegistration_Record は、登録の途中の記録が、メールアドレスごとに1つで、ID とリンクの jti だけを持つ JSON で、
-// 24時間置かれることを確かめる。もう一度送ると、同じ ID のまま jti を書き換える。
 func TestRegistration_Record(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email, token := requestRegistration(t, s, mailer)
@@ -112,8 +106,6 @@ func TestRegistration_Record(t *testing.T) {
 	assertTTL(t, client, key, 24*time.Hour)
 }
 
-// TestRegistration_AdminMailOptOut は、登録を求めた要求の adminMailOptIn が偽のときだけ、登録の途中の記録に
-// adminMailOptOut を書き、その記録で登録を終えた利用者が、重要な連絡でないメールを止める設定になることを確かめる(要件9.1)。
 func TestRegistration_AdminMailOptOut(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	optIn := func(v bool) *bool { return &v }
@@ -204,8 +196,6 @@ func TestRegistration_AdminMailOptOut(t *testing.T) {
 	})
 }
 
-// TestRegistration_UnreadableRecord は、JSON として読めない記録と ID の無い記録を、無い記録として扱い、
-// もう一度登録を求めると新しい記録に置き換えることを確かめる。
 func TestRegistration_UnreadableRecord(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	for _, value := range []string{``, `null`, `{`, `[1]`, `{"jti":"x"}`, `{"id":"zz","jti":"x"}`, `{"id":"00000000-0000-0000-0000-000000000000","jti":"x"}`} {
@@ -224,7 +214,6 @@ func TestRegistration_UnreadableRecord(t *testing.T) {
 	}
 }
 
-// TestRegistration_ClassifyLink は、登録のリンクを分類する順と条件を確かめる。どの場合も、分類は記録を変えない。
 func TestRegistration_ClassifyLink(t *testing.T) {
 	ctx := t.Context()
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
@@ -321,9 +310,6 @@ func TestRegistration_ClassifyLink(t *testing.T) {
 	}
 }
 
-// TestRegistration_OpenLinkRepeatedly は、登録のリンクを何回開いても、REGISTRATION_READY を返してアカウントを作らず、
-// そのあとの送信でアカウントを1つ作って登録の完了のメールを送り、途中の記録を消すことを確かめる。
-// 登録を終えたあとに同じリンクを使うと、ALREADY_VERIFIED になる。
 func TestRegistration_OpenLinkRepeatedly(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email, token := requestRegistration(t, s, mailer)
@@ -380,7 +366,6 @@ func TestRegistration_OpenLinkRepeatedly(t *testing.T) {
 	}
 }
 
-// TestRegistration_CompleteRejects は、使えないリンクの送信が、アカウントを作らずに、理由の名前を返すことを確かめる。
 func TestRegistration_CompleteRejects(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 
@@ -425,8 +410,6 @@ func TestRegistration_CompleteRejects(t *testing.T) {
 	})
 }
 
-// TestRegistration_MailFailureKeepsLink は、登録の完了のメールを送れなければ、足した行をすべて取り消して誤りを返し、
-// 同じリンクでもう一度登録を終えられることを確かめる。
 func TestRegistration_MailFailureKeepsLink(t *testing.T) {
 	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
 	email, token := requestRegistration(t, s, mailer)
@@ -442,8 +425,6 @@ func TestRegistration_MailFailureKeepsLink(t *testing.T) {
 	completeRegistration(t, s, token, resultVerified)
 }
 
-// TestRegistration_PreviousLink は、前の版が送ったリンクでも、入力したユーザー名とパスワードで登録を終えられ、
-// 前の版の記録の中身を使わずに、その記録を消すことを確かめる。
 func TestRegistration_PreviousLink(t *testing.T) {
 	s, client, _ := newEmailVerificationService(t, completionNow, nil)
 	email := uniqueEmail()
@@ -468,8 +449,6 @@ func TestRegistration_PreviousLink(t *testing.T) {
 	completeRegistration(t, s, token, resultAlreadyVerified)
 }
 
-// TestRegistration_ResendFromPreviousLink は、期限の切れた前の版のリンクから送り直すと、今の版の登録のリンクが届いて、
-// そのリンクで登録を終えられることを確かめる。
 func TestRegistration_ResendFromPreviousLink(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email := uniqueEmail()
@@ -481,8 +460,6 @@ func TestRegistration_ResendFromPreviousLink(t *testing.T) {
 	completeRegistration(t, s, mailedToken(t, mailer, 0), resultVerified)
 }
 
-// TestRegistration_ConcurrentComplete は、同じリンクの送信が同時に2つ届いても、アカウントを1つだけ作り、
-// 片方が VERIFIED で、もう片方が ALREADY_VERIFIED になることを確かめる。
 func TestRegistration_ConcurrentComplete(t *testing.T) {
 	s, _, _ := newEmailVerificationService(t, completionNow, nil)
 	mailer := &lockedSES{}
@@ -520,7 +497,6 @@ func TestRegistration_ConcurrentComplete(t *testing.T) {
 	}
 }
 
-// lockedSES は、同時に呼べる偽の SES のクライアントである。
 type lockedSES struct {
 	mu sync.Mutex
 	fakeSES
@@ -532,8 +508,6 @@ func (f *lockedSES) SendEmail(ctx context.Context, in *ses.SendEmailInput, opts 
 	return f.fakeSES.SendEmail(ctx, in, opts...)
 }
 
-// TestRegistration_AlreadyCreated は、利用者を足すところで、同じリンクの別の処理が先に利用者を作っていたとき、
-// ALREADY_VERIFIED を返し、行を変えないことを確かめる。
 func TestRegistration_AlreadyCreated(t *testing.T) {
 	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
 	_, token := requestRegistration(t, s, mailer)
@@ -549,8 +523,7 @@ func TestRegistration_AlreadyCreated(t *testing.T) {
 	}
 }
 
-// TestRegistration_EmailTakenOnCreate は、利用者を足すところで一意の制約に当たったとき、EMAIL_TAKEN を返し、行と登録の途中の
-// 記録を変えないことを確かめる。分類のあとで、ほかの利用者がメールアドレスを使い始めたときに当たる。
+// 足すところで一意の制約に当たるのは、分類のあとで、ほかの利用者がメールアドレスを使い始めたときである。
 func TestRegistration_EmailTakenOnCreate(t *testing.T) {
 	for _, tc := range []struct {
 		name             string
@@ -597,7 +570,6 @@ func TestRegistration_EmailTakenOnCreate(t *testing.T) {
 	}
 }
 
-// TestRegistration_RedisErrors は、Redis の誤りを包んで返すことを確かめる。
 func TestRegistration_RedisErrors(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newEmailVerificationService(t, completionNow, nil)

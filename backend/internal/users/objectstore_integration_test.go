@@ -13,7 +13,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
-// objectStoreService は、テストの偽の AWS(memoryS3)につなぐ Service を作る。
 func objectStoreService(t *testing.T) (*Service, *s3.Client) {
 	t.Helper()
 	client := newTestS3(t)

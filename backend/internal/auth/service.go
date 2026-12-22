@@ -17,7 +17,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/config"
 )
 
-// oidcHTTPTimeout は、Google と GitHub を呼び出すときの打ち切りの時間である。
 const oidcHTTPTimeout = 10 * time.Second
 
 // SESClient は、Service がメールを送るのに使う SES のクライアントである。
@@ -55,8 +54,7 @@ type Deps struct {
 // すべて Redis とデータベースに置く。そのため、入れ替えの途中で古い版と新しい版が同じ Redis とデータベースを使っても、
 // 利用者は版をまたいで手順を続けられる。メモリに持つのは、利用者ごとの順番待ちだけである。
 type Service struct {
-	deps Deps
-	// turns は、同じ利用者の情報を書き換える操作の順番待ちである。
+	deps  Deps
 	turns *UserTurns
 }
 

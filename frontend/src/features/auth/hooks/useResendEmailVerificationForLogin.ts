@@ -5,10 +5,6 @@ import type { ResendEmailVerificationForLoginRequest } from "@/lib/api/generated
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
-/**
- * ログインの画面から、確認のメールを送るフック
- * @returns ログインの画面から確認のメールを送るミューテーション
- */
 export const useResendEmailVerificationForLogin = () => {
     const { setNotification } = useNotificationStore();
     const { clearErrors } = useErrorMessageStore();

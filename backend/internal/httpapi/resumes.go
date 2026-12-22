@@ -58,18 +58,15 @@ type ResumeService interface {
 
 var _ ResumeService = (*resume.Service)(nil)
 
-// resumeHandlers は、経歴書の30の操作の受け口である。
 type resumeHandlers struct {
 	svc    ResumeService
 	secure bool
 }
 
-// newResumeHandlers は、経歴書の操作の受け口を作る。
 func newResumeHandlers(svc ResumeService, secure bool) *resumeHandlers {
 	return &resumeHandlers{svc: svc, secure: secure}
 }
 
-// fail は、err が *auth.Error を含めばその応答を、含まなければ err をそのまま返す。
 func (h *resumeHandlers) fail(err error) (authResponse, error) {
 	if r, ok := authErrorResponse(err, h.secure); ok {
 		return r, nil
@@ -77,7 +74,6 @@ func (h *resumeHandlers) fail(err error) (authResponse, error) {
 	return authResponse{}, err
 }
 
-// rawBody は、生成したコードが読まずに受け取った本文を返す。本文が無ければ nil である。
 func rawBody(b *json.RawMessage) []byte {
 	if b == nil {
 		return nil
@@ -85,8 +81,6 @@ func rawBody(b *json.RawMessage) []byte {
 	return *b
 }
 
-// withResume は、ログインした利用者の ID で f を呼び、f が返した経歴書を status と経歴書の答えの本文で答える。
-// ログインした利用者の ID が context に無ければ、f を呼ばずに errNoLoginUser を返す。
 func (h *resumeHandlers) withResume(
 	ctx context.Context, status int, f func(userID uuid.UUID) (resume.Resume, error),
 ) (authResponse, error) {
@@ -101,8 +95,6 @@ func (h *resumeHandlers) withResume(
 	return authJSON(status, newResumeBody(r)), nil
 }
 
-// withNoContent は、ログインした利用者の ID で f を呼び、成功すれば 204 と空の本文で答える。
-// ログインした利用者の ID が context に無ければ、f を呼ばずに errNoLoginUser を返す。
 func (h *resumeHandlers) withNoContent(ctx context.Context, f func(userID uuid.UUID) error) (authResponse, error) {
 	id, ok := authctx.UserID(ctx)
 	if !ok {
@@ -114,7 +106,6 @@ func (h *resumeHandlers) withNoContent(ctx context.Context, f func(userID uuid.U
 	return authNoBody(http.StatusNoContent), nil
 }
 
-// names は、名前の並びを 200 と {"names": [...]} で答える。
 func (h *resumeHandlers) names(list []string, err error) (authResponse, error) {
 	if err != nil {
 		return h.fail(err)
@@ -356,7 +347,6 @@ func (h *resumeHandlers) DeleteSelfPromotion(
 	})
 }
 
-// exportNotAcceptableMessage は、設定を付けない出力で、Accept の行から形式を選べないときの文言である。
 const exportNotAcceptableMessage = "対応していない形式が指定されました。"
 
 // exportFormatFromAccept は、Accept の行を , で分けて mime.ParseMediaType で型の並びとして読み、型が application/pdf の
@@ -386,8 +376,6 @@ func exportFormatFromAccept(lines []string) (resume.ExportFormat, bool) {
 	return "", false
 }
 
-// exported は、出力 e を、200 と、出力の Content-Type と、出し方とファイル名から作った Content-Disposition と、
-// 出力の本文で答える。err があれば、ほかの経歴書の操作と同じく答える。
 func (h *resumeHandlers) exported(e resume.Export, err error) (authResponse, error) {
 	if err != nil {
 		return h.fail(err)

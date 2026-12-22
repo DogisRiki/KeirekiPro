@@ -7,10 +7,6 @@ import type { UserRegistrationRequest } from "@/lib/api/generated/keirekiProAPI.
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
-/**
- * ユーザー新規登録フック
- * @returns ユーザー新規登録ミューテーション
- */
 export const useUserRegister = () => {
     const navigate = useNavigate();
     const { setNotification } = useNotificationStore();

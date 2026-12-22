@@ -10,9 +10,6 @@ const SlideDown = ({ ref, ...props }: TransitionProps & { children: ReactElement
     return <Slide {...props} direction="down" ref={ref} />;
 };
 
-/**
- * ジェネラルエラー表示バナー
- */
 export const ErrorBanner = () => {
     const { message, errorId } = useErrorMessageStore();
     const [dismissedErrorId, setDismissedErrorId] = useState<string | null>(null);
@@ -23,10 +20,9 @@ export const ErrorBanner = () => {
 
     const handleClose = (_: SyntheticEvent | Event, reason?: string) => {
         if (reason === "clickaway") return;
-        setDismissedErrorId(errorId); // 閉じたエラーを記憶
+        setDismissedErrorId(errorId);
     };
 
-    // 表示条件：メッセージがある
     if (!message) return null;
 
     return (

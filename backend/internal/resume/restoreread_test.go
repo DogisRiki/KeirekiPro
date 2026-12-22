@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// TestReadRestoreFile_Reads は、readRestoreFile が、戻しの本文を encoding/json の決まりで読むことを確かめる。
 func TestReadRestoreFile_Reads(t *testing.T) {
 	t.Parallel()
 
@@ -75,7 +74,6 @@ func TestReadRestoreFile_Reads(t *testing.T) {
 	})
 }
 
-// TestReadRestoreFile_Rejects は、readRestoreFile が、JSON として読めない本文と、欄の型の違う本文を断ることを確かめる。
 func TestReadRestoreFile_Rejects(t *testing.T) {
 	t.Parallel()
 
@@ -106,7 +104,6 @@ func TestReadRestoreFile_Rejects(t *testing.T) {
 	}
 }
 
-// TestReadRestoreFile_ListMax は、6つの欄の並びのそれぞれで、項目を1000件まで読み、残りを読まないことを確かめる。
 func TestReadRestoreFile_ListMax(t *testing.T) {
 	t.Parallel()
 
@@ -128,7 +125,7 @@ func TestReadRestoreFile_ListMax(t *testing.T) {
 	}
 }
 
-// TestReadRestoreFile_Null は、一番外の null を、版も経歴書も無い本文として読むことを確かめる。RestoreResume は版の誤りにする。
+// 一番外の null は、版も経歴書も無い本文として読む。RestoreResume は版の誤りにする。
 func TestReadRestoreFile_Null(t *testing.T) {
 	t.Parallel()
 
@@ -138,7 +135,6 @@ func TestReadRestoreFile_Null(t *testing.T) {
 	}
 }
 
-// TestBuildRestored_NilEntries は、6つの欄のどれかに nil の要素があると、buildRestored が断ることを確かめる。
 func TestBuildRestored_NilEntries(t *testing.T) {
 	t.Parallel()
 

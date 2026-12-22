@@ -5,11 +5,6 @@ import type { Resume } from "@/features/resume";
 import { toResume, useResumeStore } from "@/features/resume";
 import { getResume } from "@/lib/api/generated";
 
-/**
- * 職務経歴書詳細情報取得フック
- * @param resumeId 職務経歴書ID
- * @returns 職務経歴書詳細情報取得クエリ
- */
 export const useGetResumeInfo = (resumeId: string): UseQueryResult<Resume, unknown> => {
     const { initializeResume } = useResumeStore();
 

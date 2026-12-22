@@ -1,4 +1,3 @@
-# ECS Task Execution Role
 resource "aws_iam_role" "ecs_task_execution" {
   name = "${var.project_name}-ecs-task-execution-role"
 
@@ -51,7 +50,6 @@ resource "aws_iam_role_policy_attachment" "ecs_task_execution_secrets" {
   policy_arn = aws_iam_policy.ecs_secrets.arn
 }
 
-# ECS Task Role
 resource "aws_iam_role" "ecs_task" {
   name = "${var.project_name}-ecs-task-role"
 
@@ -160,7 +158,6 @@ resource "aws_iam_role_policy_attachment" "ecs_task_ses" {
   policy_arn = aws_iam_policy.ses_policy.arn
 }
 
-# アプリが SES の送った結果のキューを読み、当てはめた結果を消す
 resource "aws_iam_policy" "ses_events_queue" {
   name        = "${var.project_name}-ses-events-queue-policy"
   description = "Policy for reading SES events from the SQS queue"

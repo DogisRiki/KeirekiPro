@@ -123,7 +123,6 @@ func runTests(m *testing.M) int {
 	return m.Run()
 }
 
-// databaseOptions は、Postgres のコンテナに管理者でつなぐつなぎ先を、database.Open に渡す形にする。
 func databaseOptions(ctx context.Context, pg *postgres.PostgresContainer) (database.Options, error) {
 	endpoint, err := pg.PortEndpoint(ctx, "5432/tcp", "")
 	if err != nil {
@@ -140,14 +139,12 @@ func databaseOptions(ctx context.Context, pg *postgres.PostgresContainer) (datab
 	return database.Options{Host: host, Port: port, Database: "keireki_pro", User: "postgres", Password: "postgres"}, nil
 }
 
-// terminate は、テストのコンテナを止める。
 func terminate(name string, c testcontainers.Container) {
 	if err := testcontainers.TerminateContainer(c); err != nil {
 		fmt.Fprintf(os.Stderr, "%s のコンテナを止められません: %v\n", name, err)
 	}
 }
 
-// newTestS3 は、テストの偽の AWS につなぐ S3 のクライアントを、本番と同じ awsclient.New で作る。
 func newTestS3(t *testing.T) *s3.Client {
 	t.Helper()
 	clients, err := awsclient.New(t.Context(), awsclient.Options{Region: testRegion, Endpoint: testAWSEndpoint})
@@ -157,7 +154,6 @@ func newTestS3(t *testing.T) *s3.Client {
 	return clients.S3
 }
 
-// TestIntegrationSetup は、TestMain が、利用者の処理の結合テストの土台を用意してあることを確かめる。
 func TestIntegrationSetup(t *testing.T) {
 	t.Run("退会で消す表と認証の表がある", func(t *testing.T) {
 		for _, table := range []string{

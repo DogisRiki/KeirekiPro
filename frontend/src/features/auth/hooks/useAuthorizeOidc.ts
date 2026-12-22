@@ -5,10 +5,6 @@ import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
 import type { AuthProvider } from "@/types";
 
-/**
- * OIDC認可URLを取得してリダイレクトするフック
- * @returns OIDC認可ミューテーション
- */
 export const useAuthorizeOidc = () => {
     const { clearErrors } = useErrorMessageStore();
 

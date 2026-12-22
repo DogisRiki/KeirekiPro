@@ -257,7 +257,6 @@ func (s *Service) ListRecipients(ctx context.Context, id uuid.UUID, page, size i
 	return out, nil
 }
 
-// audienceDetail は、送信 id の行 row の送り先の決め方に、条件と値の名前と、選んだ利用者を付けて返す。
 func (s *Service) audienceDetail(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, row sqlcgen.GetAnnouncementHistoryRow) (AudienceDetail, error) {
 	a := AudienceDetail{Type: AudienceKind(row.Audience)}
 	switch a.Type {
@@ -296,7 +295,6 @@ func adminRef(id pgtype.UUID, name pgtype.Text) AdminRef {
 	return AdminRef{Username: name.String, Withdrawn: !id.Valid}
 }
 
-// optionalTime は、NULL になれる TIMESTAMP を日本の時刻として読む。NULL なら nil を返す。
 func optionalTime(ts pgtype.Timestamp) *time.Time {
 	if !ts.Valid {
 		return nil
@@ -305,7 +303,6 @@ func optionalTime(ts pgtype.Timestamp) *time.Time {
 	return &t
 }
 
-// announcementNotFound は、送信が無いときの 404 の *Error を返す。
 func announcementNotFound() *Error {
 	return &Error{Status: 404, Message: msgAnnouncementNotFound, Errors: map[string][]string{}}
 }

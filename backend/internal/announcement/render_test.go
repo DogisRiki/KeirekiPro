@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// Renderer が、差し込みの文字列を宛先ごとの値に入れ替え、使えない差し込みの文字列を返すことを確かめる。
 func TestRenderer(t *testing.T) {
 	r := NewRenderer(DefaultCatalog())
 	yamada := &Recipient{UserID: uuid.New(), Username: "山田 太郎", Email: "yamada@example.com"}
@@ -69,7 +68,6 @@ func TestRenderer(t *testing.T) {
 	})
 }
 
-// MailFooter が、重要な連絡かどうかで、メールの末尾に足す文を変えることを確かめる。
 func TestMailFooter(t *testing.T) {
 	const base = "https://keirekipro.example"
 

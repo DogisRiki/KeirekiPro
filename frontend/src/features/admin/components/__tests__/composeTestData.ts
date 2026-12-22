@@ -116,7 +116,6 @@ export const isUndeliverableCountRequest = (body: unknown): boolean =>
 
 /**
  * 本物の protectedFetch と同じく、共通の誤りの扱いを当ててから 400 で失敗する
- * @param errors 欄の名前ごとの文
  */
 export const rejectWith400 = async (errors: Record<string, string[]>): Promise<never> => {
     const error = new ApiError(400, { message: "入力エラーがあります。", errors }, new Headers());
@@ -125,8 +124,7 @@ export const rejectWith400 = async (errors: Record<string, string[]>): Promise<n
 };
 
 /**
- * 送る画面が送る要求に、宛先ごとの答えを返す。preview は差し替えられるようにする
- * @param options.catalogResponse カタログの答え
+ * 送る画面が送る要求に、宛先ごとの答えを返す
  * @param options.preview 「確認画面へ」の送る前の人数の要求への答え
  * @param options.undeliverable メールを送れない人数を数える要求への答え
  */

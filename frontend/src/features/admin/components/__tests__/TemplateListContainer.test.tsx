@@ -4,7 +4,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -18,7 +17,6 @@ import type {
 import { protectedFetch } from "@/lib/apiClient";
 import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
 
-/** テンプレートの編集の画面の代わり */
 const EditStub = () => <div>テンプレートの編集 {useParams().id}</div>;
 
 const renderList = (route = "/admin/templates") =>
@@ -31,7 +29,6 @@ const renderList = (route = "/admin/templates") =>
         { route },
     );
 
-/** 一覧の1行 */
 const summary = (overrides: Partial<AnnouncementTemplateSummary> = {}): AnnouncementTemplateSummary => ({
     id: "tpl-1",
     name: "バックアップのお願い",
@@ -40,7 +37,6 @@ const summary = (overrides: Partial<AnnouncementTemplateSummary> = {}): Announce
     ...overrides,
 });
 
-/** ページの番号ごとに一覧を返す */
 const respondPages = (pages: Record<number, AnnouncementTemplateListResponse>) => {
     vi.mocked(protectedFetch).mockImplementation((async (url: string) => {
         const page = Number(new URL(url, "http://localhost").searchParams.get("page"));
@@ -95,7 +91,6 @@ describe("TemplateListContainer", () => {
             "/api/admin/announcement-templates?page=0&size=20",
         ]);
 
-        // 長い名前は1行に収め、マウスを重ねると全文の吹き出しを出す
         const name = screen.getByText(longName);
         expect(name).toHaveClass("MuiTypography-noWrap");
         expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();

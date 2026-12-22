@@ -9,10 +9,6 @@ import { saveFile } from "@/lib/saveFile";
 import { useErrorMessageStore } from "@/stores";
 import { extractFileName } from "@/utils";
 
-/**
- * 職務経歴書エクスポートフック
- * @returns 職務経歴書エクスポートミューテーション
- */
 export const useExportResume = (options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
     const { clearErrors } = useErrorMessageStore();
     const queryClient = useQueryClient();

@@ -6,8 +6,6 @@ import (
 	"errors"
 )
 
-// 戻しの本文の読み手
-//
 // readRestoreFile は、戻しの要求の本文を、Go の標準のライブラリ encoding/json の json.Unmarshal で読む。
 // 読み方は encoding/json のとおりである。
 //
@@ -23,10 +21,8 @@ import (
 // 並びを途中までしか読まない経歴書を buildRestored が必ず断るように、項目の数の上限(最も多いプロジェクトで100件)より多くする。
 const restoreListMax = 1000
 
-// errRestoreList は、6つの欄の並びを読めないときの誤りである。
 var errRestoreList = errors.New("resume: 戻しの本文の並びを読めません")
 
-// rsList は、戻しの本文の6つの欄の並びである。
 type rsList[T any] []*T
 
 // UnmarshalJSON は、並びの項目を1つずつ読む。項目を restoreListMax 個読んだら、残りを読まずに終える。
@@ -55,13 +51,12 @@ func (l *rsList[T]) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// rsFile は、戻しの要求の本文である。
 type rsFile struct {
 	Version *string   `json:"version"`
 	Resume  *rsResume `json:"resume"`
 }
 
-// rsResume は、戻しの本文の経歴書である。6つの欄の並びは、欄が無いか null なら nil、並びの null の要素は nil の要素とする。
+// 6つの欄の並びは、欄が無いか null なら nil、並びの null の要素は nil の要素とする。
 type rsResume struct {
 	Name           *string                 `json:"resumeName"`
 	Date           jsonDate                `json:"date"`
@@ -75,7 +70,6 @@ type rsResume struct {
 	SelfPromotions rsList[rsSelfPromotion] `json:"selfPromotions"`
 }
 
-// rsCareer は、戻しの本文の職歴である。
 type rsCareer struct {
 	CompanyName *string       `json:"companyName"`
 	StartDate   jsonYearMonth `json:"startDate"`
@@ -83,7 +77,7 @@ type rsCareer struct {
 	Active      bool          `json:"active"`
 }
 
-// rsProject は、戻しの本文のプロジェクトである。工程の欄が無いか null なら、7つの工程をすべて偽とする。
+// 工程の欄が無いか null なら、7つの工程をすべて偽とする。
 type rsProject struct {
 	CompanyName *string       `json:"companyName"`
 	StartDate   jsonYearMonth `json:"startDate"`
@@ -98,13 +92,11 @@ type rsProject struct {
 	TechStack   TechStack     `json:"techStack"`
 }
 
-// rsCertification は、戻しの本文の資格である。
 type rsCertification struct {
 	Name *string       `json:"name"`
 	Date jsonYearMonth `json:"date"`
 }
 
-// rsPortfolio は、戻しの本文のポートフォリオである。
 type rsPortfolio struct {
 	Name      *string `json:"name"`
 	Overview  *string `json:"overview"`
@@ -112,13 +104,11 @@ type rsPortfolio struct {
 	Link      *string `json:"link"`
 }
 
-// rsSnsPlatform は、戻しの本文の SNS である。
 type rsSnsPlatform struct {
 	Name *string `json:"name"`
 	Link *string `json:"link"`
 }
 
-// rsSelfPromotion は、戻しの本文の自己 PR である。
 type rsSelfPromotion struct {
 	Title   *string `json:"title"`
 	Content *string `json:"content"`
@@ -141,7 +131,6 @@ func readRestoreFile(body []byte) (rsFile, bool) {
 	return f, true
 }
 
-// fillEmptyStacks は、技術スタック t の35の小分類のうち、値の無いものを空の並びにする。
 func fillEmptyStacks(t *TechStack) {
 	for _, c := range techStackColumns {
 		if list := c.field(t); *list == nil {

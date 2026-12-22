@@ -8,8 +8,6 @@ import (
 // この節のテストが比べる文字列は、ブラウザに返す Set-Cookie の値の正解である。
 // 属性の並びと有無を、1文字も違わずに確かめる。
 
-// TestSessionCookie は、accessToken と refreshToken の Cookie が、Max-Age を持たず、
-// Secure を Path のあと HttpOnly の前に置くことを確かめる。
 func TestSessionCookie(t *testing.T) {
 	cases := []struct {
 		name, value string
@@ -28,8 +26,6 @@ func TestSessionCookie(t *testing.T) {
 	}
 }
 
-// TestChallengeCookie は、twoFactorChallenge の Cookie が、Path=/api/auth/2fa と Max-Age=600 を持ち、
-// Expires に、渡した時刻の600秒あとをグリニッジの時刻で書くことを確かめる。
 func TestChallengeCookie(t *testing.T) {
 	jst := time.FixedZone("JST", 9*60*60)
 	cases := []struct {
@@ -58,8 +54,6 @@ func TestChallengeCookie(t *testing.T) {
 	}
 }
 
-// TestOIDCCookie は、ログインを始めたブラウザの Cookie が、名前に state を、Path に戻り先の経路を、Max-Age に600を持ち、
-// Expires に、渡した時刻の600秒あとを書くことを確かめる。
 func TestOIDCCookie(t *testing.T) {
 	now := time.Date(2026, 12, 13, 4, 47, 26, 0, time.UTC)
 	start := OIDCStart{URL: "https://accounts.example/auth", State: "st-1_A", BrowserValue: "bv"}
@@ -74,7 +68,6 @@ func TestOIDCCookie(t *testing.T) {
 	}
 }
 
-// TestDeleteCookie は、Cookie を消す値が、Max-Age=0 と1970年の Expires を持ち、渡した Path を使うことを確かめる。
 func TestDeleteCookie(t *testing.T) {
 	cases := []struct {
 		name, path string
@@ -93,8 +86,6 @@ func TestDeleteCookie(t *testing.T) {
 	}
 }
 
-// TestExpiredAccessTokenCookie は、正しくない accessToken を消す値が、
-// HttpOnly と SameSite と Secure を持たないことを確かめる。
 func TestExpiredAccessTokenCookie(t *testing.T) {
 	want := "accessToken=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
 	if got := ExpiredAccessTokenCookie(); got != want {

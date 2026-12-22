@@ -7,10 +7,6 @@ import type { ResetPasswordRequest } from "@/lib/api/generated/keirekiProAPI.sch
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
-/**
- * パスワードリセットフック
- * @returns パスワードリセットミューテーション
- */
 export const useResetPassword = () => {
     const navigate = useNavigate();
     const { setNotification } = useNotificationStore();

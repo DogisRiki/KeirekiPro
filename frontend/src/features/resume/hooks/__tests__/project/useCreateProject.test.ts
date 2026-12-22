@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -132,7 +131,6 @@ describe("useCreateProject", () => {
     });
 
     it("成功時はエントリエラーをクリアし、projectsをマージしてストア更新・activeEntryId更新・dirty解除・通知が実行されること", async () => {
-        // store準備
         useResumeStore.getState().setResume(localResume);
         useResumeStore.getState().setActiveSection("project");
         useResumeStore.getState().setActiveEntryId(tempId);
@@ -289,7 +287,7 @@ describe("useCreateProject", () => {
         // - server projectsをベースに、dirtyなproject-1はローカルデータで上書き
         const expectedProjects = [
             localResume.projects.find((p: any) => p.id === localOnlyTempId)!,
-            localResume.projects.find((p: any) => p.id === "project-1")!, // dirtyなのでローカルが優先
+            localResume.projects.find((p: any) => p.id === "project-1")!,
             serverResume.projects.find((p: any) => p.id === "project-2")!,
         ];
 
@@ -421,7 +419,6 @@ describe("useCreateProject", () => {
         });
         await waitFor(() => expect(protectedFetch).toHaveBeenCalled());
 
-        // 保存が終わる前に文字を打つ
         act(() => {
             useResumeStore.getState().updateEntry("projects", tempId, { name: "保存中に打った文字" });
         });

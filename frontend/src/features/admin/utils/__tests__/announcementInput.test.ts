@@ -154,7 +154,6 @@ describe("toUndeliverableCountInput", () => {
             mail: { subject: "-", body: "-", important: true },
             notifyUndeliverable: false,
         });
-        // 種別を選んでいるときは、その種別で数える
         expect(toUndeliverableCountInput(ready({ purpose: "OTHER" }), "SERVICE_END").purpose).toBe("OTHER");
     });
 });

@@ -15,9 +15,7 @@ const SEARCH_DELAY_MS = 300;
 interface UserSearchFieldProps {
     /** もう選んでいる利用者。候補に出さない */
     selectedUsers: DraftSelectedUser[];
-    /** 候補を押した利用者を、選んだ利用者に足す */
     onAdd: (user: DraftSelectedUser) => void;
-    /** 欄の誤りの文 */
     error?: string;
 }
 
@@ -25,10 +23,6 @@ interface UserSearchFieldProps {
 const isUser = (value: unknown): value is AdminUserSearchResponseItemsItem =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 
-/**
- * 送り先に選ぶ利用者を探す欄
- * 入れ終えて300ミリ秒後に、名前かメールアドレスで利用者を探し、候補にユーザー名とメールアドレスと登録日を出す
- */
 export const UserSearchField = ({ selectedUsers, onAdd, error }: UserSearchFieldProps) => {
     const [inputValue, setInputValue] = useState("");
     const query = useDebouncedValue(inputValue, SEARCH_DELAY_MS);

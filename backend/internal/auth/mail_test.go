@@ -17,13 +17,12 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/config"
 )
 
-// testdata/mail の正解のファイルは、メールの種類ごとの正解である。account-exists は、Issue #1173 で決めた文を書いて作り、ほかの
+// testdata/mail の正解のファイルは、メールの種類ごとの正解である。account-exists は、決めた文を書いて作り、ほかの
 // 4種類は、開発環境で LocalStack の SES が受けたメールを書き写して作った。
 // <種類>.json が送り主と宛先と件名と本文の正解で、<種類>.values.json がそのメールに差し込む値で、
 // app.json が開発環境の設定の値である。
 // 利用者の名前には、HTML の特別な文字と、ひな形の書き方に似た文字を入れてある。正解の本文には、名前がそのまま入っている。
 
-// fakeSES は、SendEmail に渡された値を覚え、決めた誤りを返す偽の SES のクライアントである。
 type fakeSES struct {
 	got []*ses.SendEmailInput
 	err error
@@ -37,7 +36,6 @@ func (f *fakeSES) SendEmail(_ context.Context, in *ses.SendEmailInput, _ ...func
 	return &ses.SendEmailOutput{}, nil
 }
 
-// readMailJSON は、testdata/mail の JSON のファイルを v に読む。
 func readMailJSON(t *testing.T, name string, v any) {
 	t.Helper()
 	b, err := fs.ReadFile(os.DirFS("testdata/mail"), name)
@@ -49,7 +47,6 @@ func readMailJSON(t *testing.T, name string, v any) {
 	}
 }
 
-// devApp は、正解のファイルを作ったときの開発環境の設定の値を、設定の形で返す。
 func devApp(t *testing.T) config.App {
 	t.Helper()
 	var a struct {
@@ -213,7 +210,6 @@ func TestMail_WrapsSESError(t *testing.T) {
 // user-deleted.txt は、1行目が件名で、空の行を1つはさんで、3行目から最後までが本文である。
 // user-deleted.values.json は、そのメールに差し込む宛先と名前である。
 
-// userDeletedWant は、退会の完了のメールの正解の件名と本文と宛先と送り主と、差し込む名前である。
 type userDeletedWant struct {
 	subject, body, to, from, username string
 }

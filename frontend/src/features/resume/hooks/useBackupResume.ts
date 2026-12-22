@@ -7,10 +7,6 @@ import { saveFile } from "@/lib/saveFile";
 import { useErrorMessageStore } from "@/stores";
 import { extractFileName } from "@/utils";
 
-/**
- * 職務経歴書バックアップフック
- * @returns 職務経歴書バックアップミューテーション
- */
 export const useBackupResume = () => {
     const { clearErrors } = useErrorMessageStore();
     const queryClient = useQueryClient();

@@ -5,10 +5,6 @@ import (
 	"time"
 )
 
-// このファイルは、新規の登録の受け付けと仕上げと、メールアドレスの確認と、確認のメールの送り直しを扱う。
-// 確認のメールの送り直しは、期限の切れたリンクからと、ログインの画面からの2つがある。
-
-// registerBcryptCost は、登録のパスワードの bcrypt のハッシュの強さである。
 const registerBcryptCost = 10
 
 // verifyEmailMaxAttempts は、確認のリンクの分類と今のリンクの記録の消費を繰り返す回数である。

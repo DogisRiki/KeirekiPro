@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// limitedRoutes は、本文の大きさの上限を確かめる要求と、その上限である。復元だけは、上限を超えたときの文言がほかの要求と違う。
+// 復元だけは、上限を超えたときの文言がほかの要求と違う。
 var limitedRoutes = []struct {
 	method, target string
 	limit          int
@@ -39,11 +39,8 @@ var limitedRoutes = []struct {
 	{http.MethodGet, "/api/resumes", 65536},
 }
 
-// restoreTarget は、バックアップからの復元の経路である。
 const restoreTarget = "/api/resumes/restore"
 
-// TestLimitBody は、本文が上限ちょうどなら、本文をすべて次の処理に渡し、上限を1バイト超えれば、次の処理を呼ばずに
-// 400 と要求ごとの文言の本文で答えることを、Content-Length のある要求と無い要求で確かめる。
 func TestLimitBody(t *testing.T) {
 	t.Parallel()
 
@@ -89,7 +86,6 @@ func TestLimitBody(t *testing.T) {
 	}
 }
 
-// TestLimitBody_ReadError は、Content-Length の無い本文を途中で読めなくなったら、次の処理を呼ばずに 400 で答えることを確かめる。
 func TestLimitBody_ReadError(t *testing.T) {
 	t.Parallel()
 

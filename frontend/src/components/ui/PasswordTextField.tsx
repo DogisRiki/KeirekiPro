@@ -4,9 +4,6 @@ import type { TextFieldProps } from "@mui/material";
 import { IconButton, InputAdornment, TextField } from "@mui/material";
 import { useState } from "react";
 
-/**
- * パスワード入力用のカスタムコンポーネント
- */
 export const PasswordTextField = (props: TextFieldProps) => {
     const [showPassword, setShowPassword] = useState(false);
     const { slotProps, ...otherProps } = props;
@@ -21,8 +18,8 @@ export const PasswordTextField = (props: TextFieldProps) => {
                 <InputAdornment
                     position="end"
                     sx={{
-                        marginRight: "0px", // デフォルトのマージンをリセット
-                        transform: "translateX(-8px)", // アイコンを左に8px移動
+                        marginRight: "0px",
+                        transform: "translateX(-8px)",
                     }}
                 >
                     <IconButton

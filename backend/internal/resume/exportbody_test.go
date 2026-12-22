@@ -11,11 +11,9 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// validExportPDFBody は、断る条件に当たらない PDF の本文である。
 const validExportPDFBody = `{"format":"pdf","disposition":"attachment","pdfSettings":{"fontFamily":"NotoSansJP",` +
 	`"fontSizes":{"title":16,"date":10.5,"fullName":9.5,"sectionHeading":12},"tableHeaderColor":{"hex":"b4c7e7"}}}`
 
-// exportPDFBody は、validExportPDFBody の old を new に替えた本文を返す。
 func exportPDFBody(t *testing.T, old, new string) string {
 	t.Helper()
 	if !strings.Contains(validExportPDFBody, old) {
@@ -50,7 +48,6 @@ func describeInt(n *int) string {
 	return fmt.Sprint(*n)
 }
 
-// describeExportRequest は、読んだ本文を、比べやすい1行の字にする。
 func describeExportRequest(r exportRequest) string {
 	parts := []string{r.Format, r.Disposition}
 	s := r.PDFSettings
@@ -84,7 +81,6 @@ type exportBodyWant struct {
 	request    string
 }
 
-// checkExportBody は、本文 body を decodeExportBody で読んだ答えが want になることを確かめる。
 func checkExportBody(t *testing.T, body string, want exportBodyWant) {
 	t.Helper()
 	req, err := decodeExportBody([]byte(body))
@@ -111,8 +107,6 @@ func checkExportBody(t *testing.T, body string, want exportBodyWant) {
 	}
 }
 
-// TestExportBody_RejectRules は、断る条件と、文言を付ける欄の名前と、1つの欄の2つの文言を、入力必須の文言を先に並べることを
-// 確かめる(要件1の受入基準2、要件3の受入基準1)。断る条件は、入力必須、選べる値、PDF の設定の要否、数の範囲、色の書き方である。
 func TestExportBody_RejectRules(t *testing.T) {
 	const okPDF = "pdf attachment NotoSansJP 16 10.5 9.5 12 hex=b4c7e7 rgb=nil"
 	cases := []struct {
@@ -243,14 +237,12 @@ func TestExportBody_RejectRules(t *testing.T) {
 	}
 }
 
-// exportBodyJSONReadCase は、encoding/json の決まりで読む本文と、その答えである。
 type exportBodyJSONReadCase struct {
 	name string
 	body string
 	want exportBodyWant
 }
 
-// exportBodyJSONReadCases は、encoding/json の決まりで読むことを確かめる本文を返す。
 func exportBodyJSONReadCases(t *testing.T) []exportBodyJSONReadCase {
 	const okPDF = "pdf attachment NotoSansJP 16 10.5 9.5 12 hex=b4c7e7 rgb=nil"
 	rgb := func(r, g, b string) string {
@@ -294,7 +286,6 @@ func exportBodyJSONReadCases(t *testing.T) []exportBodyJSONReadCase {
 	}
 }
 
-// TestExportBody_JSONReadRules は、設定を付けた出力の本文を、encoding/json の決まりで読むことを確かめる。
 func TestExportBody_JSONReadRules(t *testing.T) {
 	for _, c := range exportBodyJSONReadCases(t) {
 		t.Run(c.name, func(t *testing.T) {

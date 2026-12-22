@@ -52,14 +52,12 @@ let serverUser: User = baseUser;
 const queuedResponses: ApiResponse<unknown>[] = [];
 const respondNext = (response: ApiResponse<unknown>) => queuedResponses.push(response);
 
-// 利用者の情報の取得を除いた、操作で送った要求
 const sentRequests = () =>
     vi
         .mocked(protectedFetch)
         .mock.calls.map((_, index) => readRequest(protectedFetch, index))
         .filter((request) => !isUserInfoRequest(request.url, request.method));
 
-// 操作で送った最初の要求
 const firstSentRequest = () => {
     const [request] = sentRequests();
     if (request === undefined) {
@@ -347,7 +345,6 @@ describe("user forms", () => {
             { route: paths.emailPassword.set },
         );
 
-        // パスワードを持たないアカウントでは、現在のパスワードの入力欄を出さない
         expect(screen.queryByLabelText(/^現在のパスワード/)).not.toBeInTheDocument();
         await user.type(screen.getByRole("textbox", { name: /メールアドレス/ }), "provider@example.com");
         const passwordInputs = screen.getAllByLabelText(/パスワード/);
@@ -372,7 +369,6 @@ describe("user forms", () => {
     });
 
     it("PASSWORD_WITH_PROVIDER では今のパスワードの入力欄を出し、currentPassword を送る", async () => {
-        // メールアドレスが設定待ちで、パスワードと外部連携があるアカウント
         const pendingUser: User = {
             ...baseUser,
             email: null,

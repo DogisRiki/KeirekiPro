@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -28,7 +27,6 @@ import { cloneResume, emptyTechStack } from "../../__tests__/resumeTestData";
 /** 一覧型セクションの、職務経歴書上のキー(ストアの型は公開されていないため、updateSection の引数から取る) */
 type ResumeArrayKeys = Parameters<ReturnType<typeof useResumeStore.getState>["updateSection"]>[0];
 
-/** 各セクションに既存のエントリーを1件ずつ持つ職務経歴書 */
 const fullResume = (): Resume =>
     cloneResume({
         certifications: [{ id: "certification-1", name: "基本情報技術者", date: "2020-04-01" }],
@@ -56,12 +54,10 @@ const serverError = () => new ApiError(500, { message: "サーバーエラー", 
 /** 方法ごとに差し替えた答え(差し替えていない方法は、beforeEach の既定の答えを返す) */
 let responders: Partial<Record<string, (url: string) => Promise<unknown>>> = {};
 
-/** 指定の方法の要求に返す答えを差し替える */
 const respondTo = (method: string, responder: (url: string) => Promise<unknown>) => {
     responders[method] = responder;
 };
 
-/** 既定の答え: 職務経歴書と各マスタを返し、それ以外は本文なしで成功する */
 const defaultResponse = (url: string, method: string | undefined) => {
     if (method === "GET") {
         if (url === "/api/resumes/resume-1") return Promise.resolve(createApiResponse(fullResume()));
@@ -72,7 +68,6 @@ const defaultResponse = (url: string, method: string | undefined) => {
     return Promise.resolve(createApiResponse(undefined, 204));
 };
 
-/** 後から失敗させられるリクエスト */
 const deferredFailure = () => {
     let fail!: () => void;
     const promise = new Promise<never>((_, reject) => {
@@ -97,7 +92,6 @@ const renderContainer = () => {
     );
 };
 
-/** 描画して、職務経歴書の読み込みが終わるまで待つ */
 const renderLoaded = async () => {
     const utils = renderContainer();
     await screen.findByRole("tab", { name: "基本" });
@@ -106,7 +100,6 @@ const renderLoaded = async () => {
 
 const store = () => useResumeStore.getState();
 
-/** 指定したセクションを開き、エントリーを選ぶ(dirty を付けると編集済みにする) */
 const selectEntry = (section: SectionName, entryId: string | null, { dirty = false } = {}) => {
     act(() => {
         store().setActiveSection(section);
@@ -117,7 +110,6 @@ const selectEntry = (section: SectionName, entryId: string | null, { dirty = fal
     });
 };
 
-/** 保存前の新規エントリー(一時ID)を先頭に足して選ぶ */
 const addTempEntry = (section: SectionName, key: ResumeArrayKeys, tempId: string) => {
     act(() => {
         const list = store().resume?.[key] ?? [];
@@ -183,7 +175,6 @@ describe("ResumeContainer", () => {
 
             const saveButton = screen.getByRole("button", { name: "基本情報を保存" });
             fireEvent.click(saveButton);
-            // 保存している間は、保存ボタンを押せない
             await waitFor(() => expect(saveButton).toBeDisabled());
 
             request.fail();
@@ -377,7 +368,6 @@ describe("ResumeContainer", () => {
             expect(saveButton).toBeDisabled();
             expect(screen.queryByRole("button", { name: "基本情報を削除" })).not.toBeInTheDocument();
 
-            // ほかのエントリーの編集では押せるようにならない
             act(() => store().addDirtyEntryId("career-1"));
             expect(saveButton).toBeDisabled();
 
@@ -401,7 +391,6 @@ describe("ResumeContainer", () => {
             expect(screen.getByRole("button", { name: "職歴情報を削除" })).toBeInTheDocument();
             expect(saveButton).toBeDisabled();
 
-            // 基本情報の編集や、別のエントリーの編集では押せるようにならない
             act(() => {
                 store().addDirtyEntryId(BASIC_INFO_ENTRY_ID);
                 store().addDirtyEntryId("project-1");

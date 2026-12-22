@@ -8,7 +8,7 @@ import (
 // screenID は、画面が経路に入れて送る書き方である。画面は、答えに返った小文字の形の ID だけを送る。
 var screenID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-// idPathTests は、経路の値の書き方と、parseID が読んだ ID である。読めない値の want は "" である。
+// 読めない値の want は "" である。
 var idPathTests = []struct {
 	value, want string
 }{
@@ -54,7 +54,6 @@ var idPathTests = []struct {
 	{"1b4e28ba2-fa1-11d2-883f-0016d3cca427", ""},
 }
 
-// TestParseID は、経路の値を parseID が uuid.Parse で読み、小文字の形の ID にすることを確かめる。
 func TestParseID(t *testing.T) {
 	for _, tt := range idPathTests {
 		got := ""

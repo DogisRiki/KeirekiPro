@@ -1,4 +1,3 @@
-# VPC
 resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
@@ -18,7 +17,6 @@ resource "aws_default_security_group" "main" {
   }
 }
 
-# Public Subnets
 resource "aws_subnet" "public" {
   count = length(var.public_subnet_cidrs)
 
@@ -32,7 +30,6 @@ resource "aws_subnet" "public" {
   }
 }
 
-# Private Subnets
 resource "aws_subnet" "private" {
   count = length(var.private_subnet_cidrs)
 
@@ -45,7 +42,6 @@ resource "aws_subnet" "private" {
   }
 }
 
-# Internet Gateway
 resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
 
@@ -54,7 +50,6 @@ resource "aws_internet_gateway" "main" {
   }
 }
 
-# Public Route Table
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.main.id
 
@@ -68,7 +63,6 @@ resource "aws_route_table" "public" {
   }
 }
 
-# Private Route Table (インターネットへのルートなし)
 resource "aws_route_table" "private" {
   vpc_id = aws_vpc.main.id
 
@@ -77,7 +71,6 @@ resource "aws_route_table" "private" {
   }
 }
 
-# Public Route Table Associations
 resource "aws_route_table_association" "public" {
   count = length(aws_subnet.public)
 
@@ -85,7 +78,6 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-# Private Route Table Associations
 resource "aws_route_table_association" "private" {
   count = length(aws_subnet.private)
 
@@ -93,7 +85,6 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
-# Security Group for ALB
 resource "aws_security_group" "alb" {
   name        = "${var.project_name}-alb-sg"
   description = "Security group for ALB"
@@ -129,7 +120,6 @@ resource "aws_security_group_rule" "alb_egress_ecs" {
   description              = "To ECS tasks"
 }
 
-# Security Group for ECS
 resource "aws_security_group" "ecs" {
   name        = "${var.project_name}-ecs-sg"
   description = "Security group for ECS tasks"
@@ -180,7 +170,6 @@ resource "aws_security_group_rule" "ecs_egress_https" {
   description       = "To AWS APIs and external services"
 }
 
-# Security Group for RDS
 resource "aws_security_group" "rds" {
   name        = "${var.project_name}-rds-sg"
   description = "Security group for RDS"
@@ -201,7 +190,6 @@ resource "aws_security_group_rule" "rds_ingress_ecs" {
   description              = "From ECS tasks"
 }
 
-# Security Group for Redis
 resource "aws_security_group" "redis" {
   name        = "${var.project_name}-redis-sg"
   description = "Security group for Redis"
@@ -222,7 +210,6 @@ resource "aws_security_group_rule" "redis_ingress_ecs" {
   description              = "From ECS tasks"
 }
 
-# --- VPC Endpoint for S3 (Gateway)
 resource "aws_vpc_endpoint" "s3" {
   vpc_id            = aws_vpc.main.id
   service_name      = "com.amazonaws.ap-northeast-1.s3"

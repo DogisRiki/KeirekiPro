@@ -20,7 +20,7 @@ type SetEmailAndPasswordInput struct {
 }
 
 // ChangePassword は、利用者 userID のパスワードを newPassword に変える。利用者の読み書きは1つのトランザクションで行う。
-// 途中で失敗したときに、役割と連携の行が消えたまま残らないためである(Issue #971)。
+// 途中で失敗したときに、役割と連携の行が消えたまま残らないためである。
 //   - 利用者が居なければ、Cookie を消させる 401 の誤りを返す
 //   - 今のパスワードが nowPassword と合わなければ項目 nowPassword に、newPassword と合えば項目 newPassword に文言を集め、
 //     1つでもあれば 400 の入力の誤りを返す。パスワードを持たない利用者では、どちらの照合も合わない
@@ -136,7 +136,6 @@ func (s *Service) SetEmailAndPassword(ctx context.Context, in SetEmailAndPasswor
 	})
 }
 
-// setPhrase は、利用者 u のパスワードを phrase の強さ10のハッシュにし、updated_at を今の時刻にする。
 func (s *Service) setPhrase(u *auth.StoredUser, phrase string) error {
 	hash, err := auth.HashPassword(phrase)
 	if err != nil {

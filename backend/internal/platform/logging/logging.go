@@ -30,7 +30,6 @@ type Options struct {
 	Level slog.Leveler
 }
 
-// loggerKey は、ログを書いた部品の名前を置く項目である。
 const loggerKey = "log.logger"
 
 // New は、w に ECS の形の JSON を書くロガーを作る。起動の入口は、w に標準出力を渡す。
@@ -189,7 +188,6 @@ func put(root map[string]any, groups []string, attr slog.Attr, force bool) {
 	destination[path[len(path)-1]] = value(attr.Value)
 }
 
-// value は、slog の値を JSON に書く値にする。
 func value(v slog.Value) any {
 	switch v.Kind() {
 	case slog.KindTime:

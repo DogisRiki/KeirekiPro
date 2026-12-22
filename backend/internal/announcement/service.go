@@ -121,7 +121,6 @@ func New(d Deps) *Service {
 	return &Service{deps: d, wake: make(chan struct{}, 1)}
 }
 
-// toUUIDs は、データベースから読んだ ID の並びを uuid.UUID の並びにする。
 func toUUIDs(ids []pgtype.UUID) []uuid.UUID {
 	out := make([]uuid.UUID, 0, len(ids))
 	for _, id := range ids {

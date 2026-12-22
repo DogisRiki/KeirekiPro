@@ -6,7 +6,6 @@ import type {
     AnnouncementTemplate,
 } from "@/lib/api/generated/keirekiProAPI.schemas";
 
-/** 新しい書きかけ。送る手段と送り先の決め方を選ばず、今すぐ配信にする */
 export const initialAnnouncementDraft: AnnouncementDraft = {
     channel: null,
     audienceType: null,
@@ -34,8 +33,7 @@ export const initialAnnouncementDraft: AnnouncementDraft = {
 const followsMail = (draft: AnnouncementDraft, touched: boolean) => draft.channel === "both" && !touched;
 
 /**
- * 送る手段を選ぶ。「両方」を選んだときは、自分で書いていないお知らせの欄をメールと同じ文にする
- * @returns 書きかけに重ねる欄
+ * 「両方」を選んだときは、自分で書いていないお知らせの欄をメールと同じ文にする
  */
 export const selectChannel = (draft: AnnouncementDraft, channel: AnnouncementChannel): Partial<AnnouncementDraft> => {
     const next = { ...draft, channel };
@@ -47,8 +45,7 @@ export const selectChannel = (draft: AnnouncementDraft, channel: AnnouncementCha
 };
 
 /**
- * メールの件名を変える。「両方」で、自分で書いていないお知らせの題名の欄も同じ文にする
- * @returns 書きかけに重ねる欄
+ * 「両方」で、自分で書いていないお知らせの題名の欄も同じ文にする
  */
 export const applyMailSubject = (draft: AnnouncementDraft, subject: string): Partial<AnnouncementDraft> => ({
     subject,
@@ -56,8 +53,7 @@ export const applyMailSubject = (draft: AnnouncementDraft, subject: string): Par
 });
 
 /**
- * メールの本文を変える。「両方」で、自分で書いていないお知らせの本文の欄も同じ文にする
- * @returns 書きかけに重ねる欄
+ * 「両方」で、自分で書いていないお知らせの本文の欄も同じ文にする
  */
 export const applyMailBody = (draft: AnnouncementDraft, body: string): Partial<AnnouncementDraft> => ({
     body,
@@ -66,7 +62,6 @@ export const applyMailBody = (draft: AnnouncementDraft, body: string): Partial<A
 
 /**
  * 管理者がお知らせの題名の欄に書く。そのあと、この欄をメールに合わせない
- * @returns 書きかけに重ねる欄
  */
 export const applyNoticeTitle = (noticeTitle: string): Partial<AnnouncementDraft> => ({
     noticeTitle,
@@ -75,7 +70,6 @@ export const applyNoticeTitle = (noticeTitle: string): Partial<AnnouncementDraft
 
 /**
  * 管理者がお知らせの本文の欄に書く。そのあと、この欄をメールに合わせない
- * @returns 書きかけに重ねる欄
  */
 export const applyNoticeBody = (noticeBody: string): Partial<AnnouncementDraft> => ({
     noticeBody,
@@ -83,9 +77,8 @@ export const applyNoticeBody = (noticeBody: string): Partial<AnnouncementDraft> 
 });
 
 /**
- * テンプレートを選ぶ。件名と本文と重要な連絡を入れ、お知らせの欄もテンプレートの文で置き換えて、
+ * 件名と本文と重要な連絡を入れ、お知らせの欄もテンプレートの文で置き換えて、
  * ふたたびメールに合わせる。送る手段を選んでいないときも置き換える
- * @returns 書きかけに重ねる欄
  */
 export const applyTemplate = (template: AnnouncementTemplate): Partial<AnnouncementDraft> => ({
     templateId: template.id,
@@ -100,8 +93,7 @@ export const applyTemplate = (template: AnnouncementTemplate): Partial<Announcem
 });
 
 /**
- * 「メールの内容をコピー」。メールの件名と本文をお知らせの欄に写し、自分で書いたかどうかは変えない
- * @returns 書きかけに重ねる欄
+ * メールの件名と本文をお知らせの欄に写し、自分で書いたかどうかは変えない
  */
 export const copyMailToNotice = (draft: AnnouncementDraft): Partial<AnnouncementDraft> => ({
     noticeTitle: draft.subject,
@@ -109,9 +101,8 @@ export const copyMailToNotice = (draft: AnnouncementDraft): Partial<Announcement
 });
 
 /**
- * 送り先の決め方を選ぶ。取り消した予約から開いた書きかけで、予約と同じ決め方を選んだときは、
+ * 取り消した予約から開いた書きかけで、予約と同じ決め方を選んだときは、
  * 予約が選んでいた利用者か条件を入れる。管理者がもう選んだ利用者か条件は置き換えない
- * @returns 書きかけに重ねる欄
  */
 export const selectAudienceType = (
     draft: AnnouncementDraft,
@@ -129,9 +120,8 @@ export const selectAudienceType = (
 };
 
 /**
- * 取り消した予約を書きかけとして開く。文と表示を終える日と重要な連絡と用途を入れ、予約のお知らせの文を入れた欄はメールに合わせない。
+ * 文と表示を終える日と重要な連絡と用途を入れ、予約のお知らせの文を入れた欄はメールに合わせない。
  * 送る手段と送り先の決め方とチェックは選ばず、予約の送り先の決め方は別の欄に持つ
- * @returns 書きかけに重ねる欄
  */
 export const draftFromCancelledAnnouncement = (detail: AnnouncementDetail): Partial<AnnouncementDraft> => ({
     channel: null,

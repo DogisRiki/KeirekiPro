@@ -11,14 +11,12 @@ import (
 	"unicode/utf8"
 )
 
-// 経路ごとの、要求の本文を送る先である。
 const (
 	endpointCreateResume  = "POST /api/resumes"
 	endpointCreateCareer  = "POST /api/resumes/{resumeId}/careers"
 	endpointCreateProject = "POST /api/resumes/{resumeId}/projects"
 )
 
-// requestView は、要求の型の値の欄を、JSON の鍵ごとの値にする。
 // 値の無い欄は nil にする。年月はその月の1日の日付の文字列にする。
 func requestView(t *testing.T, v any) map[string]any {
 	t.Helper()
@@ -71,7 +69,7 @@ func requestView(t *testing.T, v any) map[string]any {
 	return out
 }
 
-// decodeFor は、経路の要求の型で、本文を decodeBody で読み、欄の値を requestView の形で返す。読めない本文では nil を返す。
+// 読めない本文では nil を返す。
 func decodeFor(t *testing.T, endpoint string, body []byte) map[string]any {
 	t.Helper()
 	var v any
@@ -95,7 +93,6 @@ func decodeFor(t *testing.T, endpoint string, body []byte) map[string]any {
 	return requestView(t, v)
 }
 
-// presentFields は、requestView の形の値のうち、値のある欄だけを残す。
 func presentFields(view map[string]any) map[string]any {
 	out := map[string]any{}
 	for k, v := range view {
@@ -172,7 +169,6 @@ func screenBody(body []byte, rt reflect.Type) bool {
 	return true
 }
 
-// techStackColumnCount は、技術スタックの小分類の数である。
 const techStackColumnCount = 35
 
 // projectBase は、プロジェクトの本文の、工程の systemTest と maintenance より前の欄である。
@@ -305,7 +301,6 @@ var bodyTests = []struct {
 	{"resume-key-duplicate", endpointCreateResume, `{"resumeName":"前","resumeName":"後"}`, `{"resumeName":"後"}`},
 }
 
-// TestDecodeBody は、表の本文を decodeBody で読んだ答えが表の答えと同じになることを確かめる。
 func TestDecodeBody(t *testing.T) {
 	for _, tt := range bodyTests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -371,14 +366,11 @@ var utf8Tests = []struct {
 	{"e0-a0-80", []byte{0xe0, 0xa0, 0x80}, "ࠀ"},
 }
 
-// utf8Body は、本文の書き方 format の %s を、バイトの並び b に置き換えた本文である。
 func utf8Body(format string, b []byte) []byte {
 	before, after, _ := strings.Cut(format, "%s")
 	return append(append([]byte(before), b...), after...)
 }
 
-// TestDecodeBody_InvalidUTF8 は、職歴の会社名とプロジェクトの技術スタックに、表のバイトの並びを入れた本文を、
-// decodeBody が、表の文字列に置き換えて読むことを確かめる。
 func TestDecodeBody_InvalidUTF8(t *testing.T) {
 	careerTail := `","startDate":"2020-01","endDate":null,"isActive":true}`
 	forms := []struct {
@@ -467,7 +459,6 @@ var resumeIDTests = []struct {
 	{resumeIDAbsent, resumeIDNoCopy},
 }
 
-// TestDecodeBody_ResumeID は、経歴書の作成の resumeId の書き方ごとに、decodeBody が読んだ写す元の ID が表と同じになることを確かめる。
 func TestDecodeBody_ResumeID(t *testing.T) {
 	for _, tt := range resumeIDTests {
 		body := `{"resumeName":"写し"}`
@@ -493,8 +484,6 @@ func TestDecodeBody_ResumeID(t *testing.T) {
 	}
 }
 
-// TestDecodeBody_WholeBody は、本文の全体が null のときに、すべての欄の値が無いことにし、本文の全体が並び、文字列、数、
-// 真偽のときと、JSON として誤っているときに、errUnreadableBody を包んだ誤りを返すことを確かめる。
 func TestDecodeBody_WholeBody(t *testing.T) {
 	got, err := decodeBody[careerRequest]([]byte("null"))
 	if err != nil {
@@ -514,7 +503,6 @@ func TestDecodeBody_WholeBody(t *testing.T) {
 	}
 }
 
-// TestDecodeBody_LoneSurrogate は、対になっていないサロゲートの \uXXXX の書き方を、U+FFFD に置き換えて読むことを確かめる。
 func TestDecodeBody_LoneSurrogate(t *testing.T) {
 	tests := map[string]string{
 		`{"companyName":"前\ud800後"}`:      "前�後",
@@ -534,8 +522,6 @@ func TestDecodeBody_LoneSurrogate(t *testing.T) {
 	}
 }
 
-// TestDecodeBody_RequestKeys は、8つの要求の型が、画面が送る名前の鍵をそれぞれの欄に読むことを確かめる。
-// 画面が送る書き方で、すべての鍵に値を入れた本文を読み、欄ごとの値を確かめる。
 func TestDecodeBody_RequestKeys(t *testing.T) {
 	tech := map[string]any{}
 	techBody := ""

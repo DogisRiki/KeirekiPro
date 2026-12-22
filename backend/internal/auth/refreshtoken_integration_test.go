@@ -19,8 +19,7 @@ import (
 // refreshValidity は、ログインを続けるための値の有効な時間の、設定の初めの値の7日である。
 const refreshValidity = 7 * 24 * time.Hour
 
-// newRefreshService は、テストの Valkey とデータベースを使い、ログインを続けるための値の有効な時間を validity にした
-// Service と、Redis に直に読み書きするクライアントを作る。random が nil なら、本番と同じ乱数を使う。
+// random が nil なら、本番と同じ乱数を使う。
 func newRefreshService(t *testing.T, validity time.Duration, random func([]byte) (int, error)) (*Service, redis.UniversalClient) {
 	t.Helper()
 	client := redisstore.New(redisstore.Options{Addr: testRedisAddr})
@@ -41,7 +40,6 @@ func uniqueRandom() (func([]byte) (int, error), string) {
 	return fixedRandom(raw), base64.RawURLEncoding.EncodeToString(raw)
 }
 
-// assertTTL は、キーの有効な時間が、want から10秒を引いた時間と want のあいだにあることを確かめる。
 func assertTTL(t *testing.T, client redis.UniversalClient, key string, want time.Duration) {
 	t.Helper()
 	got, err := client.TTL(t.Context(), key).Result()
@@ -53,7 +51,6 @@ func assertTTL(t *testing.T, client redis.UniversalClient, key string, want time
 	}
 }
 
-// keyExists は、キーが Redis にあるかを返す。
 func keyExists(t *testing.T, client redis.UniversalClient, key string) bool {
 	t.Helper()
 	n, err := client.Exists(t.Context(), key).Result()
@@ -63,7 +60,6 @@ func keyExists(t *testing.T, client redis.UniversalClient, key string) bool {
 	return n == 1
 }
 
-// setMembers は、集合の要素を、Redis に置かれたままの文字列で、並べ替えて返す。
 func setMembers(t *testing.T, client redis.UniversalClient, key string) []string {
 	t.Helper()
 	got, err := client.SMembers(t.Context(), key).Result()
@@ -74,8 +70,7 @@ func setMembers(t *testing.T, client redis.UniversalClient, key string) []string
 	return got
 }
 
-// TestRefreshToken_TTL7Days は、ログインを続けるための値のハッシュと、利用者ごとの値の集合に、
-// 設定の有効な時間(7日)が付くことを確かめる。設定の値を使うことを確かめるため、1時間の設定でも確かめる。
+// 設定の値を使うことを確かめるため、1時間の設定でも確かめる。
 func TestRefreshToken_TTL7Days(t *testing.T) {
 	for _, validity := range []time.Duration{refreshValidity, time.Hour} {
 		t.Run(validity.String(), func(t *testing.T) {
@@ -91,8 +86,6 @@ func TestRefreshToken_TTL7Days(t *testing.T) {
 	}
 }
 
-// TestRefreshToken_HashFields は、ハッシュの項目の値と集合の要素が文字列のまま置かれ、
-// 世代の番号が "3" のような10進の文字列で置かれることと、置いたハッシュを読めることを確かめる。
 func TestRefreshToken_HashFields(t *testing.T) {
 	random, want := uniqueRandom()
 	s, client := newRefreshService(t, refreshValidity, random)
@@ -170,8 +163,6 @@ func TestRefreshToken_HashFields(t *testing.T) {
 	})
 }
 
-// TestRefreshToken_FindNotFound は、ハッシュが無いときと、3つの項目のどれかが無いときに「無い」を返すことと、
-// 利用者の ID と世代の番号を読めないときに誤りを返すことを確かめる。
 func TestRefreshToken_FindNotFound(t *testing.T) {
 	s, client := newRefreshService(t, refreshValidity, nil)
 	ok := map[string]string{"userId": "0d104c04-67c2-4e4b-bb33-55373dfbb980", "roles": "USER", "tokenVersion": "0"}
@@ -225,7 +216,6 @@ func TestRefreshToken_FindNotFound(t *testing.T) {
 	}
 }
 
-// TestRefreshToken_Remove は、ハッシュを消し、利用者の集合からその値だけを除くことを確かめる。
 func TestRefreshToken_Remove(t *testing.T) {
 	s, client := newRefreshService(t, refreshValidity, nil)
 	userID := uuid.New()
@@ -274,9 +264,6 @@ func TestRefreshToken_Remove(t *testing.T) {
 	})
 }
 
-// TestInvalidateSessions_RemovesAllTokens は、ログインの状態の世代の番号を
-// 1つ上げ、利用者が持つログインを続けるための値をすべて消し、利用者の集合も消すことを確かめる。
-// ほかの利用者の値は残る。
 func TestInvalidateSessions_RemovesAllTokens(t *testing.T) {
 	s, client := newRefreshService(t, refreshValidity, nil)
 	ctx := t.Context()
@@ -323,8 +310,6 @@ func TestInvalidateSessions_RemovesAllTokens(t *testing.T) {
 	})
 }
 
-// TestRefreshToken_Errors は、Redis とデータベースと乱数の誤りを、包んで返すことを確かめる。
-// データベースの誤りのとき、invalidateSessions は、値を消さない。
 func TestRefreshToken_Errors(t *testing.T) {
 	ctx := t.Context()
 	t.Run("乱数", func(t *testing.T) {

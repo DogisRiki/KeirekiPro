@@ -61,7 +61,7 @@ func RecordRoute(mux http.Handler) http.Handler {
 	})
 }
 
-// statusRecorder は、書いたステータスを覚える。ヘッダを書かずに本文を書いたときは、net/http と同じく 200 とする。
+// ヘッダを書かずに本文を書いたときは、net/http と同じく 200 とする。
 type statusRecorder struct {
 	http.ResponseWriter
 	status int

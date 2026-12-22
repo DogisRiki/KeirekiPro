@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -19,7 +18,6 @@ import { cloneResume, emptyTechStack } from "../../../__tests__/resumeTestData";
 
 type FieldErrors = Record<string, string[]>;
 
-/** 選択中のプロジェクトを1件持つ状態で描画する */
 const renderSection = ({
     project = {},
     errors,
@@ -40,10 +38,9 @@ const renderSection = ({
 
 const currentProject = () => useResumeStore.getState().resume?.projects[0];
 
-/** 年月の入力欄(MUI X の DatePicker)を取り出す */
 const datePickerGroup = (label: RegExp) => screen.getByRole("group", { name: label });
 
-/** 欄のラベル。MUI は必須・無効・エラーの状態をラベルのクラスにも付ける */
+/** MUI は必須・無効・エラーの状態をラベルのクラスにも付ける */
 const fieldLabel = (text: string) => screen.getByText(text, { selector: "label" });
 
 /** 作業工程の選択欄(ラベルと関連付いていないため名前が空になる。会社名の欄とは名前で区別する) */
@@ -105,7 +102,6 @@ describe("ProjectSection", () => {
 
         expect(screen.getByRole("textbox", { name: label })).toHaveAttribute("aria-invalid", "true");
         expect(screen.getByText(`${key}のエラー`)).toBeInTheDocument();
-        // ほかの欄はエラー表示にしない
         textFields
             .filter((field) => field.key !== key)
             .forEach((field) => {
@@ -128,7 +124,6 @@ describe("ProjectSection", () => {
         expect(message).toHaveClass("Mui-error");
         const [firstStack] = screen.getAllByRole("button", { name: /フロントエンド/ });
         expect(message.compareDocumentPosition(firstStack)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-        // ほかの欄はエラー表示にしない
         textFields.forEach(({ label }) => {
             expect(screen.getByRole("textbox", { name: label })).toHaveAttribute("aria-invalid", "false");
         });

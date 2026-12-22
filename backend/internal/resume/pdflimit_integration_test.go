@@ -15,7 +15,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// testRedis は、テストの Valkey につなぐクライアントを返す。テストの終わりに閉じる。
 func testRedis(t *testing.T) redis.UniversalClient {
 	t.Helper()
 	client := redisstore.New(redisstore.Options{Addr: testRedisAddr})
@@ -23,7 +22,6 @@ func testRedis(t *testing.T) redis.UniversalClient {
 	return client
 }
 
-// forgetPDFCount は、利用者 users が作った PDF の数を、今とテストの終わりに消す。
 func forgetPDFCount(t *testing.T, client redis.UniversalClient, users ...uuid.UUID) {
 	t.Helper()
 	keys := make([]string, len(users))
@@ -36,7 +34,6 @@ func forgetPDFCount(t *testing.T, client redis.UniversalClient, users ...uuid.UU
 	t.Cleanup(func() { client.Del(context.Background(), keys...) })
 }
 
-// fillPDFCount は、利用者 user が、age だけ前に n 件の PDF を作ったとして数を置く。
 func fillPDFCount(t *testing.T, client redis.UniversalClient, user uuid.UUID, n int, age time.Duration) {
 	t.Helper()
 	members := make([]redis.Z, n)
@@ -48,7 +45,6 @@ func fillPDFCount(t *testing.T, client redis.UniversalClient, user uuid.UUID, n 
 	}
 }
 
-// wantPDFCount は、利用者 user について数えた PDF の数が want であることを確かめる。
 func wantPDFCount(t *testing.T, client redis.UniversalClient, user uuid.UUID, want int64) {
 	t.Helper()
 	if got, err := client.ZCard(t.Context(), pdfCountKeyPrefix+user.String()).Result(); err != nil || got != want {
@@ -56,8 +52,6 @@ func wantPDFCount(t *testing.T, client redis.UniversalClient, user uuid.UUID, wa
 	}
 }
 
-// pdfLimitService は、偽の PDF の部品とテストの Valkey を渡した Service と、その Valkey のクライアントを返す。
-// 初期のデータの2人の利用者が作った PDF の数を、今とテストの終わりに消す。
 func pdfLimitService(t *testing.T, renderer *fakePDFRenderer) (*Service, redis.UniversalClient) {
 	t.Helper()
 	client := testRedis(t)
@@ -65,7 +59,6 @@ func pdfLimitService(t *testing.T, renderer *fakePDFRenderer) (*Service, redis.U
 	return New(Deps{Pool: testPool, PDF: renderer, Redis: client}), client
 }
 
-// wantPDFLimited は、err が、PDF の数の上限で断ったときの 400 と文言であることを確かめる。
 func wantPDFLimited(t *testing.T, name string, err error) {
 	t.Helper()
 	var e *auth.Error
@@ -75,9 +68,6 @@ func wantPDFLimited(t *testing.T, name string, err error) {
 	}
 }
 
-// TestPDFLimit_TenPerMinute は、1人の利用者が、プレビューと出力を合わせて直前の1分間に10件まで PDF を作れ、
-// 11件目は、プレビューも出力も、PDF を作らずに文言で断ることを確かめる。断った要求は数えないことと、
-// 上限に達した利用者の Markdown とほかの利用者の PDF は断らないことも確かめる。
 func TestPDFLimit_TenPerMinute(t *testing.T) {
 	loadExportFixtures(t)
 	ctx := t.Context()
@@ -122,7 +112,6 @@ func TestPDFLimit_TenPerMinute(t *testing.T) {
 	wantPDFCount(t, client, exportUser2, 1)
 }
 
-// TestPDFLimit_SlidingWindow は、1分より前に作った PDF を数えず、1分のうちに作った PDF だけを数えることを確かめる。
 func TestPDFLimit_SlidingWindow(t *testing.T) {
 	loadExportFixtures(t)
 	ctx := t.Context()
@@ -153,8 +142,6 @@ func TestPDFLimit_SlidingWindow(t *testing.T) {
 	})
 }
 
-// TestPDFLimit_WhatCounts は、PDF を作れなかった要求と、経歴書が無い要求を数え、経歴書の ID が読めない要求と、
-// 本文を断った要求と、Markdown の要求を数えないことを確かめる。
 func TestPDFLimit_WhatCounts(t *testing.T) {
 	loadExportFixtures(t)
 	ctx := t.Context()
@@ -182,7 +169,6 @@ func TestPDFLimit_WhatCounts(t *testing.T) {
 	wantPDFCount(t, client, exportUser1, 2)
 }
 
-// TestPDFLimit_RedisDown は、PDF の数を数えられないとき、PDF を作らずに、業務の誤りでない誤りを返すことを確かめる。
 func TestPDFLimit_RedisDown(t *testing.T) {
 	loadExportFixtures(t)
 	closed := redisstore.New(redisstore.Options{Addr: testRedisAddr})

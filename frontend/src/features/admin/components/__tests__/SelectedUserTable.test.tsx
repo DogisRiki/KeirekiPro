@@ -11,7 +11,6 @@ const users: DraftSelectedUser[] = Array.from({ length: 23 }, (_, index) => ({
     email: `user${index + 1}@example.com`,
 }));
 
-/** 外した結果を持つ親 */
 const Harness = () => {
     const [selected, setSelected] = useState(users);
     return (

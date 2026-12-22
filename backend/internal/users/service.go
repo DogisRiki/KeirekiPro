@@ -49,8 +49,7 @@ type Deps struct {
 // Service は、利用者の7つの操作の処理の入口である。要求をまたいで覚える値をメモリに持たず、
 // すべて Redis とデータベースと画像の置き場所に置く。メモリに持つのは、同時に読み込む画像の数を限る枠だけである。
 type Service struct {
-	deps Deps
-	// images は、送られた画像を検査する部品である。
+	deps   Deps
 	images imageChecker
 }
 

@@ -13,7 +13,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// msgNoticeNotFound は、出せないお知らせを開いたときの文言である。
 const msgNoticeNotFound = "お知らせが見つかりません。"
 
 // NoticeSummary は、利用者のお知らせの一覧の1行である。題名は、利用者の名前で差し込んだあとの文である。
@@ -145,7 +144,6 @@ func (s *Service) PublicNotices(ctx context.Context) ([]Notice, error) {
 	return out, nil
 }
 
-// today は、今の時刻の日本時間の日付を、表示を終える日と比べる DATE の値で返す。
 func (s *Service) today() pgtype.Date {
 	y, m, d := s.deps.Now().In(japanZone).Date()
 	return pgtype.Date{Time: time.Date(y, m, d, 0, 0, 0, 0, time.UTC), Valid: true}
@@ -174,7 +172,6 @@ func (s *Service) noticeRecipient(ctx context.Context, q *sqlcgen.Queries, userI
 	return &Recipient{UserID: userID, Username: row.Username.String, Email: row.Email.String}, nil
 }
 
-// noticeNotFound は、利用者に出せないお知らせのときの 404 の *Error を返す。
 func noticeNotFound() *Error {
 	return &Error{Status: 404, Message: msgNoticeNotFound, Errors: map[string][]string{}}
 }

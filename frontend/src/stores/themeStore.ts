@@ -5,9 +5,6 @@ interface ThemeState {
     toggleMode: () => void;
 }
 
-/**
- * カラーモードを管理するストア。ブラウザの localStorage に `theme-storage` の名前で保存する
- */
 export const useThemeStore = persist(
     "theme-storage",
     createStore<ThemeState>((set) => ({

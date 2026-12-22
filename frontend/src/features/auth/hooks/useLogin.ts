@@ -8,10 +8,6 @@ import type { LoginRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useUserAuthStore } from "@/stores";
 
-/**
- * ログインフック
- * @returns ログインミューテーション
- */
 export const useLogin = () => {
     const navigate = useNavigate();
     const { setLogin } = useUserAuthStore();

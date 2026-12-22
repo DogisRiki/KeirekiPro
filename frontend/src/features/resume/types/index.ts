@@ -2,9 +2,6 @@ import type React from "react";
 
 import type { TechStack } from "@/lib/api/generated/keirekiProAPI.schemas";
 
-/**
- * セクション名
- */
 export type SectionName =
     | "basicInfo"
     | "career"
@@ -14,19 +11,13 @@ export type SectionName =
     | "snsPlatform"
     | "selfPromotion";
 
-/**
- * セクション情報の定義
- */
 export interface SectionInfo {
     key: SectionName;
-    label: string; // 表示名
-    type: "single" | "list"; // セクションタイプ(エントリーリストを表示するか否か)
-    component: React.ComponentType; // 対応するコンポーネント
+    label: string;
+    type: "single" | "list"; // エントリーリストを表示するか否か
+    component: React.ComponentType;
 }
 
-/**
- * 作業工程名
- */
 type ProcessName =
     | "要件定義"
     | "基本設計"
@@ -36,27 +27,18 @@ type ProcessName =
     | "総合テスト"
     | "運用・保守";
 
-/**
- * 作業工程
- */
 export interface Process {
-    requirements: boolean; // 要件定義
-    basicDesign: boolean; // 基本設計
-    detailedDesign: boolean; // 詳細設計
+    requirements: boolean;
+    basicDesign: boolean;
+    detailedDesign: boolean;
     implementation: boolean; // 実装・単体テスト
-    integrationTest: boolean; // 結合テスト
-    systemTest: boolean; // 総合テスト
+    integrationTest: boolean;
+    systemTest: boolean;
     maintenance: boolean; // 運用・保守
 }
 
-/**
- * 作業工程バインド
- */
 export type ProcessMap = Record<keyof Process, ProcessName>;
 
-/**
- * 職歴
- */
 export interface Career {
     id: string;
     companyName: string;
@@ -65,9 +47,6 @@ export interface Career {
     active: boolean;
 }
 
-/**
- * プロジェクト
- */
 export interface Project {
     id: string;
     companyName: string;
@@ -83,18 +62,12 @@ export interface Project {
     techStack: TechStack;
 }
 
-/**
- * 資格
- */
 export interface Certification {
     id: string;
     name: string;
     date: string; // yyyy-MM-dd
 }
 
-/**
- * ポートフォリオ
- */
 export interface Portfolio {
     id: string;
     name: string;
@@ -103,27 +76,18 @@ export interface Portfolio {
     link: string;
 }
 
-/**
- * SNSプラットフォーム
- */
 export interface SnsPlatform {
     id: string;
     name: string;
     link: string;
 }
 
-/**
- * 自己PR
- */
 export interface SelfPromotion {
     id: string;
     title: string;
     content: string;
 }
 
-/**
- * 職務経歴書
- */
 export interface Resume {
     id: string;
     resumeName: string;
@@ -141,8 +105,6 @@ export interface Resume {
 }
 
 /**
- * 技術スタック
- *
  * API の答えの形をそのまま使う(分類の中の一覧は null のこともある)
  */
 export type { TechStack };

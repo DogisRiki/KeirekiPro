@@ -21,7 +21,6 @@ const (
 	totalCountKey   = "mail-send:total"
 )
 
-// forgetMailTotal は、全体で送った数の記録を、今とテストの終わりに消す。
 func forgetMailTotal(t *testing.T, client redis.UniversalClient) {
 	t.Helper()
 	if err := client.Del(t.Context(), totalCountKey).Err(); err != nil {
@@ -30,7 +29,6 @@ func forgetMailTotal(t *testing.T, client redis.UniversalClient) {
 	t.Cleanup(func() { client.Del(context.Background(), totalCountKey) })
 }
 
-// fillMailCount は、key に、age だけ前に送った数として n 通を置く。
 func fillMailCount(t *testing.T, client redis.UniversalClient, key string, n int, age time.Duration) {
 	t.Helper()
 	members := make([]redis.Z, n)
@@ -42,7 +40,6 @@ func fillMailCount(t *testing.T, client redis.UniversalClient, key string, n int
 	}
 }
 
-// wantMailCount は、key に数えた数が want であることを確かめる。
 func wantMailCount(t *testing.T, client redis.UniversalClient, key string, want int64) {
 	t.Helper()
 	if got, err := client.ZCard(t.Context(), key).Result(); err != nil || got != want {
@@ -50,8 +47,6 @@ func wantMailCount(t *testing.T, client redis.UniversalClient, key string, want 
 	}
 }
 
-// TestMailLimit_AddressHourly は、3種類のメールを、大文字小文字と「+」から後ろだけが違う宛先も合わせて、同じ宛先へ1時間に5通まで送り、
-// 6通目は、登録と再設定の申し込みでは誤りを返さずに送らず、送り直しでは1時間の上限の文言で断ることを確かめる。
 func TestMailLimit_AddressHourly(t *testing.T) {
 	ctx := t.Context()
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
@@ -105,8 +100,6 @@ func TestMailLimit_AddressHourly(t *testing.T) {
 	}
 }
 
-// TestMailLimit_Total は、3種類のメールが全体で1時間に300通に達していると、アカウントの有無と、宛先ごとの上限に達しているかに
-// よらず、同じ誤りで断り、メールアドレスを含まないログを書くことを確かめる。
 func TestMailLimit_Total(t *testing.T) {
 	ctx := t.Context()
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
@@ -160,8 +153,6 @@ func TestMailLimit_Total(t *testing.T) {
 	}
 }
 
-// TestMailLimit_CountsResetWithoutAccount は、アカウントの無いメールアドレスの再設定の申し込みも、メールを送らずに、
-// 送ったときと同じだけ数えることを確かめる。
 func TestMailLimit_CountsResetWithoutAccount(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email := uniqueEmail()
@@ -178,7 +169,6 @@ func TestMailLimit_CountsResetWithoutAccount(t *testing.T) {
 	}
 }
 
-// TestMailLimit_MailFailure は、メールを送れなかった1通を、宛先ごとにも全体でも数に残さないことを確かめる。
 func TestMailLimit_MailFailure(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email := uniqueEmail()
@@ -193,8 +183,6 @@ func TestMailLimit_MailFailure(t *testing.T) {
 	}
 }
 
-// TestMailLimit_OtherMails は、2段階認証の確認のコードと、登録の完了と、退会の完了のメールを、上限に達していても送り、
-// 数えないことを確かめる。
 func TestMailLimit_OtherMails(t *testing.T) {
 	ctx := t.Context()
 	s, client, mailer := newLoginService(t)
@@ -221,7 +209,6 @@ func TestMailLimit_OtherMails(t *testing.T) {
 	wantMailCount(t, client, addressCountKey+email, 5)
 }
 
-// TestMailLimit_RedisErrors は、送信数を数えられないときに、メールを送らずに誤りを返すことを確かめる。
 func TestMailLimit_RedisErrors(t *testing.T) {
 	closed := redisstore.New(redisstore.Options{Addr: testRedisAddr})
 	if err := closed.Close(); err != nil {

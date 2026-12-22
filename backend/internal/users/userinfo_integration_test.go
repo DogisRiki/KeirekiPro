@@ -18,7 +18,6 @@ import (
 // testProfileImage は、insertUser が利用者の行に入れる画像の名前である。
 const testProfileImage = "/profile/image/a.png"
 
-// userInfoService は、テストの Postgres と偽の AWS につなぎ、今の時刻を testNow にした Service を作る。
 // 利用者の行をトランザクションで書くため、テストの Postgres につないだ auth の Service も渡す。
 func userInfoService(t *testing.T) *Service {
 	t.Helper()
@@ -33,7 +32,6 @@ func userInfoService(t *testing.T) *Service {
 	})
 }
 
-// changeUser は、利用者 id の行と連携と役割を読み、change で変えてから書き戻す。
 func changeUser(t *testing.T, id uuid.UUID, change func(u *auth.StoredUser)) {
 	t.Helper()
 	u := loadUser(t, id)
@@ -43,7 +41,6 @@ func changeUser(t *testing.T, id uuid.UUID, change func(u *auth.StoredUser)) {
 	}
 }
 
-// providerOrder は、利用者の連携の名前を、データベースから読んだ順のまま返す。
 func providerOrder(u auth.StoredUser) []string {
 	names := make([]string, 0, len(u.Providers))
 	for _, p := range u.Providers {
@@ -52,10 +49,8 @@ func providerOrder(u auth.StoredUser) []string {
 	return names
 }
 
-// strPtr は、s を指すポインタを返す。
 func strPtr(s string) *string { return &s }
 
-// wantUserInfo は、GetUserInfo の答えが want と同じかを確かめる。
 func wantUserInfo(t *testing.T, got, want UserInfo) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {

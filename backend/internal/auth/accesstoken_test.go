@@ -10,13 +10,10 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/config"
 )
 
-// testSigningKey は、テストで値に署名する鍵の文字列である。
 const testSigningKey = "test-jwt-secret-0123456789abcdef0123456789abcdef"
 
-// testUserID は、テストの値の sub に入れる利用者の ID である。
 const testUserID = "0f8fad5b-d9cb-469f-a165-70867728950e"
 
-// newTokenService は、今の時刻を now に決めた、ログインの状態の値を扱う Service を作る。
 // データベースの接続の束を渡さないので、データベースを読む前に断る場合だけを確かめられる。
 func newTokenService(now time.Time) *Service {
 	return New(Deps{
@@ -25,7 +22,6 @@ func newTokenService(now time.Time) *Service {
 	})
 }
 
-// signToken は、claims を method と key で署名した値を作る。
 func signToken(t *testing.T, method jwt.SigningMethod, claims jwt.MapClaims, key any) string {
 	t.Helper()
 	token, err := jwt.NewWithClaims(method, claims).SignedString(key)
@@ -35,7 +31,6 @@ func signToken(t *testing.T, method jwt.SigningMethod, claims jwt.MapClaims, key
 	return token
 }
 
-// validClaims は、now に発行した、有効な時間が10分の値の項目を作る。
 func validClaims(now time.Time) jwt.MapClaims {
 	return jwt.MapClaims{
 		"sub":          testUserID,
@@ -46,7 +41,6 @@ func validClaims(now time.Time) jwt.MapClaims {
 	}
 }
 
-// assertInvalidToken は、VerifyAccessToken が ErrInvalidToken を返したかを確かめる。
 func assertInvalidToken(t *testing.T, svc *Service, token string) {
 	t.Helper()
 	p, err := svc.VerifyAccessToken(t.Context(), token)
@@ -55,7 +49,6 @@ func assertInvalidToken(t *testing.T, svc *Service, token string) {
 	}
 }
 
-// TestAccessToken_RejectsExpired は、有効な時間を過ぎた値と、exp の無い値を断ることを確かめる。
 // 検証は、時刻のずれの猶予を持たない。
 func TestAccessToken_RejectsExpired(t *testing.T) {
 	issued := time.Date(2026, 11, 11, 4, 0, 0, 0, time.UTC)
@@ -80,7 +73,6 @@ func TestAccessToken_RejectsExpired(t *testing.T) {
 	})
 }
 
-// TestAccessToken_RejectsBadSignature は、違う鍵で署名した値と、署名のあとに書き換えた値を断ることを確かめる。
 func TestAccessToken_RejectsBadSignature(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 0, 0, 0, time.UTC)
 	svc := newTokenService(now)
@@ -92,7 +84,6 @@ func TestAccessToken_RejectsBadSignature(t *testing.T) {
 		admin := validClaims(now)
 		admin["roles"] = []string{"USER", "ADMIN"}
 		forged := signToken(t, jwt.SigningMethodHS256, admin, []byte(testSigningKey+"x"))
-		// 書き換えた項目の部分と、元の署名をつなぐ。
 		goodParts := splitToken(t, good)
 		forgedParts := splitToken(t, forged)
 		assertInvalidToken(t, svc, forgedParts[0]+"."+forgedParts[1]+"."+goodParts[2])
@@ -102,7 +93,6 @@ func TestAccessToken_RejectsBadSignature(t *testing.T) {
 	})
 }
 
-// TestAccessToken_RejectsAlgNone は、署名の無い値と、HS256 でない方式で署名した値を断ることを確かめる。
 // 検証は署名の方式を HS256 に限るので、ほかの方式の値を断る。
 func TestAccessToken_RejectsAlgNone(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 0, 0, 0, time.UTC)
@@ -118,7 +108,6 @@ func TestAccessToken_RejectsAlgNone(t *testing.T) {
 	})
 }
 
-// TestAccessToken_RejectsNonUUIDSub は、sub が UUID でない値と、sub か tokenVersion の無い値を断ることを確かめる。
 // どれも、データベースを読む前に断る。
 func TestAccessToken_RejectsNonUUIDSub(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 0, 0, 0, time.UTC)
@@ -142,7 +131,6 @@ func TestAccessToken_RejectsNonUUIDSub(t *testing.T) {
 	}
 }
 
-// splitToken は、値を、ヘッダと項目と署名の3つに分ける。
 func splitToken(t *testing.T, token string) [3]string {
 	t.Helper()
 	var parts [3]string

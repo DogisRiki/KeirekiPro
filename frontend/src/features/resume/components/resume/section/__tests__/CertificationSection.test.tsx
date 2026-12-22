@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -21,7 +20,6 @@ type FieldErrors = Record<string, string[]>;
 
 const otherCertification: Certification = { id: "certification-2", name: "TOEIC", date: "2018-06" };
 
-/** 資格を2件持ち、そのうち1件を選んだ状態で描画する */
 const renderSection = ({
     certification = {},
     errors,

@@ -6,7 +6,7 @@ import "strings"
 // 検査の関数は、項目ごとに、検査した順に文言を集め、誤りがあれば入力の誤りの *Error を返す。誤りが無ければ nil を返す。
 // 項目の名前は、要求の本文の項目の名前である。
 //
-// Go 版が受け取る値は、生成した要求の型の string なので、項目が無い要求と、空の文字列の項目を持つ要求を見分けない。
+// 受け取る値は、生成した要求の型の string なので、項目が無い要求と、空の文字列の項目を持つ要求を見分けない。
 // どちらも空の文字列として検査する。
 
 // 入力の誤りのときに、応答の本文の errors に書く文言である。
@@ -38,17 +38,14 @@ const (
 	emailLocalPartMaxLength  = 64
 )
 
-// fieldErrors は、項目ごとの文言を、検査した順に集める。
 type fieldErrors map[string][]string
 
-// check は、ok が偽のとき、項目 field に文言 message を足す。
 func (f fieldErrors) check(field string, ok bool, message string) {
 	if !ok {
 		f[field] = append(f[field], message)
 	}
 }
 
-// result は、文言が1つでもあれば入力の誤りを、無ければ nil を返す。
 func (f fieldErrors) result() *Error {
 	if len(f) == 0 {
 		return nil
@@ -102,7 +99,6 @@ func ValidateEmailVerificationToken(token string) *Error {
 	return f.result()
 }
 
-// checkVerificationToken は、確認のリンクの値を検査する。
 func (f fieldErrors) checkVerificationToken(token string) {
 	f.check("token", notBlank(token), msgVerifyValueRequired)
 	f.check("token", utf16Len(token) <= tokenMaxLength, msgVerifyValueTooLong)
@@ -137,7 +133,6 @@ func ValidateResetPassword(password, confirmPassword string) *Error {
 	return f.result()
 }
 
-// notBlank は、s が空白(unicode.IsSpace)でない字を1つ以上含むかを返す。
 func notBlank(s string) bool {
 	return strings.TrimSpace(s) != ""
 }

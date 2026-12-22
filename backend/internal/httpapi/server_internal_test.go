@@ -10,8 +10,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/httpapi/gen"
 )
 
-// paramErrorHandler が、経路によらず、値の形の誤りを 400 と入力の誤りの本文にすることを確かめる。項目の ID は
-// 文字列で受け取るので、経路を通して経路の値の形の誤りを起こせない。そのため、生成したコードが渡す誤りを直接渡す。
+// 項目の ID は文字列で受け取るので、経路を通して経路の値の形の誤りを起こせない。
+// そのため、生成したコードが渡す誤りを直接渡す。
 func TestParamErrorHandler(t *testing.T) {
 	paramErr := &gen.InvalidParamFormatError{ParamName: "resumeId", Err: errors.New("invalid UUID")}
 	for _, path := range []string{"/api/auth/oidc/authorize", "/api/resumes/not-a-uuid"} {

@@ -14,11 +14,6 @@ import type { SnsPlatformRequest, ErrorResponse } from "@/lib/api/generated/keir
 import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
 
-/**
- * SNSプラットフォーム更新フック
- * @param resumeId 職務経歴書ID
- * @returns SNSプラットフォーム更新ミューテーション
- */
 export const useUpdateSnsPlatform = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
     const { setNotification } = useNotificationStore();
 
@@ -30,7 +25,6 @@ export const useUpdateSnsPlatform = (resumeId: string, options?: { onResumeNotFo
     >({
         mutationFn: ({ snsPlatformId, payload }) => updateSnsPlatform(resumeId, snsPlatformId, payload),
         onMutate: ({ snsPlatformId }) => {
-            // リクエスト開始時にエラーをクリア
             useResumeStore.getState().clearEntryErrors(snsPlatformId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.snsPlatforms.find((e) => e.id === snsPlatformId) };
@@ -40,7 +34,6 @@ export const useUpdateSnsPlatform = (resumeId: string, options?: { onResumeNotFo
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
 
-            // 保存完了したエントリーのエラーをクリア
             clearEntryErrors(snsPlatformId);
 
             if (!resume) return;
@@ -50,7 +43,6 @@ export const useUpdateSnsPlatform = (resumeId: string, options?: { onResumeNotFo
                 (e) => e.id === snsPlatformId && e !== onMutateResult?.snapshot,
             );
 
-            // 保存したID以外で、編集中のエントリーをマップ化
             const localDirtyMap = new Map(
                 resume.snsPlatforms
                     .filter((s) => (s.id !== snsPlatformId || editedDuringSave) && dirtyEntryIds.has(s.id))
@@ -61,19 +53,15 @@ export const useUpdateSnsPlatform = (resumeId: string, options?: { onResumeNotFo
             const serverIds = new Set(serverSnsPlatforms.map((s) => s.id));
             const localOnlyEntries = resume.snsPlatforms.filter((s) => !serverIds.has(s.id));
 
-            // サーバーデータをベースに、編集中のエントリーはローカルデータで上書き
             const mergedSnsPlatforms = serverSnsPlatforms.map((serverEntry) => {
                 const localDirty = localDirtyMap.get(serverEntry.id);
                 return localDirty ?? serverEntry;
             });
 
-            // ローカル専用エントリーを先頭に追加してマージ完了
             const finalSnsPlatforms = [...localOnlyEntries, ...mergedSnsPlatforms];
 
-            // ストアを更新
             updateResumeFromServer({ snsPlatforms: finalSnsPlatforms, updatedAt });
 
-            // 後処理: dirty状態のリセットと通知
             // 保存中に打った文字があれば、未保存のまま残す
             if (!editedDuringSave) removeDirtyEntryId(snsPlatformId);
             setNotification("SNSを更新しました。", "success");
@@ -88,7 +76,6 @@ export const useUpdateSnsPlatform = (resumeId: string, options?: { onResumeNotFo
                 return;
             }
 
-            // バリデーションエラーをストアに保存
             const errorData = error.data as ErrorResponse | undefined;
             if (errorData?.errors) {
                 useResumeStore.getState().setEntryErrors(snsPlatformId, errorData.errors);

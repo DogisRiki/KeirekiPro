@@ -2,9 +2,6 @@ import { useState } from "react";
 
 import { RequestPasswordResetForm, useRequestPasswordReset } from "@/features/auth";
 
-/**
- * パスワードリセット要求コンテナ
- */
 export const RequestPasswordResetContainer = () => {
     const [email, setEmail] = useState("");
     const requestResetMutation = useRequestPasswordReset();

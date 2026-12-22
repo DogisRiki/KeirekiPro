@@ -10,7 +10,6 @@ type FieldErrors = Record<string, string[]>;
 
 const otherSelfPromotion: SelfPromotion = { id: "self-2", title: "別の強み", content: "別の内容" };
 
-/** 自己PRを2件持ち、そのうち1件を選んだ状態で描画する */
 const renderSection = ({
     selfPromotion = {},
     errors,

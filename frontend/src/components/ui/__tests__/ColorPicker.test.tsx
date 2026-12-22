@@ -8,7 +8,6 @@ import { renderWithProviders } from "@/test";
 const square = () => screen.getByRole("slider", { name: "Color" });
 const hueBar = () => screen.getByRole("slider", { name: "Hue" });
 
-/** つまみ。欄の中の最初の要素 */
 const knobOf = (slider: HTMLElement) => slider.firstElementChild as HTMLElement;
 
 /**
@@ -17,7 +16,6 @@ const knobOf = (slider: HTMLElement) => slider.firstElementChild as HTMLElement;
 const layOutPicker = () =>
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 100));
 
-/** 画面の上の位置 */
 const at = (x: number, y = 50) => ({ clientX: x, clientY: y, pageX: x, pageY: y });
 
 describe("ColorPicker", () => {
@@ -60,7 +58,6 @@ describe("ColorPicker", () => {
         expect(hueBar()).toHaveValue(36);
         expect(hueBar()).toHaveFocus();
 
-        // 押したまま欄の外へ出ても追い、右の端と左の端で止める
         await user.pointer({ target: document.body, coords: at(400) });
         expect(hueBar()).toHaveValue(360);
         await user.pointer({ target: document.body, coords: at(-100) });
@@ -70,7 +67,6 @@ describe("ColorPicker", () => {
         await user.pointer([{ keys: "[/MouseLeft]" }, { target: hueBar(), coords: at(100) }]);
         expect(hueBar()).toHaveValue(0);
 
-        // 四角も、押したまま欄の外へ出ると、右下の端と左上の端で止める
         await user.pointer([
             { keys: "[MouseLeft>]", target: square(), coords: at(100, 50) },
             { target: document.body, coords: at(500, 300) },
@@ -155,7 +151,6 @@ describe("ColorPicker", () => {
         expect(hueBar()).toHaveValue(36);
         const pointerId = 1;
 
-        // 押した指と別の指の動きは追わない
         moveOnWindow({ pointerId: pointerId + 1, buttons: 1, clientX: 100 });
         expect(hueBar()).toHaveValue(36);
         moveOnWindow({ pointerId, buttons: 1, clientX: 100 });

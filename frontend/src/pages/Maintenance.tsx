@@ -6,7 +6,6 @@ import { useState } from "react";
 import { isBusinessHours } from "@/utils";
 
 /**
- * メンテナンス画面
  * 表示したときの時刻が営業時間なら障害の案内を、それ以外なら時間外の案内を出す。
  * 判定は表示したときに1回だけ行い、自分から別の画面へは移らない。
  */

@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// waitFor は、cond が真になるまで、10秒を限りに待つ。
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -21,7 +20,6 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// turnMembers は、利用者 id の順番を待つか動いている操作の数を返す。
 func turnMembers(turns *UserTurns, id uuid.UUID) int {
 	turns.mu.Lock()
 	defer turns.mu.Unlock()
@@ -31,8 +29,6 @@ func turnMembers(turns *UserTurns, id uuid.UUID) int {
 	return 0
 }
 
-// TestUserTurns_OneAtATime は、同じ利用者の2つ目の操作が、1つ目が順番を渡すまで待ち、別の利用者の操作は待たず、
-// すべて終わると利用者の順番待ちが残らないことを確かめる。
 func TestUserTurns_OneAtATime(t *testing.T) {
 	turns, id := NewUserTurns(), uuid.New()
 	first, err := turns.Wait(t.Context(), id)
@@ -75,7 +71,6 @@ func TestUserTurns_OneAtATime(t *testing.T) {
 	}
 }
 
-// TestUserTurns_Canceled は、待つ間に ctx が終わると、順番を取らずに誤りを返し、あとの操作の順番を妨げないことを確かめる。
 func TestUserTurns_Canceled(t *testing.T) {
 	turns, id := NewUserTurns(), uuid.New()
 	first, err := turns.Wait(t.Context(), id)

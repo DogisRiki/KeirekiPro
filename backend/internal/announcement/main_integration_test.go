@@ -27,7 +27,6 @@ var (
 	adminPool *pgxpool.Pool
 )
 
-// TestMain は、テストの全体で1つの Postgres のコンテナを動かし、backend.Migrations() のマイグレーションを流して表を作る。
 // Docker が無いときは、テストを飛ばさずに失敗させる。
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
@@ -81,7 +80,6 @@ func runTests(m *testing.M) int {
 	return m.Run()
 }
 
-// databaseOptions は、Postgres のコンテナに管理者でつなぐつなぎ先を、database.Open に渡す形にする。
 func databaseOptions(ctx context.Context, pg *postgres.PostgresContainer) (database.Options, error) {
 	endpoint, err := pg.PortEndpoint(ctx, "5432/tcp", "")
 	if err != nil {
@@ -98,7 +96,6 @@ func databaseOptions(ctx context.Context, pg *postgres.PostgresContainer) (datab
 	return database.Options{Host: host, Port: port, Database: "keireki_pro", User: "postgres", Password: "postgres"}, nil
 }
 
-// terminate は、テストのコンテナを止める。
 func terminate(name string, c testcontainers.Container) {
 	if err := testcontainers.TerminateContainer(c); err != nil {
 		fmt.Fprintf(os.Stderr, "%s のコンテナを止められません: %v\n", name, err)

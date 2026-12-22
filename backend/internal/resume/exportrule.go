@@ -22,23 +22,21 @@ const (
 	MessageExportUnavailable        = "職務経歴書をエクスポートできません。"
 )
 
-// exportRuleTarget は、出力の前提を確かめる経歴書の値である。経歴書の名前、日付の有無、氏名、項目の数を持つ。
 type exportRuleTarget struct {
 	name    string
 	hasDate bool
-	// fullName は氏名である。氏名が無いとき nil にする。
+	// 氏名が無いとき nil にする。
 	fullName       *exportRuleFullName
 	careers        int
 	projects       int
 	selfPromotions int
 }
 
-// exportRuleFullName は、氏名の姓と名である。
 type exportRuleFullName struct {
 	lastName, firstName *string
 }
 
-// exportRuleTargetOf は、経歴書から出力の前提を確かめる値を作る。経歴書から作る値は、姓と名が無くても、いつも氏名を持つ。
+// 経歴書から作る値は、姓と名が無くても、いつも氏名を持つ。
 // そのため、姓と名が無い経歴書には、氏名の文言ではなく、姓と名の文言が付く。日付は、ゼロの値のとき無いとする。
 func exportRuleTargetOf(r *Resume) exportRuleTarget {
 	return exportRuleTarget{

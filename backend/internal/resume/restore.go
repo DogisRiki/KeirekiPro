@@ -182,8 +182,8 @@ func (b *restoreBuilder) text(s *string, limit int) string {
 }
 
 // resumeName は、経歴書の名前 s が、空白だけでなく、長さが上限以下で、. で始まらず . で終わらないことを確かめる。
-// 使えない文字は確かめない。以前の版は改行の文字を含む名前に使えない文字を許したので、このアプリが書き出したファイルにも
-// 使えない文字を含む名前があるためである。ファイル名を作るときは、使えない文字を _ にする。
+// 使えない文字は確かめない。このアプリが書き出したファイルにも、使えない文字を含む名前があるためである。
+// ファイル名を作るときは、使えない文字を _ にする。
 func (b *restoreBuilder) resumeName(s *string) string {
 	name := b.text(s, resumeNameMaxLength)
 	if strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") {
@@ -224,7 +224,6 @@ func (b *restoreBuilder) period(start, end jsonYearMonth, active bool) Period {
 	return p
 }
 
-// link は、リンクが空白だけでなく、長さが上限以下で、https: で始まることを確かめる。
 func (b *restoreBuilder) link(s *string) string {
 	link := b.text(s, linkMaxLength)
 	if !hasHTTPSScheme(link) {

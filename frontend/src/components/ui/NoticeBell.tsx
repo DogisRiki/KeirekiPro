@@ -6,7 +6,6 @@ import { paths } from "@/config/paths";
 import { useGetUnreadNoticeCount } from "@/hooks";
 
 /**
- * 上部の帯に置く、お知らせの一覧への入口。
  * 読んでいないお知らせが1件以上あるときは数を出し、0件のときと数を取れなかったときは鈴だけを出す
  */
 export const NoticeBell = () => {

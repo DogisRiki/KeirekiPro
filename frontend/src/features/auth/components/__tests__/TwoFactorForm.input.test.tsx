@@ -7,7 +7,7 @@ import { renderWithProviders, resetStoresAndMocks } from "@/test";
 
 // 2段階認証の番号の入力欄が、利用者に見せている動きを確かめる。
 // TwoFactorForm.test.tsx と違い、番号の入力欄の部品を差し替えずに、利用者の操作と読み上げの名前で確かめる。
-// 部品を自前の入力欄に入れ替えたあとも、同じテストが通ることを確かめるためである
+// 部品を入れ替えても、同じテストが通ることを確かめるためである
 
 const TwoFactorFormWithState = ({ initialCode = "" }: { initialCode?: string }) => {
     const [code, setCode] = useState(initialCode);

@@ -9,13 +9,9 @@ export interface EmailVerificationStatusProps {
     pendingEmail: string | null;
 }
 
-/**
- * 確認待ちのメールアドレスと、確認のメールを送るボタンを表示
- */
 export const EmailVerificationStatus = ({ email, emailVerified, pendingEmail }: EmailVerificationStatusProps) => {
     const sendEmailVerificationMutation = useSendEmailVerification();
 
-    // 設定待ちのメールアドレスを優先し、無ければ確認がまだのメールアドレスを出す
     const awaitingEmail = pendingEmail ?? (!emailVerified ? email : null);
     if (!awaitingEmail) return null;
 

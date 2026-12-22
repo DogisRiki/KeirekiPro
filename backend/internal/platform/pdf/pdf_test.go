@@ -26,7 +26,6 @@ import (
 // onePixelPNG は、1画素の赤い PNG の data: URL である。
 const onePixelPNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="
 
-// newTestEngine は、部品を作り、テストの終わりに Chromium を止める。
 func newTestEngine(t *testing.T, opts Options) *Engine {
 	t.Helper()
 	e, err := New(opts)
@@ -89,7 +88,6 @@ func contents(pdf []byte) []byte {
 
 func near(got, want float64) bool { return math.Abs(got-want) < 1 }
 
-// 印刷の大きさが A4 で、CSS の @page の大きさを優先し、背景を印刷することを確かめる。
 func TestRender_A4(t *testing.T) {
 	e := newTestEngine(t, Options{})
 
@@ -113,7 +111,6 @@ func TestRender_A4(t *testing.T) {
 	})
 }
 
-// 1件ずつ作り、2つ目は1つ目が終わるまで待つことを確かめる。
 func TestRender_SecondWaitsForFirst(t *testing.T) {
 	e := newTestEngine(t, Options{})
 
@@ -198,7 +195,6 @@ func TestRender_SecondWaitsForFirst(t *testing.T) {
 	})
 }
 
-// pageTargets は、Chromium で開いているタブの数を返す。
 func pageTargets(t *testing.T, e *Engine) int {
 	t.Helper()
 	browser, err := e.current()
@@ -218,7 +214,6 @@ func pageTargets(t *testing.T, e *Engine) int {
 	return n
 }
 
-// 打ち切りの時間を超えた要求に誤りを返し、タブを閉じ、次の要求は作れることを確かめる。
 func TestRender_TimeoutReturnsError(t *testing.T) {
 	e := newTestEngine(t, Options{Timeout: 2 * time.Second})
 	before := pageTargets(t, e)
@@ -253,7 +248,6 @@ func TestRender_TimeoutReturnsError(t *testing.T) {
 	render(t, e, "<p>次の要求</p>")
 }
 
-// process は、いま動いている Chromium の処理を返す。
 func process(t *testing.T, e *Engine) int {
 	t.Helper()
 	browser, err := e.current()
@@ -278,7 +272,6 @@ func kill(t *testing.T, e *Engine) {
 	}
 }
 
-// Chromium が落ちたときの要求に誤りを返し、次の要求の前に Chromium を起動し直すことを確かめる。
 func TestRender_RestartsAfterCrash(t *testing.T) {
 	e := newTestEngine(t, Options{})
 
@@ -323,7 +316,6 @@ func TestRender_RestartsAfterCrash(t *testing.T) {
 	})
 }
 
-// data: のほかの通信をすべて断り、JavaScript を動かさないことを確かめる。
 func TestRender_BlocksNetwork(t *testing.T) {
 	var hits atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -373,7 +365,6 @@ func TestRender_BlocksNetwork(t *testing.T) {
 	})
 }
 
-// ブラウザの実行ファイルが見つからなければ、起動の失敗を返すことを確かめる。
 func TestNew_NoBrowserReturnsError(t *testing.T) {
 	e, err := newEngine(Options{}, []chromedp.ExecAllocatorOption{
 		chromedp.ExecPath(filepath.Join(t.TempDir(), "no-chromium")),

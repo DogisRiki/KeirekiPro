@@ -7,11 +7,6 @@ import { useErrorMessageStore } from "@/stores";
 
 type VerifyPasswordResetTokenResult = Awaited<ReturnType<typeof verifyPasswordResetToken>>;
 
-/**
- * パスワードリセットトークン検証フック
- * @param token 検証するトークン
- * @returns パスワードリセットトークン検証クエリ結果
- */
 export const useVerifyPasswordResetToken = (
     token: string,
 ): UseQueryResult<VerifyPasswordResetTokenResult, ApiError> => {

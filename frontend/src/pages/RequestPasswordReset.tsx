@@ -5,9 +5,6 @@ import { Button } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { RequestPasswordResetContainer } from "@/features/auth";
 
-/**
- * パスワードリセット要求
- */
 export const RequestPasswordReset = () => {
     return (
         <>

@@ -7,9 +7,6 @@ type TextFieldProps = MUITextFieldProps & {
     ref?: Ref<HTMLDivElement>;
 };
 
-/**
- * テキストフィールド
- */
 export const TextField = ({ ref, ...props }: TextFieldProps) => {
     return <MUITextField ref={ref} {...props} />;
 };

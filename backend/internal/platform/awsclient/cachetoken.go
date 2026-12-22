@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	// cacheTokenService は、トークンの署名に使う AWS のサービスの名前である。
 	cacheTokenService = "elasticache"
 	// cacheTokenValidity は、トークンの有効な時間である。ElastiCache が受け付ける最大の15分にする。
 	cacheTokenValidity = 15 * time.Minute

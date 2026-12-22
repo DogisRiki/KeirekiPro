@@ -16,33 +16,20 @@ interface ResumeCardMenuProps {
     resumeName: string;
 }
 
-/**
- * 職務経歴書カードメニュー
- */
 export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) => {
     const navigate = useNavigate();
 
-    // 削除ミューテーション
     const deleteMutation = useDeleteResume();
 
-    // エクスポートミューテーション
     const exportMutation = useExportResume();
     const pdfPreview = useResumePdfPreview();
 
-    // メインメニューの表示位置を制御する要素
     const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null);
-    // エクスポートメニューの表示位置を制御する要素
     const [exportMenuAnchorEl, setExportMenuAnchorEl] = useState<HTMLElement | null>(null);
-    // 開いているメニューのID
     const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-    // マウスイベントのタイミング制御用タイマー
     const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    // 削除確認ダイアログの開閉状態
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
-    /**
-     * 編集画面へ遷移
-     */
     const handleEdit = (event: React.MouseEvent) => {
         event.stopPropagation();
         handleCardMenuClose();
@@ -50,18 +37,12 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
         navigate(editPath);
     };
 
-    /**
-     * 削除確認ダイアログを開く
-     */
     const handleDeleteClick = (event: React.MouseEvent) => {
         event.stopPropagation();
         handleCardMenuClose();
         setDeleteDialogOpen(true);
     };
 
-    /**
-     * 削除確認ダイアログのコールバック
-     */
     const handleDeleteDialogClose = (confirmed: boolean) => {
         setDeleteDialogOpen(false);
         if (confirmed) {
@@ -69,21 +50,18 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
         }
     };
 
-    // メニューを開く
     const handleCardMenuClick = (event: React.MouseEvent<HTMLElement>, targetResumeId: string) => {
         event.stopPropagation();
         setMenuAnchorEl(event.currentTarget);
         setOpenMenuId(targetResumeId);
     };
 
-    // 全てのメニューを閉じる
     const handleCardMenuClose = () => {
         setMenuAnchorEl(null);
         setExportMenuAnchorEl(null);
         setOpenMenuId(null);
     };
 
-    // エクスポートメニューを表示する
     const handleExportMouseEnter = (event: React.MouseEvent<HTMLElement>) => {
         if (timeoutRef.current) {
             clearTimeout(timeoutRef.current);
@@ -91,7 +69,6 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
         setExportMenuAnchorEl(event.currentTarget);
     };
 
-    // エクスポートメニューを100ms後に非表示にする
     const handleExportMouseLeave = () => {
         if (timeoutRef.current) {
             clearTimeout(timeoutRef.current);
@@ -101,32 +78,24 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
         }, 100);
     };
 
-    // エクスポートメニューの非表示タイマーをキャンセル
     const handlePaperMouseEnter = () => {
         if (timeoutRef.current) {
             clearTimeout(timeoutRef.current);
         }
     };
 
-    /**
-     * PDFでエクスポート
-     */
     const handleExportPdf = (event: React.MouseEvent) => {
         event.stopPropagation();
         handleCardMenuClose();
         pdfPreview.openPreview(resumeId);
     };
 
-    /**
-     * Markdownでエクスポート
-     */
     const handleExportMarkdown = (event: React.MouseEvent) => {
         event.stopPropagation();
         handleCardMenuClose();
         exportMutation.mutate({ resumeId, format: "markdown" });
     };
 
-    // エクスポートメニュー項目
     const exportMenuList = [
         {
             label: "PDFでエクスポート",
@@ -142,7 +111,6 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
 
     return (
         <Box component="span" onClick={(event) => event.stopPropagation()}>
-            {/* 3点アイコン */}
             <IconButton
                 aria-label="職務経歴書メニューを開く"
                 onClick={(event) => handleCardMenuClick(event, resumeId)}
@@ -154,7 +122,6 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
             >
                 <MoreHorizIcon />
             </IconButton>
-            {/* メニュー */}
             <Menu
                 anchorEl={menuAnchorEl}
                 open={openMenuId === resumeId}
@@ -168,7 +135,6 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
                     horizontal: "right",
                 }}
             >
-                {/* 編集 */}
                 <MenuItem
                     onClick={handleEdit}
                     onMouseEnter={handleExportMouseLeave}
@@ -177,7 +143,6 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
                     <EditIcon sx={{ mr: 1 }} />
                     編集
                 </MenuItem>
-                {/* 削除 */}
                 <MenuItem
                     onClick={handleDeleteClick}
                     onMouseEnter={handleExportMouseLeave}
@@ -186,7 +151,6 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
                     <DeleteIcon sx={{ mr: 1 }} />
                     削除
                 </MenuItem>
-                {/* エクスポート */}
                 <MenuItem
                     onMouseEnter={handleExportMouseEnter}
                     onMouseLeave={handleExportMouseLeave}
@@ -196,7 +160,6 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
                     エクスポート
                 </MenuItem>
             </Menu>
-            {/* ネストメニュー */}
             <Menu
                 anchorEl={exportMenuAnchorEl}
                 open={Boolean(exportMenuAnchorEl)}
@@ -230,7 +193,7 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
                     </MenuItem>
                 ))}
             </Menu>
-            {/* 削除確認ダイアログ(イベント伝播を止めるためBoxでラップ) */}
+            {/* イベント伝播を止めるためBoxでラップ */}
             <Box onClick={(e) => e.stopPropagation()}>
                 <Dialog
                     open={deleteDialogOpen}

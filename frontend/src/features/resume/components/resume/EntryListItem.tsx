@@ -8,54 +8,36 @@ import { Dialog } from "@/components/ui";
 import type { Project } from "@/features/resume";
 import { getEntryText, isTempId, TEMP_ID_PREFIX, useResumeStore } from "@/features/resume";
 
-/**
- * エントリーリストアイテムのProps
- */
 interface EntryListItemProps {
     entry: { id: string };
     onDeleteEntry: (entryId: string, needsConfirm: boolean) => void;
     onDuplicate?: () => void;
 }
 
-/**
- * エントリーリストアイテム
- */
 export const EntryListItem = ({ entry, onDeleteEntry, onDuplicate }: EntryListItemProps) => {
-    // ストアから必要な状態を取り出す
     const { activeSection, activeEntryId, setActiveEntryId, resume, updateSection } = useResumeStore();
     const dirtyEntryIds = useResumeStore((state) => state.dirtyEntryIds);
 
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
-    // 未保存のエントリーかどうか
     const isUnsaved = dirtyEntryIds.has(entry.id);
 
-    // 一時IDかどうか（新規追加されたエントリー）
     const isTemp = isTempId(entry.id);
 
-    // プロジェクトセクションかどうか
     const isProjectSection = activeSection === "project";
     const entryLabel = getEntryText(activeSection, entry)?.primary || "エントリー";
 
-    /**
-     * ゴミ箱アイコンクリック
-     */
     const handleDeleteClick = (event: React.MouseEvent<HTMLElement>) => {
         event.stopPropagation();
 
-        // 一時IDの場合は確認なしで削除
         if (isTemp) {
             onDeleteEntry(entry.id, false);
             return;
         }
 
-        // 既存エントリーの場合は確認ダイアログを表示
         setDeleteDialogOpen(true);
     };
 
-    /**
-     * 削除確認ダイアログのコールバック
-     */
     const handleDeleteDialogClose = (confirmed: boolean) => {
         setDeleteDialogOpen(false);
         if (confirmed) {
@@ -63,25 +45,19 @@ export const EntryListItem = ({ entry, onDeleteEntry, onDuplicate }: EntryListIt
         }
     };
 
-    /**
-     * 複製アイコンクリック
-     */
     const handleDuplicateClick = (event: React.MouseEvent<HTMLElement>) => {
         event.stopPropagation();
 
         if (!resume || activeSection !== "project") return;
 
-        // コピー元のプロジェクトを取得
         const sourceProject = resume.projects.find((p) => p.id === entry.id);
         if (!sourceProject) return;
 
-        // 一時IDを生成
         const tempId =
             typeof crypto !== "undefined" && "randomUUID" in crypto
                 ? `${TEMP_ID_PREFIX}${crypto.randomUUID()}`
                 : `${TEMP_ID_PREFIX}${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
-        // プロジェクトをディープコピーして新規エントリーを作成
         const duplicatedProject: Project = {
             ...sourceProject,
             id: tempId,
@@ -95,14 +71,11 @@ export const EntryListItem = ({ entry, onDeleteEntry, onDuplicate }: EntryListIt
             },
         };
 
-        // 現在のリストの先頭に追加
         const updatedProjects = [duplicatedProject, ...resume.projects];
         updateSection("projects", updatedProjects);
 
-        // 新規作成されたエントリーをアクティブに設定
         setActiveEntryId(tempId);
 
-        // リストを先頭にスクロール
         onDuplicate?.();
     };
 
@@ -118,7 +91,6 @@ export const EntryListItem = ({ entry, onDeleteEntry, onDuplicate }: EntryListIt
                         alignItems: "center",
                     }}
                 >
-                    {/* 未保存アイコン */}
                     {isUnsaved && (
                         <Tooltip title="未保存" placement="top">
                             <FiberManualRecordIcon
@@ -152,7 +124,6 @@ export const EntryListItem = ({ entry, onDeleteEntry, onDuplicate }: EntryListIt
                             },
                         }}
                     />
-                    {/* 複製アイコン（プロジェクトセクションのみ） */}
                     {isProjectSection && (
                         <Tooltip title="複製" placement="top">
                             <IconButton
@@ -165,7 +136,6 @@ export const EntryListItem = ({ entry, onDeleteEntry, onDuplicate }: EntryListIt
                             </IconButton>
                         </Tooltip>
                     )}
-                    {/* ゴミ箱アイコン */}
                     <Tooltip title="削除" placement="top">
                         <IconButton aria-label={`${entryLabel}を削除`} edge="end" onClick={handleDeleteClick}>
                             <DeleteIcon />
@@ -174,7 +144,6 @@ export const EntryListItem = ({ entry, onDeleteEntry, onDuplicate }: EntryListIt
                 </ListItemButton>
             </ListItem>
 
-            {/* 削除確認ダイアログ（既存エントリーのみ） */}
             <Dialog
                 open={deleteDialogOpen}
                 variant="confirm"

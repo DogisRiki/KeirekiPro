@@ -1,19 +1,14 @@
 import { Box, Pagination, Typography } from "@mui/material";
 
 interface PageFooterProps {
-    /** 全体の件数 */
     total: number;
     /** 0から数えたページの番号 */
     pageIndex: number;
-    /** 1ページの件数 */
     pageSize: number;
     /** 押したページの番号(0から数える)を受け取る */
     onChange: (pageIndex: number) => void;
 }
 
-/**
- * 表の下の「全 N 件中 a〜b 件を表示」とページの切り替え
- */
 export const PageFooter = ({ total, pageIndex, pageSize, onChange }: PageFooterProps) => {
     const pageCount = Math.ceil(total / pageSize);
     const first = total === 0 ? 0 : pageIndex * pageSize + 1;

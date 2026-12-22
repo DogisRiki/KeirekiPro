@@ -129,7 +129,6 @@ describe("useResumeStore", () => {
     };
 
     beforeEach(() => {
-        // テスト前にストアをリセット
         useResumeStore.getState().clearResume();
     });
 
@@ -163,16 +162,13 @@ describe("useResumeStore", () => {
         });
 
         it("セクション切り替え時にactiveEntryIdが更新されること", () => {
-            // careerセクションにエントリーIDを設定
             useResumeStore.getState().setActiveSection("career");
             useResumeStore.getState().setActiveEntryId("career-1");
             expect(useResumeStore.getState().activeEntryId).toBe("career-1");
 
-            // projectセクションに切り替え
             useResumeStore.getState().setActiveSection("project");
             expect(useResumeStore.getState().activeEntryId).toBeNull();
 
-            // careerセクションに戻ると以前のエントリーIDが復元される
             useResumeStore.getState().setActiveSection("career");
             expect(useResumeStore.getState().activeEntryId).toBe("career-1");
         });
@@ -269,11 +265,9 @@ describe("useResumeStore", () => {
 
     describe("initializeResume", () => {
         it("initializeResumeで職務経歴書と状態を初期化できること", () => {
-            // 先に状態を変更しておく
             useResumeStore.getState().setActiveSection("career");
             useResumeStore.getState().setActiveEntryId("career-1");
 
-            // 初期化
             useResumeStore.getState().initializeResume(mockResume);
 
             const { resume, isDirty, activeSection, activeEntryId, dirtyEntryIds } = useResumeStore.getState();
@@ -326,11 +320,9 @@ describe("useResumeStore", () => {
         it("updateResumeFromServerで職務経歴書を部分更新でき、isDirtyは変更されないこと", () => {
             useResumeStore.getState().setResume(mockResume);
 
-            // ローカル編集でdirtyにしておく
             useResumeStore.getState().updateResume({ resumeName: "ローカル更新" });
             expect(useResumeStore.getState().isDirty).toBe(true);
 
-            // サーバー更新（isDirtyは維持）
             useResumeStore.getState().updateResumeFromServer({ lastName: "佐藤" });
 
             const { resume, isDirty } = useResumeStore.getState();
@@ -453,7 +445,6 @@ describe("useResumeStore", () => {
         it("removeEntryで特定エントリーを削除でき、dirtyEntryIdsからも削除され、ほかに未保存が無ければisDirtyがfalseになること", () => {
             useResumeStore.getState().setResume(mockResume);
 
-            // 一度dirtyにする
             useResumeStore.getState().updateEntry("careers", "career-1", { companyName: "更新" });
             expect(useResumeStore.getState().dirtyEntryIds.has("career-1")).toBe(true);
             expect(useResumeStore.getState().isDirty).toBe(true);
@@ -474,13 +465,11 @@ describe("useResumeStore", () => {
 
     describe("clearResume", () => {
         it("clearResumeですべての状態がリセットされること", () => {
-            // 状態を変更
             useResumeStore.getState().setResume(mockResume);
             useResumeStore.getState().setActiveSection("career");
             useResumeStore.getState().setActiveEntryId("career-1");
             useResumeStore.getState().updateResume({ resumeName: "更新" });
 
-            // クリア
             useResumeStore.getState().clearResume();
 
             const { resume, activeSection, activeEntryId, isDirty, dirtyEntryIds, activeEntryIdsBySection } =
@@ -556,19 +545,15 @@ describe("useResumeStore", () => {
         it("セクション間を移動してもそれぞれのactiveEntryIdが保持されること", () => {
             useResumeStore.getState().setResume(mockResume);
 
-            // careerセクションでエントリーを選択
             useResumeStore.getState().setActiveSection("career");
             useResumeStore.getState().setActiveEntryId("career-1");
 
-            // projectセクションでエントリーを選択
             useResumeStore.getState().setActiveSection("project");
             useResumeStore.getState().setActiveEntryId("project-1");
 
-            // certificationセクションでエントリーを選択
             useResumeStore.getState().setActiveSection("certification");
             useResumeStore.getState().setActiveEntryId("cert-1");
 
-            // 各セクションに戻ってもエントリーIDが保持されている
             useResumeStore.getState().setActiveSection("career");
             expect(useResumeStore.getState().activeEntryId).toBe("career-1");
 
@@ -582,7 +567,6 @@ describe("useResumeStore", () => {
         it("複数のセクションを更新した場合すべての変更が反映されること", () => {
             useResumeStore.getState().setResume(mockResume);
 
-            // 複数のセクションを更新
             useResumeStore.getState().updateEntry("careers", "career-1", { companyName: "更新会社" });
             useResumeStore.getState().updateEntry("projects", "project-1", { name: "更新プロジェクト" });
             useResumeStore.getState().updateEntry("certifications", "cert-1", { name: "更新資格" });

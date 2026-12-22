@@ -9,9 +9,6 @@ export interface ProfileImageFieldProps {
     onChange: (file: File | null) => void;
 }
 
-/**
- * プロフィール画像を表示・更新するフィールド
- */
 export const ProfileImageField = ({ currentImage, onChange }: ProfileImageFieldProps) => {
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const [imgError, setImgError] = useState(false);

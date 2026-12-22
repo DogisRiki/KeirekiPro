@@ -18,10 +18,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// boolPtr は、b を指すポインタを返す。
 func boolPtr(b bool) *bool { return &b }
 
-// wantInputErrors は、err が、want の項目と文言だけを持つ 400 の入力の誤りかを確かめる。
 func wantInputErrors(t *testing.T, err error, want map[string][]string) {
 	t.Helper()
 	var e *auth.Error
@@ -33,7 +31,6 @@ func wantInputErrors(t *testing.T, err error, want map[string][]string) {
 	}
 }
 
-// storedObject は、偽の AWS の置き場所から、名前 key の画像の中身と Content-Type を読む。画像が無ければ ok を偽にする。
 func storedObject(t *testing.T, key string) (content []byte, contentType string, ok bool) {
 	t.Helper()
 	out, err := newTestS3(t).GetObject(t.Context(), &s3.GetObjectInput{Bucket: aws.String(testBucket), Key: aws.String(key)})
@@ -52,12 +49,11 @@ func storedObject(t *testing.T, key string) (content []byte, contentType string,
 	return body, aws.ToString(out.ContentType), true
 }
 
-// imageKeyOf は、利用者 id の画像を拡張子 ext で置いたときの名前である。期待の値は、処理の側の関数に頼らずに組み立てる。
+// 期待の値は、処理の側の関数に頼らずに組み立てる。
 func imageKeyOf(id uuid.UUID, ext string) string {
 	return "/profile/image/" + id.String() + "." + ext
 }
 
-// adminUser は、確認の済んだメールアドレスとパスワードを持ち、2段階認証を使う設定の、役割 ADMIN の利用者を作る。
 func adminUser(t *testing.T) uuid.UUID {
 	t.Helper()
 	id := insertUser(t, userRow{Email: someText("a@example.com"), Password: someText("hash"), EmailVerifiedAt: oldStamp})
@@ -207,8 +203,8 @@ func TestUpdateUserInfo_ReplaceImage(t *testing.T) {
 	})
 }
 
-// TestUpdateUserInfo_ImageNotPlacedOnInputError は、名前か2段階認証の設定の誤りで断る要求では、新しい画像を置かず、
-// 同じ名前の今の画像を上書きしないことを確かめる(Issue #971)。
+// 名前か2段階認証の設定の誤りで断る要求では、新しい画像を置かず、
+// 同じ名前の今の画像を上書きしないことを確かめる。
 func TestUpdateUserInfo_ImageNotPlacedOnInputError(t *testing.T) {
 	s := userInfoService(t)
 	tests := []struct {
@@ -309,8 +305,8 @@ func TestUpdateUserInfo_Username(t *testing.T) {
 	})
 }
 
-// TestUpdateUserInfo_AdminMailOptIn は、管理者からの重要な連絡でないメールを受け取るかどうかの設定を、
-// 要求に adminMailOptIn があるときだけ変えることを確かめる(要件9.1)。
+// 管理者からの重要な連絡でないメールを受け取るかどうかの設定を、
+// 要求に adminMailOptIn があるときだけ変えることを確かめる。
 func TestUpdateUserInfo_AdminMailOptIn(t *testing.T) {
 	s := userInfoService(t)
 
@@ -324,7 +320,6 @@ func TestUpdateUserInfo_AdminMailOptIn(t *testing.T) {
 			t.Errorf("受信の設定 = %v updated_at = %v、期待 = false %v", after.Row.AdminMailOptIn, after.Row.UpdatedAt, dbWallClock(testNow))
 		}
 
-		// 名前だけを送ると、受信の設定は止める設定のまま変わらない。
 		if err := s.UpdateUserInfo(t.Context(), UpdateInput{UserID: id, Username: strPtr("佐藤花子")}); err != nil {
 			t.Fatalf("名前だけを送る UpdateUserInfo: %v", err)
 		}
@@ -339,7 +334,6 @@ func TestUpdateUserInfo_AdminMailOptIn(t *testing.T) {
 			t.Error("受信の設定 = false、期待 = true")
 		}
 
-		// 名前だけを送ると、受信の設定は受け取る設定のまま変わらない。
 		if err := s.UpdateUserInfo(t.Context(), UpdateInput{UserID: id, Username: strPtr("山田太郎")}); err != nil {
 			t.Fatalf("受け取る設定で名前だけを送る UpdateUserInfo: %v", err)
 		}

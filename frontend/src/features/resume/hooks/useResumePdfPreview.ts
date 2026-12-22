@@ -16,18 +16,15 @@ import { saveFile } from "@/lib/saveFile";
 import { useErrorMessageStore } from "@/stores";
 import { extractFileName } from "@/utils";
 
-/**
- * PDF の書き出しの要求の Accept。今と同じ値にする
- */
 const PDF_ACCEPT = "application/pdf, application/json";
 
 /**
- * 求められたプレビュー1件。openWhenReady が真なら、作り終えたときにプレビューを開く
+ * openWhenReady が真なら、作り終えたときにプレビューを開く
  */
 type PreviewRequest = { resumeId: string; settings: PdfSettings; openWhenReady: boolean };
 
 /**
- * 設定を付けて PDF を書き出す。responseType が blob なので、本文は Blob で返る
+ * responseType が blob なので、本文は Blob で返る
  */
 const requestPdf = async (
     resumeId: string,
@@ -43,15 +40,9 @@ const requestPdf = async (
     return response as ApiResponse<Blob>;
 };
 
-/**
- * 失敗が職務経歴書の不存在なら、答えの本文を返す
- */
 const readResumeNotFoundBody = (error: unknown): ErrorResponse | undefined =>
     isResumeNotFoundError(error) && isApiError(error) ? (error.data as ErrorResponse | undefined) : undefined;
 
-/**
- * 職務経歴書PDFプレビューを管理するフック
- */
 export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
     const { clearErrors } = useErrorMessageStore();
     const queryClient = useQueryClient();
@@ -69,9 +60,6 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
     const skipNextDebounceRef = useRef(false);
     const skipNextOpenEffectRef = useRef(false);
 
-    /**
-     * 現在保持しているプレビューURLを破棄する
-     */
     const revokePreviewUrl = useCallback(() => {
         if (previewUrlRef.current) {
             URL.revokeObjectURL(previewUrlRef.current);
@@ -102,9 +90,6 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
         },
     });
 
-    /**
-     * プレビュー状態を閉じて一時データを初期化する
-     */
     const close = useCallback(() => {
         previewAbortRef.current?.abort();
         previewAbortRef.current = null;
@@ -119,9 +104,6 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
         resetExportMutation();
     }, [resetExportMutation, resetPreviewMutation, revokePreviewUrl]);
 
-    /**
-     * 不存在となった職務経歴書に関する表示状態を更新する
-     */
     const handleResumeNotFound = useCallback(
         async (errorData: ErrorResponse) => {
             await queryClient.refetchQueries({ queryKey: ["getResumeList"], type: "active" });
@@ -130,9 +112,6 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
         [onResumeNotFound, queryClient],
     );
 
-    /**
-     * 作ったPDFを、前のプレビューに替えて表示する
-     */
     const showPreview = useCallback(
         (data: Blob, openWhenReady: boolean) => {
             const url = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
@@ -149,7 +128,6 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
     );
 
     /**
-     * 現在の設定でPDFプレビューを生成する。
      * サーバーは1人の利用者の PDF を1件ずつ作るので、作っている間に求められた分は、最後の1件だけを、作り終えてから求める。
      * 続けて設定を変えたときに、要らなくなった設定の PDF が、最後の設定の PDF を待たせないためである
      */
@@ -203,9 +181,6 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
         generatePreviewRef.current = generatePreview;
     }, [generatePreview]);
 
-    /**
-     * PDFプレビュー生成を500ms遅延させる
-     */
     const debouncedGeneratePreview = useDebouncedCallback((targetSettings?: PdfSettings) => {
         if (!resumeId || !targetSettings) return;
         void generatePreview(resumeId, targetSettings);
@@ -216,9 +191,6 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
         debouncedGeneratePreviewRef.current = debouncedGeneratePreview;
     }, [debouncedGeneratePreview]);
 
-    /**
-     * PDFプレビューを初期設定で開く
-     */
     const openPreview = useCallback(
         (targetResumeId: string) => {
             close();
@@ -230,18 +202,12 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
         [clearErrors, close, generatePreview],
     );
 
-    /**
-     * PDF設定を変更する
-     */
     const updateSettings = useCallback((nextSettings: PdfSettings) => {
         setSettings((currentSettings) =>
             isSameResumePdfSettings(currentSettings, nextSettings) ? currentSettings : nextSettings,
         );
     }, []);
 
-    /**
-     * debounceを待たずPDFプレビューを再生成する
-     */
     const refresh = useCallback(() => {
         debouncedGeneratePreview.cancel();
         if (resumeId) {
@@ -249,18 +215,12 @@ export const useResumePdfPreview = (options?: { onResumeNotFound?: ResumeNotFoun
         }
     }, [debouncedGeneratePreview, generatePreview, resumeId, settings]);
 
-    /**
-     * PDF設定を初期値へ戻す
-     */
     const resetSettings = useCallback(() => {
         skipNextDebounceRef.current = true;
         setSettings(DEFAULT_RESUME_PDF_SETTINGS);
         debouncedGeneratePreview.cancel();
     }, [debouncedGeneratePreview]);
 
-    /**
-     * 現在の設定でPDFをダウンロードする
-     */
     const exportPdf = useCallback(async () => {
         if (!resumeId) return;
         try {

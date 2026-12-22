@@ -6,10 +6,6 @@ import { deleteUser } from "@/lib/api/generated";
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
 
-/**
- * ユーザー退会フック
- * @returns ユーザー退会ミューテーション
- */
 export const useDeleteUser = () => {
     const { setLogout } = useUserAuthStore();
     const { setNotification } = useNotificationStore();

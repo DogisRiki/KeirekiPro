@@ -19,8 +19,7 @@ const (
 	oidcStateKeyPrefix        = "oidc:state:"
 	oidcProviderKeyPrefix     = "oidc:provider:"
 	oidcCodeVerifierKeyPrefix = "oidc:code_verifier:"
-	// oidcSessionValidity は、ログインの開始の記録の有効な時間である。
-	oidcSessionValidity = 10 * time.Minute
+	oidcSessionValidity       = 10 * time.Minute
 	// oidcBrowserValuePrefix は、ログインを始めたブラウザに渡す値を作るときに、code_verifier の前に付ける文字列である。
 	// URL に載せる code_challenge と違う値にする。
 	oidcBrowserValuePrefix = "oidc-browser:"
@@ -36,8 +35,6 @@ type OIDCStart struct {
 	BrowserValue string
 }
 
-// oidcProvider は、provider の名前に当たる Google か GitHub の設定を返す。
-// 名前の大文字と小文字を区別しない。どちらでもなければ偽を返す。
 func (s *Service) oidcProvider(name string) (config.Provider, bool) {
 	switch strings.ToLower(name) {
 	case "google":
@@ -88,7 +85,6 @@ func oidcBrowserValue(verifier string) string {
 	return codeChallenge(oidcBrowserValuePrefix + verifier)
 }
 
-// storeOIDCSession は、provider、state、code_verifier の順で、ログインの開始の記録を10分置く。
 func (s *Service) storeOIDCSession(ctx context.Context, state, provider, verifier string) error {
 	if err := s.setText(ctx, oidcProviderKeyPrefix+state, provider, oidcSessionValidity); err != nil {
 		return err

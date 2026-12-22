@@ -1,7 +1,6 @@
 import type * as ReactRouter from "react-router";
 import { vi } from "vitest";
 
-// モックをセット
 vi.mock("@/lib/analytics", () => ({ trackPageView: vi.fn() }));
 
 const mockLocation = vi.hoisted(() => ({ pathname: "/foo", search: "?bar=1", hash: "#baz" }));
@@ -19,9 +18,7 @@ import { trackPageView } from "@/lib/analytics";
 
 describe("useGoogleAnalytics", () => {
     beforeEach(() => {
-        // モック関数をクリアし、デフォルトのenvを復元
         vi.clearAllMocks();
-        // 毎回計測IDを設定しておく
         env.GA_MEASUREMENT_ID = "G-TESTID";
         mockLocation.pathname = "/foo";
     });
@@ -49,9 +46,7 @@ describe("useGoogleAnalytics", () => {
 
 describe("GoogleAnalytics", () => {
     beforeEach(() => {
-        // モック関数をクリアし、デフォルトのenvを復元
         vi.clearAllMocks();
-        // 毎回計測IDを設定しておく
         env.GA_MEASUREMENT_ID = "G-TESTID";
         mockLocation.pathname = "/foo";
     });

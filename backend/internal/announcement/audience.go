@@ -168,7 +168,6 @@ func suppressedEmails(ctx context.Context, q *sqlcgen.Queries, rows []sqlcgen.Li
 	return out, nil
 }
 
-// emailSHA256 は、メールアドレスを小文字にした SHA-256 の値を返す。
 func emailSHA256(email string) [sha256.Size]byte {
 	return sha256.Sum256([]byte(strings.ToLower(email)))
 }

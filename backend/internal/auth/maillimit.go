@@ -29,8 +29,7 @@ const (
 
 	// mailSendInterval は、同じ宛先へ次のメールを送れるまでの間隔である。
 	mailSendInterval = 60 * time.Second
-	// mailCountWindow は、送信数を数える長さである。
-	mailCountWindow = time.Hour
+	mailCountWindow  = time.Hour
 	// mailAddressLimit と mailTotalLimit は、mailCountWindow のあいだに送れる、同じ宛先への数と、全体の数である。
 	mailAddressLimit = 5
 	mailTotalLimit   = 300
@@ -100,7 +99,6 @@ func (s *Service) acquireMailAddress(ctx context.Context, address, member string
 	return "", nil
 }
 
-// releaseMailInterval は、そろえた宛先 address へ1分に1通までの記録を消す。
 func (s *Service) releaseMailInterval(ctx context.Context, address string) error {
 	return s.deleteKey(ctx, emailVerificationRateKeyPrefix+address)
 }
@@ -115,7 +113,6 @@ func (s *Service) countInWindow(ctx context.Context, key, member string, limit i
 	return n == 1, nil
 }
 
-// uncountInWindow は、countInWindow が member の名前で数えた1つを戻す。
 func (s *Service) uncountInWindow(ctx context.Context, key, member string) error {
 	if err := s.deps.Redis.ZRem(ctx, key, member).Err(); err != nil {
 		return fmt.Errorf("auth: Redis の送信数を戻せない: %w", err)

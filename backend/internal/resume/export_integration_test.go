@@ -16,7 +16,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// exportFixtures は、出力の結合テストがデータベースに入れる、backend/testdata/fixtures の SQL のファイルである。
 // export/export.sql は resumes/many-pages.sql の経歴書に自己PR を足すので、最後に入れる。
 var exportFixtures = []string{
 	"users/basic.sql",
@@ -39,8 +38,7 @@ const (
 	// exportReadyResumeID は、出力の前提を満たす export/export.sql の項目の少ない経歴書である。
 	exportReadyResumeID = "00000000-0000-4000-8000-000000000601"
 	// exportFullResumeID は、6つの欄の項目をすべて持つ resumes/fonts.sql の経歴書である。
-	exportFullResumeID = "00000000-0000-4000-8000-000000000401"
-	// exportMissingResumeID は、データベースに無い経歴書の ID である。
+	exportFullResumeID    = "00000000-0000-4000-8000-000000000401"
 	exportMissingResumeID = "00000000-0000-4000-8000-000000000999"
 )
 
@@ -82,8 +80,6 @@ func exportService(t *testing.T, renderer *fakePDFRenderer) *Service {
 	return svc
 }
 
-// TestExportIntegration_MarkdownMatchesGolden は、経歴書5件の設定を付けない Markdown が、
-// testdata/export/markdown/ に置いた正解のファイルと1バイトも違わないことを確かめる(要件2の受入基準2)。
 func TestExportIntegration_MarkdownMatchesGolden(t *testing.T) {
 	loadExportFixtures(t)
 	svc := exportService(t, &fakePDFRenderer{})
@@ -108,8 +104,6 @@ func TestExportIntegration_MarkdownMatchesGolden(t *testing.T) {
 	}
 }
 
-// TestExportIntegration_OtherUserIsNotFound は、無い経歴書に 404 と MessageResumeNotFound の文言で答え、ほかの利用者の経歴書に、
-// 出力の前提を満たすときも満たさないときも、無い経歴書と同じ誤りを返すことを確かめる(要件3の受入基準3、要件4の受入基準1)。
 func TestExportIntegration_OtherUserIsNotFound(t *testing.T) {
 	loadExportFixtures(t)
 	svc := exportService(t, &fakePDFRenderer{Body: []byte("%PDF")})
@@ -149,8 +143,6 @@ func TestExportIntegration_OtherUserIsNotFound(t *testing.T) {
 	}
 }
 
-// TestExportIntegration_RejectBodyFirst は、無い経歴書と、ほかの利用者の経歴書と、出力の前提を満たさない経歴書でも、
-// 断る本文の要求に本文の誤りで答えることを確かめる(要件3の受入基準4)。
 func TestExportIntegration_RejectBodyFirst(t *testing.T) {
 	loadExportFixtures(t)
 	svc := exportService(t, &fakePDFRenderer{Body: []byte("%PDF")})
@@ -180,7 +172,6 @@ func TestExportIntegration_RejectBodyFirst(t *testing.T) {
 	}
 }
 
-// TestExportIntegration_DeletedUser は、退会してすでに居ない利用者の要求に、無い経歴書の 404 で答えることを確かめる(要件4の受入基準2)。
 // 退会すると利用者の行と経歴書が消えるので、退会した利用者は、データベースに居ない利用者の ID で表す。
 func TestExportIntegration_DeletedUser(t *testing.T) {
 	loadExportFixtures(t)
@@ -196,7 +187,6 @@ func TestExportIntegration_DeletedUser(t *testing.T) {
 	}
 }
 
-// resumeSnapshot は、経歴書の行と、6つの欄の項目の行と、プロジェクトの技術スタックの行の、すべての列を1つの文字列にする。
 func resumeSnapshot(t *testing.T, resumeID string) string {
 	t.Helper()
 	var s string
@@ -232,7 +222,6 @@ func assertSnapshotHasAllSections(t *testing.T, resumeID, snapshot string) {
 	}
 }
 
-// TestExportIntegration_NoWrite は、4種類の出力のあとに、経歴書の行と6つの欄の項目が変わっていないことを確かめる(要件6の受入基準1)。
 func TestExportIntegration_NoWrite(t *testing.T) {
 	loadExportFixtures(t)
 	svc := exportService(t, &fakePDFRenderer{Body: []byte("%PDF")})
@@ -259,8 +248,6 @@ func TestExportIntegration_NoWrite(t *testing.T) {
 	}
 }
 
-// TestExportIntegration_PDFReceivesHTML は、PDF を求めると、偽の部品に、設定の値を入れた HTML が渡り、
-// 偽の部品が返したバイトが出力の本文になることを確かめる(要件2の受入基準1)。
 func TestExportIntegration_PDFReceivesHTML(t *testing.T) {
 	loadExportFixtures(t)
 	ctx := t.Context()
@@ -310,7 +297,6 @@ func TestExportIntegration_PDFReceivesHTML(t *testing.T) {
 	})
 }
 
-// mustGetResume は、利用者の経歴書1件を、マスタと経歴書のまとまりの経歴書1件の取得で読む。
 func mustGetResume(t *testing.T, userID uuid.UUID, resumeID string) Resume {
 	t.Helper()
 	r, err := New(Deps{Pool: testPool}).GetResume(t.Context(), userID, resumeID)
@@ -320,8 +306,6 @@ func mustGetResume(t *testing.T, userID uuid.UUID, resumeID string) Resume {
 	return r
 }
 
-// TestExportIntegration_PDFWaitsForTurn は、PDF を作っている間、同じ利用者の2つ目の PDF が部品に渡らずに待ち、
-// 同じ利用者の Markdown は待たずに出ることを確かめる。
 func TestExportIntegration_PDFWaitsForTurn(t *testing.T) {
 	loadExportFixtures(t)
 	rendering, finish := make(chan struct{}, 2), make(chan struct{})

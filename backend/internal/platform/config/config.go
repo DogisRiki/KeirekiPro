@@ -93,7 +93,7 @@ type Announcement struct {
 	PollInterval time.Duration
 }
 
-// Config は、Go 版の設定のすべてである。
+// Config は、設定のすべてである。
 type Config struct {
 	Env          Env
 	App          App
@@ -105,10 +105,8 @@ type Config struct {
 	Announcement Announcement
 }
 
-// region は、AWS のリージョンである。
 const region = "ap-northeast-1"
 
-// localstackEndpoint は、dev と test で AWS の代わりにつなぐ localstack の URL である。
 const localstackEndpoint = "http://localstack:4566"
 
 // 秘密の値の名前である。terraform の Secrets Manager の秘密の値と同じ名前にする。
@@ -236,7 +234,6 @@ func LoadDatabase(ctx context.Context, lookup Lookup) (Env, database.Options, er
 	return env, db, nil
 }
 
-// awsOptions は、環境ごとの AWS のつなぎ先を返す。
 func awsOptions(lookup Lookup, env Env) awsclient.Options {
 	return awsclient.Options{Region: region, Endpoint: getenv(lookup, "KEIREKIPRO_AWS_ENDPOINT", defaultAWSEndpoint(env))}
 }
@@ -254,7 +251,6 @@ func loadEnv(lookup Lookup) (Env, error) {
 	}
 }
 
-// defaultApp は、環境ごとの既定の値を返す。test は dev と同じにする。
 func defaultApp(env Env) App {
 	// dev と test の CORS の許す送り元は、画面に加えて、API の説明画面も許す。開発者が説明画面の「Try it out」で API を呼べるようにするためである
 	app := App{
@@ -276,7 +272,6 @@ func defaultApp(env Env) App {
 	return app
 }
 
-// defaultAnnouncement は、環境ごとの送る処理の既定の値を返す。test は dev と同じにする。
 // dev と test には SES の configuration set と結果のキューが無いので、名前を空にする。
 func defaultAnnouncement(env Env) Announcement {
 	announcement := Announcement{SendRatePerSecond: 2, PollInterval: 60 * time.Second}
@@ -287,7 +282,6 @@ func defaultAnnouncement(env Env) Announcement {
 	return announcement
 }
 
-// defaultOIDC は、外部のログインの2つの提供元の接続先の URL と scope の既定の値を返す。
 // 接続先の URL は KEIREKIPRO_OIDC_* で替えられる。
 func defaultOIDC(lookup Lookup) OIDC {
 	return OIDC{
@@ -306,7 +300,6 @@ func defaultOIDC(lookup Lookup) OIDC {
 	}
 }
 
-// loadProdConnections は、本番のデータベースと JWT の値を秘密の値から、Redis のつなぎ先を環境変数から読む。
 func loadProdConnections(ctx context.Context, secrets secretReader, lookup Lookup, cfg *Config) error {
 	var err error
 	if cfg.Database, err = loadProdDatabase(ctx, secrets); err != nil {
@@ -325,7 +318,6 @@ func loadProdConnections(ctx context.Context, secrets secretReader, lookup Looku
 	return nil
 }
 
-// loadProdDatabase は、本番のデータベースに、アプリの利用者でつなぐためのつなぎ先を、秘密の値から読む。
 func loadProdDatabase(ctx context.Context, secrets secretReader) (database.Options, error) {
 	rds, err := secrets.read(ctx, nameRDSApp, "host", "port", "database", "username", "password")
 	if err != nil {
@@ -380,7 +372,6 @@ func loadDevConnections(lookup Lookup, cfg *Config) error {
 	return nil
 }
 
-// loadDevDatabase は、dev と test のデータベースに、アプリの利用者でつなぐためのつなぎ先を、環境変数から読む。
 func loadDevDatabase(lookup Lookup) (database.Options, error) {
 	port, err := parsePort(getenv(lookup, "DB_PORT", "5432"), "DB_PORT")
 	if err != nil {
@@ -397,7 +388,7 @@ func loadDevDatabase(lookup Lookup) (database.Options, error) {
 
 // loadDevApp は、dev と test の画面の URL と CORS の許す送り元を、KEIREKIPRO_FRONTEND_BASE_URL と
 // KEIREKIPRO_CORS_ALLOWED_ORIGINS(「,」で区切った一覧)で替える。
-// 画面確認の開発サーバ(.claude/scripts/parallel/ui.sh)は、枠ごとに別のポートで画面を開き、そこから Go 版を呼ぶためである。
+// 画面確認の開発サーバ(.claude/scripts/parallel/ui.sh)は、枠ごとに別のポートで画面を開き、そこから API を呼ぶためである。
 // 本番では読まない。本番の値は defaultApp のとおりに決める。
 func loadDevApp(lookup Lookup, app *App) {
 	app.FrontendBaseURL = getenv(lookup, "KEIREKIPRO_FRONTEND_BASE_URL", app.FrontendBaseURL)
@@ -412,7 +403,6 @@ func loadDevApp(lookup Lookup, app *App) {
 	}
 }
 
-// loadOIDCClients は、外部のログインの2つの提供元のクライアントの値を、1つの秘密の値から読む。
 func loadOIDCClients(ctx context.Context, secrets secretReader, oidc *OIDC) error {
 	values, err := secrets.read(ctx, nameOIDC, "google_client_id", "google_client_secret", "github_client_id", "github_client_secret")
 	if err != nil {
@@ -423,7 +413,6 @@ func loadOIDCClients(ctx context.Context, secrets secretReader, oidc *OIDC) erro
 	return nil
 }
 
-// getenv は、環境変数を読み、無いか空なら既定の値を返す。
 // 空の値を渡す使い方が無いので、空の値は無いものと同じに扱う。
 func getenv(lookup Lookup, key, fallback string) string {
 	if value, ok := lookup(key); ok && value != "" {
@@ -432,7 +421,6 @@ func getenv(lookup Lookup, key, fallback string) string {
 	return fallback
 }
 
-// requireEnv は、keys の環境変数をすべて読む。無いか空の値があれば、その名前を書いた誤りを返す。
 func requireEnv(lookup Lookup, keys ...string) (map[string]string, error) {
 	values := make(map[string]string, len(keys))
 	for _, key := range keys {
@@ -443,7 +431,7 @@ func requireEnv(lookup Lookup, keys ...string) (map[string]string, error) {
 	return values, nil
 }
 
-// parsePort は、ポートの番号を読む。誤りには、値を書かずに name だけを書く。
+// 誤りには、値を書かずに name だけを書く。
 func parsePort(value, name string) (int, error) {
 	port, err := strconv.Atoi(value)
 	if err != nil || port < 1 || port > 65535 {
@@ -452,7 +440,6 @@ func parsePort(value, name string) (int, error) {
 	return port, nil
 }
 
-// secretReader は、Secrets Manager の秘密の値を JSON として読む。
 type secretReader struct {
 	client *secretsmanager.Client
 }
@@ -465,7 +452,6 @@ func newSecretReader(ctx context.Context, opts awsclient.Options) (secretReader,
 	return secretReader{client: clients.SecretsManager}, nil
 }
 
-// read は、秘密の値 name を読み、keys のすべてが空でない値を持つことを確かめる。
 // 誤りには、秘密の値の中身を書かない。
 func (r secretReader) read(ctx context.Context, name string, keys ...string) (map[string]string, error) {
 	out, err := r.client.GetSecretValue(ctx, &secretsmanager.GetSecretValueInput{SecretId: aws.String(name)})

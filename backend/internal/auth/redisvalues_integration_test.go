@@ -11,7 +11,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// newRedisService は、テストの Valkey につなぐ Service と、Redis に直に読み書きするクライアントを作る。
 func newRedisService(t *testing.T) (*Service, redis.UniversalClient) {
 	t.Helper()
 	client := redisstore.New(redisstore.Options{Addr: testRedisAddr})
@@ -19,7 +18,6 @@ func newRedisService(t *testing.T) (*Service, redis.UniversalClient) {
 	return New(Deps{Redis: client}), client
 }
 
-// assertTTLWithinMinute は、キーの有効な時間が0より長く1分以下であることを確かめる。
 func assertTTLWithinMinute(t *testing.T, client redis.UniversalClient, key string) {
 	t.Helper()
 	if ttl := client.TTL(t.Context(), key).Val(); ttl <= 0 || ttl > time.Minute {
@@ -27,8 +25,6 @@ func assertTTLWithinMinute(t *testing.T, client redis.UniversalClient, key strin
 	}
 }
 
-// TestRedisValues は、redisvalues.go の関数が、文字列を文字列のまま、記録を JSON にして置き、
-// 置いた値をそのまま読むことを確かめる。
 func TestRedisValues(t *testing.T) {
 	s, client := newRedisService(t)
 	ctx := t.Context()
@@ -152,7 +148,6 @@ func TestRedisValues(t *testing.T) {
 	})
 }
 
-// TestRedisValues_EncodeError は、JSON にできない記録を渡したとき、setRecord が Redis に書かずに誤りを返すことを確かめる。
 func TestRedisValues_EncodeError(t *testing.T) {
 	s, client := newRedisService(t)
 	ctx := t.Context()
@@ -166,7 +161,6 @@ func TestRedisValues_EncodeError(t *testing.T) {
 	}
 }
 
-// TestRedisValues_RedisError は、Redis に届かないとき、どの関数も誤りを返すことを確かめる。
 func TestRedisValues_RedisError(t *testing.T) {
 	client := redisstore.New(redisstore.Options{Addr: testRedisAddr})
 	if err := client.Close(); err != nil {

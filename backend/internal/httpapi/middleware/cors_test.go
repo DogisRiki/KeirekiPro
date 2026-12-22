@@ -19,10 +19,8 @@ const (
 
 var devOrigins = []string{originFrontend, originAPIDocs}
 
-// corsVary は、すべての応答に1行で付く Vary である。
 var corsVary = []string{"Origin, Access-Control-Request-Method, Access-Control-Request-Headers"}
 
-// serveCORS は、CORS の処理の後ろに、通ったかを記録する処理を置いて、要求を1つ送る。
 func serveCORS(t *testing.T, allowed []string, req *http.Request) (*httptest.ResponseRecorder, bool) {
 	t.Helper()
 	passed := false
@@ -35,7 +33,7 @@ func serveCORS(t *testing.T, allowed []string, req *http.Request) (*httptest.Res
 	return rec, passed
 }
 
-// preflight は、送り元 origin から、メソッド method を求めるプリフライトを作る。headers が空でなければ Access-Control-Request-Headers を付ける。
+// headers が空でなければ Access-Control-Request-Headers を付ける。
 func preflight(origin, method, headers string) *http.Request {
 	req := httptest.NewRequest(http.MethodOptions, "http://localhost:8081/api/resumes", nil)
 	req.Header.Set("Origin", origin)
@@ -46,7 +44,7 @@ func preflight(origin, method, headers string) *http.Request {
 	return req
 }
 
-// assertHeaders は、want の各ヘッダの値を確かめる。値が空なら、そのヘッダが無いことを確かめる。
+// 値が空なら、そのヘッダが無いことを確かめる。
 func assertHeaders(t *testing.T, rec *httptest.ResponseRecorder, want map[string]string) {
 	t.Helper()
 	if got := rec.Header().Values("Vary"); !slices.Equal(got, corsVary) {
@@ -63,7 +61,6 @@ func assertHeaders(t *testing.T, rec *httptest.ResponseRecorder, want map[string
 	}
 }
 
-// assertCORSRejected は、403 と、application/json の「アクセス権限がありません。」で答え、後ろの処理に渡さなかったことを確かめる。
 func assertCORSRejected(t *testing.T, rec *httptest.ResponseRecorder, passed bool) {
 	t.Helper()
 	if passed {
@@ -82,8 +79,6 @@ func assertCORSRejected(t *testing.T, rec *httptest.ResponseRecorder, passed boo
 	})
 }
 
-// 許す送り元のプリフライトに、200 と4つのヘッダで答え、Access-Control-Expose-Headers と Access-Control-Max-Age を付けず、後ろの処理に渡さないことを確かめる。
-// Access-Control-Allow-Headers は、求められたヘッダの値をそのまま返す。
 func TestCORS_PreflightAllowed(t *testing.T) {
 	for _, origin := range devOrigins {
 		t.Run(origin, func(t *testing.T) {
@@ -106,7 +101,6 @@ func TestCORS_PreflightAllowed(t *testing.T) {
 	}
 }
 
-// Access-Control-Request-Headers の無いプリフライトに、Access-Control-Allow-Headers を付けないことを確かめる。
 func TestCORS_PreflightWithoutRequestHeaders(t *testing.T) {
 	rec, passed := serveCORS(t, devOrigins, preflight(originAPIDocs, http.MethodPost, ""))
 	if passed || rec.Code != http.StatusOK {
@@ -118,7 +112,6 @@ func TestCORS_PreflightWithoutRequestHeaders(t *testing.T) {
 	})
 }
 
-// 許す6つのメソッドのほかのメソッドのプリフライトに、403 で答えることを確かめる。
 func TestCORS_PreflightMethodNotAllowed(t *testing.T) {
 	for _, method := range []string{http.MethodTrace, http.MethodHead, "post"} {
 		t.Run(method, func(t *testing.T) {
@@ -128,7 +121,6 @@ func TestCORS_PreflightMethodNotAllowed(t *testing.T) {
 	}
 }
 
-// 許さない送り元からの要求に、プリフライトかどうかによらず、403 で答えることを確かめる。
 func TestCORS_OriginNotAllowed(t *testing.T) {
 	t.Run("プリフライト", func(t *testing.T) {
 		rec, passed := serveCORS(t, devOrigins, preflight(originEvil, http.MethodPost, ""))
@@ -148,7 +140,6 @@ func TestCORS_OriginNotAllowed(t *testing.T) {
 	})
 }
 
-// プリフライトでない要求に、3つのヘッダを付けて後ろの処理に渡すことを確かめる。
 func TestCORS_ActualRequestHeaders(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "http://localhost:8081/api/resumes", nil)
 	req.Header.Set("Origin", originAPIDocs)
@@ -165,8 +156,6 @@ func TestCORS_ActualRequestHeaders(t *testing.T) {
 	})
 }
 
-// 許す送り元からのプリフライトでない HEAD に 403 で答え、
-// GET には Access-Control-Allow-Origin を付けて後ろの処理に渡すことを確かめる。
 func TestCORS_ActualRequestMethod(t *testing.T) {
 	t.Run("HEAD", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodHead, "http://localhost:8081/healthz", nil)
@@ -185,7 +174,6 @@ func TestCORS_ActualRequestMethod(t *testing.T) {
 	})
 }
 
-// Origin の無い要求と、Origin が要求の宛先と同じ送り元の要求に、Vary だけを付けて後ろの処理に渡すことを確かめる。
 func TestCORS_NoOriginOnlyVary(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -214,7 +202,6 @@ func TestCORS_NoOriginOnlyVary(t *testing.T) {
 	}
 }
 
-// 本番の設定で、方式が http に見える書き込みの要求に Origin: https://app.keirekipro.click を付けると、後ろの処理に渡すことを確かめる。
 // 本番では ALB が TLS を終えるので、アプリが受ける要求の方式は http になり、画面からの要求も CORS の要求として扱われる。
 func TestCORS_ProdWriteFromAppOrigin(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "http://app.keirekipro.click/api/resumes", nil)

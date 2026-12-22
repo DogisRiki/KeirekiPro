@@ -5,19 +5,12 @@ import { Box, Typography } from "@mui/material";
 import { Link } from "@/components/ui";
 
 export interface PasswordStatusBoxProps {
-    // 設定状態ラベル
     statusLabel: string;
-    // ナビゲーションメッセージ
     navigationMessage: string;
-    // 警告フラグ
     isWarning: boolean;
-    // 遷移先パス
     linkPath: string;
 }
 
-/**
- * パスワードとメールアドレスの設定状況を示すステータスボックス
- */
 export const PasswordStatusBox = ({ statusLabel, navigationMessage, isWarning, linkPath }: PasswordStatusBoxProps) => {
     // 「こちら」で分割してリンク挿入
     const [prefix, suffix] = navigationMessage.split("こちら");

@@ -17,14 +17,11 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/authctx"
 )
 
-// noticeUserID は、お知らせの受け口のテストでログインしている利用者の ID である。
 var noticeUserID = uuid.MustParse("7d6c5b4a-3928-4170-8e6f-5d4c3b2a1908")
 
-// sampleNoticeID は、お知らせの受け口のテストのお知らせの ID である。
 var sampleNoticeID = uuid.MustParse("2a19087f-6e5d-4c3b-9a29-1807f6e5d4c3")
 
-// noticeServer は、ログインを求める段とお知らせの処理 svc をつないだ HTTP の受け口を作る。loggedIn が真なら、
-// 役割を持たない noticeUserID がログインした状態にし、偽ならログインしていない状態にする。
+// loggedIn が真なら、役割を持たない noticeUserID がログインした状態にし、偽ならログインしていない状態にする。
 func noticeServer(svc AnnouncementService, loggedIn bool) http.Handler {
 	identify := func(next http.Handler) http.Handler { return next }
 	if loggedIn {
@@ -42,7 +39,6 @@ func noticeServer(svc AnnouncementService, loggedIn bool) http.Handler {
 	})
 }
 
-// noticeOperations は、ログインの要るお知らせの4つの操作である。
 func noticeOperations() []adminOperation {
 	id, user := sampleNoticeID.String(), noticeUserID.String()
 	return []adminOperation{
@@ -53,8 +49,6 @@ func noticeOperations() []adminOperation {
 	}
 }
 
-// /api/public/notices は、ログインしていない人にも答え、読んだ記録の処理を呼ばないことを確かめる(要件10の受入基準7)。
-// /api/notices の下は、ログインしていない人には 401 で、処理を呼ばない。
 func TestNotices_PublicWithoutLogin(t *testing.T) {
 	sent := time.Date(2027, 3, 31, 1, 2, 3, 0, time.UTC)
 	svc := &fakeAnnouncements{public: []announcement.Notice{{
@@ -77,7 +71,6 @@ func TestNotices_PublicWithoutLogin(t *testing.T) {
 	}
 }
 
-// ログインしている利用者のお知らせの各操作は、その利用者の ID で処理を1つだけ呼び、決まった状態の番号で答えることを確かめる。
 func TestNotices_Operations(t *testing.T) {
 	for _, op := range noticeOperations() {
 		svc := &fakeAnnouncements{}
@@ -88,7 +81,6 @@ func TestNotices_Operations(t *testing.T) {
 	}
 }
 
-// GET /api/notices/{noticeId} は、中身を読む処理だけを呼び、読んだ記録の処理を呼ばないことを確かめる(要件10の受入基準3)。
 // 読んだ記録は POST /api/notices/{noticeId}/read が、ログインしている利用者で残す。
 func TestNotices_GetDoesNotMarkRead(t *testing.T) {
 	id := sampleNoticeID.String()
@@ -107,7 +99,6 @@ func TestNotices_GetDoesNotMarkRead(t *testing.T) {
 	}
 }
 
-// 利用者に出せないお知らせは、中身を読む操作も読んだ記録の操作も 404 で答えることを確かめる(要件10の受入基準2)。
 func TestNotices_NotFound(t *testing.T) {
 	notFound := &announcement.Error{Status: http.StatusNotFound, Message: "お知らせが見つかりません。"}
 	id := sampleNoticeID.String()
@@ -124,7 +115,6 @@ func TestNotices_NotFound(t *testing.T) {
 	}
 }
 
-// お知らせの一覧は page と size を省くと0と20で処理を呼び、範囲の外なら処理を呼ばずに 400 で答えることを確かめる。
 func TestNotices_PageParams(t *testing.T) {
 	user := noticeUserID.String()
 	for _, tc := range []struct {
@@ -151,7 +141,6 @@ func TestNotices_PageParams(t *testing.T) {
 	}
 }
 
-// お知らせの一覧と読んでいない数と中身を、答えの本文の形に詰め替え、日時に +09:00 を付けることを確かめる。
 func TestNotices_ResponseBodies(t *testing.T) {
 	id, other := sampleNoticeID, uuid.MustParse("3b2a1908-7f6e-4d4c-8b3a-29180f7e6d5c")
 	sent := time.Date(2027, 3, 31, 1, 2, 3, 0, time.UTC)
@@ -193,7 +182,6 @@ func TestNotices_ResponseBodies(t *testing.T) {
 	}
 }
 
-// Service が想定外の誤りを返したときは、お知らせのどの操作も 500 で答えることを確かめる。
 func TestNotices_UnexpectedErrors(t *testing.T) {
 	ops := append(noticeOperations(), adminOperation{http.MethodGet, "/api/public/notices", "", http.StatusOK, []string{"PublicNotices()"}})
 	for _, op := range ops {
@@ -209,8 +197,6 @@ func TestNotices_UnexpectedErrors(t *testing.T) {
 	}
 }
 
-// ログインした利用者の ID が context に無いときは、ログインの要るお知らせの操作が、処理を呼ばずに errNoLoginUser を
-// 返すことを確かめる。
 func TestNotices_NoLoginUser(t *testing.T) {
 	svc := &fakeAnnouncements{}
 	h := newAnnouncementHandlers(svc)

@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// fakeDB は、受けた SQL を記録し、決めた誤りを返す。
 type fakeDB struct {
 	err  error
 	sqls []string
@@ -20,7 +19,6 @@ func (f *fakeDB) Exec(_ context.Context, sql string, _ ...any) (pgconn.CommandTa
 	return pgconn.CommandTag{}, f.err
 }
 
-// 生きているかの確認が、データベースに SELECT 1 を送り、通れば UP、通らなければ DOWN を返すことを確かめる。
 func TestHealth_UpAndDown(t *testing.T) {
 	for _, path := range []string{"/healthz"} {
 		t.Run(path+" UP", func(t *testing.T) {
@@ -51,7 +49,6 @@ func TestHealth_UpAndDown(t *testing.T) {
 	})
 }
 
-// 生きているかの確認を /healthz だけで受け、/actuator/health に 404 を返すことを確かめる。
 func TestHealth_ActuatorPathRemoved(t *testing.T) {
 	db := &fakeDB{}
 	handler, _ := server(nil, db)

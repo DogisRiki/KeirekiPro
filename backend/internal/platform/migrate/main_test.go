@@ -22,13 +22,11 @@ const postgresImage = "postgres:17.11-alpine"
 var (
 	// adminPool は、テストごとのデータベースを作るための接続である。
 	adminPool *pgxpool.Pool
-	// baseConfig は、テストの Postgres への接続の設定である。テストごとに、データベースの名前だけを替えて使う。
-	baseConfig *pgxpool.Config
-	// databaseSeq は、テストごとのデータベースの名前に付ける番号である。
+	// テストごとに、データベースの名前だけを替えて使う。
+	baseConfig  *pgxpool.Config
 	databaseSeq atomic.Int64
 )
 
-// TestMain は、テストの全体で1つの Postgres のコンテナを動かす。
 // Docker が無いときは、テストを飛ばさずに失敗させる。
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
@@ -70,7 +68,6 @@ func runTests(m *testing.M) int {
 	return m.Run()
 }
 
-// newDatabase は、テストのための空のデータベースを作り、そこへの接続を返す。
 func newDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	name := fmt.Sprintf("test_%d", databaseSeq.Add(1))
@@ -87,7 +84,6 @@ func newDatabase(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// migrationFS は、backend のモジュールに埋め込んだ V1〜V8 のマイグレーションのファイルを返す。
 func migrationFS(t *testing.T) fs.FS {
 	t.Helper()
 	files, err := backend.Migrations()
@@ -109,7 +105,7 @@ var flywayHistory = []historyFixture{
 	{rank: 7, version: "7", description: "add email verification columns", typ: "SQL", script: "V7__add_email_verification_columns.sql", checksum: int64(1678842263), success: true},
 }
 
-// historyFixture は、テストが flyway_schema_history に書く1行である。checksum は、int64 か、NULL を表す nil である。
+// checksum は、int64 か、NULL を表す nil である。
 type historyFixture struct {
 	rank        int
 	version     string
@@ -137,7 +133,6 @@ const flywayCreateTable = `CREATE TABLE "flyway_schema_history" (
 ALTER TABLE "flyway_schema_history" ADD CONSTRAINT "flyway_schema_history_pk" PRIMARY KEY ("installed_rank");
 CREATE INDEX "flyway_schema_history_s_idx" ON "flyway_schema_history" ("success");`
 
-// writeFlywayHistory は、Flyway が書いた形の履歴の表を作り、rows を書く。
 func writeFlywayHistory(t *testing.T, pool *pgxpool.Pool, rows []historyFixture) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), flywayCreateTable); err != nil {
@@ -154,7 +149,6 @@ func writeFlywayHistory(t *testing.T, pool *pgxpool.Pool, rows []historyFixture)
 	}
 }
 
-// readHistoryRows は、履歴の表のすべての行を、列を | でつないだ文字列にして installed_rank の順に返す。
 func readHistoryRows(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 	rows, err := pool.Query(t.Context(), `SELECT concat_ws('|', installed_rank, coalesce(version, ''), description, type, script,
@@ -170,7 +164,6 @@ func readHistoryRows(t *testing.T, pool *pgxpool.Pool) []string {
 	return lines
 }
 
-// tableExists は、名前の表がデータベースにあるかを返す。
 func tableExists(t *testing.T, pool *pgxpool.Pool, name string) bool {
 	t.Helper()
 	var exists bool

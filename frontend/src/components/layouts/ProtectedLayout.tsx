@@ -13,7 +13,6 @@ interface ProtectedNavigationState {
 }
 
 /**
- * ログイン時のみアクセス可能な画面の共通レイアウト。
  * ログインが終わったら、次の画面に移るのを待たずに中身を外し、画面が持つ入力とデータも消す
  */
 export const ProtectedLayout = () => {
@@ -43,9 +42,6 @@ export const ProtectedLayout = () => {
 
     useGoogleAnalytics();
 
-    /**
-     * ホームへ遷移
-     */
     const handleLogoClick = () => {
         navigate(paths.resume.list);
     };

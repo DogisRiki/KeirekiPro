@@ -3,7 +3,6 @@ import { Chip, type ChipProps } from "@mui/material";
 import { STATUS_LABELS } from "@/features/admin";
 import type { AnnouncementProgress, AnnouncementStatus } from "@/lib/api/generated/keirekiProAPI.schemas";
 
-/** 状態ごとの色 */
 const STATUS_COLORS: Record<AnnouncementStatus, ChipProps["color"]> = {
     scheduled: "info",
     sending: "warning",
@@ -17,9 +16,6 @@ interface AnnouncementStatusChipProps {
     progress?: AnnouncementProgress | null;
 }
 
-/**
- * 送信の状態の札
- */
 export const AnnouncementStatusChip = ({ status, progress }: AnnouncementStatusChipProps) => {
     const label =
         status === "sending" && progress

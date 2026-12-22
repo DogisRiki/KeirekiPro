@@ -2,9 +2,6 @@ import { Box, Typography } from "@mui/material";
 
 import { Button } from "@/components/ui";
 
-/**
- * 500サーバーエラー
- */
 export const ServerError = () => {
     return (
         <Box
@@ -25,7 +22,6 @@ export const ServerError = () => {
             </Typography>
             <Button
                 onClick={() => {
-                    // 前のページに戻る
                     window.history.back();
                 }}
             >

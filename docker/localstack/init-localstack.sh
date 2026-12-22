@@ -8,35 +8,26 @@ export AWS_ACCESS_KEY_ID=dummy
 export AWS_SECRET_ACCESS_KEY=dummy
 export AWS_DEFAULT_REGION=ap-northeast-1
 
-# -----------------------------------------------------------------------------
-# Secrets Manager
-# -----------------------------------------------------------------------------
 echo "Setting secrets in Secrets Manager..."
 
-# RDS接続情報(アプリ用の利用者)
 aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \
     secretsmanager create-secret \
     --name "keirekipro/rds-app" \
     --secret-string '{"host":"db","port":"5432","database":"keireki_pro","username":"keirekipro_app","password":"keirekipro_app"}' \
     || echo "Secret keirekipro/rds-app already exists. Skipping."
 
-# JWT署名鍵
 aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \
     secretsmanager create-secret \
     --name "keirekipro/jwt" \
     --secret-string '{"jwt-secret":"vh8JBWqYFC2mJwZ4XD9pE7TKq3mN5RxS2HnUcL7VfAy"}' \
     || echo "Secret keirekipro/jwt already exists. Skipping."
 
-# 外部のログイン(Google と GitHub)
 aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \
     secretsmanager create-secret \
     --name "keirekipro/oidc" \
     --secret-string "{\"google_client_id\":\"${GOOGLE_CLIENT_ID}\",\"google_client_secret\":\"${GOOGLE_CLIENT_SECRET}\",\"github_client_id\":\"${GITHUB_CLIENT_ID}\",\"github_client_secret\":\"${GITHUB_CLIENT_SECRET}\"}" \
     || echo "Secret keirekipro/oidc already exists. Skipping."
 
-# -----------------------------------------------------------------------------
-# SES
-# -----------------------------------------------------------------------------
 echo "Registering SES sender identity..."
 
 aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \
@@ -44,9 +35,6 @@ aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \
     --email-address no-reply@keirekipro.click \
     || echo "SES identity already exists or failed."
 
-# -----------------------------------------------------------------------------
-# S3
-# -----------------------------------------------------------------------------
 echo "Checking and creating S3 bucket..."
 
 if ! aws --endpoint-url=http://localhost:4566 --region ap-northeast-1 \

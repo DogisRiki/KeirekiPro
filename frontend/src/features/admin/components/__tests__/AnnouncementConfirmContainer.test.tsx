@@ -4,7 +4,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -34,10 +33,8 @@ import {
     taro,
 } from "./confirmTestData";
 
-/** 送った記録の中身の画面の代わり */
 const DetailStub = () => <div>配信詳細 {useParams().id}</div>;
 
-/** 配信詳細の画面が受け取った location.state を出す */
 const DetailStateView = () => <div>配信詳細の state {JSON.stringify(useLocation().state)}</div>;
 
 const renderConfirm = () =>
@@ -50,7 +47,7 @@ const renderConfirm = () =>
         { route: "/admin/announcements/confirm" },
     );
 
-/** 履歴を1つ戻るボタン。ブラウザの戻るの代わり */
+/** ブラウザの戻るの代わり */
 const HistoryBack = () => {
     const navigate = useNavigate();
     return <button onClick={() => navigate(-1)}>履歴を戻る</button>;
@@ -99,26 +96,21 @@ const renderFromCompose = (composeOpenedDirectly = false) =>
         { route: composeOpenedDirectly ? "/admin/announcements/new" : "/admin/announcements" },
     );
 
-/** 書きかけに欄を入れる */
 const presetDraft = (partial: Partial<AnnouncementDraft>) => {
     useAnnouncementDraftStore.getState().replaceDraft(partial);
 };
 
-/** 枠の見出しから、その枠を取る */
 const section = (title: string) =>
     screen.getByRole("heading", { name: title, level: 2 }).closest(".MuiPaper-root") as HTMLElement;
 
-/** 人数の箱の名前から、その箱の文を取る */
 const countText = (label: string) => within(section("配信対象数")).getByText(label).parentElement?.textContent;
 
-/** 表の項目の名前から、その行の中身を取る */
 const rowValue = (tableName: string, name: string) =>
     within(screen.getByRole("table", { name: tableName }))
         .getByRole("rowheader", { name })
         .closest("tr")
         ?.querySelector("td")?.textContent;
 
-/** 送る前の人数の要求の本文 */
 const previewBodies = () =>
     readRequests(protectedFetch, "POST")
         .filter((request) => request.url === "/api/admin/announcements/preview")
@@ -127,7 +119,6 @@ const previewBodies = () =>
 const createRequests = () =>
     readRequests(protectedFetch, "POST").filter((request) => request.url === "/api/admin/announcements");
 
-/** 書きかけから作る送信の入力 */
 const expectedInput = () => {
     const draft = useAnnouncementDraftStore.getState().draft;
     if (!isReadyDraft(draft)) throw new Error("書きかけが送れる形になっていません");
@@ -151,7 +142,6 @@ describe("AnnouncementConfirmContainer", () => {
         const input = expectedInput();
         const { user } = renderConfirm();
 
-        // 開いて人数と見本が出ても、送信の要求はまだ送らない
         expect(await screen.findByText("山田 太郎 様へのお知らせ")).toBeInTheDocument();
         expect(createRequests()).toHaveLength(0);
 
@@ -159,7 +149,6 @@ describe("AnnouncementConfirmContainer", () => {
 
         expect(await screen.findByText("配信詳細 ann-9")).toBeInTheDocument();
         expect(createRequests()).toEqual([expect.objectContaining({ body: input })]);
-        // 送信を作ったあとは書きかけを空にする
         expect(useAnnouncementDraftStore.getState().draft).toEqual(initialAnnouncementDraft);
     });
 
@@ -180,7 +169,6 @@ describe("AnnouncementConfirmContainer", () => {
         expect(
             screen.getByText("予約配信のため、実際の配信数は配信開始時点で変わる場合があります。"),
         ).toBeInTheDocument();
-        // 開いたときに、書きかけから作った入力で人数を数える
         expect(previewBodies()[0]).toEqual(expectedInput());
         expect(rowValue("配信内容", "配信方法")).toBe("メールとお知らせ");
         expect(rowValue("配信内容", "種別")).toBe("サービス終了のお知らせ");
@@ -307,7 +295,6 @@ describe("AnnouncementConfirmContainer", () => {
                 body: { purpose: "SERVICE_END", mail: { subject: "件名", body: "本文", important: true } },
             }),
         ]);
-        // テストのメールでは送信を作らない
         expect(createRequests()).toHaveLength(0);
     });
 
@@ -357,7 +344,6 @@ describe("AnnouncementConfirmContainer", () => {
         renderConfirm();
 
         expect(await screen.findByText("新規配信の画面")).toBeInTheDocument();
-        // 送る前の人数も見本も取らない
         expect(readRequests(protectedFetch, "POST")).toHaveLength(0);
     });
 
@@ -417,7 +403,6 @@ describe("AnnouncementConfirmContainer", () => {
         const { user } = renderFromCompose();
 
         await user.click(await screen.findByRole("link", { name: "新規配信へ" }));
-        // 新規配信の画面から確認の画面に移り、戻るを押す
         await user.click(await screen.findByRole("link", { name: "確認画面へ" }));
         await user.click(await screen.findByRole("button", { name: "戻る" }));
         expect(await screen.findByText("新規配信の画面")).toBeInTheDocument();
@@ -426,7 +411,6 @@ describe("AnnouncementConfirmContainer", () => {
         await user.click(screen.getByRole("button", { name: "履歴を戻る" }));
         expect(await screen.findByText("配信履歴の画面")).toBeInTheDocument();
 
-        // もう一度確認の画面へ移って配信し、配信詳細で戻るを押すと、新規配信の画面の前の配信履歴の画面に戻る
         await user.click(screen.getByRole("link", { name: "新規配信へ" }));
         await user.click(await screen.findByRole("link", { name: "確認画面へ" }));
         await user.click(await screen.findByRole("button", { name: "配信する" }));

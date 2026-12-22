@@ -60,7 +60,6 @@ func comparePeriodDesc(a, b Period) int {
 	return cmp.Or(compareEndDateDesc(a.EndDate, b.EndDate), compareYearMonth(b.StartDate, a.StartDate))
 }
 
-// compareEndDateDesc は、終了の年月を新しい順に比べる。終了の年月が無いほうを後ろにする。
 func compareEndDateDesc(a, b *YearMonth) int {
 	switch {
 	case a == nil && b == nil:
@@ -73,7 +72,6 @@ func compareEndDateDesc(a, b *YearMonth) int {
 	return compareYearMonth(*b, *a)
 }
 
-// compareYearMonth は、年月 a が b より前なら負の数を、後なら正の数を、同じなら0を返す。
 func compareYearMonth(a, b YearMonth) int {
 	return cmp.Or(cmp.Compare(a.Year, b.Year), cmp.Compare(a.Month, b.Month))
 }

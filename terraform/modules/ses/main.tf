@@ -1,4 +1,3 @@
-# SES Configuration Set
 resource "aws_ses_configuration_set" "main" {
   name = "${var.project_name}-config-set"
 
@@ -11,7 +10,6 @@ data "aws_cloudwatch_event_bus" "default" {
   name = "default"
 }
 
-# configuration set の送った結果(届いた・戻った・断られた)を既定のバスに送る
 resource "aws_sesv2_configuration_set_event_destination" "eventbridge" {
   configuration_set_name = aws_ses_configuration_set.main.name
   event_destination_name = "eventbridge"
@@ -37,7 +35,6 @@ resource "aws_sqs_queue" "ses_events_dlq" {
   }
 }
 
-# アプリが読む、SES の送った結果のキュー
 resource "aws_sqs_queue" "ses_events" {
   name                       = "${var.project_name}-ses-events"
   sqs_managed_sse_enabled    = true
@@ -84,7 +81,6 @@ resource "aws_cloudwatch_event_target" "ses_events" {
   arn            = aws_sqs_queue.ses_events.arn
 }
 
-# EventBridge の規則だけに、キューへの書き込みを許す
 resource "aws_sqs_queue_policy" "ses_events" {
   queue_url = aws_sqs_queue.ses_events.id
 
@@ -107,7 +103,6 @@ resource "aws_sqs_queue_policy" "ses_events" {
   })
 }
 
-# 消せなかった結果が1件でもキューに残ったら知らせる
 resource "aws_cloudwatch_metric_alarm" "ses_events_dlq" {
   alarm_name          = "${var.project_name}-ses-events-dlq"
   comparison_operator = "GreaterThanOrEqualToThreshold"

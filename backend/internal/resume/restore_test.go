@@ -9,10 +9,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// restoreUser は、戻しのテストの、要求を送った利用者である。
 var restoreUser = uuid.MustParse("00000000-0000-4000-8000-000000000001")
 
-// validRestore は、戻しで確かめる値の決まりをすべて満たす、6つの欄に1件ずつ項目を持つ戻しの経歴書を返す。
 func validRestore() *rsResume {
 	return &rsResume{
 		Name: ptr("戻す経歴書"), Date: dt(2026, 1, 2), LastName: ptr("山田"), FirstName: ptr("太郎"),
@@ -34,24 +32,20 @@ func validRestore() *rsResume {
 	}
 }
 
-// ym は、値のある年月の欄を返す。
 func ym(year, month int) jsonYearMonth {
 	return jsonYearMonth{Value: YearMonth{year, time.Month(month)}, Present: true}
 }
 
-// dt は、値のある日付の欄を返す。
 func dt(year, month, day int) jsonDate {
 	return jsonDate{Value: Date{year, time.Month(month), day}, Present: true}
 }
 
-// emptyStacks は、35の小分類をすべて空の並びにした技術スタックを返す。
 func emptyStacks() TechStack {
 	var t TechStack
 	fillEmptyStacks(&t)
 	return t
 }
 
-// restoredIDs は、経歴書 r と6つの欄の項目の ID を集める。
 func restoredIDs(r Resume) []uuid.UUID {
 	ids := []uuid.UUID{r.ID}
 	for _, e := range r.Careers {
@@ -75,7 +69,7 @@ func restoredIDs(r Resume) []uuid.UUID {
 	return ids
 }
 
-// withoutIDs は、経歴書 r と6つの欄の項目の ID を uuid.Nil にした経歴書を返す。ID は戻すたびに新しく決まるので、比べる前に消す。
+// ID は戻すたびに新しく決まるので、比べる前に消す。
 func withoutIDs(r Resume) Resume {
 	r.ID = uuid.Nil
 	for i := range r.Careers {
@@ -99,8 +93,7 @@ func withoutIDs(r Resume) Resume {
 	return r
 }
 
-// TestBuildRestored_Rules は、buildRestored が、Service の戻しの節の値の決まりのそれぞれで、決まりを満たす値と満たさない値を
-// 分けることを確かめる(要件4の受入基準5)。長さは UTF-16 の単位で数える。
+// 長さは UTF-16 の単位で数える。
 func TestBuildRestored_Rules(t *testing.T) {
 	t.Run("決まりを満たす経歴書は、利用者と新しい ID を付けて値をそのまま写す", func(t *testing.T) {
 		got, ok := buildRestored(validRestore(), restoreUser)
@@ -139,7 +132,6 @@ func TestBuildRestored_Rules(t *testing.T) {
 		mutate func(r *rsResume)
 		ok     bool
 	}{
-		// 経歴書の名前(ResumeName)
 		{"名前の無い経歴書", func(r *rsResume) { r.Name = nil }, false},
 		{"空白だけの名前", func(r *rsResume) { r.Name = ptr(" \t　") }, false},
 		{"50文字の名前", func(r *rsResume) { r.Name = ptr(strings.Repeat("あ", 50)) }, true},
@@ -155,9 +147,7 @@ func TestBuildRestored_Rules(t *testing.T) {
 		{"情報の区切りの制御の字だけの名前", func(r *rsResume) { r.Name = ptr("\u001c") }, true},
 		{". で始まる名前", func(r *rsResume) { r.Name = ptr(".経歴書") }, false},
 		{". で終わる名前", func(r *rsResume) { r.Name = ptr("経歴書.") }, false},
-		// 日付
 		{"日付の無い経歴書", func(r *rsResume) { r.Date = jsonDate{} }, false},
-		// 氏名(FullName)
 		{"姓だけの経歴書", func(r *rsResume) { r.FirstName = nil }, false},
 		{"名だけの経歴書", func(r *rsResume) { r.LastName = nil }, false},
 		{"名が空白だけの経歴書", func(r *rsResume) { r.FirstName = ptr("  ") }, false},
@@ -166,7 +156,6 @@ func TestBuildRestored_Rules(t *testing.T) {
 		{"10文字を超える名", func(r *rsResume) { r.FirstName = ptr(strings.Repeat("a", 11)) }, false},
 		{"使えない字を含む姓", func(r *rsResume) { r.LastName = ptr("山田1") }, false},
 		{"使えない字を含む名", func(r *rsResume) { r.FirstName = ptr("太郎�") }, false},
-		// 職歴(CompanyName と Period)
 		{"会社の名前の無い職歴", func(r *rsResume) { r.Careers[0].CompanyName = nil }, false},
 		{"会社の名前が空白だけの職歴", func(r *rsResume) { r.Careers[0].CompanyName = ptr(" ") }, false},
 		{"会社の名前が50文字を超える職歴", func(r *rsResume) { r.Careers[0].CompanyName = ptr(strings.Repeat("社", 51)) }, false},
@@ -176,7 +165,6 @@ func TestBuildRestored_Rules(t *testing.T) {
 		{"始まりの年月と同じ終わりの年月", func(r *rsResume) { r.Careers[0].EndDate = ym(2010, 4) }, true},
 		{"続いているのに終わりの年月がある職歴", func(r *rsResume) { r.Careers[0].Active = true }, false},
 		{"続いていて終わりの年月の無い職歴", func(r *rsResume) { r.Careers[0].Active, r.Careers[0].EndDate = true, jsonYearMonth{} }, true},
-		// プロジェクト(Project と CompanyName と Period)
 		{"会社の名前の無いプロジェクト", func(r *rsResume) { r.Projects[0].CompanyName = nil }, false},
 		{"始まりの年月の無いプロジェクト", func(r *rsResume) { r.Projects[0].StartDate = jsonYearMonth{} }, false},
 		{"続いているのに終わりの年月があるプロジェクト", func(r *rsResume) { r.Projects[0].EndDate = ym(2012, 1) }, false},
@@ -194,11 +182,9 @@ func TestBuildRestored_Rules(t *testing.T) {
 		{"役割が1000文字を超えるプロジェクト", func(r *rsResume) { r.Projects[0].Role = ptr(strings.Repeat("役", 1001)) }, false},
 		{"成果が空白だけのプロジェクト", func(r *rsResume) { r.Projects[0].Achievement = ptr(" ") }, false},
 		{"成果が1000文字を超えるプロジェクト", func(r *rsResume) { r.Projects[0].Achievement = ptr(strings.Repeat("成", 1001)) }, false},
-		// 資格(Certification)
 		{"名前の無い資格", func(r *rsResume) { r.Certifications[0].Name = nil }, false},
 		{"名前が50文字を超える資格", func(r *rsResume) { r.Certifications[0].Name = ptr(strings.Repeat("資", 51)) }, false},
 		{"年月の無い資格", func(r *rsResume) { r.Certifications[0].Date = jsonYearMonth{} }, false},
-		// ポートフォリオ(Portfolio と Link)
 		{"名前の無いポートフォリオ", func(r *rsResume) { r.Portfolios[0].Name = nil }, false},
 		{"名前が50文字を超えるポートフォリオ", func(r *rsResume) { r.Portfolios[0].Name = ptr(strings.Repeat("作", 51)) }, false},
 		{"概要の無いポートフォリオ", func(r *rsResume) { r.Portfolios[0].Overview = nil }, false},
@@ -215,12 +201,10 @@ func TestBuildRestored_Rules(t *testing.T) {
 		{"url: を前に付けたリンク", func(r *rsResume) { r.Portfolios[0].Link = ptr("url:https://example.com") }, true},
 		{"大文字の HTTPS のリンク", func(r *rsResume) { r.Portfolios[0].Link = ptr("HTTPS://example.com") }, true},
 		{"ホストの無い https のリンク", func(r *rsResume) { r.Portfolios[0].Link = ptr("https:x") }, true},
-		// SNS(SnsPlatform と Link)
 		{"名前の無い SNS", func(r *rsResume) { r.SnsPlatforms[0].Name = nil }, false},
 		{"名前が50文字を超える SNS", func(r *rsResume) { r.SnsPlatforms[0].Name = ptr(strings.Repeat("s", 51)) }, false},
 		{"https でないリンクの SNS", func(r *rsResume) { r.SnsPlatforms[0].Link = ptr("ftp://example.com") }, false},
 		{"リンクの無い SNS", func(r *rsResume) { r.SnsPlatforms[0].Link = nil }, false},
-		// 自己PR(SelfPromotion)
 		{"題の無い自己PR", func(r *rsResume) { r.SelfPromotions[0].Title = nil }, false},
 		{"題が50文字を超える自己PR", func(r *rsResume) { r.SelfPromotions[0].Title = ptr(strings.Repeat("題", 51)) }, false},
 		{"中身が空白だけの自己PR", func(r *rsResume) { r.SelfPromotions[0].Content = ptr(" ") }, false},
@@ -237,8 +221,8 @@ func TestBuildRestored_Rules(t *testing.T) {
 	}
 }
 
-// TestBuildRestored_LaxRules は、利用者が画面で保存するときの決まりのうち、戻しが確かめない4つの決まりに当たる値を、
-// buildRestored が断らないことを確かめる(要件4の受入基準5)。
+// 利用者が画面で保存するときの決まりのうち、戻しが確かめない4つの決まりに当たる値を、
+// buildRestored が断らないことを確かめる。
 func TestBuildRestored_LaxRules(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -268,8 +252,6 @@ func TestBuildRestored_LaxRules(t *testing.T) {
 	}
 }
 
-// TestBuildRestored_Limits は、6つの欄の項目の数、リンクの長さ、技術スタックの名前の数と長さが、上限ちょうどの経歴書を
-// buildRestored が戻し、上限を1つ超える経歴書を断ることを確かめる。
 func TestBuildRestored_Limits(t *testing.T) {
 	const linkPrefix = "https://example.com/"
 	link := func(n int) *string { return ptr(linkPrefix + strings.Repeat("a", n-len(linkPrefix))) }
@@ -317,7 +299,6 @@ func stackOf(n int, name string) TechStack {
 	return t
 }
 
-// repeatEntry は、項目 e を n 個並べた並びを返す。
 func repeatEntry[E any](e *E, n int) []*E {
 	out := make([]*E, n)
 	for i := range out {
@@ -327,8 +308,6 @@ func repeatEntry[E any](e *E, n int) []*E {
 	return out
 }
 
-// TestBuildRestored_Defaults は、ファイルの中に無い欄と値を、buildRestored が補うことを確かめる(要件2の受入基準2)。
-// 本文は readRestoreFile で読み、読んだ経歴書を buildRestored に渡す。
 func TestBuildRestored_Defaults(t *testing.T) {
 	restore := func(t *testing.T, resume string) Resume {
 		t.Helper()
@@ -392,8 +371,6 @@ func TestBuildRestored_Defaults(t *testing.T) {
 	})
 }
 
-// TestBuildRestored_SortsEntries は、buildRestored が、6つの欄の項目を、経歴書を読み出すときと同じ sortEntries の順に並べることを
-// 確かめる(要件2の受入基準1)。
 func TestBuildRestored_SortsEntries(t *testing.T) {
 	r := validRestore()
 	career := func(name string, start, end jsonYearMonth) *rsCareer {

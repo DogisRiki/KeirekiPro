@@ -4,25 +4,18 @@ import { handleApiError } from "@/lib/apiErrorHandler";
 import { readXsrfToken, XSRF_HEADER_NAME } from "@/lib/csrf";
 import { onUserSessionEnd, useUserAuthStore } from "@/stores";
 
-/**
- * ヘッダ Accept を渡さないときに付ける値。今まで使っていた axios の初めの値と同じにする
- */
 export const DEFAULT_ACCEPT = "application/json, text/plain, */*";
 
-/**
- * apiClient に渡す要求の指定。fetch の指定に、apiClient だけが使う3つの指定を足したもの
- */
 export type ApiRequestInit = RequestInit & {
     /** ヘッダ Accept の値。無いときは DEFAULT_ACCEPT を付ける */
     accept?: string;
-    /** blob のときは本文を Blob で返す */
     responseType?: "json" | "blob";
     /** 401 のときにトークンを取り直さない */
     skipAuthRefresh?: boolean;
 };
 
 /**
- * 成功したときの答え。orval が作る関数の戻り値の形と同じ
+ * orval が作る関数の戻り値の形と同じ
  */
 export type ApiResponse<T> = {
     data: T;
@@ -49,9 +42,6 @@ export class ApiError extends Error {
     }
 }
 
-/**
- * 誤りが ApiError かを見分ける
- */
 export const isApiError = (error: unknown): error is ApiError => error instanceof ApiError;
 
 /**
@@ -60,13 +50,10 @@ export const isApiError = (error: unknown): error is ApiError => error instanceo
 export const isAbortError = (error: unknown): boolean =>
     typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
 
-/**
- * トークンを取り直す要求のパス
- */
 const REFRESH_PATH = "/api/auth/token/refresh";
 
 /**
- * 要求の種類。CSRF の対策のヘッダを付けるかどうかが種類ごとに違う。トークンを取り直す要求は public として送る
+ * CSRF の対策のヘッダを付けるかどうかが種類ごとに違う。トークンを取り直す要求は public として送る
  */
 type RequestKind = "protected" | "public";
 
@@ -78,14 +65,8 @@ const buildUrl = (path: string) => {
     return `${base}${path.replace(/^\/api(?=\/|\?|$)/, "")}`;
 };
 
-/**
- * 宛先が画面と同じ宛先かを見分ける
- */
 const isSameOrigin = (url: string) => new URL(url, location.href).origin === location.origin;
 
-/**
- * 要求のヘッダを作る。Accept、Content-Type、CSRF の対策のヘッダを、今まで使っていた axios と同じに付ける
- */
 const buildHeaders = (url: string, init: RequestInit, accept: string | undefined, kind: RequestKind) => {
     const headers = new Headers(init.headers);
 
@@ -110,9 +91,6 @@ const buildHeaders = (url: string, init: RequestInit, accept: string | undefined
     return headers;
 };
 
-/**
- * 答えの本文を読む。blob のときは Blob で、そのほかは文字列で読み、JSON として読めれば JSON の値にする
- */
 const readBody = async (response: Response, responseType: ApiRequestInit["responseType"]): Promise<unknown> => {
     if (responseType === "blob") {
         return response.blob();
@@ -191,9 +169,6 @@ const send = async <T>(
     return result as T;
 };
 
-/**
- * 失敗した要求に共通のエラーの扱いを当ててから、誤りを投げ直す
- */
 const rethrowWithHandling = async (error: unknown): Promise<never> => {
     await handleApiError(error);
     throw error;

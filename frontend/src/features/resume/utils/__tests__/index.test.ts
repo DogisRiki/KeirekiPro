@@ -257,7 +257,6 @@ describe("buildPayloadForEntry", () => {
             startDate: "2020-04",
             endDate: "2023-12",
             active: false,
-            // 余計なフィールドがあっても無視されることを確認
             extra: "ignored",
         };
 

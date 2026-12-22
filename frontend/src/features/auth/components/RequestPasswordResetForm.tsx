@@ -12,9 +12,6 @@ export interface RequestPasswordResetFormProps {
     loading?: boolean;
 }
 
-/**
- * パスワードリセット要求フォーム
- */
 export const RequestPasswordResetForm = ({
     email,
     onEmailChange,

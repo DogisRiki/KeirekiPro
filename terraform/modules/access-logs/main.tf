@@ -8,7 +8,6 @@ locals {
   trail_arn   = "arn:aws:cloudtrail:${var.aws_region}:${var.aws_account_id}:trail/${local.trail_name}"
 }
 
-# Access Logs Bucket
 resource "aws_s3_bucket" "access_logs" {
   bucket = local.bucket_name
 
@@ -173,7 +172,7 @@ resource "aws_s3_bucket_policy" "access_logs" {
   depends_on = [aws_s3_bucket_public_access_block.access_logs]
 }
 
-# WAF が判定した要求の記録。記録に残さない値は、modules/waf の data_protection_config が伏せる
+# 記録に残さない値は、modules/waf の data_protection_config が伏せる
 resource "aws_wafv2_web_acl_logging_configuration" "main" {
   provider = aws.us_east_1
 
@@ -183,7 +182,7 @@ resource "aws_wafv2_web_acl_logging_configuration" "main" {
   depends_on = [aws_s3_bucket_policy.access_logs]
 }
 
-# CloudFront に届いた要求の記録。記録の設定は us-east-1 にしか作れない
+# 記録の設定は us-east-1 にしか作れない
 resource "aws_cloudwatch_log_delivery_source" "cloudfront" {
   provider = aws.us_east_1
 
@@ -243,7 +242,6 @@ resource "aws_cloudwatch_log_delivery" "cloudfront" {
   }
 }
 
-# VPC の中を流れた通信の記録(通した通信と断った通信)
 resource "aws_flow_log" "vpc" {
   vpc_id               = var.vpc_id
   traffic_type         = "ALL"
@@ -257,7 +255,6 @@ resource "aws_flow_log" "vpc" {
   depends_on = [aws_s3_bucket_policy.access_logs]
 }
 
-# S3 のファイルを、いつ、どのロールが読み書きしたかの記録
 resource "aws_cloudtrail" "s3_access" {
   name                       = local.trail_name
   s3_bucket_name             = aws_s3_bucket.access_logs.id

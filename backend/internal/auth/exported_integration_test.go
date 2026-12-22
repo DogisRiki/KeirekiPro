@@ -13,7 +13,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// exportedUser は、公開した関数のテストで使う、連携と役割を持つ利用者の行である。
 func exportedUser(email string) (userRow, []providerRow) {
 	u := userRow{
 		Email:           someText(email),
@@ -28,7 +27,6 @@ func exportedUser(email string) (userRow, []providerRow) {
 	return u, []providerRow{{ID: uuid.New(), Name: "google", ProviderUserID: "g-" + email, CreatedAt: oldStamp, UpdatedAt: oldStamp}}
 }
 
-// TestExported_LoadUser は、LoadUser が、loadStoredUserOr と同じ行を読み、居なければ渡された誤りを返すことを確かめる。
 func TestExported_LoadUser(t *testing.T) {
 	ctx := t.Context()
 	id := uuid.New()
@@ -54,7 +52,6 @@ func TestExported_LoadUser(t *testing.T) {
 	}
 }
 
-// TestExported_SaveUser は、SaveUser が、saveUser と同じく、利用者の行と連携と役割を書き直すことを確かめる。
 func TestExported_SaveUser(t *testing.T) {
 	ctx := t.Context()
 	id := uuid.New()
@@ -75,7 +72,6 @@ func TestExported_SaveUser(t *testing.T) {
 	wantRows(t, id, storedRows{Found: true, User: u, Roles: []string{"ADMIN", "USER"}, Providers: []providerRow{}})
 }
 
-// TestExported_InUserTransaction は、InUserTransaction が、fn の誤りを返して書いた行を取り消し、誤りが無ければ確定することを確かめる。
 func TestExported_InUserTransaction(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newEmailVerificationService(t, completionNow, nil)
@@ -109,7 +105,6 @@ func TestExported_InUserTransaction(t *testing.T) {
 	}
 }
 
-// TestExported_Passwords は、PasswordMatches が passwordMatches と同じ結果を返し、HashPassword が強さ10のハッシュを作ることを確かめる。
 func TestExported_Passwords(t *testing.T) {
 	hashes := []pgtype.Text{someText(javaBcryptSample), {}, someText("not-a-hash"), someText("$2a$99$7GThZnQnlSFeXeoLg46eZ.KUwPbEaMbPjxFAByKOZsyrVgR9eLY4q")}
 	for _, h := range hashes {
@@ -137,8 +132,6 @@ func TestExported_Passwords(t *testing.T) {
 	}
 }
 
-// TestExported_EmailVerification は、SendEmailVerification が確認のメールを送り、送り直せる間隔の中では偽を返すことと、
-// ClearCurrentEmailVerification が今のリンクの記録を消すことを確かめる。
 func TestExported_EmailVerification(t *testing.T) {
 	ctx := t.Context()
 	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
@@ -181,8 +174,6 @@ func TestExported_EmailVerification(t *testing.T) {
 	}
 }
 
-// TestExported_Sessions は、invalidateSessions が世代の番号を上げて値をすべて消し、RemoveAllRefreshTokens が
-// 世代の番号を変えずに値をすべて消すことを確かめる。
 func TestExported_Sessions(t *testing.T) {
 	ctx := t.Context()
 	s, client := newRefreshService(t, refreshValidity, nil)
@@ -220,7 +211,6 @@ func TestExported_Sessions(t *testing.T) {
 	}
 }
 
-// TestExported_Errors は、誤りを作る関数と FieldErrors が、元の関数と同じ誤りを作ることを確かめる。
 func TestExported_Errors(t *testing.T) {
 	if got, want := ErrBusiness("断る"), errBusiness("断る"); !reflect.DeepEqual(got, want) {
 		t.Errorf("ErrBusiness = %+v, want %+v", got, want)
@@ -246,7 +236,6 @@ func TestExported_Errors(t *testing.T) {
 	}
 }
 
-// TestExported_Validators は、入力の検査の部品が、元の関数と同じ結果を返すことを確かめる。
 func TestExported_Validators(t *testing.T) {
 	inputs := []string{"", " ", "　", "abc", "Password1!", "a@example.com", "a@", "a@example.com.", "😀", strings.Repeat("a", 65) + "@example.com"}
 	for _, in := range inputs {
@@ -268,7 +257,6 @@ func TestExported_Validators(t *testing.T) {
 	}
 }
 
-// TestExported_EmailInUse は、EmailInUse が、users の email の列にメールアドレスを持つ利用者が居るときだけ真を返すことを確かめる。
 func TestExported_EmailInUse(t *testing.T) {
 	ctx := t.Context()
 	email := uniqueEmail()

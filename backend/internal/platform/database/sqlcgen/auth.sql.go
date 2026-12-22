@@ -222,8 +222,6 @@ type GetUserRowsByIDRow struct {
 	VTokenVersion         int64
 }
 
-// 認証の操作が読み書きする問い合わせ。
-// Java 版が書いた行もそのまま読み書きするので、同じ列に、Java 版と同じ形の値を書く。
 // 時刻は、user_roles の付与日時だけをデータベースの NOW() で決め、ほかは呼ぶ側が渡す。
 // 利用者を読む3つの問い合わせは、外部認証の連携とロールを LEFT JOIN でつなぐため、
 // 連携の数とロールの数を掛けた数の行を返す。呼ぶ側が、重なった行をまとめる。
@@ -376,7 +374,6 @@ type IncrementTokenVersionParams struct {
 	UpdatedAt pgtype.Timestamp
 }
 
-// 行が無ければ何もしない。
 func (q *Queries) IncrementTokenVersion(ctx context.Context, arg IncrementTokenVersionParams) error {
 	_, err := q.db.Exec(ctx, incrementTokenVersion, arg.UserID, arg.UpdatedAt)
 	return err
@@ -503,7 +500,7 @@ type UpsertUserParams struct {
 	AdminMailOptIn       bool
 }
 
-// 利用者を作るか書き換える。作成日時は書き換えない。
+// 作成日時は書き換えない。
 // メールアドレスの一意の制約に反したときは、データベースがエラーを返す。
 func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) error {
 	_, err := q.db.Exec(ctx, upsertUser,

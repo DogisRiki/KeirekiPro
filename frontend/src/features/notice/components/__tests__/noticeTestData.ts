@@ -31,7 +31,6 @@ export const noticeList: NoticeListResponse = {
     total: 45,
 };
 
-/** お知らせの中身の答え */
 export const notice: Notice = {
     id: "notice-1",
     title: "【KeirekiPro】サービス終了のお知らせ",

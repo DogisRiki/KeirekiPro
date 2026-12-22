@@ -6,7 +6,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// limitRule は、経歴書か1つの欄の項目の数の上限である。上限の数と、上限に達したときの文言の書式を持つ。
 type limitRule struct {
 	limit  int
 	format string
@@ -64,8 +63,6 @@ func withinLimits(r Resume) bool {
 	return true
 }
 
-// checkResumeNameDuplicated は、同じ利用者の経歴書の名前の並び existing に、name と1文字も違わない名前があれば、
-// 400 の誤りを返す。
 func checkResumeNameDuplicated(name string, existing []string) *auth.Error {
 	for _, n := range existing {
 		if n == name {
@@ -75,7 +72,6 @@ func checkResumeNameDuplicated(name string, existing []string) *auth.Error {
 	return nil
 }
 
-// resumeNameInvalidChars は、経歴書の名前に使えない9つの文字である。
 const resumeNameInvalidChars = `\/:*?"<>|`
 
 // notBlank は、s が空白(unicode.IsSpace)でない字を1つ以上含むかを返す。
@@ -97,13 +93,12 @@ func checkResumeName(f auth.FieldErrors, name string) {
 	f.Check(field, !strings.HasPrefix(name, ".") && !strings.HasSuffix(name, "."), MessageResumeNameDotEdge)
 }
 
-// checkFullName は、姓と名の値の決まりを検査し、誤りを項目 lastName と firstName に足す。
 func checkFullName(f auth.FieldErrors, lastName, firstName *string) {
 	checkPersonName(f, "lastName", lastName, MessageLastNameRequired, MessageLastNameTooLong, MessageLastNameInvalidChars)
 	checkPersonName(f, "firstName", firstName, MessageFirstNameRequired, MessageFirstNameTooLong, MessageFirstNameInvalidChars)
 }
 
-// checkPersonName は、姓か名の1つを検査する。値が無いか空白だけなら、入力が要ることだけを足す。
+// 値が無いか空白だけなら、入力が要ることだけを足す。
 func checkPersonName(f auth.FieldErrors, field string, s *string, required, tooLong, invalid string) {
 	if s == nil || !notBlank(*s) {
 		f.Check(field, false, required)
@@ -136,7 +131,6 @@ func isPersonNameRune(r rune) bool {
 	return false
 }
 
-// after は、年月 y が年月 o より後かを返す。
 func (y YearMonth) after(o YearMonth) bool {
 	return y.Year > o.Year || y.Year == o.Year && y.Month > o.Month
 }

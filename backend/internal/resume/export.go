@@ -21,7 +21,6 @@ const (
 	ExportMarkdown ExportFormat = "markdown"
 )
 
-// 出力の結果の Content-Type である。Markdown にだけ charset を付ける。
 const (
 	contentTypePDF      = "application/pdf"
 	contentTypeMarkdown = "text/markdown;charset=utf-8"
@@ -50,8 +49,7 @@ type Export struct {
 
 var (
 	// errPDFRendererMissing は、Deps の PDF が nil のときに PDF を求められた、組み立ての誤りである。
-	errPDFRendererMissing = errors.New("resume: PDF を作る部品が渡されていない")
-	// errExportFormatUnknown は、知らない出力の形式を求められた、呼び出し方の誤りである。
+	errPDFRendererMissing  = errors.New("resume: PDF を作る部品が渡されていない")
 	errExportFormatUnknown = errors.New("resume: 知らない出力の形式")
 )
 
@@ -136,7 +134,6 @@ func (s *Service) inPDFTurn(ctx context.Context, userID uuid.UUID, build func(ct
 	return e, err
 }
 
-// buildExport は、出力の前提を満たす経歴書から、形式ごとの本文と Content-Type とファイル名を作る。
 // PDF の設定は、PDF を作るときだけ settings で求める。PDF の部品の誤りと時間切れは、そのまま返す。
 func (s *Service) buildExport(ctx context.Context, r Resume, format ExportFormat,
 	settings func() (pdfSettings, error), inline bool,

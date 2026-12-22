@@ -33,7 +33,6 @@ resource "aws_secretsmanager_secret" "rds" {
   }
 }
 
-# RDS Application User Secret (read by the application)
 resource "aws_secretsmanager_secret" "rds_app" {
   name                    = "${var.project_name}/rds-app"
   description             = "RDS application user connection information"
@@ -44,7 +43,6 @@ resource "aws_secretsmanager_secret" "rds_app" {
   }
 }
 
-# JWT Secret
 resource "aws_secretsmanager_secret" "jwt" {
   name                    = "${var.project_name}/jwt"
   description             = "JWT signing key"
@@ -63,7 +61,6 @@ resource "aws_secretsmanager_secret_version" "jwt" {
   secret_string_wo_version = var.secret_versions.jwt
 }
 
-# OIDC Secret (Google and GitHub OAuth client credentials in one secret)
 resource "aws_secretsmanager_secret" "oidc" {
   name                    = "${var.project_name}/oidc"
   description             = "Google and GitHub OAuth client credentials"

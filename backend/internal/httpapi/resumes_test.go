@@ -36,10 +36,8 @@ import (
 // 固定の時差で作る。
 var jst = time.FixedZone("JST", 9*60*60)
 
-// testResumeID は、受け口のテストで使う経歴書の ID である。
 const testResumeID = "00000000-0000-4000-8000-000000000301"
 
-// itemID は、受け口のテストで使う項目の ID を、末尾の番号 n から作る。
 func itemID(n int) uuid.UUID {
 	return uuid.MustParse(fmt.Sprintf("00000000-0000-4000-8000-%012d", n))
 }
@@ -123,7 +121,7 @@ const fullResumeJSON = `{"id":"00000000-0000-4000-8000-000000000301","resumeName
 	`"snsPlatforms":[{"id":"00000000-0000-4000-8000-000000000801","name":"GitHub","link":"https://github.com/example"}],` +
 	`"selfPromotions":[{"id":"00000000-0000-4000-8000-000000000901","title":"強み","content":"改行\nを含む"}]}`
 
-// fullMaster は、技術スタックのマスタである。Service は、名前の無い小分類も空の並びにして返す。
+// Service は、名前の無い小分類も空の並びにして返す。
 func fullMaster() resume.TechStackMaster {
 	var m resume.TechStackMaster
 	m.Frontend = resume.FrontendStacks[string]{
@@ -158,7 +156,7 @@ const fullMasterJSON = `{"frontend":{"languages":["TypeScript","JavaScript"],"fr
 	`"tools":{"sourceControls":["Git"],"projectManagements":[],"communicationTools":[],"documentationTools":[],` +
 	`"apiDevelopmentTools":[],"designTools":[],"editors":[],"developmentEnvironments":[]}}`
 
-// listedResumes は、一覧の経歴書である。一覧の経歴書は6つの欄の項目を持たない。
+// 一覧の経歴書は6つの欄の項目を持たない。
 func listedResumes() []resume.Resume {
 	return []resume.Resume{
 		{
@@ -180,8 +178,8 @@ const listedResumesJSON = `{"resumes":[` +
 	`{"id":"00000000-0000-4000-8000-000000000302","resumeName":"二つ目\u003c\u0026\u003e","createdAt":"2026-11-03T00:00:01.000001",` +
 	`"updatedAt":"2026-11-03T00:00:01.000001"}]}`
 
-// fakeResumes は、経歴書の処理の代わりである。呼ばれた操作と引数を calls に記録し、errs に操作の名前で決めた誤りを返す。
-// 経歴書を返す操作は resume を、一覧は list を、マスタは names と master を返す。出力の操作は export を返す。
+// 呼ばれた操作と引数を calls に記録し、errs に操作の名前で決めた誤りを返す。経歴書を返す操作は resume を、
+// 一覧は list を、マスタは names と master を返す。出力の操作は export を返す。
 type fakeResumes struct {
 	calls  []string
 	resume resume.Resume
@@ -204,7 +202,6 @@ func (f *fakeResumes) answer(op string, args ...string) (resume.Resume, error) {
 	return f.resume, nil
 }
 
-// exportAnswer は、呼び出しを記録し、誤りが無ければ export を返す。
 func (f *fakeResumes) exportAnswer(op string, args ...string) (resume.Export, error) {
 	if err := f.record(op, args...); err != nil {
 		return resume.Export{}, err
@@ -356,13 +353,12 @@ func (f *fakeResumes) DeleteSelfPromotion(_ context.Context, userID uuid.UUID, r
 	return f.record("DeleteSelfPromotion", userID.String(), resumeID, selfPromotionID)
 }
 
-// bodyOf は、生成したコードが読まずに受け取った本文を作る。
 func bodyOf(s string) *json.RawMessage {
 	b := json.RawMessage(s)
 	return &b
 }
 
-// resumeOp は、経歴書の受け口の1つの操作である。call は受け口を呼び、calls は処理の呼び出し、want は成功の応答である。
+// call は受け口を呼び、calls は処理の呼び出し、want は成功の応答である。
 // needsLogin は、ログインした利用者の ID を処理に渡す操作かである。
 type resumeOp struct {
 	name       string
@@ -376,14 +372,12 @@ func jsonWant(status int, body string) wantResponse {
 	return wantResponse{status: status, contentType: "application/json", body: body}
 }
 
-// itemOp は、6つの欄の1つの、項目の作成と更新と削除の3つの操作である。
 type itemOp struct {
-	name   string
-	itemID string
-	create func(ctx context.Context, h *resumeHandlers, body string) (any, error)
-	update func(ctx context.Context, h *resumeHandlers, itemID, body string) (any, error)
-	delete func(ctx context.Context, h *resumeHandlers, itemID string) (any, error)
-	// notFound は、項目が無いときの文言である。
+	name     string
+	itemID   string
+	create   func(ctx context.Context, h *resumeHandlers, body string) (any, error)
+	update   func(ctx context.Context, h *resumeHandlers, itemID, body string) (any, error)
+	delete   func(ctx context.Context, h *resumeHandlers, itemID string) (any, error)
 	notFound string
 }
 
@@ -472,8 +466,7 @@ func itemOps() []itemOp {
 	}
 }
 
-// resumeOps は、経歴書の受け口の30の操作である。本文は、受け口が読まずに処理へ渡すことを確かめるため、JSON として
-// 誤った文字も含めて、操作ごとに違う文字にする。
+// 本文は、受け口が読まずに処理へ渡すことを確かめるため、JSON として誤った文字も含めて、操作ごとに違う文字にする。
 func resumeOps() []resumeOp {
 	user := handlerUserID.String()
 	resumeWant := jsonWant(http.StatusOK, fullResumeJSON)
@@ -615,7 +608,6 @@ func resumeOps() []resumeOp {
 	return ops
 }
 
-// newFakeResumes は、どの操作も成功する経歴書の処理の代わりを作る。
 func newFakeResumes() *fakeResumes {
 	return &fakeResumes{
 		resume: fullResume(),
@@ -626,7 +618,6 @@ func newFakeResumes() *fakeResumes {
 	}
 }
 
-// checkResumeCalls は、経歴書の処理が want の順に呼ばれたことを確かめる。
 func checkResumeCalls(t *testing.T, name string, f *fakeResumes, want ...string) {
 	t.Helper()
 	if len(f.calls) == 0 && len(want) == 0 {
@@ -637,12 +628,6 @@ func checkResumeCalls(t *testing.T, name string, f *fakeResumes, want ...string)
 	}
 }
 
-// TestResumeHandlers_SuccessResponses は、経歴書の受け口の30の操作が、受け口の節の表のとおりの状態の番号と本文で答える
-// ことを確かめる(要件1の受入基準1)。マスタは 200 と名前の並びか4つの大分類、一覧は 200 と id と名前と日時の並び、
-// 作成と項目の作成は 201 と経歴書、取得と更新は 200 と経歴書、削除は 204 と空の本文で答える。受け口は、ログインした
-// 利用者の ID と、経路の値と、本文を読まずにそのまま処理に渡す。処理が *auth.Error を返せば、authErrorResponse の
-// 形で答え、ほかの誤りは、生成したコードの誤りの処理に渡す。ログインした利用者の ID が
-// context に無いときは、処理を呼ばずに errNoLoginUser を返す。
 func TestResumeHandlers_SuccessResponses(t *testing.T) {
 	ops := resumeOps()
 	if len(ops) != 30 {
@@ -680,7 +665,6 @@ func TestResumeHandlers_SuccessResponses(t *testing.T) {
 	}
 }
 
-// TestResumeHandlers_EmptyLists は、マスタの名前と一覧が空のときに、null でなく空の並びで答えることを確かめる。
 func TestResumeHandlers_EmptyLists(t *testing.T) {
 	for _, op := range resumeOps()[:4] {
 		if op.name == "ListTechStacks" {
@@ -697,8 +681,7 @@ func TestResumeHandlers_EmptyLists(t *testing.T) {
 	}
 }
 
-// TestResumeHandlers_OmitEmpty は、経歴書の答えが、値の無い姓と名の鍵を書かず、項目の無い欄の鍵を書かないことを
-// 確かめる(要件1の受入基準1)。nil の並びと空の並びのどちらも書かない。空の文字の姓と名は、値があるので書く。
+// 空の文字の姓と名は、値があるので書く。
 func TestResumeHandlers_OmitEmpty(t *testing.T) {
 	r := resume.Resume{
 		ID: uuid.MustParse(testResumeID), Name: "空", Date: resume.Date{Year: 2026, Month: time.January, Day: 2},
@@ -720,9 +703,7 @@ func TestResumeHandlers_OmitEmpty(t *testing.T) {
 			`"createdAt":"2026-01-02T03:04:05","updatedAt":"2026-01-02T03:04:06"}`))
 }
 
-// TestResumeHandlers_Process は、プロジェクトの工程の答えで、systemTest の鍵に SystemTest の値を、maintenance の鍵に
-// Maintenance の値を入れることを確かめる。2つの値を入れ替えると、画面が総合テストと運用・保守のチェックを入れ替えて
-// 出すためである。ほかの5つの工程も、鍵ごとにその工程の値を入れる。
+// systemTest と maintenance の値を入れ替えると、画面が総合テストと運用・保守のチェックを入れ替えて出す。
 func TestResumeHandlers_Process(t *testing.T) {
 	cases := []struct {
 		process resume.Process
@@ -765,10 +746,9 @@ func TestResumeHandlers_Process(t *testing.T) {
 	}
 }
 
-// TestResumeHandlers_DateTimeFormat は、経歴書の答えの日時を、時差を付けない yyyy-MM-ddTHH:mm:ss の形で
-// 書くことを確かめる(要件1の受入基準1)。秒は 0 でも書き、秒より細かい部分は末尾の 0 を落とし、0 なら書かない。
+// 秒は 0 でも書き、秒より細かい部分は末尾の 0 を落とし、0 なら書かない。
 // Service が返した丸める前の値はナノ秒まで、データベースから読んだ値はマイクロ秒まで書く。時間帯は変えず、値の
-// 壁時計の時刻を書く。経歴書の作成の答えと、職歴の更新の答えと、経歴書1件の取得の答えで確かめる。
+// 壁時計の時刻を書く。
 func TestResumeHandlers_DateTimeFormat(t *testing.T) {
 	type stamps struct{ created, updated time.Time }
 	cases := []struct {
@@ -834,9 +814,6 @@ func TestResumeHandlers_DateTimeFormat(t *testing.T) {
 	}
 }
 
-// TestResumeHandlers_UnreadableItemID は、項目の ID が UUID として読めない項目の更新と削除の要求で、受け口が ID を読まずに
-// 文字のまま処理に渡し、処理が返した無い項目の誤りを、無い項目と同じ 404 と欄ごとの文言で答えることを確かめる
-// (要件4の受入基準4)。
 func TestResumeHandlers_UnreadableItemID(t *testing.T) {
 	user := handlerUserID.String()
 	for _, it := range itemOps() {
@@ -861,8 +838,6 @@ func TestResumeHandlers_UnreadableItemID(t *testing.T) {
 	}
 }
 
-// TestResumeResponses_AllOperationsWrite は、経歴書の30の操作の応答のインタフェースのどのメソッドで書いても、状態の番号と、
-// Content-Type と、本文を書くことを確かめる。
 func TestResumeResponses_AllOperationsWrite(t *testing.T) {
 	r := authJSON(http.StatusCreated, map[string]string{"a": "<&>"})
 	want := wantResponse{status: http.StatusCreated, contentType: "application/json", body: `{"a":"\u003c\u0026\u003e"}`}
@@ -906,10 +881,8 @@ func TestResumeResponses_AllOperationsWrite(t *testing.T) {
 	}
 }
 
-// routeCSRF は、経路のテストで、偽の送信の検査に通す Cookie とヘッダの値である。
 const routeCSRF = "resume-route-csrf"
 
-// resumeServer は、認証のまとまりと経歴書の処理 svc をつないだ受け口を、userID の利用者がログインした状態で作る。
 // 認証の処理には、つながらないデータベースを渡す。
 func resumeServer(t *testing.T, svc ResumeService, userID uuid.UUID) http.Handler {
 	t.Helper()
@@ -933,8 +906,7 @@ func resumeServer(t *testing.T, svc ResumeService, userID uuid.UUID) http.Handle
 	})
 }
 
-// sendRoute は、偽の送信の検査に通る Cookie とヘッダを付けて、要求を1つ送る。body が nil なら本文を付けない。
-// accept の値は、1つずつ Accept の行にする。
+// body が nil なら本文を付けない。accept の値は、1つずつ Accept の行にする。
 func sendRoute(h http.Handler, method, path string, body *string, accept ...string) *httptest.ResponseRecorder {
 	var reader io.Reader
 	if body != nil {
@@ -952,12 +924,11 @@ func sendRoute(h http.Handler, method, path string, body *string, accept ...stri
 	return rec
 }
 
-// resumeRoute は、経歴書の30の操作の1つの、仕様書の経路への要求と、経歴書の処理の呼び出しである。
 type resumeRoute struct {
 	name, method, path, body, call string
 }
 
-// accept は、要求の Accept の行である。設定を付けない出力は、画面と同じ Accept の行を付けて送る。
+// 設定を付けない出力は、画面と同じ Accept の行を付けて送る。
 func (rt resumeRoute) accept() []string {
 	if rt.name == "ExportResume" {
 		return []string{screenMarkdownAccept}
@@ -1022,8 +993,6 @@ func resumeRoutes() []resumeRoute {
 	return routes
 }
 
-// TestResumeRoutes_Wired は、New に ResumeHandlers を渡すと、仕様書の経路への30の操作の要求が経歴書の受け口に届き、
-// 受け口の答えで答えることを確かめる(要件1の受入基準2)。
 func TestResumeRoutes_Wired(t *testing.T) {
 	wants := map[string]wantResponse{}
 	for _, op := range resumeOps() {
@@ -1052,17 +1021,14 @@ func TestResumeRoutes_Wired(t *testing.T) {
 	}
 }
 
-// wholeBodyRoute は、本文の全体の扱いを確かめる経路と、本文が1つの値として読めたときの答えである。
 type wholeBodyRoute struct {
 	name     string
 	endpoint string
-	// obj は、経路が受ける本文の値である。
-	obj string
+	obj      string
 	// created は、obj を受けて作ったときの答えの本文を、maskWholeBody の置き換えの形の JSON で書いたものである。
 	created string
 	// db は、obj を受けて作ったときに、データベースに書く行である。表の名前ごとに、列の名前と値を持つ。
-	db map[string]map[string]any
-	// null は、本文の全体が null のときの答えの本文である。
+	db   map[string]map[string]any
 	null string
 }
 
@@ -1089,7 +1055,6 @@ var wholeBodyRoutes = []wholeBodyRoute{
 	},
 }
 
-// wholeBodyUnreadable は、本文を1つの JSON の物として読めないときの答えの本文である。
 const wholeBodyUnreadable = `{"errors":{},"message":"入力エラーがあります。"}`
 
 // wholeBodyShapes は、本文の全体の形である。生成したコードは、本文の最初の値を encoding/json の Decoder で読み、
@@ -1124,9 +1089,7 @@ var wholeBodyTables = map[string]string{
 	"careers": "SELECT to_jsonb(t) FROM careers t JOIN resumes r ON r.id = t.resume_id WHERE r.user_id = $1",
 }
 
-// TestResumeRoutes_WholeBody は、New で作った経路に、最初の値のあとに余りのある本文、空の本文、並びと null と文字列の
-// 本文を送り、表の答えと比べる(要件1の受入基準1)。本文の全体の扱いは、internal/resume の本文の読み手ではなく、
-// 生成したコードが決める。作った本文で、表の行をデータベースに書くことも確かめる。
+// 本文の全体の扱いは、internal/resume の本文の読み手ではなく、生成したコードが決める。
 func TestResumeRoutes_WholeBody(t *testing.T) {
 	pool := startResumeDB(t)
 	svc := resume.New(resume.Deps{Pool: pool, Now: time.Now})
@@ -1166,8 +1129,8 @@ func TestResumeRoutes_WholeBody(t *testing.T) {
 	}
 }
 
-// checkWholeBodyResponse は、答えの状態の番号と本文を確かめる。答えの本文は、作成と更新の日時を除き、
-// 経歴書の ID を <resumeId>、ほかの ID を <itemId>、今日の日付を <today> に置き換えて比べる。
+// 答えの本文は、作成と更新の日時を除き、経歴書の ID を <resumeId>、ほかの ID を <itemId>、今日の日付を <today> に
+// 置き換えて比べる。
 func checkWholeBodyResponse(
 	t *testing.T, rec *httptest.ResponseRecorder, status int, want, resumeID, before, after string,
 ) {
@@ -1197,7 +1160,6 @@ func checkWholeBodyResponse(
 	}
 }
 
-// maskWholeBody は、答えの本文の値のうち、経歴書の ID と、ほかの UUID と、今日の日付を、表の答えの置き換えの形にする。
 func maskWholeBody(v any, resumeID, before, after string) any {
 	switch x := v.(type) {
 	case map[string]any:
@@ -1222,7 +1184,7 @@ func maskWholeBody(v any, resumeID, before, after string) any {
 	return v
 }
 
-// seedWholeBody は、本文ごとに新しい利用者を足す。職歴の追加の本文なら、項目の無い経歴書も足し、その ID を返す。
+// 職歴の追加の本文なら、項目の無い経歴書も足し、その ID を返す。
 func seedWholeBody(t *testing.T, pool *pgxpool.Pool, endpoint string) (uuid.UUID, string) {
 	t.Helper()
 	userID := uuid.New()
@@ -1242,8 +1204,6 @@ func seedWholeBody(t *testing.T, pool *pgxpool.Pool, endpoint string) (uuid.UUID
 	return userID, resumeID.String()
 }
 
-// startResumeDB は、テストの Postgres を動かし、backend.Migrations() のマイグレーションを流して表を作り、
-// アプリの利用者でつないだ接続の束を返す。
 // Docker が無いときは、テストを飛ばさずに失敗させる。
 func startResumeDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -1302,28 +1262,20 @@ func startResumeDB(t *testing.T) *pgxpool.Pool {
 // screenMarkdownAccept は、画面が設定を付けない出力で送る Accept の行である。
 const screenMarkdownAccept = "text/markdown, application/json"
 
-// fakeExportBody は、偽の処理が返す出力の本文である。受け口が本文を読まずに書くことを確かめるため、UTF-8 として
-// 読めないバイトを入れる。
+// 受け口が本文を読まずに書くことを確かめるため、UTF-8 として読めないバイトを入れる。
 const fakeExportBody = "%PDF-1.7\n\x00\xff出力"
 
-// withAccept は、authRequestMiddleware が Accept の行 lines を入れた context を返す。
 func withAccept(ctx context.Context, lines ...string) context.Context {
 	return context.WithValue(ctx, authRequestKey{}, authRequestInfo{accept: lines})
 }
 
-// exportAcceptCase は、設定を付けない出力の Accept の行と、受け口が選ぶ形式である。want が空なら 406 で答える。
-// accept が nil なら Accept の行を付けない。
+// want が空なら 406 で答える。accept が nil なら Accept の行を付けない。
 type exportAcceptCase struct {
 	name   string
 	accept []string
 	want   resume.ExportFormat
 }
 
-// TestExportHandlers_AcceptSelectsFormat は、設定を付けない出力の受け口が、Accept の行を型の並びとして読み、型が
-// application/pdf の値があれば PDF、無くて型が text/markdown の値があれば Markdown を選んで処理を呼ぶことを確かめる
-// (要件1の受入基準1)。どちらも無いときと、Accept の行を読めないときは、経歴書を読まずに 406 と
-// 「対応していない形式が指定されました。」で答える(要件1の受入基準2)。型は大文字と小文字を区別せずに比べ、型の
-// 字の並びの一部や引数の値に書いた型では選ばない。Accept の行が2つある要求では、行をすべて読む。
 func TestExportHandlers_AcceptSelectsFormat(t *testing.T) {
 	cases := []exportAcceptCase{
 		{"画面の Markdown", []string{screenMarkdownAccept}, resume.ExportMarkdown},
@@ -1373,9 +1325,6 @@ func TestExportHandlers_AcceptSelectsFormat(t *testing.T) {
 	}
 }
 
-// TestExportHandlers_SuccessHeaders は、出力の2つの受け口が、処理が返した出力を、状態の番号 200 と、出力の
-// Content-Type と、出し方とファイル名から作った Content-Disposition と、出力の本文で答えることを確かめる
-// (要件1の受入基準1)。
 func TestExportHandlers_SuccessHeaders(t *testing.T) {
 	ops := map[string]func(ctx context.Context, h *resumeHandlers) (any, error){
 		"ExportResume": func(ctx context.Context, h *resumeHandlers) (any, error) {
@@ -1428,10 +1377,7 @@ func TestExportHandlers_SuccessHeaders(t *testing.T) {
 	}
 }
 
-// TestExportHandlers_RejectWithoutJSONAccept は、設定を付けた出力で、本文が断る条件に当たる要求に、Accept の行に
-// application/json が無いときも、画面と同じ Accept の行のときと同じく、400 と、断る文言を入れた JSON の本文で答える
-// ことを確かめる(要件1の受入基準2)。処理は本物の *resume.Service で、本文を経歴書より先に確かめるので、データベースを
-// 読まない。
+// 処理は本物の *resume.Service で、本文を経歴書より先に確かめるので、データベースを読まない。
 func TestExportHandlers_RejectWithoutJSONAccept(t *testing.T) {
 	h := resumeServer(t, resume.New(resume.Deps{}), handlerUserID)
 	path := "/api/resumes/" + testResumeID + "/export"
@@ -1453,10 +1399,7 @@ func TestExportHandlers_RejectWithoutJSONAccept(t *testing.T) {
 	}
 }
 
-// TestBackupHandlers_BackupResponse は、書き出しの受け口が、処理が返したバックアップのファイルを、状態の番号 200 と、
-// application/json と、attachment の Content-Disposition と、ファイルの本文で答えることを確かめる(要件1の受入基準1)。
-// Content-Disposition のファイル名は、出力の受け口と同じ規則で、処理が経歴書の名前から作ったファイル名から作る
-// (要件3の受入基準4)。受け口は Accept の行を見ないので、Accept の行に application/json が無くても、同じ答えを返す。
+// 受け口は Accept の行を見ないので、Accept の行に application/json が無くても、同じ答えを返す。
 func TestBackupHandlers_BackupResponse(t *testing.T) {
 	names := []string{"職務経歴書_backup.json", `職務 "経歴" \書<&>_backup.json`, "resume_backup.json"}
 	accepts := [][]string{nil, {"application/json"}, {"text/html"}, {"application/pdf", "text/markdown"}}
@@ -1501,8 +1444,6 @@ func TestBackupHandlers_BackupResponse(t *testing.T) {
 	}
 }
 
-// TestBackupHandlers_RestoreResponse は、戻しの受け口が、処理が戻した経歴書を、状態の番号 201 と、application/json と、
-// ほかの経歴書の操作と同じ経歴書の答えの本文で答えることを確かめる(要件1の受入基準1)。
 func TestBackupHandlers_RestoreResponse(t *testing.T) {
 	f := newFakeResumes()
 	f.resume = fullResume()
@@ -1513,8 +1454,6 @@ func TestBackupHandlers_RestoreResponse(t *testing.T) {
 	checkResumeCalls(t, "戻し", f, "RestoreResume("+handlerUserID.String()+`, {"version":"1.0"})`)
 }
 
-// TestBackupHandlers_IgnoreHeaders は、New で作った経路で、書き出しの受け口が Accept のヘッダを見ずに 200 と
-// 処理が返したファイルの Content-Type で答え、戻しの受け口が Content-Type のヘッダを見ずに本文を処理に渡して 201 で答えることを確かめる。
 // 戻しの本文を JSON として読めないとき(頭に BOM がある本文も含む)は、生成したコードが 400 と「入力エラーがあります。」で答える。
 func TestBackupHandlers_IgnoreHeaders(t *testing.T) {
 	send := func(t *testing.T, method, path, header, value, body string) *httptest.ResponseRecorder {

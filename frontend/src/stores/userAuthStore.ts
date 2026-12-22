@@ -12,7 +12,6 @@ interface UserAuthState {
 }
 
 /**
- * ユーザー認証ストア。ブラウザの localStorage に `auth-storage` の名前で保存する。
  * ほかのタブがログアウトするか、別の利用者でログインしたときは、このタブもログアウトの状態にしてログインの画面に移る
  */
 export const useUserAuthStore = persist(
@@ -41,7 +40,6 @@ export const useUserAuthStore = persist(
 /**
  * ログインが終わったとき(ログアウト、退会、期限切れなど)と、利用者が別の利用者に替わったときに、関数を動かす。
  * 利用者のデータを持つところは、ここに渡す関数で自分のデータを消す
- * @param handler 動かす関数
  * @returns 動かすのをやめる関数
  */
 export const onUserSessionEnd = (handler: () => void) =>

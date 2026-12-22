@@ -7,9 +7,6 @@ export interface EmailVerificationNoticeProps {
     loading?: boolean;
 }
 
-/**
- * ログインの画面に出す、確認がまだであることの文とボタン
- */
 export const EmailVerificationNotice = ({ onSend, loading = false }: EmailVerificationNoticeProps) => (
     <Alert severity="warning" sx={{ mb: 3, textAlign: "left" }}>
         <Typography variant="body2">メールアドレスの確認が済んでいません。</Typography>

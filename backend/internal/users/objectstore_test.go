@@ -13,13 +13,12 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-// presignKey は、署名付きの URL のテストで署名する画像の名前である。画像の名前は / で始まる。
+// 画像の名前は / で始まる。
 const presignKey = "/profile/image/0b6f3c2e-6a1d-4f7e-9c58-2d4a7e1b9f03.png"
 
 // presignEndpoint は、開発環境の AWS の接続先である。
 const presignEndpoint = "http://localstack:4566"
 
-// fakeS3 は、S3Client の偽物である。PutObject と DeleteObject は、渡された要求を覚え、err を返す。
 type fakeS3 struct {
 	opts    s3.Options
 	err     error
@@ -45,7 +44,6 @@ func (f *fakeS3) DeleteObject(_ context.Context, in *s3.DeleteObjectInput, _ ...
 
 func (f *fakeS3) Options() s3.Options { return f.opts }
 
-// presignService は、地域 ap-northeast-1 と、渡した資格情報と接続先で、時刻 at に署名する Service を作る。
 func presignService(provider aws.CredentialsProvider, endpoint string, rewrite bool, at time.Time) *Service {
 	return New(Deps{
 		S3:                 &fakeS3{opts: presignOptions(provider, endpoint)},
@@ -70,10 +68,8 @@ func presignOptions(provider aws.CredentialsProvider, endpoint string) s3.Option
 	return opts
 }
 
-// presignAt は、署名付きの URL のテストで署名する時刻である。
 var presignAt = time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
 
-// parsePresigned は、署名付きの URL を解き、問い合わせの項目を返す。
 func parsePresigned(t *testing.T, raw string) (*url.URL, url.Values) {
 	t.Helper()
 	u, err := url.Parse(raw)

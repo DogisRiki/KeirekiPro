@@ -11,30 +11,24 @@ import (
 	"strings"
 	"time"
 
-	// Go 版が読む画像の形式は、PNG と JPEG と GIF だけである。image.DecodeConfig と image.Decode は、ここで読み込んだ形式だけを読む。
+	// 読む画像の形式は、PNG と JPEG と GIF だけである。image.DecodeConfig と image.Decode は、ここで読み込んだ形式だけを読む。
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
 )
 
-// 画像の検査の上限と、許可する形式と拡張子である。
 const (
-	// imageMaxBytes は、画像の大きさの上限である。
-	imageMaxBytes = 1024 * 1024
-	// imageMaxDimension は、画像の縦と横の長さの上限である。
+	imageMaxBytes     = 1024 * 1024
 	imageMaxDimension = 4096
-	// imageMaxConcurrent は、同時に中身を読み込む画像の数の上限である。
 	// 検査を通る画像には、1枚の読み込みに約400MB を使うものがある。本番のメモリの 1GB に収めるために、1枚ずつ読み込む。
 	imageMaxConcurrent = 1
-	// imageReadTimeout は、1枚の画像の中身の読み込みにかける時間の上限である。
-	imageReadTimeout = 20 * time.Second
+	imageReadTimeout   = 20 * time.Second
 )
 
 var (
-	// imageContentTypes は、許可する部分の Content-Type である。文字列が完全に一致するものだけを許可する。
+	// 文字列が完全に一致するものだけを許可する。
 	imageContentTypes = []string{"image/jpeg", "image/png", "image/gif"}
-	// imageExtensions は、許可する拡張子である。
-	imageExtensions = []string{"jpg", "jpeg", "png", "gif"}
+	imageExtensions   = []string{"jpg", "jpeg", "png", "gif"}
 )
 
 // ImageInput は、名前と画像と2段階認証の設定の変更の要求で送られたプロフィール画像である。
@@ -47,7 +41,6 @@ type ImageInput struct {
 	Content []byte
 }
 
-// imageChecker は、画像を検査する部品である。同時に中身を読み込む数と、読み込みにかける時間を限る。
 type imageChecker struct {
 	// slots は、中身を読み込んでいるあいだ1つ入れておく枠である。枠の数が、同時に読み込む数の上限になる。
 	slots chan struct{}
@@ -55,7 +48,6 @@ type imageChecker struct {
 	timeout time.Duration
 }
 
-// newImageChecker は、上限を imageMaxConcurrent と imageReadTimeout にした imageChecker を作る。
 func newImageChecker() imageChecker {
 	return imageChecker{slots: make(chan struct{}, imageMaxConcurrent), timeout: imageReadTimeout}
 }
@@ -153,7 +145,6 @@ func imageExtension(fileName string) string {
 	return asciiLower(fileName[dot+1:])
 }
 
-// asciiLower は、ASCII の大文字だけを小文字にする。
 func asciiLower(s string) string {
 	b := []byte(s)
 	for i, c := range b {

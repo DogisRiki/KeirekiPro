@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// TestRegister_EmailErrors は、保存するメールアドレスの確かめが、空のメールアドレスと保存できない形のメールアドレスに
-// 文言を返し、保存できるメールアドレスに文言を返さないかを確かめる。
 func TestRegister_EmailErrors(t *testing.T) {
 	blank := []string{"メールアドレスが空です。"}
 	invalid := []string{"メールアドレスの形式が不正です。"}

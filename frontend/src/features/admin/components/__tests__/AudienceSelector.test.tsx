@@ -4,7 +4,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -49,12 +48,10 @@ const mailDraft: Partial<AnnouncementDraft> = {
 const confirmRequests = () =>
     readRequests(protectedFetch, "POST").filter((request) => !isUndeliverableCountRequest(request.body));
 
-/** 確認画面へを押す */
 const clickConfirm = async (user: ReturnType<typeof renderCompose>["user"]) => {
     await user.click(screen.getByRole("button", { name: "確認画面へ" }));
 };
 
-/** 選択の欄を開いて、選択肢を選ぶ */
 const choose = async (user: ReturnType<typeof renderCompose>["user"], field: string, option: string) => {
     await user.click(screen.getByRole("combobox", { name: field }));
     await user.click(await screen.findByRole("option", { name: option }));
@@ -74,7 +71,6 @@ describe("AudienceSelector", () => {
         for (const label of ["全ユーザー", "ユーザーを指定", "条件で絞り込み"]) {
             expect(within(audience).getByRole("radio", { name: label })).not.toBeChecked();
         }
-        // 決め方を選ぶまでは、利用者を探す欄も条件の欄も出さない
         expect(screen.queryByRole("combobox", { name: "ユーザー" })).not.toBeInTheDocument();
         expect(screen.queryByRole("combobox", { name: "絞り込み条件" })).not.toBeInTheDocument();
     });
@@ -89,13 +85,11 @@ describe("AudienceSelector", () => {
             within(audience.parentElement as HTMLElement).getByText("配信先を選択してください。"),
         ).toBeInTheDocument();
 
-        // ユーザーを指定で、1人も選んでいなければ、利用者を探す欄の下に文を出す
         await user.click(screen.getByRole("radio", { name: "ユーザーを指定" }));
         await clickConfirm(user);
         expect(screen.getByText("配信するユーザーを1人以上選択してください。")).toBeInTheDocument();
         expect(screen.queryByText("配信先を選択してください。")).not.toBeInTheDocument();
 
-        // 条件で絞り込みで、条件と、条件の値を選ぶまで進めない
         await user.click(screen.getByRole("radio", { name: "条件で絞り込み" }));
         await clickConfirm(user);
         expect(screen.getByText("絞り込み条件を選択してください。")).toBeInTheDocument();
@@ -138,7 +132,6 @@ describe("AudienceSelector", () => {
         expect(screen.getByRole("radio", { name: "条件で絞り込み" })).toBeChecked();
         expect(screen.getByRole("combobox", { name: "絞り込み条件" })).toHaveTextContent("職務経歴書");
         expect(screen.getByRole("combobox", { name: "条件の値" })).toHaveTextContent("1件も持っていない");
-        // ユーザーを指定に戻すと、選んでいた利用者が表に残っている
         await user.click(screen.getByRole("radio", { name: "ユーザーを指定" }));
         expect(screen.getByRole("table", { name: "選択したユーザー" })).toHaveTextContent("山本 直樹");
     });
@@ -184,7 +177,6 @@ describe("AudienceSelector", () => {
             useAnnouncementDraftStore.getState().replaceDraft({ ...mailDraft, audienceType: "filter" });
             const { user } = renderCompose(filterCatalog);
 
-            // 選択肢の条件は、選択肢の欄を出す
             await screen.findByRole("combobox", { name: "絞り込み条件" });
             await choose(user, "絞り込み条件", "職務経歴書");
             await user.click(screen.getByRole("combobox", { name: "条件の値" }));
@@ -193,7 +185,6 @@ describe("AudienceSelector", () => {
             await user.click(choices[0]);
             expect(useAnnouncementDraftStore.getState().draft.filterValue).toBe("has");
 
-            // 条件を替えると前の値を消し、日付の条件は日付の欄を出す
             await choose(user, "絞り込み条件", "登録日がこの日より前");
             expect(useAnnouncementDraftStore.getState().draft.filterValue).toBe("");
             expect(screen.queryByRole("combobox", { name: "条件の値" })).not.toBeInTheDocument();
@@ -206,7 +197,6 @@ describe("AudienceSelector", () => {
                 audience: { type: "filter", filterKey: "registered_before", filterValue: "2027-03-05" },
             });
 
-            // 値の無い条件では、値の欄を出さない
             await user.click(screen.getByRole("link", { name: "戻る" }));
             await choose(user, "絞り込み条件", "メールアドレス未確認");
             expect(screen.queryByRole("combobox", { name: "条件の値" })).not.toBeInTheDocument();

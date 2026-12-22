@@ -16,22 +16,15 @@ import "dayjs/locale/ja";
 import { NotificationProvider } from "@/providers/NotificationProvider";
 import { onUserSessionEnd, useThemeStore, useUserAuthStore } from "@/stores";
 
-/**
- * ロケールを日本に変更
- */
 dayjs.locale("ja");
 
 /**
- * Google Analytics初期化
  * ページの表示は useGoogleAnalytics が送るので、初期化のときには送らない
  */
 if (env.GA_MEASUREMENT_ID) {
     initAnalytics(env.GA_MEASUREMENT_ID);
 }
 
-/**
- * アプリケーション全体のProvider
- */
 export const AppProvider = ({ children }: { children: ReactNode }) => {
     const [queryClient] = useState(() => new QueryClient({ defaultOptions: queryConfig }));
     const mode = useThemeStore((state) => state.mode);

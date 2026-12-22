@@ -8,10 +8,8 @@ const origin = window.location.origin;
 
 type GtagWindow = Window & { dataLayer?: ArrayLike<unknown>[] };
 
-/** window.dataLayer に積まれた呼び出しを、引数の配列の並びで読む */
 const dataLayer = () => (window as GtagWindow).dataLayer?.map((entry) => Array.from(entry));
 
-/** 足された Google の測定の仕組みの script */
 const gtagScripts = () =>
     Array.from(document.querySelectorAll<HTMLScriptElement>("script")).filter((script) =>
         script.src.startsWith("https://www.googletagmanager.com/"),

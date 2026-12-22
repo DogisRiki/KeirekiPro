@@ -4,9 +4,6 @@ import { useNavigate, useParams } from "react-router";
 import { paths } from "@/config/paths";
 import { ResetPasswordForm, useResetPassword, useVerifyPasswordResetToken } from "@/features/auth";
 
-/**
- * パスワードリセットコンテナ
- */
 export const ResetPasswordContainer = () => {
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");

@@ -5,24 +5,17 @@ import { DatePicker, TextField } from "@/components/ui";
 import { BASIC_INFO_ENTRY_ID, useResumeStore } from "@/features/resume";
 import { stringListToBulletList } from "@/utils";
 
-/**
- * 基本情報セクション
- */
 export const BasicInfoSection = () => {
-    // ストアから必要な状態を取得
     const resume = useResumeStore((state) => state.resume);
     const updateResume = useResumeStore((state) => state.updateResume);
     const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
 
-    // エラー情報
     const errors = getEntryErrors(BASIC_INFO_ENTRY_ID);
 
-    // resumeがnullの場合は何も表示しない
     if (!resume) {
         return null;
     }
 
-    // 日付ハンドラー
     const handleDateChange = (newValue: Dayjs | null) => {
         updateResume({
             date: newValue && newValue.isValid() ? newValue.format("YYYY-MM-DD") : "",
@@ -31,7 +24,6 @@ export const BasicInfoSection = () => {
 
     return (
         <>
-            {/* 職務経歴書名 */}
             <TextField
                 label="職務経歴書名"
                 fullWidth
@@ -49,7 +41,6 @@ export const BasicInfoSection = () => {
                 }}
                 sx={{ mb: 4 }}
             />
-            {/* 日付 */}
             <DatePicker
                 label="日付"
                 value={resume.date ? dayjs(resume.date, "YYYY-MM-DD") : null}
@@ -69,7 +60,6 @@ export const BasicInfoSection = () => {
                     },
                 }}
             />
-            {/* 姓 */}
             <TextField
                 label="姓"
                 fullWidth
@@ -87,7 +77,6 @@ export const BasicInfoSection = () => {
                 }}
                 sx={{ mb: 4 }}
             />
-            {/* 名 */}
             <TextField
                 label="名"
                 fullWidth

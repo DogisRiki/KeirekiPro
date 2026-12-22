@@ -6,7 +6,6 @@ import type { AnnouncementListResponse } from "@/lib/api/generated/keirekiProAPI
 /** 送った記録の一覧の問い合わせのキーの始め。送信を作ったか変えたときに、すべてのページを無効にするために使う */
 export const ANNOUNCEMENT_LIST_QUERY_KEY = ["listAnnouncements"] as const;
 
-/** 送った記録の一覧と宛先の表の、1ページに出す件数 */
 export const ANNOUNCEMENT_PAGE_SIZE = 20;
 
 /**

@@ -20,14 +20,12 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 )
 
-// authority は、テストが作る認証局である。
 type authority struct {
 	cert *x509.Certificate
 	key  *ecdsa.PrivateKey
 	pem  string
 }
 
-// newAuthority は、自分で署名した認証局を作る。
 func newAuthority(t *testing.T) authority {
 	t.Helper()
 	key := newKey(t)
@@ -60,7 +58,6 @@ func newKey(t *testing.T) *ecdsa.PrivateKey {
 	return key
 }
 
-// issue は、ホストの名前 host のサーバの証明書と鍵を作り、ファイルに書いて、その場所を返す。
 func (a authority) issue(t *testing.T, host string) (certFile, keyFile string) {
 	t.Helper()
 	key := newKey(t)
@@ -93,7 +90,7 @@ func (a authority) issue(t *testing.T, host string) (certFile, keyFile string) {
 	return certFile, keyFile
 }
 
-// startTLSPostgres は、TLS を受ける Postgres を動かし、そのつなぎ先を返す。証明書は、認証局 ca がホストの名前に出す。
+// 証明書は、認証局 ca がホストの名前に出す。
 func startTLSPostgres(t *testing.T, ca authority) Options {
 	t.Helper()
 	ctx := t.Context()
@@ -128,7 +125,6 @@ func startTLSPostgres(t *testing.T, ca authority) Options {
 	return opts
 }
 
-// 認証局の証明書を渡すと、その認証局がホストの名前に出した証明書を持つデータベースにだけ、TLS でつなぐことを確かめる。
 func TestOpen_VerifiesServerCertificate(t *testing.T) {
 	ca := newAuthority(t)
 	opts := startTLSPostgres(t, ca)
@@ -183,7 +179,6 @@ func TestOpen_VerifiesServerCertificate(t *testing.T) {
 	})
 }
 
-// openError は、opts でつなげないことを確かめ、その誤りを返す。
 func openError(t *testing.T, opts Options) error {
 	t.Helper()
 	pool, err := Open(t.Context(), opts)
@@ -194,7 +189,6 @@ func openError(t *testing.T, opts Options) error {
 	return err
 }
 
-// addressOf は、ホストの名前 host の IPv4 のアドレスを返す。
 func addressOf(t *testing.T, host string) string {
 	t.Helper()
 	addresses, err := net.DefaultResolver.LookupNetIP(t.Context(), "ip4", host)
@@ -204,7 +198,6 @@ func addressOf(t *testing.T, host string) string {
 	return addresses[0].Unmap().String()
 }
 
-// 埋め込んだ RDS の証明書の束が、東京リージョンの3つの認証局の、自分で署名した証明書だけを持つことを確かめる。
 func TestRDSRootCAs_TokyoRootsOnly(t *testing.T) {
 	var certificates [][]byte
 	for rest := []byte(RDSRootCAs); ; {

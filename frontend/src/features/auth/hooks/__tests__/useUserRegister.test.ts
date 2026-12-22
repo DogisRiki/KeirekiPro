@@ -3,7 +3,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     publicFetch: vi.fn(),
@@ -34,31 +33,23 @@ describe("useUserRegister", () => {
     };
 
     beforeEach(() => {
-        // 状態の置き場をクリア
         resetStoresAndMocks([]);
-        // publicFetchのモックをリセット
         vi.mocked(publicFetch).mockReset();
-        // 各種ストアをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
         vi.spyOn(useNotificationStore.getState(), "setNotification");
-        // navigateをリセット
         mockedNavigate.mockReset();
     });
 
     it("登録が 202 で終わると、メールを送ったことと、メールの案内に沿って進めることを伝える文を出す", async () => {
-        // publicFetchの成功レスポンスをセット(1分の制限で送らなかったときも 202 が返る)
+        // 1分の制限で送らなかったときも 202 が返る
         vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 202));
 
-        // フックをレンダリング
         const { result } = renderHook(() => useUserRegister(), { wrapper });
 
-        // ミューテート実行
         mutateHook(result, payload);
 
-        // 成功状態になるまで待機
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-        // 登録の API に、入力した値を JSON で送ること
         expect(readRequest(publicFetch)).toEqual({
             url: "/api/auth/register",
             method: "POST",
@@ -69,13 +60,11 @@ describe("useUserRegister", () => {
         // clearErrorsがonMutateとonSuccessで計2回呼び出されること
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(2);
 
-        // setNotificationが正しい引数で呼び出されること
         expect(useNotificationStore.getState().setNotification).toHaveBeenCalledWith(
             "メールを送りました。\nメールの案内に沿って進めてください。",
             "success",
         );
 
-        // navigateが正しい引数で呼び出されること
         expect(mockedNavigate).toHaveBeenCalledWith(paths.login, { replace: true });
     });
 });

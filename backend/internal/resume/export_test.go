@@ -16,8 +16,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// fakePDFRenderer は、PDFRenderer の偽の部品である。受け取った HTML を控え、決まったバイトか誤りを返す。
-// 小タスク4.4 の結合テストもこの部品を使うので、このパッケージのテストに偽の部品をほかに作らない。
+// 結合テストもこの部品を使うので、このパッケージのテストに偽の部品をほかに作らない。
 type fakePDFRenderer struct {
 	// Body は、Render が返すバイトである。
 	Body []byte
@@ -41,7 +40,6 @@ func (f *fakePDFRenderer) Render(ctx context.Context, html string) ([]byte, erro
 	return f.Body, f.Err
 }
 
-// authErrorOf は、err が *auth.Error であることを確かめて返す。
 func authErrorOf(t *testing.T, err error) *auth.Error {
 	t.Helper()
 	var e *auth.Error
@@ -51,8 +49,6 @@ func authErrorOf(t *testing.T, err error) *auth.Error {
 	return e
 }
 
-// TestExport_RejectBodyFirst は、設定を付けた出力が、経歴書を読む前に本文を断る条件で確かめ、
-// 断る本文には経歴書によらず本文の誤りで答えることを確かめる(要件3の受入基準4)。
 // 経歴書の ID は読めない値にする。ID を先に確かめれば 404 になるので、答えが本文の誤りなら本文を先に確かめている。
 func TestExport_RejectBodyFirst(t *testing.T) {
 	svc := New(Deps{PDF: &fakePDFRenderer{}})
@@ -99,7 +95,6 @@ func TestExport_RejectBodyFirst(t *testing.T) {
 	})
 }
 
-// TestExport_ResultFields は、出力の結果が、PDF と Markdown の Content-Type とファイル名と出し方を持つことを確かめる(要件1の受入基準1)。
 func TestExport_ResultFields(t *testing.T) {
 	settings := func() (pdfSettings, error) {
 		s := defaultPDFSettings()
@@ -188,7 +183,6 @@ func TestExport_ResultFields(t *testing.T) {
 	})
 }
 
-// TestExport_NilPDFRenderer は、PDF の部品が nil のときに PDF を求めると、組み立ての誤りになることを確かめる。
 // Markdown は PDF の部品を使わないので、同じ要求で経歴書の ID の確かめに進む。
 func TestExport_NilPDFRenderer(t *testing.T) {
 	svc := New(Deps{})
@@ -206,7 +200,6 @@ func TestExport_NilPDFRenderer(t *testing.T) {
 	}
 }
 
-// TestExport_NilRedis は、PDF の数を数える Redis が nil のときに PDF を求めると、PDF を作らずに組み立ての誤りになることを確かめる。
 func TestExport_NilRedis(t *testing.T) {
 	renderer := &fakePDFRenderer{Body: []byte("%PDF")}
 	svc := New(Deps{PDF: renderer})
@@ -224,7 +217,6 @@ func TestExport_NilRedis(t *testing.T) {
 	}
 }
 
-// pdfTakes は、d で作り終わる PDF の出力の代わりである。ctx が先に終われば、ctx の誤りを返す。
 func pdfTakes(d time.Duration) func(ctx context.Context) (Export, error) {
 	return func(ctx context.Context) (Export, error) {
 		select {
@@ -236,7 +228,6 @@ func pdfTakes(d time.Duration) func(ctx context.Context) (Export, error) {
 	}
 }
 
-// TestInPDFTurn_OneAtATimePerUser は、同じ利用者の PDF を1件ずつ作ることと、その間もほかの利用者の PDF を待たせずに作ることを確かめる。
 func TestInPDFTurn_OneAtATimePerUser(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		svc, busy, started := New(Deps{}), uuid.New(), time.Now()
@@ -269,7 +260,6 @@ func TestInPDFTurn_OneAtATimePerUser(t *testing.T) {
 	})
 }
 
-// TestInPDFTurn_Timeout は、順番を待つ時間と作る時間を合わせて25秒で打ち切り、文言とログを残し、あとの要求の順番を妨げないことを確かめる。
 func TestInPDFTurn_Timeout(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -308,7 +298,6 @@ func TestInPDFTurn_Timeout(t *testing.T) {
 	}
 }
 
-// TestInPDFTurn_OtherErrors は、要求が先に終わったときと、時間切れでない失敗で、誤りをそのまま返すことを確かめる。
 func TestInPDFTurn_OtherErrors(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		svc := New(Deps{})

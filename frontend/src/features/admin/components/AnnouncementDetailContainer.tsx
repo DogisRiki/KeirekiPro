@@ -22,10 +22,8 @@ import type { AnnouncementDetail } from "@/lib/api/generated/keirekiProAPI.schem
 import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
 
-/** 中身の画面で、してよいかを尋ねる操作 */
 type PendingAction = "cancel" | "withdraw";
 
-/** 尋ねる画面の題と文 */
 const CONFIRM_TEXTS: Record<PendingAction, { title: string; description: string }> = {
     cancel: { title: "予約をキャンセル", description: "この予約をキャンセルしますか?" },
     withdraw: {
@@ -40,10 +38,6 @@ const ALREADY_STARTED_MESSAGE = "この配信は既に開始されているた�
 /** 取り下げが 409 を返したときに出す文 */
 const ALREADY_WITHDRAWN_MESSAGE = "このお知らせは既に掲載を終了しています。";
 
-/**
- * 送り先の決め方を、中身の画面に出す文にする
- * @param audience 送信の送り先の決め方
- */
 const audienceText = ({
     type,
     filterLabel,
@@ -63,10 +57,6 @@ const audienceText = ({
     }
 };
 
-/**
- * 掲載終了日の欄。取り下げたときは取り下げた日時と管理者を、表示を終える日を過ぎてお知らせを出さなかったときは案内を付ける
- * @param detail 送信の中身
- */
 const displayUntilText = (detail: AnnouncementDetail & { notice: NonNullable<AnnouncementDetail["notice"]> }) => {
     const date = dayjs(detail.notice.displayUntil).format("YYYY/MM/DD");
     const withdrawn =
@@ -86,10 +76,6 @@ const displayUntilText = (detail: AnnouncementDetail & { notice: NonNullable<Ann
     );
 };
 
-/**
- * 状態の欄。送っている途中は、送り終えた宛先の数と残りの数を付ける
- * @param detail 送信の中身
- */
 const statusCell = (detail: AnnouncementDetail): ReactNode => (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
         <AnnouncementStatusChip status={detail.status} />
@@ -101,18 +87,12 @@ const statusCell = (detail: AnnouncementDetail): ReactNode => (
     </Box>
 );
 
-/** 小さい見出し */
 const SubHeading = ({ children }: { children: ReactNode }) => (
     <Typography variant="subtitle1" component="h3" sx={{ fontWeight: "bold", mt: 1, mb: 1 }}>
         {children}
     </Typography>
 );
 
-/**
- * 送った記録の中身の画面
- * 上から、送信の情報、配信内容、配信結果、配信先の4つの枠を出す。
- * 予約中は予約の取り消しを、取り消した送信はこの内容での新規作成を、お知らせを出している送信は掲載の終了を出す
- */
 export const AnnouncementDetailContainer = () => {
     const { id = "" } = useParams<{ id: string }>();
     const navigate = useNavigate();

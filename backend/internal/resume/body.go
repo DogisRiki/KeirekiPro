@@ -57,13 +57,11 @@ func (v *jsonResumeID) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// createResumeRequest は、経歴書の作成の要求の本文である。
 type createResumeRequest struct {
 	ResumeName *string      `json:"resumeName"`
 	ResumeID   jsonResumeID `json:"resumeId"`
 }
 
-// updateResumeBasicRequest は、経歴書の基本の情報の更新の要求の本文である。
 type updateResumeBasicRequest struct {
 	ResumeName *string  `json:"resumeName"`
 	Date       jsonDate `json:"date"`
@@ -71,7 +69,6 @@ type updateResumeBasicRequest struct {
 	FirstName  *string  `json:"firstName"`
 }
 
-// careerRequest は、職歴の追加と更新の要求の本文である。
 type careerRequest struct {
 	CompanyName *string       `json:"companyName"`
 	StartDate   jsonYearMonth `json:"startDate"`
@@ -80,7 +77,6 @@ type careerRequest struct {
 	Active *bool `json:"isActive"`
 }
 
-// projectRequest は、プロジェクトの追加と更新の要求の本文である。
 type projectRequest struct {
 	CompanyName *string       `json:"companyName"`
 	StartDate   jsonYearMonth `json:"startDate"`
@@ -141,13 +137,11 @@ type projectRequest struct {
 	DevelopmentEnvironments []*string `json:"developmentEnvironments"`
 }
 
-// certificationRequest は、資格の追加と更新の要求の本文である。
 type certificationRequest struct {
 	Name *string       `json:"name"`
 	Date jsonYearMonth `json:"date"`
 }
 
-// portfolioRequest は、ポートフォリオの追加と更新の要求の本文である。
 type portfolioRequest struct {
 	Name      *string `json:"name"`
 	Overview  *string `json:"overview"`
@@ -155,13 +149,11 @@ type portfolioRequest struct {
 	Link      *string `json:"link"`
 }
 
-// snsPlatformRequest は、SNS の追加と更新の要求の本文である。
 type snsPlatformRequest struct {
 	Name *string `json:"name"`
 	Link *string `json:"link"`
 }
 
-// selfPromotionRequest は、自己PR の追加と更新の要求の本文である。
 type selfPromotionRequest struct {
 	Title   *string `json:"title"`
 	Content *string `json:"content"`

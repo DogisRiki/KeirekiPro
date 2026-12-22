@@ -360,7 +360,6 @@ type ExistsResumeNameParams struct {
 	Name   string
 }
 
-// 利用者が同じ名前の経歴書を持っているかを読む。名前が完全に同じものを探す。
 func (q *Queries) ExistsResumeName(ctx context.Context, arg ExistsResumeNameParams) (bool, error) {
 	row := q.db.QueryRow(ctx, existsResumeName, arg.UserID, arg.Name)
 	var exists bool
@@ -372,7 +371,7 @@ const existsUser = `-- name: ExistsUser :one
 SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)
 `
 
-// 利用者が居るかを調べる。退会すると利用者の行が消えるので、退会した利用者には false を返す。
+// 退会すると利用者の行が消えるので、退会した利用者には false を返す。
 func (q *Queries) ExistsUser(ctx context.Context, id pgtype.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, existsUser, id)
 	var exists bool
@@ -402,7 +401,6 @@ type GetResumeParams struct {
 	UserID pgtype.UUID
 }
 
-// 利用者の経歴書を1件読む。ほかの利用者の経歴書は読まない。
 func (q *Queries) GetResume(ctx context.Context, arg GetResumeParams) (Resume, error) {
 	row := q.db.QueryRow(ctx, getResume, arg.ID, arg.UserID)
 	var i Resume
@@ -442,7 +440,7 @@ type GetResumeForUpdateParams struct {
 	UserID pgtype.UUID
 }
 
-// 利用者の経歴書を1件読み、トランザクションを確定するまで、ほかのトランザクションが書き換えないように行を固定する。
+// トランザクションを確定するまで、ほかのトランザクションが書き換えないように行を固定する。
 func (q *Queries) GetResumeForUpdate(ctx context.Context, arg GetResumeForUpdateParams) (Resume, error) {
 	row := q.db.QueryRow(ctx, getResumeForUpdate, arg.ID, arg.UserID)
 	var i Resume
@@ -819,7 +817,6 @@ func (q *Queries) InsertSnsPlatform(ctx context.Context, arg InsertSnsPlatformPa
 }
 
 const listCareers = `-- name: ListCareers :many
-
 SELECT
     id,
     company_name,
@@ -840,7 +837,6 @@ type ListCareersRow struct {
 	IsActive    bool
 }
 
-// 職歴
 func (q *Queries) ListCareers(ctx context.Context, resumeID pgtype.UUID) ([]ListCareersRow, error) {
 	rows, err := q.db.Query(ctx, listCareers, resumeID)
 	if err != nil {
@@ -868,7 +864,6 @@ func (q *Queries) ListCareers(ctx context.Context, resumeID pgtype.UUID) ([]List
 }
 
 const listCertifications = `-- name: ListCertifications :many
-
 SELECT
     id,
     name,
@@ -885,7 +880,6 @@ type ListCertificationsRow struct {
 	Date pgtype.Date
 }
 
-// 資格
 func (q *Queries) ListCertifications(ctx context.Context, resumeID pgtype.UUID) ([]ListCertificationsRow, error) {
 	rows, err := q.db.Query(ctx, listCertifications, resumeID)
 	if err != nil {
@@ -907,7 +901,6 @@ func (q *Queries) ListCertifications(ctx context.Context, resumeID pgtype.UUID) 
 }
 
 const listPortfolios = `-- name: ListPortfolios :many
-
 SELECT
     id,
     name,
@@ -928,7 +921,6 @@ type ListPortfoliosRow struct {
 	Link      string
 }
 
-// ポートフォリオ
 func (q *Queries) ListPortfolios(ctx context.Context, resumeID pgtype.UUID) ([]ListPortfoliosRow, error) {
 	rows, err := q.db.Query(ctx, listPortfolios, resumeID)
 	if err != nil {
@@ -1004,7 +996,6 @@ type ListProjectsRow struct {
 	TechStacks      []byte
 }
 
-// プロジェクト
 // 技術スタックの列は TEXT[] で、要素に NULL を含むことがある。sqlc は TEXT[] の列を Go の []string にするが、[]string は
 // 要素の NULL を読めない。そこで、技術スタックは JSON を通して読み書きする。読むときは to_jsonb で行を JSON にし、
 // 書くときは jsonb_populate_record で JSON を行にする。JSON の鍵は表の列の名前である。呼ぶ側は、JSON の配列の
@@ -1050,7 +1041,6 @@ func (q *Queries) ListProjects(ctx context.Context, resumeID pgtype.UUID) ([]Lis
 
 const listResumesByUserID = `-- name: ListResumesByUserID :many
 
-
 SELECT
     id,
     user_id,
@@ -1068,14 +1058,10 @@ ORDER BY
     created_at
 `
 
-// 経歴書の操作が読み書きする問い合わせ。
-// Java 版が書いた行も、同じ表の同じ列から読み書きする。
 // 書くときは、操作ごとに、変わる行だけを書く。書く問い合わせは、呼ぶ側が1つのトランザクションの中で呼ぶ。
 // 日時と日付は、呼ぶ側が日本の時刻と日本の日付で渡す。
 // 6つの欄の項目の並べ方は指定しない。呼ぶ側が並べる。
 // 項目を書き換えて消す問い合わせは、項目の ID と経歴書の ID を組で指定し、別の経歴書の項目を書き換えない。
-// 経歴書
-// 利用者の経歴書を、作成の日時の順に読む。
 func (q *Queries) ListResumesByUserID(ctx context.Context, userID pgtype.UUID) ([]Resume, error) {
 	rows, err := q.db.Query(ctx, listResumesByUserID, userID)
 	if err != nil {
@@ -1106,7 +1092,6 @@ func (q *Queries) ListResumesByUserID(ctx context.Context, userID pgtype.UUID) (
 }
 
 const listSelfPromotions = `-- name: ListSelfPromotions :many
-
 SELECT
     id,
     title,
@@ -1123,7 +1108,6 @@ type ListSelfPromotionsRow struct {
 	Content string
 }
 
-// 自己PR
 func (q *Queries) ListSelfPromotions(ctx context.Context, resumeID pgtype.UUID) ([]ListSelfPromotionsRow, error) {
 	rows, err := q.db.Query(ctx, listSelfPromotions, resumeID)
 	if err != nil {
@@ -1145,7 +1129,6 @@ func (q *Queries) ListSelfPromotions(ctx context.Context, resumeID pgtype.UUID) 
 }
 
 const listSnsPlatforms = `-- name: ListSnsPlatforms :many
-
 SELECT
     id,
     name,
@@ -1162,7 +1145,6 @@ type ListSnsPlatformsRow struct {
 	Link string
 }
 
-// SNS
 func (q *Queries) ListSnsPlatforms(ctx context.Context, resumeID pgtype.UUID) ([]ListSnsPlatformsRow, error) {
 	rows, err := q.db.Query(ctx, listSnsPlatforms, resumeID)
 	if err != nil {
@@ -1413,7 +1395,6 @@ type UpdateProjectTechStacksParams struct {
 	TechStacks []byte
 }
 
-// 技術スタックの行が無ければ何も書かない。
 func (q *Queries) UpdateProjectTechStacks(ctx context.Context, arg UpdateProjectTechStacksParams) error {
 	_, err := q.db.Exec(ctx, updateProjectTechStacks, arg.ProjectID, arg.ResumeID, arg.TechStacks)
 	return err

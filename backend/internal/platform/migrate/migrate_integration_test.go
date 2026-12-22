@@ -12,8 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Flyway が開発環境のデータベースに書いた V1〜V7 の履歴と同じ行を、testcontainers-go の Postgres に作り、
-// Go 版が ValidateOnly で同じ履歴を引き継ぎ、V8 を未適用の版として返すことを確かめる。
 func TestValidateOnly_FlywayWrittenHistory(t *testing.T) {
 	pool := newDatabase(t)
 	writeFlywayHistory(t, pool, flywayHistory)
@@ -27,9 +25,6 @@ func TestValidateOnly_FlywayWrittenHistory(t *testing.T) {
 	}
 }
 
-// 空のデータベースに、backend のモジュールに埋め込んだ V1〜V8 を Apply で適用し、ValidateOnly で同じ履歴を確かめられることを確かめる。
-// 続けて、V9 を足したファイルで Apply を動かし、履歴の続きとして V9 だけを適用することを確かめる。
-// Flyway が書いた V1〜V7 の履歴の続きとしては、V8 と V9 の2つを適用することを確かめる。
 func TestApply_EmptyDBThenValidate(t *testing.T) {
 	pool := newDatabase(t)
 
@@ -57,7 +52,6 @@ func TestApply_EmptyDBThenValidate(t *testing.T) {
 	})
 }
 
-// withNextMigration は、埋め込んだ V1〜V8 に、表を1つ作る V9 を足したファイルを返す。
 func withNextMigration(t *testing.T) fs.FS {
 	t.Helper()
 	files := copyMigrations(t, func(string) bool { return true })
@@ -65,7 +59,6 @@ func withNextMigration(t *testing.T) fs.FS {
 	return files
 }
 
-// flywayMigratedToV7 は、V1〜V7 の表があり、履歴の表に Flyway が書いた V1〜V7 の行だけがあるデータベースを作る。
 // V8 は V1 の表を参照するので、履歴の行だけでなく、V1〜V7 の表も作っておく。
 func flywayMigratedToV7(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -80,13 +73,11 @@ func flywayMigratedToV7(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// upToV7 は、埋め込んだマイグレーションのファイルのうち、V1〜V7 を返す。
 func upToV7(t *testing.T) fs.FS {
 	t.Helper()
 	return copyMigrations(t, func(name string) bool { return !strings.HasPrefix(name, "V8__") })
 }
 
-// copyMigrations は、埋め込んだマイグレーションのファイルのうち、keep が真を返す名前のファイルを写して返す。
 func copyMigrations(t *testing.T, keep func(name string) bool) fstest.MapFS {
 	t.Helper()
 	files := fstest.MapFS{}
@@ -107,8 +98,7 @@ func copyMigrations(t *testing.T, keep func(name string) bool) fstest.MapFS {
 	return files
 }
 
-// assertAppliesNext は、validated の版の履歴があるデータベースで Apply を動かし、applied の版だけを履歴の続きの行として
-// 適用したことを確かめる。applied の最後は、withNextMigration が足した V9 である。
+// applied の最後は、withNextMigration が足した V9 である。
 func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated, applied []string) {
 	t.Helper()
 	result, err := Run(t.Context(), pool, files, Apply)
@@ -140,7 +130,6 @@ func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated,
 	}
 }
 
-// V8 が、今いる利用者を管理者からの重要な連絡でないメールを受け取る設定にすることを確かめる。
 func TestApply_V8OptsInExistingUsers(t *testing.T) {
 	t.Run("V7 までで作った利用者の admin_mail_opt_in が V8 のあとに真になる", func(t *testing.T) {
 		pool := newDatabase(t)
@@ -165,7 +154,6 @@ func TestApply_V8OptsInExistingUsers(t *testing.T) {
 	})
 }
 
-// V8 の表が、利用者を消しても送った記録の行を残し、利用者の欄だけを NULL にすることを確かめる。
 func TestApply_V8KeepsRowsOfDeletedUsers(t *testing.T) {
 	t.Run("利用者を消すと宛先の行と送信の行の利用者の欄が NULL になり、行が残る", func(t *testing.T) {
 		pool := newDatabase(t)

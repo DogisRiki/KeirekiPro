@@ -25,8 +25,6 @@ var scheduledAt = time.Date(2026, 12, 2, 13, 0, 0, 0, japanZone)
 // testSendRate は、テストの Dispatcher の1秒に送るメールの数である。送る速さを確かめるテストのほかは、間を短くする。
 const testSendRate = 1000
 
-// newDispatcher は、部品の束 deps に、テストの Postgres とテストのカタログを入れた Dispatcher を返す。
-// 1秒に送るメールの数を決めていなければ testSendRate にする。テストが終わると、Dispatcher が持つ送る処理のロックを返す。
 func newDispatcher(t *testing.T, deps Deps) *Dispatcher {
 	t.Helper()
 	deps.Pool = testPool
@@ -39,14 +37,12 @@ func newDispatcher(t *testing.T, deps Deps) *Dispatcher {
 	return d
 }
 
-// dispatcherAt は、偽の Mailer を使い、今の時刻を at に固定した Dispatcher を返す。
 func dispatcherAt(t *testing.T, at time.Time) (*Dispatcher, *fakeMailer) {
 	t.Helper()
 	mailer := &fakeMailer{}
 	return newDispatcher(t, Deps{Mailer: mailer, Now: fixedNow(at)}), mailer
 }
 
-// runDispatcher は、d の送る処理を1回動かし、ロックを返す。誤りがあればテストを止める。
 func runDispatcher(t *testing.T, d *Dispatcher) {
 	t.Helper()
 	err := d.runOnce(t.Context())
@@ -77,7 +73,6 @@ func startDispatcher(t *testing.T, d *Dispatcher) {
 	}
 }
 
-// clearQueued は、ほかのテストが残した queued と sending の宛先の行を、送信 keep の行を除いて unknown にする。
 // 送る処理が、ほかのテストの宛先に送らないようにする。
 func clearQueued(t *testing.T, keep ...uuid.UUID) {
 	t.Helper()
@@ -87,7 +82,6 @@ WHERE mail_status IN ('queued', 'sending') AND announcement_id <> ALL($1::uuid[]
 	}
 }
 
-// tagOf は、メール m のタグ name の値を返す。無ければ空である。
 func tagOf(m Message, name string) string {
 	for _, tag := range m.Tags {
 		if tag.Name == name {
@@ -97,7 +91,6 @@ func tagOf(m Message, name string) string {
 	return ""
 }
 
-// sentTo は、msgs のうち、宛先の行 rowID に送ったメールを返す。
 func sentTo(msgs []Message, rowID uuid.UUID) []Message {
 	var out []Message
 	for _, m := range msgs {
@@ -108,13 +101,11 @@ func sentTo(msgs []Message, rowID uuid.UUID) []Message {
 	return out
 }
 
-// dispatchAdmin は、送信を作り、取り消す管理者を作る。
 func dispatchAdmin(t *testing.T) uuid.UUID {
 	t.Helper()
 	return makeUser(t, userSpec{Username: "送る管理者", Admin: true}).ID
 }
 
-// createAnnouncement は、今の時刻が testNow の Service で、入力 in の送信を作る。
 func createAnnouncement(t *testing.T, in Input) uuid.UUID {
 	t.Helper()
 	id, err := composeService().Create(t.Context(), dispatchAdmin(t), in)
@@ -124,7 +115,6 @@ func createAnnouncement(t *testing.T, in Input) uuid.UUID {
 	return id
 }
 
-// recipientRow は、宛先の行の、テストで確かめる列である。
 type recipientRow struct {
 	// UserID は、宛先の利用者である。退会した利用者は uuid.Nil である。
 	UserID       uuid.UUID
@@ -133,7 +123,6 @@ type recipientRow struct {
 	NoticeTarget bool
 }
 
-// recipientRows は、送信 id の宛先の行を、行の ID の順に読む。
 func recipientRows(t *testing.T, id uuid.UUID) []recipientRow {
 	t.Helper()
 	rows, err := testPool.Query(context.Background(), `SELECT user_id, coalesce(mail_status, ''), coalesce(not_sent_reason, ''), notice_target
@@ -158,7 +147,6 @@ FROM announcement_recipients WHERE announcement_id = $1 ORDER BY id`, id)
 	return out
 }
 
-// rowOf は、rows のうち利用者 userID の行を返す。無ければ ok が偽である。
 func rowOf(rows []recipientRow, userID uuid.UUID) (recipientRow, bool) {
 	i := slices.IndexFunc(rows, func(r recipientRow) bool { return r.UserID == userID })
 	if i < 0 {
@@ -167,7 +155,7 @@ func rowOf(rows []recipientRow, userID uuid.UUID) (recipientRow, bool) {
 	return rows[i], true
 }
 
-// lockHolders は、送る処理の勧告ロックを持つ接続の数を数える。8バイトの鍵は、上の4バイトが classid、下の4バイトが objid に入る。
+// 8バイトの鍵は、上の4バイトが classid、下の4バイトが objid に入る。
 func lockHolders(t *testing.T) int {
 	t.Helper()
 	var n int
@@ -179,7 +167,6 @@ WHERE locktype = 'advisory' AND granted AND classid = ($1::bigint >> 32)::oid AN
 	return n
 }
 
-// waitStarted は、送信 id が送り始められるまで、最大10秒待つ。
 func waitStarted(t *testing.T, label string, id uuid.UUID) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -192,7 +179,6 @@ func waitStarted(t *testing.T, label string, id uuid.UUID) {
 	t.Fatalf("%s が10秒のあいだに送り始められません", label)
 }
 
-// 予約の日時を過ぎた送信を送り始める処理を確かめる。
 func TestDispatcher_Start(t *testing.T) {
 	t.Run("予約の日時の1分前では送り始めず、過ぎたら送り始める", func(t *testing.T) {
 		id := createAnnouncement(t, scheduledInput())
@@ -361,7 +347,6 @@ func TestDispatcher_Start(t *testing.T) {
 	})
 }
 
-// 予約の取り消しと送り始めが、同じ送信でどちらか一方だけ成り立つことを確かめる。
 func TestDispatcher_CancelRace(t *testing.T) {
 	t.Run("予約の取り消しと送り始めが同時に起きても、どちらか一方だけが成り立つ", func(t *testing.T) {
 		cancelled := createAnnouncement(t, scheduledInput())
@@ -422,9 +407,7 @@ func TestDispatcher_CancelRace(t *testing.T) {
 	})
 }
 
-// 送る処理の勧告ロックを確かめる。
 func TestDispatcher_Lock(t *testing.T) {
-	// sendingRow は、送っている途中の送信と、その sending の宛先の行を作り、宛先の行の ID を返す。
 	sendingRow := func(t *testing.T) (announcementID, rowID uuid.UUID) {
 		t.Helper()
 		announcementID = createAnnouncement(t, scheduledInput())
@@ -498,9 +481,7 @@ func TestDispatcher_Lock(t *testing.T) {
 	})
 }
 
-// 送る処理の繰り返しと、起こす合図と、止めたときのロックの返し方を確かめる。
 func TestDispatcher_Run(t *testing.T) {
-	// startRun は、svc の Dispatcher を動かし、止める関数を返す。止める関数は、Run が終わるまで待つ。
 	startRun := func(t *testing.T, svc *Service) func() {
 		t.Helper()
 		ctx, cancel := context.WithCancel(context.Background())
@@ -571,8 +552,6 @@ func TestDispatcher_Run(t *testing.T) {
 	})
 }
 
-// prepareSend は、入力 in の送信を作って予約の日時に送り始め、ほかのテストが残した queued の宛先の行を unknown にする。
-// 送信の ID と、宛先の行の ID を行の ID の順に返す。
 func prepareSend(t *testing.T, in Input) (uuid.UUID, []uuid.UUID) {
 	t.Helper()
 	id := createAnnouncement(t, in)
@@ -590,7 +569,6 @@ func prepareSend(t *testing.T, in Input) (uuid.UUID, []uuid.UUID) {
 	return id, ids
 }
 
-// mailRow は、宛先の行 rowID のメールの状態と、送らなかった理由と、SES のメッセージの ID を返す。
 func mailRow(t *testing.T, rowID uuid.UUID) (status, reason, messageID string) {
 	t.Helper()
 	if err := testPool.QueryRow(context.Background(), `SELECT coalesce(mail_status, ''), coalesce(not_sent_reason, ''),
@@ -600,7 +578,6 @@ coalesce(ses_message_id, '') FROM announcement_recipients WHERE id = $1`, rowID)
 	return status, reason, messageID
 }
 
-// userRow は、宛先の行 rowID の利用者を返す。
 func userRow(t *testing.T, rowID uuid.UUID) uuid.UUID {
 	t.Helper()
 	var u pgtype.UUID
@@ -625,7 +602,6 @@ func answerFor(answers map[uuid.UUID][]error) func(Message) (string, error) {
 	}
 }
 
-// 宛先ごとに1通ずつ送る処理を確かめる。
 func TestDispatcher_Send(t *testing.T) {
 	const frontendURL = "https://front.example"
 
@@ -973,7 +949,6 @@ func TestDispatcher_Send(t *testing.T) {
 	})
 }
 
-// ロックを引き継いだときと、2つの Dispatcher を同時に動かしたときに、同じ宛先に2回送らないことを確かめる。
 func TestDispatcher_SendOnce(t *testing.T) {
 	makeUsers := func(t *testing.T, n int) []testUser {
 		t.Helper()
@@ -1063,7 +1038,6 @@ WHERE locktype = 'advisory' AND granted AND classid = ($1::bigint >> 32)::oid AN
 	})
 }
 
-// 送っている途中の止め方と、送っているあいだの送り始めを確かめる。
 func TestDispatcher_RunWhileSending(t *testing.T) {
 	t.Run("止める合図を受けても、送っている1通の行を変えてからロックを返す", func(t *testing.T) {
 		users := []testUser{makeUser(t, userSpec{Username: "止める利用者"}), makeUser(t, userSpec{Username: "止める利用者"})}

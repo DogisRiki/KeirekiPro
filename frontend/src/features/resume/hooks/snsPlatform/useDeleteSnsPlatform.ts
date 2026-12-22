@@ -11,11 +11,6 @@ import { deleteSnsPlatform } from "@/lib/api/generated";
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
-/**
- * SNSプラットフォーム削除フック
- * @param resumeId 職務経歴書ID
- * @returns SNSプラットフォーム削除ミューテーション
- */
 export const useDeleteSnsPlatform = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
     const { clearErrors } = useErrorMessageStore();
     const { setNotification } = useNotificationStore();
@@ -24,15 +19,12 @@ export const useDeleteSnsPlatform = (resumeId: string, options?: { onResumeNotFo
     return useMutation<Awaited<ReturnType<typeof deleteSnsPlatform>>, ApiError, string>({
         mutationFn: (snsPlatformId) => deleteSnsPlatform(resumeId, snsPlatformId),
         onMutate: () => {
-            // リクエスト開始時にエラーをクリア
             clearErrors();
         },
         onSuccess: (_, snsPlatformId) => {
-            // エラーをクリア
             clearErrors();
-            // ローカルストアから削除したエントリーを除外（未保存の印とエラーも外す）
+            // 未保存の印とエラーも外す
             removeEntry("snsPlatforms", snsPlatformId);
-            // 削除したエントリーを選択中だったときだけ選択を解除する
             if (useResumeStore.getState().activeEntryId === snsPlatformId) {
                 setActiveEntryId(null);
             }

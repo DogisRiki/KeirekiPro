@@ -1,4 +1,3 @@
-# Application Load Balancer
 resource "aws_lb" "main" {
   name               = "${var.project_name}-alb"
   internal           = true
@@ -22,7 +21,6 @@ resource "aws_lb" "main" {
   }
 }
 
-# Target Group
 resource "aws_lb_target_group" "backend" {
   name        = "${var.project_name}-backend-tg"
   port        = 8080
@@ -49,7 +47,6 @@ resource "aws_lb_target_group" "backend" {
   }
 }
 
-# HTTPS Listener
 resource "aws_lb_listener" "https" {
   load_balancer_arn = aws_lb.main.arn
   port              = 443
@@ -77,7 +74,6 @@ resource "aws_lb_listener_certificate" "app" {
   certificate_arn = var.certificate_arn
 }
 
-# Listener Rule for X-Origin-Verify
 resource "aws_lb_listener_rule" "origin_verify" {
   listener_arn = aws_lb_listener.https.arn
   priority     = 1

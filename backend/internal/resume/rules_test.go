@@ -12,12 +12,11 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// businessError は、項目ごとの文言を持たない 400 の業務の誤りを作る。
 func businessError(message string) *auth.Error {
 	return &auth.Error{Status: http.StatusBadRequest, Message: message, Errors: map[string][]string{}}
 }
 
-// checkBusinessError は、決まりの答え got が、文言 want の 400 の誤りと合うかを確かめる。want が空なら、誤りが無いことを確かめる。
+// want が空なら、誤りが無いことを確かめる。
 func checkBusinessError(t *testing.T, name string, got *auth.Error, want string) {
 	t.Helper()
 	if want == "" {
@@ -31,8 +30,6 @@ func checkBusinessError(t *testing.T, name string, got *auth.Error, want string)
 	}
 }
 
-// TestRules_Limits は、経歴書と6つの欄の項目の数の上限で、上限の1つ下の数は通し、上限とそれより多い数を
-// 上限の文言の書式どおりの文言で断ることを確かめる(要件2の受入基準1)。
 func TestRules_Limits(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -85,8 +82,7 @@ func TestRules_Limits(t *testing.T) {
 	}
 }
 
-// TestRules_NameDuplicated は、同じ利用者の経歴書に同じ名前があるときだけ、名前の重なりの文言で
-// 断ることを確かめる(要件2の受入基準1)。名前は1文字も違わないときだけ同じとみなす。
+// 名前は1文字も違わないときだけ同じとみなす。
 func TestRules_NameDuplicated(t *testing.T) {
 	existing := []string{"経歴書A", "Resume"}
 	cases := []struct {
@@ -105,8 +101,6 @@ func TestRules_NameDuplicated(t *testing.T) {
 	checkBusinessError(t, "経歴書が無い", checkResumeNameDuplicated("経歴書A", nil), "")
 }
 
-// TestRules_Names は、経歴書の名前に使えない文字と先頭と末尾の「.」と、姓と名に使えない文字を、
-// それぞれの文言で断ることを確かめる(要件2の受入基準1)。
 func TestRules_Names(t *testing.T) {
 	t.Run("経歴書の名前", func(t *testing.T) {
 		type nameCase = validateCase[string]
@@ -208,13 +202,10 @@ func TestRules_Names(t *testing.T) {
 	})
 }
 
-// yearMonth は、年 y と月 m の年月を作る。
 func yearMonth(y int, m time.Month) *YearMonth {
 	return &YearMonth{Year: y, Month: m}
 }
 
-// TestRules_Period は、期間の4つの決まりをそれぞれの文言で断ることと、職歴どうしの期間の重なりを
-// 重なりの文言で断ることを確かめる(要件2の受入基準1)。
 func TestRules_Period(t *testing.T) {
 	t.Run("期間の決まり", func(t *testing.T) {
 		type period struct {

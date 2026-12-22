@@ -9,8 +9,6 @@ dayjs.extend(timezone);
 const TIME_ZONE = "Asia/Tokyo";
 
 /**
- * お知らせを送った日時を、日本時間の「YYYY/MM/DD」の文字列にする
  * @param sentAt 送り始めた日時(ISO 8601)
- * @returns 日本時間の日付
  */
 export const formatNoticeDate = (sentAt: string): string => dayjs(sentAt).tz(TIME_ZONE).format("YYYY/MM/DD");

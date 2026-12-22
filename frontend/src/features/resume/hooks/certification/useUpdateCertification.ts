@@ -14,11 +14,6 @@ import type { CertificationRequest, ErrorResponse } from "@/lib/api/generated/ke
 import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
 
-/**
- * 資格更新フック
- * @param resumeId 職務経歴書ID
- * @returns 資格更新ミューテーション
- */
 export const useUpdateCertification = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
     const { setNotification } = useNotificationStore();
 
@@ -30,7 +25,6 @@ export const useUpdateCertification = (resumeId: string, options?: { onResumeNot
     >({
         mutationFn: ({ certificationId, payload }) => updateCertification(resumeId, certificationId, payload),
         onMutate: ({ certificationId }) => {
-            // リクエスト開始時にエラーをクリア
             useResumeStore.getState().clearEntryErrors(certificationId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.certifications.find((e) => e.id === certificationId) };
@@ -40,7 +34,6 @@ export const useUpdateCertification = (resumeId: string, options?: { onResumeNot
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
 
-            // 保存完了したエントリーのエラーをクリア
             clearEntryErrors(certificationId);
 
             if (!resume) return;
@@ -50,7 +43,6 @@ export const useUpdateCertification = (resumeId: string, options?: { onResumeNot
                 (e) => e.id === certificationId && e !== onMutateResult?.snapshot,
             );
 
-            // 保存したID以外で、編集中のエントリーをマップ化
             const localDirtyMap = new Map(
                 resume.certifications
                     .filter((c) => (c.id !== certificationId || editedDuringSave) && dirtyEntryIds.has(c.id))
@@ -61,19 +53,15 @@ export const useUpdateCertification = (resumeId: string, options?: { onResumeNot
             const serverIds = new Set(serverCertifications.map((c) => c.id));
             const localOnlyEntries = resume.certifications.filter((c) => !serverIds.has(c.id));
 
-            // サーバーデータをベースに、編集中のエントリーはローカルデータで上書き
             const mergedCertifications = serverCertifications.map((serverEntry) => {
                 const localDirty = localDirtyMap.get(serverEntry.id);
                 return localDirty ?? serverEntry;
             });
 
-            // ローカル専用エントリーを先頭に追加してマージ完了
             const finalCertifications = [...localOnlyEntries, ...mergedCertifications];
 
-            // ストアを更新
             updateResumeFromServer({ certifications: finalCertifications, updatedAt });
 
-            // 後処理: dirty状態のリセットと通知
             // 保存中に打った文字があれば、未保存のまま残す
             if (!editedDuringSave) removeDirtyEntryId(certificationId);
             setNotification("資格を更新しました。", "success");
@@ -88,7 +76,6 @@ export const useUpdateCertification = (resumeId: string, options?: { onResumeNot
                 return;
             }
 
-            // バリデーションエラーをストアに保存
             const errorData = error.data as ErrorResponse | undefined;
             if (errorData?.errors) {
                 useResumeStore.getState().setEntryErrors(certificationId, errorData.errors);

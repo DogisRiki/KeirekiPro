@@ -13,16 +13,10 @@ import type { ErrorResponse, UpdateResumeBasicRequest } from "@/lib/api/generate
 import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
 
-/**
- * 基本情報の欄
- */
 const BASIC_INFO_KEYS = ["resumeName", "date", "lastName", "firstName"] as const;
 
 type BasicInfoFields = Pick<Resume, (typeof BASIC_INFO_KEYS)[number]>;
 
-/**
- * 職務経歴書から基本情報の欄だけを取り出す
- */
 const pickBasicInfo = ({ resumeName, date, lastName, firstName }: Resume): BasicInfoFields => ({
     resumeName,
     date,
@@ -30,11 +24,6 @@ const pickBasicInfo = ({ resumeName, date, lastName, firstName }: Resume): Basic
     firstName,
 });
 
-/**
- * 職務経歴書基本情報更新フック
- * @param resumeId 職務経歴書ID
- * @returns 職務経歴書基本情報更新ミューテーション
- */
 export const useUpdateResumeBasic = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
     const { setNotification } = useNotificationStore();
     const { updateResumeFromServer, removeDirtyEntryId, setEntryErrors, clearEntryErrors } = useResumeStore();
@@ -47,7 +36,6 @@ export const useUpdateResumeBasic = (resumeId: string, options?: { onResumeNotFo
     >({
         mutationFn: (payload) => updateResumeBasic(resumeId, payload),
         onMutate: () => {
-            // リクエスト開始時にエラーをクリア
             clearEntryErrors(BASIC_INFO_ENTRY_ID);
             // 保存を始めたときの基本情報を控える(保存中に打った文字を見分けるため)
             const resume = useResumeStore.getState().resume;
@@ -56,7 +44,6 @@ export const useUpdateResumeBasic = (resumeId: string, options?: { onResumeNotFo
         onSuccess: (response, _payload, onMutateResult) => {
             clearEntryErrors(BASIC_INFO_ENTRY_ID);
             const { resumeName, date, lastName, firstName, updatedAt } = toResume(response.data);
-            // 保存中に基本情報へ打った文字があるか
             const current = useResumeStore.getState().resume;
             const snapshot = onMutateResult?.snapshot;
             const editedDuringSave =

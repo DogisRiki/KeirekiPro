@@ -1,6 +1,3 @@
-/**
- * ユーザー状態
- */
 export const UserState = {
     /**
      * EMAIL_PASSWORD : メールアドレス + パスワードのみ設定済（外部認証なし）
@@ -33,33 +30,15 @@ export const UserState = {
     UNKNOWN: "UNKNOWN",
 } as const;
 
-/**
- * ユーザー状態の値の型
- */
 export type UserState = (typeof UserState)[keyof typeof UserState];
 
-/**
- * 設定画面で表示するメッセージ
- */
 export interface SettingMessages {
-    /**
-     * 設定状態ラベル
-     */
     emailPasswordStatusLabel: string;
 
-    /**
-     * ナビゲーションメッセージ
-     */
     emailPasswordNavigationMessage: string;
 
-    /**
-     * 警告表示判定
-     */
     emailPasswordIsWarning: boolean;
 
-    /**
-     * ナビゲーションリンク
-     */
     emailPasswordLinkPath: string;
 
     /**

@@ -4,10 +4,6 @@ import { sendAccountEmailVerification } from "@/lib/api/generated";
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
-/**
- * 確認のメールを送るフック
- * @returns 確認のメールを送るミューテーション
- */
 export const useSendEmailVerification = () => {
     const { clearErrors } = useErrorMessageStore();
     const { setNotification } = useNotificationStore();

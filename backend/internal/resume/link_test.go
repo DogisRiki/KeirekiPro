@@ -2,13 +2,11 @@ package resume
 
 import "testing"
 
-// linkCase は、リンクの検査の1つの値と、その答えである。
 type linkCase struct {
 	input string
 	want  bool
 }
 
-// checkLinkCases は、検査 fn が表のどの値にも表の答えを返すことを確かめる。
 func checkLinkCases(t *testing.T, name string, fn func(string) bool, cases []linkCase) {
 	t.Helper()
 	for _, c := range cases {
@@ -18,7 +16,6 @@ func checkLinkCases(t *testing.T, name string, fn func(string) bool, cases []lin
 	}
 }
 
-// TestIsHTTPSLink は、入力の検査が、スキームが https でホスト名のある URL だけを通すことを確かめる。
 func TestIsHTTPSLink(t *testing.T) {
 	checkLinkCases(t, "isHTTPSLink", isHTTPSLink, []linkCase{
 		{input: "", want: true},
@@ -47,7 +44,6 @@ func TestIsHTTPSLink(t *testing.T) {
 		{input: "https://example.com:abc", want: false},
 		{input: "https://[::1", want: false},
 		{input: "https://example.com/%zz", want: false},
-		// 断る書き方
 		{input: "https:example.com", want: false},
 		{input: "https:/example.com", want: false},
 		{input: "https:///path", want: false},
@@ -63,7 +59,6 @@ func TestIsHTTPSLink(t *testing.T) {
 		{input: "https://[::1%eth0]/", want: false},
 		{input: "https://ex%41mple.com", want: false},
 		{input: "https://u\uff03@a", want: false},
-		// 通す書き方
 		{input: "https://example.com/a b", want: true},
 		{input: "https://a?b c", want: true},
 		{input: "https://example.com/\"", want: true},
@@ -82,8 +77,6 @@ func TestIsHTTPSLink(t *testing.T) {
 	})
 }
 
-// TestHasHTTPSScheme は、戻しの検査が、英字の大文字と小文字を区別せずに https: で始まるリンクを通し、
-// 前に付いた url: を除いてから確かめることを確かめる。
 func TestHasHTTPSScheme(t *testing.T) {
 	checkLinkCases(t, "hasHTTPSScheme", hasHTTPSScheme, []linkCase{
 		{input: "https://example.com", want: true},
@@ -95,7 +88,6 @@ func TestHasHTTPSScheme(t *testing.T) {
 		{input: "https", want: false},
 		{input: "url:", want: false},
 		{input: "", want: false},
-		// 通す書き方
 		{input: "url:https://example.com", want: true},
 		{input: "URL:HTTPS://example.com", want: true},
 		{input: "https:", want: true},

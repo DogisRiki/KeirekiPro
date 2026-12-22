@@ -71,7 +71,6 @@ describe("ログアウトしたあとの画面", { timeout: TEST_TIMEOUT }, () =
     let session: User | null;
     /** 職務経歴書の一覧の答え。待たせるときは差し替える */
     let resumeList: () => Response | Promise<Response>;
-    /** 職務経歴書1件の答え */
     let resume: () => Response | Promise<Response>;
     let calls: string[];
 

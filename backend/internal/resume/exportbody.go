@@ -110,7 +110,6 @@ func containsString(list []string, s string) bool {
 	return false
 }
 
-// checkFontSizes は、4つの文字の大きさが、どれもあることと、6.0 以上 72.0 以下であることを確かめる。
 func checkFontSizes(f auth.FieldErrors, s exportFontSizesInput) {
 	for i, v := range [4]*float64{s.Title, s.Date, s.FullName, s.SectionHeading} {
 		field := exportFontSizeFields[i]
@@ -121,7 +120,6 @@ func checkFontSizes(f auth.FieldErrors, s exportFontSizesInput) {
 	}
 }
 
-// checkTableHeaderColor は、表の見出しの色を確かめる。hex は16進数の6桁で、rgb の赤と緑と青は、どれもあって 0 以上 255 以下とする。
 // hex と rgb は、どちらか1つだけを指定する。
 func checkTableHeaderColor(f auth.FieldErrors, c exportColorInput) {
 	f.Check("pdfSettings.tableHeaderColor.hex", c.Hex == nil || isHexColor(*c.Hex), MessageExportHexInvalid)
@@ -137,7 +135,6 @@ func checkTableHeaderColor(f auth.FieldErrors, c exportColorInput) {
 	f.Check("pdfSettings.tableHeaderColor.specifiedOnce", (c.Hex != nil) != (c.RGB != nil), MessageExportTableHeaderColorInvalid)
 }
 
-// isHexColor は、s が16進数の6桁かを返す。英字の大文字と小文字は区別しない。
 func isHexColor(s string) bool {
 	if len(s) != 6 {
 		return false

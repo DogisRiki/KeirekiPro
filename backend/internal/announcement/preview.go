@@ -11,10 +11,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// previewRecipientLimit は、Preview が返す宛先の見本の最大の人数である。
 const previewRecipientLimit = 20
 
-// msgPreviewUserNotInAudience は、PreviewRender の userId の利用者が送り先にいないときの文である。
 const msgPreviewUserNotInAudience = "選択したユーザーは配信先に含まれていません。"
 
 // PreviewResult は、送る前に確かめる人数と宛先の見本である。
@@ -112,8 +110,6 @@ func (s *Service) PreviewRender(ctx context.Context, in Input, userID uuid.UUID)
 	return out, nil
 }
 
-// resolveInput は、入力 in を送信の作成と同じ決まりで確かめ、選んだ利用者がすべていることを確かめてから、
-// 送り先の宛先ごとの判定を返す。
 func (s *Service) resolveInput(ctx context.Context, in Input) ([]Classified, error) {
 	if e := s.validateInput(in); e != nil {
 		return nil, e

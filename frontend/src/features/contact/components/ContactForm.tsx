@@ -2,11 +2,7 @@ import { Box } from "@mui/material";
 
 import { Button, TextField } from "@/components/ui";
 
-/**
- * お問い合わせフォーム
- */
 export const ContactForm = () => {
-    // 送信処理
     const handleSubmit = (e: React.SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
         // TODO: API呼び出し

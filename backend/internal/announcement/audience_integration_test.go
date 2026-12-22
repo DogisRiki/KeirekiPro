@@ -13,7 +13,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// resolveSelected は、users を選んだ利用者にした送信の宛先を、テストのための一覧で決める。
 func resolveSelected(t *testing.T, users []testUser, important bool, channel Channel, notifyUndeliverable bool) map[uuid.UUID]Classified {
 	t.Helper()
 	spec := AudienceSpec{Kind: AudienceSelected}
@@ -31,7 +30,6 @@ func resolveSelected(t *testing.T, users []testUser, important bool, channel Cha
 	return byID
 }
 
-// resolveIDs は、spec の送信の宛先の利用者の ID を、テストのための一覧で決める。
 func resolveIDs(t *testing.T, spec AudienceSpec) []uuid.UUID {
 	t.Helper()
 	got, err := Audience{Catalog: testCatalog()}.Resolve(t.Context(), sqlcgen.New(testPool), spec, true, ChannelBoth, false)
@@ -45,7 +43,6 @@ func resolveIDs(t *testing.T, spec AudienceSpec) []uuid.UUID {
 	return ids
 }
 
-// assertIncludes は、ids が in の利用者をすべて含み、out の利用者を1人も含まないことを確かめる。
 func assertIncludes(t *testing.T, label string, ids []uuid.UUID, in, out []testUser) {
 	t.Helper()
 	for _, u := range in {
@@ -60,7 +57,6 @@ func assertIncludes(t *testing.T, label string, ids []uuid.UUID, in, out []testU
 	}
 }
 
-// Audience が、宛先ごとにメールを送るか、送らない理由を決め、お知らせを出す相手を決めることを確かめる。
 func TestAudience_Classify(t *testing.T) {
 	ok := makeUser(t, userSpec{Username: "送る"})
 	unverified := makeUser(t, userSpec{Username: "未確認", Unverified: true})
@@ -127,7 +123,6 @@ func TestAudience_Classify(t *testing.T) {
 	})
 }
 
-// 選んだ利用者が退会していたら、メールを送らず withdrawn にし、お知らせも出さないことを確かめる。
 func TestAudience_SelectedWithdrawn(t *testing.T) {
 	t.Run("選んだ利用者が退会していたら withdrawn にし、お知らせの宛先にしない", func(t *testing.T) {
 		alive := makeUser(t, userSpec{Username: "残った利用者"})
@@ -149,7 +144,6 @@ func TestAudience_SelectedWithdrawn(t *testing.T) {
 	})
 }
 
-// 送り先の決め方「条件で絞った利用者」で、条件が宛先を絞ることを確かめる。
 func TestAudience_Filter(t *testing.T) {
 	t.Run("resume_count の has と none で宛先が絞られる", func(t *testing.T) {
 		with := makeUser(t, userSpec{Username: "経歴書あり", Resumes: 2})
@@ -176,7 +170,6 @@ func TestAudience_Filter(t *testing.T) {
 	})
 }
 
-// 管理者が送り先の利用者を名前かメールアドレスで探せることを確かめる。
 func TestSearchUsers(t *testing.T) {
 	svc := New(Deps{Pool: testPool, Catalog: testCatalog()})
 

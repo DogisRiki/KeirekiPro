@@ -34,10 +34,8 @@ func (e *Error) Error() string {
 	return e.Message
 }
 
-// messageInvalidInput は、入力の誤りのときの文言である。
 const messageInvalidInput = "入力エラーがあります。"
 
-// invalidInput は、欄の名前ごとの文言 fields を持つ、入力の誤りの 400 を返す。
 func invalidInput(fields map[string][]string) *Error {
 	return &Error{Status: 400, Message: messageInvalidInput, Errors: fields}
 }

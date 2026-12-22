@@ -42,9 +42,7 @@ import (
 var version = "dev"
 
 const (
-	// migrateCommand は、マイグレーションを適用して終わる動きを選ぶ引数である。
-	migrateCommand = "migrate"
-	// grantAdminCommand は、メールアドレスを1つ受け取り、その利用者に役割 ADMIN を付けて終わる動きを選ぶ引数である。
+	migrateCommand    = "migrate"
 	grantAdminCommand = "grant-admin"
 	// serviceName は、ログの service.name に書く名前である。
 	serviceName = "keirekipro"
@@ -66,29 +64,19 @@ const (
 
 // deps は、入口が使う外とのつなぎ方である。テストは、つなぎ方の一部を替えて、失敗する場合を確かめる。
 type deps struct {
-	// lookup は、環境変数を読む関数である。
-	lookup config.Lookup
-	// stdout は、ログを書く先である。
-	stdout io.Writer
-	// listen は、HTTP の受け口の接続を受ける口を開く。
-	listen func() (net.Listener, error)
-	// migrations は、マイグレーションのファイルを返す。
-	migrations func() (fs.FS, error)
-	// mailTemplates は、メールのひな形のファイルを返す。
+	lookup        config.Lookup
+	stdout        io.Writer
+	listen        func() (net.Listener, error)
+	migrations    func() (fs.FS, error)
 	mailTemplates func() (fs.FS, error)
-	// newRedis は、Redis のクライアントを作る。
-	newRedis func(redisstore.Options) redis.UniversalClient
-	// newAWS は、AWS のクライアントを作る。
-	newAWS func(context.Context, awsclient.Options) (awsclient.Clients, error)
-	// newPDF は、PDF を作る部品を作る。
-	newPDF func(pdf.Options) (*pdf.Engine, error)
+	newRedis      func(redisstore.Options) redis.UniversalClient
+	newAWS        func(context.Context, awsclient.Options) (awsclient.Clients, error)
+	newPDF        func(pdf.Options) (*pdf.Engine, error)
 	// workers は、HTTP の受け口と同じ文脈で動かす裏の処理を返す。
-	workers func(*announcement.Service) []func(context.Context)
-	// shutdownTimeout は、止めるときに、受けている要求が終わるのを待つ最大の時間である。
+	workers         func(*announcement.Service) []func(context.Context)
 	shutdownTimeout time.Duration
 }
 
-// announcementWorkers は、管理者のメールを送る Dispatcher と、SES の送った結果を受け取る EventConsumer を返す。
 func announcementWorkers(s *announcement.Service) []func(context.Context) {
 	return []func(context.Context){announcement.NewDispatcher(s).Run, announcement.NewEventConsumer(s).Run}
 }
@@ -97,7 +85,6 @@ func main() {
 	os.Exit(start(os.Args[1:]))
 }
 
-// start は、SIGTERM と割り込みで終わる context で、本当のつなぎ方を使って入口を動かす。
 func start(args []string) int {
 	ctx, stop := signalContext()
 	defer stop()
@@ -118,7 +105,6 @@ func start(args []string) int {
 	})
 }
 
-// signalContext は、SIGTERM か割り込みを受けたら終わる context を返す。
 func signalContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 }
@@ -214,7 +200,7 @@ func run(ctx context.Context, d deps) int {
 	}
 	defer pool.Close()
 
-	// AWS のクライアントは、機能のパッケージに渡す。本番の Redis につなぐトークンも作るので、Redis より先に作る
+	// AWS のクライアントは、本番の Redis につなぐトークンも作るので、Redis より先に作る
 	clients, err := d.newAWS(ctx, cfg.AWS)
 	if err != nil {
 		return fail(logger, "startup_failed", "AWS のクライアントを作れません", err)
@@ -261,12 +247,10 @@ func run(ctx context.Context, d deps) int {
 		return fail(logger, "startup_failed", "PDF を作る部品を起動できません", err)
 	}
 	defer engine.Close()
-	// 経歴書の処理は、PDF の出力に、起動した PDF を作る部品と、利用者ごとに作った PDF の数を数える Redis を使う
 	resumeService := resume.New(resume.Deps{
 		Pool: pool, Now: time.Now, PDF: engine, Redis: store, Logger: logging.Named(logger, "resume"),
 	})
 
-	// 管理者のメールとお知らせの処理は、送り主に認証のメールと同じアドレスを使い、SES の送った結果を SQS から読む
 	announcementService := announcement.New(announcement.Deps{
 		Pool:            pool,
 		Catalog:         announcement.DefaultCatalog(),
@@ -346,7 +330,6 @@ func newServer(handler http.Handler, read time.Duration, logger *slog.Logger) *h
 	}
 }
 
-// newLogger は、標準出力に ECS の形のログを書くロガーを作る。
 func newLogger(w io.Writer, env string) *slog.Logger {
 	logger := logging.New(w, logging.Options{
 		Service: logging.Service{Name: serviceName, Environment: env, Version: version},
@@ -354,7 +337,6 @@ func newLogger(w io.Writer, env string) *slog.Logger {
 	return logging.Named(logger, "main")
 }
 
-// fail は、入口が終わる理由を、event の名前で ERROR のログに書き、終了コード1を返す。
 func fail(logger *slog.Logger, event, reason string, err error) int {
 	logger.LogAttrs(context.Background(), slog.LevelError, event,
 		logging.ErrorAttr(fmt.Errorf("%s: %w", reason, err), nil))

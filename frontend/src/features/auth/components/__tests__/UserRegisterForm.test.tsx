@@ -8,7 +8,6 @@ import { renderWithProviders, resetStoresAndMocks } from "@/test";
 const NOTE =
     "※サービス終了などの重要なお知らせは、この設定にかかわらず送信されます。設定はユーザー設定からいつでも変更できます。";
 
-/** 受信の設定を画面の中で持ち、変わった値を onAdminMailOptInChange にも知らせる */
 const Harness = ({ onAdminMailOptInChange }: { onAdminMailOptInChange: (v: boolean) => void }) => {
     const [adminMailOptIn, setAdminMailOptIn] = useState(true);
     return (

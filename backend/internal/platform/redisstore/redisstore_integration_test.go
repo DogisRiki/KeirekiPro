@@ -19,7 +19,6 @@ const valkeyImage = "valkey/valkey:8.0.12-alpine"
 // testAddr は、テストの Valkey の「ホスト:ポート」である。
 var testAddr string
 
-// TestMain は、テストの全体で1つの Valkey のコンテナを動かす。
 // Docker が無いときは、テストを飛ばさずに失敗させる。
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
@@ -48,7 +47,6 @@ func runTests(m *testing.M) int {
 	return m.Run()
 }
 
-// TestNew_AuthenticatesNewConnectionWithNewToken は、接続が切れたあとに作る接続で、新しく作ったトークンを送ることを確かめる。
 // テストの Valkey は IAM の認証を持たないので、利用者のパスワードを、次に作るトークンに替えて確かめる。
 func TestNew_AuthenticatesNewConnectionWithNewToken(t *testing.T) {
 	admin := New(Options{Addr: testAddr})
@@ -79,8 +77,6 @@ func TestNew_AuthenticatesNewConnectionWithNewToken(t *testing.T) {
 	}
 }
 
-// TestConsumeIfEqual は、キーに置いてある値が、渡した値と同じときだけキーを消して 1 を返し、
-// ほかは消さずに 0 を返すことを確かめる。
 func TestConsumeIfEqual(t *testing.T) {
 	client := New(Options{Addr: testAddr})
 	t.Cleanup(func() { _ = client.Close() })
@@ -129,8 +125,6 @@ func TestConsumeIfEqual(t *testing.T) {
 
 func ptr(s string) *string { return &s }
 
-// TestReplaceIfEqual は、値が渡した値と同じときだけ置き換えて残りの有効な時間を保ち、有効な時間が無ければ
-// 渡した時間を付け、キーが無いか値が違えば何も変えないことを確かめる。
 func TestReplaceIfEqual(t *testing.T) {
 	client := New(Options{Addr: testAddr})
 	t.Cleanup(func() { _ = client.Close() })
@@ -177,8 +171,6 @@ func TestReplaceIfEqual(t *testing.T) {
 	}
 }
 
-// TestCountUpTo は、CountUpTo が上限まで数えて上限で 0 を返し、有効な時間を最初だけ付けることと、Uncount が
-// 回数を1つ戻し、0になるか、キーが無いときは、キーを残さないことを確かめる。
 func TestCountUpTo(t *testing.T) {
 	client := New(Options{Addr: testAddr})
 	t.Cleanup(func() { _ = client.Close() })
@@ -224,8 +216,6 @@ func TestCountUpTo(t *testing.T) {
 	}
 }
 
-// TestCountInWindow は、CountInWindow が、直前の長さのあいだに数えた数が上限に達すると 0 を返して数えず、長さより前に数えた分と、
-// ZREM で戻した分を数に入れず、キーに長さと同じ有効な時間を付けることを確かめる。
 func TestCountInWindow(t *testing.T) {
 	client := New(Options{Addr: testAddr})
 	t.Cleanup(func() { _ = client.Close() })

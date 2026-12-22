@@ -9,7 +9,6 @@ import { useErrorMessageStore, useThemeStore, useUserAuthStore } from "@/stores"
 import { resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
 
-/** 使われているテーマと、データ取得の仕組みが使えるかを表示する */
 const Probe = () => {
     const theme = useTheme();
     const queryClient = useQueryClient();

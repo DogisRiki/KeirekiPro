@@ -8,7 +8,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/httpapi/gen"
 )
 
-// 利用者のお知らせの5つの操作の答えも、認証の操作と同じ authResponse で書く。
 var (
 	_ gen.ListNoticesResponseObject          = authResponse{}
 	_ gen.GetUnreadNoticeCountResponseObject = authResponse{}
@@ -109,7 +108,6 @@ type noticeListBody struct {
 	Total int                 `json:"total"`
 }
 
-// newNoticeListBody は、お知らせの一覧の1ページ p を答えの本文にする。
 func newNoticeListBody(p announcement.NoticePage) noticeListBody {
 	body := noticeListBody{Items: make([]noticeSummaryBody, len(p.Items)), Total: p.Total}
 	for i, n := range p.Items {
@@ -136,7 +134,6 @@ type userNoticeBody struct {
 	Purpose purposeBody `json:"purpose"`
 }
 
-// newUserNoticeBody は、お知らせの中身 n を答えの本文にする。
 func newUserNoticeBody(n announcement.Notice) userNoticeBody {
 	return userNoticeBody{
 		ID:      n.ID.String(),

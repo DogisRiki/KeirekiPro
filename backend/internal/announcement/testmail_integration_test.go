@@ -6,14 +6,12 @@ import (
 	"testing"
 )
 
-// testMailService は、偽の Mailer で送る、テストのための Service と偽の Mailer を返す。
 func testMailService() (*Service, *fakeMailer) {
 	mailer := &fakeMailer{}
 	svc := New(Deps{Pool: testPool, Catalog: testCatalog(), Mailer: mailer, Now: fixedNow(testNow), FrontendBaseURL: previewBaseURL})
 	return svc, mailer
 }
 
-// testMailInput は、差し込みの文字列を件名と本文に持つ、重要でないテストのメールの入力を返す。
 func testMailInput() TestMailInput {
 	return TestMailInput{
 		Purpose: "service_end",
@@ -21,7 +19,6 @@ func testMailInput() TestMailInput {
 	}
 }
 
-// テストのメールを確かめる。
 func TestTestMail(t *testing.T) {
 	ctx := context.Background()
 

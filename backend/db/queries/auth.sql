@@ -1,5 +1,3 @@
--- 認証の操作が読み書きする問い合わせ。
--- Java 版が書いた行もそのまま読み書きするので、同じ列に、Java 版と同じ形の値を書く。
 -- 時刻は、user_roles の付与日時だけをデータベースの NOW() で決め、ほかは呼ぶ側が渡す。
 -- 利用者を読む3つの問い合わせは、外部認証の連携とロールを LEFT JOIN でつなぐため、
 -- 連携の数とロールの数を掛けた数の行を返す。呼ぶ側が、重なった行をまとめる。
@@ -95,7 +93,7 @@ WHERE p.provider_name = sqlc.arg(provider_name)
 -- name: LockUser :exec
 SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE;
 
--- 利用者を作るか書き換える。作成日時は書き換えない。
+-- 作成日時は書き換えない。
 -- メールアドレスの一意の制約に反したときは、データベースがエラーを返す。
 -- name: UpsertUser :exec
 INSERT INTO users (
@@ -180,7 +178,6 @@ WHERE u.id = $1;
 INSERT INTO user_token_versions (user_id, token_version, updated_at)
 VALUES ($1, 0, $2);
 
--- 行が無ければ何もしない。
 -- name: IncrementTokenVersion :exec
 UPDATE user_token_versions
 SET token_version = token_version + 1,

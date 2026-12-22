@@ -1,4 +1,3 @@
-# SNS Topic for Alerts
 resource "aws_sns_topic" "alerts" {
   name         = "${var.project_name}-alerts"
   display_name = "KeirekiPro Alerts"
@@ -8,7 +7,6 @@ resource "aws_sns_topic" "alerts" {
   }
 }
 
-# SNS Topic Policy
 resource "aws_sns_topic_policy" "alerts" {
   arn = aws_sns_topic.alerts.arn
 
@@ -33,14 +31,12 @@ resource "aws_sns_topic_policy" "alerts" {
   })
 }
 
-# SNS Email Subscription
 resource "aws_sns_topic_subscription" "email" {
   topic_arn = aws_sns_topic.alerts.arn
   protocol  = "email"
   endpoint  = var.alert_email_address
 }
 
-# ECS CPU High Alarm
 resource "aws_cloudwatch_metric_alarm" "ecs_cpu_high" {
   alarm_name          = "${var.project_name}-ecs-cpu-high"
   comparison_operator = "GreaterThanOrEqualToThreshold"
@@ -65,7 +61,6 @@ resource "aws_cloudwatch_metric_alarm" "ecs_cpu_high" {
   }
 }
 
-# ECS Memory High Alarm
 resource "aws_cloudwatch_metric_alarm" "ecs_memory_high" {
   alarm_name          = "${var.project_name}-ecs-memory-high"
   comparison_operator = "GreaterThanOrEqualToThreshold"
@@ -90,7 +85,6 @@ resource "aws_cloudwatch_metric_alarm" "ecs_memory_high" {
   }
 }
 
-# ALB 5xx High Alarm
 resource "aws_cloudwatch_metric_alarm" "alb_5xx_high" {
   alarm_name          = "${var.project_name}-alb-5xx-high"
   comparison_operator = "GreaterThanOrEqualToThreshold"
@@ -114,7 +108,6 @@ resource "aws_cloudwatch_metric_alarm" "alb_5xx_high" {
   }
 }
 
-# ALB Unhealthy Hosts Alarm
 resource "aws_cloudwatch_metric_alarm" "alb_unhealthy" {
   alarm_name          = "${var.project_name}-alb-unhealthy"
   comparison_operator = "GreaterThanOrEqualToThreshold"
@@ -139,7 +132,6 @@ resource "aws_cloudwatch_metric_alarm" "alb_unhealthy" {
   }
 }
 
-# RDS CPU High Alarm
 resource "aws_cloudwatch_metric_alarm" "rds_cpu_high" {
   alarm_name          = "${var.project_name}-rds-cpu-high"
   comparison_operator = "GreaterThanOrEqualToThreshold"
@@ -163,7 +155,6 @@ resource "aws_cloudwatch_metric_alarm" "rds_cpu_high" {
   }
 }
 
-# RDS Storage Low Alarm
 resource "aws_cloudwatch_metric_alarm" "rds_storage_low" {
   alarm_name          = "${var.project_name}-rds-storage-low"
   comparison_operator = "LessThanOrEqualToThreshold"
@@ -187,7 +178,6 @@ resource "aws_cloudwatch_metric_alarm" "rds_storage_low" {
   }
 }
 
-# Redis Memory High Alarm
 resource "aws_cloudwatch_metric_alarm" "redis_memory_high" {
   alarm_name          = "${var.project_name}-redis-memory-high"
   comparison_operator = "GreaterThanOrEqualToThreshold"
@@ -211,7 +201,6 @@ resource "aws_cloudwatch_metric_alarm" "redis_memory_high" {
   }
 }
 
-# DB Start Failed Alarm
 # Fires when the scheduled start of the DB instance is rejected by the RDS API
 # (EventBridge Scheduler TargetErrorCount of the DB start schedule group).
 resource "aws_cloudwatch_metric_alarm" "db_start_failed" {
@@ -238,7 +227,6 @@ resource "aws_cloudwatch_metric_alarm" "db_start_failed" {
   }
 }
 
-# DB Instance Failure Event Rule
 # Matches RDS events in the "failure" category for the DB instance, at any time.
 # RDS-EVENT-0087 (DB instance stopped) is in the "notification" category and does not match.
 resource "aws_cloudwatch_event_rule" "db_instance_failure" {
@@ -271,7 +259,6 @@ resource "aws_sqs_queue" "db_instance_failure_events" {
   }
 }
 
-# SQS Queue Policy: allow only the DB instance failure rule to send messages
 resource "aws_sqs_queue_policy" "db_instance_failure_events" {
   queue_url = aws_sqs_queue.db_instance_failure_events.id
 
@@ -296,14 +283,12 @@ resource "aws_sqs_queue_policy" "db_instance_failure_events" {
   })
 }
 
-# DB Instance Failure Event Target
 resource "aws_cloudwatch_event_target" "db_instance_failure_events" {
   rule      = aws_cloudwatch_event_rule.db_instance_failure.name
   target_id = "${var.project_name}-db-instance-failure-events"
   arn       = aws_sqs_queue.db_instance_failure_events.arn
 }
 
-# DB Instance Failure Alarm
 # Fires when the DB instance failure rule invokes its target at least once
 # (EventBridge Invocations of the rule).
 resource "aws_cloudwatch_metric_alarm" "db_instance_failure" {
@@ -330,7 +315,6 @@ resource "aws_cloudwatch_metric_alarm" "db_instance_failure" {
   }
 }
 
-# CloudWatch Dashboard
 resource "aws_cloudwatch_dashboard" "main" {
   dashboard_name = "${var.project_name}-dashboard"
 

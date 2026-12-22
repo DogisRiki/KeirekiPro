@@ -16,7 +16,6 @@ const otherPortfolio: Portfolio = {
     link: "https://b.example",
 };
 
-/** ポートフォリオを2件持ち、そのうち1件を選んだ状態で描画する */
 const renderSection = ({ portfolio = {}, errors }: { portfolio?: Partial<Portfolio>; errors?: FieldErrors } = {}) => {
     const store = useResumeStore.getState();
     store.setResume(

@@ -14,7 +14,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// テストで環境変数に渡す値である。
 // gosec は、PASSWORD や TOKEN を名前に含むキーに文字列をじかに書くと秘密の値の書き込みとみなすので、名前付きの定数にする。
 const (
 	valueDevDB      = "dev-password"
@@ -31,7 +30,6 @@ const (
 	valueGitHub     = "github-secret-value"
 )
 
-// fakeSecretsManager は、Secrets Manager の GetSecretValue だけに答えるサーバである。
 // secrets に無い名前には、AWS と同じ ResourceNotFoundException を返す。
 func fakeSecretsManager(t *testing.T, secrets map[string]string) *httptest.Server {
 	t.Helper()
@@ -71,7 +69,7 @@ func oidcSecrets() map[string]string {
 	}
 }
 
-// prodSecrets は、本番の3つの秘密の値である。キーの名前は terraform/main.tf と同じである。
+// キーの名前は terraform/main.tf と同じである。
 func prodSecrets() map[string]string {
 	secrets := oidcSecrets()
 	secrets["keirekipro/rds-app"] = `{"host":"rds.example","port":"5433","database":"keireki","username":"app","password":"rds-password-value"}`
@@ -92,7 +90,6 @@ func prodEnv(endpoint string) map[string]string {
 	}
 }
 
-// envOf は、渡した組だけを持つ環境変数の読み手を作る。
 func envOf(values map[string]string) Lookup {
 	return func(key string) (string, bool) {
 		value, ok := values[key]
@@ -100,7 +97,6 @@ func envOf(values map[string]string) Lookup {
 	}
 }
 
-// 本番では、3つの秘密の値の決まったキーと、Redis のつなぎ先の環境変数を読み、本番の既定の値を持つことを確かめる。
 func TestLoad_ProdReadsSecretKeys(t *testing.T) {
 	server := fakeSecretsManager(t, prodSecrets())
 	env := prodEnv(server.URL)
@@ -150,7 +146,6 @@ func TestLoad_ProdReadsSecretKeys(t *testing.T) {
 	assertTokenValidity(t, cfg.JWT)
 }
 
-// 足りないキーと読めない秘密の値を、値を書かずに、秘密の値の名前とキーの名前でエラーにすることを確かめる。
 func TestLoad_MissingKeyErrorHasNoValue(t *testing.T) {
 	values := []string{"rds-password-value", "jwt-secret-value", "google-secret-value", "github-secret-value", "rds.example", "not-a-port"}
 	cases := []struct {
@@ -224,7 +219,6 @@ func TestLoad_MissingKeyErrorHasNoValue(t *testing.T) {
 	}
 }
 
-// 本番の Redis のつなぎ先の環境変数が足りないか、ポートが数でないときに、その環境変数の名前でエラーにすることを確かめる。
 func TestLoad_ProdRejectsBadRedisEnv(t *testing.T) {
 	server := fakeSecretsManager(t, prodSecrets())
 	for _, tc := range []struct{ key, value string }{
@@ -245,7 +239,6 @@ func TestLoad_ProdRejectsBadRedisEnv(t *testing.T) {
 	}
 }
 
-// dev では、DB_ と REDIS_ で始まる環境変数と JWT_SECRET を読み、外部のログインの秘密の値を Secrets Manager から読むことを確かめる。
 func TestLoad_DevReadsJavaEnvNames(t *testing.T) {
 	server := fakeSecretsManager(t, oidcSecrets())
 	cfg, err := Load(t.Context(), envOf(map[string]string{
@@ -290,8 +283,6 @@ func TestLoad_DevReadsJavaEnvNames(t *testing.T) {
 	})
 }
 
-// KEIREKIPRO_ENV が無ければ dev になり、dev の既定の値を持つことを確かめる。
-// test の既定の値は dev と同じである。
 func TestLoad_DefaultEnvIsDev(t *testing.T) {
 	server := fakeSecretsManager(t, oidcSecrets())
 	for _, tc := range []struct {
@@ -356,7 +347,6 @@ func TestLoad_DefaultEnvIsDev(t *testing.T) {
 	})
 }
 
-// CORS の許す送り元が、prod では画面の送り元の1つだけで、dev と test では画面と API の説明画面の2つであることを確かめる。
 // dev と test で API の説明画面の送り元を許すのは、開発者が説明画面の「Try it out」で API を呼べるようにするためである。
 func TestLoad_CORSAllowedOriginsByEnv(t *testing.T) {
 	devOrigins := []string{"http://localhost:5173", "http://localhost:8082"}
@@ -384,7 +374,6 @@ func TestLoad_CORSAllowedOriginsByEnv(t *testing.T) {
 	}
 }
 
-// 本番の Announcement の既定の値を確かめる。本番は60秒ごとに予約を確かめ、毎秒2通の速さで送り、SES の結果を決まったキューから受け取る。
 func TestLoad_ProdAnnouncementDefaults(t *testing.T) {
 	server := fakeSecretsManager(t, prodSecrets())
 	cfg, err := Load(t.Context(), envOf(prodEnv(server.URL)))
@@ -402,7 +391,6 @@ func TestLoad_ProdAnnouncementDefaults(t *testing.T) {
 	}
 }
 
-// dev と test では、configuration set とキューの名前が空で、送る速さと確かめる間隔は本番と同じであることを確かめる。
 func TestLoad_DevAnnouncementHasNoSESEvents(t *testing.T) {
 	for _, env := range []string{"dev", "test"} {
 		t.Run(env, func(t *testing.T) {
@@ -419,7 +407,6 @@ func TestLoad_DevAnnouncementHasNoSESEvents(t *testing.T) {
 	}
 }
 
-// 外部のログインの接続先の URL を KEIREKIPRO_OIDC_* で替えられ、替えない URL は既定のままであることを確かめる。
 func TestLoad_OIDCEndpointOverride(t *testing.T) {
 	server := fakeSecretsManager(t, oidcSecrets())
 	cfg, err := Load(t.Context(), envOf(map[string]string{
@@ -455,8 +442,7 @@ func TestLoad_OIDCEndpointOverride(t *testing.T) {
 	}
 }
 
-// dev と test では、画面の URL と CORS の許す送り元を KEIREKIPRO_FRONTEND_BASE_URL と KEIREKIPRO_CORS_ALLOWED_ORIGINS で替えられ、
-// 本番では替えられないことを確かめる。画面確認の開発サーバ(ui.sh)は、枠ごとに別のポートの画面から Go 版を呼ぶためである。
+// dev と test で替えられるのは、画面確認の開発サーバ(ui.sh)が、枠ごとに別のポートの画面から API を呼ぶためである。
 func TestLoad_DevAppOverride(t *testing.T) {
 	override := map[string]string{
 		"KEIREKIPRO_FRONTEND_BASE_URL":    "http://localhost:25174",
@@ -519,8 +505,6 @@ func assertTokenValidity(t *testing.T, jwt JWT) {
 	}
 }
 
-// 本番では、つなぎ先とアプリの利用者を秘密の値 keirekipro/rds-app から、管理者の名前とパスワードを環境変数から読み、
-// どちらも RDS の証明書を確かめる設定になることを確かめる。JWT と外部のログインの秘密の値と Redis のつなぎ先が無くても読める。
 func TestLoadMigration_Prod(t *testing.T) {
 	server := fakeSecretsManager(t, map[string]string{"keirekipro/rds-app": prodSecrets()["keirekipro/rds-app"]})
 	env := map[string]string{
@@ -560,7 +544,6 @@ func TestLoadMigration_Prod(t *testing.T) {
 	})
 }
 
-// dev と test では、管理者とアプリの利用者を環境変数から読み、無ければ別々の既定の値にすることを確かめる。
 func TestLoadMigration_Dev(t *testing.T) {
 	app := database.Options{Host: "localhost", Port: 5432, Database: "keireki_pro", User: "keirekipro_app", Password: valueDefaultApp}
 	admin := app
@@ -594,8 +577,6 @@ func TestLoadMigration_Dev(t *testing.T) {
 	}
 }
 
-// 本番では、アプリの利用者のつなぎ先を秘密の値 keirekipro/rds-app だけから読み、RDS の証明書を確かめる設定になることを確かめる。
-// 管理者の名前とパスワード、JWT と外部のログインの秘密の値、Redis のつなぎ先が無くても読める。
 func TestLoadDatabase_Prod(t *testing.T) {
 	server := fakeSecretsManager(t, map[string]string{"keirekipro/rds-app": prodSecrets()["keirekipro/rds-app"]})
 	env := map[string]string{"KEIREKIPRO_ENV": "prod", "KEIREKIPRO_AWS_ENDPOINT": server.URL}
@@ -618,7 +599,6 @@ func TestLoadDatabase_Prod(t *testing.T) {
 	})
 }
 
-// dev と test では、アプリの利用者のつなぎ先を環境変数から読み、無ければ既定の値にすることを確かめる。
 func TestLoadDatabase_Dev(t *testing.T) {
 	gotEnv, db, err := LoadDatabase(t.Context(), envOf(nil))
 	want := database.Options{Host: "localhost", Port: 5432, Database: "keireki_pro", User: "keirekipro_app", Password: valueDefaultApp}

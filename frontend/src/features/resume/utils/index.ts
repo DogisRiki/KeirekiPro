@@ -8,17 +8,11 @@ import { formatDate } from "@/utils";
 
 export * from "@/features/resume/utils/pdfPreview";
 
-/**
- * アクティブなセクションを生成するファクトリー
- */
 export const createCurrentSection = (activeSection: SectionName): ReactElement => {
     const currentSection = sections.find((section) => section.key === activeSection)!;
     return createElement(currentSection.component);
 };
 
-/**
- * エントリーに表示するテキストを取得する
- */
 export const getEntryText = (activeSection: SectionName, entry: any) => {
     if (activeSection === "basicInfo") {
         return null;
@@ -52,9 +46,6 @@ export const getEntryText = (activeSection: SectionName, entry: any) => {
 
 /**
  * 期間を「YYYY/MM - YYYY/MM」形式または「YYYY/MM - 現在」形式の文字列に変換する
- * @param startDate 開始日（"yyyy-MM"形式）
- * @param endDate 終了日（"yyyy-MM"形式）。省略可能
- * @param isCurrent 現在も継続中かどうか。trueの場合、終了日の代わりに「現在」と表示
  */
 const formatPeriod = (startDate: string, endDate?: string | null, isCurrent?: boolean): string => {
     if (!startDate) return "";
@@ -66,11 +57,6 @@ const formatPeriod = (startDate: string, endDate?: string | null, isCurrent?: bo
     return `${formatYm(startDate)} - ${isCurrent ? "現在" : endDate ? formatYm(endDate) : ""}`;
 };
 
-/**
- * セクション名から対応する職務経歴書オブジェクトのキーを取得する
- * @param activeSection アクティブなセクション
- * @returns 対応するオブジェクトのキー
- */
 export const getResumeKey = (activeSection: SectionName) => {
     switch (activeSection) {
         case "career":
@@ -88,33 +74,16 @@ export const getResumeKey = (activeSection: SectionName) => {
     }
 };
 
-/**
- * 一時IDかどうかを判定する
- * @param id ID文字列
- * @returns 一時IDの場合true
- */
 export const isTempId = (id: string | null | undefined): boolean => {
     if (!id) return true;
     return id.startsWith(TEMP_ID_PREFIX);
 };
 
-/**
- * APIに送信する用のIDを取得する
- * 一時IDの場合はnullを返す
- * @param id ID文字列
- * @returns APIに送信するID（一時IDの場合はnull）
- */
 export const getApiId = (id: string | null | undefined): string | null => {
     if (!id || isTempId(id)) return null;
     return id;
 };
 
-/**
- * ペイロードを構築する
- * @param sectionOrType セクション名またはエントリータイプ
- * @param entry エントリーデータ
- * @returns API送信用ペイロード
- */
 export const buildPayloadForEntry = (sectionOrType: SectionName | string, entry: any): any => {
     switch (sectionOrType) {
         case "career":

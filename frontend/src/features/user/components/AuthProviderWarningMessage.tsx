@@ -6,9 +6,6 @@ export interface AuthProviderWarningMessageProps {
     messages: SettingMessages;
 }
 
-/**
- * 外部連携情報の警告メッセージを表示
- */
 export const AuthProviderWarningMessage = ({ messages }: AuthProviderWarningMessageProps) => {
     if (!messages.providerMessage) return null;
     return (

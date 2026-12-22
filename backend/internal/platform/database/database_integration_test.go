@@ -18,10 +18,8 @@ import (
 // postgresImage は、開発環境の db のサービス(docker/db/Dockerfile)と同じ版の Postgres である。
 const postgresImage = "postgres:17.11-alpine"
 
-// testOptions は、テストの Postgres のつなぎ先である。
 var testOptions Options
 
-// TestMain は、テストの全体で1つの Postgres のコンテナを動かす。
 // Docker が無いときは、テストを飛ばさずに失敗させる。
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
@@ -63,7 +61,6 @@ func runTests(m *testing.M) int {
 	return m.Run()
 }
 
-// 接続ごとに時間帯が Asia/Tokyo になり、日時を日本の時刻で読めることと、接続の最大が10であることを確かめる。
 func TestPool_TimeZoneTokyo(t *testing.T) {
 	pool, err := Open(t.Context(), testOptions)
 	if err != nil {
@@ -92,7 +89,6 @@ func TestPool_TimeZoneTokyo(t *testing.T) {
 	}
 }
 
-// つなげないときの誤りに、パスワードを書かないことを確かめる。
 func TestOpen_ErrorHasNoPassword(t *testing.T) {
 	opts := testOptions
 	opts.Password = "wrong-password-1234"

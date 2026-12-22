@@ -21,7 +21,6 @@ import (
 const (
 	pdfCountKeyPrefix = "pdf-export:user:"
 
-	// pdfCountWindow は、PDF の数を数える長さである。
 	pdfCountWindow = time.Minute
 	// pdfCountLimit は、pdfCountWindow のあいだに1人の利用者が作れる PDF の数である。
 	pdfCountLimit = 10

@@ -27,7 +27,6 @@ const (
 	previousRegistrationEmailKeyPrefix = "pending-registration:email:"
 )
 
-// registrationRequest は、登録の途中の記録である。
 type registrationRequest struct {
 	// ID は、登録を終えたときに作る利用者の ID である。リンクの値の sub に入れる。
 	ID uuid.UUID `json:"id"`
@@ -171,7 +170,6 @@ func (s *Service) createRegisteredUser(ctx context.Context, c emailVerificationC
 	return resultVerified, nil
 }
 
-// deleteRegistrationRequests は、登録を終えたリンク c の、登録の途中の記録と、前の版が置いた記録を消す。
 func (s *Service) deleteRegistrationRequests(ctx context.Context, c emailVerificationClaims) error {
 	id := c.SubjectID.String()
 	for _, key := range []string{registrationRequestKeyPrefix + c.Email, previousRegistrationKeyPrefix + id} {

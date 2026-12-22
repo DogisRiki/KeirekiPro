@@ -42,7 +42,6 @@ vi.mock("@/pages/Contact", async () => ({
 const MEASUREMENT_ID = "G-TEST123";
 const origin = window.location.origin;
 
-/** 足された script と、足された先の要素 */
 const addedScripts: { script: HTMLScriptElement; target: Node }[] = [];
 const collectScripts = (records: MutationRecord[]) => {
     records.forEach((record) => {
@@ -55,7 +54,6 @@ const collectScripts = (records: MutationRecord[]) => {
 };
 const observer = new MutationObserver(collectScripts);
 
-/** window.dataLayer に積まれた呼び出しを、引数の配列の並びで読む */
 const dataLayer = () =>
     (window as unknown as { dataLayer?: ArrayLike<unknown>[] }).dataLayer?.map((entry) => Array.from(entry));
 
@@ -99,7 +97,6 @@ const moveTo = async (router: ReturnType<typeof createMemoryRouter>, path: strin
     expect(await screen.findByText(`page:${page}`)).toBeInTheDocument();
 };
 
-/** 画面の移動1回で送る呼び出し */
 const pageView = (path: string) => [
     ["set", { page_location: `${origin}${path}` }],
     ["event", "page_view", { page_path: path, page_location: `${origin}${path}` }],
@@ -201,7 +198,6 @@ describe("Google Analytics の送信(送る部品を差し替えない)", () => 
                         ...pageView("/contact"),
                     ]),
                 );
-                // 画面を移らなければ、もう送らない
                 expect(screen.getByText("page:Contact")).toBeInTheDocument();
                 expect(dataLayer()).toHaveLength(6);
             });

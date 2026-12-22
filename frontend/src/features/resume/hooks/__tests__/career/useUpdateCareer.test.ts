@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -75,7 +74,6 @@ describe("useUpdateCareer", () => {
     it("成功時はエントリエラーをクリアし、careerをマージしてストア更新・dirty解除・通知が実行されること", async () => {
         const careerId = "career-1";
 
-        // store準備
         useResumeStore.getState().setResume(localResume);
         useResumeStore.getState().addDirtyEntryId(careerId);
         useResumeStore.getState().addDirtyEntryId("career-3");
@@ -146,9 +144,9 @@ describe("useUpdateCareer", () => {
         // - 更新対象（careerId=career-1）はローカル上書き対象から除外されるため、serverが優先
         const expectedCareers = [
             localResume.careers.find((c) => c.id === localOnlyTempId)!,
-            serverResume.careers.find((c) => c.id === "career-1")!, // server優先
+            serverResume.careers.find((c) => c.id === "career-1")!,
             serverResume.careers.find((c) => c.id === "career-2")!,
-            localResume.careers.find((c) => c.id === "career-3")!, // dirtyなのでローカル優先
+            localResume.careers.find((c) => c.id === "career-3")!,
         ];
 
         // clearEntryErrorsはonMutateとonSuccessで計2回呼ばれる
@@ -276,7 +274,6 @@ describe("useUpdateCareer", () => {
         });
         await waitFor(() => expect(protectedFetch).toHaveBeenCalled());
 
-        // 保存が終わる前に文字を打つ
         act(() => {
             useResumeStore.getState().updateEntry("careers", entry.id, { companyName: "保存中に打った文字" });
         });

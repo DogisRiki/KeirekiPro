@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// 出力の前提を満たさないときの8つの文言と、2つの始まりの文である。
 // テストは、実装の定数を使わずに、文字列をそのまま書いた値と比べ、定数を誤って変えたら気付けるようにする。
 const (
 	wantRuleName           = "職務経歴書名を入力してください。"
@@ -20,7 +19,6 @@ const (
 	wantLeadExport         = "職務経歴書をエクスポートできません。"
 )
 
-// exportReadyResume は、出力の前提を満たす経歴書を返す。
 func exportReadyResume() *Resume {
 	last, first := "山田", "太郎"
 	return &Resume{
@@ -34,13 +32,10 @@ func exportReadyResume() *Resume {
 	}
 }
 
-// ruleError は、始まりの文 lead と足りないものの文言 missing から、改行と「- 」でつないだ誤りの文言を作る。
 func ruleError(lead string, missing ...string) string {
 	return lead + "\n- " + strings.Join(missing, "\n- ")
 }
 
-// TestExportRule_EachMissing は、8つの足りないもののそれぞれと、すべてが足りないときに、
-// 表の文言が表の順に並ぶことを確かめる(要件3の受入基準2)。
 func TestExportRule_EachMissing(t *testing.T) {
 	blank := " \t　"
 	cases := []struct {
@@ -99,9 +94,6 @@ func TestExportRule_EachMissing(t *testing.T) {
 	}
 }
 
-// TestExportRule_LeadingSentence は、出力の前提を満たさない経歴書の誤りの文言が、inline では PDF のプレビューの文で、
-// attachment と設定を付けない出力では出力できない文で始まり、足りないものごとに改行と「- 」と文言が続くことを確かめる
-// (要件3の受入基準2)。前提を満たす経歴書には誤りを返さないことも確かめる。
 func TestExportRule_LeadingSentence(t *testing.T) {
 	noCareers := exportReadyResume()
 	noCareers.Careers = nil

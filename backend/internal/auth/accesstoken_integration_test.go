@@ -19,7 +19,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// newDBTokenService は、テストのデータベースを使い、今の時刻を now に決めた Service を作る。
 func newDBTokenService(now time.Time) *Service {
 	return New(Deps{
 		Pool: testPool,
@@ -28,7 +27,6 @@ func newDBTokenService(now time.Time) *Service {
 	})
 }
 
-// insertTestUser は、利用者の行を足し、その ID を返す。
 // version が負でなければ、ログインの状態の世代の番号の行も足す。
 func insertTestUser(t *testing.T, version int64) uuid.UUID {
 	t.Helper()
@@ -48,7 +46,6 @@ func insertTestUser(t *testing.T, version int64) uuid.UUID {
 	return id
 }
 
-// grantRoles は、利用者に、名前が roles の役割の行を足す。
 func grantRoles(t *testing.T, id uuid.UUID, roles ...string) {
 	t.Helper()
 	for _, role := range roles {
@@ -60,7 +57,6 @@ func grantRoles(t *testing.T, id uuid.UUID, roles ...string) {
 	}
 }
 
-// tokenVersionRow は、利用者の世代の番号の行を読む。行が無ければ found は false である。
 func tokenVersionRow(t *testing.T, id uuid.UUID) (version int64, updatedAt time.Time, found bool) {
 	t.Helper()
 	rows, err := testPool.Query(t.Context(),
@@ -82,7 +78,6 @@ func tokenVersionRow(t *testing.T, id uuid.UUID) (version int64, updatedAt time.
 	return version, ts.Time, true
 }
 
-// decodeSegment は、値の1つの部分を、base64url として読んだバイトの並びにする。
 func decodeSegment(t *testing.T, segment string) []byte {
 	t.Helper()
 	b, err := base64.RawURLEncoding.DecodeString(segment)
@@ -92,8 +87,6 @@ func decodeSegment(t *testing.T, segment string) []byte {
 	return b
 }
 
-// TestAccessToken_HeaderAndClaims は、発行した値のヘッダと項目の形を確かめる。
-// 形は、Java 版が発行した値と同じである。そのため、Java 版が発行した値も読める。
 func TestAccessToken_HeaderAndClaims(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 700_000_000, time.UTC)
 	cases := []struct {
@@ -158,7 +151,6 @@ func TestAccessToken_HeaderAndClaims(t *testing.T) {
 	}
 }
 
-// TestAccessToken_ExpiresIn10Minutes は、値が発行から10分だけ有効であることを確かめる。
 // 検証は、今が exp より前のときだけ値を受け付けるので、10分ちょうどの時刻には値を断る。
 func TestAccessToken_ExpiresIn10Minutes(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
@@ -196,8 +188,6 @@ func TestAccessToken_ExpiresIn10Minutes(t *testing.T) {
 	}
 }
 
-// TestAccessToken_RejectsOldVersion は、世代の番号を上げたあと、上げる前に発行した値を断り、
-// 上げたあとに発行した値を受け付けることを確かめる。
 func TestAccessToken_RejectsOldVersion(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	svc := newDBTokenService(now)
@@ -260,8 +250,6 @@ func TestAccessToken_RejectsOldVersion(t *testing.T) {
 	}
 }
 
-// TestAccessToken_BumpTokenVersion は、世代の番号を1つ上げ、updated_at を東京の時刻で書くこと、
-// 行が無ければ何もしないこと、トランザクションの中でも呼べることを確かめる。
 func TestAccessToken_BumpTokenVersion(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 123_456_000, time.UTC)
 	svc := newDBTokenService(now)
@@ -304,7 +292,6 @@ func TestAccessToken_BumpTokenVersion(t *testing.T) {
 	})
 }
 
-// TestAccessToken_DatabaseError は、データベースを読めないとき、ErrInvalidToken でない誤りを返すことを確かめる。
 // ErrInvalidToken にすると、データベースの障害が、利用者のログインの状態の誤りとして 401 になってしまう。
 func TestAccessToken_DatabaseError(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)

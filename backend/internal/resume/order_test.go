@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// permuted は、項目の並び entries を、並べ替えの順 perm のとおりに並べ直した写しを返す。
 func permuted[E any](entries []E, perm []int) []E {
 	out := make([]E, len(perm))
 	for i, j := range perm {
@@ -34,7 +33,6 @@ func orderPermutations(n int) [][]int {
 	return perms
 }
 
-// ids は、項目の並びの ID を並びの順に返す。
 func ids[E any](entries []E, id func(E) uuid.UUID) []uuid.UUID {
 	out := make([]uuid.UUID, len(entries))
 	for i, e := range entries {
@@ -43,8 +41,6 @@ func ids[E any](entries []E, id func(E) uuid.UUID) []uuid.UUID {
 	return out
 }
 
-// checkSorted は、欄の項目を並べたい順 want から並べ替えた、どの並びを sortEntries に渡しても、want の順に並べることを確かめる。
-// set は経歴書の欄に項目を入れ、get は経歴書の欄の項目を取り出す。
 func checkSorted[E any](t *testing.T, section string, want []E, set func(*Resume, []E), get func(Resume) []E, id func(E) uuid.UUID) {
 	t.Helper()
 	wantIDs := ids(want, id)
@@ -58,7 +54,6 @@ func checkSorted[E any](t *testing.T, section string, want []E, set func(*Resume
 	}
 }
 
-// orderID は、n 番目の項目の ID を返す。
 func orderID(n int) uuid.UUID {
 	return uuid.MustParse(fmt.Sprintf("00000000-0000-4000-8000-%012d", n))
 }
@@ -70,8 +65,6 @@ var (
 	tieHigh = uuid.MustParse("80000000-0000-4000-8000-000000000001")
 )
 
-// TestSortEntries_Periods は、職歴とプロジェクトを、継続中の期間を先に、開始の年月の新しい順に並べ、
-// 継続中でない期間を終了の年月の新しい順に、終了の年月が同じなら開始の年月の新しい順に並べ、期間が同じなら ID の順に並べることを確かめる。
 func TestSortEntries_Periods(t *testing.T) {
 	periods := []struct {
 		id     uuid.UUID
@@ -97,7 +90,6 @@ func TestSortEntries_Periods(t *testing.T) {
 		func(r *Resume, e []Project) { r.Projects = e }, func(r Resume) []Project { return r.Projects }, func(e Project) uuid.UUID { return e.ID })
 }
 
-// TestSortEntries_Certifications は、資格を、取得の年月の新しい順に並べ、取得の年月が同じなら ID の順に並べることを確かめる。
 func TestSortEntries_Certifications(t *testing.T) {
 	want := []Certification{
 		{ID: orderID(1), Date: YearMonth{Year: 2022, Month: 4}},
@@ -114,8 +106,6 @@ func TestSortEntries_Certifications(t *testing.T) {
 // nameOrder は、名前を Go の日本語の並べ方(golang.org/x/text/collate)で並べた順である。
 var nameOrder = []string{"1番", "abc", "ABC", "github", "GitHub", "Zenn", "ｱｲｳ", "あいう", "アイウ", "漢字"}
 
-// TestSortEntries_Names は、ポートフォリオと SNS を名前の、自己PR を題の、日本語の並べ方の順に並べ、
-// 名前か題が同じなら ID の順に並べることを確かめる。
 func TestSortEntries_Names(t *testing.T) {
 	var portfolios []Portfolio
 	var sns []SnsPlatform
@@ -139,8 +129,6 @@ func TestSortEntries_Names(t *testing.T) {
 		func(e SelfPromotion) uuid.UUID { return e.ID })
 }
 
-// TestOrder_EndDateMissing は、継続中でない職歴とプロジェクトに終了の年月が無いとき、
-// 終了の年月が無い項目を後ろに並べ、2つとも無ければ開始の年月の新しい順に並べることを確かめる。
 func TestOrder_EndDateMissing(t *testing.T) {
 	idA := uuid.MustParse("00000000-0000-4000-8000-00000000000a")
 	idB := uuid.MustParse("00000000-0000-4000-8000-00000000000b")
@@ -164,8 +152,7 @@ func TestOrder_EndDateMissing(t *testing.T) {
 	}
 }
 
-// TestOrder_ActiveIgnoresEndDate は、2つとも継続中の職歴とプロジェクトを、
-// 終了の年月を見ずに開始の年月の新しい順に並べることを確かめる。継続中の期間の終了の年月は値の決まりで断るので、
+// 継続中の期間の終了の年月は値の決まりで断るので、
 // 終了の年月を見ないことは、終了の年月が入った継続中の期間でしか確かめられない。
 func TestOrder_ActiveIgnoresEndDate(t *testing.T) {
 	idA := uuid.MustParse("00000000-0000-4000-8000-00000000000a")

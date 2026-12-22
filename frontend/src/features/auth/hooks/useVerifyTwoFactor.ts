@@ -7,10 +7,6 @@ import { verifyTwoFactorAuth } from "@/lib/api/generated";
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useUserAuthStore } from "@/stores";
 
-/**
- * 二段階認証コード検証フック
- * @returns 二段階認証コード検証ミューテーション
- */
 export const useVerifyTwoFactor = () => {
     const navigate = useNavigate();
     const { setLogin } = useUserAuthStore();

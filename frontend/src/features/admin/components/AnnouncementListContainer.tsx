@@ -23,11 +23,6 @@ const toPageIndex = (page: string | null): number => {
     return Number.isInteger(value) && value >= 1 ? value - 1 : 0;
 };
 
-/**
- * 送った記録の一覧
- * - 送信を、作った日時の新しい順に20件ずつ、状態、配信日時、件名、配信方法、種別、作成者で出す
- * - 行を押すと、送った記録の中身の画面を開く
- */
 export const AnnouncementListContainer = () => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -107,7 +102,6 @@ export const AnnouncementListContainer = () => {
                                     {formatAdminDateTime(announcement.startedAt ?? announcement.scheduledAt)}
                                 </TableCell>
                                 <TableCell>
-                                    {/* 長い件名は1行に収め、収まらない部分を「…」で省く */}
                                     <Typography variant="body2" noWrap title={announcement.title}>
                                         {announcement.title}
                                     </Typography>

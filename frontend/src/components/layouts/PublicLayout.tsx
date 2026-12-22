@@ -6,9 +6,6 @@ import { Footer } from "@/components/ui";
 import { useGoogleAnalytics } from "@/hooks";
 import { useErrorMessageStore } from "@/stores";
 
-/**
- * 未ログイン時のみアクセス可能な画面の共通レイアウト
- */
 export const PublicLayout = () => {
     const { clearErrors } = useErrorMessageStore();
     const { pathname } = useLocation();

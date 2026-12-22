@@ -16,14 +16,8 @@ import {
 import { useGetUserInfo } from "@/hooks";
 import { useErrorMessageStore, useUserAuthStore } from "@/stores";
 
-/**
- * 許可する最大ファイルサイズ（1MB）
- */
 const MAX_FILE_SIZE = 1024 * 1024;
 
-/**
- * ユーザー設定コンテナ
- */
 export const SettingUserContainer = () => {
     const { user, setLogin } = useUserAuthStore();
     const { setErrors } = useErrorMessageStore();
@@ -67,9 +61,6 @@ export const SettingUserContainer = () => {
         return () => URL.revokeObjectURL(previewUrl);
     }, [previewUrl]);
 
-    /**
-     * 画像選択ハンドラ
-     */
     const handleProfileImageChange = (file: File | null) => {
         if (!file) return;
 

@@ -2,10 +2,8 @@ import { renderHook } from "@testing-library/react";
 
 import { useThemeStore } from "@/stores";
 
-/** localStorage の代わりに値を覚えておく場所 */
 const saved = new Map<string, string>();
 
-// localStorageのモック(書いた値を覚え、読むときに返す)
 const readSaved = (key: string) => saved.get(key) ?? null;
 const localStorageMock = {
     getItem: vi.fn(readSaved),
@@ -39,12 +37,10 @@ const reopenThemeStore = async () => {
 
 describe("useThemeStore", () => {
     beforeEach(() => {
-        // テスト前にストアをリセット（lightモードに戻す）
         const currentMode = useThemeStore.getState().mode;
         if (currentMode === "dark") {
             useThemeStore.getState().toggleMode();
         }
-        // localStorageのモックをリセット
         saved.clear();
         localStorageError = null;
         localStorageMock.getItem.mockImplementation(readSaved);
@@ -57,25 +53,19 @@ describe("useThemeStore", () => {
     });
 
     it("toggleModeでlightからdarkに切り替わること", () => {
-        // 初期状態を確認
         expect(useThemeStore.getState().mode).toBe("light");
 
-        // toggleModeを実行
         useThemeStore.getState().toggleMode();
 
-        // darkに切り替わっていること
         expect(useThemeStore.getState().mode).toBe("dark");
     });
 
     it("toggleModeでdarkからlightに切り替わること", () => {
-        // darkモードにする
         useThemeStore.getState().toggleMode();
         expect(useThemeStore.getState().mode).toBe("dark");
 
-        // toggleModeを実行
         useThemeStore.getState().toggleMode();
 
-        // lightに切り替わっていること
         expect(useThemeStore.getState().mode).toBe("light");
     });
 
@@ -106,7 +96,6 @@ describe("useThemeStore", () => {
             expect([...saved.keys()]).toEqual(["theme-storage"]);
             expect(JSON.parse(saved.get("theme-storage") ?? "")).toEqual({ state: { mode: "dark" }, version: 0 });
 
-            // 外から状態を書き換えたときも書く
             useReopenedStore.setState({ mode: "light" });
             expect(JSON.parse(saved.get("theme-storage") ?? "")).toEqual({ state: { mode: "light" }, version: 0 });
         });

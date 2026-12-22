@@ -45,9 +45,6 @@ const renderLogin = (route: string = paths.login) =>
         { route },
     );
 
-/**
- * メールアドレスとパスワードを入れてログインのボタンを押す
- */
 const submitLogin = async (user: ReturnType<typeof renderLogin>["user"]) => {
     await user.type(screen.getByLabelText("メールアドレス"), "test@example.com");
     await user.type(screen.getByLabelText("パスワード"), "pass1234");

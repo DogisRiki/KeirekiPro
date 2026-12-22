@@ -37,7 +37,7 @@ func (h *queryHook) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQ
 	}
 }
 
-// newPool は、テストの Postgres につなぐ、接続の最大が size の接続の束を作る。hook が nil でなければ、問い合わせに付ける。
+// hook が nil でなければ、問い合わせに付ける。
 func newPool(t *testing.T, size int32, hook *queryHook) *pgxpool.Pool {
 	t.Helper()
 	cfg := testPool.Config()
@@ -53,7 +53,6 @@ func newPool(t *testing.T, size int32, hook *queryHook) *pgxpool.Pool {
 	return pool
 }
 
-// execSQL は、testPool で文を1つ動かす。
 func execSQL(t *testing.T, sql string, args ...any) {
 	t.Helper()
 	if _, err := testPool.Exec(t.Context(), sql, args...); err != nil {
@@ -61,7 +60,6 @@ func execSQL(t *testing.T, sql string, args ...any) {
 	}
 }
 
-// removeUser は、利用者 id の行を消す。
 func removeUser(t *testing.T, id uuid.UUID) {
 	t.Helper()
 	for _, sql := range deleteUser {
@@ -101,7 +99,7 @@ func duringChange(t *testing.T, id uuid.UUID, statements []string, operation fun
 	return <-result
 }
 
-// 先の書き換えの文である。$1 は利用者の ID である。
+// $1 は利用者の ID である。
 var (
 	renameUser = []string{`UPDATE users SET username = '先の人' WHERE id = $1::uuid`}
 	deleteUser = []string{
@@ -111,8 +109,6 @@ var (
 	}
 )
 
-// TestUserTurn_KeepsEarlierChange は、ほかのプロセスの書き換えの確定を待った操作が、その結果を残して書くことと、
-// 先の退会の確定を待った操作が、利用者を作り直さずに、利用者が居ないときの誤りを返すことを確かめる。
 func TestUserTurn_KeepsEarlierChange(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newLoginService(t)
@@ -184,8 +180,6 @@ func TestUserTurn_KeepsEarlierChange(t *testing.T) {
 	}
 }
 
-// TestUserTurn_WaitsWithoutConnection は、1人の利用者の操作が、接続の束の接続より多く順番を待つ間も、どの操作も
-// 接続を取らず、ほかの利用者の操作が終わることを確かめる。
 func TestUserTurn_WaitsWithoutConnection(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -229,8 +223,6 @@ func TestUserTurn_WaitsWithoutConnection(t *testing.T) {
 	}
 }
 
-// TestResetPassword_SameLinkTwice は、同じ再設定のリンクの要求が2つ同時に届くと、先の1つだけがパスワードを変え、
-// 後の1つをリンクの無効の文言で断ることを確かめる。
 func TestResetPassword_SameLinkTwice(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newLoginService(t)
@@ -266,8 +258,6 @@ func TestResetPassword_SameLinkTwice(t *testing.T) {
 	wantResetHash(t, storedPasswordHash(t, id), first.phrase)
 }
 
-// TestLogin_AccountChangedMeanwhile は、ログインの処理の途中でパスワードの変更か退会が終わると、パスワードが違うときと
-// 同じ文言で断ることと、読み直したあとにログインの状態がすべて使えなくなると、発行した値も使えないことを確かめる。
 func TestLogin_AccountChangedMeanwhile(t *testing.T) {
 	newLogin := func(t *testing.T, query string, change func(id uuid.UUID)) (*Service, string) {
 		s, _, _ := newLoginService(t)
@@ -310,8 +300,6 @@ func TestLogin_AccountChangedMeanwhile(t *testing.T) {
 	})
 }
 
-// TestVerifyTwoFactor_PasswordChangedMeanwhile は、確認のコードを待つ間にパスワードが変わると、正しいコードでも
-// 途中の記録の無効の文言で断ることと、ほかの端末のログアウトと、照合用の値の無い途中の記録では断らないことを確かめる。
 func TestVerifyTwoFactor_PasswordChangedMeanwhile(t *testing.T) {
 	ctx := t.Context()
 	start := func(t *testing.T) (*Service, uuid.UUID, string) {
@@ -359,8 +347,6 @@ func TestVerifyTwoFactor_PasswordChangedMeanwhile(t *testing.T) {
 	})
 }
 
-// TestRefresh_InvalidatedMeanwhile は、世代の番号を照らしたあとにログインの状態がすべて使えなくなると、発行した値も
-// 使えないことと、利用者が居なければ、値を消してから 401 で断ることを確かめる。
 func TestRefresh_InvalidatedMeanwhile(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -397,9 +383,6 @@ func TestRefresh_InvalidatedMeanwhile(t *testing.T) {
 	})
 }
 
-// TestHandleOIDCCallback_AccountChangedMeanwhile は、外部のログインが、アカウントの先の書き換えの確定を待ち、
-// その結果を残してログインを終えることと、待つ間に退会が終わると新しいアカウントでログインすることと、
-// 探し直すたびに別のアカウントになれば、失敗にすることを確かめる。
 func TestHandleOIDCCallback_AccountChangedMeanwhile(t *testing.T) {
 	start := func(t *testing.T) (*Service, uuid.UUID, string, func() OIDCCallbackResult) {
 		s, _, _, f := newOIDCCallbackService(t, rand.Read)

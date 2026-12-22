@@ -5,10 +5,6 @@ import type { RequestPasswordResetRequest } from "@/lib/api/generated/keirekiPro
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
-/**
- * パスワードリセット要求フック
- * @returns パスワードリセット要求ミューテーション
- */
 export const useRequestPasswordReset = () => {
     const { setNotification } = useNotificationStore();
     const { clearErrors } = useErrorMessageStore();

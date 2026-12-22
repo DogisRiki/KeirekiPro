@@ -45,8 +45,6 @@ func duringChange(t *testing.T, id uuid.UUID, statements []string, operation fun
 	return <-result
 }
 
-// TestUsers_KeepEarlierChange は、利用者の情報を書き換える操作が、先の書き換えの確定を待ち、その結果を残して書くことと、
-// 先の退会の確定を待つと、利用者を作り直さずに、利用者が居ないときの誤りを返すことを確かめる。
 func TestUsers_KeepEarlierChange(t *testing.T) {
 	env := newDeleteEnv(t, newTestS3(t))
 	operations := []struct {
@@ -103,8 +101,6 @@ func TestUsers_KeepEarlierChange(t *testing.T) {
 	}
 }
 
-// TestChangePassword_KeepsPhraseWhenSessionsRemain は、ログインを続けるための値を消せないときに、誤りを返し、
-// パスワードも世代の番号も変えないことを確かめる。
 func TestChangePassword_KeepsPhraseWhenSessionsRemain(t *testing.T) {
 	env := newDeleteEnv(t, nil)
 	id := verifiedUser(t)

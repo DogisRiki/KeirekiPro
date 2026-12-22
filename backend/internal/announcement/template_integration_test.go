@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// templateService は、テストの Postgres とテストのカタログと、今の時刻を at に固定した Service を返す。
 func templateService(at time.Time) *Service {
 	return New(Deps{Pool: testPool, Catalog: testCatalog(), Now: fixedNow(at)})
 }
@@ -26,7 +25,6 @@ func templateInput() TemplateInput {
 	}
 }
 
-// assertFieldError は、err が欄 field に文言 msg を持つ 400 の *Error かを確かめる。
 func assertFieldError(t *testing.T, label string, err error, field, msg string) {
 	t.Helper()
 	var e *Error
@@ -35,7 +33,6 @@ func assertFieldError(t *testing.T, label string, err error, field, msg string) 
 	}
 }
 
-// templateAuthors は、テンプレートの行の、作った管理者と最後に直した管理者を読む。
 func templateAuthors(t *testing.T, id uuid.UUID) (createdBy, updatedBy uuid.UUID) {
 	t.Helper()
 	if err := testPool.QueryRow(context.Background(), "SELECT created_by, updated_by FROM announcement_templates WHERE id = $1", id).
@@ -45,7 +42,6 @@ func templateAuthors(t *testing.T, id uuid.UUID) (createdBy, updatedBy uuid.UUID
 	return createdBy, updatedBy
 }
 
-// テンプレートの作成、編集、削除、読み出しを確かめる。
 func TestTemplate(t *testing.T) {
 	ctx := context.Background()
 

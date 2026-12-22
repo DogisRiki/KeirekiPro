@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// TestFormatContentDisposition は、出し方とファイル名から Content-Disposition のヘッダを作り、ヘッダを読み直すと
-// 同じ出し方とファイル名になることを確かめる。
 func TestFormatContentDisposition(t *testing.T) {
 	cases := []struct {
 		name     string

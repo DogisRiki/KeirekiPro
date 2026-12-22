@@ -12,9 +12,6 @@ interface resumeCardProps {
     onClick?: () => void;
 }
 
-/**
- * 職務経歴書カード
- */
 export const ResumeCard = ({ resumeId, resumeName, createdAt, updatedAt, onClick }: resumeCardProps) => {
     return (
         <Card
@@ -29,9 +26,7 @@ export const ResumeCard = ({ resumeId, resumeName, createdAt, updatedAt, onClick
             }}
         >
             <CardContent sx={{ position: "relative" }}>
-                {/* メニュー */}
                 <ResumeCardMenu resumeId={resumeId} resumeName={resumeName} />
-                {/* 職務経歴書名 */}
                 <Typography
                     variant="h6"
                     gutterBottom
@@ -44,14 +39,12 @@ export const ResumeCard = ({ resumeId, resumeName, createdAt, updatedAt, onClick
                 >
                     {resumeName}
                 </Typography>
-                {/* 作成日時 */}
                 <Box sx={{ display: "flex", alignItems: "center", mb: 1 }}>
                     <DateRangeIcon sx={{ mr: 1 }} />
                     <Typography variant="body2" color="text.secondary">
                         作成日時: {formatDateTimeJa(createdAt)}
                     </Typography>
                 </Box>
-                {/* 更新日時 */}
                 <Box sx={{ display: "flex", alignItems: "center" }}>
                     <DateRangeIcon sx={{ mr: 1 }} />
                     <Typography variant="body2" color="text.secondary">

@@ -7,7 +7,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// TestNew_DefaultsNowToTimeNow は、時刻の関数を渡さないとき、New が今の時刻を返す関数を使うことを確かめる。
 func TestNew_DefaultsNowToTimeNow(t *testing.T) {
 	s := New(Deps{})
 	if s.deps.Now == nil {
@@ -21,7 +20,6 @@ func TestNew_DefaultsNowToTimeNow(t *testing.T) {
 	}
 }
 
-// TestNew_KeepsGivenDeps は、渡した部品を New がそのまま持つことを確かめる。
 func TestNew_KeepsGivenDeps(t *testing.T) {
 	fixed := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
 	authService := auth.New(auth.Deps{})

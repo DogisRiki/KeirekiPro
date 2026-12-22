@@ -115,7 +115,6 @@ describe("getUserState", () => {
 
 describe("useUserState", () => {
     beforeEach(() => {
-        // ストアをクリア
         useUserAuthStore.getState().setLogout();
     });
 

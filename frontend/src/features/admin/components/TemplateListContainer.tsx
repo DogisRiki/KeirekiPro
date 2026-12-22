@@ -20,12 +20,6 @@ const toPageIndex = (page: string | null): number => {
     return Number.isInteger(value) && value >= 1 ? value - 1 : 0;
 };
 
-/**
- * テンプレートの一覧
- * - テンプレートを、名前の順に20件ずつ、名前、重要なお知らせかどうか、直した日時で出す
- * - 長い名前は1行に収め、収まらない部分を「…」で省き、マウスを重ねると全文を出す
- * - 行を押すと、そのテンプレートの編集の画面を開く
- */
 export const TemplateListContainer = () => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();

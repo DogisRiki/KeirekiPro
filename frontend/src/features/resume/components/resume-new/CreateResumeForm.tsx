@@ -15,9 +15,6 @@ export interface CreateResumeFormProps {
     loading?: boolean;
 }
 
-/**
- * 職務経歴書新規作成フォーム
- */
 export const CreateResumeForm = ({
     resumeName,
     copySourceId,
@@ -38,7 +35,6 @@ export const CreateResumeForm = ({
                 onSubmit();
             }}
         >
-            {/* 職務経歴書名 */}
             <TextField
                 label="職務経歴書名"
                 fullWidth
@@ -58,7 +54,6 @@ export const CreateResumeForm = ({
                 sx={{ mb: 4 }}
             />
 
-            {/* コピー元職務経歴書 */}
             <FormControl fullWidth sx={{ mb: 4 }} error={!!errors.resumeId?.length}>
                 <InputLabel shrink>コピー元職務経歴書</InputLabel>
                 <Select
@@ -68,16 +63,13 @@ export const CreateResumeForm = ({
                     displayEmpty
                     notched
                     renderValue={(selected) => {
-                        // 未選択時（プレースホルダー表示）
                         if (!selected) {
                             return <Box sx={{ color: (theme) => theme.palette.text.disabled }}>未選択</Box>;
                         }
-                        // 選択済み時
                         const option = copySourceOptions.find((resume) => resume.id === selected);
                         return option?.resumeName ?? "";
                     }}
                 >
-                    {/* プルダウン内の「未選択」行 */}
                     <MenuItem
                         value=""
                         sx={{
@@ -98,7 +90,6 @@ export const CreateResumeForm = ({
                 </FormHelperText>
             </FormControl>
 
-            {/* 作成ボタン */}
             <Button type="submit" sx={{ width: 240, mx: "auto" }} disabled={loading}>
                 作成
             </Button>
