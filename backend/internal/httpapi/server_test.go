@@ -330,7 +330,7 @@ func TestNew_AuthQueryError400(t *testing.T) {
 	}
 }
 
-// securityHeaders は、design の安全のヘッダの節の6つのヘッダである。
+// securityHeaders は、どの応答にも付ける6つの安全のヘッダである。
 var securityHeaders = map[string]string{
 	"Cache-Control":          "no-cache, no-store, max-age=0, must-revalidate",
 	"Pragma":                 "no-cache",

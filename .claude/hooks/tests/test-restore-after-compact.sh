@@ -5,11 +5,11 @@
 # 実行: bash .claude/hooks/tests/test-restore-after-compact.sh
 # 場合を選んで流す: KP_TEST_CASE='t_outside_folder_line t_subdir_cwd' bash .claude/hooks/tests/test-restore-after-compact.sh
 #   KP_TEST_CASE に空白で区切って書いた関数の名前の場合だけを流す。知らない名前があれば何も流さずに失敗する
-# 一時的な git のリポジトリを作り、spec.json・reviews/ の記録・tasks.md・並行作業の Issue の記録を置き、
+# 一時的な git のリポジトリを作り、並行作業の Issue の記録を置き、
 # フックの入力の cwd にそのフォルダを渡して、標準出力と終了コードを確かめる。
 # 本物のリポジトリの記録(.git/keirekipro-parallel)と git の設定には触れない。
 # 設定と文書のテストは、このテストの場所から決めたリポジトリの最上位の .claude/settings.json・CLAUDE.md・
-# .claude/skills/spec-review/SKILL.md・.claude/agents/spec-reviewer.md を読む(書き換えない)。
+# .claude/agents/acceptance-reviewer.md を読む(書き換えない)。
 # 前提: bash・perl(JSON::PP)・git。ホストの Git Bash からも Linux からも流せる。
 # =====================================================================
 set -u
@@ -19,8 +19,7 @@ HOOK="$(cd "$(dirname "$0")/.." && pwd)/restore-after-compact.sh"
 TOP="$(cd "$(dirname "$0")/../../.." && pwd)"
 SETTINGS="$TOP/.claude/settings.json"
 CLAUDE_MD="$TOP/CLAUDE.md"
-SPEC_REVIEW_SKILL="$TOP/.claude/skills/spec-review/SKILL.md"
-SPEC_REVIEWER="$TOP/.claude/agents/spec-reviewer.md"
+ACCEPTANCE_REVIEWER="$TOP/.claude/agents/acceptance-reviewer.md"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 # git が返すパス(Windows では C:/...)と同じ形で比べられるようにする
@@ -40,111 +39,18 @@ die() {
     exit 1
 }
 
-# 一時的なリポジトリを作り直す。main に古い spec を1つ置き、origin/main をそこに向けてから、
-# ブランチ feat/sample を開く
+# 一時的なリポジトリを作り直す。main にファイルを1つ置いてコミットしてから、ブランチ feat/sample を開く
 reset_repo() {
     rm -rf "$REPO_DIR" "$OUTSIDE_DIR"
     mkdir -p "$OUTSIDE_DIR"
     git init -q "$REPO_DIR"
     git -C "$REPO_DIR" checkout -q -B main
-    mkdir -p "$REPO_DIR/.kiro/specs/old-spec"
-    write_spec_json old-spec 700 '[]' tasks-generated
+    printf 'seed\n' >"$REPO_DIR/seed.txt"
     git -C "$REPO_DIR" add -A
     git -C "$REPO_DIR" "${GITC[@]}" commit -q -m seed
-    git -C "$REPO_DIR" update-ref refs/remotes/origin/main HEAD
     git -C "$REPO_DIR" checkout -q -b feat/sample
     REPO=$(git -C "$REPO_DIR" rev-parse --show-toplevel)
     STATE="$(git -C "$REPO_DIR" rev-parse --path-format=absolute --git-common-dir)/keirekipro-parallel"
-}
-
-commit_all() {
-    git -C "$REPO_DIR" add -A
-    git -C "$REPO_DIR" "${GITC[@]}" commit -q -m change
-}
-
-# spec.json を書く
-write_spec_json() { # <feature> <issue> <additional_issues の JSON> <phase> [<review_model>]
-    mkdir -p "$REPO_DIR/.kiro/specs/$1"
-    perl -MJSON::PP -e '
-        my ($file, $feature, $issue, $add, $phase, $model) = @ARGV;
-        my $d = {
-            feature_name => $feature,
-            issue => 0 + $issue,
-            additional_issues => JSON::PP->new->decode($add),
-            language => "ja",
-            phase => $phase,
-            approvals => {
-                requirements => { generated => JSON::PP::true, approved => JSON::PP::true },
-                design => { generated => JSON::PP::true, approved => JSON::PP::false },
-                tasks => { generated => JSON::PP::false, approved => JSON::PP::false },
-            },
-        };
-        $d->{review_model} = $model if defined $model && length $model;
-        open my $fh, ">:raw", $file or die "書けない: $file\n";
-        print $fh JSON::PP->new->utf8->canonical->pretty->encode($d);
-    ' -- "$REPO_DIR/.kiro/specs/$1/spec.json" "$1" "$2" "$3" "$4" "${5:-}"
-}
-
-# 審査の記録を置く。requirements は往復2で収束し対応も書いた。design は往復1の審査だけで、対応がまだ無い
-write_reviews() { # <feature>
-    local d="$REPO_DIR/.kiro/specs/$1/reviews"
-    mkdir -p "$d"
-    cat >"$d/requirements-review.md" <<'EOF'
-# requirements のレビュー記録
-
-## サイクル1 往復1(2026-10-17)
-
-| ID | レベル | 該当箇所 | 内容 | 直し方の案 |
-|---|---|---|---|---|
-| R1-1-1 | 中 | 要件1 | 内容 | 案 |
-
-- 往復: 1回目 / 高0 中1 低0
-
-## サイクル1 往復2(2026-10-17)
-
-| ID | レベル | 該当箇所 | 内容 | 直し方の案 |
-|---|---|---|---|---|
-| (なし) | | | | |
-
-- 往復: 2回で収束 / 未解決: 0件
-EOF
-    cat >"$d/requirements-response.md" <<'EOF'
-# requirements の指摘への対応
-
-## サイクル1 往復1 への対応(2026-10-17)
-
-| ID | 処置 | 内容 |
-|---|---|---|
-| R1-1-1 | 修正 | 直した |
-
-## サイクル1 往復2 への対応(2026-10-17)
-
-| ID | 処置 | 内容 |
-|---|---|---|
-EOF
-    cat >"$d/design-review.md" <<'EOF'
-# design のレビュー記録
-
-## サイクル1 往復1(2026-10-17)
-
-| ID | レベル | 該当箇所 | 内容 | 直し方の案 |
-|---|---|---|---|---|
-| D1-1-1 | 高 | 部品 | 内容 | 案 |
-
-- 往復: 1回目 / 高1 中0 低0
-EOF
-}
-
-write_tasks() { # <feature>
-    cat >"$REPO_DIR/.kiro/specs/$1/tasks.md" <<'EOF'
-# タスク
-
-- [x] 1. 一つ目
-- [x] 1.1 一つ目の中
-- [ ] 2. 二つ目
-  - [ ] 2.1 二つ目の中
-- [ ] 3. 三つ目
-EOF
 }
 
 # 並行作業の Issue の記録を置く
@@ -266,14 +172,8 @@ snapshot_state() {
     ' -- "$STATE"
 }
 
-# 典型の場面: Issue #901 の記録があり、spec sample-spec がその Issue のもの
+# 典型の場面: この作業フォルダの Issue #901 の記録と、ほかの作業フォルダの Issue #902 の記録がある
 setup_typical() {
-    write_spec_json sample-spec 901 '[]' design-generated opus
-    write_reviews sample-spec
-    write_tasks sample-spec
-    write_spec_json other-spec 902 '[]' requirements-generated
-    write_spec_json reopened-spec 800 '[901]' tasks-generated
-    commit_all
     write_issue_record 901 "$REPO"
     write_issue_record 902 "$WORK/elsewhere"
 }
@@ -295,18 +195,6 @@ t_compact_outputs_state() {
     expect_line_with "ブランチ" "ブランチ" "feat/sample"
     expect_line_with "Issue の番号" "Issue" "#901"
     expect_no_line "#902" "ほかの作業フォルダの Issue"
-    expect_line_with "spec の名前と段階" "sample-spec" "phase" "design-generated"
-    expect_no_line "review_model" "spec.json に前から書かれた審査役のモデル"
-    expect_line_with "requirements の承認" "sample-spec" "requirements" "generated=true" "approved=true"
-    expect_line_with "design の承認" "sample-spec" "design" "generated=true" "approved=false"
-    expect_line_with "requirements の審査の最後の往復と対応の有無" "sample-spec" "requirements" "サイクル1 往復2" "対応の記録: あり"
-    expect_line_with "requirements の審査の最終行" "sample-spec" "requirements" "- 往復: 2回で収束 / 未解決: 0件"
-    expect_line_with "design の審査の最後の往復と対応の有無" "sample-spec" "design" "サイクル1 往復1" "対応の記録: なし"
-    expect_line_with "tasks の審査の記録が無いこと" "sample-spec" "tasks" "審査の記録は無い"
-    expect_line_with "タスクの完了の数" "sample-spec" "tasks.md" "完了 2" "未完了 3"
-    expect_line_with "additional_issues に Issue を含む spec" "reopened-spec" "phase" "tasks-generated"
-    expect_no_line "other-spec" "ほかの Issue の spec"
-    expect_no_line "old-spec" "Issue に関係しない spec"
 }
 
 t_rules_in_output() {
@@ -316,37 +204,13 @@ t_rules_in_output() {
     expect_line_with "スキルの SKILL.md を読み直す決まり" "実行中のスキル" ".claude/skills/<名前>/SKILL.md" "Read" "全文読み直して"
     expect_line_with "所有者に尋ね直さない決まり" "所有者に尋ね直さない"
     expect_line_with "ファイルの状態を正とする決まり" "食い違う" "ファイルの状態)を正とする"
-    expect_line_with "/spec-review の決め直しの節を指す決まり" "/spec-review" "会話が要約されたあとに続けるとき"
 }
 
-t_no_issue_record_uses_branch_changes() {
-    # コミットした spec と、コミットしていない新しい spec。old-spec は main にあり、ブランチでは変えていない
-    write_spec_json branch-spec 950 '[]' requirements-generated
-    write_tasks branch-spec
-    commit_all
-    write_spec_json uncommitted-spec 951 '[]' initialized
+t_no_issue_record_skips_issue() {
     call_hook compact "$REPO"
     expect_rc0
     expect_line_with "Issue の記録が無いことを飛ばした行" "Issue の記録" "飛ばした"
-    expect_line_with "ブランチで変えた spec" "branch-spec" "phase" "requirements-generated"
-    expect_line_with "コミットしていない spec" "uncommitted-spec" "phase" "initialized"
-    expect_line_with "ブランチで変えた spec のタスクの数" "branch-spec" "tasks.md" "完了 2" "未完了 3"
-    expect_no_line "old-spec" "ブランチで変えていない spec"
-    # 下のフォルダから呼ばれても、絞り込みのパスを最上位から解く
-    mkdir -p "$REPO_DIR/sub/dir"
-    call_hook compact "$REPO/sub/dir"
-    expect_rc0
-    expect_line_with "下のフォルダから呼んだときのブランチで変えた spec" "branch-spec" "phase" "requirements-generated"
-    expect_line_with "下のフォルダから呼んだときのコミットしていない spec" "uncommitted-spec" "phase" "initialized"
-}
-
-t_no_origin_main_skips_branch_changes() {
-    write_spec_json branch-spec 950 '[]' requirements-generated
-    commit_all
-    git -C "$REPO_DIR" update-ref -d refs/remotes/origin/main
-    call_hook compact "$REPO"
-    expect_rc0
-    expect_line_with "origin/main が無いことを飛ばした行" "origin/main" "飛ばした"
+    expect_line_with "Issue の記録が無いときのブランチ" "ブランチ" "feat/sample"
 }
 
 t_startup_outputs_nothing() {
@@ -369,17 +233,14 @@ t_outside_git_outputs_nothing() {
     expect_silent "JSON でない入力"
 }
 
-t_broken_spec_json() {
+t_broken_issue_record() {
     setup_typical
-    printf '{ "issue": 901, broken' >"$REPO_DIR/.kiro/specs/sample-spec/spec.json"
+    printf '{ "issue": 903, broken' >"$STATE/issues/903.json"
     call_hook compact "$REPO"
     expect_rc0
-    [ -n "$CTX" ] || die "spec.json が壊れているときに何も出していない: $OUT"
-    expect_line_with "壊れた spec.json を飛ばした行" ".kiro/specs/sample-spec/spec.json" "飛ばした"
-    [ "$(printf '%s\n' "$CTX" | grep -cF 'sample-spec')" = 1 ] \
-        || die "壊れた spec について飛ばしたことの1行のほかにも出ている:
-$CTX"
-    expect_line_with "壊れていない spec" "reopened-spec" "phase" "tasks-generated"
+    [ -n "$CTX" ] || die "Issue の記録が壊れているときに何も出していない: $OUT"
+    expect_line_with "壊れていない記録の Issue の番号" "Issue" "#901"
+    expect_no_line "#903" "壊れた記録の Issue"
 }
 
 t_agent_id_outputs_nothing() {
@@ -416,11 +277,12 @@ t_subdir_cwd() {
     call_hook compact "$REPO/sub/dir"
     expect_rc0
     expect_line_with "下のディレクトリから呼んでも Issue の番号" "Issue" "#901"
-    expect_line_with "下のディレクトリから呼んでも spec" "sample-spec" "phase"
+    [ "$(printf '%s\n' "$CTX" | sed -n 2p)" = "- 作業フォルダ: $REPO" ] || die "作業フォルダが最上位でない:
+$CTX"
 }
 
 # ---------------------------------------------------------------------
-# 外の作業フォルダ(gate-config-change-without-hand-placing の要件1.2)
+# 外の作業フォルダ
 
 # gate-work.sh が書く記録と同じ形の記録を置く
 write_gate_work_record() { # <外の作業フォルダ> <開いた会話の作業フォルダ>
@@ -513,11 +375,10 @@ settings_problems() { # <window|session_start|no_model>
 }
 
 # 文書を読み、<確かめること> の問題を1行ずつ出す。問題が無ければ何も出さない
-#   heading <ファイル> <見出しの行>: frontmatter のあとの本文に、その行がそのままある
 #   model <ファイル> <model の値>: frontmatter の model の行が「model: <値>」である
 #   compact <ファイル> <項目>...: 「# Compact instructions」の節に、項目ごとに、| で区切った言葉をすべて含む
 #     「- 」の行がある。「- 」の行の数が項目の数と同じ。項目が「=」で始まるときは、節のどこかにその言葉がある
-doc_problems() { # <heading|model|compact> <ファイル> <引数>...
+doc_problems() { # <model|compact> <ファイル> <引数>...
     perl -e '
         my ($mode, $file, @args) = @ARGV;
         open my $fh, "<:raw", $file or do { print "読めない: $file\n"; exit 0 };
@@ -532,9 +393,7 @@ doc_problems() { # <heading|model|compact> <ファイル> <引数>...
         } else {
             @body = @lines;
         }
-        if ($mode eq "heading") {
-            print "本文に見出し「$args[0]」が無い: $file\n" unless grep { $_ eq $args[0] } @body;
-        } elsif ($mode eq "model") {
+        if ($mode eq "model") {
             my @m = grep { /\Amodel:/ } @front;
             print "frontmatter の model の行が「model: $args[0]」でない: @m\n"
                 unless @m == 1 && $m[0] eq "model: $args[0]";
@@ -581,30 +440,20 @@ t_settings_session_start() {
 
 t_settings_no_model_keys() {
     expect_no_problems "$(settings_problems no_model)"
-    expect_no_problems "$(doc_problems model "$SPEC_REVIEWER" opus)"
+    expect_no_problems "$(doc_problems model "$ACCEPTANCE_REVIEWER" opus)"
 }
 
 t_claude_md_compact_instructions() {
     expect_no_problems "$(doc_problems compact "$CLAUDE_MD" \
         '実行中のスキルの名前|手順のどこにいるか|Step の番号' \
-        'Issue の番号|spec の名前と段階|作業のブランチ|PR の番号' \
-        '/spec-review|CYCLE|ROUND|CHANGED|受け入れた指摘|却下した指摘|直さなかった外れ' \
-        '/kiro-impl|検査のコマンド一式|REJECTED|debug の補助役を動かした回数' \
+        'Issue の番号|作業のブランチ|PR の番号' \
         '/ship-it|同じ失敗が続いた回数' \
         '/memory-inspect-now|どの手順にいるか|何番目の組まで尋ねたか|「消す」と答えたメモリファイルの名前|SHA-256|「点検を中止する」を選んだかどうか' \
-        '答えを待っている問いの全文|まだ Issue の本文か spec.json に書いていないもの' \
+        '答えを待っている問いの全文|まだ Issue の本文に書いていないもの' \
         '所有者が会話で伝えたこと|まだ作業に使っていないもの' \
-        '補助役の会話なら|識別の欄の全部|FEATURE・STAGE・CYCLE・ROUND・REVIEW_FILE|判定' \
+        '補助役の会話なら|識別の欄の全部|REVIEW_ID|判定' \
         '=要約のそれ以外の部分を短くする' \
-        '=審査役・点検役・確認役に渡す材料(spec の本文、差分の全文)を要約で置き換えない')"
-}
-
-t_spec_review_resume_section() {
-    expect_no_problems "$(doc_problems heading "$SPEC_REVIEW_SKILL" '### 会話が要約されたあとに続けるとき')"
-}
-
-t_spec_reviewer_compact_rule() {
-    expect_no_problems "$(doc_problems heading "$SPEC_REVIEWER" '## 会話が要約されたとき')"
+        '=審査役に渡す材料(Issue の「どうなれば解決か」、差分の全文)を要約で置き換えない')"
 }
 
 # ---------------------------------------------------------------------
@@ -618,33 +467,30 @@ for want in ${KP_TEST_CASE:-}; do
     exit 2
 done
 
-echo "--- 圧縮のあとに作業の状態を差し込む(要件3.1・3.2・3.3)"
-run_test "compact のとき、ブランチ・Issue の番号・spec の段階・審査の最後の往復と対応の有無・タスクの完了の数が出る" t_compact_outputs_state
-run_test "Issue の記録が無いとき、ブランチで変えた spec が出る" t_no_issue_record_uses_branch_changes
-run_test "出力に、実行中のスキルの SKILL.md を読み直す決まりと、ファイルの状態を正とする決まりと、/spec-review の決め直しの節を指す決まりと、所有者に尋ね直さない決まりが入る" t_rules_in_output
+echo "--- 圧縮のあとに作業の状態を差し込む"
+run_test "compact のとき、作業フォルダ・ブランチ・Issue の番号が出る" t_compact_outputs_state
+run_test "Issue の記録が無いとき、Issue の番号を飛ばしたことを1行書く" t_no_issue_record_skips_issue
+run_test "出力に、実行中のスキルの SKILL.md を読み直す決まりと、ファイルの状態を正とする決まりと、所有者に尋ね直さない決まりが入る" t_rules_in_output
 run_test "cwd が下のディレクトリでも、最上位を作業フォルダにする" t_subdir_cwd
 run_test "外の作業フォルダがあるときは、その場所とブランチと、編集と git とテストの動かし方の1行を差し込む" t_outside_folder_line
 run_test "外の作業フォルダが無いときは今と同じ中身を差し込む" t_no_outside_folder_same
 
-echo "--- 所有者への問いを増やさない(要件5.4)"
+echo "--- 並行作業の記録に触れない"
 run_test "並行作業の記録の sessions/ と issues/ が書き換わらない" t_state_records_unchanged
 
 echo "--- 動かない場面と、作業を止めない"
 run_test "source が startup のとき何も出さない" t_startup_outputs_nothing
 run_test "入力に agent_id があるとき何も出さない" t_agent_id_outputs_nothing
 run_test "git のリポジトリの外で何も出さない" t_outside_git_outputs_nothing
-run_test "spec.json が壊れていても終了コード0で、飛ばしたことを1行書く" t_broken_spec_json
-run_test "origin/main が無いとき、ブランチで変えた spec を飛ばしたことを書く" t_no_origin_main_skips_branch_changes
+run_test "Issue の記録の1つが壊れていても終了コード0で、ほかの記録の番号を出す" t_broken_issue_record
 
-echo "--- 全員に同じく効く設定(要件1.1・2.1・2.2・2.3・4.1・5.1・5.2・5.3)"
+echo "--- 全員に同じく効く設定"
 run_test "settings.json の env の CLAUDE_CODE_AUTO_COMPACT_WINDOW が \"250000\"" t_settings_compact_window
 run_test "SessionStart に matcher compact で restore-after-compact.sh を呼ぶ項目があり、matcher の無い session-registry.sh の項目が残っている" t_settings_session_start
-run_test "settings.json に model と effortLevel のキーが無く、spec-reviewer.md の model が版を持たない opus" t_settings_no_model_keys
+run_test "settings.json に model と effortLevel のキーが無く、acceptance-reviewer.md の model が版を持たない opus" t_settings_no_model_keys
 
-echo "--- 要約のあとに作業を続けるための文書(要件2.3・3.1・3.2・3.3・4.3)"
-run_test "CLAUDE.md に # Compact instructions の節があり、9つの項目の言葉が入っている" t_claude_md_compact_instructions
-run_test "spec-review の SKILL.md に「会話が要約されたあとに続けるとき」の節がある" t_spec_review_resume_section
-run_test "spec-reviewer.md に要約されたときの決まりがある" t_spec_reviewer_compact_rule
+echo "--- 要約のあとに作業を続けるための文書"
+run_test "CLAUDE.md に # Compact instructions の節があり、7つの項目の言葉が入っている" t_claude_md_compact_instructions
 
 echo
 echo "結果: 成功 $pass / 失敗 $fail"

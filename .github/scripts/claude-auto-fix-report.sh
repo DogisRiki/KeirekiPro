@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の report ジョブで、対象ごとの実行の結果を残し、所有者に Issue で知らせるスクリプト
-# (design.md の claude-auto-fix-report.sh の節)
-#
+# claude-auto-fix の report ジョブで、対象ごとの実行の結果を残し、所有者に Issue で知らせるスクリプト#
 # 使い方: claude-auto-fix-report.sh <record|notify> <outcome> <kind> <key> <reason> <pr> <checks> <detail> <理由の種類> <PR の URL>
 #   outcome     実行の結果。pr unfixed unavailable key blocked gone skipped のどれか。
 #               record の形では空でもよい(JOB_RESULTS で決める)
@@ -19,8 +17,8 @@
 #   GITHUB_STEP_SUMMARY があれば1行を書く。種類が codeql の行には、警告の番号と結果だけを書く。
 #   Issue の API を呼ばない。
 #   outcome が空のとき(ジョブが結果を出さずに止まったとき)は、JOB_RESULTS で failure か cancelled の
-#   ジョブのうち、次の順で最も前のジョブから結果を決める(design.md の claude-auto-fix-target.yaml の
-#   「失敗したとき」の表)。理由の種類が空なら、<ジョブの名前>-<failure|cancelled> にする。
+#   ジョブのうち、次の順で最も前のジョブから結果を決める。
+#   理由の種類が空なら、<ジョブの名前>-<failure|cancelled> にする。
 #   名前が cooldown- で始まるジョブのときは、理由の種類が空でなくても <ジョブの名前>-<failure|cancelled> にする。
 #   理由の種類には、その前に通った edit の理由(changed)が入っていて、72時間の検査が判定できなかったことを表さないためである。
 #     prepare → unavailable / regenerate(orval で API の呼び出しのコードを作り直せなかった)→ unfixed /

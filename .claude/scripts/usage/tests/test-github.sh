@@ -265,7 +265,7 @@ run() {
     ERR=$(cat "$TMP_ROOT/err")
 }
 # github.pl を読み込み、github.pl の中の関数を呼ぶ perl の文を、呼び出しと同じ失敗の扱い(guarded)で動かす。
-# 一覧の Issue を用意する部分は、一覧に行を足す呼び出し(タスク3.3・3.4)の中から呼ばれるので、ここで直に確かめる
+# 一覧の Issue を用意する部分は、一覧に行を足す呼び出し(list-add と list-ensure)の中から呼ばれるので、ここで直に確かめる
 drive() {
     (cd "$REPO" && perl -e 'do $ARGV[0]; die $@ if $@; do $ENV{KP_TEST_H} or die "h.pl: $@ $!"; exit guarded(sub { '"$1"' })' "$GITHUB") >"$TMP_ROOT/out" 2>"$TMP_ROOT/err"
     RC=$?
@@ -554,6 +554,10 @@ run list-add "$ROWS"
 check "list-read の出力を list-add に渡すと、同じ行を置き換えるだけで、一覧に何も書かない" "$RC/$(writes)/$(dbq 'scalar(grep { /\A\| \[#/ } lines(1))')" "0//6"
 drive 'rr(q{{"issue":7,"spec":false,"end_date":"2026-10-01","totals":{"work_sec":0,"tokens":0,"usd":0,"usd_unknown_models":[]},"rework":{"impl_spec_back":{"requirements":null,"design":0,"tasks":0}}}}, 7)'
 check "集計の JSON の impl_spec_back の3つのどれかが null のときは、回数を「数えられない」と書く" "$RC/$OUT" "0/| [#7]($URL/7#issuecomment-9) |  | 無し | 2026-10-01 | 0分 | 0 | \$0.00 | 数えられない |"
+drive 'rr(q{{"issue":7,"end_date":"2026-10-01","totals":{"work_sec":0,"tokens":0,"usd":0,"usd_unknown_models":[]},"rework":{"ci_fix":2,"same_failure":1,"size_check_stops":0,"split":false}}}, 7)'
+check "spec も impl_spec_back も無い、いまの集計の JSON からは、spec が「無し」で回数が 0 の行を作る" "$RC/$OUT" "0/| [#7]($URL/7#issuecomment-9) |  | 無し | 2026-10-01 | 0分 | 0 | \$0.00 | 0 |"
+drive 'rr(q{{"issue":7,"spec":true,"end_date":"2026-10-01","totals":{"work_sec":0,"tokens":0,"usd":0,"usd_unknown_models":[]},"rework":{"impl_spec_back":{"requirements":1,"design":0,"tasks":2}}}}, 7)'
+check "spec と impl_spec_back のある、過去の集計の JSON からは、spec の有無と回数の合計を持つ行を作る" "$RC/$OUT" "0/| [#7]($URL/7#issuecomment-9) |  | あり | 2026-10-01 | 0分 | 0 | \$0.00 | 3 |"
 drive 'rr(q{{"issue":8,"spec":false,"end_date":"2026-10-01","totals":{"work_sec":0,"tokens":0,"usd":0,"usd_unknown_models":[]},"rework":{"impl_spec_back":{"requirements":0,"design":0,"tasks":0}}}}, 7)'
 check "集計の JSON の issue が行の Issue と違えば、行を作らない" "$RC/$OUT/$(nlines "$ERR")" "1//1"
 
@@ -843,30 +847,27 @@ FIND="$TMP_ROOT/findings.md"
 mkdir -p "$DRAFT"
 # report.json は、github.pl が数字の行に書く形(キーの順、空白無し、最後の改行無し)で書く
 perl -MJSON::PP -e '
-    my ($t, $f) = (JSON::PP::true, JSON::PP::false);
-    my @st = ("着手の判断", "要件", "要件の審査", "設計", "設計の審査", "タスク", "タスクの審査", "実装", "実装中の spec の直し", "出荷とレビュー対応", "その他", "合計");
+    my $f = JSON::PP::false;
+    my @st = ("着手の判断", "実装", "出荷とレビュー対応", "その他", "合計");
     my $m = sub { { model => $_[0], role => $_[1], in => 100456, cw => 2856789, cr => 61123456, out => 376789, usd => 155.2 } };
-    my $tri = sub { { requirements => $_[0], design => $_[1], tasks => $_[2] } };
-    my $d = { v => 1, issue => 501, prs => [ 612, 618 ], spec => $t, start_date => "2026-10-20", end_date => "2026-11-02",
+    my $d = { v => 1, issue => 501, prs => [ 612, 618 ], start_date => "2026-10-20", end_date => "2026-11-02",
         totals => { work_sec => 50700, wait_sec => 7800, concurrent_sec => 23280, tokens => 123456789, usd => 312.45,
             usd_unknown_models => [], limit_count => 1, limit_sec => 9000, compacts => 2, rereads => 5 },
         stages => [ map { { name => $_, work_sec => 720, wait_sec => 0, concurrent_sec => 180, tokens => 1234567, usd => 3.1 } } @st ],
-        models => [ $m->("claude-opus-5-5", "本体の会話"), $m->("claude-opus-5-5", "spec の審査役"), $m->("claude-opus-5-5", "タスクごとの確認役"),
+        models => [ $m->("claude-opus-5-5", "本体の会話"), $m->("claude-opus-5-5", "項目ごとの審査役"), $m->("claude-opus-5-5", "general-purpose"),
             $m->("claude-haiku-5-5", "Explore") ],
-        rework => { spec_review_rounds => $tri->(3, 5, 2), owner_fix => $tri->(0, 1, 0), spec_back => [ { from => "design", to => "requirements" } ],
-            impl_spec_back => $tri->(0, 1, 0), task_rejected => 2, ci_fix => 1, same_failure => 0, split => $f,
-            switch_to_spec => 0, size_check_stops => 0 },
+        rework => { ci_fix => 1, same_failure => 0, split => $f, size_check_stops => 0 },
         uncountable => [], partial_records => $f, unknown_turns => 3,
         prices => { source => "https://platform.claude.com/docs/en/about-claude/pricing", checked_on => "2026-10-24" } };
     print JSON::PP->new->canonical->encode($d);
 ' >"$DRAFT/report.json" || ng "report.json を用意できない"
-# report.md は design の「集計のコメント」の見本の形である
+# report.md は、report.pl が書く集計のコメントの本文の形である
 cat >"$DRAFT/report.md" <<'__MD__'
 ## AIの作業の集計
 
-| 開始日 | 終了日 | spec | PR |
-|---|---|---|---|
-| 2026-10-20 | 2026-11-02 | あり | #612、#618 |
+| 開始日 | 終了日 | PR |
+|---|---|---|
+| 2026-10-20 | 2026-11-02 | #612、#618 |
 
 ### 全体の合計
 
@@ -885,14 +886,7 @@ cat >"$DRAFT/report.md" <<'__MD__'
 | 段階 | AIの作業時間 | そのうち待ち時間 | 審査役などが同時に動いた時間 | トークン数 | 使用料 |
 |---|---|---|---|---|---|
 | 着手の判断 | 12分 | 0分 | 3分 | 1,234,567 | $3.10 |
-| 要件 | 1時間2分 | 0分 | 10分 | 8,765,432 | $20.12 |
-| 要件の審査 | 1時間40分 | 0分 | 1時間20分 | 15,432,109 | $38.40 |
-| 設計 | 2時間5分 | 0分 | 15分 | 16,543,210 | $41.25 |
-| 設計の審査 | 3時間10分 | 0分 | 2時間40分 | 30,123,456 | $76.80 |
-| タスク | 40分 | 0分 | 5分 | 5,432,100 | $13.55 |
-| タスクの審査 | 50分 | 0分 | 40分 | 6,123,456 | $15.30 |
-| 実装 | 2時間30分 | 50分 | 1時間10分 | 25,678,901 | $66.20 |
-| 実装中の spec の直し | 20分 | 0分 | 5分 | 3,456,789 | $8.63 |
+| 実装 | 12時間17分 | 50分 | 6時間25分 | 111,555,453 | $280.25 |
 | 出荷とレビュー対応 | 1時間20分 | 1時間10分 | 0分 | 9,876,543 | $24.70 |
 | その他 | 16分 | 10分 | 0分 | 790,226 | $4.40 |
 | 合計 | 14時間5分 | 2時間10分 | 6時間28分 | 123,456,789 | $312.45 |
@@ -902,24 +896,18 @@ cat >"$DRAFT/report.md" <<'__MD__'
 | モデル | 役割 | 入力 | キャッシュの書き込み | キャッシュの読み込み | 出力 | 使用料 |
 |---|---|---|---|---|---|---|
 | claude-opus-5-5 | 本体の会話 | 100,456 | 2,856,789 | 61,123,456 | 376,789 | $155.20 |
-| claude-opus-5-5 | spec の審査役 | 30,123 | 1,234,567 | 30,456,789 | 123,456 | $95.15 |
-| claude-opus-5-5 | タスクごとの確認役 | 20,000 | 600,000 | 9,000,000 | 80,000 | $25.00 |
-| claude-opus-5-5 | 書き方の点検役 | 10,234 | 456,789 | 8,765,432 | 45,678 | $20.60 |
+| claude-opus-5-5 | 項目ごとの審査役 | 30,123 | 1,234,567 | 30,456,789 | 123,456 | $95.15 |
+| claude-opus-5-5 | general-purpose | 20,000 | 600,000 | 9,000,000 | 80,000 | $25.00 |
+| claude-opus-5-5 | Plan | 10,234 | 456,789 | 8,765,432 | 45,678 | $20.60 |
 | claude-haiku-5-5 | Explore | 5,678 | 345,678 | 7,801,419 | 23,456 | $16.50 |
 
 ### 往復と手戻り
 
 | 項目 | 回数 |
 |---|---|
-| spec の審査役との往復 | 要件 3、設計 5、タスク 2 |
-| 承認の前に、所有者が spec の直しを求めた | 要件 0、設計 1、タスク 0 |
-| spec を作る途中で、前の段階に戻って直した | 1(設計から要件へ 1) |
-| 実装の途中で、spec に戻って直した | 要件 0、設計 1、タスク 0 |
-| 実装したコードに、タスクごとの確認役が問題を見つけ、コードを直した | 2 |
 | PR を出したあと、CI の自動チェックが失敗し、コードを直した | 1 |
 | 同じ失敗を3回続けて直せず、AI が作業を止めて所有者に報告した | 0 |
 | 実装の途中で、Issue を分けた | 無し |
-| spec 無しで始め、実装の途中で spec に切り替えた | 0 |
 | 200行の検査で PR が止まった | 0 |
 
 ### 価格
@@ -931,15 +919,15 @@ cat >"$DRAFT/report.md" <<'__MD__'
 - 会話が再開したきっかけのうち、仕組みが種類を見分けられなかったものが 3回あった。仕組みは、見分けられなかったきっかけの前の時間を、外の仕組みを待っていた時間として、作業時間と待ち時間に数えた。そのため、作業時間と待ち時間は、実際より長いことがある。
 __MD__
 cat >"$FIND" <<'__FIND__'
-- AIの作業時間は 14時間5分で、過去 12件の中央値 5時間40分の 2.5倍だった。設計の審査の段階が 3時間10分だった。
-- 実装中に spec へ戻った回数は 1 で、過去 10件の中央値は 0 だった。
+- AIの作業時間は 14時間5分で、過去 12件の中央値 5時間40分の 2.5倍だった。実装の段階が 12時間17分だった。
+- 使用料は $312.45 で、過去 10件の中央値 $120.30 の 2.6倍だった。実装の段階が $280.25 だった。
 
 ### 直す案
 
-- [501-1] 設計の審査の往復を減らすため、審査役に渡す差分を短くする。
+- [501-1] 項目ごとの審査を短くするため、審査役に渡す差分を短くする。
 - [501-2] extract.pl の、会話の再開のきっかけの値の一覧に、値 `example_value` を足す。
 __FIND__
-ROW501="| [#501]($URL/501#issuecomment-1000) | \` ふつうの Issue \` | あり | 2026-11-02 | 14時間5分 | 123,456,789 | \$312.45 | 1 |"
+ROW501="| [#501]($URL/501#issuecomment-1000) | \` ふつうの Issue \` | 無し | 2026-11-02 | 14時間5分 | 123,456,789 | \$312.45 | 0 |"
 IDX_NOTE="このコメントは、AI がまだ起票していない直す案の番号を、AI が覚えておくためのものである。案の文は、番号の頭の Issue の集計のコメントの所見にある。"
 PUBDB='issues => [ iss(1, body => intro()), iss(501, title => "ふつうの Issue", locked => F, state => "open") ]'
 # publish の出力の見込み: pubout <書けなかった書き込みの JSON の中身>
@@ -1030,7 +1018,7 @@ check "役割が 補助役 と plugin:helper で、モデルが 不明 の集計
 echo "== 数えられない項目がある集計"
 # report.pl は、数えられない行の値を null にし、uncountable に往復と手戻りの行の名前(rework の欄の名前)を入れる
 for d in uncount uncount-bad; do mkdir -p "$TMP_ROOT/$d"; cp "$DRAFT/report.md" "$TMP_ROOT/$d/report.md"; done
-for v in 'same_failure owner_fix' 'branch'; do
+for v in same_failure branch; do
     if [ "$v" = branch ]; then d=uncount-bad; else d=uncount; fi
     perl -MJSON::PP -e '
         my $j = JSON::PP->new->canonical;

@@ -48,7 +48,7 @@ func CSRF(next http.Handler) http.Handler {
 // 画面の JavaScript がこの Cookie を読んでヘッダ X-XSRF-TOKEN に写すので、HttpOnly を付けない。
 // gosec は、http.Cookie に Secure と HttpOnly と SameSite のすべてを求める。この Cookie は HttpOnly を付けられないので、
 // http.Cookie を使わずに Set-Cookie の行を書く。トークンは crypto/rand.Text が作る base32 の文字だけなので、行を壊す文字を含まない。
-// Cookie の性質(Path=/ だけを付ける)は、design の「安全」の節のとおり、今と同じにする。
+// Cookie の性質は、Path=/ だけを付ける。
 func setTokenCookie(w http.ResponseWriter) {
 	w.Header().Add("Set-Cookie", csrfCookieName+"="+rand.Text()+"; Path=/")
 }

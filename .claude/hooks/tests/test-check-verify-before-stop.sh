@@ -370,7 +370,7 @@ t_japanese_and_renamed_paths() {
 }
 
 # ---------------------------------------------------------------------
-# backend の領域の記録(backend-go-replacement の要件6.3)
+# backend の領域の記録
 
 t_backend_files_use_backend_record() {
     # git が追っていない新しいフォルダの中の Go のファイルも、backend の領域のファイルとして見分ける
@@ -402,7 +402,7 @@ t_old_go_record_not_used() {
 }
 
 # ---------------------------------------------------------------------
-# 外の作業フォルダ(gate-config-change-without-hand-placing の要件1.2)
+# 外の作業フォルダ
 
 t_outside_change_blocks() {
     # 会話の作業フォルダには変更が無い
@@ -479,11 +479,11 @@ run_test "変更のある領域のうち記録の無い領域だけで止める"
 run_test "記録が UNIX 秒で読めなければ止める" t_bad_record_blocks
 run_test "日本語のファイル名とリネームの新しいパスで判定する" t_japanese_and_renamed_paths
 
-echo "--- backend の領域の記録(backend-go-replacement の要件6.3)"
+echo "--- backend の領域の記録"
 run_test "backend の変更に backend の記録を求める" t_backend_files_use_backend_record
 run_test "移行のあいだの Go 版の記録を backend の記録の代わりにしない" t_old_go_record_not_used
 
-echo "--- 外の作業フォルダ(gate-config-change-without-hand-placing の要件1.2)"
+echo "--- 外の作業フォルダ"
 run_test "外の作業フォルダにコミットしていない変更があると止める" t_outside_change_blocks
 run_test "外の作業フォルダの gate-run-<領域>.txt を同じ決まりで調べる" t_outside_uses_outside_record
 run_test "会話の作業フォルダと外の作業フォルダの両方の領域を、分けて挙げる" t_both_folders_listed

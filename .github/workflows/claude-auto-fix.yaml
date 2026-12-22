@@ -1,6 +1,4 @@
-# 対象を見つけて、対象ごとの実行(claude-auto-fix-target.yaml)を起こすワークフロー
-# (design.md の claude-auto-fix.yaml の節)
-#
+# 対象を見つけて、対象ごとの実行(claude-auto-fix-target.yaml)を起こすワークフロー#
 # run-branch ジョブは claude-auto-fix-run-branch.sh を呼び、対象ごとの実行を起動する専用のブランチ
 # claude-auto-fix/run を main の最新のコミットに合わせる。dispatch ジョブは claude-auto-fix-dispatch.sh を呼び、
 # sweep ジョブは claude-auto-fix-sweep.sh を呼ぶ。dispatch ジョブと sweep ジョブは、run-branch ジョブが通ったあとにだけ動く。

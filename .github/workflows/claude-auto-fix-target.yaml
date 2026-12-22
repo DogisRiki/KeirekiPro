@@ -1,6 +1,4 @@
-# 1つの対象を Claude に直させ、確かめて PR にするワークフロー
-# (design.md の claude-auto-fix-target.yaml の節)
-#
+# 1つの対象を Claude に直させ、確かめて PR にするワークフロー#
 # claude-auto-fix.yaml(振り分け)が対象ごとに workflow_dispatch で、専用のブランチ claude-auto-fix/run の
 # 上で起動する。所有者が手で動かすときは claude-auto-fix.yaml を起動する。専用のブランチのほかで起動された実行は、
 # ref-check ジョブが失敗で終え、ほかのジョブは動かない。

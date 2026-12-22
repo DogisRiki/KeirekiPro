@@ -85,7 +85,7 @@ expect "シェルのブロック1つを通す" 0 "" "$(block powershell 'git fet
 expect "スラッシュコマンドのブロックとシェルのブロック1つずつを通す" 0 "" "$(block '' '/clear')
 $(block powershell 'git status')"
 expect "言語の名前の無いブロック2つを通す" 0 "" "$(block '' '/clear')
-$(block '' '/kiro-spec-design x')"
+$(block '' '/start #12')"
 expect "stop_hook_active のときはブロックの数を見ない" 0 "" "$(block powershell 'git fetch')
 $(block powershell 'git status')" true
 expect "4つの柵で囲んだブロックの中の柵を数えない" 0 "" "$FENCE\`powershell
