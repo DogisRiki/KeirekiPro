@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/ses"
@@ -52,10 +53,13 @@ type Deps struct {
 
 // Service は、認証の14の操作の処理の入口である。要求をまたいで覚える値をメモリに持たず、
 // すべて Redis とデータベースに置く。そのため、入れ替えの途中で古い版と新しい版が同じ Redis とデータベースを使っても、
-// 利用者は版をまたいで手順を続けられる。メモリに持つのは、利用者ごとの順番待ちだけである。
+// 利用者は版をまたいで手順を続けられる。メモリに持つのは、利用者ごとの順番待ちと、答えたあとに動かしている処理だけである。
 type Service struct {
 	deps  Deps
 	turns *UserTurns
+	// background は、要求に答えたあとも動く処理である。
+	background               *sync.WaitGroup
+	passwordResetMailTimeout time.Duration
 }
 
 // New は、部品の束から Service を作る。時刻と乱数と HTTP のクライアントを渡さなければ、本番の値を使う。
@@ -73,5 +77,16 @@ func New(d Deps) *Service {
 	if d.Logger == nil {
 		d.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &Service{deps: d, turns: NewUserTurns()}
+	return &Service{
+		deps:                     d,
+		turns:                    NewUserTurns(),
+		background:               &sync.WaitGroup{},
+		passwordResetMailTimeout: passwordResetMailTimeout,
+	}
+}
+
+// Wait は、要求に答えたあとに動かしている処理が、すべて終わるまで待つ。
+// 待っているあいだに新しい要求を受けないように、HTTP の受け口を止めてから呼ぶ。
+func (s *Service) Wait() {
+	s.background.Wait()
 }

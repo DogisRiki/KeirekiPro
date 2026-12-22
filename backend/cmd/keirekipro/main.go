@@ -184,7 +184,8 @@ func runMigrate(ctx context.Context, d deps) int {
 }
 
 // run は、部品をつないで HTTP の受け口を開き、裏の処理を動かし、ctx が終わるまで要求を受ける。
-// ctx が終わったら、新しい接続を断り、受けている要求が終わり、裏の処理が終わるのを待ってから、部品を閉じて0を返す。
+// ctx が終わったら、新しい接続を断り、受けている要求が終わり、裏の処理と、要求に答えたあとの認証の処理が終わるのを待ってから、
+// 部品を閉じて0を返す。
 // 起動のどこかが失敗したときと、待つ時間を過ぎたときは、理由をログに書いて1を返す。
 func run(ctx context.Context, d deps) int {
 	logger := newLogger(d.stdout, "")
@@ -307,6 +308,7 @@ func run(ctx context.Context, d deps) int {
 	finished := make(chan struct{})
 	go func() {
 		workers.Wait()
+		authService.Wait()
 		close(finished)
 	}()
 	select {

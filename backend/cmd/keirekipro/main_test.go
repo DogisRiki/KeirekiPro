@@ -1458,3 +1458,53 @@ func TestRun_AuthMailWhileDispatcherRuns(t *testing.T) {
 		t.Errorf("ログイン無しのお知らせ = %d %s, want 200 []", res.StatusCode, body)
 	}
 }
+
+// 入口が、止めるときに、パスワードの再設定の要求に答えたあとの処理が終わるのを、データベースの接続を閉じる前に待つことを
+// 確かめる。
+func TestRun_WaitsForPasswordResetAfterAnswer(t *testing.T) {
+	name := newDatabase(t)
+	h := newHarness(t, testEnv(t, name))
+	stop, done := h.start(t)
+	lock, err := connect(t, name).Begin(t.Context())
+	if err != nil {
+		t.Fatalf("トランザクションを始められません: %v", err)
+	}
+	defer func() { _ = lock.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err := lock.Exec(t.Context(), "LOCK TABLE users IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatalf("利用者の表をロックできません: %v", err)
+	}
+
+	res, err := httpClient.Post("http://"+h.addr+"/api/auth/password/reset/request", "application/json",
+		strings.NewReader(`{"email":"locked@example.com"}`))
+	if err != nil {
+		t.Fatalf("パスワードの再設定の要求を送れません: %v", err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusNoContent {
+		t.Errorf("利用者の表を読めないあいだの要求 = %d, want 204", res.StatusCode)
+	}
+	stop()
+	select {
+	case code := <-done:
+		t.Fatalf("入口が、答えたあとの処理を待たずに %d で終わりました: %s", code, h.logs.String())
+	case <-time.After(2 * time.Second):
+	}
+	// データベースの接続を閉じる処理も、読み込みが終わるのを待つ。入口が終わらないことだけでは、答えたあとの処理を待ったと言えない
+	if record := h.logs.find(t, "stopped"); record != nil {
+		t.Errorf("答えたあとの処理を待たずに、部品を閉じ始めました: %v", record)
+	}
+	if err := lock.Rollback(t.Context()); err != nil {
+		t.Fatalf("ロックを外せません: %v", err)
+	}
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Errorf("終了コード = %d, want 0: %s", code, h.logs.String())
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("答えたあとの処理が終わっても、入口が30秒で終わりません")
+	}
+	if record := h.logs.find(t, "password_reset_mail_failed"); record != nil {
+		t.Errorf("答えたあとの処理が失敗しました: %v", record)
+	}
+}
