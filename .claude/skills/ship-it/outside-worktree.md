@@ -22,6 +22,7 @@
    2. Claude は、`git fetch origin main` を単独のコマンドとして打ち、Skill の道具で `code-review` を、引数 `low origin/main...<ブランチ>` で呼ぶ。すべての変更がコミットに入っているので、`plus uncommitted changes` を付けない
    3. 指摘を直したときは、Claude は、直しを外の作業フォルダのファイルに当て、verify と3つのスクリプトを流し直し、直しをコミットする
    4. 「項目ごとの審査」の節を行う。`acceptance.diff` は `gate-work.sh git diff origin/main...HEAD` の出力から作り、依頼文の `WORKDIR` には外の作業フォルダの絶対のパスを書く
+   5. 「コメントの審査」の節を行う。一覧は `gate-work.sh run .claude/scripts/ship/list-comments.sh <引数>` で作る。「消す」と判定されたコメントの直しは、3と同じ形で、外の作業フォルダのファイルに当ててコミットする
 3. **push と PR の作成**(Steps の手順4と手順5): Claude は、`gate-work.sh push` で push する。
    続けて、Claude は、会話の作業フォルダから、`gh pr create` に `--head <ブランチ>` を付けて PR を作る。PR の番号は、`gh pr view <ブランチ> --json number -q .number` で得る。`--head` とブランチの名前を省くと、`gh` がどのブランチの PR かを決められないためである。
    PR を作ったあとのコミットでは、Claude は、コミット、`gate-work.sh push` の順に進める。

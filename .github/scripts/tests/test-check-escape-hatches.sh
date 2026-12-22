@@ -96,6 +96,7 @@ seed() {
         echo '    "devDependencies": { "eslint": "^9.39.4" }'
         echo '}'
     } >frontend/package.json
+    printf 'module example.com/app\n\ngo 1.27.0\n\nrequire (\n\texample.com/lib v1.0.0\n\texample.com/util v1.0.0 // indirect\n)\n' >backend/go.mod
     mkdir -p docker/terraform
     {
         echo 'FROM ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc AS tflint'
@@ -257,6 +258,11 @@ pkg_alias_rename() { sed -i 's#npm:preact-compat@3.0.0#npm:other-compat@3.0.0#' 
 pkg_alias_back_to_plain() { sed -i 's#"npm:preact-compat@3.0.0"#"^19.0.0"#' frontend/package.json; }
 pkg_url_version_up() { sed -i 's#react-19.0.0.tgz#react-19.1.0.tgz#' frontend/package.json; }
 
+gomod_append() { printf '%b' "$1" >>backend/go.mod; }
+gomod_edit() { sed -i "$1" backend/go.mod; }
+gomod_delete() { git rm -q backend/go.mod; }
+gomod_symlink() { mv backend/go.mod backend/other.mod && ln -s other.mod backend/go.mod; }
+
 echo "--- 対象外の変更 ---"
 seed
 touch_unrelated
@@ -281,6 +287,222 @@ check_summary "日本語.test.ts" "非ASCIIパスがファイル名として報�
 seed
 add_xit
 run_check 1 "xit の追加を検知する"
+
+# 使い方: add_cases <番号を付ける名前> <中身>...
+# テストのたびに一時のリポジトリを作り直すと長くかかるので、中身を1つの変更にまとめて入れる
+add_cases() {
+    local prefix="$1" i=0 body
+    shift
+    mkdir -p frontend/src/cases
+    for body in "$@"; do
+        i=$((i + 1))
+        printf '%s\n' "$body" >"frontend/src/cases/$prefix-$i.test.ts"
+    done
+}
+# 使い方: check_cases <found か none> <番号を付ける名前> <中身>...
+check_cases() {
+    local want="$1" prefix="$2" i=0 body got
+    shift 2
+    for body in "$@"; do
+        i=$((i + 1))
+        got=none
+        grep -qF "frontend/src/cases/$prefix-$i.test.ts: " "$WORK/summary.md" && got=found
+        if [ "$got" = "$want" ]; then
+            pass "$prefix-$i: ${body//$'\n'/ }"
+        else
+            fail "$prefix-$i: ${body//$'\n'/ }" "expected $want, got $got"
+        fi
+    done
+}
+
+# テストの中身なので、${ と ` をシェルに展開させない
+# shellcheck disable=SC2016
+SKIPPING=(
+    'it.skip("x", () => {});'
+    'test.only("x", () => {});'
+    'describe.skipIf(isCI)("x", () => {});'
+    'it.runIf(isCI)("x", () => {});'
+    'it.todo("x");'
+    'it.fails("x", () => {});'
+    'test.fixme("x", async () => {});'
+    'test.describe.only("x", () => {});'
+    'test.describe.serial.only("x", () => {});'
+    'suite.skip("x", () => {});'
+    # Playwright の、失敗しても合格になる書き方
+    'test.fail("x", async () => {});'
+    'test.fail.only("x", async () => {});'
+    'test("x", async ({}, testInfo) => { testInfo.fail(); });'
+    'test("x", async () => { test.info().fail(); });'
+    'it.skip.each([1, 2])("x %s", () => {});'
+    'it.only.for([1, 2])("x %s", () => {});'
+    'it.skip.each`a
+${1}`("x", () => {});'
+    'it.concurrent.skip("x", () => {});'
+    'it.skip.concurrent("x", () => {});'
+    'describe.todo.each([1])("x");'
+    'it.skipIf(isCI).each([1])("x %s", () => {});'
+    'authTest.skip.each([1])("x %s", () => {});'
+    'it
+    .skip
+    .each([1])("x %s", () => {});'
+    'it.skip<Context>("x", () => {});'
+    'it["skip"]("x", () => {});'
+    'const later = it.skip;'
+    '(isCI ? it.skip : it)("x", () => {});'
+    'const { skip } = it;'
+    'const { only: focus } = test;'
+    'it("x", (ctx) => { const { skip } = ctx; skip(); });'
+    'it("x", { retry: 1 }, async (context: TestContext) => { const { task, skip: stop } = context; stop(); });'
+    'it("x", (ctx) => { ctx.skip(); });'
+    'it("x", ({ skip }) => { skip(); });'
+    'it("x", async ({ task, skip: stop }) => { stop(); });'
+    'beforeEach(({ skip }) => { skip(); });'
+    'it("x", { skip: true }, () => {});'
+    'it("x", { only: true }, () => {});'
+    'it("x", { todo: true }, () => {});'
+    'it("x", { fails: true }, () => {});'
+    'it("x", { skip: isCI }, () => {});'
+    'it("x", { skip }, () => {});'
+    'it("x", { "skip": isCI }, () => {});'
+    'it("x", { timeout: 1000, tags: ["a"], skip: process.env.CI === "1" }, () => {});'
+    'it(
+    "x",
+    {
+        timeout: 1000,
+        skip: isCI,
+    },
+    () => {},
+);'
+    'describe("x", { skip: isCI }, () => {});'
+    'it.each([[1, "a"]])("x %s", { skip: isCI }, () => {});'
+    'it(`x ${name}`, { skip: isCI }, () => {});'
+    'authTest("x", { skip: isCI }, () => {});'
+    'it(title("a, b"), { skip: isCI }, () => {});'
+    'it(isCI ? "a" : "b", { skip: isCI }, () => {});'
+    'it("x", { skip: isCI } as const, () => {});'
+    'it("x", { ["skip"]: isCI }, () => {});'
+    'it("x", isCI ? { skip: true } : {}, () => {});'
+    'const options = { retry: 1, skip: true };
+it("x", options, () => {});'
+    'const options = { skip: isCI };
+it("x", options, () => {});'
+    'const base = { skip: isCI };
+const options: TestOptions = { ...base, retry: 1 };
+describe("x", options, () => {});'
+    'const options = isCI ? { skip: true } : {};
+it("x", { ...options, retry: 1 }, () => {});'
+    'const options: TestOptions = { retry: 1 };
+options.skip = isCI;
+it("x", options, () => {});'
+    # コメントの近くの書き方を、コメントと取り違えて見落とさない
+    'open("https://example.com"); it.skip("x", () => {});'
+    '/* 理由 */ it.skip("x", () => {});'
+    '/*
+理由
+*/ it.skip("x", () => {});'
+    'it.skip("x", () => {}); // あとで直す'
+    "it('x', {
+    timeout: 1000, // don't wait
+    skip: isCI,
+}, () => {});"
+    'it("x", { /* 理由 */ skip: isCI }, () => {});'
+    'xdescribe("x", () => {});'
+)
+# shellcheck disable=SC2016
+NOT_SKIPPING=(
+    'it("x", () => { expect(1).toBe(1); });'
+    'it.each([1, 2])("x %s", () => {});'
+    'it.concurrent("x", () => {});'
+    'test.describe("x", () => {});'
+    'test.describe.configure({ mode: "parallel" });'
+    'it("x", { timeout: 1000, retry: 2 }, () => {});'
+    'it("x", { skip: false, only: undefined }, () => {});'
+    'it("x", { meta: { skip: 1 }, tags: ["skip"] }, () => {});'
+    'it.each(["skip", "only"])("x %s", () => {});'
+    'it("skip と only の表示を確かめる", () => {});'
+    '// it.skip は使わない'
+    '/** it.skip("x") と test.only を使わない */'
+    '/**
+ * it.skip と test.only を使わない
+ */'
+    'const a = 1; // it.skip は使わない'
+    'request.fail();'
+    'const failed = result.fails;'
+    'const list = props.only.map((x) => x);'
+    'const width = theme.breakpoints.only("md");'
+    'const add = (todo: Todo) => save({ todo });'
+    'const page = { skip: 10, only: "name", todo: items };'
+    'api.get("/items", { skip: offset }, config);'
+    'const value = isCI ? skip : true;'
+    'function skip() { return 1; }'
+    'const { data, only } = useItems();'
+    'const contest = latest.only;'
+    'it("x", () => { expect(toQuery("a")).toEqual({ skip: true, limit: 10 }); });'
+    'const props = { skip: true, only: true, todo: true };
+it("x", { retry: 1 }, () => { render(props); });'
+    'const options = { skip: false };
+it("x", options, () => {});'
+    'it("x", (ctx) => { const { task } = ctx; const { only } = props; use(task, only); });'
+    'it("x", { timeout: 1000 /* skip: true にしない */, tags: ["only"] }, () => {});'
+    'it("x", { timeout: 1000, // { skip } は使わない
+}, () => {});'
+    'skipLink.click();'
+)
+seed
+add_cases skipping "${SKIPPING[@]}"
+run_check 1 "テストを飛ばす書き方を見つける"
+check_cases found skipping "${SKIPPING[@]}"
+
+seed
+add_cases plain "${NOT_SKIPPING[@]}"
+run_check 0 "テストを飛ばさない書き方は通す"
+check_cases none plain "${NOT_SKIPPING[@]}"
+
+seed
+add_line 'export const slowTest = it.skip;' frontend/src/test/slow.ts
+run_check 1 "テストのほかのファイルに書いた飛ばす書き方も見つける"
+
+seed
+add_line 'export const option = { skip: true };' frontend/src/app.ts
+run_check 0 "アプリのコードの skip という名前の値は通す"
+
+seed
+add_line 'export const slow = { skip: isCI };' frontend/src/test/options.ts
+printf 'import { retry, slow as options } from "./test/options";\nit("x", options, () => {});\n' >frontend/src/a.test.ts
+run_check 1 "ほかのファイルから読み込んでテストに渡した設定の値を見つける"
+check_summary "frontend/src/test/options.ts: export const slow = { skip: isCI };" "設定の値を書いた行が報告される"
+
+seed
+add_line 'test.skip("x", () => {});' frontend/e2e/a.spec.mts
+run_check 1 "拡張子が mts のテストでも見つける"
+
+seed
+printf 'it(\n    "x",\n    {\n        timeout: 1000,\n    },\n    () => {},\n);\n' >frontend/src/options.test.ts
+commit_as_base
+sed -i 's/^        timeout: 1000,$/&\n        skip: isCI,/' frontend/src/options.test.ts
+run_check 1 "今あるテストの何行にも分けた設定に飛ばす値だけを足す変更を見つける"
+check_summary "frontend/src/options.test.ts:         skip: isCI," "足した行が報告される"
+
+seed
+printf 'it.skip("x", () => {\n    run(1);\n});\n' >frontend/src/skipped.test.ts
+commit_as_base
+sed -i 's/run(1)/run(2)/' frontend/src/skipped.test.ts
+run_check 0 "前から飛ばしてあるテストの、ほかの行だけを変える変更は通す"
+
+seed
+printf 'it.skip("x", () => {});\n' >frontend/src/skipped.test.ts
+commit_as_base
+git rm -q frontend/src/skipped.test.ts
+run_check 0 "飛ばしてあるテストのファイルを消す変更は通す"
+
+seed
+touch_unrelated
+printf '#!/usr/bin/env bash\nexit 2\n' >"$WORK/bin/perl"
+chmod +x "$WORK/bin/perl"
+mv "$WORK/bin/git" "$WORK/git.stub"
+run_check_broken_git 1 "飛ばす書き方を見つけるスクリプトが失敗したら素通りせず落とす"
+mv "$WORK/git.stub" "$WORK/bin/git"
+rm "$WORK/bin/perl"
 
 echo "--- 3. TypeScript 型チェック抑止 ---"
 seed
@@ -866,6 +1088,78 @@ pkg_set_react "https://example.com/react-19.0.0.tgz"
 commit_as_base
 pkg_url_version_up
 run_check 1 "URL の指定は版の部分だけを変えても所有者の承認が無ければ失敗する"
+
+echo "--- 7c. backend/go.mod の replace ---"
+for c in \
+    '1|replace example.com/lib => example.com/evil v1.0.0\n' \
+    '1|replace example.com/lib v1.0.0 => example.com/evil v1.0.0\n' \
+    '1|replace example.com/lib => ../lib\n' \
+    '1|replace example.com/lib => /opt/lib // memo\n' \
+    '1|replace "example.com/lib" => "../my lib"\n' \
+    '1|\t replace\texample.com/lib\t=>\t../lib\r\n' \
+    '1|replace (\n\texample.com/lib => example.com/evil v1.0.0\n)\n' \
+    '1|replace(\n\texample.com/lib v1.0.0 => ../lib\n)\n' \
+    '1|replace ( // memo\n\n\t// memo\n\texample.com/util => example.com/util v1.1.0\n\texample.com/lib => ../lib\n) // memo\n' \
+    '1|replace example.com/lib example.com/evil v1.0.0\n' \
+    '0|replace example.com/lib => example.com/lib v1.1.0\n' \
+    '0|replace (\n\texample.com/lib v1.0.0 => example.com/lib v1.1.0\n)\n' \
+    '0|// replace example.com/lib => example.com/evil v1.0.0\n' \
+    '0|exclude (\n\texample.com/lib v0.9.0 // replace example.com/lib => ../lib\n)\n' \
+    '0|require example.com/replace v1.0.0\n'; do
+    want=${c%%|*}
+    text=${c#*|}
+    seed
+    gomod_append "$text"
+    run_check "$want" "go.mod に「$text」を足す変更は exit $want"
+done
+
+seed
+gomod_append 'replace example.com/lib => example.com/evil v1.0.0\n'
+run_check 1 "replace を足す変更は所有者の承認が無ければ失敗する"
+check_summary "backend/go.mod の依存を別の部品に差し替える書き方" "go.mod の差し替えの見出しが報告される"
+check_summary '["example.com/lib","","example.com/evil"]' "差し替えた部品と、差し替えた先の名前が報告される"
+
+seed
+gomod_append 'replace (\n\texample.com/lib => ../lib\n)\n'
+approve
+run_check 0 "replace を足す変更は所有者の承認があれば通る"
+
+seed
+gomod_edit 's#lib v1.0.0#lib v1.1.0#'
+run_check 0 "go.mod の依存の版だけを上げる変更は承認なしで通る"
+
+for form in \
+    'replace example.com/lib v1.0.0 => example.com/fork v1.0.0\n' \
+    'replace (\n\texample.com/lib v1.0.0 => example.com/fork v1.0.0\n)\n'; do
+    for c in \
+        '1|s#example.com/fork v#example.com/evil v#|差し替え先を別の部品に変える変更' \
+        '1|s#example.com/fork v1.0.0#../lib#|差し替え先を手元のフォルダに変える変更' \
+        '1|s#lib v1.0.0 =>#lib =>#|差し替える部品の版を外す変更' \
+        '0|s#fork v1.0.0#fork v1.1.0#|差し替え先の版だけを上げる変更' \
+        '0|s#util v1.0.0#util v1.1.0#|replace があるときに、ほかの依存の版を上げる変更' \
+        '0|/=>/d|replace を消す変更'; do
+        IFS='|' read -r want edit name <<<"$c"
+        seed
+        gomod_append "$form"
+        commit_as_base
+        gomod_edit "$edit"
+        run_check "$want" "「$form」がある go.mod で、${name}は exit $want"
+    done
+done
+
+seed
+gomod_append 'replace example.com/lib => example.com/fork v1.0.0\n'
+commit_as_base
+gomod_edit 's#^replace \(.*\)#replace (\n\t\1\n)#'
+run_check 0 "差し替え先を変えずに、1行の形を括弧で囲んだ形に書き直す変更は承認なしで通る"
+
+seed
+gomod_delete
+run_check 1 "go.mod を消す変更は承認を求める"
+
+seed
+gomod_symlink
+run_check 1 "go.mod を、ほかのファイルを指すシンボリックリンクに変える変更は承認を求める"
 
 echo "--- 変更ファイルの一覧が取れない場合 ---"
 seed
