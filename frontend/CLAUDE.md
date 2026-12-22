@@ -43,7 +43,7 @@ backend とやり取りするデータの型と、要求を送る関数と TanSt
 - モックとストアの後始末は `resetStoresAndMocks` を使う
 - アサーション無しのテストはoxlint(`vitest/expect-expect`)が拒否する
 - 新規テストは対象コードを一時的に壊して赤くなることを確認してから戻す
-- `.skip`/`.only`/`@ts-ignore` と、lint の検査を外す注釈(`oxlint-disable` と `eslint-disable`)の追加は禁止。書式の検査を外す注釈(`oxfmt-ignore` と `prettier-ignore`)の追加は、所有者の承認が要る。どちらも escape-hatch のチェックが見つける
+- テストを飛ばす書き方(`skip` `only` `skipIf` `runIf` `todo` `fails` `fixme` と、`{ skip: true }` のような設定の値)と、`@ts-ignore` と、lint の検査を外す注釈(`oxlint-disable` と `eslint-disable`)の追加は禁止。書式の検査を外す注釈(`oxfmt-ignore` と `prettier-ignore`)の追加は、所有者の承認が要る。どちらも escape-hatch のチェックが見つける
 
 ### テストを書くときの落とし穴(実測で確かめたもの)
 
