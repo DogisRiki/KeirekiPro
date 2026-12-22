@@ -36,7 +36,6 @@ my $LOCK_WAIT_SECONDS  = 15;
 # フックの時間の上限(keirekipro-gate-guard.json の timeout の30秒)が来る前に自分で止められるように、
 # 起動のプログラムが動き始めるまでの時間と、終わるまでの時間を残してある。テストだけが短くする
 our $TIME_LIMIT = 15;
-# 今持っている記録の錠のフォルダ
 my $HELD_LOCK;
 my %EVENTS = map { $_ => 1 } qw(PreToolUse UserPromptSubmit ConfigChange);
 
@@ -358,8 +357,7 @@ sub user_prompt_context {
     }), "\n";
 }
 
-# 失敗したとき: PreToolUse と ConfigChange は止める。UserPromptSubmit は止めずに知らせる。git fetch origin だけのコマンドは通す。
-# 戻し方が $RECOVERY と違う失敗では、戻し方を $recovery に渡す
+# 失敗したとき: PreToolUse と ConfigChange は止める。UserPromptSubmit は止めずに知らせる。git fetch origin だけのコマンドは通す
 sub on_failure {
     my ($event, $input, $err, $recovery) = @_;
     $err = "わからない失敗\n" unless defined $err && $err ne '';
@@ -385,8 +383,7 @@ sub on_failure {
     return 2;
 }
 
-# 点検にかけてよい残りの時間(秒)。起動のプログラムは、フックの入力を、取り出したこのファイルの隣の input.json に控える。
-# その時刻から数えて、このプログラムが動き始めるまでにかかった時間も引く。
+# input.json は、起動のプログラムが、取り出したこのファイルの隣に控えたフックの入力である。
 # 残りが無くても1秒は残す。フックの入力を読めば、git fetch origin だけのコマンドを通せるため
 sub time_left {
     my $dir = (File::Spec->splitpath(File::Spec->rel2abs(__FILE__)))[1];
@@ -397,8 +394,7 @@ sub time_left {
     return $left > 1 ? $left : 1;
 }
 
-# 残りの時間のうちに点検が終わらなければ、失敗したときと同じ決まりで終わらせる。
-# フックの時間の上限が来ると、Claude Code は点検の結果を待たないため。
+# フックの時間の上限が来ると、Claude Code は点検の結果を待たないので、その前に自分で終わる。
 # $current は [イベント, フックの入力, 共通の git のフォルダ] を返すコード
 sub start_time_limit {
     my ($current) = @_;
@@ -418,7 +414,7 @@ sub start_time_limit {
     Time::HiRes::alarm(time_left());
 }
 
-# 点検の途中で作った一時的なファイルとフォルダ(名前がプロセスの番号で終わるもの)を消す
+# 点検の途中で作る一時的なファイルとフォルダの名前は、どれもプロセスの番号で終わる
 sub remove_temps {
     my ($dir) = @_;
     for my $d ($dir, map { "$dir/$_" } qw(places sessions cache)) {

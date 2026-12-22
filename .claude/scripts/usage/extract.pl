@@ -77,9 +77,8 @@ use constant MAX_JOBS => 4;
 my $LOCK_WAIT  = test_secs(q(KP_USAGE_TEST_LOCK_WAIT),  600);
 my $LOCK_STALE = test_secs(q(KP_USAGE_TEST_LOCK_STALE), 60);
 my $LOCK_TOUCH = test_secs(q(KP_USAGE_TEST_LOCK_TOUCH), 10);
-# 今持っている錠。dir はディレクトリ、touched はその時刻を最後に直した時刻、pid は錠を取ったプロセス
+# 今持っている錠。touched は、錠のディレクトリの時刻を最後に直した時刻
 my @LOCKS;
-# 新しい版の extract.pl が書いた記録の鍵を飛ばしたか
 my $NEWER_SEEN = 0;
 
 # この部品の場所。SessionStart で、裏の呼び出しを起動するときと、隣の usage.sh を呼ぶときに使う
@@ -201,7 +200,7 @@ sub hook_session_start {
         open(STDIN, '<', File::Spec->devnull);
         open(STDOUT, '>', File::Spec->devnull);
         POSIX::setsid();
-        # 抜き出し方の版が上がったあとの会話の始めでは全部の記録を読み直すので、MAX_JOBS と論理コアの数の小さいほうまで同時に読み分けさせる
+        # 抜き出し方の版が上がったあとの会話の始めでは全部の記録を読み直すので、同時に読み分けさせる
         { exec($^X, $SELF, '--state', $state, '--all', '--skip-locked', '--jobs', cpu_count(), '--repo', $repo) };
         print STDERR "extract.pl: 裏の --all の呼び出しを起動できない: $!\n";
         POSIX::_exit(1);
@@ -294,7 +293,6 @@ sub run_all {
     return read_all({ %$o, jobs => 1 }, $exdir);
 }
 
-# このリポジトリの全部の会話の記録の続きを読む
 sub read_all {
     my ($o, $exdir) = @_;
     $GATE = gate_records(git_common_dir($o->{repo}) // "$o->{repo}/.git");
@@ -412,7 +410,7 @@ sub with_lock {
     return with_lock_dir($o, "extract-$key", $work);
 }
 
-# with_lock と同じ仕事を、錠 locks/<$name> で行う。錠を持ったまま、別の錠も取れる
+# 錠を持ったまま、別の名前の錠のために重ねて呼べる
 sub with_lock_dir {
     my ($o, $name, $work) = @_;
     my $locks = "$o->{state}/locks";
@@ -464,7 +462,6 @@ sub keep_lock {
     }
 }
 
-# .pos の中身 $pos を書いたのが、この extract.pl より新しい版の extract.pl か
 sub is_newer {
     my ($pos) = @_;
     my $v = $pos ? $pos->{version} : undef;

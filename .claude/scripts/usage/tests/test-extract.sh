@@ -981,7 +981,6 @@ check "全部の記録を読む呼び出しがあるとき、--skip-locked は�
 KP_USAGE_TEST_LOCK_WAIT=1 grun "$WORK/gstate1" --wait --jobs 20
 check "全部の記録を読む呼び出しがあるとき、--wait は、その終わりを待たずに全部の記録を読み、相手の錠を外さない" \
     "$?/$(poscount "$WORK/gstate1")/$(exists "$WORK/gstate1/locks/all")" "0/8/yes"
-# 全体の錠を取った --wait の呼び出しが、最初の記録の鍵の錠を待っている間に、ほかの呼び出しを動かす
 GWAIT="$WORK/gstate2"
 mkdir -p "$GWAIT/locks/extract-gr1"
 KP_USAGE_TEST_LOCK_WAIT=60 KP_USAGE_TEST_LOCK_TOUCH=1 grun "$GWAIT" --wait &
@@ -998,7 +997,7 @@ check "記録の鍵の錠を待つ間も全体の錠の時刻が直り、あと�
 rmdir "$GWAIT/locks/extract-gr1"
 wait "$gpid"
 check "記録の鍵の錠を待っていた呼び出しは、錠が外れてから全部の記録を読む" "$?/$(poscount "$GWAIT")" "0/8"
-# 1行読むたびに待つ呼び出しを --jobs 20 で動かし、読んでいる記録の鍵の錠の数を見る
+# 錠の数を数える前に読み終わらないように、1行読むたびに待たせる
 HOME="$GHOME" USERPROFILE="$GHOME" LOCALAPPDATA="$WORK/nolocal" KP_USAGE_TEST_LOCK_TOUCH=1 perl -e '
     BEGIN { no warnings "once"; *CORE::GLOBAL::readline = sub { select(undef, undef, undef, 0.1); CORE::readline($_[0]) } }
     $0 = shift; do $0; die $@ if $@; exit 1' "$EXTRACT" --state "$GSTATE" --all --skip-locked --jobs 20 --repo "$REPO" &

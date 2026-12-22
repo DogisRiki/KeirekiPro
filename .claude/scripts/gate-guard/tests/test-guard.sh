@@ -364,7 +364,7 @@ t_fail_other_events() {
     [ "$bad" -eq 0 ]
 }
 
-# 呼ぶたびに20秒待つ git を PATH の先頭に置いて、見張りのプログラムを動かす。かかった秒数を G_SECS に置く
+# かかった秒数を G_SECS に置く
 run_guard_slow_git() { # <見張りのプログラム> <時間の上限の秒数。空なら既定のまま> <イベント> <JSON>
     local start
     G_OUT="$CASE_DIR/out.txt"
@@ -403,7 +403,7 @@ t_time_limit() {
     run_guard_slow_git "$GUARD" 2 ConfigChange "$(event_input ConfigChange "$CLONE" source project_settings)"
     expect_rc 2 "時間のうちに終わらない ConfigChange" || bad=1
 
-    # 起動のプログラムがフックの入力を控えてから60秒たっていれば、既定の上限でもすぐに止める
+    # 見張りのプログラムは、隣の input.json の時刻を、起動のプログラムが動き始めた時刻とみなす
     mkdir -p "$CASE_DIR/launch" || return 1
     cp "$GUARD" "$CASE_DIR/launch/guard.pl" || return 1
     printf '%s' "$edit" >"$CASE_DIR/launch/input.json"
@@ -414,7 +414,6 @@ t_time_limit() {
     [ "$bad" -eq 0 ]
 }
 
-# 錠を持って記録を書いている途中で時間の上限が来ても、錠と書きかけのファイルを残さない
 t_time_limit_cleans_up() {
     local rec left
     setup_repo time-clean || return 1
@@ -441,7 +440,6 @@ t_time_limit_cleans_up() {
     [ -z "$left" ] || { echo "残ったもの: $left"; return 1; }
 }
 
-# 管理者の設定の雛形のフックの時間の上限と比べる
 t_time_limit_below_hook_timeout() {
     perl -MJSON::PP -e '
         require $ARGV[0];
