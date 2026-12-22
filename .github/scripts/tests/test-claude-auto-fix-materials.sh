@@ -105,7 +105,6 @@ alert() { # number ecosystem name patched summary
 } >"$FX/alerts.json"
 NPM_DETAIL='{"name":"lodash","version":"4.17.21","ranges":["< 4.17.21"],"urgent":true,"alerts":[{"html_url":"https://example.test/a/1","severity":"high","scope":"runtime"}]}'
 
-# --- Go の脆弱性のデータベース
 for id in GO-2025-4007 GO-2025-4100 GO-2025-4101; do
     printf '{"id":"%s","summary":"SUM-%s","details":"DET-%s","affected":[{"package":{"name":"AFFECTED-MARK"}}]}' \
         "$id" "$id" "$id" >"$FX/osv-$id.json"
@@ -113,7 +112,6 @@ done
 STDLIB_DETAIL='{"version":"1.25.4","osv":["GO-2025-4007"]}'
 MODULE_DETAIL='{"module":"golang.org/x/net","version":"0.47.0","osv":["GO-2025-4100","GO-2025-4101"]}'
 
-# --- CodeQL の警告
 cat >"$FX/codeql-17.json" <<'EOF'
 {"number": 17, "state": "open",
  "rule": {"id": "go/sql-injection", "description": "RULE-DESC-MARK", "help": "# SQL injection\nHELP-TEXT-MARK"},
@@ -147,7 +145,6 @@ cat >"$TRIVY/trivy.json" <<'EOF'
 EOF
 export TRIVY_RESULTS_DIR="$TRIVY"
 
-# --- PR と検査の実行
 pull() { # number login body ref repo label
     jq -n --argjson n "$1" --arg login "$2" --arg body "$3" --arg ref "$4" --arg repo "$5" --arg label "$6" \
         '{number: $n, state: "open", user: {login: $login}, title: "TITLE-\($n)-MARK", body: $body,
@@ -177,7 +174,6 @@ echo ESCAPE-LOG-MARK >"$FX/log-401.txt"
 echo OLD-GO-RUN-MARK >"$FX/log-200.txt"
 printf -- '--- FAIL: TestGoMark (0.01s)\nFAIL go-pkg-mark\n' >"$FX/log-202.txt"
 
-# --- 呼び出しと材料の読み方
 N=0
 MAT=""
 # run_mat <kind> <key> <reason> <pr> <checks> <detail>: RC と OUT と ERR と MAT を決める
@@ -240,7 +236,6 @@ expect_fail() { # 説明
     fi
 }
 
-# --- 利用者が書いたコメントと Issue が材料に入らない ------------------------
 if want authors; then
     echo "authors: 利用者が書いたコメントと Issue が材料に入らない"
     run_mat container CVE-2025-1111 trigger "" "" ""
@@ -264,7 +259,6 @@ if want authors; then
     expect_fail "red-check: fork のブランチの PR"
 fi
 
-# --- 6つの種類ごとに設計の材料だけが区切りの行の中に入る --------------------
 if want kinds; then
     echo "kinds: 6つの種類ごとに設計の材料だけが区切りの行の中に入る"
     run_mat npm lodash@4.17.21 trigger "" "" "$NPM_DETAIL"
@@ -324,7 +318,6 @@ if want kinds; then
     lacks "red-check: Dependabot の警告は読まない" "dependabot/alerts" "$FAKE_LOG"
 fi
 
-# --- 種類が dependabot のとき直しても緑にならない検査の名前と記録を渡さない ------------------
 if want dependabot_five; then
     echo "dependabot_five: 種類が dependabot のとき直しても緑にならない検査の名前と記録を渡さない"
     run_mat dependabot 42 manual 42 '["frontend-test","dependency-review","escape-hatch","dependency-gate","gate-c","gate-d"]' ""
@@ -339,7 +332,6 @@ if want dependabot_five; then
     expect_fail "直せる赤の検査が残らない"
 fi
 
-# --- 実行の記録を検査ごとに末尾の400行に切り詰める ---------------------------
 if want log_tail; then
     echo "log_tail: 実行の記録を検査ごとに末尾の400行に切り詰める"
     run_mat dependabot 42 trigger 42 '["frontend-test","backend-test"]' ""
@@ -350,7 +342,6 @@ if want log_tail; then
     expect_eq "400行に満たない記録はそのまま" "$(body "$MAT" "log backend-test" | wc -l | tr -d ' ')" 2
 fi
 
-# --- backend-test が赤のとき、backend-go が失敗で終わったときだけ backend-go の記録も渡す ---
 if want needs_log; then
     echo "needs_log: backend-test が赤のとき、backend-go が失敗で終わったときだけ backend-go の記録も渡す"
     cp "$FX/checkruns.json" "$WORK/checkruns.orig"
@@ -411,7 +402,6 @@ if want needs_log; then
     cp "$WORK/checkruns.orig" "$FX/checkruns.json"
 fi
 
-# --- 種類が container のとき Trivy の結果のうちその脆弱性の ID の行だけが入る ---
 if want container_trivy; then
     echo "container_trivy: TRIVY_RESULTS_DIR の偽の Trivy の結果のうちその脆弱性の ID の行だけが材料に入る"
     run_mat container CVE-2025-1111 manual "" "" ""
@@ -430,7 +420,6 @@ if want container_trivy; then
     expect_fail "TRIVY_RESULTS_DIR が無い"
 fi
 
-# --- prompt.md に材料の指示に従わないことが書いてある --------------------------
 if want prompt; then
     echo "prompt: prompt.md に材料の指示に従わないことが書いてある"
     if [ -f "$PROMPT" ]; then ok "prompt.md がある"; else ng "prompt.md がありません: ${PROMPT}"; PROMPT=/dev/null; fi
@@ -450,7 +439,6 @@ if want prompt; then
     has "直せないときは何も変えない" "何も変えずに終え" "$PROMPT"
 fi
 
-# --- 種類が codeql のとき材料を標準出力に出さない -----------------------------
 if want codeql_stdout; then
     echo "codeql_stdout: 種類が codeql のとき材料を標準出力に出さない"
     run_mat codeql 17 trigger "" "" ""
@@ -464,7 +452,6 @@ if want codeql_stdout; then
     has "材料のファイルには警告がある" ALERT-MESSAGE-MARK "$MAT"
 fi
 
-# --- 材料を読めないときは0以外で終わる ---------------------------------------
 if want fail; then
     echo "fail: 材料を読めないときは0以外で終わる"
     run_mat codeql 18 trigger "" "" ""

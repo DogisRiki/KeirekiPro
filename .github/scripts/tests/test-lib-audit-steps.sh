@@ -20,12 +20,10 @@ mkdir -p "$LIB_DIR/tests" "$WORK/checks"
 cp "$LIB_SRC" "$LIB_DIR/lib-audit-steps.sh"
 LIB="$LIB_DIR/lib-audit-steps.sh"
 
-# 偽の判定スクリプト: 報告に1行書き、引数の終了コードで終わる
 cat >"$WORK/checks/check.sh" <<'EOF'
 echo "report-of-$1" >>"$GITHUB_STEP_SUMMARY"
 exit "$2"
 EOF
-# 偽の自己テスト: 名前のとおりに通るか落ちる。流れたことを記録に書く
 cat >"$LIB_DIR/tests/test-pass.sh" <<'EOF'
 echo "test-pass" >>"$SELFTEST_LOG"
 exit 0
@@ -34,7 +32,6 @@ cat >"$LIB_DIR/tests/test-fail.sh" <<'EOF'
 echo "test-fail" >>"$SELFTEST_LOG"
 exit 1
 EOF
-# 偽の audit-issue.sh: 受けた引数と報告ファイルの中身を記録し、NOTIFY_RC で終わる
 cat >"$LIB_DIR/audit-issue.sh" <<'EOF'
 printf '%s %s\n' "$1" "$2" >"$NOTIFY_LOG"
 cat "$3" >"$NOTIFY_LOG.report"
@@ -44,7 +41,6 @@ EOF
 export SELFTEST_LOG="$WORK/selftest.log"
 export NOTIFY_LOG="$WORK/notify.log"
 
-# 1つの場合のための RUNNER_TEMP と Job Summary とステップ出力を作り直す
 reset_env() {
     RUNNER_TEMP="$WORK/runner-$1"
     mkdir -p "$RUNNER_TEMP"
@@ -137,7 +133,7 @@ if want judge-report-unwritable; then
     expect_eq "報告ファイルを作れなければ判定不能" "$(result_of)" undecidable
 fi
 
-# Notify のステップと同じ形で流す。終了コードを返す
+# Notify のステップと同じ形で流す
 run_notify() {
     (
         set -euo pipefail

@@ -4,39 +4,25 @@ import { useState } from "react";
 
 import { sections, useResumeStore } from "@/features/resume";
 
-/**
- * セクション切り替えタブ
- * - デスクトップ: タブ表示
- * - スマホ: ドロップダウン表示
- */
 export const SectionTabs = () => {
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
-    // ドロップダウンの開閉状態
     const [open, setOpen] = useState(false);
 
-    // ストアから必要な状態を取り出す
     const activeSection = useResumeStore((state) => state.activeSection);
     const setActiveSection = useResumeStore((state) => state.setActiveSection);
 
-    /**
-     * タブ変更ハンドラー
-     */
     const handleTabChange = (_: React.SyntheticEvent, newValue: number) => {
         const targetSection = sections[newValue].key;
         setActiveSection(targetSection);
     };
 
-    /**
-     * セレクト変更ハンドラー
-     */
     const handleSelectChange = (event: { target: { value: string } }) => {
         const targetSection = event.target.value as (typeof sections)[number]["key"];
         setActiveSection(targetSection);
     };
 
-    // スマホ表示: ドロップダウン
     if (isMobile) {
         return (
             <FormControl fullWidth>
@@ -94,7 +80,6 @@ export const SectionTabs = () => {
         );
     }
 
-    // デスクトップ表示: タブ
     return (
         <Tabs
             value={sections.findIndex((section) => section.key === activeSection)}

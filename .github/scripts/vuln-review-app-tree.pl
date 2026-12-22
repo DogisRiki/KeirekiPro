@@ -30,7 +30,6 @@ sub fail {
     exit 2;
 }
 
-# --- 分け方 ----------------------------------------------------------------------
 # 例外の一覧に当たらないファイルは、知らない種類のファイルも含めて、アプリのコードとする
 
 # どの階層にあっても文書とするファイル
@@ -75,9 +74,6 @@ sub is_app_code {
     return 1;
 }
 
-# --- git -------------------------------------------------------------------------
-
-# git を動かし、標準出力の全体を返す
 sub git_read {
     my @args = @_;
     open my $fh, '-|', 'git', @args or fail("git を動かせません: $!");
@@ -99,7 +95,6 @@ sub list_files {
     return @files;
 }
 
-# 中身を git に書き、ID を返す
 sub write_blob {
     my ($content) = @_;
     my ($out, $in);
@@ -129,7 +124,6 @@ sub write_tree {
     return $tree;
 }
 
-# --- 部品の版を書いた箇所の消し方 --------------------------------------------------
 # 決まりの形に当たらない行と値は、消さずに残す。別の部品への差し替えは、残った文字の違いとして木の ID に出る。
 # 消した場所には $ERASED を置く。空の値と区別するためである
 
@@ -245,8 +239,6 @@ sub erase_versions {
     my $erased  = $erase->($content);
     return [$mode, $erased eq $content ? $id : write_blob($erased), $path];
 }
-
-# --- 本体 ------------------------------------------------------------------------
 
 @ARGV == 1 or fail('使い方: perl vuln-review-app-tree.pl <コミット>');
 my $commit = git_read('rev-parse', '--verify', '--end-of-options', "$ARGV[0]^{commit}");

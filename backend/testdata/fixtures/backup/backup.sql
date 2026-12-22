@@ -79,7 +79,6 @@ INSERT INTO project_tech_stacks (project_id,
                                  clouds, operating_system, containers, database, web_server, ci_cd_tool, iac_tools, monitoring_tools, logging_tools,
                                  source_control, project_management, communication_tool, documentation_tools, api_development_tools,
                                  design_tools, editor, development_environment) VALUES
-    -- 経歴書 801 は、すべての列に値を入れる
     ('00000000-0000-4000-8000-000000081201',
      ARRAY['TypeScript', 'JavaScript'], ARRAY['React'], ARRAY['Redux'], ARRAY['Vite'], ARRAY['pnpm'],
      ARRAY['ESLint'], ARRAY['Prettier'], ARRAY['Vitest'],
@@ -89,7 +88,6 @@ INSERT INTO project_tech_stacks (project_id,
      ARRAY['Terraform'], ARRAY['Amazon CloudWatch'], ARRAY['Fluent Bit'],
      ARRAY['Git'], ARRAY['Jira'], ARRAY['Slack'], ARRAY['Confluence'], ARRAY['Postman'],
      ARRAY['Figma'], ARRAY['IntelliJ IDEA'], ARRAY['Docker Compose']),
-    -- 経歴書 802 は、値の無い分類を持つ
     ('00000000-0000-4000-8000-000000082201',
      NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
      ARRAY['PHP'], ARRAY['Laravel'], NULL, NULL, ARRAY['Composer'], NULL, NULL, NULL, NULL, NULL,
@@ -127,7 +125,6 @@ INSERT INTO certifications (id, resume_id, name, date) VALUES
 
 INSERT INTO portfolios (id, resume_id, name, overview, tech_stack, link) VALUES
     ('00000000-0000-4000-8000-000000081401', '00000000-0000-4000-8000-000000000801', 'A 家計簿', '毎月の支出をまとめて表にする。', 'Kotlin、Android', 'https://example.com/portfolio/household'),
-    -- 経歴書 802 は、技術の無いポートフォリオを持つ
     ('00000000-0000-4000-8000-000000082401', '00000000-0000-4000-8000-000000000802', 'A 読書の記録', '読んだ本と感想を残す。', NULL, 'https://example.com/portfolio/books'),
     ('00000000-0000-4000-8000-000000084401', '00000000-0000-4000-8000-000000000804',
      'A 記号<>&"''😀', '概要<>&"''' || chr(10) || chr(9) || '😀' || chr(8232) || chr(8233), '技術<>&"''' || chr(10) || '😀',

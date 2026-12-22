@@ -15,7 +15,6 @@ import (
 // japanZone は日本の時間帯である。表の日時の列は時差を持たないので、日本の時刻の見た目で書く。
 var japanZone = time.FixedZone("Asia/Tokyo", 9*3600)
 
-// dbNow は、今の時刻を、表の日時の列に書く日本の時刻の見た目で返す。
 func (s *Service) dbNow() pgtype.Timestamp {
 	return pgtype.Timestamp{Time: s.deps.Now().In(japanZone), Valid: true}
 }
@@ -56,7 +55,6 @@ func (s *Service) RemoveAuthProvider(ctx context.Context, userID uuid.UUID, prov
 	})
 }
 
-// emailVerified は、メールアドレスがあり、その確認が済んでいるかを返す。
 // 設定待ちのメールアドレスは見ない。
 func emailVerified(u auth.StoredUser) bool {
 	return u.Row.Email.Valid && u.Row.EmailVerifiedAt.Valid

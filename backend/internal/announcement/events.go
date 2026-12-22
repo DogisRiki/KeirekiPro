@@ -18,10 +18,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/logging"
 )
 
-// receiveWaitSeconds は、ReceiveMessage がメッセージを待つ秒数である。
 const receiveWaitSeconds = 20
 
-// receiveMaxMessages は、ReceiveMessage が1回に受け取るメッセージの数の上限である。
 const receiveMaxMessages = 10
 
 // queueRetryWait は、キューの URL が取れないときと、キューを読めないときに、取り直すまで待つ時間である。
@@ -44,14 +42,12 @@ type QueueClient interface {
 	DeleteMessage(ctx context.Context, in *sqs.DeleteMessageInput, optFns ...func(*sqs.Options)) (*sqs.DeleteMessageOutput, error)
 }
 
-// *sqs.Client が QueueClient を満たすことを、組み立てのときに確かめる。
 var _ QueueClient = (*sqs.Client)(nil)
 
 // EventConsumer は、SQS のキューから SES の結果のイベントを読み、タグ kp_recipient_id の宛先の行に結果を当てはめる。
 // すべてのタスクで動く。当てはめは何度しても同じ結果になるので、同じメッセージを2つのタスクが受け取ってもよい。
 type EventConsumer struct {
-	deps Deps
-	// retryWait は、キューの URL が取れないときと、キューを読めないときに、取り直すまで待つ時間である。
+	deps      Deps
 	retryWait time.Duration
 }
 

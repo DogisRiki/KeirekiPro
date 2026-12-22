@@ -16,9 +16,6 @@ export interface LoginFormProps {
     loading?: boolean;
 }
 
-/**
- * ログインフォーム
- */
 export const LoginForm = ({
     email,
     password,

@@ -13,9 +13,6 @@ export interface ResetPasswordFormProps {
     loading?: boolean;
 }
 
-/**
- * パスワードリセットフォーム
- */
 export const ResetPasswordForm = ({
     password,
     confirmPassword,

@@ -10,15 +10,11 @@ interface NotificationState {
     clearNotification: () => void;
 }
 
-/**
- * 処理結果の通知を管理するストア
- */
 export const useNotificationStore = createStore<NotificationState>((set) => ({
     message: null,
     type: undefined,
     isShow: false,
     setNotification: (message, type) => {
-        // テスト環境以外でErrorMessageストアをクリア
         if (import.meta.env.MODE !== "test") {
             clearErrorMessagesFromStoreCoordinator();
         }

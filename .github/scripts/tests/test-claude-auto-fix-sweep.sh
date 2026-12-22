@@ -260,7 +260,6 @@ run_sweep() {
     bash "$S/claude-auto-fix-sweep.sh" "$@" >"$WORK/out" 2>"$WORK/err"
     RC=$?
 }
-# 同じ偽の応答で2回呼び、書く操作が増えないことを確かめる
 run_twice() {
     run_sweep
     RC1=$RC
@@ -274,7 +273,6 @@ run_twice() {
 ops() { cat "$CAP/ops"; }
 dispatched() { jq -r '"\(.kind) \(.key)"' "$CAP/dispatch.jsonl" | sort | paste -sd, -; }
 input() { jq -r --arg k "$1" --arg key "$2" --arg f "$3" 'select(.kind == $k and .key == $key) | .[$f] // ""' "$CAP/dispatch.jsonl"; }
-# どの場合でも守る決まり
 safety() {
     local calls
     calls=$(cat "$CAP/gh.calls")
@@ -375,7 +373,7 @@ if want vuln_review_only; then
     add_pr 515 fix/claude-auto-fix-codeql-25 "$SHA_A" "$(pr_body codeql 25)"
     put '.codeql["25"] = "open"'
     checks "$SHA_A" frontend-test:completed:success vuln-review:completed:failure
-    # PR 516: vuln-review と dependency-review が赤。dependency-review の赤は今までどおり数える
+    # PR 516: vuln-review と dependency-review が赤。dependency-review の赤は数える
     add_pr 516 fix/claude-auto-fix-codeql-26 "$SHA_B" "$(pr_body codeql 26)"
     put '.codeql["26"] = "open"'
     checks "$SHA_B" frontend-test:completed:success vuln-review:completed:failure dependency-review:completed:failure

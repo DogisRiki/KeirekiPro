@@ -10,7 +10,6 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// fakeTokens は、呼ぶたびに tokens の次のトークンを返す。トークンが無くなったら誤りを返す。
 type fakeTokens struct {
 	tokens []string
 	// calls は、受けた「キャッシュの名前/利用者の ID」である。

@@ -3,7 +3,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     publicFetch: vi.fn(),
@@ -18,11 +17,8 @@ describe("useResendEmailVerificationForLogin", () => {
     const wrapper = createQueryWrapper();
 
     beforeEach(() => {
-        // 状態の置き場をクリア
         resetStoresAndMocks([]);
-        // publicFetchのモックをリセット
         vi.mocked(publicFetch).mockReset();
-        // 各種ストアをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
         vi.spyOn(useNotificationStore.getState(), "setNotification");
     });

@@ -19,9 +19,6 @@ export interface SetEmailAndPasswordFormProps {
     loading?: boolean;
 }
 
-/**
- * メールアドレス+パスワード設定フォーム
- */
 export const SetEmailAndPasswordForm = ({
     showEmailField,
     showCurrentPasswordField = false,

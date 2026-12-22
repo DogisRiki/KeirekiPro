@@ -26,7 +26,6 @@ import (
 // onePixelPNG は、1画素の赤い PNG の data: URL である。
 const onePixelPNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="
 
-// newTestEngine は、部品を作り、テストの終わりに Chromium を止める。
 func newTestEngine(t *testing.T, opts Options) *Engine {
 	t.Helper()
 	e, err := New(opts)
@@ -198,7 +197,6 @@ func TestRender_SecondWaitsForFirst(t *testing.T) {
 	})
 }
 
-// pageTargets は、Chromium で開いているタブの数を返す。
 func pageTargets(t *testing.T, e *Engine) int {
 	t.Helper()
 	browser, err := e.current()
@@ -253,7 +251,6 @@ func TestRender_TimeoutReturnsError(t *testing.T) {
 	render(t, e, "<p>次の要求</p>")
 }
 
-// process は、いま動いている Chromium の処理を返す。
 func process(t *testing.T, e *Engine) int {
 	t.Helper()
 	browser, err := e.current()

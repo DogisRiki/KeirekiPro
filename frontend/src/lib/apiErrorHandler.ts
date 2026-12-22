@@ -10,9 +10,6 @@ import { useErrorMessageStore, useNotificationStore } from "@/stores";
  */
 const MAINTENANCE_STATUSES: readonly number[] = [502, 503, 504];
 
-/**
- * 本文が Blob で、種類が JSON のときに、Blob を読んで JSON にする。読めないときは undefined を返す
- */
 const readJsonBlob = async (blob: Blob): Promise<ErrorResponse | undefined> => {
     try {
         return JSON.parse(await blob.text()) as ErrorResponse;
@@ -22,7 +19,7 @@ const readJsonBlob = async (blob: Blob): Promise<ErrorResponse | undefined> => {
 };
 
 /**
- * 失敗した要求に、共通のエラーの扱いを当てる。誤りを投げ直すのは呼び出した側である
+ * 誤りを投げ直すのは呼び出した側である
  */
 export const handleApiError = async (error: unknown): Promise<void> => {
     // 呼び出した側が取り消した要求は、画面を動かさない
@@ -36,7 +33,7 @@ export const handleApiError = async (error: unknown): Promise<void> => {
         return;
     }
 
-    // 400(入力の誤り)と 404(見つからない)。本文が無いときは状態を変えない
+    // 本文が無いときは状態を変えない
     if (error.status === 400 || error.status === 404) {
         let errorData: ErrorResponse | undefined;
         if (error.data instanceof Blob) {
@@ -55,19 +52,17 @@ export const handleApiError = async (error: unknown): Promise<void> => {
         return;
     }
 
-    // 403(許されていない)。ログインは切れていないので、ログアウトせず今の画面に残り、通知で理由を出す
+    // ログインは切れていないので、ログアウトせず今の画面に残り、通知で理由を出す
     if (error.status === 403) {
         useNotificationStore.getState().setNotification(toastMessage.forbidden, "error");
         return;
     }
 
-    // 500(サーバーのエラー)
     if (error.status === 500) {
         useNotificationStore.getState().setNotification(toastMessage.serverError, "error");
         return;
     }
 
-    // 502、503、504(backend につながらない)
     if (MAINTENANCE_STATUSES.includes(error.status)) {
         window.location.assign(paths.maintenance);
     }

@@ -36,17 +36,11 @@ interface ResumePdfPreviewModalProps {
     onClose: () => void;
 }
 
-/**
- * PDFフォント種別の表示名
- */
 const fontFamilyLabels: Record<PdfSettingsFontFamily, string> = {
     NotoSansJP: "ゴシック系（Noto Sans JP）",
     NotoSerifJP: "明朝系（Noto Serif JP）",
 };
 
-/**
- * PDF設定入力欄の共通スタイル
- */
 const fieldSx = {
     "& .MuiInputBase-root": {
         minHeight: 38,
@@ -56,14 +50,8 @@ const fieldSx = {
     },
 };
 
-/**
- * PDFビューア用URLを生成する
- */
 const buildPdfViewerUrl = (url: string): string => `${url}#toolbar=1&navpanes=0&zoom=100`;
 
-/**
- * PDFプレビューモーダル
- */
 export const ResumePdfPreviewModal = ({
     open,
     previewUrl,
@@ -89,9 +77,6 @@ export const ResumePdfPreviewModal = ({
     const [hexInputState, setHexInputState] = useState({ committedHex: hex, value: hex });
     const hexInput = hexInputState.committedHex === hex ? hexInputState.value : hex;
 
-    /**
-     * PDF設定を部分更新する
-     */
     const updateSettings = (next: Partial<PdfSettings>) => {
         onSettingsChange({
             ...settings,
@@ -99,9 +84,6 @@ export const ResumePdfPreviewModal = ({
         });
     };
 
-    /**
-     * フォントサイズ設定を更新する
-     */
     const updateFontSize = (key: keyof PdfSettings["fontSizes"], value: string | number | null) => {
         if (value === null || value === "") return;
         const numeric = typeof value === "number" ? value : Number(value);
@@ -114,9 +96,6 @@ export const ResumePdfPreviewModal = ({
         });
     };
 
-    /**
-     * カラーコード入力から表ヘッダー色を更新する
-     */
     const updateHex = (value: string) => {
         const nextHex = value
             .replace("#", "")
@@ -129,9 +108,6 @@ export const ResumePdfPreviewModal = ({
         }
     };
 
-    /**
-     * RGB入力から表ヘッダー色を更新する
-     */
     const updateRgb = (key: "r" | "g" | "b", value: string) => {
         const numeric = Number(value);
         if (!Number.isInteger(numeric) || numeric < 0 || numeric > 255) {
@@ -141,9 +117,6 @@ export const ResumePdfPreviewModal = ({
         updateSettings({ tableHeaderColor: { hex: rgbToHex(nextRgb.r, nextRgb.g, nextRgb.b) } });
     };
 
-    /**
-     * フォントサイズ入力欄を描画する
-     */
     const renderFontSizeField = (label: string, key: keyof PdfSettings["fontSizes"]) => (
         <Autocomplete
             disableClearable

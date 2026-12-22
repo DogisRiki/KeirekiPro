@@ -15,7 +15,7 @@
 # Claude Code ハーネス(permissions/hooks/skills/設定)
 /.claude/                                       @DogisRiki
 
-# 品質チェックが何を調べるかを決めるファイル(#826)
+# 品質チェックが何を調べるかを決めるファイル
 # .github/scripts/check-escape-hatches.sh の「6. ゲート隣接ファイルの変更」と、
 # ルートの CLAUDE.md の「人間の承認が必要な変更」にも、同じファイルを並べてある。
 # 道具は、今は無い別の名前のファイルや、下のフォルダのファイルを先に読むことがあるため、
@@ -92,5 +92,4 @@
 /terraform/.tflint.hcl                          @DogisRiki
 /terraform/**/.tflint.hcl                       @DogisRiki
 
-# このファイル自身
 /.github/CODEOWNERS                             @DogisRiki

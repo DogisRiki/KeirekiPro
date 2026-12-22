@@ -65,7 +65,6 @@ trap 'rm -rf "$TMP_RAW"' EXIT
 TMP=$(host_path "$TMP_RAW")
 mkdir -p "$TMP/base" "$TMP/head" "$TMP/w"
 
-# 比べる元はコミットから、調べる側は --head のコミットか作業フォルダのファイルから取り出す
 for f in backend/go.mod frontend/pnpm-lock.yaml; do
     name=$(basename "$f")
     git -C "$TOP" show "${BASE}:${f}" >"$TMP/base/$name" 2>/dev/null || rm -f "$TMP/base/$name"

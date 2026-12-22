@@ -4,7 +4,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -37,7 +36,6 @@ describe("PlaceholderHint", () => {
         expect(hint).toHaveTextContent(
             "差し込み項目: {{ユーザー名}} ユーザー名(未設定の場合は「ご利用者」)、{{登録日}} 登録した日(未設定の場合は「不明」)",
         );
-        // 差し込みの文字列の書き方は太字で出す
         expect(within(hint).getByText("{{ユーザー名}}").tagName).toBe("STRONG");
         expect(within(hint).getByText("{{登録日}}").tagName).toBe("STRONG");
     });

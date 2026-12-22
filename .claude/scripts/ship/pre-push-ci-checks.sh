@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# push の前に、CI で push のあとに初めて赤になっていた検査を手元で流す(/ship-it の手順1が呼ぶ)
+# push の前に、CI で push のあとに初めて赤になる検査を手元で流す(/ship-it の手順1が呼ぶ)
 #
 # 使い方: bash .claude/scripts/ship/pre-push-ci-checks.sh [--base <コミット>]
 #   作業フォルダの中で動かす。対象は、基準のコミットから HEAD までのコミットと、まだ commit していない変更
@@ -55,7 +55,6 @@ TMP=$(host_path "$TMP_RAW")
 trap 'rm -rf "$TMP_RAW"' EXIT
 mkdir -p "$TMP/out"
 
-# --- 調べる履歴を一時のフォルダに用意する -------------------------------------------
 # worktree の .git は Windows のパスを指すので、コンテナの中の git から読めない。
 # HEAD までの履歴を一時のリポジトリに取り出し、まだ commit していない変更は、その一時のリポジトリの中に
 # 仮のコミットとして作る(作業フォルダのリポジトリの ref と index は変えない)。
@@ -91,7 +90,6 @@ echo ""
 declare -A RESULT
 declare -A DETAIL
 
-# --- gitleaks ---------------------------------------------------------------------
 # 設定のファイルは、CI と同じく対象のコミットのものを使う(CI は PR の head を checkout して読む)
 for f in .gitleaksignore .gitleaks.toml; do
     git -C "$REPO" show "${TARGET}:${f}" >"$REPO/$f" 2>/dev/null || rm -f "$REPO/$f"
@@ -119,7 +117,6 @@ case "$rc" in
     ;;
 esac
 
-# --- 報告 -------------------------------------------------------------------------
 declare -A LABEL=([gitleaks]="gitleaks(秘密の値)")
 CHECKS=(gitleaks)
 status=0

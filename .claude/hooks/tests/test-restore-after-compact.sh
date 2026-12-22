@@ -53,7 +53,6 @@ reset_repo() {
     STATE="$(git -C "$REPO_DIR" rev-parse --path-format=absolute --git-common-dir)/keirekipro-parallel"
 }
 
-# 並行作業の Issue の記録を置く
 write_issue_record() { # <N> <作業フォルダ>
     mkdir -p "$STATE/issues"
     perl -MJSON::PP -e '
@@ -94,7 +93,6 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# フックの入力の JSON を作る
 payload() { # <source> <cwd> [<追加のキー> <値>]...
     perl -MJSON::PP -e '
         my ($src, $cwd, @rest) = @ARGV;
@@ -177,8 +175,6 @@ setup_typical() {
     write_issue_record 901 "$REPO"
     write_issue_record 902 "$WORK/elsewhere"
 }
-
-# ---------------------------------------------------------------------
 
 t_compact_outputs_state() {
     local ev first
@@ -265,7 +261,6 @@ t_state_records_unchanged() {
 $before
 --- 後
 $after"
-    # 記録の置き場所に新しいものを作っていない
     [ "$(find "$STATE" | sort)" = "$(printf '%s\n' "$STATE" "$STATE/issues" "$STATE/issues/901.json" \
         "$STATE/issues/902.json" "$STATE/sessions" "$STATE/sessions/s-1.json" "$STATE/sessions/s-2.json" | sort)" ] \
         || die "記録の置き場所に新しいものができた: $(find "$STATE")"
@@ -280,9 +275,6 @@ t_subdir_cwd() {
     [ "$(printf '%s\n' "$CTX" | sed -n 2p)" = "- 作業フォルダ: $REPO" ] || die "作業フォルダが最上位でない:
 $CTX"
 }
-
-# ---------------------------------------------------------------------
-# 外の作業フォルダ
 
 # gate-work.sh が書く記録と同じ形の記録を置く
 write_gate_work_record() { # <外の作業フォルダ> <開いた会話の作業フォルダ>
@@ -316,7 +308,6 @@ t_no_outside_folder_same() {
     without="$CTX"
     expect_line_with "ブランチ" "- ブランチ: feat/sample"
     expect_no_line "外の作業フォルダ" "開いていない外の作業フォルダ"
-    # ほかの会話が開いた外の作業フォルダは差し込まない
     git -C "$REPO" worktree add -q "$WORK/outside/gate" -b feat/gate
     write_gate_work_record "$WORK/outside/gate" "$WORK/elsewhere"
     call_hook compact "$REPO"
@@ -324,9 +315,6 @@ t_no_outside_folder_same() {
     [ "$CTX" = "$without" ] || die "ほかの会話の外の作業フォルダで中身が変わった:
 $CTX"
 }
-
-# ---------------------------------------------------------------------
-# 設定と文書のテスト。リポジトリの最上位のファイルを読むだけで、書き換えない
 
 # settings.json を JSON::PP で読み、<確かめること> の問題を1行ずつ出す。問題が無ければ何も出さない
 settings_problems() { # <window|session_start|no_model>
@@ -456,9 +444,6 @@ t_claude_md_compact_instructions() {
         '=審査役に渡す材料(Issue の「どうなれば解決か」、差分の全文)を要約で置き換えない')"
 }
 
-# ---------------------------------------------------------------------
-
-# 知らない名前を選んだら、何も流さずに失敗する
 for want in ${KP_TEST_CASE:-}; do
     case "$want" in
         t_*) declare -F "$want" >/dev/null && continue ;;

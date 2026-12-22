@@ -7,7 +7,6 @@ import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
 /**
  * 使えなくなった確認のリンクから、確認のメールを送り直すフック
- * @returns 確認のメールの送り直しミューテーション
  */
 export const useResendEmailVerification = () => {
     const { setNotification } = useNotificationStore();

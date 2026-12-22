@@ -9,9 +9,6 @@ import {
     SnsPlatformSection,
 } from "@/features/resume";
 
-/**
- * セクション情報一覧
- */
 export const sections: SectionInfo[] = [
     { key: "basicInfo", label: "基本", type: "single", component: BasicInfoSection },
     { key: "career", label: "職歴", type: "list", component: CareerSection },
@@ -22,9 +19,6 @@ export const sections: SectionInfo[] = [
     { key: "selfPromotion", label: "自己PR", type: "list", component: SelfPromotionSection },
 ] as const;
 
-/**
- * 作業工程のマッピング
- */
 export const processList: ProcessMap = {
     requirements: "要件定義",
     basicDesign: "基本設計",
@@ -35,9 +29,6 @@ export const processList: ProcessMap = {
     maintenance: "運用・保守",
 } as const;
 
-/**
- * 技術スタックのカテゴリマッピング
- */
 export const techStackInfo = [
     {
         title: "フロントエンド",
@@ -96,12 +87,6 @@ export const techStackInfo = [
     },
 ] as const;
 
-/**
- * 一時IDのプレフィックス
- */
 export const TEMP_ID_PREFIX = "temp_";
 
-/**
- * 自動保存の間隔（ミリ秒）
- */
 export const AUTO_SAVE_INTERVAL_MS = 5000;

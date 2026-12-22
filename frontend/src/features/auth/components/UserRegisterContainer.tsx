@@ -2,9 +2,6 @@ import { useState } from "react";
 
 import { UserRegisterForm, useUserRegister } from "@/features/auth";
 
-/**
- * ユーザー新規登録コンテナ
- */
 export const UserRegisterContainer = () => {
     const [email, setEmail] = useState("");
     const [adminMailOptIn, setAdminMailOptIn] = useState(true);

@@ -1,6 +1,5 @@
 import type { AnnouncementAudienceType, AnnouncementChannel } from "@/lib/api/generated/keirekiProAPI.schemas";
 
-/** 選んだ利用者1人。表に出すユーザー名とメールアドレスも持つ */
 export type DraftSelectedUser = {
     id: string;
     username: string;
@@ -24,7 +23,6 @@ export type DraftSourceAudience = {
     withdrawnSelectedCount: number;
 };
 
-/** 送る画面の書きかけ */
 export type AnnouncementDraft = {
     /** 送る手段。選んでいないときは null */
     channel: AnnouncementChannel | null;
@@ -48,7 +46,6 @@ export type AnnouncementDraft = {
     /** 今すぐ配信するかどうか。偽のときは scheduledAt に送る日時を持つ */
     sendNow: boolean;
     scheduledAt: string | null;
-    /** 選んだテンプレートの ID と、そこから入れた文の写し */
     templateId: string | null;
     templateSnapshot: DraftTemplateSnapshot | null;
     /** 管理者がお知らせの題名と本文の欄に自分で書いたかどうか。真の欄はメールに合わせない */

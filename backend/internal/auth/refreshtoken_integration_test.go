@@ -19,8 +19,7 @@ import (
 // refreshValidity は、ログインを続けるための値の有効な時間の、設定の初めの値の7日である。
 const refreshValidity = 7 * 24 * time.Hour
 
-// newRefreshService は、テストの Valkey とデータベースを使い、ログインを続けるための値の有効な時間を validity にした
-// Service と、Redis に直に読み書きするクライアントを作る。random が nil なら、本番と同じ乱数を使う。
+// random が nil なら、本番と同じ乱数を使う。
 func newRefreshService(t *testing.T, validity time.Duration, random func([]byte) (int, error)) (*Service, redis.UniversalClient) {
 	t.Helper()
 	client := redisstore.New(redisstore.Options{Addr: testRedisAddr})
@@ -41,7 +40,6 @@ func uniqueRandom() (func([]byte) (int, error), string) {
 	return fixedRandom(raw), base64.RawURLEncoding.EncodeToString(raw)
 }
 
-// assertTTL は、キーの有効な時間が、want から10秒を引いた時間と want のあいだにあることを確かめる。
 func assertTTL(t *testing.T, client redis.UniversalClient, key string, want time.Duration) {
 	t.Helper()
 	got, err := client.TTL(t.Context(), key).Result()
@@ -53,7 +51,6 @@ func assertTTL(t *testing.T, client redis.UniversalClient, key string, want time
 	}
 }
 
-// keyExists は、キーが Redis にあるかを返す。
 func keyExists(t *testing.T, client redis.UniversalClient, key string) bool {
 	t.Helper()
 	n, err := client.Exists(t.Context(), key).Result()
@@ -63,7 +60,6 @@ func keyExists(t *testing.T, client redis.UniversalClient, key string) bool {
 	return n == 1
 }
 
-// setMembers は、集合の要素を、Redis に置かれたままの文字列で、並べ替えて返す。
 func setMembers(t *testing.T, client redis.UniversalClient, key string) []string {
 	t.Helper()
 	got, err := client.SMembers(t.Context(), key).Result()
@@ -74,8 +70,7 @@ func setMembers(t *testing.T, client redis.UniversalClient, key string) []string
 	return got
 }
 
-// TestRefreshToken_TTL7Days は、ログインを続けるための値のハッシュと、利用者ごとの値の集合に、
-// 設定の有効な時間(7日)が付くことを確かめる。設定の値を使うことを確かめるため、1時間の設定でも確かめる。
+// 設定の値を使うことを確かめるため、1時間の設定でも確かめる。
 func TestRefreshToken_TTL7Days(t *testing.T) {
 	for _, validity := range []time.Duration{refreshValidity, time.Hour} {
 		t.Run(validity.String(), func(t *testing.T) {

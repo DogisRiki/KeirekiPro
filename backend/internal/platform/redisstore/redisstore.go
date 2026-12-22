@@ -61,7 +61,6 @@ func New(opts Options) redis.UniversalClient {
 	return redis.NewUniversalClient(universal)
 }
 
-// consumeIfEqualSource は、ConsumeIfEqual の Lua のスクリプトである。
 const consumeIfEqualSource = `if redis.call('GET', KEYS[1]) == ARGV[1] then
   return redis.call('DEL', KEYS[1])
 end
@@ -71,7 +70,6 @@ return 0`
 // KEYS[1] にキー、ARGV[1] に比べる値を渡す。消せたら 1、消さなかったら 0 を返す。
 var ConsumeIfEqual = redis.NewScript(consumeIfEqualSource)
 
-// replaceIfEqualSource は、ReplaceIfEqual の Lua のスクリプトである。
 const replaceIfEqualSource = `if redis.call('GET', KEYS[1]) ~= ARGV[1] then
   return 0
 end
@@ -86,7 +84,6 @@ return 1`
 // 置き換えたら 1、置き換えなかったら 0 を返す。
 var ReplaceIfEqual = redis.NewScript(replaceIfEqualSource)
 
-// countUpToSource は、CountUpTo の Lua のスクリプトである。
 const countUpToSource = `local n = tonumber(redis.call('GET', KEYS[1]) or '0')
 if n >= tonumber(ARGV[1]) then
   return 0
@@ -102,7 +99,6 @@ return n`
 // 増やしたあとの回数を返し、上限に達していて増やさなかったら 0 を返す。
 var CountUpTo = redis.NewScript(countUpToSource)
 
-// uncountSource は、Uncount の Lua のスクリプトである。
 const uncountSource = `local n = tonumber(redis.call('GET', KEYS[1]) or '0')
 if n <= 1 then
   redis.call('DEL', KEYS[1])
@@ -114,7 +110,6 @@ return redis.call('DECR', KEYS[1])`
 // 有効な時間を付け直せるようにする。KEYS[1] にキーを渡し、戻したあとの回数を返す。
 var Uncount = redis.NewScript(uncountSource)
 
-// countInWindowSource は、CountInWindow の Lua のスクリプトである。
 const countInWindowSource = `local t = redis.call('TIME')
 local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - tonumber(ARGV[2]))

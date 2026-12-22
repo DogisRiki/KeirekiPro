@@ -4,11 +4,9 @@ import githubMarkWhite from "@/assets/brand/github-mark-white.svg";
 import githubMark from "@/assets/brand/github-mark.svg";
 import googleG from "@/assets/brand/google-g.svg";
 
-/** 記号を出す会社 */
 export type Brand = "github" | "google";
 
 export interface BrandIconProps {
-    /** 記号を出す会社 */
     brand: Brand;
     /** 幅と高さ。数は px で読む。省くと文字と同じ大きさにする */
     size?: number | string;

@@ -2,25 +2,14 @@ import { paths } from "@/config/paths";
 import type { SettingMessages } from "@/features/user";
 import { UserState } from "@/features/user";
 
-/**
- * ユーザー状態と外部連携数から表示メッセージを生成する
- * @param state ユーザー情報
- * @param providerCount 外部認証連携数
- * @param emailVerified メールアドレスの確認が済んでいるか
- * @returns メッセージオブジェクト
- */
 export const createUserSettingMessages = (
     state: UserState,
     providerCount: number,
     emailVerified: boolean,
 ): SettingMessages => {
-    /**
-     * メールアドレス + パスワード関連
-     */
     const { emailPasswordStatusLabel, emailPasswordNavigationMessage, emailPasswordIsWarning, emailPasswordLinkPath } =
         (() => {
             switch (state) {
-                // パスワード設定済み (外部連携なし)
                 case UserState.EMAIL_PASSWORD:
                     return {
                         emailPasswordStatusLabel: "パスワード設定済み",
@@ -28,7 +17,6 @@ export const createUserSettingMessages = (
                         emailPasswordIsWarning: false,
                         emailPasswordLinkPath: paths.password.change,
                     };
-                // すべて設定済み (メールアドレス + パスワード + 外部連携)
                 case UserState.EMAIL_PASSWORD_WITH_PROVIDER:
                     return {
                         emailPasswordStatusLabel: "メールアドレス+パスワードは設定済み",
@@ -36,7 +24,6 @@ export const createUserSettingMessages = (
                         emailPasswordIsWarning: false,
                         emailPasswordLinkPath: paths.password.change,
                     };
-                // パスワード未設定 (メールアドレス + 外部連携)
                 case UserState.EMAIL_WITH_PROVIDER:
                     return {
                         emailPasswordStatusLabel: "パスワードが未設定",
@@ -44,7 +31,6 @@ export const createUserSettingMessages = (
                         emailPasswordIsWarning: true,
                         emailPasswordLinkPath: paths.emailPassword.set,
                     };
-                // メールアドレス・パスワードとも未設定 (外部連携のみ)
                 case UserState.PROVIDER_ONLY:
                     return {
                         emailPasswordStatusLabel: "メールアドレス+パスワードが未設定",
@@ -52,7 +38,6 @@ export const createUserSettingMessages = (
                         emailPasswordIsWarning: true,
                         emailPasswordLinkPath: paths.emailPassword.set,
                     };
-                // メールアドレスが設定待ち (パスワード + 外部連携)
                 case UserState.PASSWORD_WITH_PROVIDER:
                     return {
                         emailPasswordStatusLabel: "パスワードは設定済み、メールアドレスは確認待ち",
@@ -60,7 +45,6 @@ export const createUserSettingMessages = (
                         emailPasswordIsWarning: true,
                         emailPasswordLinkPath: paths.emailPassword.set,
                     };
-                // 型安全フォールバック
                 default:
                     return {
                         emailPasswordStatusLabel: "",
@@ -71,9 +55,6 @@ export const createUserSettingMessages = (
             }
         })();
 
-    /**
-     * 外部連携解除関連
-     */
     const providerMessage = (() => {
         if (providerCount > 1) return null;
         switch (state) {

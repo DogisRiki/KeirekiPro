@@ -39,8 +39,7 @@ type Options struct {
 	APIBaseURL string
 }
 
-// routes は、認証の操作の受け口と利用者の操作の受け口とマスタと経歴書の操作の受け口と管理者のメールとお知らせの操作の
-// 受け口を束ね、仕様書のすべての操作に答える。4つの受け口は同じ名前のメソッドを持たない。
+// 4つの受け口は同じ名前のメソッドを持たない。
 type routes struct {
 	*authHandlers
 	*userHandlers
@@ -65,7 +64,6 @@ func New(opts Options) http.Handler {
 	mux := http.NewServeMux()
 	strictMiddlewares := []gen.StrictMiddlewareFunc{authRequestMiddleware}
 	strict := gen.NewStrictHandlerWithOptions(handlers, strictMiddlewares, gen.StrictHTTPServerOptions{
-		// 要求の本文を JSON として読めないときは、400 と入力の誤りの本文にする
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			middleware.WriteError(w, http.StatusBadRequest, middleware.MessageBadRequest)
 		},

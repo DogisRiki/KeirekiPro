@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// fakeDB は、受けた SQL を記録し、決めた誤りを返す。
 type fakeDB struct {
 	err  error
 	sqls []string

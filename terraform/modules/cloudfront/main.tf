@@ -1,4 +1,3 @@
-# Origin Access Control for Frontend S3
 resource "aws_cloudfront_origin_access_control" "frontend" {
   name                              = "${var.project_name}-frontend-oac"
   description                       = "OAC for frontend S3 bucket"
@@ -7,7 +6,6 @@ resource "aws_cloudfront_origin_access_control" "frontend" {
   signing_protocol                  = "sigv4"
 }
 
-# VPC Origin for internal ALB
 resource "aws_cloudfront_vpc_origin" "alb" {
   vpc_origin_endpoint_config {
     name                   = "${var.project_name}-alb-vpc-origin"
@@ -27,7 +25,6 @@ resource "aws_cloudfront_vpc_origin" "alb" {
   }
 }
 
-# SPA の画面の URL を /index.html に書き換える関数
 resource "aws_cloudfront_function" "spa_rewrite" {
   name    = "${var.project_name}-spa-rewrite"
   runtime = "cloudfront-js-2.0"
@@ -36,7 +33,6 @@ resource "aws_cloudfront_function" "spa_rewrite" {
   code    = file("${path.module}/spa-rewrite.js")
 }
 
-# CloudFront Distribution
 resource "aws_cloudfront_distribution" "main" {
   enabled             = true
   comment             = "KeirekiPro CDN Distribution"
@@ -54,14 +50,12 @@ resource "aws_cloudfront_distribution" "main" {
     minimum_protocol_version = "TLSv1.2_2021"
   }
 
-  # S3 Frontend Origin
   origin {
     domain_name              = var.frontend_bucket_regional_domain_name
     origin_id                = "S3-frontend"
     origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
   }
 
-  # ALB API Origin
   origin {
     domain_name = var.api_domain_name
     origin_id   = "ALB-api"
@@ -78,7 +72,6 @@ resource "aws_cloudfront_distribution" "main" {
     }
   }
 
-  # Default behavior (S3 Frontend)
   default_cache_behavior {
     allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
@@ -98,7 +91,6 @@ resource "aws_cloudfront_distribution" "main" {
     }
   }
 
-  # API behavior
   ordered_cache_behavior {
     path_pattern           = "/api/*"
     allowed_methods        = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]

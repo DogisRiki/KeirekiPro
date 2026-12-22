@@ -202,7 +202,6 @@ describe("ResumePdfPreviewModal", () => {
     });
 
     it("入力中のカラーコードがあっても、設定の色が変わったら新しい色を表示すること", () => {
-        // 親が設定を持ち、変更を受け取ったら反映する
         const Harness = () => {
             const [settings, setSettings] = useState(baseSettings);
             return (
@@ -420,7 +419,6 @@ describe("ResumePdfPreviewModal", () => {
             const { user, onSettingsChange } = renderModal();
             // 今の色 336699 は、色合い 210、濃さ 約 66.7%、明るさ 60% にあたる
 
-            // 四角と帯には、前の欄から Tab で移れる
             act(() => fontSizeInput("セクション見出しフォントサイズ").focus());
             await user.tab();
             expect(square()).toHaveFocus();
@@ -466,7 +464,6 @@ describe("ResumePdfPreviewModal", () => {
         });
 
         it("値は小文字の #rrggbb で変わったときだけ知らせる", () => {
-            // 親が設定を持ち、変更を受け取ったら反映する
             const onSettingsChange = vi.fn<(settings: PdfSettings) => void>();
             const Harness = () => {
                 const [settings, setSettings] = useState<PdfSettings>({

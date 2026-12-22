@@ -4,7 +4,6 @@ import { Footer } from "@/components/ui";
 import { EmailVerificationContainer } from "@/features/auth";
 
 /**
- * 確認のリンクの画面
  * ログインの有無に関係なく出すため、どのレイアウトにも属さない
  */
 export const VerifyEmail = () => {

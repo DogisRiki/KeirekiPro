@@ -39,7 +39,6 @@ FRONTEND_RETRY_MAX=60
 # dind と terraform は開発サーバに使わないため起動しない
 REQUIRED_SERVICES="backend api-docs frontend db redis localstack"
 
-# 起動していないサービスがあれば起動する。起動できなければ終了する
 ensure_containers() {
     local stopped="" service
     for service in $REQUIRED_SERVICES; do

@@ -3,7 +3,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -16,7 +15,6 @@ import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMoc
 
 import { recipient } from "./historyTestData";
 
-/** ページの番号ごとに宛先の表を返す */
 const respondPages = (pages: Record<number, AnnouncementRecipientListResponse>) => {
     vi.mocked(protectedFetch).mockImplementation((async (url: string) => {
         const page = Number(new URL(url, "http://localhost").searchParams.get("page"));

@@ -7,10 +7,6 @@ import type { RestoreResumeRequest } from "@/lib/api/generated/keirekiProAPI.sch
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
-/**
- * 職務経歴書リストアフック
- * @returns 職務経歴書リストアミューテーション
- */
 export const useRestoreResume = () => {
     const { clearErrors } = useErrorMessageStore();
     const { setNotification } = useNotificationStore();

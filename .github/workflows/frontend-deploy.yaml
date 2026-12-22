@@ -54,7 +54,6 @@ jobs:
       - name: Set variables
         id: vars
         run: |
-          # 本番の配布先に対応するDistribution IDを取得
           DIST_ID=$(aws cloudfront list-distributions \
             --query "DistributionList.Items[?Aliases.Items[?contains(@, 'app.keirekipro.click')]].Id | [0]" \
             --output text)

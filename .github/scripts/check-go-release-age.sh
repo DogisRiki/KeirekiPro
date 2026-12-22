@@ -91,7 +91,6 @@ collect() {
     done <"$TMP/tree"
 }
 
-# --- 分かれ目のコミットを取る -----------------------------------------------
 if ! gh api "repos/${REPO}/compare/${BASE_SHA}...${HEAD_SHA}" >"$TMP/compare.json" 2>"$TMP/err"; then
     err "分かれ目のコミットを取れませんでした(比較の API が失敗しました: $(head -n 1 "$TMP/err"))。ジョブを Re-run してください"
     exit 2
@@ -107,7 +106,6 @@ if ! git cat-file -e "${MB}^{commit}" 2>/dev/null &&
     exit 2
 fi
 
-# --- 変わった版を見つける ---------------------------------------------------
 if ! collect "$HEAD_SHA" "$TMP/head.tsv"; then
     err "head のコミット ${HEAD_SHA} のファイルを読めませんでした: $(head -n 1 "$TMP/err")"
     exit 2
@@ -139,7 +137,6 @@ if [ ! -s "$TMP/changes" ]; then
     exit 0
 fi
 
-# --- 変わった版ごとに判定する -----------------------------------------------
 {
     echo "## Go の版の公開からの時間の検査"
     echo ""

@@ -66,7 +66,6 @@ seed() {
     echo "name: dummy" >.github/workflows/dummy.yaml
     echo "readme" >README.md
 
-    # Go 版のコードとテスト
     mkdir -p "$GO_DIR"
     {
         echo 'package sample'
@@ -87,7 +86,7 @@ seed() {
         echo '}'
     } >"$GO_DIR/sample_test.go"
 
-    # 一部の欄や行だけが品質チェックを決めるファイル(#826)
+    # 一部の欄や行だけが品質チェックを決めるファイル
     {
         echo '{'
         echo '    "name": "sample",'
@@ -129,7 +128,6 @@ run_check() {
     fi
 }
 
-# 変更ファイルの一覧が取れない状況を作って検査を走らせる
 run_check_broken_git() {
     local want="$1" name="$2" got
     git add -A && git commit -qm head --allow-empty
@@ -155,7 +153,6 @@ check_summary() {
     fi
 }
 
-# --- 変更を加える関数 -----------------------------------------------------------
 touch_unrelated() { echo "note" >>README.md; }
 
 skip_plain() { sed -i 's/^it(/it.skip(/' frontend/src/plain.test.ts; }
@@ -184,7 +181,6 @@ delete_test_file() { git rm -q frontend/src/plain.test.ts; }
 # 差分を出さない指定を付けたファイルの変更
 hide_diff() { echo "$1 -diff" >>.gitattributes; }
 
-# Go のテストのアサーションの変更と削除
 go_drop_fatal() { sed -i '/t.Fatal(/d' "$GO_DIR/sample_test.go"; }
 go_change_condition() { sed -i 's/if Add(1, 2) != 3 {/if Add(1, 2) == 0 {/' "$GO_DIR/sample_test.go"; }
 go_delete_test_file() { git rm -q "$GO_DIR/sample_test.go"; }
@@ -199,7 +195,6 @@ go_line_in_base() {
 skip_outside_scope() { sed -i 's/^it(/it.skip(/' doc/sample.test.ts; }
 add_plusplus_disable() { echo '++counter; // eslint-disable-line no-plusplus' >>frontend/src/app.ts; }
 
-# Go 版のテストの飛ばしと検査の外し
 go_skip() { sed -i 's/^func TestAdd(t \*testing.T) {/&\n    t.Skip("later")/' "$GO_DIR/sample_test.go"; }
 go_skip_now() { sed -i 's/^func TestAdd(t \*testing.T) {/&\n    t.SkipNow()/' "$GO_DIR/sample_test.go"; }
 go_skipf() { sed -i 's/^func TestAdd(t \*testing.T) {/&\n    t.Skipf("later %d", 1)/' "$GO_DIR/sample_test.go"; }
@@ -209,10 +204,9 @@ go_nolint() { sed -i 's/^    return a + b$/    return a + b \/\/nolint:gosec/' "
 go_nolint_spaced() { sed -i '1i // nolint' "$GO_DIR/sample.go"; }
 go_coverage_ignore() { sed -i 's/^func Add(a, b int) int {$/& \/\/ coverage-ignore/' "$GO_DIR/sample.go"; }
 go_plain_change() { sed -i 's/^    return a + b$/    sum := a + b\n    return sum/' "$GO_DIR/sample.go"; }
-# backend の外の Go のファイルは見ない
 go_skip_outside() { mkdir -p tools && printf 'package tools\n\nfunc f(t T) { t.Skip() }\n' >tools/x_test.go; }
 
-# Go 版の品質チェックとコード生成の設定(所有者の承認があれば通るゲート隣接ファイル)
+# 所有者の承認があれば通るゲート隣接ファイル
 go_testcoverage_in_base() {
     printf 'threshold:\n  total: 93\n' >backend/.testcoverage.yml
     git add -A && git commit -qm base2
@@ -227,7 +221,6 @@ go_oapi() { mkdir -p backend/api && printf 'package: gen\n' >backend/api/oapi-co
 go_sqlc() { printf 'version: "2"\n' >backend/sqlc.yaml; }
 go_nested_makefile() { mkdir -p backend/tools && printf 'all:\n' >backend/tools/Makefile; }
 
-# 品質チェックが何を調べるかを決めるファイル(#826)
 # 使い方: touch_path <パス>。ファイルが無ければフォルダごと作る
 touch_path() { mkdir -p "$(dirname "$1")" && echo "# changed" >>"$1"; }
 
@@ -247,7 +240,6 @@ docker_add_platform() { sed -i 's/^FROM hashicorp\/terraform:1.17.1/FROM --platf
 docker_change_image() { sed -i 's/hashicorp\/terraform:/example\/terraform:/' docker/terraform/Dockerfile; }
 docker_change_run() { echo 'RUN ln -sf /bin/true /usr/local/bin/tflint' >>docker/terraform/Dockerfile; }
 
-# 検査から一部を外す注釈と、依存を別の部品に差し替える書き方(#856)
 # 使い方: add_line <パス> <行>。ファイルが無ければフォルダごと作る
 add_line() { mkdir -p "$(dirname "$2")" && echo "$1" >>"$2"; }
 # いまの作業の状態を base にする。base にすでにある書き方を、消すか変える変更を試すため
@@ -386,7 +378,6 @@ commit_as_base
 printf 'package sample\n' >"$GO_DIR/if assertX(.Error(_test.go"
 run_check 0 "ファイルの名前だけがアサーションの形のときは通す"
 
-# テストでない Go のファイルの if は見ない
 seed
 printf 'package sample\n    if a {\n' >"$GO_DIR/plain.go"
 commit_as_base
@@ -609,7 +600,6 @@ for p in \
     check_summary "$p" "$p がゲート設定ファイルとして報告される"
 done
 
-# 設定のファイルの名前を替えた3つの道具(oxlint、oxfmt、orval)の、いま置いてある名前
 seed
 touch_path frontend/.oxlintrc.json
 run_check 1 ".oxlintrc.json の変更を見つける"

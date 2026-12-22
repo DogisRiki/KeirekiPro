@@ -3,9 +3,6 @@ import { describe, expect, it } from "vitest";
 import { isProviderRemovable, isTwoFactorDisabled } from "@/features/user";
 import type { AuthProvider, User } from "@/types";
 
-/**
- * テスト用のユーザーを作る
- */
 const createUser = (overrides: Partial<User>): User => ({
     id: "user-1",
     email: "test-user@example.com",
@@ -36,9 +33,7 @@ describe("isTwoFactorDisabled", () => {
         expect(isTwoFactorDisabled(null)).toBe(true);
     });
     it("emailVerified が false なら isTwoFactorDisabled が true を返す", () => {
-        // 確認前のメールアドレスのアカウント
         expect(isTwoFactorDisabled(createUser({ emailVerified: false }))).toBe(true);
-        // 設定待ちのメールアドレスだけを持つアカウント
         expect(
             isTwoFactorDisabled(
                 createUser({
@@ -78,9 +73,7 @@ describe("isProviderRemovable", () => {
     });
 
     it("emailVerified が false で外部連携が1つなら isProviderRemovable が false を返す", () => {
-        // 確認前のメールアドレスのアカウント
         expect(isProviderRemovable(createUser({ emailVerified: false, authProviders: ["github"] }))).toBe(false);
-        // 設定待ちのメールアドレスだけを持つアカウント
         expect(
             isProviderRemovable(
                 createUser({

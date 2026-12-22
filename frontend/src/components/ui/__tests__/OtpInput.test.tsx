@@ -26,7 +26,6 @@ describe("OtpInput", () => {
         const { user } = renderWithProviders(<OtpInputWithState />);
         await user.type(getCodeInput(), "123");
 
-        // 文字の間を動かすキーは、押しても入力欄に届かない
         for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]) {
             expect(fireEvent.keyDown(getCodeInput(), { key })).toBe(false);
         }

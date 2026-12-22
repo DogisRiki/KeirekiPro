@@ -5,10 +5,6 @@ import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
 import type { AuthProvider } from "@/types";
 
-/**
- * 外部認証連携解除フック
- * @returns 外部認証連携解除ミューテーション
- */
 export const useRemoveAuthProvider = () => {
     const { user, updateUserInfo } = useUserAuthStore();
     const { setNotification } = useNotificationStore();
@@ -22,7 +18,6 @@ export const useRemoveAuthProvider = () => {
         onSuccess: (_response, provider) => {
             clearErrors();
 
-            // ユーザーストアを最新状態に更新
             if (user) {
                 const nextProviders = user.authProviders.filter((p) => p !== provider);
 

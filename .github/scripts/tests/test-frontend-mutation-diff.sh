@@ -24,7 +24,6 @@ CASE_HOOK=show_case
 # shellcheck source=.github/scripts/lib-frontend-mutation-diff.sh
 . "$LIB"
 
-# --- 一時の git のリポジトリ ---------------------------------------------------
 REPO=""
 REPO_COUNT=0
 g() { git -C "$REPO" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"; }
@@ -67,8 +66,6 @@ run_lines() {
 
 # 出力の JSON を、キーを並べた1行の形で返す。読めなければ「読めない」を返す
 out_json() { jq -cS . "$OUT" 2>/dev/null || echo "読めない"; }
-
-# --- lines ---------------------------------------------------------------------
 
 if want "lines: 足した行を集める"; then
     new_repo
@@ -267,8 +264,6 @@ if want "lines: 引用符で囲まれたパスで失敗する"; then
     fi
 fi
 
-# --- config --------------------------------------------------------------------
-
 # 使い方: run_config <元の設定> <変えた行の JSON> <Ignorer のパス>。$RC と $OUT に結果を入れる
 run_config() {
     OUT="$WORK/config-out/stryker.config.json"
@@ -308,8 +303,6 @@ if want "config: ほかの値を元のまま写し、incremental を書かない
         expect_eq "$key を写す" "$(jq -c --arg k "$key" '.[$k]' "$OUT" 2>/dev/null)" "$(jq -c --arg k "$key" '.[$k]' "$STRYKER_CONFIG")"
     done
 fi
-
-# --- 一覧を書く関数と、結果を確かめる関数(lib-frontend-mutation-diff.sh) ---------
 
 SHA40=0123456789abcdef0123456789abcdef01234567
 
@@ -537,8 +530,6 @@ if want "validate: original と replacement の決まりに外れた result.json
     expect_rejected "replacement が無い" 'del(.survivors[0].replacement)' "survivors の 1 件目の original か replacement が4000文字以下の文字列でない"
 fi
 
-# --- report --------------------------------------------------------------------
-
 SHA40B=89abcdef0123456789abcdef0123456789abcdef
 REP="$WORK/rep"
 mkdir -p "$REP"
@@ -747,9 +738,6 @@ if want "report: 5001件の生き残った変異を5000件にして validate に
     expect_valid "確かめに通る"
 fi
 
-
-# --- 要約(summary.md) ----------------------------------------------------------
-
 SUMMARY="$WORK/rep-out/summary.md"
 
 # 使い方: summary_has <名前> <行>。summary.md に、その行がそのままあることを確かめる
@@ -826,8 +814,6 @@ if want "summary: failed で理由を書く"; then
     expect_eq "見出しと理由" "$(cat "$SUMMARY" 2>/dev/null)" "$(printf '%s\n' '## Frontend Mutation Diff' '' \
         '測り終えられませんでした。理由: 時間の上限(105分)に達した')"
 fi
-
-# --- 入口 -----------------------------------------------------------------------
 
 if want "引数の誤りで終了コード2を返す"; then
     bash "$SCRIPT" >/dev/null 2>&1

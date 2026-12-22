@@ -57,7 +57,6 @@ func TestApply_EmptyDBThenValidate(t *testing.T) {
 	})
 }
 
-// withNextMigration は、埋め込んだ V1〜V8 に、表を1つ作る V9 を足したファイルを返す。
 func withNextMigration(t *testing.T) fs.FS {
 	t.Helper()
 	files := copyMigrations(t, func(string) bool { return true })
@@ -65,7 +64,6 @@ func withNextMigration(t *testing.T) fs.FS {
 	return files
 }
 
-// flywayMigratedToV7 は、V1〜V7 の表があり、履歴の表に Flyway が書いた V1〜V7 の行だけがあるデータベースを作る。
 // V8 は V1 の表を参照するので、履歴の行だけでなく、V1〜V7 の表も作っておく。
 func flywayMigratedToV7(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -80,13 +78,11 @@ func flywayMigratedToV7(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// upToV7 は、埋め込んだマイグレーションのファイルのうち、V1〜V7 を返す。
 func upToV7(t *testing.T) fs.FS {
 	t.Helper()
 	return copyMigrations(t, func(name string) bool { return !strings.HasPrefix(name, "V8__") })
 }
 
-// copyMigrations は、埋め込んだマイグレーションのファイルのうち、keep が真を返す名前のファイルを写して返す。
 func copyMigrations(t *testing.T, keep func(name string) bool) fstest.MapFS {
 	t.Helper()
 	files := fstest.MapFS{}
@@ -107,8 +103,7 @@ func copyMigrations(t *testing.T, keep func(name string) bool) fstest.MapFS {
 	return files
 }
 
-// assertAppliesNext は、validated の版の履歴があるデータベースで Apply を動かし、applied の版だけを履歴の続きの行として
-// 適用したことを確かめる。applied の最後は、withNextMigration が足した V9 である。
+// applied の最後は、withNextMigration が足した V9 である。
 func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated, applied []string) {
 	t.Helper()
 	result, err := Run(t.Context(), pool, files, Apply)

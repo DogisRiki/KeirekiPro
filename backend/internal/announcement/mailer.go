@@ -37,7 +37,6 @@ type Mailer interface {
 	Send(ctx context.Context, m Message) (messageID string, err error)
 }
 
-// mailCharset は、件名と本文の文字の符号である。
 const mailCharset = "UTF-8"
 
 // SESMailer は、SES の v1 の SendEmail で、文字だけの本文のメールを1通送る Mailer である。

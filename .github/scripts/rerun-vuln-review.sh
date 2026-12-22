@@ -34,7 +34,6 @@ if [ "$#" -ne 1 ] || ! [[ "$PR" =~ ^[1-9][0-9]*$ ]]; then
     exit 1
 fi
 
-# 使い方: fail <文>   失敗として文を出し、終了コード1で終わる
 fail() {
     echo "::error::$1"
     exit 1
@@ -108,7 +107,6 @@ latest_check() {
     field "$json" "$CHECK_EXPR"
 }
 
-# 1. 合う記録があるかを確かめる
 state=$(pr_state) || fail "PR ${PR} の状態を読めませんでした(gh api)"
 if [ "${state%% *}" != open ]; then
     echo "PR ${PR} は開いていないので、動かし直しません"
@@ -126,7 +124,6 @@ case "$rc" in
     *) fail "審査の記録を調べられなかったので、検査を動かし直せませんでした" ;;
 esac
 
-# 2. 検査が終わるまで待つ
 waited=0
 while :; do
     same_head
@@ -139,7 +136,6 @@ while :; do
 done
 read -r _ conclusion suite <<<"$check"
 
-# 3. 失敗か取り消しなら動かし直す
 case "$conclusion" in
     failure | cancelled | timed_out) ;;
     *)

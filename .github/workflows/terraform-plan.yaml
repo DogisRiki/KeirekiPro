@@ -81,7 +81,7 @@ jobs:
             --entrypoint tflint keirekipro-terraform --recursive
 
       - name: checkov
-        # 既存の指摘は .checkov.baseline で凍結してある(#124)。
+        # 既存の指摘は .checkov.baseline で凍結してある。
         # baselineに無い指摘が出たら失敗する
         run: |
           docker run --rm -v "$PWD/terraform:/workspace" -w /workspace \

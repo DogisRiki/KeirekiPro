@@ -3,7 +3,7 @@
 # 更新PRの自動マージを予約してよいかの判定(dependabot-auto-merge から実行)
 #
 # 判定: PR の差分に、下の対象の表にあるイメージの FROM 行の更新があるかを見る。
-#   無い                     → reserve(今までどおり予約する)
+#   無い                     → reserve(予約する)
 #   版(タグ)が変わった       → GitHub のリリースの公開日時から72時間経っていれば reserve、
 #                              経っていなければ wait(1日1回の見直しで確かめ直す)
 #   公開日時を取れない       → notify(PR にコメントして所有者に知らせる。見直しは続ける)
@@ -83,7 +83,6 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=.github/scripts/lib-gomod-index.sh
 . "$SCRIPT_DIR/lib-gomod-index.sh"
 
-# --- PR の差分 -------------------------------------------------------------------
 # --paginate はページごとの配列を続けて出すため、jq -s でまとめて読む。
 if ! gh api --paginate "repos/${REPO}/pulls/${PR}/files" >"$TMP/files.json" 2>"$TMP/files.err"; then
     cat "$TMP/files.err" >&2
@@ -106,7 +105,6 @@ if [ -n "$nopatch" ]; then
     undecided "差分が大きすぎて中身を読めない Dockerfile があります: $(printf '%s' "$nopatch" | tr '\n' ' ')"
 fi
 
-# --- 対象のイメージごとの判定 -------------------------------------------------------
 # 結果は T_DECISION / T_REASON / T_KEY(知らせの目印)/ T_DETAIL(コメントの本文用)に入れる。
 judge_target() {
     local image="$1" gh_repo="$2"
@@ -163,7 +161,6 @@ judge_target() {
         return 0
     fi
 
-    # 版が変わった。GitHub のリリースの published_at だけを使う。
     local published_iso published ready_iso
     if ! gh api "repos/${gh_repo}/releases/tags/${new_tag}" >"$TMP/release.json" 2>"$TMP/release.err" ||
         ! published=$(jq -r '.published_at | if type == "string" then fromdateiso8601 | floor else error("published_at が無い") end' \
@@ -187,8 +184,7 @@ judge_target() {
     fi
 }
 
-# --- Go のモジュールの更新の判定 ---------------------------------------------------
-# 結果は judge_target と同じ T_DECISION / T_REASON / T_KEY / T_DETAIL に入れる。
+# Go のモジュールの更新の判定の結果は judge_target と同じ T_DECISION / T_REASON / T_KEY / T_DETAIL に入れる。
 # go.mod の足された行に組が1つも無ければ reserve にし、T_GOMOD を空にする。
 
 # 使い方: gomod_unquote <モジュールの名前>。go.mod の書き方で囲んだ引用符(" か `)を外す
@@ -335,7 +331,6 @@ elif [ -n "$T_GOMOD" ] && [ "$DECISION" = "reserve" ]; then
     REASON="${REASON}、${T_REASON}"
 fi
 
-# --- 知らせ(notify のとき)---------------------------------------------------------
 # 同じ目印のコメントが既にあれば重ねない。目印を数えるのは、このスクリプトが使う
 # トークンで付けたコメントの作成者(NOTICE_AUTHOR)が書いたコメントだけにする。他の人が同じ目印を
 # 書いても、所有者への知らせは止めない。

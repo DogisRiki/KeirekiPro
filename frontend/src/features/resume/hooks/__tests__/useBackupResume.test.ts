@@ -2,13 +2,11 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// ファイルを保存させる処理のモック
 const mockSaveFile = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/saveFile", () => ({
     saveFile: mockSaveFile,
 }));
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -23,7 +21,6 @@ import { ApiError, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
 import { createApiResponse, createQueryWrapper, createTestQueryClient, readRequest, resetStoresAndMocks } from "@/test";
 
-/** ヘッダ Content-Disposition を付けたバックアップの答え */
 const backupResponse = (contentDisposition?: string) => ({
     ...createApiResponse(new Blob(['{"test":"ok"}'], { type: "application/json" })),
     headers: new Headers(contentDisposition === undefined ? {} : { "Content-Disposition": contentDisposition }),

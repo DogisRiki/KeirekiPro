@@ -37,7 +37,7 @@ func (h *queryHook) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQ
 	}
 }
 
-// newPool は、テストの Postgres につなぐ、接続の最大が size の接続の束を作る。hook が nil でなければ、問い合わせに付ける。
+// hook が nil でなければ、問い合わせに付ける。
 func newPool(t *testing.T, size int32, hook *queryHook) *pgxpool.Pool {
 	t.Helper()
 	cfg := testPool.Config()
@@ -53,7 +53,6 @@ func newPool(t *testing.T, size int32, hook *queryHook) *pgxpool.Pool {
 	return pool
 }
 
-// execSQL は、testPool で文を1つ動かす。
 func execSQL(t *testing.T, sql string, args ...any) {
 	t.Helper()
 	if _, err := testPool.Exec(t.Context(), sql, args...); err != nil {
@@ -61,7 +60,6 @@ func execSQL(t *testing.T, sql string, args ...any) {
 	}
 }
 
-// removeUser は、利用者 id の行を消す。
 func removeUser(t *testing.T, id uuid.UUID) {
 	t.Helper()
 	for _, sql := range deleteUser {
@@ -101,7 +99,7 @@ func duringChange(t *testing.T, id uuid.UUID, statements []string, operation fun
 	return <-result
 }
 
-// 先の書き換えの文である。$1 は利用者の ID である。
+// $1 は利用者の ID である。
 var (
 	renameUser = []string{`UPDATE users SET username = '先の人' WHERE id = $1::uuid`}
 	deleteUser = []string{

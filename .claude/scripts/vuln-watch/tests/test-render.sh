@@ -29,7 +29,6 @@ R="$FIX/result.json"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
-# 場合ごとの一時フォルダを作る
 CASE_NO=0
 newcase() {
     CASE_NO=$((CASE_NO + 1))
@@ -95,10 +94,6 @@ G3='### そのほかの脆弱性'
 TITLE='## 直近7日に出た脆弱性(2026-10-29から2026-11-05まで)'
 FAILED='取れなかった出どころ: JPCERT/CC の注意喚起、cvemon の話題の一覧'
 
-# ---------------------------------------------------------------------
-# 場合
-# ---------------------------------------------------------------------
-
 # 3つの組と、組の中の並び。affected が先、exploited が先、日付の新しい順、cvemon だけの項目は最後に rank の順
 case_groups() {
     local name='組への分け方と並べ方'
@@ -129,7 +124,6 @@ $G3"
 #### $H_NEXT"
 }
 
-# 3つの種類の脆弱性に書く行
 case_kinds() {
     local name='種類ごとの行'
     newcase
@@ -176,7 +170,6 @@ case_kinds() {
         "$(count '- 影響を受ける部品:') $(count '- 開発者がすること:') $(count '- 影響があるかを決められない理由:') $(count '- 開発者が確かめる手順:')" "3 2 5 5"
 }
 
-# そのほかの脆弱性の1行
 case_others() {
     local name='そのほかの脆弱性'
     newcase
@@ -188,7 +181,6 @@ case_others() {
 - ある CMS の入力の検証の漏れ(CVE-2026-1020)— ある CMS — https://www.cve.org/CVERecord?id=CVE-2026-1020'
 }
 
-# 集めた脆弱性が無いとき
 case_empty() {
     local name='集めた脆弱性が無いとき'
     newcase
@@ -204,7 +196,6 @@ $FAILED"
         '直近7日に出た脆弱性は無い。(2026-10-29から2026-11-05まで)'
 }
 
-# 見出しの下の行
 case_header() {
     local name='見出しの下の行'
     newcase
@@ -228,7 +219,6 @@ GitHub を読めなかったので、backend の間接の依存を調べてい�
 <空行>"
 }
 
-# すでに扱っている PR と Issue
 case_refs() {
     local name='すでに扱っている PR と Issue'
     newcase
@@ -243,7 +233,6 @@ case_refs() {
         "$(count '- すでに扱っている PR と Issue: PR と Issue を読めなかった') $(count '- すでに扱っている')" "7 7"
 }
 
-# 悪用の行と起きる被害の行
 case_exploited() {
     local name='悪用の行'
     newcase
@@ -258,10 +247,6 @@ case_exploited() {
 }
 
 CASES='groups kinds others empty header refs exploited'
-
-# ---------------------------------------------------------------------
-# 選んだ場合を流す
-# ---------------------------------------------------------------------
 
 selected=$CASES
 if [ -n "${KP_TEST_CASE:-}" ]; then

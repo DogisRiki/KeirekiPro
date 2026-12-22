@@ -70,7 +70,6 @@ expect_fail() {
     fi
 }
 
-# 1. 信頼する鍵の署名で、ハッシュも合う
 build good
 run good
 if [ "$RC" -eq 0 ] && [ "$(cat "$WORK/good/github_path")" = "$WORK/good/install/v${VERSION}/bin" ] &&
@@ -80,39 +79,38 @@ else
     ng "確かめられたら、展開した bin を GITHUB_PATH に足す (exit=${RC} / 標準エラー: $(cat "$WORK/good/err"))"
 fi
 
-# 2. tarball が、署名したあとに差し替えられた
+# tarball が、署名したあとに差し替えられた
 build swapped
 echo extra >>"$WORK/swapped/pkg/node-v${VERSION}-linux-x64/bin/node"
 tar -czf "$WORK/swapped/dist/v${VERSION}/${TARBALL}" -C "$WORK/swapped/pkg" "node-v${VERSION}-linux-x64"
 run swapped
 expect_fail swapped "tarball のハッシュが署名された値と違えば失敗する" "のハッシュが、署名された SHASUMS256.txt の値と違います"
 
-# 3. SHASUMS256.txt.asc の署名した範囲の中身が書き換えられた
+# SHASUMS256.txt.asc の署名した範囲の中身が書き換えられた
 build tampered
 sed -i "s/^[0-9a-f]\{8\}/00000000/" "$WORK/tampered/dist/v${VERSION}/SHASUMS256.txt.asc"
 run tampered
 expect_fail tampered "署名した範囲が書き換えられたら失敗する" "SHASUMS256.txt.asc の署名が正しくありません"
 
-# 4. 鍵の置き場の鍵が、一覧に無い者の鍵に差し替えられ、その者が署名した
+# 鍵の置き場の鍵が、一覧に無い者の鍵に差し替えられ、その者が署名した
 build otherkey
 sign otherkey "$OTHER_FPR"
 gpg --batch --armor --export "$OTHER_FPR" >"$WORK/otherkey/keys/${TRUSTED_FPR}.asc"
 run otherkey
 expect_fail otherkey "一覧に無い者の署名は失敗する" "が、信頼する署名者の一覧にありません"
 
-# 5. 一覧に無い者が署名し、その者の鍵は取り込まれない
+# 一覧に無い者が署名し、その者の鍵は取り込まれない
 build unknownsigner
 sign unknownsigner "$OTHER_FPR"
 run unknownsigner
 expect_fail unknownsigner "取り込んでいない鍵の署名は失敗する" "SHASUMS256.txt.asc の署名が正しくありません"
 
-# 6. SHASUMS256.txt.asc に署名が無い
 build unsigned
 cp "$WORK/unsigned/dist/v${VERSION}/SHASUMS256.txt" "$WORK/unsigned/dist/v${VERSION}/SHASUMS256.txt.asc"
 run unsigned
 expect_fail unsigned "署名が無ければ失敗する" "SHASUMS256.txt.asc の署名が正しくありません"
 
-# 7. 署名した範囲の外に、偽の tarball のハッシュが足された
+# 署名した範囲の外に、偽の tarball のハッシュが足された
 build outside
 echo extra >>"$WORK/outside/pkg/node-v${VERSION}-linux-x64/bin/node"
 tar -czf "$WORK/outside/dist/v${VERSION}/${TARBALL}" -C "$WORK/outside/pkg" "node-v${VERSION}-linux-x64"
@@ -120,20 +118,17 @@ tar -czf "$WORK/outside/dist/v${VERSION}/${TARBALL}" -C "$WORK/outside/pkg" "nod
 run outside
 expect_fail outside "署名した範囲の外の行は使わない" "のハッシュが、署名された SHASUMS256.txt の値と違います"
 
-# 8. 署名された SHASUMS256.txt に tarball の行が無い
 build noline
 echo "0000000000000000000000000000000000000000000000000000000000000000  other.tar.gz" >"$WORK/noline/dist/v${VERSION}/SHASUMS256.txt"
 sign noline "$TRUSTED_FPR"
 run noline
 expect_fail noline "tarball の行が無ければ失敗する" "のハッシュがありません"
 
-# 9. 公開鍵を取れない
 build nokey
 rm -f "$WORK/nokey/keys/${TRUSTED_FPR}.asc"
 run nokey
 expect_fail nokey "公開鍵を取れなければ失敗する" "取れませんでした"
 
-# 10. 信頼する署名者の一覧が壊れている
 build badlist
 echo '{"node":{"fingerprints":[]}}' >"$WORK/badlist/signers.json"
 run badlist
@@ -143,7 +138,6 @@ printf '{"node":{"fingerprints":["%s","../x"]}}\n' "$TRUSTED_FPR" >"$WORK/badfpr
 run badfpr
 expect_fail badfpr "指紋の形が違えば失敗する" "信頼する署名者の指紋を読めませんでした"
 
-# 11. 版の形が違う
 build badver
 run badver "1.2.3;rm"
 expect_fail badver "版の形が違えば失敗する" "版の形が違います"

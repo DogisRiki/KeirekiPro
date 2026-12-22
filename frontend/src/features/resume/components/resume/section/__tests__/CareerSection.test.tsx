@@ -16,7 +16,6 @@ const otherCareer: Career = {
     active: false,
 };
 
-/** 職歴を2件持ち、そのうち1件を選んだ状態で描画する */
 const renderSection = ({ career = {}, errors }: { career?: Partial<Career>; errors?: FieldErrors } = {}) => {
     const base = cloneResume();
     const store = useResumeStore.getState();
@@ -33,15 +32,13 @@ const currentCareer = () => useResumeStore.getState().resume?.careers.find((care
 
 const companyNameInput = () => screen.getByRole("textbox", { name: /^会社名/ });
 
-/** 年月の入力欄(MUI X の DatePicker)を取り出す */
 const datePickerGroup = (label: RegExp) => screen.getByRole("group", { name: label });
 
-/** 欄のラベル。MUI は必須・無効・エラーの状態をラベルのクラスにも付ける */
+/** MUI は必須・無効・エラーの状態をラベルのクラスにも付ける */
 const fieldLabel = (text: string) => screen.getByText(text, { selector: "label" });
 
 const activeCheckbox = () => screen.getByRole("checkbox", { name: "在職中" });
 
-/** 年月の入力欄を開き、年と月を選ぶ */
 const pickYearMonth = async (
     user: ReturnType<typeof renderSection>["user"],
     label: RegExp,

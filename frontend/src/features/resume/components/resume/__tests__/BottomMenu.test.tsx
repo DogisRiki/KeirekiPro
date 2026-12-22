@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 type NotFoundOptions = { onResumeNotFound?: (errorResponse?: unknown) => void } | undefined;
 
-/** 差し替えたフックの状態と呼び出しを、テストから操作・確認する */
 const hookState = vi.hoisted(() => ({
     deleteMutate: vi.fn(),
     deletePending: false,
@@ -55,7 +54,6 @@ import { renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { cloneResume } from "../../__tests__/resumeTestData";
 
-/** 一覧画面の代わりに、受け取った画面遷移の状態を表示する */
 const ResumeListProbe = () => {
     const location = useLocation();
     return <div>一覧画面:{JSON.stringify(location.state ?? null)}</div>;
@@ -243,7 +241,6 @@ describe("BottomMenu", () => {
             await user.click(within(dialog).getByRole("button", { name: "はい" }));
 
             expect(hookState.deleteMutate).toHaveBeenCalledWith("resume-1", expect.anything());
-            // 削除が成功するまでは一覧へ移らない
             expect(screen.queryByText(/一覧画面/)).not.toBeInTheDocument();
             act(() => hookState.deleteMutate.mock.calls[0][1].onSuccess());
             expect(screen.getByText("一覧画面:null")).toBeInTheDocument();

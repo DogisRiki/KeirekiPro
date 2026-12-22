@@ -13,7 +13,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// resolveSelected は、users を選んだ利用者にした送信の宛先を、テストのための一覧で決める。
 func resolveSelected(t *testing.T, users []testUser, important bool, channel Channel, notifyUndeliverable bool) map[uuid.UUID]Classified {
 	t.Helper()
 	spec := AudienceSpec{Kind: AudienceSelected}
@@ -31,7 +30,6 @@ func resolveSelected(t *testing.T, users []testUser, important bool, channel Cha
 	return byID
 }
 
-// resolveIDs は、spec の送信の宛先の利用者の ID を、テストのための一覧で決める。
 func resolveIDs(t *testing.T, spec AudienceSpec) []uuid.UUID {
 	t.Helper()
 	got, err := Audience{Catalog: testCatalog()}.Resolve(t.Context(), sqlcgen.New(testPool), spec, true, ChannelBoth, false)
@@ -45,7 +43,6 @@ func resolveIDs(t *testing.T, spec AudienceSpec) []uuid.UUID {
 	return ids
 }
 
-// assertIncludes は、ids が in の利用者をすべて含み、out の利用者を1人も含まないことを確かめる。
 func assertIncludes(t *testing.T, label string, ids []uuid.UUID, in, out []testUser) {
 	t.Helper()
 	for _, u := range in {

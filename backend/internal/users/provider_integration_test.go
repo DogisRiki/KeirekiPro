@@ -14,13 +14,12 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// oldStamp は、テストで前もって足す行の日時である。
 var oldStamp = pgtype.Timestamp{Time: time.Date(2026, 1, 2, 3, 4, 5, 678901000, time.UTC), Valid: true}
 
-// testNow は、利用者の操作のテストの今の時刻である。データベースの TIMESTAMP(6) で丸められないよう、マイクロ秒までにする。
+// データベースの TIMESTAMP(6) で丸められないよう、マイクロ秒までにする。
 var testNow = time.Date(2026, 11, 13, 1, 2, 3, 456789000, time.UTC)
 
-// testJapanZone は日本の時間帯である。テストは、処理の側の値に頼らずに期待の値を作る。
+// テストは、処理の側の値に頼らずに期待の値を作る。
 var testJapanZone = time.FixedZone("Asia/Tokyo", 9*3600)
 
 // dbWallClock は、時刻 t を表の日時の列に書いた値を、pgx で読んだときの値である。
@@ -33,12 +32,10 @@ func dbWallClock(t time.Time) pgtype.Timestamp {
 	}
 }
 
-// someText は、NULL でない文字列の列の値を作る。
 func someText(s string) pgtype.Text {
 	return pgtype.Text{String: s, Valid: true}
 }
 
-// userRow は、テストで足す利用者の行の、変えたい列だけを持つ。
 type userRow struct {
 	Email           pgtype.Text
 	Password        pgtype.Text
@@ -46,7 +43,6 @@ type userRow struct {
 	PendingEmail    pgtype.Text
 }
 
-// insertUser は、利用者の行と、providers の名前の連携と、役割 USER を足し、利用者の ID を返す。
 // メールアドレスは、ほかのテストの行と重ならない値にする。
 func insertUser(t *testing.T, row userRow, providers ...string) uuid.UUID {
 	t.Helper()
@@ -87,7 +83,6 @@ func insertUser(t *testing.T, row userRow, providers ...string) uuid.UUID {
 	return id
 }
 
-// loadUser は、利用者 id の行と連携と役割を読む。
 func loadUser(t *testing.T, id uuid.UUID) auth.StoredUser {
 	t.Helper()
 	u, err := auth.LoadUser(t.Context(), sqlcgen.New(testPool), id, errors.New("利用者が居ない"))
@@ -97,7 +92,6 @@ func loadUser(t *testing.T, id uuid.UUID) auth.StoredUser {
 	return u
 }
 
-// providerNames は、利用者の連携の名前を、名前の順に並べて返す。
 func providerNames(u auth.StoredUser) []string {
 	names := make([]string, 0, len(u.Providers))
 	for _, p := range u.Providers {
@@ -107,13 +101,11 @@ func providerNames(u auth.StoredUser) []string {
 	return names
 }
 
-// providerService は、テストの Postgres につなぎ、今の時刻を testNow にした Service を作る。
 func providerService() *Service {
 	now := func() time.Time { return testNow }
 	return New(Deps{Pool: testPool, Auth: auth.New(auth.Deps{Pool: testPool, Now: now}), Now: now})
 }
 
-// wantFieldError は、err が、項目 authProviders に文言 message だけを持つ 400 の入力の誤りかを確かめる。
 func wantFieldError(t *testing.T, err error, message string) {
 	t.Helper()
 	var e *auth.Error
@@ -126,7 +118,6 @@ func wantFieldError(t *testing.T, err error, message string) {
 	}
 }
 
-// wantUnchanged は、利用者 id の行と連携と役割が before から変わっていないかを確かめる。
 func wantUnchanged(t *testing.T, id uuid.UUID, before auth.StoredUser) {
 	t.Helper()
 	after := loadUser(t, id)
@@ -228,7 +219,6 @@ func TestRemoveAuthProvider_Success(t *testing.T) {
 		if len(after.Providers) != 0 {
 			t.Errorf("残った連携 = %v、期待 = なし", providerNames(after))
 		}
-		// updated_at だけが今の時刻になり、ほかの列と役割は変わらない
 		want := before
 		want.Row.UpdatedAt = dbWallClock(testNow)
 		want.Providers = after.Providers

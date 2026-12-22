@@ -3,9 +3,6 @@ import { Box, Typography } from "@mui/material";
 
 import { Button } from "@/components/ui";
 
-/**
- * 404
- */
 type NotFoundProps = {
     variant?: "page" | "content";
 };

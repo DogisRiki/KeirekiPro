@@ -40,12 +40,11 @@ const renderDropZone = () => {
 
 const dragState = () => screen.getByTestId("drag-state");
 
-/** ファイルを落とす */
 const dropFiles = (files: File[]) => {
     fireEvent.drop(dropZone(), { dataTransfer: { files, types: ["Files"] } });
 };
 
-/** ファイルを要素の上へドラッグする。ドラッグの間、ブラウザはファイルの種類だけを渡す */
+/** ドラッグの間、ブラウザはファイルの種類だけを渡す */
 const dragEnter = (target: Element, types: string[]) => {
     const items = types.map((type) => ({ kind: "file", type }));
     fireEvent.dragEnter(target, { dataTransfer: { items, types: ["Files"] } });
@@ -70,7 +69,6 @@ describe("FileDropZone", () => {
         expect(hiddenFileInput()).toHaveAttribute("tabindex", "-1");
         expect(hiddenFileInput()).toHaveStyle({ position: "absolute", width: "1px", height: "1px" });
 
-        // 欄の中のボタンを押しても開かない
         await user.click(screen.getByRole("button", { name: "中のボタン" }));
 
         expect(openDialog).toHaveBeenCalledTimes(1);
@@ -88,7 +86,6 @@ describe("FileDropZone", () => {
         expect(fireEvent.keyDown(dropZone(), { key: " " })).toBe(false);
         expect(openDialog).toHaveBeenCalledTimes(2);
 
-        // ほかのキーと、欄の中のボタンで押したキーでは開かない
         expect(fireEvent.keyDown(dropZone(), { key: "a" })).toBe(true);
         expect(fireEvent.keyDown(screen.getByRole("button", { name: "中のボタン" }), { key: "Enter" })).toBe(true);
         expect(openDialog).toHaveBeenCalledTimes(2);
@@ -150,7 +147,6 @@ describe("FileDropZone", () => {
         const { onFile, onReject } = renderDropZone();
 
         dropFiles([createFile(".DS_Store", ""), createFile("backup.json"), createFile("Thumbs.db", "")]);
-        // 数に入れないファイルだけを落としたときは、何も受け取らない
         dropFiles([createFile("Thumbs.db", "")]);
 
         expect(onFile).toHaveBeenCalledTimes(1);
@@ -184,7 +180,6 @@ describe("FileDropZone", () => {
         dragEnter(dropZone(), [""]);
         expect(dragState()).toHaveTextContent("active=true reject=false");
 
-        // 2つ以上のファイルは受け付けない
         dragEnter(dropZone(), ["application/json", "application/json"]);
         expect(dragState()).toHaveTextContent("active=true reject=true");
 

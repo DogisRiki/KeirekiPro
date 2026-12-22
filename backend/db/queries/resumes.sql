@@ -1,13 +1,8 @@
--- 経歴書の操作が読み書きする問い合わせ。
--- Java 版が書いた行も、同じ表の同じ列から読み書きする。
 -- 書くときは、操作ごとに、変わる行だけを書く。書く問い合わせは、呼ぶ側が1つのトランザクションの中で呼ぶ。
 -- 日時と日付は、呼ぶ側が日本の時刻と日本の日付で渡す。
 -- 6つの欄の項目の並べ方は指定しない。呼ぶ側が並べる。
 -- 項目を書き換えて消す問い合わせは、項目の ID と経歴書の ID を組で指定し、別の経歴書の項目を書き換えない。
 
--- 経歴書
-
--- 利用者の経歴書を、作成の日時の順に読む。
 -- name: ListResumesByUserID :many
 SELECT
     id,
@@ -25,7 +20,6 @@ WHERE
 ORDER BY
     created_at;
 
--- 利用者の経歴書を1件読む。ほかの利用者の経歴書は読まない。
 -- name: GetResume :one
 SELECT
     id,
@@ -42,7 +36,7 @@ WHERE
     id = $1
     AND user_id = $2;
 
--- 利用者の経歴書を1件読み、トランザクションを確定するまで、ほかのトランザクションが書き換えないように行を固定する。
+-- トランザクションを確定するまで、ほかのトランザクションが書き換えないように行を固定する。
 -- name: GetResumeForUpdate :one
 SELECT
     id,
@@ -68,7 +62,6 @@ FROM
 WHERE
     user_id = $1;
 
--- 利用者が同じ名前の経歴書を持っているかを読む。名前が完全に同じものを探す。
 -- name: ExistsResumeName :one
 SELECT
     EXISTS (
@@ -150,8 +143,6 @@ WHERE resume_id = $1;
 DELETE FROM resumes
 WHERE id = $1;
 
--- 職歴
-
 -- name: ListCareers :many
 SELECT
     id,
@@ -203,7 +194,6 @@ WHERE
     id = $1
     AND resume_id = $2;
 
--- プロジェクト
 -- 技術スタックの列は TEXT[] で、要素に NULL を含むことがある。sqlc は TEXT[] の列を Go の []string にするが、[]string は
 -- 要素の NULL を読めない。そこで、技術スタックは JSON を通して読み書きする。読むときは to_jsonb で行を JSON にし、
 -- 書くときは jsonb_populate_record で JSON を行にする。JSON の鍵は表の列の名前である。呼ぶ側は、JSON の配列の
@@ -371,7 +361,6 @@ WHERE
     id = $1
     AND resume_id = $2;
 
--- 技術スタックの行が無ければ何も書かない。
 -- name: UpdateProjectTechStacks :exec
 UPDATE
     project_tech_stacks t
@@ -429,8 +418,6 @@ WHERE
     id = $1
     AND resume_id = $2;
 
--- 資格
-
 -- name: ListCertifications :many
 SELECT
     id,
@@ -475,8 +462,6 @@ DELETE FROM certifications
 WHERE
     id = $1
     AND resume_id = $2;
-
--- ポートフォリオ
 
 -- name: ListPortfolios :many
 SELECT
@@ -529,8 +514,6 @@ WHERE
     id = $1
     AND resume_id = $2;
 
--- SNS
-
 -- name: ListSnsPlatforms :many
 SELECT
     id,
@@ -575,8 +558,6 @@ DELETE FROM sns_platforms
 WHERE
     id = $1
     AND resume_id = $2;
-
--- 自己PR
 
 -- name: ListSelfPromotions :many
 SELECT
@@ -623,6 +604,6 @@ WHERE
     id = $1
     AND resume_id = $2;
 
--- 利用者が居るかを調べる。退会すると利用者の行が消えるので、退会した利用者には false を返す。
+-- 退会すると利用者の行が消えるので、退会した利用者には false を返す。
 -- name: ExistsUser :one
 SELECT EXISTS (SELECT 1 FROM users WHERE id = $1);

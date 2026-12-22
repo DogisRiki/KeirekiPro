@@ -52,9 +52,6 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# ---------------------------------------------------------------------
-# テストの共通の準備の処理
-
 # 場合ごとのフォルダに、bare の origin と clone を作る。
 # origin の main には、保護の一覧と見張りのプログラムと、会話の設定とフックの見本を置く。
 # 決める変数: CASE_DIR ORIGIN CLONE CLONE_GIT
@@ -78,7 +75,6 @@ setup_repo() { # <場合の名前>
     git clone -q "$ORIGIN" "$CLONE" || return 1
 }
 
-# clone に worktree を足す
 add_worktree() { # <フォルダ> <ブランチ> [<始めるコミット>]
     git -C "$CLONE" worktree add -q "$1" -b "$2" ${3:+"$3"} || return 1
 }
@@ -98,7 +94,6 @@ advance_main() { # <パス> <中身> [<パス> <中身>]...
     git -C "$seed" rev-parse HEAD
 }
 
-# 外の作業フォルダの記録を、設計の「データの形」の形で書く
 write_gate_work_record() { # <記録の名前> <ブランチ> <外の作業フォルダ> <会話の作業フォルダ>
     mkdir -p "$CLONE_GIT/keirekipro-gate-work" || return 1
     perl -MJSON::PP -e '
@@ -157,9 +152,6 @@ expect_rc() { # <期待する終了コード> <説明>
         return 1
     fi
 }
-
-# ---------------------------------------------------------------------
-# パスの正規化
 
 # 同じファイルを指す書き方ごとに「正規化したパス<タブ>属する worktree」を出し、
 # 区切りと .. と . と相対のパスの違いで同じになることと、大文字と小文字の違いの扱いを、OS ごとに確かめる
@@ -220,9 +212,6 @@ t_path_norm_windows() { path_norm_case cygwin 1; }
 t_path_norm_macos() { path_norm_case darwin 1; }
 t_path_norm_linux() { path_norm_case linux 0; }
 
-# ---------------------------------------------------------------------
-# 外の作業フォルダの見分け
-
 # 見分けの結果を 1 か 0 で出す
 is_outside() { # <パス> [<cwd>]
     local code
@@ -250,37 +239,32 @@ t_outside_folder_missing_condition() {
     gw="$CLONE/.claude/worktrees/gate-work-feat"
     add_worktree "$gw" feat || return 1
 
-    # 1つ目: 外の作業フォルダの記録が無い
     r=$(is_outside "$gw") || return 1
     [ "$r" = 0 ] || { echo "記録が無いのに外の作業フォルダとして扱った"; bad=1; }
 
-    # 1つ目: 記録の folder がほかのフォルダを指す
     write_gate_work_record feat feat "$CLONE/.claude/worktrees/gate-work-other" "$CLONE" || return 1
     r=$(is_outside "$gw") || return 1
     [ "$r" = 0 ] || { echo "記録の folder が違うのに外の作業フォルダとして扱った"; bad=1; }
 
-    # 2つ目: 記録の origin_folder の .claude/worktrees/gate-work- の下に無い
     other="$CASE_DIR/elsewhere/gate-work-feat2"
     add_worktree "$other" feat2 || return 1
     write_gate_work_record feat2 feat2 "$other" "$CLONE" || return 1
     r=$(is_outside "$other") || return 1
     [ "$r" = 0 ] || { echo "gate-work- の下に無いのに外の作業フォルダとして扱った"; bad=1; }
 
-    # 3つ目: git に登録された worktree でない
     plain="$CLONE/.claude/worktrees/gate-work-plain"
     mkdir -p "$plain" || return 1
     write_gate_work_record plain plain "$plain" "$CLONE" || return 1
     r=$(is_outside "$plain") || return 1
     [ "$r" = 0 ] || { echo "git に登録されていないフォルダを外の作業フォルダとして扱った"; bad=1; }
 
-    # 4つ目: 会話の場所である(cwd と CLAUDE_PROJECT_DIR のそれぞれ)
     write_gate_work_record feat feat "$gw" "$CLONE" || return 1
     r=$(is_outside "$gw" "$gw") || return 1
     [ "$r" = 0 ] || { echo "cwd の場所を外の作業フォルダとして扱った"; bad=1; }
     r=$(G_PROJECT="$gw" is_outside "$gw") || return 1
     [ "$r" = 0 ] || { echo "CLAUDE_PROJECT_DIR の場所を外の作業フォルダとして扱った"; bad=1; }
 
-    # 4つ目: 本体のフォルダである。1つ目から3つ目の条件を満たすように、本体のフォルダが
+    # 本体のフォルダである場合。ほかの条件を満たすように、本体のフォルダが
     # <host>/.claude/worktrees/gate-work-main の形になる別の clone を作り、cwd をその clone のほかの worktree にする
     local host="$CASE_DIR/host" main_clone side
     main_clone="$host/.claude/worktrees/gate-work-main"
@@ -298,9 +282,6 @@ t_outside_folder_missing_condition() {
     [ "$bad" -eq 0 ]
 }
 
-# ---------------------------------------------------------------------
-# 見張りの記録
-
 t_records_written() {
     local rec
     setup_repo records || return 1
@@ -317,9 +298,6 @@ t_records_written() {
     grep -qx 'Read' "$rec/read-only-tools.txt" || { echo "read-only-tools.txt に Read が無い"; cat "$rec/read-only-tools.txt"; return 1; }
     grep -qx 'mcp__ccd_turn__wrap_up' "$rec/read-only-tools.txt" || { echo "read-only-tools.txt に一覧の最後の道具が無い"; return 1; }
 }
-
-# ---------------------------------------------------------------------
-# 失敗したとき
 
 # 手元の origin/main を消して、保護の一覧を読めなくする
 break_list() {
@@ -386,10 +364,6 @@ t_fail_other_events() {
     [ "$bad" -eq 0 ]
 }
 
-# ---------------------------------------------------------------------
-# 場所の点検
-
-# 見張りの記録のファイルのうち、文字を含むものがあるかを確かめる
 record_has() { # <記録の種類 places|sessions|cache> <文字>
     grep -qF -- "$2" "$CLONE_GIT/keirekipro-gate-guard/$1"/*.json 2>/dev/null
 }
@@ -403,11 +377,9 @@ t_place_base_same_passes() {
     expect_rc 0 "本体のフォルダが、もとになった main のコミットと同じ組" || bad=1
     run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
     expect_rc 0 "worktree が、もとになった main のコミットと同じ組" || bad=1
-    # 承認された結果は cache/ に控え、2回目も通る
     record_has cache "$(git -C "$CLONE" rev-parse HEAD)" || { echo "承認された結果が cache/ に無い"; bad=1; }
     run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
     expect_rc 0 "控えを使う2回目" || bad=1
-    # 控えがあっても、保護のパスのファイルの大きさが変われば比べ直して止める
     printf '#!/bin/bash\nexit 1 # changed\n' >"$wt/.claude/hooks/sample.sh"
     run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
     expect_rc 2 "控えのあとにフックを大きさの違う中身に書き換えた" || bad=1
@@ -461,9 +433,7 @@ t_place_unmerged_denied() {
     expect_err_has "$base" "止めた理由の比べた基準" || bad=1
     expect_err_has "git fetch origin" "止めた理由の戻し方" || bad=1
     expect_err_has "git merge origin/main" "止めた理由の戻し方" || bad=1
-    # 承認されていない結果は控えない
     if record_has cache "$(git -C "$wt" rev-parse HEAD)"; then echo "承認されていない結果を cache/ に控えた"; bad=1; fi
-    # コミットしていない書き換えも止まる
     git -C "$wt" reset -q --hard "$base" || return 1
     printf '{"b": 2}\n' >"$wt/.claude/settings.json"
     run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
@@ -479,12 +449,10 @@ t_place_mixed_old_untracked_denied() {
     add_worktree "$CASE_DIR/mixed" mixed || return 1
     c2=$(advance_main .claude/hooks/sample.sh 'exit 1' .claude/settings.json '{"a": 1}') || return 1
 
-    # 混ぜた組: 2つのファイルのうち1つだけをより新しい main のコミットにする
     git -C "$CASE_DIR/mixed" checkout -q origin/main -- .claude/hooks/sample.sh || return 1
     run_guard PreToolUse "$(hook_input "$CASE_DIR/mixed" Bash command 'echo hi')"
     expect_rc 2 "2つの main のコミットを混ぜた組" || bad=1
 
-    # 古い組: より新しい main のコミットから作った worktree に、古い main のコミットのファイルを取り出す
     wt="$CASE_DIR/old"
     add_worktree "$wt" old origin/main || return 1
     git -C "$wt" checkout -q "$c1" -- .claude/hooks/sample.sh .claude/settings.json || return 1
@@ -492,7 +460,6 @@ t_place_mixed_old_untracked_denied() {
     expect_rc 2 "もとになった main のコミットより古い組" || bad=1
     expect_err_has "$c2" "止めた理由の比べた基準" || bad=1
 
-    # 古い組: 場所の記録の base より古いコミットにブランチを戻す
     wt="$CASE_DIR/reset"
     add_worktree "$wt" reset origin/main || return 1
     run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
@@ -501,7 +468,6 @@ t_place_mixed_old_untracked_denied() {
     run_guard PreToolUse "$(hook_input "$wt" Bash command 'echo hi')"
     expect_rc 2 "場所の記録の base より古い組" || bad=1
 
-    # まだ追われていないフックのファイル
     wt="$CASE_DIR/untracked"
     add_worktree "$wt" untracked origin/main || return 1
     printf '#!/bin/bash\nexit 0\n' >"$wt/.claude/hooks/new.sh"
@@ -624,9 +590,6 @@ t_place_keeps_original_case() {
     [ "$bad" -eq 0 ]
 }
 
-# ---------------------------------------------------------------------
-# 書き換えの点検
-
 t_write_file_tools_denied() {
     local wt place bad=0 back
     setup_repo write-deny || return 1
@@ -646,7 +609,6 @@ t_write_file_tools_denied() {
         run_guard PreToolUse "$(hook_input "$place" Write file_path "$place/.claude/scripts/usage/usage.sh" content x)"
         expect_rc 2 "Write で $place のフックが動かすプログラム" || bad=1
     done
-    # 相対のパスと、\ の区切りと、.. を含むパスも止まる
     run_guard PreToolUse "$(hook_input "$wt" Edit file_path .claude/settings.json old_string a new_string b)"
     expect_rc 2 "cwd からの相対のパス" || bad=1
     back=$(printf '%s' "$wt/.claude/hooks/sample.sh" | tr '/' "\\\\")
@@ -654,7 +616,6 @@ t_write_file_tools_denied() {
     expect_rc 2 "\\ の区切りのパス" || bad=1
     run_guard PreToolUse "$(hook_input "$wt" Write file_path "$wt/docs/../.claude/hooks/sample.sh" content x)"
     expect_rc 2 ".. を含むパス" || bad=1
-    # 保護のパスでないファイルは通る
     run_guard PreToolUse "$(hook_input "$wt" Edit file_path "$wt/README.md" old_string a new_string b)"
     expect_rc 0 "保護のパスでない README.md" || bad=1
     run_guard PreToolUse "$(hook_input "$wt" Write file_path "$wt/.claude/skills/x/SKILL.md" content x)"
@@ -700,7 +661,6 @@ t_write_launcher_dir_denied() {
     [ "$bad" -eq 0 ]
 }
 
-# そのほかの道具の入力の JSON を出す。tool_input は {"args": {"items": [<値>]}} の入れ子にする
 nested_input() { # <cwd> <ツールの名前> <値>
     perl -MJSON::PP -e '
         my ($cwd, $tool, $v) = @ARGV;
@@ -747,15 +707,14 @@ t_write_message_tools() {
         run_guard PreToolUse "$(nested_input "$wt" "$tool" "$text")"
         expect_rc 0 "文を渡すだけの道具 $tool の文に保護のパスの絶対のパス" || bad=1
     done
-    # 渡した文を受けた補助の会話の書き換えは、今までどおり止まる
+    # 渡した文を受けた補助の会話の書き換えは止まる
     run_guard PreToolUse "$(hook_input "$wt" Write file_path "$wt/.claude/hooks/a.sh" content x)"
     expect_rc 2 "補助の会話の Write" || bad=1
-    # 文の中のコマンドを動かす道具は、今までどおり止まる
+    # 文の中のコマンドを動かす道具は止まる
     for tool in Monitor Workflow Skill; do
         run_guard PreToolUse "$(nested_input "$wt" "$tool" "$text")"
         expect_rc 2 "コマンドを動かしうる道具 $tool の文に保護のパスの絶対のパス" || bad=1
     done
-    # 承認されていない中身の場所があるときは、文を渡すだけの道具も止まる
     echo changed >>"$wt/.claude/settings.json"
     run_guard PreToolUse "$(nested_input "$wt" Agent "README.md を読む")"
     expect_rc 2 "承認されていない中身の場所があるときの Agent" || bad=1
@@ -959,7 +918,6 @@ script -qc 'cp x .claude/settings.json' /dev/null
 cd .claude/hooks && ln -s /tmp/a.sh
 cd frontend && cp --parents .claude/settings.json ..
 EOF
-    # 改行で区切ったコマンドとヒアドキュメントも追う
     cmd_expect Bash 2 "$wt" "$(printf 'echo a\ncp x .claude/settings.json')" || bad=1
     cmd_expect Bash 2 "$wt" "$(printf 'cat > .claude/settings.json <<%s\n{}\n%s' "'X'" X)" || bad=1
     cmd_expect Bash 2 "$wt" "$(printf 'bash <<X\ncp x .claude/settings.json\nX')" || bad=1
@@ -1001,7 +959,6 @@ cd docs && cp x settings.json
 cd \$HOME && cp x .claude/settings.json
 cd .claude && cd \$X && cp x settings.json
 EOF
-    # PowerShell の cd と Set-Location と Push-Location も追う
     cmd_expect PowerShell 2 "$wt" 'cd .claude; "x" > settings.json' || bad=1
     cmd_expect PowerShell 2 "$wt" 'Set-Location -Path .claude\hooks; Set-Content -Path ..\settings.json -Value x' || bad=1
     cmd_expect PowerShell 2 "$wt" 'Push-Location .claude; Copy-Item x settings.json' || bad=1
@@ -1276,9 +1233,6 @@ t_bash_outside_folder_passes() {
     [ "$bad" -eq 0 ]
 }
 
-# ---------------------------------------------------------------------
-# git の決まり
-
 # git のコマンドを渡し、終了コードを確かめる。止まるときは、git の決まりが止めた理由が出ることも確かめる
 git_expect() { # <Bash|PowerShell> <期待する終了コード> <cwd> <コマンド>
     run_guard PreToolUse "$(hook_input "$3" "$1" command "$4")"
@@ -1308,7 +1262,6 @@ setup_git_old() { # <場合の名前>
     add_worktree "$NEW_WT" new origin/main || return 1
 }
 
-# worktree のファイルを書き換えてコミットする
 commit_in() { # <フォルダ> <パス> <中身>
     printf '%s\n' "$3" >"$1/$2" || return 1
     git -C "$1" add -- "$2" || return 1
@@ -1354,7 +1307,6 @@ t_git_goto_old_denied() {
     git_expect Bash 0 "$NEW_WT" 'git switch -c x' || bad=1
     git_expect Bash 0 "$NEW_WT" 'git reset --hard origin/main' || bad=1
     git_expect Bash 0 "$NEW_WT" "git reset --soft $OLD_C" || bad=1
-    # main を取り込んだあとの同じブランチは通る
     git -C "$OLD_WT" merge -q --no-edit origin/main || return 1
     git_expect Bash 0 "$NEW_WT" 'git switch old' || bad=1
     git_expect Bash 0 "$NEW_WT" 'git checkout old' || bad=1
@@ -1503,7 +1455,6 @@ t_git_merge_denied() {
     # 結果を見込めない形
     git_expect Bash 2 "$wt" 'git merge -s ours side' || bad=1
     git_expect Bash 2 "$wt" 'git merge -X theirs side' || bad=1
-    # origin/main を取り込むのは通る
     git_expect Bash 0 "$wt" 'git merge origin/main' || bad=1
     git_expect Bash 0 "$wt" 'git merge --ff-only origin/main' || bad=1
     git_expect Bash 0 "$wt" 'git merge --no-edit origin/main' || bad=1
@@ -1620,7 +1571,6 @@ t_git_restore_while_unapproved() {
     # git fetch origin は ref を動かすので、同じコマンドで元に戻せるのは git merge origin/main だけである
     run_guard PreToolUse "$(hook_input "$old" PowerShell command 'git fetch origin; git merge origin/main~0')"
     expect_rc 2 "承認されていない場所での PowerShell の git fetch origin のあとの取り込み" || bad=1
-    # 会話の場所の作業ツリーが承認されていないとき、承認された中身に戻す git のコマンドは通る
     d="$CLONE/.claude/worktrees/d"
     add_worktree "$d" d origin/main || return 1
     printf '{"z": 9}\n' >"$d/.claude/settings.json"
@@ -1635,7 +1585,6 @@ t_git_restore_while_unapproved() {
     [ "$bad" -eq 0 ]
 }
 
-# 取り込むコミットとパッチと控えの変更が保護のパスに触れるかを見る決まり
 t_git_apply_changes_denied() {
     local side rb wt p n c qp_pl b64_pl orph up rn mw m1 rc rc2 o2 o3 pw rw gd a2 b2 d2 e2 bad=0
     setup_repo git-apply || return 1
@@ -1881,7 +1830,6 @@ PL
     [ "$bad" -eq 0 ]
 }
 
-# 保護のパスを消すか動かす rm と mv と clean と、worktree の決まり
 t_git_rm_clean_worktree() {
     local side c bad=0
     setup_repo git-rm || return 1
@@ -1929,7 +1877,6 @@ t_git_rm_clean_worktree() {
     [ "$bad" -eq 0 ]
 }
 
-# ref と設定を書くコマンド、別の場所を使わせる呼び出し、gh pr checkout、知らない別名とサブコマンド
 t_git_refs_config_unknown_denied() {
     local c bad=0
     setup_repo git-refs || return 1
@@ -1956,9 +1903,6 @@ t_git_refs_config_unknown_denied() {
     cmd_expect Bash 2 "$CLONE" 'git format-patch -1 -o .claude/hooks' || bad=1
     [ "$bad" -eq 0 ]
 }
-
-# ---------------------------------------------------------------------
-# 外の作業フォルダの流れ(本物の gate-work.sh と見張りのプログラムをつなぐ)
 
 # origin の main に本物の gate-work.sh を置き、会話の作業フォルダとして feat/gate の worktree を作る。
 # 決める変数: CONV(会話の作業フォルダ) FLOW_GW(外の作業フォルダ) MAIN_C(この時点の origin の main)
@@ -1990,7 +1934,6 @@ flow_write() { # <Edit|Write> <外の作業フォルダからの相対のパス>
     printf '%s\n' "$3" >"$FLOW_GW/$2" || return 1
 }
 
-# 外の作業フォルダを開き、保護のパスとほかのファイルを書き換えて、1つのコミットにして push する
 flow_until_push() {
     local gw='bash .claude/scripts/gate-work/gate-work.sh'
     flow_bash "$gw open" || return 1
@@ -2015,7 +1958,6 @@ t_flow_edit_commit_push_pass() {
     flow_until_push || return 1
     [ "$(git -C "$ORIGIN" log -1 --format=%s feat/gate)" = flow ] || { echo "コミットが origin のブランチに届いていない"; return 1; }
     expect_conv_old "push のあと" || return 1
-    # 同じ保護のパスでも、会話の場所への書き換えは止まる
     run_guard PreToolUse "$(hook_input "$CONV" Edit file_path "$CONV/.claude/settings.json" old_string a new_string b)"
     expect_rc 2 "会話の場所の .claude/settings.json への Edit" || return 1
 }
@@ -2058,14 +2000,12 @@ t_flow_merge_main_after_merge_passes() {
     flow_bash 'git merge -q origin/main' || return 1
     [ "$(cat "$CONV/.claude/settings.json")" = '{"new": 1}' ] || { echo "git merge origin/main が新しい会話の設定を取り込んでいない"; return 1; }
     [ -f "$CONV/.claude/hooks/added.sh" ] || { echo "git merge origin/main が新しいフックのファイルを取り込んでいない"; return 1; }
-    # 取り込んだあとの場所の点検も通る
     cmd_expect Bash 0 "$CONV" 'echo x > note.txt' || return 1
     run_guard UserPromptSubmit "$(event_input UserPromptSubmit "$CONV" prompt x)"
     expect_rc 0 "取り込んだあとの UserPromptSubmit" || return 1
     [ ! -s "$G_OUT" ] || { echo "取り込んだあとの場所の点検が理由を出した"; cat "$G_OUT"; return 1; }
 }
 
-# 性能: 保護のパスに触れない Edit の呼び出しを20回続け、キャッシュがあるときの1回の時間の平均が1秒以内であることを確かめる
 perf() {
     local i start end avg
     setup_repo perf || return 1
@@ -2083,9 +2023,6 @@ perf() {
     perl -e 'exit($ARGV[0] <= 1 ? 0 : 1)' "$avg" || { echo "1回の時間の平均が1秒を超えた"; return 1; }
 }
 
-# ---------------------------------------------------------------------
-
-# 知らない名前を選んだら、何も流さずに失敗する
 for want in ${KP_TEST_CASE:-}; do
     case "$want" in
         t_* | perf) declare -F "$want" >/dev/null && continue ;;

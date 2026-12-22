@@ -10,13 +10,10 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/authctx"
 )
 
-// loginCookieName は、ログインの状態の値を持つ Cookie の名前である。
 const loginCookieName = "accessToken"
 
-// adminRole は、/api/admin の下を使える役割の名前である。
 const adminRole = "ADMIN"
 
-// forbiddenBody は、役割の足りない要求を 403 で断るときの本文である。
 var forbiddenBody = `{"message":"` + MessageForbidden + `"}`
 
 // Identify は、Cookie accessToken のログインの状態の値を確かめ、受け付けた値の利用者と、値の役割のうち利用者が今も持つ役割を context に入れて次に渡す、
@@ -63,7 +60,6 @@ func RequireLogin() func(http.Handler) http.Handler {
 				return
 			}
 			if _, ok := authctx.UserID(r.Context()); !ok {
-				// 本文の無い 401 で答える。
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
@@ -78,9 +74,7 @@ func RequireLogin() func(http.Handler) http.Handler {
 	}
 }
 
-// isPublic は、要求をログイン無しで通すかを返す。OPTIONS の要求と、/api/auth と /api/public と /actuator と
-// /swagger-ui と /v3/api-docs の下の要求と、/swagger-ui.html と /healthz への要求を通す。/healthz は Go 版の生きているかの
-// 確認である。/api/public の下は、ログインしていない人に出すお知らせである。
+// /healthz は、生きているかの確認である。/api/public の下は、ログインしていない人に出すお知らせである。
 func isPublic(r *http.Request) bool {
 	if r.Method == http.MethodOptions {
 		return true
@@ -90,7 +84,6 @@ func isPublic(r *http.Request) bool {
 		p == "/swagger-ui.html" || p == "/healthz"
 }
 
-// under は、経路 p が base そのものか base の下にあるかを返す。base に続く文字が / の経路だけを下とみなす。
 func under(p, base string) bool {
 	return p == base || strings.HasPrefix(p, base+"/")
 }

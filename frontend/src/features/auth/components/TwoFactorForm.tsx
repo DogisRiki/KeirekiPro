@@ -11,9 +11,6 @@ export interface TwoFactorFormProps {
     loading?: boolean;
 }
 
-/**
- * 二段階認証フォーム
- */
 export const TwoFactorForm = ({ code, onCodeChange, onSubmit, loading = false }: TwoFactorFormProps) => {
     const { errors } = useErrorMessageStore();
 

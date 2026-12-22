@@ -396,7 +396,6 @@ check "$T" 2 "$WORK/addtest" 'gh issue create --title t --body b' \
     'kind/test: テスト用の種類(場所のラベル: 要る)' '選ぶときの決まり: テストのときだけ付ける'
 check "$T" 2 "$WORK/bugnoarea" 'gh issue create --title t --body b' \
     'kind/bug: 今ある機能が本来の動きをしていないので、本来の動きに直す(場所のラベル: 要らない)'
-# そのほかのラベルは一覧に出さない
 err=$(input 'gh issue create --title t --body b' "$M" | run_hook 2>&1 >/dev/null)
 case "$err" in
     *blocked*)

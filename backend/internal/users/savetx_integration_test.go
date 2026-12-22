@@ -55,7 +55,7 @@ func wantSaveFailed(t *testing.T, err error) {
 	}
 }
 
-// 利用者の行を書く途中で失敗したときは、利用者の行も、連携と役割の行も、保存の前のまま残ることを確かめる(Issue #971)。
+// 利用者の行を書く途中で失敗したときは、利用者の行も、連携と役割の行も、保存の前のまま残ることを確かめる。
 func TestUpdateUserInfo_SaveFailsKeepsUser(t *testing.T) {
 	s := userInfoService(t)
 	id := verifiedUser(t)

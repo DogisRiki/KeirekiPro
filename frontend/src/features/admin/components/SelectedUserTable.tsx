@@ -16,21 +16,17 @@ import { useState } from "react";
 import { Button } from "@/components/ui";
 import type { DraftSelectedUser } from "@/features/admin";
 
-/** 表の1ページに出す人数 */
 const PAGE_SIZE = 10;
 
 interface SelectedUserTableProps {
-    /** 選んだ利用者。選んだ順に並ぶ */
+    /** 選んだ順に並ぶ */
     users: DraftSelectedUser[];
-    /** 1人を外す */
     onRemove: (userId: string) => void;
-    /** すべて外す */
     onClear: () => void;
 }
 
 /**
- * 送り先に選んだ利用者の表
- * ユーザー名とメールアドレスを10人ずつ出す。選んだ利用者は書きかけに持つので、ページの切り替えで API を呼ばない
+ * 選んだ利用者は書きかけに持つので、ページの切り替えで API を呼ばない
  */
 export const SelectedUserTable = ({ users, onRemove, onClear }: SelectedUserTableProps) => {
     const [page, setPage] = useState(1);

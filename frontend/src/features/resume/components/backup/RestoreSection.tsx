@@ -8,51 +8,33 @@ import { useState } from "react";
 import { Button, type FileDragState, FileDropZone } from "@/components/ui";
 import { useRestoreResume } from "@/features/resume";
 
-/**
- * リストアセクション
- */
 export const RestoreSection = () => {
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [fileError, setFileError] = useState<string | null>(null);
     const restoreMutation = useRestoreResume();
 
-    /**
-     * JSON のファイルを1つ受け付けたときのハンドラー
-     */
     const handleFile = (file: File) => {
         setFileError(null);
         setSelectedFile(file);
     };
 
-    /**
-     * ファイルを受け付けなかったときのハンドラー
-     */
     const handleReject = () => {
         setFileError("JSONファイルのみ選択可能です。");
         setSelectedFile(null);
     };
 
-    /**
-     * ファイル選択解除
-     */
     const handleClearFile = (e: React.MouseEvent) => {
         e.stopPropagation();
         setSelectedFile(null);
         setFileError(null);
     };
 
-    /**
-     * リストアボタン押下時のハンドラー
-     */
     const handleRestore = () => {
         if (selectedFile) {
             restoreMutation.mutate(selectedFile);
         }
     };
 
-    /**
-     * ドロップゾーンの枠線色を決定
-     */
     const getBorderColor = ({ isDragActive, isDragReject }: FileDragState) => {
         if (isDragReject || fileError) return "error.main";
         if (isDragActive) return "primary.main";
@@ -60,9 +42,6 @@ export const RestoreSection = () => {
         return "grey.400";
     };
 
-    /**
-     * ドロップゾーンの背景色を決定
-     */
     const getBgColor = ({ isDragActive, isDragReject }: FileDragState) => {
         if (isDragReject || fileError) return "error.lighter";
         if (isDragActive) return "action.hover";
@@ -145,7 +124,6 @@ export const RestoreSection = () => {
                         )
                     }
                 </FileDropZone>
-                {/* 選べなかった理由 */}
                 {fileError && (
                     <Typography role="alert" variant="body2" color="error">
                         {fileError}

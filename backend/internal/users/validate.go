@@ -5,8 +5,7 @@ import "github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 // 要求の検査の値である。認証のパッケージの値と同じだが、公開されていないので、ここに写す。
 const (
 	// phraseMinLength は、パスワードの UTF-16 で数えた長さの下限である。
-	phraseMinLength = 8
-	// phraseMaxUTF8Bytes は、パスワードの UTF-8 で数えたバイト数の上限である。
+	phraseMinLength    = 8
 	phraseMaxUTF8Bytes = 72
 	// emailMaxLength は、メールアドレスの UTF-16 で数えた長さの上限である。
 	emailMaxLength = 255

@@ -60,10 +60,8 @@ const (
 	bodyMaxLength    = 10000
 )
 
-// filterDateLayout は、日付の値を持つ条件の値の形である。
 const filterDateLayout = "2006-01-02"
 
-// japanZone は、送る日を決める日本時間である。
 var japanZone = time.FixedZone("Asia/Tokyo", 9*60*60)
 
 // 入力の誤りのときに、応答の本文の errors に書く文言である。画面は、この文言をそのまま欄の下に出す。
@@ -91,14 +89,12 @@ const (
 	msgFilterValueNotRequired = "この絞り込み条件には値を指定できません。"
 )
 
-// fieldErrors は、欄の名前ごとの文言を集める。
 type fieldErrors map[string][]string
 
 func (f fieldErrors) add(field, message string) {
 	f[field] = append(f[field], message)
 }
 
-// validateInput は、送信の入力 in を確認の決まりで確かめる。決まりに外れた欄があれば、欄の名前ごとの文言を持つ 400 を返す。
 // 選んだ利用者が今いるかどうかは、データベースを読む送信の作成で確かめる。
 func (s *Service) validateInput(in Input) *Error {
 	errs := fieldErrors{}
@@ -160,7 +156,6 @@ func (s *Service) validateInput(in Input) *Error {
 	return nil
 }
 
-// validateAudience は、送り先の決め方の入力 a を確かめ、誤りを errs に足す。
 func (s *Service) validateAudience(a AudienceInput, errs fieldErrors) {
 	switch a.Type {
 	case AudienceAll:
@@ -201,7 +196,6 @@ func filterValueError(f Filter, value string) string {
 	return ""
 }
 
-// validateText は、欄 field の文 text が空でなく max 文字以内で、一覧に無い差し込みの文字列を含まないことを確かめる。
 // 空白だけの文は空として扱う。
 func validateText(errs fieldErrors, r Renderer, field, text string, maxLength int, required, tooLong string) {
 	switch {

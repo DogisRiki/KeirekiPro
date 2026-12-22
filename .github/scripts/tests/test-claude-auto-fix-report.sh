@@ -164,7 +164,6 @@ exit 1
 EOF
 chmod +x "$BIN/gh"
 
-# --- 場合ごとの準備
 new_case() {
     CAP="$WORK/cap-$1"
     mkdir -p "$CAP"

@@ -192,7 +192,7 @@ func copyEntries(r *Resume, src Resume) {
 	sortEntries(r)
 }
 
-// withNewIDs は、項目の並びを写し、写した項目のそれぞれに新しい ID を付ける。並びが空でも nil にしない。
+// 並びが空でも nil にしない。
 func withNewIDs[E any](entries []E, id func(*E) *uuid.UUID) []E {
 	out := append(make([]E, 0, len(entries)), entries...)
 	for i := range out {
@@ -343,7 +343,6 @@ func (s *Service) deleteEntry(ctx context.Context, userID uuid.UUID, resumeID, i
 	return err
 }
 
-// requestPeriod は、要求の開始と終了の年月と継続中の値から期間を作り、期間の決まりを検査する。
 func requestPeriod(start, end jsonYearMonth, active bool) (Period, *auth.Error) {
 	p := Period{StartDate: start.Value, Active: active}
 	if end.Present {
@@ -446,7 +445,6 @@ func (req projectRequest) project(id uuid.UUID) (Project, *auth.Error) {
 	}, nil
 }
 
-// techStack は、要求の本文の35の小分類の並びを、技術スタックの形にまとめる。
 func (req projectRequest) techStack() TechStack {
 	return TechStack{
 		Frontend: FrontendStacks[*string]{

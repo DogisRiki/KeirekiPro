@@ -23,7 +23,7 @@ COPY terraform/.tflint.hcl /root/.tflint.hcl
 # そのため、CI は自動で付くトークンを github_token の名前で渡し、ログインして問い合わせる
 # (https://github.com/terraform-linters/tflint/blob/master/docs/user-guide/plugins.md の Avoiding rate limiting)。
 # トークンはこの RUN の間だけ環境変数に入り、イメージには残らない。トークンを渡さない手元の
-# compose のビルドでは、環境変数が空になり、tflint はこれまでどおりログインせずに問い合わせる。
+# compose のビルドでは、環境変数が空になり、tflint はログインせずに問い合わせる。
 RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN tflint --init --config /root/.tflint.hcl
 
 ENTRYPOINT []

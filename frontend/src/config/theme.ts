@@ -1,12 +1,6 @@
 import { createTheme } from "@mui/material";
 
-/**
- * メインカラー
- */
 const mainColor = "#2C3E50" as const;
-/**
- * バックグランドカラー
- */
 const BgColor = "#F5F5F5" as const;
 
 const baseTheme = {
@@ -15,9 +9,6 @@ const baseTheme = {
     },
 };
 
-/**
- * デフォルトテーマ
- */
 export const lightTheme = createTheme({
     ...baseTheme,
     palette: {
@@ -81,9 +72,6 @@ export const lightTheme = createTheme({
     },
 });
 
-/**
- * ダークモード用テーマ
- */
 export const darkTheme = createTheme({
     ...baseTheme,
     palette: {

@@ -79,7 +79,6 @@ describe("useAnnouncementDraftStore", () => {
             important: true,
         });
 
-        // replaceDraft は、新しい書きかけに渡した欄を重ねたものに置き換える
         actions().replaceDraft({ purpose: "SERVICE_END", noticeTitleTouched: true });
         expect(draft()).toEqual({ ...initialAnnouncementDraft, purpose: "SERVICE_END", noticeTitleTouched: true });
 

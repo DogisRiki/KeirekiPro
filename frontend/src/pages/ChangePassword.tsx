@@ -3,9 +3,6 @@ import { Box, Typography } from "@mui/material";
 import { Headline } from "@/components/ui";
 import { ChangePasswordContainer } from "@/features/user";
 
-/**
- * パスワード変更画面
- */
 export const ChangePassword = () => {
     return (
         <Box sx={{ maxWidth: 600, mx: "auto", py: 4 }}>

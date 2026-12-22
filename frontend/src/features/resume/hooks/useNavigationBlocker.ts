@@ -5,27 +5,19 @@ import { useBlocker } from "react-router";
 import { useResumeStore } from "@/features/resume";
 import { useLeaveGuardStore, useUserAuthStore } from "@/stores";
 
-/**
- * 離脱防止フックの戻り値
- */
 interface UseNavigationBlockerReturn {
-    /** 離脱確認ダイアログを表示するためのprops */
     dialogProps: {
         open: boolean;
         onClose: (confirmed: boolean) => void;
     };
 }
 
-/**
- * 未保存の変更がある場合に離脱を防止するカスタムフック
- */
 export const useNavigationBlocker = (): UseNavigationBlockerReturn => {
     const isDirty = useResumeStore((state) => state.isDirty);
     const setConfirmLeave = useLeaveGuardStore((state) => state.setConfirmLeave);
     // 画面の移動を伴わない操作(ログアウトなど)の確かめの答えを返す関数
     const [resolveLeave, setResolveLeave] = useState<((confirmed: boolean) => void) | null>(null);
 
-    // React Router内のナビゲーションをブロック
     const shouldBlock = useCallback<BlockerFunction>(
         ({ currentLocation, nextLocation }) => {
             if (currentLocation.pathname === nextLocation.pathname) {
@@ -49,7 +41,6 @@ export const useNavigationBlocker = (): UseNavigationBlockerReturn => {
         return () => setConfirmLeave(null);
     }, [isDirty, setConfirmLeave]);
 
-    // ブラウザのbeforeunloadイベント
     useEffect(() => {
         const handleBeforeUnload = (event: BeforeUnloadEvent) => {
             // ログインが終わって編集中のデータを消したときは、描き直す前でも止めない

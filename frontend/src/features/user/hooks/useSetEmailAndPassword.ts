@@ -8,10 +8,6 @@ import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
 import { toUser } from "@/utils";
 
-/**
- * メールアドレス+パスワード設定フック
- * @returns メールアドレス+パスワード設定ミューテーション
- */
 export const useSetEmailAndPassword = () => {
     const navigate = useNavigate();
     const { clearErrors } = useErrorMessageStore();
@@ -30,7 +26,7 @@ export const useSetEmailAndPassword = () => {
                 ? "確認のメールを送りました。\nメールの中の確認のリンクを押すまで、メールアドレスは設定待ちです。"
                 : "パスワードを設定しました。";
             setNotification(message, "success");
-            patchUser(toUser(response.data)); // ストアを反映
+            patchUser(toUser(response.data));
             navigate(paths.user, { replace: true });
         },
     });

@@ -2,24 +2,12 @@ import type { Resume, SectionName } from "@/features/resume";
 import { createStore } from "@/lib/store";
 import { onUserSessionEnd } from "@/stores";
 
-/**
- * Resume型から配列を持つプロパティのみを抽出
- */
 type ResumeArrayKeys = "careers" | "projects" | "certifications" | "portfolios" | "snsPlatforms" | "selfPromotions";
 
-/**
- * リスト型セクション名（エントリーを持つセクション）
- */
 type ListSectionName = Exclude<SectionName, "basicInfo">;
 
-/**
- * セクションごとのアクティブエントリーID
- */
 type ActiveEntryIdsBySection = Record<ListSectionName, string | null>;
 
-/**
- * アクティブエントリーIDの初期値
- */
 const initialActiveEntryIdsBySection: ActiveEntryIdsBySection = {
     career: null,
     project: null,
@@ -29,16 +17,10 @@ const initialActiveEntryIdsBySection: ActiveEntryIdsBySection = {
     selfPromotion: null,
 };
 
-/**
- * フィールドエラーの型
- */
 type FieldErrors = {
     [field: string]: string[];
 };
 
-/**
- * エントリーIDごとのエラー
- */
 type ErrorsByEntryId = {
     [entryId: string]: FieldErrors;
 };
@@ -48,25 +30,16 @@ type ErrorsByEntryId = {
  */
 export const BASIC_INFO_ENTRY_ID = "__basicInfo__";
 
-/**
- * 未保存のエントリーIDの集合と、未保存の変更があるかどうかを、そろえて返す
- */
 const withDirtyEntryIds = (dirtyEntryIds: Set<string>) => ({ dirtyEntryIds, isDirty: dirtyEntryIds.size > 0 });
 
-/**
- * ストアの型
- */
 interface ResumeStoreState {
-    // 現在のセクション
     activeSection: SectionName;
 
-    // セクションごとの選択されているエントリーID
     activeEntryIdsBySection: ActiveEntryIdsBySection;
 
     // 現在のセクションのアクティブエントリーID（派生値として取得）
     activeEntryId: string | null;
 
-    // 職務経歴書全体のデータ
     resume: Resume | null;
 
     // 未保存の変更があるかどうか(dirtyEntryIdsが空でないとき真)
@@ -75,10 +48,8 @@ interface ResumeStoreState {
     // 編集されたエントリーIDのSet(基本情報はBASIC_INFO_ENTRY_ID)
     dirtyEntryIds: Set<string>;
 
-    // エントリーIDごとのバリデーションエラー
     errorsByEntryId: ErrorsByEntryId;
 
-    // アクション
     setActiveSection: (section: SectionName) => void;
     setActiveEntryId: (entryId: string | null) => void;
     setResume: (resume: Resume) => void;
@@ -97,16 +68,12 @@ interface ResumeStoreState {
     addDirtyEntryId: (entryId: string) => void;
     removeDirtyEntryId: (entryId: string) => void;
     clearDirtyEntryIds: (entryIds: string[]) => void;
-    // エラー管理アクション
     setEntryErrors: (entryId: string, errors: FieldErrors) => void;
     clearEntryErrors: (entryId: string) => void;
     clearAllEntryErrors: () => void;
     getEntryErrors: (entryId: string) => FieldErrors;
 }
 
-/**
- * 現在のセクションのアクティブエントリーIDを取得するヘルパー
- */
 const getActiveEntryId = (
     activeSection: SectionName,
     activeEntryIdsBySection: ActiveEntryIdsBySection,
@@ -117,11 +84,7 @@ const getActiveEntryId = (
     return activeEntryIdsBySection[activeSection];
 };
 
-/**
- * 職務経歴書を管理するストア
- */
 export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
-    // 初期状態
     activeSection: "basicInfo",
     activeEntryIdsBySection: { ...initialActiveEntryIdsBySection },
     activeEntryId: null,
@@ -130,14 +93,12 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
     dirtyEntryIds: new Set(),
     errorsByEntryId: {},
 
-    // アクション: セクションの切り替え
     setActiveSection: (section) =>
         set((state) => ({
             activeSection: section,
             activeEntryId: getActiveEntryId(section, state.activeEntryIdsBySection),
         })),
 
-    // アクション: エントリーIDの設定（現在のセクションに対して設定）
     setActiveEntryId: (entryId) =>
         set((state) => {
             const { activeSection } = state;
@@ -153,10 +114,9 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             };
         }),
 
-    // アクション: 職務経歴書全体の設定（保存成功時に使用、isDirtyをfalseに）
     setResume: (resume) => set({ resume, isDirty: false }),
 
-    // アクション: 職務経歴書の初期化（画面初期表示時に使用、activeSection/activeEntryIdもリセット）
+    // 画面初期表示時に使用
     initializeResume: (resume) =>
         set({
             resume,
@@ -168,7 +128,7 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             errorsByEntryId: {},
         }),
 
-    // アクション: サーバーの最新データで同期（現在のセクションは維持）
+    // サーバーの最新データで同期（現在のセクションは維持）
     syncResumeFromServer: (resume) =>
         set((state) => {
             const nextActiveEntryIdsBySection: ActiveEntryIdsBySection = {
@@ -205,20 +165,19 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             };
         }),
 
-    // アクション: 基本情報の部分更新（基本情報を未保存にする）
+    // 基本情報の部分更新（基本情報を未保存にする）
     updateResume: (patch) =>
         set((state) => ({
             resume: state.resume ? { ...state.resume, ...patch } : null,
             ...withDirtyEntryIds(new Set(state.dirtyEntryIds).add(BASIC_INFO_ENTRY_ID)),
         })),
 
-    // アクション: サーバーからのレスポンスで職務経歴書を部分更新（isDirtyは変更しない）
+    // サーバーからのレスポンスで職務経歴書を部分更新（isDirtyは変更しない）
     updateResumeFromServer: (patch) =>
         set((state) => ({
             resume: state.resume ? { ...state.resume, ...patch } : null,
         })),
 
-    // アクション: セクションデータの更新（変更時はdirtyをtrueに、新規エントリーをdirtyEntryIdsに追加）
     updateSection: (section, data) =>
         set((state) => {
             const currentIds = new Set(state.resume?.[section]?.map((item) => item.id) ?? []);
@@ -237,7 +196,6 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             };
         }),
 
-    // アクション: 特定エントリーの更新（変更時はdirtyをtrueに、entryIdをdirtyEntryIdsに追加）
     updateEntry: (section, entryId, updatedData) =>
         set((state) => {
             if (!state.resume) return { resume: null };
@@ -256,7 +214,7 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             };
         }),
 
-    // アクション: 特定エントリーの削除（ストアからのみ削除）
+    // ストアからのみ削除
     removeEntry: (section, entryId) =>
         set((state) => {
             if (!state.resume) return { resume: null };
@@ -264,7 +222,6 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             const newDirtyEntryIds = new Set(state.dirtyEntryIds);
             newDirtyEntryIds.delete(entryId);
 
-            // エントリー削除時にそのエントリーのエラーもクリア
             const newErrorsByEntryId = { ...state.errorsByEntryId };
             delete newErrorsByEntryId[entryId];
 
@@ -278,7 +235,6 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             };
         }),
 
-    // アクション: ストアのクリア
     clearResume: () =>
         set({
             resume: null,
@@ -290,7 +246,6 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             errorsByEntryId: {},
         }),
 
-    // アクション: 単一のエントリーIDをdirtyEntryIdsに追加
     addDirtyEntryId: (entryId) =>
         set((state) => {
             const newDirtyEntryIds = new Set(state.dirtyEntryIds);
@@ -298,7 +253,6 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             return withDirtyEntryIds(newDirtyEntryIds);
         }),
 
-    // アクション: 単一のエントリーIDをdirtyEntryIdsから削除
     removeDirtyEntryId: (entryId) =>
         set((state) => {
             const newDirtyEntryIds = new Set(state.dirtyEntryIds);
@@ -306,7 +260,6 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             return withDirtyEntryIds(newDirtyEntryIds);
         }),
 
-    // アクション: 指定されたエントリーIDをdirtyEntryIdsから削除
     clearDirtyEntryIds: (entryIds) =>
         set((state) => {
             const newDirtyEntryIds = new Set(state.dirtyEntryIds);
@@ -314,7 +267,6 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             return withDirtyEntryIds(newDirtyEntryIds);
         }),
 
-    // アクション: 特定エントリーのエラーを設定
     setEntryErrors: (entryId, errors) =>
         set((state) => ({
             errorsByEntryId: {
@@ -323,7 +275,6 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             },
         })),
 
-    // アクション: 特定エントリーのエラーをクリア
     clearEntryErrors: (entryId) =>
         set((state) => {
             const newErrorsByEntryId = { ...state.errorsByEntryId };
@@ -331,19 +282,16 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             return { errorsByEntryId: newErrorsByEntryId };
         }),
 
-    // アクション: 全エントリーのエラーをクリア
     clearAllEntryErrors: () =>
         set({
             errorsByEntryId: {},
         }),
 
-    // ゲッター: 特定エントリーのエラーを取得
     getEntryErrors: (entryId) => {
         return get().errorsByEntryId[entryId] ?? {};
     },
 }));
 
-// ログインが終わったら、編集中の職務経歴書を消す
 onUserSessionEnd(() => {
     useResumeStore.getState().clearResume();
 });

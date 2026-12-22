@@ -21,10 +21,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// deleteTestPassword は、退会のテストの利用者がログインに使う文字列である。
 const deleteTestPassword = "Passw0rd123"
 
-// deleteEnv は、退会のテストの部品の束である。
 type deleteEnv struct {
 	users  *Service
 	auth   *auth.Service
@@ -32,8 +30,6 @@ type deleteEnv struct {
 	redis  redis.UniversalClient
 }
 
-// newDeleteEnv は、テストの Postgres と Valkey と偽の SES と、画像の置き場所 store につなぎ、今の時刻を testNow にした部品を作る。
-// ログインの状態の値とログインを続けるための値には、1時間の有効な時間を付ける。
 func newDeleteEnv(t *testing.T, store S3Client) deleteEnv {
 	t.Helper()
 	templates, err := backend.MailTemplates()
@@ -91,7 +87,6 @@ var accountTables = []struct {
 	{"users", "SELECT count(*) FROM users WHERE id = $1::uuid", func(a accountRows) uuid.UUID { return a.user }},
 }
 
-// insertAccountRows は、利用者 user の職務経歴書と、その下の7つの表の行を1つずつ足す。
 func insertAccountRows(t *testing.T, user uuid.UUID) accountRows {
 	t.Helper()
 	a := accountRows{
@@ -146,7 +141,6 @@ func insertAccountRows(t *testing.T, user uuid.UUID) accountRows {
 	return a
 }
 
-// wantAccountRows は、11の表のどれにも、a の行が want 個ずつあるかを確かめる。
 func wantAccountRows(t *testing.T, a accountRows, want int) {
 	t.Helper()
 	for _, table := range accountTables {
@@ -160,7 +154,6 @@ func wantAccountRows(t *testing.T, a accountRows, want int) {
 	}
 }
 
-// insertTokenVersion は、利用者 id の世代の番号の行を 0 で足し、bumps 回だけ1つ上げる。
 func insertTokenVersion(t *testing.T, env deleteEnv, id uuid.UUID, bumps int) {
 	t.Helper()
 	q := sqlcgen.New(testPool)
@@ -174,7 +167,6 @@ func insertTokenVersion(t *testing.T, env deleteEnv, id uuid.UUID, bumps int) {
 	}
 }
 
-// tokenVersionRows は、利用者 id の世代の番号の行の数を返す。
 func tokenVersionRows(t *testing.T, id uuid.UUID) int {
 	t.Helper()
 	var n int
@@ -184,7 +176,6 @@ func tokenVersionRows(t *testing.T, id uuid.UUID) int {
 	return n
 }
 
-// verifiedUser は、確認の済んだメールアドレスとパスワード deleteTestPassword と Google の連携を持つ利用者を作る。
 func verifiedUser(t *testing.T) uuid.UUID {
 	t.Helper()
 	hash, err := auth.HashPassword(deleteTestPassword)
@@ -194,7 +185,6 @@ func verifiedUser(t *testing.T) uuid.UUID {
 	return insertUser(t, userRow{Email: someText("d@example.com"), Password: someText(hash), EmailVerifiedAt: oldStamp}, "google")
 }
 
-// login は、利用者 id のメールアドレスとパスワードでログインし、ログインの状態の値とログインを続けるための値を返す。
 func login(t *testing.T, env deleteEnv, id uuid.UUID) auth.SessionTokens {
 	t.Helper()
 	r, err := env.auth.Login(t.Context(), loadUser(t, id).Row.Email.String, deleteTestPassword)
@@ -207,7 +197,6 @@ func login(t *testing.T, env deleteEnv, id uuid.UUID) auth.SessionTokens {
 	return r.Session
 }
 
-// redisKeys は、keys のうち Valkey にある名前の数を返す。
 func redisKeys(t *testing.T, env deleteEnv, keys ...string) int64 {
 	t.Helper()
 	n, err := env.redis.Exists(t.Context(), keys...).Result()
@@ -217,8 +206,7 @@ func redisKeys(t *testing.T, env deleteEnv, keys ...string) int64 {
 	return n
 }
 
-// sessionKeys は、ログインを続けるための値 sessions のハッシュの名前と、利用者 id の集合の名前を返す。
-// 名前の形は、Java 版が読み書きした形と同じである。期待の値は、処理の側の定数に頼らずに組み立てる。
+// 期待の値は、処理の側の定数に頼らずに組み立てる。
 func sessionKeys(id uuid.UUID, sessions ...auth.SessionTokens) []string {
 	keys := []string{"user-refresh-tokens:" + id.String()}
 	for _, s := range sessions {
@@ -227,7 +215,6 @@ func sessionKeys(id uuid.UUID, sessions ...auth.SessionTokens) []string {
 	return keys
 }
 
-// putImages は、偽の AWS の置き場所に、keys の名前の画像を置く。
 func putImages(t *testing.T, keys ...string) {
 	t.Helper()
 	client := newTestS3(t)
@@ -240,7 +227,6 @@ func putImages(t *testing.T, keys ...string) {
 	}
 }
 
-// wantImages は、keys の名前の画像が、置き場所にあるかどうかが present かを確かめる。
 func wantImages(t *testing.T, present bool, keys ...string) {
 	t.Helper()
 	for _, key := range keys {
@@ -250,7 +236,6 @@ func wantImages(t *testing.T, present bool, keys ...string) {
 	}
 }
 
-// fiveImageKeys は、利用者 id の4つの拡張子の画像の名前と、今の画像の名前 current である。
 func fiveImageKeys(id uuid.UUID, current string) []string {
 	return []string{imageKeyOf(id, "jpg"), imageKeyOf(id, "jpeg"), imageKeyOf(id, "png"), imageKeyOf(id, "gif"), current}
 }
@@ -379,8 +364,7 @@ func TestDeleteUser_InvalidatesSessions(t *testing.T) {
 	}
 }
 
-// TestDeleteUser_BumpInTransactionDoesNotBlock は、世代の番号の行を持つ利用者の退会が、
-// 世代の番号を上げる問い合わせで待たずに終わることを確かめる。トランザクションの外の接続で問い合わせを送ると、
+// トランザクションの外の接続で問い合わせを送ると、
 // トランザクションが消した行のロックを待ち続け、期限で誤りになる。
 func TestDeleteUser_BumpInTransactionDoesNotBlock(t *testing.T) {
 	env := newDeleteEnv(t, newTestS3(t))
@@ -447,8 +431,7 @@ func TestDeleteUser_MailOnlyWhenVerified(t *testing.T) {
 	}
 }
 
-// TestDeleteUser_MailFailureRollsBack は、退会の完了のメールを送れないときと作れないときに、誤りを返し、
-// 11の表の行と世代の番号の行を戻すことを確かめる。画像とログインを続けるための値は、戻せないので消えたまま残る。
+// 画像とログインを続けるための値は、戻せないので消えたまま残る。
 func TestDeleteUser_MailFailureRollsBack(t *testing.T) {
 	sesErr := errors.New("SES が止まっている")
 	tests := []struct {
@@ -498,8 +481,7 @@ func TestDeleteUser_MailFailureRollsBack(t *testing.T) {
 	}
 }
 
-// TestDeleteUser_ImageDeleteFails は、画像を消せないときに、誤りを返し、行を戻し、ログインを続けるための値を消さず、
-// メールを送らないことを確かめる。DeleteUser は、画像を消してから、ログインの状態を使えなくする。
+// DeleteUser は、画像を消してから、ログインの状態を使えなくする。
 func TestDeleteUser_ImageDeleteFails(t *testing.T) {
 	deleteErr := errors.New("S3 が止まっている")
 	fake := &fakeS3{err: deleteErr}

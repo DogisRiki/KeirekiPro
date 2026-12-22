@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -137,7 +136,6 @@ describe("useUpdateProject", () => {
     it("成功時はエントリエラーをクリアし、projectsをマージしてストア更新・dirty解除・通知が実行されること", async () => {
         const projectId = "project-1";
 
-        // store準備
         useResumeStore.getState().setResume(localResume);
         useResumeStore.getState().addDirtyEntryId(projectId);
         useResumeStore.getState().addDirtyEntryId("project-3");
@@ -299,9 +297,9 @@ describe("useUpdateProject", () => {
         // - 更新対象（projectId=project-1）はローカル上書き対象から除外されるため、serverが優先
         const expectedProjects = [
             localResume.projects.find((p: any) => p.id === localOnlyTempId)!,
-            serverResume.projects.find((p: any) => p.id === "project-1")!, // server優先
+            serverResume.projects.find((p: any) => p.id === "project-1")!,
             serverResume.projects.find((p: any) => p.id === "project-2")!,
-            localResume.projects.find((p: any) => p.id === "project-3")!, // dirtyなのでローカル優先
+            localResume.projects.find((p: any) => p.id === "project-3")!,
         ];
 
         // clearEntryErrorsはonMutateとonSuccessで計2回呼ばれる
@@ -467,7 +465,6 @@ describe("useUpdateProject", () => {
         });
         await waitFor(() => expect(protectedFetch).toHaveBeenCalled());
 
-        // 保存が終わる前に文字を打つ
         act(() => {
             useResumeStore.getState().updateEntry("projects", entry.id, { name: "保存中に打った文字" });
         });

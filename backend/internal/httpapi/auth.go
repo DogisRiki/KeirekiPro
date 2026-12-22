@@ -47,12 +47,10 @@ type authHandlers struct {
 	now func() time.Time
 }
 
-// newAuthHandlers は、認証の操作の受け口を作る。
 func newAuthHandlers(svc AuthService, logger *slog.Logger, secure bool, apiBaseURL string, now func() time.Time) *authHandlers {
 	return &authHandlers{svc: svc, logger: logger, secure: secure, apiBaseURL: apiBaseURL, now: now}
 }
 
-// fail は、err が *auth.Error を含めばその応答を、含まなければ err をそのまま返す。
 func (h *authHandlers) fail(err error) (authResponse, error) {
 	if r, ok := authErrorResponse(err, h.secure); ok {
 		return r, nil
@@ -60,7 +58,6 @@ func (h *authHandlers) fail(err error) (authResponse, error) {
 	return authResponse{}, err
 }
 
-// sessionCookies は、Cookie accessToken と refreshToken をこの順に並べる。
 func (h *authHandlers) sessionCookies(s auth.SessionTokens) []string {
 	return []string{
 		auth.SessionCookie("accessToken", s.AccessToken, h.secure),
@@ -268,8 +265,6 @@ func (h *authHandlers) HandleOidcCallback(
 	return authRedirect(res.Location, cookies...), nil
 }
 
-// redirectURI は、戻り先の URL を作る。設定 App.APIBaseURL が空でなければその値に、空なら要求の http:// と Host に、
-// 経路を足す。
 func (h *authHandlers) redirectURI(ctx context.Context) string {
 	if h.apiBaseURL != "" {
 		return h.apiBaseURL + auth.OIDCCookiePath
@@ -285,7 +280,6 @@ type authRequestInfo struct {
 	cookies []*http.Cookie
 }
 
-// cookie は、名前が name の Cookie の値を返す。無ければ偽を返す。
 func (i authRequestInfo) cookie(name string) (string, bool) {
 	for _, c := range i.cookies {
 		if c.Name == name {
@@ -310,7 +304,6 @@ func authRequestMiddleware(f gen.StrictHandlerFunc, operationID string) gen.Stri
 	}
 }
 
-// requestInfo は、authRequestMiddleware が context に入れた値を返す。
 func requestInfo(ctx context.Context) authRequestInfo {
 	info, _ := ctx.Value(authRequestKey{}).(authRequestInfo)
 	return info

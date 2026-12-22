@@ -15,7 +15,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// testRedis は、テストの Valkey につなぐクライアントを返す。テストの終わりに閉じる。
 func testRedis(t *testing.T) redis.UniversalClient {
 	t.Helper()
 	client := redisstore.New(redisstore.Options{Addr: testRedisAddr})
@@ -23,7 +22,6 @@ func testRedis(t *testing.T) redis.UniversalClient {
 	return client
 }
 
-// forgetPDFCount は、利用者 users が作った PDF の数を、今とテストの終わりに消す。
 func forgetPDFCount(t *testing.T, client redis.UniversalClient, users ...uuid.UUID) {
 	t.Helper()
 	keys := make([]string, len(users))
@@ -36,7 +34,6 @@ func forgetPDFCount(t *testing.T, client redis.UniversalClient, users ...uuid.UU
 	t.Cleanup(func() { client.Del(context.Background(), keys...) })
 }
 
-// fillPDFCount は、利用者 user が、age だけ前に n 件の PDF を作ったとして数を置く。
 func fillPDFCount(t *testing.T, client redis.UniversalClient, user uuid.UUID, n int, age time.Duration) {
 	t.Helper()
 	members := make([]redis.Z, n)
@@ -48,7 +45,6 @@ func fillPDFCount(t *testing.T, client redis.UniversalClient, user uuid.UUID, n 
 	}
 }
 
-// wantPDFCount は、利用者 user について数えた PDF の数が want であることを確かめる。
 func wantPDFCount(t *testing.T, client redis.UniversalClient, user uuid.UUID, want int64) {
 	t.Helper()
 	if got, err := client.ZCard(t.Context(), pdfCountKeyPrefix+user.String()).Result(); err != nil || got != want {
@@ -56,8 +52,6 @@ func wantPDFCount(t *testing.T, client redis.UniversalClient, user uuid.UUID, wa
 	}
 }
 
-// pdfLimitService は、偽の PDF の部品とテストの Valkey を渡した Service と、その Valkey のクライアントを返す。
-// 初期のデータの2人の利用者が作った PDF の数を、今とテストの終わりに消す。
 func pdfLimitService(t *testing.T, renderer *fakePDFRenderer) (*Service, redis.UniversalClient) {
 	t.Helper()
 	client := testRedis(t)
@@ -65,7 +59,6 @@ func pdfLimitService(t *testing.T, renderer *fakePDFRenderer) (*Service, redis.U
 	return New(Deps{Pool: testPool, PDF: renderer, Redis: client}), client
 }
 
-// wantPDFLimited は、err が、PDF の数の上限で断ったときの 400 と文言であることを確かめる。
 func wantPDFLimited(t *testing.T, name string, err error) {
 	t.Helper()
 	var e *auth.Error

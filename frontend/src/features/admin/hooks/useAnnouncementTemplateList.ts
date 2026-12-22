@@ -6,7 +6,6 @@ import type { AnnouncementTemplateListResponse } from "@/lib/api/generated/keire
 /** テンプレートの一覧の問い合わせのキーの始め。テンプレートを作るか直すか消したときに、すべてのページを無効にするために使う */
 export const ANNOUNCEMENT_TEMPLATE_LIST_QUERY_KEY = ["listAnnouncementTemplates"] as const;
 
-/** テンプレートの一覧の、1ページに出す件数 */
 export const ANNOUNCEMENT_TEMPLATE_PAGE_SIZE = 20;
 
 /**

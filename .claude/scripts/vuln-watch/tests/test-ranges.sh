@@ -132,10 +132,6 @@ newcase() {
     printf '[]' >"$CASE/empty.json"
 }
 
-# ---------------------------------------------------------------------
-# 場合
-# ---------------------------------------------------------------------
-
 case_compare() {
     check "17.11 と 17.9、2.21.7 と 2.21.10、v0.65.0、9.1.5.Final が正しく比べられる" \
         "$(rr 'join " ", C("17.11", "17.9"), C("2.21.7", "2.21.10"), C("v0.65.0", "0.65.0"), C("v0.65.0", "0.64.9"),
@@ -219,7 +215,6 @@ case_uncomparable() {
             IN("cve", q({"versions":[{"version":"3.12","lessThan":"3.13","status":"affected","versionType":"git"}]}), "3.12.5", 0),
             IN("nvd", q({"criteria":"cpe:2.3:a:x:y:*:*:*:*:*:*:*:*","versionEndExcluding":"2.0.0-rc.1"}), "1.0.0", 0)')" \
         "null:uncomparable null:uncomparable null:uncomparable null:uncomparable null:uncomparable null:uncomparable"
-    # 部品の版の形を比べられない範囲より前の範囲に版が当たれば、その範囲で決める
     check "比べられない範囲より前の範囲に当たった版は、その範囲で決まる" \
         "$(rr 'IN("cve", q({"versions":[{"version":"1.0.0","lessThan":"1.5.0","status":"affected","versionType":"semver"},{"version":"abc","lessThan":"def","status":"affected","versionType":"git"}]}), "1.2.0", 0)')" \
         "true"
@@ -921,10 +916,6 @@ issue list --state open --label container-vuln --json number,title --limit 200"
 }
 
 CASES='compare forms uncomparable partial lookup token limit failures deadline aliases chrome match sources undecided notlooked fixed nvd nvdwait refs'
-
-# ---------------------------------------------------------------------
-# 選んだ場合を流す
-# ---------------------------------------------------------------------
 
 selected=$CASES
 if [ -n "${KP_TEST_CASE:-}" ]; then

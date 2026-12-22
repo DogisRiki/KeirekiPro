@@ -12,7 +12,6 @@ import (
 // validNow は、入力の確認で使う今の時刻(日本時間の 2026-12-01 12:00)である。
 var validNow = time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
 
-// validInput は、送る手段が両方で、確認の決まりをすべて満たす入力を返す。
 func validInput() Input {
 	return Input{
 		Channel:  ChannelBoth,
@@ -23,7 +22,6 @@ func validInput() Input {
 	}
 }
 
-// validateFields は、in を確かめ、誤りの欄の名前ごとの文言を返す。誤りが無ければ nil を返す。
 func validateFields(t *testing.T, in Input) map[string][]string {
 	t.Helper()
 	err := New(Deps{Catalog: testCatalog(), Now: fixedNow(validNow)}).validateInput(in)
@@ -36,7 +34,6 @@ func validateFields(t *testing.T, in Input) map[string][]string {
 	return err.Errors
 }
 
-// assertFields は、誤りの欄の名前が want と同じことを確かめる。
 func assertFields(t *testing.T, got map[string][]string, want ...string) {
 	t.Helper()
 	keys := make([]string, 0, len(got))

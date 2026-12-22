@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// sanitizeFileNameTests は、経歴書の名前と、sanitizeFileName が作るファイル名の表である。
 var sanitizeFileNameTests = []struct {
 	name, in, want string
 }{

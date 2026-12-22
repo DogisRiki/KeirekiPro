@@ -9,19 +9,18 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// validPhrase は、パスワードの検査をすべて通る値である。
 const validPhrase = "Abcdefg1"
 
 type fieldMessages = map[string][]string
 
-// validateCase は、検査の関数の結果 got と、項目ごとの文言の期待 want の組である。want が nil なら誤りが無いことを期待する。
+// want が nil なら誤りが無いことを期待する。
 type validateCase struct {
 	name string
 	got  *auth.Error
 	want fieldMessages
 }
 
-// checkValidateCases は、それぞれの組の結果が期待と同じかを確かめる。1つの項目の文言は、並ぶ順まで比べる。
+// 1つの項目の文言は、並ぶ順まで比べる。
 func checkValidateCases(t *testing.T, tests []validateCase) {
 	t.Helper()
 	for _, tt := range tests {
@@ -45,13 +44,12 @@ func checkValidateCases(t *testing.T, tests []validateCase) {
 	}
 }
 
-// emailOf は、長さが n の、形の正しいメールアドレスを返す。前の部分は64文字にし、後ろの部分は63文字までのラベルを「.」でつなぐ。後ろの部分は253文字を超えない。
+// 前の部分は64文字にし、後ろの部分は63文字までのラベルを「.」でつなぐ。後ろの部分は253文字を超えない。
 func emailOf(n int) string {
 	domain := strings.Repeat("c", 63) + "." + strings.Repeat("c", 63) + "."
 	return strings.Repeat("a", 64) + "@" + domain + strings.Repeat("d", n-65-len(domain))
 }
 
-// ptr は、s を指すポインタを返す。
 func ptr(s string) *string {
 	return &s
 }

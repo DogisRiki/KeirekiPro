@@ -57,9 +57,6 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# ---------------------------------------------------------------------
-# テストの共通の準備の処理
-
 # 記録の欄を読む perl のコード。引数: <記録のファイル> <欄の名前>
 IFS= read -r -d '' READ_FIELD <<'PERL' || true
 use strict;
@@ -136,7 +133,6 @@ expect_out_has() { # <含むはずの文字> <説明>
     return 1
 }
 
-# 標準エラーが [gate-work] で始まる理由を書いていること
 expect_reason() { # <説明>
     grep -q '^\[gate-work\] ' "$G_ERR" && return 0
     echo "$1: 標準エラーに [gate-work] で始まる理由が無い"
@@ -145,7 +141,6 @@ expect_reason() { # <説明>
     return 1
 }
 
-# <フォルダ> が <ブランチ> を取り出していること
 expect_on_branch() { # <フォルダ> <ブランチ> <説明>
     local b
     b=$(git -C "$1" symbolic-ref -q --short HEAD)
@@ -154,7 +149,6 @@ expect_on_branch() { # <フォルダ> <ブランチ> <説明>
     return 1
 }
 
-# <フォルダ> が <コミット> の detached HEAD であること
 expect_detached_at() { # <フォルダ> <コミット> <説明>
     if git -C "$1" symbolic-ref -q HEAD >/dev/null; then
         echo "$3: $1 が detached HEAD でない"
@@ -173,9 +167,6 @@ registered() { # <フォルダ>
 field() { # <欄の名前>
     perl -e "$READ_FIELD" "$REC" "$1"
 }
-
-# ---------------------------------------------------------------------
-# 場合
 
 t_open_detaches_and_creates() {
     setup_case open_detaches || return 1
@@ -210,7 +201,6 @@ t_open_twice_same() {
 
 t_open_rejects_uncommitted() {
     setup_case open_uncommitted || return 1
-    # 変更したファイル
     printf 'changed\n' >>"$CLONE/README.md"
     run_gw "$CLONE" open
     expect_rc 1 "変更したファイルがあるときの open" || return 1
@@ -219,7 +209,6 @@ t_open_rejects_uncommitted() {
     [ ! -e "$OUT_DIR" ] || { echo "拒んだのに外の作業フォルダができた"; return 1; }
     [ ! -e "$REC" ] || { echo "拒んだのに記録ができた"; return 1; }
     git -C "$CLONE" checkout -q -- README.md || return 1
-    # まだ git に入れていない新しいファイル
     printf 'new\n' >"$CLONE/new.txt"
     run_gw "$CLONE" open
     expect_rc 1 "新しいファイルがあるときの open" || return 1
@@ -408,9 +397,6 @@ t_close_rejects_broken_folder_with_files() {
     [ -f "$REC" ] || { echo "拒んだのに記録が消えた"; return 1; }
 }
 
-# ---------------------------------------------------------------------
-# 会話の作業フォルダが2つある場合
-#
 # clone の .claude/worktrees/ の下に、会話の作業フォルダ A(feat/x を取り出す)と B(main の detached HEAD)を作る。
 # 決める変数: A B A_OUT B_OUT(A と B から開いた feat/x の外の作業フォルダ)
 setup_two() { # <場合の名前>
@@ -427,13 +413,11 @@ setup_two() { # <場合の名前>
     expect_out_is "$A_OUT" "準備: A からの open が出す場所" || return 1
 }
 
-# 外の作業フォルダの登録と記録が、どちらも消えていること
 expect_cleaned() { # <外の作業フォルダ> <説明>
     [ "$(registered "$1")" = 0 ] || { echo "$2: git の登録が残った"; return 1; }
     [ ! -e "$REC" ] || { echo "$2: 記録が残った"; return 1; }
 }
 
-# 外の作業フォルダの登録と記録が、どちらも残っていること
 expect_kept() { # <外の作業フォルダ> <説明>
     [ "$(registered "$1")" = 1 ] || { echo "$2: git の登録が消えた"; return 1; }
     [ -f "$REC" ] || { echo "$2: 記録が消えた"; return 1; }
@@ -713,9 +697,6 @@ t_takeover_rejects_second_outside() {
     expect_out_is feat/x "拒んだあとの A からの git" || return 1
 }
 
-# ---------------------------------------------------------------------
-# 記録が読めない場合と、無い場合
-
 t_unreadable_record_present() {
     setup_case unreadable_present || return 1
     run_gw "$CLONE" open
@@ -826,17 +807,12 @@ t_close_message_on_branch() {
     expect_on_branch "$CLONE" feat/x "close のあとの会話の作業フォルダ" || return 1
 }
 
-# ---------------------------------------------------------------------
-# 外の作業フォルダで git とテストとコンテナを動かすサブコマンド
-
-# setup_case に加えて、feat/x の外の作業フォルダを開く
 setup_open() { # <場合の名前>
     setup_case "$1" || return 1
     run_gw "$CLONE" open
     expect_rc 0 "準備の open" || return 1
 }
 
-# 拒んで終了コード1と理由を返すこと
 expect_refused() { # <サブコマンド> [<引数>]...
     run_gw "$CLONE" "$@"
     expect_rc 1 "$*" || return 1
@@ -868,7 +844,6 @@ expect_docker_args() { # <期待する引数。1行に1つ> <説明>
     return 1
 }
 
-# origin の main を、別の作業フォルダから1つ進める
 advance_origin_main() { # <ファイル> <中身>
     printf '%s\n' "$2" >"$CASE_DIR/seed/$1"
     git -C "$CASE_DIR/seed" add "$1" || return 1
@@ -1057,7 +1032,6 @@ t_commit_push_reject_main() {
     git -C "$out" commit -q -m x || return 1
     expect_refused push || return 1
     [ "$(git -C "$ORIGIN" rev-parse main)" = "$before" ] || { echo "main を push した"; return 1; }
-    # ブランチを取り出していないとき
     git -C "$out" switch -q --detach || return 1
     printf 'y\n' >>"$out/x.txt"
     git -C "$out" add x.txt || return 1
@@ -1225,7 +1199,6 @@ refuse_all() { # <説明>
     [ ! -e "$FAKE_DOCKER_LOG" ] || { echo "$1: docker を動かした"; return 1; }
 }
 
-# 外の作業フォルダが無いか使えないときに、どのサブコマンドも会話の作業フォルダを操作しないこと
 t_subcommands_need_usable_outside() {
     setup_case need_outside || return 1
     setup_fake_docker || return 1
@@ -1234,7 +1207,7 @@ t_subcommands_need_usable_outside() {
     run_gw "$CLONE" open
     expect_rc 0 "open" || return 1
     printf 'echo ran >"%s"\n' "$CASE_DIR/ran" >"$OUT_DIR/s.sh"
-    # 記録が無いとき。見張りのプログラムが外の作業フォルダと認めないので、open で記録を書き直すまで使わせない
+    # 見張りのプログラムが外の作業フォルダと認めないので、open で記録を書き直すまで使わせない
     mv "$REC" "$CASE_DIR/rec.json" || return 1
     refuse_all "記録が無いとき" || return 1
     expect_reason_has "open feat/x" "記録が無いとき" || return 1

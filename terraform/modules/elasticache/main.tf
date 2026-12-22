@@ -1,4 +1,3 @@
-# ElastiCache RBAC User for the application
 resource "aws_elasticache_user" "app" {
   user_id       = "${var.project_name}-app"
   user_name     = "${var.project_name}-app"
@@ -26,7 +25,6 @@ resource "aws_elasticache_user_group" "app" {
   }
 }
 
-# ElastiCache Serverless (Valkey)
 resource "aws_elasticache_serverless_cache" "main" {
   name                 = "${var.project_name}-cache"
   engine               = "valkey"

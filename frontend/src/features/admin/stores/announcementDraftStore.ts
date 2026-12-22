@@ -20,19 +20,14 @@ import { onUserSessionEnd } from "@/stores";
 
 interface AnnouncementDraftState {
     draft: AnnouncementDraft;
-    /** 送る手段を選ぶ */
     selectChannel: (channel: AnnouncementChannel) => void;
-    /** メールの件名と本文を書く */
     setMailSubject: (subject: string) => void;
     setMailBody: (body: string) => void;
-    /** お知らせの題名と本文を書く */
     setNoticeTitle: (title: string) => void;
     setNoticeBody: (body: string) => void;
-    /** テンプレートを選ぶ */
     applyTemplate: (template: AnnouncementTemplate) => void;
-    /** 「メールの内容をコピー」 */
     copyMailToNotice: () => void;
-    /** 送り先の決め方を選ぶ。取り消した予約と同じ決め方なら、予約の利用者か条件を入れる */
+    /** 取り消した予約と同じ決め方なら、予約の利用者か条件を入れる */
     selectAudienceType: (audienceType: AnnouncementAudienceType) => void;
     /** お知らせの欄をメールに合わせる判定に関わらない欄を書き換える */
     updateDraft: (
@@ -51,7 +46,6 @@ interface AnnouncementDraftState {
     ) => void;
     /** 書きかけを置き換える(取り消した予約から開くときなど) */
     replaceDraft: (partial: Partial<AnnouncementDraft>) => void;
-    /** 新しい書きかけに戻す */
     resetDraft: () => void;
 }
 
@@ -60,7 +54,6 @@ interface AnnouncementDraftState {
  * お知らせの欄をメールに合わせる判定は utils/draftSync.ts に置く
  */
 export const useAnnouncementDraftStore = createStore<AnnouncementDraftState>((set) => {
-    /** 今の書きかけから、重ねる欄を作って重ねる */
     const apply = (change: (draft: AnnouncementDraft) => Partial<AnnouncementDraft>) =>
         set((state) => ({ draft: { ...state.draft, ...change(state.draft) } }));
 

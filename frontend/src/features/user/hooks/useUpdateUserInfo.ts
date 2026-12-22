@@ -6,10 +6,6 @@ import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
 import { toUser } from "@/utils";
 
-/**
- * ユーザー情報更新フック
- * @returns ユーザー情報更新ミューテーション
- */
 export const useUpdateUserInfo = () => {
     const { clearErrors } = useErrorMessageStore();
     const { setNotification } = useNotificationStore();
@@ -22,7 +18,7 @@ export const useUpdateUserInfo = () => {
         },
         onSuccess: (response) => {
             clearErrors();
-            patchUser(toUser(response.data)); // ストアを反映
+            patchUser(toUser(response.data));
             setNotification("ユーザー情報を更新しました。", "success");
         },
     });

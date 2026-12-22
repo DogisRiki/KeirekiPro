@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の ship ジョブで、確かめた差分をコミットして push し、PR を作るスクリプト#
+# claude-auto-fix の ship ジョブで、確かめた差分をコミットして push し、PR を作るスクリプト
+#
 # 使い方: claude-auto-fix-ship.sh <kind> <key> <reason> <pr> <checks> <detail> <final.patch> <sha256> <起点のコミット>
 #   起点のコミットは、ship ジョブが作業のフォルダに作り直した起点のコードのコミットである。
 #   reason が red-check のときは PR の head のコミット、そのほかは main_sha に base.patch を当てたコミットである。

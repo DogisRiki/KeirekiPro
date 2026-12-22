@@ -38,9 +38,6 @@ export interface SettingUserFormProps {
     loading?: boolean;
 }
 
-/**
- * ユーザー設定フォーム
- */
 export const SettingUserForm = ({
     email,
     emailVerified,
@@ -120,7 +117,6 @@ export const SettingUserForm = ({
                     helperText={stringListToBulletList(errors.username)}
                     slotProps={{
                         formHelperText: { sx: { whiteSpace: "pre-line" } },
-                        // htmlInput: { maxLength: 50 },
                     }}
                     margin="normal"
                     sx={{ mb: 4 }}

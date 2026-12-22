@@ -10,24 +10,15 @@ interface BackupSectionProps {
     resumeList: ResumeSummary[];
 }
 
-/**
- * バックアップセクション
- */
 export const BackupSection = ({ resumeList }: BackupSectionProps) => {
     const [selectedResumeId, setSelectedResumeId] = useState("");
     const [dialogOpen, setDialogOpen] = useState(false);
     const backupMutation = useBackupResume();
 
-    /**
-     * バックアップボタン押下時のハンドラー
-     */
     const handleBackupClick = () => {
         setDialogOpen(true);
     };
 
-    /**
-     * 確認ダイアログのクローズハンドラー
-     */
     const handleDialogClose = (confirmed: boolean) => {
         setDialogOpen(false);
         if (confirmed && selectedResumeId) {

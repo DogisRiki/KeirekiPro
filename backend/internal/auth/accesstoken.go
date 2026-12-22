@@ -23,7 +23,6 @@ var ErrInvalidToken = errors.New("auth: ログインの状態の値を受け付�
 // 日本は夏時間を持たないので、時間帯のデータを読まずに、9時間の固定のずれで表す。
 var japanZone = time.FixedZone("Asia/Tokyo", 9*3600)
 
-// dbNow は、今の時刻を、表の日時の列に書く日本の時刻の見た目で返す。
 func (s *Service) dbNow() pgtype.Timestamp {
 	return pgtype.Timestamp{Time: s.deps.Now().In(japanZone), Valid: true}
 }
@@ -35,7 +34,6 @@ type Principal struct {
 	Roles []string
 }
 
-// accessClaims は、ログインの状態の値の項目である。roles と tokenVersion と sub と iat と exp の5つの項目を持つ。
 type accessClaims struct {
 	Roles        []string `json:"roles"`
 	TokenVersion *int64   `json:"tokenVersion"`
@@ -49,7 +47,6 @@ func (s *Service) IssueAccessToken(userID uuid.UUID, roles []string, version int
 	if roles == nil {
 		roles = []string{}
 	}
-	// 時刻を秒に切り捨てて iat に書き、有効な時間を足して exp に書く。
 	now := s.deps.Now().Truncate(time.Second)
 	claims := accessClaims{
 		Roles:        roles,
@@ -132,7 +129,6 @@ func (s *Service) tokenState(ctx context.Context, userID uuid.UUID) (int64, []st
 	return state.TokenVersion, state.RoleNames, nil
 }
 
-// loadTokenVersion は、問い合わせ q で、利用者の今の世代の番号を読む。行が無ければ 0 を返す。
 func loadTokenVersion(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) (int64, error) {
 	version, err := q.GetTokenVersion(ctx, pgtype.UUID{Bytes: userID, Valid: true})
 	if errors.Is(err, pgx.ErrNoRows) {

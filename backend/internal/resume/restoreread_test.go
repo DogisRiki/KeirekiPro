@@ -128,7 +128,7 @@ func TestReadRestoreFile_ListMax(t *testing.T) {
 	}
 }
 
-// TestReadRestoreFile_Null は、一番外の null を、版も経歴書も無い本文として読むことを確かめる。RestoreResume は版の誤りにする。
+// 一番外の null は、版も経歴書も無い本文として読む。RestoreResume は版の誤りにする。
 func TestReadRestoreFile_Null(t *testing.T) {
 	t.Parallel()
 

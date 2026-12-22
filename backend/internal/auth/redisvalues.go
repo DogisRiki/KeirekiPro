@@ -26,7 +26,6 @@ func checkTTL(ttl time.Duration) error {
 	return nil
 }
 
-// setText は、文字列の値を、有効な時間を付けて置く。
 func (s *Service) setText(ctx context.Context, key, value string, ttl time.Duration) error {
 	if err := checkTTL(ttl); err != nil {
 		return err
@@ -37,7 +36,6 @@ func (s *Service) setText(ctx context.Context, key, value string, ttl time.Durat
 	return nil
 }
 
-// setTextNX は、キーが無いときだけ、文字列の値を、有効な時間を付けて置く。置けたら真を返す。
 func (s *Service) setTextNX(ctx context.Context, key, value string, ttl time.Duration) (bool, error) {
 	if err := checkTTL(ttl); err != nil {
 		return false, err
@@ -49,7 +47,6 @@ func (s *Service) setTextNX(ctx context.Context, key, value string, ttl time.Dur
 	return ok, nil
 }
 
-// setRecord は、記録を JSON にして、有効な時間を付けて置く。
 func (s *Service) setRecord(ctx context.Context, key string, v any, ttl time.Duration) error {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -58,7 +55,6 @@ func (s *Service) setRecord(ctx context.Context, key string, v any, ttl time.Dur
 	return s.setText(ctx, key, string(b), ttl)
 }
 
-// getText は、キーの文字列の値を読む。キーが無いときは偽を返す。
 func (s *Service) getText(ctx context.Context, key string) (string, bool, error) {
 	text, err := s.deps.Redis.Get(ctx, key).Result()
 	if errors.Is(err, redis.Nil) {
@@ -70,7 +66,6 @@ func (s *Service) getText(ctx context.Context, key string) (string, bool, error)
 	return text, true, nil
 }
 
-// hsetText は、ハッシュに項目の値を置き、キーに有効な時間を付ける。
 // 項目を置くことと有効な時間を付けることを1つのトランザクションで送り、有効な時間の無いキーを残さない。
 func (s *Service) hsetText(ctx context.Context, key string, fields map[string]string, ttl time.Duration) error {
 	if err := checkTTL(ttl); err != nil {
@@ -87,7 +82,7 @@ func (s *Service) hsetText(ctx context.Context, key string, fields map[string]st
 	return nil
 }
 
-// hgetallText は、ハッシュのすべての項目を読み、項目の名前ごとの文字列を返す。キーが無いときは空の束を返す。
+// キーが無いときは空の束を返す。
 func (s *Service) hgetallText(ctx context.Context, key string) (map[string]string, error) {
 	fields, err := s.deps.Redis.HGetAll(ctx, key).Result()
 	if err != nil {
@@ -96,7 +91,6 @@ func (s *Service) hgetallText(ctx context.Context, key string) (map[string]strin
 	return fields, nil
 }
 
-// saddText は、集合に要素を足し、キーに有効な時間を付ける。
 // 要素を足すことと有効な時間を付けることを1つのトランザクションで送り、有効な時間の無いキーを残さない。
 func (s *Service) saddText(ctx context.Context, key string, ttl time.Duration, members ...string) error {
 	if err := checkTTL(ttl); err != nil {
@@ -113,7 +107,6 @@ func (s *Service) saddText(ctx context.Context, key string, ttl time.Duration, m
 	return nil
 }
 
-// sremText は、集合から要素を取り除く。
 func (s *Service) sremText(ctx context.Context, key string, members ...string) error {
 	if err := s.deps.Redis.SRem(ctx, key, toAny(members)...).Err(); err != nil {
 		return fmt.Errorf("auth: Redis の集合から要素を取り除けない: %w", err)
@@ -130,7 +123,6 @@ func toAny(texts []string) []any {
 	return out
 }
 
-// consumeTextIfEqual は、キーの値が text と同じときだけ、キーを消す。消せたら真を返す。
 // 比べることと消すことを、1つのスクリプト(redisstore.ConsumeIfEqual)で送る。
 func (s *Service) consumeTextIfEqual(ctx context.Context, key, text string) (bool, error) {
 	n, err := redisstore.ConsumeIfEqual.Run(ctx, s.deps.Redis, []string{key}, text).Int64()
@@ -170,7 +162,6 @@ func (s *Service) countUpTo(ctx context.Context, key string, limit int, ttl time
 	return n, nil
 }
 
-// uncount は、countUpTo で増やした回数を1つ戻す。
 func (s *Service) uncount(ctx context.Context, key string) error {
 	if err := redisstore.Uncount.Run(ctx, s.deps.Redis, []string{key}).Err(); err != nil {
 		return fmt.Errorf("auth: Redis の回数を戻せない: %w", err)

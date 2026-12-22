@@ -20,7 +20,6 @@ import (
 // image.go がその形式を読み込み忘れても、テストが通ってしまうためである。PNG は pngBytes で組み立て、JPEG と GIF は
 // testdata/images の見本のファイルを読む。
 
-// pngBytes は、横 w 画素、縦 h 画素の、8ビットの灰色の PNG のバイトの並びを組み立てる。
 func pngBytes(t *testing.T, w, h uint32) []byte {
 	t.Helper()
 	var pixels bytes.Buffer
@@ -57,7 +56,7 @@ func pngBytes(t *testing.T, w, h uint32) []byte {
 	return out.Bytes()
 }
 
-// sampleImage は、testdata/images の見本のファイルを読む。見本は、横 2 画素、縦 2 画素の画像である。
+// 見本は、横 2 画素、縦 2 画素の画像である。
 func sampleImage(t *testing.T, name string) []byte {
 	t.Helper()
 	b, err := fs.ReadFile(os.DirFS("testdata/images"), name)
@@ -310,7 +309,6 @@ func TestImageChecker_Concurrency(t *testing.T) {
 	}
 }
 
-// TestImageChecker_ReleasesMemory は、画像の中身を読み込んだあとに、使ったメモリを OS に返すことを確かめる。
 // 返す処理は、ごみ集めを1回強制するので、強制したごみ集めの回数で見分ける。
 // ほかのテストが回数を増やさないように、並べて動かさない。
 func TestImageChecker_ReleasesMemory(t *testing.T) {

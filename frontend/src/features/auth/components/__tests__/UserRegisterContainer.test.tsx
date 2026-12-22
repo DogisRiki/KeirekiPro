@@ -14,7 +14,6 @@ import { UserRegisterContainer } from "@/features/auth";
 import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
 import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
 
-/** 新規登録の画面を出し、メールアドレスを入れて規約とプライバシーポリシーに同意する */
 const renderAndAgree = async () => {
     const rendered = renderWithProviders(
         <Routes>

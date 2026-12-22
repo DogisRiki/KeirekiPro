@@ -3,7 +3,6 @@ import { defineConfig } from "orval";
 const apiClientPath = "./src/lib/apiClient.ts";
 
 /**
- * backend の OpenAPI の定義から、API の型と要求を送る関数と TanStack Query の関数を作る設定
  * 作ったファイルは src/lib/api/generated/ に置き、手で書き換えない
  */
 export default defineConfig({

@@ -5,7 +5,7 @@ import { paths } from "@/config/paths";
 import { AdminMenuContainer } from "@/features/admin";
 
 /**
- * 管理の画面。メニューの「管理」を押すと開く
+ * メニューの「管理」を押すと開く
  */
 export const AdminHome = () => {
     return (

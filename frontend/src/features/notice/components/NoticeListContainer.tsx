@@ -28,9 +28,7 @@ const toPageIndex = (page: string | null): number => {
 };
 
 /**
- * お知らせの一覧
- * - 自分宛てのお知らせを、送った日の新しい順に20件ずつ出す
- * - 一覧を出しただけでは、読んだ記録を残さない
+ * 一覧を出しただけでは、読んだ記録を残さない
  */
 export const NoticeListContainer = () => {
     const navigate = useNavigate();

@@ -20,24 +20,17 @@ import type {
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
 
-/** テンプレートの名前の上限の文字数 */
 export const TEMPLATE_NAME_MAX_LENGTH = 50;
 
-/** 新しく作るテンプレートの初めの中身 */
 const EMPTY_TEMPLATE: AnnouncementTemplateInput = { name: "", subject: "", body: "", important: false };
 
 type TemplateFormProps = {
     /** 直すテンプレートの ID。新しく作るときは null */
     templateId: string | null;
-    /** 欄の初めの中身 */
     initial: AnnouncementTemplateInput;
-    /** 差し込める項目の一覧 */
     placeholders: AnnouncementCatalogResponsePlaceholdersItem[];
 };
 
-/**
- * テンプレートの欄と、保存と削除のボタン
- */
 const TemplateForm = ({ templateId, initial, placeholders }: TemplateFormProps) => {
     const goBackToList = useGoBack(paths.admin.templates);
     const formRef = useRef<HTMLDivElement>(null);
@@ -164,11 +157,8 @@ const TemplateForm = ({ templateId, initial, placeholders }: TemplateFormProps) 
 };
 
 /**
- * テンプレートの編集の画面。経路に ID があればそのテンプレートを直し、無ければ新しく作る
- * - 名前、件名、本文、重要なお知らせの欄と、差し込みの案内を出す
- * - 名前の欄は全文を出し、欄の下に文字数と上限の50を出す
- * - 400 の欄ごとの文(同じ名前、使用できない差し込み項目など)は、その欄の下に出す
- * - 削除は、尋ねてから消す
+ * 経路に ID があればそのテンプレートを直し、無ければ新しく作る
+ * 400 の欄ごとの文(同じ名前、使用できない差し込み項目など)は、その欄の下に出す
  */
 export const TemplateEditContainer = () => {
     const { id } = useParams<{ id: string }>();

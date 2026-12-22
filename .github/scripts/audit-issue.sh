@@ -53,8 +53,7 @@ die() {
     exit 1
 }
 
-# --- 入力の検査 -------------------------------------------------------
-# gh を1度も呼ばないうちに済ませる。不正な入力で途中まで操作して
+# 入力の検査は、gh を1度も呼ばないうちに済ませる。不正な入力で途中まで操作して
 # 止まったりしないようにする。
 KIND="${1:-}"
 RESULT="${2:-}"
@@ -103,7 +102,6 @@ DOC_SECTION="監査の通知Issueを受けたとき"
 DEVIATION_TITLE="${KIND_NAME}: 逸脱あり"
 UNDECIDABLE_TITLE="${KIND_NAME}: 判定不能"
 
-# --- 報告の読み込みと切り詰め -------------------------------------------
 # Issue本文の上限は 65,536 文字。報告以外の部分(要約・リンク・案内)の分を
 # 残すため、報告は 60,000 文字で切る。
 # 数えるのは「文字」(Unicode のコードポイント)で、バイトではない。
@@ -131,7 +129,6 @@ if [ "$RESULT" != "none" ]; then
     REPORT_TEXT="${REPORT_TEXT%x}"
 fi
 
-# --- 本文 -------------------------------------------------------------
 # 本文の組み立てはこの関数に閉じる。呼び出し側は「どの場面か」だけを渡す。
 #   new      起票(title の種別で逸脱か判定不能かが決まる)
 #   recheck  既存のIssueへの今回の内容の追記
@@ -211,7 +208,6 @@ write_body() {
     build_body "$1" "$2" >"$BODY_FILE" || die "本文を組み立てられませんでした: $2"
 }
 
-# --- 既存のIssueの検索 -------------------------------------------------
 # Issues API は PR も返すため pull_request キーを持つ要素を除く。
 # gh issue list は --paginate を持たず既定30件で打ち切られるので使わない。
 if ! raw_issues=$(gh api "repos/${REPO}/issues?labels=${LABEL}&state=open&per_page=100" --paginate --slurp 2>/dev/null); then
@@ -242,7 +238,6 @@ for t in "$DEVIATION_TITLE" "$UNDECIDABLE_TITLE"; do
     fi
 done
 
-# --- 操作 -------------------------------------------------------------
 created=0
 commented=0
 closed=0
@@ -285,7 +280,6 @@ assign_owner() {
 }
 
 # 使い方: open_or_append <title>
-# 開いていなければ起票し、開いていれば今回の内容を追記する。
 open_or_append() {
     local title="$1" numbers number url
     numbers=$(numbers_for "$title")
@@ -313,7 +307,7 @@ NUMBERS
 }
 
 # 使い方: resolve_all <title>
-# 開いていれば解消を追記して閉じる。追記に失敗したら閉じない。
+# 解消の追記に失敗したら閉じない。
 # 記録の無いクローズは、なぜ閉じたかを後から辿れなくするため。
 resolve_all() {
     local title="$1" numbers number

@@ -3,9 +3,9 @@
 # cooldown-check-signer.sh の自動テスト(dependency-review CI から実行)
 #
 # curl と gh をスタブし、前の版と新しい版の署名した者の比べ方と、調べられないときの
-# 扱いを検証する。npm の来歴の形は、2026-11-02 に registry.npmjs.org の
-# /-/npm/v1/attestations/sigstore@3.0.0 と sigstore@3.1.0 から1回ずつ取った答えを
-# もとにしてある。real_same の場合は、そのとき取った2つの来歴の証明書をそのまま使う。
+# 扱いを検証する。npm の来歴の形は、registry.npmjs.org の
+# /-/npm/v1/attestations/sigstore@3.0.0 と sigstore@3.1.0 から取った答えを
+# もとにしてある。real_same の場合は、その2つの来歴の証明書をそのまま使う。
 # ほかの場合の証明書は、同じ拡張の OID を持たせて、テストの中で作る。
 #
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
@@ -21,8 +21,7 @@ STUB="$WORK/stub"
 
 mkdir -p "$WORK/bin" "$STUB/att" "$STUB/doc" "$STUB/tgz"
 
-# --- curl と gh のスタブ -------------------------------------------------------------
-# curl: 取った URL と --max-time の値を $STUB_CALLS に1行で記録する。
+# curl のスタブ。取った URL と --max-time の値を $STUB_CALLS に1行で記録する。
 #   <NPM>/-/npm/v1/attestations/<名前>@<版>: $STUB_DIR/att/<名前の / を _ にしたもの>@<版>
 #   <NPM>/.../<ファイル>.tgz: $STUB_DIR/tgz/<ファイル>.tgz
 #   <NPM>/<名前>: $STUB_DIR/doc/<URL のままの名前>
@@ -56,7 +55,7 @@ printf 404
 STUB
 chmod +x "$WORK/bin/curl"
 
-# gh: 引数を $STUB_CALLS に "GH <引数>" の1行で記録し、--bundle のファイルを
+# gh のスタブ。引数を $STUB_CALLS に "GH <引数>" の1行で記録し、--bundle のファイルを
 #   $STUB_DIR/gh-bundle.json に写す。$STUB_DIR/gh.fail があれば終了コード 1。
 cat >"$WORK/bin/gh" <<'STUB'
 #!/usr/bin/env bash
@@ -71,7 +70,7 @@ echo "Loaded digest sha512:... ✓ Verification succeeded!"
 STUB
 chmod +x "$WORK/bin/gh"
 
-# --- 2026-11-02 に取った sigstore@3.0.0 と 3.1.0 の SLSA の来歴の証明書 -------------------
+# sigstore@3.0.0 と 3.1.0 の SLSA の来歴の証明書。
 # 3つの欄は、どちらも OIDC の発行元 https://token.actions.githubusercontent.com、
 # 元のリポジトリの ID 495574555、組み立ての設定
 # https://github.com/sigstore/sigstore-js/.github/workflows/release.yml@refs/heads/main である。
@@ -142,8 +141,6 @@ usvIuBBlkmm26XAKD434joK0AjAub9Ly1MgsVb9ytqYuaM4FopYnNs5v7kf4jOOE+CNitiXwyv/x
 ALYCYPkEASI621Q=
 CERT
 
-
-# --- 材料を作る -----------------------------------------------------------------------
 openssl ecparam -name prime256v1 -genkey -noout -out "$WORK/key.pem" 2>/dev/null || exit 1
 
 ISS="https://token.actions.githubusercontent.com"
@@ -233,8 +230,6 @@ expect_calls() {
 expect_rc() {
     if [ "$RC" -eq "$2" ]; then pass "$1"; else fail "$1" "expected exit $2, got $RC"; fi
 }
-
-# --- 場合 ------------------------------------------------------------------------
 
 if want real_same; then
     reset

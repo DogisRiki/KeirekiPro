@@ -1,15 +1,13 @@
-# Go 版の backend の作業の入口。
+# backend の作業の入口。
 # 手元では、コンテナの中で動かす(例: bash .claude/scripts/parallel/run-check.sh backend make generate)。
 # CI では backend/ でそのまま動かす。
 SHELL := /bin/bash
 .SHELLFLAGS := -euo pipefail -c
 
-# 仕様書から生成する受け口のコード
 OAPI_CONFIG := api/oapi-codegen.yaml
 OAPI_SPEC := api/openapi.yaml
 OAPI_OUT_DIR := internal/httpapi/gen
 
-# SQL から生成する問い合わせのコード。
 # sqlc は、問い合わせのファイルが1つも無いと失敗するため、問い合わせのファイルがあるときだけ動かす
 SQLC_CONFIG := sqlc.yaml
 SQLC_QUERIES := $(wildcard db/queries/*.sql)
@@ -31,7 +29,6 @@ MUTATION_REPORT ?= mutation-report.json
 .PHONY: generate generate-check fmt fmt-check lint test coverage build check \
 	mutation-diff mutation-full vuln
 
-## generate: 仕様書と SQL からコードを生成する
 generate:
 	mkdir -p $(OAPI_OUT_DIR)
 	go tool oapi-codegen -config $(OAPI_CONFIG) -o $(OAPI_OUT_DIR)/api.gen.go $(OAPI_SPEC)
@@ -66,11 +63,9 @@ generate-check:
 	if [ "$$ok" -ne 1 ]; then exit 1; fi; \
 	echo "生成したコードは、仕様書と SQL から今生成したものと同じです"
 
-## fmt: 書式を直す
 fmt:
 	golangci-lint fmt --config=$(GOLANGCI_CONFIG)
 
-## fmt-check: 書式の違いを見つけたら止める
 fmt-check:
 	golangci-lint fmt --config=$(GOLANGCI_CONFIG) --diff
 
@@ -89,11 +84,9 @@ coverage:
 	{ head -n 1 $(COVERAGE_PROFILE); grep '^$(MODULE)/internal/' $(COVERAGE_PROFILE) || [ $$? -eq 1 ]; } > $(COVERAGE_INTERNAL_PROFILE)
 	go tool go-test-coverage --config=$(COVERAGE_CONFIG)
 
-## build: 組み立てられるかを確かめる
 build:
 	go build ./...
 
-## check: 品質チェックの全部
 check:
 	$(MAKE) fmt-check
 	$(MAKE) generate-check

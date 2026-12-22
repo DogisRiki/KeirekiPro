@@ -19,15 +19,13 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// requestWithToken は、Cookie accessToken に token を持つ GET の要求を作る。
 func requestWithToken(path, token string) *http.Request {
 	r := httptest.NewRequest(http.MethodGet, path, nil)
 	r.Header.Add("Cookie", "accessToken="+token)
 	return r
 }
 
-// TestIdentify_InvalidTokenClearsCookie は、受け付けない値を持つ要求に、Cookie を消す Set-Cookie を足し、
-// 利用者の無い要求として次に渡すことを確かめる。断るのは、そのあとのログインを求める段である。
+// 断るのは、そのあとのログインを求める段である。
 func TestIdentify_InvalidTokenClearsCookie(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	svc := newDBTokenService(now)
@@ -80,8 +78,6 @@ func TestIdentify_InvalidTokenClearsCookie(t *testing.T) {
 	}
 }
 
-// TestIdentify_DBError500 は、データベースが読めないとき、要求を次に渡さず、Cookie も消さずに、
-// データベースの誤りを持つパニックで処理を打ち切ることを確かめる。
 // 外側のパニックの受け止め(internal/httpapi/middleware の Recover)が、誤りをログに書き、決まった本文の 500 で答える。
 func TestIdentify_DBError500(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
@@ -124,7 +120,6 @@ func TestIdentify_DBError500(t *testing.T) {
 	}
 }
 
-// javaIssuedToken は、Java 版が発行した値と同じヘッダと項目と鍵で、値を作る。
 // golang-jwt を使わずに組み立て、HMAC-SHA256 で署名する。
 func javaIssuedToken(sub string, roles string, version int64, iat time.Time) string {
 	enc := base64.RawURLEncoding
@@ -137,7 +132,7 @@ func javaIssuedToken(sub string, roles string, version int64, iat time.Time) str
 }
 
 // TestIdentify_AcceptsJavaIssuedToken は、Java 版が発行した形の値を持つ要求を、利用者と役割を context に入れて
-// 次の処理に渡すことを確かめる。Java 版でログインした利用者は、Go 版に替わってもログインしたままでいられる。
+// 次の処理に渡すことを確かめる。Java 版が発行した値を持つ利用者を、ログインしたままにするためである。
 func TestIdentify_AcceptsJavaIssuedToken(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 0, time.UTC)
 	svc := newDBTokenService(now.Add(30 * time.Second))
@@ -172,7 +167,6 @@ func TestIdentify_AcceptsJavaIssuedToken(t *testing.T) {
 	if !q.hasID || !slices.Equal(q.roles, []string{"USER"}) {
 		t.Errorf("次の処理 = %+v, want 役割 [USER]", q)
 	}
-	// 世代の番号が違えば、Java 版が発行した形の値も断る。
 	var p passed
 	_, header, _ := serve(t, Identify(svc)(p.handler()), requestWithToken("/api/users/me", javaIssuedToken(id.String(), `["USER"]`, 1, now)))
 	if p.hasID || len(header.Values("Set-Cookie")) != 1 {

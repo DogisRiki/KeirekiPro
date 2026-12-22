@@ -6,7 +6,7 @@
 # 確かめられないときの扱いを検証する。gpg の署名は、テストの中で作った使い捨ての鍵で作り、
 # その鍵の指紋を TRUSTED_SIGNERS_FILE で渡す。docker のスタブは、gpg のコンテナの代わりに、
 # この PC の gpg で同じ手順を動かす。cosign は、スタブが、署名の代わりのファイルの値を照らして
-# 代わりに答える。配布物の並びは、2026-11-02 に nodejs.org と nodejs/node の GitHub のリリースと
+# 代わりに答える。配布物の並びは、nodejs.org と nodejs/node の GitHub のリリースと
 # releases.hashicorp.com と、Trivy の GitHub のリリースから取った答えの形をもとにしてある。
 #
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
@@ -25,7 +25,6 @@ INSTRUCTION="2026-11-02 所有者が、脆弱性の修正のため72時間待た
 
 mkdir -p "$WORK/bin" "$STUB/web" "$STUB/gh" "$WORK/gtmp"
 
-# --- docker と curl と gh のスタブ -----------------------------------------------------
 # docker: 引数を $STUB_CALLS に "DOCKER <引数>" の1行で記録する。
 #   build と pull: $STUB_DIR/docker.fail があれば終了コード 1
 #   run: $STUB_DIR/docker-run.fail があれば終了コード 125。-v <フォルダ>:/work(:ro)のフォルダを読み、
@@ -155,7 +154,6 @@ PATH="${PATH#"$(dirname "$0")":}" exec chmod "$@"
 STUB
 chmod +x "$WORK/bin/chmod"
 
-# --- テストの鍵 ------------------------------------------------------------------------
 MAKER="$WORK/gpg-maker"
 mkdir "$MAKER"
 gpgm() { gpg --batch --homedir "$MAKER" --pinentry-mode loopback --passphrase '' "$@"; }
@@ -331,8 +329,6 @@ want() {
     return 1
 }
 
-# --- 場合(Node.js) ----------------------------------------------------------------------
-
 if want node_ok; then
     reset
     PUB=$(at 3600)
@@ -469,8 +465,6 @@ if want node_tarball_hash; then
     expect_detail "Node.js の tarball のハッシュが違えば理由が出る" "node-v${V}-linux-x64.tar.gz のハッシュが、署名された SHASUMS256.txt の値と違います。"
 fi
 
-# --- 場合(Terraform) --------------------------------------------------------------------
-
 if want terraform_ok; then
     reset
     PUB=$(at 7200 | sed 's/Z$/.607Z/')
@@ -549,10 +543,6 @@ if want terraform_fetch_fail; then
     expect "Terraform の公開日時を読めなければ終了コード 2 になる" 2 unknown
     expect_detail "Terraform の公開日時を読めなければ理由が出る" "公開日時を読めませんでした。"
 fi
-
-# --- 場合(共通) -------------------------------------------------------------------------
-
-# --- 場合(Trivy) ------------------------------------------------------------------------
 
 COSIGN_RE="ghcr\.io/sigstore/cosign/cosign@sha256:[0-9a-f]\{64\}"
 

@@ -30,7 +30,7 @@ export FX FAKE_LOG="$WORK/gh.log" DISPATCH_LOG="$WORK/dispatch.jsonl"
 export GITHUB_REPOSITORY="owner/repo" GITHUB_REPOSITORY_OWNER="owner" GH_TOKEN="fake-token"
 export GITHUB_STEP_SUMMARY="$WORK/summary.md"
 
-# --- 偽の gh ----------------------------------------------------------------------------
+# 偽の gh
 # api: 呼ばれた先に合う FX のファイルを返す。--slurp があれば、ファイルを1ページの配列で包む。
 #      Issue のコメントのファイルが無ければ空の配列を返す。呼ばれた先が FAIL_EP の文字列を含めば失敗する
 # run download <ID> -R <repo> -n <名前> -D <フォルダ>: FX/artifact-<ID>-<名前>.jsonl を置く。無ければ失敗する
@@ -197,8 +197,6 @@ BW="Backend Vulnerability Fix"
 AW="Audit Weekly"
 CW="Scheduled Container Image Vulnerability Scan"
 
-# --- 補助の関数 -------------------------------------------------------------------------
-# 場合ごとに、偽の GitHub を空にする
 reset() {
     rm -f "$FX"/*.jsonl "$FX"/run-*.json "$FX"/comments-*.json "$FX"/checkruns-*.json "$FX"/outcome-*.json \
         "$FX"/jobs-*.json "$FX"/wfruns-*.json "$FX"/pull-*.json "$FX"/refuse-* "$FX"/files-*.json "$FX/compare.json" \
@@ -234,7 +232,6 @@ dispatched() { jq -rs 'map("\(.kind) \(.key)") | sort | join(",")' "$DISPATCH_LO
 # 起動した対象の入力の1つを出す: input <種類> <key> <入力の名前>
 input() { jq -rs --arg k "$1" --arg key "$2" --arg f "$3" 'map(select(.kind == $k and .key == $key)) | .[0][$f] // "(無し)"' "$DISPATCH_LOG"; }
 summary_has() { grep -Fq -- "$1" "$GITHUB_STEP_SUMMARY" 2>/dev/null; }
-# GitHub に書く呼び出しが無いことを確かめる
 no_write() {
     if grep -Eq -- '(^| )(-X|--method)( |$)|^(issue|pr|label) ' "$FAKE_LOG" 2>/dev/null; then
         ng "$1(GitHub に書く呼び出しがありました: $(grep -E -- '(^| )(-X|--method)( |$)|^(issue|pr|label) ' "$FAKE_LOG" | head -1))"
@@ -338,7 +335,6 @@ run_mode() {
     bash "$SCRIPT" "$@" >"$WORK/out" 2>"$WORK/err"
     RC=$?
 }
-# 起動した実行の数
 count() { jq -s 'length' "$DISPATCH_LOG"; }
 # 対象ごとの実行の一覧に実行を足す: add_run <実行の JSON>
 # このリポジトリの専用のブランチ claude-auto-fix/run から手で起動された実行の欄を、書いていなければ足す
@@ -395,7 +391,6 @@ dep_alert() {
 LODASH='{"name":"lodash","version":"4.17.21","ranges":[],"urgent":false,"alerts":[1]}'
 MINIMIST='{"name":"minimist","version":"1.2.8","ranges":[],"urgent":false,"alerts":[2]}'
 
-# --- 引数と環境の誤り --------------------------------------------------------------------
 if want args; then
     echo "[args] 引数と環境の誤りは 2 で終わる"
     reset
@@ -418,7 +413,6 @@ if want args; then
     expect_eq "引数が2つなら 2 で終わる" "$RC" 2
 fi
 
-# --- vuln-fix の組 -----------------------------------------------------------------------
 if want vuln_fix; then
     echo "[vuln_fix] vuln-fix の成果物の組ごとに1つの実行が起動される"
     reset
@@ -469,7 +463,6 @@ if want not_failure; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "何も起動しない" "$(dispatched)" ""
     if grep -q '^run download' "$FAKE_LOG"; then ng "成果物を読まない"; else ok "成果物を読まない"; fi
-    # 別のワークフローの実行の ID を渡されたときも起動しない
     reset
     trigger_run "$BW" failure >"$FX/run-903.json"
     echo '{"kind":"npm","group":{"name":"lodash","version":"4.17.21","ranges":[],"urgent":false,"alerts":[1]},"reason":"r"}' \
@@ -530,7 +523,7 @@ if want trigger_source_audit; then
     run_dispatch "$CW" 912
     expect_eq "ほかのリポジトリのブランチの、コンテナの検査の実行のときは 1 で終わる" "$RC" 1
     if grep -Fq 'issues?labels=container-vuln' "$FAKE_LOG"; then ng "ほかのリポジトリのブランチの実行のときはコンテナの検査の Issue を読まない"; else ok "ほかのリポジトリのブランチの実行のときはコンテナの検査の Issue を読まない"; fi
-    # コンテナの定期検査は、本番のリリースのあと(workflow_run)と main への push のあとにも動く(要件1の3)
+    # コンテナの定期検査は、本番のリリースのあと(workflow_run)と main への push のあとにも動く
     for ev in push workflow_run; do
         reset
         arr "$(issue 300 "$BOT" "コンテナ脆弱性: CVE-2026-0001" "本文 $(state true)")" >"$FX/issues-cv.json"
@@ -558,7 +551,6 @@ if want trigger_source_audit; then
     expect_eq "Audit Weekly は push の実行を認めない" "$(dispatched)" ""
 fi
 
-# --- CodeQL の警告 -----------------------------------------------------------------------
 if want codeql; then
     echo "[codeql] main に開いたままの CodeQL の警告ごとに1つの実行が起動される"
     reset
@@ -575,7 +567,6 @@ if want codeql; then
     if summary_has "起動した: CodeQL の警告 #30"; then ok "GITHUB_STEP_SUMMARY には警告の番号だけを書く"; else ng "GITHUB_STEP_SUMMARY には警告の番号だけを書く"; fi
 fi
 
-# --- コンテナの Issue ----------------------------------------------------------------------
 if want container; then
     echo "[container] 修正版のあるコンテナの Issue で起動され、修正版の無い Issue と1度扱った Issue では起動されない"
     reset
@@ -610,7 +601,6 @@ if want container; then
     no_write "修正版の無いコンテナの Issue では起動されず何も書かない"
 fi
 
-# --- 止まった Dependabot の PR --------------------------------------------------------------
 if want dependabot; then
     echo "[dependabot] 直しても緑にならない検査だけが赤の PR が外れる"
     reset
@@ -657,7 +647,6 @@ if want dependabot; then
     fi
 fi
 
-# --- 止まった Dependabot の PR の検査の動かし直し(dependabot) ---------------------------------
 # GitHub に書く呼び出しのうち、検査の動かし直しの POST のほかの呼び出しが無いことを確かめる
 only_reruns() {
     if grep -vqE -- '-X POST repos/owner/repo/actions/(runs/[0-9]+/rerun-failed-jobs|jobs/[0-9]+/rerun)$' \
@@ -924,7 +913,6 @@ if want dep_merged; then
             ng "${m}: 閉じた Claude の変更の PR を、Claude の変更のブランチで読む"
         fi
     done
-    # 閉じた Claude の変更の PR の一覧を読めなければ、どの PR も起動しない
     merged_setup
     export FAIL_EP='pulls?state=closed'
     run_mode dependabot
@@ -935,7 +923,6 @@ if want dep_merged; then
     else
         ng "閉じた Claude の変更の PR を読めないときに ::error:: の行を出す"
     fi
-    # Dependabot の PR の今の head のコミットを読めないか、head の SHA の形が違えば、その PR だけを起動しない
     merged_setup
     rm -f "$FX/pull-85.json"
     pull_now 86 not-a-sha
@@ -954,7 +941,6 @@ if want dep_merged; then
     fi
 fi
 
-# --- 止まった Dependabot の PR の検査の動かし直し(trigger の Audit Weekly、retry、manual) ---------------
 # 止まった Dependabot の PR を2つ置く: PR 90 の赤の検査は一度も動かし直されておらず、PR 91 の赤の検査は
 # 一度動かし直されてまた赤である
 S90=9000000000000000000000000000000000000000
@@ -1015,7 +1001,6 @@ if want dep_retry; then
     else
         ng "動かし直した PR と、直せなかったことを知らせる Issue がある PR を GITHUB_STEP_SUMMARY に書く"
     fi
-    # 鍵の Issue が閉じてから25時間のうちの集め直しでも、止まった PR は動かし直してから選ぶ
     reset
     arr "$(closed_key_issue "$(ago 7200)")" >"$FX/issues-caf-closed.json"
     two_stuck
@@ -1025,7 +1010,6 @@ if want dep_retry; then
         "actions/runs/5090/rerun-failed-jobs"
     # 集め直しで止まった PR を重ねて調べないので、まとめの行は、動かし直した PR が1行、起動した PR が結果の行と起動の行の2行
     expect_eq "鍵の Issue が閉じてから25時間のうちも、止まった PR を重ねて調べない" "$(summary_lines 90),$(summary_lines 91)" "1,2"
-    # 閉じた鍵の Issue を読めなくても、止まった PR は動かし直してから選ぶ
     reset
     two_stuck
     export FAIL_EP='issues?labels=claude-auto-fix&state=closed'
@@ -1184,13 +1168,11 @@ if want dep_weekly_key; then
     else
         ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
     fi
-    # 週次監査のほかの形 trigger では、今と同じく検査を動かし直さずに終わる
     run_dispatch "$CW" 952
     expect_eq "定期のコンテナの検査の形 trigger では、終わり方は 0" "$RC" 0
     expect_eq "定期のコンテナの検査の形 trigger では、検査を動かし直さない" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
 fi
 
-# --- 利用者が書いた中身 -------------------------------------------------------------------
 if want user_content; then
     echo "[user_content] 利用者が書いた Issue とコメントの中身を対象を選ぶ材料にしない"
     reset
@@ -1215,7 +1197,6 @@ if want user_content; then
     expect_eq "利用者が起票した Issue と、利用者が書いた状態の目印と知らせの目印を読まない" "$(dispatched)" "container CVE-2026-0022"
 fi
 
-# --- 絞り込み ----------------------------------------------------------------------------
 if want claude_pr; then
     echo "[claude_pr] 開いている Claude の変更の PR がある key では起動されない"
     reset
@@ -1320,7 +1301,6 @@ if want same_day; then
     fi
 fi
 
-# --- 所有者の手での起動(manual) ----------------------------------------------------------
 if want manual; then
     echo "[manual] manual で4つの集め方をすべて使う"
     reset
@@ -1419,7 +1399,6 @@ if want manual_stuck; then
     fi
 fi
 
-# --- 1時間ごとの動かし直し(retry) --------------------------------------------------------
 if want retry_unavailable; then
     echo "[retry_unavailable] 前の日に unavailable か blocked で終わった対象が retry で起動される"
     reset
@@ -1436,7 +1415,7 @@ if want retry_unavailable; then
         >"$FX/pulls.json"
     # 結果のファイルから選んだ Dependabot の PR 64 の今の答え
     pull 64 'dependabot[bot]' 6400000000000000000000000000000000000000 open dependabot/e owner/repo '[]' >"$FX/pull-64.json"
-    # 3日続けて動けなかったことを知らせる Issue が開いていても起動する(要件6の2)
+    # 3日続けて動けなかったことを知らせる Issue が開いていても起動する
     arr "$(issue 704 "$BOT" "知らせ" '<!-- claude-auto-fix-issue key=codeql:70 kind=unavailable run=1 -->')" >"$FX/issues-caf.json"
     run_mode retry
     expect_eq "終わり方は 0" "$RC" 0
@@ -1527,7 +1506,6 @@ if want retry_origin; then
     if grep -qE 'run download 204[12] |runs/204[12]/' "$FAKE_LOG"; then ng "出どころが違う実行の結果のファイルは読まない"; else ok "出どころが違う実行の結果のファイルは読まない"; fi
 fi
 
-# --- 鍵の Issue ---------------------------------------------------------------------------
 if want key_open; then
     echo "[key_open] 鍵の Issue が開いている間は1日に1つだけ起動される"
     reset
@@ -1546,7 +1524,6 @@ if want key_open; then
     run_mode manual
     expect_eq "鍵の Issue が開いている間は manual で起動しない" "$(count)" 1
     if summary_has "鍵の Issue が開いている"; then ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"; else ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"; fi
-    # 利用者が起票した同じ題名の Issue は、鍵の Issue に数えない
     reset
     arr "$(issue 801 someone "Claude を動かす鍵を取り替えてください" "<!-- claude-auto-fix-key -->")" >"$FX/issues-caf.json"
     alerts 104 105 >"$FX/codeql-alerts.json"
@@ -1597,7 +1574,6 @@ if want key_closed_late; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "何も起動しない" "$(dispatched)" ""
     if grep -Fq 'code-scanning' "$FAKE_LOG"; then ng "CodeQL の警告を読まない"; else ok "CodeQL の警告を読まない"; fi
-    # 利用者が起票して閉じた同じ題名の Issue では集め直さない
     reset
     arr "$(issue 802 someone "Claude を動かす鍵を取り替えてください" "<!-- claude-auto-fix-key -->" | jq -c --arg at "$(ago 7200)" '. + {closed_at: $at}')" \
         >"$FX/issues-caf-closed.json"
@@ -1627,7 +1603,6 @@ if want recollect_filters; then
     fi
 fi
 
-# --- 読めなかったとき ------------------------------------------------------------------------
 if want fails; then
     echo "[fails] 1つの集め方か対象で読めなくても、ほかを続けて 1 で終わる"
     reset

@@ -1,4 +1,3 @@
-# ECS Cluster
 resource "aws_ecs_cluster" "main" {
   name = "${var.project_name}-cluster"
 
@@ -24,7 +23,6 @@ resource "aws_ecs_cluster_capacity_providers" "main" {
   }
 }
 
-# ECS Task Definition
 resource "aws_ecs_task_definition" "backend" {
   family                   = "${var.project_name}-backend-task"
   network_mode             = "awsvpc"
@@ -154,7 +152,6 @@ resource "aws_ecs_task_definition" "backend" {
   }
 }
 
-# ECS Service - パブリックサブネットに配置
 resource "aws_ecs_service" "backend" {
   name             = "${var.project_name}-backend-service"
   cluster          = aws_ecs_cluster.main.id
@@ -193,7 +190,6 @@ resource "aws_ecs_service" "backend" {
   }
 }
 
-# Auto Scaling Target
 resource "aws_appautoscaling_target" "ecs" {
   max_capacity       = 2
   min_capacity       = 1
@@ -202,7 +198,6 @@ resource "aws_appautoscaling_target" "ecs" {
   service_namespace  = "ecs"
 }
 
-# Auto Scaling Policy
 resource "aws_appautoscaling_policy" "ecs_cpu" {
   name               = "${var.project_name}-ecs-cpu-scaling"
   policy_type        = "TargetTrackingScaling"

@@ -18,7 +18,6 @@ import (
 // japanZone は日本の時間帯である。表の日時の列は時差を持たないので、日本の時刻の見た目で書いて読む。
 var japanZone = time.FixedZone("Asia/Tokyo", 9*60*60)
 
-// store は、経歴書と6つの欄の項目を、小タスク1.3 で生成した問い合わせで読み書きする。
 // 書く操作は、inTx が渡す store で、1つのトランザクションの中で呼ぶ。
 type store struct {
 	q *sqlcgen.Queries
@@ -35,8 +34,6 @@ func inTx(ctx context.Context, pool *pgxpool.Pool, fn func(s store) error) error
 		return fn(store{q: sqlcgen.New(tx)})
 	})
 }
-
-// 経歴書
 
 // listResumes は、利用者の経歴書を作成の日時の順に読む。6つの欄の項目は読まない。
 func (s store) listResumes(ctx context.Context, userID uuid.UUID) ([]Resume, error) {
@@ -63,7 +60,6 @@ func (s store) lockResume(ctx context.Context, userID, resumeID uuid.UUID) (Resu
 	return s.withEntries(ctx, row, err)
 }
 
-// withEntries は、読んだ経歴書の行に6つの欄の項目を足す。
 func (s store) withEntries(ctx context.Context, row sqlcgen.Resume, err error) (Resume, bool, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Resume{}, false, nil
@@ -78,7 +74,6 @@ func (s store) withEntries(ctx context.Context, row sqlcgen.Resume, err error) (
 	return r, true, nil
 }
 
-// countResumes は、利用者の経歴書の数を数える。
 func (s store) countResumes(ctx context.Context, userID uuid.UUID) (int, error) {
 	n, err := s.q.CountResumesByUserID(ctx, toUUID(userID))
 	if err != nil {
@@ -87,7 +82,6 @@ func (s store) countResumes(ctx context.Context, userID uuid.UUID) (int, error) 
 	return int(n), nil
 }
 
-// resumeNameExists は、利用者が同じ名前の経歴書を持つかを確かめる。
 func (s store) resumeNameExists(ctx context.Context, userID uuid.UUID, name string) (bool, error) {
 	exists, err := s.q.ExistsResumeName(ctx, sqlcgen.ExistsResumeNameParams{UserID: toUUID(userID), Name: name})
 	if err != nil {
@@ -153,7 +147,6 @@ func (s store) insertResume(ctx context.Context, r Resume) error {
 	return nil
 }
 
-// updateResumeBasic は、経歴書の名前と日付と姓と名と更新の日時を書く。
 func (s store) updateResumeBasic(ctx context.Context, r Resume) error {
 	if err := s.q.UpdateResumeBasic(ctx, sqlcgen.UpdateResumeBasicParams{
 		ID:        toUUID(r.ID),
@@ -168,7 +161,6 @@ func (s store) updateResumeBasic(ctx context.Context, r Resume) error {
 	return nil
 }
 
-// touchResume は、経歴書の更新の日時だけを書く。
 func (s store) touchResume(ctx context.Context, resumeID uuid.UUID, updatedAt time.Time) error {
 	if err := s.q.UpdateResumeUpdatedAt(ctx, sqlcgen.UpdateResumeUpdatedAtParams{
 		ID: toUUID(resumeID), UpdatedAt: toTimestamp(updatedAt),
@@ -286,8 +278,6 @@ func (s store) loadEntries(ctx context.Context, r *Resume) error {
 	return nil
 }
 
-// 職歴
-
 func (s store) insertCareer(ctx context.Context, resumeID uuid.UUID, c Career) error {
 	start, end := toPeriod(c.Period)
 	if err := s.q.InsertCareer(ctx, sqlcgen.InsertCareerParams{
@@ -299,7 +289,7 @@ func (s store) insertCareer(ctx context.Context, resumeID uuid.UUID, c Career) e
 	return nil
 }
 
-// updateCareer は、経歴書の職歴を書き換える。経歴書に職歴が無ければ false を返す。
+// 経歴書に職歴が無ければ false を返す。
 func (s store) updateCareer(ctx context.Context, resumeID uuid.UUID, c Career) (bool, error) {
 	start, end := toPeriod(c.Period)
 	n, err := s.q.UpdateCareer(ctx, sqlcgen.UpdateCareerParams{
@@ -309,13 +299,11 @@ func (s store) updateCareer(ctx context.Context, resumeID uuid.UUID, c Career) (
 	return found(n, err, "職歴を書き換えられません")
 }
 
-// deleteCareer は、経歴書の職歴を消す。経歴書に職歴が無ければ false を返す。
+// 経歴書に職歴が無ければ false を返す。
 func (s store) deleteCareer(ctx context.Context, resumeID, id uuid.UUID) (bool, error) {
 	n, err := s.q.DeleteCareer(ctx, sqlcgen.DeleteCareerParams{ID: toUUID(id), ResumeID: toUUID(resumeID)})
 	return found(n, err, "職歴を消せません")
 }
-
-// プロジェクト
 
 // insertProject は、プロジェクトの行と技術スタックの行を書く。2つの行は、呼ぶ側のトランザクションの中で書く。
 func (s store) insertProject(ctx context.Context, resumeID uuid.UUID, p Project) error {
@@ -340,7 +328,7 @@ func (s store) insertProject(ctx context.Context, resumeID uuid.UUID, p Project)
 	return nil
 }
 
-// updateProject は、経歴書のプロジェクトの行と技術スタックの行を書き換える。経歴書にプロジェクトが無ければ false を返す。
+// 経歴書にプロジェクトが無ければ false を返す。
 func (s store) updateProject(ctx context.Context, resumeID uuid.UUID, p Project) (bool, error) {
 	start, end := toPeriod(p.Period)
 	n, err := s.q.UpdateProject(ctx, sqlcgen.UpdateProjectParams{
@@ -377,8 +365,6 @@ func (s store) deleteProject(ctx context.Context, resumeID, id uuid.UUID) (bool,
 	return found(n, err, "プロジェクトを消せません")
 }
 
-// 資格
-
 func (s store) insertCertification(ctx context.Context, resumeID uuid.UUID, c Certification) error {
 	if err := s.q.InsertCertification(ctx, sqlcgen.InsertCertificationParams{
 		ID: toUUID(c.ID), ResumeID: toUUID(resumeID), Name: c.Name, Date: toYearMonth(c.Date),
@@ -388,7 +374,7 @@ func (s store) insertCertification(ctx context.Context, resumeID uuid.UUID, c Ce
 	return nil
 }
 
-// updateCertification は、経歴書の資格を書き換える。経歴書に資格が無ければ false を返す。
+// 経歴書に資格が無ければ false を返す。
 func (s store) updateCertification(ctx context.Context, resumeID uuid.UUID, c Certification) (bool, error) {
 	n, err := s.q.UpdateCertification(ctx, sqlcgen.UpdateCertificationParams{
 		ID: toUUID(c.ID), ResumeID: toUUID(resumeID), Name: c.Name, Date: toYearMonth(c.Date),
@@ -396,13 +382,11 @@ func (s store) updateCertification(ctx context.Context, resumeID uuid.UUID, c Ce
 	return found(n, err, "資格を書き換えられません")
 }
 
-// deleteCertification は、経歴書の資格を消す。経歴書に資格が無ければ false を返す。
+// 経歴書に資格が無ければ false を返す。
 func (s store) deleteCertification(ctx context.Context, resumeID, id uuid.UUID) (bool, error) {
 	n, err := s.q.DeleteCertification(ctx, sqlcgen.DeleteCertificationParams{ID: toUUID(id), ResumeID: toUUID(resumeID)})
 	return found(n, err, "資格を消せません")
 }
-
-// ポートフォリオ
 
 func (s store) insertPortfolio(ctx context.Context, resumeID uuid.UUID, p Portfolio) error {
 	if err := s.q.InsertPortfolio(ctx, sqlcgen.InsertPortfolioParams{
@@ -413,7 +397,7 @@ func (s store) insertPortfolio(ctx context.Context, resumeID uuid.UUID, p Portfo
 	return nil
 }
 
-// updatePortfolio は、経歴書のポートフォリオを書き換える。経歴書にポートフォリオが無ければ false を返す。
+// 経歴書にポートフォリオが無ければ false を返す。
 func (s store) updatePortfolio(ctx context.Context, resumeID uuid.UUID, p Portfolio) (bool, error) {
 	n, err := s.q.UpdatePortfolio(ctx, sqlcgen.UpdatePortfolioParams{
 		ID: toUUID(p.ID), ResumeID: toUUID(resumeID), Name: p.Name, Overview: p.Overview, TechStack: toText(p.TechStack), Link: p.Link,
@@ -421,13 +405,11 @@ func (s store) updatePortfolio(ctx context.Context, resumeID uuid.UUID, p Portfo
 	return found(n, err, "ポートフォリオを書き換えられません")
 }
 
-// deletePortfolio は、経歴書のポートフォリオを消す。経歴書にポートフォリオが無ければ false を返す。
+// 経歴書にポートフォリオが無ければ false を返す。
 func (s store) deletePortfolio(ctx context.Context, resumeID, id uuid.UUID) (bool, error) {
 	n, err := s.q.DeletePortfolio(ctx, sqlcgen.DeletePortfolioParams{ID: toUUID(id), ResumeID: toUUID(resumeID)})
 	return found(n, err, "ポートフォリオを消せません")
 }
-
-// SNS
 
 func (s store) insertSnsPlatform(ctx context.Context, resumeID uuid.UUID, p SnsPlatform) error {
 	if err := s.q.InsertSnsPlatform(ctx, sqlcgen.InsertSnsPlatformParams{
@@ -438,7 +420,7 @@ func (s store) insertSnsPlatform(ctx context.Context, resumeID uuid.UUID, p SnsP
 	return nil
 }
 
-// updateSnsPlatform は、経歴書の SNS を書き換える。経歴書に SNS が無ければ false を返す。
+// 経歴書に SNS が無ければ false を返す。
 func (s store) updateSnsPlatform(ctx context.Context, resumeID uuid.UUID, p SnsPlatform) (bool, error) {
 	n, err := s.q.UpdateSnsPlatform(ctx, sqlcgen.UpdateSnsPlatformParams{
 		ID: toUUID(p.ID), ResumeID: toUUID(resumeID), Name: p.Name, Link: p.Link,
@@ -446,13 +428,11 @@ func (s store) updateSnsPlatform(ctx context.Context, resumeID uuid.UUID, p SnsP
 	return found(n, err, "SNS を書き換えられません")
 }
 
-// deleteSnsPlatform は、経歴書の SNS を消す。経歴書に SNS が無ければ false を返す。
+// 経歴書に SNS が無ければ false を返す。
 func (s store) deleteSnsPlatform(ctx context.Context, resumeID, id uuid.UUID) (bool, error) {
 	n, err := s.q.DeleteSnsPlatform(ctx, sqlcgen.DeleteSnsPlatformParams{ID: toUUID(id), ResumeID: toUUID(resumeID)})
 	return found(n, err, "SNS を消せません")
 }
-
-// 自己PR
 
 func (s store) insertSelfPromotion(ctx context.Context, resumeID uuid.UUID, p SelfPromotion) error {
 	if err := s.q.InsertSelfPromotion(ctx, sqlcgen.InsertSelfPromotionParams{
@@ -463,7 +443,7 @@ func (s store) insertSelfPromotion(ctx context.Context, resumeID uuid.UUID, p Se
 	return nil
 }
 
-// updateSelfPromotion は、経歴書の自己PR を書き換える。経歴書に自己PR が無ければ false を返す。
+// 経歴書に自己PR が無ければ false を返す。
 func (s store) updateSelfPromotion(ctx context.Context, resumeID uuid.UUID, p SelfPromotion) (bool, error) {
 	n, err := s.q.UpdateSelfPromotion(ctx, sqlcgen.UpdateSelfPromotionParams{
 		ID: toUUID(p.ID), ResumeID: toUUID(resumeID), Title: p.Title, Content: p.Content,
@@ -471,21 +451,18 @@ func (s store) updateSelfPromotion(ctx context.Context, resumeID uuid.UUID, p Se
 	return found(n, err, "自己PR を書き換えられません")
 }
 
-// deleteSelfPromotion は、経歴書の自己PR を消す。経歴書に自己PR が無ければ false を返す。
+// 経歴書に自己PR が無ければ false を返す。
 func (s store) deleteSelfPromotion(ctx context.Context, resumeID, id uuid.UUID) (bool, error) {
 	n, err := s.q.DeleteSelfPromotion(ctx, sqlcgen.DeleteSelfPromotionParams{ID: toUUID(id), ResumeID: toUUID(resumeID)})
 	return found(n, err, "自己PR を消せません")
 }
 
-// found は、書き換えるか消す問い合わせの結果を、項目が見つかったかどうかにする。
 func found(rows int64, err error, msg string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", msg, err)
 	}
 	return rows > 0, nil
 }
-
-// 技術スタック
 
 // techStackColumns は、project_tech_stacks の35の列の名前と、技術スタックの小分類の並びの組である。
 // 技術スタックは、列の名前を鍵とする JSON を通して読み書きする(db/queries/resumes.sql のプロジェクトの節)。
@@ -566,8 +543,6 @@ func decodeTechStack(b []byte) (TechStack, error) {
 	return t, nil
 }
 
-// 値の変換
-
 func toUUID(id uuid.UUID) pgtype.UUID {
 	return pgtype.UUID{Bytes: id, Valid: true}
 }
@@ -598,7 +573,6 @@ func fromDate(d pgtype.Date) Date {
 	return Date{Year: d.Time.Year(), Month: d.Time.Month(), Day: d.Time.Day()}
 }
 
-// toYearMonth は、年月をその月の1日の日付にする。
 func toYearMonth(ym YearMonth) pgtype.Date {
 	return toDate(Date{Year: ym.Year, Month: ym.Month, Day: 1})
 }
@@ -607,7 +581,7 @@ func fromYearMonth(d pgtype.Date) YearMonth {
 	return YearMonth{Year: d.Time.Year(), Month: d.Time.Month()}
 }
 
-// toPeriod は、期間を開始と終了の日付にする。終了の年月が無ければ、終了の日付を NULL にする。
+// 終了の年月が無ければ、終了の日付を NULL にする。
 func toPeriod(p Period) (start, end pgtype.Date) {
 	start = toYearMonth(p.StartDate)
 	if p.EndDate != nil {

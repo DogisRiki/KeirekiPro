@@ -34,7 +34,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 emit() { printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$@" >>"$OUT"; }
 
-# --- gomod: 索引を1度だけ読み、すべての組を照らす ---
+# 索引を1度だけ読み、すべての組を照らす
 awk -F'\t' '$1 == "gomod" { print $2 "\t" $3 }' "$ADDED" >"$TMP/gomod-wanted.tsv"
 if [ -s "$TMP/gomod-wanted.tsv" ]; then
     if gomod_index_ages "$TMP/gomod-wanted.tsv" "$TMP/gomod-ages.tsv" 2>"$TMP/gomod.err"; then
@@ -55,7 +55,6 @@ if [ -s "$TMP/gomod-wanted.tsv" ]; then
     fi
 fi
 
-# --- npm ---
 while IFS=$'\t' read -r eco name version; do
     [ "$eco" = npm ] || continue
     if ! [[ "$name" =~ ^(@[A-Za-z0-9._~-]+/)?[A-Za-z0-9._~-]+$ ]]; then

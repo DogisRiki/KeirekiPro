@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// permuted は、項目の並び entries を、並べ替えの順 perm のとおりに並べ直した写しを返す。
 func permuted[E any](entries []E, perm []int) []E {
 	out := make([]E, len(perm))
 	for i, j := range perm {
@@ -34,7 +33,6 @@ func orderPermutations(n int) [][]int {
 	return perms
 }
 
-// ids は、項目の並びの ID を並びの順に返す。
 func ids[E any](entries []E, id func(E) uuid.UUID) []uuid.UUID {
 	out := make([]uuid.UUID, len(entries))
 	for i, e := range entries {
@@ -43,8 +41,6 @@ func ids[E any](entries []E, id func(E) uuid.UUID) []uuid.UUID {
 	return out
 }
 
-// checkSorted は、欄の項目を並べたい順 want から並べ替えた、どの並びを sortEntries に渡しても、want の順に並べることを確かめる。
-// set は経歴書の欄に項目を入れ、get は経歴書の欄の項目を取り出す。
 func checkSorted[E any](t *testing.T, section string, want []E, set func(*Resume, []E), get func(Resume) []E, id func(E) uuid.UUID) {
 	t.Helper()
 	wantIDs := ids(want, id)
@@ -58,7 +54,6 @@ func checkSorted[E any](t *testing.T, section string, want []E, set func(*Resume
 	}
 }
 
-// orderID は、n 番目の項目の ID を返す。
 func orderID(n int) uuid.UUID {
 	return uuid.MustParse(fmt.Sprintf("00000000-0000-4000-8000-%012d", n))
 }
@@ -164,8 +159,7 @@ func TestOrder_EndDateMissing(t *testing.T) {
 	}
 }
 
-// TestOrder_ActiveIgnoresEndDate は、2つとも継続中の職歴とプロジェクトを、
-// 終了の年月を見ずに開始の年月の新しい順に並べることを確かめる。継続中の期間の終了の年月は値の決まりで断るので、
+// 継続中の期間の終了の年月は値の決まりで断るので、
 // 終了の年月を見ないことは、終了の年月が入った継続中の期間でしか確かめられない。
 func TestOrder_ActiveIgnoresEndDate(t *testing.T) {
 	idA := uuid.MustParse("00000000-0000-4000-8000-00000000000a")

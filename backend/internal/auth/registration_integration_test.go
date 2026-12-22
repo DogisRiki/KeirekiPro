@@ -18,7 +18,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// uniqueEmail は、テストごとに違うメールアドレスを返す。
 func uniqueEmail() string {
 	return "pending-" + uuid.NewString() + "@example.com"
 }
@@ -53,7 +52,6 @@ func putPreviousRegistration(t *testing.T, s *Service, client redis.UniversalCli
 	return c
 }
 
-// tokenOf は、項目 c のリンクの値を作る。
 func tokenOf(t *testing.T, s *Service, c emailVerificationClaims) string {
 	t.Helper()
 	token, err := s.issueEmailVerificationToken(c)
@@ -63,7 +61,6 @@ func tokenOf(t *testing.T, s *Service, c emailVerificationClaims) string {
 	return token
 }
 
-// completeRegistration は、リンクの値 token とユーザー名「山田<&>太郎」で登録を終えることを求め、結果の名前が want であることを確かめる。
 func completeRegistration(t *testing.T, s *Service, token string, want emailVerificationResult) {
 	t.Helper()
 	got, err := s.CompleteRegistration(t.Context(), CompleteRegistrationInput{Token: token, Username: "山田<&>太郎", Password: registerPhrase})
@@ -72,7 +69,6 @@ func completeRegistration(t *testing.T, s *Service, token string, want emailVeri
 	}
 }
 
-// wantNoAccount は、メールアドレス email の利用者が居ないことを確かめる。
 func wantNoAccount(t *testing.T, s *Service, email string) {
 	t.Helper()
 	if a, found, err := s.findAccountByEmail(t.Context(), email); err != nil || found {
@@ -113,7 +109,7 @@ func TestRegistration_Record(t *testing.T) {
 }
 
 // TestRegistration_AdminMailOptOut は、登録を求めた要求の adminMailOptIn が偽のときだけ、登録の途中の記録に
-// adminMailOptOut を書き、その記録で登録を終えた利用者が、重要な連絡でないメールを止める設定になることを確かめる(要件9.1)。
+// adminMailOptOut を書き、その記録で登録を終えた利用者が、重要な連絡でないメールを止める設定になることを確かめる。
 func TestRegistration_AdminMailOptOut(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	optIn := func(v bool) *bool { return &v }
@@ -520,7 +516,6 @@ func TestRegistration_ConcurrentComplete(t *testing.T) {
 	}
 }
 
-// lockedSES は、同時に呼べる偽の SES のクライアントである。
 type lockedSES struct {
 	mu sync.Mutex
 	fakeSES
@@ -549,8 +544,7 @@ func TestRegistration_AlreadyCreated(t *testing.T) {
 	}
 }
 
-// TestRegistration_EmailTakenOnCreate は、利用者を足すところで一意の制約に当たったとき、EMAIL_TAKEN を返し、行と登録の途中の
-// 記録を変えないことを確かめる。分類のあとで、ほかの利用者がメールアドレスを使い始めたときに当たる。
+// 足すところで一意の制約に当たるのは、分類のあとで、ほかの利用者がメールアドレスを使い始めたときである。
 func TestRegistration_EmailTakenOnCreate(t *testing.T) {
 	for _, tc := range []struct {
 		name             string

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の report ジョブで、対象ごとの実行の結果を残し、所有者に Issue で知らせるスクリプト#
+# claude-auto-fix の report ジョブで、対象ごとの実行の結果を残し、所有者に Issue で知らせるスクリプト
+#
 # 使い方: claude-auto-fix-report.sh <record|notify> <outcome> <kind> <key> <reason> <pr> <checks> <detail> <理由の種類> <PR の URL>
 #   outcome     実行の結果。pr unfixed unavailable key blocked gone skipped のどれか。
 #               record の形では空でもよい(JOB_RESULTS で決める)
@@ -139,9 +140,6 @@ target_urls() {
     esac
 }
 
-# ---------------------------------------------------------------------
-# record の形
-# ---------------------------------------------------------------------
 # JOB_RESULTS で failure か cancelled の、順で最も前のジョブから、「<結果> <理由の種類>」を書く。
 # 止まったジョブが無ければ何も書かない
 job_outcome() {
@@ -196,10 +194,6 @@ record() {
     fi
     printf '%s\n' "$line" >>"$GITHUB_STEP_SUMMARY" || fail "GITHUB_STEP_SUMMARY に書けません"
 }
-
-# ---------------------------------------------------------------------
-# notify の形
-# ---------------------------------------------------------------------
 
 # 開いている、ラベル claude-auto-fix の、github-actions[bot] が起票した Issue を読む(PR を除く)。
 # このスクリプトが使う欄だけを残す

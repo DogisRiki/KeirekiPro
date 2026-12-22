@@ -19,7 +19,6 @@ const valkeyImage = "valkey/valkey:8.0.12-alpine"
 // testAddr は、テストの Valkey の「ホスト:ポート」である。
 var testAddr string
 
-// TestMain は、テストの全体で1つの Valkey のコンテナを動かす。
 // Docker が無いときは、テストを飛ばさずに失敗させる。
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))
@@ -48,7 +47,6 @@ func runTests(m *testing.M) int {
 	return m.Run()
 }
 
-// TestNew_AuthenticatesNewConnectionWithNewToken は、接続が切れたあとに作る接続で、新しく作ったトークンを送ることを確かめる。
 // テストの Valkey は IAM の認証を持たないので、利用者のパスワードを、次に作るトークンに替えて確かめる。
 func TestNew_AuthenticatesNewConnectionWithNewToken(t *testing.T) {
 	admin := New(Options{Addr: testAddr})

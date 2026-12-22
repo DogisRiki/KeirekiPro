@@ -13,7 +13,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// 送信の作成と取り消しと取り下げが断るときの文言である。
 const (
 	msgSelectedUserMissing   = "選択したユーザーに、存在しないユーザーが含まれています。"
 	msgAnnouncementNotFound  = "配信が見つかりません。"
@@ -163,7 +162,6 @@ func (s *Service) wakeDispatcher() {
 	}
 }
 
-// uniqueIDs は、ids から重なる ID を除き、最初に現れた順に返す。
 func uniqueIDs(ids []uuid.UUID) []uuid.UUID {
 	seen := make(map[uuid.UUID]bool, len(ids))
 	out := make([]uuid.UUID, 0, len(ids))
@@ -176,12 +174,10 @@ func uniqueIDs(ids []uuid.UUID) []uuid.UUID {
 	return out
 }
 
-// toPgUUID は、ID をデータベースに書く形にする。
 func toPgUUID(id uuid.UUID) pgtype.UUID {
 	return pgtype.UUID{Bytes: id, Valid: true}
 }
 
-// toPgUUIDs は、ID の並びをデータベースに書く形にする。
 func toPgUUIDs(ids []uuid.UUID) []pgtype.UUID {
 	out := make([]pgtype.UUID, len(ids))
 	for i, id := range ids {

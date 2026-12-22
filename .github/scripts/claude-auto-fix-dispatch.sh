@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の dispatch ジョブで、対象を集めて絞り、対象ごとの実行を起動するスクリプト#
+# claude-auto-fix の dispatch ジョブで、対象を集めて絞り、対象ごとの実行を起動するスクリプト
+#
 # 使い方: claude-auto-fix-dispatch.sh <trigger|manual|retry|dependabot>
 #   trigger  きっかけのワークフローの終わりで、そのワークフローに合う集め方で対象を集める
 #            Audit Weekly では、止まった Dependabot の PR を、dependabot と同じく赤の検査を1回だけ動かし直して
@@ -12,20 +13,20 @@
 #   manual   所有者の手での起動で、4つの集め方をすべて使う。vuln-fix の組は、2つの vuln-fix のワークフローの
 #            最新の実行の成果物から読み、まだ脆弱な組だけを残す。コンテナの Issue は、扱ったかどうかによらず、
 #            修正版のある Issue をすべて対象にする。下の絞り込みの決まりの2を掛けず、決まりの3は待っているか
-#            動いている実行だけを見る(要件1の5)
+#            動いている実行だけを見る
 #   retry    1時間ごとの定期実行で、直近4日の対象ごとの実行の結果のファイルから、動かし直す対象を選ぶ。
 #            対象ごとに最も新しい結果を見て、結果が unavailable か blocked で、終わった UTC の日が今日より前の
-#            対象と、結果が key の対象を選び、結果のファイルに残した入力で起動する(要件6の1と2)。
+#            対象と、結果が key の対象を選び、結果のファイルに残した入力で起動する。
 #            結果を書く前に取り消された実行は unavailable と数え、vuln-fix の種類の入力 detail は、同じ key の
 #            前の結果のファイルか、2つの vuln-fix のワークフローの最新の成果物の組から作る。
 #            鍵の Issue が閉じてから25時間のうちは、止まった Dependabot の PR のほかの3つの集め方で対象を
 #            集め直す。コンテナの Issue はこの仕組みがまだ扱っていないものに限り、入力 reason を retry にして
-#            決まりの2を掛ける(要件6の4)。
+#            決まりの2を掛ける。
 #            そのうえで毎回、止まった Dependabot の PR を、dependabot と同じく赤の検査を1回だけ動かし直してから
 #            結果が ready の PR だけを対象にし、入力 reason を retry にして決まりの2を掛ける
 #
 # 鍵の Issue(github-actions[bot] が起票した、題名が CAF_KEY_TITLE で本文に CAF_KEY_MARKER を持つ開いた Issue)が
-# 開いている間は、retry で UTC の1日に1つだけ起動し、trigger と manual では何も起動しない(要件6の3)。
+# 開いている間は、retry で UTC の1日に1つだけ起動し、trigger と manual では何も起動しない。
 # dependabot と retry と、trigger の Audit Weekly では、鍵の Issue が開いていても、止まった PR を調べて検査を
 # 動かし直し、結果をまとめに書く(起動は、絞り込みの関数 consider が止める)。鍵の Issue が開いている間は、
 # trigger の Audit Weekly で CodeQL の警告を集めない。
@@ -51,10 +52,10 @@
 # 絞り込みの決まり(どの対象にも、この順に掛ける):
 #   1. 同じ key の Claude の変更の PR が開いていれば起動しない。vuln-fix の組では、同じ組の vuln-fix の
 #      ブランチ(chore/ に、Claude の変更のブランチ名の fix/claude-auto-fix- より後ろを付けた名前)が
-#      あるときも起動しない(要件4の3)
+#      あるときも起動しない
 #      赤の検査を直す実行(入力 pr を持つ実行)を動かし直すときは、この決まりを掛けない
 #   2. github-actions[bot] が起票した、同じ key の目印を本文に持つ開いている知らせの Issue の状態が
-#      unfixed なら起動しない(要件4の4)。状態が unavailable なら起動する(要件6の2)。
+#      unfixed なら起動しない。状態が unavailable なら起動する。
 #      種類 dependabot では、状態が unfixed でも、直せなかったあとに main の関わるファイルが変わり、
 #      直せなかった回数が上限に達していなければ起動する(lib-claude-auto-fix.sh の dependabot_retry)。
 #      止まった原因が main で直ったあとに、所有者の手を待たずに直しに行くためである
@@ -63,8 +64,8 @@
 #      (manual では、終わっていない実行だけを見る)
 #   4. 種類 dependabot の対象(入力 pr を持たない対象)では、Dependabot の PR の今の head のコミットの SHA を
 #      目印 claude-auto-fix-dependabot-head に持つ、マージされた Claude の変更の PR があれば起動しない。
-#      この決まりは形によらず、manual でも掛ける(要件3の4、要件4の2)
-# 種類が container のときは、trigger と retry の集め直しでは、絞り込みの前に、次の Issue を外す(要件1の3、要件4の4)。
+#      この決まりは形によらず、manual でも掛ける
+# 種類が container のときは、trigger と retry の集め直しでは、絞り込みの前に、次の Issue を外す。
 # manual では1つ目だけを、鍵を確かめる1つを選ぶときは1つ目と、kind=unfixed の目印のコメントだけを外す。
 #   - github-actions[bot] が書いた最新の container-scan-state の目印の rows に、fixed が true の行が無い
 #   - github-actions[bot] が書いた claude-auto-fix-notice の目印のコメントがある(kind=unfixed のときは
@@ -136,8 +137,7 @@ TMP=$(mktemp -d) || usage "一時のフォルダを作れません"
 trap 'rm -rf -- "$TMP"' EXIT
 TODAY=$(date -u +%Y-%m-%d)
 
-# --- どの対象の絞り込みにも使う一覧 ------------------------------------------------------
-# 3つの一覧のどれかを読めなければ、どの対象も絞り込めないので、何も起動せずに終わる
+# どの対象の絞り込みにも使う3つの一覧のどれかを読めなければ、どの対象も絞り込めないので、何も起動せずに終わる
 if ! claude_prs >"$TMP/prs.json"; then
     echo "::error::claude-auto-fix-dispatch: 開いている Claude の変更の PR を読めないので、何も起動しません" >&2
     exit 1
@@ -204,7 +204,7 @@ if [ "$KEY_OPEN" = yes ]; then
     esac
 fi
 
-# 対象の呼び名。CodeQL の警告は、番号だけを書く(要件5の1)
+# 対象の呼び名。CodeQL の警告は、番号だけを書く
 label_of() {
     if [ "$1" = codeql ]; then
         printf 'CodeQL の警告 #%s' "$2"
@@ -259,7 +259,7 @@ branch_exists() {
 
 # dependabot_merged <Dependabot の PR の番号> <Claude の変更のブランチ名>
 #   Dependabot の PR の今の head のコミットについて、Claude の変更の PR がマージされていれば yes、無ければ no を出す。
-#   読めなければ1を返す(要件3の4、要件4の2)。数える Claude の変更の PR は、マージされていて、このリポジトリの
+#   読めなければ1を返す。数える Claude の変更の PR は、マージされていて、このリポジトリの
 #   そのブランチから出され、ラベル claude-auto-fix を持ち、本文に目印 claude-auto-fix-dependabot-head の行を持つ PR である。
 #   目印の SHA が今の head と違う PR は、Dependabot が足したコミットをまだ直していないので数えない
 dependabot_merged() {
@@ -343,7 +343,7 @@ consider() {
         skip "$kind" "$key" "同じ表示名の実行が、待っているか動いているか、今日すでにある"
         return 0
     fi
-    # Claude の変更の PR がマージされた Dependabot の PR の同じ head のコミットでは、形によらず起動しない(要件3の4、要件4の2)
+    # Claude の変更の PR がマージされた Dependabot の PR の同じ head のコミットでは、形によらず起動しない
     if [ "$kind" = dependabot ] && [ -z "$pr" ]; then
         st=$(dependabot_merged "$key" "$branch") || {
             err "${label}: 同じ head のコミットの Claude の変更の PR がマージされているかを読めません"
@@ -373,12 +373,11 @@ consider() {
     summary "- 起動した: ${label}"
 }
 
-# --- きっかけの実行 ------------------------------------------------------------------------
 # own_trigger_run <実行の ID> <ワークフローの名前> <ワークフローのファイル> [認める起動のしかた]
 #   きっかけの実行が、このリポジトリのそのワークフローのファイルの、認める起動のしかたの実行のときだけ、
 #   実行の結論を TRIGGER_CONCLUSION に入れる。そうでなければ、理由を書いて1を返す。ワークフローの名前は、ほかのリポジトリからの
 #   PR のワークフローでも同じ名前を付けられるので、名前だけで実行を信じると、利用者が書いた PR をきっかけにして
-#   Claude を動かすおそれがあるためである(要件1の6)。err の FAILED=1 を残すため、$(...) の中で呼ばない
+#   Claude を動かすおそれがあるためである。err の FAILED=1 を残すため、$(...) の中で呼ばない
 #   認める起動のしかたは、空白で区切った event の名前で、既定は決まった時刻(schedule)と手の起動(workflow_dispatch)。
 #   push と workflow_run は、このリポジトリの main のブランチで動いた実行だけを認める。コンテナの定期検査は、
 #   本番のリリースのあとと main への push のあとにも動くためである
@@ -401,11 +400,10 @@ own_trigger_run() {
     }
 }
 
-# --- vuln-fix の組 -------------------------------------------------------------------------
 # read_vuln_run <実行の ID> <ワークフローの名前> <ワークフローのファイル> <出すファイル> <成果物の名前>...
 #   実行が、このリポジトリのそのワークフローのファイルの、決まった時刻か手で起動された実行のときだけ(own_trigger_run)、
 #   成果物を読み、組を1行に1つの {kind, group} で出すファイルに書く。名前だけで実行を信じると、利用者が作った
-#   成果物を対象を選ぶ材料にするおそれがあるためである(要件1の6)。実行の結論が failure でなければ、組を書かない
+#   成果物を対象を選ぶ材料にするおそれがあるためである。実行の結論が failure でなければ、組を書かない
 read_vuln_run() {
     local id="$1" wname="$2" file="$3" out="$4" conclusion art dir kinds
     shift 4
@@ -444,7 +442,7 @@ read_vuln_run() {
 }
 
 # key_vuln_groups <{kind, group} のファイル> <出すファイル>
-#   Go の標準ライブラリの組は、修正版の最も新しい版と、OSV の ID のすべてで1つの対象にする(要件1の1)。
+#   Go の標準ライブラリの組は、修正版の最も新しい版と、OSV の ID のすべてで1つの対象にする。
 #   ほかの組は、種類と key が同じものを1つにする。1行に1つの {kind, key, group} で書く
 key_vuln_groups() {
     local in="$1" out="$2" entries entry kind group key
@@ -551,7 +549,6 @@ collect_vuln_latest() {
     start_vuln "$TMP/latest-vuln-keyed.jsonl" yes "$1" "$2"
 }
 
-# --- CodeQL の警告(trigger: Audit Weekly、manual、retry の集め直し) ---------------------------
 # collect_codeql <reason> <決まりの2を掛けるか>
 collect_codeql() {
     local reason="$1" unfixed="$2" raw numbers n
@@ -572,7 +569,6 @@ collect_codeql() {
     done <<<"$numbers"
 }
 
-# --- 止まった Dependabot の PR(manual) ---------------------------------------
 # collect_stuck <reason> <決まりの2を掛けるか>
 collect_stuck() {
     local reason="$1" unfixed="$2" rc=0 entries entry n red checks
@@ -610,7 +606,6 @@ collect_stuck() {
     done <<<"$entries"
 }
 
-# --- 止まった Dependabot の PR の検査の動かし直し(dependabot、trigger: Audit Weekly、retry) -------------------
 # pass_dependabot <reason> <決まりの2を掛けるか>
 #   止まった PR の一覧を作り、claude-auto-fix-dependabot-rerun.sh で PR ごとに赤の検査を1回だけ動かし直すかを
 #   判定し、PR ごとの結果をまとめに1行ずつ書く。結果が ready の PR についてだけ、直しても緑にならない
@@ -701,7 +696,6 @@ pass_dependabot() {
     esac
 }
 
-# --- ラベル container-vuln の Issue(trigger: 定期のコンテナの検査) -----------------------------
 # handled_pr <脆弱性の ID>
 #   その ID を key に持つ Claude の変更の PR が、閉じたものも含めてあれば yes、無ければ no を出す
 handled_pr() {
@@ -807,7 +801,6 @@ collect_container() {
     done <<<"$issues"
 }
 
-# --- 1時間ごとの動かし直し(retry) --------------------------------------------------------
 # retry_outcome <結果のファイルの JSON> <決まりの2を掛けるか>
 #   結果のファイルに残した入力で、対象ごとの実行を起動する。reason が空なら retry にする。
 #   vuln-fix の種類で detail が無ければ、2つの vuln-fix のワークフローの最新の成果物の組から作る。

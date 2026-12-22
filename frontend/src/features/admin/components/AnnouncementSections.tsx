@@ -1,7 +1,6 @@
 import { Paper, Table, TableBody, TableCell, TableRow, Typography } from "@mui/material";
 import { Fragment, type ReactNode, type Ref } from "react";
 
-/** 送信の画面の枠 */
 export const AnnouncementSection = ({
     title,
     children,
@@ -25,7 +24,7 @@ const nameCellSx = { width: 160, color: "text.secondary", border: 0 } as const;
 const valueCellSx = { whiteSpace: "pre-wrap", wordBreak: "break-word" } as const;
 
 /**
- * 項目の名前と中身を並べた表。columns が 2 のときは、前から2項目ずつ1行に並べ、余った1項目は1行を使って出す
+ * columns が 2 のときは、前から2項目ずつ1行に並べ、余った1項目は1行を使って出す
  */
 export const DetailTable = ({
     label,
@@ -65,7 +64,6 @@ export const DetailTable = ({
     );
 };
 
-/** 数を1つ出す箱 */
 export const CountBox = ({ label, count, unit = "" }: { label: string; count: number; unit?: string }) => (
     <Paper variant="outlined" sx={{ flex: 1, minWidth: 120, p: 2, textAlign: "center" }}>
         <Typography variant="caption" color="text.secondary">

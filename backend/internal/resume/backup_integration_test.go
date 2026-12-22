@@ -30,8 +30,7 @@ var (
 	errBackupFixtures  error
 )
 
-// loadBackupFixtures は、出力の初期のデータを入れてから、バックアップの初期のデータを、
-// テストの Postgres に1つのトランザクションで1度だけ入れる。出力の初期のデータは users/basic.sql と resumes/fonts.sql を含み、
+// 出力の初期のデータは users/basic.sql と resumes/fonts.sql を含み、
 // 同じファイルを2度入れると ID が重なって失敗するので、loadExportFixtures に入れさせる。
 func loadBackupFixtures(t *testing.T) {
 	t.Helper()
@@ -57,13 +56,9 @@ func loadBackupFixtures(t *testing.T) {
 	}
 }
 
-// backupTestNow は、バックアップの結合テストの書き出した日時である。
 var backupTestNow = time.Date(2026, 11, 24, 3, 22, 14, 899_978_346, time.UTC)
 
-// TestBackupIntegration_SameValuesAsJavaFile は、経歴書 801 から 804 の書き出しの本文を JSON として読んだ値が、
-// exportedAt の値を除いて、Java 版が書き出したファイル testdata/fixtures/backups/java-801.json から java-804.json を
-// 読んだ値と同じことと、結果の Content-Type が application/json で、ファイル名が、使えない字を直した経歴書の名前に
-// _backup.json を付けた名前であることを確かめる(要件3の受入基準1、3、4)。字の逃がし方と欄の間の空白は比べない。
+// exportedAt の値と、字の逃がし方と欄の間の空白は比べない。
 func TestBackupIntegration_SameValuesAsJavaFile(t *testing.T) {
 	loadBackupFixtures(t)
 	svc := New(Deps{Pool: testPool, Now: func() time.Time { return backupTestNow }})
@@ -107,7 +102,6 @@ func TestBackupIntegration_SameValuesAsJavaFile(t *testing.T) {
 	}
 }
 
-// backupValue は、バックアップのファイルの本文 body を JSON として読んだ値を返す。
 func backupValue(t *testing.T, body []byte) map[string]any {
 	t.Helper()
 	var v map[string]any
@@ -117,7 +111,6 @@ func backupValue(t *testing.T, body []byte) map[string]any {
 	return v
 }
 
-// backupOrderView は、書き出しの本文の6つの欄の項目を、項目ごとに1つの字で表した並びである。
 type backupOrderView struct {
 	Careers        []string
 	Projects       []string
@@ -128,7 +121,7 @@ type backupOrderView struct {
 }
 
 // TestBackupIntegration_EntryOrder は、経歴書 805 の書き出しの項目が、6つの欄のそれぞれで、
-// GetResume が返す順に並ぶことを確かめる(要件3の受入基準2。要件6の受入基準2の、項目の順を Go 版のテストで確かめること)。
+// GetResume が返す順に並ぶことを確かめる。
 // 経歴書 805 は、どの欄の項目も、データベースに入れた順と読み出すときの順が違う。
 func TestBackupIntegration_EntryOrder(t *testing.T) {
 	loadBackupFixtures(t)
@@ -218,7 +211,7 @@ func TestBackupIntegration_EntryOrder(t *testing.T) {
 }
 
 // TestBackupIntegration_OtherUserIsNotFound は、無い経歴書と、ID の形でない値と、ほかの利用者の経歴書の書き出しが、
-// どれも無い経歴書の誤りになることを確かめる(要件5の受入基準1と2)。
+// どれも無い経歴書の誤りになることを確かめる。
 func TestBackupIntegration_OtherUserIsNotFound(t *testing.T) {
 	loadBackupFixtures(t)
 	svc := New(Deps{Pool: testPool})

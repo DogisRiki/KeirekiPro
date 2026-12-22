@@ -4,32 +4,6 @@ import { UserState } from "@/features/user";
 import { useUserAuthStore } from "@/stores";
 import type { User } from "@/types";
 
-/**
- * ユーザーの状態を判定する
- *
- * 判定ルール（○ = true / ✕ = false）
- * - EMAIL_PASSWORD
- *   - email: ○
- *   - hasPassword: ○
- *   - hasProvider: ✕
- * - EMAIL_WITH_PROVIDER
- *   - email: ○
- *   - hasPassword: ✕
- *   - hasProvider: ○
- * - PROVIDER_ONLY
- *   - email: ✕
- *   - hasPassword: ✕
- *   - hasProvider: ○
- * - EMAIL_PASSWORD_WITH_PROVIDER
- *   - email, hasPassword, hasProvider すべて ○
- * - PASSWORD_WITH_PROVIDER(メールアドレスが設定待ち)
- *   - email: ✕
- *   - hasPassword: ○
- *   - hasProvider: ○
- *
- * @param user ユーザー情報
- * @returns 判定された {@link UserState}
- */
 export const getUserState = (user: User | null): UserState => {
     if (!user) return UserState.UNKNOWN;
 
@@ -59,10 +33,6 @@ export const getUserState = (user: User | null): UserState => {
     }
 };
 
-/**
- * ストアに保持されているユーザー情報から現在の状態を取得するカスタムフック
- * @returns 現在のユーザーの状態
- */
 export const useUserState = (): UserState => {
     const { user } = useUserAuthStore();
     return useMemo(() => getUserState(user), [user]);

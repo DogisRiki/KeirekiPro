@@ -34,7 +34,6 @@ expect_rc1() {
 }
 
 if want keys_and_names; then
-    # データの形の節の「対象の種類と識別子とブランチ名」の表の6種類
     while IFS='|' read -r kind group want_key want_branch; do
         key=$(target_key "$kind" "$group")
         expect_eq "${kind} の key" "$want_key" "$key"
@@ -55,7 +54,6 @@ EOF
 fi
 
 if want vuln_fix_branch_compat; then
-    # 今の2つのスクリプトのブランチ名の作り方を読み出す
     fe_line=$(grep -m1 'branch="chore/frontend-vuln-fix-' "$DIR/frontend-vuln-fix.sh" | sed -E 's/^[[:space:]]+//')
     be_slug=$(grep -m1 '^slug() {' "$DIR/backend-vuln-fix.sh")
     be_std=$(grep -m1 'branch="chore/backend-vuln-fix-go-stdlib-' "$DIR/backend-vuln-fix.sh" | sed -E 's/^.*(branch="chore\/backend-vuln-fix-go-stdlib-)/\1/')
@@ -146,7 +144,6 @@ if want issue_state_latest; then
 fi
 
 if want dependabot_retry; then
-    # 直せなかったことを知らせる Issue の本文とコメントから、main が直ったあとにもう一度直しに行くかを決める。
     # gh は、PR が変えるファイル(FILES)と main の変化(CHANGED)を返す関数に替える
     # shellcheck disable=SC2317,SC2329  # dependabot_retry が名前で呼ぶ
     gh() {
@@ -179,7 +176,6 @@ if want dependabot_retry; then
     retry_of() { GITHUB_REPOSITORY=o/r dependabot_retry 55 2>"$WORK/err"; }
     FILES="backend/go.mod backend/go.sum"
 
-    # 2026-12-21 の PR 1269 の場面: 作り直しのスクリプトを直した変更が main に入った
     for CHANGED in .github/scripts/claude-auto-fix-regenerate.sh .github/scripts/lib-claude-auto-fix.sh \
         .github/claude-auto-fix/prompt.md .github/workflows/claude-auto-fix-target.yaml .github/actions/claude-auto-fix-base/action.yaml; do
         expect_eq "main で仕組みのファイル ${CHANGED} が変わったら retry" retry "$(unfixed_items "$MAIN_1" | retry_of)"
@@ -218,10 +214,8 @@ if want dependabot_retry; then
 fi
 
 if want issue_state_other_user; then
-    # ほかの利用者だけが目印を書いた
     jq '[.[] | select(.user.login != "github-actions[bot]")]' "$WORK/items.json" >"$WORK/user-only.json"
     expect_eq "ほかの利用者が書いた目印を読まない" "" "$(issue_state npm lodash@4.17.21 <"$WORK/user-only.json")"
-    # ほかの利用者が github-actions という名前の利用者で書いた
     jq '[.[] | .user.login = "github-actions"]' "$WORK/items.json" >"$WORK/lookalike.json"
     expect_eq "github-actions[bot] でない名前の目印を読まない" "" "$(issue_state npm lodash@4.17.21 <"$WORK/lookalike.json")"
     expect_rc1 "本文とコメントの一覧が配列でなければ失敗する" issue_state npm lodash@4.17.21 <<<'{"body": "x"}'
@@ -250,7 +244,7 @@ if want fixable_vuln_review; then
 fi
 
 if want fixable_fake; then
-    # 期待一覧に approval_gated の検査を1つ足す。関数を書き換えずに、足した検査も除くことを確かめる
+    # 関数を書き換えずに、期待一覧に足した検査も除くことを確かめる
     jq '.checks += [{"context": "extra-gated-check", "mode": "always", "state": "active", "approval_gated": true}]' \
         "$DIR/../audit/required-checks.json" >"$WORK/fake-required.json"
     RED_EXTRA=$(jq -c '. + ["extra-gated-check"]' <<<"$RED_JSON")
@@ -265,7 +259,7 @@ if want fixable_fake; then
     expect_rc1 "赤の検査が文字列の配列でなければ失敗する" fixable_red_checks "$DIR/../audit/required-checks.json" '[1]'
 fi
 
-# --- gh のスタブ(claude_prs・claude_pr・recent_outcomes・target_gone の場合で使う) -----
+# gh のスタブ(claude_prs・claude_pr・recent_outcomes・target_gone の場合で使う)
 # api: 引数のうち repos/ で始まるパスを、英数字以外を _ にした名前で $STUB_FX から探して返す。
 #      問い合わせの文字列(? より後ろ)つきの名前が無ければ、外した名前を探す。
 #      どちらも無ければ、想定していない呼び出しとして失敗する(API の失敗の代わりにもなる)。
@@ -332,7 +326,6 @@ prs_field() { claude_prs | jq -c "$1"; }
 pr_number() { claude_pr "$1" "$2" | jq -r .number; }
 
 if want claude_pr_match; then
-    # ブランチ名とラベルと同じリポジトリのブランチがそろった PR だけを Claude の変更の PR とみなす
     reset_fx
     fx "$PULLS_PATH" "[[$(pull 1 fix/claude-auto-fix-codeql-42 owner/repo '["claude-auto-fix"]'),$(pull 2 feature/other owner/repo '["claude-auto-fix"]')],[$(pull 3 fix/claude-auto-fix-dependabot-pr-7 owner/repo '["dependencies","claude-auto-fix"]')]]"
     expect_out "ブランチ名とラベルと同じリポジトリのブランチがそろった PR だけを一覧に出す(2ページ目も読む)" '[1,3]' \
@@ -349,7 +342,6 @@ if want claude_pr_match; then
 fi
 
 if want claude_pr_reject; then
-    # fork のブランチの PR とラベルの無い PR を Claude の変更の PR とみなさない
     reset_fx
     fx "$PULLS_PATH" "[[$(pull 4 fix/claude-auto-fix-codeql-42 someone/repo '["claude-auto-fix"]'),$(pull 5 fix/claude-auto-fix-codeql-42 '' '["claude-auto-fix"]'),$(pull 6 fix/claude-auto-fix-codeql-42 owner/repo '[]'),$(pull 7 fix/claude-auto-fix-codeql-42 owner/repo '["other"]')]]"
     expect_out "fork のブランチの PR とラベルの無い PR は一覧に入らない" '[]' claude_prs
@@ -370,7 +362,6 @@ if want claude_pr_reject; then
 fi
 
 if want target_gone_each; then
-    # 6種類ごとに、消えたときに消えたと答え、残っているときに残っていると答える
     reset_fx
     alert() {
         jq -cn --arg eco "$1" --arg name "$2" --arg fix "$3" '
@@ -422,13 +413,9 @@ if want target_gone_each; then
     fx "repos/owner/repo/pulls/14" "$(pr_of 14 open false)"
     fx "repos/owner/repo/pulls/15" "$(pr_of 15 open false)"
     first_active=$(head -n 1 <<<"$ACTIVE")
-    # 12: 期待一覧の検査がすべて通り、期待一覧に載らない検査と止めている検査は赤
     fx "repos/owner/repo/commits/sha12/check-runs?per_page=100" "$(jq -c --argjson more "[$(run_of not-listed failure 2026-11-20T00:00:00Z 2),$(run_of paused-check failure 2026-11-20T00:00:00Z 3)]" '{check_runs: (. + $more)}' <<<"$all_green")"
-    # 13: 期待一覧の検査が1つ赤
     fx "repos/owner/repo/commits/sha13/check-runs?per_page=100" "$(jq -c --arg c "$first_active" '{check_runs: map(if .name == $c then .conclusion = "failure" else . end)}' <<<"$all_green")"
-    # 14: 期待一覧の検査が1つまだ動いていない
     fx "repos/owner/repo/commits/sha14/check-runs?per_page=100" "$(jq -c --arg c "$first_active" '{check_runs: map(select(.name != $c))}' <<<"$all_green")"
-    # 15: 古い赤のあとに動かし直して通った
     fx "repos/owner/repo/commits/sha15/check-runs?per_page=100" "$(jq -c --argjson old "$(run_of "$first_active" failure 2026-11-19T00:00:00Z 9)" '{check_runs: (. + [$old])}' <<<"$all_green")"
     expect_out "dependabot: PR が閉じていれば消えた" true target_gone dependabot 10 "$REQ"
     expect_out "dependabot: PR がマージされていれば消えた" true target_gone dependabot 11 "$REQ"
@@ -474,7 +461,6 @@ outcome() {
 RUNS_PATH="repos/owner/repo/actions/workflows/claude-auto-fix-target.yaml/runs"
 
 if want recent_outcomes; then
-    # 直近4日の結果のファイルを読み、取り消されて結果のファイルが無い実行を unavailable と数える
     reset_fx
     fx "$RUNS_PATH" "[{\"workflow_runs\": [$(wrun 101 'claude-auto-fix npm lodash@4.17.21' completed success "$(ago 48)"),$(wrun 102 'claude-auto-fix codeql 42' completed cancelled "$(ago 24)"),$(wrun 103 'claude-auto-fix codeql 43' completed success "$(ago 120)")]},
         {\"workflow_runs\": [$(wrun 104 'claude-auto-fix codeql 44' in_progress '' "$(ago 3)"),$(wrun 105 'claude-auto-fix container CVE-2026-1111' completed cancelled "$(ago 12)"),$(wrun 106 'claude-auto-fix dependabot 7 pr#99@0123456789ab' completed cancelled "$(ago 6)")]}]"
@@ -541,7 +527,6 @@ if want recent_outcomes_run_branch; then
     fi
 fi
 
-# --- 鍵の取り替えを求める Issue(key_issues) -------------------------------------------------
 if want key_issues; then
     KEY_PAGES=$(jq -nc --arg t "$CAF_KEY_TITLE" --arg m "$CAF_KEY_MARKER" '[[
         {number: 1, user: {login: "github-actions[bot]"}, title: $t, body: "本文 \($m)", closed_at: "2026-11-20T10:00:00Z"},
@@ -563,8 +548,6 @@ if want key_issues; then
         ok "key_issues: 一覧の形が違えば失敗する"
     fi
 fi
-
-# --- dependency-cooldown の判定が要るか(cooldown_needed)と、3つの判定の終わり方(cooldown_outcome) ---
 
 # 偽の ci-tool-versions.json。リポジトリの本物の一覧に無いパスを書き、関数が渡された一覧を読むことを確かめる。
 # 開発環境の版のファイルは、Go の版を書くファイルと区別できるように、Dockerfile でない名前にする
@@ -628,8 +611,6 @@ if want cooldown_needed_files; then
     expect_rc1 "cooldown_needed: 引数が足りなければ失敗する" cooldown_needed "$FAKE_VERSIONS"
 fi
 
-# Go の版を書くファイルの場合ごとに、cooldown_needed が go_release_is_target と同じ答えになる。
-# go_release_is_target は、このテストが lib-go-release.sh を読み込んで直接呼ぶ
 if want cooldown_needed_go_parity; then
     # shellcheck source=.github/scripts/lib-go-release.sh
     . "$DIR/lib-go-release.sh"
@@ -669,7 +650,6 @@ EOF
 fi
 
 if want rerun_constants; then
-    # 3つの定数が文字列の JSON の配列と、値が文字列の配列のオブジェクトである。
     # 値がワークフローのファイルと期待一覧に合うかは、test-claude-auto-fix-workflows.sh が確かめる
     for v in CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED; do
         expect_eq "${v} が、空でない、文字列の JSON の配列である" true \

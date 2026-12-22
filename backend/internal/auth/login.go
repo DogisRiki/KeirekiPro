@@ -13,9 +13,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// このファイルは、メールアドレスとパスワードのログイン、2段階認証の確認、ログインの状態の値の作り直し、ログアウトと、
-// それらが使うログインの状態の値とログインを続けるための値の発行を扱う。
-
 // unmatchableHash は、どのパスワードとも合わない bcrypt のハッシュである。照らすハッシュが無いときに、このハッシュと照らし、
 // ハッシュがあるときと同じ時間をかける。強さは registerBcryptCost と同じにする。
 const unmatchableHash = "$2a$10$....................................................."
@@ -176,7 +173,6 @@ func (s *Service) Logout(ctx context.Context, refreshToken, accessToken string) 
 	return nil
 }
 
-// logoutUser は、ログアウトする利用者を、ログインを続けるための値から、無ければログインの状態の値から特定する。
 func (s *Service) logoutUser(ctx context.Context, refreshToken, accessToken string) (uuid.UUID, bool, error) {
 	if refreshToken != "" {
 		info, ok, err := s.findRefreshToken(ctx, refreshToken)
@@ -200,7 +196,6 @@ func (s *Service) logoutUser(ctx context.Context, refreshToken, accessToken stri
 	return p.UserID, true, nil
 }
 
-// issueSession は、世代の番号が version の、ログインの状態の値とログインを続けるための値を作る。
 // version には、ログインを認めたときに、利用者と一緒に読んだ番号を渡す。
 func (s *Service) issueSession(ctx context.Context, userID uuid.UUID, roles []string, version int64) (SessionTokens, error) {
 	access, err := s.IssueAccessToken(userID, roles, version)
@@ -214,12 +209,10 @@ func (s *Service) issueSession(ctx context.Context, userID uuid.UUID, roles []st
 	return SessionTokens{AccessToken: access, RefreshToken: refresh}, nil
 }
 
-// findAccountByEmail は、メールアドレスが email の利用者を読む。居なければ偽を返す。
 func (s *Service) findAccountByEmail(ctx context.Context, email string) (account, bool, error) {
 	return loadAccountByEmail(ctx, sqlcgen.New(s.deps.Pool), email)
 }
 
-// loadAccountByEmail は、問い合わせ q で、メールアドレスが email の利用者を読む。居なければ偽を返す。
 func loadAccountByEmail(ctx context.Context, q *sqlcgen.Queries, email string) (account, bool, error) {
 	rows, err := q.GetUserRowsByEmail(ctx, pgtype.Text{String: email, Valid: true})
 	if err != nil {
@@ -228,7 +221,6 @@ func loadAccountByEmail(ctx context.Context, q *sqlcgen.Queries, email string) (
 	return accountFromRows(rows)
 }
 
-// findAccountByID は、ID が id の利用者を読む。居なければ偽を返す。
 func (s *Service) findAccountByID(ctx context.Context, id uuid.UUID) (account, bool, error) {
 	rows, err := sqlcgen.New(s.deps.Pool).GetUserRowsByID(ctx, pgtype.UUID{Bytes: id, Valid: true})
 	if err != nil {

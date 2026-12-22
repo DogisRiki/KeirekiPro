@@ -6,12 +6,11 @@ import (
 	"testing"
 )
 
-// ch は、コードポイント r の1文字の文字列を返す。見えない文字をテストの中で読めるように書くために使う。
+// 見えない文字をテストの中で読めるように書くために使う。
 func ch(r rune) string {
 	return string(r)
 }
 
-// validPhrase は、パスワードの検査をすべて通る値である。
 const validPhrase = "Abcdefg1"
 
 func TestValidate_Boundaries(t *testing.T) {
@@ -26,7 +25,6 @@ func TestValidate_Boundaries(t *testing.T) {
 		got  *Error
 		want fields
 	}{
-		// ログイン
 		{"ログイン: 正しい値", ValidateLogin("user@example.com", "x"), nil},
 		{"ログイン: 空", ValidateLogin("", ""), fields{"email": {msgEmailRequired}, "password": {msgPhraseRequired}}},
 		{"ログイン: 半角の空白とタブだけ", ValidateLogin(" \t", "\n\r"), fields{"email": {msgEmailRequired}, "password": {msgPhraseRequired}}},
@@ -38,7 +36,6 @@ func TestValidate_Boundaries(t *testing.T) {
 		{"確認のメールの送り直し(ログインの画面): 空", ValidateResendEmailVerificationForLogin("", " "), fields{"email": {msgEmailRequired}, "password": {msgPhraseRequired}}},
 		{"確認のメールの送り直し(ログインの画面): 正しい値", ValidateResendEmailVerificationForLogin("user@example.com", "x"), nil},
 
-		// 新規の登録の受け付け
 		{"登録: 正しい値", ValidateRegister("user@example.com"), nil},
 		{"登録: 空", ValidateRegister(""), fields{"email": {msgEmailRequired}}},
 		{"登録: 空白だけ", ValidateRegister(" "), fields{"email": {msgEmailRequired, msgEmailInvalid}}},
@@ -46,7 +43,6 @@ func TestValidate_Boundaries(t *testing.T) {
 		{"登録: メールアドレスが256文字", ValidateRegister(emailOf(256)), fields{"email": {msgEmailTooLong}}},
 		{"登録: メールアドレスの形が誤り", ValidateRegister("a@"), fields{"email": {msgEmailInvalid}}},
 
-		// 新規の登録の仕上げ
 		{"登録の仕上げ: 正しい値", ValidateCompleteRegistration("token", "taro", validPhrase, validPhrase), nil},
 		{"登録の仕上げ: 空", ValidateCompleteRegistration("", "", "", ""), fields{
 			"token":           {msgVerifyValueRequired},
@@ -88,7 +84,6 @@ func TestValidate_Boundaries(t *testing.T) {
 		{"登録の仕上げ: 確認のパスワードが空", ValidateCompleteRegistration("token", "taro", validPhrase, ""), fields{"confirmPassword": {msgPhraseMismatch, msgConfirmRequired}}},
 		{"登録の仕上げ: 確認の値が2049文字", ValidateCompleteRegistration(strings.Repeat("t", 2049), "taro", validPhrase, validPhrase), fields{"token": {msgVerifyValueTooLong}}},
 
-		// メールアドレスの確認と確認のメールの送り直し
 		{"確認の値: 正しい値", ValidateEmailVerificationToken("token"), nil},
 		{"確認の値: 空", ValidateEmailVerificationToken(""), fields{"token": {msgVerifyValueRequired}}},
 		{"確認の値: 空白だけ", ValidateEmailVerificationToken(" " + ch(0x3000)), fields{"token": {msgVerifyValueRequired}}},
@@ -97,19 +92,16 @@ func TestValidate_Boundaries(t *testing.T) {
 		{"確認の値: 全角の2049文字", ValidateEmailVerificationToken(strings.Repeat("あ", 2049)), fields{"token": {msgVerifyValueTooLong}}},
 		{"確認の値: 空白の2049文字", ValidateEmailVerificationToken(strings.Repeat(" ", 2049)), fields{"token": {msgVerifyValueRequired, msgVerifyValueTooLong}}},
 
-		// 2段階認証
 		{"2段階認証: 正しい値", ValidateTwoFactor("123456"), nil},
 		{"2段階認証: 空", ValidateTwoFactor(""), fields{"code": {msgTwoFactorCodeRequired}}},
 		{"2段階認証: 空白だけ", ValidateTwoFactor(" \t"), fields{"code": {msgTwoFactorCodeRequired}}},
 
-		// パスワードの再設定の申し込み
 		{"再設定の申し込み: 正しい値", ValidatePasswordResetRequest("user@example.com"), nil},
 		{"再設定の申し込み: 空", ValidatePasswordResetRequest(""), fields{"email": {msgEmailRequired}}},
 		{"再設定の申し込み: 空白だけ", ValidatePasswordResetRequest(" "), fields{"email": {msgEmailRequired, msgEmailInvalid}}},
 		{"再設定の申し込み: 形が誤り", ValidatePasswordResetRequest("user"), fields{"email": {msgEmailInvalid}}},
 		{"再設定の申し込み: 長さは検査しない", ValidatePasswordResetRequest(emailOf(256)), nil},
 
-		// パスワードの再設定
 		{"再設定: 正しい値", ValidateResetPassword(validPhrase, validPhrase), nil},
 		{"再設定: 空", ValidateResetPassword("", ""), fields{
 			"password":        {msgNewPhraseRequired, msgNewPhraseLength, msgNewPhrasePattern},
@@ -144,8 +136,7 @@ func TestValidate_Boundaries(t *testing.T) {
 	}
 }
 
-// TestValidate_NotBlank は、空白だけかの判定が、unicode.IsSpace が空白とする字の一覧と同じかを、すべての字で確かめる。
-// 字 r が一覧にあれば、r だけの値と r を2つ並べた値を空白だけとする。
+// want は、unicode.IsSpace が空白とする字の一覧である。
 func TestValidate_NotBlank(t *testing.T) {
 	want := map[rune]bool{}
 	for _, r := range []rune{0x20, 0x85, 0xA0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000} {

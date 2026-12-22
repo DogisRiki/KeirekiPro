@@ -21,8 +21,6 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-container-scan.sh"
 # テストが読む UTC の今日の日付と、スクリプトが読む日付を同じにする
 wait_past_utc_midnight
 
-# 使い方: if want <場合の名前>; then ... fi
-
 SCAN="$WORK/scan.json"
 SUP="$WORK/sup.json"
 BLK="$WORK/blocking.json"
@@ -130,14 +128,11 @@ check_summary() {
     fi
 }
 
-# ---------------------------------------------------------------------
-# 止める / 止めないの判定
-# ---------------------------------------------------------------------
 if want judge; then
     reset_outputs
     scan_with "[{\"Target\":\"t\",\"Class\":\"os-pkgs\",\"Vulnerabilities\":[$(vuln CVE-1 CRITICAL pkgA ',"FixedVersion":"1.1"')]}]"
     check 1 "修正版のある CRITICAL は止める"
-    # 赤の原因を実行結果から特定できること(要件 3.2)。件数まで固定する。
+    # 赤の原因を実行結果から特定できること。件数まで固定する。
     check_output "::error::修正版のある CRITICAL / HIGH の脆弱性が 1 件あります。"     "judge では ::error:: で件数を出す"
     check_no_output "::warning::修正版のある" "judge では ::warning:: に落とさない"
     check_summary "マージを止める" "止める判定がSummaryに出る"
@@ -170,10 +165,8 @@ if want judge; then
     check_file "$BLK" '.[0].fixedVersion == "6.0.3.1, 5.2.4.3"' "カンマ区切りをそのまま保持する"
 fi
 
-# ---------------------------------------------------------------------
 # 脆弱性0件の2つの形。どちらも正常。
 # .Results も .Vulnerabilities も omitempty でキーごと欠落しうる。
-# ---------------------------------------------------------------------
 if want no_vulns; then
     reset_outputs
     cat >"$SCAN" <<'JSON'
@@ -188,9 +181,6 @@ JSON
     check_file "$DET" 'length == 0' "この形でも検出0件になる"
 fi
 
-# ---------------------------------------------------------------------
-# 前提の不一致と入力の不正はすべて exit 2
-# ---------------------------------------------------------------------
 if want bad_input; then
     reset_outputs
     cat >"$SCAN" <<'JSON'
@@ -221,9 +211,6 @@ JSON
     check 2 "スキャン結果が無ければ入力不正"
 fi
 
-# ---------------------------------------------------------------------
-# 出力ファイルの契約
-# ---------------------------------------------------------------------
 if want output_files; then
     reset_outputs
     scan_with "[{\"Target\":\"t\",\"Vulnerabilities\":[$(vuln CVE-7 CRITICAL pkgG ',"FixedVersion":"1.1"'),$(vuln CVE-8 LOW pkgH '')]}]"
@@ -239,9 +226,6 @@ if want output_files; then
     check_file "$BLK" 'length == 0' "止めるものが無ければ blocking-out は空配列"
 fi
 
-# ---------------------------------------------------------------------
-# 抑制の記録が読めないまま通さない
-# ---------------------------------------------------------------------
 if want unreadable_suppressions; then
     reset_outputs
     scan_with '[]'
@@ -259,9 +243,6 @@ if want unreadable_suppressions; then
     check 2 "suppressions が配列でなければ入力不正"
 fi
 
-# ---------------------------------------------------------------------
-# 契約外の終了コードを漏らさない
-# ---------------------------------------------------------------------
 if want exit_codes; then
     reset_outputs
     printf '{"SchemaVersion":2,"Metadata":"x","Results":[]}' >"$SCAN"
@@ -299,7 +280,6 @@ if want exit_codes; then
         FAILED=1
     fi
 
-    # 出力先が書けない場合も入力不正
     reset_outputs
     scan_with '[]'
     GITHUB_STEP_SUMMARY="$SUM" bash "$SCRIPT" "$SCAN" arm64 "$SUP" judge "$WORK/nodir/b.json" "$DET" >/dev/null 2>&1
@@ -321,9 +301,6 @@ if want exit_codes; then
     fi
 fi
 
-# ---------------------------------------------------------------------
-# apply-mode
-# ---------------------------------------------------------------------
 if want apply_mode; then
     reset_outputs
     scan_with '[]'
@@ -332,13 +309,9 @@ if want apply_mode; then
 
 fi
 
-# ---------------------------------------------------------------------
-# 抑制の適用
-#
 # 有効期限内は 2099-12-31、期限切れは 2000-01-01 を使う。実行日を挟んで
 # 動かない値にすることで、テストが日付演算を持たなくて済む。境界(実行日
 # と同じ日)だけは本体と同じ式で求める。
-# ---------------------------------------------------------------------
 if want apply_suppressions; then
     TODAY=$(date -u +%Y-%m-%d)
 
@@ -372,9 +345,7 @@ if want apply_suppressions; then
     check_summary "| CVE-14 | CRITICAL | pkgM 1.0 | 1.1 | なし | マージを止める |" "一致しなければ抑制列はなし"
 fi
 
-# ---------------------------------------------------------------------
-# report モードは抑制を判定に用いない(要件 4.4)。ただし表には出す(要件 3.1)。
-# ---------------------------------------------------------------------
+# report モードは抑制を判定に用いない。ただし表には出す。
 if want report_mode; then
     reset_outputs
     sup_with '[{"id":"CVE-10","reason":"上流に修正版が無い","expires":"2099-12-31"}]'
@@ -411,9 +382,7 @@ if want report_mode; then
     check_summary "取得できず" "不備のあるときも抑制列が取得できず"
 fi
 
-# ---------------------------------------------------------------------
-# 抑制の記録の検証。judge ではいずれも入力不正(要件 4.1)。
-# ---------------------------------------------------------------------
+# 抑制の記録の検証。judge ではいずれも入力不正。
 if want validate_suppressions; then
     reset_outputs
     scan_with '[]'
@@ -455,9 +424,7 @@ if want validate_suppressions; then
     check_output "::error::抑制の記録が不正です: 2 件目: オブジェクトではありません"     "オブジェクトでない要素をその位置で名指しする"
 fi
 
-# ---------------------------------------------------------------------
 # 日付の妥当性。形式だけの検査では 2026-13-45 を通してしまう。
-# ---------------------------------------------------------------------
 if want dates; then
     reset_outputs
     scan_with '[]'
@@ -514,10 +481,8 @@ if want dates; then
         "抑制の状態は判定に関わらず表に出る"
 fi
 
-# ---------------------------------------------------------------------
 # 入力不正のときは注釈の文言まで固定する。終了コードだけでは、
 # 理由が入れ替わっても気づけない。
-# ---------------------------------------------------------------------
 if want error_messages; then
     reset_outputs
     scan_with '[]'
@@ -546,10 +511,8 @@ JSON
         "期待と実際の両方を出す"
 fi
 
-# ---------------------------------------------------------------------
 # 終了コード2のときは、どの経路でも出力ファイルを作らない。
 # 検証を通す前に書き出す実装に変わると、週次が古い結果でIssueを操作する。
-# ---------------------------------------------------------------------
 if want no_files_on_exit2; then
     for bad in \
         '{"Results":[]}' \
@@ -577,10 +540,8 @@ if want no_files_on_exit2; then
     check_output "::error::スキャン結果の Results が配列ではありません" "器の型崩れを名指しする"
 fi
 
-# ---------------------------------------------------------------------
 # Summary が書けない場合。設定されていて書けないと、表の追記で
 # リダイレクトが失敗し、判定に関わらず終了コード1が漏れる。
-# ---------------------------------------------------------------------
 if want summary_unwritable; then
     reset_outputs
     scan_with '[]'
@@ -594,11 +555,9 @@ if want summary_unwritable; then
     fi
 fi
 
-# ---------------------------------------------------------------------
 # 終了コード0で検出がある状態(抑制で止めなかった場合)の出力の契約。
 # 5キーの検証を exit 1 の経路だけに置くと、exit 0 側の書き出しが
 # 崩れても気づけない。
-# ---------------------------------------------------------------------
 if want exit0_detected; then
     reset_outputs
     sup_with '[{"id":"CVE-22","reason":"上流に修正版が無い","expires":"2099-12-31"}]'
@@ -610,10 +569,8 @@ if want exit0_detected; then
     check_file "$BLK" 'length == 0' "抑制した件は blocking-out に残らない"
 fi
 
-# ---------------------------------------------------------------------
 # expires の末尾の改行。jq の正規表現は $ が末尾の改行の手前にも
 # マッチするため、形式検証だけでは通ってしまう。
-# ---------------------------------------------------------------------
 if want expires_whitespace; then
     reset_outputs
     sup_with '[{"id":"CVE-23","reason":"末尾に改行","expires":"2099-12-31\n"}]'
@@ -626,13 +583,10 @@ if want expires_whitespace; then
     check 2 "expires の前に空白があれば入力不正"
 fi
 
-# ---------------------------------------------------------------------
-# backend のイメージの結果を読む(要件3の受入基準1)。
 # backend のイメージは、土台の Debian の部品(os-pkgs)と、プログラムに
 # 組み込まれた Go の標準ライブラリと部品(lang-pkgs の gobinary)の2つの
 # Results を持つ。ほかの場合には gobinary の Results が無いので、
 # gobinary の Results を読み飛ばす判定に変わっても、ほかの場合では気づけない。
-# ---------------------------------------------------------------------
 if want backend_image; then
     reset_outputs
     cat >"$SCAN" <<'JSON'
@@ -674,5 +628,4 @@ JSON
     check_output "::error::修正版のある CRITICAL / HIGH の脆弱性が 2 件あります。" \
         "backend のイメージでも件数を出す"
 fi
-# ---------------------------------------------------------------------
 finish_tests

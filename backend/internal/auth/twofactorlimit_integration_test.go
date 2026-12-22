@@ -15,14 +15,12 @@ import (
 // twoFactorWrongCode は、確認のコードと必ず違う文字列である。確認のコードは数字だけなので、数字でない字にする。
 const twoFactorWrongCode = "wrong!"
 
-// twoFactorUser は、2段階認証が有効なテストの利用者である。
 type twoFactorUser struct {
 	id    uuid.UUID
 	email string
 	hash  string
 }
 
-// insertTwoFactorUser は、パスワードが javaSamplePhrase で、2段階認証が有効な利用者をデータベースに足す。
 func insertTwoFactorUser(t *testing.T) twoFactorUser {
 	t.Helper()
 	email, hash := uniqueEmail(), hashOf(t, javaSamplePhrase)
@@ -30,7 +28,6 @@ func insertTwoFactorUser(t *testing.T) twoFactorUser {
 	return twoFactorUser{id: id, email: email, hash: *hash}
 }
 
-// startTwoFactor は、利用者 u の2段階認証のログインを始め、途中の記録の値を返す。
 func startTwoFactor(t *testing.T, s *Service, u twoFactorUser) string {
 	t.Helper()
 	token, err := s.issueTwoFactor(t.Context(), u.id, u.email, u.hash)
@@ -40,7 +37,6 @@ func startTwoFactor(t *testing.T, s *Service, u twoFactorUser) string {
 	return token
 }
 
-// failTwoFactor は、利用者 u の確認のコードを、新しいログインを始めながら合わせて n 回誤る。
 func failTwoFactor(t *testing.T, s *Service, u twoFactorUser, n int) {
 	t.Helper()
 	var token string
@@ -57,7 +53,6 @@ func failTwoFactor(t *testing.T, s *Service, u twoFactorUser, n int) {
 	}
 }
 
-// failuresKeyOf は、利用者 u のアカウントごとの誤りの回数のキーを返す。
 func failuresKeyOf(s *Service, u twoFactorUser) string {
 	return "2fa:failures:" + u.id.String() + ":" + s.twoFactorPasswordCheck(u.hash)
 }
@@ -79,8 +74,7 @@ func verifyTogether(t *testing.T, s *Service, tokens []string, code string, each
 	return errs
 }
 
-// TestTwoFactorLimit_ConcurrentAttempts は、1回のログインに多くの誤ったコードが同時に届いても、照らすのは5回までで、
-// そのログインを打ち切ることを確かめる。照らした誤りはアカウントごとの回数に入るので、その回数で数える。
+// 照らした誤りはアカウントごとの回数に入るので、その回数で数える。
 func TestTwoFactorLimit_ConcurrentAttempts(t *testing.T) {
 	s, client, _ := newLoginService(t)
 	u := insertTwoFactorUser(t)

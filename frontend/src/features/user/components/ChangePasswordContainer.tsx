@@ -4,9 +4,6 @@ import { Navigate } from "react-router";
 import { paths } from "@/config/paths";
 import { ChangePasswordForm, useChangePassword, UserState, useUserState } from "@/features/user";
 
-/**
- * パスワード変更コンテナ
- */
 export const ChangePasswordContainer = () => {
     const [nowPassword, setNowPassword] = useState("");
     const [newPassword, setNewPassword] = useState("");
@@ -23,15 +20,11 @@ export const ChangePasswordContainer = () => {
         return <Navigate to={paths.login} replace />;
     }
 
-    /**
-     * フォーム送信ハンドラ
-     */
     const handleSubmit = () => {
         changePasswordMutation.mutate(
             { nowPassword, newPassword },
             {
                 onSuccess: () => {
-                    // 成功時にフォームをクリア
                     setNowPassword("");
                     setNewPassword("");
                 },

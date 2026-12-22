@@ -122,12 +122,10 @@ add_matches() {
 # 差分はプロセス置換で読まない。プロセス置換の中の失敗は set -e に拾われず、
 # 差分を読めないまま「見つからない」で通ってしまうためである
 for f in ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"}; do
-    # --- 2. 足した行の、検査から外す注釈 ---
     added=$(diff_lines '+' "$f")
     add_matches "検査から外す注釈の追加" "$f" \
         "$(printf '%s\n' "$added" | grep -F "${ANNOTATION_ARGS[@]}" || true)"
 
-    # --- 3. 名前が ignore で終わるファイルと、コンテナの脆弱性の抑制 ---
     case "${f##*/}" in
     *ignore) add_finding "名前が ignore で終わるファイルの変更" "$f" ;;
     esac
@@ -135,7 +133,6 @@ for f in ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"}; do
         add_finding "コンテナの脆弱性の抑制の変更" "$f"
     fi
 
-    # --- 4. Go のテストのアサーションの削除 ---
     case "$f" in
     *_test.go)
         removed=$(diff_lines '-' "$f")
@@ -145,7 +142,6 @@ for f in ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"}; do
     esac
 done
 
-# --- 1. check-escape-hatches.sh ---
 escape_rc=0
 escape_out=$(PR_BODY="" OWNER_APPROVED=false GITHUB_STEP_SUMMARY=/dev/null \
     bash "$ESCAPE" "$BASE_SHA" "$HEAD_SHA" 2>&1) || escape_rc=$?

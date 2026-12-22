@@ -48,7 +48,6 @@ TMP=$(mktemp -d) || fail_setup "一時のフォルダを作れない"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/base" "$TMP/head"
 
-# 比べる元はコミットから、調べる側は --head のコミットか作業フォルダのファイルから取り出す
 for f in backend/go.mod frontend/pnpm-lock.yaml; do
     name=$(basename "$f")
     git -C "$TOP" show "${BASE}:${f}" >"$TMP/base/$name" 2>/dev/null || rm -f "$TMP/base/$name"

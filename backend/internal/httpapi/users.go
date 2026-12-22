@@ -18,7 +18,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/users"
 )
 
-// 本文の項目の名前である。
 const (
 	formUsername             = "username"
 	formProfileImage         = "profileImage"
@@ -26,7 +25,6 @@ const (
 	formAdminMailOptIn       = "adminMailOptIn"
 )
 
-// errUpdateUserInfoForm は、名前と画像と2段階認証の設定の変更の要求の本文を読めないときの誤りである。
 var errUpdateUserInfoForm = errors.New("httpapi: 名前と画像と2段階認証の設定の変更の要求の本文を読めません")
 
 // readUpdateUserInfoForm は、本文の部分を順に読み、名前と画像と2段階認証の設定と受信の設定を返す。同じ名前の部分が2つ以上あれば、
@@ -101,7 +99,6 @@ type UserService interface {
 
 var _ UserService = (*users.Service)(nil)
 
-// userHandlers は、利用者の7つの操作の受け口である。
 type userHandlers struct {
 	svc    UserService
 	secure bool
@@ -111,12 +108,10 @@ type userHandlers struct {
 // だけ起き、生成したコードの誤りの処理が 500 にする。
 var errNoLoginUser = errors.New("httpapi: ログインした利用者が context にありません")
 
-// newUserHandlers は、利用者の操作の受け口を作る。
 func newUserHandlers(svc UserService, secure bool) *userHandlers {
 	return &userHandlers{svc: svc, secure: secure}
 }
 
-// fail は、err が *auth.Error を含めばその応答を、含まなければ err をそのまま返す。
 func (h *userHandlers) fail(err error) (authResponse, error) {
 	if r, ok := authErrorResponse(err, h.secure); ok {
 		return r, nil
@@ -124,7 +119,6 @@ func (h *userHandlers) fail(err error) (authResponse, error) {
 	return authResponse{}, err
 }
 
-// info は、利用者の情報を読み、200 と userInfoBody の本文で答える。
 func (h *userHandlers) info(ctx context.Context, userID uuid.UUID) (authResponse, error) {
 	u, err := h.svc.GetUserInfo(ctx, userID)
 	if err != nil {

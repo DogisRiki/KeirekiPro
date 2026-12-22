@@ -4,7 +4,6 @@ import { Link, Route, Routes } from "react-router";
 import { BackButton } from "@/components/ui";
 import { renderWithProviders } from "@/test";
 
-/** 戻るのボタンを置いた画面と、その前の画面と、戻り先の画面 */
 const renderPages = (route: string) =>
     renderWithProviders(
         <Routes>

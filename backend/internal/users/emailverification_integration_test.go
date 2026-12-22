@@ -22,10 +22,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// testFrontendBaseURL は、確認のメールのリンクの先頭である。
 const testFrontendBaseURL = "http://localhost:5173"
 
-// recordingSES は、SendEmail に渡された値を覚え、err が nil でなければ err を返す偽の SES のクライアントである。
 type recordingSES struct {
 	got []*ses.SendEmailInput
 	err error
@@ -39,7 +37,6 @@ func (r *recordingSES) SendEmail(_ context.Context, in *ses.SendEmailInput, _ ..
 	return &ses.SendEmailOutput{}, nil
 }
 
-// verificationEnv は、確認のメールのテストの部品の束である。
 type verificationEnv struct {
 	users  *Service
 	auth   *auth.Service
@@ -47,14 +44,11 @@ type verificationEnv struct {
 	redis  redis.UniversalClient
 }
 
-// newVerificationEnv は、テストの Postgres への接続の束 testPool を使う部品を作る。
 func newVerificationEnv(t *testing.T) verificationEnv {
 	t.Helper()
 	return newVerificationEnvWithPool(t, testPool)
 }
 
-// newVerificationEnvWithPool は、Postgres への接続の束 pool とテストの Valkey と偽の SES につなぎ、
-// 今の時刻を testNow にした部品を作る。署名の鍵は、テストごとに乱数で作る。
 func newVerificationEnvWithPool(t *testing.T, pool *pgxpool.Pool) verificationEnv {
 	t.Helper()
 	templates, err := backend.MailTemplates()
@@ -87,7 +81,6 @@ func newVerificationEnvWithPool(t *testing.T, pool *pgxpool.Pool) verificationEn
 	}
 }
 
-// forgetMailTotal は、全体で送った数の記録を、今とテストの終わりに消す。
 func forgetMailTotal(t *testing.T, client redis.UniversalClient) {
 	t.Helper()
 	if err := client.Del(t.Context(), "mail-send:total").Err(); err != nil {
@@ -96,7 +89,6 @@ func forgetMailTotal(t *testing.T, client redis.UniversalClient) {
 	t.Cleanup(func() { client.Del(context.Background(), "mail-send:total") })
 }
 
-// fillMailCount は、key に、今送った数として n 通を置く。
 func (e verificationEnv) fillMailCount(t *testing.T, key string, n int) {
 	t.Helper()
 	members := make([]redis.Z, n)
@@ -108,7 +100,6 @@ func (e verificationEnv) fillMailCount(t *testing.T, key string, n int) {
 	}
 }
 
-// forgetRecords は、テストの終わりに、利用者 id の今のリンクの記録と、addresses へ送った数の記録を消す。
 func (e verificationEnv) forgetRecords(t *testing.T, id uuid.UUID, addresses ...string) {
 	t.Helper()
 	keys := []string{"email-verification:current:" + id.String()}
@@ -118,7 +109,6 @@ func (e verificationEnv) forgetRecords(t *testing.T, id uuid.UUID, addresses ...
 	t.Cleanup(func() { e.redis.Del(context.Background(), keys...) })
 }
 
-// mailedTo は、偽の SES が i 番目に受けたメールの宛先を返す。
 func (e verificationEnv) mailedTo(t *testing.T, i int) []string {
 	t.Helper()
 	if len(e.mailer.got) <= i {
@@ -127,7 +117,6 @@ func (e verificationEnv) mailedTo(t *testing.T, i int) []string {
 	return e.mailer.got[i].Destination.ToAddresses
 }
 
-// mailedToken は、偽の SES が i 番目に受けたメールの確認のリンクの # のあとの値を返す。
 func (e verificationEnv) mailedToken(t *testing.T, i int) string {
 	t.Helper()
 	e.mailedTo(t, i)
@@ -147,7 +136,6 @@ type linkClaims struct {
 	Subject string `json:"sub"`
 }
 
-// wantLink は、偽の SES が i 番目に受けたメールのリンクの目的と宛先と利用者の ID が want かを確かめる。
 func (e verificationEnv) wantLink(t *testing.T, i int, want linkClaims) {
 	t.Helper()
 	parts := strings.Split(e.mailedToken(t, i), ".")
@@ -167,7 +155,6 @@ func (e verificationEnv) wantLink(t *testing.T, i int, want linkClaims) {
 	}
 }
 
-// wantVerifyResult は、確認のリンクの値 token を使った結果の名前が want かを確かめる。
 func (e verificationEnv) wantVerifyResult(t *testing.T, token, want string) {
 	t.Helper()
 	r, err := e.auth.VerifyEmail(t.Context(), token)
@@ -179,7 +166,6 @@ func (e verificationEnv) wantVerifyResult(t *testing.T, token, want string) {
 	}
 }
 
-// wantBusinessError は、err が、文言 message の、項目ごとの文言を持たない 400 の誤りかを確かめる。
 func wantBusinessError(t *testing.T, err error, message string) {
 	t.Helper()
 	var e *auth.Error

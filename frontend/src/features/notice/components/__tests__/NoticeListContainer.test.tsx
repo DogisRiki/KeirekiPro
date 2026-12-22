@@ -4,7 +4,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -47,7 +46,6 @@ describe("NoticeListContainer", () => {
             accept: DEFAULT_ACCEPT,
         });
 
-        // 答えの順のまま、未読か既読、題名、送った日(日本時間)、用途を1行ずつ出す
         const rows = bodyRows();
         expect(rows).toHaveLength(3);
         expect(
@@ -63,13 +61,11 @@ describe("NoticeListContainer", () => {
         ]);
         expect(screen.getByText("全 45 件中 1〜20 件を表示")).toBeInTheDocument();
 
-        // 次のページは、2ページ目の20件を取る
         await user.click(screen.getByRole("button", { name: "2ページ目へ" }));
 
         expect(await screen.findByText("全 45 件中 21〜40 件を表示")).toBeInTheDocument();
         expect(readRequest(protectedFetch, 1).url).toBe("/api/notices?page=1&size=20");
 
-        // 最後のページは、残りの件数まで出す
         await user.click(screen.getByRole("button", { name: "3ページ目へ" }));
 
         expect(await screen.findByText("全 45 件中 41〜45 件を表示")).toBeInTheDocument();

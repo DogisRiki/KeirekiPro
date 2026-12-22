@@ -16,7 +16,6 @@ const (
 	msgTestMailSuppressed = "このメールアドレスにはメールが届かないため、テストメールを送信できません。"
 )
 
-// testMailSubjectPrefix は、テストのメールの件名の先頭に付ける文字である。
 const testMailSubjectPrefix = "【テスト】"
 
 // TestMailInput は、テストのメールの入力である。送り先の欄は持たない。宛先はログインしている管理者で決める。

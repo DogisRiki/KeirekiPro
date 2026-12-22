@@ -22,9 +22,6 @@ import { PublicNoticeList } from "@/features/notice";
 // 描画のたびに日時を読むと描画の結果が変わりうるので、著作権の表示の年は、ページのファイルを読み込んだときに1回だけ求める
 const COPYRIGHT_YEAR = new Date().getFullYear();
 
-/**
- * ランディングページ
- */
 export const LandingPage = () => {
     const theme = useTheme();
     const navigate = useNavigate();
@@ -155,7 +152,6 @@ export const LandingPage = () => {
                 background: `linear-gradient(135deg, ${alpha(theme.palette.primary.dark, 0.95)} 0%, ${alpha(theme.palette.primary.main, 0.85)} 50%, ${alpha(theme.palette.secondary.dark, 0.9)} 100%)`,
             }}
         >
-            {/* Hero Section */}
             <Box
                 sx={{
                     pt: { xs: 8, md: 12 },
@@ -264,7 +260,6 @@ export const LandingPage = () => {
                 </Container>
             </Box>
 
-            {/* Features Section */}
             <Box sx={{ py: { xs: 6, md: 10 }, bgcolor: "#fff" }}>
                 <Container maxWidth="lg">
                     {/* 「全員」宛てのお知らせ。無いときは何も出さない */}
@@ -344,7 +339,6 @@ export const LandingPage = () => {
                 </Container>
             </Box>
 
-            {/* Sections Overview */}
             <Box
                 sx={{
                     py: { xs: 6, md: 10 },
@@ -433,7 +427,6 @@ export const LandingPage = () => {
                 </Container>
             </Box>
 
-            {/* Tech Stack Section */}
             <Box sx={{ py: { xs: 6, md: 10 }, bgcolor: "#fff" }}>
                 <Container maxWidth="lg">
                     <Typography
@@ -518,7 +511,6 @@ export const LandingPage = () => {
                 </Container>
             </Box>
 
-            {/* CTA Section */}
             <Box
                 sx={{
                     py: { xs: 8, md: 12 },
@@ -586,7 +578,6 @@ export const LandingPage = () => {
                 </Container>
             </Box>
 
-            {/* Footer */}
             <Box
                 sx={{
                     py: 4,

@@ -88,8 +88,6 @@ check_pr_number() {
     [[ "${1:-}" =~ ^[1-9][0-9]*$ ]] || die "PR の番号の形が違います: ${1:-}"
 }
 
-# --- check ---------------------------------------------------------------------
-
 cmd_check() {
     local pr="${1:-}" head="${2:-}" rc=0
     check_pr_number "$pr"
@@ -122,8 +120,6 @@ cmd_check() {
     esac
 }
 
-# --- allow ---------------------------------------------------------------------
-
 cmd_allow() {
     local reason="" labeled=0
     [ -n "${BASE_REPO:-}" ] || die "BASE_REPO がありません"
@@ -147,8 +143,6 @@ cmd_allow() {
     fi
     output "review=true"
 }
-
-# --- prepare -------------------------------------------------------------------
 
 # 使い方: split_diff <フォルダ> < <差分>   差分を上限の大きさのファイルに分けて書き、ファイルの名前を並べて出す。
 #   1000文字を超える行は折り返し、続きの行の頭に「\> 」を付ける。ファイルの差分の途中で次の差分のファイルに移るときは、
@@ -365,7 +359,6 @@ cmd_prepare() {
     fi
     [ "$status" = incomplete ] && [ "$prev_change" = "$change" ] || incomplete=0
 
-    # 材料を作る
     local id dir diff_files n ranges parts k first last
     id=$(perl -e 'my @c = split //, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; print map { $c[int rand @c] } 1 .. 5')
     dir="$WORK/materials"
@@ -396,8 +389,6 @@ cmd_prepare() {
     echo "PR #$pr: 材料を作りました(受け持ち: $parts)"
     output "action=review" "reason=ready"
 }
-
-# --- run -----------------------------------------------------------------------
 
 # 使い方: meta <欄>   審査の控えの欄の値を出す
 meta() { state_field "$WORK/meta.json" "$1"; }
@@ -614,8 +605,6 @@ cmd_run() {
     fi
     output "publish=true"
 }
-
-# --- publish -------------------------------------------------------------------
 
 # 使い方: post_record <PR の番号> <B0> <D>   PR に CI の記録のコメントを付ける。App が書いた記録のコメントがあれば書き換える
 post_record() {

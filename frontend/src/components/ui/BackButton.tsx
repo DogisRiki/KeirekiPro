@@ -8,9 +8,6 @@ interface BackButtonProps {
     fallbackPath: string;
 }
 
-/**
- * 画面の左上に置く「戻る」のボタン
- */
 export const BackButton = ({ fallbackPath }: BackButtonProps) => {
     const goBack = useGoBack(fallbackPath);
 

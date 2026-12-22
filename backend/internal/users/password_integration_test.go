@@ -15,19 +15,16 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// changedPhrase は、パスワードのテストで新しく設定する文字列である。
 const changedPhrase = "N3wPhrase456"
 
-// wrongPhrase は、利用者のパスワードと合わない文字列である。
 const wrongPhrase = "Wr0ngPhrase789"
 
-// 保存するメールアドレスの誤りの文言である。期待の値は、処理の側の定数に頼らずに書く。
+// 期待の値は、処理の側の定数に頼らずに書く。
 const (
 	emailBlankMessage   = "メールアドレスが空です。"
 	emailInvalidMessage = "メールアドレスの形式が不正です。"
 )
 
-// wantPhrase は、利用者 id の行のパスワードのハッシュが、phrase と合うかが want かを確かめる。
 func wantPhrase(t *testing.T, id uuid.UUID, phrase string, want bool) {
 	t.Helper()
 	ok, err := auth.PasswordMatches(phrase, loadUser(t, id).Row.Password)
@@ -39,7 +36,6 @@ func wantPhrase(t *testing.T, id uuid.UUID, phrase string, want bool) {
 	}
 }
 
-// wantUserGone は、err が、文言「不正なアクセスです。」と Cookie を消す印を持つ 401 の誤りかを確かめる。
 func wantUserGone(t *testing.T, err error) {
 	t.Helper()
 	var e *auth.Error
@@ -51,8 +47,6 @@ func wantUserGone(t *testing.T, err error) {
 	}
 }
 
-// wantPhraseChanged は、利用者 id の行が、before からパスワードと updated_at と設定待ちのメールアドレス pending だけを変え、
-// パスワードが changedPhrase の強さ10のハッシュになったかを確かめる。
 func wantPhraseChanged(t *testing.T, id uuid.UUID, before auth.StoredUser, pending pgtype.Text) {
 	t.Helper()
 	after := loadUser(t, id)
@@ -69,7 +63,6 @@ func wantPhraseChanged(t *testing.T, id uuid.UUID, before auth.StoredUser, pendi
 	}
 }
 
-// phraseOnlyUser は、パスワード deleteTestPassword と GitHub の連携を持ち、メールアドレスを持たない利用者を作る。
 func phraseOnlyUser(t *testing.T) uuid.UUID {
 	t.Helper()
 	hash, err := auth.HashPassword(deleteTestPassword)
@@ -79,7 +72,6 @@ func phraseOnlyUser(t *testing.T) uuid.UUID {
 	return insertUser(t, userRow{Password: someText(hash)}, "github")
 }
 
-// googleOnlyUser は、Google の連携だけを持ち、メールアドレスとパスワードを持たない利用者を作る。
 func googleOnlyUser(t *testing.T) uuid.UUID {
 	t.Helper()
 	return insertUser(t, userRow{}, "google")
@@ -152,7 +144,6 @@ func TestChangePassword_InvalidatesSessions(t *testing.T) {
 	if n := redisKeys(t, env, sessionKeys(id, sessions...)...); n != 0 {
 		t.Errorf("ログインを続けるための値 = %d 個、期待 = 0 個", n)
 	}
-	// 新しいパスワードでは、ログインでき、その値は使える
 	r, err := env.auth.Login(t.Context(), before.Row.Email.String, changedPhrase)
 	if err != nil {
 		t.Fatalf("新しいパスワードでログインできません: %v", err)
@@ -167,8 +158,6 @@ func TestChangePassword_UserGone(t *testing.T) {
 	wantUserGone(t, env.users.ChangePassword(t.Context(), uuid.New(), deleteTestPassword, changedPhrase))
 }
 
-// newAddress は、ほかのテストの行と重ならないメールアドレスを作り、テストの終わりに、そのメールアドレスと利用者 id の
-// 確認のリンクの記録を消す。
 func newAddress(t *testing.T, e verificationEnv, id uuid.UUID) string {
 	t.Helper()
 	address := uuid.NewString() + "-new@example.com"

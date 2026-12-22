@@ -136,7 +136,6 @@ _kp_ss_lock() { # <記録の置き場所>
     _KP_SS_LOCK="$1/records.lock"
 }
 
-# 持っている記録の錠を返す(持っていなければ何もしない)
 _kp_ss_unlock() {
     [ -n "${_KP_SS_LOCK:-}" ] || return 0
     rmdir "$_KP_SS_LOCK" 2>/dev/null
@@ -416,8 +415,6 @@ _kp_ss_tidy_record() { # <S|I> <ファイル> <folder> <branch> <session_id>
     return 0
 }
 
-# 作業フォルダが無くなった記録と、残った枠と、作業フォルダごとのボリュームと DB を片付ける。
-# 片付けたことを標準出力に出す(check-start から呼ぶときは捨てる)。
 kp_session_prune() {
     [ $# -eq 0 ] || _kp_ss_usage "prune は引数を取らない"
     local nl=$'\n' sep=$'\x1f'
@@ -507,10 +504,8 @@ kp_session_prune() {
         pending+=("$key$sep$kind$sep$file$sep$f$sep$b$sep$sid")
     done 3<<<"$records"
 
-    # 枠は lib.sh の取り戻しの条件で取り戻す
     kp_slot_reclaim || true
 
-    # 鍵ごとにコンテナを消して枠を取り戻し、ボリュームと DB を消す
     _kp_ss_remove_folder_data "$state" "${gone[@]}"
 
     # ボリュームと DB を消し終えた鍵の作業フォルダについてだけ、記録を片付ける。
@@ -625,12 +620,10 @@ kp_session_check_start() {
         sub responding { my $v = $_[0]->{responding}; JSON::PP::is_bool($v) && $v }
         sub brief { my $s = shift; +{ map { $_ => $s->{$_} } qw(session_id started_at last_seen) } }
 
-        # folder_conflict(作業中のセッションだけ。要件3.6・5.1)
         my @conflict = map { brief($_) }
             sort by_start grep { in_folder($_, $me_id) && str($_->{session_id}) ne $sid
                 && is_active($_, $ix) } @sessions;
 
-        # leftovers
         my %handed = map { (norm(str($_)) => 1) } (ref $iss && ref $iss->{handed_over_from} eq "ARRAY" ? @{ $iss->{handed_over_from} } : ());
         my $iss_branch = $iss ? str($iss->{branch}) : "";
         # PR がマージ済みのブランチは使い終えたものとして扱い、ブランチの作りかけと着手の記録に数えない
@@ -682,7 +675,6 @@ kp_session_check_start() {
             };
         }
 
-        # branch_only
         my @branch_only;
         if (length $iss_branch && !grep { defined $_->{branch} && $_->{branch} eq $iss_branch } @worktrees) {
             if (defined git_out("show-ref", "--verify", "--quiet", "refs/heads/$iss_branch")) {
@@ -692,7 +684,6 @@ kp_session_check_start() {
             }
         }
 
-        # capacity(作業中のセッションのうち、返答している途中のものだけ)
         my @active;
         for my $s (sort by_start grep { str($_->{session_id}) ne $sid && is_active($_, $ix) && responding($_) } @sessions) {
             push @active, { issue => issue_of($s, $ix), folder => $s->{folder}, last_seen => $s->{last_seen} };
@@ -717,7 +708,6 @@ kp_session_check_start() {
     mode=${out%%$'\n'*}
     out=${out#*$'\n'}
 
-    # 何も見つからなければ、錠の中で着手の予約を書く
     f="$state/issues/$n.json"
     now=$(date +%s)
     case "$mode" in
@@ -732,7 +722,6 @@ kp_session_check_start() {
         *) false ;;
     esac || _kp_ss_die69 "[parallel] 調べられない: Issue #$n の着手の予約を $f に書けない"
 
-    # 錠を返してから JSON を出す
     _kp_ss_unlock
     printf '%s\n' "$out"
 }
@@ -866,7 +855,6 @@ _kp_ss_write_takeover() { # <Issueの記録> <N> <いまの作業フォルダ> <
     _kp_ss_unlock
 }
 
-# 引き継ぎの結果を標準出力に出す
 _kp_ss_takeover_report() { # <1行目> <一覧の見出し> <一覧(1行に1つ)>
     local cur line
     printf '[parallel] %s\n' "$1"
@@ -883,7 +871,6 @@ _kp_ss_takeover_report() { # <1行目> <一覧の見出し> <一覧(1行に1つ)
     printf '[parallel] いまのブランチ: %s\n' "$cur"
 }
 
-# 引き継ぎが失敗したことを出して、終了コード1で終わる
 _kp_ss_takeover_fail() {
     printf '[parallel] 引き継げない: %s\n' "$*" >&2
     exit 1
@@ -907,14 +894,13 @@ _kp_ss_takeover_self() { # <N> <Issueの記録> <いまの作業フォルダ> <�
 _kp_ss_takeover_other() { # <N> <Issueの記録> <いまの作業フォルダ> <セッションのID> <Issueの記録のブランチ> <前の作業フォルダ>
     local n="$1" f="$2" me="$3" sid="$4" b="$5" prev="$6"
     local prev_head gitdir idx tree snap orig orig_branch prev_branch released=0 patch names out
-    # 2. いまの作業フォルダがきれいでなければ、何もしない
     if _kp_ss_dirty .; then
         _kp_ss_takeover_fail "いまの作業フォルダ $me に、コミットしていない変更か git の管理外のファイルがある。片付けてから、もう一度 takeover を打つ"
     fi
     prev_head=$(git -C "$prev" rev-parse --verify -q HEAD) \
         || _kp_ss_takeover_fail "前の作業フォルダ $prev の HEAD を読めない"
 
-    # 3. 一時的な索引で、前の作業フォルダの中身を1つのコミット S にまとめる(前の索引と中身は変えない)
+    # 一時的な索引で、前の作業フォルダの中身を1つのコミット S にまとめる(前の索引と中身は変えない)
     gitdir=$(git -C "$prev" rev-parse --path-format=absolute --git-dir 2>/dev/null) \
         || _kp_ss_takeover_fail "前の作業フォルダ $prev の git のディレクトリを読めない"
     idx="${gitdir//\\//}/kp-takeover-index.$$"
@@ -934,8 +920,8 @@ _kp_ss_takeover_other() { # <N> <Issueの記録> <いまの作業フォルダ> <
         git commit-tree --no-gpg-sign -p "$prev_head" -m "keirekipro-parallel takeover #$n" "$tree" 2>&1) \
         || _kp_ss_takeover_fail "前の作業フォルダ $prev の中身をまとめられない: $(_kp_ss_one_line "$snap")"
 
-    # 4. 前の作業フォルダが Issueのブランチを開いていれば手放させ、いまの作業フォルダで開く。
-    #    開いていなければ、前の HEAD がいまの HEAD の先祖であることを確かめる
+    # 前の作業フォルダが Issueのブランチを開いていれば手放させ、いまの作業フォルダで開く。
+    # 開いていなければ、前の HEAD がいまの HEAD の先祖であることを確かめる
     orig_branch=$(_kp_ss_branch .)
     orig=$(git rev-parse HEAD)
     prev_branch=$(_kp_ss_branch "$prev")
@@ -952,7 +938,7 @@ _kp_ss_takeover_other() { # <N> <Issueの記録> <いまの作業フォルダ> <
             "次の手: いまの作業フォルダのブランチに前の作業フォルダの HEAD(前の土台 ${prev_head})を取り込んでから、もう一度 /start を打つ"
     fi
 
-    # 5. 前の HEAD を土台にした差分で、コミットしていない変更と git の管理外のファイルを写す
+    # 前の HEAD を土台にした差分で、コミットしていない変更と git の管理外のファイルを写す
     names=$(git diff --no-renames --name-only "$prev_head" "$snap" 2>/dev/null)
     if [ -n "$names" ]; then
         patch="$(git rev-parse --path-format=absolute --git-dir)/kp-takeover-patch.$$"
@@ -976,13 +962,11 @@ _kp_ss_takeover_other() { # <N> <Issueの記録> <いまの作業フォルダ> <
         rm -f "$patch"
     fi
 
-    # 7. Issueの記録を書き直し、前の作業フォルダを handed_over_from に足す
     if [ "$released" = 1 ]; then
         _kp_ss_write_takeover "$f" "$n" "$me" "$sid" "$b" "$prev"
     else
         _kp_ss_write_takeover "$f" "$n" "$me" "$sid" "" "$prev"
     fi
-    # 8. 写したファイルの一覧といまのブランチを出す
     _kp_ss_takeover_report "引き継ぎ: Issue #$n の作りかけを $prev から写した" "写したファイル" "$names"
 }
 
@@ -1158,7 +1142,6 @@ kp_session_entered_worktree() {
         printf '写したファイルは無い\n'
     fi
 
-    # このセッションの記録の作業フォルダを、いまの作業フォルダに書き直す
     sid=${session:-${KP_SESSION_ID:-}}
     if [ -z "$sid" ]; then
         printf '[parallel] セッションのIDが渡されなかったので、セッションの記録の作業フォルダを書き直さなかった\n' >&2

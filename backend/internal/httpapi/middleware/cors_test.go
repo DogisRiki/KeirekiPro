@@ -19,10 +19,8 @@ const (
 
 var devOrigins = []string{originFrontend, originAPIDocs}
 
-// corsVary は、すべての応答に1行で付く Vary である。
 var corsVary = []string{"Origin, Access-Control-Request-Method, Access-Control-Request-Headers"}
 
-// serveCORS は、CORS の処理の後ろに、通ったかを記録する処理を置いて、要求を1つ送る。
 func serveCORS(t *testing.T, allowed []string, req *http.Request) (*httptest.ResponseRecorder, bool) {
 	t.Helper()
 	passed := false
@@ -35,7 +33,7 @@ func serveCORS(t *testing.T, allowed []string, req *http.Request) (*httptest.Res
 	return rec, passed
 }
 
-// preflight は、送り元 origin から、メソッド method を求めるプリフライトを作る。headers が空でなければ Access-Control-Request-Headers を付ける。
+// headers が空でなければ Access-Control-Request-Headers を付ける。
 func preflight(origin, method, headers string) *http.Request {
 	req := httptest.NewRequest(http.MethodOptions, "http://localhost:8081/api/resumes", nil)
 	req.Header.Set("Origin", origin)
@@ -46,7 +44,7 @@ func preflight(origin, method, headers string) *http.Request {
 	return req
 }
 
-// assertHeaders は、want の各ヘッダの値を確かめる。値が空なら、そのヘッダが無いことを確かめる。
+// 値が空なら、そのヘッダが無いことを確かめる。
 func assertHeaders(t *testing.T, rec *httptest.ResponseRecorder, want map[string]string) {
 	t.Helper()
 	if got := rec.Header().Values("Vary"); !slices.Equal(got, corsVary) {
@@ -63,7 +61,6 @@ func assertHeaders(t *testing.T, rec *httptest.ResponseRecorder, want map[string
 	}
 }
 
-// assertCORSRejected は、403 と、application/json の「アクセス権限がありません。」で答え、後ろの処理に渡さなかったことを確かめる。
 func assertCORSRejected(t *testing.T, rec *httptest.ResponseRecorder, passed bool) {
 	t.Helper()
 	if passed {
@@ -214,7 +211,6 @@ func TestCORS_NoOriginOnlyVary(t *testing.T) {
 	}
 }
 
-// 本番の設定で、方式が http に見える書き込みの要求に Origin: https://app.keirekipro.click を付けると、後ろの処理に渡すことを確かめる。
 // 本番では ALB が TLS を終えるので、アプリが受ける要求の方式は http になり、画面からの要求も CORS の要求として扱われる。
 func TestCORS_ProdWriteFromAppOrigin(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "http://app.keirekipro.click/api/resumes", nil)

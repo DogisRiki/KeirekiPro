@@ -2,13 +2,11 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// ファイルを保存させる処理のモック
 const mockSaveFile = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/saveFile", () => ({
     saveFile: mockSaveFile,
 }));
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -53,7 +51,6 @@ const changedSettings: PdfSettings = {
 
 const resumeNotFoundError = () => new ApiError(404, { message: RESUME_NOT_FOUND_MESSAGE, errors: {} }, new Headers());
 
-/** 送信したPDF設定(本文のpdfSettings)を呼び出し順に取り出す */
 const sentSettings = () =>
     vi
         .mocked(protectedFetch)
@@ -80,7 +77,6 @@ describe("useResumePdfPreview", () => {
         return { ...view, refetchQueries };
     };
 
-    /** プレビューを開き、最初の生成が終わるまで待つ */
     const openAndWait = async (result: { current: ReturnType<typeof useResumePdfPreview> }) => {
         act(() => {
             result.current.openPreview("resume-1");
@@ -340,7 +336,6 @@ describe("useResumePdfPreview", () => {
             });
         };
 
-        /** プレビューを開いてから偽の時計に切り替える */
         const openWithFakeTimers = async () => {
             post.mockResolvedValue(pdfResponse("pdf"));
             const view = renderPreviewHook();

@@ -21,10 +21,10 @@ import (
 )
 
 // javaDevSigningKey は、開発環境の署名の鍵である。docker/localstack/init-localstack.sh が keirekipro/jwt に置く。
-// testdata/mail/email-verification.values.json の確認のリンクは、Java 版がこの鍵から導いた鍵で署名した。
+// testdata/mail/email-verification.values.json の確認のリンクは、この鍵から導いた鍵で署名してある。
 const javaDevSigningKey = "vh8JBWqYFC2mJwZ4XD9pE7TKq3mN5RxS2HnUcL7VfAy"
 
-// Java 版が送った確認のリンクの値の項目である。javaSampleIssuedAt は、Java 版がリンクを作った時刻の秒で、
+// testdata/mail/email-verification.values.json の確認のリンクの値の項目である。javaSampleIssuedAt は、リンクを作った時刻の秒で、
 // lexp は、この時刻に24時間を足した値である。
 const (
 	javaSampleJTI      = "b04d5b57-8d0c-4bb2-8a22-9379b7f3d1c0"
@@ -33,7 +33,6 @@ const (
 	javaSampleIssuedAt = 1794378333
 )
 
-// javaSampleToken は、Java 版が送った確認のリンクの # のあとの値を返す。
 func javaSampleToken(t *testing.T) string {
 	t.Helper()
 	var values map[string]string
@@ -45,7 +44,6 @@ func javaSampleToken(t *testing.T) string {
 	return token
 }
 
-// newEmailVerificationTokenService は、開発環境と同じ鍵を使い、今の時刻を now に決めた Service を作る。
 func newEmailVerificationTokenService(now time.Time) *Service {
 	return New(Deps{
 		JWT: config.JWT{Secret: javaDevSigningKey},
@@ -53,7 +51,7 @@ func newEmailVerificationTokenService(now time.Time) *Service {
 	})
 }
 
-// rawJWT は、ヘッダと本体の JSON を、sign で署名した値にする。sign が nil なら署名を空にする。
+// sign が nil なら署名を空にする。
 func rawJWT(header, payload string, sign func(string) []byte) string {
 	enc := base64.RawURLEncoding
 	signing := enc.EncodeToString([]byte(header)) + "." + enc.EncodeToString([]byte(payload))
@@ -63,7 +61,6 @@ func rawJWT(header, payload string, sign func(string) []byte) string {
 	return signing + "." + enc.EncodeToString(sign(signing))
 }
 
-// hmacSigner は、key を鍵にした HMAC で署名する関数を返す。
 func hmacSigner(newHash func() hash.Hash, key []byte) func(string) []byte {
 	return func(signing string) []byte {
 		mac := hmac.New(newHash, key)
@@ -72,13 +69,10 @@ func hmacSigner(newHash func() hash.Hash, key []byte) func(string) []byte {
 	}
 }
 
-// devKeySigner は、開発環境の鍵から導いた鍵で、HS256 で署名する関数である。
 var devKeySigner = hmacSigner(sha256.New, emailVerificationKey(javaDevSigningKey))
 
-// testJWTHeader は、HS256 の JWT のヘッダの JSON である。
 const testJWTHeader = `{"alg":"HS256","typ":"JWT"}`
 
-// decodeJWTSegment は、JWT の i 番目の部分を base64url で戻し、JSON として読む。
 func decodeJWTSegment(t *testing.T, token string, i int) map[string]any {
 	t.Helper()
 	parts := strings.Split(token, ".")
@@ -96,9 +90,6 @@ func decodeJWTSegment(t *testing.T, token string, i int) map[string]any {
 	return v
 }
 
-// TestEmailVerificationToken_Issue は、リンクの値が、HS256 のヘッダと、aud、jti、sub、purpose、email、lexp の
-// 6つの項目を持ち、作った値と Java 版が送った値のどちらを読んでも同じ項目になることを確かめる。
-// Java 版が送ったリンクを開いた利用者も、確認を済ませられるようにするためである。
 // lexp は、時刻の秒の端数を切り捨てて書く。
 func TestEmailVerificationToken_Issue(t *testing.T) {
 	issuedAt := time.Unix(javaSampleIssuedAt, 900_000_000)
@@ -140,13 +131,12 @@ func TestEmailVerificationToken_Issue(t *testing.T) {
 	}
 }
 
-// sameEmailVerificationClaims は、2つの項目が同じかを返す。時刻は Equal で比べる。
 func sameEmailVerificationClaims(a, b emailVerificationClaims) bool {
 	return a.JTI == b.JTI && a.SubjectID == b.SubjectID && a.Purpose == b.Purpose && a.Email == b.Email &&
 		a.LinkExpiresAt.Equal(b.LinkExpiresAt)
 }
 
-// samplePayload は、Java 版が送ったリンクの値と同じ項目の本体の JSON に、extra の項目を足し、drop の項目を除いたものを作る。
+// samplePayload は、javaSampleToken の値と同じ項目の本体の JSON に、extra の項目を足し、drop の項目を除いたものを作る。
 // extra の値は JSON の書き方のまま書く。同じ名前の項目が extra にあれば、元の項目を extra の値に置き換える。
 func samplePayload(drop string, extra ...string) string {
 	fields := []string{
@@ -225,7 +215,7 @@ func TestEmailVerificationToken_ReadRejects(t *testing.T) {
 	}
 }
 
-// TestEmailVerificationToken_ReadAccepts は、Go 版が作らない形でも、署名と項目が合う値を読むことを確かめる。
+// backend が作らない形でも、署名と項目が合う値を読むことを確かめる。
 func TestEmailVerificationToken_ReadAccepts(t *testing.T) {
 	now := time.Unix(javaSampleIssuedAt+60, 0)
 	svc := newEmailVerificationTokenService(now)

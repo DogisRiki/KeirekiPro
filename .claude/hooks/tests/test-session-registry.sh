@@ -18,7 +18,6 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 # git が返すパス(Windows では C:/...)と同じ形で比べられるようにする
 WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 
-# --- 一時的なリポジトリ(本体と worktree)と、別のリポジトリ
 MAIN_DIR="$WORK/RepoMain"
 WT_DIR="$WORK/RepoWT"
 OTHER_DIR="$WORK/RepoOther"
@@ -64,7 +63,6 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# フックの入力の JSON を作る
 payload() { # <hook_event_name> <session_id> <cwd> [<追加のキー> <値>]...
     perl -MJSON::PP -e '
         my ($ev, $sid, $cwd, @rest) = @ARGV;
@@ -118,8 +116,6 @@ expect_responding() { # <ファイル> <true|false> <場面>
     [ "$(get "$1" responding)" = "$2" ] || die "$3 で responding が $2 でない: $(cat "$1")"
 }
 
-# ---------------------------------------------------------------------
-
 t_session_start_creates_record() {
     local f="$STATE/sessions/s-1.json" now ctx ev
     now=$(date +%s)
@@ -134,7 +130,6 @@ t_session_start_creates_record() {
     [ "$(get "$f" started_at)" -ge "$now" ] || die "started_at がいまの時刻でない: $(cat "$f")"
     [ "$(get "$f" last_seen)" = "$(get "$f" started_at)" ] || die "作ったときの last_seen が started_at と違う: $(cat "$f")"
     expect_responding "$f" false "SessionStart で作った記録"
-    # 標準出力は SessionStart の hookSpecificOutput の JSON で、additionalContext にIDが出る
     ev=$(printf '%s' "$OUT" | perl -MJSON::PP -e 'local $/; my $d = JSON::PP->new->utf8->decode(<STDIN>); print $d->{hookSpecificOutput}{hookEventName}') \
         || die "標準出力が JSON でない: $OUT"
     [ "$ev" = SessionStart ] || die "hookEventName が SessionStart でない: $OUT"
@@ -216,7 +211,6 @@ t_stop_clears_responding() {
     seen=$(get "$f" last_seen)
     [ "$seen" = 300 ] || die "Stop が last_seen を書き換えた: $(cat "$f")"
     [ -z "$OUT" ] || die "Stop で標準出力に何か出た: $OUT"
-    # 次の返答で真に戻り、API の失敗で返答を終えたときも偽になる
     call_hook UserPromptSubmit s-5 "$MAIN" prompt again
     expect_responding "$f" true "Stop のあとの UserPromptSubmit"
     call_hook StopFailure s-5 "$MAIN" error rate_limit
@@ -273,12 +267,10 @@ t_worktree_folder() {
     [ "$(get "$f" folder)" = "$WT" ] || die "folder が worktree でない: $(get "$f" folder)"
     [ "$(get "$f" folder_key)" = "$(key_of "$WT")" ] || die "folder_key が worktree の鍵でない: $(cat "$f")"
     [ "$(get "$f" folder_key)" != "$(key_of "$MAIN")" ] || die "worktree と本体フォルダの鍵が同じになった"
-    # 返答を終えたときも、worktree の記録を書き直す
     call_hook UserPromptSubmit s-wt "$WT/sub/dir" prompt hi
     call_hook Stop s-wt "$WT/sub/dir"
     expect_rc0
     expect_responding "$f" false "worktree の下のディレクトリからの Stop"
-    # lib.sh の kp_session_id が、worktree ではこの記録のIDを返し、本体フォルダでは返さない
     # shellcheck source=.claude/scripts/parallel/lib.sh
     [ "$(cd "$WT" && . "$LIB" && kp_session_id)" = s-wt ] || die "worktree の kp_session_id がこの記録のIDでない"
     # shellcheck source=.claude/scripts/parallel/lib.sh
@@ -337,7 +329,6 @@ t_bad_input_does_nothing() {
     expect_rc0
     [ ! -e "$STATE/evil.json" ] || die "パスを含む session_id で記録の置き場所の外に書いた"
     [ -z "$(ls -A "$STATE/sessions" 2>/dev/null)" ] || die "誤った session_id で記録を書いた: $(ls -A "$STATE/sessions")"
-    # 知らないイベントでは何もしない
     call_hook PreToolUse s-x "$MAIN" tool_name Bash
     expect_rc0
     [ ! -e "$STATE/sessions/s-x.json" ] || die "登録していないイベントで記録を作った"
@@ -364,8 +355,6 @@ t_write_failure_does_nothing() {
     call_hook SessionEnd s-f "$MAIN" reason other
     expect_rc0
 }
-
-# ---------------------------------------------------------------------
 
 echo "--- 記録を作る・書き直す・消す(要件3.6・4.3・5.1)"
 run_test "SessionStart で記録ができ additionalContext にIDが出る" t_session_start_creates_record

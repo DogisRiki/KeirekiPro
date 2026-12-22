@@ -8,7 +8,7 @@ import (
 )
 
 // TestNew_FillsDefaults は、時刻と乱数と HTTP のクライアントを渡さないとき、New が本番の値を入れ、
-// HTTP のクライアントの打ち切りを、設計のとおり10秒にすることを確かめる。ログの書き手を渡さなければ、ログを書かない。
+// HTTP のクライアントの打ち切りを10秒にすることを確かめる。ログの書き手を渡さなければ、ログを書かない。
 func TestNew_FillsDefaults(t *testing.T) {
 	s := New(Deps{})
 	if s.deps.HTTPClient == nil || s.deps.HTTPClient.Timeout != 10*time.Second {

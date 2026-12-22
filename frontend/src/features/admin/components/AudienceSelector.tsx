@@ -21,7 +21,6 @@ import type {
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
 
-/** 送り先の決め方の選択肢 */
 const AUDIENCE_OPTIONS: { value: AnnouncementAudienceType; label: string }[] = [
     { value: "all", label: "全ユーザー" },
     { value: "selected", label: "ユーザーを指定" },
@@ -29,15 +28,9 @@ const AUDIENCE_OPTIONS: { value: AnnouncementAudienceType; label: string }[] = [
 ];
 
 interface AudienceSelectorProps {
-    /** カタログの絞り込みの条件 */
     filters: AnnouncementCatalogResponseFiltersItem[];
 }
 
-/**
- * 送る画面の配信対象の欄
- * 選んだ決め方の欄だけを出す。「ユーザーを指定」では利用者を探す欄と選んだ利用者の表を、
- * 「条件で絞り込み」では条件と、条件の値の種類に合う値の欄を出す
- */
 export const AudienceSelector = ({ filters }: AudienceSelectorProps) => {
     const { draft, selectAudienceType, updateDraft } = useAnnouncementDraftStore();
     const errors = useErrorMessageStore((state) => state.errors);

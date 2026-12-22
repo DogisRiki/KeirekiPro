@@ -3,7 +3,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -15,7 +14,6 @@ import { readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { createComposeResponder } from "./composeTestData";
 
-/** 利用者を探した要求の、探す文字 */
 const searchQueries = () =>
     readRequests(protectedFetch, "GET")
         .filter((request) => request.url.startsWith("/api/admin/users?"))
@@ -78,7 +76,6 @@ describe("UserSearchField", () => {
             { id: "u-2", username: "山口 さくら", email: "sakura@example.com" },
             { id: "u-1", username: "山本 直樹", email: "naoki@example.com" },
         ]);
-        // 押したあとは欄を空にする
         expect(input).toHaveValue("");
     });
 

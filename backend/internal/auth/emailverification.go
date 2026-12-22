@@ -18,7 +18,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// このファイルは、確認のリンクの値の作り方と読み方、今のリンクの記録、確認のメールの送り方を扱う。
 // 送信数の上限は、maillimit.go が扱う。
 // 確認のリンクの値の形と Redis のキーは、前に送ったリンクを読めるように変えない。
 //
@@ -44,7 +43,6 @@ const (
 	purposePasswordReset emailVerificationPurpose = "PASSWORD_RESET"
 )
 
-// linkValidity は、目的ごとのリンクの有効な時間を返す。知らない目的のときは偽を返す。
 func (p emailVerificationPurpose) linkValidity() (time.Duration, bool) {
 	switch p {
 	case purposeRegistration, purposeAccountEmail, purposePendingEmail:
@@ -56,7 +54,6 @@ func (p emailVerificationPurpose) linkValidity() (time.Duration, bool) {
 	}
 }
 
-// emailVerificationClaims は、確認のリンクの値の項目である。
 type emailVerificationClaims struct {
 	JTI           string
 	SubjectID     uuid.UUID
@@ -85,7 +82,6 @@ func emailVerificationKey(secret string) []byte {
 	return mac.Sum(nil)
 }
 
-// issueEmailVerificationToken は、確認のリンクの値を、golang-jwt で HS256 の署名を付けて作る。
 func (s *Service) issueEmailVerificationToken(c emailVerificationClaims) (string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"aud":     emailVerificationAudience,
@@ -137,39 +133,32 @@ func (s *Service) readEmailVerificationToken(token string) (emailVerificationCla
 	}, true
 }
 
-// putCurrentEmailVerification は、subjectID の今のリンクの jti を、ttl のあいだ置く。
 func (s *Service) putCurrentEmailVerification(ctx context.Context, subjectID uuid.UUID, jti string, ttl time.Duration) error {
 	return s.setText(ctx, emailVerificationCurrentKeyPrefix+subjectID.String(), jti, ttl)
 }
 
-// findCurrentEmailVerification は、subjectID の今のリンクの jti を返す。無いときは偽を返す。
 func (s *Service) findCurrentEmailVerification(ctx context.Context, subjectID uuid.UUID) (string, bool, error) {
 	return s.getText(ctx, emailVerificationCurrentKeyPrefix+subjectID.String())
 }
 
-// consumeCurrentEmailVerification は、subjectID の今のリンクの jti が jti と同じときだけ記録を消し、消せたら真を返す。
 func (s *Service) consumeCurrentEmailVerification(ctx context.Context, subjectID uuid.UUID, jti string) (bool, error) {
 	return s.consumeTextIfEqual(ctx, emailVerificationCurrentKeyPrefix+subjectID.String(), jti)
 }
 
-// clearCurrentEmailVerification は、subjectID の今のリンクの記録を消す。
 func (s *Service) clearCurrentEmailVerification(ctx context.Context, subjectID uuid.UUID) error {
 	return s.deleteKey(ctx, emailVerificationCurrentKeyPrefix+subjectID.String())
 }
 
-// emailVerificationLink は、これから送る確認のリンクである。
 type emailVerificationLink struct {
 	url      string
 	jti      string
 	validity time.Duration
 }
 
-// mail は、リンクを書いた確認のメールを作る。
 func (l emailVerificationLink) mail(app config.App) mail {
 	return emailVerificationMail(app, l.url, linkLifetimeText(l.validity))
 }
 
-// newEmailVerificationLink は、新しい jti で、目的 purpose の確認のリンクを作る。
 func (s *Service) newEmailVerificationLink(email string, subjectID uuid.UUID, purpose emailVerificationPurpose) (emailVerificationLink, error) {
 	validity, ok := purpose.linkValidity()
 	if !ok {
@@ -275,7 +264,6 @@ func (s *Service) classifyEmailVerificationLink(ctx context.Context, c emailVeri
 	return resultInvalid, nil
 }
 
-// isLiveEmailVerificationLink は、リンクが期限の前で、今のリンクの記録の値の ID と同じかを返す。
 // 今の時刻が期限ちょうどなら、期限の後とする。
 func (s *Service) isLiveEmailVerificationLink(ctx context.Context, c emailVerificationClaims) (bool, error) {
 	if !s.deps.Now().Before(c.LinkExpiresAt) {
@@ -384,7 +372,6 @@ func (s *Service) promotePendingEmail(ctx context.Context, id uuid.UUID, email s
 	})
 }
 
-// nullableText は、空の文字列を NULL にした文字列の列の値を作る。
 func nullableText(v string) pgtype.Text {
 	return pgtype.Text{String: v, Valid: v != ""}
 }
@@ -402,7 +389,6 @@ func loadStoredUser(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID) (Stor
 	return loadStoredUserOr(ctx, q, id, errBusiness(MessageInvalidVerificationLink))
 }
 
-// loadStoredUserOr は、loadStoredUser と同じく利用者 id の行を読み、居なければ notFound を返す。
 func loadStoredUserOr(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, notFound error) (StoredUser, error) {
 	rows, err := q.GetUserRowsByID(ctx, pgtype.UUID{Bytes: id, Valid: true})
 	if err != nil {
@@ -478,7 +464,6 @@ func saveUser(ctx context.Context, q *sqlcgen.Queries, u StoredUser) error {
 	return nil
 }
 
-// inTransaction は、fn を1つのトランザクションで動かす。fn が誤りを返せば、書いた行をすべて取り消す。
 func (s *Service) inTransaction(ctx context.Context, fn func(q *sqlcgen.Queries) error) error {
 	tx, err := s.deps.Pool.Begin(ctx)
 	if err != nil {

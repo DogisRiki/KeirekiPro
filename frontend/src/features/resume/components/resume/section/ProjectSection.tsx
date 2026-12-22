@@ -19,66 +19,49 @@ const MenuProps = {
     },
 };
 
-/**
- * 新規作成時のデフォルト名
- */
 const DEFAULT_NAME = "新しいプロジェクト";
 
-/**
- * プロジェクトセクション
- */
 export const ProjectSection = () => {
-    // ストアから必要な状態を取得
     const resume = useResumeStore((state) => state.resume);
     const activeEntryId = useResumeStore((state) => state.activeEntryId);
     const updateEntry = useResumeStore((state) => state.updateEntry);
     const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
 
-    // 職歴から会社名プルダウンデータを取得
     const companyNameOptions = resume?.careers?.map((c) => c.companyName) ?? [];
 
-    // 現在アクティブなエントリー
     const currentProject = resume?.projects?.find((p) => p.id === activeEntryId) ?? null;
 
-    // エントリーが選択されていない場合
     if (!currentProject) {
         return <Box sx={{ p: 2, color: "text.secondary" }}>一覧からプロジェクトを選択してください。</Box>;
     }
 
-    // 現在のエントリーのエラーを取得
     const errors = getEntryErrors(currentProject.id);
 
-    // 作業工程チェックボックス: チェック状態を算出
     const selectedProcesses = Object.entries(processList)
         .filter(([key]) => currentProject.process[key as keyof Process])
         .map(([, label]) => label);
 
-    // 会社名ハンドラー
     const handleCompanyNameChange = (_: React.SyntheticEvent, newValue: string | string[] | null) => {
         const value = Array.isArray(newValue) ? (newValue[0] ?? "") : (newValue ?? "");
         updateEntry("projects", currentProject.id, { companyName: value });
     };
 
-    // 会社名入力ハンドラー（値が変更された場合のみ更新）
     const handleCompanyNameInputChange = (_: React.SyntheticEvent, newInputValue: string) => {
         if (newInputValue !== currentProject.companyName) {
             updateEntry("projects", currentProject.id, { companyName: newInputValue });
         }
     };
 
-    // 開始年月ハンドラー
     const handleStartDateChange = (newValue: Dayjs | null) => {
         updateEntry("projects", currentProject.id, { startDate: newValue ? newValue.format("YYYY-MM") : "" });
     };
 
-    // 終了年月ハンドラー
     const handleEndDateChange = (newValue: Dayjs | null) => {
         if (!currentProject.active) {
             updateEntry("projects", currentProject.id, { endDate: newValue ? newValue.format("YYYY-MM") : null });
         }
     };
 
-    // 担当中チェックボックスハンドラー
     const handleIsActiveChange = () => {
         const newActive = !currentProject.active;
         updateEntry("projects", currentProject.id, {
@@ -87,7 +70,6 @@ export const ProjectSection = () => {
         });
     };
 
-    // 作業工程チェックボックスハンドラー
     const handleProcessChange = (event: SelectChangeEvent<string[]>) => {
         const value = event.target.value;
         const selectedValues = typeof value === "string" ? value.split(",") : value;
@@ -106,17 +88,12 @@ export const ProjectSection = () => {
         updateEntry("projects", currentProject.id, { process: newProcess });
     };
 
-    /**
-     * フォーカス時にデフォルト名をクリア
-     */
     const handleNameFocus = () => {
-        // デフォルト名または「（コピー）」で終わる名前の場合はクリア
         if (currentProject.name === DEFAULT_NAME || currentProject.name.endsWith("（コピー）")) {
             updateEntry("projects", currentProject.id, { name: "" });
         }
     };
 
-    // 作業工程関連のエラーキーを判定
     const hasProcessError =
         !!errors.requirements?.length ||
         !!errors.basicDesign?.length ||
@@ -130,7 +107,6 @@ export const ProjectSection = () => {
 
     return (
         <>
-            {/* 会社名 */}
             <Autocomplete
                 freeSolo
                 options={companyNameOptions}
@@ -154,7 +130,6 @@ export const ProjectSection = () => {
                 )}
                 sx={{ mb: 4 }}
             />
-            {/* 開始年月 */}
             <DatePicker
                 label="プロジェクト開始年月"
                 value={currentProject.startDate ? dayjs(currentProject.startDate, "YYYY-MM") : null}
@@ -176,7 +151,6 @@ export const ProjectSection = () => {
                     calendarHeader: { format: "YYYY/MM" },
                 }}
             />
-            {/* 担当中チェックボックス */}
             <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
                 <FormControlLabel
                     control={<Checkbox checked={currentProject.active} onChange={handleIsActiveChange} />}
@@ -184,7 +158,6 @@ export const ProjectSection = () => {
                     sx={{ color: "text.secondary", m: 0 }}
                 />
             </Box>
-            {/* 終了年月 */}
             <DatePicker
                 label="プロジェクト終了年月"
                 format="YYYY/MM"
@@ -207,7 +180,6 @@ export const ProjectSection = () => {
                     calendarHeader: { format: "YYYY/MM" },
                 }}
             />
-            {/* プロジェクト名 */}
             <TextField
                 label="プロジェクト名"
                 fullWidth
@@ -221,7 +193,6 @@ export const ProjectSection = () => {
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />
-            {/* プロジェクト概要 */}
             <TextField
                 label="プロジェクト概要"
                 fullWidth
@@ -236,7 +207,6 @@ export const ProjectSection = () => {
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />
-            {/* チーム構成 */}
             <TextField
                 label="チーム構成"
                 fullWidth
@@ -249,7 +219,6 @@ export const ProjectSection = () => {
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />
-            {/* 役割 */}
             <TextField
                 label="役割"
                 fullWidth
@@ -262,7 +231,6 @@ export const ProjectSection = () => {
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />
-            {/* 成果 */}
             <TextField
                 label="主な成果"
                 fullWidth
@@ -282,7 +250,6 @@ export const ProjectSection = () => {
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />
-            {/* 作業工程 */}
             <FormControl fullWidth variant="outlined" sx={{ mb: 4 }} error={hasProcessError}>
                 <InputLabel shrink>作業工程</InputLabel>
                 <Select
@@ -318,7 +285,6 @@ export const ProjectSection = () => {
                     </FormHelperText>
                 )}
             </FormControl>
-            {/* 技術スタック */}
             {!!errors.techStack?.length && (
                 <FormHelperText error sx={{ whiteSpace: "pre-line", mb: 1 }}>
                     {stringListToBulletList(errors.techStack)}

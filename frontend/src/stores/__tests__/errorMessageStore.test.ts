@@ -3,7 +3,6 @@ import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
 describe("useErrorMessageStore", () => {
     beforeEach(() => {
-        // テスト前にストアをリセット
         useErrorMessageStore.getState().clearErrors();
         useNotificationStore.getState().clearNotification();
     });
@@ -24,10 +23,8 @@ describe("useErrorMessageStore", () => {
             },
         };
 
-        // setErrorsを実行
         useErrorMessageStore.getState().setErrors(errorResponse);
 
-        // messageとerrorsが設定されていること
         const { message, errors, errorId } = useErrorMessageStore.getState();
         expect(message).toBe(errorResponse.message);
         expect(errors).toEqual(errorResponse.errors);
@@ -43,16 +40,13 @@ describe("useErrorMessageStore", () => {
             },
         };
 
-        // まずエラーを設定
         useErrorMessageStore.getState().setErrors(errorResponse);
         expect(useErrorMessageStore.getState().message).toBe(errorResponse.message);
         expect(useErrorMessageStore.getState().errors).toEqual(errorResponse.errors);
         expect(useErrorMessageStore.getState().errorId).not.toBeNull();
 
-        // clearErrorsを実行
         useErrorMessageStore.getState().clearErrors();
 
-        // messageとerrorsとerrorIdがリセットされていること
         const { message, errors, errorId } = useErrorMessageStore.getState();
         expect(message).toBeNull();
         expect(errors).toEqual({});
@@ -69,12 +63,10 @@ describe("useErrorMessageStore", () => {
             errors: { field2: ["エラー2"] },
         };
 
-        // 最初のエラーを設定
         useErrorMessageStore.getState().setErrors(firstErrorResponse);
         expect(useErrorMessageStore.getState().message).toBe(firstErrorResponse.message);
         expect(useErrorMessageStore.getState().errors).toEqual(firstErrorResponse.errors);
 
-        // 2番目のエラーを設定
         useErrorMessageStore.getState().setErrors(secondErrorResponse);
         expect(useErrorMessageStore.getState().message).toBe(secondErrorResponse.message);
         expect(useErrorMessageStore.getState().errors).toEqual(secondErrorResponse.errors);
@@ -86,16 +78,13 @@ describe("useErrorMessageStore", () => {
             errors: {},
         };
 
-        // 事前に何かエラーを設定
         useErrorMessageStore.getState().setErrors({
             message: "既存のエラー",
             errors: { field: ["エラー"] },
         });
 
-        // 空のエラーレスポンスを設定
         useErrorMessageStore.getState().setErrors(errorResponse);
 
-        // messageとerrorsが正しく設定されていること
         const { message, errors } = useErrorMessageStore.getState();
         expect(message).toBe("");
         expect(errors).toEqual({});
@@ -107,15 +96,12 @@ describe("useErrorMessageStore", () => {
             errors: { field: ["エラー"] },
         };
 
-        // 1回目のsetErrors
         useErrorMessageStore.getState().setErrors(errorResponse);
         const firstErrorId = useErrorMessageStore.getState().errorId;
 
-        // 2回目のsetErrors（同じエラーメッセージ）
         useErrorMessageStore.getState().setErrors(errorResponse);
         const secondErrorId = useErrorMessageStore.getState().errorId;
 
-        // errorIdが異なること
         expect(firstErrorId).not.toBeNull();
         expect(secondErrorId).not.toBeNull();
         expect(firstErrorId).not.toBe(secondErrorId);

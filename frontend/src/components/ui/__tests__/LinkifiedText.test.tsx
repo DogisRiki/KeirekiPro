@@ -26,7 +26,6 @@ describe("LinkifiedText", () => {
             },
         );
         expect(container).toHaveTextContent(/を見てください。\n旧版は/, { normalizeWhitespace: false });
-        // 改行を改行のまま見せる
         expect(container.firstChild).toHaveStyle({ whiteSpace: "pre-wrap" });
     });
 

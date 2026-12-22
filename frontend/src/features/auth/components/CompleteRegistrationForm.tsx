@@ -15,9 +15,6 @@ export interface CompleteRegistrationFormProps {
     loading?: boolean;
 }
 
-/**
- * 新規登録の仕上げフォーム
- */
 export const CompleteRegistrationForm = ({
     username,
     password,

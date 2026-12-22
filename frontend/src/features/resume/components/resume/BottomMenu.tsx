@@ -32,23 +32,14 @@ import {
 import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 interface BottomMenuProps {
-    /** 自動保存が有効かどうか */
     autoSaveEnabled: boolean;
-    /** 自動保存の有効/無効を切り替えるハンドラー */
     onAutoSaveToggle: (enabled: boolean) => void;
-    /** 保存ハンドラー */
     onSave: () => void;
-    /** 保存中かどうか */
     isSaving: boolean;
-    /** 保存可能かどうか */
     canSave: boolean;
-    /** メニューバーの外枠の要素への参照 */
     ref?: Ref<HTMLDivElement>;
 }
 
-/**
- * 下部に固定されたメニューバー
- */
 export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving, canSave, ref }: BottomMenuProps) => {
     const theme = useTheme();
     const isXs = useMediaQuery(theme.breakpoints.down("sm"));
@@ -75,9 +66,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
         setAnchorEl(null);
     };
 
-    /**
-     * PDFでエクスポート
-     */
     const handleExportPdf = () => {
         handleExportButtonClose();
         if (resume) {
@@ -85,9 +73,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
         }
     };
 
-    /**
-     * Markdownでエクスポート
-     */
     const handleExportMarkdown = () => {
         handleExportButtonClose();
         if (resume) {
@@ -95,7 +80,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
         }
     };
 
-    // エクスポートメニュー項目
     const exportMenuItems = [
         {
             label: "PDFでエクスポート",
@@ -109,16 +93,10 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
         },
     ];
 
-    /**
-     * 削除確認ダイアログを開く
-     */
     const handleDeleteClick = () => {
         setDeleteDialogOpen(true);
     };
 
-    /**
-     * 削除確認ダイアログのコールバック
-     */
     const handleDeleteDialogClose = (confirmed: boolean) => {
         setDeleteDialogOpen(false);
         if (confirmed && resume) {
@@ -130,16 +108,10 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
         }
     };
 
-    /**
-     * 自動保存スイッチの変更ハンドラー
-     */
     const handleAutoSaveChange = (event: ChangeEvent<HTMLInputElement>) => {
         onAutoSaveToggle(event.target.checked);
     };
 
-    /**
-     * 折りたたみ/展開の切り替え
-     */
     const handleToggleCollapse = () => {
         setIsCollapsed(!isCollapsed);
     };
@@ -157,7 +129,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
         />
     );
 
-    // 折りたたみ時の表示
     if (isCollapsed) {
         return (
             <>
@@ -188,7 +159,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
         );
     }
 
-    // スマホ表示: アイコンボタンのみ
     if (isXs) {
         return (
             <>
@@ -208,7 +178,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                         bgcolor: alpha(theme.palette.background.paper, 0.95),
                     }}
                 >
-                    {/* 折りたたみボタン */}
                     <IconButton
                         onClick={handleToggleCollapse}
                         size="small"
@@ -229,14 +198,12 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                         <KeyboardArrowDownIcon fontSize="small" />
                     </IconButton>
 
-                    {/* 削除 */}
                     <Tooltip title="職務経歴書を削除">
                         <IconButton color="error" onClick={handleDeleteClick} disabled={deleteMutation.isPending}>
                             <DeleteIcon />
                         </IconButton>
                     </Tooltip>
 
-                    {/* 保存 */}
                     <Tooltip title="保存">
                         <span>
                             <IconButton color="info" onClick={onSave} disabled={isSaving || !canSave}>
@@ -245,7 +212,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                         </span>
                     </Tooltip>
 
-                    {/* エクスポート */}
                     <Tooltip title="エクスポート">
                         <IconButton
                             color="primary"
@@ -256,7 +222,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                         </IconButton>
                     </Tooltip>
 
-                    {/* 自動保存 */}
                     <FormGroup>
                         <FormControlLabel
                             control={
@@ -278,7 +243,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                     </FormGroup>
                 </Paper>
 
-                {/* エクスポートメニュー */}
                 <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={handleExportButtonClose}>
                     {exportMenuItems.map((item, index) => (
                         <MenuItem
@@ -298,7 +262,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                     ))}
                 </Menu>
 
-                {/* 削除確認ダイアログ */}
                 <Dialog
                     open={deleteDialogOpen}
                     variant="confirm"
@@ -311,7 +274,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
         );
     }
 
-    // PC表示: 従来のボタン表示
     return (
         <>
             <Paper
@@ -330,7 +292,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                     bgcolor: alpha(theme.palette.background.paper, 0.5),
                 }}
             >
-                {/* 折りたたみボタン */}
                 <Tooltip title="メニューを折りたたむ">
                     <IconButton
                         onClick={handleToggleCollapse}
@@ -351,7 +312,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                     </IconButton>
                 </Tooltip>
 
-                {/* 職務経歴書を削除 */}
                 <Button
                     color="error"
                     startIcon={<DeleteIcon />}
@@ -363,7 +323,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                 </Button>
 
                 <Box sx={{ display: "flex", gap: 2, marginLeft: "auto", alignItems: "center" }}>
-                    {/* 保存ボタン */}
                     <Button
                         color="info"
                         startIcon={<SaveIcon />}
@@ -374,7 +333,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                         保存
                     </Button>
 
-                    {/* エクスポートボタン */}
                     <Button
                         startIcon={<FileDownloadIcon />}
                         size="medium"
@@ -384,7 +342,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                         エクスポート
                     </Button>
 
-                    {/* エクスポートメニュー */}
                     <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={handleExportButtonClose}>
                         {exportMenuItems.map((item, index) => (
                             <MenuItem
@@ -404,7 +361,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                         ))}
                     </Menu>
 
-                    {/* 自動保存 */}
                     <FormGroup>
                         <FormControlLabel
                             control={
@@ -416,7 +372,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                 </Box>
             </Paper>
 
-            {/* 削除確認ダイアログ */}
             <Dialog
                 open={deleteDialogOpen}
                 variant="confirm"

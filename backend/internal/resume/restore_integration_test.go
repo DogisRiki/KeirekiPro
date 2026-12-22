@@ -44,16 +44,14 @@ func restoreFile(mutate func(file, resume map[string]any)) map[string]any {
 	return file
 }
 
-// endBeforeStart は、職歴の終わりの年月を始まりの年月より前にして、本文を値の決まりを満たさないものにする。
 func endBeforeStart(_, resume map[string]any) {
 	resume["careers"] = []any{
 		map[string]any{"companyName": "株式会社もどす", "startDate": "2016-04", "endDate": "2016-03", "active": false},
 	}
 }
 
-// TestRestoreIntegration_Order は、戻しが、本文、ファイルの版、経歴書の数、経歴書の中身、
-// 名前の重なり、値の決まりの順に確かめ、2つ以上の条件に当たる要求が順の早い条件の誤りになることを確かめる
-// (要件4の受入基準1と3と4)。
+// 戻しは、本文、ファイルの版、経歴書の数、経歴書の中身、名前の重なり、値の決まりの順に確かめる。
+// 2つ以上の条件に当たる要求は、順の早い条件の誤りになる。
 func TestRestoreIntegration_Order(t *testing.T) {
 	loadBackupFixtures(t)
 	svc := New(Deps{Pool: testPool})
@@ -144,7 +142,7 @@ func TestRestoreIntegration_Order(t *testing.T) {
 }
 
 // TestRestoreIntegration_Owner は、戻した経歴書が要求を送った利用者の経歴書になり、ほかの利用者からは無い経歴書になることと、
-// データベースに入れた経歴書と答えの経歴書が同じことを確かめる(要件2の受入基準3)。
+// データベースに入れた経歴書と答えの経歴書が同じことを確かめる。
 func TestRestoreIntegration_Owner(t *testing.T) {
 	loadBackupFixtures(t)
 	now := japanTime(2026, time.November, 24, 12, 34, 56, 789_000)
@@ -178,7 +176,7 @@ func TestRestoreIntegration_Owner(t *testing.T) {
 }
 
 // TestRestoreIntegration_NoLeftover は、値の決まりを満たさない要求と、データベースが断る文字を持つ要求のあとに、
-// 経歴書と項目の行の数が変わらないことを確かめる(要件4の受入基準1)。
+// 経歴書と項目の行の数が変わらないことを確かめる。
 func TestRestoreIntegration_NoLeftover(t *testing.T) {
 	loadBackupFixtures(t)
 	svc := New(Deps{Pool: testPool})
@@ -263,7 +261,6 @@ func TestRestoreIntegration_FullResume(t *testing.T) {
 	}
 }
 
-// countAllResumeRows は、経歴書の表と、6つの欄の項目の表と、プロジェクトの技術スタックの表の行を合わせた数を返す。
 func countAllResumeRows(t *testing.T) int {
 	t.Helper()
 	var n int
@@ -280,7 +277,7 @@ func countAllResumeRows(t *testing.T) int {
 // TestRestoreIntegration_DeletedUser は、退会してすでに居ない利用者の要求のうち、版の正しいファイルの
 // 戻しが 404 と「対象の職務経歴書データが存在しません。」になり、
 // 項目の並びに値の無い要素を持つファイルと経歴書の中身が無いファイルと256文字のリンクを持つファイルの3つの戻しと、
-// 版の誤りと読めない本文と値の決まりを満たさない本文が、利用者が居るときと同じ 400 になることを確かめる(要件5の受入基準3)。
+// 版の誤りと読めない本文と値の決まりを満たさない本文が、利用者が居るときと同じ 400 になることを確かめる。
 func TestRestoreIntegration_DeletedUser(t *testing.T) {
 	loadBackupFixtures(t)
 	svc := New(Deps{Pool: testPool})

@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 )
 
-// exportTitle は、2つのひな形の見出しである。
 const exportTitle = "職務経歴書"
 
 // exportModel は、Markdown と PDF のひな形が読む値である。ひな形は、値を欄の名前で読む。
@@ -22,20 +21,17 @@ type exportModel struct {
 	SelfPromotions  []exportSelfPromotion
 }
 
-// exportCareer は、職歴の欄の1行である。
 type exportCareer struct {
 	PeriodLabel string
 	CompanyName string
 }
 
-// exportCompanySection は、職務内容の欄の、勤務先ごとのまとまりである。
 type exportCompanySection struct {
 	CompanyLabel       string
 	CompanyPeriodLabel string
 	Projects           []exportProject
 }
 
-// exportProject は、職務内容の欄の、プロジェクトごとのまとまりである。
 type exportProject struct {
 	PeriodStartLabel string
 	PeriodEndLabel   string
@@ -52,7 +48,7 @@ type exportProject struct {
 	TechSections []exportTechSection
 }
 
-// exportProcess は、プロジェクトの作業の工程である。Label は、行う工程の名前を「、」でつないだものである。
+// Label は、行う工程の名前を「、」でつないだものである。
 type exportProcess struct {
 	Requirements    bool
 	BasicDesign     bool
@@ -73,25 +69,22 @@ type exportTech struct {
 	Tools          *ToolStacks[string]
 }
 
-// exportTechSection は、PDF が読む技術スタックの大分類である。
 type exportTechSection struct {
 	Title string
 	Lines []exportTechLine
 }
 
-// exportTechLine は、PDF が読む技術スタックの小分類の1行である。Value は、名前を「、」でつないだものである。
+// Value は、名前を「、」でつないだものである。
 type exportTechLine struct {
 	Label string
 	Value string
 }
 
-// exportCertification は、資格の欄の1行である。
 type exportCertification struct {
 	AcquiredAtLabel string
 	Name            string
 }
 
-// exportPortfolio は、ポートフォリオの欄の1件である。
 type exportPortfolio struct {
 	Name      string
 	URL       string
@@ -99,19 +92,16 @@ type exportPortfolio struct {
 	Overview  string
 }
 
-// exportSnsPlatform は、SNS の欄の1行である。
 type exportSnsPlatform struct {
 	Name string
 	URL  string
 }
 
-// exportSelfPromotion は、自己PR の欄の1件である。
 type exportSelfPromotion struct {
 	Title   string
 	Content string
 }
 
-// buildExportModel は、経歴書から出力のモデルを作る。
 func buildExportModel(r Resume) exportModel {
 	m := exportModel{
 		Title:         exportTitle,
@@ -149,7 +139,6 @@ func buildExportModel(r Resume) exportModel {
 	return m
 }
 
-// buildExportProject は、プロジェクトの1件を出力のモデルにする。
 func buildExportProject(p Project) exportProject {
 	return exportProject{
 		PeriodStartLabel: formatExportYearMonth(&p.Period.StartDate),
@@ -215,7 +204,6 @@ func formatExportPeriod(p Period) string {
 	return start + " 〜 " + formatExportYearMonth(p.EndDate)
 }
 
-// formatExportPeriodEnd は、期間の終わりを、継続中なら「現在」に、それ以外は終了年月にする。
 func formatExportPeriodEnd(p Period) string {
 	if p.Active {
 		return "現在"
@@ -223,10 +211,8 @@ func formatExportPeriodEnd(p Period) string {
 	return formatExportYearMonth(p.EndDate)
 }
 
-// exportProcessLabels は、作業の工程の名前である。並びは、要件定義から運用・保守までの、工程の進む順である。
 var exportProcessLabels = [7]string{"要件定義", "基本設計", "詳細設計", "実装・単体テスト", "結合テスト", "総合テスト", "運用・保守"}
 
-// buildExportProcess は、作業の工程を出力のモデルにする。
 func buildExportProcess(p Process) exportProcess {
 	flags := [7]bool{p.Requirements, p.BasicDesign, p.DetailedDesign, p.Implementation, p.IntegrationTest, p.SystemTest, p.Maintenance}
 	var labels []string
@@ -296,7 +282,6 @@ func normalizeExportList(values []*string) []string {
 	return out
 }
 
-// anyExportList は、並びのどれかに名前があるかを返す。
 func anyExportList(lists ...[]string) bool {
 	for _, l := range lists {
 		if len(l) > 0 {
@@ -306,7 +291,6 @@ func anyExportList(lists ...[]string) bool {
 	return false
 }
 
-// buildExportTech は、Markdown が読む技術スタックを作る。
 func buildExportTech(ts TechStack) *exportTech {
 	n := normalizeExportList
 	t := &exportTech{}
@@ -352,13 +336,11 @@ func buildExportTech(ts TechStack) *exportTech {
 	return t
 }
 
-// exportTechInput は、PDF の技術スタックの小分類の名前と、名前の並びの組である。
 type exportTechInput struct {
 	label  string
 	values []*string
 }
 
-// buildExportTechSections は、PDF が読む技術スタックを作る。
 // 名前の無い小分類の行と、行の無い大分類を出さない。
 func buildExportTechSections(ts TechStack) []exportTechSection {
 	fe, be, in, to := ts.Frontend, ts.Backend, ts.Infrastructure, ts.Tools

@@ -3,7 +3,6 @@ import { useRef } from "react";
 
 import { useScrollToFirstError } from "@/hooks";
 
-/** エラーの欄を並べた入力の枠。errorFields に挙げた欄に Mui-error のクラスを付ける */
 const Form = ({ errors, errorFields }: { errors: Record<string, string[]>; errorFields: string[] }) => {
     const ref = useRef<HTMLDivElement>(null);
     useScrollToFirstError(ref, errors);

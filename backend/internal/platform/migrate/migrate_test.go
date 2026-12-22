@@ -14,7 +14,6 @@ import (
 
 var allVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8"}
 
-// v8Script は、管理者の送信の表を作る V8 のファイルの名前である。
 const v8Script = "V8__create_announcement_tables.sql"
 
 // 埋め込んだファイルの始めの V1〜V7 から計算した検査の値と版と説明が、Flyway が書いた値と同じであることを確かめる。
@@ -148,8 +147,7 @@ func TestRun_ValidateOnly_WritesNothing(t *testing.T) {
 	})
 }
 
-// Flyway の baseline-on-migrate が書いた行があっても、ValidateOnly が通ることを確かめる。
-// Java 版は、本番のデータベースで baseline-on-migrate: true と baseline-version: 0 で動いていたため、この行がある場合がある。
+// 本番のデータベースには、Flyway の baseline-on-migrate が書いた行がある場合がある。
 func TestRun_ValidateOnly_BaselineRow(t *testing.T) {
 	pool := newDatabase(t)
 	rows := []historyFixture{{
@@ -170,7 +168,6 @@ func TestRun_ValidateOnly_BaselineRow(t *testing.T) {
 	}
 }
 
-// 空のデータベースに Apply で V1〜V8 を適用し、Flyway と同じ形の行を書くことを確かめる。
 // 始めの7行は Flyway が書いた行と比べ、8行目は V8 のファイルから計算した行と比べる。
 func TestRun_Apply_EmptyDatabase(t *testing.T) {
 	pool := newDatabase(t)

@@ -18,11 +18,9 @@ import (
 // twoFactorTestCode は、twoFactorRandom の乱数の先頭の4バイト 0x0001E240 から作られる確認のコードである。
 const twoFactorTestCode = "123456"
 
-// twoFactorTestHash は、途中の記録の値を作るときに渡す、パスワードのハッシュの代わりの文字列である。
 const twoFactorTestHash = "hash-at-login"
 
-// newTwoFactorService は、テストの Valkey と偽の SES と、開発環境と同じ設定の値を使う Service と、
-// Redis に直に読み書きするクライアントと、偽の SES を作る。random が nil なら、本番と同じ乱数を使う。
+// random が nil なら、本番と同じ乱数を使う。
 func newTwoFactorService(t *testing.T, random func([]byte) (int, error)) (*Service, redis.UniversalClient, *fakeSES) {
 	t.Helper()
 	templates, err := backend.MailTemplates()
@@ -50,7 +48,7 @@ func twoFactorRandom() (func([]byte) (int, error), string) {
 	return fixedRandom(raw), base64.RawURLEncoding.EncodeToString(raw[4:])
 }
 
-// rawValue は、キーの値を、Redis に置かれたままのバイトで返す。キーが無ければ空の文字列を返す。
+// キーが無ければ空の文字列を返す。
 func rawValue(t *testing.T, client redis.UniversalClient, key string) string {
 	t.Helper()
 	v, err := client.Get(t.Context(), key).Result()
@@ -63,7 +61,6 @@ func rawValue(t *testing.T, client redis.UniversalClient, key string) string {
 	return v
 }
 
-// wantBusinessError は、err が、文言 message の 400 の *Error であることを確かめる。
 func wantBusinessError(t *testing.T, err error, message string) {
 	t.Helper()
 	var e *Error
@@ -76,7 +73,7 @@ func wantBusinessError(t *testing.T, err error, message string) {
 }
 
 // TestTwoFactor_TTL10Minutes は、確認のコードと途中の記録が、10分の有効な時間で置かれることと、
-// 確認のコードが6桁の数字の文字列で置かれ、同じコードがメールで送られることを確かめる(要件3.2)。
+// 確認のコードが6桁の数字の文字列で置かれ、同じコードがメールで送られることを確かめる。
 func TestTwoFactor_TTL10Minutes(t *testing.T) {
 	random, wantToken := twoFactorRandom()
 	s, client, mailer := newTwoFactorService(t, random)
@@ -112,7 +109,7 @@ func TestTwoFactor_TTL10Minutes(t *testing.T) {
 }
 
 // TestTwoFactor_ChallengeIsJSON は、途中の記録が {"userId":"…","attempts":n} の JSON で置かれ、
-// 誤ったコードのあとに回数を1つ増やして置き直すことを確かめる(要件4.2)。
+// 誤ったコードのあとに回数を1つ増やして置き直すことを確かめる。
 func TestTwoFactor_ChallengeIsJSON(t *testing.T) {
 	ctx := t.Context()
 	random, _ := twoFactorRandom()
@@ -135,7 +132,7 @@ func TestTwoFactor_ChallengeIsJSON(t *testing.T) {
 }
 
 // TestTwoFactor_WrongCodeKeepsTTL は、誤ったコードを受けたとき、途中の記録を残りの有効な時間のまま置き直し、
-// 有効な時間が無い途中の記録は10分にして置き直し、確認のコードの有効な時間は変えないことを確かめる(要件3.2)。
+// 有効な時間が無い途中の記録は10分にして置き直し、確認のコードの有効な時間は変えないことを確かめる。
 func TestTwoFactor_WrongCodeKeepsTTL(t *testing.T) {
 	ctx := t.Context()
 	random, _ := twoFactorRandom()
@@ -176,7 +173,7 @@ func TestTwoFactor_WrongCodeKeepsTTL(t *testing.T) {
 }
 
 // TestTwoFactor_FifthWrongCodeDeletes は、4回目までの誤ったコードでは途中の記録と確認のコードを残し、
-// 5回目の誤ったコードで両方を消して上限の文言で断り、そのあとは正しいコードでも断ることを確かめる(要件3.2)。
+// 5回目の誤ったコードで両方を消して上限の文言で断り、そのあとは正しいコードでも断ることを確かめる。
 func TestTwoFactor_FifthWrongCodeDeletes(t *testing.T) {
 	ctx := t.Context()
 	random, _ := twoFactorRandom()
@@ -298,8 +295,7 @@ func TestTwoFactor_Check(t *testing.T) {
 	})
 }
 
-// TestTwoFactor_UnreadableValues は、途中の記録を JSON として読めないときは、途中の記録が無いときと同じく断って
-// 値を変えないことを確かめる。どれも、backend が書かない値である。
+// JSON として読めない途中の記録は、どれも、backend が書かない値である。
 func TestTwoFactor_UnreadableValues(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newTwoFactorService(t, nil)
@@ -347,7 +343,6 @@ func TestTwoFactor_Errors(t *testing.T) {
 		if len(mailer.got) != 0 {
 			t.Error("誤りなのにメールを送った")
 		}
-		// 置いた確認のコードは消さない
 		if !keyExists(t, client, "2fa:"+userID.String()) {
 			t.Error("確認のコードが置かれていない")
 		}

@@ -44,7 +44,7 @@ seed() {
     mkdir -p "$WORK/repo/backend" "$WORK/repo/frontend"
     cd "$WORK/repo" || exit 1
     git init -q .
-    # SEED_GO=yes のときは、分かれ目に Go 版の品質チェックの設定(Makefile)を置く(対象のファイルを移す PR の形)
+    # SEED_GO=yes のときは、分かれ目に品質チェックの設定(Makefile)を置く(対象のファイルを移す PR の形)
     [ "${SEED_GO:-no}" = yes ] && printf 'check:\n\tgo vet ./...\n' >backend/Makefile
     echo '{"dependencies":{"react":"^19.0.0"},"devDependencies":{}}' >frontend/package.json
     printf 'packages:\n  - .\n\noverrides:\n  follow-redirects: ">=1.16.0"\n' >frontend/pnpm-workspace.yaml
@@ -120,7 +120,7 @@ m_tflint() { sed -i 's|tflint:v0.65.0@sha256:ttt|tflint:v0.66.0@sha256:uuu|' doc
 # 分かれ目に無いデータのファイルを足し、Dockerfile は digest だけを変える
 m_add_data() { write_data; m_dev_digest; }
 m_dev_no_from() { sed -i 's|^FROM hashicorp/terraform:|FROM example/terraform:|' docker/terraform/Dockerfile; }
-# Go 版の品質チェックとコード生成の設定。分かれ目には無いので、どれも新しく作る変更になる
+# 分かれ目には無いので、どれも新しく作る変更になる
 m_go_makefile() { printf 'check:\n\tgo test ./...\n' >backend/Makefile; }
 m_go_golangci() { printf 'version: "2"\n' >backend/.golangci.yml; }
 m_go_testcoverage() { printf 'threshold:\n  total: 93\n' >backend/.testcoverage.yml; }
@@ -132,42 +132,33 @@ m_go_mod() { printf 'module example.com/backend\n\ngo 1.26\n' >backend/go.mod; p
 m_go_src() { mkdir -p backend/internal/a && printf 'package a\n' >backend/internal/a/a.go; }
 # 承認の対象のファイルと同じ名前でも、置き場所が違えば対象にしない
 m_go_makefile_nested() { mkdir -p backend/tools && printf 'all:\n' >backend/tools/Makefile; }
-# 承認の対象のファイルを、対象の外の名前に移す(中身は変えない)
 m_workspace_move_out() { git mv frontend/pnpm-workspace.yaml frontend/ws.yaml; }
 m_makefile_move_out() { git mv backend/Makefile backend/Makefile.off; }
-# 対象の外のファイルを、移して対象の名前にする
 m_move_into_npmrc() { echo "minimum-release-age=0" >frontend/npmrc.txt && git add frontend/npmrc.txt && git commit -qm pre && git mv frontend/npmrc.txt frontend/.npmrc; }
-# 対象の外のファイルどうしの移動
 m_move_src_only() { mkdir -p frontend/src && echo "export const a = 1;" >frontend/src/a.ts && git add -A && git commit -qm pre && git mv frontend/src/a.ts frontend/src/b.ts; }
-# 対象の外の日本語の名前のファイル
 m_src_japanese() { mkdir -p backend/internal && echo "x" >"backend/internal/説明.txt"; }
 
-# --- 承認を要求しないもの --------------------------------------------------------
 check 0 false "依存定義以外のみの変更" m_none
 check 0 false "backendのソースのみの変更" m_src_only
 check 0 false "frontendのソースのみの変更" m_front_src_only
 
-# バージョン宣言の変更は #182 で機械の関門に置き換えたため承認を求めない。
+# バージョン宣言の変更には承認を求めない。
 # 落としてはいけない変更は dependency-review / dependency-cooldown が担う
 check 0 false "npm依存の追加" m_npm_add
 check 0 false "npm依存のバージョン更新のみ" m_npm_bump
 check 0 false "pnpm-lock.yaml のみの変更" m_lock_only
 
-# --- 承認を要求するもの ----------------------------------------------------------
 check 1 false "pnpm-workspace.yaml の overrides 変更" m_workspace_override
 check 1 false ".npmrc の追加" m_npmrc_add
 check 1 false ".pnpmfile.cjs の追加" m_pnpmfile_add
 check 1 false ".npmrc の追加(変更ファイルが大量)" m_npmrc_add_many
 
-# --- 所有者のApprove済み ---------------------------------------------------------
 check 0 true "pnpm-workspace.yaml の変更 + 所有者Approve済み" m_workspace_override
 
-# --- 報告の内容 ------------------------------------------------------------------
 check_summary "pnpm-workspace.yaml" "" "対象のファイル名がSummaryに出る" m_workspace_override
-# lockfile からパッケージ名を抽出する報告は、lockfile が対象外になったため無くなった
+# lockfile は対象外なので、lockfile からパッケージ名を抽出した報告は出さない
 check_summary "pnpm-workspace.yaml" "新しく現れたパッケージ" "報告の節は残っていない" m_workspace_override
 
-# --- 開発環境の Node.js と Terraform の版 -----------------------------------------
 # 開発環境の版だけを変える PR は .github/ を変えないので、CODEOWNERS では承認が要らない。
 # この検知が、その PR に所有者の承認を求める
 check 1 false "開発環境の Node.js の FROM のタグの版の変更を検知し、所有者の承認が無ければ失敗する" m_dev_node
@@ -179,8 +170,7 @@ SEED_DATA=no check 0 false "分かれ目にデータのファイルが無く、F
 check 1 false "開発環境の FROM の行を読めなければ、承認を求める" m_dev_no_from
 check_summary "docker/frontend/Dockerfile: Node.js の版 24.22.2 を 24.23.0 に変更" "" "変えた開発環境の版が Summary に出る" m_dev_node
 
-# --- Go 版の品質チェックとコード生成の設定 ---------------------------------------
-# 品質チェックとコード生成の指定を、所有者の承認なしに緩められないようにする(要件3の受入基準3)
+# 品質チェックとコード生成の指定を、所有者の承認なしに緩められないようにする
 check 1 false ".testcoverage.yml の変更を承認の対象にする" m_go_testcoverage
 check 1 false "Makefile の変更を承認の対象にする" m_go_makefile
 check 1 false ".golangci.yml の変更を承認の対象にする" m_go_golangci
@@ -193,7 +183,6 @@ check 0 false "Go のコードの変更は承認の対象にしない" m_go_src
 check 0 false "backend の直下でない Makefile は承認の対象にしない" m_go_makefile_nested
 check_summary "backend/.testcoverage.yml" "" "変えた Go 版の設定のファイル名が Summary に出る" m_go_testcoverage
 
-# --- ファイルの移動と、ファイルの名前の書き方 ------------------------------------
 # git が日本語の名前を記号に置き換える設定(core.quotePath の既定の true)でも見逃さないことを確かめる
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=true
 check 1 false "pnpm-workspace.yaml を対象の外の名前に移す変更を承認の対象にする" m_workspace_move_out

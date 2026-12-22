@@ -21,15 +21,11 @@ const createErrorId = (): string => {
     return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 };
 
-/**
- * エラーメッセージを管理するストア
- */
 export const useErrorMessageStore = createStore<ErrorMessageState>((set) => ({
     message: null,
     errors: {},
     errorId: null,
     setErrors: (errorResponse: ErrorResponse) => {
-        // テスト環境以外でNotificationストアをクリア
         if (import.meta.env.MODE !== "test") {
             clearNotificationFromStoreCoordinator();
         }

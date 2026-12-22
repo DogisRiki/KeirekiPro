@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// waitFor は、cond が真になるまで、10秒を限りに待つ。
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -21,7 +20,6 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// turnMembers は、利用者 id の順番を待つか動いている操作の数を返す。
 func turnMembers(turns *UserTurns, id uuid.UUID) int {
 	turns.mu.Lock()
 	defer turns.mu.Unlock()

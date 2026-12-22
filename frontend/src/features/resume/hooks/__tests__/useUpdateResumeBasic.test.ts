@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -183,7 +182,6 @@ describe("useUpdateResumeBasic", () => {
         });
         await waitFor(() => expect(protectedFetch).toHaveBeenCalled());
 
-        // 保存が終わる前に別の欄へ文字を打つ
         act(() => {
             useResumeStore.getState().updateResume({ lastName: "保存中に打った文字" });
         });

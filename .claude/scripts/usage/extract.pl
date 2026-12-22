@@ -265,7 +265,6 @@ sub git_common_dir {
     return length $dir ? $dir : undef;
 }
 
-# このリポジトリの全部の会話の記録の続きを読む
 sub run_all {
     my ($o) = @_;
     # 待ちの分類と段階の印の名前が分からないまま抜き出すと、分類と印の無い行が残るので、何も書かずに終わる
@@ -465,7 +464,7 @@ sub rewrite_unknown {
 }
 
 # デスクトップアプリの手元の記録の置き場所の候補(claude-code-sessions のフォルダ)
-# 確かめた置き場所は Windows の %LOCALAPPDATA%\Claude-Data\<名前>\claude-code-sessions だけである(2026-10-26)
+# 確かめた置き場所は Windows の %LOCALAPPDATA%\Claude-Data\<名前>\claude-code-sessions だけである
 sub desktop_dirs {
     my @locals = ($ENV{LOCALAPPDATA});
     push @locals, "$ENV{USERPROFILE}/AppData/Local"
@@ -1294,7 +1293,6 @@ sub load_config {
     return (\@cats, \%marks);
 }
 
-# 名前が stage_marks に載っているか
 sub is_stage_mark {
     my ($name) = @_;
     return 1 if $STAGE_MARKS->{exact}{$name};

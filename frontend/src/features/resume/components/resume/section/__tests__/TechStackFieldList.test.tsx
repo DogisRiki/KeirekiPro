@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -17,14 +16,13 @@ import { createApiResponse, renderWithProviders, resetStoresAndMocks } from "@/t
 
 import { cloneResume, emptyTechStack } from "../../../__tests__/resumeTestData";
 
-/** 候補のマスタ。カテゴリごとに見分けられる値を入れる */
+/** カテゴリごとに見分けられる値を入れる */
 const masterTechStack: TechStack = {
     ...structuredClone(emptyTechStack),
     frontend: { ...emptyTechStack.frontend, languages: ["TypeScript", "JavaScript"] },
     backend: { ...emptyTechStack.backend, languages: ["Java", "Kotlin"] },
 };
 
-/** 選択中のプロジェクトを1件持つ状態で描画する */
 const renderList = ({
     project = {},
     activeEntryId = "project-1",
@@ -40,8 +38,7 @@ const renderList = ({
 const currentTechStack = () => useResumeStore.getState().resume?.projects[0].techStack;
 
 /**
- * カテゴリの見出しを押して開く
- * (閉じたカテゴリの欄は隠れるため、開いたカテゴリの欄だけが操作の対象になる)
+ * 閉じたカテゴリの欄は隠れるため、開いたカテゴリの欄だけが操作の対象になる
  */
 const openCategory = async (user: ReturnType<typeof renderList>["user"], title: string) => {
     const summary = screen.getByRole("button", { name: title });

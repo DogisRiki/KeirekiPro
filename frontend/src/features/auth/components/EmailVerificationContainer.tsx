@@ -16,9 +16,6 @@ import type { VerifyEmailResponse } from "@/lib/api/generated/keirekiProAPI.sche
 
 const INVALID_MESSAGE = "このリンクは正しくありません。";
 
-/**
- * 確認が済んだあとに出す、パスワードの再設定の入力欄
- */
 const PasswordResetSection = ({ passwordResetToken }: { passwordResetToken: string }) => {
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
@@ -41,9 +38,6 @@ const PasswordResetSection = ({ passwordResetToken }: { passwordResetToken: stri
     );
 };
 
-/**
- * 登録の確認のリンクを開いたときに出す、ユーザー名とパスワードの入力欄
- */
 const CompleteRegistrationSection = ({
     token,
     onCompleted,
@@ -77,9 +71,6 @@ const CompleteRegistrationSection = ({
     );
 };
 
-/**
- * 確認のリンクの結果ごとの文とボタン
- */
 const VerificationResult = ({
     response,
     token,
@@ -163,7 +154,6 @@ const VerificationResult = ({
 };
 
 /**
- * 確認のリンクの画面のコンテナ
  * URL の # 以降からトークンを読み、確認の API を1回だけ呼んで、結果ごとの文とボタンを出す
  */
 export const EmailVerificationContainer = () => {

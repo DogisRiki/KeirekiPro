@@ -1,11 +1,5 @@
-/**
- * CSRF の対策のトークンを置く Cookie の名前
- */
 const XSRF_COOKIE_NAME = "XSRF-TOKEN";
 
-/**
- * CSRF の対策のヘッダの名前
- */
 export const XSRF_HEADER_NAME = "X-XSRF-TOKEN";
 
 /**

@@ -5,7 +5,7 @@
 # 対象の一覧は .github/audit/inventory-targets.json に書く。対象ごとに、
 # リポジトリのファイルに書かれた版(宣言)を読み、1対象1行の表にする。
 # 値の良し悪しは判定しない。版の食い違いや期限切れにも記号を付けず、
-# 事実の列として並べる(要件1-7)。
+# 事実の列として並べる。
 #
 # 使い方: collect-inventory.sh <targets.json のパス>
 #   環境変数 GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_SERVER_URL
@@ -14,13 +14,13 @@
 #   表を組み立て、棚卸しの台帳のIssue(タイトル「棚卸し台帳: 版とサポート期限」、
 #   ラベル audit)にコメントする。台帳が無ければ作る。台帳の操作は
 #   lib-ledger-issue.sh の関数だけで行う(書き込みは台帳の作成・コメント・
-#   担当者の割り当てに限る。要件6-3)。
+#   担当者の割り当てに限る)。
 #
 # 終了コード:
-#   0 = 台帳にコメントを書けた(取得できなかった欄があっても 0。要件2-8)
+#   0 = 台帳にコメントを書けた(取得できなかった欄があっても 0)
 #   2 = 書けなかった(引数・環境変数の不足、設定ファイルの形の違反、表を
-#       組み立てられない、台帳のIssueを探せない・作れない・コメントできない。要件2-7)
-#   1 は使わない(値の良し悪しを判定しないため。要件1-7)
+#       組み立てられない、台帳のIssueを探せない・作れない・コメントできない)
+#   1 は使わない(値の良し悪しを判定しないため)
 #
 # コメントの形:
 #   1行目は1行の説明にする。lib-ledger-issue.sh の ledger_comment は本文の
@@ -35,13 +35,13 @@
 #     (空行)
 #     実行の記録: <実行へのリンク>
 #
-# 表の形(要件2-1):
+# 表の形:
 #   | 対象 | 使っている版(書いてある場所) | 最新のリリース | 使っている系列のサポート期限 | 期限切れ | 最新の系列 |
 #   「使っている版」の欄は、宣言から読んだ版を、最初に現れた順に <br> で並べる。
 #   同じ版が複数の場所にあれば「版(最初の場所 ほかNか所)」とまとめる。
-#   読めなかった場所は「読み取れず(ファイル)」と出す(要件2-6)。
+#   読めなかった場所は「読み取れず(ファイル)」と出す。
 #   設定ファイルの support が null の対象(サポート期限の公表が無い対象)は、
-#   期限・期限切れ・最新の系列の3列を「公表なし」にする(要件1-5)。
+#   期限・期限切れ・最新の系列の3列を「公表なし」にする。
 #
 # 表の行の材料(記録):
 #   inv_read_target が宣言を読んで {name, used, support_published} を作る。
@@ -90,11 +90,11 @@
 #   PYPI_BASE=https://pypi.org/pypi、NPM_BASE=https://registry.npmjs.org、
 #   DOCKERHUB_BASE=https://hub.docker.com/v2
 #   (テストで差し替える)。GitHub 以外は curl -sS --max-time 20 の GET だけで、
-#   認証ヘッダを付けない。送るのは URL の中の製品名・パッケージ名だけ(要件6-1)。
+#   認証ヘッダを付けない。送るのは URL の中の製品名・パッケージ名だけ。
 #   eolFrom が null は「未定」、isEol は「はい」「いいえ」と書き、isLts が false の
 #   最新の系列には「(LTS ではない)」を添える。値は公表されているまま出す。
 #   200 以外・タイムアウト・JSON として読めない・期待のキーが無いときは、その欄を
-#   「取得できず」にし、理由を表の下に書いて、他の欄と対象の取得を続ける(要件2-5)。
+#   「取得できず」にし、理由を表の下に書いて、他の欄と対象の取得を続ける。
 #
 # 関数と戻り値(source して使う。シェルの設定と trap を変えない。
 # 直接実行したときだけ inv_main を動かす):
@@ -162,7 +162,7 @@ _INV_JQ_MATCH='
      version: .string} ]
 '
 
-# 表の組み立て。$r(記録)と $e $i は jq の変数(シェルでは展開しない)。
+# $r(記録)と $e $i は jq の変数(シェルでは展開しない)。
 # shellcheck disable=SC2016
 _INV_JQ_ROW='
 def inv_clean: tostring | gsub("[|\r\n]"; "");
@@ -246,10 +246,6 @@ inv_table_row() {
     jq -n -r --argjson r "$1" "$_INV_JQ_ROW" || return 1
 }
 
-# ---------------------------------------------------------------------
-# 外部の取得元への問い合わせ
-# ---------------------------------------------------------------------
-
 # 既定の接続先(環境変数 ENDOFLIFE_BASE / PYPI_BASE / NPM_BASE / DOCKERHUB_BASE で差し替える)
 _INV_ENDOFLIFE_DEFAULT='https://endoflife.date/api/v1'
 _INV_PYPI_DEFAULT='https://pypi.org/pypi'
@@ -267,8 +263,8 @@ _inv_is_json() {
 }
 
 # _inv_fetch <url>
-# GET して、状態コード 200 で JSON として読める本文を出す。認証ヘッダは付けない
-# (要件6-1)。0 = 本文を出した / 1 = 失敗(標準出力に理由を出す)
+# GET して、状態コード 200 で JSON として読める本文を出す。認証ヘッダは付けない。
+# 0 = 本文を出した / 1 = 失敗(標準出力に理由を出す)
 _inv_fetch() {
     local url="$1" out rc=0 code
     out=$(curl -sS --max-time 20 -w '\nHTTP_CODE:%{http_code}' "$url" 2>/dev/null) || rc=$?
@@ -446,7 +442,7 @@ _inv_eol_latest_cycle() {
 # inv_collect_external <record_json> <target_json>
 # 記録に、最新のリリース(latest)、サポート期限の3列(support)、取得できなかった
 # 欄の理由(failures)を足して出す。取得の失敗は、その欄を「取得できず」にして
-# 理由を failures に足し、他の欄の取得を続ける(要件2-5・5-3)。
+# 理由を failures に足し、他の欄の取得を続ける。
 #   support の deadline と eol は「系列: 値」の配列で、使っている版から作った
 #   系列ごとに1つ(系列を取り出せない版は「版: 取得できず」)。latest_cycle は文字列。
 #   support が null の対象は support を null にし、endoflife.date に問い合わせない。
@@ -461,7 +457,6 @@ inv_collect_external() {
     name=$(jq -r '.name' <<<"$record") || return 1
     ltype=$(jq -r '.latest.type' <<<"$target") || return 1
 
-    # 最新のリリース(要件1-3)
     case "$ltype" in
     github-release)
         latest=$(_inv_github_release "$(jq -r '.latest.repo' <<<"$target")") || lrc=1
@@ -477,7 +472,7 @@ inv_collect_external() {
             "$(jq -r '.latest.tag_pattern' <<<"$target")") || lrc=1
         ;;
     endoflife)
-        # 最新の系列の latest.name。応答はサポート期限の最新の系列でも使う
+        # 応答はサポート期限の最新の系列でも使う
         lp_product=$(jq -r '.latest.product' <<<"$target")
         lp_body=$(_inv_fetch "$(_inv_eol_url "$lp_product" latest)") || lp_rc=1
         if [ "$lp_rc" -eq 0 ]; then
@@ -497,7 +492,6 @@ inv_collect_external() {
         latest="取得できず"
     fi
 
-    # 使っている系列のサポート期限と期限切れ、最新の系列(要件1-4)
     if [ "$(jq -r '.support != null' <<<"$target")" = "true" ]; then
         sproduct=$(jq -r '.support.product' <<<"$target")
         cpattern=$(jq -r '.support.cycle_pattern' <<<"$target")
@@ -596,10 +590,6 @@ inv_build_table() {
     jq -r 'if length > 0 then "", "取得できなかった欄の理由:", (.[] | "- " + gsub("[|\r\n]"; "")) else empty end' \
         <<<"$reasons" || return 1
 }
-
-# ---------------------------------------------------------------------
-# 台帳へのコメント
-# ---------------------------------------------------------------------
 
 _INV_LEDGER_TITLE='棚卸し台帳: 版とサポート期限'
 _INV_LEDGER_LABEL='audit'

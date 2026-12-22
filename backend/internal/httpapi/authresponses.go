@@ -42,54 +42,43 @@ var (
 	_ gen.RefreshTokenResponseObject                    = authResponse{}
 )
 
-// authNoBody は、本文の無い応答を作る。
 func authNoBody(status int, cookies ...string) authResponse {
 	return authResponse{status: status, cookies: cookies}
 }
 
-// authJSON は、v を JSON にした本文の応答を、Content-Type を application/json にして作る。
 func authJSON(status int, v any, cookies ...string) authResponse {
 	return authResponse{status: status, cookies: cookies, contentType: "application/json", body: marshalJSON(v)}
 }
 
-// authText は、200 で、body をそのまま本文にし、Content-Type を text/plain; charset=utf-8 にした応答を作る。
 func authText(body string, cookies ...string) authResponse {
 	return authResponse{status: http.StatusOK, cookies: cookies, contentType: "text/plain; charset=utf-8", body: []byte(body)}
 }
 
-// badRequest は、400 と「入力エラーがあります。」の本文の応答を作る。
 func badRequest() authResponse {
 	return authJSON(http.StatusBadRequest, authErrorBody{Message: middleware.MessageBadRequest, Errors: map[string][]string{}})
 }
 
-// authRedirect は、location に移る 302 の応答を、本文を書かずに作る。
 func authRedirect(location string, cookies ...string) authResponse {
 	return authResponse{status: http.StatusFound, cookies: cookies, location: location}
 }
 
-// verifyEmailBody は、メールアドレスの確認の答えの {result, passwordResetToken} の形である。
 // passwordResetToken は、値が無いときも null として書く。
 type verifyEmailBody struct {
 	Result             string  `json:"result"`
 	PasswordResetToken *string `json:"passwordResetToken"`
 }
 
-// authErrorBody は、誤りの答えの {message, errors} の形である。
 type authErrorBody struct {
 	Message string              `json:"message"`
 	Errors  map[string][]string `json:"errors"`
 }
 
-// authEmailNotVerifiedBody は、メールアドレスの確認が済んでいないときの誤りの答えの {message, errors, kind} の形である。
 type authEmailNotVerifiedBody struct {
 	Message string              `json:"message"`
 	Errors  map[string][]string `json:"errors"`
 	Kind    auth.EmailKind      `json:"kind"`
 }
 
-// authErrorResponse は、err が *auth.Error を含めば、e.Status の状態の番号と本文と Cookie の
-// 応答を作り、真を返す。Kind があれば {message, errors, kind}、なければ {message, errors} を書く。ClearSession が
-// 真なら、accessToken と refreshToken を消す Cookie をこの順に書く。*auth.Error を含まなければ偽を返す。
 func authErrorResponse(err error, secure bool) (authResponse, bool) {
 	var e *auth.Error
 	if !errors.As(err, &e) {
@@ -110,14 +99,12 @@ func authErrorResponse(err error, secure bool) (authResponse, bool) {
 	return authJSON(e.Status, body, cookies...), true
 }
 
-// marshalJSON は、v を JSON にする。
 func marshalJSON(v any) []byte {
 	// 応答の本文の型は、JSON にするときに誤りにならない値だけを持つ
 	b, _ := json.Marshal(v)
 	return b
 }
 
-// write は、Set-Cookie を並べた順に書き、Location と Content-Type と Content-Disposition があれば書き、状態の番号と本文を書く。
 func (r authResponse) write(w http.ResponseWriter) error {
 	h := w.Header()
 	for _, c := range r.cookies {

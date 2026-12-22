@@ -31,7 +31,7 @@ env:
   PLAN_BUCKET: keirekipro-terraform-state
 
 jobs:
-  # 本番の状態との差分を作る。使うロールは本番の資源を変えられない
+  # 使うロールは本番の資源を変えられない
   # (権限は doc/インフラ設計/手順書/手動作業手順.md の 4.3)。
   terraform-diff:
     runs-on: ubuntu-latest

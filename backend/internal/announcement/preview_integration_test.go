@@ -11,15 +11,12 @@ import (
 	"github.com/google/uuid"
 )
 
-// previewBaseURL は、テストの Service に渡す、ユーザー設定の画面の URL の元である。
 const previewBaseURL = "https://keirekipro.example"
 
-// previewService は、テストの Postgres とテストのカタログと、今の時刻を testNow に固定した Service を返す。
 func previewService() *Service {
 	return New(Deps{Pool: testPool, Catalog: testCatalog(), Now: fixedNow(testNow), FrontendBaseURL: previewBaseURL})
 }
 
-// selectedInput は、users を選んだ、送る手段が channel の予約の入力を返す。重要な連絡ではない。
 func selectedInput(channel Channel, users ...testUser) Input {
 	in := scheduledInput()
 	in.Channel = channel
@@ -38,12 +35,10 @@ func selectedInput(channel Channel, users ...testUser) Input {
 	return in
 }
 
-// previewCounts は、Preview の4つの数を並べる。
 func previewCounts(p PreviewResult) [4]int {
 	return [4]int{p.Total, p.MailSend, p.MailUndeliverable, p.MailOptedOut}
 }
 
-// countUsers は、条件 where に合う利用者の数をテストの Postgres で数える。
 func countUsers(t *testing.T, where string) int {
 	t.Helper()
 	var n int
@@ -163,7 +158,6 @@ func TestPreview(t *testing.T) {
 			if want := countUsers(t, tc.where); got.Total != want {
 				t.Errorf("%s の人数 = %d, want %d", tc.label, got.Total, want)
 			}
-			// 宛先の見本を利用者のメールアドレスで探し、条件に合う利用者だけが宛先に入ることを確かめる。
 			if got, err = svc.Preview(ctx, in, tc.in.Email); err != nil || len(got.Recipients) != 1 || got.Recipients[0].UserID != tc.in.ID {
 				t.Errorf("%s の宛先に条件に合う利用者が入っていない: %+v %v", tc.label, got.Recipients, err)
 			}

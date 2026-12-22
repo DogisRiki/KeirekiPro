@@ -79,7 +79,7 @@ newgh() {
 # cl(<番号>, <閉じた時刻>) は閉じた Issue、op(<番号>) は開いた Issue である。どちらも、<欄> => <値> を続けて欄を替えられる。
 # list(<コメント>...) は一覧の Issue(番号 1)、cm(<id>, <本文>) はコメント、idx(<ID>...) は案の索引のコメントの本文、
 # props(<番号>, <行>...) は直す案を持つ集計のコメントの本文、rep(<番号>) は数字の行を1つ持つ集計のコメントの本文である。
-# rep の数字の行は、spec を作っていたころに出した集計の形(spec と impl_spec_back の欄がある形)である。
+# rep の数字の行は、spec と impl_spec_back の欄がある形である。
 # pr(<番号>, <state>, <本文>, <mergedAt>, <mergeCommit の oid>) は main に向けた PR である
 mkdb() {
     perl -MJSON::PP -e '
@@ -153,7 +153,6 @@ mktrans() {
     ' "$(mkdir -p "$HOME/.claude/projects/p-$1" && printf '%s' "$HOME/.claude/projects/p-$1")/$1.jsonl" "${3:-$REPO}" "$1" "$2" "${4:-feat/pr305}" ||
         ng "会話の記録を用意できない"
 }
-# 下書きの report.json の totals の tokens
 drafttokens() { perl -MJSON::PP -e 'open my $f, "<", $ARGV[0] or exit 1; local $/; print JSON::PP->new->decode(<$f>)->{totals}{tokens} // "null"' "$STATE/drafts/203/report.json" 2>/dev/null || printf none; }
 # git の呼び出しを $TMP_ROOT/git-calls.log に書いてから本物の git を動かす偽の git を、$TMP_ROOT/gitlog-bin に置く
 REALGIT=$(command -v git)
@@ -201,7 +200,6 @@ run() { runin "$REPO" "$@"; }
 calls() { if [ -f "$FAKE_GH_DIR/calls.log" ]; then tr '\n' '|' <"$FAKE_GH_DIR/calls.log"; fi; }
 # 偽の gh の呼び出しを1行ずつ出す。--jq の式は | を含むので、calls の出力を | で分けずにこれを使う
 calllines() { if [ -f "$FAKE_GH_DIR/calls.log" ]; then cat "$FAKE_GH_DIR/calls.log"; fi; }
-# 標準エラーの行の数
 nlines() { if [ -n "$1" ]; then printf '%s\n' "$1" | wc -l | tr -d ' '; else printf 0; fi; }
 # 標準エラーが usage.sh の日本語の1行かどうか
 errline() { if [ "$(nlines "$ERR")" = 1 ] && printf '%s' "$ERR" | grep -q '^usage\.sh: .*。$'; then printf 'one'; else printf 'bad:%s' "$ERR"; fi; }
@@ -614,7 +612,6 @@ KP_USAGE_TEST_LIST_REREAD=0
 export KP_USAGE_TEST_LIST_REREAD
 # Issue 203 と、それを閉じる、仕組みが入ったあとにマージされた PR 305 と、一覧の Issue(番号 1)の偽の GitHub: pubdb [Issue 203 の欄]
 pubdb() { mkdb "issues => [ list(), cl(203, '2026-10-25T03:00:00Z'${1-}) ], prs => [ pr(305, 'MERGED', 'Closes #203', '2026-10-24T15:00:00Z', '$POST') ]"; }
-# 目立つ点の箇条1つと、直す案1つの所見のファイル
 FINDINGS="$TMP_ROOT/findings.md"
 printf '%s\n' '- 目立つ点の箇条' '' '### 直す案' '' '- [203-1] 案の文その1' >"$FINDINGS"
 # 偽の GitHub の Issue N のコメントのうち、集計のコメントの数: reports <N>

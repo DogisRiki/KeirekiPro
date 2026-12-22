@@ -46,13 +46,10 @@ type SaveTarget = {
 const isRecipient = (value: unknown): value is AnnouncementPreviewResponseRecipientsItem =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** 宛先の見本の名前 */
 const recipientLabel = (recipient: AnnouncementPreviewResponseRecipientsItem) =>
     `${recipient.username}(${recipient.email})`;
 
 /**
- * 確認する画面
- * 送り先の人数、送信の内容、宛先1人から見た見え方、テストのメールのボタンを出し、
  * 「配信する」か「予約する」を押したときだけ送信を作る
  */
 export const AnnouncementConfirmContainer = () => {
@@ -114,7 +111,6 @@ export const AnnouncementConfirmContainer = () => {
         .flatMap(([, messages]) => messages);
 
     /**
-     * 送った記録の中身の画面に移り、書きかけを空にする
      * 確認の画面は履歴から外し、中身の画面の戻るでは、空になった送る画面も飛ばして、その前の画面に戻る
      */
     const finish = (announcementId: string) => {

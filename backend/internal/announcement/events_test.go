@@ -19,13 +19,11 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/config"
 )
 
-// testQueueName と testQueueURL は、偽の SQS のキューの名前と URL である。
 const (
 	testQueueName = "test-ses-events"
 	testQueueURL  = "https://sqs.ap-northeast-1.amazonaws.com/000000000000/test-ses-events"
 )
 
-// fakeQueue は、受けた要求を記録し、決めた答えを返す偽の SQS である。
 type fakeQueue struct {
 	mu sync.Mutex
 	// urlErrs は、GetQueueUrl が呼ばれた順に返す誤りである。使い切ったあとは testQueueURL を返す。
@@ -94,12 +92,10 @@ func (f *fakeQueue) Deleted() []string {
 	return slices.Clone(f.deleted)
 }
 
-// sqsMessage は、ReceiptHandle が receipt で本文が body のメッセージを作る。
 func sqsMessage(receipt string, body []byte) sqstypes.Message {
 	return sqstypes.Message{ReceiptHandle: aws.String(receipt), Body: aws.String(string(body))}
 }
 
-// queueConsumer は、偽の SQS q と、ログ logs と、キューの名前 name で EventConsumer を作る。
 func queueConsumer(q *fakeQueue, logs *bytes.Buffer, name string) *EventConsumer {
 	c := NewEventConsumer(New(Deps{
 		Pool: testPool, Catalog: testCatalog(), Now: fixedNow(eventAt), Queue: q,
@@ -109,7 +105,6 @@ func queueConsumer(q *fakeQueue, logs *bytes.Buffer, name string) *EventConsumer
 	return c
 }
 
-// runUntilIdle は、c.Run を動かし、偽の SQS が返すメッセージを使い切って待ち始めたら止め、Run が戻るのを待つ。
 func runUntilIdle(t *testing.T, c *EventConsumer, q *fakeQueue) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())

@@ -126,7 +126,6 @@ func (d *Dispatcher) acquire(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-// startDue は、予約の日時を過ぎた送信を、予約の日時の古い順に1件ずつ、それぞれ1つのトランザクションで送り始める。
 func (d *Dispatcher) startDue(ctx context.Context) error {
 	now := d.deps.Now()
 	ids, err := sqlcgen.New(d.conn).ListDueAnnouncementIDs(ctx, toTimestamp(now))
@@ -313,7 +312,6 @@ func (d *Dispatcher) sendOne(ctx context.Context, q *sqlcgen.Queries, next sqlcg
 	}
 }
 
-// send は、メール msg を、10秒の時間切れで打ち切る Mailer で1通送り、Mailer を呼び終えた時刻を残す。
 func (d *Dispatcher) send(ctx context.Context, msg Message) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
@@ -322,7 +320,6 @@ func (d *Dispatcher) send(ctx context.Context, msg Message) (string, error) {
 	return messageID, err
 }
 
-// setSendingStatus は、sending の宛先の行 id を status にする。
 func (d *Dispatcher) setSendingStatus(ctx context.Context, id pgtype.UUID, status MailStatus) error {
 	if _, err := sqlcgen.New(d.conn).SetSendingRecipientStatus(ctx, sqlcgen.SetSendingRecipientStatusParams{
 		MailStatus: pgtype.Text{String: string(status), Valid: true}, Now: toTimestamp(d.deps.Now()), ID: id,
@@ -332,7 +329,6 @@ func (d *Dispatcher) setSendingStatus(ctx context.Context, id pgtype.UUID, statu
 	return nil
 }
 
-// finishDrained は、queued と sending の宛先の行が無くなった送信を、送り終えた状態にする。
 func (d *Dispatcher) finishDrained(ctx context.Context) error {
 	if _, err := sqlcgen.New(d.conn).FinishDrainedAnnouncements(ctx, toTimestamp(d.deps.Now())); err != nil {
 		return fmt.Errorf("送信を送り終えた状態にできません: %w", err)

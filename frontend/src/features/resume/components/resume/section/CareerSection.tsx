@@ -6,33 +6,22 @@ import { Checkbox, DatePicker, TextField } from "@/components/ui";
 import { useResumeStore } from "@/features/resume";
 import { stringListToBulletList } from "@/utils";
 
-/**
- * 新規作成時のデフォルト名
- */
 const DEFAULT_NAME = "新しい職歴";
 
-/**
- * 職歴セクション
- */
 export const CareerSection = () => {
-    // ストアから必要な状態を取得
     const resume = useResumeStore((state) => state.resume);
     const activeEntryId = useResumeStore((state) => state.activeEntryId);
     const updateEntry = useResumeStore((state) => state.updateEntry);
     const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
 
-    // 現在アクティブなエントリー
     const currentCareer = resume?.careers?.find((career) => career.id === activeEntryId) ?? null;
 
-    // エントリーが選択されていない場合
     if (!currentCareer) {
         return <Box sx={{ p: 2, color: "text.secondary" }}>一覧から職歴を選択してください。</Box>;
     }
 
-    // 現在のエントリーのエラーを取得
     const errors = getEntryErrors(currentCareer.id);
 
-    // 入社年月ハンドラー
     const handleStartDateChange = (newValue: Dayjs | null) => {
         if (!currentCareer) return;
         updateEntry("careers", currentCareer.id, {
@@ -40,7 +29,6 @@ export const CareerSection = () => {
         });
     };
 
-    // 退職年月ハンドラー
     const handleEndDateChange = (newValue: Dayjs | null) => {
         if (!currentCareer || currentCareer.active) return;
         updateEntry("careers", currentCareer.id, {
@@ -48,7 +36,6 @@ export const CareerSection = () => {
         });
     };
 
-    // チェックボックスハンドラー
     const handleIsActiveChange = () => {
         if (!currentCareer) return;
         const newActive = !currentCareer.active;
@@ -58,9 +45,6 @@ export const CareerSection = () => {
         });
     };
 
-    /**
-     * フォーカス時にデフォルト名をクリア
-     */
     const handleCompanyNameFocus = () => {
         if (currentCareer.companyName === DEFAULT_NAME) {
             updateEntry("careers", currentCareer.id, { companyName: "" });
@@ -69,7 +53,6 @@ export const CareerSection = () => {
 
     return (
         <>
-            {/* 会社名 */}
             <TextField
                 label="会社名"
                 fullWidth
@@ -88,7 +71,6 @@ export const CareerSection = () => {
                 }}
                 sx={{ mb: 4 }}
             />
-            {/* 入社年月 */}
             <DatePicker
                 label="入社年月"
                 value={currentCareer.startDate ? dayjs(currentCareer.startDate, "YYYY-MM") : null}
@@ -110,7 +92,6 @@ export const CareerSection = () => {
                     calendarHeader: { format: "YYYY/MM" },
                 }}
             />
-            {/* 在職中チェックボックス */}
             <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
                 <FormControlLabel
                     control={<Checkbox checked={currentCareer.active} onChange={handleIsActiveChange} />}
@@ -121,7 +102,6 @@ export const CareerSection = () => {
                     }}
                 />
             </Box>
-            {/* 退職年月 */}
             <DatePicker
                 label="退職年月"
                 format="YYYY/MM"

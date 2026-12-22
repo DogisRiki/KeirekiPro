@@ -11,9 +11,6 @@ interface TechStackFieldProps {
     isLast?: boolean;
 }
 
-/**
- * 技術スタック単一フィールド
- */
 export const TechStackField = ({ label, value, options, onChange, isLast = false }: TechStackFieldProps) => {
     const [inputValue, setInputValue] = useState("");
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -21,34 +18,23 @@ export const TechStackField = ({ label, value, options, onChange, isLast = false
 
     const currentValues = value ?? [];
 
-    /**
-     * AutocompleteのonChange用ハンドラ
-     */
     const handleChange = (_event: SyntheticEvent, newValue: string[] | string | null) => {
         if (!Array.isArray(newValue)) {
             return;
         }
-        // 各値を正式名称に置換してから重複排除
         const normalized = newValue.map((v) => normalizeToOfficialName(v, options));
         const unique = dedupeIgnoreCase(normalized);
         onChange(unique);
     };
 
-    /**
-     * 入力値の変更ハンドラ
-     */
     const handleInputChange = (_event: SyntheticEvent, newInputValue: string) => {
         setInputValue(newInputValue);
-        // 入力が変わったタイミングでエラーはクリア
         if (errorMessage || duplicateLabel) {
             setErrorMessage(null);
             setDuplicateLabel(null);
         }
     };
 
-    /**
-     * Enterキー押下時の重複チェック
-     */
     const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
         if (event.key !== "Enter") {
             return;

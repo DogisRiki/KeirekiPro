@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// fixedRandom は、決めたバイトの並びを先頭から順に返す乱数の関数を作る。
 func fixedRandom(b []byte) func([]byte) (int, error) {
 	r := bytes.NewReader(b)
 	return r.Read

@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     publicFetch: vi.fn(),
@@ -26,11 +25,8 @@ describe("useCompleteUserRegistration", () => {
     };
 
     beforeEach(() => {
-        // 状態の置き場をクリア
         resetStoresAndMocks([]);
-        // publicFetchのモックをリセット
         vi.mocked(publicFetch).mockReset();
-        // clearErrorsをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
     });
 

@@ -129,7 +129,6 @@ pr_head 48 shared.txt 'pr-change-48' >/dev/null
 ) || exit 1
 MAIN_SHA=$(git -C "$SEED" rev-parse main)
 
-# --- PR の一覧と、PR ごとの中身と検査の結果
 CLAUDE_HEAD=1111111111111111111111111111111111111111
 CLAUDE_HEAD_48=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 pull() { # number user head_sha state merged ref repo labels
@@ -206,7 +205,6 @@ checkruns "$H47_API" frontend-test
 checkruns "$H48_API" frontend-test escape-hatch
 checkruns "$H49" dependency-review
 
-# --- Issue とコメント
 issue() { # number user title body
     printf '{"number":%s,"user":{"login":"%s"},"title":"%s","body":"%s","created_at":"2026-11-1%sT00:00:00Z"}' \
         "$1" "$2" "$3" "$4" "${5:-0}"
@@ -251,7 +249,6 @@ printf '[]' >"$FX/comments-25.json"
     printf ']'
 } >"$FX/issues-cv.json"
 
-# --- CodeQL の警告と Dependabot の警告と go.mod
 for n in 2 17 18 20 21 22 23 24 25; do
     printf '{"number":%s,"state":"open"}' "$n" >"$FX/codeql-$n.json"
 done
@@ -305,7 +302,6 @@ expect_go() { # 説明 name: 止めずに起点を出す
 }
 EMPTY_SHA256=$(printf '' | sha256sum | cut -d' ' -f1)
 
-# =====================================================================
 if want args; then
     echo "[args] 引数と環境の誤り"
     prepare a1 unknown 17 trigger ""
@@ -374,7 +370,6 @@ if want unfixed; then
         prepare "u-$r" codeql 18 "$r" ""
         expect_stop "reason が ${r} で状態が unfixed の知らせの Issue があれば skipped" "u-$r" skipped unfixed-issue
     done
-    # 要件4の4が知らせの Issue で止めるのは要件1の1から4のきっかけだけで、red-check は止めない
     prepare u-red codeql 25 red-check 503
     expect_go "reason が red-check なら unfixed の Issue があっても止まらない" u-red
     prepare u-red2 codeql 25 trigger ""
@@ -468,7 +463,7 @@ if want dependabot_retry; then
         jq -c --slurpfile p "$FX/pull-$n.json" '. + $p' "$FX/pulls.json" >"$FX/pulls.tmp" && mv "$FX/pulls.tmp" "$FX/pulls.json"
         checkruns "$h" frontend-test
     done
-    # 2026-12-21 の PR 1266 の場面: 版上げが別の PR で main に入り、直すものが残っていない
+    # 版上げが別の PR で main に入り、直すものが残っていない場面
     prepare r1 dependabot 51 trigger ""
     expect_stop "変更がすべて main に入った PR では Claude を動かさない" r1 skipped already-on-main
 
@@ -482,7 +477,7 @@ if want dependabot_retry; then
     printf '[]' >"$FX/comments-26.json"
     printf '[{"filename":"backend/go.mod"}]' >"$FX/files-52.json"
     unfixed_52 "$MARK"
-    # 2026-12-21 の PR 1269 の場面: 直せなかったあとに、main で仕組みが直った
+    # 直せなかったあとに、main で仕組みが直った場面
     printf '{"files":[{"filename":".github/scripts/claude-auto-fix-regenerate.sh"}]}' >"$FX/compare.json"
     for r in trigger retry; do
         prepare "r2-$r" dependabot 52 "$r" ""

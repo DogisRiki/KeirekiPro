@@ -18,12 +18,11 @@
 #   読む。2つのうち新しい方を公開日時とする。どちらかが 404 なら、配布元に無い版とする。
 #
 # なぜ golang.org/toolchain のモジュールの時刻を使わないか:
-#   2026-11-14 に、go1.27.4 で次のことを確かめた。
-#   - proxy.golang.org の .info の Time は 2026-11-02T20:36:20Z だった。配布物の Last-Modified
-#     (2026-11-10 16:48:48 GMT)と go1.27.4 のタグのコミット(2026-11-10T16:47:23Z)より
+#   go1.27.4 で確かめると、次のとおりである。
+#   - proxy.golang.org の .info の Time は、配布物の Last-Modified と go1.27.4 のタグのコミットより
 #     8日早く、公開日時より古い時刻を返す
-#   - Go のモジュールの索引(index.golang.org)を 2026-11-02T20:30Z から 2026-11-04T15:11Z まで
-#     読んでも、golang.org/toolchain の go1.27.4 の行が無かった。lib-gomod-index.sh は、
+#   - Go のモジュールの索引(index.golang.org)を .info の Time の前後で読んでも、
+#     golang.org/toolchain の go1.27.4 の行が無い。lib-gomod-index.sh は、
 #     読んだ範囲に無い版を古い版とするので、この索引で調べると公開直後の版を通してしまう
 #
 # 環境変数: GO_DL_BASE(既定 https://go.dev/dl。テストが差し替える)

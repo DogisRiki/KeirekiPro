@@ -1,4 +1,5 @@
-# 1つの対象を Claude に直させ、確かめて PR にするワークフロー#
+# 1つの対象を Claude に直させ、確かめて PR にするワークフロー
+#
 # claude-auto-fix.yaml(振り分け)が対象ごとに workflow_dispatch で、専用のブランチ claude-auto-fix/run の
 # 上で起動する。所有者が手で動かすときは claude-auto-fix.yaml を起動する。専用のブランチのほかで起動された実行は、
 # ref-check ジョブが失敗で終え、ほかのジョブは動かない。
@@ -188,7 +189,7 @@ jobs:
 
   # 起点のコードで、API の呼び出しのコード(frontend/src/lib/api/generated/)を orval で作り直し、差分を成果物 generated-patch に出す。
   # orval の版を上げた Dependabot の PR では、作り直さないと CI の frontend-test が赤になり、Claude はコマンドを
-  # 動かせないので作り直せないためである(#1272)。版を上げた部品のコードを動かすので、秘密の値を持たず、
+  # 動かせないので作り直せないためである。版を上げた部品のコードを動かすので、秘密の値を持たず、
   # 権限は checkout に要る contents: read だけにする
   regenerate:
     needs: [prepare]

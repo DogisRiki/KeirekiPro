@@ -9,7 +9,6 @@ interface CounterState {
     increment: () => void;
 }
 
-/** 数を持つ状態の置き場を作る。increment は set と get の両方を使う */
 const createCounterStore = () =>
     createStore<CounterState>((set, get) => ({
         count: 0,
@@ -17,7 +16,6 @@ const createCounterStore = () =>
         increment: () => set({ count: get().count + 1 }),
     }));
 
-/** 数の置き場を、count と label だけを保存する形で作る */
 const createPersistedCounterStore = () =>
     persist("counter-storage", createCounterStore(), (state) => ({ count: state.count, label: state.label }));
 
@@ -33,22 +31,18 @@ describe("createStore", () => {
         expect(result.current.count).toBe(0);
         expect(result.current.whole.label).toBe("start");
 
-        // React の外から値で書き換える
         act(() => {
             useCounterStore.setState({ count: 5 });
         });
         expect(useCounterStore.getState().count).toBe(5);
         expect(result.current.count).toBe(5);
-        // 渡さなかった欄は残る
         expect(useCounterStore.getState().label).toBe("start");
 
-        // React の外から関数で書き換える
         act(() => {
             useCounterStore.setState((state) => ({ count: state.count * 2 }));
         });
         expect(result.current.count).toBe(10);
 
-        // 状態の置き場の中の関数から書き換える
         act(() => {
             useCounterStore.getState().increment();
         });
@@ -94,13 +88,11 @@ describe("persist", () => {
 
         expect(window.localStorage.length).toBe(1);
         expect(window.localStorage.key(0)).toBe("counter-storage");
-        // pick で選んだ値だけを書き、関数は書かない
         expect(JSON.parse(window.localStorage.getItem("counter-storage") ?? "")).toEqual({
             state: { count: 1, label: "start" },
             version: 0,
         });
 
-        // 外から状態を書き換えたときも書く
         useCounterStore.setState({ label: "changed" });
         expect(JSON.parse(window.localStorage.getItem("counter-storage") ?? "")).toEqual({
             state: { count: 1, label: "changed" },
@@ -122,7 +114,6 @@ describe("persist", () => {
             renderedCounts.push(useCounterStore((state) => state.count));
         });
         expect(renderedCounts[0]).toBe(7);
-        // 戻したあとも状態の置き場の中の関数が動く
         act(() => {
             useCounterStore.getState().increment();
         });
@@ -170,13 +161,11 @@ describe("persist", () => {
         expect(useCounterStore.getState().count).toBe(-1);
         expect(window.localStorage.getItem("counter-storage")).toBeNull();
 
-        // そのあとのこのタブの変更は、これまでどおり保存する
         useCounterStore.getState().increment();
         expect(JSON.parse(window.localStorage.getItem("counter-storage") ?? "").state).toEqual({ count: 0 });
     });
 
     it("localStorage が使えなくても動く", () => {
-        // localStorage を読もうとすると例外になるとき
         vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
             throw new DOMException("The operation is insecure.", "SecurityError");
         });
@@ -187,7 +176,6 @@ describe("persist", () => {
         vi.restoreAllMocks();
         expect(window.localStorage.getItem("counter-storage")).toBeNull();
 
-        // 書くときに例外になるとき(容量を超えたときなど)も、状態は変わって動き続ける
         const setItem = vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
             throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
         });

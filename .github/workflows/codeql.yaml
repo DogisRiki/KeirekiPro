@@ -17,7 +17,7 @@ name: CodeQL
 #
 # 採用する外部部品について:
 #   github/codeql-action の入力の名前は、v4.39.2 の init / analyze / upload-sarif の
-#   action.yml で確かめた(2026-11-07)。
+#   action.yml で確かめた。
 #   https://github.com/github/codeql-action/blob/1fc58d04a4d4374f921bdac573c3811c240f9c26/init/action.yml
 #   https://github.com/github/codeql-action/blob/1fc58d04a4d4374f921bdac573c3811c240f9c26/analyze/action.yml
 #   https://github.com/github/codeql-action/blob/1fc58d04a4d4374f921bdac573c3811c240f9c26/upload-sarif/action.yml
@@ -40,7 +40,7 @@ permissions:
 
 concurrency:
   # main への push は、実行ごとに別のグループにする。1つのグループにまとめると、マージが続いたときに、
-  # 待っている診断が後から来た診断に取り消されるためである(#1223)。
+  # 待っている診断が後から来た診断に取り消されるためである。
   group: codeql-${{ github.event_name == 'push' && github.run_id || github.ref }}
   # プルリクエストの実行は、同じプルリクエストに新しいコミットが積まれたら、古いコミットの実行を取り消す。
   # 古いコミットの実行の終わりを待つと、新しいコミットの診断が数分遅れて始まるためである。
@@ -75,7 +75,6 @@ jobs:
     timeout-minutes: 30
     # 権限を足さない。このジョブは PR のコードを動かすため、書き込みの権限を持たせない。
     strategy:
-      # 1つの言語の失敗で、ほかの言語の診断を止めない。
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.detect-codeql-languages.outputs.matrix) }}

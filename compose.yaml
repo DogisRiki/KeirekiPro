@@ -11,11 +11,10 @@ services:
     networks:
       - my-network
 
-  # backend の開発サーバ。ホストの 8080 で開く
   backend:
     container_name: backend
     # 品質チェックでは、run-check.sh が、Dockerfile と Dockerfile が写すファイルの中身ごとに違う名前を入れる。
-    # ほかでは今までと同じ名前になる。手元だけのイメージなので、Docker Hub に探しに行かせない
+    # 手元だけのイメージなので、Docker Hub に探しに行かせない
     image: ${KP_IMAGE_BACKEND:-${COMPOSE_PROJECT_NAME}-backend}
     pull_policy: never
     build:
@@ -45,14 +44,12 @@ services:
       - KEIREKIPRO_AWS_ENDPOINT=http://localstack:4566
       # testcontainers-go は dind を Docker として使う
       - DOCKER_HOST=tcp://dind:2375
-      # 接続先のホストを dind に固定する
       - TESTCONTAINERS_HOST_OVERRIDE=dind
       - AWS_ACCESS_KEY_ID=dummy
       - AWS_SECRET_ACCESS_KEY=dummy
     networks:
       - my-network
 
-  # 開発環境の API の説明画面。ホストの 8082 で開く。Go 版の仕様書 backend/api/openapi.yaml から作る
   api-docs:
     container_name: api-docs
     build:
@@ -62,7 +59,7 @@ services:
       - 8082:8080
     environment:
       - SWAGGER_JSON=/spec/openapi.yaml
-      # 「Try it out」の要求に、ブラウザの Cookie を付けて Go 版に送らせる。ログインの状態の Cookie と XSRF-TOKEN の Cookie を送るためである
+      # 「Try it out」の要求に、ブラウザの Cookie を付けて backend に送らせる。ログインの状態の Cookie と XSRF-TOKEN の Cookie を送るためである
       - WITH_CREDENTIALS=true
     volumes:
       # ファイルでなくフォルダを差し込む。ファイルを差し込むと、git の切り替えなどで
@@ -85,9 +82,8 @@ services:
       - 5173:5173
     environment:
       # vitest の並列数。指定しないと「CPUの数−1」で動き、Docker のメモリを使い切って
-      # テストが時間切れや強制終了になる(#404)。開発サーバと同時に動いても余裕が残る数にする
+      # テストが時間切れや強制終了になる。開発サーバと同時に動いても余裕が残る数にする
       VITEST_MAX_WORKERS: 8
-      # CHOKIDAR_USEPOLLING: true
     tty: true
     volumes:
       - type: bind

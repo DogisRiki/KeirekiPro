@@ -11,11 +11,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// noticeYear は、お知らせのテストが今日とする日の年である。noticeWindowFor が下位テストごとに1年ずつ進めるので、
+// noticeYear は、お知らせのテストが今日とする日の年である。nextNoticeWindow が下位テストごとに1年ずつ進めるので、
 // 前の下位テストとほかのテストのお知らせは、表示を終える日を過ぎて、下位テストの結果に混ざらない。
 var noticeYear = 2030
 
-// noticeWindow は、お知らせの下位テストが使う、今日の時刻と表示を終える日である。
 type noticeWindow struct {
 	// Today は、今日の日本時間の 8:00 である。お知らせを読む Service の今の時刻にする。
 	// 協定世界時ではまだ前の日なので、今日の日付を日本時間で決めていることも確かめられる。
@@ -24,7 +23,6 @@ type noticeWindow struct {
 	Until time.Time
 }
 
-// nextNoticeWindow は、前の下位テストより1年後の今日と表示を終える日を返す。
 func nextNoticeWindow() noticeWindow {
 	noticeYear++
 	return noticeWindow{
@@ -38,13 +36,11 @@ func (w noticeWindow) day(days int) time.Time {
 	return time.Date(w.Today.Year(), w.Today.Month(), w.Today.Day()+days, 0, 0, 0, 0, time.UTC)
 }
 
-// service は、今の時刻を w.Today にした、お知らせを読む Service を返す。
 func (w noticeWindow) service() *Service {
 	return New(Deps{Pool: testPool, Catalog: testCatalog(), Now: fixedNow(w.Today)})
 }
 
-// noticeInput は、表示を終える日を until にし、題名と本文に差し込みの文字列を入れた、送る手段 channel の入力を返す。
-// users を渡せば送り先を選んだ利用者に、渡さなければ全員にする。メールは重要でない連絡にする。
+// users を渡せば送り先を選んだ利用者に、渡さなければ全員にする。
 func noticeInput(channel Channel, until time.Time, users ...testUser) Input {
 	in := selectedInput(ChannelBoth, users...)
 	if len(users) == 0 {
@@ -78,8 +74,7 @@ func startNotice(t *testing.T, in Input, minute int) uuid.UUID {
 	return id
 }
 
-// scheduledNotice は、送り先が全員で、表示を終える日を until にしたお知らせを、予約の日時の1時間あとに予約し、
-// 送信の ID を返す。テストが終わると、ほかのテストの送り始めで送らないように取り消す。
+// テストが終わると、ほかのテストの送り始めで送らないように取り消す。
 func scheduledNotice(t *testing.T, until time.Time) uuid.UUID {
 	t.Helper()
 	in := noticeInput(ChannelNotice, until)
@@ -94,7 +89,6 @@ func scheduledNotice(t *testing.T, until time.Time) uuid.UUID {
 	return id
 }
 
-// summaryIDs は、お知らせの一覧の行の ID を並べる。
 func summaryIDs(items []NoticeSummary) []uuid.UUID {
 	ids := make([]uuid.UUID, len(items))
 	for i, it := range items {
@@ -103,7 +97,6 @@ func summaryIDs(items []NoticeSummary) []uuid.UUID {
 	return ids
 }
 
-// noticeIDs は、お知らせの ID を並べる。
 func noticeIDs(items []Notice) []uuid.UUID {
 	ids := make([]uuid.UUID, len(items))
 	for i, it := range items {
@@ -112,7 +105,6 @@ func noticeIDs(items []Notice) []uuid.UUID {
 	return ids
 }
 
-// listNotices は、s で利用者 u のお知らせの一覧の page 番目を、size 件ずつで読む。誤りがあればテストを止める。
 func listNotices(t *testing.T, s *Service, u testUser, page, size int) NoticePage {
 	t.Helper()
 	p, err := s.ListNotices(t.Context(), u.ID, page, size)
@@ -122,7 +114,6 @@ func listNotices(t *testing.T, s *Service, u testUser, page, size int) NoticePag
 	return p
 }
 
-// unreadCount は、s で利用者 u の読んでいないお知らせの数を読む。誤りがあればテストを止める。
 func unreadCount(t *testing.T, s *Service, u testUser) int {
 	t.Helper()
 	n, err := s.UnreadNoticeCount(t.Context(), u.ID)
@@ -132,7 +123,6 @@ func unreadCount(t *testing.T, s *Service, u testUser) int {
 	return n
 }
 
-// publicNotices は、s でログインしていない人のお知らせを読む。誤りがあればテストを止める。
 func publicNotices(t *testing.T, s *Service) []Notice {
 	t.Helper()
 	items, err := s.PublicNotices(t.Context())
@@ -142,7 +132,6 @@ func publicNotices(t *testing.T, s *Service) []Notice {
 	return items
 }
 
-// markRead は、s で利用者 u がお知らせ id を読んだ記録を残す。誤りがあればテストを止める。
 func markRead(t *testing.T, s *Service, u testUser, id uuid.UUID) {
 	t.Helper()
 	if err := s.MarkNoticeRead(t.Context(), u.ID, id); err != nil {
@@ -150,7 +139,6 @@ func markRead(t *testing.T, s *Service, u testUser, id uuid.UUID) {
 	}
 }
 
-// readRows は、利用者 u がお知らせ id を読んだ記録の行の数を返す。
 func readRows(t *testing.T, u testUser, id uuid.UUID) int {
 	t.Helper()
 	var n int
@@ -161,7 +149,6 @@ func readRows(t *testing.T, u testUser, id uuid.UUID) int {
 	return n
 }
 
-// assertNoticeNotFound は、err がお知らせの見つからない 404 の *Error かを確かめる。
 func assertNoticeNotFound(t *testing.T, err error) {
 	t.Helper()
 	var e *Error
@@ -170,8 +157,7 @@ func assertNoticeNotFound(t *testing.T, err error) {
 	}
 }
 
-// 利用者のお知らせとログインしていない人のお知らせを、要件10と要件3の受入基準6、要件4の受入基準5、
-// 要件5の受入基準2と5、要件9の受入基準2、要件12の受入基準1のとおりに選んで返すことを確かめる。
+// 利用者のお知らせとログインしていない人のお知らせを、それぞれ正しく選んで返すことを確かめる。
 func TestNotice(t *testing.T) {
 	ctx := context.Background()
 

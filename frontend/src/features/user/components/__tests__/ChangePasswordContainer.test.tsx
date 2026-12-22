@@ -7,9 +7,6 @@ import { useUserAuthStore } from "@/stores";
 import { renderWithProviders, resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
 
-/**
- * テスト用のユーザーを作る
- */
 const createUser = (overrides: Partial<User>): User => ({
     id: "user-1",
     email: "test-user@example.com",
@@ -25,9 +22,6 @@ const createUser = (overrides: Partial<User>): User => ({
     ...overrides,
 });
 
-/**
- * パスワードの変更の画面を、ログインの画面への移動が見える形で描く
- */
 const renderChangePassword = () =>
     renderWithProviders(
         <Routes>
@@ -43,7 +37,6 @@ describe("ChangePasswordContainer", () => {
     });
 
     it("PASSWORD_WITH_PROVIDER ではログインの画面へ移さない", () => {
-        // メールアドレスが設定待ちで、パスワードと外部連携があるアカウント
         useUserAuthStore.getState().setLogin(
             createUser({
                 email: null,

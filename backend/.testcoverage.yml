@@ -1,4 +1,4 @@
-# Go 版の backend のカバレッジの下限の設定(go-test-coverage)。
+# backend のカバレッジの下限の設定(go-test-coverage)。
 # make coverage が、このファイルを --config で名前を指定して読む。
 # make coverage は、make test が書いた coverage.out から internal/ の下のファイルの行だけを
 # coverage.internal.out に写してから、このファイルの下限と比べる。下限の対象を ./internal/... にするためである

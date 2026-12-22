@@ -14,20 +14,14 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/config"
 )
 
-// このファイルは、メールのひな形のファイル(assets/mail/*.txt)を text/template で読み、値を差し込み、
-// 文字だけの本文のメールを SES で送る。
-
-// mailCharset は、件名と本文の文字の符号である。
 const mailCharset = "UTF-8"
 
-// mail は、送る1通のメールの、ひな形のファイルの名前と、件名と、差し込む値である。
 type mail struct {
 	template string
 	subject  string
 	values   map[string]string
 }
 
-// emailVerificationMail は、メールアドレスの確認のメールを作る。
 // link は確認のリンクで、lifetime は「24時間」や「10分」のようなリンクの有効な時間の文である。
 func emailVerificationMail(app config.App, link, lifetime string) mail {
 	return mail{
@@ -42,7 +36,6 @@ func emailVerificationMail(app config.App, link, lifetime string) mail {
 	}
 }
 
-// accountExistsMail は、登録を求められたメールアドレスに、アカウントがすでにあることを知らせるメールを作る。
 func accountExistsMail(app config.App) mail {
 	return mail{
 		template: "account-exists.txt",
@@ -56,7 +49,6 @@ func accountExistsMail(app config.App) mail {
 	}
 }
 
-// passwordResetMail は、パスワードの再設定のメールを作る。
 func passwordResetMail(app config.App, link string) mail {
 	return mail{
 		template: "password-reset.txt",
@@ -69,7 +61,6 @@ func passwordResetMail(app config.App, link string) mail {
 	}
 }
 
-// twoFactorCodeMail は、2段階認証の確認のコードのメールを作る。
 func twoFactorCodeMail(app config.App, code string) mail {
 	return mail{
 		template: "two-factor-auth.txt",
@@ -82,7 +73,6 @@ func twoFactorCodeMail(app config.App, code string) mail {
 	}
 }
 
-// userRegisteredMail は、新規の登録の完了のメールを作る。
 func userRegisteredMail(app config.App, username string) mail {
 	return mail{
 		template: "user-registered.txt",
@@ -95,7 +85,6 @@ func userRegisteredMail(app config.App, username string) mail {
 	}
 }
 
-// userDeletedMail は、退会の完了のメールを作る。
 func userDeletedMail(app config.App, username string) mail {
 	return mail{
 		template: "user-deleted.txt",
@@ -108,8 +97,7 @@ func userDeletedMail(app config.App, username string) mail {
 	}
 }
 
-// sendMail は、m のひな形に値を差し込み、送り主を App.SESFromAddress にして to へ SES で送る。
-// SES の誤りは包んで返す。送り出しを再試行しない。
+// 送り出しを再試行しない。
 func (s *Service) sendMail(ctx context.Context, to string, m mail) error {
 	body, err := renderMail(s.deps.MailTemplates, m)
 	if err != nil {
@@ -131,7 +119,6 @@ func (s *Service) sendMail(ctx context.Context, to string, m mail) error {
 	return nil
 }
 
-// renderMail は、ひな形のファイルを読み、m の値を差し込んだ本文を返す。
 func renderMail(fsys fs.FS, m mail) (string, error) {
 	tmpl, err := loadMailTemplate(fsys, m.template)
 	if err != nil {
@@ -144,7 +131,6 @@ func renderMail(fsys fs.FS, m mail) (string, error) {
 	return b.String(), nil
 }
 
-// loadMailTemplate は、ひな形のファイルを読み、text/template で組み立てる。
 // 差し込む値が無い {{.名前}} は、空の文字にせず、差し込むときの誤りにする。
 func loadMailTemplate(fsys fs.FS, name string) (*template.Template, error) {
 	src, err := fs.ReadFile(fsys, name)

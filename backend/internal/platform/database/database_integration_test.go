@@ -18,10 +18,8 @@ import (
 // postgresImage は、開発環境の db のサービス(docker/db/Dockerfile)と同じ版の Postgres である。
 const postgresImage = "postgres:17.11-alpine"
 
-// testOptions は、テストの Postgres のつなぎ先である。
 var testOptions Options
 
-// TestMain は、テストの全体で1つの Postgres のコンテナを動かす。
 // Docker が無いときは、テストを飛ばさずに失敗させる。
 func TestMain(m *testing.M) {
 	os.Exit(runTests(m))

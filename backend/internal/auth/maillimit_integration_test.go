@@ -21,7 +21,6 @@ const (
 	totalCountKey   = "mail-send:total"
 )
 
-// forgetMailTotal は、全体で送った数の記録を、今とテストの終わりに消す。
 func forgetMailTotal(t *testing.T, client redis.UniversalClient) {
 	t.Helper()
 	if err := client.Del(t.Context(), totalCountKey).Err(); err != nil {
@@ -30,7 +29,6 @@ func forgetMailTotal(t *testing.T, client redis.UniversalClient) {
 	t.Cleanup(func() { client.Del(context.Background(), totalCountKey) })
 }
 
-// fillMailCount は、key に、age だけ前に送った数として n 通を置く。
 func fillMailCount(t *testing.T, client redis.UniversalClient, key string, n int, age time.Duration) {
 	t.Helper()
 	members := make([]redis.Z, n)
@@ -42,7 +40,6 @@ func fillMailCount(t *testing.T, client redis.UniversalClient, key string, n int
 	}
 }
 
-// wantMailCount は、key に数えた数が want であることを確かめる。
 func wantMailCount(t *testing.T, client redis.UniversalClient, key string, want int64) {
 	t.Helper()
 	if got, err := client.ZCard(t.Context(), key).Result(); err != nil || got != want {

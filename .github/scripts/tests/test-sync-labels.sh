@@ -33,8 +33,7 @@ command -v jq >/dev/null 2>&1 || {
 
 mkdir -p "$WORK/bin"
 
-# --- gh の偽物 -------------------------------------------------------------------
-# 呼び出しを $STUB_CALLS に、引数をそのまま1行ずつ記録する。
+# gh の偽物。呼び出しを $STUB_CALLS に、引数をそのまま1行ずつ記録する。
 # $STUB_STATE が無いときは、記録して失敗する(ファイルの検証の場面では、gh が呼ばれないことを確かめる)。
 # $STUB_STATE があるときは、そのファイルの JSON の配列を GitHub のラベルの一覧として、ラベルの API の
 # ふりをする。
@@ -168,7 +167,6 @@ else
 fi
 : >"$WORK/all-calls.log"
 
-# --- 基準のファイル(検証に通る)-----------------------------------------------------
 cat >"$WORK/base.json" <<'JSON'
 {
   "labels": [
@@ -225,7 +223,6 @@ run() {
     cat "$WORK/calls.log" >>"$WORK/all-calls.log"
 }
 
-# --- 確かめ方 ---------------------------------------------------------------------
 ok() { echo "PASS: $1"; }
 ng() {
     echo "FAIL: $1"
@@ -273,7 +270,6 @@ check_invalid() {
     fi
 }
 
-# --- 検証に通るファイル -----------------------------------------------------------------
 run --check --file "$WORK/base.json"
 check "基準のファイルが検証に通る" 0
 
@@ -301,7 +297,6 @@ mutate '.labels |= map(select(.name != "kind/bug" and .group != "area"))' &&
     run --check --file "$WORK/case.json"
 check "area_required が false の種類のラベルだけなら、場所のラベルが無くても通る" 0
 
-# --- 検証に通らないファイル(終了コード2、gh を呼ばない)-------------------------------------
 run --check --file "$WORK/none.json"
 check_invalid "ファイルが無い" "ファイルがありません"
 
@@ -429,7 +424,6 @@ mutate '.labels[1].selection_rule = null' &&
     run --check --file "$WORK/case.json"
 check_invalid "selection_rule が文字列でない" "selection_rule が空でない文字列ではありません"
 
-# 誤りが2か所あれば、2行出す
 mutate '.labels[0].color = "#d73a4a" | .labels[2].area_required = false' &&
     run --check --file "$WORK/case.json"
 check "誤りが2か所あるファイル" 2
@@ -441,12 +435,10 @@ else
     ng "誤りを1行ずつ、すべて標準エラーに出す"
 fi
 
-# --check 無しでも、検証に通らなければ gh を呼ばずに2で終わる
 mutate '.labels = []' &&
     run --file "$WORK/case.json"
 check_invalid "--check 無しでも、検証に通らないファイルでは gh を呼ばずに2で終わる" "labels が空です"
 
-# --- 引数の誤り(終了コード64、gh を呼ばない)----------------------------------------------
 run --check --unknown
 check "知らない引数" 64 "使い方:"
 
@@ -465,7 +457,6 @@ check "--file が2回ある" 64 "使い方:"
 run --check "$WORK/base.json"
 check "--file を付けずにパスを渡す" 64 "使い方:"
 
-# --- 検証と引数の誤りの全体 -------------------------------------------------------------
 if [ -s "$WORK/all-calls.log" ]; then
     echo "FAIL: 検証と引数の誤りのどの場面でも gh が呼ばれていない"
     sed 's/^/  /' "$WORK/all-calls.log"
@@ -474,9 +465,6 @@ else
     ok "検証と引数の誤りのどの場面でも gh が呼ばれていない"
 fi
 
-# =====================================================================
-# GitHub のラベルの合わせ込み(--check 無し)
-# =====================================================================
 STATE="$WORK/state.json"
 WRITES="$WORK/writes.log"
 FAILS="$WORK/fail.txt"
@@ -551,11 +539,9 @@ body_is() {
 state_is() {
     jq -e "$1" "$STATE" >/dev/null
 }
-# 文が標準出力と実行の要約の両方にある
 reported() {
     grep -qF -- "$1" "$WORK/out.txt" && grep -qF -- "$1" "$SUMMARY"
 }
-# 文が標準エラーと実行の要約の両方にある
 reported_err() {
     grep -qF -- "$1" "$WORK/err.txt" && grep -qF -- "$1" "$SUMMARY"
 }
@@ -584,7 +570,6 @@ sent_fields_only() {
 BUG_ON_GITHUB='{name: "bug", description: "Something is not working", color: "d73a4a"}'
 QUESTION_ON_GITHUB='{name: "question", description: "Further information is requested", color: "d876e3"}'
 
-# --- 作成と直し ---------------------------------------------------------------------
 github_labels 'map(select(.name != "area/app"))' &&
     run_sync --file "$WORK/base.json"
 expect_writes "GitHub に無いラベルを作る" 0 "POST $API"
@@ -622,7 +607,6 @@ expect "名前の大文字と小文字を直す本文の new_name が、ファ�
 expect "名前の大文字と小文字を直したラベルが GitHub の一覧に入る" \
     state_is 'any(.[]; .name == "area/app") and length == 4'
 
-# --- 削除 -------------------------------------------------------------------------
 github_labels ". + [$QUESTION_ON_GITHUB, {name: \"手で足したラベル\", description: \"\", color: \"ededed\"}]" &&
     run_sync --file "$WORK/base.json"
 expect_writes "ファイルに無いラベルに DELETE を呼ぶ" 0 "DELETE $API/question
@@ -631,14 +615,12 @@ expect "ファイルに無いラベルを消す" \
     state_is '(map(.name) | sort) == ["area/app", "blocked", "kind/bug", "sample-kind"]'
 expect "消したラベルを標準出力と実行の要約に書く" reported "消しました: 手で足したラベル"
 
-# --- 符号化 -------------------------------------------------------------------------
 github_labels "(.[] | select(.name == \"kind/bug\") | .description) = \"古い説明\"
                | . + [{name: \"good first issue\", description: \"Good for newcomers\", color: \"7057ff\"}]" &&
     run_sync --file "$WORK/base.json"
 expect_writes "経路の名前を符号化する(kind%2Fbug、good%20first%20issue)" 0 "PATCH $API/kind%2Fbug
 DELETE $API/good%20first%20issue"
 
-# --- ページに分かれた一覧 ------------------------------------------------------------------
 # 偽物は5件ずつのページで返す。area/app を2ページ目に置き、2ページ目のラベルも読むことを確かめる
 github_labels "map(select(.name != \"area/app\"))
                + [{name: \"extra1\", description: \"\", color: \"ededed\"},
@@ -651,7 +633,6 @@ expect_writes "ページに分かれた一覧を全部読む" 0 "DELETE $API/ext
 DELETE $API/extra2
 DELETE $API/extra3"
 
-# --- 名前の変更 ---------------------------------------------------------------------
 github_labels "map(if .name == \"kind/bug\" then $BUG_ON_GITHUB else . end)" &&
     run_sync --file "$WORK/base.json"
 expect_writes "前の名前のラベルだけがあるときは名前を変えて消さない" 0 "PATCH $API/bug"
@@ -691,7 +672,6 @@ expect "名前の変更に失敗したラベルと gh の文を標準エラー�
 expect "名前の変更に失敗したときは前の名前のラベルが GitHub に残る" \
     state_is 'any(.[]; .name == "bug") and (any(.[]; .name == "kind/bug") | not)'
 
-# --- 順番と、2回目の実行 ---------------------------------------------------------------
 github_labels "map(if .name == \"kind/bug\" then $BUG_ON_GITHUB else . end)
                | map(select(.name != \"sample-kind\"))
                | (.[] | select(.name == \"blocked\") | .color) = \"000000\"
@@ -714,7 +694,6 @@ expect "合わせ込んだあとの GitHub の一覧がファイルのとおり�
 run_sync --file "$WORK/base.json"
 expect_writes "2回目の実行は何も書き込まない" 0 ""
 
-# --- 失敗 -------------------------------------------------------------------------
 github_labels "map(select(.name != \"area/app\"))
                | (.[] | select(.name == \"blocked\") | .color) = \"000000\"
                | . + [$QUESTION_ON_GITHUB]" &&
@@ -741,7 +720,6 @@ expect_writes "ラベルの一覧が配列でないときは書き込まずに1�
 STUB_GET_BODY='[{"description": "x", "color": "ededed"}]' run_sync --file "$WORK/base.json"
 expect_writes "ラベルの一覧に名前の無いものがあるときは書き込まずに1で終わる" 1 ""
 
-# --- 環境変数 -----------------------------------------------------------------------
 github_labels 'map(select(.name != "area/app"))' &&
     SYNC_SUMMARY="" run_sync --file "$WORK/base.json"
 expect_writes "GITHUB_STEP_SUMMARY が無くても合わせ込む" 0 "POST $API"
@@ -760,7 +738,6 @@ check "GITHUB_REPOSITORY のリポジトリの名前が .. のときは gh を�
 SYNC_TOKEN="" run_sync --file "$WORK/base.json"
 check "GH_TOKEN が無いときは gh を呼ばずに64で終わる" 64 "環境変数 GH_TOKEN がありません"
 
-# --- gh の呼び出しの時間の上限 -----------------------------------------------------------
 # timeout を、引数を記録してから本物の timeout を呼ぶ偽物に置き換え、gh の呼び出しがすべて
 # 60秒の上限つきで呼ばれることを確かめる
 REAL_TIMEOUT=$(command -v timeout) || {
@@ -787,7 +764,6 @@ all_gh_calls_time_limited() {
 }
 expect "gh の呼び出しをすべて60秒で打ち切る" all_gh_calls_time_limited
 
-# --- リポジトリの labels.json で、今の GitHub のラベルを合わせる -----------------
 # 今の GitHub: 最初からある9個(bug など)と、そのほかのラベル(6個は色が大文字)
 cat >"$WORK/defaults.json" <<'JSON'
 [

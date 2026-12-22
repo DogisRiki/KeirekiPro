@@ -1,4 +1,3 @@
-# IAM Role for EventBridge Scheduler
 resource "aws_iam_role" "scheduler" {
   name = "${var.project_name}-scheduler-role"
 
@@ -60,11 +59,8 @@ resource "aws_iam_role_policy_attachment" "scheduler" {
   policy_arn = aws_iam_policy.scheduler.arn
 }
 
-# ============================================================
-# DB起動専用のスケジュールグループ
 # TargetErrorCount の次元は ScheduleGroup だけなので、
 # DB起動の失敗だけを数えられるよう rds_start をこのグループに分ける
-# ============================================================
 
 resource "aws_scheduler_schedule_group" "db_start" {
   name = "${var.project_name}-db-start"
@@ -73,10 +69,6 @@ resource "aws_scheduler_schedule_group" "db_start" {
     Name = "${var.project_name}-db-start"
   }
 }
-
-# ============================================================
-# 平日朝 7:50 (JST) - RDS起動 + ECS起動
-# ============================================================
 
 resource "aws_scheduler_schedule" "rds_start" {
   name        = "${var.project_name}-rds-start"
@@ -136,10 +128,6 @@ resource "aws_scheduler_schedule" "ecs_start" {
 
   state = "ENABLED"
 }
-
-# ============================================================
-# 平日夜 20:00 (JST) - ECS停止 + RDS停止
-# ============================================================
 
 resource "aws_scheduler_schedule" "ecs_stop" {
   name        = "${var.project_name}-ecs-stop"

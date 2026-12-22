@@ -22,7 +22,6 @@ CASE_HOOK=show_case
 
 mkdir -p "$WORK/bin"
 
-# --- gh のスタブ ---------------------------------------------------------------
 # 呼び出しの引数を $STUB_CALLS に1行ずつ記録する。
 # $STUB_DIR/page1.json、page2.json … を、名前の順に1つの配列にまとめて返す
 # (--paginate と --slurp を併せたときの gh と同じ形)。
@@ -78,7 +77,6 @@ reset_all() {
     export STUB_FAIL
 }
 
-# スクリプトを流し、終了コードを RC、標準出力を OUT、標準エラーを ERR に入れる
 run() {
     bash "$SCRIPT" "$@" >"$WORK/out.txt" 2>"$WORK/err.txt"
     RC=$?
@@ -86,14 +84,13 @@ run() {
     ERR=$(cat "$WORK/err.txt")
 }
 
-# 判定できた場合の確かめ。引数: 期待する標準出力 期待する判定
+# 引数: 期待する標準出力 期待する判定
 expect_verdict() {
     expect_eq "終了コード" "$RC" 0
     expect_eq "標準出力" "$OUT" "$1"
     expect_eq "標準エラーの判定" "$ERR" "Owner review verdict: $2"
 }
 
-# 判定不能の場合の確かめ
 expect_unknown() {
     expect_eq "終了コード" "$RC" 2
     expect_eq "標準出力が空" "$OUT" ""

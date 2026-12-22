@@ -12,7 +12,6 @@ import (
 	"time"
 )
 
-// decodeLines は、書かれたログを1行ずつ JSON として読む。
 func decodeLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	t.Helper()
 	var records []map[string]any
@@ -86,7 +85,6 @@ func TestHandler_ECSFieldNames(t *testing.T) {
 			t.Errorf("%s = %v (ある %t), want %v", path, got, ok, value)
 		}
 	}
-	// 点を含む名前は、平らなキーでなく入れ子のオブジェクトで書く
 	for key := range first {
 		if strings.Contains(key, ".") {
 			t.Errorf("平らなキー %q があります: %v", key, first)

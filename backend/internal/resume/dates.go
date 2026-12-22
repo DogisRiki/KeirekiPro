@@ -6,13 +6,12 @@ import (
 	"time"
 )
 
-// 年月と日付の書式である。画面の年月の入力欄と日付の入力欄が送る形にあたる。
+// 画面の年月の入力欄と日付の入力欄が送る形にあたる。
 const (
 	yearMonthLayout = "2006-01"
 	dateLayout      = "2006-01-02"
 )
 
-// errDateNotString は、年月と日付の欄の値が文字列でないことである。
 var errDateNotString = errors.New("年月と日付の欄の値は文字列で書く")
 
 // jsonYearMonth は、要求の本文の年月の欄である。

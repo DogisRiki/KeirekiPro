@@ -16,15 +16,12 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// testNow は、テストで決めた今の時刻である。
 var testNow = time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
 
-// fixedNow は、いつ呼んでも at を返す、今の時刻の関数を作る。
 func fixedNow(at time.Time) func() time.Time {
 	return func() time.Time { return at }
 }
 
-// fakeMailer は、送られたメールを記録し、答えを決められる偽の Mailer である。
 // answer が nil のときは、送った順の番号を付けたメッセージの ID を返す。
 type fakeMailer struct {
 	mu     sync.Mutex
@@ -50,7 +47,6 @@ func (f *fakeMailer) Sent() []Message {
 	return slices.Clone(f.sent)
 }
 
-// テストのための Catalog が足す、用途と差し込みの項目と3種類の条件の名前である。
 const (
 	testPurposeCode    = "test_purpose"
 	testPlaceholderKey = "メールアドレス"
@@ -59,8 +55,6 @@ const (
 	testFilterOptIn    = "test_opt_in"
 )
 
-// testCatalog は、DefaultCatalog() に、テストのための用途と差し込みの項目と、値を持たない条件、日付の値を持つ条件、
-// 選択肢の値を持つ条件を足した Catalog を返す。条件は、テストの Postgres をアプリの利用者で読んで利用者を絞る。
 func testCatalog() Catalog {
 	c := DefaultCatalog()
 	c.Purposes = append(c.Purposes, Purpose{Code: testPurposeCode, Label: "テストの用途"})
@@ -95,7 +89,6 @@ func testCatalog() Catalog {
 	return c
 }
 
-// queryUserIDs は、利用者の ID の列を返す SQL を、テストの Postgres でアプリの利用者として流す。
 func queryUserIDs(ctx context.Context, sql string, args ...any) ([]uuid.UUID, error) {
 	rows, err := testPool.Query(ctx, sql, args...)
 	if err != nil {
@@ -132,14 +125,12 @@ type userSpec struct {
 	CreatedAt time.Time
 }
 
-// testUser は、makeUser で作った利用者である。
 type testUser struct {
 	ID       uuid.UUID
 	Username string
 	Email    string
 }
 
-// makeUser は、spec の状態の利用者を、アプリの利用者でテストの Postgres に作る。
 // メールアドレスは、ほかのテストの行と重ならない値にする。
 func makeUser(t *testing.T, spec userSpec) testUser {
 	t.Helper()

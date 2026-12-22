@@ -16,10 +16,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// templateNameMaxLength は、テンプレートの名前の最大の文字の数である。
 const templateNameMaxLength = 50
 
-// テンプレートの入力の誤りと、見つからないときの文言である。
 const (
 	msgTemplateNameRequired  = "テンプレート名は入力必須です。"
 	msgTemplateNameTooLong   = "テンプレート名は50文字以内で入力してください。"
@@ -200,7 +198,6 @@ func templateWriteError(err error, action string) error {
 	return fmt.Errorf("テンプレートを%s: %w", action, err)
 }
 
-// templateNotFound は、テンプレートが見つからないときの 404 の *Error を返す。
 func templateNotFound() *Error {
 	return &Error{Status: 404, Message: msgTemplateNotFound, Errors: map[string][]string{}}
 }

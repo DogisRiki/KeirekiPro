@@ -31,7 +31,6 @@ OLD_HEAD="89abcdef0123456789abcdef0123456789abcdef"
 
 mkdir -p "$WORK/bin" "$WORK/npm" "$WORK/alerts"
 
-# --- gh のスタブ ---------------------------------------------------------------
 # 呼ばれた引数は $STUB_GH_CALLS に1行で記録する。
 # 比較の API: --jq の後ろに渡されたプログラムを実 jq で $STUB_COMPARE に適用する。
 #   STUB_GH_FAIL が設定されているときは、標準出力を空にして異常終了する
@@ -143,7 +142,6 @@ done
 jq -r "$prog" "${STUB_COMPARE:?}"
 STUB
 
-# --- curl のスタブ ---------------------------------------------------------------
 # npm: registry の URL の名前より後ろを <パス>.json として $STUB_NPM_DIR から探し、-o の先に写す。
 #   部品の文書(<名前>)、来歴(-/npm/v1/attestations/<名前>@<版>)、tgz(<名前>/-/<ファイル>.tgz)の
 #   どれも同じ形で探す。<パス>.code があればその HTTP の状態の番号を返す(000 は接続の失敗)。
@@ -392,14 +390,12 @@ check_record_json() {
     fi
 }
 
-# 流す場合ごとに、場合の名前を出し、偽の応答と記録を始めの状態に戻す
 start_case() {
     echo "--- $1 ---"
     reset_all
 }
 CASE_HOOK=start_case
 
-# --- 比較APIの応答(canned) ------------------------------------------------------
 entry() {
     printf '{"change_type":"%s","ecosystem":"%s","name":"%s","version":"%s","manifest":"backend/go.mod"}' \
         "$1" "$2" "$3" "$4"
@@ -506,7 +502,6 @@ GOMOD_INDEX_URL="https://gomod.invalid/index?since=${GOMOD_SINCE}&limit=2000"
 
 COMPARE_AXIOS="$(entry removed npm axios 1.12.0),$(entry added npm axios 1.12.1)"
 
-# 止めた部品の表の見出しの行
 BLOCKED_HEAD="| 部品 | 版 | 公開日時 | 止めた理由 | 入るようになる時刻 |"
 # 使い方: axios_row <止めた理由> [入るようになる時刻]。48時間前に公開した axios 1.12.1 の、止めた部品の表の行
 axios_row() {
@@ -704,8 +699,6 @@ if want prev_version; then
     check_out "追加された部品: npm lodash 4.17.22(前の版: なし)" "前の版は同じ名前の removed の部品のうち最も高い版になる(removed が無ければ、なし)"
     check_out "追加された部品: gomod github.com/example/lib 1.0.10(前の版: 1.0.9)" "前の版は同じ名前の removed の部品のうち最も高い版になる(gomod)"
 fi
-
-# --- 72時間待たずに入れる版の判定(結合テスト) -------------------------------------
 
 if want alerts_unreadable_young; then
     setup_eligible_axios
@@ -939,7 +932,6 @@ if want record_post_fail; then
     check_records 0 "記録のコメントを書けなかったら赤になる(記録が無い)"
 fi
 
-# --- gomod(Go のモジュール)の部品 ----------------------------------------------------
 COMPARE_GOTOOL="$(entry removed gomod github.com/Example/Tool 1.1.0),$(entry added gomod github.com/Example/Tool 1.2.0)"
 
 if want gomod_young; then
@@ -1003,8 +995,7 @@ if want gomod_malicious; then
     check_records 0 "gomod の部品が悪意のある部品なら赤になる(記録を書かない)"
 fi
 
-# --- PR を作る前の判定(COOLDOWN_MODE=predict) ---------------------------------------
-# 記録のコメントを読みも書きもせず、所有者の承認も確かめない。終わり方は、公開から72時間経っていない
+# COOLDOWN_MODE=predict は、記録のコメントを読みも書きもせず、所有者の承認も確かめない。終わり方は、公開から72時間経っていない
 # 版が無ければ0、PR の検査であれば承認を求める見込みなら3、赤にする見込みなら1、判定できなければ2
 
 if want predict_eligible; then

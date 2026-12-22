@@ -1,12 +1,10 @@
 import { useSyncExternalStore } from "react";
 
-/** 状態を書き換える関数。値か、今の状態から値を作る関数を受け取る。replace が true なら状態を置き換え、そうでなければ欄ごとに重ねる */
+/** replace が true なら状態を置き換え、そうでなければ欄ごとに重ねる */
 export type SetState<S> = (partial: Partial<S> | ((state: S) => Partial<S>), replace?: boolean) => void;
 
-/** 今の状態を返す関数 */
 export type GetState<S> = () => S;
 
-/** 状態が変わったときに呼ばれる関数。変わったあとの状態と前の状態を受け取る */
 type Listener<S> = (state: S, previousState: S) => void;
 
 /**
@@ -23,10 +21,6 @@ export interface Store<S> {
 
 const selectWhole = <S>(state: S) => state;
 
-/**
- * 状態の置き場を作る
- * @param initializer 状態を書き換える関数と今の状態を返す関数を受け取り、初めの状態を返す関数
- */
 export const createStore = <S extends object>(initializer: (set: SetState<S>, get: GetState<S>) => S): Store<S> => {
     const listeners = new Set<Listener<S>>();
     let state: S;
@@ -64,10 +58,10 @@ export const createStore = <S extends object>(initializer: (set: SetState<S>, ge
     return Object.assign(useStore, { getState, setState, subscribe });
 };
 
-/** ブラウザに保存する値の形の版。今と同じく 0 にする */
+/** ブラウザに保存する値の形の版 */
 const STORAGE_VERSION = 0;
 
-/** localStorage を返す。使えないとき(ブラウザが読むことを禁じているときなど)は undefined を返す */
+/** 使えないとき(ブラウザが読むことを禁じているときなど)は undefined を返す */
 const getLocalStorage = (): Storage | undefined => {
     try {
         return window.localStorage;
@@ -79,7 +73,6 @@ const getLocalStorage = (): Storage | undefined => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** 保存した値を読む。読めない値と版が違う値のときは undefined を返す */
 const readSaved = (name: string): Record<string, unknown> | undefined => {
     try {
         const raw = getLocalStorage()?.getItem(name);
@@ -92,7 +85,7 @@ const readSaved = (name: string): Record<string, unknown> | undefined => {
     }
 };
 
-/** 値を保存する。書けないとき(容量を超えたときなど)は保存せずに続ける */
+/** 書けないとき(容量を超えたときなど)は保存せずに続ける */
 const writeSaved = (name: string, state: unknown) => {
     try {
         getLocalStorage()?.setItem(name, JSON.stringify({ state, version: STORAGE_VERSION }));
@@ -104,7 +97,6 @@ const writeSaved = (name: string, state: unknown) => {
 /**
  * 同じブラウザのほかのタブが値を保存したときに動かす関数
  * @param saved ほかのタブが保存した値。読めないときは undefined
- * @param state このタブの今の状態
  * @param applyWithoutSaving このタブの状態だけを変える関数。ほかのタブの値を上書きしないように、localStorage には書かない
  */
 export type SavedElsewhereHandler<S> = (
@@ -116,11 +108,7 @@ export type SavedElsewhereHandler<S> = (
 /**
  * 状態の置き場を、ブラウザの localStorage に保存する形にする。
  * 呼んだときに保存した値を同期で読んで状態に重ね、そのあとは状態が変わるたびに pick の値を書く
- * @param name localStorage に書くときの名前
- * @param store 保存する状態の置き場
  * @param pick 状態から保存する欄を選ぶ関数。関数の欄は選ばない
- * @param onSavedElsewhere 同じブラウザのほかのタブが値を保存したときに動かす関数
- * @returns 渡した状態の置き場
  */
 export const persist = <S extends object, P>(
     name: string,

@@ -4,9 +4,6 @@ import { Navigate } from "react-router";
 import { paths } from "@/config/paths";
 import { SetEmailAndPasswordForm, UserState, useSetEmailAndPassword, useUserState } from "@/features/user";
 
-/**
- * メールアドレス+パスワード設定コンテナ
- */
 export const SetEmailAndPasswordContainer = () => {
     const [email, setEmail] = useState("");
     const [currentPassword, setCurrentPassword] = useState("");
@@ -21,7 +18,6 @@ export const SetEmailAndPasswordContainer = () => {
     // パスワードを持つアカウントが設定待ちのメールアドレスを置き換えるときは、今のパスワードを求める
     const showCurrentPasswordField = userState === UserState.PASSWORD_WITH_PROVIDER;
 
-    // EMAIL_WITH_PROVIDER / PROVIDER_ONLY / PASSWORD_WITH_PROVIDER 以外はアクセス不可
     if (
         userState !== UserState.EMAIL_WITH_PROVIDER &&
         userState !== UserState.PROVIDER_ONLY &&
@@ -30,11 +26,7 @@ export const SetEmailAndPasswordContainer = () => {
         return <Navigate to={paths.login} replace />;
     }
 
-    /**
-     * フォーム送信ハンドラ
-     */
     const handleSubmit = () => {
-        // メールアドレスの入力欄を出したときのみemailを、今のパスワードの入力欄を出したときのみcurrentPasswordを含める
         const payload = {
             ...(showEmailField ? { email } : {}),
             ...(showCurrentPasswordField ? { currentPassword } : {}),

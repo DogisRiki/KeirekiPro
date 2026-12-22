@@ -1,16 +1,16 @@
 name: Mutation Report
 
 # 週次のmutation testingレポート(レポートモード。PR必須ゲートにはしない)。
-# frontend も backend も、毎回すべてのコードを測る(#1316)。
+# frontend も backend も、毎回すべてのコードを測る。
 # スコア低下は月次監査(項目2)で確認する。比較の材料として、実行のたびに
-# スコアを台帳のIssue「メトリクス台帳: mutationスコア」に1行追記する(#334)。
+# スコアを台帳のIssue「メトリクス台帳: mutationスコア」に1行追記する。
 # 毎月最初の定期実行と手動の実行では、前に台帳にコメントした回との差と、main で最後にテストを
-# 実行した CI のカバレッジ(値と基準値)を台帳のIssueにコメントし、所有者にメンションする(#415)。
+# 実行した CI のカバレッジ(値と基準値)を台帳のIssueにコメントし、所有者にメンションする。
 # ほかの週の定期実行は追記だけで、コメントしない。良し悪しは判定しない。
 # backend か frontend を測れなかった回は、台帳に「取得できず」と書いたあと、
 # 失敗で終える。週次監査(audit-weekly.yaml の mutation-freshness)が、main の最新の
-# 実行が成功していないことを見つけ、Issue「週次監査: 逸脱あり」で所有者に知らせる(#1066)。
-# backend は、gremlins の make mutation-full で測る(#445)。
+# 実行が成功していないことを見つけ、Issue「週次監査: 逸脱あり」で所有者に知らせる。
+# backend は、gremlins の make mutation-full で測る。
 
 on:
   schedule:
@@ -27,8 +27,8 @@ env:
   STRYKER_SHARDS: '4'
 
 jobs:
-  # すべてのコードを1つのジョブで測ると、3時間半から6時間かかり、ジョブの上限(6時間)で打ち切られた回がある。
-  # そのため、対象のファイルを組に分け、並列のジョブで測る(#1316)。分け方は stryker-shards.sh の冒頭に書いた。
+  # すべてのコードを1つのジョブで測ると、3時間半から6時間かかり、ジョブの上限(6時間)で打ち切られることがある。
+  # そのため、対象のファイルを組に分け、並列のジョブで測る。分け方は stryker-shards.sh の冒頭に書いた。
   # 前回の結果は使わない。使っても時間は縮まらず、依存の更新などで古くなった結果が残るためである。
   # 組ごとの成果物 stryker-report-<組の番号> を、record-metrics が1つに合わせて台帳に記録する
   frontend-mutation:
@@ -39,7 +39,6 @@ jobs:
     permissions:
       contents: read
     strategy:
-      # 1つの組が落ちても、ほかの組の結果を残す
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
@@ -49,7 +48,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # pnpm と、署名を確かめた Node.js を入れ、frontend/ の依存を入れる(.github/actions/frontend-setup)
       - name: Setup frontend
         uses: $/.github/actions/frontend-setup
 
@@ -87,7 +85,7 @@ jobs:
   # (CI の backend-go の仕事と同じ)。
   backend-go-mutation:
     runs-on: ubuntu-latest
-    # 今までの最長は約90分
+    # かかる時間は、長くて約90分
     timeout-minutes: 240
     defaults:
       run:
@@ -106,7 +104,7 @@ jobs:
           cache-dependency-path: backend/go.sum
 
       # 測定は、変異ごとにコンパイルし直した結果を Go のビルドキャッシュに残していく。
-      # 全体では約15GBになり、ランナーのディスクを使い切るおそれがある(#1066)。
+      # 全体では約15GBになり、ランナーのディスクを使い切るおそれがある。
       # そこで、変異の無いコードのコンパイル結果を先に作り、そのあとにできたファイルを、
       # 測定の間、作られてから3分たったものから消す。
       # -trimpath は、gremlins が変異ごとに使う作業フォルダの場所が違っても、先に作った
@@ -143,8 +141,8 @@ jobs:
           if-no-files-found: ignore
 
   # スコアを台帳のIssueに1行追記する。レポートが無い側は「取得できず」と記録し、
-  # 測定が止まったことを台帳の上で見えるようにする(実例: #372)。
-  # 監査のワークフローは状態を持たない(audit-automation の要件6-3)ため、
+  # 測定が止まったことを台帳の上で見えるようにする。
+  # 監査のワークフローは状態を持たないため、
   # 記録は測定したこのワークフローが行う。
   #
   # 測定方式は、最初のステップが実行のきっかけと日付から決める。
@@ -265,7 +263,7 @@ jobs:
             "${RUNNER_TEMP}/gremlins-report/mutation-report.json"
 
       # 測れなかった側があれば失敗で終える。測定のステップは失敗しても続くため、
-      # ここで失敗にしないと、実行が成功で終わり、週次監査が気づけない(#1066)。
+      # ここで失敗にしないと、実行が成功で終わり、週次監査が気づけない。
       # 出力が無いときも、測れたとは言えないので失敗にする
       - name: Fail if not measured
         env:

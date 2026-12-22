@@ -98,7 +98,6 @@ func (e *Error) Error() string {
 	return e.Message
 }
 
-// errBusiness は、業務の決まりで断るときの 400 の誤りを作る。
 func errBusiness(message string) *Error {
 	return &Error{Status: 400, Message: message, Errors: map[string][]string{}}
 }
@@ -109,23 +108,18 @@ func errInvalidCredentials() *Error {
 	return errBusiness(MessageLoginFailed)
 }
 
-// errEmailNotVerified は、確認の済んでいないメールアドレスのときの 409 の誤りを作る。本文の kind には kind を書く。
 func errEmailNotVerified(kind EmailKind) *Error {
 	return &Error{Status: 409, Message: MessageEmailNotVerified, Errors: map[string][]string{}, Kind: kind}
 }
 
-// errInvalidInput は、入力の誤りのときの 400 の誤りを作る。本文の errors には、項目ごとの文言の束 fields を書く。
 func errInvalidInput(fields map[string][]string) *Error {
 	return &Error{Status: 400, Message: MessageInvalidInput, Errors: fields}
 }
 
-// errUnauthenticated は、ログインを続けるための値が無いか無効なときの 401 の誤りを作る。
 func errUnauthenticated() *Error {
 	return &Error{Status: 401, Message: MessageUnauthenticated, Errors: map[string][]string{}}
 }
 
-// errCredentialsNotFound は、操作の相手の利用者が居ないときの 401 の誤りを作る。
-// ClearSession を真にして、認証の受け口に Cookie を消させる。
 func errCredentialsNotFound(message string) *Error {
 	return &Error{Status: 401, Message: message, Errors: map[string][]string{}, ClearSession: true}
 }

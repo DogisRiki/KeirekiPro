@@ -17,8 +17,7 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-ci-tool-release-age.sh"
 . "$(dirname "$0")/lib-test.sh"
 N=0
 
-# --- 偽の gh と curl --------------------------------------------------------
-# どちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
+# 偽の gh と curl はどちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
 # 呼ばれた取り先を FAKE_LOG に1行ずつ書く。行の無い取り先には 404 を返す。
 
 mkdir -p "$WORK/bin"
@@ -131,7 +130,6 @@ entry() {
     printf '{"tool":"%s","version":"%s","signature":{"result":"%s","method":"x"}}' "$1" "$2" "$3"
 }
 
-# --- リモートの作り方 -------------------------------------------------------
 # 作業のリポジトリ $G/work の main に分かれ目のコミットを作り、head のブランチで
 # PR の変更をコミットする。両方を $G/remote.git に push し、head のブランチを
 # 履歴の深さ1で $G/head に取る。検査は $G/head の中で流す。
@@ -294,8 +292,6 @@ expect() {
 NOCHANGE="CI の道具の公開からの時間の検査: 3つの道具の版の変更はありません。"
 HEADER="| 道具 | 場所 | 版 | 公開日時 | 通る日時 | 結果 |"
 
-# --- 版を変えない PR ---------------------------------------------------------
-
 if want no_change; then
     new_repo
     base_commit
@@ -356,8 +352,6 @@ env:
     run
     expect "版の行より上に行を足しただけの PR で、版の変更としない" 0 out "$NOCHANGE" lines-log 1
 fi
-
-# --- 72時間経っていない版 ------------------------------------------------------
 
 if want ci_young; then
     new_repo
@@ -442,8 +436,6 @@ if want query_fail_and_young; then
         out "::error::開発環境の Node.js の版 24.2.0 を止めました: 公開から72時間経っていません。公開日時は 2026-11-03T00:00:00Z、検査が通るようになる日時は 2026-11-06T00:00:00Z です。その日時を過ぎてから、ジョブを Re-run してください"
 fi
 
-# --- 記録の例外 ---------------------------------------------------------------
-
 if want exception_ci; then
     new_repo
     base_commit
@@ -524,15 +516,12 @@ $(mark '{"schema":1,"entries":[{"tool":"node","version":"24.2.0"}]}')"
     run
     expect "形の違う記録の目印の行では例外を当てない(目印の行の形が違う)" 1 \
         summary "$STOP" out "$WARN" no-summary "記録の例外で通しました"
-    # 正しい記録だけなら通す
     drop_pr
     pr_body "$GOOD"
     run
     expect "形の正しい記録の目印の行だけなら例外を当てる" 0 \
         summary "| Trivy | CI | 0.61.0 | - | - | 記録の例外で通しました |" no-log "gh repos/aquasecurity"
 fi
-
-# --- PR を作る前の判定(COOLDOWN_MODE=predict)----------------------------------
 
 # 使い方: run_predict [<今の時刻>]。run と同じに流すが、COOLDOWN_MODE=predict を渡し、PR_NUMBER を渡さない
 run_predict() {
@@ -600,8 +589,6 @@ if want predict_mode_value; then
     expect "COOLDOWN_MODE が無いときは、今と同じに PR_NUMBER を求める" 2 lines-log 0
 fi
 
-# --- 読まないもの -------------------------------------------------------------
-
 if want no_author; then
     # 更新の PR と手で書き換えた PR を同じく調べるため、作者とブランチの名前を読まない
     if [ ! -f "$SCRIPT" ] || grep -nE 'user\.login|"user"|head\.ref|head_ref|HEAD_REF|GITHUB_ACTOR|github\.actor|\.author' "$SCRIPT" | grep -v '^[0-9]*: *#'; then
@@ -610,8 +597,6 @@ if want no_author; then
         pass "PR の作者とブランチの名前を読まない"
     fi
 fi
-
-# --- 調べられないとき -----------------------------------------------------------
 
 if want bad_args; then
     new_repo

@@ -19,12 +19,10 @@ import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMock
 
 const TOKEN = "verification-token";
 
-/** 確認の API の応答を1回分だけ決める */
 const mockVerifyResult = (result: VerifyEmailResponseResult, passwordResetToken: string | null = null) => {
     vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse({ result, passwordResetToken }));
 };
 
-/** 確認のリンクの画面を、トークンを付けた URL で出す */
 const renderVerifyEmail = (route = `${paths.email.verify}#${TOKEN}`) =>
     renderWithProviders(
         <Routes>
@@ -34,7 +32,6 @@ const renderVerifyEmail = (route = `${paths.email.verify}#${TOKEN}`) =>
         { route },
     );
 
-/** 登録の確認のリンクの画面が出す入力欄が空であることを確かめ、ユーザー名とパスワードを入れて送る */
 const submitRegistration = async (user: ReturnType<typeof renderVerifyEmail>["user"]) => {
     const username = await screen.findByRole("textbox", { name: /ユーザー名/ });
     const [password, confirmPassword] = screen.getAllByLabelText(/^パスワード/);
@@ -47,7 +44,6 @@ const submitRegistration = async (user: ReturnType<typeof renderVerifyEmail>["us
     await user.click(screen.getByRole("button", { name: "登録" }));
 };
 
-/** 押すたびに、確認のリンクの画面を作り直す親の部品 */
 const RemountingParent = () => {
     const [count, setCount] = useState(0);
     return (

@@ -38,7 +38,6 @@ type exportPDFSettingsInput struct {
 	TableHeaderColor *exportColorInput     `json:"tableHeaderColor"`
 }
 
-// exportFontSizesInput は、直す前の4つの文字の大きさである。
 type exportFontSizesInput struct {
 	Title          *float64 `json:"title"`
 	Date           *float64 `json:"date"`
@@ -52,7 +51,6 @@ type exportColorInput struct {
 	RGB *exportRGBInput `json:"rgb"`
 }
 
-// exportRGBInput は、直す前の赤と緑と青の値である。本文の鍵は r、g、b である。
 type exportRGBInput struct {
 	Red   *int `json:"r"`
 	Green *int `json:"g"`
@@ -73,7 +71,6 @@ const (
 
 var cssColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
-// defaultPDFSettings は、設定を付けない出力の既定の設定を返す。
 func defaultPDFSettings() pdfSettings {
 	return pdfSettings{
 		FontFamily:             cssFontSansJP,
@@ -118,7 +115,6 @@ func normalizePDFSettings(in exportPDFSettingsInput) (pdfSettings, error) {
 	return s, nil
 }
 
-// toCSSFontFamily は、本文のフォントの値を CSS のフォントの名前にする。決まった2つの値のほかは、ok を false にする。
 func toCSSFontFamily(font *string) (string, bool) {
 	if font == nil {
 		return "", false

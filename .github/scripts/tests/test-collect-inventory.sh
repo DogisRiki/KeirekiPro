@@ -23,7 +23,7 @@
 #   環境変数 INVENTORY_CHECK_REPO=1 のときだけ動かす。設定ファイルの書き誤り
 #   (場所や正規表現の誤り)を出荷前に見つけるためのもの。月1回の実行の自己
 #   テストでは動かさない。後で宣言の書き方が変わっても、表は「読み取れず」の
-#   欄つきで届けるため(要件2-6)。
+#   欄つきで届けるため。
 # =====================================================================
 set -uo pipefail
 
@@ -71,7 +71,6 @@ check_has() {
     fi
 }
 
-# --- 仮のリポジトリ ------------------------------------------------------------
 ROOT="$WORK/repo"
 mkdir -p "$ROOT/docker/frontend" "$ROOT/docker/terraform" "$ROOT/wf" "$ROOT/tf"
 
@@ -215,7 +214,6 @@ row_of() {
     inv_table_row "$record"
 }
 
-# ---------------------------------------------------------------------------
 echo "--- 設定ファイルの形 ---"
 
 inv_validate_targets "$REAL_TARGETS" >/dev/null 2>&1
@@ -235,7 +233,7 @@ got=$(jq -r '[.targets[] | select(.support == null) | .name] | join(",")' "$REAL
 check_eq "tflint,tflint の AWS 用ルールセット,checkov,Trivy,LocalStack" "$got" \
     "サポート期限の公表が無い対象は support が null(要件1-5)"
 
-# 本番の Valkey は ElastiCache Serverless で、主な版だけを major_engine_version に書く(#738)
+# 本番の Valkey は ElastiCache Serverless で、主な版だけを major_engine_version に書く
 got=$(jq -c '.targets[] | select(.name == "Valkey(本番)") | .support' "$REAL_TARGETS" 2>/dev/null)
 check_eq '{"type":"endoflife","product":"valkey","cycle_pattern":"^(?<cycle>[0-9]+)","newest_in_cycle":true}' "$got" \
     "Valkey(本番) は主な版から、その主な版の最も新しい系列の期限を引く"
@@ -296,7 +294,6 @@ check_rc 1 $? "形の違反: JSON として読めない"
 inv_validate_targets "$WORK/none.json" >/dev/null 2>&1
 check_rc 1 $? "形の違反: ファイルが無い"
 
-# ---------------------------------------------------------------------------
 echo "--- 宣言の読み取り ---"
 
 got=$(inv_read_target "$ROOT" "$(target_of "Node.js")" | jq -c '.used')
@@ -326,7 +323,6 @@ check_eq "Node.js" "$got" "読み取りの結果に対象の名前を持つ"
 got=$(inv_read_target "$ROOT" '{"name": "先頭", "declarations": [{"files": ["wf/c.yaml"], "pattern": "(?<version>a)"}], "support": null}' | jq -c '.used')
 check_eq '[{"file":"wf/c.yaml","line":1,"version":"a"}]' "$got" "ファイルの先頭の版を1行目として数える"
 
-# ---------------------------------------------------------------------------
 echo "--- 表の行 ---"
 
 got=$(inv_table_header)
@@ -345,14 +341,12 @@ got=$(row_of "tflint" '["v0.64.0"]' 'null')
 check_eq '| tflint | 読み取れず(missing/Dockerfile)<br>読み取れず(wf/nomatch.txt)<br>読み取れず(wf/a.yaml) | v0.64.0 | 公表なし | 公表なし | 公表なし |' \
     "$got" "読めない場所は「読み取れず」と場所を出し、公表の無い3列は「公表なし」(要件1-5・2-6)"
 
-# 読める場所と読めない場所が混ざるとき
 mixed=$(jq -c '.targets[0] | .declarations += [{"files": ["missing/a.yaml"], "pattern": "x(?<version>y)"}]' "$WORK/targets.json")
 record=$(inv_read_target "$ROOT" "$mixed" | jq -c '. + {latest: "26.1.0", support: {deadline: "24: 2028-04-30", eol: "24: いいえ", latest_cycle: "26"}}')
 got=$(inv_table_row "$record")
 check_eq '| Node.js | 24.21.0(docker/frontend/Dockerfile:1)<br>24.16.0(wf/a.yaml:3 ほか2か所)<br>22.1.0(wf/c.yaml:5)<br>読み取れず(missing/a.yaml) | 26.1.0 | 24: 2028-04-30 | 24: いいえ | 26 |' \
     "$got" "読める場所の版に続けて、読めない場所を「読み取れず」で出す(要件2-6)"
 
-# 「公表なし」は設定ファイルの support が null の対象だけに出す
 got=$(inv_read_target "$ROOT" "$(target_of "tflint")" | jq -c '.support_published')
 check_eq "false" "$got" "support が null の対象は、公表が無いものとして読む"
 got=$(inv_read_target "$ROOT" "$(target_of "Node.js")" | jq -c '.support_published')
@@ -367,7 +361,6 @@ record=$(inv_read_target "$ROOT" "$(target_of "Node.js")" | jq -c '. + {latest: 
 inv_table_row "$record" >/dev/null 2>&1
 check_rc 1 $? "公表がある対象で3列のどれかが欠けた記録は失敗にする"
 
-# 表に入れる値から | と改行を除く
 got=$(row_of "区切り|を含む" '"v1|2\r\nx"' '{"deadline": ["a|b"], "eol": "は\nい", "latest_cycle": "|"}')
 check_eq '| 区切りを含む | 1.0evil(wf/pipe.txt:1) | v12x | ab | はい |  |' \
     "$got" "表に入れる値から | と改行を取り除く(表の崩れを防ぐ)"
@@ -385,7 +378,7 @@ record=$(inv_read_target "$ROOT" "$(target_of "tflint")")
 inv_table_row "$record" >/dev/null 2>&1
 check_rc 1 $? "最新のリリースの欄が無い記録は失敗にする(公表が無い対象)"
 
-# 良し悪しの記号を付けない(食い違いのある Node.js の行と「読み取れず」の行で確かめる)
+# 食い違いのある Node.js の行と「読み取れず」の行で確かめる
 rows="$(row_of "Node.js" '"26.1.0"' '{"deadline": "24: 2028-04-30", "eol": "24: はい", "latest_cycle": "26"}')
 $(row_of "tflint" '"v0.64.0"' 'null')"
 if grep -qE '⚠|❌|✅|✔|✖|:warning:|:x:|:white_check_mark:|要対応|古い|OK|NG' <<<"$rows"; then
@@ -394,7 +387,6 @@ else
     pass "良し悪しの記号や判定の言葉を付けない(要件1-7)"
 fi
 
-# ---------------------------------------------------------------------------
 echo "--- 版から系列を取り出す ---"
 
 # 使い方: check_cycle <cycle_pattern> <版> <期待する系列>
@@ -415,7 +407,6 @@ check_rc 1 $? "系列を取り出せない版は失敗にする"
 inv_cycle_of '(?<cycle>[0-9]' '21' >/dev/null 2>&1
 check_rc 1 $? "系列の正規表現の誤りは失敗にする"
 
-# ---------------------------------------------------------------------------
 echo "--- 外部の取得元(偽の curl と gh) ---"
 
 # 偽の curl と gh を PATH の先頭に置く。応答は $STUB_RESP の下のファイルで決める。
@@ -528,7 +519,6 @@ eol() {
         "$1" "$1" "$4" "$2" "$3" "$5"
 }
 
-# 仮のリポジトリに、取得元ごとの対象の宣言を足す
 printf 'checkov==3.2.0\n' >"$ROOT/wf/requirements.txt"
 printf 'FROM localstack/localstack:2026.8.3@sha256:2222\n' >"$ROOT/wf/localstack"
 printf 'v: 24-bookworm-slim\nv: abc\n' >"$ROOT/wf/node.txt"
@@ -544,7 +534,6 @@ T_TOOL=$(jq -n -c --arg p "$TOOL_PATTERN" \
     '{name: "Example Tool", declarations: [{files: ["wf/tool.yml"], pattern: $p}], latest: {type: "npm", package: "@example/tool"}, support: null}')
 NODE_ROW_USED='24.21.0(docker/frontend/Dockerfile:1)<br>24.16.0(wf/a.yaml:3 ほか2か所)<br>22.1.0(wf/c.yaml:5)'
 
-# --- endoflife.date ---
 reset_stub
 resp products_nodejs_releases_24 200 "$(eol 24 false '"2028-04-30"' true 24.21.0)"
 resp products_nodejs_releases_22 200 "$(eol 22 true '"2027-04-30"' true 22.22.0)"
@@ -559,7 +548,6 @@ check_eq "1" "$(calls_of "/products/nodejs/releases/latest")" "最新の系列�
 check_eq "https://eol.invalid/products/nodejs/releases/latest" \
     "$(grep -oE 'https://eol\.invalid/[^ ]*latest' "$WORK/calls.log")" "接続先を ENDOFLIFE_BASE で差し替えられる"
 
-# 使っている版から系列が複数できる(Terraform の 1.16 と 1.9)。eolFrom が null は「未定」
 reset_stub
 resp products_terraform_releases_1.16 200 "$(eol 1.16 false null false 1.16.4)"
 resp products_terraform_releases_1.9 200 "$(eol 1.9 true '"2025-02-27"' false 1.9.8)"
@@ -569,7 +557,6 @@ check_eq '| Terraform | 1.16.4(docker/terraform/Dockerfile:3)<br>1.9.0(wf/plan.y
     "$got" "系列が複数できたときは系列ごとに問い合わせ、eolFrom が null の期限は「未定」にする(要件1-4)"
 check_eq "1" "$(calls_of "/products/terraform/releases/1.9")" "2つ目の系列(1.9)も問い合わせる"
 
-# 最新の系列が LTS なら「(LTS ではない)」を付けない
 reset_stub
 resp products_nodejs_releases_24 200 "$(eol 24 false '"2028-04-30"' true 24.21.0)"
 resp products_nodejs_releases_22 200 "$(eol 22 false '"2027-04-30"' true 22.22.0)"
@@ -594,7 +581,6 @@ check_eq "1" "$(grep -c 'https://eol\.invalid/products/valkey$' "$WORK/calls.log
 check_eq "1" "$(calls_of "/products/valkey/releases/8.10")" "newest_in_cycle: 選んだ系列の期限を問い合わせる"
 check_eq "0" "$(grep -c '/products/valkey/releases/8$' "$WORK/calls.log")" "newest_in_cycle: 主な版のままでは問い合わせない"
 
-# newest_in_cycle を付けない対象は、系列の一覧を問い合わせない
 reset_stub
 resp products_terraform_releases_1.16 200 "$(eol 1.16 false null false 1.16.4)"
 resp products_terraform_releases_1.9 200 "$(eol 1.9 true '"2025-02-27"' false 1.9.8)"
@@ -602,7 +588,6 @@ resp products_terraform_releases_latest 200 "$(eol 1.16 false null false 1.16.4)
 collected "$(target_of "Terraform")" >/dev/null
 check_eq "0" "$(grep -c 'https://eol\.invalid/products/terraform$' "$WORK/calls.log")" "newest_in_cycle が無い対象は系列の一覧を問い合わせない"
 
-# 系列の一覧を取得できない: 期限と期限切れを「取得できず」にし、理由を書く
 reset_stub
 resp products_valkey 500 '{"error":"x"}'
 resp products_valkey_releases_latest 200 "$(eol 9.1 false '"2031-05-19"' false 9.1.3)"
@@ -613,7 +598,6 @@ check_eq '| Valkey(本番) | 8(tf/elasticache/main.tf:7) | 9.1.3 | 8: 取得で�
 check_eq '["Valkey(本番) の 8 系列のサポート期限と期限切れ: 系列の一覧: HTTP 500"]' "$(jq -c '.failures' <<<"$record")" \
     "newest_in_cycle: 系列の一覧が 500: 理由を書く"
 
-# 系列の一覧に当てはまる系列が無い
 reset_stub
 resp products_valkey 200 '{"result":{"releases":[{"name":"9.1"},{"name":"80.1"}]}}'
 resp products_valkey_releases_latest 200 "$(eol 9.1 false '"2031-05-19"' false 9.1.3)"
@@ -621,7 +605,6 @@ record=$(collected "$T_VALKEY_PROD")
 check_eq '["Valkey(本番) の 8 系列のサポート期限と期限切れ: 系列の一覧: 系列の一覧に 8 で始まる系列が無い"]' \
     "$(jq -c '.failures' <<<"$record")" "newest_in_cycle: 当てはまる系列が無ければ理由を書く"
 
-# 系列の一覧の形が違う
 reset_stub
 resp products_valkey 200 '{"result":{"name":"valkey"}}'
 resp products_valkey_releases_latest 200 "$(eol 9.1 false '"2031-05-19"' false 9.1.3)"
@@ -629,7 +612,6 @@ record=$(collected "$T_VALKEY_PROD")
 check_eq '["Valkey(本番) の 8 系列のサポート期限と期限切れ: 系列の一覧: 形式が想定と違う(.result.releases が無い)"]' \
     "$(jq -c '.failures' <<<"$record")" "newest_in_cycle: 一覧に releases が無ければ理由を書く"
 
-# --- GitHub のリリース ---
 reset_stub
 resp gh_repos_terraform-linters_tflint_releases_latest 200 '{"tag_name":"v0.64.0","name":"v0.64.0","published_at":"2026-09-01T00:00:00Z"}'
 got=$(collected_row "$(target_of "tflint")")
@@ -638,7 +620,6 @@ check_eq '| tflint | 読み取れず(missing/Dockerfile)<br>読み取れず(wf/n
 check_eq "1" "$(grep -cxF 'gh api repos/terraform-linters/tflint/releases/latest' "$WORK/calls.log")" "GitHub のリリースは gh api で問い合わせる"
 check_eq "0" "$(grep -c '^curl' "$WORK/calls.log")" "サポート期限の公表が無い対象では endoflife.date に問い合わせない"
 
-# --- PyPI ---
 reset_stub
 resp pypi_checkov_json 200 '{"info":{"name":"checkov","version":"3.3.20"},"releases":{}}'
 got=$(collected_row "$T_CHECKOV")
@@ -646,7 +627,6 @@ check_eq '| checkov | 3.2.0(wf/requirements.txt:1) | 3.3.20 | 公表なし | 公
     "$got" "PyPI: info.version を最新のリリースにする(要件1-3)"
 check_eq "1" "$(calls_of "https://pypi.invalid/pypi/checkov/json")" "接続先を PYPI_BASE で差し替えられる"
 
-# --- npm ---
 reset_stub
 resp @example%2ftool_latest 200 '{"name":"@example/tool","version":"0.166.0","dist":{"tarball":"x"}}'
 got=$(collected_row "$T_TOOL")
@@ -668,14 +648,12 @@ record=$(collected "$T_TOOL")
 check_eq "取得できず" "$(jq -r '.latest' <<<"$record")" "キーが無い(npm の version): 「取得できず」にする"
 check_has "形式が想定と違う" "$(jq -r '.failures[0]' <<<"$record")" "キーが無い(npm の version): 理由を「形式が想定と違う」にする"
 
-# マージのあとの表に新しい版が載る(要件7-2)
 cp "$ROOT/wf/tool.yml" "$WORK/tool.yml.orig"
 sed 's/0\.147\.0/0.166.0/' "$WORK/tool.yml.orig" >"$ROOT/wf/tool.yml"
 got=$(inv_read_target "$ROOT" "$T_TOOL" | jq -r '[.used[].version] | join(",")')
 check_eq "0.166.0" "$got" "宣言のファイルの版を書き換えると、使っている版が書き換えた版になる(要件7-2)"
 cp "$WORK/tool.yml.orig" "$ROOT/wf/tool.yml"
 
-# --- Docker Hub ---
 reset_stub
 resp v2_namespaces_localstack_repositories_localstack_tags 200 \
     '{"count":12,"next":null,"previous":null,"results":[{"name":"latest"},{"name":"2026.11.0-arm64"},{"name":"2026.11.0-amd64"},{"name":"2026.11"},{"name":"2026.10.0"},{"name":"2026.10"},{"name":"2026.9.1"},{"name":"2026.9.1-arm64"},{"name":"2026.09.1"},{"name":"stable"},{"name":"2026.8.10"},{"name":"2026.11.0-bigdata"}]}'
@@ -684,15 +662,12 @@ check_eq '| LocalStack | 2026.8.3(wf/localstack:1) | 2026.10.0 | 公表なし | 
     "$got" "Docker Hub: tag_pattern に一致するタグの最大の版を最新にする(-arm64 などと別名を除き、版として比べる)"
 check_eq "1" "$(calls_of "https://hub.invalid/v2/namespaces/localstack/repositories/localstack/tags?page_size=100&ordering=last_updated")" \
     "Docker Hub のタグは DOCKERHUB_BASE の namespaces/.../tags に page_size=100 と ordering=last_updated で問い合わせる"
-# 別名(月の先頭が0)は、版として大きくても選ばない
 reset_stub
 resp v2_namespaces_localstack_repositories_localstack_tags 200 \
     '{"results":[{"name":"2026.08.4"},{"name":"2026.08.4-arm64"},{"name":"2026.8.3"},{"name":"2026.8.3-arm64"},{"name":"latest"}]}'
 got=$(collected "$T_LOCALSTACK" | jq -r '.latest')
 check_eq "2026.8.3" "$got" "Docker Hub: 月の先頭が0の別名(2026.08.4)は選ばない"
 
-# --- 取得の失敗 ---
-# 使っている系列の1つが 500: その系列だけ「取得できず」
 reset_stub
 resp products_nodejs_releases_24 200 "$(eol 24 false '"2028-04-30"' true 24.21.0)"
 resp products_nodejs_releases_22 500 '{"error":"internal"}'
@@ -704,7 +679,6 @@ check_eq "| Node.js | ${NODE_ROW_USED} | 26.10.0 | 24: 2028-04-30<br>22: 取得�
 check_eq '["Node.js の 22 系列のサポート期限と期限切れ: HTTP 500"]' "$(jq -c '.failures' <<<"$record")" \
     "500: 理由に対象・欄・状態コードを書く"
 
-# 最新の系列が 404(本文は HTML): 最新のリリースと最新の系列が「取得できず」
 reset_stub
 resp products_nodejs_releases_24 200 "$(eol 24 false '"2028-04-30"' true 24.21.0)"
 resp products_nodejs_releases_22 200 "$(eol 22 false '"2027-04-30"' true 22.22.0)"
@@ -715,7 +689,6 @@ check_eq "| Node.js | ${NODE_ROW_USED} | 取得できず | 24: 2028-04-30<br>22:
 check_eq '["Node.js の最新のリリース: HTTP 404","Node.js の最新の系列: HTTP 404"]' "$(jq -c '.failures' <<<"$record")" \
     "404: 最新のリリースと最新の系列の理由を1つずつ書く"
 
-# 429
 reset_stub
 resp pypi_checkov_json 429 '{"message":"Too Many Requests"}'
 record=$(collected "$T_CHECKOV")
@@ -723,14 +696,12 @@ check_eq '| checkov | 3.2.0(wf/requirements.txt:1) | 取得できず | 公表な
     "$(inv_table_row "$record")" "429: 最新のリリースを「取得できず」にする"
 check_eq '["checkov の最新のリリース: HTTP 429"]' "$(jq -c '.failures' <<<"$record")" "429: 理由に状態コードを書く"
 
-# タイムアウト(応答が無い)
 reset_stub
 resp pypi_checkov_json 000 ''
 record=$(collected "$T_CHECKOV")
 check_eq "取得できず" "$(jq -r '.latest' <<<"$record")" "タイムアウト: 最新のリリースを「取得できず」にする"
 check_has "curl の終了コード 28" "$(jq -r '.failures[0]' <<<"$record")" "タイムアウト: 理由に curl の終了コードを書く"
 
-# 不正な JSON(200 でも読めない)
 reset_stub
 resp pypi_checkov_json 200 '{"info": {"version": '
 record=$(collected "$T_CHECKOV")
@@ -738,7 +709,6 @@ check_eq "取得できず" "$(jq -r '.latest' <<<"$record")" "不正な JSON: �
 check_eq '["checkov の最新のリリース: 形式が想定と違う(JSON として読めない)"]' "$(jq -c '.failures' <<<"$record")" \
     "不正な JSON: 理由を「形式が想定と違う」にする"
 
-# 200 で HTML の本文
 reset_stub
 resp products_nodejs_releases_24 200 '<!DOCTYPE html><html><body>maintenance</body></html>'
 resp products_nodejs_releases_22 200 "$(eol 22 false '"2027-04-30"' true 22.22.0)"
@@ -748,7 +718,6 @@ check_eq "24: 取得できず,22: 2027-04-30" "$(jq -r '.support.deadline | join
     "200 で HTML の本文: その系列だけを「取得できず」にする"
 check_has "JSON として読めない" "$(jq -r '.failures[0]' <<<"$record")" "200 で HTML の本文: 理由を書く"
 
-# 期待のキーが無い
 reset_stub
 resp pypi_checkov_json 200 '{"info":{"name":"checkov"}}'
 record=$(collected "$T_CHECKOV")
@@ -774,7 +743,6 @@ check_eq "26.10.0" "$(jq -r '.latest' <<<"$record")" "最新の系列の isLts �
 check_eq "取得できず" "$(jq -r '.support.latest_cycle | if type == "array" then join(",") else . end' <<<"$record")" \
     "キーが無い(endoflife.date の isLts): 最新の系列を「取得できず」にする"
 
-# GitHub のリリースの失敗
 reset_stub
 record=$(collected "$(target_of "tflint")")
 check_eq "取得できず" "$(jq -r '.latest' <<<"$record")" "GitHub のリリースが 404: 「取得できず」にする"
@@ -785,7 +753,6 @@ record=$(collected "$(target_of "tflint")")
 check_eq "取得できず" "$(jq -r '.latest' <<<"$record")" "GitHub のリリースに tag_name が無い: 「取得できず」にする"
 check_has "形式が想定と違う" "$(jq -r '.failures[0]' <<<"$record")" "GitHub のリリースに tag_name が無い: 理由を書く"
 
-# Docker Hub の失敗
 reset_stub
 resp v2_namespaces_localstack_repositories_localstack_tags 200 '{"results":[{"name":"latest"},{"name":"2026.08.4"},{"name":"2026.8.3-arm64"}]}'
 record=$(collected "$T_LOCALSTACK")
@@ -797,7 +764,6 @@ record=$(collected "$T_LOCALSTACK")
 check_eq "取得できず" "$(jq -r '.latest' <<<"$record")" "Docker Hub の応答に results が無い: 「取得できず」にする"
 check_has "形式が想定と違う" "$(jq -r '.failures[0]' <<<"$record")" "Docker Hub の応答に results が無い: 理由を書く"
 
-# 系列を決められない版
 reset_stub
 resp products_nodejs_releases_24 200 "$(eol 24 false '"2028-04-30"' true 24.11.0)"
 resp products_nodejs_releases_latest 200 "$(eol 26 false '"2029-04-30"' true 26.1.0)"
@@ -815,14 +781,12 @@ check_eq '| 版なし | 読み取れず(missing/Dockerfile) | 26.10.0 | 取得�
     "$got" "使っている版が1つも読めないときは、期限と期限切れを「取得できず」にする"
 check_eq "1" "$(jq '.failures | length' <<<"$record")" "使っている版が1つも読めない: 理由を書く"
 
-# 外部の値の | と改行は表に入れる前に取り除く
 reset_stub
 resp pypi_checkov_json 200 '{"info":{"version":"3.3|<b>x</b>\ny"}}'
 got=$(collected_row "$T_CHECKOV")
 check_eq '| checkov | 3.2.0(wf/requirements.txt:1) | 3.3<b>x</b>y | 公表なし | 公表なし | 公表なし |' \
     "$got" "外部の値から | と改行を取り除いて表に入れる"
 
-# --- 表の組み立て(全ての対象) ---
 # Node.js は取得でき、他の対象は取得の失敗(500・429・不正な JSON・404)を含む
 reset_stub
 resp products_nodejs_releases_24 200 "$(eol 24 false '"2028-04-30"' true 24.21.0)"
@@ -853,14 +817,12 @@ check_has "- 区切りを含む の 1 系列のサポート期限と期限切れ
 bad=$(printf '%s\n' "$report" | sed -n '/^取得できなかった欄の理由:$/,$p' | tail -n +2 | grep -cv '^- ')
 check_eq "0" "$bad" "理由は1件1行の箇条書き"
 
-# 全て取得できたときは、理由の見出しを出さない
 reset_stub
 resp gh_repos_terraform-linters_tflint_releases_latest 200 '{"tag_name":"v0.64.0"}'
 jq '{targets: [.targets[] | select(.name == "tflint")]}' "$WORK/targets.json" >"$WORK/one.json"
 report=$(inv_build_table "$ROOT" "$WORK/one.json")
 check_eq "3" "$(printf '%s\n' "$report" | grep -c .)" "全て取得できたときは表だけを出す"
 
-# --- 認証ヘッダ ---
 # ここまでの全ての curl の呼び出しを記録し直して確かめる(上の表の組み立てで全種類を通る)
 reset_stub
 inv_build_table "$ROOT" "$WORK/targets.json" >/dev/null 2>&1
@@ -885,7 +847,6 @@ fi
 check_eq "0" "$(printf '%s\n' "$curl_calls" | awk '!/ -sS / || !/ --max-time 20 /' | grep -c .)" "curl は全て -sS --max-time 20 で呼ぶ"
 check_eq "0" "$(printf '%s\n' "$curl_calls" | grep -cvE ' https://(eol|pypi|npm|hub)\.invalid/')" "curl の接続先は差し替えた取得元だけ"
 
-# ---------------------------------------------------------------------------
 echo "--- 実行の全体(台帳へのコメントと終了コード) ---"
 
 # スクリプトとライブラリを仮のリポジトリの .github/scripts に写し、別のディレクトリ
@@ -971,7 +932,6 @@ fi
 STUB
 chmod +x "$WORK/mainbin/gh"
 
-# 応答の名前
 R_LEDGER_LIST="gh_repos_owner_repo_issues_state_all_per_page_100"
 
 # 呼び出しの記録と写した本文を空にし、台帳のIssue(#7)がある状態にする。
@@ -985,7 +945,6 @@ reset_main() {
     resp gh_repos_owner_repo_issues_7_assignees 200 '{"number":7,"assignees":[{"login":"owner"}]}'
     resp gh_repos_owner_repo_issues_100_assignees 200 '{"number":100,"assignees":[{"login":"owner"}]}'
 }
-# 外部の取得元が全て答える状態にする
 ok_externals() {
     resp products_nodejs_releases_24 200 "$(eol 24 false '"2028-04-30"' true 24.21.0)"
     resp products_nodejs_releases_22 200 "$(eol 22 false '"2027-04-30"' true 22.22.0)"
@@ -1029,13 +988,12 @@ line_before() {
     fi
     sed -n "$(($1 - 1))p" "$2"
 }
-# 台帳の操作と読み取り以外の gh の呼び出しの回数(要件6-3)
+# 台帳の操作と読み取り以外の gh の呼び出しの回数
 other_gh_calls() {
     grep '^gh ' "$WORK/calls.log" |
         grep -cvE '^gh (api (repos/[^ ]+/releases/latest|--paginate repos/owner/repo/issues\?[^ ]+|-X POST repos/owner/repo/issues/[0-9]+/assignees -f assignees\[\]=owner)|issue create --repo owner/repo |issue comment [0-9]+ --repo owner/repo )'
 }
 
-# --- 台帳がある ---
 reset_main
 ok_externals
 run_main "$WORK/main-targets.json"
@@ -1071,7 +1029,6 @@ check_eq "" "$(line_before "$link_at" "$COMMENT")" "表と実行へのリンク�
 check_eq "0" "$(other_gh_calls)" "gh の呼び出しは読み取りと台帳の操作だけ(要件6-3)"
 check_eq "0" "$(grep '^curl ' "$WORK/calls.log" | grep -c 'stub-token')" "実行の全体でも curl に認証情報を渡さない(要件6-1)"
 
-# --- 台帳のIssueが無い ---
 reset_main
 ok_externals
 resp "$R_LEDGER_LIST" 200 "[{\"number\": 3, \"title\": \"別のIssue\"}, {\"number\": 4, \"title\": \"${LEDGER_TITLE}(旧)\"}, {\"number\": 5, \"title\": \"${LEDGER_TITLE}\", \"pull_request\": {}}]"
@@ -1087,7 +1044,6 @@ check_eq "1" "$(gh_calls '^gh issue comment 100 ')" "作った台帳のIssue(#10
 check_eq "0" "$(gh_calls '^gh issue comment (3|4|5) ')" "タイトルが違うIssueと PR にはコメントしない(要件6-4)"
 check_eq "0" "$(other_gh_calls)" "台帳を作るときも、gh の呼び出しは読み取りと台帳の操作だけ(要件6-3)"
 
-# --- 外部の取得元が全て失敗する ---
 reset_main
 run_main "$WORK/main-targets.json"
 check_rc 0 "$MAIN_EXIT" "外部の取得元が全て失敗しても、台帳に書けたら終了コード 0(要件2-8)"
@@ -1105,7 +1061,6 @@ fi
 check_eq "" "$(line_before "$link_at" "$COMMENT")" "理由の箇条書きと実行へのリンクの間に空行を置く(箇条書きに続けない)"
 check_has "- tflint の最新のリリース: HTTP 404" "$(cat "$COMMENT" 2>/dev/null)" "取得できなかった理由をコメントに載せる"
 
-# --- 台帳に書けない ---
 reset_main
 ok_externals
 export STUB_FAIL_ON=comment
@@ -1125,7 +1080,6 @@ run_main "$WORK/main-targets.json"
 check_rc 2 "$MAIN_EXIT" "台帳を探せなかったら終了コード 2(要件2-7)"
 check_eq "0" "$(gh_calls '^gh (issue create|issue comment|label create) ')" "台帳を探せなかったときは作らず、コメントもしない"
 
-# --- 環境変数の不足 ---
 for v in GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_SERVER_URL GITHUB_RUN_ID; do
     reset_main
     ok_externals
@@ -1135,7 +1089,6 @@ for v in GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_SERVER_URL GI
     check_eq "0" "$(grep -cE '^(gh|curl) ' "$WORK/calls.log")" "環境変数 ${v} が無いときは gh も curl も呼ばない"
 done
 
-# --- 引数と設定ファイルの誤り ---
 reset_main
 run_main
 check_rc 2 "$MAIN_EXIT" "引数が無いと終了コード 2"
@@ -1151,7 +1104,6 @@ run_main "$WORK/main-bad.json"
 check_rc 2 "$MAIN_EXIT" "設定ファイルの形が違うと終了コード 2"
 check_eq "0" "$(grep -cE '^(gh|curl) ' "$WORK/calls.log")" "設定ファイルの形が違うときは gh も curl も呼ばない"
 
-# ---------------------------------------------------------------------------
 if [ "${INVENTORY_CHECK_REPO:-}" = "1" ]; then
     echo "--- 今のリポジトリの宣言(INVENTORY_CHECK_REPO=1) ---"
     while IFS= read -r target; do

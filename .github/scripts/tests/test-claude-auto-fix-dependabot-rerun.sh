@@ -38,7 +38,7 @@ SHA1=1111111111111111111111111111111111111111
 SHA2=2222222222222222222222222222222222222222
 SHA3=3333333333333333333333333333333333333333
 
-# --- 偽の gh ----------------------------------------------------------------------------
+# 偽の gh
 # api: 呼ばれた先に合う FX のファイルを返す。--slurp があれば、ファイルを1ページの配列で包む。
 #   repos/owner/repo/commits/<SHA>/check-runs...   FX/checkruns-<SHA>.json(無ければ失敗する)
 #   repos/owner/repo/actions/runs?head_sha=<SHA>... FX/wfruns-<SHA>.json(無ければ実行の無い一覧)
@@ -99,8 +99,6 @@ EOF
 chmod +x "$BIN/git"
 export PATH="$BIN:$PATH"
 
-# --- 補助の関数 -------------------------------------------------------------------------
-# 場合ごとに、偽の GitHub を空にする
 # 前の場合の偽の gh の呼び出しの記録は、ALL_LOG に足してから消す(forbidden の場合が、すべての場合の記録を読む)
 reset() {
     [ ! -f "$FAKE_LOG" ] || cat "$FAKE_LOG" >>"$ALL_LOG"
@@ -179,7 +177,7 @@ has_note() {
         ng "$1(notes: $(field "$2" '.notes | join(" / ")'))"
     fi
 }
-# 出力のどの行も、設計の呼び出し方の欄が決めた書式で、止まった PR の一覧と同じ数だけあることを確かめる
+# 出力のどの行も、決まった書式で、止まった PR の一覧と同じ数だけあることを確かめる
 check_lines() {
     local want_n bad
     want_n=$(jq 'length' "$WORK/stuck.json")
@@ -201,8 +199,6 @@ no_write() {
     fi
 }
 
-# --- 場合 -------------------------------------------------------------------------------
-# 引数か環境変数が足りなければ2で終わる
 if want args; then
     echo "== args"
     reset
@@ -235,7 +231,6 @@ if want args; then
     if [ -s "$FAKE_LOG" ]; then ng "引数か環境の誤りでは GitHub を読まない"; else ok "引数か環境の誤りでは GitHub を読まない"; fi
 fi
 
-# 動いている検査の記録があれば wait を返し、動かし直しの API を呼ばない
 if want wait_running; then
     echo "== wait_running"
     reset
@@ -255,7 +250,6 @@ if want wait_running; then
     check_lines
 fi
 
-# 検査の記録が無い終わっていない実行があれば wait を返す
 if want wait_workflow; then
     echo "== wait_workflow"
     reset
@@ -278,7 +272,6 @@ if want wait_workflow; then
     check_lines
 fi
 
-# 同じ実行の同じ名前の検査の記録が2つの開始時刻を持てば ready を返す
 if want once_ready; then
     echo "== once_ready"
     reset
@@ -318,7 +311,6 @@ if want once_ready; then
     check_lines
 fi
 
-# 承認を待つ検査と dependency-cooldown を動かし直す検査に入れない
 if want gated; then
     echo "== gated"
     reset
@@ -336,7 +328,6 @@ if want gated; then
     check_lines
 fi
 
-# CAF_RERUN_WITH_GATED の検査を動かし直さず notes に理由を書く
 if want with_gated; then
     echo "== with_gated"
     reset
@@ -353,7 +344,6 @@ if want with_gated; then
     check_lines
 fi
 
-# 検査の記録が無い赤の検査と、検査の記録から実行を読めない赤の検査は、動かし直さず notes に理由を書く
 if want missing; then
     echo "== missing"
     reset
@@ -370,7 +360,6 @@ if want missing; then
     check_lines
 fi
 
-# 検査の記録を読めない PR を error にし、ほかの PR の判定を続けて1で終わる
 if want unreadable; then
     echo "== unreadable"
     reset
@@ -396,7 +385,6 @@ if want unreadable; then
     check_lines
 fi
 
-# 開始時刻が1つの赤の検査だけの実行では rerun-failed-jobs を呼んで rerun を返す
 if want rerun_failed; then
     echo "== rerun_failed"
     reset
@@ -417,7 +405,6 @@ if want rerun_failed; then
     check_lines
 fi
 
-# 承認を待つ検査が赤の実行では、ジョブ1つを最新の回のジョブの ID で動かし直す
 if want gated_job; then
     echo "== gated_job"
     reset
@@ -436,7 +423,6 @@ if want gated_job; then
     check_lines
 fi
 
-# 結論が timed_out のジョブの実行では rerun-failed-jobs を呼ばずにジョブ1つを動かし直す
 if want timed_out; then
     echo "== timed_out"
     reset
@@ -451,7 +437,6 @@ if want timed_out; then
     check_lines
 fi
 
-# backend-go と backend-test の赤と、analyze (go) と codeql-complete の赤では rerun-failed-jobs を呼ぶ
 if want needs_failed; then
     echo "== needs_failed"
     reset
@@ -476,7 +461,6 @@ if want needs_failed; then
     check_lines
 fi
 
-# backend-mutation-diff だけが赤のときも backend-test と一緒に動かし直す
 if want needs_mutation_failed; then
     echo "== needs_mutation_failed"
     reset
@@ -493,7 +477,6 @@ if want needs_mutation_failed; then
     check_lines
 fi
 
-# frontend-test の timed_out と backend-go と backend-test の failure を2回の呼び出しで動かし直す
 if want two_calls_needs; then
     echo "== two_calls_needs"
     reset
@@ -563,7 +546,6 @@ if want two_jobs; then
     check_lines
 fi
 
-# 動かし直しの API が断られ、実行が終わったままなら notes にエラーの文を書いて ready、実行が動いていれば wait を返す
 if want refused; then
     echo "== refused"
     reset
@@ -594,7 +576,6 @@ if want refused; then
     check_lines
 fi
 
-# 頼む直前に PR の head が変わっていれば何も呼ばずに head-moved を返し、実行の head_sha が違えばその実行を動かし直さない
 if want head_moved; then
     echo "== head_moved"
     reset
@@ -622,7 +603,6 @@ if want head_moved; then
     check_lines
 fi
 
-# 新しい head のコミットの赤の検査を、古い head のコミットの動かし直しによらず1回動かし直す
 if want new_head; then
     echo "== new_head"
     reset

@@ -16,7 +16,6 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/backend-vuln-fix.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
 
-# --- 使い方 -------------------------------------------------------------
 if want usage; then
 echo "使い方"
 bash "$SCRIPT" unknown >/dev/null 2>&1
@@ -25,7 +24,6 @@ bash "$SCRIPT" run >/dev/null 2>&1
 expect_eq "PR を作る run は無く、go_run を使う(2 で終わる)" "$?" 2
 fi
 
-# --- Go の仕事 -----------------------------------------------------------
 # govulncheck の JSON の finding を1つ出す。本物と同じく、複数行に整形した JSON を並べる。
 # 呼ばれる箇所のある finding は trace[0] に function が入る。部品と package だけの finding は、呼ばれる箇所が無い
 finding() { # osv module version fixed(none は直した版が無い) [package] [function]

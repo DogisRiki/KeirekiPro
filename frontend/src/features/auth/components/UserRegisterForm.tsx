@@ -16,8 +16,6 @@ export interface UserRegisterFormProps {
 }
 
 /**
- * ユーザー新規登録フォーム
- *
  * 運営からのお知らせメールを受け取るかどうかのチェックは、登録のボタンを押せるかどうかに関わらない
  */
 export const UserRegisterForm = ({

@@ -4,12 +4,11 @@ import { Box, Link as MuiLink } from "@mui/material";
 const URL_PATTERN = /(https?:\/\/\S+)/;
 
 type LinkifiedTextProps = {
-    /** 出す文。HTML として解釈しない */
+    /** HTML として解釈しない */
     text: string;
 };
 
 /**
- * 本文の URL をリンクにして出す部品
  * `http://` か `https://` で始まる部分を、新しいタブで開くリンクにし、ほかの部分は文字のまま出す。改行はそのまま出す
  */
 export const LinkifiedText = ({ text }: LinkifiedTextProps) => {

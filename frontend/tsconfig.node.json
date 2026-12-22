@@ -7,13 +7,11 @@
         ],
         "module": "nodenext",
         "skipLibCheck": true,
-        /* Node.js mode */
         "allowImportingTsExtensions": true,
         "isolatedModules": true,
         "verbatimModuleSyntax": true,
         "moduleDetection": "force",
         "noEmit": true,
-        /* Linting */
         "strict": true,
         "noUnusedLocals": true,
         "noUnusedParameters": true,

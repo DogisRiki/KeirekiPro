@@ -35,7 +35,6 @@ on:
       - .github/labels.json
       - .github/scripts/sync-labels.sh
       - .github/workflows/sync-labels.yaml
-  # 手での起動。ファイルを書き換えずにラベルを合わせ直す
   workflow_dispatch:
 
 # 書き込みはラベルの作成・変更・削除のための issues: write だけ。

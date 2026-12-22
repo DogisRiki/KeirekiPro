@@ -58,7 +58,6 @@ if [ -n "$outside" ]; then
     add "- 外の作業フォルダ: $outside(ブランチ: ${outside_branch:-開いていない})。編集は外の作業フォルダの絶対のパスに Edit と Write で行い、git とテストは bash .claude/scripts/gate-work/gate-work.sh で動かす"
 fi
 
-# --- Issue の番号(並行作業の Issue の記録から)
 issues=""
 issues_read=0
 lib="$(dirname "$0")/../scripts/parallel/lib.sh"
@@ -99,7 +98,6 @@ else
     add "- Issue の記録(並行作業の issues/<N>.json)を読めないので、Issue の番号を飛ばした"
 fi
 
-# --- Claude への決まり
 add "決まり1: 要約に実行中のスキルが書かれていれば、そのスキルの .claude/skills/<名前>/SKILL.md を Read で全文読み直してから続ける。圧縮のあとは、スキルの本文が先頭の5,000トークンまでしか戻らないため"
 add "決まり2: ここに書かれたことと要約に書かれたことを、所有者に尋ね直さない"
 add "決まり3: 要約とここに書かれたことが食い違うときは、ここに書かれたこと(ファイルの状態)を正とする"

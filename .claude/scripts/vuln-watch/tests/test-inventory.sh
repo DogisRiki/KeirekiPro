@@ -121,10 +121,6 @@ push_origin() {
     g "$CASE/other" push -q origin main
 }
 
-# ---------------------------------------------------------------------
-# 場合
-# ---------------------------------------------------------------------
-
 case_components() {
     run_inventory
     check "frontend と backend の部品の鍵が、表の版の列のとおりの版で読まれる。( の付記のある pnpm のキーと、同じ名前の2つの版が読まれる。go.mod は require の1行の形と ( ) で囲んだ形を読み、tool と replace と exclude を読まず、toolchain の版を runtime:go にする" \
@@ -238,10 +234,6 @@ case_sbom() {
 }
 
 CASES='components main_not_worktree head_fallback images_ci aws sbom'
-
-# ---------------------------------------------------------------------
-# 選んだ場合を流す
-# ---------------------------------------------------------------------
 
 selected=$CASES
 if [ -n "${KP_TEST_CASE:-}" ]; then

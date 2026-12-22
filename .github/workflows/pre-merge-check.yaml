@@ -54,7 +54,6 @@ jobs:
           # ラベルはイベントペイロードではなくAPIから取得する(古い情報を見ない)
           has_label=$(gh api "repos/$REPO/issues/$PR_NUMBER/labels" \
             --jq '[.[].name] | contains(["pre-merge-check"])')
-          # 見分け方は check-screen-files.sh の冒頭に書いた
           has_screen=$(bash .github/scripts/check-screen-files.sh "$PR_NUMBER")
 
           if [ "$has_label" != "true" ] && [ "$has_screen" != "true" ]; then
@@ -68,7 +67,6 @@ jobs:
             reason="画面のファイルを変えています"
           fi
 
-          # 確かめ方は check-owner-approval.sh の冒頭に書いた
           approved=$(bash .github/scripts/check-owner-approval.sh "$PR_NUMBER" "$HEAD_SHA")
           if [ "$approved" = "true" ]; then
             echo "このPRは${reason}が、リポジトリ所有者のApprove済みのため通過します。"

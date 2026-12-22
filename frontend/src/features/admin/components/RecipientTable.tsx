@@ -12,10 +12,8 @@ import {
 } from "@/features/admin";
 import type { AnnouncementMailStatus } from "@/lib/api/generated/keirekiProAPI.schemas";
 
-/** 宛先の欄に出せる値が無いときに出す文 */
 const EMPTY_VALUE = "-";
 
-/** メールの結果ごとの色 */
 const MAIL_STATUS_COLORS: Record<AnnouncementMailStatus, ChipProps["color"]> = {
     queued: "info",
     sending: "info",
@@ -27,13 +25,11 @@ const MAIL_STATUS_COLORS: Record<AnnouncementMailStatus, ChipProps["color"]> = {
 };
 
 interface RecipientTableProps {
-    /** 送信の ID */
     announcementId: string;
 }
 
 /**
- * 送信の宛先の表
- * ユーザー名、メールアドレス、配信結果、対象外の理由を20件ずつ出す。退会した宛先は、名前を「(退会済み)」、メールアドレスを「-」にする
+ * 退会した宛先は、名前を「(退会済み)」、メールアドレスを「-」にする
  */
 export const RecipientTable = ({ announcementId }: RecipientTableProps) => {
     const [pageIndex, setPageIndex] = useState(0);

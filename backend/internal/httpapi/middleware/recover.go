@@ -37,7 +37,6 @@ func Recover(logger *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-// headerTracker は、応答のヘッダをすでに書いたかを覚える。
 type headerTracker struct {
 	http.ResponseWriter
 	wroteHeader bool

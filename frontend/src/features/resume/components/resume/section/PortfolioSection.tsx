@@ -5,35 +5,22 @@ import { env } from "@/config/env";
 import { useResumeStore } from "@/features/resume";
 import { stringListToBulletList } from "@/utils";
 
-/**
- * 新規作成時のデフォルト名
- */
 const DEFAULT_NAME = "新しいポートフォリオ";
 
-/**
- * ポートフォリオセクション
- */
 export const PortfolioSection = () => {
-    // ストアから必要な状態を取得
     const resume = useResumeStore((state) => state.resume);
     const activeEntryId = useResumeStore((state) => state.activeEntryId);
     const updateEntry = useResumeStore((state) => state.updateEntry);
     const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
 
-    // 現在アクティブなエントリー
     const currentPortfolio = resume?.portfolios?.find((p) => p.id === activeEntryId) ?? null;
 
-    // エントリーが選択されていない場合
     if (!currentPortfolio) {
         return <Box sx={{ p: 2, color: "text.secondary" }}>一覧からポートフォリオを選択してください。</Box>;
     }
 
-    // 現在のエントリーのエラーを取得
     const errors = getEntryErrors(currentPortfolio.id);
 
-    /**
-     * フォーカス時にデフォルト名をクリア
-     */
     const handleNameFocus = () => {
         if (currentPortfolio.name === DEFAULT_NAME) {
             updateEntry("portfolios", currentPortfolio.id, { name: "" });
@@ -42,7 +29,6 @@ export const PortfolioSection = () => {
 
     return (
         <>
-            {/* ポートフォリオ名 */}
             <TextField
                 label="ポートフォリオ名"
                 fullWidth
@@ -56,7 +42,6 @@ export const PortfolioSection = () => {
                 slotProps={{ inputLabel: { shrink: true }, formHelperText: { sx: { whiteSpace: "pre-line" } } }}
                 sx={{ mb: 4 }}
             />
-            {/* ポートフォリオ概要 */}
             <TextField
                 label="ポートフォリオ概要"
                 fullWidth
@@ -71,7 +56,6 @@ export const PortfolioSection = () => {
                 slotProps={{ inputLabel: { shrink: true }, formHelperText: { sx: { whiteSpace: "pre-line" } } }}
                 sx={{ mb: 4 }}
             />
-            {/* リンク */}
             <TextField
                 type="url"
                 label="リンク"
@@ -85,7 +69,6 @@ export const PortfolioSection = () => {
                 slotProps={{ inputLabel: { shrink: true }, formHelperText: { sx: { whiteSpace: "pre-line" } } }}
                 sx={{ mb: 4 }}
             />
-            {/* 技術スタック */}
             <TextField
                 label="技術スタック"
                 fullWidth

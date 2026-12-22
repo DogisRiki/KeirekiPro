@@ -17,8 +17,7 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/ci-tool-version-update.sh"
 . "$(dirname "$0")/lib-test.sh"
 N=0
 
-# --- 偽の gh と curl --------------------------------------------------------
-# どちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
+# 偽の gh と curl。どちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
 # 呼ばれた取り先を FAKE_LOG に1行ずつ書く。行の無い取り先には 404 を返す。
 # gh の api 以外の呼び方は、引数と GH_TOKEN を FAKE_LOG に1行で書く。pr list は
 # FAKE_DIR/prs-<道具>.json を返し(無ければ [])、pr create は題名と本文を
@@ -186,7 +185,6 @@ tf_tag() {
         "{\"name\":\"$1\",\"digest\":\"$2\",\"tag_last_pushed\":\"$3\"}"
 }
 
-# --- リポジトリの作り方 -----------------------------------------------------
 # 作業のリポジトリ $G/work に今の main と同じ並びのファイルを置いてコミットし、
 # bare のリモート $G/remote.git に push して、main を $G/main に取る。
 # スクリプトは $G/main の中で流す。
@@ -303,8 +301,6 @@ expect_err() {
 
 T=$'\t'
 
-# --- 上げる先の版を選ぶ -----------------------------------------------------
-
 if want newest_old; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     finish
@@ -350,8 +346,6 @@ if want young_image; then
     expect "Node.js で、イメージのタグが72時間経っていない版を飛ばし、1つ前の版を選ぶ" 0 \
         "24.23.0${T}24.22.2${T}24.22.2${T}${OLD}${T}${D3}${T}${OLD}"
 fi
-
-# --- 開発環境と CI の版をそろえる -------------------------------------------
 
 if want dev_newer; then
     # 開発環境の版 1.17.1 は、上げる先の版 1.16.2 より新しい
@@ -420,8 +414,6 @@ if want manual_ci; then
             "24.23.0${T}24.23.0${T}24.22.2${T}${YOUNG}${T}${D3}${T}${OLD}"
     fi
 fi
-
-# --- 更新の PR の題名と本文 -------------------------------------------------
 
 # 使い方: run_body <plan の1行を空白で区切った引数>...。$G/main で body を流し、$G/out と $G/err と RC に結果を入れる
 run_body() {
@@ -639,8 +631,6 @@ if want bad_values; then
     fi
 fi
 
-# --- 新しい版を調べられないとき ---------------------------------------------
-
 if want ci_differ; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     sed -i "s|node-version: '24.22.2'|node-version: '24.22.1'|" "$G/work/.github/workflows/ci.yaml"
@@ -678,8 +668,6 @@ if want bad_args; then
         expect "知らない道具を渡すと終了コード 2 になる" 2 ""
     fi
 fi
-
-# --- ファイルを書き換えて、道具ごとに更新の PR を作る -----------------------
 
 # 使い方: quiet <道具>...。渡した道具に、上げる先の版が無い応答を足す。
 # 版は new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1 のリポジトリに合わせる
@@ -797,7 +785,6 @@ if want pr_two; then
         fail "$n" "PR が道具ごとに1つずつありません: $(grep 'gh pr create' "$FAKE_LOG" | cut -c 1-120)"
     else
         branch_ok "$n" trivy ".github/workflows/container-scan.yaml=  TRIVY_VERSION: 0.61.1"
-        # Trivy のブランチに Node.js の書き換えが混ざらない
         if grep -qF 24.23.0 < <(rgit show refs/heads/chore/ci-tool-version-update-trivy:docker/frontend/Dockerfile); then
             fail "${n}(ブランチが分かれる)" "Trivy のブランチに Node.js の書き換えがあります"
         fi
@@ -850,7 +837,6 @@ if want pr_token; then
     else
         pass "$n"
     fi
-    # GH_TOKEN が無ければ、何も push せずに終了コード 2 で終わる
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     finish
     trivy_up
@@ -860,8 +846,6 @@ if want pr_token; then
         fail "$n" "GH_TOKEN が無いのに終了コードが ${RC} で、問い合わせか push をしました"
     fi
 fi
-
-# --- 開いている PR を書き換える ---------------------------------------------
 
 # 使い方: open_pr <道具> <P> <C> <D> <digest> <mergeable> [headRefOid]
 # main から、道具の版を P に書き換えたブランチを作ってリモートに置き、開いている
@@ -975,8 +959,6 @@ if want open_conflict; then
         pass "$n"
     fi
 fi
-
-# --- 失敗を報告のファイルに書く ---------------------------------------------
 
 # 使い方: report_ok <行の始まり> [行の数]。run が 1 で終わり、報告のファイルが渡した数
 # (既定 1)の行で、渡した文字で始まる行があれば 0 を返す。違えば WHY に理由を入れて 1 を返す

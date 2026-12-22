@@ -13,9 +13,6 @@ export interface ChangePasswordFormProps {
     loading?: boolean;
 }
 
-/**
- * パスワード変更フォーム
- */
 export const ChangePasswordForm = ({
     nowPassword,
     newPassword,

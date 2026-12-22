@@ -20,10 +20,6 @@ const menuItemSx = {
     gap: 1,
 } as const;
 
-/**
- * ユーザーメニュー。
- * 上部の帯に顔写真と名前を出し、押すと設定の画面への移動、テーマの切り替え、ログアウトのメニューを開く
- */
 export const UserMenu = () => {
     const { user } = useUserAuthStore();
     const mode = useThemeStore((state) => state.mode);
@@ -82,7 +78,7 @@ export const UserMenu = () => {
                         justifyContent: "center",
                     }}
                 >
-                    {/* プロフィール画像。帯と違う色の丸にして、画像が無いときも顔写真の枠に見えるようにする */}
+                    {/* 帯と違う色の丸にして、画像が無いときも顔写真の枠に見えるようにする */}
                     <Avatar
                         src={!imgError ? (user?.profileImage ?? undefined) : undefined}
                         onError={() => setImgError(true)}

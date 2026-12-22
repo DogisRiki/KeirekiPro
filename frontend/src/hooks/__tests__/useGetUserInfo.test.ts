@@ -20,7 +20,6 @@ describe("useGetUserInfo", () => {
     // 前のテストで取った利用者の情報が残らないよう、テストごとに取った値の置き場を作り直す
     let wrapper: ReturnType<typeof createQueryWrapper>;
 
-    // テスト用ユーザー情報
     const mockUser: User = {
         id: "1",
         email: "test-user@example.com",
@@ -36,27 +35,21 @@ describe("useGetUserInfo", () => {
     };
 
     beforeEach(() => {
-        // 状態の置き場とモック関数をリセット
         resetStoresAndMocks([]);
         vi.mocked(protectedFetch).mockReset();
         wrapper = createQueryWrapper();
-        // clearErrorsをスパイ
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
     });
 
     it("成功時はエラーストアをクリアし、APIが呼び出され、データが返されること", async () => {
         vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(mockUser));
 
-        // フックをレンダリング
         const { result } = renderHook(() => useGetUserInfo(), { wrapper });
 
-        // 成功状態になるまで待機
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-        // clearErrorsがクエリ実行時に呼び出されること
         expect(useErrorMessageStore.getState().clearErrors).toHaveBeenCalledTimes(1);
 
-        // 今と同じ宛先、方法、Accept で送ること
         expect(readRequest(protectedFetch)).toEqual({
             url: "/api/users/me",
             method: "GET",
@@ -64,7 +57,6 @@ describe("useGetUserInfo", () => {
             accept: DEFAULT_ACCEPT,
         });
 
-        // 取得したデータが正しいこと
         expect(result.current.data).toEqual(mockUser);
     });
 

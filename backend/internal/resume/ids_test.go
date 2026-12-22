@@ -8,7 +8,7 @@ import (
 // screenID は、画面が経路に入れて送る書き方である。画面は、答えに返った小文字の形の ID だけを送る。
 var screenID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-// idPathTests は、経路の値の書き方と、parseID が読んだ ID である。読めない値の want は "" である。
+// 読めない値の want は "" である。
 var idPathTests = []struct {
 	value, want string
 }{

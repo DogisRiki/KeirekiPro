@@ -74,7 +74,6 @@ type Catalog struct {
 	Filters      []Filter
 }
 
-// 既定の条件 resume_count の選択肢の値である。
 const (
 	resumeCountHas  = "has"
 	resumeCountNone = "none"
@@ -110,7 +109,6 @@ func DefaultCatalog() Catalog {
 	}
 }
 
-// matchResumeCount は、職務経歴書を持っているか(has)、持っていないか(none)で利用者の ID を返す。
 func matchResumeCount(ctx context.Context, q *sqlcgen.Queries, value string) ([]uuid.UUID, error) {
 	var ids []pgtype.UUID
 	var err error
@@ -128,7 +126,6 @@ func matchResumeCount(ctx context.Context, q *sqlcgen.Queries, value string) ([]
 	return toUUIDs(ids), nil
 }
 
-// filter は、キーが key の条件を返す。一覧に無ければ ok が偽である。
 func (c Catalog) filter(key string) (Filter, bool) {
 	for _, f := range c.Filters {
 		if f.Key == key {

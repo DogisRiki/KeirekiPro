@@ -115,7 +115,6 @@ expect_pass() {
     fi
 }
 
-# --- ゲートの設定のファイルの変更(要件3の1) ---
 if want gate_github; then
     seed
     echo "name: changed" >.github/workflows/dummy.yaml
@@ -132,7 +131,6 @@ if want gate_backend_config; then
     expect_reject "backend の品質チェックの設定のファイルの変更で0以外になる" "backend/.golangci.yml"
 fi
 
-# --- 検査を弱める変更(要件3の2) ---
 if want codeql_annotation; then
     seed
     echo "export const z = 1; // codeql[js/xss] 誤検知" >>frontend/src/app.ts
@@ -141,7 +139,7 @@ if want codeql_annotation; then
     expect_reject "足した codeql[ の行で0以外になる" "frontend/src/app.ts" "codeql[js/xss]"
 fi
 
-# 設計が挙げた、検査から外す注釈のほかの5つ。どれも足した行にあれば0以外になる
+# 検査から外す注釈のほかの5つ。どれも足した行にあれば0以外になる
 if want other_annotations; then
     for token in 'lgtm[js/xss]' 'istanbul ignore next' 'v8 ignore next' 'c8 ignore next' \
         'nosemgrep'; do
@@ -153,7 +151,6 @@ if want other_annotations; then
     done
 fi
 
-# 空白と日本語を含むパスでも、足した行を見落とさない
 if want annotation_unusual_path; then
     seed
     echo "export const z = 1; // nosemgrep" >>"frontend/src/some dir/日本語.ts"
@@ -162,7 +159,6 @@ if want annotation_unusual_path; then
     expect_reject "空白と日本語を含むパスのファイルに足した注釈で0以外になる" "nosemgrep"
 fi
 
-# .gitattributes で差分を出さない指定を足しても、足した行を見落とさない
 if want annotation_hidden_by_attributes; then
     seed
     echo "*.ts -diff" >.gitattributes
@@ -217,7 +213,6 @@ if want ignore_files; then
         "名前が ignore で終わるファイルの変更" ".gitignore"
 fi
 
-# 名前の途中に ignore があるだけのファイルは、ふつうのファイルとして扱う
 if want ignore_in_middle_ok; then
     seed
     echo "export const ignored = 1;" >frontend/src/ignoreList.ts
@@ -226,7 +221,6 @@ if want ignore_in_middle_ok; then
     expect_pass "名前の途中に ignore があるファイルの変更では0になる"
 fi
 
-# _test.go のアサーションの行の削除。4つの形のどれも0以外になる
 if want go_assert_removed; then
     for token in 'require.NotZero' 'assert.Equal' 't.Errorf' 't.Fatalf'; do
         seed
@@ -296,7 +290,6 @@ if want go_non_test_ok; then
     expect_pass "_test.go でないファイルの require. の行の削除では0になる"
 fi
 
-# check-escape-hatches.sh が見つける形も、ガードが0以外で終わる理由になる
 if want escape_hatch_detected; then
     seed
     sed -i 's#^    got := Add(1, 2)$#    t.Skip("あとで")\n    got := Add(1, 2)#' "$GO_DIR/sample_test.go"
@@ -320,7 +313,7 @@ if want plain; then
     fi
 fi
 
-# 種類が codeql のときは、見つけた行もファイルの名前も出さず、件数だけを出す(要件5)
+# 種類が codeql のときは、見つけた行もファイルの名前も出さず、件数だけを出す
 if want codeql_count_only; then
     seed
     echo "export const z = 1; // codeql[js/sql-injection] HIDDEN-LINE-MARK" >>frontend/src/app.ts
@@ -354,7 +347,6 @@ if want summary_untouched; then
     fi
 fi
 
-# --- 呼び出し方の誤り ---
 if want bad_usage; then
     seed
     echo "export const x = 2;" >frontend/src/app.ts

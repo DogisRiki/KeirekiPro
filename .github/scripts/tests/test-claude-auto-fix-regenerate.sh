@@ -125,7 +125,6 @@ if want make_changed; then
     paths=$(git -C "$T" apply --numstat "$WORK/gen.patch" | cut -f3- | sort | tr '\n' ' ')
     expect_eq "差分は作り直したフォルダの変更・消去・新しいファイルだけを含む" "$paths" "$GEN/a.ts $GEN/b.ts $GEN/users/c.ts "
     if grep -q "base 2" "$WORK/gen.patch"; then ng "差分に base.patch の分が入っています"; else ok "差分に base.patch の分が入らない"; fi
-    # edit ジョブと同じ作業のフォルダに当てられる
     C="$WORK/c"
     new_target "$C"
     run_apply "$C" "$WORK/gen.patch" "$(sha_of "$WORK/gen.patch")"

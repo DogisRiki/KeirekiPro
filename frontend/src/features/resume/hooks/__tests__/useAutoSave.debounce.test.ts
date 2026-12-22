@@ -46,7 +46,6 @@ describe("useAutoSave の待つ時間", () => {
         updateSelfPromotionMutation: createMockMutation(),
     });
 
-    /** 基本情報の名前を書き換える(入力した形にする) */
     const typeResumeName = (resumeName: string) => {
         act(() => {
             useResumeStore.getState().updateResume({ resumeName });
@@ -87,7 +86,6 @@ describe("useAutoSave の待つ時間", () => {
             firstName: "太郎",
         });
 
-        // 次の入力が無ければ、もう保存しない
         advance(20000);
         expect(opts.updateBasicMutation.mutate).toHaveBeenCalledOnce();
     });

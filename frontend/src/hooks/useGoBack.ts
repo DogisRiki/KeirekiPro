@@ -7,7 +7,6 @@ import { useLocation, useNavigate } from "react-router";
  */
 export type GoBackState = { backSteps: number };
 
-/** location.state から、履歴をいくつ戻るかを取る。値が無ければ1つ戻る */
 const backStepsOf = (state: unknown) =>
     typeof state === "object" && state !== null && "backSteps" in state && typeof state.backSteps === "number"
         ? state.backSteps

@@ -55,7 +55,6 @@ run_hook() { # [フックの入力。省けば所有者の入力]
     CODE=$?
 }
 
-# 決まりが1つだけの決まりのファイルを置く
 write_one_rule() {
     printf '## 決まり\n\n### 造語を使わない\n\nClaude は、造語を使わない。\n' >"$RULES"
 }
@@ -196,7 +195,6 @@ t_owner_input() {
     write_one_rule
     expect_rules '{"prompt":"はい"}'
     expect_rules '{"prompt":"/start #1"}'
-    # 所有者が、通知の文を途中に引いて尋ねたとき
     expect_rules '{"prompt":"これは何?\n<task-notification>\n</task-notification>"}'
     expect_rules '{"prompt":"Another Claude session sent a message: とは何?"}'
 }
@@ -209,7 +207,6 @@ t_unknown_input() {
     expect_rules '{"prompt":["<task-notification>"]}'
 }
 
-# settings.json を JSON::PP で読み、UserPromptSubmit に、このフックを timeout 10 で呼ぶ項目が1つだけあるかを確かめる
 t_registered() {
     local problems
     # perl が止まったときは、登録を確かめないまま合格にしないよう、テストの失敗にする

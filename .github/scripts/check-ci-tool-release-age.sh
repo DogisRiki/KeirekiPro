@@ -99,7 +99,6 @@ err() {
     echo "::error::${1//%/%25}"
 }
 
-# --- 分かれ目のコミットの書き場所を、一時の根のフォルダに写す ---------------
 if ! gh api "repos/${REPO}/compare/${BASE_SHA}...${HEAD_SHA}" >"$TMP/compare.json" 2>"$TMP/err"; then
     err "分かれ目のコミットを取れませんでした(比較の API が失敗しました: $(head -n 1 "$TMP/err"))。ジョブを Re-run してください"
     exit 2
@@ -128,7 +127,6 @@ while IFS= read -r f; do
     git show "${MB}:${f}" >"$BROOT/$f" 2>/dev/null || : >"$BROOT/$f"
 done <<<"$files"
 
-# --- 変わった版を見つける ---------------------------------------------------
 # 変わった版を「道具<TAB>場所<TAB>版<TAB>digest」で $TMP/changes に書く。場所は ci か dev
 : >"$TMP/changes"
 tools=$(jq -r '.tools | keys[]' "$data")
@@ -168,7 +166,6 @@ if [ ! -s "$TMP/changes" ]; then
 fi
 awk -F '\t' '$2 == "ci" { print $1 "\t" $3 }' "$TMP/changes" >"$CHANGED"
 
-# --- 記録の目印の行から、例外にする CI の版を読む ---------------------------
 # 例外にする版を「道具<TAB>版」で $TMP/allowed に書く
 # PR を作る前の判定(COOLDOWN_MODE=predict)では、PR の本文を読まず、例外を1つも当てない
 : >"$TMP/allowed"
@@ -205,7 +202,6 @@ if [ "$MODE" != predict ] && grep -q $'\tci\t' "$TMP/changes"; then
     fi
 fi
 
-# --- 変わった版ごとに判定する -----------------------------------------------
 {
     echo "## CI の道具の公開からの時間の検査"
     echo ""

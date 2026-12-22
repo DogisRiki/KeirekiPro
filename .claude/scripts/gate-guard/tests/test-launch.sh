@@ -51,9 +51,6 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# ---------------------------------------------------------------------
-# テストの共通の準備の処理
-
 # 偽の見張りのプログラム。受け取った引数と入力を KP_FAKE_LOG に書き、KP_FAKE_STDOUT と KP_FAKE_STDERR を出し、
 # KP_FAKE_RC の終了コードで終わる
 IFS= read -r -d '' FAKE_GUARD <<'PERL' || true
@@ -145,9 +142,6 @@ win_upper() { # <パス>
     perl -e 'my $p = shift; $p =~ tr{/}{\\}; print uc $p' "$1"
 }
 
-# ---------------------------------------------------------------------
-# 場合
-
 t_template_json() {
     perl -MJSON::PP -e '
         my $file = shift;
@@ -198,13 +192,11 @@ t_registered_cwd_runs_guard() {
     expect_rc 0 "cwd が worktree のとき" || return 1
     expect_guard_ran "cwd が worktree のとき" || return 1
 
-    # 見張りのプログラムが異常に終わったときは止める
     rm -f "$KP_FAKE_LOG"
     KP_FAKE_RC=255 run_launch PreToolUse "$input"
     expect_rc 2 "見張りが異常に終わったとき" || return 1
     grep -q '異常に終わった' "$L_ERR" || { echo "異常に終わった理由が無い"; cat "$L_ERR"; return 1; }
 
-    # cwd が外でも、CLAUDE_PROJECT_DIR が登録した clone の中なら動かす
     mkdir -p "$CASE_DIR/other" || return 1
     rm -f "$KP_FAKE_LOG"
     L_PROJECT="$CLONE"
@@ -216,7 +208,6 @@ t_registered_cwd_runs_guard() {
 
 t_non_ascii_path() {
     setup_case ascii || return 1
-    # 日本語を含むフォルダの clone を登録する
     local jp="$CASE_DIR/山田" jp_git
     mkdir -p "$jp" "$CASE_DIR/other" || return 1
     git clone -q "$ORIGIN" "$jp/clone" || return 1
@@ -227,18 +218,15 @@ t_non_ascii_path() {
     printf '%s\n' "$jp/wt" >"$jp_git/keirekipro-gate-guard/worktrees.txt"
     L_PROJECT="$CASE_DIR/other"
 
-    # cwd が外の会話から、worktree の保護のパスを \ の区切りと大文字で書いた入力
     KP_FAKE_RC=2 run_launch PreToolUse "$(hook_input "$CASE_DIR/other" Write file_path "$(win_upper "$jp/wt/.claude/settings.json")" content x)"
     expect_rc 2 "入力に日本語を含む worktree のパスがあるとき" || return 1
     expect_guard_ran "入力に日本語を含む worktree のパスがあるとき" || return 1
 
-    # 本体のフォルダのパス
     rm -f "$KP_FAKE_LOG"
     KP_FAKE_RC=2 run_launch PreToolUse "$(hook_input "$CASE_DIR/other" Bash command "echo x > '$jp/clone/.claude/settings.json'")"
     expect_rc 2 "入力に日本語を含む本体のフォルダのパスがあるとき" || return 1
     expect_guard_ran "入力に日本語を含む本体のフォルダのパスがあるとき" || return 1
 
-    # cwd が日本語を含む clone の中
     rm -f "$KP_FAKE_LOG"
     L_PROJECT=""
     KP_FAKE_RC=2 run_launch PreToolUse "$(hook_input "$jp/clone" Bash command 'echo x')"
@@ -248,18 +236,15 @@ t_non_ascii_path() {
 
 t_other_events_and_bad_input() {
     setup_case events noguard || return 1
-    # 見張りのプログラムを取り出せないとき、ConfigChange は local_settings のほかを止める
     run_launch ConfigChange "{\"session_id\":\"s1\",\"cwd\":\"$CLONE\",\"hook_event_name\":\"ConfigChange\",\"source\":\"project_settings\"}"
     expect_rc 2 "見張りのプログラムが無いときの ConfigChange の project_settings" || return 1
     run_launch ConfigChange "{\"session_id\":\"s1\",\"cwd\":\"$CLONE\",\"hook_event_name\":\"ConfigChange\",\"source\":\"local_settings\"}"
     expect_rc 0 "見張りのプログラムが無いときの ConfigChange の local_settings" || return 1
 
-    # UserPromptSubmit は依頼を止めず、理由と戻し方を会話の文脈に足す
     run_launch UserPromptSubmit "{\"session_id\":\"s1\",\"cwd\":\"$CLONE\",\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"x\"}"
     expect_rc 0 "見張りのプログラムが無いときの UserPromptSubmit" || return 1
     grep -q 'git fetch origin' "$L_OUT" || { echo "UserPromptSubmit の出力に git fetch origin の案内が無い"; cat "$L_OUT"; return 1; }
 
-    # 知らないイベントは止める
     run_launch Stop "{\"session_id\":\"s1\",\"cwd\":\"$CLONE\"}"
     expect_rc 2 "知らないイベント" || return 1
 
@@ -313,12 +298,10 @@ t_outside_text_match() {
     printf '%s\n' "$CASE_DIR/wt" >"$CLONE_GIT/keirekipro-gate-guard/worktrees.txt"
     L_PROJECT="$CASE_DIR/other"
 
-    # worktrees.txt の worktree のパスを、区切りを \ にして大文字で書いた入力
     KP_FAKE_RC=2 run_launch PreToolUse "$(hook_input "$CASE_DIR/other" Write file_path "$(win_upper "$CASE_DIR/wt/.claude/settings.json")" content x)"
     expect_rc 2 "入力に worktree のパスがあるとき" || return 1
     expect_guard_ran "入力に worktree のパスがあるとき" || return 1
 
-    # clones.txt の本体のフォルダのパスがコマンドの中にある入力
     rm -f "$KP_FAKE_LOG"
     KP_FAKE_RC=0 run_launch PreToolUse "$(hook_input "$CASE_DIR/other" Bash command "echo x > '$(win_upper "$CLONE")/.claude/settings.json'")"
     expect_rc 0 "入力に本体のフォルダのパスがあるとき" || return 1
@@ -342,7 +325,6 @@ t_outside_text_match() {
             ;;
     esac
 
-    # 登録した clone のパスが無い入力では動かさない
     rm -f "$KP_FAKE_LOG"
     KP_FAKE_RC=2 run_launch PreToolUse "$(hook_input "$CASE_DIR/other" Write file_path "$CASE_DIR/other/x.txt" content x)"
     expect_rc 0 "入力に登録した clone のパスが無いとき" || return 1
@@ -375,7 +357,6 @@ t_unregistered_and_read_only_pass() {
     expect_rc 0 "登録した clone の会話の読むだけのツール" || return 1
     expect_guard_not_ran "登録した clone の会話の読むだけのツール" || return 1
 
-    # 読むだけのツールでなければ、同じ会話で見張りを動かす
     KP_FAKE_RC=2 run_launch PreToolUse "$(hook_input "$CLONE" Edit file_path "$CLONE/.claude/settings.json" old_string a new_string b)"
     expect_rc 2 "登録した clone の会話の Edit" || return 1
     expect_guard_ran "登録した clone の会話の Edit" || return 1
@@ -401,9 +382,6 @@ t_perf_unregistered() {
     perl -e 'exit($ARGV[0] <= 1 ? 0 : 1)' "$avg" || { echo "1回の時間の平均が1秒を超えた"; return 1; }
 }
 
-# ---------------------------------------------------------------------
-
-# 知らない名前を選んだら、何も流さずに失敗する
 for want in ${KP_TEST_CASE:-}; do
     case "$want" in
         t_*) declare -F "$want" >/dev/null && continue ;;

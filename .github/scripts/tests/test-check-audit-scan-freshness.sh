@@ -11,7 +11,7 @@
 # 解釈を壊しても緑のままになる。
 #
 # 3つ目の引数(表示名)は、渡したときと省略したときの両方で報告の文面を
-# 1バイト単位で比べる。省略したときは今の文面から変わらないことを確かめる。
+# 1バイト単位で比べる。
 #
 # 4つ目の引数(ブランチ)は、問い合わせに branch= が付くかと、ブランチで絞った
 # 実行の一覧で判定するかを確かめる。スタブは、問い合わせに branch=main が
@@ -34,7 +34,6 @@ NOW=1768003200
 
 mkdir -p "$WORK/bin"
 
-# --- gh のスタブ ---------------------------------------------------------------
 # 呼び出しの引数を $STUB_CALLS に記録し、$STUB_RUNS の内容をそのまま返す。
 # STUB_RUNS_MAIN が設定されていて、問い合わせに branch=main が付いているときは、
 # 代わりに $STUB_RUNS_MAIN の内容を返す(main の実行だけに絞った一覧の再現)。
@@ -59,7 +58,6 @@ cat "${STUB_RUNS:?}"
 STUB
 chmod +x "$WORK/bin/gh"
 
-# --- date のラッパ ---------------------------------------------------------------
 # STUB_DATE_FAIL が設定されているときだけ、エポック秒からの整形(-d @...)を
 # 異常終了させる。本体でガードしていないコマンドが想定外に失敗した状況の再現。
 # それ以外の呼び出しは本物の date に渡す。
@@ -85,7 +83,7 @@ chmod +x "$WORK/bin/date"
 # RUN_BRANCH が設定されているときだけ、4つ目の引数(ブランチ)として渡す(RUN_LABEL も要る)。
 # RUN_LATEST が設定されているときだけ、5つ目の引数として渡す(RUN_BRANCH も要る)。
 # RUN_MAIN が設定されているときは、branch=main の問い合わせにその応答を返す。
-# 設定されていなければ引数を2個にし、今の呼び出し(定期スキャン、8日)を再現する。
+# 設定されていなければ引数を2個にし、呼び出し(定期スキャン、8日)を再現する。
 # 標準出力と標準エラーは、報告の文面を確かめるためにファイルへ残す。
 run() {
     local label_args=() main_file=""
@@ -215,7 +213,6 @@ check_single_call() {
     fi
 }
 
-# --- 実行一覧APIの応答(canned) --------------------------------------------------
 runs_json() {
     printf '{"total_count":1,"workflow_runs":[{"id":123,"conclusion":"success","created_at":"%s"}]}' "$1"
 }
@@ -225,7 +222,6 @@ EMPTY_RUNS='{"total_count":0,"workflow_runs":[]}'
 CREATED_EXACTLY_8D="2026-01-02T00:00:00Z"
 # 7日23時間59分前
 CREATED_JUST_UNDER_8D="2026-01-02T00:01:00Z"
-# 十分に古い
 CREATED_OLD="2025-12-01T00:00:00Z"
 
 echo "--- 鮮度の判定 ---"
@@ -314,8 +310,8 @@ else
 fi
 
 echo "--- 表示名を省略したとき(今の文面のまま) ---"
-# 既存の呼び出し(container-scan-scheduled.yaml 8)の報告が、表示名の引数を
-# 足す前と1バイトも変わらないことを、4つの結果それぞれで確かめる。
+# 表示名を渡さない呼び出し(container-scan-scheduled.yaml 8)の報告の文面を、
+# 4つの結果それぞれで1バイト単位で確かめる。
 check 0 "表示名を省略しても、8日未満なら緑にする" "$(runs_json "$CREATED_JUST_UNDER_8D")"
 check_exact "$WORK/stdout.log" "表示名を省略したとき、緑の文面は今のまま" <<'EOF'
 定期スキャン(container-scan-scheduled.yaml)は稼働しています(最終成功: 2026-01-02 00:01 UTC)。
@@ -451,7 +447,7 @@ for bad in '#' '`' '*' '_' '[' ']' '<' '>' '|' "\\" '~' '@' '&'; do
     check_no_calls "表示名に ${bad} が入っていればAPIへ問い合わせない"
 done
 
-# 5つ目の引数(latest)を足したため、上限を確かめる値は6個にする。
+# 引数は5つ目(latest)まであるため、上限を確かめる値は6個にする。
 check_invocation 2 "引数が6個以上なら判定不能として2を返す" "" \
     container-scan-scheduled.yaml 8 棚卸し main latest extra
 check_no_calls "引数が6個以上ならAPIへ問い合わせない"

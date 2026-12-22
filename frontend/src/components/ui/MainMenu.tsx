@@ -18,12 +18,8 @@ const menuItems = [
     { label: "お問い合わせ", icon: <ContactMailIcon />, path: paths.contact },
 ];
 
-/** 役割 ADMIN の利用者にだけ、項目の最後に出す項目 */
 const adminMenuItem = { label: "管理", icon: <AdminPanelSettingsIcon />, path: paths.admin.root };
 
-/**
- * メインメニュー
- */
 export const MainMenu = () => {
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
     const navigate = useNavigate();

@@ -21,13 +21,12 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// javaBcryptSample は、開発環境の Java 版が javaSamplePhrase から作ったハッシュである。
+// javaBcryptSample は、javaSamplePhrase から作ったハッシュである。
 const (
 	javaBcryptSample = "$2a$10$7GThZnQnlSFeXeoLg46eZ.KUwPbEaMbPjxFAByKOZsyrVgR9eLY4q"
 	javaSamplePhrase = "Passw0rd!Probe"
 )
 
-// testAccount は、テストのデータベースに足す利用者である。
 type testAccount struct {
 	email     string
 	hash      *string
@@ -38,7 +37,6 @@ type testAccount struct {
 	version int64
 }
 
-// insertAccount は、利用者の行と役割の行を足し、その ID を返す。
 func insertAccount(t *testing.T, a testAccount) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
@@ -71,7 +69,6 @@ func insertAccount(t *testing.T, a testAccount) uuid.UUID {
 	return id
 }
 
-// hashOf は、phrase の bcrypt のハッシュを、いちばん弱い強さで作る。
 func hashOf(t *testing.T, phrase string) *string {
 	t.Helper()
 	b, err := bcrypt.GenerateFromPassword([]byte(phrase), bcrypt.MinCost)
@@ -95,8 +92,6 @@ func codeFirstRandom() func([]byte) (int, error) {
 	}
 }
 
-// newLoginService は、テストのデータベースと Valkey と偽の SES と、開発環境と同じ設定の値を使う Service と、
-// Redis に直に読み書きするクライアントと、偽の SES を作る。
 func newLoginService(t *testing.T) (*Service, redis.UniversalClient, *fakeSES) {
 	t.Helper()
 	templates, err := backend.MailTemplates()
@@ -118,8 +113,6 @@ func newLoginService(t *testing.T) (*Service, redis.UniversalClient, *fakeSES) {
 	}), client, mailer
 }
 
-// wantSession は、tokens のログインの状態の値とログインを続けるための値が、利用者 id と役割 roles と
-// 世代の番号 version を表すことを確かめる。
 func wantSession(t *testing.T, s *Service, tokens SessionTokens, id uuid.UUID, roles []string, version int64) {
 	t.Helper()
 	p, err := s.VerifyAccessToken(t.Context(), tokens.AccessToken)
@@ -139,7 +132,6 @@ func wantSession(t *testing.T, s *Service, tokens SessionTokens, id uuid.UUID, r
 	}
 }
 
-// wantStatusError は、err が、状態の番号 status と文言 message と種類 kind の *Error であることを確かめる。
 func wantStatusError(t *testing.T, err error, status int, message string, kind EmailKind) {
 	t.Helper()
 	var e *Error
@@ -151,9 +143,9 @@ func wantStatusError(t *testing.T, err error, status int, message string, kind E
 	}
 }
 
-// TestLogin_Success は、2段階認証の無い利用者が、Java 版の作ったハッシュのパスワードでログインすると、
+// TestLogin_Success は、2段階認証の無い利用者が、$2a の形のハッシュのパスワードでログインすると、
 // 役割 USER を持つログインの状態の値と、今の世代の番号のログインを続けるための値が発行され、
-// メールが送られないことを確かめる(要件1.2)。
+// メールが送られないことを確かめる。
 func TestLogin_Success(t *testing.T) {
 	s, _, mailer := newLoginService(t)
 	email := uniqueEmail()
@@ -184,7 +176,7 @@ func TestLogin_Success(t *testing.T) {
 
 // TestVerifyTwoFactor_Success は、2段階認証が有効な利用者のログインが、ログインの状態の値を発行せずに
 // 確認のコードのメールを送って途中の記録の値を返し、そのコードの確認が通ると、途中の記録と確認のコードを消して
-// ログインの状態の値2つを発行することを確かめる。値の役割は USER、ADMIN の順に並ぶ(要件1.2、3.2)。
+// ログインの状態の値2つを発行することを確かめる。値の役割は USER、ADMIN の順に並ぶ。
 func TestVerifyTwoFactor_Success(t *testing.T) {
 	s, client, mailer := newLoginService(t)
 	email := uniqueEmail()
@@ -249,7 +241,7 @@ func TestVerifyTwoFactor_Rejects(t *testing.T) {
 
 // TestLogin_NoAccountAndWrongPasswordSameError は、アカウントが無いときと、パスワードが違うときと、
 // パスワードを持たない利用者のときに、同じ誤りで断ることと、確認の済んでいない利用者でも、パスワードが違えば
-// 同じ誤りになることを確かめる(要件3.6)。
+// 同じ誤りになることを確かめる。
 func TestLogin_NoAccountAndWrongPasswordSameError(t *testing.T) {
 	s, _, _ := newLoginService(t)
 	verified := uniqueEmail()
@@ -348,7 +340,7 @@ func TestLogin_SameErrorWithoutMatch(t *testing.T) {
 	if err := s.Register(t.Context(), requested, nil); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	// 前の版の途中の記録には、javaSamplePhrase のハッシュが入っている
+	// putPreviousRegistration が置く途中の記録には、javaSamplePhrase のハッシュが入っている
 	previous := uniqueEmail()
 	putPreviousRegistration(t, s, client, previous)
 	noPhrase := uniqueEmail()
@@ -361,8 +353,7 @@ func TestLogin_SameErrorWithoutMatch(t *testing.T) {
 	}
 }
 
-// TestLogin_UnmatchableHash は、照らすハッシュが無いときに使うハッシュが、登録のパスワードと同じ強さで、bcrypt の形として
-// 読めることを確かめる。強さが同じなら、照らすのにかかる時間も同じになる。
+// 強さが同じなら、照らすのにかかる時間も同じになる。
 func TestLogin_UnmatchableHash(t *testing.T) {
 	if cost, err := bcrypt.Cost([]byte(unmatchableHash)); err != nil || cost != registerBcryptCost {
 		t.Errorf("強さ = %d, %v, want %d", cost, err, registerBcryptCost)
@@ -374,7 +365,7 @@ func TestLogin_UnmatchableHash(t *testing.T) {
 	}
 }
 
-// TestLogin_PasswordMatches は、パスワードとハッシュを bcrypt で照らすことと、今まで Java 版が
+// TestLogin_PasswordMatches は、パスワードとハッシュを bcrypt で照らすことと、Java 版が
 // 作ったハッシュも照らせることと、bcrypt の形として読めないハッシュでは照らせない誤りを返すことを確かめる。
 func TestLogin_PasswordMatches(t *testing.T) {
 	body := strings.TrimPrefix(javaBcryptSample, "$2a$10$")
@@ -433,7 +424,7 @@ func TestLogin_HashErrors(t *testing.T) {
 }
 
 // TestRefresh_Success は、ログインを続けるための値から、値に結び付いた利用者と役割の、
-// 今の世代の番号のログインの状態の値が作られることを確かめる(要件3.1)。
+// 今の世代の番号のログインの状態の値が作られることを確かめる。
 func TestRefresh_Success(t *testing.T) {
 	s, _, _ := newLoginService(t)
 	email := uniqueEmail()
@@ -450,7 +441,7 @@ func TestRefresh_Success(t *testing.T) {
 }
 
 // TestRefresh_RejectsOldVersion は、ログインを続けるための値の世代の番号が、今の世代の番号と違うときは、
-// 値を消してから 401 で断ることと、値が空か見つからないときも 401 で断ることを確かめる(要件3.1)。
+// 値を消してから 401 で断ることと、値が空か見つからないときも 401 で断ることを確かめる。
 func TestRefresh_RejectsOldVersion(t *testing.T) {
 	s, client, _ := newLoginService(t)
 	email := uniqueEmail()
@@ -479,7 +470,7 @@ func TestRefresh_RejectsOldVersion(t *testing.T) {
 }
 
 // TestLogout_Success は、ログアウトで、ログインを続けるための値が消え、世代の番号が上がって、
-// ログインの状態の値が使えなくなることを確かめる(要件1.2)。
+// ログインの状態の値が使えなくなることを確かめる。
 func TestLogout_Success(t *testing.T) {
 	s, client, _ := newLoginService(t)
 	email := uniqueEmail()
@@ -504,7 +495,7 @@ func TestLogout_Success(t *testing.T) {
 }
 
 // TestLogout_InvalidatesAllSessions は、1つの端末のログアウトで、同じ利用者のほかの端末の
-// ログインを続けるための値とログインの状態の値も使えなくなることを確かめる(要件3.5)。
+// ログインを続けるための値とログインの状態の値も使えなくなることを確かめる。
 func TestLogout_InvalidatesAllSessions(t *testing.T) {
 	s, client, _ := newLoginService(t)
 	email := uniqueEmail()

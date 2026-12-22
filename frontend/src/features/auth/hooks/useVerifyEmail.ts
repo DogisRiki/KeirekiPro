@@ -7,10 +7,7 @@ import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
 
 /**
- * 確認のリンクの受け付けフック
  * 1回しか使えないリンクもあるため、同じトークンでは画面を出し直しても API を呼び直さない
- * @param token 確認のリンクのトークン
- * @returns 確認のリンクの受け付けクエリ結果
  */
 export const useVerifyEmail = (token: string): UseQueryResult<VerifyEmailResponse, ApiError> => {
     const { clearErrors } = useErrorMessageStore();

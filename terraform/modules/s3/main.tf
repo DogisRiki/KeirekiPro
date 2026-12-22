@@ -1,4 +1,3 @@
-# Frontend Bucket
 resource "aws_s3_bucket" "frontend" {
   bucket = "${var.project_name}-frontend"
 
@@ -34,7 +33,6 @@ resource "aws_s3_bucket_public_access_block" "frontend" {
   restrict_public_buckets = true
 }
 
-# Storage Bucket
 resource "aws_s3_bucket" "storage" {
   bucket = "${var.project_name}-storage"
 
@@ -97,7 +95,6 @@ resource "aws_s3_bucket_lifecycle_configuration" "storage" {
   }
 }
 
-# ALB Logs Bucket
 resource "aws_s3_bucket" "alb_logs" {
   bucket = "${var.project_name}-alb-logs"
 

@@ -21,23 +21,18 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/authctx"
 )
 
-// adminUserID は、管理者の受け口のテストでログインしている利用者の ID である。
 var adminUserID = uuid.MustParse("3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f")
 
-// sampleAnnouncementID は、管理者の受け口のテストの送信の ID である。
 var sampleAnnouncementID = uuid.MustParse("9e8d7c6b-5a49-4382-8170-6f5e4d3c2b1a")
 
-// sampleTemplateID は、管理者の受け口のテストのテンプレートの ID である。
 var sampleTemplateID = uuid.MustParse("5b4a3928-1706-4f5e-8d4c-3b2a19087f6e")
 
-// testCSRF は、偽の送信の検査に通る Cookie とヘッダの値である。
 const testCSRF = "4f1c2b7e-1d2a-4c3b-9e8f-0a1b2c3d4e5f"
 
-// errorBody400 は、入力の誤りの本文のうち、欄の名前ごとの文の無い本文である。
 const errorBody400 = `{"message":"入力エラーがあります。","errors":{}}`
 
-// fakeAnnouncements は、管理者のメールとお知らせの処理の代わりである。呼ばれた操作と引数を calls に記録し、
-// errs に操作の名前で決めた誤りを返す。受け取った入力は、最後に受け取ったものを残す。
+// 呼ばれた操作と引数を calls に記録し、errs に操作の名前で決めた誤りを返す。
+// 受け取った入力は、最後に受け取ったものを残す。
 type fakeAnnouncements struct {
 	calls     []string
 	errs      map[string]error
@@ -170,8 +165,6 @@ func (f *fakeAnnouncements) PublicNotices(_ context.Context) ([]announcement.Not
 	return f.public, f.record("PublicNotices", "")
 }
 
-// adminServer は、役割 roles を持つ adminUserID がログインした状態で、ログインを求める段と管理者の処理 svc をつないだ
-// HTTP の受け口を作る。
 func adminServer(svc AnnouncementService, roles ...string) http.Handler {
 	return New(Options{
 		Logger: slog.New(slog.DiscardHandler),
@@ -185,7 +178,6 @@ func adminServer(svc AnnouncementService, roles ...string) http.Handler {
 	})
 }
 
-// sendAdmin は、偽の送信の検査に通る Cookie とヘッダを付けて、要求を1つ送る。
 func sendAdmin(handler http.Handler, method, target, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -196,7 +188,6 @@ func sendAdmin(handler http.Handler, method, target, body string) *httptest.Resp
 	return rec
 }
 
-// assertAdminBody は、応答の状態の番号と本文を確かめる。
 func assertAdminBody(t *testing.T, rec *httptest.ResponseRecorder, status int, body string) {
 	t.Helper()
 	if rec.Code != status || rec.Body.String() != body {
@@ -204,18 +195,15 @@ func assertAdminBody(t *testing.T, rec *httptest.ResponseRecorder, status int, b
 	}
 }
 
-// mailOnlyInput は、全員にメールだけを送る送信の入力の本文である。
 const mailOnlyInput = `{"channel":"mail","purpose":"service_end","audience":{"type":"all"},` +
 	`"mail":{"subject":"件名","body":"本文","important":true}}`
 
-// adminOperation は、このタスクで足した管理者の経路への要求と、管理者が送ったときの状態の番号と処理の呼び出しである。
 type adminOperation struct {
 	method, target, body string
 	status               int
 	calls                []string
 }
 
-// adminOperations は、管理者の11の操作を、管理者が送ったときの状態の番号と処理の呼び出しとともに返す。
 func adminOperations() []adminOperation {
 	admin, id := adminUserID.String(), sampleAnnouncementID.String()
 	base := "/api/admin/announcements"
@@ -253,12 +241,11 @@ func adminOperations() []adminOperation {
 	}
 }
 
-// operationName は、操作が最初に呼ぶ処理の名前を返す。
 func operationName(op adminOperation) string {
 	return strings.SplitN(op.calls[0], "(", 2)[0]
 }
 
-// 要件1.3: 役割 ADMIN の無い利用者の、このタスクで足した各経路は 403 で、偽の Service が呼ばれないことを確かめる。
+// 役割 ADMIN の無い利用者の、お知らせの管理の各経路は 403 で、偽の Service が呼ばれないことを確かめる。
 // 役割 ADMIN の利用者の要求は、同じ経路で処理に届く。
 func TestAnnouncements_NonAdminForbidden(t *testing.T) {
 	for _, op := range adminOperations() {
@@ -279,7 +266,7 @@ func TestAnnouncements_NonAdminForbidden(t *testing.T) {
 	}
 }
 
-// 要件11.7: 送った記録を消す経路が無く、DELETE と書き換えの要求は 405 で、Service が呼ばれないことを確かめる。
+// 送った記録を消す経路が無く、DELETE と書き換えの要求は 405 で、Service が呼ばれないことを確かめる。
 func TestAnnouncements_NoDeleteRoute(t *testing.T) {
 	target := "/api/admin/announcements/" + sampleAnnouncementID.String()
 	for _, tc := range []struct{ method, target string }{
@@ -296,7 +283,7 @@ func TestAnnouncements_NoDeleteRoute(t *testing.T) {
 	}
 }
 
-// 要件2.5: 入力の誤りを欄の名前ごとの文で 400 にすることを、Service が返した誤りと、受け口が読む前に断る誤りで確かめる。
+// 入力の誤りを欄の名前ごとの文で 400 にすることを、Service が返した誤りと、受け口が読む前に断る誤りで確かめる。
 func TestAnnouncements_InputErrors(t *testing.T) {
 	fieldErr := &announcement.Error{
 		Status: http.StatusBadRequest, Message: "入力エラーがあります。",
@@ -366,7 +353,7 @@ func TestAnnouncements_InputErrors(t *testing.T) {
 	})
 }
 
-// 要件6.5: テストのメールの要求の知らない欄を読み捨て、Service にログインしている利用者の ID だけを渡すことを確かめる。
+// テストのメールの要求の知らない欄を読み捨て、Service にログインしている利用者の ID だけを渡すことを確かめる。
 func TestAnnouncements_TestMailIgnoresUnknownFields(t *testing.T) {
 	svc := &fakeAnnouncements{}
 	body := `{"purpose":"service_end","mail":{"subject":"件名","body":"本文","important":true},` +
@@ -386,7 +373,7 @@ func TestAnnouncements_TestMailIgnoresUnknownFields(t *testing.T) {
 	}
 }
 
-// 要件7.4 と要件10.6: 取り消しと取り下げの、状態が合わない誤りを 409 に、見つからない誤りを 404 にすることを確かめる。
+// 取り消しと取り下げの、状態が合わない誤りを 409 に、見つからない誤りを 404 にすることを確かめる。
 // 誤りのときは、送信の中身を読まない。
 func TestAnnouncements_CancelWithdrawErrors(t *testing.T) {
 	id := sampleAnnouncementID.String()
@@ -428,7 +415,7 @@ func TestAnnouncements_CancelWithdrawErrors(t *testing.T) {
 	})
 }
 
-// 要件7.2: scheduledAt を日本の時刻に直して Service に渡し、答えの scheduledAt に +09:00 を付けることを確かめる。
+// scheduledAt を日本の時刻に直して Service に渡し、答えの scheduledAt に +09:00 を付けることを確かめる。
 func TestAnnouncements_ScheduledAtJapanTime(t *testing.T) {
 	svc := &fakeAnnouncements{detail: announcement.AnnouncementDetail{
 		ScheduledAt: time.Date(2027, 3, 31, 1, 0, 0, 0, time.UTC),
@@ -457,7 +444,7 @@ func TestAnnouncements_ScheduledAtJapanTime(t *testing.T) {
 	}
 }
 
-// 要件12.1〜12.3: テストのための用途と差し込みの項目と条件を足した Catalog の答えに、それらの名前と説明と選択肢が出て、
+// テストのための用途と差し込みの項目と条件を足した Catalog の答えに、それらの名前と説明と選択肢が出て、
 // Value と Match を返さないことを確かめる。
 func TestAnnouncements_CatalogWithTestEntries(t *testing.T) {
 	c := announcement.DefaultCatalog()
@@ -485,7 +472,6 @@ func TestAnnouncements_CatalogWithTestEntries(t *testing.T) {
 	assertAdminBody(t, rec, http.StatusOK, want)
 }
 
-// defaultFiltersJSON は、既定の一覧の条件を、答えの本文の filters の中身の形で書く。
 func defaultFiltersJSON(t *testing.T, c announcement.Catalog) string {
 	t.Helper()
 	parts := make([]string, len(c.Filters))
@@ -761,13 +747,10 @@ func TestAnnouncements_NoLoginUser(t *testing.T) {
 	}
 }
 
-// templateInputBody は、テンプレートの作成と編集の要求の本文である。
 const templateInputBody = `{"name":"終了のお知らせ","subject":"件名","body":"本文","important":true}`
 
-// templateBase は、テンプレートの経路の基である。
 const templateBase = "/api/admin/announcement-templates"
 
-// templateOperations は、テンプレートの6つの操作を、管理者が送ったときの状態の番号と処理の呼び出しとともに返す。
 func templateOperations() []adminOperation {
 	admin, id := adminUserID.String(), sampleTemplateID.String()
 	return []adminOperation{
@@ -786,7 +769,7 @@ func templateOperations() []adminOperation {
 	}
 }
 
-// 要件1.3: 役割 ADMIN の無い利用者のテンプレートの各経路は 403 で、偽の Service が呼ばれないことを確かめる。
+// 役割 ADMIN の無い利用者のテンプレートの各経路は 403 で、偽の Service が呼ばれないことを確かめる。
 // 役割 ADMIN の利用者の要求は、同じ経路で処理に届く。
 func TestAnnouncementTemplates_NonAdminForbidden(t *testing.T) {
 	for _, op := range templateOperations() {
@@ -807,7 +790,7 @@ func TestAnnouncementTemplates_NonAdminForbidden(t *testing.T) {
 	}
 }
 
-// 要件8.1: 同じ名前と長すぎる名前を、作成と編集のどちらでも欄の名前ごとの文で 400 にし、テンプレートを読み直さないことを
+// 同じ名前と長すぎる名前を、作成と編集のどちらでも欄の名前ごとの文で 400 にし、テンプレートを読み直さないことを
 // 確かめる。要求の名前と件名と本文と重要な連絡が、そのまま Service に渡ることも確かめる。
 func TestAnnouncementTemplates_InputErrors(t *testing.T) {
 	id := sampleTemplateID.String()
@@ -870,7 +853,7 @@ func TestAnnouncementTemplates_InputErrors(t *testing.T) {
 	})
 }
 
-// 要件8.5: DELETE で偽の Service の削除が呼ばれ、本文の無い 204 を返すことと、見つからないテンプレートの削除と読み出しと
+// DELETE で偽の Service の削除が呼ばれ、本文の無い 204 を返すことと、見つからないテンプレートの削除と読み出しと
 // 編集は 404 にすることを確かめる。
 func TestAnnouncementTemplates_Delete(t *testing.T) {
 	id := sampleTemplateID.String()

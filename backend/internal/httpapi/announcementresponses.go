@@ -8,7 +8,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/httpapi/gen"
 )
 
-// 管理者のメールとお知らせの送信の11の操作と、テンプレートの6つの操作の答えも、認証の操作と同じ authResponse で書く。
 var (
 	_ gen.ListAnnouncementTemplatesResponseObject       = authResponse{}
 	_ gen.ListAnnouncementTemplateOptionsResponseObject = authResponse{}
@@ -32,12 +31,10 @@ var (
 // japanTime は、管理者の操作の日時を書く日本時間である。答えの日時には +09:00 を付ける。
 var japanTime = time.FixedZone("Asia/Tokyo", 9*60*60)
 
-// japanDateTime は、t を +09:00 付きの日本時間の文字列にする。
 func japanDateTime(t time.Time) string {
 	return t.In(japanTime).Format(time.RFC3339)
 }
 
-// optionalDateTime は、t が nil なら nil を、そうでなければ +09:00 付きの日本時間の文字列を返す。
 func optionalDateTime(t *time.Time) *string {
 	if t == nil {
 		return nil
@@ -78,14 +75,13 @@ type filterBody struct {
 	Choices   []choiceBody `json:"choices"`
 }
 
-// catalogBody は、用途、差し込みの項目、絞り込みの条件の一覧の答えの本文である。値を作る関数と、利用者を絞る関数は書かない。
+// 値を作る関数と、利用者を絞る関数は書かない。
 type catalogBody struct {
 	Purposes     []purposeBody     `json:"purposes"`
 	Placeholders []placeholderBody `json:"placeholders"`
 	Filters      []filterBody      `json:"filters"`
 }
 
-// newCatalogBody は、一覧 c を答えの本文にする。
 func newCatalogBody(c announcement.Catalog) catalogBody {
 	body := catalogBody{
 		Purposes:     make([]purposeBody, len(c.Purposes)),
@@ -119,7 +115,6 @@ type userSearchBody struct {
 	Items []userSummaryBody `json:"items"`
 }
 
-// newUserSearchBody は、探した利用者の並び list を答えの本文にする。
 func newUserSearchBody(list []announcement.UserSummary) userSearchBody {
 	body := userSearchBody{Items: make([]userSummaryBody, len(list))}
 	for i, u := range list {
@@ -135,7 +130,6 @@ type adminBody struct {
 	Withdrawn bool   `json:"withdrawn"`
 }
 
-// optionalAdmin は、a が nil なら nil を、そうでなければ管理者の本文を返す。
 func optionalAdmin(a *announcement.AdminRef) *adminBody {
 	if a == nil {
 		return nil
@@ -165,7 +159,6 @@ type announcementListBody struct {
 	Total int                       `json:"total"`
 }
 
-// newAnnouncementListBody は、送った記録の一覧の1ページ p を答えの本文にする。
 func newAnnouncementListBody(p announcement.AnnouncementPage) announcementListBody {
 	body := announcementListBody{Items: make([]announcementSummaryBody, len(p.Items)), Total: p.Total}
 	for i, a := range p.Items {
@@ -223,7 +216,7 @@ type mailCountsBody struct {
 	NotSent   int `json:"notSent"`
 }
 
-// announcementDetailBody は、送信の中身と数の答えの本文である。値の無い項目は省かずに null で書く。
+// 値の無い項目は省かずに null で書く。
 type announcementDetailBody struct {
 	ID                   string             `json:"id"`
 	Status               string             `json:"status"`
@@ -248,7 +241,6 @@ type announcementDetailBody struct {
 	ReadCount            int                `json:"readCount"`
 }
 
-// newAnnouncementDetailBody は、送信の中身 d を答えの本文にする。
 func newAnnouncementDetailBody(d announcement.AnnouncementDetail) announcementDetailBody {
 	selected := make([]selectedUserBody, len(d.Audience.SelectedUsers))
 	for i, u := range d.Audience.SelectedUsers {
@@ -310,8 +302,8 @@ type recipientListBody struct {
 	Total int             `json:"total"`
 }
 
-// newRecipientListBody は、宛先の一覧の1ページ p を答えの本文にする。退会した宛先の名前とメールアドレス、
-// お知らせだけの送信のメールの状態、送らなかった宛先のほかの理由は、空の値なので null で書く。
+// 退会した宛先の名前とメールアドレス、お知らせだけの送信のメールの状態、送らなかった宛先のほかの理由は、
+// 空の値なので null で書く。
 func newRecipientListBody(p announcement.RecipientPage) recipientListBody {
 	body := recipientListBody{Items: make([]recipientBody, len(p.Items)), Total: p.Total}
 	for i, r := range p.Items {
@@ -341,7 +333,6 @@ type previewBody struct {
 	Recipients        []previewRecipientBody `json:"recipients"`
 }
 
-// newPreviewBody は、送る前の人数と宛先の見本 res を答えの本文にする。
 func newPreviewBody(res announcement.PreviewResult) previewBody {
 	body := previewBody{
 		Total: res.Total, MailSend: res.MailSend, MailUndeliverable: res.MailUndeliverable,
@@ -364,13 +355,12 @@ type renderedNoticeBody struct {
 	Body  string `json:"body"`
 }
 
-// renderBody は、宛先1人に届く形の答えの本文である。メールを含まない送信では mail を、お知らせを出さない送信では notice を書かない。
+// メールを含まない送信では mail を、お知らせを出さない送信では notice を書かない。
 type renderBody struct {
 	Mail   *renderedMailBody   `json:"mail,omitempty"`
 	Notice *renderedNoticeBody `json:"notice,omitempty"`
 }
 
-// newRenderBody は、差し込んだあとの形 res を答えの本文にする。
 func newRenderBody(res announcement.PreviewRendered) renderBody {
 	var body renderBody
 	if res.Mail != nil {
@@ -436,7 +426,6 @@ type templateBody struct {
 	UpdatedAt string `json:"updatedAt"`
 }
 
-// newTemplateBody は、テンプレート t を答えの本文にする。
 func newTemplateBody(t announcement.Template) templateBody {
 	return templateBody{
 		ID: t.ID.String(), Name: t.Name, Subject: t.Subject, Body: t.Body, Important: t.Important,
@@ -456,7 +445,6 @@ type templateListBody struct {
 	Total int                   `json:"total"`
 }
 
-// newTemplateListBody は、テンプレートの一覧の1ページ p を答えの本文にする。
 func newTemplateListBody(p announcement.TemplatePage) templateListBody {
 	body := templateListBody{Items: make([]templateSummaryBody, len(p.Items)), Total: p.Total}
 	for i, t := range p.Items {
@@ -472,7 +460,6 @@ type templateOptionBody struct {
 	Name string `json:"name"`
 }
 
-// newTemplateOptionsBody は、テンプレートの選択肢の並び list を答えの本文にする。
 func newTemplateOptionsBody(list []announcement.TemplateOption) []templateOptionBody {
 	body := make([]templateOptionBody, len(list))
 	for i, o := range list {

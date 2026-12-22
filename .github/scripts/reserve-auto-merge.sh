@@ -49,7 +49,7 @@
 #
 # なぜ予約の操作だけ RESERVE_TOKEN を使うか:
 #   ワークフローの標準のトークンで予約すると、マージの push が後続のワークフロー
-#   (依存関係の記録など)を起動しない(#326)。予約だけ GitHub App の鍵で行い、
+#   (依存関係の記録など)を起動しない。予約だけ GitHub App の鍵で行い、
 #   照会と知らせは標準のトークン(GH_TOKEN)で行う。GitHub App の鍵を渡す範囲を
 #   予約の操作1つに絞るためである。
 #
@@ -105,7 +105,6 @@ log() {
     echo "$1" >&2
 }
 
-# --- 引数と環境変数 ---------------------------------------------------------------
 USAGE="使い方: reserve-auto-merge.sh <PR番号> | reserve-auto-merge.sh --sweep"
 [ "$#" -eq 1 ] || die "$USAGE"
 SWEEP=false
@@ -130,7 +129,6 @@ MAX_REARMS=3
 # 知らせの目印の名前(目印は <!-- auto-merge-notice kind=<種類> head=<コミット> -->)
 NOTICE_NAME="auto-merge-notice"
 
-# 知らせのコメントを付ける関数(notice_post / notice_last_kind)
 SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || die "スクリプトの場所を特定できません。"
 # shellcheck source=.github/scripts/lib-notice-comment.sh
 source "${SELF_DIR}/lib-notice-comment.sh" || die "lib-notice-comment.sh を読み込めません。"
@@ -138,8 +136,6 @@ source "${SELF_DIR}/lib-notice-comment.sh" || die "lib-notice-comment.sh を読�
 TMP=$(mktemp -d) || die "作業用のディレクトリを作れません。"
 trap 'rm -rf "$TMP"' EXIT
 
-# --- 見直し(--sweep。一覧は GH_TOKEN)-----------------------------------------------
-# 一覧に載せる PR の数の上限
 SWEEP_LIMIT=100
 
 sweep() {
@@ -205,7 +201,6 @@ if [ "$SWEEP" = "true" ]; then
     exit 0
 fi
 
-# --- 知らせ(GH_TOKEN)--------------------------------------------------------------
 # 使い方: post_notice <種類> <本文のファイル> <mention: yes|no>
 # 同じコミットの同じ種類の知らせが既にあれば重ねない。付けられなければ終了コード 1。
 post_notice() {
@@ -231,7 +226,6 @@ post_resolved_if_pending() {
     post_notice resolved "$TMP/resolved.md" no
 }
 
-# --- PR の照会(GH_TOKEN)----------------------------------------------------------
 # timelineItems は、最後のコミットより後に予約が外れた回数と理由を読むために取る。
 # GraphQL の author.login は、Dependabot では dependabot になる
 # (REST とイベントでは dependabot[bot])。
@@ -307,7 +301,6 @@ DISABLED_REASON=$(field '.disabled.reason')
 
 log "PR #${PR}: state=${STATE} draft=${DRAFT} base=${BASE} author=${AUTHOR:-(不明)} fork=${CROSS} branch=${HEAD_REF} head=${HEAD} armed=${ARMED} 最後のコミットより後に予約が外れた回数=${DISABLED_COUNT} 直近の理由=${DISABLED_REASON:-(なし)}"
 
-# --- 対象の PR かどうか -------------------------------------------------------------
 # 対象外なら理由を標準出力に出して 0、対象なら何も出さずに 1 を返す。
 # pre-merge-check ラベルは見ない(冒頭の説明を参照)。
 skip_reason() {
@@ -337,7 +330,6 @@ if reason=$(skip_reason); then
     exit 0
 fi
 
-# --- 予約済みなら触らない -----------------------------------------------------------
 if [ "$ARMED" = "true" ]; then
     log "PR #${PR} には自動マージが予約済みです。予約に触りません。"
     post_resolved_if_pending
@@ -345,7 +337,6 @@ if [ "$ARMED" = "true" ]; then
     exit 0
 fi
 
-# --- 同じコミットで3回を超えて外れていたら、付け直しを止めて知らせる -------------------
 # 定期の見直しでも同じ判定を通るため、止めた PR は新しいコミットが積まれるまで
 # 付け直されない。
 if [ "$DISABLED_COUNT" -gt "$MAX_REARMS" ]; then
@@ -365,7 +356,6 @@ if [ "$DISABLED_COUNT" -gt "$MAX_REARMS" ]; then
     exit 0
 fi
 
-# --- 予約する(RESERVE_TOKEN)-------------------------------------------------------
 # この呼び出しだけ GH_TOKEN を予約用のトークンに差し替える。
 # gh の出力は標準エラーへ回す(標準出力は result= の1行だけにするため)。
 if GH_TOKEN="$RESERVE_TOKEN" gh pr merge --auto --squash --match-head-commit "$HEAD" "$PR" --repo "$REPO" \
@@ -378,8 +368,7 @@ if GH_TOKEN="$RESERVE_TOKEN" gh pr merge --auto --squash --match-head-commit "$H
 fi
 cat "$TMP/merge.out" "$TMP/merge.err" >&2
 
-# --- 予約に失敗した: head が変わったかを確かめる(GH_TOKEN)--------------------------
-# 変わったかを確かめられないときは、head-moved に倒さず失敗にする。
+# head が変わったかを確かめられないときは、head-moved に倒さず失敗にする。
 if ! gh pr view "$PR" --repo "$REPO" --json headRefOid >"$TMP/view.json" 2>"$TMP/view.err"; then
     cat "$TMP/view.err" >&2
     die "PR #${PR} の自動マージの予約に失敗し、head のコミットも照会できませんでした。"
@@ -397,7 +386,6 @@ if [ "$CURRENT" != "$HEAD" ]; then
     exit 0
 fi
 
-# --- 予約に失敗し、head は変わっていない: 知らせる ------------------------------------
 log "PR #${PR} の自動マージの予約に失敗しました(head=${HEAD})。gh のエラーは上のとおりです。"
 # gh のエラーの要点として、先頭の3行(1行200文字まで)を知らせに載せる。
 # コードの囲みを閉じてしまう記号(バッククォート)は除く。

@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -21,7 +20,6 @@ import { cloneResume, emptyTechStack } from "../../__tests__/resumeTestData";
 /** 一覧型セクションの、職務経歴書上のキー(ストアの型は公開されていないため、updateSection の引数から取る) */
 type ResumeArrayKeys = Parameters<ReturnType<typeof useResumeStore.getState>["updateSection"]>[0];
 
-/** 各セクションに既存の項目を1件ずつ持つ職務経歴書 */
 const fullResume = (): Resume =>
     cloneResume({
         certifications: [{ id: "certification-1", name: "基本情報技術者", date: "2020-04" }],
@@ -117,7 +115,6 @@ const sectionCases: {
     },
 ];
 
-/** 編集画面のURL(職務経歴書のIDを含む)で一覧を描画する */
 const renderList = ({ section = "career" as SectionName, resume = fullResume() } = {}) => {
     const store = useResumeStore.getState();
     store.setResume(resume);

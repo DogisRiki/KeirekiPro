@@ -18,7 +18,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/httpapi/gen"
 )
 
-// wantResponse は、応答の状態の番号、Set-Cookie の並び、Location、Content-Type、本文の期待である。
 type wantResponse struct {
 	status      int
 	cookies     []string
@@ -27,7 +26,6 @@ type wantResponse struct {
 	body        string
 }
 
-// recordResponse は、visit で書いた応答を読む。
 func recordResponse(t *testing.T, visit func(http.ResponseWriter) error) wantResponse {
 	t.Helper()
 	rec := httptest.NewRecorder()
@@ -45,7 +43,6 @@ func recordResponse(t *testing.T, visit func(http.ResponseWriter) error) wantRes
 	}
 }
 
-// checkResponse は、got が want と同じかを確かめる。
 func checkResponse(t *testing.T, name string, got, want wantResponse) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {
@@ -53,7 +50,6 @@ func checkResponse(t *testing.T, name string, got, want wantResponse) {
 	}
 }
 
-// visitors は、認証の14の操作の応答のインタフェースのメソッドで、r を書く関数を返す。
 func visitors(r authResponse) map[string]func(http.ResponseWriter) error {
 	return map[string]func(http.ResponseWriter) error{
 		"VerifyTwoFactorAuth":             r.VisitVerifyTwoFactorAuthResponse,
@@ -73,9 +69,7 @@ func visitors(r authResponse) map[string]func(http.ResponseWriter) error {
 	}
 }
 
-// TestAuthResponses_StatusBodyCookies は、認証の操作の応答の型が、状態の番号と、Set-Cookie を
-// 渡した順に2つ以上と、Location と、Content-Type と、本文を書くことを確かめる(要件1.1)。生成した応答の型は
-// Set-Cookie を1つしか書けないので、この型を使う。14の操作のどのメソッドで書いても同じ応答になる。
+// 生成した応答の型は Set-Cookie を1つしか書けないので、authResponse を使う。
 func TestAuthResponses_StatusBodyCookies(t *testing.T) {
 	access := auth.SessionCookie("accessToken", "a.b.c", false)
 	refresh := auth.SessionCookie("refreshToken", "r", false)
@@ -135,7 +129,7 @@ func TestAuthResponses_StatusBodyCookies(t *testing.T) {
 }
 
 // TestAuthResponses_ContentDisposition は、出力の2つの操作の応答が、Content-Disposition の欄の値を Content-Disposition の
-// ヘッダに書き、状態の番号と Content-Type と本文も書くことを確かめる(要件1の受入基準1)。欄が空の応答は、このヘッダを書かない。
+// ヘッダに書き、状態の番号と Content-Type と本文も書くことを確かめる。欄が空の応答は、このヘッダを書かない。
 func TestAuthResponses_ContentDisposition(t *testing.T) {
 	const disposition = `attachment; filename="____.pdf"; filename*=UTF-8''%E8%81%B7%E5%8B%99.pdf`
 	r := authResponse{status: http.StatusOK, contentType: "application/pdf", contentDisposition: disposition, body: []byte("%PDF-1.7")}
@@ -167,7 +161,7 @@ func TestAuthResponses_ContentDisposition(t *testing.T) {
 }
 
 // TestAuthResponses_ErrorBodies は、*auth.Error を、画面が読む状態の番号と本文と Cookie に
-// 変えることを確かめる(要件1.1、1.4)。本文は {message, errors} か、409 のときだけ {message, errors, kind} の順で書き、
+// 変えることを確かめる。本文は {message, errors} か、409 のときだけ {message, errors, kind} の順で書き、
 // json.Marshal のとおりに書く。操作の相手の利用者が居ない 401 だけ、accessToken と refreshToken を消す Cookie を
 // この順に書く。*auth.Error でない誤りは変えない。
 func TestAuthResponses_ErrorBodies(t *testing.T) {
@@ -247,13 +241,11 @@ func TestAuthResponses_ErrorBodies(t *testing.T) {
 	}
 }
 
-// testNow は、受け口のテストで今の時刻として使う時刻である。
 var testNow = time.Date(2026, 11, 11, 3, 4, 5, 0, time.UTC)
 
 // errTestBoom は、*auth.Error でない、データベースなどの誤りの代わりである。
 var errTestBoom = errors.New("データベースの誤りの代わり")
 
-// fakeAuth は、認証の処理の代わりである。呼ばれた操作と引数を calls に記録し、決めた結果と err を返す。
 type fakeAuth struct {
 	calls     []string
 	login     auth.LoginResult
@@ -291,7 +283,6 @@ func (f *fakeAuth) Register(_ context.Context, email string, adminMailOptIn *boo
 	return f.record("Register(%s,%s)", email, optInText(adminMailOptIn))
 }
 
-// optInText は、受信の設定 p を、省いたときは「省略」、そのほかは true か false の文字にする。
 func optInText(p *bool) string {
 	if p == nil {
 		return "省略"
@@ -327,12 +318,10 @@ func (f *fakeAuth) ResetPassword(_ context.Context, token, newPassword string) e
 	return f.record("ResetPassword(%s,%s)", token, newPassword)
 }
 
-// newTestAuthHandlers は、今の時刻を testNow に決めた受け口を作る。
 func newTestAuthHandlers(svc AuthService, secure bool) *authHandlers {
 	return newAuthHandlers(svc, slog.New(slog.NewTextHandler(io.Discard, nil)), secure, "", func() time.Time { return testNow })
 }
 
-// handled は、受け口が返した答えを書いた応答を読む。受け口が誤りを返したら、テストを止める。
 func handled(t *testing.T, resp any, err error) wantResponse {
 	t.Helper()
 	if err != nil {
@@ -345,7 +334,6 @@ func handled(t *testing.T, resp any, err error) wantResponse {
 	return recordResponse(t, r.write)
 }
 
-// errorWant は、err を authErrorResponse で変えた応答を読む。
 func errorWant(t *testing.T, err error, secure bool) wantResponse {
 	t.Helper()
 	r, ok := authErrorResponse(err, secure)
@@ -355,7 +343,6 @@ func errorWant(t *testing.T, err error, secure bool) wantResponse {
 	return recordResponse(t, r.write)
 }
 
-// checkCalls は、認証の処理が want の順に呼ばれたことを確かめる。
 func checkCalls(t *testing.T, name string, f *fakeAuth, want ...string) {
 	t.Helper()
 	if len(f.calls) == 0 && len(want) == 0 {
@@ -368,7 +355,7 @@ func checkCalls(t *testing.T, name string, f *fakeAuth, want ...string) {
 
 func ptr(s string) *string { return &s }
 
-// sessionFake は、どの操作も成功する認証の処理の代わりを作る。ログインは2段階認証が無効な利用者の結果を返す。
+// ログインは2段階認証が無効な利用者の結果を返す。
 func sessionFake() *fakeAuth {
 	return &fakeAuth{
 		login:     auth.LoginResult{Session: auth.SessionTokens{AccessToken: "login.access", RefreshToken: "login-refresh"}},
@@ -379,9 +366,9 @@ func sessionFake() *fakeAuth {
 	}
 }
 
-// authOp は、受け口の1つの操作である。call は、ok が真なら検査を通る値で、偽なら検査を通らない値で受け口を呼ぶ。
-// invalid は検査を通らない値の誤りで、要求を検査しない操作では nil である。calls は検査を通る値で呼んだときの処理の
-// 呼び出しで、want は sessionFake の結果で処理が成功したときの応答である。
+// call は、ok が真なら検査を通る値で、偽なら検査を通らない値で受け口を呼ぶ。invalid は検査を通らない値の誤りで、
+// 要求を検査しない操作では nil である。calls は検査を通る値で呼んだときの処理の呼び出しで、want は sessionFake の
+// 結果で処理が成功したときの応答である。
 type authOp struct {
 	name    string
 	call    func(h *authHandlers, ok bool) (any, error)
@@ -548,7 +535,7 @@ func authOps() []authOp {
 }
 
 // TestAuthHandlers_Operations は、12の操作の受け口が、要求の値を処理に渡し、成功したら
-// 操作ごとの状態の番号と Cookie と本文で答えることを確かめる(要件1.1、1.2)。検査を通らない要求では処理を呼ばずに
+// 操作ごとの状態の番号と Cookie と本文で答えることを確かめる。検査を通らない要求では処理を呼ばずに
 // 入力の誤りで答え、処理の *auth.Error は Error の部品の節の形で答え、ほかの誤りはそのまま返す。
 func TestAuthHandlers_Operations(t *testing.T) {
 	ops := authOps()
@@ -586,7 +573,6 @@ func TestAuthHandlers_Operations(t *testing.T) {
 	}
 }
 
-// TestAuthHandlers_MissingValues は、Cookie か本文の任意の項目が無い要求で、受け口が空の値を処理に渡すことを確かめる。
 // 処理は、空の値を、Cookie が無いときや null と同じに扱う。
 func TestAuthHandlers_MissingValues(t *testing.T) {
 	ctx := context.Background()
@@ -605,7 +591,7 @@ func TestAuthHandlers_MissingValues(t *testing.T) {
 }
 
 // TestAuthHandlers_RegisterAdminMailOptIn は、新規の登録の受け口が、本文の adminMailOptIn を、省いたときは nil のまま、
-// 真と偽はその値のまま、登録の処理に渡すことを確かめる(要件9.1)。
+// 真と偽はその値のまま、登録の処理に渡すことを確かめる。
 func TestAuthHandlers_RegisterAdminMailOptIn(t *testing.T) {
 	ctx := context.Background()
 	f := sessionFake()
@@ -620,9 +606,7 @@ func TestAuthHandlers_RegisterAdminMailOptIn(t *testing.T) {
 		"Register(user@example.com,省略)", "Register(user@example.com,true)", "Register(user@example.com,false)")
 }
 
-// TestAuthHandlers_LoginNoBody は、ログインの受け口が、2段階認証が無効なら
-// 200 と Cookie accessToken と refreshToken を、有効なら 202 と Cookie twoFactorChallenge を書き、どちらも本文を
-// 書かないことを確かめる(要件1.1、1.2)。twoFactorChallenge の Expires は、受けた時刻の600秒あとである。
+// twoFactorChallenge の Expires は、受けた時刻の600秒あとである。
 func TestAuthHandlers_LoginNoBody(t *testing.T) {
 	ctx := context.Background()
 	body := &gen.LoginRequest{Email: "user@example.com", Password: "Passw0rd1"}
@@ -646,7 +630,7 @@ func TestAuthHandlers_LoginNoBody(t *testing.T) {
 
 // TestAuthHandlers_VerifyTwoFactorCookieOrder は、2段階認証の受け口が、
 // Cookie twoFactorChallenge の値を処理に渡し、200 と、accessToken、refreshToken、twoFactorChallenge を消す Cookie を
-// この順に書くことを確かめる(要件1.1、1.2)。
+// この順に書くことを確かめる。
 func TestAuthHandlers_VerifyTwoFactorCookieOrder(t *testing.T) {
 	for _, secure := range []bool{false, true} {
 		f := &fakeAuth{tokens: auth.SessionTokens{AccessToken: "x.y.z", RefreshToken: "r-2"}}
@@ -664,8 +648,6 @@ func TestAuthHandlers_VerifyTwoFactorCookieOrder(t *testing.T) {
 	}
 }
 
-// TestAuthHandlers_VerifyTwoFactorNoChallenge400 は、Cookie twoFactorChallenge が無いか空の要求に、
-// 入力の検査のあとに 400 と「認証セッションが無効または期限切れです。…」で答えることを確かめる(要件1.1、1.2)。
 // 本物の認証の処理を使う。この断り方は、Redis とデータベースを読む前に決まる。
 func TestAuthHandlers_VerifyTwoFactorNoChallenge400(t *testing.T) {
 	h := newTestAuthHandlers(auth.New(auth.Deps{}), false)
@@ -704,7 +686,7 @@ func TestAuthHandlers_VerifyTwoFactorNoChallenge400(t *testing.T) {
 }
 
 // TestAuthHandlers_VerifyEmailNullToken は、メールアドレスの確認の受け口が、
-// 再設定の値が無い結果では passwordResetToken を null と書き、ある結果では値を書くことを確かめる(要件1.1、1.2)。
+// 再設定の値が無い結果では passwordResetToken を null と書き、ある結果では値を書くことを確かめる。
 func TestAuthHandlers_VerifyEmailNullToken(t *testing.T) {
 	cases := []struct {
 		result auth.VerifyEmailResult
@@ -746,7 +728,6 @@ func (f *fakeAuth) HandleOIDCCallback(
 	return f.callback
 }
 
-// show は、無い値を <nil> と書く。
 func show(p *string) string {
 	if p == nil {
 		return "<nil>"
@@ -754,7 +735,6 @@ func show(p *string) string {
 	return *p
 }
 
-// oidcTestServer は、Google と GitHub の2つの操作だけを受け口に渡す、生成したコードの受け口の束である。
 type oidcTestServer struct {
 	gen.StrictServerInterface
 	h *authHandlers
@@ -772,8 +752,6 @@ func (s oidcTestServer) HandleOidcCallback(
 	return s.h.HandleOidcCallback(ctx, req)
 }
 
-// oidcServer は、受け口 h を、要求の Host と Accept を context に入れる中間処理を通して呼ぶ形にする。
-// 受け口が誤りを返したときは 500 と errTestBoom の文で答える。
 func oidcServer(h *authHandlers) gen.ServerInterface {
 	return gen.NewStrictHandlerWithOptions(oidcTestServer{h: h}, []gen.StrictMiddlewareFunc{authRequestMiddleware},
 		gen.StrictHTTPServerOptions{
@@ -783,7 +761,7 @@ func oidcServer(h *authHandlers) gen.ServerInterface {
 		})
 }
 
-// startOIDC は、Host と Accept の行を付けたログインの開始の要求を送る。accept が nil なら Accept を付けない。
+// accept が nil なら Accept を付けない。
 func startOIDC(h *authHandlers, provider, host string, accept []string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodGet, "/api/auth/oidc/authorize?provider="+provider, http.NoBody)
 	r.Host = host
@@ -795,9 +773,7 @@ func startOIDC(h *authHandlers, provider, host string, accept []string) *httptes
 	return w
 }
 
-// TestAuthOIDCHandlers_TextPlainForAnyAccept は、ログインの開始の応答が、Accept によらず、200 と
-// text/plain; charset=utf-8 と、引用符を付けないログインの開始の URL の本文になることを確かめる。画面は Accept を
-// 付けないか、axios の既定の Accept を付けて送り、どちらでも本文を文字のまま読む。
+// 画面は Accept を付けないか、axios の既定の Accept を付けて送り、どちらでも本文を文字のまま読む。
 func TestAuthOIDCHandlers_TextPlainForAnyAccept(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -869,10 +845,7 @@ func TestAuthOIDCHandlers_RedirectURIFromHost(t *testing.T) {
 	}
 }
 
-// TestAuthRequestMiddleware_Operations は、要求の Host と Accept と Cookie を context に入れる中間処理が、3つの操作のときだけ
-// 値を入れることを確かめる(要件1の受入基準1)。3つの操作は、Google と GitHub のログインの開始と戻り先の操作と、設定を
-// 付けない出力の操作である。設定を付けない出力は、Accept の行で形式を選ぶ。設定を付けた出力は Accept の行を見ないので、
-// 値を入れない。
+// 設定を付けない出力は、Accept の行で形式を選ぶ。設定を付けた出力は Accept の行を見ないので、値を入れない。
 func TestAuthRequestMiddleware_Operations(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
 	r.Host = "compat.test"
@@ -901,7 +874,6 @@ func TestAuthRequestMiddleware_Operations(t *testing.T) {
 	}
 }
 
-// callbackOIDC は、Host と Cookie を付けた戻り先の要求を送る。
 func callbackOIDC(h *authHandlers, host string, p gen.HandleOidcCallbackParams, cookies ...string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodGet, "/api/auth/oidc/callback", http.NoBody)
 	r.Host = host
@@ -915,7 +887,7 @@ func callbackOIDC(h *authHandlers, host string, p gen.HandleOidcCallbackParams, 
 
 // TestAuthOIDCHandlers_CallbackFailure302NoBody は、戻り先の要求に、
 // 成功なら 302 と Cookie accessToken と refreshToken で、失敗なら 302 だけで、どちらも本文を書かずに答えることを
-// 確かめる(要件1.3)。失敗の元の誤りはログに書く。
+// 確かめる。失敗の元の誤りはログに書く。
 func TestAuthOIDCHandlers_CallbackFailure302NoBody(t *testing.T) {
 	const front = "http://localhost:5174"
 	session := auth.SessionTokens{AccessToken: "a.b.c", RefreshToken: "d.e.f"}
@@ -1026,7 +998,7 @@ func TestAuthOIDCHandlers_BrowserCookie(t *testing.T) {
 	}
 }
 
-// passThrough は、何もせずに次の段へ渡す段である。ログインの状態を読む段とログインを求める段の代わりに使う。
+// ログインの状態を読む段とログインを求める段の代わりに使う。
 func passThrough(next http.Handler) http.Handler { return next }
 
 // TestNew_PassesAuthOptions は、New が、Cookie の Secure と本番の戻り先の URL の基底を認証の受け口に渡し、

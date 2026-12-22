@@ -18,7 +18,6 @@ const backupVersion = "1.0"
 // contentTypeBackup は、書き出しの結果の Content-Type である。charset は付けない。
 const contentTypeBackup = "application/json"
 
-// backupFileSuffix は、経歴書の名前から作った名前のあとに付ける、バックアップのファイル名の終わりである。
 const backupFileSuffix = "_backup.json"
 
 // errBackupDate は、経歴書に、年が 1 から 9999 の外の日付か年月があるときの誤りである。
@@ -34,8 +33,6 @@ type bkFile struct {
 	Resume     bkResume `json:"resume"`
 }
 
-// bkResume は、バックアップのファイルの経歴書である。
-// 姓と名は、無ければ書かない。6つの欄は、項目が無ければ書かない。
 type bkResume struct {
 	ResumeName     string            `json:"resumeName"`
 	Date           string            `json:"date"`
@@ -49,7 +46,6 @@ type bkResume struct {
 	SelfPromotions []bkSelfPromotion `json:"selfPromotions,omitempty"`
 }
 
-// bkCareer は、職歴の項目である。終わりの年月は、無ければ書かない。
 type bkCareer struct {
 	CompanyName string  `json:"companyName"`
 	StartDate   string  `json:"startDate"`
@@ -57,7 +53,6 @@ type bkCareer struct {
 	Active      bool    `json:"active"`
 }
 
-// bkProject は、プロジェクトの項目である。終わりの年月は、無ければ書かない。
 type bkProject struct {
 	CompanyName string      `json:"companyName"`
 	StartDate   string      `json:"startDate"`
@@ -72,7 +67,7 @@ type bkProject struct {
 	TechStack   bkTechStack `json:"techStack"`
 }
 
-// bkProcess は、プロジェクトの作業の工程である。欄は Process と同じ並びなので、Process から型の変換で作る。
+// 欄は Process と同じ並びなので、Process から型の変換で作る。
 type bkProcess struct {
 	Requirements    bool `json:"requirements"`
 	BasicDesign     bool `json:"basicDesign"`
@@ -83,7 +78,7 @@ type bkProcess struct {
 	Maintenance     bool `json:"maintenance"`
 }
 
-// bkTechStack は、プロジェクトの技術スタックである。大分類4つは、小分類がすべて無くても {} と書く。
+// 大分類4つは、小分類がすべて無くても {} と書く。
 type bkTechStack struct {
 	Frontend       bkFrontend       `json:"frontend"`
 	Backend        bkBackend        `json:"backend"`
@@ -91,7 +86,6 @@ type bkTechStack struct {
 	Tools          bkTools          `json:"tools"`
 }
 
-// bkFrontend は、技術スタックの大分類 frontend である。小分類の並びは、要素が無ければ書かない。
 // 欄は FrontendStacks と同じ並びなので、FrontendStacks から型の変換で作る。
 type bkFrontend struct {
 	Languages       []*string `json:"languages,omitempty"`
@@ -104,7 +98,6 @@ type bkFrontend struct {
 	TestingTools    []*string `json:"testingTools,omitempty"`
 }
 
-// bkBackend は、技術スタックの大分類 backend である。小分類の並びは、要素が無ければ書かない。
 type bkBackend struct {
 	Languages       []*string `json:"languages,omitempty"`
 	Frameworks      []*string `json:"frameworks,omitempty"`
@@ -118,7 +111,6 @@ type bkBackend struct {
 	Auth            []*string `json:"auth,omitempty"`
 }
 
-// bkInfrastructure は、技術スタックの大分類 infrastructure である。小分類の並びは、要素が無ければ書かない。
 type bkInfrastructure struct {
 	Clouds           []*string `json:"clouds,omitempty"`
 	OperatingSystems []*string `json:"operatingSystems,omitempty"`
@@ -131,7 +123,6 @@ type bkInfrastructure struct {
 	LoggingTools     []*string `json:"loggingTools,omitempty"`
 }
 
-// bkTools は、技術スタックの大分類 tools である。小分類の並びは、要素が無ければ書かない。
 type bkTools struct {
 	SourceControls          []*string `json:"sourceControls,omitempty"`
 	ProjectManagements      []*string `json:"projectManagements,omitempty"`
@@ -143,13 +134,12 @@ type bkTools struct {
 	DevelopmentEnvironments []*string `json:"developmentEnvironments,omitempty"`
 }
 
-// bkCertification は、資格の項目である。取得の年月は YYYY-MM で書く。
+// 取得の年月は YYYY-MM で書く。
 type bkCertification struct {
 	Name string `json:"name"`
 	Date string `json:"date"`
 }
 
-// bkPortfolio は、ポートフォリオの項目である。技術スタックの文は、無ければ書かない。
 type bkPortfolio struct {
 	Name      string  `json:"name"`
 	Overview  string  `json:"overview"`
@@ -157,13 +147,11 @@ type bkPortfolio struct {
 	Link      string  `json:"link"`
 }
 
-// bkSnsPlatform は、SNS の項目である。
 type bkSnsPlatform struct {
 	Name string `json:"name"`
 	Link string `json:"link"`
 }
 
-// bkSelfPromotion は、自己PR の項目である。
 type bkSelfPromotion struct {
 	Title   string `json:"title"`
 	Content string `json:"content"`
@@ -198,7 +186,6 @@ func buildBackup(r Resume, now time.Time) (Export, error) {
 	}, nil
 }
 
-// backupJSON は、バックアップのファイル f を、Go の標準のライブラリ encoding/json で JSON の本文にする。
 // 経歴書の文の < > & は、そのまま書く。最後の改行は付けない。
 func backupJSON(f bkFile) ([]byte, error) {
 	var b bytes.Buffer
@@ -210,7 +197,6 @@ func backupJSON(f bkFile) ([]byte, error) {
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
 }
 
-// backupYearsInRange は、経歴書の日付と、職歴とプロジェクトの期間と、資格の年月の年が、どれも 1 から 9999 にあるかを返す。
 func backupYearsInRange(r Resume) bool {
 	years := []int{r.Date.Year}
 	periods := make([]Period, 0, len(r.Careers)+len(r.Projects))
@@ -237,7 +223,7 @@ func backupYearsInRange(r Resume) bool {
 	return true
 }
 
-// newBkResume は、経歴書を、バックアップのファイルの経歴書の型に写す。年は 1 から 9999 にあるものとする。
+// 年は 1 から 9999 にあるものとする。
 func newBkResume(r Resume) bkResume {
 	b := bkResume{
 		ResumeName: r.Name,
@@ -288,12 +274,11 @@ func newBkResume(r Resume) bkResume {
 	return b
 }
 
-// backupYearMonth は、年月を YYYY-MM で書く。年は4桁、月は2桁で、足りない桁は 0 で埋める。
 func backupYearMonth(v YearMonth) string {
 	return fmt.Sprintf("%04d-%02d", v.Year, int(v.Month))
 }
 
-// backupEndDate は、終わりの年月を YYYY-MM で書く。終わりの年月が無ければ nil を返し、ファイルに書かない。
+// 終わりの年月が無ければ nil を返し、ファイルに書かない。
 func backupEndDate(v *YearMonth) *string {
 	if v == nil {
 		return nil

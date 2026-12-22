@@ -19,8 +19,7 @@ SINCE="2026-01-06T23:00:00Z"
 GOMOD_INDEX_BASE="https://index.invalid"
 mkdir -p "$WORK/bin" "$WORK/pages"
 
-# --- curl のスタブ ---------------------------------------------------------------
-# URL の since の値を名前にしたファイル($STUB_PAGES/<since>)を、-o の先に写す。
+# curl のスタブ。URL の since の値を名前にしたファイル($STUB_PAGES/<since>)を、-o の先に写す。
 # ファイルが無ければ、curl -f が HTTP の誤りの応答を受けたときと同じく 22 で終わる。
 # 呼ばれた URL は $STUB_CALLS に1行ずつ記録し、引数のすべては $STUB_ARGS に1行ずつ記録する。
 # $STUB_ACTIVE にフォルダを渡すと、問い合わせのたびに 0.3 秒待ち、待つ前に、同時に動いている
@@ -82,9 +81,7 @@ wanted() {
     printf '%s\t%s\n' "$1" "$2" >>"$WORK/wanted.tsv"
 }
 
-# 部品を source した別のシェルで gomod_index_ages を呼ぶ。
 # 区間の長さ(SEG_HOURS)は、場合ごとに73時間に戻す。73時間なら区間は1つで、ページを順に読む動きを確かめられる
-# 同時に読む本数(PARALLEL)は、場合ごとに既定の8本に戻す
 run() {
     (
         export PATH="$WORK/bin:$PATH" STUB_CALLS="$WORK/calls.log" STUB_PAGES="$WORK/pages"
@@ -247,7 +244,6 @@ if want case_exact; then
     check_out "github.com/example/tool${TAB}1.0.0${TAB}new${TAB}1767830400
 github.com/Example/Tool${TAB}1.0.0${TAB}new${TAB}1767747600" "モジュールの名前の大文字と小文字を区別して照らす: 同じ名前の記録の時刻を返す"
 
-    # 同じ名前の記録が72時間を過ぎていれば、違う書き方の新しい記録があっても old にする
     {
         entry github.com/example/tool v1.0.0 2026-01-06T23:10:00Z
         entry github.com/Example/Tool v1.0.0 2026-01-09T00:00:00Z

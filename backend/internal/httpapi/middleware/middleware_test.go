@@ -13,16 +13,13 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/logging"
 )
 
-// unexpectedBody は、想定外の誤りに答える本文である。
 const unexpectedBody = `{"message":"予期せぬエラーが発生しました。","errors":{}}`
 
-// newLogger は、ログを logs に書くロガーを作る。
 func newLogger() (*bytes.Buffer, *slog.Logger) {
 	logs := &bytes.Buffer{}
 	return logs, logging.New(logs, logging.Options{Service: logging.Service{Name: "keirekipro"}})
 }
 
-// records は、書かれたログを1行ずつ JSON として読む。
 func records(t *testing.T, logs *bytes.Buffer) []map[string]any {
 	t.Helper()
 	var lines []map[string]any
@@ -134,7 +131,6 @@ func TestRecover_RethrowsAbortHandler(t *testing.T) {
 	t.Error("パニックが投げ直されませんでした")
 }
 
-// requestLogged は、RequestLog と RecordRoute を経路の登録の表に重ねて要求を1つ送り、要求のログを返す。
 func requestLogged(t *testing.T, mux *http.ServeMux, method, path string) (*httptest.ResponseRecorder, map[string]any) {
 	t.Helper()
 	logs, logger := newLogger()

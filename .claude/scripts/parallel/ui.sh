@@ -138,7 +138,6 @@ kp_ui_start() {
     n=$(kp_slots 2>&1) || _kp_ui_fail69 "$n"
     KP_UI_KEY=$key
 
-    # 1. 本体のプロジェクトの共有のサービスが動いているかを確かめ、止まっているものを本体フォルダで起こす
     stopped=
     for s in $KP_UI_SERVICES; do
         out=$(docker compose -p keirekipro ps --status running -q "$s" 2>&1) \
@@ -152,7 +151,7 @@ kp_ui_start() {
             || _kp_ui_fail69 "本体のプロジェクトの $stopped を起こせない"
     fi
 
-    # 2. 種類 ui の枠を取る(取れないときの扱いは run-check.sh と同じ)
+    # 枠を取れないときの扱いは run-check.sh と同じ
     limit=$(_kp_rc_seconds "${KP_WAIT_LIMIT_SECONDS:-}" 1800)
     interval=$(_kp_rc_seconds "${KP_WAIT_INTERVAL_SECONDS:-}" 5)
     waited_from=$(date +%s)
@@ -190,10 +189,8 @@ kp_ui_start() {
     fe_port=$((15173 + k))
     own_port=$((25173 + k))
 
-    # 3. 前の画面確認のコンテナが残っていれば消す
     out=$(_kp_ui_remove_containers "$key" 2>&1) || _kp_ui_fail69 "前の画面確認のコンテナを消せない: $out"
 
-    # 4. 作業フォルダごとの DB が無ければ作る
     db="kp_$key"
     exists=$(docker compose -p keirekipro exec -T db psql -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$db'" 2>&1) \
         || _kp_ui_fail69 "DB $db があるかを確かめられない: $exists"
@@ -203,11 +200,11 @@ kp_ui_start() {
             || _kp_ui_fail69 "DB $db を作れない: $out"
     fi
 
-    # 5. backend を起動する(DB の接続先と、画面の URL と CORS の許可だけを上書きする)。
-    #    CORS は、画面確認の frontend と所有者が開く frontend の両方を許す。
-    #    画面の URL は、所有者が開く frontend にする。ログインのあとに開く画面とメールのリンクは、
-    #    所有者のブラウザで開くためである(host.docker.internal は作業PCのブラウザで開けないことがある)。
-    #    コマンドは compose.yaml の backend の command(go run)をそのまま使う。表の形は、起動のときに backend が変える
+    # DB の接続先と、画面の URL と CORS の許可だけを上書きする。
+    # CORS は、画面確認の frontend と所有者が開く frontend の両方を許す。
+    # 画面の URL は、所有者が開く frontend にする。ログインのあとに開く画面とメールのリンクは、
+    # 所有者のブラウザで開くためである(host.docker.internal は作業PCのブラウザで開けないことがある)。
+    # コマンドは compose.yaml の backend の command(go run)をそのまま使う。表の形は、起動のときに backend が変える
     out=$(docker compose -p keirekipro -f compose.yaml run -d --no-deps --name "kp-ui-$k-backend" -p "$be_port:8080" \
         --label "keirekipro.slot=$k" --label "keirekipro.folder=$key" --label keirekipro.kind=ui \
         -e "DB_NAME=$db" -e "KEIREKIPRO_FRONTEND_BASE_URL=http://localhost:$own_port" \
@@ -215,9 +212,9 @@ kp_ui_start() {
         backend 2>&1) \
         || _kp_ui_fail69 "backend の開発サーバを起動できない: $out"
 
-    # 6. frontend を起動する(pnpm のストアと node_modules の準備は run-check.sh と同じ)。
-    #    所有者が開く frontend が node_modules/.vite に別のボリュームを重ねるので、その場所を
-    #    先に node の持ち物で作っておく(無いと docker が root の持ち物で作り、この frontend が書けなくなる)
+    # pnpm のストアと node_modules の準備は run-check.sh と同じ。
+    # 所有者が開く frontend が node_modules/.vite に別のボリュームを重ねるので、その場所を
+    # 先に node の持ち物で作っておく(無いと docker が root の持ち物で作り、この frontend が書けなくなる)
     kp_frontend_prepare "$k" || _kp_ui_fail69 "$KP_FRONTEND_ERROR"
     out=$(docker compose -p keirekipro -f compose.yaml run -d --no-deps --name "kp-ui-$k-frontend" -p "$fe_port:5173" \
         --label "keirekipro.slot=$k" --label "keirekipro.folder=$key" --label keirekipro.kind=ui \
@@ -225,7 +222,7 @@ kp_ui_start() {
         frontend sh -c "$KP_FRONTEND_PRE; mkdir -p node_modules/.vite; exec pnpm run dev" 2>&1) \
         || _kp_ui_fail69 "frontend の開発サーバを起動できない: $out"
 
-    # 7. 健康の確かめ: backend は /healthz が200を返すまで、frontend は TCP でつながるまで待つ
+    # backend は /healthz が200を返すまで、frontend は TCP でつながるまで待つ
     tries=$(_kp_ui_count "${KP_UI_BACKEND_TRIES:-}" 150)
     pause=$(_kp_ui_interval "${KP_UI_BACKEND_INTERVAL_SECONDS:-}" 2)
     for ((i = 1; ; i++)); do
@@ -241,10 +238,10 @@ kp_ui_start() {
         sleep "$pause"
     done
 
-    # 8. 所有者が開く frontend を起動する。画面確認の frontend が node_modules の準備を終えてから
-    #    起動するので、pnpm install は重ならない。Vite の作業用の置き場(node_modules/.vite)は、
-    #    2つの開発サーバが取り合わないよう、枠のボリューム kp-vite-owner-<k> を重ねて分ける。
-    #    backend を localhost で呼ぶので、作業PCのブラウザから開ける
+    # 画面確認の frontend が node_modules の準備を終えてから
+    # 起動するので、pnpm install は重ならない。Vite の作業用の置き場(node_modules/.vite)は、
+    # 2つの開発サーバが取り合わないよう、枠のボリューム kp-vite-owner-<k> を重ねて分ける。
+    # backend を localhost で呼ぶので、作業PCのブラウザから開ける
     kp_node_volume "kp-vite-owner-$k" "$k" "$folder" /vite-owner || _kp_ui_fail69 "$KP_FRONTEND_ERROR"
     out=$(docker compose -p keirekipro -f compose.yaml run -d --no-deps --name "kp-ui-$k-frontend-owner" -p "$own_port:5173" \
         --label "keirekipro.slot=$k" --label "keirekipro.folder=$key" --label keirekipro.kind=ui \
@@ -258,7 +255,7 @@ kp_ui_start() {
         sleep "$pause"
     done
 
-    # 9. 起動を終えたので、枠は stop まで持ち続ける
+    # 起動を終えたので、枠は stop まで持ち続ける
     KP_UI_SLOT=
     trap - EXIT INT TERM HUP
     printf '[parallel] 画面確認の URL: http://host.docker.internal:%s\n' "$fe_port"
@@ -304,7 +301,6 @@ kp_ui_main() {
     esac
 }
 
-# 読み込まれただけ(source)のときは本体の処理を動かさない
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     kp_ui_main "$@"
 fi

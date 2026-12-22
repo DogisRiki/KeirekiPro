@@ -5,10 +5,6 @@ import { deleteResume } from "@/lib/api/generated";
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
-/**
- * 職務経歴書削除フック
- * @returns 職務経歴書削除ミューテーション
- */
 export const useDeleteResume = () => {
     const { clearErrors } = useErrorMessageStore();
     const { setNotification } = useNotificationStore();

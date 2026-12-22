@@ -58,9 +58,6 @@ const VerifyEmail = lazy(() => import("@/pages/VerifyEmail").then((module) => ({
 
 const routeFallback = <Loading active variant="content" />;
 
-/**
- * ルート定義
- */
 export const routes: RouteObject[] = [
     {
         path: paths.top,
@@ -120,14 +117,8 @@ export const routes: RouteObject[] = [
     { path: "*", element: <NotFound />, errorElement: <ErrorFallback /> },
 ];
 
-/**
- * ルーティング
- */
 const router = createBrowserRouter(routes);
 
-/**
- * ルータープロバイダー
- */
 export const AppRouter = () => {
     return (
         <Suspense fallback={routeFallback}>

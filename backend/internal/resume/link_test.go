@@ -2,13 +2,11 @@ package resume
 
 import "testing"
 
-// linkCase は、リンクの検査の1つの値と、その答えである。
 type linkCase struct {
 	input string
 	want  bool
 }
 
-// checkLinkCases は、検査 fn が表のどの値にも表の答えを返すことを確かめる。
 func checkLinkCases(t *testing.T, name string, fn func(string) bool, cases []linkCase) {
 	t.Helper()
 	for _, c := range cases {
@@ -47,7 +45,6 @@ func TestIsHTTPSLink(t *testing.T) {
 		{input: "https://example.com:abc", want: false},
 		{input: "https://[::1", want: false},
 		{input: "https://example.com/%zz", want: false},
-		// 断る書き方
 		{input: "https:example.com", want: false},
 		{input: "https:/example.com", want: false},
 		{input: "https:///path", want: false},
@@ -63,7 +60,6 @@ func TestIsHTTPSLink(t *testing.T) {
 		{input: "https://[::1%eth0]/", want: false},
 		{input: "https://ex%41mple.com", want: false},
 		{input: "https://u\uff03@a", want: false},
-		// 通す書き方
 		{input: "https://example.com/a b", want: true},
 		{input: "https://a?b c", want: true},
 		{input: "https://example.com/\"", want: true},
@@ -95,7 +91,6 @@ func TestHasHTTPSScheme(t *testing.T) {
 		{input: "https", want: false},
 		{input: "url:", want: false},
 		{input: "", want: false},
-		// 通す書き方
 		{input: "url:https://example.com", want: true},
 		{input: "URL:HTTPS://example.com", want: true},
 		{input: "https:", want: true},

@@ -109,7 +109,6 @@ fi
 fake_mode "make-$1"
 EOF
 
-# --- 偽の docker
 cat >"$BIN/docker" <<'EOF'
 #!/usr/bin/env bash
 printf '%s|%s\n' "$PWD" "$*" >>"$CAP/docker.calls"
@@ -654,10 +653,6 @@ if want usage; then
     expect_eq "usage: 誤りのときは何も書かない" "$(git -C "$T" rev-parse HEAD)" "$BASE"
 fi
 
-# ---------------------------------------------------------------------
-# check の形
-# ---------------------------------------------------------------------
-
 if want check-areas; then
     echo "[check-areas] check が apply と同じ領域を決め直し、その領域の品質チェックだけを、トークンを外して流す"
     new_case check-areas
@@ -792,10 +787,6 @@ if want check-usage; then
     expect_eq "check-usage: final.patch が起点のコミットに当たらない" "$(cat "$CAP/rc")" 2
     expect_eq "check-usage: 誤りのときは品質チェックを流さない" "$(calls fvf)" ""
 fi
-
-# ---------------------------------------------------------------------
-# confirm の形
-# ---------------------------------------------------------------------
 
 NPM_DETAIL2='{"name":"@scope/pkg","version":"2.0.1","ranges":["< 1.5.0",">= 2.0.0, < 2.0.1"],"urgent":true,"alerts":[7]}'
 

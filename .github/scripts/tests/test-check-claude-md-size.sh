@@ -79,24 +79,18 @@ expect_line() {
     n=$(grep -cxF -- "$1" "$OUT")
     if [ "$n" = 1 ]; then ok "$2"; else ng "$2" "出力に「$1」の行が1つだけあるはずが ${n} 個"; fi
 }
-# 出力に、この文字列を含む行がある
 expect_text() {
     if grep -qF -- "$1" "$OUT"; then ok "$2"; else ng "$2" "出力に「$1」が無い"; fi
 }
-# 出力に、この文字列が無い
 expect_no_text() {
     if grep -qF -- "$1" "$OUT"; then ng "$2" "出力に「$1」がある"; else ok "$2"; fi
 }
-# 出力に、::error:: で始まる行がある
 expect_error_line() {
     if grep -q '^::error::' "$OUT"; then ok "$1"; else ng "$1" "出力に ::error:: の行が無い"; fi
 }
-# Summary に、この文字列を含む行がある
 expect_summary() {
     if grep -qF -- "$1" "$SUMMARY"; then ok "$2"; else ng "$2" "Summaryに「$1」が無い"; fi
 }
-
-# --- 上限との比べ方 -----------------------------------------------------
 
 seed
 pad CLAUDE.md 100
@@ -121,8 +115,6 @@ expect_text "スキルの本文などに移すか、短くして" "上限を超�
 expect_text "CLAUDE_MD_SIZE_LIMIT を上げる変更を、自分の判断で入れないでください" "上限を超えたら上限を自分で上げないことを Claude に言う"
 expect_text "理由を添えて所有者に提案してください" "上限を超えたら上げる必要があるときは所有者に提案することを言う"
 expect_text "バッククォートで囲んでください" "上限を超えたら @ の語をバッククォートで囲むことを言う"
-
-# --- 測る文書 -----------------------------------------------------------
 
 seed
 pad CLAUDE.md 100
@@ -155,8 +147,6 @@ expect_no_text "scoped-inline.md" "前書きに一行の paths: のある規則�
 expect_no_text "notes.txt" ".claude/rules/ の .md でない文書を入れない"
 expect_no_text "backend/CLAUDE.md" "backend/CLAUDE.md を入れない"
 expect_line "合計 1080 バイト / 上限 100000 バイト" "集めた文書のバイトの数を合計する"
-
-# --- @ の読み込み -------------------------------------------------------
 
 seed
 # バッククォートとバックスラッシュをそのまま書くため、引用符付きのヒアドキュメントで置く
@@ -217,8 +207,6 @@ expect_no_text "fenced-missing" "バッククォートのコードの囲みの�
 expect_no_text "tilde-fenced-missing" "~ のコードの囲みの中の @ を読み込みにしない"
 expect_line "合計 810 バイト / 上限 100000 バイト" "読み込まれた文書を含めて合計する"
 
-# --- 呼び出し方と Summary ----------------------------------------------
-
 seed
 pad CLAUDE.md 100
 : >"$SUMMARY"
@@ -241,8 +229,6 @@ expect_summary "CLAUDE_MD_SIZE_LIMIT を上げる変更を、自分の判断で�
 RC=$?
 expect_rc 2 "引数のフォルダが無いときは終了コード2"
 
-# --- 上限を読めないとき -------------------------------------------------
-
 seed
 pad CLAUDE.md 10
 run_no_limit
@@ -260,8 +246,6 @@ run -5
 expect_rc 2 "上限が負の数のときは終了コード2"
 run 1.5
 expect_rc 2 "上限が整数でないときは終了コード2"
-
-# --- 測る文書を読めないとき ---------------------------------------------
 
 seed
 pad AGENTS.md 10
@@ -281,8 +265,6 @@ mkdir -p "$REPO/CLAUDE.local.md"
 run 1000
 expect_rc 2 "測る文書が読めないときは終了コード2"
 expect_text "CLAUDE.local.md" "測る文書が読めないときはその文書の道を言う"
-
-# --- 読み込みの先を読めないとき -----------------------------------------
 
 seed
 put CLAUDE.md '# 決まり\n@nothing.md を読む\n'

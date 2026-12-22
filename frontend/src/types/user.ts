@@ -1,6 +1,3 @@
-/**
- * ユーザー情報
- */
 export interface User {
     id: string;
     email: string | null;
@@ -10,7 +7,6 @@ export interface User {
     hasPassword: boolean;
     authProviders: AuthProvider[];
     roles: string[];
-    /** メールアドレスの確認が済んでいるか */
     emailVerified: boolean;
     /** 確認を待っている、設定待ちのメールアドレス */
     pendingEmail: string | null;
@@ -18,12 +14,6 @@ export interface User {
     adminMailOptIn: boolean;
 }
 
-/**
- * ユーザー情報更新用
- */
 export type UserPatch = Partial<User>;
 
-/**
- * 外部認証プロバイダー
- */
 export type AuthProvider = "github" | "google";

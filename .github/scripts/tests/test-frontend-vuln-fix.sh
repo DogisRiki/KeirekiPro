@@ -17,7 +17,6 @@ SETUP_YAML="$(cd "$(dirname "$0")/../.." && pwd)/actions/frontend-setup/action.y
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
 
-# --- plan ---------------------------------------------------------------
 echo "plan: 警告の絞り込みとまとめ方"
 alert() { # number name relationship scope severity manifest range patched state ecosystem
     local fp='null'
@@ -54,7 +53,6 @@ expect_eq "本番で動く medium は urgent でない" "$(jq '.[] | select(.nam
 expect_eq "scope の無い high は urgent でない" "$(jq '.[] | select(.name == "no-scope") | .urgent' <<<"$out")" false
 expect_eq "開発用の high が混ざっても本番で動く警告が無ければ urgent でない" "$(jq '.[] | select(.name == "qs") | .urgent' <<<"$out")" false
 
-# --- vulnerable ---------------------------------------------------------
 echo "vulnerable: lockfile の脆弱な版"
 cat >"$WORK/pnpm-lock.yaml" <<'EOF'
 lockfileVersion: '9.0'
@@ -115,7 +113,6 @@ if bash "$SCRIPT" vulnerable "$WORK/pnpm-lock.yaml" qs '< 7' >/dev/null; then
 else ng "packages の版を読めていない"; fi
 expect_eq "overrides の節の minimatch@3 は版として読まない" "$(vuln minimatch '< 4')" '3.1.5 '
 
-# --- decide -------------------------------------------------------------
 echo "decide: 公開から72時間の判断"
 now=$(date +%s)
 iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%S.123Z; }
@@ -125,7 +122,6 @@ expect_eq "72時間前で急がない警告なら待つ" "$(bash "$SCRIPT" decid
 expect_eq "72時間前で本番の high か critical なら例外に足す" "$(bash "$SCRIPT" decide "$(iso $((now - 3600)))" "$now" true)" exclude
 expect_eq "小数の秒が無い形も読む" "$(bash "$SCRIPT" decide "$(date -u -d "@$((now - 100 * 3600))" +%Y-%m-%dT%H:%M:%SZ)" "$now" true)" go
 
-# --- override -----------------------------------------------------------
 echo "override: overrides の書き換え"
 cat >"$WORK/base.yaml" <<'EOF'
 packages:
@@ -168,7 +164,6 @@ printf 'overrides:\n  qs@6: "^6.15.2"\nallowBuilds:\n  qs@6: false\n' >"$WORK/w.
 bash "$SCRIPT" override "$WORK/w.yaml" qs 6.16.1 '< 6.16.1'
 expect_eq "ほかの節の同じ名前のキーは変えない" "$(tr '\n' '|' <"$WORK/w.yaml")" 'overrides:|  qs@6: "^6.16.1"|allowBuilds:|  qs@6: false|'
 
-# --- exclude ------------------------------------------------------------
 echo "exclude: minimumReleaseAgeExclude への追加"
 cp "$WORK/base.yaml" "$WORK/w.yaml"
 bash "$SCRIPT" exclude "$WORK/w.yaml" '@scope/run@1.2.3'
@@ -182,7 +177,6 @@ printf 'packages:\n  - .\n' >"$WORK/w.yaml"
 bash "$SCRIPT" exclude "$WORK/w.yaml" 'qs@6.16.1'
 expect_eq "どちらのキーも無ければ最後に作る" "$(tail -n 2 "$WORK/w.yaml" | tr '\n' '|')" "minimumReleaseAgeExclude:|  - 'qs@6.16.1'|"
 
-# --- frontend_test ------------------------------------------------------
 echo "frontend_test: frontend-test と同じ検査"
 # pnpm の代わりに、受け取った引数を記録し、PNPM_FAIL と同じ引数のときだけ失敗する偽物を置く
 mkdir -p "$WORK/bin"
@@ -217,7 +211,6 @@ if fake_test '--dir frontend run build'; then ng "組み立てが失敗したの
 else ok "最後の組み立てが失敗しても 0 以外で終わる"; fi
 expect_eq "部品のスクリプトに GH_TOKEN を渡さない" "$(grep -c 'GH_TOKEN' "$WORK/pnpm.log")" 0
 
-# --- run(PR を作る処理)-------------------------------------------------
 # gh・git・curl・pnpm を偽物に替え、環境変数で成功と失敗を選んで run を流す
 echo "run: PR を作れなかった組の書き残しと、Claude の変更のブランチ"
 mkdir -p "$WORK/bin"
@@ -332,7 +325,6 @@ run_case noenv FAKE_UPDATE_FIX=1 FAKE_CURL_FAIL=1 VULN_FIX_UNRESOLVED=
 expect_eq "VULN_FIX_UNRESOLVED が無い: 1 で終わる(書かずに今と同じに動く)" "$RC" 1
 expect_eq "VULN_FIX_UNRESOLVED が無い: ファイルを書き換えない" "$(cat "$RD/unresolved.jsonl")" stale
 
-# --- 使い方 -------------------------------------------------------------
 echo "使い方"
 bash "$SCRIPT" unknown >/dev/null 2>&1
 expect_eq "知らないサブコマンドは 2 で終わる" "$?" 2

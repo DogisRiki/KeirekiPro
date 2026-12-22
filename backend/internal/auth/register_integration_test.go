@@ -13,7 +13,6 @@ import (
 
 const registerPhrase = "Passw0rd!Register"
 
-// releaseRate は、メールアドレス email の送り直せる間隔の記録を消し、すぐに送り直せるようにする。
 func releaseRate(t *testing.T, client redis.UniversalClient, email string) {
 	t.Helper()
 	if err := client.Del(t.Context(), emailVerificationRateKeyPrefix+email).Err(); err != nil {
@@ -21,7 +20,6 @@ func releaseRate(t *testing.T, client redis.UniversalClient, email string) {
 	}
 }
 
-// wantInputError は、err が、項目 email に文言 message を持つ入力の誤りであることを確かめる。
 func wantInputError(t *testing.T, err error, message string) {
 	t.Helper()
 	var e *Error
@@ -34,7 +32,6 @@ func wantInputError(t *testing.T, err error, message string) {
 	}
 }
 
-// registerCases は、登録を求めるメールアドレスの利用者ごとの、送るメールの違いである。
 var registerCases = []struct {
 	name string
 	// account が nil なら、利用者が居ない
@@ -206,8 +203,8 @@ func TestVerifyEmail_PasswordResetReady(t *testing.T) {
 	}
 }
 
-// TestVerifyEmail_PasswordResetUnderOneMillisecond は、リンクの残りの時間をミリ秒に切り捨てるので、残りが1ミリ秒より短いとき、
-// 再設定の値を置かずに誤りを返すことを確かめる。その誤りは 500 の答えになる。
+// リンクの残りの時間をミリ秒に切り捨てるので、残りが1ミリ秒より短いとき、再設定の値を置かずに誤りを返す。
+// その誤りは 500 の答えになる。
 func TestVerifyEmail_PasswordResetUnderOneMillisecond(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email := uniqueEmail()
@@ -228,7 +225,7 @@ func TestVerifyEmail_PasswordResetUnderOneMillisecond(t *testing.T) {
 }
 
 // TestResend_OldLinkInvalid は、送り直すと、前のリンクは EXPIRED になって使えず、新しいリンクで確認できることを
-// 確かめる(要件3.3)。
+// 確かめる。
 func TestResend_OldLinkInvalid(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 	email := uniqueEmail()
@@ -254,7 +251,7 @@ func TestResend_OldLinkInvalid(t *testing.T) {
 }
 
 // TestResend_RateLimited は、送り直せる間隔の中では、リンクからの送り直しも、ログインの画面からの送り直しも、
-// 400 の MessageResendRateLimited で断り、メールを送らないことを確かめる(要件3.4)。
+// 400 の MessageResendRateLimited で断り、メールを送らないことを確かめる。
 func TestResend_RateLimited(t *testing.T) {
 	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
 	_, token := requestRegistration(t, s, mailer)

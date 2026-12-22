@@ -17,13 +17,9 @@ const fetchCurrentUser = async (): Promise<User | null> => {
     }
 };
 
-/**
- * 未認証ローダー
- */
 export const PublicLoader = async () => {
     const { isAuthenticated } = useUserAuthStore.getState();
 
-    // 既に認証済みなら一覧ページへ
     if (isAuthenticated) {
         throw redirect(paths.resume.list);
     }
@@ -37,13 +33,10 @@ export const PublicLoader = async () => {
     return null;
 };
 
-/**
- * 認証済みローダー
- */
 export const ProtectedLoader = async () => {
     const { isAuthenticated } = useUserAuthStore.getState();
 
-    if (isAuthenticated) return null; // 既に認証済み
+    if (isAuthenticated) return null;
 
     const user = await fetchCurrentUser();
     if (user) {
@@ -51,6 +44,5 @@ export const ProtectedLoader = async () => {
         return null;
     }
 
-    // 取得できなければログインへ
     throw redirect(paths.login);
 };

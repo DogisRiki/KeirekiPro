@@ -8,7 +8,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/httpapi/middleware"
 )
 
-// wantSecurityHeaders は、応答に置く6つの安全のヘッダの期待の値である。
 var wantSecurityHeaders = map[string]string{
 	"Cache-Control":          "no-cache, no-store, max-age=0, must-revalidate",
 	"Pragma":                 "no-cache",
@@ -18,7 +17,6 @@ var wantSecurityHeaders = map[string]string{
 	"X-XSS-Protection":       "0",
 }
 
-// assertSecurityHeaders は、応答に6つのヘッダが1つずつ、期待の値で置かれたかを確かめる。
 func assertSecurityHeaders(t *testing.T, header http.Header) {
 	t.Helper()
 	for name, want := range wantSecurityHeaders {
@@ -40,7 +38,6 @@ func sentHeader(t *testing.T, rec *httptest.ResponseRecorder) http.Header {
 	return res.Header
 }
 
-// TestSecurityHeaders_OnAllStatuses は、次の処理が返す状態の番号によらず、6つのヘッダが付くことを確かめる。
 // 500 は、外側の Recover が、次の処理のパニックを受け止めて返す応答で確かめる。
 func TestSecurityHeaders_OnAllStatuses(t *testing.T) {
 	_, logger := newLogger()

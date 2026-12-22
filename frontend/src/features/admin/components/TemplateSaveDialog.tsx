@@ -19,13 +19,10 @@ import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
-/** 保存のしかた */
 type SaveMode = "overwrite" | "new";
 
 export interface TemplateSaveDialogProps {
-    /** 開いているかどうか */
     open: boolean;
-    /** 元のテンプレートの ID と名前 */
     templateId: string;
     templateName: string;
     /** 確定した送信の件名と本文と重要な連絡 */
@@ -34,10 +31,6 @@ export interface TemplateSaveDialogProps {
     onFinish: () => void;
 }
 
-/**
- * 失敗の答えから、管理者に見せる理由を取る
- * @param error 失敗した要求の誤り
- */
 const failureReason = (error: ApiError): string => {
     const data = error.data as Partial<ErrorResponse> | undefined;
     const fieldMessages = Object.values(data?.errors ?? {}).flat();
@@ -47,7 +40,6 @@ const failureReason = (error: ApiError): string => {
 };
 
 /**
- * 保存のしかたを尋ねる画面
  * 送信を確定したあと、テンプレートから入れた文を書き換えていたときに出す。配信は、どれを選んでも確定したままにする
  */
 export const TemplateSaveDialog = ({ open, templateId, templateName, content, onFinish }: TemplateSaveDialogProps) => {

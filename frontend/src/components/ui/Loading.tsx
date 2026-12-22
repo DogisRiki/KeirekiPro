@@ -19,9 +19,6 @@ const mergeSx = (baseSx: SxProps<Theme>, sx?: SxProps<Theme>): SxProps<Theme> =>
     };
 };
 
-/**
- * ローディング
- */
 export const Loading = ({ active, variant = "content", size = 40, sx }: LoadingProps) => {
     if (!active) return null;
 

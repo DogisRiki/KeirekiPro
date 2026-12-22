@@ -225,7 +225,6 @@ sub trusted_comments {
     return [ grep { trusted($_) } @{ gh_api_list("repos/{owner}/{repo}/issues/$n/comments") } ];
 }
 
-# gh api の1つの JSON の応答を読む
 sub gh_api_one {
     my ($path) = @_;
     my $out = gh_read('api', $path);
@@ -251,8 +250,6 @@ sub require_push {
     die "gh のアカウントがリポジトリに書き込む権限(permissions.push)を持たないので、書かなかった\n" unless is_true($perm);
     return 1;
 }
-
-# ---- 手元の記録 ----------------------------------------------------------
 
 my $STATE_DIR;
 
@@ -313,8 +310,6 @@ sub mark_pending {
     my ($n, $key) = @_;
     update_json_file(state_dir() . "/issues/$n.json", sub { $_[0]{$key} = JSON::PP::true });
 }
-
-# ---- 一覧の Issue --------------------------------------------------------
 
 sub is_list_issue {
     my ($i) = @_;
@@ -405,7 +400,6 @@ sub clear_pending {
     update_json_file($f, sub { delete $_[0]{$key} });
 }
 
-# ---- 一覧の行 ------------------------------------------------------------
 # 一覧の行は、次の欄のハッシュで持つ。list-read はこの形を出し、list-add はこの形を読む。
 # issue / url(集計のコメント)/ spec(真偽)/ end_date / work_sec / tokens / usd / impl_spec_back /
 # usd_partial(真偽。価格が分からないモデルがあるとき真)/ title(短い題名の文字の列。題名の無い行は null)。
@@ -585,8 +579,6 @@ sub row_from_report {
         work_sec => $t->{work_sec}, tokens => $t->{tokens}, usd => $t->{usd}, impl_spec_back => $back,
         usd_partial => ref $unknown eq 'ARRAY' && @$unknown ? JSON::PP::true : JSON::PP::false });
 }
-
-# ---- 一覧の読み書き ------------------------------------------------------
 
 sub bytes_of {
     my ($s) = @_;
@@ -852,7 +844,6 @@ sub cmd_list_ensure {
     return 0;
 }
 
-# ---- 集計のコメントの形の確かめ -------------------------------------------
 # github.pl は、集計のコメントに、report.pl が作る report.json と report.md の形の値だけを置く。形に無い値があれば、何も書かずに die する
 
 # 段階ごとの表の段階の名前
@@ -1087,8 +1078,6 @@ sub check_findings {
     die "所見のファイルの直す案の見出しの下に、案が無い\n" if $props && !@ids;
     return @ids;
 }
-
-# ---- 案の索引 ------------------------------------------------------------
 
 # 案の ID を Issue の番号と連番に分ける。ID の形でなければ空の並びを返す
 sub proposal_id {

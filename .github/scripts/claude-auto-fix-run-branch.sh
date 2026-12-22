@@ -40,12 +40,11 @@ if [ "$#" -ne 0 ]; then
 fi
 REPO=$(_caf_repo) || exit 2
 
-# 1. main の最新のコミットの SHA
 main_ref=$(gh api "repos/${REPO}/git/ref/heads/main" </dev/null) || fail "main の最新のコミットを読めません"
 sha=$(jq -r '.object.sha? // empty' <<<"$main_ref" 2>/dev/null) || sha=""
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "main の参照の応答に、コミットの SHA がありません"
 
-# 2. 専用のブランチを合わせる。gh は失敗したとき「gh: Not Found (HTTP 404)」の形の行を標準エラーに出す
+# gh は失敗したとき「gh: Not Found (HTTP 404)」の形の行を標準エラーに出す
 done_what=""
 if patch_err=$(gh api -X PATCH "repos/${REPO}/git/refs/heads/${CAF_RUN_BRANCH}" -f sha="$sha" -F force=true \
     </dev/null 2>&1 >/dev/null); then
@@ -54,7 +53,6 @@ else
     status=$(printf '%s' "$patch_err" | grep -oE 'HTTP [0-9]{3}' | tail -1 | cut -d' ' -f2 || true)
     case "$status" in
     404 | 422)
-        # 3. ブランチが無いので作る
         gh api -X POST "repos/${REPO}/git/refs" -f ref="refs/heads/${CAF_RUN_BRANCH}" -f sha="$sha" \
             </dev/null >/dev/null || fail "専用のブランチ ${CAF_RUN_BRANCH} を作れません"
         done_what="作りました"
@@ -65,7 +63,6 @@ else
     esac
 fi
 
-# 4. 合わせた SHA を書く
 echo "claude-auto-fix-run-branch: 専用のブランチ ${CAF_RUN_BRANCH} を main のコミット ${sha} で${done_what}"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     printf "専用のブランチ \`%s\` を、main の最新のコミット \`%s\` で%s。\n" "$CAF_RUN_BRANCH" "$sha" "$done_what" \

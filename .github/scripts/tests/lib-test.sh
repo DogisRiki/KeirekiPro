@@ -22,13 +22,11 @@ FAILED=0
 CASE="${KP_TEST_CASE:-}"
 RAN=0
 
-# 確かめの結果を出す。表示の形は2通りある。
-# ok と ng は「ok:」と「NG:」の形で出す。ng は標準エラーに出す
 ok() { echo "  ok: $1"; }
 ng() { echo "  NG: $1" >&2; FAILED=1; }
 # 使い方: expect_eq <名前> <実際の値> <期待する値>
 expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1(期待: [$3] 実際: [$2])"; fi; }
-# pass と fail は「PASS:」と「FAIL:」の形で出す。fail の2つ目の引数は、括弧に入れて添える
+# fail の2つ目の引数は、括弧に入れて添える
 pass() { echo "PASS: $1"; }
 fail() {
     if [ "$#" -ge 2 ]; then
@@ -66,7 +64,7 @@ wait_past_utc_midnight() {
     fi
 }
 
-# CASE_HOOK に入れて使う。流す場合の名前を [名前] の形で出す
+# CASE_HOOK に入れて使う
 show_case() { echo "[$1]"; }
 
 # テストの最後の行で呼ぶ。KP_TEST_CASE の名前に合う場合が無かったときと、失敗した確かめがあったときは 1 を返し、

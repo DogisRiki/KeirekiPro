@@ -13,7 +13,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// exportedUser は、公開した関数のテストで使う、連携と役割を持つ利用者の行である。
 func exportedUser(email string) (userRow, []providerRow) {
 	u := userRow{
 		Email:           someText(email),

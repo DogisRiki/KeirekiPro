@@ -6,13 +6,11 @@ import { expect, test, type Page, type Request } from "@playwright/test";
  * スモークテストと同じく、バックエンドを起動せず、page.route で API の答えを作る。
  */
 
-/** 答えの本文と状態の番号 */
 type Reply = { status?: number; json?: unknown };
 
 /** 「メソッド パス」ごとの答えを作る関数。パスは `/api/` から始まる URL のパスで、問い合わせの文字列は含めない */
 type Handlers = Record<string, (request: Request) => Reply>;
 
-/** ログインしている利用者 */
 const baseUser = {
     id: "11111111-1111-1111-1111-111111111111",
     email: "user@example.com",
@@ -26,10 +24,8 @@ const baseUser = {
     adminMailOptIn: true,
 };
 
-/** 役割 ADMIN を持たない利用者 */
 const generalUser = { ...baseUser, roles: ["USER"] };
 
-/** 役割 ADMIN を持つ利用者 */
 const adminUser = { ...baseUser, email: "admin@example.com", username: "管理者", roles: ["ADMIN", "USER"] };
 
 /** 本番と同じ、用途が1つのカタログ */
@@ -52,7 +48,6 @@ const template = {
     updatedAt: "2026-12-01T10:00:00+09:00",
 };
 
-/** 送る前の人数 */
 const preview = {
     total: 1240,
     mailSend: 1200,
@@ -62,13 +57,11 @@ const preview = {
     recipients: [{ userId: "user-1", username: "山田 太郎", email: "taro@example.com" }],
 };
 
-/** 宛先1人から見た見え方 */
 const rendered = {
     mail: { subject: "山田 太郎 様へのお知らせ", body: "山田 太郎 様\nメールの本文" },
     notice: { title: "山田 太郎 様向けのお知らせ", body: "山田 太郎 様\nお知らせの本文" },
 };
 
-/** 送った記録の中身(全員に送り終えた、メールとお知らせの送信)を作る */
 const detail = (overrides: Record<string, unknown> = {}) => ({
     id: "ann-1",
     status: "sent",
@@ -102,7 +95,6 @@ const detail = (overrides: Record<string, unknown> = {}) => ({
     ...overrides,
 });
 
-/** 送った記録の一覧の1行を作る */
 const summary = (overrides: Record<string, unknown> = {}) => ({
     id: "ann-1",
     status: "sent",
@@ -116,7 +108,6 @@ const summary = (overrides: Record<string, unknown> = {}) => ({
     ...overrides,
 });
 
-/** 宛先の表 */
 const recipients = {
     items: [
         {
@@ -130,7 +121,6 @@ const recipients = {
     total: 1,
 };
 
-/** 利用者を探したときの答え */
 const searchResult = {
     items: [
         { id: "u-1", username: "山本 直樹", email: "naoki@example.com", createdAt: "2026-04-12T10:00:00+09:00" },
@@ -138,7 +128,6 @@ const searchResult = {
     ],
 };
 
-/** 「全員」宛てのお知らせ */
 const publicNotice = {
     id: "notice-1",
     title: "サービス終了のお知らせ",
@@ -157,11 +146,7 @@ const userNotice = {
 };
 
 /**
- * `/api/` への要求に、決めた答えを返す
  * 決めていない要求には 500 を返し、その要求を unexpected に残す。テストの最後に unexpected が空であることを確かめる
- * @param page 画面
- * @param handlers 「メソッド パス」ごとの答え
- * @returns 届いた要求の「メソッド パス」と、決めていない要求の「メソッド パス」
  */
 const mockApi = async (page: Page, handlers: Handlers): Promise<{ requests: string[]; unexpected: string[] }> => {
     const requests: string[] = [];
@@ -192,7 +177,6 @@ const signedInHandlers = (user: Record<string, unknown>, unreadCount = 0): Handl
     "GET /api/notices/unread-count": () => ({ json: { count: unreadCount } }),
 });
 
-/** 管理者が送る画面と確認する画面で送る要求への答え */
 const composeHandlers = (): Handlers => ({
     ...signedInHandlers(adminUser),
     "GET /api/admin/announcement-catalog": () => ({ json: catalog }),

@@ -22,7 +22,6 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-codeql-pr-alerts.sh"
 
 mkdir -p "$WORK/bin"
 
-# --- gh のスタブ ---------------------------------------------------------------
 # 呼び出しの引数を $STUB_CALLS に1行ずつ記録する。
 # URL の ref が refs/heads/main なら $STUB_DIR/main.json、refs/pull/<番号>/merge なら
 # $STUB_DIR/pr.json に --jq の式を当てる。<名前>.page2.json があれば、2ページ目として
@@ -144,7 +143,6 @@ check_calls() {
     fi
 }
 
-# 流す場合ごとに、場合の名前を出し、偽の応答と記録を始めの状態に戻す
 start_case() {
     echo "--- $1 ---"
     reset_all

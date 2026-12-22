@@ -43,7 +43,7 @@ type AnnouncementService interface {
 
 var _ AnnouncementService = (*announcement.Service)(nil)
 
-// 一覧の操作の page と size の既定の値と範囲である。page は0から数える。
+// page は0から数える。
 const (
 	defaultPageSize = 20
 	maxPageSize     = 100
@@ -51,19 +51,15 @@ const (
 	maxPage = math.MaxInt32
 )
 
-// announcementHandlers は、管理者のメールとお知らせの送信の11の操作と、テンプレートの6つの操作と、利用者のお知らせの
-// 5つの操作の受け口である。お知らせの操作は notices.go に書く。
+// お知らせの操作は notices.go に書く。
 type announcementHandlers struct {
 	svc AnnouncementService
 }
 
-// newAnnouncementHandlers は、管理者のメールとお知らせの操作の受け口を作る。
 func newAnnouncementHandlers(svc AnnouncementService) *announcementHandlers {
 	return &announcementHandlers{svc: svc}
 }
 
-// fail は、err が *announcement.Error を含めば、その状態の番号と、message と errors の本文の応答を返し、
-// 含まなければ err をそのまま返す。
 func (h *announcementHandlers) fail(err error) (authResponse, error) {
 	var e *announcement.Error
 	if !errors.As(err, &e) {
@@ -76,7 +72,6 @@ func (h *announcementHandlers) fail(err error) (authResponse, error) {
 	return authJSON(e.Status, authErrorBody{Message: e.Message, Errors: fields}), nil
 }
 
-// loginUser は、ログインしている利用者の ID を返す。context に無ければ errNoLoginUser を返す。
 func loginUser(ctx context.Context) (uuid.UUID, error) {
 	id, ok := authctx.UserID(ctx)
 	if !ok {
@@ -85,8 +80,6 @@ func loginUser(ctx context.Context) (uuid.UUID, error) {
 	return id, nil
 }
 
-// pageParams は、問い合わせの値の page と size を、省いたときの既定の値で埋めて返す。page が0より小さいときと、
-// size が1から100の外のときと、page が maxPage より大きいときは、ok が偽である。
 func pageParams(page, size *int) (p, s int, ok bool) {
 	p, s = 0, defaultPageSize
 	if page != nil {
@@ -98,7 +91,7 @@ func pageParams(page, size *int) (p, s int, ok bool) {
 	return p, s, p >= 0 && p <= maxPage && s >= 1 && s <= maxPageSize
 }
 
-// toInput は、要求の送信の入力を、Service の入力に直す。予約の日時は日本時間に直す。
+// 予約の日時は日本時間に直す。
 func toInput(b gen.AnnouncementInput) announcement.Input {
 	in := announcement.Input{
 		Channel:  announcement.Channel(b.Channel),
@@ -133,7 +126,6 @@ func toInput(b gen.AnnouncementInput) announcement.Input {
 	return in
 }
 
-// detail は、送信 id の中身を読み、status と送信の中身の本文で答える。
 func (h *announcementHandlers) detail(ctx context.Context, status int, id uuid.UUID) (authResponse, error) {
 	d, err := h.svc.GetAnnouncement(ctx, id)
 	if err != nil {
@@ -300,12 +292,10 @@ func (h *announcementHandlers) ListAnnouncementRecipients(
 	return authJSON(http.StatusOK, newRecipientListBody(list)), nil
 }
 
-// toTemplateInput は、要求のテンプレートの入力を、Service の入力に直す。
 func toTemplateInput(b gen.AnnouncementTemplateInput) announcement.TemplateInput {
 	return announcement.TemplateInput{Name: b.Name, Subject: b.Subject, Body: b.Body, Important: b.Important}
 }
 
-// template は、テンプレート id の中身を読み、status とテンプレートの中身の本文で答える。
 func (h *announcementHandlers) template(ctx context.Context, status int, id uuid.UUID) (authResponse, error) {
 	t, err := h.svc.GetTemplate(ctx, id)
 	if err != nil {

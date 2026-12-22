@@ -34,7 +34,6 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 # git が返すパス(Windows では C:/...)と同じ形で比べられるようにする
 WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 
-# --- 偽物の docker と、コンテナの中で呼ばれる道具(pnpm、terraform)
 mkdir -p "$WORK/bin" "$WORK/volumes"
 cat >"$WORK/bin/docker" <<'EOF'
 #!/bin/bash
@@ -173,7 +172,6 @@ export FAKE_TOOL_LOG="$WORK/tool.log"
 export FAKE_VOLUMES="$WORK/volumes"
 export FAKE_IMAGES="$WORK/images.txt"
 
-# --- 一時的なリポジトリと worktree
 MAIN_DIR="$WORK/RepoMain"
 WT_DIR="$WORK/RepoWT"
 git init -q "$MAIN_DIR"
@@ -247,7 +245,6 @@ rc() {
 # 品質チェックのコンテナを作った行(chown のコンテナを除く)
 run_lines() { grep -v -- '--entrypoint chown' "$FAKE_DOCKER_LOG" | grep -E '\| ?compose .* run ' || true; }
 chown_lines() { grep -- '--entrypoint chown' "$FAKE_DOCKER_LOG" || true; }
-# イメージを組み立てた行
 build_lines() { grep -E '\| ?compose .* build ' "$FAKE_DOCKER_LOG" || true; }
 # 最後の品質チェックのコンテナの引数で、<印> の次の引数
 arg_after() { awk -v m="$1" 'f { print; exit } $0 == m { f = 1 }' "$FAKE_LAST_RUN"; }
@@ -293,9 +290,6 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# =====================================================================
-# そのセッションの作業フォルダを検査する(要件2.1)
-# =====================================================================
 t_worktree_run() {
     local line key
     key=$(fkey "$WT_DIR")
@@ -326,9 +320,6 @@ t_unknown_area() {
     [ -z "$(run_lines)" ] || die "コンテナを作った"
 }
 
-# =====================================================================
-# 検査できないときは合格にしない(要件2.4)
-# =====================================================================
 t_config_fail() {
     export FAKE_CONFIG_RC=1
     rc "$WT_DIR" frontend pnpm run coverage
@@ -368,7 +359,6 @@ t_dind_up() {
         *) die "本体フォルダで up -d dind を打っていない: $up" ;;
     esac
     [ -n "$(run_lines)" ] || die "dind を起こしたあとに品質チェックを動かしていない"
-    # 起こせなければ69で、品質チェックを動かさない
     reset_state
     : >"$FAKE_DIND_PS"
     export FAKE_UP_RC=1
@@ -397,9 +387,6 @@ t_chown_fail() {
     [ ! -d "$STATE/slots/1" ] || die "枠を返していない"
 }
 
-# =====================================================================
-# そのセッションの品質チェックだけを数える(要件2.5)
-# =====================================================================
 t_gate_record_frontend() {
     local content cmd
     content=$(content_of "$WT_DIR" frontend)
@@ -435,7 +422,6 @@ t_gate_record_terraform() {
     expect_no_record "$MAIN_DIR" "本体フォルダに記録を書いた"
 }
 
-# 検査の途中で直したファイルを、検査済みにしない(#1315)
 t_edit_during_check() {
     local before
     before=$(content_of "$WT_DIR" backend)
@@ -447,9 +433,6 @@ t_edit_during_check() {
     if verified "$WT_DIR" backend; then die "検査の途中で直したのに検査済みになった"; fi
 }
 
-# =====================================================================
-# イメージを、Dockerfile と写すファイルの中身に合わせる(#1315)
-# =====================================================================
 t_image_rebuild_on_change() {
     local area file ref
     for area in frontend backend terraform; do
@@ -553,7 +536,6 @@ t_image_prune() {
     done
 }
 
-# 実物の Dockerfile と compose.yaml が、上の仕組みに合っていること
 t_image_real_files() {
     local area upper out line
     for area in frontend backend terraform; do
@@ -566,9 +548,6 @@ t_image_real_files() {
     done
 }
 
-# =====================================================================
-# 結果を上書きしない(要件2.6)
-# =====================================================================
 t_nm_volume_per_folder() {
     local km kw
     km=$(fkey "$MAIN_DIR")
@@ -584,9 +563,6 @@ t_nm_volume_per_folder() {
         || die "worktree の node_modules のボリュームが違う: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
 }
 
-# =====================================================================
-# 待つ、待ちを示す(要件3.2・3.3)
-# =====================================================================
 t_full_no_wait() {
     local want
     put_issue 481 "$WT" feat/wt
@@ -639,9 +615,6 @@ t_wait_then_run() {
     [ ! -d "$STATE/slots/1" ] || die "終わったのに枠を返していない"
 }
 
-# =====================================================================
-# 同時に走っても失敗しない(要件3.4)
-# =====================================================================
 t_vitest_workers() {
     local n want
     for n in 1:8 2:4 3:2 8:1 16:1; do
@@ -653,9 +626,6 @@ t_vitest_workers() {
     done
 }
 
-# =====================================================================
-# 待ちの上限で合格にしない(要件3.5)
-# =====================================================================
 t_wait_limit() {
     local t0 t1
     put_issue 481 "$WT" feat/wt
@@ -672,9 +642,6 @@ t_wait_limit() {
     expect_no_record "$MAIN_DIR" "記録を書いた"
 }
 
-# =====================================================================
-# コンテナの中の準備と sh -c の形
-# =====================================================================
 t_store_volume_chown() {
     local c
     rc "$WT_DIR" frontend pnpm run lint
@@ -688,7 +655,6 @@ t_store_volume_chown() {
     awk '/volume create/ { v = 1 } /--entrypoint chown/ && v { c = 1 } /--entrypoint sh/ && c { ok = 1 } END { exit !ok }' "$FAKE_DOCKER_LOG" \
         || die "作る・持ち主を変える・品質チェックの順でない: $(cat "$FAKE_DOCKER_LOG")"
     grep -qx -- "kp-pnpm-store-1:/pnpm-store" "$FAKE_LAST_RUN" || die "ストアのボリュームを載せていない"
-    # ボリュームがあれば作らず、持ち主も変えない
     : >"$FAKE_DOCKER_LOG"
     rc "$WT_DIR" frontend pnpm run lint
     [ "$RC" = 0 ] || die "2回目: 終了コード $RC"
@@ -719,7 +685,6 @@ t_node_modules_check() {
         || die "lock が変わったのに install していない: $(cat "$FAKE_TOOL_LOG")"
     # ここまでの記録を消し、失敗したときに記録を1つも書かないことを見る
     rm -r "$WT_DIR/.claude/.state"
-    # install が失敗したら、コマンドを動かさず69(合格にしない)
     rm -f "$exec_dir/node_modules/.kp-lock-hash"
     export FAKE_PNPM_RC=1
     : >"$FAKE_TOOL_LOG"
@@ -757,7 +722,7 @@ t_terraform_init() {
     : >"$FAKE_TOOL_LOG"
     rc "$WT_DIR" terraform terraform validate
     [ "$(cat "$FAKE_TOOL_LOG")" = "terraform validate" ] || die "init したあとに lock が変わっていないのに init した: $(cat "$FAKE_TOOL_LOG")"
-    # lock が変わったら init し直し、その次は init しない(#1315)
+    # lock が変わったら init し直し、その次は init しない
     echo 'lock 2' >"$exec_dir/.terraform.lock.hcl"
     : >"$FAKE_TOOL_LOG"
     rc "$WT_DIR" terraform terraform validate
@@ -766,7 +731,6 @@ t_terraform_init() {
         || die "lock が変わったあとに1回だけ init していない: $(cat "$FAKE_TOOL_LOG")"
     # ここまでの記録を消し、失敗したときに記録を1つも書かないことを見る
     rm -r "$WT_DIR/.claude/.state"
-    # init が失敗したら、コマンドを動かさず69(合格にしない)
     rm -r "$exec_dir/.terraform"
     export FAKE_TF_INIT_RC=1
     : >"$FAKE_TOOL_LOG"
@@ -817,9 +781,6 @@ t_prepare_for_ui() {
         || die "枠2のラベルで chown していない: $(cat "$FAKE_DOCKER_LOG")"
 }
 
-# =====================================================================
-# 途中で止められたとき
-# =====================================================================
 t_trap_release() {
     local pid dpid
     export FAKE_RUN_HOLD="$WORK/hold"
@@ -840,9 +801,6 @@ t_trap_release() {
     expect_no_record "$WT_DIR" "止められたのに記録を書いた"
 }
 
-# =====================================================================
-# backend の領域
-# =====================================================================
 t_backend_area() {
     local line
     rc "$WT_DIR" backend make check
@@ -920,7 +878,6 @@ t_backend_go_area_gone() {
     [ -z "$(run_lines)" ] || die "コンテナを作った"
 }
 
-# 知らない名前を選んだら、何も流さずに失敗する
 for want in ${KP_TEST_CASE:-}; do
     case "$want" in
         t_*) declare -F "$want" >/dev/null && continue ;;

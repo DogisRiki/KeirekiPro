@@ -27,7 +27,6 @@ ISSUER="https://token.actions.githubusercontent.com"
 TEMPLATE="https://github.com/aquasecurity/trivy/.github/workflows/reusable-release.yaml@refs/tags/v{version}"
 IDENTITY="${TEMPLATE//\{version\}/$VERSION}"
 
-# 偽の docker。cosign verify-blob の引数を読み、署名のファイルの中身と照らす
 mkdir -p "$WORK/bin"
 cat >"$WORK/bin/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -111,7 +110,6 @@ expect_fail() {
     fi
 }
 
-# 1. 一覧どおりの身元の署名で、tarball も署名したときのまま
 build good
 run good
 if [ "$RC" -eq 0 ] && [ "$(cat "$WORK/good/github_path")" = "$WORK/good/install/v${VERSION}" ] &&
@@ -122,56 +120,47 @@ else
     ng "確かめられたら、展開した置き場を GITHUB_PATH に足す (exit=${RC} / 標準エラー: $(cat "$WORK/good/err"))"
 fi
 
-# 2. tarball が、署名したあとに差し替えられた
 build swapped
 echo extra >>"$WORK/swapped/pkg/trivy"
 tar -czf "$WORK/swapped/dist/v${VERSION}/${TARBALL}" -C "$WORK/swapped/pkg" trivy contrib
 run swapped
 expect_fail swapped "署名したあとに差し替えた tarball は失敗する" "の署名として正しくありません"
 
-# 3. 別のワークフローが署名した(一覧の身元と違う)
 build otherworkflow
 sign otherworkflow "https://github.com/attacker/trivy/.github/workflows/release.yaml@refs/tags/v${VERSION}" "$ISSUER"
 run otherworkflow
 expect_fail otherworkflow "一覧と違う身元の署名は失敗する" "の署名として正しくありません"
 
-# 4. 別の版のタグで署名した物を、指定の版として出した
 build othertag
 sign othertag "${TEMPLATE//\{version\}/1.2.2}" "$ISSUER"
 run othertag
 expect_fail othertag "別の版のタグの署名は失敗する" "の署名として正しくありません"
 
-# 5. 発行者が違う
 build otherissuer
 sign otherissuer "$IDENTITY" "https://accounts.example.invalid"
 run otherissuer
 expect_fail otherissuer "発行者が違う署名は失敗する" "の署名として正しくありません"
 
-# 6. 署名が無い
 build unsigned
 rm -f "$WORK/unsigned/dist/v${VERSION}/${TARBALL}.sigstore.json"
 run unsigned
 expect_fail unsigned "署名が無ければ失敗する" "取れませんでした"
 
-# 7. tarball を取れない
 build notarball
 rm -f "$WORK/notarball/dist/v${VERSION}/${TARBALL}"
 run notarball
 expect_fail notarball "tarball を取れなければ失敗する" "取れませんでした"
 
-# 8. cosign のコンテナを動かせない
 build nodocker
 FAKE_DOCKER_RC=125 run nodocker
 expect_fail nodocker "cosign を動かせなければ失敗する" "cosign のコンテナを動かせませんでした"
 
-# 9. 署名した tarball に trivy が無い
 build nobinary
 tar -czf "$WORK/nobinary/dist/v${VERSION}/${TARBALL}" -C "$WORK/nobinary/pkg" contrib
 sign nobinary "$IDENTITY" "$ISSUER"
 run nobinary
 expect_fail nobinary "trivy が無ければ失敗する" "の中に trivy がありません"
 
-# 10. 信頼する署名者の一覧が壊れている
 build badlist
 echo '{"trivy":{"oidc_issuer":"https://token.actions.githubusercontent.com"}}' >"$WORK/badlist/signers.json"
 run badlist
@@ -185,7 +174,6 @@ printf '{"trivy":{"oidc_issuer":"http://insecure.example","identity_template":"%
 run badissuer
 expect_fail badissuer "発行者の形が違えば失敗する" "oidc_issuer を読めませんでした"
 
-# 11. 版の形が違う
 build badver
 run badver "1.2.3;rm"
 expect_fail badver "版の形が違えば失敗する" "版の形が違います"
@@ -193,7 +181,6 @@ build vprefix
 run vprefix "v${VERSION}"
 expect_fail vprefix "v を付けた版は失敗する" "版の形が違います"
 
-# 12. arm64 のランナーでは、arm64 の tarball を確かめて入れる
 TARBALL="trivy_${VERSION}_Linux-ARM64.tar.gz"
 build armgood
 TARBALL="trivy_${VERSION}_Linux-64bit.tar.gz"
@@ -208,7 +195,6 @@ build armonlyx64
 FAKE_UNAME_M=aarch64 run armonlyx64
 expect_fail armonlyx64 "arm64 のランナーで、x64 の tarball しか無ければ失敗する" "取れませんでした"
 
-# 13. x64 でも arm64 でもないランナー
 build otherarch
 FAKE_UNAME_M=s390x run otherarch
 expect_fail otherarch "x64 でも arm64 でもないランナーでは失敗する" "x64 と arm64 のランナーにだけ対応しています"

@@ -69,7 +69,6 @@ _notice_require() {
     return 0
 }
 
-# 使い方: _notice_valid_number <番号>
 _notice_valid_number() {
     if [[ "${1:-}" =~ ^[1-9][0-9]*$ ]]; then
         return 0

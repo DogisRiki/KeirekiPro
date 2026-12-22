@@ -13,7 +13,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// rolesOf は、利用者が持つ役割の名前を、名前の順に返す。
 func rolesOf(t *testing.T, id uuid.UUID) []string {
 	t.Helper()
 	rows, err := testPool.Query(t.Context(),

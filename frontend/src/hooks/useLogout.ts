@@ -6,10 +6,6 @@ import { logout } from "@/lib/api/generated";
 import type { ApiError } from "@/lib/apiClient";
 import { useUserAuthStore } from "@/stores";
 
-/**
- * ログアウトフック
- * @returns ログアウトミューテーション
- */
 export const useLogout = () => {
     const { setLogout } = useUserAuthStore();
     const navigate = useNavigate();

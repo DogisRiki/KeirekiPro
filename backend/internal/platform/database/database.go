@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// MaxConns は、接続の束の接続の最大である。接続の最大は10にする。
+// MaxConns は、接続の束の接続の最大である。
 const MaxConns = 10
 
 // TimeZone は、接続ごとに設定する時間帯である。日時を日本の時刻で読み書きするためである。

@@ -4,9 +4,6 @@ import { BackButton, Headline } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { AnnouncementDetailContainer } from "@/features/admin";
 
-/**
- * 配信詳細の画面
- */
 export const AdminAnnouncementDetail = () => {
     return (
         <Box sx={{ maxWidth: 1200, mx: "auto", py: 4 }}>

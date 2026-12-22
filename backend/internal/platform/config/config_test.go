@@ -14,7 +14,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// テストで環境変数に渡す値である。
 // gosec は、PASSWORD や TOKEN を名前に含むキーに文字列をじかに書くと秘密の値の書き込みとみなすので、名前付きの定数にする。
 const (
 	valueDevDB      = "dev-password"
@@ -31,7 +30,6 @@ const (
 	valueGitHub     = "github-secret-value"
 )
 
-// fakeSecretsManager は、Secrets Manager の GetSecretValue だけに答えるサーバである。
 // secrets に無い名前には、AWS と同じ ResourceNotFoundException を返す。
 func fakeSecretsManager(t *testing.T, secrets map[string]string) *httptest.Server {
 	t.Helper()
@@ -71,7 +69,7 @@ func oidcSecrets() map[string]string {
 	}
 }
 
-// prodSecrets は、本番の3つの秘密の値である。キーの名前は terraform/main.tf と同じである。
+// キーの名前は terraform/main.tf と同じである。
 func prodSecrets() map[string]string {
 	secrets := oidcSecrets()
 	secrets["keirekipro/rds-app"] = `{"host":"rds.example","port":"5433","database":"keireki","username":"app","password":"rds-password-value"}`
@@ -92,7 +90,6 @@ func prodEnv(endpoint string) map[string]string {
 	}
 }
 
-// envOf は、渡した組だけを持つ環境変数の読み手を作る。
 func envOf(values map[string]string) Lookup {
 	return func(key string) (string, bool) {
 		value, ok := values[key]
@@ -356,7 +353,6 @@ func TestLoad_DefaultEnvIsDev(t *testing.T) {
 	})
 }
 
-// CORS の許す送り元が、prod では画面の送り元の1つだけで、dev と test では画面と API の説明画面の2つであることを確かめる。
 // dev と test で API の説明画面の送り元を許すのは、開発者が説明画面の「Try it out」で API を呼べるようにするためである。
 func TestLoad_CORSAllowedOriginsByEnv(t *testing.T) {
 	devOrigins := []string{"http://localhost:5173", "http://localhost:8082"}
@@ -455,8 +451,7 @@ func TestLoad_OIDCEndpointOverride(t *testing.T) {
 	}
 }
 
-// dev と test では、画面の URL と CORS の許す送り元を KEIREKIPRO_FRONTEND_BASE_URL と KEIREKIPRO_CORS_ALLOWED_ORIGINS で替えられ、
-// 本番では替えられないことを確かめる。画面確認の開発サーバ(ui.sh)は、枠ごとに別のポートの画面から Go 版を呼ぶためである。
+// dev と test で替えられるのは、画面確認の開発サーバ(ui.sh)が、枠ごとに別のポートの画面から API を呼ぶためである。
 func TestLoad_DevAppOverride(t *testing.T) {
 	override := map[string]string{
 		"KEIREKIPRO_FRONTEND_BASE_URL":    "http://localhost:25174",

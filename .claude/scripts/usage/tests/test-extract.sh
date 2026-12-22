@@ -72,7 +72,6 @@ mkrec() {
 # 行を足す: addline <ファイル> <行>(改行を付ける)
 addline() { printf '%s\n' "$2" >>"$1"; }
 
-# --- 本体のリポジトリと、本体の外の worktree
 REPO="$WORK/repo"
 git init -q "$REPO"
 git -C "$REPO" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
@@ -97,7 +96,6 @@ addline "$PROJ/proj-b/s-later.jsonl" "{\"type\":\"user\",\"cwd\":\"$REPO\",\"ses
 # cwd の行が1つも無い記録は、まだ見分けられないので抜き出さない
 mkdir -p "$PROJ/proj-c"
 addline "$PROJ/proj-c/s-nocwd.jsonl" '{"type":"permission-mode","permissionMode":"default"}'
-# 補助役の記録は、本体の会話として読まず、本体の会話の記録の鍵の下で読む
 mkrec "$D/s-main/subagents/agent-a1.jsonl" "$REPO" 0
 
 printf '== このリポジトリの会話の見分け方\n'
@@ -153,7 +151,6 @@ check "Windows の場所でも、本体の名前を頭に持つだけのフォ�
 check "Windows の場所の、消した worktree の記録を抜き出す" "$(kcount "$WSTATE/extract/w-gone.jsonl" meta)" "1"
 
 printf '== 本体の場所の文字と、記録の置き場所の候補\n'
-# git worktree list に失敗したときも、日本語を含む本体の作業フォルダで見分ける
 mkdir -p "$TMP_ROOT/failgit"
 printf '#!/usr/bin/env bash\nexit 1\n' >"$TMP_ROOT/failgit/git"
 chmod +x "$TMP_ROOT/failgit/git"
@@ -163,7 +160,6 @@ HOME="$WORK/jhome" USERPROFILE="$WORK/jhome" PATH="$TMP_ROOT/failgit:$PATH" \
     perl "$EXTRACT" --state "$WORK/jstate" --all --wait --repo "$JA_REPO" 2>/dev/null
 check "git worktree list に失敗しても 0 で終わる" "$?" "0"
 check "日本語を含む本体の作業フォルダの下の cwd の記録を抜き出す" "$(kcount "$WORK/jstate/extract/j-main.jsonl" meta)" "1"
-# Windows の Git Bash では、HOME と別の USERPROFILE の下の記録も読む
 case "$(perl -e 'print $^O')" in msys | cygwin) IS_WIN=1 ;; *) IS_WIN=0 ;; esac
 if [ "$IS_WIN" = 1 ]; then
     mkrec "$WORK/uprofile/.claude/projects/u/u-main.jsonl" "$REPO" 0
@@ -180,7 +176,6 @@ check "2回続けて呼んでも meta の行が重ならない" "$(kcount "$EX/s
 check "2回目は足した行の終わりまで読む" "$(jfile "$EX/s-main.pos" offset)" "$(fsize "$D/s-main.jsonl")"
 run_all
 check "足した行が無い3回目でも meta の行が重ならない" "$(kcount "$EX/s-main.jsonl" meta)" "1"
-# 抜き出した記録に目印の行を足し、会話の記録に行を足して呼ぶ: 前に抜き出した記録に書き足す
 addline "$EX/s-main.jsonl" '{"k":"keep"}'
 addline "$D/s-main.jsonl" '{"type":"user","sessionId":"s-main","message":{"role":"user","content":"more2"}}'
 run_all
@@ -196,7 +191,6 @@ printf '%s' '{"t' >>"$D/s-shrink.jsonl"
 check "(前提)短くした記録も、前に読んだところより大きい" "$( [ "$(fsize "$D/s-shrink.jsonl")" -gt "$SHRINK_OFF" ] && echo yes || echo no)" "yes"
 run_all
 check "前の size より小さくなった記録を最初から読み直す" "$(kcount "$EX/s-shrink.jsonl" marker)/$(kcount "$EX/s-shrink.jsonl" meta)" "0/1"
-# 抜き出した記録に目印の行を足し、短くした会話の記録で呼ぶ: 記録が消えて最初から読み直される
 addline "$EX/s-main.jsonl" '{"k":"marker"}'
 mkrec "$D/s-main.jsonl" "$REPO" 0
 run_all
@@ -309,7 +303,6 @@ check "prNumber を抜き出す" "$(kcount "$M" pr)/$(kfield "$M" pr 1 number)/$
 check "抜き出した記録に、会話の文、コマンドの文字列、ファイルの中身が入らない" "$(grep -c SECRET "$M")" "0"
 check "entrypoint が cli の記録と claude-desktop の記録から、同じ形の行を抜き出す" \
     "$(grep -v '"k":"meta"' "$M" | cksum)" "$(grep -v '"k":"meta"' "$EX/s-desk.jsonl" | cksum)"
-# 続きを読む: 同じ message.id の行と、同じ gitBranch の行を足しても、行は重ならない
 addline "$D/s-msg.jsonl" "$(sed -n '5p' "$D/s-msg.jsonl" | sed 's/00:00:03.000Z/00:00:03.100Z/')"
 run_all
 check "前の呼び出しで抜き出した message.id の行を、続きで重ねて抜き出さない" "$(kcount "$M" msg)" "2"
@@ -393,7 +386,6 @@ check "外の作業フォルダを引き継ぐと、引き継いだ時刻から�
 check "開いたのと同じ秒に引き継いだときも、引き継いだ側の HEAD の行だけをそのブランチにする" \
     "$(kall "$EX/s-from2.jsonl" branch name)|$(kall "$EX/s-to2.jsonl" branch name)" "HEAD|feat/same"
 rm -rf "$GATE"
-# キャッシュの書き込みの内訳が無い usage では、書き込みの全部を5分に数える
 addline "$D/s-nocc.jsonl" "{\"type\":\"assistant\",\"cwd\":\"$REPO\",\"sessionId\":\"s-nocc\",\"timestamp\":\"2026-10-26T00:00:01.000Z\",\"message\":{\"id\":\"msg_n\",\"model\":\"claude-opus-5-5\",\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":1,\"cache_creation_input_tokens\":40,\"output_tokens\":2}}}"
 run_all
 check "内訳の無い書き込みは5分に数える" "$(kfield "$EX/s-nocc.jsonl" msg 1 cw5)/$(kfield "$EX/s-nocc.jsonl" msg 1 cw1h)" "40/0"
@@ -525,7 +517,6 @@ check "知らせの元の仕事の識別子が英字と数字と _ と - だけ�
 check "古い版の行の origin の欄と会話の文が、抜き出した記録に残らない" \
     "$(grep -c -e SECRET -e '"origin"' -e task-notification -e '"human"' -e '"body"' "$O")" "0"
 check "permissionDecision.source が user_ で始まらない値は、user を含んでも perm が other になる" "$(kall "$O" tool perm)" "other"
-# 所有者の承認を待つコマンドの分類と、裏で動かした仕事が終わった時刻の行
 perl -MJSON::PP -e '
     my ($file, $cwd) = @ARGV;
     my $j = JSON::PP->new->utf8->canonical;
@@ -561,14 +552,13 @@ check "所有者の承認を待つコマンドを動かす道具だけが、そ�
 check "裏で動かした仕事の終わりの知らせを待ち行列に入れた行だけが、仕事の識別子と時刻を持つ job_end の行になる" \
     "$(kall "$A" job_end job)|$(kfield "$A" job_end 1 ts)" "bjob00001,bjob00002|1792973051"
 check "待ち行列に入れた行の文が、抜き出した記録に残らない" "$(grep -c -e SECRET -e 'not an id' -e task-notification "$A")" "0"
-# データのファイルは extract.pl と同じフォルダから読む。読めないときは何も書かずに 1 で終わる
+# データのファイルは extract.pl と同じフォルダから読む
 mkdir -p "$WORK/nocfg"
 cp "$EXTRACT" "$WORK/nocfg/extract.pl"
 perl "$WORK/nocfg/extract.pl" --state "$WORK/nocfgstate" --all --skip-locked --repo "$REPO" 2>/dev/null
 check "データのファイルが読めないときは 1 で終わり、抜き出した記録を作らない" "$?/$( [ -e "$WORK/nocfgstate/extract/s-tool.jsonl" ] && echo yes || echo no)" "1/no"
 
 printf '== 出来事と補助役の情報\n'
-# 作り物の会話の記録: 段階の印、受け持ちの出来事、別に起こしたセッションの出来事
 perl -MJSON::PP -e '
     my ($file, $cwd) = @ARGV;
     my $j = JSON::PP->new->utf8->canonical;
@@ -637,7 +627,6 @@ mkagent "$AG/agent-atext1.jsonl" text '{"agentType":"acceptance-reviewer","descr
 mkagent "$AG/agent-ahand1.jsonl" handback '{"agentType":"general-purpose","description":"SECRET-DESC"}'
 mkagent "$AG/agent-abadname1.jsonl" handback '{"agentType":"SECRET TYPE","model":"SECRET MODEL"}'
 mkagent "$AG/agent-anometa.jsonl" text none
-# このリポジトリでない会話の補助役の記録は読まない
 mkagent "$PROJ/proj-b/s-other/subagents/agent-aother.jsonl" text none
 run_all
 check "補助役の記録を読んでも 0 で終わる" "$?" "0"
@@ -662,7 +651,6 @@ check "meta.json の無い補助役の記録も読み、agentType とモデル�
     "$(kall "$EX/s-ev.agent-anometa.jsonl" meta agent_type)|$(kall "$EX/s-ev.agent-anometa.jsonl" meta model)|$(kcount "$EX/s-ev.agent-anometa.jsonl" msg)" "null|null|2"
 check "このリポジトリでない会話の補助役の記録を読まない" "$(find "$EX" -name '*aother*' | wc -l | tr -d ' ')" "0"
 check "会話の文とコマンドと依頼文と報告の文が、抜き出した記録に残らない" "$(cat "$E" "$EX"/s-ev.agent-*.jsonl | grep -c -e SECRET -e Launching -e session_id)" "0"
-# 補助役が動いている間に途中まで読み、終わってから続きを読む
 cp "$AG/agent-atext1.jsonl" "$WORK/split.full"
 head -n 2 "$WORK/split.full" >"$AG/agent-asplit.jsonl"
 run_all
@@ -671,7 +659,6 @@ run_all
 run_all
 check "補助役の記録を途中まで読み、続きを読み、続きの無いまま読み直しても、応答の行を1回ずつ書く" \
     "$(kcount "$EX/s-ev.agent-asplit.jsonl" msg)/$(kcount "$EX/s-ev.agent-asplit.jsonl" meta)" "2/1"
-# データのファイルに stage_marks が無いときも、データのファイルを読めないときと同じに扱う
 mkdir -p "$WORK/nomarks"
 cp "$EXTRACT" "$WORK/nomarks/extract.pl"
 perl -MJSON::PP -e 'local $/; my $d = decode_json(<STDIN>); delete $d->{stage_marks}; print JSON::PP->new->utf8->canonical->encode($d)' \
@@ -843,7 +830,6 @@ mkrec "$WORK/ehome/.claude/projects/p/$U1.jsonl" "$REPO" 0
 drun "$WORK/emptylocal" "$WORK/dstate2" "$WORK/ehome"
 check "Claude-Data に claude-code-sessions が無いときも、desktop.jsonl を作らずに 0 で終わる" \
     "$?/$(dpairs "$WORK/dstate2/extract/desktop.jsonl")/$(kcount "$WORK/dstate2/extract/$U1.jsonl" meta)" "0/nofile/1"
-# Windows の Git Bash では、LOCALAPPDATA が無くても USERPROFILE の下の AppData/Local を見る
 if [ "$IS_WIN" = 1 ]; then
     mkrec "$DHOME/.claude/projects/p/$U1.jsonl" "$REPO" 0
     HOME="$DHOME" USERPROFILE="$DHOME" perl -e 'delete $ENV{LOCALAPPDATA}; exec @ARGV' \
@@ -989,7 +975,6 @@ mkrec "$HP/hs2/subagents/agent-a1.jsonl" "$REPO" 0
 out=$(printf '{"session_id":"hs1","transcript_path":"%s","cwd":"%s","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"echo"},"tool_response":{"tool_use_id":"inner","duration_ms":5},"tool_use_id":"toolu_A1","duration_ms":12}' "$HP/hs1.jsonl" "$REPO" | hook)
 check "PostToolUse で、durations/<session_id>.tsv に道具の呼び出しの識別子と実行時間の1行を足し、何も出さずに 0 で終わる" \
     "$?/$out/$(cat "$HS/durations/hs1.tsv" 2>/dev/null | tr '\t' ' ')" "0//toolu_A1 12"
-# JSON として解けない入力でも、3つの欄を取り出す
 out=$(printf '{"session_id":"hs1","cwd":"%s","hook_event_name":"PostToolUse","tool_input":{"command":"\x01 broken' "$REPO"; printf '","tool_use_id":"toolu_A2","duration_ms":7}')
 printf '%s' "$out" | hook
 check "PostToolUse で、入力を JSON として解かずに3つの欄を取り出す" "$(sed -n 2p "$HS/durations/hs1.tsv" | tr '\t' ' ')" "toolu_A2 7"
@@ -1014,7 +999,6 @@ printf '{"session_id":"hs9","transcript_path":"%s","cwd":"%s","hook_event_name":
 check "フックから呼ばれて失敗したときは、0 で終わり、理由を extract/errors.log に1行で残し、標準エラーに出さない" \
     "$?/$(grep -c 'hs9' "$HX/errors.log" 2>/dev/null)/$(wc -c <"$WORK/hook-stderr" | tr -d ' ')" "0/1/0"
 
-# SessionStart: extract.pl とデータのファイルを一時フォルダに写し、隣に決まった行を出す作り物の usage.sh を置く
 HK="$WORK/hk"
 mkdir -p "$HK"
 cp "$EXTRACT" "$(dirname "$EXTRACT")/usage-config.json" "$HK/"

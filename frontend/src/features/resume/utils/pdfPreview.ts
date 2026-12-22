@@ -37,9 +37,6 @@ export const normalizePdfFontSize = (value: number): number => {
     return floor + 1;
 };
 
-/**
- * カラーコードをRGBへ変換する
- */
 export const hexToRgb = (hex: string) => {
     const normalized = hex.replace("#", "").toLowerCase();
     return {
@@ -49,9 +46,6 @@ export const hexToRgb = (hex: string) => {
     };
 };
 
-/**
- * RGBをカラーコードへ変換する
- */
 export const rgbToHex = (r: number, g: number, b: number): string =>
     [r, g, b].map((value) => value.toString(16).padStart(2, "0")).join("");
 
@@ -65,9 +59,6 @@ const getTableHeaderHex = (settings: PdfSettings): string =>
         )
     ).toLowerCase();
 
-/**
- * PDF設定が同一か判定する
- */
 export const isSameResumePdfSettings = (left: PdfSettings, right: PdfSettings): boolean =>
     left.fontFamily === right.fontFamily &&
     left.fontSizes.title === right.fontSizes.title &&
@@ -76,9 +67,6 @@ export const isSameResumePdfSettings = (left: PdfSettings, right: PdfSettings): 
     left.fontSizes.sectionHeading === right.fontSizes.sectionHeading &&
     getTableHeaderHex(left) === getTableHeaderHex(right);
 
-/**
- * PDF設定をAPI送信用に整える
- */
 export const buildResumePdfSettingsPayload = (settings: PdfSettings): PdfSettings => {
     const hex = getTableHeaderHex(settings);
 

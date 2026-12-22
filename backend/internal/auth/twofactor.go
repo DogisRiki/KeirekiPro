@@ -30,8 +30,7 @@ const (
 	twoFactorCodeKeyPrefix      = "2fa:"
 	twoFactorChallengeKeyPrefix = "2fa:challenge:"
 	twoFactorFailuresKeyPrefix  = "2fa:failures:"
-	// twoFactorLifetime は、確認のコードと途中の記録の有効な時間である。
-	twoFactorLifetime = 10 * time.Minute
+	twoFactorLifetime           = 10 * time.Minute
 	// twoFactorMaxAttempts は、1回のログインで確認のコードを照らす回数の上限である。
 	twoFactorMaxAttempts = 5
 	// twoFactorMaxFailures は、1つのアカウントで、twoFactorFailuresLifetime のうちに確認のコードを誤る回数の上限である。
@@ -44,7 +43,6 @@ const (
 	twoFactorPasswordLabel = "2fa:password:"
 )
 
-// twoFactorChallenge は、途中の記録である。
 type twoFactorChallenge struct {
 	UserID   uuid.UUID `json:"userId"`
 	Attempts int       `json:"attempts"`
@@ -146,7 +144,6 @@ func (s *Service) checkTwoFactor(ctx context.Context, token, code string) (uuid.
 	return challenge.UserID, nil
 }
 
-// rejectTwoFactor は、キー keys を消してから、文言 message で断る誤りを返す。消せなければ、消せない誤りを返す。
 func (s *Service) rejectTwoFactor(ctx context.Context, message string, keys ...string) error {
 	for _, key := range keys {
 		if err := s.deleteKey(ctx, key); err != nil {
@@ -182,7 +179,6 @@ func (s *Service) takeTwoFactorAttempt(ctx context.Context, token string) (twoFa
 	}
 }
 
-// twoFactorLocked は、今のパスワードのハッシュが passwordHash の利用者の、確認のコードの誤りが上限に達しているかを返す。
 func (s *Service) twoFactorLocked(ctx context.Context, userID uuid.UUID, passwordHash string) (bool, error) {
 	text, ok, err := s.getText(ctx, twoFactorFailuresKey(userID, s.twoFactorPasswordCheck(passwordHash)))
 	if err != nil || !ok {
@@ -201,7 +197,6 @@ func twoFactorFailuresKey(userID uuid.UUID, check string) string {
 	return twoFactorFailuresKeyPrefix + userID.String() + ":" + check
 }
 
-// putTwoFactorChallenge は、途中の記録を JSON にして置く。
 func (s *Service) putTwoFactorChallenge(ctx context.Context, token string, c twoFactorChallenge, ttl time.Duration) error {
 	return s.setRecord(ctx, twoFactorChallengeKeyPrefix+token, c, ttl)
 }
@@ -220,12 +215,11 @@ func (s *Service) findTwoFactorChallenge(ctx context.Context, token string) (two
 	return c, text, true, nil
 }
 
-// findTwoFactorCode は、確認のコードを読む。キーが無いときは、見つからないとする。
 func (s *Service) findTwoFactorCode(ctx context.Context, key string) (string, bool, error) {
 	return s.getText(ctx, key)
 }
 
-// deleteKey は、キーを消す。キーが無くても誤りにしない。
+// キーが無くても誤りにしない。
 func (s *Service) deleteKey(ctx context.Context, key string) error {
 	if err := s.deps.Redis.Del(ctx, key).Err(); err != nil {
 		return fmt.Errorf("auth: Redis の値を消せない: %w", err)

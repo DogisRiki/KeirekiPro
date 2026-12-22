@@ -51,12 +51,10 @@ func localDateTime(t time.Time) string {
 	return t.Format("2006-01-02T15:04:05.999999999")
 }
 
-// yearMonth は、年月を yyyy-MM で書く。
 func yearMonth(ym resume.YearMonth) string {
 	return fmt.Sprintf("%04d-%02d", ym.Year, int(ym.Month))
 }
 
-// optionalYearMonth は、年月が無ければ nil を、あれば yearMonth で書いた文字を返す。
 func optionalYearMonth(ym *resume.YearMonth) *string {
 	if ym == nil {
 		return nil
@@ -65,17 +63,14 @@ func optionalYearMonth(ym *resume.YearMonth) *string {
 	return &s
 }
 
-// namesBody は、資格と SNS の名前のマスタの答えの本文である。
 type namesBody struct {
 	Names []string `json:"names"`
 }
 
-// resumeListBody は、経歴書の一覧の答えの本文である。
 type resumeListBody struct {
 	Resumes []resumeListItemBody `json:"resumes"`
 }
 
-// resumeListItemBody は、経歴書の一覧の1件である。
 type resumeListItemBody struct {
 	ID         string `json:"id"`
 	ResumeName string `json:"resumeName"`
@@ -83,7 +78,7 @@ type resumeListItemBody struct {
 	UpdatedAt  string `json:"updatedAt"`
 }
 
-// newResumeListBody は、経歴書の一覧を答えの本文にする。一覧が空でも、null でなく空の並びで書く。
+// 一覧が空でも、null でなく空の並びで書く。
 func newResumeListBody(list []resume.Resume) resumeListBody {
 	items := make([]resumeListItemBody, 0, len(list))
 	for _, r := range list {
@@ -97,7 +92,7 @@ func newResumeListBody(list []resume.Resume) resumeListBody {
 	return resumeListBody{Resumes: items}
 }
 
-// resumeBody は、経歴書の答えの本文である。値の無い姓と名の鍵と、項目の無い欄の鍵は書かない。
+// 値の無い姓と名の鍵と、項目の無い欄の鍵は書かない。
 type resumeBody struct {
 	ID             string              `json:"id"`
 	ResumeName     string              `json:"resumeName"`
@@ -176,7 +171,6 @@ type selfPromotionBody struct {
 	Content string `json:"content"`
 }
 
-// newResumeBody は、経歴書 r を答えの本文にする。
 func newResumeBody(r resume.Resume) resumeBody {
 	b := resumeBody{
 		ID:         r.ID.String(),

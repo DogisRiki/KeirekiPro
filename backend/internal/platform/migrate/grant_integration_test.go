@@ -16,7 +16,6 @@ const (
 	codeInvalidPassword       = "28P01"
 )
 
-// grantApp は、テストのデータベース pool に、アプリの利用者 name を GrantApp で用意する。
 // 利用者はデータベースをまたいで共有されるので、テストごとに違う名前を使う。
 func grantApp(t *testing.T, pool *pgxpool.Pool, name, password string) {
 	t.Helper()
@@ -25,7 +24,6 @@ func grantApp(t *testing.T, pool *pgxpool.Pool, name, password string) {
 	}
 }
 
-// connectAs は、pool と同じデータベースに、利用者 name でつなぐ。
 func connectAs(t *testing.T, pool *pgxpool.Pool, name, password string) (*pgx.Conn, error) {
 	t.Helper()
 	config := pool.Config().ConnConfig
@@ -37,7 +35,6 @@ func connectAs(t *testing.T, pool *pgxpool.Pool, name, password string) (*pgx.Co
 	return conn, err
 }
 
-// mustConnectAs は、connectAs でつなぎ、つなげなければテストを失敗させる。
 func mustConnectAs(t *testing.T, pool *pgxpool.Pool, name, password string) *pgx.Conn {
 	t.Helper()
 	conn, err := connectAs(t, pool, name, password)
@@ -47,7 +44,6 @@ func mustConnectAs(t *testing.T, pool *pgxpool.Pool, name, password string) *pgx
 	return conn
 }
 
-// migrated は、V1〜V8 を適用したデータベースを作り、管理者の接続を返す。
 func migrated(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := newDatabase(t)
@@ -57,7 +53,7 @@ func migrated(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// code は、PostgreSQL が返した誤りの番号を返す。誤りが無いか、PostgreSQL の誤りでなければ、空の文字列を返す。
+// 誤りが無いか、PostgreSQL の誤りでなければ、空の文字列を返す。
 func code(err error) string {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
@@ -158,7 +154,7 @@ func TestGrantApp_RejectsAdminName(t *testing.T) {
 	mustConnectAs(t, pool, admin.User, admin.Password)
 }
 
-// 権限を付けられないときは誤りを返し、作りかけの利用者を残さないことを確かめる。履歴の表が無いデータベースで失敗させる。
+// 履歴の表が無いデータベースで失敗させる。
 func TestGrantApp_FailureLeavesNoUser(t *testing.T) {
 	pool := newDatabase(t)
 	if err := GrantApp(t.Context(), pool, "app_failed", "first-password"); err == nil {

@@ -5,7 +5,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -31,7 +30,6 @@ const renderDetail = () =>
         { route: "/notices/notice-1" },
     );
 
-/** 開いた画面を閉じて、もう一度開けるようにする */
 const ReopenableDetail = () => {
     const [open, setOpen] = useState(true);
     return (
@@ -99,7 +97,6 @@ describe("NoticeDetailContainer", () => {
         expect(await screen.findByRole("heading", { name: notice.title })).toBeInTheDocument();
         await waitFor(() => expect(readRequests(protectedFetch, "POST")).toHaveLength(1));
 
-        // 閉じて開き直すと、取ってあった中身を、描いてすぐに出す
         await user.click(screen.getByRole("button", { name: "開き直す" }));
         expect(screen.queryByRole("heading", { name: notice.title })).not.toBeInTheDocument();
         await user.click(screen.getByRole("button", { name: "開き直す" }));

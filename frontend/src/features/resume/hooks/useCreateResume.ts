@@ -8,10 +8,6 @@ import type { CreateResumeRequest } from "@/lib/api/generated/keirekiProAPI.sche
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
-/**
- * 職務経歴書新規作成フック
- * @returns 職務経歴書新規作成ミューテーション
- */
 export const useCreateResume = (options?: { onCopySourceNotFound?: () => void }) => {
     const { clearErrors } = useErrorMessageStore();
     const { setNotification } = useNotificationStore();

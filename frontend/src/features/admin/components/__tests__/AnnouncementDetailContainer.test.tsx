@@ -4,7 +4,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -21,7 +20,6 @@ import { detail, recipient, scheduledDetail } from "./historyTestData";
 
 const DETAIL_URL = "/api/admin/announcements/ann-1";
 
-/** 送信を作る画面の代わり。開いた URL を出す */
 const ComposeStub = () => {
     const location = useLocation();
     return <div>新規配信の画面 {`${location.pathname}${location.search}`}</div>;
@@ -37,7 +35,7 @@ const renderDetail = () =>
     );
 
 /**
- * 中身の画面が送る要求に答える。中身は、読み直すたびに details を順に返し、最後のものを返し続ける
+ * 中身は、読み直すたびに details を順に返し、最後のものを返し続ける
  */
 const respond = ({
     details,
@@ -69,13 +67,10 @@ const respond = ({
     }) as typeof protectedFetch);
 };
 
-/** 中身を取った回数 */
 const detailReads = () => readRequests(protectedFetch, "GET").filter((request) => request.url === DETAIL_URL).length;
 
-/** 送った要求のうち、POST の宛先 */
 const postUrls = () => readRequests(protectedFetch, "POST").map((request) => request.url);
 
-/** 中身の枠の、項目の名前ごとの文 */
 const infoRows = async () => {
     const table = await screen.findByRole("table", { name: "配信情報" });
     return Object.fromEntries(
@@ -90,7 +85,6 @@ const infoRows = async () => {
     );
 };
 
-/** 中身の枠の、行ごとの項目の名前 */
 const infoLayout = async () => {
     const table = await screen.findByRole("table", { name: "配信情報" });
     return within(table)
@@ -147,9 +141,7 @@ describe("AnnouncementDetailContainer", () => {
             .getAllByRole("row")
             .slice(-1)[0];
         expect(within(lastRow).getByRole("cell")).toHaveAttribute("colspan", "3");
-        // 取り下げたあとは、掲載を終了するを出さない
         expect(screen.queryByRole("button", { name: "掲載を終了する" })).not.toBeInTheDocument();
-        // 送り終えた送信には、予約のキャンセルとこの内容で新規作成を出さない
         expect(screen.queryByRole("button", { name: "予約をキャンセル" })).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "この内容で新規作成" })).not.toBeInTheDocument();
     });
@@ -224,7 +216,6 @@ describe("AnnouncementDetailContainer", () => {
         } else {
             expect(content.queryByRole("table", { name: "お知らせ" })).not.toBeInTheDocument();
         }
-        // メールの無い送信には、重要なお知らせの欄を出さず、お知らせの無い送信には掲載終了日の欄を出さない
         const rows = await infoRows();
         expect("重要なお知らせ" in rows).toBe(withMail);
         expect("掲載終了日" in rows).toBe(withNotice);
@@ -293,19 +284,16 @@ describe("AnnouncementDetailContainer", () => {
         const { user, queryClient } = renderDetail();
         queryClient.setQueryData([...ANNOUNCEMENT_LIST_QUERY_KEY, 0], { items: [], total: 0 });
 
-        // 予約中は、予約のキャンセルだけを出す
         const cancelButton = await screen.findByRole("button", { name: "予約をキャンセル" });
         expect(screen.queryByRole("button", { name: "掲載を終了する" })).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "この内容で新規作成" })).not.toBeInTheDocument();
         await user.click(cancelButton);
 
-        // いいえでは取り消さない
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).getByText("この予約をキャンセルしますか?")).toBeInTheDocument();
         await user.click(within(dialog).getByRole("button", { name: "いいえ" }));
         expect(postUrls()).toEqual([]);
 
-        // はいで取り消し、取り消したあとの中身を出す
         await user.click(screen.getByRole("button", { name: "予約をキャンセル" }));
         await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "はい" }));
 
@@ -316,7 +304,6 @@ describe("AnnouncementDetailContainer", () => {
         expect(useNotificationStore.getState()).toEqual(
             expect.objectContaining({ message: "予約をキャンセルしました。", type: "success" }),
         );
-        // 送った記録の一覧の状態も取り直す
         expect(queryClient.getQueryState([...ANNOUNCEMENT_LIST_QUERY_KEY, 0])?.isInvalidated).toBe(true);
     });
 

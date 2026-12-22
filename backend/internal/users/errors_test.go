@@ -2,8 +2,7 @@ package users
 
 import "testing"
 
-// TestErrors_Messages は、利用者の操作の文言の定数が、want の文字列と1文字も違わないことを確かめる。
-// 画面は、この文言をそのまま利用者に見せるので、文言は変えない。コメントに、文言を返す操作と項目を書く。
+// 画面は、この文言をそのまま利用者に見せるので、文言は変えない。
 func TestErrors_Messages(t *testing.T) {
 	tests := []struct {
 		name string
@@ -12,36 +11,26 @@ func TestErrors_Messages(t *testing.T) {
 	}{
 		// 7つの操作の、利用者が居ないときの 401
 		{"MessageInvalidAccess", MessageInvalidAccess, "不正なアクセスです。"},
-		// ChangePassword(項目 nowPassword と newPassword)
 		{"MessageNowPhraseWrong", MessageNowPhraseWrong, "現在のパスワードが正しくありません。"},
 		{"MessageNewPhraseSameAsNow", MessageNewPhraseSameAsNow, "新しいパスワードは現在のパスワードと異なる必要があります。"},
-		// SendAccountEmailVerification
 		{"MessageNothingToVerify", MessageNothingToVerify, "確認が必要なメールアドレスはありません。"},
-		// SetEmailAndPassword
 		{"MessageCurrentPhraseWrong", MessageCurrentPhraseWrong, "今のパスワードが正しくありません。"},
-		// UpdateUserInfo(項目 profileImage)
 		{"MessageImageTypeNotAllowed", MessageImageTypeNotAllowed, "許可されていない画像形式です。"},
 		{"MessageImageExtensionNotAllowed", MessageImageExtensionNotAllowed, "許可されていないファイル形式です。jpg, jpeg, png, gifのみ許可されています。"},
 		{"MessageImageTooLarge", MessageImageTooLarge, "プロフィール画像のサイズは1MB以下である必要があります。"},
 		{"MessageImageInvalid", MessageImageInvalid, "有効な画像ファイルではありません。"},
 		{"MessageImageTooBig", MessageImageTooBig, "プロフィール画像の幅と高さは4096ピクセル以下である必要があります。"},
-		// UpdateUserInfo(項目 username)
 		{"MessageUsernameRequired", MessageUsernameRequired, "ユーザー名は必ず指定してください。"},
 		{"MessageUsernameTooLong", MessageUsernameTooLong, "ユーザー名は50文字以内で入力してください。"},
-		// UpdateUserInfo(項目 twoFactorAuthEnabled)
 		{"MessageAdminTwoFactorRequired", MessageAdminTwoFactorRequired, "管理者の場合は二段階認証を無効にできません。"},
 		{"MessageTwoFactorPrerequisiteMissing", MessageTwoFactorPrerequisiteMissing, "メールアドレスとパスワードが未設定の場合は二段階認証を有効にできません。"},
-		// RemoveAuthProvider(項目 authProviders)
 		{"MessageProviderRemoveFailed", MessageProviderRemoveFailed, "連携の解除に失敗しました。"},
 		{"MessageProviderLastOne", MessageProviderLastOne, "メールアドレスとパスワードが設定済みでないと、連携を解除できません。"},
-		// SetEmailAndPassword(項目 email)
 		{"MessageEmailAlreadySet", MessageEmailAlreadySet, "メールアドレスが既に設定されているため設定できません。"},
-		// ValidateChangePassword(項目 nowPassword と newPassword)
 		{"MessageNowPhraseRequired", MessageNowPhraseRequired, "現在のパスワードは入力必須です。"},
 		{"MessageNewPhraseRequired", MessageNewPhraseRequired, "新しいパスワードは入力必須です。"},
 		{"MessageNewPhraseLength", MessageNewPhraseLength, "新しいパスワードは8文字以上で、半角72文字以内で入力してください。全角の文字は1文字を半角3文字分として数えます。"},
 		{"MessageNewPhrasePattern", MessageNewPhrasePattern, "新しいパスワードには英小文字、英大文字、数字をそれぞれ1文字以上含める必要があります。"},
-		// ValidateSetEmailAndPassword(項目 email と password と confirmPassword)
 		{"MessageEmailInvalid", MessageEmailInvalid, "メールアドレスの形式が無効です。"},
 		{"MessageEmailTooLong", MessageEmailTooLong, "メールアドレスは255文字以内で入力してください。"},
 		{"MessagePhraseRequired", MessagePhraseRequired, "パスワードは入力必須です。"},

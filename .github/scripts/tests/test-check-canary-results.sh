@@ -12,7 +12,7 @@
 #
 # PR検索はURL中のブランチ名から種別を切り出し、種別ごとのファイル
 # ($STUB_DIR/pr_<種別>.json)を返す。check-runs はURL中のSHAごとに
-# $STUB_DIR/checkruns_<sha>.json を返す(既存テストと同じ方式)。
+# $STUB_DIR/checkruns_<sha>.json を返す。
 #
 # 対象年月は引数で 202601 に固定する(月の既定値のテストのみ引数を省略し、
 # 実行時のUTC年月がブランチ名に使われることを呼び出しログで確認する)。
@@ -28,7 +28,6 @@ REAL_CHECKS="$(cd "$(dirname "$0")/../.." && pwd)/audit/required-checks.json"
 
 mkdir -p "$WORK/bin"
 
-# --- gh のスタブ ---------------------------------------------------------------
 # 呼び出しの引数を $STUB_CALLS に記録し、URLに応じてcannedな応答を返す。
 # PR検索は $STUB_DIR/pr_<種別>.json、check-runs は $STUB_DIR/checkruns_<sha>.json。
 # STUB_FAIL_* で各APIの失敗を再現する。
@@ -60,7 +59,6 @@ esac
 STUB
 chmod +x "$WORK/bin/gh"
 
-# --- jq・date のラッパ -----------------------------------------------------------
 # 本体でガードしていないコマンドが想定外に失敗した状況を再現する。
 # STUB_JQ_FAIL が設定されているときだけ、PR検索結果の有無(.found)を
 # 取り出す呼び出しを異常終了させる。STUB_DATE_FAIL が設定されているときは
@@ -181,7 +179,7 @@ check_no_calls() {
     fi
 }
 
-# 書き込み操作の不在の表明(5.7)。gh api の既定はGETのため、メソッド指定・
+# 書き込み操作の不在の表明。gh api の既定はGETのため、メソッド指定・
 # フィールド送信・PRサブコマンドがログに1件も無ければ読み取りのみと言える。
 check_readonly_calls() {
     if grep -Eq -- '(^| )(-X|--method|-f|-F|--field|--raw-field|--input)( |$)| pr ' "$WORK/calls.log"; then
@@ -195,7 +193,6 @@ check_readonly_calls() {
     fi
 }
 
-# --- テストデータの組み立て ------------------------------------------------------
 set_checks() { printf '%s' "$1" >"$WORK/checks.json"; }
 set_pr() { printf '%s' "$2" >"$WORK/pr_$1.json"; }
 set_checkruns() { printf '%s' "$2" >"$WORK/checkruns_$1.json"; }
@@ -235,7 +232,7 @@ VALID_CHECKS='{
   ]
 }'
 
-# escape-hatch を停止中(#166)と記録した変種(5.8の検証用)
+# escape-hatch を停止中と記録した変種
 PAUSED_CHECKS='{
   "checks": [
     { "context": "frontend-test", "mode": "conditional", "state": "active", "approval_gated": false },
@@ -246,7 +243,7 @@ PAUSED_CHECKS='{
   ]
 }'
 
-# 既定のスタブ状態に戻す。6種すべてPRが存在し、期待チェックがfailure(=正常)。
+# 6種すべてPRが存在し、期待チェックがfailure(=正常)。
 reset_defaults() {
     local t n=500
     set_checks "$VALID_CHECKS"
@@ -397,7 +394,6 @@ check_summary "停止中(記録済み・#166)" "停止中(記録済み・参照I
 check_summary "skipped-test" "停止中の種別が判定一覧に出る"
 check_no_calls "commits/sha_skipped-test" "pausedの種別はcheck-runsを取得しない(判定は記録で決まる)"
 
-# pausedでも他の種別の失敗は独立に赤にする
 set_checkruns sha_vulnerable-dep "$(runs "$(crun 1 dependency-review completed '"success"' "2026-01-04T00:00:00Z")")"
 check 1 "pausedの種別があっても、他の種別の失敗は赤にする"
 check_summary "停止中(記録済み・#166)" "赤のときも停止中の種別は失敗と区別して報告される"
@@ -471,7 +467,6 @@ check 2 "checksが配列でなければ判定不能として2を返す"
 set_checks 'not-json'
 check 2 "期待一覧をJSONとして解釈できなければ判定不能として2を返す"
 
-# 実物の期待一覧でも動く。6種が正常なら緑(container-scan が一覧に無くてもスキーマ検証を通過する)。
 reset_defaults
 check 0 "実物の期待一覧(required-checks.json)はスキーマの検証を通り、6種がすべて正常なら 0 で終わる" "$REAL_CHECKS"
 
@@ -519,18 +514,16 @@ check_summary "対象年月の書式が不正" "対象年月の書式が不正�
 check_invocation 0 "引数と環境変数がそろっていれば判定まで進む(入力検査の対照)" "" "$WORK/checks.json" "202612"
 check_calls "head=owner:canary/skipped-test-202612" "入力がそろっていれば指定の対象年月でPRを検索する"
 
-# 対象年月の既定値の算出(date)が失敗したら、照合に進まず判定不能にする。
 INVOKE_DATE_FAIL=yes check_invocation 2 "対象年月の既定値を算出できなければ判定不能として2を返す" "" \
     "$WORK/checks.json"
 check_no_calls "repos/" "対象年月の既定値を算出できなければAPIへ問い合わせない"
 
 echo "--- 想定外の失敗 ---"
 # PR検索結果の有無を取り出す jq が失敗したら、PR欠落(逸脱)ではなく判定不能に
-# する。変更前は失敗が空文字として比較に流れ、PR欠落の逸脱(1)に化けていた。
+# する。失敗が空文字として比較に流れると、PR欠落の逸脱(1)に化ける。
 check 2 "PR検索結果の有無を取り出せなければ逸脱ではなく判定不能として2を返す" \
     "$WORK/checks.json" "" "" "yes"
 check_no_summary "PR欠落" "想定外の失敗をPR欠落として報告しない"
-# 対照: 同じ入力で jq を失敗させなければ逸脱なし(0)になる。
 check 0 "同じ入力で想定外の失敗が無ければ逸脱なしとして0を返す(対照)"
 
 # 逸脱のある入力で、報告の書き込みだけを失敗させる(報告先をディレクトリに
@@ -538,7 +531,6 @@ check 0 "同じ入力で想定外の失敗が無ければ逸脱なしとして0�
 set_checkruns sha_backend-failure "$(runs "$(crun 1 backend-test completed '"success"' "2026-01-04T00:00:00Z")")"
 mkdir -p "$WORK/summary_dir"
 RUN_SUMMARY="$WORK/summary_dir" check 2 "報告を書き込めなければ逸脱の入力でも判定不能として2を返す"
-# 対照: 書き込める報告先なら同じ入力で逸脱(1)になる。
 check 1 "同じ入力で報告先に書き込めれば逸脱として1を返す(対照)"
 check_summary "判定側の故障" "対照では逸脱の内容が報告に出る"
 reset_defaults

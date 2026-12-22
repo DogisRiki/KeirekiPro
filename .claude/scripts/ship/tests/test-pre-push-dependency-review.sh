@@ -59,14 +59,12 @@ newcase() {
 }
 run() { (cd "$R" && bash "$SCRIPT" "$@" 2>&1); }
 
-# --- 増えた部品が無い -------------------------------------------------------------
 newcase none
 out=$(run --base "$BASE")
 check "増えた部品が無いと通る" "$?" 0
 has "増えた部品の数が0" "$out" "増えた部品: 0 組"
 check "増えた部品が無いと gh を呼ばない" "$([ -f "$STUB/calls" ] && echo called || echo none)" none
 
-# --- 増えた部品に high の脆弱性がある(commit した変更) ---------------------------
 newcase high
 printf 'module example\n\ngo 1.25\n\nrequire (\n\tgithub.com/golang-jwt/jwt/v5 v5.3.1\n\tgoogle.golang.org/grpc v1.80.0 // indirect\n)\n' >"$R/backend/go.mod"
 git -C "$R" commit -q -am add-grpc
@@ -79,7 +77,6 @@ has "go.mod の部品を go の種類で問い合わせる" "$(cat "$STUB/calls"
 has "版の先頭の v を落として問い合わせる" "$(cat "$STUB/calls")" "affects=google.golang.org/grpc@1.80.0"
 hasnt "前からある部品は問い合わせない" "$(cat "$STUB/calls")" "golang-jwt"
 
-# --- まだ commit していない変更も調べる ---------------------------------------------
 newcase dirty
 printf 'module example\n\ngo 1.25\n\nrequire (\n\tgithub.com/golang-jwt/jwt/v5 v5.3.1\n\tgithub.com/google/cel-go v0.28.0\n)\n' >"$R/backend/go.mod"
 echo "github.com/google/cel-go" >"$STUB/names"
@@ -88,7 +85,6 @@ out=$(run --base "$BASE")
 check "commit していない変更の medium の脆弱性で止まる" "$?" 1
 has "commit していない変更の部品を書く" "$out" "github.com/google/cel-go@0.28.0: GHSA-dddd-eeee-ffff(medium)"
 
-# --- low だけなら止めない -------------------------------------------------------------
 newcase low
 printf 'module example\n\ngo 1.25\n\nrequire (\n\tgithub.com/golang-jwt/jwt/v5 v5.3.1\n\tgolang.org/x/text v0.3.0\n)\n' >"$R/backend/go.mod"
 echo "golang.org/x/text" >"$STUB/names"
@@ -97,7 +93,6 @@ out=$(run --base "$BASE")
 check "low の脆弱性だけなら通る" "$?" 0
 has "low の脆弱性は止めないものとして書く" "$out" "止めない脆弱性"
 
-# --- 一覧に名前が出ない部品は照らし直さない --------------------------------------------
 newcase clean
 printf 'module example\n\ngo 1.25\n\nrequire (\n\tgithub.com/golang-jwt/jwt/v5 v5.3.1\n\tgithub.com/example/safe v1.0.0\n)\n' >"$R/backend/go.mod"
 : >"$STUB/names"
@@ -106,7 +101,6 @@ out=$(run --base "$BASE")
 check "一覧に名前が出なければ通る" "$?" 0
 check "まとめた問い合わせの1回だけ呼ぶ" "$(grep -c . "$STUB/calls")" 1
 
-# --- 一覧を読めない ----------------------------------------------------------------
 newcase fail
 printf 'module example\n\ngo 1.25\n\nrequire (\n\tgithub.com/golang-jwt/jwt/v5 v5.3.1\n\tgithub.com/example/x v1.0.0\n)\n' >"$R/backend/go.mod"
 touch "$STUB/fail"
@@ -114,14 +108,12 @@ out=$(run --base "$BASE")
 check "一覧を読めないと調べられなかったとする" "$?" 2
 has "読めなかった理由を書く" "$out" "HTTP 503"
 
-# --- 使い方の誤り ------------------------------------------------------------------
 newcase usage
 out=$(run --bogus)
 check "知らない引数は使い方の誤り" "$?" 3
 out=$(run --base no-such-commit)
 check "無いコミットは準備の誤り" "$?" 3
 
-# --- pre-push-deps.pl: pnpm-lock.yaml ------------------------------------------------
 D="$TMP_ROOT/deps"
 mkdir -p "$D/base" "$D/head"
 cat >"$D/base/pnpm-lock.yaml" <<'EOF'
@@ -152,7 +144,6 @@ has "pnpm の名前の付いた部品を読む" "$out" "$(printf 'npm\t@babel/tr
 hasnt "前からある pnpm の部品は書かない" "$out" "lodash"
 hasnt "packages の節の外は読まない" "$out" "zzz"
 
-# --- pre-push-deps.pl: go.mod の1行の形の require ----------------
 printf 'module example\n\nrequire github.com/a/b v1.2.3 // indirect\n' >"$D/head/go.mod"
 out=$(perl "$DEPS" "$D/base" "$D/head")
 has "1行の形の require を読み、版の先頭の v を落とす" "$out" "$(printf 'gomod\tgithub.com/a/b\t1.2.3')"

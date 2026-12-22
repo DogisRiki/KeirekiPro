@@ -5,10 +5,6 @@ import type { ChangePasswordRequest } from "@/lib/api/generated/keirekiProAPI.sc
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
-/**
- * パスワード変更フック
- * @returns パスワード変更ミューテーション
- */
 export const useChangePassword = () => {
     const { clearErrors } = useErrorMessageStore();
     const { setNotification } = useNotificationStore();

@@ -37,18 +37,15 @@ export type Operation = {
     run: (page: Page) => Promise<void>;
 };
 
-/** 入力に使う決めた値 */
 const EMAIL = "user@example.com";
 const PASSWORD = "Password123!";
 const NEW_PASSWORD = "NewPassword456!";
 
-/** 画面の宛先のパスを開く */
 const open = async (page: Page, path: string): Promise<void> => {
     await page.goto(`${APP_ORIGIN}${path}`);
 };
 
 /**
- * 入力欄をラベルの文字で探す
  * MUI は、必須の入力欄のラベルの後ろに「 *」を付ける。Playwright はラベルの文字にこれも含めるので、後ろの「 *」を許して比べる
  */
 const field = (page: Page, label: string): Locator => {
@@ -56,18 +53,15 @@ const field = (page: Page, label: string): Locator => {
     return page.getByLabel(new RegExp(`^${escaped}(\\s*\\*)?$`));
 };
 
-/** 通知の欄に文が出たことを確かめる */
 const expectNotification = async (page: Page, text: string): Promise<void> => {
     await expect(page.getByRole("alert").filter({ hasText: text })).toBeVisible();
 };
 
-/** 経歴書の一覧の画面が出たことを確かめる */
 const expectResumeList = async (page: Page): Promise<void> => {
     await expect(page.getByText(RESUME_NAME, { exact: true })).toBeVisible();
     await expect(page).toHaveURL(`${APP_ORIGIN}/resume/list`);
 };
 
-/** ログインの画面でメールアドレスとパスワードを入れてログインのボタンを押す */
 const submitLogin = async (page: Page): Promise<void> => {
     await open(page, "/login");
     await field(page, "メールアドレス").fill(EMAIL);
@@ -75,13 +69,11 @@ const submitLogin = async (page: Page): Promise<void> => {
     await page.getByRole("button", { name: "ログイン", exact: true }).click();
 };
 
-/** ログインの画面が出たことを確かめる */
 const expectLoginPage = async (page: Page): Promise<void> => {
     await expect(page.getByRole("button", { name: "ログイン", exact: true })).toBeVisible();
     await expect(page).toHaveURL(`${APP_ORIGIN}/login`);
 };
 
-/** 経歴書の中身を取るパスと、経歴書を書き出すパスとバックアップするパス */
 const RESUME_API = `/api/resumes/${RESUME_ID}`;
 const EXPORT_API = `${RESUME_API}/export`;
 const BACKUP_API = `${RESUME_API}/backup`;
@@ -91,31 +83,26 @@ const PDF_FILE_NAME = `${RESUME_NAME}.pdf`;
 const MARKDOWN_FILE_NAME = `${RESUME_NAME}.md`;
 const BACKUP_FILE_NAME = `${RESUME_NAME}_backup.json`;
 
-/** 書き出しとバックアップの答えの本文 */
 const PDF_BODY = "%PDF-1.4\n%%EOF\n";
 const MARKDOWN_BODY = `# ${RESUME_NAME}\n`;
 const BACKUP_BODY = JSON.stringify(resumeDetail);
 
-/** ログインした利用者として、経歴書の編集の画面を開くときの答え */
 const editPageReplies = () => ({
     "GET /api/users/me": userReply(),
     [`GET ${RESUME_API}`]: resumeReply(),
 });
 
-/** ログインした利用者として、経歴書の一覧の画面を開くときの答え */
 const listPageReplies = () => ({
     "GET /api/users/me": userReply(),
     "GET /api/resumes": resumeListReply,
 });
 
-/** 経歴書の編集の画面を開き、経歴書の名前が出るまで待つ */
 const openEditPage = async (page: Page): Promise<void> => {
     await open(page, `/resume/${RESUME_ID}`);
     await expect(field(page, "職務経歴書名")).toHaveValue(RESUME_NAME);
 };
 
 /**
- * 画面が保存させたファイルの名前を集め始める
  * 操作の前に呼ぶ。PDF のプレビューの枠もダウンロードになることがあるので、名前は一覧で集める
  */
 const recordDownloads = (page: Page): string[] => {
@@ -126,18 +113,15 @@ const recordDownloads = (page: Page): string[] => {
     return names;
 };
 
-/** 画面が、決めた名前でファイルを保存させたことを確かめる */
 const expectDownloaded = async (names: string[], fileName: string): Promise<void> => {
     await expect.poll(() => names).toContain(fileName);
 };
 
-/** 経歴書の編集の画面の下のメニューから、書き出しの形を選ぶ */
 const chooseExport = async (page: Page, item: "PDFでエクスポート" | "Markdownでエクスポート"): Promise<void> => {
     await page.getByRole("button", { name: "エクスポート", exact: true }).click();
     await page.getByRole("menuitem", { name: item, exact: true }).click();
 };
 
-/** PDF のプレビューの窓を開き、プレビューが出るまで待つ */
 const openPdfPreview = async (page: Page): Promise<Locator> => {
     await chooseExport(page, "PDFでエクスポート");
     const dialog = page.getByRole("dialog").filter({ has: page.locator('iframe[title="PDFプレビュー"]') });
@@ -145,7 +129,6 @@ const openPdfPreview = async (page: Page): Promise<Locator> => {
     return dialog;
 };
 
-/** PDF を書き出す操作。ヘッダ Content-Disposition に名前を入れるかどうかと、保存させる名前を受け取る */
 const exportPdfOperation = (name: string, reply: ApiReply, fileName: string): Operation => ({
     name,
     fixture: () =>
@@ -163,14 +146,12 @@ const exportPdfOperation = (name: string, reply: ApiReply, fileName: string): Op
     },
 });
 
-/** 経歴書の一覧の画面で、カードのメニューを開く */
 const openCardMenu = async (page: Page): Promise<void> => {
     await open(page, "/resume/list");
     await expectResumeList(page);
     await page.getByRole("button", { name: "職務経歴書メニューを開く", exact: true }).click();
 };
 
-/** バックアップの画面で経歴書を選び、バックアップする */
 const backup = async (page: Page): Promise<void> => {
     await open(page, "/backup");
     await page.getByRole("combobox").click();
@@ -179,16 +160,12 @@ const backup = async (page: Page): Promise<void> => {
     await page.getByRole("dialog").getByRole("button", { name: "はい", exact: true }).click();
 };
 
-/** 作成する経歴書の名前 */
 const NEW_RESUME_NAME = "比べるテストの新しい経歴書";
 
-/** 職歴の会社の名前を変えたあとの名前 */
 const NEW_COMPANY_NAME = "比べるテストの新しい会社";
 
-/** 作成の要求に 400 を返すときの、経歴書の名前の欄のエラーの文 */
 const RESUME_NAME_ERROR = "職務経歴書名は50文字以内で入力してください。";
 
-/** 経歴書の作成の画面で、名前を入れ、コピー元を選んで作成のボタンを押す */
 const submitCreateResume = async (page: Page): Promise<void> => {
     await open(page, "/resume/new");
     await field(page, "職務経歴書名").fill(NEW_RESUME_NAME);
@@ -197,7 +174,6 @@ const submitCreateResume = async (page: Page): Promise<void> => {
     await page.getByRole("button", { name: "作成", exact: true }).click();
 };
 
-/** 経歴書の作成の画面を開くときの答え。作成の要求の答えを受け取る */
 const createPageFixture = (createReply: ApiReply) => () =>
     respond({
         ...listPageReplies(),
@@ -205,10 +181,9 @@ const createPageFixture = (createReply: ApiReply) => () =>
         [`GET ${RESUME_API}`]: resumeReply(),
     });
 
-/** 設定の画面で変えたあとの利用者の名前 */
 const NEW_USERNAME = "比べるテストの新しい利用者";
 
-/** 設定の画面で選ぶプロフィール画像。1ピクセルの PNG である */
+/** 1ピクセルの PNG である */
 const PROFILE_IMAGE = {
     name: "profile.png",
     mimeType: "image/png",
@@ -218,20 +193,16 @@ const PROFILE_IMAGE = {
     ),
 };
 
-/** Google の認証と連携した利用者 */
 const googleLinkedUser = { ...emailPasswordUser, authProviders: ["google"] };
 
-/** パスワードの再設定の画面のパスに入れる決めた値 */
 const RESET_TOKEN = "regression-reset-token";
 
-/** ログインした利用者として、設定の画面を開き、今の利用者の名前が出るまで待つ */
 const openUserSettings = async (page: Page): Promise<void> => {
     await open(page, "/user");
     await expect(field(page, "ユーザー名")).toHaveValue(emailPasswordUser.username);
 };
 
 /**
- * 今の画面の window.dataLayer に入った値を読む
  * gtag は呼び出しの引数(arguments)を入れる。日時の値は毎回変わるので除く
  */
 const readAnalytics = (page: Page): Promise<unknown[][]> =>
@@ -245,7 +216,6 @@ const readAnalytics = (page: Page): Promise<unknown[][]> =>
     });
 
 /**
- * 画面が Google Analytics に、決めたパスの画面を開いたと送ったことを確かめる
  * 測定の仕組みの初期化と、画面の場所の設定と、画面を開いたことの3つを、同じパスで送ったかを見る
  */
 const expectAnalyticsPage = async (page: Page, path: string): Promise<void> => {
@@ -801,24 +771,20 @@ export const operations: Operation[] = [
     },
 ];
 
-/** 写真を撮る画面 */
 export type Screen = {
     /** `frontend/src/config/paths.ts` の行き先 */
     path: string;
     /** 写真のファイルの名前に使う、行き先の短い名前 */
     id: string;
-    /** 画面ごとに新しく作る決めた答え */
     fixture: () => ApiFixture;
     /** 画面を開き、画面の中身が出るまで待つ */
     open: (page: Page) => Promise<void>;
 };
 
-/** 見出しが出たことを確かめる */
 const expectHeading = async (page: Page, name: string): Promise<void> => {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 };
 
-/** ログインした利用者として開く画面の答え */
 const signedInReplies = () => ({ "GET /api/users/me": userReply() });
 
 /** `frontend/src/config/paths.ts` の行き先のうち、管理の画面とお知らせの画面を除く19の行き先の画面 */

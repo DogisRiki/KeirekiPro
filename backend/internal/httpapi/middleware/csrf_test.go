@@ -17,12 +17,10 @@ import (
 // base32Text は、crypto/rand.Text が作るトークンの形(base32 の大文字と数字で26文字以上)である。
 const base32Text = `[A-Z2-7]{26,}`
 
-// newCookie は、新しいトークンの Set-Cookie の行の形である。
 var newCookie = regexp.MustCompile(`^XSRF-TOKEN=` + base32Text + `; Path=/$`)
 
 const sampleCSRF = "4f1c2b7e-1d2a-4c3b-9e8f-0a1b2c3d4e5f"
 
-// serve は、偽の送信の検査の後ろに、通ったかを記録する処理を置いて、要求を1つ送る。
 func serve(t *testing.T, req *http.Request) (*httptest.ResponseRecorder, bool) {
 	t.Helper()
 	passed := false
@@ -61,7 +59,6 @@ func assertForbidden(t *testing.T, rec *httptest.ResponseRecorder, passed bool) 
 	}
 }
 
-// assertNewCookie は、新しいトークンの Cookie を1つだけ付けたことを確かめる。
 func assertNewCookie(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Helper()
 	if cookies := rec.Header().Values("Set-Cookie"); len(cookies) != 1 || !newCookie.MatchString(cookies[0]) {

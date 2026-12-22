@@ -44,7 +44,7 @@ type CancelAnnouncementParams struct {
 	ID          pgtype.UUID
 }
 
-// 予約の状態の送信を取り消す。予約の状態でない送信と、無い送信では0件を返す。
+// 予約の状態でない送信と、無い送信では0件を返す。
 func (q *Queries) CancelAnnouncement(ctx context.Context, arg CancelAnnouncementParams) (int64, error) {
 	result, err := q.db.Exec(ctx, cancelAnnouncement, arg.CancelledAt, arg.CancelledBy, arg.ID)
 	if err != nil {
@@ -75,7 +75,6 @@ type CountAnnouncementMailRow struct {
 	Remaining int64
 }
 
-// 送信 id の宛先の行を、メールの結果ごとと、送り終えたか残りかで数える。
 func (q *Queries) CountAnnouncementMail(ctx context.Context, id pgtype.UUID) (CountAnnouncementMailRow, error) {
 	row := q.db.QueryRow(ctx, countAnnouncementMail, id)
 	var i CountAnnouncementMailRow
@@ -97,7 +96,6 @@ FROM announcement_recipients
 WHERE announcement_id = $1
 `
 
-// 送信 id の宛先の行の数を返す。
 func (q *Queries) CountAnnouncementRecipients(ctx context.Context, id pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countAnnouncementRecipients, id)
 	var count int64
@@ -110,7 +108,6 @@ SELECT count(*)
 FROM announcement_templates
 `
 
-// テンプレートの数を返す。
 func (q *Queries) CountAnnouncementTemplates(ctx context.Context) (int64, error) {
 	row := q.db.QueryRow(ctx, countAnnouncementTemplates)
 	var count int64
@@ -123,7 +120,6 @@ SELECT count(*)
 FROM announcements
 `
 
-// 送信の数を返す。
 func (q *Queries) CountAnnouncements(ctx context.Context) (int64, error) {
 	row := q.db.QueryRow(ctx, countAnnouncements)
 	var count int64
@@ -137,7 +133,6 @@ FROM notice_reads
 WHERE announcement_id = $1
 `
 
-// 送信 id のお知らせを読んだ記録の数を返す。
 func (q *Queries) CountNoticeReads(ctx context.Context, id pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countNoticeReads, id)
 	var count int64
@@ -164,7 +159,6 @@ type CountUnreadUserNoticesParams struct {
 	UserID pgtype.UUID
 }
 
-// 利用者 user_id に出すお知らせのうち、利用者が読んでいないものの数を返す。
 func (q *Queries) CountUnreadUserNotices(ctx context.Context, arg CountUnreadUserNoticesParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countUnreadUserNotices, arg.Today, arg.UserID)
 	var count int64
@@ -190,7 +184,6 @@ type CountUserNoticesParams struct {
 	UserID pgtype.UUID
 }
 
-// 利用者 user_id に出すお知らせの数を返す。
 func (q *Queries) CountUserNotices(ctx context.Context, arg CountUserNoticesParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countUserNotices, arg.Today, arg.UserID)
 	var count int64
@@ -203,7 +196,7 @@ DELETE FROM announcement_templates
 WHERE id = $1
 `
 
-// テンプレートの行を消す。送信の行はテンプレートの ID を持たないので、送信の行は変わらない。
+// 送信の行はテンプレートの ID を持たないので、送信の行は変わらない。
 func (q *Queries) DeleteAnnouncementTemplate(ctx context.Context, id pgtype.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteAnnouncementTemplate, id)
 	if err != nil {
@@ -230,7 +223,6 @@ type FinishAnnouncementParams struct {
 	ID  pgtype.UUID
 }
 
-// 送っている途中の送信で、queued と sending の宛先の行が無いものを、送り終えた状態にする。
 func (q *Queries) FinishAnnouncement(ctx context.Context, arg FinishAnnouncementParams) (int64, error) {
 	result, err := q.db.Exec(ctx, finishAnnouncement, arg.Now, arg.ID)
 	if err != nil {
@@ -251,7 +243,6 @@ WHERE announcements.status = 'sending'
   )
 `
 
-// 送っている途中の送信のうち、queued と sending の宛先の行が無いものを、すべて送り終えた状態にする。
 func (q *Queries) FinishDrainedAnnouncements(ctx context.Context, now pgtype.Timestamp) (int64, error) {
 	result, err := q.db.Exec(ctx, finishDrainedAnnouncements, now)
 	if err != nil {
@@ -266,7 +257,6 @@ FROM announcements
 WHERE id = $1
 `
 
-// 送信の行を1件返す。
 func (q *Queries) GetAnnouncement(ctx context.Context, id pgtype.UUID) (Announcement, error) {
 	row := q.db.QueryRow(ctx, getAnnouncement, id)
 	var i Announcement
@@ -338,7 +328,6 @@ type GetAnnouncementHistoryRow struct {
 	WithdrawnByUsername  pgtype.Text
 }
 
-// 送信 id の行と、作った管理者、取り消した管理者、取り下げた管理者の名前を返す。
 func (q *Queries) GetAnnouncementHistory(ctx context.Context, id pgtype.UUID) (GetAnnouncementHistoryRow, error) {
 	row := q.db.QueryRow(ctx, getAnnouncementHistory, id)
 	var i GetAnnouncementHistoryRow
@@ -380,7 +369,6 @@ FROM announcement_templates
 WHERE id = $1
 `
 
-// テンプレートの行を1件返す。
 func (q *Queries) GetAnnouncementTemplate(ctx context.Context, id pgtype.UUID) (AnnouncementTemplate, error) {
 	row := q.db.QueryRow(ctx, getAnnouncementTemplate, id)
 	var i AnnouncementTemplate
@@ -410,7 +398,6 @@ type GetNoticeUserRow struct {
 	Email    pgtype.Text
 }
 
-// お知らせの差し込みに使う、利用者 id の名前とメールアドレスを返す。
 func (q *Queries) GetNoticeUser(ctx context.Context, id pgtype.UUID) (GetNoticeUserRow, error) {
 	row := q.db.QueryRow(ctx, getNoticeUser, id)
 	var i GetNoticeUserRow
@@ -446,7 +433,6 @@ type GetUserNoticeRow struct {
 	PurposeCode string
 }
 
-// 利用者 user_id に出すお知らせのうち、送信 id のものを返す。出せないお知らせと、無い送信では行を返さない。
 func (q *Queries) GetUserNotice(ctx context.Context, arg GetUserNoticeParams) (GetUserNoticeRow, error) {
 	row := q.db.QueryRow(ctx, getUserNotice, arg.ID, arg.Today, arg.UserID)
 	var i GetUserNoticeRow
@@ -491,7 +477,7 @@ type InsertAnnouncementParams struct {
 	CreatedAt           pgtype.Timestamp
 }
 
-// 予約の状態の送信の行を作る。手段や決め方で使わない列には NULL を渡す。テンプレートの ID は残さない。
+// 手段や決め方で使わない列には NULL を渡す。テンプレートの ID は残さない。
 func (q *Queries) InsertAnnouncement(ctx context.Context, arg InsertAnnouncementParams) error {
 	_, err := q.db.Exec(ctx, insertAnnouncement,
 		arg.ID,
@@ -578,7 +564,6 @@ type InsertAnnouncementTemplateParams struct {
 	Now       pgtype.Timestamp
 }
 
-// テンプレートの行を作る。作った管理者を最後に直した管理者にも入れる。
 func (q *Queries) InsertAnnouncementTemplate(ctx context.Context, arg InsertAnnouncementTemplateParams) error {
 	_, err := q.db.Exec(ctx, insertAnnouncementTemplate,
 		arg.ID,
@@ -603,7 +588,6 @@ type InsertMailSuppressionParams struct {
 	Now         pgtype.Timestamp
 }
 
-// 届かないと分かったメールアドレスの SHA-256 の値を記録する。値がすでにあれば何もしない。
 func (q *Queries) InsertMailSuppression(ctx context.Context, arg InsertMailSuppressionParams) error {
 	_, err := q.db.Exec(ctx, insertMailSuppression, arg.EmailSha256, arg.Now)
 	return err
@@ -622,7 +606,6 @@ type InsertNoticeReadParams struct {
 	ReadAt         pgtype.Timestamp
 }
 
-// 利用者 user_id が送信 announcement_id のお知らせを読んだ記録を残す。すでに読んだ記録があれば何もしない。
 func (q *Queries) InsertNoticeRead(ctx context.Context, arg InsertNoticeReadParams) error {
 	_, err := q.db.Exec(ctx, insertNoticeRead,
 		arg.ID,
@@ -675,8 +658,7 @@ type ListAnnouncementHistoryRow struct {
 // 送れたかどうか分からないを unknown、送らなかったを not_sent で数える。
 // 進み具合は、送り終えたを pending と delivered と failed と unknown と not_sent、残りを queued と sending で数える。
 // 宛先の行と既読の記録は、利用者が退会しても user_id が NULL になるだけで残るので、数は減らない。
-// 送信を、作った日時の新しい順に、page_offset 件を飛ばして page_size 件返す。作った管理者の名前と、
-// 送り終えた宛先の数と残りの数を付ける。作った管理者が退会していれば created_by が NULL である。
+// 作った管理者が退会していれば created_by が NULL である。
 func (q *Queries) ListAnnouncementHistory(ctx context.Context, arg ListAnnouncementHistoryParams) ([]ListAnnouncementHistoryRow, error) {
 	rows, err := q.db.Query(ctx, listAnnouncementHistory, arg.PageOffset, arg.PageSize)
 	if err != nil {
@@ -733,7 +715,7 @@ type ListAnnouncementRecipientsRow struct {
 	NotSentReason pgtype.Text
 }
 
-// 送信 id の宛先を、行の ID の順に、page_offset 件を飛ばして page_size 件返す。名前とメールアドレスは、利用者の今の値である。
+// 名前とメールアドレスは、利用者の今の値である。
 // 退会した利用者は user_id が NULL である。
 func (q *Queries) ListAnnouncementRecipients(ctx context.Context, arg ListAnnouncementRecipientsParams) ([]ListAnnouncementRecipientsRow, error) {
 	rows, err := q.db.Query(ctx, listAnnouncementRecipients, arg.ID, arg.PageOffset, arg.PageSize)
@@ -803,7 +785,7 @@ type ListAnnouncementSelectedUsersRow struct {
 	Email    pgtype.Text
 }
 
-// 送信 id の送り先に選んだ利用者を、選んだ順に、今の名前とメールアドレスで返す。退会した利用者は user_id が NULL である。
+// 退会した利用者は user_id が NULL である。
 func (q *Queries) ListAnnouncementSelectedUsers(ctx context.Context, id pgtype.UUID) ([]ListAnnouncementSelectedUsersRow, error) {
 	rows, err := q.db.Query(ctx, listAnnouncementSelectedUsers, id)
 	if err != nil {
@@ -835,7 +817,6 @@ type ListAnnouncementTemplateOptionsRow struct {
 	Name string
 }
 
-// 送る画面の選択肢に出すテンプレートの ID と名前を、名前の順にすべて返す。
 func (q *Queries) ListAnnouncementTemplateOptions(ctx context.Context) ([]ListAnnouncementTemplateOptionsRow, error) {
 	rows, err := q.db.Query(ctx, listAnnouncementTemplateOptions)
 	if err != nil {
@@ -875,7 +856,7 @@ type ListAnnouncementTemplatesRow struct {
 	UpdatedAt pgtype.Timestamp
 }
 
-// テンプレートの一覧の1ページを、名前の順(同じ名前は無いが、念のため ID の順を足す)に返す。
+// 同じ名前は無いが、念のため ID の順を足す。
 func (q *Queries) ListAnnouncementTemplates(ctx context.Context, arg ListAnnouncementTemplatesParams) ([]ListAnnouncementTemplatesRow, error) {
 	rows, err := q.db.Query(ctx, listAnnouncementTemplates, arg.PageOffset, arg.PageSize)
 	if err != nil {
@@ -915,7 +896,6 @@ type ListAudienceUsersRow struct {
 	AdminMailOptIn  bool
 }
 
-// 送り先の決め方が「全員」の送信のために、すべての利用者の、宛先の判定に使う列を ID の順に返す。
 func (q *Queries) ListAudienceUsers(ctx context.Context) ([]ListAudienceUsersRow, error) {
 	rows, err := q.db.Query(ctx, listAudienceUsers)
 	if err != nil {
@@ -957,7 +937,6 @@ type ListAudienceUsersByIDsRow struct {
 	AdminMailOptIn  bool
 }
 
-// ids の利用者のうち、退会していない利用者の、宛先の判定に使う列を ID の順に返す。
 func (q *Queries) ListAudienceUsersByIDs(ctx context.Context, ids []pgtype.UUID) ([]ListAudienceUsersByIDsRow, error) {
 	rows, err := q.db.Query(ctx, listAudienceUsersByIDs, ids)
 	if err != nil {
@@ -991,7 +970,6 @@ WHERE status = 'scheduled' AND scheduled_at <= $1
 ORDER BY scheduled_at, id
 `
 
-// 予約の日時が @now を過ぎた、予約の状態の送信の ID を、予約の日時の古い順に返す。
 func (q *Queries) ListDueAnnouncementIDs(ctx context.Context, now pgtype.Timestamp) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, listDueAnnouncementIDs, now)
 	if err != nil {
@@ -1067,7 +1045,6 @@ FROM mail_suppressions
 WHERE email_sha256 = ANY($1::bytea[])
 `
 
-// hashes のうち、届かないと分かったメールアドレスの表にある SHA-256 の値を返す。
 func (q *Queries) ListSuppressedEmailHashes(ctx context.Context, hashes [][]byte) ([][]byte, error) {
 	rows, err := q.db.Query(ctx, listSuppressedEmailHashes, hashes)
 	if err != nil {
@@ -1089,15 +1066,13 @@ func (q *Queries) ListSuppressedEmailHashes(ctx context.Context, hashes [][]byte
 }
 
 const listUserIDsWithResumes = `-- name: ListUserIDsWithResumes :many
-
 SELECT u.id
 FROM users u
 WHERE EXISTS (SELECT 1 FROM resumes r WHERE r.user_id = u.id)
 ORDER BY u.id
 `
 
-// 管理者が送るメールとお知らせの処理(internal/announcement)が読み書きする問い合わせ。
-// 職務経歴書を1件以上持っている利用者の ID を返す。既定の条件 resume_count の値 has が使う。
+// 既定の条件 resume_count の値 has が使う。
 func (q *Queries) ListUserIDsWithResumes(ctx context.Context) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, listUserIDsWithResumes)
 	if err != nil {
@@ -1125,7 +1100,7 @@ WHERE NOT EXISTS (SELECT 1 FROM resumes r WHERE r.user_id = u.id)
 ORDER BY u.id
 `
 
-// 職務経歴書を1件も持っていない利用者の ID を返す。既定の条件 resume_count の値 none が使う。
+// 既定の条件 resume_count の値 none が使う。
 func (q *Queries) ListUserIDsWithoutResumes(ctx context.Context) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, listUserIDsWithoutResumes)
 	if err != nil {
@@ -1182,7 +1157,6 @@ type ListUserNoticesRow struct {
 // 表示を終える日が today か today より後の送信のうち、次のどちらかのものである。
 // 送る手段がお知らせを含み送り先の決め方が「全員」の送信。または、利用者の宛先の行の notice_target が真の送信。
 // 次の4つの問い合わせは、この条件を同じに書く。
-// 利用者 user_id に出すお知らせの1ページを、送り始めた日時の新しい順に、読んだかどうかを付けて返す。
 func (q *Queries) ListUserNotices(ctx context.Context, arg ListUserNoticesParams) ([]ListUserNoticesRow, error) {
 	rows, err := q.db.Query(ctx, listUserNotices,
 		arg.UserID,
@@ -1244,7 +1218,7 @@ type MarkRecipientAcceptedParams struct {
 	ID           pgtype.UUID
 }
 
-// SES が受け取った宛先の行に、メッセージの ID を記録する。行が sending のときだけ pending にし、先に結果が届いて
+// 行が sending のときだけ pending にし、先に結果が届いて
 // delivered か failed になった行の状態は変えない。
 func (q *Queries) MarkRecipientAccepted(ctx context.Context, arg MarkRecipientAcceptedParams) error {
 	_, err := q.db.Exec(ctx, markRecipientAccepted, arg.SesMessageID, arg.Now, arg.ID)
@@ -1263,7 +1237,6 @@ type MarkRecipientNotSentParams struct {
 	ID     pgtype.UUID
 }
 
-// queued の宛先の行を、理由 @reason を付けて not_sent にする。
 func (q *Queries) MarkRecipientNotSent(ctx context.Context, arg MarkRecipientNotSentParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markRecipientNotSent, arg.Reason, arg.Now, arg.ID)
 	if err != nil {
@@ -1283,7 +1256,7 @@ type MarkRecipientSendingParams struct {
 	ID  pgtype.UUID
 }
 
-// queued の宛先の行を sending にする。変わった行が無ければ、その宛先に送らない。
+// 変わった行が無ければ、その宛先に送らない。
 func (q *Queries) MarkRecipientSending(ctx context.Context, arg MarkRecipientSendingParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markRecipientSending, arg.Now, arg.ID)
 	if err != nil {
@@ -1317,7 +1290,6 @@ type NextQueuedRecipientRow struct {
 	Important       pgtype.Bool
 }
 
-// 次にメールを送る queued の宛先の行を1件返す。送り始めた日時の古い送信から順に、送信の中では行の ID の順に選ぶ。
 // 宛先の利用者の名前とメールアドレスと確認を済ませた日時を引き直す。退会した利用者の列は NULL になる。
 func (q *Queries) NextQueuedRecipient(ctx context.Context) (NextQueuedRecipientRow, error) {
 	row := q.db.QueryRow(ctx, nextQueuedRecipient)
@@ -1352,7 +1324,7 @@ type SearchUsersRow struct {
 	CreatedAt pgtype.Timestamp
 }
 
-// 名前かメールアドレスに pattern を含む利用者を、名前の順に最大50件返す。pattern の % と _ と \ は、呼ぶ側が \ を前に付ける。
+// pattern の % と _ と \ は、呼ぶ側が \ を前に付ける。
 func (q *Queries) SearchUsers(ctx context.Context, pattern string) ([]SearchUsersRow, error) {
 	rows, err := q.db.Query(ctx, searchUsers, pattern)
 	if err != nil {
@@ -1414,8 +1386,7 @@ type StartAnnouncementParams struct {
 	ID    pgtype.UUID
 }
 
-// 予約の状態で予約の日時を過ぎた送信を、送っている途中にする。表示を終える日が @today より前なら、
-// notice_skipped_expired を真にする。予約の取り消しも status = 'scheduled' を条件に行を変えるので、
+// 予約の取り消しも status = 'scheduled' を条件に行を変えるので、
 // 取り消しと送り始めのどちらか一方だけが成り立つ。成り立たなかったときは行を返さない。
 func (q *Queries) StartAnnouncement(ctx context.Context, arg StartAnnouncementParams) (Announcement, error) {
 	row := q.db.QueryRow(ctx, startAnnouncement, arg.Now, arg.Today, arg.ID)
@@ -1466,7 +1437,6 @@ const unlockDispatcher = `-- name: UnlockDispatcher :one
 SELECT pg_advisory_unlock(4450700002)
 `
 
-// この接続が持つ送る処理の勧告ロックを返す。
 func (q *Queries) UnlockDispatcher(ctx context.Context) (bool, error) {
 	row := q.db.QueryRow(ctx, unlockDispatcher)
 	var pg_advisory_unlock bool
@@ -1490,7 +1460,6 @@ type UpdateAnnouncementTemplateParams struct {
 	ID        pgtype.UUID
 }
 
-// テンプレートの名前と件名と本文と重要な連絡かどうかを書き換え、直した管理者と日時を残す。
 func (q *Queries) UpdateAnnouncementTemplate(ctx context.Context, arg UpdateAnnouncementTemplateParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateAnnouncementTemplate,
 		arg.Name,
@@ -1523,7 +1492,7 @@ type WithdrawAnnouncementNoticeParams struct {
 	ID          pgtype.UUID
 }
 
-// 送り始めた送信のお知らせを取り下げる。お知らせを持たない送信、取り下げた送信、
+// お知らせを持たない送信、取り下げた送信、
 // 表示を終える日を過ぎていてお知らせを出さなかった送信、送り始めていない送信と、無い送信では0件を返す。
 func (q *Queries) WithdrawAnnouncementNotice(ctx context.Context, arg WithdrawAnnouncementNoticeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, withdrawAnnouncementNotice, arg.WithdrawnAt, arg.WithdrawnBy, arg.ID)

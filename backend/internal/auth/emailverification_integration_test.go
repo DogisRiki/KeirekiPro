@@ -18,8 +18,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// newEmailVerificationService は、テストの Valkey と偽の SES と、正解のメールを作った開発環境と同じ設定の値と鍵を使い、
-// 今の時刻を now に決めた Service と、Redis に直に読み書きするクライアントと、偽の SES を作る。
 // random が nil なら、本番と同じ乱数を使う。
 func newEmailVerificationService(t *testing.T, now time.Time, random func([]byte) (int, error)) (*Service, redis.UniversalClient, *fakeSES) {
 	t.Helper()
@@ -43,7 +41,6 @@ func newEmailVerificationService(t *testing.T, now time.Time, random func([]byte
 	}), client, mailer
 }
 
-// mailedBody は、偽の SES が i 番目に受けたメールの本文を返す。
 func mailedBody(t *testing.T, mailer *fakeSES, i int) string {
 	t.Helper()
 	if len(mailer.got) <= i {
@@ -52,7 +49,6 @@ func mailedBody(t *testing.T, mailer *fakeSES, i int) string {
 	return deref(mailer.got[i].Message.Body.Text.Data)
 }
 
-// mailedToken は、偽の SES が i 番目に受けたメールの確認のリンクの # のあとの値を返す。
 func mailedToken(t *testing.T, mailer *fakeSES, i int) string {
 	t.Helper()
 	body := mailedBody(t, mailer, i)
@@ -64,7 +60,6 @@ func mailedToken(t *testing.T, mailer *fakeSES, i int) string {
 	return strings.TrimSpace(token)
 }
 
-// mustSend は、確認のメールを送り、送れたことを確かめる。
 func mustSend(t *testing.T, s *Service, email string, subject uuid.UUID, purpose emailVerificationPurpose) {
 	t.Helper()
 	refusal, err := s.sendEmailVerification(t.Context(), email, subject, purpose)
@@ -125,7 +120,7 @@ func TestEmailVerificationToken_SendMail(t *testing.T) {
 }
 
 // TestEmailVerificationToken_TTLByPurpose は、目的ごとに、リンクの値の lexp と今のリンクの記録の有効な時間と
-// メールに書くリンクの有効な時間が、パスワードの再設定では10分、ほかの目的では24時間になることを確かめる(要件3の受入基準3)。
+// メールに書くリンクの有効な時間が、パスワードの再設定では10分、ほかの目的では24時間になることを確かめる。
 func TestEmailVerificationToken_TTLByPurpose(t *testing.T) {
 	now := time.Date(2026, 11, 11, 4, 5, 6, 700_000_000, time.UTC)
 	cases := []struct {
@@ -170,7 +165,7 @@ func TestEmailVerificationToken_TTLByPurpose(t *testing.T) {
 }
 
 // TestEmailVerificationToken_NewLinkReplacesOld は、新しいリンクを送ると、今のリンクの記録が新しいリンクの jti に
-// 置き換わり、前のリンクの jti では消し込めなくなることを確かめる(要件3の受入基準3)。
+// 置き換わり、前のリンクの jti では消し込めなくなることを確かめる。
 // また、消し込みは同じ jti で1回だけ成り立ち、記録を消すと読めなくなることを確かめる。
 func TestEmailVerificationToken_NewLinkReplacesOld(t *testing.T) {
 	ctx := t.Context()
@@ -219,7 +214,7 @@ func TestEmailVerificationToken_NewLinkReplacesOld(t *testing.T) {
 }
 
 // TestEmailVerificationRate_60Seconds は、同じメールアドレスへは60秒のあいだ送り直せず、そのあいだは何も置かずに
-// 送れないと返し、ほかのメールアドレスへは送れることを確かめる(要件3の受入基準4)。
+// 送れないと返し、ほかのメールアドレスへは送れることを確かめる。
 func TestEmailVerificationRate_60Seconds(t *testing.T) {
 	ctx := t.Context()
 	s, client, mailer := newEmailVerificationService(t, time.Now(), nil)
@@ -283,10 +278,8 @@ func TestEmailVerificationRate_ReleasedWhenMailFails(t *testing.T) {
 // completionNow は、確認の書き換えのテストの今の時刻である。データベースの TIMESTAMP(6) で丸められないよう、マイクロ秒までにする。
 var completionNow = time.Date(2026, 11, 11, 3, 4, 5, 123456000, time.UTC)
 
-// oldStamp は、テストで前もって足す行の日時である。
 var oldStamp = pgtype.Timestamp{Time: time.Date(2026, 1, 2, 3, 4, 5, 678901000, time.UTC), Valid: true}
 
-// dbWallClock は、時刻 t を表の日時の列に書いた値を、pgx で読んだときの値である。
 // 列には日本の時刻の見た目で書き、pgx は時間帯の無い列を UTC の時刻として読む。
 func dbWallClock(t time.Time) pgtype.Timestamp {
 	w := t.In(japanZone)
@@ -296,12 +289,10 @@ func dbWallClock(t time.Time) pgtype.Timestamp {
 	}
 }
 
-// someText は、NULL でない文字列の列の値を作る。
 func someText(s string) pgtype.Text {
 	return pgtype.Text{String: s, Valid: true}
 }
 
-// userRow は、users の行の id 以外の列である。
 type userRow struct {
 	Email           pgtype.Text
 	Password        pgtype.Text
@@ -314,7 +305,6 @@ type userRow struct {
 	PendingEmail    pgtype.Text
 }
 
-// providerRow は、user_auth_providers の行の user_id 以外の列である。
 type providerRow struct {
 	ID             uuid.UUID
 	Name           string
@@ -323,7 +313,6 @@ type providerRow struct {
 	UpdatedAt      pgtype.Timestamp
 }
 
-// storedRows は、利用者1人の users と user_roles と user_auth_providers と user_token_versions の行である。
 // 役割の行は保存のたびに消して足し直し、付与日時をデータベースの今の時刻で付け直すので、付与日時は比べない。
 type storedRows struct {
 	Found      bool
@@ -335,7 +324,7 @@ type storedRows struct {
 	VersionAt  time.Time
 }
 
-// insertStoredUser は、利用者の行と、役割の行と、連携の行を足す。version が負でなければ、世代の番号の行も足す。
+// version が負でなければ、世代の番号の行も足す。
 func insertStoredUser(t *testing.T, id uuid.UUID, u userRow, roles []string, providers []providerRow, version int64) {
 	t.Helper()
 	ctx := t.Context()
@@ -371,7 +360,6 @@ func insertStoredUser(t *testing.T, id uuid.UUID, u userRow, roles []string, pro
 	}
 }
 
-// readStoredRows は、利用者 id の行を読む。役割は名前の順に、連携は ID の順に並べる。
 func readStoredRows(t *testing.T, id uuid.UUID) storedRows {
 	t.Helper()
 	ctx := t.Context()
@@ -423,7 +411,6 @@ func readStoredRows(t *testing.T, id uuid.UUID) storedRows {
 	return r
 }
 
-// usableClaims は、目的 purpose で、利用者 id とメールアドレス email を指す、期限の前のリンクの項目である。
 func usableClaims(id uuid.UUID, purpose emailVerificationPurpose, email string) emailVerificationClaims {
 	return emailVerificationClaims{
 		JTI:           uuid.NewString(),
@@ -434,7 +421,6 @@ func usableClaims(id uuid.UUID, purpose emailVerificationPurpose, email string) 
 	}
 }
 
-// wantRows は、利用者 id の行が want と同じであることを確かめる。
 func wantRows(t *testing.T, id uuid.UUID, want storedRows) {
 	t.Helper()
 	if got := readStoredRows(t, id); !reflect.DeepEqual(got, want) {
@@ -442,13 +428,10 @@ func wantRows(t *testing.T, id uuid.UUID, want storedRows) {
 	}
 }
 
-// noRows は、利用者の行がひとつも無いときの storedRows である。
 var noRows = storedRows{Roles: []string{}, Providers: []providerRow{}}
 
-// linkSetup は、分類のテストで、利用者 id とメールアドレス email と値の ID jti に合わせて前もって置く記録を作る。
 type linkSetup func(t *testing.T, id uuid.UUID, email, jti string)
 
-// TestEmailVerificationComplete_ClassifyLink は、確認のリンクを分類する順と条件を確かめる。
 // 目的が REGISTRATION のリンクは TestRegistration_ClassifyLink で確かめる。
 func TestEmailVerificationComplete_ClassifyLink(t *testing.T) {
 	ctx := t.Context()
@@ -535,7 +518,7 @@ func TestEmailVerificationComplete_ClassifyLink(t *testing.T) {
 }
 
 // TestEmailVerificationComplete_SecondUseAlreadyVerified は、送った確認のリンクを1回使うと書き換えが済み、
-// 同じリンクを2回目に分類すると ALREADY_VERIFIED になることを、目的ごとに確かめる(要件3の受入基準3)。
+// 同じリンクを2回目に分類すると ALREADY_VERIFIED になることを、目的ごとに確かめる。
 func TestEmailVerificationComplete_SecondUseAlreadyVerified(t *testing.T) {
 	ctx := t.Context()
 	for _, tc := range []struct {
@@ -577,7 +560,6 @@ func TestEmailVerificationComplete_SecondUseAlreadyVerified(t *testing.T) {
 	}
 }
 
-// accountEmailUser は、確認前のメールアドレスと、パスワードと、名前と、画像と、2段階認証と、Google の連携を持つ利用者の行である。
 func accountEmailUser(email string) (userRow, []providerRow) {
 	return userRow{
 		Email:        someText(email),
@@ -612,7 +594,6 @@ func TestEmailVerificationComplete_AccountEmailVerified(t *testing.T) {
 	})
 
 	t.Run("確認済みなら日時を変えない", func(t *testing.T) {
-		// 確認済みなら、利用者の行を前と同じ値のままにする
 		id, email := uuid.New(), uniqueEmail()
 		u, providers := accountEmailUser(email)
 		u.EmailVerifiedAt = oldStamp
@@ -657,7 +638,6 @@ func TestEmailVerificationComplete_AccountEmailVerified(t *testing.T) {
 	}
 }
 
-// pendingEmailUser は、メールアドレスが無く、設定待ちのメールアドレスと GitHub の連携を持つ利用者の行である。
 func pendingEmailUser(pending string) (userRow, []providerRow) {
 	return userRow{
 		Username:     someText("次郎"),
@@ -756,7 +736,6 @@ func TestEmailVerificationComplete_KeepsAdminMailOptIn(t *testing.T) {
 	}
 }
 
-// adminMailOptInOf は、利用者 id の行の admin_mail_opt_in を読む。
 func adminMailOptInOf(t *testing.T, id uuid.UUID) bool {
 	t.Helper()
 	var got bool
@@ -767,7 +746,7 @@ func adminMailOptInOf(t *testing.T, id uuid.UUID) bool {
 }
 
 // TestEmailVerificationComplete_RegistrationAdminMailOptIn は、メールアドレスで登録を終えるときに、管理者からの重要な連絡で
-// ないメールを受け取るかどうかを、登録の途中の記録の adminMailOptOut から決めることを確かめる(要件9.1)。
+// ないメールを受け取るかどうかを、登録の途中の記録の adminMailOptOut から決めることを確かめる。
 func TestEmailVerificationComplete_RegistrationAdminMailOptIn(t *testing.T) {
 	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
 

@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -68,7 +67,6 @@ describe("useUpdateCertification", () => {
     it("成功時はエントリエラーをクリアし、certificationsをマージしてストア更新・dirty解除・通知が実行されること", async () => {
         const certificationId = "cert-1";
 
-        // store準備
         useResumeStore.getState().setResume(localResume);
         useResumeStore.getState().addDirtyEntryId(certificationId);
         useResumeStore.getState().addDirtyEntryId("cert-3");
@@ -129,9 +127,9 @@ describe("useUpdateCertification", () => {
         // - 更新対象（certificationId=cert-1）はローカル上書き対象から除外されるため、serverが優先
         const expectedCertifications = [
             localResume.certifications.find((c) => c.id === localOnlyTempId)!,
-            serverResume.certifications.find((c) => c.id === "cert-1")!, // server優先
+            serverResume.certifications.find((c) => c.id === "cert-1")!,
             serverResume.certifications.find((c) => c.id === "cert-2")!,
-            localResume.certifications.find((c) => c.id === "cert-3")!, // dirtyなのでローカル優先
+            localResume.certifications.find((c) => c.id === "cert-3")!,
         ];
 
         // clearEntryErrorsはonMutateとonSuccessで計2回呼ばれる
@@ -248,7 +246,6 @@ describe("useUpdateCertification", () => {
         });
         await waitFor(() => expect(protectedFetch).toHaveBeenCalled());
 
-        // 保存が終わる前に文字を打つ
         act(() => {
             useResumeStore.getState().updateEntry("certifications", entry.id, { name: "保存中に打った文字" });
         });

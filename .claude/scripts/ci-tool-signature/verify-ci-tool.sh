@@ -73,7 +73,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 SIGNERS="${TRUSTED_SIGNERS_FILE:-$HERE/trusted-signers.json}"
 IMAGE="kp-ci-tool-gpg:local"
 KEYSERVER="https://keyserver.ubuntu.com"
-# cosign のイメージ。digest で固定する(ghcr.io/sigstore/cosign/cosign:v3.1.4 の、2026-11-02 に読んだ値)
+# cosign のイメージ。digest で固定する(ghcr.io/sigstore/cosign/cosign:v3.1.4 の値)
 COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d"
 
 # Windows の Git Bash では C:/... の形のパスを返す。docker と、Windows 向けに作られた curl は、
@@ -130,8 +130,6 @@ sha256_of() {
     fi
 }
 
-# --- 信頼する署名した者 --------------------------------------------------------------
-
 [ -f "$SIGNERS" ] || unknown "信頼する署名した者のファイルがありません: ${SIGNERS}"
 
 # 使い方: read_signers <欄の名前> <値の形の正規表現>。この道具の欄の値を1行に1つずつ出す。
@@ -147,8 +145,6 @@ read_signers() {
         for (@l) { die unless defined && !ref && /$re/; print "$_\n" }
     ' "$SIGNERS" "$TOOL" "$1" "$2" 2>/dev/null
 }
-
-# --- gpg のコンテナ --------------------------------------------------------------------
 
 # コンテナの中で動かす手順。引数: <clear|detached> <署名のファイル> <中身か出力のファイル> <鍵のファイル>...
 #   clear: 署名の付いた文書を確かめ、署名した範囲の文だけを出力のファイルに書く
@@ -232,8 +228,6 @@ verify_signature() {
 listed_hash() {
     awk -v n="$2" '($2 == n || $2 == "*" n) && $1 ~ /^[0-9a-f]{64}$/ { print $1; exit }' "$1"
 }
-
-# --- 道具ごとの確かめ方 ----------------------------------------------------------------
 
 check_node() {
     local base="https://nodejs.org/dist/v${VERSION}" tarball="node-v${VERSION}-linux-x64.tar.gz"
@@ -339,8 +333,6 @@ node) check_node ;;
 trivy) check_trivy ;;
 terraform) check_terraform ;;
 esac
-
-# --- 出力 ------------------------------------------------------------------------------
 
 CHECKED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 if ! OUT=$(TOOL="$TOOL" VERSION="$VERSION" PUBLISHED="$PUBLISHED" OWNER_INSTRUCTION="$OWNER_INSTRUCTION" \

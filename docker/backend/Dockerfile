@@ -1,4 +1,4 @@
-# Go 版の backend の開発環境と品質チェックのイメージ。
+# backend の開発環境と品質チェックのイメージ。
 #
 # compose のサービス backend と、run-check.sh の領域 backend がこのイメージを使う。
 # 入れるもの:

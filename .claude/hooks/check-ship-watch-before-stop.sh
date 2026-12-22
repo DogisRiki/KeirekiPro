@@ -51,7 +51,6 @@ toplevel_of() {
     printf '%s' "$top"
 }
 
-# 作業フォルダ: 入力の cwd の git の最上位。決まらなければ CLAUDE_PROJECT_DIR の git の最上位を使う
 project_dir=$(toplevel_of "$(extract_bool cwd)") \
     || project_dir=$(toplevel_of "${CLAUDE_PROJECT_DIR:-}") \
     || exit 0

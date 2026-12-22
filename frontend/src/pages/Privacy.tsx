@@ -3,9 +3,6 @@ import { Box, Container, Divider, Paper, Typography } from "@mui/material";
 import { Footer } from "@/components/ui";
 import { env } from "@/config/env";
 
-/**
- * プライバシーポリシー
- */
 export const Privacy = () => {
     return (
         <>

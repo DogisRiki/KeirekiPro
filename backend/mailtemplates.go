@@ -5,7 +5,6 @@ import (
 	"io/fs"
 )
 
-// mailTemplateDir は、メールのひな形を置くフォルダである。
 const mailTemplateDir = "assets/mail"
 
 //go:embed assets/mail/*.txt

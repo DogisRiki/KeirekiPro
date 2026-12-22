@@ -3,9 +3,6 @@ import { Box, Typography } from "@mui/material";
 import { Headline } from "@/components/ui";
 import { CreateResumeContainer } from "@/features/resume";
 
-/**
- * 職務経歴書新規作成画面
- */
 export const ResumeNew = () => {
     return (
         <Box sx={{ maxWidth: 600, mx: "auto", py: 4 }}>

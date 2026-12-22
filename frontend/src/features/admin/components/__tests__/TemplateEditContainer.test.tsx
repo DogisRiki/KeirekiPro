@@ -4,7 +4,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -34,7 +33,7 @@ const renderEdit = (route: string) =>
         { route },
     );
 
-/** 履歴を1つ戻るボタン。ブラウザの戻るの代わり */
+/** ブラウザの戻るの代わり */
 const HistoryBack = () => {
     const navigate = useNavigate();
     return <button onClick={() => navigate(-1)}>履歴を戻る</button>;
@@ -70,7 +69,6 @@ const renderFromList = () =>
 
 type Handler = () => Promise<unknown>;
 
-/** 編集の画面が送る要求に、宛先ごとの答えを返す。保存と削除の答えは差し替えられるようにする */
 const respond = ({
     save = async () => createApiResponse(template),
     remove = async () => createApiResponse(undefined, 204),
@@ -93,7 +91,6 @@ const respond = ({
     }) as typeof protectedFetch);
 };
 
-/** テンプレートを変える要求(読むほかの要求) */
 const changeRequests = () =>
     ["POST", "PUT", "DELETE"]
         .flatMap((method) => readRequests(protectedFetch, method))
@@ -109,7 +106,6 @@ describe("TemplateEditContainer", () => {
     });
 
     it("作り、直し、名前の文字数と上限の50を出す", async () => {
-        // 新しく作る
         const created = renderEdit("/admin/templates/new");
         expect(await screen.findByText("テンプレートの新規作成")).toBeInTheDocument();
         expect(nameField()).toHaveValue("");
@@ -146,9 +142,7 @@ describe("TemplateEditContainer", () => {
         created.unmount();
         vi.mocked(protectedFetch).mockClear();
 
-        // 直す
         const edited = renderEdit(`/admin/templates/${template.id}`);
-        // 中身を読み終えるまでは、欄を出さずに読み込み中を出す
         expect(screen.getByRole("progressbar")).toBeInTheDocument();
         expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
         edited.queryClient.setQueryData([...ANNOUNCEMENT_TEMPLATE_LIST_QUERY_KEY, 0], { items: [], total: 0 });
@@ -160,7 +154,6 @@ describe("TemplateEditContainer", () => {
         expect(screen.getByRole("checkbox", { name: "重要なお知らせとして配信する" })).toBeChecked();
         expect(screen.getByText(`${Array.from(template.name).length} / 50`)).toBeInTheDocument();
 
-        // 50文字までは誤りにせず、51文字で誤りの色にする
         await edited.user.clear(nameField());
         await edited.user.type(nameField(), "あ".repeat(50));
         expect(screen.getByText("50 / 50")).toBeInTheDocument();
@@ -211,7 +204,6 @@ describe("TemplateEditContainer", () => {
         expect(nameField()).toHaveAccessibleDescription(
             expect.stringContaining("同じ名前のテンプレートが既に存在します。"),
         );
-        // 画面を移らず、成功の通知も出さない
         expect(screen.queryByText("テンプレートの一覧の画面")).not.toBeInTheDocument();
         expect(useNotificationStore.getState().type).not.toBe("success");
 
@@ -278,7 +270,6 @@ describe("TemplateEditContainer", () => {
             message: "テンプレートを削除しました。",
             type: "success",
         });
-        // 一覧と送る画面の選択肢を取り直し、消したテンプレートの中身は捨てる
         expect(queryClient.getQueryState([...ANNOUNCEMENT_TEMPLATE_LIST_QUERY_KEY, 0])?.isInvalidated).toBe(true);
         expect(queryClient.getQueryState(ANNOUNCEMENT_TEMPLATE_OPTIONS_QUERY_KEY)?.isInvalidated).toBe(true);
         expect(queryClient.getQueryState(announcementTemplateQueryKey(template.id))).toBeUndefined();

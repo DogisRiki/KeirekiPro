@@ -8,7 +8,6 @@ import (
 	"strings"
 )
 
-// corsAllowedMethods は、許す送り元からの要求に許す6つのメソッドである。
 var corsAllowedMethods = []string{
 	http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch, http.MethodOptions,
 }
@@ -62,7 +61,6 @@ func CORS(allowedOrigins []string) func(http.Handler) http.Handler {
 	}
 }
 
-// isPreflight は、要求がプリフライトか(OPTIONS で、Access-Control-Request-Method を持つか)を返す。
 func isPreflight(r *http.Request) bool {
 	return r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != ""
 }
@@ -86,7 +84,7 @@ func sameOrigin(r *http.Request, origin string) bool {
 	return strings.EqualFold(originHost, reqHost) && originPort == reqPort
 }
 
-// splitHostPort は、「名前:ポート」を名前とポートに分ける。ポートが無ければ、方式の既定のポートにする。
+// ポートが無ければ、方式の既定のポートにする。
 func splitHostPort(hostport, scheme string) (string, string) {
 	host, port, err := net.SplitHostPort(hostport)
 	if err != nil {

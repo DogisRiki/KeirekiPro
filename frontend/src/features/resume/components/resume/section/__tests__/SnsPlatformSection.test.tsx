@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -21,7 +20,6 @@ type FieldErrors = Record<string, string[]>;
 
 const otherSnsPlatform: SnsPlatform = { id: "sns-2", name: "Qiita", link: "https://qiita.com/example" };
 
-/** SNSを2件持ち、そのうち1件を選んだ状態で描画する */
 const renderSection = ({ sns = {}, errors }: { sns?: Partial<SnsPlatform>; errors?: FieldErrors } = {}) => {
     const store = useResumeStore.getState();
     store.setResume(

@@ -6,9 +6,6 @@ import { ANNOUNCEMENT_TEMPLATE_OPTIONS_QUERY_KEY } from "@/features/admin/hooks/
 import { deleteAnnouncementTemplate } from "@/lib/api/generated";
 import type { ApiError } from "@/lib/apiClient";
 
-/**
- * テンプレートを消すフック。消したら、そのテンプレートの中身を捨て、一覧と送る画面の選択肢を取り直す
- */
 export const useDeleteAnnouncementTemplate = () => {
     const queryClient = useQueryClient();
     return useMutation<void, ApiError, string>({

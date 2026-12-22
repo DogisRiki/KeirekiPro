@@ -13,12 +13,10 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
 
-// uniqueResetToken は、テストごとに違う再設定の値を返す。
 func uniqueResetToken() string {
 	return "reset-" + uuid.NewString()
 }
 
-// mustGetRaw は、キーの値を、Redis に置かれたままの文字列で返す。
 func mustGetRaw(t *testing.T, client redis.UniversalClient, key string) string {
 	t.Helper()
 	got, err := client.Get(t.Context(), key).Result()
@@ -28,9 +26,7 @@ func mustGetRaw(t *testing.T, client redis.UniversalClient, key string) string {
 	return got
 }
 
-// TestPasswordResetToken_TTL10Minutes は、再設定の値の有効な時間が10分であり、
-// 置き場が渡された有効な時間を付けることを確かめる。確認のリンクから再設定の値を作るときは、
-// 確認のリンクの残りの時間を渡すので、置き場は有効な時間を決め打ちにしない。
+// 確認のリンクから再設定の値を作るときは、確認のリンクの残りの時間を渡すので、置き場は有効な時間を決め打ちにしない。
 func TestPasswordResetToken_TTL10Minutes(t *testing.T) {
 	if passwordResetTokenValidity != 10*time.Minute {
 		t.Errorf("再設定の値の有効な時間 = %v, want 10m0s", passwordResetTokenValidity)
@@ -109,7 +105,6 @@ func TestPasswordResetToken_ValueIsUserID(t *testing.T) {
 		if _, ok, err := s.findPasswordResetUserID(ctx, token); err != nil || ok {
 			t.Errorf("消したあとの findPasswordResetUserID = %v, %v, want 無い", ok, err)
 		}
-		// 記録が無くても、消す操作は誤りにしない
 		if err := s.removePasswordResetToken(ctx, token); err != nil {
 			t.Errorf("無い記録の removePasswordResetToken: %v", err)
 		}
@@ -173,10 +168,8 @@ func TestPasswordResetToken_Errors(t *testing.T) {
 	})
 }
 
-// resetLinkPrefix は、開発環境の設定で送る再設定のメールのリンクの、再設定の値の前までである。
 const resetLinkPrefix = "http://localhost:5173/password/reset/"
 
-// mailedResetToken は、偽の SES が i 番目に受けたメールの再設定のリンクの、再設定の値を返す。
 func mailedResetToken(t *testing.T, mailer *fakeSES, i int) string {
 	t.Helper()
 	body := mailedBody(t, mailer, i)
@@ -188,13 +181,11 @@ func mailedResetToken(t *testing.T, mailer *fakeSES, i int) string {
 	return strings.TrimSpace(token)
 }
 
-// storedPasswordHash は、利用者 id の password の列を読む。
 func storedPasswordHash(t *testing.T, id uuid.UUID) string {
 	t.Helper()
 	return readStoredRows(t, id).User.Password.String
 }
 
-// wantResetHash は、hash が、phrase を強さ10でハッシュにした値であることを確かめる。
 func wantResetHash(t *testing.T, hash, phrase string) {
 	t.Helper()
 	cost, err := bcrypt.Cost([]byte(hash))
@@ -206,7 +197,6 @@ func wantResetHash(t *testing.T, hash, phrase string) {
 	}
 }
 
-// wantClearSessionError は、err が、Cookie を消させる 401 の *Error で、文言が message であることを確かめる。
 func wantClearSessionError(t *testing.T, err error, message string) {
 	t.Helper()
 	var e *Error
@@ -220,7 +210,7 @@ func wantClearSessionError(t *testing.T, err error, message string) {
 
 // TestPasswordReset_ThenLogin は、確認済みの利用者がパスワードの再設定を申し込むと、10分有効な再設定の値を置いて
 // 再設定のリンクのメールを利用者のメールアドレスに送り、そのリンクの値で再設定すると、新しいパスワードでログインでき、
-// 古いパスワードではログインできなくなることを確かめる(要件1.2)。
+// 古いパスワードではログインできなくなることを確かめる。
 func TestPasswordReset_ThenLogin(t *testing.T) {
 	ctx := t.Context()
 	s, client, mailer := newLoginService(t)
@@ -265,7 +255,7 @@ func TestPasswordReset_ThenLogin(t *testing.T) {
 
 // TestPasswordReset_KeepsOtherColumns は、再設定が、
 // パスワードのハッシュと更新日時だけを書き換え、確認した日時と設定待ちのメールアドレスと役割と連携の行を残し、
-// 同じトランザクションで世代の番号を1つ上げることを確かめる(要件3.5)。
+// 同じトランザクションで世代の番号を1つ上げることを確かめる。
 func TestPasswordReset_KeepsOtherColumns(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newEmailVerificationService(t, completionNow, nil)
@@ -294,7 +284,7 @@ func TestPasswordReset_KeepsOtherColumns(t *testing.T) {
 }
 
 // TestPasswordReset_TokenSingleUse は、再設定の値を1回使うと記録が消え、同じ値での確かめと再設定を、
-// 置いていない値と同じく 400 の「リセットリンクが無効または期限切れです。…」で断ることを確かめる(要件3.3)。
+// 置いていない値と同じく 400 の「リセットリンクが無効または期限切れです。…」で断ることを確かめる。
 func TestPasswordReset_TokenSingleUse(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -321,7 +311,7 @@ func TestPasswordReset_TokenSingleUse(t *testing.T) {
 }
 
 // TestPasswordReset_InvalidatesAllSessions は、再設定が、利用者のどの端末のログインの状態も使えなくすることを確かめる。
-// 世代の番号を1つ上げ、ログインを続けるための値の記録と利用者ごとの集合を消す(要件3.5)。
+// 世代の番号を1つ上げ、ログインを続けるための値の記録と利用者ごとの集合を消す。
 func TestPasswordReset_InvalidatesAllSessions(t *testing.T) {
 	ctx := t.Context()
 	s, client, _ := newLoginService(t)
@@ -363,7 +353,7 @@ func TestPasswordReset_InvalidatesAllSessions(t *testing.T) {
 
 // TestPasswordReset_RequestSame204 は、再設定の申し込みが、アカウントが無いメールアドレスでも、確認の済んでいない
 // アカウントでも、送り直せる間隔の中でも、誤りを返さず同じに答えることを確かめる。確認の済んでいないアカウントには、
-// 再設定のメールの代わりに、目的が PASSWORD_RESET の確認のメールを、申し込んだメールアドレスに送る(要件3.6)。
+// 再設定のメールの代わりに、目的が PASSWORD_RESET の確認のメールを、申し込んだメールアドレスに送る。
 func TestPasswordReset_RequestSame204(t *testing.T) {
 	ctx := t.Context()
 

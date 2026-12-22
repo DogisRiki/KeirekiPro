@@ -10,7 +10,6 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
-// 保存するメールアドレスの誤りの文言である。
 const (
 	messageEmailBlank   = "メールアドレスが空です。"
 	messageEmailInvalid = "メールアドレスの形式が不正です。"

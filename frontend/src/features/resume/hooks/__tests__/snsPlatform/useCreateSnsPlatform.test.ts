@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -68,7 +67,6 @@ describe("useCreateSnsPlatform", () => {
     });
 
     it("成功時はエントリエラーをクリアし、snsPlatformsをマージしてストア更新・activeEntryId更新・dirty解除・通知が実行されること", async () => {
-        // store準備
         useResumeStore.getState().setResume(localResume);
         useResumeStore.getState().setActiveSection("snsPlatform");
         useResumeStore.getState().setActiveEntryId(tempId);
@@ -125,7 +123,7 @@ describe("useCreateSnsPlatform", () => {
         // - server snsPlatformsをベースに、dirtyなsns-platform-1はローカルデータで上書き
         const expectedSnsPlatforms = [
             localResume.snsPlatforms.find((s) => s.id === localOnlyTempId)!,
-            localResume.snsPlatforms.find((s) => s.id === "sns-platform-1")!, // dirtyなのでローカルが優先
+            localResume.snsPlatforms.find((s) => s.id === "sns-platform-1")!,
             serverResume.snsPlatforms.find((s) => s.id === "sns-platform-2")!,
         ];
 
@@ -205,7 +203,6 @@ describe("useCreateSnsPlatform", () => {
         });
         await waitFor(() => expect(protectedFetch).toHaveBeenCalled());
 
-        // 保存が終わる前に文字を打つ
         act(() => {
             useResumeStore.getState().updateEntry("snsPlatforms", tempId, { name: "保存中に打った文字" });
         });

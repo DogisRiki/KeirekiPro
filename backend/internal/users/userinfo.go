@@ -12,7 +12,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// profileImageURLLifetime は、利用者の情報の画像の署名付きの URL を使える時間である。600秒にする。
 const profileImageURLLifetime = 10 * time.Minute
 
 // UserInfo は、利用者の情報の応答の11の項目を、応答の本文と同じ順で持つ利用者の情報である。
@@ -86,7 +85,6 @@ func (s *Service) GetUserInfo(ctx context.Context, userID uuid.UUID) (UserInfo, 
 	}, nil
 }
 
-// textPointer は、値のある文字の列の値を指すポインタを返す。値が無ければ nil を返す。
 func textPointer(t pgtype.Text) *string {
 	if !t.Valid {
 		return nil

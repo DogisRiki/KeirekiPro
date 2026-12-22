@@ -1,4 +1,3 @@
-# Provider configuration
 provider "aws" {
   region = var.aws_region
 
@@ -17,7 +16,6 @@ provider "aws" {
   }
 }
 
-# Data source for AWS account ID
 data "aws_caller_identity" "current" {}
 
 # Data source for Route 53 hosted zone (created manually)
@@ -26,7 +24,6 @@ data "aws_route53_zone" "main" {
   private_zone = false
 }
 
-# VPC Module
 module "vpc" {
   source = "./modules/vpc"
 
@@ -45,7 +42,6 @@ module "s3" {
   aws_account_id = data.aws_caller_identity.current.account_id
 }
 
-# Secrets Manager Module
 module "secrets_manager" {
   source = "./modules/secrets-manager"
 
@@ -58,7 +54,6 @@ module "secrets_manager" {
   secret_versions            = var.secret_versions
 }
 
-# RDS Module
 module "rds" {
   source = "./modules/rds"
 
@@ -69,7 +64,6 @@ module "rds" {
   db_password_version = var.secret_versions.rds
 }
 
-# ElastiCache Module
 module "elasticache" {
   source = "./modules/elasticache"
 
@@ -104,7 +98,6 @@ resource "aws_secretsmanager_secret_version" "rds_app" {
   secret_string_wo_version = var.secret_versions.rds_app
 }
 
-# ACM Module
 module "acm" {
   source = "./modules/acm"
 
@@ -118,7 +111,6 @@ module "acm" {
   route53_zone_id = data.aws_route53_zone.main.zone_id
 }
 
-# ALB Module
 module "alb" {
   source = "./modules/alb"
 
@@ -160,7 +152,6 @@ resource "aws_ecr_repository" "backend" {
   }
 }
 
-# ECR Lifecycle Policy
 resource "aws_ecr_lifecycle_policy" "backend" {
   repository = aws_ecr_repository.backend.name
 
@@ -182,7 +173,6 @@ resource "aws_ecr_lifecycle_policy" "backend" {
   })
 }
 
-# IAM Module
 module "iam" {
   source = "./modules/iam"
 
@@ -199,7 +189,6 @@ module "iam" {
   ]
 }
 
-# ECS Module - パブリックサブネットに変更
 module "ecs" {
   source = "./modules/ecs"
 
@@ -219,7 +208,6 @@ module "ecs" {
   rds_secret_arn          = module.secrets_manager.rds_secret_arn
 }
 
-# CloudWatch Module (alarms, SNS, dashboard)
 module "cloudwatch" {
   source = "./modules/cloudwatch"
 
@@ -246,7 +234,6 @@ module "waf" {
   project_name = var.project_name
 }
 
-# CloudFront Module
 module "cloudfront" {
   source = "./modules/cloudfront"
 
@@ -260,7 +247,6 @@ module "cloudfront" {
   alb_arn                              = module.alb.alb_arn
 }
 
-# Access Logs Module (records of the traffic to production, the traffic in the VPC, and the S3 file reads and writes)
 module "access_logs" {
   source = "./modules/access-logs"
 
@@ -281,7 +267,6 @@ module "access_logs" {
   ]
 }
 
-# Route 53 Module
 module "route53" {
   source = "./modules/route53"
 
@@ -294,7 +279,6 @@ module "route53" {
   alb_zone_id                         = module.alb.alb_zone_id
 }
 
-# SES Module
 module "ses" {
   source = "./modules/ses"
 
@@ -350,7 +334,6 @@ resource "aws_s3_bucket_policy" "storage" {
   })
 }
 
-# Scheduler Module
 module "scheduler" {
   source = "./modules/scheduler"
 

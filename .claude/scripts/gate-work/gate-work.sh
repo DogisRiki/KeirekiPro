@@ -147,7 +147,6 @@ init_context() {
         die "git に登録された worktree の一覧を読めませんでした: $WORKTREES"
 }
 
-# ブランチの名前から、記録の名前と外の作業フォルダの名前に使う文字を作る
 branch_key() { # <ブランチ>
     printf '%s\n' "${1//\//-}"
 }
@@ -159,13 +158,9 @@ check_branch_name() { # <ブランチ>
     git check-ref-format "refs/heads/$1" 2>/dev/null || die "ブランチの名前として使えません: $1"
 }
 
-# ---------------------------------------------------------------------
-# 記録と、git の登録と、実際のフォルダを照らす
-#
 # 外の作業フォルダの今の状態は、次の4つで決まる。どれが欠けても、open か close で抜けられるようにする。
 #   記録 / git の登録 / 外の作業フォルダのフォルダ / 記録を作った会話の作業フォルダが今も使えるか
 
-# <フォルダ> が、この clone の git に登録された worktree か
 is_registered() { # <フォルダ>
     printf '%s\n' "$WORKTREES" | grep -qxF "worktree $1"
 }
@@ -291,7 +286,6 @@ is_listed_origin() { # <会話の作業フォルダ> <own か status>
     [ "$2" = status ] && [ "$(folder_state "$1")" != present ]
 }
 
-# この会話の作業フォルダに、別のブランチの外の作業フォルダがあれば拒む
 reject_other_outside() { # <ブランチ>
     local others
     others=$(list_branches own | grep -vxF -- "$1")
@@ -324,9 +318,6 @@ restore_branch() {
     git -C "$WORK_FOLDER" switch -q "$RESTORE" >/dev/null 2>&1 ||
         printf '[gate-work] 会話の作業フォルダをブランチ %s に戻せませんでした。git switch %s で戻してください。\n' "$RESTORE" "$RESTORE" >&2
 }
-
-# ---------------------------------------------------------------------
-# open
 
 cmd_open() {
     [ $# -le 1 ] || usage
@@ -396,9 +387,6 @@ cmd_open() {
     printf '%s\n' "$folder"
 }
 
-# ---------------------------------------------------------------------
-# takeover
-
 cmd_takeover() {
     [ $# = 1 ] || usage
     local branch="$1" folder err rc back
@@ -447,9 +435,6 @@ cmd_takeover() {
     printf '%s\n' "$folder"
 }
 
-# ---------------------------------------------------------------------
-# status
-
 cmd_status() {
     [ $# -le 1 ] || usage
     local branches b file key shown=0 status_rc=0
@@ -481,7 +466,6 @@ EOF
     return "$status_rc"
 }
 
-# ブランチ1つの、記録の中身と、外の作業フォルダの変更と、食い違いを出す
 show_status() { # <ブランチ>
     local b="$1" changes rc=0
     find_record "$b"
@@ -529,9 +513,6 @@ show_status() { # <ブランチ>
     echo
     return "$rc"
 }
-
-# ---------------------------------------------------------------------
-# close
 
 cmd_close() {
     [ $# -le 1 ] || usage
@@ -604,9 +585,6 @@ remove_record() {
     rm -f "$F_FILE" 2>/dev/null || die "外の作業フォルダの記録 $F_FILE を消せませんでした。"
 }
 
-# ---------------------------------------------------------------------
-# 外の作業フォルダで git とテストとコンテナを動かす
-#
 # 見張りのプログラムは、このスクリプトの呼び出しを引数を見ずに通す。そのため、次の処理は、会話の作業フォルダの
 # ファイルと origin/main の ref を書き換えられる引数を、自分で拒む。知っている形だけを通し、ほかは拒む
 
@@ -638,7 +616,6 @@ require_feature_branch() { # <サブコマンド>
     [ "$OUTSIDE_BRANCH" != main ] || die "外の作業フォルダのブランチが main なので、$1 を動かせません。"
 }
 
-# 動かしたコマンドの終了コードをそのまま返す。0でなければ理由を書く
 finish() { # <終了コード> <動かしたもの>
     [ "$1" = 0 ] || die "$2 が終了コード $1 で終わりました。" "$1"
 }
@@ -809,8 +786,6 @@ cmd_container() {
 abs_pwd() {
     pwd -W 2>/dev/null || pwd
 }
-
-# ---------------------------------------------------------------------
 
 [ $# -ge 1 ] || usage
 init_context

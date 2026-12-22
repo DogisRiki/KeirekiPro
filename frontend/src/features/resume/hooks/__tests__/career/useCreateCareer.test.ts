@@ -2,7 +2,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -74,7 +73,6 @@ describe("useCreateCareer", () => {
     });
 
     it("成功時はエントリエラーをクリアし、careerをマージしてストア更新・activeEntryId更新・dirty解除・通知が実行されること", async () => {
-        // store準備
         useResumeStore.getState().setResume(localResume);
         useResumeStore.getState().setActiveSection("career");
         useResumeStore.getState().setActiveEntryId(tempId);
@@ -139,7 +137,7 @@ describe("useCreateCareer", () => {
         // - server careersをベースに、dirtyなcareer-1はローカルデータで上書き
         const expectedCareers = [
             localResume.careers.find((c) => c.id === localOnlyTempId)!,
-            localResume.careers.find((c) => c.id === "career-1")!, // dirtyなのでローカルが優先
+            localResume.careers.find((c) => c.id === "career-1")!,
             serverResume.careers.find((c) => c.id === "career-2")!,
         ];
 
@@ -221,7 +219,6 @@ describe("useCreateCareer", () => {
         });
         await waitFor(() => expect(protectedFetch).toHaveBeenCalled());
 
-        // 保存が終わる前に文字を打つ
         act(() => {
             useResumeStore.getState().updateEntry("careers", tempId, { companyName: "保存中に打った文字" });
         });

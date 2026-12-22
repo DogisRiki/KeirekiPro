@@ -4,7 +4,6 @@ import type {
     AnnouncementSummary,
 } from "@/lib/api/generated/keirekiProAPI.schemas";
 
-/** 送った記録の一覧の1行を作る */
 export const summary = (overrides: Partial<AnnouncementSummary> = {}): AnnouncementSummary => ({
     id: "ann-1",
     status: "sent",
@@ -18,7 +17,6 @@ export const summary = (overrides: Partial<AnnouncementSummary> = {}): Announcem
     ...overrides,
 });
 
-/** 宛先の表の1行を作る */
 export const recipient = (
     overrides: Partial<AnnouncementRecipientListResponseItemsItem> = {},
 ): AnnouncementRecipientListResponseItemsItem => ({
@@ -30,7 +28,6 @@ export const recipient = (
     ...overrides,
 });
 
-/** 送った記録の中身(条件で絞り込んだ、メールとお知らせの、送り終えた送信)を作る */
 export const detail = (overrides: Partial<AnnouncementDetail> = {}): AnnouncementDetail => ({
     id: "ann-1",
     status: "sent",
@@ -64,7 +61,6 @@ export const detail = (overrides: Partial<AnnouncementDetail> = {}): Announcemen
     ...overrides,
 });
 
-/** 予約中の送信の中身 */
 export const scheduledDetail = (overrides: Partial<AnnouncementDetail> = {}): AnnouncementDetail =>
     detail({
         status: "scheduled",

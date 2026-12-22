@@ -1,4 +1,3 @@
-# A Record (Alias) for CloudFront
 resource "aws_route53_record" "app_a" {
   zone_id = var.zone_id
   name    = var.app_domain_name
@@ -11,7 +10,6 @@ resource "aws_route53_record" "app_a" {
   }
 }
 
-# AAAA Record (Alias) for CloudFront (IPv6)
 resource "aws_route53_record" "app_aaaa" {
   zone_id = var.zone_id
   name    = var.app_domain_name
@@ -24,7 +22,6 @@ resource "aws_route53_record" "app_aaaa" {
   }
 }
 
-# A Record (Alias) for ALB API subdomain
 resource "aws_route53_record" "api_a" {
   zone_id = var.zone_id
   name    = var.api_domain_name

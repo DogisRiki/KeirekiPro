@@ -85,7 +85,6 @@ sub excluded {
     return $p =~ m{\A\.kiro/} || $p =~ /\.md\z/ || $p =~ m{\A\.claude/(?:\.state|worktrees)/};
 }
 
-# 行の頭が # の行を消す
 sub strip_comments { return join "\n", grep { !/^\s*#/ } split /\n/, $_[0] }
 
 # 最上位の case(行の頭の case ... in から esac まで)で、サブコマンドの枝だけを残す。当たる枝が無ければ * の枝を残す
@@ -339,7 +338,6 @@ exit(@bad ? 1 : 0);
 PERL
 }
 
-# フックから届くファイルの一覧を $WORK/reached.txt に書く
 trace() {
     perl -e "$(tracer_src)" "$ROOT" >"$WORK/reached.txt" || {
         echo "フックから届くファイルをたどれなかった"
@@ -365,9 +363,6 @@ t_everywhere_has_settings_local() {
     perl -e "$(checker_src)" "$LIST" "$WORK/reached.txt" everywhere
 }
 
-# ---------------------------------------------------------------------
-
-# 知らない名前を選んだら、何も流さずに失敗する
 for want in ${KP_TEST_CASE:-}; do
     case "$want" in
         t_*) declare -F "$want" >/dev/null && continue ;;

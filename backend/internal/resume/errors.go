@@ -153,28 +153,24 @@ func errNotFound(message string) *auth.Error {
 	return &auth.Error{Status: http.StatusNotFound, Message: message, Errors: map[string][]string{}}
 }
 
-// errResumeNotFound は、経歴書が無いとき、ほかの利用者の経歴書のとき、経歴書の ID が読めないときの 404 の誤りを作る。
 func errResumeNotFound() *auth.Error {
 	return errNotFound(MessageResumeNotFound)
 }
 
-// errUnreadableInput は、本文が読めないときの 400 の誤りを作る。項目ごとの文言を持たない。
 func errUnreadableInput() *auth.Error {
 	return auth.ErrInvalidInput(map[string][]string{})
 }
 
-// errLimitReached は、数の上限に達したときの 400 の誤りを作る。format は Message*LimitFormat のどれかである。
+// format は Message*LimitFormat のどれかである。
 func errLimitReached(format string, count, limit int) *auth.Error {
 	return auth.ErrBusiness(fmt.Sprintf(format, count, limit))
 }
 
-// errResumeNameDuplicated は、同じ利用者の中に同じ名前の経歴書があるときの 400 の誤りを作る。
 func errResumeNameDuplicated() *auth.Error {
 	return auth.ErrBusiness(MessageResumeNameDuplicated)
 }
 
-// errCareerPeriodOverlap は、職歴どうしの期間が重なるときの 400 の誤りを作る。target は直す職歴の会社名、
-// others は期間が重なる職歴の会社名を、経歴書の職歴の並びの順に並べたものである。
+// target は直す職歴の会社名、others は期間が重なる職歴の会社名を、経歴書の職歴の並びの順に並べたものである。
 func errCareerPeriodOverlap(target string, others []string) *auth.Error {
 	return auth.ErrBusiness(fmt.Sprintf(MessageCareerPeriodOverlapFormat, target, strings.Join(others, "、")))
 }

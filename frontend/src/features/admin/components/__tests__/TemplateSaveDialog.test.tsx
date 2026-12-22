@@ -4,7 +4,6 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// モックをセット(送る関数だけを差し替える)
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
@@ -18,7 +17,6 @@ import { readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
 import { template } from "./composeTestData";
 import { createConfirmResponder, editedTemplateDraft, loginAdmin, rejectWith } from "./confirmTestData";
 
-/** 送った記録の中身の画面の代わり */
 const DetailStub = () => <div>配信詳細 {useParams().id}</div>;
 
 const renderConfirm = () =>
@@ -30,7 +28,6 @@ const renderConfirm = () =>
         { route: "/admin/announcements/confirm" },
     );
 
-/** テンプレートを保存する要求 */
 const templateRequests = () =>
     [...readRequests(protectedFetch, "POST"), ...readRequests(protectedFetch, "PUT")].filter((request) =>
         request.url.startsWith("/api/admin/announcement-templates"),
@@ -44,7 +41,6 @@ const confirmEditedTemplate = async () => {
     return { ...rendered, dialog: await screen.findByRole("dialog", { name: "テンプレートの保存" }) };
 };
 
-/** 保存するテンプレートの中身(書き換えたあとの件名と本文と重要な連絡) */
 const editedContent = {
     subject: editedTemplateDraft.subject,
     body: editedTemplateDraft.body,
@@ -105,7 +101,6 @@ describe("TemplateSaveDialog", () => {
                 await user.click(within(dialog).getByRole("radio", { name: choice }));
                 if (choice === "新しいテンプレートとして保存") {
                     const nameField = within(dialog).getByRole("textbox", { name: "テンプレート名" });
-                    // 名前の欄は元の名前で始まる
                     expect(nameField).toHaveValue(template.name);
                     await user.clear(nameField);
                     await user.type(nameField, "新しい名前");

@@ -20,7 +20,6 @@ file_path=${file_path//\\//}
 [ -f "$file_path" ] || exit 0
 [ -s "$file_path" ] || exit 0
 
-# 対象拡張子のみ検査(小文字化して判定)
 ext=$(printf '%s' "${file_path##*.}" | tr '[:upper:]' '[:lower:]')
 case ".$ext" in
     .ts | .tsx | .js | .jsx | .go | .tmpl | .md | .json | .yaml | .yml | \
@@ -29,7 +28,6 @@ case ".$ext" in
     *) exit 0 ;;
 esac
 
-# 不正なUTF-8バイト列の検知
 if ! iconv -f UTF-8 -t UTF-8 "$file_path" >/dev/null 2>&1; then
     {
         echo "不正なUTF-8バイト列を検出しました: $file_path"
@@ -38,7 +36,6 @@ if ! iconv -f UTF-8 -t UTF-8 "$file_path" >/dev/null 2>&1; then
     exit 2
 fi
 
-# 置換文字(U+FFFD)の検知
 if LC_ALL=C grep -q "$(printf '\xef\xbf\xbd')" "$file_path"; then
     {
         echo "置換文字(U+FFFD)を検出しました: $file_path"

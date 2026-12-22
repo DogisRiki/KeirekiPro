@@ -78,7 +78,6 @@ func scan(text string, onPart func(literal, name, raw string)) {
 	onPart(text, "", "")
 }
 
-// mailFooterDivider は、メールの本文と末尾の文を分ける区切りの線である。
 const mailFooterDivider = "----------------------------------------"
 
 // MailFooter は、メールの本文の末尾に足す文を、本文と区切りの線の行で分けた形で返す。重要な連絡でないときは、

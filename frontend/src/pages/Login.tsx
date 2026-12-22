@@ -4,9 +4,6 @@ import { env } from "@/config/env";
 import { LoginContainer } from "@/features/auth";
 import { PublicNoticeList } from "@/features/notice";
 
-/**
- * ログイン画面
- */
 export const Login = () => {
     return (
         <>

@@ -2,9 +2,6 @@ import type { ButtonProps } from "@mui/material";
 import { Button as MuiButton } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material/styles";
 
-/**
- * ボタン
- */
 export const Button = (props: ButtonProps) => {
     const { sx, ...otherProps } = props;
 

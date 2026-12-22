@@ -80,7 +80,6 @@ use Time::HiRes qw(time);
 # 範囲の下の境が、境が無いことを示す値
 my %RANGES_NO_LOWER = map { $_ => 1 } ('*', 'unspecified', 'n/a', '-');
 
-# CVE の記録と GitHub の勧告を引く数と、引き方
 my $RANGES_LOOKUP_LIMIT = 300;
 my $RANGES_CVE_URL = 'https://cveawg.mitre.org/api/cve/';
 my $RANGES_GHSA_URL = 'https://api.github.com/advisories?cve_id=';
@@ -96,7 +95,6 @@ my $RANGES_NVD_URL = 'https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=';
 my $RANGES_NVD_LIMIT = 5;
 my $RANGES_NVD_WAIT = 6;
 
-# 脆弱性をすでに扱っている PR と Issue の一覧の取り方
 my @RANGES_PR_LIST = ('gh', 'pr', 'list', '--state', 'open', '--author', 'app/dependabot', '--json', 'number,title,body', '--limit', '100');
 my @RANGES_ISSUE_LIST = ('gh', 'issue', 'list', '--state', 'open', '--label', 'container-vuln', '--json', 'number,title', '--limit', '200');
 my $RANGES_REFS_TIMEOUT = 20;
@@ -223,7 +221,6 @@ sub _ranges_upper {
     return ({ hi => $n, hi_inc => $inc ? 1 : 0 });
 }
 
-# 範囲の下の境を読む
 sub _ranges_lower {
     my ($s) = @_;
     return ({ lo => undef }) if defined $s && !ref $s && $RANGES_NO_LOWER{ lc $s };
@@ -408,11 +405,6 @@ sub _ranges_eval_nvd {
     return { decide => sub { my @r = _ranges_pick($_[0], [[\%i, 'affected']]); @r ? @r : (0) } };
 }
 
-
-# ---------------------------------------------------------------------
-# CVE の記録と GitHub の勧告を引く
-# ---------------------------------------------------------------------
-
 sub ranges_lookup {
     my ($cves, $priority, $inventory, $aliases, $kev_names, $work_dir, $deadline) = @_;
     $priority = {} unless ref $priority eq 'HASH';
@@ -515,7 +507,6 @@ sub _ranges_read_nvd {
 
 sub _ranges_min { $_[0] < $_[1] ? $_[0] : $_[1] }
 
-# 文字列の値だけを返す
 sub _ranges_str { defined $_[0] && !ref $_[0] ? $_[0] : undef }
 
 # CVE の記録の製品と説明と元の発表の URL を読む
@@ -571,7 +562,6 @@ sub _ranges_read_record {
     }
 }
 
-# GitHub の勧告の一覧を読む
 sub _ranges_read_advisories {
     my ($list) = @_;
     my @out;
@@ -738,11 +728,6 @@ sub _ranges_curl {
     }
     return \%res;
 }
-
-
-# ---------------------------------------------------------------------
-# 部品と範囲を突き合わせる
-# ---------------------------------------------------------------------
 
 sub ranges_match {
     my ($lookup, $inventory, $aliases, $kev_names) = @_;
@@ -914,10 +899,6 @@ sub _ranges_package_key {
         grep { /\Ago:./ } keys %{ ref $components eq 'HASH' ? $components : {} };
     return $best;
 }
-
-# ---------------------------------------------------------------------
-# 脆弱性をすでに扱っている PR と Issue を突き合わせる
-# ---------------------------------------------------------------------
 
 sub ranges_refs {
     my ($items, $matches, $deadline) = @_;

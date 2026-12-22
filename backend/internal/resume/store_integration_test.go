@@ -22,12 +22,10 @@ func insertTestUser(t *testing.T) uuid.UUID {
 	return id
 }
 
-// testStore は、テストの Postgres の接続の束の上の store である。
 func testStore() store {
 	return poolStore(testPool)
 }
 
-// japanTime は、日本の時刻の見た目の時刻を作る。
 func japanTime(y int, mo time.Month, d, h, mi, s, ns int) time.Time {
 	return time.Date(y, mo, d, h, mi, s, ns, japanZone)
 }
@@ -104,7 +102,6 @@ func slicesClone[E any](s []E) []E {
 	return append(make([]E, 0, len(s)), s...)
 }
 
-// mustFind は、経歴書を読み直す。経歴書が無ければテストを止める。
 func mustFind(t *testing.T, userID, resumeID uuid.UUID) Resume {
 	t.Helper()
 	got, found, err := testStore().findResume(t.Context(), userID, resumeID)
@@ -117,7 +114,7 @@ func mustFind(t *testing.T, userID, resumeID uuid.UUID) Resume {
 	return got
 }
 
-// assertResume は、読み直した経歴書が want と同じ値であることを確かめる。日時は、同じ時刻であることと、日本の時刻の見た目であることを確かめる。
+// 日時は、同じ時刻であることと、日本の時刻の見た目であることを確かめる。
 func assertResume(t *testing.T, got, want Resume) {
 	t.Helper()
 	for _, c := range []struct {
@@ -136,7 +133,7 @@ func assertResume(t *testing.T, got, want Resume) {
 }
 
 // TestStore_RoundTrip は、経歴書と6つの欄の項目を書いて読み直すと同じ値になることと、前の版が書いた行と同じ表と値の形で
-// 書くことを確かめる(要件5の受入基準1)。
+// 書くことを確かめる。
 func TestStore_RoundTrip(t *testing.T) {
 	userID := insertTestUser(t)
 	r := fullResume(userID)
@@ -465,8 +462,7 @@ func TestStore_RoundTrip(t *testing.T) {
 	})
 }
 
-// TestStore_RoundsToMicrosecond は、作成と更新の日時を、日本の時刻にし、マイクロ秒に四捨五入して書くことを確かめる(要件5の受入基準2)。
-// pgjdbc がマイクロ秒に四捨五入して書くのと同じ値になる。
+// 作成と更新の日時は、日本の時刻にし、マイクロ秒に四捨五入して書く。
 func TestStore_RoundsToMicrosecond(t *testing.T) {
 	userID := insertTestUser(t)
 	r := fullResume(userID)
@@ -506,7 +502,6 @@ func TestStore_RoundsToMicrosecond(t *testing.T) {
 	check(t, "2026-11-14 10:23:45.123457", "2026-11-16 12:04:05.006001")
 }
 
-// TestStore_ProjectRollback は、プロジェクトの技術スタックの書き込みが失敗したとき、プロジェクトの行も残らないことを確かめる(要件5の受入基準1)。
 // 技術スタックの名前に U+0000 を入れると、PostgreSQL の jsonb が断るので、技術スタックの書き込みだけが失敗する。
 func TestStore_ProjectRollback(t *testing.T) {
 	userID := insertTestUser(t)
@@ -548,7 +543,6 @@ func TestStore_ProjectRollback(t *testing.T) {
 	}
 }
 
-// TestStore_NullCharacter は、U+0000 を含む文字列の書き込みを PostgreSQL が断り、行を書かないことを確かめる。
 // Go の encoding/json は本文の \u0000 を U+0000 として読むが、PostgreSQL が断るので、書き込みは失敗する。
 func TestStore_NullCharacter(t *testing.T) {
 	userID := insertTestUser(t)
@@ -562,8 +556,6 @@ func TestStore_NullCharacter(t *testing.T) {
 	}
 }
 
-// TestStore_TechStackColumns は、技術スタックの35の小分類が、それぞれ表の形どおりの project_tech_stacks の列に
-// 書かれることを確かめる(要件5の受入基準1)。
 // 列の名前と小分類の組は、store.go の表とは別に、表の形(V1__create_tables.sql)の列の名前から書く。小分類ごとに、その列の名前を
 // 値にして書き、行を JSON で読んで、どの列にも自分の名前だけが入っていることを確かめる。
 func TestStore_TechStackColumns(t *testing.T) {

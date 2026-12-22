@@ -11,14 +11,12 @@ import (
 	"unicode/utf8"
 )
 
-// 経路ごとの、要求の本文を送る先である。
 const (
 	endpointCreateResume  = "POST /api/resumes"
 	endpointCreateCareer  = "POST /api/resumes/{resumeId}/careers"
 	endpointCreateProject = "POST /api/resumes/{resumeId}/projects"
 )
 
-// requestView は、要求の型の値の欄を、JSON の鍵ごとの値にする。
 // 値の無い欄は nil にする。年月はその月の1日の日付の文字列にする。
 func requestView(t *testing.T, v any) map[string]any {
 	t.Helper()
@@ -71,7 +69,7 @@ func requestView(t *testing.T, v any) map[string]any {
 	return out
 }
 
-// decodeFor は、経路の要求の型で、本文を decodeBody で読み、欄の値を requestView の形で返す。読めない本文では nil を返す。
+// 読めない本文では nil を返す。
 func decodeFor(t *testing.T, endpoint string, body []byte) map[string]any {
 	t.Helper()
 	var v any
@@ -95,7 +93,6 @@ func decodeFor(t *testing.T, endpoint string, body []byte) map[string]any {
 	return requestView(t, v)
 }
 
-// presentFields は、requestView の形の値のうち、値のある欄だけを残す。
 func presentFields(view map[string]any) map[string]any {
 	out := map[string]any{}
 	for k, v := range view {
@@ -172,7 +169,6 @@ func screenBody(body []byte, rt reflect.Type) bool {
 	return true
 }
 
-// techStackColumnCount は、技術スタックの小分類の数である。
 const techStackColumnCount = 35
 
 // projectBase は、プロジェクトの本文の、工程の systemTest と maintenance より前の欄である。
@@ -371,7 +367,6 @@ var utf8Tests = []struct {
 	{"e0-a0-80", []byte{0xe0, 0xa0, 0x80}, "ࠀ"},
 }
 
-// utf8Body は、本文の書き方 format の %s を、バイトの並び b に置き換えた本文である。
 func utf8Body(format string, b []byte) []byte {
 	before, after, _ := strings.Cut(format, "%s")
 	return append(append([]byte(before), b...), after...)

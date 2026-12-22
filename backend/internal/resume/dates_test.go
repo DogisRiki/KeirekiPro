@@ -7,11 +7,9 @@ import (
 	"testing"
 )
 
-// dateState は、1つの書き方を読んだ結果の種類である。
 type dateState int
 
 const (
-	// dateRead は、値を読めたことである。
 	dateRead dateState = iota
 	// dateAbsent は、値が無いことである。入力の検査が入力必須の文言で断る。
 	dateAbsent
@@ -31,7 +29,6 @@ func (s dateState) String() string {
 	return fmt.Sprintf("dateState(%d)", int(s))
 }
 
-// dateResult は、1つの書き方の答えである。
 type dateResult struct {
 	state dateState
 	// value は、範囲の中の値を読めたときの値である。
@@ -50,7 +47,6 @@ func (r dateResult) String() string {
 	return "読めた " + r.value
 }
 
-// resultFromGo は、読み方の結果を、dateResult に直す。
 func resultFromGo(err error, present bool, year int, value string) dateResult {
 	switch {
 	case err != nil:
@@ -78,12 +74,11 @@ var (
 	screenDate      = regexp.MustCompile(`^(?:"[0-9]{4}-[0-9]{2}-[0-9]{2}"|""|null)$`)
 )
 
-// dateTest は、年月か日付の1つの書き方と、その答えである。
 type dateTest struct {
 	input, want string
 }
 
-// yearMonthTests は、年月の書き方と答えである。年月は time.Parse の "2006-01" の形の文字列だけを読む。
+// 年月は time.Parse の "2006-01" の形の文字列だけを読む。
 var yearMonthTests = []dateTest{
 	{"\"2024-01\"", "読めた 2024-01"},
 	{"\"2024-1\"", "読めない"},
@@ -147,7 +142,7 @@ var yearMonthTests = []dateTest{
 	{"\"Invalid Date\"", "読めない"},
 }
 
-// dateTests は、日付の書き方と答えである。日付は time.Parse の "2006-01-02" の形の文字列だけを読む。
+// 日付は time.Parse の "2006-01-02" の形の文字列だけを読む。
 var dateTests = []dateTest{
 	{"\"2024-01-15\"", "読めた 2024-01-15"},
 	{"\" 2024-01-15 \"", "読めない"},
@@ -216,7 +211,6 @@ var dateTests = []dateTest{
 	{"\"0000-01-15\"", "読めたが範囲の外"},
 }
 
-// checkDateTests は、表のすべての書き方で、read の答えが表の答えと同じになることを確かめる。
 func checkDateTests(t *testing.T, tests []dateTest, read func(string) dateResult) {
 	t.Helper()
 	for _, tt := range tests {

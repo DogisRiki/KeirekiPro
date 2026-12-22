@@ -5,10 +5,6 @@ import type { CompleteUserRegistrationRequest, VerifyEmailResponse } from "@/lib
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
 
-/**
- * 新規登録の仕上げフック
- * @returns 新規登録の仕上げミューテーション
- */
 export const useCompleteUserRegistration = () => {
     const { clearErrors } = useErrorMessageStore();
 

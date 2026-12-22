@@ -10,11 +10,8 @@ import {
     useState,
 } from "react";
 
-/** ドラッグの間の欄の状態 */
 export interface FileDragState {
-    /** ファイルを欄の上へドラッグしている */
     isDragActive: boolean;
-    /** ドラッグしているファイルを受け付けない */
     isDragReject: boolean;
 }
 
@@ -24,20 +21,15 @@ export type FileAccept = Record<string, string[]>;
 export interface FileDropZoneProps {
     /** 受け付ける種類と拡張子。種類か拡張子のどちらかが合うファイルを受け付ける */
     accept: FileAccept;
-    /** 受け付けたファイルを1つ受け取る関数 */
     onFile: (file: File) => void;
-    /** 受け付けなかったときに呼ぶ関数 */
     onReject: () => void;
-    /** 欄の見た目。ドラッグの間の状態で変える */
     sx?: (state: FileDragState) => SxProps<Theme>;
-    /** 欄の中身。ドラッグの間の状態で変える */
     children: (state: FileDragState) => ReactNode;
 }
 
 /** macOS と Windows がフォルダに作るファイル。一緒に落としても数に入れない */
 const IGNORED_FILE_NAMES = new Set([".DS_Store", "Thumbs.db"]);
 
-/** 欄を開くキー */
 const OPEN_KEYS = new Set(["Enter", " "]);
 
 const IDLE: FileDragState = { isDragActive: false, isDragReject: false };
@@ -56,7 +48,6 @@ const HIDDEN_INPUT_STYLE = {
     whiteSpace: "nowrap",
 } as const;
 
-/** ドラッグとドロップにファイルが含まれる */
 const hasFiles = (event: { dataTransfer: DataTransfer | null }) =>
     Array.from(event.dataTransfer?.types ?? []).includes("Files");
 
@@ -80,8 +71,7 @@ const rejectsDrag = (dataTransfer: DataTransfer | null, accept: FileAccept) => {
 };
 
 /**
- * ファイルのドロップの欄。ファイルを1つだけ、ドラッグとドロップか、ファイルを選ぶ画面で選ばせる。
- * 欄を押すか、欄に移って Enter かスペースを押すと、ファイルを選ぶ画面を開く。
+ * ファイルを1つだけ、ドラッグとドロップか、ファイルを選ぶ画面で選ばせる。
  * 欄の外に落としたファイルは、ブラウザが開かないように止める
  */
 export const FileDropZone = ({ accept, onFile, onReject, sx, children }: FileDropZoneProps) => {

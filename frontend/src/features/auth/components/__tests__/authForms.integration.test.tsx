@@ -125,7 +125,6 @@ describe("auth forms", () => {
     it.each(["Googleでログイン", "Githubでログイン"])("LoginFormの%sのボタンの記号は読み上げられないこと", (name) => {
         renderWithProviders(<LoginForm {...loginFormProps} />);
 
-        // ボタンの名前は文字だけで、記号の名前が混ざらない
         const button = screen.getByRole("button", { name });
         const [icon] = getBrandIcons(button);
         expect(icon).not.toHaveAccessibleName();
@@ -155,7 +154,6 @@ describe("auth forms", () => {
 
         const submitButton = screen.getByRole("button", { name: "登録" });
         expect(submitButton).toBeDisabled();
-        // 入力欄はメールアドレスだけで、ユーザー名とパスワードは求めない
         expect(screen.getAllByRole("textbox")).toHaveLength(1);
         expect(screen.queryByLabelText(/パスワード/)).not.toBeInTheDocument();
 

@@ -12,11 +12,9 @@ import { createApiResponse } from "@/test";
 
 import { cancelledAnnouncement, catalog, template, templateOptions } from "./composeTestData";
 
-/** 確認する画面に出す宛先の見本 */
 export const taro = { userId: "user-1", username: "山田 太郎", email: "taro@example.com" };
 export const hanako = { userId: "user-2", username: "山田 花子", email: "hanako@example.com" };
 
-/** 確認する画面の、送る前の人数の答え */
 export const confirmPreview: AnnouncementPreviewResponse = {
     total: 1240,
     mailSend: 1200,
@@ -26,7 +24,6 @@ export const confirmPreview: AnnouncementPreviewResponse = {
     recipients: [taro, hanako],
 };
 
-/** 宛先ごとに、差し込んだあとのメールとお知らせを返す */
 export const renderFor = (userId: string): AnnouncementRenderResponse => {
     const name = userId === hanako.userId ? hanako.username : taro.username;
     return {
@@ -35,7 +32,6 @@ export const renderFor = (userId: string): AnnouncementRenderResponse => {
     };
 };
 
-/** 作った送信の答え */
 export const createdAnnouncement: AnnouncementDetail = { ...cancelledAnnouncement, id: "ann-9" };
 
 /** 確認する画面へ進める書きかけ(メールとお知らせ、全ユーザー、今すぐ配信) */
@@ -49,7 +45,6 @@ export const readyDraft: Partial<AnnouncementDraft> = {
     noticeBody: "本文",
 };
 
-/** テンプレートから入れた文を書き換えた書きかけ */
 export const editedTemplateDraft: Partial<AnnouncementDraft> = {
     ...readyDraft,
     templateId: template.id,
@@ -59,7 +54,6 @@ export const editedTemplateDraft: Partial<AnnouncementDraft> = {
     important: template.important,
 };
 
-/** ログインしている管理者 */
 export const loginAdmin = () =>
     useUserAuthStore.getState().setLogin({
         id: "admin-1",
@@ -77,8 +71,6 @@ export const loginAdmin = () =>
 
 /**
  * 本物の protectedFetch と同じく、共通の誤りの扱いを当ててから失敗する
- * @param status 状態の番号
- * @param data 答えの本文
  */
 export const rejectWith = async (status: number, data: unknown): Promise<never> => {
     const error = new ApiError(status, data, new Headers());
@@ -88,9 +80,6 @@ export const rejectWith = async (status: number, data: unknown): Promise<never> 
 
 type Handler = (options: ApiRequestInit) => Promise<unknown>;
 
-/**
- * 確認する画面が送る要求に、宛先ごとの答えを返す。それぞれの答えは差し替えられるようにする
- */
 export const createConfirmResponder =
     ({
         preview = async () => createApiResponse(confirmPreview),

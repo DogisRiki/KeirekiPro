@@ -38,7 +38,6 @@ transcript=${transcript//\\//}
 last_message=$(extract_bool last_assistant_message)
 note=
 
-# 上限の文を探す。StopFailure は入力の文、Stop は最後の返答の道具の結果と知らせ
 case "$event" in
     StopFailure)
         [ "$(extract_bool error)" = "rate_limit" ] || exit 0

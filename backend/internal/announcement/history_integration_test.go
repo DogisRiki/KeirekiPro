@@ -18,18 +18,15 @@ import (
 // うちに収め、2031年より後を今日にするお知らせのテストに出ないようにする。
 var historyAt = time.Date(2028, 1, 1, 10, 0, 0, 0, japanZone)
 
-// nextHistoryAt は、historyAt を1時間進めて返す。
 func nextHistoryAt() time.Time {
 	historyAt = historyAt.Add(time.Hour)
 	return historyAt
 }
 
-// historyService は、今の時刻を at に固定した Service を返す。
 func historyService(at time.Time) *Service {
 	return New(Deps{Pool: testPool, Catalog: testCatalog(), Now: fixedNow(at)})
 }
 
-// historyInput は、users を選び、送る手段が channel の、すぐに送る入力を返す。お知らせの表示を終える日は at の30日後である。
 func historyInput(at time.Time, channel Channel, users ...testUser) Input {
 	in := selectedInput(channel, users...)
 	in.ScheduledAt = nil
@@ -39,7 +36,6 @@ func historyInput(at time.Time, channel Channel, users ...testUser) Input {
 	return in
 }
 
-// createAt は、今の時刻が at の Service で、管理者 admin が入力 in の送信を作る。
 func createAt(t *testing.T, at time.Time, admin uuid.UUID, in Input) uuid.UUID {
 	t.Helper()
 	id, err := historyService(at).Create(t.Context(), admin, in)
@@ -49,8 +45,7 @@ func createAt(t *testing.T, at time.Time, admin uuid.UUID, in Input) uuid.UUID {
 	return id
 }
 
-// scheduleAt は、管理者 admin が、入力 in を at の1日後に予約する。テストが終わると、ほかのテストの送り始めで
-// 送らないように取り消す。
+// テストが終わると、ほかのテストの送り始めで送らないように取り消す。
 func scheduleAt(t *testing.T, at time.Time, admin uuid.UUID, in Input) uuid.UUID {
 	t.Helper()
 	sendAt := at.Add(24 * time.Hour)
@@ -64,7 +59,6 @@ func scheduleAt(t *testing.T, at time.Time, admin uuid.UUID, in Input) uuid.UUID
 	return id
 }
 
-// startAt は、時刻 at で予約の日時を過ぎた送信を送り始め、keep のほかの送信の queued と sending の宛先の行を unknown にする。
 func startAt(t *testing.T, at time.Time, keep ...uuid.UUID) {
 	t.Helper()
 	d, _ := dispatcherAt(t, at)
@@ -72,7 +66,6 @@ func startAt(t *testing.T, at time.Time, keep ...uuid.UUID) {
 	clearQueued(t, keep...)
 }
 
-// setMailStatus は、送信 id の利用者 user の宛先の行のメールの結果を status にする。
 func setMailStatus(t *testing.T, id uuid.UUID, user testUser, status MailStatus) {
 	t.Helper()
 	tag, err := testPool.Exec(context.Background(),
@@ -82,7 +75,6 @@ func setMailStatus(t *testing.T, id uuid.UUID, user testUser, status MailStatus)
 	}
 }
 
-// deleteUser は、利用者 id を退会させる。
 func deleteUser(t *testing.T, id uuid.UUID) {
 	t.Helper()
 	if _, err := testPool.Exec(context.Background(), "DELETE FROM users WHERE id = $1", id); err != nil {
@@ -90,7 +82,6 @@ func deleteUser(t *testing.T, id uuid.UUID) {
 	}
 }
 
-// announcements は、送信の一覧の0から数えて page 番目の size 件を読む。
 func announcements(t *testing.T, page, size int) AnnouncementPage {
 	t.Helper()
 	p, err := historyService(historyAt).ListAnnouncements(t.Context(), page, size)
@@ -100,7 +91,6 @@ func announcements(t *testing.T, page, size int) AnnouncementPage {
 	return p
 }
 
-// detail は、送信 id の中身を読む。
 func detail(t *testing.T, id uuid.UUID) AnnouncementDetail {
 	t.Helper()
 	d, err := historyService(historyAt).GetAnnouncement(t.Context(), id)
@@ -110,7 +100,6 @@ func detail(t *testing.T, id uuid.UUID) AnnouncementDetail {
 	return d
 }
 
-// recipients は、送信 id の宛先の一覧の0から数えて page 番目の size 件を読む。
 func recipients(t *testing.T, id uuid.UUID, page, size int) RecipientPage {
 	t.Helper()
 	p, err := historyService(historyAt).ListRecipients(t.Context(), id, page, size)
@@ -120,7 +109,6 @@ func recipients(t *testing.T, id uuid.UUID, page, size int) RecipientPage {
 	return p
 }
 
-// historyIDs は、送信の一覧の行の ID を並べる。
 func historyIDs(items []AnnouncementSummary) []uuid.UUID {
 	out := make([]uuid.UUID, len(items))
 	for i, item := range items {
@@ -129,7 +117,6 @@ func historyIDs(items []AnnouncementSummary) []uuid.UUID {
 	return out
 }
 
-// summaryOf は、items のうち送信 id の行を返す。
 func summaryOf(t *testing.T, items []AnnouncementSummary, id uuid.UUID) AnnouncementSummary {
 	t.Helper()
 	i := slices.IndexFunc(items, func(s AnnouncementSummary) bool { return s.ID == id })

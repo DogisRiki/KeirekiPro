@@ -3,9 +3,6 @@ import { Box, Typography } from "@mui/material";
 import { Headline } from "@/components/ui";
 import { SetEmailAndPasswordContainer } from "@/features/user";
 
-/**
- * メールアドレス+パスワード設定画面
- */
 export const SetEmailAndPassword = () => {
     return (
         <Box sx={{ maxWidth: 600, mx: "auto", py: 4 }}>

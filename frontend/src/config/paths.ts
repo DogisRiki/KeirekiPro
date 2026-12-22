@@ -1,6 +1,3 @@
-/**
- * パス設定
- */
 export const paths = {
     top: "/",
     login: "/login",

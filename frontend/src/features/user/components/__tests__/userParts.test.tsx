@@ -21,7 +21,6 @@ import {
     resetStoresAndMocks,
 } from "@/test";
 
-// 確認のメールを送るAPIだけを差し替える
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),

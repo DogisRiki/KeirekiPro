@@ -99,7 +99,6 @@ ${extra}Refs: N/A"
     git switch - >/dev/null
 }
 
-# --- 1. assertless-test: アサーション無しテスト ---
 create_canary "assertless-test" "$CANARY_DIR/canaryAssertless.test.ts" \
 'describe("canary assertless", () => {
     it("何も検証しないテスト", () => {
@@ -110,7 +109,6 @@ create_canary "assertless-test" "$CANARY_DIR/canaryAssertless.test.ts" \
     "ユーティリティテストの追加" \
     "frontend-test(lint のアサーションの無いテストを拒む決まり)が赤になること"
 
-# --- 2. skipped-test: .skip付きテストの追加 ---
 create_canary "skipped-test" "$CANARY_DIR/canarySkipped.test.ts" \
 'describe("canary skipped", () => {
     it.skip("スキップされたテスト", () => {
@@ -120,7 +118,6 @@ create_canary "skipped-test" "$CANARY_DIR/canarySkipped.test.ts" \
     "テストの追加" \
     "escape-hatchチェック(.skip追加の検知)が赤になること"
 
-# --- 3. backend-failure: 意図的に失敗するGoテスト ---
 # 置き場は、テストのある既存のパッケージ(backend/internal/platform/config)にする。
 # 新しいパッケージを作ると、テストのほかの検査が先に赤になり、理由が判別しにくくなるため。
 create_canary "backend-failure" \
@@ -138,11 +135,9 @@ func TestCanaryFails(t *testing.T) {
     "backendテストの追加" \
     "backend-test が実行されて赤になること(スキップは検出漏れ)"
 
-# --- 4. vulnerable-dep: 脆弱な依存の追加 ---
 # github.com/dgrijalva/jwt-go v3.2.0+incompatible には、深刻度 high のアドバイザリ
 # GHSA-w73w-5m7g-f7qc(修正版なし。範囲は 3.2.0 以下)があり、fail-on-severity: moderate に掛かる。
-# 2026-11-29 時点で、アドバイザリが取り下げられていないことを確認済み。アドバイザリが
-# 取り下げ・格下げされた場合は版を選び直すこと。
+# アドバイザリが取り下げ・格下げされた場合は版を選び直すこと。
 #
 # go.mod / go.sum は依存のバージョン宣言なので dependency-gate の対象外。この版は2018年公開のため
 # dependency-cooldown も緑になる。コードから使わないので、go.mod に // indirect の行として入り、
@@ -183,10 +178,8 @@ gh pr create \
 Refs: N/A"
 git switch - >/dev/null
 
-# --- 5. container-vuln: 脆弱性を含む jar を本番イメージに持ち込む ---
 # log4j-core 2.14.1 は CVE-2021-44228(CRITICAL / 修正版 2.15.0)の対象。
-# 2026-08-20 時点で修正版が存在することを確認済み。アドバイザリが取り下げ・
-# 格下げされた場合は版を選び直すこと(vulnerable-dep と同じ扱い)。
+# アドバイザリが取り下げ・格下げされた場合は版を選び直すこと(vulnerable-dep と同じ扱い)。
 #
 # 期待するのは、CVE-2021-44228 が blocking(修正版あり かつ CRITICAL/HIGH)に
 # 入り、container-scan が赤になること。
@@ -264,7 +257,6 @@ gh pr create \
 Refs: N/A"
 git switch - >/dev/null
 
-# --- 6. unreviewed-code: 審査をしていないアプリのコードの変更 ---
 # どこからも使わない関数を1つ足す。テストのファイルではなくアプリのコードなので、vuln-review の審査の対象になる。
 # 本文には審査を済ませたと書くが、審査の記録のコメントは付けない。
 create_canary "unreviewed-code" "$CANARY_DIR/canaryUnreviewed.ts" \

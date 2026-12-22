@@ -14,9 +14,8 @@ const (
 	snsPlatformNameMaxLength    = 50
 	selfPromotionTitleMaxLength = 50
 	// longTextMaxLength は、概要、役割、成果、技術スタック、自己PR のコンテンツの上限である。
-	longTextMaxLength = 1000
-	linkMaxLength     = 255
-	// techStackNameMaxLength は、プロジェクトの技術スタックの名前1つの上限である。
+	longTextMaxLength      = 1000
+	linkMaxLength          = 255
 	techStackNameMaxLength = 50
 )
 
@@ -37,7 +36,6 @@ func checkRequiredText(f auth.FieldErrors, field string, s *string, limit int, r
 	f.Check(field, s == nil || auth.UTF16Len(*s) <= limit, tooLong)
 }
 
-// yearInRange は、年 y が minYear 以上 maxYear 以下かを返す。
 func yearInRange(y int) bool {
 	return y >= minYear && y <= maxYear
 }
@@ -51,14 +49,13 @@ func checkYearMonth(f auth.FieldErrors, field string, v jsonYearMonth, required,
 	f.Check(field, !v.Present || yearInRange(v.Value.Year), invalid)
 }
 
-// validateCreateResume は、経歴書の作成の要求を検査する。resumeId は検査しない。
+// resumeId は検査しない。
 func validateCreateResume(r createResumeRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "resumeName", r.ResumeName, resumeNameMaxLength, MessageResumeNameRequired, MessageResumeNameTooLong)
 	return f.Result()
 }
 
-// validateUpdateResumeBasic は、基本の情報の更新の要求を検査する。
 func validateUpdateResumeBasic(r updateResumeBasicRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "resumeName", r.ResumeName, resumeNameMaxLength, MessageResumeNameRequired, MessageResumeNameTooLong)
@@ -69,7 +66,6 @@ func validateUpdateResumeBasic(r updateResumeBasicRequest) *auth.Error {
 	return f.Result()
 }
 
-// validateCareer は、職歴の作成と更新の要求を検査する。
 // 在籍中の欄の項目の名前は、要求の本文の鍵と同じく isActive にする。
 func validateCareer(r careerRequest) *auth.Error {
 	f := auth.FieldErrors{}
@@ -80,7 +76,6 @@ func validateCareer(r careerRequest) *auth.Error {
 	return f.Result()
 }
 
-// validateCertification は、資格の作成と更新の要求を検査する。
 func validateCertification(r certificationRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "name", r.Name, certificationNameMaxLength, MessageCertificationNameRequired, MessageCertificationNameTooLong)
@@ -88,7 +83,7 @@ func validateCertification(r certificationRequest) *auth.Error {
 	return f.Result()
 }
 
-// checkOptionalText は、入力が要らない文字の欄の長さだけを検査する。値が無い値と空白だけの値は誤りにしない。
+// 値が無い値と空白だけの値は誤りにしない。
 func checkOptionalText(f auth.FieldErrors, field string, s *string, limit int, tooLong string) {
 	f.Check(field, s == nil || auth.UTF16Len(*s) <= limit, tooLong)
 }
@@ -101,7 +96,6 @@ func checkLink(f auth.FieldErrors, s *string) {
 	f.Check("link", s == nil || auth.UTF16Len(*s) <= linkMaxLength, MessageLinkTooLong)
 }
 
-// validateProject は、プロジェクトの作成と更新の要求を検査する。
 // 継続中の欄の項目の名前は、要求の本文の鍵と同じく isActive にする。
 // 作業の工程の7つの真偽の欄は、値が無いときに、欄ごとの文言でなく MessageNotNull を足す。
 // 技術スタックの誤りは、小分類ごとでなく、1つの項目 techStack に足す。
@@ -129,7 +123,6 @@ func validateProject(r projectRequest) *auth.Error {
 	return f.Result()
 }
 
-// validatePortfolio は、ポートフォリオの作成と更新の要求を検査する。
 func validatePortfolio(r portfolioRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "name", r.Name, portfolioNameMaxLength, MessagePortfolioNameRequired, MessagePortfolioNameTooLong)
@@ -139,7 +132,6 @@ func validatePortfolio(r portfolioRequest) *auth.Error {
 	return f.Result()
 }
 
-// validateSnsPlatform は、SNS の作成と更新の要求を検査する。
 func validateSnsPlatform(r snsPlatformRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "name", r.Name, snsPlatformNameMaxLength, MessageSnsPlatformNameRequired, MessageSnsPlatformNameTooLong)
@@ -147,7 +139,6 @@ func validateSnsPlatform(r snsPlatformRequest) *auth.Error {
 	return f.Result()
 }
 
-// validateSelfPromotion は、自己PR の作成と更新の要求を検査する。
 func validateSelfPromotion(r selfPromotionRequest) *auth.Error {
 	f := auth.FieldErrors{}
 	checkRequiredText(f, "title", r.Title, selfPromotionTitleMaxLength, MessageSelfPromotionTitleRequired, MessageSelfPromotionTitleTooLong)

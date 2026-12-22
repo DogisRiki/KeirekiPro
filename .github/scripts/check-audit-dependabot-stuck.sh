@@ -25,18 +25,18 @@
 #   1 に混ぜると、判定が一度も完了していないのに「逸脱あり」として扱われる。
 #
 # なぜ滞留結論を failure だけにしないのか:
-#   cancelled は本リポジトリで実測済みの滞留形態(キャンセルされた必須チェック
-#   は成功として残らず、再検査イベントも無いためPRが赤のまま進まなくなる。
-#   #310系の監査知見)。timed_out / action_required も緑でも実行中でもない
+#   cancelled も滞留形態である(キャンセルされた必須チェック
+#   は成功として残らず、再検査イベントも無いためPRが赤のまま進まなくなる)。
+#   timed_out / action_required も緑でも実行中でもない
 #   停止状態のため、放置検知の目的上あわせて滞留と数える。
 #
 # なぜ必要か:
 #   Dependabot PRが必須チェックの失敗で止まっても、PRが止まり続けていることは
-#   誰にも通知されず、一覧画面を開かないと分からなかった(旧・週次6)。
+#   誰にも通知されず、一覧画面を開かないと分からない。
 #   定期実行の失敗通知もcronを最後に書き換えた利用者にしか届かない
 #   (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)。
-#   とくにdockerレーンの滞留はイメージの更新停止を意味する。この検査がそれを
-#   置き換え、滞留を週次監査の逸脱としてIssueで知らせる。
+#   とくにdockerレーンの滞留はイメージの更新停止を意味する。この検査は、
+#   滞留を週次監査の逸脱としてIssueで知らせる。
 #
 # なぜ approval_gated の滞留結論を滞留にしないのか:
 #   dependency-gate / escape-hatch / pre-merge-check は所有者の承認で緑になる
@@ -126,7 +126,6 @@ report_undecidable() {
     exit 2
 }
 
-# --- 期待一覧のスキーマ検証 ------------------------------------------------------
 # 判定の基準となるデータが壊れていたら、集計に進まず判定不能で止める。
 # 欠落や未知の値を黙って読み飛ばすと、期待一覧の書き誤りが「検査されない
 # context」として静かに素通りするため、fail closed にする。
@@ -161,7 +160,6 @@ fi
 expected_map=$(jq -c '.checks | map({key: .context, value: .approval_gated}) | from_entries' "$CHECKS_FILE") ||
     report_undecidable "期待一覧(${CHECKS_FILE})から対応表を作成できませんでした。"
 
-# --- openのDependabot PR一覧の取得 -----------------------------------------------
 # openのPR全件を取得してauthorで絞る。--paginate は100件を超えても取りこぼさ
 # ないため。応答はページごとのJSON配列の連続になるため、slurpして連結する。
 pulls_json=""
@@ -183,7 +181,6 @@ if ! pulls_list=$(printf '%s' "$pulls_json" | jq -ces '
     report_undecidable "PR一覧APIの応答を解釈できませんでした。"
 fi
 
-# --- PRごとの集計 ---------------------------------------------------------------
 stuck_report=""
 waiting_report=""
 stuck_list="[]"
@@ -253,8 +250,7 @@ while [ "$i" -lt "$pr_count" ]; do
     i=$((i + 1))
 done
 
-# --- 止まった PR の一覧の書き出し -------------------------------------------------
-# 報告より先に書く。書けなかったときに、止まった PR の有無を報告してから
+# 止まった PR の一覧は、報告より先に書く。書けなかったときに、止まった PR の有無を報告してから
 # 判定不能で終わると、報告と終了コードが食い違うためである
 if [ -n "$STUCK_JSON_OUT" ]; then
     if ! printf '%s\n' "$stuck_list" >"$STUCK_JSON_OUT" 2>/dev/null; then
@@ -262,7 +258,6 @@ if [ -n "$STUCK_JSON_OUT" ]; then
     fi
 fi
 
-# --- 報告 -----------------------------------------------------------------------
 # 承認待ちの一覧は判定結果にかかわらず常時出力する(approval_gated分類の
 # 残余リスクの緩和策。長期の承認待ちが人間の目に入るようにする)。
 emit_waiting_section() {

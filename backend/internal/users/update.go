@@ -12,7 +12,6 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// 名前と画像の決まりである。
 const (
 	// usernameMaxLength は、前後の空白を除いた名前の長さの上限である。長さは UTF-16 の単位で数える。
 	usernameMaxLength = 50
@@ -26,7 +25,7 @@ type UpdateInput struct {
 	UserID uuid.UUID
 	// Username は、新しい名前である。
 	Username *string
-	// ProfileImage は、新しい画像である。中身が空の画像は、画像が無いものとして扱う。
+	// 中身が空の画像は、画像が無いものとして扱う。
 	ProfileImage *ImageInput
 	// TwoFactorAuthEnabled は、2段階認証を使うかどうかの新しい設定である。
 	TwoFactorAuthEnabled *bool
@@ -44,7 +43,7 @@ type UpdateInput struct {
 //  6. 画像があれば、/profile/image/<利用者の ID>.<拡張子> の名前で置き、画像の名前を置いた名前にする
 //  7. 利用者の行を書く
 //
-// 画像は、名前と2段階認証の設定を確かめたあとに置く。断る要求で、今の画像を上書きしないためである(Issue #971)。
+// 画像は、名前と2段階認証の設定を確かめたあとに置く。断る要求で、今の画像を上書きしないためである。
 // 利用者の行は1つのトランザクションで書く。途中で失敗したときに、役割と連携の行が消えたまま残らないためである。
 func (s *Service) UpdateUserInfo(ctx context.Context, in UpdateInput) error {
 	image := in.ProfileImage
@@ -131,7 +130,6 @@ func normalizeUsername(name string) (string, string) {
 	return stripped, ""
 }
 
-// profileImageKey は、利用者 id の画像の名前を、profileImagePrefix と利用者 id と拡張子 ext から作る。
 // 拡張子が空か空白だけなら、. も付けない。
 func profileImageKey(id uuid.UUID, ext string) string {
 	if strings.TrimSpace(ext) == "" {
@@ -140,7 +138,6 @@ func profileImageKey(id uuid.UUID, ext string) string {
 	return profileImagePrefix + id.String() + "." + ext
 }
 
-// isAdmin は、利用者が役割 ADMIN を持つかを返す。
 func isAdmin(u auth.StoredUser) bool {
 	return slices.Contains(u.Roles, "ADMIN")
 }

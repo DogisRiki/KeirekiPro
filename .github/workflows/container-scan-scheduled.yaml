@@ -2,7 +2,7 @@ name: Scheduled Container Image Vulnerability Scan
 
 # 稼働中の本番イメージを再検査し、結果をIssueに反映する。
 #
-# いつ動くか(#820):
+# いつ動くか:
 #   毎日1回           イメージが変わらないまま、入っている部品に脆弱性が
 #                     新しく公表されたときに、公表から1日以内に起票するため
 #   本番のリリースのあと  リリースで消えた脆弱性の Issue を、その日のうちに閉じるため
@@ -20,7 +20,7 @@ name: Scheduled Container Image Vulnerability Scan
 #   ここ      ECR にある稼働中のイメージを検査し、report モードで抑制を適用しない
 #
 # main から組み立てるイメージについて:
-#   稼働中のイメージは、2026-11-26 の切り替えの出荷から Go 版である。それとは別に
+#   稼働中のイメージは Go 版である。それとは別に
 #   scheduled-go-image-scan が、main の docker/backend/Dockerfile.prod から
 #   arm64 のイメージを組み立てて調べる。main へのマージで消えた脆弱性や入った脆弱性を、
 #   次の本番のリリースを待たずに、その日のうちに Issue に反映するためである。
@@ -206,8 +206,7 @@ jobs:
           retention-days: 7
 
   scheduled-container-scan:
-    # Go 版のイメージの結果を待つ。Go 版の仕事が失敗したら、この仕事は動かず、
-    # Issue に触らない。
+    # Go 版の仕事が失敗したら、この仕事は動かず、Issue に触らない。
     needs: scheduled-go-image-scan
     runs-on: ubuntu-latest
     # id-token: write は、AWS のロールを引き受けるのに使う
@@ -227,7 +226,7 @@ jobs:
 
       # テストを先頭に置く。container-scan-issue.sh は Issue のクローズという
       # 後戻りしにくい操作を持つため、スクリプトが壊れている状態で
-      # Issue に触らせない(dependency-gate.yaml:37-38 と同じ型)。
+      # Issue に触らせない(dependency-gate.yaml と同じ型)。
       #
       # スクリプトには実行ビットが無い(core.fileMode=false で 100644 として
       # 記録される)。直接起動すると exit 126 になるため bash 経由で起動する。
@@ -276,7 +275,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           # 必要なのは ECS の参照と ECR からの取得だけ。無人で動くジョブに
-          # 構築用の権限を持たせない(#222)。
+          # 構築用の権限を持たせない。
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/keirekipro-github-actions-scan-role
           aws-region: ${{ env.AWS_REGION }}
 

@@ -23,7 +23,6 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-audit-codeql-alerts.sh"
 
 mkdir -p "$WORK/bin"
 
-# --- gh のスタブ ---------------------------------------------------------------
 # 呼び出しの引数を $STUB_CALLS に1行ずつ記録する。
 # URL の state が open なら $STUB_DIR/open.json、dismissed なら $STUB_DIR/dismissed.json に
 # --jq の式を当てる。<名前>.page2.json があれば、2ページ目として同じ式を別に当てて
@@ -158,7 +157,6 @@ check_calls() {
     fi
 }
 
-# 流す場合ごとに、場合の名前を出し、偽の応答と記録を始めの状態に戻す
 start_case() {
     echo "--- $1 ---"
     reset_all
@@ -169,7 +167,6 @@ T1="開いた警告を重さごとに数え、直近7日の数とリンクを書
 if want open-counts; then
     # 直近7日: 2026-11-01T00:00:00Z ちょうど(7日前)と 2026-11-05 の2件。2026-10-31T23:59:59Z は数えない
     set_list open "$(alert 1 open critical 2026-11-05T10:00:00Z ""),$(alert 2 open high 2026-11-01T00:00:00Z ""),$(alert 3 open high 2026-10-31T23:59:59Z "")"
-    # 2ページ目にも警告を置き、ページをまたいで数えることを確かめる
     set_list_page2 open "$(alert 4 open medium 2026-01-01T00:00:00Z ""),$(alert 5 open low 2026-01-01T00:00:00Z ""),$(alert 6 open "" 2026-01-01T00:00:00Z "")"
     check 1 "${T1}: 終了コード1で終わる"
     check_summary "開いたままの警告は 6 件です。重さごとの数は次のとおりです。" "${T1}: 2ページの警告を合わせた数を書く"

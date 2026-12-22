@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の edit ジョブで、Claude に渡す材料を集めるスクリプト#
+# claude-auto-fix の edit ジョブで、Claude に渡す材料を集めるスクリプト
+#
 # 使い方: claude-auto-fix-materials.sh <kind> <key> <reason> <pr> <checks> <detail>
 #   kind   npm go-stdlib go-module codeql container dependabot
 #   reason trigger manual retry red-check
@@ -18,7 +19,7 @@
 #
 # 材料は $RUNNER_TEMP/claude-auto-fix-materials.txt に書き、標準出力には
 # 「materials=<そのファイルの場所>」の1行だけを書く。材料の中身は標準出力にも標準エラーにも出さない。
-# 種類が codeql の警告の中身を、公開されている実行の記録に出さないためである(要件 5.1)。
+# 種類が codeql の警告の中身を、公開されている実行の記録に出さないためである。
 #
 # 材料は、次の2行で始まりと終わりを示す。<合言葉> は実行ごとに作る16桁の16進数で、
 # 材料の中に同じ行を書いても、区切りの行を偽れない。
@@ -143,7 +144,6 @@ check_names() {
 printf '種類: %s\nkey: %s\n' "$KIND" "$KEY" | section target
 
 if [ "$REASON" = red-check ]; then
-    # この仕組みが作った PR の本文と、赤の検査の記録
     [[ "$PR" =~ ^[1-9][0-9]*$ ]] || fail "red-check の PR の番号の形が違います"
     check_names
     pull=$(api "PR #${PR}" "repos/${REPO}/pulls/${PR}")

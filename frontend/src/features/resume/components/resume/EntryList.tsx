@@ -29,14 +29,8 @@ import {
     useResumeStore,
 } from "@/features/resume";
 
-/**
- * 新規エントリー生成用の型
- */
 type ListEntry = Career | Project | Certification | Portfolio | SnsPlatform | SelfPromotion;
 
-/**
- * セクションごとに新規エントリーを生成する
- */
 const createNewEntry = (section: SectionName, id: string): ListEntry | null => {
     switch (section) {
         case "career": {
@@ -158,19 +152,10 @@ const createNewEntry = (section: SectionName, id: string): ListEntry | null => {
     }
 };
 
-/**
- * スクロール表示に切り替える件数の閾値
- */
 const SCROLL_THRESHOLD = 5;
 
-/**
- * スクロール表示時の最大高さ
- */
 const MAX_SCROLL_HEIGHT = 400;
 
-/**
- * エントリーリスト
- */
 interface EntryListProps {
     onResumeNotFound?: () => void;
 }
@@ -178,10 +163,8 @@ interface EntryListProps {
 export const EntryList = ({ onResumeNotFound }: EntryListProps) => {
     const { id: resumeId } = useParams<{ id: string }>();
 
-    // スクロールコンテナへの参照
     const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-    // ストアから必要な状態を取り出す
     const activeSection = useResumeStore((state) => state.activeSection);
     const resume = useResumeStore((state) => state.resume);
     const setActiveEntryId = useResumeStore((state) => state.setActiveEntryId);
@@ -189,7 +172,6 @@ export const EntryList = ({ onResumeNotFound }: EntryListProps) => {
     const activeEntryId = useResumeStore((state) => state.activeEntryId);
     const removeEntry = useResumeStore((state) => state.removeEntry);
 
-    // 各セクションの削除ミューテーション
     const deleteCareerMutation = useDeleteCareer(resumeId ?? "", { onResumeNotFound });
     const deleteProjectMutation = useDeleteProject(resumeId ?? "", { onResumeNotFound });
     const deleteCertificationMutation = useDeleteCertification(resumeId ?? "", { onResumeNotFound });
@@ -197,38 +179,28 @@ export const EntryList = ({ onResumeNotFound }: EntryListProps) => {
     const deleteSnsPlatformMutation = useDeleteSnsPlatform(resumeId ?? "", { onResumeNotFound });
     const deleteSelfPromotionMutation = useDeleteSelfPromotion(resumeId ?? "", { onResumeNotFound });
 
-    // エントリーデータ取得
     const entries = useMemo(() => {
         if (!resume) return [];
         const key = getResumeKey(activeSection);
         return key ? (resume[key] ?? []) : [];
     }, [resume, activeSection]);
 
-    // タイトル取得
     const title = sections.find((section) => section.key === activeSection)?.label + "一覧";
 
-    // スクロール表示が必要かどうか
     const needsScroll = entries.length > SCROLL_THRESHOLD;
 
-    /**
-     * スクロールコンテナを先頭にスクロールする
-     */
     const scrollToTop = () => {
         if (scrollContainerRef.current) {
             scrollContainerRef.current.scrollTo({ top: 0, behavior: "smooth" });
         }
     };
 
-    /**
-     * 新規追加
-     */
     const handleNewClick = () => {
         if (!resume) return;
 
         const sectionKey = getResumeKey(activeSection);
         if (!sectionKey) return;
 
-        // 一時IDを生成（プレフィックス付き）
         const tempId =
             typeof crypto !== "undefined" && "randomUUID" in crypto
                 ? `${TEMP_ID_PREFIX}${crypto.randomUUID()}`
@@ -243,13 +215,10 @@ export const EntryList = ({ onResumeNotFound }: EntryListProps) => {
         updateSection(sectionKey, updatedList);
         setActiveEntryId(tempId);
 
-        // リストを先頭にスクロール
         scrollToTop();
     };
 
     /**
-     * エントリー削除ハンドラー
-     * @param entryId 削除対象のエントリーID
      * @param needsDbSync DBへの同期が必要かどうか（既存エントリーの場合true）
      */
     const handleDeleteEntry = (entryId: string, needsDbSync: boolean) => {
@@ -258,24 +227,18 @@ export const EntryList = ({ onResumeNotFound }: EntryListProps) => {
         const sectionKey = getResumeKey(activeSection);
         if (!sectionKey) return;
 
-        // アクティブなエントリーが削除された場合はクリア
         if (activeEntryId === entryId) {
             setActiveEntryId(null);
         }
 
-        // 一時IDの場合はストアから削除するのみ
         if (!needsDbSync || isTempId(entryId)) {
             removeEntry(sectionKey, entryId);
             return;
         }
 
-        // DBへの同期が必要な場合はAPIを呼び出す
         executeDeleteMutation(entryId);
     };
 
-    /**
-     * セクションに応じた削除ミューテーションを実行
-     */
     const executeDeleteMutation = (entryId: string) => {
         switch (activeSection) {
             case "career":
@@ -301,7 +264,6 @@ export const EntryList = ({ onResumeNotFound }: EntryListProps) => {
 
     return (
         <Box sx={{ bgcolor: "background.paper", borderRadius: 2, boxShadow: 1 }}>
-            {/* ヘッダー */}
             <Box
                 sx={{
                     display: "flex",
@@ -311,13 +273,11 @@ export const EntryList = ({ onResumeNotFound }: EntryListProps) => {
                 }}
             >
                 <Typography variant="h6">{title}</Typography>
-                {/* 新規追加ボタン */}
                 <Button size="small" startIcon={<AddIcon />} onClick={handleNewClick}>
                     新規追加
                 </Button>
             </Box>
             <Divider />
-            {/* エントリーリスト */}
             <Box sx={{ p: 2 }}>
                 {entries.length > 0 ? (
                     <Box
@@ -330,7 +290,6 @@ export const EntryList = ({ onResumeNotFound }: EntryListProps) => {
                         }}
                     >
                         <List sx={{ width: "100%" }}>
-                            {/* エントリーアイテム */}
                             {entries.map((entry: { id: string }) => (
                                 <EntryListItem
                                     key={entry.id}

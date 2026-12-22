@@ -6,9 +6,7 @@ import { LinkifiedText, Loading } from "@/components/ui";
 import { formatNoticeDate, useMarkNoticeAsRead, useNotice } from "@/features/notice";
 
 /**
- * 開いたお知らせ
- * - 本文の URL はリンクにして出す
- * - 本文を出したあとに、読んだ記録を1回だけ残す
+ * 本文を出したあとに、読んだ記録を1回だけ残す
  */
 export const NoticeDetailContainer = () => {
     const { id = "" } = useParams<{ id: string }>();

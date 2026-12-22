@@ -29,8 +29,6 @@ git config user.name test
 git config user.email test@example.invalid
 git config core.autocrlf false
 
-# --- 共通の処理 ------------------------------------------------------------------
-
 BLOB=$(echo 'same content' | git hash-object -w --stdin) || exit 1
 
 # 標準入力の「<モード> <パス>」の並びを、すべて同じ中身のファイルとして持つコミットを作り、ID を出す
@@ -71,8 +69,6 @@ expect_out() {
     shift
     expect_eq "$name" "$(app_files "$(commit_paths backend/main.go "$@")")" "100644 backend/main.go"
 }
-
-# --- 分け方 ----------------------------------------------------------------------
 
 if want code_in_tree; then
     expect_in "backend と frontend のコード、terraform の .js、本番の Dockerfile が木に入る" \
@@ -152,7 +148,6 @@ if want unknown_in_tree; then
         frontend/src/worker.wasm \
         terraform/modules/lambda/handler.py
     expect_out "知らない拡張子のファイルは、ほかの場所なら木に入らない" docker/backend/rules.rego tools/rules.rego
-    # 名前の一部だけが例外と同じファイルを、例外として落とさない
     expect_in "例外と似た名前のファイルは、木に入る" \
         backend/internal/auth/.gitignore \
         backend/internal/auth/login_test.go.tmpl \
@@ -173,7 +168,6 @@ if want sample_list; then
     fi
 fi
 
-# --- 部品の版を書いた箇所 ---------------------------------------------------------
 # $FILES に置いたファイルの全体をコミットし、アプリのコードの木の ID を比べる
 
 FILES="$WORK/files"
@@ -382,8 +376,6 @@ if want dependabot_bump; then
     edit docker/db/Dockerfile 's/17\.11/17.12/'
     expect_same "Dependabot の版上げと同じ変更で木の ID が変わらない"
 fi
-
-# --- 呼び出し元への影響と失敗 -----------------------------------------------------
 
 if want worktree_untouched; then
     mkdir -p backend

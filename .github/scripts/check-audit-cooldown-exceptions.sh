@@ -128,7 +128,6 @@ JQ_CELLS='
     def cell: tostring | gsub("[\r\n\t]+"; " ") | gsub("\\|"; "\\|");
     def code: "\u0060" + (cell | gsub("\u0060"; "\u0027")) + "\u0060";'
 
-# --- 窓の決定 ---------------------------------------------------------------
 wfruns_json=""
 if ! wfruns_json=$(gh api "repos/${REPO}/actions/workflows/${AUDIT_WORKFLOW_FILE}/runs?per_page=100" 2>/dev/null); then
     report_undecidable "週次監査の実行の一覧の API に問い合わせられませんでした。"
@@ -155,7 +154,6 @@ else
 fi
 now_iso=$(date -u -d "@${NOW_EPOCH}" +%Y-%m-%dT%H:%M:%SZ)
 
-# --- 窓の中でマージされた PR の一覧 -------------------------------------------
 # 検索は日付の単位で絞るので、窓の始まりより前の同じ日のマージも返る。
 # PR ごとに merged_at を読み、窓の中のものだけを残す。
 search_json=""
@@ -182,7 +180,6 @@ if [ "$(jq -r '.incomplete' <<<"$search_result")" = true ]; then
 fi
 mapfile -t numbers < <(jq -r '.numbers[]' <<<"$search_result")
 
-# --- PR ごとに記録を読む --------------------------------------------------------
 for n in "${numbers[@]}"; do
     pr_json=""
     if ! pr_json=$(gh api "repos/${REPO}/pulls/${n}" 2>/dev/null); then
@@ -307,7 +304,6 @@ for n in "${numbers[@]}"; do
     printf '%s' "$ci_rows" >>"$TMP/rows.tsv"
 done
 
-# --- 報告 ---------------------------------------------------------------------
 # 行はマージの日時と PR の番号の順に並べる。同じ PR の中は記録の順のまま残す。
 rows_count=$(grep -c . "$TMP/rows.tsv" || true)
 if [ "$rows_count" -gt 0 ]; then

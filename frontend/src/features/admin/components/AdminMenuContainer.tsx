@@ -6,14 +6,12 @@ import { useNavigate } from "react-router";
 import { Button } from "@/components/ui";
 import { paths } from "@/config/paths";
 
-/** 機能ごとの枠に置くボタン */
 interface AdminMenuAction {
     label: string;
     path: string;
     variant: "contained" | "outlined";
 }
 
-/** 管理の画面に並べる機能ごとの枠 */
 interface AdminMenuGroup {
     title: string;
     description: string;
@@ -22,7 +20,7 @@ interface AdminMenuGroup {
 }
 
 /**
- * 管理の画面に並べる機能。配信のほかの管理の機能を足すときは、この一覧に枠を1つ足す
+ * 配信のほかの管理の機能を足すときは、この一覧に枠を1つ足す
  */
 const adminMenuGroups: AdminMenuGroup[] = [
     {
@@ -37,11 +35,6 @@ const adminMenuGroups: AdminMenuGroup[] = [
     },
 ];
 
-/**
- * 管理の画面の中身
- * - 機能ごとの枠に、その機能の画面へ移るボタンを並べる
- * - スマホの幅では、ボタンを縦に並べ、横幅いっぱいに広げる
- */
 export const AdminMenuContainer = () => {
     const navigate = useNavigate();
 

@@ -200,7 +200,6 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
 
     $message =~ s/\r\n?/\n/g;
 
-    # 答えを待っている問いを、全文でもう一度書いていないか
     my @mine = units($message);
     my @asked = is_question($message) ? grep { is_question($_) } @earlier, @before_owner : ();
     for my $before (@asked) {

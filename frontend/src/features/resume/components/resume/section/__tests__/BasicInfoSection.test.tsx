@@ -8,7 +8,6 @@ import { cloneResume } from "../../../__tests__/resumeTestData";
 
 type FieldErrors = Record<string, string[]>;
 
-/** 職務経歴書を読み込んだ状態で描画する */
 const renderSection = ({ resume = {}, errors }: { resume?: Partial<Resume>; errors?: FieldErrors } = {}) => {
     const store = useResumeStore.getState();
     store.setResume(cloneResume(resume));

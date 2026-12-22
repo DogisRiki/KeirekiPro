@@ -24,15 +24,12 @@ const (
 	refreshFieldVersion   = "tokenVersion"
 )
 
-// refreshTokenInfo は、ログインを続けるための値に結び付いた、利用者の ID と役割と世代の番号である。
 type refreshTokenInfo struct {
 	UserID       uuid.UUID
 	Roles        []string
 	TokenVersion int64
 }
 
-// issueRefreshToken は、32バイトの乱数の base64url の値を作り、ハッシュと利用者の集合に置いて、値を返す。
-// どちらにも、設定の JWT.RefreshTokenValidity の有効な時間を付ける。
 func (s *Service) issueRefreshToken(ctx context.Context, userID uuid.UUID, roles []string, version int64) (string, error) {
 	value, err := randomToken(s.deps.Random)
 	if err != nil {
@@ -115,7 +112,6 @@ func (s *Service) invalidateSessions(ctx context.Context, userID uuid.UUID) erro
 	return s.removeAllRefreshTokens(ctx, userID)
 }
 
-// removeAllRefreshTokens は、利用者の集合の要素ごとにハッシュを消し、集合も消す。
 func (s *Service) removeAllRefreshTokens(ctx context.Context, userID uuid.UUID) error {
 	setKey := userRefreshKeyPrefix + userID.String()
 	members, err := s.deps.Redis.SMembers(ctx, setKey).Result()

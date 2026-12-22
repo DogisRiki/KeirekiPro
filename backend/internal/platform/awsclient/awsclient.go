@@ -25,7 +25,7 @@ type Options struct {
 	Endpoint string
 }
 
-// Clients は、Go 版が使う AWS のクライアントである。
+// Clients は、AWS のクライアントである。
 type Clients struct {
 	S3             *s3.Client
 	SES            *ses.Client

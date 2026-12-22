@@ -39,11 +39,9 @@ const (
 	// rfc7636BrowserValue は、ログインを始めたブラウザに渡す値である。「oidc-browser:」に rfc7636Verifier を足した文字列の
 	// SHA-256 の、= の無い base64url である。
 	rfc7636BrowserValue = "z8t4bBOCyjx9GJRyMC6R5UTQY7gT4z6AJyQLjgLa9L8"
-	// testCallbackURI は、開発環境の認証の受け口の戻り先の URL である。
-	testCallbackURI = "http://localhost:8080/api/auth/oidc/callback"
+	testCallbackURI     = "http://localhost:8080/api/auth/oidc/callback"
 )
 
-// testOIDCConfig は、Google と GitHub のログインの開始の接続先と scope に、テストのクライアントの ID を足した設定である。
 func testOIDCConfig() config.OIDC {
 	return config.OIDC{
 		Google: config.Provider{
@@ -59,8 +57,6 @@ func testOIDCConfig() config.OIDC {
 	}
 }
 
-// newOIDCService は、テストの Valkey と testOIDCConfig の設定と、乱数の関数 random を使う Service と、
-// Redis に直に読み書きするクライアントを作る。
 func newOIDCService(t *testing.T, random func([]byte) (int, error)) (*Service, redis.UniversalClient) {
 	t.Helper()
 	client := redisstore.New(redisstore.Options{Addr: testRedisAddr})
@@ -78,7 +74,6 @@ func oidcStartRandom() (func([]byte) (int, error), string) {
 	return fixedRandom(raw), base64.RawURLEncoding.EncodeToString(stateBytes)
 }
 
-// oidcKeys は、state の3つの記録のキーを返す。
 func oidcKeys(state string) []string {
 	return []string{"oidc:state:" + state, "oidc:provider:" + state, "oidc:code_verifier:" + state}
 }
@@ -86,7 +81,7 @@ func oidcKeys(state string) []string {
 // TestStartOIDC_URL は、ログインの開始の URL が、接続先のあとに、client_id、response_type、scope、redirect_uri、
 // state、code_challenge、code_challenge_method をこの順に並べ、scope の空白を「+」に、redirect_uri と scope の
 // 「:」と「/」を「%3A」と「%2F」にすることを確かめる。code_challenge は code_verifier の SHA-256 の base64url である。
-// provider の大文字と小文字は区別しない(要件1.3)。
+// provider の大文字と小文字は区別しない。
 func TestStartOIDC_URL(t *testing.T) {
 	cases := []struct {
 		name, provider, prefix, scope string
@@ -118,7 +113,7 @@ func TestStartOIDC_URL(t *testing.T) {
 }
 
 // TestStartOIDC_StoresStateFor10Minutes は、oidc:state:<state> に state を、oidc:provider:<state> に受けたままの provider を、oidc:code_verifier:<state> に
-// code_verifier を、どれも文字列のまま10分置くことを確かめる(要件3.7、要件4.2)。
+// code_verifier を、どれも文字列のまま10分置くことを確かめる。
 func TestStartOIDC_StoresStateFor10Minutes(t *testing.T) {
 	for _, provider := range []string{"google", "github", "GitHub"} {
 		t.Run(provider, func(t *testing.T) {
@@ -140,7 +135,7 @@ func TestStartOIDC_StoresStateFor10Minutes(t *testing.T) {
 }
 
 // TestStartOIDC_UnknownProvider400 は、Google と GitHub のほかの provider を、記録を置かずに 400 の
-// 「入力エラーがあります。」で断ることを確かめる(要件5.5)。
+// 「入力エラーがあります。」で断ることを確かめる。
 func TestStartOIDC_UnknownProvider400(t *testing.T) {
 	for _, provider := range []string{"twitter", "", "googlee", " google", "git hub"} {
 		t.Run("provider="+provider, func(t *testing.T) {
@@ -197,47 +192,38 @@ func wantServerError(t *testing.T, got OIDCStart, err error) {
 }
 
 const (
-	// oidcGrant は、偽の Google と GitHub がコードの交換で返すアクセストークンの値である。
-	oidcGrant = "fake-grant-0123456789"
-	// oidcCode は、Google か GitHub が戻り先に付けるコードの値である。
-	oidcCode = "fake-code-0123456789"
-	// githubEmailsURL は、GitHub の利用者のメールアドレスの一覧を読む URL である。
+	oidcGrant       = "fake-grant-0123456789"
+	oidcCode        = "fake-code-0123456789"
 	githubEmailsURL = "https://api.github.com/user/emails"
-	// oidcName は、テストの利用者の名前である。登録の完了のメールは、名前の HTML の特別な文字をそのまま差し込む。
+	// 登録の完了のメールは、名前の HTML の特別な文字をそのまま差し込む。
 	oidcName = "山田<&>太郎"
 )
 
-// oidcGrantReply は、偽の Google と GitHub のコードの交換の応答の本文である。
 var oidcGrantReply = `{"access_token":"` + oidcGrant + `","token_type":"Bearer","expires_in":3599,` +
 	`"scope":"openid email","id_token":"a.b.c"}`
 
-// testGoogleClientValue と testGitHubClientValue は、テストのクライアントの秘密の値である。
 var (
 	testGoogleClientValue = uuid.NewString()
 	testGitHubClientValue = uuid.NewString()
 )
 
-// fakeReply は、偽のサーバの1つの道の答えである。contentType が空なら Content-Type を書かない。
+// contentType が空なら Content-Type を書かない。
 type fakeReply struct {
 	status      int
 	contentType string
 	body        string
 }
 
-// jsonReply は、200 と application/json の答えである。
 func jsonReply(body string) fakeReply {
 	return fakeReply{status: http.StatusOK, contentType: "application/json", body: body}
 }
 
-// fakeRequest は、偽のサーバが受けた要求である。
 type fakeRequest struct {
 	method string
 	header http.Header
 	form   url.Values
 }
 
-// fakeOIDC は、Google と GitHub の代わりに、コードの交換と利用者の情報とメールアドレスの一覧に答える httptest のサーバである。
-// 道は、/google/token、/google/userinfo、/github/token、/github/user、/user/emails である。
 type fakeOIDC struct {
 	srv      *httptest.Server
 	mu       sync.Mutex
@@ -277,28 +263,24 @@ func (f *fakeOIDC) serve(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, reply.body)
 }
 
-// reply は、道 path の答えを決める。
 func (f *fakeOIDC) reply(path string, r fakeReply) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.replies[path] = r
 }
 
-// breakPath は、道 path への要求を送れないようにする。
 func (f *fakeOIDC) breakPath(path string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.broken[path] = true
 }
 
-// received は、道 path が受けた要求を返す。
 func (f *fakeOIDC) received(path string) []fakeRequest {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.requests[path])
 }
 
-// sentURLs は、Service の HTTP のクライアントが送った要求の URL を返す。
 func (f *fakeOIDC) sentURLs() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -327,8 +309,6 @@ func (f *fakeOIDC) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-// newOIDCCallbackService は、テストのデータベースと Valkey と偽の SES と、偽の Google と GitHub を使い、
-// 今の時刻を completionNow に決めた Service を作る。
 func newOIDCCallbackService(t *testing.T, random func([]byte) (int, error)) (*Service, redis.UniversalClient, *fakeSES, *fakeOIDC) {
 	t.Helper()
 	templates, err := backend.MailTemplates()
@@ -378,20 +358,17 @@ func putOIDCSession(t *testing.T, s *Service, provider string) string {
 	return state
 }
 
-// callback は、コードと state と、putOIDCSession の記録に当たる、ログインを始めたブラウザの値を付けて HandleOIDCCallback を呼ぶ。
 func callback(t *testing.T, s *Service, state string) OIDCCallbackResult {
 	t.Helper()
 	code := oidcCode
 	return s.HandleOIDCCallback(t.Context(), &code, &state, nil, rfc7636BrowserValue, testCallbackURI)
 }
 
-// uniqueNumber は、GitHub の利用者の ID に使う、テストごとに違う数の文字の並びを返す。
 func uniqueNumber() string {
 	u := uuid.New()
 	return strconv.FormatUint(binary.BigEndian.Uint64(u[:8])>>2, 10)
 }
 
-// someTextPtr は、p が nil なら NULL の、そうでなければ p の文字列の列の値を作る。
 func someTextPtr(p *string) pgtype.Text {
 	if p == nil {
 		return pgtype.Text{}
@@ -399,13 +376,10 @@ func someTextPtr(p *string) pgtype.Text {
 	return someText(*p)
 }
 
-// strPtr は、s を指すポインタを返す。
 func strPtr(s string) *string {
 	return &s
 }
 
-// loginFailedURL と userInfoFailedURL と unverifiedURL は、失敗したときに移る先である。文言は url.QueryEscape で
-// エスケープする。
 func loginFailedURL(t *testing.T) string {
 	return devApp(t).FrontendBaseURL + "/login?error=" + url.QueryEscape(MessageOIDCFailed)
 }
@@ -418,7 +392,6 @@ func unverifiedURL(t *testing.T) string {
 	return devApp(t).FrontendBaseURL + "/login?error=unverified_email"
 }
 
-// wantKeysRemoved は、state の3つの記録が消えたことを確かめる。
 func wantKeysRemoved(t *testing.T, client redis.UniversalClient, state string) {
 	t.Helper()
 	for _, key := range oidcKeys(state) {
@@ -428,7 +401,6 @@ func wantKeysRemoved(t *testing.T, client redis.UniversalClient, state string) {
 	}
 }
 
-// wantFailure は、結果が、移る先 location の失敗で、ログインの状態の値を持たないことを確かめる。
 func wantFailure(t *testing.T, got OIDCCallbackResult, location string) {
 	t.Helper()
 	if got.Location != location {
@@ -442,8 +414,6 @@ func wantFailure(t *testing.T, got OIDCCallbackResult, location string) {
 	}
 }
 
-// wantLoggedIn は、結果が、画面の /resume/list に移るログインの終わりで、ログインの状態の値が利用者 id と役割 roles と
-// 世代の番号 version を表すことを確かめる。
 func wantLoggedIn(t *testing.T, s *Service, got OIDCCallbackResult, id uuid.UUID, roles []string, version int64) {
 	t.Helper()
 	if want := s.deps.App.FrontendBaseURL + "/resume/list"; got.Location != want {
@@ -455,7 +425,6 @@ func wantLoggedIn(t *testing.T, s *Service, got OIDCCallbackResult, id uuid.UUID
 	wantSession(t, s, got.Session, id, roles, version)
 }
 
-// wantGrantRequest は、道 path が、コードの交換の要求を1回受けたことを確かめる。
 func wantGrantRequest(t *testing.T, f *fakeOIDC, path, clientID, clientValue string) {
 	t.Helper()
 	got := f.received(path)
@@ -485,8 +454,6 @@ func wantGrantRequest(t *testing.T, f *fakeOIDC, path, clientID, clientValue str
 	}
 }
 
-// wantUserInfoRequest は、道 path が、アクセストークンを付けた GET の要求を1回受けたことを確かめる。
-// github が真なら、GitHub の API の種類と版を指す2つのヘッダも確かめる。
 func wantUserInfoRequest(t *testing.T, f *fakeOIDC, path string, github bool) {
 	t.Helper()
 	got := f.received(path)
@@ -510,7 +477,6 @@ func wantUserInfoRequest(t *testing.T, f *fakeOIDC, path string, github bool) {
 	}
 }
 
-// wantRegisteredMail は、偽の SES が、email に登録の完了のメールを1通だけ受けたことを確かめる。
 func wantRegisteredMail(t *testing.T, s *Service, mailer *fakeSES, email string) {
 	t.Helper()
 	if len(mailer.got) != 1 {
@@ -528,17 +494,15 @@ func wantRegisteredMail(t *testing.T, s *Service, mailer *fakeSES, email string)
 	}
 }
 
-// googleUserInfo は、Google の利用者の情報の応答の本文である。
 func googleUserInfo(sub, email string) string {
 	return `{"sub":"` + sub + `","email":"` + email + `","email_verified":true,"name":"` + oidcName + `","picture":"https://example.com/a.png"}`
 }
 
-// githubUser は、GitHub の利用者の情報の応答の本文である。ログインは、この本文の email を使わない。
+// ログインは、この本文の email を使わない。
 func githubUser(id string) string {
 	return `{"id":` + id + `,"login":"` + oidcName + `","email":"public-` + id + `@example.com","name":"other"}`
 }
 
-// githubEmails は、主で確認済みのメールアドレスが email の、GitHub のメールアドレスの一覧の応答の本文である。
 func githubEmails(email string) string {
 	return `[{"email":"other-` + email + `","primary":false,"verified":true,"visibility":null},` +
 		`{"email":"` + email + `","primary":true,"verified":true,"visibility":"private"}]`
@@ -546,7 +510,7 @@ func githubEmails(email string) string {
 
 // TestHandleOIDCCallback_NewUser は、Google か GitHub の利用者の ID でつないだアカウントも、同じメールアドレスの
 // アカウントも無いとき、新しいアカウントを作ってログインを終え、画面の /resume/list に
-// 移すことを確かめる(要件1.3)。連携の行の ID を先に、利用者の ID をあとに作り、確認済みのメールアドレスと役割 USER と、
+// 移すことを確かめる。連携の行の ID を先に、利用者の ID をあとに作り、確認済みのメールアドレスと役割 USER と、
 // 世代の番号 0 の行を足し、メールアドレスがあれば登録の完了のメールを送る。state の3つの記録は消す。
 func TestHandleOIDCCallback_NewUser(t *testing.T) {
 	now := dbWallClock(completionNow)
@@ -671,7 +635,7 @@ func TestHandleOIDCCallback_NewUser(t *testing.T) {
 
 // TestHandleOIDCCallback_LinkExisting は、Google か GitHub の利用者の ID でつないだ
 // アカウントがあればそのアカウントで、無ければ確認済みの同じメールアドレスのアカウントにつないでログインを終えることを
-// 確かめる(要件1.3)。
+// 確かめる。
 func TestHandleOIDCCallback_LinkExisting(t *testing.T) {
 	now := dbWallClock(completionNow)
 	verifiedUser := func(email string) userRow {
@@ -807,8 +771,7 @@ func TestHandleOIDCCallback_LinkExisting(t *testing.T) {
 }
 
 // TestHandleOIDCCallback_UnverifiedEmail は、Google か GitHub の利用者の ID でつないだアカウントが無く、同じメールアドレスの
-// アカウントの確認が済んでいないとき、つながずに画面の /login?error=unverified_email に移すことを確かめる
-// (要件1.3)。
+// アカウントの確認が済んでいないとき、つながずに画面の /login?error=unverified_email に移すことを確かめる。
 func TestHandleOIDCCallback_UnverifiedEmail(t *testing.T) {
 	for _, provider := range []string{"google", "github"} {
 		t.Run(provider, func(t *testing.T) {
@@ -839,8 +802,7 @@ func TestHandleOIDCCallback_UnverifiedEmail(t *testing.T) {
 }
 
 // TestHandleOIDCCallback_Denied は、Google か GitHub がログインを断ったとき、コードを交換できないとき、利用者の情報を
-// 読めないときに、「認証に失敗しました。…」の文言で画面の /login に移し、state の3つの記録を消すことを確かめる
-// (要件1.3)。利用者の情報を読めないときだけ、文言を「ユーザー情報の取得に失敗しました。…」にする。
+// 読めないときに、「認証に失敗しました。…」の文言で画面の /login に移し、state の3つの記録を消すことを確かめる。利用者の情報を読めないときだけ、文言を「ユーザー情報の取得に失敗しました。…」にする。
 func TestHandleOIDCCallback_Denied(t *testing.T) {
 	t.Run("error の項目があれば交換しない", func(t *testing.T) {
 		for _, errParam := range []string{"access_denied", ""} {
@@ -914,7 +876,7 @@ func TestHandleOIDCCallback_Denied(t *testing.T) {
 }
 
 // TestHandleOIDCCallback_ReadsResponses は、Google と GitHub の応答を、状態の番号によらず読み、コードの交換の応答の
-// expires_in を読まずに、ログインを続けることを確かめる(要件1.3)。
+// expires_in を読まずに、ログインを続けることを確かめる。
 func TestHandleOIDCCallback_ReadsResponses(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -976,7 +938,7 @@ func TestHandleOIDCCallback_ReadsResponses(t *testing.T) {
 }
 
 // TestHandleOIDCCallback_ErrorMessageEscape は、移る先の URL に入れる文言を、UTF-8 のバイトごとに大文字の %XX にして
-// 入れることを確かめる(要件1.3)。
+// 入れることを確かめる。
 func TestHandleOIDCCallback_ErrorMessageEscape(t *testing.T) {
 	random, _, _ := oidcLoginRandom()
 	s, _, _, _ := newOIDCCallbackService(t, random)
@@ -996,7 +958,7 @@ func TestHandleOIDCCallback_ErrorMessageEscape(t *testing.T) {
 
 // TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly は、GitHub のメールアドレスの
 // 一覧のうち、先頭から見て最初の、主で確認済みのメールアドレスだけを使い、当たるメールアドレスが無いときはメールアドレスの
-// 無い利用者としてログインを続けることを確かめる(要件3.7)。
+// 無い利用者としてログインを続けることを確かめる。
 func TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly(t *testing.T) {
 	now := dbWallClock(completionNow)
 	cases := []struct {
@@ -1089,9 +1051,8 @@ func TestHandleOIDCCallback_GitHubPrimaryVerifiedOnly(t *testing.T) {
 }
 
 // TestHandleOIDCCallback_GitHubEmailsUnreadable は、GitHub のメールアドレスの一覧を読めないときに、アカウントを作らず、
-// 連携も足さずに、ログインを「ユーザー情報の取得に失敗しました。…」の失敗にすることを確かめる(#800)。
+// 連携も足さずに、ログインを「ユーザー情報の取得に失敗しました。…」の失敗にすることを確かめる。
 func TestHandleOIDCCallback_GitHubEmailsUnreadable(t *testing.T) {
-	// wantNoGitHubLink は、GitHub の利用者の ID ghID の連携の行が無いことを確かめる。
 	wantNoGitHubLink := func(t *testing.T, ghID string) {
 		t.Helper()
 		var n int
@@ -1196,7 +1157,7 @@ func TestHandleOIDCCallback_GitHubEmailsUnreadable(t *testing.T) {
 }
 
 // TestHandleOIDCCallback_MissingState は、code か state が無いとき、state の記録が無いとき、provider の記録が無いとき、
-// Redis を読めないときに、コードを交換せずに失敗にし、state が あれば3つの記録を消すことを確かめる(要件3.7)。
+// Redis を読めないときに、コードを交換せずに失敗にし、state が あれば3つの記録を消すことを確かめる。
 func TestHandleOIDCCallback_MissingState(t *testing.T) {
 	type setup func(t *testing.T, s *Service, client redis.UniversalClient) (code, state *string)
 	cases := []struct {

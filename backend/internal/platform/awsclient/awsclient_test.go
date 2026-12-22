@@ -15,7 +15,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 )
 
-// request は、AWS の代わりのサーバが受けた要求の1件である。
 type request struct {
 	method string
 	path   string
@@ -23,7 +22,6 @@ type request struct {
 	action string
 }
 
-// fakeAWS は、受けた要求を記録し、S3 と SES と Secrets Manager と SQS の最小の応答を返すサーバである。
 func fakeAWS(t *testing.T) (*httptest.Server, func() []request) {
 	t.Helper()
 	var mu sync.Mutex

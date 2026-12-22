@@ -27,7 +27,6 @@ RUN_ID=9999
 
 mkdir -p "$WORK/bin" "$WORK/stub"
 
-# --- gh のスタブ -------------------------------------------------------------
 # 呼び出しの種類:
 #   wfruns    api repos/…/actions/workflows/audit-weekly.yaml/runs…  → $STUB_DIR/wfruns.json
 #   search    api search/issues?… --paginate --slurp                → $STUB_DIR/search.json
@@ -66,7 +65,6 @@ esac
 STUB
 chmod +x "$WORK/bin/gh"
 
-# --- 入力の組み立て ---------------------------------------------------------
 # 使い方: wfruns <前の回の実行の created_at か none>。今の実行(RUN_ID)を先頭に置く
 wfruns() {
     if [ "$1" = none ]; then
@@ -229,7 +227,6 @@ expect_calls() {
     if [ "$n" -eq "$3" ]; then pass "$1"; else fail "$1" "「$2」が ${n} 回(期待は $3 回)"; fi
 }
 
-# 流す場合ごとに、場合の名前を出し、偽の応答と記録を始めの状態に戻す
 start_case() {
     echo "--- $1 ---"
     reset_all
@@ -363,7 +360,6 @@ if want broken; then
 
     reset_all
     pull 20 "2026-01-08T00:00:00Z" "$(sha 4)" "$(ci_body '<base64>')"
-    # 読める PR の記録は、読めない PR があっても報告に出る
     pull 11 "2026-01-06T00:00:00Z" "$(sha a)"
     record_comment 11 "$BOT" "$(sha a)" "$(b64 "$(record_json 11 "$(sha a)" axios)")"
     search 2 20 11

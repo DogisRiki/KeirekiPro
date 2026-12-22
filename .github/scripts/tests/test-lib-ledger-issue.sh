@@ -25,8 +25,7 @@ OUT="$WORK/out.txt"
 ERR_OUT="$WORK/err.txt"
 TITLE="棚卸し台帳: 版とサポート期限"
 
-# --- gh のスタブ -------------------------------------------------------------
-# 呼び出しの種類(STUB_FAIL_ON に指定すると、その種類だけ失敗させる):
+# gh のスタブが応える呼び出しの種類(STUB_FAIL_ON に指定すると、その種類だけ失敗させる):
 #   list    api で Issue 一覧(--paginate)  → $STUB_ISSUES を返す
 #   get     api repos/…/issues/<N>        → $STUB_ISSUE に --jq の式を適用する
 #   assign  api …/assignees               → $STUB_ASSIGN を返す
@@ -85,7 +84,6 @@ exit 0
 STUB
 chmod +x "$WORK/bin/gh"
 
-# --- 入力の組み立て ---------------------------------------------------------
 # gh api --paginate(--slurp なし)は、ページごとの配列を続けて出力する。
 # 2ページに分けて置き、ページをまたいで探せることも確かめる。
 PAGE1="[{\"number\": 2, \"title\": \"${TITLE}\", \"pull_request\": {}},
@@ -201,7 +199,7 @@ check_body_equals() {
 }
 
 # Issue 番号を指定する操作(コメント・編集・本文の取得・担当者)が、
-# 指定の番号だけに向いていることを確かめる(要件6-4)
+# 指定の番号だけに向いていることを確かめる
 # 使い方: check_only_issue <番号> <説明>
 check_only_issue() {
     local others
