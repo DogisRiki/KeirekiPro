@@ -6,7 +6,8 @@
 #   perl extract.pl --state <記録の置き場所> --all --skip-locked|--wait [--jobs <数>] --repo <本体の作業フォルダ>
 #     このリポジトリの全部の会話の記録の続きを読み、<記録の置き場所>/extract/ に書く。
 #     --jobs に2以上を渡すと、先に --skip-locked の子をその数(上限 MAX_JOBS)だけ同時に動かして記録の鍵を読み分けさせ、
-#     子がすべて終わってから、子が読み残した記録の鍵を、渡した --skip-locked か --wait のとおりに読む
+#     子がすべて終わってから、子が読み残した記録の鍵を、渡した --skip-locked か --wait のとおりに読む。
+#     全部の記録を同時に読み分けるのは、1つの記録の置き場所につき、1つの呼び出しだけである(run_all)
 #   perl extract.pl hook
 #     フックの入力を標準入力で受け、hook_event_name ごとの仕事をする(run_hook)。失敗しても 0 で終わり、
 #     理由を <記録の置き場所>/extract/errors.log に残す
@@ -15,9 +16,11 @@
 # 抜き出した行は「この仕組みの中の値」で書き、会話の文・道具の引数・結果の中身は書かない。
 #
 # 終了コード: 0 読み終えた / 1 記録の置き場所に書けなかったか、データのファイル usage-config.json を読めなかったか、
-#   --wait で錠を待つ上限を超えた / 64 引数が違う
+#   --wait で錠を待つ上限を超えたか、--wait で新しい版の extract.pl が書いた記録を見つけた / 64 引数が違う
 # 1つの記録の鍵は、錠 <記録の置き場所>/locks/extract-<記録の鍵> を取ってから読む。錠を取れないときは、
 # --skip-locked ではその鍵を飛ばし、--wait では錠が外れるまで待つ。
+# 自分より新しい版の extract.pl が書いた記録の鍵は、読み直さず、書き換えない。古い版と新しい版の作業フォルダが、
+# 同じ記録を互いに最初から読み直し続けないようにするためである。続きは、新しい版の extract.pl が読む。
 # 知らない形の行と壊れた行は飛ばし、飛ばした数を extract/<記録の鍵>.pos に残して 0 で終わる。
 # =====================================================================
 use strict;
@@ -32,7 +35,7 @@ use Time::HiRes ();
 use POSIX ();
 use Digest::SHA ();
 
-# 抜き出し方を変えたら上げる。.pos の版の番号が違う記録の鍵は、最初から読み直す
+# 抜き出し方を変えたら、より大きい整数に上げる。.pos の版の番号がこれより小さい記録の鍵は、最初から読み直す
 # 過去の行の結果が変わらない変え方(履歴が足されてから効く line_branch の読み替えなど)では上げない
 use constant EXTRACT_VERSION => 5;
 
@@ -67,15 +70,17 @@ my ($WAIT_CATS, $STAGE_MARKS);
 # 外の作業フォルダを開いた履歴(gate_records の値)。run_all と hook_event が読む
 my $GATE = [];
 
-# --jobs で同時に動かす子の数の上限。20個の論理コアの PC で全部の記録を読み直したとき、12本で1本のときの3分の1ほどの時間になった
-use constant MAX_JOBS => 12;
+# --jobs で同時に動かす子の数の上限。裏で読み直している間も、ほかの会話のフックが時間の上限に届かないように小さくしてある
+use constant MAX_JOBS => 4;
 
 # 錠を待つ上限、錠を古いとみなす時間、読んでいる間に錠の時刻を直す間隔(秒)。テストだけが環境変数で短くする
 my $LOCK_WAIT  = test_secs(q(KP_USAGE_TEST_LOCK_WAIT),  600);
 my $LOCK_STALE = test_secs(q(KP_USAGE_TEST_LOCK_STALE), 60);
 my $LOCK_TOUCH = test_secs(q(KP_USAGE_TEST_LOCK_TOUCH), 10);
-# 今持っている錠のディレクトリと、その時刻を最後に直した時刻
-my ($LOCK_DIR, $LOCK_TOUCHED);
+# 今持っている錠。dir はディレクトリ、touched はその時刻を最後に直した時刻、pid は錠を取ったプロセス
+my @LOCKS;
+# 新しい版の extract.pl が書いた記録の鍵を飛ばしたか
+my $NEWER_SEEN = 0;
 
 # この部品の場所。SessionStart で、裏の呼び出しを起動するときと、隣の usage.sh を呼ぶときに使う
 my $SELF = File::Spec->rel2abs(__FILE__);
@@ -196,7 +201,7 @@ sub hook_session_start {
         open(STDIN, '<', File::Spec->devnull);
         open(STDOUT, '>', File::Spec->devnull);
         POSIX::setsid();
-        # 抜き出し方の版が変わったあとの会話の始めでは全部の記録を読み直すので、論理コアの数だけ同時に読み分けさせる
+        # 抜き出し方の版が上がったあとの会話の始めでは全部の記録を読み直すので、MAX_JOBS と論理コアの数の小さいほうまで同時に読み分けさせる
         { exec($^X, $SELF, '--state', $state, '--all', '--skip-locked', '--jobs', cpu_count(), '--repo', $repo) };
         print STDERR "extract.pl: 裏の --all の呼び出しを起動できない: $!\n";
         POSIX::_exit(1);
@@ -281,6 +286,17 @@ sub run_all {
             return 1;
         }
     }
+    # 版が上がった直後に会話がいくつも始まっても、読み直しが重なって PC を遅くしないように、全体の錠を取れた呼び出しだけが読む。
+    # --wait は、全体の錠を取れなければ、外れるのを待たずに、子を動かさないで読む。全部の読み直しは、錠を待つ上限より長くかかることがあるため
+    my $got = 0;
+    my $rc = with_lock_dir({ %$o, skip_locked => 1 }, 'all', sub { $got = 1; read_all($o, $exdir) });
+    return $rc if $rc || $got || $o->{skip_locked};
+    return read_all({ %$o, jobs => 1 }, $exdir);
+}
+
+# このリポジトリの全部の会話の記録の続きを読む
+sub read_all {
+    my ($o, $exdir) = @_;
     $GATE = gate_records(git_common_dir($o->{repo}) // "$o->{repo}/.git");
     my @bases = repo_bases($o->{repo});
     # 読む記録の [会話の記録の場所, 記録の鍵] を、読む順に集める
@@ -294,6 +310,7 @@ sub run_all {
             my @files = sort grep { /^[A-Za-z0-9_-]+\.jsonl\z/ && -f "$projects/$dir/$_" } readdir $dd;
             closedir $dd;
             for my $file (@files) {
+                keep_lock();
                 (my $key = $file) =~ s/\.jsonl\z//;
                 next if $seen{$key}++;
                 my $path = "$projects/$dir/$file";
@@ -331,6 +348,12 @@ sub run_all {
             return $rc if $rc;
         }
     }
+    if ($NEWER_SEEN) {
+        return 0 if $o->{skip_locked};
+        # 飛ばした記録の鍵の続きを読んでいないので、数の足りない集計を作らせないように失敗で終わる
+        print STDERR "extract.pl: この作業フォルダの extract.pl が、記録を書いた extract.pl より古い。git fetch origin と git merge origin/main で main を取り込んでから、もう一度動かす\n";
+        return 1;
+    }
     return write_desktop($exdir, \%repo_keys);
 }
 
@@ -348,8 +371,10 @@ sub run_children {
     my ($o, $items, $exdir) = @_;
     my @todo;
     for my $it (@$items) {
+        keep_lock();
         my $size = -s $it->[0] // 0;
         my $pos = read_pos("$exdir/$it->[1].pos");
+        next if is_newer($pos);
         my $done = ($pos && defined $pos->{version} && $pos->{version} eq EXTRACT_VERSION
             && -e "$exdir/$it->[1].jsonl" && $size >= $pos->{size}) ? $pos->{offset} : 0;
         push @todo, [@$it, $size - $done] if $size > $done;
@@ -384,12 +409,18 @@ sub run_children {
 # 錠の時刻が古いとみなす時間より古ければ、錠の持ち主が止まったとみなして取り直す(lib.sh の _kp_lock と同じ決まり)
 sub with_lock {
     my ($o, $key, $work) = @_;
+    return with_lock_dir($o, "extract-$key", $work);
+}
+
+# with_lock と同じ仕事を、錠 locks/<$name> で行う。錠を持ったまま、別の錠も取れる
+sub with_lock_dir {
+    my ($o, $name, $work) = @_;
     my $locks = "$o->{state}/locks";
     if (!-d $locks) {
         eval { File::Path::mkpath($locks) };
         return write_failed($locks) unless -d $locks;
     }
-    my $dir = "$locks/extract-$key";
+    my $dir = "$locks/$name";
     my $start = Time::HiRes::time();
     until (mkdir $dir) {
         return write_failed($dir) unless $!{EEXIST};
@@ -404,32 +435,49 @@ sub with_lock {
         }
         Time::HiRes::sleep(0.2);
     }
-    ($LOCK_DIR, $LOCK_TOUCHED) = ($dir, Time::HiRes::time());
-    # 止められたときも錠を残さない(残った錠は、古いとみなす時間のあとにほかの呼び出しが取り直す)
-    local $SIG{INT}  = sub { rmdir $dir; exit 1 };
-    local $SIG{TERM} = sub { rmdir $dir; exit 1 };
+    push @LOCKS, { dir => $dir, touched => Time::HiRes::time(), pid => $$ };
+    # 止められたときも錠を残さない(残った錠は、古いとみなす時間のあとにほかの呼び出しが取り直す)。
+    # 子は、親から受け継いだ錠を外さない
+    my $stop = sub { rmdir $_->{dir} for grep { $_->{pid} == $$ } @LOCKS; exit 1 };
+    local $SIG{INT}  = $stop;
+    local $SIG{TERM} = $stop;
     my $rc = eval { $work->() };
     my $err = $@;
     rmdir $dir;
-    $LOCK_DIR = undef;
+    pop @LOCKS;
     die $err if $err;
     return $rc;
 }
 
 # 錠を持って読んでいる間、錠の時刻を直す間隔ごとに、錠のディレクトリの時刻を今の時刻に直す
-# 大きな記録を読むのに古いとみなす時間より長くかかっても、ほかの呼び出しが錠を取り直さないようにするため
+# 大きな記録を読むのに古いとみなす時間より長くかかっても、ほかの呼び出しが錠を取り直さないようにするため。
+# 親は子の終わりを待つ間に時刻を直せないので、親から受け継いだ全体の錠の時刻は、子が直す
 sub keep_lock {
-    return unless defined $LOCK_DIR;
+    return unless @LOCKS;
     my $now = Time::HiRes::time();
-    return if $now - $LOCK_TOUCHED < $LOCK_TOUCH;
-    utime(undef, undef, $LOCK_DIR);
-    $LOCK_TOUCHED = $now;
+    for my $l (@LOCKS) {
+        next if $now - $l->{touched} < $LOCK_TOUCH;
+        utime(undef, undef, $l->{dir});
+        $l->{touched} = $now;
+    }
+}
+
+# .pos の中身 $pos を書いたのが、この extract.pl より新しい版の extract.pl か
+sub is_newer {
+    my ($pos) = @_;
+    my $v = $pos ? $pos->{version} : undef;
+    return defined $v && $v =~ /\A[0-9]+\z/ && $v > EXTRACT_VERSION ? 1 : 0;
 }
 
 # 抜き出した記録の unknown の行のうち、raw の値がいまの値の一覧(%TURN_FROM)にある行を、値の一覧のとおりに書き直す
 # 値の一覧に値を足したあと、古い extract.pl が書いた行と、会話の記録のファイルが消えた古い会話の行を数え直すため
 sub rewrite_unknown {
     my ($exf) = @_;
+    (my $posf = $exf) =~ s/\.jsonl\z/.pos/;
+    if (is_newer(read_pos($posf))) {
+        $NEWER_SEEN = 1;
+        return 0;
+    }
     open(my $in, '<:raw', $exf) or return 0;
     my @all = <$in>;
     close $in;
@@ -610,9 +658,13 @@ sub read_record {
     my $posf = "$exdir/$key.pos";
     my $exf  = "$exdir/$key.jsonl";
     my $pos  = read_pos($posf);
+    if (is_newer($pos)) {
+        $NEWER_SEEN = 1;
+        return 0;
+    }
     my $size = -s $path;
     $size = 0 unless defined $size;
-    # ファイルが小さくなったか、抜き出し方の版が違えば、抜き出した記録を消して最初から読み直す
+    # ファイルが小さくなったか、抜き出し方の版が古ければ、抜き出した記録を消して最初から読み直す
     if (!$pos || $size < $pos->{size} || $pos->{offset} > $size
         || !defined $pos->{version} || $pos->{version} ne EXTRACT_VERSION) {
         $pos = { offset => 0, size => 0, skipped => 0 };

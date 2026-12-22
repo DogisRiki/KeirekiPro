@@ -891,6 +891,8 @@ while [ ! -d "$LLOCK" ] && [ "$i" -lt 100 ]; do
     i=$((i + 1))
 done
 sleep 4
+# 全体の錠があると、下の呼び出しは記録の鍵の錠を見る前に終わるので外す
+rmdir "$LSTATE/locks/all"
 KP_USAGE_TEST_LOCK_STALE=3 lrun --skip-locked
 check "読んでいる間に錠の時刻が直り、古いとみなす時間を過ぎてもほかの呼び出しが錠を取り直さない" \
     "$?/$(exists "$LLOCK")/$(exists "$LSTATE/extract/lk1.pos")" "0/yes/no"
@@ -961,6 +963,78 @@ check "--jobs と --wait では、子が飛ばした錠のある記録の鍵を�
     "$?/$(jfile "$WORK/jstate5/extract/jb3.pos" offset)" "0/$(fsize "$JP/jb3.jsonl")"
 wait
 
+printf '== 全部の記録を読む呼び出しが重なるとき\n'
+GHOME="$WORK/ghome"
+GP="$GHOME/.claude/projects/p"
+GSTATE="$WORK/gstate"
+for i in 1 2 3 4 5 6 7 8; do
+    mkrec "$GP/gr$i.jsonl" "$REPO" 40
+done
+grun() { HOME="$GHOME" USERPROFILE="$GHOME" LOCALAPPDATA="$WORK/nolocal" perl "$EXTRACT" --state "$1" --all "${@:2}" --repo "$REPO"; }
+poscount() { find "$1/extract" -name '*.pos' 2>/dev/null | wc -l | tr -d ' '; }
+mkdir -p "$WORK/gstate1/locks/all"
+grun "$WORK/gstate1" --skip-locked --jobs 20
+check "全部の記録を読む呼び出しがあるとき、--skip-locked は何も読まずに 0 で終わる" "$?/$(poscount "$WORK/gstate1")" "0/0"
+KP_USAGE_TEST_LOCK_WAIT=1 grun "$WORK/gstate1" --wait --jobs 20
+check "全部の記録を読む呼び出しがあるとき、--wait は、その終わりを待たずに全部の記録を読み、相手の錠を外さない" \
+    "$?/$(poscount "$WORK/gstate1")/$(exists "$WORK/gstate1/locks/all")" "0/8/yes"
+# 1行読むたびに待つ呼び出しを --jobs 20 で動かし、読んでいる記録の鍵の錠の数を見る
+HOME="$GHOME" USERPROFILE="$GHOME" LOCALAPPDATA="$WORK/nolocal" KP_USAGE_TEST_LOCK_TOUCH=1 perl -e '
+    BEGIN { no warnings "once"; *CORE::GLOBAL::readline = sub { select(undef, undef, undef, 0.1); CORE::readline($_[0]) } }
+    $0 = shift; do $0; die $@ if $@; exit 1' "$EXTRACT" --state "$GSTATE" --all --skip-locked --jobs 20 --repo "$REPO" &
+gpid=$!
+peak=$(perl -e '
+    my ($dir, $peak, $end) = ($ARGV[0], 0, time + 60);
+    my $since;
+    while (time < $end) {
+        opendir(my $d, $dir) or do { select(undef, undef, undef, 0.05); next };
+        my $n = grep { /\Aextract-/ } readdir $d;
+        $peak = $n if $n > $peak;
+        $since //= time if $n;
+        last if $since && time - $since >= 5;
+        select(undef, undef, undef, 0.05);
+    }
+    print $peak' "$GSTATE/locks")
+check "--jobs に20を渡しても、同時に読む記録は4つまでである" "$peak" "4"
+# 全体の錠の時刻が直らなければ、古いとみなす時間を過ぎたこの呼び出しが錠を取り直し、足した記録を読む
+mkrec "$GP/late.jsonl" "$REPO" 0
+KP_USAGE_TEST_LOCK_STALE=3 grun "$GSTATE" --skip-locked
+check "子が読んでいる間に全体の錠の時刻が直り、あとから始まった呼び出しは何も読まない" \
+    "$?/$(exists "$GSTATE/extract/late.pos")/$(exists "$GSTATE/locks/all")" "0/no/yes"
+wait "$gpid"
+check "先に始まった呼び出しは全部の記録を読み、全体の錠を外す" "$?/$(poscount "$GSTATE")/$(exists "$GSTATE/locks/all")" "0/8/no"
+
+printf '== 新しい版の extract.pl が書いた記録\n'
+NHOME="$WORK/nhome"
+NP="$NHOME/.claude/projects/p"
+NSTATE="$WORK/nstate"
+NLOCAL="$WORK/nlocal"
+NX="$NSTATE/extract"
+for k in nw1 nw2 nw3 nw4; do
+    mkrec "$NP/$k.jsonl" "$REPO" 0
+done
+nrun() { HOME="$NHOME" USERPROFILE="$NHOME" LOCALAPPDATA="$NLOCAL" perl "$EXTRACT" --state "$NSTATE" --all "$@" --repo "$REPO"; }
+nsum() { cat "$NX/nw1.pos" "$NX/nw1.jsonl" "$NX/nw2.pos" "$NX/nw2.jsonl" "$NX/desktop.jsonl" | cksum; }
+nrun --skip-locked
+# nw1 は続きの行がある記録、nw2 は会話の記録のファイルが消えた記録。どちらにも、書き直す対象の unknown の行を置く
+for k in nw1 nw2; do
+    perl -MJSON::PP -i -0pe '$_ = do { my $d = decode_json($_); $d->{version} += 1; encode_json($d) }' "$NX/$k.pos"
+    addline "$NX/$k.jsonl" "$UH"
+done
+printf '{"local":"newer"}\n' >"$NX/desktop.jsonl"
+mkdir -p "$NLOCAL/Claude-Data/a/claude-code-sessions"
+rm "$NP/nw2.jsonl"
+for k in nw1 nw3 nw4; do
+    addline "$NP/$k.jsonl" "$(printf '{"type":"user","sessionId":"%s","timestamp":"2026-10-26T00:02:00.000Z","turnOrigin":"human","message":{"role":"user","content":"x"}}' "$k")"
+done
+nbefore=$(nsum)
+nrun --skip-locked --jobs 4
+check "新しい版が書いた記録を、読み直さず書き換えずに 0 で終わり、ほかの記録は続きを読む" \
+    "$?/$([ "$(nsum)" = "$nbefore" ] && printf same)/$(kcount "$NX/nw3.jsonl" turn)/$(kcount "$NX/nw4.jsonl" turn)" "0/same/1/1"
+out=$(nrun --wait 2>&1)
+check "--wait では、新しい版が書いた記録を書き換えず、main を取り込むよう知らせて 1 で終わる" \
+    "$?/$([ "$(nsum)" = "$nbefore" ] && printf same)/$(printf '%s' "$out" | grep -c 'git merge origin/main')" "1/same/1"
+
 printf '== フックから呼ばれたとき\n'
 HHOME="$WORK/hhome"
 HP="$HHOME/.claude/projects/p"
@@ -995,6 +1069,11 @@ mkdir -p "$HS/locks/extract-hs2"
 printf '{"session_id":"hs2","transcript_path":"%s","cwd":"%s","hook_event_name":"Stop"}' "$HP/hs2.jsonl" "$REPO" | hook
 check "Stop で、錠を持つ呼び出しがあればその記録の鍵を飛ばして 0 で終わる" "$?/$(kcount "$HX/hs2.jsonl" turn)" "0/0"
 rmdir "$HS/locks/extract-hs2"
+perl -MJSON::PP -i -0pe '$_ = do { my $d = decode_json($_); $d->{version} += 1; encode_json($d) }' "$HX/hs2.pos"
+hsum=$(cat "$HX/hs2.pos" "$HX/hs2.jsonl" | cksum)
+printf '{"session_id":"hs2","transcript_path":"%s","cwd":"%s","hook_event_name":"Stop"}' "$HP/hs2.jsonl" "$REPO" | hook
+check "Stop で、新しい版の extract.pl が書いた記録を書き換えずに 0 で終わる" "$?/$(cat "$HX/hs2.pos" "$HX/hs2.jsonl" | cksum)" "0/$hsum"
+perl -MJSON::PP -i -0pe '$_ = do { my $d = decode_json($_); $d->{version} -= 1; encode_json($d) }' "$HX/hs2.pos"
 printf '{"session_id":"hs9","transcript_path":"%s","cwd":"%s","hook_event_name":"Stop"}' "$HP/hs9.jsonl" "$REPO" | hook 2>"$WORK/hook-stderr"
 check "フックから呼ばれて失敗したときは、0 で終わり、理由を extract/errors.log に1行で残し、標準エラーに出さない" \
     "$?/$(grep -c 'hs9' "$HX/errors.log" 2>/dev/null)/$(wc -c <"$WORK/hook-stderr" | tr -d ' ')" "0/1/0"
