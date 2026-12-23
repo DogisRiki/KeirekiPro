@@ -621,7 +621,6 @@ if ($list_tests) {
     exit 0;
 }
 
-# 分かれ目のコミットの、.github/ と .claude/ の下に出てくる URL の行き先の名前
 my %known_host;
 {
     open my $in, "-|", "git", "grep", "-hoIiE", "https?://[a-z0-9.-]+", $base, "--", ".github", ".claude" or die "git を動かせません\n";

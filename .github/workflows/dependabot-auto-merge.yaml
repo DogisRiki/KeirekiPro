@@ -1,7 +1,6 @@
 name: Dependabot Auto Merge
 
-# DependabotのPRにauto-mergeを予約する。予約後は、必須チェックがすべて緑になり
-# 必要な承認が揃った時点でGitHubが自動でマージする。
+# 予約後は、必須チェックがすべて緑になり、必要な承認が揃った時点でGitHubが自動でマージする。
 #
 # レーンごとに扱いを分けない。承認が要るレーンは既存のゲートがそのまま押さえるため。
 # アクションのコミットを変える github-actions レーンは escape-hatch により所有者の承認まで、
@@ -13,17 +12,10 @@ name: Dependabot Auto Merge
 # https://github.com/dependabot/dependabot-core/issues/9024
 # https://github.com/dependabot/dependabot-core/issues/7387
 #
-# 予約の前に check-release-age.sh で判定し、reserve のときだけ予約する。
 # tflint(ghcr.io)の更新には Dependabot の既定の待ち期間が効かないため、
 # GitHub のリリースの公開から72時間経つまで予約を保留する。Go のモジュール(gomod)の
 # 更新は、公開の時刻の検査と同じ基準で、Go のモジュールの索引(index.golang.org)に
-# 取り込まれてから72時間経つまで予約を保留する。それ以外の更新は判定が reserve を返し、
-# 予約される。判定の基準は判定スクリプト側が持つ。
-#
-#   auto-merge  PR のイベントで判定し、reserve なら予約する。reserve 以外
-#               (wait・notify・判定できない・自己テストの失敗)なら付いている予約を外す
-#   recheck     1日1回と手動で、予約されていない Dependabot のPRを判定し直し、
-#               公開から72時間経ったものを予約する
+# 取り込まれてから72時間経つまで予約を保留する。判定の基準は判定スクリプト側が持つ。
 #
 # 判定できない(終了コード 2)ときは予約せずに赤で終える(安全側)。
 # 判定できずに予約を外した、中身だけの更新ではないPRは、翌日の見直しで判定し直され、

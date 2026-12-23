@@ -663,7 +663,6 @@ seed
 printf "        - 'other/tool@%s'\n" "$SHA_B" >>.github/workflows/actions.lock
 run_check 1 "アクションの記録のファイルに今は無いアクションを足すと、所有者の承認が無ければ落とす"
 
-# CODEOWNERS で所有者の付くファイルと、この検査が承認を求めるファイルを、同じにそろえる
 owners="$ROOT/.github/CODEOWNERS"
 seed
 mapfile -t paths < <(
