@@ -806,6 +806,7 @@ paths:
       summary: 確認のメールの送信
       description: |
         ログインしている利用者のアカウントの、確認がまだのメールアドレスへ確認のメールを送る。
+        設定待ちのメールアドレスをほかのアカウントが使っているときは、代わりに、設定できないことを知らせるメールを送る。答えは変えない。
         メールの送信数の上限(`POST /api/auth/register` と同じ)に達しているときは 400 を返す。
       parameters:
         - $ref: '#/components/parameters/XsrfTokenHeader'
@@ -828,6 +829,7 @@ paths:
       summary: メールアドレスの設定
       description: |
         メールアドレスの無いアカウントに、メールアドレスを設定し、そのメールアドレスへ確認のメールを送る。
+        ほかのアカウントが使っているメールアドレスのときは、代わりに、設定できないことを知らせるメールを送る。答えは変えない。
         先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
         メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、設定だけを保存して送らない。
         サービス全体の上限に達しているときは、設定を保存せずに 400 を返す。
@@ -1129,6 +1131,10 @@ paths:
       tags: [users]
       operationId: changePassword
       summary: パスワードの変更
+      description: |
+        現在のパスワードを確かめ、合うときだけ、新しいパスワードを検査してから変える。現在のパスワードの誤りと、新しいパスワードの誤りを、
+        一緒には返さない。現在のパスワードを24時間に20回間違えると、正しいパスワードでも 400 を返す。
+        回数は `POST /api/users/me/reauthentication/password` と合わせて数える。
       parameters:
         - $ref: '#/components/parameters/XsrfTokenHeader'
         - $ref: '#/components/parameters/XsrfTokenCookie'

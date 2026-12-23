@@ -200,7 +200,7 @@ func (h *userHandlers) SetEmail(ctx context.Context, req gen.SetEmailRequestObje
 	return res, nil
 }
 
-// ChangePassword は、パスワードを変える。処理を呼ぶ前に、要求を ValidateChangePassword で検査する。204 で答える。
+// ChangePassword は、パスワードを変える。204 で答える。
 func (h *userHandlers) ChangePassword(
 	ctx context.Context, req gen.ChangePasswordRequestObject,
 ) (gen.ChangePasswordResponseObject, error) {
@@ -209,9 +209,6 @@ func (h *userHandlers) ChangePassword(
 		return authResponse{}, errNoLoginUser
 	}
 	b := req.Body
-	if e := users.ValidateChangePassword(b.NowPassword, b.NewPassword); e != nil {
-		return h.fail(e)
-	}
 	if err := h.svc.ChangePassword(ctx, id, b.NowPassword, b.NewPassword); err != nil {
 		return h.fail(err)
 	}
