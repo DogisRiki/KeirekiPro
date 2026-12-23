@@ -45,18 +45,18 @@ found=0
 unclear=0
 reload=0
 
-report() { # <誤りの内容> <直す場所>
+report() {
     found=1
     printf '[oidc] 誤り: %s\n' "$1"
     printf '[oidc]   直す場所: %s\n' "$2"
 }
 
-report_empty() { # <名前>
+report_empty() {
     report "$1 が書かれていない" "$ENV_FILE の $1"
     reload=1
 }
 
-report_unclear() { # <確かめられなかったこと>
+report_unclear() {
     unclear=1
     printf '[oidc] 確かめられなかった: %s\n' "$1"
 }

@@ -597,7 +597,6 @@ t_tcp_check() {
     [ "$i" = 1 ] || die "待ち受けが無いのに真になった: $i $out"
 }
 
-# 値は本体のフォルダの .env.local から、戻り先のポートは枠の backend のポートから取る
 t_oidc() {
     mkdir -p "$MAIN_DIR/docker/localstack"
     printf '%s\n' GOOGLE_CLIENT_ID=a GOOGLE_CLIENT_SECRET=b GITHUB_CLIENT_ID=c GITHUB_CLIENT_SECRET=d >"$MAIN_DIR/docker/localstack/.env.local"

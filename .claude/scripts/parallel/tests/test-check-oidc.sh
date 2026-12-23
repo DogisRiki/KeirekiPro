@@ -85,7 +85,7 @@ reject_out() { case "$OUT" in *"$1"*) die "「$1」が出ている: $OUT" ;; esa
 
 pass=0
 fail=0
-run_test() { # <テスト名> <関数>
+run_test() {
     local name="$1" fn="$2" out
     reset_state
     if out=$("$fn" 2>&1); then
