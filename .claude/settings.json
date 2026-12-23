@@ -63,7 +63,6 @@
             "Bash(gh run view *)",
             "Bash(gh run list *)",
             "Bash(gh run watch *)",
-            "Bash(bash .claude/scripts/usage/usage.sh *)",
             "Bash(perl .claude/scripts/memory/memory-files.pl *)",
             "Bash(bash .claude/scripts/gate-work/gate-work.sh *)"
         ],
@@ -114,15 +113,6 @@
                         "timeout": 10
                     }
                 ]
-            },
-            {
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/usage-hook.sh\"",
-                        "timeout": 30
-                    }
-                ]
             }
         ],
         "SessionEnd": [
@@ -132,15 +122,6 @@
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/session-registry.sh\"",
                         "timeout": 10
-                    }
-                ]
-            },
-            {
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/usage-hook.sh\"",
-                        "async": true
                     }
                 ]
             }
@@ -209,16 +190,6 @@
                         "timeout": 15
                     }
                 ]
-            },
-            {
-                "matcher": "*",
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/usage-hook.sh\"",
-                        "async": true
-                    }
-                ]
             }
         ],
         "Stop": [
@@ -274,15 +245,6 @@
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/resume-after-usage-limit.sh\"",
                         "asyncRewake": true,
                         "timeout": 691200
-                    }
-                ]
-            },
-            {
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/usage-hook.sh\"",
-                        "async": true
                     }
                 ]
             }
@@ -346,17 +308,6 @@
                         "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-gate-launcher.sh\"",
                         "timeout": 10
-                    }
-                ]
-            }
-        ],
-        "SubagentStop": [
-            {
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/usage-hook.sh\"",
-                        "async": true
                     }
                 ]
             }

@@ -11,11 +11,8 @@
 # 呼び出し元は、読むだけのコマンドにこの部品を使う。書き込むコマンドには使わない。GitHub が書き込みを受けたあとに
 # 通信が切れたとき、書き込みをやり直すと、同じコメントが2つ付くためである。
 #
-# 会話の始めのフックが呼ぶ session-context の中(KP_USAGE_CONTEXT_BODY がある)では、読み直さない。session-context は
-# 25秒で止められるので、読み直すと、読めないまま会話の始まりを遅らせるだけになるためである。
-#
 # ログインの失敗や、Issue が見つからない失敗は、待っても直らないので、読み直さない。
-# テストだけが、KP_USAGE_TEST_READ_WAIT で、読み直す前に待つ秒数を替える。
+# テストだけが、KP_TEST_READ_WAIT で、読み直す前に待つ秒数を替える。
 # =====================================================================
 use strict;
 use warnings;
@@ -49,8 +46,8 @@ sub main {
         print STDERR "usage: perl read-retry.pl <コマンド> [引数...]\n";
         return 64;
     }
-    my @waits = $ENV{KP_USAGE_CONTEXT_BODY} ? () : WAITS;
-    my $test = $ENV{KP_USAGE_TEST_READ_WAIT};
+    my @waits = WAITS;
+    my $test = $ENV{KP_TEST_READ_WAIT};
     @waits = map { $test } @waits if defined $test && $test =~ /\A[0-9]+\z/;
     my ($rc, $out, $err);
     while (1) {
