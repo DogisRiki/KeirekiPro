@@ -6,6 +6,7 @@ name: Weekly Mutation Tests
 # ジョブの順番:
 #   select → round-1(Claude が書く → 確かめる)→ round-2(1回目に誤りがあったときだけ)→ publish
 # 1週間に作る PR は1つまでである。今週の分が終わっていれば、select が go=false を出し、何もせずに成功で終わる。
+# 前の週の PR が開いたままでも、次の週の PR を作る。
 # Claude を動かせなかった回は失敗で終わる。週次監査(audit-weekly.yaml の mutation-tests-freshness)が、main の最新の
 # 実行が成功していないことを見つけ、Issue「週次監査: 逸脱あり」で所有者に知らせる。
 #
@@ -14,9 +15,11 @@ name: Weekly Mutation Tests
 
 on:
   schedule:
-    # 毎週日曜 04:17 JST(土曜 19:17 UTC)。土曜の全体の測定は、遅く始まった回でも、この時刻までに終わる。
-    # 月曜 04:17 JST の回は、日曜の回が Claude の使用量の上限などで失敗したときのやり直しである
-    - cron: '17 19 * * 6,0'
+    # 毎週日曜 07:17 JST(土曜 22:17 UTC)。土曜の全体の測定は、GitHub が遅く始めた回では 19:30 UTC ごろまで続く
+    - cron: '17 22 * * 6'
+    # 月曜 04:17 JST(日曜 19:17 UTC)。日曜の回が、測定の遅れや Claude の使用量の上限で失敗したときのやり直しである。
+    # 月曜 09:17 JST の週次監査が、この回の結果を見る
+    - cron: '17 19 * * 0'
   workflow_dispatch:
 
 permissions: {}

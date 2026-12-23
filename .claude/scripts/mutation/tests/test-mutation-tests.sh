@@ -90,7 +90,7 @@ else if (/\/issues\?/.test(url)) say(load("issues"));
 else if (/\/pulls\?/.test(url)) say(load("findings"));
 else if (/\/git\/ref\//.test(url)) say({ object: { sha: "abc" } });
 else if (args[0] === "api") say({ default_branch: "main" });
-else if (all.startsWith("pr list ")) say(load("prs"));
+else if (all.startsWith("pr list ")) say(load("prs").filter((p) => p.headRefName === after("--head")));
 else if (all.startsWith("run list ")) say(load("runs"));
 else if (all.startsWith("run download ")) {
     const names = fs.readdirSync(artifacts(args[2])).filter((n) => n.startsWith(after("--pattern").replace("*", "")));
@@ -101,7 +101,7 @@ else if (args[1] === "create") {
     const list = load(file);
     const number = (args[0] === "pr" ? 500 : 77) + list.length;
     const labels = args.flatMap((a, i) => (args[i - 1] === "--label" ? [a] : []));
-    list.push({ number, user: bot, state: "open", title: after("--title"), body: fs.readFileSync(after("--body-file"), "utf8"), labels, head: after("--head") });
+    list.push({ number, user: bot, state: "open", title: after("--title"), body: fs.readFileSync(after("--body-file"), "utf8"), labels, headRefName: after("--head"), isCrossRepository: false });
     save(file, list);
     console.log(`https://github.com/o/r/${args[0] === "pr" ? "pull" : "issues"}/${number}`);
 }
@@ -356,10 +356,10 @@ if want "使える測定を選ぶ"; then
     runs 10 9 8 7
     run pick
     expect_eq "結果の欠けた組がある実行は使わない" "$RC $(js 'd.run' <"$W/state.json")" "0 7"
-    printf '[]' >"$GH/comments"
-    past $((WEEK - 1)) '{"run":7}'
+    measured 7 2026-12-25T23:59:59Z
     run pick
-    expect_eq "使った測定より古いものへ戻らず、失敗で終わる" "$RC" 1
+    expect_eq "前の週の測定しか無ければ、使わずに失敗で終わる" "$RC $OUT" "1 "
+    has "理由を示す" "今週の測定が無い" "$ERR"
 fi
 
 if want "選ぶ順と数の上限"; then
@@ -431,23 +431,16 @@ if want "週に1つまでにする"; then
     expect_eq "箇所を選べば進める" "$RC $OUT" "0 go=true"
     hasnt "選んだだけでは GitHub に何も書かない" ' create | close | -F | --input ' "$(cat "$GH/log")"
 
-    pr() { printf '[{"number":9,"state":"%s","createdAt":"%s","headRefName":"%s","isCrossRepository":%s}]' "$1" "$2" "$3" "${4:-false}" >"$GH/prs"; }
-    pr MERGED 2026-12-26T00:00:00Z weekly-mutation-tests/2026-12-26
+    pr() { printf '[{"number":9,"body":"","headRefName":"%s","isCrossRepository":%s}]' "$1" "${2:-false}" >"$GH/prs"; }
+    pr weekly-mutation-tests/2026-12-26
     run pick
     expect_eq "今週の PR があれば、成功で終えて進めない" "$RC $OUT" "0 go=false"
-    pr MERGED 2026-12-25T23:59:59Z weekly-mutation-tests/2026-12-19
+    pr weekly-mutation-tests/2026-12-19
     run pick
-    expect_eq "前の週の PR は数えない" "$RC $OUT" "0 go=true"
-    pr OPEN 2026-12-19T23:59:59Z weekly-mutation-tests/2026-12-19
-    run pick
-    expect_eq "前の週の PR が開いたままなら失敗する" "$RC $OUT" "1 "
-    has "PR の番号を示す" "#9" "$ERR"
-    pr OPEN 2026-12-26T00:00:00Z weekly-mutation-tests/x true
+    expect_eq "前の週の PR があっても進む" "$RC $OUT" "0 go=true"
+    pr weekly-mutation-tests/2026-12-26 true
     run pick
     expect_eq "fork の PR は数えない" "$RC $OUT" "0 go=true"
-    pr OPEN 2026-12-26T00:00:00Z test/other
-    run pick
-    expect_eq "ほかの PR は数えない" "$RC $OUT" "0 go=true"
 
     printf '[]' >"$GH/prs"
     past "$WEEK" '{"run":4}'
@@ -455,7 +448,7 @@ if want "週に1つまでにする"; then
     run pick
     expect_eq "今週の分が終わっていれば、2回目の回は成功で終える" "$RC $OUT" "0 go=false"
     KP_MUTATION_TEST_NOW=2027-01-02T00:00:00Z
-    measured 6
+    measured 6 2027-01-02T00:00:00Z
     run pick
     expect_eq "次の土曜から、次の週になる" "$RC $OUT" "0 go=true"
 fi
@@ -471,6 +464,19 @@ if want "公開できない箇所を成果物に入れない"; then
     hasnt "結果の一覧から外す" "穴|held|$ID2" "$(cat "$W/plan.json")"
     hasnt "使わないテストとアプリのコードを差分に入れない" 'hole|leaked' "$(cat "$WORK/draft.patch")"
     has "残した箇所のテストは差分に入る" "+a > 両方" "$(cat "$WORK/draft.patch")"
+
+    cp "$WORK/held.json" "$WORK/one.json"
+    plan '"kind":"held","reason":"穴の中身"' "$NOT"
+    not_test
+    run seal --patch "$WORK/draft.patch" --held "$WORK/held.json"
+    expect_eq "ほかの行と混ざった箇所は、箇所ごと抜き出す" "$RC $(js 'd.held.map((h) => h.rows.length).join()' <"$WORK/held.json")" "0 2"
+    hasnt "同じ箇所のほかの行も、結果の一覧に残さない" "穴|held|$ID1" "$(cat "$W/plan.json")"
+    hasnt "同じ箇所のテストを差分に入れない" 'a.test.ts|1を超える' "$(cat "$WORK/draft.patch")"
+    has "ほかの箇所のテストは差分に入る" "+b > 否定" "$(cat "$WORK/draft.patch")"
+    plan '"kind":"held","reason":"穴の中身"' "$BOTH"
+    run seal --patch "$WORK/draft.patch" --held "$WORK/held.json"
+    expect_eq "抜き出した箇所のテストが入ったファイルは、ほかの箇所のテストが入っていても差分に入れない" "$RC $(cat "$WORK/draft.patch")" "0 "
+    mv "$WORK/one.json" "$WORK/held.json"
 
     run report-held "$WORK/held.json"
     expect_eq "成功する" "$RC" 0
@@ -572,6 +578,29 @@ if want "足したテストが書き換えで失敗することを確かめる";
     unset KP_MUTATION_TEST_TIMEOUT_MS
 fi
 
+if want "plan.json に無いテストを見つける"; then
+    printf 'old > 前から|src/a.ts|x\n' | put src/a.test.ts
+    picked_two
+    printf 'old > 前から|src/a.ts|x\na > 1を超える|src/a.ts|x > 1 \na > 両方|src/a.ts|&&\n' | put src/a.test.ts
+    not_test
+    plan "$BOTH" "$NOT"
+    one_round
+    expect_eq "もとからあるテストは、行に無くてもよい" "$RC $OUT" "0 problems=false"
+    before=$(cat frontend/src/a.test.ts)
+    echo 'b > 何も見ない|src/a.ts|x' >>frontend/src/b.test.ts
+    run check
+    has "新しいファイルに足した、行に無いテスト" "「b > 何も見ない」が plan.json に無い" "$(problems src/b.test.ts)"
+    expect_eq "ほかのファイルは誤りにしない" "$(problems src/a.test.ts)" ""
+    expect_eq "調べたあとに、テストのファイルを元に戻す" "$(cat frontend/src/a.test.ts)" "$before"
+    not_test
+    echo 'old > 何も見ない|src/a.ts|x' >>frontend/src/a.test.ts
+    run check
+    has "もとからあるファイルに足した、行に無いテスト" "「old > 何も見ない」が plan.json に無い" "$(problems src/a.test.ts)"
+    printf '%s\na > 両方|src/a.ts|x\n' "$before" | put src/a.test.ts
+    run check
+    has "行にあるテストと同じ名前で足したテスト" "同じ名前のテスト「a > 両方」" "$(problems src/a.test.ts)"
+fi
+
 if want "品質チェックの誤りをファイルごとに見つける"; then
     printf 'old > 前から|src/a.ts|x\nexpect(old).toBe(1);\n' | put src/old.test.ts
     picked_two
@@ -638,7 +667,7 @@ if want "PR と記録と不具合の Issue を作る"; then
     expect_eq "成功する" "$RC" 0
     expect_eq "テストのファイルだけを、週のブランチに送る" "$(pushed)" frontend/src/a.test.ts
     pr=$(js 'd[0].body' <"$GH/prs")
-    expect_eq "PR のブランチとラベル" "$(js 'd[0].head + " " + d[0].labels' <"$GH/prs")" "weekly-mutation-tests/2026-12-26 mutation-survivors"
+    expect_eq "PR のブランチとラベル" "$(js 'd[0].headRefName + " " + d[0].labels' <"$GH/prs")" "weekly-mutation-tests/2026-12-26 mutation-survivors"
     # shellcheck disable=SC2016 # バッククォートは Markdown の文字である
     has "足したテストの表" '| `src/a.ts:1` | EqualityOperator | a > 1を超える |' "$pr"
     has "足さなかった理由" '不具合として起票した(#77)' "$pr"
@@ -651,10 +680,22 @@ if want "PR と記録と不具合の Issue を作る"; then
     expect_eq "記録の Issue は閉じておく" "$(js 'd[1].title + " " + d[1].state' <"$GH/issues")" "週1回のテスト足しの記録 closed"
     expect_eq "4週間たつまで、上限を見直す案を出さない" "$(js 'd.length' <"$GH/issues")" 2
 
-    printf '[]' | tee "$GH/comments" >"$GH/prs"
+    count() { echo "$RC $(js 'd.length' <"$GH/prs") $(js 'd.length' <"$GH/issues") $(js 'd.length' <"$GH/comments")"; }
     fresh_tree
     run publish
-    expect_eq "動かし直しても、同じ不具合と記録の Issue を2つ作らない" "$RC $(js 'd.length' <"$GH/issues")" "0 2"
+    expect_eq "終わったあとに動かし直しても、PR も Issue も記録も増えない" "$(count)" "0 1 2 1"
+    printf '[]' >"$GH/comments"
+    fresh_tree
+    run publish
+    expect_eq "記録を書く前に失敗した回を動かし直すと、作った PR の番号で記録だけを書く" "$(count) $(record d.pr)" "0 1 2 1 500"
+    printf '[]' >"$GH/comments"
+    fresh_tree
+    GITHUB_RUN_ID=5550
+    run publish
+    expect_eq "別の実行が今週の PR を作っていれば、何も作らない" "$(count)" "0 1 2 0"
+    KP_MUTATION_TEST_NOW=2027-01-02T00:00:00Z
+    run publish
+    expect_eq "週が替わったあとに動かし直すと、何も作らずに失敗する" "$(count)" "1 1 2 0"
 fi
 
 if want "確かめを通ったファイルだけを PR にする"; then
@@ -668,6 +709,16 @@ if want "確かめを通ったファイルだけを PR にする"; then
     expect_eq "通ったファイルだけを送る" "$RC $(pushed)" "0 frontend/src/a.test.ts"
     hasnt "落としたテストを PR の本文に書かない" 'b > 否定' "$(js 'd[0].body' <"$GH/prs")"
     expect_eq "書けなかった箇所として記録する" "$(record 'd.failed.join() + " " + d.handled.join() + " " + d.counts.failed')" "$ID2 $ID1 1"
+fi
+
+if want "テストを書けなかった箇所の不具合も起票する"; then
+    picked_two
+    printf 'a > 1を超える|src/a.ts|x\n' | put src/a.test.ts
+    plan "$BUG" "$SAME"
+    one_round
+    expect_eq "テストの誤りを見つける" "$RC $OUT" "0 problems=true"
+    run publish
+    expect_eq "不具合を起票し、箇所は書けなかったものとして記録する" "$RC $(js 'd[0].title' <"$GH/issues") $(record 'd.failed.join()')" "0 保存できない $ID1"
 fi
 
 if want "足すテストが無い週"; then

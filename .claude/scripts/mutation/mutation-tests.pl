@@ -295,17 +295,17 @@ sub changed_lines {
     return \%lines;
 }
 
-# すべての組の結果がそろった、いちばん新しい測定を取り出す。backend だけを測れなかった実行は失敗で終わるが、
+# 今週の測定のうち、すべての組の結果がそろった、いちばん新しいものを取り出す。backend だけを測れなかった実行は失敗で終わるが、
 # frontend の結果は使えるので、実行の成否でなく、結果がそろっているかで選ぶ
 sub download_reports {
-    my ($used) = @_;
+    my ($week) = @_;
     my ($shards) = read_file('.github/workflows/mutation-report.yaml') =~ /^\s*STRYKER_SHARDS:\s*'(\d+)'/m
         or die "mutation-report.yaml から組の数を読めない\n";
     my $reports = work_file('reports');
     my $runs = gh_json('run', 'list', '--workflow', 'mutation-report.yaml', '--branch', 'main', '--status', 'completed',
         '--limit', '10', '--json', 'databaseId,headSha,createdAt');
     for my $run (@$runs) {
-        last if $run->{databaseId} <= $used;
+        next if week_of(epoch($run->{createdAt})) != $week;
         my %has = map { $_ => 1 } gh_list("repos/{owner}/{repo}/actions/runs/$run->{databaseId}/artifacts?per_page=100",
             '[.artifacts[] | select(.expired | not) | .name]');
         next if grep { !$has{"stryker-report-$_"} } 1 .. $shards;
@@ -315,23 +315,29 @@ sub download_reports {
         gh_read('run', 'download', $run->{databaseId}, '--pattern', 'stryker-report-*', '--dir', $reports);
         return $run unless grep { !-s "$reports/stryker-report-$_/mutation/mutation.json" } 1 .. $shards;
     }
-    die "まだ使っていない、frontend のコードをすべて測り終えた測定が無い\n";
+    die "frontend のコードをすべて測り終えた、今週の測定が無い\n";
 }
+
+sub week_branch { return BRANCH . week_date($_[0]) }
+
+# ラベルを付ける前に失敗した PR も見つけるように、ラベルではなく、週ごとに1つに決まるブランチの名前で探す
+sub week_pr {
+    my ($pr) = grep { !$_->{isCrossRepository} }
+        @{ gh_json('pr', 'list', '--state', 'all', '--head', week_branch($_[0]), '--json', 'number,body,isCrossRepository') };
+    return $pr;
+}
+
+sub run_url { return needed_env('GITHUB_SERVER_URL') . '/' . needed_env('GITHUB_REPOSITORY') . '/actions/runs/' . needed_env('GITHUB_RUN_ID') }
 
 sub cmd_pick {
     my $week = week_of(now());
     my $stop = sub { print STDERR "mutation-tests.pl: $_[0]\n"; print "go=false\n" };
     my @records = records(record_issue(0));
     return $stop->('今週のテスト足しは終わっている') if grep { $_->{week} == $week } @records;
-    my @prs = grep { !$_->{isCrossRepository} && index($_->{headRefName}, BRANCH) == 0 }
-        @{ gh_json('pr', 'list', '--state', 'all', '--label', LABEL, '--limit', '100', '--json', 'number,state,createdAt,headRefName,isCrossRepository') };
-    my ($pr) = grep { week_of(epoch($_->{createdAt})) == $week } @prs;
+    my $pr = week_pr($week);
     return $stop->("今週のテストを足す PR は、すでに作られている(#$pr->{number})") if $pr;
-    my ($open) = grep { $_->{state} eq 'OPEN' } @prs;
-    die "前の週のテストを足す PR が、マージされずに開いたままである(#$open->{number})。マージするか閉じるまで、次の PR を作らない\n" if $open;
 
-    my ($used) = sort { $b <=> $a } 0, map { $_->{run} } @records;
-    my $run = download_reports($used);
+    my $run = download_reports($week);
     my %failed;
     $failed{$_}++ for map { @{ $_->{failed} } } @records;
     my %handled = map { $_ => 1 } (map { @{ $_->{handled} } } @records), grep { $failed{$_} >= GIVE_UP } keys %failed;
@@ -380,6 +386,7 @@ sub cmd_seal {
     die "plan.json の rows が並びでない\n" unless ref $plan->{rows} eq 'ARRAY';
     my $picked = read_json(work_file('picked.json'));
     my (%spots, %rows, @held, @kept, $used);
+    my $files_of = sub { return map { 'frontend/' . ($_->{file} // '') => 1 } grep { ($_->{kind} // '') eq 'test' } @_ };
     $spots{ $_->{id} } = $_ for @{ $picked->{spots} };
     for my $r (grep { ref eq 'HASH' && defined $_->{id} && $spots{ $_->{id} } } @{ $plan->{rows} }) {
         my %r = map { $_ => "$r->{$_}" } grep { defined $r->{$_} && !ref $r->{$_} } qw(id mutant kind file name title reason);
@@ -392,7 +399,9 @@ sub cmd_seal {
         push @kept, @rows;
     }
     die 'Claude が、1回に扱う箇所の上限(' . LIMIT . ")を超えて扱った\n" if ($used // 0) > LIMIT;
-    my %files = map { 'frontend/' . ($_->{file} // '') => 1 } grep { ($_->{kind} // '') eq 'test' } @kept;
+    my %files = $files_of->(@kept);
+    # 公開できない箇所のためのテストが入ったファイルは、ほかの箇所のテストが入っていても出さない
+    delete @files{ keys %{ { $files_of->(map { @{ $_->{rows} } } @held) } } };
     write_patch($o->{patch}, grep { $files{$_} && $_ =~ $TEST_FILE } changed_files());
     my $kept = $JSON->encode({ rows => \@kept });
     die "Claude の書いたものに、鍵の形の文字列がある\n" if ("$kept " . read_file($o->{patch})) =~ /sk-ant-/;
@@ -510,22 +519,66 @@ sub escape_hatch {
     return $rc ? "検査を外す書き方を足したか、もとからあるアサーションを変えている\n" . tail($out, 20) : ();
 }
 
-sub run_vitest {
-    my ($problem, @files) = @_;
+sub test_name { return join ' > ', @{ $_[0]{ancestorTitles} }, $_[0]{title} }
+
+# テストを流し、ファイルごとの報告を返す
+sub vitest {
+    my ($files, @options) = @_;
     my $report = work_file('vitest.json');
     unlink $report;
-    my ($rc, $out) = try_command('frontend', 'pnpm', 'exec', 'vitest', 'run', '--reporter=json', '--outputFile=' . WORK . '/vitest.json', @files);
+    my ($rc, $out) = try_command('frontend', 'pnpm', 'exec', 'vitest', 'run', '--reporter=json', '--outputFile=' . WORK . '/vitest.json', @options, @$files);
     die "テストを動かせない\n" . tail($out, 40) . "\n" unless -s $report;
     my %seen;
     for my $t (@{ read_json($report)->{testResults} }) {
-        my ($file) = grep { substr($t->{name}, -length($_) - 1) eq "/$_" } @files or next;
-        $seen{$file} = 1;
+        my ($file) = grep { substr($t->{name}, -length($_) - 1) eq "/$_" } @$files or next;
+        $seen{$file} = $t;
+    }
+    return \%seen;
+}
+
+# main にあるテストの名前の数。{ <ファイル> => { <名前> => <数> } }
+sub old_names {
+    my (@files) = @_;
+    my %in_head = map { $_ => 1 } split /\0/, git_text('ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', map { "frontend/$_" } @files);
+    my @old = grep { $in_head{"frontend/$_"} } @files or return {};
+    my %now = map { $_ => read_file("frontend/$_") } @old;
+    write_file("frontend/$_", command('git', 'cat-file', 'blob', "HEAD:frontend/$_")) for @old;
+    # どの名前にも当たらない条件を渡し、テストを動かさずに名前だけを読む
+    my $seen = eval { vitest(\@old, '-t', '(?!)') };
+    my $why = $@;
+    write_file("frontend/$_", $now{$_}) for @old;
+    die $why unless $seen;
+    my %names;
+    for my $f (@old) { $names{$f}{ test_name($_) }++ for @{ ($seen->{$f} // {})->{assertionResults} // [] } }
+    return \%names;
+}
+
+# plan.json に無いテストは、書き換えで失敗するかを確かめていないので、PR に入れない
+sub unlisted_tests {
+    my ($problem, $seen, $listed, @files) = @_;
+    my $old = old_names(@files);
+    for my $f (@files) {
+        my %now;
+        $now{ test_name($_) }++ for @{ ($seen->{$f} // {})->{assertionResults} // [] };
+        for my $n (sort grep { $now{$_} > ($old->{$f}{$_} // 0) } keys %now) {
+            $problem->($f, "足したテスト「$n」が plan.json に無い。書き換えに気づくテストなら行に書き、そうでなければ消す") unless $listed->{$f}{$n};
+            $problem->($f, "同じ名前のテスト「$n」が2つ以上ある。足したテストの名前を変える") if $now{$n} > 1;
+        }
+    }
+}
+
+sub run_vitest {
+    my ($problem, @files) = @_;
+    my $seen = vitest(\@files);
+    for my $file (sort keys %$seen) {
+        my $t = $seen->{$file};
         my @failed = grep { $_->{status} ne 'passed' } @{ $t->{assertionResults} };
         next if $t->{status} eq 'passed' && !@failed;
         $problem->($file, join "\n", 'テストが通らない', tail($t->{message} // '', 20),
-            map { join(' > ', @{ $_->{ancestorTitles} }, $_->{title}) . "\n" . join("\n", (split /\n/, $_->{failureMessages}[0] // '')[0 .. 14] ) } @failed);
+            map { test_name($_) . "\n" . join("\n", (split /\n/, $_->{failureMessages}[0] // '')[0 .. 14] ) } @failed);
     }
-    $problem->($_, 'テストのファイルが動かない') for grep { !$seen{$_} } @files;
+    $problem->($_, 'テストのファイルが動かない') for grep { !$seen->{$_} } @files;
+    return $seen;
 }
 
 sub cmd_check {
@@ -551,7 +604,11 @@ sub cmd_check {
         $problem->($f, "lint の誤り\n" . tail($out, 40)) if $rc;
         $problem->($f, $_) for escape_hatch($f);
     }
-    run_vitest($problem, @files) if @files;
+    if (@files) {
+        my %listed;
+        $listed{ $_->{file} }{ $_->{name} } = 1 for grep { $_->{kind} eq 'test' } map { @$_ } values %rows;
+        unlisted_tests($problem, run_vitest($problem, @files), \%listed, @files);
+    }
 
     my @tests = grep { $_->{kind} eq 'test' && !$by_spot->{ $_->{id} } } map { @$_ } values %rows;
     if (@tests) {
@@ -587,7 +644,7 @@ sub file_bug {
 # 確かめを通ったファイルだけを main の上のコミットにし、PR を作る
 sub open_pr {
     my ($state, $body, @files) = @_;
-    my $date = week_date($state->{week});
+    my ($date, $branch) = (week_date($state->{week}), week_branch($state->{week}));
     command('git', 'apply', '--index', '--binary', (map { "--include=frontend/$_" } @files), work_file('tests.patch'));
     my $title = "test: 変異テストで見つけた、壊れても気づけない箇所のテストを足す($date の週)";
     my $message = body_file("$title\n\nChanges:\n- 全体の変異テストの結果から選んだ箇所のテストを足す\n\n"
@@ -597,9 +654,9 @@ sub open_pr {
     # GITHUB_TOKEN で作った PR では、CI が動かない
     local $ENV{GH_TOKEN} = needed_env('APP_TOKEN');
     command('git', '-c', 'core.hooksPath=/dev/null', '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
-        'push', '--quiet', 'origin', "+$commit:refs/heads/" . BRANCH . $date);
+        'push', '--quiet', 'origin', "+$commit:refs/heads/$branch");
     my $file = body_file($body);
-    return created('pr', '--base', 'main', '--head', BRANCH . $date, '--title', $title, '--body-file', $file->filename, '--label', LABEL);
+    return created('pr', '--base', 'main', '--head', $branch, '--title', $title, '--body-file', $file->filename, '--label', LABEL);
 }
 
 sub pr_body {
@@ -608,11 +665,18 @@ sub pr_body {
         . "## 足したテスト\n\n箇所を1つずつ書き換え、次のテストが失敗することを確かめました。\n\n"
         . "| 書き換えた箇所 | 書き換えの種類 | 失敗したテスト |\n|---|---|---|\n" . join('', @$tests);
     $text .= "\n## テストを足さなかった変異\n\n" . join('', @$none) if @$none;
-    return $text . "\n実行の記録: " . needed_env('GITHUB_SERVER_URL') . '/' . needed_env('GITHUB_REPOSITORY') . '/actions/runs/' . needed_env('GITHUB_RUN_ID') . "\n";
+    return $text . "\n実行の記録: " . run_url() . "\n";
 }
 
 sub cmd_publish {
     my $state = read_json(work_file('state.json'));
+    # 失敗したジョブだけの動かし直しは pick を通らないので、週に1つまでであることを、ここでも確かめる
+    die "箇所を選んだ週が終わっている。ワークフローを始めから動かす\n" if week_of(now()) != $state->{week};
+    my $made = week_pr($state->{week});
+    if ((grep { $_->{week} == $state->{week} } records(record_issue(0))) || ($made && $made->{body} !~ m{\Q${\ run_url()}\E(?!\d)})) {
+        print STDERR "今週のテスト足しは、すでに終わっているか、別の実行が PR を作っている\n";
+        return;
+    }
     my $verdict = read_json(work_file('verdict.json'));
     my @spots = @{ read_json(work_file('picked.json'))->{spots} };
     my %rows;
@@ -627,13 +691,14 @@ sub cmd_publish {
     for my $s (@spots) {
         my @rows = @{ $rows{ $s->{id} } // [] } or next;
         my %mutants = map { $_->{n} => $_->{mutator} } @{ $s->{mutants} };
+        # 同じ箇所のほかの書き換えのテストを書けなかったときも、見つけた不具合は知らせる
+        my @bug = grep { $_->{kind} eq 'bug' && ($_->{title} // '') =~ /\S/ && ($_->{reason} // '') =~ /\S/ } @rows;
+        my $issue = @bug ? file_bug(\%bugs, $s, @bug) : undef;
         if ($verdict->{spots}{ $s->{id} } || grep { $_->{kind} eq 'test' && !$good{ $_->{file} } } @rows) {
             $counts{failed}++;
             push @failed, $s->{id};
             next;
         }
-        my @bug = grep { $_->{kind} eq 'bug' } @rows;
-        my $issue = @bug ? file_bug(\%bugs, $s, @bug) : undef;
         my %k = map { $_->{kind} => 1 } @rows;
         my ($kind) = grep { $k{$_} } qw(test bug same look);
         $counts{$kind}++;
@@ -646,7 +711,7 @@ sub cmd_publish {
     }
     die "Claude が、どの箇所の結果も書かなかった\n" unless @handled || @failed;
     my %used = map { $_->{file} => 1 } grep { $_->{kind} eq 'test' } map { @{ $rows{$_} } } @handled;
-    my $pr = @tests ? open_pr($state, pr_body(\@tests, \@none), sort keys %used) : undef;
+    my $pr = $made ? $made->{number} : @tests ? open_pr($state, pr_body(\@tests, \@none), sort keys %used) : undef;
 
     my $issue = record_issue(1);
     my $r = { %$state, counts => \%counts, handled => \@handled, failed => \@failed, ($pr ? (pr => $pr) : ()) };
