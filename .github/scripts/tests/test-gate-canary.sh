@@ -169,11 +169,19 @@ echo y >.claude/skills/x.md
 git add -A
 git commit -q -m gate
 GATE=$(git rev-parse HEAD)
+git switch -q -c japanese "$APP"
+mkdir -p .claude/skills
+echo y >.claude/skills/手順.md
+git add -A
+git commit -q -m japanese
+JAPANESE=$(git rev-parse HEAD)
 verdicts
 run state "$APP"
 expect "仕組みを変えない PR は、判定が無くても 0" 0 "変えていません"
 run state "$GATE"
 expect "仕組みを変える PR は、判定が無ければ 1" 1 "所有者の承認が要ります"
+run state "$JAPANESE"
+expect "日本語の名前のファイルだけを足す PR も、判定が無ければ 1" 1 "所有者の承認が要ります"
 # 使い方: state_case <場合の名前> <終了コード> <verdicts の引数>...
 state_case() {
     local name="$1" code="$2"
@@ -247,7 +255,7 @@ edit pulls_1 '.head.sha = "new"'
 refresh_case "新しいコミットが積まれた PR は動かし直さない" failure 0 ""
 pull .github/x.sh completed success
 touch "$API/fail_actions_runs_10_rerun"
-refresh_case "動かし直せない PR があれば 1" failure 1 "actions_runs_10_rerun "
+refresh_case "3回試しても動かし直せない PR があれば 1" failure 1 "actions_runs_10_rerun actions_runs_10_rerun actions_runs_10_rerun "
 verdicts 900:in_progress::1:success 800:completed:success:1:success
 pull .github/x.sh completed failure
 refresh_case "合格が続いているときは動かし直さない" success 0 ""

@@ -6,7 +6,7 @@ name: Gate Canary
 # なければ、.github/ か .claude/ を変える PR を、所有者が承認するまで不合格にする。judge には、ほかの理由で
 # 落ちる手順を足さない。
 #
-# スキルとフックだけの変更では動かさない。必須の検査は、スキルとフックを読まずに合否を決めるためである。
+# スキルとフックだけの変更では動かさない。わざと間違えた PR の合否は、スキルとフックの中身では変わらないためである。
 
 on:
   push:
@@ -17,21 +17,54 @@ on:
       - '!.github/ISSUE_TEMPLATE/**'
       - '.claude/agents/vuln-reviewer.md'
       - '.claude/scripts/ci-tool-signature/**'
+      # CODEOWNERS に並べた設定のファイルは、同じ形でここにも並べる。漏れは test-gate-canary-create.sh が見つける
       - '.gitleaksignore'
       - '.gitleaks.toml'
-      - 'frontend/package.json'
-      - 'frontend/.oxlintrc.json*'
-      - 'frontend/oxlint.config.*'
+      - 'frontend/.oxlintrc.json'
+      - 'frontend/.oxlintrc.jsonc'
+      - 'frontend/**/.oxlintrc.json'
+      - 'frontend/**/.oxlintrc.jsonc'
+      - 'frontend/oxlint.config.ts'
+      - 'frontend/oxlint.config.mts'
+      - 'frontend/**/oxlint.config.ts'
+      - 'frontend/**/oxlint.config.mts'
       - 'frontend/.eslintignore'
       - 'frontend/vite.config.*'
-      - 'frontend/vitest.*'
+      - 'frontend/vitest.config.*'
+      - 'frontend/vitest.workspace.*'
       - 'frontend/playwright.config.*'
       - 'frontend/tsconfig*.json'
+      - 'frontend/**/tsconfig*.json'
+      - 'frontend/.oxfmtrc.json'
+      - 'frontend/.oxfmtrc.jsonc'
+      - 'frontend/**/.oxfmtrc.json'
+      - 'frontend/**/.oxfmtrc.jsonc'
+      - 'frontend/oxfmt.config.ts'
+      - 'frontend/oxfmt.config.mts'
+      - 'frontend/**/oxfmt.config.ts'
+      - 'frontend/**/oxfmt.config.mts'
+      - 'frontend/.prettierignore'
+      - '.editorconfig'
+      - 'frontend/.editorconfig'
+      - 'frontend/**/.editorconfig'
+      - 'frontend/stryker.conf*'
+      - 'frontend/.stryker.conf*'
+      - 'frontend/orval.config.*'
       - 'backend/Makefile'
       - 'backend/.golangci.yml'
       - 'backend/.testcoverage.yml'
-      - 'terraform/.checkov.*'
+      - 'backend/.gremlins.yaml'
+      - 'backend/api/oapi-codegen.yaml'
+      - 'backend/sqlc.yaml'
+      - 'terraform/.checkov.baseline'
+      - 'terraform/.checkov.yaml'
+      - 'terraform/**/.checkov.yaml'
+      - 'terraform/.checkov.yml'
+      - 'terraform/**/.checkov.yml'
       - 'terraform/.tflint.hcl'
+      - 'terraform/**/.tflint.hcl'
+      # 依存の版だけの変更を承認の対象から外すため、CODEOWNERS に載っていない設定のファイル
+      - 'frontend/package.json'
       - 'docker/terraform/Dockerfile'
   workflow_dispatch:
 
@@ -135,7 +168,8 @@ jobs:
   refresh:
     name: refresh
     needs: judge
-    if: github.ref == 'refs/heads/main' && !cancelled()
+    # 人が実行を取り消したときも動かす。動かさないと、前の判定で合格した PR がそのままマージされる
+    if: github.ref == 'refs/heads/main' && always()
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

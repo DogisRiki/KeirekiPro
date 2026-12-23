@@ -141,7 +141,8 @@ last_verdict() {
 state() {
     local base files
     base=$(git merge-base origin/main "$1") || die "main との分かれ目を読めません"
-    files=$(git diff --no-renames --name-only "$base" "$1") || die "PR が変えたファイルを読めません"
+    # -z を付けないと、git は日本語の名前を引用符で囲んで出し、GUARDED に当たらなくなる
+    files=$(git diff --no-renames --name-only -z "$base" "$1" | tr '\0' '\n') || die "PR が変えたファイルを読めません"
     if ! grep -qE "$GUARDED" <<<"$files"; then
         echo "検査の仕組みを変えていません。"
         return 0
@@ -185,7 +186,7 @@ rerun_guard() {
 }
 
 refresh() {
-    local keep=failure prs number sha files bad=0
+    local keep=failure prs number sha files try bad=0
     if [ "$1" = success ]; then
         keep=success
         if [ "${GITHUB_RUN_ATTEMPT:?}" = 1 ]; then
@@ -207,7 +208,10 @@ refresh() {
         if files=$(gh api "repos/${REPO}/pulls/${number}/files?per_page=100" --paginate --slurp |
             jq -r '.[][] | .filename, (.previous_filename // empty)'); then
             grep -qE "$GUARDED" <<<"$files" || continue
-            rerun_guard "$number" "$sha" "$keep" && continue
+            for try in 1 2 3; do
+                rerun_guard "$number" "$sha" "$keep" && continue 2
+                [ "$try" = 3 ] || sleep "$INTERVAL"
+            done
         fi
         echo "::error::PR #${number} の gate-guard を動かし直せませんでした。"
         bad=1

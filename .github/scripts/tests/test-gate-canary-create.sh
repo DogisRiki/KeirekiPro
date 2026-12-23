@@ -91,6 +91,13 @@ missing=$(jq -r '.checks[].step' "$LIST" | while IFS= read -r step; do
     grep -qF -- "name: $step" "$ROOT"/.github/workflows/*.yaml || echo "$step"
 done)
 expect_eq "落ちるはずの手順の名前が、ワークフローにある" "$missing" ""
+# .claude/ の大半と DB のマイグレーションは、わざと間違えた PR の合否を変えないので、流すきっかけに入れていない
+owned=$(sed -n 's|^/\([^ ]*\) .*|\1|p' "$ROOT/.github/CODEOWNERS" | grep -vE '^(\.github/.*|\.claude/|backend/db/migrations/)$')
+missing=$(while IFS= read -r path; do
+    grep -qxF -- "      - '$path'" "$ROOT/.github/workflows/gate-canary.yaml" || echo "$path"
+done <<<"$owned")
+if grep -qxF backend/Makefile <<<"$owned"; then ok "CODEOWNERS から設定のファイルを読める"; else ng "CODEOWNERS から設定のファイルを読める"; fi
+expect_eq "CODEOWNERS の設定のファイルが、どれもわざと間違えた PR を流すきっかけに入っている" "$missing" ""
 
 echo "今のファイルに間違いを入れられる:"
 fresh_all
