@@ -37,7 +37,7 @@ use Digest::SHA ();
 
 # 抜き出し方を変えたら、より大きい整数に上げる。.pos の版の番号がこれより小さい記録の鍵は、最初から読み直す
 # 過去の行の結果が変わらない変え方(履歴が足されてから効く line_branch の読み替えなど)では上げない
-use constant EXTRACT_VERSION => 5;
+use constant EXTRACT_VERSION => 6;
 
 my $JSON = JSON::PP->new->utf8->canonical;
 
@@ -69,6 +69,8 @@ my %READ_CMDS = map { $_ => 1 } qw(cat head tail sed nl less more);
 my ($WAIT_CATS, $STAGE_MARKS);
 # 外の作業フォルダを開いた履歴(gate_records の値)。run_all と hook_event が読む
 my $GATE = [];
+# 会話の行の cwd ごとの、その作業フォルダから開いた外の作業フォルダ(gates_of の値)
+my %GATES_OF;
 
 # --jobs で同時に動かす子の数の上限。裏で読み直している間も、ほかの会話のフックが時間の上限に届かないように小さくしてある
 use constant MAX_JOBS => 4;
@@ -749,7 +751,7 @@ sub trim_partial {
 # そのときの gitBranch は、抜き出した記録の最後の branch の行ではなく、読み直す位置の直前の値でなければならない
 sub read_state {
     my ($exf, $path, $offset) = @_;
-    my $st = { ids => {}, rows => {}, branch => branch_before($path, $offset) };
+    my $st = { ids => {}, rows => {}, branch => branch_before($path, $offset), gate => gate_before($path, $offset) };
     open(my $fh, '<:raw', $exf) or return $st;
     while (my $l = <$fh>) {
         (my $enc = $l) =~ s/\n\z//;
@@ -768,6 +770,14 @@ sub branch_before {
     return scan_back($path, $offset, '"gitBranch"', sub { line_branch($_[0]) });
 }
 
+# 会話の記録の $offset より前の行のうち、cwd と時刻を持つ最後の行の外の作業フォルダ(line_gate の値)。無ければ undef
+sub gate_before {
+    my ($path, $offset) = @_;
+    return undef unless @$GATE;
+    my $found = scan_back($path, $offset, '"cwd"', sub { my @g = line_gate($_[0]); return @g ? \@g : undef });
+    return $found ? $found->[0] : undef;
+}
+
 # 会話の記録の1行のブランチ。gitBranch が無ければ undef
 # 会話の設定とフックを変えている間、会話の作業フォルダはブランチを取り出していないので、gitBranch は HEAD になる。
 # そのままでは、会話をクリアしたあとの行がどの Issue にも入らない。そこで、その作業フォルダから、行の時刻までに開いた
@@ -777,23 +787,34 @@ sub line_branch {
     my ($d) = @_;
     my $br = $d->{gitBranch};
     return undef unless defined $br && !ref $br && length $br;
-    return $br unless $br eq 'HEAD' && @$GATE && defined $d->{cwd} && !ref $d->{cwd};
-    my $ts = iso_ts($d->{timestamp});
-    return $br unless defined $ts;
-    my $cwd = norm_path($d->{cwd});
-    my %newer;
-    for my $g (@$GATE) {
-        next unless $g->{ts} <= $ts;
-        my $taken = $newer{ $g->{branch} }++;
-        next unless under_base($cwd, $g->{origin});
-        # 本体の作業フォルダの下には、ほかの worktree もある
-        next if index($cwd, "$g->{origin}/.claude/worktrees/") == 0;
-        return $taken ? $br : $g->{branch};
-    }
-    return $br;
+    return $br unless $br eq 'HEAD';
+    my ($g) = line_gate($d);
+    return $g ? $g->{branch} : $br;
 }
 
-# gate-work.sh の履歴の、読める行の branch・origin(会話の作業フォルダ)・ts(開いた時刻)を、新しい順に返す
+# 会話の記録の1行の作業フォルダから、行の時刻までに開いた外の作業フォルダのうち、最も新しいもの(gate_records の要素)。
+# 当たるものが無いときと、行の時刻までに別の会話の作業フォルダが引き継いだときは undef。行に cwd か時刻が無ければ空の配列を返す
+sub line_gate {
+    my ($d) = @_;
+    return () unless @$GATE && defined $d->{cwd} && !ref $d->{cwd};
+    my $ts = iso_ts($d->{timestamp});
+    return () unless defined $ts;
+    for my $g (@{ $GATES_OF{ $d->{cwd} } ||= gates_of(norm_path($d->{cwd})) }) {
+        next unless $g->{ts} <= $ts;
+        return defined $g->{taken} && $g->{taken} <= $ts ? undef : $g;
+    }
+    return undef;
+}
+
+# 作業フォルダ $cwd から開いた外の作業フォルダを、新しい順に返す
+sub gates_of {
+    my ($cwd) = @_;
+    # 本体の作業フォルダの下には、ほかの worktree もある
+    return [ grep { under_base($cwd, $_->{origin}) && index($cwd, "$_->{origin}/.claude/worktrees/") != 0 } @$GATE ];
+}
+
+# gate-work.sh の履歴の、読める行の branch・origin(会話の作業フォルダ)・ts(開いた時刻)・taken(同じブランチの次の行の時刻。
+# 無ければ undef)を、新しい順に返す
 sub gate_records {
     my ($common) = @_;
     open(my $fh, '<:raw', "$common/keirekipro-gate-work/history.jsonl") or return [];
@@ -807,7 +828,13 @@ sub gate_records {
     }
     close $fh;
     # 同じ秒に書いた行は、あとから足した行を先にする
-    return [ map { $g[$_] } sort { $g[$b]{ts} <=> $g[$a]{ts} || $b <=> $a } 0 .. $#g ];
+    @g = map { $g[$_] } sort { $g[$b]{ts} <=> $g[$a]{ts} || $b <=> $a } 0 .. $#g;
+    my %next;
+    for my $g (@g) {
+        $g->{taken} = $next{ $g->{branch} };
+        $next{ $g->{branch} } = $g->{ts};
+    }
+    return \@g;
 }
 
 # 結果が届いた道具の呼び出しを、会話の記録の読み始めた位置より前の行から探す
@@ -861,6 +888,13 @@ sub extract_line {
     my ($d, $st) = @_;
     my @rows;
     my $ts = iso_ts($d->{timestamp});
+    # 会話の作業フォルダがほかのブランチを取り出したまま外の作業フォルダを開くと、gitBranch は変わらない。
+    # report.pl が、開く直前のブランチと比べられるように、branch の行より先に書く
+    my @gate = line_gate($d);
+    if (@gate && ($gate[0] // 0) != ($st->{gate} // 0)) {
+        $st->{gate} = $gate[0];
+        push @rows, { k => 'gate', ts => $ts, name => $gate[0] && $gate[0]{branch}, at => $gate[0] && $gate[0]{ts} };
+    }
     my $br = line_branch($d);
     if (defined $br && (!defined $st->{branch} || $st->{branch} ne $br)) {
         $st->{branch} = $br;

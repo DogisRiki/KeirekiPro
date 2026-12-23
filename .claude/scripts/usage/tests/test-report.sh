@@ -287,6 +287,45 @@ run 601
 check "gh で親を読めないと、集計を作らずに 1 で終わる" "$RC" "1"
 rm -f "$FAKE_GH_DIR/fail"
 
+echo "== 会話の作業フォルダが別のブランチを取り出したまま、外の作業フォルダで実装した Issue"
+# #921 の PR は 1790100000 に、外の作業フォルダで実装した #922 の PR は 1790200000 にマージされた
+newrepo
+commit 2026-09-01T00:00:00Z "$CFGPATH={}"
+newgh gate
+mkdb 'prs => [
+    pr(21, "MERGED", "Closes #921\n", "feat/before", "2026-09-22T18:00:00Z", "'"$SHA"'"),
+    pr(22, "MERGED", "Closes #922\n", "feat/gated", "2026-09-23T21:46:40Z", "'"$SHA"'"),
+    pr(23, "MERGED", "Closes #923\n", "feat/next", "2026-09-24T21:46:40Z", "'"$SHA"'") ],
+  issues => [ iss(921), iss(922), iss(923) ]'
+newstate
+GATED='"name":"feat/gated","at":1790110000'
+# g1: #921 を受け持って出荷し、同じブランチのまま #922 の外の作業フォルダを開き、マージのあとに #923 のブランチへ移る
+rec g1 '{"k":"meta","session":"g1"}' '{"k":"recv","ts":1790000000,"how":"claim","issue":921,"branch":"feat/before"}' \
+    '{"k":"branch","ts":1790000001,"name":"feat/before"}' '{"k":"msg","ts":1790000100,"id":"b1"}' \
+    '{"k":"msg","ts":1790109900,"id":"b2"}' \
+    '{"k":"gate","ts":1790110010,'"$GATED"'}' '{"k":"msg","ts":1790110100,"id":"g1"}' \
+    '{"k":"branch","ts":1790120000,"name":"feat/next"}' '{"k":"msg","ts":1790120100,"id":"nx"}' \
+    '{"k":"branch","ts":1790130000,"name":"feat/before"}' '{"k":"msg","ts":1790130100,"id":"g2"}' \
+    '{"k":"msg","ts":1790200100,"id":"late"}'
+# 補助役は、本体の会話が開いたあとに始まる
+rec g1.agent-a '{"k":"meta","session":"g1","agent_id":"a"}' '{"k":"gate","ts":1790110200,'"$GATED"'}' \
+    '{"k":"branch","ts":1790110200,"name":"feat/before"}' '{"k":"msg","ts":1790110300,"id":"ga"}'
+# g2: 外の作業フォルダを開いたあとに、同じ作業フォルダの #923 のブランチで始まった会話
+rec g2 '{"k":"gate","ts":1790140000,'"$GATED"'}' '{"k":"branch","ts":1790140000,"name":"feat/next"}' '{"k":"msg","ts":1790140100,"id":"o1"}'
+check "外の作業フォルダを開いてからマージまでの、本体の会話と補助役の行が、その Issue に入る" "$(issue_ids 922)" "g1,g2,ga/0/g1,g1.agent-a"
+check "取り出したままのブランチの Issue に、外の作業フォルダでの作業が入らない" "$(issue_ids 921)" "b1/0/g1"
+check "会話の作業フォルダが次の Issue のブランチへ移ると、行は次の Issue に入る" "$(issue_ids 923)" "nx,o1/0/g1"
+run 922
+check "開始日が、外の作業フォルダで最初に動いた日になり、gate の行を作業時間に数えない" \
+    "$RC/$(rj 'R("start_date")')/$(rj 'R("totals","tokens") // "null"')" "0/2026-09-23/0"
+# g3: #922 の期間に、外の作業フォルダを開いた会話が #921 のブランチの期間内でも動く
+newstate
+rec g3 '{"k":"branch","ts":1790000001,"name":"feat/before"}' '{"k":"msg","ts":1790000100,"id":"c1"}' \
+    '{"k":"gate","ts":1790050010,"name":"feat/gated","at":1790050000}' '{"k":"msg","ts":1790050100,"id":"c2"}' \
+    '{"k":"gate","ts":1790060000,"name":null,"at":null}' '{"k":"msg","ts":1790060100,"id":"c3"}'
+check "取り出したままのブランチの Issue の期間のうちでも、外の作業フォルダを開いている間の行は、外の作業フォルダの Issue だけに入る" \
+    "$(issue_ids 921)|$(issue_ids 922)" "c1,c3/0/|c2/0/"
+
 echo "== 作業時間"
 # 時刻は T0 からの秒数で書く。会話ごとに、受け持ちの出来事で Issue を決める
 T0=1790000000

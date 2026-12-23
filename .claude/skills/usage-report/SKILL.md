@@ -15,7 +15,7 @@ allowed-tools: Read, Write, Bash, Grep
 - Claude は、このスキルのコマンドを、そのセッションの作業フォルダの最上位で、1つずつ打つ。下の手順の `usage.sh` は `bash .claude/scripts/usage/usage.sh` を、`gate-work.sh` は `bash .claude/scripts/gate-work/gate-work.sh` を指す。
 - コマンドの `<ID>` は、この会話の ID である。Claude は、会話の始めに SessionStart のフックが渡した `[parallel] このセッションのID: <ID>` の文から、ID を取る。文が見つからなければ、Claude は、`--session <ID>` を付けずに呼ぶ。
 - コマンドの `<N>` は、集計する Issue の番号である。
-- `usage.sh` は、成功したときに 0 で、何もしなかったときに 2 で、失敗したときに 1 で終わる。失敗したときは、`usage.sh` が標準エラーに理由を日本語の1文で出す。Claude は、会話の相手に書く文に、終了コードの数を書かず、何が起きたかを書く。
+- `usage.sh` は、成功したときに 0 で、何もしなかったときに 2 で、失敗したときに 1 で終わる。失敗したときと、この PC に作業の記録が無くて集計を作れなかったときは、`usage.sh` が標準エラーに理由を日本語の1文で出す。Claude は、会話の相手に書く文に、終了コードの数を書かず、何が起きたかを書く。
 
 ## いつ使うか
 
@@ -43,7 +43,7 @@ Claude は、会話の相手に、このリポジトリの所有者かどうか�
 ## 集計を出す手順
 
 1. Claude は、`usage.sh draft <N> --session <ID>` を、Bash の `run_in_background` で動かす。Claude は、`usage.sh draft` の終わりを待たずに、会話の相手の依頼に答える。`usage.sh draft` が終わると、Claude は呼び戻される。Claude は、呼び戻されたら、会話の相手の依頼の作業の区切りで、出力のファイルと終了コードを読み、次のとおりに進む。下書きを作ってから60分を過ぎると `usage.sh publish` が集計を出さないので、Claude は、呼び戻されてから60分の中に、下の3まで進める。
-   - 2 で終わったときは、Claude は、Issue #<N> の集計を作らなかったことを、会話の相手に1文で書いて、この手順を終える。集計を出し済みの Issue でも、`usage.sh draft` は 2 で終わる。そのときは、`usage.sh draft` が一覧の行と案の索引も確かめて書き足しているので、Claude はほかに何もしない。
+   - 2 で終わったときは、Claude は、Issue #<N> の集計を作らなかったことを、会話の相手に1文で書いて、この手順を終える。標準エラーに理由が出たときは、Claude は、その理由も同じ文に書く。集計を出し済みの Issue でも、`usage.sh draft` は 2 で終わる。そのときは、`usage.sh draft` が一覧の行と案の索引も確かめて書き足しているので、Claude はほかに何もしない。
    - 1 で終わったときは、Claude は、下の5に進む。
    - 0 で終わったときは、`usage.sh draft` が、`{"draft":<下書きの場所>,"compare":{...},"unknown":{...}}` の1行を出す。Claude は、2に進む。
 2. Claude は、下書きの場所の `report.md` と `compare.json` を読み、下の「所見の決まり」のとおりに、所見のファイルを scratchpad に書く。

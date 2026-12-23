@@ -369,6 +369,19 @@ check "続きの HEAD の行でも、外の作業フォルダのブランチを1
 headline s-head "$REPO" 24:00
 run_all
 check "読み直した位置の直前が HEAD の行のとき、同じブランチの行を足さない" "$(kcount "$H" branch)" "5"
+check "開いた外の作業フォルダが変わるたびに、gate の行を branch の行より先に1回だけ足し、読み直しても重ねない" \
+    "$(kall "$H" gate name)|$(kall "$H" gate at)|$(perl -ne 'print $1 eq "gate" ? "g" : "b" if /"k":"(gate|branch)"/' "$H")" \
+    "chore/gate-a,chore/gate-b|1792973400,1792974000|bgbgbbb"
+# 会話の作業フォルダが前の Issue のブランチを取り出したまま、外の作業フォルダを開く
+gaterec chore/gate-d "$REPO/.claude/worktrees/kept" 2026-10-26T00:10:00Z
+headline s-kept "$REPO/.claude/worktrees/kept" 05:00 feat/before
+headline s-kept "$REPO/.claude/worktrees/kept" 11:00 feat/before
+run_all
+headline s-kept "$REPO/.claude/worktrees/kept" 12:00 feat/before
+run_all
+check "会話の作業フォルダが別のブランチを取り出したままでも、外の作業フォルダを開いたあとの最初の行の時刻で gate の行を足し、branch の行は変えない" \
+    "$(kall "$EX/s-kept.jsonl" branch name)|$(kall "$EX/s-kept.jsonl" gate name)|$(kall "$EX/s-kept.jsonl" gate ts)" \
+    "feat/before|chore/gate-d|1792973460"
 # 引き継いだあとは、引き継いだ側の行だけをそのブランチにする。同じ秒の行は、あとから足した行を先にする
 gaterec feat/taken "$REPO/.claude/worktrees/from" 2026-10-26T00:40:00Z
 gaterec feat/taken "$REPO/.claude/worktrees/to" 2026-10-26T00:50:00Z
@@ -383,6 +396,8 @@ headline s-to2 "$REPO/.claude/worktrees/to2" 41:00
 run_all
 check "外の作業フォルダを引き継ぐと、引き継いだ時刻から、引き継いだ側の HEAD の行だけをそのブランチにする" \
     "$(kall "$EX/s-from.jsonl" branch name)|$(kall "$EX/s-to.jsonl" branch name)" "feat/taken,HEAD|HEAD,feat/taken"
+check "外の作業フォルダを引き継がれると、引き継がれた側に、名前の無い gate の行を足す" \
+    "$(kall "$EX/s-from.jsonl" gate name)|$(kall "$EX/s-to.jsonl" gate name)" "feat/taken,null|feat/taken"
 check "開いたのと同じ秒に引き継いだときも、引き継いだ側の HEAD の行だけをそのブランチにする" \
     "$(kall "$EX/s-from2.jsonl" branch name)|$(kall "$EX/s-to2.jsonl" branch name)" "HEAD|feat/same"
 rm -rf "$GATE"

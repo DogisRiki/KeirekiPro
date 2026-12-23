@@ -12,7 +12,8 @@
 #     Issue N の錠の中で、Issue N が集計の対象かを確かめる。対象でなければ、集計しない印を
 #     issues/<N>.json に書いて(書かないこともある)2 で終わる。出し済みなら、一覧の行と案の索引を足し直して 2 で終わる。
 #     対象なら、会話の記録を抜き出し、集計の下書きを drafts/<N>/ に作り、下書きの場所と比べの要約と見分けられなかった
-#     再開の回数を {"draft":<場所>,"compare":{...},"unknown":{...}} の1行で出す。この PC に記録が無ければ 2 で終わる。
+#     再開の回数を {"draft":<場所>,"compare":{...},"unknown":{...}} の1行で出す。この PC に作業の記録が無ければ、
+#     標準エラーに理由を日本語の1文で出し、集計しない印を書いて 2 で終わる。
 #   publish <N> --findings <所見のファイル>
 #     Issue N の錠の中で、所見のファイルに手元の場所・PC のユーザー名・git の user.email の値が無いことと、出し済みでないことと、
 #     drafts/<N>/ の下書きを作ってから60分以内であることを確かめ、Issue N に集計のコメントを書く。出し済みなら、draft と同じく
@@ -214,19 +215,20 @@ search_since() {
     ' "$1" || fail "仕組みが main に入った時刻 $1 を読めなかった。"
 }
 
-# 指定した日からあとにマージされた PR の本文を、JSON の配列で出す: merged_prs <日付>
+# 指定した日からあとにマージされた PR の本文とブランチを、JSON の配列で出す: merged_prs <日付>
 merged_prs() {
-    perl "$RETRY" gh pr list --state merged --base main --search "merged:>=$1" --limit 1000 --json body --jq "$PR_BODY_JQ"
+    perl "$RETRY" gh pr list --state merged --base main --search "merged:>=$1" --limit 1000 --json body,headRefName --jq "$PR_BODY_JQ"
 }
 
-# 手元の集計の記録から、受け持ちの出来事がある Issue の番号を、1行に1つずつ出す。
+# 手元の集計の記録から、受け持ちの出来事がある Issue の番号と、会話が動いたブランチの名前を、
+# 「issue タブ 番号」か「branch タブ 名前」の行で出す。
 # report.pl の recv_issue と同じく、recv の行と、Issue の番号がある start の段階の印を数える
-recv_issues() {
+local_work() {
     perl -MJSON::PP -e '
         my $dir = "$ARGV[0]/extract";
         my $J = JSON::PP->new->utf8;
         # glob はパスの空白で区切るので、extract.pl と report.pl と同じく opendir で読む
-        my (@files, %recv);
+        my (@files, %recv, %branch);
         if (opendir(my $dh, $dir)) {
             @files = grep { /\.jsonl\z/ } readdir $dh;
             closedir $dh;
@@ -234,30 +236,38 @@ recv_issues() {
         for my $f (@files) {
             open(my $fh, "<:raw", "$dir/$f") or next;
             while (my $l = <$fh>) {
-                next if index($l, "\"recv\"") < 0 && index($l, "\"start\"") < 0;
+                next if index($l, "\"recv\"") < 0 && index($l, "\"start\"") < 0
+                    && index($l, "\"k\":\"branch\"") < 0 && index($l, "\"k\":\"gate\"") < 0;
                 my $r = eval { $J->decode($l) };
                 next unless ref $r eq "HASH";
                 my $k = $r->{k} // "";
+                if ($k eq "branch" || $k eq "gate") {
+                    $branch{ $r->{name} } = 1 if defined $r->{name} && !ref $r->{name};
+                    next;
+                }
                 next unless $k eq "recv" || ($k eq "stage" && ($r->{name} // "") eq "start");
                 next unless defined $r->{issue} && !ref $r->{issue} && $r->{issue} =~ /\A[1-9][0-9]{0,9}\z/;
                 $recv{ $r->{issue} + 0 } = 1;
             }
             close $fh;
         }
-        print map({ "$_\n" } sort { $a <=> $b } keys %recv) or exit 1;
+        binmode STDOUT, ":encoding(UTF-8)";
+        print map({ "issue\t$_\n" } sort { $a <=> $b } keys %recv), map({ "branch\t$_\n" } sort keys %branch) or exit 1;
         close(STDOUT) or exit 1;
     ' "$STATE"
 }
 
 # まだ出していない Issue と、一覧か案の索引への書き込みが残った Issue を、{"issues":[...]} の1行で出す: pending_select <仕組みが main に入った時刻> pending|context
 # context のときは、ほかの Issue のうち、出してから7日の間(list_checked_until がいまより後)の Issue を recent に足す。
-# 出していない Issue は、閉じる PR がマージされた Issue だけを出し、閉じる PR が無い Issue には集計しない印を書く
+# 出していない Issue は、この PC で作業し、閉じる PR がマージされた Issue だけを出す。受け持ちの出来事が無くても、
+# 閉じる PR のブランチで会話が動いていれば、この PC で作業したとみなす。
+# 受け持ちの出来事があり、閉じる PR が無い Issue には、集計しない印を書く
 pending_select() {
     local sys=$1 mode=$2 since list recv_pid
     since=$(search_since "$sys") || exit 1
     ensure_state
-    # 記録が増えるほど時間がかかるので、GitHub から読む間に、受け持ちの出来事がある Issue を探しておく
-    recv_issues >"$STATE/.recv.$$" 2>/dev/null &
+    # 記録が増えるほど時間がかかるので、GitHub から読む間に、手元の記録を読んでおく
+    local_work >"$STATE/.recv.$$" 2>/dev/null &
     recv_pid=$!
     # --search を付けると、GitHub の検索は1000件までしか返さないので、閉じた Issue を全部読み、閉じた時刻は下の perl で絞る
     list=$(perl "$RETRY" gh issue list --state closed --limit 100000 --json number,closedAt 2>"$STATE/.gh-err.$$") || {
@@ -270,10 +280,10 @@ pending_select() {
     rm -f "$STATE/.gh-err.$$"
     wait "$recv_pid" || {
         rm -f "$STATE/.recv.$$"
-        fail "受け持ちの出来事がある Issue を、集計の記録から探せなかった。"
+        fail "この PC で作業した Issue を、集計の記録から探せなかった。"
     }
     printf '%s' "$list" | perl -MJSON::PP -MTime::Local=timegm -e '
-        my ($state, $sys, $mode, $recvf) = @ARGV;
+        my ($state, $sys, $mode, $workf) = @ARGV;
         my $J = JSON::PP->new->utf8->canonical;
         sub epoch {
             my ($v) = @_;
@@ -294,8 +304,13 @@ pending_select() {
         my $issues = eval { $J->decode(do { local $/; <STDIN> }) };
         die "gh issue list の出力を JSON の配列として読めなかった\n" unless ref $issues eq "ARRAY";
         my $from = epoch($sys);
-        open(my $rh, "<", $recvf) or die "受け持ちの出来事がある Issue の番号を読めなかった\n";
-        my %recv = map { /\A([0-9]+)\n\z/ ? ($1 => 1) : () } <$rh>;
+        # 手元の記録に、受け持ちの出来事も会話が動いたブランチも無ければ、マージされた PR を読まずに済ませる
+        open(my $wh, "<", $workf) or die "この PC で作業した Issue を読めなかった\n";
+        my ($any_branch, %recv);
+        while (my $l = <$wh>) {
+            $any_branch = 1 if $l =~ /\Abranch\t/;
+            $recv{$1} = 1 if $l =~ /\Aissue\t([0-9]+)\n\z/;
+        }
         my (%out, %recent, %check);
         for my $i (@$issues) {
             next unless ref $i eq "HASH" && defined $i->{number} && !ref $i->{number} && $i->{number} =~ /\A[1-9][0-9]{0,9}\z/;
@@ -311,8 +326,8 @@ pending_select() {
                     my $until = epoch($st->{list_checked_until});
                     $recent{$n} = 1 if defined $until && $until > time;
                 }
-            } elsif ($recv{$n}) {
-                # 閉じる PR がマージされたかは、次の perl で確かめる。集計しない印に書くため、closedAt を添える
+            } elsif ($recv{$n} || $any_branch) {
+                # この PC で作業したかと、閉じる PR がマージされたかは、次の perl で確かめる。集計しない印に書くため、closedAt を添える
                 $check{$n} = $i->{closedAt};
             }
         }
@@ -325,8 +340,8 @@ pending_select() {
         rm -f "$STATE/.perl-err.$$" "$STATE/.sel.$$" "$STATE/.recv.$$"
         fail "まだ出していない Issue を決められなかった(${why:-理由の出力なし})。"
     }
-    rm -f "$STATE/.perl-err.$$" "$STATE/.recv.$$"
-    # 受け持ちの出来事で選んだ Issue があるときだけ、仕組みが入った日の前の日からマージされた PR を読む。
+    rm -f "$STATE/.perl-err.$$"
+    # まだ出していない Issue があるときだけ、仕組みが入った日の前の日からマージされた PR を読む。
     # PR を通らずに閉じた Issue を、閉じる PR がマージされたと知らせないためである
     printf '[]\n' >"$STATE/.prs.$$"
     # context のときは、context_body が先に動かした読み取り(prs_pid)が書き終えるのを待って使う
@@ -338,13 +353,13 @@ pending_select() {
         fi || {
             local why
             why=$(tail -n 1 "$STATE/.gh-err.$$" 2>/dev/null)
-            rm -f "$STATE/.gh-err.$$" "$STATE/.sel.$$" "$STATE/.prs.$$"
+            rm -f "$STATE/.gh-err.$$" "$STATE/.sel.$$" "$STATE/.prs.$$" "$STATE/.recv.$$"
             fail "マージされた PR を gh pr list で読めなかった(${why:-理由の出力なし})。"
         }
         rm -f "$STATE/.gh-err.$$"
     fi
     perl -MJSON::PP -MTime::Local=timegm -e '
-        my ($state, $self, $prsf, $mode) = @ARGV;
+        my ($state, $self, $prsf, $mode, $workf) = @ARGV;
         my $J = JSON::PP->new->utf8->canonical;
         sub read_json {
             open(my $fh, "<:raw", $_[0]) or return undef;
@@ -354,16 +369,24 @@ pending_select() {
         my ($sel, $prs) = (read_json($self), read_json($prsf));
         die "選んだ Issue を読み直せなかった\n" unless ref $sel eq "HASH" && ref $sel->{check} eq "HASH";
         die "gh pr list の出力を JSON の配列として読めなかった\n" unless ref $prs eq "ARRAY";
+        open(my $wh, "<:encoding(UTF-8)", $workf) or die "この PC で作業した Issue を読めなかった\n";
+        my %work;
+        while (my $l = <$wh>) { $work{$1}{$2} = 1 if $l =~ /\A(issue|branch)\t(.+)\n\z/ }
         # draft と同じく、本文の行の頭に Closes #<N> を書いた、マージされた PR を、Issue を閉じる PR とする
-        my %closed;
+        my (%closed, %on_branch);
         for my $p (@$prs) {
             next unless ref $p eq "HASH" && defined $p->{body} && !ref $p->{body};
-            $closed{ $1 + 0 } = 1 while $p->{body} =~ /^Closes #([0-9]+)(?![0-9])/mg;
+            my $head = defined $p->{headRefName} && !ref $p->{headRefName} ? $p->{headRefName} : "";
+            while ($p->{body} =~ /^Closes #([0-9]+)(?![0-9])/mg) {
+                $closed{ $1 + 0 } = 1;
+                $on_branch{ $1 + 0 } = 1 if $work{branch}{$head};
+            }
         }
         # 上限まで読めたときは、読めなかった PR がありうるので、閉じる PR が無いと決めない
         my $cut = @$prs >= 1000;
         my %out = map { $_ => 1 } @{ $sel->{issues} };
         for my $n (keys %{ $sel->{check} }) {
+            next unless $work{issue}{$n} || $on_branch{$n};
             if ($cut || $closed{$n}) {
                 $out{$n} = 1;
                 next;
@@ -394,13 +417,13 @@ pending_select() {
         my $o = { issues => [ map { $_ + 0 } sort { $a <=> $b } keys %out ] };
         $o->{recent} = $sel->{recent} if $mode eq "context";
         print $J->encode($o), "\n";
-    ' "$STATE" "$STATE/.sel.$$" "$STATE/.prs.$$" "$mode" 2>"$STATE/.perl-err.$$" || {
+    ' "$STATE" "$STATE/.sel.$$" "$STATE/.prs.$$" "$mode" "$STATE/.recv.$$" 2>"$STATE/.perl-err.$$" || {
         local why
         why=$(tail -n 1 "$STATE/.perl-err.$$" 2>/dev/null)
-        rm -f "$STATE/.perl-err.$$" "$STATE/.sel.$$" "$STATE/.prs.$$"
+        rm -f "$STATE/.perl-err.$$" "$STATE/.sel.$$" "$STATE/.prs.$$" "$STATE/.recv.$$"
         fail "まだ出していない Issue を決められなかった(${why:-理由の出力なし})。"
     }
-    rm -f "$STATE/.perl-err.$$" "$STATE/.sel.$$" "$STATE/.prs.$$"
+    rm -f "$STATE/.perl-err.$$" "$STATE/.sel.$$" "$STATE/.prs.$$" "$STATE/.recv.$$"
 }
 
 cmd_draft() {
@@ -527,7 +550,12 @@ EOF
     rm -f "$STATE/.err.$$"
     case "$rc" in
     0) ;;
-    2) exit 2 ;;
+    2)
+        # 印を書かないと、会話の始めのたびに知らされ、draft をやり直し続ける
+        edit_issue "$n" skip no-records "$at"
+        printf 'usage.sh: この PC に Issue #%s の作業の記録が無いので、集計を作らなかった。\n' "$n" >&2
+        exit 2
+        ;;
     *) fail "Issue $n の集計を作れなかった(${why:-理由の出力なし})。" ;;
     esac
 

@@ -277,21 +277,27 @@ newgh pend
 # 101・102・106・112 は、本文に Closes を書いた PR がマージされて閉じた。ほかの受け持ちの出来事がある Issue に、閉じる PR は無い
 # 113: 仕組みが入ったあとに閉じた、受け持ちの出来事がある Issue。マージされた PR は、本文に Closes #1130 を書いた PR だけである
 # 114: 仕組みが入ったあとに閉じた、受け持ちの出来事がある Issue。Refs: の PR だけがマージされ、Closes の PR はマージせずに閉じた
+# 115・116・117: 仕組みが入ったあとに閉じる PR がマージされた、受け持ちの出来事が無い Issue。
+# この PC の会話は、115 の PR のブランチで動き、117 の PR のブランチの外の作業フォルダを開いた。116 の PR のブランチでは動いていない
 pendb() {
     mkdb "issues => [ cl(101, '2026-10-25T01:00:00Z'), cl(102, '2026-10-24T03:00:00Z'), cl(103, '2026-10-24T02:59:59Z'),
         cl(104, '2026-10-25T01:00:00Z'), op(105), cl(106, '$1'), cl(107, '2026-10-25T02:00:00Z'), cl(108, '2026-10-25T03:00:00Z'),
         cl(109, '2026-10-25T04:00:00Z'), cl(110, '2026-10-23T20:00:00Z'), cl(111, '2026-10-25T05:00:00Z'),
-        cl(112, '2026-10-25T08:00:00Z'), cl(113, '2026-10-25T09:00:00Z'), cl(114, '2026-10-25T10:00:00Z') ],
+        cl(112, '2026-10-25T08:00:00Z'), cl(113, '2026-10-25T09:00:00Z'), cl(114, '2026-10-25T10:00:00Z'),
+        cl(115, '2026-10-25T11:00:00Z'), cl(116, '2026-10-25T11:00:00Z'), cl(117, '2026-10-25T11:00:00Z') ],
       prs => [ pr(401, 'MERGED', 'Closes #101', '2026-10-25T01:00:00Z', undef), pr(402, 'MERGED', 'Closes #102', '2026-10-24T03:00:00Z', undef),
         pr(403, 'MERGED', 'Closes #106', '$1', undef), pr(404, 'MERGED', \"説明\\nCloses #112\", '2026-10-25T08:00:00Z', undef),
         pr(405, 'MERGED', 'Closes #1130', '2026-10-25T09:00:00Z', undef), pr(406, 'MERGED', 'Refs: #114', '2026-10-25T10:00:00Z', undef),
-        pr(407, 'CLOSED', 'Closes #114', undef, undef) ]"
+        pr(407, 'CLOSED', 'Closes #114', undef, undef), pr(408, 'MERGED', 'Closes #115', '2026-10-25T11:00:00Z', undef),
+        pr(409, 'MERGED', 'Closes #116', '2026-10-25T11:00:00Z', undef), pr(410, 'MERGED', 'Closes #117', '2026-10-25T11:00:00Z', undef) ]"
 }
 pendb "2026-10-25T06:00:00Z"
 for n in 101 102 103 105 106 109 111 113 114; do recv "$n"; done
 xrow s2 '{"issue":104,"k":"stage","name":"ship","ts":1761300000}'
 xrow s2 '{"k":"branch","name":"feat/104","ts":1761300001}'
 xrow s3 '{"issue":112,"k":"stage","name":"start","ts":1761300002}'
+xrow s4 '{"k":"branch","name":"feat/pr408","ts":1761300003}'
+xrow s4 '{"at":1761300003,"k":"gate","name":"feat/pr410","ts":1761300004}'
 issuejson 106 '{"closed_at":"2026-10-25T06:00:00Z","skip":"no-merged-pr"}'
 issuejson 107 '{"list_pending":true,"report_url":"https://github.com/owner/repo/issues/107#issuecomment-1","reported_at":"2026-10-25T02:10:00Z"}'
 issuejson 108 '{"proposals_pending":["108-1"],"report_url":"https://github.com/owner/repo/issues/108#issuecomment-2","reported_at":"2026-10-25T03:10:00Z"}'
@@ -300,7 +306,7 @@ issuejson 110 '{"list_pending":true,"report_url":"https://github.com/owner/repo/
 issuejson 111 '{"closed_at":"2026-10-25T05:00:00Z","list_pending":true,"report_url":"https://github.com/owner/repo/issues/111#issuecomment-5","reported_at":"2026-10-26T00:00:00Z","skip":"system-pr"}'
 run pending --session S1
 check "pending が、仕組みが入ったあとに閉じた Issue のうち出していないものを出し、gh issue list と、マージされた PR を読む gh pr list を1回ずつ呼ぶ" \
-    "$RC/$OUT/$(calls)" '0/{"issues":[101,102,107,108,112]}/issue list --state closed --limit 100000 --json number,closedAt|pr list --state merged --base main --search merged:>=2026-10-23 --limit 1000 --json body --jq '"$JQ"'|'
+    "$RC/$OUT/$(calls)" '0/{"issues":[101,102,107,108,112,115,117]}/issue list --state closed --limit 100000 --json number,closedAt|pr list --state merged --base main --search merged:>=2026-10-23 --limit 1000 --json body,headRefName --jq '"$JQ"'|'
 check "閉じる PR がマージされていない Issue を、pending が出さず、集計しない印 no-merged-pr を書く" \
     "$(statejson issues/113.json)/$(statejson issues/114.json)" \
     '{"closed_at":"2026-10-25T09:00:00Z","skip":"no-merged-pr"}/{"closed_at":"2026-10-25T10:00:00Z","skip":"no-merged-pr"}'
@@ -314,11 +320,15 @@ check "手で作った抜き出した記録に受け持ちの出来事が無い 
     "$(printf '%s' "$OUT" | grep -c '104')" "0"
 check "受け持ちの出来事が、Issue の番号のある start の段階の印だけの Issue を、pending が出す" \
     "$(printf '%s' "$OUT" | grep -o '112')" "112"
+check "受け持ちの出来事が無くても、閉じる PR のブランチで会話が動いたか外の作業フォルダを開いた Issue を、pending が出す" \
+    "$(printf '%s' "$OUT" | grep -o '115,117')" "115,117"
+check "この PC で作業していない Issue を、pending が出さず、集計しない印も書かない" \
+    "$(printf '%s' "$OUT" | grep -c '116')/$(statejson issues/116.json)/$(statejson issues/104.json)" "0/none/none"
 newgh pend-reclosed
 pendb "2026-10-25T07:00:00Z"
 run pending
 check "集計しない印の closed_at がいまの closedAt と同じ Issue を pending が出さず、closedAt が変わるとまた出す" \
-    "$RC/$OUT/$(statejson issues/106.json)" '0/{"issues":[101,102,106,107,108,112]}/{"closed_at":"2026-10-25T06:00:00Z","skip":"no-merged-pr"}'
+    "$RC/$OUT/$(statejson issues/106.json)" '0/{"issues":[101,102,106,107,108,112,115,117]}/{"closed_at":"2026-10-25T06:00:00Z","skip":"no-merged-pr"}'
 newgh pend-flaky
 pendb "2026-10-25T07:00:00Z"
 run pending
@@ -429,10 +439,11 @@ run draft 207
 check "PR の無いまま閉じた Issue と分けた元の Issue で、draft が集計しない印を書いて 2 で終わる" "$r206/$RC/$(statejson issues/207.json)" \
     '2/{"closed_at":"2026-10-25T06:00:00Z","skip":"no-merged-pr"}/2/{"closed_at":"2026-10-25T07:00:00Z","skip":"no-merged-pr"}'
 run pending
-check "draft が集計しない印を書いた Issue を、次の pending が出さない" "$RC/$OUT" '0/{"issues":[]}'
+# 203 は、draft が印を書かず、閉じる PR のブランチで動いた会話の記録があるので、出し終えるまで出る
+check "draft が集計しない印を書いた Issue を、次の pending が出さない" "$RC/$OUT" '0/{"issues":[203]}'
 drdb "2026-10-25T09:00:00Z" "pr(310, 'MERGED', 'Closes #206', '2026-10-25T09:00:00Z', '$POST')"
 run pending
-check "PR の無いまま閉じた Issue を開き直し、閉じる PR のマージで閉じ直すと、また pending に出る" "$RC/$OUT" '0/{"issues":[206]}'
+check "PR の無いまま閉じた Issue を開き直し、閉じる PR のマージで閉じ直すと、また pending に出る" "$RC/$OUT" '0/{"issues":[203,206]}'
 run draft 208
 check "閉じる PR の mergeCommit が手元に無く、git merge-base --is-ancestor が 0 と 1 のほかの値で終わると、draft が 1 で終わる" \
     "$RC/$(errline)/$(statejson issues/208.json)" "1/one/none"
@@ -521,6 +532,19 @@ mkdb "issues => [ cl(202, '2026-10-25T02:00:00Z') ]"
 run draft 202
 check "origin/main にデータのファイルを足したコミットが無いとき、draft が issues/<N>.json に書かず、偽の gh を呼ばずに 2 で終わる" \
     "$RC/$(statejson issues/202.json)/$(calls)" "2/none/"
+
+echo "== この PC に作業の記録が無い Issue"
+draftrepo dn
+newgh dn
+mkdb "issues => [ cl(203, '2026-10-25T03:00:00Z') ], prs => [ pr(305, 'MERGED', 'Closes #203', '2026-10-24T15:00:00Z', '$POST') ]"
+run draft 203
+check "この PC に作業の記録が無いと、draft が理由を1行で出し、集計しない印 no-records を書いて、下書きを作らずに 2 で終わる" \
+    "$RC/$OUT/$ERR/$(statejson issues/203.json)/$([ -e "$STATE/drafts/203/report.md" ] && printf draft)" \
+    '2//usage.sh: この PC に Issue #203 の作業の記録が無いので、集計を作らなかった。/{"closed_at":"2026-10-25T03:00:00Z","skip":"no-records"}/'
+# 受け持ちの出来事だけがあり、作業の行が無い記録
+recv 203
+run pending
+check "集計しない印 no-records を書いた Issue を、pending がもう出さない" "$RC/$OUT" '0/{"issues":[]}'
 
 echo "== 集計の下書き"
 # Issue 203 と、それを閉じる、仕組みが入ったあとにマージされた PR 305 だけの偽の GitHub。
@@ -814,10 +838,13 @@ newgh ctx
 # 120: 出してから7日の間で、一覧に行が無い Issue / 121: 出してから7日の間で、一覧に行がある Issue
 # 122: 出してから7日を過ぎ、一覧に行が無い Issue / 123: 出してから7日の間で、一覧に行が無く、集計しない印がある Issue
 # 124: 出していない、閉じた Issue で、閉じる PR が無い。101 は、本文に Closes #101 を書いた PR がマージされて閉じた
+# 125: 出していない、受け持ちの出来事が無い、閉じた Issue で、閉じる PR のブランチで会話が動いた
 mkdb "issues => [ list(), cl(101, '2026-10-25T01:00:00Z'), op(105), cl(107, '2026-10-25T02:00:00Z'), cl(120, '2026-10-25T03:00:00Z'),
     cl(121, '2026-10-25T04:00:00Z'), cl(122, '2026-10-25T05:00:00Z'), cl(123, '2026-10-25T06:00:00Z'),
-    cl(124, '2026-10-25T07:00:00Z') ], prs => [ pr(401, 'MERGED', 'Closes #101', '2026-10-25T01:00:00Z', undef) ]"
+    cl(124, '2026-10-25T07:00:00Z'), cl(125, '2026-10-25T08:00:00Z') ],
+  prs => [ pr(401, 'MERGED', 'Closes #101', '2026-10-25T01:00:00Z', undef), pr(402, 'MERGED', 'Closes #125', '2026-10-25T08:00:00Z', undef) ]"
 for n in 101 105 124; do recv "$n"; done
+xrow s2 '{"k":"branch","name":"feat/pr402","ts":1761300001}'
 ctxrow 121
 issuejson 107 '{"list_pending":true,"report_url":"https://github.com/owner/repo/issues/107#issuecomment-1","reported_at":"2026-10-25T02:10:00Z"}'
 for n in 120 121 123; do
@@ -828,7 +855,7 @@ issuejson 123 "{\"closed_at\":\"2026-10-25T06:00:00Z\",\"list_checked_until\":\"
 : >"$FAKE_GH_DIR/calls.log"
 run session-context --session S1
 check "session-context が、閉じた Issue だけを知らせ、gh が失敗したら何も知らせずに 0 で終わる(閉じた Issue だけを知らせる)" \
-    "$RC/$(ctxlines)/$ERR" "0/issue101,write107,write120/"
+    "$RC/$(ctxlines)/$ERR" "0/issue101,write107,write120,issue125/"
 check "閉じる PR がマージされていない Issue を、session-context が知らせない" "$(printf '%s' "$OUT" | grep -c '#124 ')" "0"
 check "出してから7日の間の Issue の行が一覧に無いと、list_pending を書き直してその Issue を知らせる" \
     "$(statejson issues/120.json | grep -c '"list_pending":true')/$(statejson issues/121.json | grep -c list_pending)/$(statejson issues/122.json | grep -c list_pending)/$(statejson issues/123.json | grep -c list_pending)" "1/0/0/0"
@@ -836,9 +863,9 @@ check "出してから7日の間の Issue の行が一覧に無いと、list_pen
 check "session-context が gh で GitHub に書かない" \
     "$([ -n "$(calls)" ] && printf called)/$(calllines | grep -v '^$' | grep -vcE '^(issue list |pr list --state merged |api )')/$(calllines | grep -cE '^api .*(^| )(-X|--method|-f|-F|--field|--raw-field|--input)( |=|$)')" "called/0/0"
 check "知らせる文が、usage-report のスキルの手順を指し、所有者に打たせるコマンドを含まない" \
-    "$(nlines "$OUT")/$(printf '%s\n' "$OUT" | grep -v "usage-report のスキルの『" | grep -vc '^\[usage\] 会話の相手: 所有者$')/$(printf '%s\n' "$OUT" | grep -cE 'usage\.sh|`|/[a-z]|gh |打')" "3/0/0"
+    "$(nlines "$OUT")/$(printf '%s\n' "$OUT" | grep -v "usage-report のスキルの『" | grep -vc '^\[usage\] 会話の相手: 所有者$')/$(printf '%s\n' "$OUT" | grep -cE 'usage\.sh|`|/[a-z]|gh |打')" "4/0/0"
 run session-context
-check "session-context が、出し直した list_pending の Issue を、次の会話でも知らせる" "$RC/$(ctxlines)" "0/issue101,write107,write120"
+check "session-context が、出し直した list_pending の Issue を、次の会話でも知らせる" "$RC/$(ctxlines)" "0/issue101,write107,write120,issue125"
 for re in '^issue list' '^pr list' '^api '; do
     printf '%s\n' "$re" >"$FAKE_GH_DIR/fail"
     run session-context
