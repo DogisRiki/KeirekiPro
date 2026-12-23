@@ -60,7 +60,6 @@ backend とやり取りするデータの型と、要求を送る関数と TanSt
 - 手元の vitest が時間切れや `Worker exited unexpectedly` で落ちたら、まずメモリ不足を疑う(`compose.yaml` の `VITEST_MAX_WORKERS` で並列の数を抑えている)
 - frontend のコンテナには `ps` と `kill` のコマンドが無い。プロセスを止めるときは `sh -c 'kill <pid>'` でシェルの組み込みを使う
 - 手元の frontend のコンテナで `pnpm exec stryker run` を動かすと、`ps` が無いため `spawn ps ENOENT` で落ち、`frontend/.stryker-tmp/` が残る(Git の無視の対象に入っているので、`git status` には出ない)。
-  frontend のコードを変えた PR では、検査「Frontend Mutation Diff」の要約で、PR で変えた行に重なる変異の結果を読める。
   変異テストで効果を測るときは、ブランチで「Mutation Report」のワークフローを手動で実行する。新しいテストが効くかは、`.kiro/steering/tech.md` の「テストの完全性」のとおり、作業フォルダの外の写しのコードを1か所ずつ壊して vitest を回して確かめる。作業フォルダのファイルは壊さない。
   Git Bash の perl で壊すときは、改行を `\x5cn` で置き換える(`s/\\n/\n/` は効かなかった)
   作業フォルダのファイルを `git checkout -- <file>` で戻さない。そのファイルのまだコミットしていない変更も消えるためである

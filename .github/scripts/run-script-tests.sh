@@ -39,8 +39,6 @@ ALWAYS=(
     .github/scripts/tests/test-ci-tool-version-update.sh
     .github/scripts/tests/test-close-linked-issues.sh
     .github/scripts/tests/test-dependabot-skip-commits.sh
-    .github/scripts/tests/test-frontend-mutation-diff.sh
-    .github/scripts/tests/test-frontend-mutation-issue.sh
     .github/scripts/tests/test-gate-canary-create.sh
     .github/scripts/tests/test-gate-canary.sh
     .github/scripts/tests/test-install-verified-node.sh
@@ -51,7 +49,6 @@ ALWAYS=(
     .github/scripts/tests/test-reserve-auto-merge.sh
     .github/scripts/tests/test-run-script-tests.sh
     .github/scripts/tests/test-select-prs-to-update.sh
-    .github/scripts/tests/test-stryker-changed-lines-ignorer.sh
     .github/scripts/tests/test-sync-labels.sh
     .github/scripts/tests/test-wait-script-tests.sh
 )

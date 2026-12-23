@@ -7,7 +7,7 @@
 #   config <組の番号> <組の数> <base-config> <out>
 #     リポジトリの最上位で呼ぶ。変異テストの対象のファイルを <組の数> の組に分け、
 #     <組の番号> の組だけを測る Stryker の設定を <out> に書く。
-#     対象は frontend/stryker.config.json の mutate と同じファイル(frontend-mutation-diff.sh の fmd_is_target)。
+#     対象は frontend/stryker.config.json の mutate と同じファイル。
 #     分け方: ファイルを大きさ(バイト)の大きい順に並べ、1,2,3,4,4,3,2,1,1,2,… の順に組へ配る。
 #     変異の数はファイルの大きさにおおむね比例するので、組ごとの時間がそろう。
 #     同じコミットなら、どのジョブで動かしても同じ分け方になる。
@@ -26,8 +26,37 @@
 # =====================================================================
 set -euo pipefail
 
-# shellcheck source=.github/scripts/frontend-mutation-diff.sh
-. "$(dirname "${BASH_SOURCE[0]}")/frontend-mutation-diff.sh"
+# frontend/stryker.config.json の mutate の写し。食い違いは、このスクリプトのテストが見つける
+MUTATE_GLOBS=(
+    'src/**/*.{ts,tsx}'
+    '!src/**/*.test.{ts,tsx}'
+    '!src/**/__tests__/**'
+    '!src/test/**'
+    '!src/lib/api/generated/**'
+)
+# MUTATE_GLOBS と同じ順の、同じ意味の正規表現(先頭の ! は除く)。bash のパターンの * は / にも当たり、
+# グロブの * と意味が違うため、グロブのまま照合しない
+MUTATE_REGEXES=(
+    '^src/.+\.tsx?$'
+    '^src/(.+/)?[^/]+\.test\.tsx?$'
+    '^src/(.+/)?__tests__/'
+    '^src/test/'
+    '^src/lib/api/generated/'
+)
+
+# 使い方: is_target <frontend/ からの相対パス>。変異テストの対象なら 0 を返す
+is_target() {
+    local path=$1 i included=1
+    for i in "${!MUTATE_GLOBS[@]}"; do
+        if [[ $path =~ ${MUTATE_REGEXES[$i]} ]]; then
+            case ${MUTATE_GLOBS[$i]} in
+            '!'*) return 1 ;;
+            *) included=0 ;;
+            esac
+        fi
+    done
+    return "$included"
+}
 
 shards_usage() {
     echo "使い方: stryker-shards.sh config <組の番号> <組の数> <base-config> <out> | merge <組の数> <dir> <out>" >&2
@@ -51,7 +80,7 @@ cmd_shard_config() {
     all=$(git -c core.quotePath=false ls-files -- frontend/src) || shards_fail "git ls-files が失敗しました"
     sorted=$(
         while IFS= read -r path; do
-            fmd_is_target "${path#frontend/}" || continue
+            is_target "${path#frontend/}" || continue
             size=$(wc -c <"$path") || exit 1
             printf '%d\t%s\n' "$size" "${path#frontend/}"
         done <<<"$all" | LC_ALL=C sort -t $'\t' -k1,1nr -k2,2
@@ -96,6 +125,9 @@ cmd_shard_merge() {
     mv "${out}.tmp" "$out"
     echo "${count} 組の結果を合わせました(ファイル $(jq '.files | length' "$out") 個)。"
 }
+
+# テストが MUTATE_GLOBS を読むために source したときは、何も動かさない
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 
 [ "$#" -ge 1 ] || shards_usage
 sub=$1
