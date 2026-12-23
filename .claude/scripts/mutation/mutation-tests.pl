@@ -202,7 +202,6 @@ sub body_file {
     return $f;
 }
 
-# 書き手がこのリポジトリの関係者のものだけを使う。ほかの人が書いた記録を読まないためである
 sub record_issue {
     my ($create) = @_;
     my ($i) = sort { $a->{number} <=> $b->{number} } grep { $TRUSTED{ $_->{author_association} // '' } }
