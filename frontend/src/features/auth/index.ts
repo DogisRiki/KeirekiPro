@@ -32,6 +32,7 @@ export * from "@/features/auth/components/PasskeyInviteCard";
 export * from "@/features/auth/components/PasskeyInviteContainer";
 export * from "@/features/auth/components/PasskeyRegistrationActions";
 export * from "@/features/auth/components/PasskeyRegistrationContainer";
+export * from "@/features/auth/components/RequestMailCard";
 export * from "@/features/auth/components/RequestPasskeyEnrollmentContainer";
 export * from "@/features/auth/components/RequestPasswordResetContainer";
 export * from "@/features/auth/components/RequestPasswordResetForm";
