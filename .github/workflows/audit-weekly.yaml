@@ -136,14 +136,12 @@ jobs:
       # 途中で失敗しても全部実行する(container-scan-scheduled.yaml のテスト
       # 集約と同じ方式)。scan-freshness と inventory-freshness と codeql-freshness と
       # mutation-freshness と mutation-tests-freshness は同じ判定スクリプトを使うため、自己テストは1本で5つを受け持つ。
-      # test-lib-audit-steps は、判定・通知・結論の共通の処理を確かめる。
       #
       # 本判定は1本目が逸脱・判定不能でも残りを実行する。途中で止めると、
       # 最初の結果の陰に残りの逸脱が隠れて翌週まで見えなくなる。
       #
       # 各スクリプトは GITHUB_REPOSITORY / GITHUB_REPOSITORY_OWNER / GITHUB_RUN_ID
-      # (ランナーの既定環境変数)と GH_TOKEN を前提とする。secrets は使わない
-      # (github.token のみ)。
+      # (ランナーの既定環境変数)と GH_TOKEN を前提とする。
       # スクリプトには実行ビットが無い(core.fileMode=false で 100644 として
       # 記録される)。直接起動すると exit 126 になるため bash 経由で起動する。
       - name: Judge
