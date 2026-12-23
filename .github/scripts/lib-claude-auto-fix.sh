@@ -244,7 +244,7 @@ CAF_KEY_MARKER="<!-- claude-auto-fix-key -->"
 # 必須の検査を持つワークフローか、期待一覧か、必須の検査のジョブの needs を変えたら、ここも直す
 # lib の中では使わず、読み込んだスクリプトだけが使う。export するのは、shellcheck が lib だけを調べたときに未使用と見ないためである
 # CAF_CHECK_WORKFLOWS: 必須の検査を持つワークフローの名前の配列
-export CAF_CHECK_WORKFLOWS='["CI Workflow","Guardrails","Dependency Gate","Pre-merge Check","Dependency Review","Terraform","Container Image Vulnerability Scan","CodeQL","Vulnerability Review"]'
+export CAF_CHECK_WORKFLOWS='["CI Workflow","Guardrails","Dependency Gate","Pre-merge Check","Dependency Review","Terraform","Container Image Vulnerability Scan","CodeQL","Vulnerability Review","Gate Guard"]'
 # CAF_UNFIXABLE_CHECKS: 承認を待たないが、CI の中の Claude が直しても緑にならない必須の検査の名前の配列。
 #   dependency-review は脆弱性のある依存を足した PR を赤にし、vuln-review は CI の審査で指摘があったか審査が済まなかった PR を赤にし、指摘は非公開のリポジトリにだけあるので、自動の修正では直さない
 export CAF_UNFIXABLE_CHECKS='["dependency-review","vuln-review"]'
@@ -252,6 +252,10 @@ export CAF_UNFIXABLE_CHECKS='["dependency-review","vuln-review"]'
 #   ジョブを1つ動かし直すと、GitHub はそのジョブに needs で頼るジョブもすべて動かし直す。
 #   この2つの検査には、承認を待つ検査 dependency-cooldown が needs で頼っている
 export CAF_RERUN_WITH_GATED='["dependency-graph-generate","dependency-graph-submit"]'
+# CAF_RERUN_GATED: 承認を待つ検査のうち、動かし直しを頼む検査の名前の配列。
+#   checks-ran は、先に動く検査が一時の不調で落ちて後の検査が飛ばされたときにも赤になる。落ちた検査を
+#   動かし直して通っても、checks-ran を動かし直さなければ、赤のまま残る
+export CAF_RERUN_GATED='["checks-ran"]'
 # CAF_RERUN_NEEDS: 必須の検査の名前ごとに、その検査のジョブが needs と if: always() で頼って結論を読む、
 #   期待一覧に無いジョブの名前の配列を持つオブジェクト。analyze は言語ごとに分かれるので、
 #   最新の回のジョブの一覧では、名前が「analyze (」で始まる

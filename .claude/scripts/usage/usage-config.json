@@ -75,6 +75,8 @@
     "update-pr-branches",
     "escape-hatch",
     "dependency-gate",
-    "pre-merge-check"
+    "pre-merge-check",
+    "gate-weakening",
+    "checks-ran"
   ]
 }

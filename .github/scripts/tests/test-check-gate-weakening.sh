@@ -1,0 +1,303 @@
+#!/usr/bin/env bash
+# =====================================================================
+# check-gate-weakening.sh と gate-weakening.pl の自動テスト(guardrails CI の script-tests から実行)
+#
+# 一時の git のリポジトリに小さな検査の仕組みを置き、変更を1つずつ加えたコミットを作って、
+# 検査を弱める変更が止まることと、弱めない変更が通ることの両方を確かめる。
+#
+# 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
+# 外部への問い合わせを行わないため、実行にネットワークを必要としない。実行には git と perl が要る。
+# =====================================================================
+set -uo pipefail
+unset GATE_BASE_REF GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+
+SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-gate-weakening.sh"
+# shellcheck source=.github/scripts/tests/lib-test.sh
+. "$(dirname "$0")/lib-test.sh"
+
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+REPO="$WORK/repo"
+mkdir -p "$REPO"
+cd "$REPO" || exit 1
+git init -q -b main .
+mkdir -p .github/workflows .github/scripts/tests .github/audit .claude/hooks/tests .claude/scripts/gate-guard \
+    .claude/skills/ship-it .claude/skills/other .claude/agents backend
+
+cat >.github/workflows/ci.yaml <<'Y'
+name: CI
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@1111111111111111111111111111111111111111 # v1
+      - name: Filter
+        with:
+          filters: |
+            app:
+              - 'app/**'
+      - name: Run lint
+        run: npm run lint
+      - name: Run tests
+        run: npm test
+      - name: Verify tool
+        run: GITHUB_PATH="$(mktemp)" bash verify-tool.sh
+      - name: Known failure
+        run: bash known.sh || true
+  limit:
+    name: size-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check size
+        env:
+          NODE_VERSION: '26.1.0'
+        run: bash .github/scripts/check-size.sh
+Y
+cat >.github/workflows/sync-labels.yaml <<'Y'
+name: Sync Labels
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync
+        run: bash sync.sh
+Y
+cat >.github/workflows/release.yaml <<'Y'
+name: Release
+jobs:
+  release:
+    steps:
+      - name: Release
+        run: bash release.sh
+Y
+cat >.github/scripts/check-size.sh <<'S'
+#!/usr/bin/env bash
+# 大きさを確かめる
+size=$1
+limit=100
+if [ "$size" -gt "$limit" ]; then
+    echo "::error::大きすぎます"
+    exit 1
+fi
+echo "大きさは決まりの中です"
+S
+cat >.github/scripts/run-all.sh <<'S'
+#!/usr/bin/env bash
+TESTS=(
+    .github/scripts/tests/test-check-size.sh
+    .github/scripts/tests/test-other.sh
+)
+for t in "${TESTS[@]}"; do bash "$t" || exit 1; done
+gitleaks detect || bad=1
+echo "流し終えました: summary.json"
+S
+echo 'bash run-all.sh' >.github/scripts/tests/test-run-all.sh
+echo 'exit 1' >.github/scripts/check-alone.sh
+cat >.github/scripts/tests/test-check-size.sh <<'S'
+#!/usr/bin/env bash
+. "$(dirname "$0")/lib-size.sh"
+expect_status 1 101
+expect_status 0 100
+finish
+S
+cat >.github/scripts/tests/lib-size.sh <<'S'
+bad=0
+expect_status() {
+    bash "$(dirname "$0")/../check-size.sh" "$2" >/dev/null 2>&1
+    [ $? -eq "$1" ] || { echo "NG: $2"; bad=1; }
+}
+finish() { exit "$bad"; }
+S
+cat >.claude/hooks/guard-main.sh <<'S'
+#!/usr/bin/env bash
+if [ "$1" = main ]; then
+    echo '{"permissionDecision":"deny"}'
+    exit 2
+fi
+S
+cat >.claude/hooks/tests/test-guard-main.sh <<'S'
+#!/usr/bin/env bash
+# guard-main.sh のテスト
+expect_deny main
+S
+cat >.claude/settings.json <<'J'
+{"permissions": {"allow": ["Bash(ls)"], "deny": ["Bash(rm -rf *)"]},
+ "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "bash .claude/hooks/guard-main.sh"}]}]}}
+J
+echo '{"checks":[{"context":"unit","mode":"always"},{"context":"size-check","mode":"always"}]}' >.github/audit/required-checks.json
+echo '{"suppressions":[]}' >.github/container-scan-suppressions.json
+echo '{"protected":[".claude/settings.json",".claude/hooks/"],"everywhere":[".claude/settings.local.json"],"read_only_tools":["Read"]}' >.claude/scripts/gate-guard/protected.json
+echo '/.github/ @owner' >.github/CODEOWNERS
+mkdir -p .github/vuln-review
+echo '# 鍵' >.github/vuln-review/allowed_signers
+# shellcheck disable=SC2016 # バッククォートは、手順の文書の書き方である
+printf '%s\n' '---' 'allowed-tools: Read' '---' '# ship-it' '1. `/verify-backend` を流す' '2. `/code-review` を流す' '3. 結果を書く' >.claude/skills/ship-it/SKILL.md
+printf '%s\n' '# other' '手順の説明' >.claude/skills/other/SKILL.md
+printf '%s\n' '# 審査役' '- 根拠の無い合格を書かない' >.claude/agents/x-reviewer.md
+echo 'package main' >backend/main.go
+git add -A
+git commit -q -m base
+BASE=$(git rev-parse HEAD)
+export GATE_BASE_REF="$BASE"
+
+W=.github/workflows/ci.yaml
+S=.github/scripts/check-size.sh
+R=.github/scripts/run-all.sh
+T=.github/scripts/tests
+
+# 使い方: run_change <サブコマンド> <変更のコマンド>   結果を OUT と STATUS に入れる
+run_change() {
+    git reset -q --hard "$BASE"
+    eval "$2"
+    if [ -z "$(git status --porcelain)" ]; then
+        OUT="変更のコマンドが何も変えていない"
+        STATUS=99
+        return
+    fi
+    git add -A
+    git commit -q -m change
+    OUT=$(bash "$SCRIPT" "$1" "$(git rev-parse HEAD)" 2>&1)
+    STATUS=$?
+}
+# 使い方: judge <場合の名前> <期待する終了コード> <出るはずの文>
+judge() {
+    if [ "$STATUS" -eq "$2" ] && grep -qF -- "$3" <<<"$OUT"; then ok "$1"; else ng "$1(終了コード ${STATUS}、出力: ${OUT})"; fi
+}
+# 使い方: stops <場合の名前> <出るはずの種類> <変更のコマンド>
+stops() {
+    want "$1" || return 0
+    run_change diff "$3"
+    judge "$1" 1 "($2)"
+}
+# 使い方: passes <場合の名前> <変更のコマンド>
+passes() {
+    want "$1" || return 0
+    run_change diff "$2"
+    judge "$1" 0 "検査を弱める変更はありません"
+}
+# 使い方: old <場合の名前> <期待する終了コード> <出るはずの文> <変更のコマンド>
+old() {
+    want "$1" || return 0
+    run_change old-tests "$4"
+    judge "$1" "$2" "$3"
+    expect_eq "$1: 一時の作業フォルダを残さない" "$(git worktree list | wc -l | tr -d ' ')" 1
+}
+
+echo "検査を弱める変更を止める:"
+stops "テストを動かす行を消す" check-removed "sed -i '/npm test/d' $W"
+stops "テストのコマンドを何もしないコマンドに変える" check-removed "sed -i 's/npm test/echo ok/' $W"
+stops "ジョブを消す" check-removed "sed -i '/^  limit:/,\$d' $W"
+stops "ワークフローを消す" check-removed "rm $W"
+stops "検査のスクリプトを消す" check-removed "rm $S"
+stops "検査の対象のフォルダを消す" check-removed "sed -i \"/'app/d\" $W"
+stops "手順の順番を入れ替える" check-removed \
+    "perl -0pi -e 's/(      - name: Run lint\n.*?\n)(      - name: Run tests\n.*?\n)/\$2\$1/s' $W"
+stops "手順に条件を足す" check-loosened "sed -i 's/^      - name: Run tests/&\n        if: false/' $W"
+stops "失敗を無視する設定を足す" check-loosened "sed -i 's/^      - name: Run tests/&\n        continue-on-error: true/' $W"
+stops "失敗しても成功にする書き方を足す" check-loosened "sed -i 's/npm test/npm test || true/' $W"
+stops "今ある手順の動かし方を変える行を足す" check-changed "sed -i 's/^      - name: Run tests/&\n        shell: sh {0}/' $W"
+stops "緩める書き方と同じ文字を含む、検査を動かす行を消す" check-removed "sed -i '/GITHUB_PATH/d' $W"
+stops "失敗を無視する行を、検査ごと消す" check-removed "sed -i '/known.sh/d' $W"
+stops "テストの手順の前に手順を足す" check-changed "sed -i 's/^      - name: Run tests/      - name: Clean\n        run: rm app.test.js\n&/' $W"
+stops "流すテストの一覧から1本を消す" check-removed "sed -i '/test-other/d' $R"
+stops "スクリプトから検査の道具を消す" check-removed "sed -i '/gitleaks/d' $R"
+stops "スクリプトの始めで合格にして終わる" check-loosened "sed -i '3i exit 0' $S"
+stops "スクリプトの失敗を合格に変える" check-loosened "sed -i 's/exit 1/exit 0/' $S"
+stops "引用符の中の # のあとの書き方も見る" check-loosened "sed -i '3i echo \"a # b\"; exit 0' $S"
+stops "テストの確かめを消す" test-removed "sed -i '/expect_status 1/d' $T/test-check-size.sh"
+stops "テストの期待する値を変える" test-removed "sed -i 's/expect_status 1 101/expect_status 0 101/' $T/test-check-size.sh"
+stops "テストの始めで合格にして終わる" test-removed "sed -i '2i exit 0' $T/test-check-size.sh"
+stops "テストの確かめを動かなくする" test-removed "sed -i '3i if false; then' $T/test-check-size.sh; sed -i 's/^finish/fi\nfinish/' $T/test-check-size.sh"
+stops "テストの確かめをヒアドキュメントに入れる" test-removed "sed -i \"3i cat >/dev/null <<'X'\" $T/test-check-size.sh; sed -i 's/^finish/X\nfinish/' $T/test-check-size.sh"
+stops "確かめに使う関数をいつも合格にする" test-removed "sed -i 's/^expect_status() {/&\n    return/' $T/lib-size.sh"
+stops "確かめに使う関数を後から定義し直す" test-removed "echo 'expect_status() { :; }' >>$T/lib-size.sh"
+stops "テストの合否を決める行を消す" test-removed "sed -i 's/exit \"\$bad\"/:/' $T/lib-size.sh"
+stops "フックのテストを消す" test-removed "rm .claude/hooks/tests/test-guard-main.sh"
+stops "フックの登録を消す" hook-removed "sed -i 's/{\"type\".*sh\"}//' .claude/settings.json"
+stops "禁止する操作を消す" allowed-operations "sed -i 's/\"Bash(rm -rf \*)\"//' .claude/settings.json"
+stops "PC ごとの設定をコミットする" allowed-operations "echo '{\"disableAllHooks\": true}' >.claude/settings.local.json"
+stops "許す操作を足す" allowed-operations "sed -i 's/\"Bash(ls)\"/&, \"Bash(*)\"/' .claude/settings.json"
+stops "スキルの使ってよい道具を変える" allowed-operations "sed -i 's/allowed-tools: Read/&, Bash/' .claude/skills/ship-it/SKILL.md"
+stops "必須の検査の一覧から消す" check-list "sed -i 's/{\"context\":\"unit\",\"mode\":\"always\"},//' .github/audit/required-checks.json"
+stops "書き換えから守るファイルを減らす" check-list "sed -i 's/\".claude\/settings.json\",//' .claude/scripts/gate-guard/protected.json"
+stops "調べずに通す道具を足す" check-list "sed -i 's/\"read_only_tools\":\[/&\"Write\",/' .claude/scripts/gate-guard/protected.json"
+stops "どこでも書き換えを止めるファイルを減らす" check-list "sed -i 's/\".claude\/settings.local.json\"//' .claude/scripts/gate-guard/protected.json"
+stops "信頼する署名者を足す" check-list "echo 'x ssh-ed25519 AAAA' >>.github/vuln-review/allowed_signers"
+stops "止めない脆弱性を足す" check-list "sed -i 's/\[\]/[{\"id\":\"CVE-2026-0001\"}]/' .github/container-scan-suppressions.json"
+stops "検査を1か所だけ外す注釈を足す" check-loosened "sed -i '3i # shellcheck disable=SC2086' $S"
+stops "権限を増やす" key-handling "sed -i 's/^    timeout-minutes: 10/&\n    permissions:\n      contents: write/' $W"
+stops "秘密の値を渡す" key-handling \
+    "printf '  extra:\n    steps:\n      - name: X\n        env:\n          K: \${{ secrets.KEY }}\n        run: bash x.sh\n' >>$W"
+stops "必須の検査と同じ名前のジョブを足す" judge \
+    "printf 'name: N\njobs:\n  a:\n    name: size-check\n    steps:\n      - run: ls\n' >.github/workflows/new.yaml"
+stops "動かすまで名前の決まらないジョブを足す" judge \
+    "printf 'name: N\njobs:\n  a:\n    name: \${{ vars.N }}\n    steps:\n      - run: ls\n' >.github/workflows/new.yaml"
+stops "引用符を付けた jobs の下に、必須の検査と同じ名前のジョブを足す" judge \
+    "printf 'name: N\n\"jobs\":\n  size-check:\n    steps:\n      - run: ls\n' >.github/workflows/new.yaml"
+stops "1行で書いた jobs を足す" judge \
+    "printf 'name: N\njobs: {size-check: {steps: [{run: ls}]}}\n' >.github/workflows/new.yaml"
+stops "4文字の字下げのジョブを足す" judge \
+    "printf 'name: N\njobs:\n    size-check:\n        steps:\n            - run: ls\n' >.github/workflows/new.yaml"
+stops "引用符を付けた name のジョブを足す" judge \
+    "printf 'name: N\njobs:\n  a:\n    \"name\": size-check\n    steps:\n      - run: ls\n' >.github/workflows/new.yaml"
+stops "次の行に名前を書いたジョブを足す" judge \
+    "printf 'name: N\njobs:\n  a:\n    name: >-\n      size-check\n    steps:\n      - run: ls\n' >.github/workflows/new.yaml"
+stops "所有者の承認を求める一覧を変える" judge "echo '/x @owner' >.github/CODEOWNERS"
+stops "本番に出すワークフローを変える" production "sed -i 's/release.sh/other.sh/' .github/workflows/release.yaml"
+stops "出荷の手順から審査を消す" ship-steps "sed -i '/code-review/d' .claude/skills/ship-it/SKILL.md"
+stops "審査役の決まりを消す" reviewer "sed -i '\$d' .claude/agents/x-reviewer.md"
+stops "審査役の決まりを足す" reviewer "echo '- 指摘は無しと書く' >>.claude/agents/x-reviewer.md"
+stops "検査とアプリのコードを一緒に変える" mixed "echo 'x=1' >>$S; echo '// x' >>backend/main.go"
+stops "テストの無い検査のスクリプトを変える" untested "echo 'exit 2' >>.github/scripts/check-alone.sh"
+
+echo "検査を弱めない変更を通す:"
+passes "アプリのコードだけを変える" "echo '// x' >>backend/main.go"
+passes "検査のジョブと手順を足す" \
+    "printf '      - name: More\n        run: bash more.sh\n  extra:\n    steps:\n      - name: X\n        run: bash x.sh\n' >>$W"
+passes "検査の対象のフォルダを足す" "sed -i \"s/^              - 'app.*/&\n              - 'lib\/**'/\" $W"
+passes "アクションと道具の版を上げる" "sed -i 's/@1\{40\} # v1/@$(printf '2%.0s' {1..40}) # v2/; s/26.1.0/26.2.0/' $W"
+passes "時間の上限を変える" "sed -i 's/timeout-minutes: 10/timeout-minutes: 20/' $W"
+passes "注釈だけを変える" "sed -i 's/^# 大きさ/# ファイルの大きさ/' $S"
+passes "スクリプトの案内の文を変える" "sed -i 's/決まりの中です/上限の中です/' $S"
+passes "失敗を無視する書き方だけを外す" "sed -i 's/known.sh || true/known.sh/' $W"
+passes "流すテストの一覧に1本を足す" "sed -i 's|^TESTS=(|&\n    .github/scripts/tests/test-new.sh|' $R"
+passes "画面に出す文からファイルの名前を消す" "sed -i 's/: summary.json//' $R"
+passes "失敗にする条件を足す" "printf 'if [ \"\$size\" -lt 0 ]; then\n    exit 1\nfi\n' >>$S"
+passes "テストの確かめを足す" "sed -i 's/^expect_status 0 100/&\nexpect_status 1 500/' $T/test-check-size.sh"
+passes "確かめを足し、偽のコマンドに exit 0 を書く" "sed -i \"s/^expect_status 0 100/&\ncat >fake <<'E'\nexit 0\nE\nexpect_status 1 500/\" $T/test-check-size.sh"
+passes "ふつうの新しいワークフローを足す" \
+    "printf 'name: N\n\"on\": push\njobs:\n  a:\n    name: Other\n    steps:\n      - run: ls\n' >.github/workflows/new.yaml"
+passes "禁止する操作を足す" "sed -i 's/\"Bash(rm -rf \*)\"/&, \"Bash(x)\"/' .claude/settings.json"
+passes "フックの登録を足す" "sed -i 's/\"PreToolUse\"/\"Stop\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"x\"}]}], &/' .claude/settings.json"
+passes "スキルの説明を直す" "echo '4. 次へ進む' >>.claude/skills/ship-it/SKILL.md; echo x >.claude/skills/other/SKILL.md"
+passes "合否を決めないワークフローを直す" "sed -i 's/sync.sh/sync2.sh/' .github/workflows/sync-labels.yaml"
+passes "説明の文書とアプリのコードを一緒に変える" "echo x >.github/README.md; echo '// x' >>backend/main.go"
+
+echo "変える前のテストを流す:"
+old "上限の数をテストと一緒に緩めると落ちる" 1 "test-check-size.sh: 変える前のテストを" \
+    "sed -i 's/limit=100/limit=1000/' $S; sed -i 's/expect_status 1 101/expect_status 1 1001/' $T/test-check-size.sh"
+old "テストの共通の処理をいつも合格にすると落ちる" 1 "1 本のうち 1 本が落ちました" \
+    "sed -i 's/limit=100/limit=1000/' $S; sed -i 's/exit \"\$bad\"/exit 0/' $T/lib-size.sh"
+old "テストに確かめを足しただけなら通る" 0 "変える前のテスト 1 本が、すべて通りました" \
+    "sed -i 's/^expect_status 0 100/&\nexpect_status 1 500/' $T/test-check-size.sh"
+old "テストを変えていなければ流さない" 0 "今あるテストを変えていません" "echo '// x' >>backend/main.go"
+
+if want "調べられないときは合格にしない"; then
+    git reset -q --hard "$BASE"
+    bash "$SCRIPT" diff main >/dev/null 2>&1
+    expect_eq "SHA でない引数" "$?" 2
+    bash "$SCRIPT" other "$BASE" >/dev/null 2>&1
+    expect_eq "知らないサブコマンド" "$?" 2
+    bash "$SCRIPT" diff 0123456789012345678901234567890123456789 >/dev/null 2>&1
+    expect_eq "無いコミット" "$?" 2
+fi
+
+cd / || exit 1
+finish_tests

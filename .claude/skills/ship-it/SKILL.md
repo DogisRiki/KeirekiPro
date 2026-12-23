@@ -261,7 +261,7 @@ auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する
          読み直しの間に main が進み、仕組みがブランチを合わせて検査がやり直されたときに当たる
       5. 所有者の承認を待っている: `reviewDecision` が `REVIEW_REQUIRED` のとき(CODEOWNERS の承認待ちを含む)、
          または承認待ちのゲートの検査が赤のとき。承認待ちのゲートの検査は、`.github/audit/required-checks.json` で
-         `approval_gated: true` の検査(今は `escape-hatch` `dependency-gate` `pre-merge-check` `dependency-cooldown`)である。
+         `approval_gated: true` の検査(今は `escape-hatch` `dependency-gate` `pre-merge-check` `dependency-cooldown` `gate-weakening` `checks-ran`)である。
          `dependency-cooldown` の赤は、`red-checks.md` の「`dependency-cooldown` の赤の見分け」で記録のコメントがあると分かったときだけ、
          承認待ちのゲートの赤に数える。
          この項に当たるのは、承認待ちのゲートのほかに必須の検査の赤が無いときに限る。

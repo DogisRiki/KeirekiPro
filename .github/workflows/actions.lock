@@ -104,6 +104,8 @@ workflows:
         - 'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115'
+    '.github/workflows/gate-guard.yaml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/guardrails.yaml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'github/gh-actions-lock@5fa07d19c267d19e29f4341f10fdf7f516375038'

@@ -1,10 +1,7 @@
 # 対象を見つけて、対象ごとの実行(claude-auto-fix-target.yaml)を起こすワークフロー
 #
-# run-branch ジョブは claude-auto-fix-run-branch.sh を呼び、対象ごとの実行を起動する専用のブランチ
-# claude-auto-fix/run を main の最新のコミットに合わせる。dispatch ジョブは claude-auto-fix-dispatch.sh を呼び、
-# sweep ジョブは claude-auto-fix-sweep.sh を呼ぶ。dispatch ジョブと sweep ジョブは、run-branch ジョブが通ったあとにだけ動く。
 # run-branch ジョブが失敗すると、main の最新のコミットに合っていない専用のブランチで対象ごとの実行を起動しないよう、
-# 2つのジョブは動かない。次の1時間ごとの定期実行で、run-branch ジョブが専用のブランチを合わせ直す。
+# dispatch ジョブと sweep ジョブは動かない。次の1時間ごとの定期実行で、run-branch ジョブが専用のブランチを合わせ直す。
 # 対象を選ぶのと、同じ対象の実行の重複を防ぐのはスクリプトが行い、このワークフローは選ばない。
 # このワークフローは Claude を動かさず、Claude の鍵を持たない。
 # dispatch ジョブと sweep ジョブは、トークンに GITHUB_TOKEN だけを使う
@@ -12,16 +9,6 @@
 # run-branch ジョブだけは、GitHub App の鍵を作り、スクリプトを呼ぶ手順にだけ渡す。
 # GitHub は、.github/workflows/ のファイルを変えるブランチの更新を GITHUB_TOKEN では断るためである。
 #
-# いつ動くか:
-#   workflow_run      4つのワークフローが終わったとき。dispatch ジョブを trigger で動かす。
-#                     vuln-fix の2つのワークフローは、結論が failure のときだけ動かす。
-#                     必須の検査を持つ9つのワークフロー(CAF_CHECK_WORKFLOWS)が終わったときにも動く。
-#                     このきっかけでは、その実行が、このリポジトリから出された dependabot/ のブランチの、
-#                     pull_request で始まるイベントの実行のときだけ、dispatch ジョブを dependabot で動かす
-#   schedule          1時間ごと。dispatch ジョブを retry で動かし、sweep ジョブを動かす
-#   workflow_dispatch 所有者の手での起動。dispatch ジョブだけを manual で動かす
-# run-branch ジョブは、dispatch ジョブか sweep ジョブより先に動く。run-branch ジョブの if は、9つのワークフローの
-# 終わりのうち Dependabot のブランチのプルリクエストの実行でないものを飛ばし、ほかのきっかけでは必ず動く。
 # run-branch ジョブが飛ばされると、needs に持つ dispatch ジョブと sweep ジョブも飛ばされる。
 # dispatch ジョブは、dependabot で動く実行だけを、同時実行の組 claude-auto-fix-dependabot で1つずつ動かす。
 # GitHub は、動いている実行を止めず(cancel-in-progress: false)、待っている実行を1つだけ残し、先に待っていた実行を
@@ -30,7 +17,6 @@
 # 実行に取り消させないためである。run-branch ジョブと sweep ジョブには同時実行の組を付けない。
 # 同じ対象の実行の重複は、claude-auto-fix-dispatch.sh が、待っている実行と動いている実行を読んで防ぐ。
 #
-# どのジョブも、スクリプトを呼ぶ前にスクリプトのテストを流し、dispatch ジョブはワークフローのテストも流す。
 # テストが失敗すれば、スクリプトを動かさずにジョブを失敗にする。権限か秘密の値の渡し方が設計と違うワークフローで、Claude を動かさないためである。
 #
 # テスト: .github/scripts/tests/test-claude-auto-fix-workflows.sh
@@ -43,7 +29,7 @@ on:
       - Backend Vulnerability Fix
       - Audit Weekly
       - Scheduled Container Image Vulnerability Scan
-      # 必須の検査を持つ9つのワークフロー(lib-claude-auto-fix.sh の CAF_CHECK_WORKFLOWS と同じ)
+      # 必須の検査を持つ10のワークフロー(lib-claude-auto-fix.sh の CAF_CHECK_WORKFLOWS と同じ)
       - CI Workflow
       - Guardrails
       - Dependency Gate
@@ -53,6 +39,7 @@ on:
       - Container Image Vulnerability Scan
       - CodeQL
       - Vulnerability Review
+      - Gate Guard
     types: [completed]
   schedule:
     - cron: "17 * * * *"
@@ -62,10 +49,7 @@ permissions:
   contents: read
 
 jobs:
-  # 秘密の値を渡さない手順でテストを流してから、GitHub App の鍵を渡した手順でスクリプトを呼ぶ。
-  # このワークフローのコミットのスクリプトだけを動かし、Claude が変えたコードを動かさない。
-  # 必須の検査の9つのワークフローの終わりでは、このリポジトリから出された dependabot/ のブランチの
-  # pull_request で始まるイベントの実行のときだけ動く。ほかのきっかけでは必ず動く
+  # このワークフローのコミットのスクリプトだけを動かし、Claude が変えたコードを動かさない
   run-branch:
     if: >-
       github.event_name != 'workflow_run' ||

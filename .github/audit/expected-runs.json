@@ -1,0 +1,151 @@
+{
+  "jobs": [
+    {
+      "context": "detect-changes",
+      "workflow": "CI Workflow",
+      "steps": ["Run paths-filter", "Decide backend jobs"]
+    },
+    {
+      "context": "frontend-test",
+      "workflow": "CI Workflow",
+      "paths": "^frontend/|^backend/api/openapi\\.yaml$",
+      "steps": [
+        "Generate API client",
+        "Check generated API client",
+        "Run Format",
+        "Run lint",
+        "Run tests with coverage",
+        "Build for production"
+      ]
+    },
+    {
+      "context": "e2e-smoke",
+      "workflow": "CI Workflow",
+      "paths": "^frontend/|^backend/api/openapi\\.yaml$",
+      "steps": ["Build for production", "Run E2E smoke tests"]
+    },
+    {
+      "context": "backend-go",
+      "workflow": "CI Workflow",
+      "paths": "^backend/(?!([^/]+/)*[^/]*\\.md$|\\.(git|docker)ignore$)|^docker/backend/",
+      "steps": ["Run backend checks"]
+    },
+    {
+      "context": "backend-mutation-diff",
+      "workflow": "CI Workflow",
+      "paths": "^backend/(?!([^/]+/)*[^/]*\\.md$|\\.(git|docker)ignore$)|^docker/backend/",
+      "steps": ["Run mutation tests on changed code"]
+    },
+    {
+      "context": "backend-test",
+      "workflow": "CI Workflow",
+      "paths": "^backend/|^docker/backend/",
+      "steps": ["Judge backend jobs"]
+    },
+    {
+      "context": "docker-smoke",
+      "workflow": "CI Workflow",
+      "paths": "^docker/([^/]+/)*Dockerfile[^/]*$",
+      "steps": ["Build changed Dockerfiles"]
+    },
+    {
+      "context": "container-scan",
+      "workflow": "Container Image Vulnerability Scan",
+      "paths": "^backend/|^docker/backend/Dockerfile\\.prod$|^\\.github/(container-scan-suppressions\\.json|workflows/container-scan\\.yaml|actions/verified-trivy/.*|scripts/install-verified-trivy\\.sh)$|^\\.claude/scripts/ci-tool-signature/trusted-signers\\.json$",
+      "steps": ["Build production image for arm64", "Scan image", "Judge scan result"]
+    },
+    {
+      "context": "container-scan-script-tests",
+      "workflow": "Container Image Vulnerability Scan",
+      "paths": "^\\.github/(workflows/container-scan\\.yaml|scripts/(tests/test-)?(check-container-scan|container-scan-issue)\\.sh)$",
+      "steps": ["Test judgement scripts"]
+    },
+    {
+      "context": "detect-terraform-changes",
+      "workflow": "Terraform",
+      "steps": ["Run paths-filter"]
+    },
+    {
+      "context": "terraform-static",
+      "workflow": "Terraform",
+      "paths": "^terraform/|^docker/terraform/|^\\.github/workflows/terraform-plan\\.yaml$",
+      "steps": ["Terraform Format Check", "Terraform Validate", "tflint", "checkov"]
+    },
+    {
+      "context": "escape-hatch",
+      "workflow": "Guardrails",
+      "steps": [
+        "Lint workflows (actionlint)",
+        "Check workflow security (zizmor)",
+        "Test release deploy gate",
+        "Check action pinning",
+        "Check workflow lockfile",
+        "Check CI tool version placement",
+        "Check labels file",
+        "Wait for script tests and shellcheck",
+        "Run escape hatch check"
+      ]
+    },
+    {
+      "context": "claude-md-size",
+      "workflow": "Guardrails",
+      "steps": ["Check claude md size"]
+    },
+    {
+      "context": "gitleaks",
+      "workflow": "Guardrails",
+      "steps": ["Run gitleaks (secret scan)"]
+    },
+    {
+      "context": "dependency-gate",
+      "workflow": "Dependency Gate",
+      "steps": ["Run dependency addition check"]
+    },
+    {
+      "context": "pre-merge-check",
+      "workflow": "Pre-merge Check",
+      "steps": ["Evaluate pre-merge-check label, screen files and owner approval"]
+    },
+    {
+      "context": "dependency-graph-generate",
+      "workflow": "Dependency Review",
+      "steps": ["Verify Go modules"]
+    },
+    {
+      "context": "dependency-graph-submit",
+      "workflow": "Dependency Review",
+      "steps": ["Submit dependency graph"]
+    },
+    {
+      "context": "dependency-review",
+      "workflow": "Dependency Review",
+      "steps": ["Review dependency changes"]
+    },
+    {
+      "context": "dependency-cooldown",
+      "workflow": "Dependency Review",
+      "steps": [
+        "Check dependency cooldown",
+        "Check CI tool release age",
+        "Verify CI tool signatures",
+        "Check Go release age"
+      ]
+    },
+    {
+      "context": "detect-codeql-languages",
+      "workflow": "CodeQL",
+      "steps": ["Detect languages to analyze"]
+    },
+    {
+      "context": "codeql-complete",
+      "workflow": "CodeQL",
+      "steps": ["Check the results of the analysis jobs", "Check alerts introduced by the PR"]
+    },
+    {
+      "context": "vuln-review",
+      "workflow": "Vulnerability Review",
+      "started": true,
+      "steps": ["Check record"]
+    }
+  ]
+}

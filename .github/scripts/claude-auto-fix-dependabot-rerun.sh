@@ -22,26 +22,12 @@
 # notes には、動かし直した検査の名前と、動かし直さなかった検査の名前とその理由と、GitHub が断ったときの
 # gh のエラーの文を入れる。進み具合と警告は標準エラーに出す。
 #
-# PR ごとに、次の順で判定する。
-#   1. 赤の検査から、期待一覧の承認を待つ検査(approval_gated が true)を名前で除き、動かし直す検査を決める。
-#      dependency-review は除かない。dependency-cooldown は承認を待つ検査なので除く
-#   2. 期待一覧に載る名前の検査の記録のどれかか、名前が CAF_CHECK_WORKFLOWS に載るこのリポジトリの実行の
-#      どれかが終わっていなければ、wait にする。実行も読むのは、同時実行の組で待っていて、まだ検査の記録を
-#      作っていない実行を数えるためである
-#   3. 動かし直す検査ごとに、開始時刻と id が最も新しい検査の記録の details_url から実行の ID を読む。
-#      その実行の同じ名前の検査の記録が2つ以上の違う開始時刻を持てば、一度動かし直されたと数える
-#   4. 一度動かし直されていない検査のうち、名前が CAF_RERUN_WITH_GATED に載る検査は、動かし直せない
-#   5. 残った検査を実行ごとにまとめて動かし直す。頼む前に PR の head のコミットを読み直し、変わっていれば
-#      head-moved にする。実行の head_sha が PR の head のコミットと違う実行は、動かし直さない。
-#      最新の回の赤のジョブ(結論が success でも skipped でもないジョブ)が、すべて、動かし直す検査のジョブか
-#      その検査が結論を読むジョブ(CAF_RERUN_NEEDS)で、結論がすべて failure か cancelled なら、
-#      rerun-failed-jobs で赤のジョブをすべて動かし直す。そうでなければ、ジョブを1つだけ ID で動かし直す。
-#      検査が結論を読む赤のジョブがあれば、検査のジョブの代わりにそのジョブを選び、結論が failure でも
-#      cancelled でもないジョブを先に選ぶ
-#   6. 動かし直しの API が失敗したら、実行を読み直す。実行が終わっていないか回の数が増えていれば wait にし、
-#      そうでなければ GitHub が断ったと数えて、notes に gh のエラーの文を書き、動かし直せない検査として扱う
-#   7. 1つでも動かし直しを頼んだら rerun にする。動かし直す検査がすべて、一度動かし直された検査か
-#      動かし直せない検査なら、ready にする
+# 判定で間違えやすいところ:
+#   - 終わっていない検査は、検査の記録だけでなく実行からも数える。同時実行の組で待っている実行は、
+#     まだ検査の記録を作っていないためである
+#   - 1つの実行に、同じ名前で開始時刻の違う検査の記録が2つ以上あれば、一度動かし直されたと数える
+#   - 名前が CAF_RERUN_WITH_GATED に載る検査は、承認を待つ検査を一緒に動かし直さないと動かし直せない
+#   - CAF_RERUN_GATED の検査は、ほかの検査の終わりを待つので、その実行を最後に頼む
 #
 # このスクリプトは状態を持たない。一度動かし直されたかは、毎回 GitHub の検査の記録から読む。
 # このスクリプトが GitHub に頼む書き込みは、rerun-failed-jobs と、ジョブ1つの rerun の2つの API だけである。
@@ -71,13 +57,12 @@ jq -e '(.checks | type) == "array" and all(.checks[]; (.context | type) == "stri
 jq -e 'type == "array" and all(.[]; (.number | type) == "number" and (.sha | type) == "string"
         and (.sha | test("^[0-9a-f]{40}$")) and (.red | type) == "array" and all(.red[]; (.name | type) == "string"))' \
     "$STUCK" >/dev/null 2>&1 || usage "止まった PR の一覧を読めません: ${STUCK}"
-for c in CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED; do
+for c in CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED CAF_RERUN_GATED; do
     jq -e 'type == "array" and all(.[]; type == "string")' <<<"${!c:-}" >/dev/null 2>&1 ||
         usage "lib-claude-auto-fix.sh の ${c} の形が違います"
 done
 
-# 期待一覧の承認を待つ検査の名前と、期待一覧に載るすべての名前
-GATED=$(jq -c '[.checks[] | select(.approval_gated == true) | .context]' "$REQUIRED")
+GATED=$(jq -c --argjson ok "$CAF_RERUN_GATED" '[.checks[] | select(.approval_gated == true) | .context] - $ok' "$REQUIRED")
 LISTED=$(jq -c '[.checks[].context]' "$REQUIRED")
 
 TMP=$(mktemp -d) || usage "一時のフォルダを作れません"
@@ -182,7 +167,8 @@ judge_pr() {
             emit "$number" "$sha" error "$notes"
             return 1
         fi
-    done < <(jq -r 'map(.run) | unique | .[]' <<<"$remaining")
+    done < <(jq -r --argjson last "$CAF_RERUN_GATED" \
+        'group_by(.run) | sort_by(any(.[]; .name | IN($last[]))) | .[][0].run' <<<"$remaining")
 
     if [ "$requested" -eq 1 ]; then
         emit "$number" "$sha" rerun "$notes"
