@@ -42,7 +42,6 @@ FRONTEND_RETRY_MAX=60
 # db と localstack の待機上限。1周あたり約1.5秒。localstack は、起動してから秘密の値を作り終えるまで実測11秒かかる
 BACKING_RETRY_MAX=60
 
-# 引数のサービスのうち、止まっているコンテナを起動する
 ensure_containers() {
     local stopped="" service
     for service in "$@"; do
@@ -69,7 +68,6 @@ update_frontend_container() {
     fi
 }
 
-# db と localstack が使えれば成功を返す。
 # db は、最初の起動の途中だけ動く仮のサーバを使えると判定しないよう、TCP で確かめる。
 # localstack は、秘密の値を作るスクリプトが終わったかで確かめる
 backing_services_ready() {
@@ -112,7 +110,7 @@ frontend_listening() {
         'const s=require("net").connect(5173,"127.0.0.1");s.setTimeout(2000);const done=r=>{console.log(r);s.destroy()};s.on("connect",()=>done("open"));s.on("error",()=>done("closed"));s.on("timeout",()=>done("closed"))' || true
 }
 
-# frontendの部品の版を決めるファイルの中身から求めた値を返す。求められなければ空を返す
+# 求められなければ空を返す
 frontend_deps_hash() {
     docker compose exec -T -u node -w /home/node/app frontend sh -c \
         'set -e; h=$(sha256sum package.json pnpm-lock.yaml pnpm-workspace.yaml); printf %s "$h" | sha256sum | cut -d " " -f 1' || true
