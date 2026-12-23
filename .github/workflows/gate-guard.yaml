@@ -7,6 +7,8 @@ name: Gate Guard
 #                    所有者が承認しても、動いていない検査があれば通らない
 #
 # どちらも、main を取り出して main のスクリプトだけで合否を決める。PR の head は git の中身として読む。
+# gate-weakening は、わざと間違えた PR を必須の検査が止めたことを確かめられていない間、.github/ か .claude/ を
+# 変える PR を、所有者が承認するまで不合格にする。確かめるのは gate-canary.yaml である。
 # gate-weakening の最後の手順だけは、変える前のテストを流すために PR のスクリプトを動かす。
 # この手順には GitHub の鍵を渡さず、あとに手順を足さない。
 # このワークフローの定義そのものは PR の側が使われるので、このファイルは CODEOWNERS で守る。
@@ -30,6 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     steps:
@@ -60,6 +63,13 @@ jobs:
           set -euo pipefail
           git fetch --no-tags --quiet origin "refs/pull/${PR_NUMBER}/head"
           bash .github/scripts/check-gate-weakening.sh diff "$HEAD_SHA"
+
+      - name: Check that the checks stop broken PRs
+        if: steps.approval.outputs.approved != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/gate-canary.sh state "$HEAD_SHA"
 
       - name: Run the old tests on the new scripts
         if: steps.approval.outputs.approved != 'true'
