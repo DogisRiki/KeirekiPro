@@ -23,9 +23,9 @@ type Options struct {
 	Identify func(http.Handler) http.Handler
 	// Auth は、ログインを求める段である。auth.RequireLogin を渡す。
 	Auth func(http.Handler) http.Handler
-	// AuthHandlers は、認証の14の操作の処理である。*auth.Service を渡す。
+	// AuthHandlers は、認証の操作の処理である。*auth.Service を渡す。
 	AuthHandlers AuthService
-	// UserHandlers は、利用者の7つの操作の処理である。*users.Service を渡す。
+	// UserHandlers は、利用者の操作の処理である。*users.Service を渡す。
 	UserHandlers UserService
 	// ResumeHandlers は、マスタと経歴書の30の操作の処理である。*resume.Service を渡す。
 	ResumeHandlers ResumeService

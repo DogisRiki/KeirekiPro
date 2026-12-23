@@ -104,7 +104,10 @@ export const createTestQueryClient = () =>
         },
     });
 
-export const renderWithProviders = (ui: ReactNode, { route = "/" }: { route?: string } = {}) => {
+export const renderWithProviders = (
+    ui: ReactNode,
+    { route = "/" }: { route?: string | { pathname: string; state: unknown } } = {},
+) => {
     const queryClient = createTestQueryClient();
     const user = userEvent.setup();
 

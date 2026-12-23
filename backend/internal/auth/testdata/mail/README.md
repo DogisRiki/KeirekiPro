@@ -1,6 +1,6 @@
 # メールの正解のファイル
 
-このフォルダの `account-exists` `email-verification` `password-reset` `two-factor-auth` `user-registered` のファイルの作り方は、`../../mail_test.go` の先頭の説明に書いた。
+このフォルダの `account-exists` `email-verification` `passkey-deleted` `passkey-enrollment` `passkey-registered` `password-reset` `two-factor-auth` `user-registered` のファイルの作り方は、`../../mail_test.go` の先頭の説明に書いた。
 この README は、退会の完了のメールの `user-deleted` のファイルだけを説明する。
 
 ## 退会の完了のメール

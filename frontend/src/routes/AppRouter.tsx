@@ -39,8 +39,16 @@ const Login = lazy(() => import("@/pages/Login").then((module) => ({ default: mo
 const Maintenance = lazy(() => import("@/pages/Maintenance").then((module) => ({ default: module.Maintenance })));
 const NoticeDetail = lazy(() => import("@/pages/NoticeDetail").then((module) => ({ default: module.NoticeDetail })));
 const NoticeList = lazy(() => import("@/pages/NoticeList").then((module) => ({ default: module.NoticeList })));
+const PasskeyInvite = lazy(() => import("@/pages/PasskeyInvite").then((module) => ({ default: module.PasskeyInvite })));
+const PasskeyRegister = lazy(() =>
+    import("@/pages/PasskeyRegister").then((module) => ({ default: module.PasskeyRegister })),
+);
+const PasskeyReset = lazy(() => import("@/pages/PasskeyReset").then((module) => ({ default: module.PasskeyReset })));
 const Privacy = lazy(() => import("@/pages/Privacy").then((module) => ({ default: module.Privacy })));
 const Register = lazy(() => import("@/pages/Register").then((module) => ({ default: module.Register })));
+const RequestPasskeyReset = lazy(() =>
+    import("@/pages/RequestPasskeyReset").then((module) => ({ default: module.RequestPasskeyReset })),
+);
 const RequestPasswordReset = lazy(() =>
     import("@/pages/RequestPasswordReset").then((module) => ({ default: module.RequestPasswordReset })),
 );
@@ -48,9 +56,7 @@ const ResetPassword = lazy(() => import("@/pages/ResetPassword").then((module) =
 const Resume = lazy(() => import("@/pages/Resume").then((module) => ({ default: module.Resume })));
 const ResumeList = lazy(() => import("@/pages/ResumeList").then((module) => ({ default: module.ResumeList })));
 const ResumeNew = lazy(() => import("@/pages/ResumeNew").then((module) => ({ default: module.ResumeNew })));
-const SetEmailAndPassword = lazy(() =>
-    import("@/pages/SetEmailAndPassword").then((module) => ({ default: module.SetEmailAndPassword })),
-);
+const SetEmail = lazy(() => import("@/pages/SetEmail").then((module) => ({ default: module.SetEmail })));
 const SettingUser = lazy(() => import("@/pages/SettingUser").then((module) => ({ default: module.SettingUser })));
 const Terms = lazy(() => import("@/pages/Terms").then((module) => ({ default: module.Terms })));
 const TwoFactor = lazy(() => import("@/pages/TwoFactor").then((module) => ({ default: module.TwoFactor })));
@@ -75,7 +81,17 @@ export const routes: RouteObject[] = [
             { path: paths.register, element: <Register /> },
             { path: paths.password.resetRequest, element: <RequestPasswordReset /> },
             { path: paths.password.reset, element: <ResetPassword /> },
+            { path: paths.passkey.resetRequest, element: <RequestPasskeyReset /> },
+            { path: paths.passkey.reset, element: <PasskeyReset /> },
+            { path: paths.passkey.register, element: <PasskeyRegister /> },
         ],
+    },
+    {
+        // ログインの続きの画面なので、メニューの無いログイン前の見た目で出す
+        element: <PublicLayout />,
+        loader: ProtectedLoader,
+        errorElement: <ErrorFallback />,
+        children: [{ path: paths.passkey.invite, element: <PasskeyInvite /> }],
     },
     {
         element: <ProtectedLayout />,
@@ -88,7 +104,7 @@ export const routes: RouteObject[] = [
             { path: paths.backup, element: <Backup /> },
             { path: paths.user, element: <SettingUser /> },
             { path: paths.password.change, element: <ChangePassword /> },
-            { path: paths.emailPassword.set, element: <SetEmailAndPassword /> },
+            { path: paths.email.set, element: <SetEmail /> },
             { path: paths.contact, element: <Contact /> },
             { path: paths.notices.list, element: <NoticeList /> },
             { path: paths.notices.detail, element: <NoticeDetail /> },

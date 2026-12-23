@@ -15,6 +15,7 @@ sql:
       - db/migrations/V6__change_project_portfolio_text_columns_to_text.sql
       - db/migrations/V7__add_email_verification_columns.sql
       - db/migrations/V8__create_announcement_tables.sql
+      - db/migrations/V9__create_user_passkeys.sql
     queries: db/queries
     gen:
       go:

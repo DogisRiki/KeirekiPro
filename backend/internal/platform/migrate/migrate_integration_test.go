@@ -13,7 +13,7 @@ import (
 )
 
 // Flyway が開発環境のデータベースに書いた V1〜V7 の履歴と同じ行を、testcontainers-go の Postgres に作り、
-// Go 版が ValidateOnly で同じ履歴を引き継ぎ、V8 を未適用の版として返すことを確かめる。
+// Go 版が ValidateOnly で同じ履歴を引き継ぎ、V8 から後を未適用の版として返すことを確かめる。
 func TestValidateOnly_FlywayWrittenHistory(t *testing.T) {
 	pool := newDatabase(t)
 	writeFlywayHistory(t, pool, flywayHistory)
@@ -22,14 +22,14 @@ func TestValidateOnly_FlywayWrittenHistory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if !slices.Equal(result.Validated, allVersions[:7]) || !slices.Equal(result.Pending, []string{"8"}) || len(result.Applied) != 0 {
-		t.Errorf("Run の結果 = %+v, want Validated %v と Pending [8]", result, allVersions[:7])
+	if !slices.Equal(result.Validated, allVersions[:7]) || !slices.Equal(result.Pending, allVersions[7:]) || len(result.Applied) != 0 {
+		t.Errorf("Run の結果 = %+v, want Validated %v と Pending %v", result, allVersions[:7], allVersions[7:])
 	}
 }
 
-// 空のデータベースに、backend のモジュールに埋め込んだ V1〜V8 を Apply で適用し、ValidateOnly で同じ履歴を確かめられることを確かめる。
-// 続けて、V9 を足したファイルで Apply を動かし、履歴の続きとして V9 だけを適用することを確かめる。
-// Flyway が書いた V1〜V7 の履歴の続きとしては、V8 と V9 の2つを適用することを確かめる。
+// 空のデータベースに、backend のモジュールに埋め込んだファイルを Apply で適用し、ValidateOnly で同じ履歴を確かめられることを確かめる。
+// 続けて、V10 を足したファイルで Apply を動かし、履歴の続きとして V10 だけを適用することを確かめる。
+// Flyway が書いた V1〜V7 の履歴の続きとしては、V8 から V10 までを適用することを確かめる。
 func TestApply_EmptyDBThenValidate(t *testing.T) {
 	pool := newDatabase(t)
 
@@ -48,19 +48,19 @@ func TestApply_EmptyDBThenValidate(t *testing.T) {
 		t.Errorf("ValidateOnly の結果 = %+v, want Validated %v だけ", validated, allVersions)
 	}
 
-	withV9 := withNextMigration(t)
-	t.Run("Go 版が書いた履歴の続きとして V9 を適用する", func(t *testing.T) {
-		assertAppliesNext(t, pool, withV9, allVersions, []string{"9"})
+	withV10 := withNextMigration(t)
+	t.Run("Go 版が書いた履歴の続きとして V10 を適用する", func(t *testing.T) {
+		assertAppliesNext(t, pool, withV10, allVersions, []string{"10"})
 	})
-	t.Run("Flyway が書いた履歴の続きとして V8 と V9 を適用する", func(t *testing.T) {
-		assertAppliesNext(t, flywayMigratedToV7(t), withV9, allVersions[:7], []string{"8", "9"})
+	t.Run("Flyway が書いた履歴の続きとして V8 から V10 までを適用する", func(t *testing.T) {
+		assertAppliesNext(t, flywayMigratedToV7(t), withV10, allVersions[:7], []string{"8", "9", "10"})
 	})
 }
 
 func withNextMigration(t *testing.T) fs.FS {
 	t.Helper()
 	files := copyMigrations(t, func(string) bool { return true })
-	files["V9__create_next_table.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE next_table (id INT PRIMARY KEY);\n")}
+	files["V10__create_next_table.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE next_table (id INT PRIMARY KEY);\n")}
 	return files
 }
 
@@ -80,7 +80,10 @@ func flywayMigratedToV7(t *testing.T) *pgxpool.Pool {
 
 func upToV7(t *testing.T) fs.FS {
 	t.Helper()
-	return copyMigrations(t, func(name string) bool { return !strings.HasPrefix(name, "V8__") })
+	return copyMigrations(t, func(name string) bool {
+		version, _, _ := strings.Cut(name, "__")
+		return slices.Contains(allVersions[:7], strings.TrimPrefix(version, "V"))
+	})
 }
 
 func copyMigrations(t *testing.T, keep func(name string) bool) fstest.MapFS {
@@ -103,7 +106,7 @@ func copyMigrations(t *testing.T, keep func(name string) bool) fstest.MapFS {
 	return files
 }
 
-// applied の最後は、withNextMigration が足した V9 である。
+// applied の最後は、withNextMigration が足した V10 である。
 func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated, applied []string) {
 	t.Helper()
 	result, err := Run(t.Context(), pool, files, Apply)
@@ -114,7 +117,7 @@ func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated,
 		t.Errorf("Apply の結果 = %+v, want Validated %v と Applied %v", result, validated, applied)
 	}
 	if !tableExists(t, pool, "next_table") {
-		t.Error("V9 の表 next_table がありません")
+		t.Error("V10 の表 next_table がありません")
 	}
 	rows := readHistoryRows(t, pool)
 	if want := len(validated) + len(applied); len(rows) != want {
@@ -126,8 +129,8 @@ func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated,
 			t.Errorf("%d行目の履歴 = %q, want %d番目の成功した V%s の行", rank, line, rank, version)
 		}
 	}
-	if last := rows[len(rows)-1]; !strings.Contains(last, "|create next table|SQL|V9__create_next_table.sql|") {
-		t.Errorf("最後の履歴 = %q, want V9 の行", last)
+	if last := rows[len(rows)-1]; !strings.Contains(last, "|create next table|SQL|V10__create_next_table.sql|") {
+		t.Errorf("最後の履歴 = %q, want V10 の行", last)
 	}
 	again, err := Run(t.Context(), pool, files, ValidateOnly)
 	if want := append(slices.Clone(validated), applied...); err != nil || !slices.Equal(again.Validated, want) || len(again.Pending) != 0 {
@@ -147,8 +150,8 @@ func TestApply_V8OptsInExistingUsers(t *testing.T) {
 			t.Fatalf("利用者の行を足せません: %v", err)
 		}
 
-		if result, err := Run(t.Context(), pool, migrationFS(t), Apply); err != nil || !slices.Equal(result.Applied, []string{"8"}) {
-			t.Fatalf("V8 の Apply = (%+v, %v), want Applied [8]", result, err)
+		if result, err := Run(t.Context(), pool, migrationFS(t), Apply); err != nil || !slices.Equal(result.Applied, allVersions[7:]) {
+			t.Fatalf("V8 から後の Apply = (%+v, %v), want Applied %v", result, err, allVersions[7:])
 		}
 		var optIn bool
 		if err := pool.QueryRow(t.Context(), `SELECT admin_mail_opt_in FROM users WHERE id = $1`, id).Scan(&optIn); err != nil {

@@ -31,6 +31,7 @@ const testUser: User = {
     emailVerified: true,
     pendingEmail: null,
     adminMailOptIn: true,
+    passkeys: [],
 };
 
 const NavigateButton = ({ to, children }: { to: string; children: ReactNode }) => {
@@ -110,6 +111,36 @@ describe("layouts", () => {
         expect(await screen.findByText("protected next page")).toBeInTheDocument();
         expect(useErrorMessageStore.getState().message).toBe(errorResponse.message);
         expect(await screen.findByText("navigation state consumed")).toBeInTheDocument();
+    });
+
+    it("同じ画面へエラーを渡して移り直すと、検索文字列を消したあともエラーを出し、次の画面ではクリアすること", async () => {
+        const errorResponse = { message: "引き継ぐエラー", errors: {} };
+        const { user: uiUser } = renderWithProviders(
+            <Routes>
+                <Route path="/public" element={<PublicLayout />}>
+                    <Route
+                        index
+                        element={
+                            <>
+                                <NavigateWithErrorButton to="/public" errorResponse={errorResponse} />
+                                <NavigateButton to="/public/next">next public</NavigateButton>
+                                <LocationStateStatus />
+                            </>
+                        }
+                    />
+                    <Route path="next" element={<div>public next page</div>} />
+                </Route>
+            </Routes>,
+            { route: "/public?error=admin" },
+        );
+
+        await uiUser.click(screen.getByRole("button", { name: "navigate with error" }));
+        expect(await screen.findByText("navigation state consumed")).toBeInTheDocument();
+        expect(useErrorMessageStore.getState().message).toBe(errorResponse.message);
+
+        await uiUser.click(screen.getByRole("button", { name: "next public" }));
+        expect(await screen.findByText("public next page")).toBeInTheDocument();
+        expect(useErrorMessageStore.getState().message).toBeNull();
     });
 
     it("ProtectedLayoutはログインが終わると、次の画面に移る前でも子画面と利用者の名前を外すこと", () => {

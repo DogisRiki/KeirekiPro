@@ -1,4 +1,4 @@
-// Package users は、利用者の7つの操作の処理を行う。
+// Package users は、利用者の情報の読み書きと退会の処理を行う。
 // このパッケージは HTTP の要求と応答を扱わない。HTTP の受け口は internal/httpapi が受け持つ。
 package users
 
@@ -46,7 +46,7 @@ type Deps struct {
 	Now func() time.Time
 }
 
-// Service は、利用者の7つの操作の処理の入口である。要求をまたいで覚える値をメモリに持たず、
+// Service は、利用者の操作の処理の入口である。要求をまたいで覚える値をメモリに持たず、
 // すべて Redis とデータベースと画像の置き場所に置く。メモリに持つのは、同時に読み込む画像の数を限る枠だけである。
 type Service struct {
 	deps   Deps

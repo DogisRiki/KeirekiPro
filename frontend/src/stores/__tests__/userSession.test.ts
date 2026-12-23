@@ -16,6 +16,7 @@ const userA: User = {
     emailVerified: true,
     pendingEmail: null,
     adminMailOptIn: true,
+    passkeys: [],
 };
 const userB: User = { ...userA, id: "user-b", username: "利用者B" };
 

@@ -9,9 +9,13 @@ export const paths = {
     },
     email: {
         verify: "/email/verify",
+        set: "/email/set",
     },
-    emailPassword: {
-        set: "/email-password/set",
+    passkey: {
+        resetRequest: "/passkey/reset",
+        reset: "/passkey/reset/:token",
+        invite: "/passkey/invite",
+        register: "/passkey/register",
     },
     twoFactor: "/two-factor",
     resume: {

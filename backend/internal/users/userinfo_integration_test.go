@@ -2,6 +2,7 @@ package users
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"reflect"
 	"testing"
@@ -76,7 +77,8 @@ func describeUserInfo(u UserInfo) string {
 		" roles=" + sliceText(u.Roles) +
 		" emailVerified=" + boolText(u.EmailVerified) +
 		" pendingEmail=" + text(u.PendingEmail) +
-		" adminMailOptIn=" + boolText(u.AdminMailOptIn)
+		" adminMailOptIn=" + boolText(u.AdminMailOptIn) +
+		" passkeys=" + fmt.Sprintf("%+v", u.Passkeys)
 }
 
 func boolText(b bool) string {
@@ -134,6 +136,7 @@ func TestGetUserInfo_Fields(t *testing.T) {
 				EmailVerified:        true,
 				PendingEmail:         &pending,
 				AdminMailOptIn:       true,
+				Passkeys:             []Passkey{},
 			}
 		}},
 		{"メールアドレスもパスワードも名前も画像も無い", func(t *testing.T) (uuid.UUID, UserInfo) {
@@ -147,6 +150,7 @@ func TestGetUserInfo_Fields(t *testing.T) {
 				AuthProviders:  []string{"github"},
 				Roles:          []string{"USER"},
 				AdminMailOptIn: true,
+				Passkeys:       []Passkey{},
 			}
 		}},
 		{"メールアドレスの確認が済んでいない", func(t *testing.T) (uuid.UUID, UserInfo) {
@@ -160,6 +164,7 @@ func TestGetUserInfo_Fields(t *testing.T) {
 				AuthProviders:  []string{},
 				Roles:          []string{"USER"},
 				AdminMailOptIn: true,
+				Passkeys:       []Passkey{},
 			}
 		}},
 		{"確認の日時はあるがメールアドレスが無い", func(t *testing.T) (uuid.UUID, UserInfo) {
@@ -171,6 +176,7 @@ func TestGetUserInfo_Fields(t *testing.T) {
 				AuthProviders:  []string{"google"},
 				Roles:          []string{"USER"},
 				AdminMailOptIn: true,
+				Passkeys:       []Passkey{},
 			}
 		}},
 		{"利用者の情報に adminMailOptIn を返す", func(t *testing.T) (uuid.UUID, UserInfo) {
@@ -184,6 +190,7 @@ func TestGetUserInfo_Fields(t *testing.T) {
 				AuthProviders:  []string{"google"},
 				Roles:          []string{"USER"},
 				AdminMailOptIn: false,
+				Passkeys:       []Passkey{},
 			}
 		}},
 	}

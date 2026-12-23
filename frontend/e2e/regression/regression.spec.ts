@@ -25,8 +25,7 @@ import { operations, screens } from "./operations";
  *
  * 入れ替えの前とあとで、画面が backend に送る要求と Google Analytics に送る情報を操作ごとに記録し、
  * 入れ替えの前の記録 baseline/requests.json と同じかを確かめる。
- * 記録の形は、下の Baseline の型のとおりである。
- * `frontend/src/config/paths.ts` の行き先のうち、管理の画面とお知らせの画面を除く19の行き先の画面の写真を、
+ * `frontend/src/config/paths.ts` の行き先のうち、管理の画面とお知らせの画面を除く行き先の画面の写真を、
  * パソコンの幅とスマートフォンの幅で撮って報告に添え、
  * 2段階認証の番号の枠の大きさと間隔を2つの幅で確かめ、入力の位置の枠を描き分けることを確かめる。
  */

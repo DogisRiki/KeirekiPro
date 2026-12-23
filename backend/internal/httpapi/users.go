@@ -92,7 +92,7 @@ type UserService interface {
 	UpdateUserInfo(ctx context.Context, in users.UpdateInput) error
 	DeleteUser(ctx context.Context, userID uuid.UUID) error
 	SendAccountEmailVerification(ctx context.Context, userID uuid.UUID) error
-	SetEmailAndPassword(ctx context.Context, in users.SetEmailAndPasswordInput) error
+	SetEmail(ctx context.Context, userID uuid.UUID, reauthentication, email string) error
 	ChangePassword(ctx context.Context, userID uuid.UUID, nowPassword, newPassword string) error
 	RemoveAuthProvider(ctx context.Context, userID uuid.UUID, provider string) error
 }
@@ -182,24 +182,22 @@ func (h *userHandlers) SendAccountEmailVerification(
 	return authNoBody(http.StatusNoContent), nil
 }
 
-// SetEmailAndPassword は、メールアドレスとパスワードを設定し、設定したあとの利用者の情報を 200 で答える。
-// 処理を呼ぶ前に、要求を ValidateSetEmailAndPassword で検査する。
-func (h *userHandlers) SetEmailAndPassword(
-	ctx context.Context, req gen.SetEmailAndPasswordRequestObject,
-) (gen.SetEmailAndPasswordResponseObject, error) {
+// SetEmail は、本人を確かめ直した利用者のメールアドレスを設定し、設定したあとの利用者の情報を 200 で答える。
+// 使い終えた Cookie reauthentication を消す。
+func (h *userHandlers) SetEmail(ctx context.Context, req gen.SetEmailRequestObject) (gen.SetEmailResponseObject, error) {
 	id, ok := authctx.UserID(ctx)
 	if !ok {
 		return authResponse{}, errNoLoginUser
 	}
-	b := req.Body
-	if e := users.ValidateSetEmailAndPassword(b.Email, b.Password, b.ConfirmPassword); e != nil {
-		return h.fail(e)
-	}
-	in := users.SetEmailAndPasswordInput{UserID: id, Email: b.Email, Password: b.Password, CurrentPassword: b.CurrentPassword}
-	if err := h.svc.SetEmailAndPassword(ctx, in); err != nil {
+	if err := h.svc.SetEmail(ctx, id, value(req.Params.Reauthentication), req.Body.Email); err != nil {
 		return h.fail(err)
 	}
-	return h.info(ctx, id)
+	res, err := h.info(ctx, id)
+	if err != nil {
+		return authResponse{}, err
+	}
+	res.cookies = append(res.cookies, auth.DeleteCookie(auth.ReauthenticationCookieName, auth.ReauthenticationCookiePath, h.secure))
+	return res, nil
 }
 
 // ChangePassword は、パスワードを変える。処理を呼ぶ前に、要求を ValidateChangePassword で検査する。204 で答える。

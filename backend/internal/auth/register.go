@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"slices"
 	"time"
 )
 
@@ -14,12 +15,20 @@ const verifyEmailMaxAttempts = 2
 // resultPasswordResetReady は、目的が PASSWORD_RESET のリンクで確認を終え、再設定の値を置いたときの結果の名前である。
 const resultPasswordResetReady emailVerificationResult = "PASSWORD_RESET_READY"
 
+// resultPasskeyEnrollmentReady は、目的が PASSWORD_RESET のリンクで確認を終えたが、利用者にパスワードが無いので、
+// 代わりにパスキーの登録用のトークンを置いたときの結果の名前である。
+const resultPasskeyEnrollmentReady emailVerificationResult = "PASSKEY_ENROLLMENT_READY"
+
 // CompleteRegistrationInput は、新規の登録の仕上げの入力である。入力の検査(ValidateCompleteRegistration)を通った値を渡す。
 type CompleteRegistrationInput struct {
 	// Token は、登録の確認のリンクの値である。
 	Token    string
 	Username string
-	Password string
+	// Ceremony は、StartRegistrationPasskey が返した、作成の始まりの記録の値である。
+	Ceremony string
+	// Credential は、ブラウザが作ったパスキーの JSON である。
+	Credential []byte
+	UserAgent  string
 }
 
 // VerifyEmailResult は、メールアドレスの確認の結果である。
@@ -28,6 +37,8 @@ type VerifyEmailResult struct {
 	Result string
 	// PasswordResetToken は、結果が PASSWORD_RESET_READY のときの再設定の値である。ほかの結果では空である。
 	PasswordResetToken string
+	// PasskeyRegistrationToken は、結果が PASSKEY_ENROLLMENT_READY のときの登録用のトークンである。ほかの結果では空である。
+	PasskeyRegistrationToken string
 }
 
 // Register は、新規の登録を受け付け、メールアドレスの持ち主へメールを1通送る。アカウントはまだ作らない。
@@ -61,26 +72,50 @@ func (s *Service) Register(ctx context.Context, email string, adminMailOptIn *bo
 	return err
 }
 
-// CompleteRegistration は、登録の確認のリンクの値と、ユーザー名とパスワードで、新規の登録を終えてアカウントを作り、
-// 結果の名前を返す。使えないリンクなら、アカウントを作らずに、分類の結果の名前を返す。読めないリンクと、目的が
-// REGISTRATION でないリンクは INVALID にする。リンクを使い終えるのは、アカウントを作れたときだけである。
-func (s *Service) CompleteRegistration(ctx context.Context, in CompleteRegistrationInput) (string, error) {
-	c, ok := s.readEmailVerificationToken(in.Token)
+// StartRegistrationPasskey は、登録の確認のリンクの値とユーザー名で、新規の登録のパスキーの作成を始める。
+// 2つ目の戻り値は結果の名前で、REGISTRATION_READY のときだけ、作成に使う値を返す。アカウントはまだ作らない。
+func (s *Service) StartRegistrationPasskey(ctx context.Context, token, username string) (PasskeyOptions, string, error) {
+	c, state, err := s.classifyCompletionLink(ctx, token)
+	if err != nil {
+		return PasskeyOptions{}, "", err
+	}
+	if state != linkUsable {
+		return PasskeyOptions{}, string(state), nil
+	}
+	options, err := s.beginPasskeyCreation(ctx, ceremonyRegistration, s.registeringUser(c, username), c.JTI)
+	return options, string(resultRegistrationReady), err
+}
+
+func (s *Service) classifyCompletionLink(ctx context.Context, token string) (emailVerificationClaims, emailVerificationResult, error) {
+	c, ok := s.readEmailVerificationToken(token)
 	if !ok || c.Purpose != purposeRegistration {
-		return string(resultInvalid), nil
+		return emailVerificationClaims{}, resultInvalid, nil
 	}
 	state, err := s.classifyEmailVerificationLink(ctx, c)
+	return c, state, err
+}
+
+func (s *Service) registeringUser(c emailVerificationClaims, username string) passkeyUser {
+	return passkeyUser{id: c.SubjectID, name: s.passkeyUserName(nullableText(c.Email), nullableText(username))}
+}
+
+// CompleteRegistration は、登録の確認のリンクの値と、ユーザー名とパスキーで、新規の登録を終えてアカウントを作り、
+// 結果の名前を返す。使えないリンクなら、アカウントを作らずに、分類の結果の名前を返す。
+// リンクを使い終えるのは、アカウントを作れたときだけである。
+func (s *Service) CompleteRegistration(ctx context.Context, in CompleteRegistrationInput) (string, error) {
+	c, state, err := s.classifyCompletionLink(ctx, in.Token)
 	if err != nil {
 		return "", err
 	}
 	if state != linkUsable {
 		return string(state), nil
 	}
-	hash, err := HashPassword(in.Password)
+	p, err := s.finishPasskeyCreation(ctx, in.Ceremony, ceremonyRegistration,
+		s.registeringUser(c, in.Username), c.JTI, in.Credential, in.UserAgent)
 	if err != nil {
 		return "", err
 	}
-	result, err := s.createRegisteredUser(ctx, c, in.Username, hash)
+	result, err := s.createRegisteredUser(ctx, c, in.Username, p)
 	return string(result), err
 }
 
@@ -115,8 +150,7 @@ func (s *Service) VerifyEmail(ctx context.Context, token string) (VerifyEmailRes
 	return VerifyEmailResult{Result: string(resultInvalid)}, nil
 }
 
-// finishEmailVerification は、今のリンクの記録を消費したあとの書き換えを行う。目的が PASSWORD_RESET なら、
-// メールアドレスを確認済みにし、確認のリンクの期限までを有効な時間にして再設定の値を置く。
+// 今のリンクの記録を消費したあとに呼ぶ。再設定の値の有効な時間は、確認のリンクの期限までにする。
 // 有効な時間は、ミリ秒に切り捨てる。1ミリ秒より短いときは、置かずに誤りを返す(storePasswordResetToken が0以下を断る)。
 func (s *Service) finishEmailVerification(ctx context.Context, c emailVerificationClaims) (VerifyEmailResult, error) {
 	if c.Purpose != purposePasswordReset {
@@ -128,6 +162,17 @@ func (s *Service) finishEmailVerification(ctx context.Context, c emailVerificati
 	}
 	if err := s.verifyAccountEmail(ctx, c.SubjectID, c.Email); err != nil {
 		return VerifyEmailResult{}, err
+	}
+	user, ok, err := s.findAccountByID(ctx, c.SubjectID)
+	if err != nil {
+		return VerifyEmailResult{}, err
+	}
+	if ok && !user.PasswordHash.Valid && !slices.Contains(user.Roles, adminRole) {
+		token, err := s.issuePasskeyEnrollment(ctx, user.ID, user.TokenVersion, enrollmentRecovery)
+		if err != nil {
+			return VerifyEmailResult{}, err
+		}
+		return VerifyEmailResult{Result: string(resultPasskeyEnrollmentReady), PasskeyRegistrationToken: token}, nil
 	}
 	resetToken, err := randomToken(s.deps.Random)
 	if err != nil {

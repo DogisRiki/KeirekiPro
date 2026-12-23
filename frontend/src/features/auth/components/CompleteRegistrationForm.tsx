@@ -1,27 +1,20 @@
+import KeyIcon from "@mui/icons-material/Key";
 import { Box } from "@mui/material";
 
-import { Button, PasswordTextField, TextField } from "@/components/ui";
+import { Button, TextField } from "@/components/ui";
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
 
 export interface CompleteRegistrationFormProps {
     username: string;
-    password: string;
-    confirmPassword: string;
     onUsernameChange: (v: string) => void;
-    onPasswordChange: (v: string) => void;
-    onConfirmPasswordChange: (v: string) => void;
     onSubmit: () => void;
     loading?: boolean;
 }
 
 export const CompleteRegistrationForm = ({
     username,
-    password,
-    confirmPassword,
     onUsernameChange,
-    onPasswordChange,
-    onConfirmPasswordChange,
     onSubmit,
     loading = false,
 }: CompleteRegistrationFormProps) => {
@@ -52,34 +45,8 @@ export const CompleteRegistrationForm = ({
                     formHelperText: { sx: { whiteSpace: "pre-line" } },
                 }}
             />
-            <PasswordTextField
-                label="パスワード"
-                fullWidth
-                required
-                value={password}
-                onChange={(e) => onPasswordChange(e.target.value)}
-                error={!!errors.password?.length}
-                helperText={stringListToBulletList(errors.password)}
-                margin="normal"
-                slotProps={{
-                    formHelperText: { sx: { whiteSpace: "pre-line" } },
-                }}
-            />
-            <PasswordTextField
-                label="パスワード（確認）"
-                fullWidth
-                required
-                value={confirmPassword}
-                onChange={(e) => onConfirmPasswordChange(e.target.value)}
-                error={!!errors.confirmPassword?.length}
-                helperText={stringListToBulletList(errors.confirmPassword)}
-                margin="normal"
-                slotProps={{
-                    formHelperText: { sx: { whiteSpace: "pre-line" } },
-                }}
-            />
-            <Button type="submit" sx={{ width: "240px", mt: 2 }} disabled={loading}>
-                登録
+            <Button type="submit" startIcon={<KeyIcon />} sx={{ width: "240px", mt: 2 }} disabled={loading}>
+                パスキーを登録
             </Button>
         </Box>
     );

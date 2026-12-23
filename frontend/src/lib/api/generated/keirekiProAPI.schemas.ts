@@ -51,6 +51,8 @@
  * - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` と `/api/public/**` 以外はすべて認証が要る。
  * - `refreshToken`(有効 7 日。サーバー側の保存先は Redis)で `POST /api/auth/token/refresh` から `accessToken` を作り直す。
  * - `twoFactorChallenge`(Path `/api/auth/2fa`、Max-Age 600)は二段階認証の途中だけ使う。
+ * - `passkeyCeremony`(Path `/api`、Max-Age 300)は、パスキーの作成と署名の途中だけ使う。
+ * - `reauthentication`(Path `/api/users/me`、Max-Age 600)は、本人を確かめ直したあとの、パスキーの追加と削除とメールアドレスの設定に使う。
  * - Cookie の属性は `Path=/; HttpOnly; SameSite=Lax`。本番の環境では `Secure` も付く。
  *   `accessToken` と `refreshToken` に `Max-Age` は付かない(ブラウザーを閉じるまで)。
  * - 消すときは同じ名前で値を空にし、`Max-Age=0` と `Expires=Thu, 01 Jan 1970 00:00:00 GMT` を付ける。
@@ -155,15 +157,213 @@ export interface UserRegistrationRequest {
   adminMailOptIn?: boolean;
 }
 
+export type PasskeyRegistrationCredentialResponse = {
+  clientDataJSON: string;
+  attestationObject: string;
+  transports?: string[];
+};
+
 /**
- * `password` と `confirmPassword` が違うときは、`confirmPassword` の項目の誤りとして 400。
+ * ブラウザが作ったパスキー。バイト列は base64url の文字列にする。
  */
+export interface PasskeyRegistrationCredential {
+  id: string;
+  rawId: string;
+  type: string;
+  response: PasskeyRegistrationCredentialResponse;
+}
+
 export interface CompleteUserRegistrationRequest {
   /** 登録の確認のリンクで受け取ったトークン */
   token: string;
   username: string;
+  credential: PasskeyRegistrationCredential;
+}
+
+export interface StartRegistrationPasskeyRequest {
+  /** 登録の確認のリンクで受け取ったトークン */
+  token: string;
+  username: string;
+}
+
+export type VerifyEmailResult = typeof VerifyEmailResult[keyof typeof VerifyEmailResult];
+
+
+export const VerifyEmailResult = {
+  VERIFIED: 'VERIFIED',
+  REGISTRATION_READY: 'REGISTRATION_READY',
+  PASSWORD_RESET_READY: 'PASSWORD_RESET_READY',
+  PASSKEY_ENROLLMENT_READY: 'PASSKEY_ENROLLMENT_READY',
+  ALREADY_VERIFIED: 'ALREADY_VERIFIED',
+  EXPIRED: 'EXPIRED',
+  REGISTRATION_GONE: 'REGISTRATION_GONE',
+  EMAIL_TAKEN: 'EMAIL_TAKEN',
+  INVALID: 'INVALID',
+} as const;
+
+export interface PasskeyCredentialDescriptor {
+  type: 'public-key';
+  /** パスキーの ID(base64url) */
+  id: string;
+  transports?: string[];
+}
+
+export type PasskeyCreationOptionsAuthenticatorSelectionResidentKey = typeof PasskeyCreationOptionsAuthenticatorSelectionResidentKey[keyof typeof PasskeyCreationOptionsAuthenticatorSelectionResidentKey];
+
+
+export const PasskeyCreationOptionsAuthenticatorSelectionResidentKey = {
+  required: 'required',
+} as const;
+
+export type PasskeyCreationOptionsAuthenticatorSelectionUserVerification = typeof PasskeyCreationOptionsAuthenticatorSelectionUserVerification[keyof typeof PasskeyCreationOptionsAuthenticatorSelectionUserVerification];
+
+
+export const PasskeyCreationOptionsAuthenticatorSelectionUserVerification = {
+  required: 'required',
+} as const;
+
+export type PasskeyCreationOptionsAttestation = typeof PasskeyCreationOptionsAttestation[keyof typeof PasskeyCreationOptionsAttestation];
+
+
+export const PasskeyCreationOptionsAttestation = {
+  none: 'none',
+} as const;
+
+export type PasskeyCreationOptionsRp = {
+  id: string;
+  name: string;
+};
+
+export type PasskeyCreationOptionsUser = {
+  id: string;
+  name: string;
+  displayName: string;
+};
+
+export type PasskeyCreationOptionsPubKeyCredParamsItem = {
+  type: 'public-key';
+  alg: number;
+};
+
+export type PasskeyCreationOptionsAuthenticatorSelection = {
+  residentKey?: PasskeyCreationOptionsAuthenticatorSelectionResidentKey;
+  requireResidentKey?: boolean;
+  userVerification?: PasskeyCreationOptionsAuthenticatorSelectionUserVerification;
+};
+
+/**
+ * WebAuthn の `PublicKeyCredentialCreationOptions` を JSON で表したもの。`challenge` と `user.id` と
+ * `excludeCredentials` の `id` は base64url。
+ */
+export interface PasskeyCreationOptions {
+  challenge: string;
+  rp: PasskeyCreationOptionsRp;
+  user: PasskeyCreationOptionsUser;
+  pubKeyCredParams: PasskeyCreationOptionsPubKeyCredParamsItem[];
+  timeout?: number;
+  excludeCredentials?: PasskeyCredentialDescriptor[];
+  authenticatorSelection?: PasskeyCreationOptionsAuthenticatorSelection;
+  attestation?: PasskeyCreationOptionsAttestation;
+}
+
+export interface StartRegistrationPasskeyResponse {
+  result: VerifyEmailResult;
+  publicKey: PasskeyCreationOptions | null;
+}
+
+export interface RequestPasskeyEnrollmentRequest {
+  email: string;
+}
+
+export interface PasskeyEnrollmentTokenRequest {
+  token: string;
+}
+
+export interface CompletePasskeyEnrollmentRequest {
+  token: string;
+  credential: PasskeyRegistrationCredential;
+}
+
+export interface PasskeyRegistrationTokenResponse {
+  /**
+     * パスキーの登録に使うトークン(有効 10 分)。`POST /api/auth/passkey/enrollment/options` に渡す。
+     * 登録を案内しない利用者では null。
+     * @nullable
+     */
+  passkeyRegistrationToken: string | null;
+}
+
+export type PasskeyRequestOptionsUserVerification = typeof PasskeyRequestOptionsUserVerification[keyof typeof PasskeyRequestOptionsUserVerification];
+
+
+export const PasskeyRequestOptionsUserVerification = {
+  required: 'required',
+} as const;
+
+/**
+ * WebAuthn の `PublicKeyCredentialRequestOptions` を JSON で表したもの。`challenge` と `allowCredentials` の `id` は base64url。
+ */
+export interface PasskeyRequestOptions {
+  challenge: string;
+  timeout?: number;
+  rpId?: string;
+  allowCredentials?: PasskeyCredentialDescriptor[];
+  userVerification?: PasskeyRequestOptionsUserVerification;
+}
+
+export type PasskeyAuthenticationCredentialResponse = {
+  clientDataJSON: string;
+  authenticatorData: string;
+  signature: string;
+  userHandle?: string;
+};
+
+/**
+ * ブラウザがパスキーで作った署名。バイト列は base64url の文字列にする。
+ */
+export interface PasskeyAuthenticationCredential {
+  id: string;
+  rawId: string;
+  type: string;
+  response: PasskeyAuthenticationCredentialResponse;
+}
+
+export interface PasskeyResponse {
+  id: string;
+  /** 保存先の名前(例 `iCloud キーチェーン`)。保存先が分からないときは、登録したときの端末とブラウザから付けた名前(例 `Windows の Chrome`) */
+  name: string;
+  createdAt: LocalDateTime;
+  /**
+     * 最後に使った日時(`LocalDateTime` と同じ書き方)。まだ使っていなければ null。
+     * @nullable
+     */
+  lastUsedAt: string | null;
+}
+
+export interface ReauthenticateWithPasswordRequest {
   password: string;
-  confirmPassword: string;
+}
+
+/**
+ * 確かめ直したあとにすること。戻り先の URL に入る。
+ */
+export type StartOidcReauthenticationRequestPurpose = typeof StartOidcReauthenticationRequestPurpose[keyof typeof StartOidcReauthenticationRequestPurpose];
+
+
+export const StartOidcReauthenticationRequestPurpose = {
+  passkey: 'passkey',
+  email: 'email',
+} as const;
+
+export interface StartOidcReauthenticationRequest {
+  /** プロバイダーの名前(`google` か `github`) */
+  provider: string;
+  /** 確かめ直したあとにすること。戻り先の URL に入る。 */
+  purpose: StartOidcReauthenticationRequestPurpose;
+}
+
+export interface StartOidcReauthenticationResponse {
+  authorizationUrl: string;
 }
 
 export interface EmailVerificationTokenRequest {
@@ -201,27 +401,18 @@ export interface TwoFactorAuthRequest {
   code: string;
 }
 
-export type VerifyEmailResponseResult = typeof VerifyEmailResponseResult[keyof typeof VerifyEmailResponseResult];
-
-
-export const VerifyEmailResponseResult = {
-  VERIFIED: 'VERIFIED',
-  REGISTRATION_READY: 'REGISTRATION_READY',
-  PASSWORD_RESET_READY: 'PASSWORD_RESET_READY',
-  ALREADY_VERIFIED: 'ALREADY_VERIFIED',
-  EXPIRED: 'EXPIRED',
-  REGISTRATION_GONE: 'REGISTRATION_GONE',
-  EMAIL_TAKEN: 'EMAIL_TAKEN',
-  INVALID: 'INVALID',
-} as const;
-
 export interface VerifyEmailResponse {
-  result: VerifyEmailResponseResult;
+  result: VerifyEmailResult;
   /**
      * `result` が `PASSWORD_RESET_READY` のときのパスワードの再設定のトークン。それ以外は null。
      * @nullable
      */
   passwordResetToken: string | null;
+  /**
+     * `result` が `PASSKEY_ENROLLMENT_READY` のときのパスキーの登録用のトークン。それ以外は null。
+     * @nullable
+     */
+  passkeyRegistrationToken: string | null;
 }
 
 export interface ChangePasswordRequest {
@@ -229,17 +420,8 @@ export interface ChangePasswordRequest {
   newPassword: string;
 }
 
-/**
- * `password` と `confirmPassword` が違うときは、`confirmPassword` の項目の誤りとして 400(どちらかが null なら比べない)。
- */
-export interface SetEmailAndPasswordRequest {
-  /** @nullable */
-  email?: string | null;
-  password: string;
-  /** @nullable */
-  confirmPassword?: string | null;
-  /** @nullable */
-  currentPassword?: string | null;
+export interface SetEmailRequest {
+  email: string;
 }
 
 /**
@@ -284,6 +466,8 @@ export interface UserInfoResponse {
   pendingEmail: string | null;
   /** 管理者からの重要な連絡でないメールを受け取るかどうか */
   adminMailOptIn: boolean;
+  /** 登録しているパスキー。登録した順に並べる */
+  passkeys: PasskeyResponse[];
 }
 
 export interface CreateResumeRequest {

@@ -7,7 +7,7 @@ import "github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 // パスワードの文言の名前は、認証のパッケージと同じく Password でなく Phrase にする。gosec の G101 が、名前に Password を含む文字列の定数を、
 // 書き込まれた秘密の値と見なすためである。
 const (
-	// MessageInvalidAccess は、7つの操作が、利用者が居ないときに返す 401 の文言である。
+	// MessageInvalidAccess は、どの操作も、利用者が居ないときに返す 401 の文言である。
 	MessageInvalidAccess = auth.MessageInvalidAccess
 
 	// MessageNowPhraseWrong と MessageNewPhraseSameAsNow は、ChangePassword が項目 nowPassword と newPassword に足す文言である。
@@ -16,9 +16,6 @@ const (
 
 	// MessageNothingToVerify は、SendAccountEmailVerification が返す文言である。
 	MessageNothingToVerify = "確認が必要なメールアドレスはありません。"
-
-	// MessageCurrentPhraseWrong は、SetEmailAndPassword が返す文言である。
-	MessageCurrentPhraseWrong = "今のパスワードが正しくありません。"
 
 	// MessageImage で始まる文言は、UpdateUserInfo が項目 profileImage に足す文言である。
 	MessageImageTypeNotAllowed      = "許可されていない画像形式です。"
@@ -38,9 +35,9 @@ const (
 
 	// MessageProviderRemoveFailed と MessageProviderLastOne は、RemoveAuthProvider が項目 authProviders に足す文言である。
 	MessageProviderRemoveFailed = "連携の解除に失敗しました。"
-	MessageProviderLastOne      = "メールアドレスとパスワードが設定済みでないと、連携を解除できません。"
+	MessageProviderLastOne      = "確認済みのメールアドレスと、パスキーかパスワードがないと、連携を解除できません。"
 
-	// MessageEmailAlreadySet は、SetEmailAndPassword が項目 email に足す文言である。
+	// MessageEmailAlreadySet は、SetEmail が項目 email に足す文言である。
 	MessageEmailAlreadySet = "メールアドレスが既に設定されているため設定できません。"
 
 	// 次の4つは、ValidateChangePassword が項目 nowPassword と newPassword に足す文言である。
@@ -48,14 +45,4 @@ const (
 	MessageNewPhraseRequired = "新しいパスワードは入力必須です。"
 	MessageNewPhraseLength   = "新しいパスワードは8文字以上で、半角72文字以内で入力してください。全角の文字は1文字を半角3文字分として数えます。"
 	MessageNewPhrasePattern  = "新しいパスワードには英小文字、英大文字、数字をそれぞれ1文字以上含める必要があります。"
-
-	// 次の5つは、ValidateSetEmailAndPassword が項目 email と password に足す文言である。
-	MessageEmailInvalid   = "メールアドレスの形式が無効です。"
-	MessageEmailTooLong   = "メールアドレスは255文字以内で入力してください。"
-	MessagePhraseRequired = "パスワードは入力必須です。"
-	MessagePhraseLength   = "パスワードは8文字以上で、半角72文字以内で入力してください。全角の文字は1文字を半角3文字分として数えます。"
-	MessagePhrasePattern  = "パスワードには英小文字、英大文字、数字をそれぞれ1文字以上含める必要があります。"
-
-	// MessagePhraseMismatch は、ValidateSetEmailAndPassword が項目 confirmPassword に足す文言である。
-	MessagePhraseMismatch = "パスワードとパスワード(確認)が一致していません。"
 )

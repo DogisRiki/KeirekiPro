@@ -18,4 +18,6 @@ export const toUser = (data: UserInfoResponse): User => ({
     emailVerified: data.emailVerified,
     pendingEmail: data.pendingEmail,
     adminMailOptIn: data.adminMailOptIn,
+    // 出荷の途中は、前の版の backend が passkeys の無い答えを返すことがある
+    passkeys: data.passkeys ?? [],
 });

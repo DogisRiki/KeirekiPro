@@ -106,6 +106,9 @@ func TestAccessToken_HeaderAndClaims(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			id := insertTestUser(t, tc.version)
 			grantRoles(t, id, tc.roles...)
+			if slices.Contains(tc.roles, adminRole) {
+				insertPasskeyRow(t, id)
+			}
 			svc := newDBTokenService(now)
 			token, err := svc.IssueAccessToken(id, tc.roles, max(tc.version, 0))
 			if err != nil {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -53,7 +54,7 @@ func (s *Service) removePasswordResetToken(ctx context.Context, token string) er
 // 強さは、登録のときと同じ10にする。
 const passwordResetBcryptCost = 10
 
-// passwordResetMailTimeout は、再設定の申し込みに答えたあとの処理を打ち切るまでの時間である。利用者の接続が切れても
+// passwordResetMailTimeout は、再設定かパスキーの再登録の申し込みに答えたあとの処理を打ち切るまでの時間である。利用者の接続が切れても
 // 打ち切られない処理なので、終わらない処理が残り続けないように置く。入口が止まるときに待つ90秒より短くする。
 const passwordResetMailTimeout = 30 * time.Second
 
@@ -64,41 +65,44 @@ const passwordResetMailTimeout = 30 * time.Second
 // 見分けられないようにするためである。
 // 戻ったあとの処理の誤りは、呼び出し元に返せないので、ERROR のログに書く。
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
+	return s.requestMail(ctx, email, "password_reset_mail_failed", s.sendPasswordReset)
+}
+
+// requestMail は、送信数の上限を確かめて戻り、send は戻ったあとに動かす。send の誤りは、名前が failure のログに書く。
+func (s *Service) requestMail(ctx context.Context, email, failure string, send func(ctx context.Context, email string) error) error {
 	c, refusal, err := s.countMail(ctx, email)
 	if err != nil || refusal != "" {
 		return err
 	}
 	// 要求の ctx は、答えたあとに終わる
 	after := context.WithoutCancel(ctx)
-	s.background.Go(func() { s.sendCountedPasswordReset(after, c, email) })
+	s.background.Go(func() { s.sendRequestedMail(after, c, email, failure, send) })
 	return nil
 }
 
-// sendCountedPasswordReset は、送信数に数え終えた1通 c で、sendPasswordReset を動かす。送れなければ、数えた1通を戻す。
+// sendRequestedMail は、送信数に数え終えた1通 c で、send を動かす。送れなければ、数えた1通を戻す。
 // 要求の外で動くので、パニックは、ここで受け止めなければ backend 全体を止める。
-func (s *Service) sendCountedPasswordReset(ctx context.Context, c countedMail, email string) {
+func (s *Service) sendRequestedMail(ctx context.Context, c countedMail, email, failure string, send func(ctx context.Context, email string) error) {
 	defer func() {
 		if v := recover(); v != nil {
-			s.logPasswordResetFailure(ctx, fmt.Errorf("panic: %v", v), debug.Stack())
+			s.logMailFailure(ctx, failure, fmt.Errorf("panic: %v", v), debug.Stack())
 		}
 	}()
 	err := s.sendCountedMail(ctx, c, func() error {
 		limited, cancel := context.WithTimeout(ctx, s.passwordResetMailTimeout)
 		defer cancel()
-		return s.sendPasswordReset(limited, email)
+		return send(limited, email)
 	})
 	if err != nil {
-		s.logPasswordResetFailure(ctx, err, nil)
+		s.logMailFailure(ctx, failure, err, nil)
 	}
 }
 
-func (s *Service) logPasswordResetFailure(ctx context.Context, err error, stack []byte) {
-	s.deps.Logger.LogAttrs(ctx, slog.LevelError, "password_reset_mail_failed", logging.ErrorAttr(err, stack))
+func (s *Service) logMailFailure(ctx context.Context, name string, err error, stack []byte) {
+	s.deps.Logger.LogAttrs(ctx, slog.LevelError, name, logging.ErrorAttr(err, stack))
 }
 
-// sendPasswordReset は、確認済みのアカウントなら、再設定の値を10分置き、再設定のリンクのメールを利用者のメールアドレスに送る。
-// 確認の済んでいないアカウントなら、代わりに目的 PASSWORD_RESET の確認のメールを、申し込んだメールアドレスに送る。
-// アカウントが無ければ、何も送らない。
+// 確認済みの管理者には、何も送らない。理由は ResetPassword に書いた。
 func (s *Service) sendPasswordReset(ctx context.Context, email string) error {
 	a, found, err := s.findAccountByEmail(ctx, email)
 	if err != nil || !found {
@@ -106,6 +110,12 @@ func (s *Service) sendPasswordReset(ctx context.Context, email string) error {
 	}
 	if !a.EmailVerified {
 		return s.sendCountedEmailVerification(ctx, email, a.ID, purposePasswordReset)
+	}
+	if !a.PasswordHash.Valid {
+		return s.sendPasskeyEnrollmentLink(ctx, a)
+	}
+	if slices.Contains(a.Roles, adminRole) {
+		return nil
 	}
 	token, err := randomToken(s.deps.Random)
 	if err != nil {
@@ -138,21 +148,30 @@ func (s *Service) VerifyPasswordResetToken(ctx context.Context, token string) er
 //     記録を消すことがあるため)、利用者を読み(居なければ Cookie を消させる 401 の「不正なアクセスです。」)、
 //     新しいパスワードのハッシュと更新日時を書き、再設定の値の記録を消し、世代の番号を1つ上げ、
 //     ログインを続けるための値をすべて消す。途中で誤りがあれば、データベースの書き換えを取り消す
-func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) error {
+//  3. パスキーの登録を案内するための、登録用のトークンを返す
+//
+// パスワードの無い利用者なら、2 で記録が無いときと同じに断る。メールのリンクを作ったあとにパスキーを登録した利用者に、
+// パスワードを付け直させないためである。管理者も同じに断る。管理者のメールを読める人に、
+// 管理者の権限を渡さないためである。
+func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) (string, error) {
 	userID, ok, err := s.findPasswordResetUserID(ctx, token)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !ok {
-		return errBusiness(MessageInvalidResetLink)
+		return "", errBusiness(MessageInvalidResetLink)
 	}
-	return s.inUserTransaction(ctx, userID, func(q *sqlcgen.Queries) error {
+	var version int64
+	err = s.inUserTransaction(ctx, userID, func(q *sqlcgen.Queries) error {
 		if err := s.VerifyPasswordResetToken(ctx, token); err != nil {
 			return err
 		}
 		u, err := loadStoredUserOr(ctx, q, userID, errCredentialsNotFound(MessageInvalidAccess))
 		if err != nil {
 			return err
+		}
+		if !u.Row.Password.Valid || slices.Contains(u.Roles, adminRole) {
+			return errBusiness(MessageInvalidResetLink)
 		}
 		hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), passwordResetBcryptCost)
 		if err != nil {
@@ -166,9 +185,11 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		if err := s.removePasswordResetToken(ctx, token); err != nil {
 			return err
 		}
-		if err := s.BumpTokenVersion(ctx, q, userID); err != nil {
-			return err
-		}
-		return s.removeAllRefreshTokens(ctx, userID)
+		version, err = s.endSessions(ctx, q, userID)
+		return err
 	})
+	if err != nil {
+		return "", err
+	}
+	return s.issuePasskeyEnrollment(ctx, userID, version, enrollmentReset)
 }

@@ -14,6 +14,9 @@ func TestMailTemplates_FilesReadable(t *testing.T) {
 	for _, name := range []string{
 		"account-exists.txt",
 		"email-verification.txt",
+		"passkey-deleted.txt",
+		"passkey-enrollment.txt",
+		"passkey-registered.txt",
 		"password-reset.txt",
 		"two-factor-auth.txt",
 		"user-deleted.txt",

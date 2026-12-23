@@ -67,6 +67,7 @@ export const loginAdmin = () =>
         emailVerified: true,
         pendingEmail: null,
         adminMailOptIn: true,
+        passkeys: [],
     });
 
 /**

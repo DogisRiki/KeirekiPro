@@ -64,13 +64,19 @@ const expectResumeList = async (page: Page): Promise<void> => {
 
 const submitLogin = async (page: Page): Promise<void> => {
     await open(page, "/login");
+    await page.getByRole("button", { name: "パスワードでログイン", exact: true }).click();
     await field(page, "メールアドレス").fill(EMAIL);
     await field(page, "パスワード").fill(PASSWORD);
     await page.getByRole("button", { name: "ログイン", exact: true }).click();
 };
 
+const skipPasskeyInvite = async (page: Page): Promise<void> => {
+    await expect(page).toHaveURL(`${APP_ORIGIN}/passkey/invite`);
+    await page.getByRole("button", { name: "あとで登録する", exact: true }).click();
+};
+
 const expectLoginPage = async (page: Page): Promise<void> => {
-    await expect(page.getByRole("button", { name: "ログイン", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "パスキーでログイン", exact: true })).toBeVisible();
     await expect(page).toHaveURL(`${APP_ORIGIN}/login`);
 };
 
@@ -197,6 +203,19 @@ const googleLinkedUser = { ...emailPasswordUser, authProviders: ["google"] };
 
 const RESET_TOKEN = "regression-reset-token";
 
+const PASSKEY_TOKEN = "regression-passkey-token";
+
+const passkeyEnrollmentFixture = () =>
+    respond({
+        "GET /api/users/me": unauthorized,
+        "POST /api/auth/passkey/enrollment/verify": noContent,
+    });
+
+const openPasskeyEnrollment = async (page: Page): Promise<void> => {
+    await open(page, `/passkey/reset/${PASSKEY_TOKEN}`);
+    await expect(page.getByRole("button", { name: "パスキーを登録", exact: true })).toBeVisible();
+};
+
 const openUserSettings = async (page: Page): Promise<void> => {
     await open(page, "/user");
     await expect(field(page, "ユーザー名")).toHaveValue(emailPasswordUser.username);
@@ -247,6 +266,7 @@ export const operations: Operation[] = [
             }),
         run: async (page) => {
             await submitLogin(page);
+            await skipPasskeyInvite(page);
             await expectResumeList(page);
         },
     },
@@ -267,6 +287,7 @@ export const operations: Operation[] = [
             await expect(page).toHaveURL(`${APP_ORIGIN}/two-factor`);
             await page.locator('input[autocomplete="one-time-code"]').fill("123456");
             await page.getByRole("button", { name: "認証", exact: true }).click();
+            await skipPasskeyInvite(page);
             await expectResumeList(page);
         },
     },
@@ -293,7 +314,7 @@ export const operations: Operation[] = [
             respond({
                 "POST /api/auth/email-verification/verify": {
                     status: 200,
-                    json: { result: "VERIFIED", passwordResetToken: null },
+                    json: { result: "VERIFIED", passwordResetToken: null, passkeyRegistrationToken: null },
                 },
             }),
         run: async (page) => {
@@ -308,16 +329,14 @@ export const operations: Operation[] = [
         fixture: () =>
             respond({
                 "GET /api/users/me": userReply(providerOnlyUser),
-                "POST /api/users/me/email-password": {
+                "POST /api/users/me/email": {
                     status: 200,
-                    json: { ...providerOnlyUser, hasPassword: true, pendingEmail: EMAIL },
+                    json: { ...providerOnlyUser, pendingEmail: EMAIL },
                 },
             }),
         run: async (page) => {
-            await open(page, "/email-password/set");
+            await open(page, "/email/set");
             await field(page, "メールアドレス").fill(EMAIL);
-            await field(page, "パスワード").fill(PASSWORD);
-            await field(page, "パスワード（確認）").fill(PASSWORD);
             await page.getByRole("button", { name: "設定", exact: true }).click();
             await expectNotification(page, "確認のメールを送りました。");
             await expect(page).toHaveURL(`${APP_ORIGIN}/user`);
@@ -345,7 +364,7 @@ export const operations: Operation[] = [
             respond({
                 "GET /api/users/me": unauthorized,
                 "POST /api/auth/password/reset/verify": noContent,
-                "POST /api/auth/password/reset": noContent,
+                "POST /api/auth/password/reset": { status: 200, json: { passkeyRegistrationToken: null } },
             }),
         run: async (page) => {
             await open(page, `/password/reset/${RESET_TOKEN}`);
@@ -748,7 +767,7 @@ export const operations: Operation[] = [
         fixture: () => unauthenticated,
         run: async (page) => {
             await open(page, "/login?error=unverified_email#form");
-            await expect(page.getByRole("button", { name: "ログイン", exact: true })).toBeVisible();
+            await expect(page.getByRole("button", { name: "パスキーでログイン", exact: true })).toBeVisible();
             await expectAnalyticsPage(page, "/login");
             const sent = JSON.stringify(await readAnalytics(page));
             expect(sent).not.toContain("unverified_email");
@@ -769,6 +788,15 @@ export const operations: Operation[] = [
             expect(JSON.stringify(await readAnalytics(page))).not.toContain(RESET_TOKEN);
         },
     },
+    {
+        name: "パスキーの再登録の画面では /passkey/reset/:token を送る",
+        fixture: passkeyEnrollmentFixture,
+        run: async (page) => {
+            await openPasskeyEnrollment(page);
+            await expectAnalyticsPage(page, "/passkey/reset/:token");
+            expect(JSON.stringify(await readAnalytics(page))).not.toContain(PASSKEY_TOKEN);
+        },
+    },
 ];
 
 export type Screen = {
@@ -787,7 +815,7 @@ const expectHeading = async (page: Page, name: string): Promise<void> => {
 
 const signedInReplies = () => ({ "GET /api/users/me": userReply() });
 
-/** `frontend/src/config/paths.ts` の行き先のうち、管理の画面とお知らせの画面を除く19の行き先の画面 */
+/** `frontend/src/config/paths.ts` の行き先のうち、管理の画面とお知らせの画面を除く行き先の画面 */
 export const screens: Screen[] = [
     {
         path: "/",
@@ -854,7 +882,7 @@ export const screens: Screen[] = [
             respond({
                 "POST /api/auth/email-verification/verify": {
                     status: 200,
-                    json: { result: "VERIFIED", passwordResetToken: null },
+                    json: { result: "VERIFIED", passwordResetToken: null, passkeyRegistrationToken: null },
                 },
             }),
         open: async (page) => {
@@ -865,12 +893,53 @@ export const screens: Screen[] = [
         },
     },
     {
-        path: "/email-password/set",
-        id: "email-password-set",
+        path: "/email/set",
+        id: "email-set",
         fixture: () => respond({ "GET /api/users/me": userReply(providerOnlyUser) }),
         open: async (page) => {
-            await open(page, "/email-password/set");
+            await open(page, "/email/set");
             await expect(page.getByRole("button", { name: "設定", exact: true })).toBeVisible();
+        },
+    },
+    {
+        path: "/passkey/reset",
+        id: "passkey-reset-request",
+        fixture: () => unauthenticated,
+        open: async (page) => {
+            await open(page, "/passkey/reset");
+            await expect(page.getByRole("button", { name: "送信", exact: true })).toBeVisible();
+        },
+    },
+    {
+        path: "/passkey/reset/:token",
+        id: "passkey-reset",
+        fixture: passkeyEnrollmentFixture,
+        open: openPasskeyEnrollment,
+    },
+    {
+        path: "/passkey/invite",
+        id: "passkey-invite",
+        fixture: () => respond(signedInReplies()),
+        open: async (page) => {
+            await open(page, "/passkey/invite");
+            await expect(page.getByRole("button", { name: "あとで登録する", exact: true })).toBeVisible();
+        },
+    },
+    {
+        path: "/passkey/register",
+        id: "passkey-register",
+        fixture: () =>
+            respond({
+                "GET /api/users/me": unauthorized,
+                "POST /api/auth/2fa/verify": { status: 202, json: { passkeyRegistrationToken: PASSKEY_TOKEN } },
+            }),
+        open: async (page) => {
+            // 登録に使う値は2段階認証の答えで受け取るので、URL を直に開くとログイン画面に戻される
+            await open(page, "/two-factor");
+            await page.locator('input[autocomplete="one-time-code"]').fill("123456");
+            await page.getByRole("button", { name: "認証", exact: true }).click();
+            await expect(page).toHaveURL(`${APP_ORIGIN}/passkey/register`);
+            await expect(page.getByRole("button", { name: "パスキーを登録", exact: true })).toBeVisible();
         },
     },
     {

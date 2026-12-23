@@ -10,6 +10,7 @@ erDiagram
     direction LR
 
     users ||--o{ user_auth_providers : user_id
+    users ||--o{ user_passkeys : user_id
     users ||--o{ user_roles : user_id
     roles ||--o{ user_roles : role_id
     users ||--o| user_token_versions : user_id
@@ -34,6 +35,21 @@ erDiagram
         varchar(255) provider_user_id "プロバイダ側ユーザーID"
         timestamp(6) created_at "作成日時"
         timestamp(6) updated_at "更新日時"
+    }
+    user_passkeys["user_passkeys パスキー"] {
+        uuid id PK "識別子"
+        uuid user_id FK "ユーザーID"
+        bytea credential_id UK "認証器が決めたパスキーのID"
+        bytea public_key "公開鍵(COSE の形)"
+        integer algorithm "署名の方式(COSE の番号)"
+        bigint sign_count "認証器が数えた署名の回数"
+        text[] transports "認証器とのつなぎ方"
+        bytea aaguid "認証器の種類のID"
+        boolean backup_eligible "ほかの端末と同期できるパスキーかどうか"
+        boolean backup_state "ほかの端末と同期されているかどうか"
+        varchar(255) name "パスキー名"
+        timestamp(6) created_at "登録日時"
+        timestamp(6) last_used_at "最終利用日時(NULL可)"
     }
     user_roles["user_roles ユーザー-ロール紐付け"] {
         uuid user_id PK, FK "ユーザーID"

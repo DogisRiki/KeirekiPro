@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/httpapi/gen"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/logging"
@@ -14,19 +16,34 @@ import (
 // AuthService は、受け口が使う認証の処理である。*auth.Service が満たす。
 type AuthService interface {
 	Login(ctx context.Context, email, password string) (auth.LoginResult, error)
-	VerifyTwoFactor(ctx context.Context, challenge, code string) (auth.SessionTokens, error)
+	VerifyTwoFactor(ctx context.Context, challenge, code string) (auth.LoginResult, error)
 	Refresh(ctx context.Context, refreshToken string) (string, error)
 	Logout(ctx context.Context, refreshToken, accessToken string) error
 	Register(ctx context.Context, email string, adminMailOptIn *bool) error
+	StartRegistrationPasskey(ctx context.Context, token, username string) (auth.PasskeyOptions, string, error)
 	CompleteRegistration(ctx context.Context, in auth.CompleteRegistrationInput) (string, error)
 	VerifyEmail(ctx context.Context, token string) (auth.VerifyEmailResult, error)
 	ResendEmailVerification(ctx context.Context, token string) error
 	ResendEmailVerificationForLogin(ctx context.Context, email, password string) error
 	RequestPasswordReset(ctx context.Context, email string) error
 	VerifyPasswordResetToken(ctx context.Context, token string) error
-	ResetPassword(ctx context.Context, token, newPassword string) error
+	ResetPassword(ctx context.Context, token, newPassword string) (string, error)
 	StartOIDC(ctx context.Context, provider, redirectURI string) (auth.OIDCStart, error)
 	HandleOIDCCallback(ctx context.Context, code, state, errParam *string, browserValue, redirectURI string) auth.OIDCCallbackResult
+	StartPasskeyLogin(ctx context.Context) (auth.PasskeyOptions, error)
+	LoginWithPasskey(ctx context.Context, ceremony string, credential []byte) (auth.SessionTokens, error)
+	RequestPasskeyEnrollment(ctx context.Context, email string) error
+	VerifyPasskeyEnrollment(ctx context.Context, token string) error
+	StartPasskeyEnrollment(ctx context.Context, token string) (auth.PasskeyOptions, error)
+	CompletePasskeyEnrollment(ctx context.Context, token, ceremony string, credential []byte, userAgent string) (auth.SessionTokens, error)
+	StartPasskeyRegistration(ctx context.Context, userID uuid.UUID, reauth string) (auth.PasskeyOptions, error)
+	RegisterPasskey(ctx context.Context, userID uuid.UUID, reauth, ceremony string, credential []byte, userAgent string) (auth.SessionTokens, error)
+	DeletePasskey(ctx context.Context, userID uuid.UUID, reauth string, passkeyID uuid.UUID) (auth.SessionTokens, error)
+	StartPasskeyReauthentication(ctx context.Context, userID uuid.UUID) (auth.PasskeyOptions, error)
+	ReauthenticateWithPasskey(ctx context.Context, userID uuid.UUID, ceremony string, credential []byte) (string, error)
+	ReauthenticateWithPassword(ctx context.Context, userID uuid.UUID, password string) (auth.ReauthenticationResult, error)
+	ReauthenticateWithTwoFactorCode(ctx context.Context, userID uuid.UUID, challenge, code string) (string, error)
+	StartOIDCReauthentication(ctx context.Context, userID uuid.UUID, provider string, purpose auth.OIDCReauthenticationPurpose, redirectURI string) (auth.OIDCStart, error)
 }
 
 var _ AuthService = (*auth.Service)(nil)
@@ -74,7 +91,7 @@ func value(p *string) string {
 }
 
 // Login は、ログインする。2段階認証が有効な利用者には 202 と Cookie twoFactorChallenge で、無効な利用者には
-// 200 と Cookie accessToken と refreshToken で答える。どちらも本文を書かない。
+// 200 と Cookie accessToken と refreshToken と reauthentication で答える。どちらも本文を書かない。
 func (h *authHandlers) Login(ctx context.Context, req gen.LoginRequestObject) (gen.LoginResponseObject, error) {
 	if e := auth.ValidateLogin(req.Body.Email, req.Body.Password); e != nil {
 		return h.fail(e)
@@ -86,23 +103,31 @@ func (h *authHandlers) Login(ctx context.Context, req gen.LoginRequestObject) (g
 	if res.TwoFactorChallenge != "" {
 		return authNoBody(http.StatusAccepted, auth.ChallengeCookie(res.TwoFactorChallenge, h.secure, h.now())), nil
 	}
-	return authNoBody(http.StatusOK, h.sessionCookies(res.Session)...), nil
+	return authNoBody(http.StatusOK, h.loginCookies(res)...), nil
+}
+
+func (h *authHandlers) loginCookies(res auth.LoginResult) []string {
+	return append(h.sessionCookies(res.Session), auth.ReauthenticationCookie(res.Reauthentication, h.secure, h.now()))
 }
 
 // VerifyTwoFactorAuth は、2段階認証の確認のコードを確かめる。確認のコードを検査してから、Cookie twoFactorChallenge
-// の値を処理に渡す。成功したら 200 と、Cookie accessToken、refreshToken、twoFactorChallenge を消す Cookie で答える。
+// の値を処理に渡す。成功したら 200 と、Cookie accessToken、refreshToken、reauthentication、twoFactorChallenge を消す Cookie で
+// 答える。パスキーをまだ登録していない管理者には、ログインの状態の Cookie の代わりに、202 と登録用のトークンの本文で答える。
 func (h *authHandlers) VerifyTwoFactorAuth(
 	ctx context.Context, req gen.VerifyTwoFactorAuthRequestObject,
 ) (gen.VerifyTwoFactorAuthResponseObject, error) {
 	if e := auth.ValidateTwoFactor(req.Body.Code); e != nil {
 		return h.fail(e)
 	}
-	s, err := h.svc.VerifyTwoFactor(ctx, value(req.Params.TwoFactorChallenge), req.Body.Code)
+	res, err := h.svc.VerifyTwoFactor(ctx, value(req.Params.TwoFactorChallenge), req.Body.Code)
 	if err != nil {
 		return h.fail(err)
 	}
-	cookies := append(h.sessionCookies(s), auth.DeleteCookie(auth.ChallengeCookieName, auth.ChallengeCookiePath, h.secure))
-	return authNoBody(http.StatusOK, cookies...), nil
+	used := auth.DeleteCookie(auth.ChallengeCookieName, auth.ChallengeCookiePath, h.secure)
+	if res.PasskeyRegistrationToken != "" {
+		return authJSON(http.StatusAccepted, newPasskeyTokenBody(res.PasskeyRegistrationToken), used), nil
+	}
+	return authNoBody(http.StatusOK, append(h.loginCookies(res), used)...), nil
 }
 
 // RefreshToken は、Cookie refreshToken で、アクセストークンを作り直す。200 と Cookie accessToken で答える。
@@ -134,24 +159,26 @@ func (h *authHandlers) RegisterUser(ctx context.Context, req gen.RegisterUserReq
 	return authNoBody(http.StatusAccepted), nil
 }
 
-// CompleteUserRegistration は、ユーザー名とパスワードを受け取り、新規の登録を終える。200 と
-// {result, passwordResetToken} で答える。passwordResetToken はいつも null である。
+// CompleteUserRegistration は、ユーザー名とパスキーを受け取り、新規の登録を終える。200 と、VerifyEmail と同じ形の
+// 本文で答える。本文の result のほかの値は、いつも null である。
 func (h *authHandlers) CompleteUserRegistration(
 	ctx context.Context, req gen.CompleteUserRegistrationRequestObject,
 ) (gen.CompleteUserRegistrationResponseObject, error) {
 	b := req.Body
-	if e := auth.ValidateCompleteRegistration(b.Token, b.Username, b.Password, b.ConfirmPassword); e != nil {
+	if e := auth.ValidateCompleteRegistration(b.Token, b.Username); e != nil {
 		return h.fail(e)
 	}
-	result, err := h.svc.CompleteRegistration(ctx,
-		auth.CompleteRegistrationInput{Token: b.Token, Username: b.Username, Password: b.Password})
+	result, err := h.svc.CompleteRegistration(ctx, auth.CompleteRegistrationInput{
+		Token: b.Token, Username: b.Username,
+		Ceremony: value(req.Params.PasskeyCeremony), Credential: b.Credential, UserAgent: requestInfo(ctx).userAgent,
+	})
 	if err != nil {
 		return h.fail(err)
 	}
 	return authJSON(http.StatusOK, verifyEmailBody{Result: result}), nil
 }
 
-// VerifyEmail は、メールアドレスを確かめる。200 と {result, passwordResetToken} で答える。
+// VerifyEmail は、メールアドレスを確かめる。200 と {result, passwordResetToken, passkeyRegistrationToken} で答える。
 func (h *authHandlers) VerifyEmail(ctx context.Context, req gen.VerifyEmailRequestObject) (gen.VerifyEmailResponseObject, error) {
 	if e := auth.ValidateEmailVerificationToken(req.Body.Token); e != nil {
 		return h.fail(e)
@@ -163,6 +190,9 @@ func (h *authHandlers) VerifyEmail(ctx context.Context, req gen.VerifyEmailReque
 	body := verifyEmailBody{Result: res.Result}
 	if res.PasswordResetToken != "" {
 		body.PasswordResetToken = &res.PasswordResetToken
+	}
+	if res.PasskeyRegistrationToken != "" {
+		body.PasskeyRegistrationToken = &res.PasskeyRegistrationToken
 	}
 	return authJSON(http.StatusOK, body), nil
 }
@@ -217,16 +247,17 @@ func (h *authHandlers) VerifyPasswordResetToken(
 }
 
 // ResetPassword は、パスワードを再設定する。新しいパスワードを検査し、再設定の値は検査しない。
-// 204 で答える。
+// 200 と、続けてパスキーを登録するためのトークンの本文で答える。
 func (h *authHandlers) ResetPassword(ctx context.Context, req gen.ResetPasswordRequestObject) (gen.ResetPasswordResponseObject, error) {
 	b := req.Body
 	if e := auth.ValidateResetPassword(b.Password, b.ConfirmPassword); e != nil {
 		return h.fail(e)
 	}
-	if err := h.svc.ResetPassword(ctx, value(b.Token), b.Password); err != nil {
+	token, err := h.svc.ResetPassword(ctx, value(b.Token), b.Password)
+	if err != nil {
 		return h.fail(err)
 	}
-	return authNoBody(http.StatusNoContent), nil
+	return authJSON(http.StatusOK, newPasskeyTokenBody(token)), nil
 }
 
 // StartOidcAuthorization は、Google か GitHub のログインを始める。200 と、引用符を付けないログインの開始の URL の
@@ -242,7 +273,8 @@ func (h *authHandlers) StartOidcAuthorization(
 }
 
 // HandleOidcCallback は、Google か GitHub から戻った要求を処理する。
-// 成功なら 302 と Cookie accessToken と refreshToken で、失敗なら 302 で答える。失敗の元の誤りはログに書く。
+// ログインの成功なら 302 と Cookie accessToken と refreshToken で、本人の確かめ直しの成功なら 302 と Cookie reauthentication で、
+// 失敗なら 302 で答える。失敗の元の誤りはログに書く。
 // 要求に、state に当たる、始めたブラウザの Cookie があれば、結果によらず消す。Cookie が無いときは消す値も書かないので、
 // 受けた state の文字が Set-Cookie に入るのは、Cookie の名前として読めたときだけになる。
 func (h *authHandlers) HandleOidcCallback(
@@ -259,6 +291,9 @@ func (h *authHandlers) HandleOidcCallback(
 	if res.Session.AccessToken != "" {
 		cookies = h.sessionCookies(res.Session)
 	}
+	if res.Reauthentication != "" {
+		cookies = append(cookies, auth.ReauthenticationCookie(res.Reauthentication, h.secure, h.now()))
+	}
 	if found {
 		cookies = append(cookies, auth.DeleteCookie(name, auth.OIDCCookiePath, h.secure))
 	}
@@ -272,12 +307,13 @@ func (h *authHandlers) redirectURI(ctx context.Context) string {
 	return "http://" + requestInfo(ctx).host + auth.OIDCCookiePath
 }
 
-// authRequestInfo は、要求の Host と Accept の行と Cookie である。Google と GitHub の操作の受け口は Host と Cookie を、
-// 設定を付けない出力の受け口は Accept の行を使う。
+// Google と GitHub の操作の受け口は Host と Cookie を、設定を付けない出力の受け口は Accept の行を、
+// パスキーを登録する受け口は、パスキーの名前を付けるために User-Agent を使う。
 type authRequestInfo struct {
-	host    string
-	accept  []string
-	cookies []*http.Cookie
+	host      string
+	accept    []string
+	cookies   []*http.Cookie
+	userAgent string
 }
 
 func (i authRequestInfo) cookie(name string) (string, bool) {
@@ -291,15 +327,17 @@ func (i authRequestInfo) cookie(name string) (string, bool) {
 
 type authRequestKey struct{}
 
-// authRequestMiddleware は、生成したコードの中間処理である。Google と GitHub のログインの開始と戻り先の操作と、
-// 設定を付けない出力の操作のときに、要求の Host と Accept の行と Cookie を context に入れる。生成した GET の要求の型は
-// Host と Accept を持たず、名前に state の入る Cookie を仕様書の引数に書けないので、この中間処理で渡す。
+// 生成した要求の型は Host と Accept と User-Agent を持たず、名前に state の入る Cookie を仕様書の引数に書けないので、
+// この中間処理で渡す。
 func authRequestMiddleware(f gen.StrictHandlerFunc, operationID string) gen.StrictHandlerFunc {
-	if operationID != "StartOidcAuthorization" && operationID != "HandleOidcCallback" && operationID != "ExportResume" {
+	switch operationID {
+	case "StartOidcAuthorization", "HandleOidcCallback", "StartOidcReauthentication", "ExportResume",
+		"CompleteUserRegistration", "CompletePasskeyEnrollment", "RegisterPasskey":
+	default:
 		return f
 	}
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		info := authRequestInfo{host: r.Host, accept: r.Header.Values("Accept"), cookies: r.Cookies()}
+		info := authRequestInfo{host: r.Host, accept: r.Header.Values("Accept"), cookies: r.Cookies(), userAgent: r.UserAgent()}
 		return f(context.WithValue(ctx, authRequestKey{}, info), w, r, request)
 	}
 }

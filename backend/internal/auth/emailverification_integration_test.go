@@ -821,7 +821,7 @@ func TestEmailVerificationComplete_DatabaseErrors(t *testing.T) {
 			t.Errorf("classifyEmailVerificationLink(%s) が誤りを返さない", purpose)
 		}
 	}
-	if _, err := s.createRegisteredUser(ctx, usableClaims(uuid.New(), purposeRegistration, uniqueEmail()), "taro", javaBcryptSample); err == nil {
+	if _, err := s.createRegisteredUser(ctx, usableClaims(uuid.New(), purposeRegistration, uniqueEmail()), "taro", newPasskey{}); err == nil {
 		t.Error("createRegisteredUser が誤りを返さない")
 	}
 	for _, c := range []emailVerificationClaims{

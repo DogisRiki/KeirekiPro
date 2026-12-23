@@ -17,6 +17,7 @@ import { paths } from "@/config/paths";
 import {
     LoginContainer,
     LoginForm,
+    LoginMethods,
     RequestPasswordResetContainer,
     ResetPasswordContainer,
     TwoFactorContainer,
@@ -29,7 +30,9 @@ import {
     createApiResponse,
     getBrandIcons,
     getIconSize,
+    installPasskeyMock,
     readRequest,
+    removePasskeyMock,
     renderWithProviders,
     resetStoresAndMocks,
 } from "@/test";
@@ -47,16 +50,14 @@ const user: User = {
     emailVerified: true,
     pendingEmail: null,
     adminMailOptIn: true,
+    passkeys: [],
 };
 
-const loginFormProps = {
-    email: "",
-    password: "",
-    onEmailChange: vi.fn(),
-    onPasswordChange: vi.fn(),
-    onSubmit: vi.fn(),
+const loginMethodsProps = {
+    passkeySupported: true,
+    onPasskeyLogin: vi.fn(),
     onOidcLogin: vi.fn(),
-    loading: false,
+    onUsePassword: vi.fn(),
 };
 
 describe("auth forms", () => {
@@ -65,6 +66,8 @@ describe("auth forms", () => {
         vi.mocked(publicFetch).mockReset();
         vi.mocked(getUserInfo).mockReset();
     });
+
+    afterEach(removePasskeyMock);
 
     it("LoginContainerはログイン成功後に認証ストアを更新し職務経歴書一覧へ遷移すること", async () => {
         vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse("", 200));
@@ -78,6 +81,7 @@ describe("auth forms", () => {
             { route: paths.login },
         );
 
+        await uiUser.click(screen.getByRole("button", { name: "パスワードでログイン" }));
         await uiUser.type(screen.getByLabelText("メールアドレス"), "test-user@example.com");
         await uiUser.type(screen.getByLabelText("パスワード"), "pass1234");
         await uiUser.click(screen.getByRole("button", { name: "ログイン" }));
@@ -112,7 +116,7 @@ describe("auth forms", () => {
                 onEmailChange={vi.fn()}
                 onPasswordChange={vi.fn()}
                 onSubmit={vi.fn()}
-                onOidcLogin={vi.fn()}
+                onUseOtherMethods={vi.fn()}
                 loading
             />,
         );
@@ -122,19 +126,22 @@ describe("auth forms", () => {
         expect(screen.getByText(/パスワードを入力してください。/)).toBeInTheDocument();
     });
 
-    it.each(["Googleでログイン", "Githubでログイン"])("LoginFormの%sのボタンの記号は読み上げられないこと", (name) => {
-        renderWithProviders(<LoginForm {...loginFormProps} />);
+    it.each(["Googleでログイン", "Githubでログイン"])(
+        "LoginMethodsの%sのボタンの記号は読み上げられないこと",
+        (name) => {
+            renderWithProviders(<LoginMethods {...loginMethodsProps} />);
 
-        const button = screen.getByRole("button", { name });
-        const [icon] = getBrandIcons(button);
-        expect(icon).not.toHaveAccessibleName();
-        expect(within(button).queryAllByRole("img")).toHaveLength(0);
-    });
+            const button = screen.getByRole("button", { name });
+            const [icon] = getBrandIcons(button);
+            expect(icon).not.toHaveAccessibleName();
+            expect(within(button).queryAllByRole("img")).toHaveLength(0);
+        },
+    );
 
     it.each(["Googleでログイン", "Githubでログイン"])(
-        "LoginFormの%sのボタンの記号の大きさは文字と同じであること",
+        "LoginMethodsの%sのボタンの記号の大きさは文字と同じであること",
         (name) => {
-            renderWithProviders(<LoginForm {...loginFormProps} />);
+            renderWithProviders(<LoginMethods {...loginMethodsProps} />);
 
             const [icon] = getBrandIcons(screen.getByRole("button", { name }));
             expect(getIconSize(icon)).toEqual({ width: "1em", height: "1em" });
@@ -142,6 +149,7 @@ describe("auth forms", () => {
     );
 
     it("UserRegisterContainerは規約同意後に登録しログイン画面へ遷移してsuccess通知を設定すること", async () => {
+        installPasskeyMock();
         vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 202));
 
         const { user: uiUser } = renderWithProviders(
@@ -206,7 +214,7 @@ describe("auth forms", () => {
     it("ResetPasswordContainerはtoken検証後にパスワード変更しログイン画面へ遷移すること", async () => {
         vi.mocked(publicFetch)
             .mockResolvedValueOnce(createApiResponse(undefined, 204))
-            .mockResolvedValueOnce(createApiResponse(undefined, 204));
+            .mockResolvedValueOnce(createApiResponse({ passkeyRegistrationToken: null }));
 
         const { user: uiUser } = renderWithProviders(
             <Routes>
@@ -243,7 +251,7 @@ describe("auth forms", () => {
     });
 
     it("TwoFactorContainerは6桁入力後に認証しログイン状態を反映して一覧へ遷移すること", async () => {
-        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 200));
         vi.mocked(getUserInfo).mockResolvedValueOnce(user);
 
         const { user: uiUser } = renderWithProviders(

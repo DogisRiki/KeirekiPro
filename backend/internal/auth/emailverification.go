@@ -74,11 +74,15 @@ type emailVerificationReadClaims struct {
 	jwt.RegisteredClaims
 }
 
-// emailVerificationKey は、確認のリンクの署名の鍵を、HMAC-SHA256(secret, ラベル)で導く。
-// ログインの状態の値と鍵を分け、一方の値を他方として受け付けないようにするためである。
 func emailVerificationKey(secret string) []byte {
+	return derivedKey(secret, emailVerificationKeyDerivationLabel)
+}
+
+// derivedKey は、署名の鍵を、HMAC-SHA256(secret, label)で導く。使い道ごとに鍵を分け、ある使い道の値を、
+// 別の使い道の値として受け付けないようにするためである。
+func derivedKey(secret, label string) []byte {
 	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte(emailVerificationKeyDerivationLabel))
+	mac.Write([]byte(label))
 	return mac.Sum(nil)
 }
 
@@ -227,7 +231,7 @@ const (
 	resultInvalid          emailVerificationResult = "INVALID"
 	resultRegistrationGone emailVerificationResult = "REGISTRATION_GONE"
 	resultEmailTaken       emailVerificationResult = "EMAIL_TAKEN"
-	// resultRegistrationReady は、登録のリンクを使えて、ユーザー名とパスワードの入力を待つときの結果の名前である。
+	// resultRegistrationReady は、登録のリンクを使えて、ユーザー名の入力とパスキーの作成を待つときの結果の名前である。
 	resultRegistrationReady emailVerificationResult = "REGISTRATION_READY"
 	// linkUsable は、リンクを使えることを表す分類である。結果の名前ではないので、応答に書かない。
 	linkUsable emailVerificationResult = "USABLE"
@@ -305,17 +309,14 @@ func (s *Service) completeEmailVerification(ctx context.Context, c emailVerifica
 	}
 }
 
-// createVerifiedUser は、ID が userID で、確認済みのメールアドレスと役割 USER を持つ利用者を保存し、世代の番号の行を 0 で足し、
-// 登録の完了のメールを送る。メールはトランザクションの中で送るので、送れなければ足した行をすべて取り消す。
-// 管理者からの重要な連絡でないメールを受け取るかどうかは、登録の途中の記録 r の AdminMailOptOut から決める。
-func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, email, username, passwordHash string, r registrationRequest) error {
+// メールはトランザクションの中で送るので、送れなければ足した行をすべて取り消す。
+func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, email, username string, p newPasskey, r registrationRequest) error {
 	now := s.dbNow()
 	id := pgtype.UUID{Bytes: userID, Valid: true}
 	u := StoredUser{
 		Row: sqlcgen.UpsertUserParams{
 			ID:              id,
 			Email:           nullableText(email),
-			Password:        nullableText(passwordHash),
 			Username:        nullableText(username),
 			CreatedAt:       now,
 			UpdatedAt:       now,
@@ -330,7 +331,13 @@ func (s *Service) createVerifiedUser(ctx context.Context, q *sqlcgen.Queries, us
 	if err := q.InsertTokenVersion(ctx, sqlcgen.InsertTokenVersionParams{UserID: id, UpdatedAt: now}); err != nil {
 		return fmt.Errorf("auth: 世代の番号の行を足せない: %w", err)
 	}
-	return s.sendMail(ctx, email, userRegisteredMail(s.deps.App, username))
+	if err := s.insertPasskey(ctx, q, id, p, now); err != nil {
+		return err
+	}
+	if err := s.sendMail(ctx, email, userRegisteredMail(s.deps.App, username)); err != nil {
+		return err
+	}
+	return s.sendPasskeyRegisteredMail(ctx, u.Row, p.name, now)
 }
 
 // verifyAccountEmail は、利用者のメールアドレスがリンクと同じなら、確認した日時と更新日時を今の時刻にして保存する。
@@ -386,6 +393,8 @@ type StoredUser struct {
 	Row       sqlcgen.UpsertUserParams
 	Providers []sqlcgen.InsertUserAuthProviderParams
 	Roles     []string
+	// HasPasskey は、読んだときにパスキーがあったかである。saveUser は、パスキーの行を変えない。
+	HasPasskey bool
 }
 
 // loadStoredUser は、トランザクションの中で利用者 id の行を読む。accountFromRows と同じく、
@@ -425,7 +434,8 @@ func loadStoredUserOr(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, not
 			PendingEmail:         first.UPendingEmail,
 			AdminMailOptIn:       first.UAdminMailOptIn,
 		},
-		Roles: acc.Roles,
+		Roles:      acc.Roles,
+		HasPasskey: acc.HasPasskey,
 	}
 	seen := map[[16]byte]bool{}
 	for _, r := range rows {

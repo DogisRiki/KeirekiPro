@@ -673,14 +673,14 @@ func TestHandleOIDCCallback_LinkExisting(t *testing.T) {
 		u := verifiedUser(email)
 		u.TwoFactor = true
 		providers := []providerRow{{ID: uuid.New(), Name: "github", ProviderUserID: ghID, CreatedAt: oldStamp, UpdatedAt: oldStamp}}
-		insertStoredUser(t, id, u, []string{"ADMIN", "USER"}, providers, 5)
+		insertStoredUser(t, id, u, []string{"USER"}, providers, 5)
 		f.reply("/github/token", jsonReply(oidcGrantReply))
 		f.reply("/github/user", jsonReply(githubUser(ghID)))
 		f.reply("/user/emails", jsonReply(githubEmails(uniqueEmail())))
 		got := callback(t, s, putOIDCSession(t, s, "github"))
-		wantLoggedIn(t, s, got, id, []string{"USER", "ADMIN"}, 5)
+		wantLoggedIn(t, s, got, id, []string{"USER"}, 5)
 		wantRows(t, id, storedRows{
-			Found: true, User: u, Roles: []string{"ADMIN", "USER"}, Providers: providers,
+			Found: true, User: u, Roles: []string{"USER"}, Providers: providers,
 			HasVersion: true, Version: 5, VersionAt: oldStamp.Time,
 		})
 	})

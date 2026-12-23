@@ -1,19 +1,11 @@
 import { Box, Container } from "@mui/material";
-import { useEffect } from "react";
-import { Outlet, useLocation } from "react-router";
+import { Outlet } from "react-router";
 
 import { Footer } from "@/components/ui";
-import { useGoogleAnalytics } from "@/hooks";
-import { useErrorMessageStore } from "@/stores";
+import { useGoogleAnalytics, useNavigationErrors } from "@/hooks";
 
 export const PublicLayout = () => {
-    const { clearErrors } = useErrorMessageStore();
-    const { pathname } = useLocation();
-
-    useEffect(() => {
-        clearErrors();
-    }, [pathname, clearErrors]);
-
+    useNavigationErrors();
     useGoogleAnalytics();
 
     return (

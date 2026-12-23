@@ -127,7 +127,7 @@ func TestUserTurn_KeepsEarlierChange(t *testing.T) {
 				if err := s.storePasswordResetToken(ctx, token, id, time.Minute); err != nil {
 					t.Fatal(err)
 				}
-				return func() error { return s.ResetPassword(ctx, token, "Changed-Phrase-2") }
+				return func() error { _, err := s.ResetPassword(ctx, token, "Changed-Phrase-2"); return err }
 			},
 			func(t *testing.T, err error) {
 				var e *Error
@@ -248,7 +248,10 @@ func TestResetPassword_SameLinkTwice(t *testing.T) {
 	}
 	results := make(chan reset, 2)
 	for _, phrase := range []string{"First-Phrase-2", "Second-Phrase-3"} {
-		go func() { results <- reset{phrase, s.ResetPassword(ctx, token, phrase)} }()
+		go func() {
+			_, err := s.ResetPassword(ctx, token, phrase)
+			results <- reset{phrase, err}
+		}()
 	}
 	waitFor(t, "2つの再設定が順番待ちに入る", func() bool { return turnMembers(s.turns, id) == 3 })
 	done()
@@ -326,10 +329,10 @@ func TestVerifyTwoFactor_PasswordChangedMeanwhile(t *testing.T) {
 		s, id, challenge := start(t)
 		// 同じ文字列から作り直したハッシュでも、変更として扱う
 		execSQL(t, `UPDATE users SET password = $2 WHERE id = $1::uuid`, id.String(), *hashOf(t, javaSamplePhrase))
-		tokens, err := s.VerifyTwoFactor(ctx, challenge, twoFactorTestCode)
+		res, err := s.VerifyTwoFactor(ctx, challenge, twoFactorTestCode)
 		wantBusinessError(t, err, MessageInvalidTwoFactorSession)
-		if tokens != (SessionTokens{}) {
-			t.Errorf("ログインの状態の値 = %+v, want 空", tokens)
+		if res != (LoginResult{}) {
+			t.Errorf("結果 = %+v, want 空", res)
 		}
 	})
 	t.Run("ほかの端末のログアウト", func(t *testing.T) {
@@ -337,11 +340,11 @@ func TestVerifyTwoFactor_PasswordChangedMeanwhile(t *testing.T) {
 		if err := s.invalidateSessions(ctx, id); err != nil {
 			t.Fatal(err)
 		}
-		tokens, err := s.VerifyTwoFactor(ctx, challenge, twoFactorTestCode)
+		res, err := s.VerifyTwoFactor(ctx, challenge, twoFactorTestCode)
 		if err != nil {
 			t.Fatalf("VerifyTwoFactor: %v", err)
 		}
-		wantSession(t, s, tokens, id, []string{"USER"}, 1)
+		wantSession(t, s, res.Session, id, []string{"USER"}, 1)
 	})
 	t.Run("照合用の値の無い途中の記録", func(t *testing.T) {
 		s, id, _ := start(t)
@@ -349,11 +352,11 @@ func TestVerifyTwoFactor_PasswordChangedMeanwhile(t *testing.T) {
 		if err := s.putTwoFactorChallenge(ctx, old, twoFactorChallenge{UserID: id}, time.Minute); err != nil {
 			t.Fatal(err)
 		}
-		tokens, err := s.VerifyTwoFactor(ctx, old, twoFactorTestCode)
+		res, err := s.VerifyTwoFactor(ctx, old, twoFactorTestCode)
 		if err != nil {
 			t.Fatalf("VerifyTwoFactor: %v", err)
 		}
-		wantSession(t, s, tokens, id, []string{"USER"}, 0)
+		wantSession(t, s, res.Session, id, []string{"USER"}, 0)
 	})
 }
 
@@ -373,7 +376,7 @@ func TestRefresh_InvalidatedMeanwhile(t *testing.T) {
 	t.Run("番号を照らしたあとに、ログインの状態をすべて使えなくする", func(t *testing.T) {
 		id, value := start(t)
 		changed := *s
-		changed.deps.Pool = newPool(t, 2, &queryHook{name: "GetExistingUserTokenVersion", run: func() {
+		changed.deps.Pool = newPool(t, 2, &queryHook{name: "GetExistingUserTokenState", run: func() {
 			execSQL(t, `UPDATE user_token_versions SET token_version = token_version + 1 WHERE user_id = $1::uuid`, id.String())
 		}})
 		access, err := changed.Refresh(ctx, value)

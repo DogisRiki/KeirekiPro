@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { addAuthenticator, CHALLENGE, creationOptions, readClientData } from "./passkeys";
+
 /**
  * 確認のリンクの画面、ログインの画面、ユーザー設定の画面で、メールアドレスの確認の文とボタンが出ることを確かめる
  *
@@ -32,6 +34,7 @@ const mockAuthenticated = async (
                 hasPassword: true,
                 authProviders: [],
                 roles: ["USER"],
+                passkeys: [],
                 ...user,
             }),
         }),
@@ -76,8 +79,9 @@ const verificationCases = [
     {
         result: "REGISTRATION_READY",
         passwordResetToken: null,
-        message: "ユーザー名とパスワードを決めて、登録を済ませてください。",
-        button: "登録",
+        message:
+            "ユーザー名を決めて、パスキーを登録してください。パスキーを登録すると、指紋認証や顔認証、端末のPINでログインできます。",
+        button: "パスキーを登録",
     },
     {
         result: "PASSWORD_RESET_READY",
@@ -133,7 +137,11 @@ test.describe("メールアドレスの確認", () => {
                     return route.fulfill({
                         status: 200,
                         contentType: "application/json",
-                        body: JSON.stringify({ result: c.result, passwordResetToken: c.passwordResetToken }),
+                        body: JSON.stringify({
+                            result: c.result,
+                            passwordResetToken: c.passwordResetToken,
+                            passkeyRegistrationToken: null,
+                        }),
                     });
                 });
 
@@ -154,45 +162,97 @@ test.describe("メールアドレスの確認", () => {
         }
     });
 
-    test("登録の確認のリンクの画面で、ユーザー名とパスワードを送ると、登録が終わったことを出すこと", async ({ page }) => {
+    test("パスキーの登録し直しの確認のリンクなら、登録し直しの画面に移ること", async ({ page }) => {
         const pageErrors: Error[] = [];
         page.on("pageerror", (error) => pageErrors.push(error));
 
+        await mockUnauthenticated(page);
         await page.route("**/auth/email-verification/verify", (route) =>
             route.fulfill({
                 status: 200,
                 contentType: "application/json",
-                body: JSON.stringify({ result: "REGISTRATION_READY", passwordResetToken: null }),
+                body: JSON.stringify({
+                    result: "PASSKEY_ENROLLMENT_READY",
+                    passwordResetToken: null,
+                    passkeyRegistrationToken: "enrollment-token",
+                }),
             }),
         );
-        const sentBodies: unknown[] = [];
-        await page.route("**/auth/register/complete", (route) => {
-            sentBodies.push(route.request().postDataJSON());
+        const sentTokens: string[] = [];
+        await page.route("**/auth/passkey/enrollment/verify", (route) => {
+            sentTokens.push((route.request().postDataJSON() as { token: string }).token);
+            return route.fulfill({ status: 204 });
+        });
+
+        await page.goto("/email/verify#link-token");
+
+        await expect(page.getByRole("heading", { name: "パスキーの再登録", exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: "パスキーを登録", exact: true })).toBeVisible();
+        expect(sentTokens).toEqual(["enrollment-token"]);
+        expect(pageErrors).toEqual([]);
+    });
+
+    test("登録の確認のリンクの画面で、ユーザー名を決めてパスキーを作ると、登録が終わったことを出すこと", async ({
+        page,
+    }) => {
+        const pageErrors: Error[] = [];
+        page.on("pageerror", (error) => pageErrors.push(error));
+
+        await addAuthenticator(page);
+        await page.route("**/auth/email-verification/verify", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    result: "REGISTRATION_READY",
+                    passwordResetToken: null,
+                    passkeyRegistrationToken: null,
+                }),
+            }),
+        );
+        const sentOptionsBodies: unknown[] = [];
+        await page.route("**/auth/register/options", (route) => {
+            sentOptionsBodies.push(route.request().postDataJSON());
             return route.fulfill({
                 status: 200,
                 contentType: "application/json",
-                body: JSON.stringify({ result: "VERIFIED", passwordResetToken: null }),
+                body: JSON.stringify({ result: "REGISTRATION_READY", publicKey: creationOptions }),
+            });
+        });
+        const sentBodies: { credential: { response: { clientDataJSON: string } } }[] = [];
+        await page.route("**/auth/register/complete", (route) => {
+            sentBodies.push(route.request().postDataJSON() as (typeof sentBodies)[number]);
+            return route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    result: "VERIFIED",
+                    passwordResetToken: null,
+                    passkeyRegistrationToken: null,
+                }),
             });
         });
 
         await page.goto("/email/verify#link-token");
         await page.getByLabel("ユーザー名").fill("テスト利用者");
-        await page.getByLabel(/^パスワード(\s*\*)?$/).fill("Password123!");
-        await page.getByLabel("パスワード（確認）").fill("Password123!");
-        await page.getByRole("button", { name: "登録", exact: true }).click();
+        await expect(page.getByLabel(/パスワード/)).toHaveCount(0);
+        await page.getByRole("button", { name: "パスキーを登録", exact: true }).click();
 
-        await expect(
-            page.getByText("メールアドレスの確認が済み、手続きが完了しました。ログインしてください。"),
-        ).toBeVisible();
+        await expect(page.getByText("登録が完了しました。パスキーでログインしてください。")).toBeVisible();
         await expect(page.getByRole("button", { name: "ログイン画面へ", exact: true })).toBeVisible();
+        expect(sentOptionsBodies).toEqual([{ token: "link-token", username: "テスト利用者" }]);
         expect(sentBodies).toEqual([
             {
                 token: "link-token",
                 username: "テスト利用者",
-                password: "Password123!",
-                confirmPassword: "Password123!",
+                credential: expect.objectContaining({ type: "public-key" }) as unknown,
             },
         ]);
+        expect(readClientData(sentBodies[0].credential.response.clientDataJSON)).toMatchObject({
+            type: "webauthn.create",
+            challenge: CHALLENGE,
+            origin: new URL(page.url()).origin,
+        });
         expect(pageErrors).toEqual([]);
     });
 
@@ -210,6 +270,7 @@ test.describe("メールアドレスの確認", () => {
         );
 
         await page.goto("/login");
+        await page.getByRole("button", { name: "パスワードでログイン", exact: true }).click();
         await page.getByLabel("メールアドレス", { exact: true }).fill("user@example.com");
         await page.getByLabel("パスワード", { exact: true }).fill("Password123!");
         await page.getByRole("button", { name: "ログイン", exact: true }).click();

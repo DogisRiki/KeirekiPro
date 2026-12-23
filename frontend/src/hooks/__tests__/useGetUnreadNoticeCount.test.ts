@@ -28,6 +28,7 @@ const loginUser: User = {
     emailVerified: true,
     pendingEmail: null,
     adminMailOptIn: true,
+    passkeys: [],
 };
 
 describe("useGetUnreadNoticeCount", () => {

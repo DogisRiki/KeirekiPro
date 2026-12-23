@@ -138,6 +138,7 @@ func TestIdentify_AcceptsJavaIssuedToken(t *testing.T) {
 	svc := newDBTokenService(now.Add(30 * time.Second))
 	id := insertTestUser(t, 2)
 	grantRoles(t, id, "USER", "ADMIN")
+	insertPasskeyRow(t, id)
 	cases := []struct {
 		name      string
 		roles     string

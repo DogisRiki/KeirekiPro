@@ -88,7 +88,7 @@ func (s *Service) UpdateUserInfo(ctx context.Context, in UpdateInput) error {
 			enabled := *in.TwoFactorAuthEnabled
 			f := auth.FieldErrors{}
 			// 2つの条件は、一方が使わない設定、もう一方が使う設定のときに当たるので、同時には当たらない。
-			f.Check("twoFactorAuthEnabled", !isAdmin(u) || enabled, MessageAdminTwoFactorRequired)
+			f.Check("twoFactorAuthEnabled", !isAdmin(u) || enabled || u.HasPasskey, MessageAdminTwoFactorRequired)
 			f.Check("twoFactorAuthEnabled", !enabled || (emailVerified(u) && u.Row.Password.Valid), MessageTwoFactorPrerequisiteMissing)
 			if e := f.Result(); e != nil {
 				return e

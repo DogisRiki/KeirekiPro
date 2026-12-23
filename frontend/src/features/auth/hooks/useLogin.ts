@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 
 import { paths } from "@/config/paths";
+import { getPasswordLoginDestination } from "@/features/auth";
 import { getUserInfo } from "@/hooks";
 import { login } from "@/lib/api/generated";
 import type { LoginRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
@@ -24,7 +25,7 @@ export const useLogin = () => {
             if (response.status === 200) {
                 const data = await getUserInfo();
                 setLogin(data);
-                navigate(paths.resume.list, { replace: true });
+                navigate(getPasswordLoginDestination(data), { replace: true });
             }
             // 2FAが有効
             if (response.status === 202) {

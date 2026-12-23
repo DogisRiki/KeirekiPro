@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,7 +18,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/config"
 )
 
-// testdata/mail の正解のファイルは、メールの種類ごとの正解である。account-exists は、決めた文を書いて作り、ほかの
+// testdata/mail の正解のファイルは、メールの種類ごとの正解である。account-exists と passkey- で始まる3種類は、決めた文を書いて作り、ほかの
 // 4種類は、開発環境で LocalStack の SES が受けたメールを書き写して作った。
 // <種類>.json が送り主と宛先と件名と本文の正解で、<種類>.values.json がそのメールに差し込む値で、
 // app.json が開発環境の設定の値である。
@@ -79,6 +80,13 @@ func TestMail_Kinds(t *testing.T) {
 		{"account-exists", func(map[string]string) mail { return accountExistsMail(app) }},
 		{"email-verification", func(v map[string]string) mail {
 			return emailVerificationMail(app, v["verificationLink"], v["linkLifetime"])
+		}},
+		{"passkey-deleted", func(v map[string]string) mail {
+			return passkeyDeletedMail(app, v["username"], v["passkeyName"], time.Date(2026, 12, 23, 9, 5, 0, 0, time.UTC))
+		}},
+		{"passkey-enrollment", func(v map[string]string) mail { return passkeyEnrollmentMail(app, v["enrollmentLink"]) }},
+		{"passkey-registered", func(v map[string]string) mail {
+			return passkeyRegisteredMail(app, v["username"], v["passkeyName"], time.Date(2026, 12, 23, 9, 5, 0, 0, time.UTC))
 		}},
 		{"password-reset", func(v map[string]string) mail { return passwordResetMail(app, v["resetLink"]) }},
 		{"two-factor-auth", func(v map[string]string) mail { return twoFactorCodeMail(app, v["code"]) }},

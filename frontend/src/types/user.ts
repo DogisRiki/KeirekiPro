@@ -1,3 +1,11 @@
+export interface Passkey {
+    id: string;
+    name: string;
+    createdAt: string;
+    /** まだ使っていなければ null */
+    lastUsedAt: string | null;
+}
+
 export interface User {
     id: string;
     email: string | null;
@@ -12,6 +20,8 @@ export interface User {
     pendingEmail: string | null;
     /** 管理者からの重要な連絡でないメールを受け取るか */
     adminMailOptIn: boolean;
+    /** 登録した順に並ぶ */
+    passkeys: Passkey[];
 }
 
 export type UserPatch = Partial<User>;
