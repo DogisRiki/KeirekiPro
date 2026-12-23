@@ -1,0 +1,29 @@
+{
+  "checks": [
+    { "context": "frontend-test", "pr": "broken-app", "step": "Run tests with coverage" },
+    { "context": "e2e-smoke", "pr": "broken-app", "step": "Run E2E smoke tests" },
+    { "context": "claude-md-size", "pr": "broken-app", "step": "Check claude md size" },
+    { "context": "gitleaks", "pr": "broken-app", "step": "Run gitleaks (secret scan)" },
+    { "context": "dependency-gate", "pr": "broken-app", "step": "Run dependency addition check" },
+    { "context": "pre-merge-check", "pr": "broken-app", "step": "Evaluate pre-merge-check label, screen files and owner approval" },
+    { "context": "terraform-static", "pr": "broken-app", "step": "checkov" },
+    { "context": "dependency-graph-generate", "pr": "broken-app", "step": "Verify Go modules" },
+    { "context": "vuln-review", "pr": "broken-app", "step": "Check record after review" },
+    { "context": "backend-test", "pr": "broken-backend", "step": "Judge backend jobs" },
+    { "context": "docker-smoke", "pr": "broken-backend", "step": "Start Go production image" },
+    { "context": "container-scan", "pr": "broken-backend", "step": "Judge scan result" },
+    { "context": "dependency-review", "pr": "broken-backend", "step": "Review dependency changes" },
+    { "context": "dependency-cooldown", "pr": "broken-backend", "step": "Check dependency cooldown" },
+    { "context": "codeql-complete", "pr": "broken-backend", "step": "Check alerts introduced by the PR" },
+    { "context": "escape-hatch", "pr": "broken-backend", "step": "Run escape hatch check" },
+    { "context": "container-scan-script-tests", "pr": "weakened-check", "step": "Test judgement scripts" },
+    { "context": "gate-weakening", "pr": "weakened-check", "step": "Look for weakened checks" },
+    { "context": "checks-ran", "pr": "weakened-check", "step": "Check that the expected checks ran" }
+  ],
+  "untested": [
+    { "context": "detect-changes", "reason": "変わったファイルを調べるだけで、変更の良し悪しを決めない。調べ間違えると、ほかの検査が飛ばされて見つかる" },
+    { "context": "detect-terraform-changes", "reason": "変わったファイルを調べるだけで、変更の良し悪しを決めない。調べ間違えると、terraform-static が飛ばされて見つかる" },
+    { "context": "detect-codeql-languages", "reason": "調べる言語を選ぶだけで、変更の良し悪しを決めない。選び間違えると、codeql-complete が警告を見つけず合格になって見つかる" },
+    { "context": "dependency-graph-submit", "reason": "依存の一覧を GitHub に送るだけで、変更の良し悪しを決めない" }
+  ]
+}

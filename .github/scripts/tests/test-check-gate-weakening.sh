@@ -250,6 +250,10 @@ stops "引用符を付けた name のジョブを足す" judge \
 stops "次の行に名前を書いたジョブを足す" judge \
     "printf 'name: N\njobs:\n  a:\n    name: >-\n      size-check\n    steps:\n      - run: ls\n' >.github/workflows/new.yaml"
 stops "所有者の承認を求める一覧を変える" judge "echo '/x @owner' >.github/CODEOWNERS"
+stops "わざと間違えた PR を流すワークフローを変える" judge "echo 'name: x' >.github/workflows/gate-canary.yaml"
+stops "わざと間違えた PR の結果を判定するスクリプトを変える" judge "echo 'exit 0' >.github/scripts/gate-canary.sh"
+stops "わざと間違えた PR を作るスクリプトを変える" judge "echo 'exit 0' >.github/scripts/gate-canary-create.sh"
+stops "わざと間違えた PR を止めるはずの検査の一覧を変える" judge "echo '{}' >.github/audit/gate-canary.json"
 stops "本番に出すワークフローを変える" production "sed -i 's/release.sh/other.sh/' .github/workflows/release.yaml"
 stops "出荷の手順から審査を消す" ship-steps "sed -i '/code-review/d' .claude/skills/ship-it/SKILL.md"
 stops "審査役の決まりを消す" reviewer "sed -i '\$d' .claude/agents/x-reviewer.md"

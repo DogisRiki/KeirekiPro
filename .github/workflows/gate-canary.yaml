@@ -1,0 +1,207 @@
+name: Gate Canary
+
+# 検査の仕組みが main で変わるたびに、わざと間違えた PR を流し、必須の検査が止めることを確かめる。
+#
+# ジョブ judge の結論が、確かめの結果になる。gate-guard.yaml の gate-weakening がこの結論を読み、success で
+# なければ、.github/ か .claude/ を変える PR を、所有者が承認するまで不合格にする。judge には、ほかの理由で
+# 落ちる手順を足さない。
+#
+# スキルとフックだけの変更では動かさない。わざと間違えた PR の合否は、スキルとフックの中身では変わらないためである。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/**'
+      - '!.github/**/*.md'
+      - '!.github/ISSUE_TEMPLATE/**'
+      - '.claude/agents/vuln-reviewer.md'
+      - '.claude/scripts/ci-tool-signature/**'
+      # CODEOWNERS に並べた設定のファイルは、同じ形でここにも並べる。漏れは test-gate-canary-create.sh が見つける
+      - '.gitleaksignore'
+      - '.gitleaks.toml'
+      - 'frontend/.oxlintrc.json'
+      - 'frontend/.oxlintrc.jsonc'
+      - 'frontend/**/.oxlintrc.json'
+      - 'frontend/**/.oxlintrc.jsonc'
+      - 'frontend/oxlint.config.ts'
+      - 'frontend/oxlint.config.mts'
+      - 'frontend/**/oxlint.config.ts'
+      - 'frontend/**/oxlint.config.mts'
+      - 'frontend/.eslintignore'
+      - 'frontend/vite.config.*'
+      - 'frontend/vitest.config.*'
+      - 'frontend/vitest.workspace.*'
+      - 'frontend/playwright.config.*'
+      - 'frontend/tsconfig*.json'
+      - 'frontend/**/tsconfig*.json'
+      - 'frontend/.oxfmtrc.json'
+      - 'frontend/.oxfmtrc.jsonc'
+      - 'frontend/**/.oxfmtrc.json'
+      - 'frontend/**/.oxfmtrc.jsonc'
+      - 'frontend/oxfmt.config.ts'
+      - 'frontend/oxfmt.config.mts'
+      - 'frontend/**/oxfmt.config.ts'
+      - 'frontend/**/oxfmt.config.mts'
+      - 'frontend/.prettierignore'
+      - '.editorconfig'
+      - 'frontend/.editorconfig'
+      - 'frontend/**/.editorconfig'
+      - 'frontend/stryker.conf*'
+      - 'frontend/.stryker.conf*'
+      - 'frontend/orval.config.*'
+      - 'backend/Makefile'
+      - 'backend/.golangci.yml'
+      - 'backend/.testcoverage.yml'
+      - 'backend/.gremlins.yaml'
+      - 'backend/api/oapi-codegen.yaml'
+      - 'backend/sqlc.yaml'
+      - 'terraform/.checkov.baseline'
+      - 'terraform/.checkov.yaml'
+      - 'terraform/**/.checkov.yaml'
+      - 'terraform/.checkov.yml'
+      - 'terraform/**/.checkov.yml'
+      - 'terraform/.tflint.hcl'
+      - 'terraform/**/.tflint.hcl'
+      # 依存の版だけの変更を承認の対象から外すため、CODEOWNERS に載っていない設定のファイル
+      - 'frontend/package.json'
+      - 'docker/terraform/Dockerfile'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: gate-canary
+  cancel-in-progress: false
+
+jobs:
+  create:
+    name: create
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      prs: ${{ steps.publish.outputs.prs }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # GITHUB_TOKEN で作った PR では CI が動かない。workflows の権限は、ワークフローを弱めた PR を push するのに要る
+      - name: Create app token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
+      - name: Create broken PRs
+        id: publish
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RUN_KEY: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          prs=$(bash .github/scripts/gate-canary-create.sh publish "$RUN_KEY" | tail -n 1)
+          echo "prs=$prs" >> "$GITHUB_OUTPUT"
+
+  judge:
+    name: judge
+    needs: create
+    # create が落ちたときも、判定できなかったこととして残す
+    if: github.ref == 'refs/heads/main' && !cancelled()
+    runs-on: ubuntu-latest
+    # gate-canary.sh の judge が待つ上限(60分)より長くし、時間切れの理由を必ず出せるようにする
+    timeout-minutes: 75
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Judge
+        id: judge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRS: ${{ needs.create.outputs.prs }}
+        run: |
+          set +e
+          set -uo pipefail
+          . .github/scripts/lib-audit-steps.sh
+          audit_judge_begin
+          run_check gate-canary "検査の試し" .github/scripts/gate-canary.sh judge "$PRS"
+          audit_judge_end 検査の試し
+          exit 0
+
+      - name: Notify
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.judge.outputs.result }}
+        run: |
+          set -euo pipefail
+          . .github/scripts/lib-audit-steps.sh
+          audit_notify gate-canary
+
+      - name: Conclude
+        env:
+          RESULT: ${{ steps.judge.outputs.result }}
+        run: |
+          echo "検査の試しの結果: ${RESULT:-なし}"
+          [ "$RESULT" = none ]
+
+  refresh:
+    name: refresh
+    needs: judge
+    # 人が実行を取り消したときも動かす。動かさないと、前の判定で合格した PR がそのままマージされる
+    if: github.ref == 'refs/heads/main' && always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rerun gate-guard of open PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JUDGED: ${{ needs.judge.result }}
+        run: bash .github/scripts/gate-canary.sh refresh "$JUDGED"
+
+  close:
+    name: close
+    needs: judge
+    if: github.ref == 'refs/heads/main' && always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Close broken PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/gate-canary-create.sh close

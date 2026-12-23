@@ -41,6 +41,8 @@ ALWAYS=(
     .github/scripts/tests/test-dependabot-skip-commits.sh
     .github/scripts/tests/test-frontend-mutation-diff.sh
     .github/scripts/tests/test-frontend-mutation-issue.sh
+    .github/scripts/tests/test-gate-canary-create.sh
+    .github/scripts/tests/test-gate-canary.sh
     .github/scripts/tests/test-install-verified-node.sh
     .github/scripts/tests/test-install-verified-terraform.sh
     .github/scripts/tests/test-install-verified-trivy.sh
