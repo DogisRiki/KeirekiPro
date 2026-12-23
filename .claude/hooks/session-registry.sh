@@ -107,6 +107,11 @@ fi
 if [ "$event" = SessionStart ]; then
     # 真偽として読めない値は、所有者だと記録していないものとして扱う
     owner=$(git config --type=bool --get keirekipro.owner 2>/dev/null)
+    # git config は、設定が無いときだけ 1 で終わる。開発者の PC には、git の設定ではなく
+    # state.json の owner で所有者だと記録したものがあるので、設定が無ければそちらを読む
+    if [ $? -eq 1 ]; then
+        owner=$(kp_json_get "${state%/*}/keirekipro-usage/state.json" owner 2>/dev/null)
+    fi
     perl -MJSON::PP -e '
         my ($sid, $owner) = @ARGV;
         my $ctx = "[parallel] このセッションのID: $sid(並行作業のスクリプトに --session で渡す)";
