@@ -369,6 +369,44 @@ check "続きの HEAD の行でも、外の作業フォルダのブランチを1
 headline s-head "$REPO" 24:00
 run_all
 check "読み直した位置の直前が HEAD の行のとき、同じブランチの行を足さない" "$(kcount "$H" branch)" "5"
+check "開いた外の作業フォルダが変わるたびに、gate の行を branch の行より先に1回だけ足し、読み直しても重ねない" \
+    "$(kall "$H" gate name)|$(kall "$H" gate at)|$(perl -ne 'print $1 eq "gate" ? "g" : "b" if /"k":"(gate|branch)"/' "$H")" \
+    "chore/gate-a,chore/gate-b|1792973400,1792974000|bgbgbbb"
+gaterec chore/gate-d "$REPO/.claude/worktrees/kept" 2026-10-26T00:10:00Z
+headline s-kept "$REPO/.claude/worktrees/kept" 05:00 feat/before
+headline s-kept "$REPO/.claude/worktrees/kept" 11:00 feat/before
+run_all
+headline s-kept "$REPO/.claude/worktrees/kept" 12:00 feat/before
+run_all
+check "会話の作業フォルダが別のブランチを取り出したままでも、外の作業フォルダを開いたあとの最初の行の時刻で gate の行を足し、branch の行は変えない" \
+    "$(kall "$EX/s-kept.jsonl" branch name)|$(kall "$EX/s-kept.jsonl" gate name)|$(kall "$EX/s-kept.jsonl" gate ts)" \
+    "feat/before|chore/gate-d|1792973460"
+# toolline <記録の名前> <時刻の分と秒> <道具の名前> <引数の JSON> [<gitBranch>]
+KEPT="$REPO/.claude/worktrees/kept"
+KG="$KEPT/.claude/worktrees/gate-work-chore-gate-d"
+toolline() {
+    addline "$D/$1.jsonl" "{\"type\":\"assistant\",\"cwd\":\"$KEPT\",\"sessionId\":\"$1\",\"gitBranch\":\"${5:-feat/before}\",\"timestamp\":\"2026-10-26T00:$2.000Z\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"p$2\",\"name\":\"$3\",\"input\":$4}]}}"
+}
+headline s-place "$KEPT" 05:00 feat/before
+toolline s-place 06:00 Edit "{\"file_path\":\"$KEPT/a.txt\"}"
+headline s-place "$KEPT" 11:00 feat/before
+toolline s-place 12:01 Edit "{\"file_path\":\"$KG/a.txt\"}"
+toolline s-place 12:02 Read "{\"file_path\":\"$KEPT/a.txt\"}"
+toolline s-place 12:03 Bash '{"command":"git fetch origin main"}'
+toolline s-place 12:04 Edit "{\"file_path\":\"$KEPT/a.txt\"}"
+toolline s-place 12:05 Read "{\"file_path\":\"$KG/a.txt\"}"
+toolline s-place 12:06 Bash '{"command":"git add a.txt && git commit -F m.txt"}'
+toolline s-place 12:07 Bash '{"command":"bash .claude/scripts/gate-work/gate-work.sh commit -F m.txt"}'
+toolline s-place 12:08 Bash '{"command":"echo \"git push\""}'
+toolline s-place 12:09 Bash '{"command":"bash .claude/scripts/parallel/run-check.sh frontend pnpm test"}'
+toolline s-place 12:10 Write "{\"file_path\":\"$REPO/.claude/worktrees/x/a.txt\"}"
+toolline s-place 12:11 Edit "{\"file_path\":\"$KEPT/a.txt\"}" HEAD
+run_all
+check "外の作業フォルダを開いている間の書き込みと出荷のコマンドから、どちらの作業フォルダの作業かの行を足し、どちらとも言えない呼び出しと、開く前と、ブランチを取り出していないときには足さない" \
+    "$(kall "$EX/s-place.jsonl" place at)|$(kall "$EX/s-place.jsonl" place ts)" \
+    "gate,session,gate,session,gate,session|1792973521,1792973524,1792973525,1792973526,1792973527,1792973529"
+check "どちらの作業フォルダの作業かの行に、ファイルの場所とコマンドを書かない" \
+    "$(grep '"k":"place"' "$EX/s-place.jsonl" | grep -c 'txt\|git\|run-check')" "0"
 # 引き継いだあとは、引き継いだ側の行だけをそのブランチにする。同じ秒の行は、あとから足した行を先にする
 gaterec feat/taken "$REPO/.claude/worktrees/from" 2026-10-26T00:40:00Z
 gaterec feat/taken "$REPO/.claude/worktrees/to" 2026-10-26T00:50:00Z
@@ -383,6 +421,8 @@ headline s-to2 "$REPO/.claude/worktrees/to2" 41:00
 run_all
 check "外の作業フォルダを引き継ぐと、引き継いだ時刻から、引き継いだ側の HEAD の行だけをそのブランチにする" \
     "$(kall "$EX/s-from.jsonl" branch name)|$(kall "$EX/s-to.jsonl" branch name)" "feat/taken,HEAD|HEAD,feat/taken"
+check "外の作業フォルダを引き継がれると、引き継がれた側に、名前の無い gate の行を足す" \
+    "$(kall "$EX/s-from.jsonl" gate name)|$(kall "$EX/s-to.jsonl" gate name)" "feat/taken,null|feat/taken"
 check "開いたのと同じ秒に引き継いだときも、引き継いだ側の HEAD の行だけをそのブランチにする" \
     "$(kall "$EX/s-from2.jsonl" branch name)|$(kall "$EX/s-to2.jsonl" branch name)" "HEAD|feat/same"
 rm -rf "$GATE"
