@@ -26,7 +26,6 @@ import (
 // onePixelPNG は、1画素の赤い PNG の data: URL である。
 const onePixelPNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="
 
-// testStartTimeout は、テストが Chromium の起動を待つ時間である。
 // CI の機械が混んでいると、Chromium の起動が既定の30秒を超えることがあるため、既定より長くする。
 const testStartTimeout = 2 * time.Minute
 
@@ -375,7 +374,6 @@ func TestRender_BlocksNetwork(t *testing.T) {
 	})
 }
 
-// Chromium が StartTimeout の間に答えなければ、待つのをやめて、起動の失敗を返すことを確かめる。
 func TestNew_StartTimeoutReturnsError(t *testing.T) {
 	// Chromium の起動には、早くても数百ミリ秒かかる
 	e, err := New(Options{StartTimeout: time.Millisecond})

@@ -269,16 +269,14 @@ func field(record map[string]any, path string) any {
 	return current
 }
 
-// chromiumStartTimeout は、テストが Chromium の起動を待つ時間である。
 // CI の機械が混んでいると、Chromium の起動が本番の上限の30秒を超えることがあるため、本番より長くする。
 const chromiumStartTimeout = 2 * time.Minute
 
 type harness struct {
-	deps   deps
-	logs   *logBuffer
-	addr   string
-	listen atomic.Bool
-	// startingChromium は、入口が Chromium の起動を待っているあいだ true になる。
+	deps             deps
+	logs             *logBuffer
+	addr             string
+	listen           atomic.Bool
 	startingChromium atomic.Bool
 	// store は、入口が作った Redis のクライアントである。入口が終わったあと、閉じられたかを確かめる。
 	store redis.UniversalClient
@@ -322,7 +320,6 @@ func newHarness(t *testing.T, env map[string]string) *harness {
 	return h
 }
 
-// useChromium は、入口が本番と同じ部品で Chromium を起動するようにする。
 func (h *harness) useChromium() {
 	h.deps.newPDF = func(opts pdf.Options) (*pdf.Engine, error) {
 		h.startingChromium.Store(true)
@@ -355,6 +352,7 @@ func (h *harness) start(t *testing.T) (stop context.CancelFunc, done <-chan int)
 	exited := make(chan int, 1)
 	go func() { exited <- dispatch(ctx, nil, h.deps) }()
 	deadline := time.Now().Add(time.Minute)
+	var chromiumWait time.Duration
 	for {
 		began := time.Now()
 		select {
@@ -368,13 +366,14 @@ func (h *harness) start(t *testing.T) (stop context.CancelFunc, done <-chan int)
 				return cancel, exited
 			}
 		}
-		if time.Now().After(deadline) {
+		// Chromium の起動は、混んだ機械で遅れるので、この1分に数えない。
+		// chromedp は Chromium の最初の答えまでしか打ち切らず、そのあとで固まると待ち続けるので、数えない時間にも上限を置く。
+		if time.Now().After(deadline.Add(min(chromiumWait, chromiumStartTimeout))) {
 			t.Fatalf("受け口が1分で答えません: %s", h.logs.String())
 		}
 		time.Sleep(100 * time.Millisecond)
-		// Chromium の起動は chromiumStartTimeout で打ち切るので、この1分に数えない
 		if h.startingChromium.Load() {
-			deadline = deadline.Add(time.Since(began))
+			chromiumWait += time.Since(began)
 		}
 	}
 }
