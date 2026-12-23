@@ -110,7 +110,6 @@ frontend_listening() {
         'const s=require("net").connect(5173,"127.0.0.1");s.setTimeout(2000);const done=r=>{console.log(r);s.destroy()};s.on("connect",()=>done("open"));s.on("error",()=>done("closed"));s.on("timeout",()=>done("closed"))' || true
 }
 
-# 求められなければ空を返す
 frontend_deps_hash() {
     docker compose exec -T -u node -w /home/node/app frontend sh -c \
         'set -e; h=$(sha256sum package.json pnpm-lock.yaml pnpm-workspace.yaml); printf %s "$h" | sha256sum | cut -d " " -f 1' || true
