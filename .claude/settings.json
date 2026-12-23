@@ -78,6 +78,7 @@
             "mcp__claude-in-chrome",
             "mcp__claude_ai_Claude_Docs",
             "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c",
+            "Read(//**/.env.local)",
             "Bash(git push --force*)",
             "Bash(git push -f*)",
             "Bash(git push origin main)",
@@ -164,9 +165,41 @@
                         "timeout": 15
                     }
                 ]
+            },
+            {
+                "matcher": "Bash|PowerShell|Monitor",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "perl \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hide-secrets.pl\"",
+                        "timeout": 15
+                    }
+                ]
+            }
+        ],
+        "PostToolUseFailure": [
+            {
+                "matcher": "*",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "perl \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hide-secrets.pl\"",
+                        "timeout": 15
+                    }
+                ]
             }
         ],
         "PostToolUse": [
+            {
+                "matcher": "*",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "perl \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hide-secrets.pl\"",
+                        "timeout": 15
+                    }
+                ]
+            },
             {
                 "matcher": "Edit|Write",
                 "hooks": [

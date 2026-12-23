@@ -17,6 +17,8 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-gate-weakening.sh"
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# git は、上の2つを設定しても、個人の無視の一覧($XDG_CONFIG_HOME/git/ignore。初期値は ~/.config/git/ignore)を読む
+export XDG_CONFIG_HOME="$WORK/xdg"
 REPO="$WORK/repo"
 mkdir -p "$REPO"
 cd "$REPO" || exit 1
