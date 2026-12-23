@@ -183,7 +183,7 @@ func TestReauthenticateWithPassword(t *testing.T) {
 		t.Errorf("誤ったあとの回数 = %s, want 20", n)
 	}
 	_, err = s.ReauthenticateWithPassword(ctx, id, javaSamplePhrase)
-	wantPasswordError(t, err, msgPhraseLocked)
+	wantPasswordError(t, err, MessagePhraseLocked)
 
 	execSQL(t, `UPDATE users SET password = $2 WHERE id = $1::uuid`, id.String(), hashOf(t, "Changed-Phrase-2"))
 	if got, err := s.ReauthenticateWithPassword(ctx, id, "Changed-Phrase-2"); err != nil || got.Reauthentication == "" {

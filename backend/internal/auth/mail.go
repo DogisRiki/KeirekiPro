@@ -53,6 +53,18 @@ func accountExistsMail(app config.App) mail {
 	}
 }
 
+func emailNotSettableMail(app config.App) mail {
+	return mail{
+		template: "email-not-settable.txt",
+		subject:  "【" + app.ApplicationName + "】メールアドレスを設定できないお知らせ",
+		values: map[string]string{
+			"loginUrl": app.FrontendBaseURL + "/login",
+			"siteName": app.ApplicationName,
+			"siteUrl":  app.FrontendBaseURL,
+		},
+	}
+}
+
 func passwordResetMail(app config.App, link string) mail {
 	return mail{
 		template: "password-reset.txt",

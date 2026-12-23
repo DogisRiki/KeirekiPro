@@ -155,6 +155,20 @@ func (e verificationEnv) wantLink(t *testing.T, i int, want linkClaims) {
 	}
 }
 
+func (e verificationEnv) wantNotSettableMail(t *testing.T, i int, address string) {
+	t.Helper()
+	if got := e.mailedTo(t, i); !slices.Equal(got, []string{address}) {
+		t.Errorf("宛先 = %v、期待 = %s", got, address)
+	}
+	m := e.mailer.got[i].Message
+	if got := aws.ToString(m.Subject.Data); got != "【KeirekiPro】メールアドレスを設定できないお知らせ" {
+		t.Errorf("件名 = %q、期待 = 設定できないお知らせ", got)
+	}
+	if body := aws.ToString(m.Body.Text.Data); strings.Contains(body, "/email/verify#") {
+		t.Errorf("本文 %q に確認のリンクがある", body)
+	}
+}
+
 func (e verificationEnv) wantVerifyResult(t *testing.T, token, want string) {
 	t.Helper()
 	r, err := e.auth.VerifyEmail(t.Context(), token)
@@ -214,6 +228,29 @@ func TestSendAccountEmailVerification_PendingEmailFirst(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestSendAccountEmailVerification_PendingInUse は、設定待ちのメールアドレスをほかの利用者が使っていても、送り直しの答えと
+// 送信数の上限の文言が、使われていないときと同じことを確かめる。
+func TestSendAccountEmailVerification_PendingInUse(t *testing.T) {
+	e := newVerificationEnv(t)
+	owner := insertUser(t, userRow{Email: someText("a@example.com"), EmailVerifiedAt: oldStamp})
+	address := loadUser(t, owner).Row.Email.String
+	id := insertUser(t, userRow{PendingEmail: someText(address)}, "google")
+	e.forgetRecords(t, id, address)
+	before := loadUser(t, id)
+
+	if err := e.users.SendAccountEmailVerification(t.Context(), id); err != nil {
+		t.Fatalf("SendAccountEmailVerification: %v", err)
+	}
+	e.wantNotSettableMail(t, 0, address)
+	wantBusinessError(t, e.users.SendAccountEmailVerification(t.Context(), id), auth.MessageResendRateLimited)
+	e.fillMailCount(t, "mail-send:address:"+address, 5)
+	wantBusinessError(t, e.users.SendAccountEmailVerification(t.Context(), id), auth.MessageMailAddressLimited)
+	if len(e.mailer.got) != 1 {
+		t.Errorf("送った数 = %d、期待 = 1", len(e.mailer.got))
+	}
+	wantUnchanged(t, id, before)
 }
 
 func TestSendAccountEmailVerification_AccountEmail(t *testing.T) {

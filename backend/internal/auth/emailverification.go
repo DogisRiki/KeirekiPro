@@ -212,6 +212,36 @@ func (s *Service) sendCountedEmailVerification(ctx context.Context, email string
 	return nil
 }
 
+// sendPendingEmailVerification は、利用者 subjectID の設定待ちのメールアドレス email へ、目的 PENDING_EMAIL の確認のメールを送る。
+// ほかの利用者がメールアドレスに使っていれば、代わりに、設定できないことを知らせるメールを送り、今のリンクの記録を消す。
+// 送信数の数え方と返す値はどちらも同じにし、使われているかどうかを、設定した利用者に見分けさせない。
+func (s *Service) sendPendingEmailVerification(ctx context.Context, q *sqlcgen.Queries, email string, subjectID uuid.UUID) (refusal string, err error) {
+	inUse, err := emailUsedByOther(ctx, q, email, subjectID)
+	if err != nil {
+		return "", err
+	}
+	if !inUse {
+		return s.sendEmailVerification(ctx, email, subjectID, purposePendingEmail)
+	}
+	return s.sendLimitedMail(ctx, email, func() error {
+		if err := s.clearCurrentEmailVerification(ctx, subjectID); err != nil {
+			return err
+		}
+		return s.sendMail(ctx, email, emailNotSettableMail(s.deps.App))
+	})
+}
+
+// emailUsedByOther は、subjectID のほかの利用者が email をメールアドレスに使っているかを返す。
+// loadAccountByEmail は、2段階認証と管理者の決まりに反する利用者を誤りにする。その誤りを返すと、メールアドレスが使われて
+// いることが伝わり、設定待ちの利用者が Google か GitHub でログインできなくなるので、ここでは使わない。
+func emailUsedByOther(ctx context.Context, q *sqlcgen.Queries, email string, subjectID uuid.UUID) (bool, error) {
+	rows, err := q.GetUserRowsByEmail(ctx, pgtype.Text{String: email, Valid: true})
+	if err != nil {
+		return false, fmt.Errorf("auth: 利用者を読めない: %w", err)
+	}
+	return len(rows) > 0 && rows[0].UID.Bytes != subjectID, nil
+}
+
 // linkLifetimeText は、リンクの有効な時間を、分の端数が無ければ「24時間」のように時間で、あれば「10分」のように分で書く。
 func linkLifetimeText(d time.Duration) string {
 	minutes := int64(d / time.Minute)

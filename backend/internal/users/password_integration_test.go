@@ -69,7 +69,7 @@ func googleOnlyUser(t *testing.T) uuid.UUID {
 	return insertUser(t, userRow{}, "google")
 }
 
-func TestChangePassword_WrongNowPassword(t *testing.T) {
+func TestChangePassword_Refuses(t *testing.T) {
 	env := newDeleteEnv(t, nil)
 	tests := []struct {
 		name      string
@@ -79,7 +79,10 @@ func TestChangePassword_WrongNowPassword(t *testing.T) {
 	}{
 		{"今のパスワードが合わない", false, wrongPhrase, changedPhrase, map[string][]string{"nowPassword": {MessageNowPhraseWrong}}},
 		{"新しいパスワードが今のパスワードと同じ", false, deleteTestPassword, deleteTestPassword, map[string][]string{"newPassword": {MessageNewPhraseSameAsNow}}},
-		{"両方の誤りを一緒に返す", false, wrongPhrase, deleteTestPassword, map[string][]string{"nowPassword": {MessageNowPhraseWrong}, "newPassword": {MessageNewPhraseSameAsNow}}},
+		{"新しいパスワードの形の誤り", false, deleteTestPassword, "short", map[string][]string{"newPassword": {MessageNewPhraseLength, MessageNewPhrasePattern}}},
+		{"今のパスワードが空なら、新しいパスワードの誤りを返さない", false, "", "short", map[string][]string{"nowPassword": {MessageNowPhraseRequired}}},
+		{"今のパスワードが合わなければ、新しいパスワードの形の誤りを返さない", false, wrongPhrase, "short", map[string][]string{"nowPassword": {MessageNowPhraseWrong}}},
+		{"今のパスワードが合わなければ、新しいパスワードが今のパスワードと同じことを返さない", false, wrongPhrase, deleteTestPassword, map[string][]string{"nowPassword": {MessageNowPhraseWrong}}},
 		{"パスワードの無い利用者では、どちらの照合も合わない", true, deleteTestPassword, deleteTestPassword, map[string][]string{"nowPassword": {MessageNowPhraseWrong}}},
 	}
 	for _, tt := range tests {
@@ -145,6 +148,35 @@ func TestChangePassword_InvalidatesSessions(t *testing.T) {
 	}
 }
 
+// TestChangePassword_LocksAfterTooManyFailures は、今のパスワードの誤りを、本人の確かめ直しの誤りと合わせて20回まで数え、
+// 上限に達すると、正しいパスワードでも変えられないことを確かめる。
+func TestChangePassword_LocksAfterTooManyFailures(t *testing.T) {
+	env := newDeleteEnv(t, nil)
+	id := verifiedUser(t)
+	insertTokenVersion(t, env, id, 0)
+	before := loadUser(t, id)
+	wrong := map[string][]string{"nowPassword": {MessageNowPhraseWrong}}
+
+	for range 10 {
+		wantInputErrors(t, env.users.ChangePassword(t.Context(), id, wrongPhrase, changedPhrase), wrong)
+	}
+	// 合ったときは数えない
+	wantInputErrors(t, env.users.ChangePassword(t.Context(), id, deleteTestPassword, "short"),
+		map[string][]string{"newPassword": {MessageNewPhraseLength, MessageNewPhrasePattern}})
+	for range 9 {
+		if _, err := env.auth.ReauthenticateWithPassword(t.Context(), id, wrongPhrase); err == nil {
+			t.Fatal("誤ったパスワードで本人を確かめ直せた")
+		}
+	}
+	wantInputErrors(t, env.users.ChangePassword(t.Context(), id, wrongPhrase, changedPhrase), wrong)
+
+	locked := []string{"パスワードの誤りが上限に達しました。24時間たってからもう一度お試しください。"}
+	wantInputErrors(t, env.users.ChangePassword(t.Context(), id, deleteTestPassword, changedPhrase), map[string][]string{"nowPassword": locked})
+	wantUnchanged(t, id, before)
+	_, err := env.auth.ReauthenticateWithPassword(t.Context(), id, deleteTestPassword)
+	wantInputErrors(t, err, map[string][]string{"password": locked})
+}
+
 func TestChangePassword_UserGone(t *testing.T) {
 	env := newDeleteEnv(t, nil)
 	wantUserGone(t, env.users.ChangePassword(t.Context(), uuid.New(), deleteTestPassword, changedPhrase))
@@ -181,6 +213,7 @@ func TestSetEmail_NeedsReauthentication(t *testing.T) {
 	e := newVerificationEnv(t)
 	id := googleOnlyUser(t)
 	address := newAddress(t, e, id)
+	usedAddress := loadUser(t, verifiedUser(t)).Row.Email.String
 	before := loadUser(t, id)
 	for name, value := range map[string]string{
 		"値が無い":        "",
@@ -189,10 +222,12 @@ func TestSetEmail_NeedsReauthentication(t *testing.T) {
 		"ログインした直後の記録": reauthenticated(t, e.redis, id, "login"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := e.users.SetEmail(t.Context(), id, value, address)
-			var refused *auth.Error
-			if !errors.As(err, &refused) || refused.Status != 403 || refused.Message != auth.MessageReauthenticationRequired {
-				t.Errorf("誤り = %v、期待 = 403 %q", err, auth.MessageReauthenticationRequired)
+			for _, target := range []string{address, usedAddress} {
+				err := e.users.SetEmail(t.Context(), id, value, target)
+				var refused *auth.Error
+				if !errors.As(err, &refused) || refused.Status != 403 || refused.Message != auth.MessageReauthenticationRequired {
+					t.Errorf("誤り = %v、期待 = 403 %q", err, auth.MessageReauthenticationRequired)
+				}
 			}
 			wantUnchanged(t, id, before)
 			if len(e.mailer.got) != 0 {
@@ -204,7 +239,6 @@ func TestSetEmail_NeedsReauthentication(t *testing.T) {
 
 func TestSetEmail_Refuses(t *testing.T) {
 	e := newVerificationEnv(t)
-	otherEmail := loadUser(t, verifiedUser(t)).Row.Email.String
 	fields := func(messages ...string) func(t *testing.T, err error) {
 		return func(t *testing.T, err error) {
 			t.Helper()
@@ -221,10 +255,6 @@ func TestSetEmail_Refuses(t *testing.T) {
 		{"形の誤り", googleOnlyUser, "not-an-address", fields(emailInvalidMessage)},
 		{"メールアドレスを持つ利用者", verifiedUser, uuid.NewString() + "@example.com", fields(MessageEmailAlreadySet)},
 		{"メールアドレスを持つ利用者に空のメールアドレス", verifiedUser, "", fields(emailBlankMessage, MessageEmailAlreadySet)},
-		{"ほかの利用者のメールアドレス", googleOnlyUser, otherEmail, func(t *testing.T, err error) {
-			t.Helper()
-			wantBusinessError(t, err, "このメールアドレスは登録できません。")
-		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -243,6 +273,39 @@ func TestSetEmail_Refuses(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestSetEmail_InUseLooksTheSame は、ほかの利用者が使っているメールアドレスを設定しても、使われていないメールアドレスを
+// 設定したときと、答えと、保存する値と、確かめ直した記録の使い切りが同じことを確かめる。違うのは、届くメールだけである。
+func TestSetEmail_InUseLooksTheSame(t *testing.T) {
+	e := newVerificationEnv(t)
+	id := googleOnlyUser(t)
+	previous := newAddress(t, e, id)
+	if refusal, err := e.auth.SendEmailVerification(t.Context(), previous, id, auth.PendingEmail); err != nil || refusal != "" {
+		t.Fatalf("前のリンクを送れません: 断った文言=%q 誤り=%v", refusal, err)
+	}
+	owner := verifiedUser(t)
+	address := loadUser(t, owner).Row.Email.String
+	e.forgetRecords(t, owner, address)
+	before, ownerBefore := loadUser(t, id), loadUser(t, owner)
+	value := reauthenticated(t, e.redis, id, "full")
+
+	if err := e.users.SetEmail(t.Context(), id, value, address); err != nil {
+		t.Fatalf("SetEmail: %v", err)
+	}
+
+	wantEmailPending(t, id, before, address)
+	wantUnchanged(t, owner, ownerBefore)
+	if n := e.redis.Exists(t.Context(), "reauthentication:"+value).Val(); n != 0 {
+		t.Error("本人を確かめ直した記録が残り、同じ記録でほかのメールアドレスも調べられる")
+	}
+	if n := e.redis.Exists(t.Context(), "email-verification:current:"+id.String()).Val(); n != 0 {
+		t.Error("前に送ったリンクを使えるまま残した")
+	}
+	if len(e.mailer.got) != 2 {
+		t.Fatalf("メールを %d 通送った、期待 = 前のリンクと知らせるメールの 2 通", len(e.mailer.got))
+	}
+	e.wantNotSettableMail(t, 1, address)
 }
 
 func TestSetEmail_SendsPendingEmailVerification(t *testing.T) {
