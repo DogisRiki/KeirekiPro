@@ -189,7 +189,7 @@ func (s *Service) finishPasskeyCreation(
 	if err != nil {
 		return newPasskey{}, err
 	}
-	return newPasskey{credential: created, algorithm: algorithm, name: passkeyName(userAgent)}, nil
+	return newPasskey{credential: created, algorithm: algorithm, name: passkeyName(created.Authenticator.AAGUID, userAgent)}, nil
 }
 
 func passkeyAlgorithm(publicKey []byte) (int32, error) {

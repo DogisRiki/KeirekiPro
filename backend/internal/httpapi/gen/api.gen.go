@@ -972,7 +972,7 @@ type PasskeyResponse struct {
 	// LastUsedAt 最後に使った日時(`LocalDateTime` と同じ書き方)。まだ使っていなければ null。
 	LastUsedAt *string `json:"lastUsedAt"`
 
-	// Name 登録したときの端末とブラウザから付けた名前(例 `Windows の Chrome`)
+	// Name 保存先の名前(例 `iCloud キーチェーン`)。保存先が分からないときは、登録したときの端末とブラウザから付けた名前(例 `Windows の Chrome`)
 	Name string `json:"name"`
 }
 

@@ -21,8 +21,10 @@ const chromeOnWindows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/5
 
 // softKey は、端末の代わりに、ES256 のパスキーを作って署名する。項目を変えると、正しくない応答も作れる。
 type softKey struct {
-	private    *ecdsa.PrivateKey
-	id         []byte
+	private *ecdsa.PrivateKey
+	id      []byte
+	// aaguid は、パスキーの保存先が返す ID である。
+	aaguid     uuid.UUID
 	userHandle []byte
 	count      uint32
 	origin     string
@@ -94,7 +96,7 @@ func (k *softKey) create(t *testing.T, options json.RawMessage) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data := append(k.authenticatorData(o.RP.ID, 0x40), make([]byte, 16)...)
+	data := append(k.authenticatorData(o.RP.ID, 0x40), k.aaguid[:]...)
 	data = append(data, 0, byte(len(uuid.UUID{})))
 	data = append(append(data, k.id...), public...)
 	object, err := webauthncbor.Marshal(map[string]any{"fmt": "none", "attStmt": map[string]any{}, "authData": data})

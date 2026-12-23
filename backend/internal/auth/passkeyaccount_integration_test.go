@@ -139,6 +139,28 @@ func TestRegisterPasskey_WithoutPassword(t *testing.T) {
 	}
 }
 
+// TestRegisterPasskey_NamedAfterProvider は、パソコンの画面から iPhone に保存したパスキーの名前が、一覧でもメールでも保存先の名前になることを確かめる。
+func TestRegisterPasskey_NamedAfterProvider(t *testing.T) {
+	s, _, mailer := newLoginService(t)
+	id := insertGoogleUser(t, uuid.NewString(), "USER")
+	reauth := mustReauthenticate(t, s, id, 3, scopeFull)
+	options, err := s.StartPasskeyRegistration(t.Context(), id, reauth)
+	if err != nil {
+		t.Fatalf("StartPasskeyRegistration: %v", err)
+	}
+	k := newSoftKey(t)
+	k.aaguid = uuid.MustParse("fbfc3007-154e-4ecc-8c0b-6e020557d7bd")
+	if _, err := s.RegisterPasskey(t.Context(), id, reauth, options.Ceremony, k.create(t, options.PublicKey), chromeOnWindows); err != nil {
+		t.Fatalf("RegisterPasskey: %v", err)
+	}
+	if rows := passkeysOf(t, id); len(rows) != 1 || rows[0].Name != "iCloud キーチェーン" {
+		t.Errorf("パスキーの行 = %+v, want iCloud キーチェーンの1つ", rows)
+	}
+	if body := mailedBody(t, mailer, 0); !strings.Contains(body, "iCloud キーチェーン") || strings.Contains(body, "Windows の Chrome") {
+		t.Errorf("本文 = %q, want 保存先の名前だけを含む", body)
+	}
+}
+
 // TestRegisterPasskey_NeedsReauthentication は、本人を確かめ直していない登録を、始まりと終わりのどちらでも断ることを確かめる。
 // パスワードでログインした直後の記録は、パスワードを持つ利用者の最初のパスキーにだけ使える。
 func TestRegisterPasskey_NeedsReauthentication(t *testing.T) {

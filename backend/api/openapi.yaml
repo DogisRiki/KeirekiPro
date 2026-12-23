@@ -3143,7 +3143,7 @@ components:
           format: uuid
         name:
           type: string
-          description: 登録したときの端末とブラウザから付けた名前(例 `Windows の Chrome`)
+          description: 保存先の名前(例 `iCloud キーチェーン`)。保存先が分からないときは、登録したときの端末とブラウザから付けた名前(例 `Windows の Chrome`)
         createdAt:
           $ref: '#/components/schemas/LocalDateTime'
         lastUsedAt:

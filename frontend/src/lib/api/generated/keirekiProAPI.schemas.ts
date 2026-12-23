@@ -330,7 +330,7 @@ export interface PasskeyAuthenticationCredential {
 
 export interface PasskeyResponse {
   id: string;
-  /** 登録したときの端末とブラウザから付けた名前(例 `Windows の Chrome`) */
+  /** 保存先の名前(例 `iCloud キーチェーン`)。保存先が分からないときは、登録したときの端末とブラウザから付けた名前(例 `Windows の Chrome`) */
   name: string;
   createdAt: LocalDateTime;
   /**
