@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -26,8 +27,12 @@ import (
 // onePixelPNG は、1画素の赤い PNG の data: URL である。
 const onePixelPNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="
 
+// CI の機械が混んでいると、Chromium の起動が既定の30秒を超えることがあるため、既定より長くする。
+const testStartTimeout = 2 * time.Minute
+
 func newTestEngine(t *testing.T, opts Options) *Engine {
 	t.Helper()
+	opts.StartTimeout = testStartTimeout
 	e, err := New(opts)
 	if err != nil {
 		t.Fatalf("New = %v", err)
@@ -368,6 +373,29 @@ func TestRender_BlocksNetwork(t *testing.T) {
 			t.Error("data: の画像を印刷していません")
 		}
 	})
+}
+
+// chromedp は、起動を待つ時間に0を渡すと、上限なしで待つ。既定の値が効かないと、本番の起動が止まり続ける。
+func TestOptions_WithDefaults(t *testing.T) {
+	got := Options{}.withDefaults()
+	if got.Timeout != 30*time.Second || got.StartTimeout != 30*time.Second || got.MaxConcurrent != 1 || got.Logger == nil {
+		t.Errorf("withDefaults = %+v, want Timeout と StartTimeout が30秒、MaxConcurrent が1、Logger が nil でない", got)
+	}
+	set := Options{Timeout: time.Second, StartTimeout: 2 * time.Second, MaxConcurrent: 3, Logger: slog.New(slog.DiscardHandler)}
+	if got := set.withDefaults(); got != set {
+		t.Errorf("withDefaults = %+v, want %+v", got, set)
+	}
+}
+
+func TestNew_StartTimeoutReturnsError(t *testing.T) {
+	// Chromium の起動には、早くても数百ミリ秒かかる
+	e, err := New(Options{StartTimeout: time.Millisecond})
+	if e != nil {
+		t.Cleanup(e.Close)
+	}
+	if !errors.Is(err, ErrStart) || !errors.Is(err, chromedp.ErrStartTimeout) || e != nil {
+		t.Errorf("New = %v, %v, want nil, ErrStart と chromedp.ErrStartTimeout", e, err)
+	}
 }
 
 // ブラウザの実行ファイルが見つからなければ、起動の失敗を返すことを確かめる。
