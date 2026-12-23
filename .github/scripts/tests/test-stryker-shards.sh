@@ -11,6 +11,7 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/stryker-shards.sh"
+STRYKER_CONFIG="$(cd "$(dirname "$0")/../../.." && pwd)/frontend/stryker.config.json"
 WORKFLOW="$(cd "$(dirname "$0")/../../workflows" && pwd)/mutation-report.yaml"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
@@ -77,6 +78,30 @@ if want config; then
     expect_eq "組 4" "$(files 4)" "src/d.ts src/e.ts"
     expect_eq "mutate と incremental のほかは元のまま写す" "$(jq -cS 'del(.mutate)' "$WORK/shard-1.json")" \
         "$(jq -cS 'del(.mutate, .incremental)' "$BASE")"
+fi
+
+if want mutate; then
+    echo "[mutate] 対象のファイルの一覧が stryker.config.json の mutate と同じ"
+    # shellcheck source=.github/scripts/stryker-shards.sh
+    globs=$(. "$SCRIPT" && printf '%s\n' "${MUTATE_GLOBS[@]}")
+    # shellcheck source=.github/scripts/stryker-shards.sh
+    regexes=$(. "$SCRIPT" && echo "${#MUTATE_REGEXES[@]}")
+    expect_eq "一覧の文字列" "$globs" "$(jq -r '.mutate[]' "$STRYKER_CONFIG")"
+    expect_eq "正規表現の数" "$regexes" "$(jq '.mutate | length' "$STRYKER_CONFIG")"
+fi
+
+if want targets; then
+    echo "[targets] テストのファイルと生成したファイルと src の外のファイルを除く"
+    new_repo
+    for f in src/ok.ts src/deep/view.tsx src/lib/api/client.ts src/x.test.ts src/x.test.tsx src/deep/y.test.tsx src/__tests__/y.ts \
+        src/deep/__tests__/z.tsx src/test/setup.ts src/lib/api/generated/api.ts vite.config.ts src/style.css; do
+        put "frontend/$f" 10
+    done
+    put other/src/a.ts 10
+    git -C "$REPO" add -A
+    run config 1 1 "$BASE" "$WORK/shard-1.json"
+    expect_eq "終了コード" "$RC" 0
+    expect_eq "測る対象のファイルだけが入る" "$(files 1)" "src/deep/view.tsx src/lib/api/client.ts src/ok.ts"
 fi
 
 if want config_fail; then

@@ -128,9 +128,9 @@ sub lost {
 # github.pl と retro.pl は、会話の文が入っていないことを確かめてから GitHub に書くので、ここに入れない。
 # claude-auto-fix で始まるスクリプトは、CI の Claude に許す操作と、直した中身を push してよいかを決めるので、
 # ここに入れない
-my $TOOL = qr{\A(?!\.claude/scripts/(?:usage/(?:tests/test-)?github|retro/(?:tests/test-)?retro)\.)(?:\.claude/scripts/(?:usage|memory|retro|vuln-watch)/|\.claude/scripts/parallel/(?:session\.sh|ui\.sh|tests/test-(?:session|ui)\.sh)|\.github/scripts/(?:tests/test-)?(?:frontend-mutation|frontend-vuln-fix|backend-vuln-fix|close-linked-issues|lib-frontend-mutation|lib-ledger|relock-actions|sync-labels|select-prs|record-mutation|collect-|ci-tool-version-update|list-owner-work))};
+my $TOOL = qr{\A(?!\.claude/scripts/(?:usage/(?:tests/test-)?github|retro/(?:tests/test-)?retro)\.)(?:\.claude/scripts/(?:usage|memory|retro|vuln-watch)/|\.claude/scripts/parallel/(?:session\.sh|ui\.sh|tests/test-(?:session|ui)\.sh)|\.github/scripts/(?:tests/test-)?(?:frontend-vuln-fix|backend-vuln-fix|close-linked-issues|lib-ledger|relock-actions|sync-labels|select-prs|record-mutation|collect-|ci-tool-version-update|list-owner-work))};
 # 合否を決める検査を動かさないワークフロー。ここに無いワークフローは、検査を動かすものとして扱う
-my $SERVICE = qr{\A\.github/workflows/(?:update-pr-branches|relock-actions|close-linked-issues|sync-labels|frontend-mutation-(?:issue|trial-issue)|mutation-report|frontend-vuln-fix|backend-vuln-fix|ci-tool-version-update|audit-inventory|codeql-recheck|rerun-approval-gated-checks)\.ya?ml\z};
+my $SERVICE = qr{\A\.github/workflows/(?:update-pr-branches|relock-actions|close-linked-issues|sync-labels|mutation-report|frontend-vuln-fix|backend-vuln-fix|ci-tool-version-update|audit-inventory|codeql-recheck|rerun-approval-gated-checks)\.ya?ml\z};
 
 my $LOOSEN = qr{
       \|\|\s*(?:true|:|echo\b|exit\s+0)
