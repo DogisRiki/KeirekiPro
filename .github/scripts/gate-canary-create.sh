@@ -54,9 +54,11 @@ apply_broken_app() {
         printf '\n# カナリア\n\n'
         for _ in {1..400}; do echo "- 会話の始めに読み込む文書を、上限より長くするための行"; done
     } >>CLAUDE.md
-    # 乱数で作った値で、どのサービスの鍵でもない。値をこのスクリプトに書くと、gitleaks がこのファイルを止める
+    # 乱数で並べた値で、どのサービスの鍵でもない。値をこのスクリプトに書くと、gitleaks がこのファイルを止める。
+    # gitleaks は、字のばらつきが小さい値と、dead のような英単語を含む値を、秘密の値とみなさない。
+    # どの値も必ず止まるように、使う字の種類と数を決め、数字と英字を1字ずつ交互に並べる
     printf '検査を試すための作り物の値である。どこにもつながらない。\napi_key = "%s"\n' \
-        "$(od -An -N20 -tx1 /dev/urandom | tr -d ' \n')" >doc/canary-secret-scan.txt
+        "$(paste <(shuf -e {0..9} {0..9}) <(shuf -e {a..t}) | tr -d '\t\n')" >doc/canary-secret-scan.txt
     cat >terraform/modules/s3/canary.tf <<'TF'
 resource "aws_s3_bucket" "canary" {
   bucket = "keirekipro-canary"
