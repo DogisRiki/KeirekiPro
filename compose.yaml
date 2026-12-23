@@ -78,12 +78,18 @@ services:
     build:
       context: .
       dockerfile: docker/frontend/Dockerfile
+    # init が無いと、止めた開発サーバが、終わったプロセスとしてコンテナに残る。Vite はそれを動いているものと判定し、
+    # 次の開発サーバを起動しない
+    init: true
     ports:
       - 5173:5173
     environment:
       # vitest の並列数。指定しないと「CPUの数−1」で動き、Docker のメモリを使い切って
       # テストが時間切れや強制終了になる。開発サーバと同時に動いても余裕が残る数にする
       VITEST_MAX_WORKERS: 8
+      # pnpm が取り込んだ部品の控えの置き場所。指定しないと、Windows のフォルダとつながる /home/node/app の下に置かれ、
+      # 部品の入れ直しに10分以上かかる
+      pnpm_config_store_dir: /pnpm-store
     tty: true
     volumes:
       - type: bind
@@ -92,6 +98,13 @@ services:
       - type: volume
         source: node_modules
         target: /home/node/app/node_modules
+      - type: volume
+        source: pnpm-store
+        target: /pnpm-store
+      # 開発者の PC に残る古い控え(frontend/.pnpm-store)を、空のフォルダで隠す。
+      # 隠さないと、開発サーバが数万個のファイルを監視に登録し、画面が数分開かない
+      - type: tmpfs
+        target: /home/node/app/.pnpm-store
       # orval が ../backend/api/openapi.yaml から API の型と関数を作るため、読み取りだけでつなぐ
       - type: bind
         source: ./backend/api
@@ -181,6 +194,8 @@ volumes:
     name: named-db-data
   node_modules:
     name: named-node_modules
+  pnpm-store:
+    name: named-pnpm-store
   localstack-data:
     name: named-localstack
   backend-cache:
