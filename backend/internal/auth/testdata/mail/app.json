@@ -1,5 +1,4 @@
 {
-   "applicationName" : "keirekipro",
    "frontendBaseUrl" : "http://localhost:5173",
    "sesFromAddress" : "no-reply@keirekipro.click",
    "siteName" : "KeirekiPro",
