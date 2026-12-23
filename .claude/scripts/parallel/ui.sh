@@ -11,6 +11,8 @@
 # backend を localhost で呼ぶので、hosts ファイルの host.docker.internal の向き先に左右されない。
 # 起動したら、画面確認の URL(http://host.docker.internal:<15173+k>)と backend の URL と、
 # 所有者が開く URL(http://localhost:<25173+k>)を出す。
+# 最後に、Google と GitHub のログインの登録が正しいかを check-oidc.sh で確かめ、誤りがあれば
+# 直す場所を [oidc] で始まる行に出す。登録の誤りがあっても、終了コードは0のままにする。
 # 枠は stop まで持ち続ける。stop は、いまの作業フォルダの画面確認のコンテナだけを消し、枠を返す。
 # --session の値は、セッションのID(KP_SESSION_ID)として lib.sh に渡す。
 #
@@ -261,6 +263,12 @@ kp_ui_start() {
     printf '[parallel] 画面確認の URL: http://host.docker.internal:%s\n' "$fe_port"
     printf '[parallel] backend の URL: http://host.docker.internal:%s\n' "$be_port"
     printf '[parallel] 所有者が開く URL: http://localhost:%s\n' "$own_port"
+    # 画面確認の backend は、本体のプロジェクトの localstack から値を読むので、本体の .env.local を確かめる
+    if main=$(kp_main_folder 2>&1); then
+        bash "$KP_UI_DIR/check-oidc.sh" "$main/docker/localstack/.env.local" "$be_port"
+    else
+        printf '[oidc] 確かめられなかった: 本体のフォルダが分からない: %s\n' "$main"
+    fi
     exit 0
 }
 

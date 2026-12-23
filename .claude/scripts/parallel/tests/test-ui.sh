@@ -155,6 +155,12 @@ EOF
 cat >"$WORK/bin/curl" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >>"$FAKE_CURL_LOG"
+case "$*" in
+    *google*.com/* | *https://github.com/*)
+        printf '%s\n' "${FAKE_CURL_OIDC:-}"
+        exit 0
+        ;;
+esac
 [ -f "$FAKE_CURL_OK" ] && exit 0
 echo "curl: (7) Failed to connect" >&2
 exit 7
@@ -268,6 +274,8 @@ reset_state() {
     for s in db redis localstack; do : >"$FAKE_SERVICES/$s"; done
     git -C "$MAIN_DIR" config --unset keirekipro.parallelSlots 2>/dev/null
     unset FAKE_UP_RC FAKE_DB_EXISTS FAKE_PSQL_RC FAKE_RUN_RC_backend FAKE_RUN_RC_frontend FAKE_RUN_FAIL_NAME FAKE_CHOWN_RC
+    unset FAKE_CURL_OIDC
+    rm -rf "$MAIN_DIR/docker"
     unset KP_WAIT_LIMIT_SECONDS KP_WAIT_INTERVAL_SECONDS KP_SESSION_ID
     unset KP_UI_BACKEND_TRIES KP_UI_BACKEND_INTERVAL_SECONDS KP_UI_FRONTEND_TRIES KP_UI_FRONTEND_INTERVAL_SECONDS
 }
@@ -589,6 +597,23 @@ t_tcp_check() {
     [ "$i" = 1 ] || die "待ち受けが無いのに真になった: $i $out"
 }
 
+# 値は本体のフォルダの .env.local から、戻り先のポートは枠の backend のポートから取る
+t_oidc() {
+    mkdir -p "$MAIN_DIR/docker/localstack"
+    printf '%s\n' GOOGLE_CLIENT_ID=a GOOGLE_CLIENT_SECRET=b GITHUB_CLIENT_ID=c GITHUB_CLIENT_SECRET=d >"$MAIN_DIR/docker/localstack/.env.local"
+    export FAKE_CURL_OIDC='invalid_client redirect_uri_mismatch incorrect_client_credentials'
+    ui "$WT_DIR" start
+    [ "$RC" = 0 ] || die "登録の誤りで起動を失敗にした: $RC: $OUT"
+    for s in "Google のクライアントシークレットが誤っている" "GitHub のクライアントシークレットが誤っている" \
+        "http://localhost:18081/api/auth/oidc/callback が Google に登録されていない" "$MAIN/docker/localstack/.env.local"; do
+        case "$OUT" in *"$s"*) ;; *) die "「$s」が出ていない: $OUT" ;; esac
+    done
+    export FAKE_CURL_OIDC='invalid_grant bad_verification_code https://accounts.google.com/v3/signin/identifier'
+    ui "$WT_DIR" start
+    [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
+    case "$OUT" in *"[oidc] 誤り"*) die "登録が正しいのに誤りを出した: $OUT" ;; esac
+}
+
 t_usage() {
     ui_direct "$WT_DIR" restart
     [ "$RC" = 69 ] || die "期待 69 / 実際 $RC: $OUT"
@@ -614,6 +639,9 @@ run_test "コンテナを起動できないか DB を確かめられなければ
 echo "--- 待つ、待ちを示す、待ちの上限で合格にしない(要件3.2・3.3・3.5)"
 run_test "枠が埋まっていると終了コード10" t_full_no_wait
 run_test "待ちの上限で終了コード75" t_wait_limit
+
+echo "--- Google と GitHub のログインの登録の確かめ"
+run_test "start は、登録の誤りと直す場所を出し、登録が正しければ誤りを出さず、どちらも終了コード0" t_oidc
 
 echo "--- frontend の TCP の確かめと使い方"
 run_test "frontend の TCP の確かめは perl で、待ち受けがあれば真、無ければ偽になる" t_tcp_check

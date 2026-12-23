@@ -7,7 +7,33 @@
 
 ## 1. クライアントID / クライアントシークレットの取得
 
-Google および GitHub で OAuth アプリケーションを登録し、それぞれの `client_id` と `client_secret` を取得する。
+Google および GitHub で、開発用の OAuth アプリケーションを、本番とは別に登録する。本番のクライアントIDとクライアントシークレットを、開発環境に使わない。
+
+### Google の開発用の登録
+
+1. [Google Cloud Console](https://console.cloud.google.com/projectcreate) を開き、プロジェクト名に `KeirekiPro Dev` と入れて「作成」を押す。本番のプロジェクト `KeirekiPro` の中には作らない
+2. 画面上部のプロジェクトの選択で `KeirekiPro Dev` を選ぶ
+3. [Google Auth Platform](https://console.cloud.google.com/auth/overview) を開いて「開始」を押し、次のとおりに入れて作成する
+   - アプリ名: `KeirekiPro Dev`
+   - ユーザーサポートメールと連絡先情報: 自分のメールアドレス
+   - 対象: 「外部」
+4. 左の「対象」を開き、「テストユーザー」の「Add users」で、開発環境のログインに使う Google アカウントのメールアドレスを足す
+5. 左の「クライアント」を開いて「クライアントを作成」を押し、次のとおりに入れて「作成」を押す
+   - アプリケーションの種類: 「ウェブ アプリケーション」
+   - 名前: `KeirekiPro Dev`
+   - 承認済みのリダイレクト URI: 下の「リダイレクトURI」の開発用のURIをすべて
+6. 表示されたクライアントIDとクライアントシークレットを控える。クライアントシークレットは、このときにしか表示されない
+
+### GitHub の開発用の登録
+
+1. [GitHub の OAuth Apps](https://github.com/settings/developers) を開き、「New OAuth App」を押す
+2. 次のとおりに入れて「Register application」を押す
+   - Application name: `KeirekiPro Dev`
+   - Homepage URL: `http://localhost:5173`
+   - リダイレクトURI: 下の「リダイレクトURI」の開発用のURIをすべて
+3. Client ID を控える。「Generate a new client secret」を押し、表示されたクライアントシークレットも控える。クライアントシークレットは、このときにしか表示されない
+
+### リダイレクトURI
 
 - リダイレクトURIの設定には以下を使用する：
   - 開発用: `http://localhost:8080/api/auth/oidc/callback`
