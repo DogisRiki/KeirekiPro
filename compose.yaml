@@ -90,6 +90,10 @@ services:
       # pnpm が取り込んだ部品の控えの置き場所。指定しないと、Windows のフォルダとつながる /home/node/app の下に置かれ、
       # 部品の入れ直しに10分以上かかる
       pnpm_config_store_dir: /pnpm-store
+      # Windows では、PC で保存したファイルの変更の知らせがコンテナに届かないので、開発サーバに1秒ごとにファイルを見に行かせる。
+      # 間隔を指定しないと0.1秒ごとになり、何もしていない間も CPU を1コアの3割ほど使い続ける
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: 1000
     tty: true
     volumes:
       - type: bind
