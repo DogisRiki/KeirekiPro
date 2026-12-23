@@ -22,6 +22,10 @@ use JSON::PP ();
 my $REL = 'docker/localstack/.env.local';
 my $MASK = '[伏せた秘密の値]';
 my $FOLD = $^O =~ /\A(?:MSWin32|msys|cygwin|darwin)\z/;
+# 引数のファイルの中身を出すコマンド
+my $SHOWS = qr/(?:cat|tac|head|tail|less|more|nl|sed|g?awk|[ef]?grep|rg|sort|uniq|cut|od|xxd|hexdump|strings|diff|base64|tee|type|gc|get-content|sls|select-string)/;
+# ほかのコマンドを引数に取って動かすコマンド
+my $RUNS = qr/(?:sudo|command|exec|time|timeout|env|nice|nohup|stdbuf|xargs)/;
 
 binmode STDIN;
 binmode STDOUT;
@@ -137,6 +141,12 @@ sub before {
     my $cwd = norm($d->{cwd} // $dir);
     utf8::encode($cwd) if utf8::is_utf8($cwd);
 
+    scan($command, $powershell, $cwd);
+}
+
+sub scan {
+    my ($command, $powershell, $cwd) = @_;
+
     # ヒアドキュメントの中身は、コマンドではなく書き込む文である
     $command =~ s/<<-?\s*(["']?)(\w+)\1([^\n]*)\n.*?\n\s*\2(?=\n|\z)/$3/gs;
 
@@ -145,7 +155,13 @@ sub before {
     my $limits = $command =~ /-(?:Exclude|Include|Filter)\s/i;
     for my $words (segments($command, $powershell)) {
         my @w = @$words;
-        shift @w while @w && $w[0] =~ /\A(?:\w+=.*|sudo|command|time|xargs|do|then|else|if|!)\z/s;
+        my $run = 0;
+        while (@w) {
+            if ($w[0] =~ m{\A(?:.*/)?$RUNS\z}) { $run = 1 }
+            # 動かすコマンドの名前の前にある、オプションとその値(-n 1、5s、{})を飛ばす
+            elsif ($w[0] !~ /\A(?:\w+=.*|do|then|else|if|while|!)\z/s && !($run && $w[0] =~ /\A(?:-.*|[\d.]+[smhd]?|\{\})\z/s)) { last }
+            shift @w;
+        }
         next unless @w;
         my $name = lc $w[0];
         $name =~ s{\A.*[/\\]}{};
@@ -154,11 +170,35 @@ sub before {
             $cwd = resolve($w[1], $cwd) if defined $w[1];
             next;
         }
+        if ($name =~ /\A(?:ba|z|da)?sh\z/) {
+            my ($i) = grep { $w[$_] =~ /\A-[a-z]*c\z/ } 1 .. $#w;
+            scan($w[$i + 1], 0, $cwd) if defined $i && defined $w[$i + 1];
+            next;
+        }
+        if ($name eq 'find') {
+            next unless $command =~ /(?:\bxargs|\s-(?:exec|execdir|ok|okdir))\s(?:.*[\s\/])?$SHOWS\s/s;
+            my @from = @w[1 .. $#w];
+            my ($end) = grep { $from[$_] =~ /\A[-!(]/ } 0 .. $#from;
+            my @tests = defined $end ? splice(@from, $end) : ();
+            next if find_skips(@tests);
+            for my $arg (@from ? @from : '.') {
+                stop("$arg の下には $REL があり、find が見つけたファイルの中身を出す。") if reaches($arg, $cwd, 1);
+            }
+            next;
+        }
         my (@options, @args);
-        for (@w[1 .. $#w]) { if (/\A-./) { push @options, $_ } elsif (!/\A\d?[<>]/) { push @args, $_ } }
+        my $skip = 0;
+        for (@w[1 .. $#w]) {
+            # 書き込み先(> file、2>file)は中身を出さない。読み込み元(< file)は出すので引数として見る
+            if ($skip) { $skip = 0 }
+            elsif (/\A[\d*]?>+(.*)\z/s) { $skip = $1 eq '' }
+            elsif (/\A0?<(.*)\z/s) { push @args, $1 if $1 ne '' }
+            elsif (/\A-./) { push @options, $_ }
+            else { push @args, $_ }
+        }
         my $grep = $name =~ /\A(?:[ef]?grep|rg)\z/;
 
-        if ($name =~ /\A(?:cat|tac|head|tail|less|more|nl|sed|g?awk|[ef]?grep|rg|sort|uniq|cut|od|xxd|hexdump|strings|diff|base64|tee|type|gc|get-content|sls|select-string)\z/) {
+        if ($name =~ /\A$SHOWS\z/) {
             for my $arg (@args) {
                 stop("$arg の中身を出すコマンドである。") if reaches($arg, $cwd, 0);
             }
@@ -167,13 +207,39 @@ sub before {
             : $grep ? grep { /\A-(?:[A-Za-z]*[rR]|-recursive\z|-dereference-recursive\z)/ } @options
             : $walks && !$limits && $name =~ /\A(?:gci|get-childitem|dir|ls|sls|select-string|gc|get-content)\z/;
         next unless $recursive;
-        next if grep { /\A--(?:exclude|include|glob)=/ && (/\A--exclude=.*env/ || /\A--(?:include|glob)=(?!.*env)/) } @options;
+        next if grep_skips(@options);
         shift @args if $grep && !grep { /\A(?:-[A-Za-z]*[ef]|--regexp|--file)/ } @options;
         for my $arg (@args ? @args : '.') {
             stop("$arg の下には $REL があり、たどる検索が中身を出す。") if reaches($arg, $cwd, 1);
         }
     }
 }
+
+# grep と rg のオプションが、.env.local を検索から外しているか
+sub grep_skips {
+    my (@only);
+    for (@_) {
+        my ($kind, $glob) = /\A--(exclude|include|glob)=(.*)\z/s or next;
+        $kind = 'exclude' if $glob =~ s/\A!//;
+        if ($kind eq 'exclude') { return 1 if is_env_file($glob) }
+        else { push @only, $glob }
+    }
+    return @only && !grep { is_env_file($_) } @only;
+}
+
+# find の条件が、.env.local を外しているか。-o があると条件の組み合わせを読めないので、外していないとみなす
+sub find_skips {
+    my (@t) = @_;
+    return 0 if grep { /\A-o(?:r)?\z/ } @t;
+    for my $i (0 .. $#t - 1) {
+        next unless $t[$i] =~ /\A-i?name\z/;
+        my $not = $i > 0 && $t[$i - 1] =~ /\A(?:!|\\!|-not)\z/;
+        return 1 if $not ? is_env_file($t[$i + 1]) : !is_env_file($t[$i + 1]);
+    }
+    return 0;
+}
+
+sub is_env_file { my $re = glob_re($_[0]); return '.env.local' =~ /\A$re\z/ }
 
 sub stop {
     my ($why) = @_;
@@ -204,9 +270,7 @@ sub segments {
 # 語が .env.local を指すか。$under が真なら、.env.local を含むフォルダを指すときも真。* と ? は展開して見る
 sub reaches {
     my ($word, $cwd, $under) = @_;
-    my $re = join '', map {
-        $_ eq '*' ? '[^/]*' : $_ eq '?' ? '[^/]' : quotemeta
-    } split /([*?])/, resolve($word, $cwd);
+    my $re = glob_re(resolve($word, $cwd));
     $re = $FOLD ? qr/\A$re\z/i : qr/\A$re\z/;
     for my $file (@files) {
         my $path = $file;
@@ -216,6 +280,10 @@ sub reaches {
         }
     }
     return 0;
+}
+
+sub glob_re {
+    return join '', map { $_ eq '*' ? '[^/]*' : $_ eq '?' ? '[^/]' : quotemeta } split /([*?])/, $_[0];
 }
 
 sub resolve {
