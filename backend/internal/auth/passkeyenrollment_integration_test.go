@@ -190,36 +190,51 @@ func TestPasswordReset_WithoutPassword(t *testing.T) {
 	}
 }
 
-// TestPasswordReset_OffersPasskey は、再設定を終えた一般の利用者が、受け取ったトークンでそのままパスキーを登録でき、
-// 管理者はトークンを受け取らないことを確かめる。
+// TestPasswordReset_OffersPasskey は、再設定を終えた一般の利用者が、受け取ったトークンでそのままパスキーを登録できることを確かめる。
 func TestPasswordReset_OffersPasskey(t *testing.T) {
 	ctx := t.Context()
 	s, _, _ := newLoginService(t)
-	reset := func(t *testing.T, id uuid.UUID) string {
-		t.Helper()
-		token := uuid.NewString()
-		if err := s.storePasswordResetToken(ctx, token, id, time.Minute); err != nil {
-			t.Fatal(err)
-		}
-		enrollment, err := s.ResetPassword(ctx, token, "Reset-Phrase-2")
-		if err != nil {
-			t.Fatalf("ResetPassword: %v", err)
-		}
-		return enrollment
-	}
 	id := insertAccount(t, testAccount{email: uniqueEmail(), hash: hashOf(t, javaSamplePhrase), verified: true, roles: []string{"USER"}, version: 3})
+	reset := uuid.NewString()
+	if err := s.storePasswordResetToken(ctx, reset, id, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	enrollment, err := s.ResetPassword(ctx, reset, "Reset-Phrase-2")
+	if err != nil {
+		t.Fatalf("ResetPassword: %v", err)
+	}
 	k := newSoftKey(t)
-	tokens, err := enroll(t, s, reset(t, id), k)
+	tokens, err := enroll(t, s, enrollment, k)
 	if err != nil || tokens != (SessionTokens{}) {
 		t.Fatalf("CompletePasskeyEnrollment = %+v, %v, want 空と nil", tokens, err)
 	}
 	if _, err := passkeyLogin(t, s, k); err != nil {
 		t.Errorf("登録したパスキーのログイン = %v, want nil", err)
 	}
-	admin := insertAccount(t, testAccount{email: uniqueEmail(), hash: hashOf(t, javaSamplePhrase), twoFactor: true, verified: true, roles: []string{"ADMIN"}, version: 3})
-	if got := reset(t, admin); got != "" {
-		t.Errorf("管理者のトークン = %q, want 空", got)
+}
+
+// TestPasswordReset_AdminRefused は、パスキーをまだ登録していない管理者が再設定を申し込んでもメールを送らず、
+// 前に出した再設定の値でも、管理者のパスワードを変えられないことを確かめる。
+func TestPasswordReset_AdminRefused(t *testing.T) {
+	ctx := t.Context()
+	s, _, mailer := newLoginService(t)
+	email := uniqueEmail()
+	id := insertAccount(t, testAccount{email: email, hash: hashOf(t, javaSamplePhrase), twoFactor: true, verified: true, roles: []string{"ADMIN"}, version: 3})
+	before := readStoredRows(t, id)
+	if err := s.RequestPasswordReset(ctx, email); err != nil {
+		t.Errorf("RequestPasswordReset = %v, want nil", err)
 	}
+	s.Wait()
+	if len(mailer.got) != 0 {
+		t.Errorf("メールの送り出し = %d 回, want 0 回", len(mailer.got))
+	}
+	reset := uuid.NewString()
+	if err := s.storePasswordResetToken(ctx, reset, id, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.ResetPassword(ctx, reset, "Reset-Phrase-2")
+	wantBusinessError(t, err, MessageInvalidResetLink)
+	wantRows(t, id, before)
 }
 
 // TestPasskeyEnrollment_Refuses は、使えない登録用のトークンを、確かめと始まりと終わりのどれでも同じ文言で断ることを確かめる。

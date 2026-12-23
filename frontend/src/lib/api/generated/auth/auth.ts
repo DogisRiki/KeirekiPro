@@ -1245,6 +1245,7 @@ export const getRequestPasswordResetUrl = () => {
  * パスワードの再設定のリンクをメールで送る。メールを送り終えるのを待たずに 204 を返すので、送れなかったことは応答に現れない。
  * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、送らずに 204 を返す。
  * サービス全体の上限に達しているときは、アカウントの有無によらず 400 を返す。
+ * 確認済みの管理者のメールアドレスのときは、リンクを送らずに 204 を返す。
  * @summary パスワードの再設定の要求
  */
 export const requestPasswordReset = async (requestPasswordResetRequest: RequestPasswordResetRequest, options?: Parameters<typeof publicFetch>[1]): Promise<requestPasswordResetResponseSuccess> => {
@@ -1300,6 +1301,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * パスワードの再設定のリンクをメールで送る。メールを送り終えるのを待たずに 204 を返すので、送れなかったことは応答に現れない。
  * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、送らずに 204 を返す。
  * サービス全体の上限に達しているときは、アカウントの有無によらず 400 を返す。
+ * 確認済みの管理者のメールアドレスのときは、リンクを送らずに 204 を返す。
  * @summary パスワードの再設定の要求
  */
 export const useRequestPasswordReset = <TError = BadRequestResponse | InternalServerErrorResponse,
@@ -1449,7 +1451,8 @@ export const getResetPasswordUrl = () => {
 /**
  * トークンが無効または期限切れなら 400。トークンは有効だが利用者がもう居ないときは 401
  * (`{"message":"不正なアクセスです。","errors":{}}` と、`accessToken`・`refreshToken` を消す `Set-Cookie`)。
- * 再設定したあとに続けてパスキーを登録できるように、登録用のトークンを返す。管理者には返さない(null)。
+ * 管理者と、パスワードの無い利用者のときも、無効なトークンと同じく 400。
+ * 再設定したあとに続けてパスキーを登録できるように、登録用のトークンを返す。
  * @summary パスワードの再設定
  */
 export const resetPassword = async (resetPasswordRequest: ResetPasswordRequest, options?: Parameters<typeof publicFetch>[1]): Promise<resetPasswordResponseSuccess> => {
@@ -1504,7 +1507,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     /**
  * トークンが無効または期限切れなら 400。トークンは有効だが利用者がもう居ないときは 401
  * (`{"message":"不正なアクセスです。","errors":{}}` と、`accessToken`・`refreshToken` を消す `Set-Cookie`)。
- * 再設定したあとに続けてパスキーを登録できるように、登録用のトークンを返す。管理者には返さない(null)。
+ * 管理者と、パスワードの無い利用者のときも、無効なトークンと同じく 400。
+ * 再設定したあとに続けてパスキーを登録できるように、登録用のトークンを返す。
  * @summary パスワードの再設定
  */
 export const useResetPassword = <TError = BadRequestResponse | UnauthorizedResponse | InternalServerErrorResponse,

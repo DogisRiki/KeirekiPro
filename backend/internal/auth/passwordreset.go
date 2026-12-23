@@ -102,6 +102,7 @@ func (s *Service) logMailFailure(ctx context.Context, name string, err error, st
 	s.deps.Logger.LogAttrs(ctx, slog.LevelError, name, logging.ErrorAttr(err, stack))
 }
 
+// 確認済みの管理者には、何も送らない。理由は ResetPassword に書いた。
 func (s *Service) sendPasswordReset(ctx context.Context, email string) error {
 	a, found, err := s.findAccountByEmail(ctx, email)
 	if err != nil || !found {
@@ -112,6 +113,9 @@ func (s *Service) sendPasswordReset(ctx context.Context, email string) error {
 	}
 	if !a.PasswordHash.Valid {
 		return s.sendPasskeyEnrollmentLink(ctx, a)
+	}
+	if slices.Contains(a.Roles, adminRole) {
+		return nil
 	}
 	token, err := randomToken(s.deps.Random)
 	if err != nil {
@@ -144,10 +148,11 @@ func (s *Service) VerifyPasswordResetToken(ctx context.Context, token string) er
 //     記録を消すことがあるため)、利用者を読み(居なければ Cookie を消させる 401 の「不正なアクセスです。」)、
 //     新しいパスワードのハッシュと更新日時を書き、再設定の値の記録を消し、世代の番号を1つ上げ、
 //     ログインを続けるための値をすべて消す。途中で誤りがあれば、データベースの書き換えを取り消す
-//  3. パスキーの登録を案内するための、登録用のトークンを返す。管理者には、ログインしてから登録させるので、空の値を返す
+//  3. パスキーの登録を案内するための、登録用のトークンを返す
 //
 // パスワードの無い利用者なら、2 で記録が無いときと同じに断る。メールのリンクを作ったあとにパスキーを登録した利用者に、
-// パスワードを付け直させないためである。
+// パスワードを付け直させないためである。管理者も同じに断る。管理者のメールを読める人に、
+// 管理者の権限を渡さないためである。
 func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) (string, error) {
 	userID, ok, err := s.findPasswordResetUserID(ctx, token)
 	if err != nil {
@@ -156,10 +161,7 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 	if !ok {
 		return "", errBusiness(MessageInvalidResetLink)
 	}
-	var (
-		admin   bool
-		version int64
-	)
+	var version int64
 	err = s.inUserTransaction(ctx, userID, func(q *sqlcgen.Queries) error {
 		if err := s.VerifyPasswordResetToken(ctx, token); err != nil {
 			return err
@@ -168,10 +170,9 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		if err != nil {
 			return err
 		}
-		if !u.Row.Password.Valid {
+		if !u.Row.Password.Valid || slices.Contains(u.Roles, adminRole) {
 			return errBusiness(MessageInvalidResetLink)
 		}
-		admin = slices.Contains(u.Roles, adminRole)
 		hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), passwordResetBcryptCost)
 		if err != nil {
 			return fmt.Errorf("auth: パスワードのハッシュを作れない: %w", err)
@@ -187,7 +188,7 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 		version, err = s.endSessions(ctx, q, userID)
 		return err
 	})
-	if err != nil || admin {
+	if err != nil {
 		return "", err
 	}
 	return s.issuePasskeyEnrollment(ctx, userID, version, enrollmentReset)

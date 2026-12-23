@@ -268,7 +268,7 @@ func TestPasswordReset_KeepsOtherColumns(t *testing.T) {
 	u, providers := accountEmailUser(uniqueEmail())
 	u.EmailVerifiedAt = oldStamp
 	u.PendingEmail = someText(uniqueEmail())
-	insertStoredUser(t, id, u, []string{"USER", "ADMIN"}, providers, 5)
+	insertStoredUser(t, id, u, []string{"USER"}, providers, 5)
 	want := readStoredRows(t, id)
 	token := "keep-" + uuid.NewString()
 	if err := s.storePasswordResetToken(ctx, token, id, time.Minute); err != nil {

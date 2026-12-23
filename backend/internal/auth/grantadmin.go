@@ -109,7 +109,8 @@ type RevokeAdminResult struct {
 
 // RevokeAdmin は、メールアドレスが email の利用者から、役割 ADMIN とパスキーをすべて外し、ログインの状態をすべて使えなくする。
 // パスキーをすべて失った管理者は、画面からもメールからも登録し直せない。この処理で一般の利用者に戻してから、本人が
-// メールのリンクで登録し直し、GrantAdmin で役割を付け直す。利用者が居ないときは ErrGrantAdminUserNotFound を返す。
+// メールのリンクで登録し直し、GrantAdmin で役割を付け直す。パスキーを登録する前にパスワードを忘れた管理者も、
+// メールから再設定できないので、同じように戻す。利用者が居ないときは ErrGrantAdminUserNotFound を返す。
 // 消したパスキーは、本人にメールで知らせる。メールを送れないときは、何も変えずに誤りを返す。
 // GrantAdmin と同じく、返す誤りにメールアドレスを書かない。
 func (s *Service) RevokeAdmin(ctx context.Context, email string) (RevokeAdminResult, error) {
