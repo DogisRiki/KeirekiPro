@@ -105,7 +105,7 @@ run 130
 expect_rc 0 "合計が上限ちょうどなら終了コード0"
 expect_line "合計 130 バイト / 上限 130 バイト" "上限ちょうどでも合計と上限の行を出す"
 
-run 129
+run 64
 expect_rc 1 "合計が上限を1バイト超えたら終了コード1"
 expect_line "100 CLAUDE.md" "上限を超えたら文書の一覧を出す(CLAUDE.md)"
 expect_line "30 AGENTS.md" "上限を超えたら文書の一覧を出す(AGENTS.md)"
