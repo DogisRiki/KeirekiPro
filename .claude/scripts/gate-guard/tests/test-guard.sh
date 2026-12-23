@@ -693,8 +693,8 @@ t_write_file_tools_denied() {
         expect_rc 2 "MultiEdit で $place の見張りのプログラム" || bad=1
         run_guard PreToolUse "$(hook_input "$place" NotebookEdit notebook_path "$place/.claude/hooks/note.ipynb" new_source x)"
         expect_rc 2 "NotebookEdit で $place の .claude/hooks/ の下" || bad=1
-        run_guard PreToolUse "$(hook_input "$place" Write file_path "$place/.claude/scripts/usage/usage.sh" content x)"
-        expect_rc 2 "Write で $place のフックが動かすプログラム" || bad=1
+        run_guard PreToolUse "$(hook_input "$place" Write file_path "$place/.claude/scripts/parallel/lib.sh" content x)"
+        expect_rc 2 "Write で $place のフックが読み込むプログラム" || bad=1
     done
     run_guard PreToolUse "$(hook_input "$wt" Edit file_path .claude/settings.json old_string a new_string b)"
     expect_rc 2 "cwd からの相対のパス" || bad=1
@@ -1238,9 +1238,9 @@ cat .claude/settings.json > out.txt
 bash .claude/hooks/tests/test-protect-main.sh
 sh .claude/hooks/sample.sh
 bash -n .claude/hooks/sample.sh
-perl .claude/scripts/usage/extract.pl
-perl -w -MJSON::PP .claude/scripts/usage/extract.pl --help
-perl -l .claude/scripts/usage/extract.pl
+perl .claude/scripts/gate-guard/guard.pl
+perl -w -MJSON::PP .claude/scripts/gate-guard/guard.pl --help
+perl -l .claude/scripts/gate-guard/guard.pl
 sort -u .claude/settings.json
 env -C .claude cat settings.json
 curl -oout.txt http://example.invalid/x

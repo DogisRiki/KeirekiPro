@@ -7,7 +7,7 @@
 #   KP_TEST_CASE に空白で区切って書いた関数の名前の場合だけを流す。知らない名前があれば何も流さずに失敗する
 # 一時的な git のリポジトリを作り、PATH の先頭に偽の gh を置いて、PR と必須の検査の状態を差し替える。
 # フックに Claude Code の Stop フックの入力(JSON)を渡して、終了コード(0 は通す、2 は止める)と標準エラーを確かめる。
-# 本物のリポジトリの記録(.claude/.state と .git/keirekipro-usage)と GitHub には触れない。
+# 本物のリポジトリの記録(.claude/.state)と GitHub には触れない。
 # 前提: bash・perl(JSON::PP)・git。ホストの Git Bash から流す。
 # =====================================================================
 set -u
@@ -41,7 +41,6 @@ git -C "$REPO" add -A
 git -C "$REPO" "${GITC[@]}" commit -q -m seed
 git -C "$REPO" checkout -q -b fix/x
 COMMON=$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)
-USAGE_DIR="$COMMON/keirekipro-usage/issues"
 # 会話の作業フォルダから開いた外の作業フォルダ(gate-work.sh が作る場所)と、その記録
 OUT="$REPO/.claude/worktrees/gate-work-fix-x"
 REC_DIR="$COMMON/keirekipro-gate-work"
@@ -79,7 +78,7 @@ die() {
 
 reset_state() {
     [ ! -d "$OUT" ] || git -C "$REPO" worktree remove --force "$OUT"
-    rm -rf "${FIX:?}"/* "$REPO/.claude/.state" "$USAGE_DIR" "$REC_DIR"
+    rm -rf "${FIX:?}"/* "$REPO/.claude/.state" "$REC_DIR"
     git -C "$REPO" checkout -q fix/x
 }
 
@@ -189,17 +188,6 @@ t_checks_wait_passes_when_nothing_pending() {
     set_checks_beat 600
     run_hook p-5
     expect_rc 2 "心拍が古く、main と衝突している"
-}
-
-t_checks_wait_passes_when_merged() {
-    # スクリプトの読み直しは間を置くので、マージに気づくまでの間も動いている
-    set_pr MERGED CLEAN APPROVED no "Closes #12"
-    set_checks_beat 30
-    run_hook p-1
-    expect_rc 0 "マージされ、検査の結果を待つコマンドが動いている"
-    set_checks_beat 600
-    run_hook p-2
-    expect_rc 2 "マージされ、心拍が古い"
 }
 
 t_pending_with_stale_checks_wait_blocks() {
@@ -332,39 +320,15 @@ t_unreadable_checks_passes() {
     expect_rc 0 "必須の検査を読めない"
 }
 
-t_merged_unreported_blocks_once_per_session() {
+t_merged_passes() {
     set_pr MERGED CLEAN APPROVED no "変更の説明
 Closes #12
 Refs: #12"
-    run_hook p-1 s-1
-    expect_rc 2 "集計がまだ出ていない"
-    expect_err "Issue #12 の集計がまだ GitHub に出ていません"
-    run_hook p-2 s-1
-    expect_rc 0 "同じ会話の次の返答"
-    run_hook p-3 s-2
-    expect_rc 2 "別の会話"
-}
-
-t_merged_reported_passes() {
-    set_pr MERGED CLEAN APPROVED no "Closes #12"
-    mkdir -p "$USAGE_DIR"
-    printf '{"reported_at":"2026-11-03T04:18:07Z"}' >"$USAGE_DIR/12.json"
+    # マージの直後は、マージの前に始まった検査の結果がまだ出ていないことがある
+    set_checks size-check=pass escape-hatch=pending
     run_hook
-    expect_rc 0 "集計を出し済み"
-}
-
-t_merged_skipped_passes() {
-    set_pr MERGED CLEAN APPROVED no "Closes #12"
-    mkdir -p "$USAGE_DIR"
-    printf '{"skip":"no-pr","closed_at":"2026-11-03T04:18:07Z"}' >"$USAGE_DIR/12.json"
-    run_hook
-    expect_rc 0 "集計しない印がある"
-}
-
-t_merged_without_closes_passes() {
-    set_pr MERGED CLEAN APPROVED no "Refs: #12"
-    run_hook
-    expect_rc 0 "Closes の行が無い"
+    expect_rc 0 "Issue を閉じる PR がマージされた"
+    [ -z "$ERR" ] || die "マージのあとに標準エラーに何か出た: $ERR"
 }
 
 t_closed_passes() {
@@ -462,7 +426,6 @@ done
 run_test "結果待ちの検査があれば、同じ返答の中で1回だけ止める" t_pending_blocks_once
 run_test "結果待ちの検査があっても、検査の結果を待つコマンドが動いていれば通す" t_pending_with_checks_wait_passes
 run_test "結果待ちの検査が一覧に無くても、検査の結果を待つコマンドが動いていれば通す" t_checks_wait_passes_when_nothing_pending
-run_test "マージされていても、検査の結果を待つコマンドが動いていれば通す" t_checks_wait_passes_when_merged
 run_test "結果待ちの検査があり、検査の結果を待つコマンドの心拍が古ければ止める" t_pending_with_stale_checks_wait_blocks
 run_test "別の PR の検査を待つコマンドの心拍では通さない" t_pending_with_other_pr_checks_wait_blocks
 run_test "承認を待つコマンドの心拍では、結果待ちの検査を通さない" t_approval_beat_does_not_pass_pending
@@ -477,10 +440,7 @@ run_test "承認待ちのゲートのほかにも赤があれば通す" t_other_
 run_test "期待一覧を読めなければ、赤の検査を承認待ちのゲートと見分けずに通す" t_unreadable_expected_list_treats_red_as_other
 run_test "自動マージの予約が無ければ通す" t_no_reservation_passes
 run_test "必須の検査を読めなければ通す" t_unreadable_checks_passes
-run_test "マージ後に集計がまだなら、会話ごとに1回止める" t_merged_unreported_blocks_once_per_session
-run_test "マージ後に集計を出し済みなら通す" t_merged_reported_passes
-run_test "マージ後に集計しない印があれば通す" t_merged_skipped_passes
-run_test "Closes の行が無いPRは、マージ後に通す" t_merged_without_closes_passes
+run_test "Issue を閉じる PR がマージされていれば通す" t_merged_passes
 run_test "閉じられたPRは通す" t_closed_passes
 run_test "PRが無ければ通す" t_no_pr_passes
 run_test "別のブランチのPRが返っても通す" t_other_branch_pr_passes

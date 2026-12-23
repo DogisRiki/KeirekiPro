@@ -51,7 +51,7 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 - 本番デプロイ(release.yaml)・`terraform apply` は起動しない(人間の専権)
 - 所有者が Terraform Apply か Production Release を動かすとき(チャットに「Terraform Apply を動かした」と書いたときも)は、Claude が `.claude/skills/ship-it/terraform-and-release.md` に従って、差分と結果を GitHub の記録から読み、承認してよいかを書く。差分を読むことと、結果をチャットに貼ることを所有者に頼まない
 - DependabotのPRをcloseしない。とくにdockerレーンは、closeするとそのタグの更新が恒久的にブロックされ、復旧経路が限られる(Dependabot側の照合キーにdigestが含まれないため)。`@dependabot recreate` / `rebase` を自分の判断で打たない(クールダウン中はPRがcloseされる)。赤で止まっているPRの扱いは `doc/開発フロー/監査手順.md` に従う
-- 同一の失敗が3回続いたら停止して人間に報告する(修正の無限ループを作らない)。止まる前に `bash .claude/scripts/usage/usage.sh mark same-failure` を1回呼ぶ(このコマンドが失敗しても、停止と報告を続ける)
+- 同一の失敗が3回続いたら停止して人間に報告する(修正の無限ループを作らない)
 - 依頼範囲外の問題を見つけたら、直さずに、所有者に尋ねずに起票する(`.claude/skills/file-issue/SKILL.md` の「Claude が見つけた問題を起票するとき」)。どの作業の途中でも同じ決まりで起票する。まだ直していないセキュリティの穴だけは、起票せずにチャットに書く
 - `/loop` などの定期実行ループの中からはcommit/pushしない(出荷は明示的な `/ship-it` でのみ行う)
 
@@ -102,7 +102,6 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
   会話が worktree で開かれていないときは、AIは所有者に尋ねずに EnterWorktree で worktree に移ってから着手する(手順は `.claude/skills/start/SKILL.md` の「Step 1.4」)。
   AIは、所有者に尋ねる問いがあるときだけ止まり、答えをIssueの本文に書き足してから実装する。問いが無ければ、判断を示して、返事を待たずに実装へ進む
 - 出荷: `/ship-it` に従う。実装した会話とは別の審査役が、Issue の「どうなれば解決か」を1項目ずつ1回だけ判定し、項目ごとの合否と根拠を PR の本文に載せる。続けて、もう1つの審査役が、PR で足したか変えたコメントを「作業規約」のコメントの決まりと照らし、「消す」と判定されたコメントをすべて直すまで push しない
-- Issue を閉じる PR がマージされたあとの集計は `usage-report` のスキルに従う
 - 週1回の振り返り: 開発者の PC で、アプリの定期タスクが `weekly-retro` のスキルを動かす。Claude は、会話の文を PC の外に送らない
 - Steering: `.kiro/steering/`(プロジェクト全体の知識。`product.md` `tech.md` `structure.md`)。
   作業規約はこのCLAUDE.mdとスコープ別CLAUDE.mdに書き、steeringと二重記述しない。steeringは常に最新に保つ(`/kiro-steering` で更新)

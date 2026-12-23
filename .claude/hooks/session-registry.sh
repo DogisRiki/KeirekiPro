@@ -7,7 +7,8 @@
 # 記録 sessions/<session_id>.json を、本体の .git/keirekipro-parallel/ の下に付ける。
 #   SessionStart      記録を作る(すでにあれば last_seen を書き直す)。responding は偽にする
 #                     (source が compact のときは、返答の途中で起きることがあるので responding を変えない)。
-#                     additionalContext でセッションのIDを Claude に渡す
+#                     additionalContext でセッションのIDを Claude に渡す。この PC で話す人が所有者だと
+#                     記録してあれば(git config keirekipro.owner true)、会話の相手が所有者であることも渡す
 #   UserPromptSubmit  記録の last_seen を書き直し、responding を真にする(無ければ SessionStart と同じく作る)
 #   Stop              返答を終えた。記録があれば responding を偽にする
 #   StopFailure       API の失敗で返答を終えた。Stop と同じ
@@ -104,9 +105,12 @@ fi
 
 # UserPromptSubmit の標準出力は Claude の文脈に足されるので、SessionStart のときだけ出す
 if [ "$event" = SessionStart ]; then
+    # 真偽として読めない値は、所有者だと記録していないものとして扱う
+    owner=$(git config --type=bool --get keirekipro.owner 2>/dev/null)
     perl -MJSON::PP -e '
-        my $sid = $ARGV[0];
+        my ($sid, $owner) = @ARGV;
         my $ctx = "[parallel] このセッションのID: $sid(並行作業のスクリプトに --session で渡す)";
+        $ctx .= "\n[owner] 会話の相手: 所有者" if $owner eq "true";
         utf8::decode($ctx);
         print JSON::PP->new->utf8->canonical->encode({
             hookSpecificOutput => {
@@ -114,7 +118,7 @@ if [ "$event" = SessionStart ]; then
                 additionalContext => $ctx,
             },
         }), "\n";
-    ' -- "$sid" 2>/dev/null
+    ' -- "$sid" "$owner" 2>/dev/null
 fi
 
 exit 0

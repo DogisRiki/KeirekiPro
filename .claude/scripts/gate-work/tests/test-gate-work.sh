@@ -26,7 +26,7 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$WORK/gitconfig"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 unset GIT_DIR GIT_WORK_TREE
 
-KNOWN_CASES="t_open_detaches_and_creates t_open_twice_same t_open_rejects_uncommitted t_open_failure_restores t_open_other_branch t_status_shows_record_and_changes t_status_shows_mismatch t_close_removes t_close_rejects_uncommitted t_close_cleans_mismatch t_open_rejects_missing_folder t_status_shows_missing_folder t_close_cleans_missing_folder t_open_rejects_broken_folder t_status_shows_broken_folder t_close_cleans_broken_empty_folder t_close_rejects_broken_folder_with_files t_close_from_other_after_origin_gone t_close_from_other_after_origin_pruned t_other_rejects_live_origin t_close_from_other_cleans_missing t_close_from_other_origin_broken t_close_from_other_rejects_broken_with_files t_status_lists_origin_gone t_takeover_moves_from_other t_takeover_own_folder t_takeover_rewrites_missing_record t_takeover_rejects_unusable t_takeover_rejects_existing_destination t_takeover_record_write_failure_restores t_takeover_detaches_branch t_takeover_rejects_uncommitted t_takeover_rejects_second_outside t_history_kept t_unreadable_record_present t_missing_record_open t_missing_record_close t_unreadable_record_without_worktree t_partial_record t_key_collision_keeps_other_record t_open_record_write_failure_restores t_close_message_on_branch t_git_runs_in_outside t_git_rejects_other_subcommands t_git_rejects_output_file t_git_fetch_only_origin t_git_merge_only_origin t_git_merge_conflict_then_commit t_commit_and_push t_push_never_forces t_commit_push_reject_main t_commit_rejects_other_forms t_run_uses_outside_folder t_run_rejects_outside t_run_rejects_symlink_outside t_shellcheck_runs_in_outside t_container_args t_container_rejects_other_options t_subcommands_need_usable_outside t_subcommands_reject_two_outsides t_open_rejects_non_branch"
+KNOWN_CASES="t_open_detaches_and_creates t_open_twice_same t_open_rejects_uncommitted t_open_failure_restores t_open_other_branch t_status_shows_record_and_changes t_status_shows_mismatch t_close_removes t_close_rejects_uncommitted t_close_cleans_mismatch t_open_rejects_missing_folder t_status_shows_missing_folder t_close_cleans_missing_folder t_open_rejects_broken_folder t_status_shows_broken_folder t_close_cleans_broken_empty_folder t_close_rejects_broken_folder_with_files t_close_from_other_after_origin_gone t_close_from_other_after_origin_pruned t_other_rejects_live_origin t_close_from_other_cleans_missing t_close_from_other_origin_broken t_close_from_other_rejects_broken_with_files t_status_lists_origin_gone t_takeover_moves_from_other t_takeover_own_folder t_takeover_rewrites_missing_record t_takeover_rejects_unusable t_takeover_rejects_existing_destination t_takeover_record_write_failure_restores t_takeover_detaches_branch t_takeover_rejects_uncommitted t_takeover_rejects_second_outside t_unreadable_record_present t_missing_record_open t_missing_record_close t_unreadable_record_without_worktree t_partial_record t_key_collision_keeps_other_record t_open_record_write_failure_restores t_close_message_on_branch t_git_runs_in_outside t_git_rejects_other_subcommands t_git_rejects_output_file t_git_fetch_only_origin t_git_merge_only_origin t_git_merge_conflict_then_commit t_commit_and_push t_push_never_forces t_commit_push_reject_main t_commit_rejects_other_forms t_run_uses_outside_folder t_run_rejects_outside t_run_rejects_symlink_outside t_shellcheck_runs_in_outside t_container_args t_container_rejects_other_options t_subcommands_need_usable_outside t_subcommands_reject_two_outsides t_open_rejects_non_branch"
 if [ -n "${KP_TEST_CASE:-}" ]; then
     for c in $KP_TEST_CASE; do
         case " $KNOWN_CASES " in
@@ -551,26 +551,6 @@ t_takeover_moves_from_other() {
     expect_out_is feat/x "takeover のあとの B からの git" || return 1
 }
 
-# 履歴の行を <branch> <origin_folder> で出す。時刻が ISO 8601 でない行は bad にする
-history_rows() {
-    perl -MJSON::PP -ne '
-        my $d = JSON::PP->new->decode($_);
-        my $ok = $d->{created_at} =~ /\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\z/ && keys(%$d) == 3;
-        print $ok ? "$d->{branch} $d->{origin_folder}\n" : "bad\n";
-    ' "$CLONE_GIT/keirekipro-gate-work/history.jsonl"
-}
-
-t_history_kept() {
-    setup_two history || return 1
-    run_gw "$B" takeover feat/x
-    expect_rc 0 "B からの takeover" || return 1
-    run_gw "$B" close feat/x
-    expect_rc 0 "B からの close" || return 1
-    [ ! -e "$REC" ] || { echo "close のあとに記録が残った"; return 1; }
-    [ "$(history_rows)" = "$(printf 'feat/x %s\nfeat/x %s' "$A" "$B")" ] ||
-        { echo "履歴が違う"; history_rows; return 1; }
-}
-
 t_takeover_own_folder() {
     setup_case takeover_own || return 1
     run_gw "$CLONE" open
@@ -639,7 +619,7 @@ t_takeover_record_write_failure_restores() {
     [ ! -e "$B_OUT" ] || { echo "B の下にフォルダが残った"; return 1; }
 }
 
-# 引き継いだ作業の集計が、B で取り出していたブランチの作業として数えられないように、B はブランチを手放す
+# 会話がどちらのブランチの作業をしているかを取り違えないように、B はブランチを手放す
 t_takeover_detaches_branch() {
     setup_two takeover_branch || return 1
     local main
@@ -1276,7 +1256,6 @@ run_test "記録を作った会話の作業フォルダの .git が消えたと�
 run_test "外の作業フォルダの .git が消えてファイルが残るとき、別の会話の作業フォルダの close も拒む(要件2の1)" t_close_from_other_rejects_broken_with_files
 run_test "ブランチを省いた status は、会話の作業フォルダの消えた記録を食い違いとして示し、使っている記録は出さない(要件2の1)" t_status_lists_origin_gone
 run_test "takeover が、別の会話の作業フォルダから開いた外の作業フォルダを、コミットしていない変更ごといまの会話の作業フォルダの下に移し、記録を書き直す(要件1の1)" t_takeover_moves_from_other
-run_test "open と takeover が履歴に1行ずつ足し、close が記録を消しても履歴を残す" t_history_kept
 run_test "同じ会話の作業フォルダからの takeover は、何も変えずに場所を出す(要件1の1)" t_takeover_own_folder
 run_test "takeover が、無くなった記録を書き直す(要件1の1)" t_takeover_rewrites_missing_record
 run_test "外の作業フォルダが無いか使えないときの takeover は拒む(要件1の1)" t_takeover_rejects_unusable

@@ -2,8 +2,8 @@
 # =====================================================================
 # read-retry.pl(GitHub からの読み取りを、通信の失敗のときに読み直す部品)のテスト
 #
-# 実行: bash .claude/scripts/usage/tests/test-read-retry.sh
-# 偽の gh(fixtures/fake-gh.sh)を一時フォルダに gh の名前で写し、その一時フォルダを PATH の先頭に置く。
+# 実行: bash .claude/scripts/retro/tests/test-read-retry.sh
+# 偽の gh を一時フォルダに作り、その一時フォルダを PATH の先頭に置く。
 # 偽の gh は、flaky のファイルに書いた回数だけ、通信の失敗を返す。本物の GitHub は読まない。
 # 前提: bash・perl(JSON::PP)。
 # =====================================================================
@@ -15,14 +15,28 @@ TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 mkdir -p "$TMP_ROOT/bin"
-cp "$HERE/fixtures/fake-gh.sh" "$TMP_ROOT/bin/gh"
+# 本物の gh と同じく、失敗する前に途中までの応答を標準出力に出すことがある形にする
+cat >"$TMP_ROOT/bin/gh" <<'GH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_GH_DIR/calls.log"
+if [ -f "$FAKE_GH_DIR/flaky" ]; then
+    IFS=$'\t' read -r left msg <"$FAKE_GH_DIR/flaky"
+    if [ "$left" -gt 0 ]; then
+        printf '%s\t%s\n' "$((left - 1))" "$msg" >"$FAKE_GH_DIR/flaky"
+        printf '[{"partial":'
+        printf '%s\n' "$msg" >&2
+        exit 1
+    fi
+fi
+[ "$*" = "issue view 5 --json number" ] || exit 2
+printf '{"number":5}\n'
+GH
 chmod +x "$TMP_ROOT/bin/gh"
 PATH="$TMP_ROOT/bin:$PATH"
 export PATH
-unset KP_USAGE_CONTEXT_BODY
 # 読み直す前に待つ秒数を 0 にする(既定の秒数は「待つ秒数」で確かめる)
-KP_USAGE_TEST_READ_WAIT=0
-export KP_USAGE_TEST_READ_WAIT
+KP_TEST_READ_WAIT=0
+export KP_TEST_READ_WAIT
 
 pass=0
 failn=0
@@ -30,15 +44,14 @@ ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
 ng() { failn=$((failn + 1)); printf 'NG   %s\n' "$1"; }
 check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want [$3] got [$2])"; fi; }
 
-# Issue 5 だけがある偽の GitHub のフォルダを作り、FAKE_GH_DIR にする: newgh <名前>
+# 偽の gh の記録のフォルダを作り、FAKE_GH_DIR にする: newgh <名前>
 newgh() {
     FAKE_GH_DIR="$TMP_ROOT/gh-$1"
     mkdir -p "$FAKE_GH_DIR"
     export FAKE_GH_DIR
-    printf '{"issues":[{"number":5,"title":"t","body":"","state":"open","comments":[]}]}\n' >"$FAKE_GH_DIR/db.json"
 }
 # 偽の gh の、次の <回数> 回の呼び出しを、標準エラーに <文> を出す失敗にする: flaky <回数> <文>
-flaky() { printf '%s\t.\t%s\n' "$1" "$2" >"$FAKE_GH_DIR/flaky"; }
+flaky() { printf '%s\t%s\n' "$1" "$2" >"$FAKE_GH_DIR/flaky"; }
 ncalls() { if [ -f "$FAKE_GH_DIR/calls.log" ]; then wc -l <"$FAKE_GH_DIR/calls.log" | tr -d ' '; else printf 0; fi; }
 # コマンドを read-retry.pl で動かし、標準出力を $OUT、標準エラーを $ERR、終了コードを $RC に置く
 run() {
@@ -120,14 +133,10 @@ waits() {
 }
 newgh wait
 flaky 9 "$WSARECV"
-check "読み直す前に、5秒、10秒、20秒と待つ" "$(unset KP_USAGE_TEST_READ_WAIT; waits)/$(ncalls)" "5,10,20/4"
+check "読み直す前に、5秒、10秒、20秒と待つ" "$(unset KP_TEST_READ_WAIT; waits)/$(ncalls)" "5,10,20/4"
 newgh wait-bad
 flaky 9 "$WSARECV"
-check "テストのための上書きが数でなければ、既定の秒数を待つ" "$(KP_USAGE_TEST_READ_WAIT=x waits)/$(ncalls)" "5,10,20/4"
-newgh context
-flaky 1 "$WSARECV"
-KP_USAGE_CONTEXT_BODY=1 run gh issue view 5 --json number
-check "session-context の中では、通信の失敗でも読み直さない" "$RC/$OUT/$(ncalls)" "1//1"
+check "テストのための上書きが数でなければ、既定の秒数を待つ" "$(KP_TEST_READ_WAIT=x waits)/$(ncalls)" "5,10,20/4"
 
 echo "== コマンドの動かし方"
 run

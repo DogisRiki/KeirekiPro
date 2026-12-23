@@ -374,6 +374,22 @@ case_usage() {
     pcid
     retro status >/dev/null
     check "GitHub を読めないときは、無いものとして進まずに失敗する" "$?" 1
+    newcase usage-retry
+    pcid
+    mv "$CASE/bin/gh" "$CASE/bin/gh-ok"
+    # 1回目の呼び出しだけを、通信の失敗にする
+    cat >"$CASE/bin/gh" <<'EOF'
+#!/bin/bash
+if [ ! -f "$GH/failed" ]; then
+    : >"$GH/failed"
+    echo 'error connecting to api.github.com' >&2
+    exit 1
+fi
+exec bash "$(dirname "$0")/gh-ok" "$@"
+EOF
+    chmod +x "$CASE/bin/gh"
+    KP_TEST_READ_WAIT=0 retro status >/dev/null
+    check "通信の失敗が1回だけ起きても、読み直して続ける" "$?|$([ -f "$GH/failed" ] && echo failed)" "0|failed"
 }
 addcase usage
 

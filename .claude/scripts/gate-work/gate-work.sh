@@ -21,7 +21,7 @@
 #                       別の会話の作業フォルダから開いたものは、コミットしていない変更ごと
 #                       git worktree move で今の会話の作業フォルダの下に移し、記録を書き直す。
 #                       今の会話の作業フォルダは、open と同じく detached HEAD にする。ほかのブランチを取り出したままだと、
-#                       引き継いだ作業の集計が、そのブランチの作業として数えられるためである。
+#                       会話がどちらのブランチの作業をしているかを取り違えるためである。
 #                       そのため、今の会話の作業フォルダにコミットしていない変更があるときは拒む。
 #                       今の会話の作業フォルダに、別のブランチの外の作業フォルダがあるときも拒む。2つになると、
 #                       下の git などのサブコマンドがどれで動くかを決められず、どちらの作業も止まるためである。
@@ -50,9 +50,6 @@
 # 記録: <共通の git のフォルダ>/keirekipro-gate-work/<ブランチの名前の / を - に変えた文字>.json
 #   {"branch": ..., "folder": <外の作業フォルダ>, "origin_folder": <会話の作業フォルダ>, "created_at": <ISO 8601>}
 #   見張りのプログラム(.claude/scripts/gate-guard/guard.pl)が、この記録で外の作業フォルダを見分ける
-# 履歴: 同じフォルダの history.jsonl。記録を書くたびに {"branch", "origin_folder", "created_at"} を1行足す。
-#   close は記録を消し、takeover は記録を書き換えるので、あとから会話の作業フォルダの作業をブランチに結び付けるために残す。
-#   作業の集計(.claude/scripts/usage/extract.pl)が読む
 #
 # 終了コード: 0 は成功。失敗したときは、理由を「[gate-work]」で始まる文で標準エラーに書き、動かした git と
 # スクリプトと docker の終了コードか、1を返す
@@ -78,7 +75,7 @@ usage() {
   container [-e <名前>=<値>]... [--platform <値>] <イメージ> <コマンド>"
 }
 
-# 記録を書き、履歴に1行足す。引数: <記録のファイル> <ブランチ> <外の作業フォルダ> <会話の作業フォルダ> <作った時刻>。
+# 記録を書く。引数: <記録のファイル> <ブランチ> <外の作業フォルダ> <会話の作業フォルダ> <作った時刻>。
 # 同じフォルダの一時ファイルに書いてから置き換える。パスはバイトのまま書く
 IFS= read -r -d '' WRITE_RECORD <<'PERL' || true
 use strict;
@@ -91,12 +88,6 @@ print {$fh} JSON::PP->new->canonical->pretty->encode(
     { branch => $branch, folder => $folder, origin_folder => $origin, created_at => $created });
 close $fh or die "$tmp: $!\n";
 rename $tmp, $file or do { unlink $tmp; die "$file: $!\n" };
-# 集計だけが使うので、書けなくても外の作業フォルダの作業は止めない
-(my $hist = $file) =~ s{[^/]+\z}{history.jsonl};
-if (open my $hh, '>>:raw', $hist) {
-    print {$hh} JSON::PP->new->canonical->encode({ branch => $branch, origin_folder => $origin, created_at => $created }), "\n";
-    close $hh;
-}
 PERL
 
 # 記録のフォルダの記録を、1行に1つ出す。引数: <記録のフォルダ> <ok か bad>
