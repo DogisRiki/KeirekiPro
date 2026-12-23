@@ -1,0 +1,107 @@
+name: Gate Guard
+
+# 検査を弱める PR と、検査が動かないまま合格になる PR を、所有者が承認するまで止める。
+#
+#   gate-weakening : .github/ と .claude/ の変更から、検査を弱める変更を見つける
+#   checks-ran     : PR が変えたファイルから動くはずの検査を求め、飛ばされずに動いたかを確かめる
+#
+# どちらも、main を取り出して main のスクリプトだけで合否を決める。PR の head は git の中身として読む。
+# gate-weakening の最後の手順だけは、変える前のテストを流すために PR のスクリプトを動かす。
+# この手順には GitHub の鍵を渡さず、あとに手順を足さない。
+# このワークフローの定義そのものは PR の側が使われるので、このファイルは CODEOWNERS で守る。
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+concurrency:
+  group: gate-guard-${{ github.event.pull_request.number }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  gate-weakening:
+    name: gate-weakening
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check owner approval
+        id: approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          approved=$(bash .github/scripts/check-owner-approval.sh "$PR_NUMBER" "$HEAD_SHA")
+          echo "approved=$approved" >> "$GITHUB_OUTPUT"
+
+      - name: Look for weakened checks
+        if: steps.approval.outputs.approved != 'true'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet origin "refs/pull/${PR_NUMBER}/head"
+          bash .github/scripts/check-gate-weakening.sh diff "$HEAD_SHA"
+
+      - name: Run the old tests on the new scripts
+        if: steps.approval.outputs.approved != 'true'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/check-gate-weakening.sh old-tests "$HEAD_SHA"
+
+  checks-ran:
+    name: checks-ran
+    runs-on: ubuntu-latest
+    # check-checks-ran.sh の制限の時間(90分)より長くし、時間切れの理由を必ず出せるようにする
+    timeout-minutes: 100
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check owner approval
+        id: approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          approved=$(bash .github/scripts/check-owner-approval.sh "$PR_NUMBER" "$HEAD_SHA")
+          echo "approved=$approved" >> "$GITHUB_OUTPUT"
+
+      - name: Check that the expected checks ran
+        if: steps.approval.outputs.approved != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet origin "refs/pull/${PR_NUMBER}/head"
+          bash .github/scripts/check-checks-ran.sh "$HEAD_SHA"

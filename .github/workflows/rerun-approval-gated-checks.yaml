@@ -1,6 +1,7 @@
 name: Rerun Approval Gated Checks
 
-# 所有者のApproveで結果が変わるチェック(escape-hatch / dependency-gate / pre-merge-check / dependency-cooldown)は、
+# 所有者のApproveで結果が変わるチェック(escape-hatch / dependency-gate / pre-merge-check /
+# dependency-cooldown / gate-weakening / checks-ran)は、
 # 承認前の pull_request イベントで一度失敗する。これは正しい動作だが、承認後に
 # pull_request_review で成功の実行が生まれても、先の失敗した実行が残り続ける。
 # 同一SHAに同名のチェックが複数あると、1つでも失敗していればマージがブロックされるため、
@@ -48,8 +49,8 @@ jobs:
       group: rerun-approval-gated-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
-    # 下の wait_limit_minutes(90分)より長くし、待ちの打ち切りのエラーの文を必ず出せるようにする
-    timeout-minutes: 100
+    # 下の wait_limit_minutes(110分)より長くし、待ちの打ち切りのエラーの文を必ず出せるようにする
+    timeout-minutes: 120
     steps:
       - name: Rerun failed approval-gated jobs
         env:
@@ -72,7 +73,7 @@ jobs:
           fetch_targets() {
             gh api "repos/$REPO/commits/$1/check-runs?per_page=100&filter=all" \
               --paginate --slurp \
-              | jq '[.[].check_runs[] | .name as $n | select(["escape-hatch","dependency-gate","pre-merge-check","dependency-cooldown"] | index($n))]'
+              | jq '[.[].check_runs[] | .name as $n | select(["escape-hatch","dependency-gate","pre-merge-check","dependency-cooldown","gate-weakening","checks-ran"] | index($n))]'
           }
 
           # 対象の検査ごとに、その検査が属する実行の番号を run_id として足す。
@@ -113,14 +114,13 @@ jobs:
           #
           # 待つ長さは、対象ジョブが終わるまでの最も長い時間より長くする。短いと、承認の前の失敗が
           # 残って PR がマージされない(escape-hatch は10分を超えることがある)。
-          # 最も長いのは dependency-cooldown で、先に動く2つのジョブの上限を合わせて60分である
-          # (dependency-review.yaml の generate 15分、submit 15分、cooldown 30分)。
-          # ランナーの空きを待つ時間の分を足して、90分まで待つ。
+          # 最も長いのは、ほかの検査が終わるのを待つ checks-ran で、上限は100分である(gate-guard.yaml)。
+          # ランナーの空きを待つ時間の分を足して、110分まで待つ。
           # 1回の問い合わせは API を2回以上呼び、GITHUB_TOKEN の上限はリポジトリごとに
           # 1時間に1000回で、ほかのワークフローと分け合う
           # (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)。
           # そのため、最初の10分は10秒ごとに、そのあとは60秒ごとに問い合わせる。
-          wait_limit_minutes=90
+          wait_limit_minutes=110
           head_sha=""
           targets="[]"
           pause() {
