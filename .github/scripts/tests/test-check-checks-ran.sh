@@ -25,7 +25,8 @@ SCRIPT="$WORK/copy/scripts/check-checks-ran.sh"
 cat >"$WORK/copy/audit/expected-runs.json" <<'J'
 {"jobs": [
   {"context": "always", "workflow": "W", "steps": ["Check"]},
-  {"context": "app-test", "workflow": "W", "paths": "^app/", "steps": ["Lint", "Test"]}
+  {"context": "app-test", "workflow": "W", "paths": "^app/", "steps": ["Lint", "Test"]},
+  {"context": "review", "workflow": "W", "paths": "^review/", "started": true, "steps": ["Check"]}
 ]}
 J
 
@@ -69,6 +70,24 @@ echo x >app/a.ts
 git add -A
 git commit -q -m app
 APP=$(git rev-parse HEAD)
+# 使い方: with_list <一覧の中身>   アプリのファイルと一覧を変えたコミットの SHA を出す
+with_list() {
+    git checkout -q "$APP"
+    mkdir -p .github/audit
+    echo "$1" >.github/audit/expected-runs.json
+    git add -A
+    git commit -q -m list
+    git rev-parse HEAD
+}
+SAME=$(with_list "$(cat "$WORK/copy/audit/expected-runs.json")")
+DROPPED=$(with_list '{"jobs": [{"context": "always", "workflow": "W", "steps": ["Check"]}]}')
+EMPTY=$(with_list '{"jobs": []}')
+git checkout -q "$GATE_BASE_REF"
+mkdir review
+echo x >review/a.md
+git add -A
+git commit -q -m review
+REVIEW=$(git rev-parse HEAD)
 
 new_case() {
     mkdir -p "$FAKE"
@@ -96,10 +115,10 @@ job() {
         jq -s --arg w "$workflow" '{workflow_name: $w, steps: .}' >"$FAKE/job.$id.json"
 }
 good_always() { job 1 W Check:success; }
-# 使い方: judge <場合の名前> <head> <期待する終了コード> <出るはずの文>
+# 使い方: judge <場合の名前> <head> <期待する終了コード> <出るはずの文> [approved]
 judge() {
     local out status
-    out=$(bash "$SCRIPT" "$2" 2>&1)
+    out=$(bash "$SCRIPT" "$2" ${5+"$5"} 2>&1)
     status=$?
     if [ "$status" -eq "$3" ] && grep -qF -- "$4" <<<"$out"; then ok "$1"; else ng "$1(終了コード ${status}、出力: ${out})"; fi
 }
@@ -213,10 +232,54 @@ if want "$name"; then
     runs 1 1:always:completed:success:other-app
     CHECKS_RAN_LIMIT=0 judge "$name" "$DOCS" 1 "always まだ始まっていません"
 fi
-name="SHA でない引数は合格にしない"
+name="所有者が承認しても、飛ばされた検査があれば止める"
 if want "$name"; then
     new_case
-    judge "$name" main 2 "使い方"
+    good_always
+    runs 1 1:always:completed:success 2:app-test:completed:skipped
+    judge "$name" "$SAME" 1 "::error::app-test: 検査が飛ばされています" approved
+fi
+name="PR が一覧から検査を消しても、承認の前は main の一覧で止める"
+if want "$name"; then
+    new_case
+    good_always
+    runs 1 1:always:completed:success 2:app-test:completed:skipped
+    judge "$name" "$DROPPED" 1 "::error::app-test: 検査が飛ばされています"
+fi
+name="一覧から検査を消す PR は、所有者が承認すると通る"
+if want "$name"; then
+    new_case
+    good_always
+    runs 1 1:always:completed:success 2:app-test:completed:skipped
+    judge "$name" "$DROPPED" 0 "すべて動きました" approved
+fi
+name="PR の側の一覧が空か無いときは、承認があっても合格にしない"
+if want "$name"; then
+    new_case
+    judge "$name: 空" "$EMPTY" 2 "動くはずの検査を求められません" approved
+    judge "$name: 無い" "$APP" 2 "PR の側の一覧を読めません" approved
+fi
+name="終わりを待たない検査は、動き始めれば動いたと数える"
+if want "$name"; then
+    new_case
+    good_always
+    runs 1 1:always:completed:success 4:review:queued:-
+    runs 2 1:always:completed:success 4:review:in_progress:-
+    judge "$name" "$REVIEW" 0 "すべて動きました"
+    expect_eq "$name: 2回目で終わる" "$(cat "$FAKE/count")" 2
+fi
+name="終わりを待たない検査も、飛ばされれば止める"
+if want "$name"; then
+    new_case
+    good_always
+    runs 1 1:always:completed:success 4:review:completed:skipped
+    judge "$name" "$REVIEW" 1 "::error::review: 検査が飛ばされています"
+fi
+name="知らない引数は合格にしない"
+if want "$name"; then
+    new_case
+    judge "$name: SHA でない" main 2 "使い方"
+    judge "$name: 2つ目が approved でない" "$APP" 2 "使い方" yes
 fi
 
 # 使い方: workflow_file <ワークフローの名前>
@@ -260,7 +323,7 @@ fi
 name="必須の検査が、本物の一覧にすべて載っている"
 if want "$name"; then
     expect_eq "$name" "$(jq -rn --slurpfile r "$GITHUB_DIR/audit/required-checks.json" --slurpfile l "$LIST" '
-        [$r[0].checks[].context] - ["vuln-review", "gate-weakening", "checks-ran"] - [$l[0].jobs[].context] | join(" ")')" ""
+        [$r[0].checks[].context] - ["gate-weakening", "checks-ran"] - [$l[0].jobs[].context] | join(" ")')" ""
 fi
 
 cd / || exit 1

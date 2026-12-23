@@ -8,17 +8,20 @@
 #
 # main を取り出したフォルダで動かし、main の一覧とスクリプトだけを使う。PR の側の一覧で決めると、
 # PR が条件と一覧を一緒に変えて合格にできるためである。
+# 所有者が承認したあとは、PR の側の一覧を使う。main の一覧のままだと、検査の名前を変える PR が、
+# 古い名前の検査が無いために、いつまでもマージできないためである。承認のあとも、一覧に残る検査が飛ばされていれば止める。
 #
 # 動くはずの検査の一覧: .github/audit/expected-runs.json の jobs。欄は次のとおり。
 #   context  : 検査の名前(ジョブの名前)
 #   workflow : 検査のあるワークフローの名前。ほかのワークフローの同じ名前のジョブは数えない
 #   paths    : この正規表現に合うファイルを PR が変えたときだけ、動くはずとする。無ければ、いつも動くはずとする
 #   steps    : 動いて成功していなければならない手順の名前
-# 必須の検査 vuln-review は一覧に載せない。最初の手順がいつも審査の記録を調べ、
-# 審査には最長で5時間かかるので、終わりを待つとこの検査の時間の上限を超えるためである。
+#   started  : true なら、動き始めた検査を、終わりを待たずに「動いた」とする。終わりを待つと
+#              この検査の時間の上限を超える、長い検査に付ける
 #
 # 検査ごとの決め方。同じ名前の検査が、イベントごとに2つ以上あることがある:
 #   成功していて、手順もすべて成功している検査がある  → 動いた
+#   started の検査が、動いている途中である            → 動いた
 #   まだ終わっていない検査があるか、検査がまだ無い    → 待つ
 #   失敗か取り消しで終わった検査がある                → 動いた。その検査自身がマージを止める
 #   飛ばされた検査だけがあり、そのワークフローの実行が終わっていない → 待つ。落ちたジョブの動かし直しの間は、
@@ -31,7 +34,8 @@
 #
 # 終了コード: 0 = すべて動いた、1 = 動いていない検査があるか、制限の時間のうちに終わらない、2 = 判定できない
 # テスト: .github/scripts/tests/test-check-checks-ran.sh
-# 使い方: GH_TOKEN(checks: read と actions: read)を渡して check-checks-ran.sh <head の SHA> を呼ぶ。
+# 使い方: GH_TOKEN(checks: read と actions: read)を渡して check-checks-ran.sh <head の SHA> [approved] を呼ぶ。
+#   approved は、所有者がこの head を承認しているときに付ける。
 #   head のコミットは、先に fetch しておく。GITHUB_REPOSITORY は GitHub Actions が入れる。
 #   GATE_BASE_REF(初期値 origin/main)は、分かれ目を求める相手。
 #   CHECKS_RAN_INTERVAL(問い合わせの間隔の秒)と CHECKS_RAN_LIMIT(制限の秒)は、テストが短くするために変えられる
@@ -44,15 +48,19 @@ die() {
 }
 
 head="${1:-}"
-[ $# -eq 1 ] && [[ "$head" =~ ^[0-9a-f]{40}$ ]] || die "使い方: check-checks-ran.sh <head の SHA>"
+[[ "$#:${2:-}" =~ ^(1:|2:approved)$ && "$head" =~ ^[0-9a-f]{40}$ ]] || die "使い方: check-checks-ran.sh <head の SHA> [approved]"
 repo="${GITHUB_REPOSITORY:?}"
 limit="${CHECKS_RAN_LIMIT:-5400}"
-list="$(cd "$(dirname "$0")/.." && pwd)/audit/expected-runs.json"
 base=$(git merge-base "${GATE_BASE_REF:-origin/main}" "$head") || die "main と PR の分かれ目を求められません"
+if [ $# -eq 2 ]; then
+    list=$(git show "${head}:.github/audit/expected-runs.json") || die "PR の側の一覧を読めません"
+else
+    list=$(cat "$(dirname "$0")/../audit/expected-runs.json") || die "一覧を読めません"
+fi
 
-expected=$(git diff --no-renames --name-only -z "$base" "$head" | jq -Rsc --slurpfile list "$list" '
+expected=$(git diff --no-renames --name-only -z "$base" "$head" | jq -Rsc --argjson list "$list" '
     (split("\u0000") | map(select(. != ""))) as $files
-    | [$list[0].jobs[] | select(.paths == null or (.paths as $p | any($files[]; test($p))))]
+    | [$list.jobs[] | select(.paths == null or (.paths as $p | any($files[]; test($p))))]
     | if length == 0 or any(.[]; (.steps | length) == 0) then error("一覧の形が違う") else . end') ||
     die "動くはずの検査を求められません"
 echo "動くはずの検査: $(jq -r 'map(.context) | join("、")' <<<"$expected")"
@@ -91,6 +99,7 @@ judge() {
         | [$mine[] | select(.conclusion == "success") | $e.steps - $jobs["\(.id)"].steps] as $missing
         | if any($missing[]; length == 0) then ["ran", $e.context, ""]
           elif ($mine | length) == 0 then ["wait", $e.context, "まだ始まっていません"]
+          elif $e.started and any($mine[]; .status == "in_progress") then ["ran", $e.context, ""]
           elif any($mine[]; .status != "completed") then ["wait", $e.context, "まだ終わっていません"]
           elif any($mine[]; .conclusion | IN("success", "skipped", "neutral") | not) then ["failed", $e.context, ""]
           elif ($running | index($e.workflow)) then ["wait", $e.context, "飛ばされていますが、ワークフローがまだ動いています"]

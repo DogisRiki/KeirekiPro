@@ -181,6 +181,20 @@ sub in_order {
     return 1;
 }
 
+my $STEP = qr{\A\s{4,8}-\s+(?:name|uses|run|id|if|env|with|shell|working-directory)\s*:};
+
+# ジョブの手順の名前を、steps_in と同じ付け方で、並んでいる順に返す
+sub step_names_in {
+    my ($text) = @_;
+    my (@out, %n);
+    for (split /\r?\n/, $text // "") {
+        next unless /$STEP/;
+        my $name = strip_version(s/\A\s+//r);
+        push @out, $n{$name}++ ? "$name #" . ($n{$name} - 1) : $name;
+    }
+    return @out;
+}
+
 # ジョブの行を、手順ごとの部分に分ける。名前は、手順の1行目の name か uses か、その行そのものである。
 # 最初の手順より前の部分の名前は空にする
 sub steps_in {
@@ -188,7 +202,7 @@ sub steps_in {
     my (%part, %n);
     my $name = "";
     for (split /\r?\n/, $text // "") {
-        if (/\A\s{4,8}-\s+(?:name|uses|run|id|if|env|with|shell|working-directory)\s*:/) {
+        if (/$STEP/) {
             $name = strip_version(s/\A\s+//r);
             $name .= " #$n{$name}" if $n{$name}++;
         }
@@ -237,6 +251,25 @@ sub unreadable_job {
     return $seen ? undef : "jobs の行が見つかりません";
 }
 
+# 検査を飛ばすか外す書き方だけを取り除いた形
+sub strict_form {
+    my ($l) = @_;
+    $l =~ s/\s*\|\|\s*(?:true|:|exit\s+0|echo\b[^|&;]*)\s*\z//;
+    $l =~ s/\s+--(?:ignore|exclude(?!-standard\b)|skip|allow)[\w-]*(?:[= ][^\s-]\S*)?//g;
+    $l =~ s/\s+["']?:(?:\(exclude\)|!)\S+//g;
+    return $l;
+}
+
+# 消えた行が、検査を飛ばすか外す書き方だけを取り除いたものなら 1。
+# その書き方を含む行でも、検査を動かす部分まで消えていれば 0 にする
+sub tightened {
+    my ($l, $come) = @_;
+    return 1 if $l =~ /\A(?:-\s+)?(?:continue-on-error\s*:|(?:paths|branches)-ignore\s*:\s*\z|set\s+\+e\z)/;
+    return 1 if $l =~ /\A(?:-\s+)?["']?:(?:\(exclude\)|!)\S+(?:\s*\\)?\z/;
+    my $rest = strict_form($l);
+    return $rest ne $l && grep({ $_ eq $rest } @$come) ? 1 : 0;
+}
+
 sub check_workflow {
     my ($path) = @_;
     my ($p, $q) = map { jobs_of(content($_, $path)) } $base, $head;
@@ -251,8 +284,8 @@ sub check_workflow {
         my @old = map { strip_version($_) } code_lines($p->{$job});
         my @new = map { strip_version($_) } code_lines($q->{$job});
         if (!defined $q->{$job}) { report("check-removed", $path, "ジョブ $job が消えています"); next }
-        my @gone = grep { !/$LOOSEN/ && !/\A(?:cache[\w-]*|name|timeout-minutes|restore-keys):/ } lost(\@old, \@new);
         my @come = lost(\@new, \@old);
+        my @gone = grep { !tightened($_, \@come) && !/\A(?:cache[\w-]*|name|timeout-minutes|restore-keys):/ } lost(\@old, \@new);
         @gone = grep { my $k = version_key($_); !(defined $k && grep { (version_key($_) // "") eq $k } @come) } @gone;
         @gone = () if $path =~ $SERVICE;
         report("check-removed", $path, "ジョブ $job から行が消えています: $gone[0]") if @gone;
@@ -262,8 +295,14 @@ sub check_workflow {
             for my $step (sort keys %$s) {
                 my @a = map { strip_version($_) } code_lines($s->{$step});
                 my @b = map { strip_version($_) } code_lines($t->{$step});
-                my @in = grep { !/$HARMLESS/ && !defined version_key($_) } lost(\@b, \@a);
+                my %strict = map { strict_form($_) => 1 } lost(\@a, \@b);
+                my @in = grep { !/$HARMLESS/ && !defined version_key($_) && !$strict{$_} } lost(\@b, \@a);
                 report("check-changed", $path, "ジョブ $job の今ある手順に行が足されています: $in[0]") if @in;
+            }
+            my ($last) = grep { $s->{$_} } reverse step_names_in($q->{$job});
+            for my $step (step_names_in($q->{$job})) {
+                last if $step eq ($last // "");
+                report("check-changed", $path, "ジョブ $job の今ある手順より前に、手順が足されています: $step") unless $s->{$step};
             }
         }
         for (@come) {
@@ -277,6 +316,16 @@ sub check_workflow {
 }
 
 my $FAILS = qr{\b(?:exit|return)\s+["']?[1-9]|::error::|\bdie\b|\bblock\b|"deny"|\bfail\b};
+# スクリプトが動かす検査と、検査の対象の名前(パス、スクリプト、検査の道具)ごとの、出てくる数。
+# 画面に出すだけの行は数えない
+sub targets_of {
+    my %n;
+    for (grep { !/\A(?:echo|printf|print|die|warn)\b/ } @_) {
+        $n{$1}++ while m{((?<![\w./*-])(?:[\w.*-]+/)+[\w.*-]+|(?<![\w./*-])[\w-]+\.(?:sh|pl|py|m?js|ya?ml|json|toml)\b|\b(?:gitleaks|shellcheck|actionlint|zizmor|trivy|checkov|tflint|govulncheck|golangci-lint|eslint|vitest|playwright|pinact)\b)}g;
+    }
+    return \%n;
+}
+
 sub check_script {
     my ($path) = @_;
     return report("check-removed", $path, "スクリプトが消えています") unless defined $tree{$head}{$path};
@@ -290,6 +339,8 @@ sub check_script {
     my $n = grep { /$FAILS/ } @come;
     report("check-loosened", $path, "失敗か拒否にする行が減っています: $gone[0]") if @gone > $n;
     for (@come) { report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_") if /$LOOSEN/ || /$EARLY/ }
+    my ($had, $has) = (targets_of(@old), targets_of(@new));
+    for (sort keys %$had) { report("check-removed", $path, "検査か、検査の対象の名前が減っています: $_") if $had->{$_} > ($has->{$_} // 0) }
 }
 
 # テストの中の、結果を確かめる文。行の終わりの \ で続く行は1つにつなぐ

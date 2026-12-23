@@ -140,6 +140,12 @@
       "context": "codeql-complete",
       "workflow": "CodeQL",
       "steps": ["Check the results of the analysis jobs", "Check alerts introduced by the PR"]
+    },
+    {
+      "context": "vuln-review",
+      "workflow": "Vulnerability Review",
+      "started": true,
+      "steps": ["Check record"]
     }
   ]
 }

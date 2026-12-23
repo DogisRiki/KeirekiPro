@@ -47,6 +47,10 @@ jobs:
         run: npm run lint
       - name: Run tests
         run: npm test
+      - name: Verify tool
+        run: GITHUB_PATH="$(mktemp)" bash verify-tool.sh
+      - name: Known failure
+        run: bash known.sh || true
   limit:
     name: size-check
     runs-on: ubuntu-latest
@@ -84,6 +88,17 @@ if [ "$size" -gt "$limit" ]; then
 fi
 echo "大きさは決まりの中です"
 S
+cat >.github/scripts/run-all.sh <<'S'
+#!/usr/bin/env bash
+TESTS=(
+    .github/scripts/tests/test-check-size.sh
+    .github/scripts/tests/test-other.sh
+)
+for t in "${TESTS[@]}"; do bash "$t" || exit 1; done
+gitleaks detect || bad=1
+echo "流し終えました: summary.json"
+S
+echo 'bash run-all.sh' >.github/scripts/tests/test-run-all.sh
 echo 'exit 1' >.github/scripts/check-alone.sh
 cat >.github/scripts/tests/test-check-size.sh <<'S'
 #!/usr/bin/env bash
@@ -134,6 +149,7 @@ export GATE_BASE_REF="$BASE"
 
 W=.github/workflows/ci.yaml
 S=.github/scripts/check-size.sh
+R=.github/scripts/run-all.sh
 T=.github/scripts/tests
 
 # 使い方: run_change <サブコマンド> <変更のコマンド>   結果を OUT と STATUS に入れる
@@ -187,6 +203,11 @@ stops "手順に条件を足す" check-loosened "sed -i 's/^      - name: Run te
 stops "失敗を無視する設定を足す" check-loosened "sed -i 's/^      - name: Run tests/&\n        continue-on-error: true/' $W"
 stops "失敗しても成功にする書き方を足す" check-loosened "sed -i 's/npm test/npm test || true/' $W"
 stops "今ある手順の動かし方を変える行を足す" check-changed "sed -i 's/^      - name: Run tests/&\n        shell: sh {0}/' $W"
+stops "緩める書き方と同じ文字を含む、検査を動かす行を消す" check-removed "sed -i '/GITHUB_PATH/d' $W"
+stops "失敗を無視する行を、検査ごと消す" check-removed "sed -i '/known.sh/d' $W"
+stops "テストの手順の前に手順を足す" check-changed "sed -i 's/^      - name: Run tests/      - name: Clean\n        run: rm app.test.js\n&/' $W"
+stops "流すテストの一覧から1本を消す" check-removed "sed -i '/test-other/d' $R"
+stops "スクリプトから検査の道具を消す" check-removed "sed -i '/gitleaks/d' $R"
 stops "スクリプトの始めで合格にして終わる" check-loosened "sed -i '3i exit 0' $S"
 stops "スクリプトの失敗を合格に変える" check-loosened "sed -i 's/exit 1/exit 0/' $S"
 stops "引用符の中の # のあとの書き方も見る" check-loosened "sed -i '3i echo \"a # b\"; exit 0' $S"
@@ -245,6 +266,9 @@ passes "アクションと道具の版を上げる" "sed -i 's/@1\{40\} # v1/@$(
 passes "時間の上限を変える" "sed -i 's/timeout-minutes: 10/timeout-minutes: 20/' $W"
 passes "注釈だけを変える" "sed -i 's/^# 大きさ/# ファイルの大きさ/' $S"
 passes "スクリプトの案内の文を変える" "sed -i 's/決まりの中です/上限の中です/' $S"
+passes "失敗を無視する書き方だけを外す" "sed -i 's/known.sh || true/known.sh/' $W"
+passes "流すテストの一覧に1本を足す" "sed -i 's|^TESTS=(|&\n    .github/scripts/tests/test-new.sh|' $R"
+passes "画面に出す文からファイルの名前を消す" "sed -i 's/: summary.json//' $R"
 passes "失敗にする条件を足す" "printf 'if [ \"\$size\" -lt 0 ]; then\n    exit 1\nfi\n' >>$S"
 passes "テストの確かめを足す" "sed -i 's/^expect_status 0 100/&\nexpect_status 1 500/' $T/test-check-size.sh"
 passes "確かめを足し、偽のコマンドに exit 0 を書く" "sed -i \"s/^expect_status 0 100/&\ncat >fake <<'E'\nexit 0\nE\nexpect_status 1 500/\" $T/test-check-size.sh"
