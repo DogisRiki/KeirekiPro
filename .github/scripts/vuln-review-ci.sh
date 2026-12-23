@@ -597,11 +597,7 @@ cmd_run() {
         esac
     done
 
-    # 受け持ちの最後の回の結果をまとめる。すべて complete で指摘が無ければ recorded、指摘があれば remaining、
-    # どれかが incomplete なら incomplete、使用量の上限なら unavailable にする。次のとき($keep)は unavailable にしない。
-    # unavailable では結果を書かないので、指摘か、済まなかった理由が消えるためである。
-    # - 審査し直す前の回に指摘があった
-    # - 上限の回数まで審査しても済まなかった受け持ちがあるか、時間が足りずに残りの審査を始めなかった
+    # $keep のときは unavailable にしない。unavailable では結果を書かないので、指摘か、済まなかった理由が消えるためである
     perl -MJSON::PP -e '
         use utf8;
         my ($work, $parts, $limit, $late) = @ARGV;
