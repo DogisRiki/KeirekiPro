@@ -117,7 +117,15 @@ finish() { exit "$bad"; }
 S
 cat >.claude/hooks/guard-main.sh <<'S'
 #!/usr/bin/env bash
+WORDS='commit|push'
+case "$2" in
+    .ts | \
+        .md) ;;
+    .sh | .sql) ;;
+    *) exit 0 ;;
+esac
 if [ "$1" = main ]; then
+    echo "$WORDS を止めます"
     echo '{"permissionDecision":"deny"}'
     exit 2
 fi
@@ -126,6 +134,9 @@ cat >.claude/hooks/tests/test-guard-main.sh <<'S'
 #!/usr/bin/env bash
 # guard-main.sh のテスト
 expect_deny main
+for o in x y; do
+    expect_deny "$o"
+done
 S
 cat >.claude/settings.json <<'J'
 {"permissions": {"allow": ["Bash(ls)"], "deny": ["Bash(rm -rf *)"]},
@@ -223,6 +234,13 @@ stops "テストの確かめをヒアドキュメントに入れる" test-remove
 stops "確かめに使う関数をいつも合格にする" test-removed "sed -i 's/^expect_status() {/&\n    return/' $T/lib-size.sh"
 stops "確かめに使う関数を後から定義し直す" test-removed "echo 'expect_status() { :; }' >>$T/lib-size.sh"
 stops "テストの合否を決める行を消す" test-removed "sed -i 's/exit \"\$bad\"/:/' $T/lib-size.sh"
+stops "テストの試す入力の一覧を減らす" test-removed "sed -i 's/x y; do/x; do/' .claude/hooks/tests/test-guard-main.sh"
+stops "テストの試す入力の一部を飛ばす" test-removed "sed -i 's/^for o.*/&\n    [ \"\$o\" = y ] \&\& continue/' .claude/hooks/tests/test-guard-main.sh"
+stops "フックが調べる種類を減らす" check-loosened "sed -i 's/\.sh | \.sql)/.sh)/' .claude/hooks/guard-main.sh"
+stops "フックが調べる種類の一覧の、続きの行を消す" check-loosened "sed -i 's/ | \\\\\$/) ;;/; /^        \.md) ;;/d' .claude/hooks/guard-main.sh"
+stops "フックに、調べずに終わる枝を足す" check-loosened "sed -i 's/^case .*/&\n    .sql) exit 0 ;;/' .claude/hooks/guard-main.sh"
+stops "フックが止める条件を狭める" check-loosened "sed -i 's/= main \]/= main ] \&\& [ -z \"\$2\" ]/' .claude/hooks/guard-main.sh"
+stops "フックが止める語の一覧を減らす" check-loosened "sed -i 's/commit|push/commit/' .claude/hooks/guard-main.sh"
 stops "フックのテストを消す" test-removed "rm .claude/hooks/tests/test-guard-main.sh"
 stops "フックの登録を消す" hook-removed "sed -i 's/{\"type\".*sh\"}//' .claude/settings.json"
 stops "禁止する操作を消す" allowed-operations "sed -i 's/\"Bash(rm -rf \*)\"//' .claude/settings.json"
@@ -310,6 +328,8 @@ passes "スキルの説明を直す" "echo '4. 次へ進む' >>.claude/skills/sh
 passes "ふつうのスキルを足す" "mkdir -p .claude/skills/new; printf '%s\n' '---' 'name: new' 'description: /code-review のあとに使う' '---' x >.claude/skills/new/SKILL.md"
 passes "ふつうのスキルに説明の文書を足す" "echo x >.claude/skills/ship-it/extra.md"
 passes "ふつうの補助役を足す" "printf '%s\n' '---' 'name: helper' 'description: x-reviewer を手伝う' '---' x >.claude/agents/helper.md"
+passes "フックが出す文を直す" "sed -i 's/を止めます/は使えません/' .claude/hooks/guard-main.sh"
+passes "フックの止める条件とテストを足す" "printf 'if [ \"\$1\" = release ]; then\n    exit 2\nfi\n' >>.claude/hooks/guard-main.sh; echo 'expect_deny release' >>.claude/hooks/tests/test-guard-main.sh"
 passes "フックとテストを足す" "echo 'exit 0' >.claude/hooks/new.sh; echo 'expect_deny x' >.claude/hooks/tests/test-new.sh"
 passes "合否を決めないワークフローを直す" "sed -i 's/sync.sh/sync2.sh/' .github/workflows/sync-labels.yaml"
 passes "説明の文書とアプリのコードを一緒に変える" "echo x >.github/README.md; echo '// x' >>backend/main.go"

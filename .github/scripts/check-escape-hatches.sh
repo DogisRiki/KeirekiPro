@@ -213,9 +213,7 @@ fi
 # .testcoverage.yml に除外を足す変更も、ここで所有者の承認を求める
 gate_patterns=(
     '\.github/'
-    # .claude/ のほかのファイルは、gate-weakening が、検査を弱める変更だけを所有者の承認まで止める
-    '\.claude/agents/vuln-reviewer\.md$'
-    '\.claude/scripts/ci-tool-signature/'
+    '\.claude/'
     # 秘密の情報の検査(gitleaks)から外す一覧と、検査の規則
     '\.gitleaks(ignore|\.toml)$'
     # frontend の lint(oxlint)の設定と、lint の対象から外すファイルの一覧
@@ -247,7 +245,8 @@ gate_pattern="^($(
     IFS='|'
     echo "${gate_patterns[*]}"
 ))"
-gate_files=$(echo "$changed_files" | grep -E "$gate_pattern" || true)
+# スキルとフックは、gate-weakening が、検査を弱める変更だけを所有者の承認まで止める
+gate_files=$(echo "$changed_files" | grep -E "$gate_pattern" | grep -vE '^\.claude/(skills|hooks)/' || true)
 
 # 一部の欄や行だけが品質チェックを決めるファイル。
 # 依存の版を上げる変更(Dependabot の PR など)は、ルートの CLAUDE.md の決まりで

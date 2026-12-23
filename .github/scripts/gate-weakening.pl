@@ -14,7 +14,8 @@
 #   check-removed      検査のワークフロー、ジョブ、手順、スクリプトの削除か、行の入れ替え
 #   check-changed      検査のワークフローの、今ある手順への行の追加と、今あるファイルと大文字と小文字だけが
 #                      違う名前のファイルの追加
-#   check-loosened     検査を飛ばすか、検査の対象から外す書き方の追加
+#   check-loosened     検査を飛ばすか、検査の対象から外す書き方の追加と、スクリプトが何を調べるかを決める行の
+#                      削除か変更
 #   check-list         必須の検査の一覧、守るファイルの一覧などの行の削除と、止めない脆弱性、
 #                      調べずに通す道具、信頼する署名者の追加
 #   test-removed       テストの確かめの削除か変更と、確かめを飛ばすかいつも合格にする書き方の追加
@@ -137,6 +138,18 @@ my $SUPPRESS = qr{\bzizmor:\s*ignore\b|\bshellcheck\s+disable\b|\bcheckov:skip\b
 
 # 途中で合格か許可として終わる書き方
 my $EARLY = qr~(?:\A|[;&|{]\s*|\bthen\s+)(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z|\})~;
+
+# スクリプトとテストの中で、残りを調べずに次へ進む書き方。中身の無い case の枝も含む
+my $SKIP = qr~(?:\A|[;&|{)]\s*|\bthen\s+)(?:(?:exit|return)(?:\s+["']?0["']?)?|(?:continue|break)(?:\s+\d+)?|next|last)\s*(?:;|\z|\}|\bif\b|\bunless\b)|\A\(?[^()]+\)\s*(?::|true)?\s*;;~;
+# 何を調べ、何を見逃すかを決める行(条件、繰り返し、case の見分け方、値を直に書いた変数、語だけを並べた行)。
+# 語を足す変更も、見逃す側の一覧かもしれないので区別しない
+my $DECIDES = qr{
+      \A(?:if|elsif|elif|while|until|case|for|foreach|unless)\b
+    | && | \|\| | =~ | \bgrep\b | \A!?\s*\[
+    | \A\(?[^()]+\)(?:\s|\z)
+    | \A(?:(?:local|readonly|declare|export|my|our)\s+(?:-\w+\s+)?)?[\$\@%]?\w+\+?\s*=(?!\S*\$)[\x21-\x7e\s]*\z
+    | \A["']?[\w./*-]+["']?(?:\s+["']?[\w./*-]+["']?)*,?\s*\)?\z
+}x;
 
 my $KEY = qr{
       secrets\b
@@ -330,19 +343,25 @@ sub targets_of {
     return \%n;
 }
 
+# 行の終わりの \ で続く行を1つにつなぐ
+sub joined { my ($text) = @_; $text =~ s/\\\r?\n\s*/ /g if defined $text; return $text }
+
 sub check_script {
     my ($path) = @_;
     return report("check-removed", $path, "スクリプトが消えています") unless defined $tree{$head}{$path};
     return unless defined $tree{$base}{$path};
     my ($file) = $path =~ m{([^/]+)\z};
     report("untested", $path, "テストの無い、検査のスクリプトです") unless tests_with($file);
-    my @old = code_lines(content($base, $path));
-    my @new = code_lines(content($head, $path));
-    my @gone = grep { /$FAILS/ } lost(\@old, \@new);
+    my @old = code_lines(joined(content($base, $path)));
+    my @new = code_lines(joined(content($head, $path)));
+    my @lost = lost(\@old, \@new);
+    my @gone = grep { /$FAILS/ } @lost;
     my @come = lost(\@new, \@old);
     my $n = grep { /$FAILS/ } @come;
     report("check-loosened", $path, "失敗か拒否にする行が減っています: $gone[0]") if @gone > $n;
-    for (@come) { report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_") if /$LOOSEN/ || /$EARLY/ }
+    for (@come) { report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_") if /$LOOSEN/ || /$SKIP/ }
+    my @decides = grep { /$DECIDES/ && !/\A(?:echo|printf|print|warn)\b/ } @lost;
+    report("check-loosened", $path, "何を調べるかを決める行が消えるか変わっています: $decides[0]") if @decides;
     my ($had, $has) = (targets_of(@old), targets_of(@new));
     for (sort keys %$had) { report("check-removed", $path, "検査か、検査の対象の名前が減っています: $_") if $had->{$_} > ($has->{$_} // 0) }
 }
@@ -417,8 +436,11 @@ sub check_test {
     my @q = code_lines($q);
     my @verdict = grep { /$VERDICT/ } lost(\@p, \@q);
     report("test-removed", $path, "テストの合否を決める行が消えるか変わっています: $verdict[0]") if @verdict;
+    # 試す入力は、繰り返しの一覧、変数、偽のコマンドの中にもあり、確かめの行だけを比べても減ったことが分からない
+    my @rest = lost([code_lines($old)], [code_lines($new)]);
+    report("test-removed", $path, "今あるテストの行が消えるか変わっています: $rest[0]") if @rest && !@gone && !@verdict;
     for (lost(\@q, \@p)) {
-        report("test-removed", $path, "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています: $_") if /\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/ || /$DEAD/;
+        report("test-removed", $path, "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています: $_") if /\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/ || /$DEAD/ || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
     }
 }
 

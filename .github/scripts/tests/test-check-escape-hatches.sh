@@ -625,13 +625,14 @@ run_check 0 "スキルとフックの変更は、所有者の承認が無くて�
 
 seed
 mkdir -p .claude/agents
-echo "決まり" >.claude/agents/vuln-reviewer.md
-run_check 1 "脆弱性の審査役の定義の変更は、所有者の承認が無ければ落とす"
+echo "決まり" >.claude/agents/helper.md
+run_check 1 "補助役の定義の変更は、所有者の承認が無ければ落とす"
 
 seed
-mkdir -p .claude/scripts/ci-tool-signature
-echo "{}" >.claude/scripts/ci-tool-signature/trusted-signers.json
-run_check 1 "CI の道具の署名の確認の変更は、所有者の承認が無ければ落とす"
+mkdir -p .claude/skills/other .claude/scripts/ship
+echo "手順" >.claude/skills/other/SKILL.md
+echo "exit 0" >.claude/scripts/ship/new.sh
+run_check 1 "スキルと一緒に .claude/scripts/ を変えると、所有者の承認が無ければ落とす"
 
 echo "--- 監視対象パスの絞り込み ---"
 seed

@@ -132,7 +132,7 @@ for f in ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"}; do
     if [ "$f" = ".github/container-scan-suppressions.json" ]; then
         add_finding "コンテナの脆弱性の抑制の変更" "$f"
     fi
-    # check-escape-hatches.sh は .claude/ の一部しか止めない。自動の修正に .claude/ の変更は要らない
+    # check-escape-hatches.sh は、スキルとフックの変更を止めない。自動の修正に .claude/ の変更は要らない
     if [[ "$f" = .claude/* ]]; then
         add_finding "Claude の設定かスキルかフックの変更" "$f"
     fi
