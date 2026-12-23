@@ -40,7 +40,7 @@ FROM chromedp/headless-shell:157.0.8103.27@sha256:7bee201478b2f6266aae01243740ee
 # 束が無いと、backend は Secrets Manager などの AWS の HTTPS の相手の証明書を確かめられず、起動に失敗する。
 RUN apt-get update && \
     apt-get upgrade -y --no-install-recommends && \
-    apt-get install -y --no-install-recommends ca-certificates curl fontconfig && \
+    apt-get install -y --no-install-recommends curl fontconfig && \
     rm -rf /var/lib/apt/lists/*
 
 # fonts-noto-cjk は入れず、assets/fonts/ の4つのフォントのファイルだけを置く。
