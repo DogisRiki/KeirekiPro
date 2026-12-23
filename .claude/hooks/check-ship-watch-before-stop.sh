@@ -5,10 +5,7 @@
 # いまのブランチのPRが、/ship-it の手順7で見届けを続ける状態にあるときに、停止をブロックする(exit 2)。
 # 止める状態は次の5つ。どれも .claude/skills/ship-it/SKILL.md の手順7の判定で「見届けを続ける」側に当たる。
 #   - PRが開いていて、main と衝突している(mergeStateStatus が DIRTY)
-#   - PRが開いていて、必須の検査に結果が出ていないもの(bucket が pending)があるのに、検査の結果を待つスクリプト
-#     (.claude/scripts/ship/wait-checks.sh)が動いていない。スクリプトが動いているかは、スクリプトが読み直しのたびに書く
-#     .claude/.state/ship-watch/checks-wait-<PR番号> の時刻が5分以内かで見分ける。
-#     このスクリプトは、PR がマージされたときにも終わって Claude を呼び戻すので、動いていれば、返答を終えても見届けは途切れない
+#   - PRが開いていて、必須の検査に結果が出ていないもの(bucket が pending)がある
 #   - PRが開いていて、必須の検査がすべて通り、自動マージの予約があり、承認待ち(REVIEW_REQUIRED)でない
 #     (マージの途中か、main の取り込みが要る)
 #   - PRが開いていて、所有者の承認を待っているのに、承認を待つスクリプト(.claude/scripts/ship/wait-approval.sh)が
@@ -18,6 +15,10 @@
 #     時刻が5分以内かで見分ける
 #   - PRがマージされ、本文の行頭の Closes #<N> の Issue の集計がまだ出ていない
 # 承認待ちのゲートのほかの赤の検査・提案の答え待ちなど、手順7が見届けを終えてよいとする状態では止めない。
+# PRが開いていて、検査の結果を待つスクリプト(.claude/scripts/ship/wait-checks.sh)が動いているときは、どの状態でも止めない。
+# スクリプトは、結果がそろったときにも、検査が一覧に出ないままのときにも終わって Claude を呼び戻すので、
+# 返答を終えても見届けは途切れない。スクリプトが動いているかは、スクリプトが読み直しのたびに書く
+# .claude/.state/ship-watch/checks-wait-<PR番号> の時刻が5分以内かで見分ける。
 #
 # 同じ状態では1回だけ止める。開いているPRの状態は prompt_id・PRの番号・head・止めた理由の組で、
 # マージ後の集計は session_id・PRの番号の組で見分け、止めた組を .claude/.state/ship-watch/blocked.txt に残す。
@@ -114,6 +115,11 @@ verdict=$(perl -MJSON::PP -e '
         print "merged|$n\tPR #$n はマージされましたが、Issue $list の集計がまだ GitHub に出ていません。/ship-it の手順7の判定のとおり、usage-report のスキルの『マージを見届けたとき』の手順で集計を出してから、見届けを終えてください。\n";
         exit 0;
     }
+    # 検査の結果を待つスクリプトは、一覧に出ていない必須の検査も待つ。一覧に結果待ちの検査が無くても、
+    # 動いていれば Claude を呼び戻すので、検査の一覧と衝突の有無を見る前に通す
+    my $wait;
+    if (open my $fh, "<", "$beat_dir/checks-wait-$n") { $wait = <$fh>; close $fh; }
+    exit 0 if defined $wait && $wait =~ /\A([0-9]+)\s*\z/ && abs(time - $1) <= 300;
     if (($pr->{mergeStateStatus} // "") eq "DIRTY") {
         print "dirty|$n|$sha\tPR #$n は main と衝突しています。/ship-it の手順7の判定のとおり、手元で main を取り込んでから見届けを続けてください。\n";
         exit 0;
@@ -122,9 +128,6 @@ verdict=$(perl -MJSON::PP -e '
     exit 0 unless ref $checks eq "ARRAY" && @$checks;
     my @pending = map { $_->{name} // "" } grep { ref $_ eq "HASH" && ($_->{bucket} // "") eq "pending" } @$checks;
     if (@pending) {
-        my $wait;
-        if (open my $fh, "<", "$beat_dir/checks-wait-$n") { $wait = <$fh>; close $fh; }
-        exit 0 if defined $wait && $wait =~ /\A([0-9]+)\s*\z/ && abs(time - $1) <= 300;
         my %seen; my $names = join("、", grep { !$seen{$_}++ } @pending);
         print "pending|$n|$sha\tPR #$n の必須の検査に、結果がまだ出ていないものがあります($names)が、検査の結果を待つコマンドが動いていません。/ship-it の手順7の2のとおり、$run_script .claude/scripts/ship/wait-checks.sh $n を Bash の run_in_background で動かしてから返答を終えてください。\n";
         exit 0;
