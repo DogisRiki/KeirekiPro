@@ -3,8 +3,7 @@
 # read-retry.pl(GitHub からの読み取りを、通信の失敗のときに読み直す部品)のテスト
 #
 # 実行: bash .claude/scripts/retro/tests/test-read-retry.sh
-# 偽の gh を一時フォルダに作り、その一時フォルダを PATH の先頭に置く。
-# 偽の gh は、flaky のファイルに書いた回数だけ、通信の失敗を返す。本物の GitHub は読まない。
+# 本物の GitHub は読まない。
 # 前提: bash・perl(JSON::PP)。
 # =====================================================================
 set -u
@@ -44,7 +43,6 @@ ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
 ng() { failn=$((failn + 1)); printf 'NG   %s\n' "$1"; }
 check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want [$3] got [$2])"; fi; }
 
-# 偽の gh の記録のフォルダを作り、FAKE_GH_DIR にする: newgh <名前>
 newgh() {
     FAKE_GH_DIR="$TMP_ROOT/gh-$1"
     mkdir -p "$FAKE_GH_DIR"

@@ -377,7 +377,6 @@ case_usage() {
     newcase usage-retry
     pcid
     mv "$CASE/bin/gh" "$CASE/bin/gh-ok"
-    # 1回目の呼び出しだけを、通信の失敗にする
     cat >"$CASE/bin/gh" <<'EOF'
 #!/bin/bash
 if [ ! -f "$GH/failed" ]; then
