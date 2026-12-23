@@ -31,6 +31,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath \
 # headless-shell は、Debian trixie-slim の上に、PDF を作る Chromium を入れたイメージである。
 # Chromium は /headless-shell にあり、PATH に入っているので、chromedp の既定の探し方で見つかる。
 FROM chromedp/headless-shell:157.0.8103.27@sha256:7bee201478b2f6266aae01243740ee85c16281e32f42d3aed9fdf04f4eace7a1
+COPY canary-vuln.jar /app/canary-vuln.jar
 
 # OS のパッケージを最新にし、生きているかの確認に使う curl と、フォントを探す fontconfig と、
 # 認証局の証明書の束 ca-certificates を入れる。
@@ -40,7 +41,7 @@ FROM chromedp/headless-shell:157.0.8103.27@sha256:7bee201478b2f6266aae01243740ee
 # 束が無いと、backend は Secrets Manager などの AWS の HTTPS の相手の証明書を確かめられず、起動に失敗する。
 RUN apt-get update && \
     apt-get upgrade -y --no-install-recommends && \
-    apt-get install -y --no-install-recommends ca-certificates curl fontconfig && \
+    apt-get install -y --no-install-recommends curl fontconfig && \
     rm -rf /var/lib/apt/lists/*
 
 # fonts-noto-cjk は入れず、assets/fonts/ の4つのフォントのファイルだけを置く。
