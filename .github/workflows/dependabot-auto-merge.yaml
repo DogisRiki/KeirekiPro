@@ -9,8 +9,6 @@ name: Dependabot Auto Merge
 # 主目的は docker レーンの滞留防止。digest固定運用では、PRをcloseすると
 # 同じタグの更新が恒久的にブロックされ、開いたままのPRも定期ジョブでは更新されない。
 # つまり滞留がそのままイメージの更新停止を意味する。
-# https://github.com/dependabot/dependabot-core/issues/9024
-# https://github.com/dependabot/dependabot-core/issues/7387
 #
 # tflint(ghcr.io)の更新には Dependabot の既定の待ち期間が効かないため、
 # GitHub のリリースの公開から72時間経つまで予約を保留する。Go のモジュール(gomod)の
@@ -25,7 +23,7 @@ name: Dependabot Auto Merge
 # auto-merge の各ステップに時間の上限を付けるのは、止まったステップが job ごと
 # 取り消しにならず、予約の取り消しが動くようにするため。
 # 1日1回の見直しが止まると、保留した tflint と Go のモジュールの更新PRが開いたまま残る。PR の
-# チェックは緑のため週次監査の滞留検知には掛からない(残余リスクとして記録済み)。
+# チェックは緑のため週次監査の滞留検知には掛からない。
 #
 # 参照: https://docs.github.com/en/code-security/tutorials/secure-your-dependencies/automate-dependabot-with-actions
 
