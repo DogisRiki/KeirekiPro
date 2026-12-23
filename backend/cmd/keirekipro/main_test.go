@@ -269,30 +269,28 @@ func field(record map[string]any, path string) any {
 	return current
 }
 
-const (
-	// chromiumStartTimeout は、テストが Chromium の起動を待つ時間である。
-	// CI の機械が混んでいると、Chromium の起動が本番の上限の30秒を超えることがあるため、本番より長くする。
-	chromiumStartTimeout = 2 * time.Minute
-	// startupTimeout は、Chromium を起動する入口の起動か終わりを、テストが待つ時間である。Chromium の起動を待つ時間より長くする。
-	startupTimeout = chromiumStartTimeout + time.Minute
-)
+// chromiumStartTimeout は、テストが Chromium の起動を待つ時間である。
+// CI の機械が混んでいると、Chromium の起動が本番の上限の30秒を超えることがあるため、本番より長くする。
+const chromiumStartTimeout = 2 * time.Minute
 
 type harness struct {
 	deps   deps
 	logs   *logBuffer
 	addr   string
 	listen atomic.Bool
-	// exitTimeout は、runOnce が入口の終わりを待つ時間である。Chromium を起動するテストは、startupTimeout に延ばす。
-	exitTimeout time.Duration
+	// startingChromium は、入口が Chromium の起動を待っているあいだ true になる。
+	startingChromium atomic.Bool
 	// store は、入口が作った Redis のクライアントである。入口が終わったあと、閉じられたかを確かめる。
 	store redis.UniversalClient
 	// redisOptions は、入口が Redis のクライアントを作るときに渡した値である。
 	redisOptions redisstore.Options
 }
 
+// newHarness は、Chromium を起動しない入口を用意する。Chromium の起動は、CI の機械が混んでいると30秒を超えることがあり、
+// Chromium が要らないテストまで落ちるためである。PDF を作るテストと Chromium の処理を数えるテストは、useChromium も呼ぶ。
 func newHarness(t *testing.T, env map[string]string) *harness {
 	t.Helper()
-	h := &harness{logs: &logBuffer{}, exitTimeout: time.Minute}
+	h := &harness{logs: &logBuffer{}}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("受け口を開けません: %v", err)
@@ -316,18 +314,25 @@ func newHarness(t *testing.T, env map[string]string) *harness {
 			h.store = redisstore.New(opts)
 			return h.store
 		},
-		newAWS: awsclient.New,
-		newPDF: func(opts pdf.Options) (*pdf.Engine, error) {
-			opts.StartTimeout = chromiumStartTimeout
-			return pdf.New(opts)
-		},
+		newAWS:          awsclient.New,
+		newPDF:          func(pdf.Options) (*pdf.Engine, error) { return &pdf.Engine{}, nil },
 		workers:         announcementWorkers,
 		shutdownTimeout: 30 * time.Second,
 	}
 	return h
 }
 
-// runOnce は、起動が失敗する入口か、args で選んだ、すぐに終わる動きを動かし、終了コードを返す。h.exitTimeout で終わらなければ失敗にする。
+// useChromium は、入口が本番と同じ部品で Chromium を起動するようにする。
+func (h *harness) useChromium() {
+	h.deps.newPDF = func(opts pdf.Options) (*pdf.Engine, error) {
+		h.startingChromium.Store(true)
+		defer h.startingChromium.Store(false)
+		opts.StartTimeout = chromiumStartTimeout
+		return pdf.New(opts)
+	}
+}
+
+// runOnce は、起動が失敗する入口か、args で選んだ、すぐに終わる動きを動かし、終了コードを返す。1分で終わらなければ失敗にする。
 func (h *harness) runOnce(t *testing.T, args ...string) int {
 	t.Helper()
 	done := make(chan int, 1)
@@ -335,8 +340,8 @@ func (h *harness) runOnce(t *testing.T, args ...string) int {
 	select {
 	case code := <-done:
 		return code
-	case <-time.After(h.exitTimeout):
-		t.Fatalf("入口が %s で終わりません", h.exitTimeout)
+	case <-time.After(time.Minute):
+		t.Fatal("入口が1分で終わりません")
 		return -1
 	}
 }
@@ -349,8 +354,9 @@ func (h *harness) start(t *testing.T) (stop context.CancelFunc, done <-chan int)
 	t.Cleanup(cancel)
 	exited := make(chan int, 1)
 	go func() { exited <- dispatch(ctx, nil, h.deps) }()
-	deadline := time.Now().Add(startupTimeout)
+	deadline := time.Now().Add(time.Minute)
 	for {
+		began := time.Now()
 		select {
 		case code := <-exited:
 			t.Fatalf("入口が、起動の途中で %d で終わりました: %s", code, h.logs.String())
@@ -363,9 +369,13 @@ func (h *harness) start(t *testing.T) (stop context.CancelFunc, done <-chan int)
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("受け口が %s で答えません: %s", startupTimeout, h.logs.String())
+			t.Fatalf("受け口が1分で答えません: %s", h.logs.String())
 		}
 		time.Sleep(100 * time.Millisecond)
+		// Chromium の起動は chromiumStartTimeout で打ち切るので、この1分に数えない
+		if h.startingChromium.Load() {
+			deadline = deadline.Add(time.Since(began))
+		}
 	}
 }
 
@@ -841,7 +851,6 @@ func TestRun_LogsStartupFailureReason(t *testing.T) {
 
 	t.Run("受け口を開けない", func(t *testing.T) {
 		h := newHarness(t, testEnv(t, newDatabase(t)))
-		h.exitTimeout = startupTimeout
 		h.deps.listen = func() (net.Listener, error) { return nil, broken }
 		assertFailed(t, h, h.runOnce(t), "startup_failed", "HTTP の受け口を開けません: 壊れた部品")
 	})
@@ -855,7 +864,6 @@ func TestRun_LogsStartupFailureReason(t *testing.T) {
 		if err := listener.Close(); err != nil {
 			t.Fatalf("受け口を閉じられません: %v", err)
 		}
-		h.exitTimeout = startupTimeout
 		h.deps.listen = func() (net.Listener, error) { return listener, nil }
 		assertFailed(t, h, h.runOnce(t), "serve_failed", "HTTP の受け口が止まりました")
 	})
@@ -1102,6 +1110,7 @@ func TestNewServer_KeepsIdleConnection(t *testing.T) {
 func TestRun_GracefulShutdownWaits(t *testing.T) {
 	name := newDatabase(t)
 	h := newHarness(t, testEnv(t, name))
+	h.useChromium()
 	stop, done := h.start(t)
 	if chromium, db, redis := resources(t, name); chromium == 0 || db == 0 || redis == 0 {
 		t.Fatalf("動いているあいだの Chromium の処理 = %d, データベースへの接続 = %d, Redis への接続 = %d, want どれも1つ以上", chromium, db, redis)
@@ -1456,6 +1465,7 @@ func TestRun_PassesPDFEngineToResume(t *testing.T) {
 	vars := testEnv(t, name)
 	vars["JWT_SECRET"] = secret
 	h := newHarness(t, vars)
+	h.useChromium()
 	stop, done := h.start(t)
 	defer func() {
 		stop()

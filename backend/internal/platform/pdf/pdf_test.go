@@ -43,8 +43,7 @@ func newTestEngine(t *testing.T, opts Options) *Engine {
 
 func render(t *testing.T, e *Engine, html string) []byte {
 	t.Helper()
-	// Render は、落ちた Chromium を起動し直すことがあるので、起動を待つ時間より長くする。
-	ctx, cancel := context.WithTimeout(context.Background(), testStartTimeout+time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	pdf, err := e.Render(ctx, html)
 	if err != nil {
