@@ -273,7 +273,7 @@ const (
 	// chromiumStartTimeout は、テストが Chromium の起動を待つ時間である。
 	// CI の機械が混んでいると、Chromium の起動が本番の上限の30秒を超えることがあるため、本番より長くする。
 	chromiumStartTimeout = 2 * time.Minute
-	// startupTimeout は、テストが入口の起動か終わりを待つ時間である。Chromium の起動を待つ時間より長くする。
+	// startupTimeout は、Chromium を起動する入口の起動か終わりを、テストが待つ時間である。Chromium の起動を待つ時間より長くする。
 	startupTimeout = chromiumStartTimeout + time.Minute
 )
 
@@ -282,6 +282,8 @@ type harness struct {
 	logs   *logBuffer
 	addr   string
 	listen atomic.Bool
+	// exitTimeout は、runOnce が入口の終わりを待つ時間である。Chromium を起動するテストは、startupTimeout に延ばす。
+	exitTimeout time.Duration
 	// store は、入口が作った Redis のクライアントである。入口が終わったあと、閉じられたかを確かめる。
 	store redis.UniversalClient
 	// redisOptions は、入口が Redis のクライアントを作るときに渡した値である。
@@ -290,7 +292,7 @@ type harness struct {
 
 func newHarness(t *testing.T, env map[string]string) *harness {
 	t.Helper()
-	h := &harness{logs: &logBuffer{}}
+	h := &harness{logs: &logBuffer{}, exitTimeout: time.Minute}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("受け口を開けません: %v", err)
@@ -325,7 +327,7 @@ func newHarness(t *testing.T, env map[string]string) *harness {
 	return h
 }
 
-// runOnce は、起動が失敗する入口か、args で選んだ、すぐに終わる動きを動かし、終了コードを返す。startupTimeout で終わらなければ失敗にする。
+// runOnce は、起動が失敗する入口か、args で選んだ、すぐに終わる動きを動かし、終了コードを返す。h.exitTimeout で終わらなければ失敗にする。
 func (h *harness) runOnce(t *testing.T, args ...string) int {
 	t.Helper()
 	done := make(chan int, 1)
@@ -333,8 +335,8 @@ func (h *harness) runOnce(t *testing.T, args ...string) int {
 	select {
 	case code := <-done:
 		return code
-	case <-time.After(startupTimeout):
-		t.Fatalf("入口が %s で終わりません", startupTimeout)
+	case <-time.After(h.exitTimeout):
+		t.Fatalf("入口が %s で終わりません", h.exitTimeout)
 		return -1
 	}
 }
@@ -839,6 +841,7 @@ func TestRun_LogsStartupFailureReason(t *testing.T) {
 
 	t.Run("受け口を開けない", func(t *testing.T) {
 		h := newHarness(t, testEnv(t, newDatabase(t)))
+		h.exitTimeout = startupTimeout
 		h.deps.listen = func() (net.Listener, error) { return nil, broken }
 		assertFailed(t, h, h.runOnce(t), "startup_failed", "HTTP の受け口を開けません: 壊れた部品")
 	})
@@ -852,6 +855,7 @@ func TestRun_LogsStartupFailureReason(t *testing.T) {
 		if err := listener.Close(); err != nil {
 			t.Fatalf("受け口を閉じられません: %v", err)
 		}
+		h.exitTimeout = startupTimeout
 		h.deps.listen = func() (net.Listener, error) { return listener, nil }
 		assertFailed(t, h, h.runOnce(t), "serve_failed", "HTTP の受け口が止まりました")
 	})
