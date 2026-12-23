@@ -51,6 +51,8 @@ old-tests)
         exit 0
     fi
     work=$(mktemp -d) || die "一時のフォルダを作れません"
+    # Claude の Bash は、/tmp/… の形の引数を Windows の git に渡すときに直さないので、先にドライブ文字の形にする
+    work=$(cd "$work" && { pwd -W 2>/dev/null || pwd; }) || die "一時のフォルダの場所を読めません"
     trap 'git worktree remove --force "$work/tree" >/dev/null 2>&1; rm -rf "$work"' EXIT
     git worktree add --quiet --detach "$work/tree" "$head" || die "PR の中身を取り出せません"
     mapfile -d '' -t old < <(git ls-tree -r -z --name-only "$base" -- .github .claude | grep -zE '/tests/')
