@@ -9,11 +9,14 @@ const (
 	phraseMaxUTF8Bytes = 72
 )
 
-// ValidateChangePassword は、パスワードの変更の要求を検査する。
-// 1つの項目の文言は、認証のパッケージと同じく、入力必須、長さの下限、バイト数の上限、形の順に並べる。
-func ValidateChangePassword(nowPassword, newPassword string) *auth.Error {
+func validateNowPhrase(nowPassword string) *auth.Error {
 	f := auth.FieldErrors{}
 	f.Check("nowPassword", auth.NotBlank(nowPassword), MessageNowPhraseRequired)
+	return f.Result()
+}
+
+func validateNewPhrase(newPassword string) *auth.Error {
+	f := auth.FieldErrors{}
 	checkPhrase(f, "newPassword", newPassword, MessageNewPhraseRequired, MessageNewPhraseLength, MessageNewPhrasePattern)
 	return f.Result()
 }

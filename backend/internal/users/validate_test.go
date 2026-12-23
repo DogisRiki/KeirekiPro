@@ -46,30 +46,30 @@ func checkValidateCases(t *testing.T, tests []validateCase) {
 
 func TestValidate_ChangePasswordBoundaries(t *testing.T) {
 	checkValidateCases(t, []validateCase{
-		{"正しい値", ValidateChangePassword("x", validPhrase), nil},
-		{"空", ValidateChangePassword("", ""), fieldMessages{
-			"nowPassword": {MessageNowPhraseRequired},
+		{"正しい値", validateNewPhrase(validPhrase), nil},
+		{"現在のパスワードが空", validateNowPhrase(""), fieldMessages{"nowPassword": {MessageNowPhraseRequired}}},
+		{"新しいパスワードが空", validateNewPhrase(""), fieldMessages{
 			"newPassword": {MessageNewPhraseRequired, MessageNewPhraseLength, MessageNewPhrasePattern},
 		}},
-		{"空白だけ", ValidateChangePassword(" \t", "        "), fieldMessages{
-			"nowPassword": {MessageNowPhraseRequired},
+		{"現在のパスワードが空白だけ", validateNowPhrase(" \t"), fieldMessages{"nowPassword": {MessageNowPhraseRequired}}},
+		{"新しいパスワードが空白だけ", validateNewPhrase("        "), fieldMessages{
 			"newPassword": {MessageNewPhraseRequired, MessageNewPhrasePattern},
 		}},
-		{"全角の空白だけ", ValidateChangePassword("　", validPhrase), fieldMessages{"nowPassword": {MessageNowPhraseRequired}}},
+		{"全角の空白だけ", validateNowPhrase("　"), fieldMessages{"nowPassword": {MessageNowPhraseRequired}}},
 		// 空白だけかは unicode.IsSpace で決める。
-		{"改行しない空白と次の行の字だけ", ValidateChangePassword("\u00a0\u2007\u202f\u0085", validPhrase), fieldMessages{"nowPassword": {MessageNowPhraseRequired}}},
-		{"情報の区切りの制御の字は空白でない", ValidateChangePassword("\u001c\u001f", validPhrase), nil},
-		{"現在のパスワードは長さと形を検査しない", ValidateChangePassword("a", validPhrase), nil},
-		{"7文字", ValidateChangePassword("x", "Abcdef1"), fieldMessages{"newPassword": {MessageNewPhraseLength}}},
-		{"8文字", ValidateChangePassword("x", "Abcdef12"), nil},
-		{"72バイト", ValidateChangePassword("x", "Ab1"+strings.Repeat("a", 69)), nil},
-		{"73バイト", ValidateChangePassword("x", "Ab1"+strings.Repeat("a", 70)), fieldMessages{"newPassword": {MessageNewPhraseLength}}},
-		{"全角で72バイト", ValidateChangePassword("x", "Ab1"+strings.Repeat("あ", 23)), nil},
-		{"全角で73バイト", ValidateChangePassword("x", "Ab1a"+strings.Repeat("あ", 23)), fieldMessages{"newPassword": {MessageNewPhraseLength}}},
-		{"数字が無い", ValidateChangePassword("x", "Abcdefgh"), fieldMessages{"newPassword": {MessageNewPhrasePattern}}},
-		{"英大文字が無い", ValidateChangePassword("x", "abcdefg1"), fieldMessages{"newPassword": {MessageNewPhrasePattern}}},
-		{"英小文字が無い", ValidateChangePassword("x", "ABCDEFG1"), fieldMessages{"newPassword": {MessageNewPhrasePattern}}},
-		{"改行を含む", ValidateChangePassword("x", validPhrase+"\n"), fieldMessages{"newPassword": {MessageNewPhrasePattern}}},
+		{"改行しない空白と次の行の字だけ", validateNowPhrase("\u00a0\u2007\u202f\u0085"), fieldMessages{"nowPassword": {MessageNowPhraseRequired}}},
+		{"情報の区切りの制御の字は空白でない", validateNowPhrase("\u001c\u001f"), nil},
+		{"現在のパスワードは長さと形を検査しない", validateNowPhrase("a"), nil},
+		{"7文字", validateNewPhrase("Abcdef1"), fieldMessages{"newPassword": {MessageNewPhraseLength}}},
+		{"8文字", validateNewPhrase("Abcdef12"), nil},
+		{"72バイト", validateNewPhrase("Ab1" + strings.Repeat("a", 69)), nil},
+		{"73バイト", validateNewPhrase("Ab1" + strings.Repeat("a", 70)), fieldMessages{"newPassword": {MessageNewPhraseLength}}},
+		{"全角で72バイト", validateNewPhrase("Ab1" + strings.Repeat("あ", 23)), nil},
+		{"全角で73バイト", validateNewPhrase("Ab1a" + strings.Repeat("あ", 23)), fieldMessages{"newPassword": {MessageNewPhraseLength}}},
+		{"数字が無い", validateNewPhrase("Abcdefgh"), fieldMessages{"newPassword": {MessageNewPhrasePattern}}},
+		{"英大文字が無い", validateNewPhrase("abcdefg1"), fieldMessages{"newPassword": {MessageNewPhrasePattern}}},
+		{"英小文字が無い", validateNewPhrase("ABCDEFG1"), fieldMessages{"newPassword": {MessageNewPhrasePattern}}},
+		{"改行を含む", validateNewPhrase(validPhrase + "\n"), fieldMessages{"newPassword": {MessageNewPhrasePattern}}},
 	})
 }
 
@@ -96,19 +96,19 @@ func TestValidate_MissingFields(t *testing.T) {
 	decode(t, `{"nowPassword":"x"}`, &changeNew)
 
 	checkValidateCases(t, []validateCase{
-		{"パスワードの変更: 2つとも省く", ValidateChangePassword(change.NowPassword, change.NewPassword), fieldMessages{
-			"nowPassword": {MessageNowPhraseRequired},
-			"newPassword": {MessageNewPhraseRequired, MessageNewPhraseLength, MessageNewPhrasePattern},
-		}},
-		{"パスワードの変更: 2つとも空の文字列", ValidateChangePassword("", ""), fieldMessages{
-			"nowPassword": {MessageNowPhraseRequired},
-			"newPassword": {MessageNewPhraseRequired, MessageNewPhraseLength, MessageNewPhrasePattern},
-		}},
-		{"パスワードの変更: nowPassword を省く", ValidateChangePassword(changeNow.NowPassword, changeNow.NewPassword), fieldMessages{
+		{"パスワードの変更: 2つとも省いたときの nowPassword", validateNowPhrase(change.NowPassword), fieldMessages{
 			"nowPassword": {MessageNowPhraseRequired},
 		}},
-		{"パスワードの変更: newPassword を省く", ValidateChangePassword(changeNew.NowPassword, changeNew.NewPassword), fieldMessages{
+		{"パスワードの変更: 2つとも省いたときの newPassword", validateNewPhrase(change.NewPassword), fieldMessages{
 			"newPassword": {MessageNewPhraseRequired, MessageNewPhraseLength, MessageNewPhrasePattern},
 		}},
+		{"パスワードの変更: nowPassword を省く", validateNowPhrase(changeNow.NowPassword), fieldMessages{
+			"nowPassword": {MessageNowPhraseRequired},
+		}},
+		{"パスワードの変更: nowPassword を省いたときの newPassword", validateNewPhrase(changeNow.NewPassword), nil},
+		{"パスワードの変更: newPassword を省く", validateNewPhrase(changeNew.NewPassword), fieldMessages{
+			"newPassword": {MessageNewPhraseRequired, MessageNewPhraseLength, MessageNewPhrasePattern},
+		}},
+		{"パスワードの変更: newPassword を省いたときの nowPassword", validateNowPhrase(changeNew.NowPassword), nil},
 	})
 }
