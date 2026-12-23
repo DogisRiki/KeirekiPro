@@ -17,3 +17,5 @@ export const formatDateTimeJa = (date: string): string => {
     // 半角スペースを入れ、時はゼロ埋めしない、分秒はゼロ埋め
     return d.format("YYYY年M月D日 H:mm:ss");
 };
+
+// 検査の試し
