@@ -71,6 +71,24 @@ describe("NotificationProvider", () => {
         }
     });
 
+    it("出ている間に文が変わったら、変わってから5秒経つまで閉じないこと", () => {
+        vi.useFakeTimers();
+        try {
+            renderWithProviders(<NotificationProvider />);
+            act(() => useNotificationStore.getState().setNotification("失敗しました", "error"));
+            act(() => void vi.advanceTimersByTime(4000));
+
+            act(() => useNotificationStore.getState().setNotification("失敗しました\n保存しました", "error"));
+            act(() => void vi.advanceTimersByTime(4999));
+            expect(useNotificationStore.getState().isShow).toBe(true);
+
+            act(() => void vi.advanceTimersByTime(1));
+            expect(useNotificationStore.getState().isShow).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("通知の外をクリックしても閉じないこと", async () => {
         const { user } = renderWithProviders(
             <>

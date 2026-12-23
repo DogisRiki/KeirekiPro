@@ -56,15 +56,15 @@ export const SettingRow = ({ icon, title, text, note, errors, action, children }
                             <SettingNote>{note}</SettingNote>
                         </Typography>
                     )}
-                    {!!errors?.length && (
-                        <Typography variant="body2" color="error" sx={{ whiteSpace: "pre-line" }}>
-                            {stringListToBulletList(errors)}
-                        </Typography>
-                    )}
                 </Box>
             </Box>
             {action}
         </Box>
+        {!!errors?.length && (
+            <Typography variant="body2" color="error" sx={{ pl: 4.5, whiteSpace: "pre-line" }}>
+                {stringListToBulletList(errors)}
+            </Typography>
+        )}
         {children}
     </Box>
 );

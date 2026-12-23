@@ -272,34 +272,75 @@ describe("SettingUserContainer", () => {
         });
 
         it.each([
-            ["通知で知らせる失敗", () => useNotificationStore.getState().setNotification("失敗", "error")],
-            ["画面に出す失敗", () => useErrorMessageStore.getState().setErrors({ message: "失敗", errors: {} })],
-        ])("前の設定の%sを、あとから反映した設定の成功の知らせで消さないこと", async (_, notifyFailure) => {
-            const deferred = createDeferred();
-            queuedResponses.push(deferred.promise, createApiResponse({ ...baseUser, adminMailOptIn: false }));
+            [
+                "通知で知らせる失敗",
+                () => useNotificationStore.getState().setNotification("失敗", "error"),
+                "失敗\nお知らせメールの受信を無効にしました。",
+                "error",
+                null,
+            ],
+            [
+                "画面に出す失敗",
+                () => useErrorMessageStore.getState().setErrors({ message: "失敗", errors: {} }),
+                "お知らせメールの受信を無効にしました。",
+                "success",
+                "失敗",
+            ],
+        ])(
+            "前の設定の%sを残したまま、あとから反映した設定の成功も知らせること",
+            async (_, notifyFailure, message, type, errorMessage) => {
+                const deferred = createDeferred();
+                queuedResponses.push(deferred.promise, createApiResponse({ ...baseUser, adminMailOptIn: false }));
+                const { user } = renderSettings("/user?tab=login");
+                await user.click(screen.getByRole("switch", { name: "二段階認証" }));
+                await user.click(tab("お知らせと退会"));
+                await user.click(screen.getByRole("switch", { name: "お知らせメール" }));
+
+                await act(async () => {
+                    notifyFailure();
+                    deferred.reject(new ApiError(500, null, new Headers()));
+                });
+
+                await waitFor(() => expect(useUserAuthStore.getState().user?.adminMailOptIn).toBe(false));
+                expect(useNotificationStore.getState()).toMatchObject({ message, type, isShow: true });
+                expect(useErrorMessageStore.getState().message).toBe(errorMessage);
+                await user.click(tab("ログイン方法"));
+                expectChecked("二段階認証", false);
+
+                // 前の知らせが残っていても、次に押したときは、その操作の結果だけを知らせる
+                queuedResponses.push(
+                    createApiResponse({ ...baseUser, twoFactorAuthEnabled: true, adminMailOptIn: false }),
+                );
+                await user.click(screen.getByRole("switch", { name: "二段階認証" }));
+                await waitFor(() =>
+                    expect(useNotificationStore.getState().message).toBe("二段階認証を有効にしました。"),
+                );
+            },
+        );
+
+        it("前の設定が反映され、あとの設定が失敗したときは、どちらの結果も知らせること", async () => {
+            const [first, second] = [createDeferred(), createDeferred()];
+            queuedResponses.push(first.promise, second.promise);
             const { user } = renderSettings("/user?tab=login");
             await user.click(screen.getByRole("switch", { name: "二段階認証" }));
             await user.click(tab("お知らせと退会"));
             await user.click(screen.getByRole("switch", { name: "お知らせメール" }));
 
+            await act(async () => first.resolve(createApiResponse({ ...baseUser, twoFactorAuthEnabled: true })));
+            await waitFor(() => expect(sentBodies()).toHaveLength(2));
             await act(async () => {
-                notifyFailure();
-                deferred.reject(new ApiError(500, null, new Headers()));
+                useNotificationStore.getState().setNotification("失敗", "error");
+                second.reject(new ApiError(500, null, new Headers()));
             });
 
-            await waitFor(() => expect(useUserAuthStore.getState().user?.adminMailOptIn).toBe(false));
-            expect([useNotificationStore.getState().message, useErrorMessageStore.getState().message]).toContain(
-                "失敗",
+            await waitFor(() =>
+                expect(useNotificationStore.getState()).toMatchObject({
+                    message: "失敗\n二段階認証を有効にしました。",
+                    type: "error",
+                    isShow: true,
+                }),
             );
-            // 本番では、通知を出すと画面のエラーが消える
-            expect(useNotificationStore.getState().type).not.toBe("success");
-            await user.click(tab("ログイン方法"));
-            expectChecked("二段階認証", false);
-
-            // 失敗の知らせが残っていても、次に押したときは成功を知らせる
-            queuedResponses.push(createApiResponse({ ...baseUser, twoFactorAuthEnabled: true, adminMailOptIn: false }));
-            await user.click(screen.getByRole("switch", { name: "二段階認証" }));
-            await waitFor(() => expect(useNotificationStore.getState().message).toBe("二段階認証を有効にしました。"));
+            expectChecked("お知らせメール", true);
         });
 
         it("更新の前に読み始めた利用者の情報があとから届いても、更新したスイッチを元に戻さないこと", async () => {
@@ -350,6 +391,8 @@ describe("SettingUserContainer", () => {
             });
 
             const error = screen.getByText(/受信の設定が正しくありません。/);
+            const optIn = screen.getByRole("switch", { name: "お知らせメール" });
+            expect(optIn.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
             expect(
                 screen.getByRole("button", { name: "退会" }).compareDocumentPosition(error) &
                     Node.DOCUMENT_POSITION_PRECEDING,

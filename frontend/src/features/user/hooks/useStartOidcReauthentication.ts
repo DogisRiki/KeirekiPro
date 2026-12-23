@@ -4,6 +4,7 @@ import { startOidcReauthentication } from "@/lib/api/generated";
 import type { StartOidcReauthenticationRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore } from "@/stores";
+import { saveReauthenticationTab } from "@/utils";
 
 export const useStartOidcReauthentication = () => {
     const { clearErrors } = useErrorMessageStore();
@@ -17,8 +18,9 @@ export const useStartOidcReauthentication = () => {
         onMutate: () => {
             clearErrors();
         },
-        onSuccess: ({ data }) => {
+        onSuccess: ({ data }, { purpose }) => {
             clearErrors();
+            saveReauthenticationTab(purpose === "passkey" ? "login" : null);
             window.location.href = data.authorizationUrl;
         },
     });

@@ -25,6 +25,8 @@ export const NotificationProvider = () => {
 
     return (
         <Snackbar
+            // 文が変わったら、閉じるまでの時間を数え直す
+            key={message}
             open={isShow}
             onClose={handleClose}
             autoHideDuration={duration}

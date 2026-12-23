@@ -3,6 +3,7 @@ import { paths } from "@/config/paths";
 import { handleApiError } from "@/lib/apiErrorHandler";
 import { readXsrfToken, XSRF_HEADER_NAME } from "@/lib/csrf";
 import { onUserSessionEnd, useUserAuthStore } from "@/stores";
+import { saveLoginReturnPath } from "@/utils";
 
 export const DEFAULT_ACCEPT = "application/json, text/plain, */*";
 
@@ -176,7 +177,7 @@ const rethrowWithHandling = async (error: unknown): Promise<never> => {
 
 /**
  * トークンを取り直す。取り直しが動いていれば、同じ取り直しを待つ。
- * 取り直せなければ、共通のエラーの扱いのあとに、知らせを残し、ログアウトの状態にし、ログインの画面に移り、取り消しとして失敗する
+ * 取り直せなければ、共通のエラーの扱いのあとに、知らせと、ログインのあとに開く画面を残し、ログアウトの状態にし、ログインの画面に移り、取り消しとして失敗する
  */
 const refreshToken = (): Promise<void> => {
     if (refreshing) return refreshing;
@@ -190,6 +191,7 @@ const refreshToken = (): Promise<void> => {
             }
             await handleApiError(error);
             sessionStorage.setItem("global-toast", JSON.stringify({ m: toastMessage.unauthorized, t: "error" }));
+            saveLoginReturnPath(window.location.href);
             useUserAuthStore.getState().setLogout();
             window.location.replace(paths.login);
             throw new DOMException("トークンを取り直せなかったため、要求を取り消した", "AbortError");
