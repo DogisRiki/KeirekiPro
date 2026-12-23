@@ -11,13 +11,43 @@
 
 # CI/CDワークフローと検知ジョブ(ゲートの実行主体)
 /.github/                                       @DogisRiki
+# ワークフローとスクリプトは、必須の検査 gate-weakening が、検査を弱める変更だけを所有者の承認まで止める。
+# 所有者を書かない行は、上の /.github/ の割り当てを外す。最後に当たった行だけが効くので、順番を入れ替えない。
+# .github/scripts/check-escape-hatches.sh にも同じ範囲を書いてある。食い違いは test-check-escape-hatches.sh が見つける
+/.github/workflows/
+/.github/scripts/
+/.github/actions/
+# 本番に出すワークフロー
+/.github/workflows/release.yaml                 @DogisRiki
+/.github/workflows/backend-deploy.yaml          @DogisRiki
+/.github/workflows/frontend-deploy.yaml         @DogisRiki
+/.github/workflows/frontend-rollback.yaml       @DogisRiki
+/.github/workflows/terraform-apply.yaml         @DogisRiki
+# 承認の代わりに合否を決めるワークフローとスクリプトと、どの PR に承認が要るかを決めるワークフローとスクリプト
+/.github/workflows/gate-guard.yaml              @DogisRiki
+/.github/workflows/gate-canary.yaml             @DogisRiki
+/.github/workflows/pre-merge-check.yaml         @DogisRiki
+/.github/workflows/dependency-gate.yaml         @DogisRiki
+/.github/scripts/gate-weakening.pl              @DogisRiki
+/.github/scripts/check-gate-weakening.sh        @DogisRiki
+/.github/scripts/check-checks-ran.sh            @DogisRiki
+/.github/scripts/check-owner-approval.sh        @DogisRiki
+/.github/scripts/gate-canary.sh                 @DogisRiki
+/.github/scripts/gate-canary-create.sh          @DogisRiki
+/.github/scripts/check-escape-hatches.sh        @DogisRiki
+/.github/scripts/check-screen-files.sh          @DogisRiki
+/.github/scripts/check-dependency-additions.sh  @DogisRiki
+/.github/scripts/lib-ci-tool-versions.sh        @DogisRiki
+/.github/scripts/find-skipped-frontend-tests.pl @DogisRiki
 
-# Claude Code の設定、審査役、スクリプト
+# Claude Code の設定、審査役、書き換えの見張りのプログラム
 /.claude/                                       @DogisRiki
-# スキルとフックは、必須の検査 gate-weakening が、検査を弱める変更だけを所有者の承認まで止める。
+# スキルとフックとスクリプトは、必須の検査 gate-weakening が、検査を弱める変更だけを所有者の承認まで止める。
 # 所有者を書かない行は、上の /.claude/ の割り当てを外す。最後に当たった行だけが効くので、順番を入れ替えない
 /.claude/skills/
 /.claude/hooks/
+/.claude/scripts/
+/.claude/scripts/gate-guard/                    @DogisRiki
 
 # 品質チェックが何を調べるかを決めるファイル
 # .github/scripts/check-escape-hatches.sh の「6. ゲート隣接ファイルの変更」と、

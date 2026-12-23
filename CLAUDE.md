@@ -14,7 +14,7 @@
 | `frontend/` | React SPA(TS / Vite / bulletproof-react型) | `frontend/CLAUDE.md` |
 | `terraform/` | AWS IaC | `terraform/CLAUDE.md` |
 | `docker/` + `compose.yaml` | 開発環境(全コマンドはコンテナ内実行) | - |
-| `.github/` | CI/CD・ガードレール(CODEOWNERS保護) | `.github/CLAUDE.md` |
+| `.github/` | CI/CD・ガードレール(CODEOWNERSが一部を保護) | `.github/CLAUDE.md` |
 | `.kiro/steering/` | steering(プロジェクト知識) | - |
 | `doc/` | 設計図(ER図・パッケージ図)と手順書 | `doc/CLAUDE.md` |
 
@@ -36,9 +36,9 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 
 - 作業は必ずfeatureブランチで行う。mainブランチではcommit/pushしない
 - ゲート設定ファイル(次の箇条の一覧)の変更が要るときは、理由を添えて人間に提案する。人間が同意したときと、Issue の本文が変更を含むときは、Claude が書き換えて PR まで進める。会話の設定とフックは `gate-work` のスキルに従い外の作業フォルダで書き換え、見張りのプログラムが止めた書き換えを別の経路で通さない
-- 人間の承認が必要な変更: ライブラリの入手先と実行設定(`frontend/.npmrc` `.pnpmfile.cjs` `.pnpmfile.mjs` `pnpm-workspace.yaml`)の変更・DBスキーマ変更(マイグレーション)・ゲート設定ファイルの変更(スキルとフックは、下の箇条に書いた場合だけ)・検査を外す注釈と依存の別の部品への差し替え・リポジトリ外部へのデータ送信。これらを含むPRは承認まで自動マージされない(dependency-gate / escape-hatch / gate-weakening / CODEOWNERSが機械強制)
+- 人間の承認が必要な変更: ライブラリの入手先と実行設定(`frontend/.npmrc` `.pnpmfile.cjs` `.pnpmfile.mjs` `pnpm-workspace.yaml`)の変更・DBスキーマ変更(マイグレーション)・ゲート設定ファイルの変更(スキル、フック、ワークフロー、スクリプトは、下の箇条に書いた場合だけ)・検査を外す注釈と依存の別の部品への差し替え・リポジトリ外部へのデータ送信。これらを含むPRは承認まで自動マージされない(dependency-gate / escape-hatch / gate-weakening / CODEOWNERSが機械強制)
   - ゲート設定ファイル(品質チェックが何を調べるかを決めるファイル): `.github/` `.claude/` `.gitleaksignore` `.gitleaks.toml` `.editorconfig`。frontend の品質チェックの設定ファイル(一覧は `frontend/CLAUDE.md` の「品質チェックの設定のファイル」)と、`package.json` の依存の版と `packageManager` のほかの欄。backend の品質チェックとコード生成の設定ファイル(一覧は `backend/CLAUDE.md` の「完了前コマンド」)。terraform の `.checkov.yaml` `.tflint.hcl` `.checkov.baseline` と、`docker/terraform/Dockerfile` の FROM の版のほかの行
-  - スキル(`.claude/skills/`)とフック(`.claude/hooks/`)だけを変える PR は、必須の検査 `gate-weakening` が検査を弱める変更を見つけなければ、所有者の承認なしでマージされる。週1回の振り返りの PR と、`.claude/` のほかのファイル(`settings.json`、`agents/`、`scripts/` など)を変える PR には、所有者の承認が要る。Claude は、`gate-weakening` の赤を消すために、変更を小さく分けたり、書き方だけを変えたりしない
+  - スキル(`.claude/skills/`)、フック(`.claude/hooks/`)、ワークフロー(`.github/workflows/` `.github/actions/`)、スクリプト(`.github/scripts/` `.claude/scripts/`)を変える PR は、必須の検査 `gate-weakening` が、検査を弱める変更も、外と通信するか GitHub に書く行の追加も見つけなければ、所有者の承認なしでマージされる。次の PR には、所有者の承認が要る。週1回の振り返りの PR。`.github/` と `.claude/` のほかのファイル(`settings.json`、`agents/`、`.github/audit/` など)を変える PR。本番に出すワークフロー、合否か承認が要るかを決めるワークフローとスクリプト、書き換えの見張りのプログラムを変える PR(一覧は `.github/CODEOWNERS`)。今は使っていない外部のアクションか、その別のコミットを足す PR。Claude は、`gate-weakening` の赤を消すために、変更を小さく分けたり、書き方だけを変えたりしない
 - 依存のバージョン宣言(frontend の `package.json` の依存の版と `pnpm-lock.yaml`、backend の依存の版の宣言のファイル)は承認の対象外。dependency-review(新規の脆弱性)・dependency-cooldown(公開から72時間未満)が代わりに止める。backend の依存の版の宣言のファイルは `backend/CLAUDE.md` の「依存のバージョン」に書いた
 - CI の Node.js・Trivy・Terraform の版を、公開から72時間経っていない版に変えるのは、所有者が会話で指示したときだけにし、`ci-tool-fast-update` のスキルに従う
 - テストのskip化・アサーション削除・カバレッジ/lint除外の追加で「見かけの合格」を作らない(escape-hatchチェックが機械検知)
