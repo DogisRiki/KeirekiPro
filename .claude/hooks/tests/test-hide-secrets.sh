@@ -3,7 +3,6 @@
 # 開発用の秘密の値を会話に出さないフック(.claude/hooks/hide-secrets.pl)のテスト
 #
 # 実行: bash .claude/hooks/tests/test-hide-secrets.sh
-# 一時フォルダに、見本の値を書いた本体のフォルダと worktree を作り、フックの入力の JSON を渡して確かめる。
 # 前提: bash と perl(JSON::PP)。git は使わない。
 # =====================================================================
 set -u
@@ -53,15 +52,15 @@ run_hook() { # 標準入力の JSON をフックに渡す。出力は $out、終
     out=$(CLAUDE_PROJECT_DIR="${PROJECT:-$WT}" perl "$HOOK" 2>&1) || rc=$?
 }
 
-command_json() { # <道具の名前> <作業フォルダ> <コマンド>
+command_json() {
     perl -MJSON::PP -e '
         my ($tool, $cwd, $command) = map { utf8::decode($_); $_ } @ARGV;
         print JSON::PP->new->utf8->encode({hook_event_name => "PreToolUse", tool_name => $tool, cwd => $cwd,
             tool_input => {command => $command}})' -- "$@"
 }
 
-quiet() { [ "$rc" -eq 0 ] && [ -z "$out" ]; } # 何も出さずに終わったか
-masked() { [[ $rc -eq 0 && $out == *'[伏せた秘密の値]'* && $out != *dummy* ]]; }  # 値を残さずに伏せたか
+quiet() { [ "$rc" -eq 0 ] && [ -z "$out" ]; }
+masked() { [[ $rc -eq 0 && $out == *'[伏せた秘密の値]'* && $out != *dummy* ]]; }
 leak_told() { [[ $rc -eq 0 && $out == *'"hookEventName":"PostToolUseFailure"'* && $out == *LOCALSTACK_AUTH_TOKEN* && $out == *所有者* && $out != *dummy* ]]; }
 
 stops() { # <道具の名前> <コマンド> [<作業フォルダ>]
@@ -76,7 +75,6 @@ passes() { # <道具の名前> <コマンド> [<作業フォルダ>]
     check "通す($1): $2" $?
 }
 
-# --- 動かす前に止める ---
 stops Bash "cat $REL"
 stops Bash "ls; cat ./docker/../$REL | head"
 stops Bash "cat \"$MAIN/$REL\""
@@ -149,7 +147,6 @@ passes Bash $'cat > doc/a.md <<\'E\'\ngrep -r x docker\nE\nls'
 passes PowerShell "Get-ChildItem docker -Recurse"
 passes PowerShell "Get-Content doc\\a.md"
 
-# --- Monitor の途中の出力を伏せる ---
 run_hook < <(command_json Monitor "$WT" "echo 'token=dummy-worktree-value-02'; echo \"it's 日本語\" >&2; exit 4")
 rewritten=$(perl -MJSON::PP -e '
     my $i = decode_json($ARGV[0])->{hookSpecificOutput}{updatedInput};
@@ -160,7 +157,6 @@ filtered() { [[ $rc -eq 4 && $out == $'token=[伏せた秘密の値]\nit\'s 日�
 filtered
 check "Monitor のコマンドの出力の値を伏せ、終了コードを変えない" $?
 
-# --- 出力を伏せる ---
 post() { # <出力の JSON>
     run_hook <<<"{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Bash\",\"tool_response\":$1}"
 }
@@ -207,7 +203,6 @@ post '{"hook_event_name":"PreToolUse","stdout":"dummy-worktree-value-02"}'
 masked
 check "出力の中にフックの入力の見本があっても、値を伏せる" $?
 
-# --- 失敗した道具 ---
 run_hook <<<'{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","error":"Exit code 3\ndummy-worktree-value-02"}'
 leak_told
 check "失敗した道具の出力に値が出たら、項目の名前を添えて知らせる" $?
@@ -216,7 +211,6 @@ run_hook <<<'{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","error":
 quiet
 check "失敗した道具の出力に値が無ければ、何も出さない" $?
 
-# --- 道具を止めない場合 ---
 run_hook <<<'{"hook_event_name":"PostToolUse","tool_response":"dummy-worktree-value-02'
 quiet
 check "入力を読めないときは、何も出さない" $?
@@ -226,7 +220,6 @@ PROJECT="$TMP_DIR/empty" run_hook < <(command_json Bash "$TMP_DIR/empty" "grep -
 quiet
 check ".env.local が無いリポジトリでは、何も止めない" $?
 
-# --- 会話の設定 ---
 out=$(perl -MJSON::PP -e '
     local $/;
     open my $fh, "<", $ARGV[0] or die;

@@ -98,7 +98,6 @@ sub warn_leak {
 
 sub utf8_text { my ($s) = @_; utf8::decode($s); return $s }
 
-# JSON の文字列の中での書き方(前後の引用符は除く)
 sub quoted { return substr($json->encode($_[0]), 1, -1) }
 
 sub slurp {
@@ -149,8 +148,6 @@ sub entries {
     }
     return @out;
 }
-
-# --- 動かす前に止める ---
 
 sub before {
     my ($d) = @_;
@@ -253,7 +250,6 @@ sub scan {
     }
 }
 
-# grep と rg のオプションが、.env.local を検索から外しているか
 sub grep_skips {
     my (@only);
     for (@_) {
@@ -265,7 +261,7 @@ sub grep_skips {
     return @only && !grep { is_env_file($_) } @only;
 }
 
-# find の条件が、.env.local を外しているか。-o があると条件の組み合わせを読めないので、外していないとみなす
+# -o があると条件の組み合わせを読めないので、外していないとみなす
 sub find_skips {
     my (@t) = @_;
     return 0 if grep { /\A-o(?:r)?\z/ } @t;
@@ -305,7 +301,7 @@ sub segments {
     return grep { @$_ } @out;
 }
 
-# 語が .env.local を指すか。$under が真なら、.env.local を含むフォルダを指すときも真。* と ? は展開して見る
+# 語が .env.local を指すか。$under が真なら、.env.local を含むフォルダを指すときも真
 sub reaches {
     my ($word, $cwd, $under) = @_;
     my $re = glob_re(resolve($word, $cwd));
@@ -320,7 +316,6 @@ sub reaches {
     return 0;
 }
 
-# 語が指すファイル(* と ? は展開する)に、秘密の値が入っているか
 sub holds_secret {
     my ($word, $cwd) = @_;
     return 0 if $word eq '' || !%secrets;
