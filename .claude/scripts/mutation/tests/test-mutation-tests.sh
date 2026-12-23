@@ -76,6 +76,7 @@ if (fs.existsSync(path.join(dir, "down"))) { console.error("HTTP 403: secret det
 fs.appendFileSync(path.join(dir, "log"), process.env.GH_TOKEN + ": " + all.split("\n")[0] + "\n");
 if (args[0] === "api" && after("--input")) save("sent", [...load("sent"), { method: after("--method"), url, body: JSON.parse(fs.readFileSync(after("--input"), "utf8")) }]);
 else if (args[0] === "api" && after("-F")) {
+    if (fs.existsSync(path.join(dir, "norecord"))) { console.error("HTTP 502"); process.exit(1); }
     const body = fs.readFileSync(after("-F").replace("body=@", ""), "utf8");
     let list = load("comments");
     let id = Number((url.match(/issues\/comments\/(\d+)/) || [])[1]);
@@ -91,15 +92,18 @@ else if (/\/pulls\?/.test(url)) say(load("findings"));
 else if (/\/git\/ref\//.test(url)) say({ object: { sha: "abc" } });
 else if (args[0] === "api") say({ default_branch: "main" });
 else if (all.startsWith("pr list ")) say(load("prs").filter((p) => p.headRefName === after("--head")));
-else if (all.startsWith("run list ")) say(load("runs"));
+else if (all.startsWith("run list ")) say(load("runs").filter((r) => after("--status") === "completed" || r.conclusion === after("--status")));
 else if (all.startsWith("run download ")) {
     const names = fs.readdirSync(artifacts(args[2])).filter((n) => n.startsWith(after("--pattern").replace("*", "")));
+    if (!names.length) { console.error("no artifact matches any of the names or patterns provided"); process.exit(1); }
     names.forEach((n) => fs.cpSync(path.join(artifacts(args[2]), n), path.join(after("--dir"), n), { recursive: true }));
 }
 else if (args[1] === "create") {
     const file = args[0] === "pr" ? "prs" : "issues";
     const list = load(file);
     const number = (args[0] === "pr" ? 500 : 77) + list.length;
+    // GitHub は、256字を超える題名を拒む
+    if ([...after("--title")].length > 256) { console.error("title is too long (maximum is 256 characters)"); process.exit(1); }
     const labels = args.flatMap((a, i) => (args[i - 1] === "--label" ? [a] : []));
     list.push({ number, user: bot, state: "open", title: after("--title"), body: fs.readFileSync(after("--body-file"), "utf8"), labels, headRefName: after("--head"), isCrossRepository: false });
     save(file, list);
@@ -235,6 +239,8 @@ not_test() { printf 'b > 否定|src/a.ts|!z\n' | put src/b.test.ts; }
 SAME='"kind":"same","reason":"どちらでも|同じ"'
 BOTH='"kind":"test","file":"src/a.test.ts","name":"a > 両方"'
 NOT='"kind":"test","file":"src/b.test.ts","name":"b > 否定"'
+# 人への呼びかけと Issue の番号を切る、幅の無い空白
+ZWSP=$(printf '\342\200\213')
 BUG='"kind":"bug","title":"保存できない","reason":"@someone 失敗する。Closes #12"'
 fresh_tree() { git reset -q --hard && git clean -qfd; }
 # ワークフローと同じ順に動かす。ジョブが変わるところで、作業フォルダを戻す
@@ -388,6 +394,12 @@ EOF
     expect_eq "変わったコード、ログインとユーザー設定、残りの順" "$(picked 'd.spots.slice(0, 5).map((s) => s.file + ":" + s.line).join(" ")')" \
         "src/hooks/mix.ts:3 src/features/auth/login.ts:1 src/hooks/useLogout.ts:1 src/lib/many.ts:1 src/lib/many.ts:2"
     expect_eq "候補の数" "$(js 'd.candidates' <"$W/state.json")" 46
+    login=$(picked 'd.spots[1].id')
+    printf '{"rows":[{"id":"%s","mutant":1,%s}]}' "$login" "$SAME" >"$W/plan.json"
+    one_round
+    run publish
+    expect_eq "扱った箇所だけを記録する" "$RC $(record 'd.handled.join() + d.failed.join()')" "0 $login"
+    hasnt "選ばなかった箇所を GitHub に書かない" 'many|mix' "$(cat "$GH/comments" "$GH/issues" "$GH/prs")"
 fi
 
 if want "ログインとユーザー設定のコードを見分ける"; then
@@ -435,6 +447,7 @@ if want "週に1つまでにする"; then
     pr weekly-mutation-tests/2026-12-26
     run pick
     expect_eq "今週の PR があれば、成功で終えて進めない" "$RC $OUT" "0 go=false"
+    has "PR の番号を示す" "#9" "$ERR"
     pr weekly-mutation-tests/2026-12-19
     run pick
     expect_eq "前の週の PR があっても進む" "$RC $OUT" "0 go=true"
@@ -489,6 +502,10 @@ if want "公開できない箇所を成果物に入れない"; then
     printf '[]' >"$GH/sent"
     run report-held "$WORK/held.json"
     expect_eq "知らせた箇所は、もう知らせない" "$RC $(cat "$GH/sent")" "0 []"
+    printf '[]' >"$GH/findings"
+    js '({ held: d.held.map((h) => ({ ...h, rows: [...h.rows, { kind: "bug", title: "x", reason: "混ざった不具合" }] })) })' <"$WORK/held.json" >"$WORK/mixed.json"
+    run report-held "$WORK/mixed.json"
+    has "同じ箇所に混ざった不具合も、非公開の側に書く" "混ざった不具合" "$(cat "$GH/sent")"
     printf '{"held":[]}' >"$WORK/none.json"
     run report-held "$WORK/none.json"
     expect_eq "箇所があってもなくても、同じログを出す" "$RC $OUT$ERR" "0 $held_log"
@@ -527,6 +544,24 @@ if want "20か所を超えて扱わせない"; then
     has "理由を示す" "上限(20)" "$ERR"
 fi
 
+if want "見た目か文言だけと分かった箇所を記録する"; then
+    for i in $(seq 1 22); do echo "export const v$i = !w$i;"; done | put src/many.ts
+    commit 2026-12-01T00:00:00Z
+    for i in $(seq 1 22); do echo "src/many.ts|BooleanLiteral|!w$i;|w$i;"; done | report 1
+    measured 5
+    run pick
+    ID1=$(picked 'd.spots[0].id')
+    js "({ rows: d.spots.map((s, i) => ({ id: s.id, mutant: 1, kind: i < 3 ? 'look' : 'same', reason: 'x' })) })" <"$W/picked.json" >"$W/plan.json"
+    one_round
+    run publish
+    expect_eq "見た目だけの箇所の数を記録する" "$RC $(record 'd.counts.look + " " + d.counts.same')" "0 3 19"
+    expect_eq "見た目だけの箇所も、調べた箇所として残す" "$(record "d.handled.includes('$ID1') && d.handled.length")" 22
+    KP_MUTATION_TEST_NOW=2027-01-02T19:17:00Z
+    measured 6 2027-01-02T00:10:00Z
+    run pick
+    expect_eq "次の週に選び直さない" "$RC $OUT" "0 go=false"
+fi
+
 if want "テストのほかのファイルを変える差分を受け付けない"; then
     picked_two
     for f in src/a.ts src/__tests__/data.ts src/test/util.ts vite.config.ts 'src/a[1].test.ts'; do
@@ -549,6 +584,7 @@ if want "足したテストが書き換えで失敗することを確かめる";
     plan "$BOTH" "$NOT"
     one_round
     expect_eq "すべて失敗すれば通る" "$RC $OUT" "0 problems=false"
+    expect_eq "確かめた数" "$(js 'd.rows.length' <"$W/result.json")" 3
     expect_eq "作業フォルダのコードを書き換えない" "$(git diff --name-only -- frontend/src/a.ts)" ""
 
     printf 'b > 否定|src/a.ts|z\n' | put src/b.test.ts
@@ -560,7 +596,7 @@ if want "足したテストが書き換えで失敗することを確かめる";
 
     printf 'b > 否定|src/a.ts|無い\n' | put src/b.test.ts
     run check
-    has "書き換える前に通らないテストを誤りにする" "通らない" "$(problems src/b.test.ts)"
+    has "書き換える前に通らないテストは認めない" "このテストが通らない(failed)" "$(problems src/b.test.ts)"
 
     not_test
     replace() { node -e 'const f=process.argv[1];const d=JSON.parse(fs.readFileSync(f));d.spots[1].mutants[0].replacement=process.argv[2];fs.writeFileSync(f,JSON.stringify(d))' "$W/picked.json" "$1"; }
@@ -670,7 +706,8 @@ if want "PR と記録と不具合の Issue を作る"; then
     expect_eq "PR のブランチとラベル" "$(js 'd[0].headRefName + " " + d[0].labels' <"$GH/prs")" "weekly-mutation-tests/2026-12-26 mutation-survivors"
     # shellcheck disable=SC2016 # バッククォートは Markdown の文字である
     has "足したテストの表" '| `src/a.ts:1` | EqualityOperator | a > 1を超える |' "$pr"
-    has "足さなかった理由" '不具合として起票した(#77)' "$pr"
+    # shellcheck disable=SC2016 # バッククォートは Markdown の文字である
+    has "足さなかった理由" '- `src/a.ts:2` BooleanLiteral: 不具合として起票した(#77)。理由: '"@${ZWSP}someone 失敗する。Closes #${ZWSP}12" "$pr"
     hasnt "Claude の文で、人を呼ばず、Issue を閉じない" '@someone|Closes #12' "$pr$(cat "$GH/issues")"
     expect_eq "不具合を起票する" "$(js 'd[0].title + " " + d[0].labels.join()' <"$GH/issues")" "保存できない kind/bug,area/app"
     has "PR だけを App のトークンで作る" "app: pr create" "$(cat "$GH/log")"
@@ -698,6 +735,39 @@ if want "PR と記録と不具合の Issue を作る"; then
     expect_eq "週が替わったあとに動かし直すと、何も作らずに失敗する" "$(count)" "1 1 2 0"
 fi
 
+if want "PR を作ったあとに記録を書けなかった週も数える"; then
+    picked_two
+    good_tests
+    plan "$BOTH" "$SAME"
+    one_round
+    touch "$GH/norecord"
+    fresh_tree
+    run publish
+    expect_eq "記録を書けなければ失敗する" "$RC $(js 'd.length' <"$GH/prs") $(cat "$GH/comments")" "1 1 []"
+    # shellcheck disable=SC2016 # バッククォートは Markdown の文字である
+    has "足さなかった理由" '- `src/a.ts:2` BooleanLiteral: アプリの動きが変わらない。理由: どちらでも|同じ' "$(js 'd[0].body' <"$GH/prs")"
+    rm "$GH/norecord"
+    KP_MUTATION_TEST_NOW=2026-12-27T19:17:00Z
+    run pick
+    expect_eq "同じ週のやり直しの回は、PR を増やさない" "$RC $OUT" "0 go=false"
+
+    KP_MUTATION_TEST_NOW=2027-01-23T22:17:00Z
+    measured 6 2027-01-23T00:10:00Z
+    run pick
+    expect_eq "その週に調べた箇所を選び直さない" "$RC $OUT" "0 go=false"
+
+    printf 'export const c = !v;\n' | put src/c.ts
+    commit 2027-01-01T00:00:00Z
+    echo 'src/c.ts|BooleanLiteral|!v|v' | report 1
+    measured 6 2027-01-23T00:10:00Z
+    run pick
+    printf '{"rows":[{"id":"%s","mutant":1,%s}]}' "$(picked 'd.spots[0].id')" "$SAME" >"$W/plan.json"
+    one_round
+    run publish
+    expect_eq "次に動いた回が、抜けた記録を書き足す" "$RC $(js 'd.map((c) => JSON.parse(c.body.match(/v1 (\{.*?\}) -->/)[1])).map((r) => r.week + ":" + (r.pr ?? "")).join()' <"$GH/comments")" "0 $WEEK:500,$((WEEK + 4)):"
+    has "4週間後の案に、抜けた週の数を載せる" "| 2026-12-26 | 1 | 1 | 0 | 0 | 0 | 2 | #500 |" "$(js 'd.at(-1).body' <"$GH/issues")"
+fi
+
 if want "確かめを通ったファイルだけを PR にする"; then
     picked_two
     good_tests
@@ -719,6 +789,15 @@ if want "テストを書けなかった箇所の不具合も起票する"; then
     expect_eq "テストの誤りを見つける" "$RC $OUT" "0 problems=true"
     run publish
     expect_eq "不具合を起票し、箇所は書けなかったものとして記録する" "$RC $(js 'd[0].title' <"$GH/issues") $(record 'd.failed.join()')" "0 保存できない $ID1"
+fi
+
+if want "長い題名の不具合も起票する"; then
+    picked_two
+    plan "$SAME" "\"kind\":\"bug\",\"title\":\"$(printf '長%.0s' $(seq 1 300))\",\"reason\":\"x\""
+    good_tests
+    one_round
+    run publish
+    expect_eq "GitHub が受け付ける長さに切る" "$RC $(js 'd[0].title.length <= 256 && d[0].labels[0]' <"$GH/issues")" "0 kind/bug"
 fi
 
 if want "足すテストが無い週"; then

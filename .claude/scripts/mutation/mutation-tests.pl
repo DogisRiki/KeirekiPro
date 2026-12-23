@@ -329,6 +329,17 @@ sub week_pr {
 
 sub run_url { return needed_env('GITHUB_SERVER_URL') . '/' . needed_env('GITHUB_REPOSITORY') . '/actions/runs/' . needed_env('GITHUB_RUN_ID') }
 
+# PR を作ったあとに失敗して、記録のコメントが無い週の記録。同じ中身を PR の本文にも書いてある
+sub lost_records {
+    my ($week, @records) = @_;
+    my %has = map { $_->{week} => 1 } @records;
+    return map {
+        my $pr = week_pr($_);
+        my $r = $pr && marked($pr->{body}, RECORD_MARK);
+        $r ? { %$r, pr => $pr->{number} } : ();
+    } grep { !$has{$_} } $week - REVIEW_WEEKS .. $week - 1;
+}
+
 sub cmd_pick {
     my $week = week_of(now());
     my $stop = sub { print STDERR "mutation-tests.pl: $_[0]\n"; print "go=false\n" };
@@ -338,6 +349,7 @@ sub cmd_pick {
     return $stop->("今週のテストを足す PR は、すでに作られている(#$pr->{number})") if $pr;
 
     my $run = download_reports($week);
+    push @records, lost_records($week, @records);
     my %failed;
     $failed{$_}++ for map { @{ $_->{failed} } } @records;
     my %handled = map { $_ => 1 } (map { @{ $_->{handled} } } @records), grep { $failed{$_} >= GIVE_UP } keys %failed;
@@ -447,7 +459,7 @@ sub send_held {
     my $text = join '', map {
         my $s = $_->{spot};
         "## frontend/$s->{file}:$s->{line}\n\n" . HELD_MARK . "$s->{id} -->\n\n"
-            . join('', map { '- ' . plain($_->{title}) . ': ' . plain($_->{reason}) . "\n" } grep { ($_->{kind} // '') eq 'held' } @{ $_->{rows} }) . "\n";
+            . join('', map { '- ' . plain($_->{title}) . ': ' . plain($_->{reason}) . "\n" } grep { ($_->{kind} // '') =~ /\A(?:held|bug)\z/ } @{ $_->{rows} }) . "\n";
     } @held;
     my $new = "mutation-tests/$date";
     my $api = sub { my ($path, $method, $d) = @_; my $f = body_file($TEXT_JSON->encode($d)); command('gh', 'api', '--method', $method, "repos/$repo/$path", '--input', $f->filename) };
@@ -638,7 +650,8 @@ sub file_bug {
     my $body = body_file(BUG_MARK . $TEXT_JSON->encode({ id => $spot->{id} }) . " -->\n## きっかけ\n\n"
         . substr(iso(now()), 0, 10) . " に、週1回のテスト足しの作業中に AI が見つけた\n\n## 調べた事実\n\n"
         . join('', map { '- ' . plain($_->{reason}) . "。根拠: `frontend/$spot->{file}` L$spot->{line}(コミット " . git_line('rev-parse', '--short', 'HEAD') . ")\n" } @rows));
-    return created('issue', '--title', plain($rows[0]{title}), '--body-file', $body->filename, '--label', 'kind/bug', '--label', 'area/app');
+    # GitHub は、256字を超える題名を拒む
+    return created('issue', '--title', substr(plain($rows[0]{title}), 0, 200), '--body-file', $body->filename, '--label', 'kind/bug', '--label', 'area/app');
 }
 
 # 確かめを通ったファイルだけを main の上のコミットにし、PR を作る
@@ -660,12 +673,12 @@ sub open_pr {
 }
 
 sub pr_body {
-    my ($tests, $none) = @_;
+    my ($record, $tests, $none) = @_;
     my $text = "週1回のテスト足しのワークフローが作った PR です。中身は、テストのファイルだけです。\n\n"
         . "## 足したテスト\n\n箇所を1つずつ書き換え、次のテストが失敗することを確かめました。\n\n"
         . "| 書き換えた箇所 | 書き換えの種類 | 失敗したテスト |\n|---|---|---|\n" . join('', @$tests);
     $text .= "\n## テストを足さなかった変異\n\n" . join('', @$none) if @$none;
-    return $text . "\n実行の記録: " . run_url() . "\n";
+    return $text . "\n実行の記録: " . run_url() . "\n\n" . RECORD_MARK . $TEXT_JSON->encode($record) . " -->\n";
 }
 
 sub cmd_publish {
@@ -711,11 +724,12 @@ sub cmd_publish {
     }
     die "Claude が、どの箇所の結果も書かなかった\n" unless @handled || @failed;
     my %used = map { $_->{file} => 1 } grep { $_->{kind} eq 'test' } map { @{ $rows{$_} } } @handled;
-    my $pr = $made ? $made->{number} : @tests ? open_pr($state, pr_body(\@tests, \@none), sort keys %used) : undef;
+    my $r = { %$state, counts => \%counts, handled => \@handled, failed => \@failed };
+    my $pr = $made ? $made->{number} : @tests ? open_pr($state, pr_body($r, \@tests, \@none), sort keys %used) : undef;
+    $r->{pr} = $pr if $pr;
 
     my $issue = record_issue(1);
-    my $r = { %$state, counts => \%counts, handled => \@handled, failed => \@failed, ($pr ? (pr => $pr) : ()) };
-    write_record($issue, $r);
+    write_record($issue, $_) for lost_records($state->{week}, records($issue)), $r;
     print STDERR "結果: " . join('、', map { "$_->[1] $counts{$_->[0]}" } @OUTCOMES) . ($pr ? "、PR #$pr" : '') . "\n";
     review($issue, records($issue));
 }
