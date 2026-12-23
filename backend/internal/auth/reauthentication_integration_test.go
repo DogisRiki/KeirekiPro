@@ -294,21 +294,31 @@ func TestOIDCReauthentication(t *testing.T) {
 		}
 		return got
 	}
-	for _, purpose := range []OIDCReauthenticationPurpose{OIDCReauthenticationPasskey, OIDCReauthenticationEmail} {
-		t.Run("同じアカウント/"+string(purpose), func(t *testing.T) {
-			got := finish(t, purpose, sub)
-			if want := s.deps.App.FrontendBaseURL + "/user?reauthentication=" + string(purpose); got.Location != want || got.Cause != nil {
+	for _, c := range []struct {
+		purpose OIDCReauthenticationPurpose
+		path    string
+	}{
+		{OIDCReauthenticationPasskey, "/user?tab=login&reauthentication=passkey"},
+		{OIDCReauthenticationEmail, "/user?reauthentication=email"},
+	} {
+		t.Run("同じアカウント/"+string(c.purpose), func(t *testing.T) {
+			got := finish(t, c.purpose, sub)
+			if want := s.deps.App.FrontendBaseURL + c.path; got.Location != want || got.Cause != nil {
 				t.Errorf("移る先 = %q, 誤り = %v, want %q", got.Location, got.Cause, want)
 			}
 			wantReauthenticated(t, s, got.Reauthentication, id)
 		})
 	}
-	wantFailed := func(t *testing.T, got OIDCCallbackResult) {
+	wantFailedAt := func(t *testing.T, got OIDCCallbackResult, path string) {
 		t.Helper()
-		wantFailure(t, got, s.deps.App.FrontendBaseURL+"/user?reauthentication=failed")
+		wantFailure(t, got, s.deps.App.FrontendBaseURL+path)
 		if got.Reauthentication != "" {
 			t.Errorf("記録の値 = %q, want 空", got.Reauthentication)
 		}
+	}
+	wantFailed := func(t *testing.T, got OIDCCallbackResult) {
+		t.Helper()
+		wantFailedAt(t, got, "/user?tab=login&reauthentication=failed")
 	}
 	t.Run("違うアカウント", func(t *testing.T) {
 		before := readStoredRows(t, id)
@@ -318,6 +328,9 @@ func TestOIDCReauthentication(t *testing.T) {
 			t.Errorf("誤り = %v, want %v", got.Cause, errOIDCOtherAccount)
 		}
 		wantRows(t, id, before)
+	})
+	t.Run("違うアカウント/メールアドレスの設定", func(t *testing.T) {
+		wantFailedAt(t, finish(t, OIDCReauthenticationEmail, uuid.NewString()), "/user?reauthentication=failed")
 	})
 	t.Run("始めたブラウザではない", func(t *testing.T) {
 		start, err := s.StartOIDCReauthentication(t.Context(), id, "google", OIDCReauthenticationPasskey, testCallbackURI)

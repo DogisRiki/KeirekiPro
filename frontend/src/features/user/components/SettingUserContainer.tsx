@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { Box, Tab, Tabs } from "@mui/material";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { Dialog } from "@/components/ui";
@@ -6,27 +7,40 @@ import { passkeyMessage } from "@/config/messages";
 import { paths } from "@/config/paths";
 import type { ReauthenticationPurpose } from "@/features/user";
 import {
-    createUserSettingMessages,
-    isPasskeyRemovable,
-    isProviderRemovable,
-    isTwoFactorDisabled,
+    LoginSettings,
+    NoticeSettings,
     PasskeyRegistrationDialog,
     PROFILE_IMAGE_TYPES,
+    ProfileSettings,
     ReauthenticationDialog,
-    SettingUserForm,
     useDeletePasskey,
     useDeleteUser,
     useReauthenticationGate,
     useRemoveAuthProvider,
     useUpdateUserInfo,
 } from "@/features/user";
-import { useGetUserInfo, useRegisterPasskey } from "@/hooks";
+import { useGetUserInfo, useNavigationBlocker, useRegisterPasskey } from "@/hooks";
 import { isPasskeySupported } from "@/lib/webauthn";
 import { useErrorMessageStore, useUserAuthStore } from "@/stores";
 import type { Passkey } from "@/types";
 import { isReauthenticationRequired } from "@/utils";
 
 const MAX_FILE_SIZE = 1024 * 1024;
+
+const TABS = [
+    { value: "profile", label: "プロフィール", path: paths.user },
+    { value: "login", label: "ログイン方法", path: paths.userSettings.login },
+    { value: "notice", label: "お知らせと退会", path: paths.userSettings.notice },
+] as const;
+
+const TAB_PANEL_ID = "user-setting-tabpanel";
+
+const getTabId = (value: string): string => `user-setting-tab-${value}`;
+
+interface SelectedImage {
+    file: File;
+    previewUrl: string;
+}
 
 export const SettingUserContainer = () => {
     const { user, setLogin } = useUserAuthStore();
@@ -36,16 +50,14 @@ export const SettingUserContainer = () => {
     // 連携先のアカウントでの本人確認から戻ったときの結果
     const reauthenticationResult = searchParams.get("reauthentication");
 
-    const [username, setUsername] = useState(user?.username ?? "");
-    const [profileImageFile, setProfileImageFile] = useState<File | null>(null);
-    // 選んだ画像のプレビュー。選んでいないときは今の画像を出す
-    const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-    // 利用者が触ったスイッチの値。触っていないときは、サーバーから届いた最新の設定を出す
-    const [twoFactorInput, setTwoFactorInput] = useState<boolean | null>(null);
-    const twoFactor = twoFactorInput ?? user?.twoFactorAuthEnabled ?? false;
-    // 受信の設定のスイッチも、触っていないときはサーバーから届いた最新の設定を出す
-    const [adminMailOptInInput, setAdminMailOptInInput] = useState<boolean | null>(null);
-    const adminMailOptIn = adminMailOptInInput ?? user?.adminMailOptIn ?? true;
+    const currentTab = TABS.find(({ value }) => value === searchParams.get("tab")) ?? TABS[0];
+    const tabPanelRef = useRef<HTMLDivElement>(null);
+
+    // 触っていないときは null にし、サーバーから届いた最新の値を出す
+    const [usernameInput, setUsernameInput] = useState<string | null>(null);
+    const [selectedImage, setSelectedImage] = useState<SelectedImage | null>(null);
+    const isUsernameChanged = usernameInput !== null && usernameInput !== user?.username;
+    const { dialogProps } = useNavigationBlocker(isUsernameChanged || selectedImage !== null);
 
     const gate = useReauthenticationGate(reauthenticationResult === "passkey");
     const [purpose, setPurpose] = useState<ReauthenticationPurpose>("passkey");
@@ -53,7 +65,10 @@ export const SettingUserContainer = () => {
     const [removingPasskey, setRemovingPasskey] = useState<Passkey | null>(null);
 
     const { data, isSuccess } = useGetUserInfo();
-    const updateMutation = useUpdateUserInfo();
+    // 後の操作が前の操作の結果を消さないように、送る部品を設定ごとに分ける
+    const saveMutation = useUpdateUserInfo();
+    const twoFactorMutation = useUpdateUserInfo();
+    const adminMailMutation = useUpdateUserInfo();
     const removeProviderMutation = useRemoveAuthProvider();
     const deleteUserMutation = useDeleteUser();
     const registerPasskeyMutation = useRegisterPasskey();
@@ -66,8 +81,8 @@ export const SettingUserContainer = () => {
             reauthenticationResult === "failed"
                 ? { errorResponse: { message: passkeyMessage.reauthenticationFailed, errors: {} } }
                 : undefined;
-        navigate(paths.user, { replace: true, state });
-    }, [reauthenticationResult, navigate]);
+        navigate(currentTab.path, { replace: true, state });
+    }, [reauthenticationResult, navigate, currentTab.path]);
 
     useEffect(() => {
         if (isSuccess && data) {
@@ -77,9 +92,18 @@ export const SettingUserContainer = () => {
 
     // 画像を選び直したときと画面を離れるときに、前のプレビューをブラウザのメモリから外す
     useEffect(() => {
-        if (!previewUrl) return;
-        return () => URL.revokeObjectURL(previewUrl);
-    }, [previewUrl]);
+        if (!selectedImage) return;
+        return () => URL.revokeObjectURL(selectedImage.previewUrl);
+    }, [selectedImage]);
+
+    // 種類の切り替えで「戻る」の行き先を増やさないように、履歴を置き換える
+    const openTab = (path: string) => navigate(path, { replace: true });
+
+    const handleMoveToProfile = () => {
+        openTab(paths.user);
+        // 押したリンクは画面から消えるので、キーボードの操作の続きを新しい中身から始められるようにする
+        tabPanelRef.current?.focus();
+    };
 
     const handleProfileImageChange = (file: File | null) => {
         if (!file) return;
@@ -100,20 +124,24 @@ export const SettingUserContainer = () => {
             return;
         }
 
-        setProfileImageFile(file);
-        setPreviewUrl(URL.createObjectURL(file));
+        setSelectedImage({ file, previewUrl: URL.createObjectURL(file) });
     };
 
-    const handleSave = useCallback(() => {
-        if (!user) return;
-
-        updateMutation.mutate({
-            username: username !== user.username ? username : undefined,
-            profileImage: profileImageFile ?? undefined,
-            twoFactorAuthEnabled: user.hasPassword && twoFactor !== user.twoFactorAuthEnabled ? twoFactor : undefined,
-            adminMailOptIn: adminMailOptIn !== user.adminMailOptIn ? adminMailOptIn : undefined,
-        });
-    }, [username, profileImageFile, twoFactor, adminMailOptIn, user, updateMutation]);
+    const handleSave = () => {
+        saveMutation.mutate(
+            {
+                username: isUsernameChanged ? usernameInput : undefined,
+                profileImage: selectedImage?.file,
+            },
+            {
+                // 答えを待つ間に変えた内容は、保存していない変更として残す
+                onSuccess: () => {
+                    setUsernameInput((current) => (current === usernameInput ? null : current));
+                    setSelectedImage((current) => (current === selectedImage ? null : current));
+                },
+            },
+        );
+    };
 
     const handleDelete = () => {
         deleteUserMutation.mutate();
@@ -145,41 +173,101 @@ export const SettingUserContainer = () => {
 
     if (!user) return <></>;
 
+    // 答えを待つ間だけ押したあとの向きを出すので、失敗すると元の向きに戻る
+    const pendingTwoFactor = twoFactorMutation.isPending ? twoFactorMutation.variables : undefined;
+    const pendingAdminMail = adminMailMutation.isPending ? adminMailMutation.variables : undefined;
+
+    const loading = [
+        saveMutation,
+        twoFactorMutation,
+        adminMailMutation,
+        removeProviderMutation,
+        deleteUserMutation,
+        registerPasskeyMutation,
+        deletePasskeyMutation,
+    ].some(({ isPending }) => isPending);
+
     return (
         <>
-            <SettingUserForm
-                email={user.email}
-                emailVerified={user.emailVerified}
-                pendingEmail={user.pendingEmail}
-                username={username}
-                onUsernameChange={setUsername}
-                profileImageUrl={previewUrl ?? user.profileImage}
-                onProfileImageChange={handleProfileImageChange}
-                showTwoFactor={user.hasPassword}
-                twoFactorEnabled={twoFactor}
-                twoFactorDisabled={isTwoFactorDisabled(user)}
-                onToggleTwoFactor={setTwoFactorInput}
-                adminMailOptIn={adminMailOptIn}
-                onToggleAdminMailOptIn={setAdminMailOptInInput}
-                onSetEmail={() => askAndRun("email", () => navigate(paths.email.set))}
-                passkeys={user.passkeys}
-                passkeySupported={isPasskeySupported()}
-                canRemovePasskey={isPasskeyRemovable(user)}
-                onAddPasskey={() => askAndRun("passkey", registerPasskey)}
-                onRemovePasskey={setRemovingPasskey}
-                authProviders={user.authProviders}
-                canRemoveProvider={isProviderRemovable(user)}
-                onRemoveProvider={(p) => removeProviderMutation.mutate(p)}
-                messages={createUserSettingMessages(user)}
-                onSave={handleSave}
-                onDelete={handleDelete}
-                loading={[
-                    updateMutation,
-                    removeProviderMutation,
-                    deleteUserMutation,
-                    registerPasskeyMutation,
-                    deletePasskeyMutation,
-                ].some(({ isPending }) => isPending)}
+            <Box
+                sx={{
+                    mt: 3,
+                    maxWidth: 720,
+                    mx: "auto",
+                    bgcolor: "background.paper",
+                    borderRadius: 2,
+                    boxShadow: 1,
+                }}
+            >
+                <Tabs
+                    value={currentTab.value}
+                    variant="fullWidth"
+                    aria-label="設定の種類"
+                    sx={{ borderBottom: 1, borderColor: "divider" }}
+                >
+                    {TABS.map(({ value, label, path }) => (
+                        <Tab
+                            key={value}
+                            value={value}
+                            label={label}
+                            id={getTabId(value)}
+                            aria-controls={TAB_PANEL_ID}
+                            onClick={() => openTab(path)}
+                            sx={{ textTransform: "none", px: 1 }}
+                        />
+                    ))}
+                </Tabs>
+                <Box
+                    ref={tabPanelRef}
+                    role="tabpanel"
+                    id={TAB_PANEL_ID}
+                    aria-labelledby={getTabId(currentTab.value)}
+                    tabIndex={-1}
+                    sx={{ outline: "none" }}
+                >
+                    {currentTab.value === "profile" && (
+                        <ProfileSettings
+                            user={user}
+                            username={usernameInput ?? user.username}
+                            onUsernameChange={setUsernameInput}
+                            profileImageUrl={selectedImage?.previewUrl ?? user.profileImage}
+                            onProfileImageChange={handleProfileImageChange}
+                            onSetEmail={() => askAndRun("email", () => navigate(paths.email.set))}
+                            onSave={handleSave}
+                            loading={loading}
+                        />
+                    )}
+                    {currentTab.value === "login" && (
+                        <LoginSettings
+                            user={user}
+                            twoFactorEnabled={pendingTwoFactor?.twoFactorAuthEnabled ?? user.twoFactorAuthEnabled}
+                            onToggleTwoFactor={(twoFactorAuthEnabled) =>
+                                twoFactorMutation.mutate({ twoFactorAuthEnabled })
+                            }
+                            passkeySupported={isPasskeySupported()}
+                            onAddPasskey={() => askAndRun("passkey", registerPasskey)}
+                            onRemovePasskey={setRemovingPasskey}
+                            removingProvider={removeProviderMutation.variables}
+                            onRemoveProvider={(provider) => removeProviderMutation.mutate(provider)}
+                            onMoveToProfile={handleMoveToProfile}
+                            loading={loading}
+                        />
+                    )}
+                    {currentTab.value === "notice" && (
+                        <NoticeSettings
+                            adminMailOptIn={pendingAdminMail?.adminMailOptIn ?? user.adminMailOptIn}
+                            onToggleAdminMailOptIn={(adminMailOptIn) => adminMailMutation.mutate({ adminMailOptIn })}
+                            onDelete={handleDelete}
+                        />
+                    )}
+                </Box>
+            </Box>
+            <Dialog
+                open={dialogProps.open}
+                variant="confirm"
+                title="このページを離れますか？"
+                description="保存されていない変更があります。このまま離れると、変更内容は失われます。"
+                onClose={dialogProps.onClose}
             />
             <PasskeyRegistrationDialog
                 open={registrationDialogOpen}

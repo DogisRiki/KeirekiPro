@@ -20,6 +20,7 @@ import type { Resume, SectionName } from "@/features/resume";
 import { BASIC_INFO_ENTRY_ID, RESUME_NOT_FOUND_MESSAGE, ResumeContainer, useResumeStore } from "@/features/resume";
 import type { ApiRequestInit } from "@/lib/apiClient";
 import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
+import { useUserAuthStore } from "@/stores";
 import { createApiResponse, createTestQueryClient, readRequests, resetStoresAndMocks } from "@/test";
 
 import { cloneResume, emptyTechStack } from "../../__tests__/resumeTestData";
@@ -78,10 +79,14 @@ const deferredFailure = () => {
 
 const renderContainer = () => {
     const queryClient = createTestQueryClient();
-    const router = createMemoryRouter([{ path: "/resume/:id", element: <ResumeContainer /> }], {
-        initialEntries: ["/resume/resume-1"],
-    });
-    return render(
+    const router = createMemoryRouter(
+        [
+            { path: "/resume/:id", element: <ResumeContainer /> },
+            { path: "/other", element: <div>other destination</div> },
+        ],
+        { initialEntries: ["/resume/resume-1"] },
+    );
+    const utils = render(
         <QueryClientProvider client={queryClient}>
             <ThemeProvider theme={lightTheme}>
                 <LocalizationProvider dateAdapter={AdapterDayjs}>
@@ -90,6 +95,7 @@ const renderContainer = () => {
             </ThemeProvider>
         </QueryClientProvider>,
     );
+    return { ...utils, router };
 };
 
 const renderLoaded = async () => {
@@ -163,6 +169,23 @@ describe("ResumeContainer", () => {
             expect(screen.getByRole("progressbar")).toBeInTheDocument();
             expect(screen.queryByText(/404/)).not.toBeInTheDocument();
             expect(screen.queryByRole("tab", { name: "基本" })).not.toBeInTheDocument();
+        });
+    });
+
+    describe("保存していない変更", () => {
+        it("保存していない変更があるときだけ、ほかの画面へ移る前に尋ねること", async () => {
+            useUserAuthStore.setState({ isAuthenticated: true });
+            const { router } = await renderLoaded();
+            act(() => store().addDirtyEntryId(BASIC_INFO_ENTRY_ID));
+
+            await act(() => router.navigate("/other"));
+            expect(screen.getByRole("dialog", { name: "このページを離れますか？" })).toBeInTheDocument();
+            expect(screen.queryByText("other destination")).not.toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole("button", { name: "いいえ" }));
+            act(() => store().removeDirtyEntryId(BASIC_INFO_ENTRY_ID));
+            await act(() => router.navigate("/other"));
+            expect(await screen.findByText("other destination")).toBeInTheDocument();
         });
     });
 

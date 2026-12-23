@@ -25,6 +25,7 @@ import {
     resetStoresAndMocks,
 } from "@/test";
 import type { User } from "@/types";
+import { takeReauthenticationPath } from "@/utils";
 
 const passwordUser: User = {
     id: "user-1",
@@ -160,6 +161,19 @@ describe("ReauthenticationDialog", () => {
             method: "POST",
             body: { provider: "github", purpose: "email" },
         });
+    });
+
+    it.each([
+        ["passkey", "/user?tab=login&reauthentication=failed"],
+        ["email", "/user?reauthentication=failed"],
+    ] as const)("%sのための確認でほかのアカウントの画面へ移る前に、始めた種類を残すこと", async (purpose, path) => {
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse({ authorizationUrl: `#${purpose}-return` }));
+        const { user } = renderDialog({ ...passwordUser, hasPassword: false }, purpose);
+
+        await user.click(screen.getByRole("button", { name: "Googleで確認" }));
+
+        await waitFor(() => expect(window.location.hash).toBe(`#${purpose}-return`));
+        expect(takeReauthenticationPath()).toBe(path);
     });
 
     it("「キャンセル」で閉じることを伝える", async () => {

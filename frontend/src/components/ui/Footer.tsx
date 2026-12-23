@@ -1,15 +1,20 @@
 import { Box, Typography } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { env } from "@/config/env";
 
 export const Footer = () => {
     const [isFixed, setIsFixed] = useState(true);
+    const footerRef = useRef<HTMLElement>(null);
 
     useEffect(() => {
         const checkScroll = () => {
+            const footer = footerRef.current;
+            if (!footer) return;
+            // 末尾に置いたフッターの高さを含めて測ると、中身が短くなっても、フッターの分だけスクロールが残って戻らない
+            const footerHeight = getComputedStyle(footer).position === "static" ? footer.offsetHeight : 0;
             // 少し余裕を持たせて判定（1pxの誤差を許容）
-            const hasScroll = document.documentElement.scrollHeight > window.innerHeight + 1;
+            const hasScroll = document.documentElement.scrollHeight - footerHeight > window.innerHeight + 1;
             setIsFixed(!hasScroll);
         };
 
@@ -48,6 +53,7 @@ export const Footer = () => {
     return (
         <Box
             component="footer"
+            ref={footerRef}
             sx={{
                 position: isFixed ? "fixed" : "static",
                 bottom: isFixed ? 0 : "auto",

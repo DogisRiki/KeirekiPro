@@ -9,7 +9,7 @@ import { useUserAuthStore } from "@/stores";
 import { isReauthenticationRequired } from "@/utils";
 
 /**
- * パスワードでログインした直後の案内。ログインから時間が経って本人確認が要るときは、本人確認のできるユーザー設定へ移す
+ * パスワードでログインした直後の案内。ログインから時間が経って本人確認が要るときは、本人確認のできるユーザー設定の「ログイン方法」へ移す
  */
 export const PasskeyInviteContainer = () => {
     const navigate = useNavigate();
@@ -26,7 +26,7 @@ export const PasskeyInviteContainer = () => {
                 registerMutation.mutate(undefined, {
                     onError: (error) => {
                         if (!isReauthenticationRequired(error)) return;
-                        navigate(paths.user, {
+                        navigate(paths.userSettings.login, {
                             replace: true,
                             state: { errorResponse: { message: passkeyMessage.reauthenticationRequired, errors: {} } },
                         });

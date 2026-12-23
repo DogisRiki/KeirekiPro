@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes, useLocation } from "react-router";
 import { vi } from "vitest";
 
@@ -12,13 +12,12 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 
 import { passkeyMessage } from "@/config/messages";
 import { paths } from "@/config/paths";
-import type { SettingMessages } from "@/features/user";
 import {
     ChangePasswordContainer,
     ChangePasswordForm,
+    ProfileSettings,
     SetEmailContainer,
     SettingUserContainer,
-    SettingUserForm,
 } from "@/features/user";
 import { ApiError, type ApiResponse, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
@@ -31,6 +30,7 @@ import {
     readRequest,
     registrationCredentialJson,
     removePasskeyMock,
+    renderWithDataRouter,
     renderWithProviders,
     resetStoresAndMocks,
 } from "@/test";
@@ -49,17 +49,6 @@ const baseUser: User = {
     pendingEmail: null,
     adminMailOptIn: true,
     passkeys: [],
-};
-
-const messages: SettingMessages = {
-    credentialStatus: {
-        label: "パスワード設定済み",
-        navigationMessage: "パスワードの変更はこちら",
-        isWarning: false,
-        linkTo: "changePassword",
-    },
-    providerMessage: null,
-    passkeyMessage: null,
 };
 
 // 表示を切り替えるボタンの名前(パスワードを表示)に当たらないように、欄の名前の全体と比べる
@@ -99,6 +88,27 @@ const firstSentRequest = () => {
     return request;
 };
 
+const renderSettings = (route: string = paths.user) =>
+    renderWithDataRouter(
+        [
+            {
+                path: paths.user,
+                element: (
+                    <>
+                        <NavigationErrorMessage />
+                        <SettingUserContainer />
+                    </>
+                ),
+            },
+            { path: paths.email.set, element: <div>set email destination</div> },
+            { path: paths.login, element: <div>login destination</div> },
+        ],
+        { route },
+    );
+
+const expectTabOpen = (name: string) =>
+    expect(screen.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+
 describe("user forms", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
@@ -114,25 +124,21 @@ describe("user forms", () => {
     });
 
     it("SettingUserContainerは保存後に更新後ユーザーをストアとsuccess通知へ反映すること", async () => {
-        const updatedUser = { ...baseUser, username: "updated-user", twoFactorAuthEnabled: true };
+        const updatedUser = { ...baseUser, username: "updated-user" };
         useUserAuthStore.getState().setLogin(baseUser);
         respondNext(createApiResponse(updatedUser));
 
-        const { user } = renderWithProviders(<SettingUserContainer />);
+        const { user } = renderSettings();
 
         const usernameInput = await screen.findByRole("textbox", { name: /ユーザー名/ });
         await user.clear(usernameInput);
         await user.type(usernameInput, "updated-user");
-        await user.click(screen.getByRole("switch", { name: /二段階認証/ }));
         await user.click(screen.getByRole("button", { name: "保存" }));
 
         await waitFor(() => expect(sentRequests()).toHaveLength(1));
         const request = firstSentRequest();
         expect(request).toMatchObject({ url: "/api/users/me", method: "PUT", accept: DEFAULT_ACCEPT });
-        expect([...(request.body as FormData).entries()]).toEqual([
-            ["username", "updated-user"],
-            ["twoFactorAuthEnabled", "true"],
-        ]);
+        expect([...(request.body as FormData).entries()]).toEqual([["username", "updated-user"]]);
         expect(useUserAuthStore.getState().user).toEqual(updatedUser);
         expect(useNotificationStore.getState()).toMatchObject({
             message: "ユーザー情報を更新しました。",
@@ -145,9 +151,9 @@ describe("user forms", () => {
         useUserAuthStore.getState().setLogin(baseUser);
         respondNext(createApiResponse(undefined, 204));
 
-        const { user } = renderWithProviders(<SettingUserContainer />);
+        const { user } = renderSettings(paths.userSettings.login);
 
-        await user.click(await screen.findByRole("button", { name: "解除する" }));
+        await user.click(screen.getByRole("button", { name: "Googleの連携を解除する" }));
 
         await waitFor(() =>
             expect(firstSentRequest()).toMatchObject({
@@ -163,17 +169,32 @@ describe("user forms", () => {
         });
     });
 
+    it.each([
+        ["Google", "GitHub", Node.DOCUMENT_POSITION_PRECEDING],
+        ["GitHub", "Google", Node.DOCUMENT_POSITION_FOLLOWING],
+    ])("SettingUserContainerは%sの解除を断られた理由を、その連携先の行に出すこと", async (label, other, position) => {
+        useUserAuthStore.getState().setLogin({ ...baseUser, authProviders: ["google", "github"] });
+        serverUser = { ...baseUser, authProviders: ["google", "github"] };
+        rejectNext(400, null);
+
+        const { user } = renderSettings(paths.userSettings.login);
+        await user.click(screen.getByRole("button", { name: `${label}の連携を解除する` }));
+        await waitFor(() => expect(sentRequests()).toHaveLength(1));
+        // 差し替えていない protectedFetch は、断られた理由を置き場に書いてから例外を投げる
+        act(() =>
+            useErrorMessageStore.setState({ message: null, errors: { authProviders: ["連携を解除できません。"] } }),
+        );
+
+        const error = await screen.findByText(/連携を解除できません。/);
+        expect(screen.getByText(label).compareDocumentPosition(error)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(screen.getByText(other).compareDocumentPosition(error)).toBe(position);
+    });
+
     it("SettingUserContainerは退会確認のcancelでは削除せずconfirmでログアウトしてログイン画面へ遷移すること", async () => {
         useUserAuthStore.getState().setLogin(baseUser);
         respondNext(createApiResponse(undefined, 204));
 
-        const { user } = renderWithProviders(
-            <Routes>
-                <Route path={paths.user} element={<SettingUserContainer />} />
-                <Route path={paths.login} element={<div>login destination</div>} />
-            </Routes>,
-            { route: paths.user },
-        );
+        const { user } = renderSettings(paths.userSettings.notice);
 
         await user.click(await screen.findByRole("button", { name: "退会" }));
         await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "いいえ" }));
@@ -188,89 +209,50 @@ describe("user forms", () => {
         expect(useUserAuthStore.getState().isAuthenticated).toBe(false);
     });
 
-    it("SettingUserFormはloading中に保存できずfield errorが表示されること", () => {
+    it("ProfileSettingsはloading中に保存できずfield errorが表示されること", () => {
         useErrorMessageStore.setState({
             message: null,
             errors: {
                 username: ["ユーザー名を入力してください。"],
-                authProviders: ["連携を解除できません。"],
+                email: ["メールアドレスを確認してください。"],
+                profileImage: ["画像を読み込めません。"],
             },
         });
 
         renderWithProviders(
-            <SettingUserForm
-                email="user@example.com"
-                emailVerified={true}
-                pendingEmail={null}
+            <ProfileSettings
+                user={baseUser}
                 username=""
                 onUsernameChange={vi.fn()}
                 profileImageUrl={null}
                 onProfileImageChange={vi.fn()}
-                showTwoFactor
-                twoFactorEnabled={false}
-                twoFactorDisabled={false}
-                onToggleTwoFactor={vi.fn()}
-                adminMailOptIn={true}
-                onToggleAdminMailOptIn={vi.fn()}
                 onSetEmail={vi.fn()}
-                passkeys={[]}
-                passkeySupported
-                canRemovePasskey={false}
-                onAddPasskey={vi.fn()}
-                onRemovePasskey={vi.fn()}
-                authProviders={[]}
-                canRemoveProvider={false}
-                onRemoveProvider={vi.fn()}
-                messages={messages}
                 onSave={vi.fn()}
-                onDelete={vi.fn()}
                 loading
             />,
         );
 
         expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
         expect(screen.getByText(/ユーザー名を入力してください。/)).toBeInTheDocument();
-        expect(screen.getByText(/連携を解除できません。/)).toBeInTheDocument();
+        expect(screen.getByText(/メールアドレスを確認してください。/)).toBeInTheDocument();
+        expect(screen.getByText(/画像を読み込めません。/)).toBeInTheDocument();
     });
 
-    it("SettingUserContainerは設定待ちのメールアドレスを確認待ちとして出し、確認済みなら出さないこと", async () => {
-        useUserAuthStore.getState().setLogin({ ...baseUser, pendingEmail: "new@example.com" });
-
-        const { unmount } = renderWithProviders(<SettingUserContainer />);
-
-        expect(await screen.findByText("確認待ちのメールアドレス: new@example.com")).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "確認のメールを送る" })).toBeInTheDocument();
-
-        unmount();
+    it("SettingUserContainerは、開いたあとにサーバーから届いた利用者の情報を出すこと", async () => {
         useUserAuthStore.getState().setLogin(baseUser);
-        renderWithProviders(<SettingUserContainer />);
+        serverUser = { ...baseUser, username: "latest-user", twoFactorAuthEnabled: true };
 
-        expect(await screen.findByRole("textbox", { name: /ユーザー名/ })).toBeInTheDocument();
-        expect(screen.queryByText(/確認待ちのメールアドレス/)).not.toBeInTheDocument();
-    });
+        const { user } = renderSettings();
 
-    it("SettingUserContainerはサーバーから届いた二段階認証の設定を出し、スイッチを触らずに保存したときは送らないこと", async () => {
-        const latestUser = { ...baseUser, twoFactorAuthEnabled: true };
-        useUserAuthStore.getState().setLogin(baseUser);
-        serverUser = latestUser;
-        respondNext(createApiResponse({ ...latestUser, username: "updated-user" }));
-
-        const { user } = renderWithProviders(<SettingUserContainer />);
-
-        await waitFor(() => expect(screen.getByRole("switch", { name: /二段階認証/ })).toBeChecked());
-        const usernameInput = screen.getByRole("textbox", { name: /ユーザー名/ });
-        await user.clear(usernameInput);
-        await user.type(usernameInput, "updated-user");
-        await user.click(screen.getByRole("button", { name: "保存" }));
-
-        await waitFor(() => expect(sentRequests()).toHaveLength(1));
-        expect([...(firstSentRequest().body as FormData).entries()]).toEqual([["username", "updated-user"]]);
+        await waitFor(() => expect(screen.getByRole("textbox", { name: /ユーザー名/ })).toHaveValue("latest-user"));
+        await user.click(screen.getByRole("tab", { name: "ログイン方法" }));
+        expect(screen.getByRole("switch", { name: "二段階認証" })).toBeChecked();
     });
 
     it("SettingUserContainerはJPEG、PNG、GIFのほかの画像を受け付けず、エラーを出すこと", async () => {
         useUserAuthStore.getState().setLogin(baseUser);
         const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview");
-        renderWithProviders(<SettingUserContainer />);
+        renderSettings();
         await screen.findByRole("textbox", { name: /ユーザー名/ });
 
         fireEvent.change(screen.getByDisplayValue(""), {
@@ -287,7 +269,7 @@ describe("user forms", () => {
         useUserAuthStore.getState().setLogin(baseUser);
         vi.spyOn(URL, "createObjectURL").mockReturnValueOnce("blob:first").mockReturnValueOnce("blob:second");
         const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
-        const { unmount } = renderWithProviders(<SettingUserContainer />);
+        const { unmount } = renderSettings();
         await screen.findByRole("textbox", { name: /ユーザー名/ });
         const choose = (name: string) =>
             fireEvent.change(screen.getByDisplayValue(""), {
@@ -450,23 +432,6 @@ describe("user forms", () => {
         };
         const passkeyUser: User = { ...baseUser, hasPassword: false, passkeys: [passkey] };
 
-        const renderSettings = (route: string = paths.user) =>
-            renderWithProviders(
-                <Routes>
-                    <Route
-                        path={paths.user}
-                        element={
-                            <>
-                                <NavigationErrorMessage />
-                                <SettingUserContainer />
-                            </>
-                        }
-                    />
-                    <Route path={paths.email.set} element={<div>set email destination</div>} />
-                </Routes>,
-                { route },
-            );
-
         const confirmWithPassword = async (user: ReturnType<typeof renderSettings>["user"]) => {
             const dialog = await screen.findByRole("dialog", { name: "本人確認" });
             await user.type(within(dialog).getByLabelText(PASSWORD_LABEL), "current-pass");
@@ -485,15 +450,15 @@ describe("user forms", () => {
             respondNext(createApiResponse(passkeyCreationOptions));
             respondNext(createApiResponse(undefined, 204));
 
-            const { user } = renderSettings();
-            expect(await screen.findByRole("switch", { name: /二段階認証/ })).toBeInTheDocument();
-            expect(screen.getByText("パスキーが未登録")).toBeInTheDocument();
-            await user.click(screen.getByRole("button", { name: "こちら" }));
+            const { user } = renderSettings(paths.userSettings.login);
+            expect(screen.getByRole("switch", { name: "二段階認証" })).toBeInTheDocument();
+            expect(screen.getByText("未登録")).toBeInTheDocument();
+            await user.click(screen.getByRole("button", { name: "パスキーを登録する" }));
             expect(sentRequests()).toEqual([]);
             serverUser = passkeyUser;
             await confirmWithPassword(user);
 
-            expect(await screen.findByText("パスキー登録済み")).toBeInTheDocument();
+            expect(await screen.findByText("1個登録済み")).toBeInTheDocument();
             expect(sentRequests()).toMatchObject([
                 {
                     url: "/api/users/me/reauthentication/password",
@@ -503,8 +468,8 @@ describe("user forms", () => {
                 { url: "/api/users/me/passkeys/options", method: "POST" },
                 { url: "/api/users/me/passkeys", method: "POST", body: registrationCredentialJson },
             ]);
-            expect(screen.queryByRole("switch", { name: /二段階認証/ })).not.toBeInTheDocument();
-            expect(screen.queryByRole("link", { name: "こちら" })).not.toBeInTheDocument();
+            expect(screen.queryByRole("switch", { name: "二段階認証" })).not.toBeInTheDocument();
+            expect(screen.queryByRole("link", { name: "パスワードを変更する" })).not.toBeInTheDocument();
             expect(useNotificationStore.getState()).toMatchObject({
                 message: passkeyMessage.registered,
                 type: "success",
@@ -518,7 +483,7 @@ describe("user forms", () => {
             respondNext(createApiResponse(undefined, 204));
             respondNext(createApiResponse(undefined, 204));
 
-            const { user } = renderSettings();
+            const { user } = renderSettings(paths.userSettings.login);
             const removeButton = await screen.findByRole("button", { name: "Windows Helloを削除する" });
             await user.click(removeButton);
             await user.click(
@@ -554,15 +519,15 @@ describe("user forms", () => {
             respondNext(createApiResponse(undefined, 204));
             rejectNext(403, { message: passkeyMessage.reauthenticationRequired, errors: {} });
 
-            const { user } = renderSettings();
-            await user.click(await screen.findByRole("button", { name: "こちら" }));
+            const { user } = renderSettings(paths.userSettings.login);
+            await user.click(screen.getByRole("button", { name: "パスキーを登録する" }));
             await confirmWithPassword(user);
 
             await waitFor(() =>
                 expect(useErrorMessageStore.getState().message).toBe(passkeyMessage.reauthenticationRequired),
             );
             await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-            await user.click(screen.getByRole("button", { name: "こちら" }));
+            await user.click(screen.getByRole("button", { name: "パスキーを登録する" }));
 
             expect(await screen.findByRole("dialog", { name: "本人確認" })).toBeInTheDocument();
         });
@@ -574,13 +539,14 @@ describe("user forms", () => {
             respondNext(createApiResponse(passkeyCreationOptions));
             respondNext(createApiResponse(undefined, 204));
 
-            const { user } = renderSettings(`${paths.user}?reauthentication=passkey`);
+            const { user, router } = renderSettings(`${paths.userSettings.login}&reauthentication=passkey`);
             const dialog = await screen.findByRole("dialog", { name: "パスキーの登録" });
+            expect(router.state.location.search).toBe("?tab=login");
             expect(sentRequests()).toEqual([]);
             serverUser = passkeyUser;
             await user.click(within(dialog).getByRole("button", { name: "パスキーを登録" }));
 
-            expect(await screen.findByText("パスキー登録済み")).toBeInTheDocument();
+            expect(await screen.findByText("1個登録済み")).toBeInTheDocument();
             expect(sentRequests().map(({ url }) => url)).toEqual([
                 "/api/users/me/passkeys/options",
                 "/api/users/me/passkeys",
@@ -594,28 +560,35 @@ describe("user forms", () => {
             respondNext(createApiResponse(passkeyCreationOptions));
             respondNext(createApiResponse(undefined, 204));
 
-            const { user } = renderSettings(`${paths.user}?reauthentication=passkey`);
+            const { user } = renderSettings(`${paths.userSettings.login}&reauthentication=passkey`);
             const dialog = await screen.findByRole("dialog", { name: "パスキーの登録" });
             await user.click(within(dialog).getByRole("button", { name: "キャンセル" }));
             await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
             serverUser = passkeyUser;
-            await user.click(screen.getByRole("button", { name: "こちら" }));
+            await user.click(screen.getByRole("button", { name: "パスキーを登録する" }));
 
-            expect(await screen.findByText("パスキー登録済み")).toBeInTheDocument();
+            expect(await screen.findByText("1個登録済み")).toBeInTheDocument();
             expect(sentRequests().map(({ url }) => url)).toEqual([
                 "/api/users/me/passkeys/options",
                 "/api/users/me/passkeys",
             ]);
         });
 
-        it("連携先での本人確認に失敗して戻ったら、失敗を伝え、登録の画面を出さないこと", async () => {
-            useUserAuthStore.getState().setLogin(baseUser);
+        it.each([
+            ["パスキーの操作", `${paths.userSettings.login}&reauthentication=failed`, "ログイン方法"],
+            ["メールアドレスの設定", `${paths.user}?reauthentication=failed`, "プロフィール"],
+        ])(
+            "%sのための連携先での本人確認に失敗して戻ったら、失敗を伝え、操作を始めた種類を出すこと",
+            async (_, route, tabName) => {
+                useUserAuthStore.getState().setLogin(baseUser);
 
-            renderSettings(`${paths.user}?reauthentication=failed`);
+                renderSettings(route);
 
-            expect(await screen.findByText(passkeyMessage.reauthenticationFailed)).toBeInTheDocument();
-            expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-        });
+                expect(await screen.findByText(passkeyMessage.reauthenticationFailed)).toBeInTheDocument();
+                expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+                expectTabOpen(tabName);
+            },
+        );
 
         it("メールアドレスの設定のための本人確認から戻ったら、メールアドレスの設定の画面へ移すこと", async () => {
             useUserAuthStore.getState().setLogin({ ...baseUser, email: null, hasPassword: false });
@@ -633,8 +606,7 @@ describe("user forms", () => {
             respondNext(createApiResponse(undefined, 204));
 
             const { user } = renderSettings();
-            const [setEmailButton] = await screen.findAllByRole("button", { name: "こちら" });
-            await user.click(setEmailButton);
+            await user.click(screen.getByRole("button", { name: "メールアドレスを設定する" }));
             await user.click(await screen.findByRole("button", { name: "パスキーで確認" }));
 
             expect(await screen.findByText("set email destination")).toBeInTheDocument();

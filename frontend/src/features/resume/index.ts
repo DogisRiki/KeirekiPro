@@ -59,7 +59,6 @@ export * from "@/features/resume/hooks/useDeleteResume";
 export * from "@/features/resume/hooks/useExportResume";
 export * from "@/features/resume/hooks/useGetResumeInfo";
 export * from "@/features/resume/hooks/useGetResumeList";
-export * from "@/features/resume/hooks/useNavigationBlocker";
 export * from "@/features/resume/hooks/useRestoreResume";
 export * from "@/features/resume/hooks/useResumePdfPreview";
 export * from "@/features/resume/hooks/useSnsPlatformList";

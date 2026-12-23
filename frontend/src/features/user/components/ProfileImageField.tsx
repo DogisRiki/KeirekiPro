@@ -28,15 +28,15 @@ export const ProfileImageField = ({ currentImage, onChange }: ProfileImageFieldP
             <Avatar
                 src={!imgError ? (currentImage ?? undefined) : undefined}
                 alt="プロフィール画像"
-                sx={{ width: 120, height: 120 }}
+                sx={{ width: 96, height: 96 }}
                 onError={() => setImgError(true)}
             />
             <IconButton
                 color="primary"
                 sx={{
                     position: "absolute",
-                    right: -10,
-                    bottom: -10,
+                    right: -12,
+                    bottom: -8,
                     bgcolor: "background.paper",
                     boxShadow: 1,
                     "&:hover": { bgcolor: "background.paper" },

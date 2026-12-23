@@ -119,7 +119,12 @@ func (s *Service) handleOIDCReauthentication(
 	if err := s.removeOIDCSession(ctx, *state); err != nil {
 		cause = errors.Join(err, cause)
 	}
-	location := s.deps.App.FrontendBaseURL + "/user?reauthentication="
+	location := s.deps.App.FrontendBaseURL + "/user?"
+	// パスキーの操作の続きは、ユーザー設定の「ログイン方法」で行う。メールアドレスの設定の続きは、最初に出る「プロフィール」から始まる
+	if r.Purpose == OIDCReauthenticationPasskey {
+		location += "tab=login&"
+	}
+	location += "reauthentication="
 	if cause != nil {
 		return OIDCCallbackResult{Location: location + "failed", Cause: cause}
 	}

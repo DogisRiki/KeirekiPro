@@ -731,7 +731,7 @@ func TestDispatcher_Send(t *testing.T) {
 			rowID  uuid.UUID
 			suffix string
 		}{
-			{"重要でない送信", normalRow, "\n\n----------------------------------------\nお知らせメールの受信は、ユーザー設定から停止できます。\nhttps://front.example/user\n"},
+			{"重要でない送信", normalRow, "\n\n----------------------------------------\nお知らせメールの受信は、ユーザー設定から停止できます。\nhttps://front.example/user?tab=notice\n"},
 			{"重要な送信", importantRow, "\n\n----------------------------------------\nこのメールは重要なお知らせのため、メールの受信設定にかかわらずお送りしています。\n"},
 		} {
 			got := sentTo(mailer.Sent(), c.rowID)

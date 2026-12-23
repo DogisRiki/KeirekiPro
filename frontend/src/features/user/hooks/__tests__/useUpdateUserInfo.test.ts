@@ -16,6 +16,21 @@ import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/
 import { createApiResponse, createQueryWrapper, mutateHook, readRequest, resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
 
+const emptyUserInfo: UserInfoResponse = {
+    id: "123",
+    email: null,
+    username: "test-user",
+    profileImage: null,
+    twoFactorAuthEnabled: false,
+    hasPassword: false,
+    authProviders: [],
+    roles: ["USER"],
+    emailVerified: false,
+    pendingEmail: null,
+    adminMailOptIn: true,
+    passkeys: [],
+};
+
 describe("useUpdateUserInfo", () => {
     const wrapper = createQueryWrapper();
 
@@ -109,5 +124,19 @@ describe("useUpdateUserInfo", () => {
             passkeys: [],
         };
         expect(useUserAuthStore.getState().updateUserInfo).toHaveBeenCalledWith(expected);
+    });
+
+    it.each<[UpdateUserInfoRequest, string]>([
+        [{ twoFactorAuthEnabled: true }, "二段階認証を有効にしました。"],
+        [{ twoFactorAuthEnabled: false }, "二段階認証を無効にしました。"],
+        [{ adminMailOptIn: true }, "お知らせメールの受信を有効にしました。"],
+        [{ adminMailOptIn: false }, "お知らせメールの受信を無効にしました。"],
+    ])("%o を送ったときは「%s」と知らせること", async (payload, message) => {
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(emptyUserInfo));
+        const { result } = renderHook(() => useUpdateUserInfo(), { wrapper });
+
+        mutateHook(result, payload);
+
+        await waitFor(() => expect(useNotificationStore.getState()).toMatchObject({ message, type: "success" }));
     });
 });

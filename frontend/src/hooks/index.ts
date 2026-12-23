@@ -4,6 +4,7 @@ export * from "@/hooks/useGetUserInfo";
 export * from "@/hooks/useGoogleAnalytics";
 export * from "@/hooks/useGoBack";
 export * from "@/hooks/useLogout";
+export * from "@/hooks/useNavigationBlocker";
 export * from "@/hooks/useNavigationErrors";
 export * from "@/hooks/useRegisterPasskey";
 export * from "@/hooks/useScrollToFirstError";

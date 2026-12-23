@@ -6,6 +6,7 @@ import { ApiError, isAbortError, isApiError, protectedFetch, publicFetch } from 
 import { useErrorMessageStore, useNotificationStore, useUserAuthStore } from "@/stores";
 import { resetStoresAndMocks } from "@/test";
 import type { User } from "@/types";
+import { takeLoginReturnPath } from "@/utils";
 
 const API_URL = "http://localhost:8080/api";
 const REFRESH_URL = `${API_URL}/auth/token/refresh`;
@@ -398,6 +399,20 @@ describe("apiClient", () => {
 
             const urls = calls.map((call) => call.url);
             expect(urls.indexOf(`${API_URL}/certifications`)).toBeGreaterThan(urls.indexOf(REFRESH_URL));
+        });
+
+        it.each([
+            ["/user?tab=notice", "/user?tab=notice"],
+            ["/resume/list", null],
+        ])("%s で取り直せなければ、ログインのあとに開く画面として %s を残す", async (current, returned) => {
+            window.history.replaceState(null, "", current);
+            routeFetch(() => jsonResponse({}, 401));
+
+            await protectedFetch("/api/users/me", { method: "GET" }).catch(() => undefined);
+
+            expect(replace).toHaveBeenCalledWith(paths.login);
+            expect(takeLoginReturnPath()).toBe(returned);
+            window.history.replaceState(null, "", "/");
         });
 
         it("取り直せなければ知らせを残してログインの画面に移る", async () => {
