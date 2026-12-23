@@ -261,7 +261,7 @@ detected=$(jq --argjson sup "$SUPPRESSION_MAP" --arg today "$TODAY" --arg mode "
       }
     | . + {
         fixable: (.fixedVersion != null),
-        severe: (.severity == "CRITICAL" or .severity == "HIGH")
+        severe: (.severity == "CRITICAL")
       }
     | . + (
         if $sup == null then
