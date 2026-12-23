@@ -346,7 +346,7 @@ auto-mergeは、PRが作られると仕組み(ワークフロー)が予約する
 Claude は、手順3のコミットのあと、push の前に、次の順に行う。
 
 1. **材料をそろえる**: Claude は、scratchpad に、次の4つのファイルをそろえる。
-   - `acceptance-criteria.md`: `/start` の「合格の条件をそろえる」で書いた、合格の条件の一覧。ファイルが無いときと、1行目の Issue の番号が今の Issue と違うときは、Claude は、同じ節の決まりでここで書き直す。前に出荷した別の Issue の条件で判定しないためである
+   - `acceptance-criteria.md`: `/start` の「合格の条件をそろえる」で書いた、合格の条件の一覧。ファイルが無いときと、1行目の Issue の番号が今の Issue と違うときは、Claude は、同じ節の決まりでここで書き直す。前に出荷した別の Issue の条件で判定しないためである。着手の報告に条件を書いていれば、その条件をそのまま使う。できあがった実装に合わせて条件を変えないためである
    - `acceptance-issue.md`: `gh issue view <N> --json title,body --jq '.title + "\n\n" + .body'` の出力。Claude は、本文を書き換えない
    - `acceptance.diff`: `git fetch origin main` のあとの、`git diff origin/main...HEAD` の出力
    - `acceptance-checks.md`: 合格の条件を確かめるために打ったコマンドと、その出力。品質チェックの結果と、実際に動かした確かめの両方を書く。Claude は、出力を写し、「合格した」のような自分の判定を書かない。審査役が、実装した Claude の判定に引きずられないようにするためである
