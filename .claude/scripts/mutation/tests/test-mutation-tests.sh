@@ -91,12 +91,18 @@ fake_vitest() {
     cat <<'EOF'
 #!/usr/bin/env node
 const fs = require("fs");
+const path = require("path");
 const args = process.argv.slice(2);
 const file = args.find((a) => a.startsWith("src/"));
 const pattern = new RegExp(args[args.indexOf("-t") + 1]);
 const rows = fs.readFileSync(file, "utf8").trim().split("\n").map((l) => l.split("|"));
 const assertionResults = rows.map(([name, source, text]) => {
     const code = fs.readFileSync(source, "utf8");
+    // 終わらないテスト。GH/slow があれば、そのあとは書き換える前のコードでも終わらない
+    if (pattern.test(name) && (code.includes("HANG") || fs.existsSync(path.join(process.env.GH, "hung")))) {
+        if (fs.existsSync(path.join(process.env.GH, "slow"))) fs.writeFileSync(path.join(process.env.GH, "hung"), "");
+        for (;;);
+    }
     const status = !pattern.test(name) ? "skipped" : code.includes(text) ? "passed" : "failed";
     return { ancestorTitles: name.split(" > ").slice(0, -1), title: name.split(" > ").pop(), status, failureMessages: status === "failed" ? ["AssertionError: x"] : [], broken: code.includes("BROKEN") };
 });
@@ -144,7 +150,7 @@ past() {
         const fs = require("fs");
         const f = process.env.GH + "/comments";
         const list = JSON.parse(fs.readFileSync(f, "utf8"));
-        const r = { week: Number(process.argv[1]), pc: "aaaaaaaaaaaa", ...JSON.parse(process.argv[2]) };
+        const r = { week: Number(process.argv[1]), folder: "aaaaaaaaaaaa", ...JSON.parse(process.argv[2]) };
         list.push({ id: 100 + list.length, author_association: process.argv[3] || "OWNER", body: "<!-- keirekipro-mutation-tests-record:v1 " + JSON.stringify(r) + " -->\n" });
         fs.writeFileSync(f, JSON.stringify(list));
         fs.writeFileSync(process.env.GH + "/issues", JSON.stringify([{ number: 77, author_association: "OWNER", state: "closed", locked: true }]));
@@ -189,6 +195,12 @@ useEffect(() => { start(); }, []);
 throw new Error("API_URL is required");
 navigate({ path: "/top" }, { replace: true });
 const message = "保存しました";
+<Box sx={!last ? { mb: 4 } : undefined} />;
+<Box sx={mergeSx({ position: "absolute", mt: `${n}px` }, { p: wide ? 1 : 2 })} />;
+<Button variant={busy ? "outlined" : "contained"} onClick={() => send({ id: 1 })} />;
+<Field helperText={failed ? "Required" : ""} />;
+const mergeSx = (base, sx) => { if (!sx) return base; return { ...base, ...sx }; };
+const after = { id: 2 };
 EOF
     commit 2026-12-01T00:00:00Z
     report 1 <<'EOF'
@@ -211,12 +223,22 @@ src/View.tsx|StringLiteral|"保存しました"|""
 src/View.tsx|CallExpression|start();|;
 src/View.tsx|ObjectLiteral|{ path: "/top" }|{}
 src/View.tsx|ObjectLiteral|{ replace: true }|{}
+src/View.tsx|BooleanLiteral|!last|last
+src/View.tsx|ObjectLiteral|{ mb: 4 }|{}
+src/View.tsx|ObjectLiteral|{ position: "absolute", mt: `${n}px` }|{}
+src/View.tsx|ConditionalExpression|wide|true
+src/View.tsx|StringLiteral|"contained"|""
+src/View.tsx|ObjectLiteral|{ id: 1 }|{}
+src/View.tsx|ConditionalExpression|failed|true
+src/View.tsx|StringLiteral|"Required"|""
+src/View.tsx|ObjectLiteral|{ ...base, ...sx }|{}
+src/View.tsx|ObjectLiteral|{ id: 2 }|{}
 EOF
     measured 5
     run pick
     expect_eq "成功する" "$RC" 0
-    expect_eq "動きの書き換えだけが残る" "$(places)" "src/View.tsx:7 src/View.tsx:11"
-    expect_eq "同じ行の書き換えは1つの箇所にまとめる" "$(picked 'd.spots[1].mutants.length')" 2
+    expect_eq "動きの書き換えだけが残る" "$(places)" "src/View.tsx:7 src/View.tsx:16 src/View.tsx:11 src/View.tsx:15 src/View.tsx:18"
+    expect_eq "同じ行の書き換えは1つの箇所にまとめる" "$(picked 'd.spots.find((s) => s.line === 11).mutants.length')" 2
 fi
 
 if want "選ぶ順と数の上限"; then
@@ -249,6 +271,17 @@ EOF
     if grep -q 'many\|mix' <<<"$hidden"; then ng "選ばなかった箇所を GitHub に書かない($hidden)"; else ok "選ばなかった箇所を GitHub に書かない"; fi
 fi
 
+if want "ログインとユーザー設定のコードを見分ける"; then
+    printf 'export const a = !x;\nexport const b = !y;\n' | tee >(put src/features/resume/hooks/useUser.ts) >(put src/lib/saveFile.ts) >/dev/null
+    for f in lib/webauthn utils/passkeyUtils utils/returnPath routes/AdminGuard stores/userAuthStore lib/apiClient; do echo 'export const a = !x;' | put "src/$f.ts"; done
+    commit 2026-12-01T00:00:00Z
+    (cd frontend && find src -name '*.ts' | while read -r f; do echo "$f|BooleanLiteral|!x|x"; done; echo 'src/lib/saveFile.ts|BooleanLiteral|!y|y') | report 1
+    measured 5
+    run pick
+    expect_eq "features の外のログインのコードを、残りより先に選ぶ" "$(picked 'd.spots.map((s) => s.layer + ":" + s.file.split("/").pop()).join(" ")')" \
+        "login-and-user:apiClient.ts login-and-user:webauthn.ts login-and-user:AdminGuard.ts login-and-user:userAuthStore.ts login-and-user:passkeyUtils.ts login-and-user:returnPath.ts rest:saveFile.ts rest:saveFile.ts rest:useUser.ts"
+fi
+
 if want "測ったあとに変わったファイルの位置を直す"; then
     printf 'export const a = !x;\nexport const b = !y;\nexport const c = !z;\n' | put src/a.ts
     commit 2026-12-01T00:00:00Z
@@ -267,7 +300,7 @@ if want "調べた箇所を選び直さない"; then
     # 上に行が増えても、同じ箇所とみなす
     printf '// added\nexport const a = x > 1 && y;\nexport const b = !z;\n' | put src/a.ts
     run pick
-    expect_eq "途中の週は、同じ PC が続きから始められる" "$RC" 0
+    expect_eq "途中の週は、同じ作業フォルダが続きから始められる" "$RC" 0
     expect_eq "関係者の記録にある箇所だけを外す" "$(picked 'd.spots.map((s) => s.id).join()')" "$ID2"
 fi
 
@@ -277,10 +310,18 @@ if want "週に1回だけ進める"; then
     expect_eq "始めたことを記録する" "$(record 'd.week')" "$WEEK"
     saved=$(cat "$GH/comments")
 
-    printf '[{"number":9,"body":"<!-- keirekipro-mutation-tests:v1 {\\"week\\":%s} -->"}]' "$WEEK" >"$GH/prs"
+    g worktree add -q "$WORK/$RAN/second" HEAD
+    (cd "$WORK/$RAN/second" && perl .claude/scripts/mutation/mutation-tests.pl pick >"$WORK/out2" 2>&1)
+    expect_eq "同じ PC の別の作業フォルダは進めない" "$?" 2
+
+    # 前の週に選んだ箇所の PR が、週が変わったあとに作られた場面
+    printf '[{"number":9,"createdAt":"2026-12-26T00:00:00Z","headRefName":"late"}]' >"$GH/prs"
     run pick
     expect_eq "今週の PR があれば進めない" "$RC" 2
     has "PR の番号を示す" "#9" "$ERR"
+    printf '[{"number":9,"createdAt":"2026-12-25T23:59:59Z","headRefName":"late"}]' >"$GH/prs"
+    run pick
+    expect_eq "前の週に作られた PR は数えない" "$RC" 0
     printf '[]' >"$GH/prs"
 
     printf '[]' >"$GH/comments"
@@ -299,9 +340,9 @@ if want "週に1回だけ進める"; then
     expect_eq "新しい測定が無ければ進めない" "$RC" 2
 
     printf '[]' >"$GH/comments"
-    printf '<!-- keirekipro-mutation-tests-record:v1 {"week":%s,"pc":"bbbbbbbbbbbb"} -->' "$WEEK" >"$GH/race"
+    printf '<!-- keirekipro-mutation-tests-record:v1 {"week":%s,"folder":"bbbbbbbbbbbb"} -->' "$WEEK" >"$GH/race"
     run pick
-    expect_eq "同時に始めたときは、先に書いた PC だけが進む" "$RC" 2
+    expect_eq "同時に始めたときは、先に書いた作業フォルダだけが進む" "$RC" 2
     rm "$GH/race"
 
     printf '[]' >"$GH/runs"
@@ -339,6 +380,15 @@ if want "足したテストが書き換えで失敗することを確かめる";
     node -e 'const f=process.argv[1];const d=JSON.parse(fs.readFileSync(f));d.spots[1].mutants[0].replacement="BROKEN";fs.writeFileSync(f,JSON.stringify(d))' "$W/picked.json"
     run check
     has "読み込めずに落ちたテストは認めない" "テストのファイルを読み込めない" "$ERR"
+
+    node -e 'const f=process.argv[1];const d=JSON.parse(fs.readFileSync(f));d.spots[1].mutants[0].replacement="HANG";fs.writeFileSync(f,JSON.stringify(d))' "$W/picked.json"
+    export KP_MUTATION_TEST_TIMEOUT_MS=3000
+    run check
+    expect_eq "書き換えると終わらなくなれば、気づいたとみなす" "$RC $ERR" "0 "
+    touch "$GH/slow"
+    run check
+    has "書き換える前のコードでも終わらなければ、認めない" "書き換える前のコードでも通らない" "$ERR"
+    unset KP_MUTATION_TEST_TIMEOUT_MS
 fi
 
 if want "結果の一覧の誤りを見つける"; then
@@ -388,6 +438,12 @@ if want "PR の本文と記録を書く"; then
     run check
     run body --out "$WORK/body.md"
     expect_eq "確かめたあとは作る" "$RC" 0
+    printf '[{"number":9,"createdAt":"2026-12-27T00:00:00Z","headRefName":"other"}]' >"$GH/prs"
+    run body --out "$WORK/body.md"
+    expect_eq "選んだあとに、ほかのブランチの PR が作られていれば作らない" "$RC" 2
+    printf '[{"number":9,"createdAt":"2026-12-27T00:00:00Z","headRefName":"main"}]' >"$GH/prs"
+    run body --out "$WORK/body.md"
+    expect_eq "このブランチの PR の本文は作り直せる" "$RC" 0
     # shellcheck disable=SC2016 # バッククォートは Markdown の文字である
     has "足したテストの表" '| `src/a.ts:1` | EqualityOperator | a > 1を超える |' "$(cat "$WORK/body.md")"
     # shellcheck disable=SC2016 # バッククォートは Markdown の文字である

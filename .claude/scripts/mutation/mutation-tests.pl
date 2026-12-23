@@ -4,13 +4,14 @@
 #
 # 使い方: perl .claude/scripts/mutation/mutation-tests.pl <サブコマンド> [引数]
 #   pick
-#     今週の分をこの PC が受け持つことを GitHub の記録に書き、main の最新の全体の測定から、テストを足す箇所を選ぶ。
-#     選んだ箇所を <作業の場所>/picked.json に書く
+#     今週の分をこの作業フォルダが受け持つことを GitHub の記録に書き、main の最新の全体の測定から、テストを足す箇所を選ぶ。
+#     選んだ箇所を <作業の場所>/picked.json に書く。同じ週に始め直せるのは、同じ作業フォルダだけである
 #   check
 #     <作業の場所>/plan.json の形を確かめ、足したテストが、選んだ箇所の書き換えで失敗するかを確かめる
 #   body --out <ファイル>
 #     PR の本文に入れる節を作る。<ファイル> は、作業フォルダの最上位からの相対の形か、C:/ で始まる形で渡す。
-#     check のあとにテストを変えたときと、テストのほかのファイルを変えたときは、作らない
+#     check のあとにテストを変えたときと、テストのほかのファイルを変えたときと、ほかのブランチから作られた
+#     今週の PR があるときは、作らない
 #   publish [--pr <番号>]
 #     結果の数と、選んだ箇所の ID を GitHub の記録に書く。テストを足さなかった週は --pr を付けない。
 #     出力の review は、上限の数を見直す時期になったときの、それまでの数である
@@ -175,14 +176,15 @@ sub gh_json {
 }
 
 sub state_dir {
-    my $d = git_line('rev-parse', '--path-format=absolute', '--git-common-dir') . '/keirekipro-mutation-tests';
+    my $d = git_line('rev-parse', '--path-format=absolute', '--git-dir') . '/keirekipro-mutation-tests';
     make_path($d) unless -d $d;
     return $d;
 }
 
-# この PC を表す乱数の名前。PC の名前や利用者の名前を公開の記録に書かないためである
-sub pc_id {
-    my $f = state_dir() . '/pc-id';
+# この作業フォルダを表す乱数の名前。同じ PC の2つの会話が、同じ週の分を別々に進めないように、worktree ごとに分ける。
+# 乱数にするのは、PC の名前や利用者の名前を公開の記録に書かないためである
+sub folder_id {
+    my $f = state_dir() . '/folder-id';
     write_file($f, join('', map { sprintf '%02x', int rand 256 } 1 .. 6) . "\n") unless -s $f;
     my ($id) = read_file($f) =~ /\A([0-9a-f]{12})\s*\z/ or die "$f の中身が違う\n";
     return $id;
@@ -253,13 +255,15 @@ sub write_record {
     ($r->{comment}) = $id =~ /\A(\d+)\s*\z/ or die "書いた記録のコメントの番号を読めない\n";
 }
 
-sub week_prs {
-    my ($week) = @_;
-    my $from = substr iso(now() - 14 * DAY), 0, 10;
+# 今週作られた、テストを足す PR。前の週に選んだ箇所の PR が遅れて作られることがあるので、本文に書いた週でなく、
+# 作られた時刻で数える
+sub prs_this_week {
+    my $week = week_of(now());
+    my $from = substr iso(($week * 7 + 2) * DAY), 0, 10;
     my $prs = gh_json('pr', 'list', '--state', 'all', '--limit', '1000', '--search', "created:>=$from",
-        '--json', 'number,body,isCrossRepository',
-        '--jq', '[.[] | select((.isCrossRepository | not) and (.body | contains("' . PR_MARK . '"))) | {number, body}]');
-    return map { $_->{number} } grep { my $m = marked($_->{body}, PR_MARK); $m && $m->{week} == $week } @$prs;
+        '--json', 'number,body,isCrossRepository,createdAt,headRefName',
+        '--jq', '[.[] | select((.isCrossRepository | not) and (.body | contains("' . PR_MARK . '"))) | {number, createdAt, headRefName}]');
+    return grep { week_of(epoch($_->{createdAt})) == $week } @$prs;
 }
 
 # 測ったコミットまでの7日に変わった行。{"src/a.ts":[[<始め>,<終わり>],…]}
@@ -288,13 +292,13 @@ sub work_file { return 'frontend/' . WORK . "/$_[0]" }
 
 sub cmd_pick {
     my $week = week_of(now());
-    my $pc = pc_id();
+    my $folder = folder_id();
     my @records = records(record_issue(0));
     my ($mine) = grep { $_->{week} == $week } @records;
     refuse('今週のテスト足しは終わっている') if $mine && $mine->{done};
-    refuse('今週のテスト足しは、ほかの PC が進めている') if $mine && $mine->{pc} ne $pc;
-    my @prs = week_prs($week);
-    refuse("今週のテストを足す PR は、すでに作られている(#$prs[0])") if @prs;
+    refuse('今週のテスト足しは、ほかの会話か、ほかの PC が進めている') if $mine && $mine->{folder} ne $folder;
+    my ($pr) = prs_this_week();
+    refuse("今週のテストを足す PR は、すでに作られている(#$pr->{number})") if $pr;
 
     my ($run) = @{ gh_json('run', 'list', '--workflow', 'mutation-report.yaml', '--branch', 'main', '--status', 'success',
         '--limit', '1', '--json', 'databaseId,headSha,createdAt') };
@@ -303,11 +307,11 @@ sub cmd_pick {
 
     my $issue = record_issue(1);
     if (!$mine) {
-        $mine = { week => $week, pc => $pc, run => $run->{databaseId}, commit => $run->{headSha}, at => iso(now()) };
+        $mine = { week => $week, folder => $folder, run => $run->{databaseId}, commit => $run->{headSha}, at => iso(now()) };
         write_record($issue, $mine);
-        # 2つの PC が同時に書いたときは、先に書いたほうだけが進める
+        # 2つの作業フォルダが同時に書いたときは、先に書いたほうだけが進める
         my ($first) = grep { $_->{week} == $week } records($issue);
-        refuse('今週のテスト足しは、ほかの PC が進めている') if $first && $first->{comment} != $mine->{comment};
+        refuse('今週のテスト足しは、ほかの会話か、ほかの PC が進めている') if $first && $first->{comment} != $mine->{comment};
     }
 
     my $work = 'frontend/' . WORK;
@@ -403,6 +407,9 @@ sub cmd_body {
     my ($o) = @_;
     die "--out が無い\n" unless length($o->{out} // '');
     my ($spots, $rows) = checked();
+    my $branch = git_line('branch', '--show-current');
+    my ($pr) = grep { $_->{headRefName} ne $branch } prs_this_week();
+    refuse("今週のテストを足す PR は、すでに作られている(#$pr->{number})") if $pr;
     my $r = read_json(work_file('state.json'))->{record};
     my (@tests, @none);
     for my $s (@$spots) {

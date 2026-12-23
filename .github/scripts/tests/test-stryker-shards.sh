@@ -90,6 +90,20 @@ if want mutate; then
     expect_eq "正規表現の数" "$regexes" "$(jq '.mutate | length' "$STRYKER_CONFIG")"
 fi
 
+if want targets; then
+    echo "[targets] テストのファイルと生成したファイルと src の外のファイルを除く"
+    new_repo
+    for f in src/ok.ts src/deep/view.tsx src/lib/api/client.ts src/x.test.ts src/x.test.tsx src/deep/y.test.tsx src/__tests__/y.ts \
+        src/deep/__tests__/z.tsx src/test/setup.ts src/lib/api/generated/api.ts vite.config.ts src/style.css; do
+        put "frontend/$f" 10
+    done
+    put other/src/a.ts 10
+    git -C "$REPO" add -A
+    run config 1 1 "$BASE" "$WORK/shard-1.json"
+    expect_eq "終了コード" "$RC" 0
+    expect_eq "測る対象のファイルだけが入る" "$(files 1)" "src/deep/view.tsx src/lib/api/client.ts src/ok.ts"
+fi
+
 if want config_fail; then
     echo "[config_fail] 測らないファイルが出る形では、設定を作らずに失敗する"
     new_repo

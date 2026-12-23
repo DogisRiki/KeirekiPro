@@ -26,7 +26,7 @@ Claude は、このスキルで、毎週土曜の全体の測定(`.github/workfl
 ### 手順1 箇所を選ぶ
 
 1. Claude は、作業フォルダが worktree であることを `bash .claude/scripts/parallel/session.sh folder-kind` で確かめてから、`mutation-tests.pl pick` を打つ。品質チェックの順番待ちで長くかかることがあるので、Bash の `run_in_background` で動かす
-2. 2 で終わったときは、今週の分が終わっているか、ほかの PC が進めているか、新しい測定が無い。Claude は、理由をチャットに書いて終える
+2. 2 で終わったときは、今週の分が終わっているか、ほかの会話か PC が進めているか、新しい測定が無い。Claude は、理由をチャットに書いて終える
 3. 選んだ箇所が0のときは、Claude は、`{"rows":[]}` を `<W>/plan.json` に書いて `mutation-tests.pl check` を打ち、手順6へ進む
 4. Claude は、`git switch --no-track -c test/weekly-mutation-tests-<今日の日付 YYYYMMDD> origin/main` でブランチを作る
 
@@ -72,7 +72,7 @@ Claude は、選んだ箇所のすべての書き換えの結果を、次の形�
    - PR の本文の「足したテスト」の表のテストは、表の箇所を書き換えると失敗する
    - PR の本文の「テストを足さなかった変異」に、1つずつ理由がある
 2. Claude は、`bash .claude/scripts/parallel/session.sh claim <Issue の番号> --branch <ブランチ> --session <このセッションの ID>` で記録し、`/ship-it` で出荷する
-3. Claude は、`gh pr create` の直前に `mutation-tests.pl body --out <ファイル>` を打ち、出たファイルの中身を PR の本文の最初に入れる。`/ship-it` の途中でテストを直したときは、`check` を動かし直してから打つ
+3. Claude は、`/ship-it` の push の直前に `mutation-tests.pl body --out <ファイル>` を打ち、出たファイルの中身を PR の本文の最初に入れる。`/ship-it` の途中でテストを直したときは、`check` を動かし直してから打つ。2 で終わり、理由が今週の PR がすでにあることだったときは、Claude は、push も PR の作成もせず、起票した Issue にそのことをコメントして閉じ、今週の PR の番号をチャットに書いて終える。選んだ箇所は、次の測定で選び直される
 4. Claude は、PR を作ったら、マージを待たずに手順6と手順7を行い、そのあとで `/ship-it` の見届けを続ける
 
 ### 手順6 記録する
@@ -95,12 +95,13 @@ Claude は、テストを足した箇所の数、足さなかった箇所の数�
 
 ラベル `mutation-survivors` の Issue は、手順5で作られる。閉じずに残っているのは、PR を出す前か、マージの前に止まったときである。Claude は、Issue の「どうなれば解決か」を合格の条件にし、次のとおりに進める。
 
-- 作りかけのブランチか PR があれば、Claude は、そのブランチのテストを使い、Issue の項目を満たすところから続ける
-- どちらも無ければ、選んだ箇所の記録が残っていないので、Claude は、Issue にそのことをコメントし、PR を出さずに Issue を閉じる。同じ箇所は、次の週の測定で選び直される
+- PR があれば、Claude は、そのブランチのテストを使い、Issue の項目を満たすところから続ける
+- PR が無く、作りかけのブランチと `<W>/picked.json` が作業フォルダに残っていれば、Claude は、続きから進め、手順5の3のとおりに PR を出す。`body` を打たずに PR を作らない。1週間に出す PR を1つまでにするためである
+- どちらでもなければ、選んだ箇所の記録が残っていないので、Claude は、Issue にそのことをコメントし、PR を出さずに Issue を閉じる。同じ箇所は、次の週の測定で選び直される
 
 ## 登録
 
-開発者が、アプリの Claude Code で会話を開き、登録を頼んだときに行う。2台以上の PC で登録しても、1週間に進めるのは、先に始めた1台だけである。
+開発者が、アプリの Claude Code で会話を開き、登録を頼んだときに行う。2台以上の PC で登録しても、1週間に進めるのは、先に始めた1つの会話だけである。
 
 1. Claude は、`list_scheduled_tasks` で、`keirekipro-weekly-mutation-tests` がすでにあるかを見る。あれば、登録済みであることと次に動く時刻を書いて終える
 2. Claude は、会話の作業フォルダが本体のフォルダでも worktree でも、`create_scheduled_task` を次の中身で呼ぶ

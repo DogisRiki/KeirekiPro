@@ -15,8 +15,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const NOT_COPIED = new Set(['node_modules', 'dist', 'coverage', 'reports', 'test-results', 'playwright-report', '.stryker-tmp']);
-// 1回のテストの時間の上限。書き換えで処理が終わらなくなることがある
-const TIMEOUT_MS = 120_000;
+// 1回のテストの時間の上限。書き換えで処理が終わらなくなることがある。環境変数は、テストだけが使う
+const TIMEOUT_MS = Number(process.env.KP_MUTATION_TEST_TIMEOUT_MS ?? 120_000);
 
 const dir = process.argv[2];
 if (!dir) {
@@ -104,6 +104,12 @@ async function checkRow(copy, row) {
     try {
         const after = await runTests(copy, only(row));
         if (after.timedOut) {
+            // PC が混んでいて遅いだけなら、書き換える前のコードでも終わらない
+            writeFileSync(target, source);
+            const again = await runTests(copy, only(row));
+            if (again.tests.get(row.name)?.status !== 'passed') {
+                return { ok: false, detail: '時間の上限までに終わらず、書き換える前のコードでも通らない。check をもう一度動かす' };
+            }
             return { ok: true, detail: '書き換えると、テストが時間の上限までに終わらない' };
         }
         const result = after.tests.get(row.name);

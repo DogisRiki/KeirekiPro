@@ -11,8 +11,8 @@
 // ファイルにも今のファイルにも1か所だけあるときに、位置を直せる。直せない変異は選ばない。
 //
 // 見た目の指定と画面の文言は、構文木を作らずに見分ける。見た目を表す名前(sx など)のすぐあとから始まる変異の範囲を
-// 見た目の指定とみなし、その中の変異をすべて外す。Stryker は、中身のあるオブジェクトを必ず変異させるので、
-// 報告の変異の範囲が、sx などに渡した値の範囲になるためである。文言も同じように見分ける。
+// 見た目の指定とみなし、その中の変異をすべて外す。文言も同じように見分ける。sx={…} のように、値の全部が見た目の指定に
+// なる書き方では、括弧の対応から値の終わりまでを読み、条件で切り替える値や関数に渡した値の中の変異も外す。
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,8 +45,24 @@ const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 // 文言のオブジェクトと配列から取り除くと、何も残らないもの(要素、文字列、文言を表す名前、記号)
 const TEXT_PARTS = new RegExp(`<[^>]*>|"[^"]*"|'[^']*'|\\b(?:${TEXT_NAMES}|error|items|icon)\\s*:|[\\s{}[\\],]`, 'g');
 
-const LOGIN_AND_USER =
-    /^src\/(?:features\/(?:auth|user)\/|(?:pages|hooks|stores|components)\/.*(?:Login|Logout|Password|Passkey|Register|TwoFactor|SetEmail|VerifyEmail|SettingUser|UserInfo|[aA]uth|Protected))/;
+// 値の全部が見た目の指定になる書き方の始まり。値は、この一致のすぐあとから始まる
+const STYLE_VALUES = new RegExp(
+    `(?<![\\w$.-])(?:${STYLE_NAMES})=\\{` +
+        '|:\\s*(?:SxProps(?:<\\w+>)?|(?:React\\.)?CSSProperties)\\s*=(?!>)' +
+        '|\\bconst\\s+(?:\\w*(?:Sx|Styles?)|sx|styles?|\\w+Theme(?=\\s*(?::[^=;]+)?=\\s*\\{))\\s*(?::[^=;]+)?=(?!>)' +
+        '|\\b(?:\\w+Sx|createTheme|extendTheme)\\(',
+    'g',
+);
+// 文言を渡す属性の始まり。値の中の文字列だけが文言で、切り替える条件はアプリの動きである
+const TEXT_VALUES = new RegExp(`(?<![\\w$.-])(?:${TEXT_NAMES})=\\{`, 'g');
+
+// features の外は、ファイルの名前で見分ける。名前で分からないものは、ログインの状態で画面を振り分ける routes、
+// ログインの期限が切れたときに取り直す apiClient、ログアウトでデータを消す AppProvider である
+const LOGIN_AND_USER = new RegExp(
+    '^src/(?:features/(?:auth|user)/|routes/|lib/(?:apiClient|csrf)\\.|providers/AppProvider\\.|' +
+        '(?!features/|lib/api/).*(?:login|logout|password|passkey|webauthn|register|twofactor|otp|email|user|auth|protected|returnpath))',
+    'i',
+);
 const LOGIC = new Set([
     'ConditionalExpression',
     'EqualityOperator',
@@ -83,6 +99,50 @@ function lineStarts(source) {
     return starts;
 }
 
+// from から始まる値の終わりの位置。値は、始まりの括弧に対応する閉じ括弧か、括弧の外の「;」で終わる
+function valueEnd(source, from) {
+    // 中にいる括弧。「`」は、テンプレートの文字列の中にいることを表す
+    const open = [];
+    for (let i = from; i < source.length; i += 1) {
+        const c = source[i];
+        if (open.at(-1) === '`') {
+            if (c === '\\') {
+                i += 1;
+            } else if (c === '`') {
+                open.pop();
+            } else if (c === '$' && source[i + 1] === '{') {
+                open.push('{');
+                i += 1;
+            }
+        } else if (c === '"' || c === "'") {
+            while (source[i + 1] !== c && i + 1 < source.length) {
+                i += source[i + 1] === '\\' ? 2 : 1;
+            }
+            i += 1;
+        } else if (c === '/' && source[i + 1] === '/') {
+            i = source.indexOf('\n', i);
+            if (i < 0) {
+                return source.length;
+            }
+        } else if (c === '/' && source[i + 1] === '*') {
+            i = source.indexOf('*/', i) + 1;
+        } else if ('({[`'.includes(c)) {
+            open.push(c);
+        } else if (open.length === 0 && ')}];'.includes(c)) {
+            return i;
+        } else if (')}]'.includes(c)) {
+            open.pop();
+        }
+    }
+    return source.length;
+}
+
+const valuesOf = (source, start) =>
+    [...source.matchAll(start)].map((m) => {
+        const from = m.index + m[0].length;
+        return { from, to: valueEnd(source, from) };
+    });
+
 // 測ったときのファイルの位置を、今のファイルの位置に直す量。直せなければ undefined
 function shiftOf(old, current, m) {
     if (old === current) {
@@ -102,9 +162,13 @@ function spotsOf(file, report, current) {
     const before = (at) => source.slice(Math.max(0, at - 200), at);
     const mutants = report.mutants.map((m) => ({ ...m, from: offset(m.location.start), to: offset(m.location.end) }));
     const leaves = (original, parts) => original.replace(parts, '') !== '';
+    const within = (m, ranges) => ranges.some((r) => r.from <= m.from && m.to <= r.to);
+    const styleValues = valuesOf(source, STYLE_VALUES);
+    const textValues = valuesOf(source, TEXT_VALUES);
     const isStyle = (m) => {
         const original = source.slice(m.from, m.to);
         return (
+            within(m, styleValues) ||
             STYLE_BEFORE.test(before(m.from)) ||
             STYLE_VALUE.test(original) ||
             (/^\{\s*\w/.test(original) && !leaves(original, STYLE_PARTS))
@@ -113,12 +177,11 @@ function spotsOf(file, report, current) {
     const isText = (m) => {
         const original = source.slice(m.from, m.to);
         if (m.mutatorName === 'StringLiteral') {
-            return JAPANESE.test(original) || TEXT_BEFORE.test(before(m.from));
+            return JAPANESE.test(original) || TEXT_BEFORE.test(before(m.from)) || within(m, textValues);
         }
         return /^[{[]/.test(original) && /["']/.test(original) && !leaves(original, TEXT_PARTS);
     };
     const skipped = mutants.filter((m) => isStyle(m) || isText(m));
-    const isSkipped = (m) => skipped.some((s) => s.from <= m.from && m.to <= s.to);
     // 中身の無い依存の配列に、変わらない文字列を1つ入れても、アプリの動きは変わらない
     const isEmptyDeps = (m, original) =>
         original === '[]' && /\},\s*$/.test(before(m.from)) && /^\s*,?\s*\)/.test(source.slice(m.to));
@@ -131,7 +194,7 @@ function spotsOf(file, report, current) {
             continue;
         }
         const original = source.slice(m.from, m.to);
-        if (isSkipped(m) || isEmptyDeps(m, original)) {
+        if (within(m, skipped) || isEmptyDeps(m, original)) {
             continue;
         }
         const shift = shiftOf(source, current, m);
