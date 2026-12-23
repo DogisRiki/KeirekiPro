@@ -191,6 +191,17 @@ t_checks_wait_passes_when_nothing_pending() {
     expect_rc 2 "心拍が古く、main と衝突している"
 }
 
+t_checks_wait_passes_when_merged() {
+    # スクリプトの読み直しは間を置くので、マージに気づくまでの間も動いている
+    set_pr MERGED CLEAN APPROVED no "Closes #12"
+    set_checks_beat 30
+    run_hook p-1
+    expect_rc 0 "マージされ、検査の結果を待つコマンドが動いている"
+    set_checks_beat 600
+    run_hook p-2
+    expect_rc 2 "マージされ、心拍が古い"
+}
+
 t_pending_with_stale_checks_wait_blocks() {
     set_pr OPEN BLOCKED APPROVED yes
     set_checks size-check=pending
@@ -451,6 +462,7 @@ done
 run_test "結果待ちの検査があれば、同じ返答の中で1回だけ止める" t_pending_blocks_once
 run_test "結果待ちの検査があっても、検査の結果を待つコマンドが動いていれば通す" t_pending_with_checks_wait_passes
 run_test "結果待ちの検査が一覧に無くても、検査の結果を待つコマンドが動いていれば通す" t_checks_wait_passes_when_nothing_pending
+run_test "マージされていても、検査の結果を待つコマンドが動いていれば通す" t_checks_wait_passes_when_merged
 run_test "結果待ちの検査があり、検査の結果を待つコマンドの心拍が古ければ止める" t_pending_with_stale_checks_wait_blocks
 run_test "別の PR の検査を待つコマンドの心拍では通さない" t_pending_with_other_pr_checks_wait_blocks
 run_test "承認を待つコマンドの心拍では、結果待ちの検査を通さない" t_approval_beat_does_not_pass_pending
