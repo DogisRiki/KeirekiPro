@@ -24,6 +24,8 @@ import (
 const (
 	// DefaultTimeout は、1つの PDF を作る処理を打ち切るまでの時間である。
 	DefaultTimeout = 30 * time.Second
+	// DefaultStartTimeout は、Chromium の起動を待つ時間である。
+	DefaultStartTimeout = 30 * time.Second
 	// DefaultMaxConcurrent は、同時に作る PDF の数である。
 	// 入力欄を上限まで書いた経歴書の PDF は、1件に約300MB を使う。本番のメモリの 1GB に収めるために、1件ずつ作る。
 	// 本番の CPU は1コアの4分の1なので、2件を同時に作っても、1件ずつ作るより早く終わらない。
@@ -38,11 +40,29 @@ var ErrStart = errors.New("pdf: Chromium を起動できません")
 type Options struct {
 	// Timeout は、1つの PDF を作る処理を打ち切るまでの時間である。既定は30秒。
 	Timeout time.Duration
+	// StartTimeout は、Chromium の起動を待つ時間である。既定は30秒。
+	StartTimeout time.Duration
 	// MaxConcurrent は、同時に作る PDF の数である。既定は1。
 	MaxConcurrent int
 	// Logger は、chromedp が書く知らせを DEBUG で書く先である。nil なら書かない。
 	// chromedp は、HTML を置くたびに、使わない DOM の追跡についての知らせを誤りとして書くため、DEBUG にする。
 	Logger *slog.Logger
+}
+
+func (o Options) withDefaults() Options {
+	if o.Timeout <= 0 {
+		o.Timeout = DefaultTimeout
+	}
+	if o.StartTimeout <= 0 {
+		o.StartTimeout = DefaultStartTimeout
+	}
+	if o.MaxConcurrent <= 0 {
+		o.MaxConcurrent = DefaultMaxConcurrent
+	}
+	if o.Logger == nil {
+		o.Logger = slog.New(slog.DiscardHandler)
+	}
+	return o
 }
 
 // Engine は、Chromium を1つ起動したまま持ち、PDF を作る。
@@ -68,15 +88,7 @@ func New(opts Options) (*Engine, error) {
 
 // newEngine は、起動の設定を足して部品を作る。テストは、ブラウザの実行ファイルを替えるために使う。
 func newEngine(opts Options, extra []chromedp.ExecAllocatorOption) (*Engine, error) {
-	if opts.Timeout <= 0 {
-		opts.Timeout = DefaultTimeout
-	}
-	if opts.MaxConcurrent <= 0 {
-		opts.MaxConcurrent = DefaultMaxConcurrent
-	}
-	if opts.Logger == nil {
-		opts.Logger = slog.New(slog.DiscardHandler)
-	}
+	opts = opts.withDefaults()
 	allocOpts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.DisableGPU,
 		// Fargate では、Chromium のサンドボックスが使う機能が使えない。
@@ -84,6 +96,7 @@ func newEngine(opts Options, extra []chromedp.ExecAllocatorOption) (*Engine, err
 		chromedp.NoSandbox,
 		chromedp.Flag("disable-dev-shm-usage", true),
 		chromedp.Flag("font-render-hinting", "none"),
+		chromedp.StartTimeout(opts.StartTimeout),
 	)
 	e := &Engine{
 		timeout:   opts.Timeout,
