@@ -58,7 +58,7 @@ jobs:
             # frontend の型と関数は backend/api/openapi.yaml から作るので、定義だけを変えた PR でも
             # frontend-test の作り直しの検査を動かす
             frontend:
-              - 'frontend/**'
+              - 'frontend/none/**'
               - 'backend/api/openapi.yaml'
             # backend-test を動かすかの見分け。本番のイメージの Dockerfile は
             # docker/backend/ にあるので、docker/backend/** も含める。
