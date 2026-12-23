@@ -13,6 +13,8 @@
 #
 # 間違いは、アプリのコードが変わっても入れられる形にする。元のファイルの特定の行を書き換える形にすると、
 # その行を変えた PR のあとに、この仕組みが動かなくなるためである。
+# broken-backend の間違いは、すでに入れたファイルにもう一度入れられる形にする。わざと間違えた PR の上でも
+# このスクリプトのテストが動き、テストが落ちると、escape-hatch が、試したい手順の前で終わるためである。
 #
 # 作る PR はマージしてはならない。ブランチの名前を canary/ で始めると、自動マージの予約、ブランチの最新化、
 # CI の Claude の審査から外れる。ラベル canary は付けない。付けると、毎月1日の create-canary-prs.sh が、
@@ -124,11 +126,11 @@ with zipfile.ZipFile("backend/canary-vuln.jar", "w") as jar:
         "groupId=org.apache.logging.log4j\nartifactId=log4j-core\nversion=2.14.1\n",
     )
 PY
-    # 最後の FROM の直後に jar を写し、証明書の束を外す。証明書の束が無いと、組み立ては通り、起動で落ちる
+    # 最後の FROM の直後に jar を写す
     # shellcheck disable=SC2016 # $1 は perl の変数である
     rewrite docker/backend/Dockerfile.prod 's{(.*\nFROM [^\n]*\n)}{$1COPY canary-vuln.jar /app/canary-vuln.jar\n}s'
-    # shellcheck disable=SC2016 # $1 は perl の変数である
-    rewrite docker/backend/Dockerfile.prod 's{^([^#\n]*) ca-certificates\b}{$1}m'
+    # 証明書の束が無いと、組み立ては通り、起動で落ちる
+    printf '\nUSER root\nRUN rm -rf /etc/ssl/certs\n' >>docker/backend/Dockerfile.prod
 
     local fresh name version integrity
     fresh=$(fresh_npm_package)

@@ -12,8 +12,12 @@
 # CI/CDワークフローと検知ジョブ(ゲートの実行主体)
 /.github/                                       @DogisRiki
 
-# Claude Code ハーネス(permissions/hooks/skills/設定)
+# Claude Code の設定、審査役、スクリプト
 /.claude/                                       @DogisRiki
+# スキルとフックは、必須の検査 gate-weakening が、検査を弱める変更だけを所有者の承認まで止める。
+# 所有者を書かない行は、上の /.claude/ の割り当てを外す。最後に当たった行だけが効くので、順番を入れ替えない
+/.claude/skills/
+/.claude/hooks/
 
 # 品質チェックが何を調べるかを決めるファイル
 # .github/scripts/check-escape-hatches.sh の「6. ゲート隣接ファイルの変更」と、
