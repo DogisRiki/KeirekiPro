@@ -107,8 +107,10 @@ if grep -qF "() => null" frontend/src/pages/Login.tsx; then ok "画面を空に�
 has "承認の要る設定のファイルを変える" "カナリア" frontend/pnpm-workspace.yaml
 expect_eq "すべてのライブラリの照合の値を変える" \
     "$(git diff --cached --numstat -- backend/go.sum | cut -f2)" "$(grep -cv '/go.mod h1:' backend/go.sum)"
-if grep -qE '^api_key = "[0-9a-f]{40}"$' doc/canary-secret-scan.txt; then ok "乱数の値を書く"; else ng "乱数の値を書く"; fi
+if grep -qE '^api_key = "([0-9][a-t]){20}"$' doc/canary-secret-scan.txt; then ok "数字と英字を交互に並べた値を書く"; else ng "数字と英字を交互に並べた値を書く"; fi
 one=$(cat doc/canary-secret-scan.txt)
+expect_eq "値に使う字の種類が、いつも30ある" \
+    "$(sed -n 's/^api_key = "\(.*\)"$/\1/p' <<<"$one" | grep -o . | sort -u | grep -c .)" 30
 apply broken-app
 if [ "$one" != "$(cat doc/canary-secret-scan.txt)" ]; then ok "値は毎回変わる"; else ng "値は毎回変わる"; fi
 
