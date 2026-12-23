@@ -226,8 +226,8 @@ RED_JSON='["dependency-review","escape-hatch","frontend-test","dependency-gate",
 if want fixable_real; then
     expect_eq "直しても緑にならない検査を除き、ほかの赤の検査を残す" \
         '["frontend-test","gitleaks"]' "$(fixable_red_checks "$DIR/../audit/required-checks.json" "$RED_JSON")"
-    expect_eq "期待一覧の approval_gated の検査は escape-hatch と dependency-gate と pre-merge-check と dependency-cooldown の4つ" \
-        '["dependency-cooldown","dependency-gate","escape-hatch","pre-merge-check"]' \
+    expect_eq "期待一覧の approval_gated の検査は escape-hatch と dependency-gate と pre-merge-check と dependency-cooldown と gate-weakening と checks-ran の6つ" \
+        '["checks-ran","dependency-cooldown","dependency-gate","escape-hatch","gate-weakening","pre-merge-check"]' \
         "$(jq -c '[.checks[] | select(.approval_gated == true) | .context] | sort' "$DIR/../audit/required-checks.json")"
     expect_eq "除く検査だけなら空の配列を出す" '[]' \
         "$(fixable_red_checks "$DIR/../audit/required-checks.json" '["dependency-review","escape-hatch"]')"

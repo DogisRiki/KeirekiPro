@@ -1571,8 +1571,8 @@ if want dispatch_steps; then
                 bad="$bad [$evn $wn:$e $(cut -f3 "$dd/stub_log" | head -1)]"
         fi
     done <<<"$cases"
-    # 今の4つと、CAF_CHECK_WORKFLOWS の9つと、知らない名前と、ほかの3つのきっかけ
-    [ "$n" -eq 17 ] || bad="$bad [場合の数: $n]"
+    # 今の4つと、CAF_CHECK_WORKFLOWS の10と、知らない名前と、ほかの3つのきっかけ
+    [ "$n" -eq 18 ] || bad="$bad [場合の数: $n]"
     check "dispatch の手順が、今の4つのきっかけのワークフローの終わりでは trigger を、ほかの workflow_run では dependabot を引数にし、workflow_dispatch では manual、schedule では retry を引数にし、GH_TOKEN に GITHUB_TOKEN を渡して claude-auto-fix-dispatch.sh を呼び、ほかのきっかけでは呼ばずに失敗する(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
     check "dispatch の手順が、TRIGGER_WORKFLOW にきっかけのワークフローの名前を、TRIGGER_RUN_ID にきっかけの実行の ID を渡す" \

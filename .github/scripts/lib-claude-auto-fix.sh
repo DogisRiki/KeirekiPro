@@ -244,7 +244,7 @@ CAF_KEY_MARKER="<!-- claude-auto-fix-key -->"
 # 必須の検査を持つワークフローか、期待一覧か、必須の検査のジョブの needs を変えたら、ここも直す
 # lib の中では使わず、読み込んだスクリプトだけが使う。export するのは、shellcheck が lib だけを調べたときに未使用と見ないためである
 # CAF_CHECK_WORKFLOWS: 必須の検査を持つワークフローの名前の配列
-export CAF_CHECK_WORKFLOWS='["CI Workflow","Guardrails","Dependency Gate","Pre-merge Check","Dependency Review","Terraform","Container Image Vulnerability Scan","CodeQL","Vulnerability Review"]'
+export CAF_CHECK_WORKFLOWS='["CI Workflow","Guardrails","Dependency Gate","Pre-merge Check","Dependency Review","Terraform","Container Image Vulnerability Scan","CodeQL","Vulnerability Review","Gate Guard"]'
 # CAF_UNFIXABLE_CHECKS: 承認を待たないが、CI の中の Claude が直しても緑にならない必須の検査の名前の配列。
 #   dependency-review は脆弱性のある依存を足した PR を赤にし、vuln-review は CI の審査で指摘があったか審査が済まなかった PR を赤にし、指摘は非公開のリポジトリにだけあるので、自動の修正では直さない
 export CAF_UNFIXABLE_CHECKS='["dependency-review","vuln-review"]'

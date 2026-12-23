@@ -1673,7 +1673,7 @@ t_git_restore_while_unapproved() {
 }
 
 t_git_apply_changes_denied() {
-    local side rb wt p n c qp_pl b64_pl orph up rn mw m1 rc rc2 o2 o3 pw rw gd a2 b2 d2 e2 bad=0
+    local side rb wt p n c qp_pl b64_pl orph up rn mw m1 rc rc2 del o2 o3 pw rw gd a2 b2 d2 e2 bad=0
     setup_repo git-apply || return 1
     side="$CASE_DIR/side"
     add_worktree "$side" side || return 1
@@ -1776,6 +1776,13 @@ PL
         "git am --3way '$CASE_DIR/ren.patch'" "git -c diff.renames=true cherry-pick $n"; do
         git_expect Bash 2 "$wt" "$c" || bad=1
     done
+    # foo.sh を消すコミットは、名前の変更で保護のパスと衝突する。取り込んだ木では保護のパスの中身が変わらないので、
+    # 衝突したパスの一覧でだけ見つかる
+    git -C "$orph" rm -q foo.sh || return 1
+    git -C "$orph" commit -q --allow-empty -m del || return 1
+    del=$(git -C "$orph" rev-parse HEAD) || return 1
+    git -C "$orph" reset -q --hard "$rc2" || return 1
+    git_expect Bash 2 "$wt" "git cherry-pick $del" || bad=1
     # 設定 am.threeWay は -3 と同じ働きをする
     git -C "$CLONE" config am.threeWay true || return 1
     git_expect Bash 2 "$wt" "git am '$CASE_DIR/n.patch'" || bad=1
@@ -1928,6 +1935,10 @@ t_git_rm_clean_worktree() {
     git_expect PowerShell 2 "$CLONE" 'git rm .claude/settings.json' || bad=1
     for c in 'git rm README.md' 'git mv README.md doc.md' 'git rm -n .claude/settings.json'; do
         git_expect Bash 0 "$CLONE" "$c" || bad=1
+    done
+    # GIT_WORK_TREE は、書かれたパスの指す場所を変える
+    for c in 'export GIT_WORK_TREE=.claude; git rm README.md' 'export GIT_WORK_TREE=.claude; git mv README.md doc.md'; do
+        git_expect Bash 2 "$CLONE" "$c" || bad=1
     done
     # clean: 同じ引数に -n を足した見込みが保護のパスを出すと止まる。
     # .claude/settings.local.json は、開発者の git の設定で無視されていることがあるので、無視したファイルも消す -x を付ける
