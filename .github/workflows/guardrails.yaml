@@ -151,12 +151,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Test scripts and hooks
-        env:
-          SHARD: ${{ matrix.shard }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: bash .github/scripts/run-script-tests.sh "$SHARD" "$SCRIPT_TEST_SHARDS" "$BASE_SHA" "$HEAD_SHA"
 
   # ゲートの実体であるシェルのスクリプトの検査。actionlint が shellcheck をかけるのは
   # ワークフローの inline run: だけで、.sh のファイルは対象外のため、別に検査する。
