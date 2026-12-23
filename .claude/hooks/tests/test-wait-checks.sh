@@ -23,15 +23,18 @@ BEAT="$REPO/.claude/.state/ship-watch/checks-wait-42"
 mkdir -p "$BIN" "$FIX"
 git init -q "$REPO"
 
-# 偽の gh: 「pr view」の n 回目の呼び出しで fixture の view.<n>.out を、「pr checks」の n 回目の呼び出しで
-# checks.<n>.out を標準出力に出す。<種類>.<n>.err があれば標準エラーに出し、<種類>.<n>.exit があればその終了コードで終わる。
+# 偽の gh: 「pr view」の n 回目の呼び出しで fixture の view.<n>.out を、「pr checks --required」の n 回目の呼び出しで
+# checks.<n>.out を、--required の無い「pr checks」では all.<n>.out を、必須の検査の設定の読み取りでは rules.<n>.out を
+# 標準出力に出す。<種類>.<n>.err があれば標準エラーに出し、<種類>.<n>.exit があればその終了コードで終わる。
 # n 回目のファイルが1つも無ければ、n より前で最後に置いた番号のファイルを使う。
 # 呼ばれたときの心拍のファイルの中身を beats.txt に残す
 cat >"$BIN/gh" <<'GH'
 #!/bin/bash
-case "$1 $2" in
-    'pr view') kind=view ;;
-    'pr checks') kind=checks ;;
+case "$*" in
+    'pr view '*) kind=view ;;
+    'pr checks '*' --required '*) kind=checks ;;
+    'pr checks '*) kind=all ;;
+    'api repos/{owner}/{repo}/rules/branches/'*) kind=rules ;;
     *) echo "偽の gh が知らない呼び方: $*" >&2; exit 99 ;;
 esac
 n=$(( $(cat "$FAKE_GH_DIR/$kind.count" 2>/dev/null || echo 0) + 1 ))
@@ -46,7 +49,18 @@ code=0
 [ -f "$FAKE_GH_DIR/$kind.$k.exit" ] && code=$(cat "$FAKE_GH_DIR/$kind.$k.exit")
 exit "$code"
 GH
-chmod +x "$BIN/gh"
+# 偽の date: fixture に clock があれば、PR を読んだ回数だけ1分ずつ進む時刻を出す。5分の経過を、待たずに確かめるためである
+cat >"$BIN/date" <<'DATE'
+#!/bin/bash
+if [ "$*" = '+%s' ] && [ -f "$FAKE_GH_DIR/clock" ]; then
+    echo $((1000000 + 60 * $(cat "$FAKE_GH_DIR/view.count" 2>/dev/null || echo 0)))
+    exit 0
+fi
+exec "$REAL_DATE" "$@"
+DATE
+REAL_DATE=$(command -v date)
+export REAL_DATE
+chmod +x "$BIN/gh" "$BIN/date"
 export FAKE_GH_DIR="$FIX" FAKE_BEAT="$BEAT" SHIP_WAIT_INTERVAL=0
 # PATH は : で区切るので、ドライブ文字の形(C:/...)ではなく mktemp が返した形で足す
 export PATH="$TMP_ROOT/bin:$PATH"
@@ -66,6 +80,7 @@ die() {
 run_test() { # <テスト名> <関数>
     local name="$1" fn="$2" out
     rm -rf "${FIX:?}"/* "$REPO/.claude"
+    set_rules 1 a
     if out=$("$fn" 2>&1); then
         pass=$((pass + 1))
         printf 'ok: %s\n' "$name"
@@ -76,18 +91,42 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# n 回目の gh pr view が返す PR の状態を書く
-set_state() { # <n> <state>
-    printf '{"state":"%s"}\n' "$2" >"$FIX/view.$1.out"
+# n 回目の gh pr view が返す PR の状態とマージ先のブランチを書く
+set_state() { # <n> <state> [<マージ先のブランチ>]
+    printf '{"state":"%s","baseRefName":"%s"}\n' "$2" "${3:-main}" >"$FIX/view.$1.out"
 }
 
-# n 回目の gh pr checks が返す検査を書く。引数は「名前=bucket」を並べる
-set_checks() { # <n> [<名前=bucket>...]
-    local n="$1"
+write_checks() { # <ファイル> [<名前=bucket>...]
+    local file="$1"
     shift
     perl -MJSON::PP -e '
         print JSON::PP->new->canonical->encode([ map { my ($name, $bucket) = split /=/, $_, 2; { name => $name, bucket => $bucket } } @ARGV ]);
-    ' -- "$@" >"$FIX/checks.$n.out"
+    ' -- "$@" >"$file"
+}
+
+# n 回目の gh pr checks --required が返す必須の検査を書く
+set_checks() { # <n> [<名前=bucket>...]
+    local n="$1"
+    shift
+    write_checks "$FIX/checks.$n.out" "$@"
+}
+
+# --required の無い n 回目の gh pr checks が返す検査を書く
+set_all_checks() { # <n> [<名前=bucket>...]
+    local n="$1"
+    shift
+    write_checks "$FIX/all.$n.out" "$@"
+}
+
+# n 回目の読み取りで返す、マージ先のブランチの必須の検査の設定を書く
+set_rules() { # <n> [<名前>...]
+    local n="$1"
+    shift
+    perl -MJSON::PP -e '
+        my @rules = ({ type => "deletion" });
+        push @rules, { type => "required_status_checks", parameters => { required_status_checks => [ map { { context => $_, integration_id => 1 } } @ARGV ] } } if @ARGV;
+        print JSON::PP->new->canonical->encode(\@rules);
+    ' -- "$@" >"$FIX/rules.$n.out"
 }
 
 # スクリプトを動かし、終了コードを RC に、標準出力を OUT に、標準エラーを ERR に入れる
@@ -167,14 +206,103 @@ t_closed() {
     expect_out "PR #42 が閉じられた。"
 }
 
-t_no_checks_reported() {
+t_unreported_required_check_waits() {
+    # codeql-complete は、待つ相手の upload が終わるまで一覧に出ない
+    set_state 1 OPEN
+    set_rules 1 a codeql-complete
+    set_checks 1 a=pass
+    set_all_checks 1 a=pass upload=pending
+    set_checks 3 a=pass codeql-complete=pending
+    set_checks 4 a=pass codeql-complete=fail
+    run_script 42
+    expect_rc 0 "一覧に出ていない必須の検査の結果まで待つ"
+    expect_out "PR #42 の必須の検査の結果がすべて出た。"
+    expect_count checks 4 "4回目で結果がすべて出た"
+}
+
+t_optional_pending_does_not_delay() {
+    set_state 1 OPEN
+    set_checks 1 a=pass
+    set_all_checks 1 a=pass optional=pending
+    run_script 42
+    expect_rc 0 "必須の検査の結果がそろっている"
+    expect_out "PR #42 の必須の検査の結果がすべて出た。"
+    expect_count checks 1 "必須でない検査を待たない"
+}
+
+t_no_checks_reported_waits() {
     set_state 1 OPEN
     echo "no required checks reported on the 'fix/x' branch" >"$FIX/checks.1.err"
     echo 1 >"$FIX/checks.1.exit"
+    echo "no checks reported on the 'fix/x' branch" >"$FIX/all.1.err"
+    echo 1 >"$FIX/all.1.exit"
+    set_checks 3 a=pass
     run_script 42
-    expect_rc 0 "必須の検査がまだ無い"
-    expect_out "PR #42 の必須の検査がまだ1つも報告されていない。"
-    expect_count checks 1 "すぐ終わる"
+    expect_rc 0 "必須の検査が1つも出ていない間も待つ"
+    expect_out "PR #42 の必須の検査の結果がすべて出た。"
+    expect_count checks 3 "3回目で結果がすべて出た"
+}
+
+t_never_reported_ends_with_names() {
+    touch "$FIX/clock"
+    set_state 1 OPEN
+    set_rules 1 a b c
+    set_checks 1 a=pass
+    set_all_checks 1 a=pass optional=fail
+    run_script 42
+    expect_rc 0 "ほかの検査が終わって5分たっても一覧に出ない"
+    expect_out "PR #42 のほかの検査がすべて終わって5分たっても、一覧に出ない必須の検査がある: b、c"
+    expect_count view 6 "1回目から5分たった6回目で終わる"
+    expect_beat_removed
+}
+
+t_optional_pending_restarts_clock() {
+    touch "$FIX/clock"
+    set_state 1 OPEN
+    set_rules 1 a b
+    set_checks 1 a=pass
+    set_all_checks 1 a=pass
+    set_all_checks 4 a=pass optional=pending
+    set_all_checks 5 a=pass optional=pass
+    run_script 42
+    expect_rc 0 "ほかの検査が終わってから5分を数える"
+    expect_out "PR #42 のほかの検査がすべて終わって5分たっても、一覧に出ない必須の検査がある: b"
+    expect_count view 10 "5回目から5分たった10回目で終わる"
+}
+
+t_missing_change_restarts_clock() {
+    touch "$FIX/clock"
+    set_state 1 OPEN
+    set_rules 1 a b c
+    set_checks 1 a=pass
+    set_checks 4 a=pass b=pass
+    set_all_checks 1 a=pass
+    run_script 42
+    expect_rc 0 "最後に結果が出た検査から5分を数える"
+    expect_out "PR #42 のほかの検査がすべて終わって5分たっても、一覧に出ない必須の検査がある: c"
+    expect_count view 9 "4回目から5分たった9回目で終わる"
+}
+
+t_no_required_checks_configured() {
+    set_state 1 OPEN "feat/x y"
+    set_rules 1
+    echo "no required checks reported on the 'fix/x' branch" >"$FIX/checks.1.err"
+    echo 1 >"$FIX/checks.1.exit"
+    run_script 42
+    expect_rc 0 "必須の検査が設定されていない"
+    expect_out "PR #42 のマージ先のブランチに、必須の検査が1つも設定されていない。"
+    grep -qF 'rules/branches/feat%2Fx%20y?per_page=100' "$FIX/calls.txt" || die "マージ先のブランチの設定を読んでいない: $(cat "$FIX/calls.txt")"
+}
+
+t_repeated_rules_failure_stops() {
+    set_state 1 OPEN
+    set_checks 1 a=pass
+    echo '{"message":"Bad credentials"}' >"$FIX/rules.1.out"
+    echo 1 >"$FIX/rules.1.exit"
+    run_script 42
+    expect_rc 1 "必須の検査の設定を続けて読めない"
+    expect_out "PR #42 の状態か必須の検査を続けて5回読めなかった。"
+    expect_count rules 5 "5回で諦める"
 }
 
 t_beat_written_while_waiting() {
@@ -238,7 +366,14 @@ run_test "赤の検査も結果が出たものに数える" t_red_counts_as_resu
 run_test "実行中のまま残る検査があっても、マージされたら終わる" t_merged_while_check_stays_pending
 run_test "動かしたときにマージ済みならすぐ終わる" t_merged_at_start
 run_test "閉じられたら終わる" t_closed
-run_test "必須の検査がまだ1つも無ければすぐ終わる" t_no_checks_reported
+run_test "一覧に出ていない必須の検査があれば待ち続ける" t_unreported_required_check_waits
+run_test "必須の検査の結果がそろえば、必須でない検査を待たずに終わる" t_optional_pending_does_not_delay
+run_test "必須の検査が1つも一覧に出ていない間も待ち続ける" t_no_checks_reported_waits
+run_test "ほかの検査が終わって5分たっても出ない必須の検査があれば、名前を出して終わる" t_never_reported_ends_with_names
+run_test "必須でない検査が動き出したら、5分を数え直す" t_optional_pending_restarts_clock
+run_test "一覧に出ない必須の検査が変わったら、5分を数え直す" t_missing_change_restarts_clock
+run_test "マージ先のブランチに必須の検査が設定されていなければ終わる" t_no_required_checks_configured
+run_test "必須の検査の設定を続けて5回読めなければ 1 で終わる" t_repeated_rules_failure_stops
 run_test "待っている間は心拍のファイルに時刻を書き、終わったら消す" t_beat_written_while_waiting
 run_test "1回読めなくても待ち続ける" t_transient_failure_continues
 run_test "PR を続けて5回読めなければ 1 で終わる" t_repeated_view_failure_stops
