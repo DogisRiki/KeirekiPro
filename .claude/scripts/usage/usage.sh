@@ -215,7 +215,6 @@ search_since() {
     ' "$1" || fail "仕組みが main に入った時刻 $1 を読めなかった。"
 }
 
-# 指定した日からあとにマージされた PR の本文とブランチを、JSON の配列で出す: merged_prs <日付>
 merged_prs() {
     perl "$RETRY" gh pr list --state merged --base main --search "merged:>=$1" --limit 1000 --json body,headRefName --jq "$PR_BODY_JQ"
 }

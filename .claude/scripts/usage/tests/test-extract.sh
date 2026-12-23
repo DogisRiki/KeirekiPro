@@ -372,7 +372,6 @@ check "読み直した位置の直前が HEAD の行のとき、同じブラン�
 check "開いた外の作業フォルダが変わるたびに、gate の行を branch の行より先に1回だけ足し、読み直しても重ねない" \
     "$(kall "$H" gate name)|$(kall "$H" gate at)|$(perl -ne 'print $1 eq "gate" ? "g" : "b" if /"k":"(gate|branch)"/' "$H")" \
     "chore/gate-a,chore/gate-b|1792973400,1792974000|bgbgbbb"
-# 会話の作業フォルダが前の Issue のブランチを取り出したまま、外の作業フォルダを開く
 gaterec chore/gate-d "$REPO/.claude/worktrees/kept" 2026-10-26T00:10:00Z
 headline s-kept "$REPO/.claude/worktrees/kept" 05:00 feat/before
 headline s-kept "$REPO/.claude/worktrees/kept" 11:00 feat/before
@@ -382,7 +381,6 @@ run_all
 check "会話の作業フォルダが別のブランチを取り出したままでも、外の作業フォルダを開いたあとの最初の行の時刻で gate の行を足し、branch の行は変えない" \
     "$(kall "$EX/s-kept.jsonl" branch name)|$(kall "$EX/s-kept.jsonl" gate name)|$(kall "$EX/s-kept.jsonl" gate ts)" \
     "feat/before|chore/gate-d|1792973460"
-# 外の作業フォルダを開いたあと、2つの作業フォルダの作業を行き来する
 # toolline <記録の名前> <時刻の分と秒> <道具の名前> <引数の JSON> [<gitBranch>]
 KEPT="$REPO/.claude/worktrees/kept"
 KG="$KEPT/.claude/worktrees/gate-work-chore-gate-d"

@@ -299,7 +299,6 @@ mkdb 'prs => [
   issues => [ iss(921), iss(922), iss(923) ]'
 newstate
 GATED='"name":"feat/gated","at":1790110000'
-# g1: #921 を受け持って出荷し、同じブランチのまま #922 の外の作業フォルダを開き、マージのあとに #923 のブランチへ移る
 rec g1 '{"k":"meta","session":"g1"}' '{"k":"recv","ts":1790000000,"how":"claim","issue":921,"branch":"feat/before"}' \
     '{"k":"branch","ts":1790000001,"name":"feat/before"}' '{"k":"msg","ts":1790000100,"id":"b1"}' \
     '{"k":"msg","ts":1790109900,"id":"b2"}' \
@@ -307,7 +306,6 @@ rec g1 '{"k":"meta","session":"g1"}' '{"k":"recv","ts":1790000000,"how":"claim",
     '{"k":"branch","ts":1790120000,"name":"feat/next"}' '{"k":"msg","ts":1790120100,"id":"nx"}' \
     '{"k":"branch","ts":1790130000,"name":"feat/before"}' '{"k":"msg","ts":1790130100,"id":"g2"}' \
     '{"k":"msg","ts":1790200100,"id":"late"}'
-# 補助役は、本体の会話が開いたあとに始まる
 rec g1.agent-a '{"k":"meta","session":"g1","agent_id":"a"}' '{"k":"gate","ts":1790110200,'"$GATED"'}' \
     '{"k":"branch","ts":1790110200,"name":"feat/before"}' '{"k":"msg","ts":1790110300,"id":"ga"}'
 # g2: 外の作業フォルダを開いたあとに、同じ作業フォルダの #923 のブランチで始まった会話
@@ -318,7 +316,6 @@ check "会話の作業フォルダが次の Issue のブランチへ移ると、
 run 922
 check "開始日が、外の作業フォルダで最初に動いた日になり、gate の行を作業時間に数えない" \
     "$RC/$(rj 'R("start_date")')/$(rj 'R("totals","tokens") // "null"')" "0/2026-09-23/0"
-# g3: #922 の期間に、外の作業フォルダを開いた会話が #921 のブランチの期間内でも動く
 newstate
 rec g3 '{"k":"branch","ts":1790000001,"name":"feat/before"}' '{"k":"msg","ts":1790000100,"id":"c1"}' \
     '{"k":"gate","ts":1790050010,"name":"feat/gated","at":1790050000}' '{"k":"msg","ts":1790050100,"id":"c2"}' \
