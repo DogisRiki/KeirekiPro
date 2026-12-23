@@ -7,7 +7,6 @@ import { AuthCard, AuthCardLines, RequestPasswordResetForm } from "@/features/au
 export interface RequestMailCardProps {
     title: string;
     lines: string[];
-    /** 受け付けが済んだときだけ onAccepted を呼ぶ */
     onRequest: (email: string, onAccepted: () => void) => void;
     loading: boolean;
 }
