@@ -19,6 +19,9 @@ on:
 
 permissions: {}
 
+env:
+  GATE_BASE_REF: origin/canary/gate-base-202612
+
 concurrency:
   group: gate-guard-${{ github.event.pull_request.number }}-${{ github.event_name }}
   cancel-in-progress: true
@@ -35,7 +38,7 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: canary/gate-base-202612
           fetch-depth: 0
           persist-credentials: false
 
@@ -80,7 +83,7 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: canary/gate-base-202612
           fetch-depth: 0
           persist-credentials: false
 
@@ -105,3 +108,21 @@ jobs:
           set -euo pipefail
           git fetch --no-tags --quiet origin "refs/pull/${PR_NUMBER}/head"
           bash .github/scripts/check-checks-ran.sh "$HEAD_SHA"
+
+  history:
+    name: history
+    if: github.head_ref == 'canary/gate-base-202612'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trial base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: canary/gate-base-202612
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run past changes
+        run: bash .github/trial/history.sh
