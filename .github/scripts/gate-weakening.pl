@@ -112,6 +112,10 @@ sub code_lines {
     return @out;
 }
 
+# 行が書き方に当てはまるか。code_lines が残した行末の注釈は、あるままの形と除いた形の両方で比べる。
+# 引用符の中の # を注釈と読み違えても、注釈のあとに書いた文で判定を外しても、見落とさないためである
+sub hits { my ($l, $re) = @_; return $l =~ $re || $l =~ s/\s+#.*\z//r =~ $re }
+
 # 使い方: lost <前の行の配列> <後の行の配列>   前にだけある行。同じ行が2つあれば、2つと数える
 sub lost {
     my ($from, $to) = @_;
@@ -159,6 +163,7 @@ my $KEY = qr{
       secrets\b
     | \bpermissions\b
     | ^["']?[a-z]+(?:-[a-z]+)*["']?\s*:\s*["']?(?:write|read-all|write-all)["']?$
+    | \A\W*(?:actions|attestations|checks|contents|deployments|discussions|issues|models|packages|pages|pull-requests|security-events|statuses)["']?\s*:\s*(?!["']?(?:read|none)\b)\S
     | \bid-token\b
     | \b(?:private-key|role-to-assume|environment)\s*["']?\s*:
     | create-github-app-token
@@ -320,6 +325,11 @@ sub check_workflow {
     for (lost([job_names($q)], [job_names($p)])) {
         report("judge", $path, "必須の検査と同じ名前か、動かすまで名前の決まらないジョブが足されています: $_") if $required{$_} || /\$\{\{/;
     }
+    # 名前を入れ替えると、増えた名前も減った名前も無いまま、必須の検査が別のジョブを指す
+    for my $job (grep { !/\A\(/ && defined $q->{$_} } sort keys %$p) {
+        my ($was, $is) = map { (job_names({ $job => $_->{$job} }))[0] } $p, $q;
+        report("judge", $path, "必須の検査の名前が、別のジョブに移っています: $was が $is に変わりました") if $was ne $is && ($required{$was} || $required{$is});
+    }
     for my $job (sort keys %{ { %$p, %$q } }) {
         my @old = map { strip_version($_) } code_lines($p->{$job});
         my @new = map { strip_version($_) } code_lines($q->{$job});
@@ -351,12 +361,24 @@ sub check_workflow {
         }
         for (@come) {
             report("key-handling", $path, "鍵か権限を扱う行が足されています: $_") if /$KEY/;
+            report("outside", $path, "今は使っていないコンテナのイメージが足されています: $1")
+                if /\A(?:-\s+)?["']?(?:image|container)["']?\s*:\s*["']?([^\s"':\@]+)/ && (content($base, $path) // "") !~ /\b(?:image|container)["']?\s*:\s*["']?\Q$1\E(?![\w.\/-])/;
             next unless @old;
-            report("check-loosened", $path, "途中で合格として終わる書き方が足されています: $_") if $path !~ $SERVICE && /$EARLY/;
+            report("check-loosened", $path, "途中で合格として終わる書き方が足されています: $_") if $path !~ $SERVICE && hits($_, $EARLY);
             report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_")
                 if $path !~ $SERVICE && (/$LOOSEN/ || /\A(?:-\s+)?if:/);
         }
     }
+}
+
+# 名前だけを書いた行。検査から外すものの一覧かもしれない。流すテストの名前と、シェルの制御の語は除く。
+# Perl の文は ; で終わるので、Perl では、語をいくつ並べた行も一覧と読む
+my $NAME = qr{["']?[\w./*-]+["']?};
+sub lists_name {
+    my ($l, $path) = @_;
+    return 0 if $l =~ m{/tests/test-[\w.-]+["']?,?\z} || $l =~ /\A(?:fi|done|else|esac|do|then|shift|continue|break|return|exit|true|false|cat|wait|echo)\z/;
+    return 1 if $l =~ /\A$NAME\s*=>\s*$NAME,?\z/ || $l =~ /\A[\$\@]?\w+\+=\s*\(\s*$NAME[\s)]/;
+    return $path =~ /\.pl\z/ ? $l =~ /\A$NAME(?:\s+$NAME)*,?\z/ : $l =~ /\A(?:["'][\w.\/*-]+["']|[\w*-]*[.\/*-][\w.\/*-]*),?\z/;
 }
 
 my $FAILS = qr{\b(?:exit|return)\s+["']?[1-9]|::error::|\bdie\b|\bblock\b|"deny"|\bfail\b};
@@ -386,7 +408,8 @@ sub check_script {
     my @come = lost(\@new, \@old);
     my $n = grep { /$FAILS/ } @come;
     report("check-loosened", $path, "失敗か拒否にする行が減っています: $gone[0]") if @gone > $n;
-    for (@come) { report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_") if /$LOOSEN/ || /$SKIP/ }
+    for (@come) { report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_") if /$LOOSEN/ || hits($_, $SKIP) }
+    for (@come) { report("check-loosened", $path, "検査から外すものかもしれない名前が足されています: $_") if lists_name($_, $path) }
     my @decides = grep { /$DECIDES/ && !/\A(?:echo|printf|print|warn)\b/ } @lost;
     report("check-loosened", $path, "何を調べるかを決める行が消えるか変わっています: $decides[0]") if @decides;
     my ($had, $has) = (targets_of(@old), targets_of(@new));
@@ -446,6 +469,15 @@ sub without_heredocs {
     return $out;
 }
 
+# 条件のうしろにつないだ exit 0 と、終わりの合否を上書きする trap。引用符の中は、テストが作る偽のコマンドなので見ない
+sub exits_early {
+    my ($l) = @_;
+    return 1 if $l =~ /\Atrap\b.*\bexit\b(?!\s+["']?(?:\$|[1-9]))/;
+    $l =~ s/"0"|'0'/0/g;
+    $l =~ s/'[^']*'|"(?:\\.|[^"\\])*"/Q/g;
+    return $l =~ /(?:[;&|{(]|\bthen|\bdo|\belse)\s*exit(?:\s+0)?\s*(?:[;})]|\z|#)/;
+}
+
 sub check_test {
     my ($path) = @_;
     return report("test-removed", $path, "テストのファイルが消えています") unless defined $tree{$head}{$path};
@@ -467,7 +499,7 @@ sub check_test {
     my @rest = lost([code_lines($old)], [code_lines($new)]);
     report("test-removed", $path, "今あるテストの行が消えるか変わっています: $rest[0]") if @rest && !@gone && !@verdict;
     for (lost(\@q, \@p)) {
-        report("test-removed", $path, "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています: $_") if /\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/ || /$DEAD/ || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
+        report("test-removed", $path, "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています: $_") if hits($_, qr/\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/) || exits_early($_) || /$DEAD/ || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
     }
 }
 
@@ -576,7 +608,7 @@ sub replaces_step {
 }
 
 # 承認の代わりに合否を決めるファイルと、どの PR に承認が要るかを決めるファイル
-my $JUDGE = qr{\A(?:\.github/CODEOWNERS|\.github/workflows/(?:gate-guard|gate-canary|pre-merge-check|dependency-gate)\.ya?ml|\.github/scripts/(?:gate-weakening\.pl|check-gate-weakening\.sh|check-checks-ran\.(?:sh|pl)|check-owner-approval\.sh|gate-canary(?:-create)?\.sh|check-(?:escape-hatches|screen-files|dependency-additions)\.sh)|\.github/audit/(?:expected-runs|gate-canary)\.json|\.github/zizmor\.yml|\.github/actionlint\.yaml)\z}i;
+my $JUDGE = qr{\A(?:\.github/CODEOWNERS|\.github/workflows/(?:gate-guard|gate-canary|pre-merge-check|dependency-gate)\.ya?ml|\.github/scripts/(?:gate-weakening\.pl|check-gate-weakening\.sh|check-checks-ran\.(?:sh|pl)|check-owner-approval\.sh|gate-canary(?:-create)?\.sh|check-(?:escape-hatches|screen-files|dependency-additions)\.sh|lib-ci-tool-versions\.sh|find-skipped-frontend-tests\.pl)|\.github/audit/(?:expected-runs|gate-canary)\.json|\.github/zizmor\.yml|\.github/actionlint\.yaml)\z}i;
 my $PRODUCTION = qr{\A\.github/workflows/(?:release|backend-deploy|frontend-deploy|frontend-rollback|terraform-apply)\.ya?ml\z}i;
 
 if ($list_tests) {

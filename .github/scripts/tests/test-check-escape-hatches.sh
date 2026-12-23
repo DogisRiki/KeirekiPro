@@ -656,6 +656,10 @@ run_check 1 "共通の手順に今は使っていない外部のアクション�
 check_summary "other/tool@v1" "共通の手順に足したアクションが報告される"
 
 seed
+printf '      - uses:\n          other/tool@v1\n' >>.github/workflows/dummy.yaml
+run_check 1 "外部のアクションの名前を次の行に書いても、所有者の承認が無ければ落とす"
+
+seed
 printf "        - 'other/tool@%s'\n" "$SHA_B" >>.github/workflows/actions.lock
 run_check 1 "アクションの記録のファイルに今は無いアクションを足すと、所有者の承認が無ければ落とす"
 

@@ -37,6 +37,8 @@
 /.github/scripts/check-escape-hatches.sh        @DogisRiki
 /.github/scripts/check-screen-files.sh          @DogisRiki
 /.github/scripts/check-dependency-additions.sh  @DogisRiki
+/.github/scripts/lib-ci-tool-versions.sh        @DogisRiki
+/.github/scripts/find-skipped-frontend-tests.pl @DogisRiki
 
 # Claude Code の設定、審査役、書き換えの見張りのプログラム
 /.claude/                                       @DogisRiki

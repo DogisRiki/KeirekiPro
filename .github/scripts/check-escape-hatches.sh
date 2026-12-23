@@ -260,6 +260,7 @@ owned_patterns=(
     '\.github/workflows/(gate-guard|gate-canary|pre-merge-check|dependency-gate)\.yaml$'
     '\.github/scripts/(gate-weakening\.pl|check-gate-weakening\.sh|check-checks-ran\.sh|check-owner-approval\.sh|gate-canary(-create)?\.sh)$'
     '\.github/scripts/check-(escape-hatches|screen-files|dependency-additions)\.sh$'
+    '\.github/scripts/(lib-ci-tool-versions\.sh|find-skipped-frontend-tests\.pl)$'
 )
 owned_pattern="^($(
     IFS='|'
@@ -315,12 +316,12 @@ dockerfile_without_versions() {
 # 同じリポジトリの中を指す $/ の書き方は外す。git grep の終了コード1は、1つも無いことを表す
 external_actions() {
     local uses lock
-    uses=$(git grep -hoE "uses[\"']?[[:space:]]*:[[:space:]]*[^[:space:]#,}]+" "$1" -- \
+    uses=$(git grep -hoE "uses[\"']?[[:space:]]*:[[:space:]]*[^[:space:]#,}]*" "$1" -- \
         '.github/workflows/*.yml' '.github/workflows/*.yaml' '.github/actions/') || [ $? -eq 1 ] || return 2
     lock=$(git grep -hoE '[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+@[0-9a-f]{40}' "$1" -- \
         .github/workflows/actions.lock) || [ $? -eq 1 ] || return 2
     printf '%s\n%s\n' "$uses" "$lock" |
-        sed -E "s/^uses[\"']?[[:space:]]*:[[:space:]]*//; s/[\"']//g" |
+        sed -E "s/^uses[\"']?[[:space:]]*:[[:space:]]*\$/(次の行に書いた名前)/; s/^uses[\"']?[[:space:]]*:[[:space:]]*//; s/[\"']//g" |
         { grep -vE '^(\$/|$)' || true; } | LC_ALL=C sort -u
 }
 

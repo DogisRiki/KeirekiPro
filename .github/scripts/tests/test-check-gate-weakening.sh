@@ -117,6 +117,13 @@ echo "流し終えました: summary.json"
 S
 echo 'bash run-all.sh' >.github/scripts/tests/test-run-all.sh
 echo 'exit 1' >.github/scripts/check-alone.sh
+cat >.github/scripts/pick.pl <<'S'
+my %skip = map { $_ => 1 } qw(
+    lib/a.ts
+);
+exit 1 if $skip{x};
+S
+echo 'perl pick.pl' >.github/scripts/tests/test-pick.sh
 cat >.github/scripts/tests/test-check-size.sh <<'S'
 #!/usr/bin/env bash
 . "$(dirname "$0")/lib-size.sh"
@@ -328,6 +335,17 @@ stops "合否を決めないワークフローの、動く条件を消す" check
 stops "合否を決めないワークフローに、鍵を残す設定をする" check-loosened "sed -i '/persist-credentials/d' .github/workflows/update-pr-branches.yaml"
 stops "合否を決めないワークフローの、動くブランチの指定を消す" check-loosened "sed -i '/^    branches:/d' .github/workflows/update-pr-branches.yaml"
 stops "合否を決めないワークフローの、権限の指定を消す" check-loosened "sed -i '/^permissions:/d' .github/workflows/update-pr-branches.yaml"
+stops "必須の検査の名前を、別のジョブと入れ替える" judge "sed -i 's/^    name: size-check/    name: other/; s/^  unit:/  unit:\n    name: size-check/' .github/workflows/ci.yaml"
+stops "書き込みの権限の行に、引用符のある注釈を付ける" key-handling "sed -i 's/^permissions: {}/permissions:\n  contents: write # \"済み\" と書く/' .github/workflows/update-pr-branches.yaml"
+stops "書き込みの権限を、次の行に書く" key-handling "sed -i 's/^permissions: {}/permissions:\n  contents: >-\n    write/' .github/workflows/update-pr-branches.yaml"
+stops "今は使っていないコンテナのイメージでジョブを動かす" outside "sed -i 's/^    runs-on: ubuntu-latest/&\n    container: example\/tool:1/' .github/workflows/update-pr-branches.yaml"
+stops "検査から外すものの一覧に、名前を1つ足す" check-loosened "sed -i 's/^    lib\/a.ts/&\n    lib\/b.ts/' .github/scripts/pick.pl"
+stops "検査から外すものの一覧に、名前を1つ足す(シェル)" check-loosened "sed -i 's/^    .github\/scripts\/tests\/test-other.sh/&\n    lib\/b.ts/' .github/scripts/run-all.sh"
+stops "検査の手順に、注釈を付けて、途中で合格にする行を足す" check-loosened "sed -i 's/^        run: npm test/        run: |\n          exit 0 # \"済み\"\n          npm test/' .github/workflows/ci.yaml"
+stops "検査のスクリプトに、注釈を付けて、途中で合格にする行を足す" check-loosened "sed -i '3a exit 0 # \"済み\"' .github/scripts/check-size.sh"
+stops "条件のうしろで、テストを合格にして終わる" test-removed "sed -i '2i [ -n \"\${CI:-}\" ] \&\& exit 0' .claude/hooks/tests/test-guard-main.sh"
+stops "条件のうしろで、注釈を付けて、テストを合格にして終わる" test-removed "sed -i '2i [ -n \"\${CI:-}\" ] \&\& exit 0 # \"CI\"' .claude/hooks/tests/test-guard-main.sh"
+stops "テストの終わりの合否を、trap で上書きする" test-removed "sed -i \"2i trap 'exit 0' EXIT\" .claude/hooks/tests/test-guard-main.sh"
 stops "誰でも起こせる出来事でワークフローを動かす" key-handling \
     "printf 'name: N\non:\n  issue_comment:\njobs:\n  a:\n    steps:\n      - run: ls\n' >.github/workflows/new.yaml"
 stops "集計の道具を消す" check-removed "rm .claude/scripts/usage/report.pl"
