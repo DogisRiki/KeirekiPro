@@ -245,7 +245,8 @@ gate_pattern="^($(
     IFS='|'
     echo "${gate_patterns[*]}"
 ))"
-gate_files=$(echo "$changed_files" | grep -E "$gate_pattern" || true)
+# スキルとフックは、gate-weakening が、検査を弱める変更だけを所有者の承認まで止める
+gate_files=$(echo "$changed_files" | grep -E "$gate_pattern" | grep -vE '^\.claude/(skills|hooks)/' || true)
 
 # 一部の欄や行だけが品質チェックを決めるファイル。
 # 依存の版を上げる変更(Dependabot の PR など)は、ルートの CLAUDE.md の決まりで

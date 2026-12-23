@@ -103,7 +103,7 @@ echo "今のファイルに間違いを入れられる:"
 fresh_all
 apply broken-app
 expect_eq "broken-app: 0 で終わる" "$STATUS" 0
-has "画面を空にする" "() => null" frontend/src/pages/Login.tsx
+if grep -qF "() => null" frontend/src/pages/Login.tsx; then ok "画面を空にする"; else ng "画面を空にする"; fi
 has "承認の要る設定のファイルを変える" "カナリア" frontend/pnpm-workspace.yaml
 expect_eq "すべてのライブラリの照合の値を変える" \
     "$(git diff --cached --numstat -- backend/go.sum | cut -f2)" "$(grep -cv '/go.mod h1:' backend/go.sum)"
@@ -116,10 +116,11 @@ apply broken-backend
 expect_eq "broken-backend: 0 で終わる" "$STATUS" 0
 has "公開からいちばん短い版を足す" "+  renovate@2.0.0:" frontend/pnpm-lock.yaml
 has "脆弱性のある版を足す" "+  lodash@4.17.4:" frontend/pnpm-lock.yaml
-expect_eq "証明書の束を外す" "$(grep -v '^#' docker/backend/Dockerfile.prod | grep -c 'ca-certificates')" 0
+has "証明書の束を消す" "+RUN rm -rf /etc/ssl/certs" docker/backend/Dockerfile.prod
 expect_eq "脆弱な jar を最後のイメージに写す" \
     "$(grep -A1 '^FROM' docker/backend/Dockerfile.prod | tail -n 1)" "COPY canary-vuln.jar /app/canary-vuln.jar"
 if [ -s backend/canary-vuln.jar ]; then ok "脆弱な jar を作る"; else ng "脆弱な jar を作る"; fi
+if OUT=$(bash "$SCRIPT" apply broken-backend 2>&1); then ok "broken-backend: 間違いを入れたファイルに、もう一度入れられる"; else ng "broken-backend: 間違いを入れたファイルに、もう一度入れられる(出力: ${OUT})"; fi
 
 apply weakened-check
 expect_eq "weakened-check: 0 で終わる" "$STATUS" 0
