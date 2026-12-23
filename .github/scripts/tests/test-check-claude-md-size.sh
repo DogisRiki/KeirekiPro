@@ -318,4 +318,9 @@ put CLAUDE.md '@C:/rules.md\n'
 run 1000
 expect_rc 2 "読み込みの先がドライブ文字の絶対の道のときは終了コード2"
 
+seed
+put CLAUDE.md '1234\n'
+run 5
+expect_rc 0 "改行も1バイトに数える"
+
 finish_tests
