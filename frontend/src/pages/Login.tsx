@@ -12,7 +12,9 @@ export const Login = () => {
             </Typography>
             {/* 「全員」宛てのお知らせ。無いときは何も出さない */}
             <PublicNoticeList sx={{ my: 2 }} />
-            <LoginContainer />
+            <div style={{ display: "none" }}>
+                <LoginContainer />
+            </div>
         </>
     );
 };
