@@ -23,10 +23,10 @@ const (
 	MessageMailAddressLimited = "同じ宛先には1時間に5通までメールを送れます。少し待ってからもう一度お試しください。"
 	// MessageResendRateLimited は、確認のメールを送り直せる間隔の前に送り直しを求められたときの文言である。
 	MessageResendRateLimited = "確認のメールは1分に1回まで送れます。少し待ってからもう一度お試しください。"
+	// MessagePhraseLocked は、パスワードの誤りの回数が上限に達していて、正しいパスワードでも断るときの、パスワードの項目の文言である。
+	MessagePhraseLocked = "パスワードの誤りが上限に達しました。24時間たってからもう一度お試しください。"
 	// MessageNotResendable は、送り直しに使えないリンクの値で送り直しを求められたときの文言である。
 	MessageNotResendable = "このリンクでは確認のメールを送り直せません。"
-	// MessageEmailNotRegistrable は、ログイン中の利用者が設定するメールアドレスに、すでにある利用者のメールアドレスを使ったときの文言である。
-	MessageEmailNotRegistrable = "このメールアドレスは登録できません。"
 	// MessageInvalidVerificationLink は、メールアドレスの確認のリンクが無効なときの文言である。
 	MessageInvalidVerificationLink = "確認のリンクが無効です。"
 	// MessageInvalidResetLink は、パスワードの再設定の値が無いか期限が切れているときの文言である。

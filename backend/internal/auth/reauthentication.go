@@ -11,6 +11,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	wa "github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
@@ -173,9 +174,7 @@ func (s *Service) ReauthenticateWithPasskey(ctx context.Context, userID uuid.UUI
 }
 
 // ReauthenticateWithPassword は、パスワードで本人を確かめ直す。2段階認証が有効なら、確認のコードをメールで送り、途中の値を返す。
-//
-// 誤りの回数は、照らす前に増やし、合えば戻す。上限に達すると、正しいパスワードでも断る。ログインの状態を盗んだ人が、
-// パスワードを総当たりで探すことを防ぐ。
+// 誤りの回数の上限は checkPasswordCounted が守る。
 func (s *Service) ReauthenticateWithPassword(ctx context.Context, userID uuid.UUID, password string) (ReauthenticationResult, error) {
 	user, err := s.findLoginAccount(ctx, userID)
 	if err != nil {
@@ -184,24 +183,15 @@ func (s *Service) ReauthenticateWithPassword(ctx context.Context, userID uuid.UU
 	if !user.PasswordHash.Valid {
 		return ReauthenticationResult{}, errBusiness(MessageReauthenticationUnavailable)
 	}
-	// パスワードを再設定すると0から数え直すように、キーにハッシュの照合用の値を入れる。
-	failuresKey := reauthenticationFailuresKeyPrefix + userID.String() + ":" + s.twoFactorPasswordCheck(user.PasswordHash.String)
-	failures, err := s.countUpTo(ctx, failuresKey, reauthenticationMaxFailures, reauthenticationFailuresLifetime)
+	match, locked, err := s.checkPasswordCounted(ctx, userID, password, user.PasswordHash)
 	if err != nil {
 		return ReauthenticationResult{}, err
 	}
-	if failures == 0 {
-		return ReauthenticationResult{}, errInvalidInput(map[string][]string{"password": {msgPhraseLocked}})
-	}
-	match, err := passwordMatches(password, user.PasswordHash)
-	if err != nil {
-		return ReauthenticationResult{}, err
+	if locked {
+		return ReauthenticationResult{}, errInvalidInput(map[string][]string{"password": {MessagePhraseLocked}})
 	}
 	if !match {
 		return ReauthenticationResult{}, errInvalidInput(map[string][]string{"password": {msgPhraseWrong}})
-	}
-	if err := s.uncount(ctx, failuresKey); err != nil {
-		return ReauthenticationResult{}, err
 	}
 	if user.TwoFactorEnabled {
 		locked, err := s.twoFactorLocked(ctx, userID, user.PasswordHash.String)
@@ -216,6 +206,25 @@ func (s *Service) ReauthenticateWithPassword(ctx context.Context, userID uuid.UU
 	}
 	value, err := s.issueReauthentication(ctx, userID, user.TokenVersion, scopeFull)
 	return ReauthenticationResult{Reauthentication: value}, err
+}
+
+// hash には値が要る。上限に達すると、正しいパスワードでも照らさずに locked を真にして返す。
+// ログインの状態を盗んだ人が、パスワードを総当たりで探すことを防ぐ。回数は、本人の確かめ直しとパスワードの変更で合わせて数える。
+func (s *Service) checkPasswordCounted(ctx context.Context, userID uuid.UUID, password string, hash pgtype.Text) (match, locked bool, err error) {
+	// パスワードを再設定すると0から数え直すように、キーにハッシュの照合用の値を入れる。
+	failuresKey := reauthenticationFailuresKeyPrefix + userID.String() + ":" + s.twoFactorPasswordCheck(hash.String)
+	failures, err := s.countUpTo(ctx, failuresKey, reauthenticationMaxFailures, reauthenticationFailuresLifetime)
+	if err != nil {
+		return false, false, err
+	}
+	if failures == 0 {
+		return false, true, nil
+	}
+	match, err = passwordMatches(password, hash)
+	if err != nil || !match {
+		return false, false, err
+	}
+	return true, false, s.uncount(ctx, failuresKey)
 }
 
 // ReauthenticateWithTwoFactorCode は、確認のコードを照らし、Cookie の reauthentication に入れる値を返す。

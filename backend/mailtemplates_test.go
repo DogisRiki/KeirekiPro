@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// 埋め込んだメールのひな形から、メールを送る操作が使う6つのファイルを読めることを確かめる。
+// 埋め込んだメールのひな形から、メールを送る操作が使うファイルを読めることを確かめる。
 func TestMailTemplates_FilesReadable(t *testing.T) {
 	templates, err := MailTemplates()
 	if err != nil {
@@ -13,6 +13,7 @@ func TestMailTemplates_FilesReadable(t *testing.T) {
 	}
 	for _, name := range []string{
 		"account-exists.txt",
+		"email-not-settable.txt",
 		"email-verification.txt",
 		"passkey-deleted.txt",
 		"passkey-enrollment.txt",

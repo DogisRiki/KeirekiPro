@@ -67,11 +67,22 @@ func HashPassword(password string) (string, error) {
 	return string(hash), nil
 }
 
+// CheckPasswordCounted は、利用者 userID のパスワードを、誤りの回数を数えながら照らす。照らし方は checkPasswordCounted のとおりである。
+func (s *Service) CheckPasswordCounted(ctx context.Context, userID uuid.UUID, password string, hash pgtype.Text) (match, locked bool, err error) {
+	return s.checkPasswordCounted(ctx, userID, password, hash)
+}
+
 // SendEmailVerification は、email へ確認のメールを送る。送る順は sendEmailVerification のとおりである。
 // 宛先ごとの送信数の上限で送らないときは、送り直しを求めた利用者に見せる文言を返し、送ったときは空の文字列を返す。
 // purpose には AccountEmail か PendingEmail を渡す。
 func (s *Service) SendEmailVerification(ctx context.Context, email string, subjectID uuid.UUID, purpose emailVerificationPurpose) (refusal string, err error) {
 	return s.sendEmailVerification(ctx, email, subjectID, purpose)
+}
+
+// SendPendingEmailVerification は、利用者 userID の設定待ちのメールアドレス email へ、確認のメールか、設定できないことを
+// 知らせるメールを送る。送り方は sendPendingEmailVerification のとおりで、refusal は SendEmailVerification と同じ値である。
+func (s *Service) SendPendingEmailVerification(ctx context.Context, q *sqlcgen.Queries, email string, userID uuid.UUID) (refusal string, err error) {
+	return s.sendPendingEmailVerification(ctx, q, email, userID)
 }
 
 // ClearCurrentEmailVerification は、subjectID の今の確認のリンクの記録を消す。
@@ -131,10 +142,4 @@ func IsEmailFormat(s string) bool {
 // EmailErrors は、保存するメールアドレスの空と形の誤りの文言を返す。誤りが無ければ nil を返す。
 func EmailErrors(email string) []string {
 	return emailErrors(email)
-}
-
-// EmailInUse は、トランザクションの問い合わせ q で、users の email の列に email を持つ利用者が居るかを返す。
-func EmailInUse(ctx context.Context, q *sqlcgen.Queries, email string) (bool, error) {
-	_, found, err := loadAccountByEmail(ctx, q, email)
-	return found, err
 }

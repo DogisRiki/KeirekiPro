@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"time"
+
+	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
 const registerBcryptCost = 10
@@ -186,7 +188,8 @@ func (s *Service) finishEmailVerification(ctx context.Context, c emailVerificati
 }
 
 // ResendEmailVerification は、期限の切れた確認のリンク(分類が EXPIRED のリンク)と同じ宛先と目的で、
-// 確認のメールを送り直す。ほかのリンクは「このリンクでは確認のメールを送り直せません。」で断る。
+// 確認のメールを送り直す。目的が PENDING_EMAIL なら、sendPendingEmailVerification のとおりに送る。
+// ほかのリンクは「このリンクでは確認のメールを送り直せません。」で断る。
 // 送信数の上限に達していれば、待つよう求める文言で断る。
 func (s *Service) ResendEmailVerification(ctx context.Context, token string) error {
 	c, ok := s.readEmailVerificationToken(token)
@@ -202,6 +205,9 @@ func (s *Service) ResendEmailVerification(ctx context.Context, token string) err
 	}
 	if c.Purpose == purposeRegistration {
 		return resendResult(s.sendRegistrationVerification(ctx, c.Email, nil))
+	}
+	if c.Purpose == purposePendingEmail {
+		return resendResult(s.sendPendingEmailVerification(ctx, sqlcgen.New(s.deps.Pool), c.Email, c.SubjectID))
 	}
 	return resendResult(s.sendEmailVerification(ctx, c.Email, c.SubjectID, c.Purpose))
 }

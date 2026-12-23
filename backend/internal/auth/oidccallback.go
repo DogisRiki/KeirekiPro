@@ -543,11 +543,7 @@ func applyReturnedEmail(ctx context.Context, q *sqlcgen.Queries, u *StoredUser, 
 	if !u.Row.PendingEmail.Valid || u.Row.PendingEmail.String != *email {
 		return nil
 	}
-	rows, err := q.GetUserRowsByEmail(ctx, pgtype.Text{String: *email, Valid: true})
-	if err != nil {
-		return fmt.Errorf("auth: 利用者を読めない: %w", err)
-	}
-	if _, used, err := accountFromRows(rows); err != nil || used {
+	if used, err := emailUsedByOther(ctx, q, *email, u.Row.ID.Bytes); err != nil || used {
 		return err
 	}
 	u.Row.Email, u.Row.PendingEmail = u.Row.PendingEmail, pgtype.Text{}
