@@ -88,15 +88,6 @@ workflows:
     '.github/workflows/frontend-deploy.yaml':
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739'
-    '.github/workflows/frontend-mutation-diff.yaml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115'
-    '.github/workflows/frontend-mutation-issue.yaml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-    '.github/workflows/frontend-mutation-trial-issue.yaml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/frontend-rollback.yaml':
         - 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'
     '.github/workflows/frontend-vuln-fix.yaml':
