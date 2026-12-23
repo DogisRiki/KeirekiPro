@@ -69,7 +69,7 @@ func mustSend(t *testing.T, s *Service, email string, subject uuid.UUID, purpose
 }
 
 // TestEmailVerificationToken_SendMail は、正解のメールと同じ鍵と時刻と乱数と宛先で確認のメールを
-// 送ると、リンクの値のほかは正解のメールと同じメールを送り、リンクの値は正解のリンクの値と同じ項目として読め、
+// 送ると、リンクの値のほかは正解のメールと同じメールを送り、リンクの値は Java 版が送った値と同じ項目として読め、
 // 今のリンクの記録と送り直せる間隔の記録を、文字列のまま置くことを確かめる。
 func TestEmailVerificationToken_SendMail(t *testing.T) {
 	jti := uuid.MustParse(javaSampleJTI)
@@ -94,8 +94,7 @@ func TestEmailVerificationToken_SendMail(t *testing.T) {
 	if got := deref(in.Message.Subject.Data); got != want.Subject {
 		t.Errorf("件名 = %q, want %q", got, want.Subject)
 	}
-	// リンクの値は項目の並びが正解のリンクの値と違うので、同じ項目として読めることを確かめてから、
-	// 正解のメールの本文のリンクの値を送ったリンクの値に替えて比べる。
+	// リンクの値は項目の並びが Java 版の値と違うので、文字列で比べずに、同じ項目として読めることを確かめる。
 	token := mailedToken(t, mailer, 0)
 	sampleToken := javaSampleToken(t)
 	gotClaims, gotOK := s.readEmailVerificationToken(token)
@@ -103,10 +102,11 @@ func TestEmailVerificationToken_SendMail(t *testing.T) {
 	if !gotOK || !sampleOK || !sameEmailVerificationClaims(gotClaims, sampleClaims) {
 		t.Errorf("リンクの値の項目 = %+v, %v, want %+v, %v", gotClaims, gotOK, sampleClaims, sampleOK)
 	}
-	if !strings.Contains(want.Body, sampleToken) {
-		t.Fatalf("正解のメールの本文 %q に、正解のリンクの値が無い", want.Body)
+	const placeholder = "test-token"
+	if !strings.Contains(want.Body, placeholder) {
+		t.Fatalf("正解のメールの本文 %q に %q が無い", want.Body, placeholder)
 	}
-	if got, wantBody := mailedBody(t, mailer, 0), strings.Replace(want.Body, sampleToken, token, 1); got != wantBody {
+	if got, wantBody := mailedBody(t, mailer, 0), strings.Replace(want.Body, placeholder, token, 1); got != wantBody {
 		t.Errorf("本文 = %q\nwant %q", got, wantBody)
 	}
 	if got := rawValue(t, client, currentKey); got != javaSampleJTI {

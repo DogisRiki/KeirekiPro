@@ -45,7 +45,6 @@ func newDeleteEnv(t *testing.T, store S3Client) deleteEnv {
 		Redis: client,
 		SES:   mailer,
 		App: config.App{
-			ApplicationName: "KeirekiPro",
 			SiteName:        "KeirekiPro",
 			SiteURL:         "https://keirekipro.example.com",
 			FrontendBaseURL: testFrontendBaseURL,
