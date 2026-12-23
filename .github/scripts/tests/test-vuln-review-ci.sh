@@ -8,6 +8,8 @@
 #     非公開のリポジトリの prs/<番号>.md は $WORK/remote.md に置き、無ければ HTTP 404 で失敗する。
 #     PUT は $WORK/remote.md を書き換え、POST のコメントは keirekipro-ci[bot] のコメントとして $WORK/pages に足す。
 #   偽の claude: $WORK/claude_mode の場合の名前に合わせて、stream-json の出力を作る。
+#     $WORK/claude.plan に「<受け持ち> <何回目か> <場合の名前>」の行があれば、その回だけ、その場合の出力を作る。
+#     呼ばれるたびに、受け持ちの番号を $WORK/claude.calls に1行足す。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。空ならすべてを流す。
 # =====================================================================
@@ -79,6 +81,12 @@ pwd >"$fake/claude.cwd"
 env >"$fake/claude.env"
 cat >"$fake/claude.stdin"
 mode=$(cat "$fake/claude_mode")
+part=$(sed -n 's/^- 受け持ち: \([0-9]*\) .*/\1/p' "$fake/claude.stdin")
+part=${part:-1}
+echo "$part" >>"$fake/claude.calls"
+nth=$(grep -c -x "$part" "$fake/claude.calls")
+planned=$(sed -n "s/^$part $nth //p" "$fake/claude.plan" 2>/dev/null)
+mode=${planned:-$mode}
 case "$mode" in
     timeout) exit 124 ;;
 esac
@@ -101,12 +109,21 @@ exec perl -MJSON::PP -e '
     print $j->encode({ type => "assistant", message => { model => $model, content => [
         map { { type => "tool_use", name => "Read", input => $_ } } @uses ] } }), "\n";
     print $j->encode({ type => "assistant", message => { model => "<synthetic>", content => [] } }), "\n";
-    my $findings = $mode eq "finding" ? 1 : 0;
+    my $findings = $mode =~ /finding/ ? 1 : 0;
     my $report = "- REVIEW_ID: $id\n- READ_ALL: yes\n- FINDINGS: $findings\n\n## 読んだ道筋\n\n差分を読んだ。\n";
     $report .= "\n### FINDING 1\n\n- KIND: injection\n- PLACE: backend/internal/user.go:4\n- SAME_AS: none\n\n秘密の指摘の文。\n"
         if $findings;
-    $report = "審査しました。\n\n```markdown\n$report```\n" if $mode eq "fenced";
-    $report =~ s/READ_ALL: yes/READ_ALL: no/ if $mode eq "readall_no";
+    $report =~ s/^- (?=[A-Z_]+:)//mg if $mode =~ /^nodash/;
+    $report = "審査しました。\n\n```markdown\n$report```\n" if $mode =~ /fenced/;
+    $report =~ s/READ_ALL: yes/READ_ALL: no/ if $mode =~ /^readall_no/;
+    $report =~ s/^- READ_ALL: yes\n//m if $mode eq "nofield";
+    $report =~ s/^(?=- READ_ALL: yes\n)/READ_ALL: no\n/m if $mode eq "twofields";
+    $report =~ s/^- READ_ALL: yes\n\K/- READ_ALL: no 一部のファイルを読めなかった\n/m if $mode eq "twofields_words";
+    $report = "- READ_ALL: no\n\n```markdown\n$report```\n" if $mode eq "twofields_outside";
+    $report =~ s/^- REVIEW_ID: \K\S+/WRONG/m if $mode eq "wrongid";
+    $report =~ s/^- FINDINGS: \K0/1/m if $mode eq "countonly";
+    $report =~ s/KIND: injection/KIND: 注入/ if $mode eq "badkind_finding";
+    $report =~ s/^- FINDINGS: 1\n//m, $report =~ s/^### (?=FINDING 1)/#### /m if $mode eq "badheading_finding";
     my %r = (type => "result", subtype => "success", is_error => JSON::PP::false, result => $report);
     %r = (%r, is_error => JSON::PP::true, result => "Failed to authenticate. API Error: 401") if $mode eq "auth";
     %r = (%r, is_error => JSON::PP::true, result => "You'"'"'ve hit your limit") if $mode eq "usage";
@@ -181,6 +198,12 @@ change_app() {
     printf 'package internal\n\nfunc showUser(id string) error {\n\t%s\n\treturn render(user)\n}\n' "$1" \
         >backend/internal/user.go
     save "アプリのコードを変える"
+}
+
+# 差分のファイルの合計が受け持ち2つ分の上限(320KB)を超えるファイルを足し、受け持ちが3つになる変更を PR に送る
+change_app_3_parts() {
+    perl -e 'print "package internal\n\n"; printf "// %05d %s\n", $_, "x" x 40 for 1 .. 7500' >backend/internal/big.go
+    change_app "$1"
 }
 
 # 使い方: ci <サブコマンド> [引数…]   CI の作業フォルダでスクリプトを動かし、終了コードを RC に入れる
@@ -370,6 +393,7 @@ incomplete_case() {
     review_round
     expect_eq "$1: 状態は incomplete" "$(state status) $(state incomplete_count)" "incomplete 1"
     if grep -q -- "$3" "$WORK/remote.md"; then ok "$1: 理由を書く"; else ng "$1: 理由を書く($(grep '^- 受け持ち' "$WORK/remote.md"))"; fi
+    expect_eq "$1: 初めの1回と審査し直しの2回で止める" "$(grep -c . "$WORK/claude.calls")" "3"
     if grep -q -- "--method POST" "$WORK/gh.log"; then
         ng "$1: 記録のコメントを付けない"
     else
@@ -382,6 +406,7 @@ if want incomplete; then
     incomplete_case "範囲を絞った Read" partial "範囲を絞らない Read で読んでいません"
     incomplete_case "READ_ALL" readall_no "読み切れていません"
     incomplete_case "往復の上限" maxturns "往復の上限"
+    incomplete_case "時間切れ" timeout "時間で打ち切りました"
 
     # 同じ変更で3回続けて済まなければ止まる
     for _ in 2 3; do
@@ -398,26 +423,117 @@ if want incomplete; then
 fi
 
 if want report_forms; then
-    for mode in fenced relative limit_ok; do
+    for mode in fenced relative limit_ok nodash nodash_fenced; do
         start_pr
         change_app 'user := findZ(id)'
         echo "$mode" >"$WORK/claude_mode"
         review_round
         expect_eq "$mode: 報告を読める" "$(state status)" "recorded"
     done
+    start_pr
+    change_app 'user := findZ(id)'
+    echo nodash_finding >"$WORK/claude_mode"
+    review_round
+    expect_eq "欄の頭の「- 」が無くても指摘を読める" "$(state status) $(grep -c '^- 場所: backend/internal/user.go:4$' "$WORK/remote.md")" "remaining 1"
+    start_pr
+    change_app 'user := findZ(id)'
+    echo nodash_fenced_finding >"$WORK/claude_mode"
+    review_round
+    expect_eq "コードブロックの中の「- 」が無い報告から、囲みの行を除いて指摘を読む" \
+        "$(state status) $(grep -m 1 -A 1 '^秘密の指摘の文。$' "$WORK/remote.md" | tail -n 1)" "remaining "
+fi
+
+if want broken_fields; then
+    incomplete_case "欄が無い" nofield "報告の欄 READ_ALL を読めません"
+    incomplete_case "同じ欄が2つある" twofields "報告の欄 READ_ALL を読めません"
+    incomplete_case "同じ欄の2つめの値に言葉が続く" twofields_words "報告の欄 READ_ALL を読めません"
+    incomplete_case "同じ欄がコードブロックの外にもある" twofields_outside "報告の欄 READ_ALL を読めません"
+    incomplete_case "審査の番号が違う" wrongid "REVIEW_ID が審査の番号と違います"
+fi
+
+# 使い方: retry_run <claude.plan の行…>   受け持ちが3つの PR を審査し、CI のログを $WORK/run.log に残す
+retry_run() {
+    start_pr
+    change_app_3_parts 'user := findR(id)'
+    printf '%s\n' "$@" >"$WORK/claude.plan"
+    ci check "$PR"
+    FINDINGS_TOKEN=read-token ci prepare "$PR" "$(out head)"
+    CLAUDE_CODE_OAUTH_TOKEN=claude-key ci run
+    cat "$WORK/stdout" "$WORK/stderr" >"$WORK/run.log"
+    PUBLISH=$(out publish)
+    [ "$PUBLISH" = true ] || return 0
+    GH_TOKEN=comment-token FINDINGS_TOKEN=write-token ci publish "$PR"
+    cat "$WORK/stdout" "$WORK/stderr" >>"$WORK/run.log"
+}
+calls() { tr '\n' ' ' <"$WORK/claude.calls"; }
+
+if want retry; then
+    retry_run "2 1 readall_no"
+    expect_eq "済まなかった受け持ちだけを審査し直す" "$(calls)" "1 2 2 3 "
+    expect_eq "審査し直して済めば記録を付ける" "$(state status) $(state incomplete_count)" "recorded 0"
+    if grep -q '^## 審査が済まなかった回の理由$' "$WORK/remote.md" && grep -q '^- 受け持ち 2 の 1 回目: .*読み切れていません' "$WORK/remote.md"; then
+        ok "審査し直した理由を非公開のリポジトリに書く"
+    else
+        ng "審査し直した理由を非公開のリポジトリに書く"
+    fi
+
+    retry_run "1 1 maxturns" "1 2 nofield" "3 1 readall_no"
+    expect_eq "回数は受け持ちごとに数える" "$(calls) $(state status)" "1 1 1 2 3 3  recorded"
+
+    retry_run "2 1 nofield" "2 2 readall_no" "2 3 maxturns"
+    expect_eq "3回とも済まなければ、残りの受け持ちを審査して終える" "$(calls)" "1 2 2 2 3 "
+    expect_eq "3回とも済まなければ incomplete にし、検査1回を1と数える" "$(state status) $(state incomplete_count)" "incomplete 1"
+    if grep -q '^## 審査が済まなかった理由$' "$WORK/remote.md" && [ "$(grep -c '^- 受け持ち 2 の [123] 回目: ' "$WORK/remote.md")" = 3 ]; then
+        ok "すべての回の理由を非公開のリポジトリに書く"
+    else
+        ng "すべての回の理由を非公開のリポジトリに書く"
+    fi
+fi
+
+if want retry_findings; then
+    retry_run "2 1 readall_no_finding"
+    expect_eq "済まなかった回の指摘は、審査し直して指摘が無くても残す" "$(calls) $(state status)" "1 2 2 3  remaining"
+    expect_eq "済まなかった回の指摘を書く" "$(grep -c '^- 場所: backend/internal/user.go:4$' "$WORK/remote.md")" "1"
+    expect_eq "記録のコメントを付けない" "$(grep -c -- '--method POST' "$WORK/gh.log")" "0"
+    if grep -q -e '秘密の指摘の文' -e remaining "$WORK/run.log"; then ng "審査し直したときもログに指摘を出さない"; else ok "審査し直したときもログに指摘を出さない"; fi
+
+    for mode in badkind_finding badheading_finding countonly; do
+        retry_run "2 1 $mode"
+        expect_eq "$mode: 欄を読めなかった指摘があれば、審査し直して指摘が無くても残す" "$(calls) $(state status) $(grep -c '^- 場所: 不明$' "$WORK/remote.md")" "1 2 2 3  remaining 1"
+    done
+fi
+
+if want retry_unavailable; then
+    retry_run "2 1 readall_no" "2 2 usage"
+    expect_eq "審査し直しの途中で使用量の上限に届けば、結果を書かずに終える" "$(calls) $PUBLISH" "1 2 2  false"
+    retry_run "2 1 readall_no_finding" "2 2 usage"
+    expect_eq "使用量の上限に届いても、審査し直す前の回の指摘を残す" "$(calls) $PUBLISH $(state status)" "1 2 2  true remaining"
+    if grep -q '^- 受け持ち 3 を審査していません$' "$WORK/remote.md"; then ok "審査していない受け持ちを書く"; else ng "審査していない受け持ちを書く"; fi
+
+    retry_run "3 1 timeout"
+    expect_eq "時間切れの受け持ちだけを審査し直す" "$(calls) $(state status)" "1 2 3 3  recorded"
+
+    retry_run "2 1 readall_no" "2 2 nofield" "2 3 usage"
+    expect_eq "2回目の審査し直しで使用量の上限に届けば、済まなかったものとして終える" "$(calls) $PUBLISH $(state status)" "1 2 2 2  true incomplete"
+    expect_eq "使用量の上限に届いても、すべての回の理由を書く" "$(grep -c '^- 受け持ち 2 の [123] 回目: ' "$WORK/remote.md")" "3"
+
+    retry_run "1 1 nofield" "1 2 nofield" "1 3 nofield" "2 1 usage"
+    expect_eq "済まなかった受け持ちがあれば、ほかの受け持ちで使用量の上限に届いても理由を書く" "$(calls) $PUBLISH $(state status)" "1 1 1 2  true incomplete"
+
+    VULN_REVIEW_START_LIMIT=0 retry_run
+    expect_eq "時間が足りなければ、審査を始めずに済まなかったものとして終える" \
+        "$PUBLISH $(state status) $(grep -c '^- 時間が足りないので' "$WORK/remote.md") $(grep -c '^- 受け持ち [123] を審査していません$' "$WORK/remote.md")" "true incomplete 1 3"
 fi
 
 if want unavailable; then
-    for mode in timeout usage; do
-        start_pr
-        change_app 'user := findW(id)'
-        echo "$mode" >"$WORK/claude_mode"
-        ci check "$PR"
-        FINDINGS_TOKEN=read-token ci prepare "$PR" "$(out head)"
-        CLAUDE_CODE_OAUTH_TOKEN=claude-key ci run
-        expect_eq "$mode: 結果を書かない" "$RC $(out publish)" "0 false"
-        if grep -q "検査を動かし直すと審査し直します" "$WORK/stdout"; then ok "$mode: 動かし直し方を伝える"; else ng "$mode: 動かし直し方を伝える"; fi
-    done
+    start_pr
+    change_app 'user := findW(id)'
+    echo usage >"$WORK/claude_mode"
+    ci check "$PR"
+    FINDINGS_TOKEN=read-token ci prepare "$PR" "$(out head)"
+    CLAUDE_CODE_OAUTH_TOKEN=claude-key ci run
+    expect_eq "usage: 結果を書かない" "$RC $(out publish)" "0 false"
+    if grep -q "検査を動かし直すと審査し直します" "$WORK/stdout"; then ok "usage: 動かし直し方を伝える"; else ng "usage: 動かし直し方を伝える"; fi
     start_pr
     change_app 'user := findW(id)'
     echo auth >"$WORK/claude_mode"
