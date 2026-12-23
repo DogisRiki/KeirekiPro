@@ -49,6 +49,22 @@ type Options struct {
 	Logger *slog.Logger
 }
 
+func (o Options) withDefaults() Options {
+	if o.Timeout <= 0 {
+		o.Timeout = DefaultTimeout
+	}
+	if o.StartTimeout <= 0 {
+		o.StartTimeout = DefaultStartTimeout
+	}
+	if o.MaxConcurrent <= 0 {
+		o.MaxConcurrent = DefaultMaxConcurrent
+	}
+	if o.Logger == nil {
+		o.Logger = slog.New(slog.DiscardHandler)
+	}
+	return o
+}
+
 // Engine は、Chromium を1つ起動したまま持ち、PDF を作る。
 type Engine struct {
 	timeout   time.Duration
@@ -72,18 +88,7 @@ func New(opts Options) (*Engine, error) {
 
 // newEngine は、起動の設定を足して部品を作る。テストは、ブラウザの実行ファイルを替えるために使う。
 func newEngine(opts Options, extra []chromedp.ExecAllocatorOption) (*Engine, error) {
-	if opts.Timeout <= 0 {
-		opts.Timeout = DefaultTimeout
-	}
-	if opts.StartTimeout <= 0 {
-		opts.StartTimeout = DefaultStartTimeout
-	}
-	if opts.MaxConcurrent <= 0 {
-		opts.MaxConcurrent = DefaultMaxConcurrent
-	}
-	if opts.Logger == nil {
-		opts.Logger = slog.New(slog.DiscardHandler)
-	}
+	opts = opts.withDefaults()
 	allocOpts := append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.DisableGPU,
 		// Fargate では、Chromium のサンドボックスが使う機能が使えない。

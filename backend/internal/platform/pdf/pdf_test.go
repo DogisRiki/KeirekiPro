@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -372,6 +373,18 @@ func TestRender_BlocksNetwork(t *testing.T) {
 			t.Error("data: の画像を印刷していません")
 		}
 	})
+}
+
+// chromedp は、起動を待つ時間に0を渡すと、上限なしで待つ。既定の値が効かないと、本番の起動が止まり続ける。
+func TestOptions_WithDefaults(t *testing.T) {
+	got := Options{}.withDefaults()
+	if got.Timeout != 30*time.Second || got.StartTimeout != 30*time.Second || got.MaxConcurrent != 1 || got.Logger == nil {
+		t.Errorf("withDefaults = %+v, want Timeout と StartTimeout が30秒、MaxConcurrent が1、Logger が nil でない", got)
+	}
+	set := Options{Timeout: time.Second, StartTimeout: 2 * time.Second, MaxConcurrent: 3, Logger: slog.New(slog.DiscardHandler)}
+	if got := set.withDefaults(); got != set {
+		t.Errorf("withDefaults = %+v, want %+v", got, set)
+	}
 }
 
 func TestNew_StartTimeoutReturnsError(t *testing.T) {
