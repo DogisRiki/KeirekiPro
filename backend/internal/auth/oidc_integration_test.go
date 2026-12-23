@@ -738,6 +738,26 @@ func TestHandleOIDCCallback_LinkExisting(t *testing.T) {
 			HasVersion: true, VersionAt: oldStamp.Time,
 		})
 	})
+	t.Run("設定待ちのメールアドレスを、2段階認証の決まりに反する利用者が使っていてもログインできる", func(t *testing.T) {
+		random, _, _ := oidcLoginRandom()
+		s, _, _, f := newOIDCCallbackService(t, random)
+		id, pending, ghID := uuid.New(), uniqueEmail(), uniqueNumber()
+		broken := verifiedUser(pending)
+		broken.Password, broken.TwoFactor = pgtype.Text{}, true
+		insertStoredUser(t, uuid.New(), broken, []string{"USER"}, nil, 0)
+		u := userRow{Username: someText("既存の人"), CreatedAt: oldStamp, UpdatedAt: oldStamp, PendingEmail: someText(pending)}
+		providers := []providerRow{{ID: uuid.New(), Name: "github", ProviderUserID: ghID, CreatedAt: oldStamp, UpdatedAt: oldStamp}}
+		insertStoredUser(t, id, u, []string{"USER"}, providers, 0)
+		f.reply("/github/token", jsonReply(oidcGrantReply))
+		f.reply("/github/user", jsonReply(githubUser(ghID)))
+		f.reply("/user/emails", jsonReply(githubEmails(pending)))
+		got := callback(t, s, putOIDCSession(t, s, "github"))
+		wantLoggedIn(t, s, got, id, []string{"USER"}, 0)
+		wantRows(t, id, storedRows{
+			Found: true, User: u, Roles: []string{"USER"}, Providers: providers,
+			HasVersion: true, VersionAt: oldStamp.Time,
+		})
+	})
 	t.Run("大文字と小文字だけが違う名前の連携があれば足さない", func(t *testing.T) {
 		random, _, _ := oidcLoginRandom()
 		s, _, _, f := newOIDCCallbackService(t, random)

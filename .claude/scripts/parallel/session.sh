@@ -972,7 +972,7 @@ _kp_ss_takeover_other() { # <N> <Issueの記録> <いまの作業フォルダ> <
 
 # takeover --from <外の作業フォルダ>: 外の作業フォルダをいまの作業フォルダの下に移し、記録を書き直す。
 # いまの作業フォルダは detached HEAD になる。いまの作業フォルダに変更か別の外の作業フォルダがあるときは、gate-work.sh が拒む。
-# 会話の設定とフックの変更をいまの作業フォルダに写すと、所有者が承認していない中身でフックが動くので、写さない
+# 会話の設定とフックの変更をいまの作業フォルダに写すと、main に入っていない中身でフックが動くので、写さない
 _kp_ss_takeover_gate() { # <N> <Issueの記録> <いまの作業フォルダ> <セッションのID> <外の作業フォルダのブランチ>
     local n="$1" f="$2" me="$3" sid="$4" b="$5" out folder list line
     if ! out=$(bash "$KP_SESSION_SCRIPT_DIR/../gate-work/gate-work.sh" takeover "$b" 2>&1); then

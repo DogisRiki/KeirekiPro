@@ -36,12 +36,13 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 
 - 作業は必ずfeatureブランチで行う。mainブランチではcommit/pushしない
 - ゲート設定ファイル(次の箇条の一覧)の変更が要るときは、理由を添えて人間に提案する。人間が同意したときと、Issue の本文が変更を含むときは、Claude が書き換えて PR まで進める。会話の設定とフックは `gate-work` のスキルに従い外の作業フォルダで書き換え、見張りのプログラムが止めた書き換えを別の経路で通さない
-- 人間の承認が必要な変更: ライブラリの入手先と実行設定(`frontend/.npmrc` `.pnpmfile.cjs` `.pnpmfile.mjs` `pnpm-workspace.yaml`)の変更・DBスキーマ変更(マイグレーション)・ゲート設定ファイルの変更・検査を外す注釈と依存の別の部品への差し替え・リポジトリ外部へのデータ送信。これらを含むPRは承認まで自動マージされない(dependency-gate / escape-hatch / CODEOWNERSが機械強制)
+- 人間の承認が必要な変更: ライブラリの入手先と実行設定(`frontend/.npmrc` `.pnpmfile.cjs` `.pnpmfile.mjs` `pnpm-workspace.yaml`)の変更・DBスキーマ変更(マイグレーション)・ゲート設定ファイルの変更(スキルとフックは、下の箇条に書いた場合だけ)・検査を外す注釈と依存の別の部品への差し替え・リポジトリ外部へのデータ送信。これらを含むPRは承認まで自動マージされない(dependency-gate / escape-hatch / gate-weakening / CODEOWNERSが機械強制)
   - ゲート設定ファイル(品質チェックが何を調べるかを決めるファイル): `.github/` `.claude/` `.gitleaksignore` `.gitleaks.toml` `.editorconfig`。frontend の品質チェックの設定ファイル(一覧は `frontend/CLAUDE.md` の「品質チェックの設定のファイル」)と、`package.json` の依存の版と `packageManager` のほかの欄。backend の品質チェックとコード生成の設定ファイル(一覧は `backend/CLAUDE.md` の「完了前コマンド」)。terraform の `.checkov.yaml` `.tflint.hcl` `.checkov.baseline` と、`docker/terraform/Dockerfile` の FROM の版のほかの行
+  - スキル(`.claude/skills/`)とフック(`.claude/hooks/`)だけを変える PR は、必須の検査 `gate-weakening` が検査を弱める変更を見つけなければ、所有者の承認なしでマージされる。週1回の振り返りの PR と、`.claude/` のほかのファイル(`settings.json`、`agents/`、`scripts/` など)を変える PR には、所有者の承認が要る。Claude は、`gate-weakening` の赤を消すために、変更を小さく分けたり、書き方だけを変えたりしない
 - 依存のバージョン宣言(frontend の `package.json` の依存の版と `pnpm-lock.yaml`、backend の依存の版の宣言のファイル)は承認の対象外。dependency-review(新規の脆弱性)・dependency-cooldown(公開から72時間未満)が代わりに止める。backend の依存の版の宣言のファイルは `backend/CLAUDE.md` の「依存のバージョン」に書いた
 - CI の Node.js・Trivy・Terraform の版を、公開から72時間経っていない版に変えるのは、所有者が会話で指示したときだけにし、`ci-tool-fast-update` のスキルに従う
 - テストのskip化・アサーション削除・カバレッジ/lint除外の追加で「見かけの合格」を作らない(escape-hatchチェックが機械検知)
-- 合格の判定のしかた(テストの期待する値、比べ方、検査の設定、許す誤差の幅、検査から外す対象)を自分の判断で変えない。変えたくなったら止まって所有者に尋ね、変えたかどうかと理由を必ず PR の本文に書く。変えた PR は `pre-merge-check` ラベルを付けて作り、所有者が承認するまでマージさせない。テストか検査を足すだけのときと、Issue が変えると書いた動きに合わせてテストの期待を直すときは、変えたことに数えない
+- 合格の判定のしかた(テストの期待する値、比べ方、検査の設定、許す誤差の幅、検査から外す対象)は、変えずに済む直し方が無いときだけ変える。変えてよいかを所有者に尋ねず、変えたかどうかと理由を必ず PR の本文に書く。不具合を見逃しやすくなるかは `/ship-it` の審査役が判定し、見逃しやすくなると判定された箇所を直すまで PR を作らない。審査役の判定は、ゲート設定ファイルの変更に要る人間の同意と、必須の検査が求める所有者の承認の代わりにならない。テストか検査を足すだけのときと、Issue が変えると書いた動きに合わせてテストの期待を直すときは、変えたことに数えない
 - 確かめの結果が、Issueの本文の合格の条件に届かないときは、合格と書かず、食い違いと目的を満たすと考える理由を報告・PR本文に書く。合否は所有者が決め、決まるまで出荷しない
 - 必須チェックを新しく足すときは、期待一覧(`.github/audit/required-checks.json`)への登録も同じ変更に含めて人間に提案する。スキップのままマージされたことを週次監査が見つけられるのは、期待一覧に登録したチェックだけである(登録が漏れると、rulesetとの食い違いとして週次監査が報告する)
 - **コンテナイメージの脆弱性の抑制(`.github/container-scan-suppressions.json`)を自分の判断で足さない。** これは `container-scan` を緑にする唯一の手段であり、「見かけの合格」を作る経路にあたる。追加が要ると判断したときは、脆弱性ごとに理由と期限を添えて人間に提案する。`.github/` 配下のためCODEOWNERSとescape-hatchが承認を機械強制する

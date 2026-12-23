@@ -11,6 +11,9 @@
 # backend を localhost で呼ぶので、hosts ファイルの host.docker.internal の向き先に左右されない。
 # 起動したら、画面確認の URL(http://host.docker.internal:<15173+k>)と backend の URL と、
 # 所有者が開く URL(http://localhost:<25173+k>)を出す。
+# 最後に、Google と GitHub のログインの登録が正しいかを check-oidc.sh で確かめ、誤りがあれば
+# 直す場所を [oidc] で始まる行に出す。登録の誤りがあっても、終了コードは0のままにする。
+# backend を起動できなかったときも確かめ、このときは終了コード69で終わる。
 # 枠は stop まで持ち続ける。stop は、いまの作業フォルダの画面確認のコンテナだけを消し、枠を返す。
 # --session の値は、セッションのID(KP_SESSION_ID)として lib.sh に渡す。
 #
@@ -115,6 +118,16 @@ _kp_ui_health_fail() { # <理由>
         docker logs --tail 50 "$name" 2>&1
     done
     _kp_ui_fail69 "$1"
+}
+
+# 画面確認の backend は、本体のプロジェクトの localstack から値を読むので、本体の .env.local を確かめる
+_kp_ui_check_oidc() { # <backend のポート>
+    local main
+    if main=$(kp_main_folder 2>&1); then
+        bash "$KP_UI_DIR/check-oidc.sh" "$main/docker/localstack/.env.local" "$1"
+    else
+        printf '[oidc] 確かめられなかった: 本体のフォルダが分からない: %s\n' "$main"
+    fi
 }
 
 kp_ui_start() {
@@ -227,7 +240,11 @@ kp_ui_start() {
     pause=$(_kp_ui_interval "${KP_UI_BACKEND_INTERVAL_SECONDS:-}" 2)
     for ((i = 1; ; i++)); do
         curl -fsS "http://localhost:$be_port/healthz" --max-time 5 >/dev/null 2>&1 && break
-        [ "$i" -lt "$tries" ] || _kp_ui_health_fail "backend の健康の確かめが上限($tries回)に達した"
+        if [ "$i" -ge "$tries" ]; then
+            # backend は、クライアントIDかシークレットが空だと起動できない
+            _kp_ui_check_oidc "$be_port"
+            _kp_ui_health_fail "backend の健康の確かめが上限($tries回)に達した"
+        fi
         sleep "$pause"
     done
     tries=$(_kp_ui_count "${KP_UI_FRONTEND_TRIES:-}" 60)
@@ -261,6 +278,7 @@ kp_ui_start() {
     printf '[parallel] 画面確認の URL: http://host.docker.internal:%s\n' "$fe_port"
     printf '[parallel] backend の URL: http://host.docker.internal:%s\n' "$be_port"
     printf '[parallel] 所有者が開く URL: http://localhost:%s\n' "$own_port"
+    _kp_ui_check_oidc "$be_port"
     exit 0
 }
 

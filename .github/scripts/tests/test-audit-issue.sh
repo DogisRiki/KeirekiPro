@@ -407,11 +407,12 @@ check_first_line() {
     esac
 }
 
-for kind in weekly canary; do
+for kind in weekly canary gate-canary; do
     for result in deviation undecidable; do
         case "$kind" in
             weekly) kname="週次監査" own_rerun="$W_RERUN" other_rerun="$C_RERUN" ;;
             canary) kname="カナリア照合" own_rerun="$C_RERUN" other_rerun="$W_RERUN" ;;
+            gate-canary) kname="検査の試し" own_rerun="$C_RERUN" other_rerun="$W_RERUN" ;;
         esac
         case "$result" in
             deviation) title="${kname}: 逸脱あり" summary="${kname}で逸脱が見つかった。" ;;

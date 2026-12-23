@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -267,22 +268,42 @@ func TestExported_Validators(t *testing.T) {
 	}
 }
 
-// TestExported_EmailInUse は、EmailInUse が、users の email の列にメールアドレスを持つ利用者が居るときだけ真を返すことを確かめる。
-func TestExported_EmailInUse(t *testing.T) {
+// TestExported_SendPendingEmailVerification は、ほかの利用者のメールアドレスに使われている宛先にだけ、確認のリンクの代わりに、
+// 設定できないことを知らせるメールを送ることを確かめる。2段階認証の決まりに反する利用者が使っていても、誤りにしない。
+func TestExported_SendPendingEmailVerification(t *testing.T) {
 	ctx := t.Context()
-	email := uniqueEmail()
-	pending := uniqueEmail()
-	u, _ := exportedUser(email)
+	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
+	used, pending, own, broken := uniqueEmail(), uniqueEmail(), uniqueEmail(), uniqueEmail()
+	u, _ := exportedUser(used)
 	u.PendingEmail = someText(pending)
 	insertStoredUser(t, uuid.New(), u, []string{"USER"}, nil, -1)
+	subject := insertAccount(t, testAccount{email: own, verified: true, version: -1})
+	insertAccount(t, testAccount{email: broken, twoFactor: true, version: -1})
 
 	for _, c := range []struct {
-		email string
-		want  bool
-	}{{email, true}, {pending, false}, {uniqueEmail(), false}} {
-		got, err := EmailInUse(ctx, sqlcgen.New(testPool), c.email)
-		if err != nil || got != c.want {
-			t.Errorf("EmailInUse(%q) = %v, %v, want %v", c.email, got, err, c.want)
-		}
+		name, email string
+		notice      bool
+	}{
+		{"ほかの利用者のメールアドレス", used, true},
+		{"2段階認証の決まりに反する利用者のメールアドレス", broken, true},
+		{"ほかの利用者の設定待ちのメールアドレス", pending, false},
+		{"自分のメールアドレス", own, false},
+		{"使われていないメールアドレス", uniqueEmail(), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			mailer.got = nil
+			refusal, err := s.SendPendingEmailVerification(ctx, sqlcgen.New(testPool), c.email, subject)
+			if err != nil || refusal != "" {
+				t.Fatalf("SendPendingEmailVerification = %q, %v, want 送る", refusal, err)
+			}
+			if len(mailer.got) != 1 || !slices.Equal(mailer.got[0].Destination.ToAddresses, []string{c.email}) {
+				t.Fatalf("送ったメール = %+v, want %s へ1通", mailer.got, c.email)
+			}
+			notice := deref(mailer.got[0].Message.Subject.Data) == emailNotSettableMail(s.deps.App).subject
+			link := strings.Contains(deref(mailer.got[0].Message.Body.Text.Data), "/email/verify#")
+			if notice != c.notice || link == c.notice {
+				t.Errorf("知らせるメール = %v, 確認のリンク = %v, want %v と %v", notice, link, c.notice, !c.notice)
+			}
+		})
 	}
 }

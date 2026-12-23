@@ -501,18 +501,19 @@ func TestUserHandlers_UpdateUserInfoBadForm(t *testing.T) {
 	checkUserCalls(t, "読めない本文", f)
 }
 
-// 検査の中身は users のテストが確かめる。
-func TestUserHandlers_ValidationErrors(t *testing.T) {
-	f := &fakeUsers{}
+// 受け口が新しいパスワードの形を先に検査すると、現在のパスワードを確かめる前に答えてしまう。
+func TestUserHandlers_ChangePasswordLeavesValidationToService(t *testing.T) {
+	refused := auth.ErrInvalidInput(map[string][]string{"nowPassword": {users.MessageNowPhraseWrong}})
+	f := &fakeUsers{errs: map[string]error{"ChangePassword": refused}}
 	h := newUserHandlers(f, false)
 	change := gen.ChangePasswordJSONRequestBody{NowPassword: " ", NewPassword: "short"}
 	resp, err := h.ChangePassword(loggedIn(), gen.ChangePasswordRequestObject{Body: &change})
 	got := handled(t, resp, err)
 	if got.status != http.StatusBadRequest {
-		t.Errorf("パスワードの変更の検査の誤りの状態の番号 = %d, want 400", got.status)
+		t.Errorf("状態の番号 = %d, want 400", got.status)
 	}
-	checkResponse(t, "パスワードの変更の検査の誤り", got, errorWant(t, users.ValidateChangePassword(" ", "short"), false))
-	checkUserCalls(t, "検査の誤り", f)
+	checkResponse(t, "パスワードの変更の誤り", got, errorWant(t, refused, false))
+	checkUserCalls(t, "形の誤り", f, "ChangePassword("+handlerUserID.String()+`, " ", "short")`)
 }
 
 // ログインした利用者の ID が context に無いのは、認可の中間処理が組み立ての誤りで抜けたときだけなので、

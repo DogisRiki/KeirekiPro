@@ -7,12 +7,19 @@ import { paths } from "@/config/paths";
 
 export interface AuthCardProps {
     title: string;
-    lines: string[];
+    lines?: string[];
     showBackToLogin?: boolean;
     children: ReactNode;
 }
 
-export const AuthCard = ({ title, lines, showBackToLogin = false, children }: AuthCardProps) => (
+export const AuthCardLines = ({ lines }: { lines: string[] }) =>
+    lines.map((line) => (
+        <Typography key={line} variant="body1" sx={{ fontSize: { xs: "0.7rem", sm: "1rem" } }}>
+            {line}
+        </Typography>
+    ));
+
+export const AuthCard = ({ title, lines = [], showBackToLogin = false, children }: AuthCardProps) => (
     <>
         {showBackToLogin && (
             <Box sx={{ width: "100%", textAlign: "left", mb: 4 }}>
@@ -29,13 +36,11 @@ export const AuthCard = ({ title, lines, showBackToLogin = false, children }: Au
         <Typography variant="h5" gutterBottom sx={{ mb: 4 }}>
             {title}
         </Typography>
-        <Box sx={{ mb: 4 }}>
-            {lines.map((line) => (
-                <Typography key={line} variant="body1" sx={{ fontSize: { xs: "0.7rem", sm: "1rem" } }}>
-                    {line}
-                </Typography>
-            ))}
-        </Box>
+        {lines.length > 0 && (
+            <Box sx={{ mb: 4 }}>
+                <AuthCardLines lines={lines} />
+            </Box>
+        )}
         {children}
     </>
 );

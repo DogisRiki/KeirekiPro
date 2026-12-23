@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # ローカル動作確認用。
 # 止まっているコンテナを起動し、backend / frontend を起動して、それぞれ応答を返すまで待機する。
+# 最後に、Google と GitHub のログインの登録が正しいかを確かめ、誤りがあれば直す場所を出す。
+# backend を起動できなかったときも確かめる。
 # 起動: リポジトリの最上位のフォルダで、次のコマンドを打つ
 #   Windows 11 の PowerShell 7: bash start-dev.sh
 #   Mac のターミナル: bash start-dev.sh
@@ -71,10 +73,9 @@ update_frontend_container() {
 # db は、最初の起動の途中だけ動く仮のサーバを使えると判定しないよう、TCP で確かめる。
 # localstack は、秘密の値を作るスクリプトが終わったかで確かめる
 backing_services_ready() {
-    local init_status
     docker compose exec -T db pg_isready -q -U postgres -h 127.0.0.1 >/dev/null 2>&1 || return 1
-    init_status="$(docker compose exec -T localstack curl -s --max-time 2 http://localhost:4566/_localstack/init/ready 2>/dev/null)" || return 1
-    grep -q '"completed": true' <<<"$init_status"
+    docker compose exec -T localstack sh -c \
+        'curl -s --max-time 2 http://localhost:4566/_localstack/init/ready | grep -q "\"completed\": true"' >/dev/null 2>&1
 }
 
 # backend は、db か localstack につながらないと、起動をやめてコンテナごと止まる。
@@ -133,6 +134,11 @@ warm_up_frontend() {
         echo "[frontend] warm-up did not finish; the first page may take longer to open"
 }
 
+# 登録の誤りがあっても、メールアドレスのログインとほかの画面は使えるので、起動は成功として終わる
+check_oidc() {
+    bash .claude/scripts/parallel/check-oidc.sh "$ROOT_DIR/docker/localstack/.env.local" 8080 || true
+}
+
 # backend は db・redis・localstack につながらないと起動できない。
 # api-docs は API の説明画面で、ほかのサービスにつながらずに起動する。
 # dind と terraform は開発サーバに使わないため起動しない
@@ -157,6 +163,8 @@ else
         if [ -z "$(docker compose ps --status running -q backend)" ] || [ "$i" -eq "$BACKEND_RETRY_MAX" ]; then
             echo "[backend] failed to start"
             docker compose logs --no-color --tail 120 backend || true
+            # backend は、クライアントIDかシークレットが空だと起動できない
+            check_oidc
             exit 1
         fi
 
@@ -235,3 +243,5 @@ else
         sleep 1
     done
 fi
+
+check_oidc

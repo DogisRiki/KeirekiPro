@@ -313,6 +313,30 @@ func TestResend_ExpiredLink(t *testing.T) {
 	})
 }
 
+// TestResend_ExpiredPendingLinkInUse は、設定待ちのメールアドレスをほかの利用者が使い始めたあとは、期限の切れたリンクから
+// 送り直しても、確認のリンクを送らず、設定できないことを知らせるメールを送ることを確かめる。
+func TestResend_ExpiredPendingLinkInUse(t *testing.T) {
+	s, client, mailer := newEmailVerificationService(t, completionNow, nil)
+	id, email := uuid.New(), uniqueEmail()
+	u, providers := pendingEmailUser(email)
+	insertStoredUser(t, id, u, []string{"USER"}, providers, 2)
+	mustSend(t, s, email, id, purposePendingEmail)
+	token := mailedToken(t, mailer, 0)
+	releaseRate(t, client, email)
+	insertAccount(t, testAccount{email: email, verified: true, version: -1})
+
+	later, _, laterMailer := newEmailVerificationService(t, completionNow.Add(25*time.Hour), nil)
+	if err := later.ResendEmailVerification(t.Context(), token); err != nil {
+		t.Fatalf("ResendEmailVerification: %v", err)
+	}
+	if len(laterMailer.got) != 1 {
+		t.Fatalf("送ったメール = %d 通, want 1 通", len(laterMailer.got))
+	}
+	if got, want := deref(laterMailer.got[0].Message.Subject.Data), emailNotSettableMail(later.deps.App).subject; got != want {
+		t.Errorf("件名 = %q, want %q", got, want)
+	}
+}
+
 // TestResend_NotResendable は、読めないリンクと、期限の切れていない今のリンクと、確認の済んだリンクと、
 // 登録の途中の記録が無くなったリンクからは送り直さず、400 の MessageNotResendable で断ることを確かめる。
 func TestResend_NotResendable(t *testing.T) {
