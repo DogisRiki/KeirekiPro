@@ -40,7 +40,7 @@ const (
 	// MessageEmailAlreadySet は、SetEmail が項目 email に足す文言である。
 	MessageEmailAlreadySet = "メールアドレスが既に設定されているため設定できません。"
 
-	// 次の4つは、ValidateChangePassword が項目 nowPassword と newPassword に足す文言である。
+	// 次の4つは、ChangePassword が項目 nowPassword と newPassword に足す文言である。
 	MessageNowPhraseRequired = "現在のパスワードは入力必須です。"
 	MessageNewPhraseRequired = "新しいパスワードは入力必須です。"
 	MessageNewPhraseLength   = "新しいパスワードは8文字以上で、半角72文字以内で入力してください。全角の文字は1文字を半角3文字分として数えます。"

@@ -19,7 +19,6 @@ const (
 	msgUsernameTooLong       = "ユーザー名は50文字以内で入力してください。"
 	msgPhraseRequired        = "パスワードは入力必須です。"
 	msgPhraseWrong           = "パスワードが正しくありません。"
-	msgPhraseLocked          = "パスワードの誤りが上限に達しました。24時間たってからもう一度お試しください。"
 	msgNewPhraseRequired     = "新しいパスワードは入力必須です。"
 	msgNewPhraseLength       = "新しいパスワードは8文字以上で、半角72文字以内で入力してください。全角の文字は1文字を半角3文字分として数えます。"
 	msgNewPhrasePattern      = "新しいパスワードには英小文字、英大文字、数字をそれぞれ1文字以上含める必要があります。"

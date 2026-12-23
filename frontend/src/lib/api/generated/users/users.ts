@@ -567,6 +567,7 @@ export const getSendAccountEmailVerificationUrl = () => {
 
 /**
  * ログインしている利用者のアカウントの、確認がまだのメールアドレスへ確認のメールを送る。
+ * 設定待ちのメールアドレスをほかのアカウントが使っているときは、代わりに、設定できないことを知らせるメールを送る。答えは変えない。
  * メールの送信数の上限(`POST /api/auth/register` と同じ)に達しているときは 400 を返す。
  * @summary 確認のメールの送信
  */
@@ -621,6 +622,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * ログインしている利用者のアカウントの、確認がまだのメールアドレスへ確認のメールを送る。
+ * 設定待ちのメールアドレスをほかのアカウントが使っているときは、代わりに、設定できないことを知らせるメールを送る。答えは変えない。
  * メールの送信数の上限(`POST /api/auth/register` と同じ)に達しているときは 400 を返す。
  * @summary 確認のメールの送信
  */
@@ -676,6 +678,7 @@ export const getSetEmailUrl = () => {
 
 /**
  * メールアドレスの無いアカウントに、メールアドレスを設定し、そのメールアドレスへ確認のメールを送る。
+ * ほかのアカウントが使っているメールアドレスのときは、代わりに、設定できないことを知らせるメールを送る。答えは変えない。
  * 先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
  * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、設定だけを保存して送らない。
  * サービス全体の上限に達しているときは、設定を保存せずに 400 を返す。
@@ -732,6 +735,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * メールアドレスの無いアカウントに、メールアドレスを設定し、そのメールアドレスへ確認のメールを送る。
+ * ほかのアカウントが使っているメールアドレスのときは、代わりに、設定できないことを知らせるメールを送る。答えは変えない。
  * 先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
  * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、設定だけを保存して送らない。
  * サービス全体の上限に達しているときは、設定を保存せずに 400 を返す。
@@ -1661,6 +1665,9 @@ export const getChangePasswordUrl = () => {
 }
 
 /**
+ * 現在のパスワードを確かめ、合うときだけ、新しいパスワードを検査してから変える。現在のパスワードの誤りと、新しいパスワードの誤りを、
+ * 一緒には返さない。現在のパスワードを24時間に20回間違えると、正しいパスワードでも 400 を返す。
+ * 回数は `POST /api/users/me/reauthentication/password` と合わせて数える。
  * @summary パスワードの変更
  */
 export const changePassword = async (changePasswordRequest: ChangePasswordRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<changePasswordResponseSuccess> => {
@@ -1712,7 +1719,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ChangePasswordMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
     export type ChangePasswordMutationVariables = {data: ChangePasswordRequest}
 
-    /** @summary パスワードの変更 */
+    /**
+ * 現在のパスワードを確かめ、合うときだけ、新しいパスワードを検査してから変える。現在のパスワードの誤りと、新しいパスワードの誤りを、
+ * 一緒には返さない。現在のパスワードを24時間に20回間違えると、正しいパスワードでも 400 を返す。
+ * 回数は `POST /api/users/me/reauthentication/password` と合わせて数える。
+ * @summary パスワードの変更
+ */
 export const useChangePassword = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changePassword>>, TError,ChangePasswordMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient): UseMutationResult<
