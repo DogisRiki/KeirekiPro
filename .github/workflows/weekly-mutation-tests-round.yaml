@@ -1,0 +1,208 @@
+name: Weekly Mutation Tests Round
+
+# weekly-mutation-tests.yaml が呼ぶ、Claude がテストを書き、書いたテストを確かめる1回分。
+# 2回目は、1回目のテストと、確かめが見つけた誤りを Claude に渡して直させる。
+#
+# 秘密の値とテストを動かすことを、ジョブで分ける。
+#   write  Claude を動かす。Claude の書いたコードは動かさない。Claude には Claude の鍵だけを渡し、GitHub の鍵を渡さない
+#   check  Claude の書いたテストを動かす。秘密の値を渡さない
+#
+# 成果物とログは誰でも読める。Claude が公開できないと判断した箇所(まだ直していないセキュリティの穴)は、write が
+# 成果物を上げる前に抜き出し、非公開のリポジトリ KeirekiPro-vuln-findings に送る。その手順は箇所が無いときも動かし、
+# 箇所があったかをログから分からないようにする。
+
+on:
+  workflow_call:
+    inputs:
+      round:
+        description: 何回目か(1 か 2)
+        required: true
+        type: number
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+      CI_APP_CLIENT_ID:
+        required: true
+      CI_APP_PRIVATE_KEY:
+        required: true
+    outputs:
+      problems:
+        description: 確かめが誤りを見つけたら true
+        value: ${{ jobs.check.outputs.problems }}
+
+permissions: {}
+
+env:
+  WORK: frontend/reports/weekly-mutation-tests
+
+jobs:
+  write:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Claude が変えられる写しと、このジョブが動かすスクリプトを分ける
+      - name: Checkout copy for Claude
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: target
+          persist-credentials: false
+
+      - name: Download picked spots
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: picked
+          path: target/${{ env.WORK }}
+
+      - name: Download tests of round 1
+        if: inputs.round == 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tests-1
+          path: target/${{ env.WORK }}
+
+      - name: Download verdict of round 1
+        if: inputs.round == 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verdict-1
+          path: ${{ runner.temp }}/verdict
+
+      - name: Apply tests of round 1
+        if: inputs.round == 2
+        working-directory: target
+        run: perl ../.claude/scripts/mutation/mutation-tests.pl apply "$WORK/tests.patch"
+
+      - name: Write materials
+        env:
+          ROUND: ${{ inputs.round }}
+        run: |
+          if [ "$ROUND" = 2 ]; then
+            { echo '2回目です。検査が見つけた誤りは、次のとおりです。'; echo; cat "$RUNNER_TEMP/verdict/feedback.md"; } >materials.md
+          else
+            echo '1回目です。' >materials.md
+          fi
+
+      - name: Install verified Claude CLI
+        uses: $/.github/actions/verified-claude
+        with:
+          claude-version: '2.1.323'
+
+      - name: Test Claude runner
+        run: bash .github/scripts/tests/test-claude-auto-fix-run-claude.sh
+
+      # 秘密の値は Claude の鍵だけを渡す
+      - name: Run Claude
+        id: run_claude
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CAF_PROMPT: .claude/scripts/mutation/prompt.md
+          CAF_TIMEOUT: 90m
+          CAF_MAX_TURNS: '300'
+        run: bash .github/scripts/claude-auto-fix-run-claude.sh materials.md "$RUNNER_TEMP/unused.patch" >>"$GITHUB_OUTPUT"
+
+      # テストを足す箇所が1つも無い週は、差分が無い(no-change)まま plan.json だけができる
+      - name: Stop when Claude did not finish
+        if: steps.run_claude.outputs.outcome != 'ok' && steps.run_claude.outputs.reason != 'no-change'
+        env:
+          REASON: ${{ steps.run_claude.outputs.reason }}
+        run: |
+          echo "::error::Claude がテストを書き終えられませんでした(理由: $REASON)。月曜の早朝の回か、手動の実行でやり直します"
+          exit 1
+
+      - name: Set aside spots that must not be public
+        working-directory: target
+        run: perl ../.claude/scripts/mutation/mutation-tests.pl seal --patch "$RUNNER_TEMP/draft.patch" --held "$RUNNER_TEMP/held.json"
+
+      - name: Create findings token
+        id: findings_token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: KeirekiPro-vuln-findings
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Sync with the private repository
+        env:
+          GH_TOKEN: ${{ steps.findings_token.outputs.token }}
+          FINDINGS_REPO: ${{ github.repository_owner }}/KeirekiPro-vuln-findings
+        run: perl .claude/scripts/mutation/mutation-tests.pl report-held "$RUNNER_TEMP/held.json"
+
+      - name: Collect draft
+        run: mkdir draft && cp "$RUNNER_TEMP/draft.patch" "target/$WORK/plan.json" draft/
+
+      - name: Upload draft
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: draft-${{ inputs.round }}
+          path: draft
+          if-no-files-found: error
+          retention-days: 7
+
+  check:
+    needs: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    outputs:
+      problems: ${{ steps.check.outputs.problems }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup frontend
+        uses: $/.github/actions/frontend-setup
+
+      - name: Download picked spots
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: picked
+          path: ${{ env.WORK }}
+
+      - name: Download draft
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: draft-${{ inputs.round }}
+          path: ${{ env.WORK }}
+
+      - name: Apply and format tests
+        run: |
+          perl .claude/scripts/mutation/mutation-tests.pl apply "$WORK/draft.patch"
+          perl .claude/scripts/mutation/mutation-tests.pl pack --patch "$WORK/tests.patch"
+
+      # テストを動かす前に上げる。動かしたあとに上げると、テストのコードが、PR になる中身を書き換えられるためである
+      - name: Upload tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-${{ inputs.round }}
+          path: |
+            ${{ env.WORK }}/tests.patch
+            ${{ env.WORK }}/plan.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Check tests
+        id: check
+        run: perl .claude/scripts/mutation/mutation-tests.pl check >>"$GITHUB_OUTPUT"
+
+      - name: Upload verdict
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verdict-${{ inputs.round }}
+          path: |
+            ${{ env.WORK }}/verdict.json
+            ${{ env.WORK }}/feedback.md
+          if-no-files-found: error
+          retention-days: 7

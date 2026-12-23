@@ -1,0 +1,148 @@
+name: Weekly Mutation Tests
+
+# frontend の全体の変異テスト(mutation-report.yaml)の結果から、壊れても気づけない箇所を選び、
+# Claude がテストを書き、書いたテストが箇所の書き換えで失敗することを確かめてから、PR を1つ作る。
+#
+# ジョブの順番:
+#   select → round-1(Claude が書く → 確かめる)→ round-2(1回目に誤りがあったときだけ)→ publish
+# 1週間に作る PR は1つまでである。今週の分が終わっていれば、select が go=false を出し、何もせずに成功で終わる。
+# Claude を動かせなかった回は失敗で終わる。週次監査(audit-weekly.yaml の mutation-tests-freshness)が、main の最新の
+# 実行が成功していないことを見つけ、Issue「週次監査: 逸脱あり」で所有者に知らせる。
+#
+# PR は GitHub App の鍵で作る。GITHUB_TOKEN で作った PR では、CI が動かないためである。
+# 中身は .claude/scripts/mutation/mutation-tests.pl の冒頭に、Claude への指示は同じフォルダの prompt.md に書いた。
+
+on:
+  schedule:
+    # 毎週日曜 04:17 JST(土曜 19:17 UTC)。土曜の全体の測定は、遅く始まった回でも、この時刻までに終わる。
+    # 月曜 04:17 JST の回は、日曜の回が Claude の使用量の上限などで失敗したときのやり直しである
+    - cron: '17 19 * * 6,0'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: weekly-mutation-tests
+  cancel-in-progress: false
+
+jobs:
+  select:
+    # 手動の実行でも、main のほかのブランチの測定とコードからは PR を作らない
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      go: ${{ steps.pick.outputs.go }}
+    steps:
+      # 変わったばかりのコードを先に選ぶために、履歴を読む
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Use Node.js
+        uses: $/.github/actions/verified-node
+        with:
+          node-version: '26.15.1'
+
+      - name: Pick spots
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: perl .claude/scripts/mutation/mutation-tests.pl pick >>"$GITHUB_OUTPUT"
+
+      - name: Upload picked spots
+        if: steps.pick.outputs.go == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: picked
+          path: |
+            frontend/reports/weekly-mutation-tests/picked.json
+            frontend/reports/weekly-mutation-tests/state.json
+          if-no-files-found: error
+          retention-days: 7
+
+  round-1:
+    needs: select
+    if: needs.select.outputs.go == 'true'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/weekly-mutation-tests-round.yaml
+    with:
+      round: 1
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      CI_APP_CLIENT_ID: ${{ secrets.CI_APP_CLIENT_ID }}
+      CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
+  round-2:
+    needs: round-1
+    if: needs.round-1.outputs.problems == 'true'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/weekly-mutation-tests-round.yaml
+    with:
+      round: 2
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      CI_APP_CLIENT_ID: ${{ secrets.CI_APP_CLIENT_ID }}
+      CI_APP_PRIVATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
+  # Claude の書いたテストを動かさないジョブで、確かめを通ったファイルだけを PR にする
+  publish:
+    needs: [round-1, round-2]
+    # 2回目が失敗しても、1回目で確かめを通ったテストは PR にする
+    if: ${{ !cancelled() && needs.round-1.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    env:
+      ROUND: ${{ needs.round-2.result == 'success' && '2' || '1' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download picked spots
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: picked
+          path: frontend/reports/weekly-mutation-tests
+
+      - name: Download tests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tests-${{ env.ROUND }}
+          path: frontend/reports/weekly-mutation-tests
+
+      - name: Download verdict
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verdict-${{ env.ROUND }}
+          path: frontend/reports/weekly-mutation-tests
+
+      - name: Create app token
+        id: app_token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: read
+          permission-pull-requests: write
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app_token.outputs.token }}
+        run: perl .claude/scripts/mutation/mutation-tests.pl publish
