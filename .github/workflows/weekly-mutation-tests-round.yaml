@@ -97,7 +97,6 @@ jobs:
       - name: Test Claude runner
         run: bash .github/scripts/tests/test-claude-auto-fix-run-claude.sh
 
-      # 秘密の値は Claude の鍵だけを渡す
       - name: Run Claude
         id: run_claude
         env:

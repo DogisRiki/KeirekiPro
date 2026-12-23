@@ -3,8 +3,6 @@ name: Weekly Mutation Tests
 # frontend の全体の変異テスト(mutation-report.yaml)の結果から、壊れても気づけない箇所を選び、
 # Claude がテストを書き、書いたテストが箇所の書き換えで失敗することを確かめてから、PR を1つ作る。
 #
-# ジョブの順番:
-#   select → round-1(Claude が書く → 確かめる)→ round-2(1回目に誤りがあったときだけ)→ publish
 # 1週間に作る PR は1つまでである。今週の分が終わっていれば、select が go=false を出し、何もせずに成功で終わる。
 # 前の週の PR が開いたままでも、次の週の PR を作る。
 # Claude を動かせなかった回は失敗で終わる。週次監査(audit-weekly.yaml の mutation-tests-freshness)が、main の最新の
@@ -30,7 +28,6 @@ concurrency:
 
 jobs:
   select:
-    # 手動の実行でも、main のほかのブランチの測定とコードからは PR を作らない
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30

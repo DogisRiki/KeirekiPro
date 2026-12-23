@@ -52,7 +52,7 @@ new_case() {
 
 shards() { mkdir -p "$REPO/.github/workflows" && printf "env:\n  STRYKER_SHARDS: '%s'\n" "$1" >"$REPO/.github/workflows/mutation-report.yaml"; }
 
-# GitHub の応答の形のデータを置いた GH/ のファイルから答える。--jq は本物の jq で当てる
+# GitHub の応答の形のデータを置いた GH/ のファイルから答える
 fake_gh() {
     cat <<'EOF'
 #!/usr/bin/env node
@@ -114,7 +114,6 @@ else { console.error("偽の gh が知らないコマンド: " + all); process.e
 EOF
 }
 
-# lint は LINT_ERROR を、型の検査は TYPE_ERROR を含むファイルを誤りにする。--fix は LINT_FIXABLE を、oxfmt は UGLY を直す
 fake_pnpm() {
     cat <<'EOF'
 #!/bin/bash

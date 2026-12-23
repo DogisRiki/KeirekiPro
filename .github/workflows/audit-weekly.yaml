@@ -125,8 +125,7 @@ jobs:
             echo ""
           } >>"$GITHUB_STEP_SUMMARY"
 
-      # 判定。自己テスト → 本判定9本 → 集約 の順に行い、結果をステップ出力
-      # result(none / deviation / undecidable)に書く。このステップ自体は
+      # 判定の結果をステップ出力 result(none / deviation / undecidable)に書く。このステップ自体は
       # 常に成功で終わり(set +e で途中の失敗でも止めない)、成否は Conclude が
       # 決める。自己テストの流し方、結果の集め方、報告の写し方は
       # lib-audit-steps.sh が持ち、canary-verify.yaml と同じものを使う。

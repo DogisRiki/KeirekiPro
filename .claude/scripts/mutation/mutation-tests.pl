@@ -148,7 +148,6 @@ sub read_json {
     return $d;
 }
 
-# コマンドを動かし、終了コードと、標準出力と標準エラーを混ぜた出力を返す
 sub try_command {
     my ($dir, @cmd) = @_;
     my $pid = open(my $p, '-|') // die "コマンドを動かせない($!)\n";
@@ -368,7 +367,6 @@ sub cmd_pick {
 
 sub changed_files { return grep { length } split /\0/, git_text('diff', '-z', '--name-only', '--no-renames', 'HEAD') . git_text('ls-files', '-z', '--others', '--exclude-standard', '--', 'frontend') }
 
-# --text を付けると、.gitattributes で差分を出さない指定があるファイルも、中身のある差分になる
 sub write_patch {
     my ($to, @files) = @_;
     command('git', 'add', '--intent-to-add', '--', @files) if @files;
@@ -389,7 +387,7 @@ sub cmd_apply {
     command('git', 'apply', '--binary', $patch) if patch_files($patch);
 }
 
-# 1つの箇所の行を、扱い方ごとに見分ける。すべての書き換えが見た目か文言だけなら look である
+# look は、見た目か文言だけの書き換えを表す
 sub only_look { return !grep { ($_->{kind} // '') ne 'look' } @_ }
 
 sub cmd_seal {
@@ -488,7 +486,6 @@ sub cmd_pack {
 
 sub tail { my ($s, $n) = @_; my @l = split /\n/, $s; return join "\n", @l > $n ? @l[ -$n .. -1 ] : @l }
 
-# 箇所ごとの誤り。{ <箇所の ID> => [<誤り>…] }
 sub plan_problems {
     my ($spots, $rows, $changed) = @_;
     my %bad;
@@ -533,7 +530,6 @@ sub escape_hatch {
 
 sub test_name { return join ' > ', @{ $_[0]{ancestorTitles} }, $_[0]{title} }
 
-# テストを流し、ファイルごとの報告を返す
 sub vitest {
     my ($files, @options) = @_;
     my $report = work_file('vitest.json');
@@ -654,7 +650,6 @@ sub file_bug {
     return created('issue', '--title', substr(plain($rows[0]{title}), 0, 200), '--body-file', $body->filename, '--label', 'kind/bug', '--label', 'area/app');
 }
 
-# 確かめを通ったファイルだけを main の上のコミットにし、PR を作る
 sub open_pr {
     my ($state, $body, @files) = @_;
     my ($date, $branch) = (week_date($state->{week}), week_branch($state->{week}));
@@ -734,7 +729,6 @@ sub cmd_publish {
     review($issue, records($issue));
 }
 
-# 動き始めてから4週間たったら、上限の数を見直す案を1度だけ起票する。数を変えるかは所有者が決める
 sub review {
     my ($issue, @records) = @_;
     @records = sort { $a->{week} <=> $b->{week} } @records;
