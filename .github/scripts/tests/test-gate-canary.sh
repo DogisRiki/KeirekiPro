@@ -63,7 +63,6 @@ reset_api() {
     rm -f "$API"/*
     mkdir -p "$API"
 }
-# 使い方: edit <API のファイル> <jq の引数>...
 edit() {
     local f="$API/$1"
     shift
