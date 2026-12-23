@@ -1,18 +1,16 @@
-import { useState } from "react";
-
-import { RequestPasswordResetForm, useRequestPasswordReset } from "@/features/auth";
+import { RequestMailCard, useRequestPasswordReset } from "@/features/auth";
 
 export const RequestPasswordResetContainer = () => {
-    const [email, setEmail] = useState("");
     const requestResetMutation = useRequestPasswordReset();
 
     return (
-        <RequestPasswordResetForm
-            email={email}
-            onEmailChange={(v) => {
-                setEmail(v);
-            }}
-            onSubmit={() => requestResetMutation.mutate({ email })}
+        <RequestMailCard
+            title="パスワードリセット"
+            lines={[
+                "ご登録されているメールアドレスを入力してください。",
+                "パスワードリセットのためのメールを送信します。",
+            ]}
+            onRequest={(email, onAccepted) => requestResetMutation.mutate({ email }, { onSuccess: onAccepted })}
             loading={requestResetMutation.isPending}
         />
     );

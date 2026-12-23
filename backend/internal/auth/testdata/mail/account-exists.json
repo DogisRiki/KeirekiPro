@@ -1,7 +1,7 @@
 {
-   "body" : "このメールアドレスで新規登録の申し込みを受け付けましたが、アカウントはすでに登録されています。\n下記のログイン画面からログインしてください。\n\nhttp://localhost:5173/login\n\nパスワードをお忘れの場合は、下記の画面からパスワードを再設定してください。\n\nhttp://localhost:5173/password/reset\n\n※このメールの内容に心当たりがない方は、本メールを破棄してください。\n\nkeirekipro\nhttp://localhost:5173\n",
+   "body" : "このメールアドレスで新規登録の申し込みを受け付けましたが、アカウントはすでに登録されています。\n下記のログイン画面からログインしてください。\n\nhttp://localhost:5173/login\n\nパスワードをお忘れの場合は、下記の画面からパスワードを再設定してください。\n\nhttp://localhost:5173/password/reset\n\n※このメールの内容に心当たりがない方は、本メールを破棄してください。\n\nKeirekiPro\nhttp://localhost:5173\n",
    "from" : "no-reply@keirekipro.click",
-   "subject" : "【keirekipro】アカウント登録済みのお知らせ",
+   "subject" : "【KeirekiPro】アカウント登録済みのお知らせ",
    "to" : [
       "mailgen-1794378333@example.com"
    ]

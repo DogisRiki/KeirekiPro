@@ -65,7 +65,7 @@ func newVerificationEnvWithPool(t *testing.T, pool *pgxpool.Pool) verificationEn
 		Redis: client,
 		SES:   mailer,
 		App: config.App{
-			ApplicationName: "KeirekiPro",
+			SiteName:        "KeirekiPro",
 			FrontendBaseURL: testFrontendBaseURL,
 			SESFromAddress:  "noreply@example.com",
 		},
