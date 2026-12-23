@@ -2,21 +2,28 @@
 # =====================================================================
 # 開発用の秘密の値(docker/localstack/.env.local の値)を、Claude の会話に出さないフック
 #
-# PreToolUse(Bash|PowerShell|Monitor): .env.local の中身を出すコマンドと、.env.local の入ったフォルダを
-#   たどって検索するコマンドを、動かす前に止める(exit 2)。
+# PreToolUse(Bash|PowerShell|Monitor): 秘密の値の入ったファイル(.env.local と、値を控えたファイル)を渡した
+#   コマンドを、中身を出さないと分かっているもの(ls、cp など)を除いて、動かす前に止める(exit 2)。
+#   .env.local の入ったフォルダをたどって検索するコマンドも止める。
+# PreToolUse(Monitor): 途中の出力は PostToolUse を通らずに会話へ届くので、コマンドの出力をこのファイルの
+#   --filter に通す形に書き換える。
 # PostToolUse(すべての道具): 道具の出力にある秘密の値を、Claude に渡る前に「[伏せた秘密の値]」に置き換える。
 # PostToolUseFailure(すべての道具): 失敗した道具の出力は、Claude Code の仕様で置き換えられない。
 #   値が出たときは、所有者に作り直しを頼むよう Claude に伝える。
 #
-# 失敗したコマンドの出力を伏せられないので、出しやすいコマンドは PreToolUse で先に止める。
-# コマンドの文字だけで判定するため、変数に入れたパスやスクリプトの中の読み取りは止められない。
+# 失敗したコマンドの出力を伏せられないので、値を出しうるコマンドは PreToolUse で先に止める。
+# コマンドの文字とファイルの中身だけで判定するため、スクリプトの中の読み取りは止められない。
 # その出力は PostToolUse が伏せる。
+#
+# 使い方: perl hide-secrets.pl(フックの入力を標準入力で受け取る)
+#         perl hide-secrets.pl --filter <会話の作業フォルダ>(標準入力の値を伏せて標準出力に出す)
 #
 # 値は、本体のフォルダとすべての worktree の .env.local から、動くたびに読む。
 # 前提: perl(JSON::PP)。値を読めないときと入力を読めないときは、道具を止めない。
 # =====================================================================
 use strict;
 use warnings;
+use File::Glob ();
 use JSON::PP ();
 
 my $REL = 'docker/localstack/.env.local';
@@ -26,16 +33,21 @@ my $FOLD = $^O =~ /\A(?:MSWin32|msys|cygwin|darwin)\z/;
 my $SHOWS = qr/(?:cat|tac|head|tail|less|more|nl|sed|g?awk|[ef]?grep|rg|sort|uniq|cut|od|xxd|hexdump|strings|diff|base64|tee|type|gc|get-content|sls|select-string)/;
 # ほかのコマンドを引数に取って動かすコマンド
 my $RUNS = qr/(?:sudo|command|exec|time|timeout|env|nice|nohup|stdbuf|xargs)/;
+# 渡したファイルの中身を出さないコマンド
+my $QUIET = qr/(?:ls|dir|stat|test|\[\[?|cp|mv|rm|touch|chmod|chown|mkdir|ln|du|file|wc|(?:sha\d+|md5|ck)sum|cmp|realpath|readlink|dirname|basename|echo|printf|git|docker|code|gci|get-childitem|test-path|get-item|copy-item|move-item|remove-item|new-item|get-filehash|resolve-path|split-path|write-output|write-host)/;
 
 binmode STDIN;
 binmode STDOUT;
 binmode STDERR;
 
-my $in = do { local $/; <STDIN> } // '';
+my $filter = @ARGV && $ARGV[0] eq '--filter';
+my $in = $filter ? '' : do { local $/; <STDIN> } // '';
 my $json = JSON::PP->new->utf8->allow_nonref;
 
-my $dir = norm($ENV{CLAUDE_PROJECT_DIR} // '');
+my $dir = norm(($filter ? $ARGV[1] : $ENV{CLAUDE_PROJECT_DIR}) // '');
 my @files = $dir eq '' ? () : grep { -f $_ } map { "$_/$REL" } work_folders($dir);
+my %secrets = secrets(@files);
+if ($filter) { filter(); exit 0 }
 exit 0 unless @files;
 
 if ($in =~ /"hook_event_name"\s*:\s*"PreToolUse"/) {
@@ -44,13 +56,21 @@ if ($in =~ /"hook_event_name"\s*:\s*"PreToolUse"/) {
     if ($d->{hook_event_name} eq 'PreToolUse') { before($d); exit 0 }
 }
 
-my %secrets = secrets(@files);
 my @found = grep { index($in, quoted($_)) >= 0 } sort { length $b <=> length $a || $a cmp $b } keys %secrets;
 exit 0 unless @found;
 my $d = eval { $json->decode($in) } or exit 0;
 if ($d->{hook_event_name} eq 'PostToolUse') { hide($d) }
 elsif ($d->{hook_event_name} eq 'PostToolUseFailure') { warn_leak($d) }
 exit 0;
+
+sub filter {
+    $| = 1;
+    my @values = sort { length $b <=> length $a || $a cmp $b } keys %secrets;
+    while (my $line = <STDIN>) {
+        $line =~ s/\Q$_\E/$MASK/g for @values;
+        print $line;
+    }
+}
 
 sub hide {
     my ($d) = @_;
@@ -141,11 +161,17 @@ sub before {
     my $cwd = norm($d->{cwd} // $dir);
     utf8::encode($cwd) if utf8::is_utf8($cwd);
 
-    scan($command, $powershell, $cwd);
+    scan($command, $powershell, $cwd, {});
+
+    return unless ($d->{tool_name} // '') eq 'Monitor' && %secrets;
+    my ($self, $folder) = map { my $p = $_; $p =~ s/'/'\\''/g; "'$p'" } norm($0), $dir;
+    my %input = (%{ $d->{tool_input} },
+        command => utf8_text("{ $command\n} 2>&1 | perl $self --filter $folder; exit \${PIPESTATUS[0]}"));
+    print $json->encode({ hookSpecificOutput => { hookEventName => 'PreToolUse', updatedInput => \%input } });
 }
 
 sub scan {
-    my ($command, $powershell, $cwd) = @_;
+    my ($command, $powershell, $cwd, $vars) = @_;
 
     # ヒアドキュメントの中身は、コマンドではなく書き込む文である
     $command =~ s/<<-?\s*(["']?)(\w+)\1([^\n]*)\n.*?\n\s*\2(?=\n|\z)/$3/gs;
@@ -155,11 +181,17 @@ sub scan {
     my $limits = $command =~ /-(?:Exclude|Include|Filter)\s/i;
     for my $words (segments($command, $powershell)) {
         my @w = @$words;
-        my $run = 0;
+        s/\$\{?(\w+)\}?/$vars->{$1} \/\/ $&/ge for @w;
+        my ($run, @read) = (0);
         while (@w) {
-            if ($w[0] =~ m{\A(?:.*/)?$RUNS\z}) { $run = 1 }
+            if ($w[0] =~ /\A0?<(.*)\z/s) {
+                shift @w if $1 eq '';
+                push @read, $1 eq '' ? $w[0] // '' : $1;
+            }
+            elsif ($w[0] =~ /\A(\w+)=(.*)\z/s) { $vars->{$1} = $2 }
+            elsif ($w[0] =~ m{\A(?:.*/)?$RUNS\z}) { $run = 1 }
             # 動かすコマンドの名前の前にある、オプションとその値(-n 1、5s、{})を飛ばす
-            elsif ($w[0] !~ /\A(?:\w+=.*|do|then|else|if|while|!)\z/s && !($run && $w[0] =~ /\A(?:-.*|[\d.]+[smhd]?|\{\})\z/s)) { last }
+            elsif ($w[0] !~ /\A(?:do|then|else|elif|if|while|until|!|\{)\z/ && !($run && $w[0] =~ /\A(?:-.*|[\d.]+[smhd]?|\{\})\z/s)) { last }
             shift @w;
         }
         next unless @w;
@@ -172,7 +204,7 @@ sub scan {
         }
         if ($name =~ /\A(?:ba|z|da)?sh\z/) {
             my ($i) = grep { $w[$_] =~ /\A-[a-z]*c\z/ } 1 .. $#w;
-            scan($w[$i + 1], 0, $cwd) if defined $i && defined $w[$i + 1];
+            scan($w[$i + 1], 0, $cwd, $vars) if defined $i && defined $w[$i + 1];
             next;
         }
         if ($name eq 'find') {
@@ -186,7 +218,11 @@ sub scan {
             }
             next;
         }
-        my (@options, @args);
+        if ($name =~ /\A(?:perl|python[\d.]*|py|node|ruby|pwsh|powershell)\z/) {
+            stop("$name の1行のコードが $REL を読む。") if grep { /\.env\.local(?!\.)/ } @w;
+        }
+        my @args = @read;
+        my @options;
         my $skip = 0;
         for (@w[1 .. $#w]) {
             # 書き込み先(> file、2>file)は中身を出さない。読み込み元(< file)は出すので引数として見る
@@ -198,9 +234,12 @@ sub scan {
         }
         my $grep = $name =~ /\A(?:[ef]?grep|rg)\z/;
 
-        if ($name =~ /\A$SHOWS\z/) {
+        shift @args if $grep && !@read && !grep { /\A(?:-[A-Za-z]*[ef]|--regexp|--file)/ } @options;
+
+        if ($name !~ /\A$QUIET\z/ || grep { $_ eq '--no-index' } @options) {
             for my $arg (@args) {
-                stop("$arg の中身を出すコマンドである。") if reaches($arg, $cwd, 0);
+                stop("$arg の中身を出しうるコマンドである。") if reaches($arg, $cwd, 0);
+                stop("$arg に秘密の値が入っている。中身は Read の道具で読む(値は伏せられる)。") if holds_secret($arg, $cwd);
             }
         }
         my $recursive = $name eq 'rg' ? grep { /\A(?:-\w*uu|--no-ignore\z)/ } @options
@@ -208,7 +247,6 @@ sub scan {
             : $walks && !$limits && $name =~ /\A(?:gci|get-childitem|dir|ls|sls|select-string|gc|get-content)\z/;
         next unless $recursive;
         next if grep_skips(@options);
-        shift @args if $grep && !grep { /\A(?:-[A-Za-z]*[ef]|--regexp|--file)/ } @options;
         for my $arg (@args ? @args : '.') {
             stop("$arg の下には $REL があり、たどる検索が中身を出す。") if reaches($arg, $cwd, 1);
         }
@@ -278,6 +316,19 @@ sub reaches {
             return 1 if $path =~ $re;
             last unless $under && $path =~ s{/[^/]+\z}{};
         }
+    }
+    return 0;
+}
+
+# 語が指すファイル(* と ? は展開する)に、秘密の値が入っているか
+sub holds_secret {
+    my ($word, $cwd) = @_;
+    return 0 if $word eq '' || !%secrets;
+    my $path = resolve($word, $cwd);
+    my @paths = -f $path ? $path : $word =~ /[*?]/ ? File::Glob::bsd_glob($path) : ();
+    for my $p (grep { -f $_ && -s _ < 50_000_000 } @paths) {
+        my $text = slurp($p);
+        return 1 if grep { index($text, $_) >= 0 } keys %secrets;
     }
     return 0;
 }

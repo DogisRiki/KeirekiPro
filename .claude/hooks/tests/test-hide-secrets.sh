@@ -32,6 +32,9 @@ ENV
 printf 'LOCALSTACK_AUTH_TOKEN=dummy-worktree-value-02 # 注釈\r\n' >"$WT/$REL"
 printf 'GITHUB_CLIENT_SECRET=copied-from-example\n' >"$MAIN/$REL.example"
 
+printf 'client_secret=dummy/main+value=01&code=1\n' >"$WT/doc/login.log"
+printf 'hello\n' >"$WT/doc/safe.txt"
+
 pass=0
 fail=0
 check() { # <テスト名> <0 なら合格>
@@ -93,6 +96,18 @@ stops Bash "find . -name '.env*' -exec cat {} +"
 stops Bash "find docker -type f -print0 | xargs -0 -n 1 grep -n x"
 stops Bash "grep -rn --exclude=.env.example x docker"
 stops Bash "grep -rn --include='*.yaml' --include='.env*' x docker"
+stops Bash "perl -pe 1 $REL; exit 1"
+stops Bash "python -c 'print(open(\"$REL\").read())'; exit 1"
+stops Bash "{ cat $REL; exit 1; }"
+stops Bash "F=$REL; cat \"\$F\"; exit 1"
+stops Bash "for f in $REL; do cat \$f; done"
+stops Bash "<$REL cat"
+stops Bash "git diff --no-index /dev/null $REL"
+stops Bash "cat doc/login.log; exit 3"
+stops Bash "tail -5 doc/*.log"
+stops Bash "python -c 'print(1)' doc/login.log"
+stops PowerShell "Get-Content doc\\login.log"
+stops Monitor "tail -f doc/login.log"
 stops Bash "FOO=1 sed -n 1p $REL"
 stops Bash "grep -rn google docker/"
 stops Bash "grep -rn -iE 'google|github' compose.yaml docker/"
@@ -110,6 +125,11 @@ passes Bash "cat $REL.example"
 passes Bash "cat $REL.example > $REL"
 passes Bash "sort doc/a >>$REL"
 passes Bash "grep -rn docker doc/ 2> /dev/null"
+passes Bash "ls -l $REL doc/login.log && wc -l doc/login.log"
+passes Bash "test -f $REL && rm doc/login.log"
+passes Bash "cat doc/safe.txt; grep -n x doc/safe.txt"
+passes Bash "grep -rn $REL doc/safe.txt"
+passes Bash "python -c 'print(open(\"$REL.example\").read())'"
 passes Bash "find docker -type f"
 passes Bash "find docker -name '*.yaml' | xargs grep x"
 passes Bash "find docker -type f ! -name '.env*' -exec grep x {} +"
@@ -128,6 +148,17 @@ passes Bash "echo 'grep -r x docker; cat $REL'"
 passes Bash $'cat > doc/a.md <<\'E\'\ngrep -r x docker\nE\nls'
 passes PowerShell "Get-ChildItem docker -Recurse"
 passes PowerShell "Get-Content doc\\a.md"
+
+# --- Monitor の途中の出力を伏せる ---
+run_hook < <(command_json Monitor "$WT" "echo 'token=dummy-worktree-value-02'; echo \"it's 日本語\" >&2; exit 4")
+rewritten=$(perl -MJSON::PP -e '
+    my $i = decode_json($ARGV[0])->{hookSpecificOutput}{updatedInput};
+    print JSON::PP->new->utf8->allow_nonref->encode($i->{command}) =~ s/\A"|"\z//gr =~ s/\\(["\\n])/$1 eq "n" ? "\n" : $1/ger' -- "$out")
+rc=0
+out=$(bash -c "$rewritten") || rc=$?
+filtered() { [[ $rc -eq 4 && $out == $'token=[伏せた秘密の値]\nit\'s 日本語' ]]; }
+filtered
+check "Monitor のコマンドの出力の値を伏せ、終了コードを変えない" $?
 
 # --- 出力を伏せる ---
 post() { # <出力の JSON>
