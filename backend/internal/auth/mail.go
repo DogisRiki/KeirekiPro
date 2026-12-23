@@ -30,11 +30,11 @@ type mail struct {
 func emailVerificationMail(app config.App, link, lifetime string) mail {
 	return mail{
 		template: "email-verification.txt",
-		subject:  "【" + app.ApplicationName + "】メールアドレスの確認",
+		subject:  "【" + app.SiteName + "】メールアドレスの確認",
 		values: map[string]string{
 			"verificationLink": link,
 			"linkLifetime":     lifetime,
-			"siteName":         app.ApplicationName,
+			"siteName":         app.SiteName,
 			"siteUrl":          app.FrontendBaseURL,
 		},
 	}
@@ -43,11 +43,11 @@ func emailVerificationMail(app config.App, link, lifetime string) mail {
 func accountExistsMail(app config.App) mail {
 	return mail{
 		template: "account-exists.txt",
-		subject:  "【" + app.ApplicationName + "】アカウント登録済みのお知らせ",
+		subject:  "【" + app.SiteName + "】アカウント登録済みのお知らせ",
 		values: map[string]string{
 			"loginUrl":         app.FrontendBaseURL + "/login",
 			"passwordResetUrl": app.FrontendBaseURL + "/password/reset",
-			"siteName":         app.ApplicationName,
+			"siteName":         app.SiteName,
 			"siteUrl":          app.FrontendBaseURL,
 		},
 	}
@@ -56,10 +56,10 @@ func accountExistsMail(app config.App) mail {
 func passwordResetMail(app config.App, link string) mail {
 	return mail{
 		template: "password-reset.txt",
-		subject:  "【" + app.ApplicationName + "】パスワードリセットのご案内",
+		subject:  "【" + app.SiteName + "】パスワードリセットのご案内",
 		values: map[string]string{
 			"resetLink": link,
-			"siteName":  app.ApplicationName,
+			"siteName":  app.SiteName,
 			"siteUrl":   app.FrontendBaseURL,
 		},
 	}
@@ -92,10 +92,10 @@ func userRegisteredMail(app config.App, username string) mail {
 func passkeyEnrollmentMail(app config.App, link string) mail {
 	return mail{
 		template: "passkey-enrollment.txt",
-		subject:  "【" + app.ApplicationName + "】パスキー再登録のご案内",
+		subject:  "【" + app.SiteName + "】パスキー再登録のご案内",
 		values: map[string]string{
 			"enrollmentLink": link,
-			"siteName":       app.ApplicationName,
+			"siteName":       app.SiteName,
 			"siteUrl":        app.FrontendBaseURL,
 		},
 	}

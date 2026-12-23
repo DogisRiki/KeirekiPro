@@ -21,10 +21,9 @@ import (
 )
 
 // javaDevSigningKey は、開発環境の署名の鍵である。docker/localstack/init-localstack.sh が keirekipro/jwt に置く。
-// testdata/mail/email-verification.values.json の確認のリンクは、この鍵から導いた鍵で署名してある。
 const javaDevSigningKey = "vh8JBWqYFC2mJwZ4XD9pE7TKq3mN5RxS2HnUcL7VfAy"
 
-// testdata/mail/email-verification.values.json の確認のリンクの値の項目である。javaSampleIssuedAt は、リンクを作った時刻の秒で、
+// Java 版が開発環境で送った確認のリンクの値の項目である。javaSampleIssuedAt は、リンクを作った時刻の秒で、
 // lexp は、この時刻に24時間を足した値である。
 const (
 	javaSampleJTI      = "b04d5b57-8d0c-4bb2-8a22-9379b7f3d1c0"
@@ -33,13 +32,16 @@ const (
 	javaSampleIssuedAt = 1794378333
 )
 
+// javaSampleDigest は、Java 版が送った確認のリンクの値の SHA-256 である。値そのものは、秘密の値を探す検査が
+// 本物のトークンと見分けられずに止めるので、リポジトリに置かない。
+const javaSampleDigest = "377d54d037a398f0631d3545e175cd926433f03c4de52e8e3f8c02861e15813f"
+
+// javaSampleToken は、Java 版が送った確認のリンクの値を組み立てる。
 func javaSampleToken(t *testing.T) string {
 	t.Helper()
-	var values map[string]string
-	readMailJSON(t, "email-verification.values.json", &values)
-	_, token, ok := strings.Cut(values["verificationLink"], "/email/verify#")
-	if !ok {
-		t.Fatalf("確認のリンク %q に値が無い", values["verificationLink"])
+	token := rawJWT(testJWTHeader, samplePayload(""), devKeySigner)
+	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(token))); got != javaSampleDigest {
+		t.Fatalf("組み立てた値の SHA-256 = %q, want Java 版が送った値の %q", got, javaSampleDigest)
 	}
 	return token
 }
