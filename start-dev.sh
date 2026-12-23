@@ -2,6 +2,7 @@
 # ローカル動作確認用。
 # 止まっているコンテナを起動し、backend / frontend を起動して、それぞれ応答を返すまで待機する。
 # 最後に、Google と GitHub のログインの登録が正しいかを確かめ、誤りがあれば直す場所を出す。
+# backend を起動できなかったときも確かめる。
 # 起動: リポジトリの最上位のフォルダで、次のコマンドを打つ
 #   Windows 11 の PowerShell 7: bash start-dev.sh
 #   Mac のターミナル: bash start-dev.sh
@@ -72,6 +73,11 @@ frontend_listening() {
         'const s=require("net").connect(5173,"127.0.0.1");s.setTimeout(2000);const done=r=>{console.log(r);s.destroy()};s.on("connect",()=>done("open"));s.on("error",()=>done("closed"));s.on("timeout",()=>done("closed"))' || true
 }
 
+# 登録の誤りがあっても、メールアドレスのログインとほかの画面は使えるので、起動は成功として終わる
+check_oidc() {
+    bash .claude/scripts/parallel/check-oidc.sh "$ROOT_DIR/docker/localstack/.env.local" 8080 || true
+}
+
 ensure_containers
 
 # backend は、コンテナの主のプロセスが go run で動く(compose.yaml の command)。
@@ -90,6 +96,8 @@ else
         if [ -z "$(docker compose ps --status running -q backend)" ] || [ "$i" -eq "$BACKEND_RETRY_MAX" ]; then
             echo "[backend] failed to start"
             docker compose logs --no-color --tail 120 backend || true
+            # backend は、クライアントIDかシークレットが空だと起動できない
+            check_oidc
             exit 1
         fi
 
@@ -151,5 +159,4 @@ else
     done
 fi
 
-# 登録の誤りがあっても、メールアドレスのログインとほかの画面は使えるので、起動は成功として終わる
-bash .claude/scripts/parallel/check-oidc.sh "$ROOT_DIR/docker/localstack/.env.local" 8080 || true
+check_oidc

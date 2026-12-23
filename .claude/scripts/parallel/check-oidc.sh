@@ -3,7 +3,7 @@
 # 開発用の Google と GitHub のログインの登録が正しいかを確かめるスクリプト(check-oidc.sh)
 #
 # 使い方: bash .claude/scripts/parallel/check-oidc.sh <.env.local のパス> <backend のポート>
-#         start-dev.sh と ui.sh が、開発サーバを起動したあとに呼ぶ。作業フォルダの中で呼ぶ
+#         start-dev.sh と ui.sh が、開発サーバを起動したあとと、backend を起動できなかったときに呼ぶ
 #
 # でたらめな認可コードを Google と GitHub に送り、断られた理由から次の誤りを見分ける。
 # サインインは要らない。
@@ -51,15 +51,22 @@ report() { # <誤りの内容> <直す場所>
     printf '[oidc]   直す場所: %s\n' "$2"
 }
 
-report_unclear() { # <確かめられなかったこと>
-    unclear=1
-    printf '[oidc] 確かめられなかった: %s。開発サーバは動いている\n' "$1"
+report_empty() { # <名前>
+    report "$1 が書かれていない" "$ENV_FILE の $1"
+    reload=1
 }
 
-# 同じ名前の行が2つあると、compose と同じく後ろの行を使う
+report_unclear() { # <確かめられなかったこと>
+    unclear=1
+    printf '[oidc] 確かめられなかった: %s\n' "$1"
+}
+
+# compose と同じ値に読む。同じ名前の行が2つあれば後ろの行を使い、行の頭の export と、引用符と、
+# 値のうしろの「空白と #」から先の注釈を外す。値が違うと、正しい登録を誤りと出してしまう
 env_value() { # <名前>
-    sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | tr -d '\r' \
-        | sed -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+    sed -n -e 's/^[[:space:]]*//' -e 's/^export[[:space:]][[:space:]]*//' \
+        -e "s/^$1[[:space:]]*=[[:space:]]*//p" "$ENV_FILE" | tail -n 1 | tr -d '\r' \
+        | sed -e 's/^"\([^"]*\)".*/\1/' -e t -e "s/^'\([^']*\)'.*/\1/" -e t -e 's/ #.*//' -e 's/[[:space:]]*$//'
 }
 
 # <名前=値>... を curl の設定の形で標準入力から渡し、URL を開く
@@ -80,9 +87,9 @@ check_google() {
     local id secret body
     id=$(env_value GOOGLE_CLIENT_ID)
     secret=$(env_value GOOGLE_CLIENT_SECRET)
+    [ -n "$id" ] || report_empty GOOGLE_CLIENT_ID
+    [ -n "$secret" ] || report_empty GOOGLE_CLIENT_SECRET
     if [ -z "$id" ] || [ -z "$secret" ]; then
-        report "GOOGLE_CLIENT_ID か GOOGLE_CLIENT_SECRET が書かれていない" "$ENV_FILE"
-        reload=1
         return
     fi
 
@@ -120,9 +127,9 @@ check_github() {
     local id secret body
     id=$(env_value GITHUB_CLIENT_ID)
     secret=$(env_value GITHUB_CLIENT_SECRET)
+    [ -n "$id" ] || report_empty GITHUB_CLIENT_ID
+    [ -n "$secret" ] || report_empty GITHUB_CLIENT_SECRET
     if [ -z "$id" ] || [ -z "$secret" ]; then
-        report "GITHUB_CLIENT_ID か GITHUB_CLIENT_SECRET が書かれていない" "$ENV_FILE"
-        reload=1
         return
     fi
 

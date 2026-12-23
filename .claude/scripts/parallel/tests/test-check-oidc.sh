@@ -32,6 +32,19 @@ printf '%s\n' "$answer"
 EOS
 cat >"$WORK/bin/docker" <<'EOS'
 #!/bin/bash
+case "$*" in
+    "compose ps "*" backend")
+        # start-dev.sh は、はじめにコンテナが動いているかを見て、応答が無いと、止まったかをもう一度見る
+        [ -n "${FAKE_BACKEND_DOWN:-}" ] && [ -f "$FAKE_PS_SEEN" ] && exit 0
+        : >"$FAKE_PS_SEEN"
+        echo id
+        exit 0
+        ;;
+    "compose ps "*) echo id; exit 0 ;;
+    *healthz*) [ -n "${FAKE_BACKEND_DOWN:-}" ] && echo 000 || echo 200; exit 0 ;;
+    *" frontend node "*) echo open; exit 0 ;;
+    compose*) exit 0 ;;
+esac
 [ -f "$FAKE_LOADED" ] || exit 1
 sed 's/$/\r/' "$FAKE_LOADED"
 EOS
@@ -39,7 +52,7 @@ chmod +x "$WORK/bin/curl" "$WORK/bin/docker"
 # PATH は : 区切りなので、C: を含まない形のパスで先頭に置く
 PATH="$(cd "$WORK/bin" && pwd):$PATH"
 export PATH
-export FAKE_ARGS="$WORK/args" FAKE_STDIN="$WORK/stdin" FAKE_LOADED="$WORK/loaded"
+export FAKE_ARGS="$WORK/args" FAKE_STDIN="$WORK/stdin" FAKE_LOADED="$WORK/loaded" FAKE_PS_SEEN="$WORK/ps-seen"
 
 GOOGLE_OK='{"error": "invalid_grant", "error_description": "Malformed auth code."}'
 PAGE_OK='https://accounts.google.com/v3/signin/identifier?x=1'
@@ -51,6 +64,8 @@ reset_state() {
     export FAKE_GOOGLE=$GOOGLE_OK FAKE_GOOGLE_PAGE=$PAGE_OK FAKE_GITHUB=$GITHUB_OK
     : >"$FAKE_ARGS"
     : >"$FAKE_STDIN"
+    rm -f "$FAKE_PS_SEEN"
+    unset FAKE_BACKEND_DOWN
     printf '%s\n' GOOGLE_CLIENT_ID=g-id GOOGLE_CLIENT_SECRET=g-secret GITHUB_CLIENT_ID=h-id GITHUB_CLIENT_SECRET=h-secret >"$ENV_FILE"
     printf '%s\n' g-id g-secret h-id h-secret >"$FAKE_LOADED"
 }
@@ -154,7 +169,8 @@ t_missing() {
     check
     expect_rc 1
     expect_out "GOOGLE_CLIENT_SECRET が書かれていない"
-    expect_out "GITHUB_CLIENT_SECRET が書かれていない"
+    expect_out "GITHUB_CLIENT_ID が書かれていない"
+    reject_out "GITHUB_CLIENT_SECRET が書かれていない"
     [ ! -s "$FAKE_ARGS" ] || die "値が無いのに通信した: $(cat "$FAKE_ARGS")"
     rm -f "$ENV_FILE"
     check
@@ -207,12 +223,42 @@ t_usage() {
     expect_rc 64
 }
 
+t_env_comment() {
+    printf '%s\n' 'GOOGLE_CLIENT_ID=g-id # 開発用' 'GOOGLE_CLIENT_SECRET="g-secret" # 開発用' 'export GITHUB_CLIENT_ID = h-id' "GITHUB_CLIENT_SECRET='h #s'" >"$ENV_FILE"
+    printf '%s\n' g-id g-secret h-id 'h #s' >"$FAKE_LOADED"
+    check
+    expect_rc 0
+    grep -qxF 'data-urlencode = "client_secret=g-secret"' "$FAKE_STDIN" || die "注釈を値に含めている: $(cat "$FAKE_STDIN")"
+}
+
+# start-dev.sh は自分のあるフォルダを最上位とみなすので、写しを一時のフォルダで動かす
+start_dev() {
+    mkdir -p "$WORK/.claude/scripts/parallel"
+    cp "$CHECK" "$WORK/.claude/scripts/parallel/"
+    cp "$START_DEV" "$WORK/"
+    OUT=$(bash "$WORK/start-dev.sh" 2>&1)
+    RC=$?
+}
+
 t_start_dev() {
-    local line
-    line=$(grep -F check-oidc.sh "$START_DEV") || die "start-dev.sh が check-oidc.sh を呼んでいない"
-    # shellcheck disable=SC2016
-    [ "$line" = 'bash .claude/scripts/parallel/check-oidc.sh "$ROOT_DIR/docker/localstack/.env.local" 8080 || true' ] \
-        || die "start-dev.sh の呼び方が違う: $line"
+    start_dev
+    expect_rc 0
+    expect_out "ログインの登録は正しい"
+    export FAKE_GOOGLE='{"error": "invalid_client"}' FAKE_GOOGLE_PAGE=redirect_uri_mismatch
+    start_dev
+    expect_rc 0
+    expect_out "Google のクライアントシークレットが誤っている"
+    expect_out "http://localhost:8080/api/auth/oidc/callback が Google に登録されていない"
+}
+
+t_start_dev_empty() {
+    export FAKE_BACKEND_DOWN=1
+    printf '%s\n' GOOGLE_CLIENT_ID=g-id GOOGLE_CLIENT_SECRET= GITHUB_CLIENT_ID=h-id GITHUB_CLIENT_SECRET= >"$ENV_FILE"
+    start_dev
+    expect_rc 1
+    expect_out "GOOGLE_CLIENT_SECRET が書かれていない"
+    expect_out "GITHUB_CLIENT_SECRET が書かれていない"
+    expect_out "直す場所: $ENV_FILE"
 }
 
 run_test "登録がすべて正しければ、誤りの文を出さずに終了コード0" t_all_correct
@@ -228,7 +274,9 @@ run_test "通信できないか localstack につながらなければ、誤り�
 run_test "シークレットを画面にも curl の引数にも出さない" t_secret_hidden
 run_test "改行が CRLF の行、引用符、同じ名前の行、記号の入った値を読める" t_env_format
 run_test "引数が足りないかポートが数字でなければ終了コード64" t_usage
-run_test "start-dev.sh は、ポート 8080 で呼び、誤りがあっても起動を失敗にしない" t_start_dev
+run_test "注釈の付いた行を、compose と同じ値に読む" t_env_comment
+run_test "start-dev.sh は、ポート 8080 で確かめ、誤りがあっても起動を失敗にしない" t_start_dev
+run_test "start-dev.sh は、シークレットが空で backend を起動できないときも、直す場所を出す" t_start_dev_empty
 
 echo
 echo "結果: 成功 $pass / 失敗 $fail"

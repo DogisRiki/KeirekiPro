@@ -614,6 +614,19 @@ t_oidc() {
     case "$OUT" in *"[oidc] 誤り"*) die "登録が正しいのに誤りを出した: $OUT" ;; esac
 }
 
+# backend は、シークレットが空だと起動できない
+t_oidc_empty() {
+    mkdir -p "$MAIN_DIR/docker/localstack"
+    printf '%s\n' GOOGLE_CLIENT_ID=a GOOGLE_CLIENT_SECRET= GITHUB_CLIENT_ID=c GITHUB_CLIENT_SECRET= >"$MAIN_DIR/docker/localstack/.env.local"
+    rm -f "$FAKE_CURL_OK"
+    export KP_UI_BACKEND_TRIES=1 KP_UI_BACKEND_INTERVAL_SECONDS=0
+    ui "$WT_DIR" start
+    [ "$RC" = 69 ] || die "期待 69 / 実際 $RC: $OUT"
+    for s in "GOOGLE_CLIENT_SECRET が書かれていない" "GITHUB_CLIENT_SECRET が書かれていない" "$MAIN/docker/localstack/.env.local"; do
+        case "$OUT" in *"$s"*) ;; *) die "「$s」が出ていない: $OUT" ;; esac
+    done
+}
+
 t_usage() {
     ui_direct "$WT_DIR" restart
     [ "$RC" = 69 ] || die "期待 69 / 実際 $RC: $OUT"
@@ -642,6 +655,7 @@ run_test "待ちの上限で終了コード75" t_wait_limit
 
 echo "--- Google と GitHub のログインの登録の確かめ"
 run_test "start は、登録の誤りと直す場所を出し、登録が正しければ誤りを出さず、どちらも終了コード0" t_oidc
+run_test "start は、シークレットが空で backend を起動できないときも、直す場所を出す" t_oidc_empty
 
 echo "--- frontend の TCP の確かめと使い方"
 run_test "frontend の TCP の確かめは perl で、待ち受けがあれば真、無ければ偽になる" t_tcp_check
