@@ -416,6 +416,20 @@ func TestMigrate_ExitsWithCode1OnMigrateError(t *testing.T) {
 	})
 }
 
+func connectedUsers(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+	rows, err := pool.Query(t.Context(), `SELECT DISTINCT usename::text FROM pg_stat_activity
+		WHERE datname = current_database() AND pid <> pg_backend_pid()`)
+	if err != nil {
+		t.Fatalf("つないでいる利用者を読めません: %v", err)
+	}
+	users, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("つないでいる利用者を読めません: %v", err)
+	}
+	return users
+}
+
 // 入口の migrate の動きが、空のデータベースに V1〜V9 を適用し、受け口を開かずに終わることを確かめる。
 // そのあとの起動が、アプリの利用者でデータベースにつなぐことも確かめる。
 func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
@@ -445,14 +459,10 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 
 	h = newHarness(t, env)
 	stop, done := h.start(t)
-	rows, err = pool.Query(t.Context(), `SELECT DISTINCT usename::text FROM pg_stat_activity
-		WHERE datname = current_database() AND pid <> pg_backend_pid()`)
-	if err != nil {
-		t.Fatalf("つないでいる利用者を読めません: %v", err)
-	}
-	users, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		t.Fatalf("つないでいる利用者を読めません: %v", err)
+	// 起動に時間がかかると、時間切れになった確認の要求が接続を閉じ、起動の直後の接続が0本になることがある。
+	users := connectedUsers(t, pool)
+	for deadline := time.Now().Add(10 * time.Second); len(users) == 0 && time.Now().Before(deadline); users = connectedUsers(t, pool) {
+		time.Sleep(10 * time.Millisecond)
 	}
 	if want := []string{"keirekipro_app"}; !slices.Equal(users, want) {
 		t.Errorf("起動したアプリの利用者 = %v, want %v", users, want)
