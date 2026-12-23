@@ -43,6 +43,7 @@ describe("useUpdateUserInfo", () => {
             emailVerified: true,
             pendingEmail: null,
             adminMailOptIn: true,
+            passkeys: [],
         };
         vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(returnedUser));
 
@@ -80,6 +81,7 @@ describe("useUpdateUserInfo", () => {
             emailVerified: true,
             pendingEmail: null,
             adminMailOptIn: true,
+            passkeys: [],
         };
         vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(returned));
 
@@ -104,6 +106,7 @@ describe("useUpdateUserInfo", () => {
             emailVerified: true,
             pendingEmail: null,
             adminMailOptIn: true,
+            passkeys: [],
         };
         expect(useUserAuthStore.getState().updateUserInfo).toHaveBeenCalledWith(expected);
     });

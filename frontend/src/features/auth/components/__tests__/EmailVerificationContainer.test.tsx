@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
-import { Route, Routes } from "react-router";
+import { Route, Routes, useParams } from "react-router";
 import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
@@ -12,36 +12,56 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 
 import { paths } from "@/config/paths";
 import { EmailVerificationContainer } from "@/features/auth";
-import type { VerifyEmailResponseResult } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { VerifyEmailResult } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
+import {
+    createApiResponse,
+    createCancelError,
+    installPasskeyMock,
+    passkeyCreationOptions,
+    readRequest,
+    registrationCredentialJson,
+    removePasskeyMock,
+    renderWithProviders,
+    resetStoresAndMocks,
+} from "@/test";
 
 const TOKEN = "verification-token";
 
-const mockVerifyResult = (result: VerifyEmailResponseResult, passwordResetToken: string | null = null) => {
-    vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse({ result, passwordResetToken }));
+const mockVerifyResult = (
+    result: VerifyEmailResult,
+    tokens: { passwordResetToken?: string; passkeyRegistrationToken?: string } = {},
+) => {
+    vi.mocked(publicFetch).mockResolvedValueOnce(
+        createApiResponse({ result, passwordResetToken: null, passkeyRegistrationToken: null, ...tokens }),
+    );
 };
+
+const mockPasskeyOptions = () => {
+    vi.mocked(publicFetch).mockResolvedValueOnce(
+        createApiResponse({ result: "REGISTRATION_READY", publicKey: passkeyCreationOptions }),
+    );
+};
+
+const EnrollmentDestination = () => <div>enrollment destination: {useParams().token}</div>;
 
 const renderVerifyEmail = (route = `${paths.email.verify}#${TOKEN}`) =>
     renderWithProviders(
         <Routes>
             <Route path={paths.email.verify} element={<EmailVerificationContainer />} />
             <Route path={paths.login} element={<div>login destination</div>} />
+            <Route path={paths.passkey.reset} element={<EnrollmentDestination />} />
         </Routes>,
         { route },
     );
 
 const submitRegistration = async (user: ReturnType<typeof renderVerifyEmail>["user"]) => {
     const username = await screen.findByRole("textbox", { name: /ユーザー名/ });
-    const [password, confirmPassword] = screen.getAllByLabelText(/^パスワード/);
     expect(username).toHaveValue("");
-    expect(password).toHaveValue("");
-    expect(confirmPassword).toHaveValue("");
+    expect(screen.queryByLabelText(/パスワード/)).not.toBeInTheDocument();
     await user.type(username, "new-user");
-    await user.type(password, "new-pass123");
-    await user.type(confirmPassword, "new-pass123");
-    await user.click(screen.getByRole("button", { name: "登録" }));
+    await user.click(screen.getByRole("button", { name: "パスキーを登録" }));
 };
 
 const RemountingParent = () => {
@@ -57,13 +77,17 @@ const RemountingParent = () => {
 };
 
 describe("EmailVerificationContainer", () => {
+    let passkey: ReturnType<typeof installPasskeyMock>;
+
     beforeEach(() => {
         resetStoresAndMocks([]);
         vi.mocked(publicFetch).mockReset();
+        passkey = installPasskeyMock();
     });
 
     afterEach(() => {
         window.history.replaceState(null, "", "/");
+        removePasskeyMock();
     });
 
     it("VERIFIED では確認が済んだこととログインの画面へ進むボタンを出す", async () => {
@@ -86,25 +110,23 @@ describe("EmailVerificationContainer", () => {
         expect(await screen.findByText("login destination")).toBeInTheDocument();
     });
 
-    it("REGISTRATION_READY では空の入力欄を出し、ユーザー名とパスワードをリンクのトークンで送り、ログインの画面へ進むボタンを出す", async () => {
+    it("REGISTRATION_READY では空の入力欄を出し、ユーザー名とパスキーをリンクのトークンで送り、ログインの画面へ進むボタンを出す", async () => {
         mockVerifyResult("REGISTRATION_READY");
+        mockPasskeyOptions();
         mockVerifyResult("VERIFIED");
 
         const { user } = renderVerifyEmail();
         await submitRegistration(user);
 
-        expect(
-            await screen.findByText("メールアドレスの確認が済み、手続きが完了しました。ログインしてください。"),
-        ).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "登録" })).not.toBeInTheDocument();
-        expect(readRequest(publicFetch, 1)).toEqual({
+        expect(await screen.findByText("登録が完了しました。パスキーでログインしてください。")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "パスキーを登録" })).not.toBeInTheDocument();
+        expect(readRequest(publicFetch, 2)).toEqual({
             url: "/api/auth/register/complete",
             method: "POST",
             body: {
                 token: TOKEN,
                 username: "new-user",
-                password: "new-pass123",
-                confirmPassword: "new-pass123",
+                credential: registrationCredentialJson,
             },
             accept: DEFAULT_ACCEPT,
         });
@@ -116,7 +138,7 @@ describe("EmailVerificationContainer", () => {
 
     it("登録を送ったときにリンクが使えなくなっていたら、その結果の文とボタンを出す", async () => {
         mockVerifyResult("REGISTRATION_READY");
-        mockVerifyResult("EXPIRED");
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse({ result: "EXPIRED", publicKey: null }));
 
         const { user } = renderVerifyEmail();
         await submitRegistration(user);
@@ -134,8 +156,6 @@ describe("EmailVerificationContainer", () => {
                 message: "入力内容に誤りがあります。",
                 errors: {
                     username: ["ユーザー名の誤り"],
-                    password: ["パスワードの誤り"],
-                    confirmPassword: ["確認の誤り"],
                 },
             });
             return Promise.reject(new Error("failed"));
@@ -145,15 +165,50 @@ describe("EmailVerificationContainer", () => {
         await submitRegistration(user);
 
         expect(await screen.findByText(/ユーザー名の誤り/)).toBeInTheDocument();
-        expect(screen.getByText(/パスワードの誤り/)).toBeInTheDocument();
-        expect(screen.getByText(/確認の誤り/)).toBeInTheDocument();
         expect(screen.getByRole("textbox", { name: /ユーザー名/ })).toHaveValue("new-user");
-        expect(screen.getByRole("button", { name: "登録" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: "パスキーを登録" })).toBeEnabled();
+        expect(screen.queryByRole("button", { name: "Googleで登録" })).not.toBeInTheDocument();
+    });
+
+    it("パスキーの作成を取り消したら、入力欄を残したまま、Google と GitHub で登録するボタンも出す", async () => {
+        passkey.create.mockRejectedValue(createCancelError());
+        mockVerifyResult("REGISTRATION_READY");
+        mockPasskeyOptions();
+
+        const { user } = renderVerifyEmail();
+        await submitRegistration(user);
+
+        expect(await screen.findByRole("button", { name: "Googleで登録" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: "Githubで登録" })).toBeEnabled();
+        expect(screen.getByRole("textbox", { name: /ユーザー名/ })).toHaveValue("new-user");
+        expect(screen.getByRole("button", { name: "パスキーを登録" })).toBeEnabled();
+    });
+
+    it("パスキーを使えない端末では、ユーザー名の欄を出さず、ほかの端末か Google と GitHub での登録を案内する", async () => {
+        removePasskeyMock();
+        mockVerifyResult("REGISTRATION_READY");
+
+        renderVerifyEmail();
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "お使いの端末またはブラウザは、パスキーに対応していません。対応している端末でこのリンクを開くか、GoogleまたはGitHubのアカウントで登録してください。",
+        );
+        expect(screen.getByRole("button", { name: "Googleで登録" })).toBeEnabled();
+        expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "パスキーを登録" })).not.toBeInTheDocument();
+    });
+
+    it("PASSKEY_ENROLLMENT_READY では、受け取ったトークンでパスキーの再登録の画面へ移す", async () => {
+        mockVerifyResult("PASSKEY_ENROLLMENT_READY", { passkeyRegistrationToken: "enrollment-token" });
+
+        renderVerifyEmail();
+
+        expect(await screen.findByText("enrollment destination: enrollment-token")).toBeInTheDocument();
     });
 
     it("PASSWORD_RESET_READY ではパスワードの再設定の入力欄を出し、再設定のトークンで送る", async () => {
-        mockVerifyResult("PASSWORD_RESET_READY", "reset-token");
-        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
+        mockVerifyResult("PASSWORD_RESET_READY", { passwordResetToken: "reset-token" });
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse({ passkeyRegistrationToken: null }));
 
         const { user } = renderVerifyEmail();
 

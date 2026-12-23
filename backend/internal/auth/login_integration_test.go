@@ -176,11 +176,11 @@ func TestLogin_Success(t *testing.T) {
 
 // TestVerifyTwoFactor_Success は、2段階認証が有効な利用者のログインが、ログインの状態の値を発行せずに
 // 確認のコードのメールを送って途中の記録の値を返し、そのコードの確認が通ると、途中の記録と確認のコードを消して
-// ログインの状態の値2つを発行することを確かめる。値の役割は USER、ADMIN の順に並ぶ。
+// ログインの状態の値2つを発行することを確かめる。
 func TestVerifyTwoFactor_Success(t *testing.T) {
 	s, client, mailer := newLoginService(t)
 	email := uniqueEmail()
-	id := insertAccount(t, testAccount{email: email, hash: hashOf(t, javaSamplePhrase), twoFactor: true, verified: true, roles: []string{"ADMIN", "USER"}, version: 2})
+	id := insertAccount(t, testAccount{email: email, hash: hashOf(t, javaSamplePhrase), twoFactor: true, verified: true, roles: []string{"USER"}, version: 2})
 
 	res, err := s.Login(t.Context(), email, javaSamplePhrase)
 	if err != nil {
@@ -198,11 +198,14 @@ func TestVerifyTwoFactor_Success(t *testing.T) {
 		t.Fatalf("確認のコード = %s, want %s", got, twoFactorTestCode)
 	}
 
-	tokens, err := s.VerifyTwoFactor(t.Context(), res.TwoFactorChallenge, twoFactorTestCode)
+	got, err := s.VerifyTwoFactor(t.Context(), res.TwoFactorChallenge, twoFactorTestCode)
 	if err != nil {
 		t.Fatalf("VerifyTwoFactor: %v", err)
 	}
-	wantSession(t, s, tokens, id, []string{"USER", "ADMIN"}, 2)
+	if got.PasskeyRegistrationToken != "" {
+		t.Error("一般の利用者に、必須の登録用のトークンを返した")
+	}
+	wantSession(t, s, got.Session, id, []string{"USER"}, 2)
 	for _, key := range []string{challengeKey, codeKey} {
 		if keyExists(t, client, key) {
 			t.Errorf("%s が残っている", key)
@@ -309,10 +312,10 @@ func TestLogin_RejectsInvalidAccount(t *testing.T) {
 			if _, err := testPool.Exec(t.Context(), tt.change, id.String()); err != nil {
 				t.Fatal(err)
 			}
-			tokens, err := sub.VerifyTwoFactor(t.Context(), res.TwoFactorChallenge, twoFactorTestCode)
+			got, err := sub.VerifyTwoFactor(t.Context(), res.TwoFactorChallenge, twoFactorTestCode)
 			wantBusinessError(t, err, tt.want)
-			if tokens != (SessionTokens{}) {
-				t.Errorf("値 = %+v, want 空", tokens)
+			if got != (LoginResult{}) {
+				t.Errorf("結果 = %+v, want 空", got)
 			}
 		})
 	}

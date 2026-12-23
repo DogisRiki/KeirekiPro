@@ -14,7 +14,7 @@ import (
 
 // DeleteUser は、次の順で、1つのトランザクションの中で利用者を退会させる。
 //  1. 利用者を読む。居なければ、Cookie を消させる 401 の誤りを返す
-//  2. 11の表から利用者の行を消す。ほかの表の行を参照する表の行から先に消し、users の行を最後に消す
+//  2. 12の表から利用者の行を消す。ほかの表の行を参照する表の行から先に消し、users の行を最後に消す
 //  3. 4つの拡張子の画像の名前と、今の画像の名前を、同じ名前を2回消さずに消す
 //  4. ログインの状態の世代の番号を上げ、ログインを続けるための値をすべて消す
 //  5. メールアドレスの確認が済んでいれば、退会の完了のメールをそのメールアドレスへ送る
@@ -44,6 +44,7 @@ func (s *Service) DeleteUser(ctx context.Context, userID uuid.UUID) error {
 			q.DeleteAccountResumes,
 			q.DeleteAccountAuthProviders,
 			q.DeleteAccountRoles,
+			q.DeleteAccountPasskeys,
 			q.DeleteAccountUser,
 		}
 		for _, del := range deletes {

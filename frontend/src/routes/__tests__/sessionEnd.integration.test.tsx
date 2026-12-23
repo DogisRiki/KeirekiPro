@@ -31,6 +31,7 @@ const userA: User = {
     emailVerified: true,
     pendingEmail: null,
     adminMailOptIn: true,
+    passkeys: [],
 };
 const userB: User = { ...userA, id: "user-b", email: "b@example.com", username: "利用者B" };
 
@@ -94,7 +95,12 @@ describe("ログアウトしたあとの画面", { timeout: TEST_TIMEOUT }, () =
         await user.click(await screen.findByRole("menuitem", { name: /ログアウト/ }));
     };
 
-    const findLoginEmail = () => screen.findByLabelText(/メールアドレス/, {}, { timeout: LOGIN_SCREEN_TIMEOUT });
+    const openPasswordLogin = async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.click(
+            await screen.findByRole("button", { name: "パスワードでログイン" }, { timeout: LOGIN_SCREEN_TIMEOUT }),
+        );
+        return screen.getByLabelText(/メールアドレス/);
+    };
 
     beforeEach(() => {
         resetStoresAndMocks([]);
@@ -138,7 +144,7 @@ describe("ログアウトしたあとの画面", { timeout: TEST_TIMEOUT }, () =
 
         await logout(user);
 
-        const email = await findLoginEmail();
+        const email = await openPasswordLogin(user);
         expect(router.state.location.pathname).toBe(paths.login);
         expect(screen.queryByText(/利用者A/)).not.toBeInTheDocument();
         expect(useResumeStore.getState().isDirty).toBe(false);
@@ -174,7 +180,7 @@ describe("ログアウトしたあとの画面", { timeout: TEST_TIMEOUT }, () =
         await waitFor(() => expect(deliverLate).toBeDefined());
 
         await logout(user);
-        const email = await findLoginEmail();
+        const email = await openPasswordLogin(user);
         resumeList = () => json(resumeListOf("利用者Bの経歴書"));
         await user.type(email, userB.email ?? "");
         await user.type(screen.getByLabelText("パスワード", { selector: "input" }), "password");

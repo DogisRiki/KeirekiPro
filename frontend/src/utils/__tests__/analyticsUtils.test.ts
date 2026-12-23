@@ -11,6 +11,11 @@ describe("analyticsUtils", () => {
         expect(toAnalyticsPath("/password/reset")).toBe("/password/reset");
     });
 
+    it("パスキーの再登録ページのパスは、トークンを固定の文字列に置き換え、依頼ページのパスはそのまま返す", () => {
+        expect(toAnalyticsPath("/passkey/reset/abc123")).toBe("/passkey/reset/:token");
+        expect(toAnalyticsPath("/passkey/reset")).toBe("/passkey/reset");
+    });
+
     it("ほかのページのパスは、そのまま返す", () => {
         expect(toAnalyticsPath("/resume/list")).toBe("/resume/list");
     });

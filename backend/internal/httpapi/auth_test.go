@@ -66,6 +66,21 @@ func visitors(r authResponse) map[string]func(http.ResponseWriter) error {
 		"RegisterUser":                    r.VisitRegisterUserResponse,
 		"CompleteUserRegistration":        r.VisitCompleteUserRegistrationResponse,
 		"RefreshToken":                    r.VisitRefreshTokenResponse,
+		"StartRegistrationPasskey":        r.VisitStartRegistrationPasskeyResponse,
+		"StartPasskeyLogin":               r.VisitStartPasskeyLoginResponse,
+		"LoginWithPasskey":                r.VisitLoginWithPasskeyResponse,
+		"RequestPasskeyEnrollment":        r.VisitRequestPasskeyEnrollmentResponse,
+		"VerifyPasskeyEnrollment":         r.VisitVerifyPasskeyEnrollmentResponse,
+		"StartPasskeyEnrollment":          r.VisitStartPasskeyEnrollmentResponse,
+		"CompletePasskeyEnrollment":       r.VisitCompletePasskeyEnrollmentResponse,
+		"StartPasskeyRegistration":        r.VisitStartPasskeyRegistrationResponse,
+		"RegisterPasskey":                 r.VisitRegisterPasskeyResponse,
+		"DeletePasskey":                   r.VisitDeletePasskeyResponse,
+		"StartPasskeyReauthentication":    r.VisitStartPasskeyReauthenticationResponse,
+		"ReauthenticateWithPasskey":       r.VisitReauthenticateWithPasskeyResponse,
+		"ReauthenticateWithPassword":      r.VisitReauthenticateWithPasswordResponse,
+		"ReauthenticateWithTwoFactorCode": r.VisitReauthenticateWithTwoFactorCodeResponse,
+		"StartOidcReauthentication":       r.VisitStartOidcReauthenticationResponse,
 	}
 }
 
@@ -98,12 +113,12 @@ func TestAuthResponses_StatusBodyCookies(t *testing.T) {
 		{
 			name: "JSON の本文の null",
 			r:    authJSON(http.StatusOK, verifyEmailBody{Result: "EMAIL_VERIFIED"}),
-			want: wantResponse{status: 200, contentType: "application/json", body: `{"result":"EMAIL_VERIFIED","passwordResetToken":null}`},
+			want: wantResponse{status: 200, contentType: "application/json", body: `{"result":"EMAIL_VERIFIED","passwordResetToken":null,"passkeyRegistrationToken":null}`},
 		},
 		{
 			name: "JSON の本文の値",
 			r:    authJSON(http.StatusOK, verifyEmailBody{Result: "PASSWORD_RESET_READY", PasswordResetToken: &token}),
-			want: wantResponse{status: 200, contentType: "application/json", body: `{"result":"PASSWORD_RESET_READY","passwordResetToken":"reset-value"}`},
+			want: wantResponse{status: 200, contentType: "application/json", body: `{"result":"PASSWORD_RESET_READY","passwordResetToken":"reset-value","passkeyRegistrationToken":null}`},
 		},
 		{
 			name: "文字の本文",
@@ -249,8 +264,9 @@ var errTestBoom = errors.New("データベースの誤りの代わり")
 type fakeAuth struct {
 	calls     []string
 	login     auth.LoginResult
-	tokens    auth.SessionTokens
+	verified  auth.LoginResult
 	access    string
+	passkey   fakePasskeyResults
 	verify    auth.VerifyEmailResult
 	completed string
 	oidcStart auth.OIDCStart
@@ -267,8 +283,8 @@ func (f *fakeAuth) Login(_ context.Context, email, password string) (auth.LoginR
 	return f.login, f.record("Login(%s,%s)", email, password)
 }
 
-func (f *fakeAuth) VerifyTwoFactor(_ context.Context, challenge, code string) (auth.SessionTokens, error) {
-	return f.tokens, f.record("VerifyTwoFactor(%s,%s)", challenge, code)
+func (f *fakeAuth) VerifyTwoFactor(_ context.Context, challenge, code string) (auth.LoginResult, error) {
+	return f.verified, f.record("VerifyTwoFactor(%s,%s)", challenge, code)
 }
 
 func (f *fakeAuth) Refresh(_ context.Context, refreshToken string) (string, error) {
@@ -291,7 +307,7 @@ func optInText(p *bool) string {
 }
 
 func (f *fakeAuth) CompleteRegistration(_ context.Context, in auth.CompleteRegistrationInput) (string, error) {
-	return f.completed, f.record("CompleteRegistration(%s,%s,%s)", in.Token, in.Username, in.Password)
+	return f.completed, f.record("CompleteRegistration(%s,%s,%s,%s,%s)", in.Token, in.Username, in.Ceremony, in.Credential, in.UserAgent)
 }
 
 func (f *fakeAuth) VerifyEmail(_ context.Context, token string) (auth.VerifyEmailResult, error) {
@@ -314,8 +330,8 @@ func (f *fakeAuth) VerifyPasswordResetToken(_ context.Context, token string) err
 	return f.record("VerifyPasswordResetToken(%s)", token)
 }
 
-func (f *fakeAuth) ResetPassword(_ context.Context, token, newPassword string) error {
-	return f.record("ResetPassword(%s,%s)", token, newPassword)
+func (f *fakeAuth) ResetPassword(_ context.Context, token, newPassword string) (string, error) {
+	return f.passkey.enrollment, f.record("ResetPassword(%s,%s)", token, newPassword)
 }
 
 func newTestAuthHandlers(svc AuthService, secure bool) *authHandlers {
@@ -358,9 +374,19 @@ func ptr(s string) *string { return &s }
 // ログインは2段階認証が無効な利用者の結果を返す。
 func sessionFake() *fakeAuth {
 	return &fakeAuth{
-		login:     auth.LoginResult{Session: auth.SessionTokens{AccessToken: "login.access", RefreshToken: "login-refresh"}},
-		tokens:    auth.SessionTokens{AccessToken: "verified.access", RefreshToken: "verified-refresh"},
-		access:    "refreshed.access",
+		login: auth.LoginResult{
+			Session: auth.SessionTokens{AccessToken: "login.access", RefreshToken: "login-refresh"}, Reauthentication: "login-reauth",
+		},
+		verified: auth.LoginResult{
+			Session: auth.SessionTokens{AccessToken: "verified.access", RefreshToken: "verified-refresh"}, Reauthentication: "verified-reauth",
+		},
+		access: "refreshed.access",
+		passkey: fakePasskeyResults{
+			options:    auth.PasskeyOptions{PublicKey: []byte(`{"challenge":"abc"}`), Ceremony: "ceremony-1"},
+			session:    auth.SessionTokens{AccessToken: "passkey.access", RefreshToken: "passkey-refresh"},
+			enrollment: "enroll-1",
+			reauth:     "reauth-1",
+		},
 		verify:    auth.VerifyEmailResult{Result: "VERIFIED"},
 		completed: "VERIFIED",
 	}
@@ -398,6 +424,7 @@ func authOps() []authOp {
 				return wantResponse{status: 200, cookies: []string{
 					auth.SessionCookie("accessToken", "login.access", secure),
 					auth.SessionCookie("refreshToken", "login-refresh", secure),
+					auth.ReauthenticationCookie("login-reauth", secure, testNow),
 				}}
 			},
 		},
@@ -415,6 +442,7 @@ func authOps() []authOp {
 				return wantResponse{status: 200, cookies: []string{
 					auth.SessionCookie("accessToken", "verified.access", secure),
 					auth.SessionCookie("refreshToken", "verified-refresh", secure),
+					auth.ReauthenticationCookie("verified-reauth", secure, testNow),
 					auth.DeleteCookie(auth.ChallengeCookieName, auth.ChallengeCookiePath, secure),
 				}}
 			},
@@ -456,14 +484,17 @@ func authOps() []authOp {
 		{
 			name: "CompleteUserRegistration",
 			call: func(h *authHandlers, ok bool) (any, error) {
-				return h.CompleteUserRegistration(ctx, gen.CompleteUserRegistrationRequestObject{Body: &gen.CompleteUserRegistrationRequest{
-					Token: pick(ok, "verify-1"), Username: pick(ok, user), Password: pick(ok, valid8), ConfirmPassword: pick(ok, valid8),
-				}})
+				return h.CompleteUserRegistration(withUserAgent(ctx), gen.CompleteUserRegistrationRequestObject{
+					Params: gen.CompleteUserRegistrationParams{PasskeyCeremony: ptr("ceremony-0")},
+					Body: &gen.CompleteUserRegistrationRequest{
+						Token: pick(ok, "verify-1"), Username: pick(ok, user), Credential: []byte(`{"id":"c"}`),
+					},
+				})
 			},
-			invalid: auth.ValidateCompleteRegistration("", "", "", ""),
-			calls:   "CompleteRegistration(verify-1,taro,Passw0rd1)",
+			invalid: auth.ValidateCompleteRegistration("", ""),
+			calls:   `CompleteRegistration(verify-1,taro,ceremony-0,{"id":"c"},ua-1)`,
 			want: func(bool) wantResponse {
-				return wantResponse{status: 200, contentType: "application/json", body: `{"result":"VERIFIED","passwordResetToken":null}`}
+				return wantResponse{status: 200, contentType: "application/json", body: verifiedBody}
 			},
 		},
 		{
@@ -474,7 +505,7 @@ func authOps() []authOp {
 			invalid: auth.ValidateEmailVerificationToken(""),
 			calls:   "VerifyEmail(verify-1)",
 			want: func(bool) wantResponse {
-				return wantResponse{status: 200, contentType: "application/json", body: `{"result":"VERIFIED","passwordResetToken":null}`}
+				return wantResponse{status: 200, contentType: "application/json", body: verifiedBody}
 			},
 		},
 		{
@@ -529,18 +560,22 @@ func authOps() []authOp {
 			},
 			invalid: auth.ValidateResetPassword("", ""),
 			calls:   "ResetPassword(reset-1,Passw0rd1)",
-			want:    func(bool) wantResponse { return wantResponse{status: 204} },
+			want: func(bool) wantResponse {
+				return wantResponse{status: 200, contentType: "application/json", body: `{"passkeyRegistrationToken":"enroll-1"}`}
+			},
 		},
 	}
 }
 
-// TestAuthHandlers_Operations は、12の操作の受け口が、要求の値を処理に渡し、成功したら
+const verifiedBody = `{"result":"VERIFIED","passwordResetToken":null,"passkeyRegistrationToken":null}`
+
+// TestAuthHandlers_Operations は、パスキーの操作も含めた27の操作の受け口が、要求の値を処理に渡し、成功したら
 // 操作ごとの状態の番号と Cookie と本文で答えることを確かめる。検査を通らない要求では処理を呼ばずに
 // 入力の誤りで答え、処理の *auth.Error は Error の部品の節の形で答え、ほかの誤りはそのまま返す。
 func TestAuthHandlers_Operations(t *testing.T) {
-	ops := authOps()
-	if len(ops) != 12 {
-		t.Fatalf("操作の数 = %d, want 12", len(ops))
+	ops := append(authOps(), passkeyOps()...)
+	if len(ops) != 27 {
+		t.Fatalf("操作の数 = %d, want 27", len(ops))
 	}
 	denied := &auth.Error{Status: 401, Message: auth.MessageUserInfoUnavailable, Errors: map[string][]string{}, ClearSession: true}
 	for _, op := range ops {
@@ -611,11 +646,14 @@ func TestAuthHandlers_LoginNoBody(t *testing.T) {
 	ctx := context.Background()
 	body := &gen.LoginRequest{Email: "user@example.com", Password: "Passw0rd1"}
 	for _, secure := range []bool{false, true} {
-		f := &fakeAuth{login: auth.LoginResult{Session: auth.SessionTokens{AccessToken: "a.b.c", RefreshToken: "r-1"}}}
+		f := &fakeAuth{login: auth.LoginResult{
+			Session: auth.SessionTokens{AccessToken: "a.b.c", RefreshToken: "r-1"}, Reauthentication: "p-1",
+		}}
 		resp, err := newTestAuthHandlers(f, secure).Login(ctx, gen.LoginRequestObject{Body: body})
 		checkResponse(t, fmt.Sprintf("2段階認証が無効(secure=%v)", secure), handled(t, resp, err), wantResponse{status: 200, cookies: []string{
 			auth.SessionCookie("accessToken", "a.b.c", secure),
 			auth.SessionCookie("refreshToken", "r-1", secure),
+			auth.ReauthenticationCookie("p-1", secure, testNow),
 		}})
 
 		f = &fakeAuth{login: auth.LoginResult{TwoFactorChallenge: "challenge-1"}}
@@ -629,22 +667,34 @@ func TestAuthHandlers_LoginNoBody(t *testing.T) {
 }
 
 // TestAuthHandlers_VerifyTwoFactorCookieOrder は、2段階認証の受け口が、
-// Cookie twoFactorChallenge の値を処理に渡し、200 と、accessToken、refreshToken、twoFactorChallenge を消す Cookie を
-// この順に書くことを確かめる。
+// Cookie twoFactorChallenge の値を処理に渡し、200 と、accessToken、refreshToken、reauthentication、twoFactorChallenge を消す
+// Cookie をこの順に書くことを確かめる。パスキーをまだ登録していない管理者には、ログインの状態の Cookie を書かずに、
+// 202 と登録用のトークンで答える。
 func TestAuthHandlers_VerifyTwoFactorCookieOrder(t *testing.T) {
 	for _, secure := range []bool{false, true} {
-		f := &fakeAuth{tokens: auth.SessionTokens{AccessToken: "x.y.z", RefreshToken: "r-2"}}
-		resp, err := newTestAuthHandlers(f, secure).VerifyTwoFactorAuth(context.Background(), gen.VerifyTwoFactorAuthRequestObject{
+		req := gen.VerifyTwoFactorAuthRequestObject{
 			Params: gen.VerifyTwoFactorAuthParams{TwoFactorChallenge: ptr("challenge-2")},
 			Body:   &gen.TwoFactorAuthRequest{Code: "654321"},
-		})
+		}
+		used := auth.DeleteCookie("twoFactorChallenge", "/api/auth/2fa", secure)
+		f := &fakeAuth{verified: auth.LoginResult{
+			Session: auth.SessionTokens{AccessToken: "x.y.z", RefreshToken: "r-2"}, Reauthentication: "p-2",
+		}}
+		resp, err := newTestAuthHandlers(f, secure).VerifyTwoFactorAuth(context.Background(), req)
 		name := fmt.Sprintf("2段階認証(secure=%v)", secure)
 		checkResponse(t, name, handled(t, resp, err), wantResponse{status: 200, cookies: []string{
 			auth.SessionCookie("accessToken", "x.y.z", secure),
 			auth.SessionCookie("refreshToken", "r-2", secure),
-			auth.DeleteCookie("twoFactorChallenge", "/api/auth/2fa", secure),
+			auth.ReauthenticationCookie("p-2", secure, testNow),
+			used,
 		}})
 		checkCalls(t, name, f, "VerifyTwoFactor(challenge-2,654321)")
+
+		f = &fakeAuth{verified: auth.LoginResult{PasskeyRegistrationToken: "enroll-2"}}
+		resp, err = newTestAuthHandlers(f, secure).VerifyTwoFactorAuth(context.Background(), req)
+		checkResponse(t, "パスキーの無い管理者の"+name, handled(t, resp, err), wantResponse{
+			status: 202, cookies: []string{used}, contentType: "application/json", body: `{"passkeyRegistrationToken":"enroll-2"}`,
+		})
 	}
 }
 
@@ -686,7 +736,7 @@ func TestAuthHandlers_VerifyTwoFactorNoChallenge400(t *testing.T) {
 }
 
 // TestAuthHandlers_VerifyEmailNullToken は、メールアドレスの確認の受け口が、
-// 再設定の値が無い結果では passwordResetToken を null と書き、ある結果では値を書くことを確かめる。
+// トークンの無い結果では2つのトークンを null と書き、ある結果では値を書くことを確かめる。
 func TestAuthHandlers_VerifyEmailNullToken(t *testing.T) {
 	cases := []struct {
 		result auth.VerifyEmailResult
@@ -694,15 +744,19 @@ func TestAuthHandlers_VerifyEmailNullToken(t *testing.T) {
 	}{
 		{
 			result: auth.VerifyEmailResult{Result: "VERIFIED"},
-			body:   `{"result":"VERIFIED","passwordResetToken":null}`,
+			body:   verifiedBody,
 		},
 		{
 			result: auth.VerifyEmailResult{Result: "EXPIRED"},
-			body:   `{"result":"EXPIRED","passwordResetToken":null}`,
+			body:   `{"result":"EXPIRED","passwordResetToken":null,"passkeyRegistrationToken":null}`,
 		},
 		{
 			result: auth.VerifyEmailResult{Result: "PASSWORD_RESET_READY", PasswordResetToken: "reset-9"},
-			body:   `{"result":"PASSWORD_RESET_READY","passwordResetToken":"reset-9"}`,
+			body:   `{"result":"PASSWORD_RESET_READY","passwordResetToken":"reset-9","passkeyRegistrationToken":null}`,
+		},
+		{
+			result: auth.VerifyEmailResult{Result: "PASSKEY_ENROLLMENT_READY", PasskeyRegistrationToken: "enroll-9"},
+			body:   `{"result":"PASSKEY_ENROLLMENT_READY","passwordResetToken":null,"passkeyRegistrationToken":"enroll-9"}`,
 		},
 	}
 	for _, c := range cases {
@@ -846,19 +900,27 @@ func TestAuthOIDCHandlers_RedirectURIFromHost(t *testing.T) {
 }
 
 // 設定を付けない出力は、Accept の行で形式を選ぶ。設定を付けた出力は Accept の行を見ないので、値を入れない。
+// パスキーを登録する3つの操作は、User-Agent でパスキーの名前を付ける。
 func TestAuthRequestMiddleware_Operations(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
 	r.Host = "compat.test"
 	r.Header.Add("Accept", "text/plain")
 	r.Header.Add("Accept", "application/json")
 	r.Header.Set("Cookie", "oidcLogin_s1=bv1")
-	all := authRequestInfo{host: "compat.test", accept: []string{"text/plain", "application/json"}, cookies: r.Cookies()}
+	r.Header.Set("User-Agent", "ua-1")
+	all := authRequestInfo{
+		host: "compat.test", accept: []string{"text/plain", "application/json"}, cookies: r.Cookies(), userAgent: "ua-1",
+	}
 	for op, want := range map[string]authRequestInfo{
-		"StartOidcAuthorization":   all,
-		"HandleOidcCallback":       all,
-		"ExportResume":             all,
-		"ExportResumeWithSettings": {},
-		"Login":                    {},
+		"StartOidcAuthorization":    all,
+		"HandleOidcCallback":        all,
+		"StartOidcReauthentication": all,
+		"ExportResume":              all,
+		"CompleteUserRegistration":  all,
+		"CompletePasskeyEnrollment": all,
+		"RegisterPasskey":           all,
+		"ExportResumeWithSettings":  {},
+		"Login":                     {},
 	} {
 		var got authRequestInfo
 		next := func(ctx context.Context, _ http.ResponseWriter, _ *http.Request, _ any) (any, error) {
@@ -912,6 +974,11 @@ func TestAuthOIDCHandlers_CallbackFailure302NoBody(t *testing.T) {
 			cookies: []string{
 				auth.SessionCookie("accessToken", "a.b.c", true), auth.SessionCookie("refreshToken", "d.e.f", true),
 			},
+		},
+		{
+			name:    "本人の確かめ直しの成功",
+			result:  auth.OIDCCallbackResult{Location: front + "/user", Reauthentication: "p-1"},
+			cookies: []string{auth.ReauthenticationCookie("p-1", false, testNow)},
 		},
 		{
 			name:     "失敗",

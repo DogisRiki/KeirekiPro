@@ -1,4 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
+import { Route, Routes } from "react-router";
 import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
@@ -10,12 +11,23 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 }));
 
 import { ErrorBanner } from "@/components/errors";
+import { PublicLayout } from "@/components/layouts";
+import { passkeyMessage } from "@/config/messages";
 import { paths } from "@/config/paths";
 import { LoginContainer } from "@/features/auth";
 import { ApiError, DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
 import { handleApiError } from "@/lib/apiErrorHandler";
 import { useNotificationStore } from "@/stores";
-import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
+import {
+    createApiResponse,
+    createCancelError,
+    installPasskeyMock,
+    passkeyRequestOptions,
+    readRequest,
+    removePasskeyMock,
+    renderWithProviders,
+    resetStoresAndMocks,
+} from "@/test";
 
 const NOT_VERIFIED_MESSAGE = "メールアドレスの確認が済んでいません。";
 const UNVERIFIED_EMAIL_MESSAGE =
@@ -46,6 +58,7 @@ const renderLogin = (route: string = paths.login) =>
     );
 
 const submitLogin = async (user: ReturnType<typeof renderLogin>["user"]) => {
+    await user.click(screen.getByRole("button", { name: "パスワードでログイン" }));
     await user.type(screen.getByLabelText("メールアドレス"), "test@example.com");
     await user.type(screen.getByLabelText("パスワード"), "pass1234");
     await user.click(screen.getByRole("button", { name: "ログイン" }));
@@ -57,6 +70,8 @@ describe("LoginContainer", () => {
         vi.mocked(publicFetch).mockReset();
         vi.spyOn(useNotificationStore.getState(), "setNotification");
     });
+
+    afterEach(removePasskeyMock);
 
     it("409 の UNVERIFIED_ACCOUNT_EMAIL では確認のメールを送るボタンを出し、押すと入力欄のメールアドレスとパスワードで送る", async () => {
         vi.mocked(publicFetch)
@@ -120,6 +135,65 @@ describe("LoginContainer", () => {
 
         expect(screen.queryByText(UNVERIFIED_EMAIL_MESSAGE)).not.toBeInTheDocument();
         expect(screen.queryByText(/偽の案内の文/)).not.toBeInTheDocument();
+    });
+
+    it("管理者が連携先のアカウントでログインしようとして戻されたときは、パスキーでログインするよう ErrorBanner で伝える", async () => {
+        renderWithProviders(
+            <Routes>
+                <Route element={<PublicLayout />}>
+                    <Route
+                        path={paths.login}
+                        element={
+                            <>
+                                <ErrorBanner />
+                                <LoginContainer />
+                            </>
+                        }
+                    />
+                </Route>
+            </Routes>,
+            { route: `${paths.login}?error=${encodeURIComponent(passkeyMessage.adminNeedsPasskeyLogin)}` },
+        );
+
+        expect(await screen.findByText(passkeyMessage.adminNeedsPasskeyLogin)).toBeInTheDocument();
+    });
+
+    it("初めはメールアドレスとパスワードの欄を出さず、「ほかの方法でログイン」で元の画面に戻り、誤りを消す", async () => {
+        vi.mocked(publicFetch).mockImplementationOnce(() =>
+            rejectWith(400, { message: "メールアドレスまたはパスワードが正しくありません。", errors: {} }),
+        );
+        const { user } = renderLogin();
+        expect(screen.queryByLabelText("メールアドレス")).not.toBeInTheDocument();
+
+        await submitLogin(user);
+        expect(await screen.findByText("メールアドレスまたはパスワードが正しくありません。")).toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "ほかの方法でログイン" }));
+
+        expect(screen.getByRole("button", { name: "パスキーでログイン" })).toBeInTheDocument();
+        expect(screen.queryByLabelText("メールアドレス")).not.toBeInTheDocument();
+        expect(screen.queryByText("メールアドレスまたはパスワードが正しくありません。")).not.toBeInTheDocument();
+    });
+
+    it("パスキーを使えない端末では、パスキーのボタンを押せなくして理由を出し、ほかの方法は残す", () => {
+        renderLogin();
+
+        expect(screen.getByRole("button", { name: "パスキーでログイン" })).toBeDisabled();
+        expect(screen.getByText(passkeyMessage.unsupported)).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Googleでログイン" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: "パスワードでログイン" })).toBeEnabled();
+    });
+
+    it("パスキーでのログインを取り消すと、もう一度試すよう伝え、ボタンを押せるように戻す", async () => {
+        const { get } = installPasskeyMock();
+        get.mockRejectedValue(createCancelError());
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(passkeyRequestOptions));
+
+        const { user } = renderLogin();
+        await user.click(screen.getByRole("button", { name: "パスキーでログイン" }));
+
+        expect(await screen.findByText(passkeyMessage.loginFailed)).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "パスキーでログイン" })).toBeEnabled();
+        expect(publicFetch).toHaveBeenCalledTimes(1);
     });
 
     it("1分たつ前に送ったときの 400 の文を ErrorBanner が出す", async () => {

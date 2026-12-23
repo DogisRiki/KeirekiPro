@@ -90,11 +90,23 @@ vi.mock("@/pages/NoticeDetail", async () => ({
 vi.mock("@/pages/NoticeList", async () => ({
     NoticeList: (await import("@/routes/__tests__/routeStubs")).createStubPage("NoticeList"),
 }));
+vi.mock("@/pages/PasskeyInvite", async () => ({
+    PasskeyInvite: (await import("@/routes/__tests__/routeStubs")).createStubPage("PasskeyInvite"),
+}));
+vi.mock("@/pages/PasskeyRegister", async () => ({
+    PasskeyRegister: (await import("@/routes/__tests__/routeStubs")).createStubPage("PasskeyRegister"),
+}));
+vi.mock("@/pages/PasskeyReset", async () => ({
+    PasskeyReset: (await import("@/routes/__tests__/routeStubs")).createStubPage("PasskeyReset"),
+}));
 vi.mock("@/pages/Privacy", async () => ({
     Privacy: (await import("@/routes/__tests__/routeStubs")).createStubPage("Privacy"),
 }));
 vi.mock("@/pages/Register", async () => ({
     Register: (await import("@/routes/__tests__/routeStubs")).createStubPage("Register"),
+}));
+vi.mock("@/pages/RequestPasskeyReset", async () => ({
+    RequestPasskeyReset: (await import("@/routes/__tests__/routeStubs")).createStubPage("RequestPasskeyReset"),
 }));
 vi.mock("@/pages/RequestPasswordReset", async () => ({
     RequestPasswordReset: (await import("@/routes/__tests__/routeStubs")).createStubPage("RequestPasswordReset"),
@@ -111,8 +123,8 @@ vi.mock("@/pages/ResumeList", async () => ({
 vi.mock("@/pages/ResumeNew", async () => ({
     ResumeNew: (await import("@/routes/__tests__/routeStubs")).createStubPage("ResumeNew"),
 }));
-vi.mock("@/pages/SetEmailAndPassword", async () => ({
-    SetEmailAndPassword: (await import("@/routes/__tests__/routeStubs")).createStubPage("SetEmailAndPassword"),
+vi.mock("@/pages/SetEmail", async () => ({
+    SetEmail: (await import("@/routes/__tests__/routeStubs")).createStubPage("SetEmail"),
 }));
 vi.mock("@/pages/SettingUser", async () => ({
     SettingUser: (await import("@/routes/__tests__/routeStubs")).createStubPage("SettingUser"),
@@ -145,7 +157,7 @@ const protectedPages = [
     ["/backup", "Backup"],
     ["/user", "SettingUser"],
     ["/password/change", "ChangePassword"],
-    ["/email-password/set", "SetEmailAndPassword"],
+    ["/email/set", "SetEmail"],
     ["/contact", "Contact"],
     ["/notices", "NoticeList"],
     ["/notices/notice-1", "NoticeDetail"],
@@ -157,6 +169,9 @@ const publicPages = [
     ["/register", "Register"],
     ["/password/reset", "RequestPasswordReset"],
     ["/password/reset/reset-token", "ResetPassword"],
+    ["/passkey/reset", "RequestPasskeyReset"],
+    ["/passkey/reset/enrollment-token", "PasskeyReset"],
+    ["/passkey/register", "PasskeyRegister"],
 ] as const;
 
 const openPages = [
@@ -191,6 +206,15 @@ describe("routes", () => {
         expect(within(layout).getByText(`page:${page}`)).toBeInTheDocument();
         expect(PublicLoader).toHaveBeenCalledTimes(1);
         expect(ProtectedLoader).not.toHaveBeenCalled();
+    });
+
+    it("/passkey/inviteは、ログインが必要な判定の下で、ログイン前の見た目で表示すること", async () => {
+        renderAt("/passkey/invite");
+
+        const layout = await screen.findByTestId("layout:public");
+        expect(within(layout).getByText("page:PasskeyInvite")).toBeInTheDocument();
+        expect(ProtectedLoader).toHaveBeenCalledTimes(1);
+        expect(PublicLoader).not.toHaveBeenCalled();
     });
 
     it("トップ画面は、ログイン済みなら入れない判定の下で、レイアウトを使わずに表示すること", async () => {
@@ -260,6 +284,7 @@ describe("routes", () => {
             emailVerified: true,
             pendingEmail: null,
             adminMailOptIn: true,
+            passkeys: [],
         });
 
         renderAt("/admin");
@@ -299,6 +324,7 @@ describe("routes", () => {
             emailVerified: true,
             pendingEmail: null,
             adminMailOptIn: true,
+            passkeys: [],
         });
 
         renderAt(path);
@@ -324,6 +350,7 @@ describe("routes", () => {
             emailVerified: true,
             pendingEmail: null,
             adminMailOptIn: true,
+            passkeys: [],
         });
 
         renderAt(path);

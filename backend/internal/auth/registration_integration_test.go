@@ -13,7 +13,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
-	"golang.org/x/crypto/bcrypt"
 
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/redisstore"
 )
@@ -63,7 +62,7 @@ func tokenOf(t *testing.T, s *Service, c emailVerificationClaims) string {
 
 func completeRegistration(t *testing.T, s *Service, token string, want emailVerificationResult) {
 	t.Helper()
-	got, err := s.CompleteRegistration(t.Context(), CompleteRegistrationInput{Token: token, Username: "山田<&>太郎", Password: registerPhrase})
+	got, err := s.CompleteRegistration(t.Context(), registrationInput(t, s, token, "山田<&>太郎"))
 	if err != nil || got != string(want) {
 		t.Fatalf("CompleteRegistration = %q, %v, want %q", got, err, want)
 	}
@@ -332,17 +331,14 @@ func TestRegistration_OpenLinkRepeatedly(t *testing.T) {
 	}
 
 	completeRegistration(t, s, token, resultVerified)
-	got := readStoredRows(t, c.SubjectID)
-	hash := got.User.Password.String
-	if !strings.HasPrefix(hash, "$2a$10$") || bcrypt.CompareHashAndPassword([]byte(hash), []byte(registerPhrase)) != nil {
-		t.Errorf("ハッシュ %q が、強さ10の $2a$ の、入力したパスワードのハッシュでない", hash)
+	if keys := passkeysOf(t, c.SubjectID); len(keys) != 1 || keys[0].Name != "Windows の Chrome" || keys[0].Algorithm != -7 {
+		t.Errorf("パスキーの行 = %+v, want Windows の Chrome の1つ", keys)
 	}
 	now := dbWallClock(completionNow)
 	wantRows(t, c.SubjectID, storedRows{
 		Found: true,
 		User: userRow{
 			Email:           someText(email),
-			Password:        someText(hash),
 			Username:        someText("山田<&>太郎"),
 			CreatedAt:       now,
 			UpdatedAt:       now,
@@ -359,8 +355,8 @@ func TestRegistration_OpenLinkRepeatedly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(mailer.got) != 2 {
-		t.Fatalf("SendEmail の呼び出し = %d 回, want 確認のメールと登録の完了のメールの2回", len(mailer.got))
+	if len(mailer.got) != 3 {
+		t.Fatalf("SendEmail の呼び出し = %d 回, want 確認と登録の完了とパスキーの登録の3回", len(mailer.got))
 	}
 	in := mailer.got[1]
 	if !slices.Equal(in.Destination.ToAddresses, []string{email}) || deref(in.Message.Subject.Data) != m.subject || deref(in.Message.Body.Text.Data) != body {
@@ -427,8 +423,9 @@ func TestRegistration_MailFailureKeepsLink(t *testing.T) {
 	s, _, mailer := newEmailVerificationService(t, completionNow, nil)
 	email, token := requestRegistration(t, s, mailer)
 	c, _ := s.readEmailVerificationToken(token)
+	in := registrationInput(t, s, token, "taro")
 	mailer.err = errors.New("SES を使えない")
-	got, err := s.CompleteRegistration(t.Context(), CompleteRegistrationInput{Token: token, Username: "taro", Password: registerPhrase})
+	got, err := s.CompleteRegistration(t.Context(), in)
 	if !errors.Is(err, mailer.err) {
 		t.Fatalf("CompleteRegistration = %q, %v, want メールの誤り", got, err)
 	}
@@ -438,7 +435,7 @@ func TestRegistration_MailFailureKeepsLink(t *testing.T) {
 	completeRegistration(t, s, token, resultVerified)
 }
 
-// TestRegistration_PreviousLink は、前の版が送ったリンクでも、入力したユーザー名とパスワードで登録を終えられ、
+// TestRegistration_PreviousLink は、前の版が送ったリンクでも、入力したユーザー名とパスキーで登録を終えられ、
 // 前の版の記録の中身を使わずに、その記録を消すことを確かめる。
 func TestRegistration_PreviousLink(t *testing.T) {
 	s, client, _ := newEmailVerificationService(t, completionNow, nil)
@@ -453,8 +450,8 @@ func TestRegistration_PreviousLink(t *testing.T) {
 	wantNoAccount(t, s, email)
 	completeRegistration(t, s, token, resultVerified)
 	rows := readStoredRows(t, c.SubjectID)
-	if rows.User.Username.String != "山田<&>太郎" || bcrypt.CompareHashAndPassword([]byte(rows.User.Password.String), []byte(registerPhrase)) != nil {
-		t.Errorf("利用者の行 = %+v, want 入力したユーザー名とパスワード", rows.User)
+	if rows.User.Username.String != "山田<&>太郎" || rows.User.Password.Valid || len(passkeysOf(t, c.SubjectID)) != 1 {
+		t.Errorf("利用者の行 = %+v, want 入力したユーザー名で、パスワードが無くパスキーが1つ", rows.User)
 	}
 	for _, key := range []string{"pending-registration:" + c.SubjectID.String(), "pending-registration:email:" + email, "email-verification:current:" + c.SubjectID.String()} {
 		if keyExists(t, client, key) {
@@ -493,9 +490,9 @@ func TestRegistration_ConcurrentComplete(t *testing.T) {
 		err    error
 	}
 	outcomes := make(chan outcome, 2)
-	for range 2 {
+	for _, in := range []CompleteRegistrationInput{registrationInput(t, s, token, "taro"), registrationInput(t, s, token, "taro")} {
 		go func() {
-			result, err := s.CompleteRegistration(t.Context(), CompleteRegistrationInput{Token: token, Username: "taro", Password: registerPhrase})
+			result, err := s.CompleteRegistration(t.Context(), in)
 			outcomes <- outcome{result, err}
 		}()
 	}
@@ -511,8 +508,8 @@ func TestRegistration_ConcurrentComplete(t *testing.T) {
 	if !slices.Equal(results, []string{"ALREADY_VERIFIED", "VERIFIED"}) {
 		t.Errorf("結果 = %v, want ALREADY_VERIFIED と VERIFIED が1つずつ", results)
 	}
-	if len(mailer.got) != 2 {
-		t.Errorf("SendEmail の呼び出し = %d 回, want 確認のメールと登録の完了のメールの2回", len(mailer.got))
+	if len(mailer.got) != 3 {
+		t.Errorf("SendEmail の呼び出し = %d 回, want 確認と登録の完了とパスキーの登録の3回", len(mailer.got))
 	}
 }
 
@@ -534,7 +531,7 @@ func TestRegistration_AlreadyCreated(t *testing.T) {
 	_, token := requestRegistration(t, s, mailer)
 	c, _ := s.readEmailVerificationToken(token)
 	for i, want := range []emailVerificationResult{resultVerified, resultAlreadyVerified} {
-		got, err := s.createRegisteredUser(t.Context(), c, "taro"+strconv.Itoa(i), javaBcryptSample)
+		got, err := s.createRegisteredUser(t.Context(), c, "taro"+strconv.Itoa(i), verifiedPasskey(t, s, c.SubjectID, newSoftKey(t)))
 		if err != nil || got != want {
 			t.Errorf("%d回目の createRegisteredUser = %q, %v, want %q", i+1, got, err, want)
 		}
@@ -574,7 +571,7 @@ func TestRegistration_EmailTakenOnCreate(t *testing.T) {
 			}
 			insertStoredUser(t, id, u, []string{"USER"}, nil, 3)
 			before := readStoredRows(t, id)
-			if got, err := s.createRegisteredUser(t.Context(), c, "taro", javaBcryptSample); err != nil || got != resultEmailTaken {
+			if got, err := s.createRegisteredUser(t.Context(), c, "taro", verifiedPasskey(t, s, c.SubjectID, newSoftKey(t))); err != nil || got != resultEmailTaken {
 				t.Errorf("createRegisteredUser = %q, %v, want %q", got, err, resultEmailTaken)
 			}
 			wantRows(t, id, before)
@@ -608,7 +605,7 @@ func TestRegistration_RedisErrors(t *testing.T) {
 	}
 	_, _, checks["find"] = s.findRegistrationRequest(ctx, email)
 	_, checks["classify"] = s.classifyEmailVerificationLink(ctx, c)
-	_, checks["complete"] = s.CompleteRegistration(ctx, CompleteRegistrationInput{Token: tokenOf(t, s, c), Username: "taro", Password: registerPhrase})
+	_, checks["complete"] = s.CompleteRegistration(ctx, CompleteRegistrationInput{Token: tokenOf(t, s, c), Username: "taro"})
 	for name, err := range checks {
 		if !errors.Is(err, redis.ErrClosed) {
 			t.Errorf("%s の誤り = %v, want redis.ErrClosed を包む", name, err)

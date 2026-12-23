@@ -40,6 +40,15 @@ func (q *Queries) DeleteAccountCertifications(ctx context.Context, userID pgtype
 	return err
 }
 
+const deleteAccountPasskeys = `-- name: DeleteAccountPasskeys :exec
+DELETE FROM user_passkeys WHERE user_id = $1
+`
+
+func (q *Queries) DeleteAccountPasskeys(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAccountPasskeys, userID)
+	return err
+}
+
 const deleteAccountPortfolios = `-- name: DeleteAccountPortfolios :exec
 DELETE FROM portfolios
 WHERE resume_id IN (SELECT id FROM resumes WHERE user_id = $1)
@@ -61,7 +70,7 @@ WHERE project_id IN (
 )
 `
 
-// 退会の11の問い合わせは、ほかの表の行を参照する表の行から先に消し、users の行を最後に消す順に並べる。
+// 退会の12の問い合わせは、ほかの表の行を参照する表の行から先に消し、users の行を最後に消す順に並べる。
 // 呼ぶ側は、1つのトランザクションの中で、このファイルに並べた順に呼ぶ。
 // 利用者の連携とロールを消す問い合わせは auth.sql にもあるが、退会の順をこのファイルだけで読めるように、ここにも置く。
 // users か resumes の行を参照する表が足されたら、その表の行を消す問い合わせを、参照される表の行を消す問い合わせより前に足す。

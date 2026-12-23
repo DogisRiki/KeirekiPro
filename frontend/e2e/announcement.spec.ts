@@ -22,6 +22,7 @@ const baseUser = {
     emailVerified: true,
     pendingEmail: null,
     adminMailOptIn: true,
+    passkeys: [],
 };
 
 const generalUser = { ...baseUser, roles: ["USER"] };

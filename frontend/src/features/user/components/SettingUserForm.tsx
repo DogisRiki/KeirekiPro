@@ -6,14 +6,15 @@ import type { SettingMessages } from "@/features/user";
 import {
     AdminMailOptInSwitch,
     AuthProviderField,
-    AuthProviderWarningMessage,
     EmailVerificationStatus,
+    PasskeyBox,
     PasswordStatusBox,
     ProfileImageField,
+    SettingWarning,
     TwoFactorSwitch,
 } from "@/features/user";
 import { useErrorMessageStore } from "@/stores";
-import type { AuthProvider } from "@/types";
+import type { AuthProvider, Passkey } from "@/types";
 import { stringListToBulletList } from "@/utils";
 
 export interface SettingUserFormProps {
@@ -24,11 +25,19 @@ export interface SettingUserFormProps {
     onUsernameChange: (v: string) => void;
     profileImageUrl: string | null;
     onProfileImageChange: (file: File | null) => void;
+    /** 二段階認証はパスワードでのログインにだけ使うので、パスワードを持つ利用者にだけ出す */
+    showTwoFactor: boolean;
     twoFactorEnabled: boolean;
     twoFactorDisabled: boolean;
     onToggleTwoFactor: (v: boolean) => void;
     adminMailOptIn: boolean;
     onToggleAdminMailOptIn: (v: boolean) => void;
+    onSetEmail: () => void;
+    passkeys: Passkey[];
+    passkeySupported: boolean;
+    canRemovePasskey: boolean;
+    onAddPasskey: () => void;
+    onRemovePasskey: (passkey: Passkey) => void;
     authProviders: AuthProvider[];
     canRemoveProvider: boolean;
     onRemoveProvider: (p: AuthProvider) => void;
@@ -46,11 +55,18 @@ export const SettingUserForm = ({
     onUsernameChange,
     profileImageUrl,
     onProfileImageChange,
+    showTwoFactor,
     twoFactorEnabled,
     twoFactorDisabled,
     onToggleTwoFactor,
     adminMailOptIn,
     onToggleAdminMailOptIn,
+    onSetEmail,
+    passkeys,
+    passkeySupported,
+    canRemovePasskey,
+    onAddPasskey,
+    onRemovePasskey,
     authProviders,
     canRemoveProvider,
     onRemoveProvider,
@@ -122,16 +138,18 @@ export const SettingUserForm = ({
                     sx={{ mb: 4 }}
                 />
 
-                <FormControl fullWidth sx={{ mb: 4 }} error={!!errors.twoFactorAuthEnabled?.length}>
-                    <TwoFactorSwitch
-                        enabled={twoFactorEnabled}
-                        disabled={twoFactorDisabled}
-                        onToggle={onToggleTwoFactor}
-                    />
-                    <FormHelperText sx={{ whiteSpace: "pre-line" }}>
-                        {stringListToBulletList(errors.twoFactorAuthEnabled)}
-                    </FormHelperText>
-                </FormControl>
+                {showTwoFactor && (
+                    <FormControl fullWidth sx={{ mb: 4 }} error={!!errors.twoFactorAuthEnabled?.length}>
+                        <TwoFactorSwitch
+                            enabled={twoFactorEnabled}
+                            disabled={twoFactorDisabled}
+                            onToggle={onToggleTwoFactor}
+                        />
+                        <FormHelperText sx={{ whiteSpace: "pre-line" }}>
+                            {stringListToBulletList(errors.twoFactorAuthEnabled)}
+                        </FormHelperText>
+                    </FormControl>
+                )}
 
                 <FormControl fullWidth sx={{ mb: 4 }} error={!!errors.adminMailOptIn?.length}>
                     <AdminMailOptInSwitch enabled={adminMailOptIn} onToggle={onToggleAdminMailOptIn} />
@@ -140,14 +158,22 @@ export const SettingUserForm = ({
                     </FormHelperText>
                 </FormControl>
 
-                <PasswordStatusBox
-                    statusLabel={messages.emailPasswordStatusLabel}
-                    navigationMessage={messages.emailPasswordNavigationMessage}
-                    isWarning={messages.emailPasswordIsWarning}
-                    linkPath={messages.emailPasswordLinkPath}
+                {messages.credentialStatus && (
+                    <PasswordStatusBox status={messages.credentialStatus} onSetEmail={onSetEmail} />
+                )}
+
+                <PasskeyBox
+                    passkeys={passkeys}
+                    passkeySupported={passkeySupported}
+                    removable={canRemovePasskey}
+                    onAdd={onAddPasskey}
+                    onRemove={onRemovePasskey}
+                    loading={loading}
                 />
 
-                <AuthProviderWarningMessage messages={messages} />
+                <SettingWarning message={messages.passkeyMessage} />
+
+                <SettingWarning message={messages.providerMessage} />
 
                 <FormControl fullWidth sx={{ mb: 4 }} error={!!errors.authProviders?.length}>
                     <AuthProviderField

@@ -24,7 +24,15 @@ import { paths } from "@/config/paths";
 import { useVerifyTwoFactor } from "@/features/auth";
 import { DEFAULT_ACCEPT, protectedFetch, publicFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useUserAuthStore } from "@/stores";
-import { createApiResponse, createQueryWrapper, mutateHook, readRequest, resetStoresAndMocks } from "@/test";
+import {
+    createApiResponse,
+    createQueryWrapper,
+    installPasskeyMock,
+    mutateHook,
+    readRequest,
+    removePasskeyMock,
+    resetStoresAndMocks,
+} from "@/test";
 
 describe("useVerifyTwoFactor", () => {
     const wrapper = createQueryWrapper();
@@ -40,6 +48,7 @@ describe("useVerifyTwoFactor", () => {
         roles: [],
         emailVerified: true,
         pendingEmail: null,
+        passkeys: [],
     };
 
     beforeEach(() => {
@@ -51,8 +60,10 @@ describe("useVerifyTwoFactor", () => {
         mockedNavigate.mockReset();
     });
 
+    afterEach(removePasskeyMock);
+
     it("成功時はエラーストアをクリア・ログイン情報取得・認証ストア更新・リダイレクトが実行されること", async () => {
-        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 200));
         vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(dummyUser));
 
         const { result } = renderHook(() => useVerifyTwoFactor(), { wrapper });
@@ -81,5 +92,34 @@ describe("useVerifyTwoFactor", () => {
         expect(useUserAuthStore.getState().setLogin).toHaveBeenCalledWith(dummyUser);
 
         expect(mockedNavigate).toHaveBeenCalledWith(paths.resume.list, { replace: true });
+    });
+
+    it("パスキーが未登録の管理者は、ログインの状態にせず、トークンを渡して必須の登録の画面へ移すこと", async () => {
+        vi.mocked(publicFetch).mockResolvedValueOnce(
+            createApiResponse({ passkeyRegistrationToken: "admin-token" }, 202),
+        );
+
+        const { result } = renderHook(() => useVerifyTwoFactor(), { wrapper });
+        mutateHook(result, dummyCode);
+
+        await waitFor(() =>
+            expect(mockedNavigate).toHaveBeenCalledWith(paths.passkey.register, {
+                replace: true,
+                state: { token: "admin-token", reason: "admin" },
+            }),
+        );
+        expect(protectedFetch).not.toHaveBeenCalled();
+        expect(useUserAuthStore.getState().setLogin).not.toHaveBeenCalled();
+    });
+
+    it("パスキーが未登録の利用者は、パスキーを使える端末では登録の案内へ移すこと", async () => {
+        installPasskeyMock();
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 200));
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(dummyUser));
+
+        const { result } = renderHook(() => useVerifyTwoFactor(), { wrapper });
+        mutateHook(result, dummyCode);
+
+        await waitFor(() => expect(mockedNavigate).toHaveBeenCalledWith(paths.passkey.invite, { replace: true }));
     });
 });

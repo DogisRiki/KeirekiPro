@@ -62,7 +62,7 @@ test.describe("スモーク", () => {
         await mockUnauthenticated(page);
         await page.goto("/login");
 
-        await expect(page.getByRole("button", { name: "ログイン", exact: true })).toBeVisible();
+        await expect(page.getByRole("button", { name: "パスキーでログイン", exact: true })).toBeVisible();
         expect(pageErrors).toEqual([]);
     });
 

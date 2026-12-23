@@ -19,6 +19,7 @@ const createUser = (overrides: Partial<User>): User => ({
     emailVerified: true,
     pendingEmail: null,
     adminMailOptIn: true,
+    passkeys: [],
     ...overrides,
 });
 

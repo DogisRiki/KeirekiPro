@@ -39,8 +39,8 @@ describe("Login", () => {
 
         // アプリの名前の下、ログインの欄の上に置く
         const appName = screen.getByText(env.APP_NAME);
-        const email = screen.getByLabelText(/メールアドレス/);
+        const passkeyLogin = screen.getByRole("button", { name: "パスキーでログイン" });
         expect(appName.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(region.compareDocumentPosition(email) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(region.compareDocumentPosition(passkeyLogin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 });

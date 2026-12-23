@@ -32,6 +32,7 @@ describe("useGetUserInfo", () => {
         emailVerified: true,
         pendingEmail: null,
         adminMailOptIn: true,
+        passkeys: [],
     };
 
     beforeEach(() => {

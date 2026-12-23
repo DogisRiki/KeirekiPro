@@ -1,0 +1,8 @@
+{
+   "body" : "山田<&>太郎{{.x}}${y} 様\n\nパスキーを登録しました。\n\nパスキー：Windows の Chrome\n登録日時：2026/12/23 09:05\n\n※このメールの内容に心当たりがない方は、第三者がログインしている可能性があります。\nユーザー設定からこのパスキーを削除してください。\n\nKeirekiPro\nhttps://app.keirekipro.click\n",
+   "from" : "no-reply@keirekipro.click",
+   "subject" : "【KeirekiPro】パスキー登録のお知らせ",
+   "to" : [
+      "passkey@example.com"
+   ]
+}

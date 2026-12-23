@@ -31,11 +31,7 @@ export const UserMenu = () => {
 
     const navigationItems = [
         { label: "ユーザー設定", icon: <ManageAccountsIcon />, path: paths.user },
-        {
-            label: user?.hasPassword ? "パスワード変更" : "パスワード設定",
-            icon: <LockIcon />,
-            path: user?.hasPassword ? paths.password.change : paths.emailPassword.set,
-        },
+        ...(user?.hasPassword ? [{ label: "パスワード変更", icon: <LockIcon />, path: paths.password.change }] : []),
     ];
 
     const handleMenuOpen = (event: MouseEvent<HTMLElement>) => setAnchorEl(event.currentTarget);

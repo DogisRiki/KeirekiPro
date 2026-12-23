@@ -12,7 +12,14 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 import { paths } from "@/config/paths";
 import { UserRegisterContainer } from "@/features/auth";
 import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
-import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
+import {
+    createApiResponse,
+    installPasskeyMock,
+    readRequest,
+    removePasskeyMock,
+    renderWithProviders,
+    resetStoresAndMocks,
+} from "@/test";
 
 const renderAndAgree = async () => {
     const rendered = renderWithProviders(
@@ -34,6 +41,28 @@ describe("UserRegisterContainer", () => {
         resetStoresAndMocks([]);
         vi.mocked(publicFetch).mockReset();
         vi.mocked(publicFetch).mockResolvedValue(createApiResponse(undefined, 202));
+        installPasskeyMock();
+    });
+
+    afterEach(removePasskeyMock);
+
+    it("パスキーを使えない端末では、メールアドレスの欄を出さず、同意のあとに Google と GitHub で登録できる", async () => {
+        removePasskeyMock();
+
+        const { user } = renderWithProviders(<UserRegisterContainer />, { route: paths.register });
+
+        expect(screen.getByRole("alert")).toHaveTextContent(
+            "お使いの端末またはブラウザは、パスキーに対応していません。GoogleまたはGitHubのアカウントで登録してください。",
+        );
+        expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Googleで登録" })).toBeDisabled();
+
+        await user.click(screen.getByRole("checkbox", { name: /利用規約/ }));
+        expect(screen.getByRole("button", { name: "Githubで登録" })).toBeDisabled();
+        await user.click(screen.getByRole("checkbox", { name: /プライバシーポリシー/ }));
+
+        expect(screen.getByRole("button", { name: "Googleで登録" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: "Githubで登録" })).toBeEnabled();
     });
 
     it("チェックを外すと adminMailOptIn に偽を送る", async () => {

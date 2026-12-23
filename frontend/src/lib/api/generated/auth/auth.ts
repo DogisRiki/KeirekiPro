@@ -51,6 +51,8 @@
  * - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` と `/api/public/**` 以外はすべて認証が要る。
  * - `refreshToken`(有効 7 日。サーバー側の保存先は Redis)で `POST /api/auth/token/refresh` から `accessToken` を作り直す。
  * - `twoFactorChallenge`(Path `/api/auth/2fa`、Max-Age 600)は二段階認証の途中だけ使う。
+ * - `passkeyCeremony`(Path `/api`、Max-Age 300)は、パスキーの作成と署名の途中だけ使う。
+ * - `reauthentication`(Path `/api/users/me`、Max-Age 600)は、本人を確かめ直したあとの、パスキーの追加と削除とメールアドレスの設定に使う。
  * - Cookie の属性は `Path=/; HttpOnly; SameSite=Lax`。本番の環境では `Secure` も付く。
  *   `accessToken` と `refreshToken` に `Max-Age` は付かない(ブラウザーを閉じるまで)。
  * - 消すときは同じ名前で値を空にし、`Max-Age=0` と `Expires=Thu, 01 Jan 1970 00:00:00 GMT` を付ける。
@@ -111,6 +113,7 @@ import type {
 
 import type {
   BadRequestResponse,
+  CompletePasskeyEnrollmentRequest,
   CompleteUserRegistrationRequest,
   EmailNotVerifiedErrorResponse,
   EmailVerificationTokenRequest,
@@ -118,11 +121,19 @@ import type {
   HandleOidcCallbackParams,
   InternalServerErrorResponse,
   LoginRequest,
+  PasskeyAuthenticationCredential,
+  PasskeyCreationOptions,
+  PasskeyEnrollmentTokenRequest,
+  PasskeyRegistrationTokenResponse,
+  PasskeyRequestOptions,
+  RequestPasskeyEnrollmentRequest,
   RequestPasswordResetRequest,
   RequestPasswordResetVerifyRequest,
   ResendEmailVerificationForLoginRequest,
   ResetPasswordRequest,
   StartOidcAuthorizationParams,
+  StartRegistrationPasskeyRequest,
+  StartRegistrationPasskeyResponse,
   TwoFactorAuthRequest,
   UnauthorizedResponse,
   UserRegistrationRequest,
@@ -593,6 +604,105 @@ export const useRegisterUser = <TError = BadRequestResponse | InternalServerErro
       > => {
       return useMutation(getRegisterUserMutationOptions(options), queryClient);
     }
+    export type startRegistrationPasskeyResponse200 = {
+  data: StartRegistrationPasskeyResponse
+  status: 200
+}
+
+export type startRegistrationPasskeyResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type startRegistrationPasskeyResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type startRegistrationPasskeyResponseSuccess = (startRegistrationPasskeyResponse200) & {
+  headers: Headers;
+};
+export type startRegistrationPasskeyResponseError = (startRegistrationPasskeyResponse400 | startRegistrationPasskeyResponse500) & {
+  headers: Headers;
+};
+
+export const getStartRegistrationPasskeyUrl = () => {
+
+
+
+
+  return `/api/auth/register/options`
+}
+
+/**
+ * 登録の確認のリンクのトークンとユーザー名を確かめ、ブラウザがパスキーを作るときに使う値を返す。アカウントはまだ作らない。
+ * `result` が `REGISTRATION_READY` のときだけ `publicKey` に値が入る。リンクが使えないとき(`EXPIRED` など)も 200 で返す。
+ * @summary 新規登録の最初のパスキーの作成の始まり
+ */
+export const startRegistrationPasskey = async (startRegistrationPasskeyRequest: StartRegistrationPasskeyRequest, options?: Parameters<typeof publicFetch>[1]): Promise<startRegistrationPasskeyResponseSuccess> => {
+
+  return publicFetch<startRegistrationPasskeyResponseSuccess>(getStartRegistrationPasskeyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(startRegistrationPasskeyRequest)
+  }
+);}
+
+
+
+
+
+export const getStartRegistrationPasskeyMutationKey = () => ['startRegistrationPasskey'] as const;
+
+export const getStartRegistrationPasskeyMutationOptions = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startRegistrationPasskey>>, TError,StartRegistrationPasskeyMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startRegistrationPasskey>>, TError,StartRegistrationPasskeyMutationVariables, TContext> => {
+
+const mutationKey = getStartRegistrationPasskeyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startRegistrationPasskey>>, StartRegistrationPasskeyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startRegistrationPasskey(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartRegistrationPasskeyMutationResult = NonNullable<Awaited<ReturnType<typeof startRegistrationPasskey>>>
+    export type StartRegistrationPasskeyMutationBody = StartRegistrationPasskeyRequest
+    export type StartRegistrationPasskeyMutationError = BadRequestResponse | InternalServerErrorResponse
+    export type StartRegistrationPasskeyMutationVariables = {data: StartRegistrationPasskeyRequest}
+
+    /**
+ * 登録の確認のリンクのトークンとユーザー名を確かめ、ブラウザがパスキーを作るときに使う値を返す。アカウントはまだ作らない。
+ * `result` が `REGISTRATION_READY` のときだけ `publicKey` に値が入る。リンクが使えないとき(`EXPIRED` など)も 200 で返す。
+ * @summary 新規登録の最初のパスキーの作成の始まり
+ */
+export const useStartRegistrationPasskey = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startRegistrationPasskey>>, TError,StartRegistrationPasskeyMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startRegistrationPasskey>>,
+        TError,
+        StartRegistrationPasskeyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartRegistrationPasskeyMutationOptions(options), queryClient);
+    }
     export type completeUserRegistrationResponse200 = {
   data: VerifyEmailResponse
   status: 200
@@ -624,8 +734,9 @@ export const getCompleteUserRegistrationUrl = () => {
 }
 
 /**
- * 登録の確認のリンクのトークンと、ユーザー名とパスワードを受け取り、アカウントを作る。
+ * 登録の確認のリンクのトークンと、ユーザー名と、ブラウザが作ったパスキーを受け取り、アカウントを作る。
  * 作れたときの `result` は `VERIFIED`。リンクが使えないとき(`EXPIRED` など)も 200 で返し、アカウントは作らない。
+ * ログインはしない。
  * @summary 利用者の新規登録の仕上げ
  */
 export const completeUserRegistration = async (completeUserRegistrationRequest: CompleteUserRegistrationRequest, options?: Parameters<typeof publicFetch>[1]): Promise<completeUserRegistrationResponseSuccess> => {
@@ -678,8 +789,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CompleteUserRegistrationMutationVariables = {data: CompleteUserRegistrationRequest}
 
     /**
- * 登録の確認のリンクのトークンと、ユーザー名とパスワードを受け取り、アカウントを作る。
+ * 登録の確認のリンクのトークンと、ユーザー名と、ブラウザが作ったパスキーを受け取り、アカウントを作る。
  * 作れたときの `result` は `VERIFIED`。リンクが使えないとき(`EXPIRED` など)も 200 で返し、アカウントは作らない。
+ * ログインはしない。
  * @summary 利用者の新規登録の仕上げ
  */
 export const useCompleteUserRegistration = <TError = BadRequestResponse | InternalServerErrorResponse,
@@ -697,6 +809,11 @@ export const useCompleteUserRegistration = <TError = BadRequestResponse | Intern
   status: 200
 }
 
+export type verifyTwoFactorAuthResponse202 = {
+  data: PasskeyRegistrationTokenResponse
+  status: 202
+}
+
 export type verifyTwoFactorAuthResponse400 = {
   data: BadRequestResponse
   status: 400
@@ -707,7 +824,7 @@ export type verifyTwoFactorAuthResponse500 = {
   status: 500
 }
 
-export type verifyTwoFactorAuthResponseSuccess = (verifyTwoFactorAuthResponse200) & {
+export type verifyTwoFactorAuthResponseSuccess = (verifyTwoFactorAuthResponse200 | verifyTwoFactorAuthResponse202) & {
   headers: Headers;
 };
 export type verifyTwoFactorAuthResponseError = (verifyTwoFactorAuthResponse400 | verifyTwoFactorAuthResponse500) & {
@@ -726,6 +843,8 @@ export const getVerifyTwoFactorAuthUrl = () => {
  * `twoFactorChallenge` の Cookie と認証コードを確かめ、ログインを済ませる。
  * Cookie が無い、期限切れ、コードが違う、ログインごとの試行回数の上限に達した、
  * アカウントごとの誤りの回数の上限に達したときは 400。
+ * パスキーを登録していない管理者には、ログインを済ませずに 202 と、パスキーの登録用のトークンを返す
+ * (続きは `POST /api/auth/passkey/enrollment/options`)。
  * @summary 二段階認証の認証コードの確認
  */
 export const verifyTwoFactorAuth = async (twoFactorAuthRequest: TwoFactorAuthRequest, options?: Parameters<typeof publicFetch>[1]): Promise<verifyTwoFactorAuthResponseSuccess> => {
@@ -781,6 +900,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * `twoFactorChallenge` の Cookie と認証コードを確かめ、ログインを済ませる。
  * Cookie が無い、期限切れ、コードが違う、ログインごとの試行回数の上限に達した、
  * アカウントごとの誤りの回数の上限に達したときは 400。
+ * パスキーを登録していない管理者には、ログインを済ませずに 202 と、パスキーの登録用のトークンを返す
+ * (続きは `POST /api/auth/passkey/enrollment/options`)。
  * @summary 二段階認証の認証コードの確認
  */
 export const useVerifyTwoFactorAuth = <TError = BadRequestResponse | InternalServerErrorResponse,
@@ -1124,6 +1245,7 @@ export const getRequestPasswordResetUrl = () => {
  * パスワードの再設定のリンクをメールで送る。メールを送り終えるのを待たずに 204 を返すので、送れなかったことは応答に現れない。
  * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、送らずに 204 を返す。
  * サービス全体の上限に達しているときは、アカウントの有無によらず 400 を返す。
+ * 確認済みの管理者のメールアドレスのときは、リンクを送らずに 204 を返す。
  * @summary パスワードの再設定の要求
  */
 export const requestPasswordReset = async (requestPasswordResetRequest: RequestPasswordResetRequest, options?: Parameters<typeof publicFetch>[1]): Promise<requestPasswordResetResponseSuccess> => {
@@ -1179,6 +1301,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * パスワードの再設定のリンクをメールで送る。メールを送り終えるのを待たずに 204 を返すので、送れなかったことは応答に現れない。
  * メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、送らずに 204 を返す。
  * サービス全体の上限に達しているときは、アカウントの有無によらず 400 を返す。
+ * 確認済みの管理者のメールアドレスのときは、リンクを送らずに 204 を返す。
  * @summary パスワードの再設定の要求
  */
 export const useRequestPasswordReset = <TError = BadRequestResponse | InternalServerErrorResponse,
@@ -1290,9 +1413,9 @@ export const useVerifyPasswordResetToken = <TError = BadRequestResponse | Intern
       > => {
       return useMutation(getVerifyPasswordResetTokenMutationOptions(options), queryClient);
     }
-    export type resetPasswordResponse204 = {
-  data: void
-  status: 204
+    export type resetPasswordResponse200 = {
+  data: PasskeyRegistrationTokenResponse
+  status: 200
 }
 
 export type resetPasswordResponse400 = {
@@ -1310,7 +1433,7 @@ export type resetPasswordResponse500 = {
   status: 500
 }
 
-export type resetPasswordResponseSuccess = (resetPasswordResponse204) & {
+export type resetPasswordResponseSuccess = (resetPasswordResponse200) & {
   headers: Headers;
 };
 export type resetPasswordResponseError = (resetPasswordResponse400 | resetPasswordResponse401 | resetPasswordResponse500) & {
@@ -1328,6 +1451,8 @@ export const getResetPasswordUrl = () => {
 /**
  * トークンが無効または期限切れなら 400。トークンは有効だが利用者がもう居ないときは 401
  * (`{"message":"不正なアクセスです。","errors":{}}` と、`accessToken`・`refreshToken` を消す `Set-Cookie`)。
+ * 管理者と、パスワードの無い利用者のときも、無効なトークンと同じく 400。
+ * 再設定したあとに続けてパスキーを登録できるように、登録用のトークンを返す。
  * @summary パスワードの再設定
  */
 export const resetPassword = async (resetPasswordRequest: ResetPasswordRequest, options?: Parameters<typeof publicFetch>[1]): Promise<resetPasswordResponseSuccess> => {
@@ -1382,6 +1507,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     /**
  * トークンが無効または期限切れなら 400。トークンは有効だが利用者がもう居ないときは 401
  * (`{"message":"不正なアクセスです。","errors":{}}` と、`accessToken`・`refreshToken` を消す `Set-Cookie`)。
+ * 管理者と、パスワードの無い利用者のときも、無効なトークンと同じく 400。
+ * 再設定したあとに続けてパスキーを登録できるように、登録用のトークンを返す。
  * @summary パスワードの再設定
  */
 export const useResetPassword = <TError = BadRequestResponse | UnauthorizedResponse | InternalServerErrorResponse,
@@ -1393,6 +1520,595 @@ export const useResetPassword = <TError = BadRequestResponse | UnauthorizedRespo
         TContext
       > => {
       return useMutation(getResetPasswordMutationOptions(options), queryClient);
+    }
+    export type startPasskeyLoginResponse200 = {
+  data: PasskeyRequestOptions
+  status: 200
+}
+
+export type startPasskeyLoginResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type startPasskeyLoginResponseSuccess = (startPasskeyLoginResponse200) & {
+  headers: Headers;
+};
+export type startPasskeyLoginResponseError = (startPasskeyLoginResponse500) & {
+  headers: Headers;
+};
+
+export const getStartPasskeyLoginUrl = () => {
+
+
+
+
+  return `/api/auth/passkey/login/options`
+}
+
+/**
+ * ブラウザがパスキーで署名するときに使う値を返す。答えに利用者の情報は入らない。
+ * 利用者はメールアドレスを入力せず、端末に出るパスキーの一覧から選ぶ。
+ * @summary パスキーでのログインの始まり
+ */
+export const startPasskeyLogin = async ( options?: Parameters<typeof publicFetch>[1]): Promise<startPasskeyLoginResponseSuccess> => {
+
+  return publicFetch<startPasskeyLoginResponseSuccess>(getStartPasskeyLoginUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getStartPasskeyLoginMutationKey = () => ['startPasskeyLogin'] as const;
+
+export const getStartPasskeyLoginMutationOptions = <TError = InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPasskeyLogin>>, TError,void, TContext>, request?: SecondParameter<typeof publicFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startPasskeyLogin>>, TError,void, TContext> => {
+
+const mutationKey = getStartPasskeyLoginMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startPasskeyLogin>>, void> = () => {
+
+
+          return  startPasskeyLogin(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartPasskeyLoginMutationResult = NonNullable<Awaited<ReturnType<typeof startPasskeyLogin>>>
+
+    export type StartPasskeyLoginMutationError = InternalServerErrorResponse
+
+
+    /**
+ * ブラウザがパスキーで署名するときに使う値を返す。答えに利用者の情報は入らない。
+ * 利用者はメールアドレスを入力せず、端末に出るパスキーの一覧から選ぶ。
+ * @summary パスキーでのログインの始まり
+ */
+export const useStartPasskeyLogin = <TError = InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPasskeyLogin>>, TError,void, TContext>, request?: SecondParameter<typeof publicFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startPasskeyLogin>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getStartPasskeyLoginMutationOptions(options), queryClient);
+    }
+    export type loginWithPasskeyResponse200 = {
+  data: void
+  status: 200
+}
+
+export type loginWithPasskeyResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type loginWithPasskeyResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type loginWithPasskeyResponseSuccess = (loginWithPasskeyResponse200) & {
+  headers: Headers;
+};
+export type loginWithPasskeyResponseError = (loginWithPasskeyResponse400 | loginWithPasskeyResponse500) & {
+  headers: Headers;
+};
+
+export const getLoginWithPasskeyUrl = () => {
+
+
+
+
+  return `/api/auth/passkey/login`
+}
+
+/**
+ * ブラウザが作った署名を確かめ、ログインを済ませる。二段階認証の設定によらず、認証コードは求めない。
+ * 始まりの Cookie `passkeyCeremony` が無い、5分を過ぎた、署名が合わない、登録の無いパスキーのときは、どれも同じ文言の 400 を返す。
+ * @summary パスキーでのログイン
+ */
+export const loginWithPasskey = async (passkeyAuthenticationCredential: PasskeyAuthenticationCredential, options?: Parameters<typeof publicFetch>[1]): Promise<loginWithPasskeyResponseSuccess> => {
+
+  return publicFetch<loginWithPasskeyResponseSuccess>(getLoginWithPasskeyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(passkeyAuthenticationCredential)
+  }
+);}
+
+
+
+
+
+export const getLoginWithPasskeyMutationKey = () => ['loginWithPasskey'] as const;
+
+export const getLoginWithPasskeyMutationOptions = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof loginWithPasskey>>, TError,LoginWithPasskeyMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof loginWithPasskey>>, TError,LoginWithPasskeyMutationVariables, TContext> => {
+
+const mutationKey = getLoginWithPasskeyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof loginWithPasskey>>, LoginWithPasskeyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  loginWithPasskey(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LoginWithPasskeyMutationResult = NonNullable<Awaited<ReturnType<typeof loginWithPasskey>>>
+    export type LoginWithPasskeyMutationBody = PasskeyAuthenticationCredential
+    export type LoginWithPasskeyMutationError = BadRequestResponse | InternalServerErrorResponse
+    export type LoginWithPasskeyMutationVariables = {data: PasskeyAuthenticationCredential}
+
+    /**
+ * ブラウザが作った署名を確かめ、ログインを済ませる。二段階認証の設定によらず、認証コードは求めない。
+ * 始まりの Cookie `passkeyCeremony` が無い、5分を過ぎた、署名が合わない、登録の無いパスキーのときは、どれも同じ文言の 400 を返す。
+ * @summary パスキーでのログイン
+ */
+export const useLoginWithPasskey = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof loginWithPasskey>>, TError,LoginWithPasskeyMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof loginWithPasskey>>,
+        TError,
+        LoginWithPasskeyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getLoginWithPasskeyMutationOptions(options), queryClient);
+    }
+    export type requestPasskeyEnrollmentResponse204 = {
+  data: void
+  status: 204
+}
+
+export type requestPasskeyEnrollmentResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type requestPasskeyEnrollmentResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type requestPasskeyEnrollmentResponseSuccess = (requestPasskeyEnrollmentResponse204) & {
+  headers: Headers;
+};
+export type requestPasskeyEnrollmentResponseError = (requestPasskeyEnrollmentResponse400 | requestPasskeyEnrollmentResponse500) & {
+  headers: Headers;
+};
+
+export const getRequestPasskeyEnrollmentUrl = () => {
+
+
+
+
+  return `/api/auth/passkey/enrollment/request`
+}
+
+/**
+ * パスキーの再登録のリンクをメールで送る。メールを送り終えるのを待たずに 204 を返す。
+ * アカウントが無いとき、確認の済んでいないメールアドレスのとき、管理者のメールアドレスのときも、リンクを送らずに 204 を返す。
+ * メールの送信数の上限は `POST /api/auth/password/reset/request` と同じ。
+ * @summary パスキーの再登録の申し込み
+ */
+export const requestPasskeyEnrollment = async (requestPasskeyEnrollmentRequest: RequestPasskeyEnrollmentRequest, options?: Parameters<typeof publicFetch>[1]): Promise<requestPasskeyEnrollmentResponseSuccess> => {
+
+  return publicFetch<requestPasskeyEnrollmentResponseSuccess>(getRequestPasskeyEnrollmentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(requestPasskeyEnrollmentRequest)
+  }
+);}
+
+
+
+
+
+export const getRequestPasskeyEnrollmentMutationKey = () => ['requestPasskeyEnrollment'] as const;
+
+export const getRequestPasskeyEnrollmentMutationOptions = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestPasskeyEnrollment>>, TError,RequestPasskeyEnrollmentMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestPasskeyEnrollment>>, TError,RequestPasskeyEnrollmentMutationVariables, TContext> => {
+
+const mutationKey = getRequestPasskeyEnrollmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestPasskeyEnrollment>>, RequestPasskeyEnrollmentMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestPasskeyEnrollment(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestPasskeyEnrollmentMutationResult = NonNullable<Awaited<ReturnType<typeof requestPasskeyEnrollment>>>
+    export type RequestPasskeyEnrollmentMutationBody = RequestPasskeyEnrollmentRequest
+    export type RequestPasskeyEnrollmentMutationError = BadRequestResponse | InternalServerErrorResponse
+    export type RequestPasskeyEnrollmentMutationVariables = {data: RequestPasskeyEnrollmentRequest}
+
+    /**
+ * パスキーの再登録のリンクをメールで送る。メールを送り終えるのを待たずに 204 を返す。
+ * アカウントが無いとき、確認の済んでいないメールアドレスのとき、管理者のメールアドレスのときも、リンクを送らずに 204 を返す。
+ * メールの送信数の上限は `POST /api/auth/password/reset/request` と同じ。
+ * @summary パスキーの再登録の申し込み
+ */
+export const useRequestPasskeyEnrollment = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestPasskeyEnrollment>>, TError,RequestPasskeyEnrollmentMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestPasskeyEnrollment>>,
+        TError,
+        RequestPasskeyEnrollmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestPasskeyEnrollmentMutationOptions(options), queryClient);
+    }
+    export type verifyPasskeyEnrollmentResponse204 = {
+  data: void
+  status: 204
+}
+
+export type verifyPasskeyEnrollmentResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type verifyPasskeyEnrollmentResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type verifyPasskeyEnrollmentResponseSuccess = (verifyPasskeyEnrollmentResponse204) & {
+  headers: Headers;
+};
+export type verifyPasskeyEnrollmentResponseError = (verifyPasskeyEnrollmentResponse400 | verifyPasskeyEnrollmentResponse500) & {
+  headers: Headers;
+};
+
+export const getVerifyPasskeyEnrollmentUrl = () => {
+
+
+
+
+  return `/api/auth/passkey/enrollment/verify`
+}
+
+/**
+ * トークンが有効かを確かめる。無効または期限切れなら 400。期限の中なら何回でも呼べる。
+ * @summary パスキーの登録用のトークンの確認
+ */
+export const verifyPasskeyEnrollment = async (passkeyEnrollmentTokenRequest: PasskeyEnrollmentTokenRequest, options?: Parameters<typeof publicFetch>[1]): Promise<verifyPasskeyEnrollmentResponseSuccess> => {
+
+  return publicFetch<verifyPasskeyEnrollmentResponseSuccess>(getVerifyPasskeyEnrollmentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(passkeyEnrollmentTokenRequest)
+  }
+);}
+
+
+
+
+
+export const getVerifyPasskeyEnrollmentMutationKey = () => ['verifyPasskeyEnrollment'] as const;
+
+export const getVerifyPasskeyEnrollmentMutationOptions = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyPasskeyEnrollment>>, TError,VerifyPasskeyEnrollmentMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyPasskeyEnrollment>>, TError,VerifyPasskeyEnrollmentMutationVariables, TContext> => {
+
+const mutationKey = getVerifyPasskeyEnrollmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyPasskeyEnrollment>>, VerifyPasskeyEnrollmentMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  verifyPasskeyEnrollment(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyPasskeyEnrollmentMutationResult = NonNullable<Awaited<ReturnType<typeof verifyPasskeyEnrollment>>>
+    export type VerifyPasskeyEnrollmentMutationBody = PasskeyEnrollmentTokenRequest
+    export type VerifyPasskeyEnrollmentMutationError = BadRequestResponse | InternalServerErrorResponse
+    export type VerifyPasskeyEnrollmentMutationVariables = {data: PasskeyEnrollmentTokenRequest}
+
+    /**
+ * トークンが有効かを確かめる。無効または期限切れなら 400。期限の中なら何回でも呼べる。
+ * @summary パスキーの登録用のトークンの確認
+ */
+export const useVerifyPasskeyEnrollment = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyPasskeyEnrollment>>, TError,VerifyPasskeyEnrollmentMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof verifyPasskeyEnrollment>>,
+        TError,
+        VerifyPasskeyEnrollmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getVerifyPasskeyEnrollmentMutationOptions(options), queryClient);
+    }
+    export type startPasskeyEnrollmentResponse200 = {
+  data: PasskeyCreationOptions
+  status: 200
+}
+
+export type startPasskeyEnrollmentResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type startPasskeyEnrollmentResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type startPasskeyEnrollmentResponseSuccess = (startPasskeyEnrollmentResponse200) & {
+  headers: Headers;
+};
+export type startPasskeyEnrollmentResponseError = (startPasskeyEnrollmentResponse400 | startPasskeyEnrollmentResponse500) & {
+  headers: Headers;
+};
+
+export const getStartPasskeyEnrollmentUrl = () => {
+
+
+
+
+  return `/api/auth/passkey/enrollment/options`
+}
+
+/**
+ * トークンを確かめ、ブラウザがパスキーを作るときに使う値を返す。無効または期限切れなら 400。
+ * @summary 登録用のトークンでのパスキーの作成の始まり
+ */
+export const startPasskeyEnrollment = async (passkeyEnrollmentTokenRequest: PasskeyEnrollmentTokenRequest, options?: Parameters<typeof publicFetch>[1]): Promise<startPasskeyEnrollmentResponseSuccess> => {
+
+  return publicFetch<startPasskeyEnrollmentResponseSuccess>(getStartPasskeyEnrollmentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(passkeyEnrollmentTokenRequest)
+  }
+);}
+
+
+
+
+
+export const getStartPasskeyEnrollmentMutationKey = () => ['startPasskeyEnrollment'] as const;
+
+export const getStartPasskeyEnrollmentMutationOptions = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPasskeyEnrollment>>, TError,StartPasskeyEnrollmentMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startPasskeyEnrollment>>, TError,StartPasskeyEnrollmentMutationVariables, TContext> => {
+
+const mutationKey = getStartPasskeyEnrollmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startPasskeyEnrollment>>, StartPasskeyEnrollmentMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startPasskeyEnrollment(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartPasskeyEnrollmentMutationResult = NonNullable<Awaited<ReturnType<typeof startPasskeyEnrollment>>>
+    export type StartPasskeyEnrollmentMutationBody = PasskeyEnrollmentTokenRequest
+    export type StartPasskeyEnrollmentMutationError = BadRequestResponse | InternalServerErrorResponse
+    export type StartPasskeyEnrollmentMutationVariables = {data: PasskeyEnrollmentTokenRequest}
+
+    /**
+ * トークンを確かめ、ブラウザがパスキーを作るときに使う値を返す。無効または期限切れなら 400。
+ * @summary 登録用のトークンでのパスキーの作成の始まり
+ */
+export const useStartPasskeyEnrollment = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPasskeyEnrollment>>, TError,StartPasskeyEnrollmentMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startPasskeyEnrollment>>,
+        TError,
+        StartPasskeyEnrollmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartPasskeyEnrollmentMutationOptions(options), queryClient);
+    }
+    export type completePasskeyEnrollmentResponse204 = {
+  data: void
+  status: 204
+}
+
+export type completePasskeyEnrollmentResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type completePasskeyEnrollmentResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type completePasskeyEnrollmentResponseSuccess = (completePasskeyEnrollmentResponse204) & {
+  headers: Headers;
+};
+export type completePasskeyEnrollmentResponseError = (completePasskeyEnrollmentResponse400 | completePasskeyEnrollmentResponse500) & {
+  headers: Headers;
+};
+
+export const getCompletePasskeyEnrollmentUrl = () => {
+
+
+
+
+  return `/api/auth/passkey/enrollment/complete`
+}
+
+/**
+ * 作ったパスキーを登録し、前からあるパスキーとパスワードを消し、すべての端末のログインの状態を使えなくする。
+ * 登録したことをメールで送る。メールを送れなければ、何も変えない。
+ * 管理者が必須の登録をしたときだけ、続けてログインを済ませる。
+ * @summary 登録用のトークンでのパスキーの登録
+ */
+export const completePasskeyEnrollment = async (completePasskeyEnrollmentRequest: CompletePasskeyEnrollmentRequest, options?: Parameters<typeof publicFetch>[1]): Promise<completePasskeyEnrollmentResponseSuccess> => {
+
+  return publicFetch<completePasskeyEnrollmentResponseSuccess>(getCompletePasskeyEnrollmentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(completePasskeyEnrollmentRequest)
+  }
+);}
+
+
+
+
+
+export const getCompletePasskeyEnrollmentMutationKey = () => ['completePasskeyEnrollment'] as const;
+
+export const getCompletePasskeyEnrollmentMutationOptions = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completePasskeyEnrollment>>, TError,CompletePasskeyEnrollmentMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completePasskeyEnrollment>>, TError,CompletePasskeyEnrollmentMutationVariables, TContext> => {
+
+const mutationKey = getCompletePasskeyEnrollmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completePasskeyEnrollment>>, CompletePasskeyEnrollmentMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  completePasskeyEnrollment(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompletePasskeyEnrollmentMutationResult = NonNullable<Awaited<ReturnType<typeof completePasskeyEnrollment>>>
+    export type CompletePasskeyEnrollmentMutationBody = CompletePasskeyEnrollmentRequest
+    export type CompletePasskeyEnrollmentMutationError = BadRequestResponse | InternalServerErrorResponse
+    export type CompletePasskeyEnrollmentMutationVariables = {data: CompletePasskeyEnrollmentRequest}
+
+    /**
+ * 作ったパスキーを登録し、前からあるパスキーとパスワードを消し、すべての端末のログインの状態を使えなくする。
+ * 登録したことをメールで送る。メールを送れなければ、何も変えない。
+ * 管理者が必須の登録をしたときだけ、続けてログインを済ませる。
+ * @summary 登録用のトークンでのパスキーの登録
+ */
+export const useCompletePasskeyEnrollment = <TError = BadRequestResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completePasskeyEnrollment>>, TError,CompletePasskeyEnrollmentMutationVariables, TContext>, request?: SecondParameter<typeof publicFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completePasskeyEnrollment>>,
+        TError,
+        CompletePasskeyEnrollmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompletePasskeyEnrollmentMutationOptions(options), queryClient);
     }
     export type startOidcAuthorizationResponse200 = {
   data: string
@@ -1605,6 +2321,9 @@ export const getHandleOidcCallbackUrl = (params?: HandleOidcCallbackParams,) => 
  *   (文言は「ユーザー情報の取得に失敗しました。しばらく時間を置いてから再度お試しください。」)。
  * - その他の失敗と例外: `{画面の URL}/login?error=<URL エンコードした文言>` へ
  *   (文言は「認証に失敗しました。しばらく時間を置いてから再度お試しください。」)。
+ * - 管理者: 連携をつながずに、`{画面の URL}/login?error=<URL エンコードした文言>` へ
+ *   (文言は「管理者は、パスキーでログインしてください。」)。
+ * - 本人の確かめ直しから戻ったとき: `POST /api/users/me/reauthentication/oidc` の説明のとおりに設定の画面へ。
  * 文言は Go の `url.QueryEscape` で URL エンコードする(空白は `+`)。
  * @summary OIDC のコールバック
  */
@@ -1664,6 +2383,9 @@ export type HandleOidcCallbackQueryError = void
  *   (文言は「ユーザー情報の取得に失敗しました。しばらく時間を置いてから再度お試しください。」)。
  * - その他の失敗と例外: `{画面の URL}/login?error=<URL エンコードした文言>` へ
  *   (文言は「認証に失敗しました。しばらく時間を置いてから再度お試しください。」)。
+ * - 管理者: 連携をつながずに、`{画面の URL}/login?error=<URL エンコードした文言>` へ
+ *   (文言は「管理者は、パスキーでログインしてください。」)。
+ * - 本人の確かめ直しから戻ったとき: `POST /api/users/me/reauthentication/oidc` の説明のとおりに設定の画面へ。
  * 文言は Go の `url.QueryEscape` で URL エンコードする(空白は `+`)。
  * @summary OIDC のコールバック
  */
@@ -1688,6 +2410,9 @@ export function useHandleOidcCallback<TData = Awaited<ReturnType<typeof handleOi
  *   (文言は「ユーザー情報の取得に失敗しました。しばらく時間を置いてから再度お試しください。」)。
  * - その他の失敗と例外: `{画面の URL}/login?error=<URL エンコードした文言>` へ
  *   (文言は「認証に失敗しました。しばらく時間を置いてから再度お試しください。」)。
+ * - 管理者: 連携をつながずに、`{画面の URL}/login?error=<URL エンコードした文言>` へ
+ *   (文言は「管理者は、パスキーでログインしてください。」)。
+ * - 本人の確かめ直しから戻ったとき: `POST /api/users/me/reauthentication/oidc` の説明のとおりに設定の画面へ。
  * 文言は Go の `url.QueryEscape` で URL エンコードする(空白は `+`)。
  * @summary OIDC のコールバック
  */
@@ -1712,6 +2437,9 @@ export function useHandleOidcCallback<TData = Awaited<ReturnType<typeof handleOi
  *   (文言は「ユーザー情報の取得に失敗しました。しばらく時間を置いてから再度お試しください。」)。
  * - その他の失敗と例外: `{画面の URL}/login?error=<URL エンコードした文言>` へ
  *   (文言は「認証に失敗しました。しばらく時間を置いてから再度お試しください。」)。
+ * - 管理者: 連携をつながずに、`{画面の URL}/login?error=<URL エンコードした文言>` へ
+ *   (文言は「管理者は、パスキーでログインしてください。」)。
+ * - 本人の確かめ直しから戻ったとき: `POST /api/users/me/reauthentication/oidc` の説明のとおりに設定の画面へ。
  * 文言は Go の `url.QueryEscape` で URL エンコードする(空白は `+`)。
  * @summary OIDC のコールバック
  */
@@ -1730,6 +2458,9 @@ export function useHandleOidcCallback<TData = Awaited<ReturnType<typeof handleOi
  *   (文言は「ユーザー情報の取得に失敗しました。しばらく時間を置いてから再度お試しください。」)。
  * - その他の失敗と例外: `{画面の URL}/login?error=<URL エンコードした文言>` へ
  *   (文言は「認証に失敗しました。しばらく時間を置いてから再度お試しください。」)。
+ * - 管理者: 連携をつながずに、`{画面の URL}/login?error=<URL エンコードした文言>` へ
+ *   (文言は「管理者は、パスキーでログインしてください。」)。
+ * - 本人の確かめ直しから戻ったとき: `POST /api/users/me/reauthentication/oidc` の説明のとおりに設定の画面へ。
  * 文言は Go の `url.QueryEscape` で URL エンコードする(空白は `+`)。
  * @summary OIDC のコールバック
  */

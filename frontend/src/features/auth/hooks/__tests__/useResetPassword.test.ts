@@ -23,7 +23,15 @@ import { useResetPassword } from "@/features/auth";
 import type { ResetPasswordRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
-import { createApiResponse, createQueryWrapper, mutateHook, readRequest, resetStoresAndMocks } from "@/test";
+import {
+    createApiResponse,
+    createQueryWrapper,
+    installPasskeyMock,
+    mutateHook,
+    readRequest,
+    removePasskeyMock,
+    resetStoresAndMocks,
+} from "@/test";
 
 describe("useResetPassword", () => {
     const wrapper = createQueryWrapper();
@@ -41,8 +49,38 @@ describe("useResetPassword", () => {
         mockedNavigate.mockReset();
     });
 
+    afterEach(removePasskeyMock);
+
+    it("パスキーの登録のトークンが返り、パスキーを使える端末なら、トークンを渡して登録の案内へ移すこと", async () => {
+        installPasskeyMock();
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse({ passkeyRegistrationToken: "passkey-token" }));
+
+        const { result } = renderHook(() => useResetPassword(), { wrapper });
+        mutateHook(result, payload);
+
+        await waitFor(() =>
+            expect(mockedNavigate).toHaveBeenCalledWith(paths.passkey.register, {
+                replace: true,
+                state: { token: "passkey-token", reason: "passwordReset" },
+            }),
+        );
+        expect(useNotificationStore.getState().setNotification).toHaveBeenCalledWith(
+            "パスワードを変更しました。",
+            "success",
+        );
+    });
+
+    it("パスキーの登録のトークンが返っても、パスキーを使えない端末ならログイン画面へ移すこと", async () => {
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse({ passkeyRegistrationToken: "passkey-token" }));
+
+        const { result } = renderHook(() => useResetPassword(), { wrapper });
+        mutateHook(result, payload);
+
+        await waitFor(() => expect(mockedNavigate).toHaveBeenCalledWith(paths.login, { replace: true }));
+    });
+
     it("成功時はエラーストアをクリアし、通知とリダイレクトが行われること", async () => {
-        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse({ passkeyRegistrationToken: null }));
 
         const { result } = renderHook(() => useResetPassword(), { wrapper });
 

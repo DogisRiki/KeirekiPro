@@ -51,6 +51,8 @@
  * - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` と `/api/public/**` 以外はすべて認証が要る。
  * - `refreshToken`(有効 7 日。サーバー側の保存先は Redis)で `POST /api/auth/token/refresh` から `accessToken` を作り直す。
  * - `twoFactorChallenge`(Path `/api/auth/2fa`、Max-Age 600)は二段階認証の途中だけ使う。
+ * - `passkeyCeremony`(Path `/api`、Max-Age 300)は、パスキーの作成と署名の途中だけ使う。
+ * - `reauthentication`(Path `/api/users/me`、Max-Age 600)は、本人を確かめ直したあとの、パスキーの追加と削除とメールアドレスの設定に使う。
  * - Cookie の属性は `Path=/; HttpOnly; SameSite=Lax`。本番の環境では `Secure` も付く。
  *   `accessToken` と `refreshToken` に `Max-Age` は付かない(ブラウザーを閉じるまで)。
  * - 消すときは同じ名前で値を空にし、`Max-Age=0` と `Expires=Thu, 01 Jan 1970 00:00:00 GMT` を付ける。

@@ -32,6 +32,8 @@ steeringには転記しない(更新のたびに乖離するため)。
 - **pgx + sqlc**(ORMではない): 問い合わせは `backend/db/queries/*.sql` に SQL で書き、sqlc が Go のコードを生成する
 - **表の形の履歴**: 自前の部品 `internal/platform/migrate` が、起動のときに `backend/db/migrations/` の
   SQL を版の順に適用する。履歴の表は `flyway_schema_history` の形を引き継いでいる
+- **go-webauthn**: パスキーの登録とログインの応答を確かめる。RP ID は画面の URL(`App.FrontendBaseURL`)のホスト名で、
+  変えると登録済みのパスキーがすべて使えなくなる
 - **golang-jwt + bcrypt**: 認証はステートレスJWT(セッションではない)。
   アクセストークン10分・リフレッシュトークン7日。CSRFはCookieベースで併用
 - **html/template + chromedp**: PDF出力は、HTML のひな形を Headless Chromium で PDF にする

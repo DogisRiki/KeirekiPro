@@ -68,6 +68,29 @@ func ChallengeCookie(value string, secure bool, now time.Time) string {
 	}.String()
 }
 
+// PasskeyCeremonyCookie は、パスキーのやり取りの始まりの記録の値を入れる Cookie の値を作る。
+func PasskeyCeremonyCookie(value string, secure bool, now time.Time) string {
+	return expiringCookie(PasskeyCeremonyCookieName, value, PasskeyCeremonyCookiePath, passkeyCeremonyValidity, secure, now)
+}
+
+// ReauthenticationCookie は、本人を確かめ直した記録の値を入れる Cookie の値を作る。
+func ReauthenticationCookie(value string, secure bool, now time.Time) string {
+	return expiringCookie(ReauthenticationCookieName, value, ReauthenticationCookiePath, reauthenticationValidity, secure, now)
+}
+
+// ReauthenticationChallengeCookie は、確かめ直しの2段階認証の途中の値を入れる Cookie の値を作る。
+func ReauthenticationChallengeCookie(value string, secure bool, now time.Time) string {
+	return expiringCookie(ReauthenticationChallengeCookieName, value, ReauthenticationChallengeCookiePath, challengeCookieMaxAge*time.Second, secure, now)
+}
+
+func expiringCookie(name, value, path string, validity time.Duration, secure bool, now time.Time) string {
+	return cookieAttrs{
+		name: name, value: value, path: path,
+		maxAge: int(validity / time.Second), expires: now.Add(validity),
+		secure: secure, httpOnlyLax: true,
+	}.String()
+}
+
 // OIDCCookieName は、Google か GitHub のログインを始めたブラウザの Cookie の名前を作る。名前に state を入れ、同じブラウザの
 // 2つのタブで別々に始めたログインの Cookie を別々に置く。
 func OIDCCookieName(state string) string {

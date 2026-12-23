@@ -17,7 +17,11 @@ import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks
 
 describe("useVerifyEmail", () => {
     const token = "verification-token";
-    const response: VerifyEmailResponse = { result: "PASSWORD_RESET_READY", passwordResetToken: "reset-token" };
+    const response: VerifyEmailResponse = {
+        result: "PASSWORD_RESET_READY",
+        passwordResetToken: "reset-token",
+        passkeyRegistrationToken: null,
+    };
 
     beforeEach(() => {
         resetStoresAndMocks([]);

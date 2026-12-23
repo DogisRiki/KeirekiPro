@@ -29,7 +29,15 @@ import { getUserInfo } from "@/hooks";
 import type { LoginRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { DEFAULT_ACCEPT, publicFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useUserAuthStore } from "@/stores";
-import { createApiResponse, createQueryWrapper, mutateHook, readRequest, resetStoresAndMocks } from "@/test";
+import {
+    createApiResponse,
+    createQueryWrapper,
+    installPasskeyMock,
+    mutateHook,
+    readRequest,
+    removePasskeyMock,
+    resetStoresAndMocks,
+} from "@/test";
 
 describe("useLogin", () => {
     const wrapper = createQueryWrapper();
@@ -46,6 +54,7 @@ describe("useLogin", () => {
         emailVerified: true,
         pendingEmail: null,
         adminMailOptIn: true,
+        passkeys: [],
     };
 
     beforeEach(() => {
@@ -55,6 +64,26 @@ describe("useLogin", () => {
         vi.spyOn(useErrorMessageStore.getState(), "clearErrors");
         vi.spyOn(useUserAuthStore.getState(), "setLogin");
         mockedNavigate.mockReset();
+    });
+
+    afterEach(removePasskeyMock);
+
+    it.each([
+        ["パスキーが未登録", [], paths.passkey.invite],
+        [
+            "パスキーが登録済み",
+            [{ id: "passkey-1", name: "Windows Hello", createdAt: "2026-12-01T09:00:00Z", lastUsedAt: null }],
+            paths.resume.list,
+        ],
+    ])("パスキーを使える端末で%sの利用者を、登録の案内か一覧へ移すこと", async (_, passkeys, destination) => {
+        installPasskeyMock();
+        vi.mocked(publicFetch).mockResolvedValueOnce(createApiResponse(undefined, 200));
+        vi.mocked(getUserInfo).mockResolvedValueOnce({ ...fakeUser, passkeys });
+
+        const { result } = renderHook(() => useLogin(), { wrapper });
+        mutateHook(result, payload);
+
+        await waitFor(() => expect(mockedNavigate).toHaveBeenCalledWith(destination, { replace: true }));
     });
 
     it("ステータス200時は2FA無効としてユーザ情報取得・ログイン・リダイレクトが行われること", async () => {

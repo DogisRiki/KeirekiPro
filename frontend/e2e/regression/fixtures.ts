@@ -90,6 +90,7 @@ export const emailPasswordUser = {
     emailVerified: true,
     pendingEmail: null,
     adminMailOptIn: true,
+    passkeys: [],
 };
 
 export const providerOnlyUser = {

@@ -136,6 +136,20 @@
             [
                 "set",
                 {
+                    "page_location": "https://app.keirekipro.click/passkey/invite"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/passkey/invite",
+                    "page_location": "https://app.keirekipro.click/passkey/invite"
+                }
+            ],
+            [
+                "set",
+                {
                     "page_location": "https://app.keirekipro.click/resume/list"
                 }
             ],
@@ -1452,7 +1466,7 @@
             },
             {
                 "method": "POST",
-                "path": "/api/users/me/email-password",
+                "path": "/api/users/me/email",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -1461,9 +1475,7 @@
                 "body": {
                     "kind": "json",
                     "value": {
-                        "email": "user@example.com",
-                        "password": "Password123!",
-                        "confirmPassword": "Password123!"
+                        "email": "user@example.com"
                     }
                 }
             },
@@ -1489,21 +1501,21 @@
                 "G-493GBYR993",
                 {
                     "send_page_view": false,
-                    "page_location": "https://app.keirekipro.click/email-password/set"
+                    "page_location": "https://app.keirekipro.click/email/set"
                 }
             ],
             [
                 "set",
                 {
-                    "page_location": "https://app.keirekipro.click/email-password/set"
+                    "page_location": "https://app.keirekipro.click/email/set"
                 }
             ],
             [
                 "event",
                 "page_view",
                 {
-                    "page_path": "/email-password/set",
-                    "page_location": "https://app.keirekipro.click/email-password/set"
+                    "page_path": "/email/set",
+                    "page_location": "https://app.keirekipro.click/email/set"
                 }
             ],
             [
@@ -1774,6 +1786,20 @@
                 {
                     "page_path": "/login",
                     "page_location": "https://app.keirekipro.click/login"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/passkey/invite"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/passkey/invite",
+                    "page_location": "https://app.keirekipro.click/passkey/invite"
                 }
             ],
             [
@@ -3239,6 +3265,64 @@
                 {
                     "page_path": "/user",
                     "page_location": "https://app.keirekipro.click/user"
+                }
+            ]
+        ]
+    },
+    "パスキーの再登録の画面では /passkey/reset/:token を送る": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "POST",
+                "path": "/api/auth/passkey/enrollment/verify",
+                "query": "",
+                "contentType": "application/json",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "json",
+                    "value": {
+                        "token": "regression-passkey-token"
+                    }
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/passkey/reset/:token"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/passkey/reset/:token"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/passkey/reset/:token",
+                    "page_location": "https://app.keirekipro.click/passkey/reset/:token"
                 }
             ]
         ]

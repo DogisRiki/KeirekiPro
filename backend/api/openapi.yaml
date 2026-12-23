@@ -52,6 +52,8 @@ info:
     - 認証は HttpOnly の Cookie `accessToken`(JWT、有効 10 分)で行う。`/api/auth/**` と `/api/public/**` 以外はすべて認証が要る。
     - `refreshToken`(有効 7 日。サーバー側の保存先は Redis)で `POST /api/auth/token/refresh` から `accessToken` を作り直す。
     - `twoFactorChallenge`(Path `/api/auth/2fa`、Max-Age 600)は二段階認証の途中だけ使う。
+    - `passkeyCeremony`(Path `/api`、Max-Age 300)は、パスキーの作成と署名の途中だけ使う。
+    - `reauthentication`(Path `/api/users/me`、Max-Age 600)は、本人を確かめ直したあとの、パスキーの追加と削除とメールアドレスの設定に使う。
     - Cookie の属性は `Path=/; HttpOnly; SameSite=Lax`。本番の環境では `Secure` も付く。
       `accessToken` と `refreshToken` に `Max-Age` は付かない(ブラウザーを閉じるまで)。
     - 消すときは同じ名前で値を空にし、`Max-Age=0` と `Expires=Thu, 01 Jan 1970 00:00:00 GMT` を付ける。
@@ -94,7 +96,7 @@ servers:
     description: 開発環境の backend
 tags:
   - name: auth
-    description: 認証(ログイン、トークン、登録、メールアドレスの確認、パスワードの再設定、OIDC)。認証不要で、CSRF の検査も無い。
+    description: 認証(ログイン、パスキー、トークン、登録、メールアドレスの確認、パスワードの再設定、OIDC)。認証不要で、CSRF の検査も無い。
   - name: users
     description: ログインしている利用者のアカウント
   - name: resumes
@@ -237,15 +239,47 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/auth/register/options:
+    post:
+      tags: [auth]
+      operationId: startRegistrationPasskey
+      summary: 新規登録の最初のパスキーの作成の始まり
+      description: |
+        登録の確認のリンクのトークンとユーザー名を確かめ、ブラウザがパスキーを作るときに使う値を返す。アカウントはまだ作らない。
+        `result` が `REGISTRATION_READY` のときだけ `publicKey` に値が入る。リンクが使えないとき(`EXPIRED` など)も 200 で返す。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartRegistrationPasskeyRequest'
+      responses:
+        '200':
+          description: 始めた結果
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookiePasskeyCeremony'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartRegistrationPasskeyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /api/auth/register/complete:
     post:
       tags: [auth]
       operationId: completeUserRegistration
       summary: 利用者の新規登録の仕上げ
       description: |
-        登録の確認のリンクのトークンと、ユーザー名とパスワードを受け取り、アカウントを作る。
+        登録の確認のリンクのトークンと、ユーザー名と、ブラウザが作ったパスキーを受け取り、アカウントを作る。
         作れたときの `result` は `VERIFIED`。リンクが使えないとき(`EXPIRED` など)も 200 で返し、アカウントは作らない。
+        ログインはしない。
       security: []
+      parameters:
+        - $ref: '#/components/parameters/PasskeyCeremonyCookie'
       requestBody:
         required: true
         content:
@@ -272,6 +306,8 @@ paths:
         `twoFactorChallenge` の Cookie と認証コードを確かめ、ログインを済ませる。
         Cookie が無い、期限切れ、コードが違う、ログインごとの試行回数の上限に達した、
         アカウントごとの誤りの回数の上限に達したときは 400。
+        パスキーを登録していない管理者には、ログインを済ませずに 202 と、パスキーの登録用のトークンを返す
+        (続きは `POST /api/auth/passkey/enrollment/options`)。
       security: []
       parameters:
         - $ref: '#/components/parameters/TwoFactorChallengeCookie'
@@ -293,6 +329,17 @@ paths:
                 本番は `Secure` も付く。
               schema:
                 type: string
+        '202':
+          description: 管理者の必須のパスキーの登録へ進む
+          headers:
+            Set-Cookie:
+              description: '`twoFactorChallenge` を消す。'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyRegistrationTokenResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '500':
@@ -376,6 +423,7 @@ paths:
         パスワードの再設定のリンクをメールで送る。メールを送り終えるのを待たずに 204 を返すので、送れなかったことは応答に現れない。
         メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、送らずに 204 を返す。
         サービス全体の上限に達しているときは、アカウントの有無によらず 400 を返す。
+        確認済みの管理者のメールアドレスのときは、リンクを送らずに 204 を返す。
       security: []
       requestBody:
         required: true
@@ -420,6 +468,8 @@ paths:
       description: |
         トークンが無効または期限切れなら 400。トークンは有効だが利用者がもう居ないときは 401
         (`{"message":"不正なアクセスです。","errors":{}}` と、`accessToken`・`refreshToken` を消す `Set-Cookie`)。
+        管理者と、パスワードの無い利用者のときも、無効なトークンと同じく 400。
+        再設定したあとに続けてパスキーを登録できるように、登録用のトークンを返す。
       security: []
       requestBody:
         required: true
@@ -428,12 +478,164 @@ paths:
             schema:
               $ref: '#/components/schemas/ResetPasswordRequest'
       responses:
-        '204':
+        '200':
           description: 再設定した
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyRegistrationTokenResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/auth/passkey/login/options:
+    post:
+      tags: [auth]
+      operationId: startPasskeyLogin
+      summary: パスキーでのログインの始まり
+      description: |
+        ブラウザがパスキーで署名するときに使う値を返す。答えに利用者の情報は入らない。
+        利用者はメールアドレスを入力せず、端末に出るパスキーの一覧から選ぶ。
+      security: []
+      responses:
+        '200':
+          description: 署名に使う値
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookiePasskeyCeremony'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyRequestOptions'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/auth/passkey/login:
+    post:
+      tags: [auth]
+      operationId: loginWithPasskey
+      summary: パスキーでのログイン
+      description: |
+        ブラウザが作った署名を確かめ、ログインを済ませる。二段階認証の設定によらず、認証コードは求めない。
+        始まりの Cookie `passkeyCeremony` が無い、5分を過ぎた、署名が合わない、登録の無いパスキーのときは、どれも同じ文言の 400 を返す。
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PasskeyCeremonyCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyAuthenticationCredential'
+      responses:
+        '200':
+          description: ログインした(本文なし)
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookieAuthTokens'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/auth/passkey/enrollment/request:
+    post:
+      tags: [auth]
+      operationId: requestPasskeyEnrollment
+      summary: パスキーの再登録の申し込み
+      description: |
+        パスキーの再登録のリンクをメールで送る。メールを送り終えるのを待たずに 204 を返す。
+        アカウントが無いとき、確認の済んでいないメールアドレスのとき、管理者のメールアドレスのときも、リンクを送らずに 204 を返す。
+        メールの送信数の上限は `POST /api/auth/password/reset/request` と同じ。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestPasskeyEnrollmentRequest'
+      responses:
+        '204':
+          description: 受け付けた
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/auth/passkey/enrollment/verify:
+    post:
+      tags: [auth]
+      operationId: verifyPasskeyEnrollment
+      summary: パスキーの登録用のトークンの確認
+      description: トークンが有効かを確かめる。無効または期限切れなら 400。期限の中なら何回でも呼べる。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyEnrollmentTokenRequest'
+      responses:
+        '204':
+          description: 有効
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/auth/passkey/enrollment/options:
+    post:
+      tags: [auth]
+      operationId: startPasskeyEnrollment
+      summary: 登録用のトークンでのパスキーの作成の始まり
+      description: トークンを確かめ、ブラウザがパスキーを作るときに使う値を返す。無効または期限切れなら 400。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyEnrollmentTokenRequest'
+      responses:
+        '200':
+          description: 作成に使う値
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookiePasskeyCeremony'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyCreationOptions'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/auth/passkey/enrollment/complete:
+    post:
+      tags: [auth]
+      operationId: completePasskeyEnrollment
+      summary: 登録用のトークンでのパスキーの登録
+      description: |
+        作ったパスキーを登録し、前からあるパスキーとパスワードを消し、すべての端末のログインの状態を使えなくする。
+        登録したことをメールで送る。メールを送れなければ、何も変えない。
+        管理者が必須の登録をしたときだけ、続けてログインを済ませる。
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PasskeyCeremonyCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompletePasskeyEnrollmentRequest'
+      responses:
+        '204':
+          description: 登録した
+          headers:
+            Set-Cookie:
+              description: 管理者が必須の登録をしたときだけ、`accessToken` と `refreshToken` を発行する。
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /api/auth/oidc/authorize:
@@ -490,6 +692,9 @@ paths:
           (文言は「ユーザー情報の取得に失敗しました。しばらく時間を置いてから再度お試しください。」)。
         - その他の失敗と例外: `{画面の URL}/login?error=<URL エンコードした文言>` へ
           (文言は「認証に失敗しました。しばらく時間を置いてから再度お試しください。」)。
+        - 管理者: 連携をつながずに、`{画面の URL}/login?error=<URL エンコードした文言>` へ
+          (文言は「管理者は、パスキーでログインしてください。」)。
+        - 本人の確かめ直しから戻ったとき: `POST /api/users/me/reauthentication/oidc` の説明のとおりに設定の画面へ。
         文言は Go の `url.QueryEscape` で URL エンコードする(空白は `+`)。
       security: []
       parameters:
@@ -616,15 +821,204 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
-  /api/users/me/email-password:
+  /api/users/me/email:
     post:
       tags: [users]
-      operationId: setEmailAndPassword
-      summary: メールアドレスとパスワードの設定
+      operationId: setEmail
+      summary: メールアドレスの設定
       description: |
-        OIDC で作ったアカウントなどに、メールアドレスとパスワードを設定し、そのメールアドレスへ確認のメールを送る。
+        メールアドレスの無いアカウントに、メールアドレスを設定し、そのメールアドレスへ確認のメールを送る。
+        先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
         メールの送信数の上限は `POST /api/auth/register` と同じ。同じ宛先への上限に達しているときは、設定だけを保存して送らない。
         サービス全体の上限に達しているときは、設定を保存せずに 400 を返す。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+        - $ref: '#/components/parameters/ReauthenticationCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetEmailRequest'
+      responses:
+        '200':
+          description: 設定したあとの利用者の情報
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserInfoResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/users/me/passkeys/options:
+    post:
+      tags: [users]
+      operationId: startPasskeyRegistration
+      summary: パスキーの追加の始まり
+      description: |
+        ブラウザがパスキーを作るときに使う値を返す。先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
+        パスキーがすでに10個あるときは 400。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+        - $ref: '#/components/parameters/ReauthenticationCookie'
+      responses:
+        '200':
+          description: 作成に使う値
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookiePasskeyCeremony'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyCreationOptions'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/users/me/passkeys:
+    post:
+      tags: [users]
+      operationId: registerPasskey
+      summary: パスキーの追加
+      description: |
+        作ったパスキーを登録し、登録したことをメールで送る。メールを送れなければ、登録しない。
+        パスワードがあれば消し、ほかの端末のログインの状態を使えなくする。このとき、このブラウザには新しいログインの Cookie を発行する。
+        先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+        - $ref: '#/components/parameters/ReauthenticationCookie'
+        - $ref: '#/components/parameters/PasskeyCeremonyCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRegistrationCredential'
+      responses:
+        '204':
+          description: 登録した
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookieReissuedAuthTokens'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/users/me/passkeys/{passkeyId}:
+    delete:
+      tags: [users]
+      operationId: deletePasskey
+      summary: パスキーの削除
+      description: |
+        パスキーを消し、ほかの端末のログインの状態を使えなくし、消したことをメールで送る。このブラウザには新しいログインの Cookie を発行する。
+        最後のパスキーは、管理者のときと、外部認証の連携が無いときは、消さずに 400 を返す。
+        先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
+      parameters:
+        - name: passkeyId
+          in: path
+          required: true
+          description: パスキーの ID(UUID)。UUID として読めない値と、自分のものでない値には 400 を返す。
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+        - $ref: '#/components/parameters/ReauthenticationCookie'
+      responses:
+        '204':
+          description: 消した
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookieReissuedAuthTokens'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/users/me/reauthentication/passkey/options:
+    post:
+      tags: [users]
+      operationId: startPasskeyReauthentication
+      summary: パスキーでの本人の確かめ直しの始まり
+      description: ブラウザがパスキーで署名するときに使う値を返す。パスキーを持たない利用者には 400 を返す。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      responses:
+        '200':
+          description: 署名に使う値
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookiePasskeyCeremony'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyRequestOptions'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/users/me/reauthentication/passkey:
+    post:
+      tags: [users]
+      operationId: reauthenticateWithPasskey
+      summary: パスキーでの本人の確かめ直し
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+        - $ref: '#/components/parameters/PasskeyCeremonyCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyAuthenticationCredential'
+      responses:
+        '204':
+          description: 確かめた
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookieReauthentication'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/users/me/reauthentication/password:
+    post:
+      tags: [users]
+      operationId: reauthenticateWithPassword
+      summary: パスワードでの本人の確かめ直し
+      description: |
+        パスワードを持つ利用者だけが使える。パスワードが違うときは、項目 `password` の誤りとして 400 を返す。
+        24時間に20回誤ると、正しいパスワードでも 400 を返す。
+        二段階認証が有効なら、認証コードをメールで送って 202 を返す(続きは `POST /api/users/me/reauthentication/2fa`)。
       parameters:
         - $ref: '#/components/parameters/XsrfTokenHeader'
         - $ref: '#/components/parameters/XsrfTokenCookie'
@@ -633,14 +1027,95 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SetEmailAndPasswordRequest'
+              $ref: '#/components/schemas/ReauthenticateWithPasswordRequest'
+      responses:
+        '202':
+          description: 認証コードの確認へ進む(本文なし)
+          headers:
+            Set-Cookie:
+              description: |
+                `reauthenticationChallenge=<値>; Path=/api/users/me/reauthentication; Max-Age=600; Expires=...; HttpOnly; SameSite=Lax`
+                (本番は `Secure` も付く)
+              schema:
+                type: string
+        '204':
+          description: 確かめた
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookieReauthentication'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/users/me/reauthentication/2fa:
+    post:
+      tags: [users]
+      operationId: reauthenticateWithTwoFactorCode
+      summary: パスワードのあとの認証コードの確認
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+        - name: reauthenticationChallenge
+          in: cookie
+          required: false
+          description: 本人の確かめ直しの 202 で発行した値(HttpOnly)。
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorAuthRequest'
+      responses:
+        '204':
+          description: 確かめた
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookieReauthentication'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/users/me/reauthentication/oidc:
+    post:
+      tags: [users]
+      operationId: startOidcReauthentication
+      summary: Google か GitHub での本人の確かめ直しの始まり
+      description: |
+        連携している提供元の認可 URL を返す。画面はこの URL へ移動する。戻り先は `GET /api/auth/oidc/callback` で、
+        連携しているアカウントと同じなら Cookie `reauthentication` を発行し、`{画面の URL}/user?reauthentication=<purpose>` へ戻す。
+        違うアカウントのときと失敗したときは、`{画面の URL}/user?reauthentication=failed` へ戻す。
+        パスキーかパスワードを持つ利用者と、連携していない提供元には 400 を返す。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartOidcReauthenticationRequest'
       responses:
         '200':
-          description: 設定したあとの利用者の情報
+          description: 認可 URL
+          headers:
+            Set-Cookie:
+              description: 確かめ直しを始めたブラウザを見分ける `oidcLogin_<state>`(`GET /api/auth/oidc/authorize` と同じ属性)
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/UserInfoResponse'
+                $ref: '#/components/schemas/StartOidcReauthenticationResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2141,6 +2616,23 @@ components:
         無いときは 400 と「認証セッションが無効または期限切れです。もう一度最初からお試しください。」。
       schema:
         type: string
+    PasskeyCeremonyCookie:
+      name: passkeyCeremony
+      in: cookie
+      required: false
+      description: |
+        パスキーの作成か署名を始めたブラウザを見分ける値(HttpOnly、Path `/api`、有効 5 分)。1回の始まりにつき1回だけ使える。
+      schema:
+        type: string
+    ReauthenticationCookie:
+      name: reauthentication
+      in: cookie
+      required: false
+      description: |
+        本人を確かめ直したことを表す値(HttpOnly、Path `/api/users/me`、有効 10 分)。
+        パスキーの追加か削除、またはメールアドレスの設定が済むと使えなくなる。
+      schema:
+        type: string
     AnnouncementId:
       name: announcementId
       in: path
@@ -2259,6 +2751,21 @@ components:
         2つの `Set-Cookie` が付く。
         `accessToken=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax` と、
         同じ形の `refreshToken=; ...`(本番はどちらにも `Secure` が付く)。
+      schema:
+        type: string
+    SetCookiePasskeyCeremony:
+      description: |
+        `passkeyCeremony=<値>; Path=/api; Max-Age=300; Expires=...; HttpOnly; SameSite=Lax`(本番は `Secure` も付く)
+      schema:
+        type: string
+    SetCookieReauthentication:
+      description: |
+        `reauthentication=<値>; Path=/api/users/me; Max-Age=600; Expires=...; HttpOnly; SameSite=Lax`(本番は `Secure` も付く)
+      schema:
+        type: string
+    SetCookieReissuedAuthTokens:
+      description: |
+        ログインの状態を作り直したときだけ、新しい `accessToken` と `refreshToken` を発行する(属性はログインと同じ)。
       schema:
         type: string
     ContentDispositionAttachment:
@@ -2430,17 +2937,242 @@ components:
           description: 管理者からの重要な連絡でないメールを受け取るかどうか。省いたときは受け取る設定で登録する
     CompleteUserRegistrationRequest:
       type: object
-      description: '`password` と `confirmPassword` が違うときは、`confirmPassword` の項目の誤りとして 400。'
-      required: [token, username, password, confirmPassword]
+      required: [token, username, credential]
       properties:
         token:
           type: string
           description: 登録の確認のリンクで受け取ったトークン
         username:
           type: string
+        credential:
+          $ref: '#/components/schemas/PasskeyRegistrationCredential'
+    StartRegistrationPasskeyRequest:
+      type: object
+      required: [token, username]
+      properties:
+        token:
+          type: string
+          description: 登録の確認のリンクで受け取ったトークン
+        username:
+          type: string
+    StartRegistrationPasskeyResponse:
+      type: object
+      required: [result, publicKey]
+      properties:
+        result:
+          $ref: '#/components/schemas/VerifyEmailResult'
+        publicKey:
+          anyOf:
+            - $ref: '#/components/schemas/PasskeyCreationOptions'
+            - type: 'null'
+          x-go-type: json.RawMessage
+    RequestPasskeyEnrollmentRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+    PasskeyEnrollmentTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+    CompletePasskeyEnrollmentRequest:
+      type: object
+      required: [token, credential]
+      properties:
+        token:
+          type: string
+        credential:
+          $ref: '#/components/schemas/PasskeyRegistrationCredential'
+    PasskeyRegistrationTokenResponse:
+      type: object
+      required: [passkeyRegistrationToken]
+      properties:
+        passkeyRegistrationToken:
+          type: [string, 'null']
+          description: |
+            パスキーの登録に使うトークン(有効 10 分)。`POST /api/auth/passkey/enrollment/options` に渡す。
+            登録を案内しない利用者では null。
+    PasskeyCredentialDescriptor:
+      type: object
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          const: public-key
+        id:
+          type: string
+          description: パスキーの ID(base64url)
+        transports:
+          type: array
+          items:
+            type: string
+    PasskeyCreationOptions:
+      type: object
+      x-go-type: json.RawMessage
+      description: |
+        WebAuthn の `PublicKeyCredentialCreationOptions` を JSON で表したもの。`challenge` と `user.id` と
+        `excludeCredentials` の `id` は base64url。
+      required: [challenge, rp, user, pubKeyCredParams]
+      properties:
+        challenge:
+          type: string
+        rp:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+        user:
+          type: object
+          required: [id, name, displayName]
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            displayName:
+              type: string
+        pubKeyCredParams:
+          type: array
+          items:
+            type: object
+            required: [type, alg]
+            properties:
+              type:
+                type: string
+                const: public-key
+              alg:
+                type: integer
+        timeout:
+          type: integer
+        excludeCredentials:
+          type: array
+          items:
+            $ref: '#/components/schemas/PasskeyCredentialDescriptor'
+        authenticatorSelection:
+          type: object
+          properties:
+            residentKey:
+              type: string
+              enum: [required]
+            requireResidentKey:
+              type: boolean
+            userVerification:
+              type: string
+              enum: [required]
+        attestation:
+          type: string
+          enum: [none]
+    PasskeyRequestOptions:
+      type: object
+      x-go-type: json.RawMessage
+      description: |
+        WebAuthn の `PublicKeyCredentialRequestOptions` を JSON で表したもの。`challenge` と `allowCredentials` の `id` は base64url。
+      required: [challenge]
+      properties:
+        challenge:
+          type: string
+        timeout:
+          type: integer
+        rpId:
+          type: string
+        allowCredentials:
+          type: array
+          items:
+            $ref: '#/components/schemas/PasskeyCredentialDescriptor'
+        userVerification:
+          type: string
+          enum: [required]
+    PasskeyRegistrationCredential:
+      type: object
+      x-go-type: json.RawMessage
+      description: ブラウザが作ったパスキー。バイト列は base64url の文字列にする。
+      required: [id, rawId, type, response]
+      properties:
+        id:
+          type: string
+        rawId:
+          type: string
+        type:
+          type: string
+        response:
+          type: object
+          required: [clientDataJSON, attestationObject]
+          properties:
+            clientDataJSON:
+              type: string
+            attestationObject:
+              type: string
+            transports:
+              type: array
+              items:
+                type: string
+    PasskeyAuthenticationCredential:
+      type: object
+      x-go-type: json.RawMessage
+      description: ブラウザがパスキーで作った署名。バイト列は base64url の文字列にする。
+      required: [id, rawId, type, response]
+      properties:
+        id:
+          type: string
+        rawId:
+          type: string
+        type:
+          type: string
+        response:
+          type: object
+          required: [clientDataJSON, authenticatorData, signature]
+          properties:
+            clientDataJSON:
+              type: string
+            authenticatorData:
+              type: string
+            signature:
+              type: string
+            userHandle:
+              type: string
+    PasskeyResponse:
+      type: object
+      required: [id, name, createdAt, lastUsedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: 保存先の名前(例 `iCloud キーチェーン`)。保存先が分からないときは、登録したときの端末とブラウザから付けた名前(例 `Windows の Chrome`)
+        createdAt:
+          $ref: '#/components/schemas/LocalDateTime'
+        lastUsedAt:
+          type: [string, 'null']
+          description: 最後に使った日時(`LocalDateTime` と同じ書き方)。まだ使っていなければ null。
+    ReauthenticateWithPasswordRequest:
+      type: object
+      required: [password]
+      properties:
         password:
           type: string
-        confirmPassword:
+    StartOidcReauthenticationRequest:
+      type: object
+      required: [provider, purpose]
+      properties:
+        provider:
+          type: string
+          description: プロバイダーの名前(`google` か `github`)
+        purpose:
+          type: string
+          enum: [passkey, email]
+          description: 確かめ直したあとにすること。戻り先の URL に入る。
+    StartOidcReauthenticationResponse:
+      type: object
+      required: [authorizationUrl]
+      properties:
+        authorizationUrl:
           type: string
     EmailVerificationTokenRequest:
       type: object
@@ -2485,24 +3217,30 @@ components:
       properties:
         code:
           type: string
+    VerifyEmailResult:
+      type: string
+      enum:
+        - VERIFIED
+        - REGISTRATION_READY
+        - PASSWORD_RESET_READY
+        - PASSKEY_ENROLLMENT_READY
+        - ALREADY_VERIFIED
+        - EXPIRED
+        - REGISTRATION_GONE
+        - EMAIL_TAKEN
+        - INVALID
     VerifyEmailResponse:
       type: object
-      required: [result, passwordResetToken]
+      required: [result, passwordResetToken, passkeyRegistrationToken]
       properties:
         result:
-          type: string
-          enum:
-            - VERIFIED
-            - REGISTRATION_READY
-            - PASSWORD_RESET_READY
-            - ALREADY_VERIFIED
-            - EXPIRED
-            - REGISTRATION_GONE
-            - EMAIL_TAKEN
-            - INVALID
+          $ref: '#/components/schemas/VerifyEmailResult'
         passwordResetToken:
           type: [string, 'null']
           description: '`result` が `PASSWORD_RESET_READY` のときのパスワードの再設定のトークン。それ以外は null。'
+        passkeyRegistrationToken:
+          type: [string, 'null']
+          description: '`result` が `PASSKEY_ENROLLMENT_READY` のときのパスキーの登録用のトークン。それ以外は null。'
     ChangePasswordRequest:
       type: object
       required: [nowPassword, newPassword]
@@ -2511,19 +3249,12 @@ components:
           type: string
         newPassword:
           type: string
-    SetEmailAndPasswordRequest:
+    SetEmailRequest:
       type: object
-      description: '`password` と `confirmPassword` が違うときは、`confirmPassword` の項目の誤りとして 400(どちらかが null なら比べない)。'
-      required: [password]
+      required: [email]
       properties:
         email:
-          type: [string, 'null']
-        password:
           type: string
-        confirmPassword:
-          type: [string, 'null']
-        currentPassword:
-          type: [string, 'null']
     UpdateUserInfoRequest:
       type: object
       description: multipart/form-data の部品。どれも省略できる。
@@ -2554,6 +3285,7 @@ components:
         - emailVerified
         - pendingEmail
         - adminMailOptIn
+        - passkeys
       properties:
         id:
           type: string
@@ -2588,6 +3320,11 @@ components:
         adminMailOptIn:
           type: boolean
           description: 管理者からの重要な連絡でないメールを受け取るかどうか
+        passkeys:
+          type: array
+          description: 登録しているパスキー。登録した順に並べる
+          items:
+            $ref: '#/components/schemas/PasskeyResponse'
     CreateResumeRequest:
       type: object
       x-go-type: json.RawMessage

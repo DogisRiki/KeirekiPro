@@ -60,7 +60,7 @@ export const LandingPage = () => {
             icon: <SecurityIcon sx={{ fontSize: 40 }} />,
             title: "セキュアな認証",
             description:
-                "メール認証に加え、GoogleアカウントやGitHubアカウントでのログインに対応。2段階認証も設定可能です。",
+                "指紋認証や顔認証で使えるパスキーに加え、GoogleアカウントやGitHubアカウントでのログインに対応しています。",
         },
     ];
 
