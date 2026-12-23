@@ -2191,12 +2191,6 @@
                             "fileName": "profile.png",
                             "type": "image/png",
                             "value": "63ef318d96b5d0d0ceba6e04a4e622b1158335cdc67c49e27839132c6f655058"
-                        },
-                        {
-                            "name": "twoFactorAuthEnabled",
-                            "fileName": null,
-                            "type": null,
-                            "value": "true"
                         }
                     ]
                 }
@@ -3323,6 +3317,113 @@
                 {
                     "page_path": "/passkey/reset/:token",
                     "page_location": "https://app.keirekipro.click/passkey/reset/:token"
+                }
+            ]
+        ]
+    },
+    "二段階認証とお知らせメールのスイッチを切り替える": {
+        "requests": [
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/notices/unread-count",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "PUT",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": "multipart/form-data",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "multipart",
+                    "parts": [
+                        {
+                            "name": "twoFactorAuthEnabled",
+                            "fileName": null,
+                            "type": null,
+                            "value": "true"
+                        }
+                    ]
+                }
+            },
+            {
+                "method": "PUT",
+                "path": "/api/users/me",
+                "query": "",
+                "contentType": "multipart/form-data",
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "multipart",
+                    "parts": [
+                        {
+                            "name": "adminMailOptIn",
+                            "fileName": null,
+                            "type": null,
+                            "value": "true"
+                        }
+                    ]
+                }
+            }
+        ],
+        "analytics": [
+            [
+                "js"
+            ],
+            [
+                "config",
+                "G-493GBYR993",
+                {
+                    "send_page_view": false,
+                    "page_location": "https://app.keirekipro.click/user"
+                }
+            ],
+            [
+                "set",
+                {
+                    "page_location": "https://app.keirekipro.click/user"
+                }
+            ],
+            [
+                "event",
+                "page_view",
+                {
+                    "page_path": "/user",
+                    "page_location": "https://app.keirekipro.click/user"
                 }
             ]
         ]

@@ -33,7 +33,6 @@ import {
     useDeleteSelfPromotion,
     useDeleteSnsPlatform,
     useGetResumeInfo,
-    useNavigationBlocker,
     useResumeStore,
     useUpdateCareer,
     useUpdateCertification,
@@ -43,11 +42,13 @@ import {
     useUpdateSelfPromotion,
     useUpdateSnsPlatform,
 } from "@/features/resume";
+import { useNavigationBlocker } from "@/hooks";
 
 export const ResumeContainer = () => {
     const { id: resumeId } = useParams<{ id: string }>();
 
-    const { dialogProps } = useNavigationBlocker();
+    const isDirty = useResumeStore((state) => state.isDirty);
+    const { dialogProps } = useNavigationBlocker(isDirty);
 
     const activeSection = useResumeStore((state) => state.activeSection);
     const currentSection = sections.find((section) => section.key === activeSection)!;

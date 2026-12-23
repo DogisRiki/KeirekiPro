@@ -1,41 +1,30 @@
-import type { CredentialStatus, SettingMessages } from "@/features/user";
-import { isAdmin, isPasskeyRemovable, isProviderRemovable } from "@/features/user";
+import { hasVerifiedEmail, isPasskeyRemovable, isProviderRemovable } from "@/features/user";
 import type { User } from "@/types";
 
-const getCredentialStatus = ({ email, hasPassword, authProviders }: User): CredentialStatus | null => {
-    if (hasPassword && email) {
-        return {
-            label: authProviders.length > 0 ? "メールアドレス+パスワードは設定済み" : "パスワード設定済み",
-            navigationMessage: "パスワードの変更はこちら",
-            isWarning: false,
-            linkTo: "changePassword",
-        };
-    }
-    if (email) return null;
-    return {
-        label: hasPassword ? "パスワードは設定済み、メールアドレスは確認待ち" : "メールアドレスが未設定",
-        navigationMessage: "メールアドレスの設定はこちら",
-        isWarning: true,
-        linkTo: "setEmail",
-    };
+/**
+ * 確認のメールのリンクが押されるのを待っているメールアドレス。設定し直したアドレスを、今のアドレスより先に見る
+ */
+export const getAwaitingEmail = ({ email, emailVerified, pendingEmail }: User): string | null =>
+    pendingEmail ?? (emailVerified ? null : email);
+
+export interface ProviderRemovalRequirement {
+    label: string;
+    /** 「プロフィール」で済ませられるか */
+    inProfile: boolean;
+}
+
+/**
+ * 外部連携を解除するために先に済ませること。解除できるなら null
+ */
+export const getProviderRemovalRequirement = (user: User): ProviderRemovalRequirement | null => {
+    if (isProviderRemovable(user)) return null;
+    if (!user.email && !user.pendingEmail) return { label: "メールアドレスの設定", inProfile: true };
+    if (!hasVerifiedEmail(user)) return { label: "メールアドレスの確認", inProfile: true };
+    return { label: "パスキーの登録", inProfile: false };
 };
 
-const getProviderMessage = (user: User): string | null => {
-    if (user.authProviders.length === 0 || isProviderRemovable(user)) return null;
-    if (!user.email && !user.hasPassword) return "メールアドレスが未設定のため、連携を解除できません。";
-    if (!user.emailVerified) return "メールアドレスの確認が済んでいないため、連携を解除できません。";
-    return "パスキーが未登録のため、連携を解除できません。";
-};
-
-const getPasskeyMessage = (user: User): string | null => {
-    if (user.passkeys.length === 0 || isPasskeyRemovable(user)) return null;
-    return isAdmin(user)
-        ? "管理者は、最後のパスキーを削除できません。"
-        : "ほかのログイン方法がないため、最後のパスキーは削除できません。";
-};
-
-export const createUserSettingMessages = (user: User): SettingMessages => ({
-    credentialStatus: getCredentialStatus(user),
-    providerMessage: getProviderMessage(user),
-    passkeyMessage: getPasskeyMessage(user),
-});
+/**
+ * パスキーの行に出す注意。伝えることが無ければ null
+ */
+export const getPasskeyNote = (user: User): string | null =>
+    user.passkeys.length > 0 && !isPasskeyRemovable(user) ? "最後の1個は削除できません" : null;

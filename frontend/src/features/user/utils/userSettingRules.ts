@@ -1,6 +1,6 @@
 import type { User } from "@/types";
 
-const hasVerifiedEmail = (user: User): boolean => Boolean(user.email) && user.emailVerified;
+export const hasVerifiedEmail = (user: User): boolean => Boolean(user.email) && user.emailVerified;
 
 export const isAdmin = (user: User): boolean => user.roles.includes("ADMIN");
 

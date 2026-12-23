@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import type { BlockerFunction } from "react-router";
 import { useBlocker } from "react-router";
 
-import { useResumeStore } from "@/features/resume";
 import { useLeaveGuardStore, useUserAuthStore } from "@/stores";
 
 interface UseNavigationBlockerReturn {
@@ -12,8 +11,10 @@ interface UseNavigationBlockerReturn {
     };
 }
 
-export const useNavigationBlocker = (): UseNavigationBlockerReturn => {
-    const isDirty = useResumeStore((state) => state.isDirty);
+/**
+ * 保存していない変更があるときに、画面を離れてよいかの確かめを出す。パスが同じままクエリだけが変わる移動は止めない
+ */
+export const useNavigationBlocker = (isDirty: boolean): UseNavigationBlockerReturn => {
     const setConfirmLeave = useLeaveGuardStore((state) => state.setConfirmLeave);
     // 画面の移動を伴わない操作(ログアウトなど)の確かめの答えを返す関数
     const [resolveLeave, setResolveLeave] = useState<((confirmed: boolean) => void) | null>(null);
@@ -42,9 +43,10 @@ export const useNavigationBlocker = (): UseNavigationBlockerReturn => {
     }, [isDirty, setConfirmLeave]);
 
     useEffect(() => {
+        if (!isDirty) return;
         const handleBeforeUnload = (event: BeforeUnloadEvent) => {
             // ログインが終わって編集中のデータを消したときは、描き直す前でも止めない
-            if (useResumeStore.getState().isDirty) {
+            if (useUserAuthStore.getState().isAuthenticated) {
                 event.preventDefault();
             }
         };
@@ -53,7 +55,7 @@ export const useNavigationBlocker = (): UseNavigationBlockerReturn => {
         return () => {
             window.removeEventListener("beforeunload", handleBeforeUnload);
         };
-    }, []);
+    }, [isDirty]);
 
     const handleDialogClose = useCallback(
         (confirmed: boolean) => {

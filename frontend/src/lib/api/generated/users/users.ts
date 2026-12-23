@@ -1555,6 +1555,7 @@ export const getStartOidcReauthenticationUrl = () => {
  * 連携している提供元の認可 URL を返す。画面はこの URL へ移動する。戻り先は `GET /api/auth/oidc/callback` で、
  * 連携しているアカウントと同じなら Cookie `reauthentication` を発行し、`{画面の URL}/user?reauthentication=<purpose>` へ戻す。
  * 違うアカウントのときと失敗したときは、`{画面の URL}/user?reauthentication=failed` へ戻す。
+ * purpose が `passkey` のときは、どちらの URL も `reauthentication` の前に `tab=login` を付ける。
  * パスキーかパスワードを持つ利用者と、連携していない提供元には 400 を返す。
  * @summary Google か GitHub での本人の確かめ直しの始まり
  */
@@ -1611,6 +1612,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * 連携している提供元の認可 URL を返す。画面はこの URL へ移動する。戻り先は `GET /api/auth/oidc/callback` で、
  * 連携しているアカウントと同じなら Cookie `reauthentication` を発行し、`{画面の URL}/user?reauthentication=<purpose>` へ戻す。
  * 違うアカウントのときと失敗したときは、`{画面の URL}/user?reauthentication=failed` へ戻す。
+ * purpose が `passkey` のときは、どちらの URL も `reauthentication` の前に `tab=login` を付ける。
  * パスキーかパスワードを持つ利用者と、連携していない提供元には 400 を返す。
  * @summary Google か GitHub での本人の確かめ直しの始まり
  */

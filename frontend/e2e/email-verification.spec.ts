@@ -302,8 +302,8 @@ test.describe("メールアドレスの確認", () => {
 
             await page.goto("/user");
 
-            await expect(page.getByText("確認待ちのメールアドレス: new@example.com")).toBeVisible();
-            await page.getByRole("button", { name: "確認のメールを送る", exact: true }).click();
+            await expect(page.getByLabel("メールアドレス（確認待ち）")).toHaveValue("new@example.com");
+            await page.getByRole("button", { name: "確認メールを送る", exact: true }).click();
             await expect(
                 page.getByText("確認のメールを送りました。メールの中の確認のリンクを押してください。"),
             ).toBeVisible();
@@ -320,8 +320,8 @@ test.describe("メールアドレスの確認", () => {
 
             await page.goto("/user");
 
-            await expect(page.getByText("確認待ちのメールアドレス: unverified@example.com")).toBeVisible();
-            await expect(page.getByRole("button", { name: "確認のメールを送る", exact: true })).toBeVisible();
+            await expect(page.getByLabel("メールアドレス（確認待ち）")).toHaveValue("unverified@example.com");
+            await expect(page.getByRole("button", { name: "確認メールを送る", exact: true })).toBeVisible();
         });
 
         test("確認済みで設定待ちが無ければ確認待ちの表示を出さないこと", async ({ page }) => {
@@ -334,8 +334,8 @@ test.describe("メールアドレスの確認", () => {
             await page.goto("/user");
 
             await expect(page.getByLabel("ユーザー名")).toHaveValue("テスト利用者");
-            await expect(page.getByText(/確認待ちのメールアドレス/)).toHaveCount(0);
-            await expect(page.getByRole("button", { name: "確認のメールを送る", exact: true })).toHaveCount(0);
+            await expect(page.getByLabel("メールアドレス（変更できません）")).toHaveValue("verified@example.com");
+            await expect(page.getByRole("button", { name: "確認メールを送る", exact: true })).toHaveCount(0);
         });
     });
 });

@@ -1,18 +1,11 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { vi } from "vitest";
 
-import type { CredentialStatus } from "@/features/user";
-import {
-    AuthProviderField,
-    EmailVerificationStatus,
-    PasskeyBox,
-    PasswordStatusBox,
-    ProfileImageField,
-    SettingWarning,
-} from "@/features/user";
+import type { LoginSettingsProps } from "@/features/user";
+import { LoginSettings, ProfileImageField, ProfileSettings } from "@/features/user";
 import type * as ApiClient from "@/lib/apiClient";
 import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
+import { useErrorMessageStore, useNotificationStore } from "@/stores";
 import {
     createApiResponse,
     getBrandIcons,
@@ -21,25 +14,26 @@ import {
     renderWithProviders,
     resetStoresAndMocks,
 } from "@/test";
-import type { Passkey } from "@/types";
+import type { Passkey, User } from "@/types";
 
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),
 }));
 
-const passwordStatus: CredentialStatus = {
-    label: "パスワード設定済み",
-    navigationMessage: "変更はこちらから行えます。",
-    isWarning: false,
-    linkTo: "changePassword",
-};
-
-const emailStatus: CredentialStatus = {
-    label: "メールアドレスが未設定",
-    navigationMessage: "設定はこちらから行えます。",
-    isWarning: true,
-    linkTo: "setEmail",
+const baseUser: User = {
+    id: "user-1",
+    email: "user@example.com",
+    username: "current-user",
+    profileImage: null,
+    twoFactorAuthEnabled: false,
+    hasPassword: true,
+    authProviders: [],
+    roles: ["USER"],
+    emailVerified: true,
+    pendingEmail: null,
+    adminMailOptIn: true,
+    passkeys: [],
 };
 
 /** ファイル選択の欄(画面に出ない input 要素。値が空の入力欄はこれだけ) */
@@ -124,45 +118,88 @@ describe("ProfileImageField", () => {
     });
 });
 
-describe("PasswordStatusBox", () => {
+describe("ProfileSettings のメールアドレス", () => {
+    const renderProfile = (overrides: Partial<User>, onSetEmail = vi.fn()) =>
+        renderWithProviders(
+            <ProfileSettings
+                user={{ ...baseUser, ...overrides }}
+                username="current-user"
+                onUsernameChange={vi.fn()}
+                profileImageUrl={null}
+                onProfileImageChange={vi.fn()}
+                onSetEmail={onSetEmail}
+                onSave={vi.fn()}
+                loading={false}
+            />,
+        );
+
     beforeEach(() => {
         resetStoresAndMocks([]);
+        vi.mocked(protectedFetch).mockReset();
     });
 
-    it("設定状態と、「こちら」を遷移先へのリンクにした案内を表示すること", () => {
-        renderWithProviders(<PasswordStatusBox status={passwordStatus} onSetEmail={vi.fn()} />);
+    it("確認済みなら、変えられない欄に出し、ボタンを出さないこと", () => {
+        renderProfile({});
 
-        expect(screen.getByText("パスワード設定済み")).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: "こちら" })).toHaveAttribute("href", "/password/change");
-        expect(screen.getByText(/変更は/)).toHaveTextContent("変更はこちらから行えます。");
+        const field = screen.getByLabelText("メールアドレス（変更できません）");
+        expect(field).toHaveValue("user@example.com");
+        expect(field).toBeDisabled();
+        expect(screen.queryByRole("button", { name: "確認メールを送る" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /メールアドレスを/ })).not.toBeInTheDocument();
+        expect(screen.queryByText("確認メールのリンクを開くと完了します")).not.toBeInTheDocument();
     });
 
-    it("メールアドレスの設定では、「こちら」を押すと本人確認を始める操作を呼ぶこと", async () => {
+    it("未設定なら、設定のボタンだけを出し、押すと呼び出し元に伝えること", async () => {
         const onSetEmail = vi.fn();
-        const { user } = renderWithProviders(<PasswordStatusBox status={emailStatus} onSetEmail={onSetEmail} />);
+        const { user } = renderProfile({ email: null, emailVerified: false }, onSetEmail);
 
-        await user.click(screen.getByRole("button", { name: "こちら" }));
+        expect(screen.getByLabelText("メールアドレス")).toHaveValue("未設定");
+        expect(screen.queryByRole("button", { name: "確認メールを送る" })).not.toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "メールアドレスを設定する" }));
 
         expect(onSetEmail).toHaveBeenCalledTimes(1);
-        expect(screen.queryByRole("link")).not.toBeInTheDocument();
     });
 
-    it("警告のときは、警告のアイコンを出すこと", () => {
-        renderWithProviders(<PasswordStatusBox status={emailStatus} onSetEmail={vi.fn()} />);
+    it("設定したメールアドレスが確認待ちなら、そのアドレスと、確認メールを送るボタンと変更のボタンを出すこと", () => {
+        renderProfile({ email: null, emailVerified: false, pendingEmail: "pending@example.com" });
 
-        expect(screen.getByTestId("CancelIcon")).toBeInTheDocument();
-        expect(screen.queryByTestId("CheckCircleIcon")).not.toBeInTheDocument();
+        expect(screen.getByLabelText("メールアドレス（確認待ち）")).toHaveValue("pending@example.com");
+        expect(screen.getByText("確認メールのリンクを開くと完了します")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "確認メールを送る" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "メールアドレスを変更する" })).toBeInTheDocument();
     });
 
-    it("警告でないときは、設定済みのアイコンを出すこと", () => {
-        renderWithProviders(<PasswordStatusBox status={passwordStatus} onSetEmail={vi.fn()} />);
+    it("今のメールアドレスが確認待ちなら、変更のボタンを出さないこと", () => {
+        renderProfile({ emailVerified: false });
 
-        expect(screen.getByTestId("CheckCircleIcon")).toBeInTheDocument();
-        expect(screen.queryByTestId("CancelIcon")).not.toBeInTheDocument();
+        expect(screen.getByLabelText("メールアドレス（確認待ち）")).toHaveValue("user@example.com");
+        expect(screen.getByRole("button", { name: "確認メールを送る" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /メールアドレスを/ })).not.toBeInTheDocument();
+    });
+
+    it("「確認メールを送る」を押すと、確認のメールを送る要求を出し、送ったことを知らせること", async () => {
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
+        const { user } = renderProfile({ email: null, emailVerified: false, pendingEmail: "pending@example.com" });
+
+        await user.click(screen.getByRole("button", { name: "確認メールを送る" }));
+
+        await vi.waitFor(() =>
+            expect(useNotificationStore.getState()).toMatchObject({
+                message: "確認のメールを送りました。メールの中の確認のリンクを押してください。",
+                type: "success",
+                isShow: true,
+            }),
+        );
+        expect(readRequest(protectedFetch)).toEqual({
+            url: "/api/users/me/email-verification",
+            method: "POST",
+            body: undefined,
+            accept: DEFAULT_ACCEPT,
+        });
     });
 });
 
-describe("PasskeyBox", () => {
+describe("LoginSettings", () => {
     const passkeys: Passkey[] = [
         {
             id: "passkey-1",
@@ -172,176 +209,161 @@ describe("PasskeyBox", () => {
         },
         { id: "passkey-2", name: "iCloud キーチェーン", createdAt: "2026-12-05T09:00:00+09:00", lastUsedAt: null },
     ];
-    const props = { passkeys, passkeySupported: true, removable: true, onAdd: vi.fn(), onRemove: vi.fn() };
 
-    beforeEach(() => {
-        resetStoresAndMocks([]);
-    });
-
-    it("登録したパスキーごとに、名前と登録日と最終利用日を出し、使っていないものは「なし」にすること", () => {
-        renderWithProviders(<PasskeyBox {...props} />);
-
-        expect(screen.getByText("パスキー登録済み")).toBeInTheDocument();
-        expect(screen.getByText("Windows Hello")).toBeInTheDocument();
-        expect(screen.getByText("登録日 2026/12/01")).toBeInTheDocument();
-        expect(screen.getByText("最終利用日 2026/12/20")).toBeInTheDocument();
-        expect(screen.getByText("iCloud キーチェーン")).toBeInTheDocument();
-        expect(screen.getByText("登録日 2026/12/05")).toBeInTheDocument();
-        expect(screen.getByText("最終利用日 なし")).toBeInTheDocument();
-    });
-
-    it("「こちら」で追加を、「削除する」でそのパスキーの削除を呼び出し元に伝えること", async () => {
-        const onAdd = vi.fn();
-        const onRemove = vi.fn();
-        const { user } = renderWithProviders(<PasskeyBox {...props} onAdd={onAdd} onRemove={onRemove} />);
-
-        await user.click(screen.getByRole("button", { name: "こちら" }));
-        await user.click(screen.getByRole("button", { name: "iCloud キーチェーンを削除する" }));
-
-        expect(onAdd).toHaveBeenCalledTimes(1);
-        expect(onRemove).toHaveBeenCalledWith(passkeys[1]);
-    });
-
-    it("未登録のときは、登録を案内すること", () => {
-        renderWithProviders(<PasskeyBox {...props} passkeys={[]} />);
-
-        expect(screen.getByText("パスキーが未登録")).toBeInTheDocument();
-        expect(screen.getByText(/パスキーの登録は/)).toHaveTextContent("パスキーの登録はこちら");
-    });
-
-    it("削除できないときは、削除のボタンを出さないこと", () => {
-        renderWithProviders(<PasskeyBox {...props} removable={false} />);
-
-        expect(screen.queryByRole("button", { name: /削除する/ })).not.toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "こちら" })).toBeInTheDocument();
-    });
-
-    it("10個まで登録したときは、追加の代わりに上限を伝えること", () => {
-        const full = Array.from({ length: 10 }, (_, index) => ({ ...passkeys[0], id: `passkey-${index}` }));
-        renderWithProviders(<PasskeyBox {...props} passkeys={full} />);
-
-        expect(screen.getByText("登録できるパスキーは10個までです。")).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "こちら" })).not.toBeInTheDocument();
-    });
-
-    it("パスキーを使えない端末では、追加と削除を出さず、理由を伝えること", () => {
-        renderWithProviders(<PasskeyBox {...props} passkeySupported={false} />);
-
-        expect(screen.getByText("お使いの端末またはブラウザは、パスキーに対応していません。")).toBeInTheDocument();
-        expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    });
-});
-
-describe("SettingWarning", () => {
-    beforeEach(() => {
-        resetStoresAndMocks([]);
-    });
-
-    it("伝えることがあるときは、警告として表示すること", () => {
-        renderWithProviders(<SettingWarning message="Googleとの連携を解除できません" />);
-
-        expect(screen.getByRole("alert")).toHaveTextContent("Googleとの連携を解除できません");
-    });
-
-    it("伝えることが無いときは、何も表示しないこと", () => {
-        renderWithProviders(<SettingWarning message={null} />);
-
-        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    });
-});
-
-describe("AuthProviderField", () => {
-    beforeEach(() => {
-        resetStoresAndMocks([]);
-    });
-
-    it("GoogleとGitHubの記号は読み上げられないこと", () => {
-        renderWithProviders(<AuthProviderField connected={["google"]} canRemoveProvider={false} onRemove={vi.fn()} />);
-
-        const icons = getBrandIcons(document.body);
-        expect(icons).toHaveLength(2);
-        icons.forEach((icon) => expect(icon).not.toHaveAccessibleName());
-        expect(screen.queryAllByRole("img")).toHaveLength(0);
-    });
-
-    it("記号の大きさはGoogleが24pxで、GitHubが22pxであること", () => {
-        renderWithProviders(<AuthProviderField connected={[]} canRemoveProvider={false} onRemove={vi.fn()} />);
-
-        const [google, github] = getBrandIcons(document.body);
-        expect(getIconSize(google)).toEqual({ width: "24px", height: "24px" });
-        expect(getIconSize(github)).toEqual({ width: "22px", height: "22px" });
-    });
-});
-
-describe("EmailVerificationStatus", () => {
-    beforeEach(() => {
-        resetStoresAndMocks([]);
-        vi.mocked(protectedFetch).mockReset();
-    });
-
-    it("pendingEmail があれば設定待ちのメールアドレスを確認待ちとして出す", () => {
+    const renderLogin = (overrides: Partial<User>, props: Partial<LoginSettingsProps> = {}) =>
         renderWithProviders(
-            <EmailVerificationStatus email={null} emailVerified={false} pendingEmail="pending@example.com" />,
-        );
-
-        const alert = screen.getByRole("alert");
-        expect(alert).toHaveTextContent("確認待ちのメールアドレス: pending@example.com");
-        expect(screen.getByRole("button", { name: "確認のメールを送る" })).toBeInTheDocument();
-    });
-
-    it("emailVerified が false なら email を確認待ちとして出す", () => {
-        renderWithProviders(
-            <EmailVerificationStatus email="unverified@example.com" emailVerified={false} pendingEmail={null} />,
-        );
-
-        expect(screen.getByRole("alert")).toHaveTextContent("確認待ちのメールアドレス: unverified@example.com");
-        expect(screen.getByRole("button", { name: "確認のメールを送る" })).toBeInTheDocument();
-    });
-
-    it("pendingEmail と確認前の email の両方があれば、pendingEmail を確認待ちとして出す", () => {
-        renderWithProviders(
-            <EmailVerificationStatus
-                email="unverified@example.com"
-                emailVerified={false}
-                pendingEmail="pending@example.com"
+            <LoginSettings
+                user={{ ...baseUser, ...overrides }}
+                twoFactorEnabled={false}
+                onToggleTwoFactor={vi.fn()}
+                passkeySupported
+                onAddPasskey={vi.fn()}
+                onRemovePasskey={vi.fn()}
+                onRemoveProvider={vi.fn()}
+                onMoveToProfile={vi.fn()}
+                loading={false}
+                {...props}
             />,
         );
 
-        expect(screen.getByRole("alert")).toHaveTextContent("確認待ちのメールアドレス: pending@example.com");
-        expect(screen.getByRole("alert")).not.toHaveTextContent("unverified@example.com");
+    beforeEach(() => {
+        resetStoresAndMocks([]);
     });
 
-    it("確認済みでメールアドレスの設定待ちが無いアカウントでは、確認待ちの表示を出さない", () => {
-        renderWithProviders(
-            <EmailVerificationStatus email="verified@example.com" emailVerified={true} pendingEmail={null} />,
-        );
+    it("パスワードがあれば、変更の画面へのリンクと二段階認証のスイッチを出すこと", () => {
+        renderLogin({});
 
-        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "確認のメールを送る" })).not.toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "パスワードを変更する" })).toHaveAttribute("href", "/password/change");
+        expect(screen.getByRole("switch", { name: "二段階認証" })).toBeEnabled();
+        expect(screen.getByText("無効")).toBeInTheDocument();
     });
 
-    it("送るボタンを押すと POST /api/users/me/email-verification を呼び、トーストを出す", async () => {
-        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse(undefined, 204));
-        const { user } = renderWithProviders(
-            <EmailVerificationStatus email={null} emailVerified={false} pendingEmail="pending@example.com" />,
-        );
+    it("パスワードが無ければ、パスワードと二段階認証を出さないこと", () => {
+        renderLogin({ hasPassword: false });
 
-        await user.click(screen.getByRole("button", { name: "確認のメールを送る" }));
+        expect(screen.queryByText("パスワード")).not.toBeInTheDocument();
+        expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    });
 
-        await waitFor(() =>
-            expect(readRequest(protectedFetch)).toEqual({
-                url: "/api/users/me/email-verification",
-                method: "POST",
-                body: undefined,
-                accept: DEFAULT_ACCEPT,
-            }),
-        );
-        await waitFor(() =>
-            expect(useNotificationStore.getState()).toMatchObject({
-                message: "確認のメールを送りました。メールの中の確認のリンクを押してください。",
-                type: "success",
-                isShow: true,
-            }),
-        );
+    it("パスワードがあってもメールアドレスが無ければ、変更の画面へのリンクを出さないこと", () => {
+        renderLogin({ email: null, emailVerified: false, pendingEmail: "new@example.com" });
+
+        expect(screen.getByText("パスワード")).toBeInTheDocument();
+        expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    });
+
+    it("登録したパスキーごとに、名前と登録日と最終利用日を出し、使っていないものは「なし」にすること", () => {
+        renderLogin({ passkeys });
+
+        expect(screen.getByText("2個登録済み")).toBeInTheDocument();
+        const items = within(screen.getByRole("list", { name: "登録済みのパスキー" })).getAllByRole("listitem");
+        expect(items).toHaveLength(2);
+        expect(items[0]).toHaveTextContent(/Windows Hello登録日 2026年12月1日最終利用日 2026年12月20日/);
+        expect(items[1]).toHaveTextContent(/iCloud キーチェーン登録日 2026年12月5日最終利用日 なし/);
+    });
+
+    it("「追加」で追加を、「削除」でそのパスキーの削除を呼び出し元に伝えること", async () => {
+        const onAddPasskey = vi.fn();
+        const onRemovePasskey = vi.fn();
+        const { user } = renderLogin({ passkeys }, { onAddPasskey, onRemovePasskey });
+
+        await user.click(screen.getByRole("button", { name: "パスキーを追加する" }));
+        await user.click(screen.getByRole("button", { name: "iCloud キーチェーンを削除する" }));
+
+        expect(onAddPasskey).toHaveBeenCalledTimes(1);
+        expect(onRemovePasskey).toHaveBeenCalledWith(passkeys[1]);
+    });
+
+    it("パスキーが無いときは、登録のボタンを出し、一覧を出さないこと", () => {
+        renderLogin({});
+
+        expect(screen.getByText("未登録")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "パスキーを登録する" })).toBeInTheDocument();
+        expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    });
+
+    it("削除できない最後のパスキーは、理由を出し、削除のボタンを押せなくすること", () => {
+        renderLogin({ passkeys: passkeys.slice(0, 1) });
+
+        expect(screen.getByText("最後の1個は削除できません")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Windows Helloを削除する" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "パスキーを追加する" })).toBeEnabled();
+    });
+
+    it("10個まで登録したときは、上限と伝え、追加のボタンを出さないこと", () => {
+        const full = Array.from({ length: 10 }, (_, index) => ({ ...passkeys[0], id: `passkey-${index}` }));
+        renderLogin({ passkeys: full });
+
+        expect(screen.getByText("10個登録済み（上限）")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "パスキーを追加する" })).not.toBeInTheDocument();
+    });
+
+    it("パスキーを使えない端末では、追加と削除を出さず、理由を伝えること", () => {
+        renderLogin({ passkeys }, { passkeySupported: false });
+
+        expect(screen.getByText("お使いの端末またはブラウザは、パスキーに対応していません。")).toBeInTheDocument();
+        expect(screen.getByRole("list", { name: "登録済みのパスキー" })).toBeInTheDocument();
+        expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    });
+
+    it("連携中のアカウントだけに解除のボタンを出し、押すとその連携先を呼び出し元に伝えること", async () => {
+        const onRemoveProvider = vi.fn();
+        const { user } = renderLogin({ authProviders: ["github"] }, { onRemoveProvider });
+
+        expect(screen.getByText("連携済み")).toBeInTheDocument();
+        expect(screen.getByText("未連携")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Googleの連携を解除する" })).not.toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "GitHubの連携を解除する" }));
+
+        expect(onRemoveProvider).toHaveBeenCalledWith("github");
+    });
+
+    it("パスキーの登録が要るために解除できないときは、理由を出し、「プロフィール」へのリンクにしないこと", () => {
+        renderLogin({ hasPassword: false, authProviders: ["google"] });
+
+        expect(screen.getByText("解除にはパスキーの登録が必要")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /連携を解除する|パスキーの登録/ })).not.toBeInTheDocument();
+    });
+
+    it("解除を断られた理由を、解除しようとした連携先の行にだけ出すこと", () => {
+        useErrorMessageStore.setState({ message: null, errors: { authProviders: ["連携を解除できません。"] } });
+        const { unmount } = renderLogin({ authProviders: ["google", "github"] }, { removingProvider: "github" });
+
+        const error = screen.getByText(/連携を解除できません。/);
+        expect(screen.getByText("GitHub").compareDocumentPosition(error)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+        unmount();
+        renderLogin({ authProviders: ["google", "github"] });
+        expect(screen.queryByText(/連携を解除できません。/)).not.toBeInTheDocument();
+    });
+
+    it("二段階認証を変えられなかった理由を出すこと", () => {
+        useErrorMessageStore.setState({
+            message: null,
+            errors: { twoFactorAuthEnabled: ["二段階認証を変更できません。"] },
+        });
+        renderLogin({});
+
+        expect(screen.getByText(/二段階認証を変更できません。/)).toBeInTheDocument();
+    });
+
+    it("操作の答えを待つ間は、パスキーと連携のボタンを押せなくすること", () => {
+        renderLogin({ passkeys, authProviders: ["google"] }, { loading: true });
+
+        const buttons = screen.getAllByRole("button");
+        expect(buttons).toHaveLength(4);
+        buttons.forEach((button) => expect(button).toBeDisabled());
+    });
+
+    it("GoogleとGitHubの記号は、読み上げられず、同じ大きさであること", () => {
+        renderLogin({ hasPassword: false, authProviders: ["google"] });
+
+        const icons = getBrandIcons(document.body).filter((icon) => getIconSize(icon).width === "22px");
+        expect(icons).toHaveLength(2);
+        icons.forEach((icon) => {
+            expect(icon).not.toHaveAccessibleName();
+            expect(getIconSize(icon).height).toBe("22px");
+        });
+        expect(screen.queryAllByRole("img")).toHaveLength(0);
     });
 });

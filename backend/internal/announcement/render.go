@@ -81,10 +81,10 @@ func scan(text string, onPart func(literal, name, raw string)) {
 const mailFooterDivider = "----------------------------------------"
 
 // MailFooter は、メールの本文の末尾に足す文を、本文と区切りの線の行で分けた形で返す。重要な連絡でないときは、
-// 受信を止められることとユーザー設定の画面の URL を返し、重要な連絡のときは、受信の設定にかかわらず届くことを返す。
+// 受信を止められることとユーザー設定の「お知らせと退会」を開く URL を返し、重要な連絡のときは、受信の設定にかかわらず届くことを返す。
 func MailFooter(important bool, frontendBaseURL string) string {
 	if important {
 		return "\n\n" + mailFooterDivider + "\nこのメールは重要なお知らせのため、メールの受信設定にかかわらずお送りしています。\n"
 	}
-	return "\n\n" + mailFooterDivider + "\nお知らせメールの受信は、ユーザー設定から停止できます。\n" + frontendBaseURL + "/user\n"
+	return "\n\n" + mailFooterDivider + "\nお知らせメールの受信は、ユーザー設定から停止できます。\n" + frontendBaseURL + "/user?tab=notice\n"
 }

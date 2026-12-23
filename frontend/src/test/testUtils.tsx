@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
-import { MemoryRouter } from "react-router";
+import type { RouteObject } from "react-router";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { vi } from "vitest";
 
 import { lightTheme } from "@/config/theme";
@@ -104,24 +105,32 @@ export const createTestQueryClient = () =>
         },
     });
 
-export const renderWithProviders = (
-    ui: ReactNode,
-    { route = "/" }: { route?: string | { pathname: string; state: unknown } } = {},
-) => {
+const renderInProviders = (children: ReactNode) => {
     const queryClient = createTestQueryClient();
     const user = userEvent.setup();
 
     const utils = render(
         <QueryClientProvider client={queryClient}>
             <ThemeProvider theme={lightTheme}>
-                <LocalizationProvider dateAdapter={AdapterDayjs}>
-                    <MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter>
-                </LocalizationProvider>
+                <LocalizationProvider dateAdapter={AdapterDayjs}>{children}</LocalizationProvider>
             </ThemeProvider>
         </QueryClientProvider>,
     );
 
     return { user, queryClient, ...utils };
+};
+
+export const renderWithProviders = (
+    ui: ReactNode,
+    { route = "/" }: { route?: string | { pathname: string; state: unknown } } = {},
+) => renderInProviders(<MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter>);
+
+/**
+ * 画面を離れるのを止める useBlocker を使う画面を描く。useBlocker は renderWithProviders の MemoryRouter では動かない
+ */
+export const renderWithDataRouter = (routes: RouteObject[], { route = "/" }: { route?: string } = {}) => {
+    const router = createMemoryRouter(routes, { initialEntries: [route] });
+    return { router, ...renderInProviders(<RouterProvider router={router} />) };
 };
 
 export function mutateHook<TPayload>(result: MutationHookResult<TPayload>, payload: TPayload) {

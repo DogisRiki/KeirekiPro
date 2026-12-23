@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDate, formatDateTimeJa, formatDateWithDay } from "@/utils";
+import { formatDate, formatDateTimeJa, formatDateJa } from "@/utils";
 
 describe("formatDate", () => {
     it("空文字列の場合は空文字を返す", () => {
@@ -14,13 +14,13 @@ describe("formatDate", () => {
     });
 });
 
-describe("formatDateWithDay", () => {
+describe("formatDateJa", () => {
     it("空文字列の場合は空文字を返す", () => {
-        expect(formatDateWithDay("")).toBe("");
+        expect(formatDateJa("")).toBe("");
     });
 
-    it("有効な日付文字列をYYYY/MM/DD形式で返す", () => {
-        expect(formatDateWithDay("2026-12-01")).toBe("2026/12/01");
+    it("有効な日付文字列をYYYY年M月D日形式で返す", () => {
+        expect(formatDateJa("2026-12-01")).toBe("2026年12月1日");
     });
 });
 

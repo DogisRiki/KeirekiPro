@@ -60,10 +60,14 @@ const registeredUser: User = {
 };
 
 const Destination = ({ name }: { name: string }) => {
-    const state = useLocation().state as { errorResponse?: { message: string } } | null;
+    const { search, state } = useLocation() as {
+        search: string;
+        state: { errorResponse?: { message: string } } | null;
+    };
     return (
         <div>
-            {name} destination:{state?.errorResponse?.message}
+            {name}
+            {search} destination:{state?.errorResponse?.message}
         </div>
     );
 };
@@ -165,7 +169,7 @@ describe("パスキーの画面", () => {
             expect(screen.getByRole("button", { name: "パスキーを登録" })).toBeEnabled();
         });
 
-        it("本人確認が要るときは、理由を伝えてユーザー設定へ移すこと", async () => {
+        it("本人確認が要るときは、理由を伝えてユーザー設定の「ログイン方法」へ移すこと", async () => {
             useUserAuthStore.getState().setLogin(user);
             vi.mocked(protectedFetch).mockRejectedValueOnce(createError(403, passkeyMessage.reauthenticationRequired));
 
@@ -173,7 +177,7 @@ describe("パスキーの画面", () => {
             await uiUser.click(screen.getByRole("button", { name: "パスキーを登録" }));
 
             expect(
-                await screen.findByText(`user destination:${passkeyMessage.reauthenticationRequired}`),
+                await screen.findByText(`user?tab=login destination:${passkeyMessage.reauthenticationRequired}`),
             ).toBeInTheDocument();
         });
 

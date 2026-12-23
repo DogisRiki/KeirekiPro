@@ -712,11 +712,7 @@ export const operations: Operation[] = [
         fixture: () =>
             respond({
                 "GET /api/users/me": userReply(),
-                "PUT /api/users/me": userReply({
-                    ...emailPasswordUser,
-                    username: NEW_USERNAME,
-                    twoFactorAuthEnabled: true,
-                }),
+                "PUT /api/users/me": userReply({ ...emailPasswordUser, username: NEW_USERNAME }),
             }),
         run: async (page) => {
             await openUserSettings(page);
@@ -725,11 +721,32 @@ export const operations: Operation[] = [
             const chooser = page.waitForEvent("filechooser");
             await page.getByRole("button", { name: "プロフィール画像を変更", exact: true }).click();
             await (await chooser).setFiles(PROFILE_IMAGE);
-            await page.getByRole("switch", { name: /^二段階認証/ }).click();
             await page.getByRole("button", { name: "保存", exact: true }).click();
             await expectNotification(page, "ユーザー情報を更新しました。");
             // 画面の上の利用者のメニューは、答えに入った利用者の名前に変わる
             await expect(page.getByRole("button", { name: NEW_USERNAME, exact: true })).toBeVisible();
+        },
+    },
+    {
+        name: "二段階認証とお知らせメールのスイッチを切り替える",
+        fixture: () =>
+            respond({
+                "GET /api/users/me": userReply(),
+                "PUT /api/users/me": userReply({
+                    ...emailPasswordUser,
+                    twoFactorAuthEnabled: true,
+                    adminMailOptIn: false,
+                }),
+            }),
+        run: async (page) => {
+            await openUserSettings(page);
+            await page.getByRole("tab", { name: "ログイン方法", exact: true }).click();
+            await page.getByRole("switch", { name: "二段階認証", exact: true }).click();
+            await expectNotification(page, "二段階認証を有効にしました。");
+            await page.getByRole("tab", { name: "お知らせと退会", exact: true }).click();
+            // 1つ目の答えで受信も無効になっているので、押すと有効にする要求を送る
+            await page.getByRole("switch", { name: "お知らせメール", exact: true }).click();
+            await expectNotification(page, "お知らせメールの受信を有効にしました。");
         },
     },
     {
@@ -741,9 +758,11 @@ export const operations: Operation[] = [
             }),
         run: async (page) => {
             await openUserSettings(page);
-            await page.getByRole("button", { name: "解除する", exact: true }).click();
+            await page.getByRole("tab", { name: "ログイン方法", exact: true }).click();
+            const removeButton = page.getByRole("button", { name: "Googleの連携を解除する", exact: true });
+            await removeButton.click();
             await expectNotification(page, "連携を解除しました。");
-            await expect(page.getByRole("button", { name: "解除する", exact: true })).toHaveCount(0);
+            await expect(removeButton).toHaveCount(0);
         },
     },
     {

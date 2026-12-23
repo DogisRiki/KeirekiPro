@@ -18,12 +18,11 @@ vi.mock("react-router", () => ({
 
 import { act, renderHook } from "@testing-library/react";
 
-import { useNavigationBlocker, useResumeStore } from "@/features/resume";
+import { useNavigationBlocker } from "@/hooks";
 import { useLeaveGuardStore, useUserAuthStore } from "@/stores";
 
 describe("useNavigationBlocker", () => {
     beforeEach(() => {
-        useResumeStore.getState().clearResume();
         mockBlockerState = "unblocked";
         mockProceed.mockReset();
         mockReset.mockReset();
@@ -32,7 +31,7 @@ describe("useNavigationBlocker", () => {
     });
 
     it("初期状態でdialogProps.openがfalseであること", () => {
-        const { result } = renderHook(() => useNavigationBlocker());
+        const { result } = renderHook(() => useNavigationBlocker(false));
 
         expect(result.current.dialogProps.open).toBe(false);
     });
@@ -40,7 +39,7 @@ describe("useNavigationBlocker", () => {
     it("blockerがblocked状態になるとdialogProps.openがtrueになること", () => {
         mockBlockerState = "blocked";
 
-        const { result } = renderHook(() => useNavigationBlocker());
+        const { result } = renderHook(() => useNavigationBlocker(false));
 
         expect(result.current.dialogProps.open).toBe(true);
     });
@@ -48,7 +47,7 @@ describe("useNavigationBlocker", () => {
     it("onCloseでtrueを渡すとproceedが呼ばれること", () => {
         mockBlockerState = "blocked";
 
-        const { result } = renderHook(() => useNavigationBlocker());
+        const { result } = renderHook(() => useNavigationBlocker(false));
 
         act(() => {
             result.current.dialogProps.onClose(true);
@@ -60,7 +59,7 @@ describe("useNavigationBlocker", () => {
     it("onCloseでfalseを渡すとresetが呼ばれること", () => {
         mockBlockerState = "blocked";
 
-        const { result } = renderHook(() => useNavigationBlocker());
+        const { result } = renderHook(() => useNavigationBlocker(false));
 
         act(() => {
             result.current.dialogProps.onClose(false);
@@ -70,8 +69,7 @@ describe("useNavigationBlocker", () => {
     });
 
     it("保存していない変更があるときは、ほかの画面への移動を止め、ログアウトしたあとの移動は止めないこと", () => {
-        useResumeStore.getState().addDirtyEntryId("career-1");
-        renderHook(() => useNavigationBlocker());
+        renderHook(() => useNavigationBlocker(true));
         const move = { currentLocation: { pathname: "/resume/1" }, nextLocation: { pathname: "/login" } };
 
         expect(capturedShouldBlock?.(move)).toBe(true);
@@ -80,12 +78,30 @@ describe("useNavigationBlocker", () => {
         expect(capturedShouldBlock?.(move)).toBe(false);
     });
 
+    it("保存していない変更があっても、パスが同じままの移動は止めないこと", () => {
+        renderHook(() => useNavigationBlocker(true));
+
+        expect(
+            capturedShouldBlock?.({ currentLocation: { pathname: "/user" }, nextLocation: { pathname: "/user" } }),
+        ).toBe(false);
+    });
+
+    it("保存していない変更が無いときは、ほかの画面への移動を止めないこと", () => {
+        renderHook(() => useNavigationBlocker(false));
+
+        expect(
+            capturedShouldBlock?.({ currentLocation: { pathname: "/user" }, nextLocation: { pathname: "/login" } }),
+        ).toBe(false);
+    });
+
     it("保存していない変更があるときだけ、タブを閉じるのを止め、ログアウトの状態にした直後は止めないこと", () => {
         const isLeaveBlocked = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
-        const { unmount } = renderHook(() => useNavigationBlocker());
+        const { rerender, unmount } = renderHook(({ isDirty }) => useNavigationBlocker(isDirty), {
+            initialProps: { isDirty: false },
+        });
         expect(isLeaveBlocked()).toBe(false);
 
-        act(() => useResumeStore.getState().addDirtyEntryId("career-1"));
+        rerender({ isDirty: true });
         expect(isLeaveBlocked()).toBe(true);
 
         act(() => {
@@ -94,20 +110,20 @@ describe("useNavigationBlocker", () => {
             expect(isLeaveBlocked()).toBe(false);
         });
 
-        useResumeStore.getState().addDirtyEntryId("career-1");
+        act(() => useUserAuthStore.setState({ isAuthenticated: true }));
+        expect(isLeaveBlocked()).toBe(true);
         unmount();
         expect(isLeaveBlocked()).toBe(false);
     });
 
     it("保存していない変更が無いときは、ログアウトの前の確かめを出さないこと", () => {
-        renderHook(() => useNavigationBlocker());
+        renderHook(() => useNavigationBlocker(false));
 
         expect(useLeaveGuardStore.getState().confirmLeave).toBeNull();
     });
 
     it("ログアウトの前の確かめで離れないほうを選ぶと、falseを返して確かめを閉じること", async () => {
-        useResumeStore.getState().addDirtyEntryId("career-1");
-        const { result, unmount } = renderHook(() => useNavigationBlocker());
+        const { result, unmount } = renderHook(() => useNavigationBlocker(true));
 
         let answer: Promise<boolean> | undefined;
         act(() => {
@@ -128,8 +144,7 @@ describe("useNavigationBlocker", () => {
     });
 
     it("ログアウトの前の確かめで離れるほうを選ぶと、trueを返すこと", async () => {
-        useResumeStore.getState().addDirtyEntryId("career-1");
-        const { result } = renderHook(() => useNavigationBlocker());
+        const { result } = renderHook(() => useNavigationBlocker(true));
 
         let answer: Promise<boolean> | undefined;
         act(() => {

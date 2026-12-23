@@ -75,7 +75,7 @@ func TestMailFooter(t *testing.T) {
 
 	t.Run("重要でないメールの末尾に受信を止める文とユーザー設定の URL を足す", func(t *testing.T) {
 		got := MailFooter(false, base)
-		for _, want := range []string{mailFooterDivider, "お知らせメールの受信は、ユーザー設定から停止できます。", base + "/user"} {
+		for _, want := range []string{mailFooterDivider, "お知らせメールの受信は、ユーザー設定から停止できます。", base + "/user?tab=notice\n"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("MailFooter(false) = %q, want %q を含む", got, want)
 			}
