@@ -36,7 +36,6 @@ const (
 // 本物のトークンと見分けられずに止めるので、リポジトリに置かない。
 const javaSampleDigest = "377d54d037a398f0631d3545e175cd926433f03c4de52e8e3f8c02861e15813f"
 
-// javaSampleToken は、Java 版が送った確認のリンクの値を組み立てる。
 func javaSampleToken(t *testing.T) string {
 	t.Helper()
 	token := rawJWT(testJWTHeader, samplePayload(""), devKeySigner)

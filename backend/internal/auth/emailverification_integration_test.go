@@ -102,7 +102,6 @@ func TestEmailVerificationToken_SendMail(t *testing.T) {
 	if !gotOK || !sampleOK || !sameEmailVerificationClaims(gotClaims, sampleClaims) {
 		t.Errorf("リンクの値の項目 = %+v, %v, want %+v, %v", gotClaims, gotOK, sampleClaims, sampleOK)
 	}
-	// 正解のメールの本文には、リンクの値の代わりに test-token と書いてある。
 	const placeholder = "test-token"
 	if !strings.Contains(want.Body, placeholder) {
 		t.Fatalf("正解のメールの本文 %q に %q が無い", want.Body, placeholder)
