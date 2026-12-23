@@ -74,11 +74,15 @@ type emailVerificationReadClaims struct {
 	jwt.RegisteredClaims
 }
 
-// emailVerificationKey は、確認のリンクの署名の鍵を、HMAC-SHA256(secret, ラベル)で導く。
-// ログインの状態の値と鍵を分け、一方の値を他方として受け付けないようにするためである。
 func emailVerificationKey(secret string) []byte {
+	return derivedKey(secret, emailVerificationKeyDerivationLabel)
+}
+
+// derivedKey は、署名の鍵を、HMAC-SHA256(secret, label)で導く。使い道ごとに鍵を分け、ある使い道の値を、
+// 別の使い道の値として受け付けないようにするためである。
+func derivedKey(secret, label string) []byte {
 	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte(emailVerificationKeyDerivationLabel))
+	mac.Write([]byte(label))
 	return mac.Sum(nil)
 }
 

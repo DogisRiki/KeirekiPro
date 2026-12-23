@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
@@ -51,6 +52,41 @@ func challengeOf(t *testing.T, options PasskeyOptions) string {
 	return o.Challenge
 }
 
+// redisWrites は、値を読むだけの命令と接続の命令を除いて、Redis に送った命令を数える。
+type redisWrites struct{ count int }
+
+func (w *redisWrites) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+func (w *redisWrites) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		w.add(cmd)
+		return next(ctx, cmd)
+	}
+}
+
+func (w *redisWrites) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return func(ctx context.Context, cmds []redis.Cmder) error {
+		w.add(cmds...)
+		return next(ctx, cmds)
+	}
+}
+
+func (w *redisWrites) add(cmds ...redis.Cmder) {
+	for _, cmd := range cmds {
+		if !slices.Contains([]string{"get", "exists", "ttl", "hello", "client"}, cmd.Name()) {
+			w.count++
+		}
+	}
+}
+
+func usableRegistrationLink(t *testing.T, s *Service, mailer *fakeSES) string {
+	t.Helper()
+	if err := s.Register(t.Context(), uniqueEmail(), nil); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	return mailedToken(t, mailer, 0)
+}
+
 func captureLog(s *Service) *bytes.Buffer {
 	var log bytes.Buffer
 	s.deps.Logger = slog.New(slog.NewJSONHandler(&log, nil))
@@ -58,7 +94,7 @@ func captureLog(s *Service) *bytes.Buffer {
 }
 
 // TestLoginWithPasskey_Success は、パスキーのログインが、確認のコードを求めずにログインの状態の値を返し、
-// 署名の回数と最終利用日時を書き、始まりの記録を消すことを、一般の利用者と管理者で確かめる。
+// 署名の回数と最終利用日時を書き、使い終えたチャレンジを5分残すことを、一般の利用者と管理者で確かめる。
 func TestLoginWithPasskey_Success(t *testing.T) {
 	for _, roles := range [][]string{{"USER"}, {"ADMIN"}} {
 		t.Run(roles[0], func(t *testing.T) {
@@ -66,8 +102,6 @@ func TestLoginWithPasskey_Success(t *testing.T) {
 			id, k := insertPasskeyAccount(t, s, roles...)
 			k.count = 7
 			options := startLogin(t, s)
-			assertTTL(t, client, "passkey-ceremony:"+options.Ceremony, 5*time.Minute)
-
 			tokens, err := s.LoginWithPasskey(t.Context(), options.Ceremony, k.sign(t, options.PublicKey))
 			if err != nil {
 				t.Fatalf("LoginWithPasskey: %v", err)
@@ -76,13 +110,77 @@ func TestLoginWithPasskey_Success(t *testing.T) {
 			if len(mailer.got) != 0 {
 				t.Errorf("メールの送り出し = %d 回, want 0 回", len(mailer.got))
 			}
-			if keyExists(t, client, "passkey-ceremony:"+options.Ceremony) {
-				t.Error("始まりの記録が残った")
-			}
+			assertTTL(t, client, "passkey-ceremony-used:"+challengeOf(t, options), 5*time.Minute)
 			if row := passkeysOf(t, id)[0]; row.SignCount != 7 || !row.LastUsedAt.Valid {
 				t.Errorf("使ったあとの行の回数 = %d, 最終利用日時 = %v, want 7 と値がある", row.SignCount, row.LastUsedAt)
 			}
 		})
+	}
+}
+
+// TestLoginWithPasskey_RedisDown は、使い終えたチャレンジを Redis に残せないときに、ログインを通さないことを確かめる。
+func TestLoginWithPasskey_RedisDown(t *testing.T) {
+	s, client, _ := newLoginService(t)
+	_, k := insertPasskeyAccount(t, s, "USER")
+	options := startLogin(t, s)
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	tokens, err := s.LoginWithPasskey(t.Context(), options.Ceremony, k.sign(t, options.PublicKey))
+	var refused *Error
+	if err == nil || errors.As(err, &refused) || tokens != (SessionTokens{}) {
+		t.Errorf("LoginWithPasskey = %+v, %v, want 空と、*Error でない誤り", tokens, err)
+	}
+}
+
+// TestPasskeyCeremony_WithoutLogin は、ログインしていない人が始められるやり取りが、始めるだけでは Redis に何も書かず、
+// Cookie に入る長さの記録を返すことを確かめる。
+func TestPasskeyCeremony_WithoutLogin(t *testing.T) {
+	s, client, mailer := newLoginService(t)
+	id, _ := insertPasskeyAccount(t, s, "USER")
+	token := mustEnroll(t, s, id, 3, enrollmentRecovery)
+	registrationLink := usableRegistrationLink(t, s, mailer)
+	writes := &redisWrites{}
+	client.AddHook(writes)
+	for name, start := range map[string]func() (PasskeyOptions, error){
+		"ログイン":  func() (PasskeyOptions, error) { return s.StartPasskeyLogin(t.Context()) },
+		"登録し直し": func() (PasskeyOptions, error) { return s.StartPasskeyEnrollment(t.Context(), token) },
+		"新規の登録": func() (PasskeyOptions, error) {
+			o, _, err := s.StartRegistrationPasskey(t.Context(), registrationLink, "taro")
+			return o, err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			writes.count = 0
+			options, err := start()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if writes.count != 0 {
+				t.Errorf("Redis に書いた回数 = %d, want 0", writes.count)
+			}
+			// ブラウザが1つの Cookie に入れられるのは、名前と値と属性を合わせて 4096 バイトまでである。
+			if cookie := PasskeyCeremonyCookie(options.Ceremony, true, time.Now()); options.Ceremony == "" || len(cookie) > 4096 {
+				t.Errorf("Cookie の長さ = %d, want 1 から 4096", len(cookie))
+			}
+		})
+	}
+}
+
+// TestTakePasskeyCeremony_OtherKind は、ある使い道で始めた署名つきの記録を、別の使い道では読まないことを確かめる。
+func TestTakePasskeyCeremony_OtherKind(t *testing.T) {
+	s, _, _ := newLoginService(t)
+	kinds := []passkeyCeremonyKind{ceremonyRegistration, ceremonyEnrollment, ceremonyLogin}
+	for _, started := range kinds {
+		options, err := s.storePasskeyCeremony(t.Context(), passkeyCeremony{Kind: started}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, used := range kinds {
+			if _, ok, err := s.takePasskeyCeremony(t.Context(), options.Ceremony, used); err != nil || ok != (started == used) {
+				t.Errorf("%s で始めた記録を %s で読んだ結果 = %v, %v, want %v, nil", started, used, ok, err, started == used)
+			}
+		}
 	}
 }
 
@@ -162,9 +260,17 @@ func TestLoginWithPasskey_Refuses(t *testing.T) {
 			return "", k.sign(t, options.PublicKey)
 		}},
 		{"始まりの記録の期限が切れた", func(t *testing.T, s *Service, _ uuid.UUID, k *softKey, options PasskeyOptions) (string, []byte) {
-			if err := s.deps.Redis.Del(t.Context(), "passkey-ceremony:"+options.Ceremony).Err(); err != nil {
-				t.Fatal(err)
-			}
+			s.deps.Now = func() time.Time { return time.Now().Add(5*time.Minute + time.Second) }
+			return options.Ceremony, k.sign(t, options.PublicKey)
+		}},
+		{"始まりの記録を書き換えた", func(t *testing.T, s *Service, _ uuid.UUID, k *softKey, options PasskeyOptions) (string, []byte) {
+			old, now := strings.Split(options.Ceremony, "."), strings.Split(startLogin(t, s).Ceremony, ".")
+			return strings.Join([]string{now[0], old[1], now[2]}, "."), k.sign(t, options.PublicKey)
+		}},
+		{"別の鍵で署名した始まりの記録", func(t *testing.T, s *Service, _ uuid.UUID, k *softKey, _ PasskeyOptions) (string, []byte) {
+			other := *s
+			other.deps.JWT.Secret = strings.Repeat("x", 64)
+			options := startLogin(t, &other)
 			return options.Ceremony, k.sign(t, options.PublicKey)
 		}},
 		{"本人の確かめ直しのために始めた記録", func(t *testing.T, s *Service, id uuid.UUID, k *softKey, _ PasskeyOptions) (string, []byte) {
@@ -311,7 +417,6 @@ func TestPasskey_InfrastructureErrors(t *testing.T) {
 	cancel()
 
 	for name, run := range map[string]func(ctx context.Context, s *Service) error{
-		"ログインの始まり": func(ctx context.Context, s *Service) error { _, err := s.StartPasskeyLogin(ctx); return err },
 		"ログイン": func(ctx context.Context, s *Service) error {
 			_, err := s.LoginWithPasskey(ctx, login.Ceremony, loginCredential)
 			return err
@@ -363,9 +468,7 @@ func TestPasskey_InfrastructureErrors(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			check(t, run(stopped, s))
-			if name != "ログインの始まり" {
-				check(t, run(t.Context(), broken))
-			}
+			check(t, run(t.Context(), broken))
 		})
 	}
 }

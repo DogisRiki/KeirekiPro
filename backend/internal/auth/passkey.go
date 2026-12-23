@@ -13,6 +13,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/protocol/webauthncose"
 	wa "github.com/go-webauthn/webauthn/webauthn"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -21,8 +22,14 @@ import (
 
 // このファイルは、パスキーの作成とログインの、ブラウザとのやり取りを扱う。
 // やり取りは、ブラウザに渡す値を作る「始まり」と、ブラウザが返した値を確かめる「終わり」の2つの要求に分かれる。
-// 始まりで作った記録は、キー passkey-ceremony:<値> に JSON で5分置き、終わりで読むと同時に消す。
-// 記録が1回しか使えないので、盗み見た応答をもう一度送られても通らない。
+// 始まりの記録は5分だけ使える。置き場所は、始められる人で分ける。
+//
+//   - ログインした利用者だけが始められるやり取りの記録は、キー passkey-ceremony:<値> に JSON で置き、終わりで読むと同時に消す。
+//   - ログインしていない人も始められるやり取りの記録は、署名して Cookie に入れ、Redis に置かない。
+//     始まりの要求だけでは、サーバーに記録を残さないためである。
+//
+// Cookie の記録は消せないので、ログインでは、使い終えたチャレンジを Redis に残して2回目を断る。盗み見た応答をもう一度
+// 送られても通さないためである。登録では、登録のリンクか登録用のトークンが1回しか使えないので、チャレンジを残さない。
 //
 // go-webauthn の誤りの詳しい中身には、ブラウザに渡したチャレンジの値が入る。その誤りは、ログにも応答にも書かない。
 
@@ -32,8 +39,11 @@ const (
 	// PasskeyCeremonyCookiePath は、Cookie の passkeyCeremony を送る経路である。
 	PasskeyCeremonyCookiePath = "/api"
 
-	passkeyCeremonyKeyPrefix = "passkey-ceremony:"
-	passkeyCeremonyValidity  = 5 * time.Minute
+	passkeyCeremonyKeyPrefix     = "passkey-ceremony:"
+	passkeyCeremonyUsedKeyPrefix = "passkey-ceremony-used:"
+	passkeyCeremonyValidity      = 5 * time.Minute
+	ceremonyAudience             = "keirekipro-passkey-ceremony"
+	ceremonyKeyDerivationLabel   = "keirekipro-passkey-ceremony-v1"
 
 	// maxPasskeys は、1人の利用者が登録できるパスキーの数の上限である。
 	maxPasskeys = 10
@@ -55,6 +65,16 @@ const (
 // ES256 は、今の端末の多くがこれしか作れないので、最後に置いて受け付ける。
 var passkeyAlgorithms = []webauthncose.COSEAlgorithmIdentifier{
 	-49, -50, -48, webauthncose.AlgES384, webauthncose.AlgRS256, webauthncose.AlgES256,
+}
+
+// startsWithoutLogin は、ログインしていない人も始められるやり取りかを返す。
+func (k passkeyCeremonyKind) startsWithoutLogin() bool {
+	return k == ceremonyRegistration || k == ceremonyEnrollment || k == ceremonyLogin
+}
+
+type passkeyCeremonyClaims struct {
+	Ceremony passkeyCeremony `json:"ceremony"`
+	jwt.RegisteredClaims
 }
 
 type passkeyCeremony struct {
@@ -199,6 +219,10 @@ func (s *Service) storePasskeyCeremony(ctx context.Context, c passkeyCeremony, p
 	if err != nil {
 		return PasskeyOptions{}, fmt.Errorf("auth: パスキーの値を JSON にできない: %w", err)
 	}
+	if c.Kind.startsWithoutLogin() {
+		value, err := s.signPasskeyCeremony(c)
+		return PasskeyOptions{PublicKey: options, Ceremony: value}, err
+	}
 	value, err := randomToken(s.deps.Random)
 	if err != nil {
 		return PasskeyOptions{}, err
@@ -209,9 +233,45 @@ func (s *Service) storePasskeyCeremony(ctx context.Context, c passkeyCeremony, p
 	return PasskeyOptions{PublicKey: options, Ceremony: value}, nil
 }
 
+func (s *Service) signPasskeyCeremony(c passkeyCeremony) (string, error) {
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, passkeyCeremonyClaims{
+		Ceremony: c,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Audience:  jwt.ClaimStrings{ceremonyAudience},
+			ExpiresAt: jwt.NewNumericDate(s.deps.Now().Add(passkeyCeremonyValidity)),
+		},
+	}).SignedString(derivedKey(s.deps.JWT.Secret, ceremonyKeyDerivationLabel))
+	if err != nil {
+		return "", fmt.Errorf("auth: パスキーの始まりの記録に署名できない: %w", err)
+	}
+	return signed, nil
+}
+
+func (s *Service) readSignedPasskeyCeremony(value string) (passkeyCeremony, bool) {
+	var claims passkeyCeremonyClaims
+	_, err := jwt.ParseWithClaims(value, &claims,
+		func(*jwt.Token) (any, error) {
+			return derivedKey(s.deps.JWT.Secret, ceremonyKeyDerivationLabel), nil
+		},
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithAudience(ceremonyAudience),
+		jwt.WithExpirationRequired(),
+		jwt.WithTimeFunc(s.deps.Now),
+	)
+	return claims.Ceremony, err == nil
+}
+
+// takePasskeyCeremony は、始まりの記録を読む。Redis の記録は、読むと同時に消す。
 func (s *Service) takePasskeyCeremony(ctx context.Context, value string, kind passkeyCeremonyKind) (passkeyCeremony, bool, error) {
 	if value == "" {
 		return passkeyCeremony{}, false, nil
+	}
+	if kind.startsWithoutLogin() {
+		c, ok := s.readSignedPasskeyCeremony(value)
+		if !ok || c.Kind != kind {
+			return passkeyCeremony{}, false, nil
+		}
+		return c, true, nil
 	}
 	text, ok, err := s.takeText(ctx, passkeyCeremonyKeyPrefix+value)
 	if err != nil || !ok {
@@ -362,6 +422,14 @@ func (s *Service) LoginWithPasskey(ctx context.Context, ceremony string, credent
 		return SessionTokens{}, readErr
 	}
 	if err != nil {
+		return SessionTokens{}, errBusiness(MessageWebAuthnLoginFailed)
+	}
+	// 署名を確かめたあとに残す。応答が正しくない要求では、Redis に何も残さないためである。
+	first, err := s.setTextNX(ctx, passkeyCeremonyUsedKeyPrefix+c.Session.Challenge, "1", passkeyCeremonyValidity)
+	if err != nil {
+		return SessionTokens{}, err
+	}
+	if !first {
 		return SessionTokens{}, errBusiness(MessageWebAuthnLoginFailed)
 	}
 	recorded, err := s.recordPasskeyUse(ctx, user.ID, rows, used)
