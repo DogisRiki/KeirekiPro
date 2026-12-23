@@ -806,6 +806,35 @@ sub line_gate {
     return undef;
 }
 
+# 外の作業フォルダ $g を開いている間の道具の呼び出しが、どちらの作業フォルダの作業かを表す行。どちらとも言えない呼び出しでは返さない。
+# 会話の作業フォルダのファイルを読むだけの呼び出しは、外の作業フォルダで作業している間もするので、どちらの印にもしない。
+# ファイルの場所とコマンドは、見分けるためだけに読み、書かない
+sub place_row {
+    my ($ts, $g, $name, $in) = @_;
+    my $gate_name = 'gate-work-' . ($g->{branch} =~ tr{/}{-}r);
+    my $at;
+    if ($name =~ /\A(?:Read|Edit|Write|NotebookEdit)\z/) {
+        my $p = $in->{file_path} // $in->{notebook_path};
+        return () unless defined $p && !ref $p;
+        $p = norm_path($p);
+        my $trees = "$g->{origin}/.claude/worktrees";
+        if (under_base($p, norm_path("$trees/$gate_name"))) {
+            $at = 'gate';
+        } elsif ($name ne 'Read' && under_base($p, $g->{origin}) && !under_base($p, $trees)) {
+            $at = 'session';
+        }
+    } elsif ($name eq 'Bash' && defined $in->{command} && !ref $in->{command}) {
+        my $cmd = $in->{command};
+        if ($cmd =~ /\bgate-work\.sh[ \t]+(?:git|run|commit|push|shellcheck)\b/ || index($cmd, $gate_name) >= 0) {
+            $at = 'gate';
+        } elsif ($cmd =~ /\bgit[ \t]+(?:add|commit|push)\b|\brun-check\.sh\b/
+            && grep { ($_->[0] eq 'git' && ($_->[1] // '') =~ /\A(?:add|commit|push)\z/) || grep({ /\brun-check\.sh\z/ } grep { defined } @$_[0, 1]) } bash_commands($cmd)) {
+            $at = 'session';
+        }
+    }
+    return defined $at ? { k => 'place', ts => $ts, at => $at } : ();
+}
+
 # 作業フォルダ $cwd から開いた外の作業フォルダを、新しい順に返す
 sub gates_of {
     my ($cwd) = @_;
@@ -922,6 +951,7 @@ sub extract_line {
                 my $name = $b->{name} // '';
                 my $in = ref $b->{input} eq 'HASH' ? $b->{input} : {};
                 push @rows, read_rows($ts, $d->{cwd}, $name, $in);
+                push @rows, place_row($ts, $gate[0], $name, $in) if $gate[0] && defined $br && ($d->{gitBranch} // '') ne 'HEAD';
                 if ($name eq 'Skill') {
                     # 審査の印は、あとの分をすべて出荷の段階にするので、審査が動いたと分かる結果を読んだときに書く(tool_call の ev)
                     push @rows, stage_row($ts, $in->{skill}, $in->{args}) unless is_review($in->{skill});

@@ -326,6 +326,41 @@ rec g3 '{"k":"branch","ts":1790000001,"name":"feat/before"}' '{"k":"msg","ts":17
 check "取り出したままのブランチの Issue の期間のうちでも、外の作業フォルダを開いている間の行は、外の作業フォルダの Issue だけに入る" \
     "$(issue_ids 921)|$(issue_ids 922)" "c1,c3/0/|c2/0/"
 
+# g4: #922 の外の作業フォルダを開いたまま、#921 の作業に戻り、また #922 の作業をする。
+# 1790050400 の番で #921 の作業に移り、#921 の最初の書き込みは 1790050600 である
+newstate
+rec g4 '{"k":"recv","ts":1790000000,"how":"claim","issue":921,"branch":"feat/before"}' \
+    '{"k":"branch","ts":1790000001,"name":"feat/before"}' '{"k":"msg","ts":1790000100,"id":"d1"}' \
+    '{"k":"gate","ts":1790050010,"name":"feat/gated","at":1790050000}' '{"k":"turn","ts":1790050020,"from":"human"}' \
+    '{"k":"msg","ts":1790050100,"id":"d2"}' '{"k":"place","ts":1790050200,"at":"gate"}' '{"k":"msg","ts":1790050300,"id":"d3"}' \
+    '{"k":"turn","ts":1790050400,"from":"human"}' '{"k":"msg","ts":1790050500,"id":"d4"}' '{"k":"place","ts":1790050600,"at":"session"}' \
+    '{"k":"msg","ts":1790050700,"id":"d5"}' '{"k":"msg","ts":1790050900,"id":"d6"}' \
+    '{"k":"place","ts":1790051000,"at":"gate"}' '{"k":"msg","ts":1790051100,"id":"d7"}'
+# 補助役 a は、親が #921 の作業をしている間に始まる。補助役 b は、同じ間に始まり、外の作業フォルダに書く
+rec g4.agent-a '{"k":"gate","ts":1790050710,"name":"feat/gated","at":1790050000}' '{"k":"branch","ts":1790050710,"name":"feat/before"}' \
+    '{"k":"msg","ts":1790050720,"id":"da"}'
+rec g4.agent-b '{"k":"gate","ts":1790050710,"name":"feat/gated","at":1790050000}' '{"k":"branch","ts":1790050710,"name":"feat/before"}' \
+    '{"k":"place","ts":1790050730,"at":"gate"}' '{"k":"msg","ts":1790050740,"id":"db"}'
+check "外の作業フォルダを開いたまま、会話の作業フォルダの Issue の作業に戻ると、戻った番の始まりから、行がその Issue に入る" \
+    "$(issue_ids 921)|$(issue_ids 922)" "d1,d4,d5,d6,da/0/|d2,d3,d7,db/0/"
+
+echo "== /request で起票したあと、/start を打たずに同じ会話で実装した Issue"
+# r1: 会話の作業フォルダで #921 を実装する。r2: 外の作業フォルダで #922 を実装する。
+# r3: ブランチを移らずに話を続ける。r4: /start で始めた #923 のブランチへ移る
+newstate
+rec r1 '{"k":"branch","ts":1790000001,"name":"main"}' '{"k":"stage","ts":1790000100,"name":"request","issue":null}' \
+    '{"k":"msg","ts":1790000200,"id":"e1"}' '{"k":"branch","ts":1790000300,"name":"feat/before"}' '{"k":"msg","ts":1790000400,"id":"e2"}'
+rec r1.agent-a '{"k":"branch","ts":1790000410,"name":"feat/before"}' '{"k":"msg","ts":1790000420,"id":"ea"}'
+rec r2 '{"k":"branch","ts":1790000001,"name":"main"}' '{"k":"stage","ts":1790000100,"name":"request","issue":null}' \
+    '{"k":"msg","ts":1790000200,"id":"f1"}' '{"k":"gate","ts":1790000310,"name":"feat/gated","at":1790000300}' '{"k":"msg","ts":1790000400,"id":"f2"}'
+rec r3 '{"k":"branch","ts":1790000001,"name":"feat/before"}' '{"k":"msg","ts":1790000050,"id":"h1"}' \
+    '{"k":"stage","ts":1790000100,"name":"request","issue":null}' '{"k":"msg","ts":1790000200,"id":"h2"}'
+rec r4 '{"k":"recv","ts":1790000001,"how":"claim","issue":923,"branch":"feat/next"}' '{"k":"msg","ts":1790000050,"id":"i1"}' \
+    '{"k":"stage","ts":1790000100,"name":"request","issue":null}' '{"k":"branch","ts":1790000200,"name":"feat/next"}' '{"k":"msg","ts":1790000300,"id":"i2"}'
+check "/request のあとにブランチを移ると、移ったあとの本体の会話と補助役の行だけが、そのブランチの Issue に入る" "$(issue_ids 921)" "e2,ea,h1/0/"
+check "/request のあとに外の作業フォルダを開くと、開いたあとの行だけが、その Issue に入る" "$(issue_ids 922)" "f2/0/"
+check "/start で始めた Issue には、/request のあとの行が、ブランチを移っても入らない" "$(issue_ids 923)" "i1/0/"
+
 echo "== 作業時間"
 # 時刻は T0 からの秒数で書く。会話ごとに、受け持ちの出来事で Issue を決める
 T0=1790000000
