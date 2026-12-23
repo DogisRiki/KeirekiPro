@@ -13,7 +13,9 @@
 #   6. ゲート隣接ファイルの変更(リポジトリ所有者のApproveが無ければ赤。
 #      CODEOWNERSの必須レビューと二重の防御。品質チェックが何を調べるかを決めるファイルと、
 #      Go 版のコード生成の設定を含む。frontend/package.json と docker/terraform/Dockerfile は、
-#      依存の版のほかの欄や行が変わったときだけ赤にする。この2つは CODEOWNERS には載せない)
+#      依存の版のほかの欄や行が変わったときだけ赤にする。この2つは CODEOWNERS には載せない。
+#      ワークフロー、スキル、フックと、それらが呼び出すスクリプトは、一部だけを赤にする。
+#      外部のアクションは、今は使っていない配布元かコミットを足したときに赤にする)
 #   7. 検査から一部を外す注釈の追加と、依存を別の部品に差し替える書き方への変更
 #      (リポジトリ所有者のApproveが無ければ赤)
 #      - checkov と tflint の注釈(terraform/ の下)、gitleaks の注釈(すべてのファイル)、
@@ -245,8 +247,30 @@ gate_pattern="^($(
     IFS='|'
     echo "${gate_patterns[*]}"
 ))"
-# スキルとフックは、gate-weakening が、検査を弱める変更だけを所有者の承認まで止める
-gate_files=$(echo "$changed_files" | grep -E "$gate_pattern" | grep -vE '^\.claude/(skills|hooks)/' || true)
+# ワークフロー、スキル、フックと、それらが呼び出すスクリプトは、gate-weakening が、検査を弱める変更だけを
+# 所有者の承認まで止める。owned_pattern のファイルは、その中でも、いつも承認を求める。
+# CODEOWNERS と同じ範囲にする。食い違いは test-check-escape-hatches.sh が見つける
+unowned_pattern='^(\.claude/(skills|hooks|scripts)|\.github/(workflows|scripts|actions))/'
+owned_patterns=(
+    # 書き換えの見張りのプログラム
+    '\.claude/scripts/gate-guard/'
+    # 本番に出すワークフロー
+    '\.github/workflows/(release|backend-deploy|frontend-deploy|frontend-rollback|terraform-apply)\.yaml$'
+    # 承認の代わりに合否を決めるものと、どの PR に承認が要るかを決めるもの
+    '\.github/workflows/(gate-guard|gate-canary|pre-merge-check|dependency-gate)\.yaml$'
+    '\.github/scripts/(gate-weakening\.pl|check-gate-weakening\.sh|check-checks-ran\.sh|check-owner-approval\.sh|gate-canary(-create)?\.sh)$'
+    '\.github/scripts/check-(escape-hatches|screen-files|dependency-additions)\.sh$'
+)
+owned_pattern="^($(
+    IFS='|'
+    echo "${owned_patterns[*]}"
+))"
+gate_files=$(
+    {
+        grep -E "$gate_pattern" <<<"$changed_files" | grep -vE "$unowned_pattern"
+        grep -E "$owned_pattern" <<<"$changed_files"
+    } || true
+)
 
 # 一部の欄や行だけが品質チェックを決めるファイル。
 # 依存の版を上げる変更(Dependabot の PR など)は、ルートの CLAUDE.md の決まりで
@@ -285,6 +309,21 @@ dockerfile_without_versions() {
         '
 }
 
+# ワークフローと共通の手順が使う、外部のアクションの一覧(<配布元>@<コミット>)。
+# アクションは、ワークフローに渡した鍵と権限で動き、公開から72時間待つ検査の対象でもないので、
+# 今は使っていない配布元かコミットを足すときは承認を求める。
+# 同じリポジトリの中を指す $/ の書き方は外す。git grep の終了コード1は、1つも無いことを表す
+external_actions() {
+    local uses lock
+    uses=$(git grep -hoE "uses[\"']?[[:space:]]*:[[:space:]]*[^[:space:]#,}]+" "$1" -- \
+        '.github/workflows/*.yml' '.github/workflows/*.yaml' '.github/actions/') || [ $? -eq 1 ] || return 2
+    lock=$(git grep -hoE '[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+@[0-9a-f]{40}' "$1" -- \
+        .github/workflows/actions.lock) || [ $? -eq 1 ] || return 2
+    printf '%s\n%s\n' "$uses" "$lock" |
+        sed -E "s/^uses[\"']?[[:space:]]*:[[:space:]]*//; s/[\"']//g" |
+        { grep -vE '^(\$/|$)' || true; } | LC_ALL=C sort -u
+}
+
 # 使い方: partial_changed <中身を取り出す関数>
 # base と head で取り出した中身が違うか、どちらかを取り出せなければ 0(承認が要る)を返す
 partial_changed() {
@@ -303,6 +342,18 @@ if grep -qxF 'docker/terraform/Dockerfile' <<<"$changed_files" &&
     partial_changed dockerfile_without_versions; then
     gate_files="${gate_files:+$gate_files
 }docker/terraform/Dockerfile(FROM の行のイメージの版のほかの行)"
+fi
+
+if grep -qE '^\.github/(workflows|actions)/' <<<"$changed_files"; then
+    if actions_before=$(external_actions "$MERGE_BASE") && actions_after=$(external_actions "$HEAD_SHA"); then
+        new_actions=$(LC_ALL=C comm -13 <(printf '%s\n' "$actions_before") <(printf '%s\n' "$actions_after") | grep . || true)
+    else
+        new_actions="(読めませんでした)"
+    fi
+    if [ -n "$new_actions" ]; then
+        gate_files="${gate_files:+$gate_files
+}今は使っていない外部のアクション: ${new_actions//$'\n'/, }"
+    fi
 fi
 
 if [ -n "$gate_files" ]; then

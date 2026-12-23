@@ -17,12 +17,15 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-escape-hatches.sh"
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 
 GO_DIR="backend/internal/sample"
+SHA_A=$(printf 'a%.0s' {1..40})
+SHA_B=$(printf 'b%.0s' {1..40})
 REAL_GIT=$(command -v git)
 
 # git diff --name-only だけを失敗させるシム。変更ファイルの一覧が取れないときに
@@ -63,7 +66,9 @@ seed() {
     # 監視対象パスの外(パスの絞り込み自体を検証するため)
     cp frontend/src/plain.test.ts doc/sample.test.ts
 
-    echo "name: dummy" >.github/workflows/dummy.yaml
+    echo "version: 2" >.github/dependabot.yml
+    printf 'jobs:\n  a:\n    steps:\n      - uses: actions/checkout@%s # v1\n' "$SHA_A" >.github/workflows/dummy.yaml
+    printf "workflows:\n    '.github/workflows/dummy.yaml':\n        - 'actions/checkout@%s'\n" "$SHA_A" >.github/workflows/actions.lock
     echo "readme" >README.md
 
     mkdir -p "$GO_DIR"
@@ -168,7 +173,7 @@ add_oxlint_disable() { sed -i '1i // oxlint-disable-next-line no-console' fronte
 drop_ts_assert() { sed -i '/expect(/d' frontend/src/plain.test.ts; }
 justify() { PR_BODY_VAL="Test-Change-Justification: 仕様変更のため"; }
 
-touch_gate_file() { echo "# changed" >>.github/workflows/dummy.yaml; }
+touch_gate_file() { echo "# changed" >>.github/dependabot.yml; }
 approve() { OWNER_VAL="true"; }
 
 rename_only() { git mv frontend/src/plain.test.ts frontend/src/renamed.test.ts; }
@@ -176,8 +181,8 @@ rename_hatched() { git mv frontend/src/hatched.ts frontend/src/moved.ts; }
 rename_plain_source() { git mv frontend/src/app.ts frontend/src/main.ts; }
 rename_spec_out() { git mv frontend/src/plain.test.ts frontend/src/plain.ts; }
 rename_go_test() { git mv "$GO_DIR/sample_test.go" "$GO_DIR/moved_test.go"; }
-rename_gate_out() { git mv .github/workflows/dummy.yaml doc/dummy.yaml; }
-rename_gate_in() { git mv doc/dummy.yaml .github/workflows/dummy.yaml; }
+rename_gate_out() { git mv .github/dependabot.yml doc/dummy.yaml; }
+rename_gate_in() { git mv doc/dummy.yaml .github/dependabot.yml; }
 delete_test_file() { git rm -q frontend/src/plain.test.ts; }
 # 差分を出さない指定を付けたファイルの変更
 hide_diff() { echo "$1 -diff" >>.gitattributes; }
@@ -624,15 +629,77 @@ echo "exit 0" >.claude/hooks/new.sh
 run_check 0 "スキルとフックの変更は、所有者の承認が無くても通す"
 
 seed
+mkdir -p .github/scripts .github/actions/x .claude/scripts/ship
+echo "exit 0" | tee .github/scripts/new.sh >.claude/scripts/ship/new.sh
+echo "name: x" >.github/actions/x/action.yml
+echo "# changed" >>.github/workflows/dummy.yaml
+run_check 0 "ワークフロー、共通の手順、スクリプトの変更は、所有者の承認が無くても通す"
+
+seed
+printf '      - uses: actions/checkout@%s\n      - uses: $/.github/actions/x\n' "$SHA_A" >>.github/workflows/dummy.yaml
+run_check 0 "今使っているアクションと、同じリポジトリの共通の手順を呼ぶ変更は通す"
+
+seed
+sed -i "s/@$SHA_A/@$SHA_B/" .github/workflows/dummy.yaml
+run_check 1 "外部のアクションを別のコミットに変えると、所有者の承認が無ければ落とす"
+check_summary "actions/checkout@$SHA_B" "足したアクションが報告される"
+
+seed
+sed -i "s/@$SHA_A/@$SHA_B/" .github/workflows/dummy.yaml
+approve
+run_check 0 "外部のアクションを別のコミットに変えても、所有者の承認があれば通す"
+
+seed
+mkdir -p .github/actions/x
+printf 'runs:\n  steps:\n    - {"uses": "other/tool@v1"}\n' >.github/actions/x/action.yml
+run_check 1 "共通の手順に今は使っていない外部のアクションを足すと、所有者の承認が無ければ落とす"
+check_summary "other/tool@v1" "共通の手順に足したアクションが報告される"
+
+seed
+printf "        - 'other/tool@%s'\n" "$SHA_B" >>.github/workflows/actions.lock
+run_check 1 "アクションの記録のファイルに今は無いアクションを足すと、所有者の承認が無ければ落とす"
+
+# CODEOWNERS で所有者の付くファイルと、この検査が承認を求めるファイルを、同じにそろえる
+owners="$ROOT/.github/CODEOWNERS"
+seed
+mapfile -t paths < <(
+    {
+        awk '$1 ~ /^\/\.(github|claude)\// { print substr($1, 2) }' "$owners" | sed 's|/$|/new.txt|'
+        (cd "$ROOT" && find .github -type f)
+        printf '%s\n' .claude/settings.json .claude/agents/new.md .claude/loop.md .claude/scripts/parallel/new.sh
+    } | sort -u
+)
+for path in "${paths[@]}"; do
+    mkdir -p "$(dirname "$path")"
+    echo "# changed" >>"$path"
+done
+want_owned=$(printf '%s\n' "${paths[@]}" | awk '
+    NR == FNR { if ($1 ~ /^\/\.(github|claude)\//) { n++; pattern[n] = substr($1, 2); owner[n] = $2 } next }
+    {
+        found = ""
+        for (i = 1; i <= n; i++)
+            if ($0 == pattern[i] || (pattern[i] ~ /\/$/ && index($0, pattern[i]) == 1)) found = owner[i]
+        if (found != "") print
+    }' "$owners" -)
+run_check 1 "CODEOWNERS で所有者の付くファイルを変えると、所有者の承認が無ければ落とす"
+if [ "$(grep -c . <<<"$want_owned")" -ge 20 ] && [ "${#paths[@]}" -gt "$(grep -c . <<<"$want_owned")" ]; then
+    ok "CODEOWNERS から、所有者の付くファイルと付かないファイルを読める"
+else
+    ng "CODEOWNERS から、所有者の付くファイルと付かないファイルを読める"
+fi
+expect_eq "承認を求めるファイルが、CODEOWNERS と同じである" \
+    "$(grep -E '^\.(github|claude)/' "$WORK/summary.md" | sort -u)" "$want_owned"
+
+seed
 mkdir -p .claude/agents
 echo "決まり" >.claude/agents/helper.md
 run_check 1 "補助役の定義の変更は、所有者の承認が無ければ落とす"
 
 seed
-mkdir -p .claude/skills/other .claude/scripts/ship
+mkdir -p .claude/skills/other .claude/scripts/gate-guard
 echo "手順" >.claude/skills/other/SKILL.md
-echo "exit 0" >.claude/scripts/ship/new.sh
-run_check 1 "スキルと一緒に .claude/scripts/ を変えると、所有者の承認が無ければ落とす"
+echo "exit 0" >.claude/scripts/gate-guard/new.sh
+run_check 1 "スキルと一緒に .claude/scripts/gate-guard/ を変えると、所有者の承認が無ければ落とす"
 
 echo "--- 監視対象パスの絞り込み ---"
 seed
@@ -672,7 +739,7 @@ check_summary "sample_test.go" "Go のテストの元の名前が報告される
 seed
 rename_gate_out
 run_check 1 "ゲート設定ファイルを外へ動かす変更は、所有者の承認が無ければ失敗する"
-check_summary ".github/workflows/dummy.yaml" "動かす前のゲート設定ファイルの名前が報告される"
+check_summary ".github/dependabot.yml" "動かす前のゲート設定ファイルの名前が報告される"
 
 seed
 rename_gate_out

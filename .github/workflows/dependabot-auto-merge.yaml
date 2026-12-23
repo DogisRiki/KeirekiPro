@@ -4,7 +4,7 @@ name: Dependabot Auto Merge
 # 必要な承認が揃った時点でGitHubが自動でマージする。
 #
 # レーンごとに扱いを分けない。承認が要るレーンは既存のゲートがそのまま押さえるため。
-# .github/ を変更する github-actions レーンは CODEOWNERS により所有者の承認まで、
+# アクションのコミットを変える github-actions レーンは escape-hatch により所有者の承認まで、
 # ゲート設定に触れるPRは dependency-gate により承認まで、それぞれ止まったままになる。
 #
 # 主目的は docker レーンの滞留防止。digest固定運用では、PRをcloseすると
