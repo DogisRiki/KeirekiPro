@@ -10,7 +10,6 @@ const take = (key: string): string | null => {
     return value;
 };
 
-/** ログインしていない利用者が開いた URL がユーザー設定なら、ログインのあとに出す種類を残す */
 export const saveLoginReturnPath = (url: string): void => {
     const { pathname, searchParams } = new URL(url, window.location.origin);
     if (pathname !== paths.user) return;

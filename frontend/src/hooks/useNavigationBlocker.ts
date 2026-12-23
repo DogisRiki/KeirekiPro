@@ -11,9 +11,6 @@ interface UseNavigationBlockerReturn {
     };
 }
 
-/**
- * 保存していない変更があるときに、画面を離れてよいかの確かめを出す。パスが同じままクエリだけが変わる移動は止めない
- */
 export const useNavigationBlocker = (isDirty: boolean): UseNavigationBlockerReturn => {
     const setConfirmLeave = useLeaveGuardStore((state) => state.setConfirmLeave);
     // 画面の移動を伴わない操作(ログアウトなど)の確かめの答えを返す関数

@@ -175,10 +175,7 @@ const rethrowWithHandling = async (error: unknown): Promise<never> => {
     throw error;
 };
 
-/**
- * トークンを取り直す。取り直しが動いていれば、同じ取り直しを待つ。
- * 取り直せなければ、共通のエラーの扱いのあとに、知らせと、ログインのあとに開く画面を残し、ログアウトの状態にし、ログインの画面に移り、取り消しとして失敗する
- */
+/** 取り直せなければ、取り消しとして失敗する */
 const refreshToken = (): Promise<void> => {
     if (refreshing) return refreshing;
     const current = (async () => {

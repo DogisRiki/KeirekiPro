@@ -6,7 +6,7 @@ import { formatDateJa } from "@/utils";
 
 export interface PasskeyListProps {
     passkeys: Passkey[];
-    /** 「削除」を出すか。削除の前の本人確認にもパスキーを使うので、使えない端末では出さない */
+    /** 削除の前の本人確認にもパスキーを使うので、使えない端末では出さない */
     showRemove: boolean;
     removable: boolean;
     onRemove: (passkey: Passkey) => void;

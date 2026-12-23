@@ -2,7 +2,7 @@ import { hasVerifiedEmail, isPasskeyRemovable, isProviderRemovable } from "@/fea
 import type { User } from "@/types";
 
 /**
- * 確認のメールのリンクが押されるのを待っているメールアドレス。設定し直したアドレスを、今のアドレスより先に見る
+ * 確認のメールのリンクが押されるのを待っているメールアドレス
  */
 export const getAwaitingEmail = ({ email, emailVerified, pendingEmail }: User): string | null =>
     pendingEmail ?? (emailVerified ? null : email);
@@ -13,9 +13,6 @@ export interface ProviderRemovalRequirement {
     inProfile: boolean;
 }
 
-/**
- * 外部連携を解除するために先に済ませること。解除できるなら null
- */
 export const getProviderRemovalRequirement = (user: User): ProviderRemovalRequirement | null => {
     if (isProviderRemovable(user)) return null;
     if (!user.email && !user.pendingEmail) return { label: "メールアドレスの設定", inProfile: true };
@@ -23,8 +20,5 @@ export const getProviderRemovalRequirement = (user: User): ProviderRemovalRequir
     return { label: "パスキーの登録", inProfile: false };
 };
 
-/**
- * パスキーの行に出す注意。伝えることが無ければ null
- */
 export const getPasskeyNote = (user: User): string | null =>
     user.passkeys.length > 0 && !isPasskeyRemovable(user) ? "最後の1個は削除できません" : null;

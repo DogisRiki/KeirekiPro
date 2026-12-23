@@ -60,7 +60,7 @@ const renderSettings = (route: string = paths.user) =>
 
 type Router = ReturnType<typeof renderSettings>["router"];
 
-/** 画面を移る。-1 はブラウザの「戻る」 */
+/** -1 はブラウザの「戻る」 */
 const moveTo = (router: Router, to: string | -1) =>
     act(async () => {
         await (to === -1 ? router.navigate(to) : router.navigate(to));
@@ -84,7 +84,6 @@ const chooseImage = (name = "me.png") =>
     });
 const leaveDialog = () => screen.queryByRole("dialog", { name: "このページを離れますか？" });
 
-/** 種類ごとの、その種類でだけ見える設定 */
 const SETTINGS_BY_TAB = {
     プロフィール: () => screen.queryByRole("textbox", { name: /ユーザー名/ }),
     ログイン方法: () => screen.queryByRole("switch", { name: "二段階認証" }),
@@ -98,7 +97,6 @@ const expectOnlyTabOpen = (name: string) => {
         .filter(([, query]) => query() !== null)
         .map(([key]) => key);
     expect(visible).toEqual([name]);
-    // 「保存」で反映する設定は「プロフィール」にだけある
     expect(screen.queryAllByRole("button", { name: "保存" })).toHaveLength(name === "プロフィール" ? 1 : 0);
 };
 

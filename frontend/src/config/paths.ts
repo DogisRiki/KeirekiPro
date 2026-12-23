@@ -25,7 +25,7 @@ export const paths = {
     },
     backup: "/backup",
     user: "/user",
-    /** ユーザー設定の種類を開く URL。backend が作る本人確認の戻り先とメールの末尾の URL も、同じ値を使う */
+    /** backend が作る本人確認の戻り先とメールの末尾の URL も、同じ値を使う */
     userSettings: {
         login: "/user?tab=login",
         notice: "/user?tab=notice",
