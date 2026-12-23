@@ -20,21 +20,27 @@ const getSuccessMessage = ({ twoFactorAuthEnabled, adminMailOptIn }: UpdateUserI
 export const useUpdateUserInfo = () => {
     const queryClient = useQueryClient();
     const { clearErrors } = useErrorMessageStore();
-    const { setNotification } = useNotificationStore();
+    const { setNotification, clearNotification } = useNotificationStore();
     const { updateUserInfo: patchUser } = useUserAuthStore();
 
     return useMutation<Awaited<ReturnType<typeof updateUserInfo>>, ApiError, UpdateUserInfoRequest>({
+        // 答えは利用者の情報の全体なので、順に送らないと、遅れて届いた前の答えが後の変更を画面から消す
+        scope: { id: "update-user-info" },
         mutationFn: (payload) => updateUserInfo(payload),
         onMutate: async () => {
             clearErrors();
+            clearNotification();
             // 更新の前に読んだ古い利用者の情報が、更新のあとに届いて画面を元に戻さないようにする
             await queryClient.cancelQueries({ queryKey: USER_INFO_QUERY_KEY });
         },
         onSuccess: (response, payload) => {
-            clearErrors();
             const user = toUser(response.data);
             queryClient.setQueryData(USER_INFO_QUERY_KEY, user);
             patchUser(user);
+            // 成功の知らせを出すと、順番を待つ間に出た前の更新の失敗の知らせが消える
+            const { isShow, type } = useNotificationStore.getState();
+            const { message, errors } = useErrorMessageStore.getState();
+            if ((isShow && type === "error") || message !== null || Object.keys(errors).length > 0) return;
             setNotification(getSuccessMessage(payload), "success");
         },
     });

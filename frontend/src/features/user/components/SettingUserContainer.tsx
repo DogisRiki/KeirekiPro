@@ -65,7 +65,10 @@ export const SettingUserContainer = () => {
     const [removingPasskey, setRemovingPasskey] = useState<Passkey | null>(null);
 
     const { data, isSuccess } = useGetUserInfo();
-    const updateMutation = useUpdateUserInfo();
+    // 後の操作が前の操作の結果を消さないように、送る部品を設定ごとに分ける
+    const saveMutation = useUpdateUserInfo();
+    const twoFactorMutation = useUpdateUserInfo();
+    const adminMailMutation = useUpdateUserInfo();
     const removeProviderMutation = useRemoveAuthProvider();
     const deleteUserMutation = useDeleteUser();
     const registerPasskeyMutation = useRegisterPasskey();
@@ -125,7 +128,7 @@ export const SettingUserContainer = () => {
     };
 
     const handleSave = () => {
-        updateMutation.mutate(
+        saveMutation.mutate(
             {
                 username: isUsernameChanged ? usernameInput : undefined,
                 profileImage: selectedImage?.file,
@@ -138,12 +141,6 @@ export const SettingUserContainer = () => {
                 },
             },
         );
-    };
-
-    // 続けて押したときに前の答えが後の設定を上書きしないように、答えを待つ間の操作は受け付けない
-    const updateSetting = (setting: { twoFactorAuthEnabled: boolean } | { adminMailOptIn: boolean }) => {
-        if (updateMutation.isPending) return;
-        updateMutation.mutate(setting);
     };
 
     const handleDelete = () => {
@@ -177,10 +174,13 @@ export const SettingUserContainer = () => {
     if (!user) return <></>;
 
     // 答えを待つ間だけ押したあとの向きを出すので、失敗すると元の向きに戻る
-    const pendingSetting = updateMutation.isPending ? updateMutation.variables : undefined;
+    const pendingTwoFactor = twoFactorMutation.isPending ? twoFactorMutation.variables : undefined;
+    const pendingAdminMail = adminMailMutation.isPending ? adminMailMutation.variables : undefined;
 
     const loading = [
-        updateMutation,
+        saveMutation,
+        twoFactorMutation,
+        adminMailMutation,
         removeProviderMutation,
         deleteUserMutation,
         registerPasskeyMutation,
@@ -240,8 +240,10 @@ export const SettingUserContainer = () => {
                     {currentTab.value === "login" && (
                         <LoginSettings
                             user={user}
-                            twoFactorEnabled={pendingSetting?.twoFactorAuthEnabled ?? user.twoFactorAuthEnabled}
-                            onToggleTwoFactor={(twoFactorAuthEnabled) => updateSetting({ twoFactorAuthEnabled })}
+                            twoFactorEnabled={pendingTwoFactor?.twoFactorAuthEnabled ?? user.twoFactorAuthEnabled}
+                            onToggleTwoFactor={(twoFactorAuthEnabled) =>
+                                twoFactorMutation.mutate({ twoFactorAuthEnabled })
+                            }
                             passkeySupported={isPasskeySupported()}
                             onAddPasskey={() => askAndRun("passkey", registerPasskey)}
                             onRemovePasskey={setRemovingPasskey}
@@ -253,8 +255,8 @@ export const SettingUserContainer = () => {
                     )}
                     {currentTab.value === "notice" && (
                         <NoticeSettings
-                            adminMailOptIn={pendingSetting?.adminMailOptIn ?? user.adminMailOptIn}
-                            onToggleAdminMailOptIn={(adminMailOptIn) => updateSetting({ adminMailOptIn })}
+                            adminMailOptIn={pendingAdminMail?.adminMailOptIn ?? user.adminMailOptIn}
+                            onToggleAdminMailOptIn={(adminMailOptIn) => adminMailMutation.mutate({ adminMailOptIn })}
                             onDelete={handleDelete}
                         />
                     )}

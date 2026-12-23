@@ -217,9 +217,9 @@ describe("SettingUserContainer", () => {
             },
         );
 
-        it("答えを待つ間は押したあとの向きを出し、続けて押しても2つ目の要求を送らないこと", async () => {
+        it("答えを待つ間に続けて押すと、最後に押した向きを出し、前の答えが届いてから次の要求を送ること", async () => {
             const deferred = createDeferred();
-            queuedResponses.push(deferred.promise);
+            queuedResponses.push(deferred.promise, createApiResponse(baseUser));
             const { user } = renderSettings("/user?tab=login");
             const toggle = screen.getByRole("switch", { name: "二段階認証" });
 
@@ -228,11 +228,78 @@ describe("SettingUserContainer", () => {
             expect(toggle).toBeChecked();
             await user.click(toggle);
 
-            expect(toggle).toBeChecked();
-            await act(async () => deferred.resolve(createApiResponse({ ...baseUser, twoFactorAuthEnabled: true })));
-            await waitFor(() => expect(useNotificationStore.getState().isShow).toBe(true));
-            expect(toggle).toBeChecked();
+            await waitFor(() => expect(toggle).not.toBeChecked());
             expect(sentBodies()).toHaveLength(1);
+            await act(async () => deferred.resolve(createApiResponse({ ...baseUser, twoFactorAuthEnabled: true })));
+            await waitFor(() => expect(useNotificationStore.getState().message).toBe("二段階認証を無効にしました。"));
+            expect(toggle).not.toBeChecked();
+            expect(sentBodies()).toEqual([[["twoFactorAuthEnabled", "true"]], [["twoFactorAuthEnabled", "false"]]]);
+        });
+
+        it("「保存」の答えを待つ間に押した2つのスイッチも反映し、保存した内容を残すこと", async () => {
+            const deferred = createDeferred();
+            const saved = { ...baseUser, username: "current-user-edited", profileImage: "https://e.com/a.png" };
+            queuedResponses.push(
+                deferred.promise,
+                createApiResponse({ ...saved, twoFactorAuthEnabled: true }),
+                createApiResponse({ ...saved, twoFactorAuthEnabled: true, adminMailOptIn: false }),
+            );
+            const { user, router } = renderSettings();
+            await user.type(usernameField(), "-edited");
+            chooseImage();
+            await user.click(screen.getByRole("button", { name: "保存" }));
+
+            await user.click(tab("ログイン方法"));
+            await user.click(screen.getByRole("switch", { name: "二段階認証" }));
+            await waitFor(() => expectChecked("二段階認証", true));
+            await user.click(tab("お知らせと退会"));
+            await user.click(screen.getByRole("switch", { name: "お知らせメール" }));
+            await waitFor(() => expectChecked("お知らせメール", false));
+            await act(async () => deferred.resolve(createApiResponse(saved)));
+
+            await waitFor(() => expect(sentBodies()).toHaveLength(3));
+            expect(sentBodies().slice(1)).toEqual([[["twoFactorAuthEnabled", "true"]], [["adminMailOptIn", "false"]]]);
+            await waitFor(() =>
+                expect(useUserAuthStore.getState().user).toMatchObject({
+                    username: "current-user-edited",
+                    twoFactorAuthEnabled: true,
+                    adminMailOptIn: false,
+                }),
+            );
+            // 保存に成功した画像は、保存していない変更として残らない
+            await moveTo(router, "/other");
+            expect(await screen.findByText("other destination")).toBeInTheDocument();
+        });
+
+        it.each([
+            ["通知で知らせる失敗", () => useNotificationStore.getState().setNotification("失敗", "error")],
+            ["画面に出す失敗", () => useErrorMessageStore.getState().setErrors({ message: "失敗", errors: {} })],
+        ])("前の設定の%sを、あとから反映した設定の成功の知らせで消さないこと", async (_, notifyFailure) => {
+            const deferred = createDeferred();
+            queuedResponses.push(deferred.promise, createApiResponse({ ...baseUser, adminMailOptIn: false }));
+            const { user } = renderSettings("/user?tab=login");
+            await user.click(screen.getByRole("switch", { name: "二段階認証" }));
+            await user.click(tab("お知らせと退会"));
+            await user.click(screen.getByRole("switch", { name: "お知らせメール" }));
+
+            await act(async () => {
+                notifyFailure();
+                deferred.reject(new ApiError(500, null, new Headers()));
+            });
+
+            await waitFor(() => expect(useUserAuthStore.getState().user?.adminMailOptIn).toBe(false));
+            expect([useNotificationStore.getState().message, useErrorMessageStore.getState().message]).toContain(
+                "失敗",
+            );
+            // 本番では、通知を出すと画面のエラーが消える
+            expect(useNotificationStore.getState().type).not.toBe("success");
+            await user.click(tab("ログイン方法"));
+            expectChecked("二段階認証", false);
+
+            // 失敗の知らせが残っていても、次に押したときは成功を知らせる
+            queuedResponses.push(createApiResponse({ ...baseUser, twoFactorAuthEnabled: true, adminMailOptIn: false }));
+            await user.click(screen.getByRole("switch", { name: "二段階認証" }));
+            await waitFor(() => expect(useNotificationStore.getState().message).toBe("二段階認証を有効にしました。"));
         });
 
         it("更新の前に読み始めた利用者の情報があとから届いても、更新したスイッチを元に戻さないこと", async () => {
