@@ -158,10 +158,8 @@ check_github() {
 # localstack は、コンテナを作ったときの .env.local の値を持ち続ける
 check_loaded() {
     local loaded written
-    # shellcheck disable=SC2016 # コンテナの中のシェルが展開する
-    loaded=$(docker exec localstack sh -c \
-        'printf "%s\n" "$GOOGLE_CLIENT_ID" "$GOOGLE_CLIENT_SECRET" "$GITHUB_CLIENT_ID" "$GITHUB_CLIENT_SECRET"' 2>/dev/null </dev/null) \
-        || loaded=
+    loaded=$(docker exec localstack printenv GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET \
+        2>/dev/null </dev/null) || :
     loaded=$(printf '%s' "$loaded" | tr -d '\r')
     if [ -z "$loaded" ]; then
         report_unclear "動いている localstack が $ENV_FILE の値を読み込んでいるか"
