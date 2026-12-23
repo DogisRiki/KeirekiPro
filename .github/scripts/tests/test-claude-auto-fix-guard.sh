@@ -123,6 +123,15 @@ if want gate_github; then
     expect_reject ".github/ のファイルの変更で0以外になる" ".github/workflows/dummy.yaml"
 fi
 
+if want gate_claude; then
+    seed
+    mkdir -p .claude/skills/other
+    echo "手順" >.claude/skills/other/SKILL.md
+    commit_head
+    run_guard npm
+    expect_reject ".claude/ のファイルの変更で0以外になる" ".claude/skills/other/SKILL.md"
+fi
+
 if want gate_backend_config; then
     seed
     echo "linters: {}" >>backend/.golangci.yml
