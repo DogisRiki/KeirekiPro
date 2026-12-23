@@ -20,6 +20,8 @@ import (
 
 // testdata/mail の正解のファイルは、メールの種類ごとの正解である。account-exists と email-not-settable と passkey- で始まる
 // 3種類は、決めた文を書いて作り、ほかの4種類は、開発環境で LocalStack の SES が受けたメールを書き写して作った。
+// ただし、email-verification と password-reset のサービスの名前は、受けたメールと違う「KeirekiPro」にしてあり、
+// email-verification のリンクの値は「test-token」に替えてある。
 // <種類>.json が送り主と宛先と件名と本文の正解で、<種類>.values.json がそのメールに差し込む値で、
 // app.json が開発環境の設定の値である。
 // 利用者の名前には、HTML の特別な文字と、ひな形の書き方に似た文字を入れてある。正解の本文には、名前がそのまま入っている。
@@ -51,7 +53,6 @@ func readMailJSON(t *testing.T, name string, v any) {
 func devApp(t *testing.T) config.App {
 	t.Helper()
 	var a struct {
-		ApplicationName string `json:"applicationName"`
 		FrontendBaseURL string `json:"frontendBaseUrl"`
 		SESFromAddress  string `json:"sesFromAddress"`
 		SiteName        string `json:"siteName"`
@@ -59,7 +60,6 @@ func devApp(t *testing.T) config.App {
 	}
 	readMailJSON(t, "app.json", &a)
 	return config.App{
-		ApplicationName: a.ApplicationName,
 		FrontendBaseURL: a.FrontendBaseURL,
 		SESFromAddress:  a.SESFromAddress,
 		SiteName:        a.SiteName,
