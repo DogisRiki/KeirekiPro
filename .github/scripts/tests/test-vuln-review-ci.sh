@@ -114,10 +114,12 @@ exec perl -MJSON::PP -e '
     $report .= "\n### FINDING 1\n\n- KIND: injection\n- PLACE: backend/internal/user.go:4\n- SAME_AS: none\n\n秘密の指摘の文。\n"
         if $findings;
     $report =~ s/^- (?=[A-Z_]+:)//mg if $mode =~ /^nodash/;
-    $report = "審査しました。\n- FINDINGS: 0\n\n```markdown\n$report```\n" if $mode =~ /fenced/;
+    $report = "審査しました。\n\n```markdown\n$report```\n" if $mode =~ /fenced/;
     $report =~ s/READ_ALL: yes/READ_ALL: no/ if $mode =~ /^readall_no/;
     $report =~ s/^- READ_ALL: yes\n//m if $mode eq "nofield";
     $report =~ s/^(?=- READ_ALL: yes\n)/READ_ALL: no\n/m if $mode eq "twofields";
+    $report =~ s/^- READ_ALL: yes\n\K/- READ_ALL: no 一部のファイルを読めなかった\n/m if $mode eq "twofields_words";
+    $report = "- READ_ALL: no\n\n```markdown\n$report```\n" if $mode eq "twofields_outside";
     $report =~ s/^- REVIEW_ID: \K\S+/WRONG/m if $mode eq "wrongid";
     $report =~ s/^- FINDINGS: \K0/1/m if $mode eq "countonly";
     $report =~ s/KIND: injection/KIND: 注入/ if $mode eq "badkind_finding";
@@ -404,6 +406,7 @@ if want incomplete; then
     incomplete_case "範囲を絞った Read" partial "範囲を絞らない Read で読んでいません"
     incomplete_case "READ_ALL" readall_no "読み切れていません"
     incomplete_case "往復の上限" maxturns "往復の上限"
+    incomplete_case "時間切れ" timeout "時間で打ち切りました"
 
     # 同じ変更で3回続けて済まなければ止まる
     for _ in 2 3; do
@@ -432,11 +435,19 @@ if want report_forms; then
     echo nodash_finding >"$WORK/claude_mode"
     review_round
     expect_eq "欄の頭の「- 」が無くても指摘を読める" "$(state status) $(grep -c '^- 場所: backend/internal/user.go:4$' "$WORK/remote.md")" "remaining 1"
+    start_pr
+    change_app 'user := findZ(id)'
+    echo nodash_fenced_finding >"$WORK/claude_mode"
+    review_round
+    expect_eq "コードブロックの中の「- 」が無い報告から、囲みの行を除いて指摘を読む" \
+        "$(state status) $(grep -m 1 -A 1 '^秘密の指摘の文。$' "$WORK/remote.md" | tail -n 1)" "remaining "
 fi
 
 if want broken_fields; then
     incomplete_case "欄が無い" nofield "報告の欄 READ_ALL を読めません"
     incomplete_case "同じ欄が2つある" twofields "報告の欄 READ_ALL を読めません"
+    incomplete_case "同じ欄の2つめの値に言葉が続く" twofields_words "報告の欄 READ_ALL を読めません"
+    incomplete_case "同じ欄がコードブロックの外にもある" twofields_outside "報告の欄 READ_ALL を読めません"
     incomplete_case "審査の番号が違う" wrongid "REVIEW_ID が審査の番号と違います"
 fi
 
@@ -498,19 +509,31 @@ if want retry_unavailable; then
     retry_run "2 1 readall_no_finding" "2 2 usage"
     expect_eq "使用量の上限に届いても、審査し直す前の回の指摘を残す" "$(calls) $PUBLISH $(state status)" "1 2 2  true remaining"
     if grep -q '^- 受け持ち 3 を審査していません$' "$WORK/remote.md"; then ok "審査していない受け持ちを書く"; else ng "審査していない受け持ちを書く"; fi
+
+    retry_run "3 1 timeout"
+    expect_eq "時間切れの受け持ちだけを審査し直す" "$(calls) $(state status)" "1 2 3 3  recorded"
+
+    retry_run "2 1 readall_no" "2 2 nofield" "2 3 usage"
+    expect_eq "2回目の審査し直しで使用量の上限に届けば、済まなかったものとして終える" "$(calls) $PUBLISH $(state status)" "1 2 2 2  true incomplete"
+    expect_eq "使用量の上限に届いても、すべての回の理由を書く" "$(grep -c '^- 受け持ち 2 の [123] 回目: ' "$WORK/remote.md")" "3"
+
+    retry_run "1 1 nofield" "1 2 nofield" "1 3 nofield" "2 1 usage"
+    expect_eq "済まなかった受け持ちがあれば、ほかの受け持ちで使用量の上限に届いても理由を書く" "$(calls) $PUBLISH $(state status)" "1 1 1 2  true incomplete"
+
+    VULN_REVIEW_START_LIMIT=0 retry_run
+    expect_eq "時間が足りなければ、審査を始めずに済まなかったものとして終える" \
+        "$PUBLISH $(state status) $(grep -c '^- 時間が足りないので' "$WORK/remote.md") $(grep -c '^- 受け持ち [123] を審査していません$' "$WORK/remote.md")" "true incomplete 1 3"
 fi
 
 if want unavailable; then
-    for mode in timeout usage; do
-        start_pr
-        change_app 'user := findW(id)'
-        echo "$mode" >"$WORK/claude_mode"
-        ci check "$PR"
-        FINDINGS_TOKEN=read-token ci prepare "$PR" "$(out head)"
-        CLAUDE_CODE_OAUTH_TOKEN=claude-key ci run
-        expect_eq "$mode: 結果を書かない" "$RC $(out publish)" "0 false"
-        if grep -q "検査を動かし直すと審査し直します" "$WORK/stdout"; then ok "$mode: 動かし直し方を伝える"; else ng "$mode: 動かし直し方を伝える"; fi
-    done
+    start_pr
+    change_app 'user := findW(id)'
+    echo usage >"$WORK/claude_mode"
+    ci check "$PR"
+    FINDINGS_TOKEN=read-token ci prepare "$PR" "$(out head)"
+    CLAUDE_CODE_OAUTH_TOKEN=claude-key ci run
+    expect_eq "usage: 結果を書かない" "$RC $(out publish)" "0 false"
+    if grep -q "検査を動かし直すと審査し直します" "$WORK/stdout"; then ok "usage: 動かし直し方を伝える"; else ng "usage: 動かし直し方を伝える"; fi
     start_pr
     change_app 'user := findW(id)'
     echo auth >"$WORK/claude_mode"
