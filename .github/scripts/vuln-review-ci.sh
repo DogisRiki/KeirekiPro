@@ -30,7 +30,9 @@
 #       limit     : 指摘が残った審査が3回続いた
 #       stuck     : 同じ変更の審査が3回続けて済まなかった
 #   run
-#     prepare が作った材料で、受け持ちごとに Claude を1回ずつ動かし、報告を確かめて結果をまとめる。
+#     prepare が作った材料で、受け持ちごとに Claude を動かし、報告を確かめて結果をまとめる。審査が済まなかった
+#     受け持ちだけを、その場で2回まで審査し直す。済まなかった回の報告に指摘があれば、審査し直して指摘が
+#     出なくても、結果を指摘ありにする。見つかった穴を、審査し直しで見落とさないためである。
 #     GITHUB_OUTPUT に publish=<true|false> を書く。結果は RUNNER_TEMP の下のファイルに置き、ログに出さない。
 #     環境変数: CLAUDE_CODE_OAUTH_TOKEN RUNNER_TEMP
 #   publish <PR の番号>
@@ -64,6 +66,8 @@ PART_MAX_BYTES=$((DIFF_MAX_BYTES * 4))
 REMAINING_LIMIT=3
 # 同じ変更の審査がこの回数続けて済まなかったら、AGAIN が無ければ審査を始めない
 INCOMPLETE_LIMIT=3
+# run の1回の中で、1つの受け持ちを審査する回数の上限。初めの1回と、済まなかったときの審査し直しの2回である
+PART_REVIEW_LIMIT=3
 CLAUDE_TIMEOUT=60m
 CLAUDE_MAX_TURNS=200
 
@@ -396,6 +400,7 @@ meta() { state_field "$WORK/meta.json" "$1"; }
 # Claude の出力(stream-json)を読み、受け持ちの結果の JSON を出す perl の文。
 #   引数: <審査の番号> <材料のフォルダ> <受け持つ最初の番号> <最後の番号> <timeout の終了コード>
 #   status: complete(報告を読めた) incomplete(報告を確かめられない) unavailable(使用量の上限か時間切れ) key(鍵が使えない)
+#   unread: 報告に、findings に入れられなかった指摘があれば 1
 read -r -d '' RESULT_PERL <<'EOF' || true
     use utf8;
     use strict;
@@ -434,8 +439,12 @@ read -r -d '' RESULT_PERL <<'EOF' || true
     }
     my $out = sub {
         my ($status, @r) = @_;
+        my $all = ref $result eq "HASH" && !ref $result->{result} ? ($result->{result} // "") : "";
+        # 形の崩れた報告の指摘も数えるために、見出しと欄の頭の記号を決めずに探す
+        my $told = () = $all =~ /^\W*FINDING[ \t]+\d/mg;
+        for my $n ($all =~ /^\W*FINDINGS\b[^\d\n]*(\d+)/mg) { $told = $n if $n > $told }
         print $json->encode({ status => $status, reasons => [@r], findings => \@findings,
-            report => (ref $result eq "HASH" && !ref $result->{result} ? ($result->{result} // "") : "") });
+            unread => $told > @findings ? 1 : 0, report => $all });
         exit 0;
     };
     $out->("unavailable", "Claude を時間で打ち切りました") if $rc == 124 || $rc == 137;
@@ -458,12 +467,12 @@ read -r -d '' RESULT_PERL <<'EOF' || true
             unless $full_read{$f};
     }
 
-    # 報告(read-review.pl と同じ決まり)
+    # 報告。審査役が欄の行の頭の「- 」を書き落とすことがあるので、「- 」の無い欄も読む
     my $report = $text;
     $report =~ s/\r//g;
     while ($report =~ /^```[^\n]*\n(.*?)^```[ \t]*$/msg) {
         my $inner = $1;
-        if ($inner =~ /^- REVIEW_ID:/m) { $report = $inner; last }
+        if ($inner =~ /^(?:- )?REVIEW_ID:/m) { $report = $inner; last }
     }
     my (@head, @sections, $cur);
     for my $l (split /\n/, $report) {
@@ -476,7 +485,7 @@ read -r -d '' RESULT_PERL <<'EOF' || true
     }
     my %h;
     for my $key (qw(REVIEW_ID READ_ALL FINDINGS)) {
-        my @v = map { /\A- \Q$key\E:[ \t]*(\S+)[ \t]*\z/ ? $1 : () } @head;
+        my @v = map { /\A(?:- )?\Q$key\E:[ \t]*(\S+)[ \t]*\z/ ? $1 : () } @head;
         if (@v == 1) { $h{$key} = $v[0] }
         else { push @reasons, "報告の欄 $key を読めません" }
     }
@@ -496,7 +505,7 @@ read -r -d '' RESULT_PERL <<'EOF' || true
         $expect++;
         my (%f, @desc, @bad);
         for my $l (@{ $s->{lines} }) {
-            if ($l =~ /\A- (KIND|PLACE|SAME_AS):[ \t]*(.*?)[ \t]*\z/) {
+            if ($l =~ /\A(?:- )?(KIND|PLACE|SAME_AS):[ \t]*(.*?)[ \t]*\z/) {
                 push @bad, $1 if exists $f{$1};
                 $f{$1} = $2;
             }
@@ -521,7 +530,7 @@ read -r -d '' RESULT_PERL <<'EOF' || true
 EOF
 
 cmd_run() {
-    local id dir parts k first last rc key cli bin
+    local id dir parts k n first last rc status key cli bin
     WORK=$(work_dir)
     [ -f "$WORK/meta.json" ] || die "審査の控えがありません。prepare を先に動かしてください"
     [ -f "$REVIEWER" ] || die "審査役の指示の文書がありません: $REVIEWER"
@@ -556,43 +565,58 @@ cmd_run() {
         read -r first last <"$WORK/range-$k.txt" || die "受け持ちの範囲を読めません"
         cat "$WORK/reviewer.md" - "$WORK/request-$k.txt" <<<$'\n---\n' >"$WORK/input-$k.txt" ||
             die "Claude に渡す文を作れません"
-        rc=0
-        (
-            cd "$dir" || exit 2
-            exec timeout --kill-after=1m "$CLAUDE_TIMEOUT" env -i PATH="$cli" HOME="$WORK/home" \
-                CLAUDE_CONFIG_DIR="$WORK/config" CLAUDE_CODE_OAUTH_TOKEN="$key" "$bin" -p \
-                --model opus --output-format stream-json --verbose \
-                --tools Read,Grep,Glob --strict-mcp-config --max-turns "$CLAUDE_MAX_TURNS" \
-                --setting-sources user --settings "$WORK/settings.json" \
-                <"$WORK/input-$k.txt" >"$WORK/stream-$k.jsonl" 2>"$WORK/stderr-$k.txt"
-        ) || rc=$?
-        perl -MJSON::PP -e "$RESULT_PERL" "$id" "$dir" "$first" "$last" "$rc" <"$WORK/stream-$k.jsonl" \
-            >"$WORK/part-$k.json" || die "受け持ち $k の結果を読めません"
-        echo "受け持ち $k/$parts: $(state_field "$WORK/part-$k.json" status)"
-        case "$(state_field "$WORK/part-$k.json" status)" in
+        for ((n = 1; n <= PART_REVIEW_LIMIT; n++)); do
+            rc=0
+            (
+                cd "$dir" || exit 2
+                exec timeout --kill-after=1m "$CLAUDE_TIMEOUT" env -i PATH="$cli" HOME="$WORK/home" \
+                    CLAUDE_CONFIG_DIR="$WORK/config" CLAUDE_CODE_OAUTH_TOKEN="$key" "$bin" -p \
+                    --model opus --output-format stream-json --verbose \
+                    --tools Read,Grep,Glob --strict-mcp-config --max-turns "$CLAUDE_MAX_TURNS" \
+                    --setting-sources user --settings "$WORK/settings.json" \
+                    <"$WORK/input-$k.txt" >"$WORK/stream-$k-$n.jsonl" 2>"$WORK/stderr-$k-$n.txt"
+            ) || rc=$?
+            perl -MJSON::PP -e "$RESULT_PERL" "$id" "$dir" "$first" "$last" "$rc" <"$WORK/stream-$k-$n.jsonl" \
+                >"$WORK/part-$k-$n.json" || die "受け持ち $k の結果を読めません"
+            status=$(state_field "$WORK/part-$k-$n.json" status) || die "受け持ち $k の結果を読めません"
+            echo "受け持ち $k/$parts の $n 回目: $status"
+            [ "$status" = incomplete ] || break
+        done
+        case "$status" in
         key) die "Claude の鍵が使えません。所有者が secrets.CLAUDE_CODE_OAUTH_TOKEN を確かめてください" ;;
         unavailable) break ;;
         esac
     done
 
-    # 受け持ちの結果をまとめる。すべて complete で指摘が無ければ recorded、指摘があれば remaining、
-    # どれかが incomplete なら incomplete、使用量の上限か時間切れなら unavailable にする
+    # 受け持ちの最後の回の結果をまとめる。すべて complete で指摘が無ければ recorded、指摘があれば remaining、
+    # どれかが incomplete なら incomplete、使用量の上限か時間切れなら unavailable にする。
+    # 審査し直す前の回に指摘があったときは、unavailable にしない。結果を書かずに終わると、その指摘が消えるためである
     perl -MJSON::PP -e '
         use utf8;
         my ($work, $parts) = @ARGV;
         my $json = JSON::PP->new->utf8->canonical;
-        my (@findings, @reasons, @reports, %seen);
+        my (@findings, @reasons, @reports, %seen, $carried);
         for my $k (1 .. $parts) {
-            my $file = "$work/part-$k.json";
-            unless (-f $file) { push @reasons, "受け持ち $k を審査していません"; $seen{unavailable} = 1; next }
-            open my $in, "<:raw", $file or exit 2;
-            my $p = $json->decode(do { local $/; <$in> });
-            $seen{ $p->{status} } = 1;
-            push @findings, @{ $p->{findings} };
-            push @reasons, map { "受け持ち $k: $_" } @{ $p->{reasons} };
-            push @reports, { part => $k, report => $p->{report} };
+            my @tries;
+            while (-f (my $file = sprintf "%s/part-%d-%d.json", $work, $k, @tries + 1)) {
+                open my $in, "<:raw", $file or exit 2;
+                push @tries, $json->decode(do { local $/; <$in> });
+            }
+            unless (@tries) { push @reasons, "受け持ち $k を審査していません"; $seen{unavailable} = 1; next }
+            $seen{ $tries[-1]{status} } = 1;
+            for my $n (1 .. @tries) {
+                my $p = $tries[$n - 1];
+                push @findings, @{ $p->{findings} };
+                push @reasons, map { "受け持ち $k の $n 回目: $_" } @{ $p->{reasons} };
+                push @reports, { part => $k, try => $n, report => $p->{report} };
+                next if $n == @tries;
+                $carried = 1 if @{ $p->{findings} } || $p->{unread};
+                push @findings, { kind => "other", place => "不明",
+                    description => "受け持ち $k の $n 回目の報告に、欄を読めなかった指摘があります。下の報告を読んでください。" }
+                    if $p->{unread};
+            }
         }
-        my $status = $seen{unavailable} ? "unavailable" : $seen{incomplete} ? "incomplete" : @findings ? "remaining" : "recorded";
+        my $status = $seen{unavailable} && !$carried ? "unavailable" : $seen{incomplete} ? "incomplete" : @findings ? "remaining" : "recorded";
         print $json->encode({ status => $status, findings => \@findings, reasons => \@reasons, reports => \@reports });
     ' "$WORK" "$parts" >"$WORK/outcome.json" || die "審査の結果をまとめられません"
     rm -f "$WORK"/stream-*.jsonl "$WORK"/stderr-*.txt
@@ -673,7 +697,7 @@ cmd_publish() {
         $t .= "- 審査が続けて済まなかった回数: $state{incomplete_count}\n" if $status eq "incomplete";
         $t .= "\n";
         if (@{ $o->{reasons} }) {
-            $t .= "## 審査が済まなかった理由\n\n" . join("", map { "- $_\n" } @{ $o->{reasons} }) . "\n";
+            $t .= ($status eq "incomplete" ? "## 審査が済まなかった理由" : "## 審査が済まなかった回の理由") . "\n\n" . join("", map { "- $_\n" } @{ $o->{reasons} }) . "\n";
         }
         my $n = 0;
         for my $f (@{ $o->{findings} }) {
@@ -681,7 +705,7 @@ cmd_publish() {
             $t .= "## 指摘 $n\n\n- 種類: $f->{kind}\n- 場所: $f->{place}\n\n$f->{description}\n\n";
         }
         for my $r (@{ $o->{reports} }) {
-            $t .= "## 審査役の報告(受け持ち $r->{part})\n\n````markdown\n$r->{report}\n````\n\n";
+            $t .= "## 審査役の報告(受け持ち $r->{part} の $r->{try} 回目)\n\n````markdown\n$r->{report}\n````\n\n";
         }
         utf8::encode($t);
         print encode_base64($t, "");
