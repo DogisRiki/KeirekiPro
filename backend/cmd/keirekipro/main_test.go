@@ -269,6 +269,14 @@ func field(record map[string]any, path string) any {
 	return current
 }
 
+const (
+	// chromiumStartTimeout は、テストが Chromium の起動を待つ時間である。
+	// CI の機械が混んでいると、Chromium の起動が本番の上限の30秒を超えることがあるため、本番より長くする。
+	chromiumStartTimeout = 2 * time.Minute
+	// startupTimeout は、テストが入口の起動か終わりを待つ時間である。Chromium の起動を待つ時間より長くする。
+	startupTimeout = chromiumStartTimeout + time.Minute
+)
+
 type harness struct {
 	deps   deps
 	logs   *logBuffer
@@ -306,15 +314,18 @@ func newHarness(t *testing.T, env map[string]string) *harness {
 			h.store = redisstore.New(opts)
 			return h.store
 		},
-		newAWS:          awsclient.New,
-		newPDF:          pdf.New,
+		newAWS: awsclient.New,
+		newPDF: func(opts pdf.Options) (*pdf.Engine, error) {
+			opts.StartTimeout = chromiumStartTimeout
+			return pdf.New(opts)
+		},
 		workers:         announcementWorkers,
 		shutdownTimeout: 30 * time.Second,
 	}
 	return h
 }
 
-// runOnce は、起動が失敗する入口か、args で選んだ、すぐに終わる動きを動かし、終了コードを返す。1分で終わらなければ失敗にする。
+// runOnce は、起動が失敗する入口か、args で選んだ、すぐに終わる動きを動かし、終了コードを返す。startupTimeout で終わらなければ失敗にする。
 func (h *harness) runOnce(t *testing.T, args ...string) int {
 	t.Helper()
 	done := make(chan int, 1)
@@ -322,8 +333,8 @@ func (h *harness) runOnce(t *testing.T, args ...string) int {
 	select {
 	case code := <-done:
 		return code
-	case <-time.After(time.Minute):
-		t.Fatal("入口が1分で終わりません")
+	case <-time.After(startupTimeout):
+		t.Fatalf("入口が %s で終わりません", startupTimeout)
 		return -1
 	}
 }
@@ -336,7 +347,7 @@ func (h *harness) start(t *testing.T) (stop context.CancelFunc, done <-chan int)
 	t.Cleanup(cancel)
 	exited := make(chan int, 1)
 	go func() { exited <- dispatch(ctx, nil, h.deps) }()
-	deadline := time.Now().Add(time.Minute)
+	deadline := time.Now().Add(startupTimeout)
 	for {
 		select {
 		case code := <-exited:
@@ -350,7 +361,7 @@ func (h *harness) start(t *testing.T) (stop context.CancelFunc, done <-chan int)
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("受け口が1分で答えません: %s", h.logs.String())
+			t.Fatalf("受け口が %s で答えません: %s", startupTimeout, h.logs.String())
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

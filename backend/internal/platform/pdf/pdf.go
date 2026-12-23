@@ -24,6 +24,8 @@ import (
 const (
 	// DefaultTimeout は、1つの PDF を作る処理を打ち切るまでの時間である。
 	DefaultTimeout = 30 * time.Second
+	// DefaultStartTimeout は、Chromium の起動を待つ時間である。
+	DefaultStartTimeout = 30 * time.Second
 	// DefaultMaxConcurrent は、同時に作る PDF の数である。
 	// 入力欄を上限まで書いた経歴書の PDF は、1件に約300MB を使う。本番のメモリの 1GB に収めるために、1件ずつ作る。
 	// 本番の CPU は1コアの4分の1なので、2件を同時に作っても、1件ずつ作るより早く終わらない。
@@ -38,6 +40,8 @@ var ErrStart = errors.New("pdf: Chromium を起動できません")
 type Options struct {
 	// Timeout は、1つの PDF を作る処理を打ち切るまでの時間である。既定は30秒。
 	Timeout time.Duration
+	// StartTimeout は、Chromium の起動を待つ時間である。既定は30秒。
+	StartTimeout time.Duration
 	// MaxConcurrent は、同時に作る PDF の数である。既定は1。
 	MaxConcurrent int
 	// Logger は、chromedp が書く知らせを DEBUG で書く先である。nil なら書かない。
@@ -71,6 +75,9 @@ func newEngine(opts Options, extra []chromedp.ExecAllocatorOption) (*Engine, err
 	if opts.Timeout <= 0 {
 		opts.Timeout = DefaultTimeout
 	}
+	if opts.StartTimeout <= 0 {
+		opts.StartTimeout = DefaultStartTimeout
+	}
 	if opts.MaxConcurrent <= 0 {
 		opts.MaxConcurrent = DefaultMaxConcurrent
 	}
@@ -84,6 +91,7 @@ func newEngine(opts Options, extra []chromedp.ExecAllocatorOption) (*Engine, err
 		chromedp.NoSandbox,
 		chromedp.Flag("disable-dev-shm-usage", true),
 		chromedp.Flag("font-render-hinting", "none"),
+		chromedp.StartTimeout(opts.StartTimeout),
 	)
 	e := &Engine{
 		timeout:   opts.Timeout,
