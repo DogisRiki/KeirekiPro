@@ -325,16 +325,16 @@ describe("LoginSettings", () => {
         expect(screen.queryByRole("button", { name: /連携を解除する|パスキーの登録/ })).not.toBeInTheDocument();
     });
 
-    it("解除を断られた理由を、解除しようとした連携先の行にだけ出すこと", () => {
+    it("解除を断られた理由をいつも出し、解除しようとした連携先が分かれば、その行に出すこと", () => {
         useErrorMessageStore.setState({ message: null, errors: { authProviders: ["連携を解除できません。"] } });
-        const { unmount } = renderLogin({ authProviders: ["google", "github"] }, { removingProvider: "github" });
-
-        const error = screen.getByText(/連携を解除できません。/);
-        expect(screen.getByText("GitHub").compareDocumentPosition(error)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        const { unmount } = renderLogin({ authProviders: [] });
+        expect(screen.getByText(/連携を解除できません。/)).toBeInTheDocument();
 
         unmount();
-        renderLogin({ authProviders: ["google", "github"] });
-        expect(screen.queryByText(/連携を解除できません。/)).not.toBeInTheDocument();
+        renderLogin({ authProviders: ["google", "github"] }, { removingProvider: "google" });
+        const error = screen.getByText(/連携を解除できません。/);
+        expect(screen.getByText("Google").compareDocumentPosition(error)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(screen.getByText("GitHub").compareDocumentPosition(error)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
     });
 
     it("二段階認証を変えられなかった理由を出すこと", () => {

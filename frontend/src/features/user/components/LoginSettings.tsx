@@ -33,7 +33,7 @@ export interface LoginSettingsProps {
     passkeySupported: boolean;
     onAddPasskey: () => void;
     onRemovePasskey: (passkey: Passkey) => void;
-    /** 最後に解除しようとした連携先。解除を断られた理由を、その行に出す */
+    /** 最後に解除しようとした連携先。解除を断られた理由を、その行に出す。渡さなければ、理由が見えなくならないように最後の行に出す */
     removingProvider?: AuthProvider;
     onRemoveProvider: (provider: AuthProvider) => void;
     onMoveToProfile: () => void;
@@ -47,7 +47,7 @@ export const LoginSettings = ({
     passkeySupported,
     onAddPasskey,
     onRemovePasskey,
-    removingProvider,
+    removingProvider = "github",
     onRemoveProvider,
     onMoveToProfile,
     loading,

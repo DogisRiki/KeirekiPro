@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes, useLocation } from "react-router";
 import { vi } from "vitest";
 
@@ -167,6 +167,27 @@ describe("user forms", () => {
             type: "success",
             isShow: true,
         });
+    });
+
+    it.each([
+        ["Google", "GitHub", Node.DOCUMENT_POSITION_PRECEDING],
+        ["GitHub", "Google", Node.DOCUMENT_POSITION_FOLLOWING],
+    ])("SettingUserContainerは%sの解除を断られた理由を、その連携先の行に出すこと", async (label, other, position) => {
+        useUserAuthStore.getState().setLogin({ ...baseUser, authProviders: ["google", "github"] });
+        serverUser = { ...baseUser, authProviders: ["google", "github"] };
+        rejectNext(400, null);
+
+        const { user } = renderSettings(paths.userSettings.login);
+        await user.click(screen.getByRole("button", { name: `${label}の連携を解除する` }));
+        await waitFor(() => expect(sentRequests()).toHaveLength(1));
+        // 差し替えていない protectedFetch は、断られた理由を置き場に書いてから例外を投げる
+        act(() =>
+            useErrorMessageStore.setState({ message: null, errors: { authProviders: ["連携を解除できません。"] } }),
+        );
+
+        const error = await screen.findByText(/連携を解除できません。/);
+        expect(screen.getByText(label).compareDocumentPosition(error)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        expect(screen.getByText(other).compareDocumentPosition(error)).toBe(position);
     });
 
     it("SettingUserContainerは退会確認のcancelでは削除せずconfirmでログアウトしてログイン画面へ遷移すること", async () => {
