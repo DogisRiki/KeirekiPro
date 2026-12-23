@@ -286,8 +286,7 @@ for (const s of rest) {
     perFile.set(s.file, (perFile.get(s.file) ?? 0) + 1);
 }
 const isLogic = (s) => s.mutants.some((m) => LOGIC.has(m.mutator));
-// 同じ層の中では、文字列などの書き換えより、処理の分かれ目の書き換えを先にする。
-// 続けて、残りの多いファイルから、ファイルごとにまとめる。テストのファイルが少ない数で済むためである
+// 残りの多いファイルから、ファイルごとにまとめる。テストのファイルが少ない数で済むためである
 rest.sort(
     (a, b) =>
         LAYERS.indexOf(a.layer) - LAYERS.indexOf(b.layer) ||

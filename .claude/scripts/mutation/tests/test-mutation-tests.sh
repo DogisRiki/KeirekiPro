@@ -26,9 +26,9 @@ new_case() {
     export GH="$WORK/$RAN/gh"
     REPO="$WORK/$RAN/repo"
     W="$REPO/frontend/reports/weekly-mutation-tests"
-    mkdir -p "$GH/artifacts" "$WORK/$RAN/bin" "$REPO/.claude/scripts/parallel" "$REPO/.claude/scripts/usage" "$REPO/frontend/src" "$REPO/frontend/node_modules/.bin"
+    mkdir -p "$GH/artifacts" "$WORK/$RAN/bin" "$REPO/.claude/scripts/parallel" "$REPO/.claude/scripts/retro" "$REPO/frontend/src" "$REPO/frontend/node_modules/.bin"
     cp -r "$SRC" "$REPO/.claude/scripts/mutation"
-    cp "$SRC/../usage/read-retry.pl" "$REPO/.claude/scripts/usage/"
+    cp "$SRC/../retro/read-retry.pl" "$REPO/.claude/scripts/retro/"
     # 本物の run-check.sh の代わりに、コンテナを使わずに同じコマンドを動かす
     # shellcheck disable=SC2016 # 書いたファイルを動かすときに展開する
     printf '%s\n' '[ "$1 $2" = "--wait frontend" ] || exit 9' 'shift 2' 'cd frontend && "$@"' >"$REPO/.claude/scripts/parallel/run-check.sh"
@@ -46,7 +46,6 @@ new_case() {
     export KP_MUTATION_TEST_NOW=2026-12-27T01:00:00Z
 }
 
-# 使い方: shards <全体の測定の組の数>
 shards() { mkdir -p "$REPO/.github/workflows" && printf "env:\n  STRYKER_SHARDS: '%s'\n" "$1" >"$REPO/.github/workflows/mutation-report.yaml"; }
 
 fake_gh() {
@@ -59,7 +58,6 @@ const args = process.argv.slice(2);
 const read = (n) => fs.readFileSync(path.join(dir, n), "utf8");
 const all = args.join(" ");
 const comments = () => JSON.parse(read("comments"));
-// 実行ごとの成果物。artifacts-<実行の番号> が無ければ、artifacts を使う
 const artifacts = (run) => [path.join(dir, "artifacts-" + run), path.join(dir, "artifacts")].find((d) => fs.existsSync(d));
 const after = (flag) => args[args.indexOf(flag) + 1];
 if (/^api --paginate \S+\/comments\?/.test(all)) console.log(read("comments"));
@@ -96,7 +94,7 @@ else if (args[0] === "api") {
 EOF
 }
 
-# テストのファイルの1行を「<名前> <ソースのファイル> <あれば通る文字列>」と読む。
+# テストのファイルの1行を「<名前>|<ソースのファイル>|<あれば通る文字列>」と読む。
 # ソースに BROKEN があれば、テストのファイルを読み込めなかったときの報告を書く
 fake_vitest() {
     cat <<'EOF'
@@ -122,7 +120,6 @@ fs.writeFileSync(args.find((a) => a.startsWith("--outputFile=")).slice(13), JSON
 EOF
 }
 
-# 使い方: put <frontend からの相対パス>。標準入力を書く
 put() { mkdir -p "$(dirname "$REPO/frontend/$1")" && cat >"$REPO/frontend/$1"; }
 commit() { g add -A && GIT_COMMITTER_DATE="$1" GIT_AUTHOR_DATE="$1" g commit -q --allow-empty -m "$1" && git update-ref refs/remotes/origin/main HEAD; }
 
@@ -146,7 +143,6 @@ report() {
 }
 measured() { printf '[{"databaseId":%s,"headSha":"%s","createdAt":"%s"}]' "$1" "$(git rev-parse HEAD)" "${2:-2026-12-26T00:10:00Z}" >"$GH/runs"; }
 
-# 使い方: run <引数…>。OUT に標準出力、ERR に標準エラー、RC に終了コードを入れる
 run() {
     OUT=$(perl .claude/scripts/mutation/mutation-tests.pl "$@" 2>"$WORK/err")
     RC=$?
@@ -169,7 +165,6 @@ past() {
 }
 WEEK=$(node -p 'Math.floor((Date.parse("2026-12-27T01:00:00Z") / 864e5 - 2) / 7)')
 
-# 2つの箇所(src/a.ts の1行目に2つの書き換え、2行目に1つ)を選び終えたところまで進める
 picked_two() {
     printf 'export const a = x > 1 && y;\nexport const b = !z;\n' | put src/a.ts
     commit 2026-12-01T00:00:00Z

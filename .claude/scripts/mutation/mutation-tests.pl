@@ -160,7 +160,7 @@ sub command {
 
 sub git_line { my $s = decode('UTF-8', command('git', @_)); $s =~ s/\r?\n\z//; return $s }
 
-sub gh_read { return command($^X, "$HERE/../usage/read-retry.pl", 'gh', @_) }
+sub gh_read { return command($^X, "$HERE/../retro/read-retry.pl", 'gh', @_) }
 
 # 本文まで含む長い一覧を JSON::PP で読むと何分もかかるので、$jq で要る行と欄だけにして受け取る
 sub gh_list {
@@ -202,7 +202,7 @@ sub body_file {
     return $f;
 }
 
-# 記録の Issue の番号。書き手がこのリポジトリの関係者のものだけを使う。ほかの人が書いた記録を読まないためである
+# 書き手がこのリポジトリの関係者のものだけを使う。ほかの人が書いた記録を読まないためである
 sub record_issue {
     my ($create) = @_;
     my ($i) = sort { $a->{number} <=> $b->{number} } grep { $TRUSTED{ $_->{author_association} // '' } }
@@ -229,7 +229,6 @@ sub marked {
     return ref $d eq 'HASH' ? $d : undef;
 }
 
-# 記録のコメントを、書かれた順に返す
 sub records {
     my ($issue) = @_;
     return () unless defined $issue;
@@ -316,7 +315,6 @@ sub download_reports {
     refuse('まだ使っていない、frontend のコードをすべて測り終えた測定が無い');
 }
 
-# 見た目か文言だけと分かった箇所を除き、候補の並びの先頭から選び直す
 sub repick {
     my (@look) = @_;
     my %look = map { $_ => 1 } @look;
@@ -391,7 +389,6 @@ sub changed_files {
     return sort keys %f;
 }
 
-# 変えたファイルを調べ、すべてテストのファイルなら、中身の値を返す
 sub tests_digest {
     my @files = changed_files();
     my @other = grep { $_ !~ $TEST_FILE } @files;
@@ -399,7 +396,6 @@ sub tests_digest {
     return sha256_hex(map { encode('UTF-8', $_) . "\n" . (-e $_ ? sha256_hex(read_file($_)) : 'deleted') . "\n" } @files);
 }
 
-# plan.json の誤りの一覧。選んだ箇所のすべての書き換えに、ちょうど1つの結果があるかも確かめる
 sub plan_errors {
     my ($picked, $plan) = @_;
     my %open = map { my $s = $_; map { ("$s->{id} の $_->{n}" => 1) } @{ $s->{mutants} } } @{ $picked->{spots} };
@@ -443,7 +439,6 @@ sub cmd_check {
     return out_json({ checked => scalar @{ $result->{rows} }, held => scalar grep { $_->{kind} eq 'held' } @{ $plan->{rows} } });
 }
 
-# check を通ったあとに、テストも plan.json も変わっていなければ、選んだ箇所と結果を返す
 sub checked {
     my $c = -e work_file('checked.json') ? read_json(work_file('checked.json')) : {};
     refuse('check を通していないか、通したあとにテストか plan.json が変わった。check をもう一度動かす')

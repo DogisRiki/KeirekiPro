@@ -75,7 +75,6 @@ const escape = (name) => name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 // -t は、describe と it の名前を「 > 」でつないだ文に当てる。名前の一部にも当たる。ほかのテストの結果と取り違えないよう、結果は row.name で引く
 const only = (row) => [row.file, '-t', escape(row.name)];
 
-// 書き換える前の結果は、同じテストを使う行で使い回す
 const passing = new Map();
 function statusBefore(copy, row) {
     const key = `${row.file}\n${row.name}`;
