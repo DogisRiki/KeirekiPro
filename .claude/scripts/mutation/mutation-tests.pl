@@ -6,6 +6,8 @@
 #   pick
 #     今週の分をこの作業フォルダが受け持つことを GitHub の記録に書き、main の最新の全体の測定から、テストを足す箇所を選ぶ。
 #     選んだ箇所を <作業の場所>/picked.json に書く。同じ週に始め直せるのは、同じ作業フォルダだけである
+#   look --id <箇所の ID>[,<箇所の ID>…]
+#     選んだ箇所のうち、書き換えのすべてが見た目か文言だけと分かったものを外し、次の候補に替えて picked.json を書き直す
 #   check
 #     <作業の場所>/plan.json の形を確かめ、足したテストが、選んだ箇所の書き換えで失敗するかを確かめる
 #   body --out <ファイル>
@@ -22,7 +24,8 @@
 # plan.json は、選んだ箇所のすべての書き換えを1行ずつ持つ。
 #   {"rows":[{"id":"<箇所の ID>","mutant":1,"kind":"test","file":"src/…/x.test.ts","name":"<describe> > <it>"},
 #            {"id":"<箇所の ID>","mutant":2,"kind":"same","reason":"<理由>"}]}
-#   kind は、test(テストを足した)、same(書き換えてもアプリの動きが変わらない)、look(見た目か文言だけ)、
+#   kind は、test(テストを足した)、same(書き換えてもアプリの動きが変わらない)、look(見た目か文言だけ。
+#   すべての書き換えが look の箇所は、サブコマンド look で替える)、
 #   bug(今の動きが誤りに見える。issue に起票した番号を書く)、held(まだ直していないセキュリティの穴に関わる)の
 #   どれかである。same と look と bug には reason が要る。held が1つでもある箇所は、
 #   すべての書き換えを held にする。held の箇所は、PR の本文にも記録にも書かない
@@ -66,7 +69,7 @@ my $TEST_FILE = qr{\Afrontend/src/(?:.+/)?(?:__tests__/.+|[^/]+\.test\.tsx?)\z};
 my $HERE = dirname(__FILE__);
 
 my %COMMANDS = (
-    pick => \&cmd_pick, check => \&cmd_check, body => \&cmd_body, publish => \&cmd_publish, reviewed => \&cmd_reviewed,
+    pick => \&cmd_pick, look => \&cmd_look, check => \&cmd_check, body => \&cmd_body, publish => \&cmd_publish, reviewed => \&cmd_reviewed,
 );
 
 exit main(map { decode('UTF-8', $_) } @ARGV);
@@ -75,7 +78,7 @@ sub main {
     my ($cmd, @args) = @_;
     my $run = defined $cmd ? $COMMANDS{$cmd} : undef;
     my %o;
-    if (!$run || !GetOptionsFromArray(\@args, \%o, map { "$_=s" } qw(out pr issue)) || @args) {
+    if (!$run || !GetOptionsFromArray(\@args, \%o, map { "$_=s" } qw(out pr issue id)) || @args) {
         print STDERR "mutation-tests.pl: サブコマンドか引数が違う。使い方はこのファイルの冒頭にある。\n";
         return 64;
     }
@@ -290,6 +293,56 @@ sub run_node {
 
 sub work_file { return 'frontend/' . WORK . "/$_[0]" }
 
+# すべての組の結果がそろった、いちばん新しい測定を取り出す。backend だけを測れなかった実行は失敗で終わるが、
+# frontend の結果は使えるので、実行の成否でなく、結果がそろっているかで選ぶ
+sub download_reports {
+    my ($used) = @_;
+    my ($shards) = read_file('.github/workflows/mutation-report.yaml') =~ /^\s*STRYKER_SHARDS:\s*'(\d+)'/m
+        or die "mutation-report.yaml から組の数を読めない\n";
+    my $reports = 'frontend/' . WORK . '/reports';
+    my $runs = gh_json('run', 'list', '--workflow', 'mutation-report.yaml', '--branch', 'main', '--status', 'completed',
+        '--limit', '10', '--json', 'databaseId,headSha,createdAt');
+    for my $run (@$runs) {
+        last if $run->{databaseId} <= $used;
+        my %has = map { $_ => 1 } gh_list("repos/{owner}/{repo}/actions/runs/$run->{databaseId}/artifacts?per_page=100",
+            '[.artifacts[] | select(.expired | not) | .name]');
+        next if grep { !$has{"stryker-report-$_"} } 1 .. $shards;
+        remove_tree($reports, { error => \my $left });
+        die "$reports を空にできない\n" if @$left;
+        make_path($reports);
+        gh_read('run', 'download', $run->{databaseId}, '--pattern', 'stryker-report-*', '--dir', $reports);
+        return $run unless grep { !-s "$reports/stryker-report-$_/mutation/mutation.json" } 1 .. $shards;
+    }
+    refuse('まだ使っていない、frontend のコードをすべて測り終えた測定が無い');
+}
+
+# 見た目か文言だけと分かった箇所を除き、候補の並びの先頭から選び直す
+sub repick {
+    my (@look) = @_;
+    my %look = map { $_ => 1 } @look;
+    my @spots = grep { !$look{ $_->{id} } } @{ read_json(work_file('candidates.json'))->{spots} };
+    my $picked = read_json(work_file('picked.json'));
+    $picked->{spots} = [ @spots[0 .. (@spots < LIMIT ? @spots : LIMIT) - 1] ];
+    my $layers = $picked->{counts}{picked};
+    $_ = 0 for values %$layers;
+    $layers->{ $_->{layer} }++ for @{ $picked->{spots} };
+    write_file(work_file('picked.json'), $JSON->encode($picked));
+    return $picked;
+}
+
+sub cmd_look {
+    my ($o) = @_;
+    my $state = read_json(work_file('state.json'));
+    my %old = map { $_->{id} => 1 } @{ read_json(work_file('picked.json'))->{spots} };
+    my @ids = split /,/, $o->{id} // '';
+    die "--id に、選んだ箇所の ID を渡す\n" if !@ids || grep { !$old{$_} } @ids;
+    my %look = map { $_ => 1 } @{ $state->{look} // [] }, @ids;
+    $state->{look} = [ sort keys %look ];
+    write_file(work_file('state.json'), $JSON->encode($state));
+    my $picked = repick(@{ $state->{look} });
+    return out_json({ picked => scalar @{ $picked->{spots} }, added => [ grep { !$old{$_} } map { $_->{id} } @{ $picked->{spots} } ], look => scalar @{ $state->{look} } });
+}
+
 sub cmd_pick {
     my $week = week_of(now());
     my $folder = folder_id();
@@ -300,10 +353,8 @@ sub cmd_pick {
     my ($pr) = prs_this_week();
     refuse("今週のテストを足す PR は、すでに作られている(#$pr->{number})") if $pr;
 
-    my ($run) = @{ gh_json('run', 'list', '--workflow', 'mutation-report.yaml', '--branch', 'main', '--status', 'success',
-        '--limit', '1', '--json', 'databaseId,headSha,createdAt') };
-    refuse('成功した全体の測定が無い') unless $run;
-    refuse('前に使った測定のあとに、成功した全体の測定が無い') if grep { $_->{done} && $_->{run} >= $run->{databaseId} } @records;
+    my ($used) = sort { $b <=> $a } 0, map { $_->{run} } grep { $_->{done} } @records;
+    my $run = download_reports($used);
 
     my $issue = record_issue(1);
     if (!$mine) {
@@ -315,18 +366,18 @@ sub cmd_pick {
     }
 
     my $work = 'frontend/' . WORK;
-    remove_tree($work, { error => \my $left });
-    die "$work を空にできない\n" if @$left;
-    make_path("$work/reports");
-    gh_read('run', 'download', $run->{databaseId}, '--pattern', 'stryker-report-*', '--dir', "$work/reports");
+    # 同じ週に始め直したときは、前に見た目か文言だけと分かった箇所を、もう一度選ばない
+    my $before = -e "$work/state.json" ? read_json("$work/state.json") : {};
+    my @look = ($before->{record}{week} // 0) == $week ? @{ $before->{look} // [] } : ();
+    unlink map { "$work/$_.json" } qw(plan checked result);
     my %handled = map { $_ => 1 } map { @{ $_->{handled} // [] } } @records;
     write_file("$work/request.json", $JSON->encode({
         limit => LIMIT, handled => [ sort keys %handled ], changed => changed_lines($run->{headSha}, epoch($run->{createdAt})),
     }));
     run_node('select.mjs');
-    my $picked = read_json("$work/picked.json");
+    my $picked = repick(@look);
     write_file("$work/state.json", $JSON->encode({
-        issue => $issue, record => { %$mine, run => $run->{databaseId}, commit => $run->{headSha} },
+        look => \@look, issue => $issue, record => { %$mine, run => $run->{databaseId}, commit => $run->{headSha} },
     }));
     return out_json({ picked => scalar @{ $picked->{spots} }, counts => $picked->{counts}, file => "$work/picked.json", run => $run->{databaseId} });
 }
@@ -372,6 +423,7 @@ sub plan_errors {
     my %kinds;
     $kinds{ $_->{id} // '?' }{ $_->{kind} // '' } = 1 for ref $plan->{rows} eq 'ARRAY' ? @{ $plan->{rows} } : ();
     push @bad, map { "$_: held のある箇所は、すべての書き換えを held にする" } grep { $kinds{$_}{held} && keys %{ $kinds{$_} } > 1 } sort keys %kinds;
+    push @bad, map { "$_: 見た目か文言だけの箇所は、look で次の候補に替える" } grep { $kinds{$_}{look} && keys %{ $kinds{$_} } == 1 } sort keys %kinds;
     return @bad, map { "$_: 結果が無い" } sort keys %open;
 }
 
@@ -450,10 +502,11 @@ sub cmd_publish {
     my $r = $state->{record};
     my ($spots, $rows) = checked();
     my %counts = map { $_ => 0 } keys %KINDS;
-    my @handled;
+    my @handled = @{ $state->{look} // [] };
+    $counts{look} = @handled;
     for my $s (@$spots) {
         my %k = map { $_->{kind} => 1 } @{ $rows->{ $s->{id} } };
-        my ($kind) = grep { $k{$_} } qw(test bug same look);
+        my ($kind) = grep { $k{$_} } qw(test bug same);
         $counts{$kind}++ if $kind;
         push @handled, $s->{id} unless $k{held};
     }

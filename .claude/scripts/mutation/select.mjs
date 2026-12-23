@@ -143,6 +143,37 @@ const valuesOf = (source, start) =>
         return { from, to: valueEnd(source, from) };
     });
 
+// 見た目の指定の中でだけ使う変数と関数の、値の範囲(枠の色を選ぶ関数など)。
+// slotProps と MenuProps の中には、押したときの動きなども書けるので、そこで使う名前は当てはめない
+function onlyForStyle(source, styleValues) {
+    const mixed = /\b(?:slotProps|MenuProps)\b[^;]*$/;
+    const ranges = styleValues.filter((r) => !mixed.test(source.slice(source.lastIndexOf('\n', r.from) + 1, r.from)));
+    const left = [...source.matchAll(/(?<!\bexport\s+)\bconst\s+(\w+)\s*(?::[^=;]+)?=(?!>)/g)].map((m) => {
+        const from = m.index + m[0].length;
+        return { name: m[1], at: m.index + m[0].indexOf(m[1], 5), from, to: valueEnd(source, from) };
+    });
+    const found = [];
+    const isStyleUse = (at) => {
+        const text = source.slice(Math.max(0, at - 200), at);
+        const match = text.match(STYLE_BEFORE);
+        return ranges.some((r) => r.from <= at && at < r.to) || (match !== null && !mixed.test(match[0]));
+    };
+    // 見た目だけの値の中で使う名前も見た目だけになるので、増えなくなるまで繰り返す
+    for (let i = 0; i < left.length; i += 1) {
+        const d = left[i];
+        const uses = [...source.matchAll(new RegExp(`(?<![\\w$.])${d.name}(?![\\w$])`, 'g'))]
+            .map((m) => m.index)
+            .filter((at) => at !== d.at);
+        if (uses.length > 0 && uses.every(isStyleUse)) {
+            found.push(d);
+            ranges.push(d);
+            left.splice(i, 1);
+            i = -1;
+        }
+    }
+    return found;
+}
+
 // 測ったときのファイルの位置を、今のファイルの位置に直す量。直せなければ undefined
 function shiftOf(old, current, m) {
     if (old === current) {
@@ -164,6 +195,7 @@ function spotsOf(file, report, current) {
     const leaves = (original, parts) => original.replace(parts, '') !== '';
     const within = (m, ranges) => ranges.some((r) => r.from <= m.from && m.to <= r.to);
     const styleValues = valuesOf(source, STYLE_VALUES);
+    styleValues.push(...onlyForStyle(source, styleValues));
     const textValues = valuesOf(source, TEXT_VALUES);
     const isStyle = (m) => {
         const original = source.slice(m.from, m.to);
@@ -265,6 +297,8 @@ rest.sort(
 );
 const picked = rest.slice(0, request.limit);
 const tally = (spots) => Object.fromEntries(LAYERS.map((l) => [l, spots.filter((s) => s.layer === l).length]));
+// 見た目か文言だけと分かった箇所の代わりを、mutation-tests.pl の look が、この並びから選ぶ
+writeFileSync(join(dir, 'candidates.json'), JSON.stringify({ spots: rest }));
 writeFileSync(
     join(dir, 'picked.json'),
     JSON.stringify({ spots: picked, counts: { candidates: tally(rest), picked: tally(picked), moved } }),

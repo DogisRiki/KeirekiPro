@@ -37,6 +37,7 @@ new_case() {
     fake_gh >"$WORK/$RAN/bin/gh"
     fake_vitest >"$REPO/frontend/node_modules/.bin/vitest"
     chmod +x "$WORK/$RAN/bin/gh" "$REPO/frontend/node_modules/.bin/vitest"
+    shards 1
     PATH="$WORK/$RAN/bin:$ORIG_PATH"
     cd "$REPO" || exit 1
     git -c init.defaultBranch=main init -q .
@@ -44,6 +45,9 @@ new_case() {
     # 2026-12-26 は土曜。測定は 00:10、テスト足しは翌日の日曜に始まる
     export KP_MUTATION_TEST_NOW=2026-12-27T01:00:00Z
 }
+
+# 使い方: shards <全体の測定の組の数>
+shards() { mkdir -p "$REPO/.github/workflows" && printf "env:\n  STRYKER_SHARDS: '%s'\n" "$1" >"$REPO/.github/workflows/mutation-report.yaml"; }
 
 fake_gh() {
     cat <<'EOF'
@@ -55,13 +59,20 @@ const args = process.argv.slice(2);
 const read = (n) => fs.readFileSync(path.join(dir, n), "utf8");
 const all = args.join(" ");
 const comments = () => JSON.parse(read("comments"));
+// 実行ごとの成果物。artifacts-<実行の番号> が無ければ、artifacts を使う
+const artifacts = (run) => [path.join(dir, "artifacts-" + run), path.join(dir, "artifacts")].find((d) => fs.existsSync(d));
 const after = (flag) => args[args.indexOf(flag) + 1];
 if (/^api --paginate \S+\/comments\?/.test(all)) console.log(read("comments"));
+else if (/^api --paginate \S+\/artifacts\?/.test(all)) console.log(JSON.stringify(fs.readdirSync(artifacts(all.match(/runs\/(\d+)/)[1]))));
 else if (all.startsWith("api --paginate ")) console.log(read("issues"));
 else if (all.startsWith("pr list ")) console.log(read("prs"));
 else if (all.startsWith("pr view ")) console.log(read("pr"));
-else if (all.startsWith("run list ")) console.log(read("runs"));
-else if (all.startsWith("run download ")) fs.cpSync(path.join(dir, "artifacts"), after("--dir"), { recursive: true });
+else if (all.startsWith("run list ")) console.log(JSON.stringify(JSON.parse(read("runs")).filter((r) => after("--status") === "completed" || r.conclusion === after("--status"))));
+else if (all.startsWith("run download ")) {
+    const names = fs.readdirSync(artifacts(args[2])).filter((n) => n.startsWith(after("--pattern").replace("*", "")));
+    if (!names.length) { console.error("no artifact matches any of the names or patterns provided"); process.exit(1); }
+    names.forEach((n) => fs.cpSync(path.join(artifacts(args[2]), n), path.join(after("--dir"), n), { recursive: true }));
+}
 else if (args[0] === "api") {
     const body = fs.readFileSync(after("-F").replace("body=@", ""), "utf8");
     let list = comments();
@@ -241,6 +252,84 @@ EOF
     expect_eq "同じ行の書き換えは1つの箇所にまとめる" "$(picked 'd.spots.find((s) => s.line === 11).mutants.length')" 2
 fi
 
+if want "見た目の指定にだけ使う変数と関数を選ばない"; then
+    put src/Card.tsx <<'EOF'
+const getBorder = ({ over }) => { if (over || failed) return "red"; return "blue"; };
+const last = index === total - 1;
+const gapSize = last ? 0 : 2;
+const both = kind === "wide";
+const handle = () => { save(1); };
+export const shared = !open;
+<Box sx={{ border: getBorder(state), mb: gapSize, p: shared ? 1 : 2 }} />;
+<Paper elevation={both ? 1 : 2}>{both && <Close />}</Paper>;
+<Input slotProps={{ input: { onBlur: handle } }} />;
+EOF
+    commit 2026-12-01T00:00:00Z
+    report 1 <<'EOF'
+src/Card.tsx|LogicalOperator|over || failed|over && failed
+src/Card.tsx|EqualityOperator|index === total - 1|index !== total - 1
+src/Card.tsx|ConditionalExpression|last ? 0 : 2|0
+src/Card.tsx|EqualityOperator|kind === "wide"|kind !== "wide"
+src/Card.tsx|CallExpression|save(1);|;
+src/Card.tsx|BooleanLiteral|!open|open
+EOF
+    measured 5
+    run pick
+    expect_eq "見た目のほかにも使う名前、押したときなどの動き、ほかのファイルから使える名前は残す" "$(places)" "src/Card.tsx:4 src/Card.tsx:5 src/Card.tsx:6"
+fi
+
+if want "見た目か文言だけと分かった箇所を替える"; then
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22; do echo "export const v$i = !w$i;"; done | put src/many.ts
+    commit 2026-12-01T00:00:00Z
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22; do echo "src/many.ts|BooleanLiteral|!w$i;|w$i;"; done | report 1
+    measured 5
+    run pick
+    ID1=$(picked 'd.spots[0].id')
+    ID2=$(picked 'd.spots[1].id')
+    echo "{\"rows\":[{\"id\":\"$ID1\",\"mutant\":1,\"kind\":\"look\",\"reason\":\"x\"}]}" >"$W/plan.json"
+    run check
+    has "見た目だけの箇所を残したまま進めない" "$ID1: 見た目か文言だけの箇所は、look で次の候補に替える" "$ERR"
+    run look --id "$ID1"
+    expect_eq "次の候補を足す" "$RC $(picked 'd.spots.length + " " + d.spots[0].line + " " + d.spots.at(-1).line')" "0 20 2 21"
+    expect_eq "足した箇所を示す" "$(js 'd.added.length + " " + d.look' <<<"$OUT")" "1 1"
+    run look --id "$ID1"
+    expect_eq "選んでいない箇所は受け付けない" "$RC" 1
+    run pick
+    expect_eq "同じ週に始め直しても、選び直さない" "$(picked 'd.spots[0].line + " " + d.spots.at(-1).line')" "2 21"
+    run look --id "$ID2,$(picked 'd.spots[1].id')"
+    expect_eq "候補が足りなければ、ある分だけにする" "$(picked 'd.spots.length + " " + d.counts.picked.rest')" "19 19"
+    node -e 'const d=JSON.parse(fs.readFileSync(process.argv[1]));console.log(JSON.stringify({rows:d.spots.map((s)=>({id:s.id,mutant:1,kind:"same",reason:"x"}))}))' "$W/picked.json" >"$W/plan.json"
+    run check
+    run publish
+    expect_eq "替えた数を記録する" "$RC $(record 'd.counts.look + " " + d.counts.same')" "0 3 19"
+    expect_eq "次の週に選び直さない" "$(record "d.handled.includes('$ID1') && d.handled.length")" 22
+fi
+
+if want "使える測定を選ぶ"; then
+    printf 'export const a = !x;\n' | put src/a.ts
+    commit 2026-12-01T00:00:00Z
+    shards 2
+    echo 'src/a.ts|BooleanLiteral|!x|x' | report 1
+    mkdir -p "$GH/artifacts/stryker-report-2"
+    cp -r "$GH/artifacts/stryker-report-1/mutation" "$GH/artifacts/stryker-report-2/"
+    sha=$(git rev-parse HEAD)
+    runs() { node -e 'const [sha, ...ids] = process.argv.slice(1); console.log(JSON.stringify(ids.map((i) => ({ databaseId: +i, headSha: sha, createdAt: "2026-12-26T00:10:00Z", conclusion: "failure" }))))' "$sha" "$@" >"$GH/runs"; }
+    runs 7
+    run pick
+    expect_eq "backend だけを測れずに失敗した実行の結果も使う" "$RC $(js 'd.run' <<<"$OUT")" "0 7"
+    mkdir -p "$GH/artifacts-8/stryker-report-1/mutation" "$GH/artifacts-9"
+    cp -r "$GH/artifacts/stryker-report-1" "$GH/artifacts-9/"
+    cp "$GH/artifacts/stryker-report-1/mutation/mutation.json" "$GH/artifacts-8/stryker-report-1/mutation/"
+    mkdir -p "$GH/artifacts-8/stryker-report-2" "$GH/artifacts-10/gremlins-report"
+    runs 10 9 8 7
+    run pick
+    expect_eq "結果の欠けた組がある実行は使わない" "$RC $(js 'd.run' <<<"$OUT")" "0 7"
+    printf '[]' >"$GH/comments"
+    past $((WEEK - 1)) '{"done":true,"run":7}'
+    run pick
+    expect_eq "使った測定より古いものへ戻らない" "$RC" 2
+fi
+
 if want "選ぶ順と数の上限"; then
     for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21; do echo "export const v$i = !w$i;"; done | put src/lib/many.ts
     printf 'export const old = !p;\nexport const s = "";\n' | put src/hooks/mix.ts
@@ -348,7 +437,7 @@ if want "週に1回だけ進める"; then
     printf '[]' >"$GH/runs"
     printf '%s' "$saved" >"$GH/comments"
     run pick
-    expect_eq "成功した測定が無ければ進めない" "$RC" 2
+    expect_eq "測定が無ければ進めない" "$RC" 2
 
     KP_MUTATION_TEST_NOW=2027-01-02T00:00:00Z
     measured 6
