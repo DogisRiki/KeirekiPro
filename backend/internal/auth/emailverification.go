@@ -212,9 +212,7 @@ func (s *Service) sendCountedEmailVerification(ctx context.Context, email string
 	return nil
 }
 
-// sendPendingEmailVerification は、利用者 subjectID の設定待ちのメールアドレス email へ、目的 PENDING_EMAIL の確認のメールを送る。
-// ほかの利用者がメールアドレスに使っていれば、代わりに、設定できないことを知らせるメールを送り、今のリンクの記録を消す。
-// 送信数の数え方と返す値はどちらも同じにし、使われているかどうかを、設定した利用者に見分けさせない。
+// 送信数の数え方と返す値は、email をほかの利用者が使っているかによらず同じにし、使われているかどうかを、設定した利用者に見分けさせない。
 func (s *Service) sendPendingEmailVerification(ctx context.Context, q *sqlcgen.Queries, email string, subjectID uuid.UUID) (refusal string, err error) {
 	inUse, err := emailUsedByOther(ctx, q, email, subjectID)
 	if err != nil {
@@ -231,7 +229,6 @@ func (s *Service) sendPendingEmailVerification(ctx context.Context, q *sqlcgen.Q
 	})
 }
 
-// emailUsedByOther は、subjectID のほかの利用者が email をメールアドレスに使っているかを返す。
 // loadAccountByEmail は、2段階認証と管理者の決まりに反する利用者を誤りにする。その誤りを返すと、メールアドレスが使われて
 // いることが伝わり、設定待ちの利用者が Google か GitHub でログインできなくなるので、ここでは使わない。
 func emailUsedByOther(ctx context.Context, q *sqlcgen.Queries, email string, subjectID uuid.UUID) (bool, error) {

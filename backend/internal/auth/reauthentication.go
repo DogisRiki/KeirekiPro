@@ -208,9 +208,7 @@ func (s *Service) ReauthenticateWithPassword(ctx context.Context, userID uuid.UU
 	return ReauthenticationResult{Reauthentication: value}, err
 }
 
-// checkPasswordCounted は、利用者 userID のパスワード password を hash と照らす。hash には値が要る。
-//
-// 誤りの回数は、照らす前に増やし、合えば戻す。上限に達すると、正しいパスワードでも照らさずに locked を真にして返す。
+// hash には値が要る。上限に達すると、正しいパスワードでも照らさずに locked を真にして返す。
 // ログインの状態を盗んだ人が、パスワードを総当たりで探すことを防ぐ。回数は、本人の確かめ直しとパスワードの変更で合わせて数える。
 func (s *Service) checkPasswordCounted(ctx context.Context, userID uuid.UUID, password string, hash pgtype.Text) (match, locked bool, err error) {
 	// パスワードを再設定すると0から数え直すように、キーにハッシュの照合用の値を入れる。

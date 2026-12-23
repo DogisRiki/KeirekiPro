@@ -15,7 +15,6 @@ func validateNowPhrase(nowPassword string) *auth.Error {
 	return f.Result()
 }
 
-// 1つの項目の文言は、認証のパッケージと同じく、入力必須、長さの下限、バイト数の上限、形の順に並べる。
 func validateNewPhrase(newPassword string) *auth.Error {
 	f := auth.FieldErrors{}
 	checkPhrase(f, "newPassword", newPassword, MessageNewPhraseRequired, MessageNewPhraseLength, MessageNewPhrasePattern)
