@@ -232,19 +232,38 @@ sub system_time {
 
 # extract/<記録の鍵>.jsonl の行を記録の鍵ごとに、marks.jsonl と extract/desktop.jsonl の行を1つの並びに読む。
 # 読めない行は飛ばす。裏で動かした仕事が終わった時刻の行(job_end)は、会話が動いていた区間の端にならないので、
-# ほかの行と分けて、記録の鍵と仕事の識別子ごとに、最初の時刻だけを $ctx->{job_ends} に置く
+# ほかの行と分けて、記録の鍵と仕事の識別子ごとに、最初の時刻だけを $ctx->{job_ends} に置く。
+# 外の作業フォルダの行(gate)と、どちらの作業フォルダで作業したかの行(place)も、会話が動いた時点ではないので、
+# 分けて $ctx->{gates} と $ctx->{places} に置く。
+# $ctx->{gate_from} は、外の作業フォルダを開く直前に、会話の作業フォルダが取り出していたブランチである
 sub load_records {
     my ($ctx) = @_;
     my $dir = "$ctx->{state}/extract";
-    my (%rec, %job_ends);
+    my (%rec, %job_ends, %gates, %gate_from, %places);
     if (opendir(my $dh, $dir)) {
         my @keys = sort map { /\A([A-Za-z0-9_.-]+)\.jsonl\z/ && $1 ne 'desktop' ? $1 : () } readdir $dh;
         closedir $dh;
         for my $key (@keys) {
-            my @rows;
+            my (@rows, $branch, $last);
             for my $r (@{ read_jsonl("$dir/$key.jsonl") }) {
-                if (($r->{k} // '') ne 'job_end') {
+                my $k = $r->{k} // '';
+                if ($k eq 'gate') {
+                    my ($name, $at, $t) = (@$r{qw(name at)}, row_ts($r));
+                    next unless defined $t;
+                    my $id = defined $name && !ref $name && is_num($at) ? "$at $name" : undef;
+                    push @{ $gates{$key} }, { ts => $t, name => $name, id => $id };
+                    # 開いたあとに別の作業フォルダへ移った会話では、直前の行のブランチが、開いた作業フォルダのものでない
+                    $gate_from{$id}{$branch} = 1 if defined $id && defined $branch && defined $last && $last < $at;
+                    next;
+                }
+                if ($k eq 'place') {
+                    push @{ $places{$key} }, { ts => row_ts($r), at => $r->{at} } if defined row_ts($r) && defined $r->{at} && !ref $r->{at};
+                    next;
+                }
+                if ($k ne 'job_end') {
                     push @rows, $r;
+                    $branch = $r->{name} if $k eq 'branch' && defined $r->{name} && !ref $r->{name};
+                    $last = row_ts($r) // $last;
                     next;
                 }
                 my ($job, $t) = ($r->{job}, row_ts($r));
@@ -257,6 +276,7 @@ sub load_records {
     relabel_host_resumes($_) for values %rec;
     $ctx->{rec} = \%rec;
     $ctx->{job_ends} = \%job_ends;
+    @$ctx{qw(gates gate_from places)} = (\%gates, \%gate_from, \%places);
     $ctx->{marks} = read_jsonl("$ctx->{state}/marks.jsonl");
     $ctx->{desktop} = read_jsonl("$dir/desktop.jsonl");
     # 道具の呼び出しの識別子ごとの、道具の実行時間(ミリ秒)。同じ識別子が2行あれば後の行を使う。
@@ -346,7 +366,8 @@ sub assign_rows {
             push @rows, $r;
             $in{ Scalar::Util::refaddr($r) } = 1;
             $first = $t if !defined $first || $t < $first;
-            $first_branch = $t if defined $branch && $ctx->{branches}{$branch} && (!defined $first_branch || $t < $first_branch);
+            my $by_branch = branch_issue($ctx, $key, $t, $branch);
+            $first_branch = $t if defined $by_branch && $by_branch == $n && (!defined $first_branch || $t < $first_branch);
         }
         next unless @rows;
         $irec{$key} = [ @meta, @rows ];
@@ -497,8 +518,10 @@ sub link_spawned {
 
 # 会話 $key の時刻 $t の行(そのときのブランチ $b)の Issue。どの Issue にも入れない行は undef。
 # 次の順で決める。補助役の会話は、親の会話の区切りと、別に起こしたセッションの出来事を使う
-# - /request の段階の印のあとから次の受け持ちまでの行は、Issue に入れない
+# - /request の段階の印のあとから次の受け持ちまでの行は、Issue に入れない。ただし、/request のあとに会話が
+#   ブランチを移ったか外の作業フォルダを開いたときは、受け持ちの出来事が無い Issue のブランチの行だけを、その Issue に入れる
 # - 行のブランチが Issue のブランチで、行の時刻が開始の時刻から終了の時刻までにあるとき、その Issue。
+#   外の作業フォルダを開いている間は、先に外の作業フォルダのブランチで見る。
 #   2つ以上の Issue に当たれば、開始の時刻が最も遅い Issue
 # - 行の会話が、その時刻にある Issue の区切りの中にあり、行の時刻が終了の時刻より前のとき、その Issue
 # - 別に起こしたセッションの会話は、親の会話の、セッションを起こした出来事と同じ Issue
@@ -506,20 +529,85 @@ sub issue_at {
     my ($ctx, $key, $t, $b, $depth) = @_;
     my $host = parent_key($key) // $key;
     my $seg = seg_at($ctx, $host, $t);
-    return undef if $seg && !defined $seg->{issue};
-    if (defined $b) {
-        my $best;
-        for my $c (@{ $ctx->{by_branch}{$b} || [] }) {
-            next unless $c->[1] <= $t && $t <= $c->[2];
-            $best = $c if !$best || $c->[1] > $best->[1];
-        }
-        return $best->[0] if $best;
+    my $by_branch = branch_issue($ctx, $key, $t, $b);
+    if ($seg && !defined $seg->{issue}) {
+        return undef if !defined $by_branch || defined $ctx->{starts}{$by_branch};
+        return moved_between($ctx, $host, $seg->{start}, $t) ? $by_branch : undef;
     }
+    return $by_branch if defined $by_branch;
     return $t < end_of($ctx, $seg->{issue}) ? $seg->{issue} : undef if $seg;
     my $sp = $ctx->{spawned}{$host};
     return undef unless $sp && $depth < 3;
     my $i = issue_at($ctx, $sp->{key}, $sp->{ts}, $sp->{branch}, $depth + 1);
     return defined $i && $t < end_of($ctx, $i) ? $i : undef;
+}
+
+# 会話 $key が、時刻 $from のあと $t までに、ブランチを移ったか外の作業フォルダを開いたか
+sub moved_between {
+    my ($ctx, $key, $from, $t) = @_;
+    my $moves = $ctx->{moves}{$key} ||= [
+        map({ row_ts($_) // () } grep { ($_->{k} // '') eq 'branch' } @{ $ctx->{rec}{$key} || [] }),
+        map({ $_->{ts} } grep { defined $_->{id} } @{ $ctx->{gates}{$key} || [] }),
+    ];
+    return scalar grep { $_ > $from && $_ <= $t } @$moves;
+}
+
+# 会話 $key の時刻 $t の行(そのときのブランチ $b)の、ブランチで決まる Issue。無ければ undef。
+# 外の作業フォルダを開いている間は、外の作業フォルダのブランチを、会話の作業フォルダのブランチより先に見る
+sub branch_issue {
+    my ($ctx, $key, $t, $b) = @_;
+    return undef unless defined $b;
+    for my $name (grep { defined } gate_branch($ctx, $key, $t, $b), $b) {
+        my $best;
+        for my $c (@{ $ctx->{by_branch}{$name} || [] }) {
+            next unless $c->[1] <= $t && $t <= $c->[2];
+            $best = $c if !$best || $c->[1] > $best->[1];
+        }
+        return $best->[0] if $best;
+    }
+    return undef;
+}
+
+# 会話 $key の時刻 $t の行で、作業をしている外の作業フォルダのブランチ。無ければ undef。
+# 会話の作業フォルダのブランチ $b が、開く直前のブランチから変わっていれば、外の作業フォルダでの作業は終わったとみなす。
+# 変わっていなくても、会話の作業フォルダでの作業に戻っている間は undef にする
+sub gate_branch {
+    my ($ctx, $key, $t, $b) = @_;
+    my ($g) = grep { $_->{ts} <= $t } reverse @{ $ctx->{gates}{$key} || [] };
+    return undef unless $g && defined $g->{id} && $ctx->{gate_from}{ $g->{id} }{$b};
+    # 補助役は、自分の作業の印が出るまで、親の会話と同じ作業フォルダで作業しているとみなす
+    for my $k (grep { defined } $key, parent_key($key)) {
+        my ($s) = grep { $_->[0] <= $t } reverse @{ $ctx->{switches}{$k} ||= work_switches($ctx, $k) };
+        return $s->[1] eq 'session' ? undef : $g->{name} if $s;
+    }
+    return $g->{name};
+}
+
+# 会話 $key の作業の場所が移った時刻と、移った先(gate は外の作業フォルダ、session は会話の作業フォルダ)の組を、時刻の順に返す。
+# 移った先で最初に書く前にも、読んで考える時間がある。そのため、移った時刻は、前の場所での最後の作業のあとに
+# 会話の番が始まっていれば、その番の始まりにする
+sub work_switches {
+    my ($ctx, $key) = @_;
+    my @gates = @{ $ctx->{gates}{$key} || [] };
+    # 補助役の最初の gate の行は、起動する前から開いていたことを表す
+    shift @gates if defined parent_key($key);
+    my @ev = sort { $a->[0] <=> $b->[0] || $a->[1] <=> $b->[1] } (
+        map({ [ row_ts($_), 0 ] } grep { ($_->{k} // '') eq 'turn' && defined row_ts($_) } @{ $ctx->{rec}{$key} || [] }),
+        map({ [ $_->{ts}, 1, 'gate' ] } @gates),
+        map({ [ $_->{ts}, 2, $_->{at} ] } @{ $ctx->{places}{$key} || [] }),
+    );
+    my (@out, $turn);
+    my ($at, $seen) = ('', -FAR);
+    for my $e (@ev) {
+        my ($t, $kind, $to) = @$e;
+        if (!$kind) {
+            $turn = $t;
+            next;
+        }
+        push @out, [ $kind == 2 && defined $turn && $turn > $seen ? $turn : $t, $to ] if $to ne $at || $kind == 1;
+        ($at, $seen) = ($to, $t);
+    }
+    return \@out;
 }
 
 # 会話 $key の、時刻 $t を含む区切り。無ければ undef
