@@ -70,7 +70,8 @@
           "files": [
             ".github/actions/frontend-setup/action.yml",
             ".github/workflows/frontend-vuln-fix.yaml",
-            ".github/workflows/claude-auto-fix-target.yaml"
+            ".github/workflows/claude-auto-fix-target.yaml",
+            ".github/workflows/weekly-mutation-tests.yaml"
           ],
           "pattern": "(?m)^[ \\t]*node-version:[ \\t]*['\"]?(?<version>[0-9][0-9.]*)"
         }
