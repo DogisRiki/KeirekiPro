@@ -7,7 +7,7 @@
 # .github/audit/required-checks.json を使う。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=once_ready)。
-# 名前は args wait_running wait_workflow once_ready gated with_gated missing unreadable rerun_failed gated_job
+# 名前は args wait_running wait_workflow once_ready gated with_gated missing unreadable rerun_failed gated_job gated_rerun
 # timed_out needs_failed two_calls_needs two_jobs refused head_moved new_head forbidden。
 # forbidden は、すべての場合の呼び出しの記録を読むので、forbidden を選ぶとすべての場合を流す。
 # 偽の git も PATH の先頭に置き、呼ばれた引数を FAKE_LOG に書く。
@@ -420,6 +420,27 @@ if want gated_job; then
     expect_eq "承認を待つ検査が赤の実行でも rerun を返す" "$(field 1 .action)" rerun
     expect_eq "最新の回のジョブの ID で、ジョブ1つだけの動かし直しを呼ぶ" "$(writes)" "actions/jobs/1005/rerun"
     has_note "承認を待つ検査を notes に書く" 1 "escape-hatch は承認を待つ検査なので、動かし直さない"
+    check_lines
+fi
+
+if want gated_rerun; then
+    echo "== gated_rerun"
+    reset
+    # checks-ran の実行の ID を小さくし、頼む順番が ID の順番で決まらないことを見る
+    stuck 1 "$SHA1" checks-ran detect-changes gate-weakening
+    checkrun "$SHA1" checks-ran completed failure 2026-12-01T00:00:00Z 1 100 1000
+    checkrun "$SHA1" gate-weakening completed failure 2026-12-01T00:00:00Z 2 100 1001
+    checkrun "$SHA1" detect-changes completed failure 2026-12-01T00:00:00Z 3 200 2000
+    pull 1 "$SHA1"
+    run 100 "$SHA1" completed 1
+    run 200 "$SHA1" completed 1
+    job 100 1000 checks-ran failure
+    job 100 1001 gate-weakening failure
+    job 200 2000 detect-changes failure
+    run_rerun
+    expect_eq "checks-ran は承認を待つ検査でも、ほかの検査のあとに動かし直す" "$(writes)" \
+        "actions/runs/200/rerun-failed-jobs,actions/jobs/1000/rerun"
+    has_note "gate-weakening は動かし直さない" 1 "gate-weakening は承認を待つ検査なので、動かし直さない"
     check_lines
 fi
 

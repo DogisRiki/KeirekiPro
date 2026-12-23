@@ -252,6 +252,10 @@ export CAF_UNFIXABLE_CHECKS='["dependency-review","vuln-review"]'
 #   ジョブを1つ動かし直すと、GitHub はそのジョブに needs で頼るジョブもすべて動かし直す。
 #   この2つの検査には、承認を待つ検査 dependency-cooldown が needs で頼っている
 export CAF_RERUN_WITH_GATED='["dependency-graph-generate","dependency-graph-submit"]'
+# CAF_RERUN_GATED: 承認を待つ検査のうち、動かし直しを頼む検査の名前の配列。
+#   checks-ran は、先に動く検査が一時の不調で落ちて後の検査が飛ばされたときにも赤になる。落ちた検査を
+#   動かし直して通っても、checks-ran を動かし直さなければ、赤のまま残る
+export CAF_RERUN_GATED='["checks-ran"]'
 # CAF_RERUN_NEEDS: 必須の検査の名前ごとに、その検査のジョブが needs と if: always() で頼って結論を読む、
 #   期待一覧に無いジョブの名前の配列を持つオブジェクト。analyze は言語ごとに分かれるので、
 #   最新の回のジョブの一覧では、名前が「analyze (」で始まる

@@ -21,6 +21,8 @@
 #   成功していて、手順もすべて成功している検査がある  → 動いた
 #   まだ終わっていない検査があるか、検査がまだ無い    → 待つ
 #   失敗か取り消しで終わった検査がある                → 動いた。その検査自身がマージを止める
+#   飛ばされた検査だけがあり、そのワークフローの実行が終わっていない → 待つ。落ちたジョブの動かし直しの間は、
+#                                                       前の回の飛ばされた結果が残っているためである
 #   どれでもない(飛ばされた検査だけがある、など)     → 動いていない
 #
 # 問い合わせの間隔は、最初の5分は20秒、そのあとは60秒。GITHUB_TOKEN で呼べる回数の上限は、
@@ -70,9 +72,19 @@ read_steps() {
     done
 }
 
+# 終わっていない実行のワークフローの名前を running に入れる。飛ばされた検査があるときだけ読む
+running='[]'
+read_running() {
+    running='[]'
+    jq -e --argjson expected "$expected" '($expected | map(.context)) as $names
+        | any(.[]; .conclusion == "skipped" and (.name as $n | $names | index($n)))' <<<"$runs" >/dev/null || return 0
+    running=$(gh api "repos/${repo}/actions/runs?head_sha=${head}&per_page=100" --paginate --slurp |
+        jq -c '[.[].workflow_runs[] | select(.status != "completed") | .name] | unique')
+}
+
 # 検査ごとに「結果<TAB>検査の名前<TAB>理由」を1行ずつ出す。結果は ran、wait、failed、skipped のどれか
 judge() {
-    jq -r --argjson expected "$expected" --argjson jobs "$jobs" '
+    jq -r --argjson expected "$expected" --argjson jobs "$jobs" --argjson running "$running" '
         . as $runs | $expected[] | . as $e
         | [$runs[] | select(.name == $e.context)
             | select(.conclusion != "success" or $jobs["\(.id)"].workflow == $e.workflow)] as $mine
@@ -81,6 +93,7 @@ judge() {
           elif ($mine | length) == 0 then ["wait", $e.context, "まだ始まっていません"]
           elif any($mine[]; .status != "completed") then ["wait", $e.context, "まだ終わっていません"]
           elif any($mine[]; .conclusion | IN("success", "skipped", "neutral") | not) then ["failed", $e.context, ""]
+          elif ($running | index($e.workflow)) then ["wait", $e.context, "飛ばされていますが、ワークフローがまだ動いています"]
           elif ($missing | length) > 0 then ["skipped", $e.context, "動いていない手順があります: " + ($missing[0] | join("、"))]
           else ["skipped", $e.context, "検査が飛ばされています"] end
         | @tsv' <<<"$runs"
@@ -89,7 +102,7 @@ judge() {
 while :; do
     if runs=$(gh api "repos/${repo}/commits/${head}/check-runs?per_page=100" --paginate --slurp |
         jq -c '[.[].check_runs[] | select(.app.slug == "github-actions") | {id, name, status, conclusion}]') &&
-        read_steps && result=$(judge); then
+        read_steps && read_running && result=$(judge); then
         grep -q '^wait' <<<"$result" || break
         waiting=$(grep '^wait' <<<"$result" | cut -f2,3 | tr '\t\n' ' /')
     else

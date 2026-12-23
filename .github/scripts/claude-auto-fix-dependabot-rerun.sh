@@ -24,14 +24,16 @@
 #
 # PR ごとに、次の順で判定する。
 #   1. 赤の検査から、期待一覧の承認を待つ検査(approval_gated が true)を名前で除き、動かし直す検査を決める。
-#      dependency-review は除かない。dependency-cooldown は承認を待つ検査なので除く
+#      dependency-review は除かない。dependency-cooldown は承認を待つ検査なので除く。
+#      承認を待つ検査でも、名前が CAF_RERUN_GATED に載る検査は除かない
 #   2. 期待一覧に載る名前の検査の記録のどれかか、名前が CAF_CHECK_WORKFLOWS に載るこのリポジトリの実行の
 #      どれかが終わっていなければ、wait にする。実行も読むのは、同時実行の組で待っていて、まだ検査の記録を
 #      作っていない実行を数えるためである
 #   3. 動かし直す検査ごとに、開始時刻と id が最も新しい検査の記録の details_url から実行の ID を読む。
 #      その実行の同じ名前の検査の記録が2つ以上の違う開始時刻を持てば、一度動かし直されたと数える
 #   4. 一度動かし直されていない検査のうち、名前が CAF_RERUN_WITH_GATED に載る検査は、動かし直せない
-#   5. 残った検査を実行ごとにまとめて動かし直す。頼む前に PR の head のコミットを読み直し、変わっていれば
+#   5. 残った検査を実行ごとにまとめて動かし直す。CAF_RERUN_GATED の検査はほかの検査の終わりを待つので、
+#      その実行を最後に頼む。頼む前に PR の head のコミットを読み直し、変わっていれば
 #      head-moved にする。実行の head_sha が PR の head のコミットと違う実行は、動かし直さない。
 #      最新の回の赤のジョブ(結論が success でも skipped でもないジョブ)が、すべて、動かし直す検査のジョブか
 #      その検査が結論を読むジョブ(CAF_RERUN_NEEDS)で、結論がすべて failure か cancelled なら、
@@ -71,13 +73,13 @@ jq -e '(.checks | type) == "array" and all(.checks[]; (.context | type) == "stri
 jq -e 'type == "array" and all(.[]; (.number | type) == "number" and (.sha | type) == "string"
         and (.sha | test("^[0-9a-f]{40}$")) and (.red | type) == "array" and all(.red[]; (.name | type) == "string"))' \
     "$STUCK" >/dev/null 2>&1 || usage "止まった PR の一覧を読めません: ${STUCK}"
-for c in CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED; do
+for c in CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED CAF_RERUN_GATED; do
     jq -e 'type == "array" and all(.[]; type == "string")' <<<"${!c:-}" >/dev/null 2>&1 ||
         usage "lib-claude-auto-fix.sh の ${c} の形が違います"
 done
 
-# 期待一覧の承認を待つ検査の名前と、期待一覧に載るすべての名前
-GATED=$(jq -c '[.checks[] | select(.approval_gated == true) | .context]' "$REQUIRED")
+# 期待一覧の承認を待つ検査のうち動かし直さない検査の名前と、期待一覧に載るすべての名前
+GATED=$(jq -c --argjson ok "$CAF_RERUN_GATED" '[.checks[] | select(.approval_gated == true) | .context] - $ok' "$REQUIRED")
 LISTED=$(jq -c '[.checks[].context]' "$REQUIRED")
 
 TMP=$(mktemp -d) || usage "一時のフォルダを作れません"
@@ -182,7 +184,8 @@ judge_pr() {
             emit "$number" "$sha" error "$notes"
             return 1
         fi
-    done < <(jq -r 'map(.run) | unique | .[]' <<<"$remaining")
+    done < <(jq -r --argjson last "$CAF_RERUN_GATED" \
+        'group_by(.run) | sort_by(any(.[]; .name | IN($last[]))) | .[][0].run' <<<"$remaining")
 
     if [ "$requested" -eq 1 ]; then
         emit "$number" "$sha" rerun "$notes"

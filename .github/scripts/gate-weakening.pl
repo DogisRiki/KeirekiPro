@@ -6,7 +6,7 @@
 #
 # 出力: 見つけた変更ごとに「種類、パス、理由」をタブで区切った1行。何も無ければ何も出さない。
 #   judge              所有者の承認の代わりに合否を決める仕組みの変更と、必須の検査と同じ名前か、
-#                      動かすまで名前の決まらないジョブの追加
+#                      動かすまで名前の決まらないジョブの追加と、ジョブの名前を読み取れない書き方
 #   production         本番に出すワークフローの変更
 #   key-handling       鍵か権限を扱う行の追加
 #   allowed-operations Claude に許す操作と、禁止する操作の設定の変更
@@ -14,11 +14,12 @@
 #   check-removed      検査のワークフロー、ジョブ、手順、スクリプトの削除か、行の入れ替え
 #   check-changed      検査のワークフローの、今ある手順への行の追加
 #   check-loosened     検査を飛ばすか、検査の対象から外す書き方の追加
-#   check-list         必須の検査の一覧、守るファイルの一覧などの行の削除と、止めない脆弱性の追加
-#   test-removed       テストの確かめの削除か変更
+#   check-list         必須の検査の一覧、守るファイルの一覧などの行の削除と、止めない脆弱性、
+#                      調べずに通す道具、信頼する署名者の追加
+#   test-removed       テストの確かめの削除か変更と、確かめを飛ばすかいつも合格にする書き方の追加
 #   untested           テストの無い検査のスクリプトの変更
 #   ship-steps         出荷の手順が動かす審査か品質チェックの削除
-#   reviewer           審査役の決まりの行の削除
+#   reviewer           審査役の決まりの行の削除と、合否を決める審査役の決まりへの行の追加
 #   mixed              検査と、検査される側のファイルを一緒に変えること
 #
 # 行の比べ方だけでは、条件の数や比べる向きを変えた変更は見つからない。その変更は、
@@ -207,10 +208,42 @@ sub job_names {
     return map { my $k = $_; $parts->{$k} =~ /^    name:\s*(.+?)\s*(?:\s#.*)?$/m ? $1 =~ s/\A(["'])(.*)\1\z/$2/r : $k } grep { !/\A\(/ } sort keys %$parts;
 }
 
+# ジョブの名前を読み取れない書き方の行。無ければ undef。YAML は同じ中身をいくつもの形で書けるので、
+# jobs_of と job_names が読める形だけを認める。ほかの形のジョブを、無いものとして扱わないためである
+sub unreadable_job {
+    my ($text) = @_;
+    return "復帰だけの改行" if $text =~ /\r(?!\n)/;
+    my ($in, $seen, $job_open, $jobs) = (0, 0, 0, 0);
+    for (split /\r?\n/, $text) {
+        next if /\A\s*(?:#.*)?\z/;
+        if (/\A\S/) {
+            $in = /\Ajobs:\s*(?:#.*)?\z/ ? 1 : 0;
+            return $_ if $in && $seen++;
+            return $_ unless $in || /\A(?:"on"|'on'|(?!jobs\b)[A-Za-z][\w-]*):(?:\s|\z)/;
+            next;
+        }
+        next unless $in;
+        if (/\A  \S/) {
+            return $_ if $job_open || !/\A  (["']?)[\w-]+\1:\s*(?:#.*)?\z/;
+            $job_open = $jobs = 1;
+        } elsif ($job_open) {
+            return $_ unless /\A    \S/;
+            $job_open = 0;
+        }
+        return $_ if !$jobs || /\A {1,3}\S/ && !/\A  \S/;
+        return $_ if /\A    \S/ && !/\A    (?:[a-z][\w-]*:(?:\s|\z)|- |[\])}])/;
+        return $_ if /\A    name:\s*(?:\z|[|>&*!#\\]|".*\\)/;
+    }
+    return $seen ? undef : "jobs の行が見つかりません";
+}
+
 sub check_workflow {
     my ($path) = @_;
     my ($p, $q) = map { jobs_of(content($_, $path)) } $base, $head;
     unless (defined $tree{$head}{$path}) { return report("check-removed", $path, "ワークフローが消えています") }
+    if ($path =~ m{\A\.github/workflows/}i && defined(my $odd = unreadable_job(content($head, $path)))) {
+        report("judge", $path, "ジョブの名前を読み取れない書き方があります: $odd");
+    }
     for (lost([job_names($q)], [job_names($p)])) {
         report("judge", $path, "必須の検査と同じ名前か、動かすまで名前の決まらないジョブが足されています: $_") if $required{$_} || /\$\{\{/;
     }
@@ -260,21 +293,78 @@ sub check_script {
 }
 
 # テストの中の、結果を確かめる文。行の終わりの \ で続く行は1つにつなぐ
+my $ASSERT = qr/(?:check|expect|assert|ok|is|isnt|like|unlike|fail|case|deny|allow|block|pass|run_case|verify|must|want|t)/;
 sub assertions {
     my ($text) = @_;
     $text = "" unless defined $text;
     $text =~ s/\\\r?\n\s*/ /g;
-    return grep { /\A(?:check|expect|assert|ok|is|isnt|like|unlike|fail|case|deny|allow|block|pass|run_case|verify|must|want|t)\w*\b(?!\s*\(\)|\s*=)/i && !/\Acase\s.*\sin\z/ } code_lines($text);
+    return grep { /\A$ASSERT\w*\b(?!\s*\(\)|\s*=)/i && !/\Acase\s.*\sin\z/ } code_lines($text);
+}
+
+# 確かめに使う関数の中身。名前ごとに、注釈を除いた行をつないだものを返す。
+# 同じ名前の関数を後から定義し直す変更も、中身の違いとして見つかる
+sub judge_functions {
+    my ($text) = @_;
+    my (%body, $name, $end);
+    for (split /\r?\n/, $text // "") {
+        if (!defined $name && /\A(\s*)(?:function\s+)?([\w-]+)\s*\(\)\s*[{(]/) {
+            ($name, $end) = ($2, $1);
+            $body{$name} .= join "", map { "$_\n" } code_lines($_);
+            undef $name if /[})]\s*(?:#.*)?\z/;
+            next;
+        }
+        next unless defined $name;
+        $body{$name} .= join "", map { "$_\n" } code_lines($_);
+        undef $name if /\A\Q$end\E[})]/;
+    }
+    delete $body{$_} for grep { !/\A(?:$ASSERT|ng|finish)\w*\z/i && $body{$_} !~ /\b(?:bad|fail\w*|ng)\b/i } keys %body;
+    return \%body;
+}
+
+# テストの終わりの、合否を終了コードにする行
+my $VERDICT = qr/\Afinish_\w+|\bexit\s+["']?(?:\$|[1-9])/;
+# 続く行を動かさなくする書き方
+my $DEAD = qr/\A(?:if|while)\s+(?:false|!\s*(?:true|:))\b|\A(?::|true)\s*<<|\Aexec\s+(?:true|:)/;
+
+# ヒアドキュメントの中身を除く。テストが作る偽のコマンドの中の exit 0 を、テストの終わりと読み違えず、
+# 今ある確かめをヒアドキュメントの中に入れて動かなくする変更を見つけるためである
+sub without_heredocs {
+    my ($text) = @_;
+    my ($out, @wait) = ("");
+    for (split /\r?\n/, $text // "") {
+        if (@wait) {
+            my ($tab, $word) = @{ $wait[0] };
+            my $l = $tab ? s/\A\t+//r : $_;
+            shift @wait if $l eq $word;
+            next;
+        }
+        $out .= "$_\n";
+        next if /\A\s*#/;
+        push @wait, [$1, $3] while /(?<!<)<<(?!<)(-?)\s*(["'\\]?)([A-Za-z_]\w*)/g;
+    }
+    return $out;
 }
 
 sub check_test {
     my ($path) = @_;
     return report("test-removed", $path, "テストのファイルが消えています") unless defined $tree{$head}{$path};
     return unless defined $tree{$base}{$path};
-    my @old = assertions(content($base, $path));
-    my @new = assertions(content($head, $path));
-    my @gone = lost(\@old, \@new);
+    my ($old, $new) = map { content($_, $path) } $base, $head;
+    my ($p, $q) = map { without_heredocs($_) } $old, $new;
+    my @gone = lost([assertions($old)], [assertions($new)]);
+    @gone = lost([assertions($p)], [assertions($q)]) unless @gone;
     report("test-removed", $path, "今あるテストの確かめが" . @gone . "行、消えるか変わっています: $gone[0]") if @gone;
+    my ($f, $g) = map { judge_functions($_) } $old, $new;
+    for (sort keys %$f) {
+        report("test-removed", $path, "確かめに使う関数 $_ が消えるか変わっています") if ($g->{$_} // "") ne $f->{$_};
+    }
+    my @p = code_lines($p);
+    my @q = code_lines($q);
+    my @verdict = grep { /$VERDICT/ } lost(\@p, \@q);
+    report("test-removed", $path, "テストの合否を決める行が消えるか変わっています: $verdict[0]") if @verdict;
+    for (lost(\@q, \@p)) {
+        report("test-removed", $path, "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています: $_") if /\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/ || /$DEAD/;
+    }
 }
 
 my $canon = JSON::PP->new->canonical->allow_nonref;
@@ -370,11 +460,19 @@ for my $path (@changed) {
         if ($path =~ m{\A\.github/(?:workflows|actions)/}i) { check_workflow($path); next }
         next if $path =~ $TOOL;
         if ($path =~ m{/tests/}) { check_test($path); next }
+        if ($path eq ".claude/settings.local.json") { report("allowed-operations", $path, "PC ごとの設定のファイルです。コミットすると、すべての作業フォルダの許す操作とフックが変わります") if defined $tree{$head}{$path}; next }
         if ($path eq ".claude/settings.json") { check_settings($path); next }
-        if ($path eq ".claude/scripts/gate-guard/protected.json") { check_json_list($path, "protected", 0, "書き換えから守るファイルが減っています"); next }
+        if ($path eq ".claude/scripts/gate-guard/protected.json") {
+            check_json_list($path, "protected", 0, "書き換えから守るファイルが減っています");
+            check_json_list($path, "everywhere", 0, "どこでも書き換えを止めるファイルが減っています");
+            check_json_list($path, $_, 1, "$_ に、調べずに通すものが足されています") for qw(read_only_tools message_tools unreached);
+            next;
+        }
         if ($path eq ".github/audit/required-checks.json") { check_json_list($path, "checks", 0, "必須の検査が消えるか変わっています"); next }
         if ($path eq ".github/container-scan-suppressions.json") { check_json_list($path, "suppressions", 1, "止めない脆弱性が足されています"); report("check-list", $path, "止めない脆弱性の一覧です") if $code_changed; next }
+        if ($path =~ m{\A(?:\.github/vuln-review/allowed_signers|\.claude/scripts/ci-tool-signature/trusted-signers\.json)\z}) { report("check-list", $path, "信頼する署名者の一覧が変わっています") if $code_changed; next }
         if ($path =~ m{\A\.claude/agents/}) {
+            report("reviewer", $path, "合否を決める審査役の決まりが変わっています") if $path =~ m{-reviewer\.md\z} && defined $tree{$base}{$path};
             my @g = defined $tree{$base}{$path} ? do { my @a = split /\n/, content($base, $path); my @b = split /\n/, content($head, $path) // ""; lost(\@a, \@b) } : ();
             report("reviewer", $path, "審査役か補助役の決まりから行が消えています") if @g;
             next;

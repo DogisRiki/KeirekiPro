@@ -45,6 +45,7 @@ case "$2" in
     [ -s "$FAKE/runs.$n.json" ] || { echo "HTTP 502" >&2; exit 1; }
     cat "$FAKE/runs.$n.json"
     ;;
+*/actions/runs\?*) cat "$FAKE/workflow-runs.json" ;;
 */actions/jobs/*) cat "$FAKE/job.${2##*/}.json" ;;
 *) exit 1 ;;
 esac
@@ -73,6 +74,11 @@ new_case() {
     mkdir -p "$FAKE"
     rm -f "$FAKE"/*
     echo 0 >"$FAKE/count"
+    workflow_runs W:completed
+}
+# 使い方: workflow_runs <ワークフロー:状態>...
+workflow_runs() {
+    printf '%s\n' "$@" | jq -R 'split(":") | {name: .[0], status: .[1]}' | jq -s '[{workflow_runs: .}]' >"$FAKE/workflow-runs.json"
 }
 # 使い方: runs <回> <番号:名前:状態:結果[:書いたもの]>...   結果の - は null。書いたものを省くと GitHub Actions
 runs() {
@@ -119,6 +125,17 @@ if want "$name"; then
     good_always
     runs 1 1:always:completed:success 2:app-test:completed:skipped
     judge "$name" "$APP" 1 "::error::app-test: 検査が飛ばされています"
+fi
+name="飛ばされた検査のワークフローがまだ動いていれば待つ"
+if want "$name"; then
+    new_case
+    good_always
+    job 2 W Lint:success Test:success
+    workflow_runs W:in_progress
+    runs 1 1:always:completed:success 2:app-test:completed:skipped
+    runs 2 1:always:completed:success 2:app-test:completed:success
+    judge "$name" "$APP" 0 "すべて動きました"
+    expect_eq "$name: 2回目で終わる" "$(cat "$FAKE/count")" 2
 fi
 name="検査は成功したが、テストの手順が飛ばされた"
 if want "$name"; then
