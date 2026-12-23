@@ -211,7 +211,8 @@ sub steps_in {
     return \%part;
 }
 
-# 今ある手順の中に足されても、検査を弱めない行。道具の版、時間の上限、検査を動かす対象の追加である
+# 今ある手順の中に足されても、検査を弱めない行。キャッシュと手順の名前と時間の上限の指定と、引用符で囲んだ
+# 一覧の項目に当たる。「!」で始まる項目は、検査の対象から外す書き方なので当てない
 my $HARMLESS = qr{\A(?:cache[\w-]*|name|timeout-minutes|restore-keys)\s*:|\A-\s+(["'])[^!"'][^"']*\1\z};
 
 my %required = map { $_->{context} => 1 } @{ (json(content($base, ".github/audit/required-checks.json")) // {})->{checks} || [] };

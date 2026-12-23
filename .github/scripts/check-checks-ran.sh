@@ -68,7 +68,6 @@ echo "動くはずの検査: $(jq -r 'map(.context) | join("、")' <<<"$expected
 # 成功した検査の番号ごとの、ワークフローの名前と手順の結果。終わった検査の結果は変わらないので、1回だけ読む
 jobs='{}'
 
-# 成功した検査のうち、まだ読んでいないものの手順の結果を jobs に足す
 read_steps() {
     local id one
     for id in $(jq -r --argjson expected "$expected" --argjson jobs "$jobs" '
@@ -80,7 +79,6 @@ read_steps() {
     done
 }
 
-# 終わっていない実行のワークフローの名前を running に入れる。飛ばされた検査があるときだけ読む
 running='[]'
 read_running() {
     running='[]'
