@@ -104,14 +104,14 @@ write_checks() { # <ファイル> [<名前=bucket>...]
     ' -- "$@" >"$file"
 }
 
-# n 回目の gh pr checks --required が返す必須の検査を書く。引数は「名前=bucket」を並べる
+# n 回目の gh pr checks --required が返す必須の検査を書く
 set_checks() { # <n> [<名前=bucket>...]
     local n="$1"
     shift
     write_checks "$FIX/checks.$n.out" "$@"
 }
 
-# --required の無い n 回目の gh pr checks が返す検査を書く。引数は「名前=bucket」を並べる
+# --required の無い n 回目の gh pr checks が返す検査を書く
 set_all_checks() { # <n> [<名前=bucket>...]
     local n="$1"
     shift
