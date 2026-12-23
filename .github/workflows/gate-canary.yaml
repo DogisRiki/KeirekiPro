@@ -71,7 +71,6 @@ on:
 permissions: {}
 
 concurrency:
-  # 続けて main に入ったときは、動いている実行を最後まで動かし、待つ実行はいちばん新しい1つだけにする
   group: gate-canary
   cancel-in-progress: false
 
@@ -147,7 +146,6 @@ jobs:
           audit_judge_end 検査の試し
           exit 0
 
-      # 通知の失敗で judge の結論を変えない
       - name: Notify
         continue-on-error: true
         env:

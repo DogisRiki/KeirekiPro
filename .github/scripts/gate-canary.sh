@@ -46,7 +46,6 @@ judge_rows() {
                 | {pr: $number, id, name, status, conclusion}]') || return 1
         runs=$(jq -c --argjson one "$one" '. + $one' <<<"$runs") || return 1
     done < <(jq -r '.[] | [.number, .sha] | @tsv' <<<"$prs")
-    # 同じ名前の検査が2つ以上あれば、いちばん新しいものを見る
     runs=$(jq -c --argjson prs "$prs" --slurpfile list "$LIST" '. as $runs | $list[0].checks | map(
         . as $check | ($prs[] | select(.pr == $check.pr) | .number) as $number
         | {check: ., number: $number, run: ([$runs[] | select(.pr == $number and .name == $check.context)] | max_by(.id))})' <<<"$runs") || return 1

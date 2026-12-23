@@ -2,7 +2,7 @@
 # =====================================================================
 # gate-canary.sh のテスト(guardrails.yaml のジョブ script-tests から実行)
 #
-# gh は、呼ばれたパスに当たるファイルの中身を返す偽物に差し替える。GitHub には問い合わせない。
+# GitHub には問い合わせない。
 # =====================================================================
 set -uo pipefail
 
@@ -63,7 +63,7 @@ reset_api() {
     rm -f "$API"/*
     mkdir -p "$API"
 }
-# 使い方: edit <API のファイル> <jq の引数>...   ファイルの中身を書き換える
+# 使い方: edit <API のファイル> <jq の引数>...
 edit() {
     local f="$API/$1"
     shift
@@ -182,7 +182,6 @@ run state "$GATE"
 expect "仕組みを変える PR は、判定が無ければ 1" 1 "所有者の承認が要ります"
 run state "$JAPANESE"
 expect "日本語の名前のファイルだけを足す PR も、判定が無ければ 1" 1 "所有者の承認が要ります"
-# 使い方: state_case <場合の名前> <終了コード> <verdicts の引数>...
 state_case() {
     local name="$1" code="$2"
     shift 2
