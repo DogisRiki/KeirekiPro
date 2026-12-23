@@ -986,6 +986,12 @@ WHERE locktype = 'advisory' AND granted AND classid = ($1::bigint >> 32)::oid AN
 		if a.conn != nil {
 			t.Error("接続を切られた Dispatcher が接続を持ち続けています")
 		}
+		// PostgreSQL は、接続を切ったことを知らせたあとに、少し遅れてロックを放す。
+		for deadline := time.Now().Add(10 * time.Second); lockHolders(t) != 0; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("接続を切ってから10秒のあいだに、ロックが放されません")
+			}
+		}
 
 		second := &fakeMailer{}
 		b := newDispatcher(t, Deps{Mailer: second, Now: fixedNow(scheduledAt)})
