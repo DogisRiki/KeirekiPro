@@ -4,11 +4,6 @@
     {"path": ".claude/settings.json", "reason": "会話の設定"},
     {"path": ".claude/hooks/", "reason": "フックのプログラム"},
     {"path": ".claude/scripts/parallel/lib.sh", "reason": "session-registry.sh と restore-after-compact.sh が読み込む"},
-    {"path": ".claude/scripts/usage/extract.pl", "reason": "usage-hook.sh が動かす"},
-    {"path": ".claude/scripts/usage/usage.sh", "reason": "extract.pl が動かす"},
-    {"path": ".claude/scripts/usage/github.pl", "reason": "usage.sh が動かす"},
-    {"path": ".claude/scripts/usage/read-retry.pl", "reason": "usage.sh と github.pl が動かす"},
-    {"path": ".claude/scripts/usage/usage-config.json", "reason": "extract.pl が読む"},
     {"path": ".claude/scripts/gate-guard/", "reason": "見張りのプログラムと保護の一覧と起動の部品の雛形"},
     {"path": ".claude/scripts/gate-work/", "reason": "見張りが中身を確かめずに通すプログラム"},
     {"path": ".claude/agents/vuln-reviewer.md", "reason": "脆弱性の審査役の定義。書き換えると審査を弱められる"},
@@ -19,6 +14,6 @@
   "read_only_tools": ["Read", "Grep", "Glob", "WebFetch", "WebSearch", "ToolSearch", "AskUserQuestion", "mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up"],
   "message_tools": ["Agent", "SubagentHandback", "SendMessage", "ReportFindings", "SendUserFile", "ExitPlanMode", "mcp__ccd_session__start_session", "mcp__ccd_session__hand_off_to_session", "mcp__ccd_session_mgmt__send_message"],
   "unreached": [
-    {"path": ".claude/scripts/usage/report.pl", "reason": "usage.sh の下書きの系統からだけ呼ばれ、フックからは届かない"}
+    {"path": ".claude/scripts/parallel/session.sh", "reason": "フックは同じフォルダの lib.sh だけを読み込み、session.sh には届かない"}
   ]
 }

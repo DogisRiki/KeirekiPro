@@ -405,7 +405,7 @@ sub cmd_count {
 
 sub rate { my ($n, $scenes) = @_; return $scenes ? 100 * $n / $scenes : undef }
 
-sub gh_read { return command($^X, "$HERE/../usage/read-retry.pl", 'gh', @_) }
+sub gh_read { return command($^X, "$HERE/read-retry.pl", 'gh', @_) }
 
 # 本文まで含む長い一覧を JSON::PP で読むと何分もかかるので、多い一覧は $jq で要る行と欄だけにして受け取る
 sub gh_list {

@@ -159,6 +159,61 @@ t_session_start_existing_updates_last_seen() {
     esac
 }
 
+# SessionStart が Claude に渡す文のうち、会話の相手の行の数を出す
+owner_lines() { # <cwd>
+    call_hook SessionStart s-own "$1" source startup
+    expect_rc0
+    case "$OUT" in
+        *"このセッションのID: s-own"*) ;;
+        *) die "会話の相手の記録を読むときに、IDが出なくなった: $OUT" ;;
+    esac
+    printf '%s' "$OUT" | perl -MJSON::PP -e '
+        local $/;
+        my $c = JSON::PP->new->utf8->decode(<STDIN>)->{hookSpecificOutput}{additionalContext};
+        utf8::encode($c);
+        print scalar grep { $_ eq "[owner] 会話の相手: 所有者" } split /\n/, $c;
+    '
+}
+
+t_session_start_tells_owner() {
+    local v
+    # テストを流す PC の全体の設定に左右されないようにする
+    : >"$WORK/gitconfig"
+    export GIT_CONFIG_GLOBAL="$WORK/gitconfig"
+    git -C "$MAIN_DIR" config --unset keirekipro.owner
+    [ "$(owner_lines "$MAIN")" = 0 ] || die "記録が無いのに、会話の相手が所有者だと渡した"
+    git -C "$MAIN_DIR" config keirekipro.owner true
+    [ "$(owner_lines "$MAIN")" = 1 ] || die "所有者だと記録したのに、渡していない"
+    [ "$(owner_lines "$WT")" = 1 ] || die "worktree の会話で、本体に付けた記録を読んでいない"
+    call_hook UserPromptSubmit s-own "$MAIN" prompt hi
+    [ -z "$OUT" ] || die "UserPromptSubmit で標準出力に何か出た: $OUT"
+    for v in false broken ''; do
+        git -C "$MAIN_DIR" config keirekipro.owner "$v"
+        [ "$(owner_lines "$MAIN")" = 0 ] || die "記録が「$v」なのに、会話の相手が所有者だと渡した"
+    done
+    git -C "$MAIN_DIR" config --unset keirekipro.owner
+}
+
+t_session_start_reads_old_owner_record() {
+    local old
+    old="$(dirname "$STATE")/keirekipro-usage"
+    : >"$WORK/gitconfig"
+    export GIT_CONFIG_GLOBAL="$WORK/gitconfig"
+    git -C "$MAIN_DIR" config --unset keirekipro.owner
+    mkdir -p "$old"
+    printf '{"list_issue":654,"owner":true}\n' >"$old/state.json"
+    [ "$(owner_lines "$MAIN")" = 1 ] || die "前の記録があるのに、会話の相手が所有者だと渡していない"
+    [ "$(owner_lines "$WT")" = 1 ] || die "worktree の会話で、前の記録を読んでいない"
+    git -C "$MAIN_DIR" config keirekipro.owner false
+    [ "$(owner_lines "$MAIN")" = 0 ] || die "git の設定より前の記録を先に使った"
+    git -C "$MAIN_DIR" config --unset keirekipro.owner
+    printf '{"owner":false}\n' >"$old/state.json"
+    [ "$(owner_lines "$MAIN")" = 0 ] || die "前の記録が偽なのに、会話の相手が所有者だと渡した"
+    printf 'broken' >"$old/state.json"
+    [ "$(owner_lines "$MAIN")" = 0 ] || die "前の記録が壊れているのに、会話の相手が所有者だと渡した"
+    rm -rf "$old"
+}
+
 t_user_prompt_creates_record() {
     local f="$STATE/sessions/s-2.json"
     call_hook UserPromptSubmit s-2 "$MAIN" prompt hello
@@ -362,6 +417,10 @@ run_test "SessionStart で記録がすでにあれば last_seen だけを書き�
 run_test "UserPromptSubmit で記録が無ければ作る" t_user_prompt_creates_record
 run_test "UserPromptSubmit で記録があれば last_seen だけを書き直す" t_user_prompt_updates_last_seen
 run_test "SessionEnd で記録が消える" t_session_end_removes_record
+
+echo "--- 会話の相手"
+run_test "所有者だと記録した PC でだけ、会話の相手が所有者であることを渡す" t_session_start_tells_owner
+run_test "git の設定が無ければ、前の記録から、会話の相手が所有者であることを渡す" t_session_start_reads_old_owner_record
 
 echo "--- 返答している途中かの印(#520)"
 run_test "Stop と StopFailure で responding が偽になり、UserPromptSubmit で真に戻る" t_stop_clears_responding

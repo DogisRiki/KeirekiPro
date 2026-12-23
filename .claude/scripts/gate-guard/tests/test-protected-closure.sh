@@ -10,8 +10,8 @@
 # 読むデータのファイルを、次の参照の形でたどる。
 #   - 変数のあとに続くリポジトリの最上位からのパス: "${CLAUDE_PROJECT_DIR}/.claude/..." "$project_dir/.github/..." など
 #   - $(dirname "$0") からのパス: . "$(dirname "$0")/hook-json.sh" など。$(dirname "$0") から作った変数(HERE など)からのパスも含む
-#   - perl の dirname(__FILE__) からのパス: File::Spec->catfile(dirname($SELF), 'usage.sh') など
-# bash のファイルをサブコマンド付きで動かす参照(bash "$HERE/usage.sh" session-context など)は、
+#   - perl の dirname(__FILE__) からのパス: File::Spec->catfile(dirname($SELF), 'tool.sh') など
+# bash のファイルをサブコマンド付きで動かす参照(bash "$HERE/tool.sh" status など)は、
 # 最上位の case のうちそのサブコマンドの枝と、そこから呼ぶ関数だけをたどる。
 # 行の頭が # の行(注釈)は参照に数えない。.kiro/ の下と *.md と、git の管理の外の .claude/.state/ と .claude/worktrees/ の下は除く。
 # リポジトリに無いパスとフォルダは、届くファイルに数えない。
