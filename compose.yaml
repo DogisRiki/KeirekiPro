@@ -78,6 +78,9 @@ services:
     build:
       context: .
       dockerfile: docker/frontend/Dockerfile
+    # init が無いと、止めた開発サーバが、終わったプロセスとしてコンテナに残る。Vite はそれを動いているものと判定し、
+    # 次の開発サーバを起動しない
+    init: true
     ports:
       - 5173:5173
     environment:

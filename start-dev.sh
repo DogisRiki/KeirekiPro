@@ -25,8 +25,10 @@ cd "$ROOT_DIR"
 # 起動失敗時の調査にはこのファイルを使う
 VITE_LOG=/tmp/vite.log
 
-# 最後に入れた部品の版を表す値を書くファイル(frontendコンテナ内のパス)
+# start-dev.sh が最後に入れた部品の記録(frontendコンテナ内のパス)。1行目は INSTALLED_LOCK の sha256sum の出力、2行目は部品の版を表す値
 DEPS_HASH_FILE=node_modules/.start-dev-deps-hash
+# pnpm が、実際に入れた部品の一覧を書くファイル(frontendコンテナ内のパス)
+INSTALLED_LOCK=node_modules/.pnpm/lock.yaml
 
 # backendの待機上限。1周あたり約1.5秒(exec往復 + sleep 1)かかる。
 # モジュールと組み立てのキャッシュが空の状態から、部品の取り込みと組み立てで実測12秒、起動して受け口を開くまで1秒未満のため、
@@ -116,9 +118,11 @@ frontend_deps_hash() {
         'set -e; h=$(sha256sum package.json pnpm-lock.yaml pnpm-workspace.yaml); printf %s "$h" | sha256sum | cut -d " " -f 1' || true
 }
 
-# 最後に入れた部品の版を表す値を返す。記録が無ければ空を返す
+# 最後に入れた部品の版を表す値を返す。記録が無いか、記録のあとに start-dev.sh のほかの操作(コンテナの中で打った pnpm install など)で
+# 部品が入れ替わっていれば、空を返す
 frontend_installed_hash() {
-    docker compose exec -T -u node -w /home/node/app frontend sh -c "cat ${DEPS_HASH_FILE} 2>/dev/null" || true
+    docker compose exec -T -u node -w /home/node/app frontend sh -c \
+        "head -n 1 ${DEPS_HASH_FILE} 2>/dev/null | sha256sum -c --status 2>/dev/null && tail -n 1 ${DEPS_HASH_FILE}" || true
 }
 
 # 画面のファイルを1回ずつ読み、Docker にファイルの中身を覚えさせる。
@@ -206,7 +210,8 @@ else
         echo "[frontend] failed to install dependencies"
         exit 1
     fi
-    if ! docker compose exec -T -u node -w /home/node/app frontend sh -c "printf %s '${deps_hash}' > ${DEPS_HASH_FILE}"; then
+    if ! docker compose exec -T -u node -w /home/node/app frontend sh -c \
+        "sha256sum ${INSTALLED_LOCK} > ${DEPS_HASH_FILE} && echo '${deps_hash}' >> ${DEPS_HASH_FILE}"; then
         echo "[frontend] failed to record installed dependencies"
         exit 1
     fi
