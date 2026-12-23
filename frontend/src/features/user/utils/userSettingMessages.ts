@@ -1,9 +1,6 @@
 import { hasVerifiedEmail, isPasskeyRemovable, isProviderRemovable } from "@/features/user";
 import type { User } from "@/types";
 
-/**
- * 確認のメールのリンクが押されるのを待っているメールアドレス
- */
 export const getAwaitingEmail = ({ email, emailVerified, pendingEmail }: User): string | null =>
     pendingEmail ?? (emailVerified ? null : email);
 

@@ -175,7 +175,6 @@ const rethrowWithHandling = async (error: unknown): Promise<never> => {
     throw error;
 };
 
-/** 取り直せなければ、取り消しとして失敗する */
 const refreshToken = (): Promise<void> => {
     if (refreshing) return refreshing;
     const current = (async () => {
