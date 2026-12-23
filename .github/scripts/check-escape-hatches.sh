@@ -213,7 +213,9 @@ fi
 # .testcoverage.yml に除外を足す変更も、ここで所有者の承認を求める
 gate_patterns=(
     '\.github/'
-    '\.claude/'
+    # .claude/ のほかのファイルは、gate-weakening が、検査を弱める変更だけを所有者の承認まで止める
+    '\.claude/agents/vuln-reviewer\.md$'
+    '\.claude/scripts/ci-tool-signature/'
     # 秘密の情報の検査(gitleaks)から外す一覧と、検査の規則
     '\.gitleaks(ignore|\.toml)$'
     # frontend の lint(oxlint)の設定と、lint の対象から外すファイルの一覧

@@ -617,6 +617,22 @@ touch_gate_file
 approve
 run_check 0 "所有者承認済みならゲート設定の変更を通す"
 
+seed
+mkdir -p .claude/skills/other .claude/hooks
+echo "手順" >.claude/skills/other/SKILL.md
+echo "exit 0" >.claude/hooks/new.sh
+run_check 0 "スキルとフックの変更は、所有者の承認が無くても通す"
+
+seed
+mkdir -p .claude/agents
+echo "決まり" >.claude/agents/vuln-reviewer.md
+run_check 1 "脆弱性の審査役の定義の変更は、所有者の承認が無ければ落とす"
+
+seed
+mkdir -p .claude/scripts/ci-tool-signature
+echo "{}" >.claude/scripts/ci-tool-signature/trusted-signers.json
+run_check 1 "CI の道具の署名の確認の変更は、所有者の承認が無ければ落とす"
+
 echo "--- 監視対象パスの絞り込み ---"
 seed
 skip_outside_scope

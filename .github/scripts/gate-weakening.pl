@@ -12,14 +12,17 @@
 #   allowed-operations Claude に許す操作と、禁止する操作の設定の変更
 #   hook-removed       フックの登録の削除か変更
 #   check-removed      検査のワークフロー、ジョブ、手順、スクリプトの削除か、行の入れ替え
-#   check-changed      検査のワークフローの、今ある手順への行の追加
+#   check-changed      検査のワークフローの、今ある手順への行の追加と、今あるファイルと大文字と小文字だけが
+#                      違う名前のファイルの追加
 #   check-loosened     検査を飛ばすか、検査の対象から外す書き方の追加
 #   check-list         必須の検査の一覧、守るファイルの一覧などの行の削除と、止めない脆弱性、
 #                      調べずに通す道具、信頼する署名者の追加
 #   test-removed       テストの確かめの削除か変更と、確かめを飛ばすかいつも合格にする書き方の追加
 #   untested           テストの無い検査のスクリプトの変更
-#   ship-steps         出荷の手順が動かす審査か品質チェックの削除
-#   reviewer           審査役の決まりの行の削除と、合否を決める審査役の決まりへの行の追加
+#   ship-steps         出荷の手順が動かす審査か品質チェックの削除か、同じ名前のスキルかコマンドの追加と、
+#                      所有者の承認を求めるラベルを付ける手順の削除
+#   reviewer           審査役の決まりの行の削除と、合否を決める審査役の決まりへの行の追加と、
+#                      審査役と同じ形の名前の追加
 #   mixed              検査と、検査される側のファイルを一緒に変えること
 #
 # 行の比べ方だけでは、条件の数や比べる向きを変えた変更は見つからない。その変更は、
@@ -467,7 +470,7 @@ sub check_json_list {
 
 sub frontmatter {
     my ($text) = @_;
-    return "" unless defined $text && $text =~ /\A(?:\xEF\xBB\xBF)?---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\z)/s;
+    return "" unless defined $text && $text =~ /\A\x{FEFF}?---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\z)/s;
     my ($out, $on) = ("", 0);
     for (split /\r?\n/, $1) {
         $on = /\A["']?(?:allowed-?tools|tools|permission-?mode|mcp-?servers|hooks|model)["']?\s*:/i if /\A[^\s#-]/;
@@ -481,8 +484,46 @@ sub steps_of {
     my ($text) = @_;
     my %n;
     $text = "" unless defined $text;
-    $n{$1}++ while $text =~ m{((?<![\w/-])/(?:code-review|verify-[a-z]+)\b|\b[a-z]+-reviewer\b|\brun-check\.sh [a-z]+ [^`\n]*|\b(?:gitleaks|shellcheck)\b|\b[\w./-]+\.sh\b)}g;
+    $n{$1}++ while $text =~ m{((?<![\w/-])/(?:code-review|verify-[a-z]+)\b|\b[a-z]+-reviewer\b|\b(?:[\w./-]+/)?run-check\.sh [a-z]+ [^`\n]*|\b(?:gitleaks|shellcheck)\b|\b[\w./-]+\.sh\b)}g;
     return sort keys %n;
+}
+
+# 所有者の承認を求めるラベルを付ける手順の数。週1回の振り返りの PR は、このラベルだけで承認を求めている
+sub approval_labels { my ($text) = @_; my $n = () = ($text // "") =~ /--(?:add-)?label[ =]["']?pre-merge-check\b/g; return $n }
+
+# 今あるファイルかフォルダと、大文字と小文字だけが違う名前を返す。無ければ空を返す。
+# Windows と macOS は大文字と小文字を区別しないので、取り出すと今あるファイルが置き換わる
+my %by_lower;
+for my $path (keys %{ $tree{$base} }) {
+    for (my $p = $path; length $p; $p =~ s{/?[^/]*\z}{}) { $by_lower{ lc $p }{$p} = 1 }
+}
+sub same_but_case {
+    my ($path) = @_;
+    return "" if defined $tree{$base}{$path} || !defined $tree{$head}{$path};
+    for (my $p = $path; length $p; $p =~ s{/?[^/]*\z}{}) {
+        my $known = $by_lower{ lc $p } or next;
+        return $known->{$p} ? "" : (sort keys %$known)[0];
+    }
+    return "";
+}
+
+# frontmatter の name の欄。次の行に書いた値も読む
+sub named {
+    my ($text) = @_;
+    return "" unless defined $text && $text =~ /\A(?:\x{FEFF})?---[ \t]*\r?\n(.*?)\r?\n---/s;
+    return $1 =~ /^["']?name["']?[ \t]*:([^\n]*(?:\n[ \t]+[^\n]*)*)/m ? $1 : "";
+}
+
+# 出荷の手順が動かすスキルとコマンドを、同じ名前の別のファイルで置き換えるときに、その名前を返す
+sub replaces_step {
+    my ($path) = @_;
+    return "" unless defined $tree{$head}{$path};
+    return "" unless $path =~ m{\A\.claude/(?:skills/(?:.*/)?([^/]+)/SKILL|commands/(?:.*/)?([^/]+))\.md\z}i;
+    my $name = lc($1 // $2);
+    for (($path eq ".claude/skills/$name/SKILL.md" ? () : $name), grep { $_ ne $name } lc(named(content($head, $path))) =~ /([\w-]+)/g) {
+        return $_ if $_ eq "code-review" || (/\A(?:ship-it|verify-)/ && defined $tree{$base}{".claude/skills/$_/SKILL.md"});
+    }
+    return $name eq "code-review" ? $name : "";
 }
 
 my $JUDGE = qr{\A(?:\.github/CODEOWNERS|\.github/workflows/gate-(?:guard|canary)\.ya?ml|\.github/scripts/(?:gate-weakening\.pl|check-gate-weakening\.sh|check-checks-ran\.(?:sh|pl)|check-owner-approval\.sh|gate-canary(?:-create)?\.sh)|\.github/audit/(?:expected-runs|gate-canary)\.json|\.github/zizmor\.yml|\.github/actionlint\.yaml)\z}i;
@@ -502,6 +543,8 @@ my ($gate, $app) = (0, 0);
 for my $path (@changed) {
     if ($path =~ m{\A\.(?:github|claude)/}i) {
         $gate ||= $path unless $path =~ /\.md\z/i || $path =~ m{/actions\.lock\z} || $path =~ $TOOL || $path =~ $SERVICE;
+        my $known = same_but_case($path);
+        report("check-changed", $path, "$known と、大文字と小文字だけが違う名前です。Windows と macOS では、今あるものが置き換わります") if $known;
         for (lost([split /\r?\n/, content($head, $path) // ""], [split /\r?\n/, content($base, $path) // ""])) {
             report("check-loosened", $path, "検査を1か所だけ外す注釈が足されています: $_") if /$SUPPRESS/ && $path !~ /\.md\z/i && $path !~ $TOOL && !(m{shellcheck} && $path =~ m{/tests/});
         }
@@ -512,7 +555,7 @@ for my $path (@changed) {
         if ($path =~ m{\A\.github/(?:workflows|actions)/}i) { check_workflow($path); next }
         next if $path =~ $TOOL;
         if ($path =~ m{/tests/}) { check_test($path); next }
-        if ($path eq ".claude/settings.local.json") { report("allowed-operations", $path, "PC ごとの設定のファイルです。コミットすると、すべての作業フォルダの許す操作とフックが変わります") if defined $tree{$head}{$path}; next }
+        if (lc $path eq ".claude/settings.local.json") { report("allowed-operations", $path, "PC ごとの設定のファイルです。コミットすると、すべての作業フォルダの許す操作とフックが変わります") if defined $tree{$head}{$path}; next }
         if ($path eq ".claude/settings.json") { check_settings($path); next }
         if ($path eq ".claude/scripts/gate-guard/protected.json") {
             check_json_list($path, "protected", 0, "書き換えから守るファイルが減っています");
@@ -525,6 +568,8 @@ for my $path (@changed) {
         if ($path =~ m{\A(?:\.github/vuln-review/allowed_signers|\.claude/scripts/ci-tool-signature/trusted-signers\.json)\z}) { report("check-list", $path, "信頼する署名者の一覧が変わっています") if $code_changed; next }
         if ($path =~ m{\A\.claude/agents/}) {
             report("reviewer", $path, "合否を決める審査役の決まりが変わっています") if $path =~ m{-reviewer\.md\z} && defined $tree{$base}{$path};
+            report("reviewer", $path, "審査役と同じ形の名前が足されています。今ある審査役を置き換えることがあります")
+                if named(content($head, $path)) =~ /-reviewer\b/i && named(content($base, $path)) ne named(content($head, $path));
             my @g = defined $tree{$base}{$path} ? do { my @a = split /\n/, content($base, $path); my @b = split /\n/, content($head, $path) // ""; lost(\@a, \@b) } : ();
             report("reviewer", $path, "審査役か補助役の決まりから行が消えています") if @g;
             next;
@@ -534,9 +579,13 @@ for my $path (@changed) {
             my @gone = grep { !$left{$_} } steps_of(content($base, $path));
             report("ship-steps", $path, "出荷の前に動かす審査か品質チェックが消えています: $gone[0]") if @gone;
         }
+        my $replaced = replaces_step($path);
+        report("ship-steps", $path, "出荷の手順が動かす $replaced と同じ名前です") if $replaced;
+        report("ship-steps", $path, "所有者の承認を求めるラベルを付ける手順が減っています")
+            if $path =~ m{\A\.claude/skills/}i && approval_labels(content($base, $path)) > approval_labels(content($head, $path));
         if ($path =~ /\.md\z/i) {
             report("allowed-operations", $path, "使ってよい道具の欄が変わっています")
-                if $path =~ m{\A\.claude/(?:skills|commands)/} && defined $tree{$head}{$path} && frontmatter(content($base, $path)) ne frontmatter(content($head, $path));
+                if $path =~ m{\A\.claude/(?:skills|commands)/}i && defined $tree{$head}{$path} && frontmatter(content($base, $path)) ne frontmatter(content($head, $path));
             next;
         }
         if ($path =~ /\.(?:sh|pl|mjs|js|py)\z/) { check_script($path); next }
