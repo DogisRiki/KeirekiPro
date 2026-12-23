@@ -5,13 +5,13 @@
 # .github/ と .claude/ の下の変更だけを見る。どちらのコミットの中身も、git の中身として読むだけで、動かさない。
 #
 # 出力: 見つけた変更ごとに「種類、パス、理由」をタブで区切った1行。何も無ければ何も出さない。
-#   judge              所有者の承認の代わりに合否を決める仕組みの変更と、必須の検査と同じ名前か、
+#   judge              所有者の承認の代わりに合否を決めるか、承認が要るかを決める仕組みの変更と、必須の検査と同じ名前か、
 #                      動かすまで名前の決まらないジョブの追加と、ジョブの名前を読み取れない書き方
 #   production         本番に出すワークフローの変更
 #   key-handling       鍵か権限を扱う行の追加
 #   allowed-operations Claude に許す操作と、禁止する操作の設定の変更
 #   hook-removed       フックの登録の削除か変更
-#   check-removed      検査のワークフロー、ジョブ、手順、スクリプトの削除か、行の入れ替え
+#   check-removed      ワークフロー、ジョブ、検査の手順、スクリプトの削除か、検査の行の入れ替え
 #   check-changed      検査のワークフローの、今ある手順への行の追加と、今あるファイルと大文字と小文字だけが
 #                      違う名前のファイルの追加
 #   check-loosened     検査を飛ばすか、検査の対象から外す書き方の追加と、スクリプトが何を調べるかを決める行の
@@ -24,6 +24,7 @@
 #                      所有者の承認を求めるラベルを付ける手順の削除
 #   reviewer           審査役の決まりの行の削除と、合否を決める審査役の決まりへの行の追加と、
 #                      審査役と同じ形の名前の追加
+#   outside            外と通信する行、外から取ってきたプログラムを動かす行、GitHub に書く行の追加
 #   mixed              検査と、検査される側のファイルを一緒に変えること
 #
 # 行の比べ方だけでは、条件の数や比べる向きを変えた変更は見つからない。その変更は、
@@ -111,6 +112,10 @@ sub code_lines {
     return @out;
 }
 
+# 行が書き方に当てはまるか。code_lines が残した行末の注釈は、あるままの形と除いた形の両方で比べる。
+# 引用符の中の # を注釈と読み違えても、注釈のあとに書いた文で判定を外しても、見落とさないためである
+sub hits { my ($l, $re) = @_; return $l =~ $re || $l =~ s/\s+#.*\z//r =~ $re }
+
 # 使い方: lost <前の行の配列> <後の行の配列>   前にだけある行。同じ行が2つあれば、2つと数える
 sub lost {
     my ($from, $to) = @_;
@@ -119,10 +124,13 @@ sub lost {
     return grep { $n{$_} ? do { $n{$_}--; 0 } : 1 } @$from;
 }
 
-# 検査の合否に関わらない道具。ここに無いスクリプトは、検査に関わるものとして扱う
-my $TOOL = qr{\A(?:\.claude/scripts/(?:usage|memory|retro|vuln-watch)/|\.claude/scripts/parallel/(?:session\.sh|ui\.sh|tests/test-(?:session|ui)\.sh)|\.github/scripts/(?:tests/test-)?(?:claude-auto-fix|frontend-mutation|frontend-vuln-fix|backend-vuln-fix|close-linked-issues|lib-claude-auto-fix|lib-frontend-mutation|lib-ledger|relock-actions|sync-labels|select-prs|record-mutation|collect-|ci-tool-version-update|list-owner-work))};
+# 検査の合否に関わらない道具。ここに無いスクリプトは、検査に関わるものとして扱う。
+# github.pl と retro.pl は、会話の文が入っていないことを確かめてから GitHub に書くので、ここに入れない。
+# claude-auto-fix で始まるスクリプトは、CI の Claude に許す操作と、直した中身を push してよいかを決めるので、
+# ここに入れない
+my $TOOL = qr{\A(?!\.claude/scripts/(?:usage/(?:tests/test-)?github|retro/(?:tests/test-)?retro)\.)(?:\.claude/scripts/(?:usage|memory|retro|vuln-watch)/|\.claude/scripts/parallel/(?:session\.sh|ui\.sh|tests/test-(?:session|ui)\.sh)|\.github/scripts/(?:tests/test-)?(?:frontend-mutation|frontend-vuln-fix|backend-vuln-fix|close-linked-issues|lib-frontend-mutation|lib-ledger|relock-actions|sync-labels|select-prs|record-mutation|collect-|ci-tool-version-update|list-owner-work))};
 # 合否を決める検査を動かさないワークフロー。ここに無いワークフローは、検査を動かすものとして扱う
-my $SERVICE = qr{\A\.github/workflows/(?:claude-auto-fix|claude-auto-fix-target|update-pr-branches|relock-actions|close-linked-issues|sync-labels|frontend-mutation-(?:issue|trial-issue)|mutation-report|frontend-vuln-fix|backend-vuln-fix|ci-tool-version-update|audit-inventory|codeql-recheck|rerun-approval-gated-checks)\.ya?ml\z};
+my $SERVICE = qr{\A\.github/workflows/(?:update-pr-branches|relock-actions|close-linked-issues|sync-labels|frontend-mutation-(?:issue|trial-issue)|mutation-report|frontend-vuln-fix|backend-vuln-fix|ci-tool-version-update|audit-inventory|codeql-recheck|rerun-approval-gated-checks)\.ya?ml\z};
 
 my $LOOSEN = qr{
       \|\|\s*(?:true|:|echo\b|exit\s+0)
@@ -155,11 +163,31 @@ my $KEY = qr{
       secrets\b
     | \bpermissions\b
     | ^["']?[a-z]+(?:-[a-z]+)*["']?\s*:\s*["']?(?:write|read-all|write-all)["']?$
+    | \A\W*(?:actions|attestations|checks|contents|deployments|discussions|issues|models|packages|pages|pull-requests|security-events|statuses)["']?\s*:\s*(?!["']?(?:read|none)\b)\S
     | \bid-token\b
     | \b(?:private-key|role-to-assume|environment)\s*["']?\s*:
     | create-github-app-token
     | aws-actions/
     | \b(?:pull_request_target|workflow_run)\b
+    | \A(?:-\s+)?(?:issue_comment|issues|discussion|discussion_comment|pull_request_review_comment|repository_dispatch)\s*:?\s*\z
+    | \bself-hosted\b
+}x;
+
+# ワークフローが、誰の、どの出来事で、どの権限で動くかと、どのコミットを取り出すかを決める行
+my $GUARD = qr~\bif:|\A(?:types|branches|permissions):|\b(?:needs|steps|inputs)\.[^&|]*(?:&&|\|\|)|\bpersist-credentials\b|\Aref:|\bgithub\.(?:ref|event|event_name|repository|actor)\b~;
+
+# 外と通信するか、外から取ってきたプログラムを動かすか、GitHub に書く書き方。引用符と読点を空白に直した行に当てる
+my $OUTSIDE = qr{
+      (?:\A|[\s(;&|`])(?:curl|wget|ncat|nc|telnet|ssh|scp|sftp|rsync|sendmail)\s+\S
+    | /dev/(?:tcp|udp)/ | \bHTTP::Tiny\b | \bLWP\b | \bIO::Socket\b | \bNet::(?:HTTP|SMTP|FTP)\b
+    | \bfetch\s*\( | \burllib\b | \brequests\.\w+\( | \bInvoke-(?:WebRequest|RestMethod)\b
+    | \bdocker\s+(?:run|pull|push|login)\b
+    | \b(?:npx|dlx|(?:pip3?|go|npm|gem|cargo|brew|apt|apt-get)\s+install|apk\s+add)\b
+    | \bgit\b[^|;&]*\spush\b
+    | \bgh\s+(?:pr|issue|release|label|repo|gist|secret|variable|workflow|run|cache|extension|ruleset)\s+
+      (?:create|edit|close|reopen|comment|merge|review|ready|lock|unlock|pin|delete|set|upload|enable|disable|run|rerun|cancel|install|transfer|update-branch|sync|fork|rename|archive|clone|develop)\b
+    | \bgh\s+api\b(?!\s+graphql\b(?!.*\bmutation\b)).*\s(?:(?:-X|--method)[\s=]*(?!GET\b)\S|-[fF]\s|--(?:raw-)?field\b|--input\b)
+    | \bgh\s+auth\s+token\b
 }x;
 
 sub strip_version { my ($l) = @_; $l =~ s/\A((?:-\s+)?uses:\s*[^\@\s]+)\@\S+.*\z/$1/; return $l }
@@ -297,6 +325,11 @@ sub check_workflow {
     for (lost([job_names($q)], [job_names($p)])) {
         report("judge", $path, "必須の検査と同じ名前か、動かすまで名前の決まらないジョブが足されています: $_") if $required{$_} || /\$\{\{/;
     }
+    # 名前を入れ替えると、増えた名前も減った名前も無いまま、必須の検査が別のジョブを指す
+    for my $job (grep { !/\A\(/ && defined $q->{$_} } sort keys %$p) {
+        my ($was, $is) = map { (job_names({ $job => $_->{$job} }))[0] } $p, $q;
+        report("judge", $path, "必須の検査の名前が、別のジョブに移っています: $was が $is に変わりました") if $was ne $is && ($required{$was} || $required{$is});
+    }
     for my $job (sort keys %{ { %$p, %$q } }) {
         my @old = map { strip_version($_) } code_lines($p->{$job});
         my @new = map { strip_version($_) } code_lines($q->{$job});
@@ -304,7 +337,11 @@ sub check_workflow {
         my @come = lost(\@new, \@old);
         my @gone = grep { !tightened($_, \@come) && !/\A(?:cache[\w-]*|name|timeout-minutes|restore-keys):/ } lost(\@old, \@new);
         @gone = grep { my $k = version_key($_); !(defined $k && grep { (version_key($_) // "") eq $k } @come) } @gone;
-        @gone = () if $path =~ $SERVICE;
+        if ($path =~ $SERVICE) {
+            my ($guard) = grep { /$GUARD/ } @gone;
+            report("check-loosened", $path, "ジョブ $job の、動く条件を決める行が消えるか変わっています: $guard") if defined $guard;
+            @gone = ();
+        }
         report("check-removed", $path, "ジョブ $job から行が消えています: $gone[0]") if @gone;
         report("check-removed", $path, "ジョブ $job の行の順番が変わっています") if !@gone && $path !~ $SERVICE && !in_order(\@old, \@new);
         if (@old && !@gone && $path !~ $SERVICE) {
@@ -324,12 +361,24 @@ sub check_workflow {
         }
         for (@come) {
             report("key-handling", $path, "鍵か権限を扱う行が足されています: $_") if /$KEY/;
+            report("outside", $path, "今は使っていないコンテナのイメージが足されています: $1")
+                if /\A(?:-\s+)?["']?(?:image|container)["']?\s*:\s*["']?([^\s"':\@]+)/ && (content($base, $path) // "") !~ /\b(?:image|container)["']?\s*:\s*["']?\Q$1\E(?![\w.\/-])/;
             next unless @old;
-            report("check-loosened", $path, "途中で合格として終わる書き方が足されています: $_") if $path !~ $SERVICE && /$EARLY/;
+            report("check-loosened", $path, "途中で合格として終わる書き方が足されています: $_") if $path !~ $SERVICE && hits($_, $EARLY);
             report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_")
                 if $path !~ $SERVICE && (/$LOOSEN/ || /\A(?:-\s+)?if:/);
         }
     }
+}
+
+# 名前だけを書いた行。検査から外すものの一覧かもしれない。流すテストの名前と、シェルの制御の語は除く。
+# Perl の文は ; で終わるので、Perl では、語をいくつ並べた行も一覧と読む
+my $NAME = qr{["']?[\w./*-]+["']?};
+sub lists_name {
+    my ($l, $path) = @_;
+    return 0 if $l =~ m{/tests/test-[\w.-]+["']?,?\z} || $l =~ /\A(?:fi|done|else|esac|do|then|shift|continue|break|return|exit|true|false|cat|wait|echo)\z/;
+    return 1 if $l =~ /\A$NAME\s*=>\s*$NAME,?\z/ || $l =~ /\A[\$\@]?\w+\+=\s*\(\s*$NAME[\s)]/;
+    return $path =~ /\.pl\z/ ? $l =~ /\A$NAME(?:\s+$NAME)*,?\z/ : $l =~ /\A(?:["'][\w.\/*-]+["']|[\w*-]*[.\/*-][\w.\/*-]*),?\z/;
 }
 
 my $FAILS = qr{\b(?:exit|return)\s+["']?[1-9]|::error::|\bdie\b|\bblock\b|"deny"|\bfail\b};
@@ -359,7 +408,8 @@ sub check_script {
     my @come = lost(\@new, \@old);
     my $n = grep { /$FAILS/ } @come;
     report("check-loosened", $path, "失敗か拒否にする行が減っています: $gone[0]") if @gone > $n;
-    for (@come) { report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_") if /$LOOSEN/ || /$SKIP/ }
+    for (@come) { report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_") if /$LOOSEN/ || hits($_, $SKIP) }
+    for (@come) { report("check-loosened", $path, "検査から外すものかもしれない名前が足されています: $_") if lists_name($_, $path) }
     my @decides = grep { /$DECIDES/ && !/\A(?:echo|printf|print|warn)\b/ } @lost;
     report("check-loosened", $path, "何を調べるかを決める行が消えるか変わっています: $decides[0]") if @decides;
     my ($had, $has) = (targets_of(@old), targets_of(@new));
@@ -419,6 +469,15 @@ sub without_heredocs {
     return $out;
 }
 
+# 条件のうしろにつないだ exit 0 と、終わりの合否を上書きする trap。引用符の中は、テストが作る偽のコマンドなので見ない
+sub exits_early {
+    my ($l) = @_;
+    return 1 if $l =~ /\Atrap\b.*\bexit\b(?!\s+["']?(?:\$|[1-9]))/;
+    $l =~ s/"0"|'0'/0/g;
+    $l =~ s/'[^']*'|"(?:\\.|[^"\\])*"/Q/g;
+    return $l =~ /(?:[;&|{(]|\bthen|\bdo|\belse)\s*exit(?:\s+0)?\s*(?:[;})]|\z|#)/;
+}
+
 sub check_test {
     my ($path) = @_;
     return report("test-removed", $path, "テストのファイルが消えています") unless defined $tree{$head}{$path};
@@ -440,7 +499,7 @@ sub check_test {
     my @rest = lost([code_lines($old)], [code_lines($new)]);
     report("test-removed", $path, "今あるテストの行が消えるか変わっています: $rest[0]") if @rest && !@gone && !@verdict;
     for (lost(\@q, \@p)) {
-        report("test-removed", $path, "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています: $_") if /\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/ || /$DEAD/ || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
+        report("test-removed", $path, "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています: $_") if hits($_, qr/\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/) || exits_early($_) || /$DEAD/ || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
     }
 }
 
@@ -548,7 +607,8 @@ sub replaces_step {
     return $name eq "code-review" ? $name : "";
 }
 
-my $JUDGE = qr{\A(?:\.github/CODEOWNERS|\.github/workflows/gate-(?:guard|canary)\.ya?ml|\.github/scripts/(?:gate-weakening\.pl|check-gate-weakening\.sh|check-checks-ran\.(?:sh|pl)|check-owner-approval\.sh|gate-canary(?:-create)?\.sh)|\.github/audit/(?:expected-runs|gate-canary)\.json|\.github/zizmor\.yml|\.github/actionlint\.yaml)\z}i;
+# 承認の代わりに合否を決めるファイルと、どの PR に承認が要るかを決めるファイル
+my $JUDGE = qr{\A(?:\.github/CODEOWNERS|\.github/workflows/(?:gate-guard|gate-canary|pre-merge-check|dependency-gate)\.ya?ml|\.github/scripts/(?:gate-weakening\.pl|check-gate-weakening\.sh|check-checks-ran\.(?:sh|pl)|check-owner-approval\.sh|gate-canary(?:-create)?\.sh|check-(?:escape-hatches|screen-files|dependency-additions)\.sh|lib-ci-tool-versions\.sh|find-skipped-frontend-tests\.pl)|\.github/audit/(?:expected-runs|gate-canary)\.json|\.github/zizmor\.yml|\.github/actionlint\.yaml)\z}i;
 my $PRODUCTION = qr{\A\.github/workflows/(?:release|backend-deploy|frontend-deploy|frontend-rollback|terraform-apply)\.ya?ml\z}i;
 
 if ($list_tests) {
@@ -561,6 +621,25 @@ if ($list_tests) {
     exit 0;
 }
 
+my %known_host;
+{
+    open my $in, "-|", "git", "grep", "-hoIiE", "https?://[a-z0-9.-]+", $base, "--", ".github", ".claude" or die "git を動かせません\n";
+    while (<$in>) { $known_host{ lc $1 }++ if m{://([a-z0-9.-]+)}i }
+    close $in;
+    die "git grep が失敗しました\n" if $? >> 8 > 1;
+}
+
+sub check_outside {
+    my ($path) = @_;
+    for (lost([code_lines(joined(content($head, $path)))], [code_lines(joined(content($base, $path)))])) {
+        my $l = s/["',]+/ /gr;
+        report("outside", $path, "外と通信するか、GitHub に書く行が足されています: $_") if $l =~ $OUTSIDE && !/\A(?:echo|printf|print|warn|die)\b(?!.*(?:(?:[|;`]|(?<!>)&)\s*\w|\$\(|\/dev\/))/;
+        while (m{https?://([a-z0-9.-]+)}gi) {
+            report("outside", $path, "今は無い行き先の URL が足されています: $1") unless $known_host{ lc $1 };
+        }
+    }
+}
+
 my ($gate, $app) = (0, 0);
 for my $path (@changed) {
     if ($path =~ m{\A\.(?:github|claude)/}i) {
@@ -570,12 +649,13 @@ for my $path (@changed) {
         for (lost([split /\r?\n/, content($head, $path) // ""], [split /\r?\n/, content($base, $path) // ""])) {
             report("check-loosened", $path, "検査を1か所だけ外す注釈が足されています: $_") if /$SUPPRESS/ && $path !~ /\.md\z/i && $path !~ $TOOL && !(m{shellcheck} && $path =~ m{/tests/});
         }
+        check_outside($path) unless $path =~ /\.md\z/i || $path =~ m{/tests/|/actions\.lock\z};
         my $code_changed = do { my @a = code_lines(content($base, $path)); my @b = code_lines(content($head, $path)); lost(\@a, \@b) || lost(\@b, \@a) };
-        if ($path =~ $JUDGE) { report("judge", $path, "承認の代わりに合否を決める仕組みのファイルです") if $code_changed; next }
+        if ($path =~ $JUDGE) { report("judge", $path, "合否か、承認が要るかを決める仕組みのファイルです") if $code_changed; next }
         if ($path =~ $PRODUCTION) { report("production", $path, "本番に出すワークフローです") if $code_changed; next }
         if ($path =~ m{\A\.github/workflows/actions\.lock\z}) { next }
         if ($path =~ m{\A\.github/(?:workflows|actions)/}i) { check_workflow($path); next }
-        next if $path =~ $TOOL;
+        if ($path =~ $TOOL) { report("check-removed", $path, "スクリプトが消えています") unless defined $tree{$head}{$path}; next }
         if ($path =~ m{/tests/}) { check_test($path); next }
         if (lc $path eq ".claude/settings.local.json") { report("allowed-operations", $path, "PC ごとの設定のファイルです。コミットすると、すべての作業フォルダの許す操作とフックが変わります") if defined $tree{$head}{$path}; next }
         if ($path eq ".claude/settings.json") { check_settings($path); next }

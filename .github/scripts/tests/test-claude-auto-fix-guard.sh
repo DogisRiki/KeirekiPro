@@ -132,6 +132,17 @@ if want gate_claude; then
     expect_reject ".claude/ のファイルの変更で0以外になる" ".claude/skills/other/SKILL.md"
 fi
 
+if want gate_github_scripts; then
+    for f in .github/scripts/new.sh .github/actions/x/action.yml .github/workflows/new.yaml .github/dependabot.yml; do
+        seed
+        mkdir -p "$(dirname "$f")"
+        echo "x: 1" >"$f"
+        commit_head
+        run_guard dependabot
+        expect_reject "$f を足す変更で0以外になる" "$f"
+    done
+fi
+
 if want gate_backend_config; then
     seed
     echo "linters: {}" >>backend/.golangci.yml

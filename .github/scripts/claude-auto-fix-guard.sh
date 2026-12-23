@@ -9,7 +9,8 @@
 #   2. 足した行に、検査から外す注釈がある
 #      (codeql[ lgtm istanbul ignore v8 ignore c8 ignore nosemgrep)
 #   3. 名前が ignore で終わるファイルを足したか、変えたか、消した。
-#      .github/container-scan-suppressions.json か、.claude/ の下のファイルを変えた
+#      .github/container-scan-suppressions.json か、.claude/ .github/workflows/ .github/scripts/
+#      .github/actions/ の下のファイルを変えた
 #   4. _test.go のファイルで、assert. require. t.Error t.Fatal を含む行を消した
 #
 # 見つけた行は標準エラーに出す。種類が codeql のときは、CodeQL の警告の中身が実行の記録に
@@ -132,10 +133,13 @@ for f in ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"}; do
     if [ "$f" = ".github/container-scan-suppressions.json" ]; then
         add_finding "コンテナの脆弱性の抑制の変更" "$f"
     fi
-    # check-escape-hatches.sh は、スキルとフックの変更を止めない。自動の修正に .claude/ の変更は要らない
-    if [[ "$f" = .claude/* ]]; then
-        add_finding "Claude の設定かスキルかフックの変更" "$f"
-    fi
+    # check-escape-hatches.sh は、ワークフロー、スキル、フック、スクリプトの変更の多くを止めない。
+    # 自動の修正に、これらの変更は要らない
+    case "$f" in
+    .claude/* | .github/workflows/* | .github/scripts/* | .github/actions/*)
+        add_finding "開発の仕組みのファイルの変更" "$f"
+        ;;
+    esac
 
     case "$f" in
     *_test.go)

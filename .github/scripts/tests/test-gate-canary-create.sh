@@ -92,7 +92,7 @@ missing=$(jq -r '.checks[].step' "$LIST" | while IFS= read -r step; do
 done)
 expect_eq "落ちるはずの手順の名前が、ワークフローにある" "$missing" ""
 # .claude/ の大半と DB のマイグレーションは、わざと間違えた PR の合否を変えないので、流すきっかけに入れていない
-owned=$(sed -n 's|^/\([^ ]*\) .*|\1|p' "$ROOT/.github/CODEOWNERS" | grep -vE '^(\.github/.*|\.claude/|backend/db/migrations/)$')
+owned=$(sed -n 's|^/\([^ ]*\) .*|\1|p' "$ROOT/.github/CODEOWNERS" | grep -vE '^(\.github/.*|\.claude/(scripts/gate-guard/)?|backend/db/migrations/)$')
 missing=$(while IFS= read -r path; do
     grep -qxF -- "      - '$path'" "$ROOT/.github/workflows/gate-canary.yaml" || echo "$path"
 done <<<"$owned")
