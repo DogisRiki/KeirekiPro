@@ -485,7 +485,7 @@ sub steps_of {
     return sort keys %n;
 }
 
-my $JUDGE = qr{\A(?:\.github/CODEOWNERS|\.github/workflows/gate-guard\.ya?ml|\.github/scripts/(?:gate-weakening\.pl|check-gate-weakening\.sh|check-checks-ran\.(?:sh|pl)|check-owner-approval\.sh)|\.github/audit/expected-runs\.json|\.github/zizmor\.yml|\.github/actionlint\.yaml)\z}i;
+my $JUDGE = qr{\A(?:\.github/CODEOWNERS|\.github/workflows/gate-(?:guard|canary)\.ya?ml|\.github/scripts/(?:gate-weakening\.pl|check-gate-weakening\.sh|check-checks-ran\.(?:sh|pl)|check-owner-approval\.sh|gate-canary(?:-create)?\.sh)|\.github/audit/(?:expected-runs|gate-canary)\.json|\.github/zizmor\.yml|\.github/actionlint\.yaml)\z}i;
 my $PRODUCTION = qr{\A\.github/workflows/(?:release|backend-deploy|frontend-deploy|frontend-rollback|terraform-apply)\.ya?ml\z}i;
 
 if ($list_tests) {

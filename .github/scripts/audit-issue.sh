@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# 監査の結果を通知Issueに反映する(audit-weekly / canary-verify / ci-tool-version-update から実行)
+# 監査の結果を通知Issueに反映する(audit-weekly / canary-verify / ci-tool-version-update / gate-canary から実行)
 #
 # 判定: 状態遷移表どおりの操作をすべて終えれば exit 0。
 #       引数・環境変数の不正、Issueの検索・起票・追記・クローズの
@@ -22,7 +22,7 @@
 #
 # なぜ固定タイトルとラベルで区別するか:
 #   監査は Issue 以外に状態を持たない。前回の結果を覚えておく場所が無いので、
-#   「ラベル audit が付いた open のIssueのうち、タイトルが固定の4種に
+#   「ラベル audit が付いた open のIssueのうち、タイトルが下の固定の文に
 #   完全一致するもの」を状態そのものとして扱う。
 #   タイトルだけで探すと、人が立てた同名のIssueを閉じてしまう。
 #   ラベルだけで探すと、同じラベルを付けた別件のIssueを閉じてしまう。
@@ -36,7 +36,7 @@
 #
 # テスト: .github/scripts/tests/test-audit-issue.sh
 # 使い方: audit-issue.sh <kind> <result> [report-file]
-#   kind:        weekly | canary | ci-tool-update
+#   kind:        weekly | canary | ci-tool-update | gate-canary
 #   result:      none | deviation | undecidable
 #                (ci-tool-update は逸脱を判定しないので、none と undecidable だけを使う)
 #   report-file: 報告のMarkdown。deviation と undecidable では必須
@@ -63,7 +63,8 @@ case "$KIND" in
     weekly) KIND_NAME="週次監査" ;;
     canary) KIND_NAME="カナリア照合" ;;
     ci-tool-update) KIND_NAME="CI の道具の版の更新" ;;
-    *) die "監査の種類が不正です(weekly か canary か ci-tool-update): '${KIND}'" ;;
+    gate-canary) KIND_NAME="検査の試し" ;;
+    *) die "監査の種類が不正です(weekly か canary か ci-tool-update か gate-canary): '${KIND}'" ;;
 esac
 
 case "$RESULT" in
@@ -186,7 +187,7 @@ rerun_guide() {
         weekly)
             printf '失敗した実行を Re-run で再実行する。新規の手動実行(workflow_dispatch)は使わない(skipped-required の対象期間に穴が空くため)。\n'
             ;;
-        canary)
+        canary | gate-canary)
             printf 'Re-run と新規の手動実行のどちらでもよい。\n'
             ;;
         ci-tool-update)
