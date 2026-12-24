@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の edit ジョブで、Claude を1回動かし、結果を見分け、変更を差分に書き出すスクリプト
+# claude-auto-fix の edit ジョブと weekly-mutation-tests の write ジョブで、Claude を1回動かし、結果を見分け、
+# 変更を差分に書き出すスクリプト
 #
 # 使い方: claude-auto-fix-run-claude.sh <材料のファイル> <差分の出力先>
 #
@@ -11,6 +12,8 @@
 #   CAF_TARGET_DIR           Claude に直させる作業のフォルダ(既定は今のフォルダの target)。
 #                            Git のリポジトリで、起点のコードの差分は index に入れておく。
 #                            このスクリプトは、index と作業のフォルダの違いだけを Claude の変更として書き出す
+#   CAF_TIMEOUT              Claude を打ち切るまでの時間(timeout の書き方。既定は 30m)
+#   CAF_MAX_TURNS            Claude の往復の数の上限(既定は 60)
 #
 # 標準出力には、次の2行だけを書く。
 #   outcome=<ok|key|unavailable|unfixed>
@@ -20,10 +23,10 @@
 #   key         key-missing        鍵が空だった
 #               auth-failed        結果の文が Failed to authenticate で始まるか、api_error_status が 401
 #   unavailable usage-limit        結果の文が You've hit your で始まるか、api_error_status が 429
-#               timeout            30分で打ち切った
+#               timeout            CAF_TIMEOUT の時間で打ち切った
 #               unreadable-result  結果の JSON を読めなかった
 #               execution-error    error_during_execution か、そのほかの失敗
-#   unfixed     max-turns          60往復で直し終えられなかった
+#   unfixed     max-turns          CAF_MAX_TURNS の往復で終えられなかった
 #               no-change          変更が空だった
 #               secret-in-diff     差分に鍵の値か sk-ant- で始まる文字列があった
 # ok のときだけ差分の出力先にファイルを書き、そのほかのときは差分を捨てる。
@@ -93,9 +96,9 @@ CLI_PATH="$(dirname "$CLAUDE_BIN"):/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr
 rc=0
 (
     cd "$TARGET"
-    exec timeout --kill-after=1m 30m env -i PATH="$CLI_PATH" HOME="$W/home" CLAUDE_CONFIG_DIR="$W/config" \
+    exec timeout --kill-after=1m "${CAF_TIMEOUT:-30m}" env -i PATH="$CLI_PATH" HOME="$W/home" CLAUDE_CONFIG_DIR="$W/config" \
         CLAUDE_CODE_OAUTH_TOKEN="$KEY" "$CLAUDE_BIN" -p --output-format json \
-        --tools Read,Edit,Write,Glob,Grep --strict-mcp-config --permission-mode acceptEdits --max-turns 60 \
+        --tools Read,Edit,Write,Glob,Grep --strict-mcp-config --permission-mode acceptEdits --max-turns "${CAF_MAX_TURNS:-60}" \
         --setting-sources user --settings "$W/settings.json" \
         <"$W/input.txt" >"$W/result.json" 2>"$W/stderr.txt"
 ) || rc=$?

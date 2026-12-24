@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// 変異テストの報告から、テストを足す箇所を選ぶ(mutation-tests.pl の pick が、frontend のコンテナの中で動かす)
+// 変異テストの報告から、テストを足す箇所を選ぶ(mutation-tests.pl の pick が動かす)
 //
 // 使い方: node select.mjs <作業のフォルダ>   (frontend/ で動かす)
 //   読むファイル: reports/*/mutation/mutation.json(Stryker の報告。組の数だけある)、
-//                 request.json {"limit":20,"changed":{"src/a.ts":[[3,5]]},"handled":["<箇所の ID>"]}
+//                 request.json {"limit":40,"changed":{"src/a.ts":[[3,5]]},"handled":["<箇所の ID>"]}
 //   書くファイル: picked.json {"spots":[…],"counts":{…}}
 //
 // 箇所は、ファイルと行の1組である。同じ行の生き残った変異は、1つの箇所にまとめる。
@@ -296,8 +296,6 @@ rest.sort(
 );
 const picked = rest.slice(0, request.limit);
 const tally = (spots) => Object.fromEntries(LAYERS.map((l) => [l, spots.filter((s) => s.layer === l).length]));
-// 見た目か文言だけと分かった箇所の代わりを、mutation-tests.pl の look が、この並びから選ぶ
-writeFileSync(join(dir, 'candidates.json'), JSON.stringify({ spots: rest }));
 writeFileSync(
     join(dir, 'picked.json'),
     JSON.stringify({ spots: picked, counts: { candidates: tally(rest), picked: tally(picked), moved } }),

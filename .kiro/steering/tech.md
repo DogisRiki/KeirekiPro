@@ -66,7 +66,7 @@ steeringには転記しない(更新のたびに乖離するため)。
 | backendアーキテクチャ | golangci-lint の depguard | パッケージの依存の向きを `make check` で強制 |
 | frontend単体 | Vitest + Testing Library + happy-dom | `__tests__/` にコロケーション |
 | E2E | Playwright | ビルド成果物を `vite preview` で配信。バックエンド無しで検証できる範囲に限定 |
-| ミューテーション | Gremlins(backend)/ Stryker(frontend) | 週次レポート。backend は、PR で変えた箇所の変異テストも CI で流す。frontend は、週次の測定の結果から Claude が週に1回、多くても20か所を選んでテストを足す(スキル `weekly-mutation-tests`) |
+| ミューテーション | Gremlins(backend)/ Stryker(frontend) | 週次レポート。backend は、PR で変えた箇所の変異テストも CI で流す。frontend は、週次の測定の結果から Claude が週に1回、多くても20か所を選んでテストを足す(ワークフロー `weekly-mutation-tests.yaml`) |
 
 テストの完全性: 新規テストは対象コードを一時的に壊して赤くなることを確認してから戻す。
 Claude は、壊して確かめるときに、次のとおりにする。

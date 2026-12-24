@@ -298,6 +298,10 @@ if want timeout; then
     run
     expect_result "KILL で止めた時間切れ" unavailable timeout
     expect_no_patch "KILL で止めた時間切れ"
+    fresh noedit
+    CAF_TIMEOUT=90m CAF_MAX_TURNS=300 run
+    expect_eq "CAF_TIMEOUT の時間を timeout に渡す" "$(grep -c -x '90m' "$CAP/timeout-args")" 1
+    expect_eq "CAF_MAX_TURNS の数を CLI に渡す" "$(grep -A1 -x -e '--max-turns' "$CAP/args" | tail -n 1)" 300
 fi
 
 if want maxturns; then

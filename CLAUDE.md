@@ -103,7 +103,7 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
   AIは、`/start` の「問いにするもの」に当たる問いがあるときだけ止まり、答えをIssueの本文に書き足してから実装する。問いが無ければ、判断を示して、返事を待たずに実装へ進む。Issueに合格の条件が無いときは、AIが条件を決め、着手の報告と PR の本文に書く
 - 出荷: `/ship-it` に従う。実装した会話とは別の審査役が、合格の条件(Issue の「どうなれば解決か」と、AIが決めた条件)を1項目ずつ1回だけ判定し、項目ごとの合否と根拠を PR の本文に載せる。続けて、もう1つの審査役が、PR で足したか変えたコメントを「作業規約」のコメントの決まりと照らし、「消す」と判定されたコメントをすべて直すまで push しない
 - 週1回の振り返り: 開発者の PC で、アプリの定期タスクが `weekly-retro` のスキルを動かす。Claude は、会話の文を PC の外に送らない
-- 週1回のテスト足し: 開発者の PC で、アプリの定期タスクが `weekly-mutation-tests` のスキルを動かす。Claude は、frontend の全体の変異テストの結果から箇所を選び、テストを足す PR を週に1つまで出す
+- 週1回のテスト足し: GitHub Actions の `weekly-mutation-tests.yaml` が Claude を動かし、frontend の全体の変異テストの結果から選んだ箇所にテストを足す PR を、週に1つまで出す
 - Steering: `.kiro/steering/`(プロジェクト全体の知識。`product.md` `tech.md` `structure.md`)。
   作業規約はこのCLAUDE.mdとスコープ別CLAUDE.mdに書き、steeringと二重記述しない。steeringは常に最新に保つ(`/kiro-steering` で更新)
 
