@@ -6,6 +6,7 @@ import dayjs from "dayjs";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { ErrorBanner, ErrorBoundary } from "@/components/errors";
+import { datePickerLocaleText } from "@/config/datePickerLocale";
 import { env } from "@/config/env";
 import { darkTheme, lightTheme } from "@/config/theme";
 import { queryConfig } from "@/lib";
@@ -36,7 +37,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     return (
         <ThemeProvider theme={theme}>
             <CssBaseline />
-            <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="ja">
+            <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="ja" localeText={datePickerLocaleText}>
                 <ErrorBoundary>
                     <QueryClientProvider client={queryClient}>
                         <NotificationProvider />

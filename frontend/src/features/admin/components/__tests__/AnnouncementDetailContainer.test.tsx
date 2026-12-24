@@ -15,6 +15,7 @@ import { protectedFetch } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
 import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
 
+import { setNarrow } from "./adminRoleTestData";
 import { rejectWith } from "./confirmTestData";
 import { detail, recipient, scheduledDetail } from "./historyTestData";
 
@@ -144,6 +145,35 @@ describe("AnnouncementDetailContainer", () => {
         expect(screen.queryByRole("button", { name: "掲載を終了する" })).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "予約をキャンセル" })).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "この内容で新規作成" })).not.toBeInTheDocument();
+    });
+
+    it("狭い画面では、配信情報の同じ中身を同じ順番で1行に1項目ずつ並べる", async () => {
+        setNarrow(true);
+        respond({ details: [detail()] });
+        renderDetail();
+
+        expect(await infoLayout()).toEqual([
+            ["ステータス"],
+            ["作成者"],
+            ["作成日時"],
+            ["配信開始日時"],
+            ["配信方法"],
+            ["種別"],
+            ["配信対象"],
+            ["重要なお知らせ"],
+            ["掲載終了日"],
+        ]);
+        expect(await infoRows()).toEqual({
+            ステータス: "配信済み",
+            作成者: "管理者 A",
+            作成日時: "2027/03/20 15:02",
+            配信開始日時: "2027/03/31 10:01",
+            配信方法: "メールとお知らせ",
+            種別: "サービス終了のお知らせ",
+            配信対象: "条件で絞り込み: 登録日(2027/01/01 より前)",
+            重要なお知らせ: "はい",
+            掲載終了日: "2027/06/30",
+        });
     });
 
     it.each([

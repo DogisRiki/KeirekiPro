@@ -17,7 +17,7 @@ Issueを起票するときの決まり。**Claude は、起票の前に本文の
 - 週1回の振り返りが、進め方を変える PR か、変更を戻す PR を出すとき(`weekly-retro` のスキルの「PR の出し方」。「どうなれば解決か」の項目は、そのスキルが決める)
 - 所有者が会話で脆弱性の修正を急ぐよう指示し、その修正の Issue が無いとき(`ship-it` のスキルの「急ぎの修正の Issue」)
 
-監査の通知(定期実行が起票する `audit`)のIssueは対象外。監査の通知の様式に従う。週1回のテスト足し(`weekly-mutation-tests.yaml`)が起票するIssueも対象外。本文は `mutation-tests.pl` が決める。
+監査の通知(定期実行が起票する `audit`)のIssueは対象外。監査の通知の様式に従う。週1回のテスト足し(`weekly-mutation-tests.yaml`)が起票するIssueも対象外。本文は `mutation-tests.pl` が決める。週1回の、遅い検査の直し(`weekly-ci-speedup.yaml`)が作る記録のIssueも対象外。本文は `ci-speed.pl` が決める。
 
 ## 要望の定義
 

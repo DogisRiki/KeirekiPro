@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の edit ジョブと weekly-mutation-tests の write ジョブで、Claude を1回動かし、結果を見分け、
+# claude-auto-fix、weekly-mutation-tests、weekly-ci-speedup のジョブで、Claude を1回動かし、結果を見分け、
 # 変更を差分に書き出すスクリプト
 #
 # 使い方: claude-auto-fix-run-claude.sh <材料のファイル> <差分の出力先>

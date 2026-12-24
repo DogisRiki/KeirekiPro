@@ -67,6 +67,7 @@ steeringには転記しない(更新のたびに乖離するため)。
 | frontend単体 | Vitest + Testing Library + happy-dom | `__tests__/` にコロケーション |
 | E2E | Playwright | ビルド成果物を `vite preview` で配信。バックエンド無しで検証できる範囲に限定 |
 | ミューテーション | Gremlins(backend)/ Stryker(frontend) | 週次レポート。backend は、PR で変えた箇所の変異テストも CI で流す。frontend は、週次の測定の結果から Claude が週に1回、多くても20か所を選んでテストを足す(ワークフロー `weekly-mutation-tests.yaml`) |
+| CI の速さ | GitHub Actions の実行時間 | 週に1回、PR か main への push で動く検査の時間を読み、遅い検査があれば Claude が原因を1つ直す PR を作る(ワークフロー `weekly-ci-speedup.yaml`)。時間と、直せなかった理由は、Issue「週1回の、遅い検査の直しの記録」に残す |
 
 テストの完全性: 新規テストは対象コードを一時的に壊して赤くなることを確認してから戻す。
 Claude は、壊して確かめるときに、次のとおりにする。

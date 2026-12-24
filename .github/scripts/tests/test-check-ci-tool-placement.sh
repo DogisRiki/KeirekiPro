@@ -309,4 +309,14 @@ if want main_snapshot; then
     expect_errors "いまのリポジトリのワークフローとデータのファイルで通る" 0
 fi
 
+# Claude の CLI の版は、データのファイルの excluded に載せているので、検査は版の食い違いを見つけない
+if want claude_versions; then
+    VERSIONS="$(grep -rhE '^ *claude-version:' "$REPO/.github/workflows" | tr -d " '\"\r" | sort -u)"
+    if grep -qxE 'claude-version:[0-9]+\.[0-9]+\.[0-9]+' <<<"$VERSIONS" && [ "$(wc -l <<<"$VERSIONS")" -eq 1 ]; then
+        ok "ワークフローが使う Claude の CLI の版が、すべて同じである"
+    else
+        ng "ワークフローが使う Claude の CLI の版が、すべて同じである(実際: [$VERSIONS])"
+    fi
+fi
+
 finish_tests
