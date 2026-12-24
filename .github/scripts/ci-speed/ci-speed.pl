@@ -63,8 +63,8 @@ my $TEXT_JSON = JSON::PP->new->canonical;
 # ほかの検査が終わるのを待つだけのジョブ。待つ相手が遅いときに、このジョブも遅くなる
 my %WAITS_FOR_OTHERS = ('gate-guard.yaml|checks-ran' => 1);
 my %EVENTS = (pull_request => 'PR', push => 'main への push');
-# 所有者の承認を待っている間も落ちる検査
-my %APPROVAL_CHECKS = map { $_ => 1 } qw(gate-weakening pre-merge-check dependency-gate checks-ran);
+# 所有者の承認を待っている間も落ちる検査。ほかの理由でも落ちる escape-hatch と checks-ran は、waits_for_approval で見分ける
+my %APPROVAL_CHECKS = map { $_ => 1 } qw(gate-weakening pre-merge-check dependency-gate);
 # 前に検査を速くした PR を、題名から探す言葉
 my $SPEED_WORDS = qr/速|遅|短く|縮め|時間|並べ|並行|同時|キャッシュ/;
 my $JOBS_QUERY = 'query($ids:[ID!]!){nodes(ids:$ids){... on CheckSuite{workflowRun{databaseId} '
@@ -157,6 +157,7 @@ sub record_text {
     $table->('遅い検査', [ @time, '扱い' ], map { [ $row->($_, $_->{recent}, $_->{before}), $r{handling}{ $_->{check} } // '次の週に回す' ] } @slow);
     $table->('順番待ちが延びた検査(PR は作らない)', \@time, map { [ $row->($_, $_->{wait}, $_->{wait_before}) ] } grep { $_->{wait_slow} } @{ $r{series} });
     $text .= "PR: #$r{pr}\n\n" if $r{pr};
+    $text .= "$r{failed}\n\n" if $r{failed};
     $text .= "PR #$_->{pr} は、検査が落ちたまま次の週まで残ったので閉じた。落ちた検査: " . cell($_->{failed}) . "\n\n" for @{ $r{closed} // [] };
     $text .= '- ' . label($_->{check}) . 'は直せなかった。理由: ' . $_->{reason} . "\n" for @{ $r{reasons} // [] };
     $text .= "\n<details><summary>読んだ検査のすべて</summary>\n\n";
@@ -269,6 +270,18 @@ sub pull {
     return gh_json('api', "repos/{owner}/{repo}/pulls/$n", '--jq', '{number, title, body, state, merged_at, sha: .head.sha}');
 }
 
+# 所有者が承認すれば通る失敗かどうか
+sub waits_for_approval {
+    my ($r, $check) = @_;
+    return 1 if $APPROVAL_CHECKS{ $check->{name} };
+    return 0 unless $r->{approval};
+    # checks-ran は、承認されると PR の側の検査の一覧で判定し直す。一覧を変えていない PR では、承認されても結果が変わらない
+    return !!grep { $_ eq '.github/audit/expected-runs.json' } gh_list("repos/{owner}/{repo}/pulls/$r->{pr}/files?per_page=100", '[.[].filename]') if $check->{name} eq 'checks-ran';
+    return 0 if $check->{name} ne 'escape-hatch';
+    my @steps = @{ gh_json('api', "repos/{owner}/{repo}/actions/jobs/$check->{id}", '--jq', '{steps: [.steps[]? | select(.conclusion == "failure") | .name]}')->{steps} };
+    return @steps == 1 && $steps[0] eq 'Run escape hatch check';
+}
+
 # 前の週までに作った PR のうち、検査が落ちているものを閉じる。所有者の承認を待っているだけの PR は閉じない
 sub close_broken {
     my @closed;
@@ -281,11 +294,11 @@ sub close_broken {
             $last{ $c->{name} } = $c if !$last{ $c->{name} } || $last{ $c->{name} }{id} < $c->{id};
         }
         my @failed = sort grep { ($last{$_}{conclusion} // '') =~ /\A(?:failure|timed_out|cancelled|startup_failure)\z/ } keys %last;
-        my $waits = sub { $APPROVAL_CHECKS{ $_[0] } || $_[0] eq 'escape-hatch' && $r->{approval} };
-        if (grep { $waits->($_) } @failed) {
+        my %waits = map { $_ => 1 } grep { waits_for_approval($r, $last{$_}) } @failed;
+        if (%waits) {
             my ($rc, $out) = try_command('.', 'bash', '.github/scripts/check-owner-approval.sh', $pr->{number}, $pr->{sha});
             die "PR #$pr->{number} を所有者が承認したかを読めない\n" . tail($out, 5) . "\n" if $rc;
-            @failed = grep { !$waits->($_) } @failed unless tail($out, 1) eq 'true';
+            @failed = grep { !$waits{$_} } @failed unless tail($out, 1) eq 'true';
         }
         next unless @failed;
         my $names = join '、', @failed;
@@ -295,12 +308,19 @@ sub close_broken {
     return @closed;
 }
 
-# 検査ごとの、いちばん新しい扱い。{ <検査> => { seconds => {<きっかけ> => <秒>}, pr, reason } }
+# 検査ごとの、いちばん新しい扱いと、作った PR の全部。{ <検査> => { seconds => {<きっかけ> => <秒>}, pr, reason, prs => [<番号>…] } }
 sub history {
     my %h;
     for my $r (@_) {
-        $h{ $_->{check} } = $_ for @{ $r->{reasons} // [] };
-        $h{ $_->{check} } = { %$_, pr => $r->{pr} } for $r->{pr} ? @{ $r->{fixed} // [] } : ();
+        for my $e (@{ $r->{reasons} // [] }, $r->{pr} ? map { +{ %$_, pr => $r->{pr} } } @{ $r->{fixed} // [] } : ()) {
+            my @prs = (@{ ($h{ $e->{check} } // {})->{prs} // [] }, $e->{pr} // ());
+            $h{ $e->{check} } = { %$e, seconds => { %{ $e->{seconds} } }, prs => \@prs };
+        }
+        # 扱いを決めた週に回の数が足りなかったきっかけは、そのあとで初めて読めた週の時間を、比べる相手にする
+        for my $s (@{ $r->{series} // [] }) {
+            my $h = $h{ $s->{check} } or next;
+            $h->{seconds}{ $s->{event} } //= $s->{recent};
+        }
     }
     return \%h;
 }
@@ -322,13 +342,18 @@ sub cmd_measure {
     my (%pulls, @series, %handling, %offer);
     for my $s (read_series()) {
         my $h = $history->{ $s->{check} };
-        my $pr = $h && $h->{pr} ? $pulls{ $h->{pr} } //= pull($h->{pr}) : undef;
-        judge($s, $pr && $pr->{merged_at} ? epoch($pr->{merged_at}) : 0) or next;
+        my @prs = map { $pulls{$_} //= pull($_) } $h ? @{ $h->{prs} } : ();
+        my ($merged) = sort { $b <=> $a } map { $_->{merged_at} ? epoch($_->{merged_at}) : () } @prs;
+        judge($s, $merged) or next;
         push @series, $s;
         next unless $s->{slow};
-        if ($pr && $pr->{state} eq 'open') { $handling{ $s->{check} } = "PR #$pr->{number} が開いているので待つ" }
-        elsif ($h && !($pr && $pr->{merged_at}) && defined $h->{seconds}{ $s->{event} } && !grown($s->{recent}, $h->{seconds}{ $s->{event} })) {
-            $handling{ $s->{check} } //= $pr ? "閉じた PR #$pr->{number} のときより、さらに遅くなるまで待つ" : '直せない理由を記録したので、さらに遅くなるまで待つ';
+        my ($open) = grep { $_->{state} eq 'open' } @prs;
+        my $last = $h && $h->{pr} ? $pulls{ $h->{pr} } : undef;
+        my $then = $h ? $h->{seconds}{ $s->{event} } : undef;
+        if ($open) { $handling{ $s->{check} } = "PR #$open->{number} が開いているので待つ" }
+        elsif ($h && !($last && $last->{merged_at}) && !grown($s->{recent}, $then)) {
+            $handling{ $s->{check} } //= ($last ? "閉じた PR #$last->{number} のときより、さらに遅くなるまで待つ" : '直せない理由を記録したので、さらに遅くなるまで待つ')
+                . (defined $then ? '' : '。今週の時間を、次の週から比べる');
         }
         else { push @{ $offer{ $s->{check} } }, $s }
     }
@@ -403,6 +428,12 @@ sub materials {
     my ($from, $to) = sort { $a <=> $b } $fast_run->{at}, $slow_run->{at};
     write_file("$dir/changes.md", shorten(encode('UTF-8', '速い回(' . iso($fast_run->{at}) . ')と遅い回(' . iso($slow_run->{at}) . ")の間に main に入った変更と、変えたファイルです。\n\n")
         . command('git', '-c', 'core.quotePath=false', 'log', '--first-parent', '--name-only', '--format=%n## %cI %s', '--since=' . iso($from), '--until=' . iso($to)), TEXT_BYTES));
+
+    # 題名から速さの直しと分からない PR も Claude が見つけられるように、ワークフローのファイルを変えたものをすべて、新しい順に渡す
+    my @log = ('log', '--first-parent', '--no-ext-diff');
+    my $cut = sub { my $bytes = substr encode('UTF-8', $_[0]), 0, LOG_BYTES; $bytes =~ s{[^\n]*\z}{}; return $bytes };
+    write_file("$dir/history.md", $cut->(join '', map { substr($_, 0, 1500) . "\n\n" } grep { length } split /\0/, git_text(@log, '--format=%x00## %cs %s%n%n%b', '--', ".github/workflows/$file")));
+    write_file("$dir/history.diff", $cut->(git_text(@log, '-p', '--format=## %cs %s', '--', ".github/workflows/$file")));
 
     my @prs = old_prs($check, $records);
     for my $n (@prs) {
@@ -649,7 +680,12 @@ sub cmd_publish {
         }
     }
     $give_up->($_->{reason}, $_->{id}) for grep { ref eq 'HASH' && is_id($checks, $_->{id}) && defined text_of($_->{reason}) } ref $result->{skipped} eq 'ARRAY' ? @{ $result->{skipped} } : ();
-    die "Claude が、どの検査の結果も書かなかった\n" unless $fixed || @reasons;
+    if (!$fixed && !@reasons) {
+        # 終わった週にしないで失敗で終わり、月曜にやり直せるようにする
+        $r->{failed} = note(join ' ', 'Claude の結果を使えなかったので、PR を作らなかった。', @{ $verdict->{problems} });
+        write_record($state->{issue}, $r);
+        die "Claude が、どの検査の結果も書かなかった\n";
+    }
 
     $r->{reasons} = \@reasons;
     $r->{handling}{ $_->{check} } = '直せない理由を記録した' for @reasons;

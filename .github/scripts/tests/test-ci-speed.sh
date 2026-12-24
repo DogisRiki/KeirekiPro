@@ -115,9 +115,11 @@ else if (/\/jobs\/\d+\/logs/.test(url)) {
     if (!args.includes("--allow-escape-sequences")) { console.error("pass --allow-escape-sequences to print it"); process.exit(1); }
     process.stdout.write("\u001b[36mlog of " + at(/jobs\/(\d+)/) + "\u001b[0m\n");
 }
+else if (/\/jobs\/3$/.test(url)) say({ steps: [{ name: "Checkout", conclusion: "success" }, { name: exists("step") ? fs.readFileSync(path.join(dir, "step"), "utf8") : "Run escape hatch check", conclusion: "failure" }] });
 else if (/\/jobs\/\d+$/.test(url)) say(jobs().find((j) => j.id === Number(at(/jobs\/(\d+)$/))));
 else if (/\/pulls\/\d+\/reviews/.test(url)) say(load("reviews"));
 else if (/\/pulls\/\d+$/.test(url)) { const p = load("prs").find((x) => x.number === Number(at(/pulls\/(\d+)$/))); say({ ...p, head: { sha: "a".repeat(40) } }); }
+else if (/\/pulls\/\d+\/files/.test(url)) say([{ filename: exists("changed") ? fs.readFileSync(path.join(dir, "changed"), "utf8") : "x" }]);
 else if (/\/check-runs/.test(url)) say({ check_runs: load("checks") });
 else if (/\/comments\?/.test(url)) say(load("comments"));
 else if (/\/issues\?/.test(url)) say(load("issues"));
@@ -266,6 +268,35 @@ if want '直せない理由を記録した検査'; then
     has '扱い' '直せない理由を記録したので、さらに遅くなるまで待つ' "$(comment)"
 fi
 
+# 記録した週には、main への push の回が足りなかった
+if want '記録に無いきっかけの時間'; then
+    past 2 "$REASON"
+    ran a.yaml push t '400x45'
+    run measure
+    expect_eq '比べる時間が無い週は渡さない' "$OUT" 'go=false'
+    has '扱い' '今週の時間を、次の週から比べる' "$(comment)"
+    printf '[]' | tee "$GH/runs" >"$GH/comments"
+    past 2 "$REASON"
+    past 1 '{"series":[{"check":"a.yaml|t","event":"push","recent":400}]}'
+    ran a.yaml push t '400x40 599x5'
+    run measure
+    expect_eq 'あとの週の時間より遅くなるまで渡さない' "$OUT" 'go=false'
+    printf '[]' | tee "$GH/runs" >"$GH/comments"
+    past 2 "$REASON"
+    past 1 '{"series":[{"check":"a.yaml|t","event":"push","recent":400}]}'
+    ran a.yaml push t '400x40 600x5'
+    run measure
+    expect_eq 'さらに遅くなったら渡す' "$OUT" 'go=true'
+fi
+if want '記録に無いきっかけのある、閉じた PR'; then
+    past 1 "$FIXED"
+    pr 9 closed null
+    ran a.yaml pull_request t '400x45'
+    ran a.yaml push t '400x45'
+    run measure
+    expect_eq '比べる時間が無い週は渡さない' "$OUT" 'go=false'
+fi
+
 if want '直せない理由のあとに、さらに遅くなった検査'; then
     past 1 "$REASON"
     ran a.yaml pull_request t '400x40 600x5'
@@ -311,6 +342,25 @@ if want 'マージした PR が直した検査'; then
     expect_eq '前の PR を渡す' "$(js 'd.checks[0].old_prs.join()' <"$W/checks.json") $(grep -c '前の本文\|diff of 9' "$W/check-1/pr-9.md")" '9 2'
 fi
 
+if want 'マージのあとに直せない理由を記録した検査'; then
+    past 2 "$FIXED"
+    past 1 '{"reasons":[{"check":"a.yaml|t","seconds":{"pull_request":200},"reason":"直せない"}]}'
+    pr 9 closed '"2026-12-26T09:00:00Z"'
+    ran a.yaml pull_request t '400x35 100x5 200x5 300x5'
+    run measure
+    expect_eq 'マージのあとの回だけで判定する' "$OUT $(record 'd.series[0].before')" 'go=true 150'
+fi
+if want '別の扱いを記録したあとに開き直した PR'; then
+    past 2 "$FIXED"
+    past 1 "$REASON"
+    pr 9 open null
+    printf '[]' >"$GH/checks"
+    ran a.yaml pull_request t '400x40 900x5'
+    run measure
+    expect_eq '渡さない' "$OUT" 'go=false'
+    has '扱い' 'PR #9 が開いているので待つ' "$(comment)"
+fi
+
 # 使い方: broken <承認が要る PR か> <test のいちばん新しい結論>
 broken() {
     past 1 "{\"pr\":9,\"approval\":$1,\"fixed\":[{\"check\":\"a.yaml|t\",\"seconds\":{\"pull_request\":400}}]}"
@@ -320,18 +370,30 @@ broken() {
     run measure
 }
 if want '検査が落ちたまま残った PR'; then
+    printf .github/audit/expected-runs.json >"$GH/changed"
     broken true failure
     expect_eq '承認待ちのほかの失敗だけを数えて閉じる' "$(js 'd.map((c) => c.number + c.comment.split(": ")[1]).join()' <"$GH/closed")" '9test'
     has '理由を記録する' 'PR #9' "$(comment)"
     has '落ちた検査を記録する' '落ちた検査: test' "$(comment)"
 fi
 if want '承認を待っているだけの PR'; then
+    printf .github/audit/expected-runs.json >"$GH/changed"
     broken true success
     expect_eq '閉じない' "$RC $(cat "$GH/closed")" '0 []'
 fi
 if want '承認が要らないのに escape-hatch が落ちた PR'; then
     broken false success
     expect_eq '閉じる' "$(js 'd.length' <"$GH/closed")" 1
+fi
+if want '検査が飛ばされたまま残った PR'; then
+    broken true success
+    expect_eq '検査の一覧を変えていない PR の checks-ran は、承認では通らない' "$(js 'd.map((c) => c.comment.split(": ")[1]).join()' <"$GH/closed")" checks-ran
+fi
+if want '承認では通らない手順で escape-hatch が落ちた PR'; then
+    printf .github/audit/expected-runs.json >"$GH/changed"
+    printf 'Check workflow lockfile' >"$GH/step"
+    broken true success
+    expect_eq '閉じる' "$(js 'd.map((c) => c.comment.split(": ")[1]).join()' <"$GH/closed")" escape-hatch
 fi
 if want '承認したあとも検査が落ちている PR'; then
     printf '[{"user":{"login":"o"},"commit_id":"%s","state":"APPROVED","submitted_at":"2026-12-25T00:00:00Z"}]' "$(printf 'a%.0s' {1..40})" >"$GH/reviews"
@@ -340,6 +402,7 @@ if want '承認したあとも検査が落ちている PR'; then
 fi
 
 if want 'Claude に渡す資料'; then
+    echo w >>.github/workflows/a.yaml && commit_main 2026-12-09T00:00:00Z $'ci: a のテストを4つの組に分ける (#19)\n\n1つの組が2分になった'
     echo y >>.github/workflows/a.yaml && commit_main 2026-12-10T00:00:00Z 'ci: a の待ち時間を短くする (#20)'
     echo z >>.github/workflows/nightly.yaml && commit_main 2026-12-11T00:00:00Z 'ci: ほかの検査を速くする (#21)'
     echo x >x && commit_main 2026-12-26T19:00:00Z 'feat: 遅くした変更 (#30)'
@@ -355,6 +418,10 @@ if want 'Claude に渡す資料'; then
     has '間に入った変更' '遅くした変更' "$(cat "$W/check-1/changes.md")"
     hasnt '前に入った変更' '待ち時間' "$(cat "$W/check-1/changes.md")"
     expect_eq '前に速くした PR' "$(js 'd.checks[0].old_prs.join()' <"$W/checks.json")" 20
+    has '題名に速さの言葉が無い PR も渡す' 'ci: a のテストを4つの組に分ける (#19)' "$(cat "$W/check-1/history.md")"
+    has '題名に速さの言葉が無い PR も、説明を渡す' '1つの組が2分になった' "$(cat "$W/check-1/history.md")"
+    has '題名に速さの言葉が無い PR も、差分を渡す' '+w' "$(cat "$W/check-1/history.diff")"
+    hasnt 'ほかのワークフローを変えた PR' '#21' "$(cat "$W/check-1/history.md")"
 fi
 
 if want '前の回が5回より少ない検査の資料'; then
@@ -544,6 +611,14 @@ fi
 if want 'どの検査も直せない週'; then
     published null "$SKIPS"
     refused '`t2`(a.yaml)は直せなかった。理由: ばらつき'
+fi
+if want '直し直しても結果を読めない回'; then
+    two_checks
+    echo '{' >"$T/ci-speed-work/result.json"
+    checked
+    run publish
+    expect_eq '失敗で終わり、月曜にやり直せる' "$([ "$RC" != 0 ] && echo NG) $(prs) $(record d.done)" 'NG 0 false'
+    has '理由を記録する' 'result.json が無いか、JSON として読めないか' "$(comment)"
 fi
 if want '審査の結果を読めない回'; then
     published "$FIX" '[]' '{"reduced":"false","one_cause":true,"reason":"x"}'
