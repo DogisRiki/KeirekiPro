@@ -550,6 +550,7 @@ t_claim() {
     [ "$(pj "$(cat "$STATE/issues/43.json")" '$d->{session_id}')" = s-me ] || die "--session が無いときのIDが違う"
 }
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_private_issue() {
     local out f got err
     put_session s-me "$WT" "$(fkey "$WT_DIR")" 100

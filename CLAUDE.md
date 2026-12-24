@@ -52,7 +52,7 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 - 所有者が Terraform Apply か Production Release を動かすとき(チャットに「Terraform Apply を動かした」と書いたときも)は、Claude が `.claude/skills/ship-it/terraform-and-release.md` に従って、差分と結果を GitHub の記録から読み、承認してよいかを書く。差分を読むことと、結果をチャットに貼ることを所有者に頼まない
 - DependabotのPRをcloseしない。とくにdockerレーンは、closeするとそのタグの更新が恒久的にブロックされ、復旧経路が限られる(Dependabot側の照合キーにdigestが含まれないため)。`@dependabot recreate` / `rebase` を自分の判断で打たない(クールダウン中はPRがcloseされる)。赤で止まっているPRの扱いは `doc/開発フロー/監査手順.md` に従う
 - 同一の失敗が3回続いたら停止して人間に報告する(修正の無限ループを作らない)
-- 依頼範囲外の問題を見つけたら、直さずに、所有者に尋ねずに起票する(`.claude/skills/file-issue/SKILL.md` の「Claude が見つけた問題を起票するとき」)。まだ直していない脆弱性は、公開の場所に書かず、同ファイルの「脆弱性を起票するとき」に従う
+- 依頼範囲外の問題を見つけたら、直さず、所有者に尋ねず起票する(`.claude/skills/file-issue/SKILL.md` の「Claude が見つけた問題を起票するとき」)。まだ直していない脆弱性は、公開の場所に書かず、同ファイルの「脆弱性を起票するとき」に従う
 - `/loop` などの定期実行ループの中からはcommit/pushしない(出荷は明示的な `/ship-it` でのみ行う)
 
 ## Git規約

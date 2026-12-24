@@ -496,6 +496,7 @@ if want "公開できない箇所を成果物に入れない"; then
     held_log="$OUT$ERR"
     expect_eq "非公開のリポジトリに、Issue を起票する" "$(js 'd.map((s) => [s.method, s.url, s.body.title, s.body.labels].join(" ")).join()' <"$GH/sent")" \
         "POST repos/o/findings/issues 穴の題名 origin/existing"
+    # shellcheck disable=SC2016 # Markdown のバッククォートで、コマンドの展開ではない
     has "場所と種類を書く" '- 種類: クロスサイトスクリプティング(`xss`)
 - 場所: `frontend/src/a.ts:2`' "$(js 'd[0].body.body' <"$GH/sent")"
     has "中身を書く" "穴の中身" "$(js 'd[0].body.body' <"$GH/sent")"
