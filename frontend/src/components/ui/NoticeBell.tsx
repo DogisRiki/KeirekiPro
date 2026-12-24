@@ -1,9 +1,11 @@
 import NotificationsIcon from "@mui/icons-material/Notifications";
 import { Badge, IconButton } from "@mui/material";
-import { useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { useLocation, useNavigate } from "react-router";
 
 import { paths } from "@/config/paths";
-import { useGetUnreadNoticeCount } from "@/hooks";
+import { UNREAD_NOTICE_COUNT_QUERY_KEY, useGetUnreadNoticeCount } from "@/hooks";
 
 /**
  * 読んでいないお知らせが1件以上あるときは数を出し、0件のときと数を取れなかったときは鈴だけを出す
@@ -12,6 +14,16 @@ export const NoticeBell = () => {
     const navigate = useNavigate();
     const { data: count } = useGetUnreadNoticeCount();
     const hasUnread = count !== undefined && count > 0;
+    const queryClient = useQueryClient();
+    const { pathname } = useLocation();
+    const countedPathname = useRef(pathname);
+
+    // 鈴は画面を移っても残り続けるので、移るたびに取り直さないと、掲載を終えたお知らせを数え続ける
+    useEffect(() => {
+        if (countedPathname.current === pathname) return;
+        countedPathname.current = pathname;
+        void queryClient.invalidateQueries({ queryKey: UNREAD_NOTICE_COUNT_QUERY_KEY });
+    }, [pathname, queryClient]);
 
     return (
         <IconButton
