@@ -381,8 +381,8 @@ if want existing-two; then
         seed_issue "$n" "Claude が直せなかった npm の部品 left@1.2.3 の脆弱性" claude-auto-fix "$BOT" \
             "<!-- claude-auto-fix-issue key=npm:left@1.2.3 kind=unfixed run=1000 -->"
     done
-    # 偽の sort は、1行目を書いてから間をあけて残りを書く。1行目だけを読んで閉じる書き方だと、残りを書くときに
-    # SIGPIPE で必ず失敗する。本物の sort では、同じ書き方でも時々しか失敗しない
+    # 1行目だけを読んで閉じる書き方だと、残りを書くときに SIGPIPE で必ず失敗する。
+    # 本物の sort では、同じ書き方でも時々しか失敗しない
     REAL_SORT=$(command -v sort)
     cat >"$BIN/sort" <<EOF
 #!/usr/bin/env bash
