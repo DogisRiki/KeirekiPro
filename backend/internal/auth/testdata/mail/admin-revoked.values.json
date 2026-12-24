@@ -1,0 +1,4 @@
+{
+   "to" : "revoked@example.com",
+   "username" : "山田<&>太郎{{.x}}${y}"
+}

@@ -1,6 +1,5 @@
 import { Box, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
-import { useEffect } from "react";
-import { generatePath, useNavigate, useSearchParams } from "react-router";
+import { generatePath, useNavigate } from "react-router";
 
 import { NoData } from "@/components/errors";
 import { Button, Loading } from "@/components/ui";
@@ -13,31 +12,16 @@ import {
     channelLabel,
     formatAdminDateTime,
     useAnnouncementList,
+    usePageParam,
+    useStayWithinPages,
 } from "@/features/admin";
-
-/**
- * URL の page(1から数える)を、0から数えたページの番号にする。数でないときと1より小さいときは最初のページにする
- */
-const toPageIndex = (page: string | null): number => {
-    const value = Number(page);
-    return Number.isInteger(value) && value >= 1 ? value - 1 : 0;
-};
 
 export const AnnouncementListContainer = () => {
     const navigate = useNavigate();
-    const [searchParams, setSearchParams] = useSearchParams();
-    const pageIndex = toPageIndex(searchParams.get("page"));
+    const { pageIndex, setPageIndex } = usePageParam();
 
     const { data, isLoading, isSuccess } = useAnnouncementList(pageIndex);
-    const pageCount = isSuccess ? Math.ceil(data.total / ANNOUNCEMENT_PAGE_SIZE) : 0;
-    // 開いていたページが無くなったときは、最後のページに移る
-    const isPastLastPage = pageCount > 0 && pageIndex >= pageCount;
-
-    useEffect(() => {
-        if (isPastLastPage) {
-            setSearchParams({ page: String(pageCount) }, { replace: true });
-        }
-    }, [isPastLastPage, pageCount, setSearchParams]);
+    const isPastLastPage = useStayWithinPages(pageIndex, data?.total, ANNOUNCEMENT_PAGE_SIZE);
 
     const header = (
         <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 2, mb: 2 }}>
@@ -117,7 +101,7 @@ export const AnnouncementListContainer = () => {
                     total={data.total}
                     pageIndex={pageIndex}
                     pageSize={ANNOUNCEMENT_PAGE_SIZE}
-                    onChange={(next) => setSearchParams({ page: String(next + 1) })}
+                    onChange={setPageIndex}
                 />
             </Paper>
         </>

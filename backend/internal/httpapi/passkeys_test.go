@@ -28,6 +28,7 @@ type fakePasskeyResults struct {
 	session    auth.SessionTokens
 	enrollment string
 	reauth     string
+	mailSent   bool
 	password   auth.ReauthenticationResult
 }
 

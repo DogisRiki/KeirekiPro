@@ -533,3 +533,80 @@ func TestDeleteUser_UserGone(t *testing.T) {
 		t.Errorf("メールを %d 通送った、期待 = 送らない", len(env.mailer.got))
 	}
 }
+
+// ただ1人の管理者の退会は断って何も変えず、ほかに管理者がいれば退会できて、変更履歴の行が残ることを確かめる。
+func TestDeleteUser_LastAdmin(t *testing.T) {
+	if _, err := testPool.Exec(t.Context(), "DELETE FROM user_roles WHERE role_id = (SELECT id FROM roles WHERE name = 'ADMIN')"); err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeS3{}
+	env := newDeleteEnv(t, fake)
+	id := adminUser(t)
+	rows := insertAccountRows(t, id)
+	change := uuid.New()
+	if _, err := testPool.Exec(t.Context(), "INSERT INTO admin_role_changes (id, change_type, actor_id, target_id, changed_at) "+
+		"VALUES ($1::uuid, 'grant', $2::uuid, $2::uuid, TIMESTAMP '2026-01-02 03:04:05')", change.String(), id.String()); err != nil {
+		t.Fatalf("変更履歴の行を足せません: %v", err)
+	}
+
+	err := env.users.DeleteUser(t.Context(), id)
+	var e *auth.Error
+	if want := "他に管理者がいないため、退会できません。先に他のユーザーへ管理者権限を付与してください。"; !errors.As(err, &e) || e.Status != 400 || e.Message != want {
+		t.Errorf("ただ1人の管理者の退会 = %v, want 400 %s", err, want)
+	}
+	for _, table := range accountTables {
+		want, known := map[string]int{"user_auth_providers": 0, "user_roles": 2}[table.name]
+		if !known {
+			want = 1
+		}
+		var n int
+		if err := testPool.QueryRow(t.Context(), table.query, table.id(rows).String()).Scan(&n); err != nil || n != want {
+			t.Errorf("断ったあとの表 %s の行 = %d 個, %v, want %d 個", table.name, n, err, want)
+		}
+	}
+	if len(fake.deletes) != 0 || len(env.mailer.got) != 0 {
+		t.Errorf("断ったあと = 画像の削除 %d 回とメール %d 通, want 無し", len(fake.deletes), len(env.mailer.got))
+	}
+
+	adminUser(t)
+	if err := env.users.DeleteUser(t.Context(), id); err != nil {
+		t.Fatalf("ほかに管理者がいるときの退会: %v", err)
+	}
+	wantAccountRows(t, rows, 0)
+	var actor, target pgtype.UUID
+	if err := testPool.QueryRow(t.Context(), "SELECT actor_id, target_id FROM admin_role_changes WHERE id = $1::uuid", change.String()).Scan(&actor, &target); err != nil {
+		t.Fatalf("退会のあとの変更履歴の行を読めません: %v", err)
+	}
+	if actor.Valid || target.Valid {
+		t.Errorf("退会のあとの変更履歴の利用者 = %v と %v, want どちらも NULL", actor, target)
+	}
+}
+
+// 2人だけの管理者が同時に退会しても、1人は断られて管理者のまま残ることを確かめる。
+func TestDeleteUser_ConcurrentKeepsOneAdmin(t *testing.T) {
+	env := newDeleteEnv(t, &fakeS3{})
+	for range 5 {
+		if _, err := testPool.Exec(t.Context(), "DELETE FROM user_roles WHERE role_id = (SELECT id FROM roles WHERE name = 'ADMIN')"); err != nil {
+			t.Fatal(err)
+		}
+		pair := []uuid.UUID{adminUser(t), adminUser(t)}
+		results := make(chan error, len(pair))
+		for _, id := range pair {
+			go func() { results <- env.users.DeleteUser(t.Context(), id) }()
+		}
+		var refused []error
+		for range pair {
+			if err := <-results; err != nil {
+				refused = append(refused, err)
+			}
+		}
+		var e *auth.Error
+		if len(refused) != 1 || !errors.As(refused[0], &e) || e.Status != 400 || e.Message != auth.MessageAdminLastWithdraw {
+			t.Fatalf("断られた退会 = %v, want 400 %s が1つ", refused, auth.MessageAdminLastWithdraw)
+		}
+		var n int
+		if err := testPool.QueryRow(t.Context(), "SELECT count(*) FROM user_roles WHERE role_id = (SELECT id FROM roles WHERE name = 'ADMIN')").Scan(&n); err != nil || n != 1 {
+			t.Fatalf("残った管理者 = %d 人, %v, want 1人", n, err)
+		}
+	}
+}

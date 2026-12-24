@@ -115,6 +115,11 @@ func (s *Service) findLoginAccount(ctx context.Context, userID uuid.UUID) (accou
 
 // StartPasskeyReauthentication は、登録済みのパスキーでの確かめ直しを始める。
 func (s *Service) StartPasskeyReauthentication(ctx context.Context, userID uuid.UUID) (PasskeyOptions, error) {
+	return s.beginPasskeyCheck(ctx, ceremonyReauthentication, userID, "")
+}
+
+// binding は、終わりの finishPasskeyCheck に同じ値を渡したときだけ通る。
+func (s *Service) beginPasskeyCheck(ctx context.Context, kind passkeyCeremonyKind, userID uuid.UUID, binding string) (PasskeyOptions, error) {
 	rows, err := loadPasskeys(ctx, sqlcgen.New(s.deps.Pool), userID)
 	if err != nil {
 		return PasskeyOptions{}, err
@@ -131,46 +136,57 @@ func (s *Service) StartPasskeyReauthentication(ctx context.Context, userID uuid.
 	if err != nil {
 		return PasskeyOptions{}, errors.New("auth: パスキーでの確かめ直しを始められない")
 	}
-	return s.storePasskeyCeremony(ctx, passkeyCeremony{Kind: ceremonyReauthentication, UserID: userID, Session: *session}, assertion.Response)
+	return s.storePasskeyCeremony(ctx, passkeyCeremony{Kind: kind, UserID: userID, Binding: binding, Session: *session}, assertion.Response)
 }
 
 // ReauthenticateWithPasskey は、ブラウザが返した credential を確かめ、Cookie の reauthentication に入れる値を返す。
 func (s *Service) ReauthenticateWithPasskey(ctx context.Context, userID uuid.UUID, ceremony string, credential []byte) (string, error) {
-	c, ok, err := s.takePasskeyCeremony(ctx, ceremony, ceremonyReauthentication)
+	user, err := s.finishPasskeyCheck(ctx, ceremonyReauthentication, userID, "", ceremony, credential)
 	if err != nil {
 		return "", err
 	}
-	if !ok || c.UserID != userID {
-		return "", errBusiness(MessageReauthenticationFailed)
+	return s.issueReauthentication(ctx, userID, user.TokenVersion, scopeFull)
+}
+
+// 始まりの記録は、確かめに失敗しても使い終えたことにする。1回の本人確認で、2つの操作をさせないためである。
+func (s *Service) finishPasskeyCheck(
+	ctx context.Context, kind passkeyCeremonyKind, userID uuid.UUID, binding, ceremony string, credential []byte,
+) (account, error) {
+	c, ok, err := s.takePasskeyCeremony(ctx, ceremony, kind)
+	if err != nil {
+		return account{}, err
+	}
+	if !ok || c.UserID != userID || c.Binding != binding {
+		return account{}, errBusiness(MessageReauthenticationFailed)
 	}
 	user, err := s.findLoginAccount(ctx, userID)
 	if err != nil {
-		return "", err
+		return account{}, err
 	}
 	rows, err := loadPasskeys(ctx, sqlcgen.New(s.deps.Pool), userID)
 	if err != nil {
-		return "", err
+		return account{}, err
 	}
 	w, err := s.webAuthn()
 	if err != nil {
-		return "", err
+		return account{}, err
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(credential)
 	if err != nil {
-		return "", errBusiness(MessageReauthenticationFailed)
+		return account{}, errBusiness(MessageReauthenticationFailed)
 	}
 	used, err := w.ValidateLogin(passkeyUser{id: userID, credentials: credentialsOf(rows)}, c.Session, parsed)
 	if err != nil {
-		return "", errBusiness(MessageReauthenticationFailed)
+		return account{}, errBusiness(MessageReauthenticationFailed)
 	}
 	recorded, err := s.recordPasskeyUse(ctx, userID, rows, used)
 	if err != nil {
-		return "", err
+		return account{}, err
 	}
 	if !recorded {
-		return "", errBusiness(MessageReauthenticationFailed)
+		return account{}, errBusiness(MessageReauthenticationFailed)
 	}
-	return s.issueReauthentication(ctx, userID, user.TokenVersion, scopeFull)
+	return user, nil
 }
 
 // ReauthenticateWithPassword は、パスワードで本人を確かめ直す。2段階認証が有効なら、確認のコードをメールで送り、途中の値を返す。

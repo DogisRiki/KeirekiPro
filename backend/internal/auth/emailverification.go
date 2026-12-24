@@ -482,7 +482,7 @@ func loadStoredUserOr(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, not
 	return u, nil
 }
 
-// saveUser は、利用者の行を書き、連携の行を消して足し直し、役割の行を消して足し直す。
+// saveUser は、利用者の行を書き、連携の行を消して足し直し、役割の行を u.Roles に合わせる。
 func saveUser(ctx context.Context, q *sqlcgen.Queries, u StoredUser) error {
 	if err := q.UpsertUser(ctx, u.Row); err != nil {
 		return fmt.Errorf("auth: 利用者の行を書けない: %w", err)
@@ -495,7 +495,7 @@ func saveUser(ctx context.Context, q *sqlcgen.Queries, u StoredUser) error {
 			return fmt.Errorf("auth: 連携の行を足せない: %w", err)
 		}
 	}
-	if err := q.DeleteUserRoles(ctx, u.Row.ID); err != nil {
+	if err := q.DeleteUserRolesExcept(ctx, sqlcgen.DeleteUserRolesExceptParams{UserID: u.Row.ID, RoleNames: u.Roles}); err != nil {
 		return fmt.Errorf("auth: 役割の行を消せない: %w", err)
 	}
 	for _, role := range u.Roles {

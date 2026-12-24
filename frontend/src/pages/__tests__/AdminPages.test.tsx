@@ -6,6 +6,9 @@ import { vi } from "vitest";
 // 画面の中身は、それぞれの部品のテストで確かめる。ここでは見出しと戻るのボタンだけを見る
 vi.mock("@/features/admin", () => ({
     AdminMenuContainer: () => <div>中身</div>,
+    AdminListContainer: () => <div>中身</div>,
+    AdminAddContainer: () => <div>中身</div>,
+    AdminRoleChangeListContainer: () => <div>中身</div>,
     AnnouncementListContainer: () => <div>中身</div>,
     AnnouncementComposeContainer: () => <div>中身</div>,
     AnnouncementDetailContainer: () => <div>中身</div>,
@@ -17,6 +20,9 @@ import { AdminAnnouncementDetail } from "@/pages/AdminAnnouncementDetail";
 import { AdminAnnouncementList } from "@/pages/AdminAnnouncementList";
 import { AdminAnnouncementNew } from "@/pages/AdminAnnouncementNew";
 import { AdminHome } from "@/pages/AdminHome";
+import { AdminList } from "@/pages/AdminList";
+import { AdminNew } from "@/pages/AdminNew";
+import { AdminRoleChangeList } from "@/pages/AdminRoleChangeList";
 import { AdminTemplateEdit } from "@/pages/AdminTemplateEdit";
 import { AdminTemplateList } from "@/pages/AdminTemplateList";
 import { renderWithProviders } from "@/test";
@@ -29,6 +35,9 @@ describe("管理の画面の見出しと戻るのボタン", () => {
         ["配信詳細", AdminAnnouncementDetail, "/admin", "管理の画面"],
         ["メール・お知らせテンプレート", AdminTemplateList, "/admin", "管理の画面"],
         ["メール・お知らせテンプレート", AdminTemplateEdit, "/admin", "管理の画面"],
+        ["管理者一覧", AdminList, "/admin", "管理の画面"],
+        ["管理者を追加", AdminNew, "/admin", "管理の画面"],
+        ["権限変更履歴", AdminRoleChangeList, "/admin", "管理の画面"],
     ] as [string, ComponentType, string, string][])(
         "見出し「%s」と、URL を直接開いたときに戻り先へ移る戻るのボタンを出す",
         async (headline, Page, fallbackPath, fallbackPage) => {

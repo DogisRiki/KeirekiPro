@@ -20,12 +20,20 @@ func (q *Queries) DeleteUserAuthProviders(ctx context.Context, userID pgtype.UUI
 	return err
 }
 
-const deleteUserRoles = `-- name: DeleteUserRoles :exec
-DELETE FROM user_roles WHERE user_id = $1
+const deleteUserRolesExcept = `-- name: DeleteUserRolesExcept :exec
+DELETE FROM user_roles
+WHERE user_id = $1::uuid
+    AND role_id NOT IN (SELECT id FROM roles WHERE name = ANY($2::text[]))
 `
 
-func (q *Queries) DeleteUserRoles(ctx context.Context, userID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteUserRoles, userID)
+type DeleteUserRolesExceptParams struct {
+	UserID    pgtype.UUID
+	RoleNames []string
+}
+
+// 役割を付けた日時を変えないように、残す役割の行には触れない。
+func (q *Queries) DeleteUserRolesExcept(ctx context.Context, arg DeleteUserRolesExceptParams) error {
+	_, err := q.db.Exec(ctx, deleteUserRolesExcept, arg.UserID, arg.RoleNames)
 	return err
 }
 

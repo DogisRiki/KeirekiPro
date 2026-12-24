@@ -76,7 +76,8 @@ WHERE project_id IN (
 // users か resumes の行を参照する表が足されたら、その表の行を消す問い合わせを、参照される表の行を消す問い合わせより前に足す。
 // ただし、users を ON DELETE SET NULL で参照し、退会のあとも行を残す表には、行を消す問い合わせを足さない。
 // 管理者の送信の表(announcement_templates、announcements、announcement_selected_users、announcement_recipients、
-// notice_reads)がこれに当たる。users の行を消すと、これらの表の利用者の欄が NULL になり、送った記録の行が残る。
+// notice_reads)と、管理者権限の変更履歴の表 admin_role_changes がこれに当たる。users の行を消すと、これらの表の利用者の欄が
+// NULL になり、記録の行が残る。
 func (q *Queries) DeleteAccountProjectTechStacks(ctx context.Context, userID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteAccountProjectTechStacks, userID)
 	return err

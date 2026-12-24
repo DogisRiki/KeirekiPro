@@ -10,6 +10,11 @@ import { paths } from "@/config/paths";
 import { AdminGuard } from "@/routes/AdminGuard";
 import { ProtectedLoader, PublicLoader } from "@/routes/AppLoader";
 
+const AdminList = lazy(() => import("@/pages/AdminList").then((module) => ({ default: module.AdminList })));
+const AdminNew = lazy(() => import("@/pages/AdminNew").then((module) => ({ default: module.AdminNew })));
+const AdminRoleChangeList = lazy(() =>
+    import("@/pages/AdminRoleChangeList").then((module) => ({ default: module.AdminRoleChangeList })),
+);
 const AdminAnnouncementConfirm = lazy(() =>
     import("@/pages/AdminAnnouncementConfirm").then((module) => ({ default: module.AdminAnnouncementConfirm })),
 );
@@ -120,6 +125,9 @@ export const routes: RouteObject[] = [
                     { path: paths.admin.templates, element: <AdminTemplateList /> },
                     { path: paths.admin.templateNew, element: <AdminTemplateEdit /> },
                     { path: paths.admin.templateEdit, element: <AdminTemplateEdit /> },
+                    { path: paths.admin.admins, element: <AdminList /> },
+                    { path: paths.admin.adminNew, element: <AdminNew /> },
+                    { path: paths.admin.roleChanges, element: <AdminRoleChangeList /> },
                 ],
             },
         ],

@@ -1153,6 +1153,98 @@ export interface AdminUserSearchResponse {
 }
 
 /**
+ * 管理者の一覧の1行。登録していない名前とメールアドレスは空の文字列。
+ */
+export interface AdminSummary {
+  id: string;
+  username: string;
+  email: string;
+  /** 管理者権限を付与した日時(`+09:00` 付きの日本時間) */
+  grantedAt: string;
+  hasPasskey: boolean;
+}
+
+export interface AdminListResponse {
+  items: AdminSummary[];
+  total: number;
+}
+
+/**
+ * 管理者にする利用者の候補。登録していない名前とメールアドレスは空の文字列。
+ */
+export interface AdminCandidate {
+  id: string;
+  username: string;
+  email: string;
+  /** 登録した日時(`+09:00` 付きの日本時間) */
+  createdAt: string;
+  hasPasskey: boolean;
+  hasVerifiedEmail: boolean;
+  isAdmin: boolean;
+}
+
+export interface AdminCandidateResponse {
+  items: AdminCandidate[];
+}
+
+export interface AdminGrantStartRequest {
+  /** 操作する管理者が確認のために入力した、付与する利用者のメールアドレス */
+  email: string;
+}
+
+export interface AdminRoleChangeResult {
+  /** 権限が変わった利用者へのお知らせのメールを送れたか */
+  mailSent: boolean;
+}
+
+export type AdminRoleChangePersonKind = typeof AdminRoleChangePersonKind[keyof typeof AdminRoleChangePersonKind];
+
+
+export const AdminRoleChangePersonKind = {
+  user: 'user',
+  withdrawn: 'withdrawn',
+  command: 'command',
+} as const;
+
+/**
+ * 操作者か対象者。`kind` は、`user` が登録中の利用者、`withdrawn` が退会した人、`command` がコマンド。
+ * `username` と `email` は今の値で、`withdrawn` と `command` では空の文字列。
+ */
+export interface AdminRoleChangePerson {
+  kind: AdminRoleChangePersonKind;
+  username: string;
+  email: string;
+}
+
+/**
+ * 操作の種類。`grant` と `revoke` は画面での付与と解除、`grant_command` と `revoke_command` はコマンドでの付与と解除。
+ */
+export type AdminRoleChangeType = typeof AdminRoleChangeType[keyof typeof AdminRoleChangeType];
+
+
+export const AdminRoleChangeType = {
+  grant: 'grant',
+  revoke: 'revoke',
+  grant_command: 'grant_command',
+  revoke_command: 'revoke_command',
+} as const;
+
+export interface AdminRoleChange {
+  id: string;
+  /** 操作の種類。`grant` と `revoke` は画面での付与と解除、`grant_command` と `revoke_command` はコマンドでの付与と解除。 */
+  type: AdminRoleChangeType;
+  /** 操作の日時(`+09:00` 付きの日本時間) */
+  changedAt: string;
+  actor: AdminRoleChangePerson;
+  target: AdminRoleChangePerson;
+}
+
+export interface AdminRoleChangeListResponse {
+  items: AdminRoleChange[];
+  total: number;
+}
+
+/**
  * 送信を作った管理者、取り消した管理者、取り下げた管理者。退会した管理者は `withdrawn` が真で、`username` が空。
  */
 export interface AnnouncementAdmin {
@@ -1484,6 +1576,41 @@ export type HandleOidcCallbackParams = {
 export type SearchAdminUsersParams = {
   /** 探す文字 */
   query?: string;
+};
+
+export type ListAdminsParams = {
+  /**
+   * 0から数えたページの番号。省くと0。2147483647まで。
+   * @minimum 0
+   * @maximum 2147483647
+   */
+  page?: PageParameter;
+  /**
+   * 1ページの件数(1〜100)。省くと20。
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: SizeParameter;
+};
+
+export type SearchAdminCandidatesParams = {
+  /** 探す文字 */
+  query?: string;
+};
+
+export type ListAdminRoleChangesParams = {
+  /**
+   * 0から数えたページの番号。省くと0。2147483647まで。
+   * @minimum 0
+   * @maximum 2147483647
+   */
+  page?: PageParameter;
+  /**
+   * 1ページの件数(1〜100)。省くと20。
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: SizeParameter;
 };
 
 export type ListAnnouncementsParams = {

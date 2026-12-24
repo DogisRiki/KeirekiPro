@@ -2017,6 +2017,237 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/admin/admins:
+    get:
+      tags: [admin]
+      operationId: listAdmins
+      summary: 管理者の一覧
+      description: |
+        管理者権限を付与した日時の古い順に返す。`page` と `size` が範囲の外のときは 400。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 管理者の一覧の1ページと、管理者の数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/admin-candidates:
+    get:
+      tags: [admin]
+      operationId: searchAdminCandidates
+      summary: 管理者にする利用者を探す
+      description: |
+        名前かメールアドレスに `query` を含む利用者を、大文字と小文字を区別せずに探し、名前の順に最大50件返す。
+        すでに管理者の利用者も返す。`query` が無いか空白だけのときは、400 と項目 `query` の文言を返す。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - name: query
+          in: query
+          required: false
+          description: 探す文字
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 見つかった利用者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCandidateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/admins/{userId}/grant/options:
+    parameters:
+      - $ref: '#/components/parameters/AdminTargetUserId'
+    post:
+      tags: [admin]
+      operationId: startAdminGrant
+      summary: 管理者権限の付与の前の本人確認の始まり
+      description: |
+        操作する管理者が、自分のパスキーで署名するときに使う値を返す。この本人確認は、`userId` の利用者への付与に1回だけ使える。
+        `email` が、付与する利用者のメールアドレスと違うときは、400 と項目 `email` の文言を返す。前後の空白は除いて比べる。
+        付与する利用者が、パスキーを登録していないか、確認済みのメールアドレスを持たないか、すでに管理者のときは 400。
+        利用者が居ないときは 404。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminGrantStartRequest'
+      responses:
+        '200':
+          description: 署名に使う値
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookiePasskeyCeremony'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyRequestOptions'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/admins/{userId}/grant:
+    parameters:
+      - $ref: '#/components/parameters/AdminTargetUserId'
+    post:
+      tags: [admin]
+      operationId: grantAdmin
+      summary: 管理者権限の付与
+      description: |
+        `POST /api/admin/admins/{userId}/grant/options` で始めた本人確認を終え、`userId` の利用者に管理者権限を付与する。
+        付与した利用者は、すべての端末でログアウトされる。
+        断る条件は、始まりの操作と同じである。本人確認に失敗したときは 400。本人へのお知らせのメールを送れなくても、操作は取り消さない。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+        - $ref: '#/components/parameters/PasskeyCeremonyCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyAuthenticationCredential'
+      responses:
+        '200':
+          description: 付与した。`passkeyCeremony` の Cookie を消す
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRoleChangeResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/admins/{userId}/revoke/options:
+    parameters:
+      - $ref: '#/components/parameters/AdminTargetUserId'
+    post:
+      tags: [admin]
+      operationId: startAdminRevoke
+      summary: 管理者権限の解除の前の本人確認の始まり
+      description: |
+        操作する管理者が、自分のパスキーで署名するときに使う値を返す。この本人確認は、`userId` の利用者への解除に1回だけ使える。
+        自分の管理者権限を解除しようとしたとき、`userId` の利用者が管理者でないとき、管理者が0人になるときは 400。
+        利用者が居ないときは 404。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      responses:
+        '200':
+          description: 署名に使う値
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SetCookiePasskeyCeremony'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyRequestOptions'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/admins/{userId}/revoke:
+    parameters:
+      - $ref: '#/components/parameters/AdminTargetUserId'
+    post:
+      tags: [admin]
+      operationId: revokeAdmin
+      summary: 管理者権限の解除
+      description: |
+        `POST /api/admin/admins/{userId}/revoke/options` で始めた本人確認を終え、`userId` の利用者の管理者権限を解除する。
+        解除した利用者のログインとパスキーは残る。
+        断る条件は、始まりの操作と同じである。本人確認に失敗したときは 400。本人へのお知らせのメールを送れなくても、操作は取り消さない。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+        - $ref: '#/components/parameters/PasskeyCeremonyCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyAuthenticationCredential'
+      responses:
+        '200':
+          description: 解除した。`passkeyCeremony` の Cookie を消す
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRoleChangeResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/admin/admin-role-changes:
+    get:
+      tags: [admin]
+      operationId: listAdminRoleChanges
+      summary: 管理者権限の変更履歴
+      description: |
+        画面とコマンドでの付与と解除を、新しい順に返す。`page` と `size` が範囲の外のときは 400。役割 ADMIN の無い利用者は 403。
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 変更履歴の1ページと、変更の数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminRoleChangeListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /api/admin/announcements:
     get:
       tags: [admin]
@@ -2640,6 +2871,14 @@ components:
         パスキーの追加か削除、またはメールアドレスの設定が済むと使えなくなる。
       schema:
         type: string
+    AdminTargetUserId:
+      name: userId
+      in: path
+      required: true
+      description: 管理者権限を付与か解除する利用者の ID(UUID)。UUID として読めない値は 400、居ない利用者は 404 を返す。
+      schema:
+        type: string
+        format: uuid
     AnnouncementId:
       name: announcementId
       in: path
@@ -4288,6 +4527,122 @@ components:
                 type: string
                 format: date-time
                 description: 登録した日時(`+09:00` 付きの日本時間)
+    AdminListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminSummary'
+        total:
+          type: integer
+    AdminSummary:
+      type: object
+      description: 管理者の一覧の1行。登録していない名前とメールアドレスは空の文字列。
+      required: [id, username, email, grantedAt, hasPasskey]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        email:
+          type: string
+        grantedAt:
+          type: string
+          format: date-time
+          description: 管理者権限を付与した日時(`+09:00` 付きの日本時間)
+        hasPasskey:
+          type: boolean
+    AdminCandidateResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminCandidate'
+    AdminCandidate:
+      type: object
+      description: 管理者にする利用者の候補。登録していない名前とメールアドレスは空の文字列。
+      required: [id, username, email, createdAt, hasPasskey, hasVerifiedEmail, isAdmin]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        email:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+          description: 登録した日時(`+09:00` 付きの日本時間)
+        hasPasskey:
+          type: boolean
+        hasVerifiedEmail:
+          type: boolean
+        isAdmin:
+          type: boolean
+    AdminGrantStartRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          description: 操作する管理者が確認のために入力した、付与する利用者のメールアドレス
+    AdminRoleChangeResult:
+      type: object
+      required: [mailSent]
+      properties:
+        mailSent:
+          type: boolean
+          description: 権限が変わった利用者へのお知らせのメールを送れたか
+    AdminRoleChangePerson:
+      type: object
+      description: |
+        操作者か対象者。`kind` は、`user` が登録中の利用者、`withdrawn` が退会した人、`command` がコマンド。
+        `username` と `email` は今の値で、`withdrawn` と `command` では空の文字列。
+      required: [kind, username, email]
+      properties:
+        kind:
+          type: string
+          enum: [user, withdrawn, command]
+        username:
+          type: string
+        email:
+          type: string
+    AdminRoleChange:
+      type: object
+      required: [id, type, changedAt, actor, target]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          description: |
+            操作の種類。`grant` と `revoke` は画面での付与と解除、`grant_command` と `revoke_command` はコマンドでの付与と解除。
+          enum: [grant, revoke, grant_command, revoke_command]
+        changedAt:
+          type: string
+          format: date-time
+          description: 操作の日時(`+09:00` 付きの日本時間)
+        actor:
+          $ref: '#/components/schemas/AdminRoleChangePerson'
+        target:
+          $ref: '#/components/schemas/AdminRoleChangePerson'
+    AdminRoleChangeListResponse:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminRoleChange'
+        total:
+          type: integer
     AnnouncementAdmin:
       type: object
       description: 送信を作った管理者、取り消した管理者、取り下げた管理者。退会した管理者は `withdrawn` が真で、`username` が空。

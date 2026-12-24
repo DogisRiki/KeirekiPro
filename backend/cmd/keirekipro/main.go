@@ -3,8 +3,8 @@
 // 引数が無いとき、入口は、設定を読み、データベースと Redis と AWS と PDF の部品をつなぎ、
 // HTTP の受け口を 8080 で開き、管理者のメールを送る裏の処理を動かす。引数が migrate のとき、入口は、データベースの管理者でつなぎ、
 // マイグレーションを適用し、アプリの利用者の権限を付けて終わる。引数が grant-admin とメールアドレスのとき、入口は、
-// アプリの利用者でつなぎ、そのメールアドレスの利用者に役割 ADMIN を付けて終わる。引数が revoke-admin とメールアドレスのとき、
-// 入口は、その利用者から役割 ADMIN とパスキーを外して終わる。業務の処理は持たない。
+// アプリの利用者でつなぎ、そのメールアドレスの利用者に役割 ADMIN を付け、本人にメールで知らせて終わる。引数が revoke-admin とメールアドレスのとき、
+// 入口は、その利用者から役割 ADMIN とパスキーを外し、本人にメールで知らせて終わる。業務の処理は持たない。
 package main
 
 import (
@@ -130,36 +130,39 @@ func dispatch(ctx context.Context, args []string, d deps) int {
 	}
 }
 
-// runGrantAdmin は、アプリの利用者でデータベースにつなぎ、メールアドレスが email の利用者に役割 ADMIN を付けて0を返す。
+// runGrantAdmin は、メールアドレスが email の利用者に役割 ADMIN を付け、本人にメールで知らせて0を返す。
 // すでに ADMIN を持つ利用者のときも、何も変えずに0を返す。利用者が居ないとき、利用者がパスキーを登録していないとき、
-// どこかが失敗したときは、役割を付けずに、理由をログに書いて1を返す。メールアドレスはログに書かない。
+// 役割を付けられないときは、理由をログに書いて1を返す。メールを送れないときは、役割を付けたまま、ログの mail_sent を偽にして0を返す。
+// メールアドレスはログに書かない。
 func runGrantAdmin(ctx context.Context, d deps, email string) int {
-	logger := newLogger(d.stdout, "")
-	env, db, err := config.LoadDatabase(ctx, d.lookup)
-	if err != nil {
-		return fail(logger, "grant_admin_failed", "設定を読めません", err)
-	}
-	logger = newLogger(d.stdout, string(env))
-
-	pool, err := database.Open(ctx, db)
-	if err != nil {
-		return fail(logger, "grant_admin_failed", "データベースにつなげません", err)
-	}
-	defer pool.Close()
-
-	result, err := auth.GrantAdmin(ctx, pool, email)
-	if err != nil {
-		return fail(logger, "grant_admin_failed", "管理者の役割を付けられません", err)
-	}
-	logger.Info("admin_granted", slog.String("user.id", result.UserID.String()), slog.Bool("granted", result.Granted))
-	return 0
+	return withAdminCommand(ctx, d, "grant_admin_failed", func(logger *slog.Logger, service *auth.Service) (string, error) {
+		result, err := service.GrantAdmin(ctx, email)
+		if err != nil {
+			return "管理者の役割を付けられません", err
+		}
+		logger.Info("admin_granted", slog.String("user.id", result.UserID.String()),
+			slog.Bool("granted", result.Granted), slog.Bool("mail_sent", result.MailSent))
+		return "", nil
+	})
 }
 
-// runRevokeAdmin は、アプリの利用者でデータベースにつなぎ、メールアドレスが email の利用者から役割 ADMIN とパスキーを外し、
-// パスキーを消したことを本人にメールで知らせて0を返す。ADMIN を持たない利用者のときも、何も変えずに0を返す。
-// 利用者が居ないときと、どこかが失敗したときは、何も変えずに、理由をログに書いて1を返す。メールアドレスはログに書かない。
+// runRevokeAdmin は、メールアドレスが email の利用者から役割 ADMIN とパスキーを外し、本人にメールで知らせて0を返す。
+// ADMIN を持たない利用者のときも、何も変えずに0を返す。利用者が居ないときと、役割を外せないときは、何も変えずに、理由をログに書いて
+// 1を返す。メールを送れないときと、メールアドレスの扱いは、runGrantAdmin と同じである。
 func runRevokeAdmin(ctx context.Context, d deps, email string) int {
-	const failure = "revoke_admin_failed"
+	return withAdminCommand(ctx, d, "revoke_admin_failed", func(logger *slog.Logger, service *auth.Service) (string, error) {
+		result, err := service.RevokeAdmin(ctx, email)
+		if err != nil {
+			return "管理者の役割を外せません", err
+		}
+		logger.Info("admin_revoked", slog.String("user.id", result.UserID.String()),
+			slog.Bool("revoked", result.Revoked), slog.Bool("mail_sent", result.MailSent))
+		return "", nil
+	})
+}
+
+// change は、失敗したときに、ログに書く文と誤りを返す。failure は、失敗をログに書くときの出来事の名前である。
+func withAdminCommand(ctx context.Context, d deps, failure string, change func(*slog.Logger, *auth.Service) (string, error)) int {
 	logger := newLogger(d.stdout, "")
 	cfg, err := config.Load(ctx, d.lookup)
 	if err != nil {
@@ -181,12 +184,12 @@ func runRevokeAdmin(ctx context.Context, d deps, email string) int {
 		return fail(logger, failure, "メールのひな形のファイルを読めません", err)
 	}
 
-	service := auth.New(auth.Deps{Pool: pool, SES: clients.SES, App: cfg.App, MailTemplates: templates})
-	result, err := service.RevokeAdmin(ctx, email)
-	if err != nil {
-		return fail(logger, failure, "管理者の役割を外せません", err)
+	service := auth.New(auth.Deps{
+		Pool: pool, SES: clients.SES, App: cfg.App, MailTemplates: templates, Logger: logging.Named(logger, "auth"),
+	})
+	if message, err := change(logger, service); err != nil {
+		return fail(logger, failure, message, err)
 	}
-	logger.Info("admin_revoked", slog.String("user.id", result.UserID.String()), slog.Bool("revoked", result.Revoked))
 	return 0
 }
 

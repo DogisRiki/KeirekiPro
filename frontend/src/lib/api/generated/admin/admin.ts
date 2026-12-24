@@ -112,6 +112,11 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdminCandidateResponse,
+  AdminGrantStartRequest,
+  AdminListResponse,
+  AdminRoleChangeListResponse,
+  AdminRoleChangeResult,
   AdminUserSearchResponse,
   AnnouncementCatalogResponse,
   AnnouncementDetail,
@@ -131,10 +136,15 @@ import type {
   ConflictResponse,
   ForbiddenResponse,
   InternalServerErrorResponse,
+  ListAdminRoleChangesParams,
+  ListAdminsParams,
   ListAnnouncementRecipientsParams,
   ListAnnouncementTemplatesParams,
   ListAnnouncementsParams,
   NotFoundResponse,
+  PasskeyAuthenticationCredential,
+  PasskeyRequestOptions,
+  SearchAdminCandidatesParams,
   SearchAdminUsersParams,
   UnauthorizedResponse
 } from '../keirekiProAPI.schemas';
@@ -471,6 +481,939 @@ export function useSearchAdminUsers<TData = Awaited<ReturnType<typeof searchAdmi
   const queryOptions = getSearchAdminUsersQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAdminUsers>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type listAdminsResponse200 = {
+  data: AdminListResponse
+  status: 200
+}
+
+export type listAdminsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listAdminsResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type listAdminsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listAdminsResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type listAdminsResponseSuccess = (listAdminsResponse200) & {
+  headers: Headers;
+};
+export type listAdminsResponseError = (listAdminsResponse400 | listAdminsResponse401 | listAdminsResponse403 | listAdminsResponse500) & {
+  headers: Headers;
+};
+
+export const getListAdminsUrl = (params?: ListAdminsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/admins?${stringifiedParams}` : `/api/admin/admins`
+}
+
+/**
+ * 管理者権限を付与した日時の古い順に返す。`page` と `size` が範囲の外のときは 400。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者の一覧
+ */
+export const listAdmins = async (params?: ListAdminsParams, options?: Parameters<typeof protectedFetch>[1]): Promise<listAdminsResponseSuccess> => {
+
+  return protectedFetch<listAdminsResponseSuccess>(getListAdminsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminsQueryKey = (params?: ListAdminsParams,) => {
+    const queryKey = [
+    `/api/admin/admins`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAdmins>>, BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>;
+    }
+
+
+export const getListAdminsQueryOptions = <TData = Awaited<ReturnType<typeof listAdmins>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(params?: ListAdminsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdmins>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdmins>>> = ({ signal }) => listAdmins(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdmins>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAdmins>>, TError> }
+}
+
+export type ListAdminsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdmins>>>
+export type ListAdminsQueryError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+
+
+/**
+ * 管理者権限を付与した日時の古い順に返す。`page` と `size` が範囲の外のときは 400。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者の一覧
+ */
+export function useListAdmins<TData = Awaited<ReturnType<typeof listAdmins>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params: undefined |  ListAdminsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdmins>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdmins>>,
+          TError,
+          Awaited<ReturnType<typeof listAdmins>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAdmins>>, TError> }
+/**
+ * 管理者権限を付与した日時の古い順に返す。`page` と `size` が範囲の外のときは 400。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者の一覧
+ */
+export function useListAdmins<TData = Awaited<ReturnType<typeof listAdmins>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params?: ListAdminsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdmins>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdmins>>,
+          TError,
+          Awaited<ReturnType<typeof listAdmins>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAdmins>>, TError> }
+/**
+ * 管理者権限を付与した日時の古い順に返す。`page` と `size` が範囲の外のときは 400。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者の一覧
+ */
+export function useListAdmins<TData = Awaited<ReturnType<typeof listAdmins>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params?: ListAdminsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdmins>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAdmins>>, TError> }
+/**
+ * 管理者権限を付与した日時の古い順に返す。`page` と `size` が範囲の外のときは 400。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者の一覧
+ */
+export function useListAdmins<TData = Awaited<ReturnType<typeof listAdmins>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params?: ListAdminsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdmins>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAdmins>>, TError> } {
+
+  const queryOptions = getListAdminsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAdmins>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type searchAdminCandidatesResponse200 = {
+  data: AdminCandidateResponse
+  status: 200
+}
+
+export type searchAdminCandidatesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type searchAdminCandidatesResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type searchAdminCandidatesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type searchAdminCandidatesResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type searchAdminCandidatesResponseSuccess = (searchAdminCandidatesResponse200) & {
+  headers: Headers;
+};
+export type searchAdminCandidatesResponseError = (searchAdminCandidatesResponse400 | searchAdminCandidatesResponse401 | searchAdminCandidatesResponse403 | searchAdminCandidatesResponse500) & {
+  headers: Headers;
+};
+
+export const getSearchAdminCandidatesUrl = (params?: SearchAdminCandidatesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/admin-candidates?${stringifiedParams}` : `/api/admin/admin-candidates`
+}
+
+/**
+ * 名前かメールアドレスに `query` を含む利用者を、大文字と小文字を区別せずに探し、名前の順に最大50件返す。
+ * すでに管理者の利用者も返す。`query` が無いか空白だけのときは、400 と項目 `query` の文言を返す。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者にする利用者を探す
+ */
+export const searchAdminCandidates = async (params?: SearchAdminCandidatesParams, options?: Parameters<typeof protectedFetch>[1]): Promise<searchAdminCandidatesResponseSuccess> => {
+
+  return protectedFetch<searchAdminCandidatesResponseSuccess>(getSearchAdminCandidatesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getSearchAdminCandidatesQueryKey = (params?: SearchAdminCandidatesParams,) => {
+    const queryKey = [
+    `/api/admin/admin-candidates`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof searchAdminCandidates>>, BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>;
+    }
+
+
+export const getSearchAdminCandidatesQueryOptions = <TData = Awaited<ReturnType<typeof searchAdminCandidates>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(params?: SearchAdminCandidatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchAdminCandidates>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchAdminCandidatesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchAdminCandidates>>> = ({ signal }) => searchAdminCandidates(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchAdminCandidates>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAdminCandidates>>, TError> }
+}
+
+export type SearchAdminCandidatesQueryResult = NonNullable<Awaited<ReturnType<typeof searchAdminCandidates>>>
+export type SearchAdminCandidatesQueryError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+
+
+/**
+ * 名前かメールアドレスに `query` を含む利用者を、大文字と小文字を区別せずに探し、名前の順に最大50件返す。
+ * すでに管理者の利用者も返す。`query` が無いか空白だけのときは、400 と項目 `query` の文言を返す。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者にする利用者を探す
+ */
+export function useSearchAdminCandidates<TData = Awaited<ReturnType<typeof searchAdminCandidates>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params: undefined |  SearchAdminCandidatesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchAdminCandidates>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchAdminCandidates>>,
+          TError,
+          Awaited<ReturnType<typeof searchAdminCandidates>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAdminCandidates>>, TError> }
+/**
+ * 名前かメールアドレスに `query` を含む利用者を、大文字と小文字を区別せずに探し、名前の順に最大50件返す。
+ * すでに管理者の利用者も返す。`query` が無いか空白だけのときは、400 と項目 `query` の文言を返す。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者にする利用者を探す
+ */
+export function useSearchAdminCandidates<TData = Awaited<ReturnType<typeof searchAdminCandidates>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params?: SearchAdminCandidatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchAdminCandidates>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchAdminCandidates>>,
+          TError,
+          Awaited<ReturnType<typeof searchAdminCandidates>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAdminCandidates>>, TError> }
+/**
+ * 名前かメールアドレスに `query` を含む利用者を、大文字と小文字を区別せずに探し、名前の順に最大50件返す。
+ * すでに管理者の利用者も返す。`query` が無いか空白だけのときは、400 と項目 `query` の文言を返す。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者にする利用者を探す
+ */
+export function useSearchAdminCandidates<TData = Awaited<ReturnType<typeof searchAdminCandidates>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params?: SearchAdminCandidatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchAdminCandidates>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAdminCandidates>>, TError> }
+/**
+ * 名前かメールアドレスに `query` を含む利用者を、大文字と小文字を区別せずに探し、名前の順に最大50件返す。
+ * すでに管理者の利用者も返す。`query` が無いか空白だけのときは、400 と項目 `query` の文言を返す。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者にする利用者を探す
+ */
+export function useSearchAdminCandidates<TData = Awaited<ReturnType<typeof searchAdminCandidates>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params?: SearchAdminCandidatesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchAdminCandidates>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAdminCandidates>>, TError> } {
+
+  const queryOptions = getSearchAdminCandidatesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof searchAdminCandidates>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type startAdminGrantResponse200 = {
+  data: PasskeyRequestOptions
+  status: 200
+}
+
+export type startAdminGrantResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type startAdminGrantResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type startAdminGrantResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type startAdminGrantResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type startAdminGrantResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type startAdminGrantResponseSuccess = (startAdminGrantResponse200) & {
+  headers: Headers;
+};
+export type startAdminGrantResponseError = (startAdminGrantResponse400 | startAdminGrantResponse401 | startAdminGrantResponse403 | startAdminGrantResponse404 | startAdminGrantResponse500) & {
+  headers: Headers;
+};
+
+export const getStartAdminGrantUrl = (userId: string,) => {
+
+
+
+
+  return `/api/admin/admins/${userId}/grant/options`
+}
+
+/**
+ * 操作する管理者が、自分のパスキーで署名するときに使う値を返す。この本人確認は、`userId` の利用者への付与に1回だけ使える。
+ * `email` が、付与する利用者のメールアドレスと違うときは、400 と項目 `email` の文言を返す。前後の空白は除いて比べる。
+ * 付与する利用者が、パスキーを登録していないか、確認済みのメールアドレスを持たないか、すでに管理者のときは 400。
+ * 利用者が居ないときは 404。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者権限の付与の前の本人確認の始まり
+ */
+export const startAdminGrant = async (userId: string,
+    adminGrantStartRequest: AdminGrantStartRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<startAdminGrantResponseSuccess> => {
+
+  return protectedFetch<startAdminGrantResponseSuccess>(getStartAdminGrantUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(adminGrantStartRequest)
+  }
+);}
+
+
+
+
+
+export const getStartAdminGrantMutationKey = () => ['startAdminGrant'] as const;
+
+export const getStartAdminGrantMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startAdminGrant>>, TError,StartAdminGrantMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startAdminGrant>>, TError,StartAdminGrantMutationVariables, TContext> => {
+
+const mutationKey = getStartAdminGrantMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startAdminGrant>>, StartAdminGrantMutationVariables> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  startAdminGrant(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartAdminGrantMutationResult = NonNullable<Awaited<ReturnType<typeof startAdminGrant>>>
+    export type StartAdminGrantMutationBody = AdminGrantStartRequest
+    export type StartAdminGrantMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
+    export type StartAdminGrantMutationVariables = {userId: string;data: AdminGrantStartRequest}
+
+    /**
+ * 操作する管理者が、自分のパスキーで署名するときに使う値を返す。この本人確認は、`userId` の利用者への付与に1回だけ使える。
+ * `email` が、付与する利用者のメールアドレスと違うときは、400 と項目 `email` の文言を返す。前後の空白は除いて比べる。
+ * 付与する利用者が、パスキーを登録していないか、確認済みのメールアドレスを持たないか、すでに管理者のときは 400。
+ * 利用者が居ないときは 404。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者権限の付与の前の本人確認の始まり
+ */
+export const useStartAdminGrant = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startAdminGrant>>, TError,StartAdminGrantMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startAdminGrant>>,
+        TError,
+        StartAdminGrantMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartAdminGrantMutationOptions(options), queryClient);
+    }
+    export type grantAdminResponse200 = {
+  data: AdminRoleChangeResult
+  status: 200
+}
+
+export type grantAdminResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type grantAdminResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type grantAdminResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type grantAdminResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type grantAdminResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type grantAdminResponseSuccess = (grantAdminResponse200) & {
+  headers: Headers;
+};
+export type grantAdminResponseError = (grantAdminResponse400 | grantAdminResponse401 | grantAdminResponse403 | grantAdminResponse404 | grantAdminResponse500) & {
+  headers: Headers;
+};
+
+export const getGrantAdminUrl = (userId: string,) => {
+
+
+
+
+  return `/api/admin/admins/${userId}/grant`
+}
+
+/**
+ * `POST /api/admin/admins/{userId}/grant/options` で始めた本人確認を終え、`userId` の利用者に管理者権限を付与する。
+ * 付与した利用者は、すべての端末でログアウトされる。
+ * 断る条件は、始まりの操作と同じである。本人確認に失敗したときは 400。本人へのお知らせのメールを送れなくても、操作は取り消さない。
+ * @summary 管理者権限の付与
+ */
+export const grantAdmin = async (userId: string,
+    passkeyAuthenticationCredential: PasskeyAuthenticationCredential, options?: Parameters<typeof protectedFetch>[1]): Promise<grantAdminResponseSuccess> => {
+
+  return protectedFetch<grantAdminResponseSuccess>(getGrantAdminUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(passkeyAuthenticationCredential)
+  }
+);}
+
+
+
+
+
+export const getGrantAdminMutationKey = () => ['grantAdmin'] as const;
+
+export const getGrantAdminMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof grantAdmin>>, TError,GrantAdminMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof grantAdmin>>, TError,GrantAdminMutationVariables, TContext> => {
+
+const mutationKey = getGrantAdminMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof grantAdmin>>, GrantAdminMutationVariables> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  grantAdmin(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GrantAdminMutationResult = NonNullable<Awaited<ReturnType<typeof grantAdmin>>>
+    export type GrantAdminMutationBody = PasskeyAuthenticationCredential
+    export type GrantAdminMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
+    export type GrantAdminMutationVariables = {userId: string;data: PasskeyAuthenticationCredential}
+
+    /**
+ * `POST /api/admin/admins/{userId}/grant/options` で始めた本人確認を終え、`userId` の利用者に管理者権限を付与する。
+ * 付与した利用者は、すべての端末でログアウトされる。
+ * 断る条件は、始まりの操作と同じである。本人確認に失敗したときは 400。本人へのお知らせのメールを送れなくても、操作は取り消さない。
+ * @summary 管理者権限の付与
+ */
+export const useGrantAdmin = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof grantAdmin>>, TError,GrantAdminMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof grantAdmin>>,
+        TError,
+        GrantAdminMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGrantAdminMutationOptions(options), queryClient);
+    }
+    export type startAdminRevokeResponse200 = {
+  data: PasskeyRequestOptions
+  status: 200
+}
+
+export type startAdminRevokeResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type startAdminRevokeResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type startAdminRevokeResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type startAdminRevokeResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type startAdminRevokeResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type startAdminRevokeResponseSuccess = (startAdminRevokeResponse200) & {
+  headers: Headers;
+};
+export type startAdminRevokeResponseError = (startAdminRevokeResponse400 | startAdminRevokeResponse401 | startAdminRevokeResponse403 | startAdminRevokeResponse404 | startAdminRevokeResponse500) & {
+  headers: Headers;
+};
+
+export const getStartAdminRevokeUrl = (userId: string,) => {
+
+
+
+
+  return `/api/admin/admins/${userId}/revoke/options`
+}
+
+/**
+ * 操作する管理者が、自分のパスキーで署名するときに使う値を返す。この本人確認は、`userId` の利用者への解除に1回だけ使える。
+ * 自分の管理者権限を解除しようとしたとき、`userId` の利用者が管理者でないとき、管理者が0人になるときは 400。
+ * 利用者が居ないときは 404。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者権限の解除の前の本人確認の始まり
+ */
+export const startAdminRevoke = async (userId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<startAdminRevokeResponseSuccess> => {
+
+  return protectedFetch<startAdminRevokeResponseSuccess>(getStartAdminRevokeUrl(userId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getStartAdminRevokeMutationKey = () => ['startAdminRevoke'] as const;
+
+export const getStartAdminRevokeMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startAdminRevoke>>, TError,StartAdminRevokeMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startAdminRevoke>>, TError,StartAdminRevokeMutationVariables, TContext> => {
+
+const mutationKey = getStartAdminRevokeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startAdminRevoke>>, StartAdminRevokeMutationVariables> = (props) => {
+          const {userId} = props ?? {};
+
+          return  startAdminRevoke(userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartAdminRevokeMutationResult = NonNullable<Awaited<ReturnType<typeof startAdminRevoke>>>
+
+    export type StartAdminRevokeMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
+    export type StartAdminRevokeMutationVariables = {userId: string}
+
+    /**
+ * 操作する管理者が、自分のパスキーで署名するときに使う値を返す。この本人確認は、`userId` の利用者への解除に1回だけ使える。
+ * 自分の管理者権限を解除しようとしたとき、`userId` の利用者が管理者でないとき、管理者が0人になるときは 400。
+ * 利用者が居ないときは 404。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者権限の解除の前の本人確認の始まり
+ */
+export const useStartAdminRevoke = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startAdminRevoke>>, TError,StartAdminRevokeMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startAdminRevoke>>,
+        TError,
+        StartAdminRevokeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartAdminRevokeMutationOptions(options), queryClient);
+    }
+    export type revokeAdminResponse200 = {
+  data: AdminRoleChangeResult
+  status: 200
+}
+
+export type revokeAdminResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type revokeAdminResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type revokeAdminResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type revokeAdminResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type revokeAdminResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type revokeAdminResponseSuccess = (revokeAdminResponse200) & {
+  headers: Headers;
+};
+export type revokeAdminResponseError = (revokeAdminResponse400 | revokeAdminResponse401 | revokeAdminResponse403 | revokeAdminResponse404 | revokeAdminResponse500) & {
+  headers: Headers;
+};
+
+export const getRevokeAdminUrl = (userId: string,) => {
+
+
+
+
+  return `/api/admin/admins/${userId}/revoke`
+}
+
+/**
+ * `POST /api/admin/admins/{userId}/revoke/options` で始めた本人確認を終え、`userId` の利用者の管理者権限を解除する。
+ * 解除した利用者のログインとパスキーは残る。
+ * 断る条件は、始まりの操作と同じである。本人確認に失敗したときは 400。本人へのお知らせのメールを送れなくても、操作は取り消さない。
+ * @summary 管理者権限の解除
+ */
+export const revokeAdmin = async (userId: string,
+    passkeyAuthenticationCredential: PasskeyAuthenticationCredential, options?: Parameters<typeof protectedFetch>[1]): Promise<revokeAdminResponseSuccess> => {
+
+  return protectedFetch<revokeAdminResponseSuccess>(getRevokeAdminUrl(userId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(passkeyAuthenticationCredential)
+  }
+);}
+
+
+
+
+
+export const getRevokeAdminMutationKey = () => ['revokeAdmin'] as const;
+
+export const getRevokeAdminMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeAdmin>>, TError,RevokeAdminMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeAdmin>>, TError,RevokeAdminMutationVariables, TContext> => {
+
+const mutationKey = getRevokeAdminMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeAdmin>>, RevokeAdminMutationVariables> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  revokeAdmin(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeAdminMutationResult = NonNullable<Awaited<ReturnType<typeof revokeAdmin>>>
+    export type RevokeAdminMutationBody = PasskeyAuthenticationCredential
+    export type RevokeAdminMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
+    export type RevokeAdminMutationVariables = {userId: string;data: PasskeyAuthenticationCredential}
+
+    /**
+ * `POST /api/admin/admins/{userId}/revoke/options` で始めた本人確認を終え、`userId` の利用者の管理者権限を解除する。
+ * 解除した利用者のログインとパスキーは残る。
+ * 断る条件は、始まりの操作と同じである。本人確認に失敗したときは 400。本人へのお知らせのメールを送れなくても、操作は取り消さない。
+ * @summary 管理者権限の解除
+ */
+export const useRevokeAdmin = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeAdmin>>, TError,RevokeAdminMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revokeAdmin>>,
+        TError,
+        RevokeAdminMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokeAdminMutationOptions(options), queryClient);
+    }
+    export type listAdminRoleChangesResponse200 = {
+  data: AdminRoleChangeListResponse
+  status: 200
+}
+
+export type listAdminRoleChangesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type listAdminRoleChangesResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type listAdminRoleChangesResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type listAdminRoleChangesResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type listAdminRoleChangesResponseSuccess = (listAdminRoleChangesResponse200) & {
+  headers: Headers;
+};
+export type listAdminRoleChangesResponseError = (listAdminRoleChangesResponse400 | listAdminRoleChangesResponse401 | listAdminRoleChangesResponse403 | listAdminRoleChangesResponse500) & {
+  headers: Headers;
+};
+
+export const getListAdminRoleChangesUrl = (params?: ListAdminRoleChangesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/admin-role-changes?${stringifiedParams}` : `/api/admin/admin-role-changes`
+}
+
+/**
+ * 画面とコマンドでの付与と解除を、新しい順に返す。`page` と `size` が範囲の外のときは 400。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者権限の変更履歴
+ */
+export const listAdminRoleChanges = async (params?: ListAdminRoleChangesParams, options?: Parameters<typeof protectedFetch>[1]): Promise<listAdminRoleChangesResponseSuccess> => {
+
+  return protectedFetch<listAdminRoleChangesResponseSuccess>(getListAdminRoleChangesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminRoleChangesQueryKey = (params?: ListAdminRoleChangesParams,) => {
+    const queryKey = [
+    `/api/admin/admin-role-changes`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listAdminRoleChanges>>, BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>;
+    }
+
+
+export const getListAdminRoleChangesQueryOptions = <TData = Awaited<ReturnType<typeof listAdminRoleChanges>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(params?: ListAdminRoleChangesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminRoleChanges>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminRoleChangesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminRoleChanges>>> = ({ signal }) => listAdminRoleChanges(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminRoleChanges>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAdminRoleChanges>>, TError> }
+}
+
+export type ListAdminRoleChangesQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminRoleChanges>>>
+export type ListAdminRoleChangesQueryError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
+
+
+/**
+ * 画面とコマンドでの付与と解除を、新しい順に返す。`page` と `size` が範囲の外のときは 400。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者権限の変更履歴
+ */
+export function useListAdminRoleChanges<TData = Awaited<ReturnType<typeof listAdminRoleChanges>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params: undefined |  ListAdminRoleChangesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminRoleChanges>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminRoleChanges>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminRoleChanges>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAdminRoleChanges>>, TError> }
+/**
+ * 画面とコマンドでの付与と解除を、新しい順に返す。`page` と `size` が範囲の外のときは 400。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者権限の変更履歴
+ */
+export function useListAdminRoleChanges<TData = Awaited<ReturnType<typeof listAdminRoleChanges>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params?: ListAdminRoleChangesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminRoleChanges>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAdminRoleChanges>>,
+          TError,
+          Awaited<ReturnType<typeof listAdminRoleChanges>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAdminRoleChanges>>, TError> }
+/**
+ * 画面とコマンドでの付与と解除を、新しい順に返す。`page` と `size` が範囲の外のときは 400。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者権限の変更履歴
+ */
+export function useListAdminRoleChanges<TData = Awaited<ReturnType<typeof listAdminRoleChanges>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params?: ListAdminRoleChangesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminRoleChanges>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAdminRoleChanges>>, TError> }
+/**
+ * 画面とコマンドでの付与と解除を、新しい順に返す。`page` と `size` が範囲の外のときは 400。役割 ADMIN の無い利用者は 403。
+ * @summary 管理者権限の変更履歴
+ */
+export function useListAdminRoleChanges<TData = Awaited<ReturnType<typeof listAdminRoleChanges>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse>(
+ params?: ListAdminRoleChangesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminRoleChanges>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAdminRoleChanges>>, TError> } {
+
+  const queryOptions = getListAdminRoleChangesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listAdminRoleChanges>>, TError> };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

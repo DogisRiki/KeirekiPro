@@ -40,6 +40,9 @@ export const paths = {
         templates: "/admin/templates",
         templateNew: "/admin/templates/new",
         templateEdit: "/admin/templates/:id",
+        admins: "/admin/admins",
+        adminNew: "/admin/admins/new",
+        roleChanges: "/admin/role-changes",
     },
     notices: {
         list: "/notices",

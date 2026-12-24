@@ -143,6 +143,34 @@ func passkeyDeletedMail(app config.App, username, passkey string, at time.Time) 
 	}
 }
 
+// at は、日本の時刻の見た目の値である。
+func adminGrantedMail(app config.App, username string, at time.Time) mail {
+	return mail{
+		template: "admin-granted.txt",
+		subject:  "【" + app.SiteName + "】管理者権限付与のお知らせ",
+		values: map[string]string{
+			"username":  username,
+			"grantedAt": at.Format(mailTimeFormat),
+			"siteName":  app.SiteName,
+			"siteUrl":   app.SiteURL,
+		},
+	}
+}
+
+// at は、日本の時刻の見た目の値である。
+func adminRevokedMail(app config.App, username string, at time.Time) mail {
+	return mail{
+		template: "admin-revoked.txt",
+		subject:  "【" + app.SiteName + "】管理者権限解除のお知らせ",
+		values: map[string]string{
+			"username":  username,
+			"revokedAt": at.Format(mailTimeFormat),
+			"siteName":  app.SiteName,
+			"siteUrl":   app.SiteURL,
+		},
+	}
+}
+
 func userDeletedMail(app config.App, username string) mail {
 	return mail{
 		template: "user-deleted.txt",

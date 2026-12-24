@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,11 +13,12 @@ import (
 	"testing/fstest"
 )
 
-var allVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}
+var allVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
 
 var scriptsAfterFlyway = []historyFixture{
 	{rank: 8, version: "8", description: "create announcement tables", script: "V8__create_announcement_tables.sql"},
 	{rank: 9, version: "9", description: "create user passkeys", script: "V9__create_user_passkeys.sql"},
+	{rank: 10, version: "10", description: "create admin role changes", script: "V10__create_admin_role_changes.sql"},
 }
 
 // 埋め込んだファイルの始めの V1〜V7 から計算した検査の値と版と説明が、Flyway が書いた値と同じであることを確かめる。
@@ -248,7 +250,8 @@ func TestRun_Apply_Concurrent(t *testing.T) {
 		}
 		applied = append(applied, results[i].Applied...)
 	}
-	slices.Sort(applied)
+	// 版は文字なので、桁の数でも比べて、版の順に並べる。
+	slices.SortFunc(applied, func(a, b string) int { return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b)) })
 	if !slices.Equal(applied, allVersions) {
 		t.Errorf("4つの Run が適用した版の合計 = %v, want %v", applied, allVersions)
 	}

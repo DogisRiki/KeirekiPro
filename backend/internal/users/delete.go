@@ -13,7 +13,7 @@ import (
 )
 
 // DeleteUser は、次の順で、1つのトランザクションの中で利用者を退会させる。
-//  1. 利用者を読む。居なければ、Cookie を消させる 401 の誤りを返す
+//  1. 利用者を読む。居なければ、Cookie を消させる 401 の誤りを返す。ただ1人の管理者なら、退会を断る 400 の誤りを返す
 //  2. 12の表から利用者の行を消す。ほかの表の行を参照する表の行から先に消し、users の行を最後に消す
 //  3. 4つの拡張子の画像の名前と、今の画像の名前を、同じ名前を2回消さずに消す
 //  4. ログインの状態の世代の番号を上げ、ログインを続けるための値をすべて消す
@@ -29,6 +29,10 @@ func (s *Service) DeleteUser(ctx context.Context, userID uuid.UUID) error {
 	return s.deps.Auth.InUserTransaction(ctx, userID, func(q *sqlcgen.Queries) error {
 		u, err := auth.LoadUser(ctx, q, userID, auth.ErrCredentialsNotFound(MessageInvalidAccess))
 		if err != nil {
+			return err
+		}
+
+		if err := auth.CheckAdminWithdrawal(ctx, q, u); err != nil {
 			return err
 		}
 

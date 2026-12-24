@@ -16,6 +16,7 @@ sql:
       - db/migrations/V7__add_email_verification_columns.sql
       - db/migrations/V8__create_announcement_tables.sql
       - db/migrations/V9__create_user_passkeys.sql
+      - db/migrations/V10__create_admin_role_changes.sql
     queries: db/queries
     gen:
       go:

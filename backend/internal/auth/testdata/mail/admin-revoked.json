@@ -1,0 +1,8 @@
+{
+   "body" : "山田<&>太郎{{.x}}${y} 様\n\nお使いのアカウントの管理者権限を解除しました。\n\n解除日時：2026/12/24 11:20\n\n管理機能はご利用いただけなくなりました。\n職務経歴書の作成・管理は、引き続きご利用いただけます。\n\n※このメールの内容に心当たりがない方は、管理者までご連絡ください。\n\nKeirekiPro\nhttps://app.keirekipro.click\n",
+   "from" : "no-reply@keirekipro.click",
+   "subject" : "【KeirekiPro】管理者権限解除のお知らせ",
+   "to" : [
+      "revoked@example.com"
+   ]
+}
