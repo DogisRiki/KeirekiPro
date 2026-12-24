@@ -16,22 +16,19 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 
 import { NoData } from "@/components/errors";
-import { Button, Dialog, Loading, TextField } from "@/components/ui";
+import { Button, Dialog, LabeledItem, Loading, NarrowList, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
 import {
     ADMIN_CANDIDATE_LIMIT,
     AdminRoleDialog,
     ClippedText,
-    LabeledItem,
-    NarrowList,
     NO_VALUE,
     PasskeyChip,
     useGrantAdmin,
-    useIsNarrow,
     useSearchAdminCandidates,
 } from "@/features/admin";
 import type { AdminListLocationState } from "@/features/admin";
-import { useDebouncedValue } from "@/hooks";
+import { useDebouncedValue, useIsNarrow } from "@/hooks";
 import type { AdminCandidate } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { useNotificationStore } from "@/stores";
 

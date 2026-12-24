@@ -15,7 +15,7 @@ import type {
     AnnouncementTemplateSummary,
 } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { protectedFetch } from "@/lib/apiClient";
-import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMocks, setNarrow } from "@/test";
 
 const EditStub = () => <div>テンプレートの編集 {useParams().id}</div>;
 
@@ -54,6 +54,12 @@ const rowTexts = () =>
                 .getAllByRole("cell")
                 .map((cell) => cell.textContent),
         );
+
+/** 狭い画面の一覧の、1件ずつの文の一覧 */
+const itemTexts = () =>
+    within(screen.getByRole("list", { name: "テンプレート" }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
 
 describe("TemplateListContainer", () => {
     beforeEach(() => {
@@ -105,6 +111,46 @@ describe("TemplateListContainer", () => {
             "/api/admin/announcement-templates?page=0&size=20",
             "/api/admin/announcement-templates?page=1&size=20",
         ]);
+    });
+
+    it("狭い画面では、同じ中身を同じ順番で1件ずつ縦に並べ、次のページを開ける", async () => {
+        setNarrow(true);
+        respondPages({
+            0: {
+                items: [
+                    summary({ id: "tpl-a", name: "あいさつ", important: true, updatedAt: "2026-11-30T16:00:00Z" }),
+                    summary({ id: "tpl-b" }),
+                ],
+                total: 21,
+            },
+            1: { items: [summary({ id: "tpl-next", name: "次のページのテンプレート" })], total: 21 },
+        });
+        const { user } = renderList();
+
+        expect(await screen.findByRole("list", { name: "テンプレート" })).toBeInTheDocument();
+        expect(itemTexts()).toEqual([
+            "あいさつ重要はい更新日時2026/12/01 01:00",
+            "バックアップのお願い重要いいえ更新日時2026/12/01 10:00",
+        ]);
+        expect(screen.queryByRole("table")).not.toBeInTheDocument();
+        expect(screen.getByText("全 21 件中 1〜20 件を表示")).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "2ページ目へ" }));
+
+        expect(await screen.findByText("次のページのテンプレート")).toBeInTheDocument();
+        expect(itemTexts()).toEqual(["次のページのテンプレート重要いいえ更新日時2026/12/01 10:00"]);
+    });
+
+    it("狭い画面で、名前のほかの場所を押しても、押したテンプレートの編集の画面を開く", async () => {
+        setNarrow(true);
+        respondPages({
+            0: { items: [summary({ id: "tpl-8" }), summary({ id: "tpl-7", important: true })], total: 2 },
+        });
+        const { user } = renderList();
+
+        await user.click(await screen.findByText("はい"));
+
+        expect(await screen.findByText("テンプレートの編集 tpl-7")).toBeInTheDocument();
     });
 
     it("行を押すとそのテンプレートの編集の画面を開く", async () => {

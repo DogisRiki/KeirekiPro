@@ -2,24 +2,22 @@ import { Box, Chip, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typ
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-import { Button, Dialog, Loading } from "@/components/ui";
+import { Button, Dialog, LabeledItem, Loading, NarrowList } from "@/components/ui";
 import { paths } from "@/config/paths";
 import {
     ADMIN_PAGE_SIZE,
     AdminRoleDialog,
     ClippedText,
-    LabeledItem,
-    NarrowList,
     NO_VALUE,
     PageFooter,
     PasskeyChip,
     formatAdminDateTime,
     useAdminList,
-    useIsNarrow,
     usePageParam,
     useRevokeAdmin,
     useStayWithinPages,
 } from "@/features/admin";
+import { useIsNarrow } from "@/hooks";
 import type { AdminSummary } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { useNotificationStore, useUserAuthStore } from "@/stores";
 

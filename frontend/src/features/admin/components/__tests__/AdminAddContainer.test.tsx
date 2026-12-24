@@ -21,9 +21,10 @@ import {
     removePasskeyMock,
     renderWithProviders,
     resetStoresAndMocks,
+    setNarrow,
 } from "@/test";
 
-import { candidate, respond, setNarrow } from "./adminRoleTestData";
+import { candidate, respond } from "./adminRoleTestData";
 
 const ListStub = () => <div>一覧の画面 {JSON.stringify(useLocation().state)}</div>;
 

@@ -10,9 +10,9 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 
 import { AdminRoleChangeListContainer } from "@/features/admin";
 import { ApiError, protectedFetch } from "@/lib/apiClient";
-import { readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { readRequests, renderWithProviders, resetStoresAndMocks, setNarrow } from "@/test";
 
-import { person, respond, roleChange, setNarrow } from "./adminRoleTestData";
+import { person, respond, roleChange } from "./adminRoleTestData";
 
 const withdrawn = person({ kind: "withdrawn", username: "", email: "" });
 const command = person({ kind: "command", username: "", email: "" });

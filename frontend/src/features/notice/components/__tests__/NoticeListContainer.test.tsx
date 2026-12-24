@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { Route, Routes } from "react-router";
+import { Route, Routes, useParams } from "react-router";
 import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
@@ -12,15 +12,24 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 import { NoticeListContainer } from "@/features/notice";
 import type { NoticeListResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
-import { createApiResponse, readRequest, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
+import {
+    createApiResponse,
+    readRequest,
+    readRequests,
+    renderWithProviders,
+    resetStoresAndMocks,
+    setNarrow,
+} from "@/test";
 
 import { noticeList } from "./noticeTestData";
+
+const DetailStub = () => <div>開いた画面 {useParams().id}</div>;
 
 const renderList = (route = "/notices") =>
     renderWithProviders(
         <Routes>
             <Route path="/notices" element={<NoticeListContainer />} />
-            <Route path="/notices/:id" element={<div>開いた画面</div>} />
+            <Route path="/notices/:id" element={<DetailStub />} />
         </Routes>,
         { route },
     );
@@ -101,7 +110,39 @@ describe("NoticeListContainer", () => {
 
         await user.click(await screen.findByRole("link", { name: "バックアップのお願い" }));
 
-        expect(await screen.findByText("開いた画面")).toBeInTheDocument();
+        expect(await screen.findByText("開いた画面 notice-2")).toBeInTheDocument();
+    });
+
+    it("狭い画面では、同じ中身を同じ順番で1件ずつ縦に並べ、次のページを開ける", async () => {
+        setNarrow(true);
+        const { user } = renderList();
+
+        const list = await screen.findByRole("list", { name: "お知らせ" });
+        expect(
+            within(list)
+                .getAllByRole("listitem")
+                .map((item) => item.textContent),
+        ).toEqual([
+            "未読2027/03/31【KeirekiPro】サービス終了のお知らせ種別サービス終了のお知らせ",
+            "未読2027/03/15バックアップのお願い種別サービス終了のお知らせ",
+            "既読2027/03/01サービス終了の予告種別サービス終了のお知らせ",
+        ]);
+        expect(screen.queryByRole("table")).not.toBeInTheDocument();
+        expect(screen.getByText("全 45 件中 1〜20 件を表示")).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "2ページ目へ" }));
+
+        expect(await screen.findByText("全 45 件中 21〜40 件を表示")).toBeInTheDocument();
+        expect(readRequest(protectedFetch, 1).url).toBe("/api/notices?page=1&size=20");
+    });
+
+    it.each(["バックアップのお願い", "2027/03/15"])("狭い画面で %s を押すと、そのお知らせを開く", async (text) => {
+        setNarrow(true);
+        const { user } = renderList();
+
+        await user.click(await screen.findByText(text));
+
+        expect(await screen.findByText("開いた画面 notice-2")).toBeInTheDocument();
     });
 
     it("一覧を出しても既読の要求を送らない", async () => {

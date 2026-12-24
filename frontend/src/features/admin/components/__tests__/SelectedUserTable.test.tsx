@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { SelectedUserTable } from "@/features/admin";
 import type { DraftSelectedUser } from "@/features/admin";
-import { renderWithProviders } from "@/test";
+import { renderWithProviders, resetStoresAndMocks, setNarrow } from "@/test";
 
 const users: DraftSelectedUser[] = Array.from({ length: 23 }, (_, index) => ({
     id: `u-${index + 1}`,
@@ -28,6 +28,10 @@ const rowNames = () =>
         .map((row) => row.firstChild?.textContent);
 
 describe("SelectedUserTable", () => {
+    beforeEach(() => {
+        resetStoresAndMocks([]);
+    });
+
     it("10人ずつ出し、ページを切り替え、×で1人を外し、すべて外すで表を消す", async () => {
         const { user } = renderWithProviders(<Harness />);
 
@@ -48,6 +52,29 @@ describe("SelectedUserTable", () => {
 
         await user.click(screen.getByRole("button", { name: "すべて外す" }));
         expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    });
+
+    it("狭い画面では、同じ中身を同じ順番で1人ずつ縦に並べ、次のページでも×を押した1人だけを外す", async () => {
+        setNarrow(true);
+        const { user } = renderWithProviders(<Harness />);
+        const itemTexts = () =>
+            within(screen.getByRole("list", { name: "選択したユーザー" }))
+                .getAllByRole("listitem")
+                .map((item) => item.textContent);
+
+        expect(screen.queryByRole("table")).not.toBeInTheDocument();
+        expect(itemTexts()).toEqual(users.slice(0, 10).map((u) => `${u.username}${u.email}`));
+
+        await user.click(screen.getByRole("button", { name: "3ページ目へ" }));
+        expect(itemTexts()).toEqual([
+            "利用者21user21@example.com",
+            "利用者22user22@example.com",
+            "利用者23user23@example.com",
+        ]);
+
+        await user.click(screen.getByRole("button", { name: "利用者22 を外す" }));
+        expect(itemTexts()).toEqual(["利用者21user21@example.com", "利用者23user23@example.com"]);
+        expect(screen.getByText("22 人を選択中")).toBeInTheDocument();
     });
 
     it("10人以下ならページの切り替えを出さない", () => {

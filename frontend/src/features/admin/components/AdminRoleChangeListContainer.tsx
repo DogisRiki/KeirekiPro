@@ -1,21 +1,20 @@
 import { Box, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 
 import { NoData } from "@/components/errors";
-import { Loading } from "@/components/ui";
+import { Loading, NarrowList } from "@/components/ui";
 import {
     ADMIN_PAGE_SIZE,
     ClippedText,
-    NarrowList,
     PageFooter,
     ROLE_CHANGE_LABELS,
     formatAdminDateTime,
     personEmail,
     personName,
     useAdminRoleChangeList,
-    useIsNarrow,
     usePageParam,
     useStayWithinPages,
 } from "@/features/admin";
+import { useIsNarrow } from "@/hooks";
 
 const NarrowRow = ({ label, value }: { label: string; value: string }) => (
     <Box sx={{ display: "flex", gap: 1, mt: 0.5 }}>
