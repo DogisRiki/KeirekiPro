@@ -39,7 +39,6 @@ LIMIT 50;
 
 -- name: InsertAnnouncement :exec
 -- 手段や決め方で使わない列には NULL を渡す。
--- テンプレートの ID は残さない。
 INSERT INTO announcements (
     id, status, channel, purpose_code, audience, filter_key, filter_value,
     mail_subject, mail_body, important, notice_title, notice_body, notice_display_until, notice_display_until_time,

@@ -483,7 +483,6 @@ type InsertAnnouncementParams struct {
 }
 
 // 手段や決め方で使わない列には NULL を渡す。
-// テンプレートの ID は残さない。
 func (q *Queries) InsertAnnouncement(ctx context.Context, arg InsertAnnouncementParams) error {
 	_, err := q.db.Exec(ctx, insertAnnouncement,
 		arg.ID,
