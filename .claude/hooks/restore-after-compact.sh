@@ -83,15 +83,15 @@ if [ -f "$lib" ] && . "$lib" 2>/dev/null; then
                 utf8::encode($folder) if utf8::is_utf8($folder);
                 next unless norm($folder) eq $me;
                 my $n = $d->{issue};
-                next unless defined $n && !ref $n && $n =~ /\A[0-9]+\z/;
-                $found{0 + $n} = 1;
+                next unless defined $n && !ref $n && $n =~ /\A(vuln-)?([0-9]+)\z/;
+                $found{ ($1 // "#") . (0 + $2) } = 1;
             }
-            print join(" ", sort { $a <=> $b } keys %found);
+            print join(" ", sort { ($a =~ /\Av/) <=> ($b =~ /\Av/) || substr($a, $a =~ /\Av/ ? 5 : 1) <=> substr($b, $b =~ /\Av/ ? 5 : 1) } keys %found);
         ' -- "$state/issues" "$me" "$ic" 2>/dev/null)
     fi
 fi
 if [ -n "$issues" ]; then
-    add "- Issue: #${issues// / #}"
+    add "- Issue: $issues"
 elif [ "$issues_read" = 1 ]; then
     add "- Issue の記録(並行作業の issues/<N>.json)に、この作業フォルダのものが無いので、Issue の番号を飛ばした"
 else

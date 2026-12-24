@@ -7,6 +7,9 @@ inputs:
   claude-version:
     description: '入れる Claude Code の CLI の版(例: 2.1.323)'
     required: true
+  quiet:
+    description: 'true なら、入れられなくてもログに出さずに成功で終わり、理由を RUNNER_TEMP の verified-claude-failed に残す'
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -14,4 +17,5 @@ runs:
       shell: bash
       env:
         CLAUDE_VERSION: ${{ inputs.claude-version }}
-      run: bash "$GITHUB_ACTION_PATH/../../scripts/install-verified-claude.sh" "$CLAUDE_VERSION"
+        QUIET: ${{ inputs.quiet }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/install-verified-claude.sh" $([ "$QUIET" != true ] || echo --quiet) "$CLAUDE_VERSION"

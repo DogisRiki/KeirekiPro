@@ -50,13 +50,15 @@
 {"rows": [
   {"id": "<箇所の ID>", "mutant": 1, "kind": "test", "file": "src/features/x/__tests__/y.test.ts", "name": "<describe の名前> > <it の名前>"},
   {"id": "<箇所の ID>", "mutant": 2, "kind": "same", "reason": "<理由>"},
-  {"id": "<箇所の ID>", "mutant": 1, "kind": "bug", "title": "<不具合の題名>", "reason": "<今の動き、正しい動き、正しいと考える根拠>"}
+  {"id": "<箇所の ID>", "mutant": 1, "kind": "bug", "title": "<不具合の題名>", "reason": "<今の動き、正しい動き、正しいと考える根拠>"},
+  {"id": "<箇所の ID>", "mutant": 1, "kind": "held", "vuln": "<種類>", "title": "<穴の題名>", "reason": "<誰が何をすると、何が起きるか>"}
 ]}
 ```
 
 - `file` は、`frontend/` からのパスです。
 - `name` は、テストの名前です。`describe` が重なるときは、外側から順に ` > ` でつなぎます。`it.each` のテストでは、値を埋めたあとの名前を書きます。
-- `test` のほかの行には、`reason` を書きます。`bug` の行には `title` も書きます。`title` は、そのまま Issue の題名になります。
+- `test` のほかの行には、`reason` を書きます。`bug` と `held` の行には `title` も書きます。`title` は、そのまま Issue の題名になります。`held` の行の Issue は、非公開のリポジトリに起票されます。
+- `held` の行の `vuln` には、`authentication` `authorization` `injection` `xss` `request-forgery` `data-exposure` `file-handling` `cryptography` `resource-exhaustion` `logic` `other` のどれかを書きます。
 - 文はすべて日本語で、コードを読まない人にも分かるように書きます。
 
 ## 2回目のとき

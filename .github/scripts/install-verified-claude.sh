@@ -7,19 +7,12 @@
 #   claude-auto-fix-target.yaml の edit ジョブは、Claude を動かす鍵(CLAUDE_CODE_OAUTH_TOKEN)を扱う。
 #   そのため、Claude Code の配布元が署名した物だけを使う。
 #
-# 確かめ方:
-#   1. 配布元の GPG の公開鍵(<配布元>/keys/claude-code.asc)を取り込み、取り込んだ主鍵が
-#      1つだけで、その指紋が下の CLAUDE_KEY_FPR であることを確かめる
-#   2. 版の manifest.json の署名(manifest.json.sig)を gpg で確かめ、署名した主鍵の指紋が
-#      CLAUDE_KEY_FPR であることを確かめる
-#   3. 署名された manifest.json の version が入れる版であることを確かめ、
-#      platforms.linux-x64.checksum を読む
-#   4. linux-x64/claude の SHA-256 を、3 の値と照らす
-#   5. 照らした claude を置いた場所を GITHUB_PATH に足す
-#   どれかで確かめられなければ、CLI を PATH に足さずに失敗で終わる。
+# 確かめられなければ、CLI を PATH に足さずに失敗で終わる。
 #
 # テスト: .github/scripts/tests/test-install-verified-claude.sh
-# 使い方: install-verified-claude.sh <版>
+# 使い方: install-verified-claude.sh [--quiet] <版>
+#   --quiet を渡すと、入れられなくてもログに出さずに 0 で終わり、理由を RUNNER_TEMP の verified-claude-failed に残す。
+#   入れられたときは、このファイルを残さない
 #   環境変数 CLAUDE_DIST_BASE CLAUDE_INSTALL_DIR は、テストで取り先と置き場を差し替えるためのもの
 # =====================================================================
 set -euo pipefail
@@ -31,6 +24,15 @@ fail() {
     echo "::error::Claude Code の CLI の署名を確かめられませんでした: $1" >&2
     exit 1
 }
+
+if [ "${1:-}" = --quiet ]; then
+    shift
+    FAILED="${RUNNER_TEMP:?}/verified-claude-failed"
+    # 途中で止められても残るように、入れる前に作る
+    : >"$FAILED"
+    if bash "$0" "$@" >"$FAILED" 2>&1; then rm -f "$FAILED"; fi
+    exit 0
+fi
 
 [ "$#" -eq 1 ] || fail "使い方: install-verified-claude.sh <版>"
 VERSION="$1"
