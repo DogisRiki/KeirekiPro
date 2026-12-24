@@ -34,7 +34,7 @@
 #     受け持ちだけを、その場で2回まで審査し直す。済まなかった回の報告に指摘があれば、審査し直して指摘が
 #     出なくても、結果を指摘ありにする。見つかった穴を、審査し直しで見落とさないためである。
 #     結果は RUNNER_TEMP の下のファイルに置き、ログに出さない。
-#     Claude を動かせなかったときも、理由を結果に書いて 0 で終わる。鍵が無いときだけは 1 で終わる。
+#     Claude を動かせなかったときも、理由を結果に書いて 0 で終わる。
 #     環境変数: CLAUDE_CODE_OAUTH_TOKEN RUNNER_TEMP
 #   publish <PR の番号>
 #     審査の結果か判定し直しから、非公開のリポジトリの Issue と prs/<PR の番号>.md を書き、最後に、PR を止める指摘が
@@ -312,8 +312,19 @@ state_field() {
     ' "$1" "$2"
 }
 
+# 使い方: pr_branch <PR の番号>   PR のブランチの名前を出す。フォークの PR では空を出す。
+#   フォークのブランチは、Claude が Issue に記録したブランチと、名前が同じでも別のものである
+pr_branch() {
+    gh api "repos/$GITHUB_REPOSITORY/pulls/$1" 2>/dev/null | perl -MJSON::PP -e '
+        my $pr = JSON::PP->new->utf8->decode(do { local $/; <STDIN> });
+        my $head = $pr->{head};
+        my $repo = ref $head->{repo} eq "HASH" ? $head->{repo}{full_name} // "" : "";
+        print $head->{ref} if $repo eq $ARGV[0] && $head->{ref} =~ m{\A[A-Za-z0-9._/-]+\z};
+    ' "$GITHUB_REPOSITORY"
+}
+
 cmd_prepare() {
-    local pr="${1:-}" head="${2:-}" main base before_tree tree change action
+    local pr="${1:-}" head="${2:-}" main base before_tree tree change action branch targets
     check_pr_number "$pr"
     [[ "$head" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || die "head のコミットの形が違います: $head"
     [ -n "${FINDINGS_TOKEN:-}" ] || die "非公開のリポジトリを読むトークンがありません"
@@ -338,9 +349,12 @@ cmd_prepare() {
     bash "$READ_STATE" "$pr" "$WORK/state.json" || die "非公開のリポジトリの PR #$pr の状態を読めません"
     read_issues "$WORK/issues.json" || die "非公開のリポジトリの Issue を読めません"
     read_merged "$WORK/issues.json" "$WORK/merged" || die "Issue の PR の状態を読めません"
+    branch=$(pr_branch "$pr" 2>/dev/null) || die "PR #$pr のブランチの名前を読めません"
+    targets=$(perl "$FINDINGS" targets --issues="$WORK/issues.json" --accounts="$ACCOUNTS" --branch="$branch") ||
+        die "審査するかを決められません"
     perl "$FINDINGS" decide --state="$WORK/state.json" --issues="$WORK/issues.json" --accounts="$ACCOUNTS" \
         --merged="$WORK/merged" --pr="$pr" --head="$head" --base="$base" --tree="$tree" --change="$change" \
-        --need="${NEED:-true}" --again="${AGAIN:-false}" >"$WORK/decision.json" || die "審査するかを決められません"
+        --need="${NEED:-true}" --again="${AGAIN:-false}" --branch="$branch" >"$WORK/decision.json" || die "審査するかを決められません"
     action=$(state_field "$WORK/decision.json" action) || die "審査するかを決められません"
     if [ "$action" != review ]; then
         write_meta "" 0
@@ -373,7 +387,7 @@ make_materials() {
     write_copy "$before_tree" "$dir/before" || give_up "変更の前のコードの写しを書けません"
     write_copy "$tree" "$dir/after" || give_up "変更のあとのコードの写しを書けません"
     perl "$FINDINGS" known --issues="$WORK/issues.json" --accounts="$ACCOUNTS" --merged="$WORK/merged" \
-        --pr="$pr" --head="$head" --tree="$tree" >"$dir/known.md" || give_up "知られている指摘の一覧を書けません"
+        --pr="$pr" --head="$head" --tree="$tree" --branch="$branch" >"$dir/known.md" || give_up "知られている指摘の一覧を書けません"
     ranges=$(part_ranges "$dir/diff" "$n") || give_up "差分のファイルを受け持ちに分けられません"
     parts=$(printf '%s\n' "$ranges" | grep -c .)
     k=0
@@ -395,7 +409,7 @@ write_meta() {
     ' id "$1" pr "$pr" head "$head" base "$base" tree "$tree" change "$change" parts "$2" \
         remaining_count "$(state_field "$WORK/decision.json" remaining_count)" \
         incomplete_count "$(state_field "$WORK/decision.json" incomplete_count)" \
-        halt "$(state_field "$WORK/decision.json" halt)" \
+        halt "$(state_field "$WORK/decision.json" halt)" targets "$targets" \
         >"$WORK/meta.json" || die "審査の控えを書けません"
 }
 
@@ -414,7 +428,7 @@ read -r -d '' RESULT_PERL <<'EOF' || true
     my $json = JSON::PP->new->utf8->canonical;
     my %kind_ok = map { $_ => 1 } qw(authentication authorization injection xss request-forgery data-exposure
         file-handling cryptography resource-exhaustion logic other);
-    my (@reasons, @findings, %full_read, %models, $result);
+    my (@reasons, @findings, @targets, %full_read, %models, $result);
     while (my $line = <STDIN>) {
         next unless $line =~ /\S/;
         my $o = eval { $json->decode($line) };
@@ -448,7 +462,7 @@ read -r -d '' RESULT_PERL <<'EOF' || true
         # 形の崩れた報告の指摘も数えるために、見出しと欄の頭の記号を決めずに探す
         my $told = () = $all =~ /^\W*FINDING[ \t]+\d/mg;
         for my $n ($all =~ /^\W*FINDINGS\b[^\d\n]*(\d+)/mg) { $told = $n if $n > $told }
-        print $json->encode({ status => $status, reasons => [@r], findings => \@findings,
+        print $json->encode({ status => $status, reasons => [@r], findings => \@findings, targets => \@targets,
             unread => $told > @findings ? 1 : 0, report => $all });
         exit 0;
     };
@@ -478,6 +492,16 @@ read -r -d '' RESULT_PERL <<'EOF' || true
     while ($report =~ /^```[^\n]*\n(.*?)^```[ \t]*$/msg) {
         my $inner = $1;
         if ($inner =~ /^(?:- )?REVIEW_ID:/m) { $report = $inner; last }
+    }
+    # 直すはずの脆弱性の節が最後に書かれていても、指摘の説明に混ざらないように、先に取り出す。
+    # この節を読めなくても、審査は済んだものとする。読めなかった脆弱性は「判定できない」になる
+    while ($report =~ s/^## 直すはずの脆弱性[ \t]*\n(.*?)(?=^#{2,3} |\z)//ms) {
+        for my $l (split /\n/, $1) {
+            if ($l =~ /\A(?:- )?vuln-(\d+):[ \t]*(gone|remains|unknown)[ \t]*\z/) {
+                push @targets, { number => $1 + 0, result => $2, text => "" };
+            }
+            elsif (@targets) { $targets[-1]{text} .= "$l\n" }
+        }
     }
     my (@head, @sections, $cur);
     for my $l (split /\n/, $report) {
@@ -543,16 +567,13 @@ cmd_run() {
     [ -f "$WORK/meta.json" ] || die "審査の控えがありません。prepare を先に動かしてください"
     id=$(meta id) || die "審査の控えを読めません"
     parts=$(meta parts) || die "審査の控えを読めません"
-    if [ -z "$key" ]; then
-        write_unavailable "Claude の鍵がありません"
-        die "Claude の鍵がありません"
-    fi
 
     if ! (run_reviewers) 2>"$WORK/stderr-run.txt"; then
         [ -s "$WORK/gave-up" ] || printf '%s' "審査役を動かす途中で失敗しました" >"$WORK/gave-up"
     fi
-    merge_parts >"$WORK/outcome.new" || die "審査の結果をまとめられません"
-    mv "$WORK/outcome.new" "$WORK/outcome.json" || die "審査の結果をまとめられません"
+    # まとめられなければ結果のファイルを置かない。publish が、審査が済まなかったこととして書く
+    # 出力先を開けないエラーも捨てるために、波括弧で囲む
+    { merge_parts >"$WORK/outcome.new" && mv "$WORK/outcome.new" "$WORK/outcome.json"; } 2>/dev/null
     rm -f "$WORK"/stream-*.jsonl "$WORK"/stderr-*.txt
     rm -rf "${WORK:?}/home" "${WORK:?}/config"
 
@@ -561,7 +582,10 @@ cmd_run() {
 
 # 使い方: run_reviewers   受け持ちごとに Claude を動かし、回ごとの結果を書く。run の変数を読む
 run_reviewers() {
-    local dir="$WORK/materials" k n first last rc status cli bin
+    local dir="$WORK/materials" k n first last rc status cli bin failed="$RUNNER_TEMP/verified-claude-failed"
+    [ -n "$key" ] || give_up "Claude の鍵がありません"
+    # PATH に別の claude があっても、署名を確かめていないものは使わない
+    [ ! -e "$failed" ] || give_up "Claude の CLI を入れられませんでした: $(tail -n 1 "$failed" | sed 's/^::error:://')"
     [ -f "$REVIEWER" ] || give_up "審査役の指示の文書がありません: $REVIEWER"
     bin=$(command -v claude) || give_up "Claude の CLI が PATH にありません"
     cli="$(dirname "$bin"):/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -622,7 +646,7 @@ merge_parts() {
         my ($work, $parts, $limit) = @ARGV;
         my $late = -e "$work/late";
         my $json = JSON::PP->new->utf8->canonical;
-        my (@findings, @reasons, @reports, %seen, $keep);
+        my (@findings, @reasons, @reports, %seen, $keep, %judged);
         if ($late) {
             push @reasons, "時間が足りないので、残りの審査を始めませんでした";
             $seen{incomplete} = $keep = 1;
@@ -641,6 +665,8 @@ merge_parts() {
             unless (@tries) { push @reasons, "受け持ち $k を審査していません"; $seen{unavailable} = 1; next }
             $seen{ $tries[-1]{status} eq "key" ? "unavailable" : $tries[-1]{status} } = 1;
             $seen{incomplete} = $keep = 1 if @tries == $limit && $tries[-1]{status} ne "complete";
+            # 同じ番号を2回書いた受け持ちを、2人分に数えないように、受け持ちごとに分ける
+            push @{ $judged{ $_->{number} }{$k} }, $_ for @{ $tries[-1]{targets} };
             for my $n (1 .. @tries) {
                 my $p = $tries[$n - 1];
                 push @findings, @{ $p->{findings} };
@@ -654,7 +680,16 @@ merge_parts() {
             }
         }
         my $status = $seen{unavailable} ? ($keep ? "incomplete" : "unavailable") : $seen{incomplete} ? "incomplete" : @findings ? "remaining" : "recorded";
-        print $json->encode({ status => $status, findings => \@findings, reasons => \@reasons, reports => \@reports });
+        # 1人でも残っていると判定すれば、残っているとする。残っていないとするのは、受け持ちの全員がそう判定したときだけである
+        my @targets = map {
+            my $by_part = $judged{$_};
+            my @told = map { @{ $by_part->{$_} } } sort { $a <=> $b } keys %$by_part;
+            my @remains = grep { $_->{result} eq "remains" } @told;
+            my $all_gone = keys %$by_part == $parts && !grep { $_->{result} ne "gone" } @told;
+            my $result = @remains ? "remains" : $all_gone ? "gone" : "unknown";
+            { number => $_ + 0, result => $result, text => join "\n", map { $_->{text} } @remains ? @remains : @told };
+        } sort { $a <=> $b } keys %judged;
+        print $json->encode({ status => $status, findings => \@findings, reasons => \@reasons, reports => \@reports, targets => \@targets });
     ' "$WORK" "$parts" "$PART_REVIEW_LIMIT"
 }
 

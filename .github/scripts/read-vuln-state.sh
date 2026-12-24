@@ -5,6 +5,7 @@
 # 使い方: bash read-vuln-state.sh <PR の番号> <出力のファイル>
 #   prs/<番号>.md の状態の JSON を、出力のファイルに書く。まだ保存していなければ {} を書く。
 #   CI が最後に書いた中身だと確かめられなければ、invalid の入った JSON を書く。
+#   理由が、push の記録がまだ見えないことなら、unseen も入れる。
 #   環境変数: FINDINGS_TOKEN(非公開のリポジトリを読むトークン) FINDINGS_REPO STATE_KEY
 #     VULN_STATE_WAIT(push の記録を読み直すまでの秒数。省くと5)
 #

@@ -1,6 +1,6 @@
 #!/usr/bin/env perl
 # =====================================================================
-# 脆弱性の審査の指摘と、非公開のリポジトリの Issue と、開発者の操作を突き合わせる
+# 脆弱性の審査の指摘と、非公開のリポジトリの Issue と、開発者の操作を突き合わせる。脆弱性の Issue の本文とコメントを作る
 #
 # 使い方: perl vuln-findings.pl <サブコマンド> [--<名前>=<値>…]
 #   GitHub とは通信しない。呼ぶ側が GitHub から読んだ JSON をファイルで渡し、GitHub への操作は、その一覧を出すだけである。
@@ -16,9 +16,12 @@
 #   pushed     標準入力の activity API の答えから、コミットとそのあとの push を、すべて CI が行ったかを出す。引数: --commit
 #              ci は、すべて CI が行った。other は、CI のほかが行ったものがある。unknown は、コミットの記録がまだ無い
 #   prs        マージ済みかを調べる必要がある PR の番号を1行ずつ出す。引数: --issues --accounts
-#   decide     審査するか、審査せずに判定し直すかを決めて JSON で出す
-#              引数: --state --issues --accounts --merged --pr --head --base --tree --change --need --again
-#   known      審査役に渡す、すでに知られている指摘の一覧を出す。引数: --issues --accounts --merged --pr --head --tree
+#   decide     審査するか、審査せずに判定し直すかを決めて JSON で出す。--branch は PR のブランチの名前で、直すと
+#              記録した Issue を探すのに使う(known と targets も同じ)
+#              引数: --state --issues --accounts --merged --pr --head --base --tree --change --need --again [--branch]
+#   known      審査役に渡す、すでに知られている指摘の一覧を出す
+#              引数: --issues --accounts --merged --pr --head --tree [--branch]
+#   targets    PR が直すはずのアプリのコードの Issue の番号を、空白で区切って1行で出す。引数: --issues --accounts --branch
 #   plan       審査の結果か、判定し直しから、GitHub への操作の一覧と判定を JSON で出す
 #              引数: --meta --outcome --state --issues --accounts --merged --people --repo
 #   ops        plan の操作を、--dir のフォルダに1つずつ書き出す。引数: --plan --dir
@@ -29,6 +32,19 @@
 #              引数: --state --issues --accounts --pr
 #   abandoned  マージされずに閉じた PR が残した Issue の番号を1行ずつ出す。引数: --issues --accounts --closed
 #   people     知らせを届ける開発者の名前を1行ずつ出す。標準入力は collaborators か assignees の答え。引数: --accounts
+#   report     Claude か CI が見つけた脆弱性の Issue を作る JSON を出す。同じ脆弱性の Issue があれば、{"same":<番号>} を出す
+#              引数: --issues --accounts --kind --title --text(本文のファイル) --commit --tree、
+#              --place(<パス>:<行>[-<行>])か --setting(リポジトリの外の設定の場所の文)のどちらか。
+#              --people(people の出力のファイル)を渡すと、本文でその開発者に知らせる
+#   issue      1つの Issue を {"area":<場所の種類>,"open":<開いていれば 1>,"text":<読む文>} の JSON で出す
+#              引数: --issues --accounts --number --commit --tree --repo(Issue のあるリポジトリ)
+#   fix        Issue を直すブランチと、出荷の前の審査の合否のコメントを作る JSON を出す
+#              引数: --branch --result(pass か fail) --text
+#   text       コメントを作る JSON を出す。引数: --text
+#   fixes      直すブランチを記録した、開いている Issue を「<番号> <場所の種類> <記録の時刻> <ブランチ>」の形で1行ずつ出す
+#              引数: --issues --accounts
+#   closing    マージされた PR で Issue を閉じるかを決め、操作を JSON で出す。済んでいれば {"action":"none"} を出す
+#              引数: --issues --accounts --number --pr --state --files(PR が変えたファイルの一覧) --repo
 #
 # 終了コード: 0 は成功、2 は失敗(引数か JSON の形の違い、git の失敗)
 #
@@ -68,6 +84,14 @@ my %KIND_NAME = (
     'logic'               => '処理の誤り',
     'other'               => 'その他',
 );
+# 脆弱性のある場所の種類。aws と dev と setting は、CI の審査の対象にならない
+my %AREA_NAME = (
+    app     => 'アプリのコード',
+    aws     => 'AWS の設定',
+    dev     => '開発の仕組み',
+    setting => 'リポジトリの外の設定',
+);
+my %FIX_RESULT = (gone => '残っていない', remains => 'まだ残っている', unknown => '判定できない');
 my %ORIGIN_NAME = (
     pr       => 'この PR が作った',
     existing => 'この PR の前からあった',
@@ -294,6 +318,7 @@ sub load_issues {
 }
 
 # 使い方: code_holds(<印>, <操作の時刻>, <コメントの配列>)   取り下げか直しの操作のあとに、場所と根拠のコードが変わっていなければ真を返す
+#   アプリのコードは、版の箇所を消した木で比べる。ほかの場所はその木に無いので、コミットで比べる
 sub code_holds {
     my ($mark, $at, $comments) = @_;
     my @evidence;
@@ -310,10 +335,48 @@ sub code_holds {
         push @evidence, $value;
     }
     my @anchors = @evidence ? list_of($evidence[-1]{anchors}) : ();
-    return ($mark->{tree} // '') eq option('tree') unless @anchors && ref $mark->{anchor} eq 'HASH';
-    return 0 unless anchor_holds(option('tree'), $mark->{anchor});
+    my $placed = ref $mark->{anchor} eq 'HASH';
+    my $app    = $mark->{area} eq 'app';
+    return ($mark->{tree} // '') eq option('tree') if $app && !(@anchors && $placed);
+    if ($placed && !@anchors) {
+        my $text = blob(option('head'), $mark->{anchor}{path} // '');
+        return defined $text && sha256_hex($text) eq ($mark->{anchor}{file} // '');
+    }
+    return 0 if $placed && !anchor_holds(option($app ? 'tree' : 'head'), $mark->{anchor});
     for my $anchor (@anchors) { return 0 unless anchor_holds(option('head'), $anchor) }
     return 1;
+}
+
+# 使い方: marks_in(<印の名前>, <コメントの配列>)   コメントの1行目の印の値に、書いた時刻の at を足して返す
+sub marks_in {
+    my ($name, $comments) = @_;
+    my @marks;
+    for my $c (@$comments) {
+        my ($line) = split /\r?\n/, $c->{body} // '', 2;
+        next unless ($line // '') =~ /\A<!-- \Q$name\E v1 (\{.*\}) -->\z/;
+        my $text = $1;
+        utf8::encode($text);
+        my $value = eval { $JSON->decode($text) };
+        push @marks, { %$value, at => $c->{createdAt} // '' } if ref $value eq 'HASH';
+    }
+    return @marks;
+}
+
+# 使い方: read_mark(<本文の1行目>, <CI が作った Issue か>)   Issue の印を返す。使えない印なら undef を返す
+#   Claude が起票した脆弱性は、どの PR が作ったものでもない、前からあった脆弱性として扱う
+sub read_mark {
+    my ($line, $by_ci) = @_;
+    return undef unless ($line // '') =~ /\A<!-- vuln-(finding|report) v1 (\{.*\}) -->\z/;
+    my ($type, $text) = ($1, $2);
+    utf8::encode($text);
+    my $mark = eval { $JSON->decode($text) };
+    return undef unless ref $mark eq 'HASH';
+    if ($type eq 'report') {
+        return undef unless $KIND_NAME{ $mark->{kind} // '' } && $AREA_NAME{ $mark->{area} // '' } && length($mark->{place} // '');
+        return { %$mark, pr => 0, origin => 'existing', report => 1 };
+    }
+    return undef unless $by_ci && ($mark->{pr} // '') =~ /\A\d+\z/ && $ORIGIN_NAME{ $mark->{origin} // '' };
+    return { %$mark, area => 'app' };
 }
 
 # 使い方: evaluate(<Issue>)   Issue と人の操作から、今の扱いを決める
@@ -324,12 +387,13 @@ sub code_holds {
 #     open      : 直っていない指摘
 #     stale     : 人の取り下げか直しのあとに、コードか文が変わった
 #     void      : 人でないアカウントの操作か、人が「completed」で閉じた操作。取り下げとして扱わない
-#     closed    : CI が、直ったものとして閉じた
-#     other     : CI が作った指摘の Issue ではないか、CI のほかに本文を書き換えられた
+#     closed    : 直ったものとして閉じた。CI の審査の指摘では、CI が閉じたものだけを指す
+#     other     : 脆弱性の Issue ではないか、CI の審査の指摘の本文を、CI のほかが書き換えた
 sub evaluate {
     my ($n) = @_;
     my @events = grep { ref $_ eq 'HASH' && defined $_->{createdAt} } list_of($n->{timelineItems}{nodes});
     my @labels = map { $_->{name} // '' } list_of($n->{labels}{nodes});
+    my ($closed_event) = reverse grep { ($_->{__typename} // '') eq 'ClosedEvent' } @events;
     my $human_at = '';
     for my $e (@events) {
         $human_at = $e->{createdAt} if is_human($e->{actor}) && $e->{createdAt} gt $human_at;
@@ -341,18 +405,14 @@ sub evaluate {
         labels   => { map { $_ => 1 } @labels },
         human_at => $human_at,
         by_ci    => is_ci($n->{author}) ? 1 : 0,
+        closed_at => $closed_event ? $closed_event->{createdAt} : '',
         verdict  => 'other',
     );
-    return \%issue unless $issue{by_ci};
-    return \%issue if defined $n->{lastEditedAt} && !is_ci($n->{editor});
     my $body = $n->{body} // '';
     $body =~ s/\r\n/\n/g;
     my ($line) = split /\n/, $body, 2;
-    return \%issue unless ($line // '') =~ /\A<!-- vuln-finding v1 (\{.*\}) -->\z/;
-    my $text = $1;
-    utf8::encode($text);
-    my $mark = eval { $JSON->decode($text) };
-    return \%issue unless ref $mark eq 'HASH' && ($mark->{pr} // '') =~ /\A\d+\z/ && $ORIGIN_NAME{ $mark->{origin} // '' };
+    my $mark = read_mark($line, $issue{by_ci}) or return \%issue;
+    return \%issue if !$mark->{report} && defined $n->{lastEditedAt} && !is_ci($n->{editor});
     $issue{mark} = $mark;
     $issue{pr}   = $mark->{pr};
     $issue{body} = $body;
@@ -360,25 +420,31 @@ sub evaluate {
     $issue{description} //= '';
 
     my @comments = grep { ref $_ eq 'HASH' } list_of($n->{comments}{nodes});
+    ($issue{fix}) = reverse marks_in('vuln-fix', \@comments);
+    $issue{closings} = [ marks_in('vuln-close', \@comments) ];
+    $issue{comments} = \@comments;
     my $holds = sub {
         my ($at) = @_;
         # 消されたのが根拠のコメントかどうかは、記録から分からない
         return 0 if grep { ($_->{__typename} // '') eq 'CommentDeletedEvent' && $_->{createdAt} gt $at } @events;
+        # CI のほかが起票した Issue の印は誰でも書ける。人が画面で読んだ種類と場所のほかまで、取り下げを効かせない
+        return 0 if $mark->{report} && index($body, kind_and_place($mark)) < 0;
         return ($n->{lastEditedAt} // '') le $at && code_holds($mark, $at, \@comments);
     };
     if (!$issue{is_open}) {
-        my ($closed) = reverse grep { ($_->{__typename} // '') eq 'ClosedEvent' } @events;
+        my $closed = $closed_event;
         my $reason = $n->{stateReason} // '';
         if ($closed && $reason eq 'NOT_PLANNED' && is_human($closed->{actor})) {
             $issue{verdict} = $holds->($closed->{createdAt}) ? 'dismissed' : 'stale';
         }
-        elsif ($closed && $reason eq 'COMPLETED' && is_ci($closed->{actor})) { $issue{verdict} = 'closed' }
+        elsif ($closed && $reason eq 'COMPLETED' && ($mark->{report} || is_ci($closed->{actor}))) { $issue{verdict} = 'closed' }
         else {
             $issue{verdict} = 'void';
             $issue{completed} = 1 if $reason eq 'COMPLETED';
         }
         return \%issue;
     }
+    if ($mark->{report}) { $issue{verdict} = 'existing'; return \%issue }
     if (!$issue{labels}{$EXISTING}) { $issue{verdict} = 'open'; return \%issue }
     if ($mark->{origin} eq 'existing') { $issue{verdict} = 'existing'; return \%issue }
     my ($labeled) = reverse grep { ($_->{__typename} // '') eq 'LabeledEvent' && ($_->{label}{name} // '') eq $EXISTING } @events;
@@ -401,13 +467,23 @@ sub in_main {
     return $issue->{verdict} eq 'stale' && $issue->{labels}{$EXISTING} ? 1 : 0;
 }
 
+# 使い方: targets(<Issue…>)   PR が直すはずのアプリのコードの Issue を返す。ブランチは、Claude が push の前に Issue に記録する
+sub targets {
+    my $branch = $OPT{branch} // '';
+    return grep {
+        length $branch && $_->{mark} && $_->{is_open} && $_->{mark}{area} eq 'app' && ($_->{fix}{branch} // '') eq $branch
+    } @_;
+}
+
 sub passes { return $_[0]{verdict} =~ /\A(?:dismissed|moved|existing)\z/ }
 
 # 使い方: blocks(<own_issues の要素>)   PR を止める指摘なら真を返す
 #   審査役が「前からあった」と判定した指摘は、あとで直って Issue が閉じても、PR を止めない
 sub blocks {
     my ($issue) = @_;
-    return 0 if passes($issue) || $issue->{recorded}{main};
+    return 0 if $issue->{recorded}{main};
+    return $issue->{verdict} ne 'dismissed' if $issue->{recorded}{made};
+    return 0 if passes($issue);
     return !($issue->{mark} && $issue->{mark}{origin} eq 'existing' && !$issue->{is_open} && $issue->{labels}{$EXISTING});
 }
 
@@ -416,14 +492,16 @@ sub entry_of {
     my ($issue) = @_;
     return $issue->{recorded} if $issue->{recorded}{main};
     my $f = $issue->{mark} // $issue->{recorded};
-    return entry($issue->{number}, { %$f, origin => $issue->{verdict} eq 'moved' ? 'existing' : $f->{origin} }, blocks($issue));
+    my $entry = entry($issue->{number}, { %$f, origin => $issue->{verdict} eq 'moved' ? 'existing' : $f->{origin} }, blocks($issue));
+    $entry->{made} = 1 if $issue->{recorded}{made};
+    return $entry;
 }
 
 # 使い方: own_issues(<状態>, <PR の番号>, <Issue…>)
 #   この PR の指摘の Issue を返す。状態に書いた Issue は、本文を書き換えられていても、見つからなくても、この PR の指摘に数える
 sub own_issues {
     my ($state, $pr, @issues) = @_;
-    my %by_number = map { $_->{number} => $_ } grep { $_->{by_ci} } @issues;
+    my %by_number = map { $_->{number} => $_ } grep { $_->{by_ci} || $_->{mark} } @issues;
     my (%seen, @own);
     for my $recorded (list_of($state->{issues})) {
         my $number = $recorded->{number};
@@ -478,6 +556,7 @@ sub cmd_commit {
 # other にする。古い中身を採ったマージのコミットは、prs/ の下のファイルの履歴に現れないためである
 sub cmd_pushed {
     my $commit = option('commit');
+    my $other;
     for my $record (read_pages()) {
         my $type = $record->{activity_type} // '';
         if (!length $commit) {
@@ -485,8 +564,9 @@ sub cmd_pushed {
             print "other\n";
             return;
         }
-        if ($type ne 'push' || lc(($record->{actor} || {})->{login} // '') ne "$CI_LOGIN\[bot]") { print "other\n"; return }
-        if (($record->{after} // '') eq $commit) { print "ci\n"; return }
+        # 履歴の最後には、ブランチを作った人の記録が必ずある。コミットの記録が出ていないだけのときと分けるため、最後まで探す
+        $other = 1 if $type ne 'push' || lc(($record->{actor} || {})->{login} // '') ne "$CI_LOGIN\[bot]";
+        if (($record->{after} // '') eq $commit) { print $other ? "other\n" : "ci\n"; return }
     }
     print length $commit ? "unknown\n" : "ci\n";
 }
@@ -510,6 +590,7 @@ sub cmd_state {
         }
     }
     $state->{file_sha} = $res->{sha};
+    $state->{unseen} = 1 if option('pushed') eq 'unknown';
     print_json($state);
 }
 
@@ -531,7 +612,11 @@ sub cmd_decide {
     load_merged();
     my $state = read_json(option('state'));
     my $need  = option('need') eq 'true';
-    my @own   = own_issues($state, option('pr'), load_issues());
+    my @issues = load_issues();
+    my @own   = own_issues($state, option('pr'), @issues);
+    # 直すはずの Issue を審査のあとに記録したときは、直ったかをまだ誰も判定していない
+    my %judged = map { $_->{number} => 1 } list_of($state->{targets});
+    my $unjudged = grep { !$judged{ $_->{number} } } targets(@issues);
     my @blocked = grep { blocks($_) } @own;
     my $stale   = grep { $_->{verdict} =~ /\A(?:stale|other)\z/ } @blocked;
     my $status  = $state->{status} // '';
@@ -549,12 +634,12 @@ sub cmd_decide {
     }
     if (!length $status) {
         $incomplete = 0;
-        return $answer->($need || $state->{invalid} || @blocked ? 'review' : 'none');
+        return $answer->($need || $state->{invalid} || @blocked || $unjudged ? 'review' : 'none');
     }
-    return $answer->('none') if !$need && !@blocked;
+    return $answer->('none') if !$need && !@blocked && !$unjudged;
     my $same_change = ($state->{change} // '') eq option('change');
     my $same_tree   = $same_change && ($state->{tree} // '') eq option('tree') && ($state->{base} // '') eq option('base');
-    if ($same_change && !$stale && $status =~ /\A(?:remaining|recorded)\z/) {
+    if ($same_change && !$stale && !$unjudged && $status =~ /\A(?:remaining|recorded)\z/) {
         return $answer->('settle') if @blocked || $same_tree;
     }
     return $answer->('settle', 'limit') if $count >= $REMAINING_LIMIT;
@@ -572,14 +657,18 @@ sub cmd_known {
     binmode STDOUT, ':encoding(UTF-8)';
     print "# すでに知られている指摘\n\n";
     my $n = 0;
-    for my $issue (load_issues()) {
+    my @issues = load_issues();
+    my %target = map { $_->{number} => 1 } targets(@issues);
+    for my $issue (@issues) {
         my $mark = $issue->{mark} or next;
-        next if $issue->{verdict} eq 'closed';
-        next if $issue->{pr} != $pr && $issue->{verdict} !~ /\A(?:dismissed|moved)\z/ && !in_main($issue);
+        next if $issue->{verdict} eq 'closed' || $mark->{area} ne 'app';
+        next if $issue->{pr} != $pr && $issue->{verdict} !~ /\A(?:dismissed|moved)\z/ && !in_main($issue)
+            && !$target{ $issue->{number} };
         my ($path) = parse_place($mark->{place}) or next;
         my $gone = !defined blob(option('tree'), $path);
         next if $gone && (!$issue->{is_open} || $issue->{verdict} eq 'moved');
         print "## vuln-$issue->{number}\n\n- 種類: $mark->{kind}\n- 場所: $mark->{place}\n";
+        print "- この PR が直すはずの脆弱性: はい\n" if $target{ $issue->{number} };
         print "- 今のコード: このファイルは、今のコードに無い\n" if $gone;
         print "\n$issue->{description}\n\n";
         $n++;
@@ -587,7 +676,13 @@ sub cmd_known {
     print "すでに知られている指摘はありません。\n" unless $n;
 }
 
-# Issue の本文に入れる審査役の文。人への知らせ、公開の PR とのつながり、印の偽造が起きないようにする
+sub cmd_targets {
+    $OPT{$_} = '4b825dc642cb6eb9a060e54bf8d69288fbee4904' for qw(tree head);
+    load_accounts();
+    print join(' ', map { $_->{number} } targets(load_issues())), "\n";
+}
+
+# Issue の本文とコメントに入れる文。人への知らせ、公開の PR とのつながり、印の偽造が起きないようにする
 sub safe_text {
     my ($text) = @_;
     $text =~ s/<!--/&lt;!--/g;
@@ -601,12 +696,15 @@ sub issue_title {
     return "$KIND_NAME{ $f->{kind} }: $f->{place}(PR $f->{pr} の審査)";
 }
 
+sub kind_and_place { return "- 種類: $KIND_NAME{ $_[0]{kind} }(`$_[0]{kind}`)\n- 場所: `$_[0]{place}`\n" }
+
+sub notify_line { return @_ ? "\n知らせる開発者: " . join(' ', map { "\@$_" } @_) . "\n" : '' }
+
 sub issue_body {
     my ($f, $repo, @people) = @_;
     my %mark = map { $_ => $f->{$_} } qw(kind place origin tree anchor);
     $mark{pr} = $f->{pr} + 0;
-    my $body = "<!-- vuln-finding v1 " . mark_json(\%mark) . " -->\n";
-    $body .= "- 種類: $KIND_NAME{ $f->{kind} }(`$f->{kind}`)\n- 場所: `$f->{place}`\n";
+    my $body = "<!-- vuln-finding v1 " . mark_json(\%mark) . " -->\n" . kind_and_place($f);
     $body .= "- いつからあるか: $ORIGIN_NAME{ $f->{origin} }\n";
     $body .= "- 見つけた審査: PR $f->{pr}(`https://github.com/$repo/pull/$f->{pr}`)\n\n";
     $body .= "## 何が起きるか\n\n$DESC_START\n$f->{description}\n$DESC_END\n\n";
@@ -619,8 +717,7 @@ sub issue_body {
     }
     $body .= "指摘が誤りのときは、「Close issue」の右の▾から「Close as not planned」を選んで閉じてください。「Reopen issue」で取り消せます。\n\n"
         . "この本文は書き換えないでください。書き換えると、上の操作が効かなくなります。操作のあとに、下のコメントを書き換えるか消したときも同じです。\n";
-    $body .= "\n知らせる開発者: " . join(' ', map { "\@$_" } @people) . "\n" if @people;
-    return $body;
+    return $body . notify_line(@people);
 }
 
 my @OPS;
@@ -720,7 +817,9 @@ sub find_issue {
     my ($f, $issues) = @_;
     my ($path) = parse_place($f->{place});
     my @usable = grep {
-        $_->{mark} && ($_->{pr} == $f->{pr} || $_->{verdict} =~ /\A(?:dismissed|moved)\z/ || ($f->{origin} eq 'existing' && in_main($_)))
+        my $settled = $_->{verdict} =~ /\A(?:dismissed|moved)\z/;
+        $_->{mark} && $_->{mark}{area} eq 'app'
+            && ($_->{pr} == $f->{pr} || $settled || ($f->{origin} eq 'existing' && in_main($_)))
     } @$issues;
     if ($f->{same_as} =~ /\Avuln-(\d+)\z/) {
         my $number = $1;
@@ -753,7 +852,7 @@ sub plan_review {
     my ($meta, $outcome, $state, $issues, $people) = @_;
     my $repo = option('repo');
     my $pr   = $meta->{pr};
-    my (@entries, @created, %matched);
+    my (@entries, @created, %matched, %still);
     my @findings = map {
         my $f = {
             %$_,
@@ -770,6 +869,8 @@ sub plan_review {
     # 番号のある指摘を先に結び付ける。番号の無い別の指摘に、その Issue を取られないようにするためである
     for my $f (sort { ($a->{same_as} eq 'none') <=> ($b->{same_as} eq 'none') } merge_findings(@findings)) {
         my $issue = find_issue($f, $issues);
+        $still{$1} //= $f if $f->{same_as} =~ /\Avuln-(\d+)\z/;
+        $still{ $issue->{number} } //= $f if $issue;
         # 1つの Issue に2つ目の指摘が当たったら、見落とさないように、別の Issue にする
         undef $issue if $issue && $matched{ $issue->{number} }++;
         if (!$issue) {
@@ -787,6 +888,8 @@ sub plan_review {
             my $entry = entry($number, { %$f, origin => $issue->{verdict} eq 'dismissed' ? $issue->{mark}{origin} : 'existing' }, 0);
             # Issue の扱いがあとで変わっても、この PR を止めない印
             $entry->{main} = 1 if $issue->{pr} != $pr && $f->{origin} eq 'existing';
+            # 取り下げを取り消すと PR をまた止める印。Issue は「前からあった」のままなので、Issue だけでは決められない
+            $entry->{made} = 1 if $f->{origin} ne 'existing' && $issue->{mark}{origin} eq 'existing';
             push @entries, $entry;
             next;
         }
@@ -818,10 +921,29 @@ sub plan_review {
         comment_op($issue->{number},
             $issue->{mark}
             ? "PR $pr の今のコードの審査で、この脆弱性が見つからなくなったので閉じました。"
+                . ($issue->{mark}{origin} eq 'pr' ? "PR $pr が作った脆弱性で、main に入っていないので、本番に出す作業は要りません。"
+                    : "PR $pr の前からあった脆弱性なら、PR $pr がマージされ、所有者が `Production Release` を動かすまで、本番に残ります。"
+                    . "PR $pr がマージされずに閉じたときは、「Reopen issue」で開き直してください。")
             : "本文が書き換えられていて、審査の結果と結び付けられないので閉じました。同じ脆弱性が残っていれば、審査が新しい Issue を作ります。");
     }
     my $blocking = grep { $_->{blocking} } @entries;
-    return { status => $blocking ? 'remaining' : 'recorded', issues => \@entries, created => \@created, notify => @created ? 1 : 0 };
+    return { status => $blocking ? 'remaining' : 'recorded', issues => \@entries, created => \@created, notify => @created ? 1 : 0,
+        targets => judged_targets($meta, $outcome, \%still) };
+}
+
+# 使い方: judged_targets(<審査の控え>, <審査の結果>, <同じ脆弱性の指摘>)
+#   直すはずの Issue ごとの判定を返す。審査役が「残っていない」と書いても、同じ脆弱性を指摘していれば、残っているとする
+sub judged_targets {
+    my ($meta, $outcome, $still) = @_;
+    my %told = map { $_->{number} => $_ } list_of($outcome->{targets});
+    return [
+        map {
+            my $told = $told{$_} || {};
+            $still->{$_}
+                ? { number => $_, result => 'remains', text => $still->{$_}{description} }
+                : { number => $_, result => $told->{result} // 'unknown', text => safe_text($told->{text} // '') }
+        } split / /, $meta->{targets} // ''
+    ];
 }
 
 sub plan_settle {
@@ -946,6 +1068,7 @@ sub cmd_finish {
         issues  => \@issues,
         created => \@created,
         reasons => \@reasons,
+        targets => [ list_of($settle ? $old->{targets} : $plan->{targets}) ],
     );
     # 判定し直しではコードを審査していないので、控えを今のコードに進めない
     $state{$_} = $settle ? $old->{$_} : $meta->{$_} for qw(change base tree);
@@ -967,6 +1090,11 @@ sub cmd_finish {
     if (@issues) {
         $text .= "## 指摘の Issue\n\n";
         $text .= "- #$_->{number} $KIND_NAME{ $_->{kind} } `$_->{place}`: " . ($_->{blocking} ? 'PR を止めている' : 'PR を止めない') . "\n" for @issues;
+        $text .= "\n";
+    }
+    if (@{ $state{targets} }) {
+        $text .= "## 直すはずの脆弱性\n\n";
+        $text .= "- #$_->{number}: $FIX_RESULT{ $_->{result} }\n" . (length $_->{text} ? "\n$_->{text}\n\n" : '') for @{ $state{targets} };
         $text .= "\n";
     }
     $text .= "$REPORTS_LINE\n" . ($settle ? $old->{reports} // '' : report_text($outcome));
@@ -991,8 +1119,9 @@ sub cmd_abandoned {
     my %closed = map { $_ => 1 } grep { length } split /\n/, read_file(option('closed'));
     for my $issue (load_issues()) {
         next unless $issue->{mark} && $issue->{is_open} && $closed{ $issue->{pr} };
-        # 人が「前からあった」に直した指摘は、main に残っているので閉じない。コードが変わったかは、ここでは見ない
-        next if $issue->{labels}{$EXISTING} && $issue->{verdict} ne 'void';
+        # 前からあったかを決められない指摘と、人が「前からあった」に直した指摘は、main に残っているかもしれないので閉じない。
+        # コードが変わったかは、ここでは見ない
+        next if $issue->{mark}{origin} eq 'unknown' || ($issue->{labels}{$EXISTING} && $issue->{verdict} ne 'void');
         print "$issue->{number}\n";
     }
 }
@@ -1008,6 +1137,146 @@ sub cmd_people {
 sub cmd_anchor {
     my $anchor = make_anchor(option('commit'), option('place')) or fail('場所のコードを読めません: ' . option('place'));
     print_json($anchor);
+}
+
+sub issue_by_number {
+    my ($number, @issues) = @_;
+    my ($issue) = grep { $_->{number} == $number } @issues;
+    return $issue && $issue->{mark} ? $issue : fail("脆弱性の Issue ではありません: $number");
+}
+
+sub cmd_report {
+    load_accounts();
+    $OPT{head} = option('commit');
+    my ($kind, $title) = (option('kind'), option('title'));
+    utf8::decode($title);
+    $KIND_NAME{$kind} or fail("種類の名前が違います: $kind");
+    $title =~ /\S/ or fail('題名が空です');
+    my %mark = (kind => $kind, tree => option('tree'), anchor => undef);
+    if (defined $OPT{setting}) {
+        utf8::decode($mark{place} = $OPT{setting});
+        $mark{place} =~ /\A[^\n`]*\S[^\n`]*\z/ or fail('設定の場所の文の形が違います');
+        $mark{area} = 'setting';
+    }
+    else {
+        $mark{place} = option('place');
+        my ($path) = parse_place($mark{place}) or fail("場所の形が違います: $mark{place}");
+        $mark{anchor} = make_anchor(option('commit'), $mark{place}) or fail("場所のコードを読めません: $mark{place}");
+        $mark{area} = defined blob(option('tree'), $path) ? 'app' : $path =~ m{\Aterraform/} ? 'aws' : 'dev';
+    }
+    for my $issue (load_issues()) {
+        my $old = $issue->{mark} or next;
+        next unless $old->{kind} eq $kind && ($issue->{is_open} || $issue->{verdict} eq 'dismissed');
+        next unless $mark{anchor} ? same_lines(\%mark, $old->{anchor}) : $old->{place} eq $mark{place};
+        print_json({ same => $issue->{number}, verdict => $issue->{verdict} });
+        return;
+    }
+    my $text = read_file(option('text'));
+    utf8::decode($text);
+    $text =~ s/\r\n/\n/g;
+    $text =~ s/\A\s+|\s+\z//g;
+    length $text or fail('本文が空です');
+    my $body = '<!-- vuln-report v1 ' . mark_json(\%mark) . " -->\n" . kind_and_place(\%mark) . "- 場所の種類: $AREA_NAME{ $mark{area} }\n\n";
+    $body .= "## 何が起きるか\n\n$DESC_START\n" . safe_text($text) . "\n$DESC_END\n\n";
+    $body .= "## この Issue の扱い\n\n直すときは、新しい会話で `/start vuln-<この Issue の番号>` を打ってください。"
+        . "直した PR がマージされると、CI がこの Issue を閉じます。\n\n"
+        . "脆弱性ではないときは、「Close issue」の右の▾から「Close as not planned」を選んで閉じてください。"
+        . "同じ脆弱性は、コードが変わるまで起票されません。「Reopen issue」で取り消せます。\n\n"
+        . "直したことと、この Issue の番号と題名を、公開のリポジトリに書かないでください。\n";
+    $body .= notify_line(grep { length } split /\n/, read_file($OPT{people})) if defined $OPT{people};
+    print_json({ title => $title, body => $body, labels => [$EXISTING] });
+}
+
+sub cmd_issue {
+    load_accounts();
+    $OPT{head} = option('commit');
+    my $issue = issue_by_number(option('number'), load_issues());
+    my ($mark, $repo) = ($issue->{mark}, option('repo'));
+    my %state = (dismissed => '脆弱性ではないとして、開発者が閉じた', closed => '直ったものとして閉じた');
+    my $text = "# vuln-$issue->{number}: $issue->{title}\n\n- https://github.com/$repo/issues/$issue->{number}\n- 状態: "
+        . ($issue->{is_open} ? '開いている' : $state{ $issue->{verdict} } // '閉じている') . "\n- 種類: $KIND_NAME{ $mark->{kind} }\n"
+        . "- 場所: `$mark->{place}`\n- 場所の種類: $AREA_NAME{ $mark->{area} }\n\n## 何が起きるか\n\n$issue->{description}\n";
+    for my $c (@{ $issue->{comments} }) {
+        (my $body = $c->{body} // '') =~ s/\A<!-- vuln-[^\n]*-->\r?\n//;
+        $text .= "\n## コメント($c->{createdAt})\n\n$body\n";
+    }
+    print_json({ area => $mark->{area}, open => $issue->{is_open} ? 1 : 0, text => $text });
+}
+
+sub comment_text {
+    my $text = read_file(option('text'));
+    utf8::decode($text);
+    $text =~ s/\r\n/\n/g;
+    $text =~ s/\A\s+|\s+\z//g;
+    length $text or fail('コメントの文が空です');
+    return safe_text($text) . "\n";
+}
+
+sub cmd_text { print_json({ body => comment_text() }) }
+
+sub cmd_fix {
+    my ($branch, $result) = (option('branch'), option('result'));
+    $branch =~ m{\A[A-Za-z0-9][A-Za-z0-9._/-]*\z} && $branch ne 'main' or fail("ブランチの名前の形が違います: $branch");
+    $result =~ /\A(?:pass|fail)\z/ or fail("合否の形が違います: $result");
+    print_json({ body => '<!-- vuln-fix v1 ' . mark_json({ branch => $branch, result => $result }) . " -->\n"
+            . "ブランチ `$branch` で直します。出荷の前の審査の合否は、次のとおりです。\n\n" . comment_text() });
+}
+
+sub cmd_fixes {
+    $OPT{$_} = '4b825dc642cb6eb9a060e54bf8d69288fbee4904' for qw(tree head);
+    load_accounts();
+    for my $issue (load_issues()) {
+        next unless $issue->{mark} && $issue->{is_open} && ref $issue->{fix} eq 'HASH';
+        next unless ($issue->{fix}{branch} // '') =~ m{\A[A-Za-z0-9][A-Za-z0-9._/-]*\z};
+        print "$issue->{number} $issue->{mark}{area} $issue->{fix}{at} $issue->{fix}{branch}\n";
+    }
+}
+
+# 使い方: release_note(<PR が変えたファイル…>)   直したことを本番に出すために、所有者がすることの文を返す
+sub release_note {
+    my @files = grep { !m{(?:\A|/)(?:CLAUDE|README)\.md\z} } @_;
+    my @needs;
+    push @needs, 'Terraform Apply' if grep { m{\Aterraform/} } @files;
+    push @needs, 'Production Release' if grep { m{\A(?:(?:backend|frontend)/|docker/backend/Dockerfile\.prod)} } @files;
+    return "本番に出す作業は要りません。" unless @needs;
+    my $all = join ' と ', map { "`$_`" } @needs;
+    return "所有者が $all を動かすまで、本番にはこの脆弱性が残ります。";
+}
+
+sub cmd_closing {
+    $OPT{$_} = '4b825dc642cb6eb9a060e54bf8d69288fbee4904' for qw(tree head);
+    load_accounts();
+    my ($pr, $repo) = (option('pr') + 0, option('repo'));
+    my $issue = issue_by_number(option('number'), load_issues());
+    # コメントを書いたあとに閉じる操作だけが失敗したときは、もう一度閉じる
+    if (my ($done) = grep { ($_->{pr} // 0) == $pr } @{ $issue->{closings} }) {
+        my $again = $done->{close} && !(length $issue->{closed_at} && $issue->{closed_at} ge $done->{at});
+        return print_json({ action => $again ? 'close' : 'none' });
+    }
+    my ($close, $why, $more) = (0, '', '');
+    if ($issue->{mark}{area} eq 'app') {
+        my $state = read_json(option('state'));
+        # ここでコメントを書くと、次の実行で判定し直さなくなる
+        fail('審査の結果の push の記録が、まだ見えません') if $state->{unseen};
+        my ($told) = grep { $_->{number} == $issue->{number} } list_of($state->{targets});
+        my $result = $told && ($state->{status} // '') eq 'recorded' ? $told->{result} : 'unknown';
+        $close = $result eq 'gone';
+        $why = $close ? 'CI の審査が、この脆弱性は残っていないと判定したので、この Issue を閉じます。'
+            : $result eq 'remains' ? 'CI の審査が、この脆弱性はまだ残っていると判定したので、この Issue を閉じません。残っている中身は、次のとおりです。'
+            : 'CI の審査が、この脆弱性が残っているかを判定していないので、この Issue を閉じません。';
+        $more = $told->{text} if $told && !$close;
+    }
+    else {
+        $close = ($issue->{fix}{result} // '') eq 'pass';
+        $why = $close ? '出荷の前の審査が、攻撃が成り立たなくなったことを合格と判定したので、この Issue を閉じます。'
+            : '出荷の前の審査が、攻撃が成り立たなくなったことを合格と判定していないので、この Issue を閉じません。';
+    }
+    my $body = '<!-- vuln-close v1 ' . mark_json({ pr => $pr, close => $close ? 1 : 0 }) . " -->\n";
+    $body .= "この脆弱性を直す PR $pr(`https://github.com/$repo/pull/$pr`)がマージされました。$why\n\n";
+    $body .= "$more\n\n" if length $more;
+    $body .= $close ? release_note(split /\n/, read_file(option('files'))) . "\n"
+        : "続けて直すときは、新しい会話で `/start vuln-$issue->{number}` を打ってください。\n";
+    print_json({ action => $close ? 'close' : 'keep', body => $body });
 }
 
 my %COMMANDS = (
@@ -1026,6 +1295,13 @@ my %COMMANDS = (
     operated  => \&cmd_operated,
     abandoned => \&cmd_abandoned,
     people    => \&cmd_people,
+    targets   => \&cmd_targets,
+    report    => \&cmd_report,
+    issue     => \&cmd_issue,
+    text      => \&cmd_text,
+    fix       => \&cmd_fix,
+    fixes     => \&cmd_fixes,
+    closing   => \&cmd_closing,
 );
 
 my $command = shift @ARGV // '';
