@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>見本: frontend に足りないテストを、Claude が毎週足す仕組みの案</title>
+<style>
+:root{--bg:#f7f8fa;--card:#fff;--ink:#1c2430;--sub:#5a6675;--line:#dde2e9;--main:#1f5fbf}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "Yu Gothic UI","Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:860px;margin:0 auto;padding:40px 20px 56px}
+.meta{margin:0 0 4px;color:var(--sub);font-size:14px}
+h1{font-size:27px;line-height:1.4;margin:0 0 8px}
+.lead{margin:0;color:var(--sub)}
+h2{font-size:19px;margin:40px 0 12px}
+p{margin:0}
+p+p{margin-top:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+.card+.card{margin-top:12px}
+.card h3{font-size:16px;margin:0 0 4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+.two div{background:var(--bg);border-radius:6px;padding:10px 14px}
+.two span{display:block;color:var(--sub);font-size:14px}
+code{font:16px Consolas,Menlo,monospace}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;border-spacing:0;overflow:hidden}
+th,td{text-align:left;vertical-align:top;padding:12px 16px;border-top:1px solid var(--line)}
+thead th{border-top:0;color:var(--sub);font-size:14px}
+tbody th{width:24%}
+td{width:38%}
+ol.steps{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.steps li{display:grid;grid-template-columns:32px 150px 1fr;gap:12px;align-items:baseline;padding:13px 20px;border-top:1px solid var(--line)}
+.steps li:first-child{border-top:0}
+.n{width:26px;height:26px;border-radius:50%;background:var(--main);color:#fff;font-weight:700;font-size:14px;line-height:26px;text-align:center}
+.who{font-weight:700}.who small{display:block;color:var(--sub);font-weight:400;font-size:14px}
+.on{border:2px solid var(--main)}
+.tag{color:var(--sub);font-size:14px}.on .tag{color:var(--main);font-weight:700}
+ul{margin:0;padding-left:1.2em}li+li{margin-top:4px}.steps li+li{margin-top:0}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:16px}.shots figure{margin:0}.shots figcaption{font-weight:700;margin-bottom:8px}.shots img{display:block;max-width:100%;border:1px solid var(--line)}
+@media(max-width:640px){
+ .steps li{grid-template-columns:32px 1fr}.steps li p{grid-column:2}
+ .two,.shots{grid-template-columns:1fr}
+ th,td{padding:10px;font-size:15px}
+}
+</style>
+</head>
+<body>
+<main>
+<p class="meta">Issue #1456 の方針　3版</p>
+<h1>frontend に足りないテストを、Claude が毎週足す仕組みの案</h1>
+<p class="lead">毎週日曜の朝に、Claude が frontend のテストを書き、PR を1つ出します。backend のテストは、この仕組みでは足しません。</p>
+
+<h2>目的</h2>
+<div class="card">
+<p>frontend のコードが壊れたら、PR をマージする前にテストが失敗して、壊れたことが分かるようにします。</p>
+<p>このリポジトリでは、人間がコードを読まずに PR をマージします。テストが無い動きは、壊れても検査がすべて通り、壊れたまま本番に出るおそれがあります。</p>
+</div>
+
+<h2>背景</h2>
+<div class="card">
+<p>今も、テストが足りないコードを自動で探しています。frontend の PR がマージされると、「テストを足す」という Issue が自動で作られます。しかし、テストを書く人が決まっていないので、Issue が6件たまり、1件も着手されていません。</p>
+<p>Issue に書かれたコードの約半分は、余白や色の指定です。余白や色のテストを足しても不具合はほとんど見つからないので、本当にテストが要るコードが、一覧の中で見つけにくくなっています。</p>
+</div>
+
+<h2>テストが足りないコードの探し方</h2>
+<div class="card">
+<p>プログラムが、frontend のコードをわざと1か所だけ書き換えて、テストを動かします。書き換えたのにテストが1つも失敗しなければ、そのコードにはテストが足りません。</p>
+<div class="two">
+<div><span>元のコード: 50文字まで入力できる</span><code>文字数 &lt;= 50</code></div>
+<div><span>書き換えたコード: 49文字までしか入力できない</span><code>文字数 &lt; 50</code></div>
+</div>
+<p>この例でテストが失敗しなければ、「ちょうど50文字を入力できる」ことを確かめるテストを足します。</p>
+</div>
+
+<h2>今と変わること</h2>
+<table>
+<thead><tr><th></th><th>今</th><th>変えたあと</th></tr></thead>
+<tbody>
+<tr><th>探すとき</th><td>frontend の PR を出すたび</td><td>毎週土曜に1回</td></tr>
+<tr><th>見つけたあと</th><td>Issue を作るだけ</td><td>Claude がテストを書き、PR を出す</td></tr>
+<tr><th>余白や色のコード</th><td>Issue に載る</td><td>対象から外す</td></tr>
+</tbody>
+</table>
+
+<h2>毎週の流れ</h2>
+<ol class="steps">
+<li><span class="n">1</span><span class="who">プログラム<small>土曜の朝</small></span><p>frontend のコード全体から、上の方法で、テストが足りないコードを探します。</p></li>
+<li><span class="n">2</span><span class="who">プログラム<small>日曜の朝</small></span><p>見つけたコードから、テストを足すコードを20か所まで選びます。その週に変わったコード、ログインとユーザー設定のコード、残りのコードの順に選びます。</p></li>
+<li><span class="n">3</span><span class="who">Claude</span><p>選ばれたコードのテストを書きます。</p></li>
+<li><span class="n">4</span><span class="who">プログラム</span><p>コードを書き換えたときに、足したテストが失敗することを確かめます。確かめられたテストだけを、1つの PR にまとめて出します。</p></li>
+<li><span class="n">5</span><span class="who">GitHub</span><p>PR の検査がすべて通ると、PR を自動でマージします。</p></li>
+</ol>
+
+<h2>所有者がすること</h2>
+<div class="card">
+<h3>毎週すること</h3>
+<p>ありません。PR の承認も要りません。</p>
+</div>
+<div class="card">
+<h3>始めてから4週間後に、1度だけすること</h3>
+<p>所有者が、1週間にテストを足すコードの数を決めます。選べるのは、20か所のままにする、増やす、減らすの3つです。20か所は、試す前に仮に決めた数なので、4週間動かした結果を見て決め直します。</p>
+<p>4週間たつと、プログラムが Issue を1つ作ります。Issue には、毎週何か所にテストを足せたかの表と、3つのうちどれがよいかの提案が書かれます。所有者が決めるまで、数は20か所のまま変わりません。</p>
+</div>
+
+<h2>作り方の選び方</h2>
+<div class="card on"><p class="tag">この作り方で進めます</p><h3>GitHub Actions で Claude を動かす</h3><p>所有者や開発者の PC の電源が切れていても、毎週決まった時刻に始まるためです。</p></div>
+<div class="card"><p class="tag">選ばなかった作り方</p><h3>PC の定期タスクで Claude を動かす</h3><p>誰かが PC に定期タスクを登録し、日曜の朝に PC を動かしておかないと、テスト足しが始まらないためです。</p></div>
+<div class="card"><p class="tag">選ばなかった作り方</p><h3>frontend の PR を出すたびに、その PR の中でテストも足す</h3><p>テストを書き終わるまで PR をマージできず、ほかの作業が遅くなるためです。</p></div>
+
+<h2>この仕組みでもできないこと</h2>
+<div class="card"><ul>
+<li>テストが足りないコードは、すぐには無くなりません。1週間に足すのは20か所までだからです。</li>
+<li>アプリの不具合を探す仕組みではありません。テストを書く途中で Claude が不具合に気づいたときだけ、Issue を作ります。</li>
+</ul></div>
+
+<h2>決めてほしいこと</h2>
+<div class="card"><p>この案のとおりに作り始めてよいですか。</p></div>
+</main>
+</body>
+</html>
