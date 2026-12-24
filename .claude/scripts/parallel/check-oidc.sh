@@ -14,7 +14,7 @@
 #
 # クライアントシークレットは、画面に出さず、コマンドの引数にも書かない(ほかのプログラムから引数が見えるため)。
 #
-# 終了コード: 0(誤りは無い)、1(誤りがある)、2(通信の失敗などで確かめられない)、64(使い方の誤り)
+# 終了コード: 0(誤りは無い。何も出さない)、1(誤りがある)、2(通信の失敗などで確かめられない)、64(使い方の誤り)
 #
 # macOS の bash 3.2 でも動く書き方にする。前提: bash・curl・sed・grep・docker
 # テスト: .claude/scripts/parallel/tests/test-check-oidc.sh
@@ -189,4 +189,3 @@ if [ "$reload" = 1 ]; then
 fi
 [ "$found" = 0 ] || exit 1
 [ "$unclear" = 0 ] || exit 2
-printf '[oidc] Google と GitHub のログインの登録は正しい\n'
