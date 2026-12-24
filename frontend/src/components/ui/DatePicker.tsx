@@ -32,6 +32,10 @@ export const DatePicker = (props: DatePickerProps) => {
     const textFieldSlotProps = textField?.slotProps;
     const htmlInput = typeof textFieldSlotProps?.htmlInput === "function" ? undefined : textFieldSlotProps?.htmlInput;
 
+    const calendarHeader = slotProps?.calendarHeader;
+    // 指定しないと、日本語でも「25 12月」「12月 2026」の並びで出る
+    const toolbarFormat = rest.views && !rest.views.includes("day") ? "YYYY年M月" : "M月D日";
+
     return (
         <MUIDatePicker
             {...rest}
@@ -40,6 +44,9 @@ export const DatePicker = (props: DatePickerProps) => {
             onClose={handleClose}
             slotProps={{
                 ...slotProps,
+                calendarHeader:
+                    typeof calendarHeader === "function" ? calendarHeader : { format: "YYYY/MM", ...calendarHeader },
+                toolbar: { toolbarFormat, ...slotProps?.toolbar },
                 textField: {
                     ...textField,
 

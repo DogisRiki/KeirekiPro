@@ -1,9 +1,11 @@
 import { useTheme } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, render, renderHook, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import dayjs from "dayjs";
 import { vi } from "vitest";
 
+import { DatePicker, DateTimePicker } from "@/components/ui";
 import { AppProvider } from "@/providers/AppProvider";
 import { useErrorMessageStore, useThemeStore, useUserAuthStore } from "@/stores";
 import { resetStoresAndMocks } from "@/test";
@@ -136,5 +138,96 @@ describe("AppProvider の Google Analytics", () => {
         await import("@/providers/AppProvider");
 
         expect(initialize).not.toHaveBeenCalled();
+    });
+});
+
+describe("AppProvider の日付と日時を選ぶ部品", () => {
+    /** MUI X は、マウスで指せる端末かどうかで、パソコン向けとスマホ向けの表示を切り替える */
+    const mockDevice = (device: "desktop" | "mobile") => {
+        const original = window.matchMedia.bind(window);
+        vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+            query.includes("pointer")
+                ? ({
+                      matches: device === "desktop",
+                      media: query,
+                      addEventListener: () => {},
+                      removeEventListener: () => {},
+                  } as unknown as MediaQueryList)
+                : original(query),
+        );
+    };
+
+    const openDateTimePicker = async () => {
+        const user = userEvent.setup();
+        render(
+            <AppProvider>
+                <DateTimePicker label="配信日時" value="2026-12-25T10:30:00+09:00" onChange={vi.fn()} />
+            </AppProvider>,
+        );
+        await user.click(screen.getByRole("group", { name: "配信日時" }));
+        return { user, dialog: within(await screen.findByRole("dialog")) };
+    };
+
+    const openDatePicker = async (views?: ("year" | "month" | "day")[]) => {
+        const user = userEvent.setup();
+        render(
+            <AppProvider>
+                <DatePicker label="年月日" value={dayjs("2026-12-25")} onChange={vi.fn()} views={views} />
+            </AppProvider>,
+        );
+        await user.click(screen.getByRole("group", { name: "年月日" }));
+        return within(await screen.findByRole("dialog"));
+    };
+
+    beforeEach(() => {
+        resetStoresAndMocks([]);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("パソコンの日時を選ぶ画面を、日本語の文言と年、月の順で出すこと", async () => {
+        mockDevice("desktop");
+        const { dialog } = await openDateTimePicker();
+
+        expect(dialog.getByRole("button", { name: "キャンセル" })).toBeInTheDocument();
+        expect(dialog.getByRole("button", { name: "確定" })).toBeInTheDocument();
+        expect(dialog.getByRole("button", { name: "前の月" })).toBeInTheDocument();
+        expect(dialog.getByRole("button", { name: "次の月" })).toBeInTheDocument();
+        expect(dialog.getByRole("listbox", { name: "時間を選択" })).toBeInTheDocument();
+        expect(dialog.getByRole("listbox", { name: "分を選択" })).toBeInTheDocument();
+        expect(dialog.getByText("2026/12")).toBeInTheDocument();
+    });
+
+    it("スマホの日時を選ぶ画面を、日本語の文言と年、月、日の順で出し、次へを押すと確定に変わること", async () => {
+        mockDevice("mobile");
+        const { user, dialog } = await openDateTimePicker();
+
+        expect(dialog.getByText("日時を選択")).toBeInTheDocument();
+        expect(dialog.getByRole("button", { name: "12月25日" })).toBeInTheDocument();
+        expect(dialog.getByText("2026/12")).toBeInTheDocument();
+        expect(dialog.getByRole("button", { name: "キャンセル" })).toBeInTheDocument();
+        expect(dialog.queryByRole("button", { name: "確定" })).not.toBeInTheDocument();
+
+        await user.click(dialog.getByRole("button", { name: "次へ" }));
+
+        expect(await dialog.findByRole("button", { name: "確定" })).toBeInTheDocument();
+        expect(dialog.getByRole("button", { name: "キャンセル" })).toBeInTheDocument();
+        expect(dialog.queryByRole("button", { name: "次へ" })).not.toBeInTheDocument();
+    });
+
+    it.each([
+        { name: "年月日を選ぶ部品", views: undefined, heading: "12月25日" },
+        { name: "年月を選ぶ部品", views: ["year", "month"] as ("year" | "month")[], heading: "2026年12月" },
+    ])("$name: スマホで選ぶ画面を、日本語の文言と並び順で出すこと", async ({ views, heading }) => {
+        mockDevice("mobile");
+        const dialog = await openDatePicker(views);
+
+        expect(dialog.getByText("日付を選択")).toBeInTheDocument();
+        expect(dialog.getByRole("heading", { name: heading })).toBeInTheDocument();
+        expect(dialog.getByText("2026/12")).toBeInTheDocument();
+        expect(dialog.getByRole("button", { name: "キャンセル" })).toBeInTheDocument();
+        expect(dialog.getByRole("button", { name: "確定" })).toBeInTheDocument();
     });
 });
