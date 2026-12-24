@@ -291,7 +291,8 @@ judge_gomod() {
         T_REASON="Go のモジュールの更新は、すべて公開から72時間経った"
         return 0
     fi
-    first=$(printf '%s\n' "$young" | sort -t$'\t' -k2,2nr | head -n 1 | cut -f2)
+    # sort | head で取り出すと、pipefail のもとで sort が SIGPIPE で終わることがあるので、最後まで読んで選ぶ
+    first=$(awk -F'\t' '$3 == "new" && $4 + 0 > max + 0 { max = $4 } END { print max }' "$TMP/gomod-ages.tsv")
     ready=$(jq -n -r --argjson t "$((first + WAIT_SECONDS))" '$t | todate')
     T_DECISION="wait"
     T_REASON="Go のモジュール $(printf '%s\n' "$young" | while IFS=$'\t' read -r pair t; do
