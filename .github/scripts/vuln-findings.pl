@@ -549,6 +549,7 @@ sub cmd_commit {
 # other にする。古い中身を採ったマージのコミットは、prs/ の下のファイルの履歴に現れないためである
 sub cmd_pushed {
     my $commit = option('commit');
+    my $other;
     for my $record (read_pages()) {
         my $type = $record->{activity_type} // '';
         if (!length $commit) {
@@ -556,8 +557,9 @@ sub cmd_pushed {
             print "other\n";
             return;
         }
-        if ($type ne 'push' || lc(($record->{actor} || {})->{login} // '') ne "$CI_LOGIN\[bot]") { print "other\n"; return }
-        if (($record->{after} // '') eq $commit) { print "ci\n"; return }
+        # 履歴の最後には、ブランチを作った人の記録が必ずある。コミットの記録が出ていないだけのときと分けるため、最後まで探す
+        $other = 1 if $type ne 'push' || lc(($record->{actor} || {})->{login} // '') ne "$CI_LOGIN\[bot]";
+        if (($record->{after} // '') eq $commit) { print $other ? "other\n" : "ci\n"; return }
     }
     print length $commit ? "unknown\n" : "ci\n";
 }
@@ -581,6 +583,7 @@ sub cmd_state {
         }
     }
     $state->{file_sha} = $res->{sha};
+    $state->{unseen} = 1 if option('pushed') eq 'unknown';
     print_json($state);
 }
 
@@ -1239,6 +1242,8 @@ sub cmd_closing {
     my ($close, $why, $more) = (0, '', '');
     if ($issue->{mark}{area} eq 'app') {
         my $state = read_json(option('state'));
+        # ここでコメントを書くと、次の実行で判定し直さなくなる
+        fail('審査の結果の push の記録が、まだ見えません') if $state->{unseen};
         my ($told) = grep { $_->{number} == $issue->{number} } list_of($state->{targets});
         my $result = $told && ($state->{status} // '') eq 'recorded' ? $told->{result} : 'unknown';
         $close = $result eq 'gone';

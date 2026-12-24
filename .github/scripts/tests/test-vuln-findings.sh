@@ -458,7 +458,7 @@ if want pushed; then
     pushed "CI が書いたあとに、CI のほかが push すれば使わない" other "$A" "$B push owner-user" "$A push $CI"
     pushed "CI が書いたあとに、強制 push があれば使わない" other "$A" "$B force_push $CI" "$A push $CI"
     pushed "CI のほかの push よりあとに CI が書けば使う" ci "$B" "$B push $CI" "$A push owner-user"
-    pushed "コミットの記録がまだ無ければ、分からないと答える" unknown "$A" "$B push $CI"
+    pushed "コミットの記録がまだ無ければ、分からないと答える" unknown "$A" "$B push $CI" "$B branch_creation owner-user"
     pushed "コミットが無く、履歴が作り直されていなければ使う" ci "" "$B push $CI"
     pushed "コミットが無く、履歴が作り直されていれば使わない" other "" "$B push $CI" "$A force_push owner-user"
 fi

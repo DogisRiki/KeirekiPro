@@ -577,6 +577,9 @@ if want targets; then
     parts_round "受け持ちの全員が残っていないと書けば、残っていないとする" "1:gone" gone
     parts_round "1人でも残っていると書けば、残っているとする" "1:remains" remains
     parts_round "1人でも決められなければ、判定できないとする" "1:unknown" unknown
+    gone=$'\n## 直すはずの脆弱性\n- vuln-1: gone\n- vuln-1: gone\n'
+    parts_round "1人が2回書いても、2人分に数えない" "1:unknown" unknown
+    parts_round "1人が2回書き、もう1人が書かなければ、判定できないとする" "1:unknown" ''
 fi
 
 if want filing; then

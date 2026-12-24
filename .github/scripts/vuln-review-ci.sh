@@ -665,7 +665,8 @@ merge_parts() {
             unless (@tries) { push @reasons, "受け持ち $k を審査していません"; $seen{unavailable} = 1; next }
             $seen{ $tries[-1]{status} eq "key" ? "unavailable" : $tries[-1]{status} } = 1;
             $seen{incomplete} = $keep = 1 if @tries == $limit && $tries[-1]{status} ne "complete";
-            push @{ $judged{ $_->{number} } }, $_ for @{ $tries[-1]{targets} };
+            # 同じ番号を2回書いた受け持ちを、2人分に数えないように、受け持ちごとに分ける
+            push @{ $judged{ $_->{number} }{$k} }, $_ for @{ $tries[-1]{targets} };
             for my $n (1 .. @tries) {
                 my $p = $tries[$n - 1];
                 push @findings, @{ $p->{findings} };
@@ -681,10 +682,11 @@ merge_parts() {
         my $status = $seen{unavailable} ? ($keep ? "incomplete" : "unavailable") : $seen{incomplete} ? "incomplete" : @findings ? "remaining" : "recorded";
         # 1人でも残っていると判定すれば、残っているとする。残っていないとするのは、受け持ちの全員がそう判定したときだけである
         my @targets = map {
-            my @told = @{ $judged{$_} };
+            my $by_part = $judged{$_};
+            my @told = map { @{ $by_part->{$_} } } sort { $a <=> $b } keys %$by_part;
             my @remains = grep { $_->{result} eq "remains" } @told;
-            my @gone = grep { $_->{result} eq "gone" } @told;
-            my $result = @remains ? "remains" : @gone == $parts ? "gone" : "unknown";
+            my $all_gone = keys %$by_part == $parts && !grep { $_->{result} ne "gone" } @told;
+            my $result = @remains ? "remains" : $all_gone ? "gone" : "unknown";
             { number => $_ + 0, result => $result, text => join "\n", map { $_->{text} } @remains ? @remains : @told };
         } sort { $a <=> $b } keys %judged;
         print $json->encode({ status => $status, findings => \@findings, reasons => \@reasons, reports => \@reports, targets => \@targets });

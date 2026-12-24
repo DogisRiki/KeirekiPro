@@ -108,6 +108,17 @@ if want app; then
     merged 7 fix/a "$LATER" backend/a.go
     close_issues
     expect_eq "審査の記録が無ければ、出荷の前の合否が合格でも閉じない" "$RC $(issue_state 1)" "0 OPEN "
+
+    reset
+    issue_of app backend/a.go:1 fix/a pass
+    merged 7 fix/a "$LATER" backend/a.go
+    judged 7 1 gone
+    store '$s->{unseen}{ sprintf "%040d", 7 } = 1'
+    close_issues
+    expect_eq "push の記録がまだ見えなければ、何も書かずに失敗で終わる" "$RC $(issue_state 1)$(comments 1)" "1 OPEN 1"
+    store 'delete $s->{unseen}'
+    close_issues
+    expect_eq "push の記録が見えれば、次の実行で閉じる" "$RC $(issue_state 1)" "0 CLOSED COMPLETED"
 fi
 
 if want outside_app; then
