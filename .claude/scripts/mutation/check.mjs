@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-// 選んだ箇所を1つずつ書き換え、足したテストが失敗することを確かめる(mutation-tests.pl の check が、
-// frontend のコンテナの中で動かす)
+// 選んだ箇所を1つずつ書き換え、足したテストが失敗することを確かめる(mutation-tests.pl の check が動かす)
 //
 // 使い方: node check.mjs <作業のフォルダ>   (frontend/ で動かす)
-//   読むファイル: picked.json(select.mjs が書く)、plan.json(mutation-tests.pl が形を確かめたもの)
+//   読むファイル: picked.json(select.mjs が書く)、tests.json(plan.json のうち、mutation-tests.pl が形を確かめた、テストを足した行)
 //   書くファイル: result.json {"ok":<真偽>,"rows":[{"id","mutant","ok","detail"}]}
 //
 // 作業フォルダのコードは書き換えない。frontend/ のファイルを一時のフォルダに写し、写しの中で書き換える。
@@ -25,7 +24,7 @@ if (!dir) {
 }
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const { spots } = readJson(join(dir, 'picked.json'));
-const tests = readJson(join(dir, 'plan.json')).rows.filter((r) => r.kind === 'test');
+const tests = readJson(join(dir, 'tests.json')).rows;
 const mutantOf = (row) => spots.find((s) => s.id === row.id).mutants.find((m) => m.n === row.mutant);
 const fileOf = (row) => spots.find((s) => s.id === row.id).file;
 
@@ -103,11 +102,11 @@ async function checkRow(copy, row) {
     try {
         const after = await runTests(copy, only(row));
         if (after.timedOut) {
-            // PC が混んでいて遅いだけなら、書き換える前のコードでも終わらない
+            // ランナーが混んでいて遅いだけなら、書き換える前のコードでも終わらない
             writeFileSync(target, source);
             const again = await runTests(copy, only(row));
             if (again.tests.get(row.name)?.status !== 'passed') {
-                return { ok: false, detail: '時間の上限までに終わらず、書き換える前のコードでも通らない。check をもう一度動かす' };
+                return { ok: false, detail: '時間の上限までに終わらず、書き換える前のコードでも通らない。テストが遅すぎる' };
             }
             return { ok: true, detail: '書き換えると、テストが時間の上限までに終わらない' };
         }
