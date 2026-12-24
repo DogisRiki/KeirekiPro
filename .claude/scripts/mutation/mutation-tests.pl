@@ -282,7 +282,9 @@ sub cmd_report_held {
         my $query = decode('UTF-8', command($^X, FINDINGS, 'query'));
         my $issues = File::Temp->new;
         write_file($issues->filename, gh_read('api', 'graphql', '--paginate', '-f', "owner=$owner", '-f', "name=$name", '-f', "query=$query"));
-        my @spots = grep { defined } map { held_report($_, $issues->filename, $commit, $tree) } @{ read_json($file)->{held} };
+        my $people = File::Temp->new;
+        write_file($people->filename, findings_people($repo));
+        my @spots = grep { defined } map { held_report($_, $issues->filename, $people->filename, $commit, $tree) } @{ read_json($file)->{held} };
         if (@spots) {
             eval { gh_read('api', "repos/$repo/labels/origin%2Fexisting"); 1 }
                 or command('gh', 'api', '--method', 'POST', "repos/$repo/labels", '-f', 'name=origin/existing');
@@ -294,9 +296,23 @@ sub cmd_report_held {
     print STDERR "非公開のリポジトリとのやり取りを終えた\n";
 }
 
+# 非公開のリポジトリに参加している開発者の名前を、1行ずつの文で返す。読めなければ失敗にする。
+# 名前の無い Issue は、誰にも知らせが届かず、あとの週も書き足さないためである
+sub findings_people {
+    my ($repo) = @_;
+    for my $list (qw(collaborators assignees)) {
+        my $users = File::Temp->new;
+        eval { write_file($users->filename, gh_read('api', '--paginate', "repos/$repo/$list?per_page=100")); 1 } or next;
+        open(STDIN, '<:raw', $users->filename) or die "名前の一覧を読めない($!)\n";
+        my $names = command($^X, FINDINGS, 'people', '--accounts=.github/vuln-review/claude-accounts');
+        return $names if length $names;
+    }
+    die "知らせる開発者が見つからない\n";
+}
+
 # 公開できない箇所の Issue の JSON を入れたファイルを返す。同じ脆弱性の Issue があれば undef を返す
 sub held_report {
-    my ($held, $issues, $commit, $tree) = @_;
+    my ($held, $issues, $people, $commit, $tree) = @_;
     my $s = $held->{spot};
     my @rows = grep { ($_->{kind} // '') =~ /\A(?:held|bug)\z/ } @{ $held->{rows} };
     my ($title) = grep { /\S/ } map { $_->{title} // '' } @rows;
@@ -304,7 +320,7 @@ sub held_report {
     my $text = body_file("週1回のテスト足しが、まだ直していない脆弱性に関わると判断した箇所です。\n\n"
         . join('', map { '- ' . ($_->{title} // '') . ': ' . ($_->{reason} // '') . "\n" } @rows));
     my $report = sub {
-        return $JSON->decode(command($^X, FINDINGS, 'report', "--issues=$issues", '--accounts=.github/vuln-review/claude-accounts',
+        return $JSON->decode(command($^X, FINDINGS, 'report', "--issues=$issues", "--people=$people", '--accounts=.github/vuln-review/claude-accounts',
             "--commit=$commit", "--tree=$tree", "--place=frontend/$s->{file}:$s->{line}", "--kind=$_[0]",
             '--title=' . plain($title // '週1回のテスト足しが見つけた脆弱性') =~ s/\A(.{200}).+\z/$1/sr, '--text=' . $text->filename));
     };

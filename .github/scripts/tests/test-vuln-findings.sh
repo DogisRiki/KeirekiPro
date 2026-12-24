@@ -523,6 +523,9 @@ if want report; then
     expect_eq "そのほかのファイルは、開発の仕組みとする" "$(area_of --place=.github/w.yaml:1)" "dev"
     expect_eq "リポジトリの外の設定は、文で場所を書ける" "$(area_of --setting='AWS のコンソール')" "setting"
     expect_eq "起票の文で、人への知らせを作らない" "$(value '$d->{body}' <"$WORK/report" | grep -c '@owner-user')" "0"
+    printf 'owner-user\nother-user\n' >"$WORK/names"
+    report --kind=authorization --place=a.go:7 --people="$WORK/names"
+    expect_eq "渡した開発者に知らせる" "$(value '$d->{body}' <"$WORK/report" | grep "^知らせる開発者: ")" "知らせる開発者: @owner-user @other-user"
     for bad in --place=a.go:99 --place=../x:1 --place=a.go "--setting=\`x\`"; do
         rc=0
         report --kind=authorization "$bad" 2>/dev/null || rc=$?
@@ -572,6 +575,10 @@ if want report; then
 fi
 
 if want report_in_review; then
+    echo >>b.tsx
+    commit
+    HEAD_NEXT=$HEAD_SHA
+    HEAD_SHA=$C1
     start
     filed --kind=injection --place=a.go:7
     plan "[$(found injection a.go:7 existing none)]"
@@ -580,9 +587,40 @@ if want report_in_review; then
     expect_eq "この PR が作った穴は、Claude の起票した Issue があっても止める" "$(planned)" "remaining 0:1"
     store 'act(1, "close", "owner-user", "NOT_PLANNED")'
     plan "[$(found injection a.go:7 pr vuln-1)]"
-    expect_eq "この PR が作った穴は、Claude の起票した Issue を開発者が誤りとしていても止める" "$(planned)" "remaining 0:1"
+    expect_eq "開発者が誤りとした脆弱性は、この PR が作ったと判定しても、コードが変わるまで起票し直さない" "$(planned)" "recorded 1:0"
+    entry=$(value 'JSON::PP->new->encode($d->{issues}[0])' <"$WORK/plan")
+    # 使い方: settled   取り下げた Issue に結び付けた記録のある PR で、審査せずに判定し直し、判定と操作の数を出す
+    settled() {
+        issues_file
+        echo "{\"status\":\"recorded\",\"tree\":\"$C1\",\"base\":\"$C1\",\"issues\":[$entry]}" >"$WORK/state"
+        echo "{\"pr\":7,\"head\":\"$C1\",\"tree\":\"$C1\",\"base\":\"$C1\",\"halt\":\"\"}" >"$WORK/meta"
+        echo '{"status":"settle"}' >"$WORK/outcome"
+        findings plan --meta="$WORK/meta" --outcome="$WORK/outcome" --state="$WORK/state" --issues="$WORK/issues" \
+            --accounts="$WORK/accounts" --merged="$WORK/merged" --people="$WORK/people" --repo=o/r >"$WORK/plan"
+        echo "$(planned) $(value 'scalar @{ $d->{ops} }' <"$WORK/plan")"
+    }
+    expect_eq "取り下げが効いている間は、判定し直しても止めない" "$(settled)" "recorded 1:0 0"
+    store 'act(1, "reopen", "owner-user")'
+    expect_eq "取り下げを取り消せば、この PR をまた止める" "$(settled)" "remaining 1:1 0"
+    entry=$(value 'JSON::PP->new->encode($d->{issues}[0])' <"$WORK/plan")
+    store 'act(1, "close", "DogisRiki-bot", "NOT_PLANNED")'
+    expect_eq "Claude のアカウントが閉じ直しても、止めたまま開き直す" "$(settled)" "remaining 1:1 2"
+    store 'act(1, "close", "owner-user", "NOT_PLANNED")'
+    expect_eq "開発者がもう一度取り下げれば、また通す" "$(settled)" "recorded 1:0 0"
+    echo '{}' >"$WORK/state"
+    plan "[$(found xss a.go:7 pr vuln-1)]"
+    expect_eq "開発者が誤りとしていても、種類が違う穴は止める" "$(planned)" "remaining 0:1"
+    plan "[$(found injection a.go:11 pr vuln-1)]"
+    expect_eq "開発者が誤りとしていても、別の関数の穴は止める" "$(planned)" "remaining 0:1"
+    plan "[$(found injection a.go:7 pr vuln-1)]" "$HEAD_NEXT"
+    expect_eq "コードが変われば、開発者が誤りとしたものも止める" "$(planned)" "remaining 0:1"
     plan "[$(found injection a.go:7 existing vuln-1)]"
     expect_eq "開発者が誤りとした脆弱性を、前からあったものとして見つけても、起票し直さない" "$(planned)" "recorded 1:0"
+    start
+    filed --kind=injection --place=a.go:7
+    store 'issue(1)->{body} =~ s/^- 場所: .*$/- 場所: `b.tsx:4`/m; act(1, "close", "owner-user", "NOT_PLANNED")'
+    plan "[$(found injection a.go:7 pr vuln-1)]"
+    expect_eq "本文に書いた場所と印の場所が違う Issue の取り下げは効かせない" "$(planned)" "remaining 0:1"
     start
     filed --kind=injection --setting='a.go:7'
     plan "[$(found injection a.go:7 existing vuln-1)]"

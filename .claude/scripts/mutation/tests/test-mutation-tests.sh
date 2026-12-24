@@ -34,6 +34,7 @@ new_case() {
     cp "$ROOT/.github/vuln-review/claude-accounts" "$REPO/.github/vuln-review/"
     cp "$SRC/../retro/read-retry.pl" "$REPO/.claude/scripts/retro/"
     printf '[]' | tee "$GH/issues" "$GH/comments" "$GH/prs" "$GH/findings" "$GH/sent" >"$GH/runs"
+    printf '["o","DogisRiki-bot"]' >"$GH/people"
     : >"$GH/log"
     fake_gh >"$WORK/$RAN/bin/gh"
     fake_pnpm >"$WORK/$RAN/bin/pnpm"
@@ -88,6 +89,10 @@ else if (args[0] === "api" && after("-F")) {
     else list.push({ id: (id = 1000 + list.length), user: bot, body });
     save("comments", list);
     say({ id });
+}
+else if (/\/(collaborators|assignees)\?/.test(url)) {
+    if (url.includes("collaborators") && fs.existsSync(path.join(dir, "nolist"))) { console.error("HTTP 403: secret detail"); process.exit(1); }
+    say(load("people").map((login) => ({ login, type: "User" })));
 }
 else if (/\/comments\?/.test(url)) say(load("comments"));
 else if (/\/artifacts\?/.test(url)) say({ artifacts: fs.readdirSync(artifacts(url.match(/runs\/(\d+)/)[1])).map((name) => ({ name, expired: false })) });
@@ -500,6 +505,7 @@ if want "公開できない箇所を成果物に入れない"; then
     has "場所と種類を書く" '- 種類: クロスサイトスクリプティング(`xss`)
 - 場所: `frontend/src/a.ts:2`' "$(js 'd[0].body.body' <"$GH/sent")"
     has "中身を書く" "穴の中身" "$(js 'd[0].body.body' <"$GH/sent")"
+    expect_eq "開発者だけを呼ぶ" "$(js 'd[0].body.body' <"$GH/sent" | grep -o '@.*')" "@o"
     has "無いラベルを作る" "name=origin/existing" "$(cat "$GH/labels")"
 
     js '[{ number: 1, title: d[0].body.title, body: d[0].body.body, state: "OPEN", createdAt: "2026-12-01T00:00:00Z", author: { __typename: "Bot", login: "keirekipro-ci" },
@@ -515,6 +521,19 @@ if want "公開できない箇所を成果物に入れない"; then
     printf '{"held":[]}' >"$WORK/none.json"
     run report-held "$WORK/none.json"
     expect_eq "箇所があってもなくても、同じログを出す" "$RC $OUT$ERR" "0 $held_log"
+
+    printf '[]' >"$GH/sent"
+    touch "$GH/nolist"
+    run report-held "$WORK/held.json"
+    expect_eq "参加者の一覧を読めなくても、担当者にできる人の一覧から呼ぶ" "$RC $(js 'd[0].body.body' <"$GH/sent" | grep -o '@.*') $OUT$ERR" "0 @o $held_log"
+    rm "$GH/nolist"
+    printf '["DogisRiki-bot"]' >"$GH/people"
+    printf '[]' >"$GH/sent"
+    run report-held "$WORK/none.json"
+    without_held="$RC $ERR"
+    run report-held "$WORK/held.json"
+    expect_eq "呼ぶ開発者がいなければ起票せずに失敗し、箇所があってもなくても同じログを出す" "$RC $ERR $(cat "$GH/sent")" "$without_held []"
+    has "失敗の理由を書く" "非公開のリポジトリを読めないか、書けない" "$without_held"
 
     touch "$GH/down"
     run report-held "$WORK/held.json"
