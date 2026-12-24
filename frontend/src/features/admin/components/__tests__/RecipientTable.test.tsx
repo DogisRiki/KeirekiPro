@@ -13,6 +13,7 @@ import type { AnnouncementRecipientListResponse } from "@/lib/api/generated/keir
 import { protectedFetch } from "@/lib/apiClient";
 import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
 
+import { setNarrow } from "./adminRoleTestData";
 import { recipient } from "./historyTestData";
 
 const respondPages = (pages: Record<number, AnnouncementRecipientListResponse>) => {
@@ -99,6 +100,45 @@ describe("RecipientTable", () => {
             "/api/admin/announcements/ann-1/recipients?page=0&size=20",
             "/api/admin/announcements/ann-1/recipients?page=1&size=20",
         ]);
+    });
+
+    it("狭い画面では、同じ中身を1件ずつ縦に並べ、対象外の理由は理由がある宛先にだけ出し、次のページを開ける", async () => {
+        setNarrow(true);
+        respondPages({
+            0: {
+                items: [
+                    recipient(),
+                    recipient({
+                        username: "鈴木 一郎",
+                        email: null,
+                        mailStatus: "not_sent",
+                        notSentReason: "no_verified_email",
+                    }),
+                    recipient({ username: null, email: null, withdrawn: true, mailStatus: "unknown" }),
+                    recipient({ username: "佐藤 花子", email: "hanako@example.com", mailStatus: null }),
+                ],
+                total: 21,
+            },
+            1: { items: [recipient({ username: "最後の宛先" })], total: 21 },
+        });
+        const { user } = renderWithProviders(<RecipientTable announcementId="ann-1" />);
+
+        const itemTexts = async () =>
+            within(await screen.findByRole("list", { name: "配信先" }))
+                .getAllByRole("listitem")
+                .map((item) => item.textContent);
+        expect(await itemTexts()).toEqual([
+            "山田 太郎taro@example.com配信結果配信成功",
+            "鈴木 一郎-配信結果対象外対象外の理由メールアドレス未確認",
+            "(退会済み)-配信結果不明",
+            "佐藤 花子hanako@example.com配信結果-",
+        ]);
+        expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "2ページ目へ" }));
+
+        expect(await screen.findByText("最後の宛先")).toBeInTheDocument();
+        expect(await itemTexts()).toEqual(["最後の宛先taro@example.com配信結果配信成功"]);
     });
 
     it("お知らせだけの送信では、配信結果に - を出す", async () => {
