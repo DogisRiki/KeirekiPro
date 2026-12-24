@@ -32,7 +32,6 @@ func scheduledInput() Input {
 	}
 }
 
-// displayUntil は、行の表示を終える日と時刻を、データベースに入れた見た目のまま返す。
 func displayUntil(row sqlcgen.Announcement) string {
 	clock := time.Duration(row.NoticeDisplayUntilTime.Microseconds) * time.Microsecond
 	return row.NoticeDisplayUntil.Time.Add(clock).Format("2006-01-02 15:04")

@@ -38,7 +38,7 @@ ORDER BY username, id
 LIMIT 50;
 
 -- name: InsertAnnouncement :exec
--- 手段や決め方で使わない列には NULL を渡す。notice_display_until_time の NULL は、列の既定の値の 23:59 にする。
+-- 手段や決め方で使わない列には NULL を渡す。
 -- テンプレートの ID は残さない。
 INSERT INTO announcements (
     id, status, channel, purpose_code, audience, filter_key, filter_value,
@@ -75,8 +75,6 @@ SET status = 'cancelled', cancelled_at = @cancelled_at, cancelled_by = @cancelle
 WHERE id = @id AND status = 'scheduled';
 
 -- name: WithdrawAnnouncementNotice :execrows
--- お知らせを持たない送信、取り下げた送信、
--- 表示を終える日時を過ぎていてお知らせを出さなかった送信、送り始めていない送信と、無い送信では0件を返す。
 UPDATE announcements
 SET withdrawn_at = @withdrawn_at, withdrawn_by = @withdrawn_by
 WHERE id = @id

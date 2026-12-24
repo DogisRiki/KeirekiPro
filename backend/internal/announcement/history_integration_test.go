@@ -13,7 +13,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// historyAt は、送った記録のテストで送信を作る時刻である。nextHistoryAt で1時間ずつ進める。
+// historyAt は、送った記録のテストで送信を作る時刻である。
 // ほかのテストの送信は testNow に作るので、このテストの送信は一覧の先頭に並ぶ。お知らせの表示を終える日時は2028年の
 // うちに収め、2031年より後を今日にするお知らせのテストに出ないようにする。
 var historyAt = time.Date(2028, 1, 1, 10, 0, 0, 0, japanZone)

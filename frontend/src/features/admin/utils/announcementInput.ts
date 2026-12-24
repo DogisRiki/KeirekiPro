@@ -143,7 +143,6 @@ export const validateDraft = (
         add("mail.body", textError(draft.body, BODY_MAX_LENGTH, messages.bodyRequired, messages.bodyTooLong));
     }
 
-    // 送る日時。今すぐ配信のときは今を送る日時とする
     let sendAt = now;
     if (!draft.sendNow) {
         if (draft.scheduledAt === null) {

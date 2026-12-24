@@ -482,7 +482,7 @@ type InsertAnnouncementParams struct {
 	CreatedAt              pgtype.Timestamp
 }
 
-// 手段や決め方で使わない列には NULL を渡す。notice_display_until_time の NULL は、列の既定の値の 23:59 にする。
+// 手段や決め方で使わない列には NULL を渡す。
 // テンプレートの ID は残さない。
 func (q *Queries) InsertAnnouncement(ctx context.Context, arg InsertAnnouncementParams) error {
 	_, err := q.db.Exec(ctx, insertAnnouncement,
@@ -1499,8 +1499,6 @@ type WithdrawAnnouncementNoticeParams struct {
 	ID          pgtype.UUID
 }
 
-// お知らせを持たない送信、取り下げた送信、
-// 表示を終える日時を過ぎていてお知らせを出さなかった送信、送り始めていない送信と、無い送信では0件を返す。
 func (q *Queries) WithdrawAnnouncementNotice(ctx context.Context, arg WithdrawAnnouncementNoticeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, withdrawAnnouncementNotice, arg.WithdrawnAt, arg.WithdrawnBy, arg.ID)
 	if err != nil {

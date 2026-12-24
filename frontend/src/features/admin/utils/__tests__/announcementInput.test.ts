@@ -62,11 +62,11 @@ describe("validateDraft", () => {
             "notice.displayUntil": ["掲載終了日時は入力必須です。"],
         });
         const untilError = { "notice.displayUntil": ["掲載終了日時は配信日時より後の日時を指定してください。"] };
-        // 今すぐ配信のときは今と比べ、同じ日の1分後から受け付ける
+        // ready の既定は今すぐ配信で、now は日本時間の 10:00 である
         expect(validateDraft({ ...notice, displayUntil: "2027-03-31T09:59:00+09:00" }, now)).toEqual(untilError);
         expect(validateDraft({ ...notice, displayUntil: "2027-03-31T10:00:00+09:00" }, now)).toEqual(untilError);
         expect(validateDraft({ ...notice, displayUntil: "2027-03-31T10:01:00+09:00" }, now)).toEqual({});
-        // 予約では、予約の日時と比べる。時差の書き方が違っても、同じ時刻は同じとみなす
+        // 時差の書き方が違っても、同じ時刻は同じとみなす
         const scheduled = { ...notice, sendNow: false, scheduledAt: "2027-04-01T00:30:00+09:00" };
         expect(validateDraft({ ...scheduled, displayUntil: "2027-03-31T15:30:00Z" }, now)).toEqual(untilError);
         expect(validateDraft({ ...scheduled, displayUntil: "2027-04-01T00:29:00+09:00" }, now)).toEqual(untilError);

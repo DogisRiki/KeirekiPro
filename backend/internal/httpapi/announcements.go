@@ -91,7 +91,6 @@ func pageParams(page, size *int) (p, s int, ok bool) {
 	return p, s, p >= 0 && p <= maxPage && s >= 1 && s <= maxPageSize
 }
 
-// 予約の日時と、表示を終える日時は、日本時間に直す。
 func toInput(b gen.AnnouncementInput) announcement.Input {
 	in := announcement.Input{
 		Channel:  announcement.Channel(b.Channel),
