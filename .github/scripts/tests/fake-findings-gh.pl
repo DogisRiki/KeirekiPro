@@ -6,6 +6,7 @@
 # $FAKE_DIR/store.json に持ち、gh と同じ引数で読み書きする。
 #
 # 使い方: perl fake-findings-gh.pl <gh の引数…>
+#   環境変数 FAKE_ACTOR に、非公開のリポジトリに書く人の名前を入れる。空なら keirekipro-ci にする。
 #   知らない問い合わせは、終了コード1で失敗する。呼び出しは $FAKE_DIR/gh.log に「<トークン> <引数>」の形で1行ずつ残す。
 #   $FAKE_DIR/fail に正規表現を書くと、「<メソッド> <パス>」がそれに合う呼び出しが失敗する。
 #
@@ -99,6 +100,20 @@ sub age {
 
 sub show { my ($v) = @_; $v //= ''; utf8::encode($v) if utf8::is_utf8($v); print "$v\n" }
 
+# 開いた PR だけを返す問い合わせと、ブランチの名前で閉じた PR を探す問い合わせに答える
+sub find_prs {
+    my ($query) = @_;
+    my %want = map { my ($k, $v) = split /=/, $_, 2; $v =~ s/%([0-9A-F]{2})/chr hex $1/gie; ($k, $v) } split /&/, $query;
+    my $state = $want{state} // 'open';
+    return [
+        grep {
+            my $label = ($_->{head}{repo}{owner}{login} // 'o') . ':' . ($_->{head}{ref} // '');
+            ($state eq 'all' || $_->{state} eq $state) && (!defined $want{head} || $want{head} eq $label)
+                && (!defined $want{base} || $want{base} eq ($_->{base}{ref} // 'main'))
+        } map { $s->{prs}{$_} } sort keys %{ $s->{prs} }
+    ];
+}
+
 if (($ARGV[0] // '') eq 'store') {
     no strict 'vars';
     eval "use utf8; no strict 'vars'; $ARGV[1]; 1" or die $@;
@@ -145,7 +160,7 @@ if ($path eq 'graphql') {
     do { print $J->encode({ data => { repository => { issues => { nodes => [ splice @all, 0, 2 ] } } } }) } while @all;
     exit 0;
 }
-my $ci = 'keirekipro-ci';
+my $ci = $ENV{FAKE_ACTOR} // 'keirekipro-ci';
 if ($path eq 'repos/o/f/commits') {
     my ($pr) = $query =~ m{\Asha=main&path=prs/(\d+)\.md&per_page=1\z} or exit 1;
     answer([ map { { sha => $_ } } grep { defined } commit_of($pr) ]);
@@ -216,7 +231,13 @@ if ($path =~ m{\Arepos/o/r/issues/comments/(\d+)\z}) {
     else { @$c{qw(body updated_at)} = ($input->{body}, tick()) }
     answer({});
 }
-if ($path eq 'repos/o/r/pulls') { answer([ map { $s->{prs}{$_} } grep { $s->{prs}{$_}{state} eq 'open' } sort keys %{ $s->{prs} } ]) }
+if ($path eq 'repos/o/r/pulls') { answer(find_prs($query)) }
+# 本物の --paginate と同じく、ページごとの配列を続けて出す
+if ($path =~ m{\Arepos/o/r/pulls/(\d+)/files\z}) {
+    my @files = map { { filename => $_ } } @{ $s->{prs}{$1}{files} // [] };
+    print $J->encode([ splice @files, 0, 2 ]) while @files > 2;
+    answer(\@files);
+}
 if ($path =~ m{\Arepos/o/r/pulls/(\d+)\z}) { answer($s->{prs}{$1}) if $s->{prs}{$1}; refuse(404, 'Not Found') }
 if ($path =~ m{\Arepos/o/r/commits/([0-9a-f]+)/check-runs\z}) { answer({ check_runs => $s->{checks}{$1} // [] }) }
 if ($path eq 'repos/o/r/actions/runs') { answer({ workflow_runs => [ { id => 5000 } ] }) }

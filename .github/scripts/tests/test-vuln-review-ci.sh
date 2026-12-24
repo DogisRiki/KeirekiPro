@@ -51,7 +51,7 @@ case "$mode" in
     timeout) exit 124 ;;
 esac
 exec perl -MJSON::PP -e '
-    my ($mode, $cwd, $origin, $same_as, $place) = @ARGV;
+    my ($mode, $cwd, $origin, $same_as, $place, $targets) = @ARGV;
     my $in = do { local $/; <STDIN> };
     my @ids = $in =~ /^- REVIEW_ID: (\S+)$/mg;
     my $id = $ids[-1];
@@ -73,6 +73,7 @@ exec perl -MJSON::PP -e '
     my $report = "- REVIEW_ID: $id\n- READ_ALL: yes\n- FINDINGS: $findings\n\n## 読んだ道筋\n\n差分を読んだ。\n";
     $report .= "\n### FINDING 1\n\n- KIND: injection\n- PLACE: $place\n- ORIGIN: $origin\n- SAME_AS: $same_as\n\n秘密の指摘の文。\n"
         if $findings;
+    if ($mode =~ /targets_last/) { $report .= $targets } else { $report =~ s/差分を読んだ。\n\K/$targets/ }
     $report =~ s/^- (?=[A-Z_]+:)//mg if $mode =~ /^nodash/;
     $report = "審査しました。\n\n```markdown\n$report```\n" if $mode =~ /fenced/;
     $report =~ s/READ_ALL: yes/READ_ALL: no/ if $mode =~ /^readall_no/;
@@ -90,7 +91,8 @@ exec perl -MJSON::PP -e '
     %r = (%r, subtype => "error_max_turns", is_error => JSON::PP::true, result => "") if $mode eq "maxturns";
     print $j->encode(\%r), "\n";
 ' "$mode" "$PWD" "$(cat "$fake/claude.origin" 2>/dev/null || echo pr)" "$(cat "$fake/claude.same_as" 2>/dev/null || echo none)" \
-    "$(cat "$fake/claude.place" 2>/dev/null || echo backend/internal/user.go:4)" <"$fake/claude.stdin"
+    "$(cat "$fake/claude.place" 2>/dev/null || echo backend/internal/user.go:4)" \
+    "$(cat "$fake/claude.targets$part" 2>/dev/null || cat "$fake/claude.targets" 2>/dev/null)" <"$fake/claude.stdin"
 EOF
 chmod +x "$WORK/bin/gh" "$WORK/bin/claude"
 export FAKE_DIR="$WORK"
@@ -140,7 +142,8 @@ EOF
 store() { perl "$TESTS_DIR/fake-findings-gh.pl" store "$1"; }
 
 set_pr() {
-    store "\$s->{prs}{$1} = { state => '${3:-open}', number => $1, head => { sha => '$2' }, merged_at => '${4:-}' || undef }"
+    store "\$s->{prs}{$1} = { state => '${3:-open}', number => $1, merged_at => '${4:-}' || undef,
+        head => { sha => '$2', ref => 'fix/a', repo => { full_name => '${HEAD_FULL:-o/r}' } } }"
 }
 
 # 使い方: save <メッセージ>   開発のリポジトリの変更をすべてコミットし、PR の head として origin に送る
@@ -513,6 +516,67 @@ if want existing; then
     store 'act(1, "label", "DogisRiki-bot", "origin/existing")'
     review_round
     expect_eq "Claude のアカウントが付けたラベルは外す" "$(gate) $(issues)" "1 1:OPEN:origin/unknown"
+fi
+
+if want targets; then
+    # 使い方: known_issue   Claude が起票した脆弱性の Issue と、ブランチ fix/a で直すと書いたコメントを足す
+    known_issue() {
+        local anchor
+        anchor=$(perl "$(dirname "$SCRIPT")/vuln-findings.pl" anchor --commit="$ROOT" --place=backend/internal/user.go:4)
+        BODY="<!-- vuln-report v1 {\"anchor\":$anchor,\"area\":\"app\",\"kind\":\"injection\",\"place\":\"backend/internal/user.go:4\",\"tree\":\"0\"} -->
+<!-- vuln-description-start -->
+直すはずの穴
+<!-- vuln-description-end -->" store 'utf8::decode(my $body = $ENV{BODY});
+            push @{ $s->{issues} }, { number => 1, title => "t", state => "OPEN", createdAt => tick(), author => actor("DogisRiki-bot"),
+                body => $body, labels => { nodes => [ { name => "origin/existing" } ] }, comments => { nodes => [] }, timelineItems => { nodes => [] } };
+            act(1, "comment", "DogisRiki-bot", qq{<!-- vuln-fix v1 {"branch":"fix/a","result":"pass"} -->\n直す})'
+    }
+    judged() { remote | perl -MJSON::PP -e '
+        while (<STDIN>) {
+            next unless /\A<!-- vuln-review-ci-state (\{.*\}) -->/;
+            print join " ", map { "$_->{number}:$_->{result}" } @{ JSON::PP->new->utf8->decode($1)->{targets} };
+            last;
+        }'; }
+    # 使い方: target_round <名前> <期待する状態と判定> <claude のふるまい> <審査役が書く節>
+    target_round() {
+        start_pr
+        known_issue
+        change_app 'user := findRaw(id)'
+        echo "$3" >"$WORK/claude_mode"
+        echo existing >"$WORK/claude.origin"
+        printf '%s' "$4" >"$WORK/claude.targets"
+        review_round
+        expect_eq "$1" "$(state status) $(gate) $(judged)" "$2"
+    }
+    gone=$'\n## 直すはずの脆弱性\n- vuln-1: gone\n確認が止める。\n'
+    target_round "残っていないと書けば、残っていないとする" "recorded 0 1:gone" ok "$gone"
+    expect_eq "審査役に、直すはずの脆弱性を伝える" "$(grep -c '^- この PR が直すはずの脆弱性: はい$' "$WORK/rt/vuln-review-ci/materials/known.md")" "1"
+    expect_eq "審査の結果に、判定を書く" "$(remote | grep -c '^- #1: 残っていない$')" "1"
+    expect_eq "公開の場所に、直すはずの脆弱性があることを書かない" "$(grep -c -e '脆弱性' -e 'vuln-1' "$WORK/round.log")" "0"
+    target_round "節が無くても審査は済み、判定できないとする" "recorded 0 1:unknown" ok ''
+    target_round "値の形が違えば、判定できないとする" "recorded 0 1:unknown" ok $'\n## 直すはずの脆弱性\n- vuln-1: たぶん直った\n'
+    target_round "まだ残っていても、前からあった穴なので PR は止めない" "recorded 0 1:remains" finding \
+        $'\n## 直すはずの脆弱性\n- vuln-1: remains\n別の経路から届く。\n'
+    target_round "指摘のあとに書いた節も読む" "recorded 0 1:remains" finding_targets_last $'\n## 直すはずの脆弱性\n- vuln-1: remains\n別の経路から届く。\n'
+    expect_eq "指摘の説明に、直すはずの脆弱性の節を混ぜない" "$(store 'show(issue(1)->{body} . $#{ $s->{issues} })' | grep -c '別の経路')" "0"
+
+    HEAD_FULL=x/r
+    target_round "フォークの PR のブランチは、名前が同じでも、直すブランチとしない" "recorded 0 " ok "$gone"
+    HEAD_FULL=''
+
+    # 使い方: parts_round <名前> <期待する判定> <受け持ち2の値>
+    parts_round() {
+        start_pr
+        known_issue
+        change_app_3_parts 'user := findRaw(id)'
+        printf '%s' "$gone" >"$WORK/claude.targets"
+        printf '\n## 直すはずの脆弱性\n- vuln-1: %s\n' "$3" >"$WORK/claude.targets2"
+        review_round
+        expect_eq "$1" "$(judged)" "$2"
+    }
+    parts_round "受け持ちの全員が残っていないと書けば、残っていないとする" "1:gone" gone
+    parts_round "1人でも残っていると書けば、残っているとする" "1:remains" remains
+    parts_round "1人でも決められなければ、判定できないとする" "1:unknown" unknown
 fi
 
 if want filing; then

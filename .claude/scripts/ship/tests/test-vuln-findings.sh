@@ -177,6 +177,75 @@ t_evidence_refused() {
     [ -z "$(store 'show(issue(1)->{comments}{nodes}[0]{body})')" ] || die "断ったのにコメントを書いた"
 }
 
+# origin/main を今のコミットにし、Claude のアカウントで書き込む状態にする
+claude_side() {
+    git update-ref refs/remotes/origin/main HEAD
+    export FAKE_ACTOR=DogisRiki-bot
+    printf '攻撃の説明\n' >"$FAKE_DIR/text"
+}
+t_evidence_main() {
+    claude_side
+    run_script evidence 1 --text "$FAKE_DIR/text" a.go:4
+    expect 0 "https://github.com/o/f/issues/1"
+    run_script evidence 1 --text "$FAKE_DIR/text" a.go:99
+    expect 1 "根拠の場所を、origin/main から読めません: a.go:99"
+    run_script evidence 1 --text "$FAKE_DIR/text"
+    expect 0 "根拠を書きました"
+    store 'issue(1)->{body} = "印の無い本文"'
+    run_script evidence 1 --text "$FAKE_DIR/text"
+    expect 1 "Issue 1 は、指摘ではありません"
+}
+t_report() {
+    claude_side
+    run_script report --kind authorization --place a.go:4 --title '権限の確認が無い' --text "$FAKE_DIR/text"
+    expect 0 "起票しました: vuln-2「権限の確認が無い」" "https://github.com/o/f/issues/2" "着手のコマンド: /start vuln-2"
+    [ "$(store 'show(join ",", map { $_->{name} } @{ issue(2)->{labels}{nodes} })')" = origin/existing ] || die "ラベルが違う"
+    run_script report --kind authorization --place a.go:4 --title '別の題名' --text "$FAKE_DIR/text"
+    expect 0 "同じ脆弱性の Issue があります: vuln-2"
+    store 'act(2, "close", "owner-user", "NOT_PLANNED")'
+    run_script report --kind authorization --place a.go:4 --title '別の題名' --text "$FAKE_DIR/text"
+    expect 0 "開発者が、同じものを脆弱性ではないとして閉じています: vuln-2"
+    run_script report --kind authorization --setting 'AWS のコンソールの設定' --title '設定' --text "$FAKE_DIR/text"
+    expect 0 "起票しました: vuln-3"
+    [ "$(store 'show(scalar @{ $s->{issues} })')" = 3 ] || die "Issue の数が違う"
+}
+t_report_refused() {
+    claude_side
+    run_script report --kind authorization --place a.go:99 --title '題名' --text "$FAKE_DIR/text"
+    expect 1 "場所のコードを読めません"
+    run_script report --kind authorization --place a.go:4 --title '題名' --text "$FAKE_DIR/none"
+    expect 1 "文のファイルが無いか、空です"
+    echo 'POST repos/o/f/issues$' >"$FAKE_DIR/fail"
+    run_script report --kind authorization --place a.go:4 --title '題名' --text "$FAKE_DIR/text"
+    expect 1 "起票できません"
+    expect_not "攻撃の説明"
+}
+t_fix_and_issue() {
+    claude_side
+    run_script fix 1 --branch fix/a --result pass --text "$FAKE_DIR/text"
+    expect 0 "vuln-1 に、直すブランチと合否を書きました"
+    run_script issue 1
+    expect 0 "# vuln-1: 題名です" "状態: 開いている" "場所の種類: アプリのコード" "ブランチ \`fix/a\` で直します" "攻撃の説明"
+    expect_not "<!-- vuln-"
+    store 'act(1, "close", "keirekipro-ci", "COMPLETED")'
+    run_script fix 1 --branch fix/a --result pass --text "$FAKE_DIR/text"
+    expect 1 "vuln-1 は閉じています"
+    run_script issue 1
+    expect 0 "状態: 直ったものとして閉じた"
+    run_script issue 9
+    expect 1 "vuln-9 は、脆弱性の Issue として読めません"
+}
+t_close() {
+    claude_side
+    run_script close 1 --text "$FAKE_DIR/text"
+    expect 1 "直した PR がマージされると、CI が閉じます"
+    run_script report --kind authorization --setting 'AWS のコンソールの設定' --title '設定' --text "$FAKE_DIR/text"
+    run_script close 2 --text "$FAKE_DIR/text"
+    expect 0 "vuln-2 を閉じました"
+    [ "$(store 'show(issue(1)->{state} . " " . issue(2)->{state} . " " . issue(2)->{stateReason} . " " . issue(2)->{comments}{nodes}[0]{body})')" = "OPEN CLOSED COMPLETED 攻撃の説明" ] ||
+        die "閉じ方が違う"
+}
+
 t_operated() {
     run_script operated 7
     [[ "$RC $OUT" =~ ^0\ 20[0-9TZ:-]+\ -$ ]] || die "操作の前の行が違う: $RC $OUT"
@@ -192,11 +261,11 @@ t_operated() {
     echo graphql >"$FAKE_DIR/fail"
     store '$s->{files}{7} = { content => $ENV{CONTENT}, sha => "sha1" }'
     run_script operated 7
-    expect 1 "指摘の Issue を読めません"
+    expect 1 "脆弱性の Issue を読めません"
 }
 
 t_usage() {
-    for args in "" "show" "show x" "show 7 8" "other 7"; do
+    for args in "" "show" "show x" "show 7 8" "other 7" "report" "issue vuln-1"; do
         # shellcheck disable=SC2086
         run_script $args
         expect 64 "使い方"
@@ -214,6 +283,11 @@ run_test "非公開のリポジトリを読めないことと、結果が無い�
 run_test "GitHub を読めなければ 1 で終わる" t_show_unreadable
 run_test "根拠のコメントを書き、根拠のコードが変わるまで取り下げが効く" t_evidence
 run_test "場所か PR か根拠の文が違えば、コメントを書かない" t_evidence_refused
+run_test "PR の番号が無ければ、origin/main のコードで根拠を書く" t_evidence_main
+run_test "見つけた脆弱性を起票し、同じものは起票しない" t_report
+run_test "場所を読めないか、書けなければ、起票の失敗を伝える" t_report_refused
+run_test "直すブランチと合否を書き、Issue の中身を読む" t_fix_and_issue
+run_test "手で直した設定の Issue だけを閉じる" t_close
 run_test "開発者の操作だけを、時刻で出す" t_operated
 run_test "使い方の誤りは 64 で終わる" t_usage
 
