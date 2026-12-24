@@ -1,5 +1,6 @@
+import SearchIcon from "@mui/icons-material/Search";
 import SortIcon from "@mui/icons-material/Sort";
-import { Box, Menu, MenuItem } from "@mui/material";
+import { Box, InputAdornment, Menu, MenuItem } from "@mui/material";
 import { useState, type ChangeEvent, type Dispatch, type MouseEvent, type SetStateAction } from "react";
 
 import { Button, TextField } from "@/components/ui";
@@ -32,29 +33,30 @@ export const SearchForm = ({ searchWord, setSearchWord, sortType, setSortType }:
         <Box
             sx={{
                 display: "flex",
-                justifyContent: "center",
-                gap: 2,
-                width: "100%",
-                maxWidth: "800px",
-                margin: "0 auto",
+                justifyContent: "space-between",
+                gap: { xs: 0.5, sm: 1.5 },
             }}
         >
             <TextField
                 placeholder="職務経歴書名で検索..."
                 size="small"
-                sx={{ flex: 1 }}
+                sx={{
+                    flex: "0 1 360px",
+                    "& .MuiOutlinedInput-root": { bgcolor: "background.paper" },
+                }}
+                slotProps={{
+                    input: {
+                        startAdornment: (
+                            <InputAdornment position="start">
+                                <SearchIcon fontSize="small" />
+                            </InputAdornment>
+                        ),
+                    },
+                }}
                 value={searchWord}
                 onChange={handleChange}
             />
-            <Button
-                startIcon={<SortIcon />}
-                onClick={handleSortClick}
-                size="small"
-                sx={{
-                    minWidth: "100px",
-                    width: "auto",
-                }}
-            >
+            <Button variant="text" startIcon={<SortIcon />} onClick={handleSortClick} sx={{ flexShrink: 0 }}>
                 {sortType === "name" ? "名前順" : "作成日順"}
             </Button>
             <Menu anchorEl={sortAnchorEl} open={Boolean(sortAnchorEl)} onClose={handleSortClose}>
