@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { vi } from "vitest";
 
@@ -18,11 +18,35 @@ import { createApiResponse, readRequest, readRequests, renderWithProviders, rese
 
 import { cloneResume, resumeSummaries } from "./resumeTestData";
 
+/** マウスでホバーできる端末かどうかで、画面の判定(useMediaQuery)を固定する */
+const mockHover = (canHover: boolean) => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+        (query: string) =>
+            ({
+                matches: canHover && query.includes("(hover: hover)"),
+                media: query,
+                addEventListener: vi.fn(),
+                removeEventListener: vi.fn(),
+            }) as Partial<MediaQueryList> as MediaQueryList,
+    );
+};
+
+const renderListPage = () =>
+    renderWithProviders(
+        <Routes>
+            <Route path="/resume/list" element={<ResumeListContainer />} />
+            <Route path="/resume/new" element={<div>create destination</div>} />
+            <Route path="/resume/:id" element={<div>edit destination</div>} />
+        </Routes>,
+        { route: "/resume/list" },
+    );
+
 const resumeNotFound = { message: "対象の職務経歴書データが存在しません。", errors: {} };
 
 describe("resume list", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
+        mockHover(false);
         URL.createObjectURL = vi.fn(() => "data:application/pdf;base64,JVBERi0=");
         URL.revokeObjectURL = vi.fn();
         vi.mocked(protectedFetch).mockReset();
@@ -118,12 +142,135 @@ describe("resume list", () => {
         }
     });
 
-    it("ResumeListContainerはempty時にNoData表示に切り替わること", async () => {
+    it("カードには更新日を時刻の無い年月日で表示すること", async () => {
+        renderListPage();
+
+        await screen.findByText("Alpha Resume");
+
+        expect(screen.getAllByText(/^更新/).map((element) => element.textContent)).toEqual([
+            "更新2024年2月2日",
+            "更新2024年1月2日",
+        ]);
+    });
+
+    it("一覧の先頭の「新規作成」を押すと作成画面へ遷移すること", async () => {
+        const { user } = renderListPage();
+
+        const firstCard = await screen.findByText("Beta Resume");
+        const createButton = screen.getByRole("button", { name: "新規作成" });
+        expect(createButton.compareDocumentPosition(firstCard)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        await user.click(createButton);
+
+        expect(await screen.findByText("create destination")).toBeInTheDocument();
+    });
+
+    it("職務経歴書が1件も無いときは文と「新規作成」のボタンを表示し、押すと作成画面へ遷移すること", async () => {
         vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse({ resumes: [] }));
 
-        renderWithProviders(<ResumeListContainer />);
+        const { user } = renderListPage();
 
         expect(await screen.findByText("表示するデータがありません。")).toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "新規作成" }));
+
+        expect(await screen.findByText("create destination")).toBeInTheDocument();
+    });
+
+    it("検索に当てはまる職務経歴書が無いときは「新規作成」を表示しないこと", async () => {
+        const { user } = renderListPage();
+
+        await screen.findByText("Alpha Resume");
+        await user.type(screen.getByRole("textbox"), "一覧に無い名前");
+
+        expect(await screen.findByText("表示するデータがありません。")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "新規作成" })).not.toBeInTheDocument();
+    });
+
+    it("マウスを使える端末では、カードごとの操作の列をキーボードで選べること", async () => {
+        mockHover(true);
+        const { user } = renderListPage();
+        await screen.findByText("Alpha Resume");
+        const actions = within(screen.getByRole("group", { name: "「Alpha Resume」の操作" }));
+        const press = async (name: string) => {
+            const button = await actions.findByRole("button", { name });
+            act(() => button.focus());
+            await user.keyboard("{Enter}");
+        };
+
+        expect(screen.queryByRole("button", { name: "職務経歴書メニューを開く" })).not.toBeInTheDocument();
+        expect(actions.getAllByRole("button").map((button) => button.textContent)).toEqual([
+            "編集",
+            "PDF",
+            "Markdown",
+            "削除",
+        ]);
+
+        await press("Markdownでエクスポート");
+        await waitFor(() =>
+            expect(readRequests(protectedFetch, "GET")).toContainEqual({
+                url: "/api/resumes/resume-1/export",
+                method: "GET",
+                body: undefined,
+                accept: "text/markdown, application/json",
+            }),
+        );
+
+        await press("削除");
+        await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "はい" }));
+        await waitFor(() =>
+            expect(readRequests(protectedFetch, "DELETE").map(({ url }) => url)).toEqual(["/api/resumes/resume-1"]),
+        );
+        expect(screen.queryByText("edit destination")).not.toBeInTheDocument();
+
+        await press("編集");
+        expect(await screen.findByText("edit destination")).toBeInTheDocument();
+    });
+
+    it("マウスを使えない端末では、「…」から4つの操作を1段のメニューで選べること", async () => {
+        const { user } = renderListPage();
+        await screen.findByText("Alpha Resume");
+        const openMenu = async () =>
+            user.click((await screen.findAllByRole("button", { name: "職務経歴書メニューを開く" }))[1]);
+
+        expect(screen.queryByRole("group", { name: "「Alpha Resume」の操作" })).not.toBeInTheDocument();
+        await openMenu();
+        const entries = Array.from(screen.getByRole("menu").children);
+        expect(entries.map((entry) => entry.textContent)).toEqual([
+            "編集",
+            "PDFでエクスポート",
+            "Markdownでエクスポート",
+            "",
+            "削除",
+        ]);
+        expect(entries[3]).toBe(within(screen.getByRole("menu")).getByRole("separator"));
+
+        await user.click(screen.getByRole("menuitem", { name: "削除" }));
+        await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "はい" }));
+        await waitFor(() =>
+            expect(readRequests(protectedFetch, "DELETE").map(({ url }) => url)).toEqual(["/api/resumes/resume-1"]),
+        );
+        expect(screen.queryByText("edit destination")).not.toBeInTheDocument();
+
+        await openMenu();
+        await user.click(screen.getByRole("menuitem", { name: "編集" }));
+        expect(await screen.findByText("edit destination")).toBeInTheDocument();
+    });
+
+    it("エクスポートが終わるまで、もう一度エクスポートを選べないこと", async () => {
+        mockHover(true);
+        vi.mocked(protectedFetch).mockImplementation((url: string) =>
+            url === "/api/resumes"
+                ? Promise.resolve(createApiResponse({ resumes: [resumeSummaries[0]] }))
+                : new Promise(() => {}),
+        );
+        const { user } = renderListPage();
+        await screen.findByText("Alpha Resume");
+
+        act(() => screen.getByRole("button", { name: "Markdownでエクスポート" }).focus());
+        await user.keyboard("{Enter}");
+
+        await waitFor(() => expect(screen.getByRole("button", { name: "Markdownでエクスポート" })).toBeDisabled());
+        expect(screen.getByRole("button", { name: "PDFでエクスポート" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "削除" })).toBeEnabled();
     });
 
     it("ResumeListContainerは一覧の初回取得中にNoDataを表示しないこと", async () => {
@@ -216,8 +363,7 @@ describe("resume list", () => {
 
         await screen.findByText("Alpha Resume");
         await user.click(screen.getAllByRole("button", { name: "職務経歴書メニューを開く" })[0]);
-        await user.hover(screen.getByRole("menuitem", { name: "エクスポート" }));
-        await user.click(await screen.findByRole("menuitem", { name: "PDFでエクスポート" }));
+        await user.click(screen.getByRole("menuitem", { name: "PDFでエクスポート" }));
 
         const dialog = await screen.findByRole("dialog", { name: "PDFプレビュー" });
         await user.click(screen.getByLabelText("カラーコード"));
@@ -254,8 +400,7 @@ describe("resume list", () => {
 
         await screen.findByText("Alpha Resume");
         await user.click(screen.getAllByRole("button", { name: "職務経歴書メニューを開く" })[1]);
-        await user.hover(screen.getByRole("menuitem", { name: "エクスポート" }));
-        await user.click(await screen.findByRole("menuitem", { name: "Markdownでエクスポート" }));
+        await user.click(screen.getByRole("menuitem", { name: "Markdownでエクスポート" }));
 
         await waitFor(() => expect(screen.queryByText("Alpha Resume")).not.toBeInTheDocument());
         expect(screen.getByText("Beta Resume")).toBeInTheDocument();
@@ -284,8 +429,7 @@ describe("resume list", () => {
 
         await screen.findByText("Alpha Resume");
         await user.click(screen.getAllByRole("button", { name: "職務経歴書メニューを開く" })[1]);
-        await user.hover(screen.getByRole("menuitem", { name: "エクスポート" }));
-        await user.click(await screen.findByRole("menuitem", { name: "PDFでエクスポート" }));
+        await user.click(screen.getByRole("menuitem", { name: "PDFでエクスポート" }));
 
         expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
 
