@@ -1,0 +1,226 @@
+name: Weekly CI Speedup
+
+# PR か main への push で動く検査の実行時間を週に1回読み、遅い検査があれば、Claude が原因を1つ直して PR を作る。
+# 1週間に作る PR は1つまでである。遅い検査が無い週は、時間を記録して終わる。
+# 失敗した回は、週次監査(audit-weekly.yaml の ci-speedup-freshness)が、main の最新の実行が成功していないことを
+# 見つけ、Issue「週次監査: 逸脱あり」で所有者に知らせる。
+#
+# PR は GitHub App の鍵で作る。GITHUB_TOKEN で作った PR では、CI が動かないためである。
+# 中身は .github/scripts/ci-speed/ci-speed.pl の冒頭に、Claude への指示は同じフォルダの prompt.md と
+# review-prompt.md に書いた。
+
+on:
+  schedule:
+    # 毎週日曜 09:47 JST。同じ日の 07:17 に始まる weekly-mutation-tests.yaml と、Claude を使う時間をずらす
+    - cron: '47 0 * * 0'
+    # 月曜 02:47 JST。日曜の回が、Claude の使用量の上限などで失敗したときのやり直しである。
+    # 月曜 09:17 JST の週次監査が、この回の結果を見る
+    - cron: '47 17 * * 0'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: weekly-ci-speedup
+  cancel-in-progress: false
+
+env:
+  WORK: ci-speed-work
+
+jobs:
+  measure:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+      # 検査が落ちたまま残った、前の週までの PR を閉じる
+      pull-requests: write
+    outputs:
+      go: ${{ steps.measure.outputs.go }}
+    steps:
+      # 遅くなった間に入った変更と、前に同じ検査を速くした PR を探すために、履歴を読む
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Measure checks
+        id: measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: perl .github/scripts/ci-speed/ci-speed.pl measure >>"$GITHUB_OUTPUT"
+
+      - name: Upload materials
+        if: steps.measure.outputs.go == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: materials
+          path: ${{ env.WORK }}
+          if-no-files-found: error
+          retention-days: 7
+
+  round-1:
+    needs: measure
+    if: needs.measure.outputs.go == 'true'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/weekly-ci-speedup-round.yaml
+    with:
+      round: 1
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  round-2:
+    needs: round-1
+    if: needs.round-1.outputs.problems == 'true'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/weekly-ci-speedup-round.yaml
+    with:
+      round: 2
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  # 直した Claude とは別の Claude が、検査かテストが減っていないかを審査する
+  review:
+    needs: [round-1, round-2]
+    if: >-
+      ${{ !cancelled() && needs.round-1.result == 'success' &&
+      ((needs.round-2.result == 'skipped' && needs.round-1.outputs.problems == 'false' && needs.round-1.outputs.changed == 'true') ||
+      (needs.round-2.result == 'success' && needs.round-2.outputs.problems == 'false' && needs.round-2.outputs.changed == 'true')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      ROUND: ${{ needs.round-2.result == 'success' && '2' || '1' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout copy for Claude
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: target
+          persist-credentials: false
+
+      - name: Download materials
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: materials
+          path: target/${{ env.WORK }}
+
+      - name: Download draft
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: speedup-draft-${{ env.ROUND }}
+          path: target/${{ env.WORK }}
+
+      - name: Apply draft
+        working-directory: target
+        run: |
+          git apply --index --binary "$WORK/draft.patch"
+          git add --force "$WORK"
+          echo '上の指示のとおりに審査してください。' >../materials.md
+
+      - name: Install verified Claude CLI
+        uses: $/.github/actions/verified-claude
+        with:
+          claude-version: '2.1.323'
+
+      - name: Test Claude runner
+        run: bash .github/scripts/tests/test-claude-auto-fix-run-claude.sh
+
+      - name: Run Claude
+        id: run_claude
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CAF_PROMPT: .github/scripts/ci-speed/review-prompt.md
+          CAF_MAX_TURNS: '150'
+        run: bash .github/scripts/claude-auto-fix-run-claude.sh materials.md "$RUNNER_TEMP/unused.patch" >>"$GITHUB_OUTPUT"
+
+      - name: Stop when Claude did not finish
+        if: steps.run_claude.outputs.outcome != 'ok'
+        env:
+          REASON: ${{ steps.run_claude.outputs.reason }}
+        run: |
+          echo "::error::Claude が審査を終えられませんでした(理由: $REASON)。月曜の早朝の回か、手動の実行でやり直します"
+          exit 1
+
+      - name: Upload review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: speedup-review
+          path: target/${{ env.WORK }}/review.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # Claude の書いたコードを動かさないジョブで、検査と審査を通った変更だけを PR にする
+  publish:
+    needs: [round-1, round-2, review]
+    if: >-
+      ${{ !cancelled() && needs.round-1.result == 'success' &&
+      (needs.round-2.result == 'success' || needs.round-2.result == 'skipped') &&
+      (needs.review.result == 'success' || needs.review.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    env:
+      ROUND: ${{ needs.round-2.result == 'success' && '2' || '1' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download materials
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: materials
+          path: ${{ env.WORK }}
+
+      - name: Download draft
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: speedup-draft-${{ env.ROUND }}
+          path: ${{ env.WORK }}
+
+      - name: Download verdict
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: speedup-verdict-${{ env.ROUND }}
+          path: ${{ env.WORK }}
+
+      - name: Download review
+        if: needs.review.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: speedup-review
+          path: ${{ env.WORK }}
+
+      - name: Create app token
+        id: app_token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          # ワークフローのファイルを変えたブランチを送るのに要る
+          permission-workflows: write
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app_token.outputs.token }}
+        run: perl .github/scripts/ci-speed/ci-speed.pl publish
