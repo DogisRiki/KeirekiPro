@@ -192,7 +192,6 @@ read_issues() {
         >"$WORK/issues.json" 2>/dev/null || fail "脆弱性の Issue を読めません(gh)"
 }
 
-# 使い方: value <JSON のファイル> <欄>   欄の値を出す
 value() {
     perl -MJSON::PP -e '
         open my $in, "<:raw", $ARGV[0] or die;
@@ -212,7 +211,6 @@ read_issue() {
         --repo="$REPO" >"$WORK/issue.json" 2>"$WORK/err" || fail "vuln-$1 は、脆弱性の Issue として読めません: $(cat "$WORK/err")"
 }
 
-# 使い方: post_comment <Issue番号>   $WORK/comment.json のコメントを書く
 post_comment() {
     gh api --method POST "repos/$REPO/issues/$1/comments" --input - <"$WORK/comment.json" >/dev/null 2>&1 ||
         fail "Issue にコメントを書けません(gh)"

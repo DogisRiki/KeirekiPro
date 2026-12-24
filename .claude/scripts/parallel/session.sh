@@ -130,7 +130,6 @@ _kp_ss_issue_number() {
     printf '%s\n' "$((10#$digits))"
 }
 
-# Issueの番号を、人が読む形(#12 か vuln-12)にして出す
 _kp_ss_issue_name() {
     case "$1" in
         vuln-*) printf '%s\n' "$1" ;;
@@ -138,7 +137,6 @@ _kp_ss_issue_name() {
     esac
 }
 
-# Issueの番号を、記録に書く JSON の値(12 か "vuln-12")にして出す
 _kp_ss_issue_json() {
     case "$1" in
         vuln-*) printf '"%s"\n' "$1" ;;

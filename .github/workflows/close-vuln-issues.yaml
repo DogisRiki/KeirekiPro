@@ -5,8 +5,6 @@ name: Close Vulnerability Issues
 # 会話が終わったあとにマージされても閉じるように、Claude の会話ではなく、GitHub Actions で行う。
 # main への push は、脆弱性と関係のない PR のマージでも起きるので、このワークフローの実行から、どの PR が脆弱性を直したかは分からない。
 # 定期実行は、非公開のリポジトリを読めなかったか、書けなかったときの予備である。
-#
-# 中身はスクリプト .github/scripts/close-vuln-issues.sh の冒頭に書いた。
 
 on:
   push:

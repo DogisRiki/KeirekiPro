@@ -690,7 +690,6 @@ if want closing; then
         value '$d->{action}' <"$WORK/closing"
     }
     body() { value '$d->{body}' <"$WORK/closing"; }
-    # 使い方: judged_state <判定> [<status>]
     judged_state() { printf '{"status":"%s","targets":[{"number":1,"result":"%s","text":"残りの中身"}]}' "${2:-recorded}" "$1"; }
     start
     filed --kind=injection --place=a.go:7

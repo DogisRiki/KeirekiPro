@@ -177,7 +177,6 @@ t_evidence_refused() {
     [ -z "$(store 'show(issue(1)->{comments}{nodes}[0]{body})')" ] || die "断ったのにコメントを書いた"
 }
 
-# origin/main を今のコミットにし、Claude のアカウントで書き込む状態にする
 claude_side() {
     git update-ref refs/remotes/origin/main HEAD
     export FAKE_ACTOR=DogisRiki-bot

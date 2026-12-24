@@ -100,7 +100,6 @@ sub age {
 
 sub show { my ($v) = @_; $v //= ''; utf8::encode($v) if utf8::is_utf8($v); print "$v\n" }
 
-# 開いた PR だけを返す問い合わせと、ブランチの名前で閉じた PR を探す問い合わせに答える
 sub find_prs {
     my ($query) = @_;
     my %want = map { my ($k, $v) = split /=/, $_, 2; $v =~ s/%([0-9A-F]{2})/chr hex $1/gie; ($k, $v) } split /&/, $query;

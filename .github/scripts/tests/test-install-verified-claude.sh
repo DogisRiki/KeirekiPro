@@ -179,7 +179,6 @@ if want other_version; then
 fi
 
 if want quiet; then
-    # 使い方: run_quiet <名前>   --quiet を付けて動かし、終了コードを RC に、出力を $WORK/<名前>/out に置く
     run_quiet() {
         local d="$WORK/$1"
         : >"$d/github_path"

@@ -7,16 +7,7 @@
 #   claude-auto-fix-target.yaml の edit ジョブは、Claude を動かす鍵(CLAUDE_CODE_OAUTH_TOKEN)を扱う。
 #   そのため、Claude Code の配布元が署名した物だけを使う。
 #
-# 確かめ方:
-#   1. 配布元の GPG の公開鍵(<配布元>/keys/claude-code.asc)を取り込み、取り込んだ主鍵が
-#      1つだけで、その指紋が下の CLAUDE_KEY_FPR であることを確かめる
-#   2. 版の manifest.json の署名(manifest.json.sig)を gpg で確かめ、署名した主鍵の指紋が
-#      CLAUDE_KEY_FPR であることを確かめる
-#   3. 署名された manifest.json の version が入れる版であることを確かめ、
-#      platforms.linux-x64.checksum を読む
-#   4. linux-x64/claude の SHA-256 を、3 の値と照らす
-#   5. 照らした claude を置いた場所を GITHUB_PATH に足す
-#   どれかで確かめられなければ、CLI を PATH に足さずに失敗で終わる。
+# 確かめられなければ、CLI を PATH に足さずに失敗で終わる。
 #
 # テスト: .github/scripts/tests/test-install-verified-claude.sh
 # 使い方: install-verified-claude.sh [--quiet] <版>
