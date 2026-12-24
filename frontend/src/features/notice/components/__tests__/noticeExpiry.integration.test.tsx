@@ -20,43 +20,42 @@ import { createApiResponse, renderWithProviders, resetStoresAndMocks } from "@/t
 
 import { notice, noticeList } from "./noticeTestData";
 
-/** 掲載終了日時を過ぎたか。過ぎたあとの backend は、お知らせを返さない */
+/** 掲載の期間の外か。期間の外では、backend はお知らせを返さない */
 let expired: boolean;
 
 /** 取ったデータを1分間使い回す、アプリと同じ設定で描く */
-const renderScreen = (element: ReactNode, header?: ReactNode) =>
+const renderScreen = (element: ReactNode, header?: ReactNode, route = "/notices/notice-1") =>
     renderWithProviders(
         <QueryClientProvider client={new QueryClient({ defaultOptions: queryConfig })}>
             {header}
             <Link to="/other">別の画面へ</Link>
             <Link to="/notices/notice-1">お知らせの画面へ</Link>
             <Routes>
+                <Route path="/notices" element={element} />
                 <Route path="/notices/:id" element={element} />
                 <Route path="/other" element={<div>別の画面</div>} />
             </Routes>
         </QueryClientProvider>,
-        { route: "/notices/notice-1" },
+        { route },
     );
 
-describe("掲載終了日時を過ぎてから、1分たたないうちに画面を移って戻ったとき", () => {
-    beforeEach(() => {
-        resetStoresAndMocks([]);
-        expired = false;
-        vi.mocked(protectedFetch).mockReset();
-        vi.mocked(protectedFetch).mockImplementation((url: string, options) => {
-            if (options.method === "POST") return Promise.resolve(createApiResponse(undefined, 204));
-            if (url.endsWith("/unread-count")) return Promise.resolve(createApiResponse({ count: expired ? 0 : 2 }));
-            if (url.startsWith("/api/public/")) return Promise.resolve(createApiResponse(expired ? [] : [notice]));
-            if (url.includes("?"))
-                return Promise.resolve(createApiResponse(expired ? { items: [], total: 0 } : noticeList));
-            return expired
-                ? Promise.reject(
-                      new ApiError(404, { message: "お知らせが見つかりません。", errors: {} }, new Headers()),
-                  )
-                : Promise.resolve(createApiResponse(notice));
-        });
+beforeEach(() => {
+    resetStoresAndMocks([]);
+    expired = false;
+    vi.mocked(protectedFetch).mockReset();
+    vi.mocked(protectedFetch).mockImplementation((url: string, options) => {
+        if (options.method === "POST") return Promise.resolve(createApiResponse(undefined, 204));
+        if (url.endsWith("/unread-count")) return Promise.resolve(createApiResponse({ count: expired ? 0 : 2 }));
+        if (url.startsWith("/api/public/")) return Promise.resolve(createApiResponse(expired ? [] : [notice]));
+        if (url.includes("?"))
+            return Promise.resolve(createApiResponse(expired ? { items: [], total: 0 } : noticeList));
+        return expired
+            ? Promise.reject(new ApiError(404, { message: "お知らせが見つかりません。", errors: {} }, new Headers()))
+            : Promise.resolve(createApiResponse(notice));
     });
+});
 
+describe("掲載終了日時を過ぎてから、1分たたないうちに画面を移って戻ったとき", () => {
     it.each([
         ["一覧", <NoticeListContainer key="list" />],
         ["中身", <NoticeDetailContainer key="detail" />],
@@ -86,5 +85,35 @@ describe("掲載終了日時を過ぎてから、1分たたないうちに画面
         await user.click(screen.getByRole("link", { name: "別の画面へ" }));
 
         expect(await screen.findByRole("button", { name: "お知らせ" })).toBeInTheDocument();
+    });
+});
+
+describe("お知らせの一覧を開いたまま、鈴を押したとき", () => {
+    beforeEach(() => {
+        useUserAuthStore.setState({ isAuthenticated: true });
+    });
+
+    it("掲載を終えたお知らせを、一覧にも未読の数にも出さない", async () => {
+        const { user } = renderScreen(<NoticeListContainer />, <NoticeBell />, "/notices");
+        const bell = await screen.findByRole("button", { name: "お知らせ(未読 2 件)" });
+        expect(await screen.findByText(notice.title)).toBeInTheDocument();
+
+        expired = true;
+        await user.click(bell);
+
+        expect(await screen.findByText("お知らせはありません。")).toBeInTheDocument();
+        expect(await screen.findByRole("button", { name: "お知らせ" })).toBeInTheDocument();
+    });
+
+    it("新しく届いたお知らせを、一覧と未読の数に出す", async () => {
+        expired = true;
+        const { user } = renderScreen(<NoticeListContainer />, <NoticeBell />, "/notices");
+        expect(await screen.findByText("お知らせはありません。")).toBeInTheDocument();
+
+        expired = false;
+        await user.click(screen.getByRole("button", { name: "お知らせ" }));
+
+        expect(await screen.findByText(notice.title)).toBeInTheDocument();
+        expect(await screen.findByRole("button", { name: "お知らせ(未読 2 件)" })).toBeInTheDocument();
     });
 });
