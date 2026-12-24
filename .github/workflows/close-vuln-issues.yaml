@@ -1,0 +1,58 @@
+name: Close Vulnerability Issues
+
+# 脆弱性を直した PR がマージされたあとに、非公開のリポジトリ KeirekiPro-vuln-findings の Issue を閉じる。
+#
+# 会話が終わったあとにマージされても閉じるように、Claude の会話ではなく、GitHub Actions で行う。
+# main への push は、脆弱性と関係のない PR のマージでも起きるので、このワークフローの実行から、どの PR が脆弱性を直したかは分からない。
+# 定期実行は、非公開のリポジトリを読めなかったか、書けなかったときの予備である。
+#
+# 中身はスクリプト .github/scripts/close-vuln-issues.sh の冒頭に書いた。
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+# 待つ実行は1つだけ残る
+concurrency:
+  group: close-vuln-issues
+  cancel-in-progress: false
+
+jobs:
+  close:
+    name: close
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    timeout-minutes: 15
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      # 審査の状態のファイルを読み、Issue にコメントを書いて閉じるためのトークン
+      - name: Create findings token
+        id: findings_token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: KeirekiPro-vuln-findings
+          permission-contents: read
+          permission-issues: write
+
+      - name: Close issues fixed by merged pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FINDINGS_TOKEN: ${{ steps.findings_token.outputs.token }}
+          FINDINGS_REPO: ${{ github.repository_owner }}/KeirekiPro-vuln-findings
+          STATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+        run: bash .github/scripts/close-vuln-issues.sh
