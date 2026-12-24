@@ -98,18 +98,22 @@ printf '## 決めた方式\r\n\r\n- 指定した方式\r\n- 画面で並べる�
     >"$WORK/main/bad.md"
 mkdir -p "$WORK/main/sub dir"
 cp "$WORK/main/bad.md" "$WORK/main/sub dir/only-sub.md"
+# 上の bad.md と名前が同じで、起票してよい本文
+mkdir -p "$WORK/main/good"
+cp "$WORK/main/b.md" "$WORK/main/good/bad.md"
 
 pass=0
 fail=0
 PROJ=""
+TOOL=Bash
 
 # input <コマンド> <cwd(空なら欄を付けない)>
 input() {
     printf '%s' "$1" | perl -MJSON::PP -e '
         local $/; my $c = <STDIN>;
-        my %d = (hook_event_name => "PreToolUse", tool_name => "Bash", tool_input => {command => $c});
+        my %d = (hook_event_name => "PreToolUse", tool_name => $ARGV[1], tool_input => {command => $c});
         $d{cwd} = $ARGV[0] if length $ARGV[0];
-        print JSON::PP->new->encode(\%d)' -- "$2"
+        print JSON::PP->new->encode(\%d)' -- "$2" "$TOOL"
 }
 
 # run_hook: 標準入力をフックに渡す。PROJ が空でなければ CLAUDE_PROJECT_DIR に入れる
@@ -387,7 +391,7 @@ check "$T" 2 "$M" "gh issue create -t t $L -F b.md && gh issue create -t u $L -F
 T='cd で移った先にある本文のファイルを読んで止める'
 check "$T" 2 "$M" "cd 'sub dir' && gh issue create -t t $L -F only-sub.md" "$HIT"
 check "$T" 2 "$WORK/plain" "cd $WORK/main && cd 'sub dir' && gh issue create -R DogisRiki/KeirekiPro -t t $L -F only-sub.md" 'ラベルの一覧のファイルを読めません'
-check "$T" 2 "$M" "cd $WORK/plain && gh issue create -t t $L -F bad.md" "$HIT"
+check "$T" 2 "$M" "cd $WORK/plain && gh issue create -t t $L -F bad.md" '起票する本文を読めません'
 
 T='コマンドに書いた本文の決めた方式を調べて止める'
 BAD='## 決めた方式
@@ -462,6 +466,83 @@ T='変数への代入で囲んだ起票の --body の置き換えも、囲まな
 check "$T" 2 "$M" "url=\$(gh issue create -t t $L --body \"\$body\")" '起票する本文を読めません'
 check "$T" 2 "$M" "url=\$(gh issue create -t t $L --body \"\$(cat bad.md)\")" "$HIT"
 check "$T" 0 "$M" "url=\$(gh issue create -t t $L --body \"\$(cat b.md)\")"
+
+T='本文のファイルを読めないときは、関係のないヒアドキュメントがあっても止める'
+check "$T" 2 "$M" "cat >note.md <<'EOF'
+メモ
+EOF
+gh issue create -t t $L --body-file nothing.md" '起票する本文を読めません'
+check "$T" 2 "$M" "S=.
+cat >>\"\$S/log.md\" <<'EOF'
+記録
+EOF
+gh issue create -t t $L --body-file \"\$S/bad.md\"" '起票する本文を読めません'
+check "$T" 2 "$M" "cat >>\"\$f\" <<'EOF'
+記録
+EOF
+gh issue create -t t $L --body-file \"\$f\"" '起票する本文を読めません'
+
+T='cd で移った先にある本文だけを調べる'
+check "$T" 0 "$M" "cd good && gh issue create -t t $L --body-file bad.md"
+check "$T" 2 "$M" "cd good && cd .. && gh issue create -t t $L --body-file bad.md" "$HIT"
+check "$T" 2 "$M" "(cd good && ls \$(cat b.md)) && gh issue create -t t $L --body-file bad.md" "$HIT"
+check "$T" 0 "$M" "(cd good && ls \$(cat b.md) && gh issue create -t t $L --body-file bad.md)"
+check "$T" 2 "$M" "bash -c 'cd good && ls' && gh issue create -t t $L --body-file bad.md" "$HIT"
+check "$T" 2 "$M" "pushd good && popd && gh issue create -t t $L --body-file bad.md" "$HIT"
+
+T='` で始まり ) で終わる本文を、コマンドの置き換えと取り違えない'
+check "$T" 0 "$M" "gh issue create -t t $L --body '\`/start\` を直す。(AIの提案を了承)'"
+check "$T" 2 "$M" "gh issue create -t t $L --body \"\`cat bad.md\`\"" "$HIT"
+
+T='改行を \n と書いた本文と、書き方の違う同じファイルも調べる'
+check "$T" 2 "$M" "gh issue create -t t $L --body \$'## 決めた方式\\n- 並べる。(AIの提案を了承)'" "$HIT"
+check "$T" 0 "$M" "cat >bad.md <<'EOF'
+## 決めた方式
+- 指定した方式
+EOF
+gh issue create -t t $L --body-file ./bad.md"
+
+echo "--- PowerShell の道具"
+TOOL=PowerShell
+T='PowerShell の道具で打った起票も止める'
+check "$T" 2 "$M" 'gh issue create -t t --body-file b.md' '種類のラベルが付いていません'
+check "$T" 2 "$M" "gh issue create -t t $L --body-file bad.md" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L --body-file \"${M//\//\\}\\bad.md\"" "$HIT"
+check "$T" 2 "$M" "\$url = & \"C:\\Program Files\\GitHub CLI\\gh.exe\" issue create -t t \`
+  $L \`
+  --body-file .\\bad.md" "$HIT"
+check "$T" 2 "$M" "if (\$true) { gh issue create -t t $L --body-file bad.md }" "$HIT"
+check "$T" 2 "$M" "pwsh -NoProfile -Command \"gh issue create -t t $L --body-file bad.md\"" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L --body \"## 決めた方式\`r\`n- 並べる。(AIの提案を了承)\"" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L --body @'
+$BAD
+'@" "$HIT"
+check "$T" 2 "$M" "@'
+$BAD
+'@ | Set-Content b.md
+gh issue create -t t $L --body-file b.md" "$HIT"
+check "$T" 2 "$M" "Set-Location good; Set-Location ..; gh issue create -t t $L --body-file bad.md" "$HIT"
+
+T='PowerShell の道具で、本文を読めない起票を止める'
+for opt in '--body-file nothing.md' "--body-file \"\$env:TEMP\\b.md\"" "--body \$body" '--body (Get-Content -Raw b.md)'; do
+    check "$T" 2 "$M" "gh issue create -t t $L $opt" '起票する本文を読めません'
+done
+
+T='PowerShell の道具で、決まりに合う起票と起票でないコマンドを通す'
+check "$T" 0 "$M" "gh issue create -t t $L --body-file .\\b.md"
+check "$T" 0 "$M" "Set-Location good; gh issue create -t t $L --body-file bad.md"
+check "$T" 0 "$M" "gh issue create -t t $L --body-file bad.md --parent 12"
+check "$T" 0 "$M" "gh issue create -t t $L --body @'
+手順の \`gh issue create\` を直す。
+
+\`\`\`
+$BAD
+\`\`\`
+'@"
+check "$T" 0 "$M" "@'
+gh issue create を直す
+'@ | Set-Content note.md; gh issue list"
+TOOL=Bash
 
 echo "--- ファイルに従うこと"
 T='kind/test を足したファイルで kind/test の起票を通す'
