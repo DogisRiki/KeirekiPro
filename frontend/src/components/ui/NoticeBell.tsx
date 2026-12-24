@@ -18,12 +18,13 @@ export const NoticeBell = () => {
     const { pathname } = useLocation();
     const countedPathname = useRef(pathname);
 
-    // 鈴は画面を移っても残り続けるので、移るたびに取り直さないと、掲載を終えたお知らせを数え続ける
+    // 鈴は画面を移っても残り続けるので、移るたびに取り直さないと、掲載を終えたお知らせを数え続ける。
+    // 0件のときは、掲載の終わりで減る数が無いので取り直さない
     useEffect(() => {
         if (countedPathname.current === pathname) return;
         countedPathname.current = pathname;
-        void queryClient.invalidateQueries({ queryKey: UNREAD_NOTICE_COUNT_QUERY_KEY });
-    }, [pathname, queryClient]);
+        if (hasUnread) void queryClient.invalidateQueries({ queryKey: UNREAD_NOTICE_COUNT_QUERY_KEY });
+    }, [pathname, hasUnread, queryClient]);
 
     return (
         <IconButton

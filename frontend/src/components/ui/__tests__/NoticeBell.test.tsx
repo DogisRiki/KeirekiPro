@@ -90,4 +90,15 @@ describe("NoticeBell", () => {
         expect(bell).toHaveTextContent("");
         expect(bell.querySelector("svg")).not.toBeNull();
     });
+
+    it("数が0件なら、画面を移っても取り直さない", async () => {
+        vi.mocked(protectedFetch).mockImplementation(() => Promise.resolve(createApiResponse({ count: 0 })));
+        const { user, queryClient } = renderBell();
+        await waitFor(() => expect(queryClient.getQueryState(UNREAD_NOTICE_COUNT_QUERY_KEY)?.data).toBe(0));
+
+        await user.click(screen.getByRole("button", { name: "お知らせ" }));
+
+        expect(screen.getByText("notice list destination")).toBeInTheDocument();
+        expect(protectedFetch).toHaveBeenCalledTimes(1);
+    });
 });
