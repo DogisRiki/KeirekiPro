@@ -1,18 +1,16 @@
 import { Box, Chip, type ChipProps, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import { useState } from "react";
 
-import { Loading } from "@/components/ui";
+import { LabeledItem, Loading, NarrowList } from "@/components/ui";
 import {
     ANNOUNCEMENT_PAGE_SIZE,
-    LabeledItem,
     MAIL_STATUS_LABELS,
-    NarrowList,
     NOT_SENT_REASON_LABELS,
     PageFooter,
     WITHDRAWN_USER_LABEL,
     useAnnouncementRecipients,
-    useIsNarrow,
 } from "@/features/admin";
+import { useIsNarrow } from "@/hooks";
 import type {
     AnnouncementMailStatus,
     AnnouncementRecipientListResponseItemsItem,

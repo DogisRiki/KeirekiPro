@@ -16,9 +16,9 @@ import {
     formatAdminDateTime,
     useAnnouncementDetail,
     useCancelAnnouncement,
-    useIsNarrow,
     useWithdrawAnnouncementNotice,
 } from "@/features/admin";
+import { useIsNarrow } from "@/hooks";
 import type { AnnouncementDetail } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";

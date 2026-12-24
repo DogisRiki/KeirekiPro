@@ -2,7 +2,7 @@ import { Box, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typograph
 import { generatePath, useNavigate } from "react-router";
 
 import { NoData } from "@/components/errors";
-import { Button, Loading } from "@/components/ui";
+import { Button, LabeledItem, Loading, NarrowList } from "@/components/ui";
 import { paths } from "@/config/paths";
 import {
     ANNOUNCEMENT_PAGE_SIZE,
@@ -15,6 +15,7 @@ import {
     usePageParam,
     useStayWithinPages,
 } from "@/features/admin";
+import { useIsNarrow } from "@/hooks";
 
 export const AnnouncementListContainer = () => {
     const navigate = useNavigate();
@@ -22,6 +23,7 @@ export const AnnouncementListContainer = () => {
 
     const { data, isLoading, isSuccess } = useAnnouncementList(pageIndex);
     const isPastLastPage = useStayWithinPages(pageIndex, data?.total, ANNOUNCEMENT_PAGE_SIZE);
+    const isNarrow = useIsNarrow();
 
     const header = (
         <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 2, mb: 2 }}>
@@ -57,46 +59,77 @@ export const AnnouncementListContainer = () => {
         <>
             {header}
             <Paper>
-                <Table aria-label="配信履歴" sx={{ tableLayout: "fixed" }}>
-                    <TableHead>
-                        <TableRow>
-                            <TableCell sx={{ width: 150 }}>ステータス</TableCell>
-                            <TableCell sx={{ width: 150 }}>配信日時</TableCell>
-                            <TableCell>件名</TableCell>
-                            <TableCell sx={{ width: 140 }}>配信方法</TableCell>
-                            <TableCell sx={{ width: 180 }}>種別</TableCell>
-                            <TableCell sx={{ width: 120 }}>作成者</TableCell>
-                        </TableRow>
-                    </TableHead>
-                    <TableBody>
-                        {data.items.map((announcement) => (
-                            <TableRow
-                                key={announcement.id}
-                                hover
-                                onClick={() => openAnnouncement(announcement.id)}
-                                sx={{ cursor: "pointer" }}
-                            >
-                                <TableCell>
-                                    <AnnouncementStatusChip
-                                        status={announcement.status}
-                                        progress={announcement.progress}
-                                    />
-                                </TableCell>
-                                <TableCell>
-                                    {formatAdminDateTime(announcement.startedAt ?? announcement.scheduledAt)}
-                                </TableCell>
-                                <TableCell>
-                                    <Typography variant="body2" noWrap title={announcement.title}>
-                                        {announcement.title}
+                {isNarrow ? (
+                    <NarrowList
+                        label="配信履歴"
+                        items={data.items}
+                        onItemClick={({ id }) => openAnnouncement(id)}
+                        renderItem={({
+                            status,
+                            progress,
+                            startedAt,
+                            scheduledAt,
+                            title,
+                            channel,
+                            purpose,
+                            createdBy,
+                        }) => (
+                            <>
+                                <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+                                    <AnnouncementStatusChip status={status} progress={progress} />
+                                    <Typography variant="body2" color="text.secondary">
+                                        {formatAdminDateTime(startedAt ?? scheduledAt)}
                                     </Typography>
-                                </TableCell>
-                                <TableCell>{channelLabel(announcement.channel)}</TableCell>
-                                <TableCell>{announcement.purpose.label}</TableCell>
-                                <TableCell>{adminLabel(announcement.createdBy)}</TableCell>
+                                </Box>
+                                <Typography sx={{ mt: 0.5, overflowWrap: "anywhere" }}>{title}</Typography>
+                                <LabeledItem label="配信方法">{channelLabel(channel)}</LabeledItem>
+                                <LabeledItem label="種別">{purpose.label}</LabeledItem>
+                                <LabeledItem label="作成者">{adminLabel(createdBy)}</LabeledItem>
+                            </>
+                        )}
+                    />
+                ) : (
+                    <Table aria-label="配信履歴" sx={{ tableLayout: "fixed" }}>
+                        <TableHead>
+                            <TableRow>
+                                <TableCell sx={{ width: 150 }}>ステータス</TableCell>
+                                <TableCell sx={{ width: 150 }}>配信日時</TableCell>
+                                <TableCell>件名</TableCell>
+                                <TableCell sx={{ width: 140 }}>配信方法</TableCell>
+                                <TableCell sx={{ width: 180 }}>種別</TableCell>
+                                <TableCell sx={{ width: 120 }}>作成者</TableCell>
                             </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
+                        </TableHead>
+                        <TableBody>
+                            {data.items.map((announcement) => (
+                                <TableRow
+                                    key={announcement.id}
+                                    hover
+                                    onClick={() => openAnnouncement(announcement.id)}
+                                    sx={{ cursor: "pointer" }}
+                                >
+                                    <TableCell>
+                                        <AnnouncementStatusChip
+                                            status={announcement.status}
+                                            progress={announcement.progress}
+                                        />
+                                    </TableCell>
+                                    <TableCell>
+                                        {formatAdminDateTime(announcement.startedAt ?? announcement.scheduledAt)}
+                                    </TableCell>
+                                    <TableCell>
+                                        <Typography variant="body2" noWrap title={announcement.title}>
+                                            {announcement.title}
+                                        </Typography>
+                                    </TableCell>
+                                    <TableCell>{channelLabel(announcement.channel)}</TableCell>
+                                    <TableCell>{announcement.purpose.label}</TableCell>
+                                    <TableCell>{adminLabel(announcement.createdBy)}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                )}
                 <PageFooter
                     total={data.total}
                     pageIndex={pageIndex}

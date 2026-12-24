@@ -14,6 +14,7 @@ export * from "@/components/ui/Link";
 export * from "@/components/ui/LinkifiedText";
 export * from "@/components/ui/Loading";
 export * from "@/components/ui/MainMenu";
+export * from "@/components/ui/NarrowList";
 export * from "@/components/ui/NoticeBell";
 export * from "@/components/ui/OtpInput";
 export * from "@/components/ui/PasswordTextField";

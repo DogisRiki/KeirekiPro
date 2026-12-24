@@ -11,9 +11,8 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 import { RecipientTable } from "@/features/admin";
 import type { AnnouncementRecipientListResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { protectedFetch } from "@/lib/apiClient";
-import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMocks, setNarrow } from "@/test";
 
-import { setNarrow } from "./adminRoleTestData";
 import { recipient } from "./historyTestData";
 
 const respondPages = (pages: Record<number, AnnouncementRecipientListResponse>) => {

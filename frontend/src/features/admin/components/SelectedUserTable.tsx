@@ -13,8 +13,9 @@ import {
 } from "@mui/material";
 import { useState } from "react";
 
-import { Button } from "@/components/ui";
+import { Button, NarrowList } from "@/components/ui";
 import type { DraftSelectedUser } from "@/features/admin";
+import { useIsNarrow } from "@/hooks";
 
 const PAGE_SIZE = 10;
 
@@ -30,6 +31,7 @@ interface SelectedUserTableProps {
  */
 export const SelectedUserTable = ({ users, onRemove, onClear }: SelectedUserTableProps) => {
     const [page, setPage] = useState(1);
+    const isNarrow = useIsNarrow();
 
     if (users.length === 0) return null;
 
@@ -38,6 +40,12 @@ export const SelectedUserTable = ({ users, onRemove, onClear }: SelectedUserTabl
     const currentPage = Math.min(page, pageCount);
     const first = (currentPage - 1) * PAGE_SIZE;
     const pageUsers = users.slice(first, first + PAGE_SIZE);
+
+    const removeButton = (user: DraftSelectedUser) => (
+        <IconButton size="small" aria-label={`${user.username} を外す`} onClick={() => onRemove(user.id)}>
+            <CancelIcon fontSize="small" />
+        </IconButton>
+    );
 
     return (
         <Box sx={{ mt: 2 }}>
@@ -48,25 +56,41 @@ export const SelectedUserTable = ({ users, onRemove, onClear }: SelectedUserTabl
                 </Button>
             </Box>
             <TableContainer component={Paper} variant="outlined">
-                <Table size="small" aria-label="選択したユーザー">
-                    <TableBody>
-                        {pageUsers.map((user) => (
-                            <TableRow key={user.id}>
-                                <TableCell>{user.username}</TableCell>
-                                <TableCell>{user.email}</TableCell>
-                                <TableCell align="right" padding="checkbox">
-                                    <IconButton
-                                        size="small"
-                                        aria-label={`${user.username} を外す`}
-                                        onClick={() => onRemove(user.id)}
+                {isNarrow ? (
+                    <NarrowList
+                        label="選択したユーザー"
+                        items={pageUsers}
+                        renderItem={(user) => (
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                                <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                                    <Typography sx={{ overflowWrap: "anywhere" }}>{user.username}</Typography>
+                                    <Typography
+                                        variant="body2"
+                                        color="text.secondary"
+                                        sx={{ overflowWrap: "anywhere" }}
                                     >
-                                        <CancelIcon fontSize="small" />
-                                    </IconButton>
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
+                                        {user.email}
+                                    </Typography>
+                                </Box>
+                                {removeButton(user)}
+                            </Box>
+                        )}
+                    />
+                ) : (
+                    <Table size="small" aria-label="選択したユーザー">
+                        <TableBody>
+                            {pageUsers.map((user) => (
+                                <TableRow key={user.id}>
+                                    <TableCell>{user.username}</TableCell>
+                                    <TableCell>{user.email}</TableCell>
+                                    <TableCell align="right" padding="checkbox">
+                                        {removeButton(user)}
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                )}
                 <Box
                     sx={{
                         display: "flex",

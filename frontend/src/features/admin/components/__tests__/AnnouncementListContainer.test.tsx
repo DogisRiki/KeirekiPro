@@ -12,7 +12,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 import { AnnouncementListContainer } from "@/features/admin";
 import type { AnnouncementListResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { protectedFetch } from "@/lib/apiClient";
-import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMocks, setNarrow } from "@/test";
 
 import { summary } from "./historyTestData";
 
@@ -46,6 +46,12 @@ const rowTexts = () =>
                 .getAllByRole("cell")
                 .map((cell) => cell.textContent),
         );
+
+/** 狭い画面の一覧の、1件ずつの文の一覧 */
+const itemTexts = () =>
+    within(screen.getByRole("list", { name: "配信履歴" }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
 
 describe("AnnouncementListContainer", () => {
     beforeEach(() => {
@@ -141,6 +147,62 @@ describe("AnnouncementListContainer", () => {
         const title = await screen.findByText(longTitle);
         expect(title).toHaveAttribute("title", longTitle);
         expect(title).toHaveClass("MuiTypography-noWrap");
+    });
+
+    it("狭い画面では、同じ中身を同じ順番で1件ずつ縦に並べ、次のページを開ける", async () => {
+        setNarrow(true);
+        respondPages({
+            0: {
+                items: [
+                    summary({ id: "ann-3", status: "sending", progress: { done: 820, remaining: 230 } }),
+                    summary({
+                        id: "ann-2",
+                        status: "scheduled",
+                        scheduledAt: "2027-02-01T01:00:00Z",
+                        startedAt: null,
+                        title: "予約した件名",
+                        channel: "mail",
+                        createdBy: { username: "x", withdrawn: true },
+                    }),
+                ],
+                total: 21,
+            },
+            1: { items: [summary({ id: "ann-1", title: "一番古い送信", channel: "notice" })], total: 21 },
+        });
+        const { user } = renderList();
+
+        expect(await screen.findByRole("list", { name: "配信履歴" })).toBeInTheDocument();
+        expect(itemTexts()).toEqual([
+            "配信中 820/1,0502027/02/10 12:30【KeirekiPro】サービス終了のお知らせ配信方法メールとお知らせ種別サービス終了のお知らせ作成者管理者 A",
+            "予約中2027/02/01 10:00予約した件名配信方法メールのみ種別サービス終了のお知らせ作成者(退会済み)",
+        ]);
+        expect(screen.queryByRole("table")).not.toBeInTheDocument();
+        expect(screen.getByText("全 21 件中 1〜20 件を表示")).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "2ページ目へ" }));
+
+        expect(await screen.findByText("一番古い送信")).toBeInTheDocument();
+        expect(itemTexts()).toEqual([
+            "配信済み2027/02/10 12:30一番古い送信配信方法お知らせのみ種別サービス終了のお知らせ作成者管理者 A",
+        ]);
+    });
+
+    it("狭い画面で、件名のほかの場所を押しても、押した送信の中身の画面を開く", async () => {
+        setNarrow(true);
+        respondPages({
+            0: {
+                items: [
+                    summary({ id: "ann-8" }),
+                    summary({ id: "ann-7", createdBy: { username: "管理者 B", withdrawn: false } }),
+                ],
+                total: 2,
+            },
+        });
+        const { user } = renderList();
+
+        await user.click(await screen.findByText("管理者 B"));
+
+        expect(await screen.findByText("配信詳細 ann-7")).toBeInTheDocument();
     });
 
     it("行を押すと送った記録の中身の画面を開く", async () => {

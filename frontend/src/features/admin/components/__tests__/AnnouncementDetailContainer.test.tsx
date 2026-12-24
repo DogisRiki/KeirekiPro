@@ -13,9 +13,8 @@ import { ANNOUNCEMENT_LIST_QUERY_KEY, AnnouncementDetailContainer } from "@/feat
 import type { AnnouncementDetail } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { protectedFetch } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
-import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
+import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMocks, setNarrow } from "@/test";
 
-import { setNarrow } from "./adminRoleTestData";
 import { rejectWith } from "./confirmTestData";
 import { detail, recipient, scheduledDetail } from "./historyTestData";
 
