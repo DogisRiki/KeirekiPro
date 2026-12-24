@@ -200,6 +200,8 @@ sub make_anchor {
         lines => $end - $start + 1,
         block => sha256_hex(join "\n", @lines[ $start - 1 .. $end - 1 ]),
         file  => sha256_hex($text),
+        from  => $first - $start,
+        to    => $last - $start,
     };
 }
 
@@ -399,6 +401,22 @@ sub in_main {
 
 sub passes { return $_[0]{verdict} =~ /\A(?:dismissed|moved|existing)\z/ }
 
+# 使い方: blocks(<own_issues の要素>)   PR を止める指摘なら真を返す
+#   審査役が「前からあった」と判定した指摘は、あとで直って Issue が閉じても、PR を止めない
+sub blocks {
+    my ($issue) = @_;
+    return 0 if passes($issue) || $issue->{recorded}{main};
+    return !($issue->{mark} && $issue->{mark}{origin} eq 'existing' && !$issue->{is_open} && $issue->{labels}{$EXISTING});
+}
+
+# 使い方: entry_of(<own_issues の要素>)   審査をしなかったときに、状態に書き直す1件を返す
+sub entry_of {
+    my ($issue) = @_;
+    return $issue->{recorded} if $issue->{recorded}{main};
+    my $f = $issue->{mark} // $issue->{recorded};
+    return entry($issue->{number}, { %$f, origin => $issue->{verdict} eq 'moved' ? 'existing' : $f->{origin} }, blocks($issue));
+}
+
 # 使い方: own_issues(<状態>, <PR の番号>, <Issue…>)
 #   この PR の指摘の Issue を返す。状態に書いた Issue は、本文を書き換えられていても、見つからなくても、この PR の指摘に数える
 sub own_issues {
@@ -470,8 +488,8 @@ sub cmd_decide {
     my $state = read_json(option('state'));
     my $need  = option('need') eq 'true';
     my @own   = own_issues($state, option('pr'), load_issues());
-    my @blocked = grep { !passes($_) } @own;
-    my $stale   = grep { $_->{verdict} =~ /\A(?:stale|other)\z/ } @own;
+    my @blocked = grep { blocks($_) } @own;
+    my $stale   = grep { $_->{verdict} =~ /\A(?:stale|other)\z/ } @blocked;
     my $status  = $state->{status} // '';
     my $count   = count_of($state->{remaining_count});
     my $incomplete = count_of($state->{incomplete_count});
@@ -630,13 +648,24 @@ sub same_block {
         && $f->{anchor}{path} eq ($anchor->{path} // '') && $f->{anchor}{block} eq ($anchor->{block} // '');
 }
 
+# 使い方: same_lines(<指摘>, <控え>)   同じまとまりの中で、指摘の行が控えの行と重なれば真を返す
+sub same_lines {
+    my ($f, $anchor) = @_;
+    return same_block($f, $anchor) && $f->{anchor}{from} <= $anchor->{to} && $anchor->{from} <= $f->{anchor}{to};
+}
+
 # 使い方: find_issue(<指摘>, <Issue の配列>)   指摘と同じ脆弱性の Issue を返す
+#   main に残っている指摘とは、審査役が「前からあった」と判定したときだけ結び付ける。
+#   前からあった行の脆弱性でも、PR が攻撃を届くようにすれば、PR が作ったものになるためである
 sub find_issue {
     my ($f, $issues) = @_;
     my ($path) = parse_place($f->{place});
+    my @usable = grep {
+        $_->{mark} && ($_->{pr} == $f->{pr} || $_->{verdict} eq 'dismissed' || ($f->{origin} eq 'existing' && in_main($_)))
+    } @$issues;
     if ($f->{same_as} =~ /\Avuln-(\d+)\z/) {
         my $number = $1;
-        for my $issue (grep { $_->{number} == $number && $_->{mark} && $_->{verdict} ne 'closed' } @$issues) {
+        for my $issue (grep { $_->{number} == $number && $_->{verdict} ne 'closed' } @usable) {
             my ($issue_path) = parse_place($issue->{mark}{place});
             next unless defined $path && defined $issue_path && $path eq $issue_path;
             # 取り下げと「前からあった」への直しで通すのは、種類とコードが、操作したときと同じ指摘だけにする
@@ -646,10 +675,9 @@ sub find_issue {
         }
     }
     # 審査役が番号を書き落としたときの備え。別の脆弱性を通さないように、直していない Issue だけを相手にする
-    for my $issue (@$issues) {
-        next unless $issue->{mark} && $issue->{is_open} && $issue->{verdict} ne 'moved' && $issue->{mark}{kind} eq $f->{kind};
-        next unless $issue->{pr} == $f->{pr} || in_main($issue);
-        return $issue if defined $path ? same_block($f, $issue->{mark}{anchor}) : $issue->{mark}{place} eq $f->{place};
+    for my $issue (@usable) {
+        next unless $issue->{is_open} && $issue->{verdict} ne 'moved' && $issue->{mark}{kind} eq $f->{kind};
+        return $issue if defined $path ? same_lines($f, $issue->{mark}{anchor}) : $issue->{mark}{place} eq $f->{place};
     }
     return undef;
 }
@@ -677,16 +705,11 @@ sub plan_review {
         $f;
     } list_of($outcome->{findings});
 
-    for my $f (merge_findings(@findings)) {
+    # 番号のある指摘を先に結び付ける。番号の無い別の指摘に、その Issue を取られないようにするためである
+    for my $f (sort { ($a->{same_as} eq 'none') <=> ($b->{same_as} eq 'none') } merge_findings(@findings)) {
         my $issue = find_issue($f, $issues);
-        if ($issue && $issue->{pr} != $pr && !passes($issue)) {
-            # main に残っている脆弱性。審査役が「この PR が作った」としても、分かれ目のコードにあれば、前からあったものである
-            undef $issue unless in_main($issue)
-                && ($f->{origin} eq 'existing' || anchor_holds($meta->{base_tree}, $issue->{mark}{anchor}));
-        }
-        elsif ($issue && $issue->{pr} != $pr && $issue->{verdict} eq 'existing' && $f->{origin} ne 'existing') {
-            undef $issue unless anchor_holds($meta->{base_tree}, $issue->{mark}{anchor});
-        }
+        # 1つの Issue に2つ目の指摘が当たったら、見落とさないように、別の Issue にする
+        undef $issue if $issue && $matched{ $issue->{number} }++;
         if (!$issue) {
             my $title = issue_title($f);
             add_op('POST', 'issues',
@@ -698,9 +721,11 @@ sub plan_review {
             next;
         }
         my $number = $issue->{number};
-        next if $matched{$number}++;
         if ($issue->{pr} != $pr || $issue->{verdict} =~ /\A(?:dismissed|moved)\z/) {
-            push @entries, entry($number, { %$f, origin => $issue->{verdict} eq 'dismissed' ? $issue->{mark}{origin} : 'existing' }, 0);
+            my $entry = entry($number, { %$f, origin => $issue->{verdict} eq 'dismissed' ? $issue->{mark}{origin} : 'existing' }, 0);
+            # Issue の扱いがあとで変わっても、この PR を止めない印
+            $entry->{main} = 1 if $issue->{pr} != $pr && $f->{origin} eq 'existing';
+            push @entries, $entry;
             next;
         }
         # 一度 PR を止めた指摘は、審査役が次の審査で判定を変えても、人が直すまで止めたままにする
@@ -726,7 +751,8 @@ sub plan_review {
 
     # 済んだ審査で見つからなかった、この PR の直していない指摘を閉じる
     for my $issue (own_issues($state, $pr, @$issues)) {
-        next if $matched{ $issue->{number} } || $issue->{missing} || !$issue->{is_open} || passes($issue);
+        next if $matched{ $issue->{number} } || $issue->{missing} || !$issue->{is_open} || !blocks($issue);
+        next if $issue->{mark} && $issue->{pr} != $pr;
         add_op('PATCH', "issues/$issue->{number}", { state => 'closed', state_reason => 'completed' });
         comment_op($issue->{number},
             $issue->{mark}
@@ -742,11 +768,13 @@ sub plan_settle {
     my ($meta, $state, $issues) = @_;
     my (@entries, $blocking);
     for my $issue (own_issues($state, $meta->{pr}, @$issues)) {
-        my $f = $issue->{mark} // $issue->{recorded};
-        my $blocks = !passes($issue);
+        my $blocks = blocks($issue);
         $blocking = 1 if $blocks;
-        push @entries, entry($issue->{number}, { %$f, origin => $issue->{verdict} eq 'moved' ? 'existing' : $f->{origin} }, $blocks);
-        undo_void($issue) if $issue->{verdict} eq 'void' || $issue->{verdict} eq 'closed';
+        push @entries, entry_of($issue);
+        # 前からあった指摘の Issue は、直って閉じたものなら閉じたままにする。人でないアカウントの取り下げだけを元に戻す
+        undo_void($issue) if $blocks
+            ? $issue->{verdict} eq 'void' || $issue->{verdict} eq 'closed'
+            : $issue->{verdict} eq 'void' && !$issue->{completed} && !$issue->{recorded}{main};
     }
     my $same = ($state->{tree} // '') eq $meta->{tree} && ($state->{base} // '') eq $meta->{base};
     my $pass = !$blocking && !$meta->{halt} && $same;
@@ -769,7 +797,7 @@ sub cmd_plan {
     if ($outcome->{status} eq 'settle') { $plan = plan_settle($meta, $state, \@issues) }
     elsif ($outcome->{status} =~ /\A(?:remaining|recorded)\z/) { $plan = plan_review($meta, $outcome, $state, \@issues, \@people) }
     else {
-        my @entries = map { entry($_->{number}, $_->{mark} // $_->{recorded}, !passes($_)) } own_issues($state, $meta->{pr}, @issues);
+        my @entries = map { entry_of($_) } own_issues($state, $meta->{pr}, @issues);
         $plan = { status => $outcome->{status}, issues => \@entries, created => [] };
     }
     $plan->{ops} = \@OPS;

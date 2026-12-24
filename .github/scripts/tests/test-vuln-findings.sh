@@ -113,11 +113,11 @@ decide() {
         value '"$d->{action}:$d->{halt}:$d->{remaining_count}:$d->{incomplete_count}"'
 }
 
-# 使い方: plan <指摘の JSON の配列> [<head>] [<分かれ目>]   PR 7 の審査の結果から操作の一覧を作り、$WORK/plan に書く
+# 使い方: plan <指摘の JSON の配列> [<head>]   PR 7 の審査の結果から操作の一覧を作り、$WORK/plan に書く
 plan() {
     local tree="${2:-$C1}"
     issues_file
-    echo "{\"pr\":7,\"head\":\"$tree\",\"tree\":\"$tree\",\"base\":\"$C1\",\"base_tree\":\"${3:-$C1}\",\"halt\":\"\"}" >"$WORK/meta"
+    echo "{\"pr\":7,\"head\":\"$tree\",\"tree\":\"$tree\",\"base\":\"$C1\",\"halt\":\"\"}" >"$WORK/meta"
     echo "{\"status\":\"remaining\",\"findings\":$1}" >"$WORK/outcome"
     findings plan --meta="$WORK/meta" --outcome="$WORK/outcome" --state="$WORK/state" --issues="$WORK/issues" \
         --accounts="$WORK/accounts" --merged="$WORK/merged" --people="$WORK/people" --repo=o/r >"$WORK/plan"
@@ -251,12 +251,71 @@ if want matching; then
     plan "[$(found injection a.go:7 existing vuln-1)]"
     expect_eq "マージされていない別の PR の指摘とは結び付けない" "$(planned)" "recorded 0:0"
     echo 3 >"$WORK/merged"
+    plan "[$(found injection a.go:7 existing vuln-1)]"
+    expect_eq "マージ済みの PR が残した指摘は、前からあったものなら止めず、Issue を増やさない" "$(planned)" "recorded 1:0"
     plan "[$(found injection a.go:7 pr vuln-1)]"
-    expect_eq "マージ済みの PR が残した指摘は、分かれ目のコードにあれば止めず、Issue を増やさない" "$(planned)" "recorded 1:0"
-    printf 'package a\n' >a.go
-    commit
-    plan "[$(found injection a.go:7 pr vuln-1)]" "$C1" "$HEAD_SHA"
-    expect_eq "分かれ目のコードに無い指摘は、この PR の指摘として止める" "$(planned)" "remaining 0:1"
+    expect_eq "main にある指摘と同じ行でも、この PR が攻撃を届くようにしたなら止める" "$(planned)" "remaining 0:1"
+    finding 7 pr injection a.go:7
+    plan "[$(found injection a.go:7 pr vuln-1)]"
+    expect_eq "そのあとの審査では、この PR の Issue に結び付ける" "$(planned)" "remaining 2:1"
+    start
+    finding 3 pr injection a.go:7
+    store 'act(1, "label", "owner-user", "origin/existing")'
+    plan "[$(found injection a.go:7 pr vuln-1)]"
+    expect_eq "ほかの PR で「前からあった」に直した指摘でも、この PR が攻撃を届くようにしたなら止める" "$(planned)" "remaining 0:1"
+
+    start
+    finding 7 pr injection a.go:6
+    plan "[$(found injection a.go:8 pr none),$(found injection a.go:6 pr vuln-1)]"
+    expect_eq "同じ関数の、同じ種類の別の指摘を捨てない" "$(planned)" "remaining 1:1,0:1"
+    plan "[$(found injection a.go:8 pr none)]"
+    expect_eq "同じ関数の別の行の指摘は、番号が無ければ新しい指摘にする" "$(planned)" "remaining 0:1"
+    plan "[$(found injection a.go:6-7 pr none)]"
+    expect_eq "行が重なる指摘は、番号が無くても同じ指摘にする" "$(planned)" "remaining 1:1"
+    plan "[$(found xss a.go:8 pr vuln-1),$(found injection a.go:6 pr vuln-1)]"
+    expect_eq "種類の違う2つの指摘が同じ番号でも、どちらも残す" "$(planned)" "remaining 1:1,0:1"
+fi
+
+if want main_issue; then
+    entry='"number":1,"kind":"injection","place":"a.go:7","origin":"existing","blocking":0'
+    # 使い方: settle <状態に書いた1件の中身>   PR 7 の判定し直しを行い、$WORK/plan に書く
+    settle() {
+        issues_file
+        recorded="{\"status\":\"recorded\",\"change\":\"c1\",\"tree\":\"$C1\",\"base\":\"$C1\",\"issues\":[{$1}]}"
+        echo "$recorded" >"$WORK/state"
+        echo "{\"pr\":7,\"head\":\"$C1\",\"tree\":\"$C1\",\"base\":\"$C1\",\"halt\":\"\"}" >"$WORK/meta"
+        echo '{"status":"settle"}' >"$WORK/outcome"
+        findings plan --meta="$WORK/meta" --outcome="$WORK/outcome" --state="$WORK/state" --issues="$WORK/issues" \
+            --accounts="$WORK/accounts" --merged="$WORK/merged" --people="$WORK/people" --repo=o/r >"$WORK/plan"
+    }
+    # 使い方: still_passes <名前> <Issue を作った PR> <origin> <Issue を変える perl の文> <状態に書いた1件の中身>
+    still_passes() {
+        start
+        finding "$2" "$3" injection a.go:7
+        echo 3 >"$WORK/merged"
+        store "$4"
+        settle "$5"
+        expect_eq "$1なら、判定し直しても止めず、Issue を触らない" "$(planned) $(value 'scalar @{ $d->{ops} }' <"$WORK/plan")" "recorded 1:0 0"
+        expect_eq "$1なら、記録のある PR では何もしない" "$(decide "$recorded" false)" "none::0:0"
+    }
+    still_passes "マージ済みの PR の Issue が開いたまま" 3 pr '1' "$entry,\"main\":1"
+    still_passes "マージ済みの PR の Issue が直って閉じた" 3 pr 'act(1, "close", "keirekipro-ci[bot]", "COMPLETED")' "$entry,\"main\":1"
+    still_passes "この PR が見つけた前からの指摘が直って閉じた" 7 existing 'act(1, "close", "owner-user", "COMPLETED")' "$entry"
+    start
+    finding 7 existing injection a.go:7
+    store 'act(1, "close", "DogisRiki-bot", "NOT_PLANNED")'
+    settle "$entry"
+    expect_eq "前からあった指摘を Claude のアカウントが取り下げたら、止めずに開き直す" \
+        "$(planned) $(value '$d->{ops}[0]{payload}{state}' <"$WORK/plan")" "recorded 1:0 open"
+
+    start
+    finding 3 pr injection a.go:7
+    echo 3 >"$WORK/merged"
+    plan "[$(found injection a.go:7 existing vuln-1)]"
+    expect_eq "ほかの PR の Issue に結び付けた、前からあった指摘に印を付ける" "$(value '$d->{issues}[0]{main}' <"$WORK/plan")" "1"
+    echo "{\"status\":\"remaining\",\"issues\":[{$entry}]}" >"$WORK/state"
+    plan '[]'
+    expect_eq "この PR の審査で見つからなくても、ほかの PR の Issue を閉じない" "$(value 'scalar @{ $d->{ops} }' <"$WORK/plan")" "0"
 fi
 
 if want text; then
@@ -286,7 +345,7 @@ fi
 
 if want signature; then
     start
-    echo "{\"id\":\"AAAAA\",\"pr\":7,\"head\":\"$C1\",\"base\":\"$C1\",\"tree\":\"$C1\",\"base_tree\":\"$C1\",\"change\":\"c\",\"halt\":\"\",\"remaining_count\":0,\"incomplete_count\":0}" >"$WORK/meta"
+    echo "{\"id\":\"AAAAA\",\"pr\":7,\"head\":\"$C1\",\"base\":\"$C1\",\"tree\":\"$C1\",\"change\":\"c\",\"halt\":\"\",\"remaining_count\":0,\"incomplete_count\":0}" >"$WORK/meta"
     echo '{"status":"recorded","findings":[],"reasons":[],"reports":[{"part":1,"try":1,"report":"報告 -->"}]}' >"$WORK/outcome"
     echo '{"status":"recorded","ops":[],"created":[],"issues":[]}' >"$WORK/plan"
     content=$(findings finish --meta="$WORK/meta" --outcome="$WORK/outcome" --state="$WORK/state" --plan="$WORK/plan" --dir="$WORK" \

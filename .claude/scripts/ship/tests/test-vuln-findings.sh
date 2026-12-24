@@ -52,7 +52,7 @@ store() { perl "$FAKE" store "$1"; }
 save_state() {
     local d="$FAKE_DIR/save"
     mkdir -p "$d"
-    echo "{\"id\":\"AAAAA\",\"pr\":7,\"head\":\"$1\",\"base\":\"$1\",\"tree\":\"$1\",\"base_tree\":\"$1\",\"change\":\"c\",\"halt\":\"\",\"remaining_count\":0,\"incomplete_count\":0}" >"$d/meta"
+    echo "{\"id\":\"AAAAA\",\"pr\":7,\"head\":\"$1\",\"base\":\"$1\",\"tree\":\"$1\",\"change\":\"c\",\"halt\":\"\",\"remaining_count\":0,\"incomplete_count\":0}" >"$d/meta"
     echo "$3" >"$d/outcome"
     echo '{}' >"$d/state"
     echo "{\"status\":\"$2\",\"ops\":[{\"create\":0}],\"created\":[{\"title\":\"題名です\",\"origin\":\"pr\"}],\"issues\":[{\"create\":0,\"kind\":\"xss\",\"place\":\"a.go:4\",\"origin\":\"pr\",\"blocking\":1}]}" >"$d/plan"

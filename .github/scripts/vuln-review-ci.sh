@@ -384,7 +384,7 @@ write_meta() {
         my %m = @ARGV;
         $m{$_} += 0 for qw(parts remaining_count incomplete_count pr);
         print JSON::PP->new->utf8->canonical->encode(\%m);
-    ' id "$1" pr "$pr" head "$head" base "$base" tree "$tree" base_tree "$before_tree" change "$change" parts "$2" \
+    ' id "$1" pr "$pr" head "$head" base "$base" tree "$tree" change "$change" parts "$2" \
         remaining_count "$(state_field "$WORK/decision.json" remaining_count)" \
         incomplete_count "$(state_field "$WORK/decision.json" incomplete_count)" \
         halt "$(state_field "$WORK/decision.json" halt)" \

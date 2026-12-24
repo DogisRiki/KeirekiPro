@@ -46,7 +46,7 @@ start() {
     store "\$s->{prs}{7} = { state => 'open', number => 7, head => { sha => '$H', ref => 'feat/a', repo => { full_name => 'o/r' } },
         base => { repo => { full_name => 'o/r' } }, user => { login => 'someone' }, labels => [] };
         \$s->{checks}{'$H'} = [ { id => 9, status => 'completed', conclusion => 'failure', started_at => '$OLD', check_suite => { id => 42 } } ]"
-    echo "{\"id\":\"AAAAA\",\"pr\":7,\"head\":\"$H\",\"base\":\"$H\",\"tree\":\"$TREE\",\"base_tree\":\"$TREE\",\"change\":\"c\",\"halt\":\"\",\"remaining_count\":0,\"incomplete_count\":0,\"parts\":1}" >"$WORK/meta.json"
+    echo "{\"id\":\"AAAAA\",\"pr\":7,\"head\":\"$H\",\"base\":\"$H\",\"tree\":\"$TREE\",\"change\":\"c\",\"halt\":\"\",\"remaining_count\":0,\"incomplete_count\":0,\"parts\":1}" >"$WORK/meta.json"
     echo '{"status":"remaining","findings":[],"reasons":[],"reports":[]}' >"$WORK/outcome.json"
     echo '{}' >"$WORK/state.json"
     echo '{"status":"remaining","ops":[],"created":[],"issues":[{"number":1,"kind":"xss","place":"a.ts:1","origin":"pr","blocking":1}]}' >"$WORK/plan.json"
