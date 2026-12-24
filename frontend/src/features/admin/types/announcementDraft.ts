@@ -37,7 +37,7 @@ export type AnnouncementDraft = {
     subject: string;
     body: string;
     important: boolean;
-    /** お知らせの題名と本文と、表示を終える日(YYYY-MM-DD) */
+    /** お知らせの題名と本文と、表示を終える日時(ISO 8601) */
     noticeTitle: string;
     noticeBody: string;
     displayUntil: string | null;

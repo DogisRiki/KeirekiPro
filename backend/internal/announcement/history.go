@@ -109,7 +109,7 @@ type AnnouncementDetail struct {
 	// NoticeWithdrawnAt と NoticeWithdrawnBy は、お知らせを取り下げた日時と管理者である。取り下げていなければ nil である。
 	NoticeWithdrawnAt *time.Time
 	NoticeWithdrawnBy *AdminRef
-	// NoticeSkippedExpired は、送り始めたときに表示を終える日を過ぎていて、お知らせを出さなかったかどうかである。
+	// NoticeSkippedExpired は、送り始めたときに表示を終える日時を過ぎていて、お知らせを出さなかったかどうかである。
 	NoticeSkippedExpired bool
 	MailCounts           MailCounts
 	Progress             Progress
@@ -221,7 +221,8 @@ func (s *Service) GetAnnouncement(ctx context.Context, id uuid.UUID) (Announceme
 		y, m, day := row.NoticeDisplayUntil.Time.Date()
 		d.Notice = &NoticeInput{
 			Title: row.NoticeTitle.String, Body: row.NoticeBody.String,
-			DisplayUntil: time.Date(y, m, day, 0, 0, 0, 0, time.UTC),
+			DisplayUntil: time.Date(y, m, day, 0, 0, 0, 0, japanZone).
+				Add(time.Duration(row.NoticeDisplayUntilTime.Microseconds) * time.Microsecond),
 		}
 	}
 	return d, nil

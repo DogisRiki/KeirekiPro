@@ -17,7 +17,7 @@ import dayjs from "dayjs";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 
-import { Button, Checkbox, DatePicker, DateTimePicker, Loading, Select, TextField } from "@/components/ui";
+import { Button, Checkbox, DateTimePicker, Loading, Select, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
 import {
     AudienceSelector,
@@ -365,25 +365,15 @@ export const AnnouncementComposeContainer = () => {
                         sx={{ mb: 3 }}
                     />
                     <Box sx={{ maxWidth: 280 }}>
-                        <DatePicker
-                            label="掲載終了日"
-                            value={draft.displayUntil ? dayjs(draft.displayUntil) : null}
-                            onChange={(value) =>
-                                updateDraft({
-                                    displayUntil: value?.isValid() ? value.format("YYYY-MM-DD") : null,
-                                })
-                            }
-                            format="YYYY/MM/DD"
-                            slotProps={{
-                                textField: {
-                                    required: true,
-                                    error: hasError("notice.displayUntil"),
-                                    helperText: fieldError("notice.displayUntil") || undefined,
-                                },
-                            }}
+                        <DateTimePicker
+                            label="掲載終了日時"
+                            required
+                            value={draft.displayUntil}
+                            onChange={(displayUntil) => updateDraft({ displayUntil })}
+                            error={hasError("notice.displayUntil")}
+                            helperText={fieldError("notice.displayUntil") || undefined}
                         />
                     </Box>
-                    <Note>※この日の23:59まで掲載されます。</Note>
                 </Section>
             )}
 

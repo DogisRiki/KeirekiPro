@@ -53,10 +53,14 @@ func (s *Service) Create(ctx context.Context, adminID uuid.UUID, in Input) (uuid
 		params.Important = pgtype.Bool{Bool: in.Mail.Important, Valid: true}
 	}
 	if in.Channel != ChannelMail || in.NotifyUndeliverable {
-		y, m, d := in.Notice.DisplayUntil.Date()
+		until := in.Notice.DisplayUntil.In(japanZone)
+		y, m, d := until.Date()
 		params.NoticeTitle = pgtype.Text{String: in.Notice.Title, Valid: true}
 		params.NoticeBody = pgtype.Text{String: in.Notice.Body, Valid: true}
 		params.NoticeDisplayUntil = pgtype.Date{Time: time.Date(y, m, d, 0, 0, 0, 0, time.UTC), Valid: true}
+		params.NoticeDisplayUntilTime = pgtype.Time{
+			Microseconds: (time.Duration(until.Hour())*time.Hour + time.Duration(until.Minute())*time.Minute).Microseconds(), Valid: true,
+		}
 	}
 
 	err := pgx.BeginFunc(ctx, s.deps.Pool, func(tx pgx.Tx) error {
@@ -113,7 +117,7 @@ func (s *Service) Cancel(ctx context.Context, adminID, id uuid.UUID) error {
 
 // WithdrawNotice は、送り始めた送信 id のお知らせを、管理者 adminID が取り下げた状態にする。
 // 送信が無いときは 404、お知らせを持たないとき、送り始めていないとき、取り下げたあとと、
-// 表示を終える日を過ぎていてお知らせを出さなかったときは 409 の *Error を返す。
+// 表示を終える日時を過ぎていてお知らせを出さなかったときは 409 の *Error を返す。
 func (s *Service) WithdrawNotice(ctx context.Context, adminID, id uuid.UUID) error {
 	q := sqlcgen.New(s.deps.Pool)
 	n, err := q.WithdrawAnnouncementNotice(ctx, sqlcgen.WithdrawAnnouncementNoticeParams{

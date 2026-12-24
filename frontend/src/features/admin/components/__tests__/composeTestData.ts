@@ -89,7 +89,7 @@ export const cancelledAnnouncement: AnnouncementDetail = {
         withdrawnSelectedCount: 2,
     },
     mail: { subject: "予約の件名", body: "予約の本文", important: true },
-    notice: { title: "予約のタイトル", body: "予約のお知らせ本文", displayUntil: "2027-06-30" },
+    notice: { title: "予約のタイトル", body: "予約のお知らせ本文", displayUntil: "2027-06-30T11:15:00+09:00" },
     notifyUndeliverable: true,
     status: "cancelled",
     scheduledAt: "2027-01-10T09:00:00+09:00",

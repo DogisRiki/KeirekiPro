@@ -12,14 +12,14 @@ import (
 )
 
 // noticeYear は、お知らせのテストが今日とする日の年である。nextNoticeWindow が下位テストごとに1年ずつ進めるので、
-// 前の下位テストとほかのテストのお知らせは、表示を終える日を過ぎて、下位テストの結果に混ざらない。
+// 前の下位テストとほかのテストのお知らせは、表示を終える日時を過ぎて、下位テストの結果に混ざらない。
 var noticeYear = 2030
 
 type noticeWindow struct {
 	// Today は、今日の日本時間の 8:00 である。お知らせを読む Service の今の時刻にする。
 	// 協定世界時ではまだ前の日なので、今日の日付を日本時間で決めていることも確かめられる。
 	Today time.Time
-	// Until は、今日より後の、表示を終える日である。
+	// Until は、今日より後の、表示を終える日時である。
 	Until time.Time
 }
 
@@ -27,13 +27,8 @@ func nextNoticeWindow() noticeWindow {
 	noticeYear++
 	return noticeWindow{
 		Today: time.Date(noticeYear, 6, 15, 8, 0, 0, 0, japanZone),
-		Until: time.Date(noticeYear, 6, 30, 0, 0, 0, 0, time.UTC),
+		Until: time.Date(noticeYear, 6, 30, 23, 59, 0, 0, japanZone),
 	}
-}
-
-// day は、今日から days 日あとの日付を、表示を終える日の形で返す。
-func (w noticeWindow) day(days int) time.Time {
-	return time.Date(w.Today.Year(), w.Today.Month(), w.Today.Day()+days, 0, 0, 0, 0, time.UTC)
 }
 
 func (w noticeWindow) service() *Service {
@@ -278,13 +273,13 @@ func TestNotice(t *testing.T) {
 		}
 	})
 
-	t.Run("表示を終える日を過ぎたものと取り下げたものを一覧と数とログインしていない人のお知らせから外す", func(t *testing.T) {
+	t.Run("表示を終える日時になったものと取り下げたものを一覧と数とログインしていない人のお知らせから外す", func(t *testing.T) {
 		w := nextNoticeWindow()
 		s := w.service()
 		u := makeUser(t, userSpec{})
 		live := startNotice(t, noticeInput(ChannelNotice, w.Until), 1)
-		lastDay := startNotice(t, noticeInput(ChannelNotice, w.day(0)), 2)
-		startNotice(t, noticeInput(ChannelNotice, w.day(-1)), 3)
+		sameDay := startNotice(t, noticeInput(ChannelNotice, w.Today.Add(time.Minute)), 2)
+		startNotice(t, noticeInput(ChannelNotice, w.Today), 3)
 		withdrawn := startNotice(t, noticeInput(ChannelNotice, w.Until), 4)
 		if err := composeService().WithdrawNotice(t.Context(), dispatchAdmin(t), withdrawn); err != nil {
 			t.Fatalf("WithdrawNotice: %v", err)
@@ -294,7 +289,7 @@ func TestNotice(t *testing.T) {
 			t.Fatalf("notice_skipped_expired を真にできません: %v", err)
 		}
 
-		want := []uuid.UUID{lastDay, live}
+		want := []uuid.UUID{sameDay, live}
 		if p := listNotices(t, s, u, 0, 20); !slices.Equal(summaryIDs(p.Items), want) || p.Total != 2 {
 			t.Errorf("一覧 = %v(全体 %d 件), want %v(全体 2 件)", summaryIDs(p.Items), p.Total, want)
 		}
@@ -431,7 +426,7 @@ func TestNotice(t *testing.T) {
 		}
 	})
 
-	t.Run("自分宛てでないお知らせと、取り下げたお知らせと、表示を終える日を過ぎたお知らせの中身は、見つからない誤りを返す", func(t *testing.T) {
+	t.Run("自分宛てでないお知らせと、取り下げたお知らせと、表示を終える日時になったお知らせの中身は、見つからない誤りを返す", func(t *testing.T) {
 		w := nextNoticeWindow()
 		s := w.service()
 		u, other := makeUser(t, userSpec{}), makeUser(t, userSpec{})
@@ -440,7 +435,7 @@ func TestNotice(t *testing.T) {
 		if err := composeService().WithdrawNotice(t.Context(), dispatchAdmin(t), withdrawn); err != nil {
 			t.Fatalf("WithdrawNotice: %v", err)
 		}
-		expired := startNotice(t, noticeInput(ChannelNotice, w.day(-1), u), 3)
+		expired := startNotice(t, noticeInput(ChannelNotice, w.Today, u), 3)
 		scheduled := scheduledNotice(t, w.Until)
 
 		for _, tc := range []struct {
@@ -449,7 +444,7 @@ func TestNotice(t *testing.T) {
 		}{
 			{"自分宛てでない", othersOnly},
 			{"取り下げた", withdrawn},
-			{"表示を終える日を過ぎた", expired},
+			{"表示を終える日時になった", expired},
 			{"送り始めていない", scheduled},
 			{"無い", uuid.New()},
 		} {

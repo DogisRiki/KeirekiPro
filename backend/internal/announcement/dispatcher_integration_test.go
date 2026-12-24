@@ -197,7 +197,7 @@ func TestDispatcher_Start(t *testing.T) {
 		startDispatcher(t, at)
 		row := getAnnouncement(t, id)
 		if row.Status != string(StatusSending) || !jstTime(row.StartedAt).Equal(scheduledAt) || row.NoticeSkippedExpired {
-			t.Errorf("予約の日時の状態 = %s 送り始めた日時 %v 表示を終える日を過ぎた %v, want sending と %v と偽",
+			t.Errorf("予約の日時の状態 = %s 送り始めた日時 %v 表示を終える日時を過ぎた %v, want sending と %v と偽",
 				row.Status, jstTime(row.StartedAt), row.NoticeSkippedExpired, scheduledAt)
 		}
 		if got, want := len(recipientRows(t, id)), countUsers(t, "TRUE"); got != want {
@@ -208,19 +208,19 @@ func TestDispatcher_Start(t *testing.T) {
 		}
 	})
 
-	t.Run("送り始めに表示を終える日を過ぎていたら notice_skipped_expired が真になり、お知らせの宛先を作らない", func(t *testing.T) {
+	t.Run("送り始めに表示を終える日時になっていたら notice_skipped_expired が真になり、お知らせの宛先を作らない", func(t *testing.T) {
 		u := makeUser(t, userSpec{Username: "表示の期限の利用者"})
 		selected := func(channel Channel, until time.Time) uuid.UUID {
 			in := selectedInput(channel, u)
 			in.Notice.DisplayUntil = until
 			return createAnnouncement(t, in)
 		}
-		// 予約の日は12月2日、送り始めは12月4日の日本時間 0:00 である。
-		expiredBoth := selected(ChannelBoth, time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC))
-		expiredNotice := selected(ChannelNotice, time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC))
-		lastDay := selected(ChannelBoth, time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC))
+		startAt := time.Date(2026, 12, 4, 11, 15, 0, 0, japanZone)
+		expiredBoth := selected(ChannelBoth, startAt)
+		expiredNotice := selected(ChannelNotice, startAt)
+		notExpired := selected(ChannelBoth, startAt.Add(time.Minute))
 
-		d, _ := dispatcherAt(t, time.Date(2026, 12, 4, 0, 0, 0, 0, japanZone))
+		d, _ := dispatcherAt(t, startAt)
 		startDispatcher(t, d)
 
 		for _, c := range []struct {
@@ -231,9 +231,9 @@ func TestDispatcher_Start(t *testing.T) {
 			mailStatus   string
 			noticeTarget bool
 		}{
-			{"前の日に表示を終えた両方の送信", expiredBoth, StatusSending, true, string(MailQueued), false},
-			{"前の日に表示を終えたお知らせだけの送信", expiredNotice, StatusSent, true, "", false},
-			{"今日に表示を終える両方の送信", lastDay, StatusSending, false, string(MailQueued), true},
+			{"送り始めちょうどに表示を終える両方の送信", expiredBoth, StatusSending, true, string(MailQueued), false},
+			{"送り始めちょうどに表示を終えるお知らせだけの送信", expiredNotice, StatusSent, true, "", false},
+			{"送り始めの1分後に表示を終える両方の送信", notExpired, StatusSending, false, string(MailQueued), true},
 		} {
 			row := getAnnouncement(t, c.id)
 			if row.Status != string(c.status) || row.NoticeSkippedExpired != c.skipped {

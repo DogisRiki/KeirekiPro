@@ -517,12 +517,12 @@ type AnnouncementDetail struct {
 		Unknown   int `json:"unknown"`
 	} `json:"mailCounts"`
 	Notice *struct {
-		Body         string             `json:"body"`
-		DisplayUntil openapi_types.Date `json:"displayUntil"`
-		Title        string             `json:"title"`
+		Body         string    `json:"body"`
+		DisplayUntil time.Time `json:"displayUntil"`
+		Title        string    `json:"title"`
 	} `json:"notice"`
 
-	// NoticeSkippedExpired 送り始めたときに表示を終える日を過ぎていて、お知らせを出さなかったかどうか。
+	// NoticeSkippedExpired 送り始めたときに表示を終える日時を過ぎていて、お知らせを出さなかったかどうか。
 	NoticeSkippedExpired bool               `json:"noticeSkippedExpired"`
 	NoticeWithdrawnAt    *time.Time         `json:"noticeWithdrawnAt"`
 	NoticeWithdrawnBy    *AnnouncementAdmin `json:"noticeWithdrawnBy"`
@@ -555,7 +555,7 @@ type AnnouncementInput struct {
 	// Mail メールの件名と本文と、重要な連絡かどうか。件名は1〜100文字、本文は1〜10000文字。
 	Mail *AnnouncementMailInput `json:"mail,omitempty"`
 
-	// Notice お知らせの題名と本文と、表示を終える日。題名は1〜100文字、本文は1〜10000文字。表示を終える日は送る日より後の日。
+	// Notice お知らせの題名と本文と、表示を終える日時。題名は1〜100文字、本文は1〜10000文字。表示を終える日時は、送る日時より後の、秒が0の日時。
 	Notice              *AnnouncementNoticeInput `json:"notice,omitempty"`
 	NotifyUndeliverable *bool                    `json:"notifyUndeliverable,omitempty"`
 
@@ -585,11 +585,11 @@ type AnnouncementMailStatus string
 // `suppressed` は届かないと分かっているメールアドレス、`opted_out` は受信を止めている。
 type AnnouncementNotSentReason string
 
-// AnnouncementNoticeInput お知らせの題名と本文と、表示を終える日。題名は1〜100文字、本文は1〜10000文字。表示を終える日は送る日より後の日。
+// AnnouncementNoticeInput お知らせの題名と本文と、表示を終える日時。題名は1〜100文字、本文は1〜10000文字。表示を終える日時は、送る日時より後の、秒が0の日時。
 type AnnouncementNoticeInput struct {
-	Body         string              `json:"body"`
-	DisplayUntil *openapi_types.Date `json:"displayUntil,omitempty"`
-	Title        string              `json:"title"`
+	Body         string     `json:"body"`
+	DisplayUntil *time.Time `json:"displayUntil,omitempty"`
+	Title        string     `json:"title"`
 }
 
 // AnnouncementPreviewRequest 送る前の人数と宛先の見本の要求。送信の入力に、宛先の見本を絞る `recipientQuery` を足した形。
@@ -604,7 +604,7 @@ type AnnouncementPreviewRequest struct {
 	// Mail メールの件名と本文と、重要な連絡かどうか。件名は1〜100文字、本文は1〜10000文字。
 	Mail *AnnouncementMailInput `json:"mail,omitempty"`
 
-	// Notice お知らせの題名と本文と、表示を終える日。題名は1〜100文字、本文は1〜10000文字。表示を終える日は送る日より後の日。
+	// Notice お知らせの題名と本文と、表示を終える日時。題名は1〜100文字、本文は1〜10000文字。表示を終える日時は、送る日時より後の、秒が0の日時。
 	Notice              *AnnouncementNoticeInput `json:"notice,omitempty"`
 	NotifyUndeliverable *bool                    `json:"notifyUndeliverable,omitempty"`
 
@@ -670,7 +670,7 @@ type AnnouncementRenderRequest struct {
 	// Mail メールの件名と本文と、重要な連絡かどうか。件名は1〜100文字、本文は1〜10000文字。
 	Mail *AnnouncementMailInput `json:"mail,omitempty"`
 
-	// Notice お知らせの題名と本文と、表示を終える日。題名は1〜100文字、本文は1〜10000文字。表示を終える日は送る日より後の日。
+	// Notice お知らせの題名と本文と、表示を終える日時。題名は1〜100文字、本文は1〜10000文字。表示を終える日時は、送る日時より後の、秒が0の日時。
 	Notice              *AnnouncementNoticeInput `json:"notice,omitempty"`
 	NotifyUndeliverable *bool                    `json:"notifyUndeliverable,omitempty"`
 

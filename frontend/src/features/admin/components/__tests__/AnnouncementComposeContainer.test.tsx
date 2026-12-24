@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Link, Route, Routes, useLocation, useNavigate } from "react-router";
 import { vi } from "vitest";
 
@@ -130,7 +130,7 @@ describe("AnnouncementComposeContainer", () => {
         expect(useAnnouncementDraftStore.getState().draft.purpose).toBe("SERVICE_END");
     });
 
-    it("お知らせを含むとタイトルと本文と掲載終了日の欄を出す", async () => {
+    it("お知らせを含むとタイトルと本文と掲載終了日時の欄を出す", async () => {
         const { user } = renderCompose();
 
         await user.click(await screen.findByRole("radio", { name: "お知らせのみ" }));
@@ -138,12 +138,12 @@ describe("AnnouncementComposeContainer", () => {
         const notice = section("お知らせ");
         expect(within(notice).getByRole("textbox", { name: "タイトル" })).toBeInTheDocument();
         expect(within(notice).getByRole("textbox", { name: "本文" })).toBeInTheDocument();
-        expect(within(notice).getByRole("group", { name: "掲載終了日" })).toBeInTheDocument();
-        expect(within(notice).getByText("※この日の23:59まで掲載されます。")).toBeInTheDocument();
+        expect(within(notice).getByRole("group", { name: "掲載終了日時" })).toBeInTheDocument();
+        expect(within(notice).queryByText(/23:59まで掲載/)).not.toBeInTheDocument();
         expect(within(notice).getByText(/差し込み項目:/)).toBeInTheDocument();
 
         await user.click(screen.getByRole("radio", { name: "メールとお知らせ" }));
-        expect(within(section("お知らせ")).getByRole("group", { name: "掲載終了日" })).toBeInTheDocument();
+        expect(within(section("お知らせ")).getByRole("group", { name: "掲載終了日時" })).toBeInTheDocument();
         expect(
             within(section("お知らせ")).getByText(
                 "配信方法が「メールとお知らせ」の場合、編集しない限り、メールと同じ件名・本文が入ります。",
@@ -159,31 +159,35 @@ describe("AnnouncementComposeContainer", () => {
         const filled = section("お知らせ");
         expect(within(filled).getByText("タイトルは入力必須です。")).toBeInTheDocument();
         expect(within(filled).getByText("本文は入力必須です。")).toBeInTheDocument();
-        expect(within(filled).getByText("掲載終了日は入力必須です。")).toBeInTheDocument();
+        expect(within(filled).getByText("掲載終了日時は入力必須です。")).toBeInTheDocument();
         expect(confirmRequests()).toEqual([]);
     });
 
-    it("掲載終了日は配信日より後の日を求め、入れた欄をお知らせとして送る", async () => {
+    it("掲載終了日時は配信日時より後の日時を求め、入れた欄をお知らせとして送る", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2027-03-30T01:00:00Z") });
         try {
-            // 配信日は日本時間の 2027-03-30 なので、同じ日は受け付けない
+            // 今すぐ配信なので、配信日時は日本時間の 2027-03-30 10:00 である
             presetDraft({
                 ...mailDraft,
                 channel: "notice",
                 noticeTitle: "題名",
                 noticeBody: "お知らせの本文",
-                displayUntil: "2027-03-30",
+                displayUntil: "2027-03-30T10:00:00+09:00",
             });
             const { user } = renderCompose();
 
-            expect(await screen.findByRole("group", { name: "掲載終了日" })).toHaveTextContent("2027/03/30");
+            expect(await screen.findByRole("group", { name: "掲載終了日時" })).toHaveTextContent("2027/03/30 10:00");
             await clickConfirm(user);
-            expect(screen.getByText("掲載終了日は配信日より後の日付を指定してください。")).toBeInTheDocument();
+            expect(screen.getByText("掲載終了日時は配信日時より後の日時を指定してください。")).toBeInTheDocument();
             expect(confirmRequests()).toEqual([]);
 
-            await user.click(screen.getByRole("group", { name: "掲載終了日" }));
-            await user.click(await screen.findByRole("gridcell", { name: "31" }));
-            await waitFor(() => expect(useAnnouncementDraftStore.getState().draft.displayUntil).toBe("2027-03-31"));
+            await user.click(screen.getByRole("group", { name: "掲載終了日時" }));
+            await user.click(await screen.findByRole("gridcell", { name: "30" }));
+            fireEvent.click(await screen.findByRole("option", { name: "11 hours" }));
+            fireEvent.click(await screen.findByRole("option", { name: "15 minutes" }));
+            await waitFor(() =>
+                expect(useAnnouncementDraftStore.getState().draft.displayUntil).toBe("2027-03-30T11:15:00+09:00"),
+            );
             await clickConfirm(user);
 
             expect(await screen.findByText("確認する画面")).toBeInTheDocument();
@@ -191,7 +195,7 @@ describe("AnnouncementComposeContainer", () => {
                 channel: "notice",
                 purpose: "SERVICE_END",
                 audience: { type: "all" },
-                notice: { title: "題名", body: "お知らせの本文", displayUntil: "2027-03-31" },
+                notice: { title: "題名", body: "お知らせの本文", displayUntil: "2027-03-30T11:15:00+09:00" },
                 notifyUndeliverable: false,
             });
         } finally {
@@ -445,7 +449,7 @@ describe("AnnouncementComposeContainer", () => {
         ).not.toBeInTheDocument();
     });
 
-    it("from で開くと文と掲載終了日と重要なお知らせを入れ、配信方法と配信対象とチェックを選ばず、同じ配信対象を選ぶと利用者か条件を入れ、退会した利用者を外して知らせる", async () => {
+    it("from で開くと文と掲載終了日時と重要なお知らせを入れ、配信方法と配信対象とチェックを選ばず、同じ配信対象を選ぶと利用者か条件を入れ、退会した利用者を外して知らせる", async () => {
         vi.mocked(protectedFetch).mockImplementation(
             createComposeResponder({
                 undeliverable: async () => createApiResponse({ ...previewResponse, mailUndeliverable: 5 }),
@@ -464,7 +468,7 @@ describe("AnnouncementComposeContainer", () => {
         expect(screen.getByRole("checkbox", { name: "重要なお知らせとして配信する" })).toBeChecked();
         expect(screen.getByRole("textbox", { name: "タイトル" })).toHaveValue("予約のタイトル");
         expect(within(section("お知らせ")).getByRole("textbox", { name: "本文" })).toHaveValue("予約のお知らせ本文");
-        expect(screen.getByRole("group", { name: "掲載終了日" })).toHaveTextContent("2027/06/30");
+        expect(screen.getByRole("group", { name: "掲載終了日時" })).toHaveTextContent("2027/06/30 11:15");
         expect(screen.getByRole("combobox", { name: "種別" })).toHaveTextContent("サービス終了のお知らせ");
         for (const label of [
             "メールのみ",

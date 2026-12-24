@@ -66,7 +66,7 @@ describe("PlaceholderHint", () => {
             noticeBody: "{{会社}} {{部署}}",
             noticeTitleTouched: true,
             noticeBodyTouched: true,
-            displayUntil: "2099-12-31",
+            displayUntil: "2099-12-31T11:15:00+09:00",
         });
         const { user } = renderWithProviders(
             <Routes>
