@@ -290,6 +290,55 @@ if want matching; then
     expect_eq "種類の違う2つの指摘が同じ番号でも、どちらも残す" "$(planned)" "remaining 1:1,0:1"
 fi
 
+if want moved_file; then
+    # 使い方: known_list   PR 7 の審査役に渡す一覧を出す。コードは HEAD_SHA とする
+    known_list() {
+        issues_file
+        findings known --issues="$WORK/issues" --accounts="$WORK/accounts" --merged="$WORK/merged" --pr=7 --head="$HEAD_SHA" --tree="$HEAD_SHA"
+    }
+    git mv a.go moved.go
+    commit
+    renamed=$HEAD_SHA
+
+    start
+    finding 3 existing injection a.go:7
+    expect_eq "名前を変えたファイルの指摘も、審査役に渡す" "$(known_list | grep -c -e '^## vuln-1$' -e '^- 今のコード: ')" "2"
+    plan "[$(found injection moved.go:7 existing vuln-1)]" "$renamed"
+    expect_eq "名前を変えただけの、前からの脆弱性の Issue を増やさない" "$(planned)" "recorded 1:0"
+    plan "[$(found injection moved.go:7 existing none)]" "$renamed"
+    expect_eq "審査役が番号を書き落としても、移したコードが同じなら Issue を増やさない" "$(planned)" "recorded 1:0"
+    plan "[$(found injection moved.go:11 existing none)]" "$renamed"
+    expect_eq "移した先の別の関数の指摘は、番号が無ければ新しい Issue にする" "$(planned)" "recorded 0:0"
+    plan "[$(found xss moved.go:7 existing vuln-1)]" "$renamed"
+    expect_eq "移した先でも、種類が違えば新しい Issue にする" "$(planned)" "recorded 0:0"
+    plan "[$(found injection moved.go:7 pr vuln-1)]" "$renamed"
+    expect_eq "移した先で、この PR が攻撃を届くようにしたなら止める" "$(planned)" "remaining 0:1"
+
+    start
+    finding 7 pr injection a.go:7
+    plan "[$(found injection moved.go:7 pr vuln-1)]" "$renamed"
+    expect_eq "この PR の指摘は、名前を変えても同じ Issue で止め続ける" "$(planned)" "remaining 1:1"
+    expect_eq "移した先の場所を Issue に書く" \
+        "$(value 'join ",", map { $_->{payload}{title} // "" } grep { $_->{method} eq "PATCH" } @{ $d->{ops} }' <"$WORK/plan" | grep -c 'moved.go:7')" "1"
+    store 'act(1, "close", "owner-user", "NOT_PLANNED")'
+    plan "[$(found injection moved.go:7 pr vuln-1)]" "$renamed"
+    expect_eq "取り下げた指摘は、名前を変えれば通さない" "$(planned)" "remaining 0:1"
+
+    git show "$C1:a.go" >a.go
+    commit
+    start
+    finding 3 existing injection a.go:7
+    plan "[$(found injection moved.go:7 existing vuln-1)]" "$HEAD_SHA"
+    expect_eq "元の場所にコードが残っていれば、別のファイルの指摘は新しい Issue にする" "$(planned)" "recorded 0:0"
+    sed -i '6,8d' a.go
+    commit
+    plan "[$(found injection moved.go:7 existing vuln-1)]" "$HEAD_SHA"
+    expect_eq "関数だけを別のファイルに移したときも、Issue を増やさない" "$(planned)" "recorded 1:0"
+    git rm -q moved.go
+    git checkout -q "$C1" -- a.go
+    commit
+fi
+
 if want main_issue; then
     entry='"number":1,"kind":"injection","place":"a.go:7","origin":"existing","blocking":0'
     # 使い方: settle <状態に書いた1件の中身>   PR 7 の判定し直しを行い、$WORK/plan に書く

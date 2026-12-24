@@ -83,6 +83,7 @@ jobs:
         run: bash .github/scripts/vuln-review-ci.sh prepare "$PR_NUMBER" "$HEAD_SHA"
 
       - name: Install Claude Code CLI
+        id: install
         if: steps.prepare.outputs.action == 'review'
         uses: $/.github/actions/verified-claude
         with:
@@ -90,16 +91,16 @@ jobs:
 
       # Claude に渡す秘密の値は、Claude の鍵だけにする
       - name: Review with Claude
-        id: run
         if: steps.prepare.outputs.action == 'review'
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: bash .github/scripts/vuln-review-ci.sh run
 
+      # ここからは、CLI を入れる手順か審査が失敗しても動かし、審査できなかった理由を非公開のリポジトリに書く。
       # 書くためのトークンは、Claude を動かしたあとに作る。非公開のリポジトリに書くものと、PR にコメントを書くものに分ける
       - name: Create findings token
         id: findings_token
-        if: steps.prepare.outputs.action == 'settle' || steps.run.outcome == 'success'
+        if: ${{ !cancelled() && (steps.prepare.outputs.action == 'settle' || steps.prepare.outputs.action == 'review') }}
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.CI_APP_CLIENT_ID }}
@@ -111,7 +112,7 @@ jobs:
 
       - name: Create comment token
         id: comment_token
-        if: steps.prepare.outputs.action == 'settle' || steps.run.outcome == 'success'
+        if: ${{ !cancelled() && (steps.prepare.outputs.action == 'settle' || steps.prepare.outputs.action == 'review') }}
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.CI_APP_CLIENT_ID }}
@@ -119,10 +120,11 @@ jobs:
           permission-pull-requests: write
 
       - name: Publish result
-        if: steps.prepare.outputs.action == 'settle' || steps.run.outcome == 'success'
+        if: ${{ !cancelled() && (steps.prepare.outputs.action == 'settle' || steps.prepare.outputs.action == 'review') }}
         env:
           GH_TOKEN: ${{ steps.comment_token.outputs.token }}
           FINDINGS_TOKEN: ${{ steps.findings_token.outputs.token }}
+          CLAUDE_INSTALL: ${{ steps.install.outcome }}
           FINDINGS_REPO: ${{ github.repository_owner }}/KeirekiPro-vuln-findings
           STATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
           PR_NUMBER: ${{ inputs.pr }}

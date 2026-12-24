@@ -588,8 +588,11 @@ sub cmd_known {
         next if $issue->{verdict} eq 'closed';
         next if $issue->{pr} != $pr && $issue->{verdict} !~ /\A(?:dismissed|moved)\z/ && !in_main($issue);
         my ($path) = parse_place($mark->{place}) or next;
-        next unless defined blob(option('tree'), $path);
-        print "## vuln-$issue->{number}\n\n- 種類: $mark->{kind}\n- 場所: $mark->{place}\n\n$issue->{description}\n\n";
+        my $gone = !defined blob(option('tree'), $path);
+        next if $gone && (!$issue->{is_open} || $issue->{verdict} eq 'moved');
+        print "## vuln-$issue->{number}\n\n- 種類: $mark->{kind}\n- 場所: $mark->{place}\n";
+        print "- 今のコード: このファイルは、今のコードに無い\n" if $gone;
+        print "\n$issue->{description}\n\n";
         $n++;
     }
     print "すでに知られている指摘はありません。\n" unless $n;
@@ -709,6 +712,21 @@ sub same_lines {
     return same_block($f, $anchor) && $f->{anchor}{from} <= $anchor->{to} && $anchor->{from} <= $f->{anchor}{to};
 }
 
+# 使い方: carried_over(<指摘>, <Issue>, <審査役がこの Issue の番号を書いたか>)
+#   Issue のコードが元の場所から無くなり、指摘が、それを別のファイルに移した先の同じ脆弱性なら真を返す。
+#   ファイルが残っているときは、審査役の番号だけでは結び付けない。写しを足した PR の穴を、元の穴と取り違えないためである
+sub carried_over {
+    my ($f, $issue, $named) = @_;
+    my $mark = $issue->{mark};
+    return 0 unless $issue->{is_open} && $issue->{verdict} ne 'moved' && $mark->{kind} eq $f->{kind};
+    my ($from) = parse_place($mark->{place});
+    my ($to)   = parse_place($f->{place});
+    return 0 unless defined $from && defined $to && $from ne $to && !anchor_holds($f->{tree}, $mark->{anchor});
+    return 1 if $named && !defined blob($f->{tree}, $from);
+    return 0 unless ref $mark->{anchor} eq 'HASH';
+    return same_lines($f, { %{ $mark->{anchor} }, path => $to });
+}
+
 # 使い方: find_issue(<指摘>, <Issue の配列>)   指摘と同じ脆弱性の Issue を返す
 #   main に残っている指摘とは、審査役が「前からあった」と判定したときだけ結び付ける。
 #   前からあった行の脆弱性でも、PR が攻撃を届くようにすれば、PR が作ったものになるためである。
@@ -723,7 +741,9 @@ sub find_issue {
         my $number = $1;
         for my $issue (grep { $_->{number} == $number && $_->{verdict} ne 'closed' } @usable) {
             my ($issue_path) = parse_place($issue->{mark}{place});
-            next unless defined $path && defined $issue_path && $path eq $issue_path;
+            next unless defined $path && defined $issue_path;
+            return $issue if carried_over($f, $issue, 1);
+            next unless $path eq $issue_path;
             # 取り下げと「前からあった」への直しで通すのは、種類とコードが、操作したときと同じ指摘だけにする
             next if $issue->{verdict} =~ /\A(?:dismissed|moved)\z/
                 && !($issue->{mark}{kind} eq $f->{kind} && (!ref $issue->{mark}{anchor} || same_block($f, $issue->{mark}{anchor})));
@@ -733,7 +753,8 @@ sub find_issue {
     # 審査役が番号を書き落としたときの備え。別の脆弱性を通さないように、直していない Issue だけを相手にする
     for my $issue (@usable) {
         next unless $issue->{is_open} && $issue->{verdict} ne 'moved' && $issue->{mark}{kind} eq $f->{kind};
-        return $issue if defined $path ? same_lines($f, $issue->{mark}{anchor}) : $issue->{mark}{place} eq $f->{place};
+        return $issue if defined $path ? same_lines($f, $issue->{mark}{anchor}) || carried_over($f, $issue, 0)
+            : $issue->{mark}{place} eq $f->{place};
     }
     return undef;
 }

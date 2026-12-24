@@ -28,7 +28,7 @@ export LC_ALL=C
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE AGAIN GH_TOKEN FINDINGS_TOKEN CLAUDE_CODE_OAUTH_TOKEN HAS_KEYS HEAD_REPO BASE_REPO HEAD_REF LABELS
 NAMESPACE=keirekipro-vuln-review
 PR=7
-export STATE_KEY=test-key VULN_STATE_WAIT=0
+export STATE_KEY=test-key VULN_STATE_WAIT=0 CLAUDE_INSTALL=success
 
 mkdir -p "$WORK/bin"
 printf '#!/usr/bin/env bash\nexec perl "%s" "$@"\n' "$TESTS_DIR/fake-findings-gh.pl" >"$WORK/bin/gh"
@@ -255,6 +255,9 @@ if want allow; then
     allow_case "秘密の値が無ければ審査しない(Dependabot の PR)" false false o/r dependabot/npm/x '[]'
     allow_case "秘密の値の欄が空なら審査しない" false '' o/r feat/a '[]'
     if grep -q '::error::' "$WORK/stdout" "$WORK/stderr"; then ng "審査しないことを失敗の文で出さない"; else ok "審査しないことを失敗の文で出さない"; fi
+    skipped_log=$(cat "$WORK/stdout" "$WORK/stderr")
+    allow_case "審査する PR" true true o/r feat/a '[]'
+    expect_eq "ログの文は、審査するかによらず同じ" "$skipped_log" "$(cat "$WORK/stdout" "$WORK/stderr")"
     HAS_KEYS=true HEAD_REPO=o/r BASE_REPO=o/r HEAD_REF=feat/a LABELS='not json' ci allow
     expect_eq "ラベルの一覧の形が違えば失敗で終わる" "$RC" "1"
     HAS_KEYS=true HEAD_REPO=o/r HEAD_REF=feat/a LABELS='[]' ci allow
@@ -301,7 +304,7 @@ if want recorded; then
         ng "材料のフォルダに差分と写しと知られている指摘の一覧を書く"
     fi
     if [ -e "$m/after/backend/.claude/notes.md" ]; then ng ".claude/ の下を写しに書き出さない"; else ok ".claude/ の下を写しに書き出さない"; fi
-    expect_eq "状態は読むトークンで読む" "$(grep -c '^read-token .*commits.*prs/7.md' "$WORK/gh.log")" "1"
+    expect_eq "状態の記録は読むトークンで読む" "$(grep -c '^read-token .*commits.*prs/7.md' "$WORK/gh.log")" "1"
 
     CLAUDE_CODE_OAUTH_TOKEN=claude-key ci run
     expect_eq "Claude が審査を終える" "$RC" "0"
@@ -338,6 +341,8 @@ if want recorded; then
 
     change_app 'user := findSafer(id)'
     review_round
+    expect_eq "状態の中身は読むトークンだけで読む" \
+        "$(grep 'contents/prs/7.md' "$WORK/gh.log" | grep -v -- '--method PUT' | cut -d ' ' -f 1 | sort -u)" "read-token"
     expect_eq "コードが変わればもう一度審査し、記録のコメントを付け直す" \
         "$ACTION $(gate) $(store 'show(join " ", map { $_->{id} } @{ $s->{comments} })')" "review 0 901"
 
@@ -698,12 +703,70 @@ if want unavailable; then
         review_round
         expect_eq "$mode: 理由を結果に書き、済まなかった回数に数えない" "$RC $(state status) $(state incomplete_count) $(gate)" "0 unavailable 0 1"
         expect_eq "$mode: 理由は1つ以上ある" "$([ "$(remote | sed -n '/^## 理由$/,/^<!--/p' | grep -c '^- ')" -ge 1 ] && echo yes)" "yes"
+        case "$mode" in
+        usage) want_reason='使用量の上限' ;;
+        auth) want_reason='CLAUDE_CODE_OAUTH_TOKEN を確かめてください' ;;
+        esac
+        if remote | sed -n '/^## 理由$/,/^<!--/p' | grep -- "$want_reason" >/dev/null; then
+            ok "$mode: 何を確かめればよいかを理由に書く"
+        else
+            ng "$mode: 何を確かめればよいかを理由に書く($(remote | sed -n '/^## 理由$/,/^<!--/p'))"
+        fi
         echo ok >"$WORK/claude_mode"
         review_round
         expect_eq "$mode: 動かし直せば審査し直す" "$ACTION $(gate)" "review 0"
     done
     ci run
     expect_eq "鍵が無ければ失敗で終わる" "$RC" "1"
+fi
+
+if want broken_run; then
+    # 使い方: broken_run <名前> <期待する理由> <壊す文>   審査役を動かす手順の前に壊し、理由が非公開のリポジトリに残ることを確かめる
+    broken_run() {
+        start_pr
+        change_app 'user := findQ(id)'
+        prepare true "$HEAD_SHA"
+        (eval "$3; CLAUDE_CODE_OAUTH_TOKEN=\${KEY-claude-key} ci run; cat \"\$WORK/stdout\" \"\$WORK/stderr\"") >"$WORK/run.log"
+        publish
+        expect_eq "$1: 審査を始められなかったものとして書く" "$RC $(state status) $(state incomplete_count) $(gate)" "0 unavailable 0 1"
+        expect_eq "$1: 理由を書く" "$(remote | sed -n '/^## 理由$/,/^<!--/p' | grep -c -- "^- .*$2")" "1"
+        no_record_post "$1: 記録のコメントを付けない"
+    }
+    CLAUDE_INSTALL=failure
+    broken_run "CLI の署名を確かめられない" "Claude の CLI を入れられませんでした" 'ci() { :; }'
+    CLAUDE_INSTALL=success
+    broken_run "CLI が無い" "Claude の CLI が PATH にありません" 'mv "$WORK/bin/claude" "$WORK/claude.away"; trap "mv \"$WORK/claude.away\" \"$WORK/bin/claude\"" EXIT'
+    expect_eq "済まなかったときも、ログの文は済んだときと同じ" "$(cat "$WORK/run.log")" "審査役を動かし終えました"
+    broken_run "受け持ちの範囲を読めない" "受け持ちの範囲を読めません" 'rm "$WORK/rt/vuln-review-ci/range-1.txt"'
+    broken_run "鍵が無い" "Claude の鍵がありません" 'KEY='
+    broken_run "run が結果を書く前に終わる" "審査役を動かす手順が途中で失敗しました" 'ci() { :; }'
+
+    # 材料を作れないときは、Claude を動かさずに理由を書く
+    start_pr
+    change_app 'user := findQ(id)'
+    printf '#!/bin/sh\n[ "$1" != checkout-index ] || exit 1\nexec "%s" "$@"\n' "$(command -v git)" >"$WORK/bin/git"
+    chmod +x "$WORK/bin/git"
+    review_round
+    rm -f "$WORK/bin/git"
+    expect_eq "材料を作れなければ、理由を書いて赤にする" \
+        "$RC $ACTION $(state status) $(gate) $(remote | grep -c '^- .*写しを書けません')" "0 settle unavailable 1 1"
+fi
+
+if want workflow; then
+    # どちらのワークフローも、CLI を入れる手順か審査が失敗しても、理由を書く手順まで進む
+    for workflow in vuln-review vuln-review-ci; do
+        file="$(cd "$TESTS_DIR/../.." && pwd)/workflows/$workflow.yaml"
+        # 使い方: step_if <手順の名前>   手順の if の式を出す
+        step_if() {
+            awk -v name="$1" '/^      - name: /{ on = ($0 == "      - name: " name) } on && /^        if: /{ sub(/^        if: /, ""); print }' "$file"
+        }
+        expect_eq "$workflow: CLI を入れた結果を、結果を書く手順に渡す" \
+            "$(grep -c '^          CLAUDE_INSTALL: \${{ steps.install.outcome }}$' "$file")" "1"
+        for step in "Create findings token" "Create comment token" "Publish result"; do
+            expect_eq "$workflow: 審査が失敗しても動かす: $step" "$(step_if "$step")" \
+                "\${{ !cancelled() && (steps.prepare.outputs.action == 'settle' || steps.prepare.outputs.action == 'review') }}"
+        done
+    done
 fi
 
 if want failures; then
@@ -726,6 +789,24 @@ if want failures; then
     expect_eq "非公開のリポジトリに書けなければ失敗で終わり、記録を付けない" "$RC $(gate)" "1 1"
     rm -f "$WORK/fail"
     publish
+    # 記録のコメントを書けない失敗の文から、審査の結果が分からないようにする
+    start_pr
+    change_app 'user := findV(id)'
+    echo 'POST repos/o/r/issues' >"$WORK/fail"
+    review_round
+    expect_eq "記録のコメントを付けられなければ失敗で終わる" "$RC $(gate)" "1 1"
+    post_failure=$(cat "$WORK/stderr")
+    rm -f "$WORK/fail"
+    review_round
+    change_app 'user := findV2(id)'
+    echo finding >"$WORK/claude_mode"
+    echo '(DELETE|PATCH) repos/o/r/issues/comments' >"$WORK/fail"
+    review_round
+    expect_eq "記録のコメントを書けない失敗の文は、審査の結果によらず同じ" "$RC $(cat "$WORK/stderr")" "1 $post_failure"
+    rm -f "$WORK/fail"
+    start_pr
+    change_app 'user := findV(id)'
+    review_round
     echo 'contents/prs' >"$WORK/fail"
     prepare true "$HEAD_SHA"
     expect_eq "状態のファイルを読めなければ失敗で終わる" "$RC" "1"
