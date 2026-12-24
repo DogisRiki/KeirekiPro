@@ -122,6 +122,14 @@ resource "aws_ecs_task_definition" "backend" {
         {
           name  = "KEIREKIPRO_REDIS_CACHE_NAME"
           value = var.redis_cache_name
+        },
+        {
+          name  = "KEIREKIPRO_CONTACT_QUEUE_NAME"
+          value = var.contact_mail_queue_name
+        },
+        {
+          name  = "KEIREKIPRO_CONTACT_FORWARD_TO"
+          value = var.contact_mail_forward_to
         }
       ]
 

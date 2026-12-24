@@ -137,7 +137,7 @@ resource "aws_iam_policy" "ses_policy" {
       {
         Sid      = "SESSendEmail"
         Effect   = "Allow"
-        Action   = "ses:SendEmail"
+        Action   = ["ses:SendEmail", "ses:SendRawEmail"]
         Resource = "*"
         Condition = {
           StringEquals = {
@@ -182,6 +182,32 @@ resource "aws_iam_policy" "ses_events_queue" {
 resource "aws_iam_role_policy_attachment" "ecs_task_ses_events_queue" {
   role       = aws_iam_role.ecs_task.name
   policy_arn = aws_iam_policy.ses_events_queue.arn
+}
+
+resource "aws_iam_policy" "contact_mail_queue" {
+  name        = "${var.project_name}-contact-mail-queue-policy"
+  description = "Policy for reading notices of stored contact mail from the SQS queue"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ContactMailQueueRead"
+        Effect   = "Allow"
+        Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueUrl"]
+        Resource = var.contact_mail_queue_arn
+      }
+    ]
+  })
+
+  tags = {
+    Name = "${var.project_name}-contact-mail-queue-policy"
+  }
+}
+
+resource "aws_iam_role_policy_attachment" "ecs_task_contact_mail_queue" {
+  role       = aws_iam_role.ecs_task.name
+  policy_arn = aws_iam_policy.contact_mail_queue.arn
 }
 
 resource "aws_iam_policy" "elasticache_connect" {

@@ -19,7 +19,7 @@ flowchart TB
     r53[Route 53<br>ドメインの名前解決]
     cf[CloudFront<br>WAF と ACM の証明書を付ける]
     front[S3<br>frontend のファイル]
-    storage[S3<br>プロフィール画像]
+    storage[S3<br>プロフィール画像と問い合わせのメール]
 
     subgraph vpc[VPC 東京リージョン]
         alb[ALB 内部向け<br>プライベートサブネット]
@@ -30,10 +30,12 @@ flowchart TB
 
     sch[EventBridge Scheduler<br>平日の起動と停止]
     ext[Google と GitHub<br>外部アカウントのログイン]
-    ses[SES<br>メールの送信]
+    ses[SES<br>メールの送信と受け取り]
     aws[Secrets Manager<br>ECR]
     eb[EventBridge<br>SES の結果を受ける規則]
     sqs[SQS<br>SES の結果のキュー]
+    mailq[SQS<br>問い合わせのメールのキュー]
+    sender[問い合わせをする人]
     cw[CloudWatch<br>ログと警報]
     sns[SNS<br>警報のメール]
     ct[CloudTrail<br>ファイルの読み書きの記録]
@@ -48,6 +50,10 @@ flowchart TB
     ses -->|メールの結果| eb
     eb --> sqs
     ecs -->|結果を読む| sqs
+    sender -->|メール| ses
+    ses -->|届いたメールを保存| storage
+    storage -->|保存の知らせ| mailq
+    ecs -->|知らせを読む| mailq
     cw --> sns
     sch -.-> ecs & rds
     storage --> ct
@@ -63,9 +69,10 @@ flowchart TB
 | コンテナイメージ | ECR | バックエンドAPIのイメージの保管 |
 | データベース | RDS PostgreSQL | データ永続化 |
 | キャッシュ | ElastiCache for Valkey | 2FAコード・パスワードリセットトークン・パスキーのやり取り・OIDCセッション等の一時保存 |
-| ストレージ | S3 | プロフィール画像等の保存 |
+| ストレージ | S3 | プロフィール画像、受け取った問い合わせのメール等の保存 |
 | メール | SES | メール認証、パスワードリセット、パスキーの再登録、各種通知、管理者からのお知らせのメール |
 | メールの結果 | EventBridge, SQS | SES が送ったメールが届いたかどうかの結果を、キューに入れてアプリに渡す |
+| 問い合わせのメール | SES, S3, SQS | 問い合わせ先に届いたメールを受け取って保存し、アプリが所有者に転送する |
 | DNS/証明書 | Route 53, ACM | ドメイン管理、SSL/TLS証明書 |
 | シークレット管理 | Secrets Manager | 認証情報の安全な管理 |
 | 監視 | CloudWatch, SNS | ログ収集、メトリクス監視、警報のメール通知 |

@@ -1,0 +1,232 @@
+package contact
+
+import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
+	"io"
+	"mime"
+	"net/mail"
+	"strings"
+
+	"golang.org/x/text/encoding/htmlindex"
+)
+
+// maxMessageBytes は、転送するメールの大きさの上限である。SES の v1 の SendRawEmail は10MBを超えるメールを断る。
+const maxMessageBytes = 10_000_000
+
+// maxNameRunes は、差出人の名前のうち転送するメールに載せる文字数の上限である。
+// SES はヘッダの1行が1,000文字を超えるメールを断るので、長い名前でも1行に収まるようにする。
+const maxNameRunes = 60
+
+// skipReason は、メールを転送しない理由である。
+type skipReason string
+
+const (
+	skipNothing      skipReason = ""
+	skipVirus        skipReason = "virus"
+	skipSpam         skipReason = "spam"
+	skipNotDelivered skipReason = "not_delivered_notice"
+	skipAutoReply    skipReason = "auto_reply"
+	skipSetupNotice  skipReason = "setup_notice"
+)
+
+const unknownSenderName = "差出人不明"
+
+// keptHeaders は、受け取ったメールから転送するメールにそのまま写すヘッダである。
+// DKIM-Signature や Return-Path を写すと、差出人を書き換えたメールと食い違って、迷惑メールとして扱われる。
+var keptHeaders = []string{"Subject", "Date", "MIME-Version", "Content-Type", "Content-Transfer-Encoding", "Content-Disposition", "Content-ID", "Content-Language"}
+
+// wordDecoder は、ISO-2022-JP などの、UTF-8 でない文字コードで書かれた名前と件名も読む。
+var wordDecoder = &mime.WordDecoder{CharsetReader: func(charset string, input io.Reader) (io.Reader, error) {
+	enc, err := htmlindex.Get(charset)
+	if err != nil {
+		return nil, fmt.Errorf("文字コードを読めない: %w", err)
+	}
+	return enc.NewDecoder().Reader(input), nil
+}}
+
+type headerField struct {
+	name string
+	// raw は、名前と折り返しを含む、受け取ったままの行である。末尾の改行を除く。
+	raw []byte
+}
+
+// message は、SES が保存したメールである。
+type message struct {
+	fields []headerField
+	body   []byte
+}
+
+// parseMessage は、メールをヘッダと本文に分ける。形の崩れたヘッダの行は読み飛ばす。
+// net/mail の ReadMessage は、崩れた行が1つでもあるとメールの全体を読めないので使わない。
+func parseMessage(raw []byte) message {
+	var m message
+	valid := false
+	for len(raw) > 0 {
+		line, rest, _ := bytes.Cut(raw, []byte("\n"))
+		raw = rest
+		line = bytes.TrimRight(line, "\r")
+		if len(line) == 0 {
+			m.body = raw
+			return m
+		}
+		if line[0] == ' ' || line[0] == '\t' {
+			if valid {
+				last := &m.fields[len(m.fields)-1]
+				last.raw = append(append(last.raw, "\r\n"...), line...)
+			}
+			continue
+		}
+		name, _, found := bytes.Cut(line, []byte(":"))
+		valid = found
+		if found {
+			m.fields = append(m.fields, headerField{name: string(bytes.TrimSpace(name)), raw: bytes.Clone(line)})
+		}
+	}
+	return m
+}
+
+func (m message) field(name string) (headerField, bool) {
+	for _, f := range m.fields {
+		if strings.EqualFold(f.name, name) {
+			return f, true
+		}
+	}
+	return headerField{}, false
+}
+
+// get は、名前が name の最初のヘッダの値を、折り返しを除いて返す。
+// SES は判定のヘッダをメールの先頭に足すので、送った人が同じ名前のヘッダを付けていても、SES の判定を読む。
+func (m message) get(name string) string {
+	f, ok := m.field(name)
+	if !ok {
+		return ""
+	}
+	_, value, _ := strings.Cut(string(f.raw), ":")
+	return strings.TrimSpace(strings.ReplaceAll(value, "\r\n", ""))
+}
+
+// skip は、転送しない理由を返す。転送するメールでは skipNothing を返す。
+func (m message) skip() skipReason {
+	if strings.EqualFold(m.get("X-SES-Virus-Verdict"), "FAIL") {
+		return skipVirus
+	}
+	if strings.EqualFold(m.get("X-SES-Spam-Verdict"), "FAIL") {
+		return skipSpam
+	}
+	if strings.HasPrefix(strings.ToLower(m.get("Auto-Submitted")), "auto-replied") ||
+		strings.EqualFold(m.get("Precedence"), "auto_reply") || m.get("X-Autoreply") != "" {
+		return skipAutoReply
+	}
+	// 届かなかったという通知は、通知どうしが行き来し続けないように、返す先を空(<>)にして送られる
+	if m.get("Return-Path") == "<>" {
+		return skipNotDelivered
+	}
+	if _, params, err := mime.ParseMediaType(m.get("Content-Type")); err == nil &&
+		strings.EqualFold(params["report-type"], "delivery-status") {
+		return skipNotDelivered
+	}
+	if local, _, _ := strings.Cut(m.sender().Address, "@"); strings.EqualFold(local, "mailer-daemon") {
+		return skipNotDelivered
+	}
+	return skipNothing
+}
+
+func (m message) address(name string) *mail.Address {
+	parser := mail.AddressParser{WordDecoder: wordDecoder}
+	list, err := parser.ParseList(m.get(name))
+	if err != nil || len(list) == 0 {
+		return nil
+	}
+	return list[0]
+}
+
+// sender は、差出人を返す。From を読めないときは、送信のときに使われたアドレス(Return-Path)を返し、
+// それも読めないときは空の値を返す。
+func (m message) sender() mail.Address {
+	for _, name := range []string{"From", "Return-Path"} {
+		if a := m.address(name); a != nil {
+			return mail.Address{Name: strings.ToValidUTF8(a.Name, ""), Address: a.Address}
+		}
+	}
+	return mail.Address{}
+}
+
+func (m message) subject() string {
+	raw := m.get("Subject")
+	decoded, err := wordDecoder.DecodeHeader(raw)
+	if err != nil {
+		decoded = raw
+	}
+	return strings.ToValidUTF8(decoded, "")
+}
+
+// writeEnvelope は、差出人を from、宛先を to にしたヘッダを書く。差出人の名前の欄に、元の差出人の名前とアドレスを出す。
+// 返信の宛先は、元のメールの Reply-To か、無ければ元の差出人にする。
+func (m message) writeEnvelope(b *bytes.Buffer, from, to string) {
+	sender := m.sender()
+	name := sender.Name
+	if runes := []rune(name); len(runes) > maxNameRunes {
+		name = string(runes[:maxNameRunes])
+	}
+	switch {
+	case sender.Address == "":
+		name = unknownSenderName
+	case name == "":
+		name = sender.Address
+	default:
+		name = fmt.Sprintf("%s (%s)", name, sender.Address)
+	}
+	fmt.Fprintf(b, "From: %s\r\n", (&mail.Address{Name: name, Address: from}).String())
+	fmt.Fprintf(b, "To: %s\r\n", (&mail.Address{Address: to}).String())
+	reply := sender.Address
+	if a := m.address("Reply-To"); a != nil {
+		reply = a.Address
+	}
+	if reply != "" {
+		fmt.Fprintf(b, "Reply-To: %s\r\n", (&mail.Address{Address: reply}).String())
+	}
+}
+
+// forwarded は、件名と本文と添付を元のままにして、差出人と宛先を書き換えたメールを返す。
+func (m message) forwarded(from, to string) []byte {
+	var b bytes.Buffer
+	m.writeEnvelope(&b, from, to)
+	for _, name := range keptHeaders {
+		if f, ok := m.field(name); ok {
+			b.Write(f.raw)
+			b.WriteString("\r\n")
+		}
+	}
+	b.WriteString("\r\n")
+	b.Write(m.body)
+	return b.Bytes()
+}
+
+// tooLargeNotice は、大きすぎて転送できなかったメールの差出人と件名を知らせるメールを返す。key は、保存した場所の名前である。
+func (m message) tooLargeNotice(from, to, key string) []byte {
+	sender := m.sender()
+	who := sender.Address
+	switch {
+	case who == "":
+		who = unknownSenderName
+	case sender.Name != "":
+		who = fmt.Sprintf("%s (%s)", sender.Name, sender.Address)
+	}
+	text := fmt.Sprintf("%s 宛てのメールは、10MBを超えているため転送できませんでした。\r\n\r\n"+
+		"差出人: %s\r\n件名: %s\r\n保存先: %s\r\n\r\n保存したメールは、受信から30日後に削除されます。\r\n",
+		from, who, m.subject(), key)
+
+	var b bytes.Buffer
+	m.writeEnvelope(&b, from, to)
+	fmt.Fprintf(&b, "Subject: %s\r\n", mime.BEncoding.Encode("UTF-8", "【KeirekiPro】転送できなかったメールのお知らせ"))
+	b.WriteString("MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n")
+	encoded := base64.StdEncoding.EncodeToString([]byte(text))
+	for len(encoded) > 76 {
+		b.WriteString(encoded[:76] + "\r\n")
+		encoded = encoded[76:]
+	}
+	b.WriteString(encoded + "\r\n")
+	return b.Bytes()
+}

@@ -24,7 +24,8 @@ resource "aws_sesv2_configuration_set_event_destination" "eventbridge" {
   }
 }
 
-# アプリが5回受け取っても消せなかった結果を置くキュー
+# アプリが5回受け取っても消せなかった、メールの結果と、問い合わせのメールの知らせ(modules/contact-mail)を置くキュー。
+# 警報の料金が増えないように、2つで1つのキューと警報を使う
 resource "aws_sqs_queue" "ses_events_dlq" {
   name                      = "${var.project_name}-ses-events-dlq"
   sqs_managed_sse_enabled   = true
@@ -112,7 +113,7 @@ resource "aws_cloudwatch_metric_alarm" "ses_events_dlq" {
   period              = 300
   statistic           = "Maximum"
   threshold           = 1
-  alarm_description   = "SES events could not be applied to announcement recipients"
+  alarm_description   = "SES events could not be applied to announcement recipients, or contact mail could not be forwarded"
   treat_missing_data  = "notBreaching"
 
   dimensions = {

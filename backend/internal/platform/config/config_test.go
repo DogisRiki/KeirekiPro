@@ -396,6 +396,35 @@ func TestLoad_ProdAnnouncementDefaults(t *testing.T) {
 	}
 }
 
+// 転送の設定は環境変数から読む。値が無くても起動を止めず、空のままにする。
+func TestLoad_Contact(t *testing.T) {
+	server := fakeSecretsManager(t, prodSecrets())
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want Contact
+	}{
+		"値があれば読む": {
+			env: map[string]string{
+				"KEIREKIPRO_CONTACT_QUEUE_NAME": "contact-queue", "KEIREKIPRO_CONTACT_FORWARD_TO": "owner@example.com",
+			},
+			want: Contact{QueueName: "contact-queue", ForwardTo: "owner@example.com"},
+		},
+		"値が無ければ空にする": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := prodEnv(server.URL)
+			maps.Copy(env, tc.env)
+			cfg, err := Load(t.Context(), envOf(env))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if cfg.Contact != tc.want {
+				t.Errorf("Contact = %+v, want %+v", cfg.Contact, tc.want)
+			}
+		})
+	}
+}
+
 // dev と test では、configuration set とキューの名前が空で、送る速さと確かめる間隔は本番と同じであることを確かめる。
 func TestLoad_DevAnnouncementHasNoSESEvents(t *testing.T) {
 	for _, env := range []string{"dev", "test"} {

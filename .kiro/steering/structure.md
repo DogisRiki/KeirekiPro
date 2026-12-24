@@ -2,7 +2,7 @@
 
 ## 構成の考え方
 
-- **backend**: 機能のまとまり(`announcement` / `auth` / `resume` / `users`)ごとにパッケージを分ける。
+- **backend**: 機能のまとまり(`announcement` / `auth` / `contact` / `resume` / `users`)ごとにパッケージを分ける。
   起動の入口、HTTP の受け口、機能のパッケージ、機能によらない部品の順に、一方向に依存する。
   パッケージの一覧と迷ったときの置き場所は `backend/CLAUDE.md` の「パッケージの分け方と依存の向き」に書いた
 - **frontend**: feature-first。featureが縦に完結し、2つ以上のfeatureで必要になったものだけ
