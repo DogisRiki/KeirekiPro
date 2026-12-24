@@ -26,7 +26,7 @@ on:
 
 permissions: {}
 
-# 前の実行が終わるまで、あとから起動された実行は待つ。待つ実行は1つだけ残る
+# 待つ実行は1つだけ残る
 concurrency:
   group: vuln-review-recheck
   cancel-in-progress: false

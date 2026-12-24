@@ -74,7 +74,6 @@ start() {
     save_state "$HEAD_SHA" remaining '{"status":"remaining","findings":[],"reasons":[],"reports":[{"part":1,"try":1,"report":"長い報告"}]}'
 }
 
-# スクリプトを動かし、終了コードを RC に、出力を OUT に入れる
 run_script() {
     OUT=$(bash "$SCRIPT" "$@" 2>&1)
     RC=$?

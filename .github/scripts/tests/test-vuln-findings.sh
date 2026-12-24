@@ -78,7 +78,6 @@ TS
 git add -A && git commit -q -m one
 C1=$(git rev-parse HEAD)
 
-# 使い方: commit   今のファイルをコミットし、コミットを HEAD_SHA に入れる
 commit() { git add -A && git commit -q --allow-empty -m next && HEAD_SHA=$(git rev-parse HEAD); }
 
 # 使い方: finding <PR の番号> <origin> <種類> <場所> [<コミット>]   CI が作った指摘の Issue を足す
@@ -104,7 +103,7 @@ issues_file() {
         print $o $J->encode({ data => { repository => { issues => { nodes => $s->{issues} } } } }); close $o'
 }
 
-# 使い方: decide <状態の JSON> <need> [<again>]   決めた動きと理由を出す。PR 7、head・木・分かれ目は C1、変更は c1 とする
+# 使い方: decide <状態の JSON> <need> [<again>]   決めた動きと理由を出す。
 decide() {
     echo "$1" >"$WORK/state"
     issues_file
@@ -122,9 +121,8 @@ plan() {
     findings plan --meta="$WORK/meta" --outcome="$WORK/outcome" --state="$WORK/state" --issues="$WORK/issues" \
         --accounts="$WORK/accounts" --merged="$WORK/merged" --people="$WORK/people" --repo=o/r >"$WORK/plan"
 }
-# 使い方: found <種類> <場所> <origin> <same_as> [<説明>]
 found() { printf '{"kind":"%s","place":"%s","origin":"%s","same_as":"%s","description":"%s"}' "$1" "$2" "$3" "$4" "${5:-説明}"; }
-# 判定と、Issue ごとの「<番号>:<止めるか>」を出す。新しく作るものの番号は 0 にする
+# 新しく作るものの番号は 0 にする
 planned() { value '"$d->{status} " . join ",", map { "$_->{number}:$_->{blocking}" } @{ $d->{issues} }' <"$WORK/plan"; }
 
 if want anchor; then
@@ -291,7 +289,7 @@ if want matching; then
 fi
 
 if want moved_file; then
-    # 使い方: known_list   PR 7 の審査役に渡す一覧を出す。コードは HEAD_SHA とする
+    # 使い方: known_list   PR 7 の審査役に渡す一覧を出す。
     known_list() {
         issues_file
         findings known --issues="$WORK/issues" --accounts="$WORK/accounts" --merged="$WORK/merged" --pr=7 --head="$HEAD_SHA" --tree="$HEAD_SHA"
@@ -392,7 +390,6 @@ if want text; then
         ok "説明で知らせと PR へのリンクを作らない"
     fi
     issues_file
-    # 使い方: known   PR 7 の審査役に渡す、すでに知られている指摘の文を出す
     known() {
         findings known --issues="$WORK/issues" --accounts="$WORK/accounts" --merged="$WORK/merged" --pr=7 --head="$C1" --tree="$C1"
     }

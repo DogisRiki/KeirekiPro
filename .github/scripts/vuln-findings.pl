@@ -105,7 +105,6 @@ sub read_json {
     return $value;
 }
 
-# 使い方: print_json(<値>)
 sub print_json { print $JSON->encode($_[0]), "\n" }
 
 # HTML のコメントの中に入れる JSON。「-->」で終わりと読まれないように、「>」を書き換える
@@ -117,8 +116,6 @@ sub mark_json {
 }
 
 sub list_of { return ref $_[0] eq 'ARRAY' ? @{ $_[0] } : () }
-
-# --- コードの控え -------------------------------------------------------
 
 my %BLOB;
 
@@ -227,8 +224,6 @@ sub anchor_holds {
     return $same == 1;
 }
 
-# --- Issue を読む -------------------------------------------------------
-
 sub query {
     return <<'EOF';
 query($owner: String!, $name: String!, $endCursor: String) {
@@ -260,7 +255,7 @@ EOF
 
 my %ACCOUNTS;
 
-# Claude が使うアカウントの一覧を読む。一覧が読めないか空のときは、Claude の操作を人の操作と取り違えるので、失敗にする
+# 一覧が読めないか空のときは、Claude の操作を人の操作と取り違えるので、失敗にする
 sub load_accounts {
     for my $line (split /\n/, read_file(option('accounts'))) {
         $line =~ s/#.*//;
@@ -399,7 +394,6 @@ my %MERGED;
 # 使い方: load_merged()   --merged のファイル(マージ済みの PR の番号を1行に1つ)を読む
 sub load_merged { %MERGED = map { $_ => 1 } grep { length } split /\n/, read_file(option('merged')) }
 
-# main のコードに残っている指摘なら真を返す。直しが効かなくなった指摘も、ラベルが付いたまま開いていれば数える
 sub in_main {
     my ($issue) = @_;
     return 0 unless $issue->{mark} && $issue->{is_open};
@@ -444,13 +438,10 @@ sub own_issues {
     return @own;
 }
 
-# 使い方: operated_after(<状態>, <own_issues の要素…>)   前に判定したあとに、人が指摘の Issue を操作していれば真を返す
 sub operated_after {
     my ($state, @own) = @_;
     return grep { $_->{human_at} gt ($state->{checked_at} // '') } @own;
 }
-
-# --- 状態のファイル -----------------------------------------------------
 
 sub signature {
     my ($path, $text) = @_;
@@ -521,8 +512,6 @@ sub cmd_state {
     $state->{file_sha} = $res->{sha};
     print_json($state);
 }
-
-# --- 決める -------------------------------------------------------------
 
 sub cmd_prs {
     # 判定に使うのは PR の番号だけなので、コードを比べる相手には、どのファイルも無い空の木を渡す
@@ -597,8 +586,6 @@ sub cmd_known {
     }
     print "すでに知られている指摘はありません。\n" unless $n;
 }
-
-# --- 操作の一覧 ---------------------------------------------------------
 
 # Issue の本文に入れる審査役の文。人への知らせ、公開の PR とのつながり、印の偽造が起きないようにする
 sub safe_text {
@@ -675,7 +662,6 @@ sub undo_void {
     }
 }
 
-# 使い方: merge_findings(<指摘…>)   同じ審査の中で、同じ脆弱性を指す指摘を1つにまとめる
 sub merge_findings {
     my @merged;
     for my $f (@_) {
@@ -706,7 +692,6 @@ sub same_block {
         && $f->{anchor}{path} eq ($anchor->{path} // '') && $f->{anchor}{block} eq ($anchor->{block} // '');
 }
 
-# 使い方: same_lines(<指摘>, <控え>)   同じまとまりの中で、指摘の行が控えの行と重なれば真を返す
 sub same_lines {
     my ($f, $anchor) = @_;
     return same_block($f, $anchor) && $f->{anchor}{from} <= $anchor->{to} && $anchor->{from} <= $f->{anchor}{to};
@@ -744,7 +729,7 @@ sub find_issue {
             next unless defined $path && defined $issue_path;
             return $issue if carried_over($f, $issue, 1);
             next unless $path eq $issue_path;
-            # 取り下げと「前からあった」への直しで通すのは、種類とコードが、操作したときと同じ指摘だけにする
+            # 人の操作が、あとから足された別の脆弱性まで通さないように、種類とコードを比べる
             next if $issue->{verdict} =~ /\A(?:dismissed|moved)\z/
                 && !($issue->{mark}{kind} eq $f->{kind} && (!ref $issue->{mark}{anchor} || same_block($f, $issue->{mark}{anchor})));
             return $issue;
@@ -826,7 +811,6 @@ sub plan_review {
         push @entries, entry($number, $f, $f->{origin} ne 'existing');
     }
 
-    # 済んだ審査で見つからなかった、この PR の直していない指摘を閉じる
     for my $issue (own_issues($state, $pr, @$issues)) {
         next if $matched{ $issue->{number} } || $issue->{missing} || !$issue->{is_open} || !blocks($issue);
         next if $issue->{mark} && $issue->{pr} != $pr;
@@ -897,8 +881,6 @@ sub cmd_ops {
     }
 }
 
-# --- 保存する文 ---------------------------------------------------------
-
 sub report_text {
     my ($outcome) = @_;
     my $text = '';
@@ -965,7 +947,7 @@ sub cmd_finish {
         created => \@created,
         reasons => \@reasons,
     );
-    # 判定し直しでは、審査したコードの控えを、審査したときのまま残す
+    # 判定し直しではコードを審査していないので、控えを今のコードに進めない
     $state{$_} = $settle ? $old->{$_} : $meta->{$_} for qw(change base tree);
     $state{review_id} = $settle ? $old->{review_id} : $meta->{id};
 
@@ -993,8 +975,6 @@ sub cmd_finish {
     $text .= "<!-- $SIGN_MARK " . signature(option('path'), $text) . " -->\n";
     print encode_base64($text, '');
 }
-
-# --- 見張り -------------------------------------------------------------
 
 sub cmd_operated {
     $OPT{$_} = '4b825dc642cb6eb9a060e54bf8d69288fbee4904' for qw(tree head);

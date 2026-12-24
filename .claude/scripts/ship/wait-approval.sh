@@ -64,7 +64,7 @@ read_pr() {
     ' 2>/dev/null
 }
 
-# 「<審査の結果の時刻> <そのあとの、開発者の操作の時刻か ->」を1行出す。--vuln が無ければ、いつも同じ行を出す
+# 「<審査の結果の時刻> <そのあとの、開発者の操作の時刻か ->」を1行出す。
 read_vuln() {
     if [ -n "$vuln" ]; then bash "$dir/vuln-findings.sh" operated "$pr" 2>/dev/null; else echo "- -"; fi
 }

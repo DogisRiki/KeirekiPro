@@ -55,7 +55,6 @@ jobs:
           PR_NUMBER: ${{ inputs.pr }}
         run: bash .github/scripts/vuln-review-ci.sh check "$PR_NUMBER"
 
-      # 非公開のリポジトリの状態と Issue を読むだけのトークン
       - name: Create read token
         id: read_token
         if: steps.check.outputs.changed == 'true'
@@ -97,7 +96,7 @@ jobs:
         run: bash .github/scripts/vuln-review-ci.sh run
 
       # ここからは、CLI を入れる手順か審査が失敗しても動かし、審査できなかった理由を非公開のリポジトリに書く。
-      # 書くためのトークンは、Claude を動かしたあとに作る。非公開のリポジトリに書くものと、PR にコメントを書くものに分ける
+      # 書くためのトークンは、Claude を動かしたあとに作る
       - name: Create findings token
         id: findings_token
         if: ${{ !cancelled() && (steps.prepare.outputs.action == 'settle' || steps.prepare.outputs.action == 'review') }}

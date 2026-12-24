@@ -104,7 +104,6 @@ give_up() {
     exit 1
 }
 
-# 使い方: write_unavailable <理由>   審査を始められなかったことを、審査の結果として書く
 write_unavailable() {
     perl -MJSON::PP -e '
         print JSON::PP->new->canonical->encode({ status => "unavailable", findings => [], reasons => [$ARGV[0]], reports => [] });
@@ -286,7 +285,6 @@ request_text() {
         "差分のファイルの1行目で、頭が「\\| 」の行は、1つ前の番号の差分のファイルから続くファイルの差分の見出し(diff --git の行)の写しです。差分の行ではないので、「\\> 」の行のつなぎ先にもしません。"
 }
 
-# 使い方: read_issues <出力のファイル>   非公開のリポジトリの Issue をすべて読む。読めなければ 1 を返す
 read_issues() {
     GH_TOKEN="$FINDINGS_TOKEN" gh api graphql --paginate -f owner="${FINDINGS_REPO%%/*}" -f name="${FINDINGS_REPO#*/}" \
         -f query="$(perl "$FINDINGS" query)" >"$1" 2>/dev/null
@@ -678,7 +676,7 @@ record_comments() {
     ' "$CI_LOGIN" "<!-- $NAMESPACE v1 ci " <<<"$pages"
 }
 
-# 使い方: remove_records <ID…>   記録のコメントを消す。消せないときは、記録でない文に書き換える
+# 消せないときも、印の無い文に書き換えれば、検査はそのコメントを記録として読まない
 remove_records() {
     local id
     for id in "$@"; do

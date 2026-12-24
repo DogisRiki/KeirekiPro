@@ -56,7 +56,6 @@ start() {
     store '$s->{files}{7} = { content => $ENV{CONTENT}, sha => "sha1" }'
 }
 
-# 見張りを1回動かし、終了コードを RC に、出力を OUT に入れる
 recheck() {
     : >"$WORK/out"
     RC=0

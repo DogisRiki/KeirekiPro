@@ -68,7 +68,6 @@ jobs:
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: bash .github/scripts/vuln-review-ci.sh allow
 
-      # 非公開のリポジトリの状態と Issue を読むだけのトークン
       - name: Create read token
         id: read_token
         if: steps.allow.outputs.review == 'true'
@@ -109,7 +108,7 @@ jobs:
         run: bash .github/scripts/vuln-review-ci.sh run
 
       # ここからは、CLI を入れる手順か審査が失敗しても動かし、審査できなかった理由を非公開のリポジトリに書く。
-      # 書くためのトークンは、Claude を動かしたあとに作る。非公開のリポジトリに書くものと、PR にコメントを書くものに分ける
+      # 書くためのトークンは、Claude を動かしたあとに作る
       - name: Create findings token
         id: findings_token
         if: ${{ !cancelled() && (steps.prepare.outputs.action == 'settle' || steps.prepare.outputs.action == 'review') }}

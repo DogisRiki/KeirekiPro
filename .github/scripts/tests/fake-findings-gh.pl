@@ -42,7 +42,6 @@ sub save {
 }
 
 sub stamp { return strftime('%Y-%m-%dT%H:%M:%SZ', gmtime $_[0]) }
-# 操作ごとに1秒ずつ進む時刻。本物の時計より前には戻らない
 sub tick {
     $s->{tick} = $s->{tick} + 1 > time ? $s->{tick} + 1 : time;
     return stamp($s->{tick});

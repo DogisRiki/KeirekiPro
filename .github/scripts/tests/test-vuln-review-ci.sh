@@ -139,7 +139,6 @@ EOF
 # 使い方: store <perl の文>   偽の GitHub の状態を変えるか読む。書き方は fake-findings-gh.pl の冒頭にある
 store() { perl "$TESTS_DIR/fake-findings-gh.pl" store "$1"; }
 
-# 使い方: set_pr <番号> <head> [<状態> [<マージの時刻>]]
 set_pr() {
     store "\$s->{prs}{$1} = { state => '${3:-open}', number => $1, head => { sha => '$2' }, merged_at => '${4:-}' || undef }"
 }
@@ -197,7 +196,6 @@ review_round() {
     fi
     publish
 }
-# 使い方: prepare <need> <head>   決めた動きを ACTION に入れる
 prepare() {
     NEED="$1" GH_TOKEN=pr-token FINDINGS_TOKEN=read-token ci prepare "$PR" "$2"
     ACTION=$(out action)
@@ -207,7 +205,7 @@ publish() {
     GH_TOKEN=comment-token FINDINGS_TOKEN=write-token ci publish "$PR"
     cat "$WORK/stdout" "$WORK/stderr" >>"$WORK/round.log"
 }
-# 記録の検査の終了コードを出す。0 は、PR が検査を通ることを表す
+# 0 は、PR が検査を通ることを表す
 gate() {
     local rc=0
     (cd "$WORK/ci" && bash "$(dirname "$SCRIPT")/check-vuln-review.sh" "$PR" "$HEAD_SHA") >/dev/null 2>&1 || rc=$?
@@ -216,7 +214,6 @@ gate() {
 
 # 非公開のリポジトリの状態のファイルの中身を出す
 remote() { store "use MIME::Base64; print decode_base64(\$s->{files}{$PR}{content})"; }
-# 状態の欄を出す
 state() {
     remote | perl -MJSON::PP -e '
         my $key = shift;
@@ -235,7 +232,6 @@ issues() {
 human() { store "act($1, '$2', 'owner-user', '${3:-}')"; }
 mkdir -p "$WORK/rt"
 
-# 使い方: no_record_post <名前>   記録のコメントを書く呼び出しが無いことを確かめる
 no_record_post() {
     if grep -q -- "--method POST repos/o/r/issues/$PR/comments" "$WORK/gh.log"; then ng "$1"; else ok "$1"; fi
 }
@@ -442,7 +438,6 @@ if want dismiss; then
 fi
 
 if want evidence; then
-    # 根拠のコメントのある指摘を、開発者が取り下げた PR を作る
     dismiss_with_evidence() {
         start_pr
         printf 'package internal\n\nfunc check(id string) bool {\n\treturn id != ""\n}\n' >backend/internal/check.go
@@ -741,7 +736,6 @@ if want broken_run; then
     broken_run "鍵が無い" "Claude の鍵がありません" 'KEY='
     broken_run "run が結果を書く前に終わる" "審査役を動かす手順が途中で失敗しました" 'ci() { :; }'
 
-    # 材料を作れないときは、Claude を動かさずに理由を書く
     start_pr
     change_app 'user := findQ(id)'
     printf '#!/bin/sh\n[ "$1" != checkout-index ] || exit 1\nexec "%s" "$@"\n' "$(command -v git)" >"$WORK/bin/git"
@@ -753,7 +747,6 @@ if want broken_run; then
 fi
 
 if want workflow; then
-    # どちらのワークフローも、CLI を入れる手順か審査が失敗しても、理由を書く手順まで進む
     for workflow in vuln-review vuln-review-ci; do
         file="$(cd "$TESTS_DIR/../.." && pwd)/workflows/$workflow.yaml"
         # 使い方: step_if <手順の名前>   手順の if の式を出す
