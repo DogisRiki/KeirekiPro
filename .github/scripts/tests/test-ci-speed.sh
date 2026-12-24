@@ -34,6 +34,10 @@ new_case() {
     rm -r "$REPO/.github/scripts/tests"
     mkdir "$REPO/.github/scripts/tests"
     printf '#!/bin/bash\n! grep -q BROKEN "$(dirname "$0")/../tool.sh"\n' >"$REPO/.github/scripts/tests/test-tool.sh"
+    echo 'process.exit(require("fs").readFileSync(".github/workflows/a.yaml", "utf8").includes("RELEASE_BROKEN") ? 1 : 0);' >"$REPO/.github/scripts/tests/test-release-gate.cjs"
+    echo 'import "./test-release-gate.cjs";' >"$REPO/.github/scripts/tests/test-release-gate.mjs"
+    cp "$ROOT/.github/labels.json" "$REPO/.github/"
+    echo '# 規約' >"$REPO/CLAUDE.md"
     echo 'echo slow' >"$REPO/.github/scripts/tool.sh"
     cp "$ROOT/.claude/scripts/retro/read-retry.pl" "$REPO/.claude/scripts/retro/"
     cp "$ROOT/.github/workflows/guardrails.yaml" "$REPO/.github/workflows/"
@@ -104,11 +108,13 @@ else if (args[0] === "api" && after("-F")) {
     save("comments", list);
     say({ id });
 }
+else if (/gate-canary\.yaml\/runs\?branch=/.test(url)) say({ workflow_runs: [{ id: 4, event: "push", status: "completed", conclusion: "success", run_attempt: 1, head_repository: { full_name: "o/r" } }] });
+else if (/\/actions\/runs\/4\/jobs/.test(url)) say({ jobs: [{ name: "judge", status: "completed", conclusion: exists("canary") ? "failure" : "success" }] });
 else if (/\/actions\/workflows\//.test(url)) {
     const q = new URLSearchParams(url.split("?")[1]);
     const hit = load("runs").filter((r) => r.file === at(/workflows\/([^/]+)\//) && r.event === q.get("event")).sort((a, b) => b.from - a.from);
     const from = (q.get("page") - 1) * 100;
-    say({ workflow_runs: hit.slice(from, from + 100).map((r) => ({ check_suite_node_id: "CS_" + "0" + r.id, repository: { full_name: "o/r" }, head_repository: { full_name: r.repo } })) });
+    say({ workflow_runs: hit.slice(from, from + 100).map((r) => ({ check_suite_node_id: "CS_" + "0" + r.id, created_at: new Date(r.from).toISOString().replace(".000Z", "Z"), repository: { full_name: "o/r" }, head_repository: { full_name: r.repo } })) });
 }
 else if (/\/runs\/\d+\/jobs/.test(url)) say({ jobs: load("runs").find((r) => r.id === Number(at(/runs\/(\d+)/))).jobs });
 else if (/\/jobs\/\d+\/logs/.test(url)) {
@@ -239,6 +245,23 @@ if want '判定しない検査'; then
     node -e 'const f = process.env.GH + "/runs"; const l = JSON.parse(require("fs").readFileSync(f)); for (const r of l) r.jobs.push({ ...r.jobs[0], id: r.jobs[0].id + 5000, name: "failed", conclusion: "FAILURE" }); require("fs").writeFileSync(f, JSON.stringify(l))'
     run measure
     expect_eq '成功した同じリポジトリの新しい回だけを読む' "$OUT $(record 'd.series.map((s) => s.check).join()')" 'go=false a.yaml|ok'
+fi
+
+# ジョブを飛ばす PR が続くと、新しい100件の実行に、そのジョブが1つも無いことがある
+if want 'たまにしか動かない検査'; then
+    ran a.yaml pull_request other '10x110'
+    ran a.yaml pull_request over '900x5' 5
+    ran a.yaml pull_request grown '100x40 200x5' 5
+    run measure
+    expect_eq '遅い検査' "$(slow)" 'a.yaml|grown pull_request,a.yaml|over pull_request'
+fi
+if want '14日のうちに400回より多く動くワークフロー'; then
+    node -e 'const now = Date.parse(process.env.KP_CI_SPEED_NOW); require("fs").writeFileSync(process.env.GH + "/runs", JSON.stringify(Array.from({ length: 450 }, (_, i) => {
+        const from = now - (i + 1) * 12e5, iso = (ms) => new Date(ms).toISOString().replace(".000Z", "Z");
+        return { id: 10000 + i, file: "a.yaml", event: "pull_request", repo: "o/r", from, jobs: [{ id: 60000 + i, name: i < 445 ? "other" : "t", conclusion: "SUCCESS", created_at: iso(from), started_at: iso(from), completed_at: iso(from + (i < 445 ? 10 : 900) * 1e3), steps: [] }] };
+    })))'
+    run measure
+    expect_eq '遅い検査' "$(slow)" 'a.yaml|t pull_request'
 fi
 
 if want '遅い検査が無い週'; then
@@ -424,6 +447,25 @@ if want 'Claude に渡す資料'; then
     hasnt 'ほかのワークフローを変えた PR' '#21' "$(cat "$W/check-1/history.md")"
 fi
 
+if want 'ワークフローのファイルを変えずに速くした PR'; then
+    printf 'jobs:\n  first:\n    steps:\n      - run: bash .github/scripts/other.sh\n  second:\n    name: job6 ${{ matrix.n }}\n    steps:\n      - run: bash .github/scripts/tool.sh\n' >>.github/workflows/a.yaml
+    commit_main 2026-12-05T00:00:00Z '仕事を足す'
+    echo 'echo fast' >.github/scripts/tool.sh && commit_main 2026-12-10T00:00:00Z 'ci: 道具を速くする (#20)'
+    echo 'echo fast' >.github/scripts/other.sh && commit_main 2026-12-11T00:00:00Z 'ci: ほかの道具を速くする (#21)'
+    echo x >x && commit_main 2026-12-12T00:00:00Z $'ci: 検査を速くする (#22)\n\njob6 の準備を1回にまとめる'
+    echo y >x && commit_main 2026-12-13T00:00:00Z $'ci: まとめ方を変える (#23)\n\n待ち時間が2分縮まった'
+    echo z >x && commit_main 2026-12-14T00:00:00Z $'feat: 関わらない変更 (#24)\n\n画面を足す'
+    pr 20 closed '"2026-12-10T00:00:00Z"'
+    js 'd.concat({ ...d[0], number: 22 })' <"$GH/prs" >"$GH/p" && mv "$GH/p" "$GH/prs"
+    ran a.yaml pull_request 'job6 2' '10x40 600x5'
+    run measure
+    expect_eq '検査が呼ぶスクリプトを変えた PR と、説明に検査の名前がある PR' "$RC $(js 'd.checks[0].old_prs.join()' <"$W/checks.json")" '0 22,20'
+    expect_eq '速さの言葉がある PR の一覧' "$(grep -o '^- #[0-9]*' "$W/speedups/index.md" | tr -d '\n')" '- #23- #22- #21- #20'
+    has '題名と変えたファイル' '- #20 2026-12-10 ci: 道具を速くする: .github/scripts/tool.sh' "$(cat "$W/speedups/index.md")"
+    has '説明' '待ち時間が2分縮まった' "$(cat "$W/speedups/23.md")"
+    has '差分' '+echo fast' "$(cat "$W/speedups/20.md")"
+fi
+
 if want '前の回が5回より少ない検査の資料'; then
     ran a.yaml pull_request t '100x1 140x1 400x5'
     run measure
@@ -518,6 +560,24 @@ if want '静的な検査が落ちる直し'; then
     echo '# LINT_ERROR' >>"$T/.github/workflows/a.yaml"
     bad '静的な検査' 'actionlint が落ちた'
 fi
+if want '本番に出すワークフローのテストが落ちる直し'; then
+    two_checks
+    result "$FIX" '[]'
+    echo '# RELEASE_BROKEN' >>"$T/.github/workflows/a.yaml"
+    echo '{}' >"$T/.github/labels.json"
+    head -c 30000 /dev/zero | tr '\0' x >>"$T/CLAUDE.md"
+    bad '本番に出すワークフローのテスト' 'test-release-gate.mjs が落ちた'
+    has 'ラベルの一覧' 'sync-labels.sh が落ちた' "$(cat "$W/feedback.md")"
+    has '読み込まれる文書の量' 'check-claude-md-size.sh が落ちた' "$(cat "$W/feedback.md")"
+fi
+# 必須の検査に手順を足したときに、ここで落ちて気づけるようにする。
+# 除くもの: ほかのジョブの結果と承認を読むだけのもの、run-script-tests.sh が流すテスト、マイグレーションの検査
+if want '必須の検査 escape-hatch が動かすスクリプト'; then
+    while read -r s; do
+        case ${s##*/} in wait-script-tests.sh | check-owner-approval.sh | test-*.sh | *migration*) continue ;; esac
+        has "${s##*/} を check が動かす" "${s##*/}" "$(grep -v '^ *#' "$ROOT/.github/scripts/ci-speed/ci-speed.pl")"
+    done < <(grep -v '^ *#' "$ROOT/.github/workflows/guardrails.yaml" | grep -oE '\.github/scripts/[A-Za-z0-9_./-]+' | sort -u)
+fi
 if want '変えてはいけないファイル'; then
     two_checks
     result "$FIX" '[]'
@@ -551,7 +611,7 @@ fi
 if want '所有者の承認が要る直し'; then
     two_checks
     result "$FIX" '[]'
-    echo '{}' >"$T/.github/labels.json"
+    echo >>"$T/.github/labels.json"
     mkdir -p "$T/frontend/src/pages" && echo x >"$T/frontend/src/pages/a.tsx" && mkdir "$T/frontend/src/pages/__tests__" && echo x >"$T/frontend/src/pages/__tests__/a.tsx"
     checked
     expect_eq '合格' "$RC $(head -n 1 <<<"$OUT")" '0 problems=false'
@@ -588,6 +648,14 @@ if want 'PR を作る'; then
     expect_eq '動かし直しても増えない' "$RC $(prs)" '0 1'
     run measure
     expect_eq '同じ週はもう読まない' "$OUT" 'go=false'
+fi
+
+# .github/ と .claude/ を変える PR は、わざと間違えた PR を必須の検査が止めたと確かめられるまで、承認が要る
+if want '必須の検査の確かめが合格していない週の PR'; then
+    : >"$GH/canary"
+    published "$FIX" '[]' "$GOOD"
+    expect_eq 'PR を作る' "$RC $(prs) $(record d.approval)" '0 1 true'
+    has '承認が要る理由' '- わざと間違えた PR を必須の検査が止めたことを、確かめられていません' "$(js 'd[0].body' <"$GH/prs")"
 fi
 
 # 使い方: refused <理由の文>

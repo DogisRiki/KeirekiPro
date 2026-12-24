@@ -172,6 +172,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
+      # わざと間違えた PR の判定(gate-canary.yaml の結果)を読むのに要る
+      actions: read
       contents: read
       issues: write
       pull-requests: read

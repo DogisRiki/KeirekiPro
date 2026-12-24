@@ -40,8 +40,10 @@ BEGIN { my $lib = dirname(abs_path(__FILE__)) . '/../lib-weekly-claude.pl'; requ
 use constant { RECENT => 5, BEFORE => 40, SLOW => 300, RATIO => 1.5, LONGER => 60 };
 # この日数のうちに成功した回が無いジョブは、名前が変わったか消えたものとして、判定しない
 use constant FRESH_DAYS => 14;
-# 1つのワークフローで読む実行の数の上限(100件ずつ)。変えた場所によって飛ばされるジョブは、読んだ実行の一部にしか無い
-use constant PAGES => 4;
+# 1つのワークフローで読む実行の数(100件ずつ)。変えた場所によって飛ばされるジョブは、読んだ実行の一部にしか無いので、
+# FRESH_DAYS のうちの実行はすべて読み、それより前は、回の数が足りないジョブがあるときだけ PAGES まで読む。
+# GitHub は、きっかけで絞った一覧を 1000 件までしか返さない
+use constant { PAGES => 4, MAX_PAGES => 10 };
 # 順番待ちの時間を比べる、直近の回の前の回の数。1つの実行ごとに GitHub に1回尋ねるので、少なくする
 use constant WAIT_BEFORE => 5;
 # Claude に渡す検査の数
@@ -197,19 +199,20 @@ sub workflows {
 # fork から来た PR の実行は読まない。ログの文を、だれでも Claude に渡せることになるためである
 sub job_times {
     my ($file, $event) = @_;
-    my (%times, %first);
-    for my $page (1 .. PAGES) {
+    my %times;
+    for my $page (1 .. MAX_PAGES) {
         my $got = gh_json('api', "repos/{owner}/{repo}/actions/workflows/$file/runs?event=$event&status=completed&per_page=100&page=$page"
             . ($event eq 'push' ? '&branch=main' : ''), '--jq',
-            '{count: (.workflow_runs | length), suites: [.workflow_runs[] | select(.head_repository.full_name == .repository.full_name) | .check_suite_node_id]}');
+            '{count: (.workflow_runs | length), oldest: .workflow_runs[-1].created_at, suites: [.workflow_runs[] | select(.head_repository.full_name == .repository.full_name) | .check_suite_node_id]}');
         if (@{ $got->{suites} }) {
             my $jobs = gh_json('api', 'graphql', '-f', "query=$JOBS_QUERY", (map { ('-f', "ids[]=$_") } @{ $got->{suites} }), '--jq',
                 '{jobs: [.data.nodes[] | select(.workflowRun) | .workflowRun.databaseId as $run | .checkRuns.nodes[] | select(.conclusion == "SUCCESS")'
                 . ' | {run: $run, id: .databaseId, name, from: .startedAt, to: .completedAt}]}')->{jobs};
             push @{ $times{ $_->{name} } }, { id => $_->{id}, run => $_->{run}, at => epoch($_->{from}), sec => epoch($_->{to}) - epoch($_->{from}) } for @$jobs;
         }
-        %first = map { $_ => 1 } keys %times if $page == 1;
-        last if $got->{count} < 100 || !grep { @{ $times{$_} } < RECENT + BEFORE } keys %first;
+        last if $got->{count} < 100;
+        next if epoch($got->{oldest}) >= now() - FRESH_DAYS * DAY;
+        last if $page >= PAGES || !grep { @$_ < RECENT + BEFORE } values %times;
     }
     @$_ = sort { $b->{at} <=> $a->{at} || $b->{id} <=> $a->{id} } @$_ for values %times;
     return \%times;
@@ -371,8 +374,9 @@ sub cmd_measure {
     };
     write_record($issue, $r);
     if (@offer) {
+        my $speedups = speedups();
         my $id = 0;
-        my @checks = map { materials(++$id, $_, $offer{$_}, $history->{$_}, \@before, [ grep { $_->{check} eq $offer[ $id - 1 ] } @series ]) } @offer;
+        my @checks = map { materials(++$id, $_, $offer{$_}, $history->{$_}, old_prs($_, \@before, $speedups), [ grep { $_->{check} eq $offer[ $id - 1 ] } @series ]) } @offer;
         write_file(work_file('checks.json'), $JSON->encode({ checks => \@checks }));
         write_file(work_file('state.json'), $JSON->encode({ week => $week, issue => $issue }));
     }
@@ -393,7 +397,7 @@ sub job_log {
 
 # 1つの検査の資料を書き、checks.json に入れる中身を返す
 sub materials {
-    my ($id, $check, $slow, $history, $records, $all) = @_;
+    my ($id, $check, $slow, $history, $prs, $all) = @_;
     my $dir = work_file("check-$id");
     make_path($dir);
     my ($file, $job) = split /\|/, $check, 2;
@@ -435,8 +439,7 @@ sub materials {
     write_file("$dir/history.md", $cut->(join '', map { substr($_, 0, 1500) . "\n\n" } grep { length } split /\0/, git_text(@log, '--format=%x00## %cs %s%n%n%b', '--', ".github/workflows/$file")));
     write_file("$dir/history.diff", $cut->(git_text(@log, '-p', '--format=## %cs %s', '--', ".github/workflows/$file")));
 
-    my @prs = old_prs($check, $records);
-    for my $n (@prs) {
+    for my $n (@$prs) {
         my $pr = pull($n);
         my $state = $pr->{merged_at} ? "マージ済み($pr->{merged_at})" : $pr->{state} eq 'open' ? '開いている' : 'マージしないで閉じた';
         write_file("$dir/pr-$n.md", encode('UTF-8', "# $pr->{title}\n\n$state\n\n" . ($pr->{body} // '') . "\n\n# 差分\n\n") . shorten(gh_read('pr', 'diff', $n), TEXT_BYTES));
@@ -445,27 +448,62 @@ sub materials {
         id => $id, check => $check, workflow => ".github/workflows/$file", job => $job,
         times => [ map { +{ on => $EVENTS{ $_->{event} }, recent => span($_->{recent}), before => span($_->{before}) } } @$slow ],
         seconds => { map { $_->{event} => $_->{recent} } @$all }, events => [ map { $_->{event} } @$all ],
-        folder => $dir, old_prs => \@prs, $history && defined $history->{reason} ? (last_reason => $history->{reason}) : (),
+        folder => $dir, old_prs => $prs, $history && defined $history->{reason} ? (last_reason => $history->{reason}) : (),
     };
 }
 
-# 同じ検査を前に速くした PR の番号。この仕組みが作った PR と、題名に速さの言葉があり、同じワークフローかジョブに触れた PR である
+# main に入った PR のうち、題名か説明に速さの言葉があるもの。新しい順に、[ {number, title, body, files, diff}… ] を返し、Claude が読むファイルにも書く。
+# スクリプトだけを変えて速くした PR は、どの検査を速くしたかを機械では決めきれないので、すべて渡す
+sub speedups {
+    my @found;
+    for my $entry (split /\0/, git_text('log', '--first-parent', '--name-only', '--format=%x00%H%x01%cs%x01%s%x01%b%x01')) {
+        my ($sha, $date, $title, $body, $files) = split /\x01/, $entry or next;
+        my ($name, $n) = $title =~ /\A(.*) \(#(\d+)\)\z/ or next;
+        next if "$name\n$body" !~ $SPEED_WORDS;
+        push @found, { number => $n + 0, date => $date, title => $name, body => $body, files => [ grep { length } split /\n/, $files // '' ],
+            diff => git_text('show', '--format=', '--no-ext-diff', $sha) };
+    }
+    make_path(work_file('speedups'));
+    write_file(work_file('speedups/index.md'), encode('UTF-8', join '', map {
+        my @files = @{ $_->{files} };
+        "- #$_->{number} $_->{date} $_->{title}: " . join('、', @files > 10 ? (@files[ 0 .. 9 ], 'ほか' . (@files - 10) . '件') : @files) . "\n";
+    } @found));
+    write_file(work_file("speedups/$_->{number}.md"), encode('UTF-8', "# $_->{title}\n\n$_->{body}\n\n# 差分\n\n") . shorten(encode('UTF-8', $_->{diff}), TEXT_BYTES)) for @found;
+    return \@found;
+}
+
+# ジョブが呼ぶスクリプト。$name は、組に分けたジョブの番号を外した名前
+sub job_scripts {
+    my ($file, $name) = @_;
+    my ($jobs) = decode('UTF-8', read_file(".github/workflows/$file")) =~ /^jobs:[ \t]*\n(.*?)(?=^[^\s#]|\z)/ms or return;
+    my %scripts;
+    for my $block (split /^(?= {2}[\w-]+:[ \t]*$)/m, $jobs) {
+        my ($key) = $block =~ /\A {2}([\w-]+):/ or next;
+        my ($title) = $block =~ /^ {4}name:[ \t]*["']?(.*?)["']?[ \t]*$/m;
+        ($title //= $key) =~ s/\s*\$\{\{.*//;
+        next unless $name eq $key || $name eq $title;
+        $scripts{$_} = 1 for $block =~ m{(\.(?:github|claude)/scripts/[\w./-]+)}g;
+    }
+    return keys %scripts;
+}
+
+# 同じ検査を前に速くした PR の番号。この仕組みが作った PR と、題名に速さの言葉があり、同じワークフローか、ジョブか、ジョブが呼ぶスクリプトに触れた PR である
 sub old_prs {
-    my ($check, $records) = @_;
+    my ($check, $records, $speedups) = @_;
     my ($file, $job) = split /\|/, $check, 2;
     my @found = map { $_->{pr} } grep { my $r = $_; $r->{pr} && grep { $_->{check} eq $check } @{ $r->{fixed} // [] } } @$records;
     # 組に分けたジョブの番号と、呼び出し元のジョブの名前を外す
     (my $name = $job) =~ s/\A.* \/ //;
     $name =~ s/\s*(?:\([^)]*\)|\d+)\z//;
-    for my $l (split /\n/, git_text('log', '--first-parent', '--format=%H %s')) {
+    my %touches = map { $_ => 1 } job_scripts($file, $name);
+    for my $pr (@$speedups) {
         last if @found >= OLD_PRS;
-        my ($sha, $title, $n) = $l =~ /\A(\S+) (.*) \(#(\d+)\)\z/ or next;
-        next if $title !~ $SPEED_WORDS || grep { $_ == $n } @found;
-        my $diff = git_text('show', '--format=', '--no-ext-diff', $sha);
-        push @found, $n + 0 if $diff =~ m{\.github/workflows/\Q$file\E|(?<![\w-])\Q$name\E(?![\w-])};
+        next if $pr->{title} !~ $SPEED_WORDS || grep { $_ == $pr->{number} } @found;
+        push @found, $pr->{number} if "$pr->{title}\n$pr->{body}\n$pr->{diff}" =~ m{\.github/workflows/\Q$file\E|(?<![\w-])\Q$name\E(?![\w-])}
+            || grep { $touches{$_} } @{ $pr->{files} };
     }
     splice @found, OLD_PRS if @found > OLD_PRS;
-    return @found;
+    return \@found;
 }
 
 sub cmd_seal {
@@ -541,6 +579,7 @@ sub static_checks {
     for my $name (qw(rhysd/actionlint ghcr.io/zizmorcore/zizmor koalaman/shellcheck)) {
         ($image{$name}) = $yaml =~ /(?<![\w.\/])(\Q$name\E:[\w.\@:-]+)/ or die "guardrails.yaml から $name の版を読めない\n";
     }
+    my ($limit) = $yaml =~ /^ +CLAUDE_MD_SIZE_LIMIT: '(\d+)'$/m or die "guardrails.yaml から、読み込まれる文書の量の上限を読めない\n";
     my @repo = ('docker', 'run', '--rm', '-v', "$dir:/repo:ro", '-w', '/repo');
     return (
         [ 'actionlint', @repo, $image{'rhysd/actionlint'}, '-no-color' ],
@@ -548,6 +587,9 @@ sub static_checks {
         [ 'shellcheck', 'bash', '-c', 'set -o pipefail; git ls-files -z "*.sh" | xargs -0 docker run --rm -v "$PWD:/mnt:ro" "$1"', 'shellcheck', $image{'koalaman/shellcheck'} ],
         [ 'アクションの版の固定', 'bash', "$main/.github/scripts/check-action-pinning.sh" ],
         [ 'CI の道具の版の書き場所', 'bash', "$main/.github/scripts/check-ci-tool-placement.sh" ],
+        [ '本番に出すワークフローのテスト test-release-gate.mjs', 'node', '.github/scripts/tests/test-release-gate.mjs' ],
+        [ 'ラベルの一覧の検査 sync-labels.sh', 'bash', "$main/.github/scripts/sync-labels.sh", '--check' ],
+        [ '読み込まれる文書の量の検査 check-claude-md-size.sh', 'env', "CLAUDE_MD_SIZE_LIMIT=$limit", 'bash', "$main/.github/scripts/check-claude-md-size.sh" ],
     );
 }
 
@@ -641,10 +683,19 @@ sub pr_body {
         . "\n\n" . RECORD_MARK . $TEXT_JSON->encode($r) . " -->\n";
 }
 
+# 必須の検査 gate-weakening が、わざと間違えた PR の判定(gate-canary.yaml)のために所有者の承認を求める理由。求めなければ空を返す。
+# PR の中身では決まらず、GitHub に尋ねるので、直しを動かすジョブではなく、PR を作る直前に調べる
+sub canary_reasons {
+    my $commit = git_line('-c', 'user.name=check', '-c', 'user.email=check@example.invalid', '-c', 'commit.gpgsign=false',
+        'commit-tree', git_line('write-tree'), '-p', 'HEAD', '-m', 'check');
+    my ($rc, $out) = try_command('.', 'bash', '.github/scripts/gate-canary.sh', 'state', $commit);
+    die "承認が要るかを調べられない\n" . tail($out, 10) . "\n" if $rc && $rc >> 8 != 1;
+    return $rc ? $out =~ /^::error::(.+)$/mg : ();
+}
+
 sub open_pr {
     my ($r, $checks, $fixed, $approval) = @_;
     my $job = plain($checks->{ $fixed->{id} }{job});
-    command('git', 'apply', '--index', '--binary', work_file('draft.patch'));
     return open_index_pr('weekly-ci-speedup-bot', week_branch($r->{week}), "ci: 遅くなった検査 $job を速くする(" . week_date($r->{week}) . ' の週)',
         'Changes:' . "\n- 検査 $job の遅い原因を1つ直す\n\nReason:\n- 検査が遅いと、マージまでの待ち時間が延びるため\n\nBREAKING CHANGE: N/A\nRelated: N/A\nRefs: N/A\n",
         pr_body($r, $checks, $fixed, $approval));
@@ -690,6 +741,10 @@ sub cmd_publish {
     $r->{reasons} = \@reasons;
     $r->{handling}{ $_->{check} } = '直せない理由を記録した' for @reasons;
     if ($fixed) {
+        if (!$made) {
+            command('git', 'apply', '--index', '--binary', work_file('draft.patch'));
+            push @{ $verdict->{approval} }, canary_reasons();
+        }
         $r->{approval} = @{ $verdict->{approval} } ? JSON::PP::true : JSON::PP::false;
         $r->{fixed} = [ map { $entry->($_) } $fixed->{id}, @{ $fixed->{also} } ];
         $r->{handling}{ $_->{check} } = '速くする PR を作った' for @{ $r->{fixed} };
