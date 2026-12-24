@@ -53,24 +53,24 @@ describe("validateDraft", () => {
         });
     });
 
-    it("お知らせを含むと、題名と本文と、送る日の日本時間の日付より後の掲載終了日を求める", () => {
+    it("お知らせを含むと、題名と本文と、送る日時より後の掲載終了日時を求める", () => {
         const notice = ready({ channel: "notice", subject: "", body: "", noticeTitle: "題名", noticeBody: "本文" });
 
         expect(validateDraft({ ...notice, noticeTitle: "あ".repeat(101), noticeBody: " " }, now)).toEqual({
             "notice.title": ["タイトルは100文字以内で入力してください。"],
             "notice.body": ["本文は入力必須です。"],
-            "notice.displayUntil": ["掲載終了日は入力必須です。"],
+            "notice.displayUntil": ["掲載終了日時は入力必須です。"],
         });
-        expect(validateDraft({ ...notice, displayUntil: "2027-03-31" }, now)).toEqual({
-            "notice.displayUntil": ["掲載終了日は配信日より後の日付を指定してください。"],
-        });
-        expect(validateDraft({ ...notice, displayUntil: "2027-04-01" }, now)).toEqual({});
-        // 予約では、予約の日時の日本時間の日付と比べる
+        const untilError = { "notice.displayUntil": ["掲載終了日時は配信日時より後の日時を指定してください。"] };
+        // ready の既定は今すぐ配信で、now は日本時間の 10:00 である
+        expect(validateDraft({ ...notice, displayUntil: "2027-03-31T09:59:00+09:00" }, now)).toEqual(untilError);
+        expect(validateDraft({ ...notice, displayUntil: "2027-03-31T10:00:00+09:00" }, now)).toEqual(untilError);
+        expect(validateDraft({ ...notice, displayUntil: "2027-03-31T10:01:00+09:00" }, now)).toEqual({});
+        // 時差の書き方が違っても、同じ時刻は同じとみなす
         const scheduled = { ...notice, sendNow: false, scheduledAt: "2027-04-01T00:30:00+09:00" };
-        expect(validateDraft({ ...scheduled, displayUntil: "2027-04-01" }, now)).toEqual({
-            "notice.displayUntil": ["掲載終了日は配信日より後の日付を指定してください。"],
-        });
-        expect(validateDraft({ ...scheduled, displayUntil: "2027-04-02" }, now)).toEqual({});
+        expect(validateDraft({ ...scheduled, displayUntil: "2027-03-31T15:30:00Z" }, now)).toEqual(untilError);
+        expect(validateDraft({ ...scheduled, displayUntil: "2027-04-01T00:29:00+09:00" }, now)).toEqual(untilError);
+        expect(validateDraft({ ...scheduled, displayUntil: "2027-04-01T00:31:00+09:00" }, now)).toEqual({});
     });
 
     it("メールのみでメールを送れない人にお知らせも出すときは、お知らせの欄も求める", () => {
@@ -167,7 +167,7 @@ describe("toAnnouncementInput", () => {
                     important: true,
                     noticeTitle: "題名",
                     noticeBody: "お知らせ",
-                    displayUntil: "2027-06-30",
+                    displayUntil: "2027-06-30T11:15:00+09:00",
                     notifyUndeliverable: true,
                     sendNow: false,
                     scheduledAt: "2027-04-01T10:00:00+09:00",
@@ -178,7 +178,7 @@ describe("toAnnouncementInput", () => {
             purpose: "SERVICE_END",
             audience: { type: "all" },
             mail: { subject: "件名", body: "本文", important: true },
-            notice: { title: "題名", body: "お知らせ", displayUntil: "2027-06-30" },
+            notice: { title: "題名", body: "お知らせ", displayUntil: "2027-06-30T11:15:00+09:00" },
             notifyUndeliverable: false,
             scheduledAt: "2027-04-01T10:00:00+09:00",
         });

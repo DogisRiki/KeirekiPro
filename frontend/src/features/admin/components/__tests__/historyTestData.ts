@@ -43,7 +43,11 @@ export const detail = (overrides: Partial<AnnouncementDetail> = {}): Announcemen
         withdrawnSelectedCount: 0,
     },
     mail: { subject: "メールの件名", body: "{{ユーザー名}} 様\nメールの本文", important: true },
-    notice: { title: "お知らせのタイトル", body: "{{ユーザー名}} 様\nお知らせの本文", displayUntil: "2027-06-30" },
+    notice: {
+        title: "お知らせのタイトル",
+        body: "{{ユーザー名}} 様\nお知らせの本文",
+        displayUntil: "2027-06-30T11:15:00+09:00",
+    },
     notifyUndeliverable: false,
     scheduledAt: "2027-03-31T01:00:00Z",
     createdAt: "2027-03-20T06:02:00Z",

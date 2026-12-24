@@ -78,7 +78,7 @@ const detail = (overrides: Record<string, unknown> = {}) => ({
         withdrawnSelectedCount: 0,
     },
     mail: { subject: "メールの件名", body: "{{ユーザー名}} 様\nメールの本文", important: true },
-    notice: { title: "お知らせのタイトル", body: "{{ユーザー名}} 様\nお知らせの本文", displayUntil: "2027-06-30" },
+    notice: { title: "お知らせのタイトル", body: "{{ユーザー名}} 様\nお知らせの本文", displayUntil: "2027-06-30T11:15:00+09:00" },
     notifyUndeliverable: false,
     scheduledAt: "2027-03-31T01:00:00Z",
     createdAt: "2027-03-20T06:02:00Z",
@@ -327,7 +327,7 @@ test.describe("管理者のメールとお知らせ", () => {
         });
 
         await page.goto("/admin/announcements/ann-1");
-        await expect(page.getByText("掲載終了日を過ぎていたため、お知らせは表示していません。")).toBeVisible();
+        await expect(page.getByText("掲載終了日時を過ぎていたため、お知らせは表示していません。")).toBeVisible();
         await expect(page.getByRole("button", { name: "掲載を終了する" })).toHaveCount(0);
         expect(api.unexpected).toEqual([]);
     });

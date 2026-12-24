@@ -434,7 +434,7 @@ func TestMigrate_ExitsWithCode1OnMigrateError(t *testing.T) {
 		if code := h.runOnce(t, "migrate"); code != 0 {
 			t.Errorf("終了コード = %d, want 0", code)
 		}
-		assertMigrationLog(t, h, 10, 0)
+		assertMigrationLog(t, h, 11, 0)
 	})
 }
 
@@ -452,7 +452,7 @@ func connectedUsers(t *testing.T, pool *pgxpool.Pool) []string {
 	return users
 }
 
-// 入口の migrate の動きが、空のデータベースに V1〜V9 を適用し、受け口を開かずに終わることを確かめる。
+// 入口の migrate の動きが、空のデータベースにすべての版を適用し、受け口を開かずに終わることを確かめる。
 // そのあとの起動が、アプリの利用者でデータベースにつなぐことも確かめる。
 func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	name := newEmptyDatabase(t)
@@ -462,7 +462,7 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	if code := h.runOnce(t, "migrate"); code != 0 {
 		t.Fatalf("終了コード = %d, want 0: %s", code, h.logs.String())
 	}
-	assertMigrationLog(t, h, 0, 10)
+	assertMigrationLog(t, h, 0, 11)
 	if h.listen.Load() {
 		t.Error("migrate の動きが、受け口を開きました")
 	}
@@ -475,7 +475,7 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("履歴を読めません: %v", err)
 	}
-	if want := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}; !slices.Equal(versions, want) {
+	if want := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}; !slices.Equal(versions, want) {
 		t.Errorf("履歴の版 = %v, want %v", versions, want)
 	}
 

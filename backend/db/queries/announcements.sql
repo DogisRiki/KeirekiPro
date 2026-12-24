@@ -38,15 +38,16 @@ ORDER BY username, id
 LIMIT 50;
 
 -- name: InsertAnnouncement :exec
--- 手段や決め方で使わない列には NULL を渡す。テンプレートの ID は残さない。
+-- 手段や決め方で使わない列には NULL を渡す。
 INSERT INTO announcements (
     id, status, channel, purpose_code, audience, filter_key, filter_value,
-    mail_subject, mail_body, important, notice_title, notice_body, notice_display_until,
+    mail_subject, mail_body, important, notice_title, notice_body, notice_display_until, notice_display_until_time,
     notify_undeliverable, scheduled_at, created_by, created_at
 ) VALUES (
     @id, 'scheduled', @channel, @purpose_code, @audience, sqlc.narg(filter_key), sqlc.narg(filter_value),
     sqlc.narg(mail_subject), sqlc.narg(mail_body), sqlc.narg(important), sqlc.narg(notice_title), sqlc.narg(notice_body),
-    sqlc.narg(notice_display_until), @notify_undeliverable, @scheduled_at, @created_by, @created_at
+    sqlc.narg(notice_display_until), COALESCE(sqlc.narg(notice_display_until_time)::time, TIME '23:59'),
+    @notify_undeliverable, @scheduled_at, @created_by, @created_at
 );
 
 -- name: InsertAnnouncementSelectedUsers :exec
@@ -73,8 +74,6 @@ SET status = 'cancelled', cancelled_at = @cancelled_at, cancelled_by = @cancelle
 WHERE id = @id AND status = 'scheduled';
 
 -- name: WithdrawAnnouncementNotice :execrows
--- お知らせを持たない送信、取り下げた送信、
--- 表示を終える日を過ぎていてお知らせを出さなかった送信、送り始めていない送信と、無い送信では0件を返す。
 UPDATE announcements
 SET withdrawn_at = @withdrawn_at, withdrawn_by = @withdrawn_by
 WHERE id = @id
@@ -146,7 +145,7 @@ ORDER BY scheduled_at, id;
 UPDATE announcements
 SET status = 'sending',
     started_at = @now,
-    notice_skipped_expired = (notice_display_until IS NOT NULL AND notice_display_until < @today::date)
+    notice_skipped_expired = (notice_display_until IS NOT NULL AND notice_display_until + notice_display_until_time <= @now)
 WHERE id = @id AND status = 'scheduled' AND scheduled_at <= @now
 RETURNING *;
 
@@ -230,8 +229,8 @@ INSERT INTO mail_suppressions (email_sha256, created_at)
 VALUES (@email_sha256, @now)
 ON CONFLICT (email_sha256) DO NOTHING;
 
--- 利用者 user_id に出すお知らせは、送り始めていて、お知らせを取り下げておらず、表示を終える日を過ぎずに出したもので、
--- 表示を終える日が today か today より後の送信のうち、次のどちらかのものである。
+-- 利用者 user_id に出すお知らせは、送り始めていて、お知らせを取り下げておらず、表示を終える日時を過ぎずに出したもので、
+-- 表示を終える日時が now より後の送信のうち、次のどちらかのものである。
 -- 送る手段がお知らせを含み送り先の決め方が「全員」の送信。または、利用者の宛先の行の notice_target が真の送信。
 -- 次の4つの問い合わせは、この条件を同じに書く。
 
@@ -243,7 +242,7 @@ WHERE a.status IN ('sending', 'sent')
   AND a.notice_title IS NOT NULL
   AND a.withdrawn_at IS NULL
   AND NOT a.notice_skipped_expired
-  AND a.notice_display_until >= @today
+  AND a.notice_display_until + a.notice_display_until_time > @now::timestamp
   AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
        OR EXISTS (SELECT 1 FROM announcement_recipients ar
                   WHERE ar.announcement_id = a.id AND ar.user_id = @user_id AND ar.notice_target))
@@ -257,7 +256,7 @@ WHERE a.status IN ('sending', 'sent')
   AND a.notice_title IS NOT NULL
   AND a.withdrawn_at IS NULL
   AND NOT a.notice_skipped_expired
-  AND a.notice_display_until >= @today
+  AND a.notice_display_until + a.notice_display_until_time > @now::timestamp
   AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
        OR EXISTS (SELECT 1 FROM announcement_recipients ar
                   WHERE ar.announcement_id = a.id AND ar.user_id = @user_id AND ar.notice_target));
@@ -269,7 +268,7 @@ WHERE a.status IN ('sending', 'sent')
   AND a.notice_title IS NOT NULL
   AND a.withdrawn_at IS NULL
   AND NOT a.notice_skipped_expired
-  AND a.notice_display_until >= @today
+  AND a.notice_display_until + a.notice_display_until_time > @now::timestamp
   AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
        OR EXISTS (SELECT 1 FROM announcement_recipients ar
                   WHERE ar.announcement_id = a.id AND ar.user_id = @user_id AND ar.notice_target))
@@ -283,7 +282,7 @@ WHERE a.id = @id
   AND a.notice_title IS NOT NULL
   AND a.withdrawn_at IS NULL
   AND NOT a.notice_skipped_expired
-  AND a.notice_display_until >= @today
+  AND a.notice_display_until + a.notice_display_until_time > @now::timestamp
   AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
        OR EXISTS (SELECT 1 FROM announcement_recipients ar
                   WHERE ar.announcement_id = a.id AND ar.user_id = @user_id AND ar.notice_target));
@@ -297,7 +296,7 @@ WHERE a.status IN ('sending', 'sent')
   AND a.notice_title IS NOT NULL
   AND a.withdrawn_at IS NULL
   AND NOT a.notice_skipped_expired
-  AND a.notice_display_until >= @today
+  AND a.notice_display_until + a.notice_display_until_time > @now::timestamp
   AND a.channel IN ('notice', 'both')
   AND a.audience = 'all'
 ORDER BY a.started_at DESC, a.id DESC;

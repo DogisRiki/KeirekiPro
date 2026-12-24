@@ -147,7 +147,7 @@ WHERE a.status IN ('sending', 'sent')
   AND a.notice_title IS NOT NULL
   AND a.withdrawn_at IS NULL
   AND NOT a.notice_skipped_expired
-  AND a.notice_display_until >= $1
+  AND a.notice_display_until + a.notice_display_until_time > $1::timestamp
   AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
        OR EXISTS (SELECT 1 FROM announcement_recipients ar
                   WHERE ar.announcement_id = a.id AND ar.user_id = $2 AND ar.notice_target))
@@ -155,12 +155,12 @@ WHERE a.status IN ('sending', 'sent')
 `
 
 type CountUnreadUserNoticesParams struct {
-	Today  pgtype.Date
+	Now    pgtype.Timestamp
 	UserID pgtype.UUID
 }
 
 func (q *Queries) CountUnreadUserNotices(ctx context.Context, arg CountUnreadUserNoticesParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countUnreadUserNotices, arg.Today, arg.UserID)
+	row := q.db.QueryRow(ctx, countUnreadUserNotices, arg.Now, arg.UserID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -173,19 +173,19 @@ WHERE a.status IN ('sending', 'sent')
   AND a.notice_title IS NOT NULL
   AND a.withdrawn_at IS NULL
   AND NOT a.notice_skipped_expired
-  AND a.notice_display_until >= $1
+  AND a.notice_display_until + a.notice_display_until_time > $1::timestamp
   AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
        OR EXISTS (SELECT 1 FROM announcement_recipients ar
                   WHERE ar.announcement_id = a.id AND ar.user_id = $2 AND ar.notice_target))
 `
 
 type CountUserNoticesParams struct {
-	Today  pgtype.Date
+	Now    pgtype.Timestamp
 	UserID pgtype.UUID
 }
 
 func (q *Queries) CountUserNotices(ctx context.Context, arg CountUserNoticesParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countUserNotices, arg.Today, arg.UserID)
+	row := q.db.QueryRow(ctx, countUserNotices, arg.Now, arg.UserID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -252,7 +252,7 @@ func (q *Queries) FinishDrainedAnnouncements(ctx context.Context, now pgtype.Tim
 }
 
 const getAnnouncement = `-- name: GetAnnouncement :one
-SELECT id, status, channel, purpose_code, audience, filter_key, filter_value, mail_subject, mail_body, important, notice_title, notice_body, notice_display_until, notify_undeliverable, notice_skipped_expired, scheduled_at, started_at, finished_at, cancelled_at, withdrawn_at, created_by, cancelled_by, withdrawn_by, created_at
+SELECT id, status, channel, purpose_code, audience, filter_key, filter_value, mail_subject, mail_body, important, notice_title, notice_body, notice_display_until, notify_undeliverable, notice_skipped_expired, scheduled_at, started_at, finished_at, cancelled_at, withdrawn_at, created_by, cancelled_by, withdrawn_by, created_at, notice_display_until_time
 FROM announcements
 WHERE id = $1
 `
@@ -285,12 +285,13 @@ func (q *Queries) GetAnnouncement(ctx context.Context, id pgtype.UUID) (Announce
 		&i.CancelledBy,
 		&i.WithdrawnBy,
 		&i.CreatedAt,
+		&i.NoticeDisplayUntilTime,
 	)
 	return i, err
 }
 
 const getAnnouncementHistory = `-- name: GetAnnouncementHistory :one
-SELECT a.id, a.status, a.channel, a.purpose_code, a.audience, a.filter_key, a.filter_value, a.mail_subject, a.mail_body, a.important, a.notice_title, a.notice_body, a.notice_display_until, a.notify_undeliverable, a.notice_skipped_expired, a.scheduled_at, a.started_at, a.finished_at, a.cancelled_at, a.withdrawn_at, a.created_by, a.cancelled_by, a.withdrawn_by, a.created_at, cu.username AS created_by_username, xu.username AS cancelled_by_username, wu.username AS withdrawn_by_username
+SELECT a.id, a.status, a.channel, a.purpose_code, a.audience, a.filter_key, a.filter_value, a.mail_subject, a.mail_body, a.important, a.notice_title, a.notice_body, a.notice_display_until, a.notify_undeliverable, a.notice_skipped_expired, a.scheduled_at, a.started_at, a.finished_at, a.cancelled_at, a.withdrawn_at, a.created_by, a.cancelled_by, a.withdrawn_by, a.created_at, a.notice_display_until_time, cu.username AS created_by_username, xu.username AS cancelled_by_username, wu.username AS withdrawn_by_username
 FROM announcements a
 LEFT JOIN users cu ON cu.id = a.created_by
 LEFT JOIN users xu ON xu.id = a.cancelled_by
@@ -299,33 +300,34 @@ WHERE a.id = $1
 `
 
 type GetAnnouncementHistoryRow struct {
-	ID                   pgtype.UUID
-	Status               string
-	Channel              string
-	PurposeCode          string
-	Audience             string
-	FilterKey            pgtype.Text
-	FilterValue          pgtype.Text
-	MailSubject          pgtype.Text
-	MailBody             pgtype.Text
-	Important            pgtype.Bool
-	NoticeTitle          pgtype.Text
-	NoticeBody           pgtype.Text
-	NoticeDisplayUntil   pgtype.Date
-	NotifyUndeliverable  bool
-	NoticeSkippedExpired bool
-	ScheduledAt          pgtype.Timestamp
-	StartedAt            pgtype.Timestamp
-	FinishedAt           pgtype.Timestamp
-	CancelledAt          pgtype.Timestamp
-	WithdrawnAt          pgtype.Timestamp
-	CreatedBy            pgtype.UUID
-	CancelledBy          pgtype.UUID
-	WithdrawnBy          pgtype.UUID
-	CreatedAt            pgtype.Timestamp
-	CreatedByUsername    pgtype.Text
-	CancelledByUsername  pgtype.Text
-	WithdrawnByUsername  pgtype.Text
+	ID                     pgtype.UUID
+	Status                 string
+	Channel                string
+	PurposeCode            string
+	Audience               string
+	FilterKey              pgtype.Text
+	FilterValue            pgtype.Text
+	MailSubject            pgtype.Text
+	MailBody               pgtype.Text
+	Important              pgtype.Bool
+	NoticeTitle            pgtype.Text
+	NoticeBody             pgtype.Text
+	NoticeDisplayUntil     pgtype.Date
+	NotifyUndeliverable    bool
+	NoticeSkippedExpired   bool
+	ScheduledAt            pgtype.Timestamp
+	StartedAt              pgtype.Timestamp
+	FinishedAt             pgtype.Timestamp
+	CancelledAt            pgtype.Timestamp
+	WithdrawnAt            pgtype.Timestamp
+	CreatedBy              pgtype.UUID
+	CancelledBy            pgtype.UUID
+	WithdrawnBy            pgtype.UUID
+	CreatedAt              pgtype.Timestamp
+	NoticeDisplayUntilTime pgtype.Time
+	CreatedByUsername      pgtype.Text
+	CancelledByUsername    pgtype.Text
+	WithdrawnByUsername    pgtype.Text
 }
 
 func (q *Queries) GetAnnouncementHistory(ctx context.Context, id pgtype.UUID) (GetAnnouncementHistoryRow, error) {
@@ -356,6 +358,7 @@ func (q *Queries) GetAnnouncementHistory(ctx context.Context, id pgtype.UUID) (G
 		&i.CancelledBy,
 		&i.WithdrawnBy,
 		&i.CreatedAt,
+		&i.NoticeDisplayUntilTime,
 		&i.CreatedByUsername,
 		&i.CancelledByUsername,
 		&i.WithdrawnByUsername,
@@ -413,7 +416,7 @@ WHERE a.id = $1
   AND a.notice_title IS NOT NULL
   AND a.withdrawn_at IS NULL
   AND NOT a.notice_skipped_expired
-  AND a.notice_display_until >= $2
+  AND a.notice_display_until + a.notice_display_until_time > $2::timestamp
   AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
        OR EXISTS (SELECT 1 FROM announcement_recipients ar
                   WHERE ar.announcement_id = a.id AND ar.user_id = $3 AND ar.notice_target))
@@ -421,7 +424,7 @@ WHERE a.id = $1
 
 type GetUserNoticeParams struct {
 	ID     pgtype.UUID
-	Today  pgtype.Date
+	Now    pgtype.Timestamp
 	UserID pgtype.UUID
 }
 
@@ -434,7 +437,7 @@ type GetUserNoticeRow struct {
 }
 
 func (q *Queries) GetUserNotice(ctx context.Context, arg GetUserNoticeParams) (GetUserNoticeRow, error) {
-	row := q.db.QueryRow(ctx, getUserNotice, arg.ID, arg.Today, arg.UserID)
+	row := q.db.QueryRow(ctx, getUserNotice, arg.ID, arg.Now, arg.UserID)
 	var i GetUserNoticeRow
 	err := row.Scan(
 		&i.ID,
@@ -449,35 +452,37 @@ func (q *Queries) GetUserNotice(ctx context.Context, arg GetUserNoticeParams) (G
 const insertAnnouncement = `-- name: InsertAnnouncement :exec
 INSERT INTO announcements (
     id, status, channel, purpose_code, audience, filter_key, filter_value,
-    mail_subject, mail_body, important, notice_title, notice_body, notice_display_until,
+    mail_subject, mail_body, important, notice_title, notice_body, notice_display_until, notice_display_until_time,
     notify_undeliverable, scheduled_at, created_by, created_at
 ) VALUES (
     $1, 'scheduled', $2, $3, $4, $5, $6,
     $7, $8, $9, $10, $11,
-    $12, $13, $14, $15, $16
+    $12, COALESCE($13::time, TIME '23:59'),
+    $14, $15, $16, $17
 )
 `
 
 type InsertAnnouncementParams struct {
-	ID                  pgtype.UUID
-	Channel             string
-	PurposeCode         string
-	Audience            string
-	FilterKey           pgtype.Text
-	FilterValue         pgtype.Text
-	MailSubject         pgtype.Text
-	MailBody            pgtype.Text
-	Important           pgtype.Bool
-	NoticeTitle         pgtype.Text
-	NoticeBody          pgtype.Text
-	NoticeDisplayUntil  pgtype.Date
-	NotifyUndeliverable bool
-	ScheduledAt         pgtype.Timestamp
-	CreatedBy           pgtype.UUID
-	CreatedAt           pgtype.Timestamp
+	ID                     pgtype.UUID
+	Channel                string
+	PurposeCode            string
+	Audience               string
+	FilterKey              pgtype.Text
+	FilterValue            pgtype.Text
+	MailSubject            pgtype.Text
+	MailBody               pgtype.Text
+	Important              pgtype.Bool
+	NoticeTitle            pgtype.Text
+	NoticeBody             pgtype.Text
+	NoticeDisplayUntil     pgtype.Date
+	NoticeDisplayUntilTime pgtype.Time
+	NotifyUndeliverable    bool
+	ScheduledAt            pgtype.Timestamp
+	CreatedBy              pgtype.UUID
+	CreatedAt              pgtype.Timestamp
 }
 
-// 手段や決め方で使わない列には NULL を渡す。テンプレートの ID は残さない。
+// 手段や決め方で使わない列には NULL を渡す。
 func (q *Queries) InsertAnnouncement(ctx context.Context, arg InsertAnnouncementParams) error {
 	_, err := q.db.Exec(ctx, insertAnnouncement,
 		arg.ID,
@@ -492,6 +497,7 @@ func (q *Queries) InsertAnnouncement(ctx context.Context, arg InsertAnnouncement
 		arg.NoticeTitle,
 		arg.NoticeBody,
 		arg.NoticeDisplayUntil,
+		arg.NoticeDisplayUntilTime,
 		arg.NotifyUndeliverable,
 		arg.ScheduledAt,
 		arg.CreatedBy,
@@ -997,7 +1003,7 @@ WHERE a.status IN ('sending', 'sent')
   AND a.notice_title IS NOT NULL
   AND a.withdrawn_at IS NULL
   AND NOT a.notice_skipped_expired
-  AND a.notice_display_until >= $1
+  AND a.notice_display_until + a.notice_display_until_time > $1::timestamp
   AND a.channel IN ('notice', 'both')
   AND a.audience = 'all'
 ORDER BY a.started_at DESC, a.id DESC
@@ -1013,8 +1019,8 @@ type ListPublicNoticesRow struct {
 
 // ログインしていない人に出すお知らせを、送り始めた日時の新しい順に返す。
 // 利用者に出すお知らせの条件のうち、送る手段がお知らせを含み送り先の決め方が「全員」の送信だけである。
-func (q *Queries) ListPublicNotices(ctx context.Context, today pgtype.Date) ([]ListPublicNoticesRow, error) {
-	rows, err := q.db.Query(ctx, listPublicNotices, today)
+func (q *Queries) ListPublicNotices(ctx context.Context, now pgtype.Timestamp) ([]ListPublicNoticesRow, error) {
+	rows, err := q.db.Query(ctx, listPublicNotices, now)
 	if err != nil {
 		return nil, err
 	}
@@ -1130,7 +1136,7 @@ WHERE a.status IN ('sending', 'sent')
   AND a.notice_title IS NOT NULL
   AND a.withdrawn_at IS NULL
   AND NOT a.notice_skipped_expired
-  AND a.notice_display_until >= $2
+  AND a.notice_display_until + a.notice_display_until_time > $2::timestamp
   AND ((a.channel IN ('notice', 'both') AND a.audience = 'all')
        OR EXISTS (SELECT 1 FROM announcement_recipients ar
                   WHERE ar.announcement_id = a.id AND ar.user_id = $1 AND ar.notice_target))
@@ -1140,7 +1146,7 @@ LIMIT $4::bigint OFFSET $3::bigint
 
 type ListUserNoticesParams struct {
 	UserID     pgtype.UUID
-	Today      pgtype.Date
+	Now        pgtype.Timestamp
 	PageOffset int64
 	PageSize   int64
 }
@@ -1153,14 +1159,14 @@ type ListUserNoticesRow struct {
 	IsRead      bool
 }
 
-// 利用者 user_id に出すお知らせは、送り始めていて、お知らせを取り下げておらず、表示を終える日を過ぎずに出したもので、
-// 表示を終える日が today か today より後の送信のうち、次のどちらかのものである。
+// 利用者 user_id に出すお知らせは、送り始めていて、お知らせを取り下げておらず、表示を終える日時を過ぎずに出したもので、
+// 表示を終える日時が now より後の送信のうち、次のどちらかのものである。
 // 送る手段がお知らせを含み送り先の決め方が「全員」の送信。または、利用者の宛先の行の notice_target が真の送信。
 // 次の4つの問い合わせは、この条件を同じに書く。
 func (q *Queries) ListUserNotices(ctx context.Context, arg ListUserNoticesParams) ([]ListUserNoticesRow, error) {
 	rows, err := q.db.Query(ctx, listUserNotices,
 		arg.UserID,
-		arg.Today,
+		arg.Now,
 		arg.PageOffset,
 		arg.PageSize,
 	)
@@ -1375,21 +1381,20 @@ const startAnnouncement = `-- name: StartAnnouncement :one
 UPDATE announcements
 SET status = 'sending',
     started_at = $1,
-    notice_skipped_expired = (notice_display_until IS NOT NULL AND notice_display_until < $2::date)
-WHERE id = $3 AND status = 'scheduled' AND scheduled_at <= $1
-RETURNING id, status, channel, purpose_code, audience, filter_key, filter_value, mail_subject, mail_body, important, notice_title, notice_body, notice_display_until, notify_undeliverable, notice_skipped_expired, scheduled_at, started_at, finished_at, cancelled_at, withdrawn_at, created_by, cancelled_by, withdrawn_by, created_at
+    notice_skipped_expired = (notice_display_until IS NOT NULL AND notice_display_until + notice_display_until_time <= $1)
+WHERE id = $2 AND status = 'scheduled' AND scheduled_at <= $1
+RETURNING id, status, channel, purpose_code, audience, filter_key, filter_value, mail_subject, mail_body, important, notice_title, notice_body, notice_display_until, notify_undeliverable, notice_skipped_expired, scheduled_at, started_at, finished_at, cancelled_at, withdrawn_at, created_by, cancelled_by, withdrawn_by, created_at, notice_display_until_time
 `
 
 type StartAnnouncementParams struct {
-	Now   pgtype.Timestamp
-	Today pgtype.Date
-	ID    pgtype.UUID
+	Now pgtype.Timestamp
+	ID  pgtype.UUID
 }
 
 // 予約の取り消しも status = 'scheduled' を条件に行を変えるので、
 // 取り消しと送り始めのどちらか一方だけが成り立つ。成り立たなかったときは行を返さない。
 func (q *Queries) StartAnnouncement(ctx context.Context, arg StartAnnouncementParams) (Announcement, error) {
-	row := q.db.QueryRow(ctx, startAnnouncement, arg.Now, arg.Today, arg.ID)
+	row := q.db.QueryRow(ctx, startAnnouncement, arg.Now, arg.ID)
 	var i Announcement
 	err := row.Scan(
 		&i.ID,
@@ -1416,6 +1421,7 @@ func (q *Queries) StartAnnouncement(ctx context.Context, arg StartAnnouncementPa
 		&i.CancelledBy,
 		&i.WithdrawnBy,
 		&i.CreatedAt,
+		&i.NoticeDisplayUntilTime,
 	)
 	return i, err
 }
@@ -1492,8 +1498,6 @@ type WithdrawAnnouncementNoticeParams struct {
 	ID          pgtype.UUID
 }
 
-// お知らせを持たない送信、取り下げた送信、
-// 表示を終える日を過ぎていてお知らせを出さなかった送信、送り始めていない送信と、無い送信では0件を返す。
 func (q *Queries) WithdrawAnnouncementNotice(ctx context.Context, arg WithdrawAnnouncementNoticeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, withdrawAnnouncementNotice, arg.WithdrawnAt, arg.WithdrawnBy, arg.ID)
 	if err != nil {

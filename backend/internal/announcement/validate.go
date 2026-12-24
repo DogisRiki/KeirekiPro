@@ -19,7 +19,7 @@ type Input struct {
 	Audience AudienceInput
 	// Mail は、メールの件名と本文と重要な連絡かどうかである。メールを含まない送信では nil にできる。
 	Mail *MailInput
-	// Notice は、お知らせの題名と本文と表示を終える日である。お知らせを出さない送信では nil にできる。
+	// Notice は、お知らせの題名と本文と表示を終える日時である。お知らせを出さない送信では nil にできる。
 	Notice *NoticeInput
 	// NotifyUndeliverable は、「メールだけ」の送信で、メールを送れない人にお知らせを出すかどうかである。
 	NotifyUndeliverable bool
@@ -50,7 +50,7 @@ type MailInput struct {
 type NoticeInput struct {
 	Title string
 	Body  string
-	// DisplayUntil は、表示を終える日である。年月日だけを使う。
+	// DisplayUntil は、表示を終える日時である。この日時になるとお知らせを出さない。
 	DisplayUntil time.Time
 }
 
@@ -75,8 +75,9 @@ const (
 	msgBodyTooLong            = "本文は10000文字以内で入力してください。"
 	msgTitleRequired          = "タイトルは入力必須です。"
 	msgTitleTooLong           = "タイトルは100文字以内で入力してください。"
-	msgDisplayUntilRequired   = "掲載終了日は入力必須です。"
-	msgDisplayUntilNotAfter   = "掲載終了日は配信日より後の日付を指定してください。"
+	msgDisplayUntilRequired   = "掲載終了日時は入力必須です。"
+	msgDisplayUntilNotAfter   = "掲載終了日時は配信日時より後の日時を指定してください。"
+	msgDisplayUntilNotMinute  = "掲載終了日時は分単位で指定してください。"
 	msgUnknownPlaceholder     = "使用できない差し込み項目があります: "
 	msgImportantWithoutMail   = "お知らせのみの配信では、重要なお知らせを指定できません。"
 	msgNotifyWithoutMailOnly  = "メールを送れないユーザーへのお知らせは、配信方法がメールのみのときだけ指定できます。"
@@ -145,8 +146,10 @@ func (s *Service) validateInput(in Input) *Error {
 		switch {
 		case notice.DisplayUntil.IsZero():
 			errs.add("notice.displayUntil", msgDisplayUntilRequired)
-		case !dateAfter(notice.DisplayUntil, sendAt.In(japanZone)):
+		case !notice.DisplayUntil.After(sendAt):
 			errs.add("notice.displayUntil", msgDisplayUntilNotAfter)
+		case !notice.DisplayUntil.Truncate(time.Minute).Equal(notice.DisplayUntil):
+			errs.add("notice.displayUntil", msgDisplayUntilNotMinute)
 		}
 	}
 
@@ -212,11 +215,4 @@ func validateText(errs fieldErrors, r Renderer, field, text string, maxLength in
 		}
 		errs.add(field, msgUnknownPlaceholder+strings.Join(quoted, "、"))
 	}
-}
-
-// dateAfter は、日付 day が、時刻 t の日付より後の日かどうかを返す。day は年月日だけを使い、t はその時刻の場所の日付で比べる。
-func dateAfter(day, t time.Time) bool {
-	y, m, d := day.Date()
-	ty, tm, td := t.Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC).After(time.Date(ty, tm, td, 0, 0, 0, 0, time.UTC))
 }

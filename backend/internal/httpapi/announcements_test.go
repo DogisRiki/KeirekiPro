@@ -489,7 +489,7 @@ func TestAnnouncements_InputMapping(t *testing.T) {
 		`"audience":{"type":"filter","userIds":["` + userA.String() + `","` + userB.String() + `"],` +
 		`"filterKey":"resume_count","filterValue":"none"},` +
 		`"mail":{"subject":"件名","body":"本文","important":true},` +
-		`"notice":{"title":"題名","body":"お知らせ","displayUntil":"2027-04-30"},` +
+		`"notice":{"title":"題名","body":"お知らせ","displayUntil":"2027-04-30T11:15:00+09:00"},` +
 		`"notifyUndeliverable":true,"scheduledAt":"2027-03-31T10:00:00+09:00"`
 	scheduled := time.Date(2027, 3, 31, 10, 0, 0, 0, japanTime)
 	want := announcement.Input{
@@ -498,7 +498,7 @@ func TestAnnouncements_InputMapping(t *testing.T) {
 			Type: announcement.AudienceFilter, UserIDs: []uuid.UUID{userA, userB}, FilterKey: "resume_count", FilterValue: "none",
 		},
 		Mail:                &announcement.MailInput{Subject: "件名", Body: "本文", Important: true},
-		Notice:              &announcement.NoticeInput{Title: "題名", Body: "お知らせ", DisplayUntil: time.Date(2027, 4, 30, 0, 0, 0, 0, time.UTC)},
+		Notice:              &announcement.NoticeInput{Title: "題名", Body: "お知らせ", DisplayUntil: time.Date(2027, 4, 30, 11, 15, 0, 0, japanTime)},
 		NotifyUndeliverable: true,
 		ScheduledAt:         &scheduled,
 	}
@@ -580,7 +580,7 @@ func TestAnnouncements_ResponseBodies(t *testing.T) {
 				WithdrawnSelectedCount: 2,
 			},
 			Mail:                &announcement.MailInput{Subject: "件名", Body: "本文", Important: true},
-			Notice:              &announcement.NoticeInput{Title: "題名", Body: "お知らせ", DisplayUntil: time.Date(2027, 4, 30, 0, 0, 0, 0, time.UTC)},
+			Notice:              &announcement.NoticeInput{Title: "題名", Body: "お知らせ", DisplayUntil: time.Date(2027, 4, 30, 11, 15, 0, 0, japanTime)},
 			NotifyUndeliverable: true, ScheduledAt: at(1), CreatedAt: at(0), CreatedBy: admin,
 			StartedAt: ptr(at(2)), FinishedAt: ptr(at(3)), CancelledAt: ptr(at(4)), CancelledBy: &gone,
 			NoticeWithdrawnAt: ptr(at(5)), NoticeWithdrawnBy: &admin, NoticeSkippedExpired: true,
@@ -593,7 +593,7 @@ func TestAnnouncements_ResponseBodies(t *testing.T) {
 			`"audience":{"type":"selected","filterKey":"k","filterLabel":"kl","filterValue":"v","filterValueLabel":"vl",`+
 			`"selectedUsers":[{"id":"`+userID.String()+`","username":"太郎","email":"taro@example.com"}],"withdrawnSelectedCount":2},`+
 			`"mail":{"subject":"件名","body":"本文","important":true},`+
-			`"notice":{"title":"題名","body":"お知らせ","displayUntil":"2027-04-30"},`+
+			`"notice":{"title":"題名","body":"お知らせ","displayUntil":"2027-04-30T11:15:00+09:00"},`+
 			`"notifyUndeliverable":true,"scheduledAt":"2027-03-31T10:00:00+09:00","createdAt":"2027-03-31T09:00:00+09:00",`+
 			`"createdBy":{"username":"管理者","withdrawn":false},`+
 			`"startedAt":"2027-03-31T11:00:00+09:00","finishedAt":"2027-03-31T12:00:00+09:00",`+

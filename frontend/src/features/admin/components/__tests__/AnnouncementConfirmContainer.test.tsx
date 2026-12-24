@@ -181,7 +181,7 @@ describe("AnnouncementConfirmContainer", () => {
     });
 
     it("人数が変わりえないときは注意を出さず、お知らせだけのときはメールの人数を出さない", async () => {
-        presetDraft({ ...readyDraft, channel: "notice", displayUntil: "2027-06-30" });
+        presetDraft({ ...readyDraft, channel: "notice", displayUntil: "2027-06-30T11:15:00+09:00" });
         renderConfirm();
 
         expect(await screen.findByText("対象ユーザー")).toBeInTheDocument();
@@ -189,7 +189,7 @@ describe("AnnouncementConfirmContainer", () => {
         expect(within(section("配信対象数")).queryByText("メール配信")).not.toBeInTheDocument();
         expect(within(section("配信対象数")).queryByText("配信不可")).not.toBeInTheDocument();
         expect(screen.queryByText(/予約配信のため/)).not.toBeInTheDocument();
-        expect(rowValue("配信内容", "掲載終了日")).toBe("2027/06/30");
+        expect(rowValue("配信内容", "掲載終了日時")).toBe("2027/06/30 11:15");
         expect(
             within(screen.getByRole("table", { name: "配信内容" })).queryByText("重要なお知らせ"),
         ).not.toBeInTheDocument();
@@ -557,17 +557,17 @@ describe("AnnouncementConfirmContainer", () => {
 
         it.each([
             [
-                "メールだけの配信では、掲載終了日が書きかけに残っていても出さない",
-                { channel: "mail", displayUntil: "2027-06-30" },
+                "メールだけの配信では、掲載終了日時が書きかけに残っていても出さない",
+                { channel: "mail", displayUntil: "2027-06-30T11:15:00+09:00" },
             ],
-            ["お知らせを出す配信でも、掲載終了日が無いときは行を出さない", { channel: "notice", displayUntil: null }],
+            ["お知らせを出す配信でも、掲載終了日時が無いときは行を出さない", { channel: "notice", displayUntil: null }],
         ] as const)("%s", async (_, partial) => {
             presetDraft({ ...readyDraft, ...partial });
             renderConfirm();
 
             const table = await screen.findByRole("table", { name: "配信内容" });
             expect(within(table).getByRole("rowheader", { name: "配信方法" })).toBeInTheDocument();
-            expect(within(table).queryByRole("rowheader", { name: "掲載終了日" })).not.toBeInTheDocument();
+            expect(within(table).queryByRole("rowheader", { name: "掲載終了日時" })).not.toBeInTheDocument();
         });
 
         it("宛先の候補は、選んでいる宛先だけに印を付け、宛先を選んでも欄の文字では絞らない", async () => {

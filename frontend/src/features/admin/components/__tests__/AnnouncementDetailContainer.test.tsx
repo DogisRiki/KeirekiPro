@@ -106,7 +106,7 @@ describe("AnnouncementDetailContainer", () => {
         vi.useRealTimers();
     });
 
-    it("中身の枠に作成者と日時と状態と配信対象と条件の値と掲載終了日と取り下げた日時と管理者を出す", async () => {
+    it("中身の枠に作成者と日時と状態と配信対象と条件の値と掲載終了日時と取り下げた日時と管理者を出す", async () => {
         respond({
             details: [
                 detail({
@@ -127,15 +127,15 @@ describe("AnnouncementDetailContainer", () => {
             種別: "サービス終了のお知らせ",
             配信対象: "条件で絞り込み: 登録日(2027/01/01 より前)",
             重要なお知らせ: "はい",
-            掲載終了日: "2027/06/30 ・ 2027/04/02 11:00 に 管理者 B が掲載を終了しました",
+            掲載終了日時: "2027/06/30 11:15 ・ 2027/04/02 11:00 に 管理者 B が掲載を終了しました",
         });
-        // 画面案のとおり、1行に2項目ずつ並べ、余った掲載終了日は1行を使う
+        // 画面案で決めた並びである
         expect(await infoLayout()).toEqual([
             ["ステータス", "作成者"],
             ["作成日時", "配信開始日時"],
             ["配信方法", "種別"],
             ["配信対象", "重要なお知らせ"],
-            ["掲載終了日"],
+            ["掲載終了日時"],
         ]);
         const lastRow = within(screen.getByRole("table", { name: "配信情報" }))
             .getAllByRole("row")
@@ -160,7 +160,7 @@ describe("AnnouncementDetailContainer", () => {
             ["種別"],
             ["配信対象"],
             ["重要なお知らせ"],
-            ["掲載終了日"],
+            ["掲載終了日時"],
         ]);
         expect(await infoRows()).toEqual({
             ステータス: "配信済み",
@@ -171,7 +171,7 @@ describe("AnnouncementDetailContainer", () => {
             種別: "サービス終了のお知らせ",
             配信対象: "条件で絞り込み: 登録日(2027/01/01 より前)",
             重要なお知らせ: "はい",
-            掲載終了日: "2027/06/30",
+            掲載終了日時: "2027/06/30 11:15",
         });
     });
 
@@ -247,7 +247,7 @@ describe("AnnouncementDetailContainer", () => {
         }
         const rows = await infoRows();
         expect("重要なお知らせ" in rows).toBe(withMail);
-        expect("掲載終了日" in rows).toBe(withNotice);
+        expect("掲載終了日時" in rows).toBe(withNotice);
         // 項目が減っても、前から2項目ずつ並べる
         const layout = await infoLayout();
         expect(layout.slice(0, 3)).toEqual([
@@ -257,8 +257,8 @@ describe("AnnouncementDetailContainer", () => {
         ]);
         expect(layout.slice(3)).toEqual(
             withMail && withNotice
-                ? [["配信対象", "重要なお知らせ"], ["掲載終了日"]]
-                : [["配信対象", withMail ? "重要なお知らせ" : "掲載終了日"]],
+                ? [["配信対象", "重要なお知らせ"], ["掲載終了日時"]]
+                : [["配信対象", withMail ? "重要なお知らせ" : "掲載終了日時"]],
         );
     });
 
@@ -300,7 +300,9 @@ describe("AnnouncementDetailContainer", () => {
         respond({ details: [detail({ noticeSkippedExpired: true })] });
         renderDetail();
 
-        expect(await screen.findByText("掲載終了日を過ぎていたため、お知らせは表示していません。")).toBeInTheDocument();
+        expect(
+            await screen.findByText("掲載終了日時を過ぎていたため、お知らせは表示していません。"),
+        ).toBeInTheDocument();
         const result = within(screen.getByRole("heading", { name: "配信結果" }).parentElement!);
         expect(result.getByText("表示していません")).toBeInTheDocument();
         expect(result.queryByText("既読")).not.toBeInTheDocument();

@@ -997,6 +997,18 @@
             },
             {
                 "method": "GET",
+                "path": "/api/notices/unread-count",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
                 "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
                 "query": "",
                 "contentType": null,
@@ -1477,6 +1489,18 @@
                     "value": {
                         "email": "user@example.com"
                     }
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/notices/unread-count",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
                 }
             },
             {
@@ -2319,6 +2343,30 @@
             },
             {
                 "method": "GET",
+                "path": "/api/notices/unread-count",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/notices/unread-count",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
                 "path": "/api/resumes",
                 "query": "",
                 "contentType": null,
@@ -3026,6 +3074,18 @@
             },
             {
                 "method": "GET",
+                "path": "/api/notices/unread-count",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
                 "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
                 "query": "",
                 "contentType": null,
@@ -3120,6 +3180,18 @@
             {
                 "method": "DELETE",
                 "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/notices/unread-count",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",

@@ -2470,7 +2470,7 @@ paths:
       summary: お知らせの取り下げ
       description: |
         送り始めた送信のお知らせを取り下げる。送信が無いときは 404。お知らせを持たないとき、送り始めていないとき、
-        取り下げたあとと、表示を終える日を過ぎていてお知らせを出さなかったときは 409。役割 ADMIN の無い利用者は 403。
+        取り下げたあとと、表示を終える日時を過ぎていてお知らせを出さなかったときは 409。役割 ADMIN の無い利用者は 403。
       parameters:
         - $ref: '#/components/parameters/XsrfTokenHeader'
         - $ref: '#/components/parameters/XsrfTokenCookie'
@@ -2693,7 +2693,7 @@ paths:
       operationId: listNotices
       summary: 自分宛てのお知らせの一覧
       description: |
-        ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日を過ぎた
+        ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日時を過ぎた
         お知らせは返さない。題名は利用者の名前で差し込んだあとの文。一覧を読んでも、読んだ記録は残さない。
         `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
       parameters:
@@ -2739,7 +2739,7 @@ paths:
       description: |
         お知らせの題名と本文を、利用者の名前で差し込んで返す。この操作は、読んだ記録を残さない
         (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
-        利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日を過ぎた)は 404。
+        利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日時を過ぎた)は 404。
       responses:
         '200':
           description: お知らせの中身
@@ -2788,7 +2788,7 @@ paths:
       summary: ログインしていない人に出すお知らせ
       description: |
         「全員」宛てのお知らせを、送り始めた日時の新しい順にすべて返す。ログイン無しで読める。
-        取り下げたお知らせと、表示を終える日を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
+        取り下げたお知らせと、表示を終える日時を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
         (`GET /api/admin/announcement-catalog` の `placeholders` の `fallback`)を入れる。読んだ記録は残さない。
       security: []
       responses:
@@ -4384,7 +4384,7 @@ components:
           type: boolean
     AnnouncementNoticeInput:
       type: object
-      description: お知らせの題名と本文と、表示を終える日。題名は1〜100文字、本文は1〜10000文字。表示を終える日は送る日より後の日。
+      description: お知らせの題名と本文と、表示を終える日時。題名は1〜100文字、本文は1〜10000文字。表示を終える日時は、送る日時より後の、秒が0の日時。
       required: [title, body]
       properties:
         title:
@@ -4393,7 +4393,7 @@ components:
           type: string
         displayUntil:
           type: string
-          format: date
+          format: date-time
     AnnouncementInput:
       type: object
       description: |
@@ -4785,7 +4785,7 @@ components:
                   type: string
                 displayUntil:
                   type: string
-                  format: date
+                  format: date-time
             - type: 'null'
         notifyUndeliverable:
           type: boolean
@@ -4819,7 +4819,7 @@ components:
             - type: 'null'
         noticeSkippedExpired:
           type: boolean
-          description: 送り始めたときに表示を終える日を過ぎていて、お知らせを出さなかったかどうか。
+          description: 送り始めたときに表示を終える日時を過ぎていて、お知らせを出さなかったかどうか。
         mailCounts:
           type: object
           description: |

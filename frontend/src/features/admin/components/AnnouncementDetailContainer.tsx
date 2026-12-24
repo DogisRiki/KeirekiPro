@@ -1,5 +1,4 @@
 import { Alert, Box, Typography } from "@mui/material";
-import dayjs from "dayjs";
 import { useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 
@@ -59,18 +58,17 @@ const audienceText = ({
 };
 
 const displayUntilText = (detail: AnnouncementDetail & { notice: NonNullable<AnnouncementDetail["notice"]> }) => {
-    const date = dayjs(detail.notice.displayUntil).format("YYYY/MM/DD");
     const withdrawn =
         detail.noticeWithdrawnAt !== null && detail.noticeWithdrawnBy !== null
             ? ` ・ ${formatAdminDateTime(detail.noticeWithdrawnAt)} に ${adminLabel(detail.noticeWithdrawnBy)} が掲載を終了しました`
             : "";
     return (
         <>
-            {date}
+            {formatAdminDateTime(detail.notice.displayUntil)}
             {withdrawn}
             {detail.noticeSkippedExpired && (
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    掲載終了日を過ぎていたため、お知らせは表示していません。
+                    掲載終了日時を過ぎていたため、お知らせは表示していません。
                 </Typography>
             )}
         </>
@@ -182,7 +180,10 @@ export const AnnouncementDetailContainer = () => {
                             ? ([["重要なお知らせ", mail.important ? "はい" : "いいえ"]] as [string, ReactNode][])
                             : []),
                         ...(notice !== null
-                            ? ([["掲載終了日", displayUntilText({ ...announcement, notice })]] as [string, ReactNode][])
+                            ? ([["掲載終了日時", displayUntilText({ ...announcement, notice })]] as [
+                                  string,
+                                  ReactNode,
+                              ][])
                             : []),
                     ]}
                 />

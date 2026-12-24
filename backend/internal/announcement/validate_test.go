@@ -18,7 +18,7 @@ func validInput() Input {
 		Purpose:  "service_end",
 		Audience: AudienceInput{Type: AudienceAll},
 		Mail:     &MailInput{Subject: "{{ユーザー名}} 様へのお知らせ", Body: "本文です。", Important: true},
-		Notice:   &NoticeInput{Title: "お知らせ", Body: "本文です。", DisplayUntil: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)},
+		Notice:   &NoticeInput{Title: "お知らせ", Body: "本文です。", DisplayUntil: time.Date(2026, 12, 2, 11, 15, 0, 0, japanZone)},
 	}
 }
 
@@ -57,13 +57,15 @@ func TestValidateInput(t *testing.T) {
 		scheduled := validInput()
 		at := time.Date(2026, 12, 3, 0, 30, 0, 0, time.UTC)
 		scheduled.ScheduledAt = &at
-		scheduled.Notice.DisplayUntil = time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+		scheduled.Notice.DisplayUntil = at.Add(time.Minute)
+		sameDay := validInput()
+		sameDay.Notice.DisplayUntil = validNow.Add(time.Minute)
 		selected := validInput()
 		selected.Audience = AudienceInput{Type: AudienceSelected, UserIDs: []uuid.UUID{uuid.New()}}
 		undeliverable := mailOnly
 		undeliverable.NotifyUndeliverable = true
 		undeliverable.Notice = validInput().Notice
-		for i, in := range []Input{validInput(), mailOnly, noticeOnly, scheduled, selected, undeliverable} {
+		for i, in := range []Input{validInput(), mailOnly, noticeOnly, scheduled, sameDay, selected, undeliverable} {
 			if got := validateFields(t, in); got != nil {
 				t.Errorf("%d 番目の入力の誤り = %v, want 無し", i, got)
 			}
@@ -110,18 +112,31 @@ func TestValidateInput(t *testing.T) {
 		assertFields(t, validateFields(t, in), "mail.subject", "mail.body")
 	})
 
-	t.Run("送る日と同じ表示を終える日を断る", func(t *testing.T) {
-		in := validInput()
-		in.Notice.DisplayUntil = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-		assertFields(t, validateFields(t, in), "notice.displayUntil")
-		in = validInput()
-		in.Notice.DisplayUntil = time.Time{}
-		assertFields(t, validateFields(t, in), "notice.displayUntil")
-		in = validInput()
-		at := time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC) // 日本時間の 12月3日 0:00
-		in.ScheduledAt = &at
-		in.Notice.DisplayUntil = time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
-		assertFields(t, validateFields(t, in), "notice.displayUntil")
+	t.Run("表示を終える日時が、無いか、送る日時と同じか前か、分の単位でないものを断る", func(t *testing.T) {
+		at := time.Date(2026, 12, 3, 0, 30, 0, 0, japanZone)
+		for _, tc := range []struct {
+			name        string
+			scheduledAt *time.Time
+			until       time.Time
+			want        string
+		}{
+			{"無い", nil, time.Time{}, "掲載終了日時は入力必須です。"},
+			{"今すぐ送るときの今と同じ", nil, validNow, "掲載終了日時は配信日時より後の日時を指定してください。"},
+			{"今すぐ送るときの今の1分前", nil, validNow.Add(-time.Minute), "掲載終了日時は配信日時より後の日時を指定してください。"},
+			{"予約の日時と同じ", &at, at, "掲載終了日時は配信日時より後の日時を指定してください。"},
+			{"今より後で、予約の日時の1分前", &at, at.Add(-time.Minute), "掲載終了日時は配信日時より後の日時を指定してください。"},
+			{"秒がある", nil, validNow.Add(time.Hour + time.Second), "掲載終了日時は分単位で指定してください。"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				in := validInput()
+				in.ScheduledAt, in.Notice.DisplayUntil = tc.scheduledAt, tc.until
+				got := validateFields(t, in)
+				assertFields(t, got, "notice.displayUntil")
+				if !slices.Equal(got["notice.displayUntil"], []string{tc.want}) {
+					t.Errorf("誤りの文 = %v, want %q", got["notice.displayUntil"], tc.want)
+				}
+			})
+		}
 	})
 
 	t.Run("お知らせだけの送信の重要の印を断る", func(t *testing.T) {

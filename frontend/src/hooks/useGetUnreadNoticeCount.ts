@@ -9,6 +9,9 @@ import { useUserAuthStore } from "@/stores";
  */
 export const UNREAD_NOTICE_COUNT_QUERY_KEY = ["getUnreadNoticeCount"] as const;
 
+/** お知らせの一覧の問い合わせのキーの始め。すべてのページを無効にするために使う */
+export const NOTICE_LIST_QUERY_KEY = ["listNotices"] as const;
+
 /**
  * ログインしていないあいだは要求を送らない。
  * 取れなかったときのエラーの知らせと画面の移動は、共通の誤りの扱い(handleApiError)に任せる
