@@ -237,6 +237,13 @@ if want matching; then
     expect_eq "一度止めた指摘は、審査役が「前からあった」に変えても止める" "$(planned)" "remaining 1:1"
     plan '[]'
     expect_eq "見つからなくなった指摘は閉じる" "$(planned) $(value '$d->{ops}[0]{payload}{state_reason}' <"$WORK/plan")" "recorded  completed"
+    expect_eq "PR が作った脆弱性なら、本番に出す作業が要らないことを書く" \
+        "$(value '$d->{ops}[1]{payload}{body}' <"$WORK/plan" | grep -c '本番に出す作業は要りません')" "1"
+    start
+    finding 7 unknown injection a.go:7
+    plan '[]'
+    expect_eq "前からあったかを決められない脆弱性なら、本番に出すまで残ることと、要る作業を書く" \
+        "$(value '$d->{ops}[1]{payload}{body}' <"$WORK/plan" | grep -c '所有者が `Production Release` を動かすまで、本番に残ります')" "1"
 
     start
     finding 7 pr injection a.go:7

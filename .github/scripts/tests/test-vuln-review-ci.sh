@@ -779,7 +779,7 @@ if want unavailable; then
         expect_eq "$mode: 動かし直せば審査し直す" "$ACTION $(gate)" "review 0"
     done
     ci run
-    expect_eq "鍵が無ければ失敗で終わる" "$RC" "1"
+    expect_eq "鍵が無くても、終了コードとログの文は審査が済んだときと同じ" "$RC $(cat "$WORK/stdout" "$WORK/stderr")" "0 審査役を動かし終えました"
 fi
 
 if want broken_run; then
@@ -800,7 +800,13 @@ if want broken_run; then
     broken_run "CLI が無い" "Claude の CLI が PATH にありません" 'mv "$WORK/bin/claude" "$WORK/claude.away"; trap "mv \"$WORK/claude.away\" \"$WORK/bin/claude\"" EXIT'
     expect_eq "済まなかったときも、ログの文は済んだときと同じ" "$(cat "$WORK/run.log")" "審査役を動かし終えました"
     broken_run "受け持ちの範囲を読めない" "受け持ちの範囲を読めません" 'rm "$WORK/rt/vuln-review-ci/range-1.txt"'
+    broken_run "CLI の署名を確かめられず、PATH に別の claude がある" "Claude の CLI を入れられませんでした: 署名が違います" \
+        'echo "::error::署名が違います" >"$WORK/rt/verified-claude-failed"; trap "rm \"$WORK/rt/verified-claude-failed\"" EXIT'
+    expect_eq "CLI を入れられなくても、ログの文は済んだときと同じ" "$(cat "$WORK/run.log")" "審査役を動かし終えました"
     broken_run "鍵が無い" "Claude の鍵がありません" 'KEY='
+    expect_eq "鍵が無くても、ログの文は済んだときと同じ" "$(cat "$WORK/run.log")" "審査役を動かし終えました"
+    broken_run "結果をまとめられない" "審査役を動かす手順が途中で失敗しました" 'mkdir "$WORK/rt/vuln-review-ci/outcome.new"'
+    expect_eq "結果をまとめられなくても、ログの文は済んだときと同じ" "$(cat "$WORK/run.log")" "審査役を動かし終えました"
     broken_run "run が結果を書く前に終わる" "審査役を動かす手順が途中で失敗しました" 'ci() { :; }'
 
     start_pr
@@ -822,6 +828,7 @@ if want workflow; then
         }
         expect_eq "$workflow: CLI を入れた結果を、結果を書く手順に渡す" \
             "$(grep -c '^          CLAUDE_INSTALL: \${{ steps.install.outcome }}$' "$file")" "1"
+        expect_eq "$workflow: CLI を入れられなかったことをログに出さない" "$(grep -A 3 'actions/verified-claude$' "$file" | grep -c "^          quiet: 'true'$")" "1"
         for step in "Create findings token" "Create comment token" "Publish result"; do
             expect_eq "$workflow: 審査が失敗しても動かす: $step" "$(step_if "$step")" \
                 "\${{ !cancelled() && (steps.prepare.outputs.action == 'settle' || steps.prepare.outputs.action == 'review') }}"

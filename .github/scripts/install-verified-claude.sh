@@ -19,7 +19,9 @@
 #   どれかで確かめられなければ、CLI を PATH に足さずに失敗で終わる。
 #
 # テスト: .github/scripts/tests/test-install-verified-claude.sh
-# 使い方: install-verified-claude.sh <版>
+# 使い方: install-verified-claude.sh [--quiet] <版>
+#   --quiet を渡すと、入れられなくてもログに出さずに 0 で終わり、理由を RUNNER_TEMP の verified-claude-failed に残す。
+#   入れられたときは、このファイルを残さない
 #   環境変数 CLAUDE_DIST_BASE CLAUDE_INSTALL_DIR は、テストで取り先と置き場を差し替えるためのもの
 # =====================================================================
 set -euo pipefail
@@ -31,6 +33,15 @@ fail() {
     echo "::error::Claude Code の CLI の署名を確かめられませんでした: $1" >&2
     exit 1
 }
+
+if [ "${1:-}" = --quiet ]; then
+    shift
+    FAILED="${RUNNER_TEMP:?}/verified-claude-failed"
+    # 途中で止められても残るように、入れる前に作る
+    : >"$FAILED"
+    if bash "$0" "$@" >"$FAILED" 2>&1; then rm -f "$FAILED"; fi
+    exit 0
+fi
 
 [ "$#" -eq 1 ] || fail "使い方: install-verified-claude.sh <版>"
 VERSION="$1"

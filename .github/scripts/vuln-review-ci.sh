@@ -34,7 +34,7 @@
 #     受け持ちだけを、その場で2回まで審査し直す。済まなかった回の報告に指摘があれば、審査し直して指摘が
 #     出なくても、結果を指摘ありにする。見つかった穴を、審査し直しで見落とさないためである。
 #     結果は RUNNER_TEMP の下のファイルに置き、ログに出さない。
-#     Claude を動かせなかったときも、理由を結果に書いて 0 で終わる。鍵が無いときだけは 1 で終わる。
+#     Claude を動かせなかったときも、理由を結果に書いて 0 で終わる。
 #     環境変数: CLAUDE_CODE_OAUTH_TOKEN RUNNER_TEMP
 #   publish <PR の番号>
 #     審査の結果か判定し直しから、非公開のリポジトリの Issue と prs/<PR の番号>.md を書き、最後に、PR を止める指摘が
@@ -567,16 +567,13 @@ cmd_run() {
     [ -f "$WORK/meta.json" ] || die "審査の控えがありません。prepare を先に動かしてください"
     id=$(meta id) || die "審査の控えを読めません"
     parts=$(meta parts) || die "審査の控えを読めません"
-    if [ -z "$key" ]; then
-        write_unavailable "Claude の鍵がありません"
-        die "Claude の鍵がありません"
-    fi
 
     if ! (run_reviewers) 2>"$WORK/stderr-run.txt"; then
         [ -s "$WORK/gave-up" ] || printf '%s' "審査役を動かす途中で失敗しました" >"$WORK/gave-up"
     fi
-    merge_parts >"$WORK/outcome.new" || die "審査の結果をまとめられません"
-    mv "$WORK/outcome.new" "$WORK/outcome.json" || die "審査の結果をまとめられません"
+    # まとめられなければ結果のファイルを置かない。publish が、審査が済まなかったこととして書く
+    # 出力先を開けないエラーも捨てるために、波括弧で囲む
+    { merge_parts >"$WORK/outcome.new" && mv "$WORK/outcome.new" "$WORK/outcome.json"; } 2>/dev/null
     rm -f "$WORK"/stream-*.jsonl "$WORK"/stderr-*.txt
     rm -rf "${WORK:?}/home" "${WORK:?}/config"
 
@@ -585,7 +582,10 @@ cmd_run() {
 
 # 使い方: run_reviewers   受け持ちごとに Claude を動かし、回ごとの結果を書く。run の変数を読む
 run_reviewers() {
-    local dir="$WORK/materials" k n first last rc status cli bin
+    local dir="$WORK/materials" k n first last rc status cli bin failed="$RUNNER_TEMP/verified-claude-failed"
+    [ -n "$key" ] || give_up "Claude の鍵がありません"
+    # PATH に別の claude があっても、署名を確かめていないものは使わない
+    [ ! -e "$failed" ] || give_up "Claude の CLI を入れられませんでした: $(tail -n 1 "$failed" | sed 's/^::error:://')"
     [ -f "$REVIEWER" ] || give_up "審査役の指示の文書がありません: $REVIEWER"
     bin=$(command -v claude) || give_up "Claude の CLI が PATH にありません"
     cli="$(dirname "$bin"):/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"

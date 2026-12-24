@@ -178,6 +178,31 @@ if want other_version; then
     expect_fail other_version "署名された manifest.json の版が違えば失敗する" "署名された manifest.json の版(2.1.300)が、入れる版(${VERSION})と違います"
 fi
 
+if want quiet; then
+    # 使い方: run_quiet <名前>   --quiet を付けて動かし、終了コードを RC に、出力を $WORK/<名前>/out に置く
+    run_quiet() {
+        local d="$WORK/$1"
+        : >"$d/github_path"
+        PATH="$WORK/bin:$PATH" FAKE_BASE="$BASE" FAKE_ROOT="$d/root" CLAUDE_DIST_BASE="$BASE" RUNNER_TEMP="$d" \
+            CLAUDE_INSTALL_DIR="$d/install" GITHUB_PATH="$d/github_path" \
+            bash "$SCRIPT" --quiet "$VERSION" >"$d/out" 2>&1
+        RC=$?
+    }
+    build quiet
+    run_quiet quiet
+    expect_eq "--quiet で入れられれば、PATH に足し、理由のファイルを残さない" \
+        "$RC $(cat "$WORK/quiet/out" "$WORK/quiet/github_path") $([ -e "$WORK/quiet/verified-claude-failed" ] && echo あり)" \
+        "0 $WORK/quiet/install/${VERSION} "
+    echo extra >>"$WORK/quiet/root/claude-code-releases/${VERSION}/linux-x64/claude"
+    run_quiet quiet
+    expect_eq "--quiet で入れられなければ、PATH に足さず、ログに何も出さずに 0 で終わる" "$RC $(cat "$WORK/quiet/out" "$WORK/quiet/github_path")" "0 "
+    if grep -q "SHA-256 が、署名された manifest.json の値と違います" "$WORK/quiet/verified-claude-failed"; then
+        ok "--quiet で入れられなかった理由を、ファイルに残す"
+    else
+        ng "--quiet で入れられなかった理由を、ファイルに残す($(cat "$WORK/quiet/verified-claude-failed"))"
+    fi
+fi
+
 if want bad_version; then
     build bad_version
     run bad_version "2.1.323;rm"

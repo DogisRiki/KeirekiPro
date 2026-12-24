@@ -921,6 +921,9 @@ sub plan_review {
         comment_op($issue->{number},
             $issue->{mark}
             ? "PR $pr の今のコードの審査で、この脆弱性が見つからなくなったので閉じました。"
+                . ($issue->{mark}{origin} eq 'pr' ? "PR $pr が作った脆弱性で、main に入っていないので、本番に出す作業は要りません。"
+                    : "PR $pr の前からあった脆弱性なら、PR $pr がマージされ、所有者が `Production Release` を動かすまで、本番に残ります。"
+                    . "PR $pr がマージされずに閉じたときは、「Reopen issue」で開き直してください。")
             : "本文が書き換えられていて、審査の結果と結び付けられないので閉じました。同じ脆弱性が残っていれば、審査が新しい Issue を作ります。");
     }
     my $blocking = grep { $_->{blocking} } @entries;
@@ -1116,8 +1119,9 @@ sub cmd_abandoned {
     my %closed = map { $_ => 1 } grep { length } split /\n/, read_file(option('closed'));
     for my $issue (load_issues()) {
         next unless $issue->{mark} && $issue->{is_open} && $closed{ $issue->{pr} };
-        # 人が「前からあった」に直した指摘は、main に残っているので閉じない。コードが変わったかは、ここでは見ない
-        next if $issue->{labels}{$EXISTING} && $issue->{verdict} ne 'void';
+        # 前からあったかを決められない指摘と、人が「前からあった」に直した指摘は、main に残っているかもしれないので閉じない。
+        # コードが変わったかは、ここでは見ない
+        next if $issue->{mark}{origin} eq 'unknown' || ($issue->{labels}{$EXISTING} && $issue->{verdict} ne 'void');
         print "$issue->{number}\n";
     }
 }

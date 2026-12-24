@@ -98,6 +98,7 @@ if want abandoned; then
     finding 8 existing
     finding 8 unknown
     finding 9 pr
+    finding 8 unknown
     store 'act(4, "label", "owner-user", "origin/existing");
         $s->{prs}{8} = { state => "closed", number => 8, merged_at => undef };
         $s->{prs}{9} = { state => "closed", number => 9, merged_at => "2026-01-01T00:00:00Z" }'
@@ -108,6 +109,7 @@ if want abandoned; then
     expect_eq "前からあった指摘は閉じない" "$(issue_state 3)" "OPEN"
     expect_eq "開発者が「前からあった」に直した指摘は閉じない" "$(issue_state 4)" "OPEN"
     expect_eq "マージされた PR の指摘は閉じない" "$(issue_state 5)" "OPEN"
+    expect_eq "前からあったかを決められない指摘は閉じない" "$(issue_state 6)" "OPEN"
 fi
 
 if want no_state; then

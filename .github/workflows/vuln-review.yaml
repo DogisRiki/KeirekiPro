@@ -93,12 +93,14 @@ jobs:
           HEAD_SHA: ${{ steps.check.outputs.head }}
         run: bash .github/scripts/vuln-review-ci.sh prepare "$PR_NUMBER" "$HEAD_SHA"
 
+      # quiet にするのは、入れられなかったことが公開のログに出ると、審査が済まなかったと分かるためである
       - name: Install Claude Code CLI
         id: install
         if: steps.prepare.outputs.action == 'review'
         uses: $/.github/actions/verified-claude
         with:
           claude-version: '2.1.323'
+          quiet: 'true'
 
       # Claude に渡す秘密の値は、Claude の鍵だけにする
       - name: Review with Claude
