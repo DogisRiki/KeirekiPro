@@ -550,6 +550,30 @@ t_claim() {
     [ "$(pj "$(cat "$STATE/issues/43.json")" '$d->{session_id}')" = s-me ] || die "--session が無いときのIDが違う"
 }
 
+t_private_issue() {
+    local out f got err
+    put_session s-me "$WT" "$(fkey "$WT_DIR")" 100
+    put_issue 42 "$WT2" feat/wt2 s-other
+    out=$(check_start "$WT_DIR" check-start vuln-042 --session s-me) || die "$out"
+    [ "$(pj "$out" 'scalar @{$d->{leftovers}} + @{$d->{branch_only}}')" = 0 ] || die "同じ番号の公開の Issue の作りかけを出した: $out"
+    f="$STATE/issues/vuln-42.json"
+    [ "$(pj "$(cat "$f")" '$d->{issue}')" = vuln-42 ] || die "予約の記録が違う: $(cat "$f")"
+    ss "$WT_DIR" claim vuln-42 --branch feat/wt --session s-me || die "claim の終了コード $?"
+    got=$(pj "$(cat "$f")" 'join "|", $d->{issue}, $d->{folder}, $d->{branch}, $d->{session_id}')
+    [ "$got" = "vuln-42|$WT|feat/wt|s-me" ] || die "着手の記録が違う: $(cat "$f")"
+    [ "$(pj "$(cat "$STATE/issues/42.json")" '$d->{folder}')" = "$WT2" ] || die "同じ番号の公開の Issue の記録を書き直した"
+    err=$(ss "$WT2_DIR" claim vuln-42 --branch feat/wt2 --session s-other 2>&1 >/dev/null) && die "ほかのセッションの claim を断らない"
+    case "$err" in *"Issue vuln-42 は、別のセッション"*) ;; *) die "断る文が違う: $err" ;; esac
+    out=$(ss "$MAIN_DIR" takeover vuln-42 --from "$WT" --session s-new 2>&1) || die "takeover の終了コードが0でない: $out"
+    case "$out" in *"Issue vuln-42 の作りかけ"*) ;; *) die "引き継ぎの文が違う: $out" ;; esac
+    got=$(pj "$(cat "$f")" 'join "|", $d->{issue}, $d->{folder}, $d->{session_id}')
+    [ "$got" = "vuln-42|$MAIN|s-new" ] || die "引き継ぎの記録が違う: $(cat "$f")"
+    for got in vuln- vuln-x VULN-42 vuln-4/2; do
+        ss "$WT_DIR" check-start "$got" >/dev/null 2>&1 && die "$got を受け付けた"
+    done
+    return 0
+}
+
 t_claim_usage() {
     local rc
     ss "$MAIN_DIR" claim 42 >/dev/null 2>&1
@@ -1651,6 +1675,7 @@ run_test "folder_conflict と leftovers は返答しているかによらない(
 echo "--- claim"
 run_test "claim がIssueの記録を書き、prune が残した記録は書き直し、ほかの作業フォルダとセッションの記録は終了コード1で断る" t_claim
 run_test "claim は誤った呼び方で記録を書かない" t_claim_usage
+run_test "非公開のリポジトリの Issue の着手を、同じ番号の公開の Issue と分けて記録する" t_private_issue
 run_test "check-start・claim は docker を呼ばない" t_no_docker_in_check_start
 
 echo "--- 記録の錠"

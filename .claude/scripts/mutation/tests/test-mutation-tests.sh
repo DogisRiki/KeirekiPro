@@ -28,9 +28,10 @@ new_case() {
     export GH="$WORK/$RAN/gh"
     REPO="$WORK/$RAN/repo"
     W="$REPO/frontend/reports/weekly-mutation-tests"
-    mkdir -p "$GH/artifacts" "$WORK/$RAN/bin" "$REPO/.claude/scripts/retro" "$REPO/.github" "$REPO/frontend/src" "$REPO/frontend/node_modules/.bin"
+    mkdir -p "$GH/artifacts" "$WORK/$RAN/bin" "$REPO/.claude/scripts/retro" "$REPO/.github/vuln-review" "$REPO/frontend/src" "$REPO/frontend/node_modules/.bin"
     cp -r "$SRC" "$REPO/.claude/scripts/mutation"
     cp -r "$ROOT/.github/scripts" "$REPO/.github/scripts"
+    cp "$ROOT/.github/vuln-review/claude-accounts" "$REPO/.github/vuln-review/"
     cp "$SRC/../retro/read-retry.pl" "$REPO/.claude/scripts/retro/"
     printf '[]' | tee "$GH/issues" "$GH/comments" "$GH/prs" "$GH/findings" "$GH/sent" >"$GH/runs"
     : >"$GH/log"
@@ -74,7 +75,10 @@ const bot = { login: "github-actions[bot]" };
 const url = args.find((a) => a.startsWith("repos/")) ?? "";
 if (fs.existsSync(path.join(dir, "down"))) { console.error("HTTP 403: secret detail"); process.exit(1); }
 fs.appendFileSync(path.join(dir, "log"), process.env.GH_TOKEN + ": " + all.split("\n")[0] + "\n");
-if (args[0] === "api" && after("--input")) save("sent", [...load("sent"), { method: after("--method"), url, body: JSON.parse(fs.readFileSync(after("--input"), "utf8")) }]);
+if (args[0] === "api" && after("--method") === "POST" && url.endsWith("/labels")) save("labels", [after("-f")]);
+else if (/\/labels\/origin%2Fexisting$/.test(url)) { if (!fs.existsSync(path.join(dir, "labels"))) { console.error("HTTP 404"); process.exit(1); } say({}); }
+else if (args[1] === "graphql") say({ data: { repository: { issues: { nodes: load("findings"), pageInfo: { hasNextPage: false, endCursor: null } } } } });
+else if (args[0] === "api" && after("--input")) save("sent", [...load("sent"), { method: after("--method"), url, body: JSON.parse(fs.readFileSync(after("--input"), "utf8")) }]);
 else if (args[0] === "api" && after("-F")) {
     if (fs.existsSync(path.join(dir, "norecord"))) { console.error("HTTP 502"); process.exit(1); }
     const body = fs.readFileSync(after("-F").replace("body=@", ""), "utf8");
@@ -88,9 +92,6 @@ else if (args[0] === "api" && after("-F")) {
 else if (/\/comments\?/.test(url)) say(load("comments"));
 else if (/\/artifacts\?/.test(url)) say({ artifacts: fs.readdirSync(artifacts(url.match(/runs\/(\d+)/)[1])).map((name) => ({ name, expired: false })) });
 else if (/\/issues\?/.test(url)) say(load("issues"));
-else if (/\/pulls\?/.test(url)) say(load("findings"));
-else if (/\/git\/ref\//.test(url)) say({ object: { sha: "abc" } });
-else if (args[0] === "api") say({ default_branch: "main" });
 else if (all.startsWith("pr list ")) say(load("prs").filter((p) => p.headRefName === after("--head")));
 else if (all.startsWith("run list ")) say(load("runs").filter((r) => after("--status") === "completed" || r.conclusion === after("--status")));
 else if (all.startsWith("run download ")) {
@@ -470,7 +471,7 @@ if want "公開できない箇所を成果物に入れない"; then
     good_tests
     printf 'secret hole|src/a.ts|!z\n' | put src/hole.test.ts
     echo 'export const leaked = 1;' >>frontend/src/a.ts
-    plan "$BOTH" '"kind":"held","title":"穴の題名","reason":"穴の中身"'
+    plan "$BOTH" '"kind":"held","vuln":"xss","title":"穴の題名","reason":"穴の中身"'
     run seal --patch "$WORK/draft.patch" --held "$WORK/held.json"
     expect_eq "成功する" "$RC $OUT$ERR" "0 "
     hasnt "結果の一覧から外す" "穴|held|$ID2" "$(cat "$W/plan.json")"
@@ -493,18 +494,23 @@ if want "公開できない箇所を成果物に入れない"; then
     run report-held "$WORK/held.json"
     expect_eq "成功する" "$RC" 0
     held_log="$OUT$ERR"
-    expect_eq "ブランチ、ファイル、PR の順に作る" "$(js 'd.map((s) => s.method + " " + s.url).join(" ")' <"$GH/sent")" \
-        "POST repos/o/findings/git/refs PUT repos/o/findings/contents/mutation-tests/2026-12-26-191700.md POST repos/o/findings/pulls"
-    has "PR で所有者を呼び、中身を書く" "穴の中身" "$(js 'd[2].body.body.startsWith("@o ") ? d[2].body.body : "所有者を呼んでいない"' <"$GH/sent")"
+    expect_eq "非公開のリポジトリに、Issue を起票する" "$(js 'd.map((s) => [s.method, s.url, s.body.title, s.body.labels].join(" ")).join()' <"$GH/sent")" \
+        "POST repos/o/findings/issues 穴の題名 origin/existing"
+    has "場所と種類を書く" '- 種類: クロスサイトスクリプティング(`xss`)
+- 場所: `frontend/src/a.ts:2`' "$(js 'd[0].body.body' <"$GH/sent")"
+    has "中身を書く" "穴の中身" "$(js 'd[0].body.body' <"$GH/sent")"
+    has "無いラベルを作る" "name=origin/existing" "$(cat "$GH/labels")"
 
-    js '[{ body: d[2].body.body }]' <"$GH/sent" >"$GH/findings"
+    js '[{ number: 1, title: d[0].body.title, body: d[0].body.body, state: "OPEN", createdAt: "2026-12-01T00:00:00Z", author: { __typename: "Bot", login: "keirekipro-ci" },
+        labels: { nodes: [{ name: "origin/existing" }] }, comments: { nodes: [] }, timelineItems: { nodes: [] } }]' <"$GH/sent" >"$GH/findings"
     printf '[]' >"$GH/sent"
     run report-held "$WORK/held.json"
-    expect_eq "知らせた箇所は、もう知らせない" "$RC $(cat "$GH/sent")" "0 []"
+    expect_eq "起票した箇所は、もう起票しない" "$RC $(cat "$GH/sent")" "0 []"
     printf '[]' >"$GH/findings"
-    js '({ held: d.held.map((h) => ({ ...h, rows: [...h.rows, { kind: "bug", title: "x", reason: "混ざった不具合" }] })) })' <"$WORK/held.json" >"$WORK/mixed.json"
+    js '({ held: d.held.map((h) => ({ ...h, rows: [...h.rows, { kind: "bug", title: "x", reason: "混ざった不具合" }].map((r) => ({ ...r, vuln: "unknown-kind" })) })) })' <"$WORK/held.json" >"$WORK/mixed.json"
     run report-held "$WORK/mixed.json"
     has "同じ箇所に混ざった不具合も、非公開の側に書く" "混ざった不具合" "$(cat "$GH/sent")"
+    has "知らない種類は、その他にする" "- 種類: その他" "$(js 'd[0].body.body' <"$GH/sent")"
     printf '{"held":[]}' >"$WORK/none.json"
     run report-held "$WORK/none.json"
     expect_eq "箇所があってもなくても、同じログを出す" "$RC $OUT$ERR" "0 $held_log"

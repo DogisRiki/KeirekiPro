@@ -8,7 +8,7 @@ name: Weekly Mutation Tests Round
 #   check  Claude の書いたテストを動かす。秘密の値を渡さない
 #
 # 成果物とログは誰でも読める。Claude が公開できないと判断した箇所(まだ直していないセキュリティの穴)は、write が
-# 成果物を上げる前に抜き出し、非公開のリポジトリ KeirekiPro-vuln-findings に送る。その手順は箇所が無いときも動かし、
+# 成果物を上げる前に抜き出し、非公開のリポジトリ KeirekiPro-vuln-findings に起票する。その手順は箇所が無いときも動かし、
 # 箇所があったかをログから分からないようにする。
 
 on:
@@ -127,8 +127,7 @@ jobs:
           private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: KeirekiPro-vuln-findings
-          permission-contents: write
-          permission-pull-requests: write
+          permission-issues: write
 
       - name: Sync with the private repository
         env:

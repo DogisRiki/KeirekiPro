@@ -59,7 +59,7 @@ write_issue_record() { # <N> <作業フォルダ>
         my ($file, $n, $folder) = @ARGV;
         open my $fh, ">:raw", $file or die "書けない: $file\n";
         print $fh JSON::PP->new->utf8->canonical->encode({
-            issue => 0 + $n, folder => $folder, branch => "feat/sample", session_id => "s-1",
+            issue => ($n =~ /\A[0-9]+\z/ ? 0 + $n : $n), folder => $folder, branch => "feat/sample", session_id => "s-1",
             updated_at => 1700000000, handed_over_from => [],
         }), "\n";
     ' -- "$STATE/issues/$1.json" "$1" "$2"
@@ -174,6 +174,16 @@ snapshot_state() {
 setup_typical() {
     write_issue_record 901 "$REPO"
     write_issue_record 902 "$WORK/elsewhere"
+}
+
+t_private_issue() {
+    setup_typical
+    write_issue_record vuln-12 "$REPO"
+    write_issue_record vuln-3 "$REPO"
+    write_issue_record 1000 "$REPO"
+    call_hook compact "$REPO"
+    expect_rc0
+    expect_line_with "公開と非公開の Issue の番号" "Issue: #901 #1000 vuln-3 vuln-12"
 }
 
 t_compact_outputs_state() {
@@ -461,6 +471,7 @@ run_test "外の作業フォルダがあるときは、その場所とブラン�
 run_test "外の作業フォルダが無いときは今と同じ中身を差し込む" t_no_outside_folder_same
 
 echo "--- 並行作業の記録に触れない"
+run_test "非公開のリポジトリの Issue の番号を、公開の Issue と見分けられる形で出す" t_private_issue
 run_test "並行作業の記録の sessions/ と issues/ が書き換わらない" t_state_records_unchanged
 
 echo "--- 動かない場面と、作業を止めない"

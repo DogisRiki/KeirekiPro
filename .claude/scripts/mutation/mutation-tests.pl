@@ -12,7 +12,7 @@
 #     Claude の書いた plan.json から、公開できない箇所(held)を抜き出して別のファイルに書く。残った行が使う
 #     テストのファイルだけを、差分に書き出す。成果物は誰でも読めるので、成果物を上げる前に必ず動かす
 #   report-held <公開できない箇所のファイル>
-#     公開できない箇所があれば、非公開のリポジトリに PR を作って所有者に知らせる。あってもなくても、同じことだけをログに出す。
+#     公開できない箇所があれば、非公開のリポジトリに脆弱性の Issue を起票する。あってもなくても、同じことだけをログに出す。
 #     環境変数: GH_TOKEN(非公開のリポジトリに書くトークン) FINDINGS_REPO
 #   pack --patch <差分の出力先>
 #     変えたテストのファイルの書式と lint を自動で直し、差分に書き出す
@@ -57,7 +57,7 @@ use constant WORK => 'reports/weekly-mutation-tests';
 use constant RECORD_TITLE => '週1回のテスト足しの記録';
 use constant RECORD_MARK => '<!-- keirekipro-mutation-tests-record:v1 ';
 use constant BUG_MARK => '<!-- keirekipro-mutation-tests-bug:v1 ';
-use constant HELD_MARK => '<!-- keirekipro-mutation-tests-held:v1 ';
+use constant FINDINGS => '.github/scripts/vuln-findings.pl';
 use constant BRANCH => 'weekly-mutation-tests/';
 use constant LABEL => 'mutation-survivors';
 
@@ -250,7 +250,7 @@ sub cmd_seal {
     my $files_of = sub { return map { 'frontend/' . ($_->{file} // '') => 1 } grep { ($_->{kind} // '') eq 'test' } @_ };
     $spots{ $_->{id} } = $_ for @{ $picked->{spots} };
     for my $r (grep { ref eq 'HASH' && defined $_->{id} && $spots{ $_->{id} } } @{ $plan->{rows} }) {
-        my %r = map { $_ => "$r->{$_}" } grep { defined $r->{$_} && !ref $r->{$_} } qw(id mutant kind file name title reason);
+        my %r = map { $_ => "$r->{$_}" } grep { defined $r->{$_} && !ref $r->{$_} } qw(id mutant kind file name title reason vuln);
         push @{ $rows{ $r{id} } }, \%r;
     }
     for my $s (@{ $picked->{spots} }) {
@@ -273,38 +273,44 @@ sub cmd_seal {
 sub cmd_report_held {
     my (undef, $file) = @_;
     my $repo = needed_env('FINDINGS_REPO');
-    die "FINDINGS_REPO の形が違う\n" unless $repo =~ m{\A[\w.-]+/[\w.-]+\z};
+    die "FINDINGS_REPO の形が違う\n" unless $repo =~ m{\A([\w.-]+)/([\w.-]+)\z};
+    my ($owner, $name) = ($1, $2);
     # 失敗の理由から、公開できない箇所があったことが分からないように、読むところまでは、いつも同じに行う
     my $ok = eval {
-        my %known = map { $_ => 1 } gh_list("repos/$repo/pulls?state=all&per_page=100",
-            '[.[].body // "" | scan("' . HELD_MARK . '([0-9a-f]+) -->") | .[0]]');
-        my $branch = gh_json('api', "repos/$repo", '--jq', '{name: .default_branch}')->{name};
-        my $base = gh_json('api', "repos/$repo/git/ref/heads/$branch", '--jq', '{sha: .object.sha}')->{sha};
-        my @new = grep { !$known{ $_->{spot}{id} } } @{ read_json($file)->{held} };
-        send_held($repo, $branch, $base, @new) if @new;
+        my $commit = git_line('rev-parse', 'HEAD');
+        chomp(my $tree = command($^X, '.github/scripts/vuln-review-app-tree.pl', $commit));
+        my $query = decode('UTF-8', command($^X, FINDINGS, 'query'));
+        my $issues = File::Temp->new;
+        write_file($issues->filename, gh_read('api', 'graphql', '--paginate', '-f', "owner=$owner", '-f', "name=$name", '-f', "query=$query"));
+        my @spots = grep { defined } map { held_report($_, $issues->filename, $commit, $tree) } @{ read_json($file)->{held} };
+        if (@spots) {
+            eval { gh_read('api', "repos/$repo/labels/origin%2Fexisting"); 1 }
+                or command('gh', 'api', '--method', 'POST', "repos/$repo/labels", '-f', 'name=origin/existing');
+        }
+        command('gh', 'api', '--method', 'POST', "repos/$repo/issues", '--input', $_->filename) for @spots;
         1;
     };
     die "非公開のリポジトリを読めないか、書けない\n" unless $ok;
     print STDERR "非公開のリポジトリとのやり取りを終えた\n";
 }
 
-# ファイルを置くだけでは所有者に知らせが届かないので、所有者の名前を本文に書いた PR にする
-sub send_held {
-    my ($repo, $base_branch, $base, @held) = @_;
-    my ($owner) = split m{/}, $repo;
-    my $date = strftime('%Y-%m-%d-%H%M%S', gmtime now());
-    my $text = join '', map {
-        my $s = $_->{spot};
-        "## frontend/$s->{file}:$s->{line}\n\n" . HELD_MARK . "$s->{id} -->\n\n"
-            . join('', map { '- ' . plain($_->{title}) . ': ' . plain($_->{reason}) . "\n" } grep { ($_->{kind} // '') =~ /\A(?:held|bug)\z/ } @{ $_->{rows} }) . "\n";
-    } @held;
-    my $new = "mutation-tests/$date";
-    my $api = sub { my ($path, $method, $d) = @_; my $f = body_file($TEXT_JSON->encode($d)); command('gh', 'api', '--method', $method, "repos/$repo/$path", '--input', $f->filename) };
-    require MIME::Base64;
-    $api->('git/refs', 'POST', { ref => "refs/heads/$new", sha => $base });
-    $api->("contents/$new.md", 'PUT', { branch => $new, message => "週1回のテスト足しが見つけた箇所を足す", content => MIME::Base64::encode(encode('UTF-8', $text), '') });
-    $api->('pulls', 'POST', { title => '週1回のテスト足しが、公開できない箇所を見つけた', head => $new, base => $base_branch,
-        body => "\@$owner 週1回のテスト足しが、まだ直していないセキュリティの穴に関わると判断した箇所です。直したら、この PR をマージするか閉じてください。\n\n$text" });
+# 公開できない箇所の Issue の JSON を入れたファイルを返す。同じ脆弱性の Issue があれば undef を返す
+sub held_report {
+    my ($held, $issues, $commit, $tree) = @_;
+    my $s = $held->{spot};
+    my @rows = grep { ($_->{kind} // '') =~ /\A(?:held|bug)\z/ } @{ $held->{rows} };
+    my ($title) = grep { /\S/ } map { $_->{title} // '' } @rows;
+    my ($kind) = grep { /\A[a-z-]+\z/ } map { $_->{vuln} // '' } @rows;
+    my $text = body_file("週1回のテスト足しが、まだ直していない脆弱性に関わると判断した箇所です。\n\n"
+        . join('', map { '- ' . ($_->{title} // '') . ': ' . ($_->{reason} // '') . "\n" } @rows));
+    my $report = sub {
+        return $JSON->decode(command($^X, FINDINGS, 'report', "--issues=$issues", '--accounts=.github/vuln-review/claude-accounts',
+            "--commit=$commit", "--tree=$tree", "--place=frontend/$s->{file}:$s->{line}", "--kind=$_[0]",
+            '--title=' . plain($title // '週1回のテスト足しが見つけた脆弱性') =~ s/\A(.{200}).+\z/$1/sr, '--text=' . $text->filename));
+    };
+    # Claude が、決まった名前のほかの種類を書いたときは、その他にする
+    my $d = eval { $report->($kind // 'other') } // $report->('other');
+    return $d->{same} ? undef : body_file($TEXT_JSON->encode($d));
 }
 
 sub test_files {

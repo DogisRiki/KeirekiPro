@@ -3,6 +3,7 @@
 # 着手のときの調べと記録のスクリプト(session.sh)
 #
 # 使い方: bash .claude/scripts/parallel/session.sh <サブコマンド> ...
+#   <N> は、このリポジトリの Issue では番号の数、非公開のリポジトリの脆弱性の Issue では vuln-<番号> の形で渡す。
 #   check-start <N> [--session <ID>]
 #       Issue #N に着手してよいかを調べ、標準出力に JSON を1行出す(終了コード0)。
 #         folder_conflict  いまの作業フォルダの、ほかの作業中のセッションの記録(session_id started_at last_seen)
@@ -119,12 +120,30 @@ _kp_ss_usage() {
     exit 64
 }
 
-# Issueの番号を確かめ、先頭の0を除いて出す
+# Issueの番号を確かめ、先頭の0を除いて出す。非公開のリポジトリの Issue は vuln-<番号> の形のまま出す
 _kp_ss_issue_number() {
-    case "$1" in
-        '' | *[!0-9]*) _kp_ss_usage "Issueの番号 '$1' が数でない" ;;
+    local digits="${1#vuln-}"
+    case "$digits" in
+        '' | *[!0-9]*) _kp_ss_usage "Issueの番号 '$1' が、数でも vuln-<数> でもない" ;;
     esac
-    printf '%s\n' "$((10#$1))"
+    [ "$digits" = "$1" ] || printf 'vuln-'
+    printf '%s\n' "$((10#$digits))"
+}
+
+# Issueの番号を、人が読む形(#12 か vuln-12)にして出す
+_kp_ss_issue_name() {
+    case "$1" in
+        vuln-*) printf '%s\n' "$1" ;;
+        *) printf '#%s\n' "$1" ;;
+    esac
+}
+
+# Issueの番号を、記録に書く JSON の値(12 か "vuln-12")にして出す
+_kp_ss_issue_json() {
+    case "$1" in
+        vuln-*) printf '"%s"\n' "$1" ;;
+        *) printf '%s\n' "$1" ;;
+    esac
 }
 
 # 記録の錠(記録の置き場所の records.lock)を取る。持っている錠は _KP_SS_LOCK に入れる。
@@ -704,7 +723,7 @@ kp_session_check_start() {
             capacity => { limit => $limit + 0, active => \@active },
         }), "\n";
     ' -- "$state" "$n" "$sid" "$limit" "$me" "$key" "$ic" "$gone_sessions" "$merged") \
-        || _kp_ss_die69 "[parallel] 調べられない: Issue #$n の記録と作業フォルダを読めない"
+        || _kp_ss_die69 "[parallel] 調べられない: Issue $(_kp_ss_issue_name "$n") の記録と作業フォルダを読めない"
     mode=${out%%$'\n'*}
     out=${out#*$'\n'}
 
@@ -713,14 +732,14 @@ kp_session_check_start() {
     case "$mode" in
         new)
             mkdir -p "$state/issues" 2>/dev/null \
-                && kp_json_write "$f" issue:="$n" folder="$me" branch="" session_id="$sid" \
+                && kp_json_write "$f" issue:="$(_kp_ss_issue_json "$n")" folder="$me" branch="" session_id="$sid" \
                     updated_at:="$now" 'handed_over_from:=[]'
             ;;
         touch) kp_json_write "$f" updated_at:="$now" ;;
         rewrite) kp_json_write "$f" folder="$me" branch="" session_id="$sid" updated_at:="$now" ;;
         none) true ;;
         *) false ;;
-    esac || _kp_ss_die69 "[parallel] 調べられない: Issue #$n の着手の予約を $f に書けない"
+    esac || _kp_ss_die69 "[parallel] 調べられない: Issue $(_kp_ss_issue_name "$n") の着手の予約を $f に書けない"
 
     _kp_ss_unlock
     printf '%s\n' "$out"
@@ -768,8 +787,8 @@ kp_session_claim() {
         if { [ -n "$rec_folder" ] && [ "$(_kp_norm_path "$rec_folder")" != "$(_kp_norm_path "$folder")" ]; } \
             || { [ -n "$rec_sid" ] && [ -n "$sid" ] && [ "$rec_sid" != "$sid" ]; }; then
             _kp_ss_unlock
-            printf '[parallel] 着手できない: Issue #%s は、別のセッション(作業フォルダ %s、セッション %s)が着手したものとして記録されている。\n' \
-                "$n" "$rec_folder" "$rec_sid" >&2
+            printf '[parallel] 着手できない: Issue %s は、別のセッション(作業フォルダ %s、セッション %s)が着手したものとして記録されている。\n' \
+                "$(_kp_ss_issue_name "$n")" "$rec_folder" "$rec_sid" >&2
             exit 1
         fi
     fi
@@ -778,7 +797,7 @@ kp_session_claim() {
         kp_json_write "$f" folder="$folder" branch="$branch" session_id="$sid" updated_at:="$now" \
             || _kp_ss_die69 "Issueの記録 $f を書けない"
     else
-        kp_json_write "$f" issue:="$n" folder="$folder" branch="$branch" session_id="$sid" \
+        kp_json_write "$f" issue:="$(_kp_ss_issue_json "$n")" folder="$folder" branch="$branch" session_id="$sid" \
             updated_at:="$now" 'handed_over_from:=[]' \
             || _kp_ss_die69 "Issueの記録 $f を書けない"
     fi
@@ -849,7 +868,7 @@ _kp_ss_write_takeover() { # <Issueの記録> <N> <いまの作業フォルダ> <
         fi
     else
         mkdir -p "${f%/*}" 2>/dev/null || _kp_ss_die69 "[parallel] 記録の置き場所 ${f%/*} を作れない"
-        kp_json_write "$f" issue:="$n" folder="$me" branch="$branch" session_id="$sid" updated_at:="$now" \
+        kp_json_write "$f" issue:="$(_kp_ss_issue_json "$n")" folder="$me" branch="$branch" session_id="$sid" updated_at:="$now" \
             "handed_over_from:=$handed" || _kp_ss_die69 "[parallel] Issueの記録 $f を書けない"
     fi
     _kp_ss_unlock
@@ -886,7 +905,7 @@ _kp_ss_takeover_self() { # <N> <Issueの記録> <いまの作業フォルダ> <�
     fi
     _kp_ss_write_takeover "$f" "$n" "$me" "$sid" "" ""
     list=$(git status --porcelain --untracked-files=all 2>/dev/null)
-    _kp_ss_takeover_report "引き継ぎ: Issue #$n の作りかけを、いまの作業フォルダのまま引き継いだ" \
+    _kp_ss_takeover_report "引き継ぎ: Issue $(_kp_ss_issue_name "$n") の作りかけを、いまの作業フォルダのまま引き継いだ" \
         "作りかけ(コミットしていない変更)" "$list"
 }
 
@@ -917,7 +936,7 @@ _kp_ss_takeover_other() { # <N> <Issueの記録> <いまの作業フォルダ> <
     # S はどのブランチにも載せない一時的なコミットなので、作者は固定の名前にする
     snap=$(GIT_AUTHOR_NAME=keirekipro-parallel GIT_AUTHOR_EMAIL=keirekipro-parallel@localhost \
         GIT_COMMITTER_NAME=keirekipro-parallel GIT_COMMITTER_EMAIL=keirekipro-parallel@localhost \
-        git commit-tree --no-gpg-sign -p "$prev_head" -m "keirekipro-parallel takeover #$n" "$tree" 2>&1) \
+        git commit-tree --no-gpg-sign -p "$prev_head" -m "keirekipro-parallel takeover $(_kp_ss_issue_name "$n")" "$tree" 2>&1) \
         || _kp_ss_takeover_fail "前の作業フォルダ $prev の中身をまとめられない: $(_kp_ss_one_line "$snap")"
 
     # 前の作業フォルダが Issueのブランチを開いていれば手放させ、いまの作業フォルダで開く。
@@ -967,7 +986,7 @@ _kp_ss_takeover_other() { # <N> <Issueの記録> <いまの作業フォルダ> <
     else
         _kp_ss_write_takeover "$f" "$n" "$me" "$sid" "" "$prev"
     fi
-    _kp_ss_takeover_report "引き継ぎ: Issue #$n の作りかけを $prev から写した" "写したファイル" "$names"
+    _kp_ss_takeover_report "引き継ぎ: Issue $(_kp_ss_issue_name "$n") の作りかけを $prev から写した" "写したファイル" "$names"
 }
 
 # takeover --from <外の作業フォルダ>: 外の作業フォルダをいまの作業フォルダの下に移し、記録を書き直す。
@@ -981,7 +1000,7 @@ _kp_ss_takeover_gate() { # <N> <Issueの記録> <いまの作業フォルダ> <�
     folder=$(printf '%s\n' "$out" | tail -n 1)
     _kp_ss_write_takeover "$f" "$n" "$me" "$sid" "$b" ""
     list=$(git -C "$folder" status --porcelain --untracked-files=all 2>/dev/null)
-    printf '[parallel] 引き継ぎ: Issue #%s の作りかけを、外の作業フォルダのまま引き継いだ\n' "$n"
+    printf '[parallel] 引き継ぎ: Issue %s の作りかけを、外の作業フォルダのまま引き継いだ\n' "$(_kp_ss_issue_name "$n")"
     printf '[parallel] 外の作業フォルダ: %s\n' "$folder"
     printf '[parallel] 外の作業フォルダのブランチ: %s\n' "$b"
     printf '[parallel] 作りかけ(コミットしていない変更):\n'
@@ -1017,7 +1036,7 @@ _kp_ss_takeover_branch() { # <N> <Issueの記録> <いまの作業フォルダ> 
         fi
     fi
     _kp_ss_write_takeover "$f" "$n" "$me" "$sid" "$b" ""
-    _kp_ss_takeover_report "引き継ぎ: Issue #$n のブランチ $b に切り替えた" "写したファイル" ""
+    _kp_ss_takeover_report "引き継ぎ: Issue $(_kp_ss_issue_name "$n") のブランチ $b に切り替えた" "写したファイル" ""
 }
 
 kp_session_takeover() {
