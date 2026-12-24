@@ -289,7 +289,6 @@ if want matching; then
 fi
 
 if want moved_file; then
-    # 使い方: known_list   PR 7 の審査役に渡す一覧を出す。
     known_list() {
         issues_file
         findings known --issues="$WORK/issues" --accounts="$WORK/accounts" --merged="$WORK/merged" --pr=7 --head="$HEAD_SHA" --tree="$HEAD_SHA"
