@@ -428,7 +428,7 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
         exit 0;
     }
 
-    # 本文のファイルを読む。$from は cd で移った先。読めなければ空を返す
+    # $from は cd で移った先
     sub read_body {
         my ($path, $from) = @_;
         my $base = defined $cwd && length $cwd ? $cwd : $ENV{CLAUDE_PROJECT_DIR};

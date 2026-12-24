@@ -75,7 +75,6 @@ printf '{"labels": [{"name": "area/app", "group": "area", "description": "x", "c
 # リポジトリの外のフォルダ
 mkdir -p "$WORK/plain"
 
-# 起票する本文のファイル
 cat >"$WORK/main/b.md" <<'EOF'
 ## やりたいこと
 
