@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime"
 	"net/mail"
+	"regexp"
 	"strings"
 
 	"golang.org/x/text/encoding/htmlindex"
@@ -39,12 +40,24 @@ var keptHeaders = []string{"Subject", "Date", "MIME-Version", "Content-Type", "C
 
 // wordDecoder は、ISO-2022-JP などの、UTF-8 でない文字コードで書かれた名前と件名も読む。
 var wordDecoder = &mime.WordDecoder{CharsetReader: func(charset string, input io.Reader) (io.Reader, error) {
+	if name, ok := charsetAliases[strings.ToLower(charset)]; ok {
+		charset = name
+	}
 	enc, err := htmlindex.Get(charset)
 	if err != nil {
 		return nil, fmt.Errorf("文字コードを読めない: %w", err)
 	}
 	return enc.NewDecoder().Reader(input), nil
 }}
+
+// charsetAliases は、日本のメールソフトが使う文字コードの名前のうち、htmlindex が知らない名前の読み替えである。
+var charsetAliases = map[string]string{
+	"cp932": "shift_jis", "cp50220": "iso-2022-jp", "cp50221": "iso-2022-jp", "iso-2022-jp-ms": "iso-2022-jp",
+}
+
+// looseAddress は、「名前 <アドレス>」か、アドレスだけの値の、名前とアドレスを取り出す。
+// アドレスの @ の前は、空白と山括弧と @ のほかの ASCII の文字を何でも受け入れる。
+var looseAddress = regexp.MustCompile(`^(?:([^<]*)<)?\s*([!-;=?A-~]+@[A-Za-z0-9.-]+)`)
 
 type headerField struct {
 	name string
@@ -133,13 +146,23 @@ func (m message) skip() skipReason {
 	return skipNothing
 }
 
+// address は、ヘッダの最初のアドレスを返す。net/mail は、@ の前に点が続くアドレスや、@ の直前が点のアドレスを断る。
+// 日本の携帯電話会社の古いアドレスにはこの形のものがあるので、net/mail が断った値は looseAddress で読む。
 func (m message) address(name string) *mail.Address {
+	value := m.get(name)
 	parser := mail.AddressParser{WordDecoder: wordDecoder}
-	list, err := parser.ParseList(m.get(name))
-	if err != nil || len(list) == 0 {
+	if list, err := parser.ParseList(value); err == nil && len(list) > 0 {
+		return list[0]
+	}
+	found := looseAddress.FindStringSubmatch(value)
+	if found == nil {
 		return nil
 	}
-	return list[0]
+	display, err := wordDecoder.DecodeHeader(strings.Trim(found[1], "\" \t"))
+	if err != nil {
+		display = ""
+	}
+	return &mail.Address{Name: display, Address: found[2]}
 }
 
 // sender は、差出人を返す。From を読めないときは、送信のときに使われたアドレス(Return-Path)を返し、

@@ -29,9 +29,13 @@ const (
 	testFrom   = "info@example.com"
 	testOwner  = "owner@example.net"
 	testSender = "taro@example.org"
-	testBucket = "test-bucket"
-	testQueue  = "test-contact"
-	testURL    = "https://sqs.example/test-contact"
+	// 日本の携帯電話会社の古いアドレスには、@ の前に点が続くものや、@ の直前が点のものがある。
+	// どちらもメールの決まりに反するので、net/mail は読めない。返信の宛先に書くときは、@ の前を引用符で囲む
+	dottedSender = "taro..yamada@example.org"
+	dottedReply  = `"taro..yamada"@example.org`
+	testBucket   = "test-bucket"
+	testQueue    = "test-contact"
+	testURL      = "https://sqs.example/test-contact"
 )
 
 type fakeQueue struct {
@@ -241,6 +245,15 @@ func TestForwarder_SenderAndReplyTo(t *testing.T) {
 		"ISO-2022-JP の名前を読む":      {"From: =?ISO-2022-JP?B?GyRCOzNFRBsoQg==?= <" + testSender + ">", "山田 (" + testSender + ")", testSender},
 		"Reply-To があれば返信の宛先にする":   {lines("From: Taro <"+testSender+">", "Reply-To: r@example.org"), "Taro (" + testSender + ")", "r@example.org"},
 		"From を読めなければ送信元のアドレスを使う": {"From: broken", testSender, testSender},
+		"@ の前に点が続くアドレスを読む":        {"From: Taro <" + dottedSender + ">", "Taro (" + dottedSender + ")", dottedReply},
+		"@ の直前が点のアドレスを名前なしで読む":    {"From: taro.@example.org", "taro.@example.org", `"taro."@example.org`},
+		"Reply-To の @ の前に点が続いても返信の宛先にする": {
+			lines("From: Taro <"+testSender+">", "Reply-To: "+dottedSender), "Taro (" + testSender + ")", dottedReply,
+		},
+		"cp932 の名前を読む": {"From: =?cp932?B?jlKTYw==?= <" + testSender + ">", "山田 (" + testSender + ")", testSender},
+		"知らない文字コードの名前は除き、From のアドレスを使う": {
+			"From: =?x-unknown?B?jlKTYw==?= <other@example.org>", "other@example.org", "other@example.org",
+		},
 		"長い名前は縮める": {
 			"From: " + mime.BEncoding.Encode("UTF-8", long) + " <" + testSender + ">",
 			strings.Repeat("あ", maxNameRunes) + " (" + testSender + ")", testSender,
@@ -362,6 +375,18 @@ func TestForwarder_TooLarge(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("@ の前に点が続くアドレスの差出人を書く", func(t *testing.T) {
+		head := plain("Taro <" + dottedSender + ">")
+		r := newRig(head + strings.Repeat("x", maxMessageBytes+1-len(head)))
+		body, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, r.only(t).Body))
+		if err != nil {
+			t.Fatalf("本文を読めません: %v", err)
+		}
+		if want := "差出人: Taro (" + dottedSender + ")"; !strings.Contains(string(body), want) {
+			t.Errorf("本文に %q がありません\n%s", want, body)
+		}
+	})
 
 	t.Run("差出人と件名と理由を書く", func(t *testing.T) {
 		r := newRig(fill(maxMessageBytes + 1))
