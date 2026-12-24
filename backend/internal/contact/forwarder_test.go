@@ -132,7 +132,6 @@ type rig struct {
 	f       *Forwarder
 }
 
-// newRig は、mails を保存した S3 と、その知らせが順に入ったキューで動く Forwarder を作る。
 func newRig(mails ...string) *rig {
 	r := &rig{queue: &fakeQueue{idle: make(chan struct{})}, objects: fakeObjects{}, mail: &fakeMail{}}
 	for i, m := range mails {

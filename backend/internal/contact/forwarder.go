@@ -27,8 +27,7 @@ const (
 	receiveWaitSeconds = 20
 	// receiveMaxMessages を1にするのは、止める合図を受けたあとに、受け取ったメールを転送し終えるまでの時間を短くするためである。
 	receiveMaxMessages = 1
-	// queueRetryWait は、キューの URL が取れないときと、キューを読めないときに、取り直すまで待つ時間である。
-	queueRetryWait = 5 * time.Minute
+	queueRetryWait     = 5 * time.Minute
 	// forwardTimeout は、1通の転送を待つ時間である。入口が止まるのを待つ90秒と、キューの可視性タイムアウトより短くする。
 	forwardTimeout = 60 * time.Second
 	deleteTimeout  = 5 * time.Second

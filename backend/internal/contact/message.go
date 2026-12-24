@@ -20,7 +20,6 @@ const maxMessageBytes = 10_000_000
 // SES はヘッダの1行が1,000文字を超えるメールを断るので、長い名前でも1行に収まるようにする。
 const maxNameRunes = 60
 
-// skipReason は、メールを転送しない理由である。
 type skipReason string
 
 const (
@@ -38,7 +37,6 @@ const unknownSenderName = "差出人不明"
 // DKIM-Signature や Return-Path を写すと、差出人を書き換えたメールと食い違って、迷惑メールとして扱われる。
 var keptHeaders = []string{"Subject", "Date", "MIME-Version", "Content-Type", "Content-Transfer-Encoding", "Content-Disposition", "Content-ID", "Content-Language"}
 
-// wordDecoder は、ISO-2022-JP などの、UTF-8 でない文字コードで書かれた名前と件名も読む。
 var wordDecoder = &mime.WordDecoder{CharsetReader: func(charset string, input io.Reader) (io.Reader, error) {
 	if name, ok := charsetAliases[strings.ToLower(charset)]; ok {
 		charset = name
@@ -71,7 +69,7 @@ type message struct {
 	body   []byte
 }
 
-// parseMessage は、メールをヘッダと本文に分ける。形の崩れたヘッダの行は読み飛ばす。
+// 形の崩れたヘッダの行は読み飛ばす。
 // net/mail の ReadMessage は、崩れた行が1つでもあるとメールの全体を読めないので使わない。
 func parseMessage(raw []byte) message {
 	var m message
@@ -120,7 +118,6 @@ func (m message) get(name string) string {
 	return strings.TrimSpace(strings.ReplaceAll(value, "\r\n", ""))
 }
 
-// skip は、転送しない理由を返す。転送するメールでは skipNothing を返す。
 func (m message) skip() skipReason {
 	if strings.EqualFold(m.get("X-SES-Virus-Verdict"), "FAIL") {
 		return skipVirus
@@ -165,8 +162,7 @@ func (m message) address(name string) *mail.Address {
 	return &mail.Address{Name: display, Address: found[2]}
 }
 
-// sender は、差出人を返す。From を読めないときは、送信のときに使われたアドレス(Return-Path)を返し、
-// それも読めないときは空の値を返す。
+// Return-Path は、送信のときに使われたアドレスである。
 func (m message) sender() mail.Address {
 	for _, name := range []string{"From", "Return-Path"} {
 		if a := m.address(name); a != nil {
@@ -185,8 +181,6 @@ func (m message) subject() string {
 	return strings.ToValidUTF8(decoded, "")
 }
 
-// writeEnvelope は、差出人を from、宛先を to にしたヘッダを書く。差出人の名前の欄に、元の差出人の名前とアドレスを出す。
-// 返信の宛先は、元のメールの Reply-To か、無ければ元の差出人にする。
 func (m message) writeEnvelope(b *bytes.Buffer, from, to string) {
 	sender := m.sender()
 	name := sender.Name
@@ -212,7 +206,6 @@ func (m message) writeEnvelope(b *bytes.Buffer, from, to string) {
 	}
 }
 
-// forwarded は、件名と本文と添付を元のままにして、差出人と宛先を書き換えたメールを返す。
 func (m message) forwarded(from, to string) []byte {
 	var b bytes.Buffer
 	m.writeEnvelope(&b, from, to)
@@ -227,7 +220,6 @@ func (m message) forwarded(from, to string) []byte {
 	return b.Bytes()
 }
 
-// tooLargeNotice は、大きすぎて転送できなかったメールの差出人と件名を知らせるメールを返す。key は、保存した場所の名前である。
 func (m message) tooLargeNotice(from, to, key string) []byte {
 	sender := m.sender()
 	who := sender.Address

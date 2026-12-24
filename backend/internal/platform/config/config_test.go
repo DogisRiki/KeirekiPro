@@ -396,7 +396,6 @@ func TestLoad_ProdAnnouncementDefaults(t *testing.T) {
 	}
 }
 
-// 転送の設定は環境変数から読む。値が無くても起動を止めず、空のままにする。
 func TestLoad_Contact(t *testing.T) {
 	server := fakeSecretsManager(t, prodSecrets())
 	for name, tc := range map[string]struct {
