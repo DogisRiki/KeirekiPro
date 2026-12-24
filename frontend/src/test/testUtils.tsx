@@ -173,9 +173,6 @@ export const resetStoresAndMocks = (mocks: MockItem[]) => {
     });
 };
 
-/**
- * 画面の幅が、狭い画面の並べ方に切り替わる幅かどうかを決める
- */
 export const setNarrow = (narrow: boolean) => {
     vi.spyOn(window, "matchMedia").mockImplementation(
         (query) =>
