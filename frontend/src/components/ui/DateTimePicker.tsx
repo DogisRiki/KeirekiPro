@@ -58,6 +58,8 @@ export const DateTimePicker = ({ label, value, onChange, error, helperText, disa
             onClose={() => setOpen(false)}
             slotProps={{
                 field: { readOnly: true },
+                calendarHeader: { format: "YYYY/MM" },
+                toolbar: { toolbarFormat: "M月D日" },
                 textField: {
                     error,
                     helperText,
