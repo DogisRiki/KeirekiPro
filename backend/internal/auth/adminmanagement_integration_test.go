@@ -93,8 +93,6 @@ func recentJapanTime(t *testing.T, at time.Time) {
 	}
 }
 
-// 管理者が別の利用者に権限を付けると、相手が管理者になり、相手の前のログインが使えなくなり、パスキーで管理者として
-// ログインでき、相手にメールが届き、変更履歴に残ることを確かめる。
 func TestCompleteAdminGrant_GrantsAndNotifies(t *testing.T) {
 	s, mailer := newAdminService(t)
 	actor := insertNamedUser(t, s, "操作 太郎", "USER", "ADMIN")
@@ -140,7 +138,6 @@ func TestCompleteAdminGrant_GrantsAndNotifies(t *testing.T) {
 	}
 }
 
-// 解除すると、相手のログインとパスキーを残したまま管理者でなくなり、相手にメールが届き、変更履歴に残ることを確かめる。
 func TestCompleteAdminRevoke_KeepsLoginAndPasskeys(t *testing.T) {
 	s, mailer := newAdminService(t)
 	actor := insertNamedUser(t, s, "操作 太郎", "ADMIN")
@@ -170,7 +167,6 @@ func TestCompleteAdminRevoke_KeepsLoginAndPasskeys(t *testing.T) {
 	}
 }
 
-// 断る条件のどれでも、本人確認を始めず、権限も変更履歴も変えないことを確かめる。
 func TestStartAdminGrant_Refuses(t *testing.T) {
 	s, _ := newAdminService(t)
 	actor := insertNamedUser(t, s, "操作 太郎", "ADMIN")
@@ -243,7 +239,6 @@ func TestStartAdminRevoke_Refuses(t *testing.T) {
 	wantRoles(t, actor.id, "ADMIN")
 }
 
-// 本人確認が、始めた管理者と相手と操作の組だけに使えることを確かめる。
 func TestAdminPasskeyCheck_BoundToOperation(t *testing.T) {
 	s, mailer := newAdminService(t)
 	actor := insertNamedUser(t, s, "操作 太郎", "ADMIN")
@@ -319,7 +314,6 @@ func TestAdminPasskeyCheck_BoundToOperation(t *testing.T) {
 	}
 }
 
-// 本人確認を始めてから終えるまでに状態が変わったとき、終わりの時点の状態で断ることを確かめる。
 func TestCompleteAdminOperation_ChecksAgain(t *testing.T) {
 	const dropAdmin = `DELETE FROM user_roles WHERE user_id = $1::uuid AND role_id = (SELECT id FROM roles WHERE name = 'ADMIN')`
 	for _, tt := range []struct {
@@ -381,7 +375,6 @@ func TestCompleteAdminOperation_ChecksAgain(t *testing.T) {
 	})
 }
 
-// 2人の管理者が互いの権限を同時に解除しても、1人は管理者のまま残ることを確かめる。
 func TestCompleteAdminRevoke_ConcurrentKeepsOneAdmin(t *testing.T) {
 	s, _ := newAdminService(t)
 	for range 5 {
@@ -420,7 +413,6 @@ func TestCompleteAdminRevoke_ConcurrentKeepsOneAdmin(t *testing.T) {
 	}
 }
 
-// メールを送れなくても、付与と解除が成立し、送れなかったことを返し、メールアドレスを書かずにログに残すことを確かめる。
 func TestAdminOperation_MailFailure(t *testing.T) {
 	s, mailer := newAdminService(t)
 	log := captureLog(s)
@@ -459,7 +451,6 @@ func TestAdminOperation_MailFailure(t *testing.T) {
 	}
 }
 
-// 操作の途中でブラウザが閉じられても、本人へのメールを送り終えることを確かめる。
 func TestSendAdminMail_SurvivesCanceledRequest(t *testing.T) {
 	s, mailer := newAdminService(t)
 	target := insertNamedUser(t, s, "対象 花子", "USER")

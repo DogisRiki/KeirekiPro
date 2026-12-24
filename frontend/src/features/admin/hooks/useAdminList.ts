@@ -3,7 +3,6 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { listAdmins } from "@/lib/api/generated";
 import type { AdminListResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 
-/** 管理者を付与か解除したときに、すべてのページを無効にするために使う */
 export const ADMIN_LIST_QUERY_KEY = ["listAdmins"] as const;
 
 export const ADMIN_PAGE_SIZE = 20;

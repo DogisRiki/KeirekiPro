@@ -27,9 +27,6 @@ func TestValidateOnly_FlywayWrittenHistory(t *testing.T) {
 	}
 }
 
-// 空のデータベースに、backend のモジュールに埋め込んだファイルを Apply で適用し、ValidateOnly で同じ履歴を確かめられることを確かめる。
-// 続けて、V11 を足したファイルで Apply を動かし、履歴の続きとして V11 だけを適用することを確かめる。
-// Flyway が書いた V1〜V7 の履歴の続きとしては、V8 から V11 までを適用することを確かめる。
 func TestApply_EmptyDBThenValidate(t *testing.T) {
 	pool := newDatabase(t)
 
@@ -106,7 +103,6 @@ func copyMigrations(t *testing.T, keep func(name string) bool) fstest.MapFS {
 	return files
 }
 
-// applied の最後は、withNextMigration が足した V11 である。
 func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated, applied []string) {
 	t.Helper()
 	result, err := Run(t.Context(), pool, files, Apply)

@@ -39,7 +39,6 @@ func (f *fakeSES) SendEmail(_ context.Context, in *ses.SendEmailInput, _ ...func
 	return &ses.SendEmailOutput{}, nil
 }
 
-// contextSES は、メールを送るときの context が終わっているかを err に書く。
 type contextSES struct {
 	*fakeSES
 	err *error

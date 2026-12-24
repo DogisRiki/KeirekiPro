@@ -1,6 +1,5 @@
 import type { AdminRoleChangePerson, AdminRoleChangeType } from "@/lib/api/generated/keirekiProAPI.schemas";
 
-/** 登録していないメールアドレスなど、値が無い欄に出す */
 export const NO_VALUE = "-";
 
 export const ROLE_CHANGE_LABELS: Record<AdminRoleChangeType, string> = {

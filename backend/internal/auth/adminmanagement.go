@@ -381,7 +381,7 @@ func recordAdminRoleChange(
 
 var errNoVerifiedEmail = errors.New("auth: 確認済みのメールアドレスが無いので、お知らせのメールを送れない")
 
-// sendAdminMail は、権限の変更を確定したあとに、変わった本人へメールを送り、送れたかを返す。送れない理由はログに書く。
+// sendAdminMail は、権限の変更を確定したあとに、変わった本人へメールを送り、送れたかを返す。
 // 操作した管理者がブラウザを閉じても、本人に知らせるために送り終える。
 func (s *Service) sendAdminMail(ctx context.Context, u sqlcgen.UpsertUserParams, m mail) bool {
 	err := errNoVerifiedEmail

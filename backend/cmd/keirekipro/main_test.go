@@ -716,7 +716,6 @@ func fakeSES(t *testing.T) (string, func() []url.Values) {
 	}
 }
 
-// mailSubjects は、email 宛てのメールの件名を、送った順に返す。
 func mailSubjects(mails []url.Values, email string) []string {
 	subjects := []string{}
 	for _, m := range mails {

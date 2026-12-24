@@ -127,7 +127,6 @@ func adminRoleOperations() []adminRoleOperation {
 	}
 }
 
-// 7つの操作の経路と引数と応答の本文と Cookie を確かめる。
 func TestAdminRoleRoutes(t *testing.T) {
 	for _, op := range adminRoleOperations() {
 		t.Run(op.method+" "+op.target, func(t *testing.T) {
@@ -144,7 +143,6 @@ func TestAdminRoleRoutes(t *testing.T) {
 	}
 }
 
-// 管理者でない利用者には、7つの操作のどれも 403 で断り、処理を呼ばないことを確かめる。
 func TestAdminRoleRoutes_ForbidNonAdmins(t *testing.T) {
 	for _, op := range adminRoleOperations() {
 		f := sessionFake()
@@ -182,7 +180,6 @@ func TestAdminRoleRoutes_InvalidInput(t *testing.T) {
 	}
 }
 
-// 処理が断ったときは断りの文言を、壊れたときは決まった文言の 500 を答えることを確かめる。
 func TestAdminRoleRoutes_ServiceErrors(t *testing.T) {
 	for _, tt := range []struct {
 		err    error

@@ -20,9 +20,6 @@ interface AdminMenuGroup {
     actions: AdminMenuAction[];
 }
 
-/**
- * 管理の機能を足すときは、この一覧に枠を1つ足す
- */
 const adminMenuGroups: AdminMenuGroup[] = [
     {
         title: "メール・お知らせ配信",

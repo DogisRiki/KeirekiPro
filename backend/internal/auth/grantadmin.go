@@ -66,8 +66,7 @@ func (s *Service) GrantAdmin(ctx context.Context, email string) (GrantAdminResul
 	return result, nil
 }
 
-// lockUserByEmail は、利用者の行をロックして読む。画面の操作と違い、ログインを断る状態の管理者も戻せるように、
-// accountFromRows の決まりに反する利用者も読む。
+// 画面の操作と違い、ログインを断る状態の管理者も戻せるように、accountFromRows の決まりに反する利用者も読む。
 func lockUserByEmail(ctx context.Context, q *sqlcgen.Queries, email string) (StoredUser, error) {
 	found, err := q.GetUserRowsByEmail(ctx, pgtype.Text{String: email, Valid: true})
 	if err != nil {

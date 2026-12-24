@@ -20,7 +20,6 @@ const isForbidden = (error: unknown) => isApiError(error) && error.status === 40
 /**
  * 画面を移ったときと、要求が 403 で断られたときに、利用者の役割を取り直す。
  * 権限はほかの管理者がいつでも解除でき、解除された人はログインしたままなので、画面が持つ役割が古くなる
- * @param enabled 偽のときは取り直さない
  */
 export const useRefreshRoles = (enabled: boolean) => {
     const queryClient = useQueryClient();

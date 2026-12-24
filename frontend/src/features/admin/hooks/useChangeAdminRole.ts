@@ -10,7 +10,6 @@ import type { ApiError } from "@/lib/apiClient";
 import { getPasskey, PasskeyCeremonyError } from "@/lib/webauthn";
 import { useErrorMessageStore } from "@/stores";
 
-/** 操作するたびに、操作している管理者のパスキーでの本人確認を求める */
 const useChangeAdminRole = <T>(change: (input: T) => Promise<AdminRoleChangeResult>) => {
     const queryClient = useQueryClient();
     const { clearErrors, setErrors } = useErrorMessageStore();

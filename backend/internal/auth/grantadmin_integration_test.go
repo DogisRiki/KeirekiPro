@@ -41,9 +41,6 @@ func wantCommandChanges(t *testing.T, id uuid.UUID, want ...string) {
 	}
 }
 
-// パスキーを登録した利用者に ADMIN を付け、同じメールアドレスでもう一度呼ぶと、二重に付けずに成功することを確かめる。
-// 付けたあとは、付ける前のログインの状態が使えなくなり、パスキーで管理者としてログインでき、もう一度呼んでも
-// そのログインの状態が続くことも確かめる。本人へのメールと変更履歴は、1回目だけ増える。
 func TestGrantAdmin_GrantsOnceToPasskeyUser(t *testing.T) {
 	email := "grant-" + uuid.NewString() + "@example.com"
 	s, _, mailer := newLoginService(t)
@@ -217,7 +214,6 @@ func TestRevokeAdmin_ThenRecover(t *testing.T) {
 	}
 }
 
-// 最後の1人の管理者からも外せることと、メールを送れなくても外し、メールアドレスを書かずにログに残すことを確かめる。
 func TestRevokeAdmin_LastAdminAndMailFailure(t *testing.T) {
 	s, mailer := newAdminService(t)
 	log := captureLog(s)
@@ -237,7 +233,6 @@ func TestRevokeAdmin_LastAdminAndMailFailure(t *testing.T) {
 	}
 }
 
-// 付けたことを知らせるメールを送れなくても、役割を付けたままにすることを確かめる。
 func TestGrantAdmin_MailFailure(t *testing.T) {
 	s, mailer := newAdminService(t)
 	log := captureLog(s)

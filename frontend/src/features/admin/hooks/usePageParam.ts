@@ -1,9 +1,7 @@
 import { useEffect } from "react";
 import { useSearchParams } from "react-router";
 
-/**
- * URL の page(1から数える)を、0から数えたページの番号にする。数でないときと1より小さいときは最初のページにする
- */
+/** URL の page は1から数える */
 const toPageIndex = (page: string | null): number => {
     const value = Number(page);
     return Number.isInteger(value) && value >= 1 ? value - 1 : 0;

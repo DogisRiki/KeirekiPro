@@ -35,7 +35,6 @@ import { useDebouncedValue } from "@/hooks";
 import type { AdminCandidate } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { useNotificationStore } from "@/stores";
 
-/** 入れ終えてから探すまでの時間(ミリ秒) */
 const SEARCH_DELAY_MS = 300;
 
 const rejectReason = (candidate: AdminCandidate): string | null => {
