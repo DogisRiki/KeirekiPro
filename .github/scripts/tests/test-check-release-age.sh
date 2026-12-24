@@ -606,7 +606,7 @@ jq -n --arg p "$LONG_PATH" '
     [{filename: "backend/go.mod", status: "modified",
       patch: ("@@ -1,2 +1,302 @@\n require (\n" + ([range(300) | "+\t\($p)/m\(.) v1.0.0\n"] | add) + " )\n")}]' >"$WORK/files.json"
 jq -c -n --arg p "$LONG_PATH" --argjson now "$NOW" '
-    range(300) | {Path: "\($p)/m\(.)", Version: "v1.0.0", Timestamp: ($now - 7200 + . | todate)}' >"$WORK/gomod-page.ndjson"
+    range(300) | {Path: "\($p)/m\(.)", Version: "v1.0.0", Timestamp: ($now - 7200 + (. * 7 % 300) | todate)}' >"$WORK/gomod-page.ndjson"
 run
 expect_decision "新しい組が300あっても、最後の組まで理由に書いて止める" wait "/m299@v1.0.0"
 expect_decision "新しい組が300あっても、いちばん新しい取り込みから72時間で予約する" wait "$(epoch_iso "$((NOW - 7200 + 299 + 259200))") 以降"
