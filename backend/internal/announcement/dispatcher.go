@@ -143,13 +143,10 @@ func (d *Dispatcher) startDue(ctx context.Context) error {
 }
 
 // start は、送信 id を送っている途中にし、宛先の行を作る。予約が取り消されていれば何もしない。
-// メールを含む送信では、送る宛先を queued、送らない宛先を not_sent と理由にする。表示を終える日を過ぎていれば、
+// メールを含む送信では、送る宛先を queued、送らない宛先を not_sent と理由にする。表示を終える日時を過ぎていれば、
 // お知らせを出す宛先を作らない。queued の宛先の行が無い送信は、同じトランザクションで送り終えた状態にする。
 func (d *Dispatcher) start(ctx context.Context, q *sqlcgen.Queries, id pgtype.UUID, now time.Time) error {
-	y, m, day := now.In(japanZone).Date()
-	row, err := q.StartAnnouncement(ctx, sqlcgen.StartAnnouncementParams{
-		Now: toTimestamp(now), Today: pgtype.Date{Time: time.Date(y, m, day, 0, 0, 0, 0, time.UTC), Valid: true}, ID: id,
-	})
+	row, err := q.StartAnnouncement(ctx, sqlcgen.StartAnnouncementParams{Now: toTimestamp(now), ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

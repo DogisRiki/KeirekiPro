@@ -10,8 +10,8 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
     protectedFetch: vi.fn(),
 }));
 
-import { NOTICE_LIST_QUERY_KEY, NoticeDetailContainer } from "@/features/notice";
-import { UNREAD_NOTICE_COUNT_QUERY_KEY } from "@/hooks";
+import { NoticeDetailContainer } from "@/features/notice";
+import { NOTICE_LIST_QUERY_KEY, UNREAD_NOTICE_COUNT_QUERY_KEY } from "@/hooks";
 import type { ApiRequestInit } from "@/lib/apiClient";
 import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { createApiResponse, readRequest, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";

@@ -91,6 +91,20 @@ describe("DateTimePicker", () => {
 
         expect(await screen.findByRole("dialog")).toBeInTheDocument();
     });
+
+    it("欄の名前が、欄を押す操作をさえぎらない", () => {
+        // 値があるとラベルは上に動いた見た目になり、MUI の既定ではポインターを受け取る
+        renderWithProviders(<Wrapper initial="2026-12-18T01:30:00Z" onChange={vi.fn()} />);
+
+        expect(screen.getByText("配信日時", { selector: "label" })).toHaveStyle({ pointerEvents: "none" });
+    });
+
+    it("必須の印を欄の名前に付ける", () => {
+        renderWithProviders(<DateTimePicker label="掲載終了日時" value={null} onChange={vi.fn()} required />);
+
+        expect(screen.getByText("掲載終了日時", { selector: "label" })).toHaveTextContent("掲載終了日時 *");
+    });
+
     it("使えないときは押しても開かず、誤りの見た目と欄の下の文を出す", async () => {
         const { user } = renderWithProviders(
             <DateTimePicker

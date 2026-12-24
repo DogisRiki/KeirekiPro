@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
@@ -46,15 +45,15 @@ type Notice struct {
 // size 件ずつのページを返す。題名には利用者の名前を差し込む。page と size の範囲は、HTTP の受け口が確かめる。
 func (s *Service) ListNotices(ctx context.Context, userID uuid.UUID, page, size int) (NoticePage, error) {
 	q := sqlcgen.New(s.deps.Pool)
-	today := s.today()
+	now := toTimestamp(s.deps.Now())
 	rows, err := q.ListUserNotices(ctx, sqlcgen.ListUserNoticesParams{
-		UserID: toPgUUID(userID), Today: today,
+		UserID: toPgUUID(userID), Now: now,
 		PageOffset: int64(page) * int64(size), PageSize: int64(size),
 	})
 	if err != nil {
 		return NoticePage{}, fmt.Errorf("お知らせの一覧を読めません: %w", err)
 	}
-	total, err := q.CountUserNotices(ctx, sqlcgen.CountUserNoticesParams{Today: today, UserID: toPgUUID(userID)})
+	total, err := q.CountUserNotices(ctx, sqlcgen.CountUserNoticesParams{Now: now, UserID: toPgUUID(userID)})
 	if err != nil {
 		return NoticePage{}, fmt.Errorf("お知らせの数を読めません: %w", err)
 	}
@@ -76,7 +75,7 @@ func (s *Service) ListNotices(ctx context.Context, userID uuid.UUID, page, size 
 // UnreadNoticeCount は、利用者 userID に出すお知らせのうち、利用者が読んでいないものの数を返す。
 func (s *Service) UnreadNoticeCount(ctx context.Context, userID uuid.UUID) (int, error) {
 	n, err := sqlcgen.New(s.deps.Pool).CountUnreadUserNotices(ctx, sqlcgen.CountUnreadUserNoticesParams{
-		Today: s.today(), UserID: toPgUUID(userID),
+		Now: toTimestamp(s.deps.Now()), UserID: toPgUUID(userID),
 	})
 	if err != nil {
 		return 0, fmt.Errorf("読んでいないお知らせの数を読めません: %w", err)
@@ -88,7 +87,7 @@ func (s *Service) UnreadNoticeCount(ctx context.Context, userID uuid.UUID) (int,
 // 利用者に出せないお知らせと、無い送信では、404 の *Error を返す。
 func (s *Service) GetNotice(ctx context.Context, userID, id uuid.UUID) (Notice, error) {
 	q := sqlcgen.New(s.deps.Pool)
-	row, err := q.GetUserNotice(ctx, sqlcgen.GetUserNoticeParams{ID: toPgUUID(id), Today: s.today(), UserID: toPgUUID(userID)})
+	row, err := q.GetUserNotice(ctx, sqlcgen.GetUserNoticeParams{ID: toPgUUID(id), Now: toTimestamp(s.deps.Now()), UserID: toPgUUID(userID)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Notice{}, noticeNotFound()
 	}
@@ -110,7 +109,7 @@ func (s *Service) GetNotice(ctx context.Context, userID, id uuid.UUID) (Notice, 
 // 利用者に出せないお知らせと、無い送信では、記録を残さずに 404 の *Error を返す。
 func (s *Service) MarkNoticeRead(ctx context.Context, userID, id uuid.UUID) error {
 	q := sqlcgen.New(s.deps.Pool)
-	_, err := q.GetUserNotice(ctx, sqlcgen.GetUserNoticeParams{ID: toPgUUID(id), Today: s.today(), UserID: toPgUUID(userID)})
+	_, err := q.GetUserNotice(ctx, sqlcgen.GetUserNoticeParams{ID: toPgUUID(id), Now: toTimestamp(s.deps.Now()), UserID: toPgUUID(userID)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return noticeNotFound()
 	}
@@ -129,7 +128,7 @@ func (s *Service) MarkNoticeRead(ctx context.Context, userID, id uuid.UUID) erro
 // PublicNotices は、ログインしていない人に出すお知らせを、送り始めた日時の新しい順にすべて返す。
 // 差し込みの文字列の箇所には、項目の Fallback の言葉を入れる。
 func (s *Service) PublicNotices(ctx context.Context) ([]Notice, error) {
-	rows, err := sqlcgen.New(s.deps.Pool).ListPublicNotices(ctx, s.today())
+	rows, err := sqlcgen.New(s.deps.Pool).ListPublicNotices(ctx, toTimestamp(s.deps.Now()))
 	if err != nil {
 		return nil, fmt.Errorf("ログインしていない人のお知らせを読めません: %w", err)
 	}
@@ -142,11 +141,6 @@ func (s *Service) PublicNotices(ctx context.Context) ([]Notice, error) {
 		}
 	}
 	return out, nil
-}
-
-func (s *Service) today() pgtype.Date {
-	y, m, d := s.deps.Now().In(japanZone).Date()
-	return pgtype.Date{Time: time.Date(y, m, d, 0, 0, 0, 0, time.UTC), Valid: true}
 }
 
 // purpose は、用途のコード code の用途を Catalog から返す。一覧から消した用途は、コードを名前にして返す。

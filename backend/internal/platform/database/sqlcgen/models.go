@@ -72,6 +72,8 @@ type Announcement struct {
 	WithdrawnBy pgtype.UUID
 	// 作成日時
 	CreatedAt pgtype.Timestamp
+	// お知らせの表示を終える時刻。notice_display_until の日の中の時刻で、この時刻になるとお知らせを出さない。お知らせを出さない送信では使わない
+	NoticeDisplayUntilTime pgtype.Time
 }
 
 // 送信の宛先。メールアドレスは写さない

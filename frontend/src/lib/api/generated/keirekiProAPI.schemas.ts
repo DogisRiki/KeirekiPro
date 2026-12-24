@@ -1038,7 +1038,7 @@ export interface AnnouncementMailInput {
 }
 
 /**
- * お知らせの題名と本文と、表示を終える日。題名は1〜100文字、本文は1〜10000文字。表示を終える日は送る日より後の日。
+ * お知らせの題名と本文と、表示を終える日時。題名は1〜100文字、本文は1〜10000文字。表示を終える日時は、送る日時より後の、秒が0の日時。
  */
 export interface AnnouncementNoticeInput {
   title: string;
@@ -1349,7 +1349,7 @@ export interface AnnouncementDetail {
   /** @nullable */
   noticeWithdrawnAt: string | null;
   noticeWithdrawnBy: AnnouncementAdmin | null;
-  /** 送り始めたときに表示を終える日を過ぎていて、お知らせを出さなかったかどうか。 */
+  /** 送り始めたときに表示を終える日時を過ぎていて、お知らせを出さなかったかどうか。 */
   noticeSkippedExpired: boolean;
   /** メールの結果ごとの宛先の数。`pending` は結果待ち(`queued` `sending` `pending`)、`unknown` は送れたかどうか分からない数。 */
   mailCounts: AnnouncementDetailMailCounts;

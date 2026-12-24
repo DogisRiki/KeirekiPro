@@ -63,7 +63,7 @@ export const NoticeListContainer = () => {
 
     const { data, isLoading, isSuccess } = useNoticeList(pageIndex);
     const pageCount = isSuccess ? Math.ceil(data.total / NOTICE_PAGE_SIZE) : 0;
-    // 表示を終える日を過ぎたお知らせなどで、開いていたページが無くなったときは、最後のページに移る
+    // 表示を終える日時を過ぎたお知らせなどで、開いていたページが無くなったときは、最後のページに移る
     const isPastLastPage = pageCount > 0 && pageIndex >= pageCount;
 
     useEffect(() => {

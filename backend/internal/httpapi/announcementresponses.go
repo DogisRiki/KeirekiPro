@@ -283,7 +283,7 @@ func newAnnouncementDetailBody(d announcement.AnnouncementDetail) announcementDe
 	}
 	if d.Notice != nil {
 		body.Notice = &noticeBody{
-			Title: d.Notice.Title, Body: d.Notice.Body, DisplayUntil: d.Notice.DisplayUntil.Format(time.DateOnly),
+			Title: d.Notice.Title, Body: d.Notice.Body, DisplayUntil: japanDateTime(d.Notice.DisplayUntil),
 		}
 	}
 	return body

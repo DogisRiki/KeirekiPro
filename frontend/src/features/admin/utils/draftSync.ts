@@ -119,10 +119,6 @@ export const selectAudienceType = (
     return { audienceType };
 };
 
-/**
- * 文と表示を終える日と重要な連絡と用途を入れ、予約のお知らせの文を入れた欄はメールに合わせない。
- * 送る手段と送り先の決め方とチェックは選ばず、予約の送り先の決め方は別の欄に持つ
- */
 export const draftFromCancelledAnnouncement = (detail: AnnouncementDetail): Partial<AnnouncementDraft> => ({
     channel: null,
     audienceType: null,

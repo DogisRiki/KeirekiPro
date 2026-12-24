@@ -26,10 +26,15 @@ func scheduledInput() Input {
 		Mail:     &MailInput{Subject: "メールの件名", Body: "メールの本文", Important: true},
 		Notice: &NoticeInput{
 			Title: "お知らせの題名", Body: "お知らせの本文",
-			DisplayUntil: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC),
+			DisplayUntil: time.Date(2026, 12, 31, 11, 15, 0, 0, japanZone),
 		},
 		ScheduledAt: &at,
 	}
+}
+
+func displayUntil(row sqlcgen.Announcement) string {
+	clock := time.Duration(row.NoticeDisplayUntilTime.Microseconds) * time.Microsecond
+	return row.NoticeDisplayUntil.Time.Add(clock).Format("2006-01-02 15:04")
 }
 
 func getAnnouncement(t *testing.T, id uuid.UUID) sqlcgen.Announcement {
@@ -231,7 +236,7 @@ func TestCreate(t *testing.T) {
 		}
 		row = getAnnouncement(t, id)
 		if !row.NotifyUndeliverable || row.NoticeTitle.String != "お知らせの題名" || row.NoticeBody.String != "お知らせの本文" ||
-			row.NoticeDisplayUntil.Time.Format(time.DateOnly) != "2026-12-31" {
+			displayUntil(row) != "2026-12-31 11:15" {
 			t.Errorf("notifyUndeliverable の行 = %+v, お知らせの列が入る", row)
 		}
 
@@ -309,7 +314,7 @@ func TestCancel(t *testing.T) {
 		row := getAnnouncement(t, id)
 		if row.PurposeCode != "service_end" || row.MailSubject.String != "メールの件名" || row.MailBody.String != "メールの本文" ||
 			!row.Important.Bool || row.NoticeTitle.String != "お知らせの題名" || row.NoticeBody.String != "お知らせの本文" ||
-			row.NoticeDisplayUntil.Time.Format(time.DateOnly) != "2026-12-31" || row.Audience != string(AudienceSelected) {
+			displayUntil(row) != "2026-12-31 11:15" || row.Audience != string(AudienceSelected) {
 			t.Errorf("取り消した予約の行 = %+v", row)
 		}
 		if got := selectedUserIDs(t, id); !slices.Equal(got, []uuid.UUID{user.ID}) {

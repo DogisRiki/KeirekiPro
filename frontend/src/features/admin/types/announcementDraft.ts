@@ -37,9 +37,9 @@ export type AnnouncementDraft = {
     subject: string;
     body: string;
     important: boolean;
-    /** お知らせの題名と本文と、表示を終える日(YYYY-MM-DD) */
     noticeTitle: string;
     noticeBody: string;
+    /** ISO 8601 の形 */
     displayUntil: string | null;
     /** 「メールだけ」で、メールを送れない人にお知らせも出すかどうか */
     notifyUndeliverable: boolean;

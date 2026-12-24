@@ -1,6 +1,4 @@
 import dayjs, { type Dayjs } from "dayjs";
-import timezone from "dayjs/plugin/timezone";
-import utc from "dayjs/plugin/utc";
 
 import type { AnnouncementDraft } from "@/features/admin/types/announcementDraft";
 import type {
@@ -10,11 +8,6 @@ import type {
     AnnouncementChannel,
     AnnouncementInput,
 } from "@/lib/api/generated/keirekiProAPI.schemas";
-
-dayjs.extend(utc);
-dayjs.extend(timezone);
-
-const TIME_ZONE = "Asia/Tokyo";
 
 /** 件名と題名の上限の文字数 */
 export const SUBJECT_MAX_LENGTH = 100;
@@ -42,8 +35,8 @@ const messages = {
     bodyTooLong: "本文は10000文字以内で入力してください。",
     titleRequired: "タイトルは入力必須です。",
     titleTooLong: "タイトルは100文字以内で入力してください。",
-    displayUntilRequired: "掲載終了日は入力必須です。",
-    displayUntilNotAfter: "掲載終了日は配信日より後の日付を指定してください。",
+    displayUntilRequired: "掲載終了日時は入力必須です。",
+    displayUntilNotAfter: "掲載終了日時は配信日時より後の日時を指定してください。",
     scheduledAtRequired: "配信日時を指定してください。",
     scheduledAtNotFuture: "配信日時は現在より後の日時を指定してください。",
 } as const;
@@ -150,7 +143,6 @@ export const validateDraft = (
         add("mail.body", textError(draft.body, BODY_MAX_LENGTH, messages.bodyRequired, messages.bodyTooLong));
     }
 
-    // 送る日時。今すぐ配信のときは今を送る日とする
     let sendAt = now;
     if (!draft.sendNow) {
         if (draft.scheduledAt === null) {
@@ -167,10 +159,9 @@ export const validateDraft = (
             textError(draft.noticeTitle, SUBJECT_MAX_LENGTH, messages.titleRequired, messages.titleTooLong),
         );
         add("notice.body", textError(draft.noticeBody, BODY_MAX_LENGTH, messages.bodyRequired, messages.bodyTooLong));
-        // 表示を終える日は、送る日の日本時間の日付より後の日でなければならない
         if (draft.displayUntil === null) {
             add("notice.displayUntil", messages.displayUntilRequired);
-        } else if (draft.displayUntil <= sendAt.tz(TIME_ZONE).format("YYYY-MM-DD")) {
+        } else if (!dayjs(draft.displayUntil).isAfter(sendAt)) {
             add("notice.displayUntil", messages.displayUntilNotAfter);
         }
     }

@@ -13,8 +13,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/database/sqlcgen"
 )
 
-// historyAt は、送った記録のテストで送信を作る時刻である。nextHistoryAt で1時間ずつ進める。
-// ほかのテストの送信は testNow に作るので、このテストの送信は一覧の先頭に並ぶ。お知らせの表示を終える日は2028年の
+// historyAt は、送った記録のテストで送信を作る時刻である。
+// ほかのテストの送信は testNow に作るので、このテストの送信は一覧の先頭に並ぶ。お知らせの表示を終える日時は2028年の
 // うちに収め、2031年より後を今日にするお知らせのテストに出ないようにする。
 var historyAt = time.Date(2028, 1, 1, 10, 0, 0, 0, japanZone)
 
@@ -31,7 +31,7 @@ func historyInput(at time.Time, channel Channel, users ...testUser) Input {
 	in := selectedInput(channel, users...)
 	in.ScheduledAt = nil
 	if in.Notice != nil {
-		in.Notice.DisplayUntil = time.Date(at.Year(), at.Month(), at.Day()+30, 0, 0, 0, 0, time.UTC)
+		in.Notice.DisplayUntil = time.Date(at.Year(), at.Month(), at.Day()+30, 11, 15, 0, 0, japanZone)
 	}
 	return in
 }

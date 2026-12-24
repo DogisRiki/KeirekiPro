@@ -2356,7 +2356,7 @@ export const getWithdrawAnnouncementNoticeUrl = (announcementId: string,) => {
 
 /**
  * 送り始めた送信のお知らせを取り下げる。送信が無いときは 404。お知らせを持たないとき、送り始めていないとき、
- * 取り下げたあとと、表示を終える日を過ぎていてお知らせを出さなかったときは 409。役割 ADMIN の無い利用者は 403。
+ * 取り下げたあとと、表示を終える日時を過ぎていてお知らせを出さなかったときは 409。役割 ADMIN の無い利用者は 403。
  * @summary お知らせの取り下げ
  */
 export const withdrawAnnouncementNotice = async (announcementId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<withdrawAnnouncementNoticeResponseSuccess> => {
@@ -2410,7 +2410,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     /**
  * 送り始めた送信のお知らせを取り下げる。送信が無いときは 404。お知らせを持たないとき、送り始めていないとき、
- * 取り下げたあとと、表示を終える日を過ぎていてお知らせを出さなかったときは 409。役割 ADMIN の無い利用者は 403。
+ * 取り下げたあとと、表示を終える日時を過ぎていてお知らせを出さなかったときは 409。役割 ADMIN の無い利用者は 403。
  * @summary お知らせの取り下げ
  */
 export const useWithdrawAnnouncementNotice = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | InternalServerErrorResponse,

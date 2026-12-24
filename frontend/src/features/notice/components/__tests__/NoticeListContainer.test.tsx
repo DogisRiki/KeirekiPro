@@ -89,7 +89,7 @@ describe("NoticeListContainer", () => {
     });
 
     it("ページの数を超える番号のときは、最後のページを出す", async () => {
-        // 表示を終える日を過ぎたお知らせがあると、開いていたページが無くなることがある
+        // 表示を終える日時を過ぎたお知らせがあると、開いていたページが無くなることがある
         vi.mocked(protectedFetch).mockImplementation((url: string) =>
             Promise.resolve(
                 createApiResponse(url.includes("page=3") ? { items: [], total: noticeList.total } : noticeList),

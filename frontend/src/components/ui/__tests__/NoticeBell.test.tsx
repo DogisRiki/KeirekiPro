@@ -90,4 +90,17 @@ describe("NoticeBell", () => {
         expect(bell).toHaveTextContent("");
         expect(bell.querySelector("svg")).not.toBeNull();
     });
+
+    it("開いている間に新しいお知らせが届いたら、画面を移ったときに数を出す", async () => {
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse({ count: 0 }));
+        const { user, queryClient } = renderBell();
+        await waitFor(() => expect(queryClient.getQueryState(UNREAD_NOTICE_COUNT_QUERY_KEY)?.data).toBe(0));
+
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse({ count: 1 }));
+        await user.click(screen.getByRole("button", { name: "お知らせ" }));
+
+        expect(screen.getByText("notice list destination")).toBeInTheDocument();
+        expect(await screen.findByRole("button", { name: "お知らせ(未読 1 件)" })).toHaveTextContent("1");
+        expect(protectedFetch).toHaveBeenCalledTimes(2);
+    });
 });

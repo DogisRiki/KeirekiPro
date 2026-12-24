@@ -1,5 +1,4 @@
 import { Alert, Box, Typography } from "@mui/material";
-import dayjs from "dayjs";
 import { useState } from "react";
 import { Navigate, generatePath, useLocation, useNavigate } from "react-router";
 
@@ -12,6 +11,7 @@ import {
     TemplateSaveDialog,
     audienceSummary,
     channelLabel,
+    formatAdminDateTime,
     includesMail,
     includesNotice,
     isReadyDraft,
@@ -188,7 +188,7 @@ export const AnnouncementConfirmContainer = () => {
                             ? ([["重要なお知らせ", draft.important ? "はい" : "いいえ"]] as [string, string][])
                             : []),
                         ...(withNotice && draft.displayUntil !== null
-                            ? ([["掲載終了日", dayjs(draft.displayUntil).format("YYYY/MM/DD")]] as [string, string][])
+                            ? ([["掲載終了日時", formatAdminDateTime(draft.displayUntil)]] as [string, string][])
                             : []),
                     ]}
                 />

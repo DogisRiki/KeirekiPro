@@ -188,7 +188,7 @@ export const getListNoticesUrl = (params?: ListNoticesParams,) => {
 }
 
 /**
- * ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日を過ぎた
+ * ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日時を過ぎた
  * お知らせは返さない。題名は利用者の名前で差し込んだあとの文。一覧を読んでも、読んだ記録は残さない。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * @summary 自分宛てのお知らせの一覧
@@ -239,7 +239,7 @@ export type ListNoticesQueryError = BadRequestResponse | UnauthorizedResponse | 
 
 
 /**
- * ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日を過ぎた
+ * ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日時を過ぎた
  * お知らせは返さない。題名は利用者の名前で差し込んだあとの文。一覧を読んでも、読んだ記録は残さない。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * @summary 自分宛てのお知らせの一覧
@@ -255,7 +255,7 @@ export function useListNotices<TData = Awaited<ReturnType<typeof listNotices>>, 
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNotices>>, TError> }
 /**
- * ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日を過ぎた
+ * ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日時を過ぎた
  * お知らせは返さない。題名は利用者の名前で差し込んだあとの文。一覧を読んでも、読んだ記録は残さない。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * @summary 自分宛てのお知らせの一覧
@@ -271,7 +271,7 @@ export function useListNotices<TData = Awaited<ReturnType<typeof listNotices>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNotices>>, TError> }
 /**
- * ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日を過ぎた
+ * ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日時を過ぎた
  * お知らせは返さない。題名は利用者の名前で差し込んだあとの文。一覧を読んでも、読んだ記録は残さない。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * @summary 自分宛てのお知らせの一覧
@@ -281,7 +281,7 @@ export function useListNotices<TData = Awaited<ReturnType<typeof listNotices>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listNotices>>, TError> }
 /**
- * ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日を過ぎた
+ * ログインしている利用者に出すお知らせを、送り始めた日時の新しい順に返す。取り下げたお知らせと、表示を終える日時を過ぎた
  * お知らせは返さない。題名は利用者の名前で差し込んだあとの文。一覧を読んでも、読んだ記録は残さない。
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * @summary 自分宛てのお知らせの一覧
@@ -482,7 +482,7 @@ export const getGetNoticeUrl = (noticeId: string,) => {
 /**
  * お知らせの題名と本文を、利用者の名前で差し込んで返す。この操作は、読んだ記録を残さない
  * (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
- * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日を過ぎた)は 404。
+ * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日時を過ぎた)は 404。
  * @summary お知らせの中身
  */
 export const getNotice = async (noticeId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<getNoticeResponseSuccess> => {
@@ -533,7 +533,7 @@ export type GetNoticeQueryError = BadRequestResponse | UnauthorizedResponse | No
 /**
  * お知らせの題名と本文を、利用者の名前で差し込んで返す。この操作は、読んだ記録を残さない
  * (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
- * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日を過ぎた)は 404。
+ * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日時を過ぎた)は 404。
  * @summary お知らせの中身
  */
 export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
@@ -549,7 +549,7 @@ export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TErr
 /**
  * お知らせの題名と本文を、利用者の名前で差し込んで返す。この操作は、読んだ記録を残さない
  * (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
- * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日を過ぎた)は 404。
+ * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日時を過ぎた)は 404。
  * @summary お知らせの中身
  */
 export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
@@ -565,7 +565,7 @@ export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TErr
 /**
  * お知らせの題名と本文を、利用者の名前で差し込んで返す。この操作は、読んだ記録を残さない
  * (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
- * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日を過ぎた)は 404。
+ * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日時を過ぎた)は 404。
  * @summary お知らせの中身
  */
 export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
@@ -575,7 +575,7 @@ export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TErr
 /**
  * お知らせの題名と本文を、利用者の名前で差し込んで返す。この操作は、読んだ記録を残さない
  * (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
- * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日を過ぎた)は 404。
+ * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日時を過ぎた)は 404。
  * @summary お知らせの中身
  */
 export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
@@ -736,7 +736,7 @@ export const getListPublicNoticesUrl = () => {
 
 /**
  * 「全員」宛てのお知らせを、送り始めた日時の新しい順にすべて返す。ログイン無しで読める。
- * 取り下げたお知らせと、表示を終える日を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
+ * 取り下げたお知らせと、表示を終える日時を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
  * (`GET /api/admin/announcement-catalog` の `placeholders` の `fallback`)を入れる。読んだ記録は残さない。
  * @summary ログインしていない人に出すお知らせ
  */
@@ -787,7 +787,7 @@ export type ListPublicNoticesQueryError = InternalServerErrorResponse
 
 /**
  * 「全員」宛てのお知らせを、送り始めた日時の新しい順にすべて返す。ログイン無しで読める。
- * 取り下げたお知らせと、表示を終える日を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
+ * 取り下げたお知らせと、表示を終える日時を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
  * (`GET /api/admin/announcement-catalog` の `placeholders` の `fallback`)を入れる。読んだ記録は残さない。
  * @summary ログインしていない人に出すお知らせ
  */
@@ -803,7 +803,7 @@ export function useListPublicNotices<TData = Awaited<ReturnType<typeof listPubli
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPublicNotices>>, TError> }
 /**
  * 「全員」宛てのお知らせを、送り始めた日時の新しい順にすべて返す。ログイン無しで読める。
- * 取り下げたお知らせと、表示を終える日を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
+ * 取り下げたお知らせと、表示を終える日時を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
  * (`GET /api/admin/announcement-catalog` の `placeholders` の `fallback`)を入れる。読んだ記録は残さない。
  * @summary ログインしていない人に出すお知らせ
  */
@@ -819,7 +819,7 @@ export function useListPublicNotices<TData = Awaited<ReturnType<typeof listPubli
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPublicNotices>>, TError> }
 /**
  * 「全員」宛てのお知らせを、送り始めた日時の新しい順にすべて返す。ログイン無しで読める。
- * 取り下げたお知らせと、表示を終える日を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
+ * 取り下げたお知らせと、表示を終える日時を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
  * (`GET /api/admin/announcement-catalog` の `placeholders` の `fallback`)を入れる。読んだ記録は残さない。
  * @summary ログインしていない人に出すお知らせ
  */
@@ -829,7 +829,7 @@ export function useListPublicNotices<TData = Awaited<ReturnType<typeof listPubli
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listPublicNotices>>, TError> }
 /**
  * 「全員」宛てのお知らせを、送り始めた日時の新しい順にすべて返す。ログイン無しで読める。
- * 取り下げたお知らせと、表示を終える日を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
+ * 取り下げたお知らせと、表示を終える日時を過ぎたお知らせは返さない。差し込みの箇所には、項目の言葉
  * (`GET /api/admin/announcement-catalog` の `placeholders` の `fallback`)を入れる。読んだ記録は残さない。
  * @summary ログインしていない人に出すお知らせ
  */

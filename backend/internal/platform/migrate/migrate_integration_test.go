@@ -45,19 +45,19 @@ func TestApply_EmptyDBThenValidate(t *testing.T) {
 		t.Errorf("ValidateOnly の結果 = %+v, want Validated %v だけ", validated, allVersions)
 	}
 
-	withV11 := withNextMigration(t)
-	t.Run("Go 版が書いた履歴の続きとして V11 を適用する", func(t *testing.T) {
-		assertAppliesNext(t, pool, withV11, allVersions, []string{"11"})
+	withV12 := withNextMigration(t)
+	t.Run("Go 版が書いた履歴の続きとして V12 を適用する", func(t *testing.T) {
+		assertAppliesNext(t, pool, withV12, allVersions, []string{"12"})
 	})
-	t.Run("Flyway が書いた履歴の続きとして V8 から V11 までを適用する", func(t *testing.T) {
-		assertAppliesNext(t, flywayMigratedToV7(t), withV11, allVersions[:7], []string{"8", "9", "10", "11"})
+	t.Run("Flyway が書いた履歴の続きとして V8 から V12 までを適用する", func(t *testing.T) {
+		assertAppliesNext(t, flywayMigratedToV7(t), withV12, allVersions[:7], []string{"8", "9", "10", "11", "12"})
 	})
 }
 
 func withNextMigration(t *testing.T) fs.FS {
 	t.Helper()
 	files := copyMigrations(t, func(string) bool { return true })
-	files["V11__create_next_table.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE next_table (id INT PRIMARY KEY);\n")}
+	files["V12__create_next_table.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE next_table (id INT PRIMARY KEY);\n")}
 	return files
 }
 
@@ -113,7 +113,7 @@ func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated,
 		t.Errorf("Apply の結果 = %+v, want Validated %v と Applied %v", result, validated, applied)
 	}
 	if !tableExists(t, pool, "next_table") {
-		t.Error("V11 の表 next_table がありません")
+		t.Error("V12 の表 next_table がありません")
 	}
 	rows := readHistoryRows(t, pool)
 	if want := len(validated) + len(applied); len(rows) != want {
@@ -125,8 +125,8 @@ func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated,
 			t.Errorf("%d行目の履歴 = %q, want %d番目の成功した V%s の行", rank, line, rank, version)
 		}
 	}
-	if last := rows[len(rows)-1]; !strings.Contains(last, "|create next table|SQL|V11__create_next_table.sql|") {
-		t.Errorf("最後の履歴 = %q, want V11 の行", last)
+	if last := rows[len(rows)-1]; !strings.Contains(last, "|create next table|SQL|V12__create_next_table.sql|") {
+		t.Errorf("最後の履歴 = %q, want V12 の行", last)
 	}
 	again, err := Run(t.Context(), pool, files, ValidateOnly)
 	if want := append(slices.Clone(validated), applied...); err != nil || !slices.Equal(again.Validated, want) || len(again.Pending) != 0 {
@@ -208,4 +208,45 @@ func TestApply_V8KeepsRowsOfDeletedUsers(t *testing.T) {
 			}
 		}
 	})
+}
+
+// V11 の前に作った送信と、notice_display_until_time を知らない版が V11 のあとに作る送信が、表示を終える日の 23:59 まで
+// お知らせを出す時刻を持つことを確かめる。
+func TestApply_V11KeepsNoticesUntilEndOfDay(t *testing.T) {
+	pool := newDatabase(t)
+	v11 := slices.Index(allVersions, "11")
+	upToV10 := copyMigrations(t, func(name string) bool {
+		version, _, _ := strings.Cut(name, "__")
+		return slices.Contains(allVersions[:v11], strings.TrimPrefix(version, "V"))
+	})
+	if result, err := Run(t.Context(), pool, upToV10, Apply); err != nil || !slices.Equal(result.Applied, allVersions[:v11]) {
+		t.Fatalf("V1〜V10 の Apply = (%+v, %v), want Applied %v", result, err, allVersions[:v11])
+	}
+	insert := func() uuid.UUID {
+		t.Helper()
+		id := uuid.New()
+		if _, err := pool.Exec(t.Context(), `INSERT INTO announcements (id, status, channel, purpose_code, audience,
+			notice_title, notice_body, notice_display_until, scheduled_at, created_at)
+			VALUES ($1, 'sent', 'notice', 'service_end', 'all', '題名', '本文', '2026-12-28', now(), now())`, id); err != nil {
+			t.Fatalf("送信の行を足せません: %v", err)
+		}
+		return id
+	}
+
+	before := insert()
+	if _, err := Run(t.Context(), pool, migrationFS(t), Apply); err != nil {
+		t.Fatalf("V11 から後の Apply: %v", err)
+	}
+	after := insert()
+
+	for name, id := range map[string]uuid.UUID{"V11 の前に作った送信": before, "時刻を知らない版が作った送信": after} {
+		var until string
+		if err := pool.QueryRow(t.Context(), `SELECT to_char(notice_display_until + notice_display_until_time, 'YYYY-MM-DD HH24:MI:SS')
+			FROM announcements WHERE id = $1`, id).Scan(&until); err != nil {
+			t.Fatalf("%s の表示を終える日時を読めません: %v", name, err)
+		}
+		if until != "2026-12-28 23:59:00" {
+			t.Errorf("%s の表示を終える日時 = %s, want 2026-12-28 23:59:00", name, until)
+		}
+	}
 }
