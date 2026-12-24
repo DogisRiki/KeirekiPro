@@ -23,9 +23,11 @@ import type { AnnouncementDraft } from "@/features/admin";
 import { protectedFetch } from "@/lib/apiClient";
 import { createApiResponse, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
 
+import { catalog, filterCatalog } from "./composeTestData";
 import {
     confirmPreview,
     createConfirmResponder,
+    editedTemplateDraft,
     hanako,
     loginAdmin,
     readyDraft,
@@ -432,5 +434,200 @@ describe("AnnouncementConfirmContainer", () => {
         // 新規配信の画面の前にアプリの画面が無いので、履歴を1つだけ戻る
         await user.click(screen.getByRole("button", { name: "戻る" }));
         expect(await screen.findByText("新規配信の画面")).toBeInTheDocument();
+    });
+
+    describe("確認の画面の補足", () => {
+        const testMailSentText = "テストメールを送信しました。";
+        const testMailErrorText = "メールアドレスが確認されていないため、テストメールを送信できません。";
+        const testMailFailure = () =>
+            rejectWith(400, { message: "入力エラーがあります。", errors: { testMail: [testMailErrorText] } });
+
+        const respondWithCatalog = (body: unknown) => {
+            const base = createConfirmResponder();
+            return (async (url: string, options: ApiClient.ApiRequestInit) =>
+                url === "/api/admin/announcement-catalog"
+                    ? body === undefined
+                        ? rejectWith(500, {})
+                        : createApiResponse(body)
+                    : base(url, options)) as typeof protectedFetch;
+        };
+
+        const optionNames = () => screen.getAllByRole("option").map((option) => option.textContent);
+
+        it("テストメールを送り直すたびに、前の結果の文を消し、失敗の文は1か所だけに出す", async () => {
+            const results = [
+                async () => createApiResponse(undefined, 204),
+                testMailFailure,
+                async () => createApiResponse(undefined, 204),
+            ];
+            let calls = 0;
+            vi.mocked(protectedFetch).mockImplementation(
+                createConfirmResponder({ testMail: async () => results[calls++]?.() }) as typeof protectedFetch,
+            );
+            presetDraft(readyDraft);
+            const { user } = renderConfirm();
+
+            await screen.findByRole("heading", { name: "テスト送信" });
+            expect(screen.queryByText(testMailSentText)).not.toBeInTheDocument();
+
+            await user.click(screen.getByRole("button", { name: "テスト送信" }));
+            expect(await screen.findByText(testMailSentText)).toBeInTheDocument();
+
+            await user.click(screen.getByRole("button", { name: "テスト送信" }));
+            expect(await screen.findByText(testMailErrorText)).toBeInTheDocument();
+            expect(screen.getAllByText(testMailErrorText)).toHaveLength(1);
+            expect(screen.queryByText(testMailSentText)).not.toBeInTheDocument();
+
+            await user.click(screen.getByRole("button", { name: "テスト送信" }));
+            expect(await screen.findByText(testMailSentText)).toBeInTheDocument();
+            expect(screen.queryByText(testMailErrorText)).not.toBeInTheDocument();
+        });
+
+        it("テストメールの失敗の文が出ていても、配信を作ったときに消す", async () => {
+            vi.mocked(protectedFetch).mockImplementation(
+                createConfirmResponder({ testMail: testMailFailure }) as typeof protectedFetch,
+            );
+            presetDraft(editedTemplateDraft);
+            const { user } = renderConfirm();
+
+            await user.click(await screen.findByRole("button", { name: "テスト送信" }));
+            expect(await screen.findByText(testMailErrorText)).toBeInTheDocument();
+
+            await user.click(screen.getByRole("button", { name: "配信する" }));
+
+            expect(await screen.findByRole("dialog", { name: "テンプレートの保存" })).toBeInTheDocument();
+            expect(screen.queryByText(testMailErrorText)).not.toBeInTheDocument();
+        });
+
+        it("カタログにある種別の名前と絞り込み条件の名前で、配信の内容を出す", async () => {
+            vi.mocked(protectedFetch).mockImplementation(
+                respondWithCatalog({
+                    ...filterCatalog,
+                    purposes: [
+                        { code: "OTHER", label: "その他のお知らせ" },
+                        { code: "SERVICE_END", label: "サービス終了のお知らせ" },
+                    ],
+                }),
+            );
+            presetDraft({ ...readyDraft, audienceType: "filter", filterKey: "resume_count", filterValue: "has" });
+            renderConfirm();
+
+            expect(await screen.findByRole("table", { name: "配信内容" })).toBeInTheDocument();
+            expect(rowValue("配信内容", "種別")).toBe("サービス終了のお知らせ");
+            expect(rowValue("配信内容", "配信対象")).toBe("条件で絞り込み: 職務経歴書(1件以上持っている)");
+        });
+
+        it("カタログを取れなかったときも、種別の記号と絞り込み条件の記号で配信の内容を出す", async () => {
+            vi.mocked(protectedFetch).mockImplementation(respondWithCatalog(undefined));
+            presetDraft({ ...readyDraft, audienceType: "filter", filterKey: "resume_count", filterValue: "has" });
+            renderConfirm();
+
+            expect(await screen.findByRole("table", { name: "配信内容" })).toBeInTheDocument();
+            expect(rowValue("配信内容", "種別")).toBe("SERVICE_END");
+            expect(rowValue("配信内容", "配信対象")).toBe("条件で絞り込み: resume_count");
+        });
+
+        it("カタログを取れたときの種別は、カタログの先頭ではなく選んだ種別の名前を出す", async () => {
+            vi.mocked(protectedFetch).mockImplementation(
+                respondWithCatalog({
+                    ...catalog,
+                    purposes: [{ code: "OTHER", label: "その他のお知らせ" }, ...catalog.purposes],
+                }),
+            );
+            presetDraft(readyDraft);
+            renderConfirm();
+
+            expect(await screen.findByRole("table", { name: "配信内容" })).toBeInTheDocument();
+            expect(rowValue("配信内容", "種別")).toBe("サービス終了のお知らせ");
+        });
+
+        it("カタログを取れても選んだ種別が載っていないときは、種別の記号で配信の内容を出す", async () => {
+            vi.mocked(protectedFetch).mockImplementation(
+                respondWithCatalog({
+                    ...catalog,
+                    purposes: [{ code: "OTHER", label: "その他のお知らせ" }],
+                }),
+            );
+            presetDraft(readyDraft);
+            renderConfirm();
+
+            expect(await screen.findByRole("table", { name: "配信内容" })).toBeInTheDocument();
+            expect(rowValue("配信内容", "種別")).toBe("SERVICE_END");
+        });
+
+        it.each([
+            [
+                "メールだけの配信では、掲載終了日が書きかけに残っていても出さない",
+                { channel: "mail", displayUntil: "2027-06-30" },
+            ],
+            ["お知らせを出す配信でも、掲載終了日が無いときは行を出さない", { channel: "notice", displayUntil: null }],
+        ] as const)("%s", async (_, partial) => {
+            presetDraft({ ...readyDraft, ...partial });
+            renderConfirm();
+
+            const table = await screen.findByRole("table", { name: "配信内容" });
+            expect(within(table).getByRole("rowheader", { name: "配信方法" })).toBeInTheDocument();
+            expect(within(table).queryByRole("rowheader", { name: "掲載終了日" })).not.toBeInTheDocument();
+        });
+
+        it("宛先の候補は、選んでいる宛先だけに印を付け、宛先を選んでも欄の文字では絞らない", async () => {
+            presetDraft(readyDraft);
+            const { user } = renderConfirm();
+
+            const field = await screen.findByRole("combobox", { name: "表示するユーザー" });
+            await waitFor(() => expect(field).toHaveValue("山田 太郎(taro@example.com)"));
+            await user.click(field);
+
+            expect(optionNames()).toEqual(["山田 太郎(taro@example.com)", "山田 花子(hanako@example.com)"]);
+            const [selected, other] = screen.getAllByRole("option");
+            expect(selected).toHaveAttribute("aria-selected", "true");
+            expect(other).toHaveAttribute("aria-selected", "false");
+
+            await user.click(other as HTMLElement);
+            expect(await screen.findByText("山田 花子 様へのお知らせ")).toBeInTheDocument();
+            // 欄の文字で絞り直す待ち時間より長く待つ
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 500));
+            });
+            expect(previewBodies().every((body) => !("recipientQuery" in body))).toBe(true);
+        });
+
+        it("宛先の欄で絞った結果に、選んでいる宛先が無くても、選んでいる宛先を先頭に残す", async () => {
+            vi.mocked(protectedFetch).mockImplementation(
+                createConfirmResponder({
+                    preview: async (options) => {
+                        const { recipientQuery } = JSON.parse(String(options.body)) as { recipientQuery?: string };
+                        return createApiResponse({
+                            ...confirmPreview,
+                            recipients: recipientQuery === undefined ? [taro] : [hanako],
+                        });
+                    },
+                }) as typeof protectedFetch,
+            );
+            presetDraft(readyDraft);
+            const { user } = renderConfirm();
+
+            const field = await screen.findByRole("combobox", { name: "表示するユーザー" });
+            await user.clear(field);
+            await user.type(field, "hanako");
+
+            expect(await screen.findByRole("option", { name: "山田 花子(hanako@example.com)" })).toBeInTheDocument();
+            expect(optionNames()).toEqual(["山田 太郎(taro@example.com)", "山田 花子(hanako@example.com)"]);
+        });
+
+        it("宛先の見本が1人もいないときは、空の候補を出さず、該当するユーザーがいないと出す", async () => {
+            vi.mocked(protectedFetch).mockImplementation(
+                createConfirmResponder({
+                    preview: async () => createApiResponse({ ...confirmPreview, recipients: [] }),
+                }) as typeof protectedFetch,
+            );
+            presetDraft(readyDraft);
+            const { user } = renderConfirm();
+
+            await user.click(await screen.findByRole("combobox", { name: "表示するユーザー" }));
+
+            expect(await screen.findByText("該当するユーザーがいません")).toBeInTheDocument();
+            expect(screen.queryAllByRole("option")).toHaveLength(0);
+        });
     });
 });
