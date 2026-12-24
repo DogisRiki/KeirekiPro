@@ -1,7 +1,7 @@
 // Command keirekipro は、backend の起動の入口である。
 //
 // 引数が無いとき、入口は、設定を読み、データベースと Redis と AWS と PDF の部品をつなぎ、
-// HTTP の受け口を 8080 で開き、管理者のメールを送る裏の処理を動かす。引数が migrate のとき、入口は、データベースの管理者でつなぎ、
+// HTTP の受け口を 8080 で開き、管理者のメールを送る裏の処理と、問い合わせ先に届いたメールを転送する裏の処理を動かす。引数が migrate のとき、入口は、データベースの管理者でつなぎ、
 // マイグレーションを適用し、アプリの利用者の権限を付けて終わる。引数が grant-admin とメールアドレスのとき、入口は、
 // アプリの利用者でつなぎ、そのメールアドレスの利用者に役割 ADMIN を付け、本人にメールで知らせて終わる。引数が revoke-admin とメールアドレスのとき、
 // 入口は、その利用者から役割 ADMIN とパスキーを外し、本人にメールで知らせて終わる。業務の処理は持たない。
@@ -27,6 +27,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/announcement"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
+	"github.com/DogisRiki/KeirekiPro/backend/internal/contact"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/httpapi"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/awsclient"
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/config"
@@ -304,6 +305,16 @@ func run(ctx context.Context, d deps) int {
 		Queue:           clients.SQS,
 	})
 
+	contactForwarder := contact.NewForwarder(contact.Deps{
+		Queue:    clients.SQS,
+		Objects:  clients.S3,
+		Mail:     clients.SES,
+		Bucket:   cfg.App.S3Bucket,
+		From:     cfg.App.SESFromAddress,
+		Settings: cfg.Contact,
+		Logger:   logging.Named(logger, "contact"),
+	})
+
 	listener, err := d.listen()
 	if err != nil {
 		return fail(logger, "startup_failed", "HTTP の受け口を開けません", err)
@@ -328,7 +339,7 @@ func run(ctx context.Context, d deps) int {
 	workCtx, stopWorkers := context.WithCancel(ctx)
 	defer stopWorkers()
 	var workers sync.WaitGroup
-	for _, work := range d.workers(announcementService) {
+	for _, work := range append(d.workers(announcementService), contactForwarder.Run) {
 		workers.Go(func() { work(workCtx) })
 	}
 	logger.Info("started", slog.String("addr", listener.Addr().String()), slog.String("version", version))

@@ -24,7 +24,8 @@ resource "aws_sesv2_configuration_set_event_destination" "eventbridge" {
   }
 }
 
-# アプリが5回受け取っても消せなかった結果を置くキュー
+# アプリが5回受け取っても消せなかった、メールの結果と、問い合わせのメールの知らせ(modules/contact-mail)を置くキュー。
+# 警報の料金が増えないように、2つで1つのキューと警報を使う
 resource "aws_sqs_queue" "ses_events_dlq" {
   name                      = "${var.project_name}-ses-events-dlq"
   sqs_managed_sse_enabled   = true
@@ -106,17 +107,34 @@ resource "aws_sqs_queue_policy" "ses_events" {
 resource "aws_cloudwatch_metric_alarm" "ses_events_dlq" {
   alarm_name          = "${var.project_name}-ses-events-dlq"
   comparison_operator = "GreaterThanOrEqualToThreshold"
-  evaluation_periods  = 1
-  metric_name         = "ApproximateNumberOfMessagesVisible"
-  namespace           = "AWS/SQS"
-  period              = 300
-  statistic           = "Maximum"
+  # 増えた件数を見る。残っている件数を見ると、前の失敗が残っている間は警報が出たままになり、次の失敗を知らせない。
+  # 最新の値は遅れて届くことがあり、その間は FILL の0で計算されるので、3つの期間のどれか1つで増えていれば警報を出す
+  evaluation_periods  = 3
+  datapoints_to_alarm = 1
   threshold           = 1
-  alarm_description   = "SES events could not be applied to announcement recipients"
+  alarm_description   = "SES events could not be applied to announcement recipients, or contact mail could not be forwarded"
   treat_missing_data  = "notBreaching"
 
-  dimensions = {
-    QueueName = aws_sqs_queue.ses_events_dlq.name
+  metric_query {
+    id          = "added"
+    expression  = "DIFF(FILL(visible, 0))"
+    label       = "Messages added to the dead-letter queue"
+    return_data = true
+  }
+
+  metric_query {
+    id = "visible"
+
+    metric {
+      metric_name = "ApproximateNumberOfMessagesVisible"
+      namespace   = "AWS/SQS"
+      period      = 300
+      stat        = "Maximum"
+
+      dimensions = {
+        QueueName = aws_sqs_queue.ses_events_dlq.name
+      }
+    }
   }
 
   alarm_actions = [var.alert_sns_topic_arn]

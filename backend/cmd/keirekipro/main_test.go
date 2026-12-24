@@ -1587,6 +1587,31 @@ func waitDispatcher(t *testing.T, h *harness, name string) {
 	}
 }
 
+// 偽の AWS は SQS の要求を断るので、転送の処理が動いていれば、キューを探せなかったことのログが出る。
+func TestRun_StartsContactForwarder(t *testing.T) {
+	env := testEnv(t, newDatabase(t))
+	env["KEIREKIPRO_CONTACT_QUEUE_NAME"] = "contact-queue"
+	env["KEIREKIPRO_CONTACT_FORWARD_TO"] = "owner@example.com"
+	h := newHarness(t, env)
+	stop, done := h.start(t)
+	deadline := time.Now().Add(10 * time.Second)
+	for h.logs.find(t, "contact_mail_queue_url_failed") == nil {
+		if time.Now().After(deadline) {
+			t.Fatalf("起動から10秒たっても、転送の処理がキューを探しません: %s", h.logs.String())
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	stop()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Errorf("終了コード = %d, want 0: %s", code, h.logs.String())
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("止め始めてから30秒たっても、入口が終わりません")
+	}
+}
+
 // 入口が、起動すると Dispatcher を動かし、止めるときに、HTTP の受け口を止めたあと、裏の処理が終わるのを待つことを確かめる。待つ時間を過ぎても裏の処理が終わらなければ、1で終わることも確かめる。
 func TestRun_StartsDispatcherAndWaitsOnShutdown(t *testing.T) {
 	name := newDatabase(t)

@@ -38,8 +38,9 @@ module "vpc" {
 module "s3" {
   source = "./modules/s3"
 
-  project_name   = var.project_name
-  aws_account_id = data.aws_caller_identity.current.account_id
+  project_name        = var.project_name
+  aws_account_id      = data.aws_caller_identity.current.account_id
+  contact_mail_prefix = local.contact_mail_prefix
 }
 
 module "secrets_manager" {
@@ -176,12 +177,13 @@ resource "aws_ecr_lifecycle_policy" "backend" {
 module "iam" {
   source = "./modules/iam"
 
-  project_name          = var.project_name
-  s3_storage_bucket_arn = module.s3.storage_bucket_arn
-  redis_cache_arn       = module.elasticache.cache_arn
-  redis_user_arn        = module.elasticache.user_arn
-  rds_secret_arn        = module.secrets_manager.rds_secret_arn
-  ses_events_queue_arn  = module.ses.ses_events_queue_arn
+  project_name           = var.project_name
+  s3_storage_bucket_arn  = module.s3.storage_bucket_arn
+  redis_cache_arn        = module.elasticache.cache_arn
+  redis_user_arn         = module.elasticache.user_arn
+  rds_secret_arn         = module.secrets_manager.rds_secret_arn
+  ses_events_queue_arn   = module.ses.ses_events_queue_arn
+  contact_mail_queue_arn = module.contact_mail.queue_arn
   app_secret_arns = [
     module.secrets_manager.rds_app_secret_arn,
     module.secrets_manager.jwt_secret_arn,
@@ -206,6 +208,8 @@ module "ecs" {
   redis_username          = module.elasticache.username
   redis_cache_name        = module.elasticache.cluster_id
   rds_secret_arn          = module.secrets_manager.rds_secret_arn
+  contact_mail_queue_name = module.contact_mail.queue_name
+  contact_mail_forward_to = var.alert_email_address
 }
 
 module "cloudwatch" {
@@ -286,6 +290,22 @@ module "ses" {
   alert_sns_topic_arn = module.cloudwatch.sns_topic_arn
 }
 
+module "contact_mail" {
+  source = "./modules/contact-mail"
+
+  project_name    = var.project_name
+  aws_region      = var.aws_region
+  aws_account_id  = data.aws_caller_identity.current.account_id
+  zone_id         = data.aws_route53_zone.main.zone_id
+  domain_name     = var.domain_name
+  contact_address = "info@${var.domain_name}"
+  # SES は、受信ルールを作るときに、バケットに書けるかを確かめる。ポリシーから名前を取り、ポリシーを先に作らせる
+  bucket_name           = aws_s3_bucket_policy.storage.bucket
+  bucket_arn            = module.s3.storage_bucket_arn
+  object_key_prefix     = local.contact_mail_prefix
+  dead_letter_queue_arn = module.ses.dead_letter_queue_arn
+}
+
 # S3 Bucket Policies (applied after CloudFront creation to avoid circular dependency)
 resource "aws_s3_bucket_policy" "frontend" {
   bucket = module.s3.frontend_bucket_name
@@ -329,6 +349,21 @@ resource "aws_s3_bucket_policy" "storage" {
           "s3:DeleteObject"
         ]
         Resource = "${module.s3.storage_bucket_arn}/*"
+      },
+      {
+        Sid    = "AllowSESContactMail"
+        Effect = "Allow"
+        Principal = {
+          Service = "ses.amazonaws.com"
+        }
+        Action   = "s3:PutObject"
+        Resource = "${module.s3.storage_bucket_arn}/${local.contact_mail_prefix}*"
+        Condition = {
+          StringEquals = {
+            "AWS:SourceAccount" = data.aws_caller_identity.current.account_id
+            "AWS:SourceArn"     = module.contact_mail.receipt_rule_arn
+          }
+        }
       }
     ]
   })

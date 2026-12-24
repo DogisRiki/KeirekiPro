@@ -58,7 +58,7 @@ variable "github_oauth_client_secret" {
 }
 
 variable "alert_email_address" {
-  description = "Email address for CloudWatch alarm notifications"
+  description = "Email address for CloudWatch alarm notifications and forwarded contact mail"
   type        = string
   sensitive   = true
 }
