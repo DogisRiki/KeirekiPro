@@ -1,0 +1,80 @@
+name: Vulnerability Review Recheck
+
+# 開発者が、脆弱性の指摘の Issue を操作したあとに、検査 vuln-review を動かし直す。
+#
+# 開発者は、非公開のリポジトリ KeirekiPro-vuln-findings の Issue を閉じて誤りの指摘を取り下げるか、ラベルを付けて
+# 「前からあった」に直す。非公開のリポジトリの操作では、このリポジトリのワークフローを起動できない。
+# 起動するための鍵を非公開のリポジトリに置くと、鍵を読める場所が増えるので、置かずに、10分ごとに調べに行く。
+# 出荷中の Claude の会話が続いていれば、Claude が操作に先に気づいて検査を動かし直す。
+#
+# GitHub の定期実行(schedule)は、混んでいるときに数時間遅れることがある。
+# https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+# そのため、審査のワークフローが終わったとき(workflow_run)に動き始め、審査の結果を持つ PR が開いている間は、
+# 10分待ってから次の実行を自分で起動する。定期実行は、起動を取りこぼしたときの予備である。
+#
+# main のファイルだけを動かし、PR のコードを取り出さない。ログには、どの PR に指摘があるかを出さない。
+# 中身はスクリプト .github/scripts/recheck-vuln-review.sh の冒頭に書いた。
+# このワークフローが止まっても、PR は赤のまま止まる。
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] main のファイルだけを読み、PR のコードを取り出さない
+    workflows: [Vulnerability Review, Vulnerability Review CI]
+    types: [completed]
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+# 待つ実行は1つだけ残る
+concurrency:
+  group: vuln-review-recheck
+  cancel-in-progress: false
+
+jobs:
+  recheck:
+    name: recheck
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+    timeout-minutes: 30
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      # 状態のファイルを読み、マージされずに閉じた PR の指摘の Issue を閉じるためのトークン
+      - name: Create findings token
+        id: findings_token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: KeirekiPro-vuln-findings
+          permission-contents: read
+          permission-issues: write
+
+      - name: Rerun vuln-review after operations
+        id: recheck
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FINDINGS_TOKEN: ${{ steps.findings_token.outputs.token }}
+          FINDINGS_REPO: ${{ github.repository_owner }}/KeirekiPro-vuln-findings
+          STATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+        run: bash .github/scripts/recheck-vuln-review.sh
+
+      - name: Start the next check in 10 minutes
+        if: ${{ !cancelled() && steps.recheck.outputs.watch == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          sleep 600
+          gh workflow run vuln-review-recheck.yaml --repo "$REPO" --ref main

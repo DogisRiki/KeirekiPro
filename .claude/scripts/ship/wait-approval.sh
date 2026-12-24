@@ -1,8 +1,9 @@
 #!/bin/bash
 # =====================================================================
-# /ship-it の手順7で、所有者の承認を待つ間に裏で動かすスクリプト
+# /ship-it の手順7で、所有者の承認か、脆弱性の審査の指摘への操作を待つ間に、裏で動かすスクリプト
 #
-# 使い方: bash .claude/scripts/ship/wait-approval.sh <PR番号>
+# 使い方: bash .claude/scripts/ship/wait-approval.sh <PR番号> [--vuln]
+#   --vuln は、検査 vuln-review の指摘が誤りか、前からあったものだと書いて、開発者の操作を待つときに付ける。
 # Claude は Bash の run_in_background で動かしてから返答を終える。このスクリプトが終わると Claude が呼び戻され、
 # 出力の1行を読んで、手順7の1から見届けを続ける。所有者がチャットに何も書かなくても続きが始まるようにするためである。
 #
@@ -11,6 +12,7 @@
 #   - PR に承認のレビューが新しく付いた
 #   - PR にほかのレビュー(変更の依頼、コメントだけのレビュー)かコメントが新しく付いた
 #   - PR の head が変わった(push や、仕組みによるブランチの更新)
+#   - --vuln を付けたときは、開発者が指摘の Issue を操作したか、審査の結果が新しくなった
 # PR を続けて5回読めなかったときは、そのことを1行出して 1 で終わる。
 # 待つ時間の上限は設けない。上限を過ぎると、所有者がチャットに書かなければ続きが始まらなくなるためである。
 #
@@ -26,10 +28,16 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 pr="${1:-}"
 case "$pr" in
     '' | *[!0-9]*)
-        echo "使い方: bash .claude/scripts/ship/wait-approval.sh <PR番号>" >&2
+        echo "使い方: bash .claude/scripts/ship/wait-approval.sh <PR番号> [--vuln]" >&2
         exit 64
         ;;
 esac
+vuln="${2:-}"
+if [ "$#" -gt 2 ] || { [ -n "$vuln" ] && [ "$vuln" != --vuln ]; }; then
+    echo "使い方: bash .claude/scripts/ship/wait-approval.sh <PR番号> [--vuln]" >&2
+    exit 64
+fi
+dir="$(cd "$(dirname "$0")" && pwd)"
 # 読み直しの間隔(秒)。テストが短くするために変えられる
 interval="${SHIP_WAIT_INTERVAL:-60}"
 max_fail=5
@@ -56,19 +64,29 @@ read_pr() {
     ' 2>/dev/null
 }
 
+# 「<審査の結果の時刻> <そのあとの、開発者の操作の時刻か ->」を1行出す。
+read_vuln() {
+    if [ -n "$vuln" ]; then bash "$dir/vuln-findings.sh" operated "$pr" 2>/dev/null; else echo "- -"; fi
+}
+
 base=""
 fails=0
 while :; do
     date +%s >"$beat.tmp" 2>/dev/null && mv -f "$beat.tmp" "$beat" 2>/dev/null
-    if now=$(read_pr); then
+    if now=$(read_pr) && findings=$(read_vuln); then
         fails=0
         IFS=$'\t' read -r state head reviews approved comments <<<"$now"
         case "$state" in
             MERGED) echo "PR #$pr がマージされた。"; exit 0 ;;
             CLOSED) echo "PR #$pr が閉じられた。"; exit 0 ;;
         esac
+        read -r checked operated <<<"$findings"
+        if [ "$operated" != - ]; then
+            echo "PR #$pr の脆弱性の指摘の Issue が、開発者に操作された。"; exit 0
+        fi
         if [ -z "$base" ]; then
             base=$now
+            checked0=$checked
         else
             IFS=$'\t' read -r _ head0 reviews0 approved0 comments0 <<<"$base"
             if [ "$approved" -gt "$approved0" ]; then
@@ -79,6 +97,8 @@ while :; do
                 echo "PR #$pr にコメントが付いた。"; exit 0
             elif [ "$head" != "$head0" ]; then
                 echo "PR #$pr の head が変わった。"; exit 0
+            elif [ "$checked" != "$checked0" ]; then
+                echo "PR #$pr の脆弱性の審査の結果が新しくなった。"; exit 0
             fi
         fi
     else

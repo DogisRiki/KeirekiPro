@@ -3,7 +3,7 @@
 # rerun-vuln-review.sh の自動テスト
 #
 # gh と sleep は偽物に替える。偽の gh は、問い合わせの種類ごとに、$WORK/<種類>.seq の行を1回に1行ずつ返す
-# (行が尽きたら最後の行を返し続ける)。rerun-failed-jobs の呼び出しは $WORK/gh.log に残す。
+# (行が尽きたら最後の行を返し続ける)。rerun の呼び出しは $WORK/gh.log に残す。
 # 多くの場合は、スクリプトの写しの横に偽の check-vuln-review.sh を置き、その終了コードを $WORK/check_rc で決める。
 # にせの記録の場合は、本物の check-vuln-review.sh と vuln-review-match.sh を横に置き、一時の origin で判定させる。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
@@ -42,7 +42,7 @@ next() {
     sed -n "${n}p" "$FAKE_DIR/$1.seq"
 }
 case "$*" in
-    *"-X POST "*rerun-failed-jobs*) [ -e "$FAKE_DIR/rerun_fail" ] && exit 1; echo '{}' ;;
+    *"-X POST "*/rerun) [ -e "$FAKE_DIR/rerun_fail" ] && exit 1; echo '{}' ;;
     *pulls/*) [ -e "$FAKE_DIR/pr_fail" ] && exit 1; next pr ;;
     *check-runs*) [ -e "$FAKE_DIR/checks_fail" ] && exit 1; next checks ;;
     *"actions/runs?check_suite_id="*) cat "$FAKE_DIR/runs.json" ;;
@@ -102,7 +102,7 @@ run_rerun() {
     OUT=$(bash "$dir/rerun-vuln-review.sh" "$@" 2>&1) || RC=$?
 }
 
-reruns() { grep -c -- '-X POST .*rerun-failed-jobs' "$WORK/gh.log" 2>/dev/null || true; }
+reruns() { grep -c -- '-X POST .*/rerun$' "$WORK/gh.log" 2>/dev/null || true; }
 sleeps() { wc -l <"$WORK/sleep.log" 2>/dev/null | tr -d ' ' || true; }
 
 # 使い方: expect_run <名前> <期待する終了コード: 0 か nonzero> <期待する動かし直しの回数>
@@ -114,7 +114,7 @@ expect_run() {
 }
 
 if want rerun_on_red; then
-    label="合う記録が付き、検査が失敗か取り消しなら、rerun-failed-jobs を1回呼ぶ"
+    label="合う記録が付き、検査が失敗か取り消しなら、検査を1回動かし直す"
     for conclusion in failure cancelled timed_out; do
         reset_fakes
         seq_of checks "$(check_json completed "$conclusion")"
@@ -122,7 +122,7 @@ if want rerun_on_red; then
         expect_run "${label}: $conclusion" 0 1
     done
     expect_eq "${label}: 検査の check suite の実行を動かし直す" \
-        "$(grep -- '-X POST' "$WORK/gh.log")" "api -X POST repos/{owner}/{repo}/actions/runs/555/rerun-failed-jobs"
+        "$(grep -- '-X POST' "$WORK/gh.log")" "api -X POST repos/{owner}/{repo}/actions/runs/555/rerun"
     expect_eq "${label}: check-vuln-review.sh に PR の番号と今の head を渡す" "$(cat "$WORK/check.log")" "$PR $H"
     if grep -q "commits/$H/check-runs?check_name=vuln-review" "$WORK/gh.log" &&
         grep -q 'actions/runs?check_suite_id=42' "$WORK/gh.log"; then
@@ -156,17 +156,45 @@ if want wait_until_done; then
     expect_run "${label}: 待ったあとに成功していたとき" 0 0
 fi
 
+if want no_record; then
+    label="合う記録が無いのに検査が成功していれば動かし直す"
+    reset_fakes
+    echo 1 >"$WORK/check_rc"
+    seq_of checks "$(check_json completed success)"
+    run_rerun
+    expect_run "$label" 0 1
+    reset_fakes
+    echo 1 >"$WORK/check_rc"
+    seq_of checks "$(check_json in_progress)"
+    run_rerun
+    expect_run "${label}: 動いている検査は待たない" 0 0
+    expect_eq "${label}: 待つ回数" "$(sleeps)" ""
+fi
+
+if want operated; then
+    label="操作の時刻を渡すと、操作より前に始まった検査だけを動かし直す"
+    for conclusion in failure success; do
+        reset_fakes
+        seq_of checks "$(check_json completed "$conclusion")"
+        run_rerun "$WORK/fake" "$PR" 2026-12-15T00:00:01Z
+        expect_run "${label}: 操作の前に始まった検査($conclusion)" 0 1
+    done
+    if [ -e "$WORK/check.log" ]; then ng "${label}: 記録を調べない"; else ok "${label}: 記録を調べない"; fi
+    reset_fakes
+    run_rerun "$WORK/fake" "$PR" 2026-12-15T00:00:00Z
+    expect_run "${label}: 操作のあとに始まった検査" 0 0
+    reset_fakes
+    seq_of checks "$(check_json in_progress)"
+    run_rerun "$WORK/fake" "$PR" 2026-12-15T00:00:01Z
+    expect_run "${label}: 動いている検査" 0 0
+fi
+
 if want fake_record; then
     label="にせの記録では動かし直さず、成功で終わる"
     reset_fakes
     echo 1 >"$WORK/check_rc"
     run_rerun
     expect_run "$label" 0 0
-    if grep -q 'check-runs' "$WORK/gh.log"; then
-        ng "${label}: 検査の結果を読んだ"
-    else
-        ok "${label}: 検査の結果を読まない"
-    fi
 
     cd "$WORK" || exit 1
     for key in owner stranger; do
@@ -205,7 +233,7 @@ if want fake_record; then
     RC=0
     OUT=$(cd "$WORK/checkout" && bash "$WORK/real/rerun-vuln-review.sh" "$PR" 2>&1) || RC=$?
     expect_run "${label}: 一覧に無い鍵で署名した記録" 0 0
-    if grep -q '合う審査の記録が無い' <<<"$OUT"; then
+    if grep -q '動かし直しません' <<<"$OUT"; then
         ok "${label}: 動かし直さない理由を出す"
     else
         ng "${label}: 出力: $OUT"

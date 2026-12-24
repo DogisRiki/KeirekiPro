@@ -1,19 +1,16 @@
 #!/usr/bin/env bash
 # =====================================================================
-# 所有者が動かした審査で記録のコメントが付いたときに、赤の検査 vuln-review を動かし直す
+# 検査 vuln-review の結果が古くなったときに、検査を動かし直す
 #
-# 使い方: bash rerun-vuln-review.sh <PR の番号>
-#   main を取り出した作業フォルダの中で動かす。ワークフロー vuln-review-ci.yaml のジョブ rerun が、審査のあとに呼ぶ。
-#   このスクリプトは合否を決めない。合否は、動かし直した検査 vuln-review が決める。
+# 使い方: bash rerun-vuln-review.sh <PR の番号> [<操作の時刻>]
+#   main を取り出した作業フォルダの中で動かす。このスクリプトは合否を決めない。合否は、動かし直した検査が決める。
+#   操作の時刻が無いとき: ワークフロー vuln-review-ci.yaml のジョブ rerun が、所有者が動かした審査のあとに呼ぶ。
+#   操作の時刻があるとき: ワークフロー vuln-review-recheck.yaml が、開発者が指摘の Issue を操作したあとに呼ぶ。
 #
-# 動く順
-#   1. PR の今の head を読み、同じフォルダの check-vuln-review.sh を動かす。
-#      終了コードが1なら、合う記録が無いので、何もせずに成功で終わる。
-#      審査で指摘があったときと審査が済まなかったときは、動かし直しても赤のままなので、動かし直さない。
-#      終了コードが2なら、調べられなかったので、失敗で終わる
-#   2. head の vuln-review の検査の最新の結果を、15秒おきに5分まで待つ
-#   3. 結果が失敗か取り消しなら、その実行の rerun-failed-jobs を1回呼ぶ。成功していれば何もしない
-#   4. 途中で PR の head が変わるか、PR が閉じたら、何もせずに成功で終わる。新しい head では、検査が自分で動くためである
+# 動かし直す条件
+#   操作の時刻が無いとき: 合う記録があるのに検査が失敗か取り消しで終わったときと、合う記録が無いのに検査が成功で
+#     終わったときに、動かし直す。合う記録が無ければ、動いている検査を待たない。その検査が、自分で判定するためである
+#   操作の時刻があるとき: 操作より前に始まった検査だけを動かし直す。操作のあとに始まった検査は、操作を読んで判定する
 #
 # 終了コード: 0 は成功(動かし直したときも、動かし直さなかったときも)。
 #   1 は失敗(調べられなかった、5分待っても検査が終わらない、動かし直しに失敗した、引数の形が違う)
@@ -29,8 +26,10 @@ INTERVAL=15
 LIMIT=300
 
 PR="${1:-}"
-if [ "$#" -ne 1 ] || ! [[ "$PR" =~ ^[1-9][0-9]*$ ]]; then
-    echo "::error::使い方: bash rerun-vuln-review.sh <PR の番号>"
+OPERATED_AT="${2:-}"
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || ! [[ "$PR" =~ ^[1-9][0-9]*$ ]] ||
+    { [ "$#" -eq 2 ] && ! [[ "$OPERATED_AT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; }; then
+    echo "::error::使い方: bash rerun-vuln-review.sh <PR の番号> [<操作の時刻>]"
     exit 1
 fi
 
@@ -61,7 +60,7 @@ read -r -d '' PR_STATE_EXPR <<'EOF' || true
     defined $s && defined $h && $h =~ /\A[0-9a-f]{40}\z/ ? "$s $h" : undef
 EOF
 
-# 検査の一覧から最新の検査を「<状態> <結論> <check suite の ID>」の形にする式。一覧が空なら「none」にする
+# 検査の一覧から最新の検査を「<状態> <結論> <check suite の ID> <始まりの時刻>」の形にする式。一覧が空なら「none」にする
 read -r -d '' CHECK_EXPR <<'EOF' || true
     my $runs = ref $d eq "HASH" ? $d->{check_runs} : undef;
     if (ref $runs ne "ARRAY") { undef }
@@ -72,7 +71,7 @@ read -r -d '' CHECK_EXPR <<'EOF' || true
             grep { ref $_ eq "HASH" } @$runs;
         my $suite = ref $c eq "HASH" && ref $c->{check_suite} eq "HASH" ? $c->{check_suite}{id} : undef;
         defined $c->{status} && defined $suite && $suite =~ /\A[0-9]+\z/
-            ? join(" ", $c->{status}, $c->{conclusion} // "-", $suite) : undef;
+            ? join(" ", $c->{status}, $c->{conclusion} // "-", $suite, $c->{started_at} // "-") : undef;
     }
 EOF
 
@@ -99,7 +98,7 @@ same_head() {
     fi
 }
 
-# head の vuln-review の最新の検査を「<状態> <結論> <check suite の ID>」の形で出す。まだ無ければ「none」を出す
+# head の vuln-review の最新の検査を「<状態> <結論> <check suite の ID> <始まりの時刻>」の形で出す。まだ無ければ「none」を出す
 latest_check() {
     local json
     json=$(gh api "repos/{owner}/{repo}/commits/${HEAD_SHA}/check-runs?check_name=${CHECK_NAME}&filter=latest&per_page=100" 2>/dev/null) ||
@@ -114,15 +113,10 @@ if [ "${state%% *}" != open ]; then
 fi
 HEAD_SHA=${state#* }
 rc=0
-bash "$DIR/check-vuln-review.sh" "$PR" "$HEAD_SHA" || rc=$?
-case "$rc" in
-    0) ;;
-    1)
-        echo "合う審査の記録が無いので、検査を動かし直しません"
-        exit 0
-        ;;
-    *) fail "審査の記録を調べられなかったので、検査を動かし直せませんでした" ;;
-esac
+if [ -z "$OPERATED_AT" ]; then
+    bash "$DIR/check-vuln-review.sh" "$PR" "$HEAD_SHA" >/dev/null || rc=$?
+    [ "$rc" -le 1 ] || fail "審査の記録を調べられなかったので、検査を動かし直せませんでした"
+fi
 
 waited=0
 while :; do
@@ -130,24 +124,33 @@ while :; do
     check=$(latest_check) || fail "検査 ${CHECK_NAME} の結果を読めませんでした(gh api)"
     status=${check%% *}
     [ "$status" = completed ] && break
+    if [ -n "$OPERATED_AT" ] || [ "$rc" -eq 1 ]; then
+        echo "検査 ${CHECK_NAME} が終わっていないので、動かし直しません"
+        exit 0
+    fi
     [ "$waited" -lt "$LIMIT" ] || fail "検査 ${CHECK_NAME} が ${LIMIT} 秒待っても終わりませんでした"
     sleep "$INTERVAL"
     waited=$((waited + INTERVAL))
 done
-read -r _ conclusion suite <<<"$check"
+read -r _ conclusion suite started_at <<<"$check"
 
-case "$conclusion" in
-    failure | cancelled | timed_out) ;;
-    *)
-        echo "検査 ${CHECK_NAME} の結果は ${conclusion} なので、動かし直しません"
-        exit 0
-        ;;
-esac
+rerun=false
+if [ -n "$OPERATED_AT" ]; then
+    [[ "$started_at" < "$OPERATED_AT" ]] && rerun=true
+else
+    case "$rc $conclusion" in
+        "0 failure" | "0 cancelled" | "0 timed_out" | "1 success") rerun=true ;;
+    esac
+fi
+if [ "$rerun" = false ]; then
+    echo "検査 ${CHECK_NAME} の結果は変わらないので、動かし直しません"
+    exit 0
+fi
 runs=$(gh api "repos/{owner}/{repo}/actions/runs?check_suite_id=${suite}" 2>/dev/null) ||
     fail "検査 ${CHECK_NAME} の実行を読めませんでした(gh api)"
 run_id=$(field "$runs" "$RUN_EXPR") ||
     fail "検査 ${CHECK_NAME} の実行を1つに決められませんでした"
 same_head
-gh api -X POST "repos/{owner}/{repo}/actions/runs/${run_id}/rerun-failed-jobs" >/dev/null ||
+gh api -X POST "repos/{owner}/{repo}/actions/runs/${run_id}/rerun" >/dev/null ||
     fail "検査 ${CHECK_NAME} の実行 ${run_id} を動かし直せませんでした(gh api)"
 echo "検査 ${CHECK_NAME} の実行 ${run_id} を動かし直しました"

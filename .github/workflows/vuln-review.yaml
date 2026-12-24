@@ -2,10 +2,13 @@ name: Vulnerability Review
 
 # PR のアプリのコードの変更の脆弱性を、この検査の中で CI の Claude が審査する(必須の検査 vuln-review)。
 #
-# アプリのコードを変えていない PR と、合う審査の記録がすでにある PR は、審査せずに緑にする。
-# 審査して指摘が無ければ、keirekipro-ci の App が PR に CI の記録のコメントを付け、検査は緑になる。
-# 指摘があったときと審査が済まなかったときは、検査は赤になる。指摘の中身は、非公開のリポジトリ
-# KeirekiPro-vuln-findings の prs/<PR の番号>.md にだけ書き、PR、ログ、Summary に出さない。
+# アプリのコードを変えていない PR は、審査せずに緑にする。合う審査の記録がすでにある PR は、審査せずに、
+# 開発者が指摘の取り下げを取り消していないかだけを確かめる。
+# この PR が作った脆弱性か、前からあったかを決められない脆弱性が残っていれば、検査は赤になる。前からあった脆弱性だけなら
+# 緑になる。どちらも、keirekipro-ci の App が、非公開のリポジトリ KeirekiPro-vuln-findings に、指摘1件につき1つの Issue を作る。
+# 開発者は、その Issue を閉じて誤りの指摘を取り下げるか、ラベル origin/existing を付けて「前からあった」に直す。
+# 同じコードの検査がもう一度動くと、Claude を動かさずに、開発者の操作と突き合わせて判定し直す。
+# 指摘の中身と、指摘があったことは、PR、ログ、Summary に出さない。
 #
 # カナリアの PR、fork の PR、秘密の値が渡らない検査(Dependabot が動かした検査)は審査せず、赤にする。
 # 所有者が Vulnerability Review CI(vuln-review-ci.yaml)を PR の番号で動かすと審査し、この検査を動かし直す。
@@ -56,7 +59,7 @@ jobs:
       # 秘密の値そのものは渡さず、すべてあるかだけを渡す
       - name: Decide whether to review
         id: allow
-        if: steps.check.outputs.need == 'true'
+        if: steps.check.outputs.changed == 'true'
         env:
           HAS_KEYS: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' && secrets.CI_APP_CLIENT_ID != '' && secrets.CI_APP_PRIVATE_KEY != '' }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -65,7 +68,6 @@ jobs:
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: bash .github/scripts/vuln-review-ci.sh allow
 
-      # 非公開のリポジトリの状態を読むだけのトークン
       - name: Create read token
         id: read_token
         if: steps.allow.outputs.review == 'true'
@@ -76,18 +78,23 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: KeirekiPro-vuln-findings
           permission-contents: read
+          permission-issues: read
 
       - name: Prepare materials
         id: prepare
         if: steps.allow.outputs.review == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           FINDINGS_TOKEN: ${{ steps.read_token.outputs.token }}
           FINDINGS_REPO: ${{ github.repository_owner }}/KeirekiPro-vuln-findings
+          STATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          NEED: ${{ steps.check.outputs.need }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ steps.check.outputs.head }}
         run: bash .github/scripts/vuln-review-ci.sh prepare "$PR_NUMBER" "$HEAD_SHA"
 
       - name: Install Claude Code CLI
+        id: install
         if: steps.prepare.outputs.action == 'review'
         uses: $/.github/actions/verified-claude
         with:
@@ -95,16 +102,15 @@ jobs:
 
       # Claude に渡す秘密の値は、Claude の鍵だけにする
       - name: Review with Claude
-        id: run
         if: steps.prepare.outputs.action == 'review'
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: bash .github/scripts/vuln-review-ci.sh run
 
-      # 書くためのトークンは、Claude を動かしたあとに作る。非公開のリポジトリに書くものと、PR にコメントを書くものに分ける
+      # ここからは、CLI を入れる手順か審査が失敗しても動かし、審査できなかった理由を非公開のリポジトリに書く
       - name: Create findings token
         id: findings_token
-        if: steps.run.outputs.publish == 'true'
+        if: ${{ !cancelled() && (steps.prepare.outputs.action == 'settle' || steps.prepare.outputs.action == 'review') }}
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.CI_APP_CLIENT_ID }}
@@ -112,10 +118,11 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: KeirekiPro-vuln-findings
           permission-contents: write
+          permission-issues: write
 
       - name: Create comment token
         id: comment_token
-        if: steps.run.outputs.publish == 'true'
+        if: ${{ !cancelled() && (steps.prepare.outputs.action == 'settle' || steps.prepare.outputs.action == 'review') }}
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.CI_APP_CLIENT_ID }}
@@ -123,17 +130,19 @@ jobs:
           permission-pull-requests: write
 
       - name: Publish result
-        if: steps.run.outputs.publish == 'true'
+        if: ${{ !cancelled() && (steps.prepare.outputs.action == 'settle' || steps.prepare.outputs.action == 'review') }}
         env:
           GH_TOKEN: ${{ steps.comment_token.outputs.token }}
           FINDINGS_TOKEN: ${{ steps.findings_token.outputs.token }}
+          CLAUDE_INSTALL: ${{ steps.install.outcome }}
           FINDINGS_REPO: ${{ github.repository_owner }}/KeirekiPro-vuln-findings
+          STATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: bash .github/scripts/vuln-review-ci.sh publish "$PR_NUMBER"
 
       # 合否は、PR のコメントに合う記録があるかで決める。指摘が無ければ、上の手順が記録を付けている
       - name: Check record after review
-        if: ${{ !cancelled() && steps.check.outputs.need == 'true' }}
+        if: ${{ !cancelled() && steps.check.outputs.changed == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

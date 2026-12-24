@@ -10,7 +10,8 @@
 # サブコマンド(ワークフローの手順の順):
 #   check <PR の番号> [<head のコミット>]
 #     check-vuln-review.sh で、head に合う記録があるかを調べる。head を渡さなければ、PR の今の head を GitHub から読む。
-#     GITHUB_OUTPUT に head=<コミット> と need=<true|false> を書く。調べられなければ終了コード1で終わる
+#     GITHUB_OUTPUT に head=<コミット> と changed=<true|false>(アプリのコードが変わったか)と need=<true|false>(合う記録が
+#     要るのに無いか)を書く。調べられなければ終了コード1で終わる
 #   allow
 #     検査 vuln-review の中で、この PR をいま審査してよいかを決め、GITHUB_OUTPUT に review=<true|false> を書く。
 #     環境変数: HAS_KEYS(審査に使う秘密の値がすべてあれば true) HEAD_REPO BASE_REPO HEAD_REF LABELS(ラベルの名前の JSON の配列)
@@ -20,27 +21,29 @@
 #       - 秘密の値が使えない PR。fork の PR と、Dependabot が動かした検査には、Actions の秘密の値が渡らない
 #     審査しない PR は、所有者が vuln-review-ci.yaml を PR の番号で動かして審査させる
 #   prepare <PR の番号> <head のコミット>
-#     非公開のリポジトリの PR の状態を読み、審査するかを決め、審査するなら材料を作る。
-#     GITHUB_OUTPUT に action=<review|skip> と reason=<語> を書く。審査しない理由はログに出さない。
-#     理由から、前の審査に指摘があったことが分かるためである。
-#     環境変数: FINDINGS_TOKEN(非公開のリポジトリを読むトークン) FINDINGS_REPO RUNNER_TEMP AGAIN(true なら回数で止めない)
-#     審査しない場合(reason):
-#       remaining : 前の審査で指摘が残り、そのあと PR のアプリのコードの変更が変わっていない
-#       recorded  : 同じ head を CI で審査して記録を付けた。記録は検査の判定が読む
-#       limit     : 指摘が残った審査が3回続いた
-#       stuck     : 同じ変更の審査が3回続けて済まなかった
+#     非公開のリポジトリの PR の状態と Issue を読み、審査するかを決め、審査するなら材料を作る。
+#     GITHUB_OUTPUT に action=<語> を書く。決め方は vuln-findings.pl の decide にある。
+#       review : Claude に審査させる
+#       settle : 前の審査の結果と、そのあとに開発者がした操作とから、Claude を動かさずに判定し直す。
+#                材料を作れなかったときも settle にし、作れなかった理由を publish に書かせる
+#       none   : 合う記録があり、取り消された取り下げも無いので、何もしない
+#     環境変数: GH_TOKEN(PR を読むトークン) FINDINGS_TOKEN(非公開のリポジトリを読むトークン) FINDINGS_REPO
+#       GITHUB_REPOSITORY STATE_KEY(保存した状態の署名の鍵) RUNNER_TEMP AGAIN(true なら回数で止めない)
 #   run
 #     prepare が作った材料で、受け持ちごとに Claude を動かし、報告を確かめて結果をまとめる。審査が済まなかった
 #     受け持ちだけを、その場で2回まで審査し直す。済まなかった回の報告に指摘があれば、審査し直して指摘が
 #     出なくても、結果を指摘ありにする。見つかった穴を、審査し直しで見落とさないためである。
-#     GITHUB_OUTPUT に publish=<true|false> を書く。結果は RUNNER_TEMP の下のファイルに置き、ログに出さない。
+#     結果は RUNNER_TEMP の下のファイルに置き、ログに出さない。
+#     Claude を動かせなかったときも、理由を結果に書いて 0 で終わる。鍵が無いときだけは 1 で終わる。
 #     環境変数: CLAUDE_CODE_OAUTH_TOKEN RUNNER_TEMP
 #   publish <PR の番号>
-#     run の結果を書く。指摘が無ければ PR に CI の記録のコメントを付ける(同じ App のコメントがあれば書き換える)。
-#     どの結果でも、非公開のリポジトリの prs/<PR の番号>.md に、結果と状態を書く。
+#     審査の結果か判定し直しから、非公開のリポジトリの Issue と prs/<PR の番号>.md を書き、最後に、PR を止める指摘が
+#     無ければ PR に CI の記録のコメントを付け、あれば前の記録のコメントを消す。run の結果が無いときは、
+#     審査を始められなかったことを書く。
 #     環境変数: GH_TOKEN(PR にコメントを書くトークン) FINDINGS_TOKEN(非公開のリポジトリに書くトークン)
-#       FINDINGS_REPO GITHUB_REPOSITORY RUNNER_TEMP
+#       FINDINGS_REPO GITHUB_REPOSITORY STATE_KEY RUNNER_TEMP CLAUDE_INSTALL(CLI を入れる手順の結果。failure なら理由に書く)
 #
+# ログの文は、審査が済んだか、指摘があったかによらず同じにする。
 # 指摘の中身と審査役の報告は、PR、コミット、ログ、Summary、成果物に出さない。公開のリポジトリの記録は、
 # 認証すれば誰でも読めるためである。非公開のリポジトリにだけ書く。
 #
@@ -52,20 +55,23 @@ export LC_ALL=C
 SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_TREE="$SELF_DIR/vuln-review-app-tree.pl"
 CHECK="$SELF_DIR/check-vuln-review.sh"
+FINDINGS="$SELF_DIR/vuln-findings.pl"
+READ_STATE="$SELF_DIR/read-vuln-state.sh"
+# Claude が使うアカウントの一覧。main を取り出した作業フォルダの最上位からの場所である
+ACCOUNTS=.github/vuln-review/claude-accounts
 # 審査役の指示の文書。main を取り出した作業フォルダの最上位からの場所である
 REVIEWER=.claude/agents/vuln-reviewer.md
 NAMESPACE=keirekipro-vuln-review
 CI_LOGIN='keirekipro-ci[bot]'
+RECORD_TEXT='脆弱性の審査が済みました'
+# 付けられないときと消せないときとで文を変えると、審査の結果が公開のログから分かる
+RECORD_FAILURE='PR の記録のコメントを書き換えられません'
 # 差分のファイル1つの上限。審査役が1回の Read で1つを読み切れる大きさにする
 DIFF_MAX_LINES=1000
 DIFF_MAX_BYTES=40960
 DIFF_MAX_LINE_LENGTH=1000
 # 1人の審査役が受け持つ差分のファイルの合計の上限(バイト)。差分のファイル4つ分にする
 PART_MAX_BYTES=$((DIFF_MAX_BYTES * 4))
-# 指摘が残った審査がこの回数続いたら、AGAIN が無ければ審査を始めない
-REMAINING_LIMIT=3
-# 同じ変更の審査がこの回数続けて済まなかったら、AGAIN が無ければ審査を始めない
-INCOMPLETE_LIMIT=3
 # run の1回の中で、1つの受け持ちを審査する回数の上限。初めの1回と、済まなかったときの審査し直しの2回である
 PART_REVIEW_LIMIT=3
 # run を始めてからこの秒数が過ぎたら、次の審査を始めない。最後の審査が CLAUDE_TIMEOUT まで続いても、ジョブの時間の上限
@@ -91,12 +97,25 @@ work_dir() {
     echo "$(cd "$RUNNER_TEMP" && pwd)/vuln-review-ci"
 }
 
+# 使い方: give_up <理由>   部分のシェルの中で、審査を進められない理由を控えて終わる。理由は公開のログに出さず、
+#   publish が非公開のリポジトリに書く
+give_up() {
+    printf '%s' "$1" >"$WORK/gave-up"
+    exit 1
+}
+
+write_unavailable() {
+    perl -MJSON::PP -e '
+        print JSON::PP->new->canonical->encode({ status => "unavailable", findings => [], reasons => [$ARGV[0]], reports => [] });
+    ' "$1" >"$WORK/outcome.json" || die "審査の結果を書けません"
+}
+
 check_pr_number() {
     [[ "${1:-}" =~ ^[1-9][0-9]*$ ]] || die "PR の番号の形が違います: ${1:-}"
 }
 
 cmd_check() {
-    local pr="${1:-}" head="${2:-}" rc=0
+    local pr="${1:-}" head="${2:-}" rc=0 result
     check_pr_number "$pr"
     if [ -z "$head" ]; then
         [ -n "${GITHUB_REPOSITORY:-}" ] || die "GITHUB_REPOSITORY がありません"
@@ -107,28 +126,29 @@ cmd_check() {
         ') || die "PR #$pr を読めません"
         if [ -z "$head" ]; then
             echo "PR #$pr は開いていないので、審査しません"
-            output "need=false"
+            output "need=false" "changed=false"
             return 0
         fi
     fi
     [[ "$head" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || die "PR #$pr の head の形が違います"
+    result=$(mktemp) || die "一時のファイルを作れません"
     # 判定の文は ::error:: の形で出るので、この手順のログに出さない
-    bash "$CHECK" "$pr" "$head" >/dev/null 2>&1 || rc=$?
+    VULN_REVIEW_RESULT_FILE="$result" bash "$CHECK" "$pr" "$head" >/dev/null 2>&1 || rc=$?
+    local answer changed=true
+    answer=$(cat "$result")
+    rm -f "$result"
+    [ "$answer" != not-needed ] || changed=false
     case "$rc" in
-    0)
-        echo "PR #$pr: 審査は要らないか、合う記録があります"
-        output "head=$head" "need=false"
-        ;;
-    1)
-        echo "PR #$pr: 審査が要ります"
-        output "head=$head" "need=true"
+    0 | 1)
+        echo "PR #$pr: アプリのコードと審査の記録を調べました"
+        output "head=$head" "changed=$changed" "need=$([ "$rc" -eq 1 ] && echo true || echo false)"
         ;;
     *) die "PR #$pr の審査の記録を調べられません" ;;
     esac
 }
 
 cmd_allow() {
-    local reason="" labeled=0
+    local review=true labeled=0
     [ -n "${BASE_REPO:-}" ] || die "BASE_REPO がありません"
     perl -MJSON::PP -e '
         my $labels = eval { JSON::PP->new->utf8->decode($ARGV[0]) };
@@ -137,18 +157,12 @@ cmd_allow() {
     ' "${LABELS:-[]}" || labeled=$?
     [ "$labeled" -le 1 ] || die "ラベルの一覧の形が違います"
     if [[ "${HEAD_REF:-}" == canary/* ]] || [ "$labeled" -eq 0 ]; then
-        reason="カナリアの PR は、赤になることを確かめるために審査しません"
-    elif [ "${HEAD_REPO:-}" != "$BASE_REPO" ]; then
-        reason="ほかのリポジトリのブランチから出した PR は、この検査では審査しません"
-    elif [ "${HAS_KEYS:-}" != true ]; then
-        reason="この検査には審査に使う秘密の値が渡っていないので、審査できません"
+        review=false
+    elif [ "${HEAD_REPO:-}" != "$BASE_REPO" ] || [ "${HAS_KEYS:-}" != true ]; then
+        review=false
     fi
-    if [ -n "$reason" ]; then
-        echo "$reason"
-        output "review=false"
-        return 0
-    fi
-    output "review=true"
+    echo "PR を審査するかを決めました"
+    output "review=$review"
 }
 
 # 使い方: split_diff <フォルダ> < <差分>   差分を上限の大きさのファイルに分けて書き、ファイルの名前を並べて出す。
@@ -271,36 +285,20 @@ request_text() {
         "差分のファイルの1行目で、頭が「\\| 」の行は、1つ前の番号の差分のファイルから続くファイルの差分の見出し(diff --git の行)の写しです。差分の行ではないので、「\\> 」の行のつなぎ先にもしません。"
 }
 
-# 使い方: read_state <PR の番号> <出力のファイル>
-#   非公開のリポジトリの prs/<番号>.md の1行目の状態の JSON と、ファイルの sha を出力のファイルに書く。
-#   ファイルが無ければ {} を書く。読めなければ 1 を返す
-read -r -d "" STATE_LINE_PERL <<'EOF' || true
-    my $json = JSON::PP->new->utf8->canonical;
-    my $in = do { local $/; <STDIN> };
-    my $res = eval { $json->decode($in) };
-    exit 2 unless ref $res eq "HASH" && defined $res->{content} && defined $res->{sha};
-    (my $b64 = $res->{content}) =~ s/\s//g;
-    my $text = MIME::Base64::decode_base64($b64);
-    my ($line) = split /\n/, $text, 2;
-    my $state = {};
-    if (defined $line && $line =~ /\A<!-- vuln-review-ci-state (\{.*\}) -->\z/) {
-        $state = eval { $json->decode($1) } || {};
-        $state = {} unless ref $state eq "HASH";
-    }
-    $state->{file_sha} = $res->{sha};
-    print $json->encode($state);
-EOF
-read_state() {
-    local body rc=0
-    body=$(GH_TOKEN="$FINDINGS_TOKEN" gh api "repos/$FINDINGS_REPO/contents/prs/$1.md" 2>"$WORK/state.err") || rc=$?
-    if [ "$rc" -ne 0 ]; then
-        if grep -q 'HTTP 404' "$WORK/state.err"; then
-            echo '{}' >"$2"
-            return 0
-        fi
-        return 1
-    fi
-    printf '%s' "$body" | perl -MJSON::PP -MMIME::Base64 -e "$STATE_LINE_PERL" >"$2"
+read_issues() {
+    GH_TOKEN="$FINDINGS_TOKEN" gh api graphql --paginate -f owner="${FINDINGS_REPO%%/*}" -f name="${FINDINGS_REPO#*/}" \
+        -f query="$(perl "$FINDINGS" query)" >"$1" 2>/dev/null
+}
+
+# 使い方: read_merged <Issue のファイル> <出力のファイル>   Issue に書いた PR のうち、マージ済みの PR の番号を書く
+read_merged() {
+    local prs number
+    prs=$(perl "$FINDINGS" prs --issues="$1" --accounts="$ACCOUNTS") || return 1
+    : >"$2"
+    for number in $prs; do
+        gh api "repos/$GITHUB_REPOSITORY/pulls/$number" >"$WORK/pr.raw" 2>/dev/null || return 1
+        [ -z "$(state_field "$WORK/pr.raw" merged_at)" ] || echo "$number" >>"$2"
+    done
 }
 
 # 使い方: state_field <状態のファイル> <欄>   状態の欄の値を出す。無ければ空を出す
@@ -315,11 +313,13 @@ state_field() {
 }
 
 cmd_prepare() {
-    local pr="${1:-}" head="${2:-}" main base before_tree tree change status count incomplete prev_change prev_head
+    local pr="${1:-}" head="${2:-}" main base before_tree tree change action
     check_pr_number "$pr"
     [[ "$head" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || die "head のコミットの形が違います: $head"
     [ -n "${FINDINGS_TOKEN:-}" ] || die "非公開のリポジトリを読むトークンがありません"
     [ -n "${FINDINGS_REPO:-}" ] || die "FINDINGS_REPO がありません"
+    [ -n "${GITHUB_REPOSITORY:-}" ] || die "GITHUB_REPOSITORY がありません"
+    [ -n "${STATE_KEY:-}" ] || die "保存した状態の署名の鍵がありません"
     WORK=$(work_dir)
     rm -rf "$WORK"
     mkdir -p "$WORK" || die "作業のフォルダを作れません"
@@ -335,66 +335,68 @@ cmd_prepare() {
     change=$(git -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv -M "$before_tree" "$tree" |
         git hash-object --stdin) || die "PR のアプリのコードの変更を読めません"
 
-    read_state "$pr" "$WORK/state.json" || die "非公開のリポジトリの PR #$pr の状態を読めません"
-    status=$(state_field "$WORK/state.json" status) || die "状態を読めません"
-    prev_change=$(state_field "$WORK/state.json" change) || die "状態を読めません"
-    prev_head=$(state_field "$WORK/state.json" head) || die "状態を読めません"
-    count=$(state_field "$WORK/state.json" remaining_count) || die "状態を読めません"
-    incomplete=$(state_field "$WORK/state.json" incomplete_count) || die "状態を読めません"
-    [[ "$count" =~ ^[0-9]+$ ]] || count=0
-    [[ "$incomplete" =~ ^[0-9]+$ ]] || incomplete=0
-
-    if [ "${AGAIN:-false}" = true ]; then
-        count=0
-        incomplete=0
-    else
-        local reason=""
-        if [ "$status" = remaining ] && [ "$prev_change" = "$change" ]; then
-            reason=remaining
-        elif [ "$status" = recorded ] && [ "$prev_head" = "$head" ]; then
-            reason=recorded
-        elif [ "$count" -ge "$REMAINING_LIMIT" ]; then
-            reason=limit
-        elif [ "$status" = incomplete ] && [ "$prev_change" = "$change" ] && [ "$incomplete" -ge "$INCOMPLETE_LIMIT" ]; then
-            reason=stuck
-        fi
-        if [ -n "$reason" ]; then
-            echo "PR #$pr: 審査しません。前の審査の結果は、非公開のリポジトリの prs/$pr.md にあります"
-            output "action=skip" "reason=$reason"
-            return 0
-        fi
+    bash "$READ_STATE" "$pr" "$WORK/state.json" || die "非公開のリポジトリの PR #$pr の状態を読めません"
+    read_issues "$WORK/issues.json" || die "非公開のリポジトリの Issue を読めません"
+    read_merged "$WORK/issues.json" "$WORK/merged" || die "Issue の PR の状態を読めません"
+    perl "$FINDINGS" decide --state="$WORK/state.json" --issues="$WORK/issues.json" --accounts="$ACCOUNTS" \
+        --merged="$WORK/merged" --pr="$pr" --head="$head" --base="$base" --tree="$tree" --change="$change" \
+        --need="${NEED:-true}" --again="${AGAIN:-false}" >"$WORK/decision.json" || die "審査するかを決められません"
+    action=$(state_field "$WORK/decision.json" action) || die "審査するかを決められません"
+    if [ "$action" != review ]; then
+        write_meta "" 0
+        echo '{"status":"settle"}' >"$WORK/outcome.json" || die "審査の控えを書けません"
+        echo "PR #$pr: 審査の準備を終えました"
+        output "action=$action"
+        return 0
     fi
-    [ "$status" = incomplete ] && [ "$prev_change" = "$change" ] || incomplete=0
 
+    if (make_materials) 2>"$WORK/stderr-materials.txt"; then
+        action=review
+    else
+        write_meta "" 0
+        write_unavailable "$(cat "$WORK/gave-up" 2>/dev/null || echo "審査の材料を作る途中で失敗しました")"
+        action=settle
+    fi
+    echo "PR #$pr: 審査の準備を終えました"
+    output "action=$action"
+}
+
+# 使い方: make_materials   審査役に渡す材料と依頼文と、審査の控えを作る。prepare の変数を読む
+make_materials() {
     local id dir diff_files n ranges parts k first last
     id=$(perl -e 'my @c = split //, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; print map { $c[int rand @c] } 1 .. 5')
     dir="$WORK/materials"
-    mkdir -p "$dir/diff" || die "材料のフォルダを作れません"
+    mkdir -p "$dir/diff" || give_up "材料のフォルダを作れません"
     diff_files=$(git -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv -M "$before_tree" "$tree" |
-        split_diff "$dir/diff") || die "差分の材料を書けません"
+        split_diff "$dir/diff") || give_up "差分の材料を書けません"
     n=$(printf '%s\n' "$diff_files" | grep -c .)
-    write_copy "$before_tree" "$dir/before" || die "変更の前のコードの写しを書けません"
-    write_copy "$tree" "$dir/after" || die "変更のあとのコードの写しを書けません"
-    printf '%s\n\n%s\n' "# 所有者が認めた指摘" "CI の審査では、所有者が認めた指摘はありません。" >"$dir/accepted.md" ||
-        die "認めた指摘の控えを書けません"
-    ranges=$(part_ranges "$dir/diff" "$n") || die "差分のファイルを受け持ちに分けられません"
+    write_copy "$before_tree" "$dir/before" || give_up "変更の前のコードの写しを書けません"
+    write_copy "$tree" "$dir/after" || give_up "変更のあとのコードの写しを書けません"
+    perl "$FINDINGS" known --issues="$WORK/issues.json" --accounts="$ACCOUNTS" --merged="$WORK/merged" \
+        --pr="$pr" --head="$head" --tree="$tree" >"$dir/known.md" || give_up "知られている指摘の一覧を書けません"
+    ranges=$(part_ranges "$dir/diff" "$n") || give_up "差分のファイルを受け持ちに分けられません"
     parts=$(printf '%s\n' "$ranges" | grep -c .)
     k=0
     while read -r first last; do
         k=$((k + 1))
         request_text "$id" "$dir" "$n" "$k" "$parts" "$first" "$last" >"$WORK/request-$k.txt" ||
-            die "依頼文を書けません"
+            give_up "依頼文を書けません"
         printf '%s\n' "$first $last" >"$WORK/range-$k.txt"
     done <<<"$ranges"
+    write_meta "$id" "$parts"
+}
+
+# 使い方: write_meta <審査の番号> <受け持ちの数>   審査の控えを書く。prepare の変数を読む
+write_meta() {
     perl -MJSON::PP -e '
         my %m = @ARGV;
         $m{$_} += 0 for qw(parts remaining_count incomplete_count pr);
         print JSON::PP->new->utf8->canonical->encode(\%m);
-    ' id "$id" pr "$pr" head "$head" base "$base" tree "$tree" change "$change" parts "$parts" \
-        remaining_count "$count" incomplete_count "$incomplete" file_sha "$(state_field "$WORK/state.json" file_sha)" \
+    ' id "$1" pr "$pr" head "$head" base "$base" tree "$tree" change "$change" parts "$2" \
+        remaining_count "$(state_field "$WORK/decision.json" remaining_count)" \
+        incomplete_count "$(state_field "$WORK/decision.json" incomplete_count)" \
+        halt "$(state_field "$WORK/decision.json" halt)" \
         >"$WORK/meta.json" || die "審査の控えを書けません"
-    echo "PR #$pr: 材料を作りました(受け持ち: $parts)"
-    output "action=review" "reason=ready"
 }
 
 # 使い方: meta <欄>   審査の控えの欄の値を出す
@@ -454,7 +456,7 @@ read -r -d '' RESULT_PERL <<'EOF' || true
     $out->("incomplete", "Claude の結果を読めません") unless ref $result eq "HASH";
     my $text = !ref $result->{result} ? ($result->{result} // "") : "";
     my $api = $result->{api_error_status} // "";
-    $out->("key", "Claude の鍵が使えません") if $text =~ /\AFailed to authenticate/ || $api eq "401";
+    $out->("key", "Claude の鍵が使えません。CLAUDE_CODE_OAUTH_TOKEN を確かめてください") if $text =~ /\AFailed to authenticate/ || $api eq "401";
     $out->("unavailable", "Claude の使用量の上限に届きました") if $text =~ /\AYou've hit your/ || $api eq "429";
     $out->("incomplete", "Claude が往復の上限で止まりました") if ($result->{subtype} // "") eq "error_max_turns";
     $out->("incomplete", "Claude が最後まで動きませんでした") unless ($result->{subtype} // "") eq "success" && !$result->{is_error};
@@ -510,7 +512,7 @@ read -r -d '' RESULT_PERL <<'EOF' || true
         $expect++;
         my (%f, @desc, @bad);
         for my $l (@{ $s->{lines} }) {
-            if ($l =~ /\A(?:- )?(KIND|PLACE|SAME_AS):[ \t]*(.*?)[ \t]*\z/) {
+            if ($l =~ /\A(?:- )?(KIND|PLACE|ORIGIN|SAME_AS):[ \t]*(.*?)[ \t]*\z/) {
                 push @bad, $1 if exists $f{$1};
                 $f{$1} = $2;
             }
@@ -521,7 +523,8 @@ read -r -d '' RESULT_PERL <<'EOF' || true
         $desc =~ s/\s+\z//;
         push @bad, "KIND" unless defined $f{KIND} && $kind_ok{ $f{KIND} };
         push @bad, "PLACE" unless defined $f{PLACE} && $f{PLACE} =~ /\A\S+:\d+(?:-\d+)?\z/;
-        push @bad, "SAME_AS" unless defined $f{SAME_AS} && $f{SAME_AS} =~ /\A(?:none|[A-Za-z0-9]+-\d+)\z/;
+        push @bad, "SAME_AS" unless defined $f{SAME_AS} && $f{SAME_AS} =~ /\A(?:none|vuln-\d+)\z/;
+        push @bad, "ORIGIN" unless defined $f{ORIGIN} && $f{ORIGIN} =~ /\A(?:pr|existing|unknown)\z/;
         push @bad, "説明" unless length $desc;
         my %u;
         @bad = grep { !$u{$_}++ } @bad;
@@ -529,28 +532,44 @@ read -r -d '' RESULT_PERL <<'EOF' || true
             push @reasons, "FINDING $n の欄を読めません: " . join(" ", @bad);
             next;
         }
-        push @findings, { kind => $f{KIND}, place => $f{PLACE}, description => $desc };
+        push @findings, { kind => $f{KIND}, place => $f{PLACE}, origin => $f{ORIGIN}, same_as => $f{SAME_AS}, description => $desc };
     }
     $out->(@reasons ? "incomplete" : "complete", @reasons);
 EOF
 
 cmd_run() {
-    local id dir parts k n first last rc status key cli bin late=0
+    local id parts key="${CLAUDE_CODE_OAUTH_TOKEN:-}"
     WORK=$(work_dir)
     [ -f "$WORK/meta.json" ] || die "審査の控えがありません。prepare を先に動かしてください"
-    [ -f "$REVIEWER" ] || die "審査役の指示の文書がありません: $REVIEWER"
     id=$(meta id) || die "審査の控えを読めません"
     parts=$(meta parts) || die "審査の控えを読めません"
-    dir="$WORK/materials"
-    key="${CLAUDE_CODE_OAUTH_TOKEN:-}"
-    [ -n "$key" ] || die "Claude の鍵がありません"
-    bin=$(command -v claude) || die "Claude の CLI が PATH にありません"
+    if [ -z "$key" ]; then
+        write_unavailable "Claude の鍵がありません"
+        die "Claude の鍵がありません"
+    fi
+
+    if ! (run_reviewers) 2>"$WORK/stderr-run.txt"; then
+        [ -s "$WORK/gave-up" ] || printf '%s' "審査役を動かす途中で失敗しました" >"$WORK/gave-up"
+    fi
+    merge_parts >"$WORK/outcome.new" || die "審査の結果をまとめられません"
+    mv "$WORK/outcome.new" "$WORK/outcome.json" || die "審査の結果をまとめられません"
+    rm -f "$WORK"/stream-*.jsonl "$WORK"/stderr-*.txt
+    rm -rf "${WORK:?}/home" "${WORK:?}/config"
+
+    echo "審査役を動かし終えました"
+}
+
+# 使い方: run_reviewers   受け持ちごとに Claude を動かし、回ごとの結果を書く。run の変数を読む
+run_reviewers() {
+    local dir="$WORK/materials" k n first last rc status cli bin
+    [ -f "$REVIEWER" ] || give_up "審査役の指示の文書がありません: $REVIEWER"
+    bin=$(command -v claude) || give_up "Claude の CLI が PATH にありません"
     cli="$(dirname "$bin"):/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
     # 審査役の指示: vuln-reviewer.md の、冒頭の設定(--- で囲んだ部分)のあとの本文
     perl -0777 -ne 's/\A---\n.*?\n---\n//s or exit 2; print' "$REVIEWER" >"$WORK/reviewer.md" ||
-        die "審査役の指示の文書を読めません"
-    mkdir -p "$WORK/home" "$WORK/config" || die "Claude の設定のフォルダを作れません"
+        give_up "審査役の指示の文書を読めません"
+    mkdir -p "$WORK/home" "$WORK/config" || give_up "Claude の設定のフォルダを作れません"
     # 材料のフォルダの外の読み書きを断る。--tools に Bash と書き換えの道具を入れないので、Claude はコマンドを動かせず、
     # ファイルを書き換えられない。deny は念のための重ねである
     perl -MJSON::PP -e '
@@ -564,16 +583,16 @@ cmd_run() {
                     "Read(/$home/**)", "Read(/$config/**)"],
             },
         });
-    ' "$WORK/home" "$WORK/config" >"$WORK/settings.json" || die "Claude の設定のファイルを書けません"
+    ' "$WORK/home" "$WORK/config" >"$WORK/settings.json" || give_up "Claude の設定のファイルを書けません"
 
     for ((k = 1; k <= parts; k++)); do
-        read -r first last <"$WORK/range-$k.txt" || die "受け持ちの範囲を読めません"
+        read -r first last <"$WORK/range-$k.txt" || give_up "受け持ちの範囲を読めません"
         cat "$WORK/reviewer.md" - "$WORK/request-$k.txt" <<<$'\n---\n' >"$WORK/input-$k.txt" ||
-            die "Claude に渡す文を作れません"
+            give_up "Claude に渡す文を作れません"
         for ((n = 1; n <= PART_REVIEW_LIMIT; n++)); do
             if ((SECONDS >= RUN_START_LIMIT)); then
-                late=1
-                break 2
+                : >"$WORK/late"
+                return 0
             fi
             rc=0
             (
@@ -586,26 +605,32 @@ cmd_run() {
                     <"$WORK/input-$k.txt" >"$WORK/stream-$k-$n.jsonl" 2>"$WORK/stderr-$k-$n.txt"
             ) || rc=$?
             perl -MJSON::PP -e "$RESULT_PERL" "$id" "$dir" "$first" "$last" "$rc" <"$WORK/stream-$k-$n.jsonl" \
-                >"$WORK/part-$k-$n.json" || die "受け持ち $k の結果を読めません"
-            status=$(state_field "$WORK/part-$k-$n.json" status) || die "受け持ち $k の結果を読めません"
-            echo "受け持ち $k/$parts の $n 回目: $status"
+                >"$WORK/part.new" || give_up "受け持ち $k の結果を読めません"
+            mv "$WORK/part.new" "$WORK/part-$k-$n.json" || give_up "受け持ち $k の結果を読めません"
+            status=$(state_field "$WORK/part-$k-$n.json" status) || give_up "受け持ち $k の結果を読めません"
             [ "$status" = incomplete ] || break
         done
-        case "$status" in
-        key) die "Claude の鍵が使えません。所有者が secrets.CLAUDE_CODE_OAUTH_TOKEN を確かめてください" ;;
-        unavailable) break ;;
-        esac
+        case "$status" in key | unavailable) break ;; esac
     done
+}
 
-    # $keep のときは unavailable にしない。unavailable では結果を書かないので、指摘か、済まなかった理由が消えるためである
+# 使い方: merge_parts   回ごとの結果と、進められなかった理由を、1つの審査の結果にまとめて出す。run の変数を読む
+#   unavailable は、審査が続けて済まなかった回数に数えない。済まなかった回の指摘か理由があるときは、数える incomplete にする
+merge_parts() {
     perl -MJSON::PP -e '
         use utf8;
-        my ($work, $parts, $limit, $late) = @ARGV;
+        my ($work, $parts, $limit) = @ARGV;
+        my $late = -e "$work/late";
         my $json = JSON::PP->new->utf8->canonical;
         my (@findings, @reasons, @reports, %seen, $keep);
         if ($late) {
             push @reasons, "時間が足りないので、残りの審査を始めませんでした";
             $seen{incomplete} = $keep = 1;
+        }
+        if (-s "$work/gave-up") {
+            open my $in, "<:encoding(UTF-8)", "$work/gave-up" or exit 2;
+            push @reasons, do { local $/; <$in> };
+            $seen{unavailable} = 1;
         }
         for my $k (1 .. $parts) {
             my @tries;
@@ -614,7 +639,7 @@ cmd_run() {
                 push @tries, $json->decode(do { local $/; <$in> });
             }
             unless (@tries) { push @reasons, "受け持ち $k を審査していません"; $seen{unavailable} = 1; next }
-            $seen{ $tries[-1]{status} } = 1;
+            $seen{ $tries[-1]{status} eq "key" ? "unavailable" : $tries[-1]{status} } = 1;
             $seen{incomplete} = $keep = 1 if @tries == $limit && $tries[-1]{status} ne "complete";
             for my $n (1 .. @tries) {
                 my $p = $tries[$n - 1];
@@ -624,120 +649,141 @@ cmd_run() {
                 next if $n == @tries;
                 $keep = 1 if @{ $p->{findings} } || $p->{unread};
                 push @findings, { kind => "other", place => "不明",
-                    description => "受け持ち $k の $n 回目の報告に、欄を読めなかった指摘があります。下の報告を読んでください。" }
+                    description => "受け持ち $k の $n 回目の報告に、欄を読めなかった指摘があります。報告は、このリポジトリの prs/ の下の、PR の番号のファイルにあります。" }
                     if $p->{unread};
             }
         }
-        my $status = $seen{unavailable} && !$keep ? "unavailable" : $seen{incomplete} ? "incomplete" : @findings ? "remaining" : "recorded";
+        my $status = $seen{unavailable} ? ($keep ? "incomplete" : "unavailable") : $seen{incomplete} ? "incomplete" : @findings ? "remaining" : "recorded";
         print $json->encode({ status => $status, findings => \@findings, reasons => \@reasons, reports => \@reports });
-    ' "$WORK" "$parts" "$PART_REVIEW_LIMIT" "$late" >"$WORK/outcome.json" || die "審査の結果をまとめられません"
-    rm -f "$WORK"/stream-*.jsonl "$WORK"/stderr-*.txt
-    rm -rf "${WORK:?}/home" "${WORK:?}/config"
-
-    if [ "$(state_field "$WORK/outcome.json" status)" = unavailable ]; then
-        echo "Claude を使えなかったので、結果を書きません。検査を動かし直すと審査し直します"
-        output "publish=false"
-        return 0
-    fi
-    output "publish=true"
+    ' "$WORK" "$parts" "$PART_REVIEW_LIMIT"
 }
 
-# 使い方: post_record <PR の番号> <B0> <D>   PR に CI の記録のコメントを付ける。App が書いた記録のコメントがあれば書き換える
-post_record() {
-    local pr="$1" body comment_id pages
-    body=$(printf '%s\n\n%s\n' "CI の Claude が脆弱性を審査し、指摘はありませんでした。" \
-        "<!-- $NAMESPACE v1 ci $2 $3 -->")
-    pages=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$pr/comments?per_page=100" 2>/dev/null) ||
-        die "PR #$pr のコメントを読めません"
-    comment_id=$(printf '%s' "$pages" | perl -MJSON::PP -e '
+# 使い方: record_comments <PR の番号>   CI の App が PR に付けた記録のコメントの ID を1行ずつ出す
+record_comments() {
+    local pages
+    pages=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$1/comments?per_page=100" 2>/dev/null) || return 1
+    perl -MJSON::PP -e '
         my ($login, $mark) = @ARGV;
         my $json = JSON::PP->new->utf8;
         $json->incr_parse(do { local $/; <STDIN> });
-        my $id = "";
         while (defined(my $page = $json->incr_parse)) {
             for my $c (ref $page eq "ARRAY" ? @$page : ()) {
                 next unless ref $c eq "HASH" && ref $c->{user} eq "HASH";
                 next unless ($c->{user}{login} // "") eq $login && index($c->{body} // "", $mark) >= 0;
-                $id = $c->{id};
+                print "$c->{id}\n";
             }
         }
-        print $id;
-    ' "$CI_LOGIN" "<!-- $NAMESPACE v1 ci ") || die "PR #$pr のコメントを読めません"
-    if [ -n "$comment_id" ]; then
-        gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" -f body="$body" >/dev/null 2>&1 ||
-            die "PR #$pr の記録のコメントを書き換えられません"
-    else
-        gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$pr/comments" -f body="$body" >/dev/null 2>&1 ||
-            die "PR #$pr に記録のコメントを付けられません"
-    fi
+    ' "$CI_LOGIN" "<!-- $NAMESPACE v1 ci " <<<"$pages"
+}
+
+# 消せないときも、印の無い文に書き換えれば、検査はそのコメントを記録として読まない
+remove_records() {
+    local id
+    for id in "$@"; do
+        gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/comments/$id" >/dev/null 2>&1 ||
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$RECORD_TEXT" >/dev/null 2>&1 ||
+            die "$RECORD_FAILURE"
+    done
+}
+
+# 使い方: run_ops   作った操作の一覧のとおりに、非公開のリポジトリの Issue を書く。1つでも失敗したら 1 を返す
+run_ops() {
+    local request base method path label rc args
+    set -- "$WORK"/ops/*.request
+    [ -e "$1" ] || return 0
+    for label in pr existing unknown; do
+        rc=0
+        GH_TOKEN="$FINDINGS_TOKEN" gh api "repos/$FINDINGS_REPO/labels/origin%2F$label" >/dev/null 2>"$WORK/label.err" || rc=$?
+        [ "$rc" -ne 0 ] || continue
+        grep -q 'HTTP 404' "$WORK/label.err" || return 1
+        GH_TOKEN="$FINDINGS_TOKEN" gh api --method POST "repos/$FINDINGS_REPO/labels" -f name="origin/$label" \
+            >/dev/null 2>&1 || return 1
+    done
+    for request in "$@"; do
+        base=${request%.request}
+        read -r method path <"$request" || return 1
+        args=(--method "$method" "repos/$FINDINGS_REPO/$path")
+        [ ! -f "$base.json" ] || args+=(--input "$base.json")
+        GH_TOKEN="$FINDINGS_TOKEN" gh api "${args[@]}" >"$base.response" 2>"$base.err" && continue
+        # 読んだあとに開発者がラベルを外していると、外す操作は 404 になる
+        [ "$method" = DELETE ] && grep -q 'HTTP 404' "$base.err" && continue
+        rm -f "$base.response"
+        return 1
+    done
+}
+
+# 使い方: read_people   非公開のリポジトリに参加している開発者の名前を $WORK/people に書く。読めなければ 1 を返す
+read_people() {
+    local list
+    for list in collaborators assignees; do
+        GH_TOKEN="$FINDINGS_TOKEN" gh api --paginate "repos/$FINDINGS_REPO/$list?per_page=100" 2>/dev/null >"$WORK/people.raw" || continue
+        perl "$FINDINGS" people --accounts="$ACCOUNTS" <"$WORK/people.raw" >"$WORK/people" && [ -s "$WORK/people" ] && return 0
+    done
+    : >"$WORK/people"
+    return 1
 }
 
 cmd_publish() {
-    local pr="${1:-}" status content file_sha
+    local pr="${1:-}" status content file_sha checked_at old_records failed=false people=true
     check_pr_number "$pr"
     [ -n "${FINDINGS_TOKEN:-}" ] || die "非公開のリポジトリに書くトークンがありません"
     [ -n "${FINDINGS_REPO:-}" ] || die "FINDINGS_REPO がありません"
     [ -n "${GITHUB_REPOSITORY:-}" ] || die "GITHUB_REPOSITORY がありません"
+    [ -n "${STATE_KEY:-}" ] || die "保存した状態の署名の鍵がありません"
     WORK=$(work_dir)
-    [ -f "$WORK/outcome.json" ] && [ -f "$WORK/meta.json" ] || die "審査の結果がありません。run を先に動かしてください"
+    [ -f "$WORK/meta.json" ] || die "審査の控えがありません。prepare を先に動かしてください"
+    if [ ! -s "$WORK/outcome.json" ]; then
+        if [ "${CLAUDE_INSTALL:-}" = failure ]; then
+            write_unavailable "Claude の CLI を入れられませんでした"
+        else
+            write_unavailable "審査役を動かす手順が途中で失敗しました"
+        fi
+    fi
     [ "$(meta pr)" = "$pr" ] || die "審査の控えの PR の番号が違います"
-    status=$(state_field "$WORK/outcome.json" status) || die "審査の結果を読めません"
 
-    if [ "$status" = recorded ]; then
-        post_record "$pr" "$(meta base)" "$(meta tree)"
-    fi
-
-    # 非公開のリポジトリの prs/<番号>.md。1行目に状態を書き、そのあとに結果を人が読める形で書く
-    content=$(perl -MJSON::PP -MMIME::Base64 -e '
-        my ($meta_file, $outcome_file, $now) = @ARGV;
-        # 文の中の日本語の文字の値を文字として扱い、書き出す前に UTF-8 のバイトに直す
-        use utf8;
-        my $json = JSON::PP->new->utf8->canonical;
-        my $read = sub { open my $in, "<:raw", $_[0] or exit 2; $json->decode(do { local $/; <$in> }) };
-        my $m = $read->($meta_file);
-        my $o = $read->($outcome_file);
-        my $status = $o->{status};
-        my %state = (status => $status, change => $m->{change}, head => $m->{head}, base => $m->{base},
-            tree => $m->{tree}, review_id => $m->{id}, updated_at => $now,
-            remaining_count => $status eq "remaining" ? $m->{remaining_count} + 1 : $status eq "recorded" ? 0 : $m->{remaining_count},
-            incomplete_count => $status eq "incomplete" ? $m->{incomplete_count} + 1 : 0);
-        my $t = "<!-- vuln-review-ci-state " . $json->encode(\%state) . " -->\n";
-        my %title = (recorded => "指摘はありません", remaining => "指摘があります", incomplete => "審査が済みませんでした");
-        $t .= "# PR #$m->{pr} の脆弱性の審査: $title{$status}\n\n";
-        $t .= "- 審査の番号: $m->{id}\n- head: $m->{head}\n- 分かれ目: $m->{base}\n- 審査した時刻: $now\n";
-        $t .= "- 指摘が残った審査が続いた回数: $state{remaining_count}\n" if $status eq "remaining";
-        $t .= "- 審査が続けて済まなかった回数: $state{incomplete_count}\n" if $status eq "incomplete";
-        $t .= "\n";
-        if (@{ $o->{reasons} }) {
-            $t .= ($status eq "incomplete" ? "## 審査が済まなかった理由" : "## 審査が済まなかった回の理由") . "\n\n" . join("", map { "- $_\n" } @{ $o->{reasons} }) . "\n";
-        }
-        my $n = 0;
-        for my $f (@{ $o->{findings} }) {
-            $n++;
-            $t .= "## 指摘 $n\n\n- 種類: $f->{kind}\n- 場所: $f->{place}\n\n$f->{description}\n\n";
-        }
-        for my $r (@{ $o->{reports} }) {
-            $t .= "## 審査役の報告(受け持ち $r->{part} の $r->{try} 回目)\n\n````markdown\n$r->{report}\n````\n\n";
-        }
-        utf8::encode($t);
-        print encode_base64($t, "");
-    ' "$WORK/meta.json" "$WORK/outcome.json" "$(date -u +%Y-%m-%dT%H:%M:%SZ)") || die "結果の文を作れません"
-    file_sha=$(meta file_sha) || die "審査の控えを読めません"
-    local args=(--method PUT "repos/$FINDINGS_REPO/contents/prs/$pr.md"
-        -f message="PR #$pr の脆弱性の審査の結果" -f content="$content")
-    [ -z "$file_sha" ] || args+=(-f sha="$file_sha")
-    GH_TOKEN="$FINDINGS_TOKEN" gh api "${args[@]}" >/dev/null 2>&1 ||
-        die "非公開のリポジトリに PR #$pr の結果を書けません"
-
-    # ログと Summary には、指摘があるかを出さない。記録を付けたことは、PR のコメントで誰でも分かる
-    if [ "$status" = recorded ]; then
-        echo "PR #$pr: 審査の記録を PR に付けました"
+    checked_at=$(perl "$FINDINGS" now) || die "時刻を読めません"
+    read_issues "$WORK/issues.json" || die "非公開のリポジトリの Issue を読めません"
+    read_people || people=false
+    perl "$FINDINGS" plan --meta="$WORK/meta.json" --outcome="$WORK/outcome.json" --state="$WORK/state.json" \
+        --issues="$WORK/issues.json" --accounts="$ACCOUNTS" --merged="$WORK/merged" --people="$WORK/people" \
+        --repo="$GITHUB_REPOSITORY" >"$WORK/plan.json" || die "審査の結果をまとめられません"
+    rm -rf "$WORK/ops"
+    mkdir -p "$WORK/ops" || die "作業のフォルダを作れません"
+    perl "$FINDINGS" ops --plan="$WORK/plan.json" --dir="$WORK/ops" || die "審査の結果をまとめられません"
+    # 知らせる開発者を書かずに起票した Issue には、あとの審査も名前を書き足さない
+    if [ "$people" = false ] && [ "$(state_field "$WORK/plan.json" notify)" = 1 ]; then
+        failed=true
     else
-        echo "PR #$pr: 審査を終えました。結果は非公開のリポジトリの prs/$pr.md にあります"
+        run_ops || failed=true
     fi
+    [ "$failed" = false ] || status=unfiled
+    [ "$failed" = true ] || status=$(state_field "$WORK/plan.json" status) || die "審査の結果を読めません"
+
+    old_records=$(record_comments "$pr") || die "PR #$pr のコメントを読めません"
+    # 記録を先に消す。下の書き込みが失敗しても、取り消された判定の記録が残らないようにするためである
+    # shellcheck disable=SC2086
+    [ "$status" = recorded ] || remove_records $old_records
+
+    content=$(perl "$FINDINGS" finish --meta="$WORK/meta.json" --outcome="$WORK/outcome.json" --state="$WORK/state.json" \
+        --plan="$WORK/plan.json" --dir="$WORK/ops" --path="prs/$pr.md" --checked-at="$checked_at" --failed="$failed") ||
+        die "結果の文を作れません"
+    file_sha=$(state_field "$WORK/state.json" file_sha) || die "状態を読めません"
+    printf '{"message":"PR %s の脆弱性の審査の結果","branch":"main","content":"%s"%s}' "$pr" "$content" \
+        "${file_sha:+,\"sha\":\"$file_sha\"}" >"$WORK/put.json" || die "結果の文を作れません"
+    GH_TOKEN="$FINDINGS_TOKEN" gh api --method PUT "repos/$FINDINGS_REPO/contents/prs/$pr.md" --input "$WORK/put.json" \
+        >/dev/null 2>&1 || die "非公開のリポジトリに PR #$pr の結果を書けません"
+
+    if [ "$status" = recorded ]; then
+        gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$pr/comments" \
+            -f body="$RECORD_TEXT"$'\n\n'"<!-- $NAMESPACE v1 ci $(meta base) $(meta tree) -->" >/dev/null 2>&1 ||
+            die "$RECORD_FAILURE"
+        # shellcheck disable=SC2086
+        remove_records $old_records
+    fi
+
+    echo "PR #$pr: 審査の結果を書き終えました。結果は、非公開のリポジトリの prs/$pr.md にあります"
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-        echo "PR #$pr の脆弱性の審査を終えました。結果は PR のコメントか、非公開のリポジトリの prs/$pr.md にあります。" \
-            >>"$GITHUB_STEP_SUMMARY"
+        echo "PR #$pr の脆弱性の審査の結果は、非公開のリポジトリの prs/$pr.md にあります。" >>"$GITHUB_STEP_SUMMARY"
     fi
 }
 
