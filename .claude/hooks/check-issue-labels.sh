@@ -431,6 +431,10 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
     # --body の値から、起票される本文を集める。値の全体が置き換えのときは、置き換わる中身を読む
     sub body_texts {
         my ($v, $from) = @_;
+        # url=$(gh issue create ... --body "$body") では、外側の ) が値の末尾に付いてくる
+        while ($v =~ /\A\s*[\$`].*\)\s*\z/s && ($v =~ tr/)//) > ($v =~ tr/(//)) {
+            $v =~ s/\)\s*\z//;
+        }
         if ($v =~ /\A\s*(?:\$\(|`)(.*)(?:\)|`)\s*\z/s) {
             my $in = $1;
             return map { $_->{text} } @docs if $in =~ /<</;

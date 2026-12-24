@@ -458,6 +458,11 @@ for opt in '--body-file nothing.md' "--body-file \"\$f\"" '-F -' "--body \"\$bod
     check "$T" 2 "$M" "gh issue create -t t $L $opt" '起票する本文を読めません' 'パスをそのまま書いて'
 done
 
+T='変数への代入で囲んだ起票の --body の置き換えも、囲まないときと同じに扱う'
+check "$T" 2 "$M" "url=\$(gh issue create -t t $L --body \"\$body\")" '起票する本文を読めません'
+check "$T" 2 "$M" "url=\$(gh issue create -t t $L --body \"\$(cat bad.md)\")" "$HIT"
+check "$T" 0 "$M" "url=\$(gh issue create -t t $L --body \"\$(cat b.md)\")"
+
 echo "--- ファイルに従うこと"
 T='kind/test を足したファイルで kind/test の起票を通す'
 check "$T" 0 "$WORK/addtest" 'gh issue create --title t --body b --label kind/test --label area/app'
