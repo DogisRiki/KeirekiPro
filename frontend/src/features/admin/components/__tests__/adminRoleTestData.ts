@@ -1,5 +1,3 @@
-import { vi } from "vitest";
-
 import type {
     AdminCandidate,
     AdminRoleChange,
@@ -73,15 +71,3 @@ export const respond =
         if (answer instanceof Error) throw answer;
         return createApiResponse(typeof answer === "function" ? (answer as (url: URL) => unknown)(url) : answer);
     };
-
-export const setNarrow = (narrow: boolean) => {
-    vi.spyOn(window, "matchMedia").mockImplementation(
-        (query) =>
-            ({
-                matches: narrow,
-                media: query,
-                addEventListener: vi.fn(),
-                removeEventListener: vi.fn(),
-            }) as Partial<MediaQueryList> as MediaQueryList,
-    );
-};

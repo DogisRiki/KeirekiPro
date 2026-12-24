@@ -173,6 +173,18 @@ export const resetStoresAndMocks = (mocks: MockItem[]) => {
     });
 };
 
+export const setNarrow = (narrow: boolean) => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+        (query) =>
+            ({
+                matches: narrow,
+                media: query,
+                addEventListener: vi.fn(),
+                removeEventListener: vi.fn(),
+            }) as Partial<MediaQueryList> as MediaQueryList,
+    );
+};
+
 /**
  * GitHub と Google の記号の要素を、出てくる順に取る
  * 記号は飾りで、役割も名前も持たないので、Testing Library の役割や文字の探し方では取れない。

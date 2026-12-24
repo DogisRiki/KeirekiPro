@@ -21,9 +21,10 @@ import {
     removePasskeyMock,
     renderWithProviders,
     resetStoresAndMocks,
+    setNarrow,
 } from "@/test";
 
-import { admin, operator, respond, setNarrow } from "./adminRoleTestData";
+import { admin, operator, respond } from "./adminRoleTestData";
 
 const self = admin({
     id: operator.id,
