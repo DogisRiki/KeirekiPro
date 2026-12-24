@@ -152,10 +152,9 @@ const exportPdfOperation = (name: string, reply: ApiReply, fileName: string): Op
     },
 });
 
-const openCardMenu = async (page: Page): Promise<void> => {
+const openList = async (page: Page): Promise<void> => {
     await open(page, "/resume/list");
     await expectResumeList(page);
-    await page.getByRole("button", { name: "職務経歴書メニューを開く", exact: true }).click();
 };
 
 const backup = async (page: Page): Promise<void> => {
@@ -538,8 +537,9 @@ export const operations: Operation[] = [
                 [`DELETE ${RESUME_API}`]: noContent,
             }),
         run: async (page) => {
-            await openCardMenu(page);
-            await page.getByRole("menuitem", { name: "削除", exact: true }).click();
+            await openList(page);
+            await page.getByText(RESUME_NAME, { exact: true }).hover();
+            await page.getByRole("button", { name: "削除", exact: true }).click();
             await page.getByRole("dialog").getByRole("button", { name: "はい", exact: true }).click();
             await expectNotification(page, "職務経歴書を削除しました。");
             await expect(page.getByText(RESUME_NAME, { exact: true })).toBeHidden();
@@ -616,9 +616,10 @@ export const operations: Operation[] = [
             }),
         run: async (page) => {
             const downloads = recordDownloads(page);
-            await openCardMenu(page);
-            // 書き出しの形の一覧は、カードのメニューの「エクスポート」にマウスを載せると出る
-            await page.getByRole("menuitem", { name: "エクスポート", exact: true }).hover();
+            // スマートフォンの幅では、操作の列の代わりに「…」のメニューが出る
+            await page.setViewportSize({ width: 390, height: 844 });
+            await openList(page);
+            await page.getByRole("button", { name: "職務経歴書メニューを開く", exact: true }).click();
             await page.getByRole("menuitem", { name: "Markdownでエクスポート", exact: true }).click();
             await expectDownloaded(downloads, "resume.md");
         },
