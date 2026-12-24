@@ -9,7 +9,6 @@ const TIME_VIEW_LABELS: Record<Parameters<PickersLocaleText["selectViewText"]>[0
 };
 
 /**
- * 日付と日時を選ぶ部品の文言。
  * MUI X に付属する日本語のうち、意味の合わない訳だけを書き換える。
  * 付属の訳では、次へ進むボタンが「来」、前後の月へ動く矢印が「先月」「来月」、時の列の名前が「を選択 時間」になる
  */

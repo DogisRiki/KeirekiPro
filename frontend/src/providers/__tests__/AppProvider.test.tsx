@@ -218,9 +218,9 @@ describe("AppProvider の日付と日時を選ぶ部品", () => {
     });
 
     it.each([
-        { name: "年月日", views: undefined, heading: "12月25日" },
-        { name: "年月", views: ["year", "month"] as ("year" | "month")[], heading: "2026年12月" },
-    ])("スマホの$nameを選ぶ画面を、日本語の文言と並び順で出すこと", async ({ views, heading }) => {
+        { name: "年月日を選ぶ部品", views: undefined, heading: "12月25日" },
+        { name: "年月を選ぶ部品", views: ["year", "month"] as ("year" | "month")[], heading: "2026年12月" },
+    ])("$name: スマホで選ぶ画面を、日本語の文言と並び順で出すこと", async ({ views, heading }) => {
         mockDevice("mobile");
         const dialog = await openDatePicker(views);
 
