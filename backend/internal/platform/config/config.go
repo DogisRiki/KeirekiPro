@@ -91,6 +91,14 @@ type Announcement struct {
 	PollInterval time.Duration
 }
 
+// Contact は、問い合わせ先に届いたメールを所有者に転送する処理の設定である。どちらかが空なら転送しない。
+type Contact struct {
+	// QueueName は、メールを保存したことの知らせが届く SQS のキューの名前である。
+	QueueName string
+	// ForwardTo は、転送先の所有者のメールアドレスである。
+	ForwardTo string
+}
+
 // Config は、設定のすべてである。
 type Config struct {
 	Env          Env
@@ -101,6 +109,7 @@ type Config struct {
 	Redis        redisstore.Options
 	AWS          awsclient.Options
 	Announcement Announcement
+	Contact      Contact
 }
 
 const region = "ap-northeast-1"
@@ -130,6 +139,13 @@ const (
 	envRedisCacheName = "KEIREKIPRO_REDIS_CACHE_NAME"
 )
 
+// 問い合わせ先に届いたメールの転送の設定を渡す環境変数の名前である。terraform の ECS のタスクの定義と同じ名前にする。
+// Terraform を適用する前に新しい版の backend を動かしても起動できるように、値が無くても誤りにしない。
+const (
+	envContactQueueName = "KEIREKIPRO_CONTACT_QUEUE_NAME"
+	envContactForwardTo = "KEIREKIPRO_CONTACT_FORWARD_TO"
+)
+
 // defaultAWSEndpoint は、KEIREKIPRO_AWS_ENDPOINT が無いときの AWS の接続先である。本番は空にし、本当の AWS につなぐ。
 func defaultAWSEndpoint(env Env) string {
 	if env == EnvProd {
@@ -152,6 +168,7 @@ func Load(ctx context.Context, lookup Lookup) (Config, error) {
 		OIDC:         defaultOIDC(lookup),
 		AWS:          awsOptions(lookup, env),
 		Announcement: defaultAnnouncement(env),
+		Contact:      Contact{QueueName: getenv(lookup, envContactQueueName, ""), ForwardTo: getenv(lookup, envContactForwardTo, "")},
 	}
 
 	secrets, err := newSecretReader(ctx, cfg.AWS)

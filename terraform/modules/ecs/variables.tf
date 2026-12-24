@@ -67,3 +67,14 @@ variable "rds_secret_arn" {
   description = "RDS master user secret ARN injected into the migration container"
   type        = string
 }
+
+variable "contact_mail_queue_name" {
+  description = "Name of the SQS queue that receives notices of stored contact mail"
+  type        = string
+}
+
+variable "contact_mail_forward_to" {
+  description = "Email address that contact mail is forwarded to"
+  type        = string
+  sensitive   = true
+}

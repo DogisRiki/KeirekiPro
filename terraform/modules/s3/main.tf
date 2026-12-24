@@ -84,6 +84,19 @@ resource "aws_s3_bucket_lifecycle_configuration" "storage" {
   bucket = aws_s3_bucket.storage.id
 
   rule {
+    id     = "delete-old-contact-mail"
+    status = "Enabled"
+
+    filter {
+      prefix = var.contact_mail_prefix
+    }
+
+    expiration {
+      days = 30
+    }
+  }
+
+  rule {
     id     = "abort-incomplete-uploads"
     status = "Enabled"
 

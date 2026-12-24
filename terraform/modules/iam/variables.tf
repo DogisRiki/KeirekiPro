@@ -32,3 +32,8 @@ variable "ses_events_queue_arn" {
   description = "ARN of the SQS queue that receives SES events"
   type        = string
 }
+
+variable "contact_mail_queue_arn" {
+  description = "ARN of the SQS queue that receives notices of stored contact mail"
+  type        = string
+}
