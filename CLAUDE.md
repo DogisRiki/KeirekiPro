@@ -52,7 +52,7 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 - 所有者が Terraform Apply か Production Release を動かすとき(チャットに「Terraform Apply を動かした」と書いたときも)は、Claude が `.claude/skills/ship-it/terraform-and-release.md` に従って、差分と結果を GitHub の記録から読み、承認してよいかを書く。差分を読むことと、結果をチャットに貼ることを所有者に頼まない
 - DependabotのPRをcloseしない。とくにdockerレーンは、closeするとそのタグの更新が恒久的にブロックされ、復旧経路が限られる(Dependabot側の照合キーにdigestが含まれないため)。`@dependabot recreate` / `rebase` を自分の判断で打たない(クールダウン中はPRがcloseされる)。赤で止まっているPRの扱いは `doc/開発フロー/監査手順.md` に従う
 - 同一の失敗が3回続いたら停止して人間に報告する(修正の無限ループを作らない)
-- 依頼範囲外の問題を見つけたら、直さずに、所有者に尋ねずに起票する(`.claude/skills/file-issue/SKILL.md` の「Claude が見つけた問題を起票するとき」)。どの作業の途中でも同じ決まりで起票する。まだ直していないセキュリティの穴だけは、起票せずにチャットに書く
+- 依頼範囲外の問題を見つけたら、直さずに、所有者に尋ねずに起票する(`.claude/skills/file-issue/SKILL.md` の「Claude が見つけた問題を起票するとき」)。まだ直していない脆弱性は、公開の場所に書かず、同ファイルの「脆弱性を起票するとき」に従う
 - `/loop` などの定期実行ループの中からはcommit/pushしない(出荷は明示的な `/ship-it` でのみ行う)
 
 ## Git規約
@@ -98,7 +98,7 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 - 起票: `gh issue create` を実行する前に `.claude/skills/file-issue/SKILL.md` を読み、その決まりに従う(`/request` を通らない起票も同じ。監査の通知は、その様式に従う)。
   Issueは本文だけにし、要望を書く節(「きっかけ」から「やらないこと」まで)には所有者が決めたことだけを書く。「どうなれば解決か」には、1項目ずつ合否を判定できる箇条を書く。
   起票までに調べた事実と試した結果は、根拠を添えて本文の「## 調べた事実」と「## 試した結果」の節に残し、着手のときに `/start` が使う。方式の案と見立てはIssueに書き残さない(方式は着手のときに考える)。Issueのコメントは要望として読まない。
-- 着手: Issueへの着手は、所有者が `/start #N` を打って始める。所有者が「#N をやって」のように言葉で着手を頼んだときも、AIは `/start` に従う。
+- 着手: Issueへの着手は、所有者が `/start #N` を打って始める。脆弱性の Issue は `/start vuln-N` で始める。所有者が「#N をやって」のように言葉で着手を頼んだときも、AIは `/start` に従う。
   会話が worktree で開かれていないときは、AIは所有者に尋ねずに EnterWorktree で worktree に移ってから着手する(手順は `.claude/skills/start/SKILL.md` の「Step 1.4」)。
   AIは、`/start` の「問いにするもの」に当たる問いがあるときと、大きな変更の方針の HTML を送ったときだけ止まり、答えをIssueの本文に書き足してから実装する。どちらも無ければ、判断を示して、返事を待たずに実装へ進む。Issueに合格の条件が無いときは、AIが条件を決め、着手の報告と PR の本文に書く
 - 出荷: `/ship-it` に従う。実装した会話とは別の審査役が、合格の条件(Issue の「どうなれば解決か」と、AIが決めた条件)を1項目ずつ1回だけ判定し、項目ごとの合否と根拠を PR の本文に載せる。続けて、もう1つの審査役が、PR で足したか変えたコメントを「作業規約」のコメントの決まりと照らし、「消す」と判定されたコメントをすべて直すまで push しない
