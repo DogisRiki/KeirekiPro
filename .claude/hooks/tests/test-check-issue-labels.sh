@@ -75,6 +75,30 @@ printf '{"labels": [{"name": "area/app", "group": "area", "description": "x", "c
 # リポジトリの外のフォルダ
 mkdir -p "$WORK/plain"
 
+# 起票する本文のファイル
+cat >"$WORK/main/b.md" <<'EOF'
+## やりたいこと
+
+- 一覧を日付で並べる。(AIの提案を了承)
+
+## 決めた方式
+
+- 所有者が指定した方式
+
+## 調べた事実
+
+- 節の書き方は次のとおり
+
+```markdown
+## 決めた方式
+- 例の項目。(AIの提案を了承)
+```
+EOF
+printf '## 決めた方式\r\n\r\n- 指定した方式\r\n- 画面で並べる。(AIの提案を了承)\r\n\r\n## やらないこと\r\n' \
+    >"$WORK/main/bad.md"
+mkdir -p "$WORK/main/sub dir"
+cp "$WORK/main/bad.md" "$WORK/main/sub dir/only-sub.md"
+
 pass=0
 fail=0
 PROJ=""
@@ -347,6 +371,92 @@ check "$T" 0 "$M" 'echo "gh issue create --title t"'
 check "$T" 0 "$M" 'grep -rn "gh issue create" .claude'
 check "$T" 0 "$M" 'git status'
 check "$T" 0 "$WORK/nofile" 'gh pr create --title t --body b'
+
+echo "--- 本文の「決めた方式」"
+L='--label kind/bug --label area/app'
+HIT='「決めた方式」の節に、「(AIの提案を了承)」の付く項目があります'
+T='決めた方式に「(AIの提案を了承)」の付く項目がある本文のファイルの起票を止める'
+check "$T" 2 "$M" "gh issue create --title t --body-file bad.md $L" "$HIT" '- 画面で並べる。(AIの提案を了承)' '文字だけを消して'
+check "$T" 2 "$M" "gh issue create -t t -Fbad.md $L" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t --body-file=./bad.md $L" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L --body-file \"$WORK/main/bad.md\"" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L --body-file '${WORK//\//\\}\\main\\bad.md'" "$HIT"
+check "$T" 2 "$M" "url=\$(gh issue create -t t $L --body-file bad.md)" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L -F b.md && gh issue create -t u $L -F bad.md" "$HIT"
+
+T='cd で移った先にある本文のファイルを読んで止める'
+check "$T" 2 "$M" "cd 'sub dir' && gh issue create -t t $L -F only-sub.md" "$HIT"
+check "$T" 2 "$WORK/plain" "cd $WORK/main && cd 'sub dir' && gh issue create -R DogisRiki/KeirekiPro -t t $L -F only-sub.md" 'ラベルの一覧のファイルを読めません'
+check "$T" 2 "$M" "cd $WORK/plain && gh issue create -t t $L -F bad.md" "$HIT"
+
+T='コマンドに書いた本文の決めた方式を調べて止める'
+BAD='## 決めた方式
+- 画面で並べる。(AIの提案を了承)'
+check "$T" 2 "$M" "gh issue create -t t $L --body '$BAD'" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L --body='$BAD'" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L -b '$BAD'" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L --body \"\$(cat bad.md)\"" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L --body \"\$(cat <<'EOF'
+$BAD
+EOF
+)\"" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L --body-file - <<'EOF'
+$BAD
+EOF" "$HIT"
+check "$T" 2 "$M" "cat >new.md <<'EOF'
+$BAD
+EOF
+gh issue create -t t $L --body-file new.md" "$HIT"
+check "$T" 2 "$M" "f=new.md
+cat >\"\$f\" <<'EOF'
+$BAD
+EOF
+gh issue create -t t $L --body-file \"\$f\"" "$HIT"
+check "$T" 2 "$M" "cat >>b.md <<'EOF'
+$BAD
+EOF
+gh issue create -t t $L --body-file b.md" "$HIT"
+
+T='全角の括弧の項目と、下の見出しの中の項目も止める'
+# 全角の開き括弧と閉じ括弧
+OPEN=$(printf '\357\274\210')
+CLOSE=$(printf '\357\274\211')
+check "$T" 2 "$M" "gh issue create -t t $L --body '## 決めた方式
+- 並べる。${OPEN}AIの提案を了承${CLOSE}'" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L --body '## 決めた方式
+### 画面
+- 並べる。(AIの提案を了承)'" "$HIT"
+
+T='同じコマンドで本文を書き直したときは、書き直した中身で決める'
+check "$T" 0 "$M" "cat >bad.md <<'EOF'
+## 決めた方式
+- 指定した方式
+EOF
+gh issue create -t t $L --body-file bad.md"
+check "$T" 0 "$M" "cat >note.md <<'EOF'
+$BAD
+EOF
+gh issue create -t t $L --body-file b.md"
+
+T='決めた方式のほかの節と、囲みの中の「(AIの提案を了承)」では止めない'
+check "$T" 0 "$M" "gh issue create -t t $L --body-file b.md"
+check "$T" 0 "$M" "gh issue create -t t $L --body '## 決めた方式
+- 指定した方式
+## やらないこと
+- 並べない。(AIの提案を了承)'"
+
+T='--parent を付けた起票は、元の Issue から写した決めた方式で止めない'
+check "$T" 0 "$M" "gh issue create -t t --body-file bad.md --parent 12 $L"
+check "$T" 0 "$M" "gh issue create -t t --body-file bad.md --parent=12 $L"
+check "$T" 2 "$M" "gh issue create -t t --body-file bad.md --parent 12" '種類のラベルが付いていません'
+
+T='ほかのリポジトリへの起票の本文は調べない'
+check "$T" 0 "$M" "gh issue create -R other/repo -t t --body-file bad.md"
+
+T='本文を読めない起票を止める'
+for opt in '--body-file nothing.md' "--body-file \"\$f\"" '-F -' "--body \"\$body\"" "--body \"\$(make-body)\""; do
+    check "$T" 2 "$M" "gh issue create -t t $L $opt" '起票する本文を読めません' 'パスをそのまま書いて'
+done
 
 echo "--- ファイルに従うこと"
 T='kind/test を足したファイルで kind/test の起票を通す'

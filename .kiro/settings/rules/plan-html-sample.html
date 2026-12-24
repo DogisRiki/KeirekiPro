@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>見本: frontend に足りないテストを、Claude が毎週足す仕組みの案</title>
+<title>見本: frontend に足りないテストを、Claude が毎週足す仕組みの作り方</title>
 <style>
 :root{--bg:#f7f8fa;--card:#fff;--ink:#1c2430;--sub:#5a6675;--line:#dde2e9;--main:#1f5fbf}
 *{box-sizing:border-box}
@@ -45,21 +45,9 @@ ul{margin:0;padding-left:1.2em}li+li{margin-top:4px}.steps li+li{margin-top:0}
 </head>
 <body>
 <main>
-<p class="meta">Issue #1456 の方針　3版</p>
-<h1>frontend に足りないテストを、Claude が毎週足す仕組みの案</h1>
-<p class="lead">毎週日曜の朝に、Claude が frontend のテストを書き、PR を1つ出します。backend のテストは、この仕組みでは足しません。</p>
-
-<h2>目的</h2>
-<div class="card">
-<p>frontend のコードが壊れたら、PR をマージする前にテストが失敗して、壊れたことが分かるようにします。</p>
-<p>このリポジトリでは、人間がコードを読まずに PR をマージします。テストが無い動きは、壊れても検査がすべて通り、壊れたまま本番に出るおそれがあります。</p>
-</div>
-
-<h2>背景</h2>
-<div class="card">
-<p>今も、テストが足りないコードを自動で探しています。frontend の PR がマージされると、「テストを足す」という Issue が自動で作られます。しかし、テストを書く人が決まっていないので、Issue が6件たまり、1件も着手されていません。</p>
-<p>Issue に書かれたコードの約半分は、余白や色の指定です。余白や色のテストを足しても不具合はほとんど見つからないので、本当にテストが要るコードが、一覧の中で見つけにくくなっています。</p>
-</div>
+<p class="meta"><a href="https://github.com/DogisRiki/KeirekiPro/issues/1456">Issue #1456</a> の方針　4版</p>
+<h1>frontend に足りないテストを、Claude が毎週足す仕組みの作り方</h1>
+<p class="lead">テストが足りないコードを知らせる Issue が、着手されないまま6件たまっています。Claude が毎週テストを書いて PR を出すようにして、壊れたコードがマージの前に見つかるようにします。</p>
 
 <h2>テストが足りないコードの探し方</h2>
 <div class="card">
@@ -71,19 +59,14 @@ ul{margin:0;padding-left:1.2em}li+li{margin-top:4px}.steps li+li{margin-top:0}
 <p>この例でテストが失敗しなければ、「ちょうど50文字を入力できる」ことを確かめるテストを足します。</p>
 </div>
 
-<h2>今と変わること</h2>
-<table>
-<thead><tr><th></th><th>今</th><th>変えたあと</th></tr></thead>
-<tbody>
-<tr><th>探すとき</th><td>frontend の PR を出すたび</td><td>毎週土曜に1回</td></tr>
-<tr><th>見つけたあと</th><td>Issue を作るだけ</td><td>Claude がテストを書き、PR を出す</td></tr>
-<tr><th>余白や色のコード</th><td>Issue に載る</td><td>対象から外す</td></tr>
-</tbody>
-</table>
+<h2>作り方の選び方</h2>
+<div class="card on"><p class="tag">この作り方で進めます</p><h3>GitHub Actions で Claude を動かす</h3><p>所有者や開発者の PC の電源が切れていても、毎週決まった時刻に始まるためです。</p></div>
+<div class="card"><p class="tag">選ばなかった作り方</p><h3>PC の定期タスクで Claude を動かす</h3><p>誰かが PC に定期タスクを登録し、日曜の朝に PC を動かしておかないと、テスト足しが始まらないためです。</p></div>
+<div class="card"><p class="tag">選ばなかった作り方</p><h3>frontend の PR を出すたびに、その PR の中でテストも足す</h3><p>テストを書き終わるまで PR をマージできず、ほかの作業が遅くなるためです。</p></div>
 
 <h2>毎週の流れ</h2>
 <ol class="steps">
-<li><span class="n">1</span><span class="who">プログラム<small>土曜の朝</small></span><p>frontend のコード全体から、上の方法で、テストが足りないコードを探します。</p></li>
+<li><span class="n">1</span><span class="who">プログラム<small>土曜の朝</small></span><p>frontend のコード全体を1か所ずつ書き換えて、テストが足りないコードを探します。</p></li>
 <li><span class="n">2</span><span class="who">プログラム<small>日曜の朝</small></span><p>見つけたコードから、テストを足すコードを20か所まで選びます。その週に変わったコード、ログインとユーザー設定のコード、残りのコードの順に選びます。</p></li>
 <li><span class="n">3</span><span class="who">Claude</span><p>選ばれたコードのテストを書きます。</p></li>
 <li><span class="n">4</span><span class="who">プログラム</span><p>コードを書き換えたときに、足したテストが失敗することを確かめます。確かめられたテストだけを、1つの PR にまとめて出します。</p></li>
@@ -101,19 +84,11 @@ ul{margin:0;padding-left:1.2em}li+li{margin-top:4px}.steps li+li{margin-top:0}
 <p>4週間たつと、プログラムが Issue を1つ作ります。Issue には、毎週何か所にテストを足せたかの表と、3つのうちどれがよいかの提案が書かれます。所有者が決めるまで、数は20か所のまま変わりません。</p>
 </div>
 
-<h2>作り方の選び方</h2>
-<div class="card on"><p class="tag">この作り方で進めます</p><h3>GitHub Actions で Claude を動かす</h3><p>所有者や開発者の PC の電源が切れていても、毎週決まった時刻に始まるためです。</p></div>
-<div class="card"><p class="tag">選ばなかった作り方</p><h3>PC の定期タスクで Claude を動かす</h3><p>誰かが PC に定期タスクを登録し、日曜の朝に PC を動かしておかないと、テスト足しが始まらないためです。</p></div>
-<div class="card"><p class="tag">選ばなかった作り方</p><h3>frontend の PR を出すたびに、その PR の中でテストも足す</h3><p>テストを書き終わるまで PR をマージできず、ほかの作業が遅くなるためです。</p></div>
-
-<h2>この仕組みでもできないこと</h2>
-<div class="card"><ul>
-<li>テストが足りないコードは、すぐには無くなりません。1週間に足すのは20か所までだからです。</li>
-<li>アプリの不具合を探す仕組みではありません。テストを書く途中で Claude が不具合に気づいたときだけ、Issue を作ります。</li>
-</ul></div>
+<h2>調べて分かった、できないこと</h2>
+<div class="card"><p>テストが足りないコードは、すぐには無くなりません。1週間に足すのは20か所までだからです。</p></div>
 
 <h2>決めてほしいこと</h2>
-<div class="card"><p>この案のとおりに作り始めてよいですか。</p></div>
+<div class="card"><p>この作り方で作り始めてよいですか。</p></div>
 </main>
 </body>
 </html>
