@@ -8,7 +8,7 @@
 # Issue を探す・起票する・コメントする関数は、本物の lib-ledger-issue.sh と lib-notice-comment.sh を使う。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=record)。
-# 名前は record notify-no-file unfixed-new dependabot container existing sweep red-check codeql
+# 名前は record notify-no-file unfixed-new dependabot container existing existing-two sweep red-check codeql
 # key key-close pr-close unavailable-to-unfixed many api-fail unavailable-3days unavailable-not-yet blocked-days
 # unavailable-cooldown unavailable-open unavailable-codeql unavailable-container gone job-results usage。
 # どの場合でも、終わりに、PR を閉じる操作とブランチを消す操作と、マージと却下と @dependabot を含む
@@ -372,6 +372,31 @@ if want existing; then
     expect_eq "key が前で一致するだけの Issue にはコメントしない" "$(comment_count 18)" 0
     run_report notify unfixed npm left@1.2.3 manual "" "" "$NPM_DETAIL" check-failed ""
     expect_eq "同じ実行の notify をもう一度呼んでもコメントを重ねない" "$(comment_count 20)" 1
+    expect_safe
+fi
+
+if want existing-two; then
+    new_case existing-two
+    for n in 21 22; do
+        seed_issue "$n" "Claude が直せなかった npm の部品 left@1.2.3 の脆弱性" claude-auto-fix "$BOT" \
+            "<!-- claude-auto-fix-issue key=npm:left@1.2.3 kind=unfixed run=1000 -->"
+    done
+    # 偽の sort は、1行目を書いてから間をあけて残りを書く。1行目だけを読んで閉じる書き方だと、残りを書くときに
+    # SIGPIPE で必ず失敗する。本物の sort では、同じ書き方でも時々しか失敗しない
+    REAL_SORT=$(command -v sort)
+    cat >"$BIN/sort" <<EOF
+#!/usr/bin/env bash
+"$REAL_SORT" "\$@" >"$CAP/sorted" || exit
+head -n 1 "$CAP/sorted"
+sleep 0.3
+exec tail -n +2 "$CAP/sorted"
+EOF
+    chmod +x "$BIN/sort"
+    run_report notify unfixed npm left@1.2.3 manual "" "" "$NPM_DETAIL" check-failed ""
+    rm -f "$BIN/sort"
+    expect_eq "同じ key の知らせの Issue が2つ開いていても0で終わる" "$RC" 0
+    expect_eq "2つのうち番号の小さい Issue にコメントを付ける" "$(comment_count 21)" 1
+    expect_eq "番号の大きい Issue にはコメントしない" "$(comment_count 22)" 0
     expect_safe
 fi
 

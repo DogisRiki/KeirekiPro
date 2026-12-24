@@ -342,7 +342,9 @@ notify_unfixed() {
     marker=$(marker_line issue "${fields[@]}") || fail "目印を作れません"
     notice_body "$W/text" "$marker" "$W/body"
 
-    n=$(notice_numbers "$ISSUES" | head -n 1)
+    # head で1行目を取り出すと、pipefail のもとで sort が SIGPIPE で終わることがあるので、すべて読んでから切り出す
+    n=$(notice_numbers "$ISSUES")
+    n="${n%%$'\n'*}"
     if [ -n "$n" ]; then
         list=$(thread "$n")
         if has_marker "$marker" "$list"; then
