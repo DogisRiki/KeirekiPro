@@ -1,0 +1,209 @@
+#!/bin/bash
+# =====================================================================
+# .claude/scripts/ship/vuln-findings.sh(脆弱性の審査の結果を読み、誤りの根拠を書くスクリプト)のテスト
+#
+# 実行: bash .claude/scripts/ship/tests/test-vuln-findings.sh
+# gh は .github/scripts/tests/fake-findings-gh.pl に替え、コードは一時のリポジトリに置く。本物の GitHub には触れない。
+# 前提: bash・perl(JSON::PP)・git。ホストの Git Bash から流す。
+# =====================================================================
+# perl に渡す式と Markdown の ` を、単引用符の中にそのまま書く
+# shellcheck disable=SC2016
+set -u
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+
+TOP="$(cd "$(dirname "$0")/../../../.." && pwd)"
+SCRIPT="$TOP/.claude/scripts/ship/vuln-findings.sh"
+FINDINGS="$TOP/.github/scripts/vuln-findings.pl"
+FAKE="$TOP/.github/scripts/tests/fake-findings-gh.pl"
+TMP_ROOT=$(mktemp -d)
+trap 'rm -rf "$TMP_ROOT"' EXIT
+export FAKE_DIR="$TMP_ROOT/fake" STATE_KEY=test-key VULN_FINDINGS_REPO=o/f LC_ALL=C
+mkdir -p "$TMP_ROOT/bin" "$FAKE_DIR"
+printf '#!/bin/bash\nexec perl "%s" "$@"\n' "$FAKE" >"$TMP_ROOT/bin/gh"
+chmod +x "$TMP_ROOT/bin/gh"
+export PATH="$TMP_ROOT/bin:$PATH"
+[ "$(command -v gh)" = "$TMP_ROOT/bin/gh" ] || { echo "偽の gh が PATH の先頭に来ていない"; exit 1; }
+
+mkdir "$TMP_ROOT/repo" && cd "$TMP_ROOT/repo" || exit 1
+git init -q -b main . || exit 1
+git config user.name test
+git config user.email test@example.invalid
+git config core.autocrlf false
+git config commit.gpgsign false
+printf 'package a\n\nfunc first() {\n\trun()\n}\n\nfunc second() {\n\trun()\n}\n' >a.go
+git add -A && git commit -q -m one || exit 1
+HEAD_SHA=$(git rev-parse HEAD)
+OLD_SHA=1111111111111111111111111111111111111111
+
+pass=0
+fail=0
+die() { printf '%s\n' "$*"; exit 1; }
+run_test() { # <テスト名> <関数>
+    local out
+    if out=$(start && "$2" 2>&1); then
+        pass=$((pass + 1)); printf 'ok: %s\n' "$1"
+    else
+        fail=$((fail + 1)); printf 'FAIL: %s\n' "$1"; printf '%s\n' "$out" | sed 's/^/    /'
+    fi
+}
+store() { perl "$FAKE" store "$1"; }
+
+# 使い方: save_state <判定したコミット> <plan の判定> <outcome の JSON>   PR 7 の結果のファイルを、CI と同じ形で置く
+save_state() {
+    local d="$FAKE_DIR/save"
+    mkdir -p "$d"
+    echo "{\"id\":\"AAAAA\",\"pr\":7,\"head\":\"$1\",\"base\":\"$1\",\"tree\":\"$1\",\"base_tree\":\"$1\",\"change\":\"c\",\"halt\":\"\",\"remaining_count\":0,\"incomplete_count\":0}" >"$d/meta"
+    echo "$3" >"$d/outcome"
+    echo '{}' >"$d/state"
+    echo "{\"status\":\"$2\",\"ops\":[{\"create\":0}],\"created\":[{\"title\":\"題名です\",\"origin\":\"pr\"}],\"issues\":[{\"create\":0,\"kind\":\"xss\",\"place\":\"a.go:4\",\"origin\":\"pr\",\"blocking\":1}]}" >"$d/plan"
+    echo '{"number":1}' >"$d/0001.response"
+    CONTENT=$(perl "$FINDINGS" finish --meta="$d/meta" --outcome="$d/outcome" --state="$d/state" --plan="$d/plan" --dir="$d" \
+        --path=prs/7.md --checked-at="$(perl "$FINDINGS" now)" --failed=false) || die "結果のファイルを作れない"
+    export CONTENT
+    store '$s->{files}{7} = { content => $ENV{CONTENT}, sha => "sha1" }'
+}
+
+# PR 7 に、a.go の first についての指摘の Issue 1 がある状態にする
+start() {
+    rm -rf "${FAKE_DIR:?}"/*
+    ANCHOR=$(perl "$FINDINGS" anchor --commit="$HEAD_SHA" --place=a.go:4) || die "コードの控えを作れない"
+    BODY="<!-- vuln-finding v1 {\"anchor\":$ANCHOR,\"kind\":\"xss\",\"origin\":\"pr\",\"place\":\"a.go:4\",\"pr\":7,\"tree\":\"$HEAD_SHA\"} -->
+指摘の本文" store "\$s->{prs}{7} = { state => 'open', head => { sha => '$HEAD_SHA' } }; utf8::decode(my \$b = \$ENV{BODY});
+        push @{ \$s->{issues} }, { number => 1, title => '題名です', state => 'OPEN', createdAt => tick(), author => actor('keirekipro-ci'),
+            body => \$b, labels => { nodes => [ { name => 'origin/pr' } ] }, comments => { nodes => [] }, timelineItems => { nodes => [] } }"
+    save_state "$HEAD_SHA" remaining '{"status":"remaining","findings":[],"reasons":[],"reports":[{"part":1,"try":1,"report":"長い報告"}]}'
+}
+
+# スクリプトを動かし、終了コードを RC に、出力を OUT に入れる
+run_script() {
+    OUT=$(bash "$SCRIPT" "$@" 2>&1)
+    RC=$?
+}
+expect() { # <期待する終了コード> <出力に含まれるはずの文…>
+    [ "$RC" = "$1" ] || die "終了コードが $RC で、$1 ではない: $OUT"
+    shift
+    local text
+    for text in "$@"; do [[ "$OUT" == *"$text"* ]] || die "「$text」が出力に無い: $OUT"; done
+}
+expect_not() { [[ "$OUT" != *"$1"* ]] || die "「$1」が出力にある: $OUT"; }
+
+t_show() {
+    run_script show 7
+    expect 0 "PR の今の head を判定したものです" "結果: remaining" "# vuln-1: 題名です" "状態: open" "ラベル: origin/pr" "指摘の本文" \
+        "PR を止めている。この審査で起票した" "https://example.test/1"
+    expect_not "長い報告"
+    expect_not "vuln-review-ci-state"
+}
+t_show_old_head() {
+    save_state "$OLD_SHA" remaining '{"status":"remaining","findings":[],"reasons":[],"reports":[]}'
+    run_script show 7
+    expect 0 "古い head を判定したものです" "PR の今の head: $HEAD_SHA"
+}
+t_show_incomplete() {
+    save_state "$HEAD_SHA" incomplete '{"status":"incomplete","findings":[{"kind":"xss","place":"a.go:4","description":"済まない指摘"}],"reasons":["報告の形が違います"],"reports":[{"part":1,"try":1,"report":"長い報告"}]}'
+    run_script show 7
+    expect 0 "結果: incomplete" "報告の形が違います" "済まない指摘"
+    expect_not "長い報告"
+}
+t_show_none() {
+    store '$s->{files} = {}'
+    run_script show 7
+    expect 0 "審査の結果は、まだありません"
+}
+t_show_no_access() {
+    store '$s->{files} = {}'
+    echo 'GET repos/o/f$' >"$FAKE_DIR/fail"
+    run_script show 7
+    expect 1 "非公開のリポジトリ o/f を読めません"
+}
+t_show_unreadable() {
+    echo 'contents/prs/7' >"$FAKE_DIR/fail"
+    run_script show 7
+    expect 1 "審査の結果を読めません"
+}
+
+t_evidence() {
+    printf '根拠の文 --> です\n' >"$FAKE_DIR/text"
+    run_script evidence 1 --pr 7 --text "$FAKE_DIR/text" a.go:8
+    expect 0 "https://github.com/o/f/issues/1"
+    store 'show(issue(1)->{comments}{nodes}[0]{body})' >"$FAKE_DIR/comment"
+    grep -q '^根拠の文 --> です$' "$FAKE_DIR/comment" || die "根拠の文が無い: $(cat "$FAKE_DIR/comment")"
+    # 根拠のコメントが、CI の判定で読める形であることを、取り下げが効くかで確かめる
+    store 'act(1, "close", "owner-user", "NOT_PLANNED")'
+    dismissed "$HEAD_SHA" || die "取り下げが効かない"
+    printf 'package a\n\n// 足した行\nfunc first() {\n\trun()\n}\n\nfunc second() {\n\trun()\n}\n' >a.go
+    git add -A && git commit -q -m '行を足す'
+    dismissed "$(git rev-parse HEAD)" || die "行がずれただけで、取り下げが効かなくなる"
+    sed -i 's/^func second() {$/&\n\tstop()/' a.go
+    git add -A && git commit -q -m '根拠のコードを変える'
+    ! dismissed "$(git rev-parse HEAD)" || die "根拠のコードが変わっても、取り下げが効いている"
+}
+# 使い方: dismissed <コミット>   Issue 1 が、そのコミットで取り下げ済みと判定されるか
+dismissed() {
+    store 'open my $o, ">", "$dir/issues" or die; print $o $J->encode({ data => { repository => { issues => { nodes => $s->{issues} } } } }); close $o'
+    echo '{"status":"recorded","change":"c"}' >"$FAKE_DIR/old"
+    : >"$FAKE_DIR/merged"
+    perl "$FINDINGS" decide --state="$FAKE_DIR/old" --issues="$FAKE_DIR/issues" --accounts="$TOP/.github/vuln-review/claude-accounts" \
+        --merged="$FAKE_DIR/merged" --pr=7 --head="$1" --base="$1" --tree="$1" --change=x --need=false --again=false |
+        grep '"action":"none"' >/dev/null
+}
+t_evidence_refused() {
+    echo '根拠' >"$FAKE_DIR/text"
+    run_script evidence 1 --pr 7 --text "$FAKE_DIR/text" a.go:99
+    expect 1 "根拠の場所を、PR の head から読めません: a.go:99"
+    run_script evidence 1 --pr 8 --text "$FAKE_DIR/text" a.go:8
+    expect 1 "PR を読めません"
+    store '$s->{prs}{8} = $s->{prs}{7}'
+    run_script evidence 1 --pr 8 --text "$FAKE_DIR/text" a.go:8
+    expect 1 "Issue 1 は、PR 8 の指摘ではありません"
+    run_script evidence 1 --pr 7 --text "$FAKE_DIR/none" a.go:8
+    expect 1 "根拠の文のファイルが無いか、空です"
+    run_script evidence 1 --pr 7 --text "$FAKE_DIR/text"
+    expect 64
+    echo 'POST' >"$FAKE_DIR/fail"
+    run_script evidence 1 --pr 7 --text "$FAKE_DIR/text" a.go:8
+    expect 1 "根拠のコメントを書けません"
+    rm "$FAKE_DIR/fail"
+    [ -z "$(store 'show(issue(1)->{comments}{nodes}[0]{body})')" ] || die "断ったのにコメントを書いた"
+}
+
+t_operated() {
+    run_script operated 7
+    [[ "$RC $OUT" =~ ^0\ 20[0-9TZ:-]+\ -$ ]] || die "操作の前の行が違う: $RC $OUT"
+    store 'act(1, "close", "DogisRiki-bot", "NOT_PLANNED")'
+    run_script operated 7
+    [[ "$OUT" == *" -" ]] || die "Claude のアカウントの操作を数えた: $OUT"
+    store 'act(1, "reopen", "owner-user")'
+    run_script operated 7
+    [[ "$RC $OUT" =~ ^0\ 20[0-9TZ:-]+\ 20[0-9TZ:-]+$ ]] || die "開発者の操作の行が違う: $RC $OUT"
+    store '$s->{files} = {}'
+    run_script operated 7
+    [ "$RC $OUT" = "0 - -" ] || die "結果が無いときの行が違う: $RC $OUT"
+    echo graphql >"$FAKE_DIR/fail"
+    store '$s->{files}{7} = { content => $ENV{CONTENT}, sha => "sha1" }'
+    run_script operated 7
+    expect 1 "指摘の Issue を読めません"
+}
+
+t_usage() {
+    for args in "" "show" "show x" "show 7 8" "other 7"; do
+        # shellcheck disable=SC2086
+        run_script $args
+        expect 64 "使い方"
+    done
+    [ ! -e "$FAKE_DIR/gh.log" ] || die "使い方の誤りなのに gh を呼んだ"
+}
+
+run_test "結果と、指摘の Issue の番号、題名、状態、本文を出す" t_show
+run_test "古い head を判定した結果であることを示す" t_show_old_head
+run_test "審査が済まなかったときは、理由と、起票されない指摘を出す" t_show_incomplete
+run_test "結果がまだ無いことを示す" t_show_none
+run_test "非公開のリポジトリを読めないことと、結果が無いことを区別する" t_show_no_access
+run_test "GitHub を読めなければ 1 で終わる" t_show_unreadable
+run_test "根拠のコメントを書き、根拠のコードが変わるまで取り下げが効く" t_evidence
+run_test "場所か PR か根拠の文が違えば、コメントを書かない" t_evidence_refused
+run_test "開発者の操作だけを、時刻で出す" t_operated
+run_test "使い方の誤りは 64 で終わる" t_usage
+
+printf '\n%d 件成功、%d 件失敗\n' "$pass" "$fail"
+[ "$fail" -eq 0 ]

@@ -23,6 +23,18 @@ BEAT="$REPO/.claude/.state/ship-watch/approval-wait-42"
 mkdir -p "$BIN" "$FIX"
 git init -q "$REPO"
 
+# --vuln が呼ぶ vuln-findings.sh を、n 回目の呼び出しで fixture の vuln.<n> を出す偽物に替えるため、写したスクリプトを動かす
+mkdir -p "$WORK/ship"
+cp "$SCRIPT" "$WORK/ship/wait-approval.sh"
+SCRIPT="$WORK/ship/wait-approval.sh"
+cat >"$WORK/ship/vuln-findings.sh" <<'VULN'
+[ "$1 $2" = "operated 42" ] || exit 64
+n=$(( $(cat "$FAKE_GH_DIR/vuln-count" 2>/dev/null || echo 0) + 1 ))
+echo "$n" >"$FAKE_GH_DIR/vuln-count"
+while [ "$n" -gt 1 ] && [ ! -f "$FAKE_GH_DIR/vuln.$n" ]; do n=$((n - 1)); done
+cat "$FAKE_GH_DIR/vuln.$n" 2>/dev/null
+VULN
+
 # 偽の gh: n 回目の呼び出しで fixture の pr.<n>.json を出す。無ければ、n より前で最後に置いた番号のファイルを出す。
 # pr.<n>.exit があればその終了コードで終わる。呼ばれたときの心拍のファイルの中身を beats.txt に残す
 cat >"$BIN/gh" <<'GH'
@@ -206,12 +218,47 @@ t_repeated_failure_stops() {
     expect_beat_removed
 }
 
+t_vuln_operated() {
+    set_pr 1 OPEN
+    echo "T1 -" >"$FIX/vuln.1"
+    echo "T1 T2" >"$FIX/vuln.3"
+    run_script 42 --vuln
+    expect_rc 0 "指摘の Issue が操作された"
+    expect_out "PR #42 の脆弱性の指摘の Issue が、開発者に操作された。"
+    expect_count 3 "3回目で操作された"
+}
+
+t_vuln_new_result() {
+    set_pr 1 OPEN
+    echo "T1 -" >"$FIX/vuln.1"
+    echo "T3 -" >"$FIX/vuln.2"
+    run_script 42 --vuln
+    expect_rc 0 "審査の結果が新しくなった"
+    expect_out "PR #42 の脆弱性の審査の結果が新しくなった。"
+}
+
+t_vuln_unreadable() {
+    set_pr 1 OPEN
+    run_script 42 --vuln
+    expect_rc 1 "指摘の Issue を続けて読めない"
+}
+
+t_vuln_not_read_without_option() {
+    set_pr 1 OPEN
+    set_pr 2 MERGED
+    run_script 42
+    expect_rc 0 "マージされた"
+    [ ! -e "$FIX/vuln-count" ] || die "--vuln が無いのに指摘の Issue を読んだ"
+}
+
 t_bad_argument() {
     run_script abc
     expect_rc 64 "PR番号でない引数"
     [ ! -f "$FIX/count" ] || die "引数が誤っているのに gh を呼んだ"
     run_script
     expect_rc 64 "引数が無い"
+    run_script 42 7
+    expect_rc 64 "知らない引数"
 }
 
 run_test "承認のレビューが新しく付いたら終わる" t_approved
@@ -225,6 +272,10 @@ run_test "コメントが付いたら終わる" t_comment
 run_test "head が変わったら終わる" t_head_changed
 run_test "1回読めなくても待ち続ける" t_transient_failure_continues
 run_test "続けて5回読めなければ 1 で終わる" t_repeated_failure_stops
+run_test "--vuln を付けると、指摘の Issue が操作されたら終わる" t_vuln_operated
+run_test "--vuln を付けると、審査の結果が新しくなったら終わる" t_vuln_new_result
+run_test "--vuln を付けて、指摘の Issue を続けて読めなければ 1 で終わる" t_vuln_unreadable
+run_test "--vuln が無ければ、指摘の Issue を読まない" t_vuln_not_read_without_option
 run_test "PR番号でない引数は 64 で終わる" t_bad_argument
 
 printf '\n%d 件成功、%d 件失敗\n' "$pass" "$fail"

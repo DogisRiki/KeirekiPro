@@ -7,16 +7,18 @@
 #   PR の head は refs/pull/<番号>/head を fetch して取り、git の中身として読むだけで、実行しない。
 #   判定は、同じフォルダの vuln-review-match.sh に、PR のコメントにある記録の形の行をすべてと、
 #   origin の main の .github/vuln-review/allowed_signers と、CI の GitHub App(keirekipro-ci[bot])が
-#   コメントに書いた CI の記録を渡して行う。CI の記録は、CI の Claude の審査(vuln-review.yaml の中の審査と、
-#   所有者が動かす vuln-review-ci.yaml)が指摘無しで終わったときに付く。
+#   コメントに書いた CI の記録を渡して行う。CI の記録は、一度も書き換えられていないコメントのものだけを認める。記録は、
+#   PR を止める指摘が無いと CI(vuln-review.yaml と、所有者が動かす vuln-review-ci.yaml)が決めたときに付く。
 #   誰が出した PR かは見ない。PR の本文、コミットのメッセージ、ファイルは、審査が済んだかの判断に使わない。
 #
 # 終了コード
 #   0 : アプリのコードが変わっていないか、合う記録がある
 #   1 : 記録が無いか、合わない
 #   2 : 調べられなかった(引数の形の違い、git fetch・gh api の失敗、判定の失敗)
-#   失敗のときに出す文は、決まった3つの文のどれかと、審査の始め方の文だけである。
-#   検証できない記録の中身や、直していない指摘があるかは出さない。
+#   失敗のときに出す文は、決まった2つの文のどちらかと、審査の始め方の文だけである。
+#   検証できない記録の中身、合わない記録があるか、直していない指摘があるかは出さない。
+#
+# 環境変数 VULN_REVIEW_RESULT_FILE があれば、判定の語(not-needed match missing mismatch)を、そのファイルに書く
 #
 # テスト: .github/scripts/tests/test-check-vuln-review.sh
 # =====================================================================
@@ -53,7 +55,8 @@ trap 'rm -rf "$WORK"' EXIT
 # --paginate はページごとの JSON の配列を続けて出すので、配列を順に読む。一覧の形が違えば終了コード2で終わる。
 # 署名のある記録は、誰が書いたかを見ない。記録を認めるかは、vuln-review-match.sh が署名で決める。
 # CI の記録(<!-- keirekipro-vuln-review v1 ci <B0> <D> -->)は署名が無いので、CI の GitHub App が書いたコメントの行だけを、
-# 2つ目の引数のファイルに「<B0> <D>」の形で書く。ほかの人が書いた CI の記録の形の行は捨てる
+# 2つ目の引数のファイルに「<B0> <D>」の形で書く。ほかの人が書いた CI の記録の形の行は捨てる。
+# リポジトリに書ける人は App のコメントを書き換えられるが、書き換えると updated_at が変わる
 read -r -d '' RECORDS_PERL <<'EOF' || true
     my ($namespace, $ci_file) = @ARGV;
     open my $ci, ">", $ci_file or exit 2;
@@ -75,7 +78,8 @@ read -r -d '' RECORDS_PERL <<'EOF' || true
         my $body = $c->{body} // "";
         exit 2 if ref $body;
         my $user = ref $c->{user} eq "HASH" ? $c->{user} : {};
-        my $by_ci = ($user->{login} // "") eq "keirekipro-ci[bot]" && ($user->{type} // "") eq "Bot";
+        my $by_ci = ($user->{login} // "") eq "keirekipro-ci[bot]" && ($user->{type} // "") eq "Bot"
+            && defined $c->{created_at} && $c->{created_at} eq ($c->{updated_at} // "");
         for my $line (split /\r?\n/, $body) {
             if ($line =~ /\A<!-- \Q$namespace\E v1 ci ([0-9a-f]{40,64}) ([0-9a-f]{40,64}) -->\z/) {
                 print {$ci} "$1 $2\n" or exit 2 if $by_ci;
@@ -106,17 +110,13 @@ judge() {
 }
 
 judge
+[ -z "${VULN_REVIEW_RESULT_FILE:-}" ] || printf '%s' "$RESULT" >"$VULN_REVIEW_RESULT_FILE" || unable "結果のファイルへの書き込み"
 
 case "$RESULT" in
     not-needed) echo "アプリのコードが変わっていないので、審査は要りません" ;;
     match) echo "審査の記録が、この PR の今のアプリのコードと合います" ;;
-    missing)
-        echo "::error::審査の記録がありません"
-        guide
-        exit 1
-        ;;
-    mismatch)
-        echo "::error::審査の記録が、この PR の今のアプリのコードと合いません"
+    missing | mismatch)
+        echo "::error::この PR の今のアプリのコードに合う、審査の記録がありません"
         guide
         exit 1
         ;;

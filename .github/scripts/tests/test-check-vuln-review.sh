@@ -85,7 +85,8 @@ comments_by() {
         my ($login, $type, @bodies) = @ARGV;
         my $id = 200;
         for my $body (@bodies) {
-            print JSON::PP->new->canonical->encode([{ id => $id++, user => { login => $login, type => $type }, body => $body }]);
+            print JSON::PP->new->canonical->encode([{ id => $id++, user => { login => $login, type => $type }, body => $body,
+                created_at => "2026-12-15T00:00:00Z", updated_at => $ENV{UPDATED_AT} // "2026-12-15T00:00:00Z" }]);
         }
     ' "$login" "$type" "$@" >"$WORK/pages"
 }
@@ -156,8 +157,7 @@ expect_result() {
 
 NOT_NEEDED="アプリのコードが変わっていないので、審査は要りません"
 MATCH="審査の記録が、この PR の今のアプリのコードと合います"
-MISSING="::error::審査の記録がありません"
-MISMATCH="::error::審査の記録が、この PR の今のアプリのコードと合いません"
+MISSING="::error::この PR の今のアプリのコードに合う、審査の記録がありません"
 UNABLE="::error::審査の記録を調べられませんでした"
 
 if want doc_only; then
@@ -221,7 +221,7 @@ if want match_then_change; then
     perl -0777 -i -pe 's/render\(user\)/render(user, id)/' backend/internal/user.go
     save '記録のあとの変更'
     run_check
-    expect_result "$label: 記録のあとの変更" 1 "$MISMATCH"
+    expect_result "$label: 記録のあとの変更" 1 "$MISSING"
 fi
 
 if want ci_record; then
@@ -238,11 +238,14 @@ if want ci_record; then
         run_check
         expect_result "${label}: ほかの人が書いた CI の記録: $who" 1 "$MISSING"
     done
+    UPDATED_AT=2026-12-15T00:00:01Z comments_by "keirekipro-ci[bot]" Bot "$ci_line"
+    run_check
+    expect_result "${label}: 書き換えられた CI のコメント" 1 "$MISSING"
     comments_by "keirekipro-ci[bot]" Bot "$ci_line"
     perl -0777 -i -pe "s/render\\(user\\)/render(user, id)/" backend/internal/user.go
     save "記録のあとの変更"
     run_check
-    expect_result "${label}: 記録のあとの変更" 1 "$MISMATCH"
+    expect_result "${label}: 記録のあとの変更" 1 "$MISSING"
     comments_by "keirekipro-ci[bot]" Bot "$ci_line 余り" "<!-- $NAMESPACE v1 ci $ROOT -->"
     run_check
     expect_result "${label}: 形の違う行" 1 "$MISSING"
@@ -263,7 +266,7 @@ if want no_wait; then
 fi
 
 if want messages; then
-    label="赤のときの文が、決まった3つの文のどれかと、審査の始め方の文だけである"
+    label="赤のときの文が、決まった2つの文のどちらかと、審査の始め方の文だけである"
     start_pr
     add_check
     # 指摘の中身を書いたコメントと、検証できない記録があっても、文に出さない
@@ -274,7 +277,7 @@ if want messages; then
     comments "$(git checkout -q main && git checkout -q -B other && echo 'x' >backend/internal/other.go &&
         git add -A && git commit -q -m other && review owner-pc owner; git checkout -q pr)"
     run_check
-    expect_result "${label}: 合わない記録" 1 "$MISMATCH"
+    expect_result "${label}: 合わない記録" 1 "$MISSING"
     touch "$WORK/gh_fail"
     run_check
     expect_result "${label}: GitHub の読み取りの失敗" 2 "$UNABLE: gh api"
@@ -351,7 +354,7 @@ if want workflow; then
             qr/^        run: bash \.github\/scripts\/vuln-review-ci\.sh prepare "\$PR_NUMBER" "\$HEAD_SHA"$/m,
             qr/^        run: bash \.github\/scripts\/vuln-review-ci\.sh run$/m,
             qr/^        run: bash \.github\/scripts\/vuln-review-ci\.sh publish "\$PR_NUMBER"$/m,
-            qr/^        if: \$\{\{ !cancelled\(\) && steps\.check\.outputs\.need == \x27true\x27 \}\}\n(?:          .*\n|        env:\n)*        run: bash \.github\/scripts\/check-vuln-review\.sh "\$PR_NUMBER" "\$HEAD_SHA"\n?\z/m,
+            qr/^        if: \$\{\{ !cancelled\(\) && steps\.check\.outputs\.changed == \x27true\x27 \}\}\n(?:          .*\n|        env:\n)*        run: bash \.github\/scripts\/check-vuln-review\.sh "\$PR_NUMBER" "\$HEAD_SHA"\n?\z/m,
         );
         my @missing;
         for my $re (@want) { push @missing, "$re" unless $_ =~ $re }
