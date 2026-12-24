@@ -174,6 +174,21 @@ export const resetStoresAndMocks = (mocks: MockItem[]) => {
 };
 
 /**
+ * 画面の幅が、狭い画面の並べ方に切り替わる幅かどうかを決める
+ */
+export const setNarrow = (narrow: boolean) => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+        (query) =>
+            ({
+                matches: narrow,
+                media: query,
+                addEventListener: vi.fn(),
+                removeEventListener: vi.fn(),
+            }) as Partial<MediaQueryList> as MediaQueryList,
+    );
+};
+
+/**
  * GitHub と Google の記号の要素を、出てくる順に取る
  * 記号は飾りで、役割も名前も持たないので、Testing Library の役割や文字の探し方では取れない。
  * そのため、要素を順にたどり、svg で描いた記号も img で出した記号も取る

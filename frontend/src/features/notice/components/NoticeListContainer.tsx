@@ -15,9 +15,11 @@ import { useEffect } from "react";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router";
 
 import { NoData } from "@/components/errors";
-import { Loading } from "@/components/ui";
+import { LabeledItem, Loading, NarrowList } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { formatNoticeDate, NOTICE_PAGE_SIZE, useNoticeList } from "@/features/notice";
+import { useIsNarrow } from "@/hooks";
+import type { NoticeSummary } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 /**
  * URL の page(1から数える)を、0から数えたページの番号にする。数でないときと1より小さいときは最初のページにする
@@ -27,6 +29,29 @@ const toPageIndex = (page: string | null): number => {
     return Number.isInteger(value) && value >= 1 ? value - 1 : 0;
 };
 
+const ReadStatus = ({ read }: { read: boolean }) =>
+    read ? (
+        <Typography variant="body2" color="text.secondary">
+            既読
+        </Typography>
+    ) : (
+        <Chip label="未読" size="small" color="primary" />
+    );
+
+const NoticeTitleLink = ({ notice }: { notice: NoticeSummary }) => (
+    <Link
+        component={RouterLink}
+        to={paths.notices.detail.replace(":id", notice.id)}
+        color="inherit"
+        underline="hover"
+        sx={{ fontWeight: notice.read ? "normal" : "bold" }}
+        // 行を押したときの移動と重ならないようにする
+        onClick={(event) => event.stopPropagation()}
+    >
+        {notice.title}
+    </Link>
+);
+
 /**
  * 一覧を出しただけでは、読んだ記録を残さない
  */
@@ -34,6 +59,7 @@ export const NoticeListContainer = () => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const pageIndex = toPageIndex(searchParams.get("page"));
+    const isNarrow = useIsNarrow();
 
     const { data, isLoading, isSuccess } = useNoticeList(pageIndex);
     const pageCount = isSuccess ? Math.ceil(data.total / NOTICE_PAGE_SIZE) : 0;
@@ -69,51 +95,57 @@ export const NoticeListContainer = () => {
 
     return (
         <Paper>
-            <Table>
-                <TableHead>
-                    <TableRow>
-                        <TableCell sx={{ width: 80 }} />
-                        <TableCell>タイトル</TableCell>
-                        <TableCell sx={{ width: 120 }}>日付</TableCell>
-                        <TableCell sx={{ width: 200 }}>種別</TableCell>
-                    </TableRow>
-                </TableHead>
-                <TableBody>
-                    {data.items.map((notice) => (
-                        <TableRow
-                            key={notice.id}
-                            hover
-                            onClick={() => openNotice(notice.id)}
-                            sx={{ cursor: "pointer" }}
-                        >
-                            <TableCell>
-                                {notice.read ? (
-                                    <Typography variant="body2" color="text.secondary">
-                                        既読
-                                    </Typography>
-                                ) : (
-                                    <Chip label="未読" size="small" color="primary" />
-                                )}
-                            </TableCell>
-                            <TableCell>
-                                <Link
-                                    component={RouterLink}
-                                    to={paths.notices.detail.replace(":id", notice.id)}
-                                    color="inherit"
-                                    underline="hover"
-                                    sx={{ fontWeight: notice.read ? "normal" : "bold" }}
-                                    // 行を押したときの移動と重ならないようにする
-                                    onClick={(event) => event.stopPropagation()}
-                                >
-                                    {notice.title}
-                                </Link>
-                            </TableCell>
-                            <TableCell>{formatNoticeDate(notice.sentAt)}</TableCell>
-                            <TableCell>{notice.purpose.label}</TableCell>
+            {isNarrow ? (
+                <NarrowList
+                    label="お知らせ"
+                    items={data.items}
+                    onItemClick={({ id }) => openNotice(id)}
+                    renderItem={(notice) => (
+                        <>
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                                <ReadStatus read={notice.read} />
+                                <Typography variant="body2" color="text.secondary">
+                                    {formatNoticeDate(notice.sentAt)}
+                                </Typography>
+                            </Box>
+                            <Typography sx={{ mt: 0.5, overflowWrap: "anywhere" }}>
+                                <NoticeTitleLink notice={notice} />
+                            </Typography>
+                            <LabeledItem label="種別">{notice.purpose.label}</LabeledItem>
+                        </>
+                    )}
+                />
+            ) : (
+                <Table>
+                    <TableHead>
+                        <TableRow>
+                            <TableCell sx={{ width: 80 }} />
+                            <TableCell>タイトル</TableCell>
+                            <TableCell sx={{ width: 120 }}>日付</TableCell>
+                            <TableCell sx={{ width: 200 }}>種別</TableCell>
                         </TableRow>
-                    ))}
-                </TableBody>
-            </Table>
+                    </TableHead>
+                    <TableBody>
+                        {data.items.map((notice) => (
+                            <TableRow
+                                key={notice.id}
+                                hover
+                                onClick={() => openNotice(notice.id)}
+                                sx={{ cursor: "pointer" }}
+                            >
+                                <TableCell>
+                                    <ReadStatus read={notice.read} />
+                                </TableCell>
+                                <TableCell>
+                                    <NoticeTitleLink notice={notice} />
+                                </TableCell>
+                                <TableCell>{formatNoticeDate(notice.sentAt)}</TableCell>
+                                <TableCell>{notice.purpose.label}</TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            )}
             <Box
                 sx={{
                     display: "flex",
