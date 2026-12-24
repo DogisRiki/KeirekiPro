@@ -31,7 +31,10 @@ const (
 	skipSetupNotice  skipReason = "setup_notice"
 )
 
-const unknownSenderName = "差出人不明"
+const (
+	unknownSenderName = "差出人不明"
+	unverifiedLabel   = "【送信元未確認】"
+)
 
 // keptHeaders は、受け取ったメールから転送するメールにそのまま写すヘッダである。
 // DKIM-Signature や Return-Path を写すと、差出人を書き換えたメールと食い違って、迷惑メールとして扱われる。
@@ -56,6 +59,10 @@ var charsetAliases = map[string]string{
 // looseAddress は、「名前 <アドレス>」か、アドレスだけの値の、名前とアドレスを取り出す。
 // アドレスの @ の前は、空白と山括弧と @ のほかの ASCII の文字を何でも受け入れる。
 var looseAddress = regexp.MustCompile(`^(?:([^<]*)<)?\s*([!-;=?A-~]+@[A-Za-z0-9.-]+)`)
+
+// dmarcPass は、Authentication-Results の最後にある DMARC の合格の結果から、確かめた差出人のドメインを取り出す。
+// header.from の値は、ドメインだけのときと、アドレスのときがある。
+var dmarcPass = regexp.MustCompile(`(?:^|;)\s*dmarc=pass\s(?:[^;]*\s)?header\.from=(?:[^\s;]*@)?([A-Za-z0-9.-]+)\s*;?\s*$`)
 
 type headerField struct {
 	name string
@@ -180,21 +187,41 @@ func (m message) subject() string {
 	return strings.ToValidUTF8(decoded, "")
 }
 
+func (m message) senderLabel(sender mail.Address) string {
+	if sender.Address == "" {
+		return unknownSenderName
+	}
+	label := sender.Address
+	if name := []rune(sender.Name); len(name) > 0 {
+		label = fmt.Sprintf("%s (%s)", string(name[:min(len(name), maxNameRunes)]), sender.Address)
+	}
+	if !m.verified(sender.Address) {
+		label = unverifiedLabel + label
+	}
+	return label
+}
+
+// verified は、address のドメインからのメールだと、SES が DMARC で確かめたかを返す。
+// 転送したメールは KeirekiPro のドメインから届くので、所有者のメールソフトは、元の差出人が偽物でも知らせない。
+// 結果のヘッダには、送った人が決められる値(送信のときに使われたアドレスなど)も入る。
+// その値に合格の結果を書かれてもだまされないように、確かめたドメインが1つだけで、DMARC の結果が最後にあるときだけ信じる。
+func (m message) verified(address string) bool {
+	results := m.get("Authentication-Results")
+	if strings.Count(results, "header.from=") != 1 {
+		return false
+	}
+	found := dmarcPass.FindStringSubmatch(results)
+	if found == nil {
+		return false
+	}
+	domain := strings.ToLower(address[strings.LastIndex(address, "@")+1:])
+	passed := strings.ToLower(found[1])
+	return domain == passed || strings.HasSuffix(domain, "."+passed)
+}
+
 func (m message) writeEnvelope(b *bytes.Buffer, from, to string) {
 	sender := m.sender()
-	name := sender.Name
-	if runes := []rune(name); len(runes) > maxNameRunes {
-		name = string(runes[:maxNameRunes])
-	}
-	switch {
-	case sender.Address == "":
-		name = unknownSenderName
-	case name == "":
-		name = sender.Address
-	default:
-		name = fmt.Sprintf("%s (%s)", name, sender.Address)
-	}
-	fmt.Fprintf(b, "From: %s\r\n", (&mail.Address{Name: name, Address: from}).String())
+	fmt.Fprintf(b, "From: %s\r\n", (&mail.Address{Name: m.senderLabel(sender), Address: from}).String())
 	fmt.Fprintf(b, "To: %s\r\n", (&mail.Address{Address: to}).String())
 	reply := sender.Address
 	if a := m.address("Reply-To"); a != nil {
@@ -220,17 +247,9 @@ func (m message) forwarded(from, to string) []byte {
 }
 
 func (m message) tooLargeNotice(from, to, key string) []byte {
-	sender := m.sender()
-	who := sender.Address
-	switch {
-	case who == "":
-		who = unknownSenderName
-	case sender.Name != "":
-		who = fmt.Sprintf("%s (%s)", sender.Name, sender.Address)
-	}
 	text := fmt.Sprintf("%s 宛てのメールは、10MBを超えているため転送できませんでした。\r\n\r\n"+
 		"差出人: %s\r\n件名: %s\r\n保存先: %s\r\n\r\n保存したメールは、受信から30日後に削除されます。\r\n",
-		from, who, m.subject(), key)
+		from, m.senderLabel(m.sender()), m.subject(), key)
 
 	var b bytes.Buffer
 	m.writeEnvelope(&b, from, to)

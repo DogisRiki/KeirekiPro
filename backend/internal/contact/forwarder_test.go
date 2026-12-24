@@ -84,7 +84,10 @@ func (f *fakeQueue) ReceiveMessage(ctx context.Context, in *sqs.ReceiveMessageIn
 	return nil, ctx.Err()
 }
 
-func (f *fakeQueue) DeleteMessage(_ context.Context, in *sqs.DeleteMessageInput, _ ...func(*sqs.Options)) (*sqs.DeleteMessageOutput, error) {
+func (f *fakeQueue) DeleteMessage(ctx context.Context, in *sqs.DeleteMessageInput, _ ...func(*sqs.Options)) (*sqs.DeleteMessageOutput, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deleted = append(f.deleted, aws.ToString(in.ReceiptHandle))
@@ -196,7 +199,12 @@ func lines(l ...string) string { return strings.Join(l, "\r\n") }
 // received は、SES が保存する形のメールである。SES は、判定のヘッダを、送った人のヘッダより前に足す。
 func received(headers, body string) string {
 	return lines("Return-Path: <"+testSender+">", "Received: from mail.example.org by inbound-smtp.example",
-		"X-SES-Spam-Verdict: PASS", "X-SES-Virus-Verdict: PASS", headers, "", body)
+		"X-SES-Spam-Verdict: PASS", "X-SES-Virus-Verdict: PASS", authResults("dmarc=pass header.from=example.org;"), headers, "", body)
+}
+
+func authResults(dmarc string) string {
+	return "Authentication-Results: amazonses.com;\r\n spf=pass (spfCheck: 192.0.2.1 is permitted) client-ip=192.0.2.1; envelope-from=" + testSender +
+		"; helo=mail.example.org;\r\n dkim=pass header.i=@example.org;\r\n " + dmarc
 }
 
 func plain(from string) string {
@@ -253,6 +261,8 @@ func TestForwarder_SenderAndReplyTo(t *testing.T) {
 		"知らない文字コードの名前は除き、From のアドレスを使う": {
 			"From: =?x-unknown?B?jlKTYw==?= <other@example.org>", "other@example.org", "other@example.org",
 		},
+		"アドレスのあとの括弧の名前を読む":             {"From: " + testSender + " (Taro)", "Taro (" + testSender + ")", testSender},
+		"From のアドレスの一覧が空なら送信元のアドレスを使う": {"From: undisclosed:;", testSender, testSender},
 		"長い名前は縮める": {
 			"From: " + mime.BEncoding.Encode("UTF-8", long) + " <" + testSender + ">",
 			strings.Repeat("あ", maxNameRunes) + " (" + testSender + ")", testSender,
@@ -285,6 +295,64 @@ func TestForwarder_SenderAndReplyTo(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestForwarder_MarksUnverifiedSender(t *testing.T) {
+	const pass = "dmarc=pass header.from=example.org;"
+	verified := "Taro (" + testSender + ")"
+	for name, tc := range map[string]struct {
+		headers []string
+		want    string
+	}{
+		"DMARC に合格": {[]string{authResults(pass)}, verified},
+		"合格の結果がアドレスで書いてある":     {[]string{authResults("dmarc=pass header.from=" + testSender + ";")}, verified},
+		"合格の結果しか無い":            {[]string{"Authentication-Results: amazonses.com; " + pass}, verified},
+		"ドメインの大文字と小文字が違う":      {[]string{authResults("dmarc=pass header.from=Example.ORG")}, verified},
+		"DMARC に不合格":           {[]string{authResults("dmarc=fail header.from=example.org;")}, unverifiedLabel + verified},
+		"ドメインに DMARC の設定が無い":   {[]string{authResults("dmarc=none header.from=example.org;")}, unverifiedLabel + verified},
+		"結果のヘッダが無い":            {nil, unverifiedLabel + verified},
+		"別のドメインの合格":            {[]string{authResults("dmarc=pass header.from=example.net;")}, unverifiedLabel + verified},
+		"末尾の文字だけが同じドメインの合格":    {[]string{authResults("dmarc=pass header.from=ample.org;")}, unverifiedLabel + verified},
+		"送った人が書いた合格が後ろのヘッダにある": {[]string{authResults("dmarc=fail header.from=example.net;"), authResults(pass)}, unverifiedLabel + verified},
+		"送信のときのアドレスに合格を書いて、本物の結果が不合格": {
+			[]string{"Authentication-Results: amazonses.com; spf=pass envelope-from=\"a; " + pass + "\"@example.net; dmarc=fail header.from=example.org;"},
+			unverifiedLabel + verified,
+		},
+		"送信のときのアドレスに合格を書いて、本物の結果が無い": {
+			[]string{"Authentication-Results: amazonses.com; spf=pass envelope-from=\"a; " + pass + "\"@example.net; helo=x;"},
+			unverifiedLabel + verified,
+		},
+		"確かめたドメインが2つ書いてある": {
+			[]string{authResults("dmarc=pass header.from=example.net header.from=example.org;")}, unverifiedLabel + verified,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newRig(lines(append(tc.headers, "From: Taro <"+testSender+">", "Subject: s", "", "hello")...)).only(t)
+			from, err := mail.ParseAddress(m.Header.Get("From"))
+			if err != nil || from.Name != tc.want {
+				t.Errorf("From = %v (%v), want %s", from, err, tc.want)
+			}
+		})
+	}
+	t.Run("サブドメインの差出人は、親のドメインの合格で確かめる", func(t *testing.T) {
+		m := newRig(plain("taro@mail.example.org")).only(t)
+		if from, err := mail.ParseAddress(m.Header.Get("From")); err != nil || from.Name != "taro@mail.example.org" {
+			t.Errorf("From = %v (%v)", from, err)
+		}
+	})
+	t.Run("長い名前でもヘッダの1行が上限に収まる", func(t *testing.T) {
+		address := strings.Repeat("a", 64) + "@" + strings.Repeat("b.", 90) + "example.net"
+		r := newRig(plain(mime.BEncoding.Encode("UTF-8", strings.Repeat("あ", 300)) + " <" + address + ">"))
+		m := r.only(t)
+		if from, err := mail.ParseAddress(m.Header.Get("From")); err != nil || !strings.HasPrefix(from.Name, unverifiedLabel) {
+			t.Errorf("From = %v (%v)", from, err)
+		}
+		for line := range strings.SplitSeq(string(r.mail.sent[0].RawMessage.Data), "\r\n") {
+			if len(line) > 998 {
+				t.Errorf("1行が %d 文字あります", len(line))
+			}
+		}
+	})
 }
 
 func TestForwarder_UnknownSender(t *testing.T) {
@@ -389,7 +457,16 @@ func TestForwarder_TooLarge(t *testing.T) {
 
 	t.Run("差出人と件名と理由を書く", func(t *testing.T) {
 		r := newRig(fill(maxMessageBytes + 1))
-		body, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, r.only(t).Body))
+		encoded, err := io.ReadAll(r.only(t).Body)
+		if err != nil {
+			t.Fatalf("本文を読めません: %v", err)
+		}
+		for line := range strings.SplitSeq(string(encoded), "\r\n") {
+			if len(line) > 76 {
+				t.Errorf("本文の1行が %d 文字あります", len(line))
+			}
+		}
+		body, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, bytes.NewReader(encoded)))
 		if err != nil {
 			t.Fatalf("本文を読めません: %v", err)
 		}
@@ -397,6 +474,26 @@ func TestForwarder_TooLarge(t *testing.T) {
 			if !strings.Contains(string(body), want) {
 				t.Errorf("本文に %q がありません\n%s", want, body)
 			}
+		}
+	})
+	t.Run("エンコードされた件名を読んで書く", func(t *testing.T) {
+		head := received(lines("From: "+testSender, "Subject: =?UTF-8?B?44GC?="), "")
+		body, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, newRig(head+strings.Repeat("x", maxMessageBytes)).only(t).Body))
+		if err != nil || !strings.Contains(string(body), "件名: あ\r\n") {
+			t.Errorf("本文に件名がありません (%v)\n%s", err, body)
+		}
+	})
+	t.Run("書き換えたあとに上限ちょうどのメールは転送する", func(t *testing.T) {
+		head := lines("From: Taro <"+testSender+">", "Subject: question", "", "")
+		measure := newRig(head + "x")
+		measure.only(t)
+		grown := len(measure.mail.sent[0].RawMessage.Data) - len(head+"x")
+		r := newRig(head + strings.Repeat("x", maxMessageBytes-grown-len(head)))
+		if got := r.only(t).Header.Get("Subject"); got != "question" {
+			t.Errorf("Subject = %q, want question", got)
+		}
+		if n := len(r.mail.sent[0].RawMessage.Data); n != maxMessageBytes {
+			t.Errorf("転送したメール = %d バイト, want %d", n, maxMessageBytes)
 		}
 	})
 	t.Run("上限ちょうどのメールは転送する", func(t *testing.T) {
@@ -450,6 +547,11 @@ func TestForwarder_DecodesKey(t *testing.T) {
 }
 
 func TestForwarder_Run(t *testing.T) {
+	t.Run("取り直すまで5分待つ", func(t *testing.T) {
+		if got := NewForwarder(Deps{}).retryWait; got != 5*time.Minute {
+			t.Errorf("retryWait = %v, want 5分", got)
+		}
+	})
 	t.Run("キューの名前か転送先が空なら動かない", func(t *testing.T) {
 		for _, s := range []config.Contact{{QueueName: testQueue}, {ForwardTo: testOwner}} {
 			r := newRig(plain(testSender))
@@ -466,6 +568,9 @@ func TestForwarder_Run(t *testing.T) {
 		r.only(t)
 		if !slices.Equal(r.queue.names, []string{testQueue, testQueue}) {
 			t.Errorf("GetQueueUrl の名前 = %v, want %s を2回", r.queue.names, testQueue)
+		}
+		if n := strings.Count(r.logs.String(), "contact_mail_queue_url_failed"); n != 1 {
+			t.Errorf("失敗のログ = %d 件, want 1件\n%s", n, r.logs.String())
 		}
 		if in := r.queue.receives[0]; aws.ToString(in.QueueUrl) != testURL || in.MaxNumberOfMessages != 1 || in.WaitTimeSeconds != 20 {
 			t.Errorf("ReceiveMessage = %+v", in)
