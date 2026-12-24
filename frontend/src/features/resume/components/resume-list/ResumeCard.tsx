@@ -12,7 +12,6 @@ interface resumeCardProps {
 }
 
 /**
- * 決めた行数を超えた分を「…」にする名前
  * 行数で切るには -webkit-box-orient が要る。型では廃止の扱いなので、オブジェクトの形では書けない
  */
 const ClampedName = styled("h2")`

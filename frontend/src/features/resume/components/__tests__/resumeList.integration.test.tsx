@@ -18,7 +18,6 @@ import { createApiResponse, readRequest, readRequests, renderWithProviders, rese
 
 import { cloneResume, resumeSummaries } from "./resumeTestData";
 
-/** マウスでホバーできる端末かどうかで、画面の判定(useMediaQuery)を固定する */
 const mockHover = (canHover: boolean) => {
     vi.spyOn(window, "matchMedia").mockImplementation(
         (query: string) =>

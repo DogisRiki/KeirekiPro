@@ -31,6 +31,9 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
     const navigate = useNavigate();
     const theme = useTheme();
 
+    // 暗いテーマの error.main は、浮いた面の上では背景との明るさの比が 4.5:1 に届かない
+    const destructiveColor = theme.palette.mode === "dark" ? "#FFB4AB" : "error.main";
+
     // スマートフォンの幅では、操作の列が画面の端からはみ出す
     const showsActionBar = useMediaQuery(`(hover: hover) and (min-width: ${theme.breakpoints.values.sm}px)`, {
         noSsr: true,
@@ -141,7 +144,7 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
                                         fontFamily: theme.typography.fontFamily,
                                         fontSize: 11,
                                         lineHeight: 1,
-                                        color: destructive ? "error.main" : "text.primary",
+                                        color: destructive ? destructiveColor : "text.primary",
                                         "& svg": { fontSize: 20, color: destructive ? "inherit" : "text.secondary" },
                                         "&:hover, &:focus-visible": {
                                             bgcolor: alpha(theme.palette.primary.main, 0.12),
@@ -182,7 +185,7 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
                                     setMenuAnchorEl(null);
                                     onSelect();
                                 }}
-                                sx={{ minHeight: 48, color: destructive ? "error.main" : "text.primary" }}
+                                sx={{ minHeight: 48, color: destructive ? destructiveColor : "text.primary" }}
                             >
                                 <ListItemIcon sx={{ color: destructive ? "inherit" : "text.secondary" }}>
                                     <Icon fontSize="small" />
