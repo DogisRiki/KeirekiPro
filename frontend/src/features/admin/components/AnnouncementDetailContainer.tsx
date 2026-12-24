@@ -16,6 +16,7 @@ import {
     formatAdminDateTime,
     useAnnouncementDetail,
     useCancelAnnouncement,
+    useIsNarrow,
     useWithdrawAnnouncementNotice,
 } from "@/features/admin";
 import type { AnnouncementDetail } from "@/lib/api/generated/keirekiProAPI.schemas";
@@ -94,6 +95,7 @@ const SubHeading = ({ children }: { children: ReactNode }) => (
 );
 
 export const AnnouncementDetailContainer = () => {
+    const isNarrow = useIsNarrow();
     const { id = "" } = useParams<{ id: string }>();
     const navigate = useNavigate();
     const detail = useAnnouncementDetail(id, { pollWhileSending: true });
@@ -167,7 +169,7 @@ export const AnnouncementDetailContainer = () => {
                 )}
                 <DetailTable
                     label="配信情報"
-                    columns={2}
+                    columns={isNarrow ? 1 : 2}
                     rows={[
                         ["ステータス", statusCell(announcement)],
                         ["作成者", adminLabel(announcement.createdBy)],
