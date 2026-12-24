@@ -48,11 +48,11 @@ run_test() { # <テスト名> <関数>
 }
 store() { perl "$FAKE" store "$1"; }
 
-# 使い方: save_state <判定したコミット> <plan の判定> <outcome の JSON>   PR 7 の結果のファイルを、CI と同じ形で置く
+# 使い方: save_state <判定したコミット> <plan の判定> <outcome の JSON> [<審査をやめた理由>]   PR 7 の結果のファイルを、CI と同じ形で置く
 save_state() {
     local d="$FAKE_DIR/save"
     mkdir -p "$d"
-    echo "{\"id\":\"AAAAA\",\"pr\":7,\"head\":\"$1\",\"base\":\"$1\",\"tree\":\"$1\",\"change\":\"c\",\"halt\":\"\",\"remaining_count\":0,\"incomplete_count\":0}" >"$d/meta"
+    echo "{\"id\":\"AAAAA\",\"pr\":7,\"head\":\"$1\",\"base\":\"$1\",\"tree\":\"$1\",\"change\":\"c\",\"halt\":\"${4:-}\",\"remaining_count\":0,\"incomplete_count\":0}" >"$d/meta"
     echo "$3" >"$d/outcome"
     echo '{}' >"$d/state"
     echo "{\"status\":\"$2\",\"ops\":[{\"create\":0}],\"created\":[{\"title\":\"題名です\",\"origin\":\"pr\"}],\"issues\":[{\"create\":0,\"kind\":\"xss\",\"place\":\"a.go:4\",\"origin\":\"pr\",\"blocking\":1}]}" >"$d/plan"
@@ -90,7 +90,7 @@ expect_not() { [[ "$OUT" != *"$1"* ]] || die "「$1」が出力にある: $OUT";
 t_show() {
     run_script show 7
     expect 0 "PR の今の head を判定したものです" "結果: remaining" "# vuln-1: 題名です" "状態: open" "ラベル: origin/pr" "指摘の本文" \
-        "PR を止めている。この審査で起票した" "https://example.test/1"
+        "PR を止めている。この PR の審査で起票した" "https://example.test/1"
     expect_not "長い報告"
     expect_not "vuln-review-ci-state"
 }
@@ -98,6 +98,17 @@ t_show_old_head() {
     save_state "$OLD_SHA" remaining '{"status":"remaining","findings":[],"reasons":[],"reports":[]}'
     run_script show 7
     expect 0 "古い head を判定したものです" "PR の今の head: $HEAD_SHA"
+}
+t_show_halt() {
+    save_state "$HEAD_SHA" remaining '{"status":"settle"}' limit
+    run_script show 7
+    expect 0 "結果: remaining(limit)" "CI は審査をやめていて、PR の今の head を審査していません"
+    expect_not "判定したものです"
+}
+t_show_other_pr() {
+    store 'issue(1)->{body} =~ s/"pr":7/"pr":6/'
+    run_script show 7
+    expect 0 "PR を止めている。ほかの PR の審査で起票した"
 }
 t_show_incomplete() {
     save_state "$HEAD_SHA" incomplete '{"status":"incomplete","findings":[{"kind":"xss","place":"a.go:4","description":"済まない指摘"}],"reasons":["報告の形が違います"],"reports":[{"part":1,"try":1,"report":"長い報告"}]}'
@@ -196,6 +207,8 @@ t_usage() {
 
 run_test "結果と、指摘の Issue の番号、題名、状態、本文を出す" t_show
 run_test "古い head を判定した結果であることを示す" t_show_old_head
+run_test "CI が審査をやめたときは、今の head を審査していないことを示す" t_show_halt
+run_test "ほかの PR の審査で起票した Issue を見分ける" t_show_other_pr
 run_test "審査が済まなかったときは、理由と、起票されない指摘を出す" t_show_incomplete
 run_test "結果がまだ無いことを示す" t_show_none
 run_test "非公開のリポジトリを読めないことと、結果が無いことを区別する" t_show_no_access

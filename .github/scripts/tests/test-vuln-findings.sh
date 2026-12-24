@@ -207,6 +207,12 @@ if want issue_owner; then
     verdict "開発者が duplicate で閉じても通らない" "review::0:0" 'act(1, "close", "owner-user", "DUPLICATE")'
     verdict "ほかの App が閉じても通らない" "review::0:0" 'act(1, "close", "other[bot]", "NOT_PLANNED")'
     verdict "Claude のアカウントの大文字と小文字を区別しない" "review::0:0" 'act(1, "close", "dogisriki-BOT", "NOT_PLANNED")'
+    mark='<!-- vuln-evidence v1 {\"commit\":\"0\",\"anchors\":[]} -->'
+    verdict "根拠のコメントのある取り下げは通る" "none::0:0" "act(1, 'comment', 'DogisRiki-bot', qq{$mark\n根拠}); act(1, 'close', 'owner-user', 'NOT_PLANNED')"
+    verdict "取り下げのあとに、根拠のコメントの印が書き換えで消えれば通らない" "review::0:0" \
+        "act(1, 'comment', 'DogisRiki-bot', qq{$mark\n根拠}); act(1, 'close', 'owner-user', 'NOT_PLANNED'); act(1, 'editcomment', 'DogisRiki-bot', 0, '別の根拠')"
+    verdict "取り下げのあとに、コメントが消されれば通らない" "review::0:0" \
+        "act(1, 'comment', 'DogisRiki-bot', qq{$mark\n根拠}); act(1, 'close', 'owner-user', 'NOT_PLANNED'); act(1, 'uncomment', 'DogisRiki-bot', 0)"
     verdict "消えたアカウントの操作は通らない" "review::0:0" \
         'act(1, "close", "x", "NOT_PLANNED"); issue(1)->{timelineItems}{nodes}[0]{actor} = undef'
     verdict "人が本文を直した Issue のラベルは通らない" "review::0:0" \
@@ -262,7 +268,15 @@ if want matching; then
     finding 3 pr injection a.go:7
     store 'act(1, "label", "owner-user", "origin/existing")'
     plan "[$(found injection a.go:7 pr vuln-1)]"
-    expect_eq "ほかの PR で「前からあった」に直した指摘でも、この PR が攻撃を届くようにしたなら止める" "$(planned)" "remaining 0:1"
+    expect_eq "開発者がほかの PR で「前からあった」に直した指摘は、審査役の判定によらず通す" "$(planned)" "recorded 1:0"
+    sed -i 's/return id/return id + "y"/' a.go
+    commit
+    plan "[$(found injection a.go:7 existing vuln-1)]" "$HEAD_SHA"
+    expect_eq "ほかの PR で直した指摘のコードが変わっても、開いている Issue があれば増やさない" "$(planned)" "recorded 1:0"
+    plan "[$(found injection a.go:7 pr vuln-1)]" "$HEAD_SHA"
+    expect_eq "コードが変わったあとは、この PR が作ったと判定されれば止める" "$(planned)" "remaining 0:1"
+    git checkout -q "$C1" -- a.go
+    commit
 
     start
     finding 7 pr injection a.go:6
@@ -323,7 +337,7 @@ if want text; then
     plan "[$(found injection a.go:7 pr none '@owner-user <!-- vuln-finding v1 {} --> https://github.com/o/r/pull/7')]"
     text=$(value '$d->{ops}[0]{payload}{body}' <"$WORK/plan")
     expect_eq "説明の中の、本文の見出しに似せた行を、見出しとして読まれない形にする" "$(grep -c '<!-- vuln-finding' <<<"$text")" "1"
-    if grep -q -e '@owner-user' -e 'github.com/o/r/pull/7 *$' <<<"$text"; then
+    if grep -v '^知らせる開発者: ' <<<"$text" | grep -e '@owner-user' -e 'github.com/o/r/pull/7 *$' >/dev/null; then
         ng "説明で知らせと PR へのリンクを作らない"
     else
         ok "説明で知らせと PR へのリンクを作らない"
@@ -343,6 +357,67 @@ if want text; then
         "$(findings people --accounts="$WORK/accounts" <"$WORK/list" | tr '\n' ' ')" "a b "
 fi
 
+if want finish; then
+    # 使い方: finish <outcome> <状態の JSON> <plan に足す欄> <meta に足す欄>   保存した状態を $WORK/state に書く
+    finish() {
+        echo "{\"id\":\"AAAAA\",\"pr\":7,\"head\":\"$C1\",\"base\":\"$C1\",\"tree\":\"$C1\",\"change\":\"c\",\"incomplete_count\":0,$4}" >"$WORK/meta"
+        echo "$1" >"$WORK/outcome"
+        echo "$2" >"$WORK/state"
+        echo "{\"ops\":[],\"issues\":[],$3}" >"$WORK/plan"
+        findings finish --meta="$WORK/meta" --outcome="$WORK/outcome" --state="$WORK/state" --plan="$WORK/plan" --dir="$WORK" \
+            --path=prs/7.md --checked-at=2026-01-01T00:00:00Z --failed="${5:-false}" >"$WORK/content"
+        printf '{"content":"%s","sha":"s1"}' "$(cat "$WORK/content")" | findings state --path=prs/7.md --pushed=ci >"$WORK/state"
+    }
+    start
+    printf '{"number":4}' >"$WORK/0001.response"
+    finish '{"status":"remaining"}' '{"created":[{"number":3,"title":"前"}]}' \
+        '"status":"remaining","ops":[{"create":0}],"created":[{"title":"後"}]' '"halt":"","remaining_count":2'
+    expect_eq "前の審査で起票した Issue も、起票したものに残す" "$(value 'join ",", map { $_->{number} } @{ $d->{created} }' <"$WORK/state")" "3,4"
+    expect_eq "指摘が残った審査を数える" "$(value '$d->{remaining_count}' <"$WORK/state")" "3"
+    finish '{"status":"remaining"}' '{}' '"status":"remaining","created":[],"operated":1' '"halt":"","remaining_count":2'
+    expect_eq "審査の途中で開発者が操作すれば、数え直す" "$(value '$d->{remaining_count}' <"$WORK/state")" "1"
+    finish '{"status":"settle"}' '{"reasons":["受け持ち 1 の 1 回目: 読めない"]}' '"status":"incomplete","created":[]' '"halt":"stuck","remaining_count":0' true
+    finish '{"status":"settle"}' "$(cat "$WORK/state")" '"status":"incomplete","created":[]' '"halt":"stuck","remaining_count":0' true
+    expect_eq "判定し直しても審査の理由を残し、起票の失敗の理由を重ねない" \
+        "$(value 'join "|", map { utf8::encode($_); $_ } @{ $d->{reasons} }' <"$WORK/state")" \
+        "受け持ち 1 の 1 回目: 読めない|非公開のリポジトリの Issue に書けませんでした"
+
+    start
+    finding 7 pr injection a.go:7
+    finding 7 pr xss b.tsx:4
+    store 'act(1, "close", "owner-user", "NOT_PLANNED")'
+    issues_file
+    echo "{\"pr\":7,\"head\":\"$C1\",\"tree\":\"$C1\",\"base\":\"$C1\",\"halt\":\"limit\"}" >"$WORK/meta"
+    echo '{"status":"settle"}' >"$WORK/outcome"
+    echo '{"status":"remaining","checked_at":"2020-01-01T00:00:00Z"}' >"$WORK/state"
+    findings plan --meta="$WORK/meta" --outcome="$WORK/outcome" --state="$WORK/state" --issues="$WORK/issues" \
+        --accounts="$WORK/accounts" --merged="$WORK/merged" --people="$WORK/people" --repo=o/r >"$WORK/plan"
+    expect_eq "審査をやめると決めたあとに開発者が操作すれば、見張りが動かし直せるように、判定した時刻を進めない" \
+        "$(value '"$d->{operated} $d->{keep_checked_at}"' <"$WORK/plan")" "1 1"
+fi
+
+if want pushed; then
+    A=$(printf '%040d' 1)
+    B=$(printf '%040d' 2)
+    # 使い方: pushed <名前> <期待> <コミット> <記録の「<コミット> <種類> <人>」、新しい順…>
+    pushed() {
+        local name="$1" want_word="$2" commit="$3"
+        shift 3
+        expect_eq "$name" "$(printf '%s\n' "$@" | perl -MJSON::PP -lane '
+            print JSON::PP->new->encode([ map { { after => $_->[0], activity_type => $_->[1], actor => { login => $_->[2] } } } [@F] ]);
+        ' | findings pushed --commit="$commit")" "$want_word"
+    }
+    CI="keirekipro-ci[bot]"
+    pushed "CI の push だけなら使う" ci "$A" "$B push $CI" "$A push $CI" "$B branch_creation owner-user"
+    pushed "CI のほかが書いたコミットは使わない" other "$A" "$A push owner-user"
+    pushed "CI が書いたあとに、CI のほかが push すれば使わない" other "$A" "$B push owner-user" "$A push $CI"
+    pushed "CI が書いたあとに、強制 push があれば使わない" other "$A" "$B force_push $CI" "$A push $CI"
+    pushed "CI のほかの push よりあとに CI が書けば使う" ci "$B" "$B push $CI" "$A push owner-user"
+    pushed "コミットの記録がまだ無ければ、分からないと答える" unknown "$A" "$B push $CI"
+    pushed "コミットが無く、履歴が作り直されていなければ使う" ci "" "$B push $CI"
+    pushed "コミットが無く、履歴が作り直されていれば使わない" other "" "$B push $CI" "$A force_push owner-user"
+fi
+
 if want signature; then
     start
     echo "{\"id\":\"AAAAA\",\"pr\":7,\"head\":\"$C1\",\"base\":\"$C1\",\"tree\":\"$C1\",\"change\":\"c\",\"halt\":\"\",\"remaining_count\":0,\"incomplete_count\":0}" >"$WORK/meta"
@@ -351,15 +426,16 @@ if want signature; then
     content=$(findings finish --meta="$WORK/meta" --outcome="$WORK/outcome" --state="$WORK/state" --plan="$WORK/plan" --dir="$WORK" \
         --path=prs/7.md --checked-at=2026-01-01T00:00:00Z --failed=false)
     # 使い方: read_back <パス> <base64 の中身> <式>
-    read_back() { printf '{"content":"%s","sha":"s1"}' "$2" | findings state --path="$1" | value "$3"; }
+    read_back() { printf '{"content":"%s","sha":"s1"}' "$2" | findings state --path="$1" --pushed="${4:-ci}" | value "$3"; }
     expect_eq "書いた状態を読み戻せる" "$(read_back prs/7.md "$content" '"$d->{status} $d->{file_sha} $d->{invalid}"')" "recorded s1 "
     expect_eq "報告も読み戻せる" "$(read_back prs/7.md "$content" '$d->{reports}' | grep -c '^報告 -->$')" "1"
     expect_eq "ほかの PR のファイルに写した状態は認めない" "$(read_back prs/8.md "$content" '"$d->{status}$d->{invalid}"')" "1"
     changed=$(printf '%s' "$content" | base64 -d | sed 's/"recorded"/"remaining"/' | base64 | tr -d '\n')
     expect_eq "書き換えた状態は認めない" "$(read_back prs/7.md "$changed" '"$d->{status}$d->{invalid}"')" "1"
+    expect_eq "署名が合っても、CI が最後に書いた中身でなければ認めない" "$(read_back prs/7.md "$content" '"$d->{status}$d->{invalid} $d->{file_sha}"' other)" "1 s1"
     expect_eq "鍵が違えば認めない" "$(STATE_KEY=other read_back prs/7.md "$content" '"$d->{status}$d->{invalid}"')" "1"
     rc=0
-    printf '{"content":"%s","sha":"s1"}' "$content" | STATE_KEY='' findings state --path=prs/7.md >/dev/null 2>&1 || rc=1
+    printf '{"content":"%s","sha":"s1"}' "$content" | STATE_KEY='' findings state --path=prs/7.md --pushed=ci >/dev/null 2>&1 || rc=1
     expect_eq "鍵が無ければ失敗で終わる" "$rc" "1"
 fi
 

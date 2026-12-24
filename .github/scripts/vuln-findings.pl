@@ -11,7 +11,10 @@
 #   now        今の時刻から60秒を引いた時刻を出す。Issue を読んだ時刻として控える。GitHub と時計がずれていても、
 #              読んだあとの操作を見落とさないためである
 #   state      標準入力の contents API の答えから、署名の合う状態を JSON で出す。署名が合わなければ、
-#              file_sha と invalid だけを出す。環境変数: STATE_KEY   引数: --path
+#              file_sha と invalid だけを出す。--pushed が ci でないときも同じ。環境変数: STATE_KEY   引数: --path --pushed
+#   commit     標準入力の commits API の答えから、最初のコミットを出す。1つも無ければ何も出さない
+#   pushed     標準入力の activity API の答えから、コミットとそのあとの push を、すべて CI が行ったかを出す。引数: --commit
+#              ci は、すべて CI が行った。other は、CI のほかが行ったものがある。unknown は、コミットの記録がまだ無い
 #   prs        マージ済みかを調べる必要がある PR の番号を1行ずつ出す。引数: --issues --accounts
 #   decide     審査するか、審査せずに判定し直すかを決めて JSON で出す
 #              引数: --state --issues --accounts --merged --pr --head --base --tree --change --need --again
@@ -238,13 +241,14 @@ query($owner: String!, $name: String!, $endCursor: String) {
         editor { login __typename }
         labels(first: 50) { nodes { name } }
         comments(last: 100) { nodes { body createdAt lastEditedAt } }
-        timelineItems(last: 100, itemTypes: [CLOSED_EVENT, REOPENED_EVENT, LABELED_EVENT, UNLABELED_EVENT]) {
+        timelineItems(last: 100, itemTypes: [CLOSED_EVENT, REOPENED_EVENT, LABELED_EVENT, UNLABELED_EVENT, COMMENT_DELETED_EVENT]) {
           nodes {
             __typename
             ... on ClosedEvent { createdAt stateReason actor { login __typename } }
             ... on ReopenedEvent { createdAt actor { login __typename } }
             ... on LabeledEvent { createdAt actor { login __typename } label { name } }
             ... on UnlabeledEvent { createdAt actor { login __typename } label { name } }
+            ... on CommentDeletedEvent { createdAt actor { login __typename } }
           }
         }
       }
@@ -300,10 +304,11 @@ sub code_holds {
     my @evidence;
     for my $c (@$comments) {
         next if ($c->{createdAt} // '') gt $at;
+        # 根拠のコメントの1行目の印は、書き換えで消せる。印の有無によらず、操作のあとの書き換えを認めない
+        return 0 if ($c->{lastEditedAt} // '') gt $at;
         my ($line) = split /\r?\n/, $c->{body} // '', 2;
         next unless ($line // '') =~ /\A<!-- vuln-evidence v1 (\{.*\}) -->\z/;
         my $text = $1;
-        return 0 if ($c->{lastEditedAt} // '') gt $at;
         utf8::encode($text);
         my $value = eval { $JSON->decode($text) };
         return 0 unless ref $value eq 'HASH';
@@ -362,6 +367,8 @@ sub evaluate {
     my @comments = grep { ref $_ eq 'HASH' } list_of($n->{comments}{nodes});
     my $holds = sub {
         my ($at) = @_;
+        # 消されたのが根拠のコメントかどうかは、記録から分からない
+        return 0 if grep { ($_->{__typename} // '') eq 'CommentDeletedEvent' && $_->{createdAt} gt $at } @events;
         return ($n->{lastEditedAt} // '') le $at && code_holds($mark, $at, \@comments);
     };
     if (!$issue{is_open}) {
@@ -392,11 +399,12 @@ my %MERGED;
 # 使い方: load_merged()   --merged のファイル(マージ済みの PR の番号を1行に1つ)を読む
 sub load_merged { %MERGED = map { $_ => 1 } grep { length } split /\n/, read_file(option('merged')) }
 
-# main のコードに残っている指摘なら真を返す
+# main のコードに残っている指摘なら真を返す。直しが効かなくなった指摘も、ラベルが付いたまま開いていれば数える
 sub in_main {
     my ($issue) = @_;
     return 0 unless $issue->{mark} && $issue->{is_open};
-    return $issue->{verdict} eq 'existing' || $issue->{verdict} eq 'moved' || $MERGED{ $issue->{pr} } ? 1 : 0;
+    return 1 if $issue->{verdict} eq 'existing' || $issue->{verdict} eq 'moved' || $MERGED{ $issue->{pr} };
+    return $issue->{verdict} eq 'stale' && $issue->{labels}{$EXISTING} ? 1 : 0;
 }
 
 sub passes { return $_[0]{verdict} =~ /\A(?:dismissed|moved|existing)\z/ }
@@ -436,6 +444,12 @@ sub own_issues {
     return @own;
 }
 
+# 使い方: operated_after(<状態>, <own_issues の要素…>)   前に判定したあとに、人が指摘の Issue を操作していれば真を返す
+sub operated_after {
+    my ($state, @own) = @_;
+    return grep { $_->{human_at} gt ($state->{checked_at} // '') } @own;
+}
+
 # --- 状態のファイル -----------------------------------------------------
 
 sub signature {
@@ -445,6 +459,47 @@ sub signature {
     return hmac_sha256_hex("$path\n$text", $key);
 }
 
+# 標準入力の、ページごとの配列が続く JSON を読み、要素をすべて返す
+sub read_pages {
+    my $reader = JSON::PP->new->utf8;
+    my @items;
+    my $ok = eval {
+        $reader->incr_parse(do { local $/; <STDIN> });
+        while (defined(my $page = $reader->incr_parse)) {
+            die "not an array\n" unless ref $page eq 'ARRAY' && !grep { ref $_ ne 'HASH' } @$page;
+            push @items, @$page;
+        }
+        die "trailing text\n" if $reader->incr_text =~ /\S/;
+        1;
+    };
+    $ok or fail('GitHub の答えの形が違います');
+    return @items;
+}
+
+sub cmd_commit {
+    my ($commit) = read_pages();
+    return unless $commit;
+    ($commit->{sha} // '') =~ /\A[0-9a-f]{40,64}\z/ or fail('コミットの一覧の形が違います');
+    print "$commit->{sha}\n";
+}
+
+# 記録は新しい順に並ぶ。コミットのあとに CI のほかの push があれば、その push が prs/ の下を変えたかどうかによらず
+# other にする。古い中身を採ったマージのコミットは、prs/ の下のファイルの履歴に現れないためである
+sub cmd_pushed {
+    my $commit = option('commit');
+    for my $record (read_pages()) {
+        my $type = $record->{activity_type} // '';
+        if (!length $commit) {
+            next unless $type =~ /\A(?:force_push|branch_deletion)\z/;
+            print "other\n";
+            return;
+        }
+        if ($type ne 'push' || lc(($record->{actor} || {})->{login} // '') ne "$CI_LOGIN\[bot]") { print "other\n"; return }
+        if (($record->{after} // '') eq $commit) { print "ci\n"; return }
+    }
+    print length $commit ? "unknown\n" : "ci\n";
+}
+
 sub cmd_state {
     my $res = eval { $JSON->decode(do { local $/; <STDIN> }) };
     ref $res eq 'HASH' && defined $res->{content} && defined $res->{sha} or fail('状態のファイルの答えの形が違います');
@@ -452,7 +507,7 @@ sub cmd_state {
     my $state = { invalid => 1 };
     if ($bytes =~ /\A(.*\n)<!-- \Q$SIGN_MARK\E ([0-9a-f]{64}) -->\n\z/s) {
         my ($text, $sign) = ($1, $2);
-        if (signature(option('path'), $text) eq $sign && $text =~ /\A<!-- \Q$STATE_MARK\E (\{[^\n]*\}) -->\n/) {
+        if (option('pushed') eq 'ci' && signature(option('path'), $text) eq $sign && $text =~ /\A<!-- \Q$STATE_MARK\E (\{[^\n]*\}) -->\n/) {
             my $value = eval { $JSON->decode($1) };
             if (ref $value eq 'HASH') {
                 $state = $value;
@@ -493,7 +548,7 @@ sub cmd_decide {
     my $status  = $state->{status} // '';
     my $count   = count_of($state->{remaining_count});
     my $incomplete = count_of($state->{incomplete_count});
-    $count = 0 if grep { $_->{human_at} gt ($state->{checked_at} // '') } @own;
+    $count = 0 if operated_after($state, @own);
 
     my $answer = sub {
         my ($action, $halt) = @_;
@@ -573,7 +628,7 @@ sub issue_body {
             . "PR $f->{pr} の前からあった脆弱性のときは、右の「Labels」で `$EXISTING` を付けてください。PR は止まらなくなり、この Issue は開いたまま残ります。ラベルを外すと取り消せます。\n\n";
     }
     $body .= "指摘が誤りのときは、「Close issue」の右の▾から「Close as not planned」を選んで閉じてください。「Reopen issue」で取り消せます。\n\n"
-        . "この本文は書き換えないでください。書き換えると、上の操作が効かなくなります。\n";
+        . "この本文は書き換えないでください。書き換えると、上の操作が効かなくなります。操作のあとに、下のコメントを書き換えるか消したときも同じです。\n";
     $body .= "\n知らせる開発者: " . join(' ', map { "\@$_" } @people) . "\n" if @people;
     return $body;
 }
@@ -656,12 +711,13 @@ sub same_lines {
 
 # 使い方: find_issue(<指摘>, <Issue の配列>)   指摘と同じ脆弱性の Issue を返す
 #   main に残っている指摘とは、審査役が「前からあった」と判定したときだけ結び付ける。
-#   前からあった行の脆弱性でも、PR が攻撃を届くようにすれば、PR が作ったものになるためである
+#   前からあった行の脆弱性でも、PR が攻撃を届くようにすれば、PR が作ったものになるためである。
+#   人が取り下げたか「前からあった」に直した指摘とは、コードが変わるまで、審査役の判定によらず結び付ける
 sub find_issue {
     my ($f, $issues) = @_;
     my ($path) = parse_place($f->{place});
     my @usable = grep {
-        $_->{mark} && ($_->{pr} == $f->{pr} || $_->{verdict} eq 'dismissed' || ($f->{origin} eq 'existing' && in_main($_)))
+        $_->{mark} && ($_->{pr} == $f->{pr} || $_->{verdict} =~ /\A(?:dismissed|moved)\z/ || ($f->{origin} eq 'existing' && in_main($_)))
     } @$issues;
     if ($f->{same_as} =~ /\Avuln-(\d+)\z/) {
         my $number = $1;
@@ -714,7 +770,7 @@ sub plan_review {
             my $title = issue_title($f);
             add_op('POST', 'issues',
                 { title => $title, labels => ["origin/$f->{origin}"],
-                    body => issue_body($f, $repo, $f->{origin} eq 'existing' ? @$people : ()) },
+                    body => issue_body($f, $repo, @$people) },
                 scalar @created);
             push @entries, { %{ entry(0, $f, $f->{origin} ne 'existing') }, create => scalar @created };
             push @created, { title => $title, origin => $f->{origin} };
@@ -744,7 +800,7 @@ sub plan_review {
         my $mark = $issue->{mark};
         if ($mark->{tree} ne $f->{tree} || $mark->{place} ne $f->{place} || $mark->{origin} ne $f->{origin} || !$issue->{is_open}) {
             add_op('PATCH', "issues/$number",
-                { title => issue_title($f), body => issue_body($f, $repo, $f->{origin} eq 'existing' ? @$people : ()) });
+                { title => issue_title($f), body => issue_body($f, $repo, @$people) });
         }
         push @entries, entry($number, $f, $f->{origin} ne 'existing');
     }
@@ -760,8 +816,7 @@ sub plan_review {
             : "本文が書き換えられていて、審査の結果と結び付けられないので閉じました。同じ脆弱性が残っていれば、審査が新しい Issue を作ります。");
     }
     my $blocking = grep { $_->{blocking} } @entries;
-    return { status => $blocking ? 'remaining' : 'recorded', issues => \@entries, created => \@created,
-        notify => (grep { $_->{origin} eq 'existing' } @created) ? 1 : 0 };
+    return { status => $blocking ? 'remaining' : 'recorded', issues => \@entries, created => \@created, notify => @created ? 1 : 0 };
 }
 
 sub plan_settle {
@@ -780,8 +835,9 @@ sub plan_settle {
     my $pass = !$blocking && !$meta->{halt} && $same;
     my $status = $pass ? 'recorded' : $meta->{halt} ? $state->{status} : 'remaining';
     # 止める指摘が無くなったのに合格にできないのは、分かれ目が動いたときである。見張りが検査を動かし直すように、
-    # 判定した時刻を進めない
-    return { status => $status, issues => \@entries, created => [], keep_checked_at => !$pass && !$blocking && !$meta->{halt} ? 1 : 0 };
+    # 判定した時刻を進めない。審査をやめると決めたあとに人が操作したときも、審査を始め直せるように進めない
+    my $again = $meta->{halt} ? $meta->{halt} eq 'limit' && operated_after($state, own_issues($state, $meta->{pr}, @$issues)) : !$blocking;
+    return { status => $status, issues => \@entries, created => [], keep_checked_at => !$pass && $again ? 1 : 0 };
 }
 
 sub cmd_plan {
@@ -800,6 +856,7 @@ sub cmd_plan {
         my @entries = map { entry_of($_) } own_issues($state, $meta->{pr}, @issues);
         $plan = { status => $outcome->{status}, issues => \@entries, created => [] };
     }
+    $plan->{operated} = operated_after($state, own_issues($state, $meta->{pr}, @issues)) ? 1 : 0;
     $plan->{ops} = \@OPS;
     print_json($plan);
 }
@@ -846,8 +903,9 @@ sub cmd_finish {
     my $settle  = $outcome->{status} eq 'settle';
     my $failed  = option('failed') eq 'true';
     my $status  = $failed ? 'unfiled' : $plan->{status};
-    my @reasons = list_of($outcome->{reasons});
-    push @reasons, '非公開のリポジトリの Issue に書けませんでした' if $failed;
+    my $unwritten = '非公開のリポジトリの Issue に書けませんでした';
+    my @reasons = grep { $_ ne $unwritten } list_of($settle ? $old->{reasons} : $outcome->{reasons});
+    push @reasons, $unwritten if $failed;
 
     my ($n, @numbers) = (0);
     for my $op (@{ $plan->{ops} }) {
@@ -865,8 +923,12 @@ sub cmd_finish {
     }
     my $n_created = 0;
     my @created = grep { $_->{number} } map { { %$_, number => $numbers[ $n_created++ ] } } @{ $plan->{created} };
-    # 判定し直しでは、審査したときに起票した Issue の控えを残す。Claude が、起票した Issue を会話に書くのに使う
-    @created = list_of($old->{created}) if $settle;
+    # 前の審査が起票した分も残す。Claude が、この PR で起票した Issue をすべて会話に書くのに使う
+    my %listed = map { $_->{number} => 1 } @created;
+    unshift @created, grep { !$listed{ $_->{number} } } list_of($old->{created});
+
+    # 審査の途中で人が操作したときも、続いた回数を数え直す
+    my $count = $plan->{operated} ? 0 : $meta->{remaining_count};
 
     my %state = (
         status           => $status,
@@ -874,7 +936,7 @@ sub cmd_finish {
         head             => $meta->{head},
         updated_at       => strftime('%Y-%m-%dT%H:%M:%SZ', gmtime),
         checked_at       => $plan->{keep_checked_at} ? $old->{checked_at} // '' : option('checked-at'),
-        remaining_count  => $status eq 'recorded' ? 0 : $meta->{remaining_count} + ($status eq 'remaining' && !$settle ? 1 : 0),
+        remaining_count  => $status eq 'recorded' ? 0 : $count + ($status eq 'remaining' && !$settle ? 1 : 0),
         incomplete_count => $settle ? $meta->{incomplete_count}
             : $status =~ /\A(?:incomplete|unfiled)\z/ ? $meta->{incomplete_count} + 1
             : $status eq 'unavailable' ? $meta->{incomplete_count} : 0,
@@ -936,19 +998,10 @@ sub cmd_abandoned {
 
 sub cmd_people {
     load_accounts();
-    my $reader = JSON::PP->new->utf8;
-    my $ok = eval {
-        $reader->incr_parse(do { local $/; <STDIN> });
-        while (defined(my $page = $reader->incr_parse)) {
-            die "not an array\n" unless ref $page eq 'ARRAY';
-            for my $user (@$page) {
-                my $login = $user->{login} // '';
-                print "$login\n" if ($user->{type} // '') eq 'User' && $login =~ /\A[A-Za-z0-9-]+\z/ && !$ACCOUNTS{ lc $login };
-            }
-        }
-        1;
-    };
-    $ok or fail('開発者の一覧の形が違います');
+    for my $user (read_pages()) {
+        my $login = $user->{login} // '';
+        print "$login\n" if ($user->{type} // '') eq 'User' && $login =~ /\A[A-Za-z0-9-]+\z/ && !$ACCOUNTS{ lc $login };
+    }
 }
 
 sub cmd_anchor {
@@ -959,6 +1012,8 @@ sub cmd_anchor {
 my %COMMANDS = (
     query     => sub { print query() },
     now       => sub { print strftime('%Y-%m-%dT%H:%M:%SZ', gmtime(time - 60)), "\n" },
+    commit    => \&cmd_commit,
+    pushed    => \&cmd_pushed,
     state     => \&cmd_state,
     prs       => \&cmd_prs,
     decide    => \&cmd_decide,

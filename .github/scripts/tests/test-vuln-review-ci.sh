@@ -28,7 +28,7 @@ export LC_ALL=C
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE AGAIN GH_TOKEN FINDINGS_TOKEN CLAUDE_CODE_OAUTH_TOKEN HAS_KEYS HEAD_REPO BASE_REPO HEAD_REF LABELS
 NAMESPACE=keirekipro-vuln-review
 PR=7
-export STATE_KEY=test-key
+export STATE_KEY=test-key VULN_STATE_WAIT=0
 
 mkdir -p "$WORK/bin"
 printf '#!/usr/bin/env bash\nexec perl "%s" "$@"\n' "$TESTS_DIR/fake-findings-gh.pl" >"$WORK/bin/gh"
@@ -146,7 +146,7 @@ set_pr() {
 
 # 使い方: save <メッセージ>   開発のリポジトリの変更をすべてコミットし、PR の head として origin に送る
 save() {
-    git add -A && git commit -q -m "$1" && git push -q -f origin "HEAD:refs/pull/$PR/head"
+    git add -A && git commit -q --allow-empty -m "$1" && git push -q -f origin "HEAD:refs/pull/$PR/head"
     HEAD_SHA=$(git rev-parse HEAD)
     set_pr "$PR" "$HEAD_SHA"
 }
@@ -235,6 +235,11 @@ issues() {
 human() { store "act($1, '$2', 'owner-user', '${3:-}')"; }
 mkdir -p "$WORK/rt"
 
+# 使い方: no_record_post <名前>   記録のコメントを書く呼び出しが無いことを確かめる
+no_record_post() {
+    if grep -q -- "--method POST repos/o/r/issues/$PR/comments" "$WORK/gh.log"; then ng "$1"; else ok "$1"; fi
+}
+
 # 使い方: allow_case <名前> <期待する review> <HAS_KEYS> <HEAD_REPO> <HEAD_REF> <LABELS>
 allow_case() {
     HAS_KEYS="$3" HEAD_REPO="$4" BASE_REPO=o/r HEAD_REF="$5" LABELS="$6" ci allow
@@ -296,7 +301,7 @@ if want recorded; then
         ng "材料のフォルダに差分と写しと知られている指摘の一覧を書く"
     fi
     if [ -e "$m/after/backend/.claude/notes.md" ]; then ng ".claude/ の下を写しに書き出さない"; else ok ".claude/ の下を写しに書き出さない"; fi
-    expect_eq "状態は読むトークンで読む" "$(grep -c '^read-token .*contents/prs/7.md' "$WORK/gh.log")" "1"
+    expect_eq "状態は読むトークンで読む" "$(grep -c '^read-token .*commits.*prs/7.md' "$WORK/gh.log")" "1"
 
     CLAUDE_CODE_OAUTH_TOKEN=claude-key ci run
     expect_eq "Claude が審査を終える" "$RC" "0"
@@ -342,12 +347,15 @@ if want recorded; then
     expect_eq "書き換えられた記録のコメントは認めない" "$(gate)" "1"
     review_round
     expect_eq "書き換えられた記録は、審査した結果から付け直す" "$ACTION $(gate)" "settle 0"
+    SETTLE_LOG=$(cat "$WORK/round.log")
 
     start_pr
     change_app 'user := findRaw(id)'
     echo finding >"$WORK/claude_mode"
     review_round
     expect_eq "ログの文は、指摘があってもなくても同じ" "$(cat "$WORK/round.log")" "$CLEAN_LOG"
+    review_round
+    expect_eq "判定し直したときのログの文も、指摘があってもなくても同じ" "$ACTION $(cat "$WORK/round.log")" "settle $SETTLE_LOG"
 fi
 
 if want remaining; then
@@ -360,11 +368,20 @@ if want remaining; then
     expect_eq "指摘1件につき Issue を1つ作る" "$(issues)" "1:OPEN:origin/pr"
     store 'show(issue(1)->{body})' >"$WORK/body"
     if grep -q '秘密の指摘の文' "$WORK/body" && grep -q '場所: `backend/internal/user.go:4`' "$WORK/body"; then ok "指摘を Issue に書く"; else ng "指摘を Issue に書く"; fi
-    if grep -q '知らせる開発者' "$WORK/body"; then ng "PR が作った指摘では、開発者の名前を書かない"; else ok "PR が作った指摘では、開発者の名前を書かない"; fi
+    if grep -q '^知らせる開発者: @owner-user$' "$WORK/body"; then
+        ok "Claude のアカウントを除いた開発者の名前を書く"
+    else
+        ng "Claude のアカウントを除いた開発者の名前を書く"
+    fi
     if grep -q -e '秘密の指摘の文' -e remaining -e unfiled "$WORK/round.log"; then ng "ログに指摘を出さない"; else ok "ログに指摘を出さない"; fi
 
     review_round
     expect_eq "変更が同じなら Claude を動かさずに判定し直す" "$ACTION $(grep -c . "$WORK/claude.calls") $(state status) $(issues)" "settle 1 remaining 1:OPEN:origin/pr"
+    if grep -q -e remaining -e "指摘" "$WORK/round.log"; then ng "判定し直したときもログに指摘を出さない"; else ok "判定し直したときもログに指摘を出さない"; fi
+    save "空のコミット"
+    review_round
+    expect_eq "アプリのコードの変更が同じなら、head が変わっても審査し直さない" \
+        "$ACTION $(grep -c . "$WORK/claude.calls") $(state status) $(state head)" "settle 1 remaining $HEAD_SHA"
     AGAIN=true review_round
     expect_eq "AGAIN なら審査し直し、同じ指摘の Issue を増やさない" "$ACTION $(issues)" "review 1:OPEN:origin/pr"
 
@@ -420,17 +437,21 @@ if want dismiss; then
 fi
 
 if want evidence; then
-    start_pr
-    printf 'package internal\n\nfunc check(id string) bool {\n\treturn id != ""\n}\n' >backend/internal/check.go
-    change_app 'user := findRaw(id)'
-    echo finding >"$WORK/claude_mode"
-    review_round
-    anchor=$(perl "$(dirname "$SCRIPT")/vuln-findings.pl" anchor --commit="$HEAD_SHA" --place=backend/internal/check.go:4)
-    body="<!-- vuln-evidence v1 {\"commit\":\"$HEAD_SHA\",\"anchors\":[$anchor]} -->"
-    store "act(1, 'comment', 'DogisRiki-bot', q{$body
+    # 根拠のコメントのある指摘を、開発者が取り下げた PR を作る
+    dismiss_with_evidence() {
+        start_pr
+        printf 'package internal\n\nfunc check(id string) bool {\n\treturn id != ""\n}\n' >backend/internal/check.go
+        change_app 'user := findRaw(id)'
+        echo finding >"$WORK/claude_mode"
+        review_round
+        anchor=$(perl "$(dirname "$SCRIPT")/vuln-findings.pl" anchor --commit="$HEAD_SHA" --place=backend/internal/check.go:4)
+        body="<!-- vuln-evidence v1 {\"commit\":\"$HEAD_SHA\",\"anchors\":[$anchor]} -->"
+        store "act(1, 'comment', 'DogisRiki-bot', q{$body
 根拠の文})"
-    human 1 close NOT_PLANNED
-    review_round
+        human 1 close NOT_PLANNED
+        review_round
+    }
+    dismiss_with_evidence
     expect_eq "根拠のある取り下げで合格にする" "$(gate)" "0"
     echo vuln-1 >"$WORK/claude.same_as"
     printf 'package internal\n\nfunc unrelated() {}\n' >backend/internal/unrelated.go
@@ -442,10 +463,20 @@ if want evidence; then
     review_round
     expect_eq "根拠のコードが変われば、取り下げは効かなくなる" "$ACTION $(gate) $(issues)" "review 1 1:OPEN:origin/pr"
 
-    human 1 close NOT_PLANNED
-    store 'issue(1)->{comments}{nodes}[0]{lastEditedAt} = "2099-01-01T00:00:00Z"'
-    review_round
-    expect_eq "根拠の文が閉じたあとに書き換えられた取り下げは認めない" "$(gate)" "1"
+    # 使い方: evidence_broken <名前> <コメントを変える perl の文>
+    evidence_broken() {
+        local before
+        dismiss_with_evidence
+        echo vuln-1 >"$WORK/claude.same_as"
+        AGAIN=true review_round
+        before=$(gate)
+        store "$2"
+        AGAIN=true review_round
+        expect_eq "$1" "$before $(gate)" "0 1"
+    }
+    evidence_broken "根拠の文が閉じたあとに書き換えられた取り下げは認めない" 'act(1, "editcomment", "DogisRiki-bot", 0, issue(1)->{comments}{nodes}[0]{body} . "足した文")'
+    evidence_broken "根拠のコメントの印が書き換えで消えた取り下げは認めない" 'act(1, "editcomment", "DogisRiki-bot", 0, "印の無い文")'
+    evidence_broken "根拠のコメントが消された取り下げは認めない" 'act(1, "uncomment", "DogisRiki-bot", 0)'
 fi
 
 if want existing; then
@@ -455,19 +486,17 @@ if want existing; then
     echo existing >"$WORK/claude.origin"
     review_round
     expect_eq "前からあった指摘だけなら合格にし、Issue を残す" "$(state status) $(gate) $(issues)" "recorded 0 1:OPEN:origin/existing"
-    if store 'show(issue(1)->{body})' | grep '^知らせる開発者: @owner-user$' >/dev/null; then
-        ok "前からあった指摘では、Claude のアカウントを除いた開発者の名前を書く"
-    else
-        ng "前からあった指摘では、Claude のアカウントを除いた開発者の名前を書く"
-    fi
+    expect_eq "前からあった指摘でも、開発者の名前を書く" "$(store 'show(issue(1)->{body})' | grep -c '^知らせる開発者: @owner-user$')" "1"
 
-    start_pr
-    change_app 'user := findRaw(id)'
-    echo finding >"$WORK/claude_mode"
-    echo existing >"$WORK/claude.origin"
-    echo 'o/f/(collaborators|assignees)' >"$WORK/fail"
-    review_round
-    expect_eq "開発者の名前を読めなければ、起票の失敗として赤にする" "$(state status) $(gate) $(issues)" "unfiled 1 "
+    for origin in pr existing; do
+        start_pr
+        change_app 'user := findRaw(id)'
+        echo finding >"$WORK/claude_mode"
+        echo "$origin" >"$WORK/claude.origin"
+        echo 'o/f/(collaborators|assignees)' >"$WORK/fail"
+        review_round
+        expect_eq "$origin: 開発者の名前を読めなければ、起票の失敗として赤にする" "$(state status) $(gate) $(issues)" "unfiled 1 "
+    done
 
     start_pr
     change_app 'user := findRaw(id)'
@@ -503,6 +532,26 @@ if want filing; then
     FORGED="$remote_text" store 'use MIME::Base64; $s->{files}{7}{content} = encode_base64($ENV{FORGED})'
     review_round
     expect_eq "書き換えられた状態のファイルは使わずに、審査し直す" "$ACTION $(state status) $(issues)" "review remaining 1:OPEN:origin/pr"
+
+    # 使い方: distrusted <名前> <状態のファイルを変える perl の文>   合格にした PR で、状態を使わずに審査し直すかを確かめる
+    distrusted() {
+        start_pr
+        change_app 'user := findSafe(id)'
+        review_round
+        store '$s->{before} = $s->{files}{7}{content}'
+        AGAIN=true review_round
+        review_round
+        expect_eq "$1: 前は、状態を使う" "$ACTION" "none"
+        store "$2"
+        review_round
+        expect_eq "$1: 状態を使わずに審査し直す" "$ACTION $(state status)" "review recorded"
+        review_round
+        expect_eq "$1: 書き直した状態を使う" "$ACTION" "none"
+    }
+    distrusted "CI が前に書いた中身に、ほかの人が戻した" 'pushed(7, "someone", "push", $s->{before})'
+    distrusted "CI が前に書いた中身を、強制 push で戻した" 'pushed(7, "keirekipro-ci[bot]", "force_push", $s->{before})'
+    distrusted "push の記録を確かめられない" '$s->{files}{7}{commit} = "f" x 40; $s->{unseen}{"f" x 40} = 1'
+    distrusted "状態のファイルを、ほかの人が消した" 'pushed(7, "someone", "push"); $s->{removed}{7} = "e" x 40; delete $s->{files}{7}'
 fi
 
 # 使い方: incomplete_case <名前> <偽の claude の場合> <報告の理由の一部>
@@ -515,7 +564,8 @@ incomplete_case() {
     expect_eq "$1: 状態は incomplete" "$(state status) $(state incomplete_count)" "incomplete 1"
     if grep -q -- "$3" "$WORK/remote.md"; then ok "$1: 理由を書く"; else ng "$1: 理由を書く($(grep '^- 受け持ち' "$WORK/remote.md"))"; fi
     expect_eq "$1: 初めの1回と審査し直しの2回で止める" "$(grep -c . "$WORK/claude.calls")" "3"
-    expect_eq "$1: 記録のコメントを付けない" "$(gate)" "1"
+    expect_eq "$1: 検査は赤になる" "$(gate)" "1"
+    no_record_post "$1: 記録のコメントを付けない"
 }
 
 if want incomplete; then
@@ -532,6 +582,11 @@ if want incomplete; then
     expect_eq "済まなかった審査を数える" "$(state incomplete_count)" "3"
     review_round
     expect_eq "同じ変更で3回続けて済まなければ止まる" "$ACTION $(state halt)" "settle stuck"
+    if remote | sed -n '/^## 理由$/,/^<!--/p' | grep '^- 受け持ち' >/dev/null; then
+        ok "止まったあとも、済まなかった理由を残す"
+    else
+        ng "止まったあとも、済まなかった理由を残す"
+    fi
     change_app 'user := findY(id)'
     prepare true "$HEAD_SHA"
     expect_eq "変更が変われば審査する" "$ACTION" "review"
@@ -603,7 +658,8 @@ if want retry_findings; then
     retry_run "2 1 readall_no_finding"
     expect_eq "済まなかった回の指摘は、審査し直して指摘が無くても残す" "$(calls) $(state status)" "1 2 2 3  remaining"
     expect_eq "済まなかった回の指摘を書く" "$(issues)" "1:OPEN:origin/pr"
-    expect_eq "記録のコメントを付けない" "$(gate)" "1"
+    expect_eq "検査は赤になる" "$(gate)" "1"
+    no_record_post "記録のコメントを付けない"
     if grep -q -e '秘密の指摘の文' -e remaining "$WORK/round.log"; then ng "審査し直したときもログに指摘を出さない"; else ok "審査し直したときもログに指摘を出さない"; fi
 
     for mode in badkind_finding badheading_finding countonly; do
@@ -657,7 +713,7 @@ if want failures; then
     expect_eq "読むトークンが無ければ失敗で終わる" "$RC" "1"
     prepare true 0000000000000000000000000000000000000000
     expect_eq "head を読めなければ失敗で終わる" "$RC" "1"
-    for broken in graphql 'contents/prs'; do
+    for broken in graphql 'o/f/commits' 'o/f/activity'; do
         echo "$broken" >"$WORK/fail"
         prepare true "$HEAD_SHA"
         expect_eq "$broken を読めなければ失敗で終わる" "$RC" "1"
@@ -668,6 +724,11 @@ if want failures; then
     echo 'PUT' >"$WORK/fail"
     publish
     expect_eq "非公開のリポジトリに書けなければ失敗で終わり、記録を付けない" "$RC $(gate)" "1 1"
+    rm -f "$WORK/fail"
+    publish
+    echo 'contents/prs' >"$WORK/fail"
+    prepare true "$HEAD_SHA"
+    expect_eq "状態のファイルを読めなければ失敗で終わる" "$RC" "1"
     rm -f "$WORK/fail"
     GH_TOKEN=comment-token FINDINGS_TOKEN=write-token ci publish 8
     expect_eq "控えと違う PR の番号は失敗で終わる" "$RC" "1"

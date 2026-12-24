@@ -53,6 +53,7 @@ SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_TREE="$SELF_DIR/vuln-review-app-tree.pl"
 CHECK="$SELF_DIR/check-vuln-review.sh"
 FINDINGS="$SELF_DIR/vuln-findings.pl"
+READ_STATE="$SELF_DIR/read-vuln-state.sh"
 # Claude が使うアカウントの一覧。main を取り出した作業フォルダの最上位からの場所である
 ACCOUNTS=.github/vuln-review/claude-accounts
 # 審査役の指示の文書。main を取り出した作業フォルダの最上位からの場所である
@@ -272,21 +273,6 @@ request_text() {
         "差分のファイルの1行目で、頭が「\\| 」の行は、1つ前の番号の差分のファイルから続くファイルの差分の見出し(diff --git の行)の写しです。差分の行ではないので、「\\> 」の行のつなぎ先にもしません。"
 }
 
-# 使い方: read_state <PR の番号> <出力のファイル>
-#   非公開のリポジトリの prs/<番号>.md の状態の JSON を出力のファイルに書く。ファイルが無ければ {} を書く。読めなければ 1 を返す
-read_state() {
-    local rc=0
-    GH_TOKEN="$FINDINGS_TOKEN" gh api "repos/$FINDINGS_REPO/contents/prs/$1.md" >"$WORK/state.raw" 2>"$WORK/state.err" || rc=$?
-    if [ "$rc" -ne 0 ]; then
-        if grep -q 'HTTP 404' "$WORK/state.err"; then
-            echo '{}' >"$2"
-            return 0
-        fi
-        return 1
-    fi
-    perl "$FINDINGS" state --path="prs/$1.md" <"$WORK/state.raw" >"$2"
-}
-
 # 使い方: read_issues <出力のファイル>   非公開のリポジトリの Issue をすべて読む。読めなければ 1 を返す
 read_issues() {
     GH_TOKEN="$FINDINGS_TOKEN" gh api graphql --paginate -f owner="${FINDINGS_REPO%%/*}" -f name="${FINDINGS_REPO#*/}" \
@@ -338,7 +324,7 @@ cmd_prepare() {
     change=$(git -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv -M "$before_tree" "$tree" |
         git hash-object --stdin) || die "PR のアプリのコードの変更を読めません"
 
-    read_state "$pr" "$WORK/state.json" || die "非公開のリポジトリの PR #$pr の状態を読めません"
+    bash "$READ_STATE" "$pr" "$WORK/state.json" || die "非公開のリポジトリの PR #$pr の状態を読めません"
     read_issues "$WORK/issues.json" || die "非公開のリポジトリの Issue を読めません"
     read_merged "$WORK/issues.json" "$WORK/merged" || die "Issue の PR の状態を読めません"
     perl "$FINDINGS" decide --state="$WORK/state.json" --issues="$WORK/issues.json" --accounts="$ACCOUNTS" \
@@ -713,7 +699,7 @@ cmd_publish() {
     rm -rf "$WORK/ops"
     mkdir -p "$WORK/ops" || die "作業のフォルダを作れません"
     perl "$FINDINGS" ops --plan="$WORK/plan.json" --dir="$WORK/ops" || die "審査の結果をまとめられません"
-    # 前からあった脆弱性は、PR が止まらないので、開発者に知らせられないと誰も気づかない
+    # 知らせる開発者を書かずに起票した Issue には、あとの審査も名前を書き足さない
     if [ "$people" = false ] && [ "$(state_field "$WORK/plan.json" notify)" = 1 ]; then
         failed=true
     else
@@ -731,7 +717,7 @@ cmd_publish() {
         --plan="$WORK/plan.json" --dir="$WORK/ops" --path="prs/$pr.md" --checked-at="$checked_at" --failed="$failed") ||
         die "結果の文を作れません"
     file_sha=$(state_field "$WORK/state.json" file_sha) || die "状態を読めません"
-    printf '{"message":"PR %s の脆弱性の審査の結果","content":"%s"%s}' "$pr" "$content" \
+    printf '{"message":"PR %s の脆弱性の審査の結果","branch":"main","content":"%s"%s}' "$pr" "$content" \
         "${file_sha:+,\"sha\":\"$file_sha\"}" >"$WORK/put.json" || die "結果の文を作れません"
     GH_TOKEN="$FINDINGS_TOKEN" gh api --method PUT "repos/$FINDINGS_REPO/contents/prs/$pr.md" --input "$WORK/put.json" \
         >/dev/null 2>&1 || die "非公開のリポジトリに PR #$pr の結果を書けません"

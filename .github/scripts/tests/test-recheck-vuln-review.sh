@@ -18,7 +18,7 @@ WORKFLOW="$(cd "$TESTS_DIR/../.." && pwd)/workflows/vuln-review-recheck.yaml"
 . "$TESTS_DIR/lib-test.sh"
 CASE_HOOK=show_case
 
-export LC_ALL=C STATE_KEY=test-key FAKE_DIR="$WORK"
+export LC_ALL=C STATE_KEY=test-key FAKE_DIR="$WORK" VULN_STATE_WAIT=0
 H=1111111111111111111111111111111111111111
 TREE=2222222222222222222222222222222222222222
 OLD=2020-01-01T00:00:00Z
@@ -123,7 +123,7 @@ if want no_state; then
 fi
 
 if want failures; then
-    for broken in graphql 'pulls$' 'pulls/8' 'contents/prs' '/rerun$' 'PATCH repos/o/f'; do
+    for broken in graphql 'pulls$' 'pulls/8' 'o/f/commits' 'o/f/activity' 'contents/prs' '/rerun$' 'PATCH repos/o/f'; do
         start
         finding 8 pr
         store 'act(1, "close", "owner-user", "NOT_PLANNED"); $s->{prs}{8} = { state => "closed", number => 8 }'
@@ -135,6 +135,10 @@ if want failures; then
     store 'use MIME::Base64; $s->{files}{7}{content} = encode_base64("<!-- vuln-review-ci-state {\"checked_at\":\"2000-01-01T00:00:00Z\"} -->\n"); act(1, "close", "owner-user", "NOT_PLANNED")'
     recheck
     expect_eq "署名の合わない状態のファイルの時刻は使わない" "$RC $(count /rerun)" "0 0"
+    start
+    store 'act(1, "close", "owner-user", "NOT_PLANNED"); pushed(7, "someone", "push", $s->{files}{7}{content})'
+    recheck
+    expect_eq "CI のほかが push した状態のファイルの時刻は使わない" "$RC $(count /rerun)" "0 0"
     : >"$WORK/root/.github/vuln-review/claude-accounts"
     recheck
     expect_eq "Claude のアカウントの一覧が空なら、失敗で終わる" "$RC" "1"

@@ -82,13 +82,14 @@ show() {
         open my $in, "<", $path or die;
         my $state = JSON::PP->new->utf8->decode(do { local $/; <$in> });
         print "PR の今の head: $head\n判定したコミット: $state->{head}\n";
-        print $state->{head} eq $head ? "この結果は、PR の今の head を判定したものです。\n\n" : "この結果は、古い head を判定したものです。\n\n";
+        print length($state->{halt} // "") ? "この結果は、前に審査したコードのものです。CI は審査をやめていて、PR の今の head を審査していません。\n\n"
+            : $state->{head} eq $head ? "この結果は、PR の今の head を判定したものです。\n\n" : "この結果は、古い head を判定したものです。\n\n";
         print "結果: $state->{status}", length($state->{halt} // "") ? "($state->{halt})" : "", "\n\n";
         my %created = map { $_->{number} => 1 } @{ $state->{created} || [] };
         my %blocking = map { $_->{number} => $_->{blocking} } @{ $state->{issues} || [] };
         open my $out, ">", "$path.issues" or die;
         for my $n (sort { $a <=> $b } keys %{ { %created, %blocking } }) {
-            print {$out} join(" ", $n, ($blocking{$n} ? "PR を止めている" : "PR を止めない") . ($created{$n} ? "。この審査で起票した" : "。前の審査で起票した")), "\n";
+            print {$out} join(" ", $n, ($blocking{$n} ? "PR を止めている" : "PR を止めない")), "\n";
         }
     ' "$head" "$WORK/state.json" || fail "審査の結果の形が違います"
     perl -ne 'next if $. == 1; last if /^<!-- vuln-review-ci-reports -->$/; print' "$WORK/state.md"
@@ -100,14 +101,15 @@ show() {
         perl -Mutf8 -MJSON::PP -e '
             my $i = JSON::PP->new->utf8->decode(do { local $/; <STDIN> });
             binmode STDOUT, ":encoding(UTF-8)";
-            my $note = $ARGV[0];
+            my ($note, $pr) = @ARGV;
             utf8::decode($note);
             my $labels = join ", ", map { $_->{name} } @{ $i->{labels} || [] };
             my $body = $i->{body} // "";
-            $body =~ s/\A<!-- vuln-finding v1 [^\n]*\n//;
+            my $own = $body =~ s/\A<!-- vuln-finding v1 (\{[^\n]*\}) -->\n// && (eval { JSON::PP->new->decode($1)->{pr} } // 0) == $pr;
+            $note .= $own ? "。この PR の審査で起票した" : "。ほかの PR の審査で起票した";
             print "---\n\n# vuln-$i->{number}: $i->{title}\n\n- $i->{html_url}\n- 状態: $i->{state}",
                 $i->{state_reason} ? "($i->{state_reason})" : "", "\n- ラベル: $labels\n- $note\n\n$body\n";
-        ' "$note" <"$WORK/issue.raw" || fail "指摘の Issue の形が違います"
+        ' "$note" "$1" <"$WORK/issue.raw" || fail "指摘の Issue の形が違います"
     done <"$WORK/state.json.issues"
 }
 

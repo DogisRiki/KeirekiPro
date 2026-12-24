@@ -11,7 +11,9 @@
 #
 # テストが状態を変えるための使い方: perl fake-findings-gh.pl store <perl の文>
 #   $s に状態のハッシュが入る。文の中で、次の関数を使える。
-#   act(<番号>, <操作>, <人>, …) : close(理由) reopen label(名前) unlabel(名前) comment(本文) edit(本文) のどれかを行う
+#   act(<番号>, <操作>, <人>, …) : close(理由) reopen label(名前) unlabel(名前) comment(本文) edit(本文)
+#                                  uncomment(コメントの順番) editcomment(コメントの順番、本文) のどれかを行う
+#   pushed(<PR>, <人>, <種類>, <base64 の中身>) : 状態のファイルを、人が push で書き換えたことにする
 #   issue(<番号>)                : Issue のハッシュを返す
 #   age(<秒>)                    : すべての時刻を、秒の分だけ昔にする
 #   show(<値>)                   : 値を出す
@@ -27,7 +29,7 @@ use Time::Local qw(timegm);
 my $dir  = $ENV{FAKE_DIR} // die "FAKE_DIR がありません\n";
 my $file = "$dir/store.json";
 my $J    = JSON::PP->new->utf8->canonical;
-our $s = { tick => 0, issues => [], labels => [], files => {}, comments => [], prs => {}, checks => {}, next_comment => 900 };
+our $s = { tick => 0, issues => [], labels => [], files => {}, activity => [], comments => [], prs => {}, checks => {}, next_comment => 900 };
 
 sub slurp { open my $in, '<:raw', $_[0] or return undef; local $/; return scalar <$in> }
 my $saved = slurp($file);
@@ -52,7 +54,7 @@ sub actor {
 sub issue { my ($n) = @_; my ($i) = grep { $_->{number} == $n } @{ $s->{issues} }; return $i }
 
 sub act {
-    my ($n, $what, $who, $arg) = @_;
+    my ($n, $what, $who, $arg, $text) = @_;
     my $i = issue($n) or die "Issue $n がありません\n";
     my $at = tick();
     my $event = sub { push @{ $i->{timelineItems}{nodes} }, { __typename => $_[0], createdAt => $at, actor => actor($who), @_[ 1 .. $#_ ] } };
@@ -64,9 +66,20 @@ sub act {
         $event->('UnlabeledEvent', label => { name => $arg });
     }
     elsif ($what eq 'comment') { push @{ $i->{comments}{nodes} }, { body => $arg, createdAt => $at, lastEditedAt => undef } }
+    elsif ($what eq 'uncomment') { splice @{ $i->{comments}{nodes} }, $arg, 1; $event->('CommentDeletedEvent') }
+    elsif ($what eq 'editcomment') { @{ $i->{comments}{nodes}[$arg] }{qw(body lastEditedAt)} = ($text, $at) }
     elsif ($what eq 'edit') { @$i{qw(body lastEditedAt editor)} = ($arg, $at, actor($who)) }
     else { die "操作の名前が違います: $what\n" }
 }
+
+sub pushed {
+    my ($pr, $who, $type, $content) = @_;
+    my $commit = sprintf '%040x', 0xc000 + ++$s->{puts};
+    $s->{files}{$pr} = { content => $content, sha => "sha$s->{puts}", commit => $commit } if defined $content;
+    unshift @{ $s->{activity} }, { after => $commit, activity_type => $type, actor => { login => $who } };
+}
+# テストが直に置いた状態のファイルは、CI が始めに書いたものとして扱う。$s->{unseen} に入れたコミットは、push の記録に出さない
+sub commit_of { my ($pr) = @_; my $f = $s->{files}{$pr}; return !$f ? $s->{removed}{$pr} : $f->{commit} // sprintf '%040d', $pr }
 
 sub age {
     my ($seconds) = @_;
@@ -117,7 +130,7 @@ while (@ARGV) {
 }
 $input //= \%field;
 $method //= %field ? 'POST' : 'GET';
-$path =~ s/\?.*//;
+my $query = $path =~ s/\?(.*)// ? $1 : '';
 $path =~ s/%2F/\//gi;
 $path =~ s/\{owner\}\/\{repo\}/o\/r/;
 
@@ -127,19 +140,33 @@ my $broken = slurp("$dir/fail");
 if (defined $broken) { chomp $broken; refuse(500, 'Server Error') if "$method $path" =~ /$broken/ }
 
 if ($path eq 'graphql') {
-    exit 1 unless $field{owner} eq 'o' && $field{name} eq 'f' && $field{query} =~ /timelineItems/;
+    exit 1 unless $field{owner} eq 'o' && $field{name} eq 'f' && $field{query} =~ /timelineItems.*COMMENT_DELETED_EVENT/s;
     # 本物の --paginate と同じく、ページごとの JSON を続けて出す
     my @all = @{ $s->{issues} };
     do { print $J->encode({ data => { repository => { issues => { nodes => [ splice @all, 0, 2 ] } } } }) } while @all;
     exit 0;
 }
 my $ci = 'keirekipro-ci';
+if ($path eq 'repos/o/f/commits') {
+    my ($pr) = $query =~ m{\Asha=main&path=prs/(\d+)\.md&per_page=1\z} or exit 1;
+    answer([ map { { sha => $_ } } grep { defined } commit_of($pr) ]);
+}
+if ($path eq 'repos/o/f/activity') {
+    $query =~ m{\Aref=refs/heads/main&} or exit 1;
+    my %known = map { $_->{after} => 1 } @{ $s->{activity} };
+    my @first = map { { after => $_, activity_type => 'push', actor => { login => "$ci\[bot]" } } } grep { !$known{$_} && !$s->{unseen}{$_} } map { commit_of($_) } sort keys %{ $s->{files} };
+    # 本物の --paginate と同じく、ページごとの配列を続けて出す
+    print $J->encode($s->{activity});
+    answer([ @first, { after => '0' x 40, activity_type => 'branch_creation', actor => { login => 'DogisRiki-bot' } } ]);
+}
 if ($path =~ m{\Arepos/o/f/contents/prs/(\d+)\.md\z}) {
-    my $f = $s->{files}{$1};
+    my $pr = $1;
+    my $f = $s->{files}{$pr};
+    exit 1 if $method eq 'GET' && $query ne '' && $query ne 'ref=' . (commit_of($pr) // '');
     if ($method eq 'GET') { answer({ content => $f->{content}, sha => $f->{sha} }) if $f; refuse(404, 'Not Found') }
+    exit 1 unless ($input->{branch} // '') eq 'main';
     refuse(409, 'Conflict') if ($f ? $f->{sha} : '') ne ($input->{sha} // '');
-    my $text = decode_base64($input->{content});
-    $s->{files}{$1} = { content => encode_base64($text), sha => 'sha' . ++$s->{puts} };
+    pushed($pr, "$ci\[bot]", 'push', encode_base64(decode_base64($input->{content})));
     answer({});
 }
 if ($path eq 'repos/o/f/labels' && $method eq 'POST') { push @{ $s->{labels} }, $input->{name}; answer({}) }

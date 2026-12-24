@@ -62,15 +62,13 @@ perl -MJSON::PP -e "$PRS_PERL" <"$WORK/prs.raw" >"$WORK/prs" || fail "PR の一�
 failed=0
 watch=false
 while read -r pr way; do
-    rc=0
-    findings_api "repos/$FINDINGS_REPO/contents/prs/$pr.md" >"$WORK/state.raw" 2>"$WORK/state.err" || rc=$?
-    if [ "$rc" -ne 0 ]; then
-        grep -q 'HTTP 404' "$WORK/state.err" || failed=1
+    if ! bash "$DIR/read-vuln-state.sh" "$pr" "$WORK/state.json" 2>/dev/null; then
+        failed=1
         continue
     fi
+    [ "$(cat "$WORK/state.json")" != "{}" ] || continue
     watch=true
-    if ! perl "$FINDINGS" state --path="prs/$pr.md" <"$WORK/state.raw" >"$WORK/state.json" 2>/dev/null ||
-        ! operated_at=$(perl "$FINDINGS" operated --state="$WORK/state.json" --issues="$WORK/issues.json" \
+    if ! operated_at=$(perl "$FINDINGS" operated --state="$WORK/state.json" --issues="$WORK/issues.json" \
             --accounts="$ACCOUNTS" --pr="$pr" 2>/dev/null); then
         failed=1
         continue
