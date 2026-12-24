@@ -69,7 +69,6 @@ type message struct {
 	body   []byte
 }
 
-// 形の崩れたヘッダの行は読み飛ばす。
 // net/mail の ReadMessage は、崩れた行が1つでもあるとメールの全体を読めないので使わない。
 func parseMessage(raw []byte) message {
 	var m message
