@@ -1,0 +1,8 @@
+{
+   "body" : "山田<&>太郎{{.x}}${y} 様\n\nお使いのアカウントに管理者権限を付与しました。\n\n付与日時：2026/12/24 11:05\n\n管理者権限の付与に伴い、すべての端末からログアウトしました。\n管理機能をご利用になるには、パスキーで再度ログインしてください。\nなお、GoogleおよびGitHubでのログインはご利用いただけなくなりました。\n\n※このメールの内容に心当たりがない方は、他の管理者までご連絡ください。\n\nKeirekiPro\nhttps://app.keirekipro.click\n",
+   "from" : "no-reply@keirekipro.click",
+   "subject" : "【KeirekiPro】管理者権限付与のお知らせ",
+   "to" : [
+      "granted@example.com"
+   ]
+}

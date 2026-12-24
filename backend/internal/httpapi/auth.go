@@ -44,6 +44,13 @@ type AuthService interface {
 	ReauthenticateWithPassword(ctx context.Context, userID uuid.UUID, password string) (auth.ReauthenticationResult, error)
 	ReauthenticateWithTwoFactorCode(ctx context.Context, userID uuid.UUID, challenge, code string) (string, error)
 	StartOIDCReauthentication(ctx context.Context, userID uuid.UUID, provider string, purpose auth.OIDCReauthenticationPurpose, redirectURI string) (auth.OIDCStart, error)
+	ListAdmins(ctx context.Context, page, size int) (auth.AdminPage, error)
+	SearchAdminCandidates(ctx context.Context, query string) ([]auth.AdminCandidate, error)
+	StartAdminGrant(ctx context.Context, actorID, targetID uuid.UUID, email string) (auth.PasskeyOptions, error)
+	CompleteAdminGrant(ctx context.Context, actorID, targetID uuid.UUID, ceremony string, credential []byte) (bool, error)
+	StartAdminRevoke(ctx context.Context, actorID, targetID uuid.UUID) (auth.PasskeyOptions, error)
+	CompleteAdminRevoke(ctx context.Context, actorID, targetID uuid.UUID, ceremony string, credential []byte) (bool, error)
+	ListAdminRoleChanges(ctx context.Context, page, size int) (auth.AdminRoleChangePage, error)
 }
 
 var _ AuthService = (*auth.Service)(nil)

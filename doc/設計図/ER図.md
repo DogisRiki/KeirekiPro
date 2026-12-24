@@ -5,6 +5,8 @@
 
 ## ユーザーと認証
 
+`admin_role_changes` の `users` への参照は、利用者が退会すると NULL になり、履歴の行は残る。コマンドでの操作は操作者を持たないので、`actor_id` は初めから NULL である。
+
 ```mermaid
 erDiagram
     direction LR
@@ -14,6 +16,8 @@ erDiagram
     users ||--o{ user_roles : user_id
     roles ||--o{ user_roles : role_id
     users ||--o| user_token_versions : user_id
+    users |o--o{ admin_role_changes : actor_id
+    users |o--o{ admin_role_changes : target_id
 
     users["users ユーザー"] {
         uuid id PK "識別子"
@@ -66,6 +70,13 @@ erDiagram
         uuid user_id PK, FK "ユーザーID"
         bigint token_version "トークンバージョン"
         timestamp(6) updated_at "更新日時"
+    }
+    admin_role_changes["admin_role_changes 管理者権限の変更履歴"] {
+        uuid id PK "識別子"
+        varchar(20) change_type "操作の種類(grant revoke grant_command revoke_command)"
+        uuid actor_id FK "操作した管理者(NULL可)"
+        uuid target_id FK "権限が変わった利用者(NULL可)"
+        timestamp(6) changed_at "操作日時"
     }
 ```
 

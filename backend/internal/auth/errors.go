@@ -86,6 +86,27 @@ const (
 	MessageReauthenticationUnavailable = "この方法では本人確認ができません。"
 	// MessageReauthenticationLocked は、確かめ直しの確認のコードの誤りが上限に達しているときの文言である。
 	MessageReauthenticationLocked = "確認コードの誤りが上限に達しました。24時間たってからもう一度お試しください。"
+
+	// MessageAdminTargetNotFound は、管理者権限を付与か解除する相手の利用者が居ないときの文言である。
+	MessageAdminTargetNotFound = "対象のユーザーが見つかりません。"
+	// MessageAdminAlready は、すでに管理者の利用者に付与しようとしたときの文言である。
+	MessageAdminAlready = "対象のユーザーは既に管理者です。"
+	// MessageAdminNeedsWebAuthn は、パスキーを登録していない利用者に付与しようとしたときの文言である。
+	MessageAdminNeedsWebAuthn = "管理者権限の付与には、パスキーの登録が必要です。"
+	// MessageAdminNeedsVerifiedEmail は、確認済みのメールアドレスが無い利用者に付与しようとしたときの文言である。
+	MessageAdminNeedsVerifiedEmail = "管理者権限の付与には、確認済みのメールアドレスが必要です。"
+	// MessageAdminEmailMismatch は、確認のために入力したメールアドレスが、付与する利用者のものと違うときに項目 email に足す文言である。
+	MessageAdminEmailMismatch = "メールアドレスが一致しません"
+	// MessageAdminNotAdmin は、管理者でない利用者の権限を解除しようとしたときの文言である。
+	MessageAdminNotAdmin = "対象のユーザーは管理者ではありません。"
+	// MessageAdminSelfRevoke は、自分の管理者権限を解除しようとしたときの文言である。
+	MessageAdminSelfRevoke = "自分の管理者権限は解除できません。"
+	// MessageAdminLastRevoke は、解除すると管理者が居なくなるときの文言である。
+	MessageAdminLastRevoke = "管理者が0人になるため、管理者権限を解除できません。"
+	// MessageAdminLastWithdraw は、ただ1人の管理者が退会しようとしたときの文言である。
+	MessageAdminLastWithdraw = "他に管理者がいないため、退会できません。先に他のユーザーへ管理者権限を付与してください。"
+	// MessageAdminQueryRequired は、管理者にする利用者を探す文字が空のときに項目 query に足す文言である。
+	MessageAdminQueryRequired = "ユーザー名かメールアドレスを入力してください。"
 )
 
 // EmailKind は、確認の済んでいないメールアドレスの種類である。

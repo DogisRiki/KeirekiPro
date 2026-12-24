@@ -8,6 +8,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// 管理者権限の変更履歴
+type AdminRoleChange struct {
+	// 識別子
+	ID pgtype.UUID
+	// 操作の種類(grant: 付与、revoke: 解除、grant_command: コマンドでの付与、revoke_command: コマンドでの解除)
+	ChangeType string
+	// 操作した管理者のユーザーID
+	ActorID pgtype.UUID
+	// 権限が変わったユーザーのユーザーID
+	TargetID pgtype.UUID
+	// 操作日時
+	ChangedAt pgtype.Timestamp
+}
+
 // 管理者の送信
 type Announcement struct {
 	// 識別子

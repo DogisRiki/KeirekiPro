@@ -58,6 +58,8 @@ const (
 	ceremonyAccount          passkeyCeremonyKind = "account"
 	ceremonyLogin            passkeyCeremonyKind = "login"
 	ceremonyReauthentication passkeyCeremonyKind = "reauthentication"
+	ceremonyAdminGrant       passkeyCeremonyKind = "admin-grant"
+	ceremonyAdminRevoke      passkeyCeremonyKind = "admin-revoke"
 )
 
 // passkeyAlgorithms は、作るパスキーに使ってよい署名の方式を、望ましい順に並べたものである。
@@ -81,7 +83,8 @@ type passkeyCeremony struct {
 	Kind passkeyCeremonyKind `json:"kind"`
 	// UserID は、パスキーを作るか本人を確かめ直す利用者の ID である。ログインの記録では uuid.Nil である。
 	UserID uuid.UUID `json:"userId"`
-	// Binding は、始まりの要求が使った登録のリンクか登録用のトークンを見分ける値である。使わない記録では空である。
+	// Binding は、始まりの要求が使った登録のリンクか登録用のトークン、または管理者権限を変える相手の利用者を見分ける値である。
+	// 使わない記録では空である。
 	Binding string         `json:"binding"`
 	Session wa.SessionData `json:"session"`
 }

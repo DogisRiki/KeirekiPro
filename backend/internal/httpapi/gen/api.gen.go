@@ -20,6 +20,51 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AdminRoleChangeType.
+const (
+	Grant         AdminRoleChangeType = "grant"
+	GrantCommand  AdminRoleChangeType = "grant_command"
+	Revoke        AdminRoleChangeType = "revoke"
+	RevokeCommand AdminRoleChangeType = "revoke_command"
+)
+
+// Valid indicates whether the value is a known member of the AdminRoleChangeType enum.
+func (e AdminRoleChangeType) Valid() bool {
+	switch e {
+	case Grant:
+		return true
+	case GrantCommand:
+		return true
+	case Revoke:
+		return true
+	case RevokeCommand:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminRoleChangePersonKind.
+const (
+	AdminRoleChangePersonKindCommand   AdminRoleChangePersonKind = "command"
+	AdminRoleChangePersonKindUser      AdminRoleChangePersonKind = "user"
+	AdminRoleChangePersonKindWithdrawn AdminRoleChangePersonKind = "withdrawn"
+)
+
+// Valid indicates whether the value is a known member of the AdminRoleChangePersonKind enum.
+func (e AdminRoleChangePersonKind) Valid() bool {
+	switch e {
+	case AdminRoleChangePersonKindCommand:
+		return true
+	case AdminRoleChangePersonKindUser:
+		return true
+	case AdminRoleChangePersonKindWithdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AnnouncementAudienceType.
 const (
 	All      AnnouncementAudienceType = "all"
@@ -118,22 +163,22 @@ func (e AnnouncementMailStatus) Valid() bool {
 
 // Defines values for AnnouncementNotSentReason.
 const (
-	NoVerifiedEmail AnnouncementNotSentReason = "no_verified_email"
-	OptedOut        AnnouncementNotSentReason = "opted_out"
-	Suppressed      AnnouncementNotSentReason = "suppressed"
-	Withdrawn       AnnouncementNotSentReason = "withdrawn"
+	AnnouncementNotSentReasonNoVerifiedEmail AnnouncementNotSentReason = "no_verified_email"
+	AnnouncementNotSentReasonOptedOut        AnnouncementNotSentReason = "opted_out"
+	AnnouncementNotSentReasonSuppressed      AnnouncementNotSentReason = "suppressed"
+	AnnouncementNotSentReasonWithdrawn       AnnouncementNotSentReason = "withdrawn"
 )
 
 // Valid indicates whether the value is a known member of the AnnouncementNotSentReason enum.
 func (e AnnouncementNotSentReason) Valid() bool {
 	switch e {
-	case NoVerifiedEmail:
+	case AnnouncementNotSentReasonNoVerifiedEmail:
 		return true
-	case OptedOut:
+	case AnnouncementNotSentReasonOptedOut:
 		return true
-	case Suppressed:
+	case AnnouncementNotSentReasonSuppressed:
 		return true
-	case Withdrawn:
+	case AnnouncementNotSentReasonWithdrawn:
 		return true
 	default:
 		return false
@@ -282,6 +327,90 @@ func (e VerifyEmailResult) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// AdminCandidate 管理者にする利用者の候補。登録していない名前とメールアドレスは空の文字列。
+type AdminCandidate struct {
+	// CreatedAt 登録した日時(`+09:00` 付きの日本時間)
+	CreatedAt        time.Time          `json:"createdAt"`
+	Email            string             `json:"email"`
+	HasPasskey       bool               `json:"hasPasskey"`
+	HasVerifiedEmail bool               `json:"hasVerifiedEmail"`
+	Id               openapi_types.UUID `json:"id"`
+	IsAdmin          bool               `json:"isAdmin"`
+	Username         string             `json:"username"`
+}
+
+// AdminCandidateResponse defines model for AdminCandidateResponse.
+type AdminCandidateResponse struct {
+	Items []AdminCandidate `json:"items"`
+}
+
+// AdminGrantStartRequest defines model for AdminGrantStartRequest.
+type AdminGrantStartRequest struct {
+	// Email 操作する管理者が確認のために入力した、付与する利用者のメールアドレス
+	Email string `json:"email"`
+}
+
+// AdminListResponse defines model for AdminListResponse.
+type AdminListResponse struct {
+	Items []AdminSummary `json:"items"`
+	Total int            `json:"total"`
+}
+
+// AdminRoleChange defines model for AdminRoleChange.
+type AdminRoleChange struct {
+	// Actor 操作者か対象者。`kind` は、`user` が登録中の利用者、`withdrawn` が退会した人、`command` がコマンド。
+	// `username` と `email` は今の値で、`withdrawn` と `command` では空の文字列。
+	Actor AdminRoleChangePerson `json:"actor"`
+
+	// ChangedAt 操作の日時(`+09:00` 付きの日本時間)
+	ChangedAt time.Time          `json:"changedAt"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Target 操作者か対象者。`kind` は、`user` が登録中の利用者、`withdrawn` が退会した人、`command` がコマンド。
+	// `username` と `email` は今の値で、`withdrawn` と `command` では空の文字列。
+	Target AdminRoleChangePerson `json:"target"`
+
+	// Type 操作の種類。`grant` と `revoke` は画面での付与と解除、`grant_command` と `revoke_command` はコマンドでの付与と解除。
+	Type AdminRoleChangeType `json:"type"`
+}
+
+// AdminRoleChangeType 操作の種類。`grant` と `revoke` は画面での付与と解除、`grant_command` と `revoke_command` はコマンドでの付与と解除。
+type AdminRoleChangeType string
+
+// AdminRoleChangeListResponse defines model for AdminRoleChangeListResponse.
+type AdminRoleChangeListResponse struct {
+	Items []AdminRoleChange `json:"items"`
+	Total int               `json:"total"`
+}
+
+// AdminRoleChangePerson 操作者か対象者。`kind` は、`user` が登録中の利用者、`withdrawn` が退会した人、`command` がコマンド。
+// `username` と `email` は今の値で、`withdrawn` と `command` では空の文字列。
+type AdminRoleChangePerson struct {
+	Email    string                    `json:"email"`
+	Kind     AdminRoleChangePersonKind `json:"kind"`
+	Username string                    `json:"username"`
+}
+
+// AdminRoleChangePersonKind defines model for AdminRoleChangePerson.Kind.
+type AdminRoleChangePersonKind string
+
+// AdminRoleChangeResult defines model for AdminRoleChangeResult.
+type AdminRoleChangeResult struct {
+	// MailSent 権限が変わった利用者へのお知らせのメールを送れたか
+	MailSent bool `json:"mailSent"`
+}
+
+// AdminSummary 管理者の一覧の1行。登録していない名前とメールアドレスは空の文字列。
+type AdminSummary struct {
+	Email string `json:"email"`
+
+	// GrantedAt 管理者権限を付与した日時(`+09:00` 付きの日本時間)
+	GrantedAt  time.Time          `json:"grantedAt"`
+	HasPasskey bool               `json:"hasPasskey"`
+	Id         openapi_types.UUID `json:"id"`
+	Username   string             `json:"username"`
 }
 
 // AdminUserSearchResponse defines model for AdminUserSearchResponse.
@@ -1337,6 +1466,9 @@ type YearMonth = string
 // AccessTokenCookie defines model for AccessTokenCookie.
 type AccessTokenCookie = string
 
+// AdminTargetUserId defines model for AdminTargetUserId.
+type AdminTargetUserId = openapi_types.UUID
+
 // AnnouncementId defines model for AnnouncementId.
 type AnnouncementId = openapi_types.UUID
 
@@ -1431,6 +1563,84 @@ type ResumeInfoOk = ResumeInfoResponse
 //
 // Examples: {"errors":{"resumeName":["職務経歴書名は入力必須です。"]},"message":"入力エラーがあります。"}
 type Unauthorized = ErrorResponse
+
+// SearchAdminCandidatesParams defines parameters for SearchAdminCandidates.
+type SearchAdminCandidatesParams struct {
+	// Query 探す文字
+	Query *string `form:"query,omitempty" json:"query,omitempty"`
+}
+
+// ListAdminRoleChangesParams defines parameters for ListAdminRoleChanges.
+type ListAdminRoleChangesParams struct {
+	// Page 0から数えたページの番号。省くと0。2147483647まで。
+	Page *Page `form:"page,omitempty" json:"page,omitempty"`
+
+	// Size 1ページの件数(1〜100)。省くと20。
+	Size *Size `form:"size,omitempty" json:"size,omitempty"`
+}
+
+// ListAdminsParams defines parameters for ListAdmins.
+type ListAdminsParams struct {
+	// Page 0から数えたページの番号。省くと0。2147483647まで。
+	Page *Page `form:"page,omitempty" json:"page,omitempty"`
+
+	// Size 1ページの件数(1〜100)。省くと20。
+	Size *Size `form:"size,omitempty" json:"size,omitempty"`
+}
+
+// GrantAdminParams defines parameters for GrantAdmin.
+type GrantAdminParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+
+	// PasskeyCeremony パスキーの作成か署名を始めたブラウザを見分ける値(HttpOnly、Path `/api`、有効 5 分)。1回の始まりにつき1回だけ使える。
+	PasskeyCeremony *PasskeyCeremonyCookie `form:"passkeyCeremony,omitempty" json:"passkeyCeremony,omitempty"`
+}
+
+// StartAdminGrantParams defines parameters for StartAdminGrant.
+type StartAdminGrantParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+}
+
+// RevokeAdminParams defines parameters for RevokeAdmin.
+type RevokeAdminParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+
+	// PasskeyCeremony パスキーの作成か署名を始めたブラウザを見分ける値(HttpOnly、Path `/api`、有効 5 分)。1回の始まりにつき1回だけ使える。
+	PasskeyCeremony *PasskeyCeremonyCookie `form:"passkeyCeremony,omitempty" json:"passkeyCeremony,omitempty"`
+}
+
+// StartAdminRevokeParams defines parameters for StartAdminRevoke.
+type StartAdminRevokeParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+}
 
 // ListAnnouncementTemplatesParams defines parameters for ListAnnouncementTemplates.
 type ListAnnouncementTemplatesParams struct {
@@ -2116,6 +2326,15 @@ type ReauthenticateWithPasswordParams struct {
 	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
 }
 
+// GrantAdminJSONRequestBody defines body for GrantAdmin for application/json ContentType.
+type GrantAdminJSONRequestBody = PasskeyAuthenticationCredential
+
+// StartAdminGrantJSONRequestBody defines body for StartAdminGrant for application/json ContentType.
+type StartAdminGrantJSONRequestBody = AdminGrantStartRequest
+
+// RevokeAdminJSONRequestBody defines body for RevokeAdmin for application/json ContentType.
+type RevokeAdminJSONRequestBody = PasskeyAuthenticationCredential
+
 // CreateAnnouncementTemplateJSONRequestBody defines body for CreateAnnouncementTemplate for application/json ContentType.
 type CreateAnnouncementTemplateJSONRequestBody = AnnouncementTemplateInput
 
@@ -2256,6 +2475,27 @@ type ReauthenticateWithPasswordJSONRequestBody = ReauthenticateWithPasswordReque
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// SearchAdminCandidates 管理者にする利用者を探す
+	// (GET /api/admin/admin-candidates)
+	SearchAdminCandidates(w http.ResponseWriter, r *http.Request, params SearchAdminCandidatesParams)
+	// ListAdminRoleChanges 管理者権限の変更履歴
+	// (GET /api/admin/admin-role-changes)
+	ListAdminRoleChanges(w http.ResponseWriter, r *http.Request, params ListAdminRoleChangesParams)
+	// ListAdmins 管理者の一覧
+	// (GET /api/admin/admins)
+	ListAdmins(w http.ResponseWriter, r *http.Request, params ListAdminsParams)
+	// GrantAdmin 管理者権限の付与
+	// (POST /api/admin/admins/{userId}/grant)
+	GrantAdmin(w http.ResponseWriter, r *http.Request, userId AdminTargetUserId, params GrantAdminParams)
+	// StartAdminGrant 管理者権限の付与の前の本人確認の始まり
+	// (POST /api/admin/admins/{userId}/grant/options)
+	StartAdminGrant(w http.ResponseWriter, r *http.Request, userId AdminTargetUserId, params StartAdminGrantParams)
+	// RevokeAdmin 管理者権限の解除
+	// (POST /api/admin/admins/{userId}/revoke)
+	RevokeAdmin(w http.ResponseWriter, r *http.Request, userId AdminTargetUserId, params RevokeAdminParams)
+	// StartAdminRevoke 管理者権限の解除の前の本人確認の始まり
+	// (POST /api/admin/admins/{userId}/revoke/options)
+	StartAdminRevoke(w http.ResponseWriter, r *http.Request, userId AdminTargetUserId, params StartAdminRevokeParams)
 	// GetAnnouncementCatalog 用途、差し込みの項目、絞り込みの条件の一覧
 	// (GET /api/admin/announcement-catalog)
 	GetAnnouncementCatalog(w http.ResponseWriter, r *http.Request)
@@ -2530,6 +2770,421 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// SearchAdminCandidates operation middleware
+func (siw *ServerInterfaceWrapper) SearchAdminCandidates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchAdminCandidatesParams
+
+	// ------------- Optional query parameter "query" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "query", r.URL.Query(), &params.Query, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "query"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "query", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchAdminCandidates(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAdminRoleChanges operation middleware
+func (siw *ServerInterfaceWrapper) ListAdminRoleChanges(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAdminRoleChangesParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "size" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "size", r.URL.Query(), &params.Size, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "size"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "size", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdminRoleChanges(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAdmins operation middleware
+func (siw *ServerInterfaceWrapper) ListAdmins(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAdminsParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "size" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "size", r.URL.Query(), &params.Size, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "size"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "size", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdmins(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GrantAdmin operation middleware
+func (siw *ServerInterfaceWrapper) GrantAdmin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId AdminTargetUserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", r.PathValue("userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GrantAdminParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("passkeyCeremony"); err == nil {
+			var value PasskeyCeremonyCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "passkeyCeremony", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "passkeyCeremony", Err: err})
+				return
+			}
+			params.PasskeyCeremony = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GrantAdmin(w, r, userId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartAdminGrant operation middleware
+func (siw *ServerInterfaceWrapper) StartAdminGrant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId AdminTargetUserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", r.PathValue("userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartAdminGrantParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartAdminGrant(w, r, userId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeAdmin operation middleware
+func (siw *ServerInterfaceWrapper) RevokeAdmin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId AdminTargetUserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", r.PathValue("userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RevokeAdminParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("passkeyCeremony"); err == nil {
+			var value PasskeyCeremonyCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "passkeyCeremony", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "passkeyCeremony", Err: err})
+				return
+			}
+			params.PasskeyCeremony = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeAdmin(w, r, userId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartAdminRevoke operation middleware
+func (siw *ServerInterfaceWrapper) StartAdminRevoke(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId AdminTargetUserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", r.PathValue("userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartAdminRevokeParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartAdminRevoke(w, r, userId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetAnnouncementCatalog operation middleware
 func (siw *ServerInterfaceWrapper) GetAnnouncementCatalog(w http.ResponseWriter, r *http.Request) {
@@ -6823,6 +7478,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/tech-stacks", wrapper.ListTechStacks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/announcement-catalog", wrapper.GetAnnouncementCatalog)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users", wrapper.SearchAdminUsers)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/admins", wrapper.ListAdmins)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/admin-candidates", wrapper.SearchAdminCandidates)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/admins/{userId}/grant/options", wrapper.StartAdminGrant)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/admins/{userId}/grant", wrapper.GrantAdmin)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/admins/{userId}/revoke/options", wrapper.StartAdminRevoke)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/admins/{userId}/revoke", wrapper.RevokeAdmin)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/admin-role-changes", wrapper.ListAdminRoleChanges)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/announcements", wrapper.ListAnnouncements)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/announcements", wrapper.CreateAnnouncement)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/announcements/preview", wrapper.PreviewAnnouncement)
@@ -6877,6 +7539,787 @@ type UnauthorizedJSONResponse struct {
 	Body ErrorResponse
 
 	Headers UnauthorizedResponseHeaders
+}
+
+type SearchAdminCandidatesRequestObject struct {
+	Params SearchAdminCandidatesParams
+}
+
+type SearchAdminCandidatesResponseObject interface {
+	VisitSearchAdminCandidatesResponse(w http.ResponseWriter) error
+}
+
+type SearchAdminCandidates200JSONResponse AdminCandidateResponse
+
+func (response SearchAdminCandidates200JSONResponse) VisitSearchAdminCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchAdminCandidates400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SearchAdminCandidates400JSONResponse) VisitSearchAdminCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchAdminCandidates401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SearchAdminCandidates401JSONResponse) VisitSearchAdminCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchAdminCandidates403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SearchAdminCandidates403JSONResponse) VisitSearchAdminCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchAdminCandidates500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response SearchAdminCandidates500JSONResponse) VisitSearchAdminCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminRoleChangesRequestObject struct {
+	Params ListAdminRoleChangesParams
+}
+
+type ListAdminRoleChangesResponseObject interface {
+	VisitListAdminRoleChangesResponse(w http.ResponseWriter) error
+}
+
+type ListAdminRoleChanges200JSONResponse AdminRoleChangeListResponse
+
+func (response ListAdminRoleChanges200JSONResponse) VisitListAdminRoleChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminRoleChanges400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListAdminRoleChanges400JSONResponse) VisitListAdminRoleChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminRoleChanges401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListAdminRoleChanges401JSONResponse) VisitListAdminRoleChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminRoleChanges403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListAdminRoleChanges403JSONResponse) VisitListAdminRoleChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminRoleChanges500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response ListAdminRoleChanges500JSONResponse) VisitListAdminRoleChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminsRequestObject struct {
+	Params ListAdminsParams
+}
+
+type ListAdminsResponseObject interface {
+	VisitListAdminsResponse(w http.ResponseWriter) error
+}
+
+type ListAdmins200JSONResponse AdminListResponse
+
+func (response ListAdmins200JSONResponse) VisitListAdminsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdmins400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListAdmins400JSONResponse) VisitListAdminsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdmins401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListAdmins401JSONResponse) VisitListAdminsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdmins403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListAdmins403JSONResponse) VisitListAdminsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdmins500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response ListAdmins500JSONResponse) VisitListAdminsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantAdminRequestObject struct {
+	UserId AdminTargetUserId `json:"userId"`
+	Params GrantAdminParams
+	Body   *GrantAdminJSONRequestBody
+}
+
+type GrantAdminResponseObject interface {
+	VisitGrantAdminResponse(w http.ResponseWriter) error
+}
+
+type GrantAdmin200JSONResponse AdminRoleChangeResult
+
+func (response GrantAdmin200JSONResponse) VisitGrantAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantAdmin400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GrantAdmin400JSONResponse) VisitGrantAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantAdmin401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GrantAdmin401JSONResponse) VisitGrantAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantAdmin403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GrantAdmin403JSONResponse) VisitGrantAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantAdmin404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GrantAdmin404JSONResponse) VisitGrantAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantAdmin500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response GrantAdmin500JSONResponse) VisitGrantAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdminGrantRequestObject struct {
+	UserId AdminTargetUserId `json:"userId"`
+	Params StartAdminGrantParams
+	Body   *StartAdminGrantJSONRequestBody
+}
+
+type StartAdminGrantResponseObject interface {
+	VisitStartAdminGrantResponse(w http.ResponseWriter) error
+}
+
+type StartAdminGrant200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type StartAdminGrant200JSONResponse struct {
+	Body    PasskeyRequestOptions
+	Headers StartAdminGrant200ResponseHeaders
+}
+
+func (response StartAdminGrant200JSONResponse) VisitStartAdminGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdminGrant400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response StartAdminGrant400JSONResponse) VisitStartAdminGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdminGrant401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response StartAdminGrant401JSONResponse) VisitStartAdminGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdminGrant403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response StartAdminGrant403JSONResponse) VisitStartAdminGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdminGrant404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response StartAdminGrant404JSONResponse) VisitStartAdminGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdminGrant500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response StartAdminGrant500JSONResponse) VisitStartAdminGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeAdminRequestObject struct {
+	UserId AdminTargetUserId `json:"userId"`
+	Params RevokeAdminParams
+	Body   *RevokeAdminJSONRequestBody
+}
+
+type RevokeAdminResponseObject interface {
+	VisitRevokeAdminResponse(w http.ResponseWriter) error
+}
+
+type RevokeAdmin200JSONResponse AdminRoleChangeResult
+
+func (response RevokeAdmin200JSONResponse) VisitRevokeAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeAdmin400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RevokeAdmin400JSONResponse) VisitRevokeAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeAdmin401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RevokeAdmin401JSONResponse) VisitRevokeAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeAdmin403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RevokeAdmin403JSONResponse) VisitRevokeAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeAdmin404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RevokeAdmin404JSONResponse) VisitRevokeAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeAdmin500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response RevokeAdmin500JSONResponse) VisitRevokeAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdminRevokeRequestObject struct {
+	UserId AdminTargetUserId `json:"userId"`
+	Params StartAdminRevokeParams
+}
+
+type StartAdminRevokeResponseObject interface {
+	VisitStartAdminRevokeResponse(w http.ResponseWriter) error
+}
+
+type StartAdminRevoke200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type StartAdminRevoke200JSONResponse struct {
+	Body    PasskeyRequestOptions
+	Headers StartAdminRevoke200ResponseHeaders
+}
+
+func (response StartAdminRevoke200JSONResponse) VisitStartAdminRevokeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdminRevoke400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response StartAdminRevoke400JSONResponse) VisitStartAdminRevokeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdminRevoke401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response StartAdminRevoke401JSONResponse) VisitStartAdminRevokeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdminRevoke403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response StartAdminRevoke403JSONResponse) VisitStartAdminRevokeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdminRevoke404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response StartAdminRevoke404JSONResponse) VisitStartAdminRevokeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdminRevoke500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response StartAdminRevoke500JSONResponse) VisitStartAdminRevokeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type GetAnnouncementCatalogRequestObject struct {
@@ -14829,6 +16272,27 @@ func (response ReauthenticateWithPassword500JSONResponse) VisitReauthenticateWit
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// SearchAdminCandidates 管理者にする利用者を探す
+	// (GET /api/admin/admin-candidates)
+	SearchAdminCandidates(ctx context.Context, request SearchAdminCandidatesRequestObject) (SearchAdminCandidatesResponseObject, error)
+	// ListAdminRoleChanges 管理者権限の変更履歴
+	// (GET /api/admin/admin-role-changes)
+	ListAdminRoleChanges(ctx context.Context, request ListAdminRoleChangesRequestObject) (ListAdminRoleChangesResponseObject, error)
+	// ListAdmins 管理者の一覧
+	// (GET /api/admin/admins)
+	ListAdmins(ctx context.Context, request ListAdminsRequestObject) (ListAdminsResponseObject, error)
+	// GrantAdmin 管理者権限の付与
+	// (POST /api/admin/admins/{userId}/grant)
+	GrantAdmin(ctx context.Context, request GrantAdminRequestObject) (GrantAdminResponseObject, error)
+	// StartAdminGrant 管理者権限の付与の前の本人確認の始まり
+	// (POST /api/admin/admins/{userId}/grant/options)
+	StartAdminGrant(ctx context.Context, request StartAdminGrantRequestObject) (StartAdminGrantResponseObject, error)
+	// RevokeAdmin 管理者権限の解除
+	// (POST /api/admin/admins/{userId}/revoke)
+	RevokeAdmin(ctx context.Context, request RevokeAdminRequestObject) (RevokeAdminResponseObject, error)
+	// StartAdminRevoke 管理者権限の解除の前の本人確認の始まり
+	// (POST /api/admin/admins/{userId}/revoke/options)
+	StartAdminRevoke(ctx context.Context, request StartAdminRevokeRequestObject) (StartAdminRevokeResponseObject, error)
 	// GetAnnouncementCatalog 用途、差し込みの項目、絞り込みの条件の一覧
 	// (GET /api/admin/announcement-catalog)
 	GetAnnouncementCatalog(ctx context.Context, request GetAnnouncementCatalogRequestObject) (GetAnnouncementCatalogResponseObject, error)
@@ -15135,6 +16599,213 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// SearchAdminCandidates operation middleware
+func (sh *strictHandler) SearchAdminCandidates(w http.ResponseWriter, r *http.Request, params SearchAdminCandidatesParams) {
+	var request SearchAdminCandidatesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SearchAdminCandidates(ctx, request.(SearchAdminCandidatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchAdminCandidates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchAdminCandidatesResponseObject); ok {
+		if err := validResponse.VisitSearchAdminCandidatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAdminRoleChanges operation middleware
+func (sh *strictHandler) ListAdminRoleChanges(w http.ResponseWriter, r *http.Request, params ListAdminRoleChangesParams) {
+	var request ListAdminRoleChangesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAdminRoleChanges(ctx, request.(ListAdminRoleChangesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdminRoleChanges")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdminRoleChangesResponseObject); ok {
+		if err := validResponse.VisitListAdminRoleChangesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAdmins operation middleware
+func (sh *strictHandler) ListAdmins(w http.ResponseWriter, r *http.Request, params ListAdminsParams) {
+	var request ListAdminsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAdmins(ctx, request.(ListAdminsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdmins")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdminsResponseObject); ok {
+		if err := validResponse.VisitListAdminsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GrantAdmin operation middleware
+func (sh *strictHandler) GrantAdmin(w http.ResponseWriter, r *http.Request, userId AdminTargetUserId, params GrantAdminParams) {
+	var request GrantAdminRequestObject
+
+	request.UserId = userId
+	request.Params = params
+
+	var body GrantAdminJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GrantAdmin(ctx, request.(GrantAdminRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GrantAdmin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GrantAdminResponseObject); ok {
+		if err := validResponse.VisitGrantAdminResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartAdminGrant operation middleware
+func (sh *strictHandler) StartAdminGrant(w http.ResponseWriter, r *http.Request, userId AdminTargetUserId, params StartAdminGrantParams) {
+	var request StartAdminGrantRequestObject
+
+	request.UserId = userId
+	request.Params = params
+
+	var body StartAdminGrantJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartAdminGrant(ctx, request.(StartAdminGrantRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartAdminGrant")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartAdminGrantResponseObject); ok {
+		if err := validResponse.VisitStartAdminGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeAdmin operation middleware
+func (sh *strictHandler) RevokeAdmin(w http.ResponseWriter, r *http.Request, userId AdminTargetUserId, params RevokeAdminParams) {
+	var request RevokeAdminRequestObject
+
+	request.UserId = userId
+	request.Params = params
+
+	var body RevokeAdminJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeAdmin(ctx, request.(RevokeAdminRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeAdmin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeAdminResponseObject); ok {
+		if err := validResponse.VisitRevokeAdminResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartAdminRevoke operation middleware
+func (sh *strictHandler) StartAdminRevoke(w http.ResponseWriter, r *http.Request, userId AdminTargetUserId, params StartAdminRevokeParams) {
+	var request StartAdminRevokeRequestObject
+
+	request.UserId = userId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartAdminRevoke(ctx, request.(StartAdminRevokeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartAdminRevoke")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartAdminRevokeResponseObject); ok {
+		if err := validResponse.VisitStartAdminRevokeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetAnnouncementCatalog operation middleware

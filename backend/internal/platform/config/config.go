@@ -210,28 +210,6 @@ func LoadMigration(ctx context.Context, lookup Lookup) (Migration, error) {
 	return Migration{Env: env, Admin: admin, App: app}, nil
 }
 
-// LoadDatabase は、アプリの利用者でデータベースにつなぐ設定だけを読む。本番では秘密の値 keirekipro/rds-app から、
-// dev と test では環境変数から読む。足りない値と読めない秘密の値は、値を書かずに、名前だけでエラーにする。
-func LoadDatabase(ctx context.Context, lookup Lookup) (Env, database.Options, error) {
-	env, err := loadEnv(lookup)
-	if err != nil {
-		return "", database.Options{}, err
-	}
-	var db database.Options
-	if env != EnvProd {
-		db, err = loadDevDatabase(lookup)
-	} else {
-		var secrets secretReader
-		if secrets, err = newSecretReader(ctx, awsOptions(lookup, env)); err == nil {
-			db, err = loadProdDatabase(ctx, secrets)
-		}
-	}
-	if err != nil {
-		return "", database.Options{}, err
-	}
-	return env, db, nil
-}
-
 func awsOptions(lookup Lookup, env Env) awsclient.Options {
 	return awsclient.Options{Region: region, Endpoint: getenv(lookup, "KEIREKIPRO_AWS_ENDPOINT", defaultAWSEndpoint(env))}
 }

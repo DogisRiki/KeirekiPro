@@ -1,4 +1,5 @@
 import CampaignIcon from "@mui/icons-material/Campaign";
+import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import { Box, Paper, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
@@ -19,9 +20,6 @@ interface AdminMenuGroup {
     actions: AdminMenuAction[];
 }
 
-/**
- * 配信のほかの管理の機能を足すときは、この一覧に枠を1つ足す
- */
 const adminMenuGroups: AdminMenuGroup[] = [
     {
         title: "メール・お知らせ配信",
@@ -31,6 +29,16 @@ const adminMenuGroups: AdminMenuGroup[] = [
             { label: "新規配信", path: paths.admin.announcementNew, variant: "contained" },
             { label: "メール・お知らせ配信履歴", path: paths.admin.announcements, variant: "outlined" },
             { label: "メール・お知らせテンプレート", path: paths.admin.templates, variant: "outlined" },
+        ],
+    },
+    {
+        title: "管理者",
+        description: "管理者権限の付与・解除と、変更履歴の確認を行います。",
+        icon: <ManageAccountsIcon />,
+        actions: [
+            { label: "管理者を追加", path: paths.admin.adminNew, variant: "contained" },
+            { label: "管理者一覧", path: paths.admin.admins, variant: "outlined" },
+            { label: "権限変更履歴", path: paths.admin.roleChanges, variant: "outlined" },
         ],
     },
 ];

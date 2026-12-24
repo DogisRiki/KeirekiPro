@@ -33,6 +33,9 @@ vi.mock("@/components/errors", async (importOriginal) => {
     };
 });
 
+// 役割の取り直しは AdminGuard のテストで確かめる
+vi.mock("@/hooks/useRefreshRoles", () => ({ useRefreshRoles: vi.fn() }));
+
 vi.mock("@/pages/AdminHome", async () => ({
     AdminHome: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminHome"),
 }));
@@ -65,6 +68,15 @@ vi.mock("@/pages/AdminAnnouncementList", async () => ({
 }));
 vi.mock("@/pages/AdminAnnouncementNew", async () => ({
     AdminAnnouncementNew: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminAnnouncementNew"),
+}));
+vi.mock("@/pages/AdminList", async () => ({
+    AdminList: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminList"),
+}));
+vi.mock("@/pages/AdminNew", async () => ({
+    AdminNew: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminNew"),
+}));
+vi.mock("@/pages/AdminRoleChangeList", async () => ({
+    AdminRoleChangeList: (await import("@/routes/__tests__/routeStubs")).createStubPage("AdminRoleChangeList"),
 }));
 vi.mock("@/pages/Backup", async () => ({
     Backup: (await import("@/routes/__tests__/routeStubs")).createStubPage("Backup"),
@@ -311,6 +323,12 @@ describe("routes", () => {
         ["/admin/templates/new", ["USER"], "NotFound"],
         ["/admin/templates/tpl-1", ["ADMIN", "USER"], "AdminTemplateEdit"],
         ["/admin/templates/tpl-1", ["USER"], "NotFound"],
+        ["/admin/admins", ["ADMIN", "USER"], "AdminList"],
+        ["/admin/admins", ["USER"], "NotFound"],
+        ["/admin/admins/new", ["ADMIN", "USER"], "AdminNew"],
+        ["/admin/admins/new", ["USER"], "NotFound"],
+        ["/admin/role-changes", ["ADMIN", "USER"], "AdminRoleChangeList"],
+        ["/admin/role-changes", ["USER"], "NotFound"],
     ] as const)("%s を役割 %j の利用者が開くと %s を出す", async (path, roles, page) => {
         useUserAuthStore.getState().setLogin({
             id: "user-1",

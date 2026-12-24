@@ -27,9 +27,6 @@ func TestValidateOnly_FlywayWrittenHistory(t *testing.T) {
 	}
 }
 
-// 空のデータベースに、backend のモジュールに埋め込んだファイルを Apply で適用し、ValidateOnly で同じ履歴を確かめられることを確かめる。
-// 続けて、V10 を足したファイルで Apply を動かし、履歴の続きとして V10 だけを適用することを確かめる。
-// Flyway が書いた V1〜V7 の履歴の続きとしては、V8 から V10 までを適用することを確かめる。
 func TestApply_EmptyDBThenValidate(t *testing.T) {
 	pool := newDatabase(t)
 
@@ -48,19 +45,19 @@ func TestApply_EmptyDBThenValidate(t *testing.T) {
 		t.Errorf("ValidateOnly の結果 = %+v, want Validated %v だけ", validated, allVersions)
 	}
 
-	withV10 := withNextMigration(t)
-	t.Run("Go 版が書いた履歴の続きとして V10 を適用する", func(t *testing.T) {
-		assertAppliesNext(t, pool, withV10, allVersions, []string{"10"})
+	withV11 := withNextMigration(t)
+	t.Run("Go 版が書いた履歴の続きとして V11 を適用する", func(t *testing.T) {
+		assertAppliesNext(t, pool, withV11, allVersions, []string{"11"})
 	})
-	t.Run("Flyway が書いた履歴の続きとして V8 から V10 までを適用する", func(t *testing.T) {
-		assertAppliesNext(t, flywayMigratedToV7(t), withV10, allVersions[:7], []string{"8", "9", "10"})
+	t.Run("Flyway が書いた履歴の続きとして V8 から V11 までを適用する", func(t *testing.T) {
+		assertAppliesNext(t, flywayMigratedToV7(t), withV11, allVersions[:7], []string{"8", "9", "10", "11"})
 	})
 }
 
 func withNextMigration(t *testing.T) fs.FS {
 	t.Helper()
 	files := copyMigrations(t, func(string) bool { return true })
-	files["V10__create_next_table.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE next_table (id INT PRIMARY KEY);\n")}
+	files["V11__create_next_table.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE next_table (id INT PRIMARY KEY);\n")}
 	return files
 }
 
@@ -106,7 +103,6 @@ func copyMigrations(t *testing.T, keep func(name string) bool) fstest.MapFS {
 	return files
 }
 
-// applied の最後は、withNextMigration が足した V10 である。
 func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated, applied []string) {
 	t.Helper()
 	result, err := Run(t.Context(), pool, files, Apply)
@@ -117,7 +113,7 @@ func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated,
 		t.Errorf("Apply の結果 = %+v, want Validated %v と Applied %v", result, validated, applied)
 	}
 	if !tableExists(t, pool, "next_table") {
-		t.Error("V10 の表 next_table がありません")
+		t.Error("V11 の表 next_table がありません")
 	}
 	rows := readHistoryRows(t, pool)
 	if want := len(validated) + len(applied); len(rows) != want {
@@ -129,8 +125,8 @@ func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated,
 			t.Errorf("%d行目の履歴 = %q, want %d番目の成功した V%s の行", rank, line, rank, version)
 		}
 	}
-	if last := rows[len(rows)-1]; !strings.Contains(last, "|create next table|SQL|V10__create_next_table.sql|") {
-		t.Errorf("最後の履歴 = %q, want V10 の行", last)
+	if last := rows[len(rows)-1]; !strings.Contains(last, "|create next table|SQL|V11__create_next_table.sql|") {
+		t.Errorf("最後の履歴 = %q, want V11 の行", last)
 	}
 	again, err := Run(t.Context(), pool, files, ValidateOnly)
 	if want := append(slices.Clone(validated), applied...); err != nil || !slices.Equal(again.Validated, want) || len(again.Pending) != 0 {

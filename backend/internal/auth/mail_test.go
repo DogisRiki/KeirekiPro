@@ -18,8 +18,8 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/config"
 )
 
-// testdata/mail の正解のファイルは、メールの種類ごとの正解である。account-exists と email-not-settable と passkey- で始まる
-// 3種類は、決めた文を書いて作り、ほかの4種類は、開発環境で LocalStack の SES が受けたメールを書き写して作った。
+// testdata/mail の正解のファイルは、メールの種類ごとの正解である。account-exists と email-not-settable と admin- と passkey- で始まる
+// 5種類は、決めた文を書いて作り、ほかの4種類は、開発環境で LocalStack の SES が受けたメールを書き写して作った。
 // ただし、email-verification と password-reset のサービスの名前は、受けたメールと違う「KeirekiPro」にしてあり、
 // email-verification のリンクの値は「test-token」に替えてある。
 // <種類>.json が送り主と宛先と件名と本文の正解で、<種類>.values.json がそのメールに差し込む値で、
@@ -37,6 +37,16 @@ func (f *fakeSES) SendEmail(_ context.Context, in *ses.SendEmailInput, _ ...func
 		return nil, f.err
 	}
 	return &ses.SendEmailOutput{}, nil
+}
+
+type contextSES struct {
+	*fakeSES
+	err *error
+}
+
+func (c contextSES) SendEmail(ctx context.Context, in *ses.SendEmailInput, opts ...func(*ses.Options)) (*ses.SendEmailOutput, error) {
+	*c.err = ctx.Err()
+	return c.fakeSES.SendEmail(ctx, in, opts...)
 }
 
 func readMailJSON(t *testing.T, name string, v any) {
@@ -78,6 +88,12 @@ func TestMail_Kinds(t *testing.T) {
 		build func(v map[string]string) mail
 	}{
 		{"account-exists", func(map[string]string) mail { return accountExistsMail(app) }},
+		{"admin-granted", func(v map[string]string) mail {
+			return adminGrantedMail(app, v["username"], time.Date(2026, 12, 24, 11, 5, 0, 0, time.UTC))
+		}},
+		{"admin-revoked", func(v map[string]string) mail {
+			return adminRevokedMail(app, v["username"], time.Date(2026, 12, 24, 11, 20, 0, 0, time.UTC))
+		}},
 		{"email-not-settable", func(map[string]string) mail { return emailNotSettableMail(app) }},
 		{"email-verification", func(v map[string]string) mail {
 			return emailVerificationMail(app, v["verificationLink"], v["linkLifetime"])

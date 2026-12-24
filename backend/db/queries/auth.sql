@@ -140,8 +140,11 @@ INSERT INTO user_auth_providers (
     $1, $2, $3, $4, $5, $6
 );
 
--- name: DeleteUserRoles :exec
-DELETE FROM user_roles WHERE user_id = $1;
+-- 役割を付けた日時を変えないように、残す役割の行には触れない。
+-- name: DeleteUserRolesExcept :exec
+DELETE FROM user_roles
+WHERE user_id = sqlc.arg(user_id)::uuid
+    AND role_id NOT IN (SELECT id FROM roles WHERE name = ANY(sqlc.arg(role_names)::text[]));
 
 -- ロールの名前からロールの id を引いて付ける。名前の無いロールは付けない。
 -- name: InsertUserRole :exec

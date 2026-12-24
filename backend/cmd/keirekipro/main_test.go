@@ -434,7 +434,7 @@ func TestMigrate_ExitsWithCode1OnMigrateError(t *testing.T) {
 		if code := h.runOnce(t, "migrate"); code != 0 {
 			t.Errorf("終了コード = %d, want 0", code)
 		}
-		assertMigrationLog(t, h, 9, 0)
+		assertMigrationLog(t, h, 10, 0)
 	})
 }
 
@@ -462,7 +462,7 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	if code := h.runOnce(t, "migrate"); code != 0 {
 		t.Fatalf("終了コード = %d, want 0: %s", code, h.logs.String())
 	}
-	assertMigrationLog(t, h, 0, 9)
+	assertMigrationLog(t, h, 0, 10)
 	if h.listen.Load() {
 		t.Error("migrate の動きが、受け口を開きました")
 	}
@@ -475,7 +475,7 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("履歴を読めません: %v", err)
 	}
-	if want := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}; !slices.Equal(versions, want) {
+	if want := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}; !slices.Equal(versions, want) {
 		t.Errorf("履歴の版 = %v, want %v", versions, want)
 	}
 
@@ -575,6 +575,13 @@ func insertUser(t *testing.T, pool *pgxpool.Pool, email string, passkey bool) st
 	return id
 }
 
+func verifyEmail(t *testing.T, pool *pgxpool.Pool, id string) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET email_verified_at = now() WHERE id = $1::uuid`, id); err != nil {
+		t.Fatalf("メールアドレスを確認済みにできません: %v", err)
+	}
+}
+
 func userRoles(t *testing.T, pool *pgxpool.Pool, id string) []string {
 	t.Helper()
 	rows, err := pool.Query(t.Context(),
@@ -589,8 +596,8 @@ func userRoles(t *testing.T, pool *pgxpool.Pool, id string) []string {
 	return names
 }
 
-// 入口の grant-admin の動きが、アプリの利用者でつなぎ、利用者に ADMIN を付け、受け口を開かずに0で終わることを確かめる。
-// もう一度動かしても、二重に付けずに0で終わり、どちらのログにもメールアドレスを書かないことも確かめる。
+// 入口の grant-admin の動きが、アプリの利用者でつなぎ、利用者に ADMIN を付け、本人にメールで知らせ、受け口を開かずに0で終わることを
+// 確かめる。もう一度動かしても、二重に付けず、メールを送らずに0で終わり、どちらのログにもメールアドレスを書かないことも確かめる。
 func TestGrantAdmin_GrantsAdminRole(t *testing.T) {
 	const email = "first-admin@example.com"
 	name := newDatabase(t)
@@ -599,15 +606,19 @@ func TestGrantAdmin_GrantsAdminRole(t *testing.T) {
 	delete(env, "DB_ADMIN_PASSWORD")
 	pool := connect(t, name)
 	id := insertUser(t, pool, email, true)
+	verifyEmail(t, pool, id)
+	endpoint, sent := fakeSES(t)
 
 	for i, wantGranted := range []bool{true, false} {
 		h := newHarness(t, env)
+		h.useSES(endpoint)
 		if code := h.runOnce(t, "grant-admin", email); code != 0 {
 			t.Fatalf("%d回目の終了コード = %d, want 0: %s", i+1, code, h.logs.String())
 		}
 		record := h.logs.find(t, "admin_granted")
-		if field(record, "user.id") != id || field(record, "granted") != wantGranted || field(record, "service.environment") != "test" {
-			t.Errorf("%d回目のログ = %v, want 利用者 %s と granted=%v", i+1, record, id, wantGranted)
+		if field(record, "user.id") != id || field(record, "granted") != wantGranted || field(record, "mail_sent") != wantGranted ||
+			field(record, "service.environment") != "test" {
+			t.Errorf("%d回目のログ = %v, want 利用者 %s と granted と mail_sent が %v", i+1, record, id, wantGranted)
 		}
 		if strings.Contains(h.logs.String(), email) {
 			t.Errorf("%d回目に、メールアドレスをログに書きました: %s", i+1, h.logs.String())
@@ -617,6 +628,9 @@ func TestGrantAdmin_GrantsAdminRole(t *testing.T) {
 		}
 		if roles, want := userRoles(t, pool, id), []string{"ADMIN", "USER"}; !slices.Equal(roles, want) {
 			t.Errorf("%d回目のあとの役割 = %v, want %v", i+1, roles, want)
+		}
+		if got, want := mailSubjects(sent(), email), []string{"【KeirekiPro】管理者権限付与のお知らせ"}; !slices.Equal(got, want) {
+			t.Errorf("%d回目のあとのメールの件名 = %q, want 1回目に送った %q", i+1, got, want)
 		}
 	}
 }
@@ -629,25 +643,34 @@ func TestGrantAdmin_LogsFailureReason(t *testing.T) {
 	pool := connect(t, name)
 	registeredID := insertUser(t, pool, registered, true)
 	noPasskeyID := insertUser(t, pool, noPasskey, false)
+	broken := errors.New("壊れた部品")
 
 	tests := []struct {
 		name   string
 		email  string
-		change func(t *testing.T, env map[string]string)
+		change func(t *testing.T, env map[string]string, d *deps)
 		reason string
 	}{
-		{"環境の名前が誤り", registered, func(_ *testing.T, env map[string]string) { env["KEIREKIPRO_ENV"] = "staging" }, "設定を読めません"},
-		{"データベースにつなげない", registered, func(t *testing.T, env map[string]string) {
+		{"環境の名前が誤り", registered, func(_ *testing.T, env map[string]string, _ *deps) { env["KEIREKIPRO_ENV"] = "staging" }, "設定を読めません"},
+		{"データベースにつなげない", registered, func(t *testing.T, env map[string]string, _ *deps) {
 			env["DB_HOST"], env["DB_PORT"] = "127.0.0.1", closedPort(t)
 		}, "データベースにつなげません"},
-		{"登録されていない", "missing@example.com", func(*testing.T, map[string]string) {}, "管理者の役割を付けられません: " + auth.ErrGrantAdminUserNotFound.Error()},
-		{"パスキーが無い", noPasskey, func(*testing.T, map[string]string) {}, "管理者の役割を付けられません: " + auth.ErrGrantAdminNeedsPasskey.Error()},
+		{"AWS のクライアントを作れない", registered, func(_ *testing.T, _ map[string]string, d *deps) {
+			d.newAWS = func(context.Context, awsclient.Options) (awsclient.Clients, error) {
+				return awsclient.Clients{}, broken
+			}
+		}, "AWS のクライアントを作れません: 壊れた部品"},
+		{"メールのひな形のファイルを読めない", registered, func(_ *testing.T, _ map[string]string, d *deps) {
+			d.mailTemplates = func() (fs.FS, error) { return nil, broken }
+		}, "メールのひな形のファイルを読めません: 壊れた部品"},
+		{"登録されていない", "missing@example.com", func(*testing.T, map[string]string, *deps) {}, "管理者の役割を付けられません: " + auth.ErrGrantAdminUserNotFound.Error()},
+		{"パスキーが無い", noPasskey, func(*testing.T, map[string]string, *deps) {}, "管理者の役割を付けられません: " + auth.ErrGrantAdminNeedsPasskey.Error()},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env := testEnv(t, name)
-			tt.change(t, env)
 			h := newHarness(t, env)
+			tt.change(t, env, &h.deps)
 			assertFailed(t, h, h.runOnce(t, "grant-admin", tt.email), "grant_admin_failed", tt.reason)
 			if strings.Contains(h.logs.String(), tt.email) {
 				t.Errorf("メールアドレスをログに書きました: %s", h.logs.String())
@@ -661,6 +684,13 @@ func TestGrantAdmin_LogsFailureReason(t *testing.T) {
 		if roles := userRoles(t, pool, id); !slices.Equal(roles, want) {
 			t.Errorf("失敗したあとの役割 = %v, want %v", roles, want)
 		}
+	}
+}
+
+func (h *harness) useSES(endpoint string) {
+	h.deps.newAWS = func(ctx context.Context, opts awsclient.Options) (awsclient.Clients, error) {
+		opts.Endpoint = endpoint
+		return awsclient.New(ctx, opts)
 	}
 }
 
@@ -686,7 +716,51 @@ func fakeSES(t *testing.T) (string, func() []url.Values) {
 	}
 }
 
-// 入口の revoke-admin の動きが、管理者の役割とパスキーを外し、消したパスキーを本人にメールで知らせ、受け口を開かずに
+func mailSubjects(mails []url.Values, email string) []string {
+	subjects := []string{}
+	for _, m := range mails {
+		if m.Get("Destination.ToAddresses.member.1") == email {
+			subjects = append(subjects, m.Get("Message.Subject.Data"))
+		}
+	}
+	return subjects
+}
+
+// メールを送れなくても、付与と解除が0で終わり、送れなかったことをログに書くことを確かめる。
+func TestAdminCommands_MailFailure(t *testing.T) {
+	const email = "no-mail@example.com"
+	name := newDatabase(t)
+	env := testEnv(t, name)
+	pool := connect(t, name)
+	id := insertUser(t, pool, email, true)
+	verifyEmail(t, pool, id)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadRequest) }))
+	t.Cleanup(server.Close)
+	for _, tt := range []struct {
+		command, event string
+		roles          []string
+	}{
+		{"grant-admin", "admin_granted", []string{"ADMIN", "USER"}},
+		{"revoke-admin", "admin_revoked", []string{"USER"}},
+	} {
+		h := newHarness(t, env)
+		h.useSES(server.URL)
+		if code := h.runOnce(t, tt.command, email); code != 0 {
+			t.Fatalf("%s の終了コード = %d, want 0: %s", tt.command, code, h.logs.String())
+		}
+		if record := h.logs.find(t, tt.event); field(record, "mail_sent") != false {
+			t.Errorf("%s のログ = %v, want mail_sent が false", tt.command, record)
+		}
+		if record := h.logs.find(t, "admin_mail_failed"); field(record, "user.id") != id || strings.Contains(h.logs.String(), email) {
+			t.Errorf("%s のログ = %s, want 送れなかった利用者の ID を書き、メールアドレスを書かない", tt.command, h.logs.String())
+		}
+		if roles := userRoles(t, pool, id); !slices.Equal(roles, tt.roles) {
+			t.Errorf("%s のあとの役割 = %v, want %v", tt.command, roles, tt.roles)
+		}
+	}
+}
+
+// 入口の revoke-admin の動きが、管理者の役割とパスキーを外し、解除と、消したパスキーを、本人にメールで知らせ、受け口を開かずに
 // 0で終わることを確かめる。もう一度動かしても、メールを送らずに0で終わり、どちらのログにもメールアドレスを書かないことも確かめる。
 func TestRevokeAdmin_RemovesAdminRoleAndPasskeys(t *testing.T) {
 	const email = "lost-admin@example.com"
@@ -699,23 +773,18 @@ func TestRevokeAdmin_RemovesAdminRoleAndPasskeys(t *testing.T) {
 	if code := newHarness(t, env).runOnce(t, "grant-admin", email); code != 0 {
 		t.Fatalf("管理者の役割を付ける終了コード = %d, want 0", code)
 	}
-	if _, err := pool.Exec(t.Context(), `UPDATE users SET email_verified_at = now() WHERE id = $1::uuid`, id); err != nil {
-		t.Fatalf("メールアドレスを確認済みにできません: %v", err)
-	}
+	verifyEmail(t, pool, id)
 	endpoint, sent := fakeSES(t)
 
 	for i, wantRevoked := range []bool{true, false} {
 		h := newHarness(t, env)
-		h.deps.newAWS = func(ctx context.Context, opts awsclient.Options) (awsclient.Clients, error) {
-			opts.Endpoint = endpoint
-			return awsclient.New(ctx, opts)
-		}
+		h.useSES(endpoint)
 		if code := h.runOnce(t, "revoke-admin", email); code != 0 {
 			t.Fatalf("%d回目の終了コード = %d, want 0: %s", i+1, code, h.logs.String())
 		}
 		record := h.logs.find(t, "admin_revoked")
-		if field(record, "user.id") != id || field(record, "revoked") != wantRevoked {
-			t.Errorf("%d回目のログ = %v, want 利用者 %s と revoked=%v", i+1, record, id, wantRevoked)
+		if field(record, "user.id") != id || field(record, "revoked") != wantRevoked || field(record, "mail_sent") != wantRevoked {
+			t.Errorf("%d回目のログ = %v, want 利用者 %s と revoked と mail_sent が %v", i+1, record, id, wantRevoked)
 		}
 		if strings.Contains(h.logs.String(), email) {
 			t.Errorf("%d回目に、メールアドレスをログに書きました: %s", i+1, h.logs.String())
@@ -734,11 +803,9 @@ func TestRevokeAdmin_RemovesAdminRoleAndPasskeys(t *testing.T) {
 			t.Errorf("%d回目のあとのパスキーの数 = %d, want 0", i+1, passkeys)
 		}
 		mails := sent()
-		if len(mails) != 1 {
-			t.Fatalf("%d回目のあとのメールの送り出し = %d 回, want 1回目に送った1回", i+1, len(mails))
-		}
-		if to, subject := mails[0].Get("Destination.ToAddresses.member.1"), mails[0].Get("Message.Subject.Data"); to != email || !strings.Contains(subject, "パスキー削除") {
-			t.Errorf("メール = 宛先 %q 件名 %q, want %s 宛てのパスキー削除のお知らせ", to, subject, email)
+		want := []string{"【KeirekiPro】管理者権限解除のお知らせ", "【KeirekiPro】パスキー削除のお知らせ"}
+		if got := mailSubjects(mails, email); !slices.Equal(got, want) {
+			t.Fatalf("%d回目のあとのメールの件名 = %q, want 1回目に送った %q", i+1, got, want)
 		}
 		if from := mails[0].Get("Source"); from != "no-reply@keirekipro.click" {
 			t.Errorf("メールの送り主 = %q, want no-reply@keirekipro.click", from)
