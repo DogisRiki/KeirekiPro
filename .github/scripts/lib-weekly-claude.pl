@@ -196,7 +196,7 @@ sub write_comment {
     return $id;
 }
 
-# このリポジトリのブランチ $branch から作った PR。無ければ undef を返す
+# フォークには、だれでも同じ名前のブランチを作れるので、フォークの PR を除く
 sub branch_pr {
     my ($branch) = @_;
     my ($pr) = grep { !$_->{isCrossRepository} }
@@ -204,7 +204,7 @@ sub branch_pr {
     return $pr;
 }
 
-# index の中身を HEAD の次のコミットにし、$branch に送って、PR を作る。PR の番号を返す
+# 呼ぶ前に、PR に入れる変更を index に入れておく
 sub open_index_pr {
     my ($bot, $branch, $title, $message, $body, @options) = @_;
     my $text = body_file("$title\n\n$message");

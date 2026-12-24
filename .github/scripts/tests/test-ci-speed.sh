@@ -48,7 +48,6 @@ new_case() {
     printf '[]' | tee "$GH/runs" "$GH/issues" "$GH/comments" "$GH/prs" "$GH/reviews" >"$GH/closed"
     : >"$GH/log"
     fake_gh >"$WORK/$RAN/bin/gh"
-    # 静的な検査の代わり。写しの .github/ に LINT_ERROR があれば落ちる
     printf '#!/bin/bash\nif grep -rn LINT_ERROR .github; then exit 1; fi\ncat >/dev/null\n' >"$WORK/$RAN/bin/docker"
     chmod +x "$WORK/$RAN/bin/gh" "$WORK/$RAN/bin/docker"
     PATH="$WORK/$RAN/bin:$ORIG_PATH"
@@ -65,7 +64,6 @@ new_case() {
 }
 commit_main() { g add -A && GIT_COMMITTER_DATE="$1" GIT_AUTHOR_DATE="$1" g commit -q -m "$2" && git update-ref refs/remotes/origin/main HEAD; }
 
-# GitHub の応答の形のデータを置いた GH/ のファイルから答える
 fake_gh() {
     cat <<'EOF'
 #!/usr/bin/env node
@@ -483,7 +481,7 @@ if want '判定できる検査が無い回'; then
     expect_eq '失敗で終わる' "$([ "$RC" != 0 ] && echo NG) $OUT" 'NG '
 fi
 
-# 2つの検査を渡した週の始まり。写しを作る。時間を読むのは最初の1回だけにし、あとの場合はその結果を写す
+# 2つの検査を渡した週の始まり
 two_checks() {
     if [ ! -d "$WORK/two" ]; then
         ran a.yaml pull_request t1 '10x40 500x5'
@@ -498,7 +496,6 @@ two_checks() {
     git clone -q "$REPO" "$T"
     cp -r "$W" "$T/"
 }
-# 使い方: result <fixed の JSON> <skipped の JSON>
 result() { printf '{"fixed":%s,"skipped":%s}' "$1" "$2" >"$T/ci-speed-work/result.json"; }
 FIX='{"id":1,"also":[],"cause":"原因","change":"直し方","read":[]}'
 FIX2='{"id":2,"also":[],"cause":"@someone のため。Closes #12 --> x","change":"直し方","read":[]}'
@@ -658,7 +655,6 @@ if want '必須の検査の確かめが合格していない週の PR'; then
     has '承認が要る理由' '- わざと間違えた PR を必須の検査が止めたことを、確かめられていません' "$(js 'd[0].body' <"$GH/prs")"
 fi
 
-# 使い方: refused <理由の文>
 refused() {
     expect_eq 'PR を作らずに終える' "$RC $(prs) $(record d.done)" '0 0 true'
     has '理由を記録する' "$1" "$(comment)"
@@ -731,7 +727,6 @@ if want '引数の誤り'; then
     expect_eq '足りない引数' "$RC" 64
 fi
 
-# 本物のワークフローの on の書き方をすべて読めること
 if want '本物のワークフローのきっかけ'; then
     cp "$ROOT"/.github/workflows/*.yaml .github/workflows/
     ran guardrails.yaml pull_request escape-hatch '10x45'

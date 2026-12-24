@@ -125,7 +125,7 @@ sub grown {
     return defined $now && defined $then && $now >= $then * RATIO && $now - $then >= LONGER;
 }
 
-# 長い文の真ん中を捨てる。ログでは、始めの準備と終わりの結果に、遅い理由の手がかりが多い
+# ログでは、始めの準備と終わりの結果に、遅い理由の手がかりが多い
 sub shorten {
     my ($bytes, $max) = @_;
     return $bytes if length $bytes <= $max;
@@ -273,7 +273,6 @@ sub pull {
     return gh_json('api', "repos/{owner}/{repo}/pulls/$n", '--jq', '{number, title, body, state, merged_at, sha: .head.sha}');
 }
 
-# 所有者が承認すれば通る失敗かどうか
 sub waits_for_approval {
     my ($r, $check) = @_;
     return 1 if $APPROVAL_CHECKS{ $check->{name} };
@@ -285,7 +284,7 @@ sub waits_for_approval {
     return @steps == 1 && $steps[0] eq 'Run escape hatch check';
 }
 
-# 前の週までに作った PR のうち、検査が落ちているものを閉じる。所有者の承認を待っているだけの PR は閉じない
+# 引数には、前の週までの記録を渡す
 sub close_broken {
     my @closed;
     for my $r (@_) {
@@ -472,7 +471,7 @@ sub speedups {
     return \@found;
 }
 
-# ジョブが呼ぶスクリプト。$name は、組に分けたジョブの番号を外した名前
+# $name は、組に分けたジョブの番号を外した名前
 sub job_scripts {
     my ($file, $name) = @_;
     my ($jobs) = decode('UTF-8', read_file(".github/workflows/$file")) =~ /^jobs:[ \t]*\n(.*?)(?=^[^\s#]|\z)/ms or return;
@@ -525,7 +524,6 @@ sub text_of { return defined $_[0] && !ref $_[0] && $_[0] =~ /\S/ ? $_[0] : unde
 
 sub is_id { my ($checks, $id) = @_; return defined $id && !ref $id && $checks->{$id} }
 
-# Claude の書いた result.json の誤り
 sub result_problems {
     my ($checks, $result, $changed) = @_;
     return 'result.json が無いか、JSON として読めないか、fixed と skipped が無い' unless exists $result->{fixed} && ref $result->{skipped} eq 'ARRAY';
@@ -571,7 +569,7 @@ sub forbidden {
     } @_;
 }
 
-# CI の必須の検査 escape-hatch と shellcheck と script-tests が動かすものと同じ検査。道具の版は、CI が使う版を読む
+# CI の必須の検査 escape-hatch と shellcheck と script-tests が動かすものと同じ検査
 sub static_checks {
     my ($main, $dir) = @_;
     my $yaml = decode('UTF-8', read_file('.github/workflows/guardrails.yaml'));
@@ -658,7 +656,6 @@ sub cmd_check {
     print 'problems=' . (@bad ? 'true' : 'false') . "\nchanged=" . (@changes ? 'true' : 'false') . "\n";
 }
 
-# 審査役が PR を出してはいけないと判定した理由。出してよければ undef を返す
 sub rejected {
     my $v = read_json(work_file('review.json'));
     die "review.json の形が違う\n" if !defined text_of($v->{reason}) || grep { !JSON::PP::is_bool($v->{$_}) } qw(reduced one_cause);

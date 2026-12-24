@@ -1,6 +1,6 @@
 name: Audit Weekly
 
-# 週次監査: 定期監査のうち、機械判定できる9項目を自動で判定する。
+# 週次監査: 定期監査のうち、機械判定できる項目を自動で判定する。
 #
 #   scan-freshness   定期スキャン(container-scan-scheduled.yaml)の直近成功が
 #                    2日未満かを確認する。毎日の実行が1回欠けたら
