@@ -7,11 +7,14 @@
 # 偽物の curl は、Google と GitHub が実際に返した答えのうち、見分けに使う部分を返す。
 #   FAKE_GOOGLE FAKE_GOOGLE_PAGE FAKE_GITHUB  それぞれの答え。down なら通信の失敗にする
 #   FAKE_LOADED  localstack が持つ値のファイル。無ければ localstack につながらないことにする
+#   FAKE_SQL  管理者を作るときに db に渡した SQL を書くファイル
+#   FAKE_SQL_ERROR  管理者を作るときのデータベースのエラー。空なら成功にする
 # =====================================================================
 set -u
 
 CHECK="$(cd "$(dirname "$0")/.." && pwd)/check-oidc.sh"
 START_DEV="$(cd "$(dirname "$0")/../../../.." && pwd)/start-dev.sh"
+ADMIN_SQL="$(dirname "$START_DEV")/docker/db/dev-admin.sql"
 WORK=$(mktemp -d)
 WORK=$(cd "$WORK" && { pwd -W 2>/dev/null || pwd; })
 trap 'rm -rf "$WORK"' EXIT
@@ -43,6 +46,12 @@ case "$*" in
     "compose ps "*) echo id; exit 0 ;;
     *healthz*) [ -n "${FAKE_BACKEND_DOWN:-}" ] && echo 000 || echo 200; exit 0 ;;
     *" frontend node "*) echo open; exit 0 ;;
+    "compose exec -T db psql "*)
+        cat >"$FAKE_SQL"
+        [ -z "${FAKE_SQL_ERROR:-}" ] && exit 0
+        printf "%s\n" "$FAKE_SQL_ERROR" >&2
+        exit 3
+        ;;
     compose*) exit 0 ;;
 esac
 [ -f "$FAKE_LOADED" ] || exit 1
@@ -52,7 +61,7 @@ chmod +x "$WORK/bin/curl" "$WORK/bin/docker"
 # PATH は : 区切りなので、C: を含まない形のパスで先頭に置く
 PATH="$(cd "$WORK/bin" && pwd):$PATH"
 export PATH
-export FAKE_ARGS="$WORK/args" FAKE_STDIN="$WORK/stdin" FAKE_LOADED="$WORK/loaded" FAKE_PS_SEEN="$WORK/ps-seen"
+export FAKE_ARGS="$WORK/args" FAKE_STDIN="$WORK/stdin" FAKE_LOADED="$WORK/loaded" FAKE_PS_SEEN="$WORK/ps-seen" FAKE_SQL="$WORK/sql"
 
 GOOGLE_OK='{"error": "invalid_grant", "error_description": "Malformed auth code."}'
 PAGE_OK='https://accounts.google.com/v3/signin/identifier?x=1'
@@ -64,8 +73,8 @@ reset_state() {
     export FAKE_GOOGLE=$GOOGLE_OK FAKE_GOOGLE_PAGE=$PAGE_OK FAKE_GITHUB=$GITHUB_OK
     : >"$FAKE_ARGS"
     : >"$FAKE_STDIN"
-    rm -f "$FAKE_PS_SEEN"
-    unset FAKE_BACKEND_DOWN
+    rm -f "$FAKE_PS_SEEN" "$FAKE_SQL"
+    unset FAKE_BACKEND_DOWN FAKE_SQL_ERROR
     printf '%s\n' GOOGLE_CLIENT_ID=g-id GOOGLE_CLIENT_SECRET=g-secret GITHUB_CLIENT_ID=h-id GITHUB_CLIENT_SECRET=h-secret >"$ENV_FILE"
     printf '%s\n' g-id g-secret h-id h-secret >"$FAKE_LOADED"
 }
@@ -101,8 +110,7 @@ run_test() {
 t_all_correct() {
     check
     expect_rc 0
-    reject_out 誤り
-    reject_out 確かめられなかった
+    [ -z "$OUT" ] || die "登録が正しいのに文を出した: $OUT"
 }
 
 t_google_secret() {
@@ -233,9 +241,10 @@ t_env_comment() {
 
 # start-dev.sh は自分のあるフォルダを最上位とみなすので、写しを一時のフォルダで動かす
 start_dev() {
-    mkdir -p "$WORK/.claude/scripts/parallel"
+    mkdir -p "$WORK/.claude/scripts/parallel" "$WORK/docker/db"
     cp "$CHECK" "$WORK/.claude/scripts/parallel/"
     cp "$START_DEV" "$WORK/"
+    cp "$ADMIN_SQL" "$WORK/docker/db/"
     OUT=$(bash "$WORK/start-dev.sh" 2>&1)
     RC=$?
 }
@@ -243,7 +252,7 @@ start_dev() {
 t_start_dev() {
     start_dev
     expect_rc 0
-    expect_out "ログインの登録は正しい"
+    reject_out "[oidc]"
     export FAKE_GOOGLE='{"error": "invalid_client"}' FAKE_GOOGLE_PAGE=redirect_uri_mismatch
     start_dev
     expect_rc 0
@@ -261,7 +270,21 @@ t_start_dev_empty() {
     expect_out "直す場所: $ENV_FILE"
 }
 
-run_test "登録がすべて正しければ、誤りの文を出さずに終了コード0" t_all_correct
+t_start_dev_admin() {
+    start_dev
+    expect_rc 0
+    cmp -s "$ADMIN_SQL" "$FAKE_SQL" || die "管理者を作る SQL を db に渡していない"
+    expect_out "管理者のメールアドレス: admin@example.com"
+    expect_out "管理者の初めのパスワード: "
+    case "${OUT##*$'\n'}" in "[admin] "*) ;; *) die "管理者の行が最後に出ていない: $OUT" ;; esac
+    export FAKE_SQL_ERROR="ERROR: relation does not exist"
+    start_dev
+    expect_rc 0
+    expect_out "管理者を作れなかった: ERROR: relation does not exist"
+    reject_out "管理者の初めのパスワード"
+}
+
+run_test "登録がすべて正しければ、何も出さずに終了コード0" t_all_correct
 run_test "Google のシークレットの誤りと直す場所を出す" t_google_secret
 run_test "Google のクライアントIDの誤りを、シークレットの誤りと分けて出す" t_google_id
 run_test "Google に登録の無い戻り先の URL と登録する場所を出す" t_google_redirect
@@ -275,8 +298,9 @@ run_test "シークレットを画面にも curl の引数にも出さない" t_
 run_test "改行が CRLF の行、引用符、同じ名前の行、記号の入った値を読める" t_env_format
 run_test "引数が足りないかポートが数字でなければ終了コード64" t_usage
 run_test "注釈の付いた行を、compose と同じ値に読む" t_env_comment
-run_test "start-dev.sh は、ポート 8080 で確かめ、誤りがあっても起動を失敗にしない" t_start_dev
+run_test "start-dev.sh は、ポート 8080 で確かめ、登録が正しければ何も出さず、誤りがあっても起動を失敗にしない" t_start_dev
 run_test "start-dev.sh は、シークレットが空で backend を起動できないときも、直す場所を出す" t_start_dev_empty
+run_test "start-dev.sh は、管理者を作ってログインに使う値を最後に出し、作れなくても起動を失敗にしない" t_start_dev_admin
 
 echo
 echo "結果: 成功 $pass / 失敗 $fail"

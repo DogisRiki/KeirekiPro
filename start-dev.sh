@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # ローカル動作確認用。
 # 止まっているコンテナを起動し、backend / frontend を起動して、それぞれ応答を返すまで待機する。
-# 最後に、Google と GitHub のログインの登録が正しいかを確かめ、誤りがあれば直す場所を出す。
+# 起動したあと、Google と GitHub のログインの登録を確かめ、誤りがあれば直す場所を出す。登録が正しければ何も出さない。
 # backend を起動できなかったときも確かめる。
+# 最後に、管理者がいなければ作り、ログインに使うメールアドレスとパスワードを出す。
 # 起動: リポジトリの最上位のフォルダで、次のコマンドを打つ
 #   Windows 11 の PowerShell 7: bash start-dev.sh
 #   Mac のターミナル: bash start-dev.sh
@@ -137,6 +138,17 @@ check_oidc() {
     bash .claude/scripts/parallel/check-oidc.sh "$ROOT_DIR/docker/localstack/.env.local" 8080 || true
 }
 
+# 管理者を作れなくても、一般の利用者の画面は使えるので、起動は成功として終わる
+ensure_admin() {
+    local out
+    if out=$(docker compose exec -T db psql -U postgres -d keireki_pro -q -v ON_ERROR_STOP=1 <docker/db/dev-admin.sql 2>&1); then
+        echo "[admin] 管理者のメールアドレス: admin@example.com"
+        echo "[admin] 管理者の初めのパスワード: Passw0rd!"
+    else
+        echo "[admin] 管理者を作れなかった: $out"
+    fi
+}
+
 # backend は db・redis・localstack につながらないと起動できない。
 # api-docs は API の説明画面で、ほかのサービスにつながらずに起動する。
 # dind と terraform は開発サーバに使わないため起動しない
@@ -243,3 +255,4 @@ else
 fi
 
 check_oidc
+ensure_admin
