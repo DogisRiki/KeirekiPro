@@ -1,10 +1,11 @@
 #!/bin/bash
 # =====================================================================
-# PreToolUse(Bash) hook: ラベルが足りない Issue の起票を止める
+# PreToolUse(Bash と PowerShell) hook: ラベルが足りないか、本文が起票の決まりに合わない Issue の起票を止める
 #
-# Claude が Bash で打つコマンドの中に Issue を作るコマンドがあれば、
+# Claude が Bash か PowerShell の道具で打つコマンドの中に Issue を作るコマンドがあれば、
 # ラベルの一覧のファイル(.github/labels.json)と照らし、ラベルが足りなければ
-# 実行前に止めて(exit 2)理由を返す。ラベルを選ぶことと、
+# 実行前に止めて(exit 2)理由を返す。続けて本文を読み、AIの提案を所有者が了承しただけの
+# 方式が「決めた方式」の節にあれば、同じく止める。ラベルを選ぶことと、
 # コマンドを書き換えることはしない。
 #
 # Issue を作るコマンド(&& || ; | & 改行でつないだものと、sh -c '...' / bash -c '...'
@@ -17,6 +18,8 @@
 #   --raw-field / --input か -X POST / --method POST を付けたもの。-X GET などは除く。
 #   graphql の createIssue)
 #
+# PowerShell の道具で打ったコマンドは、判定の前に Bash の書き方に直す。
+#
 # 止める決まり(この順に見て、最初に当たったもので止める):
 #   1. gh api で Issue を作るコマンドである
 #   2. (-R / --repo がこのリポジトリでないときは、止めずに通す)
@@ -25,6 +28,11 @@
 #   5. -l / --label の値(重ね書き・カンマ区切り・--label=値。大文字と小文字は区別しない)の
 #      うち、group が kind のラベルに当たるものがちょうど1つでない
 #   6. 当たった種類のラベルの area_required が true なのに、group が area のラベルが1つも無い
+#   7. (--parent があるときは、本文を調べずに通す。分けた部分の Issue は、着手のときに
+#      所有者が了承した方式を、元の Issue から写すため)
+#   8. 本文を読めない(--body-file のパスに変数がある、ファイルが無い、パイプで渡す、など)
+#   9. 本文の「## 決めた方式」の節に「(AIの提案を了承)」の付く行がある。``` で囲んだ中は見ない
+# 本文は、--body の値、--body-file のファイル、同じコマンドのヒアドキュメントから読む。
 # フックはラベルの名前を持たない。どのラベルが種類で、どの種類が場所のラベルを要るかは、
 # ファイルの group と area_required で決まる。
 #
@@ -57,8 +65,18 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
     my $cwd = $d->{cwd};
     $cwd = undef if ref $cwd;
 
-    # 見つけた Issue を作るコマンド: { type => "issue", args => [...] } か { type => "api" }
+    # 見つけた Issue を作るコマンド: { type => "issue", args => [...], raw => [...], dir => ... }
+    # か { type => "api" }。raw は、create より後ろの引数を、括弧を外さずに持つ
     my @found;
+
+    # コマンドとして読まないヒアドキュメント: { line => 書き始めの行, text => 本文 }
+    my @docs;
+
+    # cd で移った先(移っていなければ undef)と、( ) を抜けるか popd で戻る先
+    my ($dir, @pushed);
+    our @outer;
+
+    sub absolute { return $_[0] =~ m{\A(?:[/\\~]|[A-Za-z]:)}; }
 
     sub base { my $t = shift; $t =~ s{.*[/\\]}{}; $t =~ s/\.exe\z//i; return $t; }
 
@@ -100,16 +118,49 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
         return $body;
     }
 
-    # 区切った1つのコマンドを読む
+    # PowerShell の書き方を Bash の書き方に直す。文字としての ` は、Bash のコマンドの
+    # 置き換えと取り違えないように \x01 に替え、本文を調べるときに戻す
+    my $ps = text($d->{tool_name}) eq "PowerShell";
+    my @here;
+    sub from_powershell {
+        my $s = shift;
+        $s =~ s/\r\n/\n/g;
+        # 複数行の文字列(@\x27 から \x27@ まで)は、番号の付いた変数の形に替えて中身を控える
+        $s =~ s/@([\x27"])[ \t]*\n(.*?)\n\1@/push @here, $2; "\$HERE_$#here"/gse;
+        $s =~ s/`\n/ /g;
+        $s =~ s/`r(?=`n)//g;
+        $s =~ s/(?<!`)`n(?![a-z`])/\n/g;
+        $s =~ tr{`\\}{\x01/};
+        $s =~ s/(?<!\$)[{}]/;/g;
+        $s =~ s/\$[\w:.]+\s*\+?=(?!=)/;/g;
+        $s =~ s/(\b(?:pwsh|powershell)(?:\.exe)?\s[^\n;|]*?)(?<=\s)-c(?:om\w*)?(?=\s)/$1-c/gi;
+        return $s;
+    }
+
+    # 区切った1つのコマンドを読む。( ) の中の cd は、( ) を抜けると元に戻る
     sub segment {
-        my @w;
+        my $open = !$ps && @_ && $_[0] =~ /\A(?:[A-Za-z_]\w*=)?((?:\$?\()+)/ ? $1 =~ tr/(// : 0;
+        push @outer, ($dir) x $open;
+        command(@_);
+        return if $ps;
+        for my $i (0 .. $#_) {
+            my $n = ($_[$i] =~ tr/)//) - ($_[$i] =~ tr/(//) + ($i ? 0 : $open);
+            push @outer, ($dir) x -$n if $n < 0;
+            while ($n-- > 0 && @outer) { $dir = pop @outer; }
+        }
+    }
+
+    sub command {
+        my (@w, @r);
         for my $t (@_) {
             my $x = $t;
             # NAME=$( の NAME= を外し、語の頭の $( ( ` と末尾の ) ` を外す
             $x =~ s/\A[A-Za-z_][A-Za-z0-9_]*=(?=\$\(|`)//;
             $x =~ s/\A(?:\$\(|\(|`)+//;
             $x =~ s/(?:\)|`)+\z//;
-            push @w, $x if length $x;
+            next unless length $x;
+            push @w, $x;
+            push @r, $t;
         }
         my $i = 0;
         while ($i < @w) {
@@ -121,7 +172,17 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
             }
             last;
         }
-        return if $i >= @w || base($w[$i]) ne "gh";
+        if ($i < @w && $w[$i] =~ /\A(?:popd|Pop-Location)\z/i) {
+            $dir = pop @pushed if @pushed;
+            return;
+        }
+        if ($i < @w && $w[$i] =~ /\A(?:cd|chdir|sl|Set-Location|(pushd|Push-Location))\z/i) {
+            push @pushed, $dir if defined $1;
+            my ($to) = grep { !/\A-/ } @w[$i + 1 .. $#w];
+            $dir = !defined $dir || absolute($to) ? $to : "$dir/$to" if defined $to;
+            return;
+        }
+        return if $i >= @w || lc base($w[$i]) ne "gh";
         my @a = @w[$i + 1 .. $#w];
         # gh と issue の間に書いた -R / --repo(--repo=値、-R値 を含む)とその値は、
         # 飛ばして読み、起票の引数に入れる
@@ -142,7 +203,13 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
                 $j++;
             }
             return unless $j < @a && ($a[$j] eq "create" || $a[$j] eq "new");
-            push @found, { type => "issue", args => [@pre, @a[$j + 1 .. $#a]] };
+            my $n = $#a - $j;
+            push @found, {
+                type => "issue",
+                args => [@pre, @a[$j + 1 .. $#a]],
+                raw => [@r[@r - $n .. $#r]],
+                dir => $dir,
+            };
         } elsif ($a[0] eq "api") {
             push @found, { type => "api" } if api_creates(@a[1 .. $#a]);
         }
@@ -176,13 +243,14 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
     }
 
     # 1行に書かれたヒアドキュメント(<<EOF、<<-EOF、<<\x27EOF\x27 など)を、書かれた順に返す。
-    # 要素は [終わりの語, <<- かどうか, 本文をコマンドとして読むかどうか]
+    # 要素は [終わりの語, <<- かどうか, 本文をコマンドとして読むかどうか, @docs に入れる要素]
     sub heredoc_ops {
         my $line = shift;
         my @ops;
         while ($line =~ /(?<!<)<<(?!<)(-?)\s*(?:\x27([^\x27\n]*)\x27|"([^"\n]*)"|\\?([A-Za-z_][A-Za-z0-9_]*))/g) {
             my ($tabs, $tag) = ($1 eq "-", defined $2 ? $2 : defined $3 ? $3 : $4);
-            push @ops, [$tag, $tabs, heredoc_to_shell(substr($line, 0, $-[0]))];
+            push @ops, [$tag, $tabs, heredoc_to_shell(substr($line, 0, $-[0])), { line => $line, text => "" }];
+            push @docs, $ops[-1][3] unless $ops[-1][2];
         }
         return @ops;
     }
@@ -195,14 +263,17 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
         my @pending;
         for my $line (split /\n/, shift, -1) {
             if (@pending) {
-                my ($tag, $tabs, $keep) = @{ $pending[0] };
+                my ($tag, $tabs, $keep, $doc) = @{ $pending[0] };
                 my $l = $line;
                 $l =~ s/\A\t+// if $tabs;
                 if ($l eq $tag) {
                     shift @pending;
                     next;
                 }
-                next unless $keep;
+                unless ($keep) {
+                    $doc->{text} .= "$l\n";
+                    next;
+                }
             }
             push @out, $line;
             # 読む本文の中に書いたヒアドキュメントは、外側の本文の続きより先に終わる
@@ -214,6 +285,9 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
     sub scan {
         my ($s, $depth) = @_;
         return if $depth > 4;
+        # sh -c と $( ) の中の cd は、外側のコマンドの場所を変えない
+        local @outer = ();
+        my $back = $dir;
         $s = strip_heredocs($s);
         my @tok = parse_line($delim, "delimiters", $s);
         @tok = split /\s+/, $s unless @tok;
@@ -240,9 +314,10 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
             }
             push @seg, $t;
         }
+        $dir = $back;
     }
 
-    scan($cmd, 0);
+    scan($ps ? from_powershell($cmd) : $cmd, 0);
     exit 0 unless @found;
 
     sub git_out {
@@ -353,8 +428,101 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
         exit 0;
     }
 
+    # $from は cd で移った先
+    sub read_body {
+        my ($path, $from) = @_;
+        my $base = defined $cwd && length $cwd ? $cwd : $ENV{CLAUDE_PROJECT_DIR};
+        my $p = $path;
+        $p = "$from/$p" if defined $from && !absolute($p);
+        unless (absolute($p)) {
+            return () unless defined $base;
+            $p = "$base/$p";
+        }
+        $p =~ tr{\\}{/};
+        $p =~ s{\A~(?=/)}{$ENV{HOME}} if defined $ENV{HOME};
+        utf8::encode($p) if utf8::is_utf8($p);
+        my $fh;
+        return () unless -f $p && open($fh, "<:raw", $p);
+        my $text = <$fh>;
+        close $fh;
+        $text = "" unless defined $text;
+        utf8::decode($text);
+        return ($text);
+    }
+
+    # --body-file の値から、起票される本文を集める。集められなければ空を返す
+    sub body_file_texts {
+        my ($path, $from) = @_;
+        return map { $_->{text} } @docs if $path eq "-" || $path eq "/dev/stdin";
+        $path =~ s{\A(?:\./)+}{};
+        if ($ps) {
+            # 複数行の文字列があり、起票のほかにもこのファイルを使っていれば、その文字列で
+            # 書き換えているとみて、今の中身の代わりに文字列を読む
+            (my $c = $cmd) =~ tr{\\}{/};
+            my $uses = () = $c =~ /\Q$path\E/g;
+            return $uses > 1 && @here ? @here : read_body($path, $from);
+        }
+        # 同じコマンドの中でこのファイルに書くヒアドキュメントがあれば、今のファイルは
+        # 書き換わる前の中身なので読まない(>> で書き足すときは両方を読む)
+        my @into = grep { $_->{line} =~ m{(?:>\|?\s*|\btee\s.*?)["\x27]?(?:\./)*\Q$path\E(?=["\x27\s;&|)]|\z)} } @docs;
+        my @texts = map { $_->{text} } @into;
+        if (!@into || grep { $_->{line} =~ />>|\btee\s.*-a/ } @into) {
+            my @now = read_body($path, $from);
+            # 変数のパスに書き足すときは、元の中身が分からないので、読めなかったことにする
+            return () if !@now && $path =~ /\$/;
+            push @texts, @now;
+        }
+        return @texts;
+    }
+
+    # --body の値から、起票される本文を集める。値の全体が置き換えのときは、置き換わる中身を読む
+    sub body_texts {
+        my ($v, $from) = @_;
+        # url=$(gh issue create ... --body "$body") では、外側の ) が値の末尾に付いてくる
+        while ($v =~ /\A\s*(?:\$.*|`[^`]*`\)*)\)\s*\z/s && ($v =~ tr/)//) > ($v =~ tr/(//)) {
+            $v =~ s/\)\s*\z//;
+        }
+        if ($ps) {
+            return ($here[$1]) if $v =~ /\A\$HERE_(\d+)\z/;
+            # --body (Get-Content ...) の形は、最初の語だけが値に見える
+            return () if $v =~ /\A\([\w-]+\z/;
+        }
+        if ($v =~ /\A\s*(?:\$\((.*)\)|`([^`]*)`)\s*\z/s) {
+            my $in = defined $1 ? $1 : $2;
+            return map { $_->{text} } @docs if $in =~ /<</;
+            return () unless $in =~ /\A\s*(?:cat\s|<)\s*["\x27]?([^"\x27|;&<>]+?)["\x27]?\s*\z/;
+            return body_file_texts($1, $from);
+        }
+        return () if $v =~ /\A\s*\$(?:\{\w+\}|\w+)\s*\z/;
+        # $\x27...\x27 の形では、改行が \n の2文字で書いてある
+        $v =~ s/\A\$(?=#)//;
+        $v =~ s/\\n/\n/g;
+        return ($v);
+    }
+
+    # 「決めた方式」の節のうち、「(AIの提案を了承)」の付く行を返す。\x{FF08} は全角の開き括弧
+    sub approved_methods {
+        my ($in, $fence, @hit) = (0);
+        (my $body = shift) =~ tr/\x01/`/;
+        for my $line (split /\r?\n/, $body) {
+            if (defined $fence) {
+                $fence = undef if $line =~ /\A\s*(`{3,}|~{3,})\s*\z/ && index($1, $fence) == 0;
+                next;
+            }
+            if ($line =~ /\A\s*(`{3,}|~{3,})/) { $fence = $1; next; }
+            if ($line =~ /\A\s{0,3}#{1,2}\s+(.*)\z/) { $in = $1 =~ /\A決めた方式/; next; }
+            push @hit, $line if $in && $line =~ /[(\x{FF08}]\s*AI\s*の提案を(?:所有者が)?了承/;
+        }
+        return @hit;
+    }
+
+    sub stop_body {
+        print "Issue の起票を止めました。\n理由: " . join("\n", @_) . "\n";
+        exit 0;
+    }
+
     my %ic_value_long = map { $_ => 1 }
-        qw(assignee body body-file label milestone project template title repo recover);
+        qw(assignee body body-file label milestone parent project template title repo recover);
     my %ic_value_short = map { $_ => 1 } qw(a b F l m p T t R);
 
     for my $f (@found) {
@@ -362,13 +530,19 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
             if $f->{type} eq "api";
 
         my @a = @{ $f->{args} };
-        my (@labels, $repo, @blk, $help);
+        my @raw = (@a[0 .. $#a - @{ $f->{raw} }], @{ $f->{raw} });
+        my (@labels, $repo, @blk, $help, $parent, @bodies, @files);
         for (my $i = 0; $i < @a; $i++) {
             my $t = $a[$i];
             last if $t eq "--";
             if ($t =~ /\A--([A-Za-z][\w-]*)(?:=(.*))?\z/s) {
                 my ($n, $v) = ($1, $2);
+                my $own = defined $v;
                 $v = $a[++$i] if $ic_value_long{$n} && !defined $v;
+                $parent = 1 if $n eq "parent" && defined $v && length $v;
+                push @files, $v if $n eq "body-file" && defined $v;
+                push @bodies, $own ? substr($raw[$i], length "--body=") : $raw[$i]
+                    if $n eq "body" && defined $v;
                 push @labels, $v if $n eq "label" && defined $v;
                 $repo = $v if $n eq "repo" && defined $v;
                 push @blk, "--$n" if $n =~ /\A(?:template|recover|web|editor)\z/;
@@ -379,7 +553,10 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
                     my $c = substr($s, 0, 1, "");
                     if ($ic_value_short{$c}) {
                         $s =~ s/\A=//;
-                        my $v = length $s ? $s : $a[++$i];
+                        my $own = length $s;
+                        my $v = $own ? $s : $a[++$i];
+                        push @files, $v if $c eq "F" && defined $v;
+                        push @bodies, $own ? $v : $raw[$i] if $c eq "b" && defined $v;
                         push @labels, $v if $c eq "l" && defined $v;
                         $repo = $v if $c eq "R" && defined $v;
                         push @blk, "-T" if $c eq "T";
@@ -430,6 +607,25 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
             stop("種類のラベル $k[0]{name} は場所のラベルが要りますが、場所のラベルが付いていません。"
                 . "Issue が変える場所に当たる場所のラベルを1つ以上付けてください。");
         }
+
+        next if $parent;
+        my @texts;
+        for my $got ((map { [$_, body_file_texts($_, $f->{dir})] } @files),
+            (map { [$_, body_texts($_, $f->{dir})] } @bodies)) {
+            my ($from, @t) = @$got;
+            stop_body("起票する本文を読めません(" . substr($from, 0, 80) . ")。",
+                "本文をファイルに書き、--body-file に、変数を使わずにファイルのパスをそのまま書いて起票してください。")
+                unless @t;
+            push @texts, @t;
+        }
+        my @hit = map { approved_methods($_) } @texts;
+        stop_body("本文の「決めた方式」の節に、「(AIの提案を了承)」の付く項目があります。",
+            (map { "  $_" } @hit),
+            "起票のときにこの節に書くのは、所有者が自分から指定した方式だけです。",
+            "上の項目を本文から外して起票し直してください。外した方式は、着手のときに /start が決めます。",
+            "「(AIの提案を了承)」の文字だけを消して、項目を残さないでください。",
+            "決まりは、.claude/skills/file-issue/SKILL.md の「本文の書式」にあります。")
+            if @hit;
     }
     exit 0;
 ' 2>/dev/null)
