@@ -42,9 +42,9 @@ use File::Temp ();
 use Getopt::Long qw(GetOptionsFromArray);
 use JSON::PP ();
 use POSIX qw(strftime);
-use Time::Local qw(timegm);
 
-use constant DAY => 86400;
+BEGIN { my $lib = dirname(abs_path(__FILE__)) . '/../../../.github/scripts/lib-weekly-claude.pl'; require $lib }
+
 # 1回に扱う箇所の数の上限。書き換えのすべてが見た目か文言だけの箇所は、数えない
 use constant LIMIT => 20;
 # Claude に渡す箇所の数。見た目か文言だけの箇所が混ざっても、上限の数まで扱えるように多めに渡す
@@ -60,8 +60,6 @@ use constant BUG_MARK => '<!-- keirekipro-mutation-tests-bug:v1 ';
 use constant HELD_MARK => '<!-- keirekipro-mutation-tests-held:v1 ';
 use constant BRANCH => 'weekly-mutation-tests/';
 use constant LABEL => 'mutation-survivors';
-# 記録の Issue と不具合の Issue は、ワークフローの GITHUB_TOKEN が書く。ほかの人が書いたものは信じない
-use constant BOT => 'github-actions[bot]';
 
 binmode STDOUT, ':encoding(UTF-8)';
 binmode STDERR, ':encoding(UTF-8)';
@@ -106,21 +104,7 @@ sub main {
 
 sub work_file { return 'frontend/' . WORK . "/$_[0]" }
 
-sub needed_env {
-    my ($n) = @_;
-    return length($ENV{$n} // '') ? decode('UTF-8', $ENV{$n}) : die "環境変数 $n が無い\n";
-}
-
 sub now { return defined $ENV{KP_MUTATION_TEST_NOW} ? epoch($ENV{KP_MUTATION_TEST_NOW}) : time }
-
-sub epoch {
-    my ($s) = @_;
-    die '時刻を読めない: ' . ($s // '(空)') . "\n"
-        unless defined $s && $s =~ /\A(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)Z\z/;
-    return timegm($6, $5, $4, $3, $2 - 1, $1);
-}
-
-sub iso { return strftime('%Y-%m-%dT%H:%M:%SZ', gmtime $_[0]) }
 
 # 週の番号。全体の測定が始まる土曜の 00:00(UTC)で切り替わる。1970-01-03 が土曜である
 sub week_of { return int(($_[0] - 2 * DAY) / (7 * DAY)) }
@@ -128,137 +112,16 @@ sub week_of { return int(($_[0] - 2 * DAY) / (7 * DAY)) }
 # 週の始めの土曜の日付
 sub week_date { return substr iso(($_[0] * 7 + 2) * DAY), 0, 10 }
 
-sub read_file {
-    my ($f) = @_;
-    open(my $h, '<:raw', $f) or die "$f を読めない($!)\n";
-    local $/;
-    return scalar(<$h>) // '';
-}
-
-sub write_file {
-    my ($f, $bytes) = @_;
-    open(my $h, '>:raw', $f) or die "$f に書けない($!)\n";
-    (print {$h} $bytes) && close($h) or die "$f に書けない($!)\n";
-}
-
-sub read_json {
-    my ($f) = @_;
-    my $d = eval { $JSON->decode(read_file($f)) };
-    die "$f を JSON として読めない\n" unless ref $d eq 'HASH';
-    return $d;
-}
-
-sub try_command {
-    my ($dir, @cmd) = @_;
-    my $pid = open(my $p, '-|') // die "コマンドを動かせない($!)\n";
-    if (!$pid) {
-        chdir $dir or POSIX::_exit(127);
-        open(STDERR, '>&', \*STDOUT);
-        no warnings 'exec';
-        exec { $cmd[0] } map { encode('UTF-8', $_) } @cmd or POSIX::_exit(127);
-    }
-    binmode $p;
-    local $/;
-    my $out = <$p> // '';
-    close $p;
-    return ($?, decode('UTF-8', $out));
-}
-
-sub command {
-    my (@cmd) = @_;
-    my $errf = File::Temp->new;
-    open(my $saved, '>&', \*STDERR) or die "標準エラーを控えられない($!)\n";
-    open(STDERR, '>', $errf->filename) or die "標準エラーの置き場所を開けない($!)\n";
-    my $ok = open(my $p, '-|', map { encode('UTF-8', $_) } @cmd);
-    my $out = '';
-    if ($ok) {
-        binmode $p;
-        local $/;
-        $out = <$p> // '';
-        close $p;
-    }
-    my $rc = $ok ? $? : 1;
-    open(STDERR, '>&', $saved) or die "標準エラーを戻せない($!)\n";
-    binmode STDERR, ':encoding(UTF-8)';
-    return $out unless $rc;
-    my @lines = grep { /\S/ } split /\n/, decode('UTF-8', read_file($errf->filename)) || decode('UTF-8', $out);
-    die join(' ', @cmd[0 .. ($#cmd < 2 ? $#cmd : 2)]) . ' に失敗した(' . ($lines[-1] // '理由の出力なし') . ")\n";
-}
-
-sub git_text { return decode('UTF-8', command('git', '-c', 'core.quotePath=false', @_)) }
-sub git_line { my $s = git_text(@_); $s =~ s/\r?\n\z//; return $s }
-
 sub node { my ($name) = @_; my ($rc, $out) = try_command('frontend', 'node', "$HERE/$name", WORK); die "$name に失敗した\n$out" if $rc }
-
-sub gh_read { return command($^X, "$HERE/../retro/read-retry.pl", 'gh', @_) }
-
-# 本文まで含む長い一覧を JSON::PP で読むと何分もかかるので、$jq で要る行と欄だけにして受け取る
-sub gh_list {
-    my ($path, $jq) = @_;
-    my $json = JSON::PP->new->utf8;
-    my @pages = eval { $json->incr_parse(gh_read('api', '--paginate', $path, '--jq', $jq)) };
-    die "gh api $path の出力を読めない" . ($@ ? "($@)" : '') . "\n" if $@ || grep { ref $_ ne 'ARRAY' } @pages;
-    return map { @$_ } @pages;
-}
-
-sub gh_json {
-    my (@args) = @_;
-    my $d = eval { $JSON->decode(gh_read(@args)) };
-    die join(' ', 'gh', @args[0, 1]) . ' の出力を読めない' . ($@ ? "($@)" : '') . "\n" unless ref $d;
-    return $d;
-}
-
-sub body_file {
-    my $f = File::Temp->new(SUFFIX => '.md');
-    binmode $f, ':raw';
-    print {$f} encode('UTF-8', $_[0]);
-    close $f;
-    return $f;
-}
-
-# gh issue create と gh pr create が出す URL から番号を読む
-sub created {
-    my ($what, @args) = @_;
-    my ($n) = decode('UTF-8', command('gh', $what, 'create', @args)) =~ m{/(?:issues|pull)/(\d+)\s*\z} or die "作った $what の番号を読めない\n";
-    return $n;
-}
 
 sub owner { my ($o) = needed_env('GITHUB_REPOSITORY') =~ m{\A([\w.-]+)/} or die "GITHUB_REPOSITORY の形が違う\n"; return $o }
 
-sub bot_issues {
-    my ($select, $fields) = @_;
-    return sort { $a->{number} <=> $b->{number} } gh_list('repos/{owner}/{repo}/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100',
-        '[.[] | select(.pull_request == null and .user.login == "' . BOT . '" and (' . $select . ')) | {' . $fields . '}]');
-}
-
 sub record_issue {
-    my ($create) = @_;
-    my ($i) = bot_issues('.title == "' . RECORD_TITLE . '"', 'number, state');
-    return $i ? $i->{number} : undef unless $create;
-    if (!$i) {
-        my $body = body_file("週1回のテスト足しが、扱った箇所の結果の数を、1週間に1つのコメントで残す Issue である。\n\n"
-            . "ワークフロー `weekly-mutation-tests.yaml` が書く。手で書き足さない。\n");
-        $i = { number => created('issue', '--title', RECORD_TITLE, '--body-file', $body->filename), state => 'open' };
-    }
-    # 前の回が作った直後に失敗していると、開いたままで残っている
-    command('gh', 'issue', 'close', $i->{number}, '--reason', 'not planned') if $i->{state} eq 'open';
-    return $i->{number};
+    return record_note(RECORD_TITLE, "週1回のテスト足しが、扱った箇所の結果の数を、1週間に1つのコメントで残す Issue である。\n\n"
+        . "ワークフロー `weekly-mutation-tests.yaml` が書く。手で書き足さない。\n", $_[0]);
 }
 
-sub marked {
-    my ($text, $mark) = @_;
-    my ($json) = ($text // '') =~ /\Q$mark\E(\{.*?\}) -->/s or return undef;
-    my $d = eval { $TEXT_JSON->decode($json) };
-    return ref $d eq 'HASH' ? $d : undef;
-}
-
-sub records {
-    my ($issue) = @_;
-    return () unless defined $issue;
-    return map { my $r = marked($_->{body}, RECORD_MARK); $r ? { %$r, comment => $_->{id} } : () }
-        sort { $a->{id} <=> $b->{id} }
-        gh_list("repos/{owner}/{repo}/issues/$issue/comments?per_page=100", '[.[] | select(.user.login == "' . BOT . '") | {id, body}]');
-}
+sub records { return marked_comments($_[0], RECORD_MARK) }
 
 sub record_text {
     my ($r) = @_;
@@ -270,13 +133,7 @@ sub record_text {
         . ($r{review_issue} ? "\n上限の数を見直す案: #$r{review_issue}\n" : '');
 }
 
-sub write_record {
-    my ($issue, $r) = @_;
-    my $body = body_file(record_text($r));
-    my @to = $r->{comment} ? ('-X', 'PATCH', "repos/{owner}/{repo}/issues/comments/$r->{comment}") : "repos/{owner}/{repo}/issues/$issue/comments";
-    ($r->{comment}) = command('gh', 'api', @to, '-F', 'body=@' . $body->filename, '--jq', '.id') =~ /\A(\d+)\s*\z/
-        or die "書いた記録のコメントの番号を読めない\n";
-}
+sub write_record { my ($issue, $r) = @_; $r->{comment} = write_comment($issue, $r->{comment}, record_text($r)) }
 
 # 測ったコミットまでの7日に変わった行。{"src/a.ts":[[<始め>,<終わり>],…]}
 sub changed_lines {
@@ -320,13 +177,7 @@ sub download_reports {
 sub week_branch { return BRANCH . week_date($_[0]) }
 
 # ラベルを付ける前に失敗した PR も見つけるように、ラベルではなく、週ごとに1つに決まるブランチの名前で探す
-sub week_pr {
-    my ($pr) = grep { !$_->{isCrossRepository} }
-        @{ gh_json('pr', 'list', '--state', 'all', '--head', week_branch($_[0]), '--json', 'number,body,isCrossRepository') };
-    return $pr;
-}
-
-sub run_url { return needed_env('GITHUB_SERVER_URL') . '/' . needed_env('GITHUB_REPOSITORY') . '/actions/runs/' . needed_env('GITHUB_RUN_ID') }
+sub week_pr { return branch_pr(week_branch($_[0])) }
 
 # PR を作ったあとに失敗して、記録のコメントが無い週の記録。同じ中身を PR の本文にも書いてある
 sub lost_records {
@@ -419,18 +270,6 @@ sub cmd_seal {
     write_file($o->{held}, $JSON->encode({ held => \@held }));
 }
 
-# Claude の文を GitHub に書くときに、人への呼びかけ、Issue を閉じる言葉、隠れたコメントとして働かないようにする
-sub plain {
-    my ($s) = @_;
-    $s = substr($s // '', 0, 1000);
-    $s =~ s/[\s\p{Cc}]+/ /g;
-    $s =~ s/([@#]|GH-|:)(?=[\w\/])/$1\x{200B}/gi;
-    $s =~ s/<!/<\x{200B}!/g;
-    return $s;
-}
-
-sub cell { my $s = plain(@_); $s =~ s/\|/\\|/g; return $s }
-
 sub cmd_report_held {
     my (undef, $file) = @_;
     my $repo = needed_env('FINDINGS_REPO');
@@ -483,8 +322,6 @@ sub cmd_pack {
     }
     write_patch($o->{patch}, map { "frontend/$_" } @files);
 }
-
-sub tail { my ($s, $n) = @_; my @l = split /\n/, $s; return join "\n", @l > $n ? @l[ -$n .. -1 ] : @l }
 
 sub plan_problems {
     my ($spots, $rows, $changed) = @_;
@@ -655,16 +492,9 @@ sub open_pr {
     my ($date, $branch) = (week_date($state->{week}), week_branch($state->{week}));
     command('git', 'apply', '--index', '--binary', (map { "--include=frontend/$_" } @files), work_file('tests.patch'));
     my $title = "test: 変異テストで見つけた、壊れても気づけない箇所のテストを足す($date の週)";
-    my $message = body_file("$title\n\nChanges:\n- 全体の変異テストの結果から選んだ箇所のテストを足す\n\n"
-        . "Reason:\n- 選んだ箇所は、書き換えてもテストが失敗せず、壊れても気づけないため\n\nBREAKING CHANGE: N/A\nRelated: N/A\nRefs: N/A\n");
-    my @who = ('-c', 'user.name=weekly-mutation-tests-bot', '-c', 'user.email=weekly-mutation-tests-bot@users.noreply.github.com', '-c', 'commit.gpgsign=false');
-    my $commit = git_line(@who, 'commit-tree', git_line('write-tree'), '-p', 'HEAD', '-F', $message->filename);
-    # GITHUB_TOKEN で作った PR では、CI が動かない
-    local $ENV{GH_TOKEN} = needed_env('APP_TOKEN');
-    command('git', '-c', 'core.hooksPath=/dev/null', '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
-        'push', '--quiet', 'origin', "+$commit:refs/heads/$branch");
-    my $file = body_file($body);
-    return created('pr', '--base', 'main', '--head', $branch, '--title', $title, '--body-file', $file->filename, '--label', LABEL);
+    my $message = "Changes:\n- 全体の変異テストの結果から選んだ箇所のテストを足す\n\n"
+        . "Reason:\n- 選んだ箇所は、書き換えてもテストが失敗せず、壊れても気づけないため\n\nBREAKING CHANGE: N/A\nRelated: N/A\nRefs: N/A\n";
+    return open_index_pr('weekly-mutation-tests-bot', $branch, $title, $message, $body, '--label', LABEL);
 }
 
 sub pr_body {

@@ -1,6 +1,6 @@
 name: Audit Weekly
 
-# 週次監査: 定期監査のうち、機械判定できる9項目を自動で判定する。
+# 週次監査: 定期監査のうち、機械判定できる項目を自動で判定する。
 #
 #   scan-freshness   定期スキャン(container-scan-scheduled.yaml)の直近成功が
 #                    2日未満かを確認する。毎日の実行が1回欠けたら
@@ -22,6 +22,9 @@ name: Audit Weekly
 #                    測れなかった回は失敗で終わるので、測れなかったことも逸脱になる
 #   mutation-tests-freshness
 #                    週1回のテスト足し(weekly-mutation-tests.yaml)の最新の実行が、
+#                    成功していて、8日未満かを確認する
+#   ci-speedup-freshness
+#                    週1回の、遅い検査の直し(weekly-ci-speedup.yaml)の最新の実行が、
 #                    成功していて、8日未満かを確認する
 #
 # 判定・通知・結論の3段で動く:
@@ -135,7 +138,8 @@ jobs:
       # の cooldown ジョブと同じ、自テスト後に本判定の型)。自己テストの6本は
       # 途中で失敗しても全部実行する(container-scan-scheduled.yaml のテスト
       # 集約と同じ方式)。scan-freshness と inventory-freshness と codeql-freshness と
-      # mutation-freshness と mutation-tests-freshness は同じ判定スクリプトを使うため、自己テストは1本で5つを受け持つ。
+      # mutation-freshness と mutation-tests-freshness と ci-speedup-freshness は同じ判定スクリプトを使うため、
+      # 自己テストは1本でこれらを受け持つ。
       #
       # 本判定は1本目が逸脱・判定不能でも残りを実行する。途中で止めると、
       # 最初の結果の陰に残りの逸脱が隠れて翌週まで見えなくなる。
@@ -171,6 +175,8 @@ jobs:
               .github/scripts/check-audit-scan-freshness.sh mutation-report.yaml 8 変異テスト main latest
             run_check mutation-tests-freshness "週1回のテスト足しの稼働確認" \
               .github/scripts/check-audit-scan-freshness.sh weekly-mutation-tests.yaml 8 週1回のテスト足し main latest
+            run_check ci-speedup-freshness "週1回の、遅い検査の直しの稼働確認" \
+              .github/scripts/check-audit-scan-freshness.sh weekly-ci-speedup.yaml 8 遅い検査の直し main latest
           fi
           audit_judge_end 週次監査
           exit 0
