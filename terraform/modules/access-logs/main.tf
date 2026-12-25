@@ -1,5 +1,3 @@
-# 記録を探す手順は .claude/skills/audit/production.md の「通信の記録を探す」にある。
-
 locals {
   # WAF は、名前が aws-waf-logs- で始まるバケットにだけ記録を届ける
   bucket_name = "aws-waf-logs-${var.project_name}-access-logs"
