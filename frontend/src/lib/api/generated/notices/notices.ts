@@ -484,6 +484,7 @@ export const getGetNoticeUrl = (noticeId: string,) => {
  * (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
  * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日時を過ぎた)は 404。
  * @summary お知らせの中身
+ * @param noticeId お知らせの ID(送信の ID。UUID)。UUID として読めない値は 400、利用者に出せないお知らせは 404 と「お知らせが見つかりません。」を返す。
  */
 export const getNotice = async (noticeId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<getNoticeResponseSuccess> => {
 
@@ -535,6 +536,7 @@ export type GetNoticeQueryError = BadRequestResponse | UnauthorizedResponse | No
  * (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
  * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日時を過ぎた)は 404。
  * @summary お知らせの中身
+ * @param noticeId お知らせの ID(送信の ID。UUID)。UUID として読めない値は 400、利用者に出せないお知らせは 404 と「お知らせが見つかりません。」を返す。
  */
 export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  noticeId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotice>>, TError, TData>> & Pick<
@@ -551,6 +553,7 @@ export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TErr
  * (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
  * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日時を過ぎた)は 404。
  * @summary お知らせの中身
+ * @param noticeId お知らせの ID(送信の ID。UUID)。UUID として読めない値は 400、利用者に出せないお知らせは 404 と「お知らせが見つかりません。」を返す。
  */
 export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  noticeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotice>>, TError, TData>> & Pick<
@@ -567,6 +570,7 @@ export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TErr
  * (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
  * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日時を過ぎた)は 404。
  * @summary お知らせの中身
+ * @param noticeId お知らせの ID(送信の ID。UUID)。UUID として読めない値は 400、利用者に出せないお知らせは 404 と「お知らせが見つかりません。」を返す。
  */
 export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  noticeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotice>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
@@ -577,6 +581,7 @@ export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TErr
  * (画面は、本文を出したあとに `POST /api/notices/{noticeId}/read` を呼ぶ)。
  * 利用者に出せないお知らせ(宛先でない、取り下げた、表示を終える日時を過ぎた)は 404。
  * @summary お知らせの中身
+ * @param noticeId お知らせの ID(送信の ID。UUID)。UUID として読めない値は 400、利用者に出せないお知らせは 404 と「お知らせが見つかりません。」を返す。
  */
 export function useGetNotice<TData = Awaited<ReturnType<typeof getNotice>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  noticeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNotice>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
@@ -644,6 +649,7 @@ export const getMarkNoticeReadUrl = (noticeId: string,) => {
  * ログインしている利用者がお知らせを読んだ記録を残す。すでに記録があれば何もせず、同じ答えを返す。
  * 利用者に出せないお知らせは、記録を残さずに 404。
  * @summary お知らせを読んだと記録する
+ * @param noticeId お知らせの ID(送信の ID。UUID)。UUID として読めない値は 400、利用者に出せないお知らせは 404 と「お知らせが見つかりません。」を返す。
  */
 export const markNoticeRead = async (noticeId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<markNoticeReadResponseSuccess> => {
 
@@ -692,7 +698,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type MarkNoticeReadMutationResult = NonNullable<Awaited<ReturnType<typeof markNoticeRead>>>
 
     export type MarkNoticeReadMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type MarkNoticeReadMutationVariables = {noticeId: string}
+    export type MarkNoticeReadMutationVariables = {
+/** お知らせの ID(送信の ID。UUID)。UUID として読めない値は 400、利用者に出せないお知らせは 404 と「お知らせが見つかりません。」を返す。 */
+noticeId: string}
 
     /**
  * ログインしている利用者がお知らせを読んだ記録を残す。すでに記録があれば何もせず、同じ答えを返す。

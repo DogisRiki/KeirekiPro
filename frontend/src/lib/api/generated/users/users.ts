@@ -1016,6 +1016,7 @@ export const getDeletePasskeyUrl = (passkeyId: string,) => {
  * 最後のパスキーは、管理者のときと、外部認証の連携が無いときは、消さずに 400 を返す。
  * 先に本人を確かめ直していなければ、403 と「もう一度本人確認をしてください。」を返す。
  * @summary パスキーの削除
+ * @param passkeyId パスキーの ID(UUID)。UUID として読めない値と、自分のものでない値には 400 を返す。
  */
 export const deletePasskey = async (passkeyId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<deletePasskeyResponseSuccess> => {
 
@@ -1064,7 +1065,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeletePasskeyMutationResult = NonNullable<Awaited<ReturnType<typeof deletePasskey>>>
 
     export type DeletePasskeyMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
-    export type DeletePasskeyMutationVariables = {passkeyId: string}
+    export type DeletePasskeyMutationVariables = {
+/** パスキーの ID(UUID)。UUID として読めない値と、自分のものでない値には 400 を返す。 */
+passkeyId: string}
 
     /**
  * パスキーを消し、ほかの端末のログインの状態を使えなくし、消したことをメールで送る。このブラウザには新しいログインの Cookie を発行する。
@@ -1779,6 +1782,7 @@ export const getRemoveAuthProviderUrl = (provider: string,) => {
 
 /**
  * @summary 外部認証の連携の解除
+ * @param provider プロバイダーの名前(例 `google`、`github`)
  */
 export const removeAuthProvider = async (provider: string, options?: Parameters<typeof protectedFetch>[1]): Promise<removeAuthProviderResponseSuccess> => {
 
@@ -1827,7 +1831,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RemoveAuthProviderMutationResult = NonNullable<Awaited<ReturnType<typeof removeAuthProvider>>>
 
     export type RemoveAuthProviderMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse
-    export type RemoveAuthProviderMutationVariables = {provider: string}
+    export type RemoveAuthProviderMutationVariables = {
+/** プロバイダーの名前(例 `google`、`github`) */
+provider: string}
 
     /** @summary 外部認証の連携の解除 */
 export const useRemoveAuthProvider = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | InternalServerErrorResponse,
