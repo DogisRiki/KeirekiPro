@@ -152,11 +152,11 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
             }
             my $numbered = $line =~ s/^[\s>]*\d+[.)]\s+//;
             # 行の頭の記号と、「**お願い**:」のような太字の名札を外す
-            $line =~ s/^[\s>]*(?:[-*+]\s+|#+\s+)?(?:\*\*[^*]+\*\*\s*[::]\s*)?// unless defined $fence;
+            $line =~ s/^[\s>]*(?:[-*+]\s+|#+\s+)?(?:\*\*[^*]+\*\*\s*:\s*)?// unless defined $fence;
             for my $s (defined $fence ? ($line) : split /(?<=。)/, $line) {
                 my @digits = $s =~ /\d+/g;
                 $s =~ s/\]\([^)\s]*\)/]/g;
-                $s =~ s/[\s*`\[\]「」。、,.!!::]//g;
+                $s =~ s/[\s*`\[\]「」。、,.!:]//g;
                 next if length($s) < 8;
                 my %pairs;
                 $pairs{substr $s, $_, 2} = 1 for 0 .. length($s) - 2;
@@ -190,7 +190,7 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
     sub is_question {
         my ($text) = @_;
         return 1 if $text =~ $question_head;
-        return last_block($text) =~ /か[。??]|[??]\s*$|よければ|問題が?なければ|推奨|決めて|選んで|ご判断|ご回答|お選び/m;
+        return last_block($text) =~ /か[。?]|\?\s*$|よければ|問題が?なければ|推奨|決めて|選んで|ご判断|ご回答|お選び/m;
     }
 
     sub question_part {
@@ -199,24 +199,62 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
         return last_block($text);
     }
 
-    $message =~ s/\r\n?/\n/g;
+    # 最後の返事に、前の返事のどれかと同じ問いがあるか
+    sub repeats_question {
+        my ($message, @before) = @_;
+        return 0 unless is_question($message);
+        my @mine = units($message);
+        for my $before (grep { is_question($_) } @before) {
+            (my $part = $before) =~ s/\r\n?/\n/g;
+            my (%pairs, %digits);
+            my $size = 0;
+            for my $u (units(question_part($part))) {
+                $pairs{$_} = 1 for keys %{ $u->{pairs} };
+                $digits{$_} = 1 for @{ $u->{digits} };
+                $size += $u->{len};
+            }
+            my $repeated = 0;
+            for my $u (@mine) {
+                $repeated += $u->{len} if seen($u, \%pairs, \%digits);
+            }
+            return 1 if $repeated >= 40 && $repeated * 3 >= $size;
+        }
+        return 0;
+    }
 
-    my @mine = units($message);
-    my @asked = is_question($message) ? grep { is_question($_) } @earlier, @before_owner : ();
-    for my $before (@asked) {
-        (my $part = $before) =~ s/\r\n?/\n/g;
-        my (%pairs, %digits);
-        my $size = 0;
-        for my $u (units(question_part($part))) {
-            $pairs{$_} = 1 for keys %{ $u->{pairs} };
-            $digits{$_} = 1 for @{ $u->{digits} };
-            $size += $u->{len};
+    # 最後の返事に、前の返事のどれかと同じ依頼があるか
+    sub repeats_request {
+        my ($message, @before) = @_;
+        return 0 if is_question($message);
+        my @request = grep { $_->{kind} ne "other" } units($message);
+        return 0 unless grep { $_->{kind} eq "ask" } @request;
+        my $total = 0;
+        $total += $_->{len} for @request;
+        for my $before (@before) {
+            my (%pairs, %digits);
+            for my $u (grep { $_->{kind} ne "other" } units($before)) {
+                $pairs{$_} = 1 for keys %{ $u->{pairs} };
+                $digits{$_} = 1 for @{ $u->{digits} };
+            }
+            my $repeated = 0;
+            for my $u (@request) {
+                $repeated += $u->{len} if seen($u, \%pairs, \%digits);
+            }
+            return 1 if $repeated * 2 >= $total;
         }
-        my $repeated = 0;
-        for my $u (@mine) {
-            $repeated += $u->{len} if seen($u, \%pairs, \%digits);
-        }
-        next if $repeated < 40 || $repeated * 3 < $size;
+        return 0;
+    }
+
+    # 全角の「!」「:」「?」を半角にそろえる
+    sub half {
+        return map { tr/\x{FF01}\x{FF1A}\x{FF1F}/!:?/r } @_;
+    }
+
+    # 書いてあるままの返事と、半角にそろえた返事の両方で比べる。そろえた返事だけで比べると、全角の疑問符で
+    # 終わる問いに添えた依頼の繰り返しを、問いの返事とみなして通してしまうためである
+    $message =~ s/\r\n?/\n/g;
+    my @before = (@earlier, @before_owner);
+    if (repeats_question($message, @before) || repeats_question(half($message, @before))) {
         print "$tag この返事に、前の返事で所有者に提示した質問と同じ質問がある。所有者は、その質問にまだ回答していない。\n"
             . "この返事を、質問の全文と選択肢と推奨を削除して書き直す。返事の最後には、回答を待っている質問が何についての質問かを1行だけ書く。"
             . "たとえば「Issue 1281 の2つの質問へのご回答を、上の返事でお待ちしています。1つは起票後に画面に表示する内容、もう1つはセキュリティの脆弱性を起票するかです。」のように書く。"
@@ -228,30 +266,13 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
         exit 0;
     }
 
-    exit 0 if !@earlier || is_question($message);
-    my @request = grep { $_->{kind} ne "other" } units($message);
-    exit 0 unless grep { $_->{kind} eq "ask" } @request;
-    my $total = 0;
-    $total += $_->{len} for @request;
-
-    for my $before (@earlier) {
-        my (%pairs, %digits);
-        for my $u (grep { $_->{kind} ne "other" } units($before)) {
-            $pairs{$_} = 1 for keys %{ $u->{pairs} };
-            $digits{$_} = 1 for @{ $u->{digits} };
-        }
-        my $repeated = 0;
-        for my $u (@request) {
-            $repeated += $u->{len} if seen($u, \%pairs, \%digits);
-        }
-        next if $repeated * 2 < $total;
+    if (repeats_request($message, @earlier) || repeats_request(half($message, @earlier))) {
         print "$tag この返事に、前の返事に書いた所有者への依頼と同じ依頼がある。所有者は、前の返事のあとに何も書いていない。\n"
             . "この返事を、依頼と手順を削除して書き直す。所有者の作業が変わっていなければ、バックグラウンドで完了したことだけを1行か2行で書く。書き直したことと、フックのことは書かない。\n"
             . "依頼を書いてよいのは、所有者が前の依頼を完了したあとで同じ依頼が再度必要になったときと、所有者の作業が変わったときだけである。そのときは、理由か変わったことを添えて書く。\n"
             . "ほかのフックが返事を全文で再度書くよう求めていても、完了していない依頼は書かない。前の依頼が、所有者の画面に残っているためである。\n"
             . "ルールの本文は .kiro/settings/rules/owner-writing.md の"
             . "「結論を返事の最初に書き、所有者への作業の依頼を返事の最後に1回だけ書く」にある。\n";
-        last;
     }
 ' "$transcript")
 
