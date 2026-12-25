@@ -53,7 +53,7 @@ Claude は、次を並べて調べ、見つかったものを `notices.md` か�
 
    ```bash
    gh issue list --state open --label audit --limit 50 --json number,title,updatedAt
-   gh issue list --state open --search '"台帳:" in:title' --json number,title,comments --jq '.[] | {number, title, notice: ([.comments[] | select(.body | contains("することが見つかりました"))][-1] | {createdAt, body})}'
+   gh issue list --state open --search '"台帳:" in:title' --json number,title,comments --jq '.[] | {number, title, comments: (.comments as $c | ([$c | to_entries[] | select(.value.body | contains("することが見つかりました")) | .key] | last) as $i | if $i == null then [] else [$c[$i:][] | {createdAt, body}] end)}'
    gh issue list --state open --search '"Claude を動かす鍵を取り替えてください" in:title' --json number,title
    gh issue list --state open --search '"開いたままにしています" in:comments' --limit 50 --json number,title
    gh issue list --state open --search '"自動で閉じられませんでした" in:comments' --limit 50 --json number,title
