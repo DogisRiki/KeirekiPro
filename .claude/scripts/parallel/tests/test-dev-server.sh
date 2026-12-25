@@ -2,14 +2,14 @@
 # =====================================================================
 # dev-server.sh(開発環境の backend を組み立て直して起動し直すスクリプト)のテスト
 #
-# 実行: bash docker/backend/tests/test-dev-server.sh
+# 実行: bash .claude/scripts/parallel/tests/test-dev-server.sh
 # go は偽物(PATH の先頭に置く)に差し替える。偽物の go build は、作業のフォルダの app.sh を実行ファイルとして写す。
 #   app.sh に BUILD_ERROR があれば組み立てに失敗し、MIGRATE_ERROR があれば migrate に失敗し、EXIT_SOON があればすぐ終わる
 # 終了コード: すべて通れば0、1つでも通らなければ1
 # =====================================================================
 set -u
 
-SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/dev-server.sh"
+SCRIPT="$(cd "$(dirname "$0")/../../../.." && pwd)/docker/backend/dev-server.sh"
 WORK=$(mktemp -d)
 SERVER_PID=
 trap 'stop_server; rm -rf "$WORK"' EXIT
@@ -102,8 +102,13 @@ t_new_file() {
     wait_call "start v1"
     mkdir -p "$WORK/app/db/migrations"
     echo "SELECT 1;" >"$WORK/app/db/migrations/V2__x.sql"
-    sleep 4
-    [ "$(grep -c build "$FAKE_CALLS")" -eq 2 ] || die "増えたファイルに気づいて組み立てていない"
+    local i
+    for i in $(seq 1 100); do
+        [ "$(grep -c build "$FAKE_CALLS")" -lt 2 ] || break
+        sleep 0.1
+    done
+    [ "$(grep -c build "$FAKE_CALLS")" -eq 2 ] || die "増えたファイルに気づいて組み立てていない($i 回見た)"
+    sleep 1
     reject_call "stop v1"
 }
 
