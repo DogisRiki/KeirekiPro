@@ -102,9 +102,6 @@ export const AnnouncementConfirmContainer = () => {
         .filter(([field]) => field !== "testMail")
         .flatMap(([, messages]) => messages);
 
-    /**
-     * 確認の画面は履歴から外す
-     */
     const finish = (announcementId: string) => {
         navigate(generatePath(paths.admin.announcementDetail, { id: announcementId }), { replace: true });
         resetDraft();

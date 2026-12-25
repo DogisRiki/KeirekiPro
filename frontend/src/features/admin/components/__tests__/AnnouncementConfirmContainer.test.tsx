@@ -52,9 +52,6 @@ const HistoryBack = () => {
     return <button onClick={() => navigate(-1)}>履歴を戻る</button>;
 };
 
-/**
- * 配信履歴の画面から新規配信の画面を開き、確認の画面へ移れるようにして描く
- */
 const renderFromCompose = () =>
     renderWithProviders(
         <Routes>

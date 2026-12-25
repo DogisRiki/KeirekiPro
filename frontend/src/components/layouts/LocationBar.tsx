@@ -18,10 +18,7 @@ interface LocationBarProps {
 const ellipsis = { overflow: "hidden", textOverflow: "ellipsis" } as const;
 const linkSx = { fontWeight: 500, textUnderlineOffset: "3px" } as const;
 
-/**
- * 帯の下の、いまの場所を出す行。隠しているあいだは、行を戻すボタンだけを帯の右下に出す。
- * 帯の右の余白と同じく、MUI がダイアログやメニューを開くときの横のずれを直せるように mui-fixed を付ける
- */
+/** MUI がダイアログやメニューを開くときの横のずれを直せるように mui-fixed を付ける */
 export const LocationBar = ({ trail }: LocationBarProps) => {
     const { isHidden, setHidden } = useLocationBarStore();
 

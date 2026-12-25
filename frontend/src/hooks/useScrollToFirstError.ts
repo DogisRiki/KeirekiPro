@@ -4,7 +4,7 @@ import { useLocationBarStore } from "@/stores";
 
 /** 画面の上に固定した帯の高さ(64px)に、少しの余白を足した高さ */
 const SCROLL_OFFSET = 80;
-/** 帯の下の「いまの場所」の行の高さ */
+/** LocationBar の行に付けた高さと同じ値にする */
 const LOCATION_BAR_HEIGHT = 40;
 
 /**
