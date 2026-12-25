@@ -25,7 +25,6 @@ chmod +x "$WORK/bin/go"
 PATH="$WORK/bin:$PATH"
 export PATH FAKE_CALLS="$WORK/calls" DEV_SERVER_DIR="$WORK/state" DEV_SERVER_POLL_SECONDS=1
 
-# 起動したアプリは、自分の版の名前を $FAKE_CALLS に書く
 write_app() { # <版の名前> [<わざと起こす失敗>]
     cat >"$WORK/app/app.sh" <<EOS
 #!/bin/bash
@@ -60,7 +59,7 @@ die() {
     exit 1
 }
 
-wait_call() { # <$FAKE_CALLS に出る行>
+wait_call() {
     local i
     for i in $(seq 1 100); do
         grep -qxF "$1" "$FAKE_CALLS" && return 0
@@ -69,7 +68,7 @@ wait_call() { # <$FAKE_CALLS に出る行>
     die "10秒待っても「$1」が起きない($i 回見た)"
 }
 
-wait_status() { # <状態>
+wait_status() {
     local i
     for i in $(seq 1 100); do
         [ "$(cat "$DEV_SERVER_DIR/status" 2>/dev/null)" = "$1" ] && return 0
@@ -159,7 +158,7 @@ t_first_start_fails() {
 }
 
 FAILED=0
-run_test() { # <名前> <関数>
+run_test() {
     local name="$1" fn="$2"
     rm -rf "$WORK/app" "$WORK/state"
     mkdir -p "$WORK/app"

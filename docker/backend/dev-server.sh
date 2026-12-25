@@ -73,7 +73,6 @@ rebuild() {
     fi
     stop_app
     mv -f "$BIN.next" "$BIN"
-    # マイグレーションを管理者の利用者で適用してから、アプリ用の利用者でつなぐアプリを動かす
     if ! run "$BIN" migrate; then
         fail "マイグレーションを適用できない。適用済みのファイルを変えたか消したときの直し方は、docker/backend/dev-server.sh の冒頭にある。"
         return

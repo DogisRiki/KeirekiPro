@@ -213,7 +213,6 @@ kp_ui_start() {
             || _kp_ui_fail69 "DB $db を作れない: $out"
     fi
 
-    # DB の接続先と、画面の URL と CORS の許可だけを上書きする。
     # CORS は、画面確認の frontend と所有者が開く frontend の両方を許す。
     # 画面の URL は、所有者が開く frontend にする。ログインのあとに開く画面とメールのリンクは、
     # 所有者のブラウザで開くためである(host.docker.internal は作業PCのブラウザで開けないことがある)。

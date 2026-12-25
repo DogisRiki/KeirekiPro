@@ -67,7 +67,7 @@ ensure_containers() {
 
 # 動いているコンテナは、compose.yaml の設定が変わっても古い設定のまま動き続ける。
 # up は、止まっているコンテナを起動し、設定が変わっているときだけコンテナを作り直す
-update_container() { # <サービス>
+update_container() {
     if ! docker compose --progress quiet up -d --no-deps "$1"; then
         echo "[containers] failed to update: $1"
         exit 1
