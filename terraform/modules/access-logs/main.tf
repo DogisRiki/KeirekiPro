@@ -1,6 +1,3 @@
-# 本番に届いた通信、VPC の中の通信、S3 のファイルの読み書きの記録を、1つのバケットに置く。
-# 記録を探す手順は doc/開発フロー/監査手順.md の「本番の通信の記録を探す」にある。
-
 locals {
   # WAF は、名前が aws-waf-logs- で始まるバケットにだけ記録を届ける
   bucket_name = "aws-waf-logs-${var.project_name}-access-logs"

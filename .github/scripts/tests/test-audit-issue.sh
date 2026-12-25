@@ -374,7 +374,10 @@ issue close 20" "複数ページ: 2ページ目のIssueも対象にする"
 # 監査手順書(main の doc/開発フロー/監査手順.md)へのリンク。日本語のパスは
 # パーセントエンコードする
 DOC_URL="https://github.com/owner/repo/blob/main/doc/%E9%96%8B%E7%99%BA%E3%83%95%E3%83%AD%E3%83%BC/%E7%9B%A3%E6%9F%BB%E6%89%8B%E9%A0%86.md"
-DOC_SECTION="「監査の通知Issueを受けたとき」"
+# 送る文だけの行を囲みに入れ、1回の操作で写せるようにする
+ASK_BLOCK='```
+/audit
+```'
 RERUN_HEADING="## 再実行の方法"
 W_RERUN="失敗した実行を Re-run で再実行する。新規の手動実行(workflow_dispatch)は使わない(skipped-required の対象期間に穴が空くため)"
 C_RERUN="Re-run と新規の手動実行のどちらでもよい"
@@ -428,7 +431,7 @@ for kind in weekly canary gate-canary; do
         check_body_has "$line" "$RUN_URL" "${tag}: 実行へのリンクが入る"
         check_body_has "$line" "REPORT-MARKER-7f3a" "${tag}: 報告の内容が入る"
         check_body_has "$line" "$DOC_URL" "${tag}: 監査手順書へのリンクが入る"
-        check_body_has "$line" "$DOC_SECTION" "${tag}: 監査手順書の節の名前が入る"
+        check_body_has "$line" "$ASK_BLOCK" "${tag}: Claude Code に送る文が入る"
         if [ "$result" = "undecidable" ]; then
             check_body_has "$line" "$RERUN_HEADING" "${tag}: 再実行の方法が入る"
             check_body_has "$line" "$own_rerun" "${tag}: 種類に合った再実行の方法が入る"
@@ -453,6 +456,7 @@ check_body_has "issue comment 10" "週次監査で逸脱が見つかった。" "
 check_body_has "issue comment 10" "REPORT-MARKER-7f3a" "逸脱の追記: 今回の報告の内容が入る"
 check_body_has "issue comment 10" "$RUN_URL" "逸脱の追記: 実行へのリンクが入る"
 check_body_has "issue comment 10" "$DOC_URL" "逸脱の追記: 監査手順書へのリンクが入る"
+check_body_has "issue comment 10" "$ASK_BLOCK" "逸脱の追記: Claude Code に送る文が入る"
 check_body_lacks "issue comment 10" "$RERUN_HEADING" "逸脱の追記: 再実行の方法は入らない"
 
 setup "$UND"

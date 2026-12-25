@@ -465,8 +465,8 @@ if want key; then
     expect_eq "key で鍵の Issue を起票する" "$(created_count)" 1
     expect_eq "鍵の Issue の題名" "$(issue_field 100 title)" "Claude を動かす鍵を取り替えてください"
     BODY=$(issue_field 100 body)
-    expect_has "鍵の Issue の本文のリンクが監査手順の見出し『Claude を動かす鍵の取り替え』を指す" "$BODY" \
-        "($BASE_URL/blob/main/doc/開発フロー/監査手順.md#claude-を動かす鍵の取り替え)"
+    expect_has "鍵の Issue の本文に、Claude Code に送る文を書く" "$BODY" \
+        "/audit Claude を動かす鍵を取り替えたい"
     expect_has "鍵の Issue の本文に目印を書く" "$BODY" "<!-- claude-auto-fix-key -->"
     expect_has "鍵の Issue を所有者に割り当てる" "$(cat "$CAP/gh.calls")" "repos/o/r/issues/100/assignees"
     RUN_ID=5000 EDIT=key run_report notify key codeql 12 trigger "" "" "" no-key ""

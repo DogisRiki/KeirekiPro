@@ -348,8 +348,9 @@ if [ "$DISABLED_COUNT" -gt "$MAX_REARMS" ]; then
         echo
         echo "してほしいこと:"
         echo
-        echo "1. PR の状態を確かめてください(チェックが失敗していないか、承認待ちになっていないか)。原因が分からないときは、Claude Code に「PR #${PR} の自動マージの予約が外れ続ける原因を調べて」と依頼してください。"
-        echo "2. 原因を直した新しいコミットが積まれると、予約の付け直しは自動で再開します。"
+        echo "- Claude Code に 「/audit PR #${PR} の自動マージの予約が外れ続ける」と送ってください。Claude が PR の状態を調べて直します。"
+        echo
+        echo "原因を直した新しいコミットが積まれると、予約の付け直しは自動で再開します。"
     } >"$TMP/stopped.md"
     post_notice stopped "$TMP/stopped.md" yes
     echo "result=stopped"
@@ -403,8 +404,7 @@ ERROR_SUMMARY=$(grep -v '^[[:space:]]*$' "$TMP/merge.err" | head -n 3 | cut -c 1
     echo
     echo "してほしいこと:"
     echo
-    echo "1. Claude Code に「PR #${PR} の自動マージの予約が失敗した原因を調べて」と依頼してください。"
-    echo "2. GitHub App の秘密鍵が使えるかを確かめてください(予約は GitHub App の鍵で行っています)。"
+    echo "- Claude Code に 「/audit PR #${PR} の自動マージの予約が失敗した」と送ってください。Claude が原因を調べ、予約に使う GitHub App の秘密鍵が切れていれば、取り替え方を案内します。"
 } >"$TMP/failed.md"
 post_notice failed "$TMP/failed.md" yes
 echo "result=failed"

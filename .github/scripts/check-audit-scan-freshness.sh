@@ -155,7 +155,7 @@ report_undecidable() {
         echo "**成功に倒さず赤にしています。**"
         echo "失敗したこのrunをre-run(同じrunの再実行)してください。"
         echo "新規の手動実行で流し直すと、スキップ検知の対象期間に未走査の穴が空きます。"
-        echo "繰り返し失敗する場合はAPIの応答を人間が確認してください。"
+        echo "繰り返し失敗する場合はAPIの応答を調べる必要があります。"
         echo ""
     } >>"$SUMMARY"
     echo "${LABEL}の稼働状況を確認できませんでした(判定不能): ${reason}" >&2
@@ -185,7 +185,7 @@ if [ "$count" -eq 0 ]; then
         echo "対象: \`${WORKFLOW_FILE}\`"
         echo ""
         echo "${SUBJECT}が一度も成功していないか、実行履歴が失われています。"
-        echo "対象ワークフローの実行履歴と設定を人間が確認してください。"
+        echo "対象ワークフローの実行履歴と設定を調べる必要があります。"
         echo ""
     } >>"$SUMMARY"
     echo "${LABEL}(${WORKFLOW_FILE})に成功した実行が存在しません。" >&2
@@ -206,7 +206,7 @@ if [ "$STATUS" = completed ]; then
             echo "直近の実行の結果は ${conclusion} です。"
             echo "**直近の実行の日時: ${run_created}**"
             echo ""
-            echo "対象ワークフローの実行履歴から、失敗の原因を人間が確認してください。"
+            echo "対象ワークフローの実行履歴から、失敗の原因を調べる必要があります。"
             echo ""
         } >>"$SUMMARY"
         echo "${LABEL}(${WORKFLOW_FILE})の直近の実行が成功していません(結果: ${conclusion}、日時: ${run_created})。" >&2
@@ -233,7 +233,7 @@ if [ "$age" -ge "$THRESHOLD_SECONDS" ]; then
         echo "**最終成功日時: ${last_success}**"
         echo ""
         echo "スケジュール実行が止まった原因(ワークフローの無効化・失敗の連続等)を"
-        echo "対象ワークフローの実行履歴から人間が確認してください。"
+        echo "対象ワークフローの実行履歴から調べる必要があります。"
         echo ""
     } >>"$SUMMARY"
     echo "${LABEL}(${WORKFLOW_FILE})の直近の成功から ${THRESHOLD_DAYS} 日以上経過しています。" >&2

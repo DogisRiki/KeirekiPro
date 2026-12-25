@@ -126,7 +126,7 @@ report_undecidable() {
         echo "失敗したこのrunをre-run(同じrunの再実行)してください。"
         echo "新規の手動実行(workflow_dispatch)で流し直すと、スキップ検知の対象期間に"
         echo "未走査の穴が空き、検知の窓が狭まります。"
-        echo "繰り返し失敗する場合は期待一覧とAPIの応答を人間が確認してください。"
+        echo "繰り返し失敗する場合は期待一覧とAPIの応答を調べる必要があります。"
         echo ""
     } >>"$SUMMARY"
     echo "必須チェックの構成とスキップ状況を確認できませんでした(判定不能): ${reason}" >&2
@@ -206,7 +206,7 @@ if [ -n "$only_expected" ] || [ -n "$only_ruleset" ]; then
         fi
         echo ""
         echo "期待一覧(\`.github/audit/required-checks.json\`)とGitHub側のruleset設定の"
-        echo "どちらが正かを人間が判断し、乖離を解消してください。"
+        echo "どちらが正しいかを調べ、同じにする必要があります。"
         echo ""
     } >>"$SUMMARY"
     echo "期待一覧とrulesetの必須チェックが一致しません。" >&2
@@ -370,7 +370,7 @@ emit_scope_and_paused_sections() {
             printf '%s' "$paused_report"
             echo ""
             echo "期待一覧で停止中と記録されているため、違反とは扱いません。"
-            echo "停止が長引いている場合は、参照Issueの状況を人間が確認してください。"
+            echo "停止が長引いている場合は、参照Issueの状況を調べる必要があります。"
         else
             echo "- なし"
         fi
@@ -385,8 +385,7 @@ if [ -n "$violation_report" ]; then
         printf '%s' "$violation_report"
         echo ""
         echo "常時実行されるべきチェックが、実行されないままマージされています。"
-        echo "スキップの原因(設定・変数・ワークフローの故障)を確認し、"
-        echo "\`doc/開発フロー/監査手順.md\` の手順で対処してください。"
+        echo "Claude Code に \`/audit\` と送ると、Claude がスキップの原因(設定・変数・ワークフローの故障)を調べて直します。"
         echo ""
     } >>"$SUMMARY"
     emit_scope_and_paused_sections

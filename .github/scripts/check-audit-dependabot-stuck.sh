@@ -119,7 +119,7 @@ report_undecidable() {
         echo "**成功に倒さず赤にしています。**"
         echo "失敗したこのrunをre-run(同じrunの再実行)してください。"
         echo "新規の手動実行で流し直すと、スキップ検知の対象期間に未走査の穴が空きます。"
-        echo "繰り返し失敗する場合は期待一覧とAPIの応答を人間が確認してください。"
+        echo "繰り返し失敗する場合は期待一覧とAPIの応答を調べる必要があります。"
         echo ""
     } >>"$SUMMARY"
     echo "Dependabot PRの滞留状況を確認できませんでした(判定不能): ${reason}" >&2
@@ -268,7 +268,7 @@ emit_waiting_section() {
             printf '%s' "$waiting_report"
             echo ""
             echo "承認で緑になる設計のチェック(approval_gated)が承認前の状態で止まっているため、滞留とは扱いません。"
-            echo "長く残っている場合は、承認の要否を人間が判断してください。"
+            echo "長く残っている場合は、Claude Code に \`/audit PR <番号> を承認してよいか\` と送ってください。"
         else
             echo "- なし"
         fi
@@ -282,7 +282,7 @@ if [ -n "$stuck_report" ]; then
         echo ""
         printf '%s' "$stuck_report"
         echo ""
-        echo "括弧内はチェックの結論です。結論に応じて \`doc/開発フロー/監査手順.md\` の手順で対処してください。"
+        echo "括弧内はチェックの結論です。Claude Code に \`/audit\` と送ると、Claude が PR ごとに原因を調べて直します。"
         echo ""
     } >>"$SUMMARY"
     emit_waiting_section

@@ -496,8 +496,8 @@ expect_post_mentions_owner "failed の知らせは所有者へのメンション
 expect_post_has "failed の知らせに PR 番号がある" "PR #7"
 expect_post_has "failed の知らせに失敗した操作がある" "自動マージの予約"
 expect_post_has "failed の知らせに gh のエラーの要点がある" "enablePullRequestAutoMerge"
-expect_post_has "failed の知らせにしてほしいこと(調査の依頼)がある" "Claude Code"
-expect_post_has "failed の知らせにしてほしいこと(GitHub App の秘密鍵)がある" "GitHub App の秘密鍵が使えるか"
+expect_post_has "failed の知らせにClaude Code に送る文がある" "/audit PR #7 の自動マージの予約が失敗した"
+expect_post_has "failed の知らせにGitHub App の秘密鍵の見込みがある" "GitHub App の秘密鍵が切れていれば"
 if grep -qv "^${QUERY_TOKEN}${TAB}" < <(grep "^[^${TAB}]*${TAB}api " "$WORK/calls.log"); then
     ng "知らせの照会とコメントは標準のトークンで行う"
 else
@@ -635,7 +635,7 @@ expect_post_mentions_owner "stopped の知らせは所有者へのメンショ�
 expect_post_has "stopped の知らせに PR 番号がある" "PR #7"
 expect_post_has "stopped の知らせに外れた回数がある" "4回"
 expect_post_has "stopped の知らせに付け直しを止めたことがある" "付け直しを止めました"
-expect_post_has "stopped の知らせにしてほしいこと(PR の状態を確かめる)がある" "PR の状態"
+expect_post_has "stopped の知らせにClaude Code に送る文がある" "/audit PR #7 の自動マージの予約が外れ続ける"
 expect_post_has "stopped の知らせに新しいコミットで再開することがある" "新しいコミット"
 
 add_posted_comment "2026-10-01T00:00:00Z"
