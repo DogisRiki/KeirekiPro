@@ -15,13 +15,15 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 export FAKE_GH_DIR="$TMP_ROOT/fixture"
 mkdir -p "$TMP_ROOT/bin" "$FAKE_GH_DIR"
 
-# テスト用の gh: 「pr list」は list、「pr checks N」は checks.N、「api」は comments.N を出力する。
+# テスト用の gh: 「pr list」は list、「pr checks N」は checks.N、「api」は、コメントなら comments.N、
+# ruleset なら rules を出力する。rules が無ければ、必須の検査が無い ruleset を出力する。
 # ファイルが無ければ失敗する。checks.N が NONE なら、検査が一覧に無いときの gh の文を標準エラーに出力する
 cat >"$TMP_ROOT/bin/gh" <<'GH'
 #!/bin/bash
 case "$1 ${2:-}" in
     "pr list") file=list ;;
     "pr checks") file="checks.$3" ;;
+    *rules/branches/main\?*) file=rules; [ -e "$FAKE_GH_DIR/rules" ] || { echo '[]'; exit 0; } ;;
     api*) n=${3#*issues/}; file="comments.${n%/comments}" ;;
     *) exit 9 ;;
 esac
@@ -44,7 +46,7 @@ fail=0
 put() { printf '%s' "$2" >"$FAKE_GH_DIR/$1"; } # <ファイル> <内容>
 
 pr() { # <番号> [<reviewDecision>] [<mergeStateStatus>] [<ブランチ>] [<下書きか>] [<タイトル>]
-    printf '{"number":%s,"title":"%s","url":"https://example.test/pull/%s","headRefName":"%s","isDraft":%s,"reviewDecision":"%s","mergeStateStatus":"%s"}' \
+    printf '{"number":%s,"title":"%s","url":"https://example.test/pull/%s","headRefName":"%s","baseRefName":"main","isDraft":%s,"reviewDecision":"%s","mergeStateStatus":"%s"}' \
         "$1" "${6:-タイトル$1}" "$1" "${4:-feat/x}" "${5:-false}" "${2:-}" "${3:-BLOCKED}"
 }
 
@@ -53,6 +55,12 @@ checks() { # <番号> <検査=結果>...
     shift
     for c in "$@"; do out="$out${out:+,}{\"name\":\"${c%=*}\",\"bucket\":\"${c#*=}\"}"; done
     put "checks.$n" "[$out]"
+}
+
+rules() { # <必須の検査>...
+    local out='' c
+    for c in "$@"; do out="$out${out:+,}{\"context\":\"$c\"}"; done
+    put rules "[{\"type\":\"deletion\"},{\"type\":\"required_status_checks\",\"parameters\":{\"required_status_checks\":[$out]}}]"
 }
 
 line() { printf '%s\thttps://example.test/pull/%s\t%s\t%s' "$1" "$1" "${2:--}" "${3:-タイトル$1}"; } # <番号> [<screen>] [<タイトル>]
@@ -112,6 +120,17 @@ expect 'コメントを読めないときは1で終了する' 1 ''
 put list "[$(pr 16 REVIEW_REQUIRED)]"
 put checks.16 NONE
 expect '検査がまだ一覧に無い PR は、結果が出ていない PR と同じに扱う' 0 ''
+
+put list "[$(pr 19 REVIEW_REQUIRED),$(pr 20 REVIEW_REQUIRED)]"
+rules ci codeql-complete
+checks 19 ci=pass
+checks 20 ci=pass codeql-complete=pass
+expect '必須の検査の一部がまだ一覧に無い PR は出力しない' 0 "$(line 20)"
+
+put list "[$(pr 21 REVIEW_REQUIRED)]"
+checks 21 ci=pass
+put rules 'not json'
+expect '必須の検査の名前を読めないときは1で終了する' 1 ''
 
 put list "[$(pr 17 REVIEW_REQUIRED)]"
 put checks.17 'not json'

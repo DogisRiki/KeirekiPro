@@ -14,6 +14,8 @@
 #   - main と競合していない。下書きでない
 #   - dependency-cooldown の失敗は、承認すれば成功することを表す記録のコメントがあるときだけ数える。
 #     コメントが無い失敗は、公開から72時間経つまで承認しても成功しない
+#   - codeql-complete のように、ほかのジョブが完了するまで gh pr checks の一覧に表示されない必須の検査がある。
+#     GitHub の ruleset から必須の検査の名前を読み、一覧に無い検査がある PR は、結果が出ていない PR と同じに扱う
 # ブランチの名前が canary/ で始まる PR は、検査が動作しているかを確認するために GitHub Actions が作成し、
 # 自分で閉じるので出力しない。
 #
@@ -37,7 +39,7 @@ if ! gated=$(perl -MJSON::PP -e '
 fi
 
 # 項目は US(0x1F)で区切る。タブで区切ると、bash の read が、空の reviewDecision の項目を読み飛ばす
-if ! list=$(gh pr list --state open --limit 200 --json number,title,url,headRefName,isDraft,reviewDecision,mergeStateStatus) ||
+if ! list=$(gh pr list --state open --limit 200 --json number,title,url,headRefName,baseRefName,isDraft,reviewDecision,mergeStateStatus) ||
     ! prs=$(printf '%s' "$list" | perl -MJSON::PP -e '
     local $/;
     my $d = eval { JSON::PP::decode_json(<STDIN>) };
@@ -46,7 +48,9 @@ if ! list=$(gh pr list --state open --limit 200 --json number,title,url,headRefN
     for my $p (@$d) {
         next if $p->{isDraft} || ($p->{headRefName} // "") =~ m{\Acanary/} || ($p->{mergeStateStatus} // "") eq "DIRTY";
         (my $title = $p->{title} // "") =~ s/[\x00-\x1f]+/ /g;
-        print join("\x1f", $p->{number}, $p->{reviewDecision} // "", $p->{url} // "", $title), "\n";
+        utf8::encode(my $base = $p->{baseRefName} // "");
+        $base =~ s/([^A-Za-z0-9._~-])/sprintf "%%%02X", ord $1/ge;
+        print join("\x1f", $p->{number}, $p->{reviewDecision} // "", $p->{url} // "", $base, $title), "\n";
     }
 '); then
     echo "[waiting] 開いている PR の一覧を GitHub から読めない" >&2
@@ -56,8 +60,10 @@ fi
 errors=$(mktemp) || exit 1
 trap 'rm -f "$errors"' EXIT
 code=0
+required=
+required_base=
 
-while IFS=$'\x1f' read -r number decision url title; do
+while IFS=$'\x1f' read -r number decision url base title; do
     [ -n "$number" ] || continue
     # 結果が出ていない検査か失敗した検査があると gh は0以外で終了するので、終了コードではなく出力で判定する
     checks=$(gh pr checks "$number" --required --json name,bucket 2>"$errors" </dev/null)
@@ -96,6 +102,26 @@ while IFS=$'\x1f' read -r number decision url title; do
             [ -n "$record" ] || continue
             ;;
     esac
+    if [ "$base" != "$required_base" ]; then
+        if ! required=$(gh api "repos/{owner}/{repo}/rules/branches/$base?per_page=100" </dev/null 2>/dev/null | perl -MJSON::PP -e '
+            local $/;
+            my $d = eval { JSON::PP::decode_json(<STDIN>) };
+            exit 1 unless ref $d eq "ARRAY";
+            print join ",", map { $_->{context} } map { @{ $_->{parameters}{required_status_checks} } }
+                grep { $_->{type} eq "required_status_checks" } @$d;
+        '); then
+            echo "[waiting] PR $number のマージ先のブランチの必須の検査を GitHub から読めない" >&2
+            code=1
+            continue
+        fi
+        required_base=$base
+    fi
+    missing=$(printf '%s' "$checks" | REQUIRED="$required" perl -MJSON::PP -e '
+        local $/;
+        my %listed = map { $_->{name} => 1 } @{ JSON::PP::decode_json(<STDIN>) };
+        print grep { !$listed{$_} } split /,/, $ENV{REQUIRED};
+    ')
+    [ -z "$missing" ] || continue
     screen=-
     case "$verdict" in *pre-merge-check*) screen=screen ;; esac
     printf '%s\t%s\t%s\t%s\n' "$number" "$url" "$screen" "$title"
