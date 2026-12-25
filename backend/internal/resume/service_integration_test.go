@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -983,6 +984,77 @@ func TestService_CareerCreateUpdateDelete(t *testing.T) {
 	want = sorted(r)
 	want.UpdatedAt = clock.now
 	assertResume(t, mustFind(t, userID, r.ID), want)
+}
+
+func companyPeriods(r Resume) map[string]string {
+	out := map[string]string{}
+	for _, s := range buildExportModel(r).CompanySections {
+		out[s.CompanyLabel] = s.CompanyPeriodLabel
+	}
+	return out
+}
+
+// 会社名を変更した職歴のプロジェクトだけを書き換え、ほかの会社のプロジェクトと、同じ会社名を持つ別の経歴書を書き換えない。
+func TestService_CareerRenameUpdatesProjects(t *testing.T) {
+	userID := insertTestUser(t)
+	r, other := fullResume(userID), fullResume(userID)
+	other.Name = "別の経歴書"
+	saveResume(t, r)
+	saveResume(t, other)
+	clock := &testClock{now: japanTime(2026, time.December, 1, 9, 0, 0, 0)}
+	svc := New(Deps{Pool: testPool, Now: clock.Now})
+
+	got, err := svc.UpdateCareer(t.Context(), userID, r.ID.String(), r.Careers[0].ID.String(), careerBody(t, "株式会社A2", "2020-04", "", true))
+	if err != nil {
+		t.Fatalf("職歴を更新できません: %v", err)
+	}
+	want := sorted(r)
+	want.UpdatedAt = clock.now
+	for i := range want.Careers {
+		if want.Careers[i].CompanyName == "株式会社A" {
+			want.Careers[i].CompanyName = "株式会社A2"
+		}
+	}
+	for i := range want.Projects {
+		if want.Projects[i].CompanyName == "株式会社A" {
+			want.Projects[i].CompanyName = "株式会社A2"
+		}
+	}
+	assertResume(t, got, want)
+	assertResume(t, mustFind(t, userID, r.ID), want)
+	assertResume(t, mustFind(t, userID, other.ID), sorted(other))
+	wantPeriods := map[string]string{"株式会社A2": "2020年4月 〜 現在", "株式会社B": "2015年4月 〜 2020年3月"}
+	if periods := companyPeriods(got); !maps.Equal(periods, wantPeriods) {
+		t.Errorf("勤務先ごとの勤務期間: got %v, want %v", periods, wantPeriods)
+	}
+}
+
+// 同じ会社名の職歴がほかに残る間はプロジェクトを書き換えず、最後の1つの会社名を変更したときに書き換える。
+func TestService_CareerRenameWithSameCompany(t *testing.T) {
+	userID := insertTestUser(t)
+	r := fullResume(userID)
+	r.Careers[1].CompanyName = "株式会社A"
+	r.Projects[1].CompanyName = "株式会社A"
+	saveResume(t, r)
+	svc := New(Deps{Pool: testPool})
+
+	for _, c := range []struct {
+		career     int
+		start, end string
+		active     bool
+		want       map[string]string
+	}{
+		{1, "2015-04", "2020-03", false, map[string]string{"株式会社A": "2020年4月 〜 現在"}},
+		{0, "2020-04", "", true, map[string]string{"株式会社A2": "2020年4月 〜 現在"}},
+	} {
+		got, err := svc.UpdateCareer(t.Context(), userID, r.ID.String(), r.Careers[c.career].ID.String(), careerBody(t, "株式会社A2", c.start, c.end, c.active))
+		if err != nil {
+			t.Fatalf("職歴を更新できません: %v", err)
+		}
+		if periods := companyPeriods(got); !maps.Equal(periods, c.want) {
+			t.Errorf("勤務先ごとの勤務期間: got %v, want %v", periods, c.want)
+		}
+	}
 }
 
 // 本文、入力欄、経歴書、上限、職歴、期間の順に誤りを確かめる。

@@ -16,6 +16,8 @@ import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
 import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
 
+import { cloneResume } from "../../../components/__tests__/resumeTestData";
+
 describe("useUpdateCareer", () => {
     const wrapper = createQueryWrapper();
 
@@ -156,6 +158,7 @@ describe("useUpdateCareer", () => {
 
         expect(useResumeStore.getState().updateResumeFromServer).toHaveBeenCalledWith({
             careers: expectedCareers,
+            projects: [],
             updatedAt: serverResume.updatedAt,
         });
         expect(useResumeStore.getState().removeDirtyEntryId).toHaveBeenCalledWith(careerId);
@@ -287,5 +290,108 @@ describe("useUpdateCareer", () => {
         expect(resume?.updatedAt).toBe("2024-02-10T00:00:00.000Z");
         expect(dirtyEntryIds.has(entry.id)).toBe(true);
         expect(isDirty).toBe(true);
+    });
+
+    describe("会社名を変更したときのプロジェクト", () => {
+        const base = cloneResume();
+        const project = (id: string, companyName: string, name = id) => ({
+            ...base.projects[0],
+            id,
+            companyName,
+            name,
+        });
+        const tempProjectId = `${TEMP_ID_PREFIX}project-1`;
+
+        /** 職歴の会社名を変更して保存し、backend が返した職務経歴書でストアを更新する */
+        const renameAndSave = async (newName: string, server: Partial<Resume>, duringSave?: () => void) => {
+            useResumeStore.getState().updateEntry("careers", "career-1", { companyName: newName });
+            const entry = useResumeStore.getState().resume!.careers.find((c) => c.id === "career-1")!;
+            let resolveSave: (value: unknown) => void = () => undefined;
+            vi.mocked(protectedFetch).mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveSave = resolve;
+                }),
+            );
+            const { result } = renderHook(() => useUpdateCareer("resume-1"), { wrapper });
+            act(() => {
+                result.current.mutate({ careerId: "career-1", payload: buildPayloadForEntry("career", entry) });
+            });
+            await waitFor(() => expect(result.current.isPending).toBe(true));
+            if (duringSave) act(duringSave);
+            await act(async () => {
+                resolveSave(createApiResponse(cloneResume(server), 200));
+            });
+            await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        };
+
+        const companyNames = () =>
+            Object.fromEntries(useResumeStore.getState().resume!.projects.map((p) => [p.id, p.companyName]));
+
+        it("保存済みのプロジェクトは backend の値にし、未保存のプロジェクトは変更前と同じ会社名だけを書き換えること", async () => {
+            const projects = [
+                project("clean", "Company A"),
+                project("dirty", "Company A"),
+                project("dirty-other", "Company A"),
+                project(tempProjectId, "Company A"),
+            ];
+            useResumeStore.getState().initializeResume(cloneResume({ projects }));
+            useResumeStore.getState().updateEntry("projects", "dirty", { name: "入力中の名前" });
+            useResumeStore.getState().updateEntry("projects", "dirty-other", { companyName: "Company C" });
+            useResumeStore.getState().addDirtyEntryId(tempProjectId);
+
+            await renameAndSave("Company B", {
+                careers: [{ ...base.careers[0], companyName: "Company B" }],
+                projects: ["clean", "dirty", "dirty-other"].map((id) => project(id, "Company B")),
+            });
+
+            expect(companyNames()).toEqual({
+                clean: "Company B",
+                dirty: "Company B",
+                "dirty-other": "Company C",
+                [tempProjectId]: "Company B",
+            });
+            const { resume, dirtyEntryIds } = useResumeStore.getState();
+            expect(resume?.projects.find((p) => p.id === "dirty")?.name).toBe("入力中の名前");
+            expect([...dirtyEntryIds].sort()).toEqual(["dirty", "dirty-other", tempProjectId].sort());
+        });
+
+        it("変更前と同じ会社名の職歴がほかに残るときは、未保存のプロジェクトの会社名を書き換えないこと", async () => {
+            const sameCompany = { ...base.careers[0], id: "career-2", startDate: "2010-01", endDate: "2012-01" };
+            useResumeStore.getState().initializeResume(
+                cloneResume({
+                    careers: [base.careers[0], sameCompany],
+                    projects: [project("dirty", "Company A")],
+                }),
+            );
+            useResumeStore.getState().updateEntry("projects", "dirty", { name: "入力中の名前" });
+
+            await renameAndSave("Company B", {
+                careers: [{ ...base.careers[0], companyName: "Company B" }, sameCompany],
+                projects: [project("dirty", "Company A")],
+            });
+
+            expect(companyNames()).toEqual({ dirty: "Company A" });
+        });
+
+        it("保存中に会社名を続けて変更しても、次の保存で未保存のプロジェクトの会社名を書き換えること", async () => {
+            useResumeStore.getState().initializeResume(cloneResume({ projects: [project("dirty", "Company A")] }));
+            useResumeStore.getState().updateEntry("projects", "dirty", { name: "入力中の名前" });
+
+            await renameAndSave(
+                "Company B",
+                {
+                    careers: [{ ...base.careers[0], companyName: "Company B" }],
+                    projects: [project("dirty", "Company B")],
+                },
+                () => useResumeStore.getState().updateEntry("careers", "career-1", { companyName: "Company C" }),
+            );
+            expect(companyNames()).toEqual({ dirty: "Company B" });
+
+            await renameAndSave("Company C", {
+                careers: [{ ...base.careers[0], companyName: "Company C" }],
+                projects: [project("dirty", "Company C")],
+            });
+            expect(companyNames()).toEqual({ dirty: "Company C" });
+        });
     });
 });

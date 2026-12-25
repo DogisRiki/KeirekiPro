@@ -50,6 +50,9 @@ interface ResumeStoreState {
 
     errorsByEntryId: ErrorsByEntryId;
 
+    // 職歴のIDごとの、最後にサーバーに保存した会社名(編集していない職歴の会社名は入っていないことがある)
+    savedCompanyNames: Record<string, string>;
+
     setActiveSection: (section: SectionName) => void;
     setActiveEntryId: (entryId: string | null) => void;
     setResume: (resume: Resume) => void;
@@ -65,6 +68,7 @@ interface ResumeStoreState {
     ) => void;
     removeEntry: (section: ResumeArrayKeys, entryId: string) => void;
     clearResume: () => void;
+    setSavedCompanyName: (careerId: string, companyName: string) => void;
     addDirtyEntryId: (entryId: string) => void;
     removeDirtyEntryId: (entryId: string) => void;
     clearDirtyEntryIds: (entryIds: string[]) => void;
@@ -92,6 +96,7 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
     isDirty: false,
     dirtyEntryIds: new Set(),
     errorsByEntryId: {},
+    savedCompanyNames: {},
 
     setActiveSection: (section) =>
         set((state) => ({
@@ -126,6 +131,7 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             activeEntryId: null,
             dirtyEntryIds: new Set(),
             errorsByEntryId: {},
+            savedCompanyNames: {},
         }),
 
     // サーバーの最新データで同期（現在のセクションは維持）
@@ -203,7 +209,16 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             const newDirtyEntryIds = new Set(state.dirtyEntryIds);
             newDirtyEntryIds.add(entryId);
 
+            // 未保存の変更が無い職歴の会社名は、サーバーに保存した会社名と同じである
+            const savedCareer =
+                section === "careers" && !state.dirtyEntryIds.has(entryId)
+                    ? state.resume.careers.find((career) => career.id === entryId)
+                    : undefined;
+
             return {
+                ...(savedCareer && {
+                    savedCompanyNames: { ...state.savedCompanyNames, [entryId]: savedCareer.companyName },
+                }),
                 resume: {
                     ...state.resume,
                     [section]: sectionData.map((entry) =>
@@ -244,7 +259,11 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             isDirty: false,
             dirtyEntryIds: new Set(),
             errorsByEntryId: {},
+            savedCompanyNames: {},
         }),
+
+    setSavedCompanyName: (careerId, companyName) =>
+        set((state) => ({ savedCompanyNames: { ...state.savedCompanyNames, [careerId]: companyName } })),
 
     addDirtyEntryId: (entryId) =>
         set((state) => {

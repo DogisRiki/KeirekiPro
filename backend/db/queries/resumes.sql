@@ -361,6 +361,15 @@ WHERE
     id = $1
     AND resume_id = $2;
 
+-- name: RenameProjectCompany :exec
+UPDATE
+    projects
+SET
+    company_name = sqlc.arg(new_name)
+WHERE
+    resume_id = sqlc.arg(resume_id)
+    AND company_name = sqlc.arg(old_name);
+
 -- name: UpdateProjectTechStacks :exec
 UPDATE
     project_tech_stacks t

@@ -354,6 +354,16 @@ func (s store) updateProject(ctx context.Context, resumeID uuid.UUID, p Project)
 	return true, nil
 }
 
+// renameProjectCompany は、経歴書のプロジェクトのうち、会社名が oldName と同じものの会社名を newName に書き換える。
+func (s store) renameProjectCompany(ctx context.Context, resumeID uuid.UUID, oldName, newName string) error {
+	if err := s.q.RenameProjectCompany(ctx, sqlcgen.RenameProjectCompanyParams{
+		ResumeID: toUUID(resumeID), OldName: oldName, NewName: newName,
+	}); err != nil {
+		return fmt.Errorf("プロジェクトの会社名を書き換えられません: %w", err)
+	}
+	return nil
+}
+
 // deleteProject は、経歴書のプロジェクトの技術スタックの行を消してから、プロジェクトの行を消す。経歴書にプロジェクトが無ければ false を返す。
 func (s store) deleteProject(ctx context.Context, resumeID, id uuid.UUID) (bool, error) {
 	if err := s.q.DeleteProjectTechStacks(ctx, sqlcgen.DeleteProjectTechStacksParams{
