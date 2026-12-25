@@ -176,7 +176,7 @@ else
             >/dev/null 2>&1 <<<"$DETAIL" || fail "組の OSV の ID が GO-<年>-<番号> の空でない配列ではありません"
         jq . <<<"$DETAIL" | section group
         while IFS= read -r osv; do
-            raw=$(curl -fsSL --retry 2 --max-time 30 "https://vuln.go.dev/ID/${osv}.json") || fail "OSV ${osv} を読めません"
+            raw=$(curl -fsSL --retry 6 --retry-max-time 120 --max-time 30 "https://vuln.go.dev/ID/${osv}.json") || fail "OSV ${osv} を読めません"
             jq -ce '{id, summary: (.summary // ""), details: (.details // "")}' <<<"$raw" 2>/dev/null >"$TMP/osv.json" ||
                 fail "OSV ${osv} の形が違います"
             section "osv ${osv}" <"$TMP/osv.json"

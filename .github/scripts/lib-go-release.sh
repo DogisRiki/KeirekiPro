@@ -101,7 +101,7 @@ go_release_published() {
     w=$(mktemp -d) || return 1
     for p in $GO_RELEASE_PLATFORMS; do
         url="${GO_DL_BASE}/go${v}.${p}.tar.gz"
-        code=$(curl -sS -I -L --max-time 60 --retry 2 -o "$w/body" -D "$w/hdr" -w '%{http_code}' "$url" 2>"$w/cerr") || code="000"
+        code=$(curl -sS -I -L --max-time 60 --retry 6 --retry-max-time 120 -o "$w/body" -D "$w/hdr" -w '%{http_code}' "$url" 2>"$w/cerr") || code="000"
         case "$code" in
         200) ;;
         404 | 410)
