@@ -42,7 +42,7 @@ import {
     useUpdateSelfPromotion,
     useUpdateSnsPlatform,
 } from "@/features/resume";
-import { useNavigationBlocker } from "@/hooks";
+import { useNavigationBlocker, usePageName } from "@/hooks";
 
 export const ResumeContainer = () => {
     const { id: resumeId } = useParams<{ id: string }>();
@@ -70,6 +70,9 @@ export const ResumeContainer = () => {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
     const { isLoading, error } = useGetResumeInfo(resumeId ?? "");
+
+    const isNotFound = isResumeNotFound || isResumeNotFoundError(error);
+    usePageName(isNotFound || isLoading ? null : (resume?.resumeName ?? null));
 
     const updateBasicMutation = useUpdateResumeBasic(resumeId ?? "", {
         onResumeNotFound: () => setIsResumeNotFound(true),
@@ -343,7 +346,7 @@ export const ResumeContainer = () => {
         updateSelfPromotionMutation.isPending ||
         deleteSelfPromotionMutation.isPending;
 
-    if (isResumeNotFound || isResumeNotFoundError(error)) {
+    if (isNotFound) {
         return <NotFound variant="content" />;
     }
 

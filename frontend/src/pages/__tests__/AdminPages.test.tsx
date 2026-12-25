@@ -28,32 +28,35 @@ import { AdminTemplateList } from "@/pages/AdminTemplateList";
 import { renderWithProviders } from "@/test";
 
 describe("管理の画面の見出しと戻るのボタン", () => {
+    it("管理トップには、URL を直接開いたときに職務経歴書の一覧へ移る戻るのボタンを出す", async () => {
+        const { user } = renderWithProviders(
+            <Routes>
+                <Route path="/admin" element={<AdminHome />} />
+                <Route path="/resume/list" element={<div>職務経歴書の一覧</div>} />
+            </Routes>,
+            { route: "/admin" },
+        );
+        expect(screen.getByRole("heading", { name: "管理" })).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "戻る" }));
+
+        expect(screen.getByText("職務経歴書の一覧")).toBeInTheDocument();
+    });
+
     it.each([
-        ["管理", AdminHome, "/resume/list", "職務経歴書の一覧"],
-        ["メール・お知らせ配信履歴", AdminAnnouncementList, "/admin", "管理の画面"],
-        ["新規配信", AdminAnnouncementNew, "/admin", "管理の画面"],
-        ["配信詳細", AdminAnnouncementDetail, "/admin", "管理の画面"],
-        ["メール・お知らせテンプレート", AdminTemplateList, "/admin", "管理の画面"],
-        ["メール・お知らせテンプレート", AdminTemplateEdit, "/admin", "管理の画面"],
-        ["管理者一覧", AdminList, "/admin", "管理の画面"],
-        ["管理者を追加", AdminNew, "/admin", "管理の画面"],
-        ["権限変更履歴", AdminRoleChangeList, "/admin", "管理の画面"],
-    ] as [string, ComponentType, string, string][])(
-        "見出し「%s」と、URL を直接開いたときに戻り先へ移る戻るのボタンを出す",
-        async (headline, Page, fallbackPath, fallbackPage) => {
-            const { user } = renderWithProviders(
-                <Routes>
-                    <Route path="/page" element={<Page />} />
-                    <Route path={fallbackPath} element={<div>{fallbackPage}</div>} />
-                </Routes>,
-                { route: "/page" },
-            );
+        ["メール・お知らせ配信履歴", AdminAnnouncementList],
+        ["新規配信", AdminAnnouncementNew],
+        ["配信詳細", AdminAnnouncementDetail],
+        ["メール・お知らせテンプレート", AdminTemplateList],
+        ["メール・お知らせテンプレート", AdminTemplateEdit],
+        ["管理者一覧", AdminList],
+        ["管理者を追加", AdminNew],
+        ["権限変更履歴", AdminRoleChangeList],
+    ] as [string, ComponentType][])("見出し「%s」の画面には、戻るのボタンを出さない", (headline, Page) => {
+        renderWithProviders(<Page />);
 
-            expect(screen.getByRole("heading", { name: headline })).toBeInTheDocument();
-
-            await user.click(screen.getByRole("button", { name: "戻る" }));
-
-            expect(screen.getByText(fallbackPage)).toBeInTheDocument();
-        },
-    );
+        expect(screen.getByRole("heading", { name: headline })).toBeInTheDocument();
+        expect(screen.getByText("中身")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "戻る" })).not.toBeInTheDocument();
+    });
 });

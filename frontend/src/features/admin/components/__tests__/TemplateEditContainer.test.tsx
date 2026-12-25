@@ -368,7 +368,7 @@ describe("TemplateEditContainer", () => {
         await user.click(screen.getByRole("button", { name: "保存" }));
 
         expect(await screen.findByText("件名は入力必須です。")).toBeInTheDocument();
-        expect(scrollTo).toHaveBeenCalledWith({ top: 520, behavior: "smooth" });
+        expect(scrollTo).toHaveBeenCalledWith({ top: 480, behavior: "smooth" });
         scrollTo.mockRestore();
     });
 });

@@ -14,6 +14,8 @@ import { useResumeStore } from "@/features/resume";
 import type { ApiRequestInit, ApiResponse } from "@/lib/apiClient";
 import { DEFAULT_ACCEPT } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
+import { useLocationBarStore } from "@/stores/locationBarStore";
+import { usePageNameStore } from "@/stores/pageNameStore";
 import { useThemeStore } from "@/stores/themeStore";
 import { useUserAuthStore } from "@/stores/userAuthStore";
 
@@ -162,6 +164,8 @@ export const resetStoresAndMocks = (mocks: MockItem[]) => {
     useNotificationStore.setState({ message: null, type: undefined, isShow: false });
     useUserAuthStore.setState({ user: null, isAuthenticated: false });
     useThemeStore.setState({ mode: "light" });
+    useLocationBarStore.setState({ isHidden: false });
+    usePageNameStore.setState({ pageName: null });
     useResumeStore.getState().clearResume();
 
     mocks.forEach((m: MockItem) => {

@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
+import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
@@ -9,7 +9,6 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
     protectedFetch: vi.fn(),
 }));
 
-import { BackButton } from "@/components/ui";
 import {
     ANNOUNCEMENT_CATALOG_QUERY_KEY,
     ANNOUNCEMENT_LIST_QUERY_KEY,
@@ -37,8 +36,6 @@ import {
 
 const DetailStub = () => <div>配信詳細 {useParams().id}</div>;
 
-const DetailStateView = () => <div>配信詳細の state {JSON.stringify(useLocation().state)}</div>;
-
 const renderConfirm = () =>
     renderWithProviders(
         <Routes>
@@ -57,9 +54,8 @@ const HistoryBack = () => {
 
 /**
  * 配信履歴の画面から新規配信の画面を開き、確認の画面へ移れるようにして描く
- * composeOpenedDirectly を真にすると、新規配信の画面を URL で直接開いた形にする
  */
-const renderFromCompose = (composeOpenedDirectly = false) =>
+const renderFromCompose = () =>
     renderWithProviders(
         <Routes>
             <Route
@@ -76,9 +72,7 @@ const renderFromCompose = (composeOpenedDirectly = false) =>
                 element={
                     <>
                         <div>新規配信の画面</div>
-                        <Link to="/admin/announcements/confirm" state={{ composeOpenedDirectly }}>
-                            確認画面へ
-                        </Link>
+                        <Link to="/admin/announcements/confirm">確認画面へ</Link>
                         <HistoryBack />
                     </>
                 }
@@ -89,13 +83,12 @@ const renderFromCompose = (composeOpenedDirectly = false) =>
                 element={
                     <>
                         <DetailStub />
-                        <DetailStateView />
-                        <BackButton fallbackPath="/admin" />
+                        <HistoryBack />
                     </>
                 }
             />
         </Routes>,
-        { route: composeOpenedDirectly ? "/admin/announcements/new" : "/admin/announcements" },
+        { route: "/admin/announcements" },
     );
 
 const presetDraft = (partial: Partial<AnnouncementDraft>) => {
@@ -400,7 +393,7 @@ describe("AnnouncementConfirmContainer", () => {
         expect(await screen.findByRole("button", { name: "配信する" })).toBeInTheDocument();
     });
 
-    it("新規配信の画面から来たときは、戻るで履歴を1つ戻り、配信したあとの配信詳細から戻ると確認の画面と新規配信の画面を飛ばす", async () => {
+    it("新規配信の画面から来たときは、戻るで履歴を1つ戻り、配信したあとの配信詳細から履歴を戻ると確認の画面を飛ばす", async () => {
         presetDraft(readyDraft);
         const { user } = renderFromCompose();
 
@@ -417,23 +410,11 @@ describe("AnnouncementConfirmContainer", () => {
         await user.click(await screen.findByRole("link", { name: "確認画面へ" }));
         await user.click(await screen.findByRole("button", { name: "配信する" }));
         expect(await screen.findByText("配信詳細 ann-9")).toBeInTheDocument();
-        await user.click(screen.getByRole("button", { name: "戻る" }));
-        expect(await screen.findByText("配信履歴の画面")).toBeInTheDocument();
-    });
-
-    it("新規配信の画面を URL で直接開いたときは、配信詳細の戻るで新規配信の画面に戻る", async () => {
-        presetDraft(readyDraft);
-        const { user } = renderFromCompose(true);
-
-        await user.click(await screen.findByRole("link", { name: "確認画面へ" }));
-        await user.click(await screen.findByRole("button", { name: "配信する" }));
-        expect(await screen.findByText("配信詳細 ann-9")).toBeInTheDocument();
-
-        // 新規配信の画面の前にアプリの画面が無いので、アプリの外に出ないよう、戻る数を渡さない
-        expect(screen.getByText("配信詳細の state null")).toBeInTheDocument();
-        // 新規配信の画面の前にアプリの画面が無いので、履歴を1つだけ戻る
-        await user.click(screen.getByRole("button", { name: "戻る" }));
+        await user.click(screen.getByRole("button", { name: "履歴を戻る" }));
         expect(await screen.findByText("新規配信の画面")).toBeInTheDocument();
+        // 確認の画面が履歴に残っていても新規配信の画面へ移し替わるので、もう1つ戻って、残っていないことを確かめる
+        await user.click(screen.getByRole("button", { name: "履歴を戻る" }));
+        expect(await screen.findByText("配信履歴の画面")).toBeInTheDocument();
     });
 
     describe("確認の画面の補足", () => {

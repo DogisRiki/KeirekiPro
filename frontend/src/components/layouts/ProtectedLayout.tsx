@@ -1,10 +1,12 @@
 import { AppBar, Box, Container, Toolbar, Typography } from "@mui/material";
-import { Outlet, useNavigate } from "react-router";
+import { Outlet, useLocation, useNavigate } from "react-router";
 
+import { LocationBar } from "@/components/layouts/LocationBar";
+import { getLocationTrail } from "@/components/layouts/locationTrail";
 import { Footer, MainMenu, NoticeBell, ScrollToTopButton, UserMenu } from "@/components/ui";
 import { paths } from "@/config/paths";
 import { useGoogleAnalytics, useNavigationErrors } from "@/hooks";
-import { useUserAuthStore } from "@/stores";
+import { useLocationBarStore, usePageNameStore, useUserAuthStore } from "@/stores";
 
 /**
  * ログインが終わったら、次の画面に移るのを待たずに中身を外し、画面が持つ入力とデータも消す
@@ -12,10 +14,16 @@ import { useUserAuthStore } from "@/stores";
 export const ProtectedLayout = () => {
     const isAuthenticated = useUserAuthStore((state) => state.isAuthenticated);
     const userId = useUserAuthStore((state) => state.user?.id);
+    const isAdmin = useUserAuthStore((state) => state.user?.roles.includes("ADMIN") ?? false);
+    const isLocationHidden = useLocationBarStore((state) => state.isHidden);
+    const pageName = usePageNameStore((state) => state.pageName);
+    const { pathname } = useLocation();
     const navigate = useNavigate();
 
     useNavigationErrors();
     useGoogleAnalytics();
+
+    const trail = isAuthenticated ? getLocationTrail(pathname, isAdmin, pageName) : null;
 
     const handleLogoClick = () => {
         navigate(paths.resume.list);
@@ -23,8 +31,9 @@ export const ProtectedLayout = () => {
 
     return (
         <Box>
-            <AppBar position="fixed">
-                <Toolbar>
+            {/* ダイアログを開くときの横のずれは、帯の全体ではなく、中の行ごとに直す。全体に余白が付くと、下の行の右端に帯の色が出る */}
+            <AppBar position="fixed" sx={{ pr: "0 !important" }}>
+                <Toolbar className="mui-fixed">
                     <MainMenu />
                     <Typography
                         variant="h6"
@@ -42,8 +51,11 @@ export const ProtectedLayout = () => {
                     <NoticeBell />
                     <UserMenu />
                 </Toolbar>
+                {trail && <LocationBar trail={trail} />}
             </AppBar>
-            <Container sx={{ mt: 12, mb: 4 }}>{isAuthenticated && <Outlet key={userId} />}</Container>
+            <Container sx={{ mt: trail && !isLocationHidden ? 17 : 12, mb: 4 }}>
+                {isAuthenticated && <Outlet key={userId} />}
+            </Container>
             <Footer />
             <ScrollToTopButton />
         </Box>

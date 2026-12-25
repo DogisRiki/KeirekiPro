@@ -2,6 +2,7 @@ import { render } from "@testing-library/react";
 import { useRef } from "react";
 
 import { useScrollToFirstError } from "@/hooks";
+import { useLocationBarStore } from "@/stores";
 
 const Form = ({ errors, errorFields }: { errors: Record<string, string[]>; errorFields: string[] }) => {
     const ref = useRef<HTMLDivElement>(null);
@@ -30,6 +31,7 @@ describe("useScrollToFirstError", () => {
     beforeEach(() => {
         scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
         vi.spyOn(window, "scrollY", "get").mockReturnValue(300);
+        useLocationBarStore.setState({ isHidden: false });
     });
 
     afterEach(() => {
@@ -43,13 +45,23 @@ describe("useScrollToFirstError", () => {
 
         rerender(<Form errors={{ second: ["誤り"] }} errorFields={["second"]} />);
 
-        // 欄の位置 900 + 今の位置 300 - 帯の高さと余白 80
+        // 欄の位置 900 + 今の位置 300 - 帯の高さと余白 80 - いまの場所の行の高さ 40
         expect(scrollTo).toHaveBeenCalledTimes(1);
-        expect(scrollTo).toHaveBeenCalledWith({ top: 1120, behavior: "smooth" });
+        expect(scrollTo).toHaveBeenCalledWith({ top: 1080, behavior: "smooth" });
 
         // エラーの欄が2つあるときは、文書の順で前のものまで移る
         rerender(<Form errors={{ first: ["誤り"], second: ["誤り"] }} errorFields={["first", "second"]} />);
-        expect(scrollTo).toHaveBeenLastCalledWith({ top: 720, behavior: "smooth" });
+        expect(scrollTo).toHaveBeenLastCalledWith({ top: 680, behavior: "smooth" });
+    });
+
+    it("いまの場所の行を隠しているときは、行の高さの分を空けない", () => {
+        useLocationBarStore.setState({ isHidden: true });
+        const { getByTestId, rerender } = render(<Form errors={{}} errorFields={[]} />);
+        placeAt(getByTestId("first"), 500);
+
+        rerender(<Form errors={{ first: ["誤り"] }} errorFields={["first"]} />);
+
+        expect(scrollTo).toHaveBeenCalledWith({ top: 720, behavior: "smooth" });
     });
 
     it("画面の上の端より上へは移さない", () => {
