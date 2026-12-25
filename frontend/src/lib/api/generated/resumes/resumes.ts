@@ -580,6 +580,8 @@ export const getGetResumeUrl = (resumeId: string,) => {
 
 /**
  * @summary 職務経歴書の取得
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export const getResume = async (resumeId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<getResumeResponseSuccess> => {
 
@@ -626,7 +628,11 @@ export type GetResumeQueryResult = NonNullable<Awaited<ReturnType<typeof getResu
 export type GetResumeQueryError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse
 
 
-/** @summary 職務経歴書の取得 */
+/**
+ * @summary 職務経歴書の取得
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ */
 export function useGetResume<TData = Awaited<ReturnType<typeof getResume>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  resumeId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getResume>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -637,7 +643,11 @@ export function useGetResume<TData = Awaited<ReturnType<typeof getResume>>, TErr
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResume>>, TError> }
-/** @summary 職務経歴書の取得 */
+/**
+ * @summary 職務経歴書の取得
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ */
 export function useGetResume<TData = Awaited<ReturnType<typeof getResume>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getResume>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -648,12 +658,20 @@ export function useGetResume<TData = Awaited<ReturnType<typeof getResume>>, TErr
       >, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResume>>, TError> }
-/** @summary 職務経歴書の取得 */
+/**
+ * @summary 職務経歴書の取得
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ */
 export function useGetResume<TData = Awaited<ReturnType<typeof getResume>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getResume>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResume>>, TError> }
-/** @summary 職務経歴書の取得 */
+/**
+ * @summary 職務経歴書の取得
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ */
 export function useGetResume<TData = Awaited<ReturnType<typeof getResume>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getResume>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
  , queryClient?: QueryClient
@@ -713,6 +731,8 @@ export const getDeleteResumeUrl = (resumeId: string,) => {
 
 /**
  * @summary 職務経歴書の削除
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export const deleteResume = async (resumeId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<deleteResumeResponseSuccess> => {
 
@@ -761,7 +781,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteResumeMutationResult = NonNullable<Awaited<ReturnType<typeof deleteResume>>>
 
     export type DeleteResumeMutationError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type DeleteResumeMutationVariables = {resumeId: string}
+    export type DeleteResumeMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string}
 
     /** @summary 職務経歴書の削除 */
 export const useDeleteResume = <TError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -821,6 +846,8 @@ export const getUpdateResumeBasicUrl = (resumeId: string,) => {
 
 /**
  * @summary 職務経歴書の基本情報の更新
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export const updateResumeBasic = async (resumeId: string,
     updateResumeBasicRequest: UpdateResumeBasicRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<updateResumeBasicResponseSuccess> => {
@@ -870,7 +897,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateResumeBasicMutationResult = NonNullable<Awaited<ReturnType<typeof updateResumeBasic>>>
     export type UpdateResumeBasicMutationBody = UpdateResumeBasicRequest
     export type UpdateResumeBasicMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type UpdateResumeBasicMutationVariables = {resumeId: string;data: UpdateResumeBasicRequest}
+    export type UpdateResumeBasicMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;data: UpdateResumeBasicRequest}
 
     /** @summary 職務経歴書の基本情報の更新 */
 export const useUpdateResumeBasic = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -921,6 +953,8 @@ export const getBackupResumeUrl = (resumeId: string,) => {
 /**
  * 職務経歴書を JSON のファイルとしてダウンロードさせる。ファイル名は `<職務経歴書名を整えたもの>_backup.json`(名前が使えなければ `resume_backup.json`)。
  * @summary 職務経歴書のバックアップ
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export const backupResume = async (resumeId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<backupResumeResponseSuccess> => {
 
@@ -970,6 +1004,8 @@ export type BackupResumeQueryError = UnauthorizedResponse | NotFoundResponse | I
 /**
  * 職務経歴書を JSON のファイルとしてダウンロードさせる。ファイル名は `<職務経歴書名を整えたもの>_backup.json`(名前が使えなければ `resume_backup.json`)。
  * @summary 職務経歴書のバックアップ
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export function useBackupResume<TData = Awaited<ReturnType<typeof backupResume>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  resumeId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof backupResume>>, TError, TData>> & Pick<
@@ -984,6 +1020,8 @@ export function useBackupResume<TData = Awaited<ReturnType<typeof backupResume>>
 /**
  * 職務経歴書を JSON のファイルとしてダウンロードさせる。ファイル名は `<職務経歴書名を整えたもの>_backup.json`(名前が使えなければ `resume_backup.json`)。
  * @summary 職務経歴書のバックアップ
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export function useBackupResume<TData = Awaited<ReturnType<typeof backupResume>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof backupResume>>, TError, TData>> & Pick<
@@ -998,6 +1036,8 @@ export function useBackupResume<TData = Awaited<ReturnType<typeof backupResume>>
 /**
  * 職務経歴書を JSON のファイルとしてダウンロードさせる。ファイル名は `<職務経歴書名を整えたもの>_backup.json`(名前が使えなければ `resume_backup.json`)。
  * @summary 職務経歴書のバックアップ
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export function useBackupResume<TData = Awaited<ReturnType<typeof backupResume>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof backupResume>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
@@ -1006,6 +1046,8 @@ export function useBackupResume<TData = Awaited<ReturnType<typeof backupResume>>
 /**
  * 職務経歴書を JSON のファイルとしてダウンロードさせる。ファイル名は `<職務経歴書名を整えたもの>_backup.json`(名前が使えなければ `resume_backup.json`)。
  * @summary 職務経歴書のバックアップ
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export function useBackupResume<TData = Awaited<ReturnType<typeof backupResume>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof backupResume>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
@@ -1092,6 +1134,8 @@ export const getExportResumeUrl = (resumeId: string,) => {
  * 25秒で作り終わらないときは 400(`message` は「PDFを作成できませんでした。少し待ってからもう一度お試しください。」。
  * `errors` は空)。
  * @summary 職務経歴書のエクスポート(Accept で形式を選ぶ)
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export const exportResume = async (resumeId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<exportResumeResponseSuccess> => {
 
@@ -1156,6 +1200,8 @@ export type ExportResumeQueryError = BadRequestResponse | UnauthorizedResponse |
  * 25秒で作り終わらないときは 400(`message` は「PDFを作成できませんでした。少し待ってからもう一度お試しください。」。
  * `errors` は空)。
  * @summary 職務経歴書のエクスポート(Accept で形式を選ぶ)
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | NotAcceptableResponse | InternalServerErrorResponse>(
  resumeId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportResume>>, TError, TData>> & Pick<
@@ -1185,6 +1231,8 @@ export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>
  * 25秒で作り終わらないときは 400(`message` は「PDFを作成できませんでした。少し待ってからもう一度お試しください。」。
  * `errors` は空)。
  * @summary 職務経歴書のエクスポート(Accept で形式を選ぶ)
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | NotAcceptableResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportResume>>, TError, TData>> & Pick<
@@ -1214,6 +1262,8 @@ export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>
  * 25秒で作り終わらないときは 400(`message` は「PDFを作成できませんでした。少し待ってからもう一度お試しください。」。
  * `errors` は空)。
  * @summary 職務経歴書のエクスポート(Accept で形式を選ぶ)
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | NotAcceptableResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportResume>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
@@ -1237,6 +1287,8 @@ export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>
  * 25秒で作り終わらないときは 400(`message` は「PDFを作成できませんでした。少し待ってからもう一度お試しください。」。
  * `errors` は空)。
  * @summary 職務経歴書のエクスポート(Accept で形式を選ぶ)
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export function useExportResume<TData = Awaited<ReturnType<typeof exportResume>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | NotAcceptableResponse | InternalServerErrorResponse>(
  resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportResume>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
@@ -1318,6 +1370,8 @@ export const getExportResumeWithSettingsUrl = (resumeId: string,) => {
  * 25秒で作り終わらないときは 400(`message` は「PDFを作成できませんでした。少し待ってからもう一度お試しください。」。
  * `errors` は空)。
  * @summary 職務経歴書のエクスポート(設定を指定する)
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export const exportResumeWithSettings = async (resumeId: string,
     exportResumeRequest: ExportResumeRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<exportResumeWithSettingsResponseSuccess> => {
@@ -1367,7 +1421,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ExportResumeWithSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof exportResumeWithSettings>>>
     export type ExportResumeWithSettingsMutationBody = ExportResumeRequest
     export type ExportResumeWithSettingsMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type ExportResumeWithSettingsMutationVariables = {resumeId: string;data: ExportResumeRequest}
+    export type ExportResumeWithSettingsMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;data: ExportResumeRequest}
 
     /**
  * 本文の `format` で形式を、`disposition` で `Content-Disposition` の種類(`inline` はプレビュー用)を決める。
@@ -1441,6 +1500,8 @@ export const getCreateCareerUrl = (resumeId: string,) => {
 /**
  * 期間が他の職歴と重なるときなどは 400。
  * @summary 職歴の追加
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export const createCareer = async (resumeId: string,
     careerRequest: CareerRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<createCareerResponseSuccess> => {
@@ -1490,7 +1551,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateCareerMutationResult = NonNullable<Awaited<ReturnType<typeof createCareer>>>
     export type CreateCareerMutationBody = CareerRequest
     export type CreateCareerMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type CreateCareerMutationVariables = {resumeId: string;data: CareerRequest}
+    export type CreateCareerMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;data: CareerRequest}
 
     /**
  * 期間が他の職歴と重なるときなどは 400。
@@ -1554,6 +1620,9 @@ export const getUpdateCareerUrl = (resumeId: string,
 
 /**
  * @summary 職歴の更新
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ * @param careerId 職歴の ID。UUID として読めない値と、存在しない値には、404 と「対象の職歴が存在しません。」を返す。
  */
 export const updateCareer = async (resumeId: string,
     careerId: string,
@@ -1604,7 +1673,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateCareerMutationResult = NonNullable<Awaited<ReturnType<typeof updateCareer>>>
     export type UpdateCareerMutationBody = CareerRequest
     export type UpdateCareerMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type UpdateCareerMutationVariables = {resumeId: string;careerId: string;data: CareerRequest}
+    export type UpdateCareerMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;
+/** 職歴の ID。UUID として読めない値と、存在しない値には、404 と「対象の職歴が存在しません。」を返す。 */
+careerId: string;data: CareerRequest}
 
     /** @summary 職歴の更新 */
 export const useUpdateCareer = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -1660,6 +1736,9 @@ export const getDeleteCareerUrl = (resumeId: string,
 
 /**
  * @summary 職歴の削除
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ * @param careerId 職歴の ID。UUID として読めない値と、存在しない値には、404 と「対象の職歴が存在しません。」を返す。
  */
 export const deleteCareer = async (resumeId: string,
     careerId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<deleteCareerResponseSuccess> => {
@@ -1709,7 +1788,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteCareerMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCareer>>>
 
     export type DeleteCareerMutationError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type DeleteCareerMutationVariables = {resumeId: string;careerId: string}
+    export type DeleteCareerMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;
+/** 職歴の ID。UUID として読めない値と、存在しない値には、404 と「対象の職歴が存在しません。」を返す。 */
+careerId: string}
 
     /** @summary 職歴の削除 */
 export const useDeleteCareer = <TError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -1769,6 +1855,8 @@ export const getCreateProjectUrl = (resumeId: string,) => {
 
 /**
  * @summary プロジェクトの追加
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export const createProject = async (resumeId: string,
     projectRequest: ProjectRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<createProjectResponseSuccess> => {
@@ -1818,7 +1906,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateProjectMutationResult = NonNullable<Awaited<ReturnType<typeof createProject>>>
     export type CreateProjectMutationBody = ProjectRequest
     export type CreateProjectMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type CreateProjectMutationVariables = {resumeId: string;data: ProjectRequest}
+    export type CreateProjectMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;data: ProjectRequest}
 
     /** @summary プロジェクトの追加 */
 export const useCreateProject = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -1879,6 +1972,9 @@ export const getUpdateProjectUrl = (resumeId: string,
 
 /**
  * @summary プロジェクトの更新
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ * @param projectId プロジェクトの ID。UUID として読めない値と、存在しない値には、404 と「対象のプロジェクトが存在しません。」を返す。
  */
 export const updateProject = async (resumeId: string,
     projectId: string,
@@ -1929,7 +2025,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateProjectMutationResult = NonNullable<Awaited<ReturnType<typeof updateProject>>>
     export type UpdateProjectMutationBody = ProjectRequest
     export type UpdateProjectMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type UpdateProjectMutationVariables = {resumeId: string;projectId: string;data: ProjectRequest}
+    export type UpdateProjectMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;
+/** プロジェクトの ID。UUID として読めない値と、存在しない値には、404 と「対象のプロジェクトが存在しません。」を返す。 */
+projectId: string;data: ProjectRequest}
 
     /** @summary プロジェクトの更新 */
 export const useUpdateProject = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -1985,6 +2088,9 @@ export const getDeleteProjectUrl = (resumeId: string,
 
 /**
  * @summary プロジェクトの削除
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ * @param projectId プロジェクトの ID。UUID として読めない値と、存在しない値には、404 と「対象のプロジェクトが存在しません。」を返す。
  */
 export const deleteProject = async (resumeId: string,
     projectId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<deleteProjectResponseSuccess> => {
@@ -2034,7 +2140,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteProjectMutationResult = NonNullable<Awaited<ReturnType<typeof deleteProject>>>
 
     export type DeleteProjectMutationError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type DeleteProjectMutationVariables = {resumeId: string;projectId: string}
+    export type DeleteProjectMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;
+/** プロジェクトの ID。UUID として読めない値と、存在しない値には、404 と「対象のプロジェクトが存在しません。」を返す。 */
+projectId: string}
 
     /** @summary プロジェクトの削除 */
 export const useDeleteProject = <TError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -2094,6 +2207,8 @@ export const getCreateCertificationUrl = (resumeId: string,) => {
 
 /**
  * @summary 資格の追加
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export const createCertification = async (resumeId: string,
     certificationRequest: CertificationRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<createCertificationResponseSuccess> => {
@@ -2143,7 +2258,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateCertificationMutationResult = NonNullable<Awaited<ReturnType<typeof createCertification>>>
     export type CreateCertificationMutationBody = CertificationRequest
     export type CreateCertificationMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type CreateCertificationMutationVariables = {resumeId: string;data: CertificationRequest}
+    export type CreateCertificationMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;data: CertificationRequest}
 
     /** @summary 資格の追加 */
 export const useCreateCertification = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -2204,6 +2324,9 @@ export const getUpdateCertificationUrl = (resumeId: string,
 
 /**
  * @summary 資格の更新
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ * @param certificationId 資格の ID。UUID として読めない値と、存在しない値には、404 と「対象の資格が存在しません。」を返す。
  */
 export const updateCertification = async (resumeId: string,
     certificationId: string,
@@ -2254,7 +2377,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateCertificationMutationResult = NonNullable<Awaited<ReturnType<typeof updateCertification>>>
     export type UpdateCertificationMutationBody = CertificationRequest
     export type UpdateCertificationMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type UpdateCertificationMutationVariables = {resumeId: string;certificationId: string;data: CertificationRequest}
+    export type UpdateCertificationMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;
+/** 資格の ID。UUID として読めない値と、存在しない値には、404 と「対象の資格が存在しません。」を返す。 */
+certificationId: string;data: CertificationRequest}
 
     /** @summary 資格の更新 */
 export const useUpdateCertification = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -2310,6 +2440,9 @@ export const getDeleteCertificationUrl = (resumeId: string,
 
 /**
  * @summary 資格の削除
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ * @param certificationId 資格の ID。UUID として読めない値と、存在しない値には、404 と「対象の資格が存在しません。」を返す。
  */
 export const deleteCertification = async (resumeId: string,
     certificationId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<deleteCertificationResponseSuccess> => {
@@ -2359,7 +2492,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteCertificationMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCertification>>>
 
     export type DeleteCertificationMutationError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type DeleteCertificationMutationVariables = {resumeId: string;certificationId: string}
+    export type DeleteCertificationMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;
+/** 資格の ID。UUID として読めない値と、存在しない値には、404 と「対象の資格が存在しません。」を返す。 */
+certificationId: string}
 
     /** @summary 資格の削除 */
 export const useDeleteCertification = <TError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -2419,6 +2559,8 @@ export const getCreatePortfolioUrl = (resumeId: string,) => {
 
 /**
  * @summary ポートフォリオの追加
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export const createPortfolio = async (resumeId: string,
     portfolioRequest: PortfolioRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<createPortfolioResponseSuccess> => {
@@ -2468,7 +2610,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreatePortfolioMutationResult = NonNullable<Awaited<ReturnType<typeof createPortfolio>>>
     export type CreatePortfolioMutationBody = PortfolioRequest
     export type CreatePortfolioMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type CreatePortfolioMutationVariables = {resumeId: string;data: PortfolioRequest}
+    export type CreatePortfolioMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;data: PortfolioRequest}
 
     /** @summary ポートフォリオの追加 */
 export const useCreatePortfolio = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -2529,6 +2676,9 @@ export const getUpdatePortfolioUrl = (resumeId: string,
 
 /**
  * @summary ポートフォリオの更新
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ * @param portfolioId ポートフォリオの ID。UUID として読めない値と、存在しない値には、404 と「対象のポートフォリオが存在しません。」を返す。
  */
 export const updatePortfolio = async (resumeId: string,
     portfolioId: string,
@@ -2579,7 +2729,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdatePortfolioMutationResult = NonNullable<Awaited<ReturnType<typeof updatePortfolio>>>
     export type UpdatePortfolioMutationBody = PortfolioRequest
     export type UpdatePortfolioMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type UpdatePortfolioMutationVariables = {resumeId: string;portfolioId: string;data: PortfolioRequest}
+    export type UpdatePortfolioMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;
+/** ポートフォリオの ID。UUID として読めない値と、存在しない値には、404 と「対象のポートフォリオが存在しません。」を返す。 */
+portfolioId: string;data: PortfolioRequest}
 
     /** @summary ポートフォリオの更新 */
 export const useUpdatePortfolio = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -2635,6 +2792,9 @@ export const getDeletePortfolioUrl = (resumeId: string,
 
 /**
  * @summary ポートフォリオの削除
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ * @param portfolioId ポートフォリオの ID。UUID として読めない値と、存在しない値には、404 と「対象のポートフォリオが存在しません。」を返す。
  */
 export const deletePortfolio = async (resumeId: string,
     portfolioId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<deletePortfolioResponseSuccess> => {
@@ -2684,7 +2844,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeletePortfolioMutationResult = NonNullable<Awaited<ReturnType<typeof deletePortfolio>>>
 
     export type DeletePortfolioMutationError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type DeletePortfolioMutationVariables = {resumeId: string;portfolioId: string}
+    export type DeletePortfolioMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;
+/** ポートフォリオの ID。UUID として読めない値と、存在しない値には、404 と「対象のポートフォリオが存在しません。」を返す。 */
+portfolioId: string}
 
     /** @summary ポートフォリオの削除 */
 export const useDeletePortfolio = <TError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -2744,6 +2911,8 @@ export const getCreateSnsPlatformUrl = (resumeId: string,) => {
 
 /**
  * @summary SNS の追加
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export const createSnsPlatform = async (resumeId: string,
     snsPlatformRequest: SnsPlatformRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<createSnsPlatformResponseSuccess> => {
@@ -2793,7 +2962,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateSnsPlatformMutationResult = NonNullable<Awaited<ReturnType<typeof createSnsPlatform>>>
     export type CreateSnsPlatformMutationBody = SnsPlatformRequest
     export type CreateSnsPlatformMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type CreateSnsPlatformMutationVariables = {resumeId: string;data: SnsPlatformRequest}
+    export type CreateSnsPlatformMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;data: SnsPlatformRequest}
 
     /** @summary SNS の追加 */
 export const useCreateSnsPlatform = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -2854,6 +3028,9 @@ export const getUpdateSnsPlatformUrl = (resumeId: string,
 
 /**
  * @summary SNS の更新
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ * @param snsPlatformId SNS の ID。UUID として読めない値と、存在しない値には、404 と「対象のSNSプラットフォームが存在しません。」を返す。
  */
 export const updateSnsPlatform = async (resumeId: string,
     snsPlatformId: string,
@@ -2904,7 +3081,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateSnsPlatformMutationResult = NonNullable<Awaited<ReturnType<typeof updateSnsPlatform>>>
     export type UpdateSnsPlatformMutationBody = SnsPlatformRequest
     export type UpdateSnsPlatformMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type UpdateSnsPlatformMutationVariables = {resumeId: string;snsPlatformId: string;data: SnsPlatformRequest}
+    export type UpdateSnsPlatformMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;
+/** SNS の ID。UUID として読めない値と、存在しない値には、404 と「対象のSNSプラットフォームが存在しません。」を返す。 */
+snsPlatformId: string;data: SnsPlatformRequest}
 
     /** @summary SNS の更新 */
 export const useUpdateSnsPlatform = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -2960,6 +3144,9 @@ export const getDeleteSnsPlatformUrl = (resumeId: string,
 
 /**
  * @summary SNS の削除
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ * @param snsPlatformId SNS の ID。UUID として読めない値と、存在しない値には、404 と「対象のSNSプラットフォームが存在しません。」を返す。
  */
 export const deleteSnsPlatform = async (resumeId: string,
     snsPlatformId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<deleteSnsPlatformResponseSuccess> => {
@@ -3009,7 +3196,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteSnsPlatformMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSnsPlatform>>>
 
     export type DeleteSnsPlatformMutationError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type DeleteSnsPlatformMutationVariables = {resumeId: string;snsPlatformId: string}
+    export type DeleteSnsPlatformMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;
+/** SNS の ID。UUID として読めない値と、存在しない値には、404 と「対象のSNSプラットフォームが存在しません。」を返す。 */
+snsPlatformId: string}
 
     /** @summary SNS の削除 */
 export const useDeleteSnsPlatform = <TError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -3069,6 +3263,8 @@ export const getCreateSelfPromotionUrl = (resumeId: string,) => {
 
 /**
  * @summary 自己 PR の追加
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
  */
 export const createSelfPromotion = async (resumeId: string,
     selfPromotionRequest: SelfPromotionRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<createSelfPromotionResponseSuccess> => {
@@ -3118,7 +3314,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateSelfPromotionMutationResult = NonNullable<Awaited<ReturnType<typeof createSelfPromotion>>>
     export type CreateSelfPromotionMutationBody = SelfPromotionRequest
     export type CreateSelfPromotionMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type CreateSelfPromotionMutationVariables = {resumeId: string;data: SelfPromotionRequest}
+    export type CreateSelfPromotionMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;data: SelfPromotionRequest}
 
     /** @summary 自己 PR の追加 */
 export const useCreateSelfPromotion = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -3179,6 +3380,9 @@ export const getUpdateSelfPromotionUrl = (resumeId: string,
 
 /**
  * @summary 自己 PR の更新
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ * @param selfPromotionId 自己 PR の ID。UUID として読めない値と、存在しない値には、404 と「対象の自己PRが存在しません。」を返す。
  */
 export const updateSelfPromotion = async (resumeId: string,
     selfPromotionId: string,
@@ -3229,7 +3433,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateSelfPromotionMutationResult = NonNullable<Awaited<ReturnType<typeof updateSelfPromotion>>>
     export type UpdateSelfPromotionMutationBody = SelfPromotionRequest
     export type UpdateSelfPromotionMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type UpdateSelfPromotionMutationVariables = {resumeId: string;selfPromotionId: string;data: SelfPromotionRequest}
+    export type UpdateSelfPromotionMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;
+/** 自己 PR の ID。UUID として読めない値と、存在しない値には、404 と「対象の自己PRが存在しません。」を返す。 */
+selfPromotionId: string;data: SelfPromotionRequest}
 
     /** @summary 自己 PR の更新 */
 export const useUpdateSelfPromotion = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
@@ -3285,6 +3496,9 @@ export const getDeleteSelfPromotionUrl = (resumeId: string,
 
 /**
  * @summary 自己 PR の削除
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ * @param selfPromotionId 自己 PR の ID。UUID として読めない値と、存在しない値には、404 と「対象の自己PRが存在しません。」を返す。
  */
 export const deleteSelfPromotion = async (resumeId: string,
     selfPromotionId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<deleteSelfPromotionResponseSuccess> => {
@@ -3334,7 +3548,14 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteSelfPromotionMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSelfPromotion>>>
 
     export type DeleteSelfPromotionMutationError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type DeleteSelfPromotionMutationVariables = {resumeId: string;selfPromotionId: string}
+    export type DeleteSelfPromotionMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;
+/** 自己 PR の ID。UUID として読めない値と、存在しない値には、404 と「対象の自己PRが存在しません。」を返す。 */
+selfPromotionId: string}
 
     /** @summary 自己 PR の削除 */
 export const useDeleteSelfPromotion = <TError = UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
