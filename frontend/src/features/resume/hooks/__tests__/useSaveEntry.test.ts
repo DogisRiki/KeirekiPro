@@ -33,13 +33,97 @@ const fullResume = (): Resume =>
         selfPromotions: [{ id: "self-1", title: "強み", content: "内容" }],
     });
 
+const projectBody = {
+    companyName: "Company A",
+    startDate: "2020-01",
+    endDate: null,
+    isActive: true,
+    name: "Project A",
+    overview: "Project overview",
+    teamComp: "Team A",
+    role: "Developer",
+    achievement: "Delivered features",
+    requirements: true,
+    basicDesign: false,
+    detailedDesign: false,
+    implementation: true,
+    integrationTest: false,
+    systemTest: false,
+    maintenance: false,
+    frontendLanguages: [],
+    frontendFrameworks: [],
+    frontendLibraries: [],
+    frontendBuildTools: [],
+    frontendPackageManagers: [],
+    frontendLinters: [],
+    frontendFormatters: [],
+    frontendTestingTools: [],
+    backendLanguages: [],
+    backendFrameworks: [],
+    backendLibraries: [],
+    backendBuildTools: [],
+    backendPackageManagers: [],
+    backendLinters: [],
+    backendFormatters: [],
+    backendTestingTools: [],
+    ormTools: [],
+    auth: [],
+    clouds: [],
+    operatingSystems: [],
+    containers: [],
+    databases: [],
+    webServers: [],
+    ciCdTools: [],
+    iacTools: [],
+    monitoringTools: [],
+    loggingTools: [],
+    sourceControls: [],
+    projectManagements: [],
+    communicationTools: [],
+    documentationTools: [],
+    apiDevelopmentTools: [],
+    designTools: [],
+    editors: [],
+    developmentEnvironments: [],
+};
+
 const listCases = [
-    { section: "career", key: "careers", id: "career-1", path: "careers" },
-    { section: "project", key: "projects", id: "project-1", path: "projects" },
-    { section: "certification", key: "certifications", id: "certification-1", path: "certifications" },
-    { section: "portfolio", key: "portfolios", id: "portfolio-1", path: "portfolios" },
-    { section: "snsPlatform", key: "snsPlatforms", id: "sns-1", path: "sns-platforms" },
-    { section: "selfPromotion", key: "selfPromotions", id: "self-1", path: "self-promotions" },
+    {
+        section: "career",
+        key: "careers",
+        id: "career-1",
+        path: "careers",
+        body: { companyName: "Company A", startDate: "2020-01", endDate: null, isActive: true },
+    },
+    { section: "project", key: "projects", id: "project-1", path: "projects", body: projectBody },
+    {
+        section: "certification",
+        key: "certifications",
+        id: "certification-1",
+        path: "certifications",
+        body: { name: "基本情報技術者", date: "2020-04" },
+    },
+    {
+        section: "portfolio",
+        key: "portfolios",
+        id: "portfolio-1",
+        path: "portfolios",
+        body: { name: "Portfolio A", overview: "概要", techStack: null, link: "https://a.example" },
+    },
+    {
+        section: "snsPlatform",
+        key: "snsPlatforms",
+        id: "sns-1",
+        path: "sns-platforms",
+        body: { name: "GitHub", link: "https://github.com/example" },
+    },
+    {
+        section: "selfPromotion",
+        key: "selfPromotions",
+        id: "self-1",
+        path: "self-promotions",
+        body: { title: "強み", content: "内容" },
+    },
 ] as const;
 
 const apiError = (status: number, errors: Record<string, string[]> = {}) =>
@@ -99,7 +183,7 @@ describe("useSaveEntry", () => {
 
         it.each(listCases)(
             "$section の既存のエントリーは更新し、保存した時刻を更新して未保存を解除すること",
-            async ({ id, path }) => {
+            async ({ id, path, body }) => {
                 vi.mocked(protectedFetch).mockResolvedValue(
                     createApiResponse({ ...fullResume(), updatedAt: SAVED_AT }),
                 );
@@ -111,6 +195,7 @@ describe("useSaveEntry", () => {
                     url: `/api/resumes/resume-1/${path}/${id}`,
                     method: "PUT",
                 });
+                expect(readRequest(protectedFetch).body).toEqual(body);
                 expect(store().resume?.updatedAt).toBe(SAVED_AT);
                 expect(store().isDirty).toBe(false);
             },
@@ -118,7 +203,7 @@ describe("useSaveEntry", () => {
 
         it.each(listCases)(
             "$section の新しいエントリーは作成し、選択中のIDをサーバーのIDに置き換えること",
-            async ({ section, key, path }) => {
+            async ({ section, key, path, body }) => {
                 const resume = fullResume();
                 const created = { ...resume[key][0], id: "created-1" };
                 vi.mocked(protectedFetch).mockResolvedValue(
@@ -135,6 +220,7 @@ describe("useSaveEntry", () => {
                     url: `/api/resumes/resume-1/${path}`,
                     method: "POST",
                 });
+                expect(readRequest(protectedFetch).body).toEqual(body);
                 expect(store().resume?.[key].map(({ id }) => id)).toEqual([resume[key][0].id, "created-1"]);
                 expect(store().activeEntryId).toBe("created-1");
                 expect(store().isDirty).toBe(false);
