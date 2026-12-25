@@ -9,9 +9,9 @@
 `gh auth status` に `The token in keyring is invalid` と出るか、`gh` と push が全部失敗するときに行う。このときは Claude も GitHub を読めないので、案内を先に書く。
 
 1. bot のアカウントで <https://github.com/settings/tokens> を開き、使っているトークンの「Regenerate token」を押す。Expiration は `Custom` で1年後にする。作り直すと、前のトークンはその場で使えなくなる
-2. その PC のターミナルで、次を実行して画面に出る問いに答える。答えは、`doc/開発フロー/参加者セットアップ手順.md` の「PR作成アカウントの固定」の表を Claude が読んで書く。トークンは、開発者がターミナルに直接貼る
-   - Windows: `$env:GH_CONFIG_DIR = "$env:USERPROFILE\.gh-bot"; gh auth login`
-   - macOS と Linux: `GH_CONFIG_DIR="$HOME/.gh-bot" gh auth login`
+2. その PC のターミナルで、リポジトリのフォルダから次を実行し、新しいトークンを貼り付けるよう依頼する。貼り付けた文字は画面に表示されない
+   - Windows: `& "C:\Program Files\Git\bin\bash.exe" .claude/scripts/setup/setup.sh github`
+   - macOS と Linux: `bash .claude/scripts/setup/setup.sh github`
 3. Claude が `gh api user --jq .login` を実行し、`DogisRiki-bot` が返ることを確かめる。返らなければ、Claude Code を開き直すよう頼む
 4. ほかの開発者がいれば、新しいトークンを、パスワード管理ツールの共有などほかの人が読めない方法で渡し、それぞれの PC で2と3を行うよう伝える
 5. 新しい期限をカレンダーに入れるよう頼む
@@ -20,7 +20,7 @@
 
 1. 所有者が、[KeirekiPro](https://github.com/DogisRiki/KeirekiPro/settings/access) と [KeirekiPro-vuln-findings](https://github.com/DogisRiki/KeirekiPro-vuln-findings/settings/access) の両方で、Add people からその人のアカウントを招待する。片方だけだと、脆弱性の Issue を読めない
 2. 所有者が、bot の PAT を、パスワード管理ツールの共有など、ほかの人が読めない方法で渡す
-3. その開発者が、2通のメールの招待を承諾し、`doc/開発フロー/参加者セットアップ手順.md` を行う
+3. その開発者が、2通のメールの招待を承諾し、`doc/開発フロー/参加者セットアップ手順.md` を行う。残りの設定は、その PC の Claude が `/setup` で案内する
 4. Claude が `gh api repos/<リポジトリ>/collaborators --jq '.[].login'` で、両方に入ったことを確かめる。権限が無くて読めなければ、所有者に画面で見てもらう
 
 ## 開発者が抜けた、bot の PAT が漏れた疑いがある
