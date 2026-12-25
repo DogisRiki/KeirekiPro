@@ -9,7 +9,6 @@ name: Mutation Report
 # backend か frontend を測れなかった回は、台帳に「取得できず」と書いたあと、
 # 失敗で終える。週次監査(audit-weekly.yaml の mutation-freshness)が、main の最新の
 # 実行が成功していないことを見つけ、Issue「週次監査: 逸脱あり」で所有者に知らせる。
-# backend は、gremlins の make mutation-full で測る。
 
 on:
   schedule:
@@ -144,7 +143,6 @@ jobs:
   # 監査のワークフローは状態を持たないため、
   # 記録は測定したこのワークフローが行う。
   #
-  # 測定方式は、最初のステップが実行のきっかけと日付から決める。
   # 毎月最初の定期実行と手動の実行は、することがあるかを判定し、あるときだけ台帳のIssueに
   # コメントする。ほかの週の定期実行は行の追記だけにする。
   # カバレッジは測り直さず、main で最後にテストを実行した CI の成果物と
@@ -236,7 +234,7 @@ jobs:
         run: bash .github/scripts/tests/test-collect-coverage.sh
 
       # 判定する回だけ、カバレッジを読む。失敗・時間切れでも記録は止めない
-      # (continue-on-error)。成功したときだけ Record scores に COVERAGE_FILE を渡す。
+      # (continue-on-error)。
       # gh api には時間の上限が無いため、ステップに上限を付ける
       - name: Collect coverage
         id: coverage

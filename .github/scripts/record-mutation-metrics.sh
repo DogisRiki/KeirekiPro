@@ -184,7 +184,6 @@ format_diff() {
     echo "${sign}$((diff / 10)).$((diff % 10))ポイント"
 }
 
-# backend の欄から変異のカバーの部分を出す。無ければ何も出さない。
 mutator_coverage() {
     if [[ "$1" == *"変異のカバー "* ]]; then
         echo "${1##*変異のカバー }"
@@ -247,7 +246,6 @@ fi
 
 today=$(date -u -d "@${NOW_EPOCH}" +%Y-%m-%d)
 
-# 渡されない・読めない・表の行が無いときは「取得できず」とする。
 coverage_available=0
 coverage_cell=""
 if [ "$MUTATION_MODE" != "full-weekly" ]; then

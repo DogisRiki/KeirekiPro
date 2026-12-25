@@ -716,7 +716,6 @@ inv_main() {
         return 2
     fi
 
-    # 記録が無いか読めない本文では、前の回に取得できなかった欄は無いものとする
     prev=$(jq -r '.body // ""' <<<"$issue" | tr -d '\r' \
         | awk -v p="$_INV_STATE_PREFIX" -v s="$_INV_STATE_SUFFIX" \
             'index($0, p) == 1 { v = substr($0, length(p) + 1); v = substr(v, 1, length(v) - length(s)) } END { print v }')

@@ -298,7 +298,6 @@ ROW_DATE="| 2026-01-10 | 全件(毎週の定期) |"
 RUN_LINK="[実行](https://github.com/owner/repo/actions/runs/99)"
 NO_COVERAGE="${RUN_LINK}、カバレッジ: 取得できず"
 
-# 使い方: good_coverage
 # collect-coverage.sh の出力の形で、読めたカバレッジを置く
 good_coverage() {
     cat >"$WORK/coverage.md" <<'MD'

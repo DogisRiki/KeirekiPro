@@ -1011,7 +1011,6 @@ other_gh_calls() {
 BODY="$WORK/posted/edit.txt"
 COMMENT="$WORK/posted/comment.txt"
 # 使い方: check_quiet <場合の説明>
-# 台帳の本文だけを書き換え、コメントも担当者の割り当てもしなかったことを確かめる
 check_quiet() {
     check_rc 0 "$MAIN_EXIT" "$1: 終了コード 0"
     check_eq "1" "$(gh_calls '^gh issue edit 7 ')" "$1: 台帳の本文を書き換える"
@@ -1027,7 +1026,6 @@ check_notice() {
     check_eq "1" "$(gh_calls '^gh issue comment 7 ')" "$label: 台帳に1回コメントする"
     check_eq "$(printf -- '- %s\n' "$@")" "$(grep '^- ' "$COMMENT" 2>/dev/null)" "$label: することの行"
 }
-# 使い方: ledger_body <本文>  台帳のIssue(#7)の今の本文を決める
 ledger_body() {
     resp "$R_LEDGER" 200 "$(jq -n --arg b "$1" '{number: 7, created_at: "2025-12-01T00:00:00Z", body: $b}')"
 }
@@ -1104,7 +1102,6 @@ resp products_nodejs_releases_24 200 "$(eol 24 false '"2028/04/30"' true 24.21.0
 run_main "$WORK/main-targets.json"
 check_has "24: 取得できず" "$(cat "$BODY" 2>/dev/null)" "日付の形でない期限は、判定せずに「取得できず」にする"
 
-# 取得できない回が続いたときだけ知らせる
 reset_main
 run_main "$WORK/main-targets.json"
 check_quiet "外部の取得元が全て失敗した1回目"
