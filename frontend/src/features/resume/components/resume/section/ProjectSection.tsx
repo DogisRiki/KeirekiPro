@@ -88,9 +88,11 @@ export const ProjectSection = () => {
         updateEntry("projects", currentProject.id, { process: newProcess });
     };
 
-    const handleNameFocus = () => {
-        if (currentProject.name === DEFAULT_NAME || currentProject.name.endsWith("（コピー）")) {
+    const handleNameFocus = (event: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        if (currentProject.name === DEFAULT_NAME) {
             updateEntry("projects", currentProject.id, { name: "" });
+        } else if (currentProject.name.endsWith("（コピー）")) {
+            event.target.select();
         }
     };
 

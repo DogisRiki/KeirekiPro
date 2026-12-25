@@ -110,6 +110,47 @@ describe("ProjectSection", () => {
         expect(useResumeStore.getState().dirtyEntryIds.has("project-1")).toBe(true);
     });
 
+    it.each(["受発注システムの新規開発（コピー）", "新しいプロジェクト（コピー）"])(
+        "複製したプロジェクトの名前「%s」の入力欄を押すと、名前を空にせずに全体を選択すること",
+        (name) => {
+            renderSection({ project: { name } });
+            const input = screen.getByRole<HTMLInputElement>("textbox", { name: /^プロジェクト名/ });
+            input.setSelectionRange(0, 0);
+
+            fireEvent.focus(input);
+
+            expect(input).toHaveValue(name);
+            expect(input.selectionStart).toBe(0);
+            expect(input.selectionEnd).toBe(name.length);
+            expect(currentProject()?.name).toBe(name);
+            expect(useResumeStore.getState().dirtyEntryIds.has("project-1")).toBe(false);
+        },
+    );
+
+    it("名前が「新しいプロジェクト」のときに名前の入力欄を押すと、名前を空にすること", () => {
+        renderSection({ project: { name: "新しいプロジェクト" } });
+        const input = screen.getByRole("textbox", { name: /^プロジェクト名/ });
+
+        fireEvent.focus(input);
+
+        expect(input).toHaveValue("");
+        expect(currentProject()?.name).toBe("");
+    });
+
+    it.each(["受発注システムの新規開発", "受発注（コピー）システムの新規開発"])(
+        "名前「%s」の入力欄を押しても、名前を空にせず、選択もしないこと",
+        (name) => {
+            renderSection({ project: { name } });
+            const input = screen.getByRole<HTMLInputElement>("textbox", { name: /^プロジェクト名/ });
+            input.setSelectionRange(0, 0);
+
+            fireEvent.focus(input);
+
+            expect(input).toHaveValue(name);
+            expect(input.selectionEnd).toBe(0);
+        },
+    );
+
     it.each(textFields)("$key にエラーがあるときは、その欄をエラー表示にしてメッセージを出すこと", ({ label, key }) => {
         renderSection({ errors: { [key]: [`${key}のエラー`] } });
 
