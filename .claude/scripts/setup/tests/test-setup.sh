@@ -75,7 +75,6 @@ hasnt() { # <名前> <出力に含まないはずの文>
     case "$out" in *"$2"*) check "$1" "「$2」が無い" "$out" ;; *) check "$1" 0 0 ;; esac
 }
 
-# 何も設定していない PC
 new_pc() {
     PC=$(mktemp -d "$TMP_ROOT/pc.XXXXXX")
     WORK="$PC/work"
