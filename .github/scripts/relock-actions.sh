@@ -34,7 +34,7 @@ PINNED=$(sed -nE 's|^ *uses: github/gh-actions-lock@([0-9a-f]{40}) .*|\1|p' .git
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 get() {
-    curl -fsSL --retry 2 --max-time 300 -o "$2" "$1" || fail "取れませんでした: $1"
+    curl -fsSL --retry 6 --retry-max-time 120 --max-time 300 -o "$2" "$1" || fail "取れませんでした: $1"
 }
 
 get "$RAW_BASE/$PINNED/verify/checksums.json" "$WORK/checksums.json"
