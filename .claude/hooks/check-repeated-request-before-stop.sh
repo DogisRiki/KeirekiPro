@@ -208,7 +208,6 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
         return last_block($text);
     }
 
-    # 最後の返事に、前の返事のどれかと同じ問いがあるか
     sub repeats_question {
         my ($message, @before) = @_;
         return 0 unless is_question($message);
@@ -235,7 +234,6 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
         return 0;
     }
 
-    # 最後の返事に、前の返事のどれかと同じ依頼があるか
     sub repeats_request {
         my ($message, @before) = @_;
         return 0 if is_question($message);
