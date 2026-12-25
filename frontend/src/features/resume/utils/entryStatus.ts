@@ -51,7 +51,13 @@ export const isEntryComplete = (resume: Resume, entryId: string): boolean => {
     );
 };
 
-export type SaveStatus = "saving" | "failed" | "unsaved" | "incomplete" | "saved";
+/** target は、対象の項目の名前(例: 自己PRほか1件) */
+export type SaveStatus =
+    | { kind: "saved" }
+    // 自動保存を待っている間も含む
+    | { kind: "saving" }
+    | { kind: "incomplete"; target: string }
+    | { kind: "failed"; target: string };
 
 type SaveStatusSource = {
     resume: Resume | null;
@@ -60,14 +66,22 @@ type SaveStatusSource = {
     saveFailures: { [entryId: string]: SaveFailure };
 };
 
+const describeEntries = (resume: Resume, [firstId, ...rest]: string[]): string => {
+    const section = findListEntry(resume, firstId)?.section;
+    const name = sections.find(({ key }) => key === section)?.label ?? "基本情報";
+    return rest.length > 0 ? `${name}ほか${rest.length}件` : name;
+};
+
 export const getSaveStatus = ({ resume, dirtyEntryIds, savingEntryId, saveFailures }: SaveStatusSource): SaveStatus => {
-    if (savingEntryId !== null) return "saving";
+    if (savingEntryId !== null) return { kind: "saving" };
 
     const unsavedIds = [...dirtyEntryIds];
-    if (!resume || unsavedIds.length === 0) return "saved";
-    if (unsavedIds.some((id) => id in saveFailures)) return "failed";
-    if (unsavedIds.some((id) => isEntryComplete(resume, id))) return "unsaved";
-    return "incomplete";
+    if (!resume || unsavedIds.length === 0) return { kind: "saved" };
+
+    const failedIds = unsavedIds.filter((id) => id in saveFailures);
+    if (failedIds.length > 0) return { kind: "failed", target: describeEntries(resume, failedIds) };
+    if (unsavedIds.some((id) => isEntryComplete(resume, id))) return { kind: "saving" };
+    return { kind: "incomplete", target: describeEntries(resume, unsavedIds) };
 };
 
 type ExportRequirementKey = "date" | "lastName" | "firstName" | "career" | "project" | "selfPromotion";

@@ -14,26 +14,22 @@ import {
 import { updateProject } from "@/lib/api/generated";
 import type { ProjectRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
 
 export const useUpdateProject = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
-    const { setNotification } = useNotificationStore();
-
     return useMutation<
         Awaited<ReturnType<typeof updateProject>>,
         ApiError,
-        { projectId: string; payload: ProjectRequest; isAutoSave?: boolean },
+        { projectId: string; payload: ProjectRequest },
         { snapshot?: Resume["projects"][number] }
     >({
         scope: ENTRY_MUTATION_SCOPE,
-        mutationFn: ({ projectId, payload, isAutoSave }) =>
-            updateProject(resumeId, projectId, payload, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined),
+        mutationFn: ({ projectId, payload }) => updateProject(resumeId, projectId, payload, AUTO_SAVE_REQUEST_OPTIONS),
         onMutate: ({ projectId }) => {
             useResumeStore.getState().clearEntryErrors(projectId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.projects.find((e) => e.id === projectId) };
         },
-        onSuccess: (response, { projectId, isAutoSave }, onMutateResult) => {
+        onSuccess: (response, { projectId }, onMutateResult) => {
             const { projects: serverProjects, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
@@ -67,15 +63,14 @@ export const useUpdateProject = (resumeId: string, options?: { onResumeNotFound?
 
             // 保存中に打った文字があれば、未保存のまま残す
             if (!editedDuringSave) removeDirtyEntryId(projectId);
-            if (!isAutoSave) setNotification("プロジェクトを更新しました。", "success");
         },
-        onError: async (error, { projectId, isAutoSave }) => {
+        onError: async (error, { projectId }) => {
             if (isResumeNotFoundError(error)) {
                 options?.onResumeNotFound?.();
                 return;
             }
             if (isSectionNotFoundError(error)) {
-                await syncResumeInfoFromServer(resumeId, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined);
+                await syncResumeInfoFromServer(resumeId, AUTO_SAVE_REQUEST_OPTIONS);
                 return;
             }
 

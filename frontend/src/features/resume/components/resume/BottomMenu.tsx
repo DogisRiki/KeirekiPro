@@ -2,13 +2,10 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
-import SaveIcon from "@mui/icons-material/Save";
 import {
     alpha,
     Box,
     ButtonBase,
-    FormControlLabel,
-    FormGroup,
     IconButton,
     Menu,
     MenuItem,
@@ -17,11 +14,11 @@ import {
     useMediaQuery,
     useTheme,
 } from "@mui/material";
-import type { ChangeEvent, MouseEvent, Ref } from "react";
+import type { MouseEvent, Ref } from "react";
 import { useCallback, useState } from "react";
 import { useNavigate } from "react-router";
 
-import { Button, Dialog, Switch } from "@/components/ui";
+import { Button, Dialog } from "@/components/ui";
 import { paths } from "@/config/paths";
 import {
     getEditScreenColors,
@@ -48,15 +45,11 @@ const mobileItemSx = {
 } as const;
 
 interface BottomMenuProps {
-    autoSaveEnabled: boolean;
-    onAutoSaveToggle: (enabled: boolean) => void;
-    onSave: () => void;
-    isSaving: boolean;
-    canSave: boolean;
+    onRetrySave: () => void;
     ref?: Ref<HTMLDivElement>;
 }
 
-export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving, canSave, ref }: BottomMenuProps) => {
+export const BottomMenu = ({ onRetrySave, ref }: BottomMenuProps) => {
     const theme = useTheme();
     const colors = getEditScreenColors(theme);
     const isDark = theme.palette.mode === "dark";
@@ -126,16 +119,11 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
         }
     };
 
-    const handleAutoSaveChange = (event: ChangeEvent<HTMLInputElement>) => {
-        onAutoSaveToggle(event.target.checked);
-    };
-
     const handleToggleCollapse = () => {
         setIsCollapsed(!isCollapsed);
     };
 
     const isExportDisabled = exportMutation.isPending || pdfPreview.isPending;
-    const isSaveDisabled = isSaving || !canSave;
 
     const collapseButton = (
         <Tooltip title="メニューを折りたたむ">
@@ -165,14 +153,15 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                 sx={{
                     display: "flex",
                     justifyContent: "center",
+                    px: "8px",
                     pt: "17px",
                     pb: "7px",
                     borderBottom: `1px solid ${colors.line}`,
                 }}
             >
-                <SaveStatusLabel layout="inline" />
+                <SaveStatusLabel layout="inline" onRetry={onRetrySave} />
             </Box>
-            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", py: "8px" }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", py: "8px" }}>
                 <ButtonBase
                     aria-label="職務経歴書を削除"
                     onClick={handleDeleteClick}
@@ -182,10 +171,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                     <DeleteIcon />
                     削除
                 </ButtonBase>
-                <ButtonBase onClick={onSave} disabled={isSaveDisabled} sx={{ ...mobileItemSx, color: "primary.main" }}>
-                    <SaveIcon />
-                    保存
-                </ButtonBase>
                 <ButtonBase
                     onClick={handleExportButtonClick}
                     disabled={isExportDisabled}
@@ -194,36 +179,6 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                     <FileDownloadIcon />
                     エクスポート
                 </ButtonBase>
-                <Box component="label" sx={{ ...mobileItemSx, cursor: "pointer" }}>
-                    <Box component="span" sx={{ height: 24, display: "flex", alignItems: "center" }}>
-                        <Switch
-                            disableRipple
-                            checked={autoSaveEnabled}
-                            onChange={handleAutoSaveChange}
-                            sx={{
-                                width: 36,
-                                height: 20,
-                                p: 0,
-                                "& .MuiSwitch-switchBase": {
-                                    p: "2px",
-                                    color: "common.white",
-                                    "&.Mui-checked": { color: "common.white", transform: "translateX(16px)" },
-                                    "&.Mui-checked + .MuiSwitch-track": { bgcolor: colors.success, opacity: 1 },
-                                    "&.Mui-focusVisible + .MuiSwitch-track": {
-                                        outline: "2px solid",
-                                        outlineColor: theme.palette.primary.main,
-                                        outlineOffset: "2px",
-                                    },
-                                },
-                                "& .MuiSwitch-thumb": { width: 16, height: 16, boxShadow: "none" },
-                                "& .MuiSwitch-track": { borderRadius: "10px", bgcolor: colors.muted, opacity: 1 },
-                            }}
-                        />
-                    </Box>
-                    <Box component="span" sx={{ color: autoSaveEnabled ? "text.primary" : colors.muted }}>
-                        自動保存
-                    </Box>
-                </Box>
             </Box>
         </>
     );
@@ -261,18 +216,8 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                 }}
             >
                 <Box sx={{ mr: "12px", pr: "20px", borderRight: `1px solid ${colors.line}` }}>
-                    <SaveStatusLabel layout="stacked" />
+                    <SaveStatusLabel layout="stacked" onRetry={onRetrySave} />
                 </Box>
-                <Button
-                    color="info"
-                    startIcon={<SaveIcon />}
-                    size="medium"
-                    onClick={onSave}
-                    disabled={isSaveDisabled}
-                    sx={{ boxShadow: "none" }}
-                >
-                    保存
-                </Button>
                 <Button
                     startIcon={<FileDownloadIcon />}
                     size="medium"
@@ -282,19 +227,13 @@ export const BottomMenu = ({ autoSaveEnabled, onAutoSaveToggle, onSave, isSaving
                 >
                     エクスポート
                 </Button>
-                <FormGroup>
-                    <FormControlLabel
-                        control={<Switch color="success" checked={autoSaveEnabled} onChange={handleAutoSaveChange} />}
-                        label="自動保存"
-                    />
-                </FormGroup>
             </Box>
         </>
     );
 
     const collapsedMenu = (
         <>
-            <SaveStatusLabel layout="inline" />
+            <SaveStatusLabel layout="inline" onRetry={onRetrySave} />
             <Tooltip title="メニューを展開">
                 <IconButton onClick={handleToggleCollapse} size="small">
                     <KeyboardArrowUpIcon />

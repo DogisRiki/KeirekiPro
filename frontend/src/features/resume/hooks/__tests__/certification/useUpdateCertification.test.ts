@@ -64,7 +64,7 @@ describe("useUpdateCertification", () => {
         vi.spyOn(useResumeStore.getState(), "clearEntryErrors");
     });
 
-    it("成功時はエントリエラーをクリアし、certificationsをマージしてストア更新・dirty解除・通知が実行されること", async () => {
+    it("成功時はエントリエラーをクリアし、certificationsをマージしてストア更新・dirty解除が実行され、通知は表示しないこと", async () => {
         const certificationId = "cert-1";
 
         useResumeStore.getState().setResume(localResume);
@@ -144,7 +144,7 @@ describe("useUpdateCertification", () => {
         expect(useResumeStore.getState().removeDirtyEntryId).toHaveBeenCalledWith(certificationId);
         expect(useResumeStore.getState().dirtyEntryIds.has(certificationId)).toBe(false);
         expect(useResumeStore.getState().isDirty).toBe(true); // ほかのエントリーが未保存のまま残る
-        expect(useNotificationStore.getState().setNotification).toHaveBeenCalledWith("資格を更新しました。", "success");
+        expect(useNotificationStore.getState().setNotification).not.toHaveBeenCalled();
     });
 
     it("失敗時はエラーレスポンスのerrorsが存在する場合に、該当エントリへエラーが設定されること", async () => {

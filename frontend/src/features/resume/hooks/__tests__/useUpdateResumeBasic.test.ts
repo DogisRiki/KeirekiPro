@@ -46,7 +46,7 @@ describe("useUpdateResumeBasic", () => {
         vi.spyOn(useResumeStore.getState(), "clearEntryErrors");
     });
 
-    it("成功時はエントリエラーをクリアし、ストア更新と成功通知が実行されること", async () => {
+    it("成功時はエントリエラーをクリアし、ストアを更新し、通知は表示しないこと", async () => {
         useResumeStore.getState().setResume({ ...mockResume, resumeName: "更新前職務経歴書" });
         const mockResponse = createApiResponse(mockResume, 200);
         vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
@@ -88,10 +88,7 @@ describe("useUpdateResumeBasic", () => {
             updatedAt: mockResume.updatedAt,
         });
         expect(useResumeStore.getState().removeDirtyEntryId).toHaveBeenCalledWith(BASIC_INFO_ENTRY_ID);
-        expect(useNotificationStore.getState().setNotification).toHaveBeenCalledWith(
-            "基本情報を保存しました。",
-            "success",
-        );
+        expect(useNotificationStore.getState().setNotification).not.toHaveBeenCalled();
     });
 
     it("失敗時はエラーレスポンスのerrorsが存在する場合に、該当エントリへエラーが設定されること", async () => {
@@ -196,9 +193,6 @@ describe("useUpdateResumeBasic", () => {
         expect(resume?.updatedAt).toBe("2024-02-10T00:00:00.000Z");
         expect(dirtyEntryIds.has(BASIC_INFO_ENTRY_ID)).toBe(true);
         expect(isDirty).toBe(true);
-        expect(useNotificationStore.getState().setNotification).toHaveBeenCalledWith(
-            "基本情報を保存しました。",
-            "success",
-        );
+        expect(useNotificationStore.getState().setNotification).not.toHaveBeenCalled();
     });
 });

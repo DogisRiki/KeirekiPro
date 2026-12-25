@@ -50,11 +50,12 @@ const renderAutoSave = (saveEntry: SaveEntry, enabled = true) => {
     const wrapper = createQueryWrapper();
     return renderHook(
         (props: { enabled: boolean }) => {
-            useAutoSave({ enabled: props.enabled, saveEntry });
-            return useMutation({
+            const retry = useAutoSave({ enabled: props.enabled, saveEntry });
+            const deletion = useMutation({
                 mutationKey: DELETE_ENTRY_MUTATION_KEY,
                 mutationFn: (request: Promise<void>) => request,
             });
+            return { retry, deletion };
         },
         { wrapper, initialProps: { enabled } },
     );
@@ -96,7 +97,7 @@ describe("useAutoSave", () => {
 
             await advance(1);
             expect(calls).toEqual([BASIC_INFO_ENTRY_ID]);
-            expect(saveEntry).toHaveBeenCalledWith(BASIC_INFO_ENTRY_ID, { isAutoSave: true });
+            expect(saveEntry).toHaveBeenCalledWith(BASIC_INFO_ENTRY_ID);
 
             await complete();
             await advance(20_000);
@@ -140,7 +141,7 @@ describe("useAutoSave", () => {
             expect(calls).toEqual(["career-1"]);
         });
 
-        it("自動保存がオフのときは、時間が経っても移動しても保存せず、オンにすると5秒後に保存すること", async () => {
+        it("enabled が false のときは、時間が経っても移動しても保存せず、true になると5秒後に保存すること", async () => {
             const { calls, saveEntry } = createSaver();
             const { rerender } = renderAutoSave(saveEntry, false);
             editResumeName("変更後");
@@ -155,7 +156,7 @@ describe("useAutoSave", () => {
             expect(calls).toEqual([BASIC_INFO_ENTRY_ID]);
         });
 
-        it("待っている間にオフにしたら、保存しないこと", async () => {
+        it("待っている間に enabled が false になったら、保存しないこと", async () => {
             const { calls, saveEntry } = createSaver();
             const { rerender } = renderAutoSave(saveEntry);
             editResumeName("変更後");
@@ -266,10 +267,28 @@ describe("useAutoSave", () => {
 
             expect(calls).toEqual([BASIC_INFO_ENTRY_ID, BASIC_INFO_ENTRY_ID, "career-1"]);
         });
+
+        it("再試行すると、受け付けられなかったものも通信に失敗したものも、待たずにすべて送り直すこと", async () => {
+            const { calls, saveEntry, complete } = createSaver();
+            const { result } = renderAutoSave(saveEntry);
+            editResumeName("変更後");
+            editCareer("変更後");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+            await complete("rejected");
+            await complete("connection");
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID, "career-1"]);
+
+            act(() => result.current.retry());
+            await complete();
+            await complete();
+
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID, "career-1", BASIC_INFO_ENTRY_ID, "career-1"]);
+            expect(store().isDirty).toBe(false);
+        });
     });
 
     describe("ほかの保存か削除が進行中のとき", () => {
-        it("「保存」で保存している間に移動したら、その保存が終わってから保存すること", async () => {
+        it("ほかの保存が進行中に移動したら、その保存が終わってから保存すること", async () => {
             const { calls, saveEntry } = createSaver();
             renderAutoSave(saveEntry);
             editResumeName("変更後");
@@ -311,7 +330,7 @@ describe("useAutoSave", () => {
                 finishDelete = resolve;
             });
             editResumeName("変更後");
-            act(() => result.current.mutate(request));
+            act(() => result.current.deletion.mutate(request));
 
             await advance(AUTO_SAVE_INTERVAL_MS);
             expect(calls).toEqual([]);

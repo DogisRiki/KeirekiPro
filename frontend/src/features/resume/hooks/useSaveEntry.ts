@@ -25,7 +25,7 @@ import {
 import { isAbortError, isApiError } from "@/lib/apiClient";
 import { isConnectionError } from "@/lib/apiErrorHandler";
 
-export type SaveEntry = (entryId: string, options?: { isAutoSave?: boolean }) => Promise<void>;
+export type SaveEntry = (entryId: string) => Promise<void>;
 
 const isServerFailure = (error: unknown) => isConnectionError(error) || (isApiError(error) && error.status >= 500);
 
@@ -51,51 +51,47 @@ export const useSaveEntry = (resumeId: string, options?: { onResumeNotFound?: Re
     const createSelfPromotion = useCreateSelfPromotion(resumeId, options);
     const updateSelfPromotion = useUpdateSelfPromotion(resumeId, options);
 
-    const sendBasicInfo = (resume: Resume, isAutoSave: boolean): Promise<unknown> =>
+    const sendBasicInfo = (resume: Resume): Promise<unknown> =>
         updateBasic.mutateAsync({
             resumeName: resume.resumeName,
             date: formatDateSafe(resume.date),
             lastName: resume.lastName ?? "",
             firstName: resume.firstName ?? "",
-            isAutoSave,
         });
 
-    const sendListEntry = (
-        { section, entry }: NonNullable<ReturnType<typeof findListEntry>>,
-        isAutoSave: boolean,
-    ): Promise<unknown> => {
+    const sendListEntry = ({ section, entry }: NonNullable<ReturnType<typeof findListEntry>>): Promise<unknown> => {
         const { id } = entry;
         const isNew = isTempId(id);
-        const request = { payload: buildPayloadForEntry(section, entry), isAutoSave };
+        const payload = buildPayloadForEntry(section, entry);
         switch (section) {
             case "career":
                 return isNew
-                    ? createCareer.mutateAsync({ tempId: id, ...request })
-                    : updateCareer.mutateAsync({ careerId: id, ...request });
+                    ? createCareer.mutateAsync({ tempId: id, payload })
+                    : updateCareer.mutateAsync({ careerId: id, payload });
             case "project":
                 return isNew
-                    ? createProject.mutateAsync({ tempId: id, ...request })
-                    : updateProject.mutateAsync({ projectId: id, ...request });
+                    ? createProject.mutateAsync({ tempId: id, payload })
+                    : updateProject.mutateAsync({ projectId: id, payload });
             case "certification":
                 return isNew
-                    ? createCertification.mutateAsync({ tempId: id, ...request })
-                    : updateCertification.mutateAsync({ certificationId: id, ...request });
+                    ? createCertification.mutateAsync({ tempId: id, payload })
+                    : updateCertification.mutateAsync({ certificationId: id, payload });
             case "portfolio":
                 return isNew
-                    ? createPortfolio.mutateAsync({ tempId: id, ...request })
-                    : updatePortfolio.mutateAsync({ portfolioId: id, ...request });
+                    ? createPortfolio.mutateAsync({ tempId: id, payload })
+                    : updatePortfolio.mutateAsync({ portfolioId: id, payload });
             case "snsPlatform":
                 return isNew
-                    ? createSnsPlatform.mutateAsync({ tempId: id, ...request })
-                    : updateSnsPlatform.mutateAsync({ snsPlatformId: id, ...request });
+                    ? createSnsPlatform.mutateAsync({ tempId: id, payload })
+                    : updateSnsPlatform.mutateAsync({ snsPlatformId: id, payload });
             case "selfPromotion":
                 return isNew
-                    ? createSelfPromotion.mutateAsync({ tempId: id, ...request })
-                    : updateSelfPromotion.mutateAsync({ selfPromotionId: id, ...request });
+                    ? createSelfPromotion.mutateAsync({ tempId: id, payload })
+                    : updateSelfPromotion.mutateAsync({ selfPromotionId: id, payload });
         }
     };
 
-    return async (entryId, { isAutoSave = false } = {}) => {
+    return async (entryId) => {
         const { resume, savingEntryId, startSaving, finishSaving, setSaveFailure } = useResumeStore.getState();
         if (resume?.id !== resumeId || savingEntryId !== null) return;
 
@@ -103,14 +99,14 @@ export const useSaveEntry = (resumeId: string, options?: { onResumeNotFound?: Re
         if (!location && entryId !== BASIC_INFO_ENTRY_ID) return;
 
         // オフラインの間は、送った要求が通信の復帰まで終わらず、保存できないことが画面に出ない
-        if (isAutoSave && !onlineManager.isOnline()) {
+        if (!onlineManager.isOnline()) {
             setSaveFailure(entryId, "connection");
             return;
         }
 
         startSaving(entryId);
         try {
-            await (location ? sendListEntry(location, isAutoSave) : sendBasicInfo(resume, isAutoSave));
+            await (location ? sendListEntry(location) : sendBasicInfo(resume));
         } catch (error) {
             const current = useResumeStore.getState();
             if (!isAbortError(error) && current.resume?.id === resumeId && current.dirtyEntryIds.has(entryId)) {

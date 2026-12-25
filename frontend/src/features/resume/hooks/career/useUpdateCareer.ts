@@ -14,26 +14,22 @@ import {
 import { updateCareer } from "@/lib/api/generated";
 import type { CareerRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
 
 export const useUpdateCareer = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
-    const { setNotification } = useNotificationStore();
-
     return useMutation<
         Awaited<ReturnType<typeof updateCareer>>,
         ApiError,
-        { careerId: string; payload: CareerRequest; isAutoSave?: boolean },
+        { careerId: string; payload: CareerRequest },
         { snapshot?: Resume["careers"][number] }
     >({
         scope: ENTRY_MUTATION_SCOPE,
-        mutationFn: ({ careerId, payload, isAutoSave }) =>
-            updateCareer(resumeId, careerId, payload, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined),
+        mutationFn: ({ careerId, payload }) => updateCareer(resumeId, careerId, payload, AUTO_SAVE_REQUEST_OPTIONS),
         onMutate: ({ careerId }) => {
             useResumeStore.getState().clearEntryErrors(careerId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.careers.find((e) => e.id === careerId) };
         },
-        onSuccess: (response, { careerId, isAutoSave }, onMutateResult) => {
+        onSuccess: (response, { careerId }, onMutateResult) => {
             const { careers: serverCareers, projects: serverProjects, updatedAt } = toResume(response.data);
             const {
                 resume,
@@ -87,15 +83,14 @@ export const useUpdateCareer = (resumeId: string, options?: { onResumeNotFound?:
 
             // 保存中に打った文字があれば、未保存のまま残す
             if (!editedDuringSave) removeDirtyEntryId(careerId);
-            if (!isAutoSave) setNotification("職歴を更新しました。", "success");
         },
-        onError: async (error, { careerId, isAutoSave }) => {
+        onError: async (error, { careerId }) => {
             if (isResumeNotFoundError(error)) {
                 options?.onResumeNotFound?.();
                 return;
             }
             if (isSectionNotFoundError(error)) {
-                await syncResumeInfoFromServer(resumeId, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined);
+                await syncResumeInfoFromServer(resumeId, AUTO_SAVE_REQUEST_OPTIONS);
                 return;
             }
 

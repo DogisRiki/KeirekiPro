@@ -489,23 +489,10 @@ export const operations: Operation[] = [
             await page.getByRole("tab", { name: "職歴", exact: true }).click();
             await page.getByText(COMPANY_NAME, { exact: true }).click();
             await field(page, "会社名").fill(NEW_COMPANY_NAME);
-            await page.getByRole("button", { name: "職歴情報を保存", exact: true }).click();
-            await expectNotification(page, "職歴を更新しました。");
-        },
-    },
-    {
-        name: "経歴書の基本情報を保存する",
-        fixture: () =>
-            respond({
-                ...editPageReplies(),
-                [`PUT ${RESUME_API}/basic`]: resumeReply({ ...resumeDetail, resumeName: NEW_RESUME_NAME }),
-            }),
-        run: async (page) => {
-            await openEditPage(page);
-            await field(page, "職務経歴書名").fill(NEW_RESUME_NAME);
-            // 下のメニューの保存のボタンを押す。区分の見出しの保存のボタンの名前は「基本情報を保存」である
-            await page.getByRole("button", { name: "保存", exact: true }).click();
-            await expectNotification(page, "基本情報を保存しました。");
+            const saveStatus = page.getByRole("status");
+            await expect(saveStatus).toContainText("保存中...");
+            // 画面は、最後に打ってから5秒たつと保存する
+            await expect(saveStatus).toContainText("保存済み", { timeout: 15_000 });
         },
     },
     {
@@ -517,11 +504,10 @@ export const operations: Operation[] = [
             }),
         run: async (page) => {
             await openEditPage(page);
-            await expect(page.getByRole("switch", { name: "自動保存", exact: true })).toBeChecked();
             const saveStatus = page.getByRole("status");
             await expect(saveStatus).toContainText("保存済み");
             await field(page, "姓").fill("佐藤");
-            await expect(saveStatus).toContainText("未保存の変更があります");
+            await expect(saveStatus).toContainText("保存中...");
             // 画面は、最後に打ってから5秒たつと保存する
             await expect(saveStatus).toContainText("保存済み", { timeout: 15_000 });
             await expect(page.getByRole("alert")).toHaveCount(0);

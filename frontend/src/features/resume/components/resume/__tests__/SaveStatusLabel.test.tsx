@@ -1,5 +1,6 @@
 import { act, screen } from "@testing-library/react";
 import dayjs from "dayjs";
+import { vi } from "vitest";
 
 import { SaveStatusLabel, useResumeStore } from "@/features/resume";
 import { renderWithProviders, resetStoresAndMocks } from "@/test";
@@ -8,6 +9,11 @@ import { cloneResume } from "../../__tests__/resumeTestData";
 
 const store = () => useResumeStore.getState();
 
+const renderLabel = (layout: "stacked" | "inline" = "stacked") => {
+    const onRetry = vi.fn();
+    return { onRetry, ...renderWithProviders(<SaveStatusLabel layout={layout} onRetry={onRetry} />) };
+};
+
 describe("SaveStatusLabel", () => {
     beforeEach(() => {
         resetStoresAndMocks([]);
@@ -15,15 +21,15 @@ describe("SaveStatusLabel", () => {
     });
 
     it("保存の状態が変わるたびに、対応する文を表示すること", () => {
-        renderWithProviders(<SaveStatusLabel layout="stacked" />);
+        renderLabel();
         const status = screen.getByRole("status");
         expect(status).toHaveTextContent("保存済み");
 
         act(() => store().updateEntry("careers", "career-1", { companyName: "" }));
-        expect(status).toHaveTextContent("必須項目が未入力のため未保存");
+        expect(status).toHaveTextContent("職歴は必須項目が未入力のため未保存");
 
         act(() => store().updateEntry("careers", "career-1", { companyName: "変更後" }));
-        expect(status).toHaveTextContent("未保存の変更があります");
+        expect(status).toHaveTextContent("保存中...");
 
         act(() => store().startSaving("career-1"));
         expect(status).toHaveTextContent("保存中...");
@@ -32,7 +38,7 @@ describe("SaveStatusLabel", () => {
             store().setSaveFailure("career-1", "connection");
             store().finishSaving();
         });
-        expect(status).toHaveTextContent("保存できませんでした");
+        expect(status).toHaveTextContent("職歴を保存できませんでした");
 
         act(() => store().removeDirtyEntryId("career-1"));
         expect(status).toHaveTextContent("保存済み");
@@ -43,7 +49,7 @@ describe("SaveStatusLabel", () => {
         (layout) => {
             const today = dayjs().startOf("day").add(9, "hour").add(5, "minute");
             const past = dayjs("2024-02-03T14:32:00");
-            renderWithProviders(<SaveStatusLabel layout={layout} />);
+            renderLabel(layout);
 
             act(() => store().updateResumeFromServer({ updatedAt: today.toISOString() }));
             expect(screen.getByText("最終保存 09:05")).toBeInTheDocument();
@@ -53,10 +59,26 @@ describe("SaveStatusLabel", () => {
         },
     );
 
+    it.each(["stacked", "inline"] as const)(
+        "%s の並べ方で、保存に失敗したときだけ「再試行」を表示し、押すと onRetry を呼ぶこと",
+        async (layout) => {
+            const { user, onRetry } = renderLabel(layout);
+            act(() => store().updateEntry("careers", "career-1", { companyName: "" }));
+            expect(screen.queryByRole("button", { name: "再試行" })).not.toBeInTheDocument();
+
+            act(() => store().setSaveFailure("career-1", "rejected"));
+            await user.click(screen.getByRole("button", { name: "再試行" }));
+            expect(onRetry).toHaveBeenCalledTimes(1);
+
+            act(() => store().startSaving("career-1"));
+            expect(screen.queryByRole("button", { name: "再試行" })).not.toBeInTheDocument();
+        },
+    );
+
     it("保存した時刻が不正なときは、時刻だけを表示しないこと", () => {
         store().updateResumeFromServer({ updatedAt: "" });
 
-        renderWithProviders(<SaveStatusLabel layout="stacked" />);
+        renderLabel();
 
         expect(screen.getByRole("status")).toHaveTextContent(/^保存済み$/);
     });
@@ -64,7 +86,7 @@ describe("SaveStatusLabel", () => {
     it("職務経歴書を読み込んでいないときは、何も表示しないこと", () => {
         store().clearResume();
 
-        renderWithProviders(<SaveStatusLabel layout="stacked" />);
+        renderLabel();
 
         expect(screen.queryByRole("status")).not.toBeInTheDocument();
     });

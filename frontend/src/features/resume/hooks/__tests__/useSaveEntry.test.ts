@@ -148,7 +148,7 @@ const holdResponse = () => {
     return { respond: (response: unknown) => respond(response), fail: (error: unknown) => fail(error) };
 };
 
-const requestOptions = (index = 0) => vi.mocked(protectedFetch).mock.calls[index][1];
+const requestOptions = () => vi.mocked(protectedFetch).mock.calls[0][1];
 
 const notification = () => useNotificationStore.getState().message;
 
@@ -179,6 +179,20 @@ describe("useSaveEntry", () => {
             expect(store().resume?.updatedAt).toBe(SAVED_AT);
             expect(store().isDirty).toBe(false);
             expect(store().savingEntryId).toBeNull();
+        });
+
+        it("基本情報の姓名が無く日付が不正なときは、それぞれ空文字で送ること", async () => {
+            vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(fullResume()));
+            store().updateResume({ date: "invalid-date", lastName: null, firstName: null });
+
+            await renderSaveEntry()(BASIC_INFO_ENTRY_ID);
+
+            expect(readRequest(protectedFetch).body).toEqual({
+                resumeName: "Alpha Resume",
+                date: "",
+                lastName: "",
+                firstName: "",
+            });
         });
 
         it.each(listCases)(
@@ -228,48 +242,31 @@ describe("useSaveEntry", () => {
         );
     });
 
-    describe("自動保存と「保存」の違い", () => {
-        const savedIds = [BASIC_INFO_ENTRY_ID, ...listCases.map(({ id }) => id)];
+    describe("保存の知らせ方", () => {
+        it.each([BASIC_INFO_ENTRY_ID, ...listCases.map(({ id }) => id)])(
+            "%s の保存では、成功の通知を表示せず、通信に失敗しても画面を移動しないこと",
+            async (id) => {
+                vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(fullResume()));
+                store().addDirtyEntryId(id);
 
-        it.each(savedIds)("%s の自動保存では、成功の通知を出さず、つながらなくても画面を移らないこと", async (id) => {
-            vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(fullResume()));
-            store().addDirtyEntryId(id);
+                await renderSaveEntry()(id);
 
-            await renderSaveEntry()(id, { isAutoSave: true });
+                expect(protectedFetch).toHaveBeenCalledTimes(1);
+                expect(requestOptions().skipErrorPage).toBe(true);
+                expect(notification()).toBeNull();
+            },
+        );
+
+        it.each(listCases)("$section の新しいエントリーの保存でも、同じ扱いにすること", async ({ key }) => {
+            const resume = fullResume();
+            vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(resume));
+            store().updateSection(key, [{ ...resume[key][0], id: TEMP_ID }] as never);
+
+            await renderSaveEntry()(TEMP_ID);
 
             expect(protectedFetch).toHaveBeenCalledTimes(1);
             expect(requestOptions().skipErrorPage).toBe(true);
             expect(notification()).toBeNull();
-        });
-
-        it.each(savedIds)("%s の「保存」では、成功の通知を出し、共通のエラーの扱いを変えないこと", async (id) => {
-            vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(fullResume()));
-            store().addDirtyEntryId(id);
-
-            await renderSaveEntry()(id);
-
-            expect(requestOptions().skipErrorPage).toBeUndefined();
-            expect(notification()).toMatch(/を(更新|保存)しました。$/);
-        });
-
-        it.each(listCases)("$section の新しいエントリーも、「保存」のときだけ成功の通知を出すこと", async ({ key }) => {
-            const resume = fullResume();
-            vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(resume));
-            const addTempEntry = () => {
-                store().updateSection(key, [{ ...resume[key][0], id: TEMP_ID }] as never);
-                store().addDirtyEntryId(TEMP_ID);
-            };
-            const saveEntry = renderSaveEntry();
-
-            addTempEntry();
-            await saveEntry(TEMP_ID, { isAutoSave: true });
-            expect(requestOptions().skipErrorPage).toBe(true);
-            expect(notification()).toBeNull();
-
-            addTempEntry();
-            await saveEntry(TEMP_ID);
-            expect(requestOptions(1).skipErrorPage).toBeUndefined();
-            expect(notification()).toMatch(/を作成しました。$/);
         });
     });
 
@@ -284,7 +281,7 @@ describe("useSaveEntry", () => {
             vi.mocked(protectedFetch).mockRejectedValue(apiError(status));
             store().updateEntry("careers", "career-1", { companyName: "変更後" });
 
-            await renderSaveEntry()("career-1", { isAutoSave: true });
+            await renderSaveEntry()("career-1");
 
             expect(store().saveFailures).toEqual({ "career-1": failure });
             expect(store().resume?.careers[0].companyName).toBe("変更後");
@@ -296,7 +293,7 @@ describe("useSaveEntry", () => {
             vi.mocked(protectedFetch).mockRejectedValue(new DOMException("取り消し", "AbortError"));
             store().updateEntry("careers", "career-1", { companyName: "変更後" });
 
-            await renderSaveEntry()("career-1", { isAutoSave: true });
+            await renderSaveEntry()("career-1");
 
             expect(store().saveFailures).toEqual({});
             expect(store().savingEntryId).toBeNull();
@@ -312,7 +309,7 @@ describe("useSaveEntry", () => {
                 const failWhileEditing = async (error: ApiError) => {
                     edit("変更後");
                     const { fail } = holdResponse();
-                    const saving = saveEntry(entryId, { isAutoSave: true });
+                    const saving = saveEntry(entryId);
                     await vi.waitFor(() => expect(store().savingEntryId).toBe(entryId));
                     edit("保存中の変更");
                     fail(error);
@@ -330,7 +327,7 @@ describe("useSaveEntry", () => {
         it("基本情報の保存中に職歴だけを編集したときは、基本情報の失敗を残すこと", async () => {
             store().updateResume({ lastName: "変更後" });
             const { fail } = holdResponse();
-            const saving = renderSaveEntry()(BASIC_INFO_ENTRY_ID, { isAutoSave: true });
+            const saving = renderSaveEntry()(BASIC_INFO_ENTRY_ID);
             await vi.waitFor(() => expect(store().savingEntryId).toBe(BASIC_INFO_ENTRY_ID));
 
             store().updateEntry("careers", "career-1", { companyName: "変更後" });
@@ -340,11 +337,11 @@ describe("useSaveEntry", () => {
             expect(store().saveFailures).toEqual({ [BASIC_INFO_ENTRY_ID]: "rejected" });
         });
 
-        it("オフラインの自動保存は、要求を送らずに失敗として残すこと", async () => {
+        it("オフラインのときは、要求を送らずに失敗として残すこと", async () => {
             onlineManager.setOnline(false);
             store().updateEntry("careers", "career-1", { companyName: "変更後" });
 
-            await renderSaveEntry()("career-1", { isAutoSave: true });
+            await renderSaveEntry()("career-1");
 
             expect(protectedFetch).not.toHaveBeenCalled();
             expect(store().saveFailures).toEqual({ "career-1": "connection" });
@@ -359,7 +356,7 @@ describe("useSaveEntry", () => {
                 .mockRejectedValueOnce(apiError(404))
                 .mockResolvedValueOnce(createApiResponse({ ...fullResume(), careers: [] }) as never);
 
-            await renderSaveEntry()("career-1", { isAutoSave: true });
+            await renderSaveEntry()("career-1");
 
             expect(store().resume?.careers).toEqual([]);
             expect(store().resume?.selfPromotions[0].content).toBe("入力中の内容");
@@ -368,7 +365,7 @@ describe("useSaveEntry", () => {
         });
     });
 
-    it("会社名の自動保存で書き換わった未保存のプロジェクトを、変更後の会社名で保存すること", async () => {
+    it("会社名の保存で書き換わった未保存のプロジェクトを、変更後の会社名で保存すること", async () => {
         const { companyName: oldName } = fullResume().careers[0];
         store().updateSection("projects", [{ ...fullResume().projects[0], companyName: oldName }]);
         store().updateEntry("projects", "project-1", { name: "入力中の名前" });
@@ -379,9 +376,9 @@ describe("useSaveEntry", () => {
         vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(saved) as never);
         const saveEntry = renderSaveEntry();
 
-        await saveEntry("career-1", { isAutoSave: true });
+        await saveEntry("career-1");
         expect([...store().dirtyEntryIds]).toEqual(["project-1"]);
-        await saveEntry("project-1", { isAutoSave: true });
+        await saveEntry("project-1");
 
         expect(readRequest(protectedFetch, 1).body).toMatchObject({ companyName: "新しい会社", name: "入力中の名前" });
         expect(store().saveFailures).toEqual({});
@@ -412,7 +409,7 @@ describe("useSaveEntry", () => {
             async (entryId) => {
                 store().addDirtyEntryId(entryId);
                 const { respond } = holdResponse();
-                const saving = renderSaveEntry()(entryId, { isAutoSave: true });
+                const saving = renderSaveEntry()(entryId);
                 await vi.waitFor(() => expect(store().savingEntryId).toBe(entryId));
 
                 store().initializeResume(other());
@@ -430,7 +427,7 @@ describe("useSaveEntry", () => {
         it.each(listCases)("$section の作成が成功しても、開いた職務経歴書のデータを変えないこと", async ({ key }) => {
             store().updateSection(key, [{ ...fullResume()[key][0], id: TEMP_ID }] as never);
             const { respond } = holdResponse();
-            const saving = renderSaveEntry()(TEMP_ID, { isAutoSave: true });
+            const saving = renderSaveEntry()(TEMP_ID);
             await vi.waitFor(() => expect(store().savingEntryId).toBe(TEMP_ID));
 
             store().initializeResume(other());
@@ -443,7 +440,7 @@ describe("useSaveEntry", () => {
         it("保存した項目がサーバーに無くても、開いた職務経歴書のデータを変えないこと", async () => {
             store().addDirtyEntryId("career-1");
             const { fail } = holdResponse();
-            const saving = renderSaveEntry()("career-1", { isAutoSave: true });
+            const saving = renderSaveEntry()("career-1");
             await vi.waitFor(() => expect(store().savingEntryId).toBe("career-1"));
 
             store().initializeResume(other());
@@ -458,7 +455,7 @@ describe("useSaveEntry", () => {
         it("保存が失敗しても、開いた職務経歴書の失敗として残さないこと", async () => {
             store().addDirtyEntryId("career-1");
             const { fail } = holdResponse();
-            const saving = renderSaveEntry()("career-1", { isAutoSave: true });
+            const saving = renderSaveEntry()("career-1");
             await vi.waitFor(() => expect(store().savingEntryId).toBe("career-1"));
 
             store().initializeResume(other());

@@ -12,26 +12,22 @@ import {
 import { createCareer } from "@/lib/api/generated";
 import type { CareerRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
 
 export const useCreateCareer = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
-    const { setNotification } = useNotificationStore();
-
     return useMutation<
         Awaited<ReturnType<typeof createCareer>>,
         ApiError,
-        { tempId: string; payload: CareerRequest; isAutoSave?: boolean },
+        { tempId: string; payload: CareerRequest },
         { snapshot?: Resume["careers"][number] }
     >({
         scope: ENTRY_MUTATION_SCOPE,
-        mutationFn: ({ payload, isAutoSave }) =>
-            createCareer(resumeId, payload, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined),
+        mutationFn: ({ payload }) => createCareer(resumeId, payload, AUTO_SAVE_REQUEST_OPTIONS),
         onMutate: ({ tempId }) => {
             useResumeStore.getState().clearEntryErrors(tempId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.careers.find((e) => e.id === tempId) };
         },
-        onSuccess: (response, { tempId, isAutoSave }, onMutateResult) => {
+        onSuccess: (response, { tempId }, onMutateResult) => {
             const { careers: serverCareers, updatedAt } = toResume(response.data);
             const {
                 resume,
@@ -85,7 +81,6 @@ export const useCreateCareer = (resumeId: string, options?: { onResumeNotFound?:
             removeDirtyEntryId(tempId);
             // 保存中に打った文字があれば、作成されたエントリーを未保存のまま残す
             if (editedEntry && createdCareer) addDirtyEntryId(createdCareer.id);
-            if (!isAutoSave) setNotification("職歴を作成しました。", "success");
         },
         onError: (error, { tempId }) => {
             if (isResumeNotFoundError(error)) {

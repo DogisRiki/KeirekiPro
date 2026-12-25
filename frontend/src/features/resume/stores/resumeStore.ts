@@ -33,7 +33,7 @@ export const BASIC_INFO_ENTRY_ID = "__basicInfo__";
 
 /**
  * 保存に失敗した理由。connection は通信かサーバーの失敗で、次の自動保存で送り直す。
- * rejected は入力内容を受け付けなかった失敗で、利用者が編集するまで自動保存では送り直さない
+ * rejected は入力内容を受け付けなかった失敗で、利用者が編集するか「再試行」を押すまで送り直さない
  */
 export type SaveFailure = "connection" | "rejected";
 
@@ -100,6 +100,7 @@ interface ResumeStoreState {
     startSaving: (entryId: string) => void;
     finishSaving: () => void;
     setSaveFailure: (entryId: string, failure: SaveFailure) => void;
+    clearSaveFailures: () => void;
 }
 
 const getActiveEntryId = (
@@ -376,6 +377,8 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
 
     setSaveFailure: (entryId, failure) =>
         set((state) => ({ saveFailures: { ...state.saveFailures, [entryId]: failure } })),
+
+    clearSaveFailures: () => set({ saveFailures: {} }),
 }));
 
 onUserSessionEnd(() => {

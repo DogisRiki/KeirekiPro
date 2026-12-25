@@ -12,7 +12,6 @@ import {
 import { updateResumeBasic } from "@/lib/api/generated";
 import type { ErrorResponse, UpdateResumeBasicRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
 
 const BASIC_INFO_KEYS = ["resumeName", "date", "lastName", "firstName"] as const;
 
@@ -26,24 +25,22 @@ const pickBasicInfo = ({ resumeName, date, lastName, firstName }: Resume): Basic
 });
 
 export const useUpdateResumeBasic = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
-    const { setNotification } = useNotificationStore();
     const { updateResumeFromServer, removeDirtyEntryId, setEntryErrors, clearEntryErrors } = useResumeStore();
 
     return useMutation<
         Awaited<ReturnType<typeof updateResumeBasic>>,
         ApiError,
-        UpdateResumeBasicRequest & { isAutoSave?: boolean },
+        UpdateResumeBasicRequest,
         { snapshot?: BasicInfoFields }
     >({
-        mutationFn: ({ isAutoSave, ...payload }) =>
-            updateResumeBasic(resumeId, payload, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined),
+        mutationFn: (payload) => updateResumeBasic(resumeId, payload, AUTO_SAVE_REQUEST_OPTIONS),
         onMutate: () => {
             clearEntryErrors(BASIC_INFO_ENTRY_ID);
             // 保存を始めたときの基本情報を控える(保存中に打った文字を見分けるため)
             const resume = useResumeStore.getState().resume;
             return { snapshot: resume ? pickBasicInfo(resume) : undefined };
         },
-        onSuccess: (response, { isAutoSave }, onMutateResult) => {
+        onSuccess: (response, _, onMutateResult) => {
             clearEntryErrors(BASIC_INFO_ENTRY_ID);
             const { resumeName, date, lastName, firstName, updatedAt } = toResume(response.data);
             const current = useResumeStore.getState().resume;
@@ -59,7 +56,6 @@ export const useUpdateResumeBasic = (resumeId: string, options?: { onResumeNotFo
                 updateResumeFromServer({ resumeName, date, lastName, firstName, updatedAt });
                 removeDirtyEntryId(BASIC_INFO_ENTRY_ID);
             }
-            if (!isAutoSave) setNotification("基本情報を保存しました。", "success");
         },
         onError: (error) => {
             if (isResumeNotFoundError(error)) {

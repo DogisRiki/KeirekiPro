@@ -14,26 +14,23 @@ import {
 import { updateSelfPromotion } from "@/lib/api/generated";
 import type { SelfPromotionRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
 
 export const useUpdateSelfPromotion = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
-    const { setNotification } = useNotificationStore();
-
     return useMutation<
         Awaited<ReturnType<typeof updateSelfPromotion>>,
         ApiError,
-        { selfPromotionId: string; payload: SelfPromotionRequest; isAutoSave?: boolean },
+        { selfPromotionId: string; payload: SelfPromotionRequest },
         { snapshot?: Resume["selfPromotions"][number] }
     >({
         scope: ENTRY_MUTATION_SCOPE,
-        mutationFn: ({ selfPromotionId, payload, isAutoSave }) =>
-            updateSelfPromotion(resumeId, selfPromotionId, payload, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined),
+        mutationFn: ({ selfPromotionId, payload }) =>
+            updateSelfPromotion(resumeId, selfPromotionId, payload, AUTO_SAVE_REQUEST_OPTIONS),
         onMutate: ({ selfPromotionId }) => {
             useResumeStore.getState().clearEntryErrors(selfPromotionId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.selfPromotions.find((e) => e.id === selfPromotionId) };
         },
-        onSuccess: (response, { selfPromotionId, isAutoSave }, onMutateResult) => {
+        onSuccess: (response, { selfPromotionId }, onMutateResult) => {
             const { selfPromotions: serverSelfPromotions, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
@@ -69,15 +66,14 @@ export const useUpdateSelfPromotion = (resumeId: string, options?: { onResumeNot
 
             // 保存中に打った文字があれば、未保存のまま残す
             if (!editedDuringSave) removeDirtyEntryId(selfPromotionId);
-            if (!isAutoSave) setNotification("自己PRを更新しました。", "success");
         },
-        onError: async (error, { selfPromotionId, isAutoSave }) => {
+        onError: async (error, { selfPromotionId }) => {
             if (isResumeNotFoundError(error)) {
                 options?.onResumeNotFound?.();
                 return;
             }
             if (isSectionNotFoundError(error)) {
-                await syncResumeInfoFromServer(resumeId, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined);
+                await syncResumeInfoFromServer(resumeId, AUTO_SAVE_REQUEST_OPTIONS);
                 return;
             }
 

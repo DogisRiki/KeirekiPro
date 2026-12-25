@@ -14,26 +14,23 @@ import {
 import { updatePortfolio } from "@/lib/api/generated";
 import type { PortfolioRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
 
 export const useUpdatePortfolio = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
-    const { setNotification } = useNotificationStore();
-
     return useMutation<
         Awaited<ReturnType<typeof updatePortfolio>>,
         ApiError,
-        { portfolioId: string; payload: PortfolioRequest; isAutoSave?: boolean },
+        { portfolioId: string; payload: PortfolioRequest },
         { snapshot?: Resume["portfolios"][number] }
     >({
         scope: ENTRY_MUTATION_SCOPE,
-        mutationFn: ({ portfolioId, payload, isAutoSave }) =>
-            updatePortfolio(resumeId, portfolioId, payload, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined),
+        mutationFn: ({ portfolioId, payload }) =>
+            updatePortfolio(resumeId, portfolioId, payload, AUTO_SAVE_REQUEST_OPTIONS),
         onMutate: ({ portfolioId }) => {
             useResumeStore.getState().clearEntryErrors(portfolioId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.portfolios.find((e) => e.id === portfolioId) };
         },
-        onSuccess: (response, { portfolioId, isAutoSave }, onMutateResult) => {
+        onSuccess: (response, { portfolioId }, onMutateResult) => {
             const { portfolios: serverPortfolios, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
@@ -69,15 +66,14 @@ export const useUpdatePortfolio = (resumeId: string, options?: { onResumeNotFoun
 
             // 保存中に打った文字があれば、未保存のまま残す
             if (!editedDuringSave) removeDirtyEntryId(portfolioId);
-            if (!isAutoSave) setNotification("ポートフォリオを更新しました。", "success");
         },
-        onError: async (error, { portfolioId, isAutoSave }) => {
+        onError: async (error, { portfolioId }) => {
             if (isResumeNotFoundError(error)) {
                 options?.onResumeNotFound?.();
                 return;
             }
             if (isSectionNotFoundError(error)) {
-                await syncResumeInfoFromServer(resumeId, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined);
+                await syncResumeInfoFromServer(resumeId, AUTO_SAVE_REQUEST_OPTIONS);
                 return;
             }
 

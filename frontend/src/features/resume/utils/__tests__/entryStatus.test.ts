@@ -109,8 +109,8 @@ describe("getSaveStatus", () => {
     const incomplete = () => withEntryPatch("career-1", { startDate: "" });
 
     it("未保存のエントリーが無いときは saved にすること", () => {
-        expect(status([])).toBe("saved");
-        expect(status([], { resume: null })).toBe("saved");
+        expect(status([])).toEqual({ kind: "saved" });
+        expect(status([], { resume: null })).toEqual({ kind: "saved" });
     });
 
     it("保存中は、ほかのエントリーが失敗していても saving にすること", () => {
@@ -119,22 +119,51 @@ describe("getSaveStatus", () => {
                 savingEntryId: "career-1",
                 saveFailures: { "project-1": "rejected" },
             }),
-        ).toBe("saving");
+        ).toEqual({ kind: "saving" });
     });
 
     it.each(["connection", "rejected"] as const)(
-        "未保存のエントリーの保存が %s で失敗したときは failed にすること",
+        "未保存のエントリーの保存が %s で失敗したときは、failed と、失敗した項目の名前にすること",
         (failure) => {
-            expect(status(["career-1", "project-1"], { saveFailures: { "project-1": failure } })).toBe("failed");
+            expect(status(["career-1", "project-1"], { saveFailures: { "project-1": failure } })).toEqual({
+                kind: "failed",
+                target: "プロジェクト",
+            });
         },
     );
 
-    it("必須項目がそろった未保存のエントリーがあるときは unsaved にすること", () => {
-        expect(status(["career-1", "project-1"], { resume: incomplete() })).toBe("unsaved");
+    it("必須項目がそろった未保存のエントリーがあるときは、保存を待っている間も saving にすること", () => {
+        expect(status(["career-1", "project-1"], { resume: incomplete() })).toEqual({ kind: "saving" });
     });
 
-    it("未保存のエントリーがすべて必須項目の未入力のときは incomplete にすること", () => {
-        expect(status(["career-1"], { resume: incomplete() })).toBe("incomplete");
+    it.each([
+        [BASIC_INFO_ENTRY_ID, "基本情報"],
+        ["career-1", "職歴"],
+        ["project-1", "プロジェクト"],
+        ["certification-1", "保有資格"],
+        ["portfolio-1", "ポートフォリオ"],
+        ["sns-1", "SNS"],
+        ["self-1", "自己PR"],
+    ])("未保存の %s だけが必須項目の未入力のときは、incomplete と「%s」にすること", (entryId, target) => {
+        const blank = { companyName: "", name: "", title: "" };
+        const resume =
+            entryId === BASIC_INFO_ENTRY_ID ? { ...fullResume(), lastName: "" } : withEntryPatch(entryId, blank);
+
+        expect(status([entryId], { resume })).toEqual({ kind: "incomplete", target });
+    });
+
+    it("対象の項目が2件以上あるときは、最初の1件の名前に残りの件数を付けること", () => {
+        const resume = { ...incomplete(), lastName: "" };
+        const saveFailures = { "sns-1": "rejected", "self-1": "connection", "project-1": "connection" } as const;
+
+        expect(status(["career-1", BASIC_INFO_ENTRY_ID], { resume })).toEqual({
+            kind: "incomplete",
+            target: "職歴ほか1件",
+        });
+        expect(status(["career-1", "sns-1", "self-1", "project-1"], { resume, saveFailures })).toEqual({
+            kind: "failed",
+            target: "SNSほか2件",
+        });
     });
 });
 

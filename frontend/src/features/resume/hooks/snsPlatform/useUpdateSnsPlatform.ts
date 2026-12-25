@@ -14,26 +14,23 @@ import {
 import { updateSnsPlatform } from "@/lib/api/generated";
 import type { SnsPlatformRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
 
 export const useUpdateSnsPlatform = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
-    const { setNotification } = useNotificationStore();
-
     return useMutation<
         Awaited<ReturnType<typeof updateSnsPlatform>>,
         ApiError,
-        { snsPlatformId: string; payload: SnsPlatformRequest; isAutoSave?: boolean },
+        { snsPlatformId: string; payload: SnsPlatformRequest },
         { snapshot?: Resume["snsPlatforms"][number] }
     >({
         scope: ENTRY_MUTATION_SCOPE,
-        mutationFn: ({ snsPlatformId, payload, isAutoSave }) =>
-            updateSnsPlatform(resumeId, snsPlatformId, payload, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined),
+        mutationFn: ({ snsPlatformId, payload }) =>
+            updateSnsPlatform(resumeId, snsPlatformId, payload, AUTO_SAVE_REQUEST_OPTIONS),
         onMutate: ({ snsPlatformId }) => {
             useResumeStore.getState().clearEntryErrors(snsPlatformId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.snsPlatforms.find((e) => e.id === snsPlatformId) };
         },
-        onSuccess: (response, { snsPlatformId, isAutoSave }, onMutateResult) => {
+        onSuccess: (response, { snsPlatformId }, onMutateResult) => {
             const { snsPlatforms: serverSnsPlatforms, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
@@ -69,15 +66,14 @@ export const useUpdateSnsPlatform = (resumeId: string, options?: { onResumeNotFo
 
             // 保存中に打った文字があれば、未保存のまま残す
             if (!editedDuringSave) removeDirtyEntryId(snsPlatformId);
-            if (!isAutoSave) setNotification("SNSを更新しました。", "success");
         },
-        onError: async (error, { snsPlatformId, isAutoSave }) => {
+        onError: async (error, { snsPlatformId }) => {
             if (isResumeNotFoundError(error)) {
                 options?.onResumeNotFound?.();
                 return;
             }
             if (isSectionNotFoundError(error)) {
-                await syncResumeInfoFromServer(resumeId, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined);
+                await syncResumeInfoFromServer(resumeId, AUTO_SAVE_REQUEST_OPTIONS);
                 return;
             }
 

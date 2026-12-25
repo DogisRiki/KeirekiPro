@@ -698,6 +698,7 @@ describe("useResumeStore", () => {
             ["読み込み", () => store().initializeResume(mockResume)],
             ["サーバーのデータへの同期", () => store().syncResumeFromServer(mockResume)],
             ["クリア", () => store().clearResume()],
+            ["失敗の記録の削除", () => store().clearSaveFailures()],
         ])("%sで、すべての失敗を消すこと", (_, run) => {
             store().setSaveFailure("career-1", "connection");
 

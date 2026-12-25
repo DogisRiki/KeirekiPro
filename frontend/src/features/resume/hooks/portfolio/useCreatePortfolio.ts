@@ -12,26 +12,22 @@ import {
 import { createPortfolio } from "@/lib/api/generated";
 import type { PortfolioRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
 
 export const useCreatePortfolio = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
-    const { setNotification } = useNotificationStore();
-
     return useMutation<
         Awaited<ReturnType<typeof createPortfolio>>,
         ApiError,
-        { tempId: string; payload: PortfolioRequest; isAutoSave?: boolean },
+        { tempId: string; payload: PortfolioRequest },
         { snapshot?: Resume["portfolios"][number] }
     >({
         scope: ENTRY_MUTATION_SCOPE,
-        mutationFn: ({ payload, isAutoSave }) =>
-            createPortfolio(resumeId, payload, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined),
+        mutationFn: ({ payload }) => createPortfolio(resumeId, payload, AUTO_SAVE_REQUEST_OPTIONS),
         onMutate: ({ tempId }) => {
             useResumeStore.getState().clearEntryErrors(tempId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.portfolios.find((e) => e.id === tempId) };
         },
-        onSuccess: (response, { tempId, isAutoSave }, onMutateResult) => {
+        onSuccess: (response, { tempId }, onMutateResult) => {
             const { portfolios: serverPortfolios, updatedAt } = toResume(response.data);
             const {
                 resume,
@@ -83,7 +79,6 @@ export const useCreatePortfolio = (resumeId: string, options?: { onResumeNotFoun
             removeDirtyEntryId(tempId);
             // 保存中に打った文字があれば、作成されたエントリーを未保存のまま残す
             if (editedEntry && createdPortfolio) addDirtyEntryId(createdPortfolio.id);
-            if (!isAutoSave) setNotification("ポートフォリオを作成しました。", "success");
         },
         onError: (error, { tempId }) => {
             if (isResumeNotFoundError(error)) {
