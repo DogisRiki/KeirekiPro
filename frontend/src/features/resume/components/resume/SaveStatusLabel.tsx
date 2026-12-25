@@ -31,7 +31,6 @@ const formatLastSaved = (updatedAt: string): string | null => {
 };
 
 interface SaveStatusLabelProps {
-    /** stacked は状態と最後に保存した時刻を2行に、inline は1行に並べる */
     layout: "stacked" | "inline";
 }
 

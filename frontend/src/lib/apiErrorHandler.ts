@@ -10,7 +10,6 @@ import { useErrorMessageStore, useNotificationStore } from "@/stores";
  */
 const MAINTENANCE_STATUSES: readonly number[] = [502, 503, 504];
 
-/** 答えが返らないか、backend につながらなかった失敗か。handleApiError は、この失敗のときに別の画面へ移る */
 export const isConnectionError = (error: unknown): boolean =>
     isApiError(error) && (error.status === 0 || MAINTENANCE_STATUSES.includes(error.status));
 

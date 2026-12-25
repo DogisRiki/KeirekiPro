@@ -137,9 +137,6 @@ const createNewEntry = (section: SectionName, id: string): ListEntry | null => {
     }
 };
 
-/**
- * 選択中のタブの一覧の先頭に新しいエントリーを追加し、その入力画面を表示する
- */
 export const addNewEntry = (): void => {
     const { activeSection, resume, updateSection, setActiveEntryId } = useResumeStore.getState();
     const sectionKey = getResumeKey(activeSection);

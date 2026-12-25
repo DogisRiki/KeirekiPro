@@ -35,9 +35,6 @@ const REQUIRED_FIELDS: Record<ListSectionName, readonly string[]> = {
 
 const isFilled = (value: unknown): boolean => typeof value === "string" && value.trim() !== "";
 
-/**
- * エントリーの必須項目がすべて入力済みか
- */
 export const isEntryComplete = (resume: Resume, entryId: string): boolean => {
     if (entryId === BASIC_INFO_ENTRY_ID) {
         return [resume.resumeName, formatDateSafe(resume.date), resume.lastName, resume.firstName].every(isFilled);
@@ -77,9 +74,6 @@ type ExportRequirementKey = "date" | "lastName" | "firstName" | "career" | "proj
 
 export type ExportRequirement = { key: ExportRequirementKey; label: string; isFilled: boolean };
 
-/**
- * エクスポートに必要な項目と、それぞれが入力済みか。職歴とプロジェクトと自己PRは、保存済みのものが1件以上あれば入力済みとする
- */
 export const getExportRequirements = (resume: Resume): ExportRequirement[] => {
     const hasSaved = (entries: { id: string }[]) => entries.some(({ id }) => !isTempId(id));
 

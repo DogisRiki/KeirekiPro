@@ -124,9 +124,7 @@ const RESUME_KEYS = {
 const pickKeys = <T>(record: Record<string, T>, isPicked: (key: string) => boolean): Record<string, T> =>
     Object.fromEntries(Object.entries(record).filter(([key]) => isPicked(key)));
 
-/**
- * サーバーの職務経歴書に、手元の未保存の入力を重ねる。サーバーに無い既存のエントリーは、未保存でも残さない
- */
+/** サーバーに無い既存のエントリーは、未保存でも残さない */
 const mergeUnsavedEntries = (server: Resume, local: Resume | null, dirtyEntryIds: Set<string>): Resume => {
     if (!local) return server;
 
@@ -212,7 +210,6 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             savedCompanyNames: {},
         }),
 
-    // サーバーの最新データで同期（現在のセクションと、サーバーから消えたエントリーを除く未保存の入力は維持）
     syncResumeFromServer: (resume) =>
         set((state) => {
             const merged = mergeUnsavedEntries(resume, state.resume, state.dirtyEntryIds);

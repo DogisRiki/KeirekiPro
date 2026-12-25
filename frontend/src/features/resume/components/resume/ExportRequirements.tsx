@@ -15,7 +15,6 @@ import {
 } from "@/features/resume";
 
 interface ExportRequirementsProps {
-    /** 職歴、プロジェクト、自己PRの入力画面を表示したあとに呼ぶ */
     onEntryOpened: () => void;
 }
 

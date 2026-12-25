@@ -426,7 +426,6 @@ describe("ResumeContainer", () => {
         const edit = (label: RegExp, value: string) =>
             fireEvent.change(screen.getByRole("textbox", { name: label }), { target: { value } });
 
-        /** 読み込みが終わってから、自動保存までの待ち時間を手で進められるようにする */
         const renderWithFakeTimers = async () => {
             const utils = await renderLoaded();
             vi.useFakeTimers();
