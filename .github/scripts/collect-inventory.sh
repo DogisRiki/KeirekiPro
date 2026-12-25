@@ -4,36 +4,36 @@
 #
 # 対象の一覧は .github/audit/inventory-targets.json に書く。対象ごとに、
 # リポジトリのファイルに書かれた版(宣言)を読み、1対象1行の表にする。
-# 値の良し悪しは判定しない。版の食い違いや期限切れにも記号を付けず、
-# 事実の列として並べる。
+# 表は台帳のIssueの本文に書き、することがあるときだけ、コメントで所有者に知らせる。
 #
 # 使い方: collect-inventory.sh <targets.json のパス>
 #   環境変数 GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_SERVER_URL
-#   GITHUB_RUN_ID(必須)、ENDOFLIFE_BASE PYPI_BASE DOCKERHUB_BASE(任意。テスト用)
+#   GITHUB_RUN_ID(必須)、ENDOFLIFE_BASE PYPI_BASE DOCKERHUB_BASE NOW_EPOCH(任意。テスト用)
 #   宣言のファイルは、このスクリプトの置き場所の2つ上(リポジトリのルート)から読む。
 #   表を組み立て、棚卸しの台帳のIssue(タイトル「棚卸し台帳: 版とサポート期限」、
-#   ラベル audit)にコメントする。台帳が無ければ作る。台帳の操作は
-#   lib-ledger-issue.sh の関数だけで行う(書き込みは台帳の作成・コメント・
+#   ラベル audit)の本文を書き換える。台帳が無ければ作る。台帳への書き込みは
+#   lib-ledger-issue.sh の関数だけで行う(台帳の作成・本文の書き換え・コメント・
 #   担当者の割り当てに限る)。
 #
 # 終了コード:
-#   0 = 台帳にコメントを書けた(取得できなかった欄があっても 0)
+#   0 = 台帳に書けた(取得できなかった欄や、することがあっても 0)
 #   2 = 書けなかった(引数・環境変数の不足、設定ファイルの形の違反、表を
-#       組み立てられない、台帳のIssueを探せない・作れない・コメントできない)
-#   1 は使わない(値の良し悪しを判定しないため)
+#       組み立てられない、台帳のIssueを探せない・作れない・読めない・書けない)
+#   1 は使わない
 #
-# コメントの形:
-#   1行目は1行の説明にする。lib-ledger-issue.sh の ledger_comment は本文の
-#   1行目の頭に「@<所有者> 」を付けるため、1行目が表の見出しだと列の数が
-#   合わず、表として表示されない。
-#     <1行の説明>
-#     (空行)
-#     <表>
-#     (空行)
-#     取得できなかった欄の理由:(あれば)
-#     - ...
-#     (空行)
-#     実行の記録: <実行へのリンク>
+# することがあると判定するもの(inv_find_actions と inv_main):
+#   - サポートが終わった系列と、_INV_NOTICE_MONTHS か月以内に終わる系列。3か月なのは、
+#     判定が月1回で、1回失敗しても期限の前に2回は知らせるため
+#   - リポジトリのファイルから版を読めなかった場所
+#   - 前の回から続けて取得できなかった欄。外部のサービスの一時的な不調では知らせない
+#   - 前の半年ごとの見直しから _INV_REVIEW_MONTHS か月たったこと。見直しの日は、台帳の
+#     Issue のコメントのうち、リポジトリに書き込める人が _INV_REVIEW_MARK で始めて
+#     書いたものから読む。1件も無ければ、台帳のIssueを作った日から数える
+#   どれも無い回は、本文を書き換えるだけでコメントしない。GitHub は担当者に、
+#   メンションの無いコメントも知らせるためである。
+#
+# 本文の最後の行は、取得できなかった欄の名前を JSON の配列で持つ HTML のコメントで、
+# 次の回が読む。画面には出ない。
 #
 # 表の形:
 #   | 対象 | 使っている版(書いてある場所) | 最新のリリース | 使っている系列のサポート期限 | 期限切れ | 最新の系列 |
@@ -114,12 +114,19 @@
 #   inv_collect_external <record_json> <target_json>
 #     外部の取得元に問い合わせ、記録に latest・support・failures を足して出す。
 #     取得の失敗では失敗にしない。0 = 出した / 1 = 記録か対象の JSON を扱えなかった
-#   inv_build_table <repo_root> <targets.json>
+#   inv_build_table <repo_root> <targets.json> [記録のファイル]
+#     記録のファイルを渡すと、対象ごとの記録を1行ずつ書き足す。
 #     全ての対象の表を出し、取得できなかった欄があれば、空行に続けて
 #     「取得できなかった欄の理由:」と1件1行の箇条書きを出す。
 #     0 = 出した / 1 = 設定ファイルや記録を扱えなかった
+#   inv_add_months <YYYY-MM-DD> <月の数>
+#     月を足した日付を出す。日はそのまま残すので、2月30日のような無い日になることがある。
+#     文字列として大小を比べるためだけに使う
+#   inv_find_actions <記録のファイル> <前の回に取得できなかった欄(JSON の配列)> <今日> <期限の境>
+#     することがあるものを1件1行で出す。0 = 出した(0件のときは何も出さない)/
+#     1 = 記録を扱えなかった
 #   inv_main <targets.json>
-#     表を台帳のIssueにコメントする。戻り値は上の終了コードと同じ(0 / 2)
+#     台帳のIssueに書く。戻り値は上の終了コードと同じ(0 / 2)
 #
 # テスト: .github/scripts/tests/test-collect-inventory.sh
 # =====================================================================
@@ -414,8 +421,10 @@ _inv_eol_cycle_values() {
     local v
     if v=$(jq -r -e '.result | select(type == "object")
             | select((.isEol | type) == "boolean"
-                and has("eolFrom") and (.eolFrom == null or (.eolFrom | type) == "string"))
-            | ((.eolFrom // "未定") | gsub("[\r\n]"; "")), (if .isEol then "はい" else "いいえ" end)' \
+                and has("eolFrom")
+                and (.eolFrom == null
+                    or (.eolFrom | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))))
+            | (.eolFrom // "未定"), (if .isEol then "はい" else "いいえ" end)' \
         <<<"$1" 2>/dev/null); then
         printf '%s' "$v"
         return 0
@@ -572,12 +581,12 @@ inv_collect_external() {
         '. + {latest: $latest, support: $support, failures: $failures}' <<<"$record" || return 1
 }
 
-# inv_build_table <repo_root> <targets.json>
+# inv_build_table <repo_root> <targets.json> [記録のファイル]
 # 全ての対象の表と、表の下の「取得できなかった欄の理由」を出す。理由が無ければ
 # 表だけを出す。取得の失敗では止めない。
 # 0 = 出した / 1 = 設定ファイルや記録を扱えなかった
 inv_build_table() {
-    local root="$1" file="$2" targets target record reasons="[]"
+    local root="$1" file="$2" records="${3:-}" targets target record reasons="[]"
     targets=$(jq -c '.targets[]' "$file") || return 1
     inv_table_header
     while IFS= read -r target; do
@@ -585,6 +594,9 @@ inv_build_table() {
         record=$(inv_read_target "$root" "$target") || return 1
         record=$(inv_collect_external "$record" "$target") || return 1
         inv_table_row "$record" || return 1
+        if [ -n "$records" ]; then
+            printf '%s\n' "$record" >>"$records" || return 1
+        fi
         reasons=$(jq -c --argjson r "$record" '. + $r.failures' <<<"$reasons") || return 1
     done <<<"$targets"
     jq -r 'if length > 0 then "", "取得できなかった欄の理由:", (.[] | "- " + gsub("[|\r\n]"; "")) else empty end' \
@@ -593,16 +605,70 @@ inv_build_table() {
 
 _INV_LEDGER_TITLE='棚卸し台帳: 版とサポート期限'
 _INV_LEDGER_LABEL='audit'
-_INV_LEDGER_INITIAL_BODY='月1回、audit-inventory.yaml がコメントで表を届ける。人が編集しない。'
-_INV_COMMENT_LEAD='棚卸しの結果です。値の良し悪しは判定していません。'
+_INV_LEDGER_LEAD='月1回、audit-inventory.yaml がこの本文を最新の表に書き換え、することがあるときだけコメントで知らせる。人が編集しない。'
+_INV_ASK_TEXT='/audit 棚卸し台帳の知らせを片付けて'
+_INV_NOTICE_MONTHS=3
+_INV_REVIEW_MONTHS=6
+_INV_REVIEW_MARK='半年ごとの見直しを終えました'
+_INV_STATE_PREFIX='<!-- 取得できなかった欄: '
+_INV_STATE_SUFFIX=' -->'
 _INV_WORK=""
 
+# $prev $today $limit は jq の変数(シェルでは展開しない)。
+# shellcheck disable=SC2016
+_INV_JQ_ACTIONS='
+def inv_clean: tostring | gsub("[|\r\n]"; "");
+.[] as $r
+| ($r.name | inv_clean) as $name
+| ( $r.used[] | select(.version == null)
+    | "\($name): \(.file | inv_clean) から版を読めませんでした" ),
+  ( ($r.support // {deadline: [], eol: []}) as $s
+    | range($s.deadline | length) as $i
+    | ($s.eol[$i] | inv_clean | endswith(": はい")) as $ended
+    | ($s.deadline[$i] | inv_clean | capture("^(?<cycle>.*): (?<date>[^:]*)$"))
+    | (.date | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")) as $dated
+    | if $ended or ($dated and .date < $today)
+      then "\($name): \(.cycle) 系列のサポートは終わっています(期限 \(.date))"
+      elif $dated and .date <= $limit
+      then "\($name): \(.cycle) 系列のサポートが \(.date) に終わります"
+      else empty end ),
+  ( $r.failures[] | inv_clean
+    | (split(": ")[0]) as $key
+    | select($prev | index([$key]))
+    | "前の回から続けて取得できません。\(.)" )
+'
+
+inv_add_months() {
+    local y="${1:0:4}" m="${1:5:2}" d="${1:8:2}" total
+    total=$((10#$y * 12 + 10#$m - 1 + $2))
+    printf '%04d-%02d-%s\n' "$((total / 12))" "$((total % 12 + 1))" "$d"
+}
+
+inv_find_actions() {
+    jq -s -r --argjson prev "$2" --arg today "$3" --arg limit "$4" "$_INV_JQ_ACTIONS" "$1" || return 1
+}
+
+# _inv_last_review <Issue の番号> <Issue の JSON>
+# 最後の見直しの日を出す。0 = 出した / 1 = 読めなかった
+_inv_last_review() {
+    local comments day
+    if ! comments=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/$1/comments?per_page=100" 2>/dev/null); then
+        return 1
+    fi
+    day=$(jq -s -r --arg mark "$_INV_REVIEW_MARK" --argjson issue "$2" '
+        ([ .[][]
+           | select(.author_association | IN("OWNER", "MEMBER", "COLLABORATOR"))
+           | select(.body | startswith($mark))
+           | .created_at ] | max) // $issue.created_at
+        | .[0:10]' <<<"$comments" 2>/dev/null) || return 1
+    [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
+    printf '%s\n' "$day"
+}
+
 # inv_main <targets.json>
-# 表を組み立て、棚卸しの台帳のIssueにコメントする。戻り値は 0 / 2(ファイルの頭の
-# 終了コードを参照)。台帳に触る前に、引数・環境変数・設定ファイル・表を確かめる
-# (足りないまま gh を呼ばない)。
+# 台帳に触る前に、引数・環境変数・設定ファイル・表を確かめる(足りないまま gh を呼ばない)。
 inv_main() {
-    local targets self_dir root v table number
+    local targets self_dir root v table number today issue prev failed last_review actions run_line verdict
     if [ "$#" -ne 1 ]; then
         echo "::error::引数は1個必要です: <targets.json のパス>" >&2
         return 2
@@ -614,6 +680,10 @@ inv_main() {
             return 2
         fi
     done
+    if ! today=$(date -u -d "@${NOW_EPOCH:-$(date -u +%s)}" +%Y-%m-%d); then
+        echo "::error::今日の日付を決められません" >&2
+        return 2
+    fi
     if ! self_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) \
         || ! root=$(cd "${self_dir}/../.." && pwd); then
         echo "::error::スクリプトの置き場所からリポジトリのルートを決められません" >&2
@@ -626,36 +696,78 @@ inv_main() {
     fi
     inv_validate_targets "$targets" || return 2
 
-    if ! table=$(inv_build_table "$root" "$targets"); then
-        echo "::error::表を組み立てられませんでした(設定ファイルか記録を扱えない)" >&2
-        return 2
-    fi
-
     if ! _INV_WORK=$(mktemp -d) || [ -z "$_INV_WORK" ]; then
         echo "::error::一時ディレクトリを作れませんでした" >&2
         return 2
     fi
-    # 1行目は説明にする(ledger_comment が1行目の頭にメンションを付けるため)。
-    # 箇条書きの直後に続けて書くと箇条書きの一部になるため、段ごとに空行を挟む
-    if ! {
-        printf '%s\n\n' "$_INV_COMMENT_LEAD"
-        printf '%s\n\n' "$table"
-        printf '実行の記録: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
-    } >"${_INV_WORK}/comment.md" \
-        || ! printf '%s\n' "$_INV_LEDGER_INITIAL_BODY" >"${_INV_WORK}/initial.md"; then
-        echo "::error::コメントの本文を組み立てられませんでした" >&2
+    if ! table=$(inv_build_table "$root" "$targets" "${_INV_WORK}/records.jsonl"); then
+        echo "::error::表を組み立てられませんでした(設定ファイルか記録を扱えない)" >&2
         return 2
     fi
-    echo "--- コメントの本文 ---"
-    cat "${_INV_WORK}/comment.md"
-    echo "---"
 
-    if ! number=$(ledger_find_or_create "$_INV_LEDGER_TITLE" "${_INV_WORK}/initial.md" "$_INV_LEDGER_LABEL"); then
+    if ! printf '%s\n' "$_INV_LEDGER_LEAD" >"${_INV_WORK}/initial.md" \
+        || ! number=$(ledger_find_or_create "$_INV_LEDGER_TITLE" "${_INV_WORK}/initial.md" "$_INV_LEDGER_LABEL"); then
         echo "::error::棚卸しの台帳のIssueを探せない、または作れませんでした" >&2
         return 2
     fi
-    if ! ledger_comment "$number" "${_INV_WORK}/comment.md"; then
+    if ! issue=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${number}" 2>/dev/null) \
+        || ! last_review=$(_inv_last_review "$number" "$issue"); then
+        echo "::error::棚卸しの台帳のIssue #${number} を読めませんでした" >&2
+        return 2
+    fi
+
+    # 記録が無いか読めない本文では、前の回に取得できなかった欄は無いものとする
+    prev=$(jq -r '.body // ""' <<<"$issue" | tr -d '\r' \
+        | awk -v p="$_INV_STATE_PREFIX" -v s="$_INV_STATE_SUFFIX" \
+            'index($0, p) == 1 { v = substr($0, length(p) + 1); v = substr(v, 1, length(v) - length(s)) } END { print v }')
+    prev=$(jq -c 'if type == "array" then map(strings) else [] end' <<<"$prev" 2>/dev/null) || prev="[]"
+    [ -n "$prev" ] || prev="[]"
+
+    if ! failed=$(jq -s -c '[.[].failures[] | gsub("[|\r\n]"; "") | split(": ")[0]] | unique' "${_INV_WORK}/records.jsonl") \
+        || ! actions=$(inv_find_actions "${_INV_WORK}/records.jsonl" "$prev" "$today" \
+            "$(inv_add_months "$today" "$_INV_NOTICE_MONTHS")"); then
+        echo "::error::することがあるかを判定できませんでした" >&2
+        return 2
+    fi
+    if [[ ! "$(inv_add_months "$last_review" "$_INV_REVIEW_MONTHS")" > "$today" ]]; then
+        actions="${actions:+${actions}$'\n'}半年ごとの見直しの時期です(前の見直しは ${last_review})"
+    fi
+    if [ -n "$actions" ]; then
+        actions="- ${actions//$'\n'/$'\n'- }"
+        verdict=$(printf 'することがあります。\n\n%s' "$actions")
+    else
+        verdict='することはありません。'
+    fi
+
+    run_line="実行の記録: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+    # 1行目は説明にする(ledger_comment が1行目の頭にメンションを付けるため)。
+    # 箇条書きの直後に続けて書くと箇条書きの一部になるため、段ごとに空行を挟む
+    if ! {
+        printf '%s\n\n' "$_INV_LEDGER_LEAD" "## ${today} の判定" "$verdict" "$table" "$run_line"
+        printf '%s%s%s\n' "$_INV_STATE_PREFIX" "$failed" "$_INV_STATE_SUFFIX"
+    } >"${_INV_WORK}/body.md" \
+        || ! {
+            # shellcheck disable=SC2016 # バッククォートは Markdown のコードの囲み
+            printf '棚卸しで、することが見つかりました。Claude Code に次の文を送ってください。\n\n```text\n%s\n```\n\n' "$_INV_ASK_TEXT"
+            printf '%s\n\n表は、この Issue の本文にあります。\n\n%s\n' "$actions" "$run_line"
+        } >"${_INV_WORK}/comment.md"; then
+        echo "::error::台帳に書く文を組み立てられませんでした" >&2
+        return 2
+    fi
+    echo "--- 台帳の本文 ---"
+    cat "${_INV_WORK}/body.md"
+    echo "---"
+
+    if ! ledger_replace_body "$number" "${_INV_WORK}/body.md"; then
         echo "::error::棚卸しの台帳のIssue #${number} に表を書けませんでした" >&2
+        return 2
+    fi
+    if [ -z "$actions" ]; then
+        echo "することが無いので、コメントしません。"
+        return 0
+    fi
+    if ! ledger_comment "$number" "${_INV_WORK}/comment.md"; then
+        echo "::error::棚卸しの台帳のIssue #${number} にコメントできませんでした" >&2
         return 2
     fi
     return 0
