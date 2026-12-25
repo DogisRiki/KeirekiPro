@@ -41,7 +41,7 @@ export const LocationBar = ({ trail }: LocationBarProps) => {
                     onClick={() => setHidden(false)}
                     sx={{
                         flex: "none",
-                        height: 28,
+                        height: 24,
                         px: 1.5,
                         fontSize: 12,
                         color: "primary.main",

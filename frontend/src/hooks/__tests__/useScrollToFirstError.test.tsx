@@ -54,14 +54,14 @@ describe("useScrollToFirstError", () => {
         expect(scrollTo).toHaveBeenLastCalledWith({ top: 680, behavior: "smooth" });
     });
 
-    it("いまの場所の行を隠しているときは、行の高さの分を空けない", () => {
+    it("いまの場所の行を隠しているときは、行の代わりに出るボタンの高さの分を空ける", () => {
         useLocationBarStore.setState({ isHidden: true });
         const { getByTestId, rerender } = render(<Form errors={{}} errorFields={[]} />);
         placeAt(getByTestId("first"), 500);
 
         rerender(<Form errors={{ first: ["誤り"] }} errorFields={["first"]} />);
 
-        expect(scrollTo).toHaveBeenCalledWith({ top: 720, behavior: "smooth" });
+        expect(scrollTo).toHaveBeenCalledWith({ top: 696, behavior: "smooth" });
     });
 
     it("画面の上の端より上へは移さない", () => {

@@ -24,6 +24,7 @@ export const ProtectedLayout = () => {
     useGoogleAnalytics();
 
     const trail = isAuthenticated ? getLocationTrail(pathname, isAdmin, pageName) : null;
+    const contentMarginWithTrail = isLocationHidden ? 14 : 17;
 
     const handleLogoClick = () => {
         navigate(paths.resume.list);
@@ -53,7 +54,7 @@ export const ProtectedLayout = () => {
                 </Toolbar>
                 {trail && <LocationBar trail={trail} />}
             </AppBar>
-            <Container sx={{ mt: trail && !isLocationHidden ? 17 : 12, mb: 4 }}>
+            <Container sx={{ mt: trail ? contentMarginWithTrail : 12, mb: 4 }}>
                 {isAuthenticated && <Outlet key={userId} />}
             </Container>
             <Footer />

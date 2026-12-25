@@ -146,7 +146,7 @@ describe("ProtectedLayout", () => {
 
             await user.click(within(bar()).getByRole("button", { name: "隠す" }));
             expect(queryBar()).not.toBeInTheDocument();
-            expect(contentMargin()).toBe("96px");
+            expect(contentMargin()).toBe("112px");
 
             await user.click(screen.getByText("KeirekiPro"));
             expect(screen.getByTestId("path")).toHaveTextContent("/resume/list");
