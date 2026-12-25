@@ -213,11 +213,9 @@ kp_ui_start() {
             || _kp_ui_fail69 "DB $db を作れない: $out"
     fi
 
-    # DB の接続先と、画面の URL と CORS の許可だけを上書きする。
-    # CORS は、画面確認の frontend と所有者が開く frontend の両方を許す。
     # 画面の URL は、所有者が開く frontend にする。ログインのあとに開く画面とメールのリンクは、
     # 所有者のブラウザで開くためである(host.docker.internal は作業PCのブラウザで開けないことがある)。
-    # コマンドは compose.yaml の backend の command(go run)をそのまま使う。表の形は、起動のときに backend が変える
+    # 表の形は、起動のときに backend が変える
     out=$(docker compose -p keirekipro -f compose.yaml run -d --no-deps --name "kp-ui-$k-backend" -p "$be_port:8080" \
         --label "keirekipro.slot=$k" --label "keirekipro.folder=$key" --label keirekipro.kind=ui \
         -e "DB_NAME=$db" -e "KEIREKIPRO_FRONTEND_BASE_URL=http://localhost:$own_port" \

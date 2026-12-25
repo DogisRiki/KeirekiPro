@@ -7,6 +7,8 @@
 # 偽物の curl は、Google と GitHub が実際に返した答えのうち、見分けに使う部分を返す。
 #   FAKE_GOOGLE FAKE_GOOGLE_PAGE FAKE_GITHUB  それぞれの答え。down なら通信の失敗にする
 #   FAKE_LOADED  localstack が持つ値のファイル。無ければ localstack につながらないことにする
+#   FAKE_BACKEND_STATUS  dev-server.sh が書いた状態のファイル。無ければ状態を返さない。backend を起動し直すと FAKE_STATUS_AFTER_RESTART を書く
+#   FAKE_DOCKER_LOG  docker の引数を書くファイル
 #   FAKE_SQL  管理者を作るときに db に渡した SQL を書くファイル
 #   FAKE_SQL_ERROR  管理者を作るときのデータベースのエラー。空なら成功にする
 # =====================================================================
@@ -35,16 +37,19 @@ printf '%s\n' "$answer"
 EOS
 cat >"$WORK/bin/docker" <<'EOS'
 #!/bin/bash
+printf '%s\n' "$*" >>"$FAKE_DOCKER_LOG"
 case "$*" in
     "compose ps "*" backend")
-        # start-dev.sh は、はじめにコンテナが動いているかを見て、応答が無いと、止まったかをもう一度見る
+        # 1回目に見たときは動いていて、2回目に見たときは止まっていることにする
         [ -n "${FAKE_BACKEND_DOWN:-}" ] && [ -f "$FAKE_PS_SEEN" ] && exit 0
         : >"$FAKE_PS_SEEN"
         echo id
         exit 0
         ;;
     "compose ps "*) echo id; exit 0 ;;
-    *healthz*) [ -n "${FAKE_BACKEND_DOWN:-}" ] && echo 000 || echo 200; exit 0 ;;
+    *" backend cat "*) cat "$FAKE_BACKEND_STATUS" 2>/dev/null; exit 0 ;;
+    "compose restart backend") printf '%s\n' "$FAKE_STATUS_AFTER_RESTART" >"$FAKE_BACKEND_STATUS"; exit 0 ;;
+    *healthz*) { [ -n "${FAKE_BACKEND_DOWN:-}" ] || grep -qs failed "$FAKE_BACKEND_STATUS"; } && echo 000 || echo 200; exit 0 ;;
     *" frontend node "*) echo open; exit 0 ;;
     "compose exec -T db psql "*)
         cat >"$FAKE_SQL"
@@ -61,7 +66,7 @@ chmod +x "$WORK/bin/curl" "$WORK/bin/docker"
 # PATH は : 区切りなので、C: を含まない形のパスで先頭に置く
 PATH="$(cd "$WORK/bin" && pwd):$PATH"
 export PATH
-export FAKE_ARGS="$WORK/args" FAKE_STDIN="$WORK/stdin" FAKE_LOADED="$WORK/loaded" FAKE_PS_SEEN="$WORK/ps-seen" FAKE_SQL="$WORK/sql"
+export FAKE_ARGS="$WORK/args" FAKE_STDIN="$WORK/stdin" FAKE_LOADED="$WORK/loaded" FAKE_PS_SEEN="$WORK/ps-seen" FAKE_SQL="$WORK/sql" FAKE_BACKEND_STATUS="$WORK/backend-status" FAKE_DOCKER_LOG="$WORK/docker-log"
 
 GOOGLE_OK='{"error": "invalid_grant", "error_description": "Malformed auth code."}'
 PAGE_OK='https://accounts.google.com/v3/signin/identifier?x=1'
@@ -73,7 +78,8 @@ reset_state() {
     export FAKE_GOOGLE=$GOOGLE_OK FAKE_GOOGLE_PAGE=$PAGE_OK FAKE_GITHUB=$GITHUB_OK
     : >"$FAKE_ARGS"
     : >"$FAKE_STDIN"
-    rm -f "$FAKE_PS_SEEN" "$FAKE_SQL"
+    rm -f "$FAKE_PS_SEEN" "$FAKE_SQL" "$FAKE_BACKEND_STATUS" "$FAKE_DOCKER_LOG"
+    export FAKE_STATUS_AFTER_RESTART=running
     unset FAKE_BACKEND_DOWN FAKE_SQL_ERROR
     printf '%s\n' GOOGLE_CLIENT_ID=g-id GOOGLE_CLIENT_SECRET=g-secret GITHUB_CLIENT_ID=h-id GITHUB_CLIENT_SECRET=h-secret >"$ENV_FILE"
     printf '%s\n' g-id g-secret h-id h-secret >"$FAKE_LOADED"
@@ -284,6 +290,28 @@ t_start_dev_admin() {
     reject_out "管理者の初めのパスワード"
 }
 
+t_start_dev_backend_failed() {
+    echo failed >"$FAKE_BACKEND_STATUS"
+    start_dev
+    expect_rc 0
+    expect_out "[backend] already running"
+    grep -qx "compose restart backend" "$FAKE_DOCKER_LOG" || die "失敗して止まっている backend を起動し直していない: $(cat "$FAKE_DOCKER_LOG")"
+
+    echo failed >"$FAKE_BACKEND_STATUS"
+    export FAKE_STATUS_AFTER_RESTART=failed
+    start_dev
+    expect_rc 1
+    expect_out "[backend] failed to start"
+    grep -q "^compose logs .*backend" "$FAKE_DOCKER_LOG" || die "backend のログを出していない: $(cat "$FAKE_DOCKER_LOG")"
+}
+
+t_start_dev_backend_config() {
+    start_dev
+    expect_rc 0
+    grep -q "^compose .*up -d --no-deps backend$" "$FAKE_DOCKER_LOG" || die "設定が変わった backend のコンテナを作り直す up を呼んでいない: $(cat "$FAKE_DOCKER_LOG")"
+    ! grep -qx "compose restart backend" "$FAKE_DOCKER_LOG" || die "動いている backend を起動し直した"
+}
+
 run_test "登録がすべて正しければ、何も出さずに終了コード0" t_all_correct
 run_test "Google のシークレットの誤りと直す場所を出す" t_google_secret
 run_test "Google のクライアントIDの誤りを、シークレットの誤りと分けて出す" t_google_id
@@ -301,6 +329,8 @@ run_test "注釈の付いた行を、compose と同じ値に読む" t_env_commen
 run_test "start-dev.sh は、ポート 8080 で確かめ、登録が正しければ何も出さず、誤りがあっても起動を失敗にしない" t_start_dev
 run_test "start-dev.sh は、シークレットが空で backend を起動できないときも、直す場所を出す" t_start_dev_empty
 run_test "start-dev.sh は、管理者を作ってログインに使う値を最後に出し、作れなくても起動を失敗にしない" t_start_dev_admin
+run_test "start-dev.sh は、失敗して止まっている backend を起動し直し、また失敗したら、待ち続けずにログを出して終わる" t_start_dev_backend_failed
+run_test "start-dev.sh は、動いている backend のコンテナにも compose.yaml の変更を反映し、起動し直さない" t_start_dev_backend_config
 
 echo
 echo "結果: 成功 $pass / 失敗 $fail"
