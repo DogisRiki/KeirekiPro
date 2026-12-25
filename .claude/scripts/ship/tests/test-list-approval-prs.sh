@@ -15,9 +15,6 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 export FAKE_GH_DIR="$TMP_ROOT/fixture"
 mkdir -p "$TMP_ROOT/bin" "$FAKE_GH_DIR"
 
-# テスト用の gh: 「pr list」は list、「pr checks N」は checks.N、「api」は、コメントなら comments.N、
-# ruleset なら rules を出力する。rules が無ければ、必須の検査が無い ruleset を出力する。
-# ファイルが無ければ失敗する。checks.N が NONE なら、検査が一覧に無いときの gh の文を標準エラーに出力する
 cat >"$TMP_ROOT/bin/gh" <<'GH'
 #!/bin/bash
 case "$1 ${2:-}" in
@@ -43,7 +40,7 @@ export PATH="$TMP_ROOT/bin:$PATH"
 pass=0
 fail=0
 
-put() { printf '%s' "$2" >"$FAKE_GH_DIR/$1"; } # <ファイル> <内容>
+put() { printf '%s' "$2" >"$FAKE_GH_DIR/$1"; }
 
 pr() { # <番号> [<reviewDecision>] [<mergeStateStatus>] [<ブランチ>] [<下書きか>] [<タイトル>]
     printf '{"number":%s,"title":"%s","url":"https://example.test/pull/%s","headRefName":"%s","baseRefName":"main","isDraft":%s,"reviewDecision":"%s","mergeStateStatus":"%s"}' \

@@ -35,7 +35,7 @@ ng() { # <テスト名> <理由>
 }
 
 # 会話の記録に1行追加する。ENTRY はセッションの起動元で、SIDE が1ならサブエージェントの行にする
-row() { # <種類> [<引数1>] [<引数2>]
+row() {
     KIND="$1" A="${2:-}" B="${3:-}" ENTRY="${ENTRY:-claude-desktop}" SIDE="${SIDE:-0}" perl -MJSON::PP -e '
         my ($k, $x, $y) = @ENV{qw(KIND A B)};
         utf8::decode($_) for $x, $y;
@@ -65,7 +65,6 @@ new_log() {
     row owner '/start #10'
 }
 
-# セッションを、作成したセクションに移動した記録を書く
 enter() { # <セクションの名前> <id>
     row create "$1" "$2"
     row created "$1" "$2"
@@ -113,7 +112,6 @@ QUESTION='調査が完了しました。
    - 推奨: 毎日送る'
 DONE='PR を作成しました。検査の結果を待っています。'
 
-# --- セクションに入っていないとき ---
 new_log
 expect '質問の見出しがある返事は、移動していなければブロックする' enter "$QUESTION"
 expect '「よいですか?」で終わる返事はブロックする' enter 'Issue を1件起票します。起票してよいですか?'
@@ -169,7 +167,6 @@ new_log
 SIDE=1 enter '回答待ち' "$ANSWER"
 expect 'サブエージェントの移動は数えない' enter "$QUESTION"
 
-# --- セクションに入っているとき ---
 new_log
 enter '回答待ち' "$ANSWER"
 expect '「回答待ち」に入っていれば、質問の返事を通す' pass "$QUESTION"
@@ -198,7 +195,6 @@ enter 'デザインの作業' "$OTHER"
 expect '所有者が作った別のセクションに入ったままの返事は通す' pass "$DONE"
 expect '別のセクションに入ったままの質問は、ブロックする' enter "$QUESTION"
 
-# --- ブロックする回数 ---
 new_log
 row feedback '[waiting-section] この返事は所有者の回答か確認を待っている'
 expect '同じ返答では2回目をブロックしない' pass "$QUESTION"
@@ -210,7 +206,6 @@ new_log
 row feedback '[repeated-request] ほかのフックの文'
 expect 'ほかのフックがブロックしたことは数えない' enter "$QUESTION"
 
-# --- 対象にしないとき ---
 : >"$LOG"
 ENTRY=cli row owner '/start #10'
 expect 'ターミナルのセッションは通す' pass "$QUESTION"
@@ -220,7 +215,6 @@ expect '読めない行があっても、ほかの行で判定する' enter "$QU
 run_hook "$QUESTION" "$TMP_ROOT/none.jsonl"
 if [ "$CODE" = 0 ]; then ok '会話の記録が無いときは通す'; else ng '会話の記録が無いときは通す' "終了コード $CODE"; fi
 
-# --- 登録 ---
 if perl -MJSON::PP -e '
     local $/;
     open my $fh, "<", $ARGV[0] or exit 1;
