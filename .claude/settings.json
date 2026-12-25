@@ -242,6 +242,15 @@
                 "hooks": [
                     {
                         "type": "command",
+                        "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/check-waiting-section-before-stop.sh\"",
+                        "timeout": 20
+                    }
+                ]
+            },
+            {
+                "hooks": [
+                    {
+                        "type": "command",
                         "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/resume-after-usage-limit.sh\"",
                         "asyncRewake": true,
                         "timeout": 691200
