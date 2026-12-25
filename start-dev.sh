@@ -13,7 +13,7 @@
 # backend: http://localhost:8080
 # API の説明画面: http://localhost:8082(仕様書 backend/api/openapi.yaml から作る)
 # 停止: docker compose restart frontend backend
-# backend は、コンテナを起動すると動き出す。コードを変えたあとは docker compose restart backend で組み立て直して起動し直す
+# backend は、コンテナを起動すると動き出し、コードが変わると自動で組み立て直して起動し直す(docker/backend/dev-server.sh)
 
 set -euo pipefail
 
@@ -32,6 +32,9 @@ VITE_LOG=/tmp/vite.log
 DEPS_HASH_FILE=node_modules/.start-dev-deps-hash
 # pnpm が、実際に入れた部品の一覧を書くファイル(frontendコンテナ内のパス)
 INSTALLED_LOCK=node_modules/.pnpm/lock.yaml
+
+# backend の状態を docker/backend/dev-server.sh が書くファイル(backendコンテナ内のパス)
+BACKEND_STATUS_FILE=/tmp/dev-server/status
 
 # backendの待機上限。1周あたり約1.5秒(exec往復 + sleep 1)かかる。
 # モジュールと組み立てのキャッシュが空の状態から、部品の取り込みと組み立てで実測12秒、起動して受け口を開くまで1秒未満のため、
@@ -62,11 +65,11 @@ ensure_containers() {
     fi
 }
 
-# 動いている frontend のコンテナは、compose.yaml の設定が変わっても古い設定のまま動き続ける。
-# up は、設定が変わっているときだけコンテナを作り直す
-update_frontend_container() {
-    if ! docker compose --progress quiet up -d --no-deps frontend; then
-        echo "[containers] failed to update: frontend"
+# 動いているコンテナは、compose.yaml の設定が変わっても古い設定のまま動き続ける。
+# up は、止まっているコンテナを起動し、設定が変わっているときだけコンテナを作り直す
+update_container() {
+    if ! docker compose --progress quiet up -d --no-deps "$1"; then
+        echo "[containers] failed to update: $1"
         exit 1
     fi
 }
@@ -101,6 +104,11 @@ wait_backing_services() {
 backend_health_status() {
     docker compose exec -T backend sh -c \
         "curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/healthz || true" 2>/dev/null || true
+}
+
+# docker/backend/dev-server.sh が書いた状態を返す(starting、running、failed)。読めなければ空を返す
+backend_dev_status() {
+    docker compose exec -T backend cat "$BACKEND_STATUS_FILE" 2>/dev/null || true
 }
 
 # frontendの5173番が待ち受けていれば open、そうでなければ closed を返す。
@@ -153,13 +161,18 @@ ensure_admin() {
 # api-docs は API の説明画面で、ほかのサービスにつながらずに起動する。
 # dind と terraform は開発サーバに使わないため起動しない
 ensure_containers api-docs frontend db redis localstack
-update_frontend_container
+update_container frontend
 wait_backing_services
-ensure_containers backend
+update_container backend
 
-# backend は、コンテナの主のプロセスが go run で動く(compose.yaml の command)。
-# コンテナを起動すると組み立てて起動するので、ここでは /healthz が 200 を返すまで待つだけにする。
-# 起動に失敗するとプログラムが終わり、コンテナも止まるので、止まったら待たずにログを出して終わる
+# backend は、コンテナの主のプロセスの dev-server.sh が組み立てて起動するので、ここでは /healthz が 200 を返すまで待つだけにする。
+# dev-server.sh は、起動に失敗すると、コードが変わるまで待つ。秘密の値や db のようにコードのほかが原因だったときは、
+# 直っても起動し直さないので、前に失敗したまま止まっていれば、コンテナを起動し直す
+if [ "$(backend_dev_status)" = "failed" ]; then
+    echo "[backend] previous start failed: restarting..."
+    docker compose exec -T backend rm -f "$BACKEND_STATUS_FILE" || true
+    docker compose restart backend
+fi
 if [ "$(backend_health_status)" = "200" ]; then
     echo "[backend] already running: /healthz HTTP 200"
 else
@@ -170,7 +183,7 @@ else
             break
         fi
 
-        if [ -z "$(docker compose ps --status running -q backend)" ] || [ "$i" -eq "$BACKEND_RETRY_MAX" ]; then
+        if [ "$(backend_dev_status)" = "failed" ] || [ -z "$(docker compose ps --status running -q backend)" ] || [ "$i" -eq "$BACKEND_RETRY_MAX" ]; then
             echo "[backend] failed to start"
             docker compose logs --no-color --tail 120 backend || true
             # backend は、クライアントIDかシークレットが空だと起動できない

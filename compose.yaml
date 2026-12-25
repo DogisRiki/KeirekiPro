@@ -24,10 +24,11 @@ services:
       - 8080:8080
     tty: true
     working_dir: /app
-    # マイグレーションを管理者の利用者で適用してから、アプリ用の利用者でつなぐアプリを動かす
-    command: sh -c "go run ./cmd/keirekipro migrate && exec go run ./cmd/keirekipro"
+    # コードが変わると、組み立て直して起動し直す
+    command: bash /usr/local/bin/dev-server.sh
     volumes:
       - ./backend:/app
+      - ./docker/backend/dev-server.sh:/usr/local/bin/dev-server.sh:ro
       # Go のモジュールとビルドのキャッシュ(Dockerfile の GOMODCACHE と GOCACHE が /cache の下を指す)
       - type: volume
         source: backend-cache
