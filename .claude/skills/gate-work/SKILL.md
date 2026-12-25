@@ -11,7 +11,7 @@ description: Claude Code の設定とフック(.claude/settings.json、.claude/h
 
 - Claude Code の設定とフック: `.claude/scripts/gate-guard/protected.json` の `protected` に挙げたパスのファイルと、`.claude/settings.local.json` を指す。プログラムとフックの出力では「会話の設定とフック」と書かれる。`protected` の `/` で終わるパスは、そのフォルダの下のすべてのファイルを指す。
 - セッションの worktree: このセッションの Claude が現在作業しているフォルダを指す。元のリポジトリのフォルダか、セッションのために作った worktree である。
-- gate-work 用の worktree: 下の「手順」の節の `gate-work.sh open` が、`<セッションの worktree>/.claude/worktrees/gate-work-<ブランチの名前の / を - に変えた文字>/` に作る worktree を指す。`gate-work.sh` とフックの出力では「外の作業フォルダ」と書かれる。開発者は、このフォルダでセッションを開始しない。
+- gate-work 用の worktree: 下の「手順」の節の `gate-work.sh open` が、`<セッションの worktree>/.claude/worktrees/gate-work-<ブランチの名前の / を - に置き換えた文字>/` に作る worktree を指す。`gate-work.sh` とフックの出力では「外の作業フォルダ」と書かれる。開発者は、このフォルダでセッションを開始しない。
 - gate-guard のプログラム: `.claude/scripts/gate-guard/guard.pl` を指す。このプログラムの出力では「見張りのプログラム」と書かれる。Claude がツールを呼ぶたびに動作し、Claude Code の設定とフックの書き換えを実行の前にブロックする。gate-guard のプログラムは、gate-work 用の worktree の中のファイルへの Edit と Write は許可する。
 
 この文書の `gate-work.sh` は、`bash .claude/scripts/gate-work/gate-work.sh` を指す。Claude は、`gate-work.sh` を、セッションの worktree の最上位で、単独のコマンドとして呼ぶ。`cd` や `| tail` をつなぐと、許可の一覧に一致せず、自動の許可の判定にブロックされることがあるためである。
@@ -65,7 +65,7 @@ Claude は、セッションの worktree を削除する前に、必ず `gate-wo
 1. Claude は、`git fetch origin` を、セッションの worktree で単独のコマンドとして実行する。
 2. Claude は、`gate-work.sh status` を呼び、このセッションの worktree から開いた gate-work 用の worktree が残っていないかを確認する。gate-work 用の worktree が2つになると、`gate-work.sh` は git もテストも実行せず、どちらの作業も停止するためである。残っていて、そのブランチの PR が main に入っていれば、Claude は、`gate-work.sh close <そのブランチ>` を呼んでから次に進む。PR が main に入っていなければ、Claude は、ブランチを取り出さずに、先に完了すべき作業があることを会話の相手に伝えて停止する。
 3. Claude は、`gate-work.sh open <ブランチ>` を呼び、ブランチを gate-work 用の worktree に取り出す。
-4. Claude は、`gate-work.sh git merge origin/main` を呼ぶ。競合が発生したら、Claude は、gate-work 用の worktree の絶対のパスに Edit で競合を解消し、`gate-work.sh git add <直したファイル>...` を呼ぶ。続けて、Claude は、`gate-work.sh git rev-parse --git-path MERGE_MSG` で得たパスを、`gate-work.sh commit -F <パス>` に渡してコミットする。
+4. Claude は、`gate-work.sh git merge origin/main` を呼ぶ。競合が発生したら、Claude は、gate-work 用の worktree の絶対のパスに Edit で競合を解消し、`gate-work.sh git add <修正したファイル>...` を呼ぶ。続けて、Claude は、`gate-work.sh git rev-parse --git-path MERGE_MSG` で得たパスを、`gate-work.sh commit -F <パス>` に渡してコミットする。
 5. Claude は、`gate-work.sh git diff --name-only origin/main...HEAD` を呼び、ブランチが Claude Code の設定とフックのファイルを変更しているかを確認する。変更していれば、Claude は、`gate-work.sh close` を呼ばずに、上の「手順」の3から、gate-work 用の worktree で作業を続ける。
 6. 変更していなければ、Claude は、`gate-work.sh close <ブランチ>` を呼び、セッションの worktree で `git switch <ブランチ>` を実行する。
 
