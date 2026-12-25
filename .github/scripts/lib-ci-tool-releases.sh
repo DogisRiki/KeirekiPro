@@ -28,7 +28,7 @@
 # なぜ日時の計算に date -d を使わないか:
 #   date -d が読める日時の形は、GNU の date と busybox の date で違う。どちらの環境でも
 #   同じ答えになるよう、暦の計算を bash の算術で行う。
-# GitHub の API は gh api で呼び、ほかは curl -fsS --max-time 120 --retry 2 で呼ぶ。
+# GitHub の API は gh api で呼び、ほかは curl -fsS --max-time 120 --retry 6 --retry-max-time 120 で呼ぶ。
 # テストは、次の環境変数で URL の先頭を差し替え、PATH の先頭に偽の gh と curl を置く。
 #   CTR_NODE_DIST_URL(既定 https://nodejs.org/dist)
 #   CTR_HASHICORP_API(既定 https://api.releases.hashicorp.com)
@@ -105,7 +105,7 @@ _ctr_get() {
         fi
     else
         label="$src"
-        if ! code=$(curl -fsS --max-time 120 --retry 2 -o "$d/body" -w '%{http_code}' "$src" 2>"$d/err"); then
+        if ! code=$(curl -fsS --max-time 120 --retry 6 --retry-max-time 120 -o "$d/body" -w '%{http_code}' "$src" 2>"$d/err"); then
             if [ -n "$code" ] && [ "$code" != 000 ]; then
                 reason="HTTP ${code}"
                 [ "$code" = 404 ] && [ -n "$notfound" ] && reason="${reason}。${notfound}"
