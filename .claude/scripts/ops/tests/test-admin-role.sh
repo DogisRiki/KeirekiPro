@@ -37,7 +37,10 @@ case "$1 ${2:-}" in
         printf 'arn:aws:ecs:r:1:task/keirekipro-cluster/abc123\r\n'
         ;;
     "ecs wait") [ ! -f "$d/wait-fails" ] || exit 255 ;;
-    "ecs describe-tasks") cat "$d/exit" ;;
+    "ecs describe-tasks")
+        # 本物の aws は、欄が無いとき、[exitCode] の形で頼まれたときだけ None を出す
+        case "$all" in *".[exitCode]"*) cat "$d/exit" ;; *) grep -v None "$d/exit" ;; esac
+        ;;
     "logs filter-log-events")
         case "$all" in *"/ecs/keirekipro-backend "*"ecs/keirekipro-backend/abc123"*) ;; *) exit 1 ;; esac
         pattern="${all#*--filter-pattern }"

@@ -206,7 +206,7 @@ if [ -n "$only_expected" ] || [ -n "$only_ruleset" ]; then
         fi
         echo ""
         echo "期待一覧(\`.github/audit/required-checks.json\`)とGitHub側のruleset設定の"
-        echo "どちらが正かを人間が判断し、乖離を解消してください。"
+        echo "どちらが正しいかを調べ、同じにする必要があります。"
         echo ""
     } >>"$SUMMARY"
     echo "期待一覧とrulesetの必須チェックが一致しません。" >&2

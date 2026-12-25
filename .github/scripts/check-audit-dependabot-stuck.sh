@@ -268,7 +268,7 @@ emit_waiting_section() {
             printf '%s' "$waiting_report"
             echo ""
             echo "承認で緑になる設計のチェック(approval_gated)が承認前の状態で止まっているため、滞留とは扱いません。"
-            echo "長く残っている場合は、承認の要否を人間が判断してください。"
+            echo "長く残っている場合は、Claude Code に \`/audit PR <番号> を承認してよいか\` と送ってください。"
         else
             echo "- なし"
         fi

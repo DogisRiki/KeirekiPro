@@ -5,7 +5,8 @@
 
 | PR の状態 | すること |
 |---|---|
-| `dependency-cooldown` `vuln-review` `codeql-complete` が赤 | `.claude/skills/ship-it/red-checks.md` の当たる節に従う。その文書の「見届けを終える」は、ここでは「報告に書いて終える」と読む |
+| `dependency-cooldown` が赤 | 下の「72時間の待ちで赤い」 |
+| `vuln-review` `codeql-complete` が赤 | `.claude/skills/ship-it/red-checks.md` の当たる節に従う。その文書の「見届けを終える」は、ここでは「報告に書いて終える」と読む |
 | 承認を待つ検査(`escape-hatch` `dependency-gate` `pre-merge-check` `dependency-cooldown` `gate-weakening` `checks-ran`)だけが赤 | `approval.md` のとおりに読み、承認してよいかを所有者に伝える |
 | ほかの検査が赤で、Dependabot の PR | 下の「Dependabot の PR」 |
 | ほかの検査が赤で、ほかの PR | 検査の記録から原因を読み、その PR のブランチで直す。ほかの会話が作業中なら、手を出さずに報告に書く |
@@ -14,6 +15,16 @@
 | main より古い | 検査が通った PR は自動で最新になる。検査が終わるのを待つ |
 | 全部緑で、`autoMergeRequest` が無い | 下の「緑なのにマージされない」 |
 | 下書き | 意図して保留した PR かを PR の本文とコメントで確かめ、分からなければ所有者に尋ねる |
+
+## 72時間の待ちで赤い
+
+`.claude/skills/ship-it/red-checks.md` の「`dependency-cooldown` の赤の見分け」のコマンドで、記録のコメントがあるかと、止めた部品の行を読む。その節の「見届けを終える」には従わず、次のとおりにする。
+
+- 記録のコメントがある: 所有者が承認すれば緑になる。`approval.md` のとおりに読み、承認してよいかを伝える
+- 「入るようになる時刻」が「入らない」の部品がある: 悪意のある部品として公表された版である。マージせず、動かし直さず、その部品を外すか別の版に替える
+- 止めた部品の時刻がすべて過ぎている: `gh run rerun <実行の番号> --failed` で動かし直し、緑になることを確かめる
+- まだ過ぎていない: いちばん遅い時刻を報告に書く。Dependabot のほかの PR で、待たなくてよい古い版があれば、その版に替える
+- 止めた部品の行が無い(外部のサービスに問い合わせられなかったときなど): `gh run rerun <実行の番号> --failed` で動かし直す。もう一度同じ理由で赤なら、原因を調べて直す
 
 ## Dependabot の PR
 

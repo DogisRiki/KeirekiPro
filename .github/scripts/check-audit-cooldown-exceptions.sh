@@ -328,7 +328,7 @@ if [ -s "$TMP/unreadable.md" ]; then
         echo ""
         echo "**成功に倒さず赤にしています。**"
         echo "失敗したこの実行を re-run(同じ実行の再実行)してください。"
-        echo "繰り返し読めないときは、上の PR の記録を人間が確かめてください。"
+        echo "繰り返し読めないときは、上の PR の記録を調べる必要があります。"
         echo ""
     } >>"$SUMMARY"
     exit 2

@@ -79,7 +79,7 @@ task_id="${task##*/}"
 aws ecs wait tasks-stopped --cluster "$CLUSTER" --tasks "$task" --region "$REGION" ||
     die "アプリが終わったかを確かめられませんでした。役割が変わったかは分かりません。Claude に、タスク ${task_id} の結果を調べるよう頼んでください。"
 code=$(read_aws ecs describe-tasks --cluster "$CLUSTER" --tasks "$task" \
-    --query "tasks[0].containers[?name=='${CONTAINER}'].exitCode" --output text) || code=""
+    --query "tasks[0].containers[?name=='${CONTAINER}'].[exitCode]" --output text) || code=""
 
 # 使い方: log_field <出来事の名前> <欄の名前>。ログの1行から、欄の値を出す。真偽の値は true か false で出す
 log_field() {
