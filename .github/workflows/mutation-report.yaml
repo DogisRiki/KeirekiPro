@@ -138,16 +138,6 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
-  # スコアを台帳のIssueに1行追記する。レポートが無い側は「取得できず」と記録し、
-  # 測定が止まったことを台帳の上で見えるようにする。
-  # 監査のワークフローは状態を持たないため、
-  # 記録は測定したこのワークフローが行う。
-  #
-  # 毎月最初の定期実行と手動の実行は、することがあるかを判定し、あるときだけ台帳のIssueに
-  # コメントする。ほかの週の定期実行は行の追記だけにする。
-  # カバレッジは測り直さず、main で最後にテストを実行した CI の成果物と
-  # ゲート設定の基準値を読む(collect-coverage.sh)。カバレッジを読めなくても
-  # 記録は止めず、カバレッジを「取得できず」と書いて知らせる。
   record-metrics:
     needs: [frontend-mutation, backend-go-mutation]
     if: always()
@@ -233,9 +223,6 @@ jobs:
         continue-on-error: true
         run: bash .github/scripts/tests/test-collect-coverage.sh
 
-      # 判定する回だけ、カバレッジを読む。失敗・時間切れでも記録は止めない
-      # (continue-on-error)。
-      # gh api には時間の上限が無いため、ステップに上限を付ける
       - name: Collect coverage
         id: coverage
         if: env.MUTATION_MODE != 'full-weekly' && steps.test-coverage.outcome == 'success'
