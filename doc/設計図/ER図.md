@@ -5,7 +5,7 @@
 
 ## ユーザーと認証
 
-`admin_role_changes` の `users` への参照は、利用者が退会すると NULL になり、履歴の行は残る。コマンドでの操作は操作者を持たないので、`actor_id` は初めから NULL である。
+`admin_role_changes` の `users` への参照は、ユーザーが退会すると NULL になり、履歴の行は残る。コマンドでの操作は操作者を持たないので、`actor_id` は初めから NULL である。
 
 ```mermaid
 erDiagram
@@ -75,7 +75,7 @@ erDiagram
         uuid id PK "識別子"
         varchar(20) change_type "操作の種類(grant revoke grant_command revoke_command)"
         uuid actor_id FK "操作した管理者(NULL可)"
-        uuid target_id FK "権限が変わった利用者(NULL可)"
+        uuid target_id FK "権限が変わったユーザー(NULL可)"
         timestamp(6) changed_at "操作日時"
     }
 ```
@@ -214,8 +214,8 @@ erDiagram
 
 ## 管理者のメールとお知らせ
 
-`users` の列は、上の「ユーザーと認証」の図にある。`users` への参照は、利用者が退会すると NULL になり、送った記録の行は残る。
-`notice_reads` は、同じ送信と同じ利用者の組の行を2つ持たない。利用者が退会して `user_id` が NULL になった行は、この決まりから外れる。
+`users` の列は、上の「ユーザーと認証」の図にある。`users` への参照は、ユーザーが退会すると NULL になり、送った記録の行は残る。
+`notice_reads` は、同じ送信と同じユーザーの組の行を2つ持たない。ユーザーが退会して `user_id` が NULL になった行は、この決まりから外れる。
 `mail_suppressions` は、メールを送らないメールアドレスの SHA-256 の値を持ち、ほかの表とつながらない。
 
 ```mermaid
@@ -256,7 +256,7 @@ erDiagram
         varchar(100) mail_subject "メールの件名(NULL可)"
         text mail_body "メールの本文(NULL可)"
         boolean important "重要な連絡かどうか(NULL可)"
-        varchar(100) notice_title "お知らせの題名(NULL可)"
+        varchar(100) notice_title "お知らせのタイトル(NULL可)"
         text notice_body "お知らせの本文(NULL可)"
         date notice_display_until "お知らせの表示を終える日(NULL可)"
         time(0) notice_display_until_time "お知らせの表示を終える時刻"
@@ -272,15 +272,15 @@ erDiagram
         uuid withdrawn_by FK "お知らせを取り下げた管理者(NULL可)"
         timestamp(6) created_at "作成日時"
     }
-    announcement_selected_users["announcement_selected_users 送り先に選んだ利用者"] {
+    announcement_selected_users["announcement_selected_users 送り先に選んだユーザー"] {
         uuid id PK "識別子"
         uuid announcement_id FK "送信の識別子"
-        uuid user_id FK "選んだ利用者(NULL可)"
+        uuid user_id FK "選んだユーザー(NULL可)"
     }
     announcement_recipients["announcement_recipients 送信の宛先"] {
         uuid id PK "識別子"
         uuid announcement_id FK "送信の識別子"
-        uuid user_id FK "宛先の利用者(NULL可)"
+        uuid user_id FK "宛先のユーザー(NULL可)"
         varchar(16) mail_status "メールの状態(NULL可)"
         varchar(32) not_sent_reason "メールを送らなかった理由(NULL可)"
         varchar(255) ses_message_id "SES が返したメッセージの識別子(NULL可)"
@@ -290,7 +290,7 @@ erDiagram
     notice_reads["notice_reads お知らせを読んだ記録"] {
         uuid id PK "識別子"
         uuid announcement_id FK "送信の識別子"
-        uuid user_id FK "読んだ利用者(NULL可)"
+        uuid user_id FK "読んだユーザー(NULL可)"
         timestamp(6) read_at "読んだ日時"
     }
     mail_suppressions["mail_suppressions メールを送らないメールアドレス"] {

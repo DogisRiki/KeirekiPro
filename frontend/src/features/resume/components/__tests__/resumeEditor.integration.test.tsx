@@ -117,7 +117,7 @@ const ResumeListDestination = () => {
 };
 
 const renderEditorWithProtectedLayout = () => {
-    // 上部の帯のメニューは役割を読むので、利用者の値に役割を持たせる
+    // ヘッダーのメニューはロールを読むので、ユーザーの値にロールを持たせる
     useUserAuthStore.setState({ user: { id: "user-1", roles: ["USER"] } as User, isAuthenticated: true });
     const queryClient = createTestQueryClient();
     const user = userEvent.setup();

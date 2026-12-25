@@ -11,7 +11,7 @@ const hueBar = () => screen.getByRole("slider", { name: "Hue" });
 const knobOf = (slider: HTMLElement) => slider.firstElementChild as HTMLElement;
 
 /**
- * 四角と帯を、画面の左上から幅 200、高さ 100 の位置に置く。happy-dom は部品の大きさを測らないため、測った値を決める
+ * 四角とスライダーを、画面の左上から幅 200、高さ 100 の位置に置く。happy-dom はコンポーネントの大きさを測らないため、測った値を決める
  */
 const layOutPicker = () =>
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 100));

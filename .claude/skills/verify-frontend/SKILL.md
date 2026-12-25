@@ -1,5 +1,5 @@
 ---
-description: frontendの品質ゲート(format→lint→typecheck→テストを流してcoverageを測る)を順次実行し、結果を要約報告する。frontend配下を変更したら完了報告前に必ず実行する。
+description: frontendの品質ゲート(format→lint→typecheck→テストを実行してcoverageを測る)を順次実行し、結果を要約報告する。frontend配下を変更したら完了報告前に必ず実行する。
 ---
 
 # verify-frontend
@@ -10,7 +10,7 @@ frontendの品質ゲートを規定の順序で直列実行し、PASS/FAILを判
 
 ## Steps
 
-以下を**この順で1つずつ**実行する(並列実行禁止)。途中で失敗したら、Claude は、直したあとに先に書式の自動修正(下の箇条の `format:fix` と `lint:fix`)をかけ、落ちたコマンドだけを流し直す。テストが落ちたときは、落ちたテストのファイルだけを流し直す。Claude は、落ちたコマンドが通ってから、**最初のコマンドから1回だけやり直す**。
+以下を**この順で1つずつ**実行する(並列実行禁止)。途中で失敗したら、Claude は、直したあとに先に書式の自動修正(下の箇条の `format:fix` と `lint:fix`)をかけ、失敗したコマンドだけを実行し直す。テストが失敗したときは、失敗したテストのファイルだけを実行し直す。Claude は、失敗したコマンドが通ってから、**最初のコマンドから1回だけやり直す**。
 
 ```
 bash .claude/scripts/parallel/run-check.sh frontend pnpm run format
@@ -19,20 +19,20 @@ bash .claude/scripts/parallel/run-check.sh frontend pnpm run typecheck
 bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage
 ```
 
-- `pnpm run coverage` は、単体テストを全部流してカバレッジを測る。Claude は、全部のテストを流す `pnpm test` を、別に流さない。別に流すと、同じテストが2回流れる
+- `pnpm run coverage` は、単体テストを全部実行してカバレッジを測る。Claude は、全部のテストを実行する `pnpm test` を、別に実行しない。別に実行すると、同じテストが2回実行される
 
-- `run-check.sh` は、いまの作業フォルダ(worktree のセッションでは worktree の最上位)を読み込んだ1回きりのコンテナで、コマンドを動かす。Claude は、起動したままの常駐コンテナの中で品質チェックを動かさない
-- コンテナのイメージは、`docker/frontend/Dockerfile` と、Dockerfile が写すファイルの中身に合うものを使う。無ければ、`run-check.sh` がコマンドの前に組み立てる
+- `run-check.sh` は、いまの worktree(worktree のセッションでは worktree の最上位)を読み込んだ1回きりのコンテナで、コマンドを動かす。Claude は、起動したままの常駐コンテナの中で品質チェックを動かさない
+- コンテナのイメージは、`docker/frontend/Dockerfile` と、Dockerfile がコピーするファイルの中身に合うものを使う。無ければ、`run-check.sh` がコマンドの前にビルドする
 - format失敗時は `pnpm run format:fix`、lint失敗時は `pnpm run lint:fix` で自動修正を先に試す。自動修正も `bash .claude/scripts/parallel/run-check.sh frontend pnpm run format:fix` のように `run-check.sh` で呼ぶ
-- 単発のテストや検査(単体テストのコマンドにファイルを渡す `pnpm test <ファイル>` など)も、`bash .claude/scripts/parallel/run-check.sh frontend pnpm test <ファイル>` のように `run-check.sh` で打つ
-- 単体テストのコマンド(`pnpm test` と `pnpm run coverage`)は、テストを流すときに型を検査しない。型の誤りは `pnpm run typecheck`(CIの `pnpm run build` と同じ型検査)で検出する
-- 4つのコマンドのそれぞれが終了コード0で終わったときに、`run-check.sh` は、検査を始めたときの `frontend/` の中身の値とコミットを、作業フォルダの `.claude/.state/gate-run-frontend-<コマンド>.txt` に書く。4つの記録がすべていまの中身の値と同じときだけ、`frontend/` は検査済みになる。検査の途中か検査のあとにファイルを直すか、消すか、名前を変えたときは、Claude は、最初のコマンドからやり直す
+- 単発のテストや検査(単体テストのコマンドにファイルを渡す `pnpm test <ファイル>` など)も、`bash .claude/scripts/parallel/run-check.sh frontend pnpm test <ファイル>` のように `run-check.sh` で実行する
+- 単体テストのコマンド(`pnpm test` と `pnpm run coverage`)は、テストを実行するときに型を検査しない。型の誤りは `pnpm run typecheck`(CIの `pnpm run build` と同じ型検査)で検出する
+- 4つのコマンドのそれぞれが終了コード0で終わったときに、`run-check.sh` は、検査を始めたときの `frontend/` の中身の値とコミットを、worktree の `.claude/.state/gate-run-frontend-<コマンド>.txt` に書く。4つの記録がすべていまの中身の値と同じときだけ、`frontend/` は検査済みになる。検査の途中か検査のあとにファイルを直すか、消すか、名前を変えたときは、Claude は、最初のコマンドからやり直す
 
 ## 順番待ちと検査できないとき
 
 `run-check.sh` は、コマンドの終了コードをそのまま返す。ただし、次の3つの終了コードのときは、`run-check.sh` はコマンドを動かしていない。
 
-- 終了コード10(枠が埋まっていて待たなかった): Claude は、出された `[parallel] 順番待ち:` の行(どのIssueのチェックを待つか)を所有者に伝え、同じコマンドに `--wait` を付けて(例 `bash .claude/scripts/parallel/run-check.sh --wait frontend pnpm run lint`)、Bash の `run_in_background` で呼び直す。Claude は、このときの Bash の `timeout` を、待ちの上限(1800秒)とそのコマンドの実行時間の和より長くする(目安は3600000ミリ秒)。`--wait` は、待ったあとに同じ呼び出しの中でコマンドを動かすので、`run_in_background` の既定の30分では足りない。呼び直した結果の終了コードを、そのコマンドの結果として扱う
+- 終了コード10(同時に実行できる数に達していて待たなかった): Claude は、出された `[parallel] 順番待ち:` の行(どのIssueのチェックを待つか)を所有者に伝え、同じコマンドに `--wait` を付けて(例 `bash .claude/scripts/parallel/run-check.sh --wait frontend pnpm run lint`)、Bash の `run_in_background` で呼び直す。Claude は、このときの Bash の `timeout` を、待ちの上限(1800秒)とそのコマンドの実行時間の和より長くする(目安は3600000ミリ秒)。`--wait` は、待ったあとに同じ呼び出しの中でコマンドを動かすので、`run_in_background` の既定の30分では足りない。呼び直した結果の終了コードを、そのコマンドの結果として扱う
 - 終了コード69(検査の環境を用意できなかった): Claude は、そのコマンドを不合格として扱い、出された `[parallel] 検査できない:` の理由を所有者に報告する。コードを直しても解けないので、Claude は修正の繰り返しに入らない
 - 終了コード75(待ちの上限に達した): Claude は、そのコマンドを不合格として扱い、どのIssueのチェックを待っていたか(出された `[parallel] 順番待ち:` の行)を所有者に報告する。Claude は修正の繰り返しに入らない
 
@@ -49,7 +49,7 @@ bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage
 - カバレッジ不足を「テスト対象の削除」で解消すること
 
 カバレッジ閾値に届かない場合は、**テストを追加して**満たす。
-新規テストは対象コードを一時的に壊して赤くなることを確認してから戻す。壊す箇所の数と、壊した写しの作り方と流し方は、`.kiro/steering/tech.md` の「テストの完全性」に従う。
+新規テストは対象コードを一時的に壊して失敗することを確認してから戻す。壊す箇所の数と、壊したコピーの作り方と実行のしかたは、`.kiro/steering/tech.md` の「テストの完全性」に従う。
 
 ## Report
 

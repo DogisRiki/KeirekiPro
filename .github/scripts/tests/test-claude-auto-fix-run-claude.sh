@@ -139,7 +139,7 @@ export PATH="$BIN:$PATH"
 PROMPT_FILE="$WORK/prompt.md"
 printf '# 指示の文\n決まりを守ってください。\n' >"$PROMPT_FILE"
 MAT="$WORK/materials.txt"
-printf -- '----- claude-auto-fix 材料の始まり 0123 target -----\n種類: npm\n----- claude-auto-fix 材料の終わり 0123 target -----\n' >"$MAT"
+printf -- '----- claude-auto-fix 資料の始まり 0123 target -----\n種類: npm\n----- claude-auto-fix 資料の終わり 0123 target -----\n' >"$MAT"
 
 # 1つの場合のための作業のフォルダ(Git のリポジトリ)と、RUNNER_TEMP と、偽の CLI の記録を作り直す
 N=0

@@ -33,10 +33,10 @@ git diff --name-only origin/main...HEAD
    backend の品質チェックを動かすファイルは、`/verify-backend` の「品質チェックを動かすファイル」の形で見分ける。この形は、`ci.yaml` の見分け `backend_go` と同じである。
    `backend/` の下でも、その形に当たらないファイル(`backend/CLAUDE.md` など)だけが変わったときは、backend のコマンドは動かさない
 
-   各verifyの手順は、コマンドを `bash .claude/scripts/parallel/run-check.sh <領域> <コマンド>` で呼び、いまの作業フォルダ(worktree のセッションでは worktree の最上位)を1回きりのコンテナで検査する。
-   変更領域の判定の `git` も、いまの作業フォルダで打つ。
+   各verifyの手順は、コマンドを `bash .claude/scripts/parallel/run-check.sh <領域> <コマンド>` で呼び、いまの worktree(worktree のセッションでは worktree の最上位)を1回きりのコンテナで検査する。
+   変更領域の判定の `git` も、いまの worktree で実行する。
 
-   **シェルスクリプトの検査**: Claude は、次のコマンドで、作業フォルダのすべての `.sh` のファイルを、一度に shellcheck に渡す。
+   **シェルスクリプトの検査**: Claude は、次のコマンドで、worktree のすべての `.sh` のファイルを、一度に shellcheck に渡す。
 
    ```bash
    cd "$(git rev-parse --show-toplevel)" && git ls-files -z --cached --others --exclude-standard -- '*.sh' | perl -0 -ne 'chomp; print "$_\0" if -f' | xargs -0 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/mnt" koalaman/shellcheck:v0.11.0
@@ -44,24 +44,24 @@ git diff --name-only origin/main...HEAD
 
    - 終了コードが0なら通った、0でなければ通らなかったとする。CI のジョブ `shellcheck`(`.github/workflows/guardrails.yaml` の「Lint shell scripts (shellcheck)」)と同じく、info と style の警告も通らなかったとする
    - 変えたファイルだけでなく、すべての `.sh` のファイルを渡すのは、CI と同じ判定にするためである。変えたファイルだけを渡すと、shellcheck が `. "$LIB"` で読み込む先のファイルをたどらず、CI だけが警告を出す
-   - `--others --exclude-standard` は、まだコミットしていない新しい `.sh` のファイルを検査に入れる。verify-all はコミットの前に動くので、入れないと新しいファイルの誤りを見落とす。`perl` は、作業フォルダから消したファイルを渡さないために使う。消したファイルを渡すと、shellcheck がファイルを読めずに失敗する
-   - shellcheck のイメージの版は、`guardrails.yaml` の版と同じにする。`guardrails.yaml` の版を変えるときは、このコマンドの版も同じ変更で変える。版が違うと、手元と CI とで、どの書き方を誤りとするかが変わる
-   - このコマンドは `run-check.sh` を通さない。shellcheck は数秒で終わり、compose のサービスも作業フォルダのボリュームも使わないので、同時に走らせる数を抑える必要が無いためである
+   - `--others --exclude-standard` は、まだコミットしていない新しい `.sh` のファイルを検査に入れる。verify-all はコミットの前に動くので、入れないと新しいファイルの誤りを見落とす。`perl` は、worktree から消したファイルを渡さないために使う。消したファイルを渡すと、shellcheck がファイルを読めずに失敗する
+   - shellcheck のイメージのバージョンは、`guardrails.yaml` のバージョンと同じにする。`guardrails.yaml` のバージョンを変えるときは、このコマンドのバージョンも同じ変更で変える。バージョンが違うと、ローカルと CI とで、どの書き方を誤りとするかが変わる
+   - このコマンドは `run-check.sh` を通さない。shellcheck は数秒で終わり、compose のサービスも worktree のボリュームも使わないので、同時に実行する数を抑える必要が無いためである
    - Docker につながらずに失敗したとき(`docker run` が Docker のデーモンにつながらないという文を出したとき)は、コードを直しても解けない。Claude は、その文を所有者に報告し、修正の繰り返しに入らない
 
 3. いずれかがFAILなら修正し、**修正した領域のverifyを最初から**やり直す。
    ただし、`run-check.sh` の終了コード69(検査の環境を用意できなかった)と75(待ちの上限に達した)によるFAILは、コードを直しても解けない。
    Claude は、そのFAILの理由を所有者に報告し、修正の繰り返しに入らない。終了コード10(順番待ち)の扱いは、各verifyの「順番待ちと検査できないとき」に従う。
 
-## 外の作業フォルダがあるときの動かし方
+## gate-work 用の worktree があるときの動かし方
 
-外の作業フォルダとは、会話の設定とフックを変えるために、gate-work のスキルの `gate-work.sh open` が作った worktree を指す。
-外の作業フォルダで作業しているときは、検査する変更は外の作業フォルダにあるので、Claude は、上の Steps のコマンドを次の形に替えて動かす。順番と合否の決まりは変えない。
+gate-work 用の worktree とは、Claude Code の設定とフックを変えるために、gate-work のスキルの `gate-work.sh open` が作った worktree を指す。
+gate-work 用の worktree で作業しているときは、検査する変更は gate-work 用の worktree にあるので、Claude は、上の Steps のコマンドを次の形に替えて動かす。順番と合否の決まりは変えない。
 
-この節の `gate-work.sh` は、`bash .claude/scripts/gate-work/gate-work.sh` を指す。Claude は、`gate-work.sh` を、会話の作業フォルダの最上位で、単独のコマンドとして呼ぶ。
+この節の `gate-work.sh` は、`bash .claude/scripts/gate-work/gate-work.sh` を指す。Claude は、`gate-work.sh` を、セッションの worktree の最上位で、単独のコマンドとして呼ぶ。
 
 - 変更領域の判定: `gate-work.sh git status --porcelain` と `gate-work.sh git diff --name-only origin/main...HEAD`
-- シェルスクリプトの検査: `gate-work.sh shellcheck`。このコマンドは、上の「シェルスクリプトの検査」と同じコマンドを、外の作業フォルダで動かす。上のコマンドの shellcheck の版を変えるときは、`gate-work.sh` の版も同じ変更で変える
+- シェルスクリプトの検査: `gate-work.sh shellcheck`。このコマンドは、上の「シェルスクリプトの検査」と同じコマンドを、gate-work 用の worktree で動かす。上のコマンドの shellcheck のバージョンを変えるときは、`gate-work.sh` のバージョンも同じ変更で変える
 - 各 verify の `run-check.sh`: `gate-work.sh run .claude/scripts/parallel/run-check.sh <領域> <コマンド>`。たとえば、`/verify-frontend` の `bash .claude/scripts/parallel/run-check.sh frontend pnpm run typecheck` は、`gate-work.sh run .claude/scripts/parallel/run-check.sh frontend pnpm run typecheck` になる。`gate-work.sh run` は `run-check.sh` の終了コードをそのまま返すので、Claude は、順番待ちと検査できないときの扱いを、各 verify のとおりにする
 
 ## Rules

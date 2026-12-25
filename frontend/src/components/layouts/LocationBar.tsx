@@ -24,7 +24,7 @@ export const LocationBar = ({ trail }: LocationBarProps) => {
 
     if (isHidden) {
         return (
-            // 高さを0にして、中身を押し下げずに帯の下へはみ出させる
+            // 高さを0にして、中身を押し下げずにヘッダーの下へはみ出させる
             <Box
                 className="mui-fixed"
                 sx={{

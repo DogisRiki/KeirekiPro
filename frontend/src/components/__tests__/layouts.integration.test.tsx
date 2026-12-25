@@ -2,7 +2,7 @@ import { vi } from "vitest";
 
 import type * as ApiClient from "@/lib/apiClient";
 
-// ログインした画面の上部の帯は読んでいないお知らせの数を取るので、要求を送る関数だけを差し替える
+// ログインした画面のヘッダーは読んでいないお知らせの数を取るので、リクエストを送る関数だけを差し替える
 vi.mock("@/lib/apiClient", async (importOriginal) => ({
     ...(await importOriginal<typeof ApiClient>()),
     protectedFetch: vi.fn(),

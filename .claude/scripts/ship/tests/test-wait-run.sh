@@ -1,6 +1,6 @@
 #!/bin/bash
 # =====================================================================
-# .claude/scripts/ship/wait-run.sh(Terraform Apply と Production Release の見届けで裏で動かすスクリプト)のテスト
+# .claude/scripts/ship/wait-run.sh(Terraform Apply と Production Release の確認のときにバックグラウンドで動かすスクリプト)のテスト
 #
 # 実行: bash .claude/scripts/ship/tests/test-wait-run.sh
 # PATH の先頭に偽の gh を置き、呼ばれるたびに返す中身を差し替える。本物の GitHub には触れない。

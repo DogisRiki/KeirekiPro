@@ -23,8 +23,8 @@
 #
 # 材料は、次の2行で始まりと終わりを示す。<合言葉> は実行ごとに作る16桁の16進数で、
 # 材料の中に同じ行を書いても、区切りの行を偽れない。
-#   ----- claude-auto-fix 材料の始まり <合言葉> <名前> -----
-#   ----- claude-auto-fix 材料の終わり <合言葉> <名前> -----
+#   ----- claude-auto-fix 資料の始まり <合言葉> <名前> -----
+#   ----- claude-auto-fix 資料の終わり <合言葉> <名前> -----
 #
 # なぜ書き手を絞るか:
 #   このリポジトリは公開されていて、誰でも Issue とコメントと fork の PR を書ける。
@@ -81,12 +81,12 @@ NONCE=$(od -An -tx1 -N8 /dev/urandom | tr -d ' \n')
 # section <名前>  < 中身: 区切りの行で囲んで材料のファイルに足す
 section() {
     {
-        printf -- '----- claude-auto-fix 材料の始まり %s %s -----\n' "$NONCE" "$1"
+        printf -- '----- claude-auto-fix 資料の始まり %s %s -----\n' "$NONCE" "$1"
         # 末尾に改行の無い中身でも、終わりの区切りを次の行に書く
         local body
         body=$(cat)
         [ -z "$body" ] || printf '%s\n' "$body"
-        printf -- '----- claude-auto-fix 材料の終わり %s %s -----\n' "$NONCE" "$1"
+        printf -- '----- claude-auto-fix 資料の終わり %s %s -----\n' "$NONCE" "$1"
     } >>"$MAT"
 }
 

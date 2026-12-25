@@ -38,14 +38,14 @@ describe("useScrollToFirstError", () => {
         vi.restoreAllMocks();
     });
 
-    it("いちばん上のエラーの欄が、上に固定した帯のすぐ下に来るまで画面を移す", () => {
+    it("いちばん上のエラーの入力項目が、上に固定したヘッダーのすぐ下に来るまで画面を移す", () => {
         const { getByTestId, rerender } = render(<Form errors={{}} errorFields={[]} />);
         placeAt(getByTestId("first"), 500);
         placeAt(getByTestId("second"), 900);
 
         rerender(<Form errors={{ second: ["誤り"] }} errorFields={["second"]} />);
 
-        // 欄の位置 900 + 今の位置 300 - 帯の高さと余白 80 - いまの場所の行の高さ 40
+        // 入力項目の位置 900 + 今の位置 300 - ヘッダーの高さと余白 80 - パンくずリストの行の高さ 40
         expect(scrollTo).toHaveBeenCalledTimes(1);
         expect(scrollTo).toHaveBeenCalledWith({ top: 1080, behavior: "smooth" });
 

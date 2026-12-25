@@ -10,7 +10,7 @@
 #   あるとき: Claude が猶予の中で返答を終えたので、戻る時刻が分からない。少し待って一度起こす。まだ上限の
 #   中なら起こした返答が断られ、戻る時刻の入った上限の文で StopFailure の扱いになる
 # 上限の文の形(https://code.claude.com/docs/en/errors)は「You've hit your session limit · resets 3:45pm」
-# 「You've hit your weekly limit · resets Mon 12:00am」。時刻はフックが動く PC の時刻の帯で読む。
+# 「You've hit your weekly limit · resets Mon 12:00am」。時刻はフックが動く PC のタイムゾーンで読む。
 # 起こす前に、会話が進んだ(所有者が話しかけた、Claude Code や Desktop が自分で続けた)かを会話の記録で
 # 確かめ、進んでいれば何もしない。返答が終わるたびに待ち始めても、先に待ち始めたものは、あとの返答で
 # 会話が進んだと見て起こさないので、ほかの Stop フックが返答を止めたとき(stop_hook_active)も同じに扱う。

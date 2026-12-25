@@ -317,7 +317,7 @@ if want recorded; then
     expect_eq "Claude に読む道具だけを渡す" "$(grep -A1 -x -- '--tools' "$WORK/claude.args" | tail -n 1)" "Read,Grep,Glob"
     expect_eq "Claude を Opus で動かす" "$(grep -A1 -x -- '--model' "$WORK/claude.args" | tail -n 1)" "opus"
     if grep -q '^name: vuln-reviewer' "$WORK/claude.stdin"; then ng "審査役の文書の冒頭の設定を渡さない"; else ok "審査役の文書の冒頭の設定を渡さない"; fi
-    if grep -q '審査役の指示の本文' "$WORK/claude.stdin" && grep -q '^脆弱性の審査をしてください。' "$WORK/claude.stdin"; then
+    if grep -q '審査役の指示の本文' "$WORK/claude.stdin" && grep -q '^脆弱性をレビューしてください。' "$WORK/claude.stdin"; then
         ok "審査役の指示と依頼文を渡す"
     else
         ng "審査役の指示と依頼文を渡す"
