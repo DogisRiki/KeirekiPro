@@ -98,7 +98,8 @@ RUN_URL="${GITHUB_SERVER_URL}/${REPO}/actions/runs/${GITHUB_RUN_ID}"
 # 監査手順書(main の doc/開発フロー/監査手順.md)。日本語のパスは
 # パーセントエンコードしておく(URLとして自動リンクされる範囲を途切れさせない)
 DOC_URL="${GITHUB_SERVER_URL}/${REPO}/blob/main/doc/%E9%96%8B%E7%99%BA%E3%83%95%E3%83%AD%E3%83%BC/%E7%9B%A3%E6%9F%BB%E6%89%8B%E9%A0%86.md"
-DOC_SECTION="監査の通知Issueを受けたとき"
+# 所有者が Claude Code に送る文(.claude/skills/audit/ のスキルを呼ぶ)
+ASK_TEXT="/audit"
 
 DEVIATION_TITLE="${KIND_NAME}: 逸脱あり"
 UNDECIDABLE_TITLE="${KIND_NAME}: 判定不能"
@@ -151,7 +152,11 @@ build_body() {
             summary_line "$title"
             printf '\n- 実行: %s\n\n' "$RUN_URL"
             printf '## 対処\n\n'
-            printf '監査手順書の「%s」の節に従って対処する。\n\n' "$DOC_SECTION"
+            printf 'Claude Code で新しい会話を開き、次の文を送る。Claude が原因を調べて直し、人にしかできないことだけを頼む。\n\n'
+            echo '```'
+            echo "$ASK_TEXT"
+            echo '```'
+            echo
             printf -- '- 監査手順書: %s\n\n' "$DOC_URL"
             if [ "$title" = "$UNDECIDABLE_TITLE" ]; then
                 printf '## 再実行の方法\n\n'

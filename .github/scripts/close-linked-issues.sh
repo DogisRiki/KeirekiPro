@@ -57,7 +57,7 @@
 #                 親の Issue に付ける。文面は失敗の種類で書き分ける。閉じる操作の失敗(子がすべて閉じたと
 #                 確かめた後)では「この Issue から分けた Issue はすべて閉じましたが、この Issue を自動で
 #                 閉じられませんでした。」と書く。照会できない・応答の形が想定と違うときは、子がすべて閉じたかを
-#                 確かめていないため、そう言い切らず、確かめられなかったことと、すべて閉じていれば手で閉じてほしいことを書く。
+#                 確かめていないため、そう言い切らず、確かめられなかったことを書く。
 #                 どちらの種類も同じ目印で、先に付けた知らせがあれば重ねない。
 #   同じ目印のコメントが既にあれば重ねない(lib-notice-comment.sh の notice_post)。
 #   Issue が閉じたあとの「解消」のコメントは付けない。知らせの場所である Issue 自身が
@@ -502,8 +502,8 @@ for n in "${NUMBERS[@]+"${NUMBERS[@]}"}"; do
             echo "PR の本文にこの Issue の番号は書かれていますが、\`Closes #${n}\` という書き方ではなかったため、自動では閉じていません。"
             echo ""
             echo "**してほしいこと**"
-            echo "- この Issue の作業がすべて終わっていれば、この Issue を手で閉じてください。"
-            echo "- 続きの作業が残っていれば、何もしなくて大丈夫です。"
+            echo "- Claude Code に \`/audit Issue #${n} を閉じてよいか見て\` と送ってください。Claude が作業の残りを調べ、無ければ閉じます。"
+            echo "- 続きの作業が残っていると分かっていれば、何もしなくて大丈夫です。"
         } >"$TMP/notice.md"
         if ! notice_post "$n" "$REFS_ONLY_MARKER" "$TMP/notice.md" yes; then
             echo "Issue #${n} に知らせのコメントを付けられません(PR #${PR} の Refs だけの Issue)。" >&2
@@ -519,7 +519,7 @@ for n in "${NUMBERS[@]+"${NUMBERS[@]}"}"; do
                 echo "PR #${PR} はマージされましたが、この Issue(#${n})を自動で閉じられませんでした。"
                 echo ""
                 echo "**してほしいこと**"
-                echo "- この Issue を手で閉じてください。"
+                echo "- Claude Code に \`/audit Issue #${n} を閉じてよいか見て\` と送ってください。Claude が作業の残りを調べ、無ければ閉じます。"
             } >"$TMP/notice.md"
             # 同じ知らせが既にあれば notice_post は重ねない(2度目以降の実行でも 0 を返す)。
             if ! notice_post "$n" "$CLOSE_FAILED_MARKER" "$TMP/notice.md" yes; then
@@ -580,14 +580,14 @@ parent_failed() {
             echo "最後に閉じたのは #${child} です(PR #${PR} のマージによる)。"
             echo ""
             echo "**してほしいこと**"
-            echo "- 分けた Issue がすべて閉じていることを確かめて、この Issue を手で閉じてください。"
+            echo "- Claude Code に \`/audit Issue #${parent} を閉じてよいか見て\` と送ってください。Claude が作業の残りを調べ、無ければ閉じます。"
         else
             echo "この Issue から分けた Issue のうち、#${child} が閉じました(PR #${PR} のマージによる)。"
             echo "分けた Issue がすべて閉じたかを自動で確かめられなかったため、この Issue を閉じていません。"
             echo ""
             echo "**してほしいこと**"
-            echo "- 分けた Issue がすべて閉じていれば、この Issue を手で閉じてください。"
-            echo "- まだ閉じていない Issue があれば、何もしなくて大丈夫です。"
+            echo "- Claude Code に \`/audit Issue #${parent} を閉じてよいか見て\` と送ってください。Claude が作業の残りを調べ、無ければ閉じます。"
+            echo "- まだ閉じていない Issue があると分かっていれば、何もしなくて大丈夫です。"
         fi
     } >"$TMP/parent-notice.md"
     # 同じ知らせが既にあれば notice_post は重ねない(2度目以降の実行でも 0 を返す)。

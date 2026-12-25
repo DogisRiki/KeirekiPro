@@ -797,7 +797,7 @@ check "親を照会できなければ、親に知らせを付けて parent-close
     "$(printf '%s\napi POST comments 30' "$(closing 21)")"
 expect_err "親を照会できないことを標準エラーに出す" "親の Issue #30 を照会できません"
 expect_notice "親を照会できないときの知らせに、閉じた子・PR 番号・確かめられなかったこと・してほしいこと・目印がある" 30 \
-    '#21' 'PR #7' "$PARENT_UNCHECKED_TEXT" 'すべて閉じていれば、この Issue を手で閉じてください' "$PARENT_CLOSE_FAILED_MARKER"
+    '#21' 'PR #7' "$PARENT_UNCHECKED_TEXT" '/audit Issue #30 を閉じてよいか見て' "$PARENT_CLOSE_FAILED_MARKER"
 expect_no_notice "親を照会できないときの知らせは、子がすべて閉じたと言い切らない" 30 'すべて閉じましたが'
 expect_mention "親を照会できないときの知らせは所有者へのメンションで始まる" 30
 
@@ -838,7 +838,7 @@ check "親を閉じられなければ、記録を付けずに知らせを付け�
     "$(printf '%s\nissue close 30 --repo owner/repo\napi POST comments 30' "$(closing 21)")"
 expect_err "親を閉じられないことを標準エラーに出す" "親の Issue #30 を閉じられません"
 expect_notice "親を閉じられないときの知らせに、起きたこと・閉じた子・PR 番号・してほしいこと・目印がある" 30 \
-    "$PARENT_ALL_CLOSED_TEXT" '#21' 'PR #7' 'この Issue を手で閉じてください' "$PARENT_CLOSE_FAILED_MARKER"
+    "$PARENT_ALL_CLOSED_TEXT" '#21' 'PR #7' '/audit Issue #30 を閉じてよいか見て' "$PARENT_CLOSE_FAILED_MARKER"
 expect_no_notice "親を閉じられないときの知らせは、確かめられなかったとは書かない" 30 '確かめられなかった'
 expect_mention "親を閉じられないときの知らせは所有者へのメンションで始まる" 30
 
@@ -1270,7 +1270,7 @@ check "閉じる操作が失敗したら知らせを付けて終了コード 0�
     "$(printf 'issue close 21 --repo owner/repo\napi POST comments 21\n%s' "$(closing 22)")"
 expect_err "閉じる操作が失敗した理由を標準エラーに出す" "Issue #21 を閉じられません"
 expect_notice "close-failed の知らせに PR 番号・Issue 番号・起きたこと・してほしいこと・目印がある" 21 \
-    'PR #7' '#21' 'マージされました' '閉じられませんでした' 'この Issue を手で閉じてください' "$CLOSE_FAILED_MARKER"
+    'PR #7' '#21' 'マージされました' '閉じられませんでした' '/audit Issue #21 を閉じてよいか見て' "$CLOSE_FAILED_MARKER"
 expect_mention "close-failed の知らせは所有者へのメンションで始まる" 21
 
 # 2度目の実行(1度目の知らせが一覧にある。Issue はまだ開いていて、閉じる操作はまた失敗する)
@@ -1319,7 +1319,7 @@ check "Refs だけの開いた Issue は閉じず、refs-only の知らせを付
     "$(printf 'issue=21 result=closed\nissue=8 result=refs-only-noticed')" \
     "$(printf '%s\napi POST comments 8' "$(closing 21)")"
 expect_notice "refs-only の知らせに PR 番号・Issue 番号・起きたこと・してほしいこと・目印がある" 8 \
-    'PR #7' '#8' 'マージされました' 'Closes #8' '開いたまま' '手で閉じてください' '何もしなくて' "$REFS_ONLY_MARKER"
+    'PR #7' '#8' 'マージされました' 'Closes #8' '開いたまま' '/audit Issue #8 を閉じてよいか見て' '何もしなくて' "$REFS_ONLY_MARKER"
 expect_mention "refs-only の知らせは所有者へのメンションで始まる" 8
 expect_no_notice "refs-only の知らせに close-failed の目印を付けない" 8 'kind=close-failed'
 

@@ -114,7 +114,7 @@ report_undecidable() {
         echo ""
         echo "**成功に倒さず赤にしています。**"
         echo "失敗したこのrunのre-run、またはworkflow_dispatchでの再実行で再判定してください。"
-        echo "繰り返し失敗する場合は期待一覧とAPIの応答を人間が確認してください。"
+        echo "繰り返し失敗する場合は期待一覧とAPIの応答を調べる必要があります。"
         echo ""
     } >>"$SUMMARY"
     echo "カナリア点検の結果を照合できませんでした(判定不能): ${reason}" >&2
@@ -263,17 +263,17 @@ done
     if [ "$found_count" -lt "$CANARY_COUNT" ]; then
         echo "カナリアPRが${CANARY_COUNT}件揃っていません(見つかったのは ${found_count}件)。"
         echo "**生成側(create-canary-prs.sh / 毎月1日の自動生成)の異常です。**"
-        echo "生成ワークフローの実行結果を人間が確認してください。"
+        echo "Claude Code に \`/audit\` と送ると、Claude が生成ワークフローの失敗を調べて直します。"
         echo ""
     fi
     if [ -n "$fail_report" ]; then
         echo "検査が検知できていない(または実行されていない)ゲートがあります。"
-        echo "\`doc/開発フロー/監査手順.md\` の手順で原因を調査してください。"
+        echo "Claude Code に \`/audit\` と送ると、Claude が原因を調べて検査を直します。"
         echo ""
     fi
     if [ "$has_paused" -ne 0 ]; then
         echo "停止中(記録済み)の種別は、期待一覧の承認された記録に基づき失敗と区別しています。"
-        echo "停止が長引いている場合は、参照Issueの状況を人間が確認してください。"
+        echo "停止が長引いている場合は、参照Issueの状況を調べる必要があります。"
         echo ""
     fi
 } >>"$SUMMARY"
