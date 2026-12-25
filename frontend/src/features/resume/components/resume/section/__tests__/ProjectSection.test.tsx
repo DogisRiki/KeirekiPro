@@ -7,7 +7,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
     protectedFetch: vi.fn(),
 }));
 
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 
 import type { Process, Project } from "@/features/resume";
 import { ProjectSection, useResumeStore } from "@/features/resume";
@@ -86,6 +86,19 @@ describe("ProjectSection", () => {
 
         expect(screen.getByText("一覧からプロジェクトを選択してください。")).toBeInTheDocument();
         expect(screen.queryByRole("textbox", { name: /^プロジェクト名/ })).not.toBeInTheDocument();
+    });
+
+    it("職歴の保存でストアの会社名が書き換わると、入力欄に表示し、未保存にしないこと", () => {
+        renderSection();
+
+        act(() => {
+            const store = useResumeStore.getState();
+            store.updateResumeFromServer({ projects: [{ ...store.resume!.projects[0], companyName: "Company B" }] });
+        });
+
+        expect(screen.getByRole("combobox", { name: /^会社名/ })).toHaveValue("Company B");
+        expect(currentProject()?.companyName).toBe("Company B");
+        expect(useResumeStore.getState().dirtyEntryIds.size).toBe(0);
     });
 
     it.each(textFields)("$key の入力欄を変更すると、ストアのプロジェクトに反映すること", ({ label, key }) => {

@@ -30,9 +30,16 @@ export const useUpdateCareer = (resumeId: string, options?: { onResumeNotFound?:
             return { snapshot: useResumeStore.getState().resume?.careers.find((e) => e.id === careerId) };
         },
         onSuccess: (response, { careerId }, onMutateResult) => {
-            const { careers: serverCareers, updatedAt } = toResume(response.data);
-            const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
-                useResumeStore.getState();
+            const { careers: serverCareers, projects: serverProjects, updatedAt } = toResume(response.data);
+            const {
+                resume,
+                dirtyEntryIds,
+                savedCompanyNames,
+                updateResumeFromServer,
+                removeDirtyEntryId,
+                setSavedCompanyName,
+                clearEntryErrors,
+            } = useResumeStore.getState();
 
             clearEntryErrors(careerId);
 
@@ -58,7 +65,20 @@ export const useUpdateCareer = (resumeId: string, options?: { onResumeNotFound?:
 
             const finalCareers = [...localOnlyEntries, ...mergedCareers];
 
-            updateResumeFromServer({ careers: finalCareers, updatedAt });
+            // backend は、会社名を変更した職歴のプロジェクトの会社名も書き換える。未保存のプロジェクトに変更する前の
+            // 会社名を残すと、次の保存で元に戻るので、backend の renamedCompany と同じ条件で書き換える
+            const oldName = savedCompanyNames[careerId];
+            const newName = serverCareers.find((c) => c.id === careerId)?.companyName;
+            const isRenamed = newName !== undefined && !serverCareers.some((c) => c.companyName === oldName);
+            const serverProjectMap = new Map(serverProjects.map((p) => [p.id, p]));
+            const finalProjects = resume.projects.map((p) => {
+                const serverProject = serverProjectMap.get(p.id);
+                if (serverProject && !dirtyEntryIds.has(p.id)) return serverProject;
+                return isRenamed && p.companyName === oldName ? { ...p, companyName: newName } : p;
+            });
+
+            updateResumeFromServer({ careers: finalCareers, projects: finalProjects, updatedAt });
+            if (newName !== undefined) setSavedCompanyName(careerId, newName);
 
             // 保存中に打った文字があれば、未保存のまま残す
             if (!editedDuringSave) removeDirtyEntryId(careerId);

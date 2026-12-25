@@ -1,6 +1,7 @@
 package resume
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
@@ -149,6 +150,20 @@ func checkPeriod(f auth.FieldErrors, start, end *YearMonth, active bool) {
 	}
 	f.Check("endDate", active || !start.after(*end), MessageEndDateBeforeStart)
 	f.Check("endDate", !active || end == nil, MessageEndDateWhileOngoing)
+}
+
+// renamedCompany は、職歴 target への更新で会社名が変わるとき、変更する前の会社名を返す。careers は、更新する前の職歴の並びである。
+// 同じ会社名の職歴がほかに残るときは、プロジェクトがどちらの職歴のものかを判別できないので、false を返す。
+func renamedCompany(target Career, careers []Career) (string, bool) {
+	i := slices.IndexFunc(careers, func(c Career) bool { return c.ID == target.ID })
+	if i < 0 || careers[i].CompanyName == target.CompanyName {
+		return "", false
+	}
+	oldName := careers[i].CompanyName
+	if slices.ContainsFunc(careers, func(c Career) bool { return c.ID != target.ID && c.CompanyName == oldName }) {
+		return "", false
+	}
+	return oldName, true
 }
 
 // checkCareerOverlap は、職歴 target が、経歴書の職歴の並び careers のどれかと期間が重なれば、400 の誤りを返す。

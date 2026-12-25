@@ -363,3 +363,25 @@ func TestRules_Period(t *testing.T) {
 		}
 	})
 }
+
+func TestRenamedCompany(t *testing.T) {
+	a, b, a2 := uuid.New(), uuid.New(), uuid.New()
+	careers := []Career{{ID: a, CompanyName: "株式会社A"}, {ID: b, CompanyName: "株式会社B"}}
+	for _, c := range []struct {
+		name    string
+		target  Career
+		careers []Career
+		want    string
+		wantOK  bool
+	}{
+		{"会社名を変更した", Career{ID: a, CompanyName: "株式会社C"}, careers, "株式会社A", true},
+		{"ほかの職歴と同じ会社名に変更した", Career{ID: a, CompanyName: "株式会社B"}, careers, "株式会社A", true},
+		{"会社名を変更していない", Career{ID: a, CompanyName: "株式会社A"}, careers, "", false},
+		{"変更する前の会社名の職歴がほかに残る", Career{ID: a, CompanyName: "株式会社C"}, append(careers[:2:2], Career{ID: a2, CompanyName: "株式会社A"}), "", false},
+		{"職歴が無い", Career{ID: a2, CompanyName: "株式会社C"}, careers, "", false},
+	} {
+		if got, ok := renamedCompany(c.target, c.careers); got != c.want || ok != c.wantOK {
+			t.Errorf("%s: got (%q, %v), want (%q, %v)", c.name, got, ok, c.want, c.wantOK)
+		}
+	}
+}
