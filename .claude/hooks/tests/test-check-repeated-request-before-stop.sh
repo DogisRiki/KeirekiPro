@@ -451,6 +451,20 @@ after_request
 expect "全角の疑問符で終わる文を添えても、同じ依頼は止める" 2 "$AGAIN
 
 ほかに気になる箇所はありますか$WIDE_QUESTION"
+after_request 'PR #12 を承認してください。'
+expect "全角のコロンの見出しと全角の疑問符の文が両方あっても、同じ依頼は止める" 2 "**お願い**${WIDE_COLON}PR #12 を承認してください。
+
+ほかに気になる箇所はありますか$WIDE_QUESTION"
+
+SHORT="この PR をマージしてもよいですか$WIDE_QUESTION"
+after_request "$SHORT"
+expect "40字に満たない同じ質問も止める" 2 "$SHORT"
+expect "40字に満たない同じ質問の前に、別の文があっても止める" 2 "集計が完了しました。$SHORT"
+expect "40字に満たない別の質問は通す" 0 "この Issue を起票してもよいですか$WIDE_QUESTION"
+after_request "PR #12 をマージしてもよいですか$WIDE_QUESTION"
+expect "40字に満たない、番号だけが違う質問は通す" 0 "PR #13 をマージしてもよいですか$WIDE_QUESTION"
+after_request 'Issue 12 の質問へのご回答をお待ちしています。'
+expect "質問が何についての質問かを書いた短い1行は、続けて書いても通す" 0 'Issue 12 の質問へのご回答をお待ちしています。'
 
 echo "--- 記録を読めないとき"
 run_hook "$AGAIN" "$TMP_ROOT/none.jsonl"

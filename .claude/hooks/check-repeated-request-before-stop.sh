@@ -29,6 +29,8 @@
 # その見出しが無ければ最後のまとまりである。
 # 最後の返事の文のうち、問いのまとまりにもある文(見分け方は依頼と同じ)が、問いのまとまりの字数の
 # 3分の1以上で、40字以上なら同じ問いとみなす。問いが2つあるときに1つだけを書き直す返事も見つけるためである。
+# 40字に満たない問いは、「か。」か疑問符で終わる段落の全文が、最後の返事にそのままあるときに同じ問いとみなす。
+# 短い文は、対象だけが違う別の問いでも、2文字の組の8割以上が同じになるためである。
 # 問いが何についての問いかを書いた1行は、問いの文と言い回しが違うので通る。
 # 最後の返事が問いの返事のときは、依頼の繰り返しは調べない。問いの返事の依頼は、答えを求める依頼だからである。
 #
@@ -139,6 +141,14 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
 
     my $question_head = qr/^(?:#{1,6}\s+|\*\*)[^\n]*(?:質問|ご判断|問い|決めて)/m;
 
+    # リンク先の URL と、空白と、句読点などの記号を除いた文字を返す
+    sub plain {
+        my ($s) = @_;
+        $s =~ s/\]\([^)\s]*\)/]/g;
+        $s =~ s/[\s*`\[\]「」。、,.!:]//g;
+        return $s;
+    }
+
     # 返事を文に分ける。文ごとに、比べる文字、数字、種類(依頼の文 ask、手順 step、ほか other)を持つ
     sub units {
         my ($text) = @_;
@@ -155,8 +165,7 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
             $line =~ s/^[\s>]*(?:[-*+]\s+|#+\s+)?(?:\*\*[^*]+\*\*\s*:\s*)?// unless defined $fence;
             for my $s (defined $fence ? ($line) : split /(?<=。)/, $line) {
                 my @digits = $s =~ /\d+/g;
-                $s =~ s/\]\([^)\s]*\)/]/g;
-                $s =~ s/[\s*`\[\]「」。、,.!:]//g;
+                $s = plain($s);
                 next if length($s) < 8;
                 my %pairs;
                 $pairs{substr $s, $_, 2} = 1 for 0 .. length($s) - 2;
@@ -218,6 +227,10 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
                 $repeated += $u->{len} if seen($u, \%pairs, \%digits);
             }
             return 1 if $repeated >= 40 && $repeated * 3 >= $size;
+            for my $paragraph (grep { /(?:か。|\?)\s*\z/ } split /\n\s*\n/, question_part($part)) {
+                my $short = plain($paragraph);
+                return 1 if length($short) >= 8 && plain($message) =~ /(?<!\d)\Q$short\E/;
+            }
         }
         return 0;
     }
@@ -250,8 +263,14 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
         return map { tr/\x{FF01}\x{FF1A}\x{FF1F}/!:?/r } @_;
     }
 
-    # 書いてあるままの返事と、半角にそろえた返事の両方で比べる。そろえた返事だけで比べると、全角の疑問符で
-    # 終わる問いに添えた依頼の繰り返しを、問いの返事とみなして通してしまうためである
+    # 全角の疑問符は残す。半角にそろえると、全角の疑問符で終わる文を添えた依頼の繰り返しを、
+    # 問いの返事とみなして通してしまうためである
+    sub half_for_request {
+        return map { tr/\x{FF01}\x{FF1A}/!:/r } @_;
+    }
+
+    # 書いてあるままの返事と、半角にそろえた返事の両方で比べる。どちらかだけで比べると、記号の違いで
+    # 文の一致する割合が変わり、もう一方なら見つかる繰り返しを通すことがあるためである
     $message =~ s/\r\n?/\n/g;
     my @before = (@earlier, @before_owner);
     if (repeats_question($message, @before) || repeats_question(half($message, @before))) {
@@ -266,7 +285,7 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
         exit 0;
     }
 
-    if (repeats_request($message, @earlier) || repeats_request(half($message, @earlier))) {
+    if (repeats_request($message, @earlier) || repeats_request(half_for_request($message, @earlier))) {
         print "$tag この返事に、前の返事に書いた所有者への依頼と同じ依頼がある。所有者は、前の返事のあとに何も書いていない。\n"
             . "この返事を、依頼と手順を削除して書き直す。所有者の作業が変わっていなければ、バックグラウンドで完了したことだけを1行か2行で書く。書き直したことと、フックのことは書かない。\n"
             . "依頼を書いてよいのは、所有者が前の依頼を完了したあとで同じ依頼が再度必要になったときと、所有者の作業が変わったときだけである。そのときは、理由か変わったことを添えて書く。\n"
