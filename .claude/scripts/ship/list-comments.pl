@@ -349,9 +349,9 @@ sub rules_of {
     my ($top) = @_;
     my $s = as_text(slurp("$top/CLAUDE.md"));
     my $head = u('コードのコメント');
-    my $tail = u('次の決まりで書く');
+    my $tail = u('次のルールで書く');
     $s =~ /^(-[ ]\Q$head\E[^\n]*\Q$tail\E[^\n]*\n(?:[ \t]+[^\n]*(?:\n|\z))+)/m
-        or fail('CLAUDE.md から、「コードのコメント」で始まり「次の決まりで書く」と書かれた箇条を読めない');
+        or fail('CLAUDE.md から、「コードのコメント」で始まり「次のルールで書く」と書かれた箇条を読めない');
     return $1;
 }
 

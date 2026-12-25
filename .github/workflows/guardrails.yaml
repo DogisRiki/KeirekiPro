@@ -57,7 +57,7 @@ jobs:
       - name: Check workflow security (zizmor)
         # ワークフローの設定に、攻撃に使える書き方が無いかを検査する。指摘が1件でもあれば失敗する。
         # GH_TOKEN を渡すと、使うアクションに公表された脆弱性が無いかなども GitHub に問い合わせて調べる。
-        # 設定は .github/zizmor.yml にある。指摘の直し方は .github/CLAUDE.md の「zizmor の指摘を直す」にある
+        # 設定は .github/zizmor.yml にある。指摘の直し方は .github/CLAUDE.md の「zizmor の指摘を修正する」にある
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -76,7 +76,7 @@ jobs:
         # ワークフローが使うアクションと、アクションの中で使うアクションのコミットが、すべて
         # lockfile(.github/workflows/actions.lock)に記録されているかを検査する。記録したコミットが
         # アクションの配布元のリポジトリにあるかも、GitHub に問い合わせて確かめる。
-        # lockfile の作り直し方は .github/CLAUDE.md の「lockfile を作り直す」にある
+        # lockfile の作り直し方は .github/CLAUDE.md の「lockfile を再作成する」にある
         uses: github/gh-actions-lock@5fa07d19c267d19e29f4341f10fdf7f516375038 # verify/v0.5.1
 
       - name: Check CI tool version placement

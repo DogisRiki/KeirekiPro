@@ -674,7 +674,7 @@ sub pr_body {
         $text .= '| ' . label($c->{check}) . " | $_->{on} | $_->{recent} | $_->{before} |\n" for @{ $c->{times} };
     }
     $text .= "\nこの検査は main への push でだけ動くので、速くなったかは、マージのあとに分かります。\n" unless grep { $_ eq 'pull_request' } @{ $f->{events} };
-    $text .= "\n## 遅い原因\n\n" . note($fixed->{cause}) . "\n\n## 直し方\n\n" . note($fixed->{change}) . "\n";
+    $text .= "\n## 遅い原因\n\n" . note($fixed->{cause}) . "\n\n## 修正方法\n\n" . note($fixed->{change}) . "\n";
     $text .= "\n## 前に同じ検査を速くした PR\n\n" . join('', map { "- #$_->{pr}: " . note($_->{note}) . "\n" } @{ $fixed->{read} }) if @{ $fixed->{read} };
     return $text . "\n別の Claude が、検査とテストが減っていないことと、直した原因が1つだけであることを審査しました。\n\n実行の記録: " . run_url()
         . "\n\n" . RECORD_MARK . $TEXT_JSON->encode($r) . " -->\n";

@@ -1,45 +1,45 @@
 # .github の作業規約
 
-`.github/` の下のワークフロー、スクリプト、テスト、データのファイルを直すときの決まり。ゲート設定の扱いはルートの CLAUDE.md に従う。
+`.github/` の下のワークフロー、スクリプト、テスト、データのファイルを修正するときのルール。ゲート設定の扱いはルートの CLAUDE.md に従う。
 
 ## 書き込みと push
 
-- `.github/labels.json` と `.github/audit/required-checks.json` は、Claude Code のフックが決まりとして読むファイルである。この2つを変えるときは、gate-work のスキルに従い、gate-work 用の worktree で書き換える
+- `.github/labels.json` と `.github/audit/required-checks.json` は、Claude Code のフックがルールとして読むファイルである。この2つを変更するときは、gate-work のスキルに従い、gate-work 用の worktree で書き換える
 - `.github/` のほかのファイルは、ルートの CLAUDE.md の「自律動作の境界」に書いた、Claude が書き換えてよい場面に当たるときに、セッションの worktree で Edit と Write で書き換える
-- 止められた書き込みを、python や別のコマンドなど、別の方法で通さない。gate-guard のプログラム(`.claude/scripts/gate-guard/guard.pl`)が止めた書き込みも、自動の許可の判定が止めた書き込みも同じである
-- `rm -rf` は、`.claude/settings.json` の deny に当たって毎回止まる。
-  `&&` でつないだコマンドの一部に当たっても止まる(https://code.claude.com/docs/en/permissions.md の Compound commands)
-- push は `git push -u origin <branch>` の形だけで実行する。`-q` などを前に足すと許可の決まりに当たらず、自動モードの判定に回って止まることがある
-- `.claude/hooks/protect-main.sh` は、Bash と PowerShell のコマンドの文字列の中に git の commit や push の形の文字列があると、ヒアドキュメントの中身でも止める。その文字列を含むファイルは Write で書く
+- ブロックされた書き込みを、python や別のコマンドなど、別の方法で通さない。gate-guard のプログラム(`.claude/scripts/gate-guard/guard.pl`)がブロックした書き込みも、自動の許可の判定がブロックした書き込みも同じである
+- `rm -rf` は、`.claude/settings.json` の deny に当たるので、毎回ブロックされる。
+  `&&` でつないだコマンドの一部が当たっても、ブロックされる(https://code.claude.com/docs/en/permissions.md の Compound commands)
+- push は `git push -u origin <branch>` の形だけで実行する。`-q` などを前に追加すると許可のルールに当たらず、自動モードの判定に回ってブロックされることがある
+- `.claude/hooks/protect-main.sh` は、Bash と PowerShell のコマンドの文字列の中に git の commit や push の形の文字列があると、ヒアドキュメントの内容であってもブロックする。その文字列を含むファイルは Write で書く
 
-## lockfile を作り直す
+## lockfile を再作成する
 
-`.github/workflows/actions.lock` は、ワークフローが使うアクションと、アクションの中で使うアクションのコミットを記録したファイルである。GitHub の拡張 `gh-actions-lock` が作るので、手で書き換えない。
-必須の検査 `escape-hatch` の「Check workflow lockfile」の手順が、ワークフローと lockfile の食い違いを見つけて失敗にする。
+`.github/workflows/actions.lock` は、ワークフローが使うアクションと、アクションの中で使うアクションのコミットを記録したファイルである。GitHub の拡張 `gh-actions-lock` が作るので、手動で書き換えない。
+必須の検査 `escape-hatch` の「Check workflow lockfile」の手順が、ワークフローと lockfile の食い違いを検出して失敗にする。
 
-- ワークフローか `.github/actions/` の共通の手順で、`uses:` の行を足す、消す、バージョンを変えるときは、同じ PR で lockfile も作り直す必要がある。ワークフローのファイルを足すときと消すときも同じである
+- ワークフローか `.github/actions/` の共通の手順で、`uses:` の行を追加する、削除する、バージョンを変更するときは、同じ PR で lockfile も再作成する必要がある。ワークフローのファイルを追加するときと削除するときも同じである
 - 同じリポジトリの共通の手順は `uses: $/.github/actions/<名前>`、同じリポジトリのワークフローは `uses: $/.github/workflows/<ファイル>` の形で呼ぶ。共通の手順を `./` で呼ぶと、中で使うアクションが lockfile に記録されない。`check-action-pinning.sh` が `./` の呼び方を失敗にする
-- 作り直すのは、GitHub のワークフロー「Relock Actions」(`.github/workflows/relock-actions.yaml`)である。`.github/workflows/` か `.github/actions/` を変えた PR が push されると、ワークフローが lockfile を作り直し、変わっていれば同じ PR にコミットする。Claude は、自分で lockfile を作り直さず、所有者にコマンドを実行するよう頼まない
-- Claude は、`uses:` を変えた変更を push したあと、`git fetch origin` と `git merge origin/<ブランチ>` で、ワークフローが足したコミットを worktree にマージしてから次の変更をコミットする。マージしないと、次の push が拒まれる
-- Claude は、ワークフローが足したコミットの差分を読み、変えたアクションのほかの記録が変わっていないことを確かめてから、所有者に承認を頼む
-- lockfile が main とぶつかったときは、Claude は main の側の中身を採って push する。PR の変更の分は、ワークフローが足し直す
-- 「Relock Actions」では、アクションを使わない。GitHub は、lockfile の記録と使うアクションが食い違うワークフローを起動しない。「Relock Actions」が起動しないと、lockfile を直すものが無くなる
-- 「Relock Actions」の実行が `startup_failure` で終わったときは、Claude は lockfile を main の側の中身に戻して push する。PR の変更の分は、ワークフローが足し直す
-- ワークフローは、ツールに `--no-narrow` を付け、`--accept-moved` を付けない。`--no-narrow` を外すと、`uses:` の40桁の SHA がタグに書き換わる。`--accept-moved` を付けると、記録したコミットが配布元から消えたときに、調べないまま新しいコミットを受け入れてしまう
+- 再作成するのは、GitHub のワークフロー「Relock Actions」(`.github/workflows/relock-actions.yaml`)である。`.github/workflows/` か `.github/actions/` を変更した PR が push されると、ワークフローが lockfile を再作成し、変わっていれば同じ PR にコミットする。Claude は、自分で lockfile を再作成せず、所有者にコマンドを実行するよう依頼しない
+- Claude は、`uses:` の変更を push したあと、`git fetch origin` と `git merge origin/<ブランチ>` で、ワークフローが追加したコミットを worktree にマージしてから次の変更をコミットする。マージしないと、次の push が拒否される
+- Claude は、ワークフローが追加したコミットの差分を読み、変更したアクションのほかの記録が変わっていないことを確認してから、所有者に承認を依頼する
+- lockfile の変更が main と競合したときは、Claude は main の側の内容を採用して push する。PR の変更の分は、ワークフローが追加し直す
+- 「Relock Actions」では、アクションを使わない。GitHub は、lockfile の記録と使うアクションが食い違うワークフローを起動しない。「Relock Actions」が起動しないと、lockfile を修正する手段が無くなる
+- 「Relock Actions」の実行が `startup_failure` で終了したときは、Claude は lockfile を main の側の内容に戻して push する。PR の変更の分は、ワークフローが追加し直す
+- ワークフローは、ツールに `--no-narrow` を付け、`--accept-moved` を付けない。`--no-narrow` を外すと、`uses:` の40桁の SHA がタグに書き換わる。`--accept-moved` を付けると、記録したコミットが配布元から消えたときに、確認しないまま新しいコミットを受け入れてしまう
 
-## zizmor の指摘を直す
+## zizmor の指摘を修正する
 
-zizmor は、ワークフローの設定から、攻撃に使える書き方を見つける検査である。必須の検査 `escape-hatch` の「Check workflow security (zizmor)」の手順が、PR ごとに動かし、指摘が1件でもあれば失敗にする。
-`.github/` のワークフロー、共通の手順、`dependabot.yml` のどれかを変えたら、PR を出す前に次のコマンドを実行する。
+zizmor は、ワークフローの設定から、攻撃に使える書き方を検出する検査である。必須の検査 `escape-hatch` の「Check workflow security (zizmor)」の手順が、PR ごとに zizmor を実行し、指摘が1件でもあれば失敗にする。
+`.github/` のワークフロー、共通の手順、`dependabot.yml` のどれかを変更したら、PR を作成する前に次のコマンドを実行する。
 
 ```bash
 docker run --rm -v "$(pwd -W):/repo:ro" -w /repo ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 --offline --strict-collection .github
 ```
 
-- このコマンドは GitHub に問い合わせない。使うアクションに公表された脆弱性があるかなどの検査は、CI だけで動く。脆弱性が公表されると、ワークフローを変えていない PR も、アクションのバージョンを上げるまで失敗する
-- 指摘は、書き方を直して消す。直し方は、指摘に出る規則の名前で https://docs.zizmor.sh/audits/ を引いて読む
-- 書き方を直せないときだけ、指摘の行の終わりに `# zizmor: ignore[<規則の名前>] <攻撃に使えない理由>` を書いて外す。理由の無い外し方と、`.github/zizmor.yml` で規則をまるごと止める外し方はしない
-- バージョンを上げるときは、`guardrails.yaml` とこのコマンドのバージョンとダイジェストを一緒に変える
+- このコマンドは GitHub に問い合わせない。使うアクションに公表された脆弱性があるかなどの検査は、CI だけで実行される。脆弱性が公表されると、ワークフローを変更していない PR も、アクションのバージョンを上げるまで失敗する
+- 指摘は、書き方を修正して解消する。修正方法は、指摘に表示される規則の名前を https://docs.zizmor.sh/audits/ で検索して確認する
+- 書き方を修正できないときだけ、指摘の行の終わりに `# zizmor: ignore[<規則の名前>] <攻撃に使えない理由>` を書いて除外する。理由を書かない除外と、`.github/zizmor.yml` で規則をすべて無効にする除外はしない
+- バージョンを上げるときは、`guardrails.yaml` とこのコマンドのバージョンとダイジェストを一緒に変更する
 
 ## シェルのスクリプトのテスト
 
@@ -49,66 +49,66 @@ docker run --rm -v "$(pwd -W):/repo:ro" -w /repo ghcr.io/zizmorcore/zizmor:1.33.
 docker run --rm -v "$(pwd -W):/w:ro" alpine:3 sh -c 'apk add --no-cache bash jq coreutils >/dev/null 2>&1 && mkdir -p /t && cp -r /w/.github /t/ && chmod -R a-x /t/.github/scripts && bash /t/.github/scripts/tests/test-XXX.sh'
 ```
 
-- ホストの前提は bash と perl だけで、`jq` が無いことがある。`jq` の無いホストで直に実行すると、スクリプトがいつも失敗で終わり、失敗を期待するテストが誤った理由で通る。終了コードだけでなく、出力の中身も確かめる
-- `.github/scripts` のファイルには実行のビットが無い(`core.fileMode=false`)。テストからは `bash "$SCRIPT"` の形で起動する。直に起動すると、新しく clone した CI で `exit 126` になる
-- worktree をつなぐだけでは、CI のファイルの権限が再現しない。コンテナの中にコピーしてから `chmod -R a-x` する
-- `apk add` の `coreutils` は、`timeout` と `date` を、CI の Ubuntu と同じ GNU のものにするために入れる。alpine の `timeout` と `date` は busybox のもので、時間切れのときの終了コードと、読める日時の形が GNU のものと違う。
-  `coreutils` が無いと、`test-close-linked-issues.sh` の時間切れのテストや、`test-check-audit-scan-freshness.sh` の日時を読むテストのように、CI では通るテストがローカルでだけ失敗する
-- `set -o pipefail` を使うスクリプトとテストでは、`printf '%s' "$s" | grep -q` の形を使わず、`grep -q … <<<"$s"` か `grep -q … < <(コマンド)` と書く。`grep -q` は見つけるとすぐに終わるので、先に書く側が書き終わらずに失敗し、文字列があるのに「無い」と判定することがある(#1205)
+- ホストの前提は bash と perl だけで、`jq` が無いことがある。`jq` の無いホストで直接実行すると、スクリプトが常に失敗で終了し、失敗を期待するテストが誤った理由で成功する。終了コードだけでなく、出力の内容も確認する
+- `.github/scripts` のファイルには実行権限のビットが無い(`core.fileMode=false`)。テストからは `bash "$SCRIPT"` の形で起動する。直接起動すると、新しく clone した CI で `exit 126` になる
+- worktree をマウントするだけでは、CI のファイルの権限が再現されない。コンテナの中にコピーしてから `chmod -R a-x` する
+- `apk add` の `coreutils` は、`timeout` と `date` を、CI の Ubuntu と同じ GNU のものにするためにインストールする。alpine の `timeout` と `date` は busybox のもので、タイムアウトしたときの終了コードと、読み取れる日時の形式が GNU のものと異なる。
+  `coreutils` が無いと、`test-close-linked-issues.sh` のタイムアウトのテストや、`test-check-audit-scan-freshness.sh` の日時を読むテストのように、CI では成功するテストがローカルでだけ失敗する
+- `set -o pipefail` を使うスクリプトとテストでは、`printf '%s' "$s" | grep -q` の形を使わず、`grep -q … <<<"$s"` か `grep -q … < <(コマンド)` と書く。`grep -q` は一致する文字列を検出するとすぐに終了するので、出力する側が途中で失敗し、文字列があるのに「無い」と判定することがある(#1205)
 
-PR を出す前には、GitHub Actions がジョブに入れる環境変数を入れた次の形でも、同じテストを実行する。
-CI のジョブには、リポジトリの名前を入れる `GITHUB_REPOSITORY` や、ジョブの Summary のファイルの場所を入れる `GITHUB_STEP_SUMMARY` がいつも入っている。
-上の形のコンテナにはこれらの環境変数が無いので、環境変数を消し忘れたテストが、ローカルでは通り、CI でだけ失敗する。
+PR を作成する前には、GitHub Actions がジョブに設定する環境変数を加えた次の形でも、同じテストを実行する。
+CI のジョブには、リポジトリの名前を表す `GITHUB_REPOSITORY` や、ジョブの Summary のファイルの場所を表す `GITHUB_STEP_SUMMARY` が常に設定されている。
+上の形のコンテナにはこれらの環境変数が無いので、環境変数の削除が漏れたテストが、ローカルでは成功し、CI でだけ失敗する。
 
 ```bash
 docker run --rm -v "$(pwd -W):/w:ro" -e CI=true -e GITHUB_ACTIONS=true -e GITHUB_EVENT_NAME=pull_request -e GITHUB_REPOSITORY=DogisRiki/KeirekiPro -e GITHUB_REPOSITORY_OWNER=DogisRiki -e GITHUB_SERVER_URL=https://github.com -e GITHUB_RUN_ID=1 -e GITHUB_RUN_ATTEMPT=1 -e GITHUB_SHA=0123456789abcdef0123456789abcdef01234567 -e GITHUB_STEP_SUMMARY=/gha/step_summary -e GITHUB_OUTPUT=/gha/output -e GITHUB_ENV=/gha/env -e GITHUB_PATH=/gha/path -e RUNNER_TEMP=/gha/tmp alpine:3 sh -c 'apk add --no-cache bash jq git coreutils >/dev/null 2>&1 && mkdir -p /t /gha/tmp && touch /gha/step_summary /gha/output /gha/env /gha/path && cp -r /w/.github /t/ && chmod -R a-x /t/.github/scripts && bash /t/.github/scripts/tests/test-XXX.sh'
 ```
 
-- 入れる環境変数は、`.github/scripts/` のスクリプトが読むものにそろえてある。スクリプトが GitHub Actions の別の環境変数を読むようになったら、このコマンドにも足す
-- CI のランナーでは、ファイルの場所を入れる環境変数が指すファイルが、ジョブの始めからある。このコマンドも、`touch` で先にファイルを作り、CI と同じ状態にしてからテストを実行する
-- `apk add` の `git` は、テストの中で git のリポジトリを作るテスト(`test-check-go-release-age.sh` など)のために入れる。`git` が無いと、そのテストは環境変数と関係のない理由で失敗し、環境変数で失敗するかを確かめられない
-- この形だけで失敗するテストは、テストの始めで `unset` を使い、そのテストが確かめない環境変数を消す
+- 設定する環境変数は、`.github/scripts/` のスクリプトが読むものにそろえてある。スクリプトが GitHub Actions の別の環境変数を読むようになったら、このコマンドにも追加する
+- CI のランナーでは、ファイルの場所を表す環境変数が指すファイルが、ジョブの開始時から存在する。このコマンドも、`touch` で先にファイルを作り、CI と同じ状態にしてからテストを実行する
+- `apk add` の `git` は、テストの中で git のリポジトリを作るテスト(`test-check-go-release-age.sh` など)のためにインストールする。`git` が無いと、そのテストは環境変数と関係のない理由で失敗し、環境変数で失敗するかを確認できない
+- この形だけで失敗するテストは、テストの最初で `unset` を使い、そのテストが確認しない環境変数を削除する
 
-shellcheck は、CI と同じく、すべての `.sh` を一度に渡す。変えたファイルだけを渡すと、`. "$LIB"` で読み込む先のファイルをたどらず、CI だけが警告を出す。CI は info と style の警告も失敗にする。
+shellcheck は、CI と同じく、すべての `.sh` を一度に渡す。変更したファイルだけを渡すと、`. "$LIB"` で読み込む先のファイルが検査されず、CI だけが警告を出力する。CI は info と style の警告も失敗にする。
 
 ```bash
 git ls-files -z '*.sh' | xargs -0 docker run --rm -v "$(pwd -W):/mnt" koalaman/shellcheck:v0.11.0
 ```
 
-- まだリポジトリに無いファイルを検査するときは、worktree に `-v` で重ねない。Docker は重ねる先を作るため、worktree に0バイトのファイルが残る。
-  `git archive HEAD | tar -x -C <scratchpad の一時フォルダ>` でコピーした先に置いて実行するか、ファイルを引数で直に渡す
+- まだリポジトリに無いファイルを検査するときは、worktree に `-v` で重ねてマウントしない。Docker はマウント先を作るため、worktree に0バイトのファイルが残る。
+  `git archive HEAD | tar -x -C <scratchpad の一時フォルダ>` でコピーした先に置いて実行するか、ファイルを引数で直接渡す
 - バックスラッシュを含むテストの JSON は、Write でファイルに書いて標準入力に渡す。Bash のコマンドの文字列では `\\` が `\` になる
 
-## CI で動くスクリプトをローカルで確かめる
+## CI で実行されるスクリプトをローカルで確認する
 
-CI のワークフローが呼ぶスクリプトを作るか直すときは、PR を出す前に、次の2つをローカルで確かめる。`.github/scripts/` の下のスクリプトも、`.claude/scripts/ci-tool-signature/` のように `.claude/scripts/` の下にあって CI が呼ぶスクリプトも、対象にする。
-ローカルの PC と CI のランナーとでは、CPU とファイルの権限の扱いが違うので、ローカルで通ったスクリプトが CI だけで失敗することがある。
+CI のワークフローが呼ぶスクリプトを作るか修正するときは、PR を作成する前に、次の2つをローカルで確認する。`.github/scripts/` の下のスクリプトも、`.claude/scripts/ci-tool-signature/` のように `.claude/scripts/` の下にあって CI が呼ぶスクリプトも、対象にする。
+ローカルの PC と CI のランナーとでは、CPU とファイルの権限の扱いが異なるので、ローカルで成功したスクリプトが CI だけで失敗することがある。
 
 ### ランナーの CPU
 
-- スクリプトを呼ぶジョブの `runs-on` を読む。`ubuntu-24.04-arm` のように名前が `-arm` で終わるランナーは arm64 の CPU で動き、`ubuntu-latest` は x86_64 の CPU で動く
-- ローカルの Docker の CPU は `docker info --format '{{.Architecture}}'` で読む。ランナーの CPU と違うときは、テストを実行する `docker run --rm` のあとに `--platform linux/arm64` か `--platform linux/amd64` を足す。
-  Docker Desktop は違う CPU のコンテナを真似て動かすので遅くなるが、`uname -m` で配布物を選ぶ処理は、この形でしかランナーと同じ側を試せない
+- スクリプトを呼ぶジョブの `runs-on` を読む。`ubuntu-24.04-arm` のように名前が `-arm` で終わるランナーは arm64 の CPU で動作し、`ubuntu-latest` は x86_64 の CPU で動作する
+- ローカルの Docker の CPU は `docker info --format '{{.Architecture}}'` で読む。ランナーの CPU と異なるときは、テストを実行する `docker run --rm` のあとに `--platform linux/arm64` か `--platform linux/amd64` を追加する。
+  Docker Desktop は異なる CPU のコンテナをエミュレーションで実行するので遅くなるが、`uname -m` で配布物を選ぶ処理は、この形でしかランナーと同じ条件を確認できない
 
 ### Linux のファイルの権限
 
-- Docker Desktop は、Windows と Mac のフォルダをコンテナにつなぐとき、ファイルの権限をコンテナに見せない。Linux のランナーの Docker は見せる。
-  そのため、`mktemp -d` で作ったフォルダを `docker run -v` でコンテナに見せるスクリプトは、ローカルで通っても、ランナーでは失敗することがある。`mktemp -d` のフォルダは作ったユーザーしか開けず、別のユーザーで動くコンテナ(cosign など)が読めないためである
-- このようなスクリプトは、docker の CLI の入ったコンテナの中で実行する。Docker のソケットと、Docker の動く Linux の中のフォルダ(下の `/var/lib/kp-check`)を同じパスで渡し、`TMPDIR` をそのフォルダにする。
-  スクリプトが作るフォルダは Linux の中にでき、スクリプトが動かすコンテナにも Linux の権限のまま見える。Claude の Bash はパスの書き換えを止めてあるので、`/var/lib/kp-check` は Docker の動く Linux の中のパスとして渡る
-- フォルダを `/tmp` と `/var/tmp` の下に置かない。Docker Desktop の Linux では、この2つの下のファイルを実行できないので、ダウンロードした配布物を `TMPDIR` に置いて動かすスクリプトが、ローカルでだけ失敗するためである
+- Docker Desktop は、Windows と Mac のフォルダをコンテナにマウントするとき、ファイルの権限をコンテナに反映しない。Linux のランナーの Docker は反映する。
+  そのため、`mktemp -d` で作ったフォルダを `docker run -v` でコンテナにマウントするスクリプトは、ローカルで成功しても、ランナーでは失敗することがある。`mktemp -d` のフォルダは作ったユーザーしか開けず、別のユーザーで動作するコンテナ(cosign など)が読めないためである
+- このようなスクリプトは、docker の CLI が入ったコンテナの中で実行する。Docker のソケットと、Docker の動作する Linux の中のフォルダ(下の `/var/lib/kp-check`)を同じパスで渡し、`TMPDIR` をそのフォルダにする。
+  スクリプトが作るフォルダは Linux の中に作成され、スクリプトが実行するコンテナにも Linux の権限のまま見える。Claude の Bash はパスの書き換えをブロックしてあるので、`/var/lib/kp-check` は Docker の動作する Linux の中のパスとして渡る
+- フォルダを `/tmp` と `/var/tmp` の下に置かない。Docker Desktop の Linux では、この2つの下のファイルを実行できないので、ダウンロードした配布物を `TMPDIR` に置いて実行するスクリプトが、ローカルでだけ失敗するためである
 
 ```bash
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /var/lib/kp-check:/var/lib/kp-check -e TMPDIR=/var/lib/kp-check -v "$(pwd -W):/w:ro" docker:cli sh -c 'apk add --no-cache bash >/dev/null 2>&1 && bash /w/<スクリプトのパス> <引数>'
 ```
 
-- スクリプトが使うツール(`curl` `jq` `perl` など)は、`apk add` に足す
-- 権限を広げる処理を足したときは、その処理を外すと失敗し、戻すと通ることを、この形で確かめる
-- Docker のソケットを渡すコマンドは、自動の許可の判定に止められることがある。止められたら、別の形に変えて通さず、何を確かめるためのコマンドかを添えて所有者に許可を求める
+- スクリプトが使うツール(`curl` `jq` `perl` など)は、`apk add` に追加する
+- 権限を広げる処理を追加したときは、その処理を外すと失敗し、元に戻すと成功することを、この形で確認する
+- Docker のソケットを渡すコマンドは、自動の許可の判定にブロックされることがある。ブロックされたら、別の形に変更して通さず、何を確認するためのコマンドかを添えて所有者に許可を求める
 
-## 期待一覧を変えるとき
+## 期待一覧を変更するとき
 
-- `.github/audit/required-checks.json` か ruleset の本数を変える PR では、期待一覧を読む3本のテスト
+- `.github/audit/required-checks.json` か ruleset の本数を変更する PR では、期待一覧を読む3本のテスト
   (`test-check-audit-skipped-required.sh` `test-check-audit-dependabot-stuck.sh` `test-check-canary-results.sh`)を PR の前に実行する
-- 監査が判定不能になったときの「Re-run」は、失敗したときと同じコミットで動く。原因がコードにあるときは効かない。
-  そのときは、`check-audit-skipped-required.sh` をローカルで `GITHUB_RUN_ID=<失敗した実行>` として実行して(読むだけ)調べられなかった区間を確かめ、新しく workflow_dispatch で実行する
+- 監査が判定不能になったときの「Re-run」は、失敗したときと同じコミットで実行される。原因がコードにあるときは、再実行しても解消しない。
+  そのときは、`check-audit-skipped-required.sh` をローカルで `GITHUB_RUN_ID=<失敗した実行>` として実行し(読み取りだけを行う)、監査が確認できなかった区間を確認してから、新しく workflow_dispatch で実行する
