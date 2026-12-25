@@ -226,7 +226,7 @@ write_body() {
         printf '\n## 対象\n\n'
         sed 's/^/- /' "$W/urls"
         if [ "$KIND" != codeql ]; then
-            printf '\n## 変えたファイル\n\n'
+            printf '\n## 変更したファイル\n\n'
             file_rows
         fi
     } >"$W/body" || fail "PR の本文を書けません"

@@ -110,29 +110,29 @@ Chat summary only (files updated directly).
 
 ### Bootstrap:
 ```
-steering のファイルを作りました。
+steering のファイルを作成しました。
 
-## 作ったファイル
+## 作成したファイル
 - product.md: <このアプリが何をするかの短い説明>
 - tech.md: <主に使っている言語とライブラリ>
 - structure.md: <フォルダの分け方>
 
-中身を読んで、プロジェクトの知識として正しいかを確かめてください。違うところがあれば、このセッションに書いてください。
+内容が、プロジェクトの知識として正しいかをご確認ください。誤った記述があれば、このセッションにご返信ください。
 ```
 
 ### Sync:
 ```
-steering のファイルを直しました。
+steering のファイルを修正しました。
 
-## 直したこと
-- tech.md: React のバージョンを 18 から 19 に直した
-- structure.md: API の置き場所の決まりを足した
+## 修正内容
+- tech.md: React のバージョンを 18 から 19 に変更した
+- structure.md: API のファイルの置き場所のルールを追加した
 
 ## steering とコードの食い違い
 - 一部のライブラリが、steering に書いた import の書き方に従っていない
 
 ## 提案
-- API の書き方の決まりを api-standards.md として足すことを勧める
+- API の書き方のルールを、api-standards.md として追加することを推奨する
 ```
 
 ## Examples

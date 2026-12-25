@@ -1,6 +1,6 @@
 # zizmor(ワークフローの設定から、攻撃に使える書き方を見つける検査)の設定。
 # 検査は guardrails.yaml の escape-hatch が行う。指摘を外すときの決まりは
-# .github/CLAUDE.md の「zizmor の指摘を直す」にある。
+# .github/CLAUDE.md の「zizmor の指摘を修正する」にある。
 rules:
   dependabot-cooldown:
     config:

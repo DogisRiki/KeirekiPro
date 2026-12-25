@@ -96,23 +96,23 @@ From `rules/steering-principles.md` (in this skill's directory):
 Chat summary with file location (file created directly).
 
 ```
-steering のファイルを1つ足しました。
+steering のファイルを1つ追加しました。
 
-## 作ったファイル
+## 作成したファイル
 - .kiro/steering/api-standards.md
 
-## 作るときに使ったもの
+## 作成に使用した資料
 - ひな形: api-standards.md
-- 調べたコード: src/api/ の下のファイル
-- コードから取り出した決まり: REST の API の書き方と、エラーの返し方
+- 確認したコード: src/api/ の下のファイル
+- コードから抽出したルール: REST の API の書き方と、エラーの返し方
 
-## ファイルに書いたこと
+## ファイルの内容
 - API の URL の名前の付け方
 - リクエストとレスポンスの形
 - エラーの扱い方
-- ログインの確かめ方
+- ログインの確認方法
 
-中身を読んで、直したいところがあれば、このセッションに書いてください。
+内容をご確認のうえ、修正が必要な箇所があれば、このセッションにご返信ください。
 ```
 
 ## Examples

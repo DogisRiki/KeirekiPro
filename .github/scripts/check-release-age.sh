@@ -363,7 +363,7 @@ if [ "$DECISION" = "notify" ]; then
             echo ""
             echo "このPRの自動マージを予約していません。"
             echo ""
-            echo "してほしいこと: ${ask}"
+            echo "ご対応いただきたい事項: ${ask}"
             echo ""
             echo "理由: ${DETAIL}"
             echo ""

@@ -501,7 +501,7 @@ for n in "${NUMBERS[@]+"${NUMBERS[@]}"}"; do
             echo ""
             echo "PR の本文にこの Issue の番号は書かれていますが、\`Closes #${n}\` という書き方ではなかったため、自動では閉じていません。"
             echo ""
-            echo "**してほしいこと**"
+            echo "**ご対応いただきたい事項**"
             echo "- Claude Code に \`/audit Issue #${n} を閉じてよいか見て\` と送ってください。Claude が作業の残りを調べ、無ければ閉じます。"
             echo "- 続きの作業が残っていると分かっていれば、何もしなくて大丈夫です。"
         } >"$TMP/notice.md"
@@ -518,7 +518,7 @@ for n in "${NUMBERS[@]+"${NUMBERS[@]}"}"; do
             {
                 echo "PR #${PR} はマージされましたが、この Issue(#${n})を自動で閉じられませんでした。"
                 echo ""
-                echo "**してほしいこと**"
+                echo "**ご対応いただきたい事項**"
                 echo "- Claude Code に \`/audit Issue #${n} を閉じてよいか見て\` と送ってください。Claude が作業の残りを調べ、無ければ閉じます。"
             } >"$TMP/notice.md"
             # 同じ知らせが既にあれば notice_post は重ねない(2度目以降の実行でも 0 を返す)。
@@ -579,13 +579,13 @@ parent_failed() {
             echo ""
             echo "最後に閉じたのは #${child} です(PR #${PR} のマージによる)。"
             echo ""
-            echo "**してほしいこと**"
+            echo "**ご対応いただきたい事項**"
             echo "- Claude Code に \`/audit Issue #${parent} を閉じてよいか見て\` と送ってください。Claude が作業の残りを調べ、無ければ閉じます。"
         else
             echo "この Issue から分けた Issue のうち、#${child} が閉じました(PR #${PR} のマージによる)。"
             echo "分けた Issue がすべて閉じたかを自動で確かめられなかったため、この Issue を閉じていません。"
             echo ""
-            echo "**してほしいこと**"
+            echo "**ご対応いただきたい事項**"
             echo "- Claude Code に \`/audit Issue #${parent} を閉じてよいか見て\` と送ってください。Claude が作業の残りを調べ、無ければ閉じます。"
             echo "- まだ閉じていない Issue があると分かっていれば、何もしなくて大丈夫です。"
         fi

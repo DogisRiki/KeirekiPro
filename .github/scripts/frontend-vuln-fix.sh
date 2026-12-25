@@ -126,7 +126,7 @@ frontend_test() {
 # shellcheck disable=SC2016 # 本文の ` は Markdown の印であり、シェルの展開ではない
 pr_body() {
     printf '## 概要\nDependabot が PR を作らない frontend の間接依存 `%s` を、警告が消える `%s` 以上に上げる。\n' "$2" "$3"
-    printf 'この PR は、定期実行のワークフロー frontend-vuln-fix が自動で作った。\n\n## 変えたこと\n'
+    printf 'この PR は、定期実行のワークフロー frontend-vuln-fix が自動で作った。\n\n## 変更内容\n'
     git diff --name-only HEAD~1 | sed 's/^/- `/; s/$/`/'
     git diff --quiet HEAD~1 -- "$FRONTEND/pnpm-workspace.yaml" || printf -- '- `pnpm-workspace.yaml` を変えたので、マージの前に所有者の承認が要る\n'
     [ "$4" != exclude ] || printf -- '- 修正版が公開から72時間経っていないので `minimumReleaseAgeExclude` に足した(本番で動く部品の high か critical の警告)\n'

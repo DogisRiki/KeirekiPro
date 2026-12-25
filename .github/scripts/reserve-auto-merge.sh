@@ -346,7 +346,7 @@ if [ "$DISABLED_COUNT" -gt "$MAX_REARMS" ]; then
         echo
         echo "同じコミットのまま、予約が${DISABLED_COUNT}回外れたためです(${MAX_REARMS}回を超えると、付け直しを止めます)。このままでは、チェックが通ってもこの PR はマージされません。"
         echo
-        echo "してほしいこと:"
+        echo "ご対応いただきたい事項:"
         echo
         echo "- Claude Code に 「/audit PR #${PR} の自動マージの予約が外れ続ける」と送ってください。Claude が PR の状態を調べて直します。"
         echo
@@ -402,7 +402,7 @@ ERROR_SUMMARY=$(grep -v '^[[:space:]]*$' "$TMP/merge.err" | head -n 3 | cut -c 1
     printf '%s\n' "${ERROR_SUMMARY:-(エラーの文面を取得できませんでした)}"
     echo '```'
     echo
-    echo "してほしいこと:"
+    echo "ご対応いただきたい事項:"
     echo
     echo "- Claude Code に 「/audit PR #${PR} の自動マージの予約が失敗した」と送ってください。Claude が原因を調べ、予約に使う GitHub App の秘密鍵が切れていれば、取り替え方を案内します。"
 } >"$TMP/failed.md"

@@ -80,7 +80,7 @@ cat >"$WORK/main/b.md" <<'EOF'
 
 - 一覧を日付で並べる。(AIの提案を了承)
 
-## 決めた方式
+## 決定した方式
 
 - 所有者が指定した方式
 
@@ -89,11 +89,11 @@ cat >"$WORK/main/b.md" <<'EOF'
 - 節の書き方は次のとおり
 
 ```markdown
-## 決めた方式
+## 決定した方式
 - 例の項目。(AIの提案を了承)
 ```
 EOF
-printf '## 決めた方式\r\n\r\n- 指定した方式\r\n- 画面で並べる。(AIの提案を了承)\r\n\r\n## やらないこと\r\n' \
+printf '## 決定した方式\r\n\r\n- 指定した方式\r\n- 画面で並べる。(AIの提案を了承)\r\n\r\n## やらないこと\r\n' \
     >"$WORK/main/bad.md"
 mkdir -p "$WORK/main/sub dir"
 cp "$WORK/main/bad.md" "$WORK/main/sub dir/only-sub.md"
@@ -375,11 +375,11 @@ check "$T" 0 "$M" 'grep -rn "gh issue create" .claude'
 check "$T" 0 "$M" 'git status'
 check "$T" 0 "$WORK/nofile" 'gh pr create --title t --body b'
 
-echo "--- 本文の「決めた方式」"
+echo "--- 本文の「決定した方式」"
 L='--label kind/bug --label area/app'
-HIT='「決めた方式」の節に、「(AIの提案を了承)」の付く項目があります'
-T='決めた方式に「(AIの提案を了承)」の付く項目がある本文のファイルの起票を止める'
-check "$T" 2 "$M" "gh issue create --title t --body-file bad.md $L" "$HIT" '- 画面で並べる。(AIの提案を了承)' '文字だけを消して'
+HIT='「決定した方式」の節に、「(AIの提案を了承)」の付く項目があります'
+T='決定した方式に「(AIの提案を了承)」の付く項目がある本文のファイルの起票を止める'
+check "$T" 2 "$M" "gh issue create --title t --body-file bad.md $L" "$HIT" '- 画面で並べる。(AIの提案を了承)' '文字だけを削除して'
 check "$T" 2 "$M" "gh issue create -t t -Fbad.md $L" "$HIT"
 check "$T" 2 "$M" "gh issue create -t t --body-file=./bad.md $L" "$HIT"
 check "$T" 2 "$M" "gh issue create -t t $L --body-file \"$WORK/main/bad.md\"" "$HIT"
@@ -392,8 +392,8 @@ check "$T" 2 "$M" "cd 'sub dir' && gh issue create -t t $L -F only-sub.md" "$HIT
 check "$T" 2 "$WORK/plain" "cd $WORK/main && cd 'sub dir' && gh issue create -R DogisRiki/KeirekiPro -t t $L -F only-sub.md" 'ラベルの一覧のファイルを読めません'
 check "$T" 2 "$M" "cd $WORK/plain && gh issue create -t t $L -F bad.md" '起票する本文を読めません'
 
-T='コマンドに書いた本文の決めた方式を調べて止める'
-BAD='## 決めた方式
+T='コマンドに書いた本文の決定した方式を調べて止める'
+BAD='## 決定した方式
 - 画面で並べる。(AIの提案を了承)'
 check "$T" 2 "$M" "gh issue create -t t $L --body '$BAD'" "$HIT"
 check "$T" 2 "$M" "gh issue create -t t $L --body='$BAD'" "$HIT"
@@ -420,19 +420,23 @@ $BAD
 EOF
 gh issue create -t t $L --body-file b.md" "$HIT"
 
+T='節の名前が前の「決めた方式」のままの本文も止める'
+check "$T" 2 "$M" "gh issue create -t t $L --body '## 決めた方式
+- 画面で並べる。(AIの提案を了承)'" "$HIT"
+
 T='全角の括弧の項目と、下の見出しの中の項目も止める'
 # 全角の開き括弧と閉じ括弧
 OPEN=$(printf '\357\274\210')
 CLOSE=$(printf '\357\274\211')
-check "$T" 2 "$M" "gh issue create -t t $L --body '## 決めた方式
+check "$T" 2 "$M" "gh issue create -t t $L --body '## 決定した方式
 - 並べる。${OPEN}AIの提案を了承${CLOSE}'" "$HIT"
-check "$T" 2 "$M" "gh issue create -t t $L --body '## 決めた方式
+check "$T" 2 "$M" "gh issue create -t t $L --body '## 決定した方式
 ### 画面
 - 並べる。(AIの提案を了承)'" "$HIT"
 
 T='同じコマンドで本文を書き直したときは、書き直した中身で決める'
 check "$T" 0 "$M" "cat >bad.md <<'EOF'
-## 決めた方式
+## 決定した方式
 - 指定した方式
 EOF
 gh issue create -t t $L --body-file bad.md"
@@ -441,14 +445,14 @@ $BAD
 EOF
 gh issue create -t t $L --body-file b.md"
 
-T='決めた方式のほかの節と、囲みの中の「(AIの提案を了承)」では止めない'
+T='決定した方式のほかの節と、囲みの中の「(AIの提案を了承)」では止めない'
 check "$T" 0 "$M" "gh issue create -t t $L --body-file b.md"
-check "$T" 0 "$M" "gh issue create -t t $L --body '## 決めた方式
+check "$T" 0 "$M" "gh issue create -t t $L --body '## 決定した方式
 - 指定した方式
 ## やらないこと
 - 並べない。(AIの提案を了承)'"
 
-T='--parent を付けた起票は、元の Issue から写した決めた方式で止めない'
+T='--parent を付けた起票は、元の Issue から写した決定した方式で止めない'
 check "$T" 0 "$M" "gh issue create -t t --body-file bad.md --parent 12 $L"
 check "$T" 0 "$M" "gh issue create -t t --body-file bad.md --parent=12 $L"
 check "$T" 2 "$M" "gh issue create -t t --body-file bad.md --parent 12" '種類のラベルが付いていません'
@@ -494,9 +498,9 @@ check "$T" 0 "$M" "gh issue create -t t $L --body '\`/start\` を直す。(AIの
 check "$T" 2 "$M" "gh issue create -t t $L --body \"\`cat bad.md\`\"" "$HIT"
 
 T='改行を \n と書いた本文と、書き方の違う同じファイルも調べる'
-check "$T" 2 "$M" "gh issue create -t t $L --body \$'## 決めた方式\\n- 並べる。(AIの提案を了承)'" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L --body \$'## 決定した方式\\n- 並べる。(AIの提案を了承)'" "$HIT"
 check "$T" 0 "$M" "cat >bad.md <<'EOF'
-## 決めた方式
+## 決定した方式
 - 指定した方式
 EOF
 gh issue create -t t $L --body-file ./bad.md"
@@ -512,7 +516,7 @@ check "$T" 2 "$M" "\$url = & \"C:\\Program Files\\GitHub CLI\\gh.exe\" issue cre
   --body-file .\\bad.md" "$HIT"
 check "$T" 2 "$M" "if (\$true) { gh issue create -t t $L --body-file bad.md }" "$HIT"
 check "$T" 2 "$M" "pwsh -NoProfile -Command \"gh issue create -t t $L --body-file bad.md\"" "$HIT"
-check "$T" 2 "$M" "gh issue create -t t $L --body \"## 決めた方式\`r\`n- 並べる。(AIの提案を了承)\"" "$HIT"
+check "$T" 2 "$M" "gh issue create -t t $L --body \"## 決定した方式\`r\`n- 並べる。(AIの提案を了承)\"" "$HIT"
 check "$T" 2 "$M" "gh issue create -t t $L --body @'
 $BAD
 '@" "$HIT"

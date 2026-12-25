@@ -502,8 +502,8 @@ sub cmd_check {
 sub file_bug {
     my ($known, $spot, @rows) = @_;
     return $known->{ $spot->{id} } if $known->{ $spot->{id} };
-    my $body = body_file(BUG_MARK . $TEXT_JSON->encode({ id => $spot->{id} }) . " -->\n## きっかけ\n\n"
-        . substr(iso(now()), 0, 10) . " に、週1回のテスト足しの作業中に AI が見つけた\n\n## 調べた事実\n\n"
+    my $body = body_file(BUG_MARK . $TEXT_JSON->encode({ id => $spot->{id} }) . " -->\n## 背景\n\n"
+        . substr(iso(now()), 0, 10) . " に、週1回のテスト足しの作業中に AI が見つけた\n\n## 調査結果\n\n"
         . join('', map { '- ' . plain($_->{reason}) . "。根拠: `frontend/$spot->{file}` L$spot->{line}(コミット " . git_line('rev-parse', '--short', 'HEAD') . ")\n" } @rows));
     # GitHub は、256字を超える題名を拒む
     return created('issue', '--title', substr(plain($rows[0]{title}), 0, 200), '--body-file', $body->filename, '--label', 'kind/bug', '--label', 'area/app');
@@ -596,8 +596,8 @@ sub review {
     my $plan = $failed * 3 > $all ? '減らして ' . $limit / 2 . ' か所にする。テストを書けなかった箇所が、扱った箇所の3分の1を超えたためである'
         : $done >= $weeks * $limit * 0.8 ? '増やして ' . $limit * 1.5 . " か所にする。毎週、上限の $limit か所のほとんどを扱い終えたためである"
         : "変えずに $limit か所のままにする。上限の数まで扱い終えた週が少なく、増やしても扱う箇所が増えないためである";
-    my $body = body_file('@' . owner() . "\n\n## きっかけ\n\n週1回のテスト足しが動き始めてから" . REVIEW_WEEKS . "週間たったので、ワークフローが数をまとめた\n\n"
-        . "## 調べた事実\n\n1回に扱う箇所の上限は、今は $limit か所である。\n\n| 週の始め | " . join(' | ', map { $_->[1] } @OUTCOMES) . " | 残りの候補 | PR |\n"
+    my $body = body_file('@' . owner() . "\n\n## 背景\n\n週1回のテスト足しが動き始めてから" . REVIEW_WEEKS . "週間たったので、ワークフローが数をまとめた\n\n"
+        . "## 調査結果\n\n1回に扱う箇所の上限は、今は $limit か所である。\n\n| 週の始め | " . join(' | ', map { $_->[1] } @OUTCOMES) . " | 残りの候補 | PR |\n"
         . '|---' x (@OUTCOMES + 3) . "|\n$table\n## 案\n\n上限を、$plan。\n\n変えるかは所有者が決める。変えるときは、Claude に、この Issue の番号と、変えたあとの数を伝える。\n");
     my $n = created('issue', '--title', '週1回のテスト足しで1回に扱う箇所の上限を見直す', '--body-file', $body->filename, '--label', 'kind/enhancement', '--label', 'area/dev-platform');
     write_record($issue, { %{ $records[-1] }, review_issue => $n });
