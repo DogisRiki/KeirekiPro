@@ -421,6 +421,51 @@ SPLIT='## 判断: 分ける
 after_request "$SPLIT"
 expect "同じ了承の依頼があれば止める" 2 "$SPLIT"
 
+echo "--- 全角の疑問符、コロン、感嘆符"
+# 全角の記号をそのまま書くと、編集のツールが半角に変えることがあるので、UTF-8 のバイト列で書く
+WIDE_QUESTION=$'\xef\xbc\x9f'
+WIDE_COLON=$'\xef\xbc\x9a'
+WIDE_BANG=$'\xef\xbc\x81'
+PLAIN='design を修正したあとに、レビュー担当の AI によるレビューを再度実行して、結果を PR の本文に書いてもよいですか'
+for mark in '?' "$WIDE_QUESTION"; do
+    after_request "品質チェックが完了しました。
+
+$PLAIN$mark"
+    expect "見出しの無い、「$mark」で終わる同じ質問があれば止める" 2 "集計が完了しました。
+
+$PLAIN$mark"
+    expect "「$mark」で終わる別の質問は通す" 0 "集計が完了しました。
+
+古いブランチの一覧を作り、マージ済みのものを来週の月曜日にまとめて削除しても問題ありませんか$mark"
+    expect "「$mark」で終わる質問が何についての質問かを1行で書いたものは通す" 0 '集計が完了しました。
+
+design の修正後のレビューについてのご回答を、上の返事でお待ちしています。'
+done
+after_request "$PLAIN$WIDE_QUESTION"
+expect "前の質問が全角の疑問符、同じ質問が半角の疑問符で終わっていても止める" 2 "$PLAIN?"
+
+after_request 'PR #12 を承認してください。'
+expect "見出しの全角のコロンのあとに同じ依頼があれば止める" 2 "**お願い**${WIDE_COLON}PR #12 を承認してください。"
+expect "全角の感嘆符を挟んだ同じ依頼があれば止める" 2 "完了${WIDE_BANG}${WIDE_BANG}${WIDE_BANG}${WIDE_BANG}PR #12 を承認してください。"
+after_request
+expect "全角の疑問符で終わる文を添えても、同じ依頼は止める" 2 "$AGAIN
+
+ほかに気になる箇所はありますか$WIDE_QUESTION"
+after_request 'PR #12 を承認してください。'
+expect "全角のコロンの見出しと全角の疑問符の文が両方あっても、同じ依頼は止める" 2 "**お願い**${WIDE_COLON}PR #12 を承認してください。
+
+ほかに気になる箇所はありますか$WIDE_QUESTION"
+
+SHORT="この PR をマージしてもよいですか$WIDE_QUESTION"
+after_request "$SHORT"
+expect "40字に満たない同じ質問も止める" 2 "$SHORT"
+expect "40字に満たない同じ質問の前に、別の文があっても止める" 2 "集計が完了しました。$SHORT"
+expect "40字に満たない別の質問は通す" 0 "この Issue を起票してもよいですか$WIDE_QUESTION"
+after_request "PR #12 をマージしてもよいですか$WIDE_QUESTION"
+expect "40字に満たない、番号だけが違う質問は通す" 0 "PR #13 をマージしてもよいですか$WIDE_QUESTION"
+after_request 'Issue 12 の質問へのご回答をお待ちしています。'
+expect "質問が何についての質問かを書いた短い1行は、続けて書いても通す" 0 'Issue 12 の質問へのご回答をお待ちしています。'
+
 echo "--- 記録を読めないとき"
 run_hook "$AGAIN" "$TMP_ROOT/none.jsonl"
 if [ "$CODE" = 0 ]; then ok "記録が無ければ通す"; else ng "記録が無ければ通す" "終了コード $CODE"; fi
