@@ -4,7 +4,7 @@
 #
 # 実行: bash .claude/hooks/tests/test-inject-writing-rules.sh
 # CLAUDE_PROJECT_DIR を一時のフォルダに向け、そこに決まりのファイルを置いてフックを動かし、
-# 標準出力と終了コードを確かめる。本物の決まりのファイルには触れない。
+# 標準出力と終了コードを確かめる。本物の決まりのファイルは、写しを読ませるだけで書き換えない。
 # 登録のテストは、このテストの場所から決めたリポジトリの最上位の .claude/settings.json を読む(書き換えない)。
 # 前提: bash・perl(JSON::PP)。ホストの Git Bash からも Linux からも流せる。
 # =====================================================================
@@ -17,13 +17,14 @@ TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 PROJECT="$TMP_ROOT/project"
 RULES="$PROJECT/.kiro/settings/rules/owner-writing.md"
-UNREADABLE='[writing] 書き方の決まりのファイル .kiro/settings/rules/owner-writing.md を読めない'
-HEADER='[writing] 所有者に送る文は、次の決まりで書き、送る前に自分で読み直す。例は .kiro/settings/rules/owner-writing.md にある。'
-REST='残りの決まりは owner-writing.md を開いて読む'
-NOTICE='[writing] この入力は、所有者の文ではなく、裏の作業の通知である。前の返事に書いた所有者への依頼と手順を、もう一度書かない。
-- 所有者がすることが変わっていないとき: 裏の作業で終わったことだけを、1行か2行で書く。
-- 所有者がすることが変わったとき: 変わったあとの依頼だけを書く。
-- 所有者に決めてもらう問いの答えを待っているとき: 問いを全文で書き直さず、返事の最後に、答えを待っている問いが何についての問いかを1行で書く。'
+UNREADABLE='[writing] 書き方のルールのファイル .kiro/settings/rules/owner-writing.md を読めない'
+HEADER='[writing] 所有者に送る文は、次のルールで書き、送る前に自分で読み直す。例は .kiro/settings/rules/owner-writing.md にある。'
+REST='残りのルールは owner-writing.md を開いて読む'
+NOTICE='[writing] この入力は、所有者の文ではなく、バックグラウンドの作業の通知である。前の返事に書いた所有者への依頼と手順を、再度書かない。
+- 所有者の作業が変わっていないとき: バックグラウンドで完了したことだけを、1行か2行で書く。
+- 所有者の作業が変わったとき: 変わったあとの依頼だけを書く。
+- 所有者への質問の回答を待っているとき: 質問を全文で書き直さず、返事の最後に、回答を待っている質問が何についての質問かを1行で書く。'
+REAL_RULES="$TOP/.kiro/settings/rules/owner-writing.md"
 
 pass=0
 fail=0
@@ -56,7 +57,7 @@ run_hook() { # [フックの入力。省けば所有者の入力]
 }
 
 write_one_rule() {
-    printf '## 決まり\n\n### 造語を使わない\n\nClaude は、造語を使わない。\n' >"$RULES"
+    printf '## ルール\n\n### 造語を使わない\n\nClaude は、造語を使わない。\n' >"$RULES"
 }
 
 # フックが、同じ依頼を書かない決まりだけを書いて0で終わることを確かめる
@@ -91,7 +92,7 @@ t_three_rules() {
 
 この見出しは決まりの節の外にあるので、書かない。
 
-## 決まり
+## ルール
 
 ### 文ごとに主語と目的語を書く
 
@@ -114,7 +115,7 @@ Claude は、造語を使わない。
 
 Claude は、手順を矢印でつながない
 
-## 決まりと例を足すとき
+## ルールと例を足すとき
 
 ### 手順の見出し
 
@@ -134,6 +135,22 @@ $OUT"
             die "決まりの名前と1文目のほかの文を書いた:
 $OUT" ;;
     esac
+}
+
+t_old_section_name() {
+    printf '## 決まり\n\n### 造語を使わない\n\nClaude は、造語を使わない。\n' >"$RULES"
+    expect_rules '{"prompt":"はい"}'
+}
+
+t_real_rules_fit() {
+    local want got
+    cp "$REAL_RULES" "$RULES"
+    run_hook
+    [ "$CODE" -eq 0 ] || die "終了コードが0でない: $CODE"
+    want=$(awk '/^## /{on=($0=="## ルール")} on && /^### /' "$REAL_RULES" | wc -l)
+    [ "$want" -gt 0 ] || die "本物の決まりのファイルに、「## ルール」の節の見出しが無い"
+    got=$(printf '%s\n' "$OUT" | grep -c '^- ')
+    [ "$got" -eq "$want" ] || die "見出しは $want 個あるのに、$got 個だけを書いた"
 }
 
 t_no_file() {
@@ -161,10 +178,10 @@ $OUT"
 
 t_over_limit() {
     {
-        printf '## 決まり\n\n'
+        printf '## ルール\n\n'
         local i
         for i in $(seq 1 200); do
-            printf '### 決まりの名前その%d\n\n' "$i"
+            printf '### ルールの名前その%d\n\n' "$i"
             printf 'Claude は、%d番目の決まりとして、とても長い文を、所有者に送る文の書き方の決まりの1文目として、何度も繰り返し書いて、九千字を超えるようにする。2文目は書かない。\n\n' "$i"
         done
     } >"$RULES"
@@ -238,9 +255,11 @@ t_registered() {
 
 echo "--- 決まりの要点を渡す"
 run_test "決まりが3つあるとき、3つの名前と1文目だけを書き、例の文を書かない" t_three_rules
+run_test "節の名前が前の「## 決まり」のままでも、決まりを書く" t_old_section_name
+run_test "本物の決まりのファイルの見出しを、9千字の中に1つも省かずに書く" t_real_rules_fit
 echo "--- 決まりのファイルを読めないとき"
 run_test "決まりのファイルが無いとき、読めないことの1行だけを書き、0で終わる" t_no_file
-run_test "## 決まり の節が無いとき、読めないことの1行だけを書き、0で終わる" t_no_section
+run_test "## ルール の節が無いとき、読めないことの1行だけを書き、0で終わる" t_no_section
 echo "--- 長さ"
 run_test "9千字を超えるとき、出力が1万字を超えず、最後に残りを開くよう促す1行がある" t_over_limit
 echo "--- 通知と所有者の入力"
