@@ -20,7 +20,7 @@ import type { Resume, SectionName } from "@/features/resume";
 import { BASIC_INFO_ENTRY_ID, RESUME_NOT_FOUND_MESSAGE, ResumeContainer, useResumeStore } from "@/features/resume";
 import type { ApiRequestInit } from "@/lib/apiClient";
 import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
-import { useUserAuthStore } from "@/stores";
+import { usePageNameStore, useUserAuthStore } from "@/stores";
 import { createApiResponse, createTestQueryClient, readRequests, resetStoresAndMocks } from "@/test";
 
 import { cloneResume, emptyTechStack } from "../../__tests__/resumeTestData";
@@ -169,6 +169,35 @@ describe("ResumeContainer", () => {
             expect(screen.getByRole("progressbar")).toBeInTheDocument();
             expect(screen.queryByText(/404/)).not.toBeInTheDocument();
             expect(screen.queryByRole("tab", { name: "基本" })).not.toBeInTheDocument();
+        });
+    });
+
+    describe("帯の下に出す名前", () => {
+        const pageName = () => usePageNameStore.getState().pageName;
+
+        it("入力中の名前を渡し、画面を離れると消すこと", async () => {
+            respondTo("GET", (url) => defaultResponse(url, "GET"));
+            const { router } = await renderLoaded();
+            expect(pageName()).toBe(fullResume().resumeName);
+
+            act(() => store().updateResume({ resumeName: "株式会社A 応募用" }));
+            expect(pageName()).toBe("株式会社A 応募用");
+
+            await act(() => router.navigate("/other"));
+            expect(pageName()).toBeNull();
+        });
+
+        it("前に開いた職務経歴書が残っていても、読み込み中と見つからないときは渡さないこと", async () => {
+            const request = deferredFailure();
+            respondTo("GET", () => request.promise);
+            act(() => store().setResume(fullResume()));
+
+            renderContainer();
+            expect(pageName()).toBeNull();
+
+            request.fail();
+            expect(await notFoundShown()).toBeInTheDocument();
+            expect(pageName()).toBeNull();
         });
     });
 

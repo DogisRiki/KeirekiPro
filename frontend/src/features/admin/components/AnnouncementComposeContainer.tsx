@@ -15,7 +15,7 @@ import {
 } from "@mui/material";
 import dayjs from "dayjs";
 import { useEffect, useRef, type ReactNode } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 
 import { Button, Checkbox, DateTimePicker, Loading, Select, TextField } from "@/components/ui";
 import { paths } from "@/config/paths";
@@ -68,7 +68,6 @@ const Section = ({ title, action, children }: { title: string; action?: ReactNod
  */
 export const AnnouncementComposeContainer = () => {
     const navigate = useNavigate();
-    const { key } = useLocation();
     const [searchParams, setSearchParams] = useSearchParams();
     const fromId = searchParams.get("from");
     const source = useAnnouncementDetail(fromId);
@@ -150,9 +149,7 @@ export const AnnouncementComposeContainer = () => {
             return;
         }
         preview.mutate(toAnnouncementInput(draft), {
-            // 確認の画面に、この画面を URL で直接開いたか(履歴にアプリの前の画面が無いか)を渡す
-            onSuccess: () =>
-                navigate(paths.admin.announcementConfirm, { state: { composeOpenedDirectly: key === "default" } }),
+            onSuccess: () => navigate(paths.admin.announcementConfirm),
         });
     };
 
