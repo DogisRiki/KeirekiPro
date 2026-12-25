@@ -847,7 +847,7 @@ fi
 check_eq "0" "$(printf '%s\n' "$curl_calls" | awk '!/ -sS / || !/ --max-time 20 /' | grep -c .)" "curl は全て -sS --max-time 20 で呼ぶ"
 check_eq "0" "$(printf '%s\n' "$curl_calls" | grep -cvE ' https://(eol|pypi|npm|hub)\.invalid/')" "curl の接続先は差し替えた取得元だけ"
 
-echo "--- 実行の全体(台帳へのコメントと終了コード) ---"
+echo "--- 実行の全体(台帳への書き込みと終了コード) ---"
 
 # スクリプトとライブラリを仮のリポジトリの .github/scripts に写し、別のディレクトリ
 # から実行する(スクリプトは自分の置き場所の2つ上をリポジトリのルートとして読む)。
@@ -861,15 +861,19 @@ cp "$SCRIPT" "$LIB" "$ROOT/.github/scripts/" || exit 1
 MAIN_SCRIPT="$ROOT/.github/scripts/collect-inventory.sh"
 LEDGER_TITLE="棚卸し台帳: 版とサポート期限"
 RUN_URL="https://github.example/owner/repo/actions/runs/12345"
-jq '{targets: [.targets[] | select(.name == "Node.js" or .name == "tflint")]}' "$WORK/targets.json" >"$WORK/main-targets.json"
+# 上の表の確かめでは、tflint は版を読めない場所だけを持つ。ここでは読める場所に差し替える
+printf 'FROM ghcr.io/terraform-linters/tflint:v0.63.0\n' >"$ROOT/wf/tflint"
+jq '{targets: [.targets[] | select(.name == "Node.js" or .name == "tflint")]}
+    | (.targets[] | select(.name == "tflint") | .declarations[0].files) = ["wf/tflint"]' \
+    "$WORK/targets.json" >"$WORK/main-targets.json"
 
 # 実行の全体で使う偽の gh。上の偽の gh と同じ応答のファイルを使い、次を足す。
 #   api のパスは、オプションとその値を飛ばした最初の引数。名前は / ? & = を _ にしたもの
 #     例 gh api --paginate "repos/o/r/issues?state=all&per_page=100"
 #        → gh_repos_o_r_issues_state_all_per_page_100
-#   issue create / issue comment / label create は成功し、--body-file の本文を
-#   $STUB_POSTED の下に create.txt / comment.txt として写す。issue create は
-#   作ったIssueのURL(番号 100)を出す。$STUB_FAIL_ON に create / comment / label を
+#   issue create / issue edit / issue comment / label create は成功し、--body-file の本文を
+#   $STUB_POSTED の下に create.txt / edit.txt / comment.txt として写す。issue create は
+#   作ったIssueのURL(番号 100)を出す。$STUB_FAIL_ON に create / edit / comment / label を
 #   入れると、その操作だけ失敗させる。
 cat >"$WORK/mainbin/gh" <<'STUB'
 #!/usr/bin/env bash
@@ -878,6 +882,7 @@ kind=""
 case "${1:-} ${2:-}" in
 "issue create") kind=create ;;
 "issue comment") kind=comment ;;
+"issue edit") kind=edit ;;
 "label create") kind=label ;;
 esac
 if [ -n "$kind" ]; then
@@ -934,6 +939,11 @@ chmod +x "$WORK/mainbin/gh"
 
 R_LEDGER_LIST="gh_repos_owner_repo_issues_state_all_per_page_100"
 
+# 2026-01-10T00:00:00Z
+MAIN_NOW=1768003200
+R_LEDGER="gh_repos_owner_repo_issues_7"
+R_COMMENTS="gh_repos_owner_repo_issues_7_comments_per_page_100"
+
 # 呼び出しの記録と写した本文を空にし、台帳のIssue(#7)がある状態にする。
 # 外部の取得元の応答は置かない(置かなければ 404)
 reset_main() {
@@ -942,6 +952,10 @@ reset_main() {
     unset STUB_FAIL_ON
     MAIN_UNSET=""
     resp "$R_LEDGER_LIST" 200 "[{\"number\": 3, \"title\": \"別のIssue\"}, {\"number\": 7, \"title\": \"${LEDGER_TITLE}\"}]"
+    resp "$R_LEDGER" 200 '{"number":7,"created_at":"2025-12-01T00:00:00Z","body":"初めの本文"}'
+    resp "$R_COMMENTS" 200 '[]'
+    resp gh_repos_owner_repo_issues_100 200 '{"number":100,"created_at":"2026-01-10T00:00:00Z","body":"初めの本文"}'
+    resp gh_repos_owner_repo_issues_100_comments_per_page_100 200 '[]'
     resp gh_repos_owner_repo_issues_7_assignees 200 '{"number":7,"assignees":[{"login":"owner"}]}'
     resp gh_repos_owner_repo_issues_100_assignees 200 '{"number":100,"assignees":[{"login":"owner"}]}'
 }
@@ -961,7 +975,7 @@ run_main() {
     local v
     local -a envs=()
     for v in "GH_TOKEN=${GH_TOKEN}" "GITHUB_REPOSITORY=owner/repo" "GITHUB_REPOSITORY_OWNER=owner" \
-        "GITHUB_SERVER_URL=https://github.example" "GITHUB_RUN_ID=12345"; do
+        "GITHUB_SERVER_URL=https://github.example" "GITHUB_RUN_ID=12345" "NOW_EPOCH=${MAIN_NOW}"; do
         [ "${v%%=*}" = "$MAIN_UNSET" ] || envs+=("$v")
     done
     (cd "$WORK" && env -u GH_TOKEN -u GITHUB_REPOSITORY -u GITHUB_REPOSITORY_OWNER \
@@ -991,94 +1005,225 @@ line_before() {
 # 台帳の操作と読み取り以外の gh の呼び出しの回数
 other_gh_calls() {
     grep '^gh ' "$WORK/calls.log" |
-        grep -cvE '^gh (api (repos/[^ ]+/releases/latest|--paginate repos/owner/repo/issues\?[^ ]+|-X POST repos/owner/repo/issues/[0-9]+/assignees -f assignees\[\]=owner)|issue create --repo owner/repo |issue comment [0-9]+ --repo owner/repo )'
+        grep -cvE '^gh (api (repos/[^ ]+/releases/latest|--paginate repos/owner/repo/issues\?[^ ]+|--paginate repos/owner/repo/issues/[0-9]+/comments\?per_page=100$|repos/owner/repo/issues/[0-9]+$|-X POST repos/owner/repo/issues/[0-9]+/assignees -f assignees\[\]=owner)|issue create --repo owner/repo |issue (comment|edit) [0-9]+ --repo owner/repo )'
+}
+
+BODY="$WORK/posted/edit.txt"
+COMMENT="$WORK/posted/comment.txt"
+# 使い方: check_quiet <場合の説明>
+check_quiet() {
+    check_rc 0 "$MAIN_EXIT" "$1: 終了コード 0"
+    check_eq "1" "$(gh_calls '^gh issue edit 7 ')" "$1: 台帳の本文を書き換える"
+    check_eq "0" "$(gh_calls '^gh issue comment |/assignees ')" "$1: 所有者に知らせない"
+    check_has "することはありません。" "$(cat "$BODY" 2>/dev/null)" "$1: 本文に、することが無いと書く"
+}
+# 使い方: check_notice <場合の説明> <することの行...>
+# コメントの箇条書きが、渡した行と順番も数も同じであることを確かめる
+check_notice() {
+    local label="$1"
+    shift
+    check_rc 0 "$MAIN_EXIT" "$label: 終了コード 0"
+    check_eq "1" "$(gh_calls '^gh issue comment 7 ')" "$label: 台帳に1回コメントする"
+    check_eq "$(printf -- '- %s\n' "$@")" "$(grep '^- ' "$COMMENT" 2>/dev/null)" "$label: することの行"
+}
+ledger_body() {
+    resp "$R_LEDGER" 200 "$(jq -n --arg b "$1" '{number: 7, created_at: "2025-12-01T00:00:00Z", body: $b}')"
 }
 
 reset_main
 ok_externals
 run_main "$WORK/main-targets.json"
-check_rc 0 "$MAIN_EXIT" "台帳にコメントを書けたら終了コード 0(要件2-8)"
-check_eq "1" "$(gh_calls '^gh issue comment 7 ')" "既存の台帳のIssue(#7)に1回コメントする(要件2-2)"
+check_quiet "することが無い回"
 check_eq "0" "$(gh_calls '^gh (issue create|label create)')" "台帳があるときは作らない"
-check_eq "1" "$(gh_calls '^gh api -X POST repos/owner/repo/issues/7/assignees ')" "所有者を台帳の担当者に割り当てる(要件2-3)"
-COMMENT="$WORK/posted/comment.txt"
-first=$(sed -n 1p "$COMMENT" 2>/dev/null)
-case "$first" in
-"@owner "*) pass "コメントの先頭行で所有者にメンションする(要件2-3)" ;;
-*) fail "コメントの先頭行で所有者にメンションする(要件2-3) 実際: ${first}" ;;
-esac
-case "$first" in
-"@owner |"* | "@owner " | "") fail "コメントの先頭行は表ではなく1行の説明にする(実際: ${first})" ;;
-*) pass "コメントの先頭行は表ではなく1行の説明にする" ;;
-esac
-check_eq "" "$(sed -n 2p "$COMMENT" 2>/dev/null)" "説明の次は空行"
-check_eq "$(inv_table_header)" "$(sed -n 3,4p "$COMMENT" 2>/dev/null)" "空行の次から表を置く(要件2-1)"
+check_eq "0" "$(grep -c '@' "$BODY" 2>/dev/null)" "本文にメンションを書かない(本文の書き換えで知らせない)"
+check_has "人が編集しない" "$(sed -n 1p "$BODY" 2>/dev/null)" "本文の先頭に、人が編集しないことを書く"
+check_has "## 2026-01-10 の判定" "$(cat "$BODY" 2>/dev/null)" "本文に、判定した日を書く"
+head_at=$(line_of "$(inv_table_header | head -n 1)" "$BODY")
+check_eq "$(inv_table_header)" "$(sed -n "${head_at},$((head_at + 1))p" "$BODY" 2>/dev/null)" "本文に表の見出しを置く"
+check_eq "" "$(line_before "$head_at" "$BODY")" "表の前は空行"
 check_eq "| Node.js | ${NODE_ROW_USED} | 26.10.0 | 24: 2028-04-30<br>22: 2027-04-30 | 24: いいえ<br>22: いいえ | 26(LTS ではない) |" \
-    "$(sed -n 5p "$COMMENT" 2>/dev/null)" "表の行は設定ファイルの対象の順"
-check_eq "4" "$(grep -c '^|' "$COMMENT" 2>/dev/null)" "表は見出しの2行と対象ごとの1行"
-check_eq "0" "$(grep -c '^取得できなかった欄の理由:' "$COMMENT" 2>/dev/null)" "全て取得できたときは理由の見出しを出さない"
-check_has "$RUN_URL" "$(cat "$COMMENT" 2>/dev/null)" "コメントに実行へのリンクを載せる"
-table_end=$(grep -n '^|' "$COMMENT" 2>/dev/null | tail -n 1 | cut -d: -f1)
-link_at=$(line_of "$RUN_URL" "$COMMENT")
-if [ "${table_end:-0}" -gt 0 ] && [ "$link_at" -eq "$((table_end + 2))" ]; then
-    pass "表の下に1行だけ空けて、実行へのリンクを置く"
-else
-    fail "表の下に1行だけ空けて、実行へのリンクを置く(表の終わり ${table_end:-なし} / リンク ${link_at})"
-fi
-check_eq "" "$(line_before "$link_at" "$COMMENT")" "表と実行へのリンクの間に空行を置く"
+    "$(sed -n "$((head_at + 2))p" "$BODY" 2>/dev/null)" "表の行は設定ファイルの対象の順"
+check_eq "4" "$(grep -c '^|' "$BODY" 2>/dev/null)" "表は見出しの2行と対象ごとの1行"
+check_eq "0" "$(grep -c '^取得できなかった欄の理由:' "$BODY" 2>/dev/null)" "全て取得できたときは理由の見出しを出さない"
+link_at=$(line_of "$RUN_URL" "$BODY")
+check_eq "$((head_at + 5))" "$link_at" "表の下に1行だけ空けて、実行へのリンクを置く"
+check_eq "" "$(line_before "$link_at" "$BODY")" "表と実行へのリンクの間に空行を置く"
+check_eq "<!-- 取得できなかった欄: [] -->" "$(tail -n 1 "$BODY" 2>/dev/null)" "全て取得できたときは、取得できなかった欄を空で残す"
 check_eq "0" "$(other_gh_calls)" "gh の呼び出しは読み取りと台帳の操作だけ(要件6-3)"
 check_eq "0" "$(grep '^curl ' "$WORK/calls.log" | grep -c 'stub-token')" "実行の全体でも curl に認証情報を渡さない(要件6-1)"
 
+# 期限の境は 2026-01-10 の3か月あと(2026-04-10)
 reset_main
 ok_externals
-resp "$R_LEDGER_LIST" 200 "[{\"number\": 3, \"title\": \"別のIssue\"}, {\"number\": 4, \"title\": \"${LEDGER_TITLE}(旧)\"}, {\"number\": 5, \"title\": \"${LEDGER_TITLE}\", \"pull_request\": {}}]"
+resp products_nodejs_releases_24 200 "$(eol 24 false '"2026-04-10"' true 24.21.0)"
+resp products_nodejs_releases_22 200 "$(eol 22 true '"2026-01-09"' true 22.22.0)"
 run_main "$WORK/main-targets.json"
-check_rc 0 "$MAIN_EXIT" "台帳を作ってコメントできたら終了コード 0"
-check_eq "1" "$(gh_calls "^gh issue create --repo owner/repo --title ${LEDGER_TITLE} --label audit --body-file ")" \
-    "台帳が無いときは決まったタイトルとラベル audit で作る(要件2-4)"
-check_eq "0" "$(gh_calls '^gh label create ')" "台帳を作るときもラベルは作らない(ラベルは sync-labels.yaml が作る)"
-check_has "audit-inventory.yaml がコメントで表を届ける" "$(cat "$WORK/posted/create.txt" 2>/dev/null)" \
-    "台帳の本文に、コメントで表が届くことと人が編集しないことを書く"
-check_has "人が編集しない" "$(cat "$WORK/posted/create.txt" 2>/dev/null)" "台帳の本文に、人が編集しないことを書く"
-check_eq "1" "$(gh_calls '^gh issue comment 100 ')" "作った台帳のIssue(#100)にコメントする"
-check_eq "0" "$(gh_calls '^gh issue comment (3|4|5) ')" "タイトルが違うIssueと PR にはコメントしない(要件6-4)"
-check_eq "0" "$(other_gh_calls)" "台帳を作るときも、gh の呼び出しは読み取りと台帳の操作だけ(要件6-3)"
+check_notice "期限が近い系列と、終わった系列" \
+    "Node.js: 24 系列のサポートが 2026-04-10 に終わります" \
+    "Node.js: 22 系列のサポートは終わっています(期限 2026-01-09)"
+check_eq "1" "$(gh_calls '^gh api -X POST repos/owner/repo/issues/7/assignees ')" "所有者を台帳の担当者に割り当てる(要件2-3)"
+first=$(sed -n 1p "$COMMENT" 2>/dev/null)
+case "$first" in
+"@owner 棚卸しで"*) pass "コメントの先頭行で所有者にメンションし、説明を書く(要件2-3)" ;;
+*) fail "コメントの先頭行で所有者にメンションし、説明を書く(要件2-3) 実際: ${first}" ;;
+esac
+check_eq "/audit 棚卸し台帳の知らせを片付けて" "$(awk '/^```text$/ { p = 1; next } /^```$/ { p = 0 } p' "$COMMENT" 2>/dev/null)" \
+    "コメントに、Claude に送る文をコードの囲みで書く"
+check_has "$RUN_URL" "$(cat "$COMMENT" 2>/dev/null)" "コメントに実行へのリンクを載せる"
+check_has "- Node.js: 24 系列のサポートが 2026-04-10 に終わります" "$(cat "$BODY" 2>/dev/null)" "本文にも、することを書く"
+edit_at=$(grep -n '^gh issue edit ' "$WORK/calls.log" | cut -d: -f1)
+comment_at=$(grep -n '^gh issue comment ' "$WORK/calls.log" | cut -d: -f1)
+if [ "${edit_at:-0}" -gt 0 ] && [ "${comment_at:-0}" -gt "${edit_at:-0}" ]; then
+    pass "本文を書き換えてからコメントする(知らせを開いたときに最新の表がある)"
+else
+    fail "本文を書き換えてからコメントする(編集 ${edit_at:-なし} / コメント ${comment_at:-なし})"
+fi
+check_eq "0" "$(other_gh_calls)" "コメントするときも、gh の呼び出しは読み取りと台帳の操作だけ(要件6-3)"
+
+reset_main
+ok_externals
+resp products_nodejs_releases_24 200 "$(eol 24 false '"2026-04-11"' true 24.21.0)"
+resp products_nodejs_releases_22 200 "$(eol 22 false null true 22.22.0)"
+run_main "$WORK/main-targets.json"
+check_quiet "期限が3か月より先の系列と、期限が決まっていない系列"
+
+reset_main
+ok_externals
+resp products_nodejs_releases_24 200 "$(eol 24 true null true 24.21.0)"
+resp products_nodejs_releases_22 200 "$(eol 22 false '"2026-01-09"' true 22.22.0)"
+run_main "$WORK/main-targets.json"
+check_notice "期限の日付と期限切れの欄の片方だけが、終わったことを示す系列" \
+    "Node.js: 24 系列のサポートは終わっています(期限 未定)" \
+    "Node.js: 22 系列のサポートは終わっています(期限 2026-01-09)"
+
+reset_main
+ok_externals
+resp products_nodejs_releases_24 200 "$(eol 24 false '"2028/04/30"' true 24.21.0)"
+run_main "$WORK/main-targets.json"
+check_has "24: 取得できず" "$(cat "$BODY" 2>/dev/null)" "日付の形でない期限は、判定せずに「取得できず」にする"
 
 reset_main
 run_main "$WORK/main-targets.json"
-check_rc 0 "$MAIN_EXIT" "外部の取得元が全て失敗しても、台帳に書けたら終了コード 0(要件2-8)"
-COMMENT="$WORK/posted/comment.txt"
-check_eq "1" "$(gh_calls '^gh issue comment 7 ')" "外部の取得元が全て失敗してもコメントする"
+check_quiet "外部の取得元が全て失敗した1回目"
 check_has "| Node.js | ${NODE_ROW_USED} | 取得できず | 24: 取得できず<br>22: 取得できず | 24: 取得できず<br>22: 取得できず | 取得できず |" \
-    "$(cat "$COMMENT" 2>/dev/null)" "取得できなかった欄は「取得できず」で届ける(要件2-5)"
-reasons_at=$(line_of "取得できなかった欄の理由:" "$COMMENT")
-link_at=$(line_of "$RUN_URL" "$COMMENT")
+    "$(cat "$BODY" 2>/dev/null)" "取得できなかった欄は「取得できず」で届ける(要件2-5)"
+reasons_at=$(line_of "取得できなかった欄の理由:" "$BODY")
+link_at=$(line_of "$RUN_URL" "$BODY")
 if [ "$reasons_at" -gt 4 ] && [ "$link_at" -gt "$reasons_at" ]; then
     pass "表の下に、取得できなかった欄の理由、実行へのリンクの順に置く"
 else
     fail "表の下に、取得できなかった欄の理由、実行へのリンクの順に置く(理由 ${reasons_at} / リンク ${link_at})"
 fi
-check_eq "" "$(line_before "$link_at" "$COMMENT")" "理由の箇条書きと実行へのリンクの間に空行を置く(箇条書きに続けない)"
-check_has "- tflint の最新のリリース: HTTP 404" "$(cat "$COMMENT" 2>/dev/null)" "取得できなかった理由をコメントに載せる"
+check_eq "" "$(line_before "$link_at" "$BODY")" "理由の箇条書きと実行へのリンクの間に空行を置く(箇条書きに続けない)"
+check_has "- tflint の最新のリリース: HTTP 404" "$(cat "$BODY" 2>/dev/null)" "取得できなかった理由を本文に載せる"
+failed_body=$(cat "$BODY" 2>/dev/null)
+
+reset_main
+resp products_nodejs_releases_24 200 "$(eol 24 false '"2028-04-30"' true 24.21.0)"
+resp products_nodejs_releases_22 200 "$(eol 22 false '"2027-04-30"' true 22.22.0)"
+resp products_nodejs_releases_latest 200 "$(eol 26 false '"2029-04-30"' false 26.10.0)"
+# 画面で編集された本文の CRLF も読む
+ledger_body "${failed_body//$'\n'/$'\r\n'}"
+run_main "$WORK/main-targets.json"
+check_notice "前の回から続けて取得できない欄(直った欄は知らせない)" \
+    "前の回から続けて取得できません。tflint の最新のリリース: HTTP 404"
 
 reset_main
 ok_externals
+ledger_body "$failed_body"
+run_main "$WORK/main-targets.json"
+check_quiet "前の回に取得できなかった欄が、すべて直った回"
+
+for state in '<!-- 取得できなかった欄: 壊れた値 -->' '<!-- 取得できなかった欄: {"a":1} -->' '<!-- 取得できなかった欄: [1] -->'; do
+    reset_main
+    ledger_body "$state"
+    run_main "$WORK/main-targets.json"
+    check_quiet "前の回の記録が読めない本文(${state})"
+done
+
+reset_main
+ok_externals
+jq '(.targets[] | select(.name == "tflint") | .declarations[0].files) += ["wf/nomatch.txt"]' "$WORK/main-targets.json" >"$WORK/main-unreadable.json"
+run_main "$WORK/main-unreadable.json"
+check_notice "リポジトリのファイルから版を読めない場所(1回目で知らせる)" "tflint: wf/nomatch.txt から版を読めませんでした"
+
+# 半年ごとの見直し。2026-01-10 の6か月前は 2025-07-10
+review() {
+    printf '{"author_association":"%s","created_at":"%s","body":"%s"}' "$1" "$2" "$3"
+}
+reset_main
+ok_externals
+resp "$R_LEDGER" 200 '{"number":7,"created_at":"2025-07-10T23:00:00Z","body":""}'
+run_main "$WORK/main-targets.json"
+check_notice "台帳を作ってから6か月たち、見直しの記録が無い" "半年ごとの見直しの時期です(前の見直しは 2025-07-10)"
+reset_main
+ok_externals
+resp "$R_LEDGER" 200 '{"number":7,"created_at":"2025-07-11T00:00:00Z","body":""}'
+run_main "$WORK/main-targets.json"
+check_quiet "台帳を作ってから6か月に1日足りない"
+reset_main
+ok_externals
+resp "$R_LEDGER" 200 '{"number":7,"created_at":"2024-01-01T00:00:00Z","body":""}'
+resp "$R_COMMENTS" 200 "[$(review COLLABORATOR 2025-08-01T00:00:00Z '半年ごとの見直しを終えました。PR #1'),$(review OWNER 2025-02-01T00:00:00Z '半年ごとの見直しを終えました')]"
+run_main "$WORK/main-targets.json"
+check_quiet "書き込める人が6か月以内に見直しを終えた"
+reset_main
+ok_externals
+resp "$R_LEDGER" 200 '{"number":7,"created_at":"2024-01-01T00:00:00Z","body":""}'
+resp "$R_COMMENTS" 200 "[$(review OWNER 2025-06-01T00:00:00Z '半年ごとの見直しを終えました'),$(review NONE 2026-01-01T00:00:00Z '半年ごとの見直しを終えました'),$(review OWNER 2026-01-02T00:00:00Z 'まだ、半年ごとの見直しを終えました とは言えない')]"
+run_main "$WORK/main-targets.json"
+check_notice "書き込めない人のコメントと、途中に同じ文があるコメントは、見直しの記録にしない" \
+    "半年ごとの見直しの時期です(前の見直しは 2025-06-01)"
+
+check_eq "2027-01-31" "$(inv_add_months 2026-10-31 3)" "月を足すと、年をまたぐ"
+check_eq "2026-12-01" "$(inv_add_months 2026-09-01 3)" "月を足して12月になる"
+check_eq "2026-03-08" "$(inv_add_months 2025-09-08 6)" "先頭に0の付く月と日を8進数として読まない"
+
+reset_main
+ok_externals
+resp "$R_LEDGER_LIST" 200 "[{\"number\": 3, \"title\": \"別のIssue\"}, {\"number\": 4, \"title\": \"${LEDGER_TITLE}(旧)\"}, {\"number\": 5, \"title\": \"${LEDGER_TITLE}\", \"pull_request\": {}}]"
+run_main "$WORK/main-targets.json"
+check_rc 0 "$MAIN_EXIT" "台帳を作って本文を書けたら終了コード 0"
+check_eq "1" "$(gh_calls "^gh issue create --repo owner/repo --title ${LEDGER_TITLE} --label audit --body-file ")" \
+    "台帳が無いときは決まったタイトルとラベル audit で作る(要件2-4)"
+check_eq "0" "$(gh_calls '^gh label create ')" "台帳を作るときもラベルは作らない(ラベルは sync-labels.yaml が作る)"
+check_has "人が編集しない" "$(cat "$WORK/posted/create.txt" 2>/dev/null)" "台帳の本文に、人が編集しないことを書く"
+check_eq "1" "$(gh_calls '^gh issue edit 100 ')" "作った台帳のIssue(#100)の本文を書き換える"
+check_eq "0" "$(gh_calls '^gh issue (comment|edit) (3|4|5) ')" "タイトルが違うIssueと PR には書かない(要件6-4)"
+check_eq "0" "$(other_gh_calls)" "台帳を作るときも、gh の呼び出しは読み取りと台帳の操作だけ(要件6-3)"
+
+reset_main
+ok_externals
+resp products_nodejs_releases_22 200 "$(eol 22 true '"2026-01-09"' true 22.22.0)"
 export STUB_FAIL_ON=comment
 run_main "$WORK/main-targets.json"
 check_rc 2 "$MAIN_EXIT" "コメントに失敗したら終了コード 2(要件2-7)"
+reset_main
+ok_externals
+export STUB_FAIL_ON=edit
+run_main "$WORK/main-targets.json"
+check_rc 2 "$MAIN_EXIT" "本文の書き換えに失敗したら終了コード 2"
+for key in "$R_LEDGER" "$R_COMMENTS"; do
+    reset_main
+    ok_externals
+    resp "$key" 500 '{"message":"Server Error"}'
+    run_main "$WORK/main-targets.json"
+    check_rc 2 "$MAIN_EXIT" "台帳を読めなければ終了コード 2(${key})"
+    check_eq "0" "$(gh_calls '^gh issue (edit|comment) ')" "台帳を読めなければ、書き換えもコメントもしない(${key})"
+done
 reset_main
 ok_externals
 resp "$R_LEDGER_LIST" 200 '[]'
 export STUB_FAIL_ON=create
 run_main "$WORK/main-targets.json"
 check_rc 2 "$MAIN_EXIT" "台帳の作成に失敗したら終了コード 2(要件2-7)"
-check_eq "0" "$(gh_calls '^gh issue comment ')" "台帳を作れなかったときはコメントしない"
+check_eq "0" "$(gh_calls '^gh issue (edit|comment) ')" "台帳を作れなかったときは書かない"
 reset_main
 ok_externals
 resp "$R_LEDGER_LIST" 500 '{"message":"Server Error"}'
 run_main "$WORK/main-targets.json"
 check_rc 2 "$MAIN_EXIT" "台帳を探せなかったら終了コード 2(要件2-7)"
-check_eq "0" "$(gh_calls '^gh (issue create|issue comment|label create) ')" "台帳を探せなかったときは作らず、コメントもしない"
+check_eq "0" "$(gh_calls '^gh (issue (create|edit|comment)|label create) ')" "台帳を探せなかったときは作らず、書かない"
 
 for v in GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_SERVER_URL GITHUB_RUN_ID; do
     reset_main

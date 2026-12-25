@@ -2,15 +2,13 @@ name: Mutation Report
 
 # 週次のmutation testingレポート(レポートモード。PR必須ゲートにはしない)。
 # frontend も backend も、毎回すべてのコードを測る。
-# スコア低下は月次監査(項目2)で確認する。比較の材料として、実行のたびに
-# スコアを台帳のIssue「メトリクス台帳: mutationスコア」に1行追記する。
-# 毎月最初の定期実行と手動の実行では、前に台帳にコメントした回との差と、main で最後にテストを
-# 実行した CI のカバレッジ(値と基準値)を台帳のIssueにコメントし、所有者にメンションする。
-# ほかの週の定期実行は追記だけで、コメントしない。良し悪しは判定しない。
+# 実行のたびに、スコアを台帳のIssue「メトリクス台帳: mutationスコア」に1行追記する。
+# 毎月最初の定期実行と手動の実行では、前の判定の回との差と、main で最後にテストを
+# 実行した CI のカバレッジを調べ、することがあるときだけ台帳のIssueにコメントし、所有者にメンションする。
+# ほかの週の定期実行は追記だけで、判定しない。
 # backend か frontend を測れなかった回は、台帳に「取得できず」と書いたあと、
 # 失敗で終える。週次監査(audit-weekly.yaml の mutation-freshness)が、main の最新の
 # 実行が成功していないことを見つけ、Issue「週次監査: 逸脱あり」で所有者に知らせる。
-# backend は、gremlins の make mutation-full で測る。
 
 on:
   schedule:
@@ -140,17 +138,6 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
-  # スコアを台帳のIssueに1行追記する。レポートが無い側は「取得できず」と記録し、
-  # 測定が止まったことを台帳の上で見えるようにする。
-  # 監査のワークフローは状態を持たないため、
-  # 記録は測定したこのワークフローが行う。
-  #
-  # 測定方式は、最初のステップが実行のきっかけと日付から決める。
-  # 毎月最初の定期実行と手動の実行は、差とカバレッジを台帳のIssueにコメントし、
-  # ほかの週の定期実行は行の追記だけにする。
-  # カバレッジは測り直さず、main で最後にテストを実行した CI の成果物と
-  # ゲート設定の基準値を読む(collect-coverage.sh)。カバレッジを読めなくても
-  # 記録とコメントは止めず、コメントのカバレッジの欄を「取得できず」にする。
   record-metrics:
     needs: [frontend-mutation, backend-go-mutation]
     if: always()
@@ -230,15 +217,12 @@ jobs:
       # (vite.config.ts と backend/.testcoverage.yml)と
       # backend/go.mod も読むため、設定の書き方が変わると
       # 失敗する。失敗しても記録は止めず(continue-on-error)、カバレッジの
-      # 読み取りだけを行わない(コメントのカバレッジの欄が「取得できず」になる)
+      # 読み取りだけを行わない(カバレッジが「取得できず」になる)
       - name: Test coverage collector
         id: test-coverage
         continue-on-error: true
         run: bash .github/scripts/tests/test-collect-coverage.sh
 
-      # コメントする回だけ、カバレッジを読む。失敗・時間切れでも記録は止めない
-      # (continue-on-error)。成功したときだけ Record scores に COVERAGE_FILE を渡す。
-      # gh api には時間の上限が無いため、ステップに上限を付ける
       - name: Collect coverage
         id: coverage
         if: env.MUTATION_MODE != 'full-weekly' && steps.test-coverage.outcome == 'success'
@@ -250,8 +234,8 @@ jobs:
 
       # 終了コードの契約は record-mutation-metrics.sh の冒頭を参照。
       # GITHUB_REPOSITORY_OWNER と GITHUB_RUN_ID はランナーの既定の環境変数を使う。
-      # COVERAGE_FILE が空(カバレッジを読まなかった・読めなかった)のときは、
-      # コメントのカバレッジの欄が「取得できず」になる
+      # 判定する回で COVERAGE_FILE が空(カバレッジを読めなかった)のときは、
+      # カバレッジが「取得できず」になる
       - name: Record scores
         id: record
         env:
