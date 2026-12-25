@@ -402,6 +402,23 @@ run_rc ledger_append_body 7 "$WORK/append.md"
 check_exit 1 "編集に失敗したら 1 を返す"
 
 reset
+run_strict ledger_replace_body 7 "$WORK/append.md"
+check_exit 0 "本文を置き換えられれば 0 を返す"
+check_body_equals '^issue edit 7 ' "$WORK/append.md" "本文をファイルの中身だけにする"
+check_not_called '^issue comment|assignees' "置き換えではコメントせず、担当者も変えない(通知しない)"
+check_only_issue 7 "置き換えは指定の番号のIssue以外に触らない"
+
+reset
+export STUB_FAIL_ON=edit
+run_rc ledger_replace_body 7 "$WORK/append.md"
+check_exit 1 "置き換えに失敗したら 1 を返す"
+
+reset
+run_rc ledger_replace_body 7 "$WORK/missing.md"
+check_exit 1 "置き換えの中身のファイルが無ければ 1 を返す"
+check_not_called '.' "置き換えの中身のファイルが無ければ gh を呼ばない"
+
+reset
 run_rc ledger_append_body 7 "$WORK/missing.md"
 check_exit 1 "追記の中身のファイルが無ければ 1 を返す"
 check_not_called '.' "追記の中身のファイルが無ければ gh を呼ばない"

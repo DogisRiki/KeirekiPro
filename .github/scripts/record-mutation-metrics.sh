@@ -6,15 +6,22 @@
 #       gremlins(backend。make mutation-full)の mutation-report.json から
 #       スコアを計算し、固定タイトルのIssue「メトリクス台帳: mutationスコア」の
 #       本文の表に、測定方式と合わせて1行追記する。Issueが無ければ作成する。
-#       毎月最初の定期の回と手動の回は、前にコメントした回との差とカバレッジを台帳のIssueに
-#       コメントし、所有者にメンションする。ほかの週の定期の回は
-#       追記だけで、コメントしない。
+#       毎月最初の定期の回と手動の回は、前の判定の回との差とカバレッジを調べ、
+#       することがあるときだけ、台帳のIssueにコメントして所有者にメンションする。
+#       ほかの週の定期の回は追記だけで、判定しない。
+#
+# することがあると判定するもの:
+#   - スコアが、前に測れた判定の回から DROP_TENTHS(百分率の10倍)以上下がった。
+#     3.0ポイントなのは、台帳の記録で、コードが増えただけの回の下がり幅が
+#     1ポイントに届いておらず、それで知らせないためである
+#   - backend か frontend を測れなかった
+#   - カバレッジか、その基準値を読めなかった
+#   カバレッジの値は判定しない。基準値を下回る変更は、PR の CI が止める。
 #
 # 終了コード:
-#   0 = 追記した(コメントする回はコメントも済んだ。スコアを取得できなかった側は
+#   0 = 追記した(することがあった回はコメントも済んだ。スコアを取得できなかった側は
 #       「取得できず」として記録する)
 #   2 = 台帳に書けなかった・コメントできなかった(引数・環境変数の不足、APIの失敗)
-#   スコアやカバレッジの良し悪しは判定しない。しきい値とも比べない。
 #
 # 出力(環境変数 GITHUB_OUTPUT があるときだけ、追記のあとに書き足す):
 #   missing=<測れなかった側>  backend / frontend / backend frontend / none(両方測れた)
@@ -23,7 +30,7 @@
 #   この出力を読む mutation-report.yaml が決める。
 #
 # なぜ台帳を測定側が書くのか:
-#   月次の比較(.claude/skills/audit/notices.md の「台帳のコメント」)には過去のスコアが要るが、レポートの成果物は
+#   月次の比較と半年ごとの見直し(.claude/skills/audit/notices.md)には過去の値が要るが、レポートの成果物は
 #   保持期間が過ぎると消える。監査のワークフローは状態を持たないため、
 #   記録は測定したワークフロー自身が行う。
 #
@@ -31,9 +38,9 @@
 #   測定が止まったことを台帳の上で見えるようにするため。行を書かないと、
 #   止まった週と記録を忘れた週の区別が付かない。
 #
-# なぜ測定方式を行ごとに残し、コメントした回どうしで比べるのか:
-#   差は、所有者が月に1回読むコメントに載せる。前の週の行と比べると、差は1週間の分だけになり、
-#   その前の3週間の変化がどのコメントにも載らない。そのため、比べる相手は、前にコメントした回の行に限り、
+# なぜ測定方式を行ごとに残し、判定の回どうしで比べるのか:
+#   判定は月に1回である。前の週の行と比べると、差は1週間の分だけになり、
+#   その前の3週間の変化をどの回も判定しない。そのため、比べる相手は、前の判定の回の行に限り、
 #   ほかの週の行(full-weekly)は飛ばす。
 #   測定方式が「差分」の行は、frontend が前回の結果を使い回して一部だけを測った回である。
 #   測り方が違うので、比較に使わない。
@@ -48,12 +55,13 @@
 #   見出し「## 記録(測定方式つき)」の下の5列の表の行には gremlins の記録が無いので、
 #   backend の前回は「記録なし」とする。2つの表は書き換えない。
 #   表を別に作るのは、列の数が違う行を同じ表に足すと、GitHub の表示が
-#   表の頭と欄の数が合わない行を崩すためである。
+#   表の頭と欄の数が合わない行を崩すためである。判定の回のカバレッジも、列を足さずに
+#   「実行」の欄のリンクに続けて書く。
 #
 # 測定方式(環境変数 MUTATION_MODE。mutation-report.yaml が決める):
-#   full-scheduled    全件(月初の定期)。コメントする
-#   full-manual       全件(手動)。コメントする
-#   full-weekly       全件(毎週の定期)。月初のほかの週の定期実行。コメントしない
+#   full-scheduled    全件(月初の定期)。判定する
+#   full-manual       全件(手動)。判定する
+#   full-weekly       全件(毎週の定期)。月初のほかの週の定期実行。判定しない
 #
 # スコアの定義(各ツールの表示と同じ):
 #   frontend = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage)
@@ -72,7 +80,7 @@
 #   ファイルが無い場合もパスは渡す(「取得できず」として記録する)
 #   環境変数 GH_TOKEN(必須) / GITHUB_REPOSITORY(必須) / GITHUB_REPOSITORY_OWNER(必須)
 #   GITHUB_RUN_ID(必須) / MUTATION_MODE(必須。上の3値)
-#   COVERAGE_FILE(任意。コメントに入れるカバレッジの Markdown。
+#   COVERAGE_FILE(任意。判定の回の行とコメントに入れるカバレッジの Markdown。
 #   collect-coverage.sh の出力。無い・空なら「取得できず」)
 #   GITHUB_SERVER_URL(任意) / GITHUB_OUTPUT(任意。上の出力の書き先) /
 #   NOW_EPOCH(テスト用の時刻固定)
@@ -95,15 +103,12 @@ WEEKLY_LABEL="全件(毎週の定期)"
 case "$MUTATION_MODE" in
 full-scheduled)
     MODE_LABEL="全件(月初の定期)"
-    COMMENT_REASON="月初の定期実行のため、コメントします。"
     ;;
 full-manual)
     MODE_LABEL="全件(手動)"
-    COMMENT_REASON="手動の実行のため、コメントします。"
     ;;
 full-weekly)
     MODE_LABEL="$WEEKLY_LABEL"
-    COMMENT_REASON=""
     ;;
 *)
     echo "::error::MUTATION_MODE は full-scheduled / full-manual / full-weekly のいずれかで指定してください: ${MUTATION_MODE}"
@@ -122,6 +127,8 @@ if ! [[ "$NOW_EPOCH" =~ ^[1-9][0-9]{0,11}$ ]]; then
 fi
 TITLE="メトリクス台帳: mutationスコア"
 UNAVAILABLE="取得できず"
+DROP_TENTHS=30
+ASK_TEXT="/audit メトリクス台帳の知らせを片付けて"
 HEADING="## 記録(Java 版の削除後)"
 TABLE_HEADER="| 実行日(UTC) | 測定方式 | backend(gremlins) | frontend(Stryker) | 実行 |"
 TABLE_SEPARATOR="|---|---|---|---|---|"
@@ -177,6 +184,38 @@ format_diff() {
     echo "${sign}$((diff / 10)).$((diff % 10))ポイント"
 }
 
+mutator_coverage() {
+    if [[ "$1" == *"変異のカバー "* ]]; then
+        echo "${1##*変異のカバー }"
+    fi
+}
+
+ACTIONS=""
+add_action() {
+    ACTIONS+="- $1"$'\n'
+}
+
+# 使い方: judge_drop <名前> <今回の欄> <前に測れた欄> <前に測れた日>
+judge_drop() {
+    local cur prev
+    cur=$(score_tenths "$2")
+    prev=$(score_tenths "$3")
+    if [ -n "$cur" ] && [ -n "$prev" ] && [ "$((prev - cur))" -ge "$DROP_TENTHS" ]; then
+        add_action "$1が、$4 の ${3%%(*} から ${2%%(*} に下がりました"
+    fi
+}
+
+# カバレッジの Markdown(collect-coverage.sh の出力)を1行にまとめる。
+summarize_coverage() {
+    awk -F ' *[|] *' '
+        /^(frontend|backend):/ { side = $0; sub(/:.*/, "", side); next }
+        side != "" && NF == 5 && $2 != "種別" && $2 !~ /^-+$/ {
+            if (side != shown) { out = out (out == "" ? "" : "、") side; shown = side } else { out = out " /" }
+            out = out " " $2 " " $3 "(基準値 " $4 ")"
+        }
+        END { print out }' "$1"
+}
+
 # mutation-testing-report-schema の JSON。files.<パス>.mutants[].status を数える。
 frontend="$UNAVAILABLE"
 if [ -r "$STRYKER_JSON" ]; then
@@ -206,7 +245,20 @@ if [ -r "$GREMLINS_JSON" ]; then
 fi
 
 today=$(date -u -d "@${NOW_EPOCH}" +%Y-%m-%d)
-row="| ${today} | ${MODE_LABEL} | ${backend} | ${frontend} | [実行](${RUN_URL}) |"
+
+coverage_available=0
+coverage_cell=""
+if [ "$MUTATION_MODE" != "full-weekly" ]; then
+    if [ -n "${COVERAGE_FILE:-}" ] && [ -f "$COVERAGE_FILE" ] && [ -r "$COVERAGE_FILE" ] &&
+        grep -q '[^[:space:]]' "$COVERAGE_FILE" 2>/dev/null; then
+        coverage_available=1
+        coverage_summary=$(summarize_coverage "$COVERAGE_FILE")
+    fi
+    coverage_summary="${coverage_summary:-$UNAVAILABLE}"
+    coverage_cell="、カバレッジ: ${coverage_summary}"
+fi
+
+row="| ${today} | ${MODE_LABEL} | ${backend} | ${frontend} | [実行](${RUN_URL})${coverage_cell} |"
 echo "追記する行: ${row}"
 
 # 新しく作る台帳は、最初から新しい見出しと表の頭を持つ(行は後で追記する)。
@@ -214,7 +266,7 @@ echo "追記する行: ${row}"
 {
     echo "mutation testing のスコアの記録。\`mutation-report.yaml\` が実行のたびに1行追記する(#334)。"
     echo "人が編集しない。スコアの定義と測定方式は \`.github/scripts/record-mutation-metrics.sh\` の冒頭を参照する。"
-    echo "毎月最初の定期の回と手動の回は、前にコメントした回との差をこのIssueにコメントする。"
+    echo "毎月最初の定期の回と手動の回は、することがあるかを判定し、あるときだけこのIssueにコメントする。"
     echo ""
     echo "$HEADING"
     echo ""
@@ -242,8 +294,33 @@ section=""
 prev_date=""
 prev_backend=""
 prev_frontend=""
+# 測れなかった行を飛ばした、最後に測れた値(下がったかの判定に使う)
+base_backend=""
+base_backend_date=""
+base_mcover=""
+base_mcover_date=""
+base_frontend=""
+base_frontend_date=""
+remember_base() {
+    if [ -n "$(score_tenths "$prev_backend")" ]; then
+        base_backend="$prev_backend"
+        base_backend_date="$prev_date"
+    fi
+    if [ -n "$(score_tenths "$(mutator_coverage "$prev_backend")")" ]; then
+        base_mcover=$(mutator_coverage "$prev_backend")
+        base_mcover_date="$prev_date"
+    fi
+    if [ -n "$(score_tenths "$prev_frontend")" ]; then
+        base_frontend="$prev_frontend"
+        base_frontend_date="$prev_date"
+    fi
+}
 while IFS= read -r line || [ -n "$line" ]; do
     line="${line%$'\r'}"
+    # コメントに失敗した実行を流し直すと、同じ実行の行がもうある。その行と比べると下がり幅が0になる
+    if [[ "$line" == *"[実行](${RUN_URL})"* ]]; then
+        continue
+    fi
     case "$line" in
     "$HEADING")
         has_heading=1
@@ -264,14 +341,17 @@ while IFS= read -r line || [ -n "$line" ]; do
         prev_date="${BASH_REMATCH[1]}"
         prev_backend="${BASH_REMATCH[3]}"
         prev_frontend="${BASH_REMATCH[4]}"
+        remember_base
     elif [ "$section" = go ] && [[ "$line" =~ $row6_re ]] && [[ "${BASH_REMATCH[2]}" == 全件* ]]; then
         prev_date="${BASH_REMATCH[1]}"
         prev_backend="${BASH_REMATCH[4]}"
         prev_frontend="${BASH_REMATCH[5]}"
+        remember_base
     elif [ "$section" = mode ] && [[ "$line" =~ $row5_re ]] && [[ "${BASH_REMATCH[2]}" == 全件* ]]; then
         prev_date="${BASH_REMATCH[1]}"
         prev_backend="記録なし"
         prev_frontend="${BASH_REMATCH[4]}"
+        remember_base
     fi
 done <<<"$body"
 
@@ -303,7 +383,21 @@ if [ -n "${GITHUB_OUTPUT:-}" ]; then
 fi
 
 if [ "$MUTATION_MODE" = "full-weekly" ]; then
-    echo "月初のほかの週の定期実行のため、コメントしません。"
+    echo "月初のほかの週の定期実行のため、判定しません。"
+    exit 0
+fi
+
+if [ -n "$missing" ]; then
+    add_action "${missing/ / と } を測れませんでした"
+fi
+judge_drop "backend(gremlins)の test efficacy" "$backend" "$base_backend" "$base_backend_date"
+judge_drop "backend(gremlins)の変異のカバー" "$(mutator_coverage "$backend")" "$base_mcover" "$base_mcover_date"
+judge_drop "frontend(Stryker)のスコア" "$frontend" "$base_frontend" "$base_frontend_date"
+if [[ "$coverage_summary" == *"$UNAVAILABLE"* || "$coverage_summary" == *読み取れず* ]]; then
+    add_action "カバレッジか、その基準値を読めませんでした"
+fi
+if [ -z "$ACTIONS" ]; then
+    echo "することが無いので、コメントしません。"
     exit 0
 fi
 
@@ -315,26 +409,22 @@ else
     prev_frontend="記録なし"
 fi
 
-# カバレッジは collect-coverage.sh が作った Markdown をそのまま入れる。
-# 渡されない・読めない・空白しか無いときは「取得できず」とする。
-coverage_available=0
-if [ -n "${COVERAGE_FILE:-}" ] && [ -f "$COVERAGE_FILE" ] && [ -r "$COVERAGE_FILE" ] &&
-    grep -q '[^[:space:]]' "$COVERAGE_FILE" 2>/dev/null; then
-    coverage_available=1
-fi
-
 # 1行目は説明の文にする(ledger_comment が1行目の頭にメンションを付けるため、
 # 表から始めると表として表示されない)。
 {
-    echo "mutation スコアの全件の測定を記録しました(${today}、${MODE_LABEL})。前にコメントした回と比べた差は次のとおりです。"
+    echo "メトリクス台帳で、することが見つかりました(${today}、${MODE_LABEL})。Claude Code に次の文を送ってください。"
     echo ""
+    echo '```text'
+    echo "$ASK_TEXT"
+    echo '```'
+    echo ""
+    echo "$ACTIONS"
     echo "| | 今回 | ${prev_heading} | 差 |"
     echo "|---|---|---|---|"
     echo "| backend(gremlins) | ${backend} | ${prev_backend} | $(format_diff "$backend" "$prev_backend") |"
     echo "| frontend(Stryker) | ${frontend} | ${prev_frontend} | $(format_diff "$frontend" "$prev_frontend") |"
     echo ""
-    echo "${COMMENT_REASON}frontend(Stryker)と backend(gremlins)は、どちらも毎週、全件を測ります。"
-    echo "差は、台帳の「${HEADING#\#\# }」と「${GO_HEADING#\#\# }」と「${MODE_HEADING#\#\# }」の表にある、前にコメントした回の行との比較です。月初のほかの週の回と、差分の回と、測定方式の列ができる前の行は比べません。backend は、test efficacy(gremlins の Test efficacy)で比べます。「${GO_HEADING#\#\# }」の表の行は Go 版の列と比べ、Java 版(PIT)の列は使いません。"
+    echo "差は、台帳の表にある、前の月初の定期の回か手動の回との比較です。backend は test efficacy で比べます。"
     echo ""
     echo "### カバレッジ"
     echo ""

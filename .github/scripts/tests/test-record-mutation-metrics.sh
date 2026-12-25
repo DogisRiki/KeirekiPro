@@ -3,8 +3,8 @@
 # record-mutation-metrics.sh の自動テスト(mutation-report CI から実行)
 #
 # gh をスタブし、スコアの計算・測定方式の記録・台帳のIssueの作成と追記・
-# コメントする回の差とコメント・測れなかった側の出力・失敗時の終了コードを検証する。
-#   0 = 追記した(コメントする回はコメントも済んだ) / 2 = 台帳に書けなかった
+# 判定の回の差とコメント・測れなかった側の出力・失敗時の終了コードを検証する。
+#   0 = 追記した(することがあった回はコメントも済んだ) / 2 = 台帳に書けなかった
 #
 # gh のスタブは実APIの形のJSONを返し、--jq の指定は実 jq で評価する。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
@@ -15,7 +15,7 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/record-mutation-metrics.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
-# KP_TEST_CASE に場合の名前(append mode full nocompare coverage weekly score unavailable missing create fail args gremlins)を
+# KP_TEST_CASE に場合の名前(append mode full judge nocompare coverage weekly score unavailable missing create fail args gremlins)を
 # 入れると、その場合だけを流す。空なら全部を流す
 
 # 2026-01-10T00:00:00Z
@@ -296,6 +296,27 @@ check_last_line() {
 
 ROW_DATE="| 2026-01-10 | 全件(毎週の定期) |"
 RUN_LINK="[実行](https://github.com/owner/repo/actions/runs/99)"
+NO_COVERAGE="${RUN_LINK}、カバレッジ: 取得できず"
+
+# collect-coverage.sh の出力の形で、読めたカバレッジを置く
+good_coverage() {
+    cat >"$WORK/coverage.md" <<'MD'
+frontend: [CI の実行](https://github.com/owner/repo/actions/runs/50)
+
+| 種別 | 実測 | 基準値 |
+|---|---|---|
+| statements | 96.6% | 79% |
+| branches | 90.1% | 75% |
+
+backend: [CI の実行](https://github.com/owner/repo/actions/runs/51)
+
+| 種別 | 実測 | 基準値 |
+|---|---|---|
+| 全体 | 88.0% | 80.0% |
+MD
+    COVERAGE="$WORK/coverage.md"
+}
+COVERAGE_SUMMARY="frontend statements 96.6%(基準値 79%) / branches 90.1%(基準値 75%)、backend 全体 88.0%(基準値 80.0%)"
 
 if want append; then
 echo "--- 既存の台帳への追記 ---"
@@ -384,11 +405,11 @@ check_mode() {
     issue_body "$LEDGER_WITH_NEW"
     MODE="$1"
     check 0 "${1} を記録して0を返す"
-    check_last_line edited.md "| 2026-01-10 | ${2} | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "${1} は測定方式の列に「${2}」と書く"
+    check_last_line edited.md "| 2026-01-10 | ${2} | ${GO} | 80.0%(4/5) | ${3} |" "${1} は測定方式の列に「${2}」と書く"
 }
-check_mode full-scheduled "全件(月初の定期)"
-check_mode full-manual "全件(手動)"
-check_mode full-weekly "全件(毎週の定期)"
+check_mode full-scheduled "全件(月初の定期)" "$NO_COVERAGE"
+check_mode full-manual "全件(手動)" "$NO_COVERAGE"
+check_mode full-weekly "全件(毎週の定期)" "$RUN_LINK"
 
 fi
 if want full; then
@@ -400,10 +421,9 @@ check 0 "全件の回は記録とコメントをして0を返す"
 check_file_has commented-number "7" "台帳のIssueにコメントする"
 check_file_has commented.md "前回(2026-01-07)" "比較する前回は直前の全件の行(差分の行と古い表の行は使わない)"
 check_file_has commented.md "| backend(gremlins) | ${GO} | 80.0%(16/20)、変異のカバー 100.0%(20/20) | +5.0ポイント |" "backend の差は test efficacy で比べる(符号つき、小数第1位)"
-check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "frontend の差は下がれば負の符号(判定はしない)"
+check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "frontend の差は下がれば負の符号"
 check_file_lacks commented.md "backend(PIT)" "Java 版(PIT)の行を書かない"
-check_file_has commented.md "月初の定期実行のため、コメントします。" "コメントした理由を書く(月初の定期)"
-check_file_has commented.md "どちらも毎週、全件を測ります" "毎週全件を測ることを書く"
+check_file_has commented.md "2026-01-10、全件(月初の定期)" "どの回の知らせかを書く(月初の定期)"
 check_file_has commented.md "$RUN_LINK" "実行へのリンクを書く"
 if [ -f "$WORK/commented.md" ] && grep -q '^@owner [^|[:space:]]' < <(head -n 1 "$WORK/commented.md"); then
     echo "PASS: 1行目は所有者へのメンションと説明の文(表から始めない)"
@@ -427,16 +447,16 @@ fi
 reset
 issue_body "$LEDGER_WITH_NEW"
 MODE="full-manual"
-check 0 "手動の全件もコメントして0を返す"
-check_file_has commented.md "手動の実行のため、コメントします。" "コメントした理由を書く(手動)"
+check 0 "手動の全件も判定して0を返す"
+check_file_has commented.md "2026-01-10、全件(手動)" "どの回の知らせかを書く(手動)"
 
 reset
 issue_body "${LEDGER_WITH_NEW}
 | 2026-01-09 | 全件(毎週の定期) | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/8) |"
 MODE="full-scheduled"
 check 0 "月初の回のあとに、毎週の回の行がある台帳"
-check_file_has commented.md "前回(2026-01-07)" "毎週の回の行は飛ばし、前にコメントした回の行と比べる"
-check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "差も前にコメントした回の行から出す"
+check_file_has commented.md "前回(2026-01-07)" "毎週の回の行は飛ばし、前の判定の回の行と比べる"
+check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "差も前の判定の回の行から出す"
 
 reset
 issue_body "$LEDGER_WITH_NEW"
@@ -490,6 +510,84 @@ check_file_has commented.md "前回(2026-01-03)" "6列の表の差分の行は�
 check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "差分の行の Go 版は比べない"
 
 fi
+if want judge; then
+echo "--- することがあるかの判定 ---"
+# 使い方: check_quiet <場合の説明>  /  check_actions <場合の説明> <することの行...>
+check_quiet() {
+    check 0 "$1"
+    check_no_file commented.md "$1: コメントしない"
+    if grep -q 'issue comment\|assignees' "$WORK/calls.log"; then
+        echo "FAIL: $1: 担当者の割り当ても呼ばない"
+        FAILED=1
+    else
+        echo "PASS: $1: 担当者の割り当ても呼ばない"
+    fi
+}
+check_actions() {
+    local name="$1" want got
+    shift
+    check 0 "$name"
+    want=$(printf -- '- %s\n' "$@")
+    got=$(grep '^- ' "$WORK/commented.md" 2>/dev/null)
+    if [ "$got" = "$want" ]; then
+        echo "PASS: $name: することの行"
+    else
+        echo "FAIL: $name: することの行(実際: ${got})"
+        FAILED=1
+    fi
+}
+# 使い方: judge_case <前の行を足した本文>  カバレッジを読めた月初の回にする
+judge_case() {
+    reset
+    issue_body "$1"
+    MODE="full-scheduled"
+    good_coverage
+}
+now_row() { printf '| %s | %s | %s | %s | [実行](https://github.com/owner/repo/actions/runs/8) |' "$@"; }
+
+judge_case "$LEDGER_WITH_GO"
+check_actions "変異のカバーだけが3.0ポイント以上下がった" \
+    "backend(gremlins)の変異のカバーが、2026-01-04 の 100.0% から 90.9% に下がりました"
+check_file_has commented.md "/audit メトリクス台帳の知らせを片付けて" "Claude に送る文を書く"
+check_file_has commented.md "| statements | 96.6% | 79% |" "カバレッジの Markdown をコメントに入れる"
+check_last_line edited.md "| 2026-01-10 | 全件(月初の定期) | ${GO} | 80.0%(4/5) | ${RUN_LINK}、カバレッジ: ${COVERAGE_SUMMARY} |" "カバレッジを1行にまとめて台帳に残す"
+
+base="$LEDGER_WITH_NEW
+"
+judge_case "${base}$(now_row 2026-01-09 '全件(手動)' '87.9%(1/1)、変異のカバー 93.8%(1/1)' '82.9%(1/1)')"
+check_quiet "どれも2.9ポイントだけ下がった"
+judge_case "${base}$(now_row 2026-01-09 '全件(手動)' '88.0%(1/1)、変異のカバー 93.9%(1/1)' '83.0%(1/1)')"
+check_actions "どれも3.0ポイント下がった" \
+    "backend(gremlins)の test efficacyが、2026-01-09 の 88.0% から 85.0% に下がりました" \
+    "backend(gremlins)の変異のカバーが、2026-01-09 の 93.9% から 90.9% に下がりました" \
+    "frontend(Stryker)のスコアが、2026-01-09 の 83.0% から 80.0% に下がりました"
+judge_case "${base}$(now_row 2026-01-09 '全件(手動)' '50.0%(1/1)、変異のカバー 50.0%(1/1)' '50.0%(1/1)')"
+check_quiet "どれも上がった"
+judge_case "${base}$(now_row 2026-01-08 '全件(手動)' '85.0%(1/1)、変異のカバー 90.9%(1/1)' '90.0%(1/1)')
+$(now_row 2026-01-09 '全件(月初の定期)' '85.0%(1/1)、変異のカバー 90.9%(1/1)' '取得できず')"
+check_actions "前の判定の回が測れなかったときは、その前に測れた回と比べる" \
+    "frontend(Stryker)のスコアが、2026-01-08 の 90.0% から 80.0% に下がりました"
+judge_case "${base}$(now_row 2026-01-08 '全件(手動)' '85.0%(1/1)、変異のカバー 90.9%(1/1)' '90.0%(1/1)')
+| 2026-01-10 | 全件(月初の定期) | ${GO} | 80.0%(4/5) | ${RUN_LINK}、カバレッジ: ${COVERAGE_SUMMARY} |"
+check_actions "コメントに失敗した実行を流し直したときは、同じ実行の行と比べない" \
+    "frontend(Stryker)のスコアが、2026-01-08 の 90.0% から 80.0% に下がりました"
+judge_case "$LEDGER_BODY"
+check_quiet "比べる回が無い台帳"
+
+same="${base}$(now_row 2026-01-09 '全件(手動)' "$GO" '80.0%(4/5)')"
+judge_case "$same"
+check_quiet "前の回と変わらない"
+judge_case "$same"
+COVERAGE=""
+check_actions "カバレッジを読めなかった" "カバレッジか、その基準値を読めませんでした"
+judge_case "$same"
+sed -i 's/| 79% |/| 読み取れず |/' "$WORK/coverage.md"
+check_actions "カバレッジの基準値を読めなかった" "カバレッジか、その基準値を読めませんでした"
+judge_case "$same"
+rm -f "$WORK/mutation.json" "$WORK/gremlins.json"
+check_actions "両方を測れなかった" "backend と frontend を測れませんでした"
+
+fi
 if want nocompare; then
 echo "--- 比較対象なし ---"
 reset
@@ -526,10 +624,9 @@ echo "--- カバレッジ ---"
 reset
 issue_body "$LEDGER_WITH_NEW"
 MODE="full-scheduled"
-printf '| 種別 | 値 |\n|---|---|\n| frontend lines | 91.2%% |\n' >"$WORK/coverage.md"
-COVERAGE="$WORK/coverage.md"
+good_coverage
 check 0 "カバレッジのファイルを渡した全件の回"
-check_file_has commented.md "| frontend lines | 91.2% |" "カバレッジの Markdown をそのままコメントに入れる"
+check_file_has commented.md "| statements | 96.6% | 79% |" "カバレッジの Markdown をそのままコメントに入れる"
 check_file_lacks commented.md "カバレッジ: 取得できず" "カバレッジがあるときは取得できずと書かない"
 
 reset

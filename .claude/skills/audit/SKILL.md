@@ -14,12 +14,12 @@ Claude は、送られた文に当たる行の文書を Read で全文読んで�
 
 | 送られた文の例 | 読む文書 |
 |---|---|
-| (引数なし)、監査の知らせ、台帳のコメント、Issue を閉じてよいか、定期の実行の失敗 | 下の「まとめて調べる」と `.claude/skills/audit/notices.md` |
+| (引数なし)、監査の知らせ、台帳の知らせ、半年ごとの見直し、Issue を閉じてよいか、定期の実行の失敗 | 下の「まとめて調べる」と `.claude/skills/audit/notices.md` |
 | PR が止まっている、赤い、マージされない、マージを保留したい、CodeQL の警告を却下したい | `.claude/skills/audit/stuck-prs.md` |
 | PR を承認してよいか、脆弱性の抑制を足したい | `.claude/skills/audit/approval.md` |
 | 鍵、パスワード、トークンの期限切れか漏れ、開発者が加わった、開発者が抜けた、AWS のロールの権限 | `.claude/skills/audit/keys-and-members.md` |
 | 本番を前に戻す、通信の記録、データベースの版、管理者を増やす、管理者がパスキーを失くした | `.claude/skills/audit/production.md` |
-| 検査で守れないと分かって受け入れたことを知りたい、半年ごとの見直し | `.claude/skills/audit/residual-risks.md` |
+| 検査で守れないと分かって受け入れたことを知りたい | `.claude/skills/audit/residual-risks.md` |
 
 ## 守ること
 
@@ -53,6 +53,7 @@ Claude は、次を並べて調べ、見つかったものを `notices.md` か�
 
    ```bash
    gh issue list --state open --label audit --limit 50 --json number,title,updatedAt
+   gh issue list --state open --search '"台帳:" in:title' --json number,title,comments --jq '.[] | {number, title, comments: (.comments as $c | ([$c | to_entries[] | select(.value.body | contains("することが見つかりました")) | .key] | last) as $i | if $i == null then [] else [$c[$i:][] | {createdAt, body}] end)}'
    gh issue list --state open --search '"Claude を動かす鍵を取り替えてください" in:title' --json number,title
    gh issue list --state open --search '"開いたままにしています" in:comments' --limit 50 --json number,title
    gh issue list --state open --search '"自動で閉じられませんでした" in:comments' --limit 50 --json number,title
