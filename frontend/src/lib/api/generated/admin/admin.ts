@@ -852,6 +852,7 @@ export const getStartAdminGrantUrl = (userId: string,) => {
  * 付与する利用者が、パスキーを登録していないか、確認済みのメールアドレスを持たないか、すでに管理者のときは 400。
  * 利用者が居ないときは 404。役割 ADMIN の無い利用者は 403。
  * @summary 管理者権限の付与の前の本人確認の始まり
+ * @param userId 管理者権限を付与か解除する利用者の ID(UUID)。UUID として読めない値は 400、居ない利用者は 404 を返す。
  */
 export const startAdminGrant = async (userId: string,
     adminGrantStartRequest: AdminGrantStartRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<startAdminGrantResponseSuccess> => {
@@ -901,7 +902,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type StartAdminGrantMutationResult = NonNullable<Awaited<ReturnType<typeof startAdminGrant>>>
     export type StartAdminGrantMutationBody = AdminGrantStartRequest
     export type StartAdminGrantMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type StartAdminGrantMutationVariables = {userId: string;data: AdminGrantStartRequest}
+    export type StartAdminGrantMutationVariables = {
+/** 管理者権限を付与か解除する利用者の ID(UUID)。UUID として読めない値は 400、居ない利用者は 404 を返す。 */
+userId: string;data: AdminGrantStartRequest}
 
     /**
  * 操作する管理者が、自分のパスキーで署名するときに使う値を返す。この本人確認は、`userId` の利用者への付与に1回だけ使える。
@@ -970,6 +973,7 @@ export const getGrantAdminUrl = (userId: string,) => {
  * 付与した利用者は、すべての端末でログアウトされる。
  * 断る条件は、始まりの操作と同じである。本人確認に失敗したときは 400。本人へのお知らせのメールを送れなくても、操作は取り消さない。
  * @summary 管理者権限の付与
+ * @param userId 管理者権限を付与か解除する利用者の ID(UUID)。UUID として読めない値は 400、居ない利用者は 404 を返す。
  */
 export const grantAdmin = async (userId: string,
     passkeyAuthenticationCredential: PasskeyAuthenticationCredential, options?: Parameters<typeof protectedFetch>[1]): Promise<grantAdminResponseSuccess> => {
@@ -1019,7 +1023,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GrantAdminMutationResult = NonNullable<Awaited<ReturnType<typeof grantAdmin>>>
     export type GrantAdminMutationBody = PasskeyAuthenticationCredential
     export type GrantAdminMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type GrantAdminMutationVariables = {userId: string;data: PasskeyAuthenticationCredential}
+    export type GrantAdminMutationVariables = {
+/** 管理者権限を付与か解除する利用者の ID(UUID)。UUID として読めない値は 400、居ない利用者は 404 を返す。 */
+userId: string;data: PasskeyAuthenticationCredential}
 
     /**
  * `POST /api/admin/admins/{userId}/grant/options` で始めた本人確認を終え、`userId` の利用者に管理者権限を付与する。
@@ -1087,6 +1093,7 @@ export const getStartAdminRevokeUrl = (userId: string,) => {
  * 自分の管理者権限を解除しようとしたとき、`userId` の利用者が管理者でないとき、管理者が0人になるときは 400。
  * 利用者が居ないときは 404。役割 ADMIN の無い利用者は 403。
  * @summary 管理者権限の解除の前の本人確認の始まり
+ * @param userId 管理者権限を付与か解除する利用者の ID(UUID)。UUID として読めない値は 400、居ない利用者は 404 を返す。
  */
 export const startAdminRevoke = async (userId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<startAdminRevokeResponseSuccess> => {
 
@@ -1135,7 +1142,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type StartAdminRevokeMutationResult = NonNullable<Awaited<ReturnType<typeof startAdminRevoke>>>
 
     export type StartAdminRevokeMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type StartAdminRevokeMutationVariables = {userId: string}
+    export type StartAdminRevokeMutationVariables = {
+/** 管理者権限を付与か解除する利用者の ID(UUID)。UUID として読めない値は 400、居ない利用者は 404 を返す。 */
+userId: string}
 
     /**
  * 操作する管理者が、自分のパスキーで署名するときに使う値を返す。この本人確認は、`userId` の利用者への解除に1回だけ使える。
@@ -1203,6 +1212,7 @@ export const getRevokeAdminUrl = (userId: string,) => {
  * 解除した利用者のログインとパスキーは残る。
  * 断る条件は、始まりの操作と同じである。本人確認に失敗したときは 400。本人へのお知らせのメールを送れなくても、操作は取り消さない。
  * @summary 管理者権限の解除
+ * @param userId 管理者権限を付与か解除する利用者の ID(UUID)。UUID として読めない値は 400、居ない利用者は 404 を返す。
  */
 export const revokeAdmin = async (userId: string,
     passkeyAuthenticationCredential: PasskeyAuthenticationCredential, options?: Parameters<typeof protectedFetch>[1]): Promise<revokeAdminResponseSuccess> => {
@@ -1252,7 +1262,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RevokeAdminMutationResult = NonNullable<Awaited<ReturnType<typeof revokeAdmin>>>
     export type RevokeAdminMutationBody = PasskeyAuthenticationCredential
     export type RevokeAdminMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type RevokeAdminMutationVariables = {userId: string;data: PasskeyAuthenticationCredential}
+    export type RevokeAdminMutationVariables = {
+/** 管理者権限を付与か解除する利用者の ID(UUID)。UUID として読めない値は 400、居ない利用者は 404 を返す。 */
+userId: string;data: PasskeyAuthenticationCredential}
 
     /**
  * `POST /api/admin/admins/{userId}/revoke/options` で始めた本人確認を終え、`userId` の利用者の管理者権限を解除する。
@@ -2082,6 +2094,7 @@ export const getGetAnnouncementUrl = (announcementId: string,) => {
 /**
  * 送信が無いときは 404。役割 ADMIN の無い利用者は 403。送った記録を消す操作は無い。
  * @summary 送った記録の中身
+ * @param announcementId 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。
  */
 export const getAnnouncement = async (announcementId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<getAnnouncementResponseSuccess> => {
 
@@ -2131,6 +2144,7 @@ export type GetAnnouncementQueryError = BadRequestResponse | UnauthorizedRespons
 /**
  * 送信が無いときは 404。役割 ADMIN の無い利用者は 403。送った記録を消す操作は無い。
  * @summary 送った記録の中身
+ * @param announcementId 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。
  */
 export function useGetAnnouncement<TData = Awaited<ReturnType<typeof getAnnouncement>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  announcementId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncement>>, TError, TData>> & Pick<
@@ -2145,6 +2159,7 @@ export function useGetAnnouncement<TData = Awaited<ReturnType<typeof getAnnounce
 /**
  * 送信が無いときは 404。役割 ADMIN の無い利用者は 403。送った記録を消す操作は無い。
  * @summary 送った記録の中身
+ * @param announcementId 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。
  */
 export function useGetAnnouncement<TData = Awaited<ReturnType<typeof getAnnouncement>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  announcementId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncement>>, TError, TData>> & Pick<
@@ -2159,6 +2174,7 @@ export function useGetAnnouncement<TData = Awaited<ReturnType<typeof getAnnounce
 /**
  * 送信が無いときは 404。役割 ADMIN の無い利用者は 403。送った記録を消す操作は無い。
  * @summary 送った記録の中身
+ * @param announcementId 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。
  */
 export function useGetAnnouncement<TData = Awaited<ReturnType<typeof getAnnouncement>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  announcementId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncement>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
@@ -2167,6 +2183,7 @@ export function useGetAnnouncement<TData = Awaited<ReturnType<typeof getAnnounce
 /**
  * 送信が無いときは 404。役割 ADMIN の無い利用者は 403。送った記録を消す操作は無い。
  * @summary 送った記録の中身
+ * @param announcementId 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。
  */
 export function useGetAnnouncement<TData = Awaited<ReturnType<typeof getAnnouncement>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  announcementId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncement>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
@@ -2239,6 +2256,7 @@ export const getCancelAnnouncementUrl = (announcementId: string,) => {
  * 予約の状態の送信を取り消す。どの管理者が作った予約も取り消せる。
  * 送信が無いときは 404、予約の状態でないときは 409。役割 ADMIN の無い利用者は 403。
  * @summary 予約の取り消し
+ * @param announcementId 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。
  */
 export const cancelAnnouncement = async (announcementId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<cancelAnnouncementResponseSuccess> => {
 
@@ -2287,7 +2305,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CancelAnnouncementMutationResult = NonNullable<Awaited<ReturnType<typeof cancelAnnouncement>>>
 
     export type CancelAnnouncementMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | InternalServerErrorResponse
-    export type CancelAnnouncementMutationVariables = {announcementId: string}
+    export type CancelAnnouncementMutationVariables = {
+/** 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。 */
+announcementId: string}
 
     /**
  * 予約の状態の送信を取り消す。どの管理者が作った予約も取り消せる。
@@ -2358,6 +2378,7 @@ export const getWithdrawAnnouncementNoticeUrl = (announcementId: string,) => {
  * 送り始めた送信のお知らせを取り下げる。送信が無いときは 404。お知らせを持たないとき、送り始めていないとき、
  * 取り下げたあとと、表示を終える日時を過ぎていてお知らせを出さなかったときは 409。役割 ADMIN の無い利用者は 403。
  * @summary お知らせの取り下げ
+ * @param announcementId 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。
  */
 export const withdrawAnnouncementNotice = async (announcementId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<withdrawAnnouncementNoticeResponseSuccess> => {
 
@@ -2406,7 +2427,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type WithdrawAnnouncementNoticeMutationResult = NonNullable<Awaited<ReturnType<typeof withdrawAnnouncementNotice>>>
 
     export type WithdrawAnnouncementNoticeMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse | InternalServerErrorResponse
-    export type WithdrawAnnouncementNoticeMutationVariables = {announcementId: string}
+    export type WithdrawAnnouncementNoticeMutationVariables = {
+/** 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。 */
+announcementId: string}
 
     /**
  * 送り始めた送信のお知らせを取り下げる。送信が無いときは 404。お知らせを持たないとき、送り始めていないとき、
@@ -2481,6 +2504,7 @@ export const getListAnnouncementRecipientsUrl = (announcementId: string,
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * 送信が無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary 送信の宛先の一覧
+ * @param announcementId 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。
  */
 export const listAnnouncementRecipients = async (announcementId: string,
     params?: ListAnnouncementRecipientsParams, options?: Parameters<typeof protectedFetch>[1]): Promise<listAnnouncementRecipientsResponseSuccess> => {
@@ -2535,6 +2559,7 @@ export type ListAnnouncementRecipientsQueryError = BadRequestResponse | Unauthor
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * 送信が無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary 送信の宛先の一覧
+ * @param announcementId 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。
  */
 export function useListAnnouncementRecipients<TData = Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  announcementId: string,
@@ -2552,6 +2577,7 @@ export function useListAnnouncementRecipients<TData = Awaited<ReturnType<typeof 
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * 送信が無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary 送信の宛先の一覧
+ * @param announcementId 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。
  */
 export function useListAnnouncementRecipients<TData = Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  announcementId: string,
@@ -2569,6 +2595,7 @@ export function useListAnnouncementRecipients<TData = Awaited<ReturnType<typeof 
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * 送信が無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary 送信の宛先の一覧
+ * @param announcementId 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。
  */
 export function useListAnnouncementRecipients<TData = Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  announcementId: string,
@@ -2580,6 +2607,7 @@ export function useListAnnouncementRecipients<TData = Awaited<ReturnType<typeof 
  * `page` が0より小さいとき、`size` が1から100の外のときは、400 と `{"message":"入力エラーがあります。","errors":{}}` を返す。
  * 送信が無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary 送信の宛先の一覧
+ * @param announcementId 送信の ID(UUID)。UUID として読めない値は 400、無い送信は 404 と「配信が見つかりません。」を返す。
  */
 export function useListAnnouncementRecipients<TData = Awaited<ReturnType<typeof listAnnouncementRecipients>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  announcementId: string,
@@ -3064,6 +3092,7 @@ export const getGetAnnouncementTemplateUrl = (templateId: string,) => {
 /**
  * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary テンプレートの中身
+ * @param templateId テンプレートの ID(UUID)。UUID として読めない値は 400、無いテンプレートは 404 と「テンプレートが見つかりません。」を返す。
  */
 export const getAnnouncementTemplate = async (templateId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<getAnnouncementTemplateResponseSuccess> => {
 
@@ -3113,6 +3142,7 @@ export type GetAnnouncementTemplateQueryError = BadRequestResponse | Unauthorize
 /**
  * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary テンプレートの中身
+ * @param templateId テンプレートの ID(UUID)。UUID として読めない値は 400、無いテンプレートは 404 と「テンプレートが見つかりません。」を返す。
  */
 export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  templateId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData>> & Pick<
@@ -3127,6 +3157,7 @@ export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof get
 /**
  * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary テンプレートの中身
+ * @param templateId テンプレートの ID(UUID)。UUID として読めない値は 400、無いテンプレートは 404 と「テンプレートが見つかりません。」を返す。
  */
 export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  templateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData>> & Pick<
@@ -3141,6 +3172,7 @@ export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof get
 /**
  * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary テンプレートの中身
+ * @param templateId テンプレートの ID(UUID)。UUID として読めない値は 400、無いテンプレートは 404 と「テンプレートが見つかりません。」を返す。
  */
 export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  templateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
@@ -3149,6 +3181,7 @@ export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof get
 /**
  * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary テンプレートの中身
+ * @param templateId テンプレートの ID(UUID)。UUID として読めない値は 400、無いテンプレートは 404 と「テンプレートが見つかりません。」を返す。
  */
 export function useGetAnnouncementTemplate<TData = Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse>(
  templateId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAnnouncementTemplate>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
@@ -3217,6 +3250,7 @@ export const getUpdateAnnouncementTemplateUrl = (templateId: string,) => {
  * 入力の決まりと 400 の文言は、テンプレートの作成と同じである。テンプレートが無いときは 404。
  * 本文の上限は 256KB。役割 ADMIN の無い利用者は 403。
  * @summary テンプレートを直す
+ * @param templateId テンプレートの ID(UUID)。UUID として読めない値は 400、無いテンプレートは 404 と「テンプレートが見つかりません。」を返す。
  */
 export const updateAnnouncementTemplate = async (templateId: string,
     announcementTemplateInput: AnnouncementTemplateInput, options?: Parameters<typeof protectedFetch>[1]): Promise<updateAnnouncementTemplateResponseSuccess> => {
@@ -3266,7 +3300,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateAnnouncementTemplateMutationResult = NonNullable<Awaited<ReturnType<typeof updateAnnouncementTemplate>>>
     export type UpdateAnnouncementTemplateMutationBody = AnnouncementTemplateInput
     export type UpdateAnnouncementTemplateMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type UpdateAnnouncementTemplateMutationVariables = {templateId: string;data: AnnouncementTemplateInput}
+    export type UpdateAnnouncementTemplateMutationVariables = {
+/** テンプレートの ID(UUID)。UUID として読めない値は 400、無いテンプレートは 404 と「テンプレートが見つかりません。」を返す。 */
+templateId: string;data: AnnouncementTemplateInput}
 
     /**
  * どの管理者が作ったテンプレートも直せる。直しても、そのテンプレートから作った送信の件名と本文は変わらない。
@@ -3333,6 +3369,7 @@ export const getDeleteAnnouncementTemplateUrl = (templateId: string,) => {
  * どの管理者が作ったテンプレートも消せる。消しても、そのテンプレートから作った送信の件名と本文は変わらない。
  * テンプレートが無いときは 404。役割 ADMIN の無い利用者は 403。
  * @summary テンプレートを消す
+ * @param templateId テンプレートの ID(UUID)。UUID として読めない値は 400、無いテンプレートは 404 と「テンプレートが見つかりません。」を返す。
  */
 export const deleteAnnouncementTemplate = async (templateId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<deleteAnnouncementTemplateResponseSuccess> => {
 
@@ -3381,7 +3418,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteAnnouncementTemplateMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAnnouncementTemplate>>>
 
     export type DeleteAnnouncementTemplateMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
-    export type DeleteAnnouncementTemplateMutationVariables = {templateId: string}
+    export type DeleteAnnouncementTemplateMutationVariables = {
+/** テンプレートの ID(UUID)。UUID として読めない値は 400、無いテンプレートは 404 と「テンプレートが見つかりません。」を返す。 */
+templateId: string}
 
     /**
  * どの管理者が作ったテンプレートも消せる。消しても、そのテンプレートから作った送信の件名と本文は変わらない。
