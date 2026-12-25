@@ -163,10 +163,11 @@ describe("AnnouncementComposeContainer", () => {
         expect(confirmRequests()).toEqual([]);
     });
 
-    it("掲載終了日時は配信日時より後の日時を求め、入れた欄をお知らせとして送る", async () => {
-        vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2027-03-30T01:00:00Z") });
-        try {
-            // 今すぐ配信なので、配信日時は日本時間の 2027-03-30 10:00 である
+    describe("掲載終了日時", () => {
+        beforeEach(() => {
+            // 今すぐ配信なので、配信日時は日本時間の 2027-03-30 10:00 である。
+            // タイマーも差し替えると、画面の操作のたびに待ちが増え、全体のテストの中で時間の上限を超えることがある
+            vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-03-30T01:00:00Z") });
             presetDraft({
                 ...mailDraft,
                 channel: "notice",
@@ -174,6 +175,25 @@ describe("AnnouncementComposeContainer", () => {
                 noticeBody: "お知らせの本文",
                 displayUntil: "2027-03-30T10:00:00+09:00",
             });
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("配信日と同じ日の後の時刻を選べる", async () => {
+            const { user } = renderCompose();
+
+            await user.click(await screen.findByRole("group", { name: "掲載終了日時" }));
+            await user.click(await screen.findByRole("gridcell", { name: "30" }));
+            fireEvent.click(await screen.findByRole("option", { name: "11 hours" }));
+            fireEvent.click(await screen.findByRole("option", { name: "15 minutes" }));
+            await waitFor(() =>
+                expect(useAnnouncementDraftStore.getState().draft.displayUntil).toBe("2027-03-30T11:15:00+09:00"),
+            );
+        });
+
+        it("配信日時と同じ日時では確認画面へ進めず、後の日時に直すと入れた欄をお知らせとして送る", async () => {
             const { user } = renderCompose();
 
             expect(await screen.findByRole("group", { name: "掲載終了日時" })).toHaveTextContent("2027/03/30 10:00");
@@ -182,12 +202,7 @@ describe("AnnouncementComposeContainer", () => {
             expect(confirmRequests()).toEqual([]);
 
             await user.click(screen.getByRole("group", { name: "掲載終了日時" }));
-            await user.click(await screen.findByRole("gridcell", { name: "30" }));
-            fireEvent.click(await screen.findByRole("option", { name: "11 hours" }));
             fireEvent.click(await screen.findByRole("option", { name: "15 minutes" }));
-            await waitFor(() =>
-                expect(useAnnouncementDraftStore.getState().draft.displayUntil).toBe("2027-03-30T11:15:00+09:00"),
-            );
             await clickConfirm(user);
 
             expect(await screen.findByText("確認する画面")).toBeInTheDocument();
@@ -195,12 +210,10 @@ describe("AnnouncementComposeContainer", () => {
                 channel: "notice",
                 purpose: "SERVICE_END",
                 audience: { type: "all" },
-                notice: { title: "題名", body: "お知らせの本文", displayUntil: "2027-03-30T11:15:00+09:00" },
+                notice: { title: "題名", body: "お知らせの本文", displayUntil: "2027-03-30T10:15:00+09:00" },
                 notifyUndeliverable: false,
             });
-        } finally {
-            vi.useRealTimers();
-        }
+        });
     });
 
     it("長すぎる件名と 400 の欄の名前ごとの文を欄の下に出す", async () => {

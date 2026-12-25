@@ -396,6 +396,7 @@ func (s *Service) CreateCareer(ctx context.Context, userID uuid.UUID, resumeID s
 
 // UpdateCareer は、利用者の経歴書の職歴を書き換え、6つの欄の項目を持つ経歴書を返す。
 // 確かめる順は、本文、入力欄、経歴書、職歴、期間の決まり、ほかの職歴との期間の重なりである。直す職歴の今の期間とは比べない。
+// 会社名を変更したときは、変更する前の会社名を登録したプロジェクトの会社名も書き換える(renamedCompany)。
 func (s *Service) UpdateCareer(ctx context.Context, userID uuid.UUID, resumeID, careerID string, body []byte) (Resume, error) {
 	req, e := decodeEntry(body, validateCareer)
 	if e != nil {
@@ -414,8 +415,13 @@ func (s *Service) UpdateCareer(ctx context.Context, userID uuid.UUID, resumeID, 
 			return e
 		}
 		// 経歴書の行を固定しているので、entryID で確かめた職歴は、書き換えるまで消えない。
-		_, err := st.updateCareer(ctx, r.ID, c)
-		return err
+		if _, err := st.updateCareer(ctx, r.ID, c); err != nil {
+			return err
+		}
+		if oldName, ok := renamedCompany(c, r.Careers); ok {
+			return st.renameProjectCompany(ctx, r.ID, oldName, c.CompanyName)
+		}
+		return nil
 	})
 }
 

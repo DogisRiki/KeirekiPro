@@ -171,10 +171,12 @@ describe("AudienceSelector", () => {
         ]);
     });
 
-    it("テストのための日付の条件と選択肢の条件の値の欄を出し、値のない条件では欄を出さない", async () => {
-        vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2027-03-10T01:00:00Z") });
-        try {
+    describe("条件の値", () => {
+        beforeEach(() => {
             useAnnouncementDraftStore.getState().replaceDraft({ ...mailDraft, audienceType: "filter" });
+        });
+
+        it("選択肢の条件では選択肢から選ばせ、別の条件に替えると選んだ値を消す", async () => {
             const { user } = renderCompose(filterCatalog);
 
             await screen.findByRole("combobox", { name: "絞り込み条件" });
@@ -188,21 +190,32 @@ describe("AudienceSelector", () => {
             await choose(user, "絞り込み条件", "登録日がこの日より前");
             expect(useAnnouncementDraftStore.getState().draft.filterValue).toBe("");
             expect(screen.queryByRole("combobox", { name: "条件の値" })).not.toBeInTheDocument();
-            await user.click(screen.getByRole("group", { name: "条件の値" }));
-            await user.click(await screen.findByRole("gridcell", { name: "5" }));
-            await waitFor(() => expect(useAnnouncementDraftStore.getState().draft.filterValue).toBe("2027-03-05"));
-            await clickConfirm(user);
-            expect(await screen.findByText("確認する画面")).toBeInTheDocument();
-            expect(confirmRequests()[0].body).toMatchObject({
-                audience: { type: "filter", filterKey: "registered_before", filterValue: "2027-03-05" },
-            });
+            expect(screen.getByRole("group", { name: "条件の値" })).toBeInTheDocument();
+        });
 
-            await user.click(screen.getByRole("link", { name: "戻る" }));
-            await choose(user, "絞り込み条件", "メールアドレス未確認");
-            expect(screen.queryByRole("combobox", { name: "条件の値" })).not.toBeInTheDocument();
-            expect(screen.queryByRole("group", { name: "条件の値" })).not.toBeInTheDocument();
-        } finally {
-            vi.useRealTimers();
-        }
+        it("日付の条件では選んだ日付を送り、確認画面から戻って値のない条件に替えると欄を出さない", async () => {
+            // タイマーも差し替えると、画面の操作のたびに待ちが増え、全体のテストの中で時間の上限を超えることがある
+            vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-03-10T01:00:00Z") });
+            try {
+                useAnnouncementDraftStore.getState().updateDraft({ filterKey: "registered_before" });
+                const { user } = renderCompose(filterCatalog);
+
+                await user.click(await screen.findByRole("group", { name: "条件の値" }));
+                await user.click(await screen.findByRole("gridcell", { name: "5" }));
+                await waitFor(() => expect(useAnnouncementDraftStore.getState().draft.filterValue).toBe("2027-03-05"));
+                await clickConfirm(user);
+                expect(await screen.findByText("確認する画面")).toBeInTheDocument();
+                expect(confirmRequests()[0].body).toMatchObject({
+                    audience: { type: "filter", filterKey: "registered_before", filterValue: "2027-03-05" },
+                });
+
+                await user.click(screen.getByRole("link", { name: "戻る" }));
+                await choose(user, "絞り込み条件", "メールアドレス未確認");
+                expect(screen.queryByRole("combobox", { name: "条件の値" })).not.toBeInTheDocument();
+                expect(screen.queryByRole("group", { name: "条件の値" })).not.toBeInTheDocument();
+            } finally {
+                vi.useRealTimers();
+            }
+        });
     });
 });

@@ -7,7 +7,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
     protectedFetch: vi.fn(),
 }));
 
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 
 import type { Process, Project } from "@/features/resume";
 import { ProjectSection, useResumeStore } from "@/features/resume";
@@ -88,6 +88,19 @@ describe("ProjectSection", () => {
         expect(screen.queryByRole("textbox", { name: /^プロジェクト名/ })).not.toBeInTheDocument();
     });
 
+    it("職歴の保存でストアの会社名が書き換わると、入力欄に表示し、未保存にしないこと", () => {
+        renderSection();
+
+        act(() => {
+            const store = useResumeStore.getState();
+            store.updateResumeFromServer({ projects: [{ ...store.resume!.projects[0], companyName: "Company B" }] });
+        });
+
+        expect(screen.getByRole("combobox", { name: /^会社名/ })).toHaveValue("Company B");
+        expect(currentProject()?.companyName).toBe("Company B");
+        expect(useResumeStore.getState().dirtyEntryIds.size).toBe(0);
+    });
+
     it.each(textFields)("$key の入力欄を変更すると、ストアのプロジェクトに反映すること", ({ label, key }) => {
         renderSection();
 
@@ -96,6 +109,47 @@ describe("ProjectSection", () => {
         expect(currentProject()?.[key]).toBe(`新しい${key}`);
         expect(useResumeStore.getState().dirtyEntryIds.has("project-1")).toBe(true);
     });
+
+    it.each(["受発注システムの新規開発（コピー）", "新しいプロジェクト（コピー）"])(
+        "複製したプロジェクトの名前「%s」の入力欄を押すと、名前を空にせずに全体を選択すること",
+        (name) => {
+            renderSection({ project: { name } });
+            const input = screen.getByRole<HTMLInputElement>("textbox", { name: /^プロジェクト名/ });
+            input.setSelectionRange(0, 0);
+
+            fireEvent.focus(input);
+
+            expect(input).toHaveValue(name);
+            expect(input.selectionStart).toBe(0);
+            expect(input.selectionEnd).toBe(name.length);
+            expect(currentProject()?.name).toBe(name);
+            expect(useResumeStore.getState().dirtyEntryIds.has("project-1")).toBe(false);
+        },
+    );
+
+    it("名前が「新しいプロジェクト」のときに名前の入力欄を押すと、名前を空にすること", () => {
+        renderSection({ project: { name: "新しいプロジェクト" } });
+        const input = screen.getByRole("textbox", { name: /^プロジェクト名/ });
+
+        fireEvent.focus(input);
+
+        expect(input).toHaveValue("");
+        expect(currentProject()?.name).toBe("");
+    });
+
+    it.each(["受発注システムの新規開発", "受発注（コピー）システムの新規開発"])(
+        "名前「%s」の入力欄を押しても、名前を空にせず、選択もしないこと",
+        (name) => {
+            renderSection({ project: { name } });
+            const input = screen.getByRole<HTMLInputElement>("textbox", { name: /^プロジェクト名/ });
+            input.setSelectionRange(0, 0);
+
+            fireEvent.focus(input);
+
+            expect(input).toHaveValue(name);
+            expect(input.selectionEnd).toBe(0);
+        },
+    );
 
     it.each(textFields)("$key にエラーがあるときは、その欄をエラー表示にしてメッセージを出すこと", ({ label, key }) => {
         renderSection({ errors: { [key]: [`${key}のエラー`] } });

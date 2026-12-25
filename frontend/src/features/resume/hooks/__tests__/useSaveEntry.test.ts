@@ -282,6 +282,26 @@ describe("useSaveEntry", () => {
         });
     });
 
+    it("会社名の自動保存で書き換わった未保存のプロジェクトを、変更後の会社名で保存すること", async () => {
+        const { companyName: oldName } = fullResume().careers[0];
+        store().updateSection("projects", [{ ...fullResume().projects[0], companyName: oldName }]);
+        store().updateEntry("projects", "project-1", { name: "入力中の名前" });
+        store().updateEntry("careers", "career-1", { companyName: "新しい会社" });
+        const saved = fullResume();
+        saved.careers[0].companyName = "新しい会社";
+        saved.projects[0].companyName = "新しい会社";
+        vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(saved) as never);
+        const saveEntry = renderSaveEntry();
+
+        await saveEntry("career-1", { isAutoSave: true });
+        expect([...store().dirtyEntryIds]).toEqual(["project-1"]);
+        await saveEntry("project-1", { isAutoSave: true });
+
+        expect(readRequest(protectedFetch, 1).body).toMatchObject({ companyName: "新しい会社", name: "入力中の名前" });
+        expect(store().saveFailures).toEqual({});
+        expect(store().isDirty).toBe(false);
+    });
+
     describe("保存しないとき", () => {
         it("ほかの保存が進行中か、IDのエントリーが無いか、別の職務経歴書を開いているときは、送らないこと", async () => {
             const saveEntry = renderSaveEntry();
@@ -316,6 +336,7 @@ describe("useSaveEntry", () => {
 
                 expect(store().resume).toEqual(other());
                 expect([...store().dirtyEntryIds]).toEqual([entryId]);
+                expect(store().savedCompanyNames).toEqual({});
                 expect(store().savingEntryId).toBeNull();
             },
         );
