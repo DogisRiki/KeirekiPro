@@ -302,7 +302,6 @@ describe("useUpdateCareer", () => {
         });
         const tempProjectId = `${TEMP_ID_PREFIX}project-1`;
 
-        /** 職歴の会社名を変更して保存し、backend が返した職務経歴書でストアを更新する */
         const renameAndSave = async (newName: string, server: Partial<Resume>, duringSave?: () => void) => {
             useResumeStore.getState().updateEntry("careers", "career-1", { companyName: newName });
             const entry = useResumeStore.getState().resume!.careers.find((c) => c.id === "career-1")!;
