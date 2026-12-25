@@ -21,7 +21,6 @@ git config --global user.email test@example.com
 git config --global url."$TMP_ROOT/origin.git".insteadOf https://github.com/DogisRiki/KeirekiPro.git
 
 mkdir -p "$TMP_ROOT/bin"
-# ログインしたアカウントを <GH_CONFIG_DIR>/user に書くダミーの gh。good- で始まるトークンは bot、other- は別の人のものとする
 cat >"$TMP_ROOT/bin/gh" <<'GH'
 #!/bin/bash
 d="${GH_CONFIG_DIR:-$HOME/.config/gh}"
@@ -76,7 +75,7 @@ hasnt() { # <名前> <出力に含まないはずの文>
     case "$out" in *"$2"*) check "$1" "「$2」が無い" "$out" ;; *) check "$1" 0 0 ;; esac
 }
 
-# 何も設定していない PC として、新しい HOME と clone を作る
+# 何も設定していない PC
 new_pc() {
     PC=$(mktemp -d "$TMP_ROOT/pc.XXXXXX")
     WORK="$PC/work"
@@ -101,7 +100,6 @@ run() { # <入力> <サブコマンド> [<フォルダ>]
 }
 line() { grep "^$1=" "$ENV_FILE"; }
 
-# --- 使い方 ---
 new_pc
 run '' ''
 check "サブコマンドが無ければ使い方を出す" 64 "$rc"
@@ -110,7 +108,6 @@ check "知らないサブコマンドは使い方を出す" 64 "$rc"
 out=$(KP_SETUP_TEST='' bash "$WORK/.claude/scripts/setup/setup.sh" localstack </dev/null 2>&1)
 check "ターミナルでなければ値を受け取らない" 1 $?
 
-# --- status ---
 export FAKE_GUARD=2
 run '' status
 has "何も終わっていなければ guard から始める" "次: guard"
@@ -124,7 +121,6 @@ run '' status
 has ".env.local に値があっても、記録が無ければ残りに出す" "localstack google"
 hasnt "status は値を出さない" "ls-real"
 
-# --- github ---
 new_pc
 printf 'C:\\Windows\\System32\\bash.exe\r\n' >"$HOME/pwsh-bash"
 printf '{"permissions":{"allow":["Bash(ls)"]},"env":{"A":"日本"}}' >"$WORK/.claude/settings.local.json"
@@ -174,7 +170,6 @@ run 'y\ngood-1\n' github
 check "ほかのアカウントをログアウトして設定を終える" 0 "$rc"
 check "ほかのアカウントのログインが残らない" no "$([ -f "$HOME/.config/gh/user" ] && echo yes || echo no)"
 
-# --- context7 ---
 printf 'alias a=b' >"$HOME/.bashrc"
 run 'ctx7sk-1\n' context7
 has "アプリを開き直すよう頼む" "開き直し"
@@ -206,7 +201,6 @@ export GH_CONFIG_DIR="$HOME/.gh-bot" CONTEXT7_API_KEY=ctx7sk-2
 run '' status
 has "開き直したあとは localstack に進む" "次: localstack"
 
-# --- .env.local ---
 run '' localstack
 check "入力が途中で終わったら失敗にする" 1 "$rc"
 # shellcheck disable=SC2016
@@ -234,7 +228,6 @@ run '' status
 has "すべて終わったら仕上げに進む" "未完了: 無し
 次: 最終確認"
 
-# --- worktree ---
 git -C "$WORK" worktree add -q "$PC/tree" -b tree
 run '' status "$PC/tree"
 has "worktree からも同じ記録を読む" "次: 最終確認"

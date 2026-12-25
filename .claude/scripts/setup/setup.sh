@@ -29,7 +29,7 @@ STEPS="guard github context7 localstack google github-login"
 SELF=".claude/scripts/setup/setup.sh"
 ENV_REL="docker/localstack/.env.local"
 
-die() { # <理由>...
+die() {
     printf '%s\n' "$@" >&2
     exit 1
 }
@@ -65,8 +65,6 @@ is_marked() { # <設定項目の名前>
 bot_login() {
     GH_CONFIG_DIR="$BOT_DIR" gh api user --jq .login 2>/dev/null | tr -d '\r'
 }
-
-# --- 値の入力 ---
 
 VALUE=""
 # 値を1つ読み、VALUE に入れる。<今の値があるか> が 1 のときは、空の入力を「今の値を使う」と読み、VALUE を空にする
@@ -124,7 +122,7 @@ print {$fh} @out or die "$file: $!\n";
 close $fh or die "$file: $!\n";
 PERL
 
-env_has_value() { # <名前>
+env_has_value() {
     grep -Eq "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=[[:space:]]*[^[:space:]]" "$MAIN/$ENV_REL" 2>/dev/null &&
         ! grep -Eq "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=[[:space:]]*[\"']?your-" "$MAIN/$ENV_REL"
 }
@@ -161,8 +159,6 @@ save_env() { # <設定項目の名前> <名前> <値の説明> [<名前> <値の
     mark_done "$step"
     echo "保存しました。Claude に「完了しました」と入力してください。"
 }
-
-# --- github ---
 
 # ほかのアカウントが残っていると、ターミナルからの push と PR が、bot ではないアカウントで行われる
 logout_default_gh() {
@@ -278,8 +274,6 @@ cmd_github() {
     echo "コミット、push、PR を bot のアカウントで行う設定が完了しました。Claude に「完了しました」と入力してください。"
 }
 
-# --- context7 ---
-
 cmd_context7() {
     local has=0 profile settings
     [ -n "${CONTEXT7_API_KEY:-}" ] && has=1
@@ -306,8 +300,6 @@ cmd_context7() {
     mark_done context7
     echo "保存しました。Claude デスクトップアプリを終了して開き直し、もう一度 /setup と入力してください。"
 }
-
-# --- status ---
 
 github_ready() {
     [ "$(git -C "$MAIN" config user.name)" = "$BOT" ] &&
