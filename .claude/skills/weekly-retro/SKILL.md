@@ -99,7 +99,7 @@ Claude は、種類ごとの数と、出した PR と、起票した Issue と�
 
 ## 登録
 
-開発者が、アプリの Claude Code で会話を開き、登録を頼んだときに行う。
+開発者が、アプリの Claude Code でセッションを開き、登録を頼んだときに行う。
 
 1. Claude は、`list_scheduled_tasks` で、`keirekipro-weekly-retro` がすでにあるかを見る。あれば、登録済みであることと次に動く時刻を書いて終える
 2. Claude は、セッションの worktree が元のリポジトリのフォルダでも worktree でも、`create_scheduled_task` を次の中身で呼ぶ

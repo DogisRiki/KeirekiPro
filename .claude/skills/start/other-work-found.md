@@ -9,7 +9,7 @@ AIは、JSON の項目ごとに、次の表で所有者に出す問いと、答�
 
 | JSON の項目 | AIが所有者に出す問い | 答えに応じて呼ぶサブコマンド |
 |---|---|---|
-| `folder_conflict` が空でない | アーカイブされていない会話があるときだけ、やめたか | 「やめた」なら `session.sh end <ID>`(`<ID>` は要素の `session_id`) |
+| `folder_conflict` が空でない | アーカイブされていないセッションがあるときだけ、やめたか | 「やめた」なら `session.sh end <ID>`(`<ID>` は要素の `session_id`) |
 | `leftovers` の要素で `kinds` が `started` だけ | やめたか | 「やめた」なら `session.sh end <ID>`(`<ID>` は要素の `active_session` の `session_id`) |
 | `leftovers` の要素で `is_self` が真 | 続きから進めるか | 「進める」なら `session.sh takeover <N> --from <いまの worktree>`(要素の `folder` と同じ) |
 | `leftovers` の要素で `is_self` が偽、`active_session` が `null` でない | やめたか | 「やめた」なら `session.sh takeover <N> --from <folder>` |
@@ -19,10 +19,10 @@ AIは、JSON の項目ごとに、次の表で所有者に出す問いと、答�
 
 - AIは、表の上の行から順に扱う。`folder_conflict` を、Issueの作りかけ(`leftovers` と `branch_only`)より先に扱う
 - 問いを出すときは、AIは止まって所有者の答えを待つ。問いには、相手のセッションか作りかけを特定できることを添える。`folder_conflict` では、下の「同じ worktree の別のセッション」の箇条のとおりにする。`leftovers` の要素で `kinds` が `started` だけのものでは、worktree の場所(`folder`)と、そのセッションを始めた時刻と最後に操作された時刻(`active_session` の `started_at` と `last_seen` を読める日時にしたもの)と、そのセッションがまだブランチを作っていないこと。そのほかの `leftovers` の要素では、作りかけが残っている worktree の場所(`folder`)、作りかけの種類(`kinds`)、ブランチ(`branch`)、その worktree で作業中のセッションがあるかどうか(`active_session`)。`branch_only` では、残っているブランチの名前(`branch`)
-- 同じ worktree の別のセッション: `folder_conflict` が空でないときは、AIは、尋ねる前に、デスクトップアプリの会話の一覧を、アーカイブ済みの会話も含めて読む(`list_sessions` を `include_archived` を真、`limit` を200にして呼ぶ)。一覧の会話のうち、worktree(`cwd`)がいまの worktree と同じものが、同じ worktree の別のセッションである。記録の `session_id` はアプリのセッションのIDとは別の番号なので、AIは、会話を worktree で見分ける
-  - 同じ worktree の別のセッションがすべてアーカイブ済み(`isArchived` が真)のときは、AIは所有者に尋ねずに、`folder_conflict` の要素ごとに `session.sh end <ID>` を呼んで記録を消す。所有者がアーカイブした会話は終わっているためである
-  - アーカイブされていない会話が1つ以上あるときは、AIは、そのセッションごとに、タイトルとリンク(`[<タイトル>](#<セッションのID>)`)を示して「やめたか」を尋ねる。AIは、問いに、セッションのIDと時刻を書かない。所有者は、セッションのIDを見ても、どのセッションのことか分からないためである。問いには、同じ worktree で別のセッションが作業中であることと、そのセッションをやめていないなら worktree を選んでセッションを開き直してほしいことを添える。所有者が、尋ねたセッションをすべて「やめた」と答えたら、AIは `folder_conflict` の要素ごとに `session.sh end <ID>` を呼ぶ
-  - 一覧を読めないとき(一覧を読むツールが無いとき、呼び出しが失敗したとき)と、同じ worktree の別のセッションが一覧に1つも無いとき(ターミナルから動かした会話や、消した会話の記録が残ったとき)は、AIは、要素ごとに、worktree の場所と、`started_at`(始めた時刻)と `last_seen`(最後に操作された時刻)を日本の時刻に直したものを示して「やめたか」を尋ねる。記録の時刻は世界標準時の UNIX 秒なので、AIは `date -u -d @$((<秒> + 32400)) '+%Y-%m-%d %H:%M'` で9時間を足して直す。Git Bash では `TZ=Asia/Tokyo` を付けても世界標準時のまま出るためである。会話が一覧に無いときも記録を消す前に尋ねるのは、ターミナルから動かしているセッションが、まだ作業中かもしれないためである
+- 同じ worktree の別のセッション: `folder_conflict` が空でないときは、AIは、尋ねる前に、デスクトップアプリのセッションの一覧を、アーカイブ済みのセッションも含めて読む(`list_sessions` を `include_archived` を真、`limit` を200にして呼ぶ)。一覧のセッションのうち、worktree(`cwd`)がいまの worktree と同じものが、同じ worktree の別のセッションである。記録の `session_id` はアプリのセッションのIDとは別の番号なので、AIは、セッションを worktree で見分ける
+  - 同じ worktree の別のセッションがすべてアーカイブ済み(`isArchived` が真)のときは、AIは所有者に尋ねずに、`folder_conflict` の要素ごとに `session.sh end <ID>` を呼んで記録を消す。所有者がアーカイブしたセッションは終わっているためである
+  - アーカイブされていないセッションが1つ以上あるときは、AIは、そのセッションごとに、タイトルとリンク(`[<タイトル>](#<セッションのID>)`)を示して「やめたか」を尋ねる。AIは、問いに、セッションのIDと時刻を書かない。所有者は、セッションのIDを見ても、どのセッションのことか分からないためである。問いには、同じ worktree で別のセッションが作業中であることと、そのセッションをやめていないなら worktree を選んでセッションを開き直してほしいことを添える。所有者が、尋ねたセッションをすべて「やめた」と答えたら、AIは `folder_conflict` の要素ごとに `session.sh end <ID>` を呼ぶ
+  - 一覧を読めないとき(一覧を読むツールが無いとき、呼び出しが失敗したとき)と、同じ worktree の別のセッションが一覧に1つも無いとき(ターミナルから動かしたセッションや、消したセッションの記録が残ったとき)は、AIは、要素ごとに、worktree の場所と、`started_at`(始めた時刻)と `last_seen`(最後に操作された時刻)を日本の時刻に直したものを示して「やめたか」を尋ねる。記録の時刻は世界標準時の UNIX 秒なので、AIは `date -u -d @$((<秒> + 32400)) '+%Y-%m-%d %H:%M'` で9時間を足して直す。Git Bash では `TZ=Asia/Tokyo` を付けても世界標準時のまま出るためである。セッションが一覧に無いときも記録を消す前に尋ねるのは、ターミナルから動かしているセッションが、まだ作業中かもしれないためである
 - `kinds` に `started` のほかの種類もある `leftovers` の要素は、AIは `kinds` が `started` だけの行ではなく、その下の `leftovers` の行で扱う。この要素の `active_session` は `null` でないので、AIは「やめたか」を尋ね、「やめた」なら `session.sh takeover <N> --from <folder>` を呼ぶ。どちらの行でも、AIは1つの要素につき1回だけ尋ねる
 - `leftovers` の要素が複数あるときは、AIはすべての場所を示したうえで、要素ごとに1つずつ尋ねる
 - `leftovers` の要素の `gate_work_origin` が `null` でないとき: その要素の `folder` は、gate-work のスキルの「言葉の意味」にある gate-work 用の worktree で、`gate_work_origin` は、それを開いたセッションの worktree である。AIは、問いと、呼ぶサブコマンドを、表のとおりに決める。AIは、問いに、`folder` が Claude Code の設定とフックを変える作業のためのフォルダであることと、`gate_work_origin` の場所も添える。所有者が「やめた」か「進める」と答えたあとの `session.sh takeover <N> --from <folder>` は、gate-work 用の worktree をコミットしていない変更ごといまの worktree の下に移し、いまの worktree を同じコミットの detached HEAD(ブランチを取り出さずに、コミットだけを取り出した状態)にする。いまの worktree のファイルとコミットは変わらない。いまの worktree に、取り出したブランチのコミットしていない変更か、別のブランチの gate-work 用の worktree があるときは、`session.sh takeover` は何も動かさずに失敗し、理由と次の手を出す
