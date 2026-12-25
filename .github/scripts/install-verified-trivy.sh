@@ -58,7 +58,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 get() {
-    curl -fsSL --retry 2 --max-time 300 -o "$2" "$1" || fail "取れませんでした: $1"
+    curl -fsSL --retry 6 --retry-max-time 120 --max-time 300 -o "$2" "$1" || fail "取れませんでした: $1"
 }
 
 # 使い方: read_signer <欄の名前> <値の形>。trusted-signers.json の trivy の欄を、形を確かめてから読む

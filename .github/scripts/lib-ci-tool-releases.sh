@@ -28,12 +28,11 @@
 # なぜ日時の計算に date -d を使わないか:
 #   date -d が読める日時の形は、GNU の date と busybox の date で違う。どちらの環境でも
 #   同じ答えになるよう、暦の計算を bash の算術で行う。
-# GitHub の API は gh api で呼び、ほかは curl -fsS --max-time 120 --retry 2 で呼ぶ。
 # テストは、次の環境変数で URL の先頭を差し替え、PATH の先頭に偽の gh と curl を置く。
 #   CTR_NODE_DIST_URL(既定 https://nodejs.org/dist)
 #   CTR_HASHICORP_API(既定 https://api.releases.hashicorp.com)
 #   CTR_DOCKER_HUB(既定 https://hub.docker.com)
-# 今の時刻は date +%s で取る。テストは、環境変数 NOW_EPOCH で今の時刻を与える。
+# テストは、環境変数 NOW_EPOCH で今の時刻を与える。
 #
 # source しても何もしない。関数を定義するだけで、シェルの設定(set -e など)と
 # trap を変えない。関数は exit せず、戻り値で成否を返す。版を比べる関数は
@@ -105,7 +104,7 @@ _ctr_get() {
         fi
     else
         label="$src"
-        if ! code=$(curl -fsS --max-time 120 --retry 2 -o "$d/body" -w '%{http_code}' "$src" 2>"$d/err"); then
+        if ! code=$(curl -fsS --max-time 120 --retry 6 --retry-max-time 120 -o "$d/body" -w '%{http_code}' "$src" 2>"$d/err"); then
             if [ -n "$code" ] && [ "$code" != 000 ]; then
                 reason="HTTP ${code}"
                 [ "$code" = 404 ] && [ -n "$notfound" ] && reason="${reason}。${notfound}"

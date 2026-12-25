@@ -52,7 +52,7 @@ trap 'gpgconf --kill all >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
 mkdir -m 700 "$GNUPGHOME"
 
 get() {
-    curl -fsSL --retry 2 --max-time 300 -o "$2" "$1" || fail "取れませんでした: $1"
+    curl -fsSL --retry 6 --retry-max-time 120 --max-time 300 -o "$2" "$1" || fail "取れませんでした: $1"
 }
 
 TRUSTED=$(jq -r '.node.fingerprints | if type == "array" and length > 0 then .[] else error("no fingerprints") end' \

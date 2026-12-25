@@ -83,7 +83,7 @@ TF
 fresh_npm_package() {
     local base="${NPM_REGISTRY_BASE:-https://registry.npmjs.org}" name all=""
     for name in next renovate electron-nightly; do
-        all+=$(curl -fsSL --retry 3 --max-time 120 "${base}/${name}" | jq -r --arg name "$name" '
+        all+=$(curl -fsSL --retry 6 --retry-max-time 120 --max-time 120 "${base}/${name}" | jq -r --arg name "$name" '
             . as $doc | [.time | to_entries[] | select($doc.versions[.key].dist.integrity)] | max_by(.value)
             | [.value, $name, .key, $doc.versions[.key].dist.integrity] | @tsv')$'\n' || true
     done
