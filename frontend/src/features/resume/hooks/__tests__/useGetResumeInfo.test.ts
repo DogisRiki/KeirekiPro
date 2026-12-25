@@ -7,7 +7,8 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
     protectedFetch: vi.fn(),
 }));
 
-import { renderHook, waitFor } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
 
 import type { Resume } from "@/features/resume";
 import { useGetResumeInfo, useResumeStore } from "@/features/resume";
@@ -81,6 +82,22 @@ describe("useGetResumeInfo", () => {
 
         expect(useResumeStore.getState().initializeResume).toHaveBeenCalledWith(mockResume);
         expect(result.current.data).toEqual(mockResume);
+    });
+
+    it("通信が復帰しても読み直さず、保存していない入力を残すこと", async () => {
+        vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(mockResume));
+        const { result } = renderHook(() => useGetResumeInfo("resume-1"), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        act(() => useResumeStore.getState().updateResume({ lastName: "未保存の姓" }));
+
+        await act(async () => {
+            onlineManager.setOnline(false);
+            onlineManager.setOnline(true);
+        });
+
+        expect(result.current.isFetching).toBe(false);
+        expect(protectedFetch).toHaveBeenCalledTimes(1);
+        expect(useResumeStore.getState().resume?.lastName).toBe("未保存の姓");
     });
 
     it("resumeIdが空文字の場合はクエリが実行されないこと", async () => {

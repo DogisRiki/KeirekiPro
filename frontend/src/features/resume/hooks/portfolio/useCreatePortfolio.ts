@@ -1,6 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 
 import {
+    AUTO_SAVE_REQUEST_OPTIONS,
+    ENTRY_MUTATION_SCOPE,
     isResumeNotFoundError,
     toResume,
     useResumeStore,
@@ -18,16 +20,18 @@ export const useCreatePortfolio = (resumeId: string, options?: { onResumeNotFoun
     return useMutation<
         Awaited<ReturnType<typeof createPortfolio>>,
         ApiError,
-        { tempId: string; payload: PortfolioRequest },
+        { tempId: string; payload: PortfolioRequest; isAutoSave?: boolean },
         { snapshot?: Resume["portfolios"][number] }
     >({
-        mutationFn: ({ payload }) => createPortfolio(resumeId, payload),
+        scope: ENTRY_MUTATION_SCOPE,
+        mutationFn: ({ payload, isAutoSave }) =>
+            createPortfolio(resumeId, payload, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined),
         onMutate: ({ tempId }) => {
             useResumeStore.getState().clearEntryErrors(tempId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.portfolios.find((e) => e.id === tempId) };
         },
-        onSuccess: (response, { tempId }, onMutateResult) => {
+        onSuccess: (response, { tempId, isAutoSave }, onMutateResult) => {
             const { portfolios: serverPortfolios, updatedAt } = toResume(response.data);
             const {
                 resume,
@@ -35,13 +39,14 @@ export const useCreatePortfolio = (resumeId: string, options?: { onResumeNotFoun
                 updateResumeFromServer,
                 addDirtyEntryId,
                 removeDirtyEntryId,
-                setActiveEntryId,
+                replaceActiveEntryId,
                 clearEntryErrors,
             } = useResumeStore.getState();
 
             clearEntryErrors(tempId);
 
-            if (!resume) return;
+            // 応答を待つ間に別の職務経歴書を開いたときは、その画面のデータを書き換えない
+            if (resume?.id !== resumeId) return;
 
             // 保存中にこのエントリーへ打った文字があれば、そのエントリーを控える(保存を始めたあとにエントリーが置き換わったか)
             const tempEntry = resume.portfolios.find((e) => e.id === tempId);
@@ -72,13 +77,13 @@ export const useCreatePortfolio = (resumeId: string, options?: { onResumeNotFoun
             updateResumeFromServer({ portfolios: finalPortfolios, updatedAt });
 
             if (createdPortfolio) {
-                setActiveEntryId(createdPortfolio.id);
+                replaceActiveEntryId(tempId, createdPortfolio.id);
             }
 
             removeDirtyEntryId(tempId);
             // 保存中に打った文字があれば、作成されたエントリーを未保存のまま残す
             if (editedEntry && createdPortfolio) addDirtyEntryId(createdPortfolio.id);
-            setNotification("ポートフォリオを作成しました。", "success");
+            if (!isAutoSave) setNotification("ポートフォリオを作成しました。", "success");
         },
         onError: (error, { tempId }) => {
             if (isResumeNotFoundError(error)) {

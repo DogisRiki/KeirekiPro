@@ -1,6 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 
 import {
+    AUTO_SAVE_REQUEST_OPTIONS,
+    ENTRY_MUTATION_SCOPE,
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
@@ -20,23 +22,26 @@ export const useUpdateProject = (resumeId: string, options?: { onResumeNotFound?
     return useMutation<
         Awaited<ReturnType<typeof updateProject>>,
         ApiError,
-        { projectId: string; payload: ProjectRequest },
+        { projectId: string; payload: ProjectRequest; isAutoSave?: boolean },
         { snapshot?: Resume["projects"][number] }
     >({
-        mutationFn: ({ projectId, payload }) => updateProject(resumeId, projectId, payload),
+        scope: ENTRY_MUTATION_SCOPE,
+        mutationFn: ({ projectId, payload, isAutoSave }) =>
+            updateProject(resumeId, projectId, payload, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined),
         onMutate: ({ projectId }) => {
             useResumeStore.getState().clearEntryErrors(projectId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.projects.find((e) => e.id === projectId) };
         },
-        onSuccess: (response, { projectId }, onMutateResult) => {
+        onSuccess: (response, { projectId, isAutoSave }, onMutateResult) => {
             const { projects: serverProjects, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
 
             clearEntryErrors(projectId);
 
-            if (!resume) return;
+            // 応答を待つ間に別の職務経歴書を開いたときは、その画面のデータを書き換えない
+            if (resume?.id !== resumeId) return;
 
             // 保存中にこのエントリーへ打った文字があるか(保存を始めたあとにエントリーが置き換わったか)
             const editedDuringSave = resume.projects.some((e) => e.id === projectId && e !== onMutateResult?.snapshot);
@@ -62,15 +67,15 @@ export const useUpdateProject = (resumeId: string, options?: { onResumeNotFound?
 
             // 保存中に打った文字があれば、未保存のまま残す
             if (!editedDuringSave) removeDirtyEntryId(projectId);
-            setNotification("プロジェクトを更新しました。", "success");
+            if (!isAutoSave) setNotification("プロジェクトを更新しました。", "success");
         },
-        onError: async (error, { projectId }) => {
+        onError: async (error, { projectId, isAutoSave }) => {
             if (isResumeNotFoundError(error)) {
                 options?.onResumeNotFound?.();
                 return;
             }
             if (isSectionNotFoundError(error)) {
-                await syncResumeInfoFromServer(resumeId);
+                await syncResumeInfoFromServer(resumeId, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined);
                 return;
             }
 

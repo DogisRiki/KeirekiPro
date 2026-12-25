@@ -1,6 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 
 import {
+    AUTO_SAVE_REQUEST_OPTIONS,
+    ENTRY_MUTATION_SCOPE,
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
@@ -20,23 +22,26 @@ export const useUpdateSelfPromotion = (resumeId: string, options?: { onResumeNot
     return useMutation<
         Awaited<ReturnType<typeof updateSelfPromotion>>,
         ApiError,
-        { selfPromotionId: string; payload: SelfPromotionRequest },
+        { selfPromotionId: string; payload: SelfPromotionRequest; isAutoSave?: boolean },
         { snapshot?: Resume["selfPromotions"][number] }
     >({
-        mutationFn: ({ selfPromotionId, payload }) => updateSelfPromotion(resumeId, selfPromotionId, payload),
+        scope: ENTRY_MUTATION_SCOPE,
+        mutationFn: ({ selfPromotionId, payload, isAutoSave }) =>
+            updateSelfPromotion(resumeId, selfPromotionId, payload, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined),
         onMutate: ({ selfPromotionId }) => {
             useResumeStore.getState().clearEntryErrors(selfPromotionId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.selfPromotions.find((e) => e.id === selfPromotionId) };
         },
-        onSuccess: (response, { selfPromotionId }, onMutateResult) => {
+        onSuccess: (response, { selfPromotionId, isAutoSave }, onMutateResult) => {
             const { selfPromotions: serverSelfPromotions, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
 
             clearEntryErrors(selfPromotionId);
 
-            if (!resume) return;
+            // 応答を待つ間に別の職務経歴書を開いたときは、その画面のデータを書き換えない
+            if (resume?.id !== resumeId) return;
 
             // 保存中にこのエントリーへ打った文字があるか(保存を始めたあとにエントリーが置き換わったか)
             const editedDuringSave = resume.selfPromotions.some(
@@ -64,15 +69,15 @@ export const useUpdateSelfPromotion = (resumeId: string, options?: { onResumeNot
 
             // 保存中に打った文字があれば、未保存のまま残す
             if (!editedDuringSave) removeDirtyEntryId(selfPromotionId);
-            setNotification("自己PRを更新しました。", "success");
+            if (!isAutoSave) setNotification("自己PRを更新しました。", "success");
         },
-        onError: async (error, { selfPromotionId }) => {
+        onError: async (error, { selfPromotionId, isAutoSave }) => {
             if (isResumeNotFoundError(error)) {
                 options?.onResumeNotFound?.();
                 return;
             }
             if (isSectionNotFoundError(error)) {
-                await syncResumeInfoFromServer(resumeId);
+                await syncResumeInfoFromServer(resumeId, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined);
                 return;
             }
 

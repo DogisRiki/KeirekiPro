@@ -242,6 +242,65 @@ describe("useResumeStore", () => {
             expect(state.dirtyEntryIds.size).toBe(0);
             expect(state.errorsByEntryId).toEqual({});
         });
+
+        it("サーバーから消えたエントリーだけを外し、ほかの未保存の入力と記録を残すこと", () => {
+            const store = () => useResumeStore.getState();
+            const [career] = mockResume.careers;
+            const server: Resume = {
+                ...mockResume,
+                resumeName: "サーバーの名前",
+                careers: [
+                    { ...career, id: "career-kept", companyName: "サーバーの会社" },
+                    { ...career, id: "career-clean", companyName: "サーバーの新しい会社" },
+                ],
+            };
+            store().initializeResume({
+                ...mockResume,
+                careers: ["career-gone", "career-kept", "career-clean"].map((id) => ({ ...career, id })),
+            });
+            store().updateResume({ lastName: "入力中の姓" });
+            store().updateEntry("careers", "career-gone", { companyName: "消える入力" });
+            store().updateEntry("careers", "career-kept", { companyName: "入力中の会社" });
+            store().updateSection("selfPromotions", [
+                { id: "temp_1", title: "入力中の自己PR", content: "" },
+                ...mockResume.selfPromotions,
+            ]);
+            store().setActiveSection("career");
+            store().setActiveEntryId("career-gone");
+            store().setActiveSection("selfPromotion");
+            store().setActiveEntryId("temp_1");
+            ["career-gone", "career-kept"].forEach((id) => {
+                store().setEntryErrors(id, { companyName: ["エラー"] });
+                store().setSaveFailure(id, "rejected");
+            });
+
+            store().syncResumeFromServer(server);
+
+            const state = store();
+            expect(state.resume?.lastName).toBe("入力中の姓");
+            expect(state.resume?.careers.map(({ id, companyName }) => [id, companyName])).toEqual([
+                ["career-kept", "入力中の会社"],
+                ["career-clean", "サーバーの新しい会社"],
+            ]);
+            expect(state.resume?.selfPromotions.map(({ id }) => id)).toEqual([
+                "temp_1",
+                ...server.selfPromotions.map(({ id }) => id),
+            ]);
+            expect(state.activeEntryId).toBe("temp_1");
+            expect(state.activeEntryIdsBySection.career).toBeNull();
+            expect(state.isDirty).toBe(true);
+            expect([...state.dirtyEntryIds].sort()).toEqual([BASIC_INFO_ENTRY_ID, "career-kept", "temp_1"].sort());
+            expect(state.errorsByEntryId).toEqual({ "career-kept": { companyName: ["エラー"] } });
+            expect(state.saveFailures).toEqual({ "career-kept": "rejected" });
+        });
+
+        it("基本情報が未保存でないときは、基本情報をサーバーの値にすること", () => {
+            useResumeStore.getState().initializeResume(mockResume);
+
+            useResumeStore.getState().syncResumeFromServer({ ...mockResume, resumeName: "サーバーの名前" });
+
+            expect(useResumeStore.getState().resume?.resumeName).toBe("サーバーの名前");
+        });
     });
 
     describe("setResume", () => {
@@ -599,6 +658,93 @@ describe("useResumeStore", () => {
             }
         });
     });
+
+    describe("保存の状態", () => {
+        const store = () => useResumeStore.getState();
+
+        beforeEach(() => {
+            store().clearResume();
+            store().initializeResume(mockResume);
+        });
+
+        it("保存を始めると前の失敗を消し、終わると保存中のエントリーを無しにすること", () => {
+            store().setSaveFailure("career-1", "connection");
+            store().setSaveFailure("career-2", "rejected");
+
+            store().startSaving("career-1");
+            expect(store().savingEntryId).toBe("career-1");
+            expect(store().saveFailures).toEqual({ "career-2": "rejected" });
+
+            store().finishSaving();
+            expect(store().savingEntryId).toBeNull();
+        });
+
+        it("編集か削除をしたエントリーの失敗だけを消すこと", () => {
+            store().setSaveFailure(BASIC_INFO_ENTRY_ID, "rejected");
+            store().setSaveFailure("career-1", "rejected");
+            store().setSaveFailure("career-2", "rejected");
+
+            store().updateResume({ lastName: "鈴木" });
+            expect(Object.keys(store().saveFailures)).toEqual(["career-1", "career-2"]);
+
+            store().updateEntry("careers", "career-1", { companyName: "変更後" });
+            expect(Object.keys(store().saveFailures)).toEqual(["career-2"]);
+
+            store().removeEntry("careers", "career-2");
+            expect(store().saveFailures).toEqual({});
+        });
+
+        it.each([
+            ["読み込み", () => store().initializeResume(mockResume)],
+            ["サーバーのデータへの同期", () => store().syncResumeFromServer(mockResume)],
+            ["クリア", () => store().clearResume()],
+        ])("%sで、すべての失敗を消すこと", (_, run) => {
+            store().setSaveFailure("career-1", "connection");
+
+            run();
+
+            expect(store().saveFailures).toEqual({});
+        });
+    });
+
+    describe("replaceActiveEntryId", () => {
+        const store = () => useResumeStore.getState();
+
+        beforeEach(() => {
+            store().clearResume();
+            store().initializeResume(mockResume);
+            store().setActiveSection("career");
+        });
+
+        it("一時的なIDのエントリーを選択しているときは、サーバーのIDに置き換えること", () => {
+            store().setActiveEntryId("temp_1");
+
+            store().replaceActiveEntryId("temp_1", "career-9");
+
+            expect(store().activeEntryId).toBe("career-9");
+        });
+
+        it("別のタブへ移っていたときは、今の選択を変えず、元のタブに戻ると置き換えたIDを選択すること", () => {
+            store().setActiveEntryId("temp_1");
+            store().setActiveSection("project");
+            store().setActiveEntryId("project-1");
+
+            store().replaceActiveEntryId("temp_1", "career-9");
+            expect(store().activeEntryId).toBe("project-1");
+
+            store().setActiveSection("career");
+            expect(store().activeEntryId).toBe("career-9");
+        });
+
+        it("同じタブの別のエントリーへ移っていたときは、選択を変えないこと", () => {
+            store().setActiveEntryId("career-2");
+
+            store().replaceActiveEntryId("temp_1", "career-9");
+
+            expect(store().activeEntryId).toBe("career-2");
+        });
+    });
+
     it("ログインが終わると編集中の職務経歴書を消し、同じ利用者の情報が変わっただけでは消さないこと", () => {
         useUserAuthStore.setState({ user: { id: "user-1" } as User, isAuthenticated: true });
         useResumeStore.getState().initializeResume(mockResume);

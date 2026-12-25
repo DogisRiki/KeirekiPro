@@ -125,7 +125,6 @@ describe("useCreateProject", () => {
         vi.spyOn(useNotificationStore.getState(), "setNotification");
         vi.spyOn(useResumeStore.getState(), "updateResumeFromServer");
         vi.spyOn(useResumeStore.getState(), "removeDirtyEntryId");
-        vi.spyOn(useResumeStore.getState(), "setActiveEntryId");
         vi.spyOn(useResumeStore.getState(), "setEntryErrors");
         vi.spyOn(useResumeStore.getState(), "clearEntryErrors");
     });
@@ -300,7 +299,7 @@ describe("useCreateProject", () => {
             projects: expectedProjects,
             updatedAt: serverResume.updatedAt,
         });
-        expect(useResumeStore.getState().setActiveEntryId).toHaveBeenCalledWith("project-2");
+        expect(useResumeStore.getState().activeEntryId).toBe("project-2");
         expect(useResumeStore.getState().removeDirtyEntryId).toHaveBeenCalledWith(tempId);
         expect(useResumeStore.getState().dirtyEntryIds.has(tempId)).toBe(false);
         expect(useResumeStore.getState().isDirty).toBe(true); // ほかのエントリーが未保存のまま残る

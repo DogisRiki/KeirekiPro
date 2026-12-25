@@ -111,6 +111,10 @@ const renderEditor = () => {
     return { user, queryClient, router, ...utils };
 };
 
+/** このファイルの自動保存は待たずに動くので、保存する前の状態を確かめるテストでは切る */
+const turnOffAutoSave = (user: ReturnType<typeof renderEditor>["user"]) =>
+    user.click(screen.getByRole("switch", { name: "自動保存" }));
+
 const ResumeListDestination = () => {
     useGetResumeList();
     return <div>resume list destination</div>;
@@ -189,6 +193,7 @@ describe("resume editor", () => {
         const { user } = renderEditor();
 
         await user.click(await screen.findByRole("tab", { name: "プロジェクト" }));
+        await turnOffAutoSave(user);
         await user.click(screen.getByRole("button", { name: "Project Aを複製" }));
 
         expect(await screen.findByText("Project A（コピー）")).toBeInTheDocument();
@@ -231,6 +236,7 @@ describe("resume editor", () => {
         await screen.findByRole("textbox", { name: /職務経歴書名/ });
         const saveButton = screen.getByRole("button", { name: "基本情報を保存" });
         expect(saveButton).toBeDisabled();
+        await turnOffAutoSave(user);
 
         const resumeName = screen.getByRole("textbox", { name: /職務経歴書名/ });
         await user.clear(resumeName);
@@ -249,11 +255,11 @@ describe("resume editor", () => {
         );
     });
 
-    it("auto-save有効時は入力変更を基本情報APIへ反映すること", async () => {
+    it("自動保存は最初からオンで、入力変更を基本情報APIへ反映すること", async () => {
         const { user } = renderEditor();
 
         await screen.findByRole("textbox", { name: /姓/ });
-        await user.click(screen.getByRole("switch", { name: "自動保存" }));
+        expect(screen.getByRole("switch", { name: "自動保存" })).toBeChecked();
         await user.clear(screen.getByRole("textbox", { name: /姓/ }));
         await user.type(screen.getByRole("textbox", { name: /姓/ }), "Suzuki");
 

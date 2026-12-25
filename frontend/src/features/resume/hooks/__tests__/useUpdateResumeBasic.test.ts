@@ -47,6 +47,7 @@ describe("useUpdateResumeBasic", () => {
     });
 
     it("成功時はエントリエラーをクリアし、ストア更新と成功通知が実行されること", async () => {
+        useResumeStore.getState().setResume({ ...mockResume, resumeName: "更新前職務経歴書" });
         const mockResponse = createApiResponse(mockResume, 200);
         vi.mocked(protectedFetch).mockResolvedValueOnce(mockResponse);
 

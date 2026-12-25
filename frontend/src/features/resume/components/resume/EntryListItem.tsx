@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { Dialog } from "@/components/ui";
 import type { Project } from "@/features/resume";
-import { getEntryText, isTempId, TEMP_ID_PREFIX, useResumeStore } from "@/features/resume";
+import { createTempId, getEntryText, isTempId, useResumeStore } from "@/features/resume";
 
 interface EntryListItemProps {
     entry: { id: string };
@@ -31,6 +31,8 @@ export const EntryListItem = ({ entry, onDeleteEntry, onDuplicate }: EntryListIt
         event.stopPropagation();
 
         if (isTemp) {
+            // 作成中に一覧から消すと、作成が完了したときに一覧へ戻る
+            if (useResumeStore.getState().savingEntryId === entry.id) return;
             onDeleteEntry(entry.id, false);
             return;
         }
@@ -53,10 +55,7 @@ export const EntryListItem = ({ entry, onDeleteEntry, onDuplicate }: EntryListIt
         const sourceProject = resume.projects.find((p) => p.id === entry.id);
         if (!sourceProject) return;
 
-        const tempId =
-            typeof crypto !== "undefined" && "randomUUID" in crypto
-                ? `${TEMP_ID_PREFIX}${crypto.randomUUID()}`
-                : `${TEMP_ID_PREFIX}${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        const tempId = createTempId();
 
         const duplicatedProject: Project = {
             ...sourceProject,

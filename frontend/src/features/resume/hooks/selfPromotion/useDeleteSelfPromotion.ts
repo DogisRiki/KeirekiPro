@@ -1,6 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 
 import {
+    DELETE_ENTRY_MUTATION_KEY,
+    ENTRY_MUTATION_SCOPE,
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
@@ -17,6 +19,8 @@ export const useDeleteSelfPromotion = (resumeId: string, options?: { onResumeNot
     const { removeEntry, setActiveEntryId } = useResumeStore();
 
     return useMutation<Awaited<ReturnType<typeof deleteSelfPromotion>>, ApiError, string>({
+        mutationKey: DELETE_ENTRY_MUTATION_KEY,
+        scope: ENTRY_MUTATION_SCOPE,
         mutationFn: (selfPromotionId) => deleteSelfPromotion(resumeId, selfPromotionId),
         onMutate: () => {
             clearErrors();

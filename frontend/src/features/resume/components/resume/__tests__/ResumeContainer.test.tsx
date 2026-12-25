@@ -17,11 +17,17 @@ import { RouterProvider } from "react-router/dom";
 
 import { lightTheme } from "@/config/theme";
 import type { Resume, SectionName } from "@/features/resume";
-import { BASIC_INFO_ENTRY_ID, RESUME_NOT_FOUND_MESSAGE, ResumeContainer, useResumeStore } from "@/features/resume";
+import {
+    AUTO_SAVE_INTERVAL_MS,
+    BASIC_INFO_ENTRY_ID,
+    RESUME_NOT_FOUND_MESSAGE,
+    ResumeContainer,
+    useResumeStore,
+} from "@/features/resume";
 import type { ApiRequestInit } from "@/lib/apiClient";
 import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
-import { usePageNameStore, useUserAuthStore } from "@/stores";
-import { createApiResponse, createTestQueryClient, readRequests, resetStoresAndMocks } from "@/test";
+import { useNotificationStore, usePageNameStore, useUserAuthStore } from "@/stores";
+import { createApiResponse, createTestQueryClient, readRequests, resetStoresAndMocks, setNarrow } from "@/test";
 
 import { cloneResume, emptyTechStack } from "../../__tests__/resumeTestData";
 
@@ -410,6 +416,206 @@ describe("ResumeContainer", () => {
                 ]),
             );
         });
+    });
+
+    describe("自動保存", () => {
+        const saveStatus = () => screen.getByRole("status");
+
+        const putUrls = () => readRequests(protectedFetch, "PUT").map(({ url }) => url);
+
+        const edit = (label: RegExp, value: string) =>
+            fireEvent.change(screen.getByRole("textbox", { name: label }), { target: { value } });
+
+        /** 読み込みが終わってから、自動保存までの待ち時間を手で進められるようにする */
+        const renderWithFakeTimers = async () => {
+            const utils = await renderLoaded();
+            vi.useFakeTimers();
+            return utils;
+        };
+
+        const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("画面を開くとオンになっていて、最後の入力の5秒後に保存し、成功の通知は出さないこと", async () => {
+            respondTo("PUT", () => Promise.resolve(createApiResponse({ ...fullResume(), lastName: "Suzuki" })));
+            await renderWithFakeTimers();
+            expect(screen.getByRole("switch", { name: "自動保存" })).toBeChecked();
+
+            edit(/^姓/, "Suzuki");
+            await advance(AUTO_SAVE_INTERVAL_MS - 1);
+            expect(putUrls()).toEqual([]);
+            expect(saveStatus()).toHaveTextContent("未保存の変更があります");
+
+            await advance(1);
+            expect(readRequests(protectedFetch, "PUT")).toMatchObject([
+                { url: "/api/resumes/resume-1/basic", body: { lastName: "Suzuki" } },
+            ]);
+            expect(saveStatus()).toHaveTextContent("保存済み");
+            expect(useNotificationStore.getState().message).toBeNull();
+        });
+
+        it("5秒以内に別のタブへ移っても、移動前の入力を保存すること", async () => {
+            respondTo("PUT", () => Promise.resolve(createApiResponse(fullResume())));
+            await renderWithFakeTimers();
+            edit(/^姓/, "Suzuki");
+            await advance(1000);
+
+            fireEvent.click(screen.getByRole("tab", { name: "職歴" }));
+            await advance(0);
+
+            expect(readRequests(protectedFetch, "PUT")).toMatchObject([
+                { url: "/api/resumes/resume-1/basic", body: { lastName: "Suzuki" } },
+            ]);
+        });
+
+        it("5秒以内に一覧の別のエントリーへ移っても、移動前の入力を保存すること", async () => {
+            const [career] = fullResume().careers;
+            const careers = [career, { ...career, id: "career-2", companyName: "Company B" }];
+            const response = () => Promise.resolve(createApiResponse({ ...fullResume(), careers }));
+            respondTo("GET", (url) => (url === "/api/resumes/resume-1" ? response() : defaultResponse(url, "GET")));
+            respondTo("PUT", response);
+            await renderWithFakeTimers();
+            selectEntry("career", "career-1");
+            edit(/^会社名/, "変更後");
+
+            fireEvent.click(screen.getByText("Company B"));
+            await advance(0);
+
+            expect(readRequests(protectedFetch, "PUT")).toMatchObject([
+                { url: "/api/resumes/resume-1/careers/career-1", body: { companyName: "変更後" } },
+            ]);
+        });
+
+        it("新しい項目の入力中は、必須項目がそろうまで送らず、必須エラーも表示しないこと", async () => {
+            await renderWithFakeTimers();
+            fireEvent.click(screen.getByRole("tab", { name: "自己PR" }));
+            fireEvent.click(screen.getByRole("button", { name: "新規追加" }));
+
+            edit(/^タイトル/, "強み");
+            await advance(AUTO_SAVE_INTERVAL_MS * 4);
+
+            expect(readRequests(protectedFetch, "POST")).toEqual([]);
+            expect(screen.getByRole("textbox", { name: /^内容/ })).toHaveAttribute("aria-invalid", "false");
+            expect(saveStatus()).toHaveTextContent("必須項目が未入力のため未保存");
+
+            edit(/^内容/, "内容");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+
+            expect(readRequests(protectedFetch, "POST")).toMatchObject([
+                { url: "/api/resumes/resume-1/self-promotions", body: { title: "強み", content: "内容" } },
+            ]);
+        });
+
+        it("つながらなかったときは、画面と入力を残して失敗を示し、「保存」で送り直せること", async () => {
+            respondTo("PUT", () => Promise.reject(new ApiError(503, undefined, new Headers())));
+            await renderWithFakeTimers();
+            edit(/^姓/, "Suzuki");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+
+            expect(saveStatus()).toHaveTextContent("保存できませんでした");
+            expect(screen.getByRole("textbox", { name: /^姓/ })).toHaveValue("Suzuki");
+
+            respondTo("PUT", () => Promise.resolve(createApiResponse({ ...fullResume(), lastName: "Suzuki" })));
+            fireEvent.click(screen.getByRole("button", { name: "基本情報を保存" }));
+            await advance(0);
+
+            expect(putUrls()).toHaveLength(2);
+            expect(saveStatus()).toHaveTextContent("保存済み");
+        });
+
+        it("スイッチをオフにすると、保存しないこと", async () => {
+            await renderWithFakeTimers();
+            fireEvent.click(screen.getByRole("switch", { name: "自動保存" }));
+
+            edit(/^姓/, "Suzuki");
+            await advance(AUTO_SAVE_INTERVAL_MS * 4);
+            fireEvent.click(screen.getByRole("tab", { name: "職歴" }));
+            await advance(0);
+
+            expect(putUrls()).toEqual([]);
+            expect(saveStatus()).toHaveTextContent("未保存の変更があります");
+        });
+
+        it("新しいエントリーを作成している間は、一覧と入力画面のどちらからも削除できないこと", async () => {
+            respondTo("POST", () => new Promise(() => {}));
+            await renderWithFakeTimers();
+            addTempEntry("career", "careers", "temp_new");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+            expect(saveStatus()).toHaveTextContent("保存中...");
+
+            fireEvent.click(screen.getByRole("button", { name: "職歴情報を削除" }));
+            fireEvent.click(screen.getAllByRole("button", { name: "Company Aを削除" })[0]);
+
+            expect(store().resume?.careers.map(({ id }) => id)).toEqual(["temp_new", "career-1"]);
+        });
+    });
+
+    describe("エクスポートに必要な項目", () => {
+        const respondWithout = (patch: Partial<Resume>) =>
+            respondTo("GET", (url) =>
+                url === "/api/resumes/resume-1"
+                    ? Promise.resolve(createApiResponse({ ...fullResume(), ...patch }))
+                    : defaultResponse(url, "GET"),
+            );
+
+        it("どのタブを開いていても表示すること", async () => {
+            await renderLoaded();
+
+            for (const { label } of sectionCases) {
+                fireEvent.click(screen.getByRole("tab", { name: label }));
+                expect(screen.getByRole("region", { name: "エクスポートに必要な項目" })).toBeVisible();
+            }
+        });
+
+        it.each([
+            { label: "姓", patch: { lastName: "" } },
+            { label: "名", patch: { firstName: "" } },
+        ])("別のタブで「$label を入力」を押すと、基本のタブの入力欄にカーソルを移すこと", async ({ label, patch }) => {
+            respondWithout(patch);
+            await renderLoaded();
+            fireEvent.click(screen.getByRole("tab", { name: "職歴" }));
+
+            fireEvent.click(screen.getByRole("button", { name: `${label}を入力` }));
+
+            expect(screen.getByRole("textbox", { name: new RegExp(`^${label}`) })).toHaveFocus();
+        });
+
+        it("「日付を入力」を押すと、基本のタブの日付の入力欄にカーソルを移すこと", async () => {
+            respondWithout({ date: "" });
+            await renderLoaded();
+            fireEvent.click(screen.getByRole("tab", { name: "職歴" }));
+
+            fireEvent.click(screen.getByRole("button", { name: "日付を入力" }));
+
+            await waitFor(() =>
+                expect(screen.getByRole("group", { name: /^日付/ })).toContainElement(
+                    document.activeElement as HTMLElement,
+                ),
+            );
+        });
+
+        it.each([
+            { narrow: true, times: 1 },
+            { narrow: false, times: 0 },
+        ])(
+            "「自己PRを入力」を押すと入力画面を表示し、縦に並ぶ幅($narrow)のときだけ、入力画面までスクロールすること",
+            async ({ narrow, times }) => {
+                setNarrow(narrow);
+                const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+                respondWithout({ selfPromotions: [] });
+                renderContainer();
+                const button = await screen.findByRole("button", { name: "自己PRを入力" });
+                scrollIntoView.mockClear();
+
+                fireEvent.click(button);
+
+                expect(screen.getByRole("textbox", { name: /^タイトル/ })).toBeVisible();
+                expect(scrollIntoView).toHaveBeenCalledTimes(times);
+            },
+        );
     });
 
     describe("保存・削除ボタン", () => {

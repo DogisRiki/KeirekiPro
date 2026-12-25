@@ -1,6 +1,6 @@
 import { toastMessage } from "@/config/messages";
 import { paths } from "@/config/paths";
-import { handleApiError } from "@/lib/apiErrorHandler";
+import { handleApiError, isConnectionError } from "@/lib/apiErrorHandler";
 import { readXsrfToken, XSRF_HEADER_NAME } from "@/lib/csrf";
 import { onUserSessionEnd, useUserAuthStore } from "@/stores";
 import { saveLoginReturnPath } from "@/utils";
@@ -13,6 +13,8 @@ export type ApiRequestInit = RequestInit & {
     responseType?: "json" | "blob";
     /** 401 のときにトークンを取り直さない */
     skipAuthRefresh?: boolean;
+    /** backend につながらなかったときに、エラーの画面とメンテナンスの画面に移らない */
+    skipErrorPage?: boolean;
 };
 
 /**
@@ -144,7 +146,7 @@ const send = async <T>(
     kind: RequestKind,
     assertSameSession = watchSession(),
 ): Promise<T> => {
-    const { accept, responseType, skipAuthRefresh: _skipAuthRefresh, ...init } = options;
+    const { accept, responseType, skipAuthRefresh: _skipAuthRefresh, skipErrorPage: _skipErrorPage, ...init } = options;
     const url = buildUrl(path);
     const headers = buildHeaders(url, init, accept, kind);
 
@@ -170,12 +172,14 @@ const send = async <T>(
     return result as T;
 };
 
-const rethrowWithHandling = async (error: unknown): Promise<never> => {
-    await handleApiError(error);
+const rethrowWithHandling = async (error: unknown, skipErrorPage = false): Promise<never> => {
+    if (!skipErrorPage || !isConnectionError(error)) {
+        await handleApiError(error);
+    }
     throw error;
 };
 
-const refreshToken = (): Promise<void> => {
+const refreshToken = (skipErrorPage = false): Promise<void> => {
     if (refreshing) return refreshing;
     const current = (async () => {
         try {
@@ -183,6 +187,10 @@ const refreshToken = (): Promise<void> => {
         } catch (error) {
             // 取り直している間にログインが終わったときは、知らせも画面の移動も出さない
             if (isAbortError(error)) {
+                throw error;
+            }
+            // つながらなかっただけで、ログインが切れたとは限らないので、ログアウトしない
+            if (skipErrorPage && isConnectionError(error)) {
                 throw error;
             }
             await handleApiError(error);
@@ -206,22 +214,23 @@ const refreshToken = (): Promise<void> => {
  */
 export const protectedFetch = async <T = ApiResponse<unknown>>(url: string, options: ApiRequestInit): Promise<T> => {
     const assertSameSession = watchSession();
+    const rethrow = (error: unknown) => rethrowWithHandling(error, options.skipErrorPage);
     if (refreshing) {
-        await refreshing;
+        await refreshing.catch(rethrow);
     }
     try {
         return await send<T>(url, options, "protected", assertSameSession);
     } catch (error) {
         if (!isApiError(error) || error.status !== 401 || options.skipAuthRefresh) {
-            return rethrowWithHandling(error);
+            return rethrow(error);
         }
     }
-    await refreshToken();
-    return send<T>(url, options, "protected", assertSameSession).catch(rethrowWithHandling);
+    await refreshToken(options.skipErrorPage).catch(rethrow);
+    return send<T>(url, options, "protected", assertSameSession).catch(rethrow);
 };
 
 /**
  * ログインが要らない要求を送る。T は orval が作る関数の戻り値の型(ApiResponse の形)である。401 でもトークンを取り直さない
  */
 export const publicFetch = <T = ApiResponse<unknown>>(url: string, options: ApiRequestInit): Promise<T> =>
-    send<T>(url, options, "public").catch(rethrowWithHandling);
+    send<T>(url, options, "public").catch((error: unknown) => rethrowWithHandling(error, options.skipErrorPage));

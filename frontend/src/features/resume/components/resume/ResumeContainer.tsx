@@ -1,9 +1,9 @@
 import DeleteIcon from "@mui/icons-material/Delete";
 import SaveIcon from "@mui/icons-material/Save";
-import { Box, Divider, Typography } from "@mui/material";
+import { Box, Divider, Typography, useMediaQuery, useTheme } from "@mui/material";
 import Grid from "@mui/material/Grid";
-import dayjs from "dayjs";
-import { useState } from "react";
+import { useIsMutating } from "@tanstack/react-query";
+import { useCallback, useRef, useState } from "react";
 import { useParams } from "react-router";
 
 import { NotFound } from "@/components/errors";
@@ -11,21 +11,16 @@ import { Button, Dialog, Loading } from "@/components/ui";
 import {
     BASIC_INFO_ENTRY_ID,
     BottomMenu,
-    buildPayloadForEntry,
     createCurrentSection,
+    DELETE_ENTRY_MUTATION_KEY,
     EntryList,
+    ExportRequirements,
     getResumeKey,
     isResumeNotFoundError,
     isTempId,
     sections,
     SectionTabs,
     useAutoSave,
-    useCreateCareer,
-    useCreateCertification,
-    useCreatePortfolio,
-    useCreateProject,
-    useCreateSelfPromotion,
-    useCreateSnsPlatform,
     useDeleteCareer,
     useDeleteCertification,
     useDeletePortfolio,
@@ -34,13 +29,7 @@ import {
     useDeleteSnsPlatform,
     useGetResumeInfo,
     useResumeStore,
-    useUpdateCareer,
-    useUpdateCertification,
-    useUpdatePortfolio,
-    useUpdateProject,
-    useUpdateResumeBasic,
-    useUpdateSelfPromotion,
-    useUpdateSnsPlatform,
+    useSaveEntry,
 } from "@/features/resume";
 import { useNavigationBlocker, usePageName } from "@/hooks";
 
@@ -59,113 +48,59 @@ export const ResumeContainer = () => {
     const setActiveEntryId = useResumeStore((state) => state.setActiveEntryId);
     const dirtyEntryIds = useResumeStore((state) => state.dirtyEntryIds);
 
+    const isStacked = useMediaQuery(useTheme().breakpoints.down("md"));
+    const formRef = useRef<HTMLDivElement>(null);
+
+    const isEntrySaving = useResumeStore((state) => state.savingEntryId !== null);
+    const isEntryDeleting = useIsMutating({ mutationKey: DELETE_ENTRY_MUTATION_KEY }) > 0;
+    const isSaving = isEntrySaving || isEntryDeleting;
+
     const title = currentSection.label + "情報";
 
     const [bottomMenuHeight, setBottomMenuHeight] = useState(0);
 
-    const [autoSaveEnabled, setAutoSaveEnabled] = useState(false);
+    const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
 
     const [isResumeNotFound, setIsResumeNotFound] = useState(false);
 
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
-    const { isLoading, error } = useGetResumeInfo(resumeId ?? "");
+    const { isLoading, isSuccess, isFetching, error } = useGetResumeInfo(resumeId ?? "");
 
     const isNotFound = isResumeNotFound || isResumeNotFoundError(error);
     usePageName(isNotFound || isLoading ? null : (resume?.resumeName ?? null));
 
-    const updateBasicMutation = useUpdateResumeBasic(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
+    const mutationOptions = { onResumeNotFound: () => setIsResumeNotFound(true) };
+    const saveEntry = useSaveEntry(resumeId ?? "", mutationOptions);
+    const deleteCareerMutation = useDeleteCareer(resumeId ?? "", mutationOptions);
+    const deleteProjectMutation = useDeleteProject(resumeId ?? "", mutationOptions);
+    const deleteCertificationMutation = useDeleteCertification(resumeId ?? "", mutationOptions);
+    const deletePortfolioMutation = useDeletePortfolio(resumeId ?? "", mutationOptions);
+    const deleteSnsPlatformMutation = useDeleteSnsPlatform(resumeId ?? "", mutationOptions);
+    const deleteSelfPromotionMutation = useDeleteSelfPromotion(resumeId ?? "", mutationOptions);
 
-    const createCareerMutation = useCreateCareer(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-    const updateCareerMutation = useUpdateCareer(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-    const deleteCareerMutation = useDeleteCareer(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
+    // 読み込みが終わるまでは、ストアに前の画面で開いた内容が残っている
+    const isResumeReady = isSuccess && !isFetching && resume?.id === resumeId;
+    useAutoSave({ enabled: autoSaveEnabled && isResumeReady && !isNotFound, saveEntry });
 
-    const createProjectMutation = useCreateProject(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-    const updateProjectMutation = useUpdateProject(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-    const deleteProjectMutation = useDeleteProject(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
+    const measuredRef = useCallback((node: HTMLDivElement | null) => {
+        if (node === null) return;
+        const observer = new ResizeObserver(() => setBottomMenuHeight(node.offsetHeight));
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, []);
 
-    const createCertificationMutation = useCreateCertification(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-    const updateCertificationMutation = useUpdateCertification(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-    const deleteCertificationMutation = useDeleteCertification(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-
-    const createPortfolioMutation = useCreatePortfolio(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-    const updatePortfolioMutation = useUpdatePortfolio(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-    const deletePortfolioMutation = useDeletePortfolio(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-
-    const createSnsPlatformMutation = useCreateSnsPlatform(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-    const updateSnsPlatformMutation = useUpdateSnsPlatform(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-    const deleteSnsPlatformMutation = useDeleteSnsPlatform(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-
-    const createSelfPromotionMutation = useCreateSelfPromotion(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-    const updateSelfPromotionMutation = useUpdateSelfPromotion(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-    const deleteSelfPromotionMutation = useDeleteSelfPromotion(resumeId ?? "", {
-        onResumeNotFound: () => setIsResumeNotFound(true),
-    });
-
-    useAutoSave({
-        enabled: autoSaveEnabled,
-        resumeId: resumeId ?? "",
-        updateBasicMutation,
-        createCareerMutation,
-        updateCareerMutation,
-        createProjectMutation,
-        updateProjectMutation,
-        createCertificationMutation,
-        updateCertificationMutation,
-        createPortfolioMutation,
-        updatePortfolioMutation,
-        createSnsPlatformMutation,
-        updateSnsPlatformMutation,
-        createSelfPromotionMutation,
-        updateSelfPromotionMutation,
-    });
-
-    const measuredRef = (node: HTMLDivElement | null) => {
-        if (node !== null) {
-            setBottomMenuHeight(node.offsetHeight);
-        }
+    // 一覧と入力画面が縦に並ぶ幅では、入力画面が一覧の下に隠れる
+    const scrollToForm = () => {
+        if (isStacked) formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     };
 
     const handleDeleteCurrentEntry = () => {
         if (!activeEntryId || !resume) return;
 
         if (isTempId(activeEntryId)) {
+            // 作成中に一覧から消すと、作成が完了したときに一覧へ戻る
+            if (useResumeStore.getState().savingEntryId === activeEntryId) return;
             deleteFromStore(activeEntryId);
             return;
         }
@@ -211,140 +146,10 @@ export const ResumeContainer = () => {
         }
     };
 
-    const formatDateSafe = (date: string | null | undefined): string => {
-        if (!date) return "";
-        const parsed = dayjs(date);
-        return parsed.isValid() ? parsed.format("YYYY-MM-DD") : "";
-    };
-
     const handleSaveCurrentEntry = () => {
-        if (!resume || !resumeId) return;
-
-        if (activeSection === "basicInfo") {
-            updateBasicMutation.mutate({
-                resumeName: resume.resumeName,
-                date: formatDateSafe(resume.date),
-                lastName: resume.lastName ?? "",
-                firstName: resume.firstName ?? "",
-            });
-            return;
-        }
-
-        const sectionKey = getResumeKey(activeSection);
-        if (!sectionKey || !activeEntryId) return;
-
-        const list = resume[sectionKey];
-        const activeEntry = list.find((item) => item.id === activeEntryId);
-        if (!activeEntry) return;
-
-        const isNew = isTempId(activeEntryId);
-
-        executeSaveMutation(activeEntry, activeEntryId, isNew);
+        const entryId = activeSection === "basicInfo" ? BASIC_INFO_ENTRY_ID : activeEntryId;
+        if (entryId !== null) void saveEntry(entryId);
     };
-
-    const executeSaveMutation = (activeEntry: any, entryId: string, isNew: boolean) => {
-        switch (activeSection) {
-            case "career":
-                if (isNew) {
-                    createCareerMutation.mutate({
-                        tempId: entryId,
-                        payload: buildPayloadForEntry(activeSection, activeEntry),
-                    });
-                } else {
-                    updateCareerMutation.mutate({
-                        careerId: entryId,
-                        payload: buildPayloadForEntry(activeSection, activeEntry),
-                    });
-                }
-                break;
-            case "project":
-                if (isNew) {
-                    createProjectMutation.mutate({
-                        tempId: entryId,
-                        payload: buildPayloadForEntry(activeSection, activeEntry),
-                    });
-                } else {
-                    updateProjectMutation.mutate({
-                        projectId: entryId,
-                        payload: buildPayloadForEntry(activeSection, activeEntry),
-                    });
-                }
-                break;
-            case "certification":
-                if (isNew) {
-                    createCertificationMutation.mutate({
-                        tempId: entryId,
-                        payload: buildPayloadForEntry(activeSection, activeEntry),
-                    });
-                } else {
-                    updateCertificationMutation.mutate({
-                        certificationId: entryId,
-                        payload: buildPayloadForEntry(activeSection, activeEntry),
-                    });
-                }
-                break;
-            case "portfolio":
-                if (isNew) {
-                    createPortfolioMutation.mutate({
-                        tempId: entryId,
-                        payload: buildPayloadForEntry(activeSection, activeEntry),
-                    });
-                } else {
-                    updatePortfolioMutation.mutate({
-                        portfolioId: entryId,
-                        payload: buildPayloadForEntry(activeSection, activeEntry),
-                    });
-                }
-                break;
-            case "snsPlatform":
-                if (isNew) {
-                    createSnsPlatformMutation.mutate({
-                        tempId: entryId,
-                        payload: buildPayloadForEntry(activeSection, activeEntry),
-                    });
-                } else {
-                    updateSnsPlatformMutation.mutate({
-                        snsPlatformId: entryId,
-                        payload: buildPayloadForEntry(activeSection, activeEntry),
-                    });
-                }
-                break;
-            case "selfPromotion":
-                if (isNew) {
-                    createSelfPromotionMutation.mutate({
-                        tempId: entryId,
-                        payload: buildPayloadForEntry(activeSection, activeEntry),
-                    });
-                } else {
-                    updateSelfPromotionMutation.mutate({
-                        selfPromotionId: entryId,
-                        payload: buildPayloadForEntry(activeSection, activeEntry),
-                    });
-                }
-                break;
-        }
-    };
-
-    const isSaving =
-        updateBasicMutation.isPending ||
-        createCareerMutation.isPending ||
-        updateCareerMutation.isPending ||
-        deleteCareerMutation.isPending ||
-        createProjectMutation.isPending ||
-        updateProjectMutation.isPending ||
-        deleteProjectMutation.isPending ||
-        createCertificationMutation.isPending ||
-        updateCertificationMutation.isPending ||
-        deleteCertificationMutation.isPending ||
-        createPortfolioMutation.isPending ||
-        updatePortfolioMutation.isPending ||
-        deletePortfolioMutation.isPending ||
-        createSnsPlatformMutation.isPending ||
-        updateSnsPlatformMutation.isPending ||
-        deleteSnsPlatformMutation.isPending ||
-        createSelfPromotionMutation.isPending ||
-        updateSelfPromotionMutation.isPending ||
-        deleteSelfPromotionMutation.isPending;
 
     if (isNotFound) {
         return <NotFound variant="content" />;
@@ -364,6 +169,7 @@ export const ResumeContainer = () => {
     return (
         <>
             <SectionTabs />
+            <ExportRequirements onEntryOpened={scrollToForm} />
 
             <Grid container spacing={3} sx={{ mt: 2, mb: `${bottomMenuHeight}px` }}>
                 {currentSection.type === "list" && (
@@ -373,10 +179,12 @@ export const ResumeContainer = () => {
                 )}
                 <Grid size={{ xs: 12, md: currentSection.type === "list" ? 8 : 12 }}>
                     <Box
+                        ref={formRef}
                         sx={{
                             bgcolor: "background.paper",
                             borderRadius: 2,
                             boxShadow: 1,
+                            scrollMarginTop: 120,
                         }}
                     >
                         <Box

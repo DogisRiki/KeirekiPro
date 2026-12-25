@@ -1,6 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 
 import {
+    AUTO_SAVE_REQUEST_OPTIONS,
+    ENTRY_MUTATION_SCOPE,
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
@@ -20,23 +22,26 @@ export const useUpdateCareer = (resumeId: string, options?: { onResumeNotFound?:
     return useMutation<
         Awaited<ReturnType<typeof updateCareer>>,
         ApiError,
-        { careerId: string; payload: CareerRequest },
+        { careerId: string; payload: CareerRequest; isAutoSave?: boolean },
         { snapshot?: Resume["careers"][number] }
     >({
-        mutationFn: ({ careerId, payload }) => updateCareer(resumeId, careerId, payload),
+        scope: ENTRY_MUTATION_SCOPE,
+        mutationFn: ({ careerId, payload, isAutoSave }) =>
+            updateCareer(resumeId, careerId, payload, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined),
         onMutate: ({ careerId }) => {
             useResumeStore.getState().clearEntryErrors(careerId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.careers.find((e) => e.id === careerId) };
         },
-        onSuccess: (response, { careerId }, onMutateResult) => {
+        onSuccess: (response, { careerId, isAutoSave }, onMutateResult) => {
             const { careers: serverCareers, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
 
             clearEntryErrors(careerId);
 
-            if (!resume) return;
+            // 応答を待つ間に別の職務経歴書を開いたときは、その画面のデータを書き換えない
+            if (resume?.id !== resumeId) return;
 
             // 保存中にこのエントリーへ打った文字があるか(保存を始めたあとにエントリーが置き換わったか)
             const editedDuringSave = resume.careers.some((e) => e.id === careerId && e !== onMutateResult?.snapshot);
@@ -62,15 +67,15 @@ export const useUpdateCareer = (resumeId: string, options?: { onResumeNotFound?:
 
             // 保存中に打った文字があれば、未保存のまま残す
             if (!editedDuringSave) removeDirtyEntryId(careerId);
-            setNotification("職歴を更新しました。", "success");
+            if (!isAutoSave) setNotification("職歴を更新しました。", "success");
         },
-        onError: async (error, { careerId }) => {
+        onError: async (error, { careerId, isAutoSave }) => {
             if (isResumeNotFoundError(error)) {
                 options?.onResumeNotFound?.();
                 return;
             }
             if (isSectionNotFoundError(error)) {
-                await syncResumeInfoFromServer(resumeId);
+                await syncResumeInfoFromServer(resumeId, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined);
                 return;
             }
 

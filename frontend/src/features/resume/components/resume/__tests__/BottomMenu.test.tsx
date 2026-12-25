@@ -47,12 +47,18 @@ vi.mock("@/features/resume/hooks/useResumePdfPreview", async () => {
 });
 
 import { act, screen, within } from "@testing-library/react";
+import { createRef } from "react";
 import { Route, Routes, useLocation } from "react-router";
 
-import { BottomMenu, useResumeStore } from "@/features/resume";
+import { lightTheme } from "@/config/theme";
+import { BottomMenu, getEditScreenColors, useResumeStore } from "@/features/resume";
 import { renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { cloneResume } from "../../__tests__/resumeTestData";
+
+/** 背景の色から不透明度を読む。色は rgba(R, G, B, A) の形で返る */
+const backgroundAlpha = (element: HTMLElement) =>
+    Number(/rgba\((?:[^,]+,){3}\s*([\d.]+)\)/.exec(getComputedStyle(element).backgroundColor)?.[1] ?? 1);
 
 const ResumeListProbe = () => {
     const location = useLocation();
@@ -82,12 +88,14 @@ const renderMenu = ({
     useResumeStore.getState().setResume(cloneResume({ id: "resume-1", resumeName: "Alpha Resume" }));
     const onAutoSaveToggle = vi.fn();
     const onSave = vi.fn();
+    const menuRef = createRef<HTMLDivElement>();
     const utils = renderWithProviders(
         <Routes>
             <Route
                 path="/resume/:id"
                 element={
                     <BottomMenu
+                        ref={menuRef}
                         autoSaveEnabled={autoSaveEnabled}
                         onAutoSaveToggle={onAutoSaveToggle}
                         onSave={onSave}
@@ -100,7 +108,7 @@ const renderMenu = ({
         </Routes>,
         { route: "/resume/resume-1" },
     );
-    return { onAutoSaveToggle, onSave, ...utils };
+    return { onAutoSaveToggle, onSave, menu: menuRef.current!, ...utils };
 };
 
 describe("BottomMenu", () => {
@@ -120,6 +128,30 @@ describe("BottomMenu", () => {
     describe("PC幅", () => {
         beforeEach(() => {
             mockMobile(false);
+        });
+
+        it("背景の不透明度を95%にすること", () => {
+            const { menu } = renderMenu();
+
+            expect(backgroundAlpha(menu)).toBe(0.95);
+        });
+
+        it("「職務経歴書を削除」を、白い背景に赤い文字で表示すること", () => {
+            renderMenu();
+
+            expect(screen.getByRole("button", { name: "職務経歴書を削除" })).toHaveStyle({
+                backgroundColor: lightTheme.palette.background.paper,
+                color: getEditScreenColors(lightTheme).error,
+            });
+        });
+
+        it("保存の状態と最後に保存した時刻を、メニューを折りたたんでも表示すること", async () => {
+            const { user } = renderMenu();
+            expect(screen.getByRole("status")).toHaveTextContent(/^保存済み最終保存 /);
+
+            await user.click(screen.getByRole("button", { name: "メニューを折りたたむ" }));
+
+            expect(screen.getByRole("status")).toHaveTextContent(/^保存済み最終保存 /);
         });
 
         it("保存ボタンを押すと、保存を呼ぶこと", async () => {
@@ -293,13 +325,28 @@ describe("BottomMenu", () => {
             mockMobile(true);
         });
 
+        it("背景の不透明度を95%にすること", () => {
+            const { menu } = renderMenu();
+
+            expect(backgroundAlpha(menu)).toBe(0.95);
+        });
+
+        it("削除、保存、エクスポート、自動保存の名前と、保存の状態を文字で表示すること", () => {
+            renderMenu();
+
+            for (const name of ["削除", "保存", "エクスポート", "自動保存"]) {
+                expect(screen.getByText(name)).toBeVisible();
+            }
+            expect(screen.getByRole("status")).toHaveTextContent(/^保存済み最終保存 /);
+        });
+
         it("アイコンのボタンで、保存・エクスポート・削除・自動保存を操作できること", async () => {
             const { user, onSave, onAutoSaveToggle } = renderMenu();
 
-            await user.click(within(screen.getByLabelText("保存")).getByRole("button"));
+            await user.click(screen.getByRole("button", { name: "保存" }));
             expect(onSave).toHaveBeenCalledTimes(1);
 
-            await user.click(screen.getByRole("switch", { name: "自動" }));
+            await user.click(screen.getByRole("switch", { name: "自動保存" }));
             expect(onAutoSaveToggle).toHaveBeenCalledWith(true);
 
             await user.click(screen.getByRole("button", { name: "エクスポート" }));
@@ -319,7 +366,7 @@ describe("BottomMenu", () => {
 
         it("自動保存が有効なときは、スイッチを入れた状態で示し、切り替えると無効にすること", async () => {
             const { user, onAutoSaveToggle } = renderMenu({ autoSaveEnabled: true });
-            const toggle = screen.getByRole("switch", { name: "自動" });
+            const toggle = screen.getByRole("switch", { name: "自動保存" });
 
             expect(toggle).toBeChecked();
             await user.click(toggle);
@@ -333,7 +380,7 @@ describe("BottomMenu", () => {
 
             renderMenu({ canSave: false });
 
-            expect(within(screen.getByLabelText("保存")).getByRole("button")).toBeDisabled();
+            expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
             expect(screen.getByRole("button", { name: "エクスポート" })).toBeDisabled();
             expect(screen.getByRole("button", { name: "職務経歴書を削除" })).toBeDisabled();
         });

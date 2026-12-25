@@ -177,11 +177,13 @@ describe("apiClient", () => {
                 accept: "application/json",
                 responseType: "json",
                 skipAuthRefresh: true,
+                skipErrorPage: true,
             });
 
             expect(calls[0].init).not.toHaveProperty("accept");
             expect(calls[0].init).not.toHaveProperty("responseType");
             expect(calls[0].init).not.toHaveProperty("skipAuthRefresh");
+            expect(calls[0].init).not.toHaveProperty("skipErrorPage");
         });
     });
 
@@ -603,6 +605,78 @@ describe("apiClient", () => {
             expect(isApiError(error)).toBe(true);
             expect((error as ApiError).status).toBe(0);
             expect(assign).toHaveBeenCalledWith(paths.serverError);
+        });
+    });
+
+    describe("skipErrorPage を渡したとき", () => {
+        const autoSave = (url = "/api/resumes/r-1/basic") =>
+            protectedFetch(url, { method: "PUT", body: "{}", skipErrorPage: true }).catch((caught: unknown) => caught);
+
+        beforeEach(() => {
+            useUserAuthStore.setState({ user: { id: "user-1" } as User, isAuthenticated: true });
+        });
+
+        it.each([
+            [0, new TypeError("Failed to fetch")],
+            [502, jsonResponse({}, 502)],
+            [503, jsonResponse({}, 503)],
+            [504, jsonResponse({}, 504)],
+        ])("状態の番号が %i の失敗でも別の画面へ移らず、誤りを投げること", async (status, response) => {
+            stubFetch([response]);
+
+            const error = await autoSave();
+
+            expect((error as ApiError).status).toBe(status);
+            expect(assign).not.toHaveBeenCalled();
+        });
+
+        it("つながらなかった失敗のほかは、共通のエラーの扱いを当てること", async () => {
+            stubFetch([
+                jsonResponse({}, 500),
+                jsonResponse({ message: "誤り", errors: { lastName: ["入力してください。"] } }, 400),
+            ]);
+
+            await autoSave();
+            expect(useNotificationStore.getState().message).toBe(toastMessage.serverError);
+
+            await autoSave();
+            expect(useErrorMessageStore.getState().errors).toEqual({ lastName: ["入力してください。"] });
+        });
+
+        it("トークンの取り直しがつながらなかったときは、ログアウトも移動もせず、誤りを投げること", async () => {
+            const calls = routeFetch((url) => jsonResponse({}, url === REFRESH_URL ? 503 : 401));
+
+            const error = await autoSave();
+
+            expect((error as ApiError).status).toBe(503);
+            expect(calls.map((call) => call.url)).toEqual([`${API_URL}/resumes/r-1/basic`, REFRESH_URL]);
+            expect(useUserAuthStore.getState().isAuthenticated).toBe(true);
+            expect(assign).not.toHaveBeenCalled();
+            expect(replace).not.toHaveBeenCalled();
+        });
+
+        it("トークンを取り直せない答えが返ったときは、ログインの画面に移ること", async () => {
+            routeFetch(() => jsonResponse({}, 401));
+
+            const error = await autoSave();
+
+            expect(isAbortError(error)).toBe(true);
+            expect(replace).toHaveBeenCalledWith(paths.login);
+        });
+
+        it("取り直しを待っていた、skipErrorPage を渡していない要求は、メンテナンスの画面に移ること", async () => {
+            const refresh = deferred<Response>();
+            const calls = routeFetch((url) => (url === REFRESH_URL ? refresh.promise : jsonResponse({}, 401)));
+
+            const saving = autoSave();
+            await vi.waitFor(() => expect(calls.some((call) => call.url === REFRESH_URL)).toBe(true));
+            const waiting = protectedFetch("/api/certifications", { method: "GET" }).catch((caught: unknown) => caught);
+            refresh.resolve(jsonResponse({}, 503));
+            const errors = await Promise.all([saving, waiting]);
+
+            expect(errors.map((error) => (error as ApiError).status)).toEqual([503, 503]);
+            expect(assign).toHaveBeenCalledTimes(1);
+            expect(assign).toHaveBeenCalledWith(paths.maintenance);
         });
     });
 });

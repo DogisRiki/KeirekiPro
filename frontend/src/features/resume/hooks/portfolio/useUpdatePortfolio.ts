@@ -1,6 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 
 import {
+    AUTO_SAVE_REQUEST_OPTIONS,
+    ENTRY_MUTATION_SCOPE,
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
@@ -20,23 +22,26 @@ export const useUpdatePortfolio = (resumeId: string, options?: { onResumeNotFoun
     return useMutation<
         Awaited<ReturnType<typeof updatePortfolio>>,
         ApiError,
-        { portfolioId: string; payload: PortfolioRequest },
+        { portfolioId: string; payload: PortfolioRequest; isAutoSave?: boolean },
         { snapshot?: Resume["portfolios"][number] }
     >({
-        mutationFn: ({ portfolioId, payload }) => updatePortfolio(resumeId, portfolioId, payload),
+        scope: ENTRY_MUTATION_SCOPE,
+        mutationFn: ({ portfolioId, payload, isAutoSave }) =>
+            updatePortfolio(resumeId, portfolioId, payload, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined),
         onMutate: ({ portfolioId }) => {
             useResumeStore.getState().clearEntryErrors(portfolioId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
             return { snapshot: useResumeStore.getState().resume?.portfolios.find((e) => e.id === portfolioId) };
         },
-        onSuccess: (response, { portfolioId }, onMutateResult) => {
+        onSuccess: (response, { portfolioId, isAutoSave }, onMutateResult) => {
             const { portfolios: serverPortfolios, updatedAt } = toResume(response.data);
             const { resume, dirtyEntryIds, updateResumeFromServer, removeDirtyEntryId, clearEntryErrors } =
                 useResumeStore.getState();
 
             clearEntryErrors(portfolioId);
 
-            if (!resume) return;
+            // 応答を待つ間に別の職務経歴書を開いたときは、その画面のデータを書き換えない
+            if (resume?.id !== resumeId) return;
 
             // 保存中にこのエントリーへ打った文字があるか(保存を始めたあとにエントリーが置き換わったか)
             const editedDuringSave = resume.portfolios.some(
@@ -64,15 +69,15 @@ export const useUpdatePortfolio = (resumeId: string, options?: { onResumeNotFoun
 
             // 保存中に打った文字があれば、未保存のまま残す
             if (!editedDuringSave) removeDirtyEntryId(portfolioId);
-            setNotification("ポートフォリオを更新しました。", "success");
+            if (!isAutoSave) setNotification("ポートフォリオを更新しました。", "success");
         },
-        onError: async (error, { portfolioId }) => {
+        onError: async (error, { portfolioId, isAutoSave }) => {
             if (isResumeNotFoundError(error)) {
                 options?.onResumeNotFound?.();
                 return;
             }
             if (isSectionNotFoundError(error)) {
-                await syncResumeInfoFromServer(resumeId);
+                await syncResumeInfoFromServer(resumeId, isAutoSave ? AUTO_SAVE_REQUEST_OPTIONS : undefined);
                 return;
             }
 

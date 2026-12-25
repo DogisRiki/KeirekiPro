@@ -1,4 +1,5 @@
 import type { Resume, SectionName } from "@/features/resume";
+import { isTempId } from "@/features/resume";
 import { createStore } from "@/lib/store";
 import { onUserSessionEnd } from "@/stores";
 
@@ -30,6 +31,20 @@ type ErrorsByEntryId = {
  */
 export const BASIC_INFO_ENTRY_ID = "__basicInfo__";
 
+/**
+ * 保存に失敗した理由。connection は通信かサーバーの失敗で、次の自動保存で送り直す。
+ * rejected は入力内容を受け付けなかった失敗で、利用者が編集するまで自動保存では送り直さない
+ */
+export type SaveFailure = "connection" | "rejected";
+
+type SaveFailures = { [entryId: string]: SaveFailure };
+
+const withoutKey = <T extends object>(record: T, key: string): T => {
+    const next = { ...record };
+    delete next[key as keyof T];
+    return next;
+};
+
 const withDirtyEntryIds = (dirtyEntryIds: Set<string>) => ({ dirtyEntryIds, isDirty: dirtyEntryIds.size > 0 });
 
 interface ResumeStoreState {
@@ -50,8 +65,15 @@ interface ResumeStoreState {
 
     errorsByEntryId: ErrorsByEntryId;
 
+    // 最後の保存に失敗し、そのあと編集していないエントリー
+    saveFailures: SaveFailures;
+
+    savingEntryId: string | null;
+
     setActiveSection: (section: SectionName) => void;
     setActiveEntryId: (entryId: string | null) => void;
+    /** 作成したエントリーの一時的なIDを、サーバーのIDに置き換える。選択中のエントリーは変えない */
+    replaceActiveEntryId: (tempId: string, entryId: string) => void;
     setResume: (resume: Resume) => void;
     initializeResume: (resume: Resume) => void;
     syncResumeFromServer: (resume: Resume) => void;
@@ -72,6 +94,9 @@ interface ResumeStoreState {
     clearEntryErrors: (entryId: string) => void;
     clearAllEntryErrors: () => void;
     getEntryErrors: (entryId: string) => FieldErrors;
+    startSaving: (entryId: string) => void;
+    finishSaving: () => void;
+    setSaveFailure: (entryId: string, failure: SaveFailure) => void;
 }
 
 const getActiveEntryId = (
@@ -84,6 +109,45 @@ const getActiveEntryId = (
     return activeEntryIdsBySection[activeSection];
 };
 
+const RESUME_KEYS = {
+    career: "careers",
+    project: "projects",
+    certification: "certifications",
+    portfolio: "portfolios",
+    snsPlatform: "snsPlatforms",
+    selfPromotion: "selfPromotions",
+} as const satisfies Record<ListSectionName, ResumeArrayKeys>;
+
+const pickKeys = <T>(record: Record<string, T>, isPicked: (key: string) => boolean): Record<string, T> =>
+    Object.fromEntries(Object.entries(record).filter(([key]) => isPicked(key)));
+
+/**
+ * サーバーの職務経歴書に、手元の未保存の入力を重ねる。サーバーに無い既存のエントリーは、未保存でも残さない
+ */
+const mergeUnsavedEntries = (server: Resume, local: Resume | null, dirtyEntryIds: Set<string>): Resume => {
+    if (!local) return server;
+
+    const mergeList = <T extends { id: string }>(serverList: T[], localList: T[]): T[] => {
+        const unsaved = new Map(localList.filter(({ id }) => dirtyEntryIds.has(id)).map((entry) => [entry.id, entry]));
+        return [
+            ...[...unsaved.values()].filter(({ id }) => isTempId(id)),
+            ...serverList.map((entry) => unsaved.get(entry.id) ?? entry),
+        ];
+    };
+
+    const { resumeName, date, lastName, firstName } = local;
+    return {
+        ...server,
+        ...(dirtyEntryIds.has(BASIC_INFO_ENTRY_ID) && { resumeName, date, lastName, firstName }),
+        careers: mergeList(server.careers, local.careers),
+        projects: mergeList(server.projects, local.projects),
+        certifications: mergeList(server.certifications, local.certifications),
+        portfolios: mergeList(server.portfolios, local.portfolios),
+        snsPlatforms: mergeList(server.snsPlatforms, local.snsPlatforms),
+        selfPromotions: mergeList(server.selfPromotions, local.selfPromotions),
+    };
+};
+
 export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
     activeSection: "basicInfo",
     activeEntryIdsBySection: { ...initialActiveEntryIdsBySection },
@@ -92,6 +156,8 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
     isDirty: false,
     dirtyEntryIds: new Set(),
     errorsByEntryId: {},
+    saveFailures: {},
+    savingEntryId: null,
 
     setActiveSection: (section) =>
         set((state) => ({
@@ -114,6 +180,18 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             };
         }),
 
+    replaceActiveEntryId: (tempId, entryId) =>
+        set((state) => {
+            const activeEntryIdsBySection = { ...state.activeEntryIdsBySection };
+            (Object.keys(activeEntryIdsBySection) as ListSectionName[]).forEach((section) => {
+                if (activeEntryIdsBySection[section] === tempId) activeEntryIdsBySection[section] = entryId;
+            });
+            return {
+                activeEntryIdsBySection,
+                activeEntryId: getActiveEntryId(state.activeSection, activeEntryIdsBySection),
+            };
+        }),
+
     setResume: (resume) => set({ resume, isDirty: false }),
 
     // 画面初期表示時に使用
@@ -126,42 +204,30 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             activeEntryId: null,
             dirtyEntryIds: new Set(),
             errorsByEntryId: {},
+            saveFailures: {},
         }),
 
-    // サーバーの最新データで同期（現在のセクションは維持）
+    // サーバーの最新データで同期（現在のセクションと、サーバーから消えたエントリーを除く未保存の入力は維持）
     syncResumeFromServer: (resume) =>
         set((state) => {
-            const nextActiveEntryIdsBySection: ActiveEntryIdsBySection = {
-                ...state.activeEntryIdsBySection,
-            };
+            const merged = mergeUnsavedEntries(resume, state.resume, state.dirtyEntryIds);
+            const mergedIds = new Set(Object.values(RESUME_KEYS).flatMap((key) => merged[key].map(({ id }) => id)));
+            const isKept = (id: string) =>
+                state.dirtyEntryIds.has(id) && (id === BASIC_INFO_ENTRY_ID || mergedIds.has(id));
 
-            const sectionKeys: Record<ListSectionName, ResumeArrayKeys> = {
-                career: "careers",
-                project: "projects",
-                certification: "certifications",
-                portfolio: "portfolios",
-                snsPlatform: "snsPlatforms",
-                selfPromotion: "selfPromotions",
-            };
-
-            (Object.keys(sectionKeys) as ListSectionName[]).forEach((section) => {
-                const currentEntryId = nextActiveEntryIdsBySection[section];
-                if (!currentEntryId) return;
-
-                const resumeKey = sectionKeys[section];
-                const exists = resume[resumeKey].some((entry) => entry.id === currentEntryId);
-                if (!exists) {
-                    nextActiveEntryIdsBySection[section] = null;
-                }
+            const activeEntryIdsBySection = { ...state.activeEntryIdsBySection };
+            (Object.keys(activeEntryIdsBySection) as ListSectionName[]).forEach((section) => {
+                const entryId = activeEntryIdsBySection[section];
+                if (entryId && !mergedIds.has(entryId)) activeEntryIdsBySection[section] = null;
             });
 
             return {
-                resume,
-                isDirty: false,
-                activeEntryIdsBySection: nextActiveEntryIdsBySection,
-                activeEntryId: getActiveEntryId(state.activeSection, nextActiveEntryIdsBySection),
-                dirtyEntryIds: new Set<string>(),
-                errorsByEntryId: {},
+                resume: merged,
+                activeEntryIdsBySection,
+                activeEntryId: getActiveEntryId(state.activeSection, activeEntryIdsBySection),
+                ...withDirtyEntryIds(new Set([...state.dirtyEntryIds].filter(isKept))),
+                errorsByEntryId: pickKeys(state.errorsByEntryId, isKept),
+                saveFailures: pickKeys(state.saveFailures, isKept),
             };
         }),
 
@@ -170,6 +236,7 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
         set((state) => ({
             resume: state.resume ? { ...state.resume, ...patch } : null,
             ...withDirtyEntryIds(new Set(state.dirtyEntryIds).add(BASIC_INFO_ENTRY_ID)),
+            saveFailures: withoutKey(state.saveFailures, BASIC_INFO_ENTRY_ID),
         })),
 
     // サーバーからのレスポンスで職務経歴書を部分更新（isDirtyは変更しない）
@@ -211,6 +278,7 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
                     ),
                 },
                 ...withDirtyEntryIds(newDirtyEntryIds),
+                saveFailures: withoutKey(state.saveFailures, entryId),
             };
         }),
 
@@ -222,16 +290,14 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             const newDirtyEntryIds = new Set(state.dirtyEntryIds);
             newDirtyEntryIds.delete(entryId);
 
-            const newErrorsByEntryId = { ...state.errorsByEntryId };
-            delete newErrorsByEntryId[entryId];
-
             return {
                 resume: {
                     ...state.resume,
                     [section]: sectionData.filter((entry) => entry.id !== entryId),
                 },
                 ...withDirtyEntryIds(newDirtyEntryIds),
-                errorsByEntryId: newErrorsByEntryId,
+                errorsByEntryId: withoutKey(state.errorsByEntryId, entryId),
+                saveFailures: withoutKey(state.saveFailures, entryId),
             };
         }),
 
@@ -244,6 +310,8 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             isDirty: false,
             dirtyEntryIds: new Set(),
             errorsByEntryId: {},
+            saveFailures: {},
+            savingEntryId: null,
         }),
 
     addDirtyEntryId: (entryId) =>
@@ -275,12 +343,7 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             },
         })),
 
-    clearEntryErrors: (entryId) =>
-        set((state) => {
-            const newErrorsByEntryId = { ...state.errorsByEntryId };
-            delete newErrorsByEntryId[entryId];
-            return { errorsByEntryId: newErrorsByEntryId };
-        }),
+    clearEntryErrors: (entryId) => set((state) => ({ errorsByEntryId: withoutKey(state.errorsByEntryId, entryId) })),
 
     clearAllEntryErrors: () =>
         set({
@@ -290,6 +353,14 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
     getEntryErrors: (entryId) => {
         return get().errorsByEntryId[entryId] ?? {};
     },
+
+    startSaving: (entryId) =>
+        set((state) => ({ savingEntryId: entryId, saveFailures: withoutKey(state.saveFailures, entryId) })),
+
+    finishSaving: () => set({ savingEntryId: null }),
+
+    setSaveFailure: (entryId, failure) =>
+        set((state) => ({ saveFailures: { ...state.saveFailures, [entryId]: failure } })),
 }));
 
 onUserSessionEnd(() => {
