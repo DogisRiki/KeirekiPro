@@ -13,7 +13,6 @@ trap 'rm -r "${TMP_ROOT:?}"' EXIT
 export OPS_LOG_INTERVAL=0
 mkdir -p "$TMP_ROOT/bin"
 
-# fixture の arn、exit、log.<出来事の名前> の中身を返す
 cat >"$TMP_ROOT/bin/aws" <<'AWS'
 #!/bin/bash
 d="$FAKE_AWS_DIR"

@@ -25,7 +25,7 @@ export PATH="$TMP_ROOT/bin:$PATH"
 
 pass=0
 fail=0
-check() { # <説明> <得た値> <期待する値>
+check() {
     if [ "$2" = "$3" ]; then
         pass=$((pass + 1))
         printf 'ok: %s\n' "$1"
@@ -34,7 +34,6 @@ check() { # <説明> <得た値> <期待する値>
         printf 'FAIL: %s\n    得た値: %s\n    期待: %s\n' "$1" "$2" "$3"
     fi
 }
-# 使い方: run <引数…>。出力を OUT、終了コードを RC に入れる
 run() {
     OUT=$(bash "$SCRIPT" "$@" 2>"$TMP_ROOT/err")
     RC=$?

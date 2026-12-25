@@ -1,4 +1,3 @@
-# 本番に届いた通信、VPC の中の通信、S3 のファイルの読み書きの記録を、1つのバケットに置く。
 # 記録を探す手順は .claude/skills/audit/production.md の「通信の記録を探す」にある。
 
 locals {
