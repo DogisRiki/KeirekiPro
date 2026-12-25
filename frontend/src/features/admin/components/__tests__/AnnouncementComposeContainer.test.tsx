@@ -181,16 +181,6 @@ describe("AnnouncementComposeContainer", () => {
             vi.useRealTimers();
         });
 
-        it("配信日時と同じ日時では確認画面へ進めず、配信日時より後の日時を求める", async () => {
-            const { user } = renderCompose();
-
-            expect(await screen.findByRole("group", { name: "掲載終了日時" })).toHaveTextContent("2027/03/30 10:00");
-            await clickConfirm(user);
-
-            expect(screen.getByText("掲載終了日時は配信日時より後の日時を指定してください。")).toBeInTheDocument();
-            expect(confirmRequests()).toEqual([]);
-        });
-
         it("配信日と同じ日の後の時刻を選べる", async () => {
             const { user } = renderCompose();
 
@@ -203,11 +193,16 @@ describe("AnnouncementComposeContainer", () => {
             );
         });
 
-        it("配信日時より後の日時なら確認画面へ進み、入れた欄をお知らせとして送る", async () => {
-            useAnnouncementDraftStore.getState().updateDraft({ displayUntil: "2027-03-30T11:15:00+09:00" });
+        it("配信日時と同じ日時では確認画面へ進めず、後の日時に直すと入れた欄をお知らせとして送る", async () => {
             const { user } = renderCompose();
 
-            await screen.findByRole("group", { name: "掲載終了日時" });
+            expect(await screen.findByRole("group", { name: "掲載終了日時" })).toHaveTextContent("2027/03/30 10:00");
+            await clickConfirm(user);
+            expect(screen.getByText("掲載終了日時は配信日時より後の日時を指定してください。")).toBeInTheDocument();
+            expect(confirmRequests()).toEqual([]);
+
+            await user.click(screen.getByRole("group", { name: "掲載終了日時" }));
+            fireEvent.click(await screen.findByRole("option", { name: "15 minutes" }));
             await clickConfirm(user);
 
             expect(await screen.findByText("確認する画面")).toBeInTheDocument();
@@ -215,7 +210,7 @@ describe("AnnouncementComposeContainer", () => {
                 channel: "notice",
                 purpose: "SERVICE_END",
                 audience: { type: "all" },
-                notice: { title: "題名", body: "お知らせの本文", displayUntil: "2027-03-30T11:15:00+09:00" },
+                notice: { title: "題名", body: "お知らせの本文", displayUntil: "2027-03-30T10:15:00+09:00" },
                 notifyUndeliverable: false,
             });
         });
