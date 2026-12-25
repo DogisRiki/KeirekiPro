@@ -22,7 +22,7 @@ Google および GitHub で、開発用の OAuth アプリケーションを、�
    - アプリケーションの種類: 「ウェブ アプリケーション」
    - 名前: `KeirekiPro Dev`
    - 承認済みのリダイレクト URI: 下の「リダイレクトURI」の開発用のURIをすべて
-6. 表示されたクライアントIDとクライアントシークレットを控える。クライアントシークレットは、このときにしか表示されない
+6. 表示されたクライアントIDとクライアントシークレットを記録する。クライアントシークレットは、このときにしか表示されない
 
 ### GitHub の開発用の登録
 
@@ -31,17 +31,17 @@ Google および GitHub で、開発用の OAuth アプリケーションを、�
    - Application name: `KeirekiPro Dev`
    - Homepage URL: `http://localhost:5173`
    - リダイレクトURI: 下の「リダイレクトURI」の開発用のURIをすべて
-3. Client ID を控える。「Generate a new client secret」を押し、表示されたクライアントシークレットも控える。クライアントシークレットは、このときにしか表示されない
+3. Client ID を記録する。「Generate a new client secret」を押し、表示されたクライアントシークレットも記録する。クライアントシークレットは、このときにしか表示されない
 
 ### リダイレクトURI
 
 - リダイレクトURIの設定には以下を使用する：
   - 開発用: `http://localhost:8080/api/auth/oidc/callback`
-  - Claude が画面確認で起動する開発サーバ用: `http://localhost:<18080+枠の番号>/api/auth/oidc/callback`
-    - 枠の番号は1から、同時に走らせる数の設定 `git config keirekipro.parallelSlots`(初期値1)までである。設定が1なら `http://localhost:18081/api/auth/oidc/callback` だけを足す。設定の数を増やしたときは、増えた番号の分も足す
-- Google は、登録した戻り先とポートまで同じでないとログインを断る。GitHub も断ることがある。そのため、上のリダイレクトURIを、すべて1つずつ登録する
-  - Google: Google Cloud Console の OAuth クライアントの「承認済みのリダイレクト URI」に、「URI を追加」を押して1つずつ足す。足していない戻り先では、Google が `エラー 400: redirect_uri_mismatch` の画面を出す
-  - GitHub: OAuth App の設定の「Redirect URIs」の節で、「Add redirect URI」を押して増えた「Redirect URI」の欄に1つずつ足し、「Update application」を押す。OAuth App は戻り先を10個まで登録できる([GitHub の説明](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app))。足していない戻り先では、GitHub がログインを断って `error=redirect_uri_mismatch` を付けて戻す
+  - Claude が画面確認で起動する開発サーバ用: `http://localhost:<18080+番号>/api/auth/oidc/callback`
+    - <番号> は、同時に動く backend ごとに変わり、1から、同時に実行する数の設定 `git config keirekipro.parallelSlots`(初期値1)までである。設定が1なら `http://localhost:18081/api/auth/oidc/callback` だけを足す。設定の数を増やしたときは、増えた番号の分も足す
+- Google は、登録したリダイレクト先とポートまで同じでないとログインを断る。GitHub も断ることがある。そのため、上のリダイレクトURIを、すべて1つずつ登録する
+  - Google: Google Cloud Console の OAuth クライアントの「承認済みのリダイレクト URI」に、「URI を追加」を押して1つずつ足す。足していないリダイレクト先では、Google が `エラー 400: redirect_uri_mismatch` の画面を出す
+  - GitHub: OAuth App の設定の「Redirect URIs」の節で、「Add redirect URI」を押して増えた「Redirect URI」の項目に1つずつ足し、「Update application」を押す。OAuth App はリダイレクト先を10個まで登録できる([GitHub の説明](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app))。足していないリダイレクト先では、GitHub がログインを断って `error=redirect_uri_mismatch` を付けて戻す
 
 ---
 

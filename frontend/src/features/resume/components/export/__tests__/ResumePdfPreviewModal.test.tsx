@@ -267,7 +267,7 @@ describe("ResumePdfPreviewModal", () => {
         const hexOf = (call: [PdfSettings]) => call[0].tableHeaderColor.hex;
 
         /**
-         * 四角と帯を、画面の左上から幅 200、高さ 100 の位置に置く。happy-dom は部品の大きさを測らないため、測った値を決める
+         * 四角とスライダーを、画面の左上から幅 200、高さ 100 の位置に置く。happy-dom はコンポーネントの大きさを測らないため、測った値を決める
          */
         const layOutPicker = () =>
             vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 100));
@@ -313,14 +313,14 @@ describe("ResumePdfPreviewModal", () => {
             expect(square()).toHaveAttribute("aria-valuetext", "Saturation 25%, Brightness 75%");
             expect(onSettingsChange.mock.calls.map(hexOf)).toEqual(["bf8f8f"]);
 
-            // 帯も、押した位置に色合いが移る。左から 50% の位置は 180 にあたる
+            // スライダーも、押した位置に色合いが移る。左から 50% の位置は 180 にあたる
             await user.pointer({ keys: "[MouseLeft]", target: hueBar(), coords: at(100) });
 
             expect(hueBar()).toHaveValue(180);
             expect(onSettingsChange.mock.calls.map(hexOf)).toEqual(["bf8f8f", "8fbfbf"]);
         });
 
-        it("帯をなぞると値が追う", async () => {
+        it("スライダーをなぞると値が追う", async () => {
             layOutPicker();
             const { user, onSettingsChange } = renderModal({
                 settings: { ...baseSettings, tableHeaderColor: { hex: "ff0000" } },
@@ -415,7 +415,7 @@ describe("ResumePdfPreviewModal", () => {
             expect(square()).toHaveAttribute("aria-valuetext", "Saturation 67%, Brightness 60%");
         });
 
-        it("矢印のキーで帯と四角が決めた幅で動く", async () => {
+        it("矢印のキーでスライダーと四角が決めた幅で動く", async () => {
             const { user, onSettingsChange } = renderModal();
             // 今の色 336699 は、色合い 210、濃さ 約 66.7%、明るさ 60% にあたる
 
@@ -438,11 +438,11 @@ describe("ResumePdfPreviewModal", () => {
             pressKeys(hueBar(), "ArrowLeft", "ArrowLeft");
             expect(hueBar()).toHaveValue(192);
 
-            // 帯は上と下の矢印のキーで動かない。矢印のキーは、画面を動かす普段の動きを取り消す
+            // スライダーは上と下の矢印のキーで動かない。矢印のキーは、画面を動かす普段の動きを取り消す
             const callsBefore = onSettingsChange.mock.calls.length;
             expect(pressKeys(hueBar(), "ArrowUp", "ArrowDown")).toEqual([false, false]);
 
-            // 矢印のほかのキーは、四角も帯も受け付けず、普段の動きも取り消さない
+            // 矢印のほかのキーは、四角もスライダーも受け付けず、普段の動きも取り消さない
             const otherKeys = ["Home", "End", "PageUp", "PageDown", "Enter", "a"] as const;
             expect(pressKeys(hueBar(), ...otherKeys)).toEqual(otherKeys.map(() => true));
             await user.tab({ shift: true });
@@ -454,7 +454,7 @@ describe("ResumePdfPreviewModal", () => {
             expect(onSettingsChange).toHaveBeenCalledTimes(callsBefore);
         });
 
-        it("帯と四角の読み上げの名前と値", () => {
+        it("スライダーと四角の読み上げの名前と値", () => {
             renderModal();
 
             expect(hueBar()).toHaveValue(210);

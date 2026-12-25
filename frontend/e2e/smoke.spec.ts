@@ -17,7 +17,7 @@ const mockUnauthenticated = async (page: Page): Promise<void> => {
 };
 
 /**
- * ログインした画面は、上部の帯に出す数を取るためにこの要求を送る。
+ * ログインした画面は、ヘッダーに出す数を取るためにこのリクエストを送る。
  * バックエンドを起動しないため、答えを決めないとこの要求は失敗し、共通のエラーの扱いが画面を移してしまう。
  */
 const mockUnreadNoticeCount = async (page: Page): Promise<void> => {

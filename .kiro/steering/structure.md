@@ -3,7 +3,7 @@
 ## 構成の考え方
 
 - **backend**: 機能のまとまり(`announcement` / `auth` / `contact` / `resume` / `users`)ごとにパッケージを分ける。
-  起動の入口、HTTP の受け口、機能のパッケージ、機能によらない部品の順に、一方向に依存する。
+  起動処理、HTTP のエンドポイント、機能のパッケージ、機能によらないパッケージの順に、一方向に依存する。
   パッケージの一覧と迷ったときの置き場所は `backend/CLAUDE.md` の「パッケージの分け方と依存の向き」に書いた
 - **frontend**: feature-first。featureが縦に完結し、2つ以上のfeatureで必要になったものだけ
   共有層へ昇格させる。featureをまたぐ直接参照はしない
@@ -16,11 +16,11 @@
 
 | 場所 | 役割 | 例 |
 |---|---|---|
-| `cmd/keirekipro/` | 起動の入口。設定を読み、部品をつなぎ、HTTP の受け口を開く | - |
-| `internal/httpapi/` | 経路の登録と、HTTP の要求と応答の変換 | `internal/httpapi/middleware/` |
+| `cmd/keirekipro/` | 起動処理。設定を読み、各パッケージをつなぎ、HTTP のエンドポイントを開く | - |
+| `internal/httpapi/` | ルートの登録と、HTTP のリクエストとレスポンスの変換 | `internal/httpapi/middleware/` |
 | `internal/{機能}/` | 機能のまとまりごとの業務の処理 | `internal/resume/` |
-| `internal/platform/{部品}/` | 機能によらない部品(設定、データベース、Redis、AWS、ログ、PDF) | `internal/platform/pdf/` |
-| `api/openapi.yaml` | HTTP の受け口の仕様書。受け口の型はここから生成する | - |
+| `internal/platform/{パッケージ}/` | 機能によらないパッケージ(設定、データベース、Redis、AWS、ログ、PDF) | `internal/platform/pdf/` |
+| `api/openapi.yaml` | HTTP のエンドポイントの仕様書。エンドポイントの型はここから生成する | - |
 | `db/queries/` | データベースへの問い合わせ。問い合わせのコードはここから生成する | `db/queries/resumes.sql` |
 | `db/migrations/` | マイグレーション(expand-contract) | `V1__create_tables.sql` |
 
@@ -33,7 +33,7 @@
 | `components/{ui,layouts,errors}/` | feature非依存の共有UI | `ui/Button.tsx` |
 | `pages/` | 薄いルーティングページ(featureのContainerを組むだけ) | `ResumeList.tsx` |
 | `routes/` `providers/` | ルーター定義とプロバイダ合成 | `AppRouter.tsx`, `AppProvider.tsx` |
-| `stores/` | アプリ全域の状態の置き場。`lib/store.ts` の `createStore` で作る | `userAuthStore.ts` |
+| `stores/` | アプリ全域の状態の保存先。`lib/store.ts` の `createStore` で作る | `userAuthStore.ts` |
 | `lib/` | 外部ライブラリの設定 | `apiClient.ts`, `queryConfig.ts` |
 | `config/` | パス・環境変数・テーマ・メッセージ | `paths.ts` |
 | `test/` | 共有テストユーティリティ | `testUtils.tsx` |
@@ -67,7 +67,7 @@
 
 ### backend(依存の向きの検査で機械強制)
 
-- 依存の向きは、起動の入口 → HTTP の受け口 → 機能のパッケージ → 機能によらない部品の一方向とする。
+- 依存の向きは、起動処理 → HTTP のエンドポイント → 機能のパッケージ → 機能によらないパッケージの一方向とする。
   機能のパッケージどうしの依存は、検査の許可に足したものだけを許す
 - 依存の向きの検査の設定はゲート設定ファイルである。設定のファイルは `backend/CLAUDE.md` に、変更が要るときの決まりはルートの `CLAUDE.md` の「自律動作の境界」に書いた
 
@@ -81,5 +81,5 @@
 | E2E | `frontend/e2e/` | Playwrightスモーク |
 
 テスト戦略の対応: backend は、データベースと Redis を使う処理をコンテナで動かす結合テストで、
-HTTP の受け口を要求と応答の取り決めのテストで確かめる。frontendの描画テストは `src/test/` の
+HTTP のエンドポイントをリクエストとレスポンスの取り決めのテストで確かめる。frontendの描画テストは `src/test/` の
 `renderWithProviders` を使い、`resetStoresAndMocks` で後始末する。

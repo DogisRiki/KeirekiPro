@@ -15,7 +15,7 @@
 
 ```mermaid
 flowchart TB
-    user[利用者のブラウザ]
+    user[ユーザーのブラウザ]
     r53[Route 53<br>ドメインの名前解決]
     cf[CloudFront<br>WAF と ACM の証明書を付ける]
     front[S3<br>frontend のファイル]
@@ -103,7 +103,7 @@ flowchart LR
     PR[プルリクエスト]
     Q[系統1: 品質の検査<br>テスト、静的解析、<br>ビルド、脆弱性の検査]
     Z[系統2: ずるの検査<br>テストを飛ばす変更や<br>検査を外す変更の検知]
-    H[系統3: 人間の関門<br>影響の大きい変更だけ<br>所有者の承認を待つ]
+    H[系統3: 人間の承認<br>影響の大きい変更だけ<br>所有者の承認を待つ]
     M[3系統がすべて成功したら<br>mainブランチへ自動マージ]
     D[本番環境<br>人間が手動で実行したときだけ反映]
 
@@ -118,7 +118,7 @@ flowchart LR
 | Build once / Deploy same artifact | Frontendのproduction buildをCIで行い、検証済みartifactを配布・rollbackに再利用 |
 | ローリングアップデート | ECSサービスの無停止デプロイと回路ブレーカーによるbackend自動rollback |
 | キャッシュ無効化 | フロントエンド配布・rollback時のCloudFrontキャッシュ自動無効化 |
-| State管理 | Terraform StateのS3保存と、同じS3に置く鍵のファイルによるロック制御 |
+| State管理 | Terraform StateのS3保存と、同じS3に置くロック用のファイルによるロック制御 |
 
 ### セキュリティ対策
 
@@ -140,7 +140,7 @@ flowchart LR
 | フレームワーク | React 19 |
 | ビルドツール | Vite |
 | パッケージマネージャー | pnpm |
-| 状態管理 | TanStack Query, 自前の状態の置き場(`src/lib/store.ts`) |
+| 状態管理 | TanStack Query, 自前の状態の保存先(`src/lib/store.ts`) |
 | UIライブラリ | MUI (Material-UI) |
 | ルーティング | React Router v8 |
 | テスト | Vitest, Testing Library |
@@ -154,9 +154,9 @@ flowchart LR
 | カテゴリ | 技術 |
 |---------|------|
 | 言語 | Go 1.27 |
-| HTTP | net/http, oapi-codegen (OpenAPIの仕様書から受け口のコードを生成) |
+| HTTP | net/http, oapi-codegen (OpenAPIの仕様書からエンドポイントのコードを生成) |
 | データアクセス | pgx, sqlc (SQLから問い合わせのコードを生成) |
-| マイグレーション | アプリの起動の前に埋め込んだSQLを適用する自前の部品 (履歴の表 flyway_schema_history の形を引き継ぐ) |
+| マイグレーション | アプリの起動の前に埋め込んだSQLを適用する自前のパッケージ (履歴の表 flyway_schema_history の形を引き継ぐ) |
 | 認証 | JWT (golang-jwt), パスキー (go-webauthn), bcrypt (golang.org/x/crypto), OIDC |
 | PDF生成 | chromedp (Headless Chromium) |
 | テンプレートエンジン | html/template, text/template |
@@ -167,7 +167,7 @@ flowchart LR
 | テスト | go test, testcontainers-go |
 | アーキテクチャテスト | depguard (golangci-lint) |
 | カバレッジ | go-test-coverage |
-| 変異テスト | Gremlins |
+| ミューテーションテスト | Gremlins |
 | ビルドツール | make, go build |
 | 静的解析 | golangci-lint, govulncheck |
 | フォーマッター | gofumpt, goimports |
@@ -187,11 +187,11 @@ flowchart LR
 
 ### バックエンド
 
-Goで標準的な、機能のまとまりごとのパッケージに分けています。依存の向きは、起動の入口からHTTPの受け口、機能のパッケージ、機能によらない部品への一方向とし、golangci-lintのdepguardが機械的に検査します。HTTPの受け口の型はOpenAPIの仕様書から、データベースへの問い合わせのコードはSQLから生成します。
+Goで標準的な、機能のまとまりごとのパッケージに分けています。依存の向きは、起動処理からHTTPのエンドポイント、機能のパッケージ、機能によらないパッケージへの一方向とし、golangci-lintのdepguardが機械的に検査します。HTTPのエンドポイントの型はOpenAPIの仕様書から、データベースへの問い合わせのコードはSQLから生成します。
 
 ### フロントエンド
 
-[Bulletproof React](https://github.com/alan2207/bulletproof-react)の構成にならい、認証や職務経歴書などの機能ごとに、API通信、画面の部品、状態の管理をまとめています。複数の機能で使う部品は共通のディレクトリに置き、ページは機能の部品を組み合わせて作ります。
+[Bulletproof React](https://github.com/alan2207/bulletproof-react)の構成にならい、認証や職務経歴書などの機能ごとに、API通信、画面のコンポーネント、状態の管理をまとめています。複数の機能で使うコンポーネントは共通のディレクトリに置き、ページは機能のコンポーネントを組み合わせて作ります。
 
 ## 規模
 
@@ -206,7 +206,7 @@ Goで標準的な、機能のまとまりごとのパッケージに分けてい
 keirekipro/
 ├── frontend/                 # フロントエンド (React/TypeScript)
 ├── backend/                  # バックエンド (Go)
-│   ├── Makefile              #   品質チェックの入口(CODEOWNERS保護)
+│   ├── Makefile              #   品質チェックを動かすスクリプト(CODEOWNERS保護)
 │   └── .golangci.yml         #   静的解析と依存の向きの検査の設定(CODEOWNERS保護)
 ├── terraform/                # インフラ定義
 ├── .github/                  # CI/CDと品質検査のワークフロー(CODEOWNERSが一部を保護)
@@ -232,7 +232,7 @@ keirekipro/
 flowchart LR
     H1["👤 人間<br/>/request で壁打ちして<br/>作るものを決める"]
     A0["🤖 AI<br/>要望をIssueに起票"]
-    H5["👤 人間<br/>/start を打って<br/>着手させる"]
+    H5["👤 人間<br/>/start を実行して<br/>着手させる"]
     A3["🤖 AI<br/>コードを調べ<br/>問いか方針の確認が<br/>要るかを決める"]
     H6["👤 人間<br/>問いか方針の案に<br/>答える"]
     A2["🤖 AI<br/>実装・テスト"]
@@ -283,4 +283,4 @@ flowchart LR
 | [基盤構築手順](doc/開発フロー/基盤構築手順.md) | GitHubとClaude Codeの設定を含む、基盤を1から作る手順 |
 | [参加者セットアップ手順](doc/開発フロー/参加者セットアップ手順.md) | 初めて開発に参加する人の準備 |
 | [並行作業の手順](doc/開発フロー/並行作業の手順.md) | 複数の作業を同時に進める方法 |
-| [監査手順](doc/開発フロー/監査手順.md) | 検査の仕組みの点検、知らせを受けたときの対応、鍵の取り替えなど、基盤を作り終えたあとの作業を Claude に任せるときに送る文 |
+| [監査手順](doc/開発フロー/監査手順.md) | 検査の仕組みの点検、知らせを受けたときの対応、API キーや秘密鍵の取り替えなど、基盤を作り終えたあとの作業を Claude に任せるときに送る文 |

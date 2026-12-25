@@ -74,7 +74,7 @@ export const UserMenu = () => {
                         justifyContent: "center",
                     }}
                 >
-                    {/* 帯と違う色の丸にして、画像が無いときも顔写真の枠に見えるようにする */}
+                    {/* ヘッダーと違う色の丸にして、画像が無いときも顔写真の枠に見えるようにする */}
                     <Avatar
                         src={!imgError ? (user?.profileImage ?? undefined) : undefined}
                         onError={() => setImgError(true)}

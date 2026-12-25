@@ -32,7 +32,7 @@ export const ProtectedLayout = () => {
 
     return (
         <Box>
-            {/* ダイアログを開くときの横のずれは、帯の全体ではなく、中の行ごとに直す。全体に余白が付くと、下の行の右端に帯の色が出る */}
+            {/* ダイアログを開くときの横のずれは、ヘッダーの全体ではなく、中の行ごとに直す。全体に余白が付くと、下の行の右端にヘッダーの色が出る */}
             <AppBar position="fixed" sx={{ pr: "0 !important" }}>
                 <Toolbar className="mui-fixed">
                     <MainMenu />

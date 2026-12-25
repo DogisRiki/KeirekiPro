@@ -8,7 +8,7 @@ const CLOSE_MINUTES = 20 * 60;
 
 /**
  * 日本時間で月曜から金曜の 8:00 以上 20:00 未満を営業時間とする。祝日は平日と同じく扱う。
- * 端末の時刻帯の設定によらず、日本時間で判定する。
+ * 端末のタイムゾーンの設定によらず、日本時間で判定する。
  */
 export const isBusinessHours = (now: Date): boolean => {
     const jst = new Date(now.getTime() + JST_OFFSET_MS);

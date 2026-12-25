@@ -38,7 +38,7 @@ describe("ProtectedLayout", () => {
         vi.mocked(protectedFetch).mockReset();
     });
 
-    it("上部の帯に NoticeBell を出す", async () => {
+    it("ヘッダーに NoticeBell を出す", async () => {
         useUserAuthStore.getState().setLogin(loginUser);
         vi.mocked(protectedFetch).mockResolvedValue(createApiResponse({ count: 5 }));
 
@@ -54,7 +54,7 @@ describe("ProtectedLayout", () => {
         const bell = await within(banner).findByRole("button", { name: "お知らせ(未読 5 件)" });
         expect(readRequest(protectedFetch).url).toBe("/api/notices/unread-count");
 
-        // 題名とユーザーメニューの間に置き、テーマの切り替えのスイッチは帯に出さない
+        // タイトルとユーザーメニューの間に置き、テーマの切り替えのスイッチはヘッダーに出さない
         const title = within(banner).getByText("KeirekiPro");
         const userMenu = within(banner).getByText("test-user");
         expect(title.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

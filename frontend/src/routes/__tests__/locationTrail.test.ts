@@ -4,7 +4,7 @@ import { getLocationTrail } from "@/components/layouts/locationTrail";
 import { paths } from "@/config/paths";
 import { routes } from "@/routes/AppRouter";
 
-/** 帯のあるログイン後の画面のパスを、画面の経路の定義から集める */
+/** ヘッダーのあるログイン後の画面のパスを、画面のルートの定義から集める */
 const protectedPaths = () => {
     const children = routes.find((route) => route.children?.some(({ path }) => path === paths.resume.list))?.children;
     return (children ?? [])

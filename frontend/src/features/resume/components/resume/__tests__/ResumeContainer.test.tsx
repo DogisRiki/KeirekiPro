@@ -172,7 +172,7 @@ describe("ResumeContainer", () => {
         });
     });
 
-    describe("帯の下に出す名前", () => {
+    describe("ヘッダーの下に出す名前", () => {
         const pageName = () => usePageNameStore.getState().pageName;
 
         it("入力中の名前を渡し、画面を離れると消すこと", async () => {
