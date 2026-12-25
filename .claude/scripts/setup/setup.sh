@@ -5,7 +5,7 @@
 # 使い方: bash .claude/scripts/setup/setup.sh <サブコマンド>
 #   status        設定済みの項目と、次の設定項目のコマンドを表示する。Claude が /setup のスキルから実行する
 #   github        bot の PAT を受け取り、コミット、push、PR を bot のアカウントで行う設定をする
-#   context7      Context7 の API キーを受け取り、この PC の環境変数に設定する
+#   context7      Context7 の API キーを受け取り、Windows ではユーザー環境変数に、ほかの OS では Claude Code の設定に書く
 #   localstack    LocalStack の認証トークンを受け取り、docker/localstack/.env.local に書く
 #   google        Google のクライアントIDとクライアントシークレットを受け取り、同じファイルに書く
 #   github-login  GitHub のクライアントIDとクライアントシークレットを受け取り、同じファイルに書く
@@ -202,18 +202,20 @@ login_bot() {
     echo "$BOT でログインしました。"
 }
 
-IFS= read -r -d '' SET_GH_DIR <<'PERL' || true
+# 標準入力の値を、Claude Code の設定ファイルの env の <名前> に書く。ほかの設定は残す
+IFS= read -r -d '' SET_JSON_ENV <<'PERL' || true
 use strict;
 use warnings;
-my ($file, $dir) = @ARGV;
-utf8::decode($dir);
+my ($file, $name) = @ARGV;
+my $value = do { local $/; <STDIN> };
+utf8::decode($value);
 my $json = {};
 if (-s $file) {
     open my $in, '<:raw', $file or die "$file: $!\n";
     $json = JSON::PP->new->utf8->decode(do { local $/; <$in> });
     close $in;
 }
-$json->{env}{GH_CONFIG_DIR} = $dir;
+$json->{env}{$name} = $value;
 my $text = JSON::PP->new->utf8->canonical->pretty->indent_length(4)->encode($json);
 open my $fh, '>:raw', $file or die "$file: $!\n";
 print {$fh} $text or die "$file: $!\n";
@@ -235,7 +237,7 @@ set_git() {
     fi
     for folder in "$MAIN" "$HERE"; do
         mkdir -p "$folder/.claude"
-        perl -MJSON::PP -e "$SET_GH_DIR" "$folder/.claude/settings.local.json" "$BOT_DIR" ||
+        printf '%s' "$BOT_DIR" | perl -MJSON::PP -e "$SET_JSON_ENV" "$folder/.claude/settings.local.json" GH_CONFIG_DIR ||
             die "$folder/.claude/settings.local.json に書き込めませんでした。"
     done
     (unset GH_CONFIG_DIR && git -C "$MAIN" ls-remote origin HEAD >/dev/null) || die "GitHub のリポジトリを読み込めませんでした。"
@@ -244,16 +246,26 @@ set_git() {
         die "GitHub のリポジトリに書き込めません。所有者に、bot の PAT の scopes に repo と workflow があるかの確認を依頼してください。"
 }
 
+pwsh_bash() {
+    pwsh -NoLogo -NonInteractive -Command '(Get-Command bash -ErrorAction SilentlyContinue).Definition' 2>/dev/null |
+        tr -d '\r' | tail -n 1
+}
+
 # PowerShell には Git Bash の bash が登録されないので、手順書の「bash …」のコマンドが動かない
 add_bash_alias() {
+    local bash_exe
     is_windows && command -v pwsh >/dev/null 2>&1 || return 0
+    bash_exe="$(cygpath -w /)bin\\bash.exe"
+    [ "$(pwsh_bash)" != "$bash_exe" ] || return 0
+    # 同じ名前の Set-Alias が前にあっても、最後の行が使われる
     # shellcheck disable=SC2016
-    KP_BASH="$(cygpath -w /)bin\\bash.exe" pwsh -NoProfile -Command '
+    KP_BASH="$bash_exe" pwsh -NoProfile -Command '
         $ErrorActionPreference = "Stop"
-        if (-not ((Test-Path $PROFILE) -and (Select-String -Quiet -Path $PROFILE -Pattern "Set-Alias bash "))) {
-            New-Item -ItemType Directory -Force (Split-Path $PROFILE) > $null
-            Add-Content $PROFILE "`nSet-Alias bash `"$env:KP_BASH`""
-        }' || die "PowerShell 7 で bash を使う設定を書き込めませんでした。"
+        New-Item -ItemType Directory -Force (Split-Path $PROFILE) > $null
+        Add-Content $PROFILE "`nSet-Alias bash `"$env:KP_BASH`""' ||
+        die "PowerShell 7 で bash を使う設定を書き込めませんでした。"
+    [ "$(pwsh_bash)" = "$bash_exe" ] ||
+        die "PowerShell 7 の bash が $bash_exe になりません。表示された文を Claude に送ってください。"
 }
 
 cmd_github() {
@@ -269,7 +281,7 @@ cmd_github() {
 # --- context7 ---
 
 cmd_context7() {
-    local has=0 profile
+    local has=0 profile settings
     [ -n "${CONTEXT7_API_KEY:-}" ] && has=1
     ask_value "Context7 の API キー" "$has"
     if [ -n "$VALUE" ]; then
@@ -279,12 +291,16 @@ cmd_context7() {
                 '[Environment]::SetEnvironmentVariable("CONTEXT7_API_KEY", [Console]::In.ReadToEnd().Trim(), "User")' ||
                 die "環境変数に書き込めませんでした。"
         else
-            case "${SHELL:-}" in
-                */zsh) profile="$HOME/.zshrc" ;;
-                */bash) profile="$HOME/.bashrc" ;;
-                *) die "zsh と bash のほかのシェルには書き込めません。シェルの設定ファイルで、環境変数 CONTEXT7_API_KEY に API キーを設定してください。" ;;
-            esac
-            printf '%s' "$VALUE" | perl -e "$SET_LINE" "$profile" CONTEXT7_API_KEY "export " '"' || die "$profile に書き込めませんでした。"
+            # Dock などから開いたアプリは、シェルの設定ファイルの環境変数を受け取らないことがあるので、Claude Code の設定に書く
+            settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+            mkdir -p "$(dirname "$settings")" || die "$(dirname "$settings") を作成できませんでした。"
+            [ -e "$settings" ] || (umask 077 && : >"$settings")
+            printf '%s' "$VALUE" | perl -MJSON::PP -e "$SET_JSON_ENV" "$settings" CONTEXT7_API_KEY || die "$settings に書き込めませんでした。"
+            # シェルで設定した値は Claude Code の設定より優先されるので、残っている古い値も書き直す
+            for profile in "$HOME/.zshrc" "$HOME/.zprofile" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile"; do
+                grep -q '^[[:space:]]*export[[:space:]]*CONTEXT7_API_KEY=' "$profile" 2>/dev/null || continue
+                printf '%s' "$VALUE" | perl -e "$SET_LINE" "$profile" CONTEXT7_API_KEY "export " '"' || die "$profile に書き込めませんでした。"
+            done
         fi
     fi
     mark_done context7
@@ -311,7 +327,7 @@ step_ready() { # <設定項目の名前>
 }
 
 cmd_status() {
-    local step finished="" left="" next="" missing="" tool shell=bash
+    local step finished="" left="" next="" missing="" absent="" tool shell=bash
     for tool in git gh docker claude; do
         command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
     done
@@ -339,7 +355,10 @@ cmd_status() {
     case "$next" in
         guard | github | context7) ;;
         *)
-            if [ -z "${GH_CONFIG_DIR:-}" ] || [ -z "${CONTEXT7_API_KEY:-}" ]; then
+            [ -n "${GH_CONFIG_DIR:-}" ] || absent="$absent github"
+            [ -n "${CONTEXT7_API_KEY:-}" ] || absent="$absent context7"
+            if [ -n "$absent" ]; then
+                echo "まだ反映されていない設定項目:$absent"
                 echo "次: アプリを開き直す"
                 return 0
             fi

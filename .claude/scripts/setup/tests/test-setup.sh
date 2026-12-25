@@ -14,7 +14,7 @@ TMP_ROOT=$(mktemp -d) || exit 1
 trap 'rm -r "${TMP_ROOT:?}"' EXIT
 # git は、/tmp の形のパスを Windows のパスとして読めない
 [ "$WINDOWS" = 0 ] || TMP_ROOT=$(cygpath -m "$TMP_ROOT")
-unset GH_CONFIG_DIR GH_TOKEN GITHUB_TOKEN CONTEXT7_API_KEY
+unset CLAUDE_CONFIG_DIR GH_CONFIG_DIR GH_TOKEN GITHUB_TOKEN CONTEXT7_API_KEY
 export KP_SETUP_TEST=1 GIT_CONFIG_GLOBAL="$TMP_ROOT/gitconfig" GIT_CONFIG_NOSYSTEM=1
 git config --global user.name test
 git config --global user.email test@example.com
@@ -42,7 +42,15 @@ case "$1 ${2:-}" in
     *) exit 9 ;;
 esac
 GH
-for tool in docker claude pwsh; do printf '#!/bin/sh\nexit 0\n' >"$TMP_ROOT/bin/$tool"; done
+# プロファイルの Set-Alias の代わりに、bash の場所を $HOME/pwsh-bash に書くダミーの PowerShell 7
+cat >"$TMP_ROOT/bin/pwsh" <<'PWSH'
+#!/bin/bash
+case "$*" in
+    *Add-Content*) printf '%s\r\n' "$KP_BASH" >>"$HOME/pwsh-bash" ;;
+    *Get-Command*) [ ! -f "$HOME/pwsh-bash" ] || tail -n 1 "$HOME/pwsh-bash" ;;
+esac
+PWSH
+for tool in docker claude; do printf '#!/bin/sh\nexit 0\n' >"$TMP_ROOT/bin/$tool"; done
 # 標準入力の API キーを、ユーザー環境変数の代わりにファイルに書く
 # shellcheck disable=SC2016
 printf '#!/bin/bash\ncat >"$HOME/user-env"\n' >"$TMP_ROOT/bin/powershell.exe"
@@ -73,7 +81,7 @@ new_pc() {
     PC=$(mktemp -d "$TMP_ROOT/pc.XXXXXX")
     WORK="$PC/work"
     ENV_FILE="$WORK/docker/localstack/.env.local"
-    export HOME="$PC/home" FAKE_GH_CALLS="$PC/calls" SHELL=/bin/bash
+    export HOME="$PC/home" FAKE_GH_CALLS="$PC/calls"
     mkdir -p "$HOME" "$WORK/.claude/hooks" "$WORK/.claude/scripts/setup" "$WORK/docker/localstack"
     : >"$FAKE_GH_CALLS"
     git -C "$WORK" init -q -b main
@@ -118,6 +126,7 @@ hasnt "status は値を出さない" "ls-real"
 
 # --- github ---
 new_pc
+printf 'C:\\Windows\\System32\\bash.exe\r\n' >"$HOME/pwsh-bash"
 printf '{"permissions":{"allow":["Bash(ls)"]},"env":{"A":"日本"}}' >"$WORK/.claude/settings.local.json"
 run 'bad\n' github
 check "使えない PAT は失敗にする" 1 "$rc"
@@ -145,7 +154,11 @@ bot_dir="$HOME/.gh-bot"
 [ "$WINDOWS" = 0 ] || bot_dir=$(cygpath -w "$bot_dir")
 check "settings.local.json に足し、前の設定を残す" "$bot_dir 日本 Bash(ls)" \
     "$(perl -MJSON::PP -e 'local $/; my $j = decode_json(<STDIN>); binmode STDOUT, ":utf8"; print "$j->{env}{GH_CONFIG_DIR} $j->{env}{A} $j->{permissions}{allow}[0]"' <"$WORK/.claude/settings.local.json")"
+if [ "$WINDOWS" = 1 ]; then
+    check "PowerShell 7 の bash が別の場所を指していたら、Git Bash に変える" "$(cygpath -w /)bin\\bash.exe" "$(tail -n 1 "$HOME/pwsh-bash" | tr -d '\r')"
+fi
 run '\n' github
+[ "$WINDOWS" = 0 ] || check "PowerShell 7 の設定を重ねない" 2 "$(wc -l <"$HOME/pwsh-bash" | tr -d ' ')"
 check "もう一度実行し、何も貼らなければ今の PAT を使う" 0 "$rc"
 check "資格情報の設定を重ねない" 2 "$(git -C "$WORK" config --get-all credential.https://github.com.helper | wc -l | tr -d ' ')"
 run '' status
@@ -169,17 +182,27 @@ hasnt "API キーを画面に出さない" "ctx7sk-1"
 if [ "$WINDOWS" = 1 ]; then
     check "API キーを標準入力で PowerShell に渡す" ctx7sk-1 "$(cat "$HOME/user-env")"
 else
-    check "API キーをシェルの設定ファイルに書く" 'alias a=b
-export CONTEXT7_API_KEY="ctx7sk-1"' "$(cat "$HOME/.bashrc")"
+    claude_env() {
+        perl -MJSON::PP -e 'local $/; my $j = decode_json(<STDIN>); print "$j->{env}{CONTEXT7_API_KEY} ", $j->{model} // "";' <"$HOME/.claude/settings.json"
+    }
+    check "API キーを Claude Code の設定に書く" "ctx7sk-1 " "$(claude_env)"
+    check "新しい設定ファイルは、ほかのユーザーが読めない" yes "$([ -n "$(find "$HOME/.claude/settings.json" -perm 600)" ] && echo yes || echo no)"
+    check "シェルの設定ファイルに API キーを追加しない" 'alias a=b' "$(cat "$HOME/.bashrc")"
+    printf '{"model":"opus","env":{"CONTEXT7_API_KEY":"old"}}' >"$HOME/.claude/settings.json"
+    printf '\nexport CONTEXT7_API_KEY=old\n' >>"$HOME/.bashrc"
     run 'ctx7sk-2\n' context7
-    check "書き直しても行を重ねない" 1 "$(grep -c CONTEXT7_API_KEY "$HOME/.bashrc")"
-    export SHELL=/usr/bin/fish
-    run 'ctx7sk-1\n' context7
-    check "書けないシェルでは失敗にする" 1 "$rc"
+    check "書き直しても、ほかの設定を残す" "ctx7sk-2 opus" "$(claude_env)"
+    check "シェルの設定ファイルに残った古い API キーも書き直す" 'alias a=b
+export CONTEXT7_API_KEY="ctx7sk-2"' "$(cat "$HOME/.bashrc")"
+    printf 'broken' >"$HOME/.claude/settings.json"
+    run 'ctx7sk-3\n' context7
+    check "読めない設定ファイルは失敗にする" 1 "$rc"
+    check "読めない設定ファイルを上書きしない" broken "$(cat "$HOME/.claude/settings.json")"
 fi
 run '' status
 has "環境変数がセッションに入るまで、アプリを開き直すよう出す" "次: アプリを開き直す"
-export SHELL=/bin/bash GH_CONFIG_DIR="$HOME/.gh-bot" CONTEXT7_API_KEY=ctx7sk-2
+has "反映されていない設定項目の名前を出す" "まだ反映されていない設定項目: github context7"
+export GH_CONFIG_DIR="$HOME/.gh-bot" CONTEXT7_API_KEY=ctx7sk-2
 run '' status
 has "開き直したあとは localstack に進む" "次: localstack"
 
