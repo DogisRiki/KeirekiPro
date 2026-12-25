@@ -10,7 +10,7 @@ description: Claude Code の設定とフック(.claude/settings.json、.claude/h
 ## 言葉の意味
 
 - Claude Code の設定とフック: `.claude/scripts/gate-guard/protected.json` の `protected` に挙げたパスのファイルと、`.claude/settings.local.json` を指す。プログラムとフックの出力では「会話の設定とフック」と書かれる。`protected` の `/` で終わるパスは、そのフォルダの下のすべてのファイルを指す。
-- セッションの worktree: Claude がいま会話で作業しているフォルダを指す。元のリポジトリのフォルダか、セッションのために作った worktree である。
+- セッションの worktree: このセッションの Claude がいま作業しているフォルダを指す。元のリポジトリのフォルダか、セッションのために作った worktree である。
 - gate-work 用の worktree: 下の「手順」の節の `gate-work.sh open` が、`<セッションの worktree>/.claude/worktrees/gate-work-<ブランチの名前の / を - に変えた文字>/` に作る worktree を指す。`gate-work.sh` とフックの出力では「外の作業フォルダ」と書かれる。開発者は、このフォルダでセッションを始めない。
 - gate-guard のプログラム: `.claude/scripts/gate-guard/guard.pl` を指す。このプログラムの出力では「見張りのプログラム」と書かれる。Claude がツールを呼ぶたびに動き、Claude Code の設定とフックの書き換えを実行の前に止める。gate-guard のプログラムは、gate-work 用の worktree の中のファイルへの Edit と Write を通す。
 

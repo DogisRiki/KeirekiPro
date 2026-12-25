@@ -46,7 +46,7 @@ steeringには転記しない(更新のたびに乖離するため)。
 
 - **MUI + Emotion**: UIキット
 - **TanStack Query**(サーバー状態)と、`src/lib/store.ts` の `createStore` で作る自前の状態の保存先(クライアント状態)の分離が規約。
-  サーバー状態をストアに写さない。フォーム状態はコンポーネントローカル
+  サーバー状態をストアにコピーしない。フォーム状態はコンポーネントローカル
   (zod・フォームライブラリは不使用)
 - **orval**(開発のときだけ使うツール): backend とやり取りするデータの型と、リクエストを送る関数と TanStack Query の関数を、
   仕様書 `backend/api/openapi.yaml` から `frontend/src/lib/api/generated/` に生成する。

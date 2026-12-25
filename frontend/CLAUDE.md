@@ -92,4 +92,4 @@ E2Eスモーク(`e2e/smoke.spec.ts`)はCIで実行される。
 | E2E のテスト(Playwright) | `playwright.config.*` |
 | ミューテーションテスト(Stryker) | `stryker.conf*`(今の設定のファイル `stryker.config.json` も当たる) |
 
-`package.json` は、依存のバージョンと `packageManager` のほかの入力項目(コマンドの定義など)がゲート設定ファイルに当たる。
+`package.json` は、依存のバージョンと `packageManager` のほかの項目(コマンドの定義など)がゲート設定ファイルに当たる。

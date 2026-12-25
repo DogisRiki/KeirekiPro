@@ -19,7 +19,7 @@ bash .claude/scripts/parallel/ui.sh start --session <ID>
 
    - `ui.sh` は、いまの worktree(worktree のセッションでは worktree の最上位)を読み込んだ backend と frontend のdevサーバを、1回きりのコンテナで起動する。Claude は、起動したままの常駐コンテナの中でdevサーバを起動しない
    - Claude は、セッションのIDを、SessionStart のフックが渡した `[parallel] このセッションのID` の文から取る。文が見つからなければ、`--session` を付けずに呼ぶ
-   - `ui.sh` は、backend の `/healthz` が200を返し、frontend に TCP でつながるまで待ってから、終了コード0で終わる。最初の1回は、backend のライブラリのダウンロードとビルドと `pnpm install` が走るので数分かかる(2026-10-05 の元のリポジトリのフォルダでの最初の1回は約3分)。ヘルスチェックが上限まで続くと、Bash を前面で動かすときの上限600秒を超えるおそれがあるので、Claude は、`--wait` を付けないときも Bash の `run_in_background` で呼び、`timeout` を2400000ミリ秒にする(ヘルスチェックだけで最大約1230秒かかり、その前の DB の確認とコンテナの起動の時間も加わるため)
+   - `ui.sh` は、backend の `/healthz` が200を返し、frontend に TCP でつながるまで待ってから、終了コード0で終わる。最初の1回は、backend のライブラリのダウンロードとビルドと `pnpm install` が動くので数分かかる(2026-10-05 の元のリポジトリのフォルダでの最初の1回は約3分)。ヘルスチェックが上限まで続くと、Bash を前面で動かすときの上限600秒を超えるおそれがあるので、Claude は、`--wait` を付けないときも Bash の `run_in_background` で呼び、`timeout` を2400000ミリ秒にする(ヘルスチェックだけで最大約1230秒かかり、その前の DB の確認とコンテナの起動の時間も加わるため)
    - 終了コード0のとき、`ui.sh` は `[parallel] 画面確認の URL: http://host.docker.internal:<ポート>` と `[parallel] backend の URL: ...` と `[parallel] 所有者が開く URL: http://localhost:<ポート>` を出す。ポートは実行ごとに変わるので、Claude は URL を決め打ちせず、この出力から取る
    - 所有者が画面を自分のブラウザで開くときは、Claude は「所有者が開く URL」(`localhost`)を伝える。`host.docker.internal` の URL は伝えない。作業PCの `host.docker.internal` は、Docker Desktop が hosts ファイルに書いたアドレス(Windows では Wi-Fi などのアドレス)を指し、ネットワークの状態に左右されるためである。所有者が開く画面は、`ui.sh stop` を呼ぶまで開ける
    - `ui.sh` は、最後に Google と GitHub のログインの登録を確かめる。`[oidc] 誤り` で始まる行が出たら、Claude は、誤りの内容と、その下の行に出た直す場所を、所有者に示す。登録とシークレットは所有者のアカウントでしか直せないためである。登録に誤りがあっても画面は動いているので、Claude は、ほかの画面確認を続ける

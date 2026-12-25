@@ -19,7 +19,7 @@ Issueに着手するときの手順。**所有者が着手のために実行す�
 | 場面 | 読む文書 |
 |---|---|
 | 引数が `vuln-<番号>` のとき(着手からマージまで) | `.claude/skills/start/vuln-issue.md` |
-| Step 1.4 で、会話が元のリポジトリのフォルダで開かれていたとき | `.claude/skills/start/move-to-worktree.md` |
+| Step 1.4 で、セッションが元のリポジトリのフォルダで開かれていたとき | `.claude/skills/start/move-to-worktree.md` |
 | Step 1.5 で、ほかのセッションかIssueの作りかけが見つかったとき | `.claude/skills/start/other-work-found.md` |
 | Issueを分けるとき(Step 5 の4の判断と、実装の途中のどちらも) | `.claude/skills/start/split-issue.md` |
 | 方針の HTML を送るとき(Step 5 の5の判断と、実装の途中のどちらも) | `.kiro/settings/rules/plan-html.md` |

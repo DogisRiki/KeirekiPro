@@ -4,7 +4,7 @@
 この文書の「Step」の番号は、`.claude/skills/start/SKILL.md` の番号を指す。
 
 1. AIは、所有者に尋ねずに、Claude Code の EnterWorktree ツールに `name` を渡して新しい worktree を作り、このセッションの worktree をその worktree に移す。`name` は `issue-<N>-<6桁>` にし、6桁は `head -c3 /dev/urandom | od -An -tx1 | tr -d ' \n'` の出力(16進数)にする。worktree の名前がほかの worktree と重ならないようにするためである。EnterWorktree が使えないとき、または失敗したときは、AIは元のリポジトリのフォルダのまま着手を進めない。AIは、worktree に移れなかったことと、ツールが返したエラーの文をチャットに書いて止まる
-2. 移ったら、AIは、移った先の worktree で次のコマンドを呼ぶ。このコマンドは、元のリポジトリのフォルダの `.worktreeinclude` に書いたファイルのうち、worktree に無いもの(ボットの資格情報の場所を書いた `.claude/settings.local.json` など)を元のリポジトリのフォルダからコピーし、このセッションの記録の worktree を、移った先の worktree に書き直す。写さないと、gh がボットとして動けず、PR を作れないためである。記録を書き直さないと、元のリポジトリのフォルダで開いたほかのセッションの `/start` に、もう元のリポジトリのフォルダにいないこのセッションが、同じ worktree の会話として出るためである。`<ID>` は、Step 1.5 の1と同じく取り、取れなければ `--session <ID>` を付けずに呼ぶ
+2. 移ったら、AIは、移った先の worktree で次のコマンドを呼ぶ。このコマンドは、元のリポジトリのフォルダの `.worktreeinclude` に書いたファイルのうち、worktree に無いもの(ボットの資格情報の場所を書いた `.claude/settings.local.json` など)を元のリポジトリのフォルダからコピーし、このセッションの記録の worktree を、移った先の worktree に書き直す。コピーしないと、gh がボットとして動けず、PR を作れないためである。記録を書き直さないと、元のリポジトリのフォルダで開いたほかのセッションの `/start` に、もう元のリポジトリのフォルダにいないこのセッションが、同じ worktree のセッションとして出るためである。`<ID>` は、Step 1.5 の1と同じく取り、取れなければ `--session <ID>` を付けずに呼ぶ
 
    ```bash
    bash .claude/scripts/parallel/session.sh entered-worktree --session <ID>
