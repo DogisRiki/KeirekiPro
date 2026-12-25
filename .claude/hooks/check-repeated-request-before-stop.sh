@@ -137,7 +137,6 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
     # 「してほしいことはありません」と、「ご対応いただきたい事項」の見出しは依頼ではないので除く
     my $ask = qr/(?:て|で)ください|(?:ご|お)\p{Han}+\p{Hiragana}?ください|(?:て|で)ほしい(?!ことは(?:あり|な))|いただきたい(?!事項)|お願い(?:いた)?します/;
 
-    # 所有者への問いの節の見出し
     my $question_head = qr/^(?:#{1,6}\s+|\*\*)[^\n]*(?:質問|ご判断|問い|決めて)/m;
 
     # 返事を文に分ける。文ごとに、比べる文字、数字、種類(依頼の文 ask、手順 step、ほか other)を持つ
@@ -194,8 +193,6 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -MJSON::PP -e '
         return last_block($text) =~ /か[。??]|[??]\s*$|よければ|問題が?なければ|推奨|決めて|選んで|ご判断|ご回答|お選び/m;
     }
 
-    # 問いの返事から、問いのまとまりを取り出す。$question_head に当たる最初の見出しから後ろで、
-    # その見出しが無ければ最後のまとまりである
     sub question_part {
         my ($text) = @_;
         return substr($text, $-[0]) if $text =~ $question_head;
