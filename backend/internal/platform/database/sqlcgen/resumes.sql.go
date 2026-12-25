@@ -1165,6 +1165,27 @@ func (q *Queries) ListSnsPlatforms(ctx context.Context, resumeID pgtype.UUID) ([
 	return items, nil
 }
 
+const renameProjectCompany = `-- name: RenameProjectCompany :exec
+UPDATE
+    projects
+SET
+    company_name = $1
+WHERE
+    resume_id = $2
+    AND company_name = $3
+`
+
+type RenameProjectCompanyParams struct {
+	NewName  string
+	ResumeID pgtype.UUID
+	OldName  string
+}
+
+func (q *Queries) RenameProjectCompany(ctx context.Context, arg RenameProjectCompanyParams) error {
+	_, err := q.db.Exec(ctx, renameProjectCompany, arg.NewName, arg.ResumeID, arg.OldName)
+	return err
+}
+
 const updateCareer = `-- name: UpdateCareer :execrows
 UPDATE
     careers

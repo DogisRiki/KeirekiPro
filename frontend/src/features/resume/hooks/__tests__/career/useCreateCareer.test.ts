@@ -240,6 +240,7 @@ describe("useCreateCareer", () => {
         expect(resume?.updatedAt).toBe("2024-02-10T00:00:00.000Z");
         expect(activeEntryId).toBe("career-new");
         expect(dirtyEntryIds.has("career-new")).toBe(true);
+        expect(useResumeStore.getState().savedCompanyNames["career-new"]).toBe(entry.companyName);
         expect(dirtyEntryIds.has(tempId)).toBe(false);
         expect(isDirty).toBe(true);
     });

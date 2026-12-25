@@ -35,6 +35,7 @@ export const useCreateCareer = (resumeId: string, options?: { onResumeNotFound?:
                 updateResumeFromServer,
                 addDirtyEntryId,
                 removeDirtyEntryId,
+                setSavedCompanyName,
                 setActiveEntryId,
                 clearEntryErrors,
             } = useResumeStore.getState();
@@ -73,6 +74,7 @@ export const useCreateCareer = (resumeId: string, options?: { onResumeNotFound?:
 
             if (createdCareer) {
                 setActiveEntryId(createdCareer.id);
+                setSavedCompanyName(createdCareer.id, createdCareer.companyName);
             }
 
             removeDirtyEntryId(tempId);
