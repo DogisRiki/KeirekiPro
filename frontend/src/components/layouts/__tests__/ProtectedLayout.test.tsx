@@ -54,7 +54,6 @@ describe("ProtectedLayout", () => {
         const bell = await within(banner).findByRole("button", { name: "お知らせ(未読 5 件)" });
         expect(readRequest(protectedFetch).url).toBe("/api/notices/unread-count");
 
-        // タイトルとユーザーメニューの間に置き、テーマの切り替えのスイッチはヘッダーに出さない
         const title = within(banner).getByText("KeirekiPro");
         const userMenu = within(banner).getByText("test-user");
         expect(title.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

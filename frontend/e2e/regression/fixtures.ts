@@ -43,9 +43,8 @@ export type ApiFixture = (call: ApiCall) => ApiReply | undefined;
 type Handler = ApiReply | ((call: ApiCall) => ApiReply);
 
 /**
- * どの操作にも返す既定の答え。操作ごとの表に同じ要求があれば、表の答えを使う
- * - ログインした画面のヘッダーが送る、読んでいないお知らせの数のリクエストには、数は0と答える
- * - ランディングページとログインの画面が送る、ログインしていない人に出すお知らせの要求には、お知らせは無いと答える
+ * - 読んでいないお知らせの数のリクエストは、ログインした画面のヘッダーが送る
+ * - ログインしていない人に出すお知らせの要求は、ランディングページとログインの画面が送る
  */
 const defaultHandlers: Record<string, Handler> = {
     "GET /api/notices/unread-count": { status: 200, json: { count: 0 } },

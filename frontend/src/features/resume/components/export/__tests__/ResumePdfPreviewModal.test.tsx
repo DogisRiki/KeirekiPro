@@ -313,7 +313,7 @@ describe("ResumePdfPreviewModal", () => {
             expect(square()).toHaveAttribute("aria-valuetext", "Saturation 25%, Brightness 75%");
             expect(onSettingsChange.mock.calls.map(hexOf)).toEqual(["bf8f8f"]);
 
-            // スライダーも、押した位置に色合いが移る。左から 50% の位置は 180 にあたる
+            // 左から 50% の位置は 180 にあたる
             await user.pointer({ keys: "[MouseLeft]", target: hueBar(), coords: at(100) });
 
             expect(hueBar()).toHaveValue(180);
@@ -438,11 +438,10 @@ describe("ResumePdfPreviewModal", () => {
             pressKeys(hueBar(), "ArrowLeft", "ArrowLeft");
             expect(hueBar()).toHaveValue(192);
 
-            // スライダーは上と下の矢印のキーで動かない。矢印のキーは、画面を動かす普段の動きを取り消す
+            // 矢印のキーは、画面を動かす普段の動きを取り消す
             const callsBefore = onSettingsChange.mock.calls.length;
             expect(pressKeys(hueBar(), "ArrowUp", "ArrowDown")).toEqual([false, false]);
 
-            // 矢印のほかのキーは、四角もスライダーも受け付けず、普段の動きも取り消さない
             const otherKeys = ["Home", "End", "PageUp", "PageDown", "Enter", "a"] as const;
             expect(pressKeys(hueBar(), ...otherKeys)).toEqual(otherKeys.map(() => true));
             await user.tab({ shift: true });
