@@ -17,7 +17,7 @@ WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 TRANSCRIPT="$WORK/transcript.jsonl"
 MARKER='[resume-after-usage-limit]'
 
-# 時刻を読むときの「いま」: この PC の時刻の帯で 2026-10-19(月)13:00:00
+# 時刻を読むときの「いま」: この PC のタイムゾーンで 2026-10-19(月)13:00:00
 NOW=$(perl -MTime::Local -e 'print timelocal(0, 0, 13, 19, 9, 2026)')
 MARGIN=180
 
@@ -125,7 +125,7 @@ t_weekly_weekday() {
 t_month_day() {
     expect_delay "$(payload StopFailure "$(limit_line weekly 'Oct 21, 10am (Asia/Tokyo)')")" $((2 * 86400 - 3 * 3600 + MARGIN))
 }
-at_time() { # <月> <日> <時> <分> <年>(この PC の時刻の帯で、その時刻の UNIX 秒を出す)
+at_time() { # <月> <日> <時> <分> <年>(この PC のタイムゾーンで、その時刻の UNIX 秒を出す)
     perl -MTime::Local -e 'my ($m, $d, $h, $min, $y) = @ARGV; print timelocal(0, $min, $h, $d, $m - 1, $y)' -- "$@"
 }
 t_just_reset_before_midnight() {
