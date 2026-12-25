@@ -92,7 +92,8 @@ describe("useAutoSave", () => {
             editResumeName("1回目");
             await advance(3000);
             editResumeName("2回目");
-            await advance(AUTO_SAVE_INTERVAL_MS - 1);
+            // 待つ時間の設定を間違えたことに気づけるように、定数を使わずに書く
+            await advance(4999);
             expect(calls).toEqual([]);
 
             await advance(1);

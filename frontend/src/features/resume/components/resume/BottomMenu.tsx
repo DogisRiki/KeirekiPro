@@ -22,6 +22,7 @@ import { Button, Dialog } from "@/components/ui";
 import { paths } from "@/config/paths";
 import {
     getEditScreenColors,
+    getSaveStatus,
     ResumePdfPreviewModal,
     SaveStatusLabel,
     useDeleteResume,
@@ -45,11 +46,11 @@ const mobileItemSx = {
 } as const;
 
 interface BottomMenuProps {
-    onRetrySave: () => void;
+    onSaveNow: () => void;
     ref?: Ref<HTMLDivElement>;
 }
 
-export const BottomMenu = ({ onRetrySave, ref }: BottomMenuProps) => {
+export const BottomMenu = ({ onSaveNow, ref }: BottomMenuProps) => {
     const theme = useTheme();
     const colors = getEditScreenColors(theme);
     const isDark = theme.palette.mode === "dark";
@@ -57,6 +58,7 @@ export const BottomMenu = ({ onRetrySave, ref }: BottomMenuProps) => {
     const navigate = useNavigate();
 
     const resume = useResumeStore((state) => state.resume);
+    const isSaving = useResumeStore((state) => getSaveStatus(state).kind === "saving");
     const deleteMutation = useDeleteResume();
     const handleExportResumeNotFound = useCallback(
         (errorResponse?: ErrorResponse) => navigate(paths.resume.list, { state: { errorResponse } }),
@@ -70,6 +72,8 @@ export const BottomMenu = ({ onRetrySave, ref }: BottomMenuProps) => {
     const [isCollapsed, setIsCollapsed] = useState(false);
 
     const handleExportButtonClick = (event: MouseEvent<HTMLElement>) => {
+        // エクスポートするのは保存済みの内容なので、保存を待っている入力があると、その入力がファイルに入らない
+        onSaveNow();
         setAnchorEl(event.currentTarget);
     };
 
@@ -159,7 +163,7 @@ export const BottomMenu = ({ onRetrySave, ref }: BottomMenuProps) => {
                     borderBottom: `1px solid ${colors.line}`,
                 }}
             >
-                <SaveStatusLabel layout="inline" onRetry={onRetrySave} />
+                <SaveStatusLabel layout="inline" onRetry={onSaveNow} />
             </Box>
             <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", py: "8px" }}>
                 <ButtonBase
@@ -216,7 +220,7 @@ export const BottomMenu = ({ onRetrySave, ref }: BottomMenuProps) => {
                 }}
             >
                 <Box sx={{ mr: "12px", pr: "20px", borderRight: `1px solid ${colors.line}` }}>
-                    <SaveStatusLabel layout="stacked" onRetry={onRetrySave} />
+                    <SaveStatusLabel layout="stacked" onRetry={onSaveNow} />
                 </Box>
                 <Button
                     startIcon={<FileDownloadIcon />}
@@ -233,7 +237,7 @@ export const BottomMenu = ({ onRetrySave, ref }: BottomMenuProps) => {
 
     const collapsedMenu = (
         <>
-            <SaveStatusLabel layout="inline" onRetry={onRetrySave} />
+            <SaveStatusLabel layout="inline" onRetry={onSaveNow} />
             <Tooltip title="メニューを展開">
                 <IconButton onClick={handleToggleCollapse} size="small">
                     <KeyboardArrowUpIcon />
@@ -274,7 +278,7 @@ export const BottomMenu = ({ onRetrySave, ref }: BottomMenuProps) => {
                     <MenuItem
                         key={index}
                         onClick={item.action}
-                        disabled={isExportDisabled}
+                        disabled={isExportDisabled || isSaving}
                         sx={{
                             color: "primary.main",
                             display: "flex",

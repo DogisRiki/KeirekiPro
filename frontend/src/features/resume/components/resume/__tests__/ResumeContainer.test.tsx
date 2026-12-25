@@ -411,6 +411,32 @@ describe("ResumeContainer", () => {
             expect(saveStatus()).toHaveTextContent("保存済み");
         });
 
+        it("入力の直後に「エクスポート」を押すと、待たずに保存してから形式を選べること", async () => {
+            let finishSave!: () => void;
+            respondTo(
+                "PUT",
+                () =>
+                    new Promise((resolve) => {
+                        finishSave = () => resolve(createApiResponse({ ...fullResume(), lastName: "Suzuki" }));
+                    }),
+            );
+            await renderWithFakeTimers();
+            edit(/^姓/, "Suzuki");
+
+            fireEvent.click(screen.getByRole("button", { name: "エクスポート" }));
+            await advance(0);
+
+            expect(readRequests(protectedFetch, "PUT")).toMatchObject([
+                { url: "/api/resumes/resume-1/basic", body: { lastName: "Suzuki" } },
+            ]);
+            const markdown = screen.getByRole("menuitem", { name: "Markdownでエクスポート" });
+            expect(markdown).toHaveAttribute("aria-disabled", "true");
+
+            finishSave();
+            await advance(0);
+            expect(markdown).not.toHaveAttribute("aria-disabled");
+        });
+
         it("新しいエントリーを作成している間は、削除できないこと", async () => {
             respondTo("POST", () => new Promise(() => {}));
             await renderWithFakeTimers();

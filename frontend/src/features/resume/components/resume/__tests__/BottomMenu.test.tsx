@@ -82,16 +82,16 @@ const mockMobile = (isMobile: boolean) => {
 
 const renderMenu = () => {
     useResumeStore.getState().setResume(cloneResume({ id: "resume-1", resumeName: "Alpha Resume" }));
-    const onRetrySave = vi.fn();
+    const onSaveNow = vi.fn();
     const menuRef = createRef<HTMLDivElement>();
     const utils = renderWithProviders(
         <Routes>
-            <Route path="/resume/:id" element={<BottomMenu ref={menuRef} onRetrySave={onRetrySave} />} />
+            <Route path="/resume/:id" element={<BottomMenu ref={menuRef} onSaveNow={onSaveNow} />} />
             <Route path="/resume/list" element={<ResumeListProbe />} />
         </Routes>,
         { route: "/resume/resume-1" },
     );
-    return { onRetrySave, menu: menuRef.current!, ...utils };
+    return { onSaveNow, menu: menuRef.current!, ...utils };
 };
 
 const failToSave = () =>
@@ -144,16 +144,34 @@ describe("BottomMenu", () => {
             expect(screen.getByRole("status")).toHaveTextContent(/^保存済み最終保存 /);
         });
 
+        it("「エクスポート」を押すと待たずに保存し、保存が終わるまで形式を選べないこと", async () => {
+            const { user, onSaveNow } = renderMenu();
+            act(() => useResumeStore.getState().updateResume({ lastName: "変更後" }));
+            expect(onSaveNow).not.toHaveBeenCalled();
+
+            await user.click(screen.getByRole("button", { name: "エクスポート" }));
+
+            expect(onSaveNow).toHaveBeenCalledTimes(1);
+            for (const item of screen.getAllByRole("menuitem")) {
+                expect(item).toHaveAttribute("aria-disabled", "true");
+            }
+
+            act(() => useResumeStore.getState().setSaveFailure(BASIC_INFO_ENTRY_ID, "connection"));
+
+            await user.click(screen.getByRole("menuitem", { name: "Markdownでエクスポート" }));
+            expect(hookState.exportMutate).toHaveBeenCalledTimes(1);
+        });
+
         it("保存に失敗したときは、メニューを折りたたんでも「再試行」を押せること", async () => {
-            const { user, onRetrySave } = renderMenu();
+            const { user, onSaveNow } = renderMenu();
             failToSave();
             await user.click(screen.getByRole("button", { name: "再試行" }));
-            expect(onRetrySave).toHaveBeenCalledTimes(1);
+            expect(onSaveNow).toHaveBeenCalledTimes(1);
 
             await user.click(screen.getByRole("button", { name: "メニューを折りたたむ" }));
             await user.click(screen.getByRole("button", { name: "再試行" }));
 
-            expect(onRetrySave).toHaveBeenCalledTimes(2);
+            expect(onSaveNow).toHaveBeenCalledTimes(2);
         });
 
         it("自動保存だけで保存するので、「保存」のボタンと自動保存のスイッチを表示しないこと", () => {
@@ -317,12 +335,12 @@ describe("BottomMenu", () => {
         });
 
         it("保存に失敗したときは、「再試行」を押せること", async () => {
-            const { user, onRetrySave } = renderMenu();
+            const { user, onSaveNow } = renderMenu();
             failToSave();
 
             await user.click(screen.getByRole("button", { name: "再試行" }));
 
-            expect(onRetrySave).toHaveBeenCalledTimes(1);
+            expect(onSaveNow).toHaveBeenCalledTimes(1);
         });
 
         it("アイコンのボタンで、エクスポートと削除を操作できること", async () => {

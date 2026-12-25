@@ -50,7 +50,7 @@ export const ResumeContainer = () => {
 
     // 読み込みが終わるまでは、ストアに前の画面で開いた内容が残っている
     const isResumeReady = isSuccess && !isFetching && resume?.id === resumeId;
-    const retrySave = useAutoSave({ enabled: isResumeReady && !isNotFound, saveEntry });
+    const saveNow = useAutoSave({ enabled: isResumeReady && !isNotFound, saveEntry });
 
     const measuredRef = useCallback((node: HTMLDivElement | null) => {
         if (node === null) return;
@@ -103,7 +103,7 @@ export const ResumeContainer = () => {
                     </Box>
                 </Grid>
             </Grid>
-            <BottomMenu ref={measuredRef} onRetrySave={retrySave} />
+            <BottomMenu ref={measuredRef} onSaveNow={saveNow} />
             <Dialog
                 open={dialogProps.open}
                 variant="confirm"

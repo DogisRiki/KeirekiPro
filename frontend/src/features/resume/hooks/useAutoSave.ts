@@ -27,7 +27,7 @@ const findNextEntryId = (attemptedIds: Set<string>): string | undefined => {
 /**
  * 未保存で必須項目がそろっているエントリーを、すべて1件ずつ自動保存する。
  * 保存するのは、最後の入力から AUTO_SAVE_INTERVAL_MS が経ったときと、未保存のエントリーから別のエントリーかタブへ移ったとき。
- * 返す関数は、保存に失敗したエントリーを、待たずにもう一度保存する
+ * 返す関数は、保存に失敗したエントリーも含めて、待たずに保存する
  */
 export const useAutoSave = ({ enabled, saveEntry }: UseAutoSaveOptions): (() => void) => {
     const queryClient = useQueryClient();
