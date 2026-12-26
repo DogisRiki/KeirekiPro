@@ -128,6 +128,11 @@ bash .claude/scripts/cleanup/cleanup.sh
 
 バックグラウンドの実行が終了したら、AIは、`.claude/skills/start/cleanup-notice.md` を全文読み、そのとおりに所有者へ案内する。終了コードが0でないときも、着手を停止しない。
 
+この Issue の作業の間、AIは、作業の途中で使うものを次のとおりに作る。`cleanup.sh` は、次のとおりに作ったものだけを、Claude が作ったものと判別して自動で削除するためである。
+
+- 一時ファイル: scratchpad に作る。scratchpad の外の一時フォルダに作る必要があるときは、名前を `kp-` で始める(例: `mktemp -d "${TMPDIR:-/tmp}/kp-XXXXXXXX"`)
+- Docker のイメージ: 名前を `kp-` で始め、`--label keirekipro.temp=1` を付けてビルドする
+
 ### Step 4: コードを調査する
 
 AIは、Issueの本文に関わるコード・文書・ワークフローを読み、その時点で何があり、何を変更することになるかを確認する。広く探す必要があるときは、Explore のサブエージェントに任せてよい。調査の結果は、次の判断の根拠(ファイルと行)に使う。

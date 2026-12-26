@@ -39,7 +39,7 @@ KP_CL_CACHE_LIMIT_BYTES=10000000000
 # 途中で終了した実行のロックを、次の実行が外すまでの秒数
 KP_CL_LOCK_STALE_SECONDS=7200
 # このリポジトリのスクリプトがビルドする、ラベルの無いイメージ
-KP_CL_KNOWN_IMAGES=' kp-ci-tool-gpg:local '
+KP_CL_KNOWN_IMAGES=' kp-ci-tool-gpg:local kp-record-ui:local '
 
 KP_CL_FAILED=0
 KP_CL_DOCKER_DELETED=0
