@@ -44,7 +44,6 @@ func dispatcherAt(t *testing.T, at time.Time) (*Dispatcher, *fakeMailer) {
 	return newDispatcher(t, Deps{Mailer: mailer, Now: fixedNow(at)}), mailer
 }
 
-// waitUnlocked は、送る処理のロックがどの接続にも無くなるまで、最大10秒待つ。
 // Dispatcher が接続を閉じてロックを放すと、PostgreSQL は接続が閉じたことに少し遅れて気づいてロックを放す。
 // 待たずに次の Dispatcher を動かすと、ロックを取れず、誤りも返さずに何もしないで終わる。
 func waitUnlocked(t *testing.T) {
@@ -56,7 +55,6 @@ func waitUnlocked(t *testing.T) {
 	}
 }
 
-// runDispatcher は、d の送る処理を1回動かし、ロックを返す。ロックを取れないときと、誤りがあるときは、テストを止める。
 func runDispatcher(t *testing.T, d *Dispatcher) {
 	t.Helper()
 	if d.conn == nil {
