@@ -11,6 +11,7 @@ const (
 	MessageExportDispositionRequired      = "出力方法は入力必須です。"
 	MessageExportDispositionInvalid       = "出力方法が不正です。"
 	MessageExportPDFSettingsRequired      = "PDF設定は入力必須です。"
+	MessageExportLayoutInvalid            = "レイアウトが不正です。"
 	MessageExportFontFamilyRequired       = "フォント種類は入力必須です。"
 	MessageExportFontFamilyInvalid        = "フォント種類が不正です。"
 	MessageExportFontSizesRequired        = "フォントサイズは入力必須です。"
@@ -80,18 +81,30 @@ func validateExportBody(b exportBody) *auth.Error {
 	checkExportChoice(f, "format", b.Format, MessageExportFormatRequired, MessageExportFormatInvalid, "pdf", "markdown")
 	checkExportChoice(f, "disposition", b.Disposition, MessageExportDispositionRequired, MessageExportDispositionInvalid, "inline", "attachment")
 	f.Check("pdfSettingsRequired", b.Format == nil || *b.Format != "pdf" || b.PDFSettings != nil, MessageExportPDFSettingsRequired)
-	if s := b.PDFSettings; s != nil {
-		checkExportChoice(f, "pdfSettings.fontFamily", s.FontFamily, MessageExportFontFamilyRequired, MessageExportFontFamilyInvalid, "NotoSansJP", "NotoSerifJP")
-		f.Check("pdfSettings.fontSizes", s.FontSizes != nil, MessageExportFontSizesRequired)
-		if s.FontSizes != nil {
-			checkFontSizes(f, *s.FontSizes)
-		}
-		f.Check("pdfSettings.tableHeaderColor", s.TableHeaderColor != nil, MessageExportTableHeaderColorRequired)
-		if c := s.TableHeaderColor; c != nil {
-			checkTableHeaderColor(f, *c)
-		}
+	if b.PDFSettings != nil {
+		checkPDFSettings(f, *b.PDFSettings)
 	}
 	return f.Result()
+}
+
+func validatePDFSettings(s exportPDFSettingsInput) *auth.Error {
+	f := auth.FieldErrors{}
+	checkPDFSettings(f, s)
+	return f.Result()
+}
+
+func checkPDFSettings(f auth.FieldErrors, s exportPDFSettingsInput) {
+	f.Check("pdfSettings.layout",
+		s.Layout == nil || containsString([]string{layoutStandard, layoutSimple, layoutCompact}, *s.Layout), MessageExportLayoutInvalid)
+	checkExportChoice(f, "pdfSettings.fontFamily", s.FontFamily, MessageExportFontFamilyRequired, MessageExportFontFamilyInvalid, "NotoSansJP", "NotoSerifJP")
+	f.Check("pdfSettings.fontSizes", s.FontSizes != nil, MessageExportFontSizesRequired)
+	if s.FontSizes != nil {
+		checkFontSizes(f, *s.FontSizes)
+	}
+	f.Check("pdfSettings.tableHeaderColor", s.TableHeaderColor != nil, MessageExportTableHeaderColorRequired)
+	if c := s.TableHeaderColor; c != nil {
+		checkTableHeaderColor(f, *c)
+	}
 }
 
 // checkExportChoice は、欄 field の値 s が無いか空白だけなら、文言 required を足す。s があって choices のどれとも違えば、

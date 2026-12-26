@@ -16,9 +16,11 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 
+import { toastMessage } from "@/config/messages";
 import { DEFAULT_RESUME_PDF_SETTINGS, RESUME_NOT_FOUND_MESSAGE, useResumePdfPreview } from "@/features/resume";
 import type { PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { ApiError, type ApiResponse, protectedFetch } from "@/lib/apiClient";
+import { useNotificationStore } from "@/stores";
 import { createApiResponse, createTestQueryClient, readRequest, resetStoresAndMocks } from "@/test";
 
 type Deferred = {
@@ -51,15 +53,28 @@ const changedSettings: PdfSettings = {
 
 const resumeNotFoundError = () => new ApiError(404, { message: RESUME_NOT_FOUND_MESSAGE, errors: {} }, new Headers());
 
+type Fetch = (...args: Parameters<typeof protectedFetch>) => Promise<unknown>;
+
+/** 設定の読み込みと保存を除く、PDF を作る要求 */
+const post = vi.fn<Fetch>();
+const settingsFetch = vi.fn<Fetch>();
+
 const sentSettings = () =>
-    vi
-        .mocked(protectedFetch)
-        .mock.calls.map(
-            ([, options]) => (JSON.parse(String(options.body)) as { pdfSettings: PdfSettings }).pdfSettings,
-        );
+    post.mock.calls.map(
+        ([, options]) => (JSON.parse(String(options.body)) as { pdfSettings: PdfSettings }).pdfSettings,
+    );
+
+const savedSettings = () =>
+    settingsFetch.mock.calls
+        .filter(([, options]) => options.method === "PUT")
+        .map(([, options]) => JSON.parse(String(options.body)) as PdfSettings);
+
+const respondToSettings = (loaded: PdfSettings, save: () => Promise<unknown> = () => Promise.resolve()) =>
+    settingsFetch.mockImplementation((_, options) =>
+        options.method === "PUT" ? save() : Promise.resolve(createApiResponse(loaded)),
+    );
 
 describe("useResumePdfPreview", () => {
-    const post = vi.mocked(protectedFetch);
     let urlCount = 0;
     const createObjectURL = vi.fn(() => {
         urlCount += 1;
@@ -79,13 +94,16 @@ describe("useResumePdfPreview", () => {
 
     const openAndWait = async (result: { current: ReturnType<typeof useResumePdfPreview> }) => {
         act(() => {
-            result.current.openPreview("resume-1");
+            void result.current.openPreview("resume-1");
         });
         await waitFor(() => expect(result.current.open).toBe(true));
     };
 
     beforeEach(() => {
-        resetStoresAndMocks([() => post.mockReset(), () => mockSaveFile.mockReset()]);
+        resetStoresAndMocks([() => post.mockReset(), () => settingsFetch.mockReset(), () => mockSaveFile.mockReset()]);
+        vi.mocked(protectedFetch).mockImplementation(((...args: Parameters<Fetch>) =>
+            args[0].endsWith("/pdf-settings") ? settingsFetch(...args) : post(...args)) as typeof protectedFetch);
+        respondToSettings(DEFAULT_RESUME_PDF_SETTINGS);
         urlCount = 0;
         createObjectURL.mockClear();
         revokeObjectURL.mockClear();
@@ -100,7 +118,7 @@ describe("useResumePdfPreview", () => {
         await openAndWait(result);
 
         expect(post).toHaveBeenCalledOnce();
-        expect(readRequest(protectedFetch)).toEqual({
+        expect(readRequest(post)).toEqual({
             url: "/api/resumes/resume-1/export",
             method: "POST",
             body: { format: "pdf", disposition: "inline", pdfSettings: DEFAULT_RESUME_PDF_SETTINGS },
@@ -231,7 +249,7 @@ describe("useResumePdfPreview", () => {
         const { result, refetchQueries } = renderPreviewHook(onResumeNotFound);
 
         act(() => {
-            result.current.openPreview("resume-1");
+            void result.current.openPreview("resume-1");
         });
 
         await waitFor(() => expect(onResumeNotFound).toHaveBeenCalledOnce());
@@ -461,7 +479,7 @@ describe("useResumePdfPreview", () => {
 
         expect(result.current.isPending).toBe(false);
         act(() => {
-            result.current.openPreview("resume-1");
+            void result.current.openPreview("resume-1");
         });
         await waitFor(() => expect(result.current.isPending).toBe(true));
 
@@ -470,6 +488,172 @@ describe("useResumePdfPreview", () => {
             await pending.promise;
         });
         await waitFor(() => expect(result.current.isPending).toBe(false));
+    });
+
+    describe("設定の読み込みと保存", () => {
+        const loadedSettings: PdfSettings = {
+            ...DEFAULT_RESUME_PDF_SETTINGS,
+            layout: "compact",
+            companyPageBreak: false,
+            fontFamily: "NotoSerifJP",
+        };
+        const notification = () => useNotificationStore.getState().message;
+
+        beforeEach(() => {
+            post.mockResolvedValue(pdfResponse("pdf"));
+        });
+
+        it("保存されている設定でプレビューを作り、その設定を保存し直さないこと", async () => {
+            respondToSettings(loadedSettings);
+            const { result } = renderPreviewHook();
+
+            await openAndWait(result);
+            await act(() => sleep(700));
+
+            expect(settingsFetch.mock.calls[0][0]).toBe("/api/resumes/resume-1/pdf-settings");
+            expect(sentSettings()).toEqual([loadedSettings]);
+            expect(result.current.settings).toEqual(loadedSettings);
+            expect(savedSettings()).toEqual([]);
+        });
+
+        it("続けて変えた設定は、500ミリ秒止まってから最後の設定だけを1回保存すること", async () => {
+            const { result } = renderPreviewHook();
+            await openAndWait(result);
+
+            act(() => result.current.updateSettings(changedSettings));
+            act(() => result.current.updateSettings(loadedSettings));
+            expect(savedSettings()).toEqual([]);
+
+            await waitFor(() => expect(savedSettings()).toEqual([loadedSettings]));
+            await act(() => sleep(700));
+            expect(savedSettings()).toHaveLength(1);
+        });
+
+        it("待っている間に元の設定に戻したときは、保存しないこと", async () => {
+            const { result } = renderPreviewHook();
+            await openAndWait(result);
+
+            act(() => result.current.updateSettings(changedSettings));
+            act(() => result.current.updateSettings(DEFAULT_RESUME_PDF_SETTINGS));
+            await act(() => sleep(700));
+
+            expect(savedSettings()).toEqual([]);
+        });
+
+        it("設定を初期値に戻すと、初期値を保存すること", async () => {
+            respondToSettings(loadedSettings);
+            const { result } = renderPreviewHook();
+            await openAndWait(result);
+
+            act(() => result.current.resetSettings());
+
+            await waitFor(() => expect(savedSettings()).toEqual([DEFAULT_RESUME_PDF_SETTINGS]));
+        });
+
+        it("待っている間に閉じたか画面を離れたときは、待たずに保存すること", async () => {
+            const { result, unmount } = renderPreviewHook();
+            await openAndWait(result);
+            act(() => result.current.updateSettings(changedSettings));
+            act(() => result.current.close());
+            await act(() => sleep(0));
+            expect(savedSettings()).toEqual([changedSettings]);
+
+            await openAndWait(result);
+            act(() => result.current.updateSettings(loadedSettings));
+            unmount();
+            await sleep(0);
+            expect(savedSettings()).toEqual([changedSettings, loadedSettings]);
+        });
+
+        it("保存が終わる前に開き直したときは、保存が終わってから設定を読み込むこと", async () => {
+            const saving = createDeferred();
+            respondToSettings(DEFAULT_RESUME_PDF_SETTINGS, () => saving.promise);
+            const { result } = renderPreviewHook();
+            await openAndWait(result);
+            act(() => result.current.updateSettings(changedSettings));
+
+            act(() => {
+                void result.current.openPreview("resume-1");
+            });
+            await act(() => sleep(0));
+            expect(settingsFetch.mock.calls.map(([, { method }]) => method)).toEqual(["GET", "PUT"]);
+
+            saving.resolve(pdfResponse(""));
+            await waitFor(() =>
+                expect(settingsFetch.mock.calls.map(([, { method }]) => method)).toEqual(["GET", "PUT", "GET"]),
+            );
+        });
+
+        it("保存に失敗したときは、プレビューを閉じずに知らせ、別の設定に変えてすぐに戻しても保存し直すこと", async () => {
+            respondToSettings(DEFAULT_RESUME_PDF_SETTINGS, () =>
+                Promise.reject(new ApiError(0, undefined, new Headers())),
+            );
+            const { result } = renderPreviewHook();
+            await openAndWait(result);
+
+            act(() => result.current.updateSettings(changedSettings));
+            await waitFor(() => expect(notification()).toBe(toastMessage.pdfSettingsSaveFailed));
+            expect(result.current.open).toBe(true);
+            expect(settingsFetch.mock.calls[1][1].skipErrorPage).toBe(true);
+
+            respondToSettings(DEFAULT_RESUME_PDF_SETTINGS);
+            act(() => result.current.updateSettings(DEFAULT_RESUME_PDF_SETTINGS));
+            act(() => result.current.updateSettings(changedSettings));
+            await waitFor(() => expect(savedSettings()).toEqual([changedSettings, changedSettings]));
+        });
+
+        it("職務経歴書が無くて保存できなかったときは、設定の保存の失敗としては知らせないこと", async () => {
+            respondToSettings(DEFAULT_RESUME_PDF_SETTINGS, () => Promise.reject(resumeNotFoundError()));
+            const { result } = renderPreviewHook();
+            await openAndWait(result);
+
+            act(() => result.current.updateSettings(changedSettings));
+            await waitFor(() => expect(savedSettings()).toHaveLength(1));
+            await act(() => sleep(0));
+
+            expect(notification()).toBeNull();
+        });
+
+        it("設定を読み込めないときは、PDF を作らずに閉じ、職務経歴書が無いときだけ呼び出し元に知らせること", async () => {
+            const onResumeNotFound = vi.fn();
+            const { result } = renderPreviewHook(onResumeNotFound);
+
+            settingsFetch.mockRejectedValueOnce(new ApiError(500, undefined, new Headers()));
+            await act(() => result.current.openPreview("resume-1"));
+            expect(onResumeNotFound).not.toHaveBeenCalled();
+
+            settingsFetch.mockRejectedValueOnce(resumeNotFoundError());
+            await act(() => result.current.openPreview("resume-1"));
+            expect(onResumeNotFound).toHaveBeenCalledExactlyOnceWith({ message: RESUME_NOT_FOUND_MESSAGE, errors: {} });
+
+            expect(post).not.toHaveBeenCalled();
+            expect(result.current.open).toBe(false);
+            expect(result.current.isPending).toBe(false);
+        });
+
+        it.each(["成功", "失敗"])(
+            "設定の読み込み中に閉じたときは、読み込みが%sしてもプレビューを開かないこと",
+            async (outcome) => {
+                const loading = createDeferred();
+                settingsFetch.mockReturnValueOnce(loading.promise);
+                const onResumeNotFound = vi.fn();
+                const { result } = renderPreviewHook(onResumeNotFound);
+                act(() => {
+                    void result.current.openPreview("resume-1");
+                });
+                await waitFor(() => expect(settingsFetch).toHaveBeenCalledOnce());
+
+                act(() => result.current.close());
+                expect(settingsFetch.mock.calls[0][1].signal?.aborted).toBe(true);
+                if (outcome === "成功") loading.resolve(createApiResponse(loadedSettings) as never);
+                else loading.reject(resumeNotFoundError());
+                await act(() => sleep(0));
+
+                expect(post).not.toHaveBeenCalled();
+                expect(onResumeNotFound).not.toHaveBeenCalled();
+                expect(result.current.open).toBe(false);
+            },
+        );
     });
 
     describe("PDF を保存させるとき", () => {
@@ -483,7 +667,7 @@ describe("useResumePdfPreview", () => {
                 await result.current.exportPdf();
             });
 
-            expect(readRequest(protectedFetch, 1)).toEqual({
+            expect(readRequest(post, 1)).toEqual({
                 url: "/api/resumes/resume-1/export",
                 method: "POST",
                 body: { format: "pdf", disposition: "attachment", pdfSettings: DEFAULT_RESUME_PDF_SETTINGS },

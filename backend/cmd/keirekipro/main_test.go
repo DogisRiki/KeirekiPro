@@ -434,7 +434,7 @@ func TestMigrate_ExitsWithCode1OnMigrateError(t *testing.T) {
 		if code := h.runOnce(t, "migrate"); code != 0 {
 			t.Errorf("終了コード = %d, want 0", code)
 		}
-		assertMigrationLog(t, h, 11, 0)
+		assertMigrationLog(t, h, 12, 0)
 	})
 }
 
@@ -462,7 +462,7 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	if code := h.runOnce(t, "migrate"); code != 0 {
 		t.Fatalf("終了コード = %d, want 0: %s", code, h.logs.String())
 	}
-	assertMigrationLog(t, h, 0, 11)
+	assertMigrationLog(t, h, 0, 12)
 	if h.listen.Load() {
 		t.Error("migrate の動きが、受け口を開きました")
 	}
@@ -475,7 +475,7 @@ func TestMigrate_PreparesDatabaseForApp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("履歴を読めません: %v", err)
 	}
-	if want := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}; !slices.Equal(versions, want) {
+	if want := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"}; !slices.Equal(versions, want) {
 		t.Errorf("履歴の版 = %v, want %v", versions, want)
 	}
 

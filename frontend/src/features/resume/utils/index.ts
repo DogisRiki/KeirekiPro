@@ -2,11 +2,14 @@ import dayjs from "dayjs";
 import type { ReactElement } from "react";
 import { createElement } from "react";
 
-import type { Project, SectionName } from "@/features/resume";
+import type { ListSectionName, Project, SectionName } from "@/features/resume";
 import { sections, TEMP_ID_PREFIX } from "@/features/resume";
 import { formatDate } from "@/utils";
 
 export * from "@/features/resume/utils/pdfPreview";
+
+export const isListSection = (section: SectionName): section is ListSectionName =>
+    section !== "basicInfo" && section !== "summary";
 
 export const createCurrentSection = (activeSection: SectionName): ReactElement => {
     const currentSection = sections.find((section) => section.key === activeSection)!;
@@ -14,7 +17,7 @@ export const createCurrentSection = (activeSection: SectionName): ReactElement =
 };
 
 export const getEntryText = (activeSection: SectionName, entry: any) => {
-    if (activeSection === "basicInfo") {
+    if (!isListSection(activeSection)) {
         return null;
     }
     switch (activeSection) {

@@ -157,6 +157,11 @@ func TestValidate_Resume(t *testing.T) {
 	runValidateCases(t, validateCreateResume, cases)
 }
 
+func TestValidate_Summary(t *testing.T) {
+	runValidateCases(t, validateUpdateSummary, stringFieldCases("summary", 400, MessageSummaryRequired, MessageSummaryTooLong,
+		func(s *string) updateSummaryRequest { return updateSummaryRequest{Summary: s} }))
+}
+
 func TestValidate_Basic(t *testing.T) {
 	base := updateResumeBasicRequest{
 		ResumeName: ptr("経歴書"),

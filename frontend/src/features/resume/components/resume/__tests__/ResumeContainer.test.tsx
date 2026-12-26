@@ -16,7 +16,7 @@ import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
 import { lightTheme } from "@/config/theme";
-import type { Resume, SectionName } from "@/features/resume";
+import type { ListSectionName, Resume, SectionName } from "@/features/resume";
 import {
     AUTO_SAVE_INTERVAL_MS,
     BASIC_INFO_ENTRY_ID,
@@ -45,7 +45,7 @@ const fullResume = (): Resume =>
     });
 
 const sectionCases: {
-    section: Exclude<SectionName, "basicInfo">;
+    section: ListSectionName;
     key: ResumeArrayKeys;
     label: string;
     id: string;

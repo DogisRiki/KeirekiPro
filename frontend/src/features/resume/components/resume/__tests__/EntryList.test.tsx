@@ -10,7 +10,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 import { screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 
-import type { Resume, SectionName } from "@/features/resume";
+import type { ListSectionName, Resume, SectionName } from "@/features/resume";
 import { EntryList, useResumeStore } from "@/features/resume";
 import { DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { createApiResponse, readRequest, renderWithProviders, resetStoresAndMocks } from "@/test";
@@ -31,7 +31,7 @@ const fullResume = (): Resume =>
     });
 
 const sectionCases: {
-    section: Exclude<SectionName, "basicInfo">;
+    section: ListSectionName;
     key: ResumeArrayKeys;
     title: string;
     existingId: string;

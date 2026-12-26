@@ -38,7 +38,7 @@ import { ErrorBanner } from "@/components/errors";
 import { ProtectedLayout } from "@/components/layouts";
 import { lightTheme } from "@/config/theme";
 import type { Resume } from "@/features/resume";
-import { ResumeContainer, useGetResumeList, useResumeStore } from "@/features/resume";
+import { DEFAULT_RESUME_PDF_SETTINGS, ResumeContainer, useGetResumeList, useResumeStore } from "@/features/resume";
 import type { ApiRequestInit, ApiResponse } from "@/lib/apiClient";
 import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { saveFile } from "@/lib/saveFile";
@@ -54,13 +54,12 @@ const pdfResponse = (): ApiResponse<Blob> => ({
     headers: new Headers({ "Content-Disposition": 'attachment; filename="resume.pdf"' }),
 });
 
-/**
- * 既定の答え: 職務経歴書と一覧と技術スタックを返し、基本情報の更新は送った値で職務経歴書を返す。
- * 書き出しは、PDF(POST)と Markdown(GET)のファイルを返す
- */
 const defaultFetch = (url: string, options: ApiRequestInit) => {
     if (url === "/api/resumes/resume-1/export") {
         return Promise.resolve(options.method === "POST" ? pdfResponse() : createApiResponse(new Blob(["exported"])));
+    }
+    if (url === "/api/resumes/resume-1/pdf-settings") {
+        return Promise.resolve(createApiResponse(options.method === "GET" ? DEFAULT_RESUME_PDF_SETTINGS : undefined));
     }
     if (options.method === "GET") {
         if (url === "/api/resumes/resume-1") {
@@ -80,7 +79,7 @@ const defaultFetch = (url: string, options: ApiRequestInit) => {
     if (options.method === "DELETE") {
         return Promise.resolve(createApiResponse(undefined, 204));
     }
-    if (options.method === "PUT" && url === "/api/resumes/resume-1/basic") {
+    if (options.method === "PUT" && /^\/api\/resumes\/resume-1\/(basic|summary)$/.test(url)) {
         const payload = JSON.parse(options.body as string) as Partial<Resume>;
         return Promise.resolve(createApiResponse(cloneResume(payload)));
     }
@@ -246,6 +245,33 @@ describe("resume editor", () => {
         );
     });
 
+    it("エクスポートに必要な項目から職務要約を開き、入力した内容を職務要約APIへ反映すること", async () => {
+        vi.mocked(protectedFetch).mockImplementation((url: string, options: ApiRequestInit) =>
+            url === "/api/resumes/resume-1" && options.method === "GET"
+                ? Promise.resolve(createApiResponse(cloneResume({ summary: "" })))
+                : defaultFetch(url, options),
+        );
+        const { user } = renderEditor();
+
+        await user.click(await screen.findByRole("button", { name: "職務要約を入力" }));
+
+        expect(screen.getByRole("tab", { name: "職務要約" })).toHaveAttribute("aria-selected", "true");
+        expect(screen.getByRole("heading", { name: "職務要約" })).toBeInTheDocument();
+        const input = screen.getByRole("textbox", { name: /職務要約/ });
+        expect(input).toHaveFocus();
+        await user.type(input, "設計を担当");
+
+        await waitFor(() =>
+            expect(readRequests(protectedFetch, "PUT")).toContainEqual({
+                url: "/api/resumes/resume-1/summary",
+                method: "PUT",
+                body: { summary: "設計を担当" },
+                accept: DEFAULT_ACCEPT,
+            }),
+        );
+        expect(screen.queryByRole("button", { name: "職務要約を入力" })).not.toBeInTheDocument();
+    });
+
     it("export menuはPDFプレビューを開き、Markdownは直接ダウンロードすること", async () => {
         const { user } = renderEditor();
 
@@ -326,6 +352,7 @@ describe("resume editor", () => {
 
         expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
 
+        await waitFor(() => expect(resolvePreviewRequest).toBeDefined());
         act(() => {
             resolvePreviewRequest(createApiResponse(new Blob(["pdf"], { type: "application/pdf" })));
         });
@@ -391,6 +418,7 @@ describe("resume editor", () => {
 
         expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
 
+        await waitFor(() => expect(rejectPreviewRequest).toBeDefined());
         act(() => {
             rejectPreviewRequest(
                 new ApiError(404, { message: "対象の職務経歴書データが存在しません。", errors: {} }, new Headers()),

@@ -1,5 +1,5 @@
 import type { Resume } from "@/features/resume";
-import { BASIC_INFO_ENTRY_ID, useResumeStore } from "@/features/resume";
+import { BASIC_INFO_ENTRY_ID, SUMMARY_ENTRY_ID, useResumeStore } from "@/features/resume";
 import { useUserAuthStore } from "@/stores";
 import type { User } from "@/types";
 
@@ -10,6 +10,7 @@ describe("useResumeStore", () => {
         date: "2024-01-01",
         lastName: "山田",
         firstName: "太郎",
+        summary: "要約",
         createdAt: "2024-01-01T00:00:00.000Z",
         updatedAt: "2024-01-01T00:00:00.000Z",
         careers: [
@@ -294,6 +295,26 @@ describe("useResumeStore", () => {
             expect(state.saveFailures).toEqual({ "career-kept": "rejected" });
         });
 
+        it("職務要約が未保存のときだけ、入力と記録を残すこと", () => {
+            const store = () => useResumeStore.getState();
+            const server = { ...mockResume, resumeName: "サーバーの名前", summary: "サーバーの要約" };
+            store().initializeResume(mockResume);
+            store().updateSummary("入力中の要約");
+            store().setSaveFailure(SUMMARY_ENTRY_ID, "connection");
+
+            store().syncResumeFromServer(server);
+
+            expect(store().resume).toMatchObject({ resumeName: "サーバーの名前", summary: "入力中の要約" });
+            expect([...store().dirtyEntryIds]).toEqual([SUMMARY_ENTRY_ID]);
+            expect(store().saveFailures).toEqual({ [SUMMARY_ENTRY_ID]: "connection" });
+
+            store().removeDirtyEntryId(SUMMARY_ENTRY_ID);
+            store().syncResumeFromServer(server);
+
+            expect(store().resume?.summary).toBe("サーバーの要約");
+            expect(store().saveFailures).toEqual({});
+        });
+
         it("基本情報が未保存でないときは、基本情報をサーバーの値にすること", () => {
             useResumeStore.getState().initializeResume(mockResume);
 
@@ -372,6 +393,37 @@ describe("useResumeStore", () => {
             const { resume, isDirty } = useResumeStore.getState();
             expect(resume).toBeNull();
             expect(isDirty).toBe(true);
+        });
+    });
+
+    describe("updateSummary", () => {
+        it("職務要約だけを変えて未保存にし、職務要約の失敗の記録だけを消すこと", () => {
+            const store = () => useResumeStore.getState();
+            store().initializeResume(mockResume);
+            store().setSaveFailure(SUMMARY_ENTRY_ID, "rejected");
+            store().setSaveFailure(BASIC_INFO_ENTRY_ID, "rejected");
+
+            store().updateSummary("変更後");
+
+            expect(store().resume).toEqual({ ...mockResume, summary: "変更後" });
+            expect([...store().dirtyEntryIds]).toEqual([SUMMARY_ENTRY_ID]);
+            expect(store().isDirty).toBe(true);
+            expect(store().saveFailures).toEqual({ [BASIC_INFO_ENTRY_ID]: "rejected" });
+        });
+
+        it("職務経歴書を読み込んでいないときは、職務経歴書を作らないこと", () => {
+            useResumeStore.getState().updateSummary("変更後");
+
+            expect(useResumeStore.getState().resume).toBeNull();
+        });
+
+        it("職務要約のセクションでは、選択中のエントリーを持たないこと", () => {
+            useResumeStore.getState().setActiveSection("summary");
+            useResumeStore.getState().setActiveEntryId("career-1");
+
+            const { activeEntryId, activeEntryIdsBySection } = useResumeStore.getState();
+            expect(activeEntryId).toBeNull();
+            expect(Object.values(activeEntryIdsBySection)).toEqual([null, null, null, null, null, null]);
         });
     });
 

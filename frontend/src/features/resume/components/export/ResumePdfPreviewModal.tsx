@@ -5,11 +5,13 @@ import {
     Autocomplete,
     Box,
     Button,
+    Checkbox,
     Dialog,
     DialogActions,
     DialogContent,
     DialogTitle,
     FormControl,
+    FormControlLabel,
     IconButton,
     InputAdornment,
     InputLabel,
@@ -23,7 +25,7 @@ import { useMemo, useState } from "react";
 
 import { ColorPicker } from "@/components/ui";
 import { hexToRgb, PDF_FONT_SIZE_OPTIONS, rgbToHex } from "@/features/resume";
-import type { PdfSettings, PdfSettingsFontFamily } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { PdfSettings, PdfSettingsFontFamily, PdfSettingsLayout } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 interface ResumePdfPreviewModalProps {
     open: boolean;
@@ -35,6 +37,12 @@ interface ResumePdfPreviewModalProps {
     onExport: () => void;
     onClose: () => void;
 }
+
+const layoutLabels: Record<PdfSettingsLayout, string> = {
+    standard: "標準（表形式）",
+    simple: "シンプル（見出し形式）",
+    compact: "コンパクト（省スペース）",
+};
 
 const fontFamilyLabels: Record<PdfSettingsFontFamily, string> = {
     NotoSansJP: "ゴシック系（Noto Sans JP）",
@@ -201,6 +209,34 @@ export const ResumePdfPreviewModal = ({
                         pr: { md: 0.75 },
                     }}
                 >
+                    <Typography variant="body2" sx={{ color: "text.secondary", mb: 0.5 }}>
+                        設定は職務経歴書ごとに自動で保存されます。
+                    </Typography>
+                    <FormControl size="small" sx={fieldSx}>
+                        <InputLabel id="pdf-layout-label">レイアウト</InputLabel>
+                        <Select
+                            labelId="pdf-layout-label"
+                            label="レイアウト"
+                            value={settings.layout}
+                            onChange={(event) => updateSettings({ layout: event.target.value as PdfSettingsLayout })}
+                        >
+                            {(Object.keys(layoutLabels) as PdfSettingsLayout[]).map((layout) => (
+                                <MenuItem key={layout} value={layout}>
+                                    {layoutLabels[layout]}
+                                </MenuItem>
+                            ))}
+                        </Select>
+                    </FormControl>
+                    <FormControlLabel
+                        control={
+                            <Checkbox
+                                size="small"
+                                checked={settings.companyPageBreak}
+                                onChange={(event) => updateSettings({ companyPageBreak: event.target.checked })}
+                            />
+                        }
+                        label="会社ごとに改ページする"
+                    />
                     <FormControl size="small" sx={fieldSx}>
                         <InputLabel id="pdf-font-family-label">フォント</InputLabel>
                         <Select

@@ -13,6 +13,7 @@ SELECT
     first_name,
     created_at,
     updated_at,
+    summary,
     (SELECT COUNT(*) FROM careers WHERE careers.resume_id = resumes.id) AS career_count,
     (SELECT COUNT(*) FROM projects WHERE projects.resume_id = resumes.id) AS project_count,
     (SELECT COUNT(*) FROM self_promotions WHERE self_promotions.resume_id = resumes.id) AS self_promotion_count
@@ -32,7 +33,9 @@ SELECT
     last_name,
     first_name,
     created_at,
-    updated_at
+    updated_at,
+    summary,
+    pdf_settings
 FROM
     resumes
 WHERE
@@ -49,7 +52,9 @@ SELECT
     last_name,
     first_name,
     created_at,
-    updated_at
+    updated_at,
+    summary,
+    pdf_settings
 FROM
     resumes
 WHERE
@@ -86,10 +91,12 @@ INSERT INTO resumes (
     last_name,
     first_name,
     created_at,
-    updated_at
+    updated_at,
+    summary,
+    pdf_settings
 )
 VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 );
 
 -- name: UpdateResumeBasic :exec
@@ -103,6 +110,33 @@ SET
     updated_at = $6
 WHERE
     id = $1;
+
+-- name: UpdateResumeSummary :exec
+UPDATE
+    resumes
+SET
+    summary = $2
+WHERE
+    id = $1;
+
+-- name: GetResumePdfSettings :one
+SELECT
+    pdf_settings
+FROM
+    resumes
+WHERE
+    id = $1
+    AND user_id = $2;
+
+-- PDF の設定は職務経歴書の内容ではないので、更新の日時を変えない。
+-- name: UpdateResumePdfSettings :execrows
+UPDATE
+    resumes
+SET
+    pdf_settings = $3
+WHERE
+    id = $1
+    AND user_id = $2;
 
 -- name: UpdateResumeUpdatedAt :exec
 UPDATE

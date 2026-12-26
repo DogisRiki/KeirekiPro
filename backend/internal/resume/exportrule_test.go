@@ -12,6 +12,7 @@ const (
 	wantRuleFullName       = "氏名（姓・名）を入力してください。"
 	wantRuleLastName       = "姓を入力してください。"
 	wantRuleFirstName      = "名を入力してください。"
+	wantRuleSummary        = "職務要約を入力してください。"
 	wantRuleCareers        = "職歴を1件以上登録してください。"
 	wantRuleProjects       = "プロジェクトを1件以上登録してください。"
 	wantRuleSelfPromotions = "自己PRを1件以上登録してください。"
@@ -20,12 +21,13 @@ const (
 )
 
 func exportReadyResume() *Resume {
-	last, first := "山田", "太郎"
+	last, first, summary := "山田", "太郎", "要約"
 	return &Resume{
 		Name:           "職務経歴書",
 		Date:           Date{Year: 2026, Month: 11, Day: 23},
 		LastName:       &last,
 		FirstName:      &first,
+		Summary:        &summary,
 		Careers:        []Career{{}},
 		Projects:       []Project{{}},
 		SelfPromotions: []SelfPromotion{{}},
@@ -36,7 +38,7 @@ func ruleError(lead string, missing ...string) string {
 	return lead + "\n- " + strings.Join(missing, "\n- ")
 }
 
-// TestExportRule_EachMissing は、8つの足りないもののそれぞれと、すべてが足りないときに、
+// TestExportRule_EachMissing は、9つの足りないもののそれぞれと、すべてが足りないときに、
 // 表の文言が表の順に並ぶことを確かめる。
 func TestExportRule_EachMissing(t *testing.T) {
 	blank := " \t　"
@@ -56,6 +58,8 @@ func TestExportRule_EachMissing(t *testing.T) {
 		{name: "姓が空白だけ", change: func(r *Resume) { r.LastName = &blank }, want: []string{wantRuleLastName}},
 		{name: "名が無い", change: func(r *Resume) { r.FirstName = nil }, want: []string{wantRuleFirstName}},
 		{name: "名が空白だけ", change: func(r *Resume) { r.FirstName = &blank }, want: []string{wantRuleFirstName}},
+		{name: "職務要約が無い", change: func(r *Resume) { r.Summary = nil }, want: []string{wantRuleSummary}},
+		{name: "職務要約が空白だけ", change: func(r *Resume) { r.Summary = &blank }, want: []string{wantRuleSummary}},
 		{name: "職歴が無い", change: func(r *Resume) { r.Careers = nil }, want: []string{wantRuleCareers}},
 		{name: "プロジェクトが無い", change: func(r *Resume) { r.Projects = []Project{} }, want: []string{wantRuleProjects}},
 		{name: "自己PRが無い", change: func(r *Resume) { r.SelfPromotions = nil }, want: []string{wantRuleSelfPromotions}},
@@ -70,12 +74,12 @@ func TestExportRule_EachMissing(t *testing.T) {
 				*r = Resume{}
 			},
 			target: func(r *exportRuleTarget) { r.fullName = nil },
-			want:   []string{wantRuleName, wantRuleDate, wantRuleFullName, wantRuleCareers, wantRuleProjects, wantRuleSelfPromotions},
+			want:   []string{wantRuleName, wantRuleDate, wantRuleFullName, wantRuleSummary, wantRuleCareers, wantRuleProjects, wantRuleSelfPromotions},
 		},
 		{
 			name:   "氏名を持ってすべてが足りない",
 			change: func(r *Resume) { *r = Resume{} },
-			want:   []string{wantRuleName, wantRuleDate, wantRuleLastName, wantRuleFirstName, wantRuleCareers, wantRuleProjects, wantRuleSelfPromotions},
+			want:   []string{wantRuleName, wantRuleDate, wantRuleLastName, wantRuleFirstName, wantRuleSummary, wantRuleCareers, wantRuleProjects, wantRuleSelfPromotions},
 		},
 	}
 	for _, c := range cases {

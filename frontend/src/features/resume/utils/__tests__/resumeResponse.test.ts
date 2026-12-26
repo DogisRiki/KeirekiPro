@@ -15,6 +15,7 @@ describe("toResume", () => {
             ...baseResponse,
             lastName: "Yamada",
             firstName: "Taro",
+            summary: "要約",
             careers: [{ id: "career-1", companyName: "Acme", startDate: "2020-04", endDate: null, active: true }],
             projects: [],
             certifications: [{ id: "certification-1", name: "基本情報技術者", date: "2021-04" }],
@@ -37,6 +38,7 @@ describe("toResume", () => {
             date: "2024-01-01",
             lastName: "Yamada",
             firstName: "Taro",
+            summary: "要約",
             createdAt: "2024-01-01T00:00:00.000Z",
             updatedAt: "2024-01-02T00:00:00.000Z",
             careers: response.careers,
@@ -48,11 +50,12 @@ describe("toResume", () => {
         });
     });
 
-    it("書かれていない一覧を空の一覧にし、書かれていない姓名を null にすること", () => {
+    it("書かれていない一覧を空の一覧にし、書かれていない姓名を null に、職務要約を空文字にすること", () => {
         expect(toResume(baseResponse)).toEqual({
             ...baseResponse,
             lastName: null,
             firstName: null,
+            summary: "",
             careers: [],
             projects: [],
             certifications: [],

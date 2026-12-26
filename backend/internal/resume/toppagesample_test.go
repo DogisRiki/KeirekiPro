@@ -27,6 +27,7 @@ func topPageSample() Resume {
 	pe := func(y, m int) *YearMonth { v := ym(y, m); return &v }
 	return Resume{
 		Name: "職務経歴書", Date: Date{Year: 2026, Month: time.December, Day: 1}, LastName: ptr("山田"), FirstName: ptr("太郎"),
+		Summary: ptr("Webアプリケーションの開発に約9年間従事しています。宿泊予約サイトのフロントエンド開発から始め、現在は法人向け受発注システムのバックエンドのリードエンジニアを担当しています。\n要件定義から運用まで一貫して経験し、業務の課題を整理したうえで設計に進めることを強みとしています。"),
 		Careers: []Career{
 			{CompanyName: "株式会社サンプルテック", Period: Period{StartDate: ym(2021, 4), Active: true}},
 			{CompanyName: "サンプルシステム株式会社", Period: Period{StartDate: ym(2017, 4), EndDate: pe(2021, 3)}},

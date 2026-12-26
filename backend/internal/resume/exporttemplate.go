@@ -19,10 +19,11 @@ var markdownTemplateText string
 var exportTextEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;")
 
 var exportTemplateFuncs = template.FuncMap{
-	"esc":      exportTextEscaper.Replace,
-	"join":     func(v []string) string { return exportTextEscaper.Replace(strings.Join(v, ", ")) },
-	"notBlank": func(s *string) bool { return s != nil && notBlank(*s) },
-	"deref":    func(s *string) string { return *s },
+	"esc":          exportTextEscaper.Replace,
+	"join":         func(v []string) string { return exportTextEscaper.Replace(strings.Join(v, ", ")) },
+	"notBlank":     func(s *string) bool { return s != nil && notBlank(*s) },
+	"deref":        func(s *string) string { return *s },
+	"notBlankText": notBlank,
 }
 
 // markdownTemplate は、起動のときに1度だけ読み込んだ Markdown のひな形である。読み込みに失敗すれば起動で止まる。

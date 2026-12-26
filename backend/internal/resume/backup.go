@@ -38,6 +38,8 @@ type bkResume struct {
 	Date           string            `json:"date"`
 	LastName       *string           `json:"lastName,omitempty"`
 	FirstName      *string           `json:"firstName,omitempty"`
+	Summary        *string           `json:"summary,omitempty"`
+	PDFSettings    *PDFSettings      `json:"pdfSettings,omitempty"`
 	Careers        []bkCareer        `json:"careers,omitempty"`
 	Projects       []bkProject       `json:"projects,omitempty"`
 	Certifications []bkCertification `json:"certifications,omitempty"`
@@ -226,10 +228,12 @@ func backupYearsInRange(r Resume) bool {
 // 年は 1 から 9999 にあるものとする。
 func newBkResume(r Resume) bkResume {
 	b := bkResume{
-		ResumeName: r.Name,
-		Date:       fmt.Sprintf("%04d-%02d-%02d", r.Date.Year, int(r.Date.Month), r.Date.Day),
-		LastName:   r.LastName,
-		FirstName:  r.FirstName,
+		ResumeName:  r.Name,
+		Date:        fmt.Sprintf("%04d-%02d-%02d", r.Date.Year, int(r.Date.Month), r.Date.Day),
+		LastName:    r.LastName,
+		FirstName:   r.FirstName,
+		Summary:     r.Summary,
+		PDFSettings: r.PDFSettings,
 	}
 	for _, c := range r.Careers {
 		b.Careers = append(b.Careers, bkCareer{

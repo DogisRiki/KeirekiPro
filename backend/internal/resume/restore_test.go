@@ -126,6 +126,27 @@ func TestBuildRestored_Rules(t *testing.T) {
 		}
 	})
 
+	t.Run("職務要約と PDF の設定", func(t *testing.T) {
+		settings := settingsInput(t, "20.4", "9", "13", "14.5")
+		settings.Layout, settings.CompanyPageBreak = ptr("compact"), ptr(false)
+		r := validRestore()
+		r.Summary, r.PDFSettings = ptr("要約"), &settings
+		got, ok := buildRestored(r, restoreUser)
+		want := PDFSettings{
+			Layout: "compact", FontFamily: "NotoSansJP",
+			FontSizes:        PDFFontSizes{Title: 20.5, Date: 9, FullName: 13, SectionHeading: 14.5},
+			TableHeaderColor: PDFColor{Hex: "d9d9d9"},
+		}
+		if !ok || got.Summary == nil || *got.Summary != "要約" || got.PDFSettings == nil || *got.PDFSettings != want {
+			t.Errorf("ok = %v、職務要約 = %v、PDF の設定 = %+v。want 要約、%+v", ok, got.Summary, got.PDFSettings, want)
+		}
+
+		r.Summary = ptr(" 　")
+		if got, ok := buildRestored(r, restoreUser); !ok || got.Summary != nil {
+			t.Errorf("空白だけの職務要約: ok = %v、職務要約 = %v。want 職務要約の無い経歴書", ok, got.Summary)
+		}
+	})
+
 	emoji := strings.Repeat("\U0001F600", 25)
 	cases := []struct {
 		name   string
@@ -147,6 +168,9 @@ func TestBuildRestored_Rules(t *testing.T) {
 		{"情報の区切りの制御の字だけの名前", func(r *rsResume) { r.Name = ptr("\u001c") }, true},
 		{". で始まる名前", func(r *rsResume) { r.Name = ptr(".経歴書") }, false},
 		{". で終わる名前", func(r *rsResume) { r.Name = ptr("経歴書.") }, false},
+		{"400文字の職務要約", func(r *rsResume) { r.Summary = ptr(strings.Repeat("あ", 400)) }, true},
+		{"400文字を超える職務要約", func(r *rsResume) { r.Summary = ptr(strings.Repeat("あ", 401)) }, false},
+		{"欄の足りない PDF の設定", func(r *rsResume) { r.PDFSettings = &exportPDFSettingsInput{} }, false},
 		{"日付の無い経歴書", func(r *rsResume) { r.Date = jsonDate{} }, false},
 		{"姓だけの経歴書", func(r *rsResume) { r.FirstName = nil }, false},
 		{"名だけの経歴書", func(r *rsResume) { r.LastName = nil }, false},

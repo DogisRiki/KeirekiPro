@@ -10,6 +10,7 @@ const (
 	certificationNameMaxLength  = 50
 	projectNameMaxLength        = 50
 	teamCompMaxLength           = 100
+	summaryMaxLength            = 400
 	portfolioNameMaxLength      = 50
 	snsPlatformNameMaxLength    = 50
 	selfPromotionTitleMaxLength = 50
@@ -63,6 +64,12 @@ func validateUpdateResumeBasic(r updateResumeBasicRequest) *auth.Error {
 	f.Check("date", !r.Date.Present || yearInRange(r.Date.Value.Year), MessageDateInvalid)
 	checkRequiredText(f, "lastName", r.LastName, personNameMaxLength, MessageLastNameRequired, MessageLastNameTooLong)
 	checkRequiredText(f, "firstName", r.FirstName, personNameMaxLength, MessageFirstNameRequired, MessageFirstNameTooLong)
+	return f.Result()
+}
+
+func validateUpdateSummary(r updateSummaryRequest) *auth.Error {
+	f := auth.FieldErrors{}
+	checkRequiredText(f, "summary", r.Summary, summaryMaxLength, MessageSummaryRequired, MessageSummaryTooLong)
 	return f.Result()
 }
 

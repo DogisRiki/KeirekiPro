@@ -17,7 +17,8 @@ func TestRenderMarkdown_Escapes(t *testing.T) {
 	v := func(s string) string { return raw + s }
 	tech := []string{v("1"), v("2")}
 	m := exportModel{
-		Title: v("title"), AsOfDateLabel: v("date"), FullName: v("name"),
+		Title: v("title"), AsOfDateLabel: v("date"), FullName: v("name"), Summary: v("summary"),
+		Skills:  []exportSkillGroup{{Label: "言語", Skills: []exportSkill{{Name: v("skill")}}}},
 		Careers: []exportCareer{{PeriodLabel: v("period"), CompanyName: v("company")}},
 		CompanySections: []exportCompanySection{{
 			CompanyLabel: v("label"),
@@ -45,9 +46,9 @@ func TestRenderMarkdown_Escapes(t *testing.T) {
 	if strings.ContainsAny(out, `<>"'`) {
 		t.Errorf("書き換えていない字が残った:\n%s", out)
 	}
-	// 値の数は、ひな形に出す文字列の欄が22、技術スタックの名前が4つの小分類で8である。
-	if got := strings.Count(out, escaped); got != 30 {
-		t.Errorf("書き換えた値の数が %d。期待は 30:\n%s", got, out)
+	// 値の数は、ひな形に出す文字列の欄が24、技術スタックの名前が4つの小分類で8である。
+	if got := strings.Count(out, escaped); got != 32 {
+		t.Errorf("書き換えた値の数が %d。期待は 32:\n%s", got, out)
 	}
 	for _, want := range []string{
 		"**氏名：" + escaped + "name**",
@@ -70,7 +71,7 @@ func TestRenderMarkdown_Layout(t *testing.T) {
 			t.Fatal(err)
 		}
 		m := exportModel{
-			Title: "職務経歴書", AsOfDateLabel: "2026年2月6日現在", FullName: "田中 次郎",
+			Title: "職務経歴書", AsOfDateLabel: "2026年2月6日現在", FullName: "田中 次郎", Summary: "社内のシステムの画面を作っています。",
 			Careers: []exportCareer{{PeriodLabel: "2020年4月 〜 現在", CompanyName: "株式会社すくない"}},
 			CompanySections: []exportCompanySection{{
 				CompanyLabel: "株式会社すくない", CompanyPeriodLabel: "2020年4月 〜 現在",
@@ -111,7 +112,7 @@ func TestRenderMarkdown_Layout(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Markdown を作れなかった: %v", err)
 		}
-		const want = "\n# \n\n****\n\n**氏名：**\n\n---\n\n## 職歴\n\n| 期間 | 会社名 |\n|------|--------|\n\n\n---\n\n## 職務内容\n\n\n### C1\n\n\n\n#### P1\n\n\n**プロジェクト概要：**\n\n\n\n**チーム構成：**\n\n\n\n**役割：**\n\n\n\n\n**主な成果：**\n\na1\na2\n\n\n\n\n**作業工程：**\n\n| 要件定義 | 基本設計 | 詳細設計 | 実装・単体テスト | 結合テスト | 総合テスト | 運用・保守 |\n|:--------:|:--------:|:--------:|:----------------:|:----------:|:----------:|:----------:|\n|  |  |  |  |  |  |  |\n\n\n\n#### P2\n\n\n**プロジェクト概要：**\n\n\n\n**チーム構成：**\n\n\n\n**役割：**\n\n\n\n\n**主な成果：**\n\na1\na2\n\n\n\n\n**作業工程：**\n\n| 要件定義 | 基本設計 | 詳細設計 | 実装・単体テスト | 結合テスト | 総合テスト | 運用・保守 |\n|:--------:|:--------:|:--------:|:----------------:|:----------:|:----------:|:----------:|\n|  |  |  |  |  |  |  |\n\n\n\n\n### C2\n\n\n\n#### P3\n\n\n**プロジェクト概要：**\n\n\n\n**チーム構成：**\n\n\n\n**役割：**\n\n\n\n\n**主な成果：**\n\na1\na2\n\n\n\n\n**作業工程：**\n\n| 要件定義 | 基本設計 | 詳細設計 | 実装・単体テスト | 結合テスト | 総合テスト | 運用・保守 |\n|:--------:|:--------:|:--------:|:----------------:|:----------:|:----------:|:----------:|\n|  |  |  |  |  |  |  |\n\n\n\n\n\n\n---\n\n\n\n\n## 個人開発・成果物\n\n\n**A**\no\nURL: u\n技術スタック：Go\n\n\n\n**B**\np\nURL: v\n\n\n\n**C**\nq\nURL: w\n\n\n\n\n\n---\n\n\n\n\n\n## 自己PR\n\n\n**T1**\nx\n\n\n**T2**\ny\n\n\n\n\n"
+		const want = "\n# \n\n****\n\n**氏名：**\n\n---\n\n\n\n\n\n## 職歴\n\n| 期間 | 会社名 |\n|------|--------|\n\n\n---\n\n## 職務内容\n\n\n### C1\n\n\n\n#### P1\n\n\n**プロジェクト概要：**\n\n\n\n**チーム構成：**\n\n\n\n**役割：**\n\n\n\n\n**主な成果：**\n\na1\na2\n\n\n\n\n**作業工程：**\n\n| 要件定義 | 基本設計 | 詳細設計 | 実装・単体テスト | 結合テスト | 総合テスト | 運用・保守 |\n|:--------:|:--------:|:--------:|:----------------:|:----------:|:----------:|:----------:|\n|  |  |  |  |  |  |  |\n\n\n\n#### P2\n\n\n**プロジェクト概要：**\n\n\n\n**チーム構成：**\n\n\n\n**役割：**\n\n\n\n\n**主な成果：**\n\na1\na2\n\n\n\n\n**作業工程：**\n\n| 要件定義 | 基本設計 | 詳細設計 | 実装・単体テスト | 結合テスト | 総合テスト | 運用・保守 |\n|:--------:|:--------:|:--------:|:----------------:|:----------:|:----------:|:----------:|\n|  |  |  |  |  |  |  |\n\n\n\n\n### C2\n\n\n\n#### P3\n\n\n**プロジェクト概要：**\n\n\n\n**チーム構成：**\n\n\n\n**役割：**\n\n\n\n\n**主な成果：**\n\na1\na2\n\n\n\n\n**作業工程：**\n\n| 要件定義 | 基本設計 | 詳細設計 | 実装・単体テスト | 結合テスト | 総合テスト | 運用・保守 |\n|:--------:|:--------:|:--------:|:----------------:|:----------:|:----------:|:----------:|\n|  |  |  |  |  |  |  |\n\n\n\n\n\n\n---\n\n\n\n\n## 個人開発・成果物\n\n\n**A**\no\nURL: u\n技術スタック：Go\n\n\n\n**B**\np\nURL: v\n\n\n\n**C**\nq\nURL: w\n\n\n\n\n\n---\n\n\n\n\n\n## 自己PR\n\n\n**T1**\nx\n\n\n**T2**\ny\n\n\n\n\n"
 		if string(b) != want {
 			t.Errorf("Markdown が正解と違う。got:\n%q\nwant:\n%q", b, want)
 		}
@@ -210,7 +211,9 @@ func TestRenderPDFHTML_SettingsAndCSS(t *testing.T) {
 		}
 		for _, want := range []string{
 			// 2頁目から先は、上の余白に 5.9pt を足し、中身の位置を下げる。
-			"@page { size: A4; margin: calc(9mm + 5.9pt) 11mm 9mm 11mm; } @page :first { margin-top: 9mm; }",
+			"@page { size: A4; margin: calc(9mm + 5.9pt) 11mm 13mm 11mm; @bottom-center { " +
+				`content: counter(page) " / " counter(pages); font-family: "Noto Serif JP", sans-serif; font-size: 9px; color: #000; } } ` +
+				"@page :first { margin-top: 9mm; }",
 			// 改頁した先で、職務内容の表の見出しを繰り返さない。
 			".work-table thead { display: table-row-group; }",
 			".period-col { width: 87px; } .content-col { width: 400.33px; } .tech-col { width: auto; }",
@@ -243,7 +246,8 @@ func TestRenderPDFHTML_EscapesUserText(t *testing.T) {
 	const escaped = `&lt;a&amp;b&gt;&#34;c&#39;`
 	v := func(s string) string { return raw + s }
 	m := exportModel{
-		Title: v("title"), AsOfDateLabel: v("date"), FullName: v("name"),
+		Title: v("title"), AsOfDateLabel: v("date"), FullName: v("name"), Summary: v("summary"),
+		Skills:  []exportSkillGroup{{Label: "言語", Skills: []exportSkill{{Name: v("skill")}}}},
 		Careers: []exportCareer{{PeriodLabel: v("period"), CompanyName: v("company")}},
 		CompanySections: []exportCompanySection{{
 			CompanyLabel: v("label"), CompanyPeriodLabel: v("cperiod"),
@@ -267,9 +271,9 @@ func TestRenderPDFHTML_EscapesUserText(t *testing.T) {
 	if strings.Contains(out, "<a&b>") {
 		t.Errorf("書き換えていない字が残った:\n%s", out)
 	}
-	// 値の数は、出力のモデルの PDF に出す文字列の欄が29で、経歴書の名前を title と見出しの2か所に出すので30である。
-	if got := strings.Count(out, escaped); got != 30 {
-		t.Errorf("書き換えた値の数が %d。期待は 30:\n%s", got, out)
+	// 値の数は、出力のモデルの PDF に出す文字列の欄が31で、経歴書の名前を title と見出しの2か所に出すので32である。
+	if got := strings.Count(out, escaped); got != 32 {
+		t.Errorf("書き換えた値の数が %d。期待は 32:\n%s", got, out)
 	}
 	for _, want := range []string{
 		"<title>" + escaped + "title</title>",
@@ -287,5 +291,139 @@ func TestRenderPDFHTML_EscapesUserText(t *testing.T) {
 		if body := cssRuleBody(t, html, selector); !strings.Contains(body, "white-space: pre-line;") {
 			t.Errorf("%s の規則に white-space: pre-line が無い: %q", selector, body)
 		}
+	}
+}
+
+func layoutModel() exportModel {
+	project := func(name string) exportProject {
+		return exportProject{
+			PeriodStartLabel: "2024年4月", PeriodEndLabel: "現在", ProjectName: name,
+			Overview: "概要の文", TeamComp: "5名", Role: "役割の文", Achievements: []string{"成果1", "成果2"},
+			Process: exportProcess{Label: "基本設計、詳細設計"},
+			TechSections: []exportTechSection{
+				{Title: "バックエンド", Lines: []exportTechLine{{Label: "開発言語", Value: "Go"}, {Label: "認証", Value: "OAuth 2.0"}}},
+				{Title: "インフラ", Lines: []exportTechLine{{Label: "クラウド", Value: "AWS"}}},
+			},
+		}
+	}
+	return exportModel{
+		Summary: "要約の文\n2行目",
+		Skills: []exportSkillGroup{
+			{Label: "言語", Skills: []exportSkill{{Name: "Go", Experience: "2年9か月"}, {Name: "Rust"}}},
+			{Label: "データベース", Skills: []exportSkill{{Name: "PostgreSQL", Experience: "5か月"}}},
+		},
+		Careers: []exportCareer{{PeriodLabel: "2024年4月 〜 現在", CompanyName: "A社"}},
+		CompanySections: []exportCompanySection{
+			{CompanyLabel: "A社", Projects: []exportProject{project("案件1")}},
+			{CompanyLabel: "B社", Projects: []exportProject{project("案件2")}},
+		},
+	}
+}
+
+func renderLayout(t *testing.T, layout string, companyPageBreak bool) string {
+	t.Helper()
+	s := defaultPDFSettings()
+	s.Layout, s.CompanyPageBreak = layout, companyPageBreak
+	out, err := renderPDFHTML(layoutModel(), s)
+	if err != nil {
+		t.Fatalf("HTML を作れなかった: %v", err)
+	}
+	return out[strings.Index(out, "<body"):]
+}
+
+func TestRenderPDFHTML_Layouts(t *testing.T) {
+	const (
+		standardMark = "【プロジェクト内容】"
+		simpleMark   = `<div class="simple-project">`
+		compactMark  = `<td class="compact-content-cell">`
+	)
+	for _, c := range []struct{ layout, mark string }{{"standard", standardMark}, {"simple", simpleMark}, {"compact", compactMark}} {
+		t.Run(c.layout, func(t *testing.T) {
+			body := renderLayout(t, c.layout, true)
+			if !strings.HasPrefix(body, `<body class="layout-`+c.layout+`">`) {
+				t.Errorf("body の class が違う: %s", body[:60])
+			}
+			for _, mark := range []string{standardMark, simpleMark, compactMark} {
+				want := 0
+				if mark == c.mark {
+					want = 2
+				}
+				if got := strings.Count(body, mark); got != want {
+					t.Errorf("%s が %d 個。期待は %d 個", mark, got, want)
+				}
+			}
+			for _, text := range []string{
+				"案件1", "案件2", "概要の文", "5名", "役割の文", "成果1", "成果2", "基本設計、詳細設計", "Go", "OAuth 2.0", "AWS",
+				"2024年4月", "チーム構成", "役割", "主な成果", "作業工程",
+			} {
+				if !strings.Contains(body, text) {
+					t.Errorf("%q が無い", text)
+				}
+			}
+		})
+	}
+}
+
+func TestRenderPDFHTML_SummaryAndSkillsComeFirst(t *testing.T) {
+	body := renderLayout(t, "standard", true)
+	at := -1
+	for _, text := range []string{"職務要約", "要約の文\n2行目</p>", "スキル（経験年数）", "Go（2年9か月）", "Rust</span>", "PostgreSQL（5か月）", ">職歴<", ">職務内容<"} {
+		i := strings.Index(body, text)
+		if i <= at {
+			t.Errorf("%q の位置が %d。前の項目の位置 %d よりあとにあること", text, i, at)
+		}
+		at = i
+	}
+
+	empty, err := renderPDFHTML(exportModel{}, defaultPDFSettings())
+	if err != nil {
+		t.Fatalf("HTML を作れなかった: %v", err)
+	}
+	for _, text := range []string{"職務要約", "スキル（経験年数）"} {
+		if strings.Contains(empty, text) {
+			t.Errorf("値が無いのに %q の見出しがある", text)
+		}
+	}
+}
+
+func TestRenderPDFHTML_CompanyPageBreak(t *testing.T) {
+	for _, layout := range []string{"standard", "simple", "compact"} {
+		for _, c := range []struct {
+			on        bool
+			has, none string
+		}{
+			{true, `<div class="company-section company-page-break">`, "company-gap"},
+			{false, `<div class="company-section company-gap">`, "company-page-break"},
+		} {
+			body := renderLayout(t, layout, c.on)
+			if strings.Count(body, c.has) != 1 || strings.Contains(body, c.none) || strings.Count(body, `<div class="company-section">`) != 1 {
+				t.Errorf("%s の改ページ %v の、2社目の class が違う", layout, c.on)
+			}
+		}
+	}
+}
+
+// white-space: pre-line の要素の中に改行があると、空の行が PDF に出る。
+func TestRenderPDFHTML_PortfolioHasNoBlankLines(t *testing.T) {
+	out, err := renderPDFHTML(exportModel{Portfolios: []exportPortfolio{{Name: "作品", Overview: "概要", URL: "https://example.com", TechStack: ptr("Go")}}}, defaultPDFSettings())
+	if err != nil {
+		t.Fatalf("HTML を作れなかった: %v", err)
+	}
+	for _, want := range []string{"<p>URL：<span>https://example.com</span></p>", "<p>技術スタック：<span>Go</span></p>"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("HTML に %q が無い", want)
+		}
+	}
+}
+
+func TestRenderMarkdown_SummaryAndSkills(t *testing.T) {
+	b, err := renderMarkdown(layoutModel())
+	if err != nil {
+		t.Fatalf("Markdown を作れなかった: %v", err)
+	}
+	const want = "## 職務要約\n\n要約の文\n2行目\n\n---\n\n\n\n\n## スキル（経験年数）\n\n" +
+		"- 言語：Go（2年9か月）、Rust\n- データベース：PostgreSQL（5か月）\n\n\n---\n\n\n\n## 職歴\n"
+	if !strings.Contains(string(b), want) {
+		t.Errorf("Markdown に職務要約とスキルの一覧が無い。got:\n%q\nwant:\n%q", b, want)
 	}
 }

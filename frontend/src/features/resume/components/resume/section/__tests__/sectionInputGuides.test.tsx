@@ -36,6 +36,7 @@ const cases: { section: SectionName; id: string | null; label: RegExp; example: 
     { section: "basicInfo", id: null, label: /^職務経歴書名/, example: "KeirekiPro" },
     { section: "basicInfo", id: null, label: /^姓/, example: "山田" },
     { section: "basicInfo", id: null, label: /^名/, example: "太郎" },
+    { section: "summary", id: null, label: /^職務要約/, example: "約7年間従事しています", count: "2 / 400" },
     { section: "career", id: "career-1", label: /^会社名/, example: "株式会社ABC" },
     { section: "project", id: "project-1", label: /^会社名/, example: "株式会社ABC" },
     {
@@ -106,7 +107,7 @@ describe("入力項目の下の記入例と文字数", () => {
             const guide = document.getElementById(input.getAttribute("aria-describedby")!)!;
             expect(guide).toHaveTextContent("（例）");
             expect(guide).toHaveTextContent(example);
-            expect(guide.textContent?.match(/\d+ \/ 1000$/)?.[0]).toBe(count);
+            expect(guide.textContent?.match(/\d+ \/ (400|1000)$/)?.[0]).toBe(count);
         },
     );
 });

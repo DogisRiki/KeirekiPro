@@ -131,6 +131,7 @@ export const resumeDetail = {
     date: "2026-01-01",
     lastName: "山田",
     firstName: "太郎",
+    summary: "Webアプリケーションの開発に従事しています。",
     createdAt: "2026-01-01T09:00:00",
     updatedAt: "2026-01-02T09:00:00",
     careers: [
@@ -150,6 +151,14 @@ export const resumeDetail = {
 };
 
 export const resumeReply = (resume: object = resumeDetail): ApiReply => ({ status: 200, json: resume });
+
+export const pdfSettings = {
+    layout: "standard",
+    companyPageBreak: true,
+    fontFamily: "NotoSansJP",
+    fontSizes: { title: 16, date: 10, fullName: 10, sectionHeading: 11.5 },
+    tableHeaderColor: { hex: "d9d9d9" },
+};
 
 /**
  * 名前を渡したときは、backend と同じく、ヘッダ Content-Disposition に UTF-8 の名前を付ける

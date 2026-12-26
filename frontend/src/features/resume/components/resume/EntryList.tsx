@@ -10,6 +10,7 @@ import {
     EmptyEntryGuide,
     EntryListItem,
     getResumeKey,
+    isListSection,
     isTempId,
     sections,
     useDeleteCareer,
@@ -160,7 +161,7 @@ export const EntryList = ({ onResumeNotFound, onEntryOpened }: EntryListProps) =
                         </List>
                     </Box>
                 ) : (
-                    activeSection !== "basicInfo" && <EmptyEntryGuide section={activeSection} onAdd={handleNewClick} />
+                    isListSection(activeSection) && <EmptyEntryGuide section={activeSection} onAdd={handleNewClick} />
                 )}
             </Box>
         </Box>

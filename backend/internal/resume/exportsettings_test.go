@@ -54,6 +54,8 @@ func TestExportSettings_Defaults(t *testing.T) {
 		FullNameFontSize:       10,
 		SectionHeadingFontSize: 11.5,
 		TableHeaderColor:       "#d9d9d9",
+		Layout:                 "standard",
+		CompanyPageBreak:       true,
 	}
 	if got := defaultPDFSettings(); got != want {
 		t.Errorf("既定の設定が %+v、期待は %+v", got, want)
@@ -120,6 +122,31 @@ func TestExportSettings_FontFamily(t *testing.T) {
 			}
 			if err != nil || got.FontFamily != c.want {
 				t.Errorf("フォントが %q(誤り %v)、期待は %q", got.FontFamily, err, c.want)
+			}
+		})
+	}
+}
+
+// レイアウトと改ページの指定が無い本文は、この2つを知らない版の画面が送る。
+func TestExportSettings_LayoutAndPageBreak(t *testing.T) {
+	cases := []struct {
+		name       string
+		layout     *string
+		pageBreak  *bool
+		wantLayout string
+		wantBreak  bool
+	}{
+		{"どちらも無い", nil, nil, "standard", true},
+		{"simple と改ページなし", ptr("simple"), ptr(false), "simple", false},
+		{"compact と改ページあり", ptr("compact"), ptr(true), "compact", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := settingsInput(t, "16", "10", "10", "11.5")
+			in.Layout, in.CompanyPageBreak = c.layout, c.pageBreak
+			got, err := normalizePDFSettings(in)
+			if err != nil || got.Layout != c.wantLayout || got.CompanyPageBreak != c.wantBreak {
+				t.Errorf("レイアウト %q、改ページ %v(誤り %v)、期待は %q、%v", got.Layout, got.CompanyPageBreak, err, c.wantLayout, c.wantBreak)
 			}
 		})
 	}

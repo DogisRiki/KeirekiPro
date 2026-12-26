@@ -7,6 +7,8 @@ import type { PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { renderWithProviders, resetStoresAndMocks } from "@/test";
 
 const baseSettings: PdfSettings = {
+    layout: "standard",
+    companyPageBreak: true,
     fontFamily: "NotoSansJP",
     fontSizes: { title: 16, date: 10, fullName: 10, sectionHeading: 11.5 },
     tableHeaderColor: { hex: "336699" },
@@ -98,6 +100,27 @@ describe("ResumePdfPreviewModal", () => {
         expect(rgbInput("R")).toHaveValue(217);
         expect(rgbInput("G")).toHaveValue(217);
         expect(rgbInput("B")).toHaveValue(217);
+    });
+
+    it("レイアウトと改ページの設定を表示し、選ぶとほかの設定を残したままその項目だけを変えること", async () => {
+        const { user, onSettingsChange } = renderModal();
+        const layout = screen.getByRole("combobox", { name: "レイアウト" });
+        const pageBreak = screen.getByRole("checkbox", { name: "会社ごとに改ページする" });
+        expect(layout).toHaveTextContent("標準（表形式）");
+        expect(pageBreak).toBeChecked();
+        expect(screen.getByText("設定は職務経歴書ごとに自動で保存されます。")).toBeInTheDocument();
+
+        await user.click(pageBreak);
+        expect(onSettingsChange).toHaveBeenLastCalledWith({ ...baseSettings, companyPageBreak: false });
+
+        await user.click(layout);
+        expect(screen.getAllByRole("option").map(({ textContent }) => textContent)).toEqual([
+            "標準（表形式）",
+            "シンプル（見出し形式）",
+            "コンパクト（省スペース）",
+        ]);
+        await user.click(screen.getByRole("option", { name: "シンプル（見出し形式）" }));
+        expect(onSettingsChange).toHaveBeenLastCalledWith({ ...baseSettings, layout: "simple" });
     });
 
     it("フォントを選ぶと、ほかの設定を残したままフォントを変えること", async () => {

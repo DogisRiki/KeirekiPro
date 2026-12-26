@@ -9,7 +9,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
     protectedFetch: vi.fn(),
 }));
 
-import { CreateResumeContainer, ResumeListContainer } from "@/features/resume";
+import { CreateResumeContainer, DEFAULT_RESUME_PDF_SETTINGS, ResumeListContainer } from "@/features/resume";
 import type { GetResumeListResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiRequestInit, ApiResponse } from "@/lib/apiClient";
@@ -53,6 +53,9 @@ describe("resume list", () => {
         vi.mocked(protectedFetch).mockImplementation((url: string, options: ApiRequestInit) => {
             if (url.endsWith("/export")) {
                 return Promise.resolve(createApiResponse(new Blob(["pdf"], { type: "application/pdf" })));
+            }
+            if (url.endsWith("/pdf-settings")) {
+                return Promise.resolve(createApiResponse(DEFAULT_RESUME_PDF_SETTINGS));
             }
             return Promise.resolve(
                 options.method === "POST"
@@ -565,6 +568,9 @@ describe("resume list", () => {
                     createApiResponse({ resumes: listRequestCount === 1 ? resumeSummaries : [resumeSummaries[1]] }),
                 );
             }
+            if (url === "/api/resumes/resume-1/pdf-settings") {
+                return Promise.resolve(createApiResponse(DEFAULT_RESUME_PDF_SETTINGS));
+            }
             if (url === "/api/resumes/resume-1/export") {
                 return new Promise((_, reject) => {
                     rejectPreviewRequest = reject;
@@ -581,6 +587,7 @@ describe("resume list", () => {
 
         expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
 
+        await waitFor(() => expect(rejectPreviewRequest).toBeDefined());
         act(() => {
             rejectPreviewRequest(new ApiError(404, resumeNotFound, new Headers()));
         });

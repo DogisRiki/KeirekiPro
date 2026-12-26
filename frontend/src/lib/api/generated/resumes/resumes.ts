@@ -122,6 +122,7 @@ import type {
   InternalServerErrorResponse,
   NotAcceptableResponse,
   NotFoundResponse,
+  PdfSettings,
   PortfolioRequest,
   ProjectRequest,
   RestoreResumeRequest,
@@ -131,7 +132,9 @@ import type {
   SelfPromotionRequest,
   SnsPlatformRequest,
   UnauthorizedResponse,
-  UpdateResumeBasicRequest
+  UpdateResumeBasicRequest,
+  UpdateResumePdfSettingsRequest,
+  UpdateResumeSummaryRequest
 } from '../keirekiProAPI.schemas';
 
 import { protectedFetch } from '../../../apiClient';
@@ -914,6 +917,395 @@ export const useUpdateResumeBasic = <TError = BadRequestResponse | UnauthorizedR
         TContext
       > => {
       return useMutation(getUpdateResumeBasicMutationOptions(options), queryClient);
+    }
+    export type updateResumeSummaryResponse200 = {
+  data: ResumeInfoOkResponse
+  status: 200
+}
+
+export type updateResumeSummaryResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateResumeSummaryResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type updateResumeSummaryResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateResumeSummaryResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateResumeSummaryResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type updateResumeSummaryResponseSuccess = (updateResumeSummaryResponse200) & {
+  headers: Headers;
+};
+export type updateResumeSummaryResponseError = (updateResumeSummaryResponse400 | updateResumeSummaryResponse401 | updateResumeSummaryResponse403 | updateResumeSummaryResponse404 | updateResumeSummaryResponse500) & {
+  headers: Headers;
+};
+
+export const getUpdateResumeSummaryUrl = (resumeId: string,) => {
+
+
+
+
+  return `/api/resumes/${resumeId}/summary`
+}
+
+/**
+ * @summary 職務要約の更新
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ */
+export const updateResumeSummary = async (resumeId: string,
+    updateResumeSummaryRequest: UpdateResumeSummaryRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<updateResumeSummaryResponseSuccess> => {
+
+  return protectedFetch<updateResumeSummaryResponseSuccess>(getUpdateResumeSummaryUrl(resumeId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateResumeSummaryRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateResumeSummaryMutationKey = () => ['updateResumeSummary'] as const;
+
+export const getUpdateResumeSummaryMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateResumeSummary>>, TError,UpdateResumeSummaryMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateResumeSummary>>, TError,UpdateResumeSummaryMutationVariables, TContext> => {
+
+const mutationKey = getUpdateResumeSummaryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateResumeSummary>>, UpdateResumeSummaryMutationVariables> = (props) => {
+          const {resumeId,data} = props ?? {};
+
+          return  updateResumeSummary(resumeId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateResumeSummaryMutationResult = NonNullable<Awaited<ReturnType<typeof updateResumeSummary>>>
+    export type UpdateResumeSummaryMutationBody = UpdateResumeSummaryRequest
+    export type UpdateResumeSummaryMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
+    export type UpdateResumeSummaryMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;data: UpdateResumeSummaryRequest}
+
+    /** @summary 職務要約の更新 */
+export const useUpdateResumeSummary = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateResumeSummary>>, TError,UpdateResumeSummaryMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateResumeSummary>>,
+        TError,
+        UpdateResumeSummaryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateResumeSummaryMutationOptions(options), queryClient);
+    }
+    export type getResumePdfSettingsResponse200 = {
+  data: PdfSettings
+  status: 200
+}
+
+export type getResumePdfSettingsResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type getResumePdfSettingsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getResumePdfSettingsResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type getResumePdfSettingsResponseSuccess = (getResumePdfSettingsResponse200) & {
+  headers: Headers;
+};
+export type getResumePdfSettingsResponseError = (getResumePdfSettingsResponse401 | getResumePdfSettingsResponse404 | getResumePdfSettingsResponse500) & {
+  headers: Headers;
+};
+
+export const getGetResumePdfSettingsUrl = (resumeId: string,) => {
+
+
+
+
+  return `/api/resumes/${resumeId}/pdf-settings`
+}
+
+/**
+ * 保存した設定が無いときは、初期値を返す。色は常に `hex` で返す。
+ * @summary 職務経歴書に保存した PDF の設定の取得
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ */
+export const getResumePdfSettings = async (resumeId: string, options?: Parameters<typeof protectedFetch>[1]): Promise<getResumePdfSettingsResponseSuccess> => {
+
+  return protectedFetch<getResumePdfSettingsResponseSuccess>(getGetResumePdfSettingsUrl(resumeId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetResumePdfSettingsQueryKey = (resumeId: string,) => {
+    const queryKey = [
+    `/api/resumes/${resumeId}/pdf-settings`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getResumePdfSettings>>, UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>;
+    }
+
+
+export const getGetResumePdfSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getResumePdfSettings>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getResumePdfSettings>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetResumePdfSettingsQueryKey(resumeId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getResumePdfSettings>>> = ({ signal }) => getResumePdfSettings(resumeId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: resumeId !== null && resumeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getResumePdfSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResumePdfSettings>>, TError> }
+}
+
+export type GetResumePdfSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getResumePdfSettings>>>
+export type GetResumePdfSettingsQueryError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse
+
+
+/**
+ * 保存した設定が無いときは、初期値を返す。色は常に `hex` で返す。
+ * @summary 職務経歴書に保存した PDF の設定の取得
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ */
+export function useGetResumePdfSettings<TData = Awaited<ReturnType<typeof getResumePdfSettings>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
+ resumeId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getResumePdfSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getResumePdfSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getResumePdfSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResumePdfSettings>>, TError> }
+/**
+ * 保存した設定が無いときは、初期値を返す。色は常に `hex` で返す。
+ * @summary 職務経歴書に保存した PDF の設定の取得
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ */
+export function useGetResumePdfSettings<TData = Awaited<ReturnType<typeof getResumePdfSettings>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
+ resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getResumePdfSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getResumePdfSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getResumePdfSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResumePdfSettings>>, TError> }
+/**
+ * 保存した設定が無いときは、初期値を返す。色は常に `hex` で返す。
+ * @summary 職務経歴書に保存した PDF の設定の取得
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ */
+export function useGetResumePdfSettings<TData = Awaited<ReturnType<typeof getResumePdfSettings>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
+ resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getResumePdfSettings>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResumePdfSettings>>, TError> }
+/**
+ * 保存した設定が無いときは、初期値を返す。色は常に `hex` で返す。
+ * @summary 職務経歴書に保存した PDF の設定の取得
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ */
+export function useGetResumePdfSettings<TData = Awaited<ReturnType<typeof getResumePdfSettings>>, TError = UnauthorizedResponse | NotFoundResponse | InternalServerErrorResponse>(
+ resumeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getResumePdfSettings>>, TError, TData>>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResumePdfSettings>>, TError> } {
+
+  const queryOptions = getGetResumePdfSettingsQueryOptions(resumeId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getResumePdfSettings>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type updateResumePdfSettingsResponse204 = {
+  data: void
+  status: 204
+}
+
+export type updateResumePdfSettingsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateResumePdfSettingsResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type updateResumePdfSettingsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateResumePdfSettingsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateResumePdfSettingsResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type updateResumePdfSettingsResponseSuccess = (updateResumePdfSettingsResponse204) & {
+  headers: Headers;
+};
+export type updateResumePdfSettingsResponseError = (updateResumePdfSettingsResponse400 | updateResumePdfSettingsResponse401 | updateResumePdfSettingsResponse403 | updateResumePdfSettingsResponse404 | updateResumePdfSettingsResponse500) & {
+  headers: Headers;
+};
+
+export const getUpdateResumePdfSettingsUrl = (resumeId: string,) => {
+
+
+
+
+  return `/api/resumes/${resumeId}/pdf-settings`
+}
+
+/**
+ * 職務経歴書の `updatedAt` は変えない。
+ * 400 の `errors` の項目名は、エクスポートの要求と同じく `pdfSettings.` で始まる。
+ * @summary 職務経歴書の PDF の設定の保存
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ */
+export const updateResumePdfSettings = async (resumeId: string,
+    updateResumePdfSettingsRequest: UpdateResumePdfSettingsRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<updateResumePdfSettingsResponseSuccess> => {
+
+  return protectedFetch<updateResumePdfSettingsResponseSuccess>(getUpdateResumePdfSettingsUrl(resumeId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateResumePdfSettingsRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateResumePdfSettingsMutationKey = () => ['updateResumePdfSettings'] as const;
+
+export const getUpdateResumePdfSettingsMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateResumePdfSettings>>, TError,UpdateResumePdfSettingsMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateResumePdfSettings>>, TError,UpdateResumePdfSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateResumePdfSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateResumePdfSettings>>, UpdateResumePdfSettingsMutationVariables> = (props) => {
+          const {resumeId,data} = props ?? {};
+
+          return  updateResumePdfSettings(resumeId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateResumePdfSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateResumePdfSettings>>>
+    export type UpdateResumePdfSettingsMutationBody = UpdateResumePdfSettingsRequest
+    export type UpdateResumePdfSettingsMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
+    export type UpdateResumePdfSettingsMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;data: UpdateResumePdfSettingsRequest}
+
+    /**
+ * 職務経歴書の `updatedAt` は変えない。
+ * 400 の `errors` の項目名は、エクスポートの要求と同じく `pdfSettings.` で始まる。
+ * @summary 職務経歴書の PDF の設定の保存
+ */
+export const useUpdateResumePdfSettings = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateResumePdfSettings>>, TError,UpdateResumePdfSettingsMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateResumePdfSettings>>,
+        TError,
+        UpdateResumePdfSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateResumePdfSettingsMutationOptions(options), queryClient);
     }
     export type backupResumeResponse200 = {
   data: ResumeBackup

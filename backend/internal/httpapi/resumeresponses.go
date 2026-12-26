@@ -9,7 +9,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/resume"
 )
 
-// 経歴書の30の操作の答えも、認証と利用者の操作と同じ authResponse で書く。誤りの答えを、認証と利用者の操作と同じ
+// 経歴書の33の操作の答えも、認証と利用者の操作と同じ authResponse で書く。誤りの答えを、認証と利用者の操作と同じ
 // 形で書くためである。
 var (
 	_ gen.ListCertificationNamesResponseObject   = authResponse{}
@@ -20,6 +20,9 @@ var (
 	_ gen.GetResumeResponseObject                = authResponse{}
 	_ gen.DeleteResumeResponseObject             = authResponse{}
 	_ gen.UpdateResumeBasicResponseObject        = authResponse{}
+	_ gen.UpdateResumeSummaryResponseObject      = authResponse{}
+	_ gen.GetResumePdfSettingsResponseObject     = authResponse{}
+	_ gen.UpdateResumePdfSettingsResponseObject  = authResponse{}
 	_ gen.CreateCareerResponseObject             = authResponse{}
 	_ gen.UpdateCareerResponseObject             = authResponse{}
 	_ gen.DeleteCareerResponseObject             = authResponse{}
@@ -94,13 +97,13 @@ func newResumeListBody(list []resume.ListedResume) resumeListBody {
 	return resumeListBody{Resumes: items}
 }
 
-// 値の無い姓と名の鍵と、項目の無い欄の鍵は書かない。
 type resumeBody struct {
 	ID             string              `json:"id"`
 	ResumeName     string              `json:"resumeName"`
 	Date           string              `json:"date"`
 	LastName       *string             `json:"lastName,omitempty"`
 	FirstName      *string             `json:"firstName,omitempty"`
+	Summary        *string             `json:"summary,omitempty"`
 	CreatedAt      string              `json:"createdAt"`
 	UpdatedAt      string              `json:"updatedAt"`
 	Careers        []careerBody        `json:"careers,omitempty"`
@@ -180,6 +183,7 @@ func newResumeBody(r resume.Resume) resumeBody {
 		Date:       fmt.Sprintf("%04d-%02d-%02d", r.Date.Year, int(r.Date.Month), r.Date.Day),
 		LastName:   r.LastName,
 		FirstName:  r.FirstName,
+		Summary:    r.Summary,
 		CreatedAt:  localDateTime(r.CreatedAt),
 		UpdatedAt:  localDateTime(r.UpdatedAt),
 	}
@@ -250,6 +254,21 @@ func (r authResponse) VisitDeleteResumeResponse(w http.ResponseWriter) error { r
 
 // VisitUpdateResumeBasicResponse は、応答を書く。
 func (r authResponse) VisitUpdateResumeBasicResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// VisitUpdateResumeSummaryResponse は、応答を書く。
+func (r authResponse) VisitUpdateResumeSummaryResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
+// VisitGetResumePdfSettingsResponse は、応答を書く。
+func (r authResponse) VisitGetResumePdfSettingsResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+
+// VisitUpdateResumePdfSettingsResponse は、応答を書く。
+func (r authResponse) VisitUpdateResumePdfSettingsResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 
 // VisitCreateCareerResponse は、応答を書く。
 func (r authResponse) VisitCreateCareerResponse(w http.ResponseWriter) error { return r.write(w) }

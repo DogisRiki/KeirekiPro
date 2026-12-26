@@ -13,6 +13,7 @@ import {
     normalizePdfFontSize,
     rgbToHex,
 } from "@/features/resume";
+import type { PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 describe("getEntryText", () => {
     describe("career", () => {
@@ -147,13 +148,9 @@ describe("getEntryText", () => {
         });
     });
 
-    describe("basicInfo", () => {
-        it("nullを返すこと", () => {
-            const entry = {};
-
-            const result = getEntryText("basicInfo", entry);
-
-            expect(result).toBeNull();
+    describe("一覧の無いセクション", () => {
+        it.each(["basicInfo", "summary"] as const)("%s は null を返すこと", (section) => {
+            expect(getEntryText(section, {})).toBeNull();
         });
     });
 });
@@ -546,6 +543,8 @@ describe("PDFプレビュー設定ユーティリティ", () => {
 
     it("PDF設定を補正済みAPIペイロードへ変換すること", () => {
         const result = buildResumePdfSettingsPayload({
+            layout: "compact",
+            companyPageBreak: false,
             fontFamily: "NotoSansJP",
             fontSizes: {
                 title: 16,
@@ -559,6 +558,8 @@ describe("PDFプレビュー設定ユーティリティ", () => {
         });
 
         expect(result).toEqual({
+            layout: "compact",
+            companyPageBreak: false,
             fontFamily: "NotoSansJP",
             fontSizes: {
                 title: 16,
@@ -572,20 +573,35 @@ describe("PDFプレビュー設定ユーティリティ", () => {
         });
     });
 
-    it("同じPDF設定は同一として判定すること", () => {
-        expect(
-            isSameResumePdfSettings(
-                {
-                    fontFamily: "NotoSansJP",
-                    fontSizes: { title: 16, date: 10, fullName: 10, sectionHeading: 11.5 },
-                    tableHeaderColor: { hex: "d9d9d9" },
-                },
-                {
-                    fontFamily: "NotoSansJP",
-                    fontSizes: { title: 16, date: 10, fullName: 10, sectionHeading: 11.5 },
+    describe("isSameResumePdfSettings", () => {
+        const settings: PdfSettings = {
+            layout: "standard",
+            companyPageBreak: true,
+            fontFamily: "NotoSansJP",
+            fontSizes: { title: 16, date: 10, fullName: 10, sectionHeading: 11.5 },
+            tableHeaderColor: { hex: "d9d9d9" },
+        };
+
+        it("同じPDF設定は、色の書き方が違っても同一として判定すること", () => {
+            expect(
+                isSameResumePdfSettings(settings, {
+                    ...settings,
                     tableHeaderColor: { rgb: { r: 217, g: 217, b: 217 } },
-                },
-            ),
-        ).toBe(true);
+                }),
+            ).toBe(true);
+        });
+
+        it.each([
+            { layout: "simple" },
+            { companyPageBreak: false },
+            { fontFamily: "NotoSerifJP" },
+            { fontSizes: { ...settings.fontSizes, title: 17 } },
+            { fontSizes: { ...settings.fontSizes, date: 17 } },
+            { fontSizes: { ...settings.fontSizes, fullName: 17 } },
+            { fontSizes: { ...settings.fontSizes, sectionHeading: 17 } },
+            { tableHeaderColor: { hex: "d9d9d8" } },
+        ] satisfies Partial<PdfSettings>[])("%j だけが違う設定は、違う設定として判定すること", (patch) => {
+            expect(isSameResumePdfSettings(settings, { ...settings, ...patch })).toBe(false);
+        });
     });
 });

@@ -24,6 +24,7 @@ describe("useDeleteCertification", () => {
         date: "2024-01-01",
         lastName: "山田",
         firstName: "太郎",
+        summary: "要約",
         createdAt: "2024-01-01T00:00:00.000Z",
         updatedAt: "2024-01-01T00:00:00.000Z",
         careers: [],
@@ -128,6 +129,7 @@ describe("useDeleteCertification", () => {
             date: staleResume.date,
             lastName: staleResume.lastName,
             firstName: staleResume.firstName,
+            summary: "要約",
             createdAt: staleResume.createdAt,
             updatedAt: staleResume.updatedAt,
         };

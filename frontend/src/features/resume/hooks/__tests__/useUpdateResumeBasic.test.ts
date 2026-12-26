@@ -25,6 +25,7 @@ describe("useUpdateResumeBasic", () => {
         date: "2024-01-15",
         lastName: "鈴木",
         firstName: "次郎",
+        summary: "要約",
         createdAt: "2024-01-01T00:00:00.000Z",
         updatedAt: "2024-01-02T00:00:00.000Z",
         careers: [],

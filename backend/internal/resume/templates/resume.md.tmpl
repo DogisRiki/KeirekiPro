@@ -7,6 +7,25 @@
 
 ---
 
+{{if notBlankText .Summary}}
+## 職務要約
+
+{{esc .Summary}}
+
+---
+
+{{end}}
+
+{{if .Skills}}
+## スキル（経験年数）
+
+{{range .Skills}}- {{.Label}}：{{range $i, $x := .Skills}}{{if $i}}、{{end}}{{esc .Name}}{{if .Experience}}（{{.Experience}}）{{end}}{{end}}
+{{end}}
+
+---
+
+{{end}}
+
 ## 職歴
 
 | 期間 | 会社名 |

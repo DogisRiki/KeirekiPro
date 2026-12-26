@@ -28,11 +28,70 @@ type pdfSettings struct {
 	SectionHeadingFontSize float64
 	// TableHeaderColor は、表の見出しの色の小文字の #rrggbb である。
 	TableHeaderColor string
+	// Layout は、layoutStandard か layoutSimple か layoutCompact である。
+	Layout string
+	// CompanyPageBreak は、2社目からの職務内容を、会社ごとに新しい頁から始めるかである。
+	CompanyPageBreak bool
+}
+
+// 職務内容の見せ方である。値は、本文と、保存した設定と、PDF のひな形で同じものを使う。
+const (
+	layoutStandard = "standard"
+	layoutSimple   = "simple"
+	layoutCompact  = "compact"
+)
+
+// PDFSettings は、経歴書ごとに保存する PDF の設定である。json の鍵は、API の答えと、データベースの列と、
+// バックアップのファイルで同じものを使う。利用者が持っているバックアップのファイルを読めるように、鍵は変えない。
+type PDFSettings struct {
+	Layout           string       `json:"layout"`
+	CompanyPageBreak bool         `json:"companyPageBreak"`
+	FontFamily       string       `json:"fontFamily"`
+	FontSizes        PDFFontSizes `json:"fontSizes"`
+	TableHeaderColor PDFColor     `json:"tableHeaderColor"`
+}
+
+// PDFFontSizes は、保存する4つの文字の大きさである。
+type PDFFontSizes struct {
+	Title          float64 `json:"title"`
+	Date           float64 `json:"date"`
+	FullName       float64 `json:"fullName"`
+	SectionHeading float64 `json:"sectionHeading"`
+}
+
+// PDFColor は、保存する表の見出しの色である。Hex は、# を付けない6桁の小文字の16進数である。
+type PDFColor struct {
+	Hex string `json:"hex"`
+}
+
+func newPDFSettings(fontFamily string, s pdfSettings) PDFSettings {
+	return PDFSettings{
+		Layout:           s.Layout,
+		CompanyPageBreak: s.CompanyPageBreak,
+		FontFamily:       fontFamily,
+		FontSizes: PDFFontSizes{
+			Title: s.TitleFontSize, Date: s.DateFontSize, FullName: s.FullNameFontSize, SectionHeading: s.SectionHeadingFontSize,
+		},
+		TableHeaderColor: PDFColor{Hex: strings.TrimPrefix(s.TableHeaderColor, "#")},
+	}
+}
+
+// toPDFSettings は、validatePDFSettings で確かめた本文の設定から、保存する設定を作る。
+func toPDFSettings(in exportPDFSettingsInput) (PDFSettings, error) {
+	s, err := normalizePDFSettings(in)
+	if err != nil {
+		return PDFSettings{}, err
+	}
+	return newPDFSettings(*in.FontFamily, s), nil
 }
 
 // exportPDFSettingsInput は、設定を付けた出力の本文の、直す前の PDF の設定の値である。
 // 本文に無い欄は nil にする。本文の読み手は、断る条件で確かめたあとに、この値を normalizePDFSettings に渡す。
+//
+// Layout と CompanyPageBreak は、この2つを知らない版の画面の本文には無い。無いときは、既定の設定の値にする。
 type exportPDFSettingsInput struct {
+	Layout           *string               `json:"layout"`
+	CompanyPageBreak *bool                 `json:"companyPageBreak"`
 	FontFamily       *string               `json:"fontFamily"`
 	FontSizes        *exportFontSizesInput `json:"fontSizes"`
 	TableHeaderColor *exportColorInput     `json:"tableHeaderColor"`
@@ -79,6 +138,8 @@ func defaultPDFSettings() pdfSettings {
 		FullNameFontSize:       10,
 		SectionHeadingFontSize: 11.5,
 		TableHeaderColor:       "#d9d9d9",
+		Layout:                 layoutStandard,
+		CompanyPageBreak:       true,
 	}
 }
 
@@ -112,6 +173,14 @@ func normalizePDFSettings(in exportPDFSettingsInput) (pdfSettings, error) {
 		return pdfSettings{}, auth.ErrBusiness(MessagePDFTableHeaderInvalid)
 	}
 	s.TableHeaderColor = strings.ToLower(color)
+	def := defaultPDFSettings()
+	s.Layout, s.CompanyPageBreak = def.Layout, def.CompanyPageBreak
+	if in.Layout != nil {
+		s.Layout = *in.Layout
+	}
+	if in.CompanyPageBreak != nil {
+		s.CompanyPageBreak = *in.CompanyPageBreak
+	}
 	return s, nil
 }
 
