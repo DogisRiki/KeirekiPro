@@ -93,6 +93,8 @@ func TestReadRestoreFile_Rejects(t *testing.T) {
 		`{"resume":{"careers":[{"active":"true"}]}}`,
 		`{"resume":{"careers":[1]}}`,
 		`{"resume":{"date":"2026-13-01"}}`,
+		`{"resume":{"summary":1}}`,
+		`{"resume":{"pdfSettings":[]}}`,
 		`{"resume":{"certifications":[{"date":"2026-1"}]}}`,
 		`{"resume":{"projects":[{"process":{"requirements":1}}]}}`,
 		`{"resume":{"projects":[{"techStack":{"backend":{"languages":"Go"}}}]}}`,

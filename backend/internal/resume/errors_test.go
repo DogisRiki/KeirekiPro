@@ -38,6 +38,8 @@ func TestErrors_MessagesMatchWant(t *testing.T) {
 		{"MessageResumeNameTooLong", MessageResumeNameTooLong, "職務経歴書名は50文字以内で入力してください。"},
 		{"MessageResumeNameInvalidChars", MessageResumeNameInvalidChars, "職務経歴書名には次の文字は使用できません。\n" + "\\ / : * ? \" < > | "},
 		{"MessageResumeNameDotEdge", MessageResumeNameDotEdge, "職務経歴書名の先頭または末尾に「.」を使用することはできません。"},
+		{"MessageSummaryRequired", MessageSummaryRequired, "職務要約は入力必須です。"},
+		{"MessageSummaryTooLong", MessageSummaryTooLong, "職務要約は400文字以内で入力してください。"},
 		{"MessageDateRequired", MessageDateRequired, "日付は入力必須です。"},
 		{"MessageDateInvalid", MessageDateInvalid, "日付が不正です。"},
 		{"MessageLastNameRequired", MessageLastNameRequired, "姓は入力必須です。"},

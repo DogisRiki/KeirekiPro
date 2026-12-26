@@ -39,7 +39,14 @@
 
         @page {
             size: A4;
-            margin: calc(9mm + 5.9pt) 11mm 9mm 11mm;
+            margin: calc(9mm + 5.9pt) 11mm 13mm 11mm;
+
+            @bottom-center {
+                content: counter(page) " / " counter(pages);
+                font-family: "{{.PDF.FontFamily}}", sans-serif;
+                font-size: 9px;
+                color: #000;
+            }
         }
 
         @page :first {
@@ -107,10 +114,44 @@
             font-weight: 700;
             margin: 0 0 3px;
             line-height: 1.25;
+            break-after: avoid;
         }
 
         .section-title::before {
             content: "■";
+        }
+
+        .summary-text {
+            margin: 0 0 6px;
+            white-space: pre-line;
+        }
+
+        .skill-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin: 0 0 6px;
+        }
+
+        .skill-table th,
+        .skill-table td {
+            border: 1px solid #000;
+            padding: 2.5px 5px;
+            vertical-align: top;
+            line-height: 1.45;
+        }
+
+        .skill-table th {
+            width: 152px;
+            background-color: {{.PDF.TableHeaderColor}};
+            font-weight: 400;
+            text-align: left;
+            white-space: nowrap;
+        }
+
+        .skill {
+            display: inline-block;
+            margin-right: 6px;
         }
 
         .career-list {
@@ -143,11 +184,16 @@
             page-break-before: always;
         }
 
+        .company-gap {
+            margin-top: 10px;
+        }
+
         .company-title {
             font-weight: 700;
             font-size: 11px;
             line-height: 1.35;
             margin: 0 0 2px;
+            break-after: avoid;
         }
 
         .work-table {
@@ -167,6 +213,11 @@
 
         .work-table thead {
             display: table-row-group;
+        }
+
+        .work-table thead tr {
+            break-inside: avoid;
+            break-after: avoid;
         }
 
         .work-table th {
@@ -192,6 +243,7 @@
             text-align: center;
             line-height: 1.7;
             white-space: normal;
+            break-inside: avoid;
         }
 
         .period-cell .period-part {
@@ -215,12 +267,14 @@
             font-weight: 700;
             margin: 0 0 5px;
             line-height: 1.3;
+            break-after: avoid;
         }
 
         .project-name {
             font-weight: 700;
             margin: 0 0 7px;
             line-height: 1.3;
+            break-after: avoid;
         }
 
         .field-block {
@@ -334,6 +388,119 @@
             line-height: 1;
         }
 
+        .tech-names {
+            word-break: normal;
+            overflow-wrap: anywhere;
+        }
+
+        .layout-simple .section {
+            margin-top: 13px;
+        }
+
+        .layout-simple .section-title {
+            border-bottom: 1.5px solid #000;
+            padding-bottom: 2px;
+            margin-bottom: 5px;
+        }
+
+        .layout-simple .section-title::before {
+            content: "";
+        }
+
+        .layout-simple .skill-table th,
+        .layout-simple .skill-table td,
+        .layout-simple .sub-table th,
+        .layout-simple .sub-table td {
+            border: none;
+            border-bottom: 1px solid #ccc;
+        }
+
+        .layout-simple .skill-table th {
+            background: none;
+            font-weight: 700;
+        }
+
+        .layout-simple .company-title {
+            background-color: {{.PDF.TableHeaderColor}};
+            padding: 3px 6px;
+            margin: 0 0 6px;
+        }
+
+        .layout-simple .portfolio-box,
+        .layout-simple .pr-section {
+            border: none;
+            padding: 0;
+            margin-bottom: 8px;
+        }
+
+        .simple-project {
+            margin: 0 0 12px;
+            padding: 0 6px;
+        }
+
+        .simple-project-heading {
+            display: flex;
+            justify-content: space-between;
+            gap: 16px;
+            font-weight: 700;
+            margin: 0 0 3px;
+            break-after: avoid;
+        }
+
+        .simple-project-period {
+            font-weight: 400;
+            white-space: nowrap;
+        }
+
+        .simple-project-overview {
+            margin: 0 0 3px;
+            white-space: pre-line;
+        }
+
+        .simple-project-fields {
+            display: grid;
+            grid-template-columns: 76px 1fr;
+            row-gap: 2px;
+            margin: 0;
+        }
+
+        .simple-project-fields dt {
+            color: #444;
+        }
+
+        .simple-project-fields dd {
+            margin: 0;
+            white-space: pre-line;
+        }
+
+        .layout-compact .section {
+            margin-top: 6px;
+        }
+
+        .layout-compact .period-col {
+            width: 76px;
+        }
+
+        .layout-compact .portfolio-box,
+        .layout-compact .pr-section {
+            margin-bottom: 3px;
+            padding: 2.5px 5px;
+        }
+
+        .compact-content-cell p {
+            margin: 0 0 1px;
+            white-space: pre-line;
+            line-height: 1.35;
+        }
+
+        .compact-content-cell .project-name {
+            margin: 0 0 1px;
+        }
+
+        .compact-label {
+            font-weight: 700;
+        }
+
         body>*:last-child,
         .section:last-child,
         .pr-section:last-child,
@@ -343,7 +510,7 @@
     </style>
 </head>
 
-<body>
+<body class="layout-{{.PDF.Layout}}">
     <div class="header">
         <h1 class="document-title">{{.Export.Title}}</h1>
         <div class="header-meta">
@@ -353,7 +520,26 @@
             </div>
         </div>
     </div>
-{{with .Export.Careers}}
+{{if notBlankText .Export.Summary}}
+    <div class="section">
+        <div class="section-title">職務要約</div>
+        <p class="summary-text">{{.Export.Summary}}</p>
+    </div>
+{{end}}{{with .Export.Skills}}
+    <div class="section">
+        <div class="section-title">スキル（経験年数）</div>
+        <table class="skill-table">
+            <tbody>{{range .}}
+                <tr>
+                    <th>{{.Label}}</th>
+                    <td class="tech-names">{{range .Skills}}
+                        <span class="skill">{{.Name}}{{if .Experience}}（{{.Experience}}）{{end}}</span>{{end}}
+                    </td>
+                </tr>{{end}}
+            </tbody>
+        </table>
+    </div>
+{{end}}{{with .Export.Careers}}
     <div class="section">
         <div class="section-title">職歴</div>
         <table class="career-list">
@@ -369,14 +555,69 @@
     <div class="section">
         <div class="section-title">職務内容</div>
 {{range $i, $company := .}}
-        <div class="company-section{{if $i}} company-page-break{{end}}">
+        <div class="company-section{{if $i}}{{if $.PDF.CompanyPageBreak}} company-page-break{{else}} company-gap{{end}}{{end}}">
             <div class="company-title">
                 勤務先：<span>{{.CompanyLabel}}</span>
                 {{if notBlankText .CompanyPeriodLabel}}<span>
                     （勤務期間：<span>{{.CompanyPeriodLabel}}</span>）
                 </span>{{end}}
             </div>
-
+{{if eq $.PDF.Layout "simple"}}{{range .Projects}}
+            <div class="simple-project">
+                <div class="simple-project-heading">
+                    <span>{{.ProjectName}}</span>
+                    <span class="simple-project-period">{{.PeriodStartLabel}} 〜 {{.PeriodEndLabel}}</span>
+                </div>
+{{if notBlankText .Overview}}
+                <p class="simple-project-overview">{{.Overview}}</p>
+{{end}}
+                <dl class="simple-project-fields">
+{{if notBlankText .TeamComp}}
+                    <dt>チーム構成</dt>
+                    <dd>{{.TeamComp}}</dd>
+{{end}}{{if notBlankText .Role}}
+                    <dt>役割</dt>
+                    <dd>{{.Role}}</dd>
+{{end}}{{with .Achievements}}
+                    <dt>主な成果</dt>
+                    <dd>{{range .}}<div>{{.}}</div>{{end}}</dd>
+{{end}}{{if notBlankText .Process.Label}}
+                    <dt>作業工程</dt>
+                    <dd>{{.Process.Label}}</dd>
+{{end}}{{with .TechSections}}
+                    <dt>技術</dt>
+                    <dd class="tech-names">{{range .}}<div>{{.Title}}：{{range $j, $line := .Lines}}{{if $j}}、{{end}}{{$line.Value}}{{end}}</div>{{end}}</dd>
+{{end}}
+                </dl>
+            </div>
+{{end}}{{else if eq $.PDF.Layout "compact"}}
+            <table class="work-table">
+                <thead>
+                    <tr>
+                        <th class="period-col">期間</th>
+                        <th>業務内容</th>
+                    </tr>
+                </thead>
+                <tbody>{{range .Projects}}
+                    <tr>
+                        <td class="period-cell">
+                            <span class="period-part">{{.PeriodStartLabel}}</span>
+                            <span class="period-part">～</span>
+                            <span class="period-part">{{.PeriodEndLabel}}</span>
+                        </td>
+                        <td class="compact-content-cell">
+                            <div class="project-name">{{.ProjectName}}</div>
+                            {{if notBlankText .Overview}}<p>{{.Overview}}</p>{{end}}
+                            {{if notBlankText .TeamComp}}<p><span class="compact-label">チーム構成：</span>{{.TeamComp}}</p>{{end}}
+                            {{if notBlankText .Role}}<p><span class="compact-label">役割：</span>{{.Role}}</p>{{end}}
+                            {{with .Achievements}}<p class="compact-label">主な成果：</p>{{range .}}<p>{{.}}</p>{{end}}{{end}}
+                            {{if notBlankText .Process.Label}}<p><span class="compact-label">作業工程：</span>{{.Process.Label}}</p>{{end}}
+                            {{with .TechSections}}<p class="tech-names"><span class="compact-label">技術：</span>{{range $i, $section := .}}{{if $i}}、{{end}}{{range $j, $line := .Lines}}{{if $j}}、{{end}}{{$line.Value}}{{end}}{{end}}</p>{{end}}
+                        </td>
+                    </tr>{{end}}
+                </tbody>
+            </table>
+{{else}}
             <table class="work-table">
                 <thead>
                     <tr>
@@ -440,7 +681,7 @@
                     </tr>{{end}}
                 </tbody>
             </table>
-        </div>
+{{end}}        </div>
 {{end}}
     </div>
 {{end}}{{with .Export.Certifications}}
@@ -468,12 +709,8 @@
         <div class="portfolio-box">
             <div class="portfolio-title">{{.Name}}</div>
             {{if notBlankText .Overview}}<p>{{.Overview}}</p>{{end}}
-            {{if notBlankText .URL}}<p>
-                URL：<span>{{.URL}}</span>
-            </p>{{end}}
-            {{if notBlank .TechStack}}<p>
-                技術スタック：<span>{{deref .TechStack}}</span>
-            </p>{{end}}
+            {{if notBlankText .URL}}<p>URL：<span>{{.URL}}</span></p>{{end}}
+            {{if notBlank .TechStack}}<p>技術スタック：<span>{{deref .TechStack}}</span></p>{{end}}
         </div>
 {{end}}
     </div>

@@ -12,6 +12,7 @@ import {
     ok,
     providerOnlyUser,
     respond,
+    pdfSettings,
     resumeDetail,
     resumeListReply,
     resumeReply,
@@ -82,6 +83,7 @@ const expectLoginPage = async (page: Page): Promise<void> => {
 
 const RESUME_API = `/api/resumes/${RESUME_ID}`;
 const EXPORT_API = `${RESUME_API}/export`;
+const PDF_SETTINGS_API = `${RESUME_API}/pdf-settings`;
 const BACKUP_API = `${RESUME_API}/backup`;
 
 /** 答えのヘッダ Content-Disposition に入れる、日本語の名前 */
@@ -140,6 +142,7 @@ const exportPdfOperation = (name: string, reply: ApiReply, fileName: string): Op
     fixture: () =>
         respond({
             ...editPageReplies(),
+            [`GET ${PDF_SETTINGS_API}`]: { status: 200, json: pdfSettings },
             // プレビューを作る要求と、書き出す要求に、同じ答えを返す
             [`POST ${EXPORT_API}`]: reply,
         }),
@@ -554,6 +557,7 @@ export const operations: Operation[] = [
         fixture: () =>
             respond({
                 ...editPageReplies(),
+                [`GET ${PDF_SETTINGS_API}`]: { status: 200, json: pdfSettings },
                 [`POST ${EXPORT_API}`]: fileReply("application/pdf", PDF_BODY),
             }),
         run: async (page) => {

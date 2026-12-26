@@ -11,7 +11,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 
 import type { Resume } from "@/features/resume";
-import { BASIC_INFO_ENTRY_ID, TEMP_ID_PREFIX, useResumeStore, useSaveEntry } from "@/features/resume";
+import { BASIC_INFO_ENTRY_ID, SUMMARY_ENTRY_ID, TEMP_ID_PREFIX, useResumeStore, useSaveEntry } from "@/features/resume";
 import { ApiError, protectedFetch } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
 import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
@@ -195,6 +195,39 @@ describe("useSaveEntry", () => {
             });
         });
 
+        it("職務要約は、職務要約だけを送り、ほかの未保存の入力を残すこと", async () => {
+            vi.mocked(protectedFetch).mockResolvedValue(
+                createApiResponse({ ...fullResume(), summary: "変更後", updatedAt: SAVED_AT }),
+            );
+            store().updateResume({ lastName: "入力中" });
+            store().updateSummary("変更後");
+
+            await renderSaveEntry()(SUMMARY_ENTRY_ID);
+
+            expect(readRequest(protectedFetch)).toMatchObject({
+                url: "/api/resumes/resume-1/summary",
+                method: "PUT",
+                body: { summary: "変更後" },
+            });
+            expect(store().resume).toMatchObject({ lastName: "入力中", summary: "変更後", updatedAt: SAVED_AT });
+            expect([...store().dirtyEntryIds]).toEqual([BASIC_INFO_ENTRY_ID]);
+            expect(store().savingEntryId).toBeNull();
+        });
+
+        it("職務要約の保存中に入力した文字は、保存のあとも残し、未保存のままにすること", async () => {
+            store().updateSummary("変更後");
+            const { respond } = holdResponse();
+            const saving = renderSaveEntry()(SUMMARY_ENTRY_ID);
+            await vi.waitFor(() => expect(store().savingEntryId).toBe(SUMMARY_ENTRY_ID));
+
+            store().updateSummary("変更後の続き");
+            respond(createApiResponse({ ...fullResume(), summary: "変更後", updatedAt: SAVED_AT }));
+            await saving;
+
+            expect(store().resume).toMatchObject({ summary: "変更後の続き", updatedAt: SAVED_AT });
+            expect([...store().dirtyEntryIds]).toEqual([SUMMARY_ENTRY_ID]);
+        });
+
         it.each(listCases)(
             "$section の既存のエントリーは更新し、保存した時刻を更新して未保存を解除すること",
             async ({ id, path, body }) => {
@@ -243,7 +276,7 @@ describe("useSaveEntry", () => {
     });
 
     describe("保存の知らせ方", () => {
-        it.each([BASIC_INFO_ENTRY_ID, ...listCases.map(({ id }) => id)])(
+        it.each([BASIC_INFO_ENTRY_ID, SUMMARY_ENTRY_ID, ...listCases.map(({ id }) => id)])(
             "%s の保存では、成功の通知を表示せず、通信に失敗しても画面を移動しないこと",
             async (id) => {
                 vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(fullResume()));
@@ -302,6 +335,7 @@ describe("useSaveEntry", () => {
         it.each([
             ["職歴", "career-1", (value: string) => store().updateEntry("careers", "career-1", { companyName: value })],
             ["基本情報", BASIC_INFO_ENTRY_ID, (value: string) => store().updateResume({ lastName: value })],
+            ["職務要約", SUMMARY_ENTRY_ID, (value: string) => store().updateSummary(value)],
         ])(
             "%sを保存中に編集したときは、受け付けられなかった失敗を残さず、通信の失敗は残すこと",
             async (_, entryId, edit) => {
@@ -335,6 +369,17 @@ describe("useSaveEntry", () => {
             await saving;
 
             expect(store().saveFailures).toEqual({ [BASIC_INFO_ENTRY_ID]: "rejected" });
+        });
+
+        it("受け付けられなかった職務要約の理由を、職務要約の欄に残すこと", async () => {
+            const errors = { summary: ["職務要約は400文字以内で入力してください。"] };
+            vi.mocked(protectedFetch).mockRejectedValue(apiError(400, errors));
+            store().updateSummary("変更後");
+
+            await renderSaveEntry()(SUMMARY_ENTRY_ID);
+
+            expect(store().getEntryErrors(SUMMARY_ENTRY_ID)).toEqual(errors);
+            expect(store().saveFailures).toEqual({ [SUMMARY_ENTRY_ID]: "rejected" });
         });
 
         it("オフラインのときは、要求を送らずに失敗として残すこと", async () => {
@@ -404,7 +449,7 @@ describe("useSaveEntry", () => {
     describe("応答を待つ間に別の職務経歴書を開いたとき", () => {
         const other = (): Resume => ({ ...fullResume(), id: "resume-2", resumeName: "別の職務経歴書" });
 
-        it.each([BASIC_INFO_ENTRY_ID, ...listCases.map(({ id }) => id)])(
+        it.each([BASIC_INFO_ENTRY_ID, SUMMARY_ENTRY_ID, ...listCases.map(({ id }) => id)])(
             "%s の保存が成功しても、開いた職務経歴書のデータと未保存の印を変えないこと",
             async (entryId) => {
                 store().addDirtyEntryId(entryId);

@@ -124,6 +124,21 @@ func TestExportBody_RejectRules(t *testing.T) {
 			want: exportBodyWant{errors: map[string][]string{"pdfSettings.fontFamily": {"フォント種類が不正です。"}}},
 		},
 		{
+			name: "レイアウトと改ページのある本文",
+			body: exportPDFBody(t, `"fontFamily"`, `"layout":"simple","companyPageBreak":false,"fontFamily"`),
+			want: exportBodyWant{request: okPDF},
+		},
+		{
+			name: "知らないレイアウト",
+			body: exportPDFBody(t, `"fontFamily"`, `"layout":"wide","fontFamily"`),
+			want: exportBodyWant{errors: map[string][]string{"pdfSettings.layout": {"レイアウトが不正です。"}}},
+		},
+		{
+			name: "改ページの型が違う",
+			body: exportPDFBody(t, `"fontFamily"`, `"companyPageBreak":"false","fontFamily"`),
+			want: exportBodyWant{unreadable: true},
+		},
+		{
 			name: "形式が空の文字列",
 			body: exportPDFBody(t, `"format":"pdf"`, `"format":""`),
 			want: exportBodyWant{errors: map[string][]string{"format": {"エクスポート形式は入力必須です。", "エクスポート形式が不正です。"}}},

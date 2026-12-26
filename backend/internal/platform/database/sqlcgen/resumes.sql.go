@@ -388,7 +388,9 @@ SELECT
     last_name,
     first_name,
     created_at,
-    updated_at
+    updated_at,
+    summary,
+    pdf_settings
 FROM
     resumes
 WHERE
@@ -413,6 +415,8 @@ func (q *Queries) GetResume(ctx context.Context, arg GetResumeParams) (Resume, e
 		&i.FirstName,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Summary,
+		&i.PdfSettings,
 	)
 	return i, err
 }
@@ -426,7 +430,9 @@ SELECT
     last_name,
     first_name,
     created_at,
-    updated_at
+    updated_at,
+    summary,
+    pdf_settings
 FROM
     resumes
 WHERE
@@ -453,8 +459,32 @@ func (q *Queries) GetResumeForUpdate(ctx context.Context, arg GetResumeForUpdate
 		&i.FirstName,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Summary,
+		&i.PdfSettings,
 	)
 	return i, err
+}
+
+const getResumePdfSettings = `-- name: GetResumePdfSettings :one
+SELECT
+    pdf_settings
+FROM
+    resumes
+WHERE
+    id = $1
+    AND user_id = $2
+`
+
+type GetResumePdfSettingsParams struct {
+	ID     pgtype.UUID
+	UserID pgtype.UUID
+}
+
+func (q *Queries) GetResumePdfSettings(ctx context.Context, arg GetResumePdfSettingsParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getResumePdfSettings, arg.ID, arg.UserID)
+	var pdf_settings []byte
+	err := row.Scan(&pdf_settings)
+	return pdf_settings, err
 }
 
 const insertCareer = `-- name: InsertCareer :exec
@@ -726,22 +756,26 @@ INSERT INTO resumes (
     last_name,
     first_name,
     created_at,
-    updated_at
+    updated_at,
+    summary,
+    pdf_settings
 )
 VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
 `
 
 type InsertResumeParams struct {
-	ID        pgtype.UUID
-	UserID    pgtype.UUID
-	Name      string
-	Date      pgtype.Date
-	LastName  pgtype.Text
-	FirstName pgtype.Text
-	CreatedAt pgtype.Timestamp
-	UpdatedAt pgtype.Timestamp
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	Name        string
+	Date        pgtype.Date
+	LastName    pgtype.Text
+	FirstName   pgtype.Text
+	CreatedAt   pgtype.Timestamp
+	UpdatedAt   pgtype.Timestamp
+	Summary     pgtype.Text
+	PdfSettings []byte
 }
 
 func (q *Queries) InsertResume(ctx context.Context, arg InsertResumeParams) error {
@@ -754,6 +788,8 @@ func (q *Queries) InsertResume(ctx context.Context, arg InsertResumeParams) erro
 		arg.FirstName,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Summary,
+		arg.PdfSettings,
 	)
 	return err
 }
@@ -1050,6 +1086,7 @@ SELECT
     first_name,
     created_at,
     updated_at,
+    summary,
     (SELECT COUNT(*) FROM careers WHERE careers.resume_id = resumes.id) AS career_count,
     (SELECT COUNT(*) FROM projects WHERE projects.resume_id = resumes.id) AS project_count,
     (SELECT COUNT(*) FROM self_promotions WHERE self_promotions.resume_id = resumes.id) AS self_promotion_count
@@ -1070,6 +1107,7 @@ type ListResumesByUserIDRow struct {
 	FirstName          pgtype.Text
 	CreatedAt          pgtype.Timestamp
 	UpdatedAt          pgtype.Timestamp
+	Summary            pgtype.Text
 	CareerCount        int64
 	ProjectCount       int64
 	SelfPromotionCount int64
@@ -1097,6 +1135,7 @@ func (q *Queries) ListResumesByUserID(ctx context.Context, userID pgtype.UUID) (
 			&i.FirstName,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Summary,
 			&i.CareerCount,
 			&i.ProjectCount,
 			&i.SelfPromotionCount,
@@ -1472,6 +1511,50 @@ func (q *Queries) UpdateResumeBasic(ctx context.Context, arg UpdateResumeBasicPa
 		arg.FirstName,
 		arg.UpdatedAt,
 	)
+	return err
+}
+
+const updateResumePdfSettings = `-- name: UpdateResumePdfSettings :execrows
+UPDATE
+    resumes
+SET
+    pdf_settings = $3
+WHERE
+    id = $1
+    AND user_id = $2
+`
+
+type UpdateResumePdfSettingsParams struct {
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	PdfSettings []byte
+}
+
+// PDF の設定は職務経歴書の内容ではないので、更新の日時を変えない。
+func (q *Queries) UpdateResumePdfSettings(ctx context.Context, arg UpdateResumePdfSettingsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateResumePdfSettings, arg.ID, arg.UserID, arg.PdfSettings)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateResumeSummary = `-- name: UpdateResumeSummary :exec
+UPDATE
+    resumes
+SET
+    summary = $2
+WHERE
+    id = $1
+`
+
+type UpdateResumeSummaryParams struct {
+	ID      pgtype.UUID
+	Summary pgtype.Text
+}
+
+func (q *Queries) UpdateResumeSummary(ctx context.Context, arg UpdateResumeSummaryParams) error {
+	_, err := q.db.Exec(ctx, updateResumeSummary, arg.ID, arg.Summary)
 	return err
 }
 

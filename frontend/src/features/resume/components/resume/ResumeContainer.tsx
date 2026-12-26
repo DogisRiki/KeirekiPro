@@ -34,7 +34,7 @@ export const ResumeContainer = () => {
     const isStacked = useMediaQuery(useTheme().breakpoints.down("md"));
     const formRef = useRef<HTMLDivElement>(null);
 
-    const title = currentSection.label + "情報";
+    const title = currentSection.key === "summary" ? currentSection.label : currentSection.label + "情報";
 
     const [bottomMenuHeight, setBottomMenuHeight] = useState(0);
 

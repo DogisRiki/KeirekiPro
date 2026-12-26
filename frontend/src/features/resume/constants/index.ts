@@ -7,10 +7,12 @@ import {
     ProjectSection,
     SelfPromotionSection,
     SnsPlatformSection,
+    SummarySection,
 } from "@/features/resume";
 
 export const sections: SectionInfo[] = [
     { key: "basicInfo", label: "基本", type: "single", component: BasicInfoSection },
+    { key: "summary", label: "職務要約", type: "single", component: SummarySection },
     { key: "career", label: "職歴", type: "list", component: CareerSection },
     { key: "project", label: "プロジェクト", type: "list", component: ProjectSection },
     { key: "certification", label: "保有資格", type: "list", component: CertificationSection },
@@ -89,6 +91,7 @@ export const techStackInfo = [
 
 /** backend の上限と同じ値。backend も UTF-16 の単位で数えるので、string.length と比べられる */
 export const LONG_TEXT_MAX_LENGTH = 1000;
+export const SUMMARY_MAX_LENGTH = 400;
 
 /** 登録が0件のときに表示する、項目の呼び方と記入例 */
 export const ENTRY_GUIDES: Record<ListSectionName, { label: string; examples: { name: string; value: string }[] }> = {
@@ -162,3 +165,5 @@ export const BASIC_INFO_FIELD_IDS = {
     lastName: "resume-last-name",
     firstName: "resume-first-name",
 } as const;
+
+export const SUMMARY_FIELD_ID = "resume-summary";

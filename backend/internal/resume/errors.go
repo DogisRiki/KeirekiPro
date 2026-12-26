@@ -78,6 +78,10 @@ const (
 	MessageFirstNameTooLong      = "名は10文字以内で入力してください。"
 	MessageFirstNameInvalidChars = "名には英字、ひらがな、カタカナ、漢字のみ使用できます。"
 
+	// 次の2つは、職務要約の文言である。職務要約の更新の入力欄の検査で、項目 summary に付ける。
+	MessageSummaryRequired = "職務要約は入力必須です。"
+	MessageSummaryTooLong  = "職務要約は400文字以内で入力してください。"
+
 	// 次の2つは、会社名の文言である。職歴とプロジェクトの入力欄の検査と、会社名の値の決まりで、項目 companyName に付ける。
 	MessageCompanyNameRequired = "会社名は入力必須です。"
 	MessageCompanyNameTooLong  = "会社名は50文字以内で入力してください。"

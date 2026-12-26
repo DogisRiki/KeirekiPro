@@ -43,10 +43,13 @@ func (s store) listResumes(ctx context.Context, userID uuid.UUID) ([]ListedResum
 	}
 	resumes := make([]ListedResume, 0, len(rows))
 	for _, row := range rows {
-		r := fromResumeRow(sqlcgen.Resume{
+		r, err := fromResumeRow(sqlcgen.Resume{
 			ID: row.ID, UserID: row.UserID, Name: row.Name, Date: row.Date, LastName: row.LastName, FirstName: row.FirstName,
-			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Summary: row.Summary,
 		})
+		if err != nil {
+			return nil, err
+		}
 		target := exportRuleTargetOf(&r)
 		target.careers, target.projects, target.selfPromotions = int(row.CareerCount), int(row.ProjectCount), int(row.SelfPromotionCount)
 		resumes = append(resumes, ListedResume{Resume: r, MissingExportItems: len(target.missing())})
@@ -73,7 +76,10 @@ func (s store) withEntries(ctx context.Context, row sqlcgen.Resume, err error) (
 	if err != nil {
 		return Resume{}, false, fmt.Errorf("経歴書を読めません: %w", err)
 	}
-	r := fromResumeRow(row)
+	r, err := fromResumeRow(row)
+	if err != nil {
+		return Resume{}, false, err
+	}
 	if err := s.loadEntries(ctx, &r); err != nil {
 		return Resume{}, false, err
 	}
@@ -108,6 +114,10 @@ func (s store) userExists(ctx context.Context, userID uuid.UUID) (bool, error) {
 
 // insertResume は、経歴書の行と6つの欄のすべての項目を書く。経歴書を写して作るときも、この関数で書く。
 func (s store) insertResume(ctx context.Context, r Resume) error {
+	pdfSettings, err := encodePDFSettings(r.PDFSettings)
+	if err != nil {
+		return err
+	}
 	if err := s.q.InsertResume(ctx, sqlcgen.InsertResumeParams{
 		ID:        toUUID(r.ID),
 		UserID:    toUUID(r.UserID),
@@ -117,6 +127,9 @@ func (s store) insertResume(ctx context.Context, r Resume) error {
 		FirstName: toText(r.FirstName),
 		CreatedAt: toTimestamp(r.CreatedAt),
 		UpdatedAt: toTimestamp(r.UpdatedAt),
+
+		Summary:     toText(r.Summary),
+		PdfSettings: pdfSettings,
 	}); err != nil {
 		return fmt.Errorf("経歴書を書けません: %w", err)
 	}
@@ -165,6 +178,63 @@ func (s store) updateResumeBasic(ctx context.Context, r Resume) error {
 		return fmt.Errorf("経歴書の基本の情報を書けません: %w", err)
 	}
 	return nil
+}
+
+func (s store) updateSummary(ctx context.Context, resumeID uuid.UUID, summary string) error {
+	if err := s.q.UpdateResumeSummary(ctx, sqlcgen.UpdateResumeSummaryParams{
+		ID: toUUID(resumeID), Summary: toText(&summary),
+	}); err != nil {
+		return fmt.Errorf("職務要約を書けません: %w", err)
+	}
+	return nil
+}
+
+// pdfSettings は、経歴書に保存した PDF の設定を読む。保存した設定が無ければ nil を返す。
+// 経歴書が無いか、ほかの利用者の経歴書なら、false を返す。
+func (s store) pdfSettings(ctx context.Context, userID, resumeID uuid.UUID) (*PDFSettings, bool, error) {
+	b, err := s.q.GetResumePdfSettings(ctx, sqlcgen.GetResumePdfSettingsParams{ID: toUUID(resumeID), UserID: toUUID(userID)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("PDF の設定を読めません: %w", err)
+	}
+	settings, err := decodePDFSettings(b)
+	return settings, err == nil, err
+}
+
+// updatePDFSettings は、経歴書が無いか、ほかの利用者の経歴書なら、false を返す。
+func (s store) updatePDFSettings(ctx context.Context, userID, resumeID uuid.UUID, settings PDFSettings) (bool, error) {
+	b, err := encodePDFSettings(&settings)
+	if err != nil {
+		return false, err
+	}
+	rows, err := s.q.UpdateResumePdfSettings(ctx, sqlcgen.UpdateResumePdfSettingsParams{
+		ID: toUUID(resumeID), UserID: toUUID(userID), PdfSettings: b,
+	})
+	return found(rows, err, "PDF の設定を書けません")
+}
+
+func encodePDFSettings(settings *PDFSettings) ([]byte, error) {
+	if settings == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(settings)
+	if err != nil {
+		return nil, fmt.Errorf("PDF の設定を JSON にできません: %w", err)
+	}
+	return b, nil
+}
+
+func decodePDFSettings(b []byte) (*PDFSettings, error) {
+	if b == nil {
+		return nil, nil
+	}
+	var settings PDFSettings
+	if err := json.Unmarshal(b, &settings); err != nil {
+		return nil, fmt.Errorf("PDF の設定の JSON を読めません: %w", err)
+	}
+	return &settings, nil
 }
 
 func (s store) touchResume(ctx context.Context, resumeID uuid.UUID, updatedAt time.Time) error {
@@ -625,7 +695,11 @@ func fromTimestamp(t pgtype.Timestamp) time.Time {
 	return time.Date(v.Year(), v.Month(), v.Day(), v.Hour(), v.Minute(), v.Second(), v.Nanosecond(), japanZone)
 }
 
-func fromResumeRow(row sqlcgen.Resume) Resume {
+func fromResumeRow(row sqlcgen.Resume) (Resume, error) {
+	settings, err := decodePDFSettings(row.PdfSettings)
+	if err != nil {
+		return Resume{}, err
+	}
 	return Resume{
 		ID:        fromUUID(row.ID),
 		UserID:    fromUUID(row.UserID),
@@ -635,5 +709,8 @@ func fromResumeRow(row sqlcgen.Resume) Resume {
 		FirstName: fromText(row.FirstName),
 		CreatedAt: fromTimestamp(row.CreatedAt),
 		UpdatedAt: fromTimestamp(row.UpdatedAt),
-	}
+
+		Summary:     fromText(row.Summary),
+		PDFSettings: settings,
+	}, nil
 }

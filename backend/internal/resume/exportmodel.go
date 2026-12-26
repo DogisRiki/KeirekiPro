@@ -13,6 +13,8 @@ type exportModel struct {
 	Title           string
 	AsOfDateLabel   string
 	FullName        string
+	Summary         string
+	Skills          []exportSkillGroup
 	Careers         []exportCareer
 	CompanySections []exportCompanySection
 	Certifications  []exportCertification
@@ -108,6 +110,10 @@ func buildExportModel(r Resume) exportModel {
 		AsOfDateLabel: fmt.Sprintf("%d年%d月%d日現在", r.Date.Year, int(r.Date.Month), r.Date.Day),
 		FullName:      formatExportFullName(r.LastName, r.FirstName),
 	}
+	if r.Summary != nil {
+		m.Summary = *r.Summary
+	}
+	m.Skills = buildExportSkills(r.Projects, YearMonth{Year: r.Date.Year, Month: r.Date.Month})
 	for _, c := range r.Careers {
 		m.Careers = append(m.Careers, exportCareer{PeriodLabel: formatExportPeriod(c.Period), CompanyName: c.CompanyName})
 	}

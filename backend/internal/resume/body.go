@@ -62,6 +62,10 @@ type createResumeRequest struct {
 	ResumeID   jsonResumeID `json:"resumeId"`
 }
 
+type updateSummaryRequest struct {
+	Summary *string `json:"summary"`
+}
+
 type updateResumeBasicRequest struct {
 	ResumeName *string  `json:"resumeName"`
 	Date       jsonDate `json:"date"`

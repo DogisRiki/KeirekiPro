@@ -1,9 +1,14 @@
 import dayjs from "dayjs";
 
-import type { Resume, SaveFailure, SectionName } from "@/features/resume";
-import { BASIC_INFO_ENTRY_ID, getResumeKey, isTempId, sections } from "@/features/resume";
-
-type ListSectionName = Exclude<SectionName, "basicInfo">;
+import type { ListSectionName, Resume, SaveFailure } from "@/features/resume";
+import {
+    BASIC_INFO_ENTRY_ID,
+    getResumeKey,
+    isListSection,
+    isTempId,
+    sections,
+    SUMMARY_ENTRY_ID,
+} from "@/features/resume";
 
 type ListEntryLocation = { section: ListSectionName; entry: { id: string } };
 
@@ -16,7 +21,7 @@ export const formatDateSafe = (date: string | null | undefined): string => {
 export const findListEntry = (resume: Resume, entryId: string): ListEntryLocation | undefined => {
     for (const { key } of sections) {
         const listKey = getResumeKey(key);
-        if (key === "basicInfo" || !listKey) continue;
+        if (!isListSection(key) || !listKey) continue;
         const entry = resume[listKey].find((item) => item.id === entryId);
         if (entry) return { section: key, entry };
     }
@@ -39,6 +44,8 @@ export const isEntryComplete = (resume: Resume, entryId: string): boolean => {
     if (entryId === BASIC_INFO_ENTRY_ID) {
         return [resume.resumeName, formatDateSafe(resume.date), resume.lastName, resume.firstName].every(isFilled);
     }
+
+    if (entryId === SUMMARY_ENTRY_ID) return isFilled(resume.summary);
 
     const location = findListEntry(resume, entryId);
     if (!location) return false;
@@ -67,7 +74,7 @@ type SaveStatusSource = {
 };
 
 const describeEntries = (resume: Resume, [firstId, ...rest]: string[]): string => {
-    const section = findListEntry(resume, firstId)?.section;
+    const section = firstId === SUMMARY_ENTRY_ID ? "summary" : findListEntry(resume, firstId)?.section;
     const name = sections.find(({ key }) => key === section)?.label ?? "基本情報";
     return rest.length > 0 ? `${name}ほか${rest.length}件` : name;
 };
@@ -84,7 +91,7 @@ export const getSaveStatus = ({ resume, dirtyEntryIds, savingEntryId, saveFailur
     return { kind: "incomplete", target: describeEntries(resume, unsavedIds) };
 };
 
-type ExportRequirementKey = "date" | "lastName" | "firstName" | "career" | "project" | "selfPromotion";
+type ExportRequirementKey = "date" | "lastName" | "firstName" | "summary" | "career" | "project" | "selfPromotion";
 
 export type ExportRequirement = { key: ExportRequirementKey; label: string; isFilled: boolean };
 
@@ -95,6 +102,7 @@ export const getExportRequirements = (resume: Resume): ExportRequirement[] => {
         { key: "date", label: "日付", isFilled: isFilled(formatDateSafe(resume.date)) },
         { key: "lastName", label: "姓", isFilled: isFilled(resume.lastName) },
         { key: "firstName", label: "名", isFilled: isFilled(resume.firstName) },
+        { key: "summary", label: "職務要約", isFilled: isFilled(resume.summary) },
         { key: "career", label: "職歴", isFilled: hasSaved(resume.careers) },
         { key: "project", label: "プロジェクト", isFilled: hasSaved(resume.projects) },
         { key: "selfPromotion", label: "自己PR", isFilled: hasSaved(resume.selfPromotions) },

@@ -30,6 +30,10 @@ type Resume struct {
 	// LastName と FirstName は姓と名である。データベースの値が NULL のとき nil にする。
 	LastName  *string
 	FirstName *string
+	// Summary は職務要約である。データベースの値が NULL のとき nil にする。
+	Summary *string
+	// PDFSettings は、この経歴書に保存した PDF の設定である。保存した設定が無いとき nil にする。
+	PDFSettings *PDFSettings
 	// CreatedAt と UpdatedAt は、時差を持たない日本の時刻である。
 	CreatedAt time.Time
 	UpdatedAt time.Time
