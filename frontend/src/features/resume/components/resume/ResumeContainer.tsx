@@ -80,7 +80,7 @@ export const ResumeContainer = () => {
             <Grid container spacing={3} sx={{ mt: 2, mb: `${bottomMenuHeight}px` }}>
                 {currentSection.type === "list" && (
                     <Grid size={{ xs: 12, md: 4 }}>
-                        <EntryList onResumeNotFound={handleResumeNotFound} />
+                        <EntryList onResumeNotFound={handleResumeNotFound} onEntryOpened={scrollToForm} />
                     </Grid>
                 )}
                 <Grid size={{ xs: 12, md: currentSection.type === "list" ? 8 : 12 }}>

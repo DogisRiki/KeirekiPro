@@ -3,6 +3,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import FiberManualRecordIcon from "@mui/icons-material/FiberManualRecord";
 import { IconButton, ListItem, ListItemButton, ListItemText, Tooltip } from "@mui/material";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 
 import { Dialog } from "@/components/ui";
 import type { Project } from "@/features/resume";
@@ -11,10 +12,11 @@ import { createTempId, getEntryText, isTempId, useResumeStore } from "@/features
 interface EntryListItemProps {
     entry: { id: string };
     onDeleteEntry: (entryId: string, needsConfirm: boolean) => void;
+    onSelect?: () => void;
     onDuplicate?: () => void;
 }
 
-export const EntryListItem = ({ entry, onDeleteEntry, onDuplicate }: EntryListItemProps) => {
+export const EntryListItem = ({ entry, onDeleteEntry, onSelect, onDuplicate }: EntryListItemProps) => {
     const { activeSection, activeEntryId, setActiveEntryId, resume, updateSection } = useResumeStore();
     const dirtyEntryIds = useResumeStore((state) => state.dirtyEntryIds);
 
@@ -71,11 +73,18 @@ export const EntryListItem = ({ entry, onDeleteEntry, onDuplicate }: EntryListIt
         };
 
         const updatedProjects = [duplicatedProject, ...resume.projects];
-        updateSection("projects", updatedProjects);
-
-        setActiveEntryId(tempId);
+        flushSync(() => {
+            updateSection("projects", updatedProjects);
+            setActiveEntryId(tempId);
+        });
 
         onDuplicate?.();
+    };
+
+    const handleSelect = () => {
+        // 入力画面を描画し終えないと、呼び出し元がスクロールする位置が決まらない
+        flushSync(() => setActiveEntryId(entry.id));
+        onSelect?.();
     };
 
     return (
@@ -83,7 +92,7 @@ export const EntryListItem = ({ entry, onDeleteEntry, onDuplicate }: EntryListIt
             <ListItem disablePadding sx={{ mb: 1 }}>
                 <ListItemButton
                     selected={activeEntryId === entry.id}
-                    onClick={() => setActiveEntryId(entry.id)}
+                    onClick={handleSelect}
                     sx={{
                         display: "flex",
                         justifyContent: "space-between",

@@ -1,10 +1,9 @@
-import { Box } from "@mui/material";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 import { useState } from "react";
 
 import { Autocomplete, DatePicker, TextField } from "@/components/ui";
-import { useCertificationList, useResumeStore } from "@/features/resume";
+import { InputGuide, NoEntrySelected, useCertificationList, useResumeStore } from "@/features/resume";
 import { stringListToBulletList } from "@/utils";
 
 const DEFAULT_NAME = "新しい資格";
@@ -24,7 +23,7 @@ export const CertificationSection = () => {
     const currentCertification = resume?.certifications?.find((cert) => cert.id === activeEntryId) ?? null;
 
     if (!currentCertification) {
-        return <Box sx={{ p: 2, color: "text.secondary" }}>一覧から資格を選択してください。</Box>;
+        return <NoEntrySelected section="certification" message="一覧から資格を選択してください。" />;
     }
 
     const errors = getEntryErrors(currentCertification.id);
@@ -70,9 +69,8 @@ export const CertificationSection = () => {
                         {...params}
                         label="資格名"
                         required
-                        placeholder="（例）基本情報処理技術者"
                         error={!!errors.name?.length}
-                        helperText={stringListToBulletList(errors.name)}
+                        helperText={<InputGuide errors={errors.name} example="基本情報技術者試験" />}
                         onFocus={handleNameFocus}
                         slotProps={{
                             ...params.slotProps,

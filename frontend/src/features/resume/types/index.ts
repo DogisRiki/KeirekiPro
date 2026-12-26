@@ -11,6 +11,8 @@ export type SectionName =
     | "snsPlatform"
     | "selfPromotion";
 
+export type ListSectionName = Exclude<SectionName, "basicInfo">;
+
 export interface SectionInfo {
     key: SectionName;
     label: string;
