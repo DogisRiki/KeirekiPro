@@ -54,6 +54,9 @@ _kp_cl_unix_path() {
     if command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s\n' "$1"; fi
 }
 
+# リンクを解決したパスを出す。macOS の /tmp は /private/tmp へのリンクで、git が出す worktree のパスと比較できないためである
+_kp_cl_real_path() { (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"; }
+
 # 一時フォルダと Claude Code の一時フォルダを KP_CL_TMP と KP_CL_CLAUDE_TMP に入れる。
 # 場所は https://code.claude.com/docs/en/env-vars.md の CLAUDE_CODE_TMPDIR と
 # https://code.claude.com/docs/en/claude-directory.md に書かれている
@@ -123,8 +126,10 @@ _kp_cl_temp() { # <kp_live_folders の出力>
     local entry path folder _ out worktrees='' bytes=0 count=0
     local -a paths=()
     _kp_cl_locate_temp
+    KP_CL_TMP=$(_kp_cl_real_path "$KP_CL_TMP")
+    KP_CL_CLAUDE_TMP=$(_kp_cl_real_path "$KP_CL_CLAUDE_TMP")
     while IFS=$'\t' read -r folder _; do
-        [ -n "$folder" ] && worktrees+="$(_kp_cl_unix_path "$folder")"$'\n'
+        [ -n "$folder" ] && worktrees+="$(_kp_cl_real_path "$(_kp_cl_unix_path "$folder")")"$'\n'
     done <<<"$1"
     while IFS= read -r -d '' entry; do
         bytes=$((bytes + ${entry%%$'\t'*}))

@@ -203,6 +203,12 @@ t_temp_readonly_deleted() {
 
 t_temp_worktree_kept() {
     local wt="$CLAUDE_TMP/proj/session/wt"
+    # macOS の /tmp は /private/tmp へのリンクで、git はリンクの先のパスを出す。Git Bash ではリンクを作れない
+    if ! command -v cygpath >/dev/null 2>&1; then
+        rm -rf "$TMP_ROOT/temp-real"
+        mv "$TMP_ROOT/temp" "$TMP_ROOT/temp-real"
+        ln -s temp-real "$TMP_ROOT/temp"
+    fi
     # git に渡すパスは、Windows ではドライブ文字の形にする
     git -C "$MAIN_DIR" worktree add -q "$WORK${wt#"$TMP_ROOT"}" -b feat/in-temp || die "worktree を作成できない" || return 1
     old "$CLAUDE_TMP/proj/session"
