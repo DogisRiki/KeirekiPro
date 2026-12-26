@@ -59,7 +59,7 @@ _kp_cl_unix_path() {
     if command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s\n' "$1"; fi
 }
 
-# リンクを解決したパスを出す。macOS の /tmp は /private/tmp へのリンクで、git が出す worktree のパスと比較できないためである
+# macOS の /tmp は /private/tmp へのリンクで、git が出す worktree のパスと比較できないためである
 _kp_cl_real_path() { (cd "$1" 2>/dev/null && pwd -P) || printf '%s\n' "$1"; }
 
 # 一時フォルダと Claude Code の一時フォルダを KP_CL_TMP と KP_CL_CLAUDE_TMP に入れる。
@@ -152,7 +152,6 @@ _kp_cl_temp() { # <kp_live_folders の出力>
         fi
         count=$((count + 1))
     done
-    # 空になったプロジェクトのフォルダだけが削除される
     for path in ${paths[@]+"${paths[@]}"}; do
         case "$path" in "$KP_CL_CLAUDE_TMP"/*/*) printf '%s\0' "${path%/*}" ;; esac
     done | sort -zu | xargs -0 rmdir -- 2>/dev/null
@@ -194,7 +193,7 @@ _kp_cl_volumes() {
     _kp_cl_say "ボリューム: ${count}個を削除した"
 }
 
-_kp_cl_image_rm() { # <イメージの名前>
+_kp_cl_image_rm() {
     local out
     if out=$(docker image rm "$1" 2>&1); then
         KP_CL_IMAGES=$((KP_CL_IMAGES + 1))

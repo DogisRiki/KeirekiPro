@@ -126,7 +126,6 @@ die() { echo "  $*"; return 1; }
 
 fresh() { touch -d '20 days' "$@"; }
 
-# 場面ごとに、一時フォルダと docker の状態を作り直す
 reset() {
     rm -rf "$TMP_ROOT/temp" "$STATE"
     mkdir -p "$TMP_ROOT/temp"
@@ -387,7 +386,6 @@ t_trim() {
         || die "ビルドのキャッシュのファイルではないものを削除した"
 }
 
-# 手順の文書が、プログラムの出力と実物のファイルに合っているか
 t_docs() {
     local notice="$REPO/.claude/skills/start/cleanup-notice.md" word
     for word in "コマンドも送る" "量だけ送る" "送らない" "削除に失敗"; do
