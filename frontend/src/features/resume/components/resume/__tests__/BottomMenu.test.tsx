@@ -8,10 +8,6 @@ const hookState = vi.hoisted(() => ({
     exportMutate: vi.fn(),
     exportPending: false,
     exportOptions: undefined as NotFoundOptions,
-    openPreview: vi.fn(),
-    previewPending: false,
-    previewOpen: false,
-    previewOptions: undefined as NotFoundOptions,
 }));
 
 vi.mock("@/features/resume/hooks/useDeleteResume", () => ({
@@ -25,33 +21,19 @@ vi.mock("@/features/resume/hooks/useExportResume", () => ({
     },
 }));
 
-vi.mock("@/features/resume/hooks/useResumePdfPreview", async () => {
-    const { DEFAULT_RESUME_PDF_SETTINGS } = await import("@/features/resume/utils/pdfPreview");
-    return {
-        useResumePdfPreview: (options: NotFoundOptions) => {
-            hookState.previewOptions = options;
-            return {
-                open: hookState.previewOpen,
-                previewUrl: null,
-                settings: DEFAULT_RESUME_PDF_SETTINGS,
-                updateSettings: vi.fn(),
-                refresh: vi.fn(),
-                resetSettings: vi.fn(),
-                exportPdf: vi.fn(),
-                close: vi.fn(),
-                openPreview: hookState.openPreview,
-                isPending: hookState.previewPending,
-            };
-        },
-    };
-});
-
 import { act, screen, within } from "@testing-library/react";
 import { createRef } from "react";
 import { Route, Routes, useLocation } from "react-router";
 
 import { lightTheme } from "@/config/theme";
-import { BASIC_INFO_ENTRY_ID, BottomMenu, getEditScreenColors, useResumeStore } from "@/features/resume";
+import {
+    BASIC_INFO_ENTRY_ID,
+    BottomMenu,
+    DEFAULT_RESUME_PDF_SETTINGS,
+    getEditScreenColors,
+    useResumeStore,
+} from "@/features/resume";
+import type { PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { cloneResume } from "../../__tests__/resumeTestData";
@@ -80,13 +62,13 @@ const mockMobile = (isMobile: boolean) => {
     );
 };
 
-const renderMenu = () => {
+const renderMenu = (props: { pdfSettings?: PdfSettings; onPreviewOpen?: () => void } = {}) => {
     useResumeStore.getState().setResume(cloneResume({ id: "resume-1", resumeName: "Alpha Resume" }));
     const onSaveNow = vi.fn();
     const menuRef = createRef<HTMLDivElement>();
     const utils = renderWithProviders(
         <Routes>
-            <Route path="/resume/:id" element={<BottomMenu ref={menuRef} onSaveNow={onSaveNow} />} />
+            <Route path="/resume/:id" element={<BottomMenu ref={menuRef} onSaveNow={onSaveNow} {...props} />} />
             <Route path="/resume/list" element={<ResumeListProbe />} />
         </Routes>,
         { route: "/resume/resume-1" },
@@ -106,13 +88,9 @@ describe("BottomMenu", () => {
         resetStoresAndMocks([]);
         hookState.deleteMutate.mockReset();
         hookState.exportMutate.mockReset();
-        hookState.openPreview.mockReset();
         hookState.deletePending = false;
         hookState.exportPending = false;
-        hookState.previewPending = false;
-        hookState.previewOpen = false;
         hookState.exportOptions = undefined;
-        hookState.previewOptions = undefined;
     });
 
     describe("PC幅", () => {
@@ -181,15 +159,31 @@ describe("BottomMenu", () => {
             expect(screen.queryByRole("switch")).not.toBeInTheDocument();
         });
 
-        it("エクスポートからPDFを選ぶと、表示中の職務経歴書のプレビューを開き、メニューを閉じること", async () => {
-            const { user } = renderMenu();
+        it("エクスポートからPDFを選ぶと、プレビューの設定で表示中の職務経歴書をPDFで出力し、メニューを閉じること", async () => {
+            const pdfSettings: PdfSettings = { ...DEFAULT_RESUME_PDF_SETTINGS, layout: "simple" };
+            const { user } = renderMenu({ pdfSettings });
 
             await user.click(screen.getByRole("button", { name: "エクスポート" }));
             await user.click(screen.getByRole("menuitem", { name: "PDFでエクスポート" }));
 
-            expect(hookState.openPreview).toHaveBeenCalledWith("resume-1");
-            expect(hookState.exportMutate).not.toHaveBeenCalled();
+            expect(hookState.exportMutate).toHaveBeenCalledExactlyOnceWith({
+                resumeId: "resume-1",
+                format: "pdf",
+                pdfSettings,
+            });
             expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+        });
+
+        it("書類を横に表示しているときは「プレビュー」を表示せず、表示していないときは押すと開くこと", async () => {
+            const { unmount } = renderMenu();
+            expect(screen.queryByRole("button", { name: "プレビュー" })).not.toBeInTheDocument();
+            unmount();
+
+            const onPreviewOpen = vi.fn();
+            const { user } = renderMenu({ onPreviewOpen });
+            await user.click(screen.getByRole("button", { name: "プレビュー" }));
+
+            expect(onPreviewOpen).toHaveBeenCalledTimes(1);
         });
 
         it("エクスポートからMarkdownを選ぶと、表示中の職務経歴書をMarkdownで出力し、メニューを閉じること", async () => {
@@ -199,7 +193,6 @@ describe("BottomMenu", () => {
             await user.click(screen.getByRole("menuitem", { name: "Markdownでエクスポート" }));
 
             expect(hookState.exportMutate).toHaveBeenCalledWith({ resumeId: "resume-1", format: "markdown" });
-            expect(hookState.openPreview).not.toHaveBeenCalled();
             expect(screen.queryByRole("menu")).not.toBeInTheDocument();
         });
 
@@ -212,39 +205,21 @@ describe("BottomMenu", () => {
             await user.click(screen.getByRole("button", { name: "エクスポート" }));
             await user.click(screen.getByRole("menuitem", { name: "Markdownでエクスポート" }));
 
-            expect(hookState.openPreview).not.toHaveBeenCalled();
             expect(hookState.exportMutate).not.toHaveBeenCalled();
         });
 
-        it.each([
-            { exportPending: true, previewPending: false },
-            { exportPending: false, previewPending: true },
-        ])(
-            "エクスポートの処理中(Markdown: $exportPending, PDF: $previewPending)は、エクスポートボタンを押せないこと",
-            ({ exportPending, previewPending }) => {
-                hookState.exportPending = exportPending;
-                hookState.previewPending = previewPending;
+        it("エクスポートの処理中は、エクスポートボタンを押せないこと", () => {
+            hookState.exportPending = true;
 
-                renderMenu();
+            renderMenu();
 
-                expect(screen.getByRole("button", { name: "エクスポート" })).toBeDisabled();
-            },
-        );
+            expect(screen.getByRole("button", { name: "エクスポート" })).toBeDisabled();
+        });
 
         it("エクスポートで職務経歴書が見つからなかったときは、エラー内容を持って一覧へ移ること", () => {
             renderMenu();
 
             act(() => hookState.exportOptions?.onResumeNotFound?.({ message: "見つかりません", errors: {} }));
-
-            expect(
-                screen.getByText('一覧画面:{"errorResponse":{"message":"見つかりません","errors":{}}}'),
-            ).toBeInTheDocument();
-        });
-
-        it("PDFのプレビューで職務経歴書が見つからなかったときも、エラー内容を持って一覧へ移ること", () => {
-            renderMenu();
-
-            act(() => hookState.previewOptions?.onResumeNotFound?.({ message: "見つかりません", errors: {} }));
 
             expect(
                 screen.getByText('一覧画面:{"errorResponse":{"message":"見つかりません","errors":{}}}'),
@@ -295,16 +270,6 @@ describe("BottomMenu", () => {
 
             expect(screen.getByRole("button", { name: "エクスポート" })).toBeInTheDocument();
         });
-
-        it("PDFのプレビューが開いているときは、折りたたんでいてもプレビューを出すこと", async () => {
-            hookState.previewOpen = true;
-            const { user } = renderMenu();
-            expect(screen.getByRole("dialog", { name: /PDFプレビュー/ })).toBeInTheDocument();
-
-            await user.click(screen.getByRole("button", { name: "メニューを折りたたむ", hidden: true }));
-
-            expect(screen.getByRole("dialog", { name: /PDFプレビュー/ })).toBeInTheDocument();
-        });
     });
 
     describe("スマホ幅", () => {
@@ -343,8 +308,12 @@ describe("BottomMenu", () => {
             expect(onSaveNow).toHaveBeenCalledTimes(1);
         });
 
-        it("アイコンのボタンで、エクスポートと削除を操作できること", async () => {
-            const { user } = renderMenu();
+        it("アイコンのボタンで、プレビューとエクスポートと削除を操作できること", async () => {
+            const onPreviewOpen = vi.fn();
+            const { user } = renderMenu({ onPreviewOpen });
+
+            await user.click(screen.getByRole("button", { name: "プレビュー" }));
+            expect(onPreviewOpen).toHaveBeenCalledTimes(1);
 
             await user.click(screen.getByRole("button", { name: "エクスポート" }));
             await user.click(screen.getByRole("menuitem", { name: "Markdownでエクスポート" }));
@@ -352,7 +321,7 @@ describe("BottomMenu", () => {
 
             await user.click(screen.getByRole("button", { name: "エクスポート" }));
             await user.click(screen.getByRole("menuitem", { name: "PDFでエクスポート" }));
-            expect(hookState.openPreview).toHaveBeenCalledWith("resume-1");
+            expect(hookState.exportMutate).toHaveBeenCalledWith({ resumeId: "resume-1", format: "pdf" });
 
             await user.click(screen.getByRole("button", { name: "職務経歴書を削除" }));
             const dialog = screen.getByRole("dialog");
@@ -363,20 +332,12 @@ describe("BottomMenu", () => {
 
         it("処理中は、対応するボタンを押せないこと", () => {
             hookState.deletePending = true;
-            hookState.previewPending = true;
+            hookState.exportPending = true;
 
             renderMenu();
 
             expect(screen.getByRole("button", { name: "エクスポート" })).toBeDisabled();
             expect(screen.getByRole("button", { name: "職務経歴書を削除" })).toBeDisabled();
-        });
-
-        it("PDFのプレビューが開いているときは、プレビューを出すこと", () => {
-            hookState.previewOpen = true;
-
-            renderMenu();
-
-            expect(screen.getByRole("dialog", { name: /PDFプレビュー/ })).toBeInTheDocument();
         });
     });
 });

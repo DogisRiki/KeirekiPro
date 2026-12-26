@@ -110,6 +110,9 @@ backend は、コードが変わると `docker/backend/dev-server.sh` がビル�
 2. **問い合わせはSQLで書く**: ORMを使わず、`backend/db/queries/` の SQL から sqlc で
    Go のコードを生成する。HTTP のエンドポイントも仕様書から生成し、手書きの変換を減らす
 3. **PDFはサーバーサイド生成**: クライアント生成にせず、テンプレートで出力品質を管理する
+   編集画面のプレビューだけは、入力のたびに PDF を作らないように、frontend がひな形と同じ HTML と CSS で書類を表示する。
+   ひな形とプレビューが同じ内容であることは、backend と frontend のテストが同じ正解のファイル
+   (`backend/internal/resume/testdata/export/html/`)と比べて確認する
 4. **依存のバージョンの宣言を承認の対象から外す**: backendの依存のバージョンは `go.mod` に書き、
    `go.sum` に検査の値を残す。どちらも純粋な宣言なので機械検査(脆弱性・クールダウン)で
    代替でき、品質チェックとコード生成の設定(`backend/Makefile` など)の変更だけを人間承認に残せる。

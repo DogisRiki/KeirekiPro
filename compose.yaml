@@ -115,6 +115,11 @@ services:
         source: ./backend/api
         target: /home/node/backend/api
         read_only: true
+      # PDF にする HTML の正解のファイルを、frontend のテストもプレビューの HTML と比べるため、読み取りだけでつなぐ
+      - type: bind
+        source: ./backend/internal/resume/testdata/export/html
+        target: /home/node/backend/internal/resume/testdata/export/html
+        read_only: true
     networks:
       - my-network
 

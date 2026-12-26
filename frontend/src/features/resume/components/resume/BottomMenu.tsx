@@ -2,6 +2,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
+import VisibilityIcon from "@mui/icons-material/Visibility";
 import {
     alpha,
     Box,
@@ -23,14 +24,12 @@ import { paths } from "@/config/paths";
 import {
     getEditScreenColors,
     getSaveStatus,
-    ResumePdfPreviewModal,
     SaveStatusLabel,
     useDeleteResume,
     useExportResume,
-    useResumePdfPreview,
     useResumeStore,
 } from "@/features/resume";
-import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ErrorResponse, PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 const mobileItemSx = {
     display: "flex",
@@ -47,10 +46,14 @@ const mobileItemSx = {
 
 interface BottomMenuProps {
     onSaveNow: () => void;
+    /** 読み込みが終わるまでと、読み込めなかったときは無い */
+    pdfSettings?: PdfSettings;
+    /** 書類を横に表示しているときは渡さない */
+    onPreviewOpen?: () => void;
     ref?: Ref<HTMLDivElement>;
 }
 
-export const BottomMenu = ({ onSaveNow, ref }: BottomMenuProps) => {
+export const BottomMenu = ({ onSaveNow, pdfSettings, onPreviewOpen, ref }: BottomMenuProps) => {
     const theme = useTheme();
     const colors = getEditScreenColors(theme);
     const isDark = theme.palette.mode === "dark";
@@ -65,7 +68,6 @@ export const BottomMenu = ({ onSaveNow, ref }: BottomMenuProps) => {
         [navigate],
     );
     const exportMutation = useExportResume({ onResumeNotFound: handleExportResumeNotFound });
-    const pdfPreview = useResumePdfPreview({ onResumeNotFound: handleExportResumeNotFound });
 
     const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -84,7 +86,7 @@ export const BottomMenu = ({ onSaveNow, ref }: BottomMenuProps) => {
     const handleExportPdf = () => {
         handleExportButtonClose();
         if (resume) {
-            pdfPreview.openPreview(resume.id);
+            exportMutation.mutate({ resumeId: resume.id, format: "pdf", pdfSettings });
         }
     };
 
@@ -127,7 +129,7 @@ export const BottomMenu = ({ onSaveNow, ref }: BottomMenuProps) => {
         setIsCollapsed(!isCollapsed);
     };
 
-    const isExportDisabled = exportMutation.isPending || pdfPreview.isPending;
+    const isExportDisabled = exportMutation.isPending;
 
     const collapseButton = (
         <Tooltip title="メニューを折りたたむ">
@@ -165,7 +167,7 @@ export const BottomMenu = ({ onSaveNow, ref }: BottomMenuProps) => {
             >
                 <SaveStatusLabel layout="inline" onRetry={onSaveNow} />
             </Box>
-            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", py: "8px" }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: `repeat(${onPreviewOpen ? 3 : 2}, 1fr)`, py: "8px" }}>
                 <ButtonBase
                     aria-label="職務経歴書を削除"
                     onClick={handleDeleteClick}
@@ -175,6 +177,12 @@ export const BottomMenu = ({ onSaveNow, ref }: BottomMenuProps) => {
                     <DeleteIcon />
                     削除
                 </ButtonBase>
+                {onPreviewOpen && (
+                    <ButtonBase onClick={onPreviewOpen} sx={{ ...mobileItemSx, color: "primary.main" }}>
+                        <VisibilityIcon />
+                        プレビュー
+                    </ButtonBase>
+                )}
                 <ButtonBase
                     onClick={handleExportButtonClick}
                     disabled={isExportDisabled}
@@ -222,6 +230,24 @@ export const BottomMenu = ({ onSaveNow, ref }: BottomMenuProps) => {
                 <Box sx={{ mr: "12px", pr: "20px", borderRight: `1px solid ${colors.line}` }}>
                     <SaveStatusLabel layout="stacked" onRetry={onSaveNow} />
                 </Box>
+                {onPreviewOpen && (
+                    <Button
+                        startIcon={<VisibilityIcon />}
+                        size="medium"
+                        onClick={onPreviewOpen}
+                        sx={{
+                            bgcolor: "background.paper",
+                            color: "primary.main",
+                            border: `1px solid ${alpha(theme.palette.primary.main, 0.5)}`,
+                            boxShadow: "none",
+                            px: "15px",
+                            py: "5px",
+                            "&:hover": { bgcolor: isDark ? "grey.800" : "grey.100", boxShadow: "none" },
+                        }}
+                    >
+                        プレビュー
+                    </Button>
+                )}
                 <Button
                     startIcon={<FileDownloadIcon />}
                     size="medium"
@@ -298,16 +324,6 @@ export const BottomMenu = ({ onSaveNow, ref }: BottomMenuProps) => {
                 title="削除確認"
                 description={`「${resume?.resumeName ?? ""}」を削除しますか？この操作は取り消せません。`}
                 onClose={handleDeleteDialogClose}
-            />
-            <ResumePdfPreviewModal
-                open={pdfPreview.open}
-                previewUrl={pdfPreview.previewUrl}
-                settings={pdfPreview.settings}
-                onSettingsChange={pdfPreview.updateSettings}
-                onRefresh={pdfPreview.refresh}
-                onReset={pdfPreview.resetSettings}
-                onExport={pdfPreview.exportPdf}
-                onClose={pdfPreview.close}
             />
         </>
     );

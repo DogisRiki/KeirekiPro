@@ -7,10 +7,12 @@ import type { ExportRequirement } from "@/features/resume";
 import {
     addNewEntry,
     BASIC_INFO_FIELD_IDS,
+    EXTRA_WIDE_MIN_WIDTH,
     getEditScreenColors,
     getExportRequirements,
     getResumeKey,
     isTempId,
+    SIDE_PREVIEW_MIN_WIDTH,
     SUMMARY_FIELD_ID,
     useResumeStore,
 } from "@/features/resume";
@@ -95,7 +97,16 @@ export const ExportRequirements = ({ onEntryOpened }: ExportRequirementsProps) =
                 component="ul"
                 sx={{
                     display: "grid",
-                    gridTemplateColumns: { xs: "repeat(3, 1fr)", md: "repeat(4, 1fr)", lg: "repeat(7, 1fr)" },
+                    gridTemplateColumns: {
+                        xs: "repeat(3, 1fr)",
+                        md: "repeat(4, 1fr)",
+                        lg: "repeat(7, 1fr)",
+                    },
+                    // 書類を横に表示する幅では、7列にすると項目の名前が収まらない
+                    [`@media (min-width:${SIDE_PREVIEW_MIN_WIDTH}px) and (max-width:${EXTRA_WIDE_MIN_WIDTH - 0.05}px)`]:
+                        {
+                            gridTemplateColumns: "repeat(4, 1fr)",
+                        },
                     gap: "12px 8px",
                     listStyle: "none",
                     m: 0,

@@ -514,6 +514,18 @@
             },
             {
                 "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/pdf-settings",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
                 "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
                 "query": "",
                 "contentType": null,
@@ -553,7 +565,7 @@
             ]
         ]
     },
-    "PDF のプレビューを作り直して閉じる": {
+    "職務経歴書を画面全体でプレビューし、PDF の設定を変更して閉じる": {
         "requests": [
             {
                 "method": "GET",
@@ -604,61 +616,27 @@
                 }
             },
             {
-                "method": "POST",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
+                "method": "PUT",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/pdf-settings",
                 "query": "",
                 "contentType": "application/json",
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
                 "xsrfToken": "regression-xsrf-token",
-                "accept": "application/pdf, application/json",
+                "accept": "application/json, text/plain, */*",
                 "body": {
                     "kind": "json",
                     "value": {
-                        "format": "pdf",
-                        "disposition": "inline",
-                        "pdfSettings": {
-                            "layout": "standard",
-                            "companyPageBreak": true,
-                            "fontFamily": "NotoSansJP",
-                            "fontSizes": {
-                                "title": 16,
-                                "date": 10,
-                                "fullName": 10,
-                                "sectionHeading": 11.5
-                            },
-                            "tableHeaderColor": {
-                                "hex": "d9d9d9"
-                            }
-                        }
-                    }
-                }
-            },
-            {
-                "method": "POST",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
-                "query": "",
-                "contentType": "application/json",
-                "cookie": "XSRF-TOKEN=regression-xsrf-token",
-                "xsrfToken": "regression-xsrf-token",
-                "accept": "application/pdf, application/json",
-                "body": {
-                    "kind": "json",
-                    "value": {
-                        "format": "pdf",
-                        "disposition": "inline",
-                        "pdfSettings": {
-                            "layout": "standard",
-                            "companyPageBreak": true,
-                            "fontFamily": "NotoSansJP",
-                            "fontSizes": {
-                                "title": 16,
-                                "date": 10,
-                                "fullName": 10,
-                                "sectionHeading": 11.5
-                            },
-                            "tableHeaderColor": {
-                                "hex": "d9d9d9"
-                            }
+                        "layout": "standard",
+                        "companyPageBreak": false,
+                        "fontFamily": "NotoSansJP",
+                        "fontSizes": {
+                            "title": 16,
+                            "date": 10,
+                            "fullName": 10,
+                            "sectionHeading": 11.5
+                        },
+                        "tableHeaderColor": {
+                            "hex": "d9d9d9"
                         }
                     }
                 }
@@ -740,36 +718,6 @@
                 "accept": "application/json, text/plain, */*",
                 "body": {
                     "kind": "none"
-                }
-            },
-            {
-                "method": "POST",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
-                "query": "",
-                "contentType": "application/json",
-                "cookie": "XSRF-TOKEN=regression-xsrf-token",
-                "xsrfToken": "regression-xsrf-token",
-                "accept": "application/pdf, application/json",
-                "body": {
-                    "kind": "json",
-                    "value": {
-                        "format": "pdf",
-                        "disposition": "inline",
-                        "pdfSettings": {
-                            "layout": "standard",
-                            "companyPageBreak": true,
-                            "fontFamily": "NotoSansJP",
-                            "fontSizes": {
-                                "title": 16,
-                                "date": 10,
-                                "fullName": 10,
-                                "sectionHeading": 11.5
-                            },
-                            "tableHeaderColor": {
-                                "hex": "d9d9d9"
-                            }
-                        }
-                    }
                 }
             },
             {
@@ -893,36 +841,6 @@
                     "kind": "json",
                     "value": {
                         "format": "pdf",
-                        "disposition": "inline",
-                        "pdfSettings": {
-                            "layout": "standard",
-                            "companyPageBreak": true,
-                            "fontFamily": "NotoSansJP",
-                            "fontSizes": {
-                                "title": 16,
-                                "date": 10,
-                                "fullName": 10,
-                                "sectionHeading": 11.5
-                            },
-                            "tableHeaderColor": {
-                                "hex": "d9d9d9"
-                            }
-                        }
-                    }
-                }
-            },
-            {
-                "method": "POST",
-                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
-                "query": "",
-                "contentType": "application/json",
-                "cookie": "XSRF-TOKEN=regression-xsrf-token",
-                "xsrfToken": "regression-xsrf-token",
-                "accept": "application/pdf, application/json",
-                "body": {
-                    "kind": "json",
-                    "value": {
-                        "format": "pdf",
                         "disposition": "attachment",
                         "pdfSettings": {
                             "layout": "standard",
@@ -1024,9 +942,9 @@
                         "date": "2026-01-01",
                         "lastName": "山田",
                         "firstName": "太郎",
+                        "summary": "Webアプリケーションの開発に従事しています。",
                         "createdAt": "2026-01-01T09:00:00",
                         "updatedAt": "2026-01-02T09:00:00",
-                        "summary": "Webアプリケーションの開発に従事しています。",
                         "careers": [
                             {
                                 "id": "33333333-3333-3333-3333-333333333333",
@@ -1059,6 +977,18 @@
             {
                 "method": "GET",
                 "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/pdf-settings",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -2851,6 +2781,18 @@
                 }
             },
             {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/pdf-settings",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
                 "method": "PUT",
                 "path": "/api/resumes/22222222-2222-2222-2222-222222222222/basic",
                 "query": "",
@@ -2926,6 +2868,18 @@
             {
                 "method": "GET",
                 "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/pdf-settings",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",
@@ -3059,6 +3013,18 @@
                 "body": {
                     "kind": "none"
                 }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/pdf-settings",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
             }
         ],
         "analytics": [
@@ -3132,6 +3098,18 @@
             {
                 "method": "GET",
                 "path": "/api/resumes/22222222-2222-2222-2222-222222222222",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/pdf-settings",
                 "query": "",
                 "contentType": null,
                 "cookie": "XSRF-TOKEN=regression-xsrf-token",

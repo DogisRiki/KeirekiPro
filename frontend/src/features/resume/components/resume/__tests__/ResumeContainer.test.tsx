@@ -20,6 +20,7 @@ import type { ListSectionName, Resume, SectionName } from "@/features/resume";
 import {
     AUTO_SAVE_INTERVAL_MS,
     BASIC_INFO_ENTRY_ID,
+    DEFAULT_RESUME_PDF_SETTINGS,
     RESUME_NOT_FOUND_MESSAGE,
     ResumeContainer,
     useResumeStore,
@@ -79,6 +80,9 @@ const respondTo = (method: string, responder: (url: string) => Promise<unknown>)
 const defaultResponse = (url: string, method: string | undefined) => {
     if (method === "GET") {
         if (url === "/api/resumes/resume-1") return Promise.resolve(createApiResponse(fullResume()));
+        if (url === "/api/resumes/resume-1/pdf-settings") {
+            return Promise.resolve(createApiResponse(DEFAULT_RESUME_PDF_SETTINGS));
+        }
         if (url === "/api/tech-stacks") return Promise.resolve(createApiResponse(emptyTechStack));
         if (url === "/api/certifications") return Promise.resolve(createApiResponse({ names: [] }));
         if (url === "/api/sns-platforms") return Promise.resolve(createApiResponse({ names: [] }));
@@ -218,6 +222,82 @@ describe("ResumeContainer", () => {
             request.fail();
             expect(await notFoundShown()).toBeInTheDocument();
             expect(pageName()).toBeNull();
+        });
+    });
+
+    describe("書類のプレビュー", () => {
+        const setWindowWidth = (width: number) => {
+            vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+                const min = Number(/min-width:\s*([\d.]+)px/.exec(query)?.[1] ?? 0);
+                const max = Number(/max-width:\s*([\d.]+)px/.exec(query)?.[1] ?? Infinity);
+                return {
+                    matches: min <= width && width <= max,
+                    media: query,
+                    addEventListener: vi.fn(),
+                    removeEventListener: vi.fn(),
+                } as Partial<MediaQueryList> as MediaQueryList;
+            });
+        };
+
+        /** 書類は Shadow DOM の中にあるので、screen では探せない */
+        const documentText = () =>
+            [...screen.getByRole("region", { name: "書類" }).querySelectorAll("*")].find((e) => e.shadowRoot)
+                ?.shadowRoot?.textContent;
+
+        beforeEach(() => {
+            // happy-dom には、フォントの読み込みの状態が無い
+            Object.defineProperty(document, "fonts", { configurable: true, value: new EventTarget() });
+        });
+
+        it("幅1400の画面では横に表示し、入力した内容を、PDF を作るリクエストを送らずに反映すること", async () => {
+            setWindowWidth(1400);
+            await renderLoaded();
+            await waitFor(() => expect(documentText()).toContain("Yamada Taro"));
+            expect(screen.queryByRole("button", { name: "プレビュー" })).not.toBeInTheDocument();
+
+            fireEvent.change(screen.getByRole("textbox", { name: /^姓/ }), { target: { value: "Suzuki" } });
+
+            await waitFor(() => expect(documentText()).toContain("Suzuki Taro"));
+            expect(
+                vi
+                    .mocked(protectedFetch)
+                    .mock.calls.map(([url]) => url)
+                    .filter((url) => url.endsWith("/export")),
+            ).toEqual([]);
+        });
+
+        it("プレビューで変更した PDF の設定は、保存が終わる前にエクスポートしても、PDF に使うこと", async () => {
+            setWindowWidth(1400);
+            await renderLoaded();
+            await waitFor(() => expect(screen.getByRole("button", { name: "PDFの設定" })).toBeEnabled());
+
+            fireEvent.click(screen.getByRole("button", { name: "PDFの設定" }));
+            fireEvent.click(screen.getByRole("checkbox", { name: "会社ごとに改ページする" }));
+            fireEvent.click(screen.getByRole("button", { name: "エクスポート" }));
+            fireEvent.click(screen.getByRole("menuitem", { name: "PDFでエクスポート" }));
+
+            await waitFor(() =>
+                expect(readRequests(protectedFetch, "POST")).toMatchObject([
+                    {
+                        url: "/api/resumes/resume-1/export",
+                        body: { pdfSettings: { ...DEFAULT_RESUME_PDF_SETTINGS, companyPageBreak: false } },
+                    },
+                ]),
+            );
+        });
+
+        it("幅1399の画面では、「プレビュー」を押すと書類を全体に表示し、「×」で編集画面に戻ること", async () => {
+            setWindowWidth(1399);
+            await renderLoaded();
+            expect(screen.queryByRole("region", { name: "書類" })).not.toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole("button", { name: "プレビュー" }));
+            expect(screen.getByRole("dialog", { name: "プレビュー" })).toBeInTheDocument();
+            await waitFor(() => expect(documentText()).toContain("Yamada Taro"));
+
+            fireEvent.click(screen.getByRole("button", { name: "プレビューを閉じる" }));
+            await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+            expect(screen.getByRole("textbox", { name: /^姓/ })).toBeInTheDocument();
         });
     });
 

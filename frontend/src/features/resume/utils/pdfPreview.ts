@@ -51,7 +51,7 @@ export const hexToRgb = (hex: string) => {
 export const rgbToHex = (r: number, g: number, b: number): string =>
     [r, g, b].map((value) => value.toString(16).padStart(2, "0")).join("");
 
-const getTableHeaderHex = (settings: PdfSettings): string =>
+export const getTableHeaderHex = (settings: PdfSettings): string =>
     (
         settings.tableHeaderColor.hex ??
         rgbToHex(

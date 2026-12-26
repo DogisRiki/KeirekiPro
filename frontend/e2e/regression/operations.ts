@@ -98,6 +98,7 @@ const BACKUP_BODY = JSON.stringify(resumeDetail);
 const editPageReplies = () => ({
     "GET /api/users/me": userReply(),
     [`GET ${RESUME_API}`]: resumeReply(),
+    [`GET ${PDF_SETTINGS_API}`]: { status: 200, json: pdfSettings },
 });
 
 const listPageReplies = () => ({
@@ -111,7 +112,7 @@ const openEditPage = async (page: Page): Promise<void> => {
 };
 
 /**
- * 操作の前に呼ぶ。PDF のプレビューの枠もダウンロードになることがあるので、名前は一覧で集める
+ * 操作の前に呼ぶ
  */
 const recordDownloads = (page: Page): string[] => {
     const names: string[] = [];
@@ -130,27 +131,17 @@ const chooseExport = async (page: Page, item: "PDFでエクスポート" | "Mark
     await page.getByRole("menuitem", { name: item, exact: true }).click();
 };
 
-const openPdfPreview = async (page: Page): Promise<Locator> => {
-    await chooseExport(page, "PDFでエクスポート");
-    const dialog = page.getByRole("dialog").filter({ has: page.locator('iframe[title="PDFプレビュー"]') });
-    await expect(dialog).toBeVisible();
-    return dialog;
-};
-
 const exportPdfOperation = (name: string, reply: ApiReply, fileName: string): Operation => ({
     name,
     fixture: () =>
         respond({
             ...editPageReplies(),
-            [`GET ${PDF_SETTINGS_API}`]: { status: 200, json: pdfSettings },
-            // プレビューを作る要求と、書き出す要求に、同じ答えを返す
             [`POST ${EXPORT_API}`]: reply,
         }),
     run: async (page) => {
         const downloads = recordDownloads(page);
         await openEditPage(page);
-        const dialog = await openPdfPreview(page);
-        await dialog.getByRole("button", { name: "エクスポート", exact: true }).click();
+        await chooseExport(page, "PDFでエクスポート");
         await expectDownloaded(downloads, fileName);
     },
 });
@@ -187,6 +178,7 @@ const createPageFixture = (createReply: ApiReply) => () =>
         ...listPageReplies(),
         "POST /api/resumes": createReply,
         [`GET ${RESUME_API}`]: resumeReply(),
+        [`GET ${PDF_SETTINGS_API}`]: { status: 200, json: pdfSettings },
     });
 
 const NEW_USERNAME = "比べるテストの新しい利用者";
@@ -553,23 +545,21 @@ export const operations: Operation[] = [
         },
     },
     {
-        name: "PDF のプレビューを作り直して閉じる",
-        fixture: () =>
-            respond({
-                ...editPageReplies(),
-                [`GET ${PDF_SETTINGS_API}`]: { status: 200, json: pdfSettings },
-                [`POST ${EXPORT_API}`]: fileReply("application/pdf", PDF_BODY),
-            }),
+        name: "職務経歴書を画面全体でプレビューし、PDF の設定を変更して閉じる",
+        fixture: () => respond({ ...editPageReplies(), [`PUT ${PDF_SETTINGS_API}`]: noContent }),
         run: async (page) => {
             await openEditPage(page);
-            const dialog = await openPdfPreview(page);
-            // 窓を閉じると作り直しの要求が取り消されるので、答えが届くのを待ってから閉じる
-            const refreshed = page.waitForResponse(
-                (response) => new URL(response.url()).pathname === EXPORT_API && response.request().method() === "POST",
+            await page.getByRole("button", { name: "プレビュー", exact: true }).click();
+            const dialog = page.getByRole("dialog", { name: "プレビュー", exact: true });
+            await expect(dialog.getByText(COMPANY_NAME).first()).toBeVisible();
+            await dialog.getByRole("button", { name: "PDFの設定", exact: true }).click();
+            const saved = page.waitForResponse(
+                (response) =>
+                    new URL(response.url()).pathname === PDF_SETTINGS_API && response.request().method() === "PUT",
             );
-            await dialog.getByRole("button", { name: "プレビュー更新", exact: true }).click();
-            await refreshed;
-            await dialog.getByRole("button", { name: "とじる", exact: true }).click();
+            await dialog.getByRole("checkbox", { name: "会社ごとに改ページする", exact: true }).click();
+            await saved;
+            await dialog.getByRole("button", { name: "プレビューを閉じる", exact: true }).click();
             await expect(dialog).toBeHidden();
         },
     },
@@ -647,6 +637,7 @@ export const operations: Operation[] = [
                 ...listPageReplies(),
                 "POST /api/resumes/restore": resumeReply(),
                 [`GET ${RESUME_API}`]: resumeReply(),
+                [`GET ${PDF_SETTINGS_API}`]: { status: 200, json: pdfSettings },
             }),
         run: async (page) => {
             await open(page, "/backup");

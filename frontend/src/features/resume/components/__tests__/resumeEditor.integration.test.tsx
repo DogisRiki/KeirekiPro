@@ -272,51 +272,25 @@ describe("resume editor", () => {
         expect(screen.queryByRole("button", { name: "職務要約を入力" })).not.toBeInTheDocument();
     });
 
-    it("export menuはPDFプレビューを開き、Markdownは直接ダウンロードすること", async () => {
+    it("PDFとMarkdownを、プレビューを表示せずにダウンロードすること", async () => {
         const { user } = renderEditor();
 
         await screen.findByRole("button", { name: "エクスポート" });
         await user.click(screen.getByRole("button", { name: "エクスポート" }));
         await user.click(screen.getByRole("menuitem", { name: /PDFでエクスポート/ }));
 
-        await waitFor(() =>
-            expect(readRequests(protectedFetch, "POST")).toContainEqual({
+        await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
+        expect(readRequests(protectedFetch, "POST")).toEqual([
+            {
                 url: "/api/resumes/resume-1/export",
                 method: "POST",
-                body: expect.objectContaining({
-                    format: "pdf",
-                    disposition: "inline",
-                }),
+                body: { format: "pdf", disposition: "attachment", pdfSettings: DEFAULT_RESUME_PDF_SETTINGS },
                 accept: "application/pdf, application/json",
-            }),
-        );
-        expect(await screen.findByRole("dialog", { name: "PDFプレビュー" })).toBeInTheDocument();
-        expect(screen.getByTitle("PDFプレビュー")).toHaveAttribute("src", expect.stringContaining("navpanes=0"));
-        expect(screen.getByTitle("PDFプレビュー")).toHaveAttribute("src", expect.stringContaining("zoom=100"));
-        expect(saveFile).not.toHaveBeenCalled();
-
-        await user.click(
-            within(screen.getByRole("dialog", { name: "PDFプレビュー" })).getByRole("button", { name: "エクスポート" }),
-        );
-        await waitFor(() =>
-            expect(readRequests(protectedFetch, "POST")).toContainEqual({
-                url: "/api/resumes/resume-1/export",
-                method: "POST",
-                body: expect.objectContaining({
-                    format: "pdf",
-                    disposition: "attachment",
-                }),
-                accept: "application/pdf, application/json",
-            }),
-        );
-        await waitFor(() => expect(saveFile).toHaveBeenCalled());
-        const pdfBlob = vi.mocked(saveFile).mock.calls[vi.mocked(saveFile).mock.calls.length - 1]?.[0] as Blob;
+            },
+        ]);
+        const pdfBlob = vi.mocked(saveFile).mock.calls[0]?.[0] as Blob;
         expect(pdfBlob.type).toBe("application/pdf");
-        expect(screen.getByRole("dialog", { name: "PDFプレビュー" })).toBeInTheDocument();
-        await user.click(
-            within(screen.getByRole("dialog", { name: "PDFプレビュー" })).getByRole("button", { name: "とじる" }),
-        );
-        await waitFor(() => expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument());
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
         await user.click(screen.getByRole("button", { name: "エクスポート" }));
         await user.click(await screen.findByRole("menuitem", { name: /Markdownでエクスポート/ }));
@@ -332,49 +306,6 @@ describe("resume editor", () => {
         await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(2));
         const markdownBlob = vi.mocked(saveFile).mock.calls[vi.mocked(saveFile).mock.calls.length - 1]?.[0] as Blob;
         expect(markdownBlob.type).toBe("text/markdown");
-    });
-
-    it("PDFプレビューは初回PDFの取得完了後にだけモーダルを表示すること", async () => {
-        let resolvePreviewRequest!: (response: ApiResponse<Blob>) => void;
-        vi.mocked(protectedFetch).mockImplementation((url: string, options: ApiRequestInit) =>
-            url === "/api/resumes/resume-1/export"
-                ? new Promise((resolve) => {
-                      resolvePreviewRequest = resolve;
-                  })
-                : defaultFetch(url, options),
-        );
-
-        const { user } = renderEditor();
-
-        await screen.findByRole("button", { name: "エクスポート" });
-        await user.click(screen.getByRole("button", { name: "エクスポート" }));
-        await user.click(screen.getByRole("menuitem", { name: /PDFでエクスポート/ }));
-
-        expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
-
-        await waitFor(() => expect(resolvePreviewRequest).toBeDefined());
-        act(() => {
-            resolvePreviewRequest(createApiResponse(new Blob(["pdf"], { type: "application/pdf" })));
-        });
-
-        expect(await screen.findByRole("dialog", { name: "PDFプレビュー" })).toBeInTheDocument();
-    });
-
-    it("PDFプレビューで表ヘッダー色を変更後に設定値リセットしてもモーダルを維持すること", async () => {
-        const { user } = renderEditor();
-
-        await screen.findByRole("button", { name: "エクスポート" });
-        await user.click(screen.getByRole("button", { name: "エクスポート" }));
-        await user.click(screen.getByRole("menuitem", { name: /PDFでエクスポート/ }));
-
-        const dialog = await screen.findByRole("dialog", { name: "PDFプレビュー" });
-        const colorCodeInput = within(dialog).getByLabelText("カラーコード");
-        await user.clear(colorCodeInput);
-        await user.type(colorCodeInput, "ff0000");
-        await user.click(within(dialog).getByRole("button", { name: "設定値リセット" }));
-
-        await waitFor(() => expect(colorCodeInput).toHaveValue("d9d9d9"));
-        expect(screen.getByRole("dialog", { name: "PDFプレビュー" })).toBeInTheDocument();
     });
 
     it("詳細画面でMarkdownエクスポート対象が存在しない場合は一覧画面へ遷移すること", async () => {
@@ -400,15 +331,15 @@ describe("resume editor", () => {
         expect(await screen.findByText("対象の職務経歴書データが存在しません。")).toBeInTheDocument();
     });
 
-    it("詳細画面でPDFプレビュー対象が存在しない場合は一覧画面へ遷移すること", async () => {
-        let rejectPreviewRequest!: (error: unknown) => void;
+    it("詳細画面でPDFエクスポート対象が存在しない場合は一覧画面へ遷移すること", async () => {
+        let rejectExportRequest!: (error: unknown) => void;
         const { user } = renderEditorWithProtectedLayout();
 
         await screen.findByRole("button", { name: "エクスポート" });
         vi.mocked(protectedFetch).mockImplementation((url: string, options: ApiRequestInit) =>
             url === "/api/resumes/resume-1/export"
                 ? new Promise((_, reject) => {
-                      rejectPreviewRequest = reject;
+                      rejectExportRequest = reject;
                   })
                 : defaultFetch(url, options),
         );
@@ -416,18 +347,15 @@ describe("resume editor", () => {
         await user.click(screen.getByRole("button", { name: "エクスポート" }));
         await user.click(await screen.findByRole("menuitem", { name: /PDFでエクスポート/ }));
 
-        expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
-
-        await waitFor(() => expect(rejectPreviewRequest).toBeDefined());
+        await waitFor(() => expect(rejectExportRequest).toBeDefined());
         act(() => {
-            rejectPreviewRequest(
+            rejectExportRequest(
                 new ApiError(404, { message: "対象の職務経歴書データが存在しません。", errors: {} }, new Headers()),
             );
         });
 
         expect(await screen.findByText("resume list destination")).toBeInTheDocument();
         expect(await screen.findByText("対象の職務経歴書データが存在しません。")).toBeInTheDocument();
-        expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
     });
 
     it("保存APIのfield errorを該当フォームへ表示すること", async () => {

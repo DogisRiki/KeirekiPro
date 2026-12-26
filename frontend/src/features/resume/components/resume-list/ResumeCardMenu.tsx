@@ -21,13 +21,7 @@ import { useNavigate } from "react-router";
 
 import { Dialog } from "@/components/ui";
 import { paths } from "@/config/paths";
-import {
-    DuplicateResumeDialog,
-    ResumePdfPreviewModal,
-    useDeleteResume,
-    useExportResume,
-    useResumePdfPreview,
-} from "@/features/resume";
+import { DuplicateResumeDialog, useDeleteResume, useExportResume } from "@/features/resume";
 
 interface ResumeCardMenuProps {
     resumeId: string;
@@ -49,7 +43,6 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
     const deleteMutation = useDeleteResume();
 
     const exportMutation = useExportResume();
-    const pdfPreview = useResumePdfPreview();
 
     const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null);
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -62,7 +55,7 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
         }
     };
 
-    const isExporting = exportMutation.isPending || pdfPreview.isPending;
+    const isExporting = exportMutation.isPending;
 
     const actions = [
         {
@@ -82,7 +75,7 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
             shortLabel: "PDF",
             Icon: FileDownloadIcon,
             disabled: isExporting,
-            onSelect: () => pdfPreview.openPreview(resumeId),
+            onSelect: () => exportMutation.mutate({ resumeId, format: "pdf" }),
         },
         {
             label: "Markdownでエクスポート",
@@ -225,16 +218,6 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
                     onClose={() => setDuplicateDialogOpen(false)}
                 />
             )}
-            <ResumePdfPreviewModal
-                open={pdfPreview.open}
-                previewUrl={pdfPreview.previewUrl}
-                settings={pdfPreview.settings}
-                onSettingsChange={pdfPreview.updateSettings}
-                onRefresh={pdfPreview.refresh}
-                onReset={pdfPreview.resetSettings}
-                onExport={pdfPreview.exportPdf}
-                onClose={pdfPreview.close}
-            />
         </Box>
     );
 };

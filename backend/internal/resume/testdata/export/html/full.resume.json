@@ -1,0 +1,178 @@
+{
+    "resumeName": "すべての項目を入力した職務経歴書",
+    "date": "2026-12-01",
+    "lastName": "山田",
+    "firstName": "太郎",
+    "summary": "1行目の要約。<b>記号</b> & \"引用\" 'アポストロフィ' + = ` を含む。\n　全角の空白で始まる2行目。\n\n空行のあとの行。",
+    "careers": [
+        { "companyName": "株式会社A&B", "startDate": "2021-04", "endDate": null, "active": true },
+        { "companyName": "職務内容の無い株式会社", "startDate": "2020-05", "endDate": "2021-03", "active": false },
+        { "companyName": "サンプルシステム株式会社", "startDate": "2017-04", "endDate": "2020-04", "active": false }
+    ],
+    "projects": [
+        {
+            "companyName": "株式会社A&B",
+            "startDate": "2024-04",
+            "endDate": null,
+            "active": true,
+            "name": "すべての技術を入力したプロジェクト <新規>",
+            "overview": "概要の1行目。\n概要の2行目。",
+            "teamComp": "6名(PM1名、エンジニア5名)",
+            "role": "リードエンジニア\n設計と実装",
+            "achievement": "- 半角のハイフンの箇条書き\r\n* 半角のアスタリスクの箇条書き\r• 中黒の箇条書き\n-空白の無いハイフン\n\n   \n  前後に空白のある行  \n　全角の空白で始まる行\n-　全角の空白が続くハイフン\n・そのままの箇条書き",
+            "process": {
+                "requirements": true,
+                "basicDesign": true,
+                "detailedDesign": true,
+                "implementation": true,
+                "integrationTest": true,
+                "systemTest": true,
+                "maintenance": true
+            },
+            "techStack": {
+                "frontend": {
+                    "languages": ["TypeScript", " TypeScript ", "JavaScript", null, " "],
+                    "frameworks": ["React"],
+                    "libraries": ["TanStack Query"],
+                    "buildTools": ["Vite"],
+                    "packageManagers": ["pnpm"],
+                    "linters": ["oxlint"],
+                    "formatters": ["oxfmt"],
+                    "testingTools": ["Vitest"]
+                },
+                "backend": {
+                    "languages": ["Go", "TypeScript"],
+                    "frameworks": ["Echo"],
+                    "libraries": ["pgx"],
+                    "buildTools": ["Make"],
+                    "packageManagers": ["Go Modules"],
+                    "linters": ["golangci-lint"],
+                    "formatters": ["gofumpt"],
+                    "testingTools": ["testify"],
+                    "ormTools": ["sqlc"],
+                    "auth": ["OAuth 2.0"]
+                },
+                "infrastructure": {
+                    "clouds": ["AWS"],
+                    "operatingSystems": ["Linux"],
+                    "containers": ["Docker"],
+                    "databases": ["PostgreSQL", "Redis"],
+                    "webServers": ["nginx"],
+                    "ciCdTools": ["GitHub Actions"],
+                    "iacTools": ["Terraform"],
+                    "monitoringTools": ["Datadog"],
+                    "loggingTools": ["CloudWatch Logs"]
+                },
+                "tools": {
+                    "sourceControls": ["GitHub"],
+                    "projectManagements": ["Jira"],
+                    "communicationTools": ["Slack"],
+                    "documentationTools": ["Notion"],
+                    "apiDevelopmentTools": ["Postman"],
+                    "designTools": ["Figma"],
+                    "editors": ["Visual Studio Code"],
+                    "developmentEnvironments": ["Dev Containers"]
+                }
+            }
+        },
+        {
+            "companyName": "株式会社A&B",
+            "startDate": "2021-04",
+            "endDate": "2024-06",
+            "active": false,
+            "name": "期間が重なるプロジェクト",
+            "overview": "同じ技術の期間が、ほかのプロジェクトと重なる。",
+            "teamComp": "8名",
+            "role": "エンジニア",
+            "achievement": "成果が1行だけのプロジェクト",
+            "process": {
+                "requirements": false,
+                "basicDesign": false,
+                "detailedDesign": true,
+                "implementation": true,
+                "integrationTest": false,
+                "systemTest": false,
+                "maintenance": false
+            },
+            "techStack": {
+                "frontend": {},
+                "backend": { "languages": ["Java"], "frameworks": ["React", "Spring Boot"], "testingTools": ["Docker"] },
+                "infrastructure": { "containers": ["Docker"], "databases": ["PostgreSQL"] },
+                "tools": {}
+            }
+        },
+        {
+            "companyName": "サンプルシステム株式会社",
+            "startDate": "2019-12",
+            "endDate": "2019-12",
+            "active": false,
+            "name": "技術も作業工程も無いプロジェクト",
+            "overview": "1か月だけのプロジェクト。",
+            "teamComp": "1名",
+            "role": "担当者",
+            "achievement": "-",
+            "process": {
+                "requirements": false,
+                "basicDesign": false,
+                "detailedDesign": false,
+                "implementation": false,
+                "integrationTest": false,
+                "systemTest": false,
+                "maintenance": false
+            },
+            "techStack": { "frontend": {}, "backend": {}, "infrastructure": {}, "tools": {} }
+        },
+        {
+            "companyName": "職歴に無い株式会社",
+            "startDate": "2015-01",
+            "endDate": "2015-12",
+            "active": false,
+            "name": "職歴に無い会社のプロジェクト",
+            "overview": "勤務期間を表示しない。",
+            "teamComp": "3名",
+            "role": "担当者",
+            "achievement": "成果",
+            "process": {
+                "requirements": false,
+                "basicDesign": false,
+                "detailedDesign": false,
+                "implementation": true,
+                "integrationTest": false,
+                "systemTest": false,
+                "maintenance": false
+            },
+            "techStack": {
+                "frontend": {},
+                "backend": { "languages": ["PHP", "Java"] },
+                "infrastructure": {},
+                "tools": { "editors": ["Vim"] }
+            }
+        }
+    ],
+    "certifications": [
+        { "name": "AWS Certified Solutions Architect - Associate", "date": "2022-06" },
+        { "name": "応用情報技術者試験", "date": "2019-12" }
+    ],
+    "portfolios": [
+        {
+            "name": "A 技術スタックのある成果物",
+            "overview": "概要の1行目。\n概要の2行目。",
+            "techStack": "TypeScript / React",
+            "link": "https://example.com/portfolio?a=1&b=2"
+        },
+        {
+            "name": "B 技術スタックの無い成果物",
+            "overview": "概要。",
+            "techStack": null,
+            "link": "https://example.com/b"
+        }
+    ],
+    "snsPlatforms": [
+        { "name": "GitHub", "link": "https://example.com/github" },
+        { "name": "Qiita", "link": "https://example.com/qiita" }
+    ],
+    "selfPromotions": [
+        { "title": "A 1つ目の自己PR", "content": "本文の1行目。\n本文の2行目。" },
+        { "title": "B 2つ目の自己PR", "content": "本文。" }
+    ]
+}

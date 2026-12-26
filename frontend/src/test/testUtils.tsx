@@ -177,11 +177,12 @@ export const resetStoresAndMocks = (mocks: MockItem[]) => {
     });
 };
 
+/** 画面幅の判定を固定する。幅の下限を指定した判定(min-width)は、狭い幅でも広い幅でも成り立たない */
 export const setNarrow = (narrow: boolean) => {
     vi.spyOn(window, "matchMedia").mockImplementation(
         (query) =>
             ({
-                matches: narrow,
+                matches: narrow && !query.includes("min-width"),
                 media: query,
                 addEventListener: vi.fn(),
                 removeEventListener: vi.fn(),
