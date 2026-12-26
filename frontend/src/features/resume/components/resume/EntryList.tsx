@@ -5,21 +5,12 @@ import { useParams } from "react-router";
 
 import { NoData } from "@/components/errors";
 import { Button } from "@/components/ui";
-import type {
-    Career,
-    Certification,
-    Portfolio,
-    Project,
-    SectionName,
-    SelfPromotion,
-    SnsPlatform,
-} from "@/features/resume";
 import {
+    addNewEntry,
     EntryListItem,
     getResumeKey,
     isTempId,
     sections,
-    TEMP_ID_PREFIX,
     useDeleteCareer,
     useDeleteCertification,
     useDeletePortfolio,
@@ -28,129 +19,6 @@ import {
     useDeleteSnsPlatform,
     useResumeStore,
 } from "@/features/resume";
-
-type ListEntry = Career | Project | Certification | Portfolio | SnsPlatform | SelfPromotion;
-
-const createNewEntry = (section: SectionName, id: string): ListEntry | null => {
-    switch (section) {
-        case "career": {
-            const entry: Career = {
-                id,
-                companyName: "新しい職歴",
-                startDate: "",
-                endDate: null,
-                active: false,
-            };
-            return entry;
-        }
-        case "project": {
-            const entry: Project = {
-                id,
-                companyName: "",
-                startDate: "",
-                endDate: null,
-                active: false,
-                name: "新しいプロジェクト",
-                overview: "",
-                teamComp: "",
-                role: "",
-                achievement: "",
-                process: {
-                    requirements: false,
-                    basicDesign: false,
-                    detailedDesign: false,
-                    implementation: false,
-                    integrationTest: false,
-                    systemTest: false,
-                    maintenance: false,
-                },
-                techStack: {
-                    frontend: {
-                        languages: [],
-                        frameworks: [],
-                        libraries: [],
-                        buildTools: [],
-                        packageManagers: [],
-                        linters: [],
-                        formatters: [],
-                        testingTools: [],
-                    },
-                    backend: {
-                        languages: [],
-                        frameworks: [],
-                        libraries: [],
-                        buildTools: [],
-                        packageManagers: [],
-                        linters: [],
-                        formatters: [],
-                        testingTools: [],
-                        ormTools: [],
-                        auth: [],
-                    },
-                    infrastructure: {
-                        clouds: [],
-                        operatingSystems: [],
-                        containers: [],
-                        databases: [],
-                        webServers: [],
-                        ciCdTools: [],
-                        iacTools: [],
-                        monitoringTools: [],
-                        loggingTools: [],
-                    },
-                    tools: {
-                        sourceControls: [],
-                        projectManagements: [],
-                        communicationTools: [],
-                        documentationTools: [],
-                        apiDevelopmentTools: [],
-                        designTools: [],
-                        editors: [],
-                        developmentEnvironments: [],
-                    },
-                },
-            };
-            return entry;
-        }
-        case "certification": {
-            const entry: Certification = {
-                id,
-                name: "新しい資格",
-                date: "",
-            };
-            return entry;
-        }
-        case "portfolio": {
-            const entry: Portfolio = {
-                id,
-                name: "新しいポートフォリオ",
-                overview: "",
-                techStack: "",
-                link: "",
-            };
-            return entry;
-        }
-        case "snsPlatform": {
-            const entry: SnsPlatform = {
-                id,
-                name: "新しいSNSプラットフォーム",
-                link: "",
-            };
-            return entry;
-        }
-        case "selfPromotion": {
-            const entry: SelfPromotion = {
-                id,
-                title: "新しい自己PR",
-                content: "",
-            };
-            return entry;
-        }
-        case "basicInfo":
-        default:
-            return null;
-    }
-};
 
 const SCROLL_THRESHOLD = 5;
 
@@ -168,7 +36,6 @@ export const EntryList = ({ onResumeNotFound }: EntryListProps) => {
     const activeSection = useResumeStore((state) => state.activeSection);
     const resume = useResumeStore((state) => state.resume);
     const setActiveEntryId = useResumeStore((state) => state.setActiveEntryId);
-    const updateSection = useResumeStore((state) => state.updateSection);
     const activeEntryId = useResumeStore((state) => state.activeEntryId);
     const removeEntry = useResumeStore((state) => state.removeEntry);
 
@@ -196,25 +63,7 @@ export const EntryList = ({ onResumeNotFound }: EntryListProps) => {
     };
 
     const handleNewClick = () => {
-        if (!resume) return;
-
-        const sectionKey = getResumeKey(activeSection);
-        if (!sectionKey) return;
-
-        const tempId =
-            typeof crypto !== "undefined" && "randomUUID" in crypto
-                ? `${TEMP_ID_PREFIX}${crypto.randomUUID()}`
-                : `${TEMP_ID_PREFIX}${Date.now()}-${Math.random().toString(16).slice(2)}`;
-
-        const newEntry = createNewEntry(activeSection, tempId);
-        if (!newEntry) return;
-
-        const currentList = resume[sectionKey] ?? [];
-        const updatedList = [newEntry, ...currentList] as typeof currentList;
-
-        updateSection(sectionKey, updatedList);
-        setActiveEntryId(tempId);
-
+        addNewEntry();
         scrollToTop();
     };
 

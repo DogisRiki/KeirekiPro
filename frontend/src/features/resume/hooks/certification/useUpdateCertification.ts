@@ -1,6 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 
 import {
+    AUTO_SAVE_REQUEST_OPTIONS,
+    ENTRY_MUTATION_SCOPE,
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
@@ -12,18 +14,17 @@ import {
 import { updateCertification } from "@/lib/api/generated";
 import type { CertificationRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
 
 export const useUpdateCertification = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
-    const { setNotification } = useNotificationStore();
-
     return useMutation<
         Awaited<ReturnType<typeof updateCertification>>,
         ApiError,
         { certificationId: string; payload: CertificationRequest },
         { snapshot?: Resume["certifications"][number] }
     >({
-        mutationFn: ({ certificationId, payload }) => updateCertification(resumeId, certificationId, payload),
+        scope: ENTRY_MUTATION_SCOPE,
+        mutationFn: ({ certificationId, payload }) =>
+            updateCertification(resumeId, certificationId, payload, AUTO_SAVE_REQUEST_OPTIONS),
         onMutate: ({ certificationId }) => {
             useResumeStore.getState().clearEntryErrors(certificationId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
@@ -36,7 +37,8 @@ export const useUpdateCertification = (resumeId: string, options?: { onResumeNot
 
             clearEntryErrors(certificationId);
 
-            if (!resume) return;
+            // 応答を待つ間に別の職務経歴書を開いたときは、その画面のデータを書き換えない
+            if (resume?.id !== resumeId) return;
 
             // 保存中にこのエントリーへ打った文字があるか(保存を始めたあとにエントリーが置き換わったか)
             const editedDuringSave = resume.certifications.some(
@@ -64,7 +66,6 @@ export const useUpdateCertification = (resumeId: string, options?: { onResumeNot
 
             // 保存中に打った文字があれば、未保存のまま残す
             if (!editedDuringSave) removeDirtyEntryId(certificationId);
-            setNotification("資格を更新しました。", "success");
         },
         onError: async (error, { certificationId }) => {
             if (isResumeNotFoundError(error)) {
@@ -72,7 +73,7 @@ export const useUpdateCertification = (resumeId: string, options?: { onResumeNot
                 return;
             }
             if (isSectionNotFoundError(error)) {
-                await syncResumeInfoFromServer(resumeId);
+                await syncResumeInfoFromServer(resumeId, AUTO_SAVE_REQUEST_OPTIONS);
                 return;
             }
 

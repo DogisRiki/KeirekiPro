@@ -1,6 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 
 import {
+    AUTO_SAVE_REQUEST_OPTIONS,
+    ENTRY_MUTATION_SCOPE,
     isResumeNotFoundError,
     toResume,
     useResumeStore,
@@ -10,18 +12,16 @@ import {
 import { createProject } from "@/lib/api/generated";
 import type { ProjectRequest, ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
 
 export const useCreateProject = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
-    const { setNotification } = useNotificationStore();
-
     return useMutation<
         Awaited<ReturnType<typeof createProject>>,
         ApiError,
         { tempId: string; payload: ProjectRequest },
         { snapshot?: Resume["projects"][number] }
     >({
-        mutationFn: ({ payload }) => createProject(resumeId, payload),
+        scope: ENTRY_MUTATION_SCOPE,
+        mutationFn: ({ payload }) => createProject(resumeId, payload, AUTO_SAVE_REQUEST_OPTIONS),
         onMutate: ({ tempId }) => {
             useResumeStore.getState().clearEntryErrors(tempId);
             // 保存を始めたときのエントリーを控える(保存中に打った文字を見分けるため)
@@ -35,13 +35,14 @@ export const useCreateProject = (resumeId: string, options?: { onResumeNotFound?
                 updateResumeFromServer,
                 addDirtyEntryId,
                 removeDirtyEntryId,
-                setActiveEntryId,
+                replaceActiveEntryId,
                 clearEntryErrors,
             } = useResumeStore.getState();
 
             clearEntryErrors(tempId);
 
-            if (!resume) return;
+            // 応答を待つ間に別の職務経歴書を開いたときは、その画面のデータを書き換えない
+            if (resume?.id !== resumeId) return;
 
             // 保存中にこのエントリーへ打った文字があれば、そのエントリーを控える(保存を始めたあとにエントリーが置き換わったか)
             const tempEntry = resume.projects.find((e) => e.id === tempId);
@@ -72,13 +73,12 @@ export const useCreateProject = (resumeId: string, options?: { onResumeNotFound?
             updateResumeFromServer({ projects: finalProjects, updatedAt });
 
             if (createdProject) {
-                setActiveEntryId(createdProject.id);
+                replaceActiveEntryId(tempId, createdProject.id);
             }
 
             removeDirtyEntryId(tempId);
             // 保存中に打った文字があれば、作成されたエントリーを未保存のまま残す
             if (editedEntry && createdProject) addDirtyEntryId(createdProject.id);
-            setNotification("プロジェクトを作成しました。", "success");
         },
         onError: (error, { tempId }) => {
             if (isResumeNotFoundError(error)) {

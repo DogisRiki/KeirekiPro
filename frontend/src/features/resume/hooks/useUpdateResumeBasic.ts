@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 
 import {
+    AUTO_SAVE_REQUEST_OPTIONS,
     BASIC_INFO_ENTRY_ID,
     isResumeNotFoundError,
     type Resume,
@@ -11,7 +12,6 @@ import {
 import { updateResumeBasic } from "@/lib/api/generated";
 import type { ErrorResponse, UpdateResumeBasicRequest } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiError } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
 
 const BASIC_INFO_KEYS = ["resumeName", "date", "lastName", "firstName"] as const;
 
@@ -25,7 +25,6 @@ const pickBasicInfo = ({ resumeName, date, lastName, firstName }: Resume): Basic
 });
 
 export const useUpdateResumeBasic = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }) => {
-    const { setNotification } = useNotificationStore();
     const { updateResumeFromServer, removeDirtyEntryId, setEntryErrors, clearEntryErrors } = useResumeStore();
 
     return useMutation<
@@ -34,20 +33,21 @@ export const useUpdateResumeBasic = (resumeId: string, options?: { onResumeNotFo
         UpdateResumeBasicRequest,
         { snapshot?: BasicInfoFields }
     >({
-        mutationFn: (payload) => updateResumeBasic(resumeId, payload),
+        mutationFn: (payload) => updateResumeBasic(resumeId, payload, AUTO_SAVE_REQUEST_OPTIONS),
         onMutate: () => {
             clearEntryErrors(BASIC_INFO_ENTRY_ID);
             // 保存を始めたときの基本情報を控える(保存中に打った文字を見分けるため)
             const resume = useResumeStore.getState().resume;
             return { snapshot: resume ? pickBasicInfo(resume) : undefined };
         },
-        onSuccess: (response, _payload, onMutateResult) => {
+        onSuccess: (response, _, onMutateResult) => {
             clearEntryErrors(BASIC_INFO_ENTRY_ID);
             const { resumeName, date, lastName, firstName, updatedAt } = toResume(response.data);
             const current = useResumeStore.getState().resume;
+            // 応答を待つ間に別の職務経歴書を開いたときは、その画面のデータを書き換えない
+            if (current?.id !== resumeId) return;
             const snapshot = onMutateResult?.snapshot;
-            const editedDuringSave =
-                !!current && !!snapshot && BASIC_INFO_KEYS.some((key) => current[key] !== snapshot[key]);
+            const editedDuringSave = !!snapshot && BASIC_INFO_KEYS.some((key) => current[key] !== snapshot[key]);
             if (editedDuringSave) {
                 // 保存中に打った文字を残し、基本情報を未保存のまま残す
                 updateResumeFromServer({ updatedAt });
@@ -56,7 +56,6 @@ export const useUpdateResumeBasic = (resumeId: string, options?: { onResumeNotFo
                 updateResumeFromServer({ resumeName, date, lastName, firstName, updatedAt });
                 removeDirtyEntryId(BASIC_INFO_ENTRY_ID);
             }
-            setNotification("基本情報を保存しました。", "success");
         },
         onError: (error) => {
             if (isResumeNotFoundError(error)) {

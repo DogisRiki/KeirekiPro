@@ -11,7 +11,9 @@ export * from "@/features/resume/components/resume-new/CreateResumeForm";
 export * from "@/features/resume/components/resume/BottomMenu";
 export * from "@/features/resume/components/resume/EntryList";
 export * from "@/features/resume/components/resume/EntryListItem";
+export * from "@/features/resume/components/resume/ExportRequirements";
 export * from "@/features/resume/components/resume/ResumeContainer";
+export * from "@/features/resume/components/resume/SaveStatusLabel";
 export * from "@/features/resume/components/resume/section/BasicInfoSection";
 export * from "@/features/resume/components/resume/section/CareerSection";
 export * from "@/features/resume/components/resume/section/CertificationSection";
@@ -28,6 +30,9 @@ export * from "@/features/resume/types";
 export * from "@/features/resume/stores/resumeStore";
 
 export * from "@/features/resume/utils";
+export * from "@/features/resume/utils/editScreenColors";
+export * from "@/features/resume/utils/entryStatus";
+export * from "@/features/resume/utils/newEntry";
 export * from "@/features/resume/utils/notFoundError";
 export * from "@/features/resume/utils/resumeResponse";
 
@@ -61,6 +66,7 @@ export * from "@/features/resume/hooks/useGetResumeInfo";
 export * from "@/features/resume/hooks/useGetResumeList";
 export * from "@/features/resume/hooks/useRestoreResume";
 export * from "@/features/resume/hooks/useResumePdfPreview";
+export * from "@/features/resume/hooks/useSaveEntry";
 export * from "@/features/resume/hooks/useSnsPlatformList";
 export * from "@/features/resume/hooks/useTechStackList";
 export * from "@/features/resume/hooks/useUpdateResumeBasic";

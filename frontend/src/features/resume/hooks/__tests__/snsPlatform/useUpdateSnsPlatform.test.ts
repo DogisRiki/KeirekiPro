@@ -64,7 +64,7 @@ describe("useUpdateSnsPlatform", () => {
         vi.spyOn(useResumeStore.getState(), "clearEntryErrors");
     });
 
-    it("成功時はエントリエラーをクリアし、snsPlatformsをマージしてストア更新・dirty解除・通知が実行されること", async () => {
+    it("成功時はエントリエラーをクリアし、snsPlatformsをマージしてストア更新・dirty解除が実行され、通知は表示しないこと", async () => {
         const snsPlatformId = "sns-platform-1";
 
         useResumeStore.getState().setResume(localResume);
@@ -144,7 +144,7 @@ describe("useUpdateSnsPlatform", () => {
         expect(useResumeStore.getState().removeDirtyEntryId).toHaveBeenCalledWith(snsPlatformId);
         expect(useResumeStore.getState().dirtyEntryIds.has(snsPlatformId)).toBe(false);
         expect(useResumeStore.getState().isDirty).toBe(true); // ほかのエントリーが未保存のまま残る
-        expect(useNotificationStore.getState().setNotification).toHaveBeenCalledWith("SNSを更新しました。", "success");
+        expect(useNotificationStore.getState().setNotification).not.toHaveBeenCalled();
     });
 
     it("失敗時はエラーレスポンスのerrorsが存在する場合に、該当エントリへエラーが設定されること", async () => {

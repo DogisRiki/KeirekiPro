@@ -10,6 +10,9 @@ import { useErrorMessageStore, useNotificationStore } from "@/stores";
  */
 const MAINTENANCE_STATUSES: readonly number[] = [502, 503, 504];
 
+export const isConnectionError = (error: unknown): boolean =>
+    isApiError(error) && (error.status === 0 || MAINTENANCE_STATUSES.includes(error.status));
+
 const readJsonBlob = async (blob: Blob): Promise<ErrorResponse | undefined> => {
     try {
         return JSON.parse(await blob.text()) as ErrorResponse;

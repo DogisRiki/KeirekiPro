@@ -61,12 +61,11 @@ describe("useCreateSelfPromotion", () => {
         vi.spyOn(useNotificationStore.getState(), "setNotification");
         vi.spyOn(useResumeStore.getState(), "updateResumeFromServer");
         vi.spyOn(useResumeStore.getState(), "removeDirtyEntryId");
-        vi.spyOn(useResumeStore.getState(), "setActiveEntryId");
         vi.spyOn(useResumeStore.getState(), "setEntryErrors");
         vi.spyOn(useResumeStore.getState(), "clearEntryErrors");
     });
 
-    it("成功時はエントリエラーをクリアし、selfPromotionsをマージしてストア更新・activeEntryId更新・dirty解除・通知が実行されること", async () => {
+    it("成功時はエントリエラーをクリアし、selfPromotionsをマージしてストア更新・activeEntryId更新・dirty解除が実行され、通知は表示しないこと", async () => {
         useResumeStore.getState().setResume(localResume);
         useResumeStore.getState().setActiveSection("selfPromotion");
         useResumeStore.getState().setActiveEntryId(tempId);
@@ -136,14 +135,11 @@ describe("useCreateSelfPromotion", () => {
             selfPromotions: expectedSelfPromotions,
             updatedAt: serverResume.updatedAt,
         });
-        expect(useResumeStore.getState().setActiveEntryId).toHaveBeenCalledWith("self-promotion-2");
+        expect(useResumeStore.getState().activeEntryId).toBe("self-promotion-2");
         expect(useResumeStore.getState().removeDirtyEntryId).toHaveBeenCalledWith(tempId);
         expect(useResumeStore.getState().dirtyEntryIds.has(tempId)).toBe(false);
         expect(useResumeStore.getState().isDirty).toBe(true); // ほかのエントリーが未保存のまま残る
-        expect(useNotificationStore.getState().setNotification).toHaveBeenCalledWith(
-            "自己PRを作成しました。",
-            "success",
-        );
+        expect(useNotificationStore.getState().setNotification).not.toHaveBeenCalled();
     });
 
     it("失敗時はエラーレスポンスのerrorsが存在する場合に、該当エントリへエラーが設定されること", async () => {

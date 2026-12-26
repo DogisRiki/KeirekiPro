@@ -1,6 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 
 import {
+    DELETE_ENTRY_MUTATION_KEY,
+    ENTRY_MUTATION_SCOPE,
     isResumeNotFoundError,
     isSectionNotFoundError,
     syncResumeInfoFromServer,
@@ -17,6 +19,8 @@ export const useDeleteSnsPlatform = (resumeId: string, options?: { onResumeNotFo
     const { removeEntry, setActiveEntryId } = useResumeStore();
 
     return useMutation<Awaited<ReturnType<typeof deleteSnsPlatform>>, ApiError, string>({
+        mutationKey: DELETE_ENTRY_MUTATION_KEY,
+        scope: ENTRY_MUTATION_SCOPE,
         mutationFn: (snsPlatformId) => deleteSnsPlatform(resumeId, snsPlatformId),
         onMutate: () => {
             clearErrors();

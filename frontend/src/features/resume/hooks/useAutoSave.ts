@@ -1,243 +1,115 @@
-import dayjs from "dayjs";
-import { useEffect } from "react";
+import { useIsMutating, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
-import type { SectionName } from "@/features/resume";
+import type { SaveEntry } from "@/features/resume";
 import {
     AUTO_SAVE_INTERVAL_MS,
     BASIC_INFO_ENTRY_ID,
-    buildPayloadForEntry,
-    getResumeKey,
-    isTempId,
+    DELETE_ENTRY_MUTATION_KEY,
+    isEntryComplete,
     useResumeStore,
 } from "@/features/resume";
 import { useDebouncedCallback } from "@/hooks";
 
 interface UseAutoSaveOptions {
     enabled: boolean;
-    resumeId: string;
-    updateBasicMutation: { mutate: (payload: any) => void; isPending: boolean };
-    createCareerMutation: { mutate: (payload: any) => void; isPending: boolean };
-    updateCareerMutation: { mutate: (payload: any) => void; isPending: boolean };
-    createProjectMutation: { mutate: (payload: any) => void; isPending: boolean };
-    updateProjectMutation: { mutate: (payload: any) => void; isPending: boolean };
-    createCertificationMutation: { mutate: (payload: any) => void; isPending: boolean };
-    updateCertificationMutation: { mutate: (payload: any) => void; isPending: boolean };
-    createPortfolioMutation: { mutate: (payload: any) => void; isPending: boolean };
-    updatePortfolioMutation: { mutate: (payload: any) => void; isPending: boolean };
-    createSnsPlatformMutation: { mutate: (payload: any) => void; isPending: boolean };
-    updateSnsPlatformMutation: { mutate: (payload: any) => void; isPending: boolean };
-    createSelfPromotionMutation: { mutate: (payload: any) => void; isPending: boolean };
-    updateSelfPromotionMutation: { mutate: (payload: any) => void; isPending: boolean };
+    saveEntry: SaveEntry;
 }
 
-const formatDateSafe = (date: string | null | undefined): string => {
-    if (!date) return "";
-    const parsed = dayjs(date);
-    return parsed.isValid() ? parsed.format("YYYY-MM-DD") : "";
+const findNextEntryId = (attemptedIds: Set<string>): string | undefined => {
+    const { resume, dirtyEntryIds, saveFailures } = useResumeStore.getState();
+    if (!resume) return undefined;
+    return [...dirtyEntryIds].find(
+        (id) => !attemptedIds.has(id) && saveFailures[id] !== "rejected" && isEntryComplete(resume, id),
+    );
 };
 
 /**
- * 最後の編集から一定時間経過後に現在アクティブなエントリーのみを自動保存する
+ * 未保存で必須項目がそろっているエントリーを、すべて1件ずつ自動保存する。
+ * 保存するのは、最後の入力から AUTO_SAVE_INTERVAL_MS が経ったときと、未保存のエントリーから別のエントリーかタブへ移ったとき。
+ * 返す関数は、保存に失敗したエントリーも含めて、待たずに保存する
  */
-export const useAutoSave = ({
-    enabled,
-    resumeId,
-    updateBasicMutation,
-    createCareerMutation,
-    updateCareerMutation,
-    createProjectMutation,
-    updateProjectMutation,
-    createCertificationMutation,
-    updateCertificationMutation,
-    createPortfolioMutation,
-    updatePortfolioMutation,
-    createSnsPlatformMutation,
-    updateSnsPlatformMutation,
-    createSelfPromotionMutation,
-    updateSelfPromotionMutation,
-}: UseAutoSaveOptions) => {
+export const useAutoSave = ({ enabled, saveEntry }: UseAutoSaveOptions): (() => void) => {
+    const queryClient = useQueryClient();
     const resume = useResumeStore((state) => state.resume);
     const isDirty = useResumeStore((state) => state.isDirty);
-    const activeEntryId = useResumeStore((state) => state.activeEntryId);
+    const isSaving = useResumeStore((state) => state.savingEntryId !== null);
+    const selectedEntryId = useResumeStore((state) =>
+        state.activeSection === "basicInfo" ? BASIC_INFO_ENTRY_ID : state.activeEntryId,
+    );
+    const isDeleting = useIsMutating({ mutationKey: DELETE_ENTRY_MUTATION_KEY }) > 0;
 
-    const debouncedSave = useDebouncedCallback(() => {
-        const { resume, activeSection, isDirty, activeEntryId, dirtyEntryIds } = useResumeStore.getState();
+    const latestRef = useRef({ enabled, saveEntry });
+    const isFlushingRef = useRef(false);
+    const isWaitingRef = useRef(false);
+    const attemptedIdsRef = useRef(new Set<string>());
 
-        if (!resume || !resumeId || !isDirty) {
+    useEffect(() => {
+        latestRef.current = { enabled, saveEntry };
+        return () => {
+            latestRef.current = { enabled: false, saveEntry };
+        };
+    }, [enabled, saveEntry]);
+
+    const saveAll = async () => {
+        // 今の自動保存の間に1回保存したエントリーも、そのあと編集されていればもう一度保存する
+        attemptedIdsRef.current.clear();
+        if (isFlushingRef.current) return;
+
+        if (useResumeStore.getState().savingEntryId !== null) {
+            isWaitingRef.current = true;
             return;
         }
 
-        const isPending =
-            updateBasicMutation.isPending ||
-            createCareerMutation.isPending ||
-            updateCareerMutation.isPending ||
-            createProjectMutation.isPending ||
-            updateProjectMutation.isPending ||
-            createCertificationMutation.isPending ||
-            updateCertificationMutation.isPending ||
-            createPortfolioMutation.isPending ||
-            updatePortfolioMutation.isPending ||
-            createSnsPlatformMutation.isPending ||
-            updateSnsPlatformMutation.isPending ||
-            createSelfPromotionMutation.isPending ||
-            updateSelfPromotionMutation.isPending;
-
-        if (isPending) {
-            return;
+        isFlushingRef.current = true;
+        while (latestRef.current.enabled) {
+            // 削除中のエントリーを保存すると、削除したあとに存在しないエントリーを更新することになる
+            if (queryClient.isMutating({ mutationKey: DELETE_ENTRY_MUTATION_KEY }) > 0) {
+                isWaitingRef.current = true;
+                break;
+            }
+            const entryId = findNextEntryId(attemptedIdsRef.current);
+            if (entryId === undefined) break;
+            attemptedIdsRef.current.add(entryId);
+            await latestRef.current.saveEntry(entryId);
+            if (useResumeStore.getState().saveFailures[entryId] === "connection") break;
         }
+        isFlushingRef.current = false;
+    };
 
-        if (activeSection === "basicInfo") {
-            // 基本情報に未保存の変更が無いときは保存しない(ほかのエントリーだけが未保存のとき)
-            if (!dirtyEntryIds.has(BASIC_INFO_ENTRY_ID)) return;
-            updateBasicMutation.mutate({
-                resumeName: resume.resumeName,
-                date: formatDateSafe(resume.date),
-                lastName: resume.lastName ?? "",
-                firstName: resume.firstName ?? "",
-            });
-            return;
-        }
-
-        if (!activeEntryId || !dirtyEntryIds.has(activeEntryId)) {
-            return;
-        }
-
-        const sectionKey = getResumeKey(activeSection);
-        if (!sectionKey) return;
-
-        const list = resume[sectionKey];
-        const activeEntry = list.find((item) => item.id === activeEntryId);
-        if (!activeEntry) return;
-
-        const isNew = isTempId(activeEntryId);
-
-        executeMutation(activeSection, activeEntry, activeEntryId, isNew, {
-            createCareerMutation,
-            updateCareerMutation,
-            createProjectMutation,
-            updateProjectMutation,
-            createCertificationMutation,
-            updateCertificationMutation,
-            createPortfolioMutation,
-            updatePortfolioMutation,
-            createSnsPlatformMutation,
-            updateSnsPlatformMutation,
-            createSelfPromotionMutation,
-            updateSelfPromotionMutation,
-        });
-    }, AUTO_SAVE_INTERVAL_MS);
+    const debouncedSaveAll = useDebouncedCallback(() => void saveAll(), AUTO_SAVE_INTERVAL_MS);
 
     useEffect(() => {
         if (enabled && isDirty) {
-            debouncedSave();
+            debouncedSaveAll();
         }
-    }, [enabled, resume, isDirty, activeEntryId, debouncedSave]);
+    }, [enabled, resume, isDirty, debouncedSaveAll]);
 
+    const saveAllRef = useRef(saveAll);
     useEffect(() => {
-        if (!enabled) {
-            debouncedSave.cancel();
-        }
-    }, [enabled, debouncedSave]);
-};
+        saveAllRef.current = saveAll;
+    });
 
-const executeMutation = (
-    activeSection: SectionName,
-    activeEntry: any,
-    activeEntryId: string,
-    isNew: boolean,
-    mutations: {
-        createCareerMutation: { mutate: (payload: any) => void };
-        updateCareerMutation: { mutate: (payload: any) => void };
-        createProjectMutation: { mutate: (payload: any) => void };
-        updateProjectMutation: { mutate: (payload: any) => void };
-        createCertificationMutation: { mutate: (payload: any) => void };
-        updateCertificationMutation: { mutate: (payload: any) => void };
-        createPortfolioMutation: { mutate: (payload: any) => void };
-        updatePortfolioMutation: { mutate: (payload: any) => void };
-        createSnsPlatformMutation: { mutate: (payload: any) => void };
-        updateSnsPlatformMutation: { mutate: (payload: any) => void };
-        createSelfPromotionMutation: { mutate: (payload: any) => void };
-        updateSelfPromotionMutation: { mutate: (payload: any) => void };
-    },
-) => {
-    switch (activeSection) {
-        case "career":
-            if (isNew) {
-                mutations.createCareerMutation.mutate({
-                    tempId: activeEntryId,
-                    payload: buildPayloadForEntry(activeSection, activeEntry),
-                });
-            } else {
-                mutations.updateCareerMutation.mutate({
-                    careerId: activeEntryId,
-                    payload: buildPayloadForEntry(activeSection, activeEntry),
-                });
-            }
-            break;
-        case "project":
-            if (isNew) {
-                mutations.createProjectMutation.mutate({
-                    tempId: activeEntryId,
-                    payload: buildPayloadForEntry(activeSection, activeEntry),
-                });
-            } else {
-                mutations.updateProjectMutation.mutate({
-                    projectId: activeEntryId,
-                    payload: buildPayloadForEntry(activeSection, activeEntry),
-                });
-            }
-            break;
-        case "certification":
-            if (isNew) {
-                mutations.createCertificationMutation.mutate({
-                    tempId: activeEntryId,
-                    payload: buildPayloadForEntry(activeSection, activeEntry),
-                });
-            } else {
-                mutations.updateCertificationMutation.mutate({
-                    certificationId: activeEntryId,
-                    payload: buildPayloadForEntry(activeSection, activeEntry),
-                });
-            }
-            break;
-        case "portfolio":
-            if (isNew) {
-                mutations.createPortfolioMutation.mutate({
-                    tempId: activeEntryId,
-                    payload: buildPayloadForEntry(activeSection, activeEntry),
-                });
-            } else {
-                mutations.updatePortfolioMutation.mutate({
-                    portfolioId: activeEntryId,
-                    payload: buildPayloadForEntry(activeSection, activeEntry),
-                });
-            }
-            break;
-        case "snsPlatform":
-            if (isNew) {
-                mutations.createSnsPlatformMutation.mutate({
-                    tempId: activeEntryId,
-                    payload: buildPayloadForEntry(activeSection, activeEntry),
-                });
-            } else {
-                mutations.updateSnsPlatformMutation.mutate({
-                    snsPlatformId: activeEntryId,
-                    payload: buildPayloadForEntry(activeSection, activeEntry),
-                });
-            }
-            break;
-        case "selfPromotion":
-            if (isNew) {
-                mutations.createSelfPromotionMutation.mutate({
-                    tempId: activeEntryId,
-                    payload: buildPayloadForEntry(activeSection, activeEntry),
-                });
-            } else {
-                mutations.updateSelfPromotionMutation.mutate({
-                    selfPromotionId: activeEntryId,
-                    payload: buildPayloadForEntry(activeSection, activeEntry),
-                });
-            }
-            break;
-    }
+    const previousEntryIdRef = useRef(selectedEntryId);
+    useEffect(() => {
+        const previousEntryId = previousEntryIdRef.current;
+        previousEntryIdRef.current = selectedEntryId;
+        if (previousEntryId === selectedEntryId || previousEntryId === null) return;
+        if (useResumeStore.getState().dirtyEntryIds.has(previousEntryId)) {
+            void saveAllRef.current();
+        }
+    }, [selectedEntryId]);
+
+    const isBusy = isSaving || isDeleting;
+    useEffect(() => {
+        if (!isBusy && isWaitingRef.current) {
+            isWaitingRef.current = false;
+            void saveAllRef.current();
+        }
+    }, [isBusy]);
+
+    return () => {
+        useResumeStore.getState().clearSaveFailures();
+        void saveAll();
+    };
 };

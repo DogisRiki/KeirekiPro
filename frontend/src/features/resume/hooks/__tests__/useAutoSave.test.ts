@@ -1,290 +1,344 @@
+import { useMutation } from "@tanstack/react-query";
+import { act, renderHook } from "@testing-library/react";
 import { vi } from "vitest";
 
-import type * as Debounce from "@/hooks/useDebounce";
+import type { SaveEntry, SaveFailure } from "@/features/resume";
+import {
+    AUTO_SAVE_INTERVAL_MS,
+    BASIC_INFO_ENTRY_ID,
+    DELETE_ENTRY_MUTATION_KEY,
+    TEMP_ID_PREFIX,
+    useAutoSave,
+    useResumeStore,
+} from "@/features/resume";
+import { createQueryWrapper, resetStoresAndMocks } from "@/test";
 
-// 入力が止まるまで待つ処理のモック(待たずにすぐ動く)
-const mockCancel = vi.fn();
-const mockDebouncedFn = Object.assign(vi.fn(), { cancel: mockCancel });
+import { cloneResume } from "../../components/__tests__/resumeTestData";
 
-vi.mock("@/hooks/useDebounce", async (importOriginal) => ({
-    ...(await importOriginal<typeof Debounce>()),
-    useDebouncedCallback: (callback: () => void) => {
-        mockDebouncedFn.mockImplementation(callback);
-        return mockDebouncedFn;
-    },
-}));
+const store = () => useResumeStore.getState();
 
-import { renderHook, waitFor } from "@testing-library/react";
+const flushPromises = () => act(() => vi.advanceTimersByTimeAsync(0));
 
-import type { Resume } from "@/features/resume";
-import { BASIC_INFO_ENTRY_ID, TEMP_ID_PREFIX, useAutoSave, useResumeStore } from "@/features/resume/";
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+/**
+ * 保存の代わりに、呼ばれた順にエントリーのIDを記録する。
+ * complete を呼ぶと、進行中の保存を成功か失敗で終える
+ */
+const createSaver = () => {
+    const calls: string[] = [];
+    let finish: ((failure?: SaveFailure) => void) | undefined;
+
+    const saveEntry = vi.fn<SaveEntry>((entryId) => {
+        calls.push(entryId);
+        store().startSaving(entryId);
+        return new Promise((resolve) => {
+            finish = (failure) => {
+                if (failure) store().setSaveFailure(entryId, failure);
+                else store().removeDirtyEntryId(entryId);
+                store().finishSaving();
+                resolve();
+            };
+        });
+    });
+    const complete = (failure?: SaveFailure) => act(async () => finish?.(failure));
+
+    return { calls, saveEntry, complete };
+};
+
+const renderAutoSave = (saveEntry: SaveEntry, enabled = true) => {
+    const wrapper = createQueryWrapper();
+    return renderHook(
+        (props: { enabled: boolean }) => {
+            const retry = useAutoSave({ enabled: props.enabled, saveEntry });
+            const deletion = useMutation({
+                mutationKey: DELETE_ENTRY_MUTATION_KEY,
+                mutationFn: (request: Promise<void>) => request,
+            });
+            return { retry, deletion };
+        },
+        { wrapper, initialProps: { enabled } },
+    );
+};
+
+const editResumeName = (resumeName: string) => act(() => store().updateResume({ resumeName }));
+
+const editCareer = (companyName: string) => act(() => store().updateEntry("careers", "career-1", { companyName }));
+
+const editProject = (name: string) => act(() => store().updateEntry("projects", "project-1", { name }));
+
+const open = (section: "basicInfo" | "career" | "project", entryId: string | null = null) =>
+    act(() => {
+        store().setActiveSection(section);
+        if (entryId) store().setActiveEntryId(entryId);
+    });
 
 describe("useAutoSave", () => {
-    const baseResume: Resume = {
-        id: "resume-1",
-        resumeName: "テスト職務経歴書",
-        date: "2024-01-01",
-        lastName: "山田",
-        firstName: "太郎",
-        createdAt: "2024-01-01T00:00:00.000Z",
-        updatedAt: "2024-01-01T00:00:00.000Z",
-        careers: [
-            {
-                id: "career-1",
-                companyName: "株式会社テスト",
-                startDate: "2020-04",
-                endDate: null,
-                active: true,
-            },
-        ],
-        projects: [],
-        certifications: [],
-        portfolios: [],
-        snsPlatforms: [],
-        selfPromotions: [],
-    };
-
-    const createMockMutation = (isPending = false) => ({
-        mutate: vi.fn(),
-        isPending,
-    });
-
-    const buildOptions = (overrides?: Partial<Parameters<typeof useAutoSave>[0]>) => {
-        const options = {
-            enabled: true,
-            resumeId: "resume-1",
-            updateBasicMutation: createMockMutation(),
-            createCareerMutation: createMockMutation(),
-            updateCareerMutation: createMockMutation(),
-            createProjectMutation: createMockMutation(),
-            updateProjectMutation: createMockMutation(),
-            createCertificationMutation: createMockMutation(),
-            updateCertificationMutation: createMockMutation(),
-            createPortfolioMutation: createMockMutation(),
-            updatePortfolioMutation: createMockMutation(),
-            createSnsPlatformMutation: createMockMutation(),
-            updateSnsPlatformMutation: createMockMutation(),
-            createSelfPromotionMutation: createMockMutation(),
-            updateSelfPromotionMutation: createMockMutation(),
-        } as const;
-
-        return { ...options, ...overrides };
-    };
-
     beforeEach(() => {
-        useResumeStore.getState().clearResume();
-        mockDebouncedFn.mockClear();
-        mockCancel.mockClear();
+        resetStoresAndMocks([]);
+        vi.useFakeTimers();
+        store().initializeResume(cloneResume());
     });
 
-    it("enabledがtrueでisDirtyがtrueのとき、debouncedSaveが呼ばれ、basicInfoの場合はupdateBasicMutationが呼ばれること", async () => {
-        useResumeStore.getState().setResume(baseResume);
-        useResumeStore.getState().addDirtyEntryId(BASIC_INFO_ENTRY_ID); // activeSectionは初期値でbasicInfo
-
-        const opts = buildOptions();
-
-        renderHook(() => useAutoSave(opts));
-
-        await waitFor(() => {
-            expect(mockDebouncedFn).toHaveBeenCalled();
-        });
-
-        await waitFor(() => {
-            expect(opts.updateBasicMutation.mutate).toHaveBeenCalledTimes(1);
-        });
-
-        expect(opts.updateBasicMutation.mutate).toHaveBeenCalledWith({
-            resumeName: "テスト職務経歴書",
-            date: "2024-01-01",
-            lastName: "山田",
-            firstName: "太郎",
-        });
-
-        expect(opts.createCareerMutation.mutate).not.toHaveBeenCalled();
-        expect(opts.updateCareerMutation.mutate).not.toHaveBeenCalled();
+    afterEach(() => {
+        vi.useRealTimers();
     });
 
-    it("enabledがfalseのとき、debouncedSave.cancelが呼ばれること", async () => {
-        const opts = buildOptions({ enabled: false });
+    describe("保存するきっかけ", () => {
+        it("最後の入力から5秒経つまで保存せず、経ったら1回だけ保存すること", async () => {
+            const { calls, saveEntry, complete } = createSaver();
+            renderAutoSave(saveEntry);
 
-        renderHook(() => useAutoSave(opts));
+            editResumeName("1回目");
+            await advance(3000);
+            editResumeName("2回目");
+            // 待つ時間の設定を間違えたことに気づけるように、定数を使わずに書く
+            await advance(4999);
+            expect(calls).toEqual([]);
 
-        await waitFor(() => {
-            expect(mockCancel).toHaveBeenCalledTimes(1);
+            await advance(1);
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID]);
+            expect(saveEntry).toHaveBeenCalledWith(BASIC_INFO_ENTRY_ID);
+
+            await complete();
+            await advance(20_000);
+            expect(calls).toHaveLength(1);
+        });
+
+        it("編集していないときは、保存しないこと", async () => {
+            const { calls, saveEntry } = createSaver();
+            renderAutoSave(saveEntry);
+
+            open("career", "career-1");
+            await advance(20_000);
+
+            expect(calls).toEqual([]);
+        });
+
+        it("5秒以内に別のタブへ移ったら、移った時点で移動前のエントリーを保存すること", async () => {
+            const { calls, saveEntry } = createSaver();
+            renderAutoSave(saveEntry);
+            editResumeName("変更後");
+            await advance(1000);
+            expect(calls).toEqual([]);
+
+            open("career");
+            await flushPromises();
+
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID]);
+        });
+
+        it("5秒以内に同じタブの別のエントリーへ移ったら、移った時点で移動前のエントリーを保存すること", async () => {
+            const [career] = cloneResume().careers;
+            store().initializeResume(cloneResume({ careers: [career, { ...career, id: "career-2" }] }));
+            const { calls, saveEntry } = createSaver();
+            open("career", "career-1");
+            renderAutoSave(saveEntry);
+            editCareer("変更後");
+
+            open("career", "career-2");
+            await flushPromises();
+
+            expect(calls).toEqual(["career-1"]);
+        });
+
+        it("enabled が false のときは、時間が経っても移動しても保存せず、true になると5秒後に保存すること", async () => {
+            const { calls, saveEntry } = createSaver();
+            const { rerender } = renderAutoSave(saveEntry, false);
+            editResumeName("変更後");
+            await advance(20_000);
+            open("career");
+            await flushPromises();
+            expect(calls).toEqual([]);
+
+            rerender({ enabled: true });
+            await advance(AUTO_SAVE_INTERVAL_MS);
+
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID]);
+        });
+
+        it("待っている間に enabled が false になったら、保存しないこと", async () => {
+            const { calls, saveEntry } = createSaver();
+            const { rerender } = renderAutoSave(saveEntry);
+            editResumeName("変更後");
+            await advance(4000);
+
+            rerender({ enabled: false });
+            await advance(20_000);
+
+            expect(calls).toEqual([]);
+        });
+
+        it("待っている間に画面を閉じたら、保存しないこと", async () => {
+            const { calls, saveEntry } = createSaver();
+            const { unmount } = renderAutoSave(saveEntry);
+            editResumeName("変更後");
+            await advance(4000);
+
+            unmount();
+            await advance(20_000);
+
+            expect(calls).toEqual([]);
         });
     });
 
-    it("isDirtyがfalseのとき、debouncedSaveが呼ばれないこと", async () => {
-        useResumeStore.getState().setResume(baseResume);
-        useResumeStore.getState().clearDirtyEntryIds([...useResumeStore.getState().dirtyEntryIds]);
+    describe("保存するエントリー", () => {
+        it("未保存のエントリーが複数あるときは、前の保存が終わってから次を保存すること", async () => {
+            const { calls, saveEntry, complete } = createSaver();
+            renderAutoSave(saveEntry);
+            editResumeName("変更後");
+            editCareer("変更後");
+            editProject("変更後");
 
-        const opts = buildOptions({ enabled: true });
+            await advance(AUTO_SAVE_INTERVAL_MS);
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID]);
+            await complete();
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID, "career-1"]);
+            await complete();
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID, "career-1", "project-1"]);
+        });
 
-        renderHook(() => useAutoSave(opts));
+        it("必須項目が未入力のエントリーは保存せず、入力がそろったら保存すること", async () => {
+            const tempId = `${TEMP_ID_PREFIX}1`;
+            const { calls, saveEntry } = createSaver();
+            renderAutoSave(saveEntry);
+            act(() =>
+                store().updateSection("careers", [
+                    { id: tempId, companyName: "新しい職歴", startDate: "", endDate: null, active: true },
+                ]),
+            );
+            await advance(20_000);
+            expect(calls).toEqual([]);
 
-        // useEffectが走っても条件に合わないため呼ばれない
-        await waitFor(() => {
-            expect(mockDebouncedFn).not.toHaveBeenCalled();
+            act(() => store().updateEntry("careers", tempId, { startDate: "2024-01" }));
+            await advance(AUTO_SAVE_INTERVAL_MS);
+
+            expect(calls).toEqual([tempId]);
+        });
+
+        it("保存中に画面を閉じたら、次のエントリーを保存しないこと", async () => {
+            const { calls, saveEntry, complete } = createSaver();
+            const { unmount } = renderAutoSave(saveEntry);
+            editResumeName("変更後");
+            editCareer("変更後");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+
+            unmount();
+            await complete();
+
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID]);
         });
     });
 
-    it("basicInfoを表示中でも、基本情報が未保存でなくほかのエントリーだけが未保存なら、基本情報を保存しないこと", async () => {
-        useResumeStore.getState().setResume(baseResume);
-        useResumeStore.getState().addDirtyEntryId("career-1");
+    describe("失敗したとき", () => {
+        it("受け付けられなかった内容は、編集するまで送り直さず、残りのエントリーは保存すること", async () => {
+            const { calls, saveEntry, complete } = createSaver();
+            renderAutoSave(saveEntry);
+            editResumeName("変更後");
+            editCareer("変更後");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+            await complete("rejected");
+            await complete();
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID, "career-1"]);
 
-        const opts = buildOptions();
+            editProject("変更後");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+            await complete();
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID, "career-1", "project-1"]);
 
-        renderHook(() => useAutoSave(opts));
-
-        await waitFor(() => {
-            expect(mockDebouncedFn).toHaveBeenCalled();
+            editResumeName("修正後");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID, "career-1", "project-1", BASIC_INFO_ENTRY_ID]);
         });
 
-        expect(opts.updateBasicMutation.mutate).not.toHaveBeenCalled();
+        it("つながらなかったときは残りを送らず、次の入力のあとにまとめて送り直すこと", async () => {
+            const { calls, saveEntry, complete } = createSaver();
+            renderAutoSave(saveEntry);
+            editResumeName("変更後");
+            editCareer("変更後");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+            await complete("connection");
+            await advance(20_000);
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID]);
+
+            editCareer("再変更");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+            await complete();
+            await complete();
+
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID, BASIC_INFO_ENTRY_ID, "career-1"]);
+        });
+
+        it("再試行すると、受け付けられなかったものも通信に失敗したものも、待たずにすべて送り直すこと", async () => {
+            const { calls, saveEntry, complete } = createSaver();
+            const { result } = renderAutoSave(saveEntry);
+            editResumeName("変更後");
+            editCareer("変更後");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+            await complete("rejected");
+            await complete("connection");
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID, "career-1"]);
+
+            act(() => result.current.retry());
+            await complete();
+            await complete();
+
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID, "career-1", BASIC_INFO_ENTRY_ID, "career-1"]);
+            expect(store().isDirty).toBe(false);
+        });
     });
 
-    it("careerセクションでactiveEntryIdがdirtyの場合、既存IDならupdateCareerMutationが呼ばれること", async () => {
-        useResumeStore.getState().setResume(baseResume);
-        useResumeStore.getState().setActiveSection("career");
-        useResumeStore.getState().setActiveEntryId("career-1");
-        useResumeStore.getState().addDirtyEntryId("career-1");
+    describe("ほかの保存か削除が進行中のとき", () => {
+        it("ほかの保存が進行中に移動したら、その保存が終わってから保存すること", async () => {
+            const { calls, saveEntry } = createSaver();
+            renderAutoSave(saveEntry);
+            editResumeName("変更後");
+            act(() => store().startSaving("career-1"));
 
-        const opts = buildOptions();
+            open("career");
+            await flushPromises();
+            expect(calls).toEqual([]);
 
-        renderHook(() => useAutoSave(opts));
-
-        await waitFor(() => {
-            expect(opts.updateCareerMutation.mutate).toHaveBeenCalledTimes(1);
+            act(() => store().finishSaving());
+            await flushPromises();
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID]);
         });
 
-        expect(opts.updateCareerMutation.mutate).toHaveBeenCalledWith({
-            careerId: "career-1",
-            payload: {
-                companyName: "株式会社テスト",
-                startDate: "2020-04",
-                endDate: null,
-                isActive: true,
-            },
+        it("自動保存の間に編集したエントリーは、もう一度保存すること", async () => {
+            const { calls, saveEntry, complete } = createSaver();
+            renderAutoSave(saveEntry);
+            open("career", "career-1");
+            editCareer("変更後");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+            expect(calls).toEqual(["career-1"]);
+
+            editResumeName("保存中の変更");
+            open("project");
+            await complete();
+            expect(calls).toEqual(["career-1", BASIC_INFO_ENTRY_ID]);
+            editCareer("保存後の変更");
+            await complete();
+            await advance(AUTO_SAVE_INTERVAL_MS);
+
+            expect(calls).toEqual(["career-1", BASIC_INFO_ENTRY_ID, "career-1"]);
         });
 
-        expect(opts.createCareerMutation.mutate).not.toHaveBeenCalled();
-    });
+        it("エントリーを削除している間は保存せず、削除が終わってから保存すること", async () => {
+            const { calls, saveEntry } = createSaver();
+            const { result } = renderAutoSave(saveEntry);
+            let finishDelete!: () => void;
+            const request = new Promise<void>((resolve) => {
+                finishDelete = resolve;
+            });
+            editResumeName("変更後");
+            act(() => result.current.deletion.mutate(request));
 
-    it("careerセクションでactiveEntryIdがdirtyの場合、一時IDならcreateCareerMutationが呼ばれること", async () => {
-        const tempCareerId = `${TEMP_ID_PREFIX}career-temp-1`;
-        const resume: Resume = {
-            ...baseResume,
-            careers: [
-                {
-                    id: tempCareerId,
-                    companyName: "株式会社新規",
-                    startDate: "2024-01",
-                    endDate: null,
-                    active: true,
-                },
-            ],
-        };
+            await advance(AUTO_SAVE_INTERVAL_MS);
+            expect(calls).toEqual([]);
 
-        useResumeStore.getState().setResume(resume);
-        useResumeStore.getState().setActiveSection("career");
-        useResumeStore.getState().setActiveEntryId(tempCareerId);
-        useResumeStore.getState().addDirtyEntryId(tempCareerId);
-
-        const opts = buildOptions();
-
-        renderHook(() => useAutoSave(opts));
-
-        await waitFor(() => {
-            expect(opts.createCareerMutation.mutate).toHaveBeenCalledTimes(1);
+            finishDelete();
+            await advance(10);
+            expect(calls).toEqual([BASIC_INFO_ENTRY_ID]);
         });
-
-        expect(opts.createCareerMutation.mutate).toHaveBeenCalledWith({
-            tempId: tempCareerId,
-            payload: {
-                companyName: "株式会社新規",
-                startDate: "2024-01",
-                endDate: null,
-                isActive: true,
-            },
-        });
-
-        expect(opts.updateCareerMutation.mutate).not.toHaveBeenCalled();
-    });
-
-    it("snsPlatformセクションでactiveEntryIdがdirtyの場合、一時IDならcreateSnsPlatformMutationが呼ばれること", async () => {
-        const tempSnsPlatformId = `${TEMP_ID_PREFIX}sns-temp-1`;
-        const resume: Resume = {
-            ...baseResume,
-            snsPlatforms: [
-                {
-                    id: tempSnsPlatformId,
-                    name: "GitHub",
-                    link: "https://github.com/example",
-                },
-            ],
-        };
-
-        useResumeStore.getState().setResume(resume);
-        useResumeStore.getState().setActiveSection("snsPlatform");
-        useResumeStore.getState().setActiveEntryId(tempSnsPlatformId);
-        useResumeStore.getState().addDirtyEntryId(tempSnsPlatformId);
-
-        const opts = buildOptions();
-
-        renderHook(() => useAutoSave(opts));
-
-        await waitFor(() => {
-            expect(opts.createSnsPlatformMutation.mutate).toHaveBeenCalledTimes(1);
-        });
-
-        expect(opts.createSnsPlatformMutation.mutate).toHaveBeenCalledWith({
-            tempId: tempSnsPlatformId,
-            payload: {
-                name: "GitHub",
-                link: "https://github.com/example",
-            },
-        });
-
-        expect(opts.updateSnsPlatformMutation.mutate).not.toHaveBeenCalled();
-        expect(opts.createSelfPromotionMutation.mutate).not.toHaveBeenCalled();
-    });
-
-    it("listセクションでactiveEntryIdが未設定、またはdirtyでない場合は保存ミューテーションが呼ばれないこと", async () => {
-        useResumeStore.getState().setResume(baseResume);
-        useResumeStore.getState().setActiveSection("career");
-        useResumeStore.getState().setActiveEntryId("career-1");
-        // 表示中のエントリーはdirtyEntryIdsに入れず、ほかのエントリーだけを未保存にする
-        useResumeStore.getState().addDirtyEntryId("career-other");
-
-        const opts = buildOptions();
-
-        renderHook(() => useAutoSave(opts));
-
-        await waitFor(() => {
-            expect(mockDebouncedFn).toHaveBeenCalled();
-        });
-
-        expect(opts.createCareerMutation.mutate).not.toHaveBeenCalled();
-        expect(opts.updateCareerMutation.mutate).not.toHaveBeenCalled();
-    });
-
-    it("いずれかのミューテーションがisPendingの場合は保存処理がスキップされること", async () => {
-        useResumeStore.getState().setResume(baseResume);
-        useResumeStore.getState().setActiveSection("career");
-        useResumeStore.getState().setActiveEntryId("career-1");
-        useResumeStore.getState().addDirtyEntryId("career-1");
-
-        const opts = buildOptions({
-            updateCareerMutation: createMockMutation(true), // pending
-        });
-
-        renderHook(() => useAutoSave(opts));
-
-        await waitFor(() => {
-            expect(mockDebouncedFn).toHaveBeenCalled();
-        });
-
-        expect(opts.updateCareerMutation.mutate).not.toHaveBeenCalled();
-        expect(opts.createCareerMutation.mutate).not.toHaveBeenCalled();
     });
 });

@@ -1,0 +1,124 @@
+import { onlineManager } from "@tanstack/react-query";
+
+import type { Resume, ResumeNotFoundHandler } from "@/features/resume";
+import {
+    BASIC_INFO_ENTRY_ID,
+    buildPayloadForEntry,
+    findListEntry,
+    formatDateSafe,
+    isTempId,
+    useCreateCareer,
+    useCreateCertification,
+    useCreatePortfolio,
+    useCreateProject,
+    useCreateSelfPromotion,
+    useCreateSnsPlatform,
+    useResumeStore,
+    useUpdateCareer,
+    useUpdateCertification,
+    useUpdatePortfolio,
+    useUpdateProject,
+    useUpdateResumeBasic,
+    useUpdateSelfPromotion,
+    useUpdateSnsPlatform,
+} from "@/features/resume";
+import { isAbortError, isApiError } from "@/lib/apiClient";
+import { isConnectionError } from "@/lib/apiErrorHandler";
+
+export type SaveEntry = (entryId: string) => Promise<void>;
+
+const isServerFailure = (error: unknown) => isConnectionError(error) || (isApiError(error) && error.status >= 500);
+
+const serializeBasicInfo = ({ resumeName, date, lastName, firstName }: Resume) =>
+    JSON.stringify([resumeName, date, lastName, firstName]);
+
+/**
+ * エントリー(基本情報は BASIC_INFO_ENTRY_ID)を1つ保存する関数を返す。
+ * 失敗したときは例外を投げず、resumeStore の saveFailures に理由を書く。ほかの保存が進行中のときは何もしない
+ */
+export const useSaveEntry = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }): SaveEntry => {
+    const updateBasic = useUpdateResumeBasic(resumeId, options);
+    const createCareer = useCreateCareer(resumeId, options);
+    const updateCareer = useUpdateCareer(resumeId, options);
+    const createProject = useCreateProject(resumeId, options);
+    const updateProject = useUpdateProject(resumeId, options);
+    const createCertification = useCreateCertification(resumeId, options);
+    const updateCertification = useUpdateCertification(resumeId, options);
+    const createPortfolio = useCreatePortfolio(resumeId, options);
+    const updatePortfolio = useUpdatePortfolio(resumeId, options);
+    const createSnsPlatform = useCreateSnsPlatform(resumeId, options);
+    const updateSnsPlatform = useUpdateSnsPlatform(resumeId, options);
+    const createSelfPromotion = useCreateSelfPromotion(resumeId, options);
+    const updateSelfPromotion = useUpdateSelfPromotion(resumeId, options);
+
+    const sendBasicInfo = (resume: Resume): Promise<unknown> =>
+        updateBasic.mutateAsync({
+            resumeName: resume.resumeName,
+            date: formatDateSafe(resume.date),
+            lastName: resume.lastName ?? "",
+            firstName: resume.firstName ?? "",
+        });
+
+    const sendListEntry = ({ section, entry }: NonNullable<ReturnType<typeof findListEntry>>): Promise<unknown> => {
+        const { id } = entry;
+        const isNew = isTempId(id);
+        const payload = buildPayloadForEntry(section, entry);
+        switch (section) {
+            case "career":
+                return isNew
+                    ? createCareer.mutateAsync({ tempId: id, payload })
+                    : updateCareer.mutateAsync({ careerId: id, payload });
+            case "project":
+                return isNew
+                    ? createProject.mutateAsync({ tempId: id, payload })
+                    : updateProject.mutateAsync({ projectId: id, payload });
+            case "certification":
+                return isNew
+                    ? createCertification.mutateAsync({ tempId: id, payload })
+                    : updateCertification.mutateAsync({ certificationId: id, payload });
+            case "portfolio":
+                return isNew
+                    ? createPortfolio.mutateAsync({ tempId: id, payload })
+                    : updatePortfolio.mutateAsync({ portfolioId: id, payload });
+            case "snsPlatform":
+                return isNew
+                    ? createSnsPlatform.mutateAsync({ tempId: id, payload })
+                    : updateSnsPlatform.mutateAsync({ snsPlatformId: id, payload });
+            case "selfPromotion":
+                return isNew
+                    ? createSelfPromotion.mutateAsync({ tempId: id, payload })
+                    : updateSelfPromotion.mutateAsync({ selfPromotionId: id, payload });
+        }
+    };
+
+    return async (entryId) => {
+        const { resume, savingEntryId, startSaving, finishSaving, setSaveFailure } = useResumeStore.getState();
+        if (resume?.id !== resumeId || savingEntryId !== null) return;
+
+        const location = findListEntry(resume, entryId);
+        if (!location && entryId !== BASIC_INFO_ENTRY_ID) return;
+
+        // オフラインの間は、送った要求が通信の復帰まで終わらず、保存できないことが画面に出ない
+        if (!onlineManager.isOnline()) {
+            setSaveFailure(entryId, "connection");
+            return;
+        }
+
+        startSaving(entryId);
+        try {
+            await (location ? sendListEntry(location) : sendBasicInfo(resume));
+        } catch (error) {
+            const current = useResumeStore.getState();
+            if (!isAbortError(error) && current.resume?.id === resumeId && current.dirtyEntryIds.has(entryId)) {
+                const editedDuringSave = location
+                    ? findListEntry(current.resume, entryId)?.entry !== location.entry
+                    : serializeBasicInfo(current.resume) !== serializeBasicInfo(resume);
+                const failure = isServerFailure(error) ? "connection" : "rejected";
+                // 受け付けられなかった内容を保存中に編集したときは、編集後の内容を自動保存で送る
+                if (failure === "connection" || !editedDuringSave) setSaveFailure(entryId, failure);
+            }
+        } finally {
+            finishSaving();
+        }
+    };
+};

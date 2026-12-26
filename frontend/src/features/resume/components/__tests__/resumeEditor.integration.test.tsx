@@ -186,6 +186,10 @@ describe("resume editor", () => {
     });
 
     it("project entryを複製しコピーをactive entryにすること", async () => {
+        // このファイルの自動保存は待たずに動くので、複製した直後の状態を確認できるように、作成の応答を返さない
+        vi.mocked(protectedFetch).mockImplementation((url: string, options: ApiRequestInit) =>
+            options.method === "POST" ? new Promise(() => {}) : defaultFetch(url, options),
+        );
         const { user } = renderEditor();
 
         await user.click(await screen.findByRole("tab", { name: "プロジェクト" }));
@@ -210,7 +214,7 @@ describe("resume editor", () => {
         expect(screen.queryByRole("dialog", { name: "削除確認" })).not.toBeInTheDocument();
 
         await user.click(screen.getByText("Project A"));
-        fireEvent.click(screen.getByRole("button", { name: "プロジェクト情報を削除" }));
+        fireEvent.click(screen.getByRole("button", { name: "Project Aを削除" }));
         fireEvent.click(within(screen.getByRole("dialog", { name: "削除確認" })).getByRole("button", { name: "はい" }));
 
         await waitFor(() =>
@@ -225,35 +229,10 @@ describe("resume editor", () => {
         );
     }, 10000);
 
-    it("保存buttonはdirty状態に連動し保存時に基本情報APIへ接続すること", async () => {
-        const { user } = renderEditor();
-
-        await screen.findByRole("textbox", { name: /職務経歴書名/ });
-        const saveButton = screen.getByRole("button", { name: "基本情報を保存" });
-        expect(saveButton).toBeDisabled();
-
-        const resumeName = screen.getByRole("textbox", { name: /職務経歴書名/ });
-        await user.clear(resumeName);
-        await user.type(resumeName, "Updated Resume");
-
-        expect(saveButton).toBeEnabled();
-        await user.click(saveButton);
-
-        await waitFor(() =>
-            expect(readRequests(protectedFetch, "PUT")).toContainEqual({
-                url: "/api/resumes/resume-1/basic",
-                method: "PUT",
-                body: expect.objectContaining({ resumeName: "Updated Resume" }),
-                accept: DEFAULT_ACCEPT,
-            }),
-        );
-    });
-
-    it("auto-save有効時は入力変更を基本情報APIへ反映すること", async () => {
+    it("入力の変更を、操作しなくても基本情報APIへ反映すること", async () => {
         const { user } = renderEditor();
 
         await screen.findByRole("textbox", { name: /姓/ });
-        await user.click(screen.getByRole("switch", { name: "自動保存" }));
         await user.clear(screen.getByRole("textbox", { name: /姓/ }));
         await user.type(screen.getByRole("textbox", { name: /姓/ }), "Suzuki");
 
@@ -431,7 +410,7 @@ describe("resume editor", () => {
                           400,
                           {
                               errors: {
-                                  resumeName: ["職務経歴書名を入力してください。"],
+                                  resumeName: ["職務経歴書名は50文字以内で入力してください。"],
                               },
                           },
                           new Headers(),
@@ -443,9 +422,8 @@ describe("resume editor", () => {
         const { user } = renderEditor();
 
         const resumeName = await screen.findByRole("textbox", { name: /職務経歴書名/ });
-        await user.clear(resumeName);
-        await user.click(screen.getByRole("button", { name: "基本情報を保存" }));
+        await user.type(resumeName, "変更");
 
-        expect(await screen.findByText(/職務経歴書名を入力してください。/)).toBeInTheDocument();
+        expect(await screen.findByText(/職務経歴書名は50文字以内で入力してください。/)).toBeInTheDocument();
     });
 });

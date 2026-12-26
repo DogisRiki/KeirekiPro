@@ -32,7 +32,7 @@ export const ScrollToTopButton = () => {
                 aria-label="ページ上部へ戻る"
                 sx={{
                     position: "fixed",
-                    bottom: 100,
+                    bottom: { xs: 120, md: 100 },
                     right: 40,
                     zIndex: 1000,
                 }}

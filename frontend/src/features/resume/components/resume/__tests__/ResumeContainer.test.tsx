@@ -17,11 +17,17 @@ import { RouterProvider } from "react-router/dom";
 
 import { lightTheme } from "@/config/theme";
 import type { Resume, SectionName } from "@/features/resume";
-import { BASIC_INFO_ENTRY_ID, RESUME_NOT_FOUND_MESSAGE, ResumeContainer, useResumeStore } from "@/features/resume";
+import {
+    AUTO_SAVE_INTERVAL_MS,
+    BASIC_INFO_ENTRY_ID,
+    RESUME_NOT_FOUND_MESSAGE,
+    ResumeContainer,
+    useResumeStore,
+} from "@/features/resume";
 import type { ApiRequestInit } from "@/lib/apiClient";
-import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
-import { usePageNameStore, useUserAuthStore } from "@/stores";
-import { createApiResponse, createTestQueryClient, readRequests, resetStoresAndMocks } from "@/test";
+import { ApiError, protectedFetch } from "@/lib/apiClient";
+import { useNotificationStore, usePageNameStore, useUserAuthStore } from "@/stores";
+import { createApiResponse, createTestQueryClient, readRequests, resetStoresAndMocks, setNarrow } from "@/test";
 
 import { cloneResume, emptyTechStack } from "../../__tests__/resumeTestData";
 
@@ -38,15 +44,26 @@ const fullResume = (): Resume =>
         selfPromotions: [{ id: "self-1", title: "強み", content: "内容" }],
     });
 
-const sectionCases: { section: Exclude<SectionName, "basicInfo">; key: ResumeArrayKeys; label: string; id: string }[] =
-    [
-        { section: "career", key: "careers", label: "職歴", id: "career-1" },
-        { section: "project", key: "projects", label: "プロジェクト", id: "project-1" },
-        { section: "certification", key: "certifications", label: "保有資格", id: "certification-1" },
-        { section: "portfolio", key: "portfolios", label: "ポートフォリオ", id: "portfolio-1" },
-        { section: "snsPlatform", key: "snsPlatforms", label: "SNS", id: "sns-1" },
-        { section: "selfPromotion", key: "selfPromotions", label: "自己PR", id: "self-1" },
-    ];
+const sectionCases: {
+    section: Exclude<SectionName, "basicInfo">;
+    key: ResumeArrayKeys;
+    label: string;
+    id: string;
+    entryLabel: string;
+}[] = [
+    { section: "career", key: "careers", label: "職歴", id: "career-1", entryLabel: "Company A" },
+    { section: "project", key: "projects", label: "プロジェクト", id: "project-1", entryLabel: "Project A" },
+    {
+        section: "certification",
+        key: "certifications",
+        label: "保有資格",
+        id: "certification-1",
+        entryLabel: "基本情報技術者",
+    },
+    { section: "portfolio", key: "portfolios", label: "ポートフォリオ", id: "portfolio-1", entryLabel: "Portfolio A" },
+    { section: "snsPlatform", key: "snsPlatforms", label: "SNS", id: "sns-1", entryLabel: "GitHub" },
+    { section: "selfPromotion", key: "selfPromotions", label: "自己PR", id: "self-1", entryLabel: "強み" },
+];
 
 const resumeNotFoundError = () => new ApiError(404, { message: RESUME_NOT_FOUND_MESSAGE, errors: {} }, new Headers());
 
@@ -123,6 +140,9 @@ const addTempEntry = (section: SectionName, key: ResumeArrayKeys, tempId: string
     });
     selectEntry(section, tempId, { dirty: true });
 };
+
+/** 未保存のエントリーから別のタブへ移って、5秒待たずに自動保存させる */
+const openTab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
 
 const notFoundShown = () => screen.findByText(/404/);
 
@@ -225,9 +245,8 @@ describe("ResumeContainer", () => {
             await renderLoaded();
             act(() => store().addDirtyEntryId(BASIC_INFO_ENTRY_ID));
 
-            const saveButton = screen.getByRole("button", { name: "基本情報を保存" });
-            fireEvent.click(saveButton);
-            await waitFor(() => expect(saveButton).toBeDisabled());
+            openTab("職歴");
+            await waitFor(() => expect(readRequests(protectedFetch, "PUT")).toHaveLength(1));
 
             request.fail();
             expect(await notFoundShown()).toBeInTheDocument();
@@ -235,17 +254,14 @@ describe("ResumeContainer", () => {
 
         it.each(sectionCases)(
             "$label の新規作成で見つからなかったときは、見つからない画面に切り替えること",
-            async ({ section, key, label }) => {
+            async ({ section, key }) => {
                 const request = deferredFailure();
                 respondTo("POST", () => request.promise);
                 await renderLoaded();
                 addTempEntry(section, key, "temp_new");
 
-                const saveButton = screen.getByRole("button", { name: `${label}情報を保存` });
-                expect(saveButton).toBeEnabled();
-                fireEvent.click(saveButton);
-                await waitFor(() => expect(saveButton).toBeDisabled());
-                expect(readRequests(protectedFetch, "POST")).toHaveLength(1);
+                openTab("基本");
+                await waitFor(() => expect(readRequests(protectedFetch, "POST")).toHaveLength(1));
 
                 request.fail();
                 expect(await notFoundShown()).toBeInTheDocument();
@@ -254,16 +270,14 @@ describe("ResumeContainer", () => {
 
         it.each(sectionCases)(
             "$label の更新で見つからなかったときは、見つからない画面に切り替えること",
-            async ({ section, label, id }) => {
+            async ({ section, id }) => {
                 const request = deferredFailure();
                 respondTo("PUT", () => request.promise);
                 await renderLoaded();
                 selectEntry(section, id, { dirty: true });
 
-                const saveButton = screen.getByRole("button", { name: `${label}情報を保存` });
-                fireEvent.click(saveButton);
-                await waitFor(() => expect(saveButton).toBeDisabled());
-                expect(readRequests(protectedFetch, "PUT")).toHaveLength(1);
+                openTab("基本");
+                await waitFor(() => expect(readRequests(protectedFetch, "PUT")).toHaveLength(1));
                 expect(readRequests(protectedFetch, "POST")).toEqual([]);
 
                 request.fail();
@@ -273,13 +287,13 @@ describe("ResumeContainer", () => {
 
         it.each(sectionCases)(
             "$label の削除で見つからなかったときは、見つからない画面に切り替えること",
-            async ({ section, label, id }) => {
+            async ({ section, id, entryLabel }) => {
                 const request = deferredFailure();
                 respondTo("DELETE", () => request.promise);
                 await renderLoaded();
                 selectEntry(section, id);
 
-                fireEvent.click(screen.getByRole("button", { name: `${label}情報を削除` }));
+                fireEvent.click(screen.getByRole("button", { name: `${entryLabel}を削除` }));
                 fireEvent.click(
                     within(screen.getByRole("dialog", { name: "削除確認" })).getByRole("button", { name: "はい" }),
                 );
@@ -289,168 +303,227 @@ describe("ResumeContainer", () => {
                 expect(await notFoundShown()).toBeInTheDocument();
             },
         );
-
-        it("一覧からの削除で見つからなかったときも、見つからない画面に切り替えること", async () => {
-            respondTo("DELETE", () => Promise.reject(resumeNotFoundError()));
-            await renderLoaded();
-            selectEntry("project", null);
-
-            fireEvent.click(screen.getByRole("button", { name: "Project Aを削除" }));
-            const dialog = screen.queryByRole("dialog", { name: "削除確認" });
-            if (dialog) {
-                fireEvent.click(within(dialog).getByRole("button", { name: "はい" }));
-            }
-
-            expect(await notFoundShown()).toBeInTheDocument();
-        });
     });
 
-    describe("削除", () => {
-        it("確認ダイアログで「はい」を選んだときだけ、削除のAPIを呼ぶこと", async () => {
-            await renderLoaded();
-            selectEntry("project", "project-1");
+    describe("自動保存", () => {
+        const saveStatus = () => screen.getByRole("status");
 
-            fireEvent.click(screen.getByRole("button", { name: "プロジェクト情報を削除" }));
-            fireEvent.click(
-                within(screen.getByRole("dialog", { name: "削除確認" })).getByRole("button", { name: "はい" }),
-            );
+        const putUrls = () => readRequests(protectedFetch, "PUT").map(({ url }) => url);
 
-            await waitFor(() =>
-                expect(readRequests(protectedFetch, "DELETE")).toEqual([
-                    {
-                        url: "/api/resumes/resume-1/projects/project-1",
-                        method: "DELETE",
-                        body: undefined,
-                        accept: DEFAULT_ACCEPT,
-                    },
-                ]),
-            );
-            await waitFor(() => expect(screen.queryByRole("dialog", { name: "削除確認" })).not.toBeInTheDocument());
+        const edit = (label: RegExp, value: string) =>
+            fireEvent.change(screen.getByRole("textbox", { name: label }), { target: { value } });
+
+        const renderWithFakeTimers = async () => {
+            const utils = await renderLoaded();
+            vi.useFakeTimers();
+            return utils;
+        };
+
+        const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+        afterEach(() => {
+            vi.useRealTimers();
         });
 
-        it("確認ダイアログで「いいえ」を選んだときは、削除せずにダイアログを閉じること", async () => {
-            await renderLoaded();
-            selectEntry("project", "project-1");
+        it("最後の入力の5秒後に保存し、成功の通知は出さないこと", async () => {
+            respondTo("PUT", () => Promise.resolve(createApiResponse({ ...fullResume(), lastName: "Suzuki" })));
+            await renderWithFakeTimers();
 
-            fireEvent.click(screen.getByRole("button", { name: "プロジェクト情報を削除" }));
-            fireEvent.click(
-                within(screen.getByRole("dialog", { name: "削除確認" })).getByRole("button", { name: "いいえ" }),
-            );
+            edit(/^姓/, "Suzuki");
+            await advance(AUTO_SAVE_INTERVAL_MS - 1);
+            expect(putUrls()).toEqual([]);
+            expect(saveStatus()).toHaveTextContent("保存中...");
 
-            await waitFor(() => expect(screen.queryByRole("dialog", { name: "削除確認" })).not.toBeInTheDocument());
-            expect(readRequests(protectedFetch, "DELETE")).toEqual([]);
-            expect(store().resume?.projects.map((p) => p.id)).toEqual(["project-1"]);
-            expect(store().activeEntryId).toBe("project-1");
+            await advance(1);
+            expect(readRequests(protectedFetch, "PUT")).toMatchObject([
+                { url: "/api/resumes/resume-1/basic", body: { lastName: "Suzuki" } },
+            ]);
+            expect(saveStatus()).toHaveTextContent("保存済み");
+            expect(useNotificationStore.getState().message).toBeNull();
         });
 
-        it("保存前のエントリーは、確認せずにストアからだけ削除し、選択を外すこと", async () => {
-            await renderLoaded();
-            addTempEntry("project", "projects", "temp_new");
-
-            fireEvent.click(screen.getByRole("button", { name: "プロジェクト情報を削除" }));
-
-            expect(screen.queryByRole("dialog", { name: "削除確認" })).not.toBeInTheDocument();
-            expect(store().resume?.projects.map((p) => p.id)).toEqual(["project-1"]);
-            expect(store().activeEntryId).toBeNull();
-            expect(readRequests(protectedFetch, "DELETE")).toEqual([]);
-        });
-    });
-
-    describe("基本情報の保存", () => {
-        it("入力どおりの値を送り、日付は年月日の形にそろえること", async () => {
+        it("5秒以内に別のタブへ移っても、移動前の入力を保存すること", async () => {
             respondTo("PUT", () => Promise.resolve(createApiResponse(fullResume())));
-            await renderLoaded();
-            act(() => store().updateResume({ resumeName: "新しい名前", date: "2024-05-06T00:00:00" }));
+            await renderWithFakeTimers();
+            edit(/^姓/, "Suzuki");
+            await advance(1000);
 
-            fireEvent.click(screen.getByRole("button", { name: "基本情報を保存" }));
+            fireEvent.click(screen.getByRole("tab", { name: "職歴" }));
+            await advance(0);
 
-            await waitFor(() =>
-                expect(readRequests(protectedFetch, "PUT")).toEqual([
-                    {
-                        url: "/api/resumes/resume-1/basic",
-                        method: "PUT",
-                        body: {
-                            resumeName: "新しい名前",
-                            date: "2024-05-06",
-                            lastName: "Yamada",
-                            firstName: "Taro",
-                        },
-                        accept: DEFAULT_ACCEPT,
-                    },
-                ]),
-            );
+            expect(readRequests(protectedFetch, "PUT")).toMatchObject([
+                { url: "/api/resumes/resume-1/basic", body: { lastName: "Suzuki" } },
+            ]);
         });
 
-        it("姓名が未入力で日付が不正なときは、それぞれ空文字で送ること", async () => {
-            respondTo("PUT", () => Promise.resolve(createApiResponse(fullResume())));
-            await renderLoaded();
-            act(() =>
-                store().updateResume({
-                    date: "invalid-date",
-                    lastName: null as unknown as string,
-                    firstName: null as unknown as string,
-                }),
-            );
-
-            fireEvent.click(screen.getByRole("button", { name: "基本情報を保存" }));
-
-            await waitFor(() =>
-                expect(readRequests(protectedFetch, "PUT")).toEqual([
-                    {
-                        url: "/api/resumes/resume-1/basic",
-                        method: "PUT",
-                        body: {
-                            resumeName: "Alpha Resume",
-                            date: "",
-                            lastName: "",
-                            firstName: "",
-                        },
-                        accept: DEFAULT_ACCEPT,
-                    },
-                ]),
-            );
-        });
-    });
-
-    describe("保存・削除ボタン", () => {
-        it("基本情報では保存ボタンだけを表示し、編集するまで押せないこと", async () => {
-            await renderLoaded();
-
-            const saveButton = screen.getByRole("button", { name: "基本情報を保存" });
-            expect(saveButton).toBeDisabled();
-            expect(screen.queryByRole("button", { name: "基本情報を削除" })).not.toBeInTheDocument();
-
-            act(() => store().addDirtyEntryId("career-1"));
-            expect(saveButton).toBeDisabled();
-
-            act(() => store().addDirtyEntryId(BASIC_INFO_ENTRY_ID));
-            expect(saveButton).toBeEnabled();
-        });
-
-        it("一覧型のセクションでエントリーを選んでいないときは、保存・削除ボタンを表示しないこと", async () => {
-            await renderLoaded();
-            selectEntry("project", null);
-
-            expect(screen.queryByRole("button", { name: "プロジェクト情報を保存" })).not.toBeInTheDocument();
-            expect(screen.queryByRole("button", { name: "プロジェクト情報を削除" })).not.toBeInTheDocument();
-        });
-
-        it("一覧型のセクションでは、選んでいるエントリーが編集済みのときだけ保存ボタンを押せること", async () => {
-            await renderLoaded();
+        it("5秒以内に一覧の別のエントリーへ移っても、移動前の入力を保存すること", async () => {
+            const [career] = fullResume().careers;
+            const careers = [career, { ...career, id: "career-2", companyName: "Company B" }];
+            const response = () => Promise.resolve(createApiResponse({ ...fullResume(), careers }));
+            respondTo("GET", (url) => (url === "/api/resumes/resume-1" ? response() : defaultResponse(url, "GET")));
+            respondTo("PUT", response);
+            await renderWithFakeTimers();
             selectEntry("career", "career-1");
+            edit(/^会社名/, "変更後");
 
-            const saveButton = screen.getByRole("button", { name: "職歴情報を保存" });
-            expect(screen.getByRole("button", { name: "職歴情報を削除" })).toBeInTheDocument();
-            expect(saveButton).toBeDisabled();
+            fireEvent.click(screen.getByText("Company B"));
+            await advance(0);
 
-            act(() => {
-                store().addDirtyEntryId(BASIC_INFO_ENTRY_ID);
-                store().addDirtyEntryId("project-1");
-            });
-            expect(saveButton).toBeDisabled();
-
-            act(() => store().addDirtyEntryId("career-1"));
-            expect(saveButton).toBeEnabled();
+            expect(readRequests(protectedFetch, "PUT")).toMatchObject([
+                { url: "/api/resumes/resume-1/careers/career-1", body: { companyName: "変更後" } },
+            ]);
         });
+
+        it("新しい項目の入力中は、必須項目がそろうまで送らず、必須エラーも表示しないこと", async () => {
+            await renderWithFakeTimers();
+            fireEvent.click(screen.getByRole("tab", { name: "自己PR" }));
+            fireEvent.click(screen.getByRole("button", { name: "新規追加" }));
+
+            edit(/^タイトル/, "強み");
+            await advance(AUTO_SAVE_INTERVAL_MS * 4);
+
+            expect(readRequests(protectedFetch, "POST")).toEqual([]);
+            expect(screen.getByRole("textbox", { name: /^内容/ })).toHaveAttribute("aria-invalid", "false");
+            expect(saveStatus()).toHaveTextContent("自己PRは必須項目が未入力のため未保存");
+
+            edit(/^内容/, "内容");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+
+            expect(readRequests(protectedFetch, "POST")).toMatchObject([
+                { url: "/api/resumes/resume-1/self-promotions", body: { title: "強み", content: "内容" } },
+            ]);
+        });
+
+        it("つながらなかったときは、画面と入力を残して失敗を示し、「再試行」で送り直せること", async () => {
+            respondTo("PUT", () => Promise.reject(new ApiError(503, undefined, new Headers())));
+            await renderWithFakeTimers();
+            edit(/^姓/, "Suzuki");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+
+            expect(saveStatus()).toHaveTextContent("基本情報を保存できませんでした");
+            expect(screen.getByRole("textbox", { name: /^姓/ })).toHaveValue("Suzuki");
+
+            respondTo("PUT", () => Promise.resolve(createApiResponse({ ...fullResume(), lastName: "Suzuki" })));
+            fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+            await advance(0);
+
+            expect(putUrls()).toHaveLength(2);
+            expect(saveStatus()).toHaveTextContent("保存済み");
+        });
+
+        it("入力の直後に「エクスポート」を押すと、待たずに保存してから形式を選べること", async () => {
+            let finishSave!: () => void;
+            respondTo(
+                "PUT",
+                () =>
+                    new Promise((resolve) => {
+                        finishSave = () => resolve(createApiResponse({ ...fullResume(), lastName: "Suzuki" }));
+                    }),
+            );
+            await renderWithFakeTimers();
+            edit(/^姓/, "Suzuki");
+
+            fireEvent.click(screen.getByRole("button", { name: "エクスポート" }));
+            await advance(0);
+
+            expect(readRequests(protectedFetch, "PUT")).toMatchObject([
+                { url: "/api/resumes/resume-1/basic", body: { lastName: "Suzuki" } },
+            ]);
+            const markdown = screen.getByRole("menuitem", { name: "Markdownでエクスポート" });
+            expect(markdown).toHaveAttribute("aria-disabled", "true");
+
+            finishSave();
+            await advance(0);
+            expect(markdown).not.toHaveAttribute("aria-disabled");
+        });
+
+        it("新しいエントリーを作成している間は、削除できないこと", async () => {
+            respondTo("POST", () => new Promise(() => {}));
+            await renderWithFakeTimers();
+            addTempEntry("career", "careers", "temp_new");
+            await advance(AUTO_SAVE_INTERVAL_MS);
+            expect(saveStatus()).toHaveTextContent("保存中...");
+
+            fireEvent.click(screen.getAllByRole("button", { name: "Company Aを削除" })[0]);
+
+            expect(store().resume?.careers.map(({ id }) => id)).toEqual(["temp_new", "career-1"]);
+        });
+    });
+
+    describe("エクスポートに必要な項目", () => {
+        const respondWithout = (patch: Partial<Resume>) =>
+            respondTo("GET", (url) =>
+                url === "/api/resumes/resume-1"
+                    ? Promise.resolve(createApiResponse({ ...fullResume(), ...patch }))
+                    : defaultResponse(url, "GET"),
+            );
+
+        it("どのタブを開いていても表示すること", async () => {
+            await renderLoaded();
+
+            for (const { label } of sectionCases) {
+                fireEvent.click(screen.getByRole("tab", { name: label }));
+                expect(screen.getByRole("region", { name: "エクスポートに必要な項目" })).toBeVisible();
+            }
+        });
+
+        it.each([
+            { label: "姓", patch: { lastName: "" } },
+            { label: "名", patch: { firstName: "" } },
+        ])("別のタブで「$label を入力」を押すと、基本のタブの入力欄にカーソルを移すこと", async ({ label, patch }) => {
+            respondWithout(patch);
+            await renderLoaded();
+            fireEvent.click(screen.getByRole("tab", { name: "職歴" }));
+
+            fireEvent.click(screen.getByRole("button", { name: `${label}を入力` }));
+
+            expect(screen.getByRole("textbox", { name: new RegExp(`^${label}`) })).toHaveFocus();
+        });
+
+        it("「日付を入力」を押すと、基本のタブの日付の入力欄にカーソルを移すこと", async () => {
+            respondWithout({ date: "" });
+            await renderLoaded();
+            fireEvent.click(screen.getByRole("tab", { name: "職歴" }));
+
+            fireEvent.click(screen.getByRole("button", { name: "日付を入力" }));
+
+            await waitFor(() =>
+                expect(screen.getByRole("group", { name: /^日付/ })).toContainElement(
+                    document.activeElement as HTMLElement,
+                ),
+            );
+        });
+
+        it.each([
+            { narrow: true, times: 1 },
+            { narrow: false, times: 0 },
+        ])(
+            "「自己PRを入力」を押すと入力画面を表示し、縦に並ぶ幅($narrow)のときだけ、入力画面までスクロールすること",
+            async ({ narrow, times }) => {
+                setNarrow(narrow);
+                const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+                respondWithout({ selfPromotions: [] });
+                renderContainer();
+                const button = await screen.findByRole("button", { name: "自己PRを入力" });
+                scrollIntoView.mockClear();
+
+                fireEvent.click(button);
+
+                expect(screen.getByRole("textbox", { name: /^タイトル/ })).toBeVisible();
+                expect(scrollIntoView).toHaveBeenCalledTimes(times);
+            },
+        );
+    });
+
+    it("入力画面に、「保存」と「削除」のボタンを表示しないこと", async () => {
+        await renderLoaded();
+        const buttonNames = () => screen.getAllByRole("button").map((button) => button.textContent);
+        act(() => store().addDirtyEntryId(BASIC_INFO_ENTRY_ID));
+        expect(buttonNames()).not.toContainEqual(expect.stringMatching(/^(保存|削除)$/));
+
+        for (const { section, id } of sectionCases) {
+            selectEntry(section, id);
+            expect(buttonNames()).not.toContainEqual(expect.stringMatching(/^(保存|削除)$/));
+        }
     });
 });

@@ -90,3 +90,18 @@ export const techStackInfo = [
 export const TEMP_ID_PREFIX = "temp_";
 
 export const AUTO_SAVE_INTERVAL_MS = 5000;
+
+/** 自動保存は利用者の操作なしに動くので、失敗しても編集中の画面から移らない */
+export const AUTO_SAVE_REQUEST_OPTIONS = { skipErrorPage: true } as const;
+
+export const DELETE_ENTRY_MUTATION_KEY = ["deleteResumeEntry"] as const;
+
+/** 同じ項目の保存と削除が入れ替わって、削除した項目が戻らないように、1つずつ順に送る */
+export const ENTRY_MUTATION_SCOPE = { id: "resumeEntry" } as const;
+
+/** 編集画面の「エクスポートに必要な項目」から、カーソルを移すために使う */
+export const BASIC_INFO_FIELD_IDS = {
+    date: "resume-date",
+    lastName: "resume-last-name",
+    firstName: "resume-first-name",
+} as const;

@@ -2,7 +2,7 @@ import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 
 import { DatePicker, TextField } from "@/components/ui";
-import { BASIC_INFO_ENTRY_ID, useResumeStore } from "@/features/resume";
+import { BASIC_INFO_ENTRY_ID, BASIC_INFO_FIELD_IDS, useResumeStore } from "@/features/resume";
 import { stringListToBulletList } from "@/utils";
 
 export const BasicInfoSection = () => {
@@ -48,6 +48,7 @@ export const BasicInfoSection = () => {
                 format="YYYY/MM/DD"
                 slotProps={{
                     textField: {
+                        id: BASIC_INFO_FIELD_IDS.date,
                         fullWidth: true,
                         required: true,
                         sx: { mb: 4 },
@@ -61,6 +62,7 @@ export const BasicInfoSection = () => {
                 }}
             />
             <TextField
+                id={BASIC_INFO_FIELD_IDS.lastName}
                 label="姓"
                 fullWidth
                 required
@@ -78,6 +80,7 @@ export const BasicInfoSection = () => {
                 sx={{ mb: 4 }}
             />
             <TextField
+                id={BASIC_INFO_FIELD_IDS.firstName}
                 label="名"
                 fullWidth
                 required

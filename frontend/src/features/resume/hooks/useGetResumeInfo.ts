@@ -18,6 +18,8 @@ export const useGetResumeInfo = (resumeId: string): UseQueryResult<Resume, unkno
         retry: false,
         staleTime: 0,
         refetchOnMount: "always",
+        // 読み直すと、まだ保存していない入力が消える
+        refetchOnReconnect: false,
         enabled: !!resumeId,
     });
 };
