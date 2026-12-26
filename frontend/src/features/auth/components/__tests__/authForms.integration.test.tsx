@@ -126,7 +126,7 @@ describe("auth forms", () => {
         expect(screen.getByText(/パスワードを入力してください。/)).toBeInTheDocument();
     });
 
-    it.each(["Googleでログイン", "Githubでログイン"])(
+    it.each(["Googleでログイン", "GitHubでログイン"])(
         "LoginMethodsの%sのボタンの記号は読み上げられないこと",
         (name) => {
             renderWithProviders(<LoginMethods {...loginMethodsProps} />);
@@ -138,7 +138,7 @@ describe("auth forms", () => {
         },
     );
 
-    it.each(["Googleでログイン", "Githubでログイン"])(
+    it.each(["Googleでログイン", "GitHubでログイン"])(
         "LoginMethodsの%sのボタンの記号の大きさは文字と同じであること",
         (name) => {
             renderWithProviders(<LoginMethods {...loginMethodsProps} />);

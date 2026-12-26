@@ -1273,9 +1273,12 @@ type ResumeSummary struct {
 	//
 	//
 	// Examples: 2026-11-07T22:55:54.072661
-	CreatedAt  LocalDateTime      `json:"createdAt"`
-	Id         openapi_types.UUID `json:"id"`
-	ResumeName string             `json:"resumeName"`
+	CreatedAt LocalDateTime      `json:"createdAt"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// MissingExportItemCount エクスポートするために足りない項目の数。0 なら、そのままエクスポートできる。
+	MissingExportItemCount int    `json:"missingExportItemCount"`
+	ResumeName             string `json:"resumeName"`
 
 	// UpdatedAt 時差を付けない日本時間の日時の文字列(`yyyy-MM-ddTHH:mm:ss` に秒の小数部を続けたもの)。
 	// 秒は 0 でも書く。秒の小数部は末尾の 0 を落として書き、0 なら書かないので、桁数は値によって変わる

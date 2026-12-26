@@ -12,7 +12,10 @@ SELECT
     last_name,
     first_name,
     created_at,
-    updated_at
+    updated_at,
+    (SELECT COUNT(*) FROM careers WHERE careers.resume_id = resumes.id) AS career_count,
+    (SELECT COUNT(*) FROM projects WHERE projects.resume_id = resumes.id) AS project_count,
+    (SELECT COUNT(*) FROM self_promotions WHERE self_promotions.resume_id = resumes.id) AS self_promotion_count
 FROM
     resumes
 WHERE

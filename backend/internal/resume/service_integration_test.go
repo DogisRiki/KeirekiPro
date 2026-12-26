@@ -521,7 +521,12 @@ func TestService_CreateResumeCopy(t *testing.T) {
 	src := fullResume(userID)
 	src.FirstName = ptr("太郎")
 	saveResume(t, src)
+	// UTC ではまだ前の日の時刻にし、日付が日本の日付になることも確かめる。
 	now := japanTime(2026, time.December, 1, 8, 0, 0, 0)
+	today := Date{Year: 2026, Month: time.December, Day: 1}
+	if src.Date == today {
+		t.Fatal("コピー元の日付が作る日と同じなので、日付を写さないことを確かめられない")
+	}
 	svc := New(Deps{Pool: testPool, Now: fixedNow(now)})
 
 	for _, name := range []string{"写し", "写し/1"} {
@@ -535,7 +540,7 @@ func TestService_CreateResumeCopy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("経歴書を写して作れません: %v", err)
 	}
-	if got.ID == src.ID || got.Name != "写し" || got.UserID != userID || got.Date != src.Date ||
+	if got.ID == src.ID || got.Name != "写し" || got.UserID != userID || got.Date != today ||
 		!reflect.DeepEqual(got.LastName, src.LastName) || !reflect.DeepEqual(got.FirstName, src.FirstName) ||
 		!got.CreatedAt.Equal(now) || !got.UpdatedAt.Equal(now) {
 		t.Errorf("写した経歴書: %+v", got)
@@ -562,11 +567,47 @@ func TestService_CreateResumeCopy(t *testing.T) {
 	want := sorted(src)
 	stripIDs(&want)
 	stripIDs(&stored)
-	want.ID, want.Name, want.CreatedAt, want.UpdatedAt = stored.ID, "写し", stored.CreatedAt, stored.UpdatedAt
+	want.ID, want.Name, want.Date, want.CreatedAt, want.UpdatedAt = stored.ID, "写し", today, stored.CreatedAt, stored.UpdatedAt
 	if !reflect.DeepEqual(stored, want) {
 		t.Errorf("写した経歴書の中身がコピー元と違う\n got: %+v\nwant: %+v", stored, want)
 	}
 	assertResume(t, mustFind(t, userID, src.ID), sorted(src))
+}
+
+// 一覧の足りないものの数は、その経歴書を出力しようとしたときの誤りに並ぶものの数と同じである。
+func TestService_ListResumesMissingExportItems(t *testing.T) {
+	userID := insertTestUser(t)
+	complete := func(name string) Resume {
+		r := fullResume(userID)
+		r.Name, r.LastName, r.FirstName = name, ptr("山田"), ptr("太郎")
+		return r
+	}
+	noCareers, noProjects, noSelfPromotions, blankName := complete("職歴なし"), complete("プロジェクトなし"), complete("自己PRなし"), complete("空白の姓")
+	noCareers.Careers = nil
+	noProjects.Projects = nil
+	noSelfPromotions.SelfPromotions = nil
+	blankName.LastName = ptr("　")
+	want := map[string]int{"すべて入力済み": 0, "職歴なし": 1, "プロジェクトなし": 1, "自己PRなし": 1, "空白の姓": 1, "空": 5}
+	for _, r := range []Resume{complete("すべて入力済み"), noCareers, noProjects, noSelfPromotions, blankName, emptyResume(userID, "空")} {
+		saveResume(t, r)
+	}
+
+	list, err := New(Deps{Pool: testPool}).ListResumes(t.Context(), userID)
+	if err != nil {
+		t.Fatalf("一覧を読めません: %v", err)
+	}
+	if len(list) != len(want) {
+		t.Fatalf("一覧の件数: got %d, want %d", len(list), len(want))
+	}
+	for _, l := range list {
+		if l.MissingExportItems != want[l.Name] {
+			t.Errorf("%s の足りないものの数: got %d, want %d", l.Name, l.MissingExportItems, want[l.Name])
+		}
+		r := mustFind(t, userID, l.ID)
+		if got := len(exportRuleTargetOf(&r).missing()); got != l.MissingExportItems {
+			t.Errorf("%s は、出力の前提では %d 個足りず、一覧では %d 個足りない", l.Name, got, l.MissingExportItems)
+		}
+	}
 }
 
 func entryIDs(r Resume) []uuid.UUID {

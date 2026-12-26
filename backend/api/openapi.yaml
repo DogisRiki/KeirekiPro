@@ -1203,7 +1203,7 @@ paths:
       summary: 職務経歴書の作成
       description: |
         `resumeId` が無ければ空の職務経歴書を作る(日付は作った日)。
-        `resumeId` があれば、その職務経歴書を写して作る(写し元が無いか他人のものなら 404)。
+        `resumeId` があれば、その職務経歴書を写して作る(写し元が無いか他人のものなら 404)。日付は写さず、作った日にする。
         写し元の項目の数か、プロジェクトの技術スタックの名前の数か長さが上限を超えるときは、400 と項目 `resumeId` の文言を返す。
         作れる数の上限を超えるときは 400。
       parameters:
@@ -3875,7 +3875,7 @@ components:
             $ref: '#/components/schemas/ResumeSummary'
     ResumeSummary:
       type: object
-      required: [id, resumeName, createdAt, updatedAt]
+      required: [id, resumeName, createdAt, updatedAt, missingExportItemCount]
       properties:
         id:
           type: string
@@ -3886,6 +3886,10 @@ components:
           $ref: '#/components/schemas/LocalDateTime'
         updatedAt:
           $ref: '#/components/schemas/LocalDateTime'
+        missingExportItemCount:
+          type: integer
+          minimum: 0
+          description: エクスポートするために足りない項目の数。0 なら、そのままエクスポートできる。
     ResumeInfoResponse:
       type: object
       description: |

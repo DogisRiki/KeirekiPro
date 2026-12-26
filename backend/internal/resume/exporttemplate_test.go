@@ -173,6 +173,15 @@ func TestRenderPDFHTML_SettingsAndCSS(t *testing.T) {
 		}
 	})
 
+	t.Run("最後の自己PRの枠の下の余白", func(t *testing.T) {
+		if body := cssRuleBody(t, html, ".pr-section"); !strings.Contains(body, "padding: 4px 5px;") {
+			t.Errorf(".pr-section の規則に余白が無い: %q", body)
+		}
+		if strings.Contains(html, "padding-bottom: 0;") {
+			t.Error("最後の枠の下の余白を消す規則がある")
+		}
+	})
+
 	t.Run("既定のフォント", func(t *testing.T) {
 		s := defaultPDFSettings()
 		out, err := renderPDFHTML(exportModel{}, s)

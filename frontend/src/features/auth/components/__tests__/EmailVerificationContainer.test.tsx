@@ -179,7 +179,7 @@ describe("EmailVerificationContainer", () => {
         await submitRegistration(user);
 
         expect(await screen.findByRole("button", { name: "Googleで登録" })).toBeEnabled();
-        expect(screen.getByRole("button", { name: "Githubで登録" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: "GitHubで登録" })).toBeEnabled();
         expect(screen.getByRole("textbox", { name: /ユーザー名/ })).toHaveValue("new-user");
         expect(screen.getByRole("button", { name: "パスキーを登録" })).toBeEnabled();
     });

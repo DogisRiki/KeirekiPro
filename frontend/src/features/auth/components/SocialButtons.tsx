@@ -25,7 +25,7 @@ export const SocialButtons = ({ action, onSelect, disabled = false }: SocialButt
             onClick={() => onSelect("github")}
             disabled={disabled}
         >
-            Githubで{action}
+            GitHubで{action}
         </Button>
     </>
 );

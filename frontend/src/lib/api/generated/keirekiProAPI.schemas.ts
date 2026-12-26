@@ -691,6 +691,11 @@ export interface ResumeSummary {
   resumeName: string;
   createdAt: LocalDateTime;
   updatedAt: LocalDateTime;
+  /**
+     * エクスポートするために足りない項目の数。0 なら、そのままエクスポートできる。
+     * @minimum 0
+     */
+  missingExportItemCount: number;
 }
 
 export interface GetResumeListResponse {

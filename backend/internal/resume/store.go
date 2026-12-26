@@ -35,15 +35,21 @@ func inTx(ctx context.Context, pool *pgxpool.Pool, fn func(s store) error) error
 	})
 }
 
-// listResumes は、利用者の経歴書を作成の日時の順に読む。6つの欄の項目は読まない。
-func (s store) listResumes(ctx context.Context, userID uuid.UUID) ([]Resume, error) {
+// listResumes は、利用者の経歴書を作成の日時の順に読む。
+func (s store) listResumes(ctx context.Context, userID uuid.UUID) ([]ListedResume, error) {
 	rows, err := s.q.ListResumesByUserID(ctx, toUUID(userID))
 	if err != nil {
 		return nil, fmt.Errorf("経歴書の一覧を読めません: %w", err)
 	}
-	resumes := make([]Resume, 0, len(rows))
+	resumes := make([]ListedResume, 0, len(rows))
 	for _, row := range rows {
-		resumes = append(resumes, fromResumeRow(row))
+		r := fromResumeRow(sqlcgen.Resume{
+			ID: row.ID, UserID: row.UserID, Name: row.Name, Date: row.Date, LastName: row.LastName, FirstName: row.FirstName,
+			CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		})
+		target := exportRuleTargetOf(&r)
+		target.careers, target.projects, target.selfPromotions = int(row.CareerCount), int(row.ProjectCount), int(row.SelfPromotionCount)
+		resumes = append(resumes, ListedResume{Resume: r, MissingExportItems: len(target.missing())})
 	}
 	return resumes, nil
 }

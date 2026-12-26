@@ -1,13 +1,14 @@
-import { Box, Typography } from "@mui/material";
+import { alpha, Box, Typography, useTheme } from "@mui/material";
 import { styled } from "@mui/material/styles";
 
-import { ResumeCardMenu } from "@/features/resume";
+import { getEditScreenColors, ResumeCardMenu } from "@/features/resume";
 import { formatDateJa } from "@/utils";
 
 interface resumeCardProps {
     resumeId: string;
     resumeName: string;
     updatedAt: string;
+    missingExportItemCount: number;
     onClick?: () => void;
 }
 
@@ -22,7 +23,36 @@ const ClampedName = styled("h2")`
     -webkit-box-orient: vertical;
 `;
 
-export const ResumeCard = ({ resumeId, resumeName, updatedAt, onClick }: resumeCardProps) => {
+const ExportStatusLabel = ({ missingItemCount }: { missingItemCount: number }) => {
+    const theme = useTheme();
+    const isDark = theme.palette.mode === "dark";
+    const isReady = missingItemCount === 0;
+    const { success } = getEditScreenColors(theme);
+
+    return (
+        <Box
+            component="span"
+            sx={{
+                px: 1.25,
+                borderRadius: "11px",
+                fontSize: 11,
+                lineHeight: "22px",
+                fontWeight: 500,
+                ...(isReady
+                    ? // 明るいテーマの success は、薄い緑の背景の上では明暗の差が足りない
+                      { bgcolor: alpha(success, isDark ? 0.16 : 0.12), color: isDark ? success : "#1b5e20" }
+                    : {
+                          bgcolor: isDark ? alpha("#fff", 0.1) : alpha(theme.palette.primary.main, 0.08),
+                          color: isDark ? "text.primary" : "primary.main",
+                      }),
+            }}
+        >
+            {isReady ? "エクスポート可能" : `あと${missingItemCount}項目`}
+        </Box>
+    );
+};
+
+export const ResumeCard = ({ resumeId, resumeName, updatedAt, missingExportItemCount, onClick }: resumeCardProps) => {
     return (
         <Box
             // ResumeCardMenu が、このクラスのホバーとフォーカスを見て操作の列を出す
@@ -64,17 +94,20 @@ export const ResumeCard = ({ resumeId, resumeName, updatedAt, onClick }: resumeC
                     fontSize: { xs: 15, sm: 16 },
                     fontWeight: "bold",
                     lineHeight: 1.6,
-                    WebkitLineClamp: { xs: 4, sm: 5 },
+                    WebkitLineClamp: { xs: 3, sm: 4 },
                 }}
             >
                 {resumeName}
             </ClampedName>
+            <Box sx={{ display: "flex", mt: "auto", pt: 1 }}>
+                <ExportStatusLabel missingItemCount={missingExportItemCount} />
+            </Box>
             <Box
                 sx={{
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "flex-end",
-                    mt: "auto",
+                    mt: 1,
                     mr: -1.25,
                 }}
             >

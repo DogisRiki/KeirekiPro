@@ -8,7 +8,8 @@ import { useNavigate } from "react-router";
 import { NoData } from "@/components/errors";
 import { Button, Loading } from "@/components/ui";
 import { paths } from "@/config/paths";
-import { ResumeCard, SearchForm, useGetResumeList } from "@/features/resume";
+import { compareResumes, ResumeCard, SearchForm, useGetResumeList } from "@/features/resume";
+import type { ResumeSortType } from "@/features/resume";
 import { useDebouncedValue } from "@/hooks";
 
 export const ResumeListContainer = () => {
@@ -18,7 +19,7 @@ export const ResumeListContainer = () => {
 
     const debouncedSearchWord = useDebouncedValue(searchWord, 500);
 
-    const [sortType, setSortType] = useState<"name" | "date">("date");
+    const [sortType, setSortType] = useState<ResumeSortType>("createdAt");
 
     const itemPerPage = 9 as const;
 
@@ -57,13 +58,7 @@ export const ResumeListContainer = () => {
 
             return normalizedName.includes(normalizedSearchWord);
         })
-        .sort((a, b) => {
-            if (sortType === "name") {
-                return a.resumeName.normalize("NFKC").localeCompare(b.resumeName.normalize("NFKC"));
-            } else {
-                return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-            }
-        });
+        .sort(compareResumes(sortType));
 
     return (
         <>
@@ -114,6 +109,7 @@ export const ResumeListContainer = () => {
                             resumeId={resume.id}
                             resumeName={resume.resumeName}
                             updatedAt={resume.updatedAt}
+                            missingExportItemCount={resume.missingExportItemCount}
                             onClick={() => handleCardClick(resume.id)}
                         />
                     ))}

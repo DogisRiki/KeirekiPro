@@ -1,6 +1,7 @@
 import { Box, FormControl, FormHelperText, InputLabel, MenuItem } from "@mui/material";
 
 import { Button, Select, TextField } from "@/components/ui";
+import { RESUME_NAME_MAX_LENGTH } from "@/features/resume";
 import type { ResumeSummary } from "@/lib/api/generated/keirekiProAPI.schemas";
 import { useErrorMessageStore } from "@/stores";
 import { stringListToBulletList } from "@/utils";
@@ -48,7 +49,7 @@ export const CreateResumeForm = ({
                     inputLabel: { shrink: true },
                     formHelperText: { sx: { whiteSpace: "pre-line" } },
                     htmlInput: {
-                        maxLength: 50,
+                        maxLength: RESUME_NAME_MAX_LENGTH,
                     },
                 }}
                 sx={{ mb: 4 }}
