@@ -26,7 +26,7 @@ const getMatchRank = (name: string, keyword: string): number => {
     return target.includes(keyword) ? 2 : -1;
 };
 
-/** 完全一致、前方一致、部分一致の順に並べる。同じ順位の中は、同じ名前の候補が隣り合うように名前の順にする */
+/** 同じ順位の中は、同じ名前の候補が隣り合うように名前の順にする */
 export const filterTechStackSearchOptions = (
     options: readonly TechStackSearchOption[],
     input: string,

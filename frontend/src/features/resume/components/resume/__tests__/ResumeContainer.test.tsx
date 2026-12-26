@@ -516,7 +516,6 @@ describe("ResumeContainer", () => {
     });
 
     describe("一覧の操作で入力画面までスクロールする", () => {
-        /** スクロールを始めた時点で、画面に表示されている名前を記録する */
         let shownNames: string[];
 
         const setup = async (narrow: boolean, overrides: Partial<Resume> = {}) => {
