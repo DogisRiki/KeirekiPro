@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>職務経歴書</title>
+    <style>
+        @font-face {
+            font-family: "Noto Sans JP";
+            font-weight: 400;
+            src: local("Noto Sans JP Regular"), local("NotoSansJP-Regular");
+            ascent-override: 112.1%;
+            descent-override: 32.7%;
+        }
+
+        @font-face {
+            font-family: "Noto Sans JP";
+            font-weight: 700;
+            src: local("Noto Sans JP Bold"), local("NotoSansJP-Bold");
+            ascent-override: 112.1%;
+            descent-override: 32.7%;
+        }
+
+        @font-face {
+            font-family: "Noto Serif JP";
+            font-weight: 400;
+            src: local("Noto Serif JP Regular"), local("NotoSerifJP-Regular");
+            ascent-override: 111.2%;
+            descent-override: 32.5%;
+        }
+
+        @font-face {
+            font-family: "Noto Serif JP";
+            font-weight: 700;
+            src: local("Noto Serif JP Bold"), local("NotoSerifJP-Bold");
+            ascent-override: 111.2%;
+            descent-override: 32.5%;
+        }
+
+        @page {
+            size: A4;
+            margin: calc(9mm + 5.9pt) 11mm 13mm 11mm;
+
+            @bottom-center {
+                content: counter(page) " / " counter(pages);
+                font-family: "Noto Sans JP", sans-serif;
+                font-size: 9px;
+                color: #000;
+            }
+        }
+
+        @page :first {
+            margin-top: 9mm;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: "Noto Sans JP", sans-serif;
+            color: #000;
+            font-size: 10.4px;
+            line-height: 1.4;
+            word-break: break-all;
+            overflow-wrap: break-word;
+            font-variant-ligatures: none;
+        }
+
+        .header {
+            margin-bottom: 8px;
+            position: relative;
+        }
+
+        .document-title {
+            text-align: center;
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: 0.55em;
+            margin: 0 0 7px;
+            line-height: 1.2;
+        }
+
+        .header-meta {
+            text-align: right;
+            font-size: 10px;
+            line-height: 1.35;
+            margin-top: 0;
+        }
+
+        .header-name-label {
+            display: inline-block;
+            border-bottom: 1px solid #000;
+            padding: 0 2px 1px;
+            font-size: 10px;
+        }
+
+        .section {
+            margin-top: 8px;
+        }
+
+        .section:last-child {
+            margin-bottom: 0;
+        }
+
+        .section-title {
+            font-size: 11.5px;
+            font-weight: 700;
+            margin: 0 0 3px;
+            line-height: 1.25;
+            break-after: avoid;
+        }
+
+        .section-title::before {
+            content: "■";
+        }
+
+        .summary-text {
+            margin: 0 0 6px;
+            white-space: pre-line;
+        }
+
+        .skill-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin: 0 0 6px;
+        }
+
+        .skill-table th,
+        .skill-table td {
+            border: 1px solid #000;
+            padding: 2.5px 5px;
+            vertical-align: top;
+            line-height: 1.45;
+        }
+
+        .skill-table th {
+            width: 152px;
+            background-color: #d9d9d9;
+            font-weight: 400;
+            text-align: left;
+            white-space: nowrap;
+        }
+
+        .skill {
+            display: inline-block;
+            margin-right: 6px;
+        }
+
+        .career-list {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 0 0 6px;
+            table-layout: fixed;
+        }
+
+        .career-list td {
+            border: none;
+            padding: 0 8px 1px 0;
+            font-size: 10.4px;
+            line-height: 1.35;
+            vertical-align: top;
+        }
+
+        .career-list .career-period {
+            width: 185px;
+            white-space: nowrap;
+             
+            box-sizing: content-box;
+        }
+
+        .company-section {
+            page-break-inside: auto;
+        }
+
+        .company-page-break {
+            page-break-before: always;
+        }
+
+        .company-gap {
+            margin-top: 10px;
+        }
+
+        .company-title {
+            font-weight: 700;
+            font-size: 11px;
+            line-height: 1.35;
+            margin: 0 0 2px;
+            break-after: avoid;
+        }
+
+        .work-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin: 0 0 6px;
+            page-break-inside: auto;
+        }
+
+        .work-table th,
+        .work-table td {
+            border: 1px solid #000;
+            padding: 2.5px 4.5px;
+            vertical-align: top;
+        }
+
+        .work-table thead {
+            display: table-row-group;
+        }
+
+        .work-table thead tr {
+            break-inside: avoid;
+            break-after: avoid;
+        }
+
+        .work-table th {
+            background-color: #d9d9d9;
+            text-align: center;
+            font-weight: 400;
+            line-height: 1.2;
+        }
+
+        .period-col {
+            width: 87px;
+        }
+
+        .content-col {
+            width: 400.33px;
+        }
+
+        .tech-col {
+            width: auto;
+        }
+
+        .period-cell {
+            text-align: center;
+            line-height: 1.7;
+            white-space: normal;
+            break-inside: avoid;
+        }
+
+        .period-cell .period-part {
+            display: block;
+        }
+
+        .content-cell {
+            line-height: 1.4;
+        }
+
+        .tech-cell {
+            line-height: 1.34;
+            font-size: 9.8px;
+        }
+
+        .project-block {
+            margin: 0;
+        }
+
+        .project-heading {
+            font-weight: 700;
+            margin: 0 0 5px;
+            line-height: 1.3;
+            break-after: avoid;
+        }
+
+        .project-name {
+            font-weight: 700;
+            margin: 0 0 7px;
+            line-height: 1.3;
+            break-after: avoid;
+        }
+
+        .field-block {
+            margin: 0 0 7px;
+        }
+
+        .field-label {
+            display: block;
+            margin: 0;
+        }
+
+        .field-text {
+            margin: 0;
+            white-space: pre-line;
+        }
+
+        .achievement-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .achievement-list li {
+            margin: 0 0 1px;
+            padding: 0;
+            text-indent: 0;
+        }
+
+        .tech-section {
+            margin: 0 0 7px;
+        }
+
+        .tech-section-title {
+            font-weight: 700;
+            margin: 0 0 1px;
+            line-height: 1.3;
+        }
+
+        .tech-line {
+            margin: 0;
+            line-height: 1.34;
+        }
+
+        .sub-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin-top: 2px;
+        }
+
+        .sub-table th,
+        .sub-table td {
+            border: 1px solid #000;
+            padding: 3px 5px;
+            vertical-align: top;
+            font-size: 10.4px;
+            line-height: 1.35;
+        }
+
+        .sub-table th {
+            background-color: #d9d9d9;
+            text-align: center;
+            font-weight: 400;
+        }
+
+        .cert-date-col {
+            width: 22%;
+        }
+
+        .portfolio-title,
+        .pr-title {
+            font-weight: 700;
+            margin: 0 0 3px;
+        }
+
+        .portfolio-box {
+            border: 1px solid #000;
+            padding: 4px 5px;
+            margin-bottom: 6px;
+            page-break-inside: avoid;
+        }
+
+        .pr-section {
+            border: 1px solid #000;
+            padding: 4px 5px;
+            margin-bottom: 6px;
+            page-break-inside: auto;
+        }
+
+        .portfolio-box p,
+        .pr-section p {
+            margin: 0 0 3px;
+            white-space: pre-line;
+            line-height: 1.4;
+        }
+
+        .sns-list {
+            margin: 0;
+            padding: 0;
+        }
+
+        .sns-item {
+            margin: 0 0 1px;
+            line-height: 1.35;
+            padding-top: 5.9pt;
+        }
+
+        .sns-bullet {
+            display: inline;
+            font-size: 10.4px;
+            line-height: 1;
+        }
+
+        .tech-names {
+            word-break: normal;
+            overflow-wrap: anywhere;
+        }
+
+        .layout-simple .section {
+            margin-top: 13px;
+        }
+
+        .layout-simple .section-title {
+            border-bottom: 1.5px solid #000;
+            padding-bottom: 2px;
+            margin-bottom: 5px;
+        }
+
+        .layout-simple .section-title::before {
+            content: "";
+        }
+
+        .layout-simple .skill-table th,
+        .layout-simple .skill-table td,
+        .layout-simple .sub-table th,
+        .layout-simple .sub-table td {
+            border: none;
+            border-bottom: 1px solid #ccc;
+        }
+
+        .layout-simple .skill-table th {
+            background: none;
+            font-weight: 700;
+        }
+
+        .layout-simple .company-title {
+            background-color: #d9d9d9;
+            padding: 3px 6px;
+            margin: 0 0 6px;
+        }
+
+        .layout-simple .portfolio-box,
+        .layout-simple .pr-section {
+            border: none;
+            padding: 0;
+            margin-bottom: 8px;
+        }
+
+        .simple-project {
+            margin: 0 0 12px;
+            padding: 0 6px;
+        }
+
+        .simple-project-heading {
+            display: flex;
+            justify-content: space-between;
+            gap: 16px;
+            font-weight: 700;
+            margin: 0 0 3px;
+            break-after: avoid;
+        }
+
+        .simple-project-period {
+            font-weight: 400;
+            white-space: nowrap;
+        }
+
+        .simple-project-overview {
+            margin: 0 0 3px;
+            white-space: pre-line;
+        }
+
+        .simple-project-fields {
+            display: grid;
+            grid-template-columns: 76px 1fr;
+            row-gap: 2px;
+            margin: 0;
+        }
+
+        .simple-project-fields dt {
+            color: #444;
+        }
+
+        .simple-project-fields dd {
+            margin: 0;
+            white-space: pre-line;
+        }
+
+        .layout-compact .section {
+            margin-top: 6px;
+        }
+
+        .layout-compact .period-col {
+            width: 76px;
+        }
+
+        .layout-compact .portfolio-box,
+        .layout-compact .pr-section {
+            margin-bottom: 3px;
+            padding: 2.5px 5px;
+        }
+
+        .compact-content-cell p {
+            margin: 0 0 1px;
+            white-space: pre-line;
+            line-height: 1.35;
+        }
+
+        .compact-content-cell .project-name {
+            margin: 0 0 1px;
+        }
+
+        .compact-label {
+            font-weight: 700;
+        }
+
+        body>*:last-child,
+        .section:last-child,
+        .pr-section:last-child,
+        .pr-section:last-child p:last-child {
+            margin-bottom: 0;
+        }
+    </style>
+</head>
+
+<body class="layout-standard">
+    <div class="header">
+        <h1 class="document-title">職務経歴書</h1>
+        <div class="header-meta">
+            <div>2026年12月1日現在</div>
+            <div class="header-name-label">
+                氏名：<span>山田 太郎</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-title">職務要約</div>
+        <p class="summary-text">1行目の要約。&lt;b&gt;記号&lt;/b&gt; &amp; &#34;引用&#34; &#39;アポストロフィ&#39; &#43; = ` を含む。
+　全角の空白で始まる2行目。
+
+空行のあとの行。</p>
+    </div>
+
+    <div class="section">
+        <div class="section-title">スキル（経験年数）</div>
+        <table class="skill-table">
+            <tbody>
+                <tr>
+                    <th>言語</th>
+                    <td class="tech-names">
+                        <span class="skill">Java（4年3か月）</span>
+                        <span class="skill">TypeScript（2年9か月）</span>
+                        <span class="skill">JavaScript（2年9か月）</span>
+                        <span class="skill">Go（2年9か月）</span>
+                        <span class="skill">PHP（1年）</span>
+                    </td>
+                </tr>
+                <tr>
+                    <th>フレームワーク・ライブラリ</th>
+                    <td class="tech-names">
+                        <span class="skill">React（5年9か月）</span>
+                        <span class="skill">Spring Boot（3年3か月）</span>
+                        <span class="skill">TanStack Query（2年9か月）</span>
+                        <span class="skill">Echo（2年9か月）</span>
+                        <span class="skill">pgx（2年9か月）</span>
+                        <span class="skill">sqlc（2年9か月）</span>
+                    </td>
+                </tr>
+                <tr>
+                    <th>データベース</th>
+                    <td class="tech-names">
+                        <span class="skill">PostgreSQL（5年9か月）</span>
+                        <span class="skill">Redis（2年9か月）</span>
+                    </td>
+                </tr>
+                <tr>
+                    <th>クラウド・インフラ</th>
+                    <td class="tech-names">
+                        <span class="skill">Docker（5年9か月）</span>
+                        <span class="skill">AWS（2年9か月）</span>
+                        <span class="skill">Linux（2年9か月）</span>
+                        <span class="skill">nginx（2年9か月）</span>
+                        <span class="skill">GitHub Actions（2年9か月）</span>
+                        <span class="skill">Terraform（2年9か月）</span>
+                        <span class="skill">Datadog（2年9か月）</span>
+                        <span class="skill">CloudWatch Logs（2年9か月）</span>
+                    </td>
+                </tr>
+                <tr>
+                    <th>開発ツール・その他</th>
+                    <td class="tech-names">
+                        <span class="skill">OAuth 2.0（2年9か月）</span>
+                        <span class="skill">Vitest（2年9か月）</span>
+                        <span class="skill">testify（2年9か月）</span>
+                        <span class="skill">Vite（2年9か月）</span>
+                        <span class="skill">Make（2年9か月）</span>
+                        <span class="skill">pnpm（2年9か月）</span>
+                        <span class="skill">Go Modules（2年9か月）</span>
+                        <span class="skill">oxlint（2年9か月）</span>
+                        <span class="skill">golangci-lint（2年9か月）</span>
+                        <span class="skill">oxfmt（2年9か月）</span>
+                        <span class="skill">gofumpt（2年9か月）</span>
+                        <span class="skill">GitHub（2年9か月）</span>
+                        <span class="skill">Jira（2年9か月）</span>
+                        <span class="skill">Slack（2年9か月）</span>
+                        <span class="skill">Notion（2年9か月）</span>
+                        <span class="skill">Postman（2年9か月）</span>
+                        <span class="skill">Figma（2年9か月）</span>
+                        <span class="skill">Visual Studio Code（2年9か月）</span>
+                        <span class="skill">Dev Containers（2年9か月）</span>
+                        <span class="skill">Vim（1年）</span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="section">
+        <div class="section-title">職歴</div>
+        <table class="career-list">
+            <tbody>
+                <tr>
+                    <td class="career-period">2021年4月 〜 現在</td>
+                    <td>株式会社A&amp;B</td>
+                </tr>
+                <tr>
+                    <td class="career-period">2020年5月 〜 2021年3月</td>
+                    <td>職務内容の無い株式会社</td>
+                </tr>
+                <tr>
+                    <td class="career-period">2017年4月 〜 2020年4月</td>
+                    <td>サンプルシステム株式会社</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="section">
+        <div class="section-title">職務内容</div>
+
+        <div class="company-section">
+            <div class="company-title">
+                勤務先：<span>株式会社A&amp;B</span>
+                <span>
+                    （勤務期間：<span>2021年4月 〜 現在</span>）
+                </span>
+            </div>
+
+            <table class="work-table">
+                <thead>
+                    <tr>
+                        <th class="period-col">期間</th>
+                        <th class="content-col">業務内容</th>
+                        <th class="tech-col">技術スタック</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="period-cell">
+                            <span class="period-part">2024年4月</span>
+                            <span class="period-part">～</span>
+                            <span class="period-part">現在</span>
+                        </td>
+                        <td class="content-cell">
+                            <div class="project-block">
+                                <div class="project-heading">【プロジェクト内容】</div>
+                                <div class="project-name">すべての技術を入力したプロジェクト &lt;新規&gt;</div>
+
+                                <div class="field-block">
+                                    <span class="field-label">プロジェクト概要：</span>
+                                    <p class="field-text">概要の1行目。
+概要の2行目。</p>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">チーム構成：</span>
+                                    <p class="field-text">6名(PM1名、エンジニア5名)</p>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">役割：</span>
+                                    <p class="field-text">リードエンジニア
+設計と実装</p>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">主な成果：</span>
+                                    <ul class="achievement-list">
+                                        <li>・半角のハイフンの箇条書き</li>
+                                        <li>・半角のアスタリスクの箇条書き</li>
+                                        <li>・中黒の箇条書き</li>
+                                        <li>-空白の無いハイフン</li>
+                                        <li>前後に空白のある行</li>
+                                        <li>　全角の空白で始まる行</li>
+                                        <li>-　全角の空白が続くハイフン</li>
+                                        <li>・そのままの箇条書き</li>
+                                    </ul>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">【作業工程】</span>
+                                    <p class="field-text">要件定義、基本設計、詳細設計、実装・単体テスト、結合テスト、総合テスト、運用・保守</p>
+                                </div>
+
+                            </div>
+                        </td>
+                        <td class="tech-cell">
+                            <div>
+                                <div class="tech-section">
+                                    <div class="tech-section-title">【<span>フロントエンド</span>】
+                                    </div>
+                                    <p class="tech-line">
+                                        <span>開発言語</span>：<span>TypeScript、JavaScript</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>フレームワーク</span>：<span>React</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>ライブラリ</span>：<span>TanStack Query</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>ビルドツール</span>：<span>Vite</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>パッケージマネージャー</span>：<span>pnpm</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>リンター</span>：<span>oxlint</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>フォーマッター</span>：<span>oxfmt</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>テストツール</span>：<span>Vitest</span>
+                                    </p>
+                                </div>
+                                <div class="tech-section">
+                                    <div class="tech-section-title">【<span>バックエンド</span>】
+                                    </div>
+                                    <p class="tech-line">
+                                        <span>開発言語</span>：<span>Go、TypeScript</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>フレームワーク</span>：<span>Echo</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>ライブラリ</span>：<span>pgx</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>ビルドツール</span>：<span>Make</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>パッケージマネージャー</span>：<span>Go Modules</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>リンター</span>：<span>golangci-lint</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>フォーマッター</span>：<span>gofumpt</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>テストツール</span>：<span>testify</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>ORM</span>：<span>sqlc</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>認証</span>：<span>OAuth 2.0</span>
+                                    </p>
+                                </div>
+                                <div class="tech-section">
+                                    <div class="tech-section-title">【<span>インフラ</span>】
+                                    </div>
+                                    <p class="tech-line">
+                                        <span>クラウド</span>：<span>AWS</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>OS</span>：<span>Linux</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>コンテナ</span>：<span>Docker</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>データベース</span>：<span>PostgreSQL、Redis</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>Webサーバー</span>：<span>nginx</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>CI/CD</span>：<span>GitHub Actions</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>IaC</span>：<span>Terraform</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>監視</span>：<span>Datadog</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>ロギング</span>：<span>CloudWatch Logs</span>
+                                    </p>
+                                </div>
+                                <div class="tech-section">
+                                    <div class="tech-section-title">【<span>開発支援ツール</span>】
+                                    </div>
+                                    <p class="tech-line">
+                                        <span>ソース管理</span>：<span>GitHub</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>プロジェクト管理</span>：<span>Jira</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>コミュニケーション</span>：<span>Slack</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>ドキュメント</span>：<span>Notion</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>API開発</span>：<span>Postman</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>デザイン</span>：<span>Figma</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>エディタ</span>：<span>Visual Studio Code</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>開発環境</span>：<span>Dev Containers</span>
+                                    </p>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="period-cell">
+                            <span class="period-part">2021年4月</span>
+                            <span class="period-part">～</span>
+                            <span class="period-part">2024年6月</span>
+                        </td>
+                        <td class="content-cell">
+                            <div class="project-block">
+                                <div class="project-heading">【プロジェクト内容】</div>
+                                <div class="project-name">期間が重なるプロジェクト</div>
+
+                                <div class="field-block">
+                                    <span class="field-label">プロジェクト概要：</span>
+                                    <p class="field-text">同じ技術の期間が、ほかのプロジェクトと重なる。</p>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">チーム構成：</span>
+                                    <p class="field-text">8名</p>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">役割：</span>
+                                    <p class="field-text">エンジニア</p>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">主な成果：</span>
+                                    <ul class="achievement-list">
+                                        <li>成果が1行だけのプロジェクト</li>
+                                    </ul>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">【作業工程】</span>
+                                    <p class="field-text">詳細設計、実装・単体テスト</p>
+                                </div>
+
+                            </div>
+                        </td>
+                        <td class="tech-cell">
+                            <div>
+                                <div class="tech-section">
+                                    <div class="tech-section-title">【<span>バックエンド</span>】
+                                    </div>
+                                    <p class="tech-line">
+                                        <span>開発言語</span>：<span>Java</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>フレームワーク</span>：<span>React、Spring Boot</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>テストツール</span>：<span>Docker</span>
+                                    </p>
+                                </div>
+                                <div class="tech-section">
+                                    <div class="tech-section-title">【<span>インフラ</span>】
+                                    </div>
+                                    <p class="tech-line">
+                                        <span>コンテナ</span>：<span>Docker</span>
+                                    </p>
+                                    <p class="tech-line">
+                                        <span>データベース</span>：<span>PostgreSQL</span>
+                                    </p>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="company-section company-page-break">
+            <div class="company-title">
+                勤務先：<span>サンプルシステム株式会社</span>
+                <span>
+                    （勤務期間：<span>2017年4月 〜 2020年4月</span>）
+                </span>
+            </div>
+
+            <table class="work-table">
+                <thead>
+                    <tr>
+                        <th class="period-col">期間</th>
+                        <th class="content-col">業務内容</th>
+                        <th class="tech-col">技術スタック</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="period-cell">
+                            <span class="period-part">2019年12月</span>
+                            <span class="period-part">～</span>
+                            <span class="period-part">2019年12月</span>
+                        </td>
+                        <td class="content-cell">
+                            <div class="project-block">
+                                <div class="project-heading">【プロジェクト内容】</div>
+                                <div class="project-name">技術も作業工程も無いプロジェクト</div>
+
+                                <div class="field-block">
+                                    <span class="field-label">プロジェクト概要：</span>
+                                    <p class="field-text">1か月だけのプロジェクト。</p>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">チーム構成：</span>
+                                    <p class="field-text">1名</p>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">役割：</span>
+                                    <p class="field-text">担当者</p>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">主な成果：</span>
+                                    <ul class="achievement-list">
+                                        <li>-</li>
+                                    </ul>
+                                </div>
+
+                            </div>
+                        </td>
+                        <td class="tech-cell">
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="company-section company-page-break">
+            <div class="company-title">
+                勤務先：<span>職歴に無い株式会社</span>
+                
+            </div>
+
+            <table class="work-table">
+                <thead>
+                    <tr>
+                        <th class="period-col">期間</th>
+                        <th class="content-col">業務内容</th>
+                        <th class="tech-col">技術スタック</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="period-cell">
+                            <span class="period-part">2015年1月</span>
+                            <span class="period-part">～</span>
+                            <span class="period-part">2015年12月</span>
+                        </td>
+                        <td class="content-cell">
+                            <div class="project-block">
+                                <div class="project-heading">【プロジェクト内容】</div>
+                                <div class="project-name">職歴に無い会社のプロジェクト</div>
+
+                                <div class="field-block">
+                                    <span class="field-label">プロジェクト概要：</span>
+                                    <p class="field-text">勤務期間を表示しない。</p>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">チーム構成：</span>
+                                    <p class="field-text">3名</p>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">役割：</span>
+                                    <p class="field-text">担当者</p>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">主な成果：</span>
+                                    <ul class="achievement-list">
+                                        <li>成果</li>
+                                    </ul>
+                                </div>
+
+                                <div class="field-block">
+                                    <span class="field-label">【作業工程】</span>
+                                    <p class="field-text">実装・単体テスト</p>
+                                </div>
+
+                            </div>
+                        </td>
+                        <td class="tech-cell">
+                            <div>
+                                <div class="tech-section">
+                                    <div class="tech-section-title">【<span>バックエンド</span>】
+                                    </div>
+                                    <p class="tech-line">
+                                        <span>開発言語</span>：<span>PHP、Java</span>
+                                    </p>
+                                </div>
+                                <div class="tech-section">
+                                    <div class="tech-section-title">【<span>開発支援ツール</span>】
+                                    </div>
+                                    <p class="tech-line">
+                                        <span>エディタ</span>：<span>Vim</span>
+                                    </p>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+
+    <div class="section">
+        <div class="section-title">保有資格</div>
+        <table class="sub-table">
+            <thead>
+                <tr>
+                    <th class="cert-date-col">取得年月</th>
+                    <th>資格名</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>2022年6月</td>
+                    <td>AWS Certified Solutions Architect - Associate</td>
+                </tr>
+                <tr>
+                    <td>2019年12月</td>
+                    <td>応用情報技術者試験</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="section">
+        <div class="section-title">個人開発・成果物</div>
+
+        <div class="portfolio-box">
+            <div class="portfolio-title">A 技術スタックのある成果物</div>
+            <p>概要の1行目。
+概要の2行目。</p>
+            <p>URL：<span>https://example.com/portfolio?a=1&amp;b=2</span></p>
+            <p>技術スタック：<span>TypeScript / React</span></p>
+        </div>
+
+        <div class="portfolio-box">
+            <div class="portfolio-title">B 技術スタックの無い成果物</div>
+            <p>概要。</p>
+            <p>URL：<span>https://example.com/b</span></p>
+            
+        </div>
+
+    </div>
+
+    <div class="section">
+        <div class="section-title">SNS</div>
+        <div class="sns-list">
+            <div class="sns-item">
+                <span class="sns-bullet">・</span><span>GitHub</span>：<span>https://example.com/github</span>
+            </div>
+            <div class="sns-item">
+                <span class="sns-bullet">・</span><span>Qiita</span>：<span>https://example.com/qiita</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-title">自己PR</div>
+        <div class="pr-section">
+            <div class="pr-title">A 1つ目の自己PR</div>
+            <p>本文の1行目。
+本文の2行目。</p>
+        </div>
+        <div class="pr-section">
+            <div class="pr-title">B 2つ目の自己PR</div>
+            <p>本文。</p>
+        </div>
+    </div>
+</body>
+
+</html>

@@ -515,7 +515,7 @@ describe("createCurrentSection", () => {
     });
 });
 
-describe("PDFプレビュー設定ユーティリティ", () => {
+describe("PDFの設定のユーティリティ", () => {
     it.each([
         [11.0, 11],
         [11.2, 11],

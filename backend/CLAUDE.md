@@ -77,6 +77,7 @@ bash .claude/scripts/parallel/run-check.sh backend make check
 - `make vuln` は、呼び出される箇所のある脆弱性を検出する。`make mutation-diff BASE=<git の参照>` は変更した箇所のミューテーションテスト(スキルと手順書の「backend のミューテーションテスト」)で、git の履歴が必要なので CI で実行する
 - 本番のイメージは、`docker build -f docker/backend/Dockerfile.prod backend` でビルドする
 - PDF のひな形(`internal/resume/templates/resume.html.tmpl`)か、トップページのサンプルの経歴(`internal/resume/toppagesample_test.go`)を変更したら、`bash backend/scripts/make-top-page-sample.sh` を実行し、`frontend/src/assets/sample/` の変わったファイルを同じ PR に含める。実行しないと、トップページのサンプルが、ユーザーが受け取る PDF と異なる見た目のまま残る
+- PDF のひな形を変更したら、`bash backend/scripts/update-resume-html.sh` を実行し、編集画面のプレビュー(`frontend/src/features/resume/` の `components/preview/ResumeDocumentBody.tsx` と `utils/resumeDocumentCss.ts`)も同じ HTML と CSS に変更する。変更しないと、frontend のテストが失敗する
 
 ## Redis と S3 の形を変更するとき(2つの PR)
 

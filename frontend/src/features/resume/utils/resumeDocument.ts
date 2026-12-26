@@ -1,0 +1,338 @@
+import type { Career, Project, Resume, TechStack } from "@/features/resume";
+
+/**
+ * 書類に表示する値。backend の出力のモデル(backend/internal/resume/exportmodel.go の exportModel)と同じ内容にする
+ */
+export interface ResumeDocument {
+    asOfDate: string;
+    fullName: string;
+    summary: string;
+    skills: { label: string; skills: { name: string; experience: string }[] }[];
+    careers: { period: string; companyName: string }[];
+    companies: { name: string; period: string; projects: DocumentProject[] }[];
+    certifications: { acquiredAt: string; name: string }[];
+    portfolios: { name: string; overview: string; url: string; techStack: string }[];
+    snsPlatforms: { name: string; url: string }[];
+    selfPromotions: { title: string; content: string }[];
+}
+
+export interface DocumentProject {
+    periodStart: string;
+    periodEnd: string;
+    name: string;
+    overview: string;
+    teamComp: string;
+    role: string;
+    achievements: string[];
+    process: string;
+    techSections: { title: string; lines: { label: string; value: string }[] }[];
+}
+
+type TechNames = (string | null)[] | null | undefined;
+
+const isBlank = (text: string): boolean => text.trim() === "";
+
+/** 全角の空白は、行の頭の字下げに使うので残す */
+const trimHalfWidth = (text: string): string => {
+    let start = 0;
+    let end = text.length;
+    while (start < end && text.charCodeAt(start) <= 0x20) start++;
+    while (end > start && text.charCodeAt(end - 1) <= 0x20) end--;
+    return text.slice(start, end);
+};
+
+/** 入力の途中の日付は、空文字か "Invalid Date" になる */
+const parseYearMonth = (date: string | null | undefined) => {
+    const match = /^(\d{4})-(\d{2})/.exec(date ?? "");
+    return match ? { year: Number(match[1]), month: Number(match[2]) } : null;
+};
+
+const formatYearMonth = (date: string | null): string => {
+    const yearMonth = parseYearMonth(date);
+    return yearMonth ? `${yearMonth.year}年${yearMonth.month}月` : "";
+};
+
+const formatAsOfDate = (date: string): string => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
+    return match ? `${Number(match[1])}年${Number(match[2])}月${Number(match[3])}日現在` : "";
+};
+
+type Period = Pick<Career | Project, "startDate" | "endDate" | "active">;
+
+const formatPeriodEnd = ({ endDate, active }: Period): string => (active ? "現在" : formatYearMonth(endDate));
+
+const formatPeriod = (period: Period): string => {
+    const start = formatYearMonth(period.startDate);
+    const end = formatPeriodEnd(period);
+    return start === "" && end === "" ? "" : `${start} 〜 ${end}`;
+};
+
+/** 頭の「- 」「* 」「• 」を「・」に置き換える */
+const normalizeBullet = (line: string): string => {
+    const body = line.slice(1);
+    const rest = trimHalfWidth(body);
+    return /^[-*•]/.test(line) && rest.length < body.length ? `・${rest}` : line;
+};
+
+const splitAchievement = (achievement: string): string[] =>
+    achievement
+        .split(/\r\n|\r|\n/)
+        .map((line) => normalizeBullet(trimHalfWidth(line)))
+        .filter((line) => !isBlank(line));
+
+const normalizeNames = (names: TechNames): string[] => [
+    ...new Set((names ?? []).filter((name) => name !== null && !isBlank(name)).map((name) => trimHalfWidth(name!))),
+];
+
+const PROCESS_LABELS = [
+    ["requirements", "要件定義"],
+    ["basicDesign", "基本設計"],
+    ["detailedDesign", "詳細設計"],
+    ["implementation", "実装・単体テスト"],
+    ["integrationTest", "結合テスト"],
+    ["systemTest", "総合テスト"],
+    ["maintenance", "運用・保守"],
+] as const;
+
+/** 書類に表示する小分類の名前は、入力画面の名前(techStackInfo)と一部が違う */
+const buildTechSections = ({
+    frontend,
+    backend,
+    infrastructure,
+    tools,
+}: TechStack): DocumentProject["techSections"] => {
+    const groups: { title: string; fields: [string, TechNames][] }[] = [
+        {
+            title: "フロントエンド",
+            fields: [
+                ["開発言語", frontend?.languages],
+                ["フレームワーク", frontend?.frameworks],
+                ["ライブラリ", frontend?.libraries],
+                ["ビルドツール", frontend?.buildTools],
+                ["パッケージマネージャー", frontend?.packageManagers],
+                ["リンター", frontend?.linters],
+                ["フォーマッター", frontend?.formatters],
+                ["テストツール", frontend?.testingTools],
+            ],
+        },
+        {
+            title: "バックエンド",
+            fields: [
+                ["開発言語", backend?.languages],
+                ["フレームワーク", backend?.frameworks],
+                ["ライブラリ", backend?.libraries],
+                ["ビルドツール", backend?.buildTools],
+                ["パッケージマネージャー", backend?.packageManagers],
+                ["リンター", backend?.linters],
+                ["フォーマッター", backend?.formatters],
+                ["テストツール", backend?.testingTools],
+                ["ORM", backend?.ormTools],
+                ["認証", backend?.auth],
+            ],
+        },
+        {
+            title: "インフラ",
+            fields: [
+                ["クラウド", infrastructure?.clouds],
+                ["OS", infrastructure?.operatingSystems],
+                ["コンテナ", infrastructure?.containers],
+                ["データベース", infrastructure?.databases],
+                ["Webサーバー", infrastructure?.webServers],
+                ["CI/CD", infrastructure?.ciCdTools],
+                ["IaC", infrastructure?.iacTools],
+                ["監視", infrastructure?.monitoringTools],
+                ["ロギング", infrastructure?.loggingTools],
+            ],
+        },
+        {
+            title: "開発支援ツール",
+            fields: [
+                ["ソース管理", tools?.sourceControls],
+                ["プロジェクト管理", tools?.projectManagements],
+                ["コミュニケーション", tools?.communicationTools],
+                ["ドキュメント", tools?.documentationTools],
+                ["API開発", tools?.apiDevelopmentTools],
+                ["デザイン", tools?.designTools],
+                ["エディタ", tools?.editors],
+                ["開発環境", tools?.developmentEnvironments],
+            ],
+        },
+    ];
+
+    return groups
+        .map(({ title, fields }) => ({
+            title,
+            lines: fields
+                .map(([label, names]) => ({ label, value: normalizeNames(names).join("、") }))
+                .filter(({ value }) => value !== ""),
+        }))
+        .filter(({ lines }) => lines.length > 0);
+};
+
+const SKILL_CATEGORIES: { label: string; pickNames: (techStack: TechStack) => TechNames[] }[] = [
+    { label: "言語", pickNames: ({ frontend, backend }) => [frontend?.languages, backend?.languages] },
+    {
+        label: "フレームワーク・ライブラリ",
+        pickNames: ({ frontend, backend }) => [
+            frontend?.frameworks,
+            frontend?.libraries,
+            backend?.frameworks,
+            backend?.libraries,
+            backend?.ormTools,
+        ],
+    },
+    { label: "データベース", pickNames: ({ infrastructure }) => [infrastructure?.databases] },
+    {
+        label: "クラウド・インフラ",
+        pickNames: ({ infrastructure }) => [
+            infrastructure?.clouds,
+            infrastructure?.operatingSystems,
+            infrastructure?.containers,
+            infrastructure?.webServers,
+            infrastructure?.ciCdTools,
+            infrastructure?.iacTools,
+            infrastructure?.monitoringTools,
+            infrastructure?.loggingTools,
+        ],
+    },
+    {
+        label: "開発ツール・その他",
+        pickNames: ({ frontend, backend, tools }) => [
+            backend?.auth,
+            frontend?.testingTools,
+            backend?.testingTools,
+            frontend?.buildTools,
+            backend?.buildTools,
+            frontend?.packageManagers,
+            backend?.packageManagers,
+            frontend?.linters,
+            backend?.linters,
+            frontend?.formatters,
+            backend?.formatters,
+            tools?.sourceControls,
+            tools?.projectManagements,
+            tools?.communicationTools,
+            tools?.documentationTools,
+            tools?.apiDevelopmentTools,
+            tools?.designTools,
+            tools?.editors,
+            tools?.developmentEnvironments,
+        ],
+    },
+];
+
+type MonthRange = [first: number, last: number];
+
+const toMonthNumber = (date: string | null): number | null => {
+    const yearMonth = parseYearMonth(date);
+    return yearMonth && yearMonth.year * 12 + yearMonth.month - 1;
+};
+
+const countMonths = (ranges: MonthRange[]): number => {
+    let total = 0;
+    let next = -Infinity; // まだ数えていない最初の月
+    [...ranges]
+        .sort(([a], [b]) => a - b)
+        .forEach(([first, last]) => {
+            const from = Math.max(first, next);
+            // 開始が書類の日付より後の、継続中のプロジェクトは数えない
+            if (last < from) return;
+            total += last - from + 1;
+            next = last + 1;
+        });
+    return total;
+};
+
+const formatExperience = (months: number): string => {
+    const years = Math.floor(months / 12);
+    const rest = months % 12;
+    return (years > 0 ? `${years}年` : "") + (rest > 0 ? `${rest}か月` : "");
+};
+
+/**
+ * 同じ名前が2つ以上の分類にあれば、先の分類にだけ表示し、すべての分類の期間を合わせて数える。
+ * 期間が重なる月は1回だけ数える。分類の中は経験の長い順に並べる
+ */
+const buildSkills = (projects: Project[], asOfDate: string): ResumeDocument["skills"] => {
+    const rangesByName = new Map<string, MonthRange[]>();
+
+    const groups = SKILL_CATEGORIES.map(({ label, pickNames }) => {
+        const newNames: string[] = [];
+        projects.forEach(({ techStack, startDate, endDate }) => {
+            const first = toMonthNumber(startDate);
+            const last = toMonthNumber(endDate) ?? toMonthNumber(asOfDate);
+            pickNames(techStack)
+                .flatMap(normalizeNames)
+                .forEach((name) => {
+                    let ranges = rangesByName.get(name);
+                    if (!ranges) {
+                        ranges = [];
+                        rangesByName.set(name, ranges);
+                        newNames.push(name);
+                    }
+                    if (first !== null && last !== null) ranges.push([first, last]);
+                });
+        });
+        return { label, names: newNames };
+    });
+
+    const getMonths = (name: string) => countMonths(rangesByName.get(name) ?? []);
+    return groups
+        .filter(({ names }) => names.length > 0)
+        .map(({ label, names }) => ({
+            label,
+            skills: [...names]
+                .sort((a, b) => getMonths(b) - getMonths(a))
+                .map((name) => ({ name, experience: formatExperience(getMonths(name)) })),
+        }));
+};
+
+const buildProject = (project: Project): DocumentProject => ({
+    periodStart: formatYearMonth(project.startDate),
+    periodEnd: formatPeriodEnd(project),
+    name: project.name,
+    overview: project.overview,
+    teamComp: project.teamComp,
+    role: project.role,
+    achievements: splitAchievement(project.achievement),
+    process: PROCESS_LABELS.filter(([key]) => project.process[key])
+        .map(([, label]) => label)
+        .join("、"),
+    techSections: buildTechSections(project.techStack),
+});
+
+const buildCompanies = (projects: Project[], careers: Career[]): ResumeDocument["companies"] => {
+    const companies = new Map<string, ResumeDocument["companies"][number]>();
+    projects.forEach((project) => {
+        const { companyName } = project;
+        let company = companies.get(companyName);
+        if (!company) {
+            const career = isBlank(companyName) ? undefined : careers.find((c) => c.companyName === companyName);
+            company = { name: companyName, period: career ? formatPeriod(career) : "", projects: [] };
+            companies.set(companyName, company);
+        }
+        company.projects.push(buildProject(project));
+    });
+    return [...companies.values()];
+};
+
+/**
+ * 項目の並びは変えない。保存した項目は、backend が PDF と同じ順に並べて返している
+ */
+export const buildResumeDocument = (resume: Resume): ResumeDocument => ({
+    asOfDate: formatAsOfDate(resume.date),
+    fullName: trimHalfWidth(`${resume.lastName ?? ""} ${resume.firstName ?? ""}`),
+    summary: resume.summary,
+    skills: buildSkills(resume.projects, resume.date),
+    careers: resume.careers.map((career) => ({ period: formatPeriod(career), companyName: career.companyName })),
+    companies: buildCompanies(resume.projects, resume.careers),
+    certifications: resume.certifications.map(({ date, name }) => ({ acquiredAt: formatYearMonth(date), name })),
+    portfolios: resume.portfolios.map(({ name, overview, link, techStack }) => ({
+        name,
+        overview,
+        url: link,
+        techStack: techStack ?? "",
+    })),
+    snsPlatforms: resume.snsPlatforms.map(({ name, link }) => ({ name, url: link })),
+    selfPromotions: resume.selfPromotions.map(({ title, content }) => ({ title, content })),
+});

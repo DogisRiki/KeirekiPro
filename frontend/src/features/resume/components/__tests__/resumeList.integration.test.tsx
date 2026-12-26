@@ -10,8 +10,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 }));
 
 import { CreateResumeContainer, DEFAULT_RESUME_PDF_SETTINGS, ResumeListContainer } from "@/features/resume";
-import type { GetResumeListResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
-import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ErrorResponse, GetResumeListResponse, PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiRequestInit, ApiResponse } from "@/lib/apiClient";
 import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
@@ -503,33 +502,31 @@ describe("resume list", () => {
         ]);
     });
 
-    it("ResumeCardMenuからPDFエクスポートを選んでも編集画面へ遷移せずPDFプレビューモーダルを操作できること", async () => {
-        const { user } = renderWithProviders(
-            <Routes>
-                <Route path="/resume/list" element={<ResumeListContainer />} />
-                <Route path="/resume/:id" element={<div>edit destination</div>} />
-            </Routes>,
-            { route: "/resume/list" },
+    it("ResumeCardMenuからPDFを選ぶと、編集画面へ遷移せず、保存した設定のPDFをダウンロードすること", async () => {
+        const pdfSettings: PdfSettings = { ...DEFAULT_RESUME_PDF_SETTINGS, layout: "simple" };
+        const defaultFetch = vi.mocked(protectedFetch).getMockImplementation()!;
+        vi.mocked(protectedFetch).mockImplementation((url: string, options: ApiRequestInit) =>
+            url.endsWith("/pdf-settings")
+                ? Promise.resolve(createApiResponse(pdfSettings))
+                : defaultFetch(url, options),
         );
+        const { user } = renderListPage();
 
         await screen.findByText("Alpha Resume");
         await user.click(screen.getAllByRole("button", { name: "職務経歴書メニューを開く" })[0]);
         await user.click(screen.getByRole("menuitem", { name: "PDFでエクスポート" }));
 
-        const dialog = await screen.findByRole("dialog", { name: "PDFプレビュー" });
-        await user.click(screen.getByLabelText("カラーコード"));
-
-        expect(dialog).toBeInTheDocument();
+        await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1));
+        expect(readRequests(protectedFetch, "POST")).toEqual([
+            {
+                url: expect.stringMatching(/^\/api\/resumes\/resume-[12]\/export$/),
+                method: "POST",
+                body: { format: "pdf", disposition: "attachment", pdfSettings },
+                accept: "application/pdf, application/json",
+            },
+        ]);
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
         expect(screen.queryByText("edit destination")).not.toBeInTheDocument();
-        expect(readRequests(protectedFetch, "POST")).toContainEqual({
-            url: expect.stringMatching(/^\/api\/resumes\/resume-[12]\/export$/),
-            method: "POST",
-            body: expect.objectContaining({
-                format: "pdf",
-                disposition: "inline",
-            }),
-            accept: "application/pdf, application/json",
-        });
     });
 
     it("一覧画面でMarkdownエクスポート対象が存在しない場合は一覧を再取得すること", async () => {
@@ -558,9 +555,9 @@ describe("resume list", () => {
         expect(listRequestCount).toBe(2);
     });
 
-    it("一覧画面でPDFプレビュー対象が存在しない場合は一覧を再取得すること", async () => {
+    it("一覧画面でPDFエクスポート対象が存在しない場合は一覧を再取得すること", async () => {
         let listRequestCount = 0;
-        let rejectPreviewRequest!: (error: unknown) => void;
+        let rejectExportRequest!: (error: unknown) => void;
         vi.mocked(protectedFetch).mockImplementation((url: string) => {
             if (url === "/api/resumes") {
                 listRequestCount += 1;
@@ -573,7 +570,7 @@ describe("resume list", () => {
             }
             if (url === "/api/resumes/resume-1/export") {
                 return new Promise((_, reject) => {
-                    rejectPreviewRequest = reject;
+                    rejectExportRequest = reject;
                 });
             }
             return Promise.resolve(createApiResponse(undefined));
@@ -585,16 +582,13 @@ describe("resume list", () => {
         await user.click(screen.getAllByRole("button", { name: "職務経歴書メニューを開く" })[1]);
         await user.click(screen.getByRole("menuitem", { name: "PDFでエクスポート" }));
 
-        expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
-
-        await waitFor(() => expect(rejectPreviewRequest).toBeDefined());
+        await waitFor(() => expect(rejectExportRequest).toBeDefined());
         act(() => {
-            rejectPreviewRequest(new ApiError(404, resumeNotFound, new Headers()));
+            rejectExportRequest(new ApiError(404, resumeNotFound, new Headers()));
         });
 
         await waitFor(() => expect(screen.queryByText("Alpha Resume")).not.toBeInTheDocument());
         expect(screen.getByText("Beta Resume")).toBeInTheDocument();
-        expect(screen.queryByRole("dialog", { name: "PDFプレビュー" })).not.toBeInTheDocument();
         expect(readRequests(protectedFetch, "POST")).toHaveLength(1);
         expect(listRequestCount).toBeGreaterThanOrEqual(2);
     });

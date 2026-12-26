@@ -103,6 +103,7 @@ CAF_VERIFY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CAF_AREA_FILTERS=(
     "frontend frontend/**"
     "frontend backend/api/openapi.yaml"
+    "frontend backend/internal/resume/testdata/export/html/**"
     "backend_go backend/**/*.go"
     "backend_go backend/cmd/**"
     "backend_go backend/internal/**"
