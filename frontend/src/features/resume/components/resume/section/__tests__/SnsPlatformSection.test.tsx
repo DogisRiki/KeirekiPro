@@ -51,7 +51,7 @@ describe("SnsPlatformSection", () => {
     });
 
     it("SNSが選ばれていないときは、選択を促す文言だけを表示すること", () => {
-        useResumeStore.getState().setResume(cloneResume());
+        useResumeStore.getState().setResume(cloneResume({ snsPlatforms: [otherSnsPlatform] }));
         useResumeStore.getState().setActiveSection("snsPlatform");
 
         renderWithProviders(<SnsPlatformSection />);

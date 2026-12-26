@@ -2,7 +2,7 @@ import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 
 import { DatePicker, TextField } from "@/components/ui";
-import { BASIC_INFO_ENTRY_ID, BASIC_INFO_FIELD_IDS, useResumeStore } from "@/features/resume";
+import { BASIC_INFO_ENTRY_ID, BASIC_INFO_FIELD_IDS, InputGuide, useResumeStore } from "@/features/resume";
 import { stringListToBulletList } from "@/utils";
 
 export const BasicInfoSection = () => {
@@ -28,13 +28,12 @@ export const BasicInfoSection = () => {
                 label="職務経歴書名"
                 fullWidth
                 required
-                placeholder="（例）KeirekiPro"
                 value={resume.resumeName}
                 onChange={(e) => {
                     updateResume({ resumeName: e.target.value });
                 }}
                 error={!!errors.resumeName?.length}
-                helperText={stringListToBulletList(errors.resumeName)}
+                helperText={<InputGuide errors={errors.resumeName} example="KeirekiPro" />}
                 slotProps={{
                     inputLabel: { shrink: true },
                     formHelperText: { sx: { whiteSpace: "pre-line" } },
@@ -66,13 +65,12 @@ export const BasicInfoSection = () => {
                 label="姓"
                 fullWidth
                 required
-                placeholder="（例）山田"
                 value={resume.lastName ?? ""}
                 onChange={(e) => {
                     updateResume({ lastName: e.target.value });
                 }}
                 error={!!errors.lastName?.length}
-                helperText={stringListToBulletList(errors.lastName)}
+                helperText={<InputGuide errors={errors.lastName} example="山田" />}
                 slotProps={{
                     inputLabel: { shrink: true },
                     formHelperText: { sx: { whiteSpace: "pre-line" } },
@@ -84,13 +82,12 @@ export const BasicInfoSection = () => {
                 label="名"
                 fullWidth
                 required
-                placeholder="（例）太郎"
                 value={resume.firstName ?? ""}
                 onChange={(e) => {
                     updateResume({ firstName: e.target.value });
                 }}
                 error={!!errors.firstName?.length}
-                helperText={stringListToBulletList(errors.firstName)}
+                helperText={<InputGuide errors={errors.firstName} example="太郎" />}
                 slotProps={{
                     inputLabel: { shrink: true },
                     formHelperText: { sx: { whiteSpace: "pre-line" } },
