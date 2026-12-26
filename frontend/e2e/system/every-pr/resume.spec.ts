@@ -7,6 +7,10 @@ import { expect, expectNotification, field, registerAndLogin, test } from "../su
 
 const RESUME_NAME = "総合テストの職務経歴書";
 
+/** 出力したファイルで、どちらの期間かを見分けられるように、職歴とプロジェクトで別の月にする */
+const CAREER_START_MONTH = 4;
+const PROJECT_START_MONTH = 5;
+
 const resume = {
     lastName: "山田",
     firstName: "太郎",
@@ -28,20 +32,25 @@ const expectSaved = async (page: Page): Promise<void> => {
     await expect(status).toContainText("保存済み", { timeout: 15_000 });
 };
 
+const expectMonth = async (page: Page, label: string, month: number): Promise<void> => {
+    const group = page.getByRole("group", { name: label, exact: true });
+    await expect(group).toContainText(new RegExp(`2024\\s*/\\s*0${month}`));
+};
+
 /**
  * 別の一覧を閉じてから0.5秒ほどの間に年を押すと、年を選ぶ前に年月の一覧が閉じることがある。
  * 人の操作では起きない速さなので、閉じたときは開き直して選ぶ
  */
-const pickMonth = async (page: Page, label: string): Promise<void> => {
+const pickMonth = async (page: Page, label: string, month: number): Promise<void> => {
     const group = page.getByRole("group", { name: label, exact: true });
     const dialog = page.getByRole("dialog", { name: label, exact: true });
     await expect(async () => {
         if (!(await dialog.isVisible())) await group.click({ timeout: 2_000 });
         await dialog.getByRole("radio", { name: "2024", exact: true }).click({ timeout: 2_000 });
-        await dialog.getByRole("radio", { name: "4月", exact: true }).click({ timeout: 2_000 });
+        await dialog.getByRole("radio", { name: `${month}月`, exact: true }).click({ timeout: 2_000 });
         await expect(dialog).toBeHidden({ timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
-    await expect(group).toContainText(/2024\s*\/\s*04/);
+    await expectMonth(page, label, month);
 };
 
 const fillResume = async (page: Page): Promise<void> => {
@@ -55,7 +64,7 @@ const fillResume = async (page: Page): Promise<void> => {
 
     await page.getByRole("button", { name: "職歴を入力", exact: true }).click();
     await field(page, "会社名").fill(resume.companyName);
-    await pickMonth(page, "入社年月");
+    await pickMonth(page, "入社年月", CAREER_START_MONTH);
     await page.getByRole("checkbox", { name: "在職中", exact: true }).check();
     await expectSaved(page);
 
@@ -67,7 +76,7 @@ const fillResume = async (page: Page): Promise<void> => {
     await field(page, "主な成果").fill(resume.achievement);
     await page.getByRole("combobox", { name: "会社名" }).click();
     await page.getByRole("option", { name: resume.companyName, exact: true }).click();
-    await pickMonth(page, "プロジェクト開始年月");
+    await pickMonth(page, "プロジェクト開始年月", PROJECT_START_MONTH);
     await page.getByRole("checkbox", { name: "現在も担当中", exact: true }).check();
     await expectSaved(page);
 
@@ -95,15 +104,23 @@ const expectResumeShown = async (page: Page): Promise<void> => {
     await openSection(page, "職歴");
     await page.getByRole("button", { name: resume.companyName }).first().click();
     await expect(field(page, "会社名")).toHaveValue(resume.companyName);
-    await expect(page.getByRole("group", { name: "入社年月", exact: true })).toContainText(/2024\s*\/\s*04/);
+    await expectMonth(page, "入社年月", CAREER_START_MONTH);
+    await expect(page.getByRole("checkbox", { name: "在職中", exact: true })).toBeChecked();
 
     await openSection(page, "プロジェクト");
     await page.getByRole("button", { name: resume.projectName }).first().click();
     await expect(field(page, "プロジェクト名")).toHaveValue(resume.projectName);
     await expect(field(page, "プロジェクト概要")).toHaveValue(resume.projectOverview);
+    await expect(field(page, "チーム構成")).toHaveValue(resume.teamComp);
+    await expect(field(page, "役割")).toHaveValue(resume.role);
+    await expect(field(page, "主な成果")).toHaveValue(resume.achievement);
+    await expect(page.getByRole("combobox", { name: "会社名" })).toHaveValue(resume.companyName);
+    await expectMonth(page, "プロジェクト開始年月", PROJECT_START_MONTH);
+    await expect(page.getByRole("checkbox", { name: "現在も担当中", exact: true })).toBeChecked();
 
     await openSection(page, "自己PR");
     await page.getByRole("button", { name: resume.selfPromotionTitle }).first().click();
+    await expect(field(page, "タイトル")).toHaveValue(resume.selfPromotionTitle);
     await expect(field(page, "内容")).toHaveValue(resume.selfPromotionContent);
 };
 
@@ -120,11 +137,14 @@ const exportAs = (page: Page, item: "PDFでエクスポート" | "Markdownでエ
     });
 
 /** PDF では、行の折り返しで文の途中に改行が入り、一部の漢字が見た目の同じ別の文字で読み取られる */
-const normalize = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "");
+const normalize = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "").replaceAll("〜", "~");
 
 const expectResumeText = (text: string): void => {
     const normalized = normalize(text);
     for (const value of Object.values(resume)) expect.soft(normalized).toContain(normalize(value));
+    // 職歴の期間は、会社名の直前に出力される。Markdown では、間に表の区切りの「|」が入る
+    expect.soft(normalized).toMatch(new RegExp(`2024年${CAREER_START_MONTH}月~現在\\|?${resume.companyName}`));
+    expect.soft(normalized).toContain(`2024年${PROJECT_START_MONTH}月~現在`);
 };
 
 test("職務経歴書を作成して保存し、エクスポートとバックアップからの復元ができること", async ({ page }) => {
