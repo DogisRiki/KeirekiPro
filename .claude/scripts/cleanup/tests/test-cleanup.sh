@@ -42,7 +42,8 @@ WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 
 # FAKE_DOWN       設定すると、どの呼び出しも Docker に接続できないときのように失敗する
 # FAKE_VOLUMES    ボリュームの名前を1行に1つずつ書いたファイル
-# FAKE_IMAGES     「<名前> <作成日時>」を1行に1つずつ書いたファイル
+# FAKE_BROKEN     削除に失敗するイメージの名前
+# FAKE_IMAGES     「<名前> <作成日時> <ラベル keirekipro.temp。無ければ -> <compose のプロジェクト>」を1行に1つずつ書いたファイル
 # FAKE_INUSE      使用中のボリュームとイメージの名前を空白で並べたもの
 # FAKE_FREED      backend のキャッシュで減ったバイト数。error なら失敗する
 # FAKE_TOTAL      ビルドのキャッシュで減った量
@@ -63,14 +64,20 @@ case "$1 $2" in
         if inuse "$3"; then echo "remove $3: volume is in use" >&2; exit 1; fi
         drop "$FAKE_VOLUMES" "$3"
         ;;
-    "image ls") awk '{ print $1 }' "$FAKE_IMAGES" ;;
+    "image ls")
+        # 最後の引数が名前だけのときは、その名前のイメージだけを出す
+        case "${*: -1}" in keirekipro-*) name=${*: -1} ;; *) name= ;; esac
+        awk -v name="$name" 'name == "" || index($1, name ":") == 1 { print $1 }' "$FAKE_IMAGES"
+        ;;
     "image inspect")
         name=${*: -1}
         line=$(grep -E "^$name " "$FAKE_IMAGES") || exit 1
-        [ "$3" != -f ] || echo "${line#* }"
+        read -r _ created label project <<<"$line"
+        [ "$3" != -f ] || echo "$created|${label#-}|${project:-}"
         ;;
     "image rm")
-        if inuse "$3"; then echo "conflict: container is using it" >&2; exit 1; fi
+        if inuse "$3"; then echo "conflict: container 123 is using its referenced image" >&2; exit 1; fi
+        if [ "$3" = "${FAKE_BROKEN:-}" ]; then echo "disk error" >&2; exit 1; fi
         drop "$FAKE_IMAGES" "$3"
         ;;
     "image prune")
@@ -117,7 +124,7 @@ PASS=0
 FAIL=0
 die() { echo "  $*"; return 1; }
 
-old() { find "$1" -exec touch -h -d '20 days ago' {} +; }
+fresh() { touch -d '20 days' "$@"; }
 
 # 場面ごとに、一時フォルダと docker の状態を作り直す
 reset() {
@@ -133,7 +140,10 @@ reset() {
     : >"$FAKE_VOLUMES"
     echo 90000000000 >"$FAKE_USED"
     printf '%s 2026-01-01T00:00:00Z\n' "$(image_of "$WT_DIR" backend)" >"$FAKE_IMAGES"
-    unset FAKE_DOWN FAKE_INUSE FAKE_FREED FAKE_TOTAL FAKE_DANGLING
+    # ctime は変更できないので、プログラムの現在の時刻を20日進めて、古いファイルを作る
+    KP_CLEANUP_NOW=$(($(date +%s) + 20 * 86400))
+    export KP_CLEANUP_NOW
+    unset FAKE_DOWN FAKE_BROKEN FAKE_INUSE FAKE_FREED FAKE_TOTAL FAKE_DANGLING
 }
 
 run() { # <worktree>
@@ -144,31 +154,40 @@ run() { # <worktree>
 has() { case "$OUT" in *"$1"*) return 0 ;; *) die "出力に「$1」が無い: $OUT" ;; esac; }
 
 t_temp_old_only() {
-    local s="$CLAUDE_TMP/proj/old-session" n="$CLAUDE_TMP/proj/new-session" m="$CLAUDE_TMP/proj2/mixed"
-    mkdir -p "$s/scratchpad/sub" "$n/scratchpad" "$m/scratchpad" "$TMP_ROOT/temp/kp-old" "$TMP_ROOT/temp/kp-new"
+    local s="$CLAUDE_TMP/proj/old-session" m="$CLAUDE_TMP/proj2/mixed"
+    mkdir -p "$s/scratchpad/sub" "$m/scratchpad/old-dir" "$m/scratchpad/new-dir" "$TMP_ROOT/temp/kp-old" "$TMP_ROOT/temp/kp-new"
     echo a >"$s/scratchpad/sub/a.html"
-    echo a >"$n/scratchpad/a.txt"
     echo a >"$m/scratchpad/old.txt"
+    echo a >"$m/scratchpad/old-dir/a"
+    echo a >"$m/scratchpad/new-dir/old.txt"
     echo a >"$CLAUDE_TMP/loose.md"
     echo a >"$TMP_ROOT/temp/kp-old/a"
-    old "$CLAUDE_TMP"
-    old "$TMP_ROOT/temp/kp-old"
-    touch "$n/scratchpad/a.txt" "$m/scratchpad/new.mp4"
+    echo a >"$TMP_ROOT/temp/kp-new/a"
+    fresh "$m/scratchpad/new.mp4" "$m/scratchpad/new-dir/new.txt" "$TMP_ROOT/temp/kp-new/a"
     run "$WT_DIR"
     [ "$RC" = 0 ] || die "終了コード $RC: $OUT" || return 1
-    [ ! -e "$s" ] || die "古いセッションのフォルダが残った" || return 1
-    [ ! -e "$CLAUDE_TMP/loose.md" ] || die "古いファイルが残った" || return 1
-    [ ! -e "$TMP_ROOT/temp/kp-old" ] || die "古い kp- のフォルダが残った" || return 1
-    [ -f "$n/scratchpad/a.txt" ] || die "新しいファイルを削除した" || return 1
-    [ -f "$m/scratchpad/old.txt" ] || die "新しいファイルがあるセッションの古いファイルを削除した" || return 1
-    [ -d "$TMP_ROOT/temp/kp-new" ] || die "新しい kp- のフォルダを削除した" || return 1
-    has "一時ファイル: 3個(約"
+    [ ! -e "$CLAUDE_TMP/proj" ] || die "古いセッションのフォルダが残った" || return 1
+    [ ! -e "$CLAUDE_TMP/loose.md" ] && [ ! -e "$TMP_ROOT/temp/kp-old" ] || die "古いファイルが残った" || return 1
+    [ ! -e "$m/scratchpad/old.txt" ] && [ ! -e "$m/scratchpad/old-dir" ] && [ ! -e "$m/scratchpad/new-dir/old.txt" ] \
+        || die "新しいファイルがあるセッションの、古いファイルが残った" || return 1
+    [ -f "$m/scratchpad/new.mp4" ] && [ -f "$m/scratchpad/new-dir/new.txt" ] && [ -f "$TMP_ROOT/temp/kp-new/a" ] \
+        || die "新しいファイルを削除した" || return 1
+    has "一時ファイル: 6個(約"
+}
+
+t_temp_extracted_kept() {
+    local f="$CLAUDE_TMP/proj/s/package.json"
+    unset KP_CLEANUP_NOW
+    mkdir -p "${f%/*}"
+    echo a >"$f"
+    touch -d '2020-01-01' "$f" "${f%/*}"
+    run "$WT_DIR"
+    [ -f "$f" ] || die "今日展開した、更新日時の古いファイルを削除した: $OUT"
 }
 
 t_temp_unknown_kept() {
     mkdir -p "$TMP_ROOT/temp/tmp.AbCdEfGhIj" "$TMP_ROOT/temp/akp-x"
     echo a >"$TMP_ROOT/temp/memo.html"
-    old "$TMP_ROOT/temp"
     run "$WT_DIR"
     [ -d "$TMP_ROOT/temp/tmp.AbCdEfGhIj" ] && [ -d "$TMP_ROOT/temp/akp-x" ] && [ -f "$TMP_ROOT/temp/memo.html" ] \
         || die "Claude が作成したと判別できないものを削除した"
@@ -184,8 +203,6 @@ t_temp_link_target_kept() {
     else
         ln -s "$TMP_ROOT/outside" "$unit/link"
     fi
-    touch -h -d '20 days ago' "$unit/link"
-    touch -d '20 days ago' "$TMP_ROOT/outside" "$unit"
     run "$WT_DIR"
     [ ! -e "$unit" ] || die "リンクを含む古いフォルダが残った: $OUT" || return 1
     [ -f "$TMP_ROOT/outside/keep.txt" ] || die "リンクの先のファイルを削除した"
@@ -196,7 +213,6 @@ t_temp_readonly_deleted() {
     mkdir -p "$unit/mod"
     echo a >"$unit/mod/a.go"
     chmod a-w "$unit/mod/a.go" "$unit/mod"
-    old "$unit"
     run "$WT_DIR"
     [ ! -e "$unit" ] || die "書き込みを禁止した古いフォルダが残った: $OUT"
 }
@@ -211,7 +227,6 @@ t_temp_worktree_kept() {
     fi
     # git に渡すパスは、Windows ではドライブ文字の形にする
     git -C "$MAIN_DIR" worktree add -q "$WORK${wt#"$TMP_ROOT"}" -b feat/in-temp || die "worktree を作成できない" || return 1
-    old "$CLAUDE_TMP/proj/session"
     run "$WT_DIR"
     local kept=1
     [ -f "$wt/.git" ] || kept=0
@@ -233,30 +248,39 @@ t_volumes() {
 }
 
 t_images() {
-    local now
+    local now was=2026-01-01T00:00:00Z
     now=$(date -u +%Y-%m-%dT%H:%M:%S.123456789Z)
     {
         echo "keirekipro-terraform:kp-000000000000 $now"
         echo "$(image_of "$MAIN_DIR" terraform) 2026-01-01T00:00:00Z"
         echo "keirekipro-backend:latest 2026-01-01T00:00:00Z"
-        echo "kp-old-tests:local 2026-01-01T00:00:00.1Z"
-        echo "kp-new-tests:local $now"
-        echo "kp-used-tests:local 2026-01-01T00:00:00Z"
-        echo "kp-unknown-date:local 0001-01-01T00:00:00Z"
+        echo "keirekipro-frontend:kp-111111111111 $was"
+        echo "keirekipro-frontend:kp-222222222222 $was"
+        echo "kp-old-tests:local 2026-01-01T00:00:00.1Z 1"
+        echo "kp-old-compose:latest $was - keirekipro"
+        echo "kp-ci-tool-gpg:local $was"
+        echo "kp-new-tests:local $now 1"
+        echo "kp-used-tests:local $was 1"
+        echo "kp-unknown-date:local 0001-01-01T00:00:00Z 1"
+        echo "kp-blog-web:latest $was"
+        echo "kp-blog-api:latest $was - blog"
         echo "other-app:latest 2026-01-01T00:00:00Z"
         echo "example/kp-app:latest 2026-01-01T00:00:00Z"
     } >>"$FAKE_IMAGES"
-    export FAKE_INUSE=kp-used-tests:local FAKE_DANGLING=2
+    export FAKE_INUSE='kp-used-tests:local keirekipro-frontend:kp-111111111111' FAKE_BROKEN=keirekipro-frontend:kp-222222222222 FAKE_DANGLING=2
     run "$WT_DIR"
-    [ "$RC" = 0 ] || die "終了コード $RC: $OUT" || return 1
+    [ "$RC" = 1 ] || die "終了コード $RC: $OUT" || return 1
     local left
     left=$(awk '{ print $1 }' "$FAKE_IMAGES" | sort | tr '\n' ' ')
     [ "$left" = "$(printf '%s\n' "$(image_of "$WT_DIR" backend)" "$(image_of "$MAIN_DIR" terraform)" keirekipro-backend:latest \
-        kp-new-tests:local kp-used-tests:local kp-unknown-date:local other-app:latest example/kp-app:latest | sort | tr '\n' ' ')" ] \
+        keirekipro-frontend:kp-111111111111 keirekipro-frontend:kp-222222222222 \
+        kp-new-tests:local kp-used-tests:local kp-unknown-date:local kp-blog-web:latest kp-blog-api:latest other-app:latest example/kp-app:latest | sort | tr '\n' ' ')" ] \
         || die "残ったイメージが違う: $left" || return 1
     grep -qx 'image prune -f --filter label=com.docker.compose.project=keirekipro' "$FAKE_LOG" \
         || die "名前の無いイメージの削除が、KeirekiPro のものに限られていない" || return 1
-    has "イメージ: 4個"
+    has "イメージ: 6個" && has "使用中なので残した: イメージ kp-used-tests:local" \
+        && has "使用中なので残した: イメージ keirekipro-frontend:kp-111111111111" \
+        && has "削除に失敗: イメージ keirekipro-frontend:kp-222222222222: disk error"
 }
 
 t_caches() {
@@ -275,6 +299,19 @@ t_cache_error() {
     has "削除に失敗: backend のキャッシュ: trim failed" && has "ビルドのキャッシュ: 1GB"
 }
 
+t_cache_other_image() {
+    export FAKE_FREED=1000000000
+    printf 'keirekipro-frontend:latest 2026-01-01T00:00:00Z\n' >"$FAKE_IMAGES"
+    run "$WT_DIR"
+    has "backend のキャッシュ: 1.0GBを削除した" && grep -q 'keirekipro-frontend:latest -c' "$FAKE_LOG" \
+        || die "backend のイメージが無いときに、frontend のイメージで削除しない" || return 1
+    reset
+    : >"$FAKE_IMAGES"
+    run "$WT_DIR"
+    [ "$RC" = 1 ] || die "削除できないのに終了コードが $RC" || return 1
+    has "削除に失敗: backend のキャッシュ"
+}
+
 t_notice() {
     run "$WT_DIR"
     [ "$(tail -n 1 <<<"$OUT")" = "[cleanup] 案内: 送らない" ] || die "削除していないのに案内する: $OUT" || return 1
@@ -288,7 +325,6 @@ t_notice() {
 t_once_a_day() {
     run "$WT_DIR"
     mkdir -p "$CLAUDE_TMP/proj/s"
-    old "$CLAUDE_TMP"
     : >"$FAKE_LOG"
     run "$MAIN_DIR"
     has "前回の削除から1日が過ぎていない" || return 1
@@ -300,13 +336,14 @@ t_once_a_day() {
 
 t_docker_down() {
     mkdir -p "$CLAUDE_TMP/proj/s"
-    old "$CLAUDE_TMP"
     export FAKE_DOWN=1
     run "$WT_DIR"
     [ "$RC" = 0 ] || die "終了コード $RC: $OUT" || return 1
     [ ! -e "$CLAUDE_TMP/proj/s" ] || die "一時ファイルを削除しない" || return 1
-    [ ! -e "$STATE/cleanup-last-run" ] || die "Docker のデータを削除していないのに、実行日時を書いた" || return 1
-    has "Docker に接続できない" && has "案内: 送らない"
+    has "Docker に接続できない" && has "案内: 送らない" || return 1
+    unset FAKE_DOWN
+    run "$WT_DIR"
+    has "前回の削除から1日が過ぎていない"
 }
 
 t_lock() {
@@ -372,8 +409,9 @@ run_test() { # <説明> <関数>
     fi
 }
 
-run_test "14日を過ぎた一時ファイルだけを削除する" t_temp_old_only
+run_test "14日を過ぎた一時ファイルだけを、新しいファイルのあるフォルダの中からも削除する" t_temp_old_only
 run_test "Claude が作成したと判別できない一時ファイルを残す" t_temp_unknown_kept
+run_test "展開したファイルの更新日時が古くても、展開から14日は残す" t_temp_extracted_kept
 run_test "リンクの先のファイルを削除しない" t_temp_link_target_kept
 run_test "書き込みを禁止した古いフォルダも削除する" t_temp_readonly_deleted
 run_test "一時フォルダの中の登録されている worktree を残す" t_temp_worktree_kept
@@ -381,6 +419,7 @@ run_test "worktree が無いボリュームだけを削除し、失敗しても�
 run_test "不要なイメージだけを削除し、使用中とほかのアプリのものを残す" t_images
 run_test "2つのキャッシュの減った量を出力する" t_caches
 run_test "backend のキャッシュの削除に失敗しても、ほかの削除を続ける" t_cache_error
+run_test "backend のイメージが無いときは、frontend のイメージで backend のキャッシュを削除する" t_cache_other_image
 run_test "Docker のデータを削除したときだけ案内する" t_notice
 run_test "前回から1日が過ぎるまで何も削除しない" t_once_a_day
 run_test "Docker に接続できないときは一時ファイルだけを削除する" t_docker_down

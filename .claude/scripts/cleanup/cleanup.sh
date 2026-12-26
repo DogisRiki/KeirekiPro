@@ -7,20 +7,23 @@
 #   前回の削除から1日が過ぎていなければ、何も削除しない。
 #
 # 削除するもの:
-#   一時ファイル     Claude Code の一時フォルダのセッションごとのフォルダと、一時フォルダの直下の kp- で始まるもののうち、
-#                    最後の更新から14日を過ぎたもの
+#   一時ファイル     Claude Code の一時フォルダの中と、一時フォルダの直下の kp- で始まるものの中の、
+#                    最後の更新から14日を過ぎたファイルとフォルダ。登録されている worktree の中は削除しない
 #   ボリューム       kp-nm-<値> のうち、対応する worktree が無いもの
-#   イメージ         どの worktree でも使わない品質チェック用のイメージと、作成から14日を過ぎた kp-* のイメージと、
-#                    KeirekiPro の compose がビルドした名前の無いイメージ
+#   イメージ         どの worktree でも使わない品質チェック用のイメージと、KeirekiPro の compose がビルドした名前の無いイメージと、
+#                    名前が kp- で始まり、作成から14日を過ぎた、このリポジトリの作業で作ったイメージ。
+#                    ほかのプロジェクトのイメージと区別するため、最後のものは次のどれかに当たるときだけ削除する。
+#                    ラベル keirekipro.temp がある、KeirekiPro の compose がビルドした、KP_CL_KNOWN_IMAGES に名前がある
 #   キャッシュ       backend のキャッシュと、イメージのビルドのキャッシュの、それぞれ10GB を超えた分。
 #                    直近の1日に使われたものは削除しない
-# 使用中のイメージは、Docker が削除を断るので残る。
+# 使用中のイメージは、Docker が削除を断るので残り、名前を出力する。
 # Docker の停止と再起動はしない。
 #
 # 標準出力: [cleanup] で始まる行。Claude が .claude/skills/start/cleanup-notice.md に従って所有者への案内に使う。
 #   最後の行は「[cleanup] 案内: コマンドも送る」「[cleanup] 案内: 量だけ送る」「[cleanup] 案内: 送らない」のどれかである。
 # 終了コード: 0(削除した、削除するものが無い、1日が過ぎていない、ほかのセッションが実行中)、
 #             1(削除できなかったものがある)、69(git のリポジトリの外など、開始できない)
+# 環境変数: KP_CLEANUP_NOW(テスト用。一時ファイルの古さを判定するときの現在の時刻。1970年からの秒数)
 # 前提: bash・perl・git・docker。Windows では Git for Windows(Git Bash 同梱)。
 # =====================================================================
 set -u
@@ -35,6 +38,8 @@ KP_CL_KEEP_DAYS=14
 KP_CL_CACHE_LIMIT_BYTES=10000000000
 # 途中で終了した実行のロックを、次の実行が外すまでの秒数
 KP_CL_LOCK_STALE_SECONDS=7200
+# このリポジトリのスクリプトがビルドする、ラベルの無いイメージ
+KP_CL_KNOWN_IMAGES=' kp-ci-tool-gpg:local '
 
 KP_CL_FAILED=0
 KP_CL_DOCKER_DELETED=0
@@ -76,47 +81,45 @@ _kp_cl_locate_temp() {
     KP_CL_CLAUDE_TMP="${base%/}/claude-$(id -u)"
 }
 
-# 最後の更新から KP_CL_KEEP_DAYS 日を過ぎた一時ファイルのまとまりを「<バイト数><タブ><パス>」で、NUL 区切りで出す。
-# まとまりは、Claude Code の一時フォルダでは <プロジェクト>/<セッション> のフォルダかファイル、
-# 一時フォルダの直下では kp- で始まるフォルダかファイルである。
-# 中のどれか1つでも新しいときと、中に worktree があるときは、まとまりの全体を残す。リンクの先は見ない
+# 最後の更新から KP_CL_KEEP_DAYS 日を過ぎた一時ファイルを「<バイト数><タブ><パス>」で、NUL 区切りで出す。
+# フォルダの中のすべてが過ぎているときは、フォルダだけを出す。登録されている worktree の中と、リンクの先は見ない。
+# 最後の更新は、更新日時(mtime)と、属性の変更日時(ctime)の遅い方で決める。アーカイブを展開したファイルの更新日時は、
+# 展開した日ではなく元のファイルの日時になるためである
 _kp_cl_stale_temp() { # <worktree のパスを1行に1つずつ並べたもの>
     perl -e '
-        use strict; use warnings;
+        use strict; use warnings; no warnings "recursion";
         my ($claude, $tmp, $days, $ic, $worktrees) = @ARGV;
         sub norm { my $p = $_[0]; $p =~ tr{A-Z}{a-z} if $ic eq "true"; $p }
-        my @worktrees = map { norm($_) . "/" } split /\n/, $worktrees;
-        my $cutoff = time - $days * 86400;
+        my %worktree = map { norm($_) => 1 } split /\n/, $worktrees;
+        my $cutoff = ($ENV{KP_CLEANUP_NOW} || time) - $days * 86400;
         sub entries {
             opendir my $dh, $_[0] or return;
             return map { "$_[0]/$_" } grep { $_ ne "." && $_ ne ".." } readdir $dh;
         }
-        # 新しいものか、読めないフォルダがあれば undef、無ければ合計のバイト数
-        sub stale_size {
-            my @stack = ($_[0]);
-            my $sum = 0;
-            while (defined(my $path = pop @stack)) {
-                my @st = lstat $path or return undef;
-                return undef if $st[9] > $cutoff || $st[4] != $<;
-                my $dir = !-l _ && -d _;
-                if ($dir) {
-                    return undef unless -r $path && -x _;
-                    push @stack, entries($path);
-                } else {
-                    $sum += $st[7];
-                }
+        # 削除してよいものを [バイト数, パス] の一覧で返す。1つ目の戻り値は、渡したパスの全体を削除してよいか
+        sub stale {
+            my ($path) = @_;
+            my @st = lstat $path or return 0;
+            my $old = $st[4] == $< && $st[9] <= $cutoff && $st[10] <= $cutoff;
+            return $old ? (1, [$st[7], $path]) : 0 if -l _ || !-d _;
+            return 0 if $worktree{norm($path)} || $st[4] != $< || !-r _ || !-x _;
+            my ($sum, @found) = (0);
+            for my $entry (entries($path)) {
+                my ($all, @inner) = stale($entry);
+                $old &&= $all;
+                push @found, @inner;
             }
-            return $sum;
+            return (0, @found) unless $old;
+            $sum += $_->[0] for @found;
+            return (1, [$sum, $path]);
         }
-        my @units = grep { m{/kp-[^/]*\z} } entries($tmp);
+        my @targets = grep { m{/kp-[^/]*\z} } entries($tmp);
         for my $path (entries($claude)) {
-            push @units, !-l $path && -d $path ? entries($path) : $path;
+            push @targets, !-l $path && -d $path ? entries($path) : $path;
         }
-        for my $unit (@units) {
-            my $prefix = norm($unit) . "/";
-            next if grep { index($_, $prefix) == 0 } @worktrees;
-            my $size = stale_size($unit);
-            print "$size\t$unit\0" if defined $size;
+        for my $target (@targets) {
+            my ($all, @found) = stale($target);
+            print "$_->[0]\t$_->[1]\0" for @found;
         }
     ' -- "$KP_CL_CLAUDE_TMP" "$KP_CL_TMP" "$KP_CL_KEEP_DAYS" \
         "$(git config --get core.ignorecase 2>/dev/null)" "$1"
@@ -191,35 +194,56 @@ _kp_cl_volumes() {
     _kp_cl_say "ボリューム: ${count}個を削除した"
 }
 
-_kp_cl_image_count() {
-    docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -c '^keirekipro-[a-z-]*:kp-'
+_kp_cl_image_rm() { # <イメージの名前>
+    local out
+    if out=$(docker image rm "$1" 2>&1); then
+        KP_CL_IMAGES=$((KP_CL_IMAGES + 1))
+        return
+    fi
+    case "$out" in
+        *"is using"* | *"being used"*) _kp_cl_say "使用中なので残した: イメージ $1" ;;
+        *) _kp_cl_fail "イメージ $1: $out" ;;
+    esac
 }
 
 _kp_cl_images() {
-    local before after area ref created out count=0
-    before=$(_kp_cl_image_count)
-    for area in frontend backend terraform; do
-        kp_image_prune "$area"
-    done
-    after=$(_kp_cl_image_count)
-    [ "$after" -ge "$before" ] || count=$((before - after))
+    local live area folder _ ref created label project keep out
+    KP_CL_IMAGES=0
+    if live=$(kp_live_folders 2>/dev/null); then
+        for area in frontend backend terraform; do
+            keep=' '
+            while IFS=$'\t' read -r folder _; do
+                [ -z "$folder" ] || keep+="$(kp_image_ref "$folder" "$area" 2>/dev/null) "
+            done <<<"$live"
+            while IFS= read -r ref; do
+                ref=${ref%$'\r'}
+                case "$ref" in "keirekipro-$area:kp-"*) ;; *) continue ;; esac
+                case "$keep" in *" $ref "*) continue ;; esac
+                _kp_cl_image_rm "$ref"
+            done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' "keirekipro-$area" 2>/dev/null)
+        done
+    else
+        _kp_cl_fail "worktree の一覧を取得できないので、品質チェック用のイメージを削除しない"
+    fi
 
     while IFS= read -r ref; do
         ref=${ref%$'\r'}
         case "$ref" in kp-*:'<none>') continue ;; kp-*) ;; *) continue ;; esac
-        created=$(docker image inspect -f '{{.Created}}' "$ref" 2>/dev/null) || continue
+        IFS='|' read -r created label project < <(docker image inspect -f \
+            '{{.Created}}|{{index .Config.Labels "keirekipro.temp"}}|{{index .Config.Labels "com.docker.compose.project"}}' \
+            "$ref" 2>/dev/null | tr -d '\r')
+        case "$KP_CL_KNOWN_IMAGES" in *" $ref "*) ;; *) [ -n "$label" ] || [ "$project" = keirekipro ] || continue ;; esac
         _kp_cl_older_than_keep_days "$created" || continue
-        # コンテナが使っているイメージは、-f を付けなければ Docker が削除を断る
-        docker image rm "$ref" >/dev/null 2>&1 && count=$((count + 1))
+        _kp_cl_image_rm "$ref"
     done < <(docker image ls --filter 'reference=kp-*' --format '{{.Repository}}:{{.Tag}}' 2>/dev/null)
 
     if out=$(docker image prune -f --filter label=com.docker.compose.project=keirekipro 2>&1); then
-        count=$((count + $(printf '%s\n' "$out" | grep -ci '^deleted: sha256:')))
+        KP_CL_IMAGES=$((KP_CL_IMAGES + $(printf '%s\n' "$out" | grep -ci '^deleted: sha256:')))
     else
         _kp_cl_fail "名前の無いイメージ: $out"
     fi
-    [ "$count" -eq 0 ] || KP_CL_DOCKER_DELETED=1
-    _kp_cl_say "イメージ: ${count}個を削除した"
+    [ "$KP_CL_IMAGES" -eq 0 ] || KP_CL_DOCKER_DELETED=1
+    _kp_cl_say "イメージ: ${KP_CL_IMAGES}個を削除した"
 }
 
 _kp_cl_older_than_keep_days() { # <RFC 3339 の日時(協定世界時)>
@@ -232,7 +256,8 @@ _kp_cl_older_than_keep_days() { # <RFC 3339 の日時(協定世界時)>
     ' -- "$1" "$KP_CL_KEEP_DAYS"
 }
 
-# コンテナを1回だけ実行するために使う、ローカルにある backend のイメージの名前を出す。無ければ終了コード1
+# コンテナを1回だけ実行するために使う、ローカルにあるイメージの名前を出す。無ければ終了コード1。
+# trim-go-cache.sh が使う GNU の find と xargs がある、backend か frontend のイメージに限る
 _kp_cl_tool_image() {
     local ref
     while IFS= read -r ref; do
@@ -244,6 +269,7 @@ _kp_cl_tool_image() {
     done < <(
         kp_image_ref "$(kp_folder)" backend 2>/dev/null
         docker image ls --format '{{.Repository}}:{{.Tag}}' keirekipro-backend 2>/dev/null
+        docker image ls --format '{{.Repository}}:{{.Tag}}' keirekipro-frontend 2>/dev/null
     )
     return 1
 }
@@ -252,7 +278,7 @@ _kp_cl_backend_cache() { # <イメージ>
     local freed err
     docker volume inspect named-backend-cache >/dev/null 2>&1 || return 0
     if [ -z "$1" ]; then
-        _kp_cl_say "backend のキャッシュ: backend のイメージが無いので確認しない"
+        _kp_cl_fail "backend のキャッシュ: 削除に使う backend か frontend のイメージが無い"
         return
     fi
     err=$(mktemp "${TMPDIR:-/tmp}/kp-cleanup-XXXXXXXX") || return
@@ -342,11 +368,11 @@ _kp_cl_main() {
 
     if docker version --format '{{.Server.Version}}' >/dev/null 2>&1; then
         _kp_cl_docker
-        # Docker に接続できなかったときは書かない。次の着手で Docker のデータを削除するためである
-        printf '%s\n' "$now" >"$stamp"
     else
         _kp_cl_say "Docker に接続できないので、Docker のデータは削除しない"
     fi
+
+    printf '%s\n' "$now" >"$stamp"
 
     if [ "$KP_CL_DOCKER_DELETED" != 1 ]; then
         _kp_cl_say "案内: 送らない"
